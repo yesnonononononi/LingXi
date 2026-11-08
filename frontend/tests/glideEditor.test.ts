@@ -13,7 +13,6 @@ import {setPreference, t} from '../src/i18n';
 import {messages} from '../src/i18n/messages';
 import {
   buildProxyPath,
-  isWriteConfirmed,
   useGlideEditor,
   validateEditableAddress,
 } from '../src/composables/useGlideEditor';
@@ -160,28 +159,21 @@ test('buildProxyPath：保留 path / query / hash（绝对 URL 会丢 hash）', 
   assert.equal(buildProxyPath('不是地址'), '');
 });
 
-// ────────────────────────── 成功口径（D6） ──────────────────────────
+// ──────────────────── 宿主不复述「已保存」（T06-E） ────────────────────
 
-test('isWriteConfirmed：success 为真但无改动文件时不算成功', () => {
-  assert.equal(isWriteConfirmed({success: true, changedFiles: ['src/App.tsx']}), true);
-  assert.equal(isWriteConfirmed({success: true, changedFiles: []}), false);
-  assert.equal(isWriteConfirmed({success: false, changedFiles: ['src/App.tsx']}), false);
-  assert.equal(isWriteConfirmed({success: true, changedFiles: undefined as unknown as string[]}), false);
-  assert.equal(isWriteConfirmed(null), false);
-});
-
-test('applyWriteReceipt：无改动 / 失败一律不给「已保存」', () => {
+test('T06-E 宿主没有「已保存」通道：不暴露 applyWriteReceipt / savedNotice', () => {
   const editor = createEditor(createFakeBridge());
-  editor.applyWriteReceipt({success: true, changedFiles: ['src/App.tsx']});
-  assert.notEqual(editor.savedNotice.value, '');
-  assert.match(editor.savedNotice.value, /src\/App\.tsx/);
-
-  editor.applyWriteReceipt({success: true, changedFiles: []});
-  assert.equal(editor.savedNotice.value, '', '无改动必须清掉上一次的成功提示');
-
-  editor.applyWriteReceipt({success: true, changedFiles: ['src/App.tsx']});
-  editor.applyWriteReceipt({success: false, changedFiles: ['src/App.tsx']});
-  assert.equal(editor.savedNotice.value, '', '上游失败不得显示成功字样');
+  const surface = editor as unknown as Record<string, unknown>;
+  // 反向守卫：允许出现「写入未确认」，但不允许出现任何「已保存」字样通道。
+  // 谁想把预留函数加回来，这条会先红（自指涉的假守卫就是这么被拦住的）。
+  assert.equal('applyWriteReceipt' in surface, false, '宿主不得暴露写入回执入口（上游回执拿不到）');
+  assert.equal('savedNotice' in surface, false, '宿主不得暴露「已保存」提示');
+  assert.equal('isWriteConfirmed' in surface, false, '宿主不得暴露写入确认判据');
+  assert.equal(
+    (editor as unknown as {writeUnconfirmedText: {value: string}}).writeUnconfirmedText.value,
+    '',
+    '默认没有在途写入未确认提示',
+  );
 });
 
 test('i18n：任何文案都不出现「已写入 / 已成功写入源码」类断言', () => {
@@ -206,7 +198,10 @@ test('i18n：任何文案都不出现「已写入 / 已成功写入源码」类�
   }
   // 设计模式说明是「允许写盘」的声明，不是「已经写成功」的断言，必须仍然存在且措辞不同。
   assert.match(t('glideEditor.designModeNotice'), /直接落到源码文件/);
-  assert.notEqual(t('glideEditor.designModeNotice'), t('glideEditor.savedFiles'), '设计模式说明不得复用「已保存」文案');
+  assert.notEqual(t('glideEditor.designModeNotice'), t('glideEditor.versionLabel'), '设计模式说明必须是独立文案');
+  // 「已保存」通道整体删除（T06-E）：文案表里也不得再留 key。
+  const glideMessages = (messages as Record<string, Record<string, unknown>>).glideEditor || {};
+  assert.equal(glideMessages.savedFiles, undefined, '文案表里不得再留 savedFiles（宿主不显示「已保存」）');
 });
 
 // ────────────────────────── 三层失败归属 ──────────────────────────
@@ -359,7 +354,6 @@ test('exitEdit：stop 超时 → 明说「写入未确认」，不给成功字�
   await editor.exitEdit();
   assert.notEqual(editor.writeUnconfirmedText.value, '');
   assert.match(editor.writeUnconfirmedText.value, /未确认/);
-  assert.equal(editor.savedNotice.value, '');
   assert.equal(editor.channel.value, 'browse');
 });
 

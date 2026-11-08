@@ -12,8 +12,8 @@
  *       页面层（`layer==='page'`）。三层文案互不复用，任何文案都不出现「已写入源码」。</li>
  *   <li><b>代次双保险</b>：主进程按 webContents 只留最新订阅，渲染层这里再按 {@code generation} 丢事件
  *       （变异自检的靶点之一：删掉这条判断，「旧代事件不改状态」用例必须变红）。</li>
- *   <li><b>成功字样只在有回执时出现</b>：{@code savedNotice} 仅在
- *       {@code success===true && changedFiles.length>0} 时非空（设计 D6）。</li>
+ *   <li><b>宿主不复述「已保存」</b>：写入回执只在编辑器自己的 toast 里；宿主不提供成功提示通道，
+ *       只负责「写入未确认」的反向提示（口径见 {@code types/glideEditor.ts}）。</li>
  * </ol>
  */
 import {computed, ref} from 'vue';
@@ -32,7 +32,6 @@ import type {
   GlideSessionContext,
   GlideStartResult,
   GlideStatusSnapshot,
-  GlideWriteReceipt,
 } from '../types/glideEditor';
 
 /** 编辑器层等待超时：编辑器 425KB HTML + 上游脚本，15s 是阶段一的同款量级。 */
@@ -120,19 +119,15 @@ export function buildProxyPath(address: string): string {
 }
 
 /**
- * 写入是否真的落盘（界面允许出现「已保存」的**唯一**判据）。
+ * 取主进程暴露的编辑通道；Web 端（无 preload）返回 undefined。
  *
- * @param receipt 上游回执。
- * @returns 同时满足 `success===true` 与 `changedFiles.length>0` 时为 true。
+ * <p>⚠️ 宿主侧<b>没有</b>「写入成功回执」通道：上游在编辑器页面内部写盘，回执只进它自己的
+ * toast，主进程拿不到 `{success, changedFiles}`。因此这里也<b>不</b>提供 `applyWriteReceipt`
+ * 之类的预留函数（口径见 `types/glideEditor.ts` 的 `GlideStopResult` 注释）：
+ * 宿主只负责「写入未确认」的反向提示，成功与否由验收脚本读磁盘判定（D6）。</p>
+ *
+ * @returns {ElectronGlideAPI | undefined} 桥接实现。
  */
-export function isWriteConfirmed(receipt: GlideWriteReceipt | undefined | null): boolean {
-  if (!receipt || receipt.success !== true) {
-    return false;
-  }
-  return Array.isArray(receipt.changedFiles) && receipt.changedFiles.length > 0;
-}
-
-/** 取主进程暴露的编辑通道；Web 端（无 preload）返回 undefined。 */
 export function getGlideBridge(): ElectronGlideAPI | undefined {
   if (typeof window === 'undefined') {
     return undefined;
@@ -201,7 +196,6 @@ export function useGlideEditor(options: UseGlideEditorOptions = {}): GlideEditor
   const prefillApplied = ref<boolean>(false);
   const prefillHint = ref<string>('');
   const writeUnconfirmedText = ref<string>('');
-  const savedNotice = ref<string>('');
   const workspaceRoot = ref<string>('');
   const proxyPath = ref<string>('');
 
@@ -352,23 +346,6 @@ export function useGlideEditor(options: UseGlideEditorOptions = {}): GlideEditor
   };
 
   /**
-   * 写入回执入口：界面「已保存」字样的唯一开关。
-   *
-   * @param receipt 上游事务回执。
-   */
-  const applyWriteReceipt = (receipt: GlideWriteReceipt): void => {
-    if (!isWriteConfirmed(receipt)) {
-      // 失败或「无改动」都必须清掉上一次的成功提示，避免张冠李戴。
-      savedNotice.value = '';
-      return;
-    }
-    savedNotice.value = t('glideEditor.savedFiles', {
-      count: receipt.changedFiles.length,
-      files: receipt.changedFiles.join(', '),
-    });
-  };
-
-  /**
    * 进入编辑通道。
    *
    * @param address 项目页面地址。
@@ -392,7 +369,6 @@ export function useGlideEditor(options: UseGlideEditorOptions = {}): GlideEditor
     failureDetail.value = '';
     serviceError.value = '';
     logTail.value = [];
-    savedNotice.value = '';
     writeUnconfirmedText.value = '';
     prefillApplied.value = false;
     prefillHint.value = '';
@@ -515,7 +491,6 @@ export function useGlideEditor(options: UseGlideEditorOptions = {}): GlideEditor
       failureCode.value = 0;
       failureDetail.value = '';
       serviceError.value = '';
-      savedNotice.value = '';
       phase.value = 'idle';
       channel.value = 'browse';
       // 换代：编辑器 iframe 以 generation 作 key，退出后旧代事件必然被丢弃。
@@ -630,7 +605,6 @@ export function useGlideEditor(options: UseGlideEditorOptions = {}): GlideEditor
     prefillApplied,
     prefillHint,
     writeUnconfirmedText,
-    savedNotice,
     editing: editing as unknown as Ref<boolean>,
     phaseText: phaseText as unknown as Ref<string>,
     failureTitle: failureTitle as unknown as Ref<string>,
@@ -641,7 +615,6 @@ export function useGlideEditor(options: UseGlideEditorOptions = {}): GlideEditor
     retry,
     applyEvent,
     applyServiceSnapshot,
-    applyWriteReceipt,
     switchChannel,
   };
 }

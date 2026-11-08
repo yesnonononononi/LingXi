@@ -26,7 +26,7 @@ const fs = require('node:fs');
 const net = require('node:net');
 const path = require('node:path');
 const {app, BrowserWindow, ipcMain, shell} = require('electron');
-const {registerGlideService} = require('../electron/glide-service.cjs');
+const {registerGlideService, GLIDE_CHANNELS} = require('../electron/glide-service.cjs');
 const {registerProjectPagePreview} = require('../electron/project-page-preview.cjs');
 const {registerFilePreview} = require('../electron/file-preview.cjs');
 
@@ -54,6 +54,10 @@ const SECTIONS = arg('sections', '1,2,3,4,5,6')
   .split(',')
   .map((item) => Number(item.trim()))
   .filter((item) => Number.isInteger(item) && item >= 1 && item <= 6);
+/** 额外步骤：无源码映射时的「拒绝写入」正向断言（T06-B，跑在不装插件的 dev server 上）。 */
+const NO_SOURCE_STEP = arg('nosource', '0') === '1';
+/** 额外步骤：强制 prefill 失败，验 fail-soft 的界面表现（T06-D）。 */
+const PREFILL_FAIL_STEP = arg('prefill-fail', '0') === '1';
 const PROXY_PATH = '/__glide_proxy__/notes?tab=theme#section';
 /** 浏览通道打开的深层地址：编辑通道的预填必须原样带上 path/search/hash（验收 4）。 */
 const DEEP_ADDRESS = `http://localhost:5199/notes?tab=theme#section`;
@@ -398,9 +402,15 @@ async function openBrowseChannel() {
 /**
  * 点面板上的「编辑」通道按钮，等编辑器帧 + 内层项目帧都就绪。
  *
+ * @param {{requireSource?: boolean, allowFallback?: boolean}} [options]
+ *   `requireSource`：是否要求内层页面带 `data-gl-source`（无源码标记场景要关掉）；
+ *   `allowFallback`：预填没生效时驱动是否自己调一次 `loadApp` 兜底
+ *   （验 fail-soft 时必须关掉，否则会把要验的失败分支掩盖掉）。
  * @returns {Promise<{editorOrigin: string, editorFrame: any, innerFrame: any}>} 两层 frame。
  */
-async function enterEditChannel() {
+async function enterEditChannel(options = {}) {
+  const requireSource = options.requireSource !== false;
+  const allowFallback = options.allowFallback !== false;
   await waitFor(() => host(`!!document.querySelector('.channel-edit')`), '通道切换按钮出现');
   note('driver: 点击「编辑」通道');
   await host(`(() => { document.querySelector('.channel-edit').click(); return true; })()`);
@@ -439,60 +449,82 @@ async function enterEditChannel() {
   );
   note('driver: 编辑器页面就绪，等待预填');
   // 预填由主进程走 `#app-url` + `loadApp(相对代理路径)`，失败是 fail-soft。
-  await waitFor(
-    async () => (await host(`window.__phase2.page.glide.prefillApplied.value`)) === true,
-    '主进程预填生效',
-    30000,
-  ).catch(() => note('driver: 预填未生效（fail-soft），改由驱动调用同一个钩子'));
-  if (!innerFrameOf(editorFrame)) {
-    const invoked = await Promise.race([
-      editorFrame
-        .executeJavaScript(
-          `(() => { if (typeof loadApp === 'function') { loadApp(${JSON.stringify(PROXY_PATH)}); return 'called'; } return 'no-hook'; })()`,
-          false,
-        )
-        .catch((error) => `error: ${error && error.message}`),
-      sleep(8000).then(() => 'exec-timeout'),
-    ]);
-    note(`driver: loadApp 调用结果 ${JSON.stringify(invoked)}`);
+  if (allowFallback) {
+    await waitFor(
+      async () => (await host(`window.__phase2.page.glide.prefillApplied.value`)) === true,
+      '主进程预填生效',
+      30000,
+    ).catch(() => note('driver: 预填未生效（fail-soft），改由驱动调用同一个钩子'));
+    if (!innerFrameOf(editorFrame)) {
+      const invoked = await Promise.race([
+        editorFrame
+          .executeJavaScript(
+            `(() => { if (typeof loadApp === 'function') { loadApp(${JSON.stringify(PROXY_PATH)}); return 'called'; } return 'no-hook'; })()`,
+            false,
+          )
+          .catch((error) => `error: ${error && error.message}`),
+        sleep(8000).then(() => 'exec-timeout'),
+      ]);
+      note(`driver: loadApp 调用结果 ${JSON.stringify(invoked)}`);
+    }
+  } else {
+    // 不兜底：只等 fail-soft 状态落到界面（applied=false 且已经有手工粘贴提示）。
+    await waitFor(
+      async () => {
+        const state = await host(`({
+          applied: window.__phase2.page.glide.prefillApplied.value,
+          hint: window.__phase2.page.glide.prefillHint.value
+        })`);
+        return state.applied === false && String(state.hint || '') !== '';
+      },
+      '预填失败状态落到界面（applied=false + 手工粘贴提示）',
+      30000,
+    );
+    note('driver: 预填失败已被观察（驱动不兜底，留给断言步骤）');
   }
   const frameWaitStarted = Date.now();
-  await waitFor(
-    () => {
-      const found = Boolean(innerFrameOf(editorFrame));
-      if (!found && Date.now() - frameWaitStarted > 5000 && Date.now() - frameWaitStarted < 5200) {
-        let urls = [];
-        try {
-          urls = (editorFrame.frames || []).map((item) => String(item.url));
-        } catch {
-          urls = [];
+  if (allowFallback) {
+    await waitFor(
+      () => {
+        const found = Boolean(innerFrameOf(editorFrame));
+        if (!found && Date.now() - frameWaitStarted > 5000 && Date.now() - frameWaitStarted < 5200) {
+          let urls = [];
+          try {
+            urls = (editorFrame.frames || []).map((item) => String(item.url));
+          } catch {
+            urls = [];
+          }
+          note(`driver: 内层帧仍未出现，编辑器子帧=${JSON.stringify(urls)}`);
         }
-        note(`driver: 内层帧仍未出现，编辑器子帧=${JSON.stringify(urls)}`);
-      }
-      return found;
-    },
-    '内层项目页面 frame 出现',
-    45000,
-  );
+        return found;
+      },
+      '内层项目页面 frame 出现',
+      45000,
+    );
+  }
   const innerFrame = innerFrameOf(editorFrame);
-  assert.ok(innerFrame, '内层项目页面帧必须存在');
-  note(`driver: 两层 frame 就绪（内层 ${innerFrame.url}）`);
-  await waitFor(
-    async () => {
-      try {
-        return Boolean(
-          await innerFrame.executeJavaScript(
-            'document.readyState === "complete" && !!document.querySelector("[data-gl-source]")',
-            false,
-          ),
-        );
-      } catch {
-        return false;
-      }
-    },
-    '内层页面加载完成且带 data-gl-source（源码标记插件生效）',
-    45000,
-  );
+  if (allowFallback) {
+    assert.ok(innerFrame, '内层项目页面帧必须存在');
+    note(`driver: 两层 frame 就绪（内层 ${innerFrame.url}）`);
+  }
+  if (requireSource) {
+    await waitFor(
+      async () => {
+        try {
+          return Boolean(
+            await innerFrame.executeJavaScript(
+              'document.readyState === "complete" && !!document.querySelector("[data-gl-source]")',
+              false,
+            ),
+          );
+        } catch {
+          return false;
+        }
+      },
+      '内层页面加载完成且带 data-gl-source（源码标记插件生效）',
+      45000,
+    );
+  }
   await ensureLiveWriteMode(editorFrame);
   return {editorOrigin, editorFrame, innerFrame};
 }
@@ -916,6 +948,131 @@ async function section5() {
 }
 
 /**
+ * 旧连接失效（T06-C 的 e2e 侧，放在全部分区之后跑：它会退掉编辑通道）。
+ *
+ * <p>真的退回浏览通道 —— 这等价于切会话 / 切工作区时走的清理路径：主进程 `detach` 旧订阅、
+ * Glide 服务被停掉。然后断言三件事：旧编辑器端口**真的关了**（旧连接在 TCP 层就拒了）、
+ * 旧代次事件被渲染层丢弃、过程中 `src/App.tsx` 逐字节不变。</p>
+ *
+ * @param {{editorOrigin: string, editorFrame: any, innerFrame: any}} frames 两层 frame。
+ * @returns {Promise<Record<string, unknown>>} 证据。
+ */
+async function sectionStaleConnection(frames) {
+  const before = await readSample('src/App.tsx');
+  const oldPort = Number(new URL(frames.editorOrigin).port);
+  assert.ok(oldPort > 0, '编辑器 origin 必须带端口');
+  const generationBefore = await host(`window.__phase2.page.glide.generation.value`);
+  const phaseBefore = await host(`window.__phase2.page.glide.phase.value`);
+  assert.equal(phaseBefore, 'editorReady', '切连接前应处于 editorReady');
+
+  // 旧代次事件直接喂进渲染层状态机（主进程 detach 之后还能收到事件的唯一途径）。
+  const staleIgnored = await host(`(() => {
+    const glide = window.__phase2.page.glide;
+    const before = {phase: glide.phase.value, generation: glide.generation.value, url: glide.editorUrl.value};
+    glide.applyEvent({
+      type: 'did-fail-load', layer: 'editor', errorCode: 0, errorDescription: '',
+      generation: Math.max(0, before.generation - 1), url: 'http://127.0.0.1:1/'
+    });
+    return {before, after: {phase: glide.phase.value, generation: glide.generation.value, url: glide.editorUrl.value}};
+  })()`);
+  assert.deepEqual(staleIgnored.after, staleIgnored.before, '旧代次事件不得改动当前编辑状态');
+
+  // 真的退回浏览通道（等价于切会话 / 切工作区）。
+  await host(`(() => { window.__phase2.page.switchChannel('browse'); return true; })()`);
+  await waitFor(
+    async () => (await host(`window.__phase2.page.channel.value`)) === 'browse',
+    '退回浏览通道',
+    30000,
+  );
+  const portClosed = await waitForPortClosed(oldPort, 20000);
+  assert.equal(portClosed, true, `切会话后旧编辑器端口 ${oldPort} 必须已关闭（旧连接不得还能写）`);
+  const generationAfter = await host(`window.__phase2.page.glide.generation.value`);
+  assert.ok(generationAfter > generationBefore, '切会话必须换代');
+  const afterSwitch = await readSample('src/App.tsx');
+  assert.equal(afterSwitch, before, '切会话 / 旧连接失效的过程中项目文件不得被改动');
+
+  await shoot('stale-connection-rejected');
+  note(`driver: 旧连接已失效 port=${oldPort} closed=${portClosed} generation ${generationBefore}→${generationAfter}`);
+  return {
+    oldEditorPort: oldPort,
+    oldPortClosed: portClosed,
+    staleEventIgnored: true,
+    generationBefore,
+    generationAfter,
+    unchanged: true,
+  };
+}
+
+/**
+ * 重新进入编辑通道（`sectionStaleConnection` 退掉通道后用，给分区 6 复用）。
+ *
+ * @returns {Promise<{editorOrigin: string, editorFrame: any, innerFrame: any}>} 两层 frame。
+ */
+async function reopenEditChannel() {
+  await host(`(() => { window.__phase2.page.switchChannel('edit'); return true; })()`);
+  await waitFor(
+    async () => (await host(`window.__phase2.page.glide.editorUrl.value`)) !== '',
+    '重新进入编辑通道（服务重启并给出编辑器地址）',
+    120000,
+  );
+  const editorUrl = await host(`window.__phase2.page.glide.editorUrl.value`);
+  const editorOrigin = safeOrigin(editorUrl);
+  assert.ok(editorOrigin, '重进后编辑器地址必须合法');
+  await waitFor(() => Boolean(frameByOrigin(editorOrigin)), '编辑器帧重新出现', 60000);
+  const editorFrame = frameByOrigin(editorOrigin);
+  assert.ok(editorFrame, '重进后编辑器帧必须存在');
+  await waitFor(
+    async () => {
+      try {
+        return Boolean(
+          await editorFrame.executeJavaScript(
+            'document.readyState === "complete" && typeof loadApp === "function"',
+            false,
+          ),
+        );
+      } catch {
+        return false;
+      }
+    },
+    '重进后编辑器页面就绪',
+    60000,
+  );
+  await waitFor(
+    async () => {
+      try {
+        return (await host(`window.__phase2.page.glide.prefillApplied.value`)) === true
+          && Boolean(innerFrameOf(editorFrame));
+      } catch {
+        return false;
+      }
+    },
+    '重进后内层项目页面 frame 出现',
+    60000,
+  );
+  const innerFrame = innerFrameOf(editorFrame);
+  assert.ok(innerFrame, '重进后内层项目页面帧必须存在');
+  return {editorOrigin, editorFrame, innerFrame};
+}
+
+/**
+ * 等一个端口真的停止监听。
+ *
+ * @param {number} port 端口。
+ * @param {number} timeoutMs 超时。
+ * @returns {Promise<boolean>} 关掉时 true。
+ */
+async function waitForPortClosed(port, timeoutMs) {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    if (!(await portListening(port))) {
+      return true;
+    }
+    await sleep(200);
+  }
+  return false;
+}
+
+/**
  * 分区 6：两层 iframe、面板最大化、关闭后进程清理（端口释放）。
  *
  * @param {{editorOrigin: string}} frames 两层 frame。
@@ -1113,6 +1270,187 @@ async function ensureSelection(frames) {
 }
 
 /**
+ * 额外步骤（T06-B）：无源码映射 → 明确拒绝 + 磁盘零差异。
+ *
+ * <p>跑在**不装** `glideSourceStamping()` 的 dev server 上（正常用户的 dev server 就是这样）。
+ * 这条链路以前只有 QA 的一次性探针，没有进仓库：本函数把它固化成硬断言。</p>
+ *
+ * <p>能做到的：`data-gl-source` 计数为 0、选中元素后编辑器 banner 明确说「没有可编辑的源码映射」、
+ * 尝试编辑后 `src/App.tsx` 字节与内容完全不变。
+ * 做不到的：从外部**强制调用**一次上游 `applyEdit`（它不是全局符号，QA 已确认），
+ * 因此那一步标 PARTIAL 并说明，绝不说「应该不会写入」。</p>
+ *
+ * @param {{innerFrame: any, editorFrame: any}} frames 两层 frame。
+ * @returns {Promise<Record<string, unknown>>} 证据。
+ */
+async function sectionNoSource(frames) {
+  const before = await readSample('src/App.tsx');
+  assert.ok(before.length > 0, '样板工程 src/App.tsx 必须存在（否则磁盘断言没有对象）');
+  const sourceCount = await frames.innerFrame.executeJavaScript(
+    `document.querySelectorAll('[data-gl-source]').length`,
+    false,
+  );
+  assert.equal(sourceCount, 0, '这条链路的前提是页面**没有** data-gl-source（检查 dev server 是否误装了插件）');
+  await waitFor(
+    async () => {
+      try {
+        return Boolean(await frames.innerFrame.executeJavaScript(`!!document.querySelector('.primary-button')`, false));
+      } catch {
+        return false;
+      }
+    },
+    '无源码标记的页面也已渲染出可点击元素',
+    20000,
+  );
+
+  // 真选一次（Ctrl 深选，与 section 2 同一套手势）。
+  const picked = await frames.innerFrame.executeJavaScript(
+    `(() => {
+      const el = document.querySelector('.primary-button');
+      if (!el) return {ok: false, reason: 'not-found'};
+      el.scrollIntoView({block: 'center'});
+      const rect = el.getBoundingClientRect();
+      el.dispatchEvent(new PointerEvent('pointerdown', {
+        clientX: rect.left + rect.width / 2,
+        clientY: rect.top + rect.height / 2,
+        bubbles: true, cancelable: true, view: window,
+        pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, buttons: 1,
+        ctrlKey: true
+      }));
+      const selected = document.querySelector('[data-glide-selected]');
+      return {
+        ok: Boolean(selected),
+        tag: selected ? selected.tagName.toLowerCase() : '',
+        source: selected ? (selected.getAttribute('data-gl-source') || '') : ''
+      };
+    })()`,
+    false,
+  );
+  note(`driver: 无源码映射页面选中结果 ${JSON.stringify(picked)}`);
+  assert.equal(picked.ok, true, '元素仍然可以被选中（只是不可写）');
+  assert.equal(picked.source, '', '无源码标记的页面里选中元素不得带 data-gl-source');
+
+  // 编辑器必须明确说出拒绝原因（而不是静默不理）。
+  const bannerText = await frames.editorFrame.executeJavaScript('document.body.innerText', false);
+  assert.match(
+    String(bannerText),
+    /no editable source mapping|No verified source mapping/i,
+    `编辑器必须给出明确的「无可编辑源码映射」原因，实际前 400 字=${JSON.stringify(String(bannerText).slice(0, 400))}`,
+  );
+
+  // 真的尝试一次编辑：能找到可写的属性输入框才算「驱动得动」，否则如实标 PARTIAL。
+  const attempt = await frames.editorFrame.executeJavaScript(
+    `(() => {
+      const applyEditType = typeof applyEdit;
+      const input = document.getElementById('prop-text-content');
+      if (!input) return {edited: false, applyEditType: applyEditType};
+      input.value = 'NOSOURCE_INJECTED';
+      input.dispatchEvent(new Event('input', {bubbles: true}));
+      return {edited: true, applyEditType: applyEditType, value: input.value};
+    })()`,
+    false,
+  );
+  await sleep(1800);
+  const after = await readSample('src/App.tsx');
+  assert.equal(after, before, '无源码映射时任何编辑尝试都不得改动源码（内容必须逐字节相同）');
+  assert.equal(after.includes('NOSOURCE_INJECTED'), false, '拒绝写入时不得把注入值写进源码');
+  note(`driver: 无源码映射磁盘证据 ${before.length} → ${after.length}（未变）`);
+
+  const partial = attempt.edited
+    ? ''
+    : `PARTIAL: 无可写属性控件（编辑器对该元素不提供可编辑映射，applyEdit=${attempt.applyEditType}），`
+      + '无法从外部强制发起一次上游写入；已用「选中无映射 + 明确拒绝文案 + 磁盘逐字节不变」三条硬断言替代';
+  await shoot('nosource-refused');
+  return {
+    sourceCount,
+    selectedTag: picked.tag,
+    bannerMatched: /no editable source mapping|No verified source mapping/i.test(String(bannerText)),
+    bannerExcerpt: String(bannerText).slice(0, 300),
+    editAttempt: attempt,
+    bytes: `${before.length} → ${after.length}`,
+    diskUnchanged: after === before,
+    partial,
+  };
+}
+
+/**
+ * 额外步骤（T06-D）：强制 prefill 失败 → fail-soft 的界面表现。
+ *
+ * <p>强制手段是把 `glide:prefill` 这个 IPC handler 换成固定返回 `{applied:false}` 的实现
+ * （任务书允许「伪造 prefill 返回 applied:false」）。断言四件事：`.prefill-hint` 真的出现在 DOM
+ * 且文案含代理路径、`phase` 仍是 `editorReady`、不出现错误态、后续交互不被阻塞。</p>
+ *
+ * @param {{editorFrame: any, editorOrigin: string}} frames 两层 frame。
+ * @returns {Promise<Record<string, unknown>>} 证据。
+ */
+async function sectionPrefillFail(frames) {
+  const state = await host(`({
+    phase: window.__phase2.page.glide.phase.value,
+    failureLayer: window.__phase2.page.glide.failureLayer.value,
+    failureCode: window.__phase2.page.glide.failureCode.value,
+    prefillApplied: window.__phase2.page.glide.prefillApplied.value,
+    prefillHint: window.__phase2.page.glide.prefillHint.value,
+    editorUrl: window.__phase2.page.glide.editorUrl.value
+  })`);
+  assert.equal(state.prefillApplied, false, '强制失败后 prefillApplied 必须是 false');
+  assert.equal(state.phase, 'editorReady', `预填失败不得改变阶段（实际 ${state.phase}）`);
+  assert.equal(state.failureLayer, '', '预填失败不是错误态：失败归属必须为空');
+  assert.equal(state.failureCode, 0, '预填失败不得写入错误码');
+
+  const dom = await host(`(() => {
+    const hint = document.querySelector('.prefill-hint');
+    return {
+      hasHint: !!hint,
+      text: hint ? hint.textContent.trim() : '',
+      hasErrorBlock: !!document.querySelector('.editor-failure'),
+      hasRoleAlert: !!document.querySelector('[role="alert"]'),
+      addressEnabled: (() => {
+        const input = document.querySelector('.address-input');
+        return input ? !input.disabled : false;
+      })()
+    };
+  })()`);
+  note(`driver: 预填失败界面 ${JSON.stringify(dom)}`);
+  assert.equal(dom.hasHint, true, '.prefill-hint 必须真的出现在 DOM 里（否则用户根本不知道要手工粘贴）');
+  assert.match(String(dom.text), /__glide_proxy__\/notes\?tab=theme#section/, '提示文案必须含代理路径');
+  assert.equal(dom.hasErrorBlock, false, '预填失败不得渲染错误块（.editor-failure）');
+  assert.equal(dom.hasRoleAlert, false, '预填失败不得渲染 role=alert');
+  assert.equal(dom.addressEnabled, true, '预填失败不得把地址栏锁死（不阻塞后续交互）');
+
+  // 后续交互不被阻塞：编辑器里的钩子照旧可用，调一次就能把页面装进去。
+  const invoked = await frames.editorFrame.executeJavaScript(
+    `(() => { if (typeof loadApp === 'function') { loadApp(${JSON.stringify(PROXY_PATH)}); return 'called'; } return 'no-hook'; })()`,
+    false,
+  );
+  assert.equal(invoked, 'called', '预填失败后编辑器仍必须可用（loadApp 钩子还在）');
+  await waitFor(() => Boolean(innerFrameOf(frames.editorFrame)), '预填失败后手工装载仍能出内层帧', 30000);
+  await shoot('prefill-fail-soft');
+  return {
+    state,
+    dom,
+    loadAppAfterFailure: invoked,
+    innerFrameLoaded: true,
+  };
+}
+
+/**
+ * 把 `glide:prefill` 换成一个固定返回 `{applied:false}` 的实现（T06-D 的强制手段）。
+ *
+ * <p>不改产品代码、不加测试接缝：真实的 handler 由 `registerGlideService` 装好，
+ * 驱动先用 `removeHandler` 摘掉再装自己的，模拟「代理不可预填 / 编辑器帧找不到」那条路。</p>
+ *
+ * @returns {void}
+ */
+function installForcedPrefillFailure() {
+  ipcMain.removeHandler(GLIDE_CHANNELS.prefill);
+  ipcMain.handle(GLIDE_CHANNELS.prefill, async () => ({
+    ok: true,
+    data: {applied: false, reason: 'FORCED_PREFILL_FAILURE'},
+  }));
+  note('driver: 已把 glide:prefill 换成强制返回 applied=false');
+}
+
+/**
  * 主流程：搭宿主 → 逐分区执行 → 落 result.json。
  *
  * @returns {Promise<void>} 完成。
@@ -1163,7 +1501,7 @@ async function main() {
   note('driver: 宿主页已挂载');
 
   const wanted = new Set(SECTIONS);
-  const wantsEdit = [2, 3, 4, 5, 6].some((section) => wanted.has(section));
+  const wantsEdit = [2, 3, 4, 5, 6].some((section) => wanted.has(section)) || NO_SOURCE_STEP || PREFILL_FAIL_STEP;
 
   if (wanted.has(1) || wantsEdit) {
     await openBrowseChannel();
@@ -1173,10 +1511,27 @@ async function main() {
     note('driver: section 1 OK');
   }
 
+  // 强制 prefill 失败必须在**进入编辑通道之前**装好，否则渲染层已经拿到真实结果了。
+  if (PREFILL_FAIL_STEP) {
+    installForcedPrefillFailure();
+  }
+
   let frames = null;
   if (wantsEdit) {
-    frames = await enterEditChannel();
+    frames = await enterEditChannel({
+      // 无源码映射那一段本来就没有 data-gl-source；fail-soft 那一段也不该让驱动兜底掩盖失败。
+      requireSource: !NO_SOURCE_STEP,
+      allowFallback: !PREFILL_FAIL_STEP,
+    });
     note(`driver: 编辑通道就绪 editor=${frames.editorOrigin}`);
+  }
+  if (NO_SOURCE_STEP) {
+    results.nosource = {ok: true, detail: await sectionNoSource(frames)};
+    note('driver: 无源码映射拒绝写入 OK');
+  }
+  if (PREFILL_FAIL_STEP) {
+    results.prefill = {ok: true, detail: await sectionPrefillFail(frames)};
+    note('driver: prefill fail-soft OK');
   }
   if (wanted.has(2)) {
     results[2] = {ok: true, detail: await section2(frames)};
@@ -1195,6 +1550,11 @@ async function main() {
   if (wanted.has(5)) {
     results[5] = {ok: true, detail: await section5()};
     note('driver: section 5 OK');
+    // 旧连接失效（T06-C 的 e2e 侧）：它会退掉编辑通道，所以放在 5 之后、6 之前，跑完再重进。
+    results.stale = {ok: true, detail: await sectionStaleConnection(frames)};
+    note('driver: 旧连接失效 OK');
+    frames = await reopenEditChannel();
+    note(`driver: 重新进入编辑通道 editor=${frames.editorOrigin}`);
   }
   if (wanted.has(6)) {
     results[6] = {ok: true, detail: await section6(frames)};

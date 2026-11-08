@@ -185,6 +185,46 @@ function findTargetSubFrameUrl(webContents, origin) {
 }
 
 /**
+ * 判定一次新的 attach 是否必须摘掉旧会话。
+ *
+ * <p>口径：**同一个 webContents 只保留一条有效订阅**。换代（重载）、切工作区、进编辑通道
+ * 都会用新的 `{origin, editorOrigin, generation}` 覆盖旧的；旧监听必须全摘，否则同一条 frame
+ * 事件会被推两遍，而且旧订阅会把事件归因成「当前代」——渲染层的代次守卫只挡得住旧代次，
+ * 挡不住「同代次但来源已过期」的推送。不同 webContents（多窗口）各自独立。</p>
+ *
+ * @param {{key?: number}|null|undefined} previous 旧会话。
+ * @param {{key?: number}|null|undefined} next 新会话。
+ * @returns {boolean} 需要摘掉旧会话时 true。
+ */
+function shouldDetach(previous, next) {
+  if (!previous || !next) {
+    return false;
+  }
+  return previous.key === next.key;
+}
+
+/**
+ * 计算一次 attach 前后的会话簿记（纯函数，attach 与单测共用同一条口径）。
+ *
+ * @param {{key?: number, generation?: number}|null|undefined} previous 旧会话。
+ * @param {{key?: number, generation?: number}|null|undefined} next 新会话。
+ * @returns {{detachPrevious: boolean, previousGeneration: number|null, nextGeneration: number}}
+ *   是否要摘旧会话、旧代次（排障用）、新代次。
+ */
+function resolveAttachState(previous, next) {
+  const previousSession = previous && typeof previous === 'object' ? previous : null;
+  const nextSession = next && typeof next === 'object' ? next : null;
+  const detachPrevious = shouldDetach(previousSession, nextSession);
+  return {
+    detachPrevious,
+    previousGeneration: detachPrevious && Number.isFinite(previousSession.generation)
+      ? Number(previousSession.generation)
+      : null,
+    nextGeneration: nextSession && Number.isFinite(nextSession.generation) ? Number(nextSession.generation) : 0,
+  };
+}
+
+/**
  * 注册页面预览诊断 IPC。
  *
  * @param {{
@@ -270,7 +310,10 @@ function registerProjectPagePreview({ ipcMain, getWindow }) {
   const attach = (webContents, origin, editorOrigin, generation) => {
     const key = webContents.id;
     // 旧会话先全摘掉：同一 webContents 只允许一条有效订阅（换代 / 切工作区都走这里）。
-    detach(sessions.get(key));
+    const attachState = resolveAttachState(sessions.get(key), {key, generation});
+    if (attachState.detachPrevious) {
+      detach(sessions.get(key));
+    }
     const session = { key, webContents, origin, editorOrigin, generation, listeners: new Map() };
 
     /**
@@ -425,6 +468,8 @@ function registerProjectPagePreview({ ipcMain, getWindow }) {
 
 module.exports = {
   registerProjectPagePreview,
+  shouldDetach,
+  resolveAttachState,
   normalizeTargetOrigin,
   normalizeEditorOrigin,
   normalizeGeneration,

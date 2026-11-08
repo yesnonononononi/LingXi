@@ -42,8 +42,14 @@ const TARGET_PORT_MAX = 65535;
 const READY_TIMEOUT_MS = 60000;
 /** 就绪轮询间隔。 */
 const READY_POLL_MS = 250;
-/** 运行时就绪探测（`--version`）的超时。 */
-const RUNTIME_PROBE_TIMEOUT_MS = 15000;
+/**
+ * 起不来就换下一个运行时的错误码。
+ *
+ * <p>只有「这个运行时根本跑不起上游 CLI」才允许回落：进程 spawn 失败、启动即退出、
+ * 到点还没 listening。业务失败（端口被占、工作区没权限）不在此列 —— 换运行时也救不了，
+ * 直接把它当结论报给界面。</p>
+ */
+const RUNTIME_FALLBACK_CODES = Object.freeze(['SPAWN_FAILED', 'READY_TIMEOUT']);
 /** 停在途事务的最长等待。 */
 const DRAIN_TIMEOUT_MS = 5000;
 /** 「安静」判据：这么长时间元数据文件没有变化就认为队列已排空。 */
@@ -391,97 +397,34 @@ async function probeHttp(port, timeoutMs = 3000) {
 }
 
 /**
- * 选一个可用的 Node 运行时来跑上游 ESM CLI。
+ * 运行时候选列表（顺序即优先级）：Electron 自带 Node → 系统 node。
  *
- * <p>候选顺序：`process.execPath` + `ELECTRON_RUN_AS_NODE=1`（首选，用户机器不需要装 Node）→
- * 系统 `node`。探测方式是真的跑一次 `cli.js --version`，输出形如 `1.1.2` 才算可用。</p>
+ * <p><b>这里不做任何预探测。</b>历史做法是先跑一次 `cli.js --version` 判断「可用不可用」，
+ * 结果是冷启动偶发超时就把明明能用的 Electron 判成不可用、退化到用户机器上可能不存在的系统 node
+ * （假阴性）。现在改成：直接 spawn 真启动，只有**真实启动失败**（spawn 报错 / 立刻非 0 退出 /
+ * 到点没有 listening 行）才回落下一个候选。</p>
  *
- * @param {string} cliPath CLI 绝对路径。
- * @param {{execPath?: string, timeoutMs?: number}} [options] 覆盖项（测试用）。
- * @returns {Promise<{command: string, envPatch: Record<string, string>, source: 'electron'|'system-node', version: string}>}
- *   可用运行时。
- * @throws {Error} 两者都不可用时抛 `RUNTIME_MISSING`。
+ * @param {string} [execPath] Electron 可执行文件路径（默认 `process.execPath`）。
+ * @returns {Array<{command: string, envPatch: Record<string, string>, source: 'electron'|'system-node'}>}
+ *   候选运行时。
  */
-async function resolveGlideNodeRuntime(cliPath, options = {}) {
-  const execPath = typeof options.execPath === 'string' && options.execPath ? options.execPath : process.execPath;
-  const timeoutMs = Number.isSafeInteger(options.timeoutMs) && options.timeoutMs > 0 ? options.timeoutMs : RUNTIME_PROBE_TIMEOUT_MS;
-  const candidates = [
-    {command: execPath, envPatch: {ELECTRON_RUN_AS_NODE: '1'}, source: 'electron'},
+function resolveRuntimeCandidates(execPath = process.execPath) {
+  const electronPath = typeof execPath === 'string' && execPath ? execPath : process.execPath;
+  return [
+    {command: electronPath, envPatch: {ELECTRON_RUN_AS_NODE: '1'}, source: 'electron'},
     {command: 'node', envPatch: {}, source: 'system-node'},
   ];
-  const failures = [];
-  for (const candidate of candidates) {
-    const probe = await probeRuntimeVersion(candidate.command, candidate.envPatch, cliPath, timeoutMs);
-    if (probe.version) {
-      if (candidate.source !== 'electron') {
-        // 降级如实打到日志里（原因也带上）：界面不打扰用户，排障时要有据可查。
-        console.warn(`[glide] electron 运行时不可用（${failures.join(' / ')}），降级到 ${candidate.source}`);
-      }
-      return {command: candidate.command, envPatch: candidate.envPatch, source: candidate.source, version: probe.version};
-    }
-    failures.push(`${candidate.source}(${candidate.command}): ${probe.reason}`);
-  }
-  throw glideError(
-    ERROR_CODES.RUNTIME_MISSING,
-    `本机没有可用的 Node 运行时（试过 ${failures.join(' / ')}），编辑通道不可用；浏览通道不受影响。`
-      + ' 请安装 Node 18+ 或运行 npm run glide:runtime 后重试。',
-  );
 }
 
 /**
- * 跑一次 `cli.js --version` 并解析版本号。
+ * 这个错误是否属于「运行时起不来」（可以换下一个运行时再试）。
  *
- * <p>失败时**必须说明原因**：运行时降级（electron → system-node）会让「用户机器不需要装 Node」
- * 这条承诺打折，静默降级没人能查。原因只写进日志，不进界面文案。</p>
- *
- * @param {string} command 可执行文件。
- * @param {Record<string, string>} envPatch 额外环境变量。
- * @param {string} cliPath CLI 绝对路径。
- * @param {number} timeoutMs 超时。
- * @returns {Promise<{version: string, reason: string}>} 版本号（成功）与失败原因（失败时 version 为空串）。
+ * @param {unknown} error 错误。
+ * @returns {boolean} 可回落时 true。
  */
-function probeRuntimeVersion(command, envPatch, cliPath, timeoutMs) {
-  return new Promise((resolve) => {
-    let settled = false;
-    let stdout = '';
-    let child;
-    try {
-      child = spawn(command, [cliPath, '--version'], {
-        env: {...process.env, ...envPatch, NO_COLOR: '1', FORCE_COLOR: '0'},
-        stdio: ['ignore', 'pipe', 'ignore'],
-        windowsHide: true,
-      });
-    } catch (error) {
-      resolve({version: '', reason: `spawn 抛错: ${error instanceof Error ? error.message : String(error)}`});
-      return;
-    }
-    const finish = (version, reason) => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      clearTimeout(timer);
-      try {
-        child.kill();
-      } catch {
-        /* 已退出 */
-      }
-      resolve({version, reason: version ? '' : reason});
-    };
-    const timer = setTimeout(() => finish('', `探测超时(${timeoutMs}ms)`), timeoutMs);
-    child.stdout.on('data', (chunk) => {
-      stdout += String(chunk);
-    });
-    child.once('error', (error) => finish('', `spawn 失败: ${error instanceof Error ? error.message : String(error)}`));
-    child.once('exit', (code) => {
-      const matched = /\b\d+\.\d+\.\d+\b/.exec(stdout);
-      if (code === 0 && matched) {
-        finish(matched[0], '');
-        return;
-      }
-      finish('', `退出码 ${code}，stdout=${JSON.stringify(stdout.slice(0, 120))}`);
-    });
-  });
+function isRuntimeFallbackError(error) {
+  const code = error && typeof error === 'object' ? error.code : '';
+  return typeof code === 'string' && RUNTIME_FALLBACK_CODES.includes(code);
 }
 
 /**
@@ -525,7 +468,9 @@ class GlideServiceManager {
    *   resourcesPath: string,
    *   userDataDir: string,
    *   log?: (message: string) => void,
-   *   runtimeResolver?: (cliPath: string) => Promise<object>,
+   *   runtimeCandidates?: Array<object>|((cliPath: string) => Array<object>),
+   *   spawnImpl?: typeof spawn,
+   *   readyTimeoutMs?: number,
    *   probeHttpImpl?: (port: number, timeoutMs?: number) => Promise<boolean>,
    *   isPortOpenImpl?: (port: number, timeoutMs?: number) => Promise<boolean>,
    * }} options 依赖注入（便于单测与宿主替换）。
@@ -537,7 +482,9 @@ class GlideServiceManager {
       resourcesPath = '',
       userDataDir = '',
       log = () => {},
-      runtimeResolver = (cliPath) => resolveGlideNodeRuntime(cliPath),
+      runtimeCandidates = null,
+      spawnImpl = spawn,
+      readyTimeoutMs = READY_TIMEOUT_MS,
       probeHttpImpl = probeHttp,
       isPortOpenImpl = isPortOpen,
     } = options || {};
@@ -548,15 +495,41 @@ class GlideServiceManager {
     this.userDataDir = userDataDir || path.join(frontendRoot, 'node_modules', '.tmp', 'glide-phase2');
     this.logDir = path.join(this.userDataDir, 'logs');
     this.log = typeof log === 'function' ? log : () => {};
-    this.runtimeResolver = runtimeResolver;
+    this.runtimeCandidatesOption = runtimeCandidates;
+    this.spawn = typeof spawnImpl === 'function' ? spawnImpl : spawn;
+    this.readyTimeoutMs = Number.isSafeInteger(readyTimeoutMs) && readyTimeoutMs > 0 ? readyTimeoutMs : READY_TIMEOUT_MS;
     this.probeHttp = probeHttpImpl;
     this.isPortOpen = isPortOpenImpl;
     /** @type {Map<string, object>} 工作区 → 实例 */
     this.instances = new Map();
-    /** @type {object|null} 运行时缓存（探测一次即可） */
+    /** @type {object|null} 上一次真正跑通的那个运行时（下次启动优先复用，省一次回落探测） */
     this.runtime = null;
     /** @type {Promise<void>} 串行化 start/stop，避免并发抢端口 */
     this.queue = Promise.resolve();
+  }
+
+  /**
+   * 本次启动要试的运行时顺序（曾跑通的那个排最前，其余保持默认优先级）。
+   *
+   * @returns {Array<{command: string, envPatch: Record<string, string>, source: string}>} 候选。
+   */
+  resolveRuntimeOrder() {
+    const declared = this.runtimeCandidatesOption;
+    const base = typeof declared === 'function'
+      ? declared(this.layout.cliPath)
+      : Array.isArray(declared) && declared.length
+        ? declared
+        : resolveRuntimeCandidates();
+    if (!Array.isArray(base) || !base.length) {
+      return resolveRuntimeCandidates();
+    }
+    if (this.runtime) {
+      // 上次跑通的那个先试：它已经被证明能跑起来，别每次冷启动都先撞一次墙。
+      const proven = base.filter((item) => item && item.source === this.runtime.source);
+      const rest = base.filter((item) => !item || item.source !== this.runtime.source);
+      return [...proven, ...rest];
+    }
+    return base;
   }
 
   /**
@@ -608,25 +581,61 @@ class GlideServiceManager {
           'Glide 运行时缺失，编辑通道不可用（浏览通道保留）。请运行 npm run glide:runtime 后重试。',
         );
       }
-      if (!this.runtime) {
-        this.runtime = await this.runtimeResolver(this.layout.cliPath);
-        this.log(`[glide] 运行时: ${this.runtime.source} ${this.runtime.version} (${this.layout.cliPath})`);
-      }
 
+      return this.toStartResult(await this.startWithRuntimeFallback(realRoot, normalizedTarget, requestedEditorPort));
+    });
+  }
+
+  /**
+   * 按候选顺序真启动，起不来就换下一个运行时。
+   *
+   * <p>「运行时不可用」的唯一判据是**真实启动失败**：`spawn` 报错、进程立刻非 0 退出、
+   * 或等满就绪超时（日志里连 listening 行都没有）。不先做 `--version` 预探测 ——
+   * 预探测在冷启动时会假阴性（明明能用却判死），把用户退化到可能不存在的系统 node。</p>
+   *
+   * @param {string} workspaceRoot realpath 后的工作区。
+   * @param {number} targetPort 用户 dev server 端口。
+   * @param {number} [requestedEditorPort] 指定编辑器端口（调试用）。
+   * @returns {Promise<object>} 已就绪的实例。
+   * @throws {Error} 全部候选都起不来时抛 `RUNTIME_MISSING`（原因带每个候选的失败证据）。
+   */
+  async startWithRuntimeFallback(workspaceRoot, targetPort, requestedEditorPort) {
+    const candidates = this.resolveRuntimeOrder();
+    const failures = [];
+    for (const candidate of candidates) {
+      // 端口按次挑选：上一个候选可能刚被 kill，端口尚未在系统层面释放。
       const editorPort = await this.chooseEditorPort(requestedEditorPort);
-      const instance = await this.spawnInstance(realRoot, editorPort, normalizedTarget);
-      this.instances.set(realRoot, instance);
+      const instance = await this.spawnInstance(workspaceRoot, editorPort, targetPort, candidate);
+      this.instances.set(workspaceRoot, instance);
       try {
         await this.waitReady(instance);
+        this.runtime = {command: candidate.command, envPatch: candidate.envPatch, source: candidate.source, version: instance.version};
+        this.log(`[glide] 运行时: ${instance.runtimeSource} ${instance.version} (${this.layout.cliPath})`);
+        if (failures.length) {
+          // 降级必须留痕：界面不打扰用户，但日志要能查出「为什么不是 Electron」。
+          this.log(`[glide] 已回落到 ${instance.runtimeSource}，原因：${failures.join(' / ')}`);
+        }
+        return instance;
       } catch (error) {
+        const code = error && error.code ? error.code : ERROR_CODES.READY_TIMEOUT;
         instance.state = SERVICE_STATES.failed;
-        instance.lastError = error && error.code ? error.code : ERROR_CODES.READY_TIMEOUT;
+        instance.lastError = code;
+        const tail = instance.ring.tail(2).join(' | ');
+        failures.push(`${candidate.source}(${candidate.command}) ${code}${tail ? `: ${tail}` : ''}`);
         await this.killLocked(instance);
-        this.instances.delete(realRoot);
-        throw error;
+        this.instances.delete(workspaceRoot);
+        if (!isRuntimeFallbackError(error)) {
+          // 非「运行时起不来」的错误：换运行时也救不了，直接把结论给界面。
+          throw error;
+        }
+        this.log(`[glide] ${candidate.source} 启动失败（${code}），改试下一个运行时`);
       }
-      return this.toStartResult(instance);
-    });
+    }
+    throw glideError(
+      ERROR_CODES.RUNTIME_MISSING,
+      `本机没有可用的 Node 运行时（试过 ${failures.join(' / ')}），编辑通道不可用；浏览通道不受影响。`
+        + ' 请安装 Node 18+ 或运行 npm run glide:runtime 后重试。',
+    );
   }
 
   /**
@@ -846,15 +855,16 @@ class GlideServiceManager {
    * @param {string} workspaceRoot realpath 后的工作区。
    * @param {number} editorPort 编辑器端口。
    * @param {number} targetPort 用户 dev server 端口。
+   * @param {{command: string, envPatch?: Record<string, string>, source: string, version?: string}} runtime
+   *   本次尝试的运行时（由 {@link GlideServiceManager.startWithRuntimeFallback} 逐个给出）。
    * @returns {Promise<object>} 实例。
    */
-  async spawnInstance(workspaceRoot, editorPort, targetPort) {
+  async spawnInstance(workspaceRoot, editorPort, targetPort, runtime) {
     await fsp.mkdir(this.logDir, {recursive: true});
     const logPath = path.join(this.logDir, `glide-${hashWorkspace(workspaceRoot)}-${editorPort}.log`);
     const logStream = fs.createWriteStream(logPath, {flags: 'a'});
     const metadataPreexisted = fs.existsSync(path.join(workspaceRoot, METADATA_FILE));
     const ring = createRingLog(RING_LOG_LIMIT);
-    const runtime = this.runtime;
     const instance = {
       workspaceRoot,
       editorPort,
@@ -867,25 +877,36 @@ class GlideServiceManager {
       startedAt: Date.now(),
       metadataPreexisted,
       lastError: '',
-      version: runtime && runtime.version ? runtime.version : this.layout.version,
+      // 版本以落盘运行时为准（不再为拿版本号单独跑一次 `--version` 预探测）。
+      version: (runtime && runtime.version) || this.layout.version,
       runtimeSource: runtime && runtime.source ? runtime.source : 'unknown',
       ready: false,
       alive: true,
       child: null,
     };
 
-    const child = spawn(runtime.command, [this.layout.cliPath, String(targetPort), '--no-skills'], {
-      cwd: workspaceRoot,
-      env: {
-        ...process.env,
-        PORT: String(editorPort),
-        ...(runtime.envPatch || {}),
-        NO_COLOR: '1',
-        FORCE_COLOR: '0',
-      },
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true,
-    });
+    let child;
+    try {
+      child = this.spawn(runtime.command, [this.layout.cliPath, String(targetPort), '--no-skills'], {
+        cwd: workspaceRoot,
+        env: {
+          ...process.env,
+          PORT: String(editorPort),
+          ...(runtime.envPatch || {}),
+          NO_COLOR: '1',
+          FORCE_COLOR: '0',
+        },
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true,
+      });
+    } catch (error) {
+      // spawn 同步抛（参数非法 / 可执行文件路径离谱）：算「这个运行时起不来」，交给回落逻辑。
+      logStream.end();
+      throw glideError(
+        ERROR_CODES.SPAWN_FAILED,
+        `Glide 服务进程启动失败（${runtime.source}: ${error instanceof Error ? error.message : String(error)}）`,
+      );
+    }
     instance.child = child;
     instance.pid = Number(child.pid) || 0;
     if (!instance.pid) {
@@ -936,7 +957,7 @@ class GlideServiceManager {
    * @throws {Error} 超时抛 `READY_TIMEOUT`，进程提前退出抛 `SPAWN_FAILED`。
    */
   async waitReady(instance) {
-    const deadlineAt = Date.now() + READY_TIMEOUT_MS;
+    const deadlineAt = Date.now() + this.readyTimeoutMs;
     while (Date.now() < deadlineAt) {
       if (!instance.alive && instance.state !== SERVICE_STATES.ready) {
         throw glideError(ERROR_CODES.SPAWN_FAILED, `Glide 服务启动即退出（日志尾部: ${instance.ring.tail(3).join(' | ')}）`);
@@ -949,9 +970,10 @@ class GlideServiceManager {
       }
       await sleep(READY_POLL_MS);
     }
+    // 「到点没 listening 行」也是运行时不可用的证据（不是业务失败），可以换下一个候选。
     throw glideError(
       ERROR_CODES.READY_TIMEOUT,
-      `Glide 服务 ${READY_TIMEOUT_MS / 1000}s 内未就绪（日志尾部: ${instance.ring.tail(3).join(' | ')}）`,
+      `Glide 服务 ${this.readyTimeoutMs / 1000}s 内未就绪（日志尾部: ${instance.ring.tail(3).join(' | ')}）`,
     );
   }
 
@@ -1311,7 +1333,8 @@ module.exports = {
   hashWorkspace,
   assertWorkspaceRoot,
   scanResidualTempFiles,
-  resolveGlideNodeRuntime,
+  resolveRuntimeCandidates,
+  isRuntimeFallbackError,
   isPortOpen,
   probeHttp,
   EDITOR_PORT_MIN,

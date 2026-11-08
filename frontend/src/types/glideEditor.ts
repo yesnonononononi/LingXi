@@ -124,16 +124,19 @@ export interface GlideStopResult {
 }
 
 /**
- * 写入回执（**唯一**允许界面出现「已保存」字样的依据）。
+ * 宿主为什么不显示「已保存」（T06-E 结论，别再补一个只有测试在用的预留函数）。
  *
- * <p>判据是两条同时成立：上游 {@code success===true} **且** {@code changedFiles} 非空
- * （设计 D6）。只看 success 会把「无改动」也说成保存成功。</p>
+ * <p>上游的写入是在**编辑器页面内部**完成的，回执只进它自己的 toast；主进程能拿到的是
+ * 「进程还在、`glide-components.json` 在动」这类间接信号，拿不到事务级
+ * `{success, changedFiles}`。所以宿主侧没有任何可靠的「已保存」判据 —— 与其挂一个永远
+ * 不会被调用的 `applyWriteReceipt`（自我指涉的假守卫），不如明确：</p>
+ * <ul>
+ *   <li>「已保存」由上游编辑器自己的 toast 表示，宿主不复述；</li>
+ *   <li>宿主能负责的是**反向**提示：停服时在途事务未确认 → {@link GlideStopResult.writesUnconfirmed}，
+ *       界面说「写入未确认」；</li>
+ *   <li>真正的成功判据在验收脚本里：读磁盘差异（`verify-glide-phase2.mjs`，D6）。</li>
+ * </ul>
  */
-export interface GlideWriteReceipt {
-  transactionId?: string;
-  success: boolean;
-  changedFiles: readonly string[];
-}
 
 /** 编辑通道的会话上下文（由 ChatView 提供，切换会话/工作区后重取）。 */
 export interface GlideSessionContext {
@@ -180,8 +183,6 @@ export interface GlideEditorApi {
   readonly prefillHint: Ref<string>;
   /** 停服时在途写入未确认的提示（空串表示没有）。 */
   readonly writeUnconfirmedText: Ref<string>;
-  /** 「已保存」提示：只有 success && changedFiles 非空时才有内容。 */
-  readonly savedNotice: Ref<string>;
   /** 是否处于编辑通道（模板里省一次字符串比较）。 */
   readonly editing: Ref<boolean>;
   /** 阶段文案（三层失败各自一句）。 */
@@ -213,8 +214,6 @@ export interface GlideEditorApi {
   applyEvent: (event: GlideDiagnosticEvent) => void;
   /** 主进程 `glide:state` 推送入口（按 workspaceRoot 匹配本实例）。 */
   applyServiceSnapshot: (snapshots: readonly GlideStatusSnapshot[]) => void;
-  /** 写入回执入口：只有上游 success 且 changedFiles 非空才算「已保存」。 */
-  applyWriteReceipt: (receipt: GlideWriteReceipt) => void;
   /** 切换通道；`edit` 需要先用 {@link GlideEditorApi.enterEdit} 或提供上下文。 */
   switchChannel: (next: GlideChannel, context?: GlideSessionContext) => Promise<void>;
 }

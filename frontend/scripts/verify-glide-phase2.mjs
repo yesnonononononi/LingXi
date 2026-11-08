@@ -13,6 +13,13 @@
  *
  * <p><b>产物</b>：全部在 `frontend/node_modules/.tmp/glide-phase2/`，默认结束即删，`--keep` 保留。</p>
  *
+ * <p><b>产线</b>：分三段跑，因为三段的 dev server 形态互斥（见 {@link startSampleDevServer} 的说明）：</p>
+ * <ol>
+ *   <li>不带源码标记插件：浏览可交互（分区 1）+ <b>无源码映射 → 明确拒绝 + 磁盘零差异</b>（T06-B）；</li>
+ *   <li>带插件：在编辑器里真改文字/圆角并落盘（分区 2–6）；</li>
+ *   <li>带插件 + 把 `glide:prefill` 强制改成失败：验 fail-soft 的界面表现（T06-D）。</li>
+ * </ol>
+ *
  * <p>用法：</p>
  * <pre>
  *   node scripts/verify-glide-phase2.mjs               # 全跑
@@ -55,7 +62,8 @@ const EXPECTED_RADIUS = /borderTopLeftRadius\s*:\s*['"]16px['"]/;
 /**
  * 解析命令行参数。
  *
- * @returns {{sections: number[], keep: boolean}} 选中的分区与是否保留产物。
+ * @returns {{sections: number[], keep: boolean, narrowed: boolean}} 选中的分区、是否保留产物、
+ *   是否是「只跑某几项」的窄化调用（窄化时不跑附加的 fail-soft 段，让单项复跑足够快）。
  */
 function parseArgs() {
   const requested = new Set();
@@ -75,7 +83,7 @@ function parseArgs() {
     }
   }
   const sections = requested.size ? [...requested].sort((a, b) => a - b) : [1, 2, 3, 4, 5, 6];
-  return {sections, keep};
+  return {sections, keep, narrowed: requested.size > 0};
 }
 
 /**
@@ -353,7 +361,7 @@ async function removeRuntimeLeftovers() {
  * @returns {Promise<void>} 完成。
  */
 async function main() {
-  const {sections, keep} = parseArgs();
+  const {sections, keep, narrowed} = parseArgs();
   await fs.mkdir(ARTIFACT_DIR, {recursive: true});
 
   console.log(`phase2 e2e: 分区=${sections.join(',')} 产物=${OUTPUT_DIR}${keep ? '（保留）' : ''}`);
@@ -397,16 +405,17 @@ async function main() {
    *
    * @param {number[]} phaseSections 这一段要跑的分区。
    * @param {boolean} stamped dev server 是否启用 Glide 源码标记插件。
+   * @param {string[]} [extraArgs] 追加给驱动的参数。
    * @returns {Promise<void>} 完成。
    */
-  const runPhase = async (phaseSections, stamped) => {
-    if (!phaseSections.length) {
+  const runPhase = async (phaseSections, stamped, extraArgs = []) => {
+    if (!phaseSections.length && !extraArgs.length) {
       return;
     }
-    console.log(`e2e: 阶段 sections=${phaseSections.join(',')} 源码标记=${stamped ? '开' : '关'}`);
+    console.log(`e2e: 阶段 sections=${phaseSections.join(',') || '(无)'} 源码标记=${stamped ? '开' : '关'}${extraArgs.length ? ` 追加=${extraArgs.join(' ')}` : ''}`);
     const devServer = await startSampleDevServer(stamped);
     try {
-      const result = await runDriver(phaseSections, backend.baseUrl);
+      const result = await runDriver(phaseSections, backend.baseUrl, extraArgs);
       if (!result.ok) {
         merged.ok = false;
         merged.error = merged.error || result.error;
@@ -432,8 +441,16 @@ async function main() {
     // 任何 iframe 里拦截点击，浏览就不再可交互（这是上游设计，不是我们的 bug）。
     const browseSections = sections.filter((section) => section === 1);
     const editSections = sections.filter((section) => section !== 1);
-    await runPhase(browseSections, false);
+    // 验收 5 前半句（无源码映射 → 拒绝写入）只能跑在**不装插件**的这一段：那才是普通用户的 dev server。
+    const extraBrowseArgs = sections.includes(1) ? ['--nosource=1'] : [];
+    await runPhase(browseSections, false, extraBrowseArgs);
     await runPhase(editSections, true);
+    // prefill fail-soft（T06-D）单独一段：它要先把 glide:prefill 换成强制失败，不能和正常写入混跑。
+    // 窄化调用（--section=N）时跳过，保证单项复跑足够快；全量跑一定包含这段。
+    const runPrefillPhase = !narrowed || sections.includes(1);
+    if (runPrefillPhase) {
+      await runPhase([], true, ['--prefill-fail=1']);
+    }
 
     for (const section of sections) {
       const entry = merged.sections[section];
@@ -443,6 +460,51 @@ async function main() {
     }
     if (!merged.ok) {
       failures.push(`Electron 驱动失败：${firstLines(merged.error, 12)}`);
+    }
+
+    // ---- 验收 5 前半句：无源码映射 → 明确拒绝 + 磁盘零差异（T06-B）----
+    if (sections.includes(1)) {
+      const entry = merged.sections.nosource;
+      const detail = entry && entry.ok ? entry.detail || {} : null;
+      if (!detail) {
+        failures.push('验收 5 前半句未通过：无源码映射 → 拒绝写入（无结论）');
+      } else {
+        if (Number(detail.sourceCount) !== 0) {
+          failures.push(`验收 5 前半句前提不成立：页面里仍有 ${detail.sourceCount} 个 data-gl-source`);
+        }
+        if (!detail.bannerMatched) {
+          failures.push('验收 5 前半句未通过：编辑器没有给出「无可编辑源码映射」的拒绝原因');
+        }
+        if (!detail.diskUnchanged) {
+          failures.push(`缺少磁盘证据：无源码映射时源码被改动（${detail.bytes}）`);
+        }
+      }
+    }
+    // ---- prefill fail-soft：界面真的给了手工粘贴提示，且不阻塞（T06-D）----
+    if (runPrefillPhase) {
+      const entry = merged.sections.prefill;
+      if (!entry || !entry.ok) {
+        failures.push('prefill fail-soft 未通过：界面提示与不阻塞断言无结论');
+      }
+    }
+
+    // ---- 旧连接失效（T06-C 的 e2e 侧）：切会话后旧编辑器端口必须真的关了 ----
+    if (sections.includes(5)) {
+      const entry = merged.sections.stale;
+      const detail = entry && entry.ok ? entry.detail || {} : null;
+      if (!detail) {
+        failures.push('分区 5 附属断言未通过：切会话后旧连接失效（无结论）');
+      } else {
+        if (detail.oldPortClosed !== true) {
+          failures.push(`分区 5 附属断言未通过：旧编辑器端口 ${detail.oldEditorPort} 仍在监听（旧连接还能再连）`);
+        }
+        if (!(Number(detail.generationAfter) > Number(detail.generationBefore))) {
+          failures.push('分区 5 附属断言未通过：切会话没有换代');
+        }
+        if (detail.unchanged !== true) {
+          failures.push('分区 5 附属断言未通过：切会话过程中项目文件被改动');
+        }
+      }
     }
 
     // ---- 磁盘证据（D6：界面说成功不算，源文件变了才算）----
@@ -518,6 +580,24 @@ async function main() {
   console.log(
     `清理: glide-components.json=${cleanup.metadataReclaimed ? '已回收' : '仍在'} tmp=${cleanup.tempFiles.length} 5199=${cleanup.devPortFree ? '已释放' : '仍监听'} 编辑器端口=${cleanup.editorPorts.join(',') || '(未用到)'}=${cleanup.stillListening.length ? '仍监听' : '已释放'}`,
   );
+  const noSourceDetail = merged.sections.nosource && merged.sections.nosource.detail;
+  if (noSourceDetail) {
+    console.log(
+      `无源码映射: data-gl-source=${noSourceDetail.sourceCount} 拒绝文案=${noSourceDetail.bannerMatched ? '已给出' : '缺失'} 磁盘 ${noSourceDetail.bytes}（未改动=${noSourceDetail.diskUnchanged}）${noSourceDetail.partial ? ` ${noSourceDetail.partial}` : ''}`,
+    );
+  }
+  const prefillDetail = merged.sections.prefill && merged.sections.prefill.detail;
+  if (prefillDetail) {
+    console.log(
+      `prefill fail-soft: phase=${prefillDetail.state.phase} applied=${prefillDetail.state.prefillApplied} .prefill-hint=${prefillDetail.dom.hasHint ? '出现' : '缺失'} 错误态=${prefillDetail.dom.hasErrorBlock || prefillDetail.dom.hasRoleAlert ? '有' : '无'} 后续交互=${prefillDetail.innerFrameLoaded ? '未阻塞' : '阻塞'} 文案=${JSON.stringify(prefillDetail.dom.text)}`,
+    );
+  }
+  const staleDetail = merged.sections.stale && merged.sections.stale.detail;
+  if (staleDetail) {
+    console.log(
+      `旧连接: 旧编辑器端口=${staleDetail.oldEditorPort} 已关闭=${staleDetail.oldPortClosed} 换代=${staleDetail.generationBefore}→${staleDetail.generationAfter} 磁盘未改=${staleDetail.unchanged}`,
+    );
+  }
   if (failures.length) {
     console.error('');
     for (const failure of failures) {
@@ -572,9 +652,10 @@ function firstLines(value, lines) {
  *
  * @param {number[]} sections 要跑的分区。
  * @param {string} backendBase 假后端地址。
+ * @param {string[]} [extraArgs] 追加给驱动的参数（如 `--nosource=1`）。
  * @returns {Promise<Record<string, any>>} result.json 内容。
  */
-async function runDriver(sections, backendBase) {
+async function runDriver(sections, backendBase, extraArgs = []) {
   const electronBinary = path.join(FRONTEND_ROOT, 'node_modules', 'electron', 'cli.js');
   const driver = path.join(FRONTEND_ROOT, 'tests', 'glidePhase2.driver.cjs');
   if (!fsSync.existsSync(electronBinary)) {
@@ -587,6 +668,7 @@ async function runDriver(sections, backendBase) {
     `--sample=${SAMPLE_ROOT}`,
     `--output=${OUTPUT_DIR}`,
     `--port=${DEV_PORT}`,
+    ...extraArgs,
   ];
   const code = await new Promise((resolve) => {
     const child = spawn(process.execPath, [electronBinary, ...args], {

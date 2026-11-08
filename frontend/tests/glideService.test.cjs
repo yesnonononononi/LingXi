@@ -8,15 +8,18 @@
  */
 
 const assert = require('node:assert/strict');
+const {EventEmitter} = require('node:events');
 const fsp = require('node:fs/promises');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const {PassThrough} = require('node:stream');
 const test = require('node:test');
 
 const {
   GlideServiceManager,
   resolveGlideLayout,
+  resolveRuntimeCandidates,
   normalizeTargetPort,
   resolveTargetPortFromAddress,
   parseListeningPort,
@@ -427,6 +430,156 @@ test('并发 start 被串行化（队列不互相踩端口）', async () => {
   });
   assert.deepEqual(await Promise.all([first, second]), [1, 2]);
   assert.deepEqual(order, ['first-in', 'first-out', 'second-in']);
+});
+
+// ──────────────────── 运行时回落（取消预探测，T06-A） ────────────────────
+
+/**
+ * 造一个可控的假 spawn：按 behaviors 顺序决定每次 spawn 的行为。
+ *
+ * <p>三种行为：`ready`（打印 listening 行）、`crash`（立刻报错并退出）、`silent`（什么都不发，
+ * 用来触发就绪超时）。假进程的 pid 取一个一亿量级的值，避免 Windows 上 `taskkill` 误杀真实进程。</p>
+ *
+ * @param {Array<'ready'|'crash'|'silent'>} behaviors 每次 spawn 的行为。
+ * @returns {{spawnImpl: Function, calls: Array<object>}} spawn 实现与调用记录。
+ */
+function createFakeRunner(behaviors) {
+  const queue = [...behaviors];
+  const calls = [];
+  const spawnImpl = (command, args, options) => {
+    const mode = queue.shift() || 'ready';
+    calls.push({command, args, mode, env: options && options.env});
+    const child = new EventEmitter();
+    child.stdout = new PassThrough();
+    child.stderr = new PassThrough();
+    child.killed = false;
+    child.pid = 1000000000 + calls.length;
+    child.kill = () => {
+      if (child.killed) {
+        return;
+      }
+      child.killed = true;
+      setImmediate(() => child.emit('exit', null, 'SIGTERM'));
+    };
+    setImmediate(() => {
+      if (mode === 'ready') {
+        const port = options && options.env ? options.env.PORT : '';
+        child.stdout.write(`Glide editor listening on ws://localhost:${port}\n`);
+      } else if (mode === 'crash') {
+        child.emit('error', new Error('spawn ENOENT'));
+        child.emit('exit', 1, null);
+      }
+    });
+    return child;
+  };
+  return {spawnImpl, calls};
+}
+
+/**
+ * 构造一个跑在真仓库前端根上的管理器（布局必须能解析到 build/glide 才走得到 spawn）。
+ *
+ * @param {string} workspaceRoot 工作区目录。
+ * @param {object} extra 额外注入项。
+ * @returns {object} 管理器。
+ */
+function createFallbackManager(workspaceRoot, extra) {
+  return new GlideServiceManager({
+    frontendRoot: FRONTEND_ROOT,
+    isPackaged: false,
+    resourcesPath: '',
+    userDataDir: path.join(workspaceRoot, 'userData'),
+    isPortOpenImpl: async () => false,
+    probeHttpImpl: async () => true,
+    ...extra,
+  });
+}
+
+test('T06-A 回落：electron 启动即失败 → 自动改试 system-node，并把原因写进日志', async () => {
+  const dir = await tempDir('runtime-fallback-crash');
+  const runner = createFakeRunner(['crash', 'ready']);
+  const logs = [];
+  const manager = createFallbackManager(dir, {
+    spawnImpl: runner.spawnImpl,
+    readyTimeoutMs: 2000,
+    log: (message) => logs.push(message),
+  });
+  const result = await manager.start({workspaceRoot: dir, targetPort: 5199});
+  assert.equal(result.runtimeSource, 'system-node', 'electron 起不来时必须回落到系统 node');
+  assert.equal(runner.calls.length, 2, '必须真的试了两个运行时');
+  assert.equal(runner.calls[0].mode, 'crash');
+  assert.equal(runner.calls[1].env.ELECTRON_RUN_AS_NODE, undefined, '系统 node 不该带 ELECTRON_RUN_AS_NODE');
+  assert.ok(
+    logs.some((line) => line.includes('electron') && line.includes('SPAWN_FAILED')),
+    `日志必须写明回落原因，实际=${JSON.stringify(logs)}`,
+  );
+  assert.ok(
+    logs.some((line) => line.includes('已回落到 system-node')),
+    `日志必须给出回落结论，实际=${JSON.stringify(logs)}`,
+  );
+  await manager.stopAll();
+});
+
+test('T06-A 回落：electron 到点没有 listening 行（READY_TIMEOUT）同样回落', async () => {
+  const dir = await tempDir('runtime-fallback-timeout');
+  const runner = createFakeRunner(['silent', 'ready']);
+  const manager = createFallbackManager(dir, {spawnImpl: runner.spawnImpl, readyTimeoutMs: 800});
+  const result = await manager.start({workspaceRoot: dir, targetPort: 5199});
+  assert.equal(result.runtimeSource, 'system-node');
+  assert.equal(runner.calls.length, 2);
+  await manager.stopAll();
+});
+
+test('T06-A 回落：两个运行时都起不来 → RUNTIME_MISSING，消息里带两边证据（不静默）', async () => {
+  const dir = await tempDir('runtime-fallback-both-fail');
+  const runner = createFakeRunner(['crash', 'crash']);
+  const manager = createFallbackManager(dir, {spawnImpl: runner.spawnImpl, readyTimeoutMs: 1500});
+  await assert.rejects(
+    () => manager.start({workspaceRoot: dir, targetPort: 5199}),
+    (error) => {
+      assert.equal(error.code, ERROR_CODES.RUNTIME_MISSING);
+      assert.match(error.message, /electron/);
+      assert.match(error.message, /system-node/);
+      assert.match(error.message, /浏览通道/);
+      return true;
+    },
+  );
+  assert.deepEqual(manager.status(), [], '全部失败时不得留下实例');
+});
+
+test('T06-A 首选运行时成功时不再试第二个（不做多余 spawn）', async () => {
+  const dir = await tempDir('runtime-first-ok');
+  const runner = createFakeRunner(['ready']);
+  const manager = createFallbackManager(dir, {spawnImpl: runner.spawnImpl});
+  const result = await manager.start({workspaceRoot: dir, targetPort: 5199});
+  assert.equal(result.runtimeSource, 'electron', '首选 electron 成功时必须如实记录 electron');
+  assert.equal(runner.calls.length, 1, '成功就不该再起第二个进程');
+  assert.equal(runner.calls[0].env.ELECTRON_RUN_AS_NODE, '1', 'electron 候选必须带 ELECTRON_RUN_AS_NODE=1');
+  await manager.stopAll();
+});
+
+test('resolveRuntimeCandidates: electron 优先，系统 node 兜底', () => {
+  const candidates = resolveRuntimeCandidates('C:/fake/electron.exe');
+  assert.deepEqual(candidates.map((item) => item.source), ['electron', 'system-node']);
+  assert.deepEqual(candidates[0].envPatch, {ELECTRON_RUN_AS_NODE: '1'});
+  assert.deepEqual(candidates[1].envPatch, {});
+  assert.equal(candidates[0].command, 'C:/fake/electron.exe');
+});
+
+test('resolveRuntimeOrder: 上次跑通的运行时排在候选最前', async () => {
+  const dir = await tempDir('runtime-order');
+  const manager = createFallbackManager(dir, {});
+  assert.deepEqual(manager.resolveRuntimeOrder().map((item) => item.source), ['electron', 'system-node']);
+  manager.runtime = {source: 'system-node'};
+  assert.deepEqual(manager.resolveRuntimeOrder().map((item) => item.source), ['system-node', 'electron']);
+});
+
+test('isRuntimeFallbackError: 只有「起不来」类错误才允许换运行时', () => {
+  const {isRuntimeFallbackError} = require('../electron/glide-service.cjs');
+  assert.equal(isRuntimeFallbackError({code: ERROR_CODES.SPAWN_FAILED}), true);
+  assert.equal(isRuntimeFallbackError({code: ERROR_CODES.READY_TIMEOUT}), true);
+  assert.equal(isRuntimeFallbackError({code: ERROR_CODES.PORT_EXHAUSTED}), false);
+  assert.equal(isRuntimeFallbackError({code: ERROR_CODES.WORKSPACE_UNAVAILABLE}), false);
+  assert.equal(isRuntimeFallbackError(null), false);
 });
 
 // 清理临时目录（保留最近一次失败现场的成本太高，这里直接清）

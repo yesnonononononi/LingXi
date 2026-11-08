@@ -168,10 +168,9 @@ const retryEdit = (): void => {
 
     <!-- 预填失败：给明确的手工步骤，不抛错、不阻塞 -->
     <p v-if="isEditing && glide.prefillHint.value" class="prefill-hint" role="note">{{ glide.prefillHint.value }}</p>
-    <!-- 在途写入未确认：只提示「核对文件」，不给成功字样 -->
+    <!-- 在途写入未确认：只提示「核对文件」，不给成功字样。
+         宿主侧没有「已保存」通道：写入回执只在编辑器自己的 toast 里（口径见 types/glideEditor.ts）。 -->
     <p v-if="glide.writeUnconfirmedText.value" class="write-unconfirmed" role="alert">{{ glide.writeUnconfirmedText.value }}</p>
-    <!-- 已保存：只有上游回执 success && changedFiles 非空时才可能非空 -->
-    <p v-if="glide.savedNotice.value" class="saved-notice" role="status">{{ glide.savedNotice.value }}</p>
 
     <div class="frame-area">
       <!--
@@ -228,7 +227,6 @@ const retryEdit = (): void => {
 .failure-retry { align-self: flex-start; padding: 4px 10px; font-size: var(--lx-font-size-sm); color: inherit; cursor: pointer; background: transparent; border: 1px solid var(--file-line, #e4e4e7); border-radius: 6px; }
 .failure-log pre { max-height: 120px; margin: 4px 0 0; overflow: auto; font-size: var(--lx-font-size-sm); }
 .prefill-hint, .write-unconfirmed { margin: 0; font-size: var(--lx-font-size-sm); color: #b45309; }
-.saved-notice { margin: 0; font-size: var(--lx-font-size-sm); color: #15803d; }
 .frame-area { flex: 1; min-height: 0; overflow: hidden; border: 1px solid var(--file-line, #e4e4e7); border-radius: 10px; background: #fff; }
 .page-frame, .editor-frame { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
 .frame-placeholder { height: 100%; display: grid; place-items: center; padding: 0 20px; font-size: var(--lx-font-size-md); color: var(--file-muted, #71717a); text-align: center; }
