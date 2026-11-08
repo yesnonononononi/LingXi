@@ -641,6 +641,14 @@ watch([localActiveId, localActiveWorkspaceId], () => {
   pagePreview.close();
 });
 
+/**
+ * 编辑通道的会话上下文来源（阶段二）。
+ *
+ * <p>用 provider 而不是快照：会话切换后如果还拿着旧 sessionId 去打后端，
+ * 主进程会解析出**上一个会话**的工作区——那正是「旧连接改到新工作区」的风险入口。</p>
+ */
+pagePreview.setSessionContext(() => localActiveId.value ?? undefined);
+
 
 // 卡片决策提交能力：注入给深层卡片组件（PlanCard / ApprovalCard / RequireChoiceCard）
 provide(DECIDE_TOOL_CALL_KEY, decideToolCall);

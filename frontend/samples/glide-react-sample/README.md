@@ -39,14 +39,20 @@ curl -s http://localhost:5199/src/App.tsx | findstr /c:"data-gl-source"
 
 ### 让标记插件真的可用
 
-插件来自 Glide 运行时，只有运行时存在时才能解析：
+插件来自**仓库里钉死的那一份 Glide 运行时**，样板工程自己不用装 Glide：
 
 ```bat
 cd /d D:\Code\LingXi\frontend
-node scripts\build-glide-runtime.mjs      :: 产出 build/glide
-:: 让样板工程能解析到 @srivarsank/glide（一次性，node_modules 已在 frontend/.gitignore 里）
-npm --prefix samples\glide-react-sample install --no-save --no-audit --no-fund @srivarsank/glide@1.1.2
+node scripts\build-glide-runtime.mjs      :: 产出 build/glide（幂等）
 ```
+
+`vite.config.ts` 按这个顺序解析，用的哪一个会打进 dev server 日志：
+
+1. `frontend/build/glide/node_modules/@srivarsank/glide/dist/vite-plugin.js`（首选，`npm run glide:runtime` 产出）
+2. 裸包名 `@srivarsank/glide/vite-plugin`（只有本目录自己装了才走得通）
+
+所以 `package.json` / `package-lock.json` 与本插件无关 —— 不会出现「锁文件里有、依赖里没有」的漂移，
+也不会为了一次验收在样板工程里多养一份 113 包的副作用副本。
 
 插件不可用时 `vite.config.ts` 只 `console.warn` 并继续启动（降级为**可浏览、不可写入**），
 不会阻断 dev server —— 这是设计要求，不是 bug。

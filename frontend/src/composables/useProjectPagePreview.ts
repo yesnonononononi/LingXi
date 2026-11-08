@@ -12,13 +12,16 @@
 import {computed, getCurrentInstance, onBeforeUnmount, ref} from 'vue';
 import type {ComputedRef} from 'vue';
 import {t} from '../i18n';
-import type {ElectronProjectPageAPI} from '../utils/platform';
+import {getGlideBridge, useGlideEditor} from './useGlideEditor';
+import {getApiBaseUrl} from '../utils/apiConfig';
+import type {ElectronGlideAPI, ElectronProjectPageAPI} from '../utils/platform';
 import type {
   ProjectPageDiagnosticEvent,
   ProjectPageLoadState,
   ProjectPagePreviewApi,
   ProjectPageRejectReason,
   ProjectPageUrlResult,
+  ProjectPageWatchRequest,
 } from '../types/projectPagePreview';
 
 /** 加载等待超时毫秒数；超时只改变提示，**不销毁** iframe（迟到的成功仍可更新状态）。 */
@@ -105,10 +108,21 @@ function getProjectPageBridge(): ElectronProjectPageAPI | undefined {
   return window.electronAPI?.projectPage;
 }
 
-/** composable 选项。 */
+/** 取编辑通道桥接（优先用测试注入的实现）。 */
+function resolveGlideBridge(injected?: () => ElectronGlideAPI | undefined): ElectronGlideAPI | undefined {
+  return typeof injected === 'function' ? injected() : getGlideBridge();
+}/** composable 选项。 */
 export interface UseProjectPagePreviewOptions {
   /** 加载等待超时毫秒数；测试可注入更短的值。 */
   timeoutMs?: number;
+  /** 编辑器层等待超时毫秒数（阶段二）；测试可注入更短的值。 */
+  glideTimeoutMs?: number;
+  /** 退出编辑时等待在途回执的毫秒数（阶段二）。 */
+  glideStopTimeoutMs?: number;
+  /** 编辑通道桥接来源（测试可注入假实现）。 */
+  glideBridge?: () => ElectronGlideAPI | undefined;
+  /** 当前会话标识来源（编辑通道解析工作区要用）；默认返回 undefined。 */
+  sessionProvider?: () => string | number | undefined;
 }
 
 /**
@@ -136,6 +150,66 @@ export function useProjectPagePreview(
   const failureCode = ref<number>(0);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let unsubscribe: (() => void) | undefined;
+  /** 会话标识来源（编辑通道要用；由 ChatView 注册）。 */
+  let sessionProvider: () => string | number | undefined =
+    typeof options.sessionProvider === 'function' ? options.sessionProvider : () => undefined;
+  /** 编辑服务状态推送的取消订阅函数（进编辑通道时建立，退出时释放）。 */
+  let unsubscribeGlideState: (() => void) | undefined;
+
+  /**
+   * 编辑通道状态机（阶段二）。
+   *
+   * <p>组合而不是继承：阶段一的浏览状态机一个字都不改，编辑链路自己一整套 ref 组。
+   * 两者共享的只有「主进程订阅」与「地址输入」——订阅必须共享，因为主进程对同一
+   * webContents 只保留一条有效会话，两个订阅会互相顶掉。</p>
+   */
+  const glide = useGlideEditor({
+    timeoutMs: options.glideTimeoutMs,
+    stopTimeoutMs: options.glideStopTimeoutMs,
+    bridge: options.glideBridge,
+    addressProvider: () => addressInput.value,
+    onAddressRejected: (message: string) => {
+      // 地址不合法时不进编辑通道：文案落回浏览态的地址行，用户改一下就能重试。
+      addressError.value = message;
+    },
+    onWatchNeeded: () => {
+      ensureSubscription();
+      ensureGlideStateSubscription();
+    },
+    onExit: () => {
+      // 退出编辑：退订两层订阅并回到浏览态（浏览态的地址与状态保持原样）。
+      releaseSubscription();
+      releaseGlideStateSubscription();
+      if (committedUrl.value) {
+        ensureSubscription();
+      }
+    },
+  });
+
+  /** 编辑通道的「当前代」：编辑态用 glide 的代次，浏览态用阶段一的代次。 */
+  const activeGeneration = (): number =>
+    glide.channel.value === 'edit' ? glide.generation.value : generation.value;
+
+  /** 建立 `glide:state` 推送订阅（只建一次）。 */
+  const ensureGlideStateSubscription = (): void => {
+    const bridge = resolveGlideBridge(options.glideBridge);
+    if (!bridge || unsubscribeGlideState) {
+      return;
+    }
+    try {
+      unsubscribeGlideState = bridge.onState((snapshots) => {
+        glide.applyServiceSnapshot(snapshots);
+      });
+    } catch {
+      unsubscribeGlideState = undefined;
+    }
+  };
+
+  /** 释放 `glide:state` 订阅。 */
+  const releaseGlideStateSubscription = (): void => {
+    unsubscribeGlideState?.();
+    unsubscribeGlideState = undefined;
+  };
 
   const clearTimer = (): void => {
     if (timer !== undefined) {
@@ -188,6 +262,11 @@ export function useProjectPagePreview(
     if (!event || typeof event !== 'object' || typeof event.type !== 'string') {
       return;
     }
+    // 编辑通道：事件按 layer 分派给编辑状态机；浏览态那一套**完全不动**（阶段一零回归）。
+    if (glide.channel.value === 'edit') {
+      glide.applyEvent(event);
+      return;
+    }
     if (event.generation !== generation.value) {
       return;
     }
@@ -238,9 +317,15 @@ export function useProjectPagePreview(
         unsubscribe = undefined;
       }
     }
-    void Promise.resolve(
-      bridge.watch({origin: committedOrigin.value, generation: generation.value}),
-    ).catch(() => undefined);
+    // 编辑态必须把编辑器 origin 一起交给主进程：否则两层 frame 的事件无法归因。
+    const request: ProjectPageWatchRequest = {
+      origin: committedOrigin.value,
+      generation: activeGeneration(),
+    };
+    if (glide.channel.value === 'edit' && glide.editorOrigin.value) {
+      request.editorOrigin = glide.editorOrigin.value;
+    }
+    void Promise.resolve(bridge.watch(request)).catch(() => undefined);
   };
 
   /**
@@ -291,6 +376,11 @@ export function useProjectPagePreview(
   };
 
   const close = (): void => {
+    // 先退出编辑通道（等在途回执），再走阶段一的浏览态清理：顺序反了会让在途写入无回执。
+    if (glide.channel.value === 'edit') {
+      void glide.exitEdit();
+    }
+    releaseGlideStateSubscription();
     clearTimer();
     releaseSubscription();
     generation.value += 1;
@@ -313,7 +403,6 @@ export function useProjectPagePreview(
   };
 
   const statusText: ComputedRef<string> = computed(() => t(STATE_KEYS[loadState.value]));
-
   const diagnoseText: ComputedRef<string> = computed(() => {
     if (loadState.value === 'timeout') {
       return t('projectPagePreview.hintTimeout');
@@ -326,7 +415,49 @@ export function useProjectPagePreview(
     return failureDetail.value ? `${hint}（${failureDetail.value}）` : hint;
   });
 
+  /**
+   * 切换通道。
+   *
+   * @param next 目标通道。
+   */
+  const switchChannel = async (next: 'browse' | 'edit'): Promise<void> => {
+    if (next === 'browse') {
+      await glide.exitEdit();
+      return;
+    }
+    const address = committedUrl.value || addressInput.value;
+    const result = validateProjectPageUrl(address);
+    if (!result.ok) {
+      addressError.value = t(REJECT_KEYS[result.reason]);
+      return;
+    }
+    // 编辑通道要求 http 回环 + 端口；https 只允许走浏览（上游代理恒定打 targetPort）。
+    addressInput.value = result.url;
+    committedUrl.value = result.url;
+    committedOrigin.value = result.origin;
+    open.value = true;
+    addressError.value = '';
+    const sessionId = sessionProvider();
+    await glide.enterEdit(result.url, {
+      baseUrl: getApiBaseUrl() || 'http://localhost:8088',
+      sessionId: String(sessionId ?? ''),
+    });
+  };
+
+  /**
+   * 注册会话上下文来源（ChatView 在 setup 里调一次）。
+   *
+   * @param provider 返回当前会话标识的函数。
+   */
+  const setSessionContext = (provider: () => string | number | undefined): void => {
+    sessionProvider = typeof provider === 'function' ? provider : () => undefined;
+  };
+
   const api: ProjectPagePreviewApi = {
+    channel: glide.channel,
+    glide,
+    switchChannel,
+    setSessionContext,
     open,
     addressInput,
     committedUrl,

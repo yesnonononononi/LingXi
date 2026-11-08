@@ -1,4 +1,5 @@
 import type {ComputedRef, InjectionKey, Ref} from 'vue';
+import type {GlideDiagnosticEvent, GlideEditorApi} from './glideEditor';
 
 /**
  * 预览面板的两种内容模式。
@@ -39,21 +40,22 @@ export type ProjectPageDiagnosticType = 'did-start-loading' | 'did-finish-load' 
 export interface ProjectPageWatchRequest {
   /** 目标页面 origin（主进程据此只匹配该 origin 的**子 frame**）。 */
   origin: string;
+  /**
+   * 编辑器 origin（阶段二）：提供时主进程按 origin 归因出 `layer`，
+   * 从而把「编辑器加载失败」与「内层项目页面加载失败」分开上报。
+   */
+  editorOrigin?: string;
   /** 加载尝试序号；事件原样回传，渲染层丢弃非当前代的事件。 */
   generation: number;
 }
 
-/** 主进程推送到渲染层的诊断事件。 */
-export interface ProjectPageDiagnosticEvent {
-  type: ProjectPageDiagnosticType;
-  generation: number;
-  /** 目标 frame 的地址（did-start-loading 可能为空）。 */
-  url?: string;
-  /** did-fail-load 的 Chromium 错误码。 */
-  errorCode?: number;
-  /** did-fail-load 的错误描述（Electron 原文，不翻译、不改写）。 */
-  errorDescription?: string;
-}
+/**
+ * 主进程推送到渲染层的诊断事件（阶段二起带 `layer`）。
+ *
+ * <p>类型定义收敛在 {@code glideEditor.ts}（编辑通道也要用它）；这里只做别名，
+ * 两处各写一份结构必然漂移。</p>
+ */
+export type ProjectPageDiagnosticEvent = GlideDiagnosticEvent;
 
 /** 主进程订阅成功后的回执。 */
 export interface ProjectPageWatchResult {
@@ -108,6 +110,26 @@ export interface ProjectPagePreviewApi {
   handleFrameLoad: () => void;
   /** 主进程诊断事件的唯一归并入口（内含 generation 失效保护）。 */
   applyDiagnosticEvent: (event: ProjectPageDiagnosticEvent) => void;
+
+  /** 当前通道：`browse` 保持阶段一语义，`edit` 是 Glide 编辑通道。 */
+  readonly channel: Ref<'browse' | 'edit'>;
+  /** 编辑通道状态机（服务 / 编辑器 / 页面三层归属都在这里）。 */
+  readonly glide: GlideEditorApi;
+  /**
+   * 切换通道。
+   *
+   * @param next 目标通道；切到 `edit` 会用当前地址与会话重新走一遍启动流程。
+   */
+  switchChannel: (next: 'browse' | 'edit') => Promise<void>;
+  /**
+   * 注册会话上下文来源（ChatView 在切换会话后调用一次即可）。
+   *
+   * <p>编辑通道必须知道「当前是哪个会话」才能让主进程解析工作区；
+   * 用 provider 而不是快照，避免会话切换后还拿旧 sessionId 去打后端。</p>
+   *
+   * @param provider 返回当前会话标识的函数（无会话时返回 undefined）。
+   */
+  setSessionContext: (provider: () => string | number | undefined) => void;
 }
 
 /** 页面预览状态的注入 key（由 ChatView provide，预览组件 inject）。 */

@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import {computed, defineAsyncComponent, onBeforeUnmount, ref} from 'vue';
+import {computed, defineAsyncComponent, inject, onBeforeUnmount, ref} from 'vue';
 import type {FilePreviewTab} from '../../types/filePreview';
 import type {PreviewPanelMode} from '../../types/projectPagePreview';
+import {PROJECT_PAGE_PREVIEW_KEY} from '../../types/projectPagePreview';
 import {useCopyFeedback} from '../../composables/useCopyFeedback';
 import {t} from '../../i18n';
 import ProjectPagePreview from './ProjectPagePreview.vue';
@@ -38,7 +39,33 @@ const currentMode = computed<PreviewPanelMode>(() => props.mode ?? internalMode.
 const isPageMode = computed<boolean>(() => currentMode.value === 'page');
 
 const active = computed(() => props.tabs.find(tab => tab.id === props.activeId));
-const panelTitle = computed(() => (isPageMode.value ? t('projectPagePreview.title') : t('filePreview.title')));
+/**
+ * 页面通道状态（阶段二）。
+ *
+ * <p>用 `inject(..., null)` 而不是必填注入：`filePreview.smoke.cjs` 等场景会**单独挂载**本面板，
+ * 那时没有 ChatView 的 provide，强制注入会把整块面板拖死。缺省时只隐藏通道按钮，
+ * 面板其余行为（含阶段一模式切换）完全不变。</p>
+ */
+const pagePreview = inject(PROJECT_PAGE_PREVIEW_KEY, null);
+/** 当前是否在编辑通道（无注入时恒为 false）。 */
+const editChannel = computed<boolean>(() => pagePreview?.channel.value === 'edit');
+const panelTitle = computed(() => {
+  if (isPageMode.value) {
+    return editChannel.value ? t('glideEditor.titleEdit') : t('projectPagePreview.title');
+  }
+  return t('filePreview.title');
+});
+
+/**
+ * 切换项目页面通道。
+ *
+ * @param next 目标通道。
+ */
+const selectChannel = (next: 'browse' | 'edit'): void => {
+  if (!pagePreview) return;
+  if (pagePreview.channel.value === next) return;
+  void pagePreview.switchChannel(next);
+};
 const CodePreview = defineAsyncComponent(() => import('../common/CodePreview.vue'));
 const maximized = ref(false);
 const panelWidth = ref(540);
@@ -94,6 +121,14 @@ onBeforeUnmount(stopResize);
         <div class="mode-switch" role="group" :aria-label="t('filePreview.modeLabel')">
           <button type="button" :aria-pressed="!isPageMode" :title="t('filePreview.modeFile')" @click="setMode('file')">{{ t('filePreview.modeFile') }}</button>
           <button type="button" :aria-pressed="isPageMode" :title="t('filePreview.modePage')" @click="setMode('page')">{{ t('filePreview.modePage') }}</button>
+        </div>
+        <!--
+          页面模式下的通道按钮：浏览 / 编辑（Glide）。
+          只在注入了页面预览状态时出现——单独挂载面板的场景没有 provide，按钮就该消失而不是报错。
+        -->
+        <div v-if="isPageMode && pagePreview" class="panel-channel-switch" role="group" :aria-label="t('glideEditor.channelLabel')">
+          <button type="button" class="panel-channel-browse" :aria-pressed="!editChannel" :title="t('glideEditor.channelBrowse')" @click="selectChannel('browse')">{{ t('glideEditor.channelBrowse') }}</button>
+          <button type="button" class="panel-channel-edit" :aria-pressed="editChannel" :title="t('glideEditor.channelEdit')" @click="selectChannel('edit')">{{ t('glideEditor.channelEdit') }}</button>
         </div>
         <button type="button" :title="maximized ? t('filePreview.restorePanel') : t('filePreview.maximize')" :aria-label="maximized ? t('filePreview.restorePanel') : t('filePreview.maximize')" @click="maximized = !maximized">{{ maximized ? t('filePreview.restore') : t('common.expand') }}</button>
         <button type="button" :aria-label="t('filePreview.closePreview')" :title="t('filePreview.closePreview')" @click="emit('close')">✕</button>
@@ -162,6 +197,9 @@ onBeforeUnmount(stopResize);
 .preview-topbar, .preview-toolbar, .preview-status { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; }
 .mode-switch { display: flex; gap: 2px; padding: 2px; margin-right: 4px; border: 1px solid var(--file-line); border-radius: 8px; }
 .mode-switch button[aria-pressed='true'] { background: var(--file-tab); font-weight: 600; }
+/* 通道切换（浏览 / 编辑）：与模式切换视觉区分开，避免两组按钮看起来是同一件事 */
+.panel-channel-switch { display: flex; gap: 2px; padding: 2px; margin-right: 4px; border: 1px dashed var(--file-line); border-radius: 8px; }
+.panel-channel-switch button[aria-pressed='true'] { background: var(--file-tab); font-weight: 600; }
 /* 页面正文根元素：占满面板剩余高度，内部布局归 ProjectPagePreview 自己（显式选择器，不用通配符） */
 .page-preview-frame { flex: 1 1 0%; min-height: 0; min-width: 0; }
 .preview-topbar { border-bottom: 1px solid var(--file-line); }

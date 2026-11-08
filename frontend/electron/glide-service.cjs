@@ -411,11 +411,15 @@ async function resolveGlideNodeRuntime(cliPath, options = {}) {
   ];
   const failures = [];
   for (const candidate of candidates) {
-    const version = await probeRuntimeVersion(candidate.command, candidate.envPatch, cliPath, timeoutMs);
-    if (version) {
-      return {command: candidate.command, envPatch: candidate.envPatch, source: candidate.source, version};
+    const probe = await probeRuntimeVersion(candidate.command, candidate.envPatch, cliPath, timeoutMs);
+    if (probe.version) {
+      if (candidate.source !== 'electron') {
+        // 降级如实打到日志里（原因也带上）：界面不打扰用户，排障时要有据可查。
+        console.warn(`[glide] electron 运行时不可用（${failures.join(' / ')}），降级到 ${candidate.source}`);
+      }
+      return {command: candidate.command, envPatch: candidate.envPatch, source: candidate.source, version: probe.version};
     }
-    failures.push(`${candidate.source}(${candidate.command})`);
+    failures.push(`${candidate.source}(${candidate.command}): ${probe.reason}`);
   }
   throw glideError(
     ERROR_CODES.RUNTIME_MISSING,
@@ -427,11 +431,14 @@ async function resolveGlideNodeRuntime(cliPath, options = {}) {
 /**
  * 跑一次 `cli.js --version` 并解析版本号。
  *
+ * <p>失败时**必须说明原因**：运行时降级（electron → system-node）会让「用户机器不需要装 Node」
+ * 这条承诺打折，静默降级没人能查。原因只写进日志，不进界面文案。</p>
+ *
  * @param {string} command 可执行文件。
  * @param {Record<string, string>} envPatch 额外环境变量。
  * @param {string} cliPath CLI 绝对路径。
  * @param {number} timeoutMs 超时。
- * @returns {Promise<string>} 版本号；失败返回空串。
+ * @returns {Promise<{version: string, reason: string}>} 版本号（成功）与失败原因（失败时 version 为空串）。
  */
 function probeRuntimeVersion(command, envPatch, cliPath, timeoutMs) {
   return new Promise((resolve) => {
@@ -444,11 +451,11 @@ function probeRuntimeVersion(command, envPatch, cliPath, timeoutMs) {
         stdio: ['ignore', 'pipe', 'ignore'],
         windowsHide: true,
       });
-    } catch {
-      resolve('');
+    } catch (error) {
+      resolve({version: '', reason: `spawn 抛错: ${error instanceof Error ? error.message : String(error)}`});
       return;
     }
-    const finish = (value) => {
+    const finish = (version, reason) => {
       if (settled) {
         return;
       }
@@ -459,16 +466,20 @@ function probeRuntimeVersion(command, envPatch, cliPath, timeoutMs) {
       } catch {
         /* 已退出 */
       }
-      resolve(value);
+      resolve({version, reason: version ? '' : reason});
     };
-    const timer = setTimeout(() => finish(''), timeoutMs);
+    const timer = setTimeout(() => finish('', `探测超时(${timeoutMs}ms)`), timeoutMs);
     child.stdout.on('data', (chunk) => {
       stdout += String(chunk);
     });
-    child.once('error', () => finish(''));
+    child.once('error', (error) => finish('', `spawn 失败: ${error instanceof Error ? error.message : String(error)}`));
     child.once('exit', (code) => {
       const matched = /\b\d+\.\d+\.\d+\b/.exec(stdout);
-      finish(code === 0 && matched ? matched[0] : '');
+      if (code === 0 && matched) {
+        finish(matched[0], '');
+        return;
+      }
+      finish('', `退出码 ${code}，stdout=${JSON.stringify(stdout.slice(0, 120))}`);
     });
   });
 }

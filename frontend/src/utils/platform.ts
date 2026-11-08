@@ -7,6 +7,15 @@
 
 import type {FilePreviewData, FilePreviewRequest, NativeFileResult} from '../types/filePreview';
 import type {
+  GlideIpcResult,
+  GlidePrefillRequest,
+  GlidePrefillResult,
+  GlideStartRequest,
+  GlideStartResult,
+  GlideStatusSnapshot,
+  GlideStopResult,
+} from '../types/glideEditor';
+import type {
   ProjectPageDiagnosticEvent,
   ProjectPageIpcResult,
   ProjectPageWatchRequest,
@@ -91,6 +100,26 @@ export interface ElectronProjectPageAPI {
   onEvent: (callback: (event: ProjectPageDiagnosticEvent) => void) => () => void;
 }
 
+/**
+ * 编辑通道（阶段二）的主进程接口。
+ *
+ * <p>⚠️ 全部方法都**不接受路径**：工作区由主进程从后端 `/workspace/find/{id}` 的 `hostDir`
+ * 解析并 realpath 校验。渲染层能提交的只有 `{baseUrl, sessionId, targetUrl}`，
+ * 这是安全边界，不是实现细节。</p>
+ */
+export interface ElectronGlideAPI {
+  /** 启动（或复用）编辑服务。 */
+  start: (request: GlideStartRequest) => Promise<GlideIpcResult<GlideStartResult>>;
+  /** 停止全部实例并回收副作用（在途写入未确认时如实返回）。 */
+  stop: () => Promise<GlideIpcResult<GlideStopResult>>;
+  /** 当前实例状态快照。 */
+  status: () => Promise<GlideIpcResult<GlideStatusSnapshot[]>>;
+  /** 向编辑器帧预填代理地址（fail-soft）。 */
+  prefill: (request: GlidePrefillRequest) => Promise<GlideIpcResult<GlidePrefillResult>>;
+  /** 订阅状态推送；返回取消订阅函数。 */
+  onState: (callback: (snapshots: GlideStatusSnapshot[]) => void) => () => void;
+}
+
 export interface ElectronAPI {
 
   previewFile?: (request: FilePreviewRequest) => Promise<NativeFileResult<FilePreviewData>>;
@@ -113,6 +142,8 @@ export interface ElectronAPI {
   background?: ElectronBackgroundAPI;
   /** 项目页面预览诊断通道。Web 端为 undefined，调用方需判空。 */
   projectPage?: ElectronProjectPageAPI;
+  /** 项目页面编辑通道（Glide）。Web 端为 undefined，调用方需判空。 */
+  glide?: ElectronGlideAPI;
   /** 自动更新（桌面端打包态可用）。Web 端为 undefined，调用方需判空。 */
   updater?: ElectronUpdaterAPI;
 }

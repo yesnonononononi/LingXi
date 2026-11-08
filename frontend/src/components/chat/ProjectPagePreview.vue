@@ -42,15 +42,25 @@ const {
   updateAddress,
   reload,
   handleFrameLoad,
+  channel,
+  glide,
+  switchChannel,
 } = preview;
 
 /** sandbox 白名单（顺序即语义，便于阅读）。 */
 const FRAME_SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-modals';
 
 const frameTitle = computed(() => t('projectPagePreview.frameTitle'));
+const editorFrameTitle = computed(() => t('glideEditor.editorFrameTitle'));
 
 /** 状态行的样式档：超时/失败要显眼，加载中弱化。 */
 const stateClass = computed(() => `state-${loadState.value}`);
+
+/** 是否处于编辑通道：编辑态下浏览状态行让位给编辑状态行，两个 iframe 互斥渲染。 */
+const isEditing = computed(() => channel.value === 'edit');
+
+/** 编辑态已挂上编辑器帧时禁用浏览的「打开」，避免两套流程同时改状态。 */
+const browseDisabled = computed(() => isEditing.value && Boolean(glide.editorUrl.value));
 
 const onAddressInput = (event: Event): void => {
   const target = event.target as HTMLInputElement | null;
@@ -59,6 +69,23 @@ const onAddressInput = (event: Event): void => {
 
 const submit = (): void => {
   openAddress(addressInput.value);
+};
+
+/**
+ * 切换通道。
+ *
+ * @param next 目标通道。
+ */
+const selectChannel = (next: 'browse' | 'edit'): void => {
+  if (channel.value === next) {
+    return;
+  }
+  void switchChannel(next);
+};
+
+/** 按失败层重试（服务层重启 / 编辑器层重建 / 页面层重新预填）。 */
+const retryEdit = (): void => {
+  void glide.retry();
 };
 </script>
 
@@ -77,36 +104,83 @@ const submit = (): void => {
         :aria-invalid="addressError ? 'true' : 'false'"
         @input="onAddressInput"
       />
-      <button type="submit" class="primary" :aria-label="t('projectPagePreview.openAddress')">
+      <button type="submit" class="primary" :disabled="browseDisabled" :aria-label="t('projectPagePreview.openAddress')">
         {{ t('projectPagePreview.openAddress') }}
       </button>
       <button
         type="button"
-        :disabled="!committedUrl"
+        :disabled="!committedUrl || isEditing"
         :aria-label="t('projectPagePreview.reload')"
         @click="reload"
       >
         {{ t('projectPagePreview.reload') }}
       </button>
+      <!-- 通道切换：aria-pressed 双按钮（文件标签已占用 role=tab，语义不能混） -->
+      <div class="channel-switch" role="group" :aria-label="t('glideEditor.channelLabel')">
+        <button
+          type="button"
+          class="channel-browse"
+          :aria-pressed="!isEditing"
+          :title="t('glideEditor.channelBrowse')"
+          @click="selectChannel('browse')"
+        >
+          {{ t('glideEditor.channelBrowse') }}
+        </button>
+        <button
+          type="button"
+          class="channel-edit"
+          :aria-pressed="isEditing"
+          :title="t('glideEditor.channelEdit')"
+          @click="selectChannel('edit')"
+        >
+          {{ t('glideEditor.channelEdit') }}
+        </button>
+      </div>
     </form>
 
     <p v-if="addressError" class="address-error" role="alert">{{ addressError }}</p>
 
-    <div class="status-row">
+    <!-- 浏览态状态行（阶段一语义一个字不改） -->
+    <div v-if="!isEditing" class="status-row">
       <span class="status-text" :class="stateClass" role="status">{{ statusText }}</span>
       <span class="browse-mode">{{ t('projectPagePreview.browseMode') }}</span>
     </div>
 
-    <p v-if="diagnoseText" class="diagnose-text" role="note">{{ diagnoseText }}</p>
+    <!-- 编辑态状态行：阶段文案 + 设计模式说明 -->
+    <div v-else class="status-row edit-status">
+      <span class="status-text edit-phase" :class="`edit-${glide.phase.value}`" role="status">{{ glide.phaseText.value }}</span>
+      <span v-if="glide.phase.value === 'editing'" class="design-mode">{{ t('glideEditor.designModeNotice') }}</span>
+      <span v-if="glide.version.value" class="glide-version">{{ t('glideEditor.versionLabel', {version: glide.version.value}) }}</span>
+    </div>
+
+    <p v-if="!isEditing && diagnoseText" class="diagnose-text" role="note">{{ diagnoseText }}</p>
+
+    <!-- 三层失败归属：标题与说明都按层分派，三层互不复用；任何文案都不出现「已写入源码」 -->
+    <div v-if="isEditing && glide.failureTitle.value" class="editor-failure" :class="`layer-${glide.failureLayer.value}`" role="alert">
+      <p class="failure-title">{{ glide.failureTitle.value }}</p>
+      <p class="failure-hint">{{ glide.failureHint.value }}</p>
+      <button v-if="glide.canRetry.value" type="button" class="failure-retry" @click="retryEdit">{{ t('glideEditor.retry') }}</button>
+      <details v-if="glide.logTail.value.length" class="failure-log">
+        <summary>{{ t('glideEditor.logTailTitle') }}</summary>
+        <pre>{{ glide.logTail.value.join('\n') }}</pre>
+      </details>
+    </div>
+
+    <!-- 预填失败：给明确的手工步骤，不抛错、不阻塞 -->
+    <p v-if="isEditing && glide.prefillHint.value" class="prefill-hint" role="note">{{ glide.prefillHint.value }}</p>
+    <!-- 在途写入未确认：只提示「核对文件」，不给成功字样 -->
+    <p v-if="glide.writeUnconfirmedText.value" class="write-unconfirmed" role="alert">{{ glide.writeUnconfirmedText.value }}</p>
+    <!-- 已保存：只有上游回执 success && changedFiles 非空时才可能非空 -->
+    <p v-if="glide.savedNotice.value" class="saved-notice" role="status">{{ glide.savedNotice.value }}</p>
 
     <div class="frame-area">
       <!--
-        key 用 generation：每次加载尝试/重新加载都换一个新实例（重新加载必须恢复页面初始化行为）；
-        隐藏面板或切换文件模式不会改变 generation，实例因此保留输入与登录状态。
+        浏览帧与编辑器帧**互斥渲染**：同时存在时两层诊断会互相干扰，失败归属就失去意义。
+        两者都以 generation 作 key —— 浏览态用阶段一的代次，编辑态用编辑状态机的代次。
       -->
       <iframe
-        v-if="committedUrl"
-        :key="generation"
+        v-if="!isEditing && committedUrl"
+        :key="`browse-${generation}`"
         class="page-frame"
         :src="committedUrl"
         :title="frameTitle"
@@ -114,6 +188,16 @@ const submit = (): void => {
         referrerpolicy="no-referrer"
         @load="handleFrameLoad"
       ></iframe>
+      <iframe
+        v-else-if="isEditing && glide.editorUrl.value"
+        :key="`editor-${glide.generation.value}`"
+        class="editor-frame"
+        :src="glide.editorUrl.value"
+        :title="editorFrameTitle"
+        :sandbox="FRAME_SANDBOX"
+        referrerpolicy="no-referrer"
+      ></iframe>
+      <div v-else-if="isEditing" class="frame-placeholder editor-placeholder">{{ glide.phaseText.value }}</div>
       <div v-else class="frame-placeholder">{{ t('projectPagePreview.emptyHint') }}</div>
     </div>
   </div>
@@ -129,13 +213,23 @@ const submit = (): void => {
 .address-bar button:hover:not(:disabled) { filter: brightness(.96); }
 .address-bar button:disabled { opacity: .45; cursor: default; }
 .address-bar button:focus-visible { outline: 2px solid #6366f1; outline-offset: 1px; }
+.channel-switch { display: flex; flex-shrink: 0; gap: 2px; padding: 2px; border: 1px solid var(--file-line, #e4e4e7); border-radius: 8px; }
+.channel-switch button { padding: 5px 9px; border: 0; border-radius: 6px; }
+.channel-switch button[aria-pressed='true'] { background: var(--file-tab, #f4f4f5); font-weight: 600; }
 .address-error { margin: 0; font-size: var(--lx-font-size-md); color: #dc2626; }
 .status-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: var(--lx-font-size-sm); color: var(--file-muted, #71717a); }
-.status-text.state-timeout { color: #b45309; }
-.status-text.state-failed { color: #dc2626; }
-.browse-mode { opacity: .85; }
+.status-text.state-timeout, .status-text.edit-timeout { color: #b45309; }
+.status-text.state-failed, .status-text.edit-failed { color: #dc2626; }
+.browse-mode, .design-mode, .glide-version { opacity: .85; }
 .diagnose-text { margin: 0; font-size: var(--lx-font-size-sm); color: #b45309; }
+.editor-failure { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; font-size: var(--lx-font-size-sm); border-radius: 8px; background: #ef444410; }
+.editor-failure .failure-title { margin: 0; font-weight: 600; color: #dc2626; }
+.editor-failure .failure-hint { margin: 0; color: var(--file-muted, #71717a); }
+.failure-retry { align-self: flex-start; padding: 4px 10px; font-size: var(--lx-font-size-sm); color: inherit; cursor: pointer; background: transparent; border: 1px solid var(--file-line, #e4e4e7); border-radius: 6px; }
+.failure-log pre { max-height: 120px; margin: 4px 0 0; overflow: auto; font-size: var(--lx-font-size-sm); }
+.prefill-hint, .write-unconfirmed { margin: 0; font-size: var(--lx-font-size-sm); color: #b45309; }
+.saved-notice { margin: 0; font-size: var(--lx-font-size-sm); color: #15803d; }
 .frame-area { flex: 1; min-height: 0; overflow: hidden; border: 1px solid var(--file-line, #e4e4e7); border-radius: 10px; background: #fff; }
-.page-frame { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+.page-frame, .editor-frame { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
 .frame-placeholder { height: 100%; display: grid; place-items: center; padding: 0 20px; font-size: var(--lx-font-size-md); color: var(--file-muted, #71717a); text-align: center; }
 </style>

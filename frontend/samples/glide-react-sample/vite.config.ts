@@ -14,21 +14,39 @@ import react from '@vitejs/plugin-react'
  *   <li>失败必须 **降级不阻断**：插件路径来自运行时的 `node_modules`，没装 Glide 运行时时
  *       import 会失败——那时页面仍要能起、能浏览，只是「可选中但不可写回」。</li>
  * </ol>
+ *
+ * <p><b>插件从哪来：仓库里钉死的那一份运行时。</b>解析顺序是
+ * `frontend/build/glide/node_modules/@srivarsank/glide/dist/vite-plugin.js`（由
+ * `npm run glide:runtime` 落盘）→ 兜底裸包名 `@srivarsank/glide/vite-plugin`（本目录自己装了才走得通）。
+ * 这样样板工程**不需要再装一份 Glide**：`package.json` / `package-lock.json` 与 glide 无关，
+ * 不会出现「锁文件里有、依赖里没有」的漂移，也不会在生产依赖树里多一份 113 包副本。</p>
  */
 export default defineConfig(async () => {
   const plugins = [react()]
   const glideEnabled = process.env.LINGXI_GLIDE_SAMPLE === '1'
   if (glideEnabled) {
-    try {
-      // 动态 import：不装 Glide 运行时的时候，这条路径根本不会被解析。
-      const {glideSourceStamping} = await import(
-        /* webpackIgnore: true */ /* @vite-ignore */ '@srivarsank/glide/vite-plugin'
-      )
-      plugins.push(glideSourceStamping())
-      console.log('[sample] 已接入 Glide 源码标记插件：元素将带 data-gl-source')
-    } catch (error) {
+    /** 钉死运行时里的插件入口（`import.meta.url` 相对解析，不依赖 @types/node）。 */
+    const vendored = new URL(
+      '../../build/glide/node_modules/@srivarsank/glide/dist/vite-plugin.js',
+      import.meta.url
+    ).href
+    let attached = false
+    let lastError: unknown = null
+    for (const specifier of [vendored, '@srivarsank/glide/vite-plugin']) {
+      try {
+        // 动态 import：两种来源都不可用时才降级。拼串 + @vite-ignore 保证不被打包器静态解析。
+        const mod = await import(/* @vite-ignore */ `${specifier}`)
+        plugins.push(mod.glideSourceStamping())
+        console.log(`[sample] 已接入 Glide 源码标记插件（来源: ${specifier}）：元素将带 data-gl-source`)
+        attached = true
+        break
+      } catch (error) {
+        lastError = error
+      }
+    }
+    if (!attached) {
       // 打不出标记时只降级为「可浏览、不可写入」，绝不阻断 dev server。
-      console.warn('[sample] Glide 源码标记插件不可用，降级为只读演示：', error)
+      console.warn('[sample] Glide 源码标记插件不可用，降级为只读演示：', lastError)
     }
   }
   return {
