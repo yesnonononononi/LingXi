@@ -39,6 +39,28 @@ contextBridge.exposeInMainWorld('electronAPI', {
       return () => ipcRenderer.removeListener('project-page:event', listener);
     },
   },
+  /**
+   * 项目页面编辑通道（阶段二）：Glide 服务的启停、状态与地址预填。
+   *
+   * <p>渲染层只提交 `{baseUrl, sessionId, targetUrl}`——**不能提交路径**：工作区一律由主进程
+   * 从后端 `/workspace/find/{id}` 的 `hostDir` 解析并 realpath 校验，这是安全边界而不是实现细节。</p>
+   */
+  glide: {
+    /** 启动（或复用）编辑服务；返回 {editorUrl, editorPort, targetPort, workspaceRoot, pid, version, runtimeSource} */
+    start: (request) => ipcRenderer.invoke('glide:start', request),
+    /** 停止全部实例并回收副作用；返回 {stopped, writesUnconfirmed} */
+    stop: () => ipcRenderer.invoke('glide:stop'),
+    /** 当前实例状态快照数组 */
+    status: () => ipcRenderer.invoke('glide:status'),
+    /** 向编辑器帧预填代理地址（fail-soft：applied 为 false 时界面给手工粘贴提示） */
+    prefill: (request) => ipcRenderer.invoke('glide:prefill', request),
+    /** 订阅状态推送（主进程广播）；返回取消订阅函数 */
+    onState: (callback) => {
+      const listener = (_event, snapshot) => callback(snapshot);
+      ipcRenderer.on('glide:state', listener);
+      return () => ipcRenderer.removeListener('glide:state', listener);
+    },
+  },
   /** 发送任务通知（自绘云母卡片，系统不支持时退回原生横幅） */
   notify: (options) => ipcRenderer.invoke('notify', options),
   /**

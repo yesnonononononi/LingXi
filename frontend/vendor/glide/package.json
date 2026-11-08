@@ -1,0 +1,10 @@
+{
+  "name": "lingxi-glide-runtime",
+  "private": true,
+  "version": "1.1.2",
+  "description": "LingXi 项目页面编辑通道的 Glide 运行时（钉死上游精确版本，独立依赖树，不进主前端依赖）",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@srivarsank/glide": "1.1.2"
+  }
+}

@@ -26,6 +26,12 @@ dist-check
 # Vite 依赖预构建缓存
 .vite/
 
+# Glide 编辑通道运行时（vendor/glide 的依赖树 + build/glide 产物）
+# 上面的 node_modules 与 /build/ 已经覆盖，这里显式再写一次：
+# 一旦有人调整了那两条规则，也不该把数百 MB 的第三方依赖塞进仓库。
+/vendor/glide/node_modules/
+/build/glide/
+
 # 桌面端后端运行产物暂存区（jlink 出的 JRE + fat jar，由 npm run backend:runtime 生成）
 /build/
 /vendor/runtime/

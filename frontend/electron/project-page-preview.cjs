@@ -98,6 +98,29 @@ function safeOrigin(value) {
 }
 
 /**
+ * 校验可选的编辑器 origin（阶段二新增）。
+ *
+ * <p>编辑器 origin（Glide 服务）与项目页面 origin（用户 dev server）必须不同：
+ * 相同就说明渲染层把两者搞混了，那样「两层 frame」的诊断会退化为一层，失败归属也随之失效。
+ * 因此宁可报错也不接受相等。</p>
+ *
+ * @param {unknown} value 渲染层提交的编辑器 origin。
+ * @param {string} origin 项目页面 origin（已规范化）。
+ * @returns {string} 规范化后的编辑器 origin；未提供返回空串。
+ * @throws {Error} 非法或与项目页面 origin 相同时抛出。
+ */
+function normalizeEditorOrigin(value, origin) {
+  if (value === undefined || value === null || value === '') {
+    return '';
+  }
+  const editorOrigin = normalizeTargetOrigin(value);
+  if (editorOrigin === origin) {
+    throw new Error('编辑器地址必须与项目页面地址不同');
+  }
+  return editorOrigin;
+}
+
+/**
  * 列出 webContents 的 frame 快照。
  *
  * <p>frame 已销毁时访问 `url` 会抛异常，因此逐个 try 兜住——一个坏 frame 不能拖垮整次扫描。</p>
@@ -235,14 +258,56 @@ function registerProjectPagePreview({ ipcMain, getWindow }) {
   /**
    * 为 webContents 建立一次订阅（同一 webContents 只保留最新的 origin + generation）。
    *
+   * <p>阶段二在同一个 webContents 里同时存在两层 frame：编辑器（Glide，`editorOrigin`）
+   * 与它内部的项目页面（`origin`）。两者的事件必须带 `layer` 才能归因，否则「编辑器被拒绝嵌入」
+   * 与「用户 dev server 没起」会共用一条文案——那正是验收第 1 条明确禁止的。</p>
+   *
    * @param {import('electron').WebContents} webContents 订阅方 webContents。
    * @param {string} origin 目标页面 origin。
+   * @param {string} editorOrigin 编辑器 origin（空串表示阶段一的单层语义）。
    * @param {number} generation 加载尝试序号。
    */
-  const attach = (webContents, origin, generation) => {
+  const attach = (webContents, origin, editorOrigin, generation) => {
     const key = webContents.id;
+    // 旧会话先全摘掉：同一 webContents 只允许一条有效订阅（换代 / 切工作区都走这里）。
     detach(sessions.get(key));
-    const session = { key, webContents, origin, generation, listeners: new Map() };
+    const session = { key, webContents, origin, editorOrigin, generation, listeners: new Map() };
+
+    /**
+     * 按 URL 判定所属层。
+     *
+     * @param {string} url frame 的 URL。
+     * @returns {'editor'|'page'|''} 命中层；都不匹配返回空串。
+     */
+    const classifyFrame = (url) => {
+      const frameOrigin = safeOrigin(url);
+      if (!frameOrigin) {
+        return '';
+      }
+      if (session.editorOrigin && frameOrigin === session.editorOrigin) {
+        return 'editor';
+      }
+      if (frameOrigin === session.origin) {
+        return 'page';
+      }
+      return '';
+    };
+
+    /**
+     * 找当前命中的子 frame（先编辑器层，再项目页面层）。
+     *
+     * @returns {{url: string, layer: string}} 命中结果；未命中时 url 为空串。
+     */
+    const findFrameByLayer = () => {
+      for (const layer of session.editorOrigin ? ['editor', 'page'] : ['page']) {
+        const originOfLayer = layer === 'editor' ? session.editorOrigin : session.origin;
+        const url = findTargetSubFrameUrl(webContents, originOfLayer);
+        if (url) {
+          return {url, layer};
+        }
+      }
+      return {url: '', layer: ''};
+    };
 
     /**
      * 目标子 frame 真正开始一次导航。
@@ -257,10 +322,11 @@ function registerProjectPagePreview({ ipcMain, getWindow }) {
       if (isMainFrame !== false) {
         return;
       }
-      if (safeOrigin(url) !== origin) {
+      const layer = classifyFrame(url);
+      if (!layer) {
         return;
       }
-      emit(session, { type: 'did-start-loading', url: typeof url === 'string' ? url : '' });
+      emit(session, {type: 'did-start-loading', url: typeof url === 'string' ? url : '', layer});
     };
 
     /**
@@ -273,9 +339,9 @@ function registerProjectPagePreview({ ipcMain, getWindow }) {
       if (isMainFrame !== false) {
         return;
       }
-      const url = findTargetSubFrameUrl(webContents, origin);
-      if (url) {
-        emit(session, { type: 'did-finish-load', url });
+      const found = findFrameByLayer();
+      if (found.url) {
+        emit(session, {type: 'did-finish-load', url: found.url, layer: found.layer});
       }
     };
     const onFail = (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
@@ -283,7 +349,8 @@ function registerProjectPagePreview({ ipcMain, getWindow }) {
       if (isMainFrame !== false) {
         return;
       }
-      if (safeOrigin(validatedURL) !== origin) {
+      const layer = classifyFrame(validatedURL);
+      if (!layer) {
         return;
       }
       if (errorCode === ERR_ABORTED) {
@@ -294,6 +361,7 @@ function registerProjectPagePreview({ ipcMain, getWindow }) {
         url: typeof validatedURL === 'string' ? validatedURL : '',
         errorCode: Number(errorCode) || 0,
         errorDescription: typeof errorDescription === 'string' ? errorDescription : '',
+        layer,
       });
     };
     const onDestroyed = () => {
@@ -328,9 +396,10 @@ function registerProjectPagePreview({ ipcMain, getWindow }) {
 
   ipcMain.handle(CHANNELS.watch, run(async (event, request) => {
     const origin = normalizeTargetOrigin(request && request.origin);
+    const editorOrigin = normalizeEditorOrigin(request && request.editorOrigin, origin);
     const generation = normalizeGeneration(request && request.generation);
-    attach(event.sender, origin, generation);
-    return { origin, generation };
+    attach(event.sender, origin, editorOrigin, generation);
+    return {origin, editorOrigin, generation};
   }));
 
   ipcMain.handle(CHANNELS.unwatch, run(async (event) => {
@@ -357,6 +426,7 @@ function registerProjectPagePreview({ ipcMain, getWindow }) {
 module.exports = {
   registerProjectPagePreview,
   normalizeTargetOrigin,
+  normalizeEditorOrigin,
   normalizeGeneration,
   CHANNELS,
   ALLOWED_HOSTNAMES,

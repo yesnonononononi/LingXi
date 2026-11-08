@@ -1,0 +1,22 @@
+{
+  "name": "glide-react-sample",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "description": "LingXi 项目页面编辑通道的验收对象：真实 Vite + React + TS 工程（不参与 LingXi 主前端构建与打包）",
+  "scripts": {
+    "dev": "vite --port 5199 --strictPort",    "build": "vite build",
+    "preview": "vite preview --port 5199 --strictPort"
+  },
+  "dependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "typescript": "~5.9.0",
+    "vite": "^7.0.0"
+  }
+}

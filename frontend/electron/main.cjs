@@ -4,6 +4,7 @@ const fs = require('fs');
 const backend = require('./backend.cjs');
 const { registerFilePreview } = require('./file-preview.cjs');
 const { registerProjectPagePreview } = require('./project-page-preview.cjs');
+const { registerGlideService } = require('./glide-service.cjs');
 const { registerBackgroundImages } = require('./background-images.cjs');
 const { registerNotificationWindow, normalizePayload } = require('./notification-window.cjs');
 const { createDisabledPet, resolvePetExposure } = require('./pet-feature-gate.cjs');
@@ -155,6 +156,27 @@ if (lxProtocol) lxProtocol.registerLxSchemePrivileges();
 // 后端日志与工作目录都放 userData：安装到 Program Files 后应用目录不可写
 const userDataDir = app.getPath('userData');
 const backendLogPath = path.join(userDataDir, 'logs', 'backend.log');
+
+/**
+ * 项目页面编辑通道（阶段二）：Glide 服务编排 + 帧头策略 + 预填。
+ *
+ * <p>放在这里是因为它需要 `frontendRoot` 与 `userDataDir`；窗口还没建，所以用 `getWindow` /
+ * `getSession` 惰性取值——服务真正启动一定发生在窗口就绪之后。</p>
+ *
+ * <p>安全口径：渲染层只能提交 `{baseUrl, sessionId, targetUrl}`，
+ * 工作区由主进程从后端 `/workspace/find/{id}` 的 `hostDir` 解析并 realpath 校验；
+ * 帧头只在「本机 Glide 端口 + subFrame」剥掉，其它响应原样保留。</p>
+ */
+const glideService = registerGlideService({
+  ipcMain,
+  getWindow: () => mainWindow,
+  getSession: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.session : null),
+  frontendRoot,
+  isPackaged: app.isPackaged,
+  resourcesPath: process.resourcesPath,
+  userDataDir,
+  log: (message) => console.info(message),
+});
 
 // ------------------------------------------------------------ 桌宠偏好（M3 T04）
 
@@ -769,17 +791,25 @@ app.on('before-quit', () => {
   updaterLogStream = null;
 });
 
-// 退出前必须把后端进程收干净：Windows 不会因为父进程退出而带走子进程。
+// 退出前必须把后端进程与 Glide 进程收干净：Windows 不会因为父进程退出而带走子进程。
 // will-quit 里做异步收尾要先 preventDefault，收完再 quit 一次（此时 backendStopped 已置位、放行）。
+// 顺序是「先 Glide 再后端」：Glide 停服要等在途写事务排空（≤5s），而它依赖后端提供的
+// 工作区信息，后端不能先走。
 app.on('will-quit', (event) => {
   if (backendStopped) return;
   event.preventDefault();
-  backend
-    .stop()
-    .catch(() => { })
+  glideService
+    .stopAll()
+    .catch(() => [])
     .finally(() => {
-      backendStopped = true;
-      app.quit();
+      glideService.close();
+      backend
+        .stop()
+        .catch(() => { })
+        .finally(() => {
+          backendStopped = true;
+          app.quit();
+        });
     });
 });
 
