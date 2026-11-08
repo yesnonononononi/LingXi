@@ -292,6 +292,30 @@ test('预填失败是 fail-soft：给手工粘贴提示，不改失败归属', a
   assert.equal(editor.phase.value, 'editorReady', '预填失败不得把阶段打回失败');
 });
 
+test('同一代重复编辑器完成事件只预填一次，包含预填在途的重复事件', async () => {
+  let finishPrefill!: (result: GlideIpcResult<GlidePrefillResult>) => void;
+  const bridge = createFakeBridge({prefill: () => new Promise((resolve) => { finishPrefill = resolve; })});
+  const editor = createEditor(bridge);
+  await editor.enterEdit(ADDRESS, CONTEXT);
+  const attempt = editor.generation.value;
+  editor.applyEvent({type: 'did-finish-load', layer: 'editor', generation: attempt});
+  editor.applyEvent({type: 'did-finish-load', layer: 'editor', generation: attempt});
+  assert.equal(bridge.prefillRequests.length, 1, '在途预填不能因重复完成事件重入');
+  finishPrefill({ok: true, data: {applied: true}});
+  await flush();
+  editor.applyEvent({type: 'did-finish-load', layer: 'page', generation: attempt});
+  editor.applyEvent({type: 'did-finish-load', layer: 'editor', generation: attempt});
+  await flush();
+  assert.equal(bridge.prefillRequests.length, 1, '成功后的重复事件不能重载画布');
+  assert.equal(editor.phase.value, 'editing');
+
+  await editor.enterEdit(ADDRESS, CONTEXT);
+  editor.applyEvent({type: 'did-finish-load', layer: 'editor', generation: editor.generation.value});
+  assert.equal(bridge.prefillRequests.length, 2, '显式换代后仍需初始化新编辑器');
+  finishPrefill({ok: true, data: {applied: true}});
+  await flush();
+});
+
 // ────────────────────────── 代次守卫 ──────────────────────────
 
 test('旧代事件不改状态（变异靶点：删掉 generation 判断本用例必须变红）', async () => {

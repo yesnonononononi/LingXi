@@ -526,6 +526,13 @@ async function enterEditChannel(options = {}) {
     );
   }
   await ensureLiveWriteMode(editorFrame);
+  if (allowFallback) {
+    await waitFor(
+      async () => (await host(`window.__phase2.page.glide.phase.value`)) === 'editing',
+      '内层加载完成必须进入 editing，不能停在 editorReady',
+      15000,
+    );
+  }
   return {editorOrigin, editorFrame, innerFrame};
 }
 
@@ -672,6 +679,38 @@ async function section1() {
  * @returns {Promise<Record<string, unknown>>} 证据。
  */
 async function section2(frames) {
+  // 上游可能先载入默认页再应用预填，观察窗口必须在初始化导航真正稳定后开始。
+  let stableSince = Date.now();
+  let lastTimeOrigin = 0;
+  await waitFor(async () => {
+    const currentFrame = innerFrameOf(frames.editorFrame);
+    if (!currentFrame) return false;
+    try {
+      const currentTimeOrigin = await currentFrame.executeJavaScript('performance.timeOrigin', false);
+      if (currentTimeOrigin !== lastTimeOrigin) {
+        lastTimeOrigin = currentTimeOrigin;
+        stableSince = Date.now();
+      }
+      frames.innerFrame = currentFrame;
+      return Date.now() - stableSince >= 1000;
+    } catch {
+      stableSince = Date.now();
+      return false;
+    }
+  }, '画布初始化后必须连续一秒没有重载', 10000);
+  const timeOrigin = await frames.innerFrame.executeJavaScript('performance.timeOrigin', false);
+  let reloads = 0;
+  const onNavigate = (_event, url, _code, _text, isMainFrame) => {
+    if (isMainFrame === false && String(url).startsWith(`${frames.editorOrigin}/__glide_proxy__/`)) reloads += 1;
+  };
+  window.webContents.on('did-frame-navigate', onNavigate);
+  try {
+    await sleep(2000);
+    assert.equal(reloads, 0, '画布就绪后不得因重复预填而自动重载');
+    assert.equal(await frames.innerFrame.executeJavaScript('performance.timeOrigin', false), timeOrigin);
+  } finally {
+    window.webContents.removeListener('did-frame-navigate', onNavigate);
+  }
   const beforeCount = await frames.innerFrame.executeJavaScript(
     `document.querySelector('[data-testid="click-count"]').textContent`,
     false,
@@ -963,7 +1002,7 @@ async function sectionStaleConnection(frames) {
   assert.ok(oldPort > 0, '编辑器 origin 必须带端口');
   const generationBefore = await host(`window.__phase2.page.glide.generation.value`);
   const phaseBefore = await host(`window.__phase2.page.glide.phase.value`);
-  assert.equal(phaseBefore, 'editorReady', '切连接前应处于 editorReady');
+  assert.equal(phaseBefore, 'editing', '切连接前内层页面应已完成加载');
 
   // 旧代次事件直接喂进渲染层状态机（主进程 detach 之后还能收到事件的唯一途径）。
   const staleIgnored = await host(`(() => {
@@ -1378,7 +1417,7 @@ async function sectionNoSource(frames) {
  *
  * <p>强制手段是把 `glide:prefill` 这个 IPC handler 换成固定返回 `{applied:false}` 的实现
  * （任务书允许「伪造 prefill 返回 applied:false」）。断言四件事：`.prefill-hint` 真的出现在 DOM
- * 且文案含代理路径、`phase` 仍是 `editorReady`、不出现错误态、后续交互不被阻塞。</p>
+ * 且文案含代理路径、不进入错误态、后续交互不被阻塞。</p>
  *
  * @param {{editorFrame: any, editorOrigin: string}} frames 两层 frame。
  * @returns {Promise<Record<string, unknown>>} 证据。
@@ -1393,7 +1432,8 @@ async function sectionPrefillFail(frames) {
     editorUrl: window.__phase2.page.glide.editorUrl.value
   })`);
   assert.equal(state.prefillApplied, false, '强制失败后 prefillApplied 必须是 false');
-  assert.equal(state.phase, 'editorReady', `预填失败不得改变阶段（实际 ${state.phase}）`);
+  // 即使预填失败，上游仍可能自行加载默认项目页并进入 editing。
+  assert.ok(['editorReady', 'editing'].includes(state.phase), `预填失败不得进入错误态（实际 ${state.phase}）`);
   assert.equal(state.failureLayer, '', '预填失败不是错误态：失败归属必须为空');
   assert.equal(state.failureCode, 0, '预填失败不得写入错误码');
 

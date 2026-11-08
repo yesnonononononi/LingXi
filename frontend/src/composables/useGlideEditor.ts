@@ -201,6 +201,7 @@ export function useGlideEditor(options: UseGlideEditorOptions = {}): GlideEditor
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   let exitPromise: Promise<void> | null = null;
+  let prefillGeneration = -1;
   let lastAddress = '';
   let lastContext: GlideSessionContext | null = null;
 
@@ -238,9 +239,11 @@ export function useGlideEditor(options: UseGlideEditorOptions = {}): GlideEditor
   const runPrefill = async (attempt: number): Promise<void> => {
     const bridge = resolveBridge();
     const path = proxyPath.value;
-    if (!bridge || !path || !editorOrigin.value || attempt !== generation.value) {
+    if (!bridge || !path || !editorOrigin.value || attempt !== generation.value || attempt === prefillGeneration) {
       return;
     }
+    // 同代只初始化一次，在途请求也要去重；显式重试通过换代重新预填。
+    prefillGeneration = attempt;
     let result: {ok: boolean; data?: GlidePrefillResult} | undefined;
     try {
       result = await bridge.prefill({editorOrigin: editorOrigin.value, proxyPath: path});

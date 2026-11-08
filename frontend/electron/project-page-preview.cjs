@@ -126,7 +126,7 @@ function normalizeEditorOrigin(value, origin) {
  * <p>frame 已销毁时访问 `url` 会抛异常，因此逐个 try 兜住——一个坏 frame 不能拖垮整次扫描。</p>
  *
  * @param {import('electron').WebContents} webContents 目标 webContents。
- * @returns {Array<{url: string, isMain: boolean}>} frame 列表（含主 frame）。
+ * @returns {Array<{url: string, isMain: boolean, processId: number, routingId: number}>} frame 列表（含主 frame）。
  */
 function listFrames(webContents) {
   const frames = [];
@@ -150,7 +150,15 @@ function listFrames(webContents) {
     } catch {
       url = '';
     }
-    frames.push({ url, isMain: frame === mainFrame });
+    let processId;
+    let routingId;
+    try {
+      processId = frame.processId;
+      routingId = frame.routingId;
+    } catch {
+      // 已销毁的 frame 不得借用其他 frame 的身份回报完成。
+    }
+    frames.push({ url, isMain: frame === mainFrame, processId, routingId });
     let children = [];
     try {
       children = Array.isArray(frame.frames) ? frame.frames : [];
@@ -165,23 +173,25 @@ function listFrames(webContents) {
   return frames;
 }
 
+/** Glide 同源代理路径前缀：内层项目页面挂在它下面。 */
+const GLIDE_PROXY_PREFIX = '/__glide_proxy__';
+
 /**
- * 找出 origin 匹配目标页面的子 frame（主 frame 永远不算）。
+ * 判断一个 URL 是否落在 Glide 的同源代理路径下（即内层项目页面，而非编辑器外壳）。
  *
- * @param {import('electron').WebContents} webContents 目标 webContents。
- * @param {string} origin 目标 origin。
- * @returns {string} 命中的子 frame URL；没有命中返回空串。
+ * <p>之所以必须区分：代理页面与编辑器页面**同源**，只看 origin 无法分辨两层 frame，
+ * 会把内层加载完成误判成编辑器就绪，触发 prefill 重载环。</p>
+ *
+ * @param {string} url frame 的 URL。
+ * @returns {boolean} 是否属于代理路径。
  */
-function findTargetSubFrameUrl(webContents, origin) {
-  for (const frame of listFrames(webContents)) {
-    if (frame.isMain) {
-      continue;
-    }
-    if (safeOrigin(frame.url) === origin) {
-      return frame.url;
-    }
+function isGlideProxyPath(url) {
+  try {
+    const pathname = new URL(url).pathname;
+    return pathname === GLIDE_PROXY_PREFIX || pathname.startsWith(`${GLIDE_PROXY_PREFIX}/`);
+  } catch {
+    return false;
   }
-  return '';
 }
 
 /**
@@ -327,6 +337,10 @@ function registerProjectPagePreview({ ipcMain, getWindow }) {
       if (!frameOrigin) {
         return '';
       }
+      // 代理页与编辑器同源，必须先区分路径，避免页面事件触发编辑器重新预填。
+      if (session.editorOrigin && frameOrigin === session.editorOrigin && isGlideProxyPath(url)) {
+        return 'page';
+      }
       if (session.editorOrigin && frameOrigin === session.editorOrigin) {
         return 'editor';
       }
@@ -334,22 +348,6 @@ function registerProjectPagePreview({ ipcMain, getWindow }) {
         return 'page';
       }
       return '';
-    };
-
-    /**
-     * 找当前命中的子 frame（先编辑器层，再项目页面层）。
-     *
-     * @returns {{url: string, layer: string}} 命中结果；未命中时 url 为空串。
-     */
-    const findFrameByLayer = () => {
-      for (const layer of session.editorOrigin ? ['editor', 'page'] : ['page']) {
-        const originOfLayer = layer === 'editor' ? session.editorOrigin : session.origin;
-        const url = findTargetSubFrameUrl(webContents, originOfLayer);
-        if (url) {
-          return {url, layer};
-        }
-      }
-      return {url: '', layer: ''};
     };
 
     /**
@@ -378,13 +376,16 @@ function registerProjectPagePreview({ ipcMain, getWindow }) {
      * <p>必须用 `did-frame-finish-load`：webContents 的 `did-finish-load` 只在**主 frame** 完成时触发，
      * 子 frame 的完成事件永远不会经过它——这就是「页面加载成功后收不到完成证据」的原因。</p>
      */
-    const onFrameFinish = (_event, isMainFrame) => {
-      if (isMainFrame !== false) {
+    const onFrameFinish = (_event, isMainFrame, frameProcessId, frameRoutingId) => {
+      if (isMainFrame !== false || !Number.isInteger(frameProcessId) || !Number.isInteger(frameRoutingId)) {
         return;
       }
-      const found = findFrameByLayer();
-      if (found.url) {
-        emit(session, {type: 'did-finish-load', url: found.url, layer: found.layer});
+      // 完成事件必须取实际触发的 frame；扫描并优先挑编辑器会造成无限预填重载。
+      const frame = listFrames(webContents).find((item) => !item.isMain
+        && item.processId === frameProcessId && item.routingId === frameRoutingId);
+      const layer = frame ? classifyFrame(frame.url) : '';
+      if (layer) {
+        emit(session, {type: 'did-finish-load', url: frame.url, layer});
       }
     };
     const onFail = (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {

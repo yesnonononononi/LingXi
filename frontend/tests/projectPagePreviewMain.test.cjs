@@ -202,3 +202,62 @@ test('注册/注销契约：close 后不再有 handler', () => {
   assert.equal(ipcMain.handlers.has(CHANNELS.watch), false, 'close 必须摘掉 watch handler');
   assert.equal(ipcMain.handlers.has(CHANNELS.unwatch), false, 'close 必须摘掉 unwatch handler');
 });
+
+test('同源 Glide 内层页面按触发事件的 frame 归因，不重复报编辑器就绪', async () => {
+  const webContents = createFakeWebContents(20);
+  const page = {url: `${EDITOR_ORIGIN}/__glide_proxy__/notes?tab=theme#section`, processId: 42, routingId: 7, frames: []};
+  const editor = {url: `${EDITOR_ORIGIN}/`, processId: 41, routingId: 7, frames: [page]};
+  webContents.mainFrame.frames = [editor];
+  const app = setup(webContents);
+  try {
+    await app.invoke(CHANNELS.watch, {origin: PAGE_ORIGIN, editorOrigin: EDITOR_ORIGIN, generation: 3});
+    webContents.emit('did-frame-finish-load', {}, false, editor.processId, editor.routingId);
+    webContents.emit('did-frame-navigate', {}, page.url, 200, 'OK', false);
+    webContents.emit('did-frame-finish-load', {}, false, page.processId, page.routingId);
+    webContents.emit('did-frame-finish-load', {}, false, page.processId, page.routingId);
+    assert.deepEqual(webContents.sent.map(({payload}) => [payload.type, payload.layer, payload.url]), [
+      ['did-finish-load', 'editor', editor.url],
+      ['did-start-loading', 'page', page.url],
+      ['did-finish-load', 'page', page.url],
+      ['did-finish-load', 'page', page.url],
+    ]);
+  } finally {
+    app.close();
+  }
+});
+
+test('其他 frame 或已销毁 frame 的完成事件不能冒充编辑器加载完成', async () => {
+  const webContents = createFakeWebContents(21);
+  const editor = {url: `${EDITOR_ORIGIN}/`, processId: 51, routingId: 8, frames: []};
+  const unrelated = {url: 'http://localhost:5300/', processId: 52, routingId: 9, frames: []};
+  webContents.mainFrame.frames = [editor, unrelated];
+  const app = setup(webContents);
+  try {
+    await app.invoke(CHANNELS.watch, {origin: PAGE_ORIGIN, editorOrigin: EDITOR_ORIGIN, generation: 4});
+    webContents.emit('did-frame-finish-load', {}, false, unrelated.processId, unrelated.routingId);
+    webContents.emit('did-frame-finish-load', {}, false, 99, 99);
+    webContents.emit('did-frame-finish-load', {}, false);
+    assert.equal(webContents.sent.length, 0);
+    webContents.emit('did-frame-finish-load', {}, false, editor.processId, editor.routingId);
+    assert.equal(webContents.sent.length, 1, '真实编辑器事件必须仍能命中');
+    assert.equal(webContents.sent[0].payload.layer, 'editor');
+  } finally {
+    app.close();
+  }
+});
+
+test('直接浏览完成事件仍按实际 frame 回传', async () => {
+  const webContents = createFakeWebContents(22);
+  const page = {url: `${PAGE_ORIGIN}/notes`, processId: 61, routingId: 10, frames: []};
+  webContents.mainFrame.frames = [page];
+  const app = setup(webContents);
+  try {
+    await app.invoke(CHANNELS.watch, {origin: PAGE_ORIGIN, generation: 5});
+    webContents.emit('did-frame-finish-load', {}, false, page.processId, page.routingId);
+    assert.equal(webContents.sent.length, 1);
+    assert.equal(webContents.sent[0].payload.layer, 'page');
+    assert.equal(webContents.sent[0].payload.url, page.url);
+  } finally {
+    app.close();
+  }
+});
