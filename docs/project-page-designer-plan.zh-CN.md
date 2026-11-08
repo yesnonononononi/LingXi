@@ -310,3 +310,29 @@ Glide 本地服务的生命周期属于阶段二必要工作；自动启动用�
 - [iframe 嵌入限制](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/X-Frame-Options)：页面允许嵌入的条件。
 - [跨页面消息](https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage)：来源校验与通信边界。
 - [Electron 页面捕获](https://www.electronjs.org/docs/latest/api/web-contents#contentscapturepagerect-opts)：阶段四按需补充的截图能力。
+## 13. 阶段二实施记录（2026-11-08）
+
+本节记录阶段二的真实实施结果，与第 6 节的计划口径并列阅读。开发在隔离工作树 `.lingxi/work/project-page-phase2`（分支 `feature/project-page-designer-phase2`）完成，主工作树上他人未提交改动零接触。
+
+| 项目 | 阶段二实际记录（2026-11-08） |
+| --- | --- |
+| 上游固定基线 | `SrivarsanK/Glide` @ `c4d559a8e102087c2c984bcc640d7b207dfcac08`（根包 `1.1.2`，Apache-2.0）。落盘为 `frontend/vendor/glide/`（精确版本依赖 + lock + `LICENSE` + `NOTICE.md` 记 tarball sha512 + `PATCHES.md` 记「当前零源码补丁」），由 `scripts/build-glide-runtime.mjs` 幂等产出 `build/glide/` |
+| 适配方式 | **不改上游一行**：框架头 `X-Frame-Options: SAMEORIGIN` 仅由 Electron 侧对本机 Glide 端口 + `subFrame` 剥离；`--no-skills` 关闭自动装 skill；不关闭全局 `webSecurity`，不做反向代理改写 Host/Origin |
+| 被编辑的真实项目 | `frontend/samples/glide-react-sample/`（Vite + React + TS）。LingXi 自身 Vue 前端只作对照：可选中、写入被上游拒绝（`MutationService.resolveFile()` 只放行 `.tsx/.jsx/.ts/.js`） |
+| 被编辑项目工作区与启动命令 | `cd /d <worktree>\frontend\samples\glide-react-sample && set LINGXI_GLIDE_SAMPLE=1 && npx vite --port 5199 --strictPort`（dev server 由用户自行启动，生命周期与 Glide 服务分开；验收脚本会自起自停） |
+| 端口 | 目标端口 5199（必须等于用户地址里的端口）；编辑器端口从 7800 起挑空闲（≤7899），由主进程挑选并上报 |
+| 源码差异与文件回执 | 验收脚本在编辑器 UI 触发一次文字 + 一次圆角修改后直接读盘：`src/App.tsx` 2682 → 2772 字节、`1 file changed, 7 insertions(+), 4 deletions(-)`，差异含 `borderTopLeftRadius: "16px"` 与改后文案；随后 `git checkout --` 复原。宿主不显示「已保存」：上游写盘回执只进编辑器自身 toast，**成功与否以磁盘差异为唯一判据** |
+| 界面证据 | `node scripts/verify-glide-phase2.mjs` 一条链路覆盖六项验收：两层 iframe 就绪（内层 `http://127.0.0.1:7800/__glide_proxy__/notes?tab=theme#section`，hash 保住）、设计模式选中 `<button>`（`data-gl-source` 指向 `src/App.tsx`）、写入回执、深层路径/query/hash、伪造消息不改文件、最大化与关闭清理。另有「无源码映射 → 拒绝并显示原因、文件字节不变」「prefill 失败 → 界面提示人工粘贴且不阻塞」「旧连接换代后磁盘未改」三段独立断言 |
+| 回归与门禁 | `npm run verify:project-page` → `ℹ tests 78 / fail 0` + `gate: XFO strip OK` + `phase2 e2e OK: 6/6`；`npx vue-tsc -b` 通过；阶段一 `projectPagePreview.smoke.cjs` 零回归；变异自检（代次守卫、写入成功口径、帧头端口归属、工作区 realpath、运行时回落、会话摘除）逐条撤保护即变红 |
+| 已知限制 | ① 打包态 `extraResources`（`build/glide → glide`）**未复验**，环境缺 `build/backend`+`build/runtime`；② 编辑入口只接 `http` 回环，`https`/远程只走浏览；③ 固定 Live/Instant，无 Staged 切换；④ 撤销/重做与历史属阶段三；⑤ 依赖 OAuth 弹窗/顶层跳转/第三方 Cookie 的登录流程不承诺；⑥ Windows 下上游用轮询监听，超大项目 CPU 未调优 |
+
+阶段二交付清单：
+
+- [x] 侧栏可看到 Glide 画布与同一个真实项目页面，Preview 模式可交互（点击 / 输入 / 滚动 / 路由跳转）。
+- [x] 设计模式可选中元素并看到属性面板，选中本身不触发业务动作。
+- [x] 修改文字与样式后服务端确认写入，原项目文件产生对应差异，复原后无残留。
+- [x] 实际目标端口、深层路径、query 与 hash 均核对；视口变化后选框仍正确。
+- [x] 无源码映射时显示原因并拒绝写入，文件字节不变；伪造消息与旧连接不能改当前项目。
+- [x] 实际 Electron 中验证两层 iframe、侧栏最大化、既有文件预览与关闭后的进程/副作用清理。
+- [ ] 安装版/打包产物同链路复验（未覆盖，见已知限制①）。
+
