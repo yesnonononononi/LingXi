@@ -54,7 +54,14 @@ export default defineConfig(async () => {
     server: {
       // 端口固定：Glide 的 targetPort 必须与用户填的地址端口一致，随机端口会让代理打空。
       port: 5199,
-      strictPort: true
+      strictPort: true,
+      // HMR 走**直连 5199**，不能交给页面 location 推导。
+      // 页面经 Glide 挂在 /__glide_proxy__/ 下时，iframe 的 location.host 是编辑器端口（7800），
+      // 默认逻辑会去连 ws://127.0.0.1:7800，而 Glide 只代理 HTTP 不转发 WebSocket，
+      // 于是 @vite/client 反复 "server connection lost. Polling for restart..."，
+      // 一旦探活通过就 location.reload() —— 表现为画布白色区域持续闪烁、页面反复重载、选不中元素。
+      // 显式 clientPort 让浏览器直连 5199 的 ws，绕开不转发 ws 的代理层。
+      hmr: {clientPort: 5199}
     }
   }
 })
