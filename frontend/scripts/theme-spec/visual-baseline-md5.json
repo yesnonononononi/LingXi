@@ -1,6 +1,6 @@
 {
   "$comment": "视觉基线完整性 oracle（G-4 根治用）：记录本机视觉基线的 MD5 指纹，用来在 compare 之前证明「基线是完整的」。基线 PNG 本体不入仓（像素结果与机器/DPI/字体/浏览器版本绑定，见 scripts/visual/README.md 第 4 条），入仓会让换环境 clone 就一片红，团队最终会无视门禁 —— 那比假绿更糟。所以本文件只是「基线应该长什么样」的凭据，不是像素基线本体。path 一律相对该 suite 的 baselineDir；三个脚本在 --mode baseline（全量、无过滤参数）时自动重写自己那一节并重算 counts/generatedAt；--mode check 时先按本文件校验完整性，不通过即 exit 2（基础设施故障，不是视觉回归）。",
-  "generatedAt": "2026-11-20T04:54:35.966Z",
+  "generatedAt": "2026-11-20T06:22:59.914Z",
   "forms": {
     "components": "per-scene-v1",
     "hover": "per-scene-v1"
@@ -154,6 +154,10 @@
         "md5": "93ca665442da16883139debab10f2ecf"
       },
       {
+        "path": "dark/scene-token-usage-bar.png",
+        "md5": "a846a6237e0cff703492f5caccc7956d"
+      },
+      {
         "path": "dark/sidebarEmptyState-roi.png",
         "md5": "2439be1b6ec13fa416536c74b403ee38"
       },
@@ -302,6 +306,10 @@
         "md5": "a6b409ba383dad10f6e872f3bc3b6e34"
       },
       {
+        "path": "light/scene-token-usage-bar.png",
+        "md5": "888431dc511622f01f9e0e2b0a5cd43b"
+      },
+      {
         "path": "light/sidebarEmptyState-roi.png",
         "md5": "222309d98228f01adf082bab4fdb2375"
       },
@@ -391,8 +399,8 @@
   },
   "counts": {
     "settings": 8,
-    "components": 74,
+    "components": 76,
     "hover": 12,
-    "total": 94
+    "total": 96
   }
 }
