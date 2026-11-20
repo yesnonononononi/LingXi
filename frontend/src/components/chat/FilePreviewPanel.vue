@@ -69,7 +69,7 @@ const emit = defineEmits<{
   (e: 'refresh', tab: FilePreviewTab): void;
   (e: 'open'): void;
   (e: 'reveal'): void;
-  (e: 'sendToChat', payload: { prompt: string; files?: File[] }): void;
+  (e: 'sendToChat', payload: { prompt: string; files?: File[]; autoSend?: boolean }): void;
 }>();
 
 const effectiveTabs = computed<UnifiedPreviewTab[]>(() => {

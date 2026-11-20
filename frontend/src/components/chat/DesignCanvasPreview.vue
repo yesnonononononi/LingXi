@@ -53,7 +53,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  (e: 'sendToChat', payload: { prompt: string; files?: File[] }): void;
+  (e: 'sendToChat', payload: { prompt: string; files?: File[]; autoSend?: boolean }): void;
 }>();
 
 const containerRef = ref<HTMLElement | null>(null);
@@ -1361,7 +1361,8 @@ const generateDesignVariants = async (): Promise<void> => {
     instruction: aiInstruction.value.trim() || undefined,
     designTokens: activeDesignTokens.value || undefined,
   });
-  emit('sendToChat', { prompt });
+  emit('sendToChat', { prompt, autoSend: true });
+  showCanvasToast('已发送给 AI，处理完成后画布将自动刷新', 'info', 2800);
   showVariantsModal.value = true;
 };
 
@@ -1381,7 +1382,8 @@ const handoffToCode = async (framework: 'vue' | 'react'): Promise<void> => {
     filePath,
     framework,
   });
-  emit('sendToChat', { prompt });
+  emit('sendToChat', { prompt, autoSend: true });
+  showCanvasToast('已发送给 AI，处理完成后画布将自动刷新', 'info', 2800);
 };
 
 const exportPdf = (): void => {
@@ -1484,7 +1486,8 @@ const submitAllCommentsToAi = async (): Promise<void> => {
     designTokens: activeDesignTokens.value || undefined,
   });
   const snapshot = attachCanvasSnapshot.value ? await renderCanvasSnapshotFile() : null;
-  emit('sendToChat', { prompt, files: snapshot ? [snapshot] : undefined });
+  emit('sendToChat', { prompt, files: snapshot ? [snapshot] : undefined, autoSend: true });
+  showCanvasToast('已发送给 AI，处理完成后画布将自动刷新', 'info', 2800);
 };
 
 const sendDesignPrompt = async (presetText?: string) => {
@@ -1511,7 +1514,8 @@ const sendDesignPrompt = async (presetText?: string) => {
   });
 
   const snapshot = attachCanvasSnapshot.value ? await renderCanvasSnapshotFile() : null;
-  emit('sendToChat', { prompt, files: snapshot ? [snapshot] : undefined });
+  emit('sendToChat', { prompt, files: snapshot ? [snapshot] : undefined, autoSend: true });
+  showCanvasToast('已发送给 AI，处理完成后画布将自动刷新', 'info', 2800);
   if (!presetText) {
     aiInstruction.value = '';
   }

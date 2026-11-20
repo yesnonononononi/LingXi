@@ -696,11 +696,17 @@ const handleDismissContextFact = (id: string): void => {
   contextFacts.dismiss(id);
 };
 
-/** 将设计原型画布或实现计划生成的文本与可选截图填入聊天输入区并聚焦。 */
-const handleDesignSendToChat = (payload: { prompt: string; files?: File[] }): void => {
-  if (!payload.prompt?.trim()) return;
-  if (payload.files && payload.files.length > 0) {
-    inputAreaRef.value?.setAttachedImages(payload.files);
+/** 处理设计原型画布与实现计划向对话发起的协同请求：autoSend 时直接发送给 AI，否则回填输入框。 */
+const handleDesignSendToChat = (payload: { prompt: string; files?: File[]; autoSend?: boolean }): void => {
+  const prompt = payload.prompt?.trim();
+  if (!prompt) return;
+  const files = payload.files && payload.files.length > 0 ? payload.files : [];
+  if (payload.autoSend) {
+    void handleSendMessage(prompt, chatMode.value === 'plan', null, null, files);
+    return;
+  }
+  if (files.length > 0) {
+    inputAreaRef.value?.setAttachedImages(files);
   }
   inputAreaRef.value?.setInputText(payload.prompt);
   inputAreaRef.value?.focusInput?.();

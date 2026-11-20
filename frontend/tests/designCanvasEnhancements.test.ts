@@ -126,6 +126,13 @@ test('DesignCanvasPreview -> FilePreviewPanel -> ChatView 对话桥接与样式�
   assert.doesNotMatch(designCode, /instanceof\s+HTMLElement/, 'iframe 跨 realm 元素禁止使用 instanceof HTMLElement');
   assert.match(panelCode, /@sendToChat="emit\('sendToChat', \$event\)"/);
   assert.match(chatCode, /@sendToChat="handleDesignSendToChat"/);
+  const sendCalls = designCode.match(/emit\('sendToChat',\s*\{[^}]+\}\)/g) ?? [];
+  assert.equal(sendCalls.length, 4, 'DesignCanvasPreview 应有 4 处 AI 协同发送调用');
+  for (const call of sendCalls) {
+    assert.match(call, /autoSend:\s*true/, `所有画布 sendToChat 必须自动发送: ${call}`);
+  }
+  assert.match(chatCode, /if\s*\(payload\.autoSend\)\s*\{[\s\S]*?handleSendMessage\(prompt,\s*chatMode\.value === 'plan',\s*null,\s*null,\s*files\)/);
+  assert.match(chatCode, /inputAreaRef\.value\?\.setInputText\(payload\.prompt\)/);
 });
 
 test('内置过渡动画预设、keyframes 生成与 CSS 值解析', () => {
