@@ -40,8 +40,8 @@ const CONSUMERS = [
   {
     rel: '../src/components/chat/ChatMessageList.vue',
     label: '消息列表容器',
-    // :class="['flex-1 w-full space-y-3', compact ? 'px-3.5 py-4' : 'max-w-lx-chat mx-auto py-6 px-4']"
-    anchor: /max-w-lx-chat\s+mx-auto\s+py-6\s+px-4/,
+    // :class="['flex-1 w-full space-y-3', compact ? 'px-3.5 py-4' : 'max-w-lx-chat mx-auto pt-6 pb-3 px-4']"
+    anchor: /max-w-lx-chat\s+mx-auto\s+pt-6\s+pb-3\s+px-4/,
   },
   {
     rel: '../src/components/chat/ChatInputArea.vue',
