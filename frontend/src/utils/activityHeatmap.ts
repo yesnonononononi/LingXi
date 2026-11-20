@@ -180,3 +180,21 @@ export function buildDayCountIndex(days: readonly { day: string; count: number }
 export function resolveTzOffsetMinutes(date: Date = new Date()): number {
   return -date.getTimezoneOffset();
 }
+
+/**
+ * 把分钟偏移渲染成 `UTC+8` / `UTC-5` / `UTC+5.5`。
+ *
+ * <p>界面必须把时区摆出来：同一份数据在不同时区切天得到的是不同的图，
+ * 用户看到「今天 0 次」而实际是时区差导致的，没有这行提示就无从判断。</p>
+ *
+ * <p>用绝对值取小时而不是 `minutes / 60`：负偏移（西半球）除以 60 再直接拼字符串会得到
+ * `UTC--5`，这类字符串一旦进了视觉基线就再也看不出是 bug。</p>
+ */
+export function formatTzOffsetLabel(minutes: number): string {
+  if (!Number.isFinite(minutes)) {
+    return 'UTC';
+  }
+  const sign = minutes < 0 ? '-' : '+';
+  const hours = Math.abs(minutes) / 60;
+  return `UTC${sign}${Number.isInteger(hours) ? hours : hours.toFixed(1)}`;
+}

@@ -11,6 +11,13 @@ import {t} from '../../i18n';
 const props = defineProps<{
   years: readonly number[];
   active: number;
+  /**
+   * 排列方向。
+   *
+   * <p>`vertical` 是独立页面的右栏；`horizontal` 给设置弹窗里的紧凑版式——
+   * 那里可用宽度只有 700 上下，竖排导航会白吃 60px，网格本来就快顶到右边界了。</p>
+   */
+  orientation?: 'vertical' | 'horizontal';
 }>();
 
 const emit = defineEmits<{(e: 'select', year: number): void}>();
@@ -25,7 +32,10 @@ const select = (year: number): void => {
 
 <template>
   <nav
-    class="flex flex-col items-stretch gap-1 text-xs"
+    :class="[
+      'flex gap-1 text-xs',
+      props.orientation === 'horizontal' ? 'flex-row flex-wrap items-center' : 'flex-col items-stretch',
+    ]"
     :aria-label="t('activity.yearNavLabel')"
     data-role="activity-year-nav"
   >
@@ -36,7 +46,8 @@ const select = (year: number): void => {
       :data-year="year"
       :aria-current="year === active ? 'true' : undefined"
       :class="[
-        'rounded-md px-3 py-1 text-left transition-colors',
+        'rounded-md px-2 py-1 transition-colors',
+        props.orientation === 'horizontal' ? 'text-center' : 'text-left px-3',
         year === active
           ? 'bg-lx-accent text-lx-on-accent'
           : 'text-lx-tertiary hover:bg-lx-surface-hover hover:text-lx-primary',

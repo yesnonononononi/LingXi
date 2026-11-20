@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildDayCountIndex,
   buildHeatmapLayout,
+  formatTzOffsetLabel,
   resolveHeatmapLevel,
   resolveHeatmapThresholds,
   resolveTzOffsetMinutes
@@ -111,6 +112,15 @@ test('HM-8 时区偏移符号：getTimezoneOffset 是「UTC 减本地」，传�
 
   const west5 = {getTimezoneOffset: () => 300} as unknown as Date;
   assert.equal(resolveTzOffsetMinutes(west5), -300);
+});
+
+test('HM-9 时区标签：西半球不能渲染成 UTC--5，半小时时区要保留小数', () => {
+  assert.equal(formatTzOffsetLabel(480), 'UTC+8');
+  assert.equal(formatTzOffsetLabel(0), 'UTC+0', 'UTC 也要带符号：空字符串会让副标题变成「· 」');
+  assert.equal(formatTzOffsetLabel(-300), 'UTC-5', 'minutes/60 直接拼字符串会得到 UTC--5');
+  assert.equal(formatTzOffsetLabel(330), 'UTC+5.5', '印度等半小时时区丢小数等于把时区标错');
+  assert.equal(formatTzOffsetLabel(-210), 'UTC-3.5');
+  assert.equal(formatTzOffsetLabel(Number.NaN), 'UTC');
 });
 
 function labelToColumn(layout: ReturnType<typeof buildHeatmapLayout>, month: number): number {
