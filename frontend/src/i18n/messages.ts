@@ -1722,7 +1722,6 @@ export const messages: MessageSchema = {
     // 活动热力图（本地使用行为统计，不是"产出"考核）
     activity: {
       title: '活动热力图',
-      subtitle: '今年每天的 Token 用量，按本机时区切天',
       summary: '今年共 {count} Token',
       summaryEmpty: '今年还没有用量记录',
       backToChat: '返回对话',
@@ -1731,6 +1730,13 @@ export const messages: MessageSchema = {
       loadFailed: '活动数据加载失败',
       // 必须带原始数值，否则分档一旦自适应，用户就无法从颜色读出真实用量
       tooltip: '{date} · {count} Token',
+      // 周档必须给区间：一格是一整列，光看颜色答不出「这是什么时段的量」
+      tooltipWeek: '{from} ~ {to} · {count} Token',
+      tooltipCumulative: '年初 ~ {to} · 累计 {count} Token',
+      granularityLabel: '聚合粒度',
+      granularityDay: '每天',
+      granularityWeek: '每周',
+      granularityCumulative: '累计总量',
       weekdayMon: '周一',
       weekdayWed: '周三',
       weekdayFri: '周五',
@@ -3439,7 +3445,6 @@ export const messages: MessageSchema = {
 
     activity: {
       title: 'Activity',
-      subtitle: 'Token usage per day this year, split by your local time zone',
       summary: '{count} tokens this year',
       summaryEmpty: 'No usage recorded this year',
       backToChat: 'Back to chat',
@@ -3447,6 +3452,12 @@ export const messages: MessageSchema = {
       loading: 'Counting…',
       loadFailed: 'Failed to load activity data',
       tooltip: '{date} · {count} tokens',
+      tooltipWeek: '{from} – {to} · {count} tokens',
+      tooltipCumulative: 'Jan 1 – {to} · {count} tokens total',
+      granularityLabel: 'Aggregation',
+      granularityDay: 'Daily',
+      granularityWeek: 'Weekly',
+      granularityCumulative: 'Cumulative',
       weekdayMon: 'Mon',
       weekdayWed: 'Wed',
       weekdayFri: 'Fri',

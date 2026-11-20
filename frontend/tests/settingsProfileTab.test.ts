@@ -63,3 +63,18 @@ test('PT-5 没有年份导航：窗口固定今年，不该留一个只有唯一
   // 口径唯一 ⇒ 也不需要「口径切换/口径标签」。留着它就是给下一个人一个「这里能换口径」的错觉。
   assert.doesNotMatch(panel, /metricUserMessage|ActivityMetric/);
 });
+test('PT-6 聚合档位：阈值必须跟着当前档位取值走，切换档位不许新增请求', () => {
+  const panel = stripComments(read('src/components/stats/ActivityHeatmapPanel.vue'));
+
+  // 分档依据必须是 values（当前档位的取值），不能是 series.days 的原始单日用量：
+  // 每周/累计的量级比单日大一个数量级，沿用单日阈值会把整张图涂成清一色最深档。
+  assert.match(panel, /resolveHeatmapThresholds\(\[\.\.\.values\.value\.values\(\)\]\)/,
+    '阈值必须由当前档位取值重算，否则每周/累计档的分档失效');
+  assert.doesNotMatch(panel, /resolveHeatmapThresholds\(\s*\(props\.series\?\.days/,
+    '阈值不得直接取单日用量：那会让高档位失去深浅层次');
+
+  // 三档读同一份每日数据：切换是纯前端重算，不许把档位塞进请求参数。
+  assert.doesNotMatch(panel, /fetchSeries\(|granularity[^\n]*reload\(/,
+    '切换档位不得触发取数：同一份数据的不同读法不该走网络');
+  assert.match(panel, /data-role="activity-granularity"/, '分段控件必须带稳定的 data-role，视觉基线与测试都要用它定位');
+});

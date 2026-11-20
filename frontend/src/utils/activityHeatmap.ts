@@ -188,3 +188,109 @@ export function buildDayUsageIndex(days: readonly { day: string; tokens: number 
   return index;
 }
 
+/**
+ * 热力图的聚合粒度。
+ *
+ * <p>三档都是「同一份每日数据的不同读法」，所以切换不触发请求——一年最多 366 条，
+ * 前端算一遍是微秒级，为它多开一个接口参数反而会让「同一张图两个数」有机会发生。</p>
+ */
+export type HeatmapGranularity = 'day' | 'week' | 'cumulative';
+
+/** 某一列（一周）在**今年窗口内**的首尾日；整列都在窗口外时返回 null。 */
+export interface WeekBounds {
+  first: string;
+  last: string;
+}
+
+/**
+ * 求某列在今年窗口内的首尾日。
+ *
+ * <p>年首/年尾的列会混进上一年/下一年的格子，它们不属于查询范围——
+ * 直接拿 `weeks[column][0]` 当周起始日会显示成去年 12 月，用户会以为那周有数据。</p>
+ *
+ * @param layout 排好的周历
+ * @param column 列序号
+ * @returns 首尾 ISO 日；该列没有年内格子时为 null
+ */
+export function resolveWeekBounds(layout: HeatmapLayout, column: number): WeekBounds | null {
+  const days = (layout.weeks[column] ?? []).filter((cell) => cell.inYear).map((cell) => cell.day);
+  if (days.length === 0) {
+    return null;
+  }
+  return {first: days[0] as string, last: days[days.length - 1] as string};
+}
+
+/** 一整列的合计：列内每个年内格子的用量相加。 */
+function columnTotal(layout: HeatmapLayout, column: number, dayUsages: ReadonlyMap<string, number>): number {
+  let total = 0;
+  for (const cell of layout.weeks[column] ?? []) {
+    if (cell.inYear) {
+      total += dayUsages.get(cell.day) ?? 0;
+    }
+  }
+  return total;
+}
+
+/**
+ * 「每周」档：每个格子取它所在列的合计（同列同值，整列同色）。
+ *
+ * <p>为什么用列而不是自然周（周一到周日）：网格的一列就是一整周，跨年的那一列只算属于
+ * 今年的天——用自然周去查数组会得到与画面不一致的边界。</p>
+ */
+export function buildWeekTotals(layout: HeatmapLayout,
+                                dayUsages: ReadonlyMap<string, number>): ReadonlyMap<string, number> {
+  const totals = new Map<string, number>();
+  for (let column = 0; column < layout.columnCount; column += 1) {
+    const total = columnTotal(layout, column, dayUsages);
+    for (const cell of layout.weeks[column] ?? []) {
+      if (cell.inYear) {
+        totals.set(cell.day, total);
+      }
+    }
+  }
+  return totals;
+}
+
+/**
+ * 「累计总量」档：每个格子取「年初 → 该列最后一天」的累计用量。
+ *
+ * <p>累计是按列推进的，所以同一列同值、整体单调不减——这正是它想表达的东西：
+ * 越靠右越深，一眼看出总量是第几周开始陡起来的。</p>
+ */
+export function buildCumulativeTotals(layout: HeatmapLayout,
+                                      dayUsages: ReadonlyMap<string, number>): ReadonlyMap<string, number> {
+  const totals = new Map<string, number>();
+  let running = 0;
+  for (let column = 0; column < layout.columnCount; column += 1) {
+    running += columnTotal(layout, column, dayUsages);
+    for (const cell of layout.weeks[column] ?? []) {
+      if (cell.inYear) {
+        totals.set(cell.day, running);
+      }
+    }
+  }
+  return totals;
+}
+
+/**
+ * 按档位取格子值。
+ *
+ * @param granularity 聚合粒度
+ * @param layout      周历
+ * @param dayUsages   日期 → 当天用量
+ * @returns 日期 → 该档位下的取值
+ */
+export function resolveHeatmapValues(granularity: HeatmapGranularity,
+                                     layout: HeatmapLayout,
+                                     dayUsages: ReadonlyMap<string, number>): ReadonlyMap<string, number> {
+  switch (granularity) {
+    case 'week':
+      return buildWeekTotals(layout, dayUsages);
+    case 'cumulative':
+      return buildCumulativeTotals(layout, dayUsages);
+    default:
+      return dayUsages;
+  }
+}
+
+

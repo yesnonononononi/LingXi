@@ -1,10 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildCumulativeTotals,
   buildDayUsageIndex,
   buildHeatmapLayout,
+  buildWeekTotals,
   resolveHeatmapLevel,
   resolveHeatmapThresholds,
+  resolveHeatmapValues,
+  resolveWeekBounds,
 } from '../src/utils/activityHeatmap';
 
 const daysInYear = (year: number): number => (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 366 : 365);
@@ -108,6 +112,88 @@ test('HM-7 日期索引：查得到就是当天用量，查不到必须是 undef
   assert.equal(index.get('2026-03-05'), 300_000);
   assert.equal(index.get('2026-03-03'), undefined,
     '没有用量的天必须取不到值：返回 0 会让渲染层分不清「没用」与「不在查询范围」');
+});
+
+test('HM-8 每周档：同一列同值，且只累加年内格子', () => {
+  const layout = buildHeatmapLayout(2026);
+  const usages = buildDayUsageIndex([
+    {day: '2026-01-01', tokens: 100},
+    {day: '2026-01-03', tokens: 250},
+    // 上一年 12 月 31 日的用量不该进入 2026 的图：那格本来就是补位格
+    {day: '2025-12-31', tokens: 999},
+  ]);
+
+  const weeks = buildWeekTotals(layout, usages);
+  const firstColumn = layout.weeks[0] ?? [];
+  const inYear = firstColumn.filter(cell => cell.inYear).map(cell => weeks.get(cell.day));
+
+  assert.ok(inYear.length > 0, '2026 年第 0 列必须含年内格子');
+  for (const value of inYear) {
+    assert.equal(value, 350, '整列同值：一周的格子在「每周」档下共享同一个合计');
+  }
+  const padding = firstColumn.filter(cell => !cell.inYear);
+  for (const cell of padding) {
+    assert.equal(weeks.get(cell.day), undefined, '补位格不该出现在每周映射里，否则会被画成有数据');
+  }
+});
+
+test('HM-9 累计总量档：同一列同值且全程单调不减', () => {
+  const layout = buildHeatmapLayout(2026);
+  const usages = buildDayUsageIndex([
+    {day: '2026-01-02', tokens: 10},
+    {day: '2026-06-15', tokens: 40},
+    {day: '2026-12-31', tokens: 50},
+  ]);
+
+  const cumulative = buildCumulativeTotals(layout, usages);
+  const ordered = inYearCells(2026)
+    .map(cell => cumulative.get(cell.day) as number)
+    .filter(value => value !== undefined);
+
+  assert.equal(ordered.length, 365, '每个年内格子都要有累计值');
+  assert.equal(ordered[ordered.length - 1], 100, '年末累计必须等于全年合计');
+  for (let index = 1; index < ordered.length; index += 1) {
+    assert.ok((ordered[index] as number) >= (ordered[index - 1] as number),
+      `累计值不允许回退，第 ${index} 格从 ${ordered[index - 1]} 退到 ${ordered[index]}`);
+  }
+
+  // 同一列共享同一累计值：累计是按列推进的，不是按天
+  const firstColumn = (layout.weeks[0] ?? []).filter(cell => cell.inYear);
+  const values = new Set(firstColumn.map(cell => cumulative.get(cell.day)));
+  assert.equal(values.size, 1, '「累计总量」档下一列只能有一个值');
+});
+
+test('HM-10 周区间：跨年列只取年内日子，不把去年 12 月算进这一周', () => {
+  const layout = buildHeatmapLayout(2026);
+  const first = resolveWeekBounds(layout, 0);
+  assert.ok(first, '第 0 列必须有年内日子');
+  assert.equal(first.first, '2026-01-01', '周起点必须是 1 月 1 日而不是 2025-12-28');
+  assert.equal(first.last, '2026-01-03', '2026-01-01 是周四，这一列到周六结束');
+
+  const last = resolveWeekBounds(layout, layout.columnCount - 1);
+  assert.ok(last);
+  assert.equal(last.last, '2026-12-31', '最后一列的周终点必须卡在 12 月 31 日');
+  assert.equal(resolveWeekBounds(layout, layout.columnCount), null, '越界列没有区间，不能拼出一个假周');
+});
+
+test('HM-11 档位取值：每天原样透传，每周/累计各自重组', () => {
+  const layout = buildHeatmapLayout(2026);
+  const usages = buildDayUsageIndex([{day: '2026-03-01', tokens: 7}]);
+
+  assert.equal(resolveHeatmapValues('day', layout, usages), usages, '每天档必须直接复用单日索引，不复制一份');
+
+  const weekly = resolveHeatmapValues('week', layout, usages);
+  const weeklyColumn = layout.weeks.find(cells => cells.some(cell => cell.day === '2026-03-01'))?.[0]?.column;
+  assert.ok(weeklyColumn !== undefined);
+  const weekBounds = resolveWeekBounds(layout, weeklyColumn);
+  assert.ok(weekBounds);
+  assert.equal(weekly.get(weekBounds.first), 7, '每周档下整列都是这一列的合计');
+
+  const cumulative = resolveHeatmapValues('cumulative', layout, usages);
+  // 累计档覆盖全年每一格：年初到该周还没用量的周就是 0，落进「无活动」档
+  assert.equal(cumulative.get('2026-02-28'), 0, '累计档之前的周是 0，不是缺值');
+  assert.equal(cumulative.get('2026-03-07'), 7, '累计档在当周就带上这笔用量');
+  assert.equal(cumulative.get('2026-12-31'), 7, '之后的周累计值保持不变');
 });
 
 function labelToColumn(layout: ReturnType<typeof buildHeatmapLayout>, month: number): number {

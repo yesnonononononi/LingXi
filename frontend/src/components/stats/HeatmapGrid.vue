@@ -12,15 +12,23 @@
 
 import {computed, ref} from 'vue';
 import {t, useI18n} from '../../i18n';
-import {resolveHeatmapLevel} from '../../utils/activityHeatmap';
+import {resolveHeatmapLevel, resolveWeekBounds} from '../../utils/activityHeatmap';
 import {formatCompactCount} from '../../utils/tokenUsageFormat';
-import type {HeatmapCell, HeatmapLayout} from '../../utils/activityHeatmap';
+import type {HeatmapCell, HeatmapGranularity, HeatmapLayout} from '../../utils/activityHeatmap';
 
 const props = defineProps<{
   layout: HeatmapLayout;
-  /** 日期 → 当天 Token 用量。缺键即「这天没有用量」，不靠 value === 0 猜。 */
-  dayUsages: ReadonlyMap<string, number>;
+  /**
+   * 日期 → 当前档位下的取值（单日 / 整列合计 / 年初至今累计）。
+   *
+   * <p>为什么是「取值」而不是「当天用量」：三档的差别只在于每个格子读什么数，
+   * 分档与配色逻辑一模一样。让网格自己按档位再算一遍合计，就会出现
+   * 「颜色按 A 算、浮层按 B 算」的分叉。</p>
+   */
+  values: ReadonlyMap<string, number>;
   thresholds: readonly number[];
+  /** 当前档位，只影响浮层措辞（单日 / 周区间 / 年初至今）。 */
+  granularity: HeatmapGranularity;
 }>();
 
 /** 单元格边长、间距与圆角（对齐 GitHub 的 10/2/2 视觉节奏）。 */
@@ -83,7 +91,7 @@ const LEVEL_CLASS: readonly string[] = [
 ];
 
 const cellClass = (cell: HeatmapCell): string => {
-  const value = props.dayUsages.get(cell.day);
+  const value = props.values.get(cell.day);
   const level = resolveHeatmapLevel(value ?? 0, props.thresholds);
   return LEVEL_CLASS[level] as string;
 };
@@ -96,6 +104,28 @@ interface TooltipState {
 }
 
 const tooltip = ref<TooltipState>({visible: false, left: 0, top: 0, text: ''});
+
+/** 年初那天：累计档的区间起点。用排布结果取，避免拿前端时钟拼一个年份。 */
+const yearStartDay = computed(() => resolveWeekBounds(props.layout, 0)?.first ?? '');
+
+/**
+ * 浮层措辞按档位切换。
+ *
+ * <p>「每周」必须给出周首尾日：格子上没有任何文字，「这 6 千万是哪一周的」只能靠浮层回答。
+ * 「累计总量」要给区间起点，否则用户会把它当成那一周的用量。</p>
+ */
+const buildTooltipText = (day: string, column: string | undefined, tokens: number): string => {
+  const count = formatCompactCount(tokens, locale.value);
+  const parsedColumn = column === undefined ? Number.NaN : Number(column);
+  const bounds = Number.isInteger(parsedColumn) ? resolveWeekBounds(props.layout, parsedColumn) : null;
+  if (props.granularity === 'week' && bounds) {
+    return t('activity.tooltipWeek', {from: bounds.first, to: bounds.last, count});
+  }
+  if (props.granularity === 'cumulative' && bounds) {
+    return t('activity.tooltipCumulative', {from: yearStartDay.value, to: bounds.last, count});
+  }
+  return t('activity.tooltip', {date: day, count});
+};
 
 /**
  * 事件委托：整个网格只挂一个 mouseover。
@@ -111,13 +141,13 @@ const handleMouseOver = (event: MouseEvent): void => {
     return;
   }
   // 索引里没有 → 这天确实 0 用量；tooltip 仍要显示原始数值，不能只显示档位。
-  const tokens = props.dayUsages.get(day) ?? 0;
+  const tokens = props.values.get(day) ?? 0;
   tooltip.value = {
     visible: true,
     left: event.clientX + 12,
     top: event.clientY - 30,
     // 数值走紧凑记法：一天的用量动辄七位数，原始数字会把浮层撑成一条横幅。
-    text: t('activity.tooltip', {date: day, count: formatCompactCount(tokens, locale.value)}),
+    text: buildTooltipText(day, target?.dataset?.column, tokens),
   };
 };
 
@@ -168,6 +198,7 @@ const hideTooltip = (): void => {
         :rx="RADIUS"
         :class="cellClass(cell)"
         :data-day="cell.day"
+        :data-column="cell.column"
         data-role="activity-cell"
       />
     </svg>
