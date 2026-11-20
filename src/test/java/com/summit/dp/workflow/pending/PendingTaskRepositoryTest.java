@@ -141,11 +141,17 @@ class PendingTaskRepositoryTest {
         assertThrows(RuntimeException.class, () -> repository.updateEditable(ghost));
     }
 
+    /**
+     * 派发只认队头：队头不可派发就整队停摆，绝不向后跳。
+     *
+     * <p>跳过队头有两种坏结果：用户排的顺序被打乱（第 2 条先于第 1 条发出），
+     * 或者「暂停」形同虚设 —— 队头停着等用户确认，后面的消息却自己发了出去。</p>
+     */
     @Test
-    void earliestDispatchableSkipsTasksWaitingForTheUser() {
+    void dispatchingStopsAtTheQueueHeadInsteadOfSkippingIt() {
         long first = savePending();
         long second = savePending();
-        Optional<PendingTask> head = repository.findEarliestDispatchable(SESSION);
+        Optional<PendingTask> head = repository.findDispatchableHead(SESSION);
         assertTrue(head.isPresent());
         assertEquals(first, head.orElseThrow().getId(), "派发按 id 升序，不能靠时间戳分先后");
 
@@ -153,9 +159,16 @@ class PendingTaskRepositoryTest {
         waiting.markAwaitingConfirm(Instant.now());
         repository.updateById(waiting);
 
-        Optional<PendingTask> next = repository.findEarliestDispatchable(SESSION);
-        assertTrue(next.isPresent());
-        assertEquals(second, next.orElseThrow().getId(), "待确认的那条不能被自动派发");
+        assertTrue(repository.findDispatchableHead(SESSION).isEmpty(),
+                "队头待确认时整队停摆：不能把第二条顶上来");
+
+        PendingTask pausedHead = repository.findById(first).orElseThrow();
+        pausedHead.fail("上一条消息执行失败", Instant.now());
+        repository.updateById(pausedHead);
+
+        assertTrue(repository.findDispatchableHead(SESSION).isEmpty(),
+                "队头失败暂停同样挡住整队，后面的消息必须出现在失败那条之后");
+        assertEquals(second, repository.findBySession(SESSION).getLast().getId());
     }
 
     @Test

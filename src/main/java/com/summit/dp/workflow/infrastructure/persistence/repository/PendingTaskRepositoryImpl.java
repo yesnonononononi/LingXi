@@ -79,12 +79,15 @@ public class PendingTaskRepositoryImpl extends AbstractRepository<PendingTask, P
     }
 
     @Override
-    public Optional<PendingTask> findEarliestDispatchable(long sessionId) {
-        List<PendingTaskPO> rows = pendingTaskMapper.selectList(new LambdaQueryWrapper<PendingTaskPO>()
+    public Optional<PendingTask> findDispatchableHead(long sessionId) {
+        // 只取 id 最小的一行，再判它能不能发：不能就给空，绝不继续捞第二条。
+        PendingTaskPO head = pendingTaskMapper.selectOne(new LambdaQueryWrapper<PendingTaskPO>()
                 .eq(PendingTaskPO::getSessionId, sessionId)
-                .eq(PendingTaskPO::getStatus, PendingTaskStatus.PENDING.name())
-                .orderByAsc(PendingTaskPO::getId));
-        return rows.isEmpty() ? Optional.empty() : Optional.of(toModel(rows.getFirst()));
+                .orderByAsc(PendingTaskPO::getId)
+                .last("LIMIT 1"));
+        return Optional.ofNullable(head)
+                .filter(row -> PendingTaskStatus.PENDING.name().equals(row.getStatus()))
+                .map(this::toModel);
     }
 
     @Override

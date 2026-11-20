@@ -3,6 +3,7 @@ package com.summit.dp.workflow.application.turn;
 import com.summit.core.agent.ExecutionState;
 import com.summit.dp.shared.support.ObjectProviderStub;
 import com.summit.dp.workflow.application.pending.PendingTaskDispatcher;
+import com.summit.dp.workflow.application.pending.PendingTaskService;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -72,11 +73,15 @@ class TurnPostEndProcessorTest {
     @Test
     void pendingRelayOnlyFiresOnCompletedTurns() {
         PendingTaskDispatcher dispatcher = mock(PendingTaskDispatcher.class);
-        PendingTurnPostEndListener listener = new PendingTurnPostEndListener(ObjectProviderStub.of(List.of(dispatcher)));
+        PendingTaskService pendingTasks = mock(PendingTaskService.class);
+        PendingTurnPostEndListener listener = new PendingTurnPostEndListener(
+                ObjectProviderStub.of(List.of(dispatcher)), pendingTasks);
 
         listener.onTurnEnded(new TurnPostEndContext(SESSION, SESSION, "e1", ExecutionState.FAILED, "模型调用失败"));
+        // 状态写着完成但带着失败文本（收尾出错）：同样不算「可以往下走」。
         listener.onTurnEnded(new TurnPostEndContext(SESSION, SESSION, "e1", ExecutionState.COMPLETED, "收尾出错"));
         verifyNoInteractions(dispatcher);
+        verify(pendingTasks, times(2)).pauseForFailedTurn(SESSION);
 
         listener.onTurnEnded(completedContext());
         verify(dispatcher).relay(SESSION);

@@ -29,7 +29,7 @@ public class SessionExecutionStopper {
     public void stop(long rootSessionId) {
         Set<String> executionIds;
         synchronized (ExecutionCoordination.monitor("control:" + rootSessionId)) {
-            pendingTasks.pause(rootSessionId);
+            pendingTasks.pauseForStop(rootSessionId);
             executionIds = new LinkedHashSet<>(registry.cancelRoot(rootSessionId));
             Set<Long> sessionIds = new LinkedHashSet<>();
             sessionIds.add(rootSessionId);

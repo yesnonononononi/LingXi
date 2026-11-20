@@ -16,7 +16,6 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -39,7 +38,9 @@ public class PendingTaskService implements PendingInputProbe {
 
     private static final int SESSION_LIMIT = 10;
     private static final int PROCESS_LIMIT = 100;
-    private static final String PAUSED_BY_STOP = "会话已停止，这条消息已暂停发送";
+    /** 暂停原因会显示在面板上，说清「为什么停」和「下一步做什么」。 */
+    public static final String PAUSED_BY_STOP = "会话已停止，这条消息已暂停发送";
+    public static final String PAUSED_BY_FAILED_TURN = "上一条消息执行失败，这条消息已暂停发送，请确认后继续";
 
     private final PendingTaskRepository pendingTasks;
     private final PendingAttachmentStore attachments;
@@ -191,32 +192,44 @@ public class PendingTaskService implements PendingInputProbe {
         }
     }
 
-    /** 会话被停止：队头暂停，整队随之停摆（派发严格按 id 升序）。 */
-    public synchronized void pause(long sessionId) {
-        PendingTask head = earliestPending(sessionId);
+    /** 会话被停止：队头暂停，整队随之停摆（派发只认队头，见 {@link PendingTaskRepository#findDispatchableHead}）。 */
+    public synchronized void pauseForStop(long sessionId) {
+        pauseHead(sessionId, PAUSED_BY_STOP);
+    }
+
+    /**
+     * 上一轮执行失败：队头暂停，等用户看清楚原因再决定是否继续。
+     *
+     * <p>失败不是「可以往下走」的事实 —— 用户还没看到失败原因，排在这条后面的输入
+     * 不该自己发出去。复活只有两条路：点单条「继续」或队列级「继续」。</p>
+     */
+    public synchronized void pauseForFailedTurn(long sessionId) {
+        pauseHead(sessionId, PAUSED_BY_FAILED_TURN);
+    }
+
+    /** 重复暂停由领域层吞掉（{@link PendingTask#pause} 只对 PENDING 生效），已有原因不会被覆盖。 */
+    private void pauseHead(long sessionId, String reason) {
+        PendingTask head = head(sessionId);
         if (head == null) {
             return;
         }
-        head.pause(PAUSED_BY_STOP, Instant.now());
+        head.pause(reason, Instant.now());
         pendingTasks.updateById(head);
     }
 
-    /** 队列级恢复：把队头那条失败 / 待确认的任务放回 PENDING。 */
+    /** 队列级恢复：把队头那条失败 / 待确认的任务放回 PENDING，整队随之复活。 */
     public synchronized void resume(long sessionId) {
-        List<PendingTask> tasks = pendingTasks.findBySession(sessionId);
-        for (PendingTask task : tasks) {
-            if (task.getStatus() == PendingTaskStatus.PENDING) {
-                continue;
-            }
-            task.resume(Instant.now());
-            pendingTasks.updateById(task);
+        PendingTask head = head(sessionId);
+        if (head == null || head.dispatchable()) {
             return;
         }
+        head.resume(Instant.now());
+        pendingTasks.updateById(head);
     }
 
-    /** 认领最早一条可派发任务；没有就返回空。认领只影响快照展示，不落库。 */
+    /** 认领队头任务；队头不可派发就返回空（整队等用户处理）。认领只影响快照展示，不落库。 */
     public synchronized Optional<PendingTask> claim(long sessionId) {
-        Optional<PendingTask> task = pendingTasks.findEarliestDispatchable(sessionId);
+        Optional<PendingTask> task = pendingTasks.findDispatchableHead(sessionId);
         task.ifPresent(claimed -> claiming.add(claimed.getId()));
         return task;
     }
@@ -276,11 +289,9 @@ public class PendingTaskService implements PendingInputProbe {
         return task;
     }
 
-    private PendingTask earliestPending(long sessionId) {
-        return pendingTasks.findBySession(sessionId).stream()
-                .filter(task -> task.getStatus() == PendingTaskStatus.PENDING)
-                .min(Comparator.comparingLong(PendingTask::getId))
-                .orElse(null);
+    /** 队列真正意义上的队头（id 最小的一条），不管它是什么状态。 */
+    private PendingTask head(long sessionId) {
+        return pendingTasks.findBySession(sessionId).stream().findFirst().orElse(null);
     }
 
     /** 上传内容先读成字节：请求一结束 {@code MultipartFile} 就失效了。 */

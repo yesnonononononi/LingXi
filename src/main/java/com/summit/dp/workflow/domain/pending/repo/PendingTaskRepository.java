@@ -16,8 +16,13 @@ public interface PendingTaskRepository extends RepositoryTemplate<PendingTask, L
     /** 该会话按入队顺序排列的全部任务（快照展示用）。 */
     List<PendingTask> findBySession(long sessionId);
 
-    /** 可以自动派发的最早一条（status = PENDING）。 */
-    Optional<PendingTask> findEarliestDispatchable(long sessionId);
+    /**
+     * 队头任务，且只有队头是 PENDING 时才返回。
+     *
+     * <p>门禁在队头：队头不可派发就整队停摆，不向后跳。跳过队头等于打乱用户排的顺序，
+     * 也会让「暂停」形同虚设 —— 用户还没点继续，后面的消息已经自己发出去了。</p>
+     */
+    Optional<PendingTask> findDispatchableHead(long sessionId);
 
     /** 该会话是否有待发送任务（{@code PendingInputProbe} 的判据）。 */
     boolean existsBySession(long sessionId);

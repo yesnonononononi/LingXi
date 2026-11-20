@@ -205,4 +205,38 @@ class PendingTaskQueueTest {
         assertFalse(service.hasPending(SESSION));
         assertEquals(0, files.fileCount());
     }
+
+    /**
+     * 上一轮失败：队头暂停、整队等用户处理，不能让第二条顶上来自己发。
+     *
+     * <p>「继续」之后队列必须立刻重新可派发（不用等兜底扫描），所以这里直接断言 {@code claim}。</p>
+     */
+    @Test
+    void failedTurnPausesTheHeadAndHoldsTheWholeQueue() {
+        String firstId = service.enqueue(SESSION, command("第一条"));
+        service.enqueue(SESSION, command("第二条"));
+
+        service.pauseForFailedTurn(SESSION);
+
+        PendingTaskSnapshot paused = service.snapshot(SESSION);
+        assertTrue(paused.paused(), "失败暂停必须让面板出现「继续」入口");
+        assertEquals("PAUSED", paused.entries().getFirst().status());
+        assertEquals(PendingTaskService.PAUSED_BY_FAILED_TURN, paused.failure());
+        assertTrue(service.claim(SESSION).isEmpty(), "队头停着的时候整队都不能派发");
+
+        service.confirm(SESSION, firstId);
+
+        assertEquals(firstId, String.valueOf(service.claim(SESSION).orElseThrow().getId()));
+    }
+
+    /** 暂停只发生一次：队头已经因为停止而暂停，后续的失败不能再覆盖用户看到的第一个原因。 */
+    @Test
+    void pauseReasonsAreNotOverwrittenOnceTheHeadIsStopped() {
+        service.enqueue(SESSION, command("第一条"));
+
+        service.pauseForStop(SESSION);
+        service.pauseForFailedTurn(SESSION);
+
+        assertEquals(PendingTaskService.PAUSED_BY_STOP, service.snapshot(SESSION).failure());
+    }
 }

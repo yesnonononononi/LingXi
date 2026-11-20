@@ -18,4 +18,14 @@ public record TurnPostEndContext(long sessionId, long rootSessionId, String exec
     public boolean completed() {
         return terminalState == ExecutionState.COMPLETED && failure == null;
     }
+
+    /**
+     * 这一轮是失败了（不是被停止、也不是挂起）。
+     *
+     * <p>{@code failure} 单独算一条：run 抛异常时执行状态可能还没落成 {@code FAILED}
+     * （例如收尾写库失败），那种情况同样不能当作「可以往下走」。</p>
+     */
+    public boolean failed() {
+        return terminalState == ExecutionState.FAILED || failure != null;
+    }
 }

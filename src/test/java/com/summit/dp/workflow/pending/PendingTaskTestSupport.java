@@ -96,8 +96,11 @@ public final class PendingTaskTestSupport {
         }
 
         @Override
-        public Optional<PendingTask> findEarliestDispatchable(long sessionId) {
-            return findBySession(sessionId).stream().filter(PendingTask::dispatchable).findFirst();
+        public Optional<PendingTask> findDispatchableHead(long sessionId) {
+            // 与磁盘实现同口径：队头不可派发就整队停摆，不向后跳。
+            return findBySession(sessionId).stream()
+                    .findFirst()
+                    .filter(PendingTask::dispatchable);
         }
 
         @Override
