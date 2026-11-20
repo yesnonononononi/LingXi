@@ -7,6 +7,7 @@ import com.summit.core.conversation.event.ExecutionCompleteEvent;
 import com.summit.core.conversation.event.RuntimeEventPublisher;
 import com.summit.core.conversation.event.TokenInfo;
 import com.summit.dp.execution.domain.repository.ExecutionRepository;
+import com.summit.dp.stats.application.service.TokenUsageStatsService;
 import com.summit.dp.toolcall.application.service.ToolCallService;
 import com.summit.dp.workflow.application.decision.ToolCallReadinessService;
 import com.summit.dp.workflow.application.input.InputAutomationPolicy;
@@ -17,6 +18,7 @@ import com.summit.dp.workflow.infrastructure.lifecycle.SubExecutionLifecycle;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -128,6 +130,16 @@ public class ExecutionLifecycleProjection {
     private final ObjectProvider<ChatTurnLifecycleProjector> chatTurns;
     private final ObjectProvider<RuntimeEventPublisher> runtimeEvents;
     private final ObjectProvider<InputWakeupService> inputWakeups;
+
+    /**
+     * Token 累计结算的触发器：只提交后台对账，不在这里算任何数。
+     *
+     * <p><b>字段注入而不是构造参数</b>：直接 {@code new} 出来的用例（收口顺序、
+     * 故障注入等）只关心「收口脚本做了哪几步」，不该为了一个统计触发器跟着改 8 个构造点。
+     * 拿不到就是 {@code null}，跳过统计 —— 统计是缓存，缺它不影响收口正确性。</p>
+     */
+    @Autowired(required = false)
+    private ObjectProvider<TokenUsageStatsService> tokenUsageStats;
     /** 待收口位的读写口：脚本成功之后由本类自己按 id 条件清 0。 */
     private final ObjectProvider<ExecutionRepository> executions;
 
@@ -208,6 +220,34 @@ public class ExecutionLifecycleProjection {
         step(execution, STEP_SAVE_USAGE, () -> saveUsage(execution));
         step(execution, STEP_FINISH_TURN,
                 () -> chatTurns.getObject().finishExecution(execution));
+        requestTokenUsageRefresh(execution);
+    }
+
+    /**
+     * 收口之后请 Token 累计结算看一眼。
+     *
+     * <p><b>为什么这条路也要触发</b>：{@code ExecutionStartupReaper} 重做的补偿收口
+     * <b>没有框架终态事件</b>（框架进程早就没了），只有投影会跑一次。只挂事件的话，
+     * 崩溃窗口里那些轮次的用量永远进不了累计。</p>
+     *
+     * <p><b>为什么重复触发无害</b>：结算是拿库里的权威用量跟账本比差异，同一轮处理几次结果都一样。
+     * 因此这里可以放心地跟事件路径双保险。</p>
+     *
+     * <p><b>为什么失败只记日志</b>：统计是缓存，不是收口必须成功的那一类事实。把它做成
+     * {@link #step} 会让「统计没算上」中断「清待收口位 → 广播已取消」，
+     * 用一个展示数字去换用户等不到终态通知，代价完全不对等。</p>
+     */
+    private void requestTokenUsageRefresh(Execution execution) {
+        ObjectProvider<TokenUsageStatsService> provider = this.tokenUsageStats;
+        if (provider == null) {
+            return;
+        }
+        try {
+            provider.getObject().requestRefresh();
+        } catch (RuntimeException error) {
+            log.warn("请求 Token 用量结算失败（不影响收口）: executionId={}, error={}",
+                    execution.getId(), error.toString());
+        }
     }
 
     /**

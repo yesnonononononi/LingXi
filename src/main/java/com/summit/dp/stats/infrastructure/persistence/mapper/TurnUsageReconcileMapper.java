@@ -1,0 +1,70 @@
+package com.summit.dp.stats.infrastructure.persistence.mapper;
+
+import com.summit.dp.stats.infrastructure.persistence.po.TurnUsageReconcilePO;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+
+import java.util.List;
+
+/** 账本对账查询：把 {@code chat_turn} 的当前用量与账本已计入用量比出差集。 */
+@Mapper
+public interface TurnUsageReconcileMapper {
+
+    /**
+     * 找出还未与账本对齐的轮次。
+     *
+     * <p>几个细节都不能省：</p>
+     * <ul>
+     *   <li><b>判据是比较值，不是「处理过没有」</b>：重复触发时第二次返回空集，
+     *       同一轮在 resume 之后用量变大时又会重新出现 —— 这正是我们要的语义。</li>
+     *   <li><b>{@code COALESCE(..., 0)} 对齐空值</b>：账本列是 {@code NOT NULL DEFAULT 0}，
+     *       若这里直接拿 {@code NULL} 去比，条件恒为 {@code UNKNOWN}，那一行永远结算不掉。</li>
+     *   <li><b>本地日放在派生表里算再取别名</b>：与 {@code DailyActivityStatMapper} 同一个坑 ——
+     *       H2 不认「选择列表表达式」与「其它位置表达式」等价，同一表达式写两遍就会报
+     *       「必须在 GROUP BY 列表里」。</li>
+     *   <li><b>只取需要结算的行</b>：{@code total_token_count IS NULL} 的轮次是「未采集到」，
+     *       不是 0，计入只会凭空造出用量。</li>
+     * </ul>
+     *
+     * @param tzOffsetMinutes UTC 换算到本地日要加的分钟数（东八区 = 480）
+     * @return 待结算行，按轮次 id 升序
+     */
+    @Select("SELECT t.turn_id AS turn_id, t.session_id AS session_id, t.stat_day AS stat_day,"
+            + " t.total_tokens AS total_tokens, t.input_tokens AS input_tokens,"
+            + " t.output_tokens AS output_tokens, t.cache_tokens AS cache_tokens,"
+            + " t.reasoning_tokens AS reasoning_tokens, t.task_millis AS task_millis,"
+            + " t.settled_total_tokens AS settled_total_tokens,"
+            + " t.settled_input_tokens AS settled_input_tokens,"
+            + " t.settled_output_tokens AS settled_output_tokens,"
+            + " t.settled_cache_tokens AS settled_cache_tokens,"
+            + " t.settled_reasoning_tokens AS settled_reasoning_tokens"
+            + " FROM ("
+            + " SELECT c.id AS turn_id, c.session_id AS session_id,"
+            + " CAST(CAST(DATEADD('MINUTE', #{tzOffsetMinutes}, c.completed_at) AS DATE) AS VARCHAR)"
+            + " AS stat_day,"
+            + " COALESCE(c.total_token_count, 0) AS total_tokens,"
+            + " COALESCE(c.input_token_count, 0) AS input_tokens,"
+            + " COALESCE(c.output_token_count, 0) AS output_tokens,"
+            + " COALESCE(c.cache_tokens, 0) AS cache_tokens,"
+            + " COALESCE(c.reasoning_tokens, 0) AS reasoning_tokens,"
+            + " DATEDIFF('MILLISECOND', c.started_at, c.completed_at) AS task_millis,"
+            + " l.total_tokens AS settled_total_tokens,"
+            + " l.input_tokens AS settled_input_tokens,"
+            + " l.output_tokens AS settled_output_tokens,"
+            + " l.cache_tokens AS settled_cache_tokens,"
+            + " l.reasoning_tokens AS settled_reasoning_tokens"
+            + " FROM chat_turn c"
+            + " LEFT JOIN token_usage_ledger l ON l.turn_id = c.id"
+            + " WHERE c.total_token_count IS NOT NULL"
+            + " AND c.completed_at IS NOT NULL"
+            + " AND (l.turn_id IS NULL"
+            + " OR l.total_tokens <> COALESCE(c.total_token_count, 0)"
+            + " OR l.input_tokens <> COALESCE(c.input_token_count, 0)"
+            + " OR l.output_tokens <> COALESCE(c.output_token_count, 0)"
+            + " OR l.cache_tokens <> COALESCE(c.cache_tokens, 0)"
+            + " OR l.reasoning_tokens <> COALESCE(c.reasoning_tokens, 0))"
+            + " ) t"
+            + " ORDER BY t.turn_id")
+    List<TurnUsageReconcilePO> findPending(@Param("tzOffsetMinutes") int tzOffsetMinutes);
+}

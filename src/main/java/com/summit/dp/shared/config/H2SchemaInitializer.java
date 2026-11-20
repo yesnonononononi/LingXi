@@ -54,7 +54,10 @@ public class H2SchemaInitializer implements SchemaInitializer {
             // 指令预测（V15）：每轮一条的衍生结论，(session_id, turn_id) 唯一。
             "instruction_predict",
             // 待发送队列（V23）：排队消息的权威事实，崩溃后靠 status 区分「本进程新入队」与「上次遗留」。
-            "pending_task");
+            "pending_task",
+            // Token 累计（V25）：只增账本 + 单行 JSON 快照。账本与会话生命周期解耦，
+            // 删会话不会让历史累计回退。
+            "token_usage_ledger", "token_usage_summary");
 
     /** 从 SQLite 抄过来的写法一律拒绝：自增、SQL 触发器体、切模式、虚拟列在 H2 都不成立。 */
     private static final Pattern FORBIDDEN_IN_H2 = Pattern.compile(

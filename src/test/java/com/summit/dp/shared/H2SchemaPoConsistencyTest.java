@@ -64,7 +64,9 @@ class H2SchemaPoConsistencyTest {
             com.summit.dp.checklist.infrastructure.persistence.po.ChecklistStepPO.class,
             com.summit.dp.session.infrastructure.persistence.po.SessionTokenAuditPO.class,
             com.summit.dp.session.infrastructure.persistence.po.SessionTokenAuditItemPO.class,
-            com.summit.dp.workflow.infrastructure.tools.file.record.persistence.FileRecordPO.class);
+            com.summit.dp.workflow.infrastructure.tools.file.record.persistence.FileRecordPO.class,
+            com.summit.dp.stats.infrastructure.persistence.po.TokenUsageLedgerPO.class,
+            com.summit.dp.stats.infrastructure.persistence.po.TokenUsageSummaryPO.class);
 
     /** 附录 A.2 的大文本列清单（逐列核对，缺一即错）。 */
     private static final List<String> LARGE_TEXT_COLUMNS = List.of(
@@ -90,7 +92,9 @@ class H2SchemaPoConsistencyTest {
             "instruction_predict.next_instruction",
             // 待发送队列（V23）：排队正文与附件清单都无上界，只能进 CLOB。
             "pending_task.input_text",
-            "pending_task.attachments");
+            "pending_task.attachments",
+            // Token 累计快照（V25）：JSON 正文按大文本存，避免 H2 把 TEXT 变成十亿字符 VARCHAR。
+            "token_usage_summary.payload");
 
     /** 自增主键表（PO 侧 {@code IdType.AUTO}）；其余表主键由应用生成。 */
     private static final Set<String> IDENTITY_TABLES = Set.of(
@@ -174,8 +178,8 @@ class H2SchemaPoConsistencyTest {
                 "只有 checklist/checklist_step 的 update_at 由仓储显式写（SQLite 侧也没有触发器），"
                         + "以及 instruction_predict.update_time（行只插入不更新、没有 touch 语义），其余必须带 ON UPDATE");
 
-        // 18 = 原 SQLite 侧 17 张 touch 表 + pending_task（V23 新增，状态流转必须让 updated_at 前进）。
-        assertEquals("18", database.queryString(
+        // 20 = 原 SQLite 侧 17 张 touch 表 + pending_task（V23）+ token_usage_ledger / token_usage_summary（V25）。
+        assertEquals("20", database.queryString(
                         "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = 'PUBLIC'"
                                 + " AND COLUMN_NAME IN ('UPDATE_TIME', 'UPDATED_AT', 'UPDATE_AT')"
                                 + " AND CAST(COLUMN_ON_UPDATE AS VARCHAR) = 'CURRENT_TIMESTAMP'"),
