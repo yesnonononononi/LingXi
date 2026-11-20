@@ -1,21 +1,12 @@
 package com.summit.dp.stats.application.service.impl;
 
-import com.summit.dp.shared.concurrent.ManagedAsyncExecutor;
 import com.summit.dp.shared.support.H2TestDatabase;
+import com.summit.dp.stats.StatsServiceFixture;
 import com.summit.dp.stats.application.vo.TokenUsageSummaryVO;
-import com.summit.dp.stats.infrastructure.persistence.mapper.TokenUsageLedgerMapper;
-import com.summit.dp.stats.infrastructure.persistence.mapper.TokenUsageSummaryMapper;
-import com.summit.dp.stats.infrastructure.persistence.mapper.TurnUsageReconcileMapper;
-import com.summit.dp.stats.infrastructure.repository.TokenUsageLedgerRepositoryImpl;
-import com.summit.dp.stats.infrastructure.repository.TokenUsageReconcileRepositoryImpl;
-import com.summit.dp.stats.infrastructure.repository.TokenUsageSummaryRepositoryImpl;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mybatis.spring.SqlSessionTemplate;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.transaction.PlatformTransactionManager;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -23,22 +14,25 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Token 累计结算的真实 H2 用例。
  *
- * <p>守的是三件最容易写错、也最容易被「看起来能跑」糊过去的事：</p>
+ * <p>守的是四件最容易写错、也最容易被「看起来能跑」糊过去的事：</p>
  * <ol>
  *   <li><b>重复结算不多算</b>：终态事件会重放（收口脚本重做、resume 后再完成），
  *       结算必须靠「当前值 vs 账本值」的差集判定，写多少次总数都一样；</li>
  *   <li><b>同一轮变大只补差</b>：resume 之后框架带的是该执行的最终用量，同一轮会被
  *       二次收口，补的必须是差值，轮次数不能涨；</li>
  *   <li><b>删会话不回退</b>：{@code chat_turn} 随会话删除，而累计是账单口径 ——
- *       删完再结算，总量一粒都不能少。</li>
+ *       删完再结算，总量一粒都不能少；</li>
+ *   <li><b>跨天 resume 不低估峰值</b>：同一轮的时间被搬到次日时，账本里那一行也跟着搬，
+ *       所以按天重算得到的是次日的高值；增量状态机会把 600 留在昨天、把差值 500 记到今天，
+ *       峰值停在 600 —— 这是本用例防止回归的那个具体 bug。</li>
  * </ol>
  */
 class TokenUsageSettlementTest {
@@ -53,14 +47,7 @@ class TokenUsageSettlementTest {
     void setUp() {
         H2TestDatabase database = H2TestDatabase.create("token-usage");
         databases.add(database);
-        SqlSessionTemplate session = H2TestDatabase.sqlSession(database.sessionFactory(
-                TurnUsageReconcileMapper.class, TokenUsageLedgerMapper.class, TokenUsageSummaryMapper.class));
-        service = new TokenUsageStatsServiceImpl(
-                new TokenUsageReconcileRepositoryImpl(session.getMapper(TurnUsageReconcileMapper.class)),
-                new TokenUsageLedgerRepositoryImpl(session.getMapper(TokenUsageLedgerMapper.class)),
-                new TokenUsageSummaryRepositoryImpl(session.getMapper(TokenUsageSummaryMapper.class)),
-                new ManagedAsyncExecutor(),
-                noTransactionManager());
+        service = StatsServiceFixture.service(database);
     }
 
     @AfterEach
@@ -106,12 +93,14 @@ class TokenUsageSettlementTest {
     }
 
     @Test
-    @DisplayName("删会话（chat_turn 被级联删除）后再结算：历史累计不回退")
+    @DisplayName("删会话（chat_turn 被级联删除）后再结算：历史累计与热力图都不回退")
     void purgingSessionsDoesNotReduceTotals() {
-        insertTurn(1001L, 400L, "2026-03-01T02:00:00Z", "2026-03-01T02:01:00Z");
-        insertTurn(1002L, 600L, "2026-03-02T02:00:00Z", "2026-03-02T02:01:00Z");
+        String today = LocalDate.now(ZONE).toString();
+        insertTurnOnLocalDay(1001L, 400L, today);
+        insertTurnOnLocalDay(1002L, 600L, today);
         service.settleOnce();
         assertEquals(1000L, service.currentSummary().getData().totalTokens());
+        assertEquals(1000L, service.currentYearDailyUsage().getData().totalTokens());
 
         // SessionDataPurger#purge 的真实动作：轮次行随会话一起删掉。
         databases.get(0).execute("DELETE FROM chat_turn");
@@ -120,21 +109,26 @@ class TokenUsageSettlementTest {
         TokenUsageSummaryVO afterPurge = service.currentSummary().getData();
         assertEquals(1000L, afterPurge.totalTokens(), "删会话是「不看了」，不是「没花过」");
         assertEquals(2L, afterPurge.turnCount());
+        assertEquals(1000L, service.currentYearDailyUsage().getData().totalTokens(),
+                "热力图读账本，删会话后当天用量同样不能变浅");
     }
 
     @Test
-    @DisplayName("峰值与连续天数：同一天累加、跨天重置、断档归 1")
+    @DisplayName("峰值与连续天数按本地日重算：同一天累加、断档归 1")
     void peakAndStreakFollowLocalDays() {
-        String today = LocalDate.now(ZONE).toString();
-        String yesterday = LocalDate.now(ZONE).minusDays(1).toString();
-        String longAgo = LocalDate.now(ZONE).minusDays(10).toString();
+        LocalDate today = LocalDate.now(ZONE);
+        LocalDate yesterday = today.minusDays(1);
+        LocalDate staleDay = today.minusDays(4);
+        // 「昨天」落在上一年时无法在当年窗口内构造连续两天（1 月 1 日当天），跳过而不是伪造日期。
+        assumeTrue(yesterday.getYear() == today.getYear(),
+                "跨年当天无法在当年窗口内构造「昨天」");
 
         // 断档的旧日子先计入：连续天数从 1 重新起步。
-        insertTurnOnLocalDay(2001L, 50L, longAgo);
+        insertTurnOnLocalDay(2001L, 50L, staleDay.toString());
         // 昨天 + 今天连成 2 天，且今天一天 300 是峰值。
-        insertTurnOnLocalDay(2002L, 120L, yesterday);
-        insertTurnOnLocalDay(2003L, 180L, today);
-        insertTurnOnLocalDay(2004L, 120L, today);
+        insertTurnOnLocalDay(2002L, 120L, yesterday.toString());
+        insertTurnOnLocalDay(2003L, 180L, today.toString());
+        insertTurnOnLocalDay(2004L, 120L, today.toString());
 
         service.settleOnce();
         TokenUsageSummaryVO settled = service.currentSummary().getData();
@@ -142,8 +136,36 @@ class TokenUsageSettlementTest {
         assertEquals(470L, settled.totalTokens());
         assertEquals(300L, settled.peakDailyTokens(), "峰值取单日本地日合计，不是单轮最大值");
         assertEquals(2L, settled.longestStreakDays(), "昨天与今天相邻，最长连续 2 天");
-        assertEquals(2L, settled.currentStreakDays());
+        assertEquals(2L, settled.currentStreakDays(), "今天与昨天都用了，当前连续 2 天");
         assertEquals(300L, settled.todayTokens());
+    }
+
+    @Test
+    @DisplayName("跨天 resume：同一轮搬到次日，峰值取次日合计（曾低估为 600）")
+    void crossDayResumeDoesNotUnderestimatePeak() {
+        LocalDate today = LocalDate.now(ZONE);
+        LocalDate yesterday = today.minusDays(1);
+        assumeTrue(yesterday.getYear() == today.getYear(),
+                "跨年当天无法在当年窗口内构造「昨天」");
+
+        // 昨天首次收口：600。
+        insertTurnOnLocalDay(1001L, 600L, yesterday.toString());
+        service.settleOnce();
+        assertEquals(600L, service.currentSummary().getData().peakDailyTokens());
+
+        // resume 之后再收口：同一轮的完成时间被搬到今天，用量变成 1100。
+        // 账本按 turn_id 覆盖写 ⇒ 今天这一行直接是 1100，昨天不再有这一轮。
+        moveTurnToLocalDay(1001L, today.toString());
+        updateTurnTotal(1001L, 1100L, 900L, 200L);
+        service.settleOnce();
+
+        TokenUsageSummaryVO settled = service.currentSummary().getData();
+        assertEquals(1100L, settled.totalTokens(), "同一轮只补差值：600 → 1100");
+        assertEquals(1100L, settled.peakDailyTokens(),
+                "峰值必须按账本重算：增量状态机会把 600 留在昨天、把差值记在今天，峰值停在 600");
+        assertEquals(1100L, settled.todayTokens(), "今天这一天的合计就是 1100");
+        assertEquals(1100L, service.currentYearDailyUsage().getData().maxDailyTokens(),
+                "热力图最亮的那一格与统计条的峰值必须来自同一份聚合");
     }
 
     @Test
@@ -185,6 +207,13 @@ class TokenUsageSettlementTest {
         insertTurn(id, totalTokens, noon.toString(), noon.plusSeconds(60).toString());
     }
 
+    /** 把已存在的一轮搬到另一个本地日（模拟 resume 后完成时间变化）。 */
+    private void moveTurnToLocalDay(Long id, String localDay) {
+        Instant noon = LocalDate.parse(localDay).atTime(12, 0).atZone(ZONE).toInstant();
+        databases.get(0).execute("UPDATE chat_turn SET completed_at = TIMESTAMP '"
+                + utcWallClock(noon.plusSeconds(60)) + "' WHERE id = " + id);
+    }
+
     /** 模拟 resume 后用量被覆盖写：总量、输入、输出同时变大。 */
     private void updateTurnTotal(Long id, long totalTokens, long inputTokens, long outputTokens) {
         databases.get(0).execute("UPDATE chat_turn SET total_token_count = " + totalTokens
@@ -196,25 +225,5 @@ class TokenUsageSettlementTest {
     /** 转成库内 UTC 墙钟形态（连接串 INIT 已把时区锁成 UTC）。 */
     private static String utcWallClock(Instant instant) {
         return LocalDateTime.ofInstant(instant, ZoneOffset.UTC).toString().replace('T', ' ');
-    }
-
-    /** 本用例不验事务边界：拿不到事务基础设施时结算只跑一次，语义不变。 */
-    private static ObjectProvider<PlatformTransactionManager> noTransactionManager() {
-        return new ObjectProvider<>() {
-            @Override
-            public PlatformTransactionManager getObject() {
-                throw new IllegalStateException("用例不提供事务管理器");
-            }
-
-            @Override
-            public PlatformTransactionManager getIfAvailable() {
-                return null;
-            }
-
-            @Override
-            public Iterator<PlatformTransactionManager> iterator() {
-                return List.<PlatformTransactionManager>of().iterator();
-            }
-        };
     }
 }

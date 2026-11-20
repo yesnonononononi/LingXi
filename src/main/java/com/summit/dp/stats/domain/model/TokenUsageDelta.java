@@ -10,8 +10,11 @@ package com.summit.dp.stats.domain.model;
  * <p>所有字段都不得为负：负增量只可能来自「用量被改小」，那是数据异常而非业务事实，
  * 由调用方按 0 处理（见 {@code TurnUsageReconcile#toDelta()}）。</p>
  *
+ * <p><b>为什么没有「哪一天」这个字段</b>：日粒度统计不走增量。峰值与连续天数由
+ * {@link TokenUsageCalendar} 从账本按天重算，那里的日子来自账本行本身（结算时已切好），
+ * 增量只需要回答「这一轮相对账本新增了多少」。带着日期反而会诱导下一个人再写一套状态机。</p>
+ *
  * @param turnId          轮次标识（{@code chat_turn.id}）
- * @param day             该轮收口时的本地日（{@code yyyy-MM-dd}）；未知时为 {@code null}
  * @param totalTokens     本轮新增的 token 总量
  * @param inputTokens     本轮新增的输入 token
  * @param outputTokens    本轮新增的输出 token
@@ -21,7 +24,6 @@ package com.summit.dp.stats.domain.model;
  * @param taskMillis      本轮任务用时（毫秒）；未知时为 {@code null}
  */
 public record TokenUsageDelta(long turnId,
-                              String day,
                               long totalTokens,
                               long inputTokens,
                               long outputTokens,

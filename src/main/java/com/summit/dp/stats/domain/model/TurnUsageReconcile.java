@@ -51,7 +51,7 @@ public record TurnUsageReconcile(long turnId,
      */
     public TokenUsageDelta toDelta() {
         boolean firstTime = settledTotalTokens == null;
-        return new TokenUsageDelta(turnId, day,
+        return new TokenUsageDelta(turnId,
                 Math.max(0L, totalTokens - orZero(settledTotalTokens)),
                 Math.max(0L, inputTokens - orZero(settledInputTokens)),
                 Math.max(0L, outputTokens - orZero(settledOutputTokens)),

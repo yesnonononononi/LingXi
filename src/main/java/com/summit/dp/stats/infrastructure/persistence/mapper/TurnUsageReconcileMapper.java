@@ -20,9 +20,10 @@ public interface TurnUsageReconcileMapper {
      *       同一轮在 resume 之后用量变大时又会重新出现 —— 这正是我们要的语义。</li>
      *   <li><b>{@code COALESCE(..., 0)} 对齐空值</b>：账本列是 {@code NOT NULL DEFAULT 0}，
      *       若这里直接拿 {@code NULL} 去比，条件恒为 {@code UNKNOWN}，那一行永远结算不掉。</li>
-     *   <li><b>本地日放在派生表里算再取别名</b>：与 {@code DailyActivityStatMapper} 同一个坑 ——
-     *       H2 不认「选择列表表达式」与「其它位置表达式」等价，同一表达式写两遍就会报
-     *       「必须在 GROUP BY 列表里」。</li>
+     *   <li><b>本地日放在派生表里算再取别名</b>：H2 不认「选择列表表达式」与「其它位置表达式」
+     *       等价，同一表达式写两遍就会报「必须在 GROUP BY 列表里」。这里的表达式要带时区偏移
+     *       （{@code chat_turn} 存的是 UTC 墙钟），比按 {@code stat_day} 字符串范围扫更麻烦，
+     *       但那是结算侧不可避免的一步：只有结算时才知道该轮落在哪个本地日。</li>
      *   <li><b>只取需要结算的行</b>：{@code total_token_count IS NULL} 的轮次是「未采集到」，
      *       不是 0，计入只会凭空造出用量。</li>
      * </ul>

@@ -1,9 +1,17 @@
 package com.summit.dp.stats.application.service;
 
 import com.summit.ddd.application.vo.Result;
+import com.summit.dp.stats.application.vo.DailyTokenUsageVO;
 import com.summit.dp.stats.application.vo.TokenUsageSummaryVO;
 
-/** Token 累计用量：终态后异步结算 + 供界面读取快照。 */
+/**
+ * Token 用量读数：累计快照 + 每日序列，两者都从同一份账本得出。
+ *
+ * <p><b>为什么是一个服务而不是「累计」和「热力图」两个</b>：它们的日粒度读数（峰值、今日用量、
+ * 连续天数）本来就是同一个聚合的三种问法。分成两个服务就必然有两份实现，而两份实现迟早
+ * 会对同一天给出两个数字——那时用户问「热力图最亮那格说 1100，统计条说峰值 600，哪个对」
+ * 是没法回答的。</p>
+ */
 public interface TokenUsageStatsService {
 
     /**
@@ -16,9 +24,22 @@ public interface TokenUsageStatsService {
     void requestRefresh();
 
     /**
-     * 读当前快照。
+     * 读累计快照。
+     *
+     * <p>累计量（总量、分子项、轮次数、最长任务用时）来自快照；日粒度读数
+     * （峰值、今日用量、连续天数）来自账本的当年聚合。</p>
      *
      * @return 展示读数；从未结算过时各计数为 0
      */
     Result<TokenUsageSummaryVO> currentSummary();
+
+    /**
+     * 读今年逐日的 Token 用量（热力图数据源）。
+     *
+     * <p>窗口固定为「今年 1 月 1 日 ~ 12 月 31 日」，不是滑动 12 个月：热力图的横轴是日历月，
+     * 让窗口滑动会让「上个月」在图上挪位置，用户没法跨天对比同一张图。</p>
+     *
+     * @return 今年有用量的天与合计
+     */
+    Result<DailyTokenUsageVO> currentYearDailyUsage();
 }

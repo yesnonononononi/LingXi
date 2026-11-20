@@ -4,11 +4,15 @@ import com.summit.ddd.application.vo.Result;
 import com.summit.dp.shared.concurrent.ManagedAsyncExecutor;
 import com.summit.dp.shared.persistence.TransactionRetryTemplate;
 import com.summit.dp.stats.application.service.TokenUsageStatsService;
+import com.summit.dp.stats.application.vo.DailyTokenUsagePointVO;
+import com.summit.dp.stats.application.vo.DailyTokenUsageVO;
 import com.summit.dp.stats.application.vo.TokenUsageSummaryVO;
 import com.summit.dp.stats.domain.model.TokenUsageDelta;
+import com.summit.dp.stats.domain.model.TokenUsageCalendar;
 import com.summit.dp.stats.domain.model.TokenUsageSnapshot;
 import com.summit.dp.stats.domain.model.TokenUsageSummary;
 import com.summit.dp.stats.domain.model.TurnUsageReconcile;
+import com.summit.dp.stats.domain.repository.TokenUsageCalendarRepository;
 import com.summit.dp.stats.domain.repository.TokenUsageLedgerRepository;
 import com.summit.dp.stats.domain.repository.TokenUsageReconcileRepository;
 import com.summit.dp.stats.domain.repository.TokenUsageSummaryRepository;
@@ -65,6 +69,7 @@ public class TokenUsageStatsServiceImpl implements TokenUsageStatsService {
     private final TokenUsageReconcileRepository reconcileRepository;
     private final TokenUsageLedgerRepository ledgerRepository;
     private final TokenUsageSummaryRepository summaryRepository;
+    private final TokenUsageCalendarRepository calendarRepository;
     private final ManagedAsyncExecutor executor;
     private final TransactionRetryTemplate transactionRetry;
 
@@ -76,11 +81,13 @@ public class TokenUsageStatsServiceImpl implements TokenUsageStatsService {
     public TokenUsageStatsServiceImpl(TokenUsageReconcileRepository reconcileRepository,
                                       TokenUsageLedgerRepository ledgerRepository,
                                       TokenUsageSummaryRepository summaryRepository,
+                                      TokenUsageCalendarRepository calendarRepository,
                                       ManagedAsyncExecutor executor,
                                       ObjectProvider<PlatformTransactionManager> transactionManager) {
         this.reconcileRepository = reconcileRepository;
         this.ledgerRepository = ledgerRepository;
         this.summaryRepository = summaryRepository;
+        this.calendarRepository = calendarRepository;
         this.executor = executor;
         // 用例里可能没有事务基础设施（直接 new），此时降级为「只跑一次」，行为仍然正确。
         this.transactionRetry = new TransactionRetryTemplate(transactionManager.getIfAvailable(), RETRY_OPERATION);
@@ -151,8 +158,7 @@ public class TokenUsageStatsServiceImpl implements TokenUsageStatsService {
             }
             TokenUsageSummary summary = summaryRepository.findSingleton();
             Instant now = Instant.now();
-            String today = LocalDate.now(TokenUsageSnapshot.userZone()).toString();
-            summary.refreshTo(summary.getSnapshot().merge(deltas, today, now));
+            summary.refreshTo(summary.getSnapshot().merge(deltas, now));
             summaryRepository.saveSingleton(summary);
             log.debug("Token 用量结算完成: turns={}, totalTokens={}", deltas.size(),
                     summary.getSnapshot().totalTokens());
@@ -163,7 +169,10 @@ public class TokenUsageStatsServiceImpl implements TokenUsageStatsService {
     @Override
     public Result<TokenUsageSummaryVO> currentSummary() {
         TokenUsageSnapshot snapshot = summaryRepository.findSingleton().getSnapshot();
-        LocalDate today = LocalDate.now(TokenUsageSnapshot.userZone());
+        LocalDate today = TokenUsageCalendar.today();
+        // 日粒度读数一律现算：账本是唯一真源，快照里不存峰值/连续天数（那份状态机会在跨天
+        // resume 时把同一轮算到两天，峰值被低估）。一次 GROUP BY 换来两个读数永不分叉。
+        TokenUsageCalendar calendar = loadCalendar(today.getYear());
         return Result.success(new TokenUsageSummaryVO(
                 snapshot.totalTokens(),
                 snapshot.inputTokens(),
@@ -171,12 +180,29 @@ public class TokenUsageStatsServiceImpl implements TokenUsageStatsService {
                 snapshot.cacheTokens(),
                 snapshot.reasoningTokens(),
                 snapshot.turnCount(),
-                snapshot.peakDailyTokens(),
-                snapshot.resolveTodayTokens(today),
+                calendar.peakDailyTokens(),
+                calendar.tokensOn(today),
                 snapshot.longestTaskMillis(),
-                snapshot.longestStreakDays(),
-                snapshot.resolveCurrentStreakDays(today),
+                calendar.longestStreakDays(),
+                calendar.currentStreakDays(today),
                 snapshot.refreshedAt() == null ? null : DateTimeFormatter.ISO_INSTANT.format(snapshot.refreshedAt())));
+    }
+
+    @Override
+    public Result<DailyTokenUsageVO> currentYearDailyUsage() {
+        int year = TokenUsageCalendar.today().getYear();
+        TokenUsageCalendar calendar = loadCalendar(year);
+        List<DailyTokenUsagePointVO> points = calendar.days().stream()
+                .map(day -> new DailyTokenUsagePointVO(day.day(), day.tokens()))
+                .toList();
+        return Result.success(new DailyTokenUsageVO(year, calendar.totalTokens(),
+                calendar.peakDailyTokens(), points));
+    }
+
+    /** 按本地日区间从账本聚合某一年；口径与窗口都在领域对象里，这里只做边界换算。 */
+    private TokenUsageCalendar loadCalendar(int year) {
+        return new TokenUsageCalendar(year, calendarRepository.findDailyTotals(
+                TokenUsageCalendar.yearStart(year), TokenUsageCalendar.yearEndExclusive(year)));
     }
 
     /** 结算用的本地时区偏移：桌面端服务与用户同机，JVM 默认时区即用户时区。 */
