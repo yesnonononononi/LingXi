@@ -81,10 +81,10 @@
      换肤时才能整体替换色相而不改引用点；空档在暗色下用极淡白而不是纯透明 ——
      纯透明会让「没活动」的格子在深色底上彻底消失，用户就读不出网格了。 */
   --lx-heat-empty:            rgba(255, 255, 255, 0.06);
-  --lx-heat-low:              #0e4429;
-  --lx-heat-mid:              #006d32;
-  --lx-heat-high:             #26a641;
-  --lx-heat-max:              #39d353;
+  --lx-heat-low:              #0c2d6b;
+  --lx-heat-mid:              #1158c7;
+  --lx-heat-high:             #1f6feb;
+  --lx-heat-max:              #79c0ff;
   --lx-heat-border:           rgba(255, 255, 255, 0.08);
 
   /* 形态 / 效果（用户不可覆盖：改圆角/阴影容易把界面撑坏，产品价值低） */
@@ -173,13 +173,13 @@ html[data-theme="light"] {
   --lx-diff-add-bg:           rgba(34, 197, 94, 0.22);
   --lx-diff-del-bg:           rgba(239, 68, 68, 0.16);
 
-  /* 亮色下的热力色阶：与暗色同一套色相，整体提亮一档 —— 暗色那组深绿压在亮底上
+  /* 亮色下的热力色阶：与暗色同一套蓝色相，但方向反过来（浅→深）—— 暗色那组深蓝压在亮底上
      几乎分不出层次，四档会塌成一块 */
   --lx-heat-empty:            #ebedf0;
-  --lx-heat-low:              #9be9a8;
-  --lx-heat-mid:              #40c463;
-  --lx-heat-high:             #30a14e;
-  --lx-heat-max:              #216e39;
+  --lx-heat-low:              #b6e3ff;
+  --lx-heat-mid:              #54aeff;
+  --lx-heat-high:             #218bff;
+  --lx-heat-max:              #0969da;
   --lx-heat-border:           rgba(27, 31, 36, 0.06);
 
   --lx-shadow-1:              0 1px 2px rgba(16, 24, 40, 0.06);
