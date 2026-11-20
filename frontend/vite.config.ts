@@ -4,6 +4,9 @@ import {resolve} from 'node:path'
 // 桌宠静态资产隔离的唯一真源（纯函数 + 零 electron 依赖）。
 // 类型声明见同目录的 `pet-asset-isolation.d.mts`（`tsconfig.node.json` 未开 `allowJs`）。
 import {isolatePetAssetsFromDist} from './scripts/pet-asset-isolation.mjs'
+// dev 代理前缀的唯一真源（含「按路径段锚定」的匹配规则，见文件注释里的 /activity 事故）。
+// nodenext 解析下必须写扩展名，`tsconfig.node.json` 已把本文件纳入 include。
+import {buildProxyMap} from './vite.proxy-prefixes.ts'
 
 const url = 'http://localhost:8089'
 
@@ -56,45 +59,8 @@ function petAssetIsolation(): Plugin {
   }
 }
 
-/**
- * 后端 Controller 的 @RequestMapping 前缀清单。
- *
- * 新增模块时只需在此追加一项，不必再重复书写 target / changeOrigin。
- * 注意：路径为「前缀匹配」，更长的前缀必须排在更短的前面，
- * 否则 '/interaction' 会先匹配并吞掉 '/interaction-status'。
- */
-const API_PREFIXES = [
-  '/application',
-  '/a',
-  '/agent',
-  '/api',
-  '/checklist',
-  '/config',
-  '/email',
-  '/execution',
-  '/interaction-status',
-  '/interaction',
-  '/instruction',
-  '/log',
-  '/mcp',
-  '/model',
-  '/personalization',
-  '/provider',
-  '/sandbox',
-  '/session',
-  '/settings',
-  '/skill',
-  '/stats',
-  '/task',
-  '/team',
-  '/tool-call',
-  '/tools',
-  '/workspace',
-] as const
-
-const proxy = Object.fromEntries(
-  API_PREFIXES.map((prefix) => [prefix, { target: url, changeOrigin: true }]),
-)
+/** dev server 代理表：前缀清单与匹配规则的唯一真源在 `vite.proxy-prefixes.ts`。 */
+const proxy = buildProxyMap(url)
 
 // https://vite.dev/config/
 export default defineConfig({

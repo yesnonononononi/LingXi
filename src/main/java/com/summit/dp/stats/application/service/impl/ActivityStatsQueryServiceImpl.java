@@ -61,13 +61,16 @@ public class ActivityStatsQueryServiceImpl implements ActivityStatsQueryService 
             maxCount = Math.max(maxCount, stat.count());
         }
 
+        // 转成 int 而不是让 Long 走进 JSON：Long 会被序列化成字符串，
+        // 前端拿到 "27" 后每次比较都靠隐式转换，属于「碰巧能跑」的代码。
+        // toIntExact 在真溢出时直接抛，不做静默截断——一年内的计数不该接近 int 上限。
         List<DailyActivityPointVO> points = stats.stream()
-                .map(stat -> new DailyActivityPointVO(stat.day(), stat.count()))
+                .map(stat -> new DailyActivityPointVO(stat.day(), Math.toIntExact(stat.count())))
                 .toList();
         log.debug("活动热力图查询: year={}, metric={}, tzOffset={}, days={}, total={}",
                 resolvedYear, resolvedMetric.code(), resolvedOffset, points.size(), total);
         return Result.success(new DailyActivityVO(resolvedYear, resolvedMetric.code(),
-                resolvedOffset, total, maxCount, points));
+                resolvedOffset, Math.toIntExact(total), Math.toIntExact(maxCount), points));
     }
 
     private ActivityMetric resolveMetric(String metric) {
