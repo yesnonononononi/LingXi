@@ -31,6 +31,13 @@ function resolveId(value) {
   return id;
 }
 
+function resolveWorkspaceId(value) {
+  if (typeof value === 'number' && !Number.isSafeInteger(value)) throw new Error('工作空间标识不正确');
+  const id = String(value ?? '');
+  if (!/^\d+$/.test(id)) throw new Error('当前会话未绑定本地工作目录，请先选择项目工作空间');
+  return id;
+}
+
 async function resolveWorkspaceFile(request) {
   const requestedPath = request?.path;
   if (typeof requestedPath !== 'string' || !requestedPath.trim() || requestedPath.includes('\0')) {
@@ -55,7 +62,7 @@ async function resolveWorkspaceRoot(request) {
   // 沙箱只约束 agent 的子进程。真正的前置条件是「这个工作空间有宿主目录」。
   // 注意：预览内容只回给渲染进程，不进模型上下文，agent 不会因此「同步收到」。
   const session = await fetchData(base, '/session/' + sessionId);
-  const workspaceId = resolveId(session.workspaceId);
+  const workspaceId = resolveWorkspaceId(session.workspaceId);
   const workspace = await fetchData(base, '/workspace/find/' + workspaceId);
   if (!workspace.hostDir) throw new Error('会话没有可用的本地工作目录');
   return { root: workspace.hostDir, base, sessionId };

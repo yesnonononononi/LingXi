@@ -37,7 +37,7 @@ import {useDesktopNotification} from '../../composables/useDesktopNotification';
 import {useConfirm} from '../../composables/useConfirm';
 import {resolveUserFacingMessage} from '../../services/interceptor';
 
-import {isPersistedSessionId, toServerSessionId} from '../../utils/ids';
+import {isPersistedSessionId, toServerId, toServerSessionId} from '../../utils/ids';
 import {isOk, toPositiveInt} from '../../utils/api';
 
 import type {ChatInputCommands} from '../../types/chatInputCommands';
@@ -548,6 +548,8 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     void userConfig.patch('agentId', id, { agentId: id });
   };
 
+  let ensuringSessionPromise: Promise<ChatSession> | null = null;
+
   /**
    * 确保当前根会话已绑定后端持久化实体；若未绑定则调用后端新建接口先建会话。
    *
@@ -555,45 +557,84 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
    * {@code isSubmitting} 覆盖，而 RUNNING 必须来自受理回执与执行事件 ——
    * 提前乐观写会让 {@code isSending} 在发送前就为真，把本次发送自己挡在门外。</p>
    */
-  const ensureBoundSession = async (titleSeed: string): Promise<ChatSession> => {
+  const ensureBoundSession = async (
+    titleSeed: string,
+    ensureOptions?: { requireWorkspace?: boolean },
+  ): Promise<ChatSession> => {
     const session = currentActiveSession.value;
     if (session && isPersistedSessionId(session.id)) {
+      if (ensureOptions?.requireWorkspace && !toServerId(session.workspaceId)) {
+        throw new Error('当前会话未绑定项目工作空间，请先新建会话并选择项目工作空间后再保存或使用 AI 协同');
+      }
       return session;
     }
 
-    // 会话未绑定：直接调用后端新建接口创建真实实体，彻底杜绝本地临时实体
-    const sessionName = titleSeed.slice(0, 20).trim() || t('session.newConversation');
-    const createRes = await SessionAPI.create({
-      name: sessionName,
-      workspaceId: localActiveWorkspaceId.value ? Number(localActiveWorkspaceId.value) : null,
-      teamId: localSelectedTeamId.value ? Number(localSelectedTeamId.value) : null,
-    });
-
-    if (!isOk(createRes.code) || !createRes.data) {
-      throw new Error(createRes.errMsg || t('chat.view.createSessionFailed'));
+    if (ensureOptions?.requireWorkspace && !toServerId(localActiveWorkspaceId.value)) {
+      throw new Error('请先在左侧选择或创建项目工作空间，再保存设计原型或使用 AI 协同');
     }
 
-    const serverSessionId = String(createRes.data);
-    const newSession: ChatSession = {
-      id: serverSessionId,
-      title: sessionName,
-      messages: session?.messages ? [...session.messages] : [],
-      subSessions: [],
-      workspaceId: localActiveWorkspaceId.value ?? undefined,
-      teamId: localSelectedTeamId.value ? String(localSelectedTeamId.value) : null,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-      modelId: workspace.selectedModelId.value ?? '',
-      activeTools: [],
-    };
+    if (ensuringSessionPromise) {
+      return ensuringSessionPromise;
+    }
 
-    localSessions.value.unshift(newSession);
-    localActiveId.value = serverSessionId;
+    // 会话未绑定：直接调用后端新建接口创建真实实体，彻底杜绝本地临时实体；
+    // 单飞合并并发触发，避免连续点击保存或发送建出多条空会话。
+    const task = (async (): Promise<ChatSession> => {
+      const sessionName = titleSeed.slice(0, 20).trim() || t('session.newConversation');
+      const workspaceId = toServerId(localActiveWorkspaceId.value);
+      const teamId = toServerId(localSelectedTeamId.value);
+      const createRes = await SessionAPI.create({
+        name: sessionName,
+        workspaceId,
+        teamId,
+      });
 
-    // 必须返回响应式实例：newSession 是裸对象，直接返回会让 StreamSessionRouter 把
-    // 流式渲染写到未被 Vue 代理的 messages 上，触发不了重渲染（表现为「发消息后页面空白，
-    // 直到对账替换数组引用才出现」）。currentActiveSession 读到的是 localSessions 里的代理。
-    return currentActiveSession.value ?? newSession;
+      if (!isOk(createRes.code) || !createRes.data) {
+        throw new Error(createRes.errMsg || t('chat.view.createSessionFailed'));
+      }
+
+      const serverSessionId = String(createRes.data);
+      const newSession: ChatSession = {
+        id: serverSessionId,
+        title: sessionName,
+        messages: session?.messages ? [...session.messages] : [],
+        subSessions: [],
+        workspaceId: workspaceId ?? undefined,
+        teamId,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        modelId: workspace.selectedModelId.value ?? '',
+        activeTools: [],
+      };
+
+      localSessions.value.unshift(newSession);
+      localActiveId.value = serverSessionId;
+
+      // 必须返回响应式实例：newSession 是裸对象，直接返回会让 StreamSessionRouter 把
+      // 流式渲染写到未被 Vue 代理的 messages 上，触发不了重渲染（表现为「发消息后页面空白，
+      // 直到对账替换数组引用才出现」）。currentActiveSession 读到的是 localSessions 里的代理。
+      return currentActiveSession.value ?? newSession;
+    })();
+
+    ensuringSessionPromise = task;
+    try {
+      return await task;
+    } finally {
+      if (ensuringSessionPromise === task) {
+        ensuringSessionPromise = null;
+      }
+    }
+  };
+
+  /**
+   * 为设计画布按需绑定已持久化会话（要求已选定工作空间，否则只提示不创建空会话）。
+   */
+  const ensureDesignSession = async (titleSeed?: string): Promise<string> => {
+    const normalized = (titleSeed ?? '').replace(/\.html?$/i, '').trim();
+    const session = await ensureBoundSession(normalized || t('designPreview.title') || '设计原型', {
+      requireWorkspace: true,
+    });
+    return String(session.id);
   };
 
   /**
@@ -837,10 +878,13 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
 
   const hasMessages = computed(() => !!displayedMessages.value?.length || sessionList.isLoadingCurrentSession.value);
 
-  /** 切换项目目录按钮只能存在于没有任何消息记录的新会话。 */
+  /** 切换项目目录按钮只能存在于尚未落库且没有任何消息记录的新会话。 */
   const canChangeWorkspace = computed(() => {
     if (subSession.activeViewingSubSessionId.value !== null) return false;
     if (sessionList.isLoadingCurrentSession.value || subSession.isLoadingSubMessages.value) return false;
+    // 后端在 SessionServiceImpl#initialize 建库时即锁定 workspaceId，0 消息的已入库空会话也不可再改绑工作区。
+    const active = currentActiveSession.value;
+    if (active && isPersistedSessionId(active.id)) return false;
     if (displayedMessages.value.length > 0) return false;
     return true;
   });
@@ -1103,6 +1147,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     activeViewingSubSessionVO: subSession.activeViewingSubSessionVO,
     canChangeWorkspace,
     // 会话操作
+    ensureDesignSession,
     handleSelectSession: sessionList.handleSelectSession,
     handleSelectSidebarSession,
     handleNewSession: sessionList.handleNewSession,

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { effectScope, ref } from 'vue';
 import {
   buildDesignAiPrompt,
   buildDesignAnimationCss,
@@ -28,6 +29,7 @@ import {
 import {
   buildDesignDocumentPath,
   DESIGN_DOCUMENT_DIR,
+  useDesignDocument,
 } from '../src/composables/useDesignDocument.ts';
 import {
   computeDesignVersionDiff,
@@ -367,4 +369,92 @@ test('P2 画布增强：DOM 层级树解析（忽略辅助节点）、流式布�
   assert.match(designCode, /isCompareViewports/);
   assert.match(designCode, /key === 'flexDirection'/);
   assert.match(designCode, /key === 'gap'/);
+});
+
+test('useDesignDocument 无会话时按需调用 ensureSession 拿权威 ID 写盘，缺少工作空间时标错外抛', async () => {
+  const prevWindow = (globalThis as any).window;
+  const writeCalls: Array<Record<string, unknown>> = [];
+  const readCalls: Array<Record<string, unknown>> = [];
+
+  (globalThis as any).window = {
+    location: { origin: 'http://localhost:5173' },
+    electronAPI: {
+      writeDesignDocument: async (req: Record<string, unknown>) => {
+        writeCalls.push(req);
+        return { ok: true, data: { path: String(req.path), size: 32 } };
+      },
+      previewFile: async (req: Record<string, unknown>) => {
+        readCalls.push(req);
+        return {
+          ok: true,
+          data: { path: String(req.path), content: '<!DOCTYPE html><html><body>hi</body></html>', encoding: 'UTF-8', size: 41, truncated: false, watchId: 'w-1' },
+        };
+      },
+      onFileChanged: () => () => {},
+      unwatchFile: async () => {},
+    },
+  };
+
+  try {
+    // 1. 无会话时通过 ensureSession 按需建会话，并把真实 ID 同时用于 writeDesignDocument 与紧接着的 readBack
+    const sessionIdRef = ref<string | null>(null);
+    let ensureCalls = 0;
+    const scope = effectScope();
+    const doc = scope.run(() => useDesignDocument({
+      sessionId: sessionIdRef,
+      ensureSession: async () => {
+        ensureCalls += 1;
+        return '2107364703088017408';
+      },
+      onExternalChange: () => {},
+    }))!;
+
+    const savedPath = await doc.save('<!DOCTYPE html><html><body>hi</body></html>', 'landing-prototype.html');
+    assert.equal(savedPath, '.lingxi/design/landing-prototype.html');
+    assert.equal(ensureCalls, 1);
+    assert.equal(writeCalls.length, 1);
+    assert.equal(writeCalls[0]?.sessionId, '2107364703088017408');
+    assert.doesNotMatch(String(writeCalls[0]?.sessionId), /^temp-/);
+    assert.equal(readCalls[0]?.sessionId, '2107364703088017408');
+    assert.equal(doc.status.value, 'saved');
+    scope.stop();
+
+    // 2. 未选定工作空间时 ensureSession 拒绝：必须标错并保留 boundPath 为空，不得建空会话
+    const scopeErr = effectScope();
+    const docErr = scopeErr.run(() => useDesignDocument({
+      sessionId: ref(null),
+      ensureSession: async () => {
+        throw new Error('请先在左侧选择或创建项目工作空间，再保存设计原型或使用 AI 协同');
+      },
+      onExternalChange: () => {},
+    }))!;
+    await assert.rejects(() => docErr.save('<html><body>x</body></html>', 'landing.html'), /工作空间/);
+    assert.equal(docErr.status.value, 'error');
+    assert.equal(docErr.boundPath.value, '');
+    scopeErr.stop();
+  } finally {
+    (globalThis as any).window = prevWindow;
+  }
+});
+
+test('DesignCanvasPreview 顶部工具栏与属性栏采用固定布局，无重排条件卸载且低频操作已收拢', () => {
+  const currentDir = path.dirname(fileURLToPath(import.meta.url));
+  const designCode = fs.readFileSync(path.resolve(currentDir, '../src/components/chat/DesignCanvasPreview.vue'), 'utf8');
+
+  // 顶部工具栏与属性行均禁止自由 wrap 折行，且存在固定的双行 .inspector-row 结构
+  const topBarCss = designCode.slice(designCode.indexOf('.design-top-bar {'), designCode.indexOf('.design-inspector-bar {'));
+  assert.match(topBarCss, /flex-wrap:\s*nowrap/);
+  const rowCss = designCode.slice(designCode.indexOf('.inspector-row {'), designCode.indexOf('.inspector-group {'));
+  assert.match(rowCss, /flex-wrap:\s*nowrap/);
+
+  // 关键控件不再使用会引发布局跳动的 v-if 条件挂载（改为 disabled 占位）
+  assert.doesNotMatch(designCode, /<div\s+v-if="[^"]*"\s+class="undo-redo-group"/);
+  assert.doesNotMatch(designCode, /<div\s+v-if="[^"]*"\s+class="device-switch"/);
+  assert.doesNotMatch(designCode, /<span\s+v-if="[^"]*"\s+class="design-doc-status"/);
+  assert.doesNotMatch(designCode, /<div\s+v-if="[^"]*(selectedElement|canvasMode)[^"]*"\s+class="design-inspector-bar"/);
+  assert.match(designCode, /:disabled="!canInspectElement \|\| currentStyles\.animationPreset === 'none'"/);
+
+  // 低频操作已并入 Teleported 菜单，主工具栏不再保留独立 .btn-reset
+  assert.match(designCode, /<Teleport\s+to="body">/);
+  assert.doesNotMatch(designCode, /class="btn-reset"/);
 });

@@ -1,4 +1,4 @@
-import {onBeforeUnmount, ref, type Ref} from 'vue';
+import {onBeforeUnmount, ref, watch, type Ref} from 'vue';
 import {getApiBaseUrl} from '../utils/apiConfig';
 import {createLocalId} from '../utils/ids';
 
@@ -27,21 +27,42 @@ const normalizeContent = (content: string): string => content.replace(/\r\n?/g, 
  */
 export function useDesignDocument(options: {
   sessionId: Ref<string | number | undefined | null>;
+  ensureSession?: (titleSeed?: string) => Promise<string | null | undefined>;
   onExternalChange: (content: string) => void;
 }) {
   const boundPath = ref('');
   const status = ref<DesignDocumentStatus>('unbound');
   const error = ref('');
+  const activeSessionId = ref('');
 
   let watchId: string | undefined;
   let lastKnownContent = '';
   let unsubscribe: (() => void) | undefined;
   const watchKey = createLocalId('design-watch');
 
-  const resolveSessionId = (): string => {
+  watch(options.sessionId, (next, prev) => {
+    if (next !== prev) {
+      activeSessionId.value = next != null && next !== '' ? String(next) : '';
+    }
+  });
+
+  const resolveCurrentSessionId = (): string => {
     const id = options.sessionId.value;
-    if (id == null || id === '') throw new Error('请先创建会话，再把设计原型交给 AI');
-    return String(id);
+    if (id != null && id !== '') return String(id);
+    return activeSessionId.value;
+  };
+
+  const resolveOrEnsureSessionId = async (titleSeed?: string): Promise<string> => {
+    const current = resolveCurrentSessionId();
+    if (current) return current;
+    if (options.ensureSession) {
+      const created = await options.ensureSession(titleSeed);
+      if (created != null && created !== '') {
+        activeSessionId.value = String(created);
+        return activeSessionId.value;
+      }
+    }
+    throw new Error('请先创建会话，再把设计原型交给 AI');
   };
 
   const releaseWatch = (): void => {
@@ -52,8 +73,10 @@ export function useDesignDocument(options: {
   const readBack = async (): Promise<void> => {
     const api = window.electronAPI;
     if (!api?.previewFile || !boundPath.value) return;
+    const sessionId = resolveCurrentSessionId();
+    if (!sessionId) throw new Error('请先创建会话，再把设计原型交给 AI');
     const result = await api.previewFile({
-      sessionId: resolveSessionId(),
+      sessionId,
       path: boundPath.value,
       baseUrl: getApiBaseUrl() || window.location.origin,
       watchKey,
@@ -87,12 +110,12 @@ export function useDesignDocument(options: {
   const save = async (content: string, fileName: string): Promise<string> => {
     const api = window.electronAPI;
     if (!api?.writeDesignDocument) throw new Error('设计原型保存需要桌面客户端');
-    const sessionId = resolveSessionId();
-    if (!boundPath.value) boundPath.value = buildDesignDocumentPath(fileName);
 
     status.value = 'saving';
     error.value = '';
     try {
+      const sessionId = await resolveOrEnsureSessionId(fileName);
+      if (!boundPath.value) boundPath.value = buildDesignDocumentPath(fileName);
       const result = await api.writeDesignDocument({
         sessionId,
         baseUrl: getApiBaseUrl() || window.location.origin,
@@ -121,6 +144,7 @@ export function useDesignDocument(options: {
     releaseWatch();
     boundPath.value = '';
     lastKnownContent = '';
+    activeSessionId.value = '';
     status.value = 'unbound';
     error.value = '';
   };
@@ -130,5 +154,5 @@ export function useDesignDocument(options: {
     releaseWatch();
   });
 
-  return {boundPath, status, error, save, markDirty, unbind};
+  return {boundPath, status, error, activeSessionId, save, markDirty, unbind};
 }

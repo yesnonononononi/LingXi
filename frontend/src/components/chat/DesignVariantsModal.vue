@@ -40,7 +40,9 @@ const loadVariants = async (): Promise<void> => {
   if (!api?.previewFile || !sid) {
     slots.value.forEach(s => {
       s.loading = false;
-      s.error = '需要桌面端与活动会话才能读取方案文件';
+      s.error = !api?.previewFile
+        ? '需要桌面端才能读取方案文件'
+        : '当前尚未关联会话，点击右上角「让 AI 生成 3 个方案」将自动创建会话并生成';
     });
     return;
   }
@@ -71,6 +73,10 @@ const loadVariants = async (): Promise<void> => {
 
 watch(() => props.visible, val => {
   if (val) void loadVariants();
+});
+
+watch(() => props.sessionId, (next, prev) => {
+  if (props.visible && next && next !== prev) void loadVariants();
 });
 
 onMounted(() => {

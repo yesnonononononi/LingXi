@@ -290,3 +290,35 @@ test('设计原型落盘接口仅放行工作区 .lingxi/design/*.html，拒绝�
   assert.equal(bigRes.ok, false);
 });
 
+test('会话未绑定工作空间时设计原型落盘返回明确的工作目录提示，而非误报未建会话', async t => {
+  const sender = new EventEmitter();
+  sender.isDestroyed = () => false;
+  sender.send = () => {};
+  const handlers = new Map();
+
+  t.mock.method(global, 'fetch', async url => {
+    if (String(url).endsWith('/session/1')) {
+      return new Response(JSON.stringify({ code: 1, data: { workspaceId: null } }), { status: 200 });
+    }
+    return new Response('not found', { status: 404 });
+  });
+
+  const stop = registerFilePreview({
+    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+    shell: { openPath: async () => '', showItemInFolder: () => {} },
+    getWindow: () => ({ isDestroyed: () => false, webContents: sender }),
+  });
+  t.after(stop);
+
+  const writeDesign = handlers.get('design-doc:write');
+  const res = await writeDesign({ sender }, {
+    sessionId: '1',
+    baseUrl: 'http://localhost:8088',
+    path: '.lingxi/design/landing-page.html',
+    content: '<!DOCTYPE html><html><body><h1>Hi</h1></body></html>',
+  });
+  assert.equal(res.ok, false);
+  assert.match(res.error, /工作目录|工作空间/);
+  assert.doesNotMatch(res.error, /请先创建会话/);
+});
+

@@ -43,6 +43,8 @@ const props = withDefaults(defineProps<{
   planTabs?: PlanPreviewTab[];
   /** 当前会话 ID，供设计画布落盘与监听工作区原型文件。 */
   sessionId?: string | number | null;
+  /** 按需为设计画布创建持久化会话。 */
+  ensureSession?: (titleSeed?: string) => Promise<string | null | undefined>;
   visible?: boolean;
   /** 首次打开时是否默认完全展开（最大化）。 */
   defaultMaximized?: boolean;
@@ -52,6 +54,7 @@ const props = withDefaults(defineProps<{
   designTabs: () => [],
   planTabs: () => [],
   sessionId: undefined,
+  ensureSession: undefined,
   visible: true,
   defaultMaximized: false,
 });
@@ -663,6 +666,7 @@ watch(() => active.value?.lineAnchor?.seq, (seq) => {
       :initialContent="dtab.initialContent"
       :initialFileName="dtab.initialFileName"
       :sessionId="props.sessionId"
+      :ensureSession="props.ensureSession"
       class="design-preview-frame"
       @sendToChat="emit('sendToChat', $event)"
     />

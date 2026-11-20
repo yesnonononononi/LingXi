@@ -398,6 +398,7 @@
         :designTabs="designTabs"
         :planTabs="planTabs"
         :sessionId="localActiveId"
+        :ensureSession="ensureDesignSession"
         :isDark="displayIsDark"
         @activate="activeFileId = $event"
         @closeTab="closeFileTab"
@@ -854,6 +855,7 @@ const {
   isLoadingMoreSubMessages,
   handleLoadMoreSubSessionHistory,
   canChangeWorkspace,
+  ensureDesignSession,
   handleSelectSidebarSession,
   handleNewSession,
   handleDeleteSession,

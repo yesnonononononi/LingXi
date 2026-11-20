@@ -47,6 +47,7 @@ const store = new Map<string, string>();
 const SID = '2107364703088017408';
 const TID = '2107364703113183232';
 const sessions: string[] = [];
+const createPayloads: Array<Record<string, unknown>> = [];
 
 axios.defaults.adapter = (async (config: any) => {
   const url = String(config.url || '');
@@ -55,7 +56,10 @@ axios.defaults.adapter = (async (config: any) => {
     sessions.push('list');
     return ok({ records: [{ id: SID, name: '历史会话', workspaceId: null, workDir: null, createTime: null, runStatus: 'IDLE', lastOutcome: null }], total: 1 });
   }
-  if (url.includes('/session/create')) return ok(SID);
+  if (url.includes('/session/create')) {
+    createPayloads.push(typeof config.data === 'string' ? JSON.parse(config.data) : (config.data ?? {}));
+    return ok(SID);
+  }
   if (url.includes('/tree')) return ok({ rootSessionId: SID, sessions: [{ id: SID, name: '新对话', runStatus: 'IDLE', lastOutcome: null, createTime: null, updateTime: null, workspaceId: null }] });
   if (url.includes('/messages')) return ok({ records: [], turns: {}, nextCursor: null, hasMore: false });
   return ok({ records: [], total: 0 });
@@ -165,4 +169,38 @@ test('缺陷2：loadInitialData 必须把会话列表写回 localSessions（左�
   assert.ok(sessions.includes('list'), '初始化应请求会话列表接口');
   assert.equal(localSessions.value.length, 1, '初始化后左侧会话列表应包含 1 条');
   assert.equal(localSessions.value[0].id, SID);
+});
+
+test('设计画布按需建会话：无工作空间仅提示不建库；并发调用单飞去重且锁定空会话工作区切换', async () => {
+  setActivePinia(createPinia());
+  createPayloads.length = 0;
+  const scope = effectScope();
+  const { useChatView } = await import('../src/views/chat/useChatView');
+
+  let view: any;
+  scope.run(() => { view = useChatView(); });
+  view.localActiveId.value = null;
+  view.localActiveWorkspaceId.value = null;
+
+  await assert.rejects(() => view.ensureDesignSession('landing-prototype.html'), /工作空间/);
+  assert.equal(createPayloads.length, 0, '未选择工作空间时不得创建无工作区的空会话');
+
+  // 使用超出 Number.MAX_SAFE_INTEGER 的雪花 ID 验证透传不失精度
+  const bigWorkspaceId = '9007199254740993';
+  view.localActiveWorkspaceId.value = bigWorkspaceId;
+  const [firstId, secondId] = await Promise.all([
+    view.ensureDesignSession('landing-prototype.html'),
+    view.ensureDesignSession('landing-prototype.html'),
+  ]);
+
+  assert.equal(firstId, SID);
+  assert.equal(secondId, SID);
+  assert.equal(createPayloads.length, 1, '并发触发按需建会话只能落库一条');
+  assert.equal(createPayloads[0]?.name, 'landing-prototype');
+  assert.equal(createPayloads[0]?.workspaceId, bigWorkspaceId, '雪花 workspaceId 不得经 Number() 截断精度');
+  assert.equal(view.localActiveId.value, SID);
+  assert.equal(view.displayedMessages.value.length, 0);
+  assert.equal(view.canChangeWorkspace.value, false, '已入库的 0 消息空会话必须锁定工作区不可切换');
+
+  scope.stop();
 });
