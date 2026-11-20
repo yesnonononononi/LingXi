@@ -4,6 +4,7 @@ import LxModal from '../../components/common/LxModal.vue';
 import type {SettingsTabKey} from '../../utils/enum';
 import {normalizeSettingsTab} from '../../utils/enum';
 import GeneralTab from './tabs/GeneralTab.vue';
+import ProfileTab from './tabs/ProfileTab.vue';
 import PersonalizationTab from './tabs/PersonalizationTab.vue';
 import {usePersonalizationCopy} from './tabs/personalizationCopy';
 import PacksTab from './tabs/PacksTab.vue';
@@ -128,6 +129,24 @@ const panelClass = computed(() =>
       <!-- Left Sidebar Navigation -->
       <div ref="navigation" class="settings-navigation flex sm:block w-full sm:w-36 shrink-0 gap-1 sm:space-y-1 overflow-x-auto sm:overflow-visible">
         <span class="settings-navigation-indicator" :style="indicatorStyle" data-testid="settings-nav-indicator" aria-hidden="true" />
+        <!-- 0. 用户资料：热力图是「常规入口」，放在第一位比藏在数据管理里更容易被找到 -->
+        <button
+          data-settings-tab="profile"
+          @click="activeTab = 'profile'"
+          type="button"
+          :class="[
+            'shrink-0 w-auto sm:w-full whitespace-nowrap flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer text-left',
+            activeTab === 'profile'
+              ? (isDark ? 'text-white font-medium dark:text-glow-subtle' : 'text-zinc-900 font-semibold')
+              : (isDark ? 'text-zinc-400 hover:text-zinc-200 hover:bg-lx-surface-hover' : 'text-zinc-600 hover:text-zinc-900 hover:bg-lx-surface-hover')
+          ]"
+        >
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 11a4 4 0 100-8 4 4 0 000 8zm-8 9a8 8 0 1116 0" />
+          </svg>
+          <span>{{ t('settings.nav.profile') }}</span>
+        </button>
+
         <!-- 1. 通用设置 -->
         <button
           data-settings-tab="general"
@@ -321,7 +340,8 @@ const panelClass = computed(() =>
       >
         <Transition name="settings-tab" mode="out-in">
         <div :key="activeTab" class="settings-tab-content" :data-settings-content="activeTab">
-        <GeneralTab v-if="activeTab === 'general'" :is-dark="isDark" />
+        <ProfileTab v-if="activeTab === 'profile'" />
+        <GeneralTab v-else-if="activeTab === 'general'" :is-dark="isDark" />
         <PersonalizationTab v-else-if="activeTab === 'personalization'" />
         <PacksTab v-else-if="activeTab === 'packs'" />
         <ModelsTab v-else-if="activeTab === 'models'" :is-dark="isDark" @model-updated="emit('modelUpdated')" @open-compaction="activeTab = 'compaction'" />

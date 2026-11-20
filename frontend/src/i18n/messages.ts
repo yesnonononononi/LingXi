@@ -1172,6 +1172,7 @@ export const messages: MessageSchema = {
     settings: {
       title: '设置',
       nav: {
+        profile: '用户资料',
         general: '通用设置',
         packs: '扩展包',
         models: '模型',
@@ -1182,6 +1183,11 @@ export const messages: MessageSchema = {
         data: '数据管理',
         terms: '服务协议',
         about: '关于与更新',
+      },
+      profile: {
+        title: '用户资料',
+        description: '这些数据只存在本机：不联网、不上传，用来回答「最近我到底用了多少」这一个问题。',
+        activityTitle: '使用热力图',
       },
       compaction: {
         title: '其它模型配置',
@@ -1708,7 +1714,7 @@ export const messages: MessageSchema = {
     // 活动热力图（本地使用行为统计，不是"产出"考核）
     activity: {
       title: '活动热力图',
-      subtitle: '按本地时区切天统计你的提问次数',
+      subtitle: '按本地时区切天统计你的提问次数 · {zone}',
       summary: '过去一年共 {count} 次活动',
       summaryEmpty: '这一年还没有活动记录',
       backToChat: '返回对话',
@@ -1725,6 +1731,7 @@ export const messages: MessageSchema = {
       yearNavLabel: '选择年份',
       metricUserMessage: '提问次数',
       entry: '活动',
+      openFull: '打开完整页面',
     },
   },
   'en-US': {
@@ -2878,6 +2885,7 @@ export const messages: MessageSchema = {
     settings: {
       title: 'Settings',
       nav: {
+        profile: 'Profile',
         general: 'General',
         packs: 'Packs',
         models: 'Models',
@@ -2888,6 +2896,11 @@ export const messages: MessageSchema = {
         data: 'Data',
         terms: 'Terms',
         about: 'About & Updates',
+      },
+      profile: {
+        title: 'Profile',
+        description: 'This data stays on your machine: no network calls, no upload — it only answers "how much have I actually used this".',
+        activityTitle: 'Activity heatmap',
       },
       compaction: {
         title: 'Other models',
@@ -3413,7 +3426,7 @@ export const messages: MessageSchema = {
 
     activity: {
       title: 'Activity',
-      subtitle: 'Questions per day, split by your local time zone',
+      subtitle: 'Questions per day, split by your local time zone · {zone}',
       summary: '{count} contributions in the last year',
       summaryEmpty: 'No activity recorded this year',
       backToChat: 'Back to chat',
@@ -3429,6 +3442,7 @@ export const messages: MessageSchema = {
       yearNavLabel: 'Select year',
       metricUserMessage: 'Questions',
       entry: 'Activity',
+      openFull: 'Open full page',
     },
   },
 };
