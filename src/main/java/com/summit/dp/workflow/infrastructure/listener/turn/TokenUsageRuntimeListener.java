@@ -1,4 +1,4 @@
-package com.summit.dp.stats.infrastructure.listener;
+package com.summit.dp.workflow.infrastructure.listener.turn;
 
 import com.summit.core.conversation.event.ExecutionCancelledEvent;
 import com.summit.core.conversation.event.ExecutionCompleteEvent;
@@ -13,16 +13,18 @@ import org.springframework.stereotype.Component;
 /**
  * 终态事件 → 请求一次 Token 用量结算。
  *
- * <p><b>为什么挂在事件上而不是收口脚本里</b>：事件天然覆盖主执行与子执行（子执行的终态同样
+ * <p><b>为什么挂在事件上而不是只靠收口脚本</b>：事件天然覆盖主执行与子执行（子执行的终态同样
  * 会发事件），不需要额外枚举「哪些执行算进用户总量」。收口脚本那条路只覆盖「检查点提交后
- * 的补偿」，漏掉纯事件路径。</p>
+ * 的补偿」，漏掉纯事件路径。两条路都只调用
+ * {@link TokenUsageStatsService#requestRefresh()}，而结算是「拿库里的权威值跟账本对账」，
+ * 所以重复触发无害——铃铛响几次都不影响结果。</p>
  *
- * <p><b>为什么不用事件里的 {@code tokenInfo}</b>：那个值属于「这一次发言」，
- * 我们要的是「历史上的全部」。把结算做成「拿库里的权威值跟账本对账」，事件只充当
- * 「该看一眼了」的铃铛 —— 铃铛响几次都不影响结果，这也正是它能安全挂在这三条重复可达的
- * 路径上的原因。</p>
+ * <p><b>为什么这个监听器不在 stats 模块里</b>：架构约定是「框架执行对象只能由工作流接入」，
+ * {@code com.summit.core.runtime.RuntimeListener} 只能在 {@code workflow} 包下实现
+ * （{@code WorkflowDependencyTest} 会拦）。统计口径本身仍然属于 stats，
+ * 这里只是一根接在框架事件上的引线，依赖方向是 workflow → stats，合法的那一向。</p>
  *
- * <p><b>顺序排在轮次监听器之后</b>：用量先由 {@code ChatTurnRuntimeListener} 落到
+ * <p><b>顺序排在轮次监听器之后</b>：用量先由 {@link ChatTurnRuntimeListener} 落到
  * {@code chat_turn}，再通知结算才读得到值。虽然结算本身是异步的、晚一点读也能读到，
  * 但没有理由把顺序留给运气。</p>
  *
@@ -33,7 +35,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class TokenUsageRuntimeListener implements RuntimeListener {
 
-    /** 排在 {@code ChatTurnRuntimeListener}（{@code HIGHEST_PRECEDENCE}）之后。 */
+    /** 排在 {@link ChatTurnRuntimeListener}（{@code HIGHEST_PRECEDENCE}）之后。 */
     private static final int ORDER = Ordered.HIGHEST_PRECEDENCE + 100;
 
     private final TokenUsageStatsService statsService;
