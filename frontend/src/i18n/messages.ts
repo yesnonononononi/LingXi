@@ -1704,6 +1704,28 @@ export const messages: MessageSchema = {
         viewLog: '查看更新日志',
       },
     },
+
+    // 活动热力图（本地使用行为统计，不是"产出"考核）
+    activity: {
+      title: '活动热力图',
+      subtitle: '按本地时区切天统计你的提问次数',
+      summary: '过去一年共 {count} 次活动',
+      summaryEmpty: '这一年还没有活动记录',
+      backToChat: '返回对话',
+      refresh: '刷新',
+      loading: '正在统计…',
+      loadFailed: '活动数据加载失败',
+      // 必须带原始数值，否则分档一旦自适应，用户就无法从颜色读出真实次数
+      tooltip: '{date} · {count} 次',
+      weekdayMon: '周一',
+      weekdayWed: '周三',
+      weekdayFri: '周五',
+      legendLess: '少',
+      legendMore: '多',
+      yearNavLabel: '选择年份',
+      metricUserMessage: '提问次数',
+      entry: '活动',
+    },
   },
   'en-US': {
     notify: {
@@ -3387,6 +3409,26 @@ export const messages: MessageSchema = {
         updateContent: 'What\u2019s new',
         viewLog: 'View update log',
       },
+    },
+
+    activity: {
+      title: 'Activity',
+      subtitle: 'Questions per day, split by your local time zone',
+      summary: '{count} contributions in the last year',
+      summaryEmpty: 'No activity recorded this year',
+      backToChat: 'Back to chat',
+      refresh: 'Refresh',
+      loading: 'Counting…',
+      loadFailed: 'Failed to load activity data',
+      tooltip: '{date} · {count} contributions',
+      weekdayMon: 'Mon',
+      weekdayWed: 'Wed',
+      weekdayFri: 'Fri',
+      legendLess: 'Less',
+      legendMore: 'More',
+      yearNavLabel: 'Select year',
+      metricUserMessage: 'Questions',
+      entry: 'Activity',
     },
   },
 };

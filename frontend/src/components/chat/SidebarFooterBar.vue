@@ -8,6 +8,7 @@
  */
 
 import {computed} from 'vue';
+import {useRouter} from 'vue-router';
 import {t} from '../../i18n';
 import type {SidebarFooterSlotProps} from '../../types/sidebarSlots';
 
@@ -18,6 +19,18 @@ const props = defineProps<SidebarFooterSlotProps>();
 // 包成 computed：props 变化时必须跟着变（底部栏配色随 isDark / 布局随 isCollapsed）。
 const isCollapsed = computed(() => props.isCollapsed);
 const isDark = computed(() => props.isDark);
+
+/**
+ * 活动页入口直接走路由而不是 `emit`。
+ *
+ * <p>它是**页面导航**，不是侧栏内部状态变更：为此往 `SidebarFooterSlotProps` 里加第 4 个回调、
+ * 再穿 Sidebar → ChatView 两层转手，成本全花在传话上。模型列表、模型表单、活动三个页面
+ * 都走这个模式，入口一致才不会出现「有的按钮走路由、有的按钮发事件」的分裂。</p>
+ */
+const router = useRouter();
+const openActivity = (): void => {
+  void router.push('/activity');
+};
 
 /** 原模板里的 `emit('openSettings')` 转调；未知名抛错以免迁移漏事件被静默吞掉。 */
 const emit = (event: string): void => {
@@ -30,7 +43,22 @@ const emit = (event: string): void => {
 </script>
 
 <template>
-      <div :class="['flex items-center', isCollapsed ? 'justify-center' : 'justify-between']" data-slot="sidebar-footer">
+      <div :class="['flex items-center gap-1', isCollapsed ? 'justify-center' : 'justify-between']" data-slot="sidebar-footer">
+        <!-- Activity Button (📊 活动热力图) -->
+        <button
+          @click="openActivity"
+          :class="[
+            'flex items-center gap-2 text-xs font-medium transition-colors cursor-pointer py-1.5 px-2 rounded-lg',
+            isDark ? 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05]' : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-200/60'
+          ]"
+          :title="t('activity.title')"
+          data-role="sidebar-activity-entry"
+        >
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 5.5h6.5v5H4zM4 13.5h6.5v5H4zM13.5 5.5H20v5h-6.5zM13.5 13.5H20v5h-6.5z" />
+          </svg>
+          <span v-if="!isCollapsed">{{ t('activity.entry') }}</span>
+        </button>
         <!-- Settings Button (⚙ 设置) -->
         <button
           @click="emit('openSettings')"

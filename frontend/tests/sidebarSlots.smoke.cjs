@@ -496,8 +496,12 @@ app.whenReady().then(async () => {
         `会话标题缺失（工作区未自动展开？），实际树文本 ${JSON.stringify(defaultFingerprint.treeText)}`);
       assert.ok(defaultFingerprint.treeText.includes('历史里的会话'),
         `「历史对话」分组的会话缺失，实际树文本 ${JSON.stringify(defaultFingerprint.treeText)}`);
-      assert.equal(defaultFingerprint.footerButtons, 1,
-        `底部栏应恰好 1 个入口按钮（设置），实际 ${defaultFingerprint.footerButtons}`);
+      // 底部栏当前有且只有两个入口：活动热力图、系统设置。
+      // 断言具体入口而不是「数量 ≥ 1」——护栏要能发现「入口被挤没了」，不能两手一摊。
+      assert.equal(defaultFingerprint.footerButtons, 2,
+        `底部栏应恰好 2 个入口按钮（活动 / 设置），实际 ${defaultFingerprint.footerButtons}`);
+      assert.ok(defaultFingerprint.footerHtml.includes('data-role="sidebar-activity-entry"'),
+        '底部栏缺少活动热力图入口（data-role="sidebar-activity-entry"）');
       assert.ok(defaultFingerprint.footerText.length > 0, '底部栏没有任何可见文案');
     });
 
@@ -556,7 +560,7 @@ app.whenReady().then(async () => {
       assert.equal(slots.treeProbe + slots.footerProbe, 0, '空注册不应出现探针');
       assert.equal(fingerprint.treeText, defaultFingerprint.treeText,
         `空注册后的树文本与默认不一致：${JSON.stringify(fingerprint.treeText)}`);
-      assert.equal(fingerprint.footerButtons, 1, `空注册后底部栏按钮数应为 1，实际 ${fingerprint.footerButtons}`);
+      assert.equal(fingerprint.footerButtons, 2, `空注册后底部栏按钮数应为 2（活动 / 设置），实际 ${fingerprint.footerButtons}`);
     });
 
     // 用例 5：底部栏替换
