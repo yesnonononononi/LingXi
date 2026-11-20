@@ -479,6 +479,8 @@ export const messages: MessageSchema = {
       reload: '重新加载',
       tabsLabel: '网页标签',
       newTab: '新建标签页',
+      // 页面标签页的兜底标题：既没有 title 也没有 url 时用它，别让界面把 key 原样显示出来
+      newTabTitle: '新建标签页',
       closeTab: '关闭 {name}',
       back: '后退',
       forward: '前进',
@@ -1186,7 +1188,6 @@ export const messages: MessageSchema = {
       },
       profile: {
         title: '用户资料',
-        description: '这些数据只存在本机：不联网、不上传，用来回答「最近我到底用了多少」这一个问题。',
         activityTitle: '使用热力图',
       },
       compaction: {
@@ -1731,7 +1732,6 @@ export const messages: MessageSchema = {
       yearNavLabel: '选择年份',
       metricUserMessage: '提问次数',
       entry: '活动',
-      openFull: '打开完整页面',
     },
   },
   'en-US': {
@@ -2192,6 +2192,8 @@ export const messages: MessageSchema = {
       reload: 'Reload',
       tabsLabel: 'Webpage tabs',
       newTab: 'New tab',
+      // Fallback tab title: used when a page tab has neither a title nor a URL
+      newTabTitle: 'New tab',
       closeTab: 'Close {name}',
       back: 'Back',
       forward: 'Forward',
@@ -2899,7 +2901,6 @@ export const messages: MessageSchema = {
       },
       profile: {
         title: 'Profile',
-        description: 'This data stays on your machine: no network calls, no upload — it only answers "how much have I actually used this".',
         activityTitle: 'Activity heatmap',
       },
       compaction: {
@@ -3442,7 +3443,6 @@ export const messages: MessageSchema = {
       yearNavLabel: 'Select year',
       metricUserMessage: 'Questions',
       entry: 'Activity',
-      openFull: 'Open full page',
     },
   },
 };

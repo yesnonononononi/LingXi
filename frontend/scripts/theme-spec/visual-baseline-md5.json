@@ -1,6 +1,6 @@
 {
   "$comment": "视觉基线完整性 oracle（G-4 根治用）：记录本机视觉基线的 MD5 指纹，用来在 compare 之前证明「基线是完整的」。基线 PNG 本体不入仓（像素结果与机器/DPI/字体/浏览器版本绑定，见 scripts/visual/README.md 第 4 条），入仓会让换环境 clone 就一片红，团队最终会无视门禁 —— 那比假绿更糟。所以本文件只是「基线应该长什么样」的凭据，不是像素基线本体。path 一律相对该 suite 的 baselineDir；三个脚本在 --mode baseline（全量、无过滤参数）时自动重写自己那一节并重算 counts/generatedAt；--mode check 时先按本文件校验完整性，不通过即 exit 2（基础设施故障，不是视觉回归）。",
-  "generatedAt": "2026-11-20T03:44:43.751Z",
+  "generatedAt": "2026-11-20T04:54:35.966Z",
   "forms": {
     "components": "per-scene-v1",
     "hover": "per-scene-v1"
@@ -119,7 +119,7 @@
       },
       {
         "path": "dark/scene-heatmap-panel.png",
-        "md5": "2035b5efddabeaed28f61dc7549a25cc"
+        "md5": "8719e375e9611551011d908fbaeb6a61"
       },
       {
         "path": "dark/scene-heatmap.png",
@@ -267,7 +267,7 @@
       },
       {
         "path": "light/scene-heatmap-panel.png",
-        "md5": "4ae8393f475914e44b43a197c3176fbd"
+        "md5": "3f95eef58f482b9165ca771b22e3b837"
       },
       {
         "path": "light/scene-heatmap.png",

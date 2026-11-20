@@ -31,20 +31,16 @@ const props = withDefaults(defineProps<{
   years: readonly number[];
   loading?: boolean;
   errorMsg?: string;
-  /** 紧凑版式：年份横排、窄容器、默认给一个「打开完整页面」入口。 */
+  /** 紧凑版式：年份横排、窄容器。 */
   compact?: boolean;
-  /** 是否显示「打开完整页面」入口；省略时跟随 compact。 */
-  showOpenFull?: boolean;
 }>(), {
   loading: false,
   errorMsg: '',
   compact: false,
-  showOpenFull: undefined,
 });
 
 const emit = defineEmits<{
   (e: 'select-year', year: number): void;
-  (e: 'open-full'): void;
 }>();
 
 const layout = computed(() => buildHeatmapLayout(props.year));
@@ -54,7 +50,6 @@ const thresholds = computed(() => resolveHeatmapThresholds(
 ));
 const total = computed(() => props.activity?.total ?? 0);
 const tzHint = computed(() => formatTzOffsetLabel(props.activity?.tzOffsetMinutes ?? 0));
-const openFullVisible = computed(() => props.showOpenFull ?? props.compact);
 </script>
 
 <template>
@@ -92,16 +87,7 @@ const openFullVisible = computed(() => props.showOpenFull ?? props.compact);
 
       <div class="mt-2 flex items-center justify-between gap-2">
         <span class="text-lx-fs-sm text-lx-faint">{{ loading ? t('activity.loading') : '' }}</span>
-        <div class="flex items-center gap-3">
-          <HeatmapLegend />
-          <button
-            v-if="openFullVisible"
-            type="button"
-            class="rounded-md border border-lx-border px-2 py-1 text-lx-fs-sm text-lx-tertiary transition-colors hover:bg-lx-surface-hover hover:text-lx-primary"
-            data-role="activity-open-full"
-            @click="emit('open-full')"
-          >{{ t('activity.openFull') }}</button>
-        </div>
+        <HeatmapLegend />
       </div>
     </div>
 
