@@ -120,12 +120,12 @@ function resolveMonthLabels(weeks: HeatmapCell[][], year: number): HeatmapMonthL
 /**
  * 兜底分档：样本不足 30 天时用它，避免分位数被几条数据算成荒唐阈值。
  *
- * <p>数值按 Token 量级取（一轮对话动辄几万 token）：20 万 ≈ 三五轮轻量对话，
- * 800 万 ≈ 一整天的重活。原先那组 `[1, 3, 6, 10]` 是「提问次数」量级，
+ * <p>数值按 Token 量级取（一轮对话动辄几万 token）：500 万 ≈ 十几个来回的常规对话，
+ * 1 亿 ≈ 一整天的重度使用。原先那组 `[1, 3, 6, 10]` 是「提问次数」量级，
  * 拿到 Token 口径下会让全年只剩最浅一档——量级换了，兜底也得跟着换，
  * 否则「分档自适应」在样本少的用户身上等于没做。</p>
  */
-const FALLBACK_THRESHOLDS: readonly number[] = [200_000, 1_000_000, 3_000_000, 8_000_000];
+const FALLBACK_THRESHOLDS: readonly number[] = [5_000_000, 10_000_000, 50_000_000, 100_000_000];
 
 /** 有实际用量的天数少于这个值就不值得用分位数。 */
 const MIN_SAMPLE_DAYS = 30;
