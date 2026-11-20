@@ -25,6 +25,7 @@ interface MemoryNode {
   text: string;
   props: Record<string, unknown>;
   children: MemoryNode[];
+  __vm?: Record<string, (...args: never[]) => unknown>;
 }
 
 interface HarnessOptions {
@@ -96,7 +97,7 @@ function mountInputArea(t: unknown, props: Record<string, unknown> = {}): Memory
           default: {get: async () => ({code: 0, errMsg: 'stub'}), post: async () => ({code: 0, errMsg: 'stub'})},
           TeamAPI: {list: async () => ({code: 0, errMsg: 'stub'})},
           AgentAPI: {list: async () => ({code: 0, errMsg: 'stub'}), chatLimits: async () => ({code: 0, errMsg: 'stub'})},
-          SkillAPI: {list: async () => ({code: 0, errMsg: 'stub'})},
+          SkillAPI: {list: async () => ({code: 1, data: [{name: 'algorithmic-art', description: '生成算法艺术'}]})},
         },
       },
       {
@@ -138,20 +139,163 @@ test('未选团队：不渲染协作徽标（不靠占位文案撑场面）', as
   assert.equal(byTestId(root, 'chat-input-team-badge'), undefined, '没选团队就不该有协作徽标');
 });
 
-test('/plan 与团队徽标同一套蓝色底色，且都不再是琥珀色', async t => {
-  const root = mountInputArea(t, {selectedTeamId: 7, mode: 'plan'});
+test('/plan、/agent 与 Skill 使用统一样式：蓝色字体，无背景与边框；团队徽标保持蓝色底色', async t => {
+  const root = mountInputArea(t, {
+    selectedTeamId: 7,
+    selectedAgentId: 9,
+    agents: [{id: 9, name: '架构师'}],
+    mode: 'plan',
+  });
   await nextTick();
 
   const planBadge = byTestId(root, 'chat-input-plan-badge');
   assert.ok(planBadge, 'plan 模式必须有 /plan 徽标');
+  const agentBadge = byTestId(root, 'chat-input-agent-badge');
+  assert.ok(agentBadge, '选中 Agent 必须有 /agent 徽标');
   const teamBadge = byTestId(root, 'chat-input-team-badge');
   assert.ok(teamBadge, '协作模式必须有团队徽标');
 
-  for (const [name, node] of [['/plan', planBadge!], ['团队', teamBadge!]] as const) {
+  for (const [name, node] of [['/plan', planBadge!], ['/agent', agentBadge!]] as const) {
     const cls = classOf(node);
-    assert.ok(cls.includes('bg-blue-500/15'), `${name} 徽标底色必须是蓝色，实际「${cls}」`);
-    assert.ok(!cls.includes('amber'), `${name} 徽标不得残留琥珀色，实际「${cls}」`);
+    assert.ok(cls.includes('text-blue-'), `${name} 必须为蓝色字体，实际「${cls}」`);
+    assert.ok(!cls.includes('bg-'), `${name} 不得有背景色，实际「${cls}」`);
+    assert.ok(!cls.includes('border'), `${name} 不得有边框，实际「${cls}」`);
   }
+
+  const teamCls = classOf(teamBadge!);
+  assert.ok(teamCls.includes('bg-blue-500/15'), `团队徽标底色必须是蓝色，实际「${teamCls}」`);
+  assert.ok(!teamCls.includes('amber'), `团队徽标不得残留琥珀色，实际「${teamCls}」`);
+});
+
+async function pickSkillFromPlusMenu(root: MemoryNode, skillName: string): Promise<void> {
+  const plusBtn = harness.find(root, node => node.tag === 'button' && node.props['aria-label'] === '快捷指令 (/)');
+  assert.ok(plusBtn, '找不到 + 按钮');
+  click(plusBtn!);
+  await nextTick();
+
+  const skillGroupBtn = harness.find(root, node => node.tag === 'button' && text(node).includes('技能'));
+  assert.ok(skillGroupBtn, '找不到「技能」分组按钮');
+  click(skillGroupBtn!);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  await nextTick();
+
+  const skillBtn = harness.find(root, node => node.tag === 'button' && text(node).includes(skillName));
+  assert.ok(skillBtn, `找不到技能项 ${skillName}`);
+  click(skillBtn!);
+  await nextTick();
+}
+
+test('选中 Skill 后展示技能名称占位标签（蓝色字体、无背景和框），发送时拼接模板并清空标签', async t => {
+  const sent: Array<{text: string; requirePlan: boolean}> = [];
+  const root = mountInputArea(t, {
+    onSendMessage: (msg: string, requirePlan: boolean) => {
+      sent.push({text: msg, requirePlan});
+    },
+  });
+  await nextTick();
+
+  await pickSkillFromPlusMenu(root, 'algorithmic-art');
+
+  const skillBadge = byTestId(root, 'chat-input-skill-badge');
+  assert.ok(skillBadge, '选中 Skill 后必须出现占位标签');
+  assert.ok(text(skillBadge!).includes('algorithmic-art'), `标签必须显示 skill 名称，实际「${text(skillBadge!)}」`);
+  const skillCls = classOf(skillBadge!);
+  assert.ok(skillCls.includes('text-blue-'), `Skill 标签必须为蓝色字体，实际「${skillCls}」`);
+  assert.ok(!skillCls.includes('bg-'), `Skill 标签不得有背景色，实际「${skillCls}」`);
+  assert.ok(!skillCls.includes('border'), `Skill 标签不得有边框，实际「${skillCls}」`);
+
+  const textarea = harness.find(root, node => node.tag === 'textarea');
+  assert.ok(textarea, '找不到 textarea');
+  assert.equal(String(textarea!.props.value ?? ''), '', '选中 Skill 不得往输入框填入提示词模板文本');
+
+  // 输入正文并按 Enter 发送
+  (textarea!.props['onUpdate:modelValue'] as (v: string) => void)('画一个分形树');
+  await nextTick();
+  (textarea!.props.onKeydown as (e: unknown) => void)({
+    key: 'Enter',
+    isComposing: false,
+    shiftKey: false,
+    ctrlKey: false,
+    metaKey: false,
+    altKey: false,
+    preventDefault() {},
+  });
+  await nextTick();
+
+  assert.equal(sent.length, 1, '应该发送一条消息');
+  assert.ok(sent[0]!.text.includes('algorithmic-art'), `发送内容应包含 Skill 名称，实际「${sent[0]!.text}」`);
+  assert.ok(sent[0]!.text.includes('画一个分形树'), `发送内容应包含用户输入正文，实际「${sent[0]!.text}」`);
+  assert.equal(byTestId(root, 'chat-input-skill-badge'), undefined, '发送后应清空 Skill 标签');
+});
+
+test('点击 Skill 标签本身可清除已选 Skill（无 × 按钮）', async t => {
+  const root = mountInputArea(t);
+  await nextTick();
+
+  await pickSkillFromPlusMenu(root, 'algorithmic-art');
+
+  const skillBadge = byTestId(root, 'chat-input-skill-badge');
+  assert.ok(skillBadge, 'Skill 标签没渲染出来');
+  assert.ok(!text(skillBadge!).includes('×'), 'Skill 标签不应再渲染 × 按钮');
+
+  click(skillBadge!);
+  await nextTick();
+  assert.equal(byTestId(root, 'chat-input-skill-badge'), undefined, '点击标签后必须清除 Skill 标签');
+});
+
+test('浏览器填入页面上下文后展示页面标题占位标签（蓝色字体、无背景和框），发送拼接页面信息并点击可清除', async t => {
+  const sent: string[] = [];
+  const root = mountInputArea(t, {
+    onSendMessage: (msg: string) => {
+      sent.push(msg);
+    },
+  });
+  await nextTick();
+
+  const vm = root.__vm as {setPageContext?: (ctx: {title: string; url: string} | null) => void} | undefined;
+  assert.ok(vm && typeof vm.setPageContext === 'function', 'ChatInputArea 必须暴露 setPageContext');
+  vm.setPageContext({
+    title: '抖音精选电脑版 - 抖音旗下优质视频平台',
+    url: 'https://www.douyin.com/jingxuan',
+  });
+  await nextTick();
+
+  const pageBadge = byTestId(root, 'chat-input-page-badge');
+  assert.ok(pageBadge, '设置页面上下文后必须出现占位标签');
+  assert.ok(text(pageBadge!).includes('抖音精选电脑版'), `标签必须显示页面标题，实际「${text(pageBadge!)}」`);
+  assert.ok(!text(pageBadge!).includes('×'), '页面标签不应渲染 × 按钮');
+  const pageCls = classOf(pageBadge!);
+  assert.ok(pageCls.includes('text-blue-'), `页面标签必须为蓝色字体，实际「${pageCls}」`);
+  assert.ok(!pageCls.includes('bg-'), `页面标签不得有背景色，实际「${pageCls}」`);
+  assert.ok(!pageCls.includes('border'), `页面标签不得有边框，实际「${pageCls}」`);
+
+  // 点击标签本身清除
+  click(pageBadge!);
+  await nextTick();
+  assert.equal(byTestId(root, 'chat-input-page-badge'), undefined, '点击页面标签后必须清除');
+
+  // 重新设置并直接按 Enter 发送
+  vm.setPageContext({
+    title: '抖音精选电脑版',
+    url: 'https://www.douyin.com/jingxuan',
+  });
+  await nextTick();
+  const textarea = harness.find(root, node => node.tag === 'textarea');
+  assert.ok(textarea, '找不到 textarea');
+  (textarea!.props.onKeydown as (e: unknown) => void)({
+    key: 'Enter',
+    isComposing: false,
+    shiftKey: false,
+    ctrlKey: false,
+    metaKey: false,
+    altKey: false,
+    preventDefault() {},
+  });
+  await nextTick();
+
+  assert.equal(sent.length, 1, '应该发送一条消息');
+  assert.ok(sent[0]!.includes('针对页面【抖音精选电脑版】(https://www.douyin.com/jingxuan)'), `发送内容应包含页面上下文，实际「${sent[0]!}」`);
+  assert.equal(byTestId(root, 'chat-input-page-badge'), undefined, '发送后应清空页面标签');
 });
 
 test('点协作徽标的 × 只退协作：updateTeam(null)，模式不动', async t => {

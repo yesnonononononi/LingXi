@@ -296,7 +296,7 @@ test('plan 模式是受控状态：props 进来、updateMode 事件出去，宿�
 test('既有交互不让步：Backspace 退出、badge 退出、placeholder、plan 语义', () => {
   const source = readMutantSource(INPUT_AREA, mutation, INPUT_AREA_MUTATIONS);
   assert.ok(source.includes("e.key === 'Backspace' && isPlanMode.value && isEmpty"), 'Backspace 空输入退出 plan 必须保留');
-  assert.ok(source.includes('@click.stop="isPlanMode = false"'), 'badge 点击退出 plan 必须保留');
+  assert.ok(source.includes('@click="isPlanMode = false"') || source.includes('@click.stop="isPlanMode = false"'), 'badge 点击退出 plan 必须保留');
   assert.ok(source.includes("t('chat.input.placeholderPlan')"), 'plan 态的 placeholder 必须保留');
   assert.ok(source.includes("(e: 'sendMessage', text: string, requirePlan: boolean"), 'sendMessage 第 2 参契约不变');
 });

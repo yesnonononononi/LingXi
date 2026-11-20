@@ -622,7 +622,8 @@ const handleShowWithAgentInsert = (data: ShowWithAgentSubmitData) => {
   if (data.htmlDocument) {
     inputAreaRef.value?.addPastedDocument(data.htmlDocument.content, { title: data.htmlDocument.title });
   }
-  inputAreaRef.value?.setInputText(data.text);
+  inputAreaRef.value?.setPageContext(data.pageContext);
+  inputAreaRef.value?.setInputText(data.requirementText);
   inputAreaRef.value?.focusInput?.();
 };
 

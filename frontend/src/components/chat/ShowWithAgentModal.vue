@@ -11,9 +11,13 @@ import {
   validateShowWithAgentHtml,
 } from '../../utils/htmlSanitizer';
 import {composeMessageWithDocuments, createPastedDocument, type PastedDocument} from '../../utils/pastedDocument';
+import type {ChatInputPageContext} from '../../types/chatInputCommands';
+import {composePageContextPrompt} from '../../utils/pageContextPrompt';
 
 export interface ShowWithAgentSubmitData {
   text: string;
+  requirementText: string;
+  pageContext: ChatInputPageContext;
   files: File[];
   htmlDocument: PastedDocument | null;
 }
@@ -75,21 +79,15 @@ const pageTitle = computed(() => {
   return props.payload.title?.trim() || props.payload.url || '';
 });
 
+const buildPageContext = (): ChatInputPageContext => ({
+  title: pageTitle.value,
+  url: props.payload?.url ?? '',
+  selectionText: props.payload?.selectionText?.trim() || undefined,
+});
+
 const buildPrompt = (): string => {
   if (!props.payload) return requirement.value.trim();
-  const title = pageTitle.value;
-  const url = props.payload.url;
-  const text = requirement.value.trim();
-  const selection = props.payload.selectionText?.trim();
-
-  if (selection) {
-    return text
-      ? `针对页面【${title}】(${url}) 中选中的内容：\n> ${selection}\n\n需求：${text}`
-      : `针对页面【${title}】(${url}) 中选中的内容：\n> ${selection}\n\n请结合页面上下文进行分析并提出修改建议。`;
-  }
-  return text
-    ? `针对页面【${title}】(${url})，需求如下：\n${text}`
-    : `针对页面【${title}】(${url})，请分析当前页面并提出优化与修改建议。`;
+  return composePageContextPrompt(buildPageContext(), requirement.value);
 };
 
 const createImageFile = (): File | null => {
@@ -141,7 +139,9 @@ const buildSubmitData = (): ShowWithAgentSubmitData | null => {
     }
   }
 
-  return { text, files, htmlDocument };
+  const pageContext = buildPageContext();
+  const requirementText = requirement.value.trim();
+  return { text, requirementText, pageContext, files, htmlDocument };
 };
 
 const handleSend = () => {

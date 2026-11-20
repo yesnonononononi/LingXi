@@ -13,6 +13,12 @@
  * 拖拽缩放、弹弓力学……），也不含任何"替换实现"的能力对象 —— 目前没有任何输入区替换实现，
  * 那些分支会是永不执行的死代码。</p>
  */
+export interface ChatInputPageContext {
+  title: string;
+  url: string;
+  selectionText?: string;
+}
+
 export interface ChatInputCommands {
   /** 聚焦输入框（与 {@link ChatInputCommands.focusInput} 等价，历史别名）。 */
   focus: () => void;
@@ -41,6 +47,8 @@ export interface ChatInputCommands {
   openAgentMenu: () => void;
   /** 添加大文本/HTML 文档小卡片。 */
   addPastedDocument: (text: string, options?: { title?: string }) => void;
+  /** 设置浏览器页面上下文占位标签；null 表示清空。 */
+  setPageContext: (context: ChatInputPageContext | null) => void;
 }
 
 /** 命令面的全部键名（运行时断言与类型契约共用一份来源，避免两边漂移）。 */
@@ -56,4 +64,5 @@ export const CHAT_INPUT_COMMAND_KEYS = [
   'selectAgent',
   'openAgentMenu',
   'addPastedDocument',
+  'setPageContext',
 ] as const;

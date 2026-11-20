@@ -15,6 +15,9 @@ import SparkTrail from '../common/SparkTrail.vue';
 import ProjectDropdown from './ProjectDropdown.vue';
 import ChatInputPlusMenu from './ChatInputPlusMenu.vue';
 import ChatInputAccessMenu from './ChatInputAccessMenu.vue';
+import ChatInputInlineTag from './ChatInputInlineTag.vue';
+import type {ChatInputPageContext} from '../../types/chatInputCommands';
+import {composePageContextPrompt} from '../../utils/pageContextPrompt';
 import type {
   AgentPermissionMode,
   AgentVO,
@@ -722,16 +725,24 @@ const selectAgentItem = (agent: AgentItem) => {
 // ====== Skill 清单：`/skill` 与「+」菜单的技能分组共用这一份数据，只有一处渲染 ======
 const skillList = useSkillList();
 
+const selectedSkillName = ref<string | null>(null);
+const pageContext = ref<ChatInputPageContext | null>(null);
+
+const clearSelectedSkill = () => {
+  selectedSkillName.value = null;
+  focusInput();
+};
+
+const clearPageContext = () => {
+  pageContext.value = null;
+  focusInput();
+};
+
 /**
- * 点击清单项：把「使用{skill}完成工作」填进输入框。
- *
- * <p>输入框已有内容时**追加**而非覆盖——用户可能正打到一半，替写掉就是毁数据；
- * 空白输入才整句填入。填完收起浮层并把焦点还回输入框，让用户直接改后半句或发送。</p>
+ * 点击清单项：把已选 Skill 作为行内标签挂在输入行左侧，不覆盖或污染用户已输入的正文。
  */
 const selectSkill = (skill: { name: string }) => {
-  const sentence = t('chat.input.skillFillTemplate', { name: skill.name });
-  const existing = inputText.value.trim();
-  writeInputText(existing ? `${existing} ${sentence}` : sentence);
+  selectedSkillName.value = skill.name;
   focusInput();
 };
 
@@ -1222,6 +1233,8 @@ const canSend = computed(() => {
   if (props.isCompacting) return false;
   if (attachments.value.length > 0) return true;
   if (pastedDocuments.value.length > 0) return true;
+  if (selectedSkillName.value) return true;
+  if (pageContext.value) return true;
   const text = inputText.value.trim();
   return text.length > 0;
 });
@@ -1229,7 +1242,7 @@ const queueSubmitting = ref(false);
 // 编辑态同样算「可提交」：它提交到队列里的那一条（PUT），不是发新消息。
 const hasQueueableInput = computed(() => (!!props.queueMessage || !!props.updateQueuedMessage)
   && !props.reasoningEffortPending
-  && (attachments.value.length > 0 || inputText.value.trim().length > 0 || pastedDocuments.value.length > 0));
+  && (attachments.value.length > 0 || inputText.value.trim().length > 0 || pastedDocuments.value.length > 0 || !!selectedSkillName.value || !!pageContext.value));
 const canQueue = computed(() => hasQueueableInput.value && !queueSubmitting.value);
 // 运行中但输入框已有可入队文本时，按钮切换为「可发送」态，点击即存入待发送队列。
 const showStop = computed(() => !!props.isSending && !hasQueueableInput.value);
@@ -1399,6 +1412,18 @@ const handleKeyDown = (e: KeyboardEvent) => {
     return;
   }
 
+  if (e.key === 'Backspace' && pageContext.value && isEmpty) {
+    e.preventDefault();
+    clearPageContext();
+    return;
+  }
+
+  if (e.key === 'Backspace' && selectedSkillName.value && isEmpty) {
+    e.preventDefault();
+    clearSelectedSkill();
+    return;
+  }
+
   if (e.key === 'Backspace' && localSelectedAgentId.value && isEmpty) {
     e.preventDefault();
     clearSelectedAgent();
@@ -1448,6 +1473,8 @@ const submitQueued = (
   void submit(combinedText, requirePlan, localSelectedAgentId.value, images).then(accepted => {
     if (!accepted || inputText.value !== original) return;
     writeInputText('');
+    selectedSkillName.value = null;
+    pageContext.value = null;
     // 图片与文档都随这次提交交出去了：留着会让下一条消息莫名其妙带上上一张图。
     clearImageAttachments();
     clearPastedDocuments();
@@ -1501,11 +1528,20 @@ const handleSend = () => {
   }
 
   const text = draft.text.trim();
+  const skillSentence = selectedSkillName.value
+    ? t('chat.input.skillFillTemplate', { name: selectedSkillName.value })
+    : '';
+  const bodyWithPage = pageContext.value
+    ? composePageContextPrompt(pageContext.value, text)
+    : text;
+  const textWithContext = skillSentence
+    ? (bodyWithPage ? `${skillSentence}\n${bodyWithPage}` : skillSentence)
+    : bodyWithPage;
   const images = attachments.value.map(attachment => attachment.file);
   const docs = pastedDocuments.value;
-  if ((!text && images.length === 0 && docs.length === 0) || props.reasoningEffortPending || queueSubmitting.value || props.isCompacting) return;
+  if ((!textWithContext && images.length === 0 && docs.length === 0) || props.reasoningEffortPending || queueSubmitting.value || props.isCompacting) return;
 
-  const combinedText = composeMessageWithDocuments(text, docs);
+  const combinedText = composeMessageWithDocuments(textWithContext, docs);
 
   // 编辑态排在最前：这条本来就在队列里，提交只能是原位更新；走成「发一条新的」就是两条消息。
   if (props.editingQueued && props.updateQueuedMessage) {
@@ -1531,6 +1567,8 @@ const handleSend = () => {
   );
 
   writeInputText('');
+  selectedSkillName.value = null;
+  pageContext.value = null;
   clearImageAttachments();
   clearPastedDocuments();
 };
@@ -1590,7 +1628,10 @@ defineExpose({
   },
   openAgentMenu,
   addPastedDocument,
-  clearPastedDocuments
+  clearPastedDocuments,
+  setPageContext: (context: ChatInputPageContext | null) => {
+    pageContext.value = context;
+  }
 });
 </script>
 
@@ -1851,15 +1892,13 @@ defineExpose({
       <div class="flex items-start gap-1.5 w-full min-w-0">
         <!-- 模式徽标与协作徽标同一套蓝色底色：两者都是「这一轮带什么意图」的标记，
              用两种颜色反而要用户去记哪块是模式、哪块是团队 -->
-        <span
+        <ChatInputInlineTag
           v-if="isPlanMode"
-          data-testid="chat-input-plan-badge"
-          class="text-blue-400 font-medium text-xs leading-[22px] shrink-0 select-none cursor-pointer hover:opacity-80 px-1.5 rounded bg-blue-500/15 whitespace-nowrap"
+          test-id="chat-input-plan-badge"
+          label="/plan"
           :title="t('chat.input.exitPlanTip')"
-          @click.stop="isPlanMode = false"
-        >
-          /plan
-        </span>
+          @click="isPlanMode = false"
+        />
 
         <span
           v-if="currentTeamName"
@@ -1876,19 +1915,29 @@ defineExpose({
           >×</span>
         </span>
 
-        <span
+        <ChatInputInlineTag
           v-if="currentAgentName"
-          class="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-lg bg-blue-500/15 text-blue-400 select-none cursor-pointer hover:opacity-90 shrink-0 transition whitespace-nowrap leading-tight"
-          :title="t('chat.input.switchAgentTip')"
-          @click.stop="openAgentMenu"
-        >
-          <span>🤖 {{ currentAgentName }}</span>
-          <span
-            class="hover:text-red-400 hover:bg-black/10 dark:hover:bg-white/10 rounded-full w-3.5 h-3.5 flex items-center justify-center text-xs leading-none transition"
-            :title="t('chat.input.exitAgentTip')"
-            @click.stop="clearSelectedAgent"
-          >×</span>
-        </span>
+          test-id="chat-input-agent-badge"
+          :label="`🤖 ${currentAgentName}`"
+          :title="t('chat.input.exitAgentTip')"
+          @click="clearSelectedAgent"
+        />
+
+        <ChatInputInlineTag
+          v-if="selectedSkillName"
+          test-id="chat-input-skill-badge"
+          :label="selectedSkillName"
+          :title="t('chat.input.exitSkillTip')"
+          @click="clearSelectedSkill"
+        />
+
+        <ChatInputInlineTag
+          v-if="pageContext"
+          test-id="chat-input-page-badge"
+          :label="pageContext.title || pageContext.url"
+          :title="t('chat.input.exitPageContextTip')"
+          @click="clearPageContext"
+        />
 
         <div ref="inputContainerRef" class="relative w-full min-w-0 flex-1">
           <textarea
