@@ -1,10 +1,12 @@
 package com.summit.dp.session.application.convert;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.summit.core.agent.Image;
 import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.core.conversation.message.SystemMessageEntity;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.dp.session.domain.model.SessionMessage;
+import com.summit.dp.session.domain.model.SessionMessageType;
 import com.summit.dp.shared.vo.SessionMessageVO;
 import com.summit.dp.toolcall.application.convert.ToolCallConverter;
 import lombok.RequiredArgsConstructor;
@@ -71,6 +73,18 @@ public class SessionMessageViewAssembler {
             }
         }
         return builder.build();
+    }
+
+    /**
+     * USER 行里随消息保存的图片：重发沿用原提问的图片，图片字节不再随请求回传。
+     *
+     * <p>非 USER 行或载荷不可解析时返回空列表，重发随后按「无图提问」处理。</p>
+     */
+    public List<Image> toUserImages(SessionMessage stored) {
+        if (stored == null || stored.getType() != SessionMessageType.USER) {
+            return List.of();
+        }
+        return UserImageViewAssembler.resolveImages(parse(stored.getText(), UserMessageEntity.class));
     }
 
     /** 解析失败降级：返回 {@code null} 并告警，消息本身不丢。 */

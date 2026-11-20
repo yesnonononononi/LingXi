@@ -1,5 +1,6 @@
 package com.summit.dp.session.application.service;
 
+import com.summit.core.agent.Image;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.session.application.convert.SessionMessageViewAssembler;
 import com.summit.dp.session.domain.model.SessionMessage;
@@ -87,9 +88,19 @@ public class SessionMessageQueryService {
         return vo != null && SessionMessageType.TOOL.name().equals(vo.getType());
     }
 
-    public Result<SessionMessageVO> findByMessageId(Long messageId) {
-        SessionMessage sessionMessage = sessionMessageRepositoryImpl.findById(messageId).orElse(null);
-        return Result.success(sessionMessage == null ? null :viewAssembler.toVO(sessionMessage));
+    /**
+     * 按 id 读一条用户消息：视图（校验归属用）与随消息保存的图片一并返回。
+     *
+     * <p>一次读库而不是两次：含图正文是 CLOB，重发为了校验再读一遍等于把几 MB 读两遍。</p>
+     */
+    public Result<UserMessageRead> findUserMessage(Long messageId) {
+        SessionMessage stored = sessionMessageRepositoryImpl.findById(messageId).orElse(null);
+        return Result.success(stored == null ? null
+                : new UserMessageRead(viewAssembler.toVO(stored), viewAssembler.toUserImages(stored)));
+    }
+
+    /** 用户消息读取结果：视图 + 图片。 */
+    public record UserMessageRead(SessionMessageVO message, List<Image> images) {
     }
 
     /** 查询结果：本页消息 VO 列表 + 命中工具调用的行数。 */

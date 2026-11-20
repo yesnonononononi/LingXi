@@ -449,8 +449,8 @@ class ExecutionCleanupTest {
                 .set(ExecutionPO::getSnapshotFile, fileId));
         SessionMessageQueryService messages = mock(SessionMessageQueryService.class);
         ChatTurnService chatTurns = mock(ChatTurnService.class);
-        when(messages.findByMessageId(30L)).thenReturn(Result.success(SessionMessageVO.builder()
-                .id(30L).turnId(20L).sessionId(10L).type("USER").build()));
+        when(messages.findUserMessage(30L)).thenReturn(Result.success(new SessionMessageQueryService.UserMessageRead(
+                SessionMessageVO.builder().id(30L).turnId(20L).sessionId(10L).type("USER").build(), List.of())));
         when(chatTurns.findByIds(List.of(20L))).thenReturn(Map.of(20L,
                 ChatTurn.builder().id(20L).sessionId(10L).executionId(100L).build()));
         // 消费者侧只认「执行」对象：仓储按库内标识流式读文件，重发不再接触整段 JSON 字符串。

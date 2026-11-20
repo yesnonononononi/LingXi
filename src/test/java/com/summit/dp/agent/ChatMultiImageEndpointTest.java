@@ -52,6 +52,19 @@ class ChatMultiImageEndpointTest {
     }
 
     @Test
+    void aSingleDataUrlSurvivesBindingInsteadOfBeingSplitAtItsComma() throws Exception {
+        when(service.acceptCommand(any())).thenReturn(Result.success(ChatAcceptanceVO.builder().sessionId(42L).turnId(43L).build()));
+        String dataUrl = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==";
+        mvc.perform(multipart("/a/completion/commands").param("input", "只有一张图")
+                .param("sessionId", "42").param("imageUrl", dataUrl))
+                .andExpect(status().isOk());
+        ArgumentCaptor<ChatCommand> command = ArgumentCaptor.forClass(ChatCommand.class);
+        verify(service).acceptCommand(command.capture());
+        // 单值参数若走 List 绑定，Spring 会把它当字符串按逗号切，Data URL 必被腰斩。
+        assertEquals(List.of(dataUrl), command.getValue().imageUrl());
+    }
+
+    @Test
     void exposesTheDomainLimitWithoutDuplicatingItsValue() throws Exception {
         mvc.perform(get("/a/completion/limits"))
                 .andExpect(status().isOk())

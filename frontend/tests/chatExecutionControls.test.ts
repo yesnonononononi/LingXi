@@ -56,15 +56,17 @@ test('暂停识别业务失败，恢复长请求显式关闭默认超时', async
   assert.deepEqual(post.mock.calls.at(-1)!.arguments[2], { timeout: 0 });
 });
 
-test('历史重发表单带服务端消息 ID 与原图片，雪花 ID 不转 Number', async t => {
+test('历史重发表单带服务端消息 ID，且不再回传图片字节', async t => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ code: 1, data: receipt() }));
   await AgentAPI.resendCommand({ input: '改写问题', messageId: original.serverMessageId!, sessionId: '500',
-    modelId: '9007199254740995', workspaceId: 0, agentId: 0, workDir: '', requirePlan: false, imageUrl: original.imageUrls });
+    modelId: '9007199254740995', workspaceId: 0, agentId: 0, workDir: '', requirePlan: false });
   assert.match(String(fetch.mock.calls[0]!.arguments[0]), /\/a\/completion\/resend$/);
   const body = fetch.mock.calls[0]!.arguments[1]!.body as FormData;
   assert.equal(body.get('messageId'), '9007199254740993');
   assert.equal(body.get('modelId'), '9007199254740995');
-  assert.deepEqual(body.getAll('imageUrl'), original.imageUrls);
+  // 图片由后端按 messageId 从原提问里取；客户端再传 Data URL 就是重复上传几 MB 字节。
+  assert.deepEqual(body.getAll('imageUrl'), []);
+  assert.deepEqual(body.getAll('image'), []);
 });
 
 test('视图补入真实消息 ID，更新已有乐观气泡而不把展示 ID 当服务端 ID', () => {
@@ -290,7 +292,8 @@ test('受理成功后才按回执作废原轮次及后续轮次，保留已经�
   const command = resend.mock.calls[0]!.arguments[0];
   assert.equal(command.messageId, original.serverMessageId);
   assert.equal(command.input, '改写后的问题');
-  assert.deepEqual(command.imageUrl, original.imageUrls);
+  // 原提问里的图片留在服务端：命令不再携带，避免把 Data URL 塞进表单通道。
+  assert.equal(command.imageUrl, undefined);
   assert.deepEqual(f.current.value.messages.map(message => message.turnId), ['103']);
   assert.equal(f.current.value.historyRevision, '2');
   assert.equal(f.controls.editTarget.value, null);

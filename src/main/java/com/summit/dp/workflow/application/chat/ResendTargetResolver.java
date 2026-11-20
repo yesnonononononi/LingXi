@@ -2,6 +2,7 @@ package com.summit.dp.workflow.application.chat;
 
 import com.summit.core.agent.ContextSpec;
 import com.summit.core.agent.Execution;
+import com.summit.core.agent.Image;
 import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.core.runtime.loop.ExecutionRepository;
@@ -42,9 +43,14 @@ public class ResendTargetResolver {
         throwIf(command.input() == null || command.input().isBlank(), "用户输入不能为空");
         throwIf(command.messageId() == null, "消息标识不能为空");
         throwIf(command.sessionId() == null, "会话标识不能为空");
+        // 图片一律复用原提问：请求体再带图片或地址，说明调用方还按「回传字节」的旧契约发，
+        // 静默忽略会让「换了图的重发」变成一个没人报的假成功。
+        throwIf(hasRequestImages(command), "重发沿用原提问的图片，不支持重新上传或指定图片地址");
 
-        SessionMessageVO message = sessionMessageQueryService.findByMessageId(command.messageId()).getData();
-        throwIf(message == null, "消息不存在");
+        SessionMessageQueryService.UserMessageRead read =
+                sessionMessageQueryService.findUserMessage(command.messageId()).getData();
+        throwIf(read == null, "消息不存在");
+        SessionMessageVO message = read.message();
         throwIf(!SessionMessageType.USER.name().equals(message.getType()), "只有用户提问可以重发");
         throwIf(message.getTurnId() == null, "该消息没有归属轮次，无法重发");
 
@@ -55,7 +61,12 @@ public class ResendTargetResolver {
         throwIf(turn.getParentTurnId() != null, "子代理轮次不支持重发");
         throwIf(turn.getExecutionId() == null, "该轮次没有关联执行，无法重发");
 
-        return resolveTarget(turn);
+        return resolveTarget(turn, read.images());
+    }
+
+    private static boolean hasRequestImages(ChatCommand command) {
+        return command.imageFile() != null && !command.imageFile().isEmpty()
+                || command.imageUrl() != null && !command.imageUrl().isEmpty();
     }
 
     /**
@@ -71,7 +82,7 @@ public class ResendTargetResolver {
      * <p>同一份快照里的系统提示词与记忆段一并取出：重发若不照搬这两段，就会按「现在」
      * 重建记忆段，旧历史里的动态上下文块被判定为已改写，前缀缓存整段作废。</p>
      */
-    private ResendTarget resolveTarget(ChatTurn turn) {
+    private ResendTarget resolveTarget(ChatTurn turn, List<Image> images) {
         Execution execution = executionRepository.findById(String.valueOf(turn.getExecutionId())).orElse(null);
         throwIf(execution == null, "执行快照不存在，无法重发");
         ContextSpec spec = execution.getAgentRequest() == null
@@ -79,7 +90,8 @@ public class ResendTargetResolver {
                 : execution.getAgentRequest().getContextSpec();
         throwIf(spec == null, "执行快照缺少上下文规格，无法重发");
         return new ResendTarget(turn.getId(), baselineBeforeQuestion(spec.getContext()),
-                new ResendSnapshot(spec.getSystemPrompt(), spec.getMemory()));
+                new ResendSnapshot(spec.getSystemPrompt(), spec.getMemory()),
+                images == null ? List.of() : images);
     }
 
     /** 截到目标轮次自己的提问之前；切片必须复制，否则会一直持有整段快照。 */
@@ -98,12 +110,14 @@ public class ResendTargetResolver {
     }
 
     /**
-     * 重发目标：要作废并重跑的那一轮、它之前的上下文，以及当时的上下文规格。
+     * 重发目标：要作废并重跑的那一轮、它之前的上下文、当时的上下文规格，以及原提问的图片。
      *
      * @param turnId         目标轮次
      * @param baseline       目标轮次提问之前的消息，新提问接在它之后
      * @param resendSnapshot 目标轮次当时的系统提示词与记忆段
+     * @param images         原提问随消息保存的图片；空列表表示这条提问本来就没有图
      */
-    public record ResendTarget(Long turnId, List<Message> baseline, ResendSnapshot resendSnapshot) {
+    public record ResendTarget(Long turnId, List<Message> baseline, ResendSnapshot resendSnapshot,
+                               List<Image> images) {
     }
 }

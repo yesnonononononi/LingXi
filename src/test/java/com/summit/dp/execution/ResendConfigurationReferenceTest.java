@@ -112,8 +112,8 @@ class ResendConfigurationReferenceTest {
     private ResendTargetResolver resolverOver(ExecutionMapper rows, Path dataDir) {
         SessionMessageQueryService messages = mock(SessionMessageQueryService.class);
         ChatTurnService turns = mock(ChatTurnService.class);
-        when(messages.findByMessageId(30L)).thenReturn(Result.success(SessionMessageVO.builder()
-                .id(30L).turnId(20L).sessionId(10L).type("USER").build()));
+        when(messages.findUserMessage(30L)).thenReturn(Result.success(new SessionMessageQueryService.UserMessageRead(
+                SessionMessageVO.builder().id(30L).turnId(20L).sessionId(10L).type("USER").build(), List.of())));
         when(turns.findByIds(List.of(20L))).thenReturn(Map.of(20L,
                 ChatTurn.builder().id(20L).sessionId(10L).executionId(100L).build()));
         return new ResendTargetResolver(messages, turns, runtimeOver(rows, dataDir));

@@ -14,6 +14,7 @@ import com.summit.dp.workflow.application.pending.PendingTaskUpdate;
 import com.summit.dp.workflow.application.input.ResumeSupplementService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -45,16 +46,15 @@ public class ChatController {
 
     @Operation(summary = "文本交流")
     @PostMapping(value = "/completion", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public Result<String> chat(
-            @ModelAttribute ChatRequest chatRequest
-            ){
-        return chatService.chat(command(chatRequest));
+    public Result<String> chat(@ModelAttribute ChatRequest chatRequest, HttpServletRequest request) {
+        return chatService.chat(command(chatRequest, imageAddresses(request)));
     }
 
     @Operation(summary = "受理聊天请求或加入待发送队列")
     @PostMapping(value = "/completion/commands", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public Result<ChatAcceptanceVO> acceptCommand(@ModelAttribute ChatRequest chatRequest) {
-        return chatService.acceptCommand(command(chatRequest));
+    public Result<ChatAcceptanceVO> acceptCommand(@ModelAttribute ChatRequest chatRequest,
+                                                  HttpServletRequest request) {
+        return chatService.acceptCommand(command(chatRequest, imageAddresses(request)));
     }
 
     @GetMapping("/completion/{sessionId}/pending")
@@ -143,8 +143,8 @@ public class ChatController {
      */
     @Operation(summary = "编辑历史提问后重发（同步受理）")
     @PostMapping(value = "/completion/resend", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public Result<ChatAcceptanceVO> resend(@ModelAttribute ChatRequest chatRequest) {
-        return chatService.resend(command(chatRequest));
+    public Result<ChatAcceptanceVO> resend(@ModelAttribute ChatRequest chatRequest, HttpServletRequest request) {
+        return chatService.resend(command(chatRequest, imageAddresses(request)));
     }
 
     /**
@@ -194,14 +194,27 @@ public class ChatController {
     }
 
     /** 请求 → 命令：计划能力是否下发由请求显式声明，后端不再按会话状态推断。团队按会话绑定取值。 */
-    private static ChatCommand command(ChatRequest request) {
+    private static ChatCommand command(ChatRequest request, List<String> imageUrls) {
         return new ChatCommand(request.input(), request.sessionId(),
                 request.modelId(),
                 request.workspaceId(),
                 request.messageId(),
                 request.agentId(),
                 Objects.requireNonNullElse(request.requirePlan(), false),
-                request.image(), request.imageUrl()
+                request.image(), imageUrls
         );
+    }
+
+    /**
+     * 图片地址按原始参数值读，不走 {@code List<String>} 绑定。
+     *
+     * <p>『单个值』的参数在绑定阶段会被 Spring 当成一个字符串再转成列表，而字符串转集合是
+     * <b>按逗号切</b> 的 —— Data URL 的 `data:image/png;base64,xxx` 会被切成
+     * `data:image/png;base64` 和正文两段，前者既不是合法 Data URL 也不是可用地址。
+     * {@code getParameterValues} 拿到的是原样的多值数组，不做任何格式推断。</p>
+     */
+    private static List<String> imageAddresses(HttpServletRequest request) {
+        String[] values = request.getParameterValues("imageUrl");
+        return values == null || values.length == 0 ? List.of() : List.of(values);
     }
 }

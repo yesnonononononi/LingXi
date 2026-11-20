@@ -145,22 +145,25 @@ public class RequestPreparer {
     }
 
     /**
-     * 重发准备：与 {@link #prepare} 同一条解析链路，只是模型上下文由调用方给定。
+     * 重发准备：与 {@link #prepare} 同一条解析链路，只是模型上下文与图片由重发目标给定。
      *
      * <p>重发要复现「目标轮次当时看到的上下文」，而会话当前上下文里还带着即将被回滚掉的尾部。
      * 会话必须已存在 —— 重发是对一条历史提问的重做，不建会话。</p>
      *
+     * <p><b>图片也来自目标消息</b>：原图随用户消息存在库里，重发不再让客户端把几 MB 的
+     * Data URL 重新传一遍。这里拒绝「没有图片快照」的调用，绝不回落到解析请求体 ——
+     * 回落就意味着一次静默的换图。</p>
+     *
      * <p><b>系统提示词与记忆段也来自那一刻的快照</b>：这两段逐字进前缀缓存，若按「现在」重建，
      * 旧历史里的动态上下文块与新的记忆段对不上，缓存从该点整段作废 —— 那正是「重发一次、
      * 上下文全价重算」的来源。代价是重发期间改过的 Agent 人设不生效，这与「复现当时」一致。</p>
-     *
-     * @param baseline 目标轮次之前的历史上下文（由执行快照截断得到），新提问接在它之后
-     * @param snapshot 目标轮次当时的系统提示词与记忆段
      */
-    public RuntimeContext prepareForResend(ChatCommand command, List<Message> baseline, ResendSnapshot snapshot) {
+    public RuntimeContext prepareForResend(ChatCommand command, ResendTargetResolver.ResendTarget target) {
         throwIf(command == null || command.sessionId() == null, "重发必须指定会话");
-        throwIf(snapshot == null, "重发缺少目标轮次的上下文快照");
-        return resolve(command, baseline, null, snapshot);
+        throwIf(target == null, "重发缺少目标轮次");
+        throwIf(target.resendSnapshot() == null, "重发缺少目标轮次的上下文快照");
+        throwIf(target.images() == null, "重发缺少原提问的图片快照");
+        return resolve(command, target.baseline(), target.images(), target.resendSnapshot());
     }
 
     private RuntimeContext resolve(ChatCommand command, List<Message> baseline, List<Image> images,

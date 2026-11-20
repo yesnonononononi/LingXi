@@ -113,7 +113,8 @@ export function useChatExecutionControls(options: Options) {
     const command = options.buildCommand(draft.value);
     command.sessionId = session.id;
     command.messageId = target.serverMessageId;
-    command.imageUrl = target.imageUrls ? [...target.imageUrls] : target.imageUrl ? [target.imageUrl] : [];
+    // 不带图片：重发沿用原提问随消息保存的原图，后端按 messageId 自己取，
+    // 客户端不再回传几 MB 的 Data URL（历史缺陷：单张图会被表单绑定按逗号切碎）。
     resending.value = true;
     error.value = '';
     controller = new AbortController();
