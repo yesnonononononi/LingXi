@@ -10,7 +10,8 @@
  * <p><b>为什么只剩一行总数</b>：副标题解释的是「这张图是什么」，而图就在下面——
  * 标题旁边写着「Token 用量」、格子上写着日期、图例写着少/多，再补一句「今年每天的 Token
  * 用量，按本机时区切天」只是把用户已经看见的东西读一遍。加载态也不再单独占一行，
- * 它和总数说明的是同一件事：数字还没到。</p>
+ * 它和总数说明的是同一件事：数字还没到。这一行还能整体关掉（{@code showSummary}）：
+ * 设置卡片上方已有「累计用量」，同一屏报两次总量只会让用户挑一个信。</p>
  *
  * <p><b>为什么聚合粒度是纯前端切换</b>：三档读的是同一份每日数据。多开一个接口参数，
  * 就会多出「图上是每周、数字是每天」这种自相矛盾的时机；一年最多 366 条，
@@ -41,10 +42,18 @@ const props = withDefaults(defineProps<{
   errorMsg?: string;
   /** 紧凑版式：窄容器。 */
   compact?: boolean;
+  /**
+   * 是否在网格上方显示「今年共 X Token」那行。
+   *
+   * <p>设置里的卡片上方已经有一条「累计用量」，同一块区域报两次总量，用户就得挑一个信——
+   * 所以那里传 false，只留卡片标题。独立页面没有别的总量，保持默认 true。</p>
+   */
+  showSummary?: boolean;
 }>(), {
   loading: false,
   errorMsg: '',
   compact: false,
+  showSummary: true,
 });
 
 const {locale} = useI18n();
@@ -97,11 +106,15 @@ const summaryText = computed(() => {
   >
     <div :class="compact ? 'min-w-0' : 'min-w-0 flex-1'">
       <div class="mb-2 flex items-center justify-between gap-3">
-        <p class="min-w-0 truncate text-xs font-medium text-lx-primary" data-role="activity-summary">
+        <p
+          v-if="showSummary"
+          class="min-w-0 truncate text-xs font-medium text-lx-primary"
+          data-role="activity-summary"
+        >
           {{ summaryText }}
         </p>
         <div
-          class="flex shrink-0 items-center gap-0.5 rounded-lg border border-lx-border-subtle p-0.5"
+          class="ml-auto flex shrink-0 items-center gap-0.5 rounded-lg border border-lx-border-subtle p-0.5"
           role="group"
           :aria-label="t('activity.granularityLabel')"
           data-role="activity-granularity"

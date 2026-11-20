@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {SETTINGS_TABS, normalizeSettingsTab} from '../src/utils/enum';
+import {messages} from '../src/i18n/messages';
 
 const read = (rel: string): string =>
   readFileSync(resolve(process.cwd(), rel), 'utf8');
@@ -63,6 +64,7 @@ test('PT-5 没有年份导航：窗口固定今年，不该留一个只有唯一
   // 口径唯一 ⇒ 也不需要「口径切换/口径标签」。留着它就是给下一个人一个「这里能换口径」的错觉。
   assert.doesNotMatch(panel, /metricUserMessage|ActivityMetric/);
 });
+
 test('PT-6 聚合档位：阈值必须跟着当前档位取值走，切换档位不许新增请求', () => {
   const panel = stripComments(read('src/components/stats/ActivityHeatmapPanel.vue'));
 
@@ -77,4 +79,19 @@ test('PT-6 聚合档位：阈值必须跟着当前档位取值走，切换档位
   assert.doesNotMatch(panel, /fetchSeries\(|granularity[^\n]*reload\(/,
     '切换档位不得触发取数：同一份数据的不同读法不该走网络');
   assert.match(panel, /data-role="activity-granularity"/, '分段控件必须带稳定的 data-role，视觉基线与测试都要用它定位');
+});
+
+test('PT-7 设置卡片的标题改叫「Token 活动」，且不重复报总数', () => {
+  // 卡片标题：用户的原话是「这两行字改成 token活动」——标题留着，下面那行总数删掉。
+  assert.equal(messages['zh-CN'].settings.profile.activityTitle, 'Token 活动');
+  assert.equal(messages['en-US'].settings.profile.activityTitle, 'Token activity');
+
+  const profile = stripComments(read('src/views/settings/tabs/ProfileTab.vue'));
+  assert.match(profile, /:show-summary="false"/,
+    '设置卡片上方已有「累计用量」条，面板再报一次总量等于让用户挑一个信');
+
+  // 开关必须真的存在，不能只传了个没人读的 prop。
+  const panel = stripComments(read('src/components/stats/ActivityHeatmapPanel.vue'));
+  assert.match(panel, /v-if="showSummary"[\s\S]{0,200}?data-role="activity-summary"/,
+    '面板必须在 showSummary 为 false 时整行不渲染，而不是渲染空串');
 });

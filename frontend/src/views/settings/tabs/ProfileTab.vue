@@ -48,6 +48,7 @@ const {summary, loading: usageLoading, errorMsg: usageError} = useTokenUsageSumm
         :series="series"
         :loading="loading"
         :error-msg="errorMsg"
+        :show-summary="false"
         compact
       />
     </section>

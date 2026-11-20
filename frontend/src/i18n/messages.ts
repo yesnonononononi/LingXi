@@ -1195,7 +1195,7 @@ export const messages: MessageSchema = {
         longestStreak: '最长连续天数',
         currentStreak: '当前连续天数',
         loadFailed: '累计用量读取失败',
-        activityTitle: '使用热力图',
+        activityTitle: 'Token 活动',
       },
       compaction: {
         title: '其它模型配置',
@@ -2919,7 +2919,7 @@ export const messages: MessageSchema = {
         longestStreak: 'Longest streak',
         currentStreak: 'Current streak',
         loadFailed: 'Failed to read cumulative usage',
-        activityTitle: 'Activity heatmap',
+        activityTitle: 'Token activity',
       },
       compaction: {
         title: 'Other models',
