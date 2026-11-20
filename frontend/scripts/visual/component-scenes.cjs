@@ -264,6 +264,8 @@ const SCENES = [
   { key: 'agents-tab-row', label: 'AgentsTab 行', targets: ['atRow', 'atName', 'atDesc'], prep: [], settleMs: 120 },
   { key: 'subagent-panel', label: 'SubAgentSidePanel', targets: ['sapShell', 'sapTitle'], prep: [], settleMs: 120 },
   { key: 'team-modal-row', label: 'TeamModal 成员行', targets: ['tmRow', 'tmName'], prep: [], settleMs: 120 },
+  // 活动热力图：只采容器图。五档色阶是 fill-lx-heat-*，像素差异一旦出现就是令牌坏了。
+  { key: 'heatmap', label: 'ActivityHeatmap 网格 + 图例', targets: [], prep: [], settleMs: 120 },
 ];
 
 /**
@@ -287,6 +289,9 @@ import SettingsModal from '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/vie
 import AgentsTab from '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/views/settings/tabs/AgentsTab.vue'))}';
 import SubAgentSidePanel from '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/components/chat/SubAgentSidePanel.vue'))}';
 import TeamModal from '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/components/chat/TeamModal.vue'))}';
+import HeatmapGrid from '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/components/stats/HeatmapGrid.vue'))}';
+import HeatmapLegend from '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/components/stats/HeatmapLegend.vue'))}';
+import {buildDayCountIndex, buildHeatmapLayout, resolveHeatmapThresholds} from '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/utils/activityHeatmap.ts'))}';
 import http from '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/services/interceptor.ts'))}';
 import { useTheme } from '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/composables/useTheme.ts'))}';
 import '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/style.css'))}';
@@ -378,6 +383,23 @@ const sapItems=[
   {id:'sub-1',agentName:'子代理甲',task:'整理灰阶清单',status:'completed'},
   {id:'sub-2',agentName:'子代理乙',task:'复核令牌映射',status:'running'},
 ];
+/**
+ * 活动热力图场景数据。
+ *
+ * <p>用真实的纯函数排周历，不用手搓坐标：场景要照的是「这些令牌类生成的像素」，
+ * 而不是把日期逻辑复制一份到场景里（那样场景能过、页面照样错）。数据固定成
+ * 稀疏 + 密集混合，确保五档色阶都会出现在同一张图上。</p>
+ */
+const hmLayout=buildHeatmapLayout(2025);
+const hmDays=[
+  {day:'2025-01-06',count:1},{day:'2025-01-13',count:2},{day:'2025-02-03',count:3},
+  {day:'2025-02-18',count:5},{day:'2025-03-04',count:7},{day:'2025-03-19',count:11},
+  {day:'2025-04-01',count:2},{day:'2025-04-22',count:4},{day:'2025-05-08',count:9},
+  {day:'2025-06-11',count:6},{day:'2025-07-15',count:13},{day:'2025-08-05',count:3},
+  {day:'2025-09-09',count:8},{day:'2025-10-14',count:1},{day:'2025-11-25',count:4},
+];
+const hmCounts=buildDayCountIndex(hmDays);
+const hmThresholds=resolveHeatmapThresholds(hmDays.map(entry=>entry.count));
 window.setDark=value=>{dark.value=value;setTheme(value?'dark':'light');const el=document.documentElement;el.classList.toggle('dark',value);el.classList.toggle('light',!value);el.setAttribute('data-theme',value?'dark':'light');document.body.style.background=value?'#18181b':'#ffffff';};
 window.openDropdown=()=>{const trigger=document.querySelector('[data-scene="dropdown"] button');if(trigger&&trigger.getAttribute('aria-expanded')!=='true')trigger.click();};
 window.showCustomInput=()=>{};
@@ -434,6 +456,16 @@ window.focusCustomInput=()=>{const input=document.querySelector('[data-scene="ch
     </section>
     <section v-if="show('team-modal-row')" data-scene="team-modal-row" style="position:relative;transform:translateZ(0);width:768px;height:620px;overflow:hidden;border:1px solid #8884">
       <TeamModal :is-open="teamOpen" :is-dark="dark" :models="[]" :teleport="false" />
+    </section>
+    <section v-if="show('heatmap')" data-scene="heatmap" style="width:760px;padding:10px 8px">
+      <div style="padding:12px;border:1px solid #8884;border-radius:12px" class="bg-lx-surface">
+        <p class="text-lx-primary" style="margin:0 0 6px;font-size:13px">过去一年共 84 次活动</p>
+        <p class="text-lx-faint" style="margin:0 0 10px;font-size:11px">按本地时区切天统计你的提问次数 · UTC+8</p>
+        <HeatmapGrid :layout="hmLayout" :day-counts="hmCounts" :thresholds="hmThresholds" />
+        <div style="margin-top:10px;display:flex;justify-content:flex-end">
+          <HeatmapLegend />
+        </div>
+      </div>
     </section>
   </main>
 </template>
