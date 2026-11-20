@@ -265,8 +265,10 @@ const SCENES = [
   { key: 'subagent-panel', label: 'SubAgentSidePanel', targets: ['sapShell', 'sapTitle'], prep: [], settleMs: 120 },
   { key: 'team-modal-row', label: 'TeamModal 成员行', targets: ['tmRow', 'tmName'], prep: [], settleMs: 120 },
   // 活动热力图：只采容器图。五档色阶是 fill-lx-heat-*，像素差异一旦出现就是令牌坏了。
+  // 两个场景都直接用 ActivityHeatmapPanel：摘要/副标题/网格/图例全在组件里，
+  // 场景再手写一遍文案就等于同时维护两份拷贝（文案改一处，基线里还是旧的）。
   { key: 'heatmap', label: 'ActivityHeatmap 网格 + 图例', targets: [], prep: [], settleMs: 120 },
-  // 紧凑版面板（设置「用户资料」tab 里的那张）：额外覆盖横排年份导航与「打开完整页面」入口。
+  // 紧凑版面板（设置「用户资料」tab 里的那张）：只差一个 compact。
   // 面板不自己取数，所以这里喂固定数据即可，不必等后端。
   { key: 'heatmap-panel', label: 'ActivityHeatmapPanel 紧凑版', targets: [], prep: [], settleMs: 120 },
   // 累计用量条（设置「用户资料」tab 顶部那一条）：只采容器图。
@@ -295,11 +297,8 @@ import SettingsModal from '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/vie
 import AgentsTab from '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/views/settings/tabs/AgentsTab.vue'))}';
 import SubAgentSidePanel from '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/components/chat/SubAgentSidePanel.vue'))}';
 import TeamModal from '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/components/chat/TeamModal.vue'))}';
-import HeatmapGrid from '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/components/stats/HeatmapGrid.vue'))}';
-import HeatmapLegend from '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/components/stats/HeatmapLegend.vue'))}';
 import ActivityHeatmapPanel from '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/components/stats/ActivityHeatmapPanel.vue'))}';
 import TokenUsageBar from '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/components/stats/TokenUsageBar.vue'))}';
-import {buildDayCountIndex, buildHeatmapLayout, resolveHeatmapThresholds} from '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/utils/activityHeatmap.ts'))}';
 import http from '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/services/interceptor.ts'))}';
 import { useTheme } from '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/composables/useTheme.ts'))}';
 import '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/style.css'))}';
@@ -396,26 +395,23 @@ const sapItems=[
  *
  * <p>用真实的纯函数排周历，不用手搓坐标：场景要照的是「这些令牌类生成的像素」，
  * 而不是把日期逻辑复制一份到场景里（那样场景能过、页面照样错）。数据固定成
- * 稀疏 + 密集混合，确保五档色阶都会出现在同一张图上。</p>
+ * 稀疏 + 密集混合，且横跨 Token 的五个量级（十万 / 百万 / 千万），
+ * 确保五档色阶都会出现在同一张图上。</p>
  */
-const hmLayout=buildHeatmapLayout(2025);
 const hmDays=[
-  {day:'2025-01-06',count:1},{day:'2025-01-13',count:2},{day:'2025-02-03',count:3},
-  {day:'2025-02-18',count:5},{day:'2025-03-04',count:7},{day:'2025-03-19',count:11},
-  {day:'2025-04-01',count:2},{day:'2025-04-22',count:4},{day:'2025-05-08',count:9},
-  {day:'2025-06-11',count:6},{day:'2025-07-15',count:13},{day:'2025-08-05',count:3},
-  {day:'2025-09-09',count:8},{day:'2025-10-14',count:1},{day:'2025-11-25',count:4},
+  {day:'2025-01-06',tokens:180000},{day:'2025-01-13',tokens:460000},{day:'2025-02-03',tokens:920000},
+  {day:'2025-02-18',tokens:1600000},{day:'2025-03-04',tokens:2400000},{day:'2025-03-19',tokens:6200000},
+  {day:'2025-04-01',tokens:240000},{day:'2025-04-22',tokens:130000},{day:'2025-05-08',tokens:3600000},
+  {day:'2025-06-11',tokens:780000},{day:'2025-07-15',tokens:9400000},{day:'2025-08-05',tokens:350000},
+  {day:'2025-09-09',tokens:1100000},{day:'2025-10-14',tokens:90000},{day:'2025-11-25',tokens:5100000},
 ];
-const hmCounts=buildDayCountIndex(hmDays);
-const hmThresholds=resolveHeatmapThresholds(hmDays.map(entry=>entry.count));
 /**
  * 面板场景的固定数据：直接给 VO，不经过 store。
  *
- * <p>给的是「一年的完整口径」（total/maxCount/tz 都要有），因为面板会把总量、时区、
- * 分档一起画出来——只给 days 就等于让总次数显示 0，那张图照下来是错的。</p>
+ * <p>给的是「一个完整窗口」（year / totalTokens / maxDailyTokens 都要有），因为面板会把
+ * 合计、分档一起画出来——只给 days 就等于让合计显示 0，那张图照下来是错的。</p>
  */
-const hmActivity={year:2025,metric:'user_message',tzOffsetMinutes:480,total:84,maxCount:13,days:hmDays};
-const hmYears=[2025,2024,2023];
+const hmSeries={year:2025,totalTokens:32550000,maxDailyTokens:9400000,days:hmDays};
 /**
  * 累计用量条场景的固定数据：直接给 VO。
  *
@@ -483,17 +479,12 @@ window.focusCustomInput=()=>{const input=document.querySelector('[data-scene="ch
     </section>
     <section v-if="show('heatmap')" data-scene="heatmap" style="width:760px;padding:10px 8px">
       <div style="padding:12px;border:1px solid #8884;border-radius:12px" class="bg-lx-surface">
-        <p class="text-lx-primary" style="margin:0 0 6px;font-size:13px">过去一年共 84 次活动</p>
-        <p class="text-lx-faint" style="margin:0 0 10px;font-size:11px">按本地时区切天统计你的提问次数 · UTC+8</p>
-        <HeatmapGrid :layout="hmLayout" :day-counts="hmCounts" :thresholds="hmThresholds" />
-        <div style="margin-top:10px;display:flex;justify-content:flex-end">
-          <HeatmapLegend />
-        </div>
+        <ActivityHeatmapPanel :series="hmSeries" />
       </div>
     </section>
     <section v-if="show('heatmap-panel')" data-scene="heatmap-panel" style="width:700px;padding:10px 8px">
       <div style="padding:12px;border:1px solid #8884;border-radius:12px" class="bg-lx-surface">
-        <ActivityHeatmapPanel :activity="hmActivity" :year="2025" :years="hmYears" compact />
+        <ActivityHeatmapPanel :series="hmSeries" compact />
       </div>
     </section>
     <!-- 累计用量条：只采容器图。五个格子靠 flex-1 均分，宽度一变就会换行，
