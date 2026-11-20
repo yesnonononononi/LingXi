@@ -1188,6 +1188,13 @@ export const messages: MessageSchema = {
       },
       profile: {
         title: '用户资料',
+        usageTitle: '累计用量',
+        totalTokens: '累计 Token 数',
+        peakTokens: 'Token 使用峰值',
+        longestTask: '最长任务用时',
+        longestStreak: '最长连续天数',
+        currentStreak: '当前连续天数',
+        loadFailed: '累计用量读取失败',
         activityTitle: '使用热力图',
       },
       compaction: {
@@ -2901,6 +2908,13 @@ export const messages: MessageSchema = {
       },
       profile: {
         title: 'Profile',
+        usageTitle: 'Cumulative usage',
+        totalTokens: 'Total tokens',
+        peakTokens: 'Peak tokens',
+        longestTask: 'Longest task',
+        longestStreak: 'Longest streak',
+        currentStreak: 'Current streak',
+        loadFailed: 'Failed to read cumulative usage',
         activityTitle: 'Activity heatmap',
       },
       compaction: {
