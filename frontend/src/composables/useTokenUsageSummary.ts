@@ -1,7 +1,7 @@
 /**
  * 累计 Token 用量的组合式状态：取数 + 加载/失败态。
  *
- * <p><b>为什么单独成 composable 而不是写在 tab 里</b>：与 {@link useActivityYear} 同一个理由 ——
+ * <p><b>为什么单独成 composable 而不是写在 tab 里</b>：与 {@link useDailyTokenUsage} 同一个理由 ——
  * 「用户资料」tab 目前是唯一入口，但一旦欢迎页或独立统计页也要展示同一条读数，
  * 写在 tab 里的取数逻辑就变成「只改一处」的例外。这里只做状态编排，
  * 格式化仍然只发生在 {@link formatCompactCount} 这些纯函数里。</p>

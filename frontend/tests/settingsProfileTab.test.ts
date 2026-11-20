@@ -34,29 +34,32 @@ test('PT-2 设置弹窗为 profile 渲染 ProfileTab，并提供了导航按钮'
   assert.match(modal, /<ProfileTab[\s\S]*?activeTab === 'profile'/, 'ProfileTab 必须挂在 activeTab === profile 上');
 });
 
-test('PT-3 两个入口都经 useActivityYear 取数，不得各自复制取数/派生逻辑', () => {
+test('PT-3 两个入口都经 useDailyTokenUsage 取数，不得各自复制取数/派生逻辑', () => {
   const profile = stripComments(read('src/views/settings/tabs/ProfileTab.vue'));
   const page = stripComments(read('src/views/stats/ActivityView.vue'));
 
   for (const [name, source] of [['ProfileTab', profile], ['ActivityView', page]] as const) {
-    assert.match(source, /useActivityYear\(/, `${name} 必须复用 useActivityYear`);
-    assert.doesNotMatch(source, /fetchYear\(/, `${name} 不得直接调 store.fetchYear`);
-    assert.doesNotMatch(source, /buildHeatmapLayout|buildDayCountIndex|resolveHeatmapThresholds/,
+    assert.match(source, /useDailyTokenUsage\(/, `${name} 必须复用 useDailyTokenUsage`);
+    assert.doesNotMatch(source, /fetchSeries\(/, `${name} 不得直接调 store.fetchSeries`);
+    assert.doesNotMatch(source, /buildHeatmapLayout|buildDayUsageIndex|resolveHeatmapThresholds/,
       `${name} 不得自己算日期排布/分档——那是纯函数层与 composable 的职责`);
   }
 });
 
 test('PT-4 面板组件只呈现、不取数：视觉基线才能喂固定数据不等网络', () => {
   const panel = stripComments(read('src/components/stats/ActivityHeatmapPanel.vue'));
-  assert.doesNotMatch(panel, /useActivityStatsStore|fetchYear|ActivityStatsAPI/,
+  assert.doesNotMatch(panel, /useDailyTokenUsageStore|fetchSeries|DailyTokenUsageAPI/,
     '面板一旦自己取数，基线场景就得等网络，截图会飘');
   assert.match(panel, /data-role="activity-heatmap-panel"/);
 });
 
-test('PT-5 年份导航支持横排：紧凑版式没有竖排导航那 60px 宽度', () => {
-  const nav = stripComments(read('src/components/stats/HeatmapYearNav.vue'));
-  assert.match(nav, /orientation/, '缺少 orientation 会让设置 tab 里的导航白吃一列宽度');
-  assert.match(nav, /'horizontal'/);
+test('PT-5 没有年份导航：窗口固定今年，不该留一个只有唯一取值的控件', () => {
+  assert.throws(() => read('src/components/stats/HeatmapYearNav.vue'),
+    '年份导航组件应当已删除：没有可选年份时它只是个占位的按钮组');
+
   const panel = stripComments(read('src/components/stats/ActivityHeatmapPanel.vue'));
-  assert.match(panel, /orientation="horizontal"/, '紧凑版式必须显式要求横排');
+  assert.doesNotMatch(panel, /HeatmapYearNav|select-year|:years=/, '面板不得再接收年份列表或抛出选年事件');
+
+  // 口径唯一 ⇒ 也不需要「口径切换/口径标签」。留着它就是给下一个人一个「这里能换口径」的错觉。
+  assert.doesNotMatch(panel, /metricUserMessage|ActivityMetric/);
 });

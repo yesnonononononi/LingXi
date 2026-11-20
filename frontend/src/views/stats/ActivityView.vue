@@ -2,19 +2,19 @@
 /**
  * 活动热力图页面。
  *
- * <p>职责只有三件：提供页面外壳（标题栏、返回、刷新）、把年份状态交给
- * {@link useActivityYear}、把数据和回调交给 {@link ActivityHeatmapPanel}。
+ * <p>职责只有三件：提供页面外壳（标题栏、返回、刷新）、把取数状态交给
+ * {@link useDailyTokenUsage}、把数据和回调交给 {@link ActivityHeatmapPanel}。
  * 日期排布与分档在纯函数层，取数在 store，版式在面板组件——
  * 这里出现任何一项都说明分层被破坏了。</p>
  */
 
 import {useRouter} from 'vue-router';
 import {t} from '../../i18n';
-import {useActivityYear} from '../../composables/useActivityYear';
+import {useDailyTokenUsage} from '../../composables/useDailyTokenUsage';
 import ActivityHeatmapPanel from '../../components/stats/ActivityHeatmapPanel.vue';
 
 const router = useRouter();
-const {years, year, activity, loading, errorMsg, selectYear, reload} = useActivityYear();
+const {series, loading, errorMsg, reload} = useDailyTokenUsage();
 
 const backToChat = (): void => {
   router.push('/');
@@ -45,12 +45,9 @@ const backToChat = (): void => {
     <main class="mx-auto flex max-w-5xl items-start gap-6 px-4 py-6">
       <section class="min-w-0 flex-1 rounded-xl border border-lx-border-subtle bg-lx-surface p-4">
         <ActivityHeatmapPanel
-          :activity="activity"
-          :year="year"
-          :years="years"
+          :series="series"
           :loading="loading"
           :error-msg="errorMsg"
-          @select-year="selectYear"
         />
       </section>
     </main>

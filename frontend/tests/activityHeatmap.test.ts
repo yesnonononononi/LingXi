@@ -1,12 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  buildDayCountIndex,
+  buildDayUsageIndex,
   buildHeatmapLayout,
-  formatTzOffsetLabel,
   resolveHeatmapLevel,
   resolveHeatmapThresholds,
-  resolveTzOffsetMinutes
 } from '../src/utils/activityHeatmap';
 
 const daysInYear = (year: number): number => (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 366 : 365);
@@ -31,7 +29,7 @@ test('HM-1 每个格子列只能是 7 天，且年内的天不重不漏', () => 
   }
 });
 
-test('HM-2 年首年尾补位格标记为「不在年内」，渲染层才能画成无数据而不是 0 次', () => {
+test('HM-2 年首年尾补位格标记为「不在年内」，渲染层才能画成无数据而不是 0 用量', () => {
   const layout = buildHeatmapLayout(2026);
   const all = layout.weeks.flat();
   const padding = all.filter(cell => !cell.inYear);
@@ -72,9 +70,13 @@ test('HM-4 月份标签落在该月 1 日所在列，且相邻标签不重叠', 
 });
 
 test('HM-5 分档：样本不足 30 天退回固定阈值，样本充足时四档严格递增', () => {
-  assert.deepEqual(resolveHeatmapThresholds([1, 2, 3]), [1, 3, 6, 10], '少于 30 天有活动时分位数没有意义，必须用固定兜底');
+  // 兜底阈值按 Token 量级定：原来的 [1,3,6,10] 是「提问次数」量级，
+  // 拿到 Token 口径下会让所有天都落在最浅一档，等于四档配色失效。
+  assert.deepEqual(resolveHeatmapThresholds([1_000, 2_000, 3_000]),
+    [200_000, 1_000_000, 3_000_000, 8_000_000],
+    '少于 30 天有用量时分位数没有意义，必须用固定兜底');
 
-  const spread = Array.from({length: 60}, (_, index) => index + 1);
+  const spread = Array.from({length: 60}, (_, index) => (index + 1) * 100_000);
   const thresholds = resolveHeatmapThresholds(spread);
   assert.equal(thresholds.length, 4);
   for (let index = 1; index < thresholds.length; index += 1) {
@@ -82,45 +84,30 @@ test('HM-5 分档：样本不足 30 天退回固定阈值，样本充足时四�
       `档位边界必须严格递增，否则四档配色会合并成同一档，实际=${JSON.stringify(thresholds)}`);
   }
 
-  const flat = Array.from({length: 60}, () => 5);
+  const flat = Array.from({length: 60}, () => 5_000_000);
   const flatThresholds = resolveHeatmapThresholds(flat);
-  assert.deepEqual(flatThresholds, [5, 6, 7, 8], '数据高度集中时也要强制拉开档次');
+  assert.deepEqual(flatThresholds, [5_000_000, 5_000_001, 5_000_002, 5_000_003],
+    '数据高度集中时也要强制拉开档次');
 });
 
-test('HM-6 次数映射档位：0 次是无活动，超过最高档仍是第 4 档', () => {
-  const thresholds = [1, 3, 6, 10];
+test('HM-6 用量映射档位：0 是无用量，超过最高档仍是第 4 档', () => {
+  const thresholds = [200_000, 1_000_000, 3_000_000, 8_000_000];
   assert.equal(resolveHeatmapLevel(0, thresholds), 0);
   assert.equal(resolveHeatmapLevel(-3, thresholds), 0, '负数是脏数据，不能落进任何有颜色的档');
   assert.equal(resolveHeatmapLevel(1, thresholds), 1);
-  assert.equal(resolveHeatmapLevel(2, thresholds), 2);
-  assert.equal(resolveHeatmapLevel(4, thresholds), 3);
-  assert.equal(resolveHeatmapLevel(7, thresholds), 4);
-  assert.equal(resolveHeatmapLevel(999, thresholds), 4, '超过最高档必须封顶在第 4 档，不能越界取色');
+  assert.equal(resolveHeatmapLevel(200_000, thresholds), 1, '等于边界值算下一档的起点');
+  assert.equal(resolveHeatmapLevel(900_000, thresholds), 2);
+  assert.equal(resolveHeatmapLevel(2_000_000, thresholds), 3);
+  assert.equal(resolveHeatmapLevel(5_000_000, thresholds), 4);
+  assert.equal(resolveHeatmapLevel(999_000_000, thresholds), 4, '超过最高档必须封顶在第 4 档，不能越界取色');
 });
 
-test('HM-7 日期索引：查得到就是次数，查不到必须是 undefined（不能返回 0）', () => {
-  const index = buildDayCountIndex([{day: '2026-03-02', count: 3}, {day: '2026-03-05', count: 1}]);
-  assert.equal(index.get('2026-03-02'), 3);
-  assert.equal(index.get('2026-03-05'), 1);
+test('HM-7 日期索引：查得到就是当天用量，查不到必须是 undefined（不能返回 0）', () => {
+  const index = buildDayUsageIndex([{day: '2026-03-02', tokens: 1_400_000}, {day: '2026-03-05', tokens: 300_000}]);
+  assert.equal(index.get('2026-03-02'), 1_400_000);
+  assert.equal(index.get('2026-03-05'), 300_000);
   assert.equal(index.get('2026-03-03'), undefined,
-    '没有活动的天必须取不到值：返回 0 会让渲染层分不清「没活动」与「不在查询范围」');
-});
-
-test('HM-8 时区偏移符号：getTimezoneOffset 是「UTC 减本地」，传给后端要取反', () => {
-  const east8 = {getTimezoneOffset: () => -480} as unknown as Date;
-  assert.equal(resolveTzOffsetMinutes(east8), 480, '东八区必须传 +480，符号反了会把每天的活动挪到前一天');
-
-  const west5 = {getTimezoneOffset: () => 300} as unknown as Date;
-  assert.equal(resolveTzOffsetMinutes(west5), -300);
-});
-
-test('HM-9 时区标签：西半球不能渲染成 UTC--5，半小时时区要保留小数', () => {
-  assert.equal(formatTzOffsetLabel(480), 'UTC+8');
-  assert.equal(formatTzOffsetLabel(0), 'UTC+0', 'UTC 也要带符号：空字符串会让副标题变成「· 」');
-  assert.equal(formatTzOffsetLabel(-300), 'UTC-5', 'minutes/60 直接拼字符串会得到 UTC--5');
-  assert.equal(formatTzOffsetLabel(330), 'UTC+5.5', '印度等半小时时区丢小数等于把时区标错');
-  assert.equal(formatTzOffsetLabel(-210), 'UTC-3.5');
-  assert.equal(formatTzOffsetLabel(Number.NaN), 'UTC');
+    '没有用量的天必须取不到值：返回 0 会让渲染层分不清「没用」与「不在查询范围」');
 });
 
 function labelToColumn(layout: ReturnType<typeof buildHeatmapLayout>, month: number): number {

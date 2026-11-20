@@ -13,12 +13,13 @@
 import {computed, ref} from 'vue';
 import {t, useI18n} from '../../i18n';
 import {resolveHeatmapLevel} from '../../utils/activityHeatmap';
+import {formatCompactCount} from '../../utils/tokenUsageFormat';
 import type {HeatmapCell, HeatmapLayout} from '../../utils/activityHeatmap';
 
 const props = defineProps<{
   layout: HeatmapLayout;
-  /** 日期 → 次数。缺键即「这天没有活动」，不靠 count === 0 猜。 */
-  dayCounts: ReadonlyMap<string, number>;
+  /** 日期 → 当天 Token 用量。缺键即「这天没有用量」，不靠 value === 0 猜。 */
+  dayUsages: ReadonlyMap<string, number>;
   thresholds: readonly number[];
 }>();
 
@@ -82,8 +83,8 @@ const LEVEL_CLASS: readonly string[] = [
 ];
 
 const cellClass = (cell: HeatmapCell): string => {
-  const count = props.dayCounts.get(cell.day);
-  const level = resolveHeatmapLevel(count ?? 0, props.thresholds);
+  const value = props.dayUsages.get(cell.day);
+  const level = resolveHeatmapLevel(value ?? 0, props.thresholds);
   return LEVEL_CLASS[level] as string;
 };
 
@@ -109,13 +110,14 @@ const handleMouseOver = (event: MouseEvent): void => {
     tooltip.value.visible = false;
     return;
   }
-  // 索引里没有 → 这天确实 0 次；tooltip 仍要显示原始数值，不能只显示档位。
-  const count = props.dayCounts.get(day) ?? 0;
+  // 索引里没有 → 这天确实 0 用量；tooltip 仍要显示原始数值，不能只显示档位。
+  const tokens = props.dayUsages.get(day) ?? 0;
   tooltip.value = {
     visible: true,
     left: event.clientX + 12,
     top: event.clientY - 30,
-    text: t('activity.tooltip', {date: day, count}),
+    // 数值走紧凑记法：一天的用量动辄七位数，原始数字会把浮层撑成一条横幅。
+    text: t('activity.tooltip', {date: day, count: formatCompactCount(tokens, locale.value)}),
   };
 };
 

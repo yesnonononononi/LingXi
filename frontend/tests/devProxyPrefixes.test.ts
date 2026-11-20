@@ -102,7 +102,7 @@ test('后端每个 Controller 前缀都被 dev server 代理覆盖', () => {
 test('代理按路径段锚定：接口路径命中，前端路由不被吞', () => {
   // 前缀本身与子路径都要转发。
   assert.ok(matchesApiPrefix('/stats'));
-  assert.ok(matchesApiPrefix('/stats/daily-activity?year=2026'));
+  assert.ok(matchesApiPrefix('/stats/daily-tokens'));
   assert.ok(matchesApiPrefix('/session/latest'));
 
   // 前端路由绝不能被代理：`/a` 曾经会把 `/activity` 整页代理到后端，页面白屏且无报错。
