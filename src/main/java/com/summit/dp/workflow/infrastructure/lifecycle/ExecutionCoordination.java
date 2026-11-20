@@ -25,14 +25,14 @@ public final class ExecutionCoordination {
         return LOCKS[Math.floorMod(executionId.hashCode(), LOCKS.length)];
     }
 
-    /** 恢复没有普通受理槽位，终态先于上下文回写时仍需让新需求入队。 */
+    /** 恢复没有普通受理槽位，终态先于上下文回写时仍需让新需求入队；不能在锁内跑模型。 */
     public static void resumeSession(long sessionId, Runnable resumeAndWriteContext) {
-        synchronized (monitor("session:" + sessionId)) {
-            boolean first = RESUMING_SESSIONS.add(sessionId);
-            try {
-                resumeAndWriteContext.run();
-            } finally {
-                if (first) RESUMING_SESSIONS.remove(sessionId);
+        boolean first = RESUMING_SESSIONS.add(sessionId);
+        try {
+            resumeAndWriteContext.run();
+        } finally {
+            if (first) {
+                RESUMING_SESSIONS.remove(sessionId);
             }
         }
     }

@@ -48,6 +48,7 @@ public class InputTurnContinuation {
         synchronized (ExecutionCoordination.monitor("session:" + sessionId)) {
             if (pendingChats.deferAutomatic(sessionId, previousExecutionId)
                     || registry.isRootRunning(sessionId) || registry.isCancelled(sessionId)
+                    || ExecutionCoordination.isResumingSession(sessionId)
                     || !executions.findUnfinishedBySessions(List.of(sessionId)).isEmpty()) return;
             Long latest = executions.findLatestBySessionAndStatus(List.of(sessionId)).stream()
                     .map(summary -> summary.getId()).max(Long::compareTo).orElse(null);

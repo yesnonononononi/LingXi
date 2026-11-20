@@ -68,8 +68,8 @@ public class ExecutionLifecycleOrchestratorImpl implements ExecutionLifecycleOrc
      */
     private ResumeAcceptResult resumeSynchronously(ResumeRequest request) {
         long executionId = numericId(request.executionId());
+        Execution execution;
         synchronized (ExecutionCoordination.monitor("session:" + request.sessionId())) {
-            Execution execution;
             synchronized (ExecutionCoordination.monitor(String.valueOf(executionId))) {
                 execution = executionRepository.findById(request.executionId()).orElse(null);
                 if (execution == null) {
@@ -85,10 +85,10 @@ public class ExecutionLifecycleOrchestratorImpl implements ExecutionLifecycleOrc
                 gates.clearSuspensionState(execution, request.triggerType());
                 executionRepository.save(execution);
             }
-            // 补会话属性 → resume → 回写模型上下文都在 resumer 内，模型调用不在执行门闩里。
-            resumer.resume(execution, request.sessionId());
-            return ResumeAcceptResult.resumed(execution);
         }
+        // 补会话属性 → resume → 回写模型上下文都在 resumer 内，模型调用不在门闩里。
+        resumer.resume(execution, request.sessionId());
+        return ResumeAcceptResult.resumed(execution);
     }
 
     /**

@@ -24,6 +24,7 @@ import com.summit.dp.workflow.application.input.InputWakeupService;
 import com.summit.dp.workflow.application.lifecycle.StartupFailureCloser;
 import com.summit.dp.workflow.infrastructure.config.JsonConfig;
 import com.summit.dp.workflow.infrastructure.harness.LocalExecutionRepository;
+import com.summit.dp.workflow.infrastructure.lifecycle.ExecutionCoordination;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.dp.workflow.infrastructure.listener.agent.AgentEventListener;
 import com.summit.dp.workflow.infrastructure.listener.turn.ChatTurnRuntimeListener;
@@ -293,5 +294,37 @@ class PreparedChatExecutorTest {
         ExecutorService pool = (ExecutorService) ReflectionTestUtils.getField(guardedExecutor, "executorService");
         assertNotNull(pool);
         assertTrue(pool.isShutdown(), "close() 必须真的停掉线程池");
+    }
+
+    @Test
+    @DisplayName("执行阶段不持有会话门闩：避免碰撞 256 分段锁阻塞其他会话的数据库事务与检查点保存")
+    void runDoesNotHoldSessionCoordinationLockDuringModelExecution() {
+        Execution completed = execution(ExecutionState.COMPLETED);
+        RuntimeContext context = context(completed);
+        Object sessionMonitor = ExecutionCoordination.monitor("session:" + ROOT_SESSION_ID);
+
+        when(orchestrator.execute(context, completed)).thenAnswer(invocation -> {
+            assertFalse(Thread.holdsLock(sessionMonitor), "模型执行期间不得持有 session 门闩");
+            return completed;
+        });
+        doAnswer(invocation -> {
+            assertTrue(Thread.holdsLock(sessionMonitor), "回写模型上下文时仍需持有 session 门闩");
+            return null;
+        }).when(modelContextService).replace(ROOT_SESSION_ID, completed.getMessages());
+
+        realChainExecutor.run(context);
+
+        verify(modelContextService).replace(ROOT_SESSION_ID, completed.getMessages());
+    }
+
+    @Test
+    @DisplayName("恢复阶段不持有会话门闩：仅靠恢复标记防并发，不阻塞分段锁上的其他执行")
+    void resumeSessionDoesNotHoldSessionCoordinationLock() {
+        Object sessionMonitor = ExecutionCoordination.monitor("session:" + ROOT_SESSION_ID);
+        ExecutionCoordination.resumeSession(ROOT_SESSION_ID, () -> {
+            assertTrue(ExecutionCoordination.isResumingSession(ROOT_SESSION_ID));
+            assertFalse(Thread.holdsLock(sessionMonitor), "恢复执行期间不得持有 session 门闩");
+        });
+        assertFalse(ExecutionCoordination.isResumingSession(ROOT_SESSION_ID));
     }
 }
