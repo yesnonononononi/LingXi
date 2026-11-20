@@ -91,11 +91,11 @@ onMounted(() => {
             <p class="text-sm font-medium text-lx-primary" data-role="activity-summary">
               {{ total > 0 ? t('activity.summary', {count: total}) : t('activity.summaryEmpty') }}
             </p>
-            <p class="mt-1 text-[11px] text-lx-faint">
+            <p class="mt-1 text-lx-fs-sm text-lx-faint">
               {{ t('activity.subtitle') }} · {{ tzHint }}
             </p>
           </div>
-          <span class="shrink-0 text-[11px] text-lx-faint">{{ t('activity.metricUserMessage') }}</span>
+          <span class="shrink-0 text-lx-fs-sm text-lx-faint">{{ t('activity.metricUserMessage') }}</span>
         </div>
 
         <p v-if="store.errorMsg" class="mb-3 text-xs text-lx-danger-soft">{{ store.errorMsg }}</p>
@@ -105,7 +105,7 @@ onMounted(() => {
         </div>
 
         <div class="mt-3 flex items-center justify-between">
-          <span class="text-[11px] text-lx-faint">{{ store.loading ? t('activity.loading') : '' }}</span>
+          <span class="text-lx-fs-sm text-lx-faint">{{ store.loading ? t('activity.loading') : '' }}</span>
           <HeatmapLegend />
         </div>
       </section>

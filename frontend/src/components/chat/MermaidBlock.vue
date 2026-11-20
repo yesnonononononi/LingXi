@@ -62,7 +62,7 @@ watch(() => [props.source, props.complete, props.isDark] as const, async ([sourc
       overlay-class="z-50 bg-black/60 backdrop-blur-sm"
       :panel-class="isDark
         ? 'w-[90vw] max-w-[90vw] max-h-[90vh] flex flex-col rounded-xl border border-zinc-700/70 bg-zinc-900 text-zinc-200 p-4 shadow-2xl'
-        : 'w-[90vw] max-w-[90vw] max-h-[90vh] flex flex-col rounded-xl border border-zinc-200 bg-white text-gray-800 p-4 shadow-2xl'"
+        : 'w-[90vw] max-w-[90vw] max-h-[90vh] flex flex-col rounded-xl border border-zinc-200 bg-white text-zinc-800 p-4 shadow-2xl'"
       @close="zoomOpen = false"
     >
       <div class="flex items-center justify-between gap-4 mb-3 shrink-0">
@@ -70,7 +70,7 @@ watch(() => [props.source, props.complete, props.isDark] as const, async ([sourc
         <button
           type="button"
           class="mermaid-lightbox-close flex h-8 w-8 items-center justify-center rounded-md text-xl leading-none cursor-pointer transition-colors"
-          :class="isDark ? 'hover:bg-white/10 text-zinc-300' : 'hover:bg-black/5 text-gray-600'"
+          :class="isDark ? 'hover:bg-white/10 text-zinc-300' : 'hover:bg-black/5 text-zinc-600'"
           :aria-label="t('common.close')"
           :title="t('common.close')"
           @click.stop="zoomOpen = false"

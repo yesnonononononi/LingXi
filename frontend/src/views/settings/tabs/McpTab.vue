@@ -147,7 +147,7 @@ watch(isEditingOrAddingMcp, (editing) => {
             <div class="flex items-center gap-2">
               <span class="text-xs font-semibold text-zinc-900 dark:text-white">{{ t('settings.mcp.browserMcpTitle') }}</span>
               <span
-                class="px-1.5 py-0.5 rounded-full text-[10px] font-medium"
+                class="px-1.5 py-0.5 rounded-full text-lx-fs-xs font-medium"
                 :class="browserMcpRecord && browserMcpStatus?.running
                   ? 'bg-emerald-500/15 text-emerald-500'
                   : 'bg-zinc-500/15 text-lx-muted'"

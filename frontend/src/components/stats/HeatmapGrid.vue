@@ -173,7 +173,7 @@ const hideTooltip = (): void => {
     <Teleport to="body">
       <div
         v-if="tooltip.visible"
-        class="pointer-events-none fixed z-50 rounded-md border border-lx-border bg-lx-surface-elevated px-2 py-1 text-[11px] text-lx-primary shadow-lg"
+        class="pointer-events-none fixed z-50 rounded-md border border-lx-border bg-lx-surface-elevated px-2 py-1 text-lx-fs-sm text-lx-primary shadow-lg"
         :style="{left: `${tooltip.left}px`, top: `${tooltip.top}px`}"
         data-role="activity-tooltip"
       >{{ tooltip.text }}</div>

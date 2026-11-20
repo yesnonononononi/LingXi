@@ -19,7 +19,7 @@ const LEVEL_CLASS: readonly string[] = [
 </script>
 
 <template>
-  <div class="flex items-center gap-1.5 text-[11px] text-lx-text-faint" data-role="activity-heatmap-legend">
+  <div class="flex items-center gap-1.5 text-lx-fs-sm text-lx-faint" data-role="activity-heatmap-legend">
     <span>{{ t('activity.legendLess') }}</span>
     <span
       v-for="(cls, index) in LEVEL_CLASS"

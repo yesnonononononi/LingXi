@@ -38,8 +38,8 @@ const select = (year: number): void => {
       :class="[
         'rounded-md px-3 py-1 text-left transition-colors',
         year === active
-          ? 'bg-lx-accent text-lx-text-on-accent'
-          : 'text-lx-text-tertiary hover:bg-lx-surface-hover hover:text-lx-text-primary',
+          ? 'bg-lx-accent text-lx-on-accent'
+          : 'text-lx-tertiary hover:bg-lx-surface-hover hover:text-lx-primary',
       ]"
       @click="select(year)"
     >{{ year }}</button>
