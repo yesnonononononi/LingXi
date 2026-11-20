@@ -199,6 +199,12 @@ const THEME_KEY_OF_TOKEN: Readonly<Record<string, string | null>> = {
   'inline-code-bg': '--color-lx-inline-code-bg',
   'diff-add-bg': '--color-lx-diff-add-bg',
   'diff-del-bg': '--color-lx-diff-del-bg',
+  'heat-empty': '--color-lx-heat-empty',
+  'heat-low': '--color-lx-heat-low',
+  'heat-mid': '--color-lx-heat-mid',
+  'heat-high': '--color-lx-heat-high',
+  'heat-max': '--color-lx-heat-max',
+  'heat-border': '--color-lx-heat-border',
   'radius-sm': '--radius-lx-sm',
   'radius-md': '--radius-lx-md',
   'radius-lg': '--radius-lx-lg',
@@ -301,7 +307,8 @@ test('T4-2 覆盖白名单只含颜色类令牌，形态/滚动条一律不可�
   assert.equal(
     OVERRIDABLE_TOKEN_NAMES.length,
     tokensByGroup('surface').length + tokensByGroup('text').length + tokensByGroup('border').length +
-      tokensByGroup('accent').length + tokensByGroup('status').length + tokensByGroup('code').length,
+      tokensByGroup('accent').length + tokensByGroup('status').length + tokensByGroup('code').length +
+      tokensByGroup('heatmap').length,
     '白名单数量必须等于颜色类令牌总数'
   );
 });

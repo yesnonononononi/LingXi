@@ -6,7 +6,7 @@
  */
 
 /** 令牌分组：仅用于设置页分组展示与文档，不参与渲染。 */
-export type ThemeTokenGroup = 'surface' | 'text' | 'border' | 'accent' | 'status' | 'code' | 'shape' | 'typography' | 'scrollbar';
+export type ThemeTokenGroup = 'surface' | 'text' | 'border' | 'accent' | 'status' | 'code' | 'heatmap' | 'shape' | 'typography' | 'scrollbar';
 
 export interface ThemeTokenMeta {
   /** 不含 `--lx-` 前缀的短名，如 `surface-elevated` */
@@ -84,6 +84,14 @@ export const THEME_TOKEN_META: readonly ThemeTokenMeta[] = Object.freeze([
   def('inline-code-bg', 'code', true, '行内代码底'),
   def('diff-add-bg', 'code', true, 'diff 新增行底'),
   def('diff-del-bg', 'code', true, 'diff 删除行底'),
+
+  // 活动热力图（颜色类，开放覆盖：换肤时整体替换色相即可）
+  def('heat-empty', 'heatmap', true, '热力图无活动格底色'),
+  def('heat-low', 'heatmap', true, '热力图第一档（最低频次）'),
+  def('heat-mid', 'heatmap', true, '热力图第二档'),
+  def('heat-high', 'heatmap', true, '热力图第三档'),
+  def('heat-max', 'heatmap', true, '热力图第四档（最高频次）'),
+  def('heat-border', 'heatmap', true, '热力图格子描边'),
 
   // 形态（不可覆盖）
   def('radius-sm', 'shape', false, '小圆角'),

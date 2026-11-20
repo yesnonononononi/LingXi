@@ -62,6 +62,13 @@
   --color-lx-diff-add-bg:      var(--lx-diff-add-bg);
   --color-lx-diff-del-bg:      var(--lx-diff-del-bg);
 
+  --color-lx-heat-empty:       var(--lx-heat-empty);
+  --color-lx-heat-low:         var(--lx-heat-low);
+  --color-lx-heat-mid:         var(--lx-heat-mid);
+  --color-lx-heat-high:        var(--lx-heat-high);
+  --color-lx-heat-max:         var(--lx-heat-max);
+  --color-lx-heat-border:      var(--lx-heat-border);
+
   --radius-lx-sm:              var(--lx-radius-sm);
   --radius-lx-md:              var(--lx-radius-md);
   --radius-lx-lg:              var(--lx-radius-lg);
