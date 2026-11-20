@@ -84,6 +84,7 @@ const API_PREFIXES = [
   '/session',
   '/settings',
   '/skill',
+  '/stats',
   '/task',
   '/team',
   '/tool-call',
