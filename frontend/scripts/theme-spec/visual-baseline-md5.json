@@ -1,6 +1,6 @@
 {
   "$comment": "视觉基线完整性 oracle（G-4 根治用）：记录本机视觉基线的 MD5 指纹，用来在 compare 之前证明「基线是完整的」。基线 PNG 本体不入仓（像素结果与机器/DPI/字体/浏览器版本绑定，见 scripts/visual/README.md 第 4 条），入仓会让换环境 clone 就一片红，团队最终会无视门禁 —— 那比假绿更糟。所以本文件只是「基线应该长什么样」的凭据，不是像素基线本体。path 一律相对该 suite 的 baselineDir；三个脚本在 --mode baseline（全量、无过滤参数）时自动重写自己那一节并重算 counts/generatedAt；--mode check 时先按本文件校验完整性，不通过即 exit 2（基础设施故障，不是视觉回归）。",
-  "generatedAt": "2026-11-20T11:02:04.079Z",
+  "generatedAt": "2026-11-20T13:33:28.577Z",
   "forms": {
     "components": "per-scene-v1",
     "hover": "per-scene-v1"
@@ -99,7 +99,7 @@
       },
       {
         "path": "dark/scene-chat-input-driven.png",
-        "md5": "d87dc75169f1c715e04b2e10d22bb681"
+        "md5": "8eb96a9545073450b69c8a51bac24682"
       },
       {
         "path": "dark/scene-chat-input.png",
@@ -119,11 +119,11 @@
       },
       {
         "path": "dark/scene-heatmap-panel.png",
-        "md5": "ad342888c25e6dd6795a94e48f01e60d"
+        "md5": "0bbe66dcaf1beab69054a3ac3cf8cc75"
       },
       {
         "path": "dark/scene-heatmap.png",
-        "md5": "0ca28c1eff741420465c0040ac7ecd3b"
+        "md5": "c3989592d22b24770b21279f38d15c14"
       },
       {
         "path": "dark/scene-settings-modal-card.png",
@@ -251,7 +251,7 @@
       },
       {
         "path": "light/scene-chat-input-driven.png",
-        "md5": "9e0c90555cf41ba92cd75340fb23fd32"
+        "md5": "1463d481e3428d97d8fa3edeb8178512"
       },
       {
         "path": "light/scene-chat-input.png",
@@ -271,11 +271,11 @@
       },
       {
         "path": "light/scene-heatmap-panel.png",
-        "md5": "fe0df08c899e5cbc4c22226dc441c78c"
+        "md5": "58c88dc724fc181e6cd286083163aa51"
       },
       {
         "path": "light/scene-heatmap.png",
-        "md5": "94f4316247a6afdf2c17860d9f1fbc11"
+        "md5": "75fec8a77806d93fee955a2e54a323b8"
       },
       {
         "path": "light/scene-settings-modal-card.png",

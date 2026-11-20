@@ -394,24 +394,37 @@ const sapItems=[
  * 活动热力图场景数据。
  *
  * <p>用真实的纯函数排周历，不用手搓坐标：场景要照的是「这些令牌类生成的像素」，
- * 而不是把日期逻辑复制一份到场景里（那样场景能过、页面照样错）。数据固定成
- * 稀疏 + 密集混合，且横跨 Token 的五个量级（十万 / 百万 / 千万），
- * 确保五档色阶都会出现在同一张图上。</p>
+ * 而不是把日期逻辑复制一份到场景里（那样场景能过、页面照样错）。</p>
+ *
+ * <p><b>为什么是 60 天有量（≥30）而不是十几条</b>：分档有两条路径——正数天数够 30 走
+ * 分位数自适应，不够就退回固定兜底。只喂十几条活跃日的话，照下来的是「兜底阈值」那张图，
+ * 兜底值一调（比如把 20 万抬到 500 万），整张图塌成一档，四档配色的回归就没人守了。
+ * 60 天横跨十万到千万量级，走的是真实用户最可能命中的那条自适应路径。</p>
  */
-const hmDays=[
-  {day:'2025-01-06',tokens:180000},{day:'2025-01-13',tokens:460000},{day:'2025-02-03',tokens:920000},
-  {day:'2025-02-18',tokens:1600000},{day:'2025-03-04',tokens:2400000},{day:'2025-03-19',tokens:6200000},
-  {day:'2025-04-01',tokens:240000},{day:'2025-04-22',tokens:130000},{day:'2025-05-08',tokens:3600000},
-  {day:'2025-06-11',tokens:780000},{day:'2025-07-15',tokens:9400000},{day:'2025-08-05',tokens:350000},
-  {day:'2025-09-09',tokens:1100000},{day:'2025-10-14',tokens:90000},{day:'2025-11-25',tokens:5100000},
-];
+const HM_MAGNITUDES = [90_000, 240_000, 460_000, 780_000, 1_100_000, 1_600_000, 2_400_000,
+  3_600_000, 5_100_000, 6_200_000, 9_400_000, 18_000_000, 32_000_000];
+const hmDays = Array.from({length: 60}, (_, index) => {
+  const month = Math.floor(index / 5) + 1;
+  const day = (index % 5) * 6 + 2;
+  const stamp = (value) => (value < 10 ? '0' + value : String(value));
+  return {
+    day: '2025-' + stamp(month) + '-' + stamp(day),
+    tokens: HM_MAGNITUDES[index % HM_MAGNITUDES.length],
+  };
+});
 /**
  * 面板场景的固定数据：直接给 VO，不经过 store。
  *
  * <p>给的是「一个完整窗口」（year / totalTokens / maxDailyTokens 都要有），因为面板会把
- * 合计、分档一起画出来——只给 days 就等于让合计显示 0，那张图照下来是错的。</p>
+ * 合计、分档一起画出来——只给 days 就等于让合计显示 0，那张图照下来是错的。
+ * 合计与峰值从 days 现算，不手写常量：手写的那个数一定会和 days 漂移。</p>
  */
-const hmSeries={year:2025,totalTokens:32550000,maxDailyTokens:9400000,days:hmDays};
+const hmSeries = {
+  year: 2025,
+  totalTokens: hmDays.reduce((sum, item) => sum + item.tokens, 0),
+  maxDailyTokens: Math.max(...hmDays.map((item) => item.tokens)),
+  days: hmDays,
+};
 /**
  * 累计用量条场景的固定数据：直接给 VO。
  *
