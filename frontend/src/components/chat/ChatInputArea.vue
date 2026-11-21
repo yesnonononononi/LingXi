@@ -51,6 +51,8 @@ import {
 } from '../../utils/pastedDocument';
 import {t} from '../../i18n';
 import {useShortcuts} from '../../composables/useShortcuts';
+import {usePluginHost} from '../../plugins/pluginHost';
+import PluginHarnessPanel from '../../plugins/PluginHarnessPanel.vue';
 import {
   isAccessModeMismatch,
   resolveAccessBadgeKey,
@@ -839,7 +841,10 @@ const activeCommandIndex = ref(0);
 const commandRowRefs: (HTMLButtonElement | null)[] = [];
 const commandGlowRef = ref<HTMLSpanElement | null>(null);
 
-const allCommands = computed<CommandItem[]>(() => [
+const { commands: pluginCommands, isInspectorOpen: isPluginInspectorOpen } = usePluginHost();
+
+const allCommands = computed<CommandItem[]>(() => {
+  const builtinCommands: CommandItem[] = [
   {
     id: 'plan',
     name: 'plan',
@@ -882,7 +887,22 @@ const allCommands = computed<CommandItem[]>(() => [
     desc: t('chat.command.optimizePrompt'),
     action: () => { void promptOptimization.optimize(); }
   }
-]);
+];
+  const mappedPluginCommands: CommandItem[] = pluginCommands.map(cmd => ({
+    id: cmd.id,
+    name: cmd.name,
+    desc: cmd.desc,
+    action: () => {
+      void cmd.run({
+        getText: () => inputText.value,
+        setText: (text: string) => writeInputText(text),
+        appendText: (text: string) => writeInputText(inputText.value ? `${inputText.value}${text}` : text),
+        focusInput,
+      });
+    },
+  }));
+  return [...builtinCommands, ...mappedPluginCommands];
+});
 
 const commandQuery = computed(() => {
   if (inputText.value.startsWith('/')) {
@@ -1653,6 +1673,9 @@ defineExpose({
         @openChange="(open) => isProjectDropdownOpen = open"
       />
     </div>
+
+    <!-- 插件运行控制台（由 /plugins 命令触发） -->
+    <PluginHarnessPanel v-if="isPluginInspectorOpen" />
 
     <!-- 主输入框卡片（Dark 模式下集成 Vue Bits <BorderGlow /> 亮白流光边框） -->
     <BorderGlow

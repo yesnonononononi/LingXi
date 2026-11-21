@@ -11,6 +11,7 @@ import type {Component} from 'vue';
 import type {ImageProcessItem} from '../../../utils/readImageTools';
 import type {ChatMessage} from '../../../types/chat';
 import type {StreamStickyScroll} from '../../../composables/useStreamStickyScroll';
+import {resolvePluginProcessRenderer} from '../../../plugins/pluginHost';
 import ThoughtStepRenderer from './ThoughtStepRenderer.vue';
 import SubAgentMembersRenderer from './SubAgentMembersRenderer.vue';
 import ReadImageGroupRenderer from './ReadImageGroupRenderer.vue';
@@ -83,6 +84,10 @@ export const PROCESS_RENDERERS: readonly ProcessRendererSpec[] = Object.freeze([
  * @returns 命中的 renderer；未命中时返回 `unknown`（永不 undefined）
  */
 export function resolveRenderer(item: ImageProcessItem, ctx: RendererContext): ProcessRendererSpec {
+  const pluginSpec = resolvePluginProcessRenderer(item, ctx);
+  if (pluginSpec) {
+    return { name: 'tool', match: pluginSpec.match, component: pluginSpec.component };
+  }
   const matched = PROCESS_RENDERERS.find(spec => spec.match(item, ctx));
   return matched ?? UNKNOWN_RENDERER;
 }
