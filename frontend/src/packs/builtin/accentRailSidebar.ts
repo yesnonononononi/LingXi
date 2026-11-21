@@ -4,9 +4,9 @@ import type {OfficialPackDefinition} from '../types';
 export const accentRailSidebarPack: OfficialPackDefinition = {
   id: 'accent-rail-sidebar',
   cssText: `
-aside.border-r {
+aside[data-slot="sidebar"] {
   box-shadow: inset 3px 0 0 0 var(--lx-accent);
-  background-color: var(--lx-canvas-subtle) !important;
+  background-color: color-mix(in srgb, var(--lx-canvas-subtle) 58%, transparent) !important;
 }
 `,
 };

@@ -36,13 +36,13 @@
 }
 
 .lx-pack-aurora-orb-1 {
-  width: 46vw;
-  height: 42vh;
+  width: 52vw;
+  height: 46vh;
   top: -10vh;
-  left: 16vw;
+  left: -6vw;
   background: radial-gradient(
     circle,
-    color-mix(in srgb, var(--lx-accent) 30%, transparent) 0%,
+    color-mix(in srgb, var(--lx-accent) 32%, transparent) 0%,
     transparent 70%
   );
   animation: lx-aurora-drift 16s ease-in-out infinite alternate;

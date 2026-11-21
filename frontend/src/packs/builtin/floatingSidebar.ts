@@ -14,13 +14,13 @@ export const floatingSidebarPack: OfficialPackDefinition = {
   },
   cssText: `
 /* 悬浮圆角毛玻璃侧边栏 */
-aside.border-r {
+aside[data-slot="sidebar"] {
   margin: 8px 0 8px 8px;
   height: calc(100% - 16px) !important;
   border-radius: 18px;
   border: 1px solid var(--lx-border-subtle) !important;
-  background-color: color-mix(in srgb, var(--lx-surface) 82%, transparent) !important;
-  backdrop-filter: blur(18px);
+  background-color: color-mix(in srgb, var(--lx-surface-sidebar, var(--lx-surface)) 58%, transparent) !important;
+  backdrop-filter: blur(16px) saturate(150%);
   box-shadow: var(--lx-shadow-2);
 }
 `,

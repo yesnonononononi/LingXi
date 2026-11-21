@@ -41,7 +41,7 @@
   /* 侧栏表面：必须带 alpha，主页背景层（画布色 / 背景图 / 光晕）才能透过来。
      不透明 = 背景在侧栏边界处被硬切成两半，用户看到的「背景辐射不到侧栏」就是这个。
      合成结果与原来的 bg-black 在纯黑画布上完全一致，所以没背景图时视觉零变化。 */
-  --lx-surface-sidebar:       rgba(0, 0, 0, 0.48);
+  --lx-surface-sidebar:       rgba(0, 0, 0, 0.38);
 
   /* 文字 Text */
   --lx-text-primary:          #ffffff;
@@ -148,7 +148,7 @@ html[data-theme="light"] {
   --lx-user-bubble-ink:       #27272a;   /* = zinc-800 */
   /* 亮色侧栏：原来是 #fafafa 实底。取 0.78 alpha 摊在白画布上仍约等于 #fafafa，
      有背景图时才透出图片（配背景虚化保证文字对比度）。 */
-  --lx-surface-sidebar:       rgba(250, 250, 250, 0.58);
+  --lx-surface-sidebar:       rgba(250, 250, 250, 0.42);
 
   --lx-text-primary:          #101828;
   --lx-text-primary-soft:     #1e2939;

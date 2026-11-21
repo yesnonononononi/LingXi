@@ -19,7 +19,7 @@ export const liquidGlassThemePack: OfficialPackDefinition = {
   --lx-surface: rgba(16, 24, 44, 0.62);
   --lx-surface-elevated: rgba(22, 32, 56, 0.72);
   --lx-surface-sunken: rgba(10, 16, 30, 0.48);
-  --lx-surface-sidebar: rgba(12, 18, 34, 0.34);
+  --lx-surface-sidebar: rgba(12, 18, 34, 0.30);
   --lx-border-subtle: rgba(186, 230, 253, 0.14);
   --lx-border-default: rgba(186, 230, 253, 0.24);
   --lx-border-strong: rgba(186, 230, 253, 0.36);
@@ -37,7 +37,7 @@ html[data-theme="light"] {
   --lx-surface: rgba(255, 255, 255, 0.66);
   --lx-surface-elevated: rgba(255, 255, 255, 0.78);
   --lx-surface-sunken: rgba(238, 244, 255, 0.52);
-  --lx-surface-sidebar: rgba(244, 248, 255, 0.40);
+  --lx-surface-sidebar: rgba(244, 248, 255, 0.34);
   --lx-border-subtle: rgba(148, 163, 184, 0.22);
   --lx-border-default: rgba(148, 163, 184, 0.34);
   --lx-border-strong: rgba(56, 189, 248, 0.38);
@@ -48,10 +48,10 @@ html[data-theme="light"] {
   --lx-accent-soft: rgba(14, 165, 233, 0.12);
 }
 
-[data-slot="sidebar"] {
+aside[data-slot="sidebar"] {
   background-color: var(--lx-surface-sidebar) !important;
-  backdrop-filter: blur(18px) saturate(165%) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(165%) !important;
+  backdrop-filter: blur(16px) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(165%) !important;
   box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.18);
 }
 `,
