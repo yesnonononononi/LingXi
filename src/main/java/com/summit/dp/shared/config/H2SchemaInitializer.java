@@ -57,7 +57,9 @@ public class H2SchemaInitializer implements SchemaInitializer {
             "pending_task",
             // Token 累计（V25）：只增账本 + 单行 JSON 快照。账本与会话生命周期解耦，
             // 删会话不会让历史累计回退。
-            "token_usage_ledger", "token_usage_summary");
+            "token_usage_ledger", "token_usage_summary",
+            // 会话目标（V26）：每会话一行，跨轮跨重启存活。
+            "session_goal");
 
     /** 从 SQLite 抄过来的写法一律拒绝：自增、SQL 触发器体、切模式、虚拟列在 H2 都不成立。 */
     private static final Pattern FORBIDDEN_IN_H2 = Pattern.compile(
