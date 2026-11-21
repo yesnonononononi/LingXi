@@ -188,6 +188,18 @@ export const OFFICIAL_PACKS: readonly OfficialPackEntry[] = Object.freeze([
     },
     load: async () => (await import('./builtin/neonUnderlineInput')).neonUnderlineInputPack,
   },
+  {
+    meta: {
+      id: 'orbital-deck-input',
+      category: 'input',
+      name: '全息指挥台输入舱',
+      description: '全面重构上下文遥测仪、可搜索模型矩阵与等离子发射/中止按钮，搭配微点阵底纹、能量导轨与物理弹簧反馈。',
+      version: '1.0.0',
+      capabilities: ['三槽位全重构', '全息指挥台', '物理弹簧动效'],
+      preview: { canvas: '#060a10', surface: '#0f172a', accent: '#00a6f4', text: '#f1f5f9' },
+    },
+    load: async () => (await import('./builtin/orbitalDeckInput')).orbitalDeckInputPack,
+  },
 
   // ========== 渲染动效 (motion) ==========
   {
