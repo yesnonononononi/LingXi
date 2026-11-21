@@ -178,7 +178,7 @@ const copyResult = (): void => {
         <div v-if="expandable && expanded">
           <div
             data-slot="process-tool-detail"
-            class="w-full rounded-2xl border border-lx-border-subtle bg-lx-surface overflow-hidden mt-1.5 shadow-xs transition-colors"
+            class="w-full rounded-2xl border overflow-hidden mt-1.5 border-lx-border-subtle bg-lx-surface shadow-xs transition-colors"
           >
             <div class="px-4 py-2.5 flex items-center justify-between gap-3 text-xs border-b border-lx-border-faint">
               <div class="flex items-center gap-2.5 min-w-0 flex-1 overflow-hidden">

@@ -2,8 +2,8 @@
   <div
     v-if="rows.length"
     data-testid="turn-file-changes"
-    :class="['w-full rounded-2xl border px-3 py-2.5 my-1.5 transition-colors',
-             isDark ? 'border-[#273043] bg-[#12161f]' : 'border-zinc-200/90 bg-white']"
+    data-slot="turn-file-change-card"
+    class="w-full rounded-2xl border border-lx-border-subtle bg-lx-surface px-3 py-2.5 my-1.5 transition-colors"
   >
     <div class="flex items-center justify-between gap-3">
       <div class="flex items-center gap-2 min-w-0">

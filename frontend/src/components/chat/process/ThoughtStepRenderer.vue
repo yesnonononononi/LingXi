@@ -81,7 +81,10 @@ const toggle = (): void => {
       <div v-if="isExpanded && step.content" class="relative">
         <div
           :ref="(el) => step && scroll.setBoxRef(step.id, el)"
-          class="thinking-content my-2 ml-1 border-l-[3px] border-lx-border pl-4 pr-2 max-h-72 overflow-y-auto scrollbar-thin select-text"
+          :class="[
+            'thinking-content my-2 ml-1 border-l-[3px] pl-4 pr-2 max-h-72 overflow-y-auto scrollbar-thin select-text',
+            isDark ? 'border-zinc-700' : 'border-zinc-200'
+          ]"
           @scroll="step && scroll.handleScroll(step.id, $event)"
         >
           <MarkdownRenderer :content="step.content" :is-dark="isDark" :thinking-text="true" :streaming="isAnimating"

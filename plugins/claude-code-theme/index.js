@@ -437,6 +437,7 @@ html[data-theme="light"] {
 [data-slot="process-panel"],
 [data-slot="process-sub-agent"],
 [data-slot="process-tool-detail"],
+[data-slot="turn-file-change-card"],
 .task-pill,
 .task-panel,
 [data-testid="pending-chat-queue"],

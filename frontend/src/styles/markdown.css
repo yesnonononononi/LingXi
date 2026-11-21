@@ -105,15 +105,15 @@
 .markdown-body blockquote {
   margin: 0.75rem 0;
   padding: 0.5rem 0.85rem;
-  border-left: 3px solid #71717a;
-  background-color: rgba(255, 255, 255, 0.04);
+  border-left: 3px solid var(--lx-border-strong);
+  background-color: var(--lx-surface-hover);
   border-radius: 0 8px 8px 0;
-  color: #e4e4e7;
+  color: var(--lx-text-secondary);
 }
 html.light .markdown-body blockquote {
-  border-left-color: #3b82f6;
-  background-color: #eff6ff;
-  color: #334155;
+  border-left-color: var(--lx-accent);
+  background-color: var(--lx-accent-soft);
+  color: var(--lx-text-secondary);
 }
 
 /* Inline Code (matches Vue Bits pills) */
@@ -124,14 +124,14 @@ html.light .markdown-body blockquote {
   margin: 0 0.2rem;
   border-radius: 0.35rem;
   white-space: break-spaces;
-  background-color: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #f4f4f5;
+  background-color: var(--lx-inline-code-bg);
+  border: 1px solid var(--lx-border-subtle);
+  color: var(--lx-text-primary-soft);
 }
 html.light .markdown-body :not(pre) > code {
-  background-color: #f1f5f9;
-  border-color: #e2e8f0;
-  color: #1e293b;
+  background-color: var(--lx-inline-code-bg);
+  border-color: var(--lx-border-subtle);
+  color: var(--lx-text-primary-soft);
 }
 
 /* Tables */
@@ -145,51 +145,51 @@ html.light .markdown-body :not(pre) > code {
 }
 .markdown-body th,
 .markdown-body td {
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--lx-border-subtle);
   padding: 0.45rem 0.75rem;
   text-align: left;
 }
 .markdown-body th {
   font-weight: 600;
-  background-color: rgba(255, 255, 255, 0.04);
-  color: #a1a1aa;
+  background-color: var(--lx-surface-sunken);
+  color: var(--lx-text-secondary);
 }
 .markdown-body tr:nth-child(even) {
-  background-color: rgba(255, 255, 255, 0.02);
+  background-color: var(--lx-surface-hover);
 }
 
 html.light .markdown-body th,
 html.light .markdown-body td {
-  border-color: #e2e8f0;
+  border-color: var(--lx-border-subtle);
 }
 html.light .markdown-body th {
-  background-color: #f8fafc;
-  color: #475569;
+  background-color: var(--lx-surface-sunken);
+  color: var(--lx-text-secondary);
 }
 html.light .markdown-body tr:nth-child(even) {
-  background-color: #f8fafc;
+  background-color: var(--lx-surface-hover);
 }
 
 /* Horizontal Rule */
 .markdown-body hr {
   height: 1px;
   border: none;
-  background-color: rgba(255, 255, 255, 0.08);
+  background-color: var(--lx-border-subtle);
   margin: 1rem 0;
 }
 html.light .markdown-body hr {
-  background-color: #e2e8f0;
+  background-color: var(--lx-border-subtle);
 }
 
 /* Links */
 .markdown-body a {
-  color: #38bdf8;
+  color: var(--lx-accent);
   text-decoration: underline;
   text-underline-offset: 2px;
   transition: color 0.15s ease;
 }
 .markdown-body a:hover {
-  color: #7dd3fc;
+  color: var(--lx-accent-hover);
 }
 
 /*
@@ -200,7 +200,7 @@ html.light .markdown-body hr {
   display: inline-flex;
   align-items: center;
   gap: 0.2em;
-  color: #38bdf8;
+  color: var(--lx-accent);
   text-decoration: none;
   cursor: pointer;
   padding: 0 0.15em;
@@ -208,19 +208,19 @@ html.light .markdown-body hr {
   transition: color 0.15s ease, background-color 0.15s ease;
 }
 .markdown-body a.lx-local-file:hover {
-  color: #7dd3fc;
-  background-color: rgba(56, 189, 248, 0.12);
+  color: var(--lx-accent-hover);
+  background-color: var(--lx-accent-soft);
 }
 .markdown-body a.lx-local-file:focus-visible {
-  outline: 2px solid rgba(56, 189, 248, 0.6);
+  outline: 2px solid var(--lx-border-focus);
   outline-offset: 1px;
 }
 html.light .markdown-body a.lx-local-file {
-  color: #0369a1;
+  color: var(--lx-accent);
 }
 html.light .markdown-body a.lx-local-file:hover {
-  color: #075985;
-  background-color: rgba(3, 105, 161, 0.1);
+  color: var(--lx-accent-pressed);
+  background-color: var(--lx-accent-soft);
 }
 .markdown-body .lx-local-file-icon {
   flex: none;
