@@ -193,6 +193,33 @@ async function assertThemeApplied(evaluate, theme, tokens) {
   return probe;
 }
 
+/**
+ * 断言场景页的画布底色等于当前主题的 `--lx-canvas`。
+ *
+ * <p><b>为什么必须断言（2026-11 的教训）：</b>场景页原来把底色写死成 `#18181b` / `#ffffff`，
+ * 于是所有半透明表面（侧栏 `--lx-surface-sidebar`、浮层、backdrop-blur）都合成在一个
+ * 产品里不存在的底色上，基线记下的是假像素。这种错**不会**被主题断言抓到 ——
+ * 因为令牌、根标记位、文字色全都正确地翻转了，只有「画布」是另一处独立的硬编码。
+ * 所以这里单独守一条：画布底色必须是令牌算出来的值，写死 hex 即以假基线为由当场失败。</p>
+ *
+ * @param {Function} evaluate 页面求值函数
+ * @param {string} theme `dark` / `light`
+ * @param {object} tokens `readTokenValues()` 的结果
+ * @returns {Promise<string>} 实测画布底色
+ */
+async function assertCanvasBackground(evaluate, theme, tokens) {
+  const expected = tokens[theme];
+  if (!expected) throw new Error(`未知主题：${theme}`);
+  const canvasToken = expected['--lx-canvas'];
+  if (!canvasToken) throw new Error('tokens.css 缺少 --lx-canvas：场景页画布无从垫色');
+  const actual = String(await evaluate('getComputedStyle(document.body).backgroundColor')).trim();
+  const want = toCssRgb(canvasToken);
+  if (actual !== want) {
+    throw new Error(`[${theme}] 场景页画布底色=${actual}，期望 --lx-canvas=${want}（alpha 表面缺真实上下文，属假基线）`);
+  }
+  return actual;
+}
+
 /** 明暗两态的令牌计算值必须互不相同，避免「两态其实一样」也判绿。 */
 function assertThemesDiffer(lightProbe, darkProbe) {
   const differ = lightProbe.utilitySecondary !== darkProbe.utilitySecondary
@@ -391,6 +418,7 @@ module.exports = {
   toCssRgb,
   PROBE_JS,
   assertThemeApplied,
+  assertCanvasBackground,
   assertThemesDiffer,
   sceneImageName,
   roiImageName,

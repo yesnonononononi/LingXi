@@ -146,13 +146,13 @@
 
 html.dark, body.dark {
   color-scheme: dark;
-  background-color: #000000;
+  background-color: var(--lx-canvas);
   color: #f4f4f5;
 }
 
 html.light, body.light {
   color-scheme: light;
-  background-color: #ffffff;
+  background-color: var(--lx-canvas);
   color: #111827;
 }
 

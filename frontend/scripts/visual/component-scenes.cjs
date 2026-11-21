@@ -150,17 +150,29 @@ const STABILIZE_CSS = '*, *::before, *::after { caret-color: transparent !import
   + ' animation: none !important; transition: none !important; }';
 
 /**
- * 「固定画布」声明：每页都强制两条滚动条常驻。
+ * 场景页外壳：固定画布几何。
  *
- * <p><b>为什么需要它（实测教训）：</b>页面的**可滚动画布**会决定经典滚动条是否占位，而占位与否
+ * <p><b>为什么固定画布（实测教训）：</b>页面的**可滚动画布**会决定经典滚动条是否占位，而占位与否
  * 直接改变布局宽度（800 或 800−17），进而改变 `main` 的居中偏移（x=20 或 x=11.5）。
  * x 落在半像素上还是整像素上，会让整片文字的亚像素抗锯齿都变 —— 于是「同一个元素、同一份代码」
- * 的 ROI 字节也会变。旧形态（所有场景同页、内容 5000+ px 高、最宽的 section 768+40 > 800）
- * 天然两条滚动条都在；一页一场景后窄场景页没有横向溢出，布局宽度就与旧形态不同。</p>
+ * 的 ROI 字节也会变。因此这里把画布钉死为 `overflow: hidden`，**每个场景页的布局几何逐像素一致**，
+ * 与「这一页里有几个场景、多高」完全无关：既保住既有 ROI 的字节，也保住「新增场景不影响别人」
+ * 这条解耦承诺。</p>
  *
- * <p>把它变成显式的固定画布（`overflow: scroll`）后，**每个场景页的布局几何逐像素一致**，
- * 与「这一页里有几个场景、多高」完全无关 —— 这既保住了既有 ROI 的字节，也保住了
- * 「新增场景不影响别人」这条解耦承诺（若依赖内容自然撑出滚动条，页内一改就又漂了）。</p>
+ * <p><b>为什么画布色不在这里写（2026-11 修正）：</b>场景页此前用内联样式把 body 底色压成
+ * `#18181b` / `#ffffff`（内联优先级最高，压住一切），于是所有**半透明表面**
+ * （`--lx-surface-sidebar` 暗 rgba(0,0,0,0.62) / 亮 rgba(250,250,250,0.78)，以及 backdrop-blur
+ * 的合成结果）都落在了一个真实界面里不存在的底色上 —— 基线记下的是「alpha 叠在假底色」的像素，
+ * 既不代表产品，也让侧栏一改就整屏变红（差异 75%~99%）。</p>
+ *
+ * <p>修正走的是「删掉假底色、让产品自己说话」：内联样式已移除，画布色由产品 `style.css` 的
+ * `html.dark` / `html.light` 规则给出（已改为引用 `var(--lx-canvas)`，不再是写死 hex）。
+ * 因此本文件**不再垫任何底色** —— 在这里再写一条 `body { background: ... }` 只会被
+ * `body.dark` 那条类规则压掉，变成「看着像修了、其实是死代码」。画布是否正确由
+ * `kit.assertCanvasBackground` 在每次采集前断言：写死 hex、令牌漂移、body 类没跟上，都会当场失败。</p>
+ *
+ * <p>注意画布只取**纯色**，不含 ChatBackground 的光晕渐变（`--lx-canvas-glow-*`）：
+ * 光晕是产品里的装饰层，进基线只会让「换一个光晕角度」也算视觉回归。</p>
  */
 const SCENE_CANVAS_CSS = 'html { overflow: hidden; }';
 /**
@@ -433,7 +445,7 @@ const hmSeries = {
  * 拍下来是绿的，真实数据一进来就换行或溢出。</p>
  */
 const tuSummary={totalTokens:3230000000,inputTokens:2100000000,outputTokens:1130000000,cacheTokens:640000000,reasoningTokens:52000000,turnCount:8123,peakDailyTokens:140000000,todayTokens:1200000,longestTaskMillis:138600000,longestStreakDays:45,currentStreakDays:0,refreshedAt:'2025-11-20T06:00:00Z'};
-window.setDark=value=>{dark.value=value;setTheme(value?'dark':'light');const el=document.documentElement;el.classList.toggle('dark',value);el.classList.toggle('light',!value);el.setAttribute('data-theme',value?'dark':'light');document.body.style.background=value?'#18181b':'#ffffff';};
+window.setDark=value=>{dark.value=value;setTheme(value?'dark':'light');const el=document.documentElement;el.classList.toggle('dark',value);el.classList.toggle('light',!value);el.setAttribute('data-theme',value?'dark':'light');};
 window.openDropdown=()=>{const trigger=document.querySelector('[data-scene="dropdown"] button');if(trigger&&trigger.getAttribute('aria-expanded')!=='true')trigger.click();};
 window.showCustomInput=()=>{};
 window.focusCustomInput=()=>{const input=document.querySelector('[data-scene="choice"] input[type="text"]');if(input)input.focus();};
@@ -788,6 +800,8 @@ async function captureScene({ scene, theme, outDir, mutate = false, breakTheme =
     await evaluate('window.flush()');
     // 护栏：主题必须真的翻转（根标记位 + 令牌变量 + Tailwind 映射后的计算色）。
     await kit.assertThemeApplied(evaluate, theme, TOKENS);
+    // 护栏：画布底色必须来自 --lx-canvas（写死 hex ⇒ alpha 表面合成在假底色上，属假基线）。
+    await kit.assertCanvasBackground(evaluate, theme, TOKENS);
 
     // 前置动作按场景声明执行（顺序即语义：先开下拉再聚焦，点按钮会让输入框失焦）。
     for (const prep of scene.prep || []) {
