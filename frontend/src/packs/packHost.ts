@@ -1,4 +1,4 @@
-import {computed, ref, shallowReactive} from 'vue';
+import {computed, ref} from 'vue';
 import type {ChatBackgroundSlots} from '../types/backgroundSlots';
 import type {ChatInputSlotOverrides} from '../types/chatInputSlots';
 import type {ChatMessageSlotOverrides} from '../types/chatMessageSlots';
@@ -6,6 +6,8 @@ import type {InteractionCardSlotOverrides} from '../types/interactionCardSlots';
 import type {SidebarSlotOverrides} from '../types/sidebarSlots';
 import type {TaskProgressSlotOverrides} from '../types/taskProgressSlots';
 import {OFFICIAL_PACKS, findOfficialPack} from './packRegistry';
+import {pluginSlots, registerPlugin, unregisterPlugin} from '../plugins/pluginHost';
+import type {PluginSlotDomain} from '../plugins/types';
 import type {CustomScannedPackManifest, ElectronPacksAPI, RemotePackManifest} from '../utils/platform';
 import {
   PACK_CATEGORY_ORDER,
@@ -151,14 +153,53 @@ function resolvePackEntry(packId: string): OfficialPackEntry | undefined {
   return undefined;
 }
 
-const packSlots: ActivePackSlotsState = {
-  background: shallowReactive<ChatBackgroundSlots>({}),
-  chatInput: shallowReactive<ChatInputSlotOverrides>({}),
-  chatMessage: shallowReactive<ChatMessageSlotOverrides>({}),
-  interactionCard: shallowReactive<InteractionCardSlotOverrides>({}),
-  sidebar: shallowReactive<SidebarSlotOverrides>({}),
-  taskProgress: shallowReactive<TaskProgressSlotOverrides>({}),
-};
+const packSlots: ActivePackSlotsState = pluginSlots;
+const activePackPluginIds = new Map<string, string>();
+
+function unregisterPackPlugin(styleKey: string): void {
+  const pluginId = activePackPluginIds.get(styleKey);
+  if (pluginId) {
+    unregisterPlugin(pluginId);
+    activePackPluginIds.delete(styleKey);
+  }
+}
+
+async function activatePackAsPlugin(
+  styleKey: string,
+  category: OfficialPackCategory,
+  meta: OfficialPackMeta,
+  def: OfficialPackDefinition,
+  cssText: string,
+  doc: Document | undefined,
+): Promise<void> {
+  unregisterPackPlugin(styleKey);
+  const pluginId = `pack:${def.id}`;
+  const priority = PACK_CATEGORY_ORDER.indexOf(category) + 1;
+  await registerPlugin({
+    id: pluginId,
+    name: meta.name,
+    version: meta.version,
+    description: meta.description,
+    exclusiveGroup: `pack:${styleKey}`,
+    activate(ctx) {
+      if (cssText) {
+        ctx.registerStyle(styleKey, cssText, {
+          doc,
+          attrName: PACK_STYLE_ATTR,
+          attrValue: styleKey,
+        });
+      }
+      if (def.slots) {
+        for (const [domain, overrides] of Object.entries(def.slots)) {
+          if (overrides) {
+            ctx.registerSlot(domain as PluginSlotDomain, overrides, priority);
+          }
+        }
+      }
+    },
+  });
+  activePackPluginIds.set(styleKey, pluginId);
+}
 
 const activePackCount = computed(() => {
   const baseCount = Object.entries(activePackIds.value)
@@ -209,52 +250,6 @@ export function buildPackCss(def: OfficialPackDefinition): string {
   return blocks.join('\n\n');
 }
 
-function clearReactiveRecord<T extends Record<string, unknown>>(target: T): void {
-  for (const key of Object.keys(target)) {
-    delete target[key];
-  }
-}
-
-/** 按固定分类叠加顺序重算 Slot 覆盖，确保停用某分类后其余分类覆盖依然保留。 */
-function rebuildMergedPackSlots(): void {
-  clearReactiveRecord(packSlots.background as Record<string, unknown>);
-  clearReactiveRecord(packSlots.chatInput as Record<string, unknown>);
-  clearReactiveRecord(packSlots.chatMessage as Record<string, unknown>);
-  clearReactiveRecord(packSlots.interactionCard as Record<string, unknown>);
-  clearReactiveRecord(packSlots.sidebar as Record<string, unknown>);
-  clearReactiveRecord(packSlots.taskProgress as Record<string, unknown>);
-
-  for (const category of PACK_CATEGORY_ORDER) {
-    if (isSubTabCategory(category)) continue;
-    const def = loadedDefinitions.get(category);
-    if (!def?.slots) continue;
-    if (def.slots.background) Object.assign(packSlots.background, def.slots.background);
-    if (def.slots.chatInput) Object.assign(packSlots.chatInput, def.slots.chatInput);
-    if (def.slots.chatMessage) Object.assign(packSlots.chatMessage, def.slots.chatMessage);
-    if (def.slots.interactionCard) Object.assign(packSlots.interactionCard, def.slots.interactionCard);
-    if (def.slots.sidebar) Object.assign(packSlots.sidebar, def.slots.sidebar);
-    if (def.slots.taskProgress) Object.assign(packSlots.taskProgress, def.slots.taskProgress);
-  }
-
-  for (const tab of INTERACTION_CARD_TABS) {
-    const def = loadedInteractionDefinitions.get(tab);
-    if (!def?.slots?.interactionCard) continue;
-    Object.assign(packSlots.interactionCard, def.slots.interactionCard);
-  }
-
-  for (const tab of TASK_PROGRESS_TABS) {
-    const def = loadedTaskProgressDefinitions.get(tab);
-    if (!def?.slots?.taskProgress) continue;
-    Object.assign(packSlots.taskProgress, def.slots.taskProgress);
-  }
-
-  for (const tab of CHAT_MESSAGE_TABS) {
-    const def = loadedChatMessageDefinitions.get(tab);
-    if (!def?.slots?.chatMessage) continue;
-    Object.assign(packSlots.chatMessage, def.slots.chatMessage);
-  }
-}
-
 function removeCategoryStyle(doc: Document | undefined, styleKey: string): void {
   if (!doc?.head) return;
   const existing = doc.head.querySelectorAll(`style[${PACK_STYLE_ATTR}="${styleKey}"]`);
@@ -265,21 +260,6 @@ function removeAllPackStyles(doc: Document | undefined): void {
   if (!doc?.head) return;
   const existing = doc.head.querySelectorAll(`style[${PACK_STYLE_ATTR}]`);
   existing.forEach(node => node.remove());
-}
-
-function mountCategoryStyle(
-  doc: Document | undefined,
-  styleKey: string,
-  packId: string,
-  cssText: string,
-): void {
-  removeCategoryStyle(doc, styleKey);
-  if (!doc?.head || !cssText) return;
-  const styleEl = doc.createElement('style');
-  styleEl.setAttribute(PACK_STYLE_ATTR, styleKey);
-  styleEl.setAttribute('data-lx-pack-id', packId);
-  styleEl.textContent = cssText;
-  doc.head.appendChild(styleEl);
 }
 
 const INTERACTION_TABS_STORAGE_KEY = 'interactionCardTabs';
@@ -436,12 +416,12 @@ async function selectSubTabPack<TTab extends string>(options: {
     const targetTabs = subTab ? [subTab] : allTabs;
     const nextTabs = { ...stateRef.value };
     for (const tab of targetTabs) {
+      unregisterPackPlugin(`${category}:${tab}`);
       removeCategoryStyle(doc, `${category}:${tab}`);
       loadedMap.delete(tab);
       delete nextTabs[tab];
     }
     stateRef.value = nextTabs;
-    rebuildMergedPackSlots();
     persistSelectionMap(storage, activePackIds.value);
     return true;
   }
@@ -449,12 +429,12 @@ async function selectSubTabPack<TTab extends string>(options: {
   const entry = lookup(packId);
   const tab = subTab ?? resolveEntryTab(entry) ?? defaultTab;
   if (!entry || entry.meta.category !== category) {
+    unregisterPackPlugin(`${category}:${tab}`);
     removeCategoryStyle(doc, `${category}:${tab}`);
     loadedMap.delete(tab);
     const nextTabs = { ...stateRef.value };
     delete nextTabs[tab];
     stateRef.value = nextTabs;
-    rebuildMergedPackSlots();
     persistSelectionMap(storage, activePackIds.value);
     activePackError.value = `未找到扩展包: ${packId}`;
     return false;
@@ -464,20 +444,19 @@ async function selectSubTabPack<TTab extends string>(options: {
   try {
     const def = await entry.load();
     const cssText = buildPackCss(def);
-    mountCategoryStyle(doc, `${category}:${tab}`, def.id, cssText);
+    await activatePackAsPlugin(`${category}:${tab}`, category, entry.meta, def, cssText, doc);
     loadedMap.set(tab, def);
-    rebuildMergedPackSlots();
     const nextTabs = { ...stateRef.value, [tab]: def.id };
     stateRef.value = nextTabs;
     persistSelectionMap(storage, activePackIds.value);
     return true;
   } catch (err) {
+    unregisterPackPlugin(`${category}:${tab}`);
     removeCategoryStyle(doc, `${category}:${tab}`);
     loadedMap.delete(tab);
     const nextTabs = { ...stateRef.value };
     delete nextTabs[tab];
     stateRef.value = nextTabs;
-    rebuildMergedPackSlots();
     activePackError.value = err instanceof Error ? err.message : String(err);
     return false;
   } finally {
@@ -553,9 +532,9 @@ export async function selectPackWithEnv(
   }
 
   if (!packId) {
+    unregisterPackPlugin(category);
     removeCategoryStyle(doc, category);
     loadedDefinitions.delete(category);
-    rebuildMergedPackSlots();
     const next = { ...activePackIds.value };
     delete next[category];
     activePackIds.value = next;
@@ -565,9 +544,9 @@ export async function selectPackWithEnv(
 
   const entry = lookup(packId);
   if (!entry || entry.meta.category !== category) {
+    unregisterPackPlugin(category);
     removeCategoryStyle(doc, category);
     loadedDefinitions.delete(category);
-    rebuildMergedPackSlots();
     const next = { ...activePackIds.value };
     delete next[category];
     activePackIds.value = next;
@@ -580,18 +559,17 @@ export async function selectPackWithEnv(
   try {
     const def = await entry.load();
     const cssText = buildPackCss(def);
-    mountCategoryStyle(doc, category, def.id, cssText);
+    await activatePackAsPlugin(category, category, entry.meta, def, cssText, doc);
     loadedDefinitions.set(category, def);
-    rebuildMergedPackSlots();
     const next = { ...activePackIds.value, [category]: def.id };
     activePackIds.value = next;
     persistSelectionMap(storage, next);
     return true;
   } catch (err) {
     // Fail-Closed：单分类加载失败时仅回滚该分类，不影响其他已激活分类
+    unregisterPackPlugin(category);
     removeCategoryStyle(doc, category);
     loadedDefinitions.delete(category);
-    rebuildMergedPackSlots();
     const next = { ...activePackIds.value };
     delete next[category];
     activePackIds.value = next;
@@ -609,12 +587,14 @@ export function resetAllPacksWithEnv(
   const doc = env.doc ?? (typeof document !== 'undefined' ? document : undefined);
   const storage = env.storage ?? (typeof localStorage !== 'undefined' ? localStorage : undefined);
 
+  for (const key of Array.from(activePackPluginIds.keys())) {
+    unregisterPackPlugin(key);
+  }
   removeAllPackStyles(doc);
   loadedDefinitions.clear();
   loadedInteractionDefinitions.clear();
   loadedTaskProgressDefinitions.clear();
   loadedChatMessageDefinitions.clear();
-  rebuildMergedPackSlots();
   activePackIds.value = {};
   activeInteractionPackIds.value = {};
   activeTaskProgressPackIds.value = {};

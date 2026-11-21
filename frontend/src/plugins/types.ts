@@ -1,8 +1,25 @@
 import type {Component} from 'vue';
 import type {ImageProcessItem} from '../utils/readImageTools';
 import type {RendererContext} from '../components/chat/process/processRenderers';
+import type {ChatBackgroundSlots} from '../types/backgroundSlots';
+import type {ChatInputSlotOverrides} from '../types/chatInputSlots';
+import type {ChatMessageSlotOverrides} from '../types/chatMessageSlots';
+import type {InteractionCardSlotOverrides} from '../types/interactionCardSlots';
+import type {SidebarSlotOverrides} from '../types/sidebarSlots';
+import type {TaskProgressSlotOverrides} from '../types/taskProgressSlots';
 
 export type Disposable = () => void;
+
+export interface PluginSlotsState {
+  readonly background: ChatBackgroundSlots;
+  readonly chatInput: ChatInputSlotOverrides;
+  readonly chatMessage: ChatMessageSlotOverrides;
+  readonly interactionCard: InteractionCardSlotOverrides;
+  readonly sidebar: SidebarSlotOverrides;
+  readonly taskProgress: TaskProgressSlotOverrides;
+}
+
+export type PluginSlotDomain = keyof PluginSlotsState;
 
 export interface SlashCommandContext {
   readonly getText: () => string;
@@ -26,10 +43,22 @@ export interface ProcessRendererContribution {
   readonly component: Component;
 }
 
+export interface PluginStyleOptions {
+  readonly doc?: Document;
+  readonly attrName?: string;
+  readonly attrValue?: string;
+}
+
 export interface PluginContext {
   readonly pluginId: string;
   registerCommand: (cmd: SlashCommandContribution) => Disposable;
   registerProcessRenderer: (spec: ProcessRendererContribution) => Disposable;
+  registerStyle: (id: string, cssText: string, options?: PluginStyleOptions) => Disposable;
+  registerSlot: <K extends PluginSlotDomain>(
+    domain: K,
+    overrides: Partial<PluginSlotsState[K]>,
+    priority?: number,
+  ) => Disposable;
   onDispose: (fn: Disposable) => void;
 }
 
@@ -38,6 +67,8 @@ export interface LingXiPlugin {
   readonly name: string;
   readonly version: string;
   readonly description?: string;
+  /** 同互斥组内同时只允许一个插件处于激活态（如外观主题、输入舱）。 */
+  readonly exclusiveGroup?: string;
   activate: (ctx: PluginContext) => void | Promise<void>;
 }
 
@@ -46,8 +77,11 @@ export interface RegisteredPluginInfo {
   readonly name: string;
   readonly version: string;
   readonly description?: string;
+  readonly exclusiveGroup?: string;
   readonly active: boolean;
   readonly error?: string;
   readonly commandCount: number;
   readonly rendererCount: number;
+  readonly styleCount: number;
+  readonly slotCount: number;
 }

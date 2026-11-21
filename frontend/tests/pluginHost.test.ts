@@ -141,3 +141,43 @@ test('内置插件 /now 与 /plugins 可正常激活并交互', async () => {
   });
   assert.equal(host.isInspectorOpen.value, true);
 });
+
+test('互斥组 exclusiveGroup 自动停用同组旧插件并回收样式与槽位', async () => {
+  const host = usePluginHost();
+  const SlotCompA = defineComponent({ template: '<div />' });
+  const SlotCompB = defineComponent({ template: '<span />' });
+
+  await registerPlugin({
+    id: 'pack:input-a',
+    name: 'Input A',
+    version: '1.0.0',
+    exclusiveGroup: 'pack:input',
+    activate(ctx) {
+      ctx.registerStyle('input', '.a {}');
+      ctx.registerSlot('chatInput', { sendButton: SlotCompA }, 5);
+    },
+  });
+
+  assert.equal(host.pluginSlots.chatInput.sendButton, SlotCompA);
+  assert.equal(host.plugins.value[0]?.active, true);
+  assert.equal(host.plugins.value[0]?.styleCount, 1);
+  assert.equal(host.plugins.value[0]?.slotCount, 1);
+
+  await registerPlugin({
+    id: 'pack:input-b',
+    name: 'Input B',
+    version: '1.0.0',
+    exclusiveGroup: 'pack:input',
+    activate(ctx) {
+      ctx.registerStyle('input', '.b {}');
+      ctx.registerSlot('chatInput', { sendButton: SlotCompB }, 5);
+    },
+  });
+
+  const pluginA = host.plugins.value.find(p => p.id === 'pack:input-a');
+  const pluginB = host.plugins.value.find(p => p.id === 'pack:input-b');
+  assert.equal(pluginA?.active, false);
+  assert.equal(pluginA?.slotCount, 0);
+  assert.equal(pluginB?.active, true);
+  assert.equal(host.pluginSlots.chatInput.sendButton, SlotCompB);
+});

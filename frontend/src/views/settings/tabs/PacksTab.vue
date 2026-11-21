@@ -2,6 +2,7 @@
 import {computed, onMounted, ref} from 'vue';
 import {useI18n} from '../../../i18n';
 import {usePackHost} from '../../../packs/packHost';
+import {usePluginHost} from '../../../plugins/pluginHost';
 import {listOfficialPacksByCategory} from '../../../packs/packRegistry';
 import type {ChatMessageTab, InteractionCardTab, OfficialPackCategory, OfficialPackMeta, TaskProgressTab} from '../../../packs/types';
 import {isElectron, type RemotePackManifest} from '../../../utils/platform';
@@ -37,6 +38,8 @@ const {
 
 const desktopAvailable = isElectron();
 const isZh = computed(() => locale.value === 'zh-CN');
+const { plugins: hostPlugins, togglePlugin } = usePluginHost();
+const runtimePlugins = computed(() => hostPlugins.value.filter(p => !p.exclusiveGroup));
 
 const selectedCategory = ref<OfficialPackCategory | null>(null);
 const activeInteractionTab = ref<InteractionCardTab>('approval');
@@ -349,7 +352,54 @@ onMounted(() => {
           </button>
         </div>
 
-        <!-- 自定义本地扩展包目录（输入绝对路径或选择文件夹） -->
+        <!-- 功能插件（斜杠命令 / 过程渲染器，支持热启停） -->
+        <section
+          v-if="runtimePlugins.length > 0"
+          data-testid="runtime-plugins-section"
+          class="rounded-2xl border border-lx-border-subtle bg-lx-surface-sunken p-4 space-y-3"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex flex-col min-w-0">
+              <span class="text-xs font-semibold text-lx-primary-soft">
+                {{ isZh ? '功能插件' : 'Runtime Plugins' }}
+              </span>
+              <span class="text-lx-fs-xs text-lx-muted mt-0.5">
+                {{ isZh ? '提供斜杠命令与过程渲染增强，支持实时启停并自动持久化偏好。' : 'Provides slash commands and process renderers with live toggle.' }}
+              </span>
+            </div>
+            <span class="font-mono text-lx-fs-2xs text-lx-faint shrink-0">
+              {{ runtimePlugins.filter(p => p.active).length }}/{{ runtimePlugins.length }}
+            </span>
+          </div>
+          <div class="space-y-2">
+            <div
+              v-for="rp in runtimePlugins"
+              :key="rp.id"
+              class="flex items-center justify-between gap-3 px-3 py-2 rounded-xl border border-lx-border-faint bg-lx-surface"
+            >
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <span class="text-xs font-medium text-lx-primary truncate">{{ rp.name }}</span>
+                  <span class="font-mono text-[10px] text-lx-faint">{{ rp.id }}</span>
+                </div>
+                <p v-if="rp.description" class="text-lx-fs-xs text-lx-muted truncate mt-0.5">{{ rp.description }}</p>
+              </div>
+              <button
+                type="button"
+                :aria-pressed="rp.active"
+                class="px-2.5 py-1 rounded-lg text-lx-fs-2xs font-medium border transition-colors cursor-pointer shrink-0"
+                :class="rp.active
+                  ? 'border-lx-accent/40 bg-lx-accent-soft text-lx-accent hover:bg-lx-accent/20'
+                  : 'border-lx-border-default bg-lx-surface-sunken text-lx-muted hover:text-lx-primary'"
+                @click="void togglePlugin(rp.id)"
+              >
+                {{ rp.active ? (isZh ? '已启用' : 'Enabled') : (isZh ? '已停用' : 'Disabled') }}
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 自定义本地插件目录（输入绝对路径或选择文件夹） -->
         <section
           v-if="desktopAvailable"
           data-testid="packs-custom-dir-section"
@@ -358,10 +408,10 @@ onMounted(() => {
           <div class="flex items-start justify-between gap-3">
             <div class="flex flex-col min-w-0">
               <span class="text-xs font-semibold text-lx-primary-soft">
-                {{ isZh ? '自定义本地扩展包目录' : 'Custom Local Pack Directory' }}
+                {{ isZh ? '自定义本地插件目录' : 'Custom Local Plugin Directory' }}
               </span>
               <span class="text-lx-fs-xs text-lx-muted mt-0.5 leading-relaxed">
-                {{ isZh ? '输入包含扩展包或单个扩展包（含 manifest.json）的绝对路径，加载后会自动归类到上方对应类目。' : 'Enter an absolute path containing packs (with manifest.json). Loaded packs appear in their categories above.' }}
+                {{ isZh ? '输入包含插件或单个插件（含 manifest.json）的绝对路径，加载后会自动归类到上方对应类目。' : 'Enter an absolute path containing plugins (with manifest.json). Loaded plugins appear in their categories above.' }}
               </span>
             </div>
             <button
