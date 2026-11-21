@@ -259,6 +259,13 @@ aside[data-slot="sidebar"] {
   ${sidebarRim}
 }
 
+[data-slot="desktop-titlebar"] {
+  background: var(--lx-surface-sidebar) !important;
+  backdrop-filter: blur(${blur}) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(${blur}) saturate(165%) !important;
+  border-bottom-color: var(--lx-border-subtle) !important;
+}
+
 [data-slot="sidebar-new-session"],
 [data-slot="sidebar-filter-input"] {
   background: var(--lx-lg-control-surface) !important;

@@ -15,7 +15,7 @@ watch(isDark, value => {
 </script>
 
 <template>
-  <header class="desktop-titlebar" :class="{ 'is-light': !isDark, 'is-mac': isMac }">
+  <header data-slot="desktop-titlebar" class="desktop-titlebar" :class="{ 'is-light': !isDark, 'is-mac': isMac }">
     <div class="titlebar-content">
       <img :src="logoUrl" alt="" class="titlebar-logo" draggable="false" />
       <span class="titlebar-name">LX</span>
@@ -29,11 +29,12 @@ watch(isDark, value => {
 .desktop-titlebar {
   height: 36px;
   flex-shrink: 0;
-  color: #a1a1aa;
-  background: #09090b;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  color: var(--lx-text-muted);
+  background: var(--lx-canvas-subtle);
+  border-bottom: 1px solid var(--lx-border-subtle);
   user-select: none;
   -webkit-app-region: drag;
+  transition: background-color 180ms ease, border-color 180ms ease;
 }
 
 .titlebar-content {
@@ -55,7 +56,7 @@ watch(isDark, value => {
 }
 
 .titlebar-name {
-  color: #e4e4e7;
+  color: var(--lx-text-primary-soft);
   font-size: var(--lx-font-size-md);
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -65,32 +66,15 @@ watch(isDark, value => {
   width: 1px;
   height: 11px;
   margin: 0 2px;
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--lx-border-default);
 }
 
 .titlebar-caption {
   overflow: hidden;
   text-overflow: ellipsis;
-  color: #71717a;
+  color: var(--lx-text-muted);
   font-size: var(--lx-font-size-sm);
   letter-spacing: 0.03em;
-}
-
-.is-light {
-  background: #f5f5f7;
-  border-bottom-color: rgba(0, 0, 0, 0.07);
-}
-
-.is-light .titlebar-name {
-  color: #27272a;
-}
-
-.is-light .titlebar-divider {
-  background: rgba(0, 0, 0, 0.12);
-}
-
-.is-light .titlebar-caption {
-  color: #71717a;
 }
 
 .is-mac .titlebar-content {

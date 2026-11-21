@@ -344,6 +344,11 @@ aside[data-slot="sidebar"] {
   border-right: 1px solid var(--lx-border-subtle) !important;
 }
 
+[data-slot="desktop-titlebar"] {
+  background: var(--lx-canvas-subtle) !important;
+  border-bottom-color: var(--lx-border-subtle) !important;
+}
+
 [data-slot="sidebar-new-session"],
 [data-slot="sidebar-filter-input"] {
   border-radius: var(--lx-cc-radius-sm) !important;

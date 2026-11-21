@@ -56,7 +56,8 @@
              有文件标签时出现「文件预览」，页面预览入口始终在（零文件标签也能进）。 -->
         <header
           data-test="chat-header-bar"
-          :class="['shrink-0 flex h-11 items-center justify-between gap-3 px-4 border-b', displayIsDark ? 'border-zinc-800/70' : 'border-zinc-200/70']"
+          data-slot="chat-header-bar"
+          class="shrink-0 flex h-11 items-center justify-between gap-3 px-4 border-b border-lx-border-subtle"
         >
           <!-- 会话标题：双击就地重命名（Enter / 失焦提交，Esc 取消），只有已入库会话可改 -->
           <input
