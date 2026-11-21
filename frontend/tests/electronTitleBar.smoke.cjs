@@ -117,7 +117,7 @@ electron.app.whenReady().then(async () => {
     assert.equal(electron.nativeTheme.themeSource, theme);
     if (process.platform !== 'darwin') {
       assert.equal(state.overlayVisible, true);
-      assert.equal(overlay.color, theme === 'dark' ? '#09090b' : '#f5f5f7');
+      assert.equal(overlay.color, '#00000000');
       assert.equal(overlay.symbolColor, theme === 'dark' ? '#a1a1aa' : '#52525b');
     }
     if (state.contentHeight !== undefined) assert.equal(state.contentHeight + 36, state.viewportHeight);

@@ -468,7 +468,7 @@ function createWindow() {
     title: 'LX',
     titleBarStyle: 'hidden',
     ...(process.platform !== 'darwin' ? {
-      titleBarOverlay: { color: '#09090b', symbolColor: '#a1a1aa', height: 36 },
+      titleBarOverlay: { color: '#00000000', symbolColor: '#a1a1aa', height: 36 },
     } : {}),
     icon: icon,
     autoHideMenuBar: true,
@@ -594,7 +594,7 @@ ipcMain.handle('window:set-titlebar-theme', (event, isDark) => {
   projectPagePreview.setTheme(isDark);
   if (process.platform === 'darwin') return;
   mainWindow.setTitleBarOverlay({
-    color: isDark ? '#09090b' : '#f5f5f7',
+    color: '#00000000',
     symbolColor: isDark ? '#a1a1aa' : '#52525b',
     height: 36,
   });
