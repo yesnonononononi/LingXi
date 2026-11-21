@@ -58,7 +58,7 @@ const {plugins, commands, processRenderers, setPluginInspectorOpen, togglePlugin
             class="px-2.5 py-1 rounded-md text-[11px] font-medium cursor-pointer border transition-colors"
             :class="p.active
               ? 'border-lx-accent/40 bg-lx-accent-soft text-lx-accent hover:bg-lx-accent/20'
-              : 'border-lx-border-default bg-lx-surface text-lx-muted hover:text-lx-primary'"
+              : 'border-lx-border bg-lx-surface text-lx-muted hover:text-lx-primary'"
             @click="void togglePlugin(p.id)"
           >
             {{ p.active ? '已启用' : '已停用' }}

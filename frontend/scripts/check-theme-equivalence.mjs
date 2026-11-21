@@ -1770,7 +1770,16 @@ const checkFile = (ctx, baseCtx, relPath, base, staticOnly, jsonOut = false) => 
     console.error('RENAMES=', JSON.stringify(RENAMES), 'baseTokensHasFaint=', baseCtx.tokens['--lx-text-faint'] ?? '(none)', 'hasDisabled=', baseCtx.tokens['--lx-text-disabled'] ?? '(none)');
   }
   const A = groupsOf(baseCtx, applyRenames(prevSrc));
-  const B = groupsOf(ctx, nextSrc);
+  /**
+   * 工作树侧**也必须过同一份改名台账**。
+   *
+   * <p>只在基线侧改名会制造一个永久性假红：台账里 `text-[10px] → text-lx-fs-xs` 这类「同值换名」
+   * 一旦登记，任何**被碰过一行**的文件，其中还没换名的 `text-[10px]` 在基线侧被改写、工作树侧没有，
+   * 于是报「少了 1x text-lx-fs-xs / 多了 1x text-[10px]」—— 与本次改动毫无关系，而且永远消不掉
+   * （2026-11-21 实测：只把一个写错的类名改对，PacksTab 多出 4 条、PluginHarnessPanel 多出 8 条幻影）。
+   * 两侧同改后，这类「同值换名」在比对里彻底隐形，而真实取值变化照旧由颜色分组判据抓。</p>
+   */
+  const B = groupsOf(ctx, applyRenames(nextSrc));
   if (process.env.GATE_DEBUG) {
     console.error('SIDE', relPath, 'A.rawDark=', JSON.stringify(A.rawDark.slice(0, 6)), 'B.rawDark=', JSON.stringify(B.rawDark.slice(0, 6)), 'A.dark=', A.dark.length, 'B.dark=', B.dark.length);
   }

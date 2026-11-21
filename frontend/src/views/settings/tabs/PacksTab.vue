@@ -390,7 +390,7 @@ onMounted(() => {
                 class="px-2.5 py-1 rounded-lg text-lx-fs-2xs font-medium border transition-colors cursor-pointer shrink-0"
                 :class="rp.active
                   ? 'border-lx-accent/40 bg-lx-accent-soft text-lx-accent hover:bg-lx-accent/20'
-                  : 'border-lx-border-default bg-lx-surface-sunken text-lx-muted hover:text-lx-primary'"
+                  : 'border-lx-border bg-lx-surface-sunken text-lx-muted hover:text-lx-primary'"
                 @click="void togglePlugin(rp.id)"
               >
                 {{ rp.active ? (isZh ? '已启用' : 'Enabled') : (isZh ? '已停用' : 'Disabled') }}

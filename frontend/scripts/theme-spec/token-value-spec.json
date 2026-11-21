@@ -4,10 +4,10 @@
   "provenance": {
     "migratedFrom": ".lingxi/tmp/m3/m3a-class-map.json（临时目录，已迁出仓库外路径，运行期不再依赖）",
     "generator": "decide.mjs（M3a 决策产物）",
-    "tokenCount": 21,
+    "tokenCount": 23,
     "statuses": {
       "rederive": 19,
-      "add": 2
+      "add": 4
     },
     "expectedDerivation": "expected* = 决策产物里的 darkLiteral/lightLiteral 经色值归一化得到（oklch / hex / rgba / color-mix 四类写法）；与 dist 产物解析出的代言类名真实值互为独立推导，二者在容差内必须一致。",
     "note": "只迁移 20 条令牌映射结论（token/darkClass/lightClass/expected/themeKey/utilityClass/note），不迁移决策过程里的 residual 明细；原映射结论（谁代言谁、状态 rederive/add、note）一字未改。"

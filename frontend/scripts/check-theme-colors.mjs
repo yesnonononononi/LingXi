@@ -200,14 +200,24 @@ const listCssFiles = (cssPathOrDir) => {
     .map((f) => path.join(cssPathOrDir, f));
 };
 
-/** 产物里只取颜色相关的 `--color-*` 变量表 */
+/**
+ * 产物里只取颜色相关的 `--color-*` 变量表
+ */
 const COLOR_VAR_RE = /--(color-[a-z0-9-]+)\s*:\s*([^;}]+)/g;
 /**
- * 工具类规则：`.cls{p看:值}`。
- * cls 需容忍 `\:`、`\/`、`\[`、`\]`、`\.` 这类转义（hover:/bg-white/10/w-[3px]）。
- * 伪类后缀（`::placeholder`、`:hover`）一并收下。
+ * 一条最内层规则：`选择器列表 { 声明体 }`。
+ *
+ * <p><b>为什么不能再用「单选择器 + 单颜色声明」一条正则</b>：Tailwind 会把基础色类与它的
+ * 透明度变体**合并成一条逗号分隔的规则**，实测产物原文
+ * `.bg-lx-surface-sunken,.bg-lx-surface-sunken\/60{background-color:var(--lx-surface-sunken)}`。
+ * 只用单选择器正则去扫，逗号前的裸类名永远抓不到 —— 门禁随即报「产物里解析不到该令牌类」，
+ * 而组件里那条类名其实是对的（2026-11-21 修的就是这个存量误报）。</p>
  */
-const UTIL_RE = /\.((?:\\[:/.[\]]|[A-Za-z0-9-])+)((?:::?[a-z-]+)*)\{([a-z-]+):(var\(--[a-z0-9-]+\)|#[0-9a-fA-F]{3,8}|rgba?\([^)]*\)|oklch\([^)]*\))\}/g;
+const RULE_RE = /([^{}]+)\{([^{}]*)\}/g;
+/** 单条选择器：`.类名` + 可选伪类后缀（`\:`、`\/`、`\[`、`\]`、`\.` 这类转义要容忍）。 */
+const SELECTOR_RE = /^\.((?:\\[:/.[\]]|[A-Za-z0-9-])+)((?:::?[a-z-]+)*)$/;
+/** 单条颜色声明（整条规则体必须只有这一条，与改造前的严格度一致）。 */
+const DECL_RE = /^([a-z-]+)\s*:\s*(var\(--[a-z0-9-]+\)|#[0-9a-fA-F]{3,8}|rgba?\([^)]*\)|oklch\([^)]*\))$/;
 
 /**
  * 读构建产物（**必须是整个 dist/assets 目录**，理由见文件头结论 2）。
@@ -231,16 +241,23 @@ export const loadBuiltCss = (cssPathOrDir) => {
     for (const m of css.matchAll(COLOR_VAR_RE)) {
       if (!vars.has(m[1])) vars.set(m[1], m[2].trim());
     }
-    for (const m of css.matchAll(UTIL_RE)) {
-      const cls = m[1].replace(/\\(.)/g, '$1');
-      if (classes.has(cls)) continue;
-      classes.set(cls, {
-        prop: m[3],
-        raw: m[4],
-        value: resolveValue(m[4], vars),
-        file: path.basename(file),
-        pseudo: m[2]
-      });
+    for (const rule of css.matchAll(RULE_RE)) {
+      const decl = rule[2].trim().replace(/;$/, '').match(DECL_RE);
+      if (!decl) continue;
+      for (const selector of rule[1].split(',')) {
+        const m = SELECTOR_RE.exec(selector.trim());
+        if (!m) continue;
+        const cls = m[1].replace(/\\(.)/g, '$1');
+        if (classes.has(cls)) continue;
+        const raw = decl[2].trim();
+        classes.set(cls, {
+          prop: decl[1],
+          raw,
+          value: resolveValue(raw, vars),
+          file: path.basename(file),
+          pseudo: m[2]
+        });
+      }
     }
   }
   return { vars, classes, files: filePaths.map((f) => path.basename(f)), filePaths };
