@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LingXi 扩展包开放文档</title>
+  <title>LingXi 插件开放文档</title>
   <style>
     :root {
       --bg-page: #ffffff;
@@ -400,7 +400,7 @@
           </svg>
         </button>
         <div class="nav-section-body">
-          <button type="button" class="nav-leaf is-active" data-doc="load-guide">加载自定义扩展包</button>
+          <button type="button" class="nav-leaf is-active" data-doc="load-guide">加载自定义插件</button>
           <button type="button" class="nav-leaf" data-doc="dir-structure">目录结构与约定</button>
           <button type="button" class="nav-leaf" data-doc="security-limits">安全边界与限制</button>
         </div>
@@ -417,12 +417,13 @@
           <button type="button" class="nav-leaf" data-doc="manifest-spec">manifest.json 清单规范</button>
           <button type="button" class="nav-leaf" data-doc="assets-inline">静态资源引用与内联</button>
           <button type="button" class="nav-leaf" data-doc="anchor-contract">可覆盖锚点契约</button>
+          <button type="button" class="nav-leaf" data-doc="runtime-plugins">运行时插件与 JS 钩子</button>
         </div>
       </div>
 
       <div class="nav-section" data-section>
         <button type="button" class="nav-section-btn">
-          <span>扩展包开发</span>
+          <span>插件开发</span>
           <svg class="nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M18 15l-6-6-6 6" />
           </svg>
@@ -638,18 +639,45 @@
             '</ul>'
           ].join('')
         },
+        'runtime-plugins': {
+          breadcrumb: ['开放文档', '核心规范', '运行时插件与 JS 钩子'],
+          title: '运行时插件与 JS 钩子',
+          updated: '最后更新于 2026-11-21',
+          lead: 'LingXi 已将底层统一为 PluginHost 插件微内核：所有外观扩展包与内置功能插件均通过 LingXiPlugin + PluginContext 注册，并由 Disposable 生命周期自动回收。',
+          html: [
+            '<h2>PluginContext 可注册能力</h2>',
+            '<table class="feishu-table">',
+            '  <thead><tr><th style="width:210px">API</th><th style="width:160px">用途</th><th>说明</th></tr></thead>',
+            '  <tbody>',
+            '    <tr><td><span class="code-inline">registerStyle</span></td><td>样式挂载</td><td>挂载/卸载独立 <span class="code-inline">&lt;style&gt;</span> 节点，停用时零残留。</td></tr>',
+            '    <tr><td><span class="code-inline">registerSlot</span></td><td>UI 槽位覆盖</td><td>按域（<span class="code-inline">chatInput</span> / <span class="code-inline">chatMessage</span> / <span class="code-inline">interactionCard</span> 等）覆盖宿主组件。</td></tr>',
+            '    <tr><td><span class="code-inline">registerCommand</span></td><td>斜杠命令</td><td>向输入区 <span class="code-inline">/</span> 菜单贡献命令（如内置 <span class="code-inline">/now</span>、<span class="code-inline">/plugins</span>）。</td></tr>',
+            '    <tr><td><span class="code-inline">registerProcessRenderer</span></td><td>过程渲染器</td><td>按优先级优先匹配工具/过程项，未命中再回落宿主默认渲染器。</td></tr>',
+            '    <tr><td><span class="code-inline">registerInputKeydown</span></td><td>输入快捷键钩子</td><td>扩展输入区按键交互（如内置双击 <span class="code-inline">Esc</span> 清空、<span class="code-inline">Alt+K</span> 包裹代码块）。</td></tr>',
+            '    <tr><td><span class="code-inline">onBeforeSend</span></td><td>发送前净化钩子</td><td>发送前规范化文本或取消发送（如内置折叠多余空行、展开 <span class="code-inline">@now</span>）。</td></tr>',
+            '  </tbody>',
+            '</table>',
+            '<h2>互斥组与实时控制台</h2>',
+            '<ul>',
+            '  <li>外观类插件通过 <span class="code-inline">exclusiveGroup</span>（如 <span class="code-inline">pack:input</span>）实现同类目单选互斥，激活新插件时自动停用同组旧插件。</li>',
+            '  <li>在对话输入框执行 <span class="code-inline">/plugins</span> 可呼出实时控制台，或在「设置 &rarr; 插件」中查看并热启停功能插件。</li>',
+            '  <li>外部自定义目录仍受静态资源白名单保护（禁止执行未知 <span class="code-inline">.js/.mjs</span>），JS 交互能力仅通过受控 <span class="code-inline">PluginContext</span> 开放。</li>',
+            '</ul>'
+          ].join('')
+        },
         'overview': {
-          breadcrumb: ['开放文档', '扩展包开发', '开发前必读', '架构概述'],
+          breadcrumb: ['开放文档', '插件开发', '开发前必读', '架构概述'],
           title: '架构概述',
-          updated: '最后更新于 2026-11-16',
-          lead: 'LingXi 扩展包采用「按类目正交隔离 + 运行时单标签挂载」模型，确保任意组合切换与卸载均无样式残留。',
+          updated: '最后更新于 2026-11-21',
+          lead: 'LingXi 采用「PluginHost 微内核 + 互斥组正交隔离 + Disposable 自动回收」模型；历史静态扩展包（manifest.json + pack.css）会自动适配为外观型 LingXiPlugin 运行。',
           html: [
             '<h2>核心机制</h2>',
             '<table class="feishu-table">',
             '  <tbody>',
+            '    <tr><td class="kv-key">统一插件宿主</td><td>所有外观插件与运行时 JS 插件统一由 <span class="code-inline">PluginHost</span> 管理激活、停用与资源回收</td></tr>',
             '    <tr><td class="kv-key">样式挂载</td><td>每个类目分配独立 <span class="code-inline">&lt;style data-lx-pack="&lt;category&gt;"&gt;</span>，切换或停用时整块移除</td></tr>',
             '    <tr><td class="kv-key">叠加优先级</td><td><span class="badge-cyan">theme</span> &rarr; <span class="badge-cyan">font</span> &rarr; <span class="badge-cyan">background</span> &rarr; <span class="badge-cyan">sidebar</span> &rarr; <span class="badge-cyan">input</span> &rarr; <span class="badge-cyan">motion</span> &rarr; <span class="badge-cyan">taskProgress</span> &rarr; <span class="badge-cyan">interactionCard</span> &rarr; <span class="badge-cyan">chatMessage</span></td></tr>',
-            '    <tr><td class="kv-key">组件与卡片插槽</td><td>内置扩展包可通过 <span class="code-inline">slots.taskProgress</span>、<span class="code-inline">slots.interactionCard</span> 与 <span class="code-inline">slots.chatMessage</span> 替换任务进度、互动卡片及消息/过程流组件；本地纯资源包可通过 <span class="code-inline">pack.css</span> 覆盖对应锚点样式</td></tr>',
+            '    <tr><td class="kv-key">组件与卡片插槽</td><td>内置插件可通过 <span class="code-inline">slots.chatInput</span>、<span class="code-inline">slots.taskProgress</span>、<span class="code-inline">slots.interactionCard</span> 与 <span class="code-inline">slots.chatMessage</span> 替换对应交互组件；本地纯资源包可通过 <span class="code-inline">pack.css</span> 覆盖对应锚点样式</td></tr>',
             '    <tr><td class="kv-key">明暗双态</td><td>暗色变量写在 <span class="code-inline">:root</span>，亮色变量写在 <span class="code-inline">html.light, html[data-theme="light"]</span></td></tr>',
             '    <tr><td class="kv-key">会话树双结构</td><td>侧边栏会话树在暗色下由 <span class="code-inline">BranchedMenu</span>（分支连线树）渲染，亮色下由普通分组模板渲染，两套 DOM 并存。针对会话行/分组的样式必须两份都写，否则切换主题会失效一半。锚点见「可覆盖锚点契约」</td></tr>',
             '  </tbody>',
@@ -735,13 +763,18 @@
           ].join('')
         },
         'cat-input': {
-          breadcrumb: ['开放文档', '扩展包开发', '类目开发指南', '输入框 (input)'],
+          breadcrumb: ['开放文档', '插件开发', '类目开发指南', '输入框 (input)'],
           title: '输入框 (input)',
-          updated: '最后更新于 2026-11-16',
-          lead: '输入框扩展包通过 [data-slot="chat-input-card"] 锚点定制输入卡片的圆角、毛玻璃与聚焦态效果。',
+          updated: '最后更新于 2026-11-21',
+          lead: '输入框插件可通过 [data-slot="chat-input-card"] 锚点重塑输入舱外观，内置插件还可同时接管 contextUsage、modelSelector 与 sendButton 三个交互槽位（参考内置 orbital-deck-input）。',
           html: [
+            '<h2>开发要点</h2>',
+            '<ul>',
+            '  <li><span class="code-inline">::before</span> 已被组件用于思考强度光晕（<span class="code-inline">[data-max]</span>），自定义光轨或装饰建议优先使用 <span class="code-inline">::after</span> 或多重 <span class="code-inline">background-image</span>。</li>',
+            '  <li>内置插件可通过 <span class="code-inline">slots.chatInput</span> 替换上下文遥测（<span class="code-inline">contextUsage</span>）、模型选择器（<span class="code-inline">modelSelector</span>）与发送/中止按钮（<span class="code-inline">sendButton</span>），严禁改动外层列宽 <span class="code-inline">max-w-lx-chat</span>。</li>',
+            '</ul>',
             '<h2>pack.css 示例</h2>',
-            '<div class="code-block"><div class="code-bar"><span>input / pack.css</span><button type="button" class="copy-btn" data-copy>复制</button></div><pre>[data-slot="chat-input-card"] {\n  --pb-radius: 24px;\n  border-radius: 24px !important;\n  background: color-mix(in srgb, var(--lx-surface-elevated) 78%, transparent) !important;\n  backdrop-filter: blur(18px);\n  border: 1px solid var(--lx-border-default) !important;\n}\n\n[data-slot="chat-input-card"]:focus-within {\n  border-color: var(--lx-accent) !important;\n  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lx-accent) 20%, transparent);\n}</pre></div>'
+            '<div class="code-block"><div class="code-bar"><span>input / pack.css</span><button type="button" class="copy-btn" data-copy>复制</button></div><pre>[data-slot="chat-input-card"] {\n  --pb-radius: 14px;\n  border-radius: 14px !important;\n  background: color-mix(in srgb, var(--lx-surface-elevated) 86%, transparent) !important;\n  backdrop-filter: blur(18px);\n  border: 1px solid color-mix(in srgb, var(--lx-accent) 28%, var(--lx-border-default)) !important;\n}\n\n[data-slot="chat-input-card"]:focus-within {\n  border-color: var(--lx-accent) !important;\n  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lx-accent) 20%, transparent);\n}</pre></div>'
           ].join('')
         },
         'cat-motion': {
