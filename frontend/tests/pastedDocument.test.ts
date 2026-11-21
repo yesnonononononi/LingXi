@@ -18,6 +18,7 @@ const harness = requireCjs('./support/chatProcessHarness.cjs') as {
   mountComponent: (t: unknown, component: unknown, props: Record<string, unknown>) => MemoryNode;
   findAll: (node: MemoryNode, predicate: (node: MemoryNode) => boolean) => MemoryNode[];
   find: (node: MemoryNode, predicate: (node: MemoryNode) => boolean) => MemoryNode | undefined;
+  text: (node: MemoryNode) => string;
 };
 
 interface MemoryNode {
@@ -276,7 +277,7 @@ test('ChatMessageItem 将用户大文本消息渲染为逻辑文档卡片并支�
   const cards = harness.findAll(docsContainer, n => n.props['data-testid'] === 'pasted-document-card');
   assert.equal(cards.length, 1, '必须收敛为 1 个文档卡片');
   const textNode = harness.find(withPromptRoot, n => n.props['data-testid'] === 'user-message-text');
-  assert.ok(textNode && textNode.text.includes('请分析这段日志'), '附带提示词必须保留展示');
+  assert.ok(textNode && harness.text(textNode).includes('请分析这段日志'), '附带提示词必须保留展示');
 
   // 2. 纯大文本消息：收敛为文档卡片，不再直接铺开全文
   const rawLargeRoot = harness.mountComponent(t, ChatMessageItem, {
@@ -312,5 +313,5 @@ test('ChatMessageItem 将用户大文本消息渲染为逻辑文档卡片并支�
     '短消息不应渲染文档卡片区'
   );
   const shortText = harness.find(shortRoot, n => n.props['data-testid'] === 'user-message-text');
-  assert.ok(shortText && shortText.text.includes('你好，帮我看下报错'));
+  assert.ok(shortText && harness.text(shortText).includes('你好，帮我看下报错'));
 });

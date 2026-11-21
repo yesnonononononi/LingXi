@@ -14,19 +14,6 @@
       <template v-else>
       <!-- 气泡内容 -->
       <div class="relative flex min-w-0 max-w-full items-center gap-2">
-        <!-- 发送意图标签：只在「计划模式发出」时出现。普通提问不挂 /auto —— 每条都标等于没标。 -->
-        <MessageOriginTag
-          v-if="isPlanSubmitted"
-          test-id="user-message-plan-tag"
-          label="/plan"
-          :title="t('chat.message.planSubmittedTip')"
-        />
-        <MessageOriginTag
-          v-if="isGoalSubmitted"
-          test-id="user-message-goal-tag"
-          label="🎯"
-          :title="t('chat.message.goalSubmittedTip')"
-        />
         <!-- 报错标识已移除：失败是轮次的属性，由回答组统一渲染（turn.status=FAILED + errorReason） -->
         <div
           data-testid="user-message-bubble"
@@ -66,8 +53,27 @@
               @preview="openUserDocumentPreview(doc)"
             />
           </div>
+          <!-- 发送意图标签：只有「计划模式发出」与「挂在目标下」才标，AUTO 不标 —— 每条都标等于没标。
+               标签进气泡内、与正文同一行（`/plan 1111`）：放在气泡外看着像两条消息，
+               而它本来就属于这条提问。 -->
+          <div v-if="originTagViews.length && !parsedUserMessage.text" class="mb-2 flex flex-wrap items-center gap-1">
+            <MessageOriginTag
+              v-for="tag in originTagViews"
+              :key="tag.testId"
+              :test-id="tag.testId"
+              :label="tag.label"
+              :title="tag.tip"
+            />
+          </div>
           <div v-if="parsedUserMessage.text" :class="userImageUrls.length ? 'px-2 pb-1' : ''" data-testid="user-message-text">
-            {{ parsedUserMessage.text }}
+            <MessageOriginTag
+              v-for="tag in originTagViews"
+              :key="tag.testId"
+              class="mr-1"
+              :test-id="tag.testId"
+              :label="tag.label"
+              :title="tag.tip"
+            />{{ parsedUserMessage.text }}
           </div>
         </div>
       </div>
@@ -298,14 +304,22 @@ const props = defineProps<{
 
 const { isDark: globalIsDark } = useTheme();
 /**
- * 这条用户消息当初是不是以计划模式发出的。
+ * 气泡内要展示的发送意图标签。
  *
- * <p>只认后端快照（{@code message.submitMode === 'PLAN'}）：绝不用输入区当前模式反推 ——
- * 那会把「现在开着 plan」印到三小时前的普通提问上。</p>
+ * <p>只认后端快照（{@code submitMode} / {@code goalId}）：绝不用输入区当前模式反推 ——
+ * 那会把「现在开着 plan」印到三小时前的普通提问上。AUTO 不出标签，`/auto` 是噪音。</p>
  */
-const isPlanSubmitted = computed(() => props.message.role === 'user' && props.message.submitMode === 'PLAN');
-/** 这条用户消息是否属于某个会话目标推进的一轮（只认后端快照里的 goalId，不看输入区当前目标）。 */
-const isGoalSubmitted = computed(() => props.message.role === 'user' && !!props.message.goalId);
+const originTagViews = computed(() => {
+  if (props.message.role !== 'user') return [];
+  const views: { testId: string; label: string; tip: string }[] = [];
+  if (props.message.submitMode === 'PLAN') {
+    views.push({ testId: 'user-message-plan-tag', label: '/plan', tip: t('chat.message.planSubmittedTip') });
+  }
+  if (props.message.goalId) {
+    views.push({ testId: 'user-message-goal-tag', label: '🎯', tip: t('chat.message.goalSubmittedTip') });
+  }
+  return views;
+});
 const userImageUrls = computed(() => props.message.imageUrls ?? (props.message.imageUrl ? [props.message.imageUrl] : []));
 const parsedUserMessage = computed(() =>
   props.message.role === 'user' && !isDelegatedTask.value
