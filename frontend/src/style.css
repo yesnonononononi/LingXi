@@ -26,6 +26,7 @@
   --color-lx-overlay:          var(--lx-overlay);
   --color-lx-user-bubble-bg:   var(--lx-user-bubble-bg);
   --color-lx-user-bubble-ink:  var(--lx-user-bubble-ink);
+  --color-lx-surface-sidebar:  var(--lx-surface-sidebar);
 
   --color-lx-primary:          var(--lx-text-primary);
   --color-lx-primary-soft:     var(--lx-text-primary-soft);

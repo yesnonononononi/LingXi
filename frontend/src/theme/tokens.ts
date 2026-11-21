@@ -44,6 +44,7 @@ export const THEME_TOKEN_META: readonly ThemeTokenMeta[] = Object.freeze([
   def('overlay', 'surface', true, '遮罩层'),
   def('user-bubble-bg', 'surface', true, '用户提问气泡底色（我发出的那条消息的承载面）'),
   def('user-bubble-ink', 'text', true, '用户提问气泡正文色（与 user-bubble-bg 成对使用）'),
+  def('surface-sidebar', 'surface', true, '侧栏表面（带 alpha，让主页背景层透过来；配背景虚化使用）'),
 
   // 文字
   def('text-primary', 'text', true, '正文主色'),

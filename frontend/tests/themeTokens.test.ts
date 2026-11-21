@@ -169,6 +169,7 @@ const THEME_KEY_OF_TOKEN: Readonly<Record<string, string | null>> = {
   'overlay': '--color-lx-overlay',
   'user-bubble-bg': '--color-lx-user-bubble-bg',
   'user-bubble-ink': '--color-lx-user-bubble-ink',
+  'surface-sidebar': '--color-lx-surface-sidebar',
   'text-primary': '--color-lx-primary',
   'text-primary-soft': '--color-lx-primary-soft',
   'text-secondary': '--color-lx-secondary',

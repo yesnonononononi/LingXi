@@ -38,6 +38,10 @@
      不许在组件里按 isDark 三元写死 —— 否则换主题时两处色值各漂各的 */
   --lx-user-bubble-bg:        #27272a;   /* = zinc-800 */
   --lx-user-bubble-ink:       #f4f4f5;   /* = zinc-100 */
+  /* 侧栏表面：必须带 alpha，主页背景层（画布色 / 背景图 / 光晕）才能透过来。
+     不透明 = 背景在侧栏边界处被硬切成两半，用户看到的「背景辐射不到侧栏」就是这个。
+     合成结果与原来的 bg-black 在纯黑画布上完全一致，所以没背景图时视觉零变化。 */
+  --lx-surface-sidebar:       rgba(0, 0, 0, 0.62);
 
   /* 文字 Text */
   --lx-text-primary:          #ffffff;
@@ -142,6 +146,9 @@ html[data-theme="light"] {
   /* 亮色下的用户气泡：浅蓝底 + 深字（比暗色分支的 zinc 系更贴蓝色相） */
   --lx-user-bubble-bg:        #edf3fc;
   --lx-user-bubble-ink:       #27272a;   /* = zinc-800 */
+  /* 亮色侧栏：原来是 #fafafa 实底。取 0.78 alpha 摊在白画布上仍约等于 #fafafa，
+     有背景图时才透出图片（配背景虚化保证文字对比度）。 */
+  --lx-surface-sidebar:       rgba(250, 250, 250, 0.78);
 
   --lx-text-primary:          #101828;
   --lx-text-primary-soft:     #1e2939;

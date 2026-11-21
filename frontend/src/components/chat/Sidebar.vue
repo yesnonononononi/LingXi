@@ -312,9 +312,12 @@ onBeforeUnmount(() => {
     :class="[
       'relative h-full shrink-0 overflow-hidden transition-[width,background-color,border-color] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] z-30 select-none border-r',
       isCollapsed ? 'w-16' : 'w-64',
+      // 表面走令牌（带 alpha）+ 背景虚化：主页背景层（画布色 / 背景图 / 光晕）必须能连续透过侧栏，
+      // 否则背景在侧栏边界被硬切一刀。没背景图时合成结果与原来的实底一致，视觉零变化。
+      'bg-lx-surface-sidebar backdrop-blur-xl',
       isDark
-        ? 'bg-black border-white/[0.06] text-zinc-100'
-        : 'bg-[#fafafa] border-zinc-200/80 text-zinc-800'
+        ? 'border-white/[0.06] text-zinc-100'
+        : 'border-zinc-200/80 text-zinc-800'
     ]"
   >
     <!-- 固定宽度画布：内容按目标宽度（展开 256px / 收起 64px）一次性排版，外层宽度动画只推进裁切窗口，杜绝展开瞬间文字折行挤压 -->
