@@ -1093,7 +1093,8 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
   const handleSetGoal = async (goalText: string): Promise<void> => {
     const session = currentActiveSession.value;
     if (!session?.id) {
-      void notice(t('chat.compact.noSession'));
+      // 目标是会话级事实：没有会话就没有地方挂它。文案必须说清是「没有会话」而不是压缩。
+      void notice(t('chat.command.goalNeedsSession'));
       return;
     }
     try {

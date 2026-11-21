@@ -887,11 +887,15 @@ const allCommands = computed<CommandItem[]>(() => {
     name: 'goal',
     desc: t('chat.command.goal'),
     action: () => {
+      if (props.hasActiveSession === false) {
+        void notice(t('chat.command.goalNeedsSession'));
+        return;
+      }
       // 正文已经是目标本体：直接落目标。否则进入填写态，命令 token 不进输入框。
       const draft = resolveChatCommandDraft(inputText.value);
       const body = draft && draft.name.toLowerCase() === 'goal' ? draft.body.trim() : '';
       if (body) {
-        emit('setGoal', body);
+        requestSetGoal(body);
         writeInputText('');
         return;
       }
@@ -961,6 +965,24 @@ const clearGoalBadge = () => {
 const cancelGoalDraft = () => {
   goalDraftMode.value = false;
   focusInput();
+};
+
+/**
+ * 派发设定目标，并在前面把「没有会话」挡住。
+ *
+ * <p>目标是会话级事实：没有会话就没有能挂它的地方。让用户写完一整段再弹错误是把人当练手，
+ * 所以三条入口（菜单项 / 命令提交 / 填写态回车）共用这一个闸门。</p>
+ *
+ * @param goalText 目标正文
+ * @returns true = 已派发；false = 被拦截（已给出提示）
+ */
+const requestSetGoal = (goalText: string): boolean => {
+  if (props.hasActiveSession === false) {
+    void notice(t('chat.command.goalNeedsSession'));
+    return false;
+  }
+  emit('setGoal', goalText);
+  return true;
 };
 
 const commandQuery = computed(() => {
@@ -1587,9 +1609,12 @@ const handleSend = () => {
       focusInput();
       return;
     }
-    emit('setGoal', goalText);
-    writeInputText('');
-    goalDraftMode.value = false;
+    const accepted = requestSetGoal(goalText);
+    // 被拦下（没有会话）时保留填写态与正文，用户建完会话还能接着用。
+    if (accepted) {
+      writeInputText('');
+      goalDraftMode.value = false;
+    }
     focusInput();
     return;
   }
@@ -1611,14 +1636,18 @@ const handleSend = () => {
     closeCommandLayer();
     const goalText = draft.text.trim();
     if (goalText === '') {
+      if (props.hasActiveSession === false) {
+        void notice(t('chat.command.goalNeedsSession'));
+        focusInput();
+        return;
+      }
       // 裸 `/goal`：进填写态，把命令 token 从输入框里清掉（统一判据），不留黑字。
       writeInputText(resolveTextAfterCommandSelect(inputText.value));
       goalDraftMode.value = true;
       focusInput();
       return;
     }
-    emit('setGoal', goalText);
-    writeInputText('');
+    if (requestSetGoal(goalText)) writeInputText('');
     focusInput();
     return;
   }
