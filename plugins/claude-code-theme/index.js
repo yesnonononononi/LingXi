@@ -434,7 +434,6 @@ html[data-theme="light"] {
   box-shadow: inset 3px 0 0 var(--lx-accent);
 }
 
-[data-slot="process-panel"],
 [data-slot="process-sub-agent"],
 [data-slot="process-tool-detail"],
 [data-slot="turn-file-change-card"],
