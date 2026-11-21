@@ -213,6 +213,7 @@ const predictionHint = computed(() => {
 });
 const inputPlaceholder = computed(() => {
   if (listening.value) return t('chat.input.placeholderListening');
+  if (goalDraftMode.value) return t('chat.input.placeholderGoal');
   if (isPlanMode.value) return t('chat.input.placeholderPlan');
   return predictionHint.value || t('chat.input.placeholderDefault');
 });
@@ -848,6 +849,13 @@ interface CommandItem {
 }
 
 const isCommandMenuOpen = ref(false);
+/**
+ * 「正在写目标」态（`/goal` 选中或裸提交后进入）。
+ *
+ * <p>和 `/plan` 同构：命令**不进输入框当正文**（那会留下一串黑色 `/goal` 字样，看着像普通消息），
+ * 而是切成一个可取消的填写态 —— 左侧蓝色徽标标记意图，输入框里只有用户要写的目标本体。</p>
+ */
+const goalDraftMode = ref(false);
 const activeCommandIndex = ref(0);
 const commandRowRefs: (HTMLButtonElement | null)[] = [];
 const commandGlowRef = ref<HTMLSpanElement | null>(null);
@@ -879,7 +887,7 @@ const allCommands = computed<CommandItem[]>(() => {
     name: 'goal',
     desc: t('chat.command.goal'),
     action: () => {
-      // 正文就是目标本体：已经有正文就先落目标，否则把命令前缀留在输入框让用户接着写。
+      // 正文已经是目标本体：直接落目标。否则进入填写态，命令 token 不进输入框。
       const draft = resolveChatCommandDraft(inputText.value);
       const body = draft && draft.name.toLowerCase() === 'goal' ? draft.body.trim() : '';
       if (body) {
@@ -887,7 +895,8 @@ const allCommands = computed<CommandItem[]>(() => {
         writeInputText('');
         return;
       }
-      writeInputText('/goal ');
+      writeInputText(resolveTextAfterCommandSelect(inputText.value));
+      goalDraftMode.value = true;
       focusInput();
     }
   },
@@ -946,6 +955,12 @@ const goalBadgeText = computed(() => {
 
 const clearGoalBadge = () => {
   emit('clearGoal');
+};
+
+/** 退出目标填写态：只退态，不动用户已经写下的正文。 */
+const cancelGoalDraft = () => {
+  goalDraftMode.value = false;
+  focusInput();
 };
 
 const commandQuery = computed(() => {
@@ -1475,6 +1490,12 @@ const handleKeyDown = (e: KeyboardEvent) => {
     return;
   }
 
+  if (e.key === 'Backspace' && goalDraftMode.value && isEmpty) {
+    e.preventDefault();
+    goalDraftMode.value = false;
+    return;
+  }
+
   if (e.key === 'Backspace' && isPlanMode.value && isEmpty) {
     e.preventDefault();
     isPlanMode.value = false;
@@ -1558,6 +1579,21 @@ const handleSend = () => {
     return;
   }
 
+  // 目标填写态：输入框里的内容就是目标本体，回车即设定，不发消息。
+  if (goalDraftMode.value) {
+    const goalText = inputText.value.trim();
+    if (goalText === '') {
+      void notice(t('chat.command.goalNeedsBody'));
+      focusInput();
+      return;
+    }
+    emit('setGoal', goalText);
+    writeInputText('');
+    goalDraftMode.value = false;
+    focusInput();
+    return;
+  }
+
   // submit 是除「显式选中菜单项」之外**唯一**允许执行命令的时机。
   // 解析放在这一层，输入过程中的任何文本写入都不会再产生副作用。
   const draft = resolveChatSendDraft(inputText.value, isPlanMode.value);
@@ -1575,8 +1611,9 @@ const handleSend = () => {
     closeCommandLayer();
     const goalText = draft.text.trim();
     if (goalText === '') {
-      void notice(t('chat.command.goalNeedsBody'));
-      writeInputText('/goal ');
+      // 裸 `/goal`：进填写态，把命令 token 从输入框里清掉（统一判据），不留黑字。
+      writeInputText(resolveTextAfterCommandSelect(inputText.value));
+      goalDraftMode.value = true;
       focusInput();
       return;
     }
@@ -1992,7 +2029,15 @@ defineExpose({
 
         <!-- 目标徽标与 /plan 同一个组件同一个位置：两者都是「这一轮/这一会话带什么意图」的标记 -->
         <ChatInputInlineTag
-          v-if="goalBadgeText"
+          v-if="goalDraftMode"
+          test-id="chat-input-goal-draft-badge"
+          :label="`🎯 ${t('chat.input.goalBadge')}`"
+          :title="t('chat.input.cancelGoalDraftTip')"
+          @click="cancelGoalDraft"
+        />
+
+        <ChatInputInlineTag
+          v-else-if="goalBadgeText"
           test-id="chat-input-goal-badge"
           :label="`🎯 ${goalBadgeText}`"
           :title="t('chat.input.exitGoalTip')"
