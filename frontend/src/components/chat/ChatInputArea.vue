@@ -51,7 +51,7 @@ import {
 } from '../../utils/pastedDocument';
 import {t} from '../../i18n';
 import {useShortcuts} from '../../composables/useShortcuts';
-import {usePluginHost} from '../../plugins/pluginHost';
+import {runBeforeSendHooks, runInputKeydownHooks, usePluginHost} from '../../plugins/pluginHost';
 import PluginHarnessPanel from '../../plugins/PluginHarnessPanel.vue';
 import {
   isAccessModeMismatch,
@@ -843,6 +843,13 @@ const commandGlowRef = ref<HTMLSpanElement | null>(null);
 
 const { commands: pluginCommands, isInspectorOpen: isPluginInspectorOpen } = usePluginHost();
 
+const buildInputActionContext = () => ({
+  getText: () => inputText.value,
+  setText: (text: string) => writeInputText(text),
+  appendText: (text: string) => writeInputText(inputText.value ? `${inputText.value}${text}` : text),
+  focusInput,
+});
+
 const allCommands = computed<CommandItem[]>(() => {
   const builtinCommands: CommandItem[] = [
   {
@@ -893,12 +900,7 @@ const allCommands = computed<CommandItem[]>(() => {
     name: cmd.name,
     desc: cmd.desc,
     action: () => {
-      void cmd.run({
-        getText: () => inputText.value,
-        setText: (text: string) => writeInputText(text),
-        appendText: (text: string) => writeInputText(inputText.value ? `${inputText.value}${text}` : text),
-        focusInput,
-      });
+      void cmd.run(buildInputActionContext());
     },
   }));
   return [...builtinCommands, ...mappedPluginCommands];
@@ -1416,6 +1418,11 @@ const handleKeyDown = (e: KeyboardEvent) => {
     }
   }
 
+  if (runInputKeydownHooks(e, buildInputActionContext())) {
+    e.preventDefault();
+    return;
+  }
+
   const isEmpty = !inputText.value;
 
   // Tab 补全预测指令：占位文本里写的就是这条提示，只在该「空输入框 + 有建议」时生效，
@@ -1547,7 +1554,9 @@ const handleSend = () => {
     isPlanMode.value = true;
   }
 
-  const text = draft.text.trim();
+  const beforeSend = runBeforeSendHooks(draft.text.trim());
+  if (beforeSend.cancelled) return;
+  const text = beforeSend.text;
   const skillSentence = selectedSkillName.value
     ? t('chat.input.skillFillTemplate', { name: selectedSkillName.value })
     : '';

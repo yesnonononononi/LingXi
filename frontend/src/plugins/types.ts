@@ -28,6 +28,16 @@ export interface SlashCommandContext {
   readonly focusInput: () => void;
 }
 
+export type InputKeydownHook = (event: KeyboardEvent, ctx: SlashCommandContext) => boolean | void;
+
+export interface BeforeSendContext {
+  readonly text: string;
+  readonly setText: (next: string) => void;
+  readonly cancel: () => void;
+}
+
+export type BeforeSendHook = (ctx: BeforeSendContext) => void;
+
 export interface SlashCommandContribution {
   readonly id: string;
   readonly name: string;
@@ -59,6 +69,8 @@ export interface PluginContext {
     overrides: Partial<PluginSlotsState[K]>,
     priority?: number,
   ) => Disposable;
+  registerInputKeydown: (handler: InputKeydownHook) => Disposable;
+  onBeforeSend: (handler: BeforeSendHook) => Disposable;
   onDispose: (fn: Disposable) => void;
 }
 

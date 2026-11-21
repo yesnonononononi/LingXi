@@ -8,13 +8,16 @@ import type {InteractionCardSlotOverrides} from '../types/interactionCardSlots';
 import type {SidebarSlotOverrides} from '../types/sidebarSlots';
 import type {TaskProgressSlotOverrides} from '../types/taskProgressSlots';
 import type {
+  BeforeSendHook,
   Disposable,
+  InputKeydownHook,
   LingXiPlugin,
   PluginContext,
   PluginSlotDomain,
   PluginSlotsState,
   ProcessRendererContribution,
   RegisteredPluginInfo,
+  SlashCommandContext,
   SlashCommandContribution,
 } from './types';
 
@@ -40,6 +43,8 @@ const DISABLED_STORAGE_KEY = 'lx_disabled_plugins';
 const entries = shallowReactive<Map<string, PluginEntry>>(new Map());
 const commands = shallowReactive<SlashCommandContribution[]>([]);
 const processRenderers = shallowReactive<ProcessRendererContribution[]>([]);
+const inputKeydownHooks: InputKeydownHook[] = [];
+const beforeSendHooks: BeforeSendHook[] = [];
 const slotRegistrations: SlotRegistration[] = [];
 const isInspectorOpen = ref(false);
 
@@ -175,6 +180,18 @@ function buildContext(entry: PluginEntry): PluginContext {
         entry.slotCount = Math.max(0, entry.slotCount - 1);
       });
     },
+    registerInputKeydown(handler) {
+      inputKeydownHooks.push(handler);
+      return track(() => {
+        removeWhere(inputKeydownHooks, h => h === handler);
+      });
+    },
+    onBeforeSend(handler) {
+      beforeSendHooks.push(handler);
+      return track(() => {
+        removeWhere(beforeSendHooks, h => h === handler);
+      });
+    },
     onDispose(fn) {
       track(fn);
     },
@@ -262,6 +279,35 @@ export function resolvePluginProcessRenderer(
   return processRenderers.find(spec => spec.match(item, ctx));
 }
 
+export function runInputKeydownHooks(event: KeyboardEvent, ctx: SlashCommandContext): boolean {
+  for (const hook of inputKeydownHooks) {
+    try {
+      if (hook(event, ctx) === true) return true;
+    } catch {
+      // 单个按键钩子异常不阻断正常输入
+    }
+  }
+  return false;
+}
+
+export function runBeforeSendHooks(initialText: string): { cancelled: boolean; text: string } {
+  let text = initialText;
+  let cancelled = false;
+  for (const hook of beforeSendHooks) {
+    try {
+      hook({
+        get text() { return text; },
+        setText(next: string) { text = next; },
+        cancel() { cancelled = true; },
+      });
+      if (cancelled) break;
+    } catch {
+      // 单个发送前钩子异常不阻断发送主流程
+    }
+  }
+  return { cancelled, text };
+}
+
 export function setPluginInspectorOpen(open: boolean): void {
   isInspectorOpen.value = open;
 }
@@ -278,6 +324,8 @@ export function resetPluginHost(): void {
   entries.clear();
   commands.splice(0, commands.length);
   processRenderers.splice(0, processRenderers.length);
+  inputKeydownHooks.splice(0, inputKeydownHooks.length);
+  beforeSendHooks.splice(0, beforeSendHooks.length);
   slotRegistrations.splice(0, slotRegistrations.length);
   rebuildPluginSlots();
   isInspectorOpen.value = false;

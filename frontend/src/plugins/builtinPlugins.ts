@@ -42,9 +42,59 @@ export const harnessInspectorPlugin: LingXiPlugin = {
   },
 };
 
+export const quickChordPlugin: LingXiPlugin = {
+  id: 'builtin.quick-chord',
+  name: '输入手势增强',
+  version: '1.0.0',
+  description: '双击 Esc（350ms 内）一键清空草稿；Alt+K 快速包裹 Markdown 代码块。',
+  activate(ctx) {
+    let lastEscAt = 0;
+    ctx.registerInputKeydown((event, inputCtx) => {
+      if (event.key === 'Escape') {
+        const now = Date.now();
+        if (inputCtx.getText().length > 0 && now - lastEscAt <= 350) {
+          lastEscAt = 0;
+          inputCtx.setText('');
+          inputCtx.focusInput();
+          return true;
+        }
+        lastEscAt = now;
+        return false;
+      }
+      if (event.altKey && event.key.toLowerCase() === 'k') {
+        const current = inputCtx.getText().trim();
+        inputCtx.setText(current ? `\`\`\`\n${current}\n\`\`\`` : '```\n\n```');
+        inputCtx.focusInput();
+        return true;
+      }
+      return false;
+    });
+  },
+};
+
+export const smartSendPolishPlugin: LingXiPlugin = {
+  id: 'builtin.smart-send-polish',
+  name: '发送前智能净化',
+  version: '1.0.0',
+  description: '发送前自动折叠多余连续空行，并将行内 @now 展开为当前本地时间戳。',
+  activate(ctx) {
+    ctx.onBeforeSend(sendCtx => {
+      const stamp = `[${formatTimestamp(new Date())}]`;
+      const normalized = sendCtx.text
+        .replace(/\n{3,}/g, '\n\n')
+        .replace(/(^|\s)@now(?=\s|$)/g, `$1${stamp}`);
+      if (normalized !== sendCtx.text) {
+        sendCtx.setText(normalized);
+      }
+    });
+  },
+};
+
 export const BUILTIN_PLUGINS: readonly LingXiPlugin[] = Object.freeze([
   timestampCommandPlugin,
   harnessInspectorPlugin,
+  quickChordPlugin,
+  smartSendPolishPlugin,
 ]);
 
 let initialized = false;

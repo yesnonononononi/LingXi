@@ -5,10 +5,16 @@ import {
   registerPlugin,
   resetPluginHost,
   resolvePluginProcessRenderer,
+  runBeforeSendHooks,
+  runInputKeydownHooks,
   togglePlugin,
   usePluginHost,
 } from '../src/plugins/pluginHost';
-import {BUILTIN_PLUGINS} from '../src/plugins/builtinPlugins';
+import {
+  BUILTIN_PLUGINS,
+  quickChordPlugin,
+  smartSendPolishPlugin,
+} from '../src/plugins/builtinPlugins';
 import type {ImageProcessItem} from '../src/utils/readImageTools';
 
 const DummyComp = defineComponent({ template: '<div />' });
@@ -180,4 +186,41 @@ test('互斥组 exclusiveGroup 自动停用同组旧插件并回收样式与槽�
   assert.equal(pluginA?.slotCount, 0);
   assert.equal(pluginB?.active, true);
   assert.equal(host.pluginSlots.chatInput.sendButton, SlotCompB);
+});
+
+test('Layer 1 JS 钩子：输入手势增强与发送前智能净化可热启停', async () => {
+  await registerPlugin(quickChordPlugin);
+  await registerPlugin(smartSendPolishPlugin);
+
+  let text = 'const x = 1;';
+  const ctx = {
+    getText: () => text,
+    setText: (next: string) => { text = next; },
+    appendText: (next: string) => { text += next; },
+    focusInput: () => {},
+  };
+
+  // Alt+K 包裹代码块
+  const handled = runInputKeydownHooks({ key: 'k', altKey: true } as KeyboardEvent, ctx);
+  assert.equal(handled, true);
+  assert.equal(text, '```\nconst x = 1;\n```');
+
+  // 双击 Esc 清空输入（单次不清空）
+  assert.equal(runInputKeydownHooks({ key: 'Escape' } as KeyboardEvent, ctx), false);
+  assert.notEqual(text, '');
+  assert.equal(runInputKeydownHooks({ key: 'Escape' } as KeyboardEvent, ctx), true);
+  assert.equal(text, '');
+
+  // 发送前智能净化：折叠多余空行并展开 @now
+  const polished = runBeforeSendHooks('hello\n\n\n\n@now world');
+  assert.equal(polished.cancelled, false);
+  assert.match(polished.text, /^hello\n\n\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}\] world$/);
+
+  // 停用两个插件后，钩子应彻底失效
+  await togglePlugin(quickChordPlugin.id);
+  await togglePlugin(smartSendPolishPlugin.id);
+  text = 'keep';
+  assert.equal(runInputKeydownHooks({ key: 'k', altKey: true } as KeyboardEvent, ctx), false);
+  assert.equal(text, 'keep');
+  assert.equal(runBeforeSendHooks('a\n\n\nb').text, 'a\n\n\nb');
 });
