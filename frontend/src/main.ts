@@ -4,12 +4,12 @@ import './style.css';
 import App from './App.vue';
 import router from './services/router';
 import {useBackgroundPreference} from './composables/useBackgroundPreference';
-import {initPackHost} from './packs/packHost';
+import {initInstalledPlugins} from './plugins/installedPlugins';
 import {initBuiltinPlugins} from './plugins/builtinPlugins';
 
-// 启动即恢复主页背景与官方扩展包偏好（失败静默回落默认外观，不阻塞首屏启动）。
+// 启动即恢复主页背景并加载插件（失败静默回落默认外观，不阻塞首屏启动）。
 void useBackgroundPreference().init();
-void initPackHost();
+void initInstalledPlugins();
 void initBuiltinPlugins();
 
 const app = createApp(App);

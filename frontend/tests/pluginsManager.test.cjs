@@ -1,0 +1,170 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const {
+  SUPPORTED_HOST_API_VERSION,
+  sanitizePluginId,
+  sanitizeRelativePath,
+  normalizeManifest,
+  listInstalledPlugins,
+  readEntrySource,
+  readAssetDataUrl,
+  installFromDir,
+  registerPluginsManager,
+} = require('../electron/plugins-manager.cjs');
+
+function withTempDir(t, prefix) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+function createSamplePluginDir(parentDir, id = 'glass.ui', overrides = {}) {
+  const dir = path.join(parentDir, id);
+  fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
+  const manifest = {
+    id,
+    name: '玻璃拟态主题',
+    version: '1.2.0',
+    main: 'index.js',
+    description: '测试插件',
+    author: 'LingXi',
+    ...overrides,
+  };
+  fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2));
+  fs.writeFileSync(path.join(dir, manifest.main ?? 'index.js'), 'export function apply(ctx) {}');
+  fs.writeFileSync(path.join(dir, 'assets', 'bg.png'), Buffer.from([137, 80, 78, 71]));
+  return dir;
+}
+
+test('sanitizePluginId：合法标识放行，路径穿越、末尾点号与非法字符全拒', () => {
+  for (const valid of ['a', 'glass-ui', 'com.lingxi.theme-1', '0abc']) {
+    assert.equal(sanitizePluginId(valid), valid);
+  }
+  for (const invalid of ['', '.', '..', 'a..b', 'a.', '.a', 'A-upper', '../evil', 'a/b', 'a\\b', 'a b', null, 123]) {
+    assert.equal(sanitizePluginId(invalid), null, `应拒绝非法 id：${JSON.stringify(invalid)}`);
+  }
+});
+
+test('sanitizeRelativePath：归一化 ./ 并拒绝越界、盘符、隐藏段', () => {
+  assert.equal(sanitizeRelativePath('./assets\\bg.png'), 'assets/bg.png');
+  assert.equal(sanitizeRelativePath('index.js'), 'index.js');
+  for (const invalid of ['', '/etc/passwd', 'C:\\x.js', '../secret.js', 'a/../b.js', '.hidden/x.js', './']) {
+    assert.equal(sanitizeRelativePath(invalid), null, `应拒绝非法路径：${JSON.stringify(invalid)}`);
+  }
+});
+
+test('normalizeManifest：校验必填字段与 hostApiVersion（拒绝旧版 v1 扩展包）', () => {
+  const ok = normalizeManifest({ id: 'neon.ui', name: 'Neon', version: '1.0.0' });
+  assert.deepEqual(ok, {
+    id: 'neon.ui',
+    name: 'Neon',
+    version: '1.0.0',
+    main: 'index.js',
+    hostApiVersion: SUPPORTED_HOST_API_VERSION,
+    description: '',
+    author: '',
+  });
+  assert.equal(normalizeManifest({ id: 'neon.ui', name: 'Neon', version: '1.0.0', hostApiVersion: '1' }), null);
+  assert.equal(normalizeManifest({ id: 'neon.ui', name: '', version: '1.0.0' }), null);
+  assert.equal(normalizeManifest({ id: '../bad', name: 'Bad', version: '1.0.0' }), null);
+});
+
+test('installFromDir / listInstalledPlugins / readEntrySource / readAssetDataUrl 完整链路', (t) => {
+  const tmp = withTempDir(t, 'lx-plugins-');
+  const sourceRoot = path.join(tmp, 'src');
+  const pluginsRoot = path.join(tmp, 'installed');
+  const sampleDir = createSamplePluginDir(sourceRoot, 'aurora.theme');
+
+  // 创建同级损坏插件，确认不会影响 listInstalledPlugins
+  fs.mkdirSync(path.join(pluginsRoot, 'broken.plugin'), { recursive: true });
+  fs.writeFileSync(path.join(pluginsRoot, 'broken.plugin', 'manifest.json'), '{bad json');
+
+  const manifest = installFromDir(pluginsRoot, sampleDir);
+  assert.equal(manifest.id, 'aurora.theme');
+  assert.deepEqual(listInstalledPlugins(pluginsRoot).map(p => p.id), ['aurora.theme']);
+
+  const entry = readEntrySource(pluginsRoot, 'aurora.theme');
+  assert.equal(entry.manifest.name, '玻璃拟态主题');
+  assert.match(entry.source, /export function apply/);
+
+  const dataUrl = readAssetDataUrl(pluginsRoot, 'aurora.theme', './assets/bg.png');
+  assert.match(dataUrl, /^data:image\/png;base64,/);
+
+  assert.throws(() => readAssetDataUrl(pluginsRoot, 'aurora.theme', '../manifest.json'), /非法/);
+  assert.throws(() => readAssetDataUrl(pluginsRoot, 'aurora.theme', 'assets/missing.png'), /不存在/);
+
+  // 缺入口文件应在安装前即被拒绝
+  const missingEntryDir = path.join(sourceRoot, 'no-entry');
+  fs.mkdirSync(missingEntryDir, { recursive: true });
+  fs.writeFileSync(path.join(missingEntryDir, 'manifest.json'), JSON.stringify({ id: 'no-entry', name: 'NoEntry', version: '1.0.0' }));
+  assert.throws(() => installFromDir(pluginsRoot, missingEntryDir), /入口文件不存在/);
+});
+
+function createStubIpc(trusted, userDataDir, pickedDir) {
+  const handlers = new Map();
+  const removed = [];
+  const api = registerPluginsManager({
+    ipcMain: {
+      handle: (ch, fn) => handlers.set(ch, fn),
+      removeHandler: (ch) => { removed.push(ch); handlers.delete(ch); },
+    },
+    dialog: {
+      showOpenDialog: async () => pickedDir ? { canceled: false, filePaths: [pickedDir] } : { canceled: true, filePaths: [] },
+    },
+    shell: {
+      openPath: async () => '',
+    },
+    getWindow: () => null,
+    userDataDir,
+    assertTrustedSender: () => trusted,
+  });
+  return { handlers, removed, api };
+}
+
+test('IPC 注册、未授权来源全拒与 close 注销', async (t) => {
+  const tmp = withTempDir(t, 'lx-plugins-ipc-');
+  const untrusted = createStubIpc(false, tmp);
+
+  const expectedChannels = [
+    'plugins:list',
+    'plugins:read-entry',
+    'plugins:read-asset',
+    'plugins:install-from-dir',
+    'plugins:uninstall',
+    'plugins:open-dir',
+  ];
+  assert.deepEqual([...untrusted.handlers.keys()].sort(), [...expectedChannels].sort());
+
+  for (const ch of expectedChannels) {
+    const res = await untrusted.handlers.get(ch)({}, { id: 'a', path: 'x' });
+    assert.equal(res.ok, false, `${ch} 必须拒绝未授权来源`);
+    assert.match(res.error, /未授权/);
+  }
+  untrusted.api.close();
+  assert.equal(untrusted.handlers.size, 0);
+  assert.doesNotThrow(() => untrusted.api.close());
+
+  const srcDir = createSamplePluginDir(path.join(tmp, 'picked'), 'sample.skin');
+  const trusted = createStubIpc(true, tmp, srcDir);
+  const installRes = await trusted.handlers.get('plugins:install-from-dir')({});
+  assert.equal(installRes.ok, true);
+  assert.equal(installRes.manifest.id, 'sample.skin');
+
+  const listRes = await trusted.handlers.get('plugins:list')({});
+  assert.deepEqual(listRes.plugins.map(p => p.id), ['sample.skin']);
+
+  const uninstallRes = await trusted.handlers.get('plugins:uninstall')({}, 'sample.skin');
+  assert.equal(uninstallRes.ok, true);
+  assert.deepEqual((await trusted.handlers.get('plugins:list')({})).plugins, []);
+});
+
+test('模块不依赖 electron，可在普通 Node 下单测', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../electron/plugins-manager.cjs'), 'utf8');
+  assert.doesNotMatch(src, /require\(\s*['"]electron['"]\s*\)/);
+});

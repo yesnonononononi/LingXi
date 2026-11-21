@@ -7,7 +7,7 @@ const { registerProjectPagePreview } = require('./project-page-preview.cjs');
 const { registerDesignMcpBridge } = require('./design-mcp-bridge.cjs');
 const { createBrowserMcpServer } = require('./browser-mcp-server.cjs');
 const { registerBackgroundImages } = require('./background-images.cjs');
-const { registerPacksManager } = require('./packs-manager.cjs');
+const { registerPluginsManager } = require('./plugins-manager.cjs');
 const { registerImageActions } = require('./image-actions.cjs');
 const { registerNotificationWindow, normalizePayload } = require('./notification-window.cjs');
 const { createDisabledPet, resolvePetExposure } = require('./pet-feature-gate.cjs');
@@ -384,11 +384,10 @@ const backgroundImages = registerBackgroundImages({
   assertTrustedSender,
 });
 
-const packsManager = registerPacksManager({
+const pluginsManager = registerPluginsManager({
   ipcMain,
   dialog,
   shell,
-  appPath: app.getAppPath(),
   getWindow: () => mainWindow,
   userDataDir,
   assertTrustedSender,
@@ -877,7 +876,7 @@ app.on('before-quit', () => {
   void browserMcpServer.stop();
   // 背景 IPC 只是注销通道，不删用户图片（图片要跨重启保留）
   backgroundImages.close();
-  packsManager.close();
+  pluginsManager.close();
   // 图片动作只是注销两条通道，没有需要落盘的状态
   imageActions.close();
   // 通知卡片不进任务栏，退出后没人能关掉它们，必须在这里主动收干净

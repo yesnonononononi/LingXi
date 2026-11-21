@@ -1190,7 +1190,7 @@ export const messages: MessageSchema = {
       nav: {
         profile: '用户资料',
         general: '通用设置',
-        packs: '插件',
+        plugins: '插件',
         models: '模型',
         compaction: '其它模型配置',
         agents: '智能体',
@@ -1324,7 +1324,6 @@ export const messages: MessageSchema = {
         backgroundFitContain: '适应',
         backgroundScrim: '遮罩强度',
         appearancePack: '插件',
-        appearancePackDesc: '按分类自由组合外观与功能插件，支持主题、字体、背景、输入舱与斜杠命令独立叠加',
         appearancePackDefault: '内置默认',
         appearancePackDefaultDesc: '使用系统默认样式与内置组件。',
       },
@@ -2928,7 +2927,7 @@ export const messages: MessageSchema = {
       nav: {
         profile: 'Profile',
         general: 'General',
-        packs: 'Plugins',
+        plugins: 'Plugins',
         models: 'Models',
         compaction: 'Other models',
         agents: 'Agents',
@@ -3062,7 +3061,6 @@ export const messages: MessageSchema = {
         backgroundFitContain: 'Fit',
         backgroundScrim: 'Scrim strength',
         appearancePack: 'Plugins',
-        appearancePackDesc: 'Mix and match appearance and runtime plugins across themes, fonts, backgrounds, input decks, and commands',
         appearancePackDefault: 'Built-in default',
         appearancePackDefaultDesc: 'Use system default styling and built-in components.',
       },

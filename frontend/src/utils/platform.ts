@@ -16,7 +16,6 @@ import type {
   ShowWithAgentPayload,
 } from '../types/projectPagePreview';
 import type {UpdateActionResult, UpdateLookupResult, UpdateStatePayload} from '../types/update';
-import type {ChatMessageTab, InteractionCardTab, TaskProgressTab} from '../packs/types';
 import type {TextEditCommand} from './contextMenu';
 import {readImageBlob, suggestImageFileName, toPngBytes} from './imageTransfer';
 
@@ -130,7 +129,7 @@ export interface ElectronAPI {
   customTitleBar?: boolean;
   /** 主页背景（选图 / 读图 / 清除）。Web 端为 undefined，调用方需判空。 */
   background?: ElectronBackgroundAPI;
-  packs?: ElectronPacksAPI;
+  plugins?: ElectronPluginsAPI;
   /** 项目页面原生视图通道。Web 端为 undefined，调用方需判空。 */
   projectPage?: ElectronProjectPageAPI;
   /** 内置浏览器本地 MCP 服务通道。Web 端为 undefined，调用方需判空。 */
@@ -165,58 +164,32 @@ export interface ElectronAPI {
   image?: ElectronImageAPI;
 }
 
+/** 已安装插件的清单：只描述身份，插件改了哪些界面由插件自己决定。 */
+export interface InstalledPluginManifest {
+  readonly id: string;
+  readonly name: string;
+  readonly version: string;
+  readonly main: string;
+  readonly hostApiVersion: string;
+  readonly description: string;
+  readonly author: string;
+}
+
+export interface ElectronPluginsAPI {
+  list: () => Promise<{ ok: boolean; plugins?: InstalledPluginManifest[]; error?: string }>;
+  readEntry: (pluginId: string) => Promise<{ ok: boolean; manifest?: InstalledPluginManifest; source?: string; error?: string }>;
+  readAsset: (request: { id: string; path: string }) => Promise<{ ok: boolean; dataUrl?: string; error?: string }>;
+  installFromDir: () => Promise<{ ok: boolean; canceled?: boolean; manifest?: InstalledPluginManifest; error?: string }>;
+  uninstall: (pluginId: string) => Promise<{ ok: boolean; error?: string }>;
+  openDir: () => Promise<{ ok: boolean; error?: string }>;
+}
+
 /**
  * 渲染层可用的更新接口。
  *
  * ⚠️ 这里刻意只有「读状态」和「发意图」两类方法，没有任何涉及 URL 或文件的方法。
  *    下载、校验、安装全部在主进程完成 —— 渲染层接触不到，也就无法被注入利用。
  */
-export interface CustomScannedPackManifest extends RemotePackManifest {
-  readonly packDir: string;
-}
-
-export interface ElectronPacksAPI {
-  fetchRegistry: (category: RemotePackManifest['category']) => Promise<{ ok: boolean; packs?: RemotePackManifest[]; error?: string }>;
-  listInstalled: () => Promise<{ ok: boolean; packs?: RemotePackManifest[]; error?: string }>;
-  install: (request: { id: string; files?: readonly string[] }) => Promise<{ ok: boolean; manifest?: RemotePackManifest; error?: string }>;
-  load: (packId: string) => Promise<{ ok: boolean; manifest?: RemotePackManifest; cssText?: string; error?: string }>;
-  uninstall: (packId: string) => Promise<{ ok: boolean; error?: string }>;
-  pickCustomDir: () => Promise<{ ok: boolean; canceled?: boolean; dirPath?: string; error?: string }>;
-  scanCustomDir: (dirPath: string) => Promise<{ ok: boolean; dirPath?: string; packs?: CustomScannedPackManifest[]; error?: string }>;
-  loadCustom: (request: { id: string; packDir: string }) => Promise<{ ok: boolean; manifest?: RemotePackManifest; cssText?: string; error?: string }>;
-  openGuide: () => Promise<{ ok: boolean; error?: string }>;
-}
-
-export interface RemotePackManifest {
-  readonly id: string;
-  readonly category: 'theme' | 'font' | 'background' | 'sidebar' | 'input' | 'motion' | 'taskProgress' | 'interactionCard' | 'chatMessage';
-  /**
-   * 子 Tab 归类：仅 `interactionCard` / `taskProgress` / `chatMessage` 三类目使用。
-   *
-   * <p>主进程归一化后原样透传，渲染层靠它在设置页挂到对应子 Tab 并实现同类目下不同子 Tab 的独立叠加；
-   * 缺失或非法时落该类目的默认子 Tab。</p>
-   */
-  readonly interactionTab?: InteractionCardTab;
-  readonly taskProgressTab?: TaskProgressTab;
-  readonly chatMessageTab?: ChatMessageTab;
-  readonly name: string;
-  readonly description: string;
-  readonly version: string;
-  readonly hostApiVersion?: string;
-  readonly capabilities?: readonly string[];
-  readonly preview?: {
-    readonly canvas: string;
-    readonly surface: string;
-    readonly accent: string;
-    readonly text: string;
-  };
-  readonly fontPreview?: {
-    readonly sample: string;
-    readonly family: string;
-  };
-  readonly files?: readonly string[];
-}
-
 export interface ElectronUpdaterAPI {
   getState: () => Promise<UpdateLookupResult | null>;
   check: () => Promise<UpdateActionResult>;

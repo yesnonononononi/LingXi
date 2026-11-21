@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {beforeEach, test} from 'node:test';
 import {defineComponent} from 'vue';
 import {
+  forgetPluginActivation,
   registerPlugin,
   resetPluginHost,
   resolvePluginProcessRenderer,
@@ -152,44 +153,220 @@ test('内置插件 /now 与 /plugins 可正常激活并交互', async () => {
   assert.equal(host.isInspectorOpen.value, true);
 });
 
-test('互斥组 exclusiveGroup 自动停用同组旧插件并回收样式与槽位', async () => {
+function installFakeLocalStorage(): { data: Map<string, string>; restore: () => void } {
+  const prev = (globalThis as Record<string, unknown>).localStorage;
+  const data = new Map<string, string>();
+  (globalThis as Record<string, unknown>).localStorage = {
+    getItem: (k: string) => data.get(k) ?? null,
+    setItem: (k: string, v: string) => { data.set(k, String(v)); },
+    removeItem: (k: string) => { data.delete(k); },
+  };
+  return {
+    data,
+    restore: () => {
+      if (prev === undefined) delete (globalThis as Record<string, unknown>).localStorage;
+      else (globalThis as Record<string, unknown>).localStorage = prev;
+    },
+  };
+}
+
+interface FakeStyleEl {
+  attrs: Record<string, string>;
+  textContent: string;
+  setAttribute: (k: string, v: string) => void;
+  getAttribute: (k: string) => string | null;
+  remove: () => void;
+}
+
+function createFakeDoc() {
+  const styles: FakeStyleEl[] = [];
+  return {
+    styles,
+    head: {
+      querySelectorAll: () => [...styles],
+      appendChild: (node: FakeStyleEl) => { styles.push(node); },
+    },
+    createElement: () => {
+      const attrs: Record<string, string> = {};
+      const el: FakeStyleEl = {
+        attrs,
+        textContent: '',
+        setAttribute: (k, v) => { attrs[k] = v; },
+        getAttribute: k => attrs[k] ?? null,
+        remove: () => {
+          const idx = styles.indexOf(el);
+          if (idx >= 0) styles.splice(idx, 1);
+        },
+      };
+      return el;
+    },
+  };
+}
+
+test('多插件同用 main 样式 id 互不覆盖，停用时仅移除各自样式', async () => {
+  const doc = createFakeDoc();
+  await registerPlugin({
+    id: 'style.alpha',
+    name: 'Alpha',
+    version: '1.0.0',
+    activate(ctx) {
+      ctx.registerStyle('main', '.alpha {}', { doc: doc as unknown as Document });
+    },
+  });
+  await registerPlugin({
+    id: 'style.beta',
+    name: 'Beta',
+    version: '1.0.0',
+    activate(ctx) {
+      ctx.registerStyle('main', '.beta {}', { doc: doc as unknown as Document });
+    },
+  });
+
+  assert.equal(doc.styles.length, 2);
+  assert.deepEqual(
+    doc.styles.map(s => s.getAttribute('data-lx-plugin')),
+    ['style.alpha:main', 'style.beta:main'],
+  );
+
+  await togglePlugin('style.alpha');
+  assert.equal(doc.styles.length, 1);
+  assert.equal(doc.styles[0]?.getAttribute('data-lx-plugin-id'), 'style.beta');
+});
+
+test('多插件覆盖同一槽位域按优先级生效，停用后回退，undefined 不擦除已有槽位', async () => {
   const host = usePluginHost();
   const SlotCompA = defineComponent({ template: '<div />' });
   const SlotCompB = defineComponent({ template: '<span />' });
+  const SlotContextC = defineComponent({ template: '<i />' });
 
   await registerPlugin({
-    id: 'pack:input-a',
-    name: 'Input A',
+    id: 'slot.a',
+    name: 'Slot A',
     version: '1.0.0',
-    exclusiveGroup: 'pack:input',
     activate(ctx) {
-      ctx.registerStyle('input', '.a {}');
-      ctx.registerSlot('chatInput', { sendButton: SlotCompA }, 5);
+      ctx.registerSlot('chatInput', { sendButton: SlotCompA, contextUsage: SlotContextC }, 10);
+    },
+  });
+  await registerPlugin({
+    id: 'slot.b',
+    name: 'Slot B',
+    version: '1.0.0',
+    activate(ctx) {
+      ctx.registerSlot('chatInput', { sendButton: SlotCompB, contextUsage: undefined }, 20);
     },
   });
 
-  assert.equal(host.pluginSlots.chatInput.sendButton, SlotCompA);
-  assert.equal(host.plugins.value[0]?.active, true);
-  assert.equal(host.plugins.value[0]?.styleCount, 1);
-  assert.equal(host.plugins.value[0]?.slotCount, 1);
-
-  await registerPlugin({
-    id: 'pack:input-b',
-    name: 'Input B',
-    version: '1.0.0',
-    exclusiveGroup: 'pack:input',
-    activate(ctx) {
-      ctx.registerStyle('input', '.b {}');
-      ctx.registerSlot('chatInput', { sendButton: SlotCompB }, 5);
-    },
-  });
-
-  const pluginA = host.plugins.value.find(p => p.id === 'pack:input-a');
-  const pluginB = host.plugins.value.find(p => p.id === 'pack:input-b');
-  assert.equal(pluginA?.active, false);
-  assert.equal(pluginA?.slotCount, 0);
-  assert.equal(pluginB?.active, true);
   assert.equal(host.pluginSlots.chatInput.sendButton, SlotCompB);
+  assert.equal(host.pluginSlots.chatInput.contextUsage, SlotContextC);
+
+  await togglePlugin('slot.b');
+  assert.equal(host.pluginSlots.chatInput.sendButton, SlotCompA);
+});
+
+test('registerSettingsTab 按 order 排序并自动回收，同时执行 activate 返回的清理函数', async () => {
+  const host = usePluginHost();
+  let disposedCount = 0;
+
+  await registerPlugin({
+    id: 'tab.second',
+    name: 'Second',
+    version: '1.0.0',
+    activate(ctx) {
+      ctx.registerSettingsTab({ id: 'b', title: '外观高级', component: DummyComp, order: 20 });
+      return () => { disposedCount += 1; };
+    },
+  });
+  await registerPlugin({
+    id: 'tab.first',
+    name: 'First',
+    version: '1.0.0',
+    activate(ctx) {
+      ctx.registerSettingsTab({ id: 'a', title: '界面美化', component: HighPriorityComp, order: 5 });
+    },
+  });
+
+  assert.deepEqual(
+    host.settingsTabs.map(t => ({ key: t.key, title: t.title })),
+    [
+      { key: 'plugin:tab.first:a', title: '界面美化' },
+      { key: 'plugin:tab.second:b', title: '外观高级' },
+    ],
+  );
+  assert.equal(host.plugins.value.find(p => p.id === 'tab.second')?.settingsTabCount, 1);
+
+  await togglePlugin('tab.second');
+  assert.equal(disposedCount, 1);
+  assert.equal(host.settingsTabs.length, 1);
+  assert.equal(host.settingsTabs[0]?.key, 'plugin:tab.first:a');
+});
+
+test('ctx.storage 按插件 id 隔离读写与删除', async () => {
+  const storageStub = installFakeLocalStorage();
+  try {
+    let readFromB = 'none';
+    await registerPlugin({
+      id: 'store.a',
+      name: 'Store A',
+      version: '1.0.0',
+      activate(ctx) {
+        ctx.storage.set('accent', '#ff00aa');
+        assert.equal(ctx.storage.get('accent', ''), '#ff00aa');
+        ctx.storage.remove('missing');
+      },
+    });
+    await registerPlugin({
+      id: 'store.b',
+      name: 'Store B',
+      version: '1.0.0',
+      activate(ctx) {
+        readFromB = ctx.storage.get('accent', 'fallback');
+        ctx.storage.set('accent', '#00aaff');
+        ctx.storage.remove('accent');
+        assert.equal(ctx.storage.get('accent', 'removed'), 'removed');
+      },
+    });
+    assert.equal(readFromB, 'fallback');
+  } finally {
+    storageStub.restore();
+  }
+});
+
+test('installed 来源默认不自动激活，togglePlugin 持久化启停状态，forgetPluginActivation 清除记录', async () => {
+  const storageStub = installFakeLocalStorage();
+  try {
+    const host = usePluginHost();
+    let activations = 0;
+    const pluginDef = {
+      id: 'installed.theme',
+      name: 'Installed Theme',
+      version: '1.0.0',
+      activate() {
+        activations += 1;
+      },
+    };
+
+    await registerPlugin(pluginDef, { source: 'installed' });
+    assert.equal(activations, 0);
+    assert.equal(host.plugins.value[0]?.active, false);
+
+    await togglePlugin('installed.theme');
+    assert.equal(activations, 1);
+    assert.equal(host.plugins.value[0]?.active, true);
+
+    // 模拟重启重新注册：已保存为启用，这次应自动激活
+    resetPluginHost();
+    await registerPlugin(pluginDef, { source: 'installed' });
+    assert.equal(activations, 2);
+    assert.equal(host.plugins.value[0]?.active, true);
+
+    forgetPluginActivation('installed.theme');
+    resetPluginHost();
+    await registerPlugin(pluginDef, { source: 'installed' });
+    assert.equal(activations, 2);
+    assert.equal(host.plugins.value[0]?.active, false);
+  } finally {
+    storageStub.restore();
+  }
 });
 
 test('Layer 1 JS 钩子：输入手势增强与发送前智能净化可热启停', async () => {

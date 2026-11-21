@@ -2,15 +2,14 @@
 import {computed, onMounted, onScopeDispose, ref, watch} from 'vue';
 import type {BackgroundTasksState} from '../../views/chat/useBackgroundTasks';
 import type {ChecklistState} from '../../views/chat/useChecklist';
-import {usePackHost} from '../../packs/packHost';
+import {pluginSlots} from '../../plugins/pluginHost';
 import BackgroundTaskPanel from './BackgroundTaskPanel.vue';
 import ChecklistPanel from './ChecklistPanel.vue';
 import './taskProgress.css';
 
 const props = defineProps<{ background: BackgroundTasksState; checklist: ChecklistState; isDark?: boolean; executing: boolean }>();
-const { packSlots } = usePackHost();
-const resolvedBackgroundPanel = computed(() => packSlots.taskProgress.backgroundPanel ?? BackgroundTaskPanel);
-const resolvedChecklistPanel = computed(() => packSlots.taskProgress.checklistPanel ?? ChecklistPanel);
+const resolvedBackgroundPanel = computed(() => pluginSlots.taskProgress.backgroundPanel ?? BackgroundTaskPanel);
+const resolvedChecklistPanel = computed(() => pluginSlots.taskProgress.checklistPanel ?? ChecklistPanel);
 type Panel = 'background' | 'checklist';
 const activePanel = ref<Panel | null>(null);
 const dock = ref<HTMLElement>();

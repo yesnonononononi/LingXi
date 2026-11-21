@@ -1,0 +1,160 @@
+import * as Vue from 'vue';
+import {ref} from 'vue';
+import type {ElectronPluginsAPI, InstalledPluginManifest} from '../utils/platform';
+import {forgetPluginActivation, registerPlugin, unregisterPlugin, usePluginHost} from './pluginHost';
+import type {Disposable, LingXiPlugin, PluginContext} from './types';
+
+type PluginActivateFn = (ctx: PluginContext) => void | Disposable | Promise<void | Disposable>;
+
+/** 插件入口模块的导出形态：`activate` / `apply` 命名导出或默认函数/对象导出。 */
+interface PluginModule {
+  readonly activate?: PluginActivateFn;
+  readonly apply?: PluginActivateFn;
+  readonly default?: PluginModule | PluginActivateFn;
+}
+
+const HOST_API_VERSION = '2';
+const installedError = ref<string | null>(null);
+const installedLoading = ref(false);
+let initialized = false;
+let moduleLoadSeq = 0;
+
+function resolvePluginsApi(): ElectronPluginsAPI | undefined {
+  if (typeof window === 'undefined') return undefined;
+  return window.electronAPI?.plugins;
+}
+
+/**
+ * 插件与宿主共用同一份 Vue 运行时。
+ *
+ * <p>插件是独立构建的单文件 ESM，`import 'vue'` 在 blob 模块里解析不到；若各自打包一份 Vue，
+ * 响应式与组件实例会和宿主分裂，插件组件挂进宿主树就会失效。</p>
+ */
+function exposeHostRuntime(): void {
+  Object.assign(globalThis, { LingXi: Object.freeze({ hostApiVersion: HOST_API_VERSION, vue: Vue }) });
+}
+
+function resolveActivateFn(mod: PluginModule): PluginActivateFn | undefined {
+  if (typeof mod.default === 'function') return mod.default;
+  const target = mod.default && typeof mod.default === 'object' ? mod.default : mod;
+  return target.activate ?? target.apply;
+}
+
+async function importPluginModule(source: string): Promise<PluginModule> {
+  const stamped = `${source}\n//# sourceURL=lx-plugin-${++moduleLoadSeq}.mjs`;
+  const dataUrl = `data:text/javascript;charset=utf-8,${encodeURIComponent(stamped)}`;
+  if (typeof window === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+    return (await import(/* @vite-ignore */ dataUrl)) as PluginModule;
+  }
+  const blobUrl = URL.createObjectURL(new Blob([stamped], { type: 'text/javascript' }));
+  try {
+    return (await import(/* @vite-ignore */ blobUrl)) as PluginModule;
+  } catch {
+    // 打包态 file:// 下部分环境会拦截 blob 模块加载，此时回退 data URL
+    return (await import(/* @vite-ignore */ dataUrl)) as PluginModule;
+  } finally {
+    URL.revokeObjectURL(blobUrl);
+  }
+}
+
+/** 安装的插件先按清单注册；入口模块推迟到用户应用时才下载执行，未应用的插件不跑任何代码。 */
+function toLazyPlugin(api: ElectronPluginsAPI, manifest: InstalledPluginManifest): LingXiPlugin {
+  return {
+    id: manifest.id,
+    name: manifest.name,
+    version: manifest.version,
+    description: manifest.description,
+    async activate(ctx) {
+      const result = await api.readEntry(manifest.id);
+      if (!result.ok || result.source === undefined) throw new Error(result.error ?? `读取插件 ${manifest.name} 的入口失败`);
+      const mod = await importPluginModule(result.source);
+      const activate = resolveActivateFn(mod);
+      if (typeof activate !== 'function') throw new Error(`插件 ${manifest.name} 没有导出 activate 或 apply 函数`);
+      return await activate(ctx);
+    },
+  };
+}
+
+function registerInstalled(api: ElectronPluginsAPI, manifest: InstalledPluginManifest): Promise<void> {
+  return registerPlugin(toLazyPlugin(api, manifest), {
+    source: 'installed',
+    async resolveAsset(relativePath) {
+      const result = await api.readAsset({ id: manifest.id, path: relativePath });
+      if (!result.ok || !result.dataUrl) throw new Error(result.error ?? `读取插件资源失败：${relativePath}`);
+      return result.dataUrl;
+    },
+  });
+}
+
+/** 启动时加载已安装插件（幂等）；Web 端没有插件目录，直接跳过。 */
+export async function initInstalledPlugins(): Promise<void> {
+  if (initialized) return;
+  initialized = true;
+  exposeHostRuntime();
+  await reloadInstalledPlugins();
+}
+
+export async function reloadInstalledPlugins(): Promise<void> {
+  const api = resolvePluginsApi();
+  if (!api) return;
+  installedLoading.value = true;
+  installedError.value = null;
+  try {
+    const result = await api.list();
+    if (!result.ok) throw new Error(result.error ?? '读取已安装插件失败');
+    const list = result.plugins ?? [];
+    const nextIds = new Set(list.map(item => item.id));
+    for (const current of usePluginHost().plugins.value) {
+      if (current.source === 'installed' && !nextIds.has(current.id)) {
+        unregisterPlugin(current.id);
+      }
+    }
+    for (const manifest of list) {
+      await registerInstalled(api, manifest);
+    }
+  } catch (err) {
+    installedError.value = err instanceof Error ? err.message : String(err);
+  } finally {
+    installedLoading.value = false;
+  }
+}
+
+/** 选目录安装；同 id 重装时先卸掉旧实例，再按用户原有启停记录恢复。 */
+export async function installPluginFromDir(): Promise<InstalledPluginManifest | null> {
+  const api = resolvePluginsApi();
+  if (!api) throw new Error('插件安装仅在桌面端可用');
+  const result = await api.installFromDir();
+  if (result.canceled) return null;
+  if (!result.ok || !result.manifest) throw new Error(result.error ?? '安装插件失败');
+  await registerInstalled(api, result.manifest);
+  return result.manifest;
+}
+
+export async function uninstallPlugin(id: string): Promise<void> {
+  const api = resolvePluginsApi();
+  if (!api) throw new Error('插件卸载仅在桌面端可用');
+  unregisterPlugin(id);
+  forgetPluginActivation(id);
+  const result = await api.uninstall(id);
+  if (!result.ok) throw new Error(result.error ?? '卸载插件失败');
+}
+
+export async function openPluginsDir(): Promise<void> {
+  const result = await resolvePluginsApi()?.openDir();
+  if (result && !result.ok) throw new Error(result.error ?? '打开插件目录失败');
+}
+
+export function useInstalledPlugins() {
+  return {
+    supported: !!resolvePluginsApi(),
+    loading: installedLoading,
+    error: installedError,
+  };
+}
+
+/** 仅用于测试隔离，重置初始化标记与加载状态。 */
+export function resetInstalledPluginsForTest(): void {
+  initialized = false;
+  installedLoading.value = false;
+  installedError.value = null;
+}

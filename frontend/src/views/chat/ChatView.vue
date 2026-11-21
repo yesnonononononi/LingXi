@@ -1,4 +1,4 @@
-﻿
+
 <template>
   <div :class="['relative flex h-screen w-screen overflow-hidden font-sans', displayIsDark ? 'text-zinc-100 dark' : 'text-zinc-900 light']">
 
@@ -521,7 +521,7 @@ import {useInlineRename} from '../../composables/useInlineRename';
 import {isTempSessionId} from '../../utils/ids';
 import {DEFAULT_WINDOW_TITLE, resolveWindowTitle} from '../../utils/windowTitle';
 import {loadShortcutBindings, useGlobalShortcuts, useShortcuts} from '../../composables/useShortcuts';
-import {runSessionChangeHooks, runTurnFinishedHooks} from '../../plugins/pluginHost';
+import {pluginSlots, runSessionChangeHooks, runTurnFinishedHooks} from '../../plugins/pluginHost';
 import {provideChatInputFocus} from '../../composables/useChatInputFocus';
 import {FILE_PREVIEW_KEY} from '../../types/filePreview';
 import type {ShowWithAgentPayload} from '../../types/projectPagePreview';
@@ -541,7 +541,6 @@ import TokenBackground from '../../components/background/TokenBackground.vue';
 import ImageBackground from '../../components/background/ImageBackground.vue';
 import {BACKGROUND_SLOTS_KEY} from '../../types/backgroundSlots';
 import {useBackgroundPreference} from '../../composables/useBackgroundPreference';
-import {usePackHost} from '../../packs/packHost';
 import MessageActionsBar from '../../components/chat/MessageActionsBar.vue';
 import {CHAT_INPUT_SLOTS_KEY} from '../../types/chatInputSlots';
 import ChatInputContextUsage from '../../components/chat/ChatInputContextUsage.vue';
@@ -1061,27 +1060,26 @@ const isTokenAuditOpen = ref(false);
 provide(DECIDE_TOOL_CALL_KEY, decideToolCall);
 provide(ANSWER_CHOICES_KEY, answerChoices);
 
-const { packSlots } = usePackHost();
 
-// 默认实现与官方扩展包槽位合并：未覆盖字段自动回落内置默认组件。
+// 默认实现与插件槽位合并：未覆盖字段自动回落内置默认组件。
 const messageSlots = shallowReactive({
-  body: packSlots.chatMessage.body ?? MessageBodyDefault,
-  actions: packSlots.chatMessage.actions ?? MessageActionsBar,
-  userBody: packSlots.chatMessage.userBody,
-  messageItem: packSlots.chatMessage.messageItem,
-  processThought: packSlots.chatMessage.processThought,
-  processTool: packSlots.chatMessage.processTool,
-  processSubAgent: packSlots.chatMessage.processSubAgent,
+  body: pluginSlots.chatMessage.body ?? MessageBodyDefault,
+  actions: pluginSlots.chatMessage.actions ?? MessageActionsBar,
+  userBody: pluginSlots.chatMessage.userBody,
+  messageItem: pluginSlots.chatMessage.messageItem,
+  processThought: pluginSlots.chatMessage.processThought,
+  processTool: pluginSlots.chatMessage.processTool,
+  processSubAgent: pluginSlots.chatMessage.processSubAgent,
 });
 watch(
   () => [
-    packSlots.chatMessage.body,
-    packSlots.chatMessage.actions,
-    packSlots.chatMessage.userBody,
-    packSlots.chatMessage.messageItem,
-    packSlots.chatMessage.processThought,
-    packSlots.chatMessage.processTool,
-    packSlots.chatMessage.processSubAgent,
+    pluginSlots.chatMessage.body,
+    pluginSlots.chatMessage.actions,
+    pluginSlots.chatMessage.userBody,
+    pluginSlots.chatMessage.messageItem,
+    pluginSlots.chatMessage.processThought,
+    pluginSlots.chatMessage.processTool,
+    pluginSlots.chatMessage.processSubAgent,
   ] as const,
   ([body, actions, userBody, messageItem, processThought, processTool, processSubAgent]) => {
     messageSlots.body = body ?? MessageBodyDefault;
@@ -1098,8 +1096,8 @@ provide(CHAT_MESSAGE_SLOTS_KEY, messageSlots);
 /**
  * 主页背景装饰表面（L2 切片：本仓第一个**真实替换实现**的注册点，全仓唯一）。
  *
- * <p>优先级：用户自定义图片背景 > 扩展包自定义表面 > 内置令牌背景。
- * 用 shallowReactive 保证设置页换图或切换扩展包时表面实时响应。</p>
+ * <p>优先级：用户自定义图片背景 > 插件自定义表面 > 内置令牌背景。
+ * 用 shallowReactive 保证设置页换图或切换插件时表面实时响应。</p>
  */
 const { hasBackground: hasBackgroundImage } = useBackgroundPreference();
 const backgroundSlots = shallowReactive<{ surface: Component }>({
@@ -1108,22 +1106,22 @@ const backgroundSlots = shallowReactive<{ surface: Component }>({
 const syncBackgroundSurface = (): void => {
   backgroundSlots.surface = hasBackgroundImage.value
     ? ImageBackground
-    : (packSlots.background.surface ?? TokenBackground);
+    : (pluginSlots.background.surface ?? TokenBackground);
 };
 watch(hasBackgroundImage, syncBackgroundSurface);
-watch(() => packSlots.background.surface, syncBackgroundSurface, { immediate: true });
+watch(() => pluginSlots.background.surface, syncBackgroundSurface, { immediate: true });
 provide(BACKGROUND_SLOTS_KEY, backgroundSlots);
 
 /**
- * 输入区插槽渲染器（合并官方扩展包槽位覆盖，未覆盖字段回落内置默认实现）。
+ * 输入区插槽渲染器（合并插件槽位覆盖，未覆盖字段回落内置默认实现）。
  */
 const inputSlots = shallowReactive({
-  contextUsage: packSlots.chatInput.contextUsage ?? ChatInputContextUsage,
-  modelSelector: packSlots.chatInput.modelSelector ?? ChatInputModelSelector,
-  sendButton: packSlots.chatInput.sendButton ?? ChatInputSendButton,
+  contextUsage: pluginSlots.chatInput.contextUsage ?? ChatInputContextUsage,
+  modelSelector: pluginSlots.chatInput.modelSelector ?? ChatInputModelSelector,
+  sendButton: pluginSlots.chatInput.sendButton ?? ChatInputSendButton,
 });
 watch(
-  () => [packSlots.chatInput.contextUsage, packSlots.chatInput.modelSelector, packSlots.chatInput.sendButton] as const,
+  () => [pluginSlots.chatInput.contextUsage, pluginSlots.chatInput.modelSelector, pluginSlots.chatInput.sendButton] as const,
   ([contextUsage, modelSelector, sendButton]) => {
     inputSlots.contextUsage = contextUsage ?? ChatInputContextUsage;
     inputSlots.modelSelector = modelSelector ?? ChatInputModelSelector;
@@ -1133,15 +1131,15 @@ watch(
 provide(CHAT_INPUT_SLOTS_KEY, inputSlots);
 
 /**
- * Sidebar 插槽渲染器（合并官方扩展包槽位覆盖，未覆盖字段回落内置默认实现）。
+ * Sidebar 插槽渲染器（合并插件槽位覆盖，未覆盖字段回落内置默认实现）。
  */
 const defaultWorkspaceTree = SidebarWorkspaceTree as unknown as Component<SidebarTreeSlotProps>;
 const sidebarSlots = shallowReactive({
-  workspaceTree: packSlots.sidebar.workspaceTree ?? defaultWorkspaceTree,
-  sidebarFooter: packSlots.sidebar.sidebarFooter ?? SidebarFooterBar,
+  workspaceTree: pluginSlots.sidebar.workspaceTree ?? defaultWorkspaceTree,
+  sidebarFooter: pluginSlots.sidebar.sidebarFooter ?? SidebarFooterBar,
 });
 watch(
-  () => [packSlots.sidebar.workspaceTree, packSlots.sidebar.sidebarFooter] as const,
+  () => [pluginSlots.sidebar.workspaceTree, pluginSlots.sidebar.sidebarFooter] as const,
   ([workspaceTree, sidebarFooter]) => {
     sidebarSlots.workspaceTree = workspaceTree ?? defaultWorkspaceTree;
     sidebarSlots.sidebarFooter = sidebarFooter ?? SidebarFooterBar;
@@ -1150,15 +1148,15 @@ watch(
 provide(SIDEBAR_SLOTS_KEY, sidebarSlots);
 
 /**
- * 审批与计划卡片插槽渲染器（合并官方扩展包槽位覆盖，未覆盖字段回落内置默认实现）。
+ * 审批与计划卡片插槽渲染器（合并插件槽位覆盖，未覆盖字段回落内置默认实现）。
  */
 const interactionCardSlots = shallowReactive({
-  approvalCard: packSlots.interactionCard.approvalCard ?? ApprovalCard,
-  planCard: packSlots.interactionCard.planCard ?? PlanCard,
-  choiceGroup: packSlots.interactionCard.choiceGroup ?? ChoiceQuestionGroup,
+  approvalCard: pluginSlots.interactionCard.approvalCard ?? ApprovalCard,
+  planCard: pluginSlots.interactionCard.planCard ?? PlanCard,
+  choiceGroup: pluginSlots.interactionCard.choiceGroup ?? ChoiceQuestionGroup,
 });
 watch(
-  () => [packSlots.interactionCard.approvalCard, packSlots.interactionCard.planCard, packSlots.interactionCard.choiceGroup] as const,
+  () => [pluginSlots.interactionCard.approvalCard, pluginSlots.interactionCard.planCard, pluginSlots.interactionCard.choiceGroup] as const,
   ([approvalCard, planCard, choiceGroup]) => {
     interactionCardSlots.approvalCard = approvalCard ?? ApprovalCard;
     interactionCardSlots.planCard = planCard ?? PlanCard;
@@ -1167,7 +1165,7 @@ watch(
 );
 provide(INTERACTION_CARD_SLOTS_KEY, interactionCardSlots);
 
-const resolvedPendingQueuePanel = computed(() => packSlots.taskProgress.pendingQueuePanel ?? PendingChatQueuePanel);
+const resolvedPendingQueuePanel = computed(() => pluginSlots.taskProgress.pendingQueuePanel ?? PendingChatQueuePanel);
 </script>
 
 <style scoped>

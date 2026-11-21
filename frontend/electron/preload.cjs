@@ -26,18 +26,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
     /** 清除本机背景图片文件 */
     clear: () => ipcRenderer.invoke('background:clear'),
   },
-  /** 重启应用（数据目录变更后需要重启才生效）；主进程会校验调用来源 */
-  packs: {
-    fetchRegistry: (category) => ipcRenderer.invoke('packs:fetch-registry', category),
-    listInstalled: () => ipcRenderer.invoke('packs:list-installed'),
-    install: (request) => ipcRenderer.invoke('packs:install', request),
-    load: (packId) => ipcRenderer.invoke('packs:load', packId),
-    uninstall: (packId) => ipcRenderer.invoke('packs:uninstall', packId),
-    pickCustomDir: () => ipcRenderer.invoke('packs:pick-custom-dir'),
-    scanCustomDir: (dirPath) => ipcRenderer.invoke('packs:scan-custom-dir', dirPath),
-    loadCustom: (request) => ipcRenderer.invoke('packs:load-custom', request),
-    openGuide: () => ipcRenderer.invoke('packs:open-guide'),
+  /** 前端插件：只能按 id 读已安装插件，安装必须经用户在系统对话框中选目录。 */
+  plugins: {
+    list: () => ipcRenderer.invoke('plugins:list'),
+    readEntry: (pluginId) => ipcRenderer.invoke('plugins:read-entry', pluginId),
+    readAsset: (request) => ipcRenderer.invoke('plugins:read-asset', request),
+    installFromDir: () => ipcRenderer.invoke('plugins:install-from-dir'),
+    uninstall: (pluginId) => ipcRenderer.invoke('plugins:uninstall', pluginId),
+    openDir: () => ipcRenderer.invoke('plugins:open-dir'),
   },
+  /** 重启应用（数据目录变更后需要重启才生效）；主进程会校验调用来源 */
   relaunchApp: () => ipcRenderer.invoke('app:relaunch'),
   /** 仅主页面使用，网页视图不加载此 preload。 */
   projectPage: {

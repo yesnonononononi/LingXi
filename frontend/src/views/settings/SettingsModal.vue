@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import {computed, type CSSProperties, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 import LxModal from '../../components/common/LxModal.vue';
-import type {SettingsTabKey} from '../../utils/enum';
 import {normalizeSettingsTab} from '../../utils/enum';
+import {usePluginHost} from '../../plugins/pluginHost';
 import GeneralTab from './tabs/GeneralTab.vue';
 import ProfileTab from './tabs/ProfileTab.vue';
 import PersonalizationTab from './tabs/PersonalizationTab.vue';
 import {usePersonalizationCopy} from './tabs/personalizationCopy';
-import PacksTab from './tabs/PacksTab.vue';
+import PluginsTab from './tabs/PluginsTab.vue';
 import ModelsTab from './tabs/ModelsTab.vue';
 import CompactionTab from './tabs/CompactionTab.vue';
 import AgentsTab from './tabs/AgentsTab.vue';
@@ -47,8 +47,20 @@ const emit = defineEmits<{
   (e: 'modelUpdated'): void;
 }>();
 
-type TabKey = SettingsTabKey;
-const activeTab = ref<TabKey>(normalizeSettingsTab(props.initialTab, 'general'));
+const DEFAULT_PLUGIN_TAB_ICON =
+  'M12 3l1.912 5.813a2 2 0 001.275 1.275L21 12l-5.813 1.912a2 2 0 00-1.275 1.275L12 21l-1.912-5.813a2 2 0 00-1.275-1.275L3 12l5.813-1.912a2 2 0 001.275-1.275L12 3z';
+
+const { settingsTabs: pluginSettingsTabs } = usePluginHost();
+
+function resolveSettingsTab(raw?: string): string {
+  if (typeof raw === 'string' && pluginSettingsTabs.some(tab => tab.key === raw)) {
+    return raw;
+  }
+  return normalizeSettingsTab(raw, 'general');
+}
+
+const activeTab = ref<string>(resolveSettingsTab(props.initialTab));
+const activePluginTab = computed(() => pluginSettingsTabs.find(tab => tab.key === activeTab.value));
 const navigation = ref<HTMLElement>();
 const content = ref<HTMLElement>();
 const indicatorStyle = ref<CSSProperties>({ opacity: 0 });
@@ -56,7 +68,8 @@ let navigationObserver: ResizeObserver | undefined;
 
 function updateIndicator() {
   const tab = activeTab.value === 'compaction' ? 'models' : activeTab.value;
-  const button = navigation.value?.querySelector<HTMLElement>(`[data-settings-tab="${tab}"]`);
+  const buttons = Array.from(navigation.value?.querySelectorAll<HTMLElement>('[data-settings-tab]') ?? []);
+  const button = buttons.find(el => el.dataset.settingsTab === tab);
   if (!button || !button.offsetWidth) { indicatorStyle.value = { opacity: 0 }; return; }
   indicatorStyle.value = {
     width: `${button.offsetWidth}px`, height: `${button.offsetHeight}px`,
@@ -69,6 +82,16 @@ watch([activeTab, () => props.open], async () => {
   updateIndicator();
   content.value?.scrollTo({ top: 0 });
 });
+watch(
+  () => pluginSettingsTabs.map(tab => tab.key).join('|'),
+  async () => {
+    if (activeTab.value.startsWith('plugin:') && !activePluginTab.value) {
+      activeTab.value = 'plugins';
+    }
+    await nextTick();
+    updateIndicator();
+  },
+);
 onMounted(() => {
   updateIndicator();
   navigationObserver = new ResizeObserver(updateIndicator);
@@ -78,7 +101,7 @@ onBeforeUnmount(() => navigationObserver?.disconnect());
 
 watch(() => props.initialTab, (newTab) => {
   if (newTab) {
-    activeTab.value = normalizeSettingsTab(newTab, 'general');
+    activeTab.value = resolveSettingsTab(newTab);
   }
 });
 
@@ -127,7 +150,7 @@ const panelClass = computed(() =>
     <!-- Main Layout: Left Sidebar + Right Content -->
     <div class="flex flex-col sm:flex-row gap-4 sm:gap-6 pt-4 flex-1 min-h-0">
       <!-- Left Sidebar Navigation -->
-      <div ref="navigation" class="settings-navigation flex sm:block w-full sm:w-36 shrink-0 gap-1 sm:space-y-1 overflow-x-auto sm:overflow-visible">
+      <div ref="navigation" class="settings-navigation flex sm:block w-full sm:w-36 shrink-0 gap-1 sm:space-y-1 overflow-x-auto sm:overflow-y-auto">
         <span class="settings-navigation-indicator" :style="indicatorStyle" data-testid="settings-nav-indicator" aria-hidden="true" />
         <!-- 0. 用户资料：热力图是「常规入口」，放在第一位比藏在数据管理里更容易被找到 -->
         <button
@@ -181,13 +204,13 @@ const panelClass = computed(() =>
           <span>{{ personalizationCopy.page }}</span>
         </button>
 
-        <!-- 扩展包 -->
+        <!-- 插件管理 -->
         <button
-          data-settings-tab="packs"
-          @click="activeTab = 'packs'"
+          data-settings-tab="plugins"
+          @click="activeTab = 'plugins'"
           :class="[
             'shrink-0 w-auto sm:w-full whitespace-nowrap flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer text-left',
-            activeTab === 'packs'
+            activeTab === 'plugins'
               ? (isDark ? 'text-white font-medium dark:text-glow-subtle' : 'text-zinc-900 font-semibold')
               : (isDark ? 'text-zinc-400 hover:text-zinc-200 hover:bg-lx-surface-hover' : 'text-zinc-600 hover:text-zinc-900 hover:bg-lx-surface-hover')
           ]"
@@ -195,7 +218,7 @@ const panelClass = computed(() =>
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M14 6V4a2 2 0 10-4 0v2H6a2 2 0 00-2 2v4h2a2 2 0 110 4H4v4a2 2 0 002 2h4v-2a2 2 0 114 0v2h4a2 2 0 002-2v-4h-2a2 2 0 110-4h2V8a2 2 0 00-2-2h-4z" />
           </svg>
-          <span>{{ t('settings.nav.packs') }}</span>
+          <span>{{ t('settings.nav.plugins') }}</span>
         </button>
 
         <!-- 2. 模型 -->
@@ -327,6 +350,27 @@ const panelClass = computed(() =>
           </svg>
           <span>{{ t('settings.nav.about') }}</span>
         </button>
+
+        <div v-if="pluginSettingsTabs.length > 0" class="hidden sm:block my-2 border-t border-lx-border-faint" aria-hidden="true" />
+        <button
+          v-for="tab in pluginSettingsTabs"
+          :key="tab.key"
+          type="button"
+          :data-settings-tab="tab.key"
+          :data-plugin-settings-tab="tab.pluginId"
+          @click="activeTab = tab.key"
+          :class="[
+            'shrink-0 w-auto sm:w-full whitespace-nowrap flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer text-left',
+            activeTab === tab.key
+              ? 'text-lx-primary font-semibold dark:text-glow-subtle'
+              : 'text-lx-secondary hover:text-lx-primary hover:bg-lx-surface-hover'
+          ]"
+        >
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" :d="tab.iconPath || DEFAULT_PLUGIN_TAB_ICON" />
+          </svg>
+          <span class="truncate">{{ tab.title }}</span>
+        </button>
       </div>
 
       <!-- Right Content Area -->
@@ -343,7 +387,7 @@ const panelClass = computed(() =>
         <ProfileTab v-if="activeTab === 'profile'" />
         <GeneralTab v-else-if="activeTab === 'general'" :is-dark="isDark" />
         <PersonalizationTab v-else-if="activeTab === 'personalization'" />
-        <PacksTab v-else-if="activeTab === 'packs'" />
+        <PluginsTab v-else-if="activeTab === 'plugins'" @open-tab="activeTab = $event" />
         <ModelsTab v-else-if="activeTab === 'models'" :is-dark="isDark" @model-updated="emit('modelUpdated')" @open-compaction="activeTab = 'compaction'" />
         <CompactionTab v-else-if="activeTab === 'compaction'" :is-dark="isDark" @back="activeTab = 'models'" @open-models="activeTab = 'models'" />
         <AgentsTab v-else-if="activeTab === 'agents'" :is-dark="isDark" />
@@ -353,6 +397,12 @@ const panelClass = computed(() =>
         <SecurityTab v-else-if="activeTab === 'security'" @model-updated="emit('modelUpdated')" />
         <TermsTab v-else-if="activeTab === 'terms'" :is-dark="isDark" />
         <AboutTab v-else-if="activeTab === 'about'" :is-dark="isDark" />
+        <component
+          v-else-if="activePluginTab"
+          :is="activePluginTab.component"
+          :is-dark="isDark"
+          :plugin-id="activePluginTab.pluginId"
+        />
         </div>
         </Transition>
       </div>

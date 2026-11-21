@@ -74,8 +74,36 @@ export interface PluginStyleOptions {
   readonly attrValue?: string;
 }
 
+/** 插件往设置页追加的 Tab：插件停用时随上下文一起撤销。 */
+export interface SettingsTabContribution {
+  readonly id: string;
+  readonly title: string;
+  readonly component: Component;
+  /** 导航图标的 SVG path（24x24 视窗，描边绘制），缺省用插件图标。 */
+  readonly iconPath?: string;
+  /** 越小越靠前；缺省按注册顺序排在内置 Tab 之后。 */
+  readonly order?: number;
+}
+
+/** 已注册设置 Tab 的视图：key 带插件 id 前缀，避免不同插件的 Tab id 撞车。 */
+export interface RegisteredSettingsTab extends SettingsTabContribution {
+  readonly key: string;
+  readonly pluginId: string;
+}
+
+/** 插件来源：内置插件默认启用，用户安装的插件需要手动应用。 */
+export type PluginSource = 'builtin' | 'installed';
+
+/** 按插件 id 隔离的键值存储，供插件在设置的动态 Tab 或激活期持久化自身配置。 */
+export interface PluginStorage {
+  get: <T>(key: string, fallback: T) => T;
+  set: (key: string, value: unknown) => void;
+  remove: (key: string) => void;
+}
+
 export interface PluginContext {
   readonly pluginId: string;
+  readonly storage: PluginStorage;
   registerCommand: (cmd: SlashCommandContribution) => Disposable;
   registerProcessRenderer: (spec: ProcessRendererContribution) => Disposable;
   registerStyle: (id: string, cssText: string, options?: PluginStyleOptions) => Disposable;
@@ -84,11 +112,14 @@ export interface PluginContext {
     overrides: Partial<PluginSlotsState[K]>,
     priority?: number,
   ) => Disposable;
+  registerSettingsTab: (tab: SettingsTabContribution) => Disposable;
   registerInputKeydown: (handler: InputKeydownHook) => Disposable;
   onBeforeSend: (handler: BeforeSendHook) => Disposable;
   registerGlobalShortcut: (handler: GlobalShortcutHook) => Disposable;
   onTurnFinished: (handler: TurnFinishedHook) => Disposable;
   onSessionChange: (handler: SessionChangeHook) => Disposable;
+  /** 读取插件目录内的资源（字体、图片），返回 data URL；内置插件没有目录，调用即报错。 */
+  resolveAsset: (relativePath: string) => Promise<string>;
   onDispose: (fn: Disposable) => void;
 }
 
@@ -97,9 +128,12 @@ export interface LingXiPlugin {
   readonly name: string;
   readonly version: string;
   readonly description?: string;
-  /** 同互斥组内同时只允许一个插件处于激活态（如外观主题、输入舱）。 */
-  readonly exclusiveGroup?: string;
-  activate: (ctx: PluginContext) => void | Promise<void>;
+  activate: (ctx: PluginContext) => void | Disposable | Promise<void | Disposable>;
+}
+
+export interface RegisterPluginOptions {
+  readonly source?: PluginSource;
+  readonly resolveAsset?: (relativePath: string) => Promise<string>;
 }
 
 export interface RegisteredPluginInfo {
@@ -107,11 +141,12 @@ export interface RegisteredPluginInfo {
   readonly name: string;
   readonly version: string;
   readonly description?: string;
-  readonly exclusiveGroup?: string;
+  readonly source: PluginSource;
   readonly active: boolean;
   readonly error?: string;
   readonly commandCount: number;
   readonly rendererCount: number;
   readonly styleCount: number;
   readonly slotCount: number;
+  readonly settingsTabCount: number;
 }
