@@ -91,9 +91,6 @@ export interface RegisteredSettingsTab extends SettingsTabContribution {
   readonly pluginId: string;
 }
 
-/** 插件来源：内置插件默认启用，用户安装的插件需要手动应用。 */
-export type PluginSource = 'builtin' | 'installed';
-
 /** 按插件 id 隔离的键值存储，供插件在设置的动态 Tab 或激活期持久化自身配置。 */
 export interface PluginStorage {
   get: <T>(key: string, fallback: T) => T;
@@ -128,11 +125,13 @@ export interface LingXiPlugin {
   readonly name: string;
   readonly version: string;
   readonly description?: string;
+  readonly author?: string;
   activate: (ctx: PluginContext) => void | Disposable | Promise<void | Disposable>;
 }
 
 export interface RegisterPluginOptions {
-  readonly source?: PluginSource;
+  /** 是否在无用户启停记忆时立即启用；默认 false（等待用户在插件管理页手动应用）。 */
+  readonly autoActivate?: boolean;
   readonly resolveAsset?: (relativePath: string) => Promise<string>;
 }
 
@@ -141,7 +140,7 @@ export interface RegisteredPluginInfo {
   readonly name: string;
   readonly version: string;
   readonly description?: string;
-  readonly source: PluginSource;
+  readonly author?: string;
   readonly active: boolean;
   readonly error?: string;
   readonly commandCount: number;

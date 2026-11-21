@@ -15,8 +15,6 @@ const actionError = ref<string | null>(null);
 const busyId = ref<string | null>(null);
 const installing = ref(false);
 
-const installedPlugins = computed(() => plugins.value.filter(p => p.source === 'installed'));
-const builtinPlugins = computed(() => plugins.value.filter(p => p.source === 'builtin'));
 const activeCount = computed(() => plugins.value.filter(p => p.active).length);
 
 function resolvePluginTabs(pluginId: string): RegisteredSettingsTab[] {
@@ -82,17 +80,17 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
     <p v-if="actionError || loadError" class="plugins-error">{{ actionError || loadError }}</p>
 
     <section>
-      <h3 class="plugins-section-title">已安装</h3>
       <p v-if="!supported" class="plugins-empty">安装第三方插件仅在桌面端可用。</p>
-      <p v-else-if="installedPlugins.length === 0" class="plugins-empty">
-        还没有安装插件。选择一个包含 manifest.json 的插件目录即可安装。
+      <p v-else-if="plugins.length === 0" class="plugins-empty">
+        还没有安装插件。点击右上角「从目录安装」，选择包含 manifest.json 的插件目录（如 plugins/liquid-glass-theme）。
       </p>
       <ul v-else class="space-y-2">
-        <li v-for="plugin in installedPlugins" :key="plugin.id" class="plugins-card" :data-plugin-id="plugin.id">
+        <li v-for="plugin in plugins" :key="plugin.id" class="plugins-card" :data-plugin-id="plugin.id">
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2">
               <span class="truncate text-sm font-medium text-lx-primary">{{ plugin.name }}</span>
               <span class="text-[11px] text-lx-tertiary">v{{ plugin.version }}</span>
+              <span v-if="plugin.author" class="text-[11px] text-lx-tertiary">· {{ plugin.author }}</span>
               <span v-if="plugin.active" class="plugins-badge">已应用</span>
             </div>
             <p v-if="plugin.description" class="mt-0.5 line-clamp-2 text-xs text-lx-secondary">{{ plugin.description }}</p>
@@ -121,46 +119,10 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
         </li>
       </ul>
     </section>
-
-    <section v-if="builtinPlugins.length > 0">
-      <h3 class="plugins-section-title">内置</h3>
-      <ul class="space-y-2">
-        <li v-for="plugin in builtinPlugins" :key="plugin.id" class="plugins-card" :data-plugin-id="plugin.id">
-          <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-2">
-              <span class="truncate text-sm font-medium text-lx-primary">{{ plugin.name }}</span>
-              <span v-if="plugin.active" class="plugins-badge">已启用</span>
-            </div>
-            <p v-if="plugin.description" class="mt-0.5 line-clamp-2 text-xs text-lx-secondary">{{ plugin.description }}</p>
-            <p v-if="plugin.error" class="mt-1 text-xs text-lx-danger">{{ plugin.error }}</p>
-          </div>
-          <div class="flex shrink-0 gap-2">
-            <button
-              v-for="tab in resolvePluginTabs(plugin.id)"
-              :key="tab.key"
-              type="button"
-              class="plugins-btn"
-              @click="emit('openTab', tab.key)"
-            >
-              {{ tab.title }}
-            </button>
-            <button
-              type="button"
-              :class="['plugins-btn shrink-0', plugin.active ? '' : 'plugins-btn--primary']"
-              :disabled="busyId === plugin.id"
-              @click="handleToggle(plugin)"
-            >
-              {{ plugin.active ? '停用' : '启用' }}
-            </button>
-          </div>
-        </li>
-      </ul>
-    </section>
   </div>
 </template>
 
 <style scoped>
-.plugins-section-title { margin-bottom: 0.5rem; font-size: 12px; font-weight: 600; color: var(--lx-text-secondary); }
 .plugins-card {
   display: flex;
   align-items: center;

@@ -14,12 +14,6 @@ import {
   togglePlugin,
   usePluginHost,
 } from '../src/plugins/pluginHost';
-import {
-  BUILTIN_PLUGINS,
-  globalPaletteChordPlugin,
-  quickChordPlugin,
-  smartSendPolishPlugin,
-} from '../src/plugins/builtinPlugins';
 import type {ImageProcessItem} from '../src/utils/readImageTools';
 
 const DummyComp = defineComponent({ template: '<div />' });
@@ -50,7 +44,7 @@ test('插件注册、停用与热重载自动回收命令和过程渲染器', as
         component: DummyComp,
       });
     },
-  });
+  }, { autoActivate: true });
 
   assert.equal(host.commands.length, 1);
   assert.equal(host.processRenderers.length, 1);
@@ -93,7 +87,7 @@ test('插件注册、停用与热重载自动回收命令和过程渲染器', as
         component: HighPriorityComp,
       });
     },
-  });
+  }, { autoActivate: true });
   assert.equal(resolvePluginProcessRenderer(toolItem, { isDark: true })?.component, HighPriorityComp);
 });
 
@@ -113,7 +107,7 @@ test('插件激活抛错时自动回滚部分注册并记录错误', async () =>
       });
       throw new Error('boom');
     },
-  });
+  }, { autoActivate: true });
 
   assert.equal(host.commands.length, 0);
   assert.equal(host.plugins.value[0]?.active, false);
@@ -121,36 +115,38 @@ test('插件激活抛错时自动回滚部分注册并记录错误', async () =>
   assert.equal(host.plugins.value[0]?.commandCount, 0);
 });
 
-test('内置插件 /now 与 /plugins 可正常激活并交互', async () => {
+test('斜杠命令插件可应用并执行，停用后自动回收命令', async () => {
   const host = usePluginHost();
-  for (const plugin of BUILTIN_PLUGINS) {
-    await registerPlugin(plugin);
-  }
-
-  const names = host.commands.map(c => c.name);
-  assert.deepEqual(names, ['now', 'plugins']);
+  await registerPlugin({
+    id: 'test.cmd',
+    name: 'Command',
+    version: '1.0.0',
+    activate(ctx) {
+      ctx.registerCommand({
+        id: 'test.cmd.hello',
+        name: 'hello',
+        desc: 'insert hello',
+        run(cmdCtx) {
+          cmdCtx.appendText('hello ');
+          cmdCtx.focusInput();
+        },
+      });
+    },
+  }, { autoActivate: true });
 
   let buffer = '';
-  const nowCmd = host.commands.find(c => c.name === 'now');
-  assert.ok(nowCmd);
-  await nowCmd.run({
+  const helloCmd = host.commands.find(c => c.name === 'hello');
+  assert.ok(helloCmd);
+  await helloCmd.run({
     getText: () => buffer,
     setText: text => { buffer = text; },
     appendText: text => { buffer += text; },
     focusInput: () => {},
   });
-  assert.match(buffer, /^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}\] $/);
+  assert.equal(buffer, 'hello ');
 
-  const pluginsCmd = host.commands.find(c => c.name === 'plugins');
-  assert.ok(pluginsCmd);
-  assert.equal(host.isInspectorOpen.value, false);
-  await pluginsCmd.run({
-    getText: () => '',
-    setText: () => {},
-    appendText: () => {},
-    focusInput: () => {},
-  });
-  assert.equal(host.isInspectorOpen.value, true);
+  await togglePlugin('test.cmd');
+  assert.equal(host.commands.length, 0);
 });
 
 function installFakeLocalStorage(): { data: Map<string, string>; restore: () => void } {
@@ -212,7 +208,7 @@ test('多插件同用 main 样式 id 互不覆盖，停用时仅移除各自样�
     activate(ctx) {
       ctx.registerStyle('main', '.alpha {}', { doc: doc as unknown as Document });
     },
-  });
+  }, { autoActivate: true });
   await registerPlugin({
     id: 'style.beta',
     name: 'Beta',
@@ -220,7 +216,7 @@ test('多插件同用 main 样式 id 互不覆盖，停用时仅移除各自样�
     activate(ctx) {
       ctx.registerStyle('main', '.beta {}', { doc: doc as unknown as Document });
     },
-  });
+  }, { autoActivate: true });
 
   assert.equal(doc.styles.length, 2);
   assert.deepEqual(
@@ -246,7 +242,7 @@ test('多插件覆盖同一槽位域按优先级生效，停用后回退，undef
     activate(ctx) {
       ctx.registerSlot('chatInput', { sendButton: SlotCompA, contextUsage: SlotContextC }, 10);
     },
-  });
+  }, { autoActivate: true });
   await registerPlugin({
     id: 'slot.b',
     name: 'Slot B',
@@ -254,7 +250,7 @@ test('多插件覆盖同一槽位域按优先级生效，停用后回退，undef
     activate(ctx) {
       ctx.registerSlot('chatInput', { sendButton: SlotCompB, contextUsage: undefined }, 20);
     },
-  });
+  }, { autoActivate: true });
 
   assert.equal(host.pluginSlots.chatInput.sendButton, SlotCompB);
   assert.equal(host.pluginSlots.chatInput.contextUsage, SlotContextC);
@@ -275,7 +271,7 @@ test('registerSettingsTab 按 order 排序并自动回收，同时执行 activat
       ctx.registerSettingsTab({ id: 'b', title: '外观高级', component: DummyComp, order: 20 });
       return () => { disposedCount += 1; };
     },
-  });
+  }, { autoActivate: true });
   await registerPlugin({
     id: 'tab.first',
     name: 'First',
@@ -283,7 +279,7 @@ test('registerSettingsTab 按 order 排序并自动回收，同时执行 activat
     activate(ctx) {
       ctx.registerSettingsTab({ id: 'a', title: '界面美化', component: HighPriorityComp, order: 5 });
     },
-  });
+  }, { autoActivate: true });
 
   assert.deepEqual(
     host.settingsTabs.map(t => ({ key: t.key, title: t.title })),
@@ -313,7 +309,7 @@ test('ctx.storage 按插件 id 隔离读写与删除', async () => {
         assert.equal(ctx.storage.get('accent', ''), '#ff00aa');
         ctx.storage.remove('missing');
       },
-    });
+    }, { autoActivate: true });
     await registerPlugin({
       id: 'store.b',
       name: 'Store B',
@@ -324,14 +320,14 @@ test('ctx.storage 按插件 id 隔离读写与删除', async () => {
         ctx.storage.remove('accent');
         assert.equal(ctx.storage.get('accent', 'removed'), 'removed');
       },
-    });
+    }, { autoActivate: true });
     assert.equal(readFromB, 'fallback');
   } finally {
     storageStub.restore();
   }
 });
 
-test('installed 来源默认不自动激活，togglePlugin 持久化启停状态，forgetPluginActivation 清除记录', async () => {
+test('插件注册默认不自动激活，togglePlugin 持久化启停状态，forgetPluginActivation 清除记录', async () => {
   const storageStub = installFakeLocalStorage();
   try {
     const host = usePluginHost();
@@ -345,7 +341,7 @@ test('installed 来源默认不自动激活，togglePlugin 持久化启停状态
       },
     };
 
-    await registerPlugin(pluginDef, { source: 'installed' });
+    await registerPlugin(pluginDef);
     assert.equal(activations, 0);
     assert.equal(host.plugins.value[0]?.active, false);
 
@@ -355,13 +351,13 @@ test('installed 来源默认不自动激活，togglePlugin 持久化启停状态
 
     // 模拟重启重新注册：已保存为启用，这次应自动激活
     resetPluginHost();
-    await registerPlugin(pluginDef, { source: 'installed' });
+    await registerPlugin(pluginDef);
     assert.equal(activations, 2);
     assert.equal(host.plugins.value[0]?.active, true);
 
     forgetPluginActivation('installed.theme');
     resetPluginHost();
-    await registerPlugin(pluginDef, { source: 'installed' });
+    await registerPlugin(pluginDef);
     assert.equal(activations, 2);
     assert.equal(host.plugins.value[0]?.active, false);
   } finally {
@@ -369,9 +365,24 @@ test('installed 来源默认不自动激活，togglePlugin 持久化启停状态
   }
 });
 
-test('Layer 1 JS 钩子：输入手势增强与发送前智能净化可热启停', async () => {
-  await registerPlugin(quickChordPlugin);
-  await registerPlugin(smartSendPolishPlugin);
+test('输入按键钩子与发送前钩子可热启停并彻底回收', async () => {
+  await registerPlugin({
+    id: 'test.input-hooks',
+    name: 'Input Hooks',
+    version: '1.0.0',
+    activate(ctx) {
+      ctx.registerInputKeydown((event, inputCtx) => {
+        if (event.altKey && event.key === 'k') {
+          inputCtx.setText(`\`\`\`\n${inputCtx.getText()}\n\`\`\``);
+          return true;
+        }
+        return false;
+      });
+      ctx.onBeforeSend(sendCtx => {
+        sendCtx.setText(sendCtx.text.replace(/\n{3,}/g, '\n\n'));
+      });
+    },
+  }, { autoActivate: true });
 
   let text = 'const x = 1;';
   const ctx = {
@@ -381,25 +392,14 @@ test('Layer 1 JS 钩子：输入手势增强与发送前智能净化可热启停
     focusInput: () => {},
   };
 
-  // Alt+K 包裹代码块
-  const handled = runInputKeydownHooks({ key: 'k', altKey: true } as KeyboardEvent, ctx);
-  assert.equal(handled, true);
+  assert.equal(runInputKeydownHooks({ key: 'k', altKey: true } as KeyboardEvent, ctx), true);
   assert.equal(text, '```\nconst x = 1;\n```');
 
-  // 双击 Esc 清空输入（单次不清空）
-  assert.equal(runInputKeydownHooks({ key: 'Escape' } as KeyboardEvent, ctx), false);
-  assert.notEqual(text, '');
-  assert.equal(runInputKeydownHooks({ key: 'Escape' } as KeyboardEvent, ctx), true);
-  assert.equal(text, '');
-
-  // 发送前智能净化：折叠多余空行并展开 @now
-  const polished = runBeforeSendHooks('hello\n\n\n\n@now world');
+  const polished = runBeforeSendHooks('hello\n\n\n\nworld');
   assert.equal(polished.cancelled, false);
-  assert.match(polished.text, /^hello\n\n\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}\] world$/);
+  assert.equal(polished.text, 'hello\n\nworld');
 
-  // 停用两个插件后，钩子应彻底失效
-  await togglePlugin(quickChordPlugin.id);
-  await togglePlugin(smartSendPolishPlugin.id);
+  await togglePlugin('test.input-hooks');
   text = 'keep';
   assert.equal(runInputKeydownHooks({ key: 'k', altKey: true } as KeyboardEvent, ctx), false);
   assert.equal(text, 'keep');
@@ -407,18 +407,27 @@ test('Layer 1 JS 钩子：输入手势增强与发送前智能净化可热启停
 });
 
 test('全局快捷键、回合结束与会话切换生命周期钩子可触发并回收', async () => {
-  const host = usePluginHost();
-  await registerPlugin(globalPaletteChordPlugin);
+  let shortcutHits = 0;
+  await registerPlugin({
+    id: 'test.global-shortcut',
+    name: 'Shortcut',
+    version: '1.0.0',
+    activate(ctx) {
+      ctx.registerGlobalShortcut(event => {
+        if (event.altKey && event.key.toLowerCase() === 'p') {
+          shortcutHits += 1;
+          return true;
+        }
+        return false;
+      });
+    },
+  }, { autoActivate: true });
 
-  assert.equal(host.isInspectorOpen.value, false);
-  const handled = runGlobalShortcutHooks({
-    key: 'p',
-    altKey: true,
-    ctrlKey: false,
-    metaKey: false,
-  } as KeyboardEvent);
-  assert.equal(handled, true);
-  assert.equal(host.isInspectorOpen.value, true);
+  assert.equal(
+    runGlobalShortcutHooks({ key: 'p', altKey: true, ctrlKey: false, metaKey: false } as KeyboardEvent),
+    true,
+  );
+  assert.equal(shortcutHits, 1);
 
   const events: string[] = [];
   await registerPlugin({
@@ -429,14 +438,14 @@ test('全局快捷键、回合结束与会话切换生命周期钩子可触发�
       ctx.onTurnFinished(e => events.push(`turn:${e.sessionId}`));
       ctx.onSessionChange(e => events.push(`session:${e.previousSessionId}->${e.sessionId}`));
     },
-  });
+  }, { autoActivate: true });
 
   runTurnFinishedHooks({ sessionId: 42 });
   runSessionChangeHooks({ previousSessionId: 42, sessionId: 99 });
   assert.deepEqual(events, ['turn:42', 'session:42->99']);
 
   await togglePlugin('test.lifecycle');
-  await togglePlugin(globalPaletteChordPlugin.id);
+  await togglePlugin('test.global-shortcut');
   runTurnFinishedHooks({ sessionId: 100 });
   assert.deepEqual(events, ['turn:42', 'session:42->99']);
   assert.equal(

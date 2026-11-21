@@ -64,6 +64,7 @@ function toLazyPlugin(api: ElectronPluginsAPI, manifest: InstalledPluginManifest
     name: manifest.name,
     version: manifest.version,
     description: manifest.description,
+    author: manifest.author || undefined,
     async activate(ctx) {
       const result = await api.readEntry(manifest.id);
       if (!result.ok || result.source === undefined) throw new Error(result.error ?? `读取插件 ${manifest.name} 的入口失败`);
@@ -77,7 +78,6 @@ function toLazyPlugin(api: ElectronPluginsAPI, manifest: InstalledPluginManifest
 
 function registerInstalled(api: ElectronPluginsAPI, manifest: InstalledPluginManifest): Promise<void> {
   return registerPlugin(toLazyPlugin(api, manifest), {
-    source: 'installed',
     async resolveAsset(relativePath) {
       const result = await api.readAsset({ id: manifest.id, path: relativePath });
       if (!result.ok || !result.dataUrl) throw new Error(result.error ?? `读取插件资源失败：${relativePath}`);
@@ -105,7 +105,7 @@ export async function reloadInstalledPlugins(): Promise<void> {
     const list = result.plugins ?? [];
     const nextIds = new Set(list.map(item => item.id));
     for (const current of usePluginHost().plugins.value) {
-      if (current.source === 'installed' && !nextIds.has(current.id)) {
+      if (!nextIds.has(current.id)) {
         unregisterPlugin(current.id);
       }
     }

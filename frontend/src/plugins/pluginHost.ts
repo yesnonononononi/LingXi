@@ -1,4 +1,4 @@
-import {computed, markRaw, ref, shallowReactive} from 'vue';
+import {computed, markRaw, shallowReactive} from 'vue';
 import type {ImageProcessItem} from '../utils/readImageTools';
 import type {RendererContext} from '../components/chat/process/processRenderers';
 import type {ChatBackgroundSlots} from '../types/backgroundSlots';
@@ -16,7 +16,6 @@ import type {
   PluginContext,
   PluginSlotDomain,
   PluginSlotsState,
-  PluginSource,
   PluginStorage,
   ProcessRendererContribution,
   RegisteredPluginInfo,
@@ -39,7 +38,6 @@ interface SlotRegistration {
 
 interface PluginEntry {
   readonly plugin: LingXiPlugin;
-  readonly source: PluginSource;
   readonly resolveAsset?: (relativePath: string) => Promise<string>;
   active: boolean;
   activating?: Promise<boolean>;
@@ -52,7 +50,7 @@ interface PluginEntry {
   settingsTabCount: number;
 }
 
-/** 用户显式选择的启停状态；没有记录时内置插件默认启用、安装的插件默认不启用。 */
+/** 用户显式选择的启停状态；没有记录时默认不启用，等用户手动应用。 */
 const ACTIVATION_STORAGE_KEY = 'lx_plugin_activation';
 const entries = shallowReactive<Map<string, PluginEntry>>(new Map());
 const commands = shallowReactive<SlashCommandContribution[]>([]);
@@ -64,7 +62,6 @@ const turnFinishedHooks: TurnFinishedHook[] = [];
 const sessionChangeHooks: SessionChangeHook[] = [];
 const slotRegistrations: SlotRegistration[] = [];
 const settingsTabs = shallowReactive<RegisteredSettingsTab[]>([]);
-const isInspectorOpen = ref(false);
 
 export const pluginSlots: PluginSlotsState = {
   background: shallowReactive<ChatBackgroundSlots>({}),
@@ -276,15 +273,13 @@ function buildContext(entry: PluginEntry): PluginContext {
   };
 }
 
-/** 注册插件；用户有启停记录按记录，否则内置插件立即启用、安装的插件等用户手动应用。 */
+/** 注册插件；用户有启停记录按记录，否则按 options.autoActivate（默认 false，等用户手动应用）。 */
 export async function registerPlugin(plugin: LingXiPlugin, options: RegisterPluginOptions = {}): Promise<void> {
   if (entries.has(plugin.id)) {
     unregisterPlugin(plugin.id);
   }
-  const source = options.source ?? 'builtin';
   const entry: PluginEntry = shallowReactive({
     plugin,
-    source,
     resolveAsset: options.resolveAsset,
     active: false,
     disposables: [],
@@ -296,7 +291,7 @@ export async function registerPlugin(plugin: LingXiPlugin, options: RegisterPlug
   });
   entries.set(plugin.id, entry);
   const pref = readActivationPrefs()[plugin.id];
-  if (pref ?? source === 'builtin') {
+  if (pref ?? options.autoActivate ?? false) {
     await activatePlugin(plugin.id);
   }
 }
@@ -434,14 +429,6 @@ export function runBeforeSendHooks(initialText: string): { cancelled: boolean; t
   return { cancelled, text };
 }
 
-export function setPluginInspectorOpen(open: boolean): void {
-  isInspectorOpen.value = open;
-}
-
-export function togglePluginInspector(): void {
-  isInspectorOpen.value = !isInspectorOpen.value;
-}
-
 /** 仅用于测试隔离，清空全部已注册插件与贡献点。 */
 export function resetPluginHost(): void {
   for (const id of Array.from(entries.keys())) {
@@ -458,7 +445,6 @@ export function resetPluginHost(): void {
   slotRegistrations.splice(0, slotRegistrations.length);
   settingsTabs.splice(0, settingsTabs.length);
   rebuildPluginSlots();
-  isInspectorOpen.value = false;
 }
 
 const pluginList = computed<RegisteredPluginInfo[]>(() =>
@@ -467,7 +453,7 @@ const pluginList = computed<RegisteredPluginInfo[]>(() =>
     name: entry.plugin.name,
     version: entry.plugin.version,
     description: entry.plugin.description,
-    source: entry.source,
+    author: entry.plugin.author,
     active: entry.active,
     error: entry.error,
     commandCount: entry.commandCount,
@@ -485,14 +471,11 @@ export function usePluginHost() {
     processRenderers,
     pluginSlots,
     settingsTabs,
-    isInspectorOpen,
     registerPlugin,
     unregisterPlugin,
     activatePlugin,
     deactivatePlugin,
     togglePlugin,
     forgetPluginActivation,
-    setPluginInspectorOpen,
-    togglePluginInspector,
   };
 }

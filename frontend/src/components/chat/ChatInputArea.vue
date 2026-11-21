@@ -52,7 +52,6 @@ import {
 import {t} from '../../i18n';
 import {useShortcuts} from '../../composables/useShortcuts';
 import {runBeforeSendHooks, runInputKeydownHooks, usePluginHost} from '../../plugins/pluginHost';
-import PluginHarnessPanel from '../../plugins/PluginHarnessPanel.vue';
 import {
   isAccessModeMismatch,
   resolveAccessBadgeKey,
@@ -860,7 +859,7 @@ const activeCommandIndex = ref(0);
 const commandRowRefs: (HTMLButtonElement | null)[] = [];
 const commandGlowRef = ref<HTMLSpanElement | null>(null);
 
-const { commands: pluginCommands, isInspectorOpen: isPluginInspectorOpen } = usePluginHost();
+const { commands: pluginCommands } = usePluginHost();
 
 const buildInputActionContext = () => ({
   getText: () => inputText.value,
@@ -1806,9 +1805,6 @@ defineExpose({
         @openChange="(open) => isProjectDropdownOpen = open"
       />
     </div>
-
-    <!-- 插件运行控制台（由 /plugins 命令触发） -->
-    <PluginHarnessPanel v-if="isPluginInspectorOpen" />
 
     <!-- 主输入框卡片（Dark 模式下集成 Vue Bits <BorderGlow /> 亮白流光边框） -->
     <BorderGlow
