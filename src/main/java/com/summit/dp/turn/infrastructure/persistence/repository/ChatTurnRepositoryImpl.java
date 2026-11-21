@@ -7,6 +7,7 @@ import com.summit.ddd.infrastructure.repository.AbstractRepository;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.turn.domain.model.ChatTurn;
 import com.summit.dp.turn.domain.model.ChatTurnStatus;
+import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.turn.domain.repo.ChatTurnRepository;
 import com.summit.dp.turn.infrastructure.persistence.mapper.ChatTurnMapper;
 import com.summit.dp.turn.infrastructure.persistence.po.ChatTurnPO;
@@ -203,6 +204,8 @@ public class ChatTurnRepositoryImpl extends AbstractRepository<ChatTurn, ChatTur
                 .modelName(turn.getModelName())
                 .modelProvider(turn.getModelProvider())
                 .reasoningEffort(turn.getReasoningEffort())
+                .submitMode(turn.getSubmitMode() == null ? null : turn.getSubmitMode().name())
+                .goalId(turn.getGoalId())
                 .inputTokenCount(turn.getInputTokenCount())
                 .outputTokenCount(turn.getOutputTokenCount())
                 .totalTokenCount(turn.getTotalTokenCount())
@@ -229,6 +232,8 @@ public class ChatTurnRepositoryImpl extends AbstractRepository<ChatTurn, ChatTur
                 .modelName(po.getModelName())
                 .modelProvider(po.getModelProvider())
                 .reasoningEffort(po.getReasoningEffort())
+                .submitMode(SubmitMode.parse(po.getSubmitMode()))
+                .goalId(po.getGoalId())
                 .inputTokenCount(po.getInputTokenCount())
                 .outputTokenCount(po.getOutputTokenCount())
                 .totalTokenCount(po.getTotalTokenCount())

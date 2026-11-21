@@ -11,6 +11,7 @@ import com.summit.dp.execution.application.service.RuntimeConfigurationService;
 import com.summit.dp.session.application.service.ConversationTranscriptService;
 import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.turn.domain.model.ChatTurnStatus;
+import com.summit.dp.turn.domain.model.TurnAcceptSnapshot;
 import com.summit.dp.turn.domain.model.TurnModelSnapshot;
 import com.summit.dp.workflow.infrastructure.harness.ExecutionIdentity;
 import lombok.RequiredArgsConstructor;
@@ -61,8 +62,9 @@ public class DelegationRecorder {
         ModelConfig model = modelSpec == null ? null : runtimeConfigurations.resolveModel(modelSpec.getId(), modelSpec.getVersion());
         long childTurnId = chatTurnService.acceptTurn(numericSubSessionId, rootSessionId, parentTurnId,
                 ExecutionIdentity.numericOrNull(request.getExecutionId()),
-                model == null ? TurnModelSnapshot.of(null, null, null)
-                        : TurnModelSnapshot.of(model.getModelName(), model.getProvider(), model.getReasoningEffort()));
+                // 委派轮不是用户直接发起的请求：没有发送意图，也不挂在调用方的目标上。
+                TurnAcceptSnapshot.plain(model == null ? TurnModelSnapshot.of(null, null, null)
+                        : TurnModelSnapshot.of(model.getModelName(), model.getProvider(), model.getReasoningEffort())));
         request.runtimeParametersOrDefault().setEventMetaData(
                 childExecutionMetadata(agent, rootSessionId, toolExecution.getEventMetaData(),
                         numericSubSessionId, childTurnId, parentTurnId));

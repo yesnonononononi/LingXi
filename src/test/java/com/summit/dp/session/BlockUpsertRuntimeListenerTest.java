@@ -6,6 +6,7 @@ import com.summit.core.tool.ToolCallStatus;
 import com.summit.dp.execution.ExecutionEventMetadata;
 import com.summit.dp.session.application.convert.ToolBlockEventFacts;
 import com.summit.dp.turn.domain.model.ChatTurn;
+import com.summit.dp.turn.domain.model.TurnAcceptSnapshot;
 import com.summit.dp.turn.domain.model.TurnModelSnapshot;
 import com.summit.dp.turn.domain.repo.ChatTurnRepository;
 import com.summit.dp.workflow.application.projection.TurnBroadcastIdentity;
@@ -47,7 +48,7 @@ class BlockUpsertRuntimeListenerTest {
     @Test
     @DisplayName("元数据缺失（旧检查点）：回退按执行 ID 反查轮次，语义与改造前一致")
     void metadataMissingFallsBackToExecutionLookup() {
-        ChatTurn turn = ChatTurn.accept(900L, 7L, null, TurnModelSnapshot.of("model", "provider", null));
+        ChatTurn turn = ChatTurn.accept(900L, 7L, null, TurnAcceptSnapshot.plain(TurnModelSnapshot.of("model", "provider", null)));
         when(turns.findByExecutionId(800L)).thenReturn(Optional.of(turn));
 
         listener.onToolCall(new ToolCallStartEvent("command", "800", "execute_command", "{\"cmd\":\"ls\"}",
@@ -86,7 +87,7 @@ class BlockUpsertRuntimeListenerTest {
     @Test
     @DisplayName("元数据半份（缺根会话）：整份回退反查，不拼半份身份")
     void partialMetadataFallsBack() {
-        ChatTurn turn = ChatTurn.accept(900L, 7L, null, TurnModelSnapshot.of("model", "provider", null));
+        ChatTurn turn = ChatTurn.accept(900L, 7L, null, TurnAcceptSnapshot.plain(TurnModelSnapshot.of("model", "provider", null)));
         when(turns.findByExecutionId(800L)).thenReturn(Optional.of(turn));
         Map<String, Object> partial = Map.of(ExecutionEventMetadata.TURN_ID, "900",
                 ExecutionEventMetadata.SESSION_ID, "7");

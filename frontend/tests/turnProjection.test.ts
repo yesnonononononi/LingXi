@@ -97,6 +97,29 @@ test('快照与历史走同一用户气泡更新入口，补齐图片与消息�
   reducer.dispose();
 });
 
+test('提交模式与目标快照落在用户气泡上：历史建气泡、实时补齐，块增量不得抹掉', () => {
+  // 历史侧：视图自带的快照直接落到气泡（气泡上的 /plan 与 🎯 标签只认这两格）。
+  const messages: ChatMessage[] = [];
+  upsertTurnViewIntoMessages(messages, {
+    ...view('1', '1', '结果'), userMessage: '问题', userMessageId: '901', submitMode: 'PLAN', goalId: 'goal-1',
+  });
+  const userBubble = messages.find(message => message.role === 'user');
+  assert.equal(userBubble?.submitMode, 'PLAN');
+  assert.equal(userBubble?.goalId, 'goal-1');
+
+  // 实时侧：本地先造的气泡没有这两格，必须由权威视图补齐；AUTO 是「没有标记」而不是「标 /auto」。
+  const live: ChatMessage[] = [{ id: 'user', role: 'user', turnId: '900', content: '问题', timestamp: 0 }];
+  const reducer = new TurnStreamReducer(() => live, { sessionId: '7' });
+  reducer.consume({ type: 'TURN_SNAPSHOT', sessionId: '7', turnId: '900', viewVersion: '2',
+    view: { ...view('2', '1', '结果'), submitMode: 'PLAN', goalId: null } });
+  assert.equal(live[0]?.submitMode, 'PLAN');
+  assert.equal(live[0]?.goalId, undefined);
+  // 块增量只动块，不回退已经落下的快照。
+  reducer.consume({ type: 'BLOCK_UPSERT', sessionId: '7', turnId: '900', viewVersion: '2', view: view('2', '2', '新结果') });
+  assert.equal(live[0]?.submitMode, 'PLAN');
+  reducer.dispose();
+});
+
 test('连续文本只修改原条目，工具数组与对象保持稳定，新增与迟到位置仍按后端顺序展示', () => {
   const messages = reactive<ChatMessage[]>([]);
   const reducer = new TurnStreamReducer(() => messages, { sessionId: '7' });

@@ -36,6 +36,7 @@ import com.summit.dp.shared.persistence.MyBatisTypeHandlers;
 import com.summit.dp.shared.support.H2TestDatabase;
 import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.turn.application.service.ChatTurnService;
+import com.summit.dp.turn.domain.model.TurnAcceptSnapshot;
 import com.summit.dp.turn.domain.model.TurnModelSnapshot;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.application.chat.ExecutionContext;
@@ -334,7 +335,7 @@ class RuntimeConfigurationIntegrationTest {
         AgentRequest request = AgentRequest.builder().executionId("101").modelConfigSpec(pinned).build();
         new DelegationRecorder(turns, transcript, configurations).record(201L,
                 ToolExecution.builder().eventMetaData(Map.of()).build(), request, 202L, "202", null, "任务");
-        verify(turns).acceptTurn(202L, 201L, null, 101L, TurnModelSnapshot.of("model", "test", null));
+        verify(turns).acceptTurn(202L, 201L, null, 101L, TurnAcceptSnapshot.plain(TurnModelSnapshot.of("model", "test", null)));
     }
 
     @Test

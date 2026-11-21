@@ -141,6 +141,9 @@ export function buildUserMessageFromTurnView(
     imageUrls: view.userImageUrls ? [...view.userImageUrls] : [],
     timestamp: fallbackTimestamp,
     turnId: view.turnId,
+    // 发送意图与目标随视图落到用户气泡上：气泡上的 /plan 标签只认这两格。
+    submitMode: view.submitMode ?? undefined,
+    goalId: view.goalId ?? undefined,
   };
 }
 
@@ -157,6 +160,10 @@ export function upsertTurnViewIntoMessages(
   if (existingUser && view.userMessageId != null) existingUser.serverMessageId = view.userMessageId;
   if (existingUser && view.parentTurnId !== undefined) existingUser.parentTurnId = view.parentTurnId;
   if (existingUser && view.userImageUrls !== undefined) existingUser.imageUrls = [...view.userImageUrls];
+  // 实时轮次的用户气泡先于快照存在（发送时本地创建），必须由权威视图补齐这两格：
+  // 不补就等于「实时没有标记、刷新后才出现」，用户会以为是两个功能。
+  if (existingUser && view.submitMode !== undefined) existingUser.submitMode = view.submitMode ?? undefined;
+  if (existingUser && view.goalId !== undefined) existingUser.goalId = view.goalId ?? undefined;
 
   // 原气泡只补齐状态，避免替换对象导致 DOM 重建。
   if (existing) {

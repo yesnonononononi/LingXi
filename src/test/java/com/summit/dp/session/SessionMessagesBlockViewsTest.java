@@ -44,6 +44,7 @@ import com.summit.dp.toolcall.infrastructure.persistence.repository.ToolCallRepo
 import com.summit.dp.turn.application.convert.ChatTurnConverter;
 import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.turn.domain.model.ChatTurn;
+import com.summit.dp.turn.domain.model.TurnAcceptSnapshot;
 import com.summit.dp.turn.domain.model.TurnModelSnapshot;
 import com.summit.dp.turn.domain.repo.ChatTurnRepository;
 import com.summit.dp.workflow.infrastructure.harness.HarnessExecutionGate;
@@ -238,7 +239,7 @@ class SessionMessagesBlockViewsTest {
 
     private static ChatTurn turn(long turnId, long version) {
         ChatTurn turn = ChatTurn.accept(turnId, SESSION_ID, null,
-                TurnModelSnapshot.of("deepseek-chat", "deepseek", null));
+                TurnAcceptSnapshot.plain(TurnModelSnapshot.of("deepseek-chat", "deepseek", null)));
         turn.acceptPersistedVersion(version);
         return turn;
     }

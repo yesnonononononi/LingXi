@@ -16,6 +16,8 @@ import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.shared.vo.WorkspaceVO;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.tools.application.service.ToolListProcessor;
+import com.summit.dp.turn.domain.model.SubmitMode;
+import com.summit.dp.turn.domain.model.TurnAcceptSnapshot;
 import com.summit.dp.turn.domain.model.TurnModelSnapshot;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
@@ -210,9 +212,9 @@ class RequestPreparerExecutionIdentityTest {
         verify(chatTurnService, never()).findByExecutionId(any());
 
         // 模型快照不进执行行（execution 不再保存业务事实），而是落到轮次上：
-        // 下面 acceptTurn 的断言才是「模型 + 思考档」的落点，二者口径必须一致。
+        // 下面 acceptTurn 的断言才是「模型 + 思考档 + 发送意图」的落点，二者口径必须一致。
         verify(chatTurnService).acceptTurn(SESSION_ID, SESSION_ID, null, executionId,
-                TurnModelSnapshot.of("deepseek-chat", "deepseek", "high"), null, null);
+                TurnAcceptSnapshot.plain(TurnModelSnapshot.of("deepseek-chat", "deepseek", "high")), null, null);
         // 消息归属是**轮次 ID**，不是执行 ID —— 框架执行 ID 不进入消息归属。
         verify(transcriptService).appendUser(SESSION_ID, SESSION_ID, turnId, context.pendingUserMessage());
     }

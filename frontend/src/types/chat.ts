@@ -234,6 +234,15 @@ export interface ChatMessage {
    * <p>卡片只读这一份数据，不再挂载后单独请求汇总 —— 那会让清单迟到、列表高度二次增长。</p>
    */
   turnFileChanges?: TurnFileChangeVO[];
+  /**
+   * 本轮的发送意图快照（{@code 'PLAN'} / {@code 'AUTO'}），由轮次视图投影。
+   *
+   * <p>只用于在用户气泡上标出「这条是计划模式发出的」。缺省按普通提问处理，
+   * 界面不得按当前模式反推历史。</p>
+   */
+  submitMode?: string;
+  /** 本轮受理时生效的会话目标 ID；缺省 = 没有目标。 */
+  goalId?: string;
   contextUsage?: ContextUsageData;   // 上下文用量与压缩状态
   isCompressingContext?: boolean;    // 是否正在压缩上下文中
   modelRetry?: ModelRetryState;

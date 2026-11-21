@@ -759,6 +759,8 @@ export const messages: MessageSchema = {
       },
       message: {
         userUploadIndex: '用户上传图片 {index}',
+        planSubmittedTip: '这条提问以计划模式发出：模型先给出方案，等确认后再动手',
+        goalSubmittedTip: '这条提问是在会话目标下发出的：模型按目标的验收方式自评是否达成',
         viewedImages: '已查看 {count} 张图像',
         previewImage: '预览图片 {path}',
         imageUnavailable: '图片不可用',
@@ -2495,6 +2497,8 @@ export const messages: MessageSchema = {
       },
       message: {
         userUploadIndex: 'User-uploaded image {index}',
+        planSubmittedTip: 'Sent in plan mode: the model proposes a plan and only starts after you confirm',
+        goalSubmittedTip: 'Sent under the session goal: the model self-checks against the goal acceptance',
         viewedImages: 'Viewed {count} images',
         previewImage: 'Preview image {path}',
         imageUnavailable: 'Image unavailable',

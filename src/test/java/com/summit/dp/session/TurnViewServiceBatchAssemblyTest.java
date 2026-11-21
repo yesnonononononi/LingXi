@@ -18,6 +18,7 @@ import com.summit.dp.toolcall.domain.model.ToolCallStatus;
 import com.summit.dp.toolcall.domain.model.ToolCallType;
 import com.summit.dp.toolcall.domain.repo.ToolCallRepository;
 import com.summit.dp.turn.domain.model.ChatTurn;
+import com.summit.dp.turn.domain.model.TurnAcceptSnapshot;
 import com.summit.dp.turn.domain.model.TurnModelSnapshot;
 import com.summit.dp.turn.domain.repo.ChatTurnRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -195,13 +196,13 @@ class TurnViewServiceBatchAssemblyTest {
     }
 
     private static ChatTurn turnA() {
-        ChatTurn turn = ChatTurn.accept(TURN_A, SESSION_ID, 777L, TurnModelSnapshot.of("deepseek-chat", "deepseek", null));
+        ChatTurn turn = ChatTurn.accept(TURN_A, SESSION_ID, 777L, TurnAcceptSnapshot.plain(TurnModelSnapshot.of("deepseek-chat", "deepseek", null)));
         turn.acceptPersistedVersion(3L);
         return turn;
     }
 
     private static ChatTurn turnB() {
-        ChatTurn turn = ChatTurn.accept(TURN_B, SESSION_ID, null, TurnModelSnapshot.of("deepseek-chat", "deepseek", null));
+        ChatTurn turn = ChatTurn.accept(TURN_B, SESSION_ID, null, TurnAcceptSnapshot.plain(TurnModelSnapshot.of("deepseek-chat", "deepseek", null)));
         turn.acceptPersistedVersion(5L);
         return turn;
     }

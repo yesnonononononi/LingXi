@@ -167,6 +167,16 @@ export interface TurnViewVO {
    * 结果会话加载完毕后卡片迟到、列表高度二次增长，视图被强行顶走一段。</p>
    */
   fileChanges?: TurnFileChangeVO[];
+  /**
+   * 本轮的发送意图（后端 {@code chat_turn.submit_mode} 的快照）。
+   *
+   * <p>{@code 'PLAN'} = 用户要求先出方案再动手；{@code 'AUTO'} / 缺省 = 普通提问。
+   * 它不是界面状态的回声 —— 是**落库事实**，刷新和翻历史都必须一致，
+   * 所以界面只读它，绝不按「当前输入区是不是 plan 模式」去推断历史消息。</p>
+   */
+  submitMode?: string | null;
+  /** 本轮受理时生效的会话目标 ID；null = 本轮没有目标。 */
+  goalId?: string | null;
 }
 
 /**

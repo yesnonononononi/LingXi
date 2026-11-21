@@ -31,6 +31,7 @@ import com.summit.dp.toolcall.domain.model.ToolCallType;
 import com.summit.dp.toolcall.infrastructure.persistence.mapper.ToolCallMapper;
 import com.summit.dp.toolcall.infrastructure.persistence.repository.ToolCallRepositoryImpl;
 import com.summit.dp.turn.domain.model.ChatTurn;
+import com.summit.dp.turn.domain.model.TurnAcceptSnapshot;
 import com.summit.dp.turn.domain.model.TurnModelSnapshot;
 import com.summit.dp.turn.domain.repo.ChatTurnRepository;
 import com.summit.dp.workflow.infrastructure.harness.HarnessExecutionGate;
@@ -301,7 +302,7 @@ class SessionBlockUpsertBaselineTest {
         assertFalse(filtered.isEmpty(), "整轮装配里必须存在目标块 " + blockId);
         return new TurnViewVO(view.sessionId(), view.turnId(), view.status(), view.viewVersion(),
                 view.userMessage(), view.userImageUrls(), filtered, view.metric(), view.userMessageId(),
-                view.resumeSupplements(), view.parentTurnId(), view.fileChanges());
+                view.resumeSupplements(), view.parentTurnId(), view.fileChanges(), view.submitMode(), view.goalId());
     }
 
     private static String callId(int index) {
@@ -320,7 +321,7 @@ class SessionBlockUpsertBaselineTest {
 
     private static ChatTurn turn() {
         ChatTurn turn = ChatTurn.accept(TURN_ID, SESSION_ID, null,
-                TurnModelSnapshot.of("deepseek-chat", "deepseek", null));
+                TurnAcceptSnapshot.plain(TurnModelSnapshot.of("deepseek-chat", "deepseek", null)));
         turn.acceptPersistedVersion(VIEW_VERSION);
         return turn;
     }

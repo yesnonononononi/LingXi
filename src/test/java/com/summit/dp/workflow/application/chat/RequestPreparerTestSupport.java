@@ -12,6 +12,7 @@ import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.team.application.service.TeamService;
 import com.summit.dp.tools.ToolListProcessorTestSupport;
 import com.summit.dp.tools.application.service.ToolListProcessor;
+import com.summit.dp.turn.application.port.ActiveGoalQuery;
 import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.SettingsView;
@@ -64,6 +65,7 @@ public final class RequestPreparerTestSupport {
     private ConversationTranscriptService transcriptService;
     private ModelContextService modelContextService;
     private ChatTurnService chatTurnService;
+    private ActiveGoalQuery activeGoalQuery;
     private AgentService agentService;
     private TeamService teamService;
     private McpService mcpService;
@@ -87,6 +89,7 @@ public final class RequestPreparerTestSupport {
         this.transcriptService = mock(ConversationTranscriptService.class);
         this.modelContextService = mock(ModelContextService.class);
         this.chatTurnService = mock(ChatTurnService.class);
+        this.activeGoalQuery = mock(ActiveGoalQuery.class);
         this.agentService = mock(AgentService.class);
         this.teamService = mock(TeamService.class);
         this.mcpService = mock(McpService.class);
@@ -157,6 +160,11 @@ public final class RequestPreparerTestSupport {
         return this;
     }
 
+    public RequestPreparerTestSupport activeGoalQuery(ActiveGoalQuery value) {
+        this.activeGoalQuery = value;
+        return this;
+    }
+
     public RequestPreparerTestSupport agentService(AgentService value) {
         this.agentService = value;
         return this;
@@ -223,14 +231,15 @@ public final class RequestPreparerTestSupport {
                 transcriptService,           // 8  transcriptService
                 modelContextService,         // 9  modelContextService
                 chatTurnService,             // 10 chatTurnService
-                agentService,                // 11 agentService
-                teamService,                 // 12 teamService
-                mcpService,                  // 13 mcpService
-                skillRootResolver,           // 14 skillRootResolver
-                chatImageResolver,           // 15 chatImageResolver
-                systemPromptBuilder,         // 16 systemPromptBuilder
-                personalizationRepository,   // 17 personalizationRepository
-                runtimeConfigurations,      // 18 runtimeConfigurations
-                memoryLoaders);              // 19 memoryLoaders
+                activeGoalQuery,             // 11 activeGoalQuery
+                agentService,                // 12 agentService
+                teamService,                 // 13 teamService
+                mcpService,                  // 14 mcpService
+                skillRootResolver,           // 15 skillRootResolver
+                chatImageResolver,           // 16 chatImageResolver
+                systemPromptBuilder,         // 17 systemPromptBuilder
+                personalizationRepository,   // 18 personalizationRepository
+                runtimeConfigurations,      // 19 runtimeConfigurations
+                memoryLoaders);              // 20 memoryLoaders
     }
 }

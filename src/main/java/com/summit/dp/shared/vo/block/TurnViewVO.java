@@ -34,19 +34,23 @@ public record TurnViewVO(
         // 委派身份随正文下发，避免展示依赖稍后到达的轮次摘要。
         @JsonProperty("parentTurnId") Long parentTurnId,
         // 「本轮改动」清单：随视图同帧下发，卡片不再自己请求汇总（详见 TurnFileChangeVO）。
-        @JsonProperty("fileChanges") List<TurnFileChangeVO> fileChanges
+        @JsonProperty("fileChanges") List<TurnFileChangeVO> fileChanges,
+        // 发送意图快照：历史与实时同源，前端据此在气泡上标出「这条是计划模式发出的」。
+        @JsonProperty("submitMode") String submitMode,
+        // 本轮受理时生效的会话目标 ID；null = 本轮没有目标。
+        @JsonProperty("goalId") Long goalId
 ) {
     public TurnViewVO(Long sessionId, Long turnId, String status, long viewVersion, String userMessage,
                       List<String> userImageUrls, List<Block> blocks, ContextUsageMetric metric, Long userMessageId,
                       List<ResumeSupplementVO> resumeSupplements) {
         this(sessionId, turnId, status, viewVersion, userMessage, userImageUrls, blocks, metric, userMessageId,
-                resumeSupplements, null, List.of());
+                resumeSupplements, null, List.of(), null, null);
     }
 
     public TurnViewVO(Long sessionId, Long turnId, String status, long viewVersion, String userMessage,
                       List<String> userImageUrls, List<Block> blocks, ContextUsageMetric metric, Long userMessageId) {
         this(sessionId, turnId, status, viewVersion, userMessage, userImageUrls, blocks, metric, userMessageId,
-                List.of(), null, List.of());
+                List.of(), null, List.of(), null, null);
     }
 
     public TurnViewVO {

@@ -31,6 +31,7 @@ import com.summit.dp.toolcall.domain.model.ToolCallType;
 import com.summit.dp.toolcall.infrastructure.persistence.mapper.ToolCallMapper;
 import com.summit.dp.toolcall.infrastructure.persistence.repository.ToolCallRepositoryImpl;
 import com.summit.dp.turn.domain.model.ChatTurn;
+import com.summit.dp.turn.domain.model.TurnAcceptSnapshot;
 import com.summit.dp.turn.domain.model.TurnModelSnapshot;
 import com.summit.dp.turn.domain.repo.ChatTurnRepository;
 import com.summit.dp.workflow.infrastructure.harness.HarnessExecutionGate;
@@ -194,7 +195,7 @@ class SessionBlockUpsertNarrowQueryTest {
 
     private static ChatTurn turn() {
         ChatTurn turn = ChatTurn.accept(TURN_ID, SESSION_ID, null,
-                TurnModelSnapshot.of("deepseek-chat", "deepseek", null));
+                TurnAcceptSnapshot.plain(TurnModelSnapshot.of("deepseek-chat", "deepseek", null)));
         turn.acceptPersistedVersion(3L);
         return turn;
     }

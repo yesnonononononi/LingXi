@@ -60,6 +60,14 @@ public class ChatTurnPO {
     @TableField("reasoning_effort")
     private String reasoningEffort;
 
+    /** 发送意图快照：AUTO / PLAN；老数据列默认 AUTO。 */
+    @TableField("submit_mode")
+    private String submitMode;
+
+    /** 本轮受理时生效的会话目标 ID；null = 本轮没有目标。 */
+    @TableField("goal_id")
+    private Long goalId;
+
     @TableField("input_token_count")
     private Long inputTokenCount;
 

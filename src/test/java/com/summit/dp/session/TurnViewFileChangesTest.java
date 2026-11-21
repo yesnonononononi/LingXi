@@ -13,6 +13,7 @@ import com.summit.dp.toolcall.application.convert.ToolCallConverter;
 import com.summit.dp.toolcall.domain.repo.ToolCallRepository;
 import com.summit.dp.turn.application.port.TurnFileChangeQuery;
 import com.summit.dp.turn.domain.model.ChatTurn;
+import com.summit.dp.turn.domain.model.TurnAcceptSnapshot;
 import com.summit.dp.turn.domain.model.TurnModelSnapshot;
 import com.summit.dp.turn.domain.repo.ChatTurnRepository;
 import org.junit.jupiter.api.Test;
@@ -86,7 +87,7 @@ class TurnViewFileChangesTest {
 
     private ChatTurn runningTurn() {
         ChatTurn turn = ChatTurn.accept(TURN_ID, SESSION_ID, null,
-                TurnModelSnapshot.of("deepseek-chat", "deepseek", null));
+                TurnAcceptSnapshot.plain(TurnModelSnapshot.of("deepseek-chat", "deepseek", null)));
         turn.markRunning(Instant.now());
         return turn;
     }

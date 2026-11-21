@@ -9,6 +9,7 @@ import com.summit.dp.session.domain.repo.MessageRepository;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.model.CursorResult;
 import com.summit.dp.turn.domain.model.ChatTurn;
+import com.summit.dp.turn.domain.model.TurnAcceptSnapshot;
 import com.summit.dp.turn.domain.model.TurnModelSnapshot;
 import com.summit.dp.turn.domain.repo.ChatTurnRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -45,7 +46,7 @@ class SessionMessageTurnPagingTest {
             mock(ApplicationEventPublisher.class));
 
     private static ChatTurn turn(long id) {
-        ChatTurn turn = ChatTurn.accept(id, SESSION_ID, null, TurnModelSnapshot.of("deepseek-chat", "deepseek", null));
+        ChatTurn turn = ChatTurn.accept(id, SESSION_ID, null, TurnAcceptSnapshot.plain(TurnModelSnapshot.of("deepseek-chat", "deepseek", null)));
         return turn;
     }
 

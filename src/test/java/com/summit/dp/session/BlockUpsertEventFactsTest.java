@@ -23,6 +23,7 @@ import com.summit.dp.toolcall.domain.model.ToolCallStatus;
 import com.summit.dp.toolcall.domain.model.ToolCallType;
 import com.summit.dp.toolcall.domain.repo.ToolCallRepository;
 import com.summit.dp.turn.domain.model.ChatTurn;
+import com.summit.dp.turn.domain.model.TurnAcceptSnapshot;
 import com.summit.dp.turn.domain.model.TurnModelSnapshot;
 import com.summit.dp.turn.domain.repo.ChatTurnRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -234,7 +235,7 @@ class BlockUpsertEventFactsTest {
         assertTrue(!filtered.isEmpty(), "整轮装配里必须存在目标块 " + blockId);
         return new TurnViewVO(view.sessionId(), view.turnId(), view.status(), view.viewVersion(),
                 view.userMessage(), view.userImageUrls(), filtered, view.metric(), view.userMessageId(),
-                view.resumeSupplements(), view.parentTurnId(), view.fileChanges());
+                view.resumeSupplements(), view.parentTurnId(), view.fileChanges(), view.submitMode(), view.goalId());
     }
 
     private static ToolBlockEventFacts facts(String toolCallId, String responseId, int requestIndex,
@@ -293,7 +294,7 @@ class BlockUpsertEventFactsTest {
 
     private static ChatTurn turn() {
         ChatTurn turn = ChatTurn.accept(TURN_ID, SESSION_ID, PARENT_TURN_ID,
-                TurnModelSnapshot.of("deepseek-chat", "deepseek", null));
+                TurnAcceptSnapshot.plain(TurnModelSnapshot.of("deepseek-chat", "deepseek", null)));
         turn.acceptPersistedVersion(5L);
         return turn;
     }

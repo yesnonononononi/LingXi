@@ -190,7 +190,10 @@ public class TurnViewService {
                         .map(SessionMessage::getId).findFirst().orElse(null),
                 turnViewAssembler.resolveResumeSupplements(turnId, messages),
                 turn.getParentTurnId(),
-                resolveFileChanges(turn));
+                resolveFileChanges(turn),
+                // 发送意图与目标同样随视图下发：历史分页与实时快照走同一处装配，不会两处口径不一。
+                turn.getSubmitMode() == null ? null : turn.getSubmitMode().name(),
+                turn.getGoalId());
     }
 
     /**

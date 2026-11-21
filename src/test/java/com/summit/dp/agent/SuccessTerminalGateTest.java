@@ -24,7 +24,7 @@ import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.turn.application.service.impl.ChatTurnServiceImpl;
 import com.summit.dp.turn.domain.model.ChatTurn;
 import com.summit.dp.turn.domain.model.ChatTurnStatus;
-import com.summit.dp.turn.domain.model.TurnModelSnapshot;
+import com.summit.dp.turn.domain.model.TurnAcceptSnapshot;
 import com.summit.dp.turn.infrastructure.persistence.mapper.ChatTurnMapper;
 import com.summit.dp.turn.infrastructure.persistence.po.ChatTurnPO;
 import com.summit.dp.turn.infrastructure.persistence.repository.ChatTurnRepositoryImpl;
@@ -266,15 +266,15 @@ class SuccessTerminalGateTest {
 
         @Override
         public long acceptTurn(long sessionId, Long rootSessionId, Long parentTurnId, Long executionId,
-                               TurnModelSnapshot model) {
-            return delegate.acceptTurn(sessionId, rootSessionId, parentTurnId, executionId, model);
+                               TurnAcceptSnapshot snapshot) {
+            return delegate.acceptTurn(sessionId, rootSessionId, parentTurnId, executionId, snapshot);
         }
 
         @Override
         public long acceptTurn(long sessionId, Long rootSessionId, Long parentTurnId, Long executionId,
-                               TurnModelSnapshot model, String commandId,
+                               TurnAcceptSnapshot snapshot, String commandId,
                                String commandDigest) {
-            return delegate.acceptTurn(sessionId, rootSessionId, parentTurnId, executionId, model,
+            return delegate.acceptTurn(sessionId, rootSessionId, parentTurnId, executionId, snapshot,
                     commandId, commandDigest);
         }
 

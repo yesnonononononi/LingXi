@@ -4,6 +4,7 @@ import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.turn.application.service.impl.ChatTurnServiceImpl;
 import com.summit.dp.turn.domain.model.ChatTurn;
 import com.summit.dp.turn.domain.model.ChatTurnStatus;
+import com.summit.dp.turn.domain.model.TurnAcceptSnapshot;
 import com.summit.dp.turn.domain.model.TurnModelSnapshot;
 import com.summit.dp.turn.domain.repo.ChatTurnRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -36,7 +37,7 @@ class ChatTurnLifecycleTest {
     private static final long EXECUTION_ID = 9001L;
 
     private static ChatTurn accepted() {
-        return ChatTurn.accept(TURN_ID, SESSION_ID, null, TurnModelSnapshot.of("deepseek-chat", "deepseek", null));
+        return ChatTurn.accept(TURN_ID, SESSION_ID, null, TurnAcceptSnapshot.plain(TurnModelSnapshot.of("deepseek-chat", "deepseek", null)));
     }
 
     @Nested
@@ -205,7 +206,7 @@ class ChatTurnLifecycleTest {
         @DisplayName("受理：落库 ACCEPTED，并带上业务已生成的执行 ID（观察钩子靠它找回轮次）")
         void acceptPersistsAcceptedTurnWithExecutionId() {
             long turnId = service.acceptTurn(SESSION_ID, SESSION_ID, null, EXECUTION_ID,
-                    TurnModelSnapshot.of("deepseek-chat", "deepseek", "high"));
+                    TurnAcceptSnapshot.plain(TurnModelSnapshot.of("deepseek-chat", "deepseek", "high")));
 
             ArgumentCaptor<ChatTurn> saved = ArgumentCaptor.forClass(ChatTurn.class);
             verify(repository).save(saved.capture(), eq(SESSION_ID));

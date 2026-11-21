@@ -43,7 +43,10 @@ import com.summit.dp.team.application.service.TeamService;
 import com.summit.dp.team.application.vo.TeamVO;
 import com.summit.dp.tools.application.service.ToolListProcessor;
 import com.summit.dp.tools.application.service.ToolProcessingContext;
+import com.summit.dp.turn.application.port.ActiveGoalQuery;
 import com.summit.dp.turn.application.service.ChatTurnService;
+import com.summit.dp.turn.domain.model.SubmitMode;
+import com.summit.dp.turn.domain.model.TurnAcceptSnapshot;
 import com.summit.dp.turn.domain.model.TurnModelSnapshot;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
@@ -88,6 +91,8 @@ public class RequestPreparer {
     private final ConversationTranscriptService transcriptService;
     private final ModelContextService modelContextService;
     private final ChatTurnService chatTurnService;
+    /** 受理轮次时读会话当前目标（只取 ID，不把目标服务拖进本类）。 */
+    private final ActiveGoalQuery activeGoalQuery;
     private final AgentService agentService;
     private final TeamService teamService;
     private final McpService mcpService;
@@ -294,8 +299,12 @@ public class RequestPreparer {
                         modelConfig.getReasoningEffort());
 
         long rootSessionId = executionContext.sessionId();
-        long turnId = chatTurnService.acceptTurn(executionContext.sessionId(), rootSessionId, null, executionId,
-                model, commandId, commandDigest);
+        // 发送意图与目标在受理这一刻定死：之后界面切模式、目标被重设，都不影响这条消息的历史归属。
+        TurnAcceptSnapshot snapshot = new TurnAcceptSnapshot(model,
+                SubmitMode.resolve(context.requirePlan()),
+                activeGoalQuery.findActiveGoalId(rootSessionId));
+        long turnId = chatTurnService.acceptTurn(rootSessionId, rootSessionId, null, executionId,
+                snapshot, commandId, commandDigest);
 
         transcriptService.appendUser(executionContext.sessionId(), rootSessionId, turnId,
                 context.pendingUserMessage());
