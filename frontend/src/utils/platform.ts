@@ -16,6 +16,7 @@ import type {
   ShowWithAgentPayload,
 } from '../types/projectPagePreview';
 import type {UpdateActionResult, UpdateLookupResult, UpdateStatePayload} from '../types/update';
+import type {ChatMessageTab, InteractionCardTab, TaskProgressTab} from '../packs/types';
 import type {TextEditCommand} from './contextMenu';
 import {readImageBlob, suggestImageFileName, toPngBytes} from './imageTransfer';
 
@@ -189,6 +190,15 @@ export interface ElectronPacksAPI {
 export interface RemotePackManifest {
   readonly id: string;
   readonly category: 'theme' | 'font' | 'background' | 'sidebar' | 'input' | 'motion' | 'taskProgress' | 'interactionCard' | 'chatMessage';
+  /**
+   * 子 Tab 归类：仅 `interactionCard` / `taskProgress` / `chatMessage` 三类目使用。
+   *
+   * <p>主进程归一化后原样透传，渲染层靠它在设置页挂到对应子 Tab 并实现同类目下不同子 Tab 的独立叠加；
+   * 缺失或非法时落该类目的默认子 Tab。</p>
+   */
+  readonly interactionTab?: InteractionCardTab;
+  readonly taskProgressTab?: TaskProgressTab;
+  readonly chatMessageTab?: ChatMessageTab;
   readonly name: string;
   readonly description: string;
   readonly version: string;

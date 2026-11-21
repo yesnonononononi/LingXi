@@ -49,6 +49,28 @@ const PACK_CATEGORIES = [
 const LEGACY_PACK_CATEGORIES = ['component'];
 const ALLOWED_CATEGORIES = new Set([...PACK_CATEGORIES, ...LEGACY_PACK_CATEGORIES]);
 
+/**
+ * 子 Tab 归类取值。
+ *
+ * <p><b>为什么在主进程也放一份：</b>三个类目（interactionCard / taskProgress / chatMessage）的包
+ * 靠这些字段决定挂在设置页哪个子 Tab 下、能否与同类目另一个包同时生效。清单必须与渲染进程的
+ * `TaskProgressTab` / `InteractionCardTab` / `ChatMessageTab` 一致，否则包会被归到默认 Tab，
+ * 表现为「装了但分类不对」。同步关系由 `tests/packCategories.test.cjs` 机械校验。</p>
+ */
+const INTERACTION_CARD_TABS = ['approval', 'plan', 'choice'];
+const TASK_PROGRESS_TABS = ['background', 'checklist', 'pendingQueue'];
+const CHAT_MESSAGE_TABS = ['userMessage', 'messageItem', 'processThought', 'processTool', 'processSubAgent'];
+
+/**
+ * 取一个子 Tab 归类值：非法值一律丢成 `undefined`。
+ *
+ * <p><b>为什么不因此判整包无效：</b>子 Tab 只是归类，拼错不该让用户整包白装 —— 样式仍然全局生效，
+ * 落默认 Tab 可用。整包拒绝只留给「缺 id / 类目非法 / 版本不兼容」这类装上也用不了的情况。</p>
+ */
+function pickSubTab(raw, allowed) {
+  return typeof raw === 'string' && allowed.includes(raw) ? raw : undefined;
+}
+
 
 const MIME_BY_EXT = {
   '.woff2': 'font/woff2',
@@ -153,6 +175,11 @@ function normalizeRemoteManifest(raw) {
       : [],
     preview: raw.preview && typeof raw.preview === 'object' ? raw.preview : undefined,
     fontPreview: raw.fontPreview && typeof raw.fontPreview === 'object' ? raw.fontPreview : undefined,
+    // 子 Tab 归类必须原样透传：渲染层靠 meta 上的这三个字段决定挂哪个 Tab，
+    // 在这里丢掉就等于「文档让你写、实现当没看见」，同类目第二个包会静默覆盖第一个。
+    interactionTab: pickSubTab(raw.interactionTab, INTERACTION_CARD_TABS),
+    taskProgressTab: pickSubTab(raw.taskProgressTab, TASK_PROGRESS_TABS),
+    chatMessageTab: pickSubTab(raw.chatMessageTab, CHAT_MESSAGE_TABS),
     entryCss: typeof raw.entryCss === 'string' ? (sanitizeRelativeFile(raw.entryCss) ?? 'pack.css') : 'pack.css',
     files: Array.isArray(raw.files)
       ? raw.files.map(sanitizeRelativeFile).filter(Boolean)
@@ -478,6 +505,9 @@ module.exports = {
   sanitizePackId,
   sanitizeRelativeFile,
   inlineCssLocalAssets,
+  INTERACTION_CARD_TABS,
+  TASK_PROGRESS_TABS,
+  CHAT_MESSAGE_TABS,
   listInstalledPacksFromDir,
   loadInstalledPackFromDir,
   scanCustomPacksDir,

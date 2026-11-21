@@ -84,10 +84,19 @@ function resolveElectronPacksApi(): ElectronPacksAPI | undefined {
   return window.electronAPI?.packs;
 }
 
-function toPackMeta(manifest: RemotePackManifest, defaultCap = 'GitHub 远程'): OfficialPackMeta {
+/**
+ * 外部清单 → 渲染层元信息。
+ *
+ * <p>字段白名单式搬运：这里漏一个，上游（主进程）透传得再对也白搭 —— 子 Tab 归类就属于
+ * 这种「少写一行就静默失效」的字段，`tests/packHost.test.ts` 有守卫。</p>
+ */
+export function toPackMeta(manifest: RemotePackManifest, defaultCap = 'GitHub 远程'): OfficialPackMeta {
   return {
     id: manifest.id,
     category: manifest.category,
+    interactionTab: manifest.interactionTab,
+    taskProgressTab: manifest.taskProgressTab,
+    chatMessageTab: manifest.chatMessageTab,
     name: manifest.name,
     description: manifest.description,
     version: manifest.version,

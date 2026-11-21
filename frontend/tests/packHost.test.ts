@@ -7,6 +7,7 @@ import {
   buildPackCss,
   resetAllPacksWithEnv,
   selectPackWithEnv,
+  toPackMeta,
   usePackHost,
 } from '../src/packs/packHost';
 import {listOfficialPacksByCategory} from '../src/packs/packRegistry';
@@ -426,4 +427,41 @@ test('chatMessage 五个子 Tab 支持内置 Slot 与纯 CSS 极限包独立叠�
   assert.equal(host.packSlots.chatMessage.processTool, undefined);
   assert.equal(host.packSlots.chatMessage.processSubAgent, undefined);
   assert.equal(host.activePackCount.value, 0);
+});
+
+/**
+ * 外部包（本地自定义目录 / GitHub 远程）的子 Tab 归类必须过这里。
+ *
+ * <p>守卫的是「少搬一个字段」这类静默缺陷：主进程已经透传，若 `toPackMeta` 再漏一次，
+ * 设置页会把该包挂到默认子 Tab，同类目下第二个包直接覆盖第一个，而全程没有任何报错。</p>
+ */
+test('toPackMeta 透传外部包的三个子 Tab 归类字段', () => {
+  const meta = toPackMeta({
+    id: 'my-terminal-tool',
+    category: 'chatMessage',
+    chatMessageTab: 'processTool',
+    taskProgressTab: 'pendingQueue',
+    interactionTab: 'choice',
+    name: '我的终端工具行',
+    description: '',
+    version: '1.0.0',
+  });
+
+  assert.equal(meta.chatMessageTab, 'processTool', 'chatMessageTab 丢失：包会落到 userMessage 子 Tab');
+  assert.equal(meta.taskProgressTab, 'pendingQueue', 'taskProgressTab 丢失：包会落到 background 子 Tab');
+  assert.equal(meta.interactionTab, 'choice', 'interactionTab 丢失：包会落到 approval 子 Tab');
+});
+
+test('toPackMeta 缺省子 Tab 时不凭空补一个默认值', () => {
+  const meta = toPackMeta({
+    id: 'plain-theme',
+    category: 'theme',
+    name: '普通主题',
+    description: '',
+    version: '1.0.0',
+  });
+
+  assert.equal(meta.interactionTab, undefined);
+  assert.equal(meta.taskProgressTab, undefined);
+  assert.equal(meta.chatMessageTab, undefined);
 });
