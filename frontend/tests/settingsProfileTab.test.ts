@@ -35,16 +35,18 @@ test('PT-2 设置弹窗为 profile 渲染 ProfileTab，并提供了导航按钮'
   assert.match(modal, /<ProfileTab[\s\S]*?activeTab === 'profile'/, 'ProfileTab 必须挂在 activeTab === profile 上');
 });
 
-test('PT-3 两个入口都经 useDailyTokenUsage 取数，不得各自复制取数/派生逻辑', () => {
-  const profile = stripComments(read('src/views/settings/tabs/ProfileTab.vue'));
-  const page = stripComments(read('src/views/stats/ActivityView.vue'));
+test('PT-3 ProfileTab 经 useDailyTokenUsage 取数（ActivityView 已移除），不得各自复制取数/派生逻辑', () => {
+  assert.throws(() => read('src/views/stats/ActivityView.vue'),
+    '独立活动页 ActivityView.vue 应当已删除');
 
-  for (const [name, source] of [['ProfileTab', profile], ['ActivityView', page]] as const) {
-    assert.match(source, /useDailyTokenUsage\(/, `${name} 必须复用 useDailyTokenUsage`);
-    assert.doesNotMatch(source, /fetchSeries\(/, `${name} 不得直接调 store.fetchSeries`);
-    assert.doesNotMatch(source, /buildHeatmapLayout|buildDayUsageIndex|resolveHeatmapThresholds/,
-      `${name} 不得自己算日期排布/分档——那是纯函数层与 composable 的职责`);
-  }
+  const profile = stripComments(read('src/views/settings/tabs/ProfileTab.vue'));
+  assert.match(profile, /useDailyTokenUsage\(/, 'ProfileTab 必须复用 useDailyTokenUsage');
+  assert.doesNotMatch(profile, /fetchSeries\(/, 'ProfileTab 不得直接调 store.fetchSeries');
+  assert.doesNotMatch(profile, /buildHeatmapLayout|buildDayUsageIndex|resolveHeatmapThresholds/,
+    'ProfileTab 不得自己算日期排布/分档——那是纯函数层与 composable 的职责');
+  assert.match(profile, /data-role="activity-refresh"/, 'Token 活动卡片右上角必须提供刷新按钮');
+  assert.match(profile, /@click="reload\(true\)"/, '刷新按钮必须调用 reload(true) 强制跳过缓存');
+  assert.match(profile, /data-role="activity-refresh"[\s\S]*?<svg\b/, '刷新按钮必须使用 SVG 图标');
 });
 
 test('PT-4 面板组件只呈现、不取数：视觉基线才能喂固定数据不等网络', () => {

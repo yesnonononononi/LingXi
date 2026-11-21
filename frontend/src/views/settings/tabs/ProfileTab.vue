@@ -21,7 +21,7 @@ import TokenUsageBar from '../../../components/stats/TokenUsageBar.vue';
 import {useDailyTokenUsage} from '../../../composables/useDailyTokenUsage';
 import {useTokenUsageSummary} from '../../../composables/useTokenUsageSummary';
 
-const {series, loading, errorMsg} = useDailyTokenUsage();
+const {series, loading, errorMsg, reload} = useDailyTokenUsage();
 const {summary, loading: usageLoading, errorMsg: usageError} = useTokenUsageSummary();
 </script>
 
@@ -41,8 +41,32 @@ const {summary, loading: usageLoading, errorMsg: usageError} = useTokenUsageSumm
     </section>
 
     <section class="rounded-xl border border-lx-border-subtle bg-lx-surface p-4">
-      <div class="mb-2 flex items-baseline justify-between gap-2">
+      <div class="mb-2 flex items-center justify-between gap-2">
         <h5 class="text-xs font-semibold text-lx-primary">{{ t('settings.profile.activityTitle') }}</h5>
+        <button
+          type="button"
+          class="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-lx-tertiary transition-colors hover:bg-lx-surface-hover hover:text-lx-primary disabled:cursor-not-allowed disabled:opacity-40"
+          :disabled="loading"
+          :title="t('activity.refresh')"
+          :aria-label="t('activity.refresh')"
+          data-role="activity-refresh"
+          @click="reload(true)"
+        >
+          <svg
+            class="h-3.5 w-3.5"
+            :class="{ 'animate-spin': loading }"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M20 7v5h-5" />
+            <path d="M20 12a8 8 0 1 0-2 5" />
+          </svg>
+        </button>
       </div>
       <ActivityHeatmapPanel
         :series="series"
