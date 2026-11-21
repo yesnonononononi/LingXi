@@ -273,6 +273,20 @@ aside[data-slot="sidebar"] {
   background: var(--lx-lg-control-hover) !important;
   border-color: var(--lx-border-strong) !important;
 }
+
+[data-slot="workspace-row"][data-active],
+[data-slot="session-row"][data-active] {
+  background: color-mix(in srgb, var(--lx-accent) 16%, var(--lx-lg-control-surface)) !important;
+  color: var(--lx-accent) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(12px) saturate(150%);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+}
+
+[data-slot="workspace-row"]:not([data-active]):hover,
+[data-slot="session-row"]:not([data-active]):hover {
+  background: color-mix(in srgb, var(--lx-accent) 8%, transparent) !important;
+}
 `);
   }
 

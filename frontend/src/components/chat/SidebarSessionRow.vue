@@ -44,8 +44,8 @@ const editingTitle = defineModel<string>('editingTitle', {required: true});
     :class="[
       'group/session relative flex items-center gap-2 px-2 py-1.5 rounded-lg cursor-pointer text-xs transition-colors',
       activeId === session.id
-        ? 'bg-blue-50 text-blue-600 font-medium'
-        : 'hover:bg-zinc-100/70 text-zinc-600 hover:text-zinc-900'
+        ? 'bg-lx-accent-soft text-lx-accent font-medium'
+        : 'hover:bg-lx-surface-hover text-zinc-600 hover:text-zinc-900'
     ]"
   >
     <button

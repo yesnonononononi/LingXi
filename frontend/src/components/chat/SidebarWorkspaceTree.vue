@@ -199,11 +199,13 @@ const emit = emitShim as TreeEmitShim;
           v-for="group in projectGroups"
           :key="group.workspace.id"
           @click="handleSelectWorkspace(group.workspace)"
+          data-slot="workspace-row"
+          :data-active="isWorkspaceActive(group.workspace) ? 'true' : undefined"
           :class="[
             'p-2 rounded-xl flex items-center justify-center cursor-pointer transition',
             isWorkspaceActive(group.workspace)
-              ? 'bg-blue-600/15 text-blue-500'
-              : 'text-zinc-400 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 hover:text-lx-secondary'
+              ? 'bg-lx-accent-soft text-lx-accent'
+              : 'text-zinc-400 hover:bg-lx-surface-hover hover:text-lx-secondary'
           ]"
           :title="group.workspace.name || group.workspace.workDir"
         >
@@ -419,11 +421,13 @@ const emit = emitShim as TreeEmitShim;
             <!-- Workspace Row (Folder Icon + Name) -->
             <div
               @click="handleSelectWorkspace(group.workspace)"
+              data-slot="workspace-row"
+              :data-active="isWorkspaceActive(group.workspace) ? 'true' : undefined"
               :class="[
                 'group relative flex items-center justify-between px-2.5 py-1.5 rounded-lg cursor-pointer text-xs transition-colors',
                 isWorkspaceActive(group.workspace)
-                  ? 'bg-zinc-200/80 text-zinc-900 font-medium'
-                  : 'text-zinc-700 hover:text-zinc-900 hover:bg-zinc-100'
+                  ? 'bg-lx-accent-soft text-lx-accent font-medium'
+                  : 'text-zinc-700 hover:text-zinc-900 hover:bg-lx-surface-hover'
               ]"
             >
               <!-- Left: Chevron Indicator + Folder Icon + Workspace Name -->

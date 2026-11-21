@@ -186,6 +186,7 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
   assert.match(initialCss, /\[data-slot="chat-input-card"\]\s*\{[^}]*background:\s*transparent\s*!important/);
   assert.match(initialCss, /aside\[data-slot="sidebar"\]\s*\{[^}]*background-color:\s*var\(--lx-surface-sidebar\)\s*!important/);
   assert.match(initialCss, /\[data-slot="sidebar-new-session"\],\s*\[data-slot="sidebar-filter-input"\]\s*\{[^}]*background:\s*var\(--lx-lg-control-surface\)\s*!important/);
+  assert.match(initialCss, /\[data-slot="workspace-row"\]\[data-active\],\s*\[data-slot="session-row"\]\[data-active\]\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--lx-accent\) 16%/);
   assert.match(initialCss, /\[data-slot="project-selector-trigger"\]\s*\{[^}]*background:\s*var\(--lx-lg-control-surface\)\s*!important/);
 
   // 槽位组件真实挂载且可渲染 VNode
@@ -258,6 +259,10 @@ test('宿主保留输入外壳、侧边栏新会话按钮与项目选择器的�
   const sidebar = readFileSync(resolve(process.cwd(), 'src/components/chat/Sidebar.vue'), 'utf8');
   assert.equal((sidebar.match(/data-slot="sidebar-new-session"/g) ?? []).length, 2);
   assert.match(sidebar, /data-slot="sidebar-filter-input"/);
+
+  const workspaceTree = readFileSync(resolve(process.cwd(), 'src/components/chat/SidebarWorkspaceTree.vue'), 'utf8');
+  assert.equal((workspaceTree.match(/data-slot="workspace-row"/g) ?? []).length, 2);
+  assert.equal((workspaceTree.match(/:data-active="isWorkspaceActive\(group\.workspace\)/g) ?? []).length, 2);
 
   const dropdown = readFileSync(resolve(process.cwd(), 'src/components/chat/ProjectDropdown.vue'), 'utf8');
   assert.match(dropdown, /data-slot="project-selector-trigger"/);
