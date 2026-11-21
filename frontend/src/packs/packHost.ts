@@ -19,6 +19,7 @@ import {
   type OfficialPackFont,
   type OfficialPackMeta,
   type TaskProgressTab,
+  type ThemePresetBundle,
 } from './types';
 
 export const PACK_STORAGE_KEY = 'lx_active_packs';
@@ -464,6 +465,34 @@ async function selectSubTabPack<TTab extends string>(options: {
   }
 }
 
+async function applyThemePreset(
+  preset: ThemePresetBundle,
+  env: { doc?: Document; storage?: Storage; lookup?: (id: string) => OfficialPackEntry | undefined },
+): Promise<void> {
+  const baseCats = ['font', 'background', 'sidebar', 'input', 'motion'] as const;
+  for (const cat of baseCats) {
+    const id = preset[cat];
+    if (id) {
+      await selectPackWithEnv(cat, id, { ...env, skipPreset: true });
+    }
+  }
+  if (preset.taskProgress) {
+    for (const [tab, id] of Object.entries(preset.taskProgress)) {
+      if (id) await selectPackWithEnv('taskProgress', id, { ...env, taskProgressTab: tab as TaskProgressTab, skipPreset: true });
+    }
+  }
+  if (preset.interactionCard) {
+    for (const [tab, id] of Object.entries(preset.interactionCard)) {
+      if (id) await selectPackWithEnv('interactionCard', id, { ...env, interactionTab: tab as InteractionCardTab, skipPreset: true });
+    }
+  }
+  if (preset.chatMessage) {
+    for (const [tab, id] of Object.entries(preset.chatMessage)) {
+      if (id) await selectPackWithEnv('chatMessage', id, { ...env, chatMessageTab: tab as ChatMessageTab, skipPreset: true });
+    }
+  }
+}
+
 /** 内部执行器：允许测试注入 doc/storage/lookup 避免强依赖浏览器全局对象。 */
 export async function selectPackWithEnv(
   category: OfficialPackCategory,
@@ -475,6 +504,7 @@ export async function selectPackWithEnv(
     interactionTab?: InteractionCardTab;
     taskProgressTab?: TaskProgressTab;
     chatMessageTab?: ChatMessageTab;
+    skipPreset?: boolean;
   } = {},
 ): Promise<boolean> {
   const doc = env.doc ?? (typeof document !== 'undefined' ? document : undefined);
@@ -564,6 +594,9 @@ export async function selectPackWithEnv(
     const next = { ...activePackIds.value, [category]: def.id };
     activePackIds.value = next;
     persistSelectionMap(storage, next);
+    if (category === 'theme' && entry.meta.preset && !env.skipPreset) {
+      await applyThemePreset(entry.meta.preset, env);
+    }
     return true;
   } catch (err) {
     // Fail-Closed：单分类加载失败时仅回滚该分类，不影响其他已激活分类

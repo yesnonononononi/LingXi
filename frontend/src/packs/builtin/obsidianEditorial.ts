@@ -38,9 +38,8 @@ html[data-theme="light"] {
   --lx-accent-soft: rgba(154, 91, 30, 0.10);
 }
 
-aside[data-testid="sidebar"],
-.sidebar-container {
-  background-color: var(--lx-canvas-subtle);
+[data-slot="sidebar"] {
+  background-color: color-mix(in srgb, var(--lx-canvas-subtle) 58%, transparent);
 }
 `,
 };

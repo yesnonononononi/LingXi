@@ -38,6 +38,18 @@ export type TaskProgressTab = 'background' | 'checklist' | 'pendingQueue';
 /** 消息与过程流子 Tab 归类（仅 chatMessage 类目用于分 Tab 展示与独立叠加）。 */
 export type ChatMessageTab = 'userMessage' | 'messageItem' | 'processThought' | 'processTool' | 'processSubAgent';
 
+/** 主题皮肤全套预设：一键套用 8 个关联类目，之后仍可单独替换任意项实现自由混搭。 */
+export interface ThemePresetBundle {
+  readonly font?: string;
+  readonly background?: string;
+  readonly sidebar?: string;
+  readonly input?: string;
+  readonly motion?: string;
+  readonly taskProgress?: Partial<Record<TaskProgressTab, string>>;
+  readonly interactionCard?: Partial<Record<InteractionCardTab, string>>;
+  readonly chatMessage?: Partial<Record<ChatMessageTab, string>>;
+}
+
 /** 扩展包元信息（未加载包体前即可用于分类列表展示）。 */
 export interface OfficialPackMeta {
   readonly id: string;
@@ -45,6 +57,7 @@ export interface OfficialPackMeta {
   readonly interactionTab?: InteractionCardTab;
   readonly taskProgressTab?: TaskProgressTab;
   readonly chatMessageTab?: ChatMessageTab;
+  readonly preset?: ThemePresetBundle;
   readonly name: string;
   readonly description: string;
   readonly version: string;

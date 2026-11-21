@@ -1,20 +1,107 @@
-import type {OfficialPackCategory, OfficialPackEntry} from './types';
+import type {
+  ChatMessageTab,
+  InteractionCardTab,
+  OfficialPackCategory,
+  OfficialPackEntry,
+  TaskProgressTab,
+} from './types';
+
+function createLiquidGlassSubTabEntries<T extends string>(
+  category: 'taskProgress' | 'interactionCard' | 'chatMessage',
+  tabField: 'taskProgressTab' | 'interactionTab' | 'chatMessageTab',
+  tabs: readonly { key: T; id: string; label: string }[],
+  loaderKey: 'liquidGlassTaskProgressPack' | 'liquidGlassInteractionCardPack' | 'liquidGlassChatMessagePack',
+): OfficialPackEntry[] {
+  return tabs.map(tab => ({
+    meta: {
+      id: tab.id,
+      category,
+      [tabField]: tab.key,
+      name: `液态玻璃 · ${tab.label}`,
+      description: '冰透磨砂折射玻璃质感，支持与任意主题或组件自由混搭。',
+      version: '1.0.0',
+      capabilities: ['液态玻璃', '半透明折射'],
+      preview: { canvas: '#070b14', surface: '#162038', accent: '#38bdf8', text: '#f0f9ff' },
+    },
+    load: async () => (await import('./builtin/liquidGlassSuite'))[loaderKey],
+  }));
+}
 
 /**
  * 内置官方扩展包清单：
  * 按 category 分类注册，不同分类可同时叠加激活，未启用时不会加载包体 chunk。
  */
 export const OFFICIAL_PACKS: readonly OfficialPackEntry[] = Object.freeze([
-  // ========== 主题皮肤 (theme) ==========
+  // ========== 主题皮肤 (theme · 全套 8 项预设，支持逐项自由替换) ==========
+  {
+    meta: {
+      id: 'liquid-glass',
+      category: 'theme',
+      name: '液态玻璃',
+      description: '冰透折射毛玻璃全套主题：一键覆盖字体、极光背景、半透辐射侧栏、玻璃输入舱、过程流与全套卡片。',
+      version: '1.0.0',
+      capabilities: ['全套 8 项预设', '液态折射', '可自由混搭'],
+      preview: { canvas: '#070b14', surface: '#162038', accent: '#38bdf8', text: '#f0f9ff' },
+      preset: {
+        font: 'modern-sans-font',
+        background: 'aurora-glass',
+        sidebar: 'floating-sidebar',
+        input: 'glass-input',
+        motion: 'soft-ink-stream',
+        taskProgress: {
+          background: 'liquid-glass-tp-bg',
+          checklist: 'liquid-glass-tp-checklist',
+          pendingQueue: 'liquid-glass-tp-queue',
+        },
+        interactionCard: {
+          approval: 'liquid-glass-ic-approval',
+          plan: 'liquid-glass-ic-plan',
+          choice: 'liquid-glass-ic-choice',
+        },
+        chatMessage: {
+          userMessage: 'liquid-glass-cm-user',
+          messageItem: 'liquid-glass-cm-item',
+          processThought: 'liquid-glass-cm-thought',
+          processTool: 'liquid-glass-cm-tool',
+          processSubAgent: 'liquid-glass-cm-subagent',
+        },
+      },
+    },
+    load: async () => (await import('./builtin/liquidGlassSuite')).liquidGlassThemePack,
+  },
   {
     meta: {
       id: 'obsidian-editorial',
       category: 'theme',
       name: '曜石编辑风',
-      description: '暖金强调色与深邃炭黑/羊皮纸双态配色，统一调整侧边栏与输入区表面质感。',
+      description: '暖金编辑全套主题：书卷衬线体 + 暮光余晖 + 强调导轨边栏 + 悬浮胶囊输入栏 + 琥珀工坊卡片。',
       version: '1.0.0',
-      capabilities: ['明暗配色', '表面质感'],
+      capabilities: ['全套 8 项预设', '明暗配色', '可自由混搭'],
       preview: { canvas: '#0b0a09', surface: '#141210', accent: '#d4a359', text: '#f4f4f5' },
+      preset: {
+        font: 'editorial-serif-font',
+        background: 'sunset-glow',
+        sidebar: 'accent-rail-sidebar',
+        input: 'capsule-pill-input',
+        motion: 'soft-ink-stream',
+        taskProgress: {
+          background: 'amber-craft-background-task',
+          checklist: 'amber-craft-checklist',
+          pendingQueue: 'amber-craft-pending-queue',
+        },
+        interactionCard: {
+          approval: 'amber-guard-approval',
+          plan: 'sunset-editorial-plan',
+          choice: 'rpg-quest-choice',
+        },
+        chatMessage: {
+          userMessage: 'terminal-tui-user-message',
+          messageItem: 'terminal-tui-message-stream',
+          processThought: 'terminal-tui-thought',
+          processTool: 'terminal-tui-tool',
+          processSubAgent: 'terminal-tui-sub-agent',
+        },
+      },
     },
     load: async () => (await import('./builtin/obsidianEditorial')).obsidianEditorialPack,
   },
@@ -23,10 +110,34 @@ export const OFFICIAL_PACKS: readonly OfficialPackEntry[] = Object.freeze([
       id: 'forest-moss',
       category: 'theme',
       name: '森系松苔',
-      description: '低饱和护眼森林绿与暖米白双态配色，适合长时间专注编码与深度阅读。',
+      description: '护眼工程全套主题：现代清雅体 + 点阵网格 + 无界边栏 + 底线输入栏 + 翡翠蓝图卡片。',
       version: '1.0.0',
-      capabilities: ['明暗配色', '护眼低饱和'],
+      capabilities: ['全套 8 项预设', '护眼低饱和', '可自由混搭'],
       preview: { canvas: '#070d0a', surface: '#101c15', accent: '#10b981', text: '#ecfdf5' },
+      preset: {
+        font: 'modern-sans-font',
+        background: 'blueprint-grid',
+        sidebar: 'minimal-borderless-sidebar',
+        input: 'neon-underline-input',
+        motion: 'crisp-instant-stream',
+        taskProgress: {
+          background: 'amber-craft-background-task',
+          checklist: 'amber-craft-checklist',
+          pendingQueue: 'amber-craft-pending-queue',
+        },
+        interactionCard: {
+          approval: 'amber-guard-approval',
+          plan: 'emerald-blueprint-plan',
+          choice: 'rpg-quest-choice',
+        },
+        chatMessage: {
+          userMessage: 'terminal-tui-user-message',
+          messageItem: 'terminal-tui-message-stream',
+          processThought: 'terminal-tui-thought',
+          processTool: 'terminal-tui-tool',
+          processSubAgent: 'terminal-tui-sub-agent',
+        },
+      },
     },
     load: async () => (await import('./builtin/forestMoss')).forestMossPack,
   },
@@ -35,10 +146,34 @@ export const OFFICIAL_PACKS: readonly OfficialPackEntry[] = Object.freeze([
       id: 'crimson-neon',
       category: 'theme',
       name: '绯红赛博',
-      description: '高对比洋红强调色搭配暗夜炭黑与珊瑚白双态表面，视觉张力十足。',
+      description: '赛博指挥台全套主题：极客等宽体 + 极光背景 + 导轨边栏 + 全息输入舱 + 线框 HUD 套件。',
       version: '1.0.0',
-      capabilities: ['明暗配色', '高对比度'],
+      capabilities: ['全套 8 项预设', '高对比度', '可自由混搭'],
       preview: { canvas: '#0c0609', surface: '#1a0d14', accent: '#f43f5e', text: '#fff1f2' },
+      preset: {
+        font: 'geek-mono-font',
+        background: 'aurora-glass',
+        sidebar: 'accent-rail-sidebar',
+        input: 'orbital-deck-input',
+        motion: 'pulse-stream',
+        taskProgress: {
+          background: 'neon-hud-background-task',
+          checklist: 'neon-hud-checklist',
+          pendingQueue: 'neon-hud-pending-queue',
+        },
+        interactionCard: {
+          approval: 'cyber-aurora-approval',
+          plan: 'emerald-blueprint-plan',
+          choice: 'neon-pill-choice',
+        },
+        chatMessage: {
+          userMessage: 'cyber-wireframe-user-message',
+          messageItem: 'cyber-wireframe-message-stream',
+          processThought: 'cyber-wireframe-thought',
+          processTool: 'cyber-wireframe-tool',
+          processSubAgent: 'cyber-wireframe-sub-agent',
+        },
+      },
     },
     load: async () => (await import('./builtin/crimsonNeon')).crimsonNeonPack,
   },
@@ -527,6 +662,38 @@ export const OFFICIAL_PACKS: readonly OfficialPackEntry[] = Object.freeze([
     },
     load: async () => (await import('./builtin/cyberWireframeSubAgent')).cyberWireframeSubAgentPack,
   },
+  ...createLiquidGlassSubTabEntries<TaskProgressTab>(
+    'taskProgress',
+    'taskProgressTab',
+    [
+      { key: 'background', id: 'liquid-glass-tp-bg', label: '后台任务' },
+      { key: 'checklist', id: 'liquid-glass-tp-checklist', label: '任务清单' },
+      { key: 'pendingQueue', id: 'liquid-glass-tp-queue', label: '待发送队列' },
+    ],
+    'liquidGlassTaskProgressPack',
+  ),
+  ...createLiquidGlassSubTabEntries<InteractionCardTab>(
+    'interactionCard',
+    'interactionTab',
+    [
+      { key: 'approval', id: 'liquid-glass-ic-approval', label: '审批卡片' },
+      { key: 'plan', id: 'liquid-glass-ic-plan', label: '计划卡片' },
+      { key: 'choice', id: 'liquid-glass-ic-choice', label: '选择卡片' },
+    ],
+    'liquidGlassInteractionCardPack',
+  ),
+  ...createLiquidGlassSubTabEntries<ChatMessageTab>(
+    'chatMessage',
+    'chatMessageTab',
+    [
+      { key: 'userMessage', id: 'liquid-glass-cm-user', label: '用户气泡' },
+      { key: 'messageItem', id: 'liquid-glass-cm-item', label: '消息流' },
+      { key: 'processThought', id: 'liquid-glass-cm-thought', label: '思考过程' },
+      { key: 'processTool', id: 'liquid-glass-cm-tool', label: '工具调用' },
+      { key: 'processSubAgent', id: 'liquid-glass-cm-subagent', label: '子代理' },
+    ],
+    'liquidGlassChatMessagePack',
+  ),
 ]);
 
 /** 按 id 查找内置扩展包；找不到返回 undefined。 */

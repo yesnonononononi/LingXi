@@ -226,19 +226,22 @@ test('taskProgress 与 interactionCard 两个收敛类目支持独立激活与�
       'amber-craft-checklist',
       'neon-hud-pending-queue',
       'amber-craft-pending-queue',
+      'liquid-glass-tp-bg',
+      'liquid-glass-tp-checklist',
+      'liquid-glass-tp-queue',
     ],
   );
   assert.deepEqual(
     taskProgressPacks.filter(item => item.meta.taskProgressTab === 'background').map(item => item.meta.id),
-    ['neon-hud-background-task', 'amber-craft-background-task'],
+    ['neon-hud-background-task', 'amber-craft-background-task', 'liquid-glass-tp-bg'],
   );
   assert.deepEqual(
     taskProgressPacks.filter(item => item.meta.taskProgressTab === 'checklist').map(item => item.meta.id),
-    ['neon-hud-checklist', 'amber-craft-checklist'],
+    ['neon-hud-checklist', 'amber-craft-checklist', 'liquid-glass-tp-checklist'],
   );
   assert.deepEqual(
     taskProgressPacks.filter(item => item.meta.taskProgressTab === 'pendingQueue').map(item => item.meta.id),
-    ['neon-hud-pending-queue', 'amber-craft-pending-queue'],
+    ['neon-hud-pending-queue', 'amber-craft-pending-queue', 'liquid-glass-tp-queue'],
   );
   assert.deepEqual(
     interactionPacks.map(item => item.meta.id),
@@ -249,19 +252,22 @@ test('taskProgress 与 interactionCard 两个收敛类目支持独立激活与�
       'sunset-editorial-plan',
       'rpg-quest-choice',
       'neon-pill-choice',
+      'liquid-glass-ic-approval',
+      'liquid-glass-ic-plan',
+      'liquid-glass-ic-choice',
     ],
   );
   assert.deepEqual(
     interactionPacks.filter(item => item.meta.interactionTab === 'approval').map(item => item.meta.id),
-    ['amber-guard-approval', 'cyber-aurora-approval'],
+    ['amber-guard-approval', 'cyber-aurora-approval', 'liquid-glass-ic-approval'],
   );
   assert.deepEqual(
     interactionPacks.filter(item => item.meta.interactionTab === 'plan').map(item => item.meta.id),
-    ['emerald-blueprint-plan', 'sunset-editorial-plan'],
+    ['emerald-blueprint-plan', 'sunset-editorial-plan', 'liquid-glass-ic-plan'],
   );
   assert.deepEqual(
     interactionPacks.filter(item => item.meta.interactionTab === 'choice').map(item => item.meta.id),
-    ['rpg-quest-choice', 'neon-pill-choice'],
+    ['rpg-quest-choice', 'neon-pill-choice', 'liquid-glass-ic-choice'],
   );
 
   const { doc } = createFakeDom();
@@ -346,23 +352,23 @@ test('chatMessage 五个子 Tab 支持内置 Slot 与纯 CSS 极限包独立叠�
   const chatMessagePacks = listOfficialPacksByCategory('chatMessage');
   assert.deepEqual(
     chatMessagePacks.filter(item => item.meta.chatMessageTab === 'userMessage').map(item => item.meta.id),
-    ['terminal-tui-user-message', 'cyber-wireframe-user-message'],
+    ['terminal-tui-user-message', 'cyber-wireframe-user-message', 'liquid-glass-cm-user'],
   );
   assert.deepEqual(
     chatMessagePacks.filter(item => item.meta.chatMessageTab === 'messageItem').map(item => item.meta.id),
-    ['terminal-tui-message-stream', 'cyber-wireframe-message-stream'],
+    ['terminal-tui-message-stream', 'cyber-wireframe-message-stream', 'liquid-glass-cm-item'],
   );
   assert.deepEqual(
     chatMessagePacks.filter(item => item.meta.chatMessageTab === 'processThought').map(item => item.meta.id),
-    ['terminal-tui-thought', 'cyber-wireframe-thought'],
+    ['terminal-tui-thought', 'cyber-wireframe-thought', 'liquid-glass-cm-thought'],
   );
   assert.deepEqual(
     chatMessagePacks.filter(item => item.meta.chatMessageTab === 'processTool').map(item => item.meta.id),
-    ['terminal-tui-tool', 'cyber-wireframe-tool'],
+    ['terminal-tui-tool', 'cyber-wireframe-tool', 'liquid-glass-cm-tool'],
   );
   assert.deepEqual(
     chatMessagePacks.filter(item => item.meta.chatMessageTab === 'processSubAgent').map(item => item.meta.id),
-    ['terminal-tui-sub-agent', 'cyber-wireframe-sub-agent'],
+    ['terminal-tui-sub-agent', 'cyber-wireframe-sub-agent', 'liquid-glass-cm-subagent'],
   );
 
   const stubUserBody = { name: 'StubUserBody' };
@@ -464,4 +470,82 @@ test('toPackMeta 缺省子 Tab 时不凭空补一个默认值', () => {
   assert.equal(meta.interactionTab, undefined);
   assert.equal(meta.taskProgressTab, undefined);
   assert.equal(meta.chatMessageTab, undefined);
+});
+
+test('主题皮肤 preset 一键覆盖 8 项且支持后续单项自由替换', async () => {
+  const { doc } = createFakeDom();
+  const { storage } = createFakeStorage();
+  const liquidTheme = listOfficialPacksByCategory('theme').find(p => p.meta.id === 'liquid-glass');
+  assert.ok(liquidTheme?.meta.preset, 'liquid-glass 必须声明全套 preset');
+
+  const stubLookup = (id: string): OfficialPackEntry | undefined => {
+    if (id === 'liquid-glass') {
+      return {
+        meta: liquidTheme.meta,
+        load: async () => ({ id: 'liquid-glass', cssText: ':root { --lx-accent: #38bdf8; }' }),
+      };
+    }
+    if (id === 'orbital-deck-input') {
+      return makeEntry(id, 'input', async () => ({ id, cssText: '[data-slot="chat-input-card"] {}' }));
+    }
+    const preset = liquidTheme.meta.preset!;
+    const directMap: Partial<Record<OfficialPackCategory, string>> = {
+      font: preset.font,
+      background: preset.background,
+      sidebar: preset.sidebar,
+      input: preset.input,
+      motion: preset.motion,
+    };
+    for (const [cat, val] of Object.entries(directMap)) {
+      if (val === id) return makeEntry(id, cat as OfficialPackCategory, async () => ({ id, cssText: `/* ${id} */` }));
+    }
+    for (const [tab, val] of Object.entries(preset.taskProgress ?? {})) {
+      if (val === id) {
+        return {
+          meta: { id, category: 'taskProgress', taskProgressTab: tab as 'background', name: id, description: '', version: '1.0.0', capabilities: [] },
+          load: async () => ({ id, cssText: `/* ${id} */` }),
+        };
+      }
+    }
+    for (const [tab, val] of Object.entries(preset.interactionCard ?? {})) {
+      if (val === id) {
+        return {
+          meta: { id, category: 'interactionCard', interactionTab: tab as 'approval', name: id, description: '', version: '1.0.0', capabilities: [] },
+          load: async () => ({ id, cssText: `/* ${id} */` }),
+        };
+      }
+    }
+    for (const [tab, val] of Object.entries(preset.chatMessage ?? {})) {
+      if (val === id) {
+        return {
+          meta: { id, category: 'chatMessage', chatMessageTab: tab as 'userMessage', name: id, description: '', version: '1.0.0', capabilities: [] },
+          load: async () => ({ id, cssText: `/* ${id} */` }),
+        };
+      }
+    }
+    return undefined;
+  };
+
+  resetAllPacksWithEnv({ doc, storage });
+  const ok = await selectPackWithEnv('theme', 'liquid-glass', { doc, storage, lookup: stubLookup });
+  assert.equal(ok, true);
+
+  const host = usePackHost();
+  assert.equal(host.activePackIds.value.theme, 'liquid-glass');
+  assert.equal(host.activePackIds.value.font, 'modern-sans-font');
+  assert.equal(host.activePackIds.value.background, 'aurora-glass');
+  assert.equal(host.activePackIds.value.sidebar, 'floating-sidebar');
+  assert.equal(host.activePackIds.value.input, 'glass-input');
+  assert.equal(host.activePackIds.value.motion, 'soft-ink-stream');
+  assert.equal(host.activeTaskProgressPackIds.value.background, 'liquid-glass-tp-bg');
+  assert.equal(host.activeInteractionPackIds.value.approval, 'liquid-glass-ic-approval');
+  assert.equal(host.activeChatMessagePackIds.value.userMessage, 'liquid-glass-cm-user');
+
+  // 单项自由替换：只换 input，其余 7 项保持 liquid-glass 套件不变
+  await selectPackWithEnv('input', 'orbital-deck-input', { doc, storage, lookup: stubLookup });
+  assert.equal(host.activePackIds.value.input, 'orbital-deck-input');
+  assert.equal(host.activePackIds.value.theme, 'liquid-glass');
+  assert.equal(host.activePackIds.value.sidebar, 'floating-sidebar');
+
+  resetAllPacksWithEnv({ doc, storage });
 });

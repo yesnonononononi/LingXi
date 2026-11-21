@@ -314,7 +314,7 @@ onBeforeUnmount(() => {
       isCollapsed ? 'w-16' : 'w-64',
       // 表面走令牌（带 alpha）+ 背景虚化：主页背景层（画布色 / 背景图 / 光晕）必须能连续透过侧栏，
       // 否则背景在侧栏边界被硬切一刀。没背景图时合成结果与原来的实底一致，视觉零变化。
-      'bg-lx-surface-sidebar backdrop-blur-xl',
+      'bg-lx-surface-sidebar backdrop-blur-sm',
       isDark
         ? 'border-white/[0.06] text-zinc-100'
         : 'border-zinc-200/80 text-zinc-800'
