@@ -435,9 +435,8 @@ html[data-theme="light"] {
 }
 
 [data-slot="process-panel"],
-[data-slot="process-thought"],
-[data-slot="process-tool"],
 [data-slot="process-sub-agent"],
+[data-slot="process-tool-detail"],
 .task-pill,
 .task-panel,
 [data-testid="pending-chat-queue"],
@@ -449,6 +448,13 @@ html[data-theme="light"] {
   background: var(--lx-surface) !important;
   border: 1px solid var(--lx-border-subtle) !important;
   border-radius: var(--lx-cc-radius-sm) !important;
+  box-shadow: none !important;
+}
+
+[data-slot="process-panel"] [data-slot="process-thought"],
+[data-slot="process-panel"] [data-slot="process-tool"] {
+  background: transparent !important;
+  border: 0 !important;
   box-shadow: none !important;
 }
 `);

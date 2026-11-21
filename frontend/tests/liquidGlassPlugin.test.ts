@@ -188,6 +188,8 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
   assert.match(initialCss, /\[data-slot="sidebar-new-session"\],\s*\[data-slot="sidebar-filter-input"\]\s*\{[^}]*background:\s*var\(--lx-lg-control-surface\)\s*!important/);
   assert.match(initialCss, /\[data-slot="workspace-row"\]\[data-active\],\s*\[data-slot="session-row"\]\[data-active\]\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--lx-accent\) 16%/);
   assert.match(initialCss, /\[data-slot="project-selector-trigger"\]\s*\{[^}]*background:\s*var\(--lx-lg-control-surface\)\s*!important/);
+  assert.match(initialCss, /\[data-slot="process-tool-detail"\]/);
+  assert.match(initialCss, /\[data-slot="process-panel"\]\s*\[data-slot="process-thought"\],\s*\[data-slot="process-panel"\]\s*\[data-slot="process-tool"\]\s*\{[^}]*background:\s*transparent\s*!important/);
 
   // 槽位组件真实挂载且可渲染 VNode
   const bgSlot = host.pluginSlots.background.surface as unknown as { render?: () => VNode };

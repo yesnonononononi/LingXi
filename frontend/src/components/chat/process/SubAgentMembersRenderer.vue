@@ -87,7 +87,7 @@ const openMember = (tool: ToolCallTrace): void => {
         @click="openMember(tc)"
         :class="[
           'px-2.5 py-1 rounded-xl text-xs font-medium border flex items-center gap-1.5 transition cursor-pointer shrink-0',
-          isDark ? 'border-blue-500/30 bg-blue-600/15 hover:bg-blue-600/25 text-blue-300' : 'border-blue-200 bg-white hover:bg-blue-100 text-blue-700'
+          isDark ? 'border-blue-500/30 bg-blue-600/15 hover:bg-blue-600/25 text-blue-300' : 'border-blue-200 bg-lx-surface-elevated hover:bg-blue-100 text-blue-700'
         ]"
         :title="memberTitle(tc, idx)"
       >

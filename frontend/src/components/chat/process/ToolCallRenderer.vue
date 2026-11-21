@@ -176,8 +176,11 @@ const copyResult = (): void => {
       <!-- 展开的工具详情卡片 (带平滑折叠动画)；读文件没有详情，见 canExpandToolRow -->
       <CollapseTransition>
         <div v-if="expandable && expanded">
-          <div :class="['w-full rounded-2xl border overflow-hidden mt-1.5 shadow-xs transition-colors', isDark ? 'border-[#273043] bg-[#12161f]' : 'border-zinc-200/90 bg-white']">
-            <div :class="['px-4 py-2.5 flex items-center justify-between gap-3 text-xs border-b', isDark ? 'border-zinc-800/80' : 'border-zinc-100']">
+          <div
+            data-slot="process-tool-detail"
+            class="w-full rounded-2xl border border-lx-border-subtle bg-lx-surface overflow-hidden mt-1.5 shadow-xs transition-colors"
+          >
+            <div class="px-4 py-2.5 flex items-center justify-between gap-3 text-xs border-b border-lx-border-faint">
               <div class="flex items-center gap-2.5 min-w-0 flex-1 overflow-hidden">
                 <span
                   :class="[
@@ -221,8 +224,7 @@ const copyResult = (): void => {
                    也让色弱用户分不出增删。 -->
               <div
                 v-if="isFileMutationTool(tool.toolName) && diffLines"
-                class="rounded-xl border overflow-hidden"
-                :class="isDark ? 'border-zinc-800/80 bg-[#0e1118]' : 'border-zinc-200 bg-zinc-50/60'"
+                class="rounded-xl border border-lx-border-subtle bg-lx-surface-sunken overflow-hidden"
               >
                 <div
                   class="max-h-[19rem] overflow-y-auto py-1.5 font-lx-code text-xs leading-5 select-text scrollbar-thin"

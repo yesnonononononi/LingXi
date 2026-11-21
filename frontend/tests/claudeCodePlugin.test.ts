@@ -179,6 +179,8 @@ test('Claude Code 主题包插件可安装、注入暖炭黑/米白纸张配色�
   assert.match(initialCss, /--lx-canvas:\s*#faf9f5/);
   assert.match(initialCss, /\[data-slot="workspace-row"\]\[data-active\],\s*\[data-slot="session-row"\]\[data-active\]\s*\{[^}]*box-shadow:\s*inset 3px 0 0 var\(--lx-accent\)\s*!important/);
   assert.match(initialCss, /\[data-slot="chat-input-shell"\]\s*\{[^}]*box-shadow:\s*none\s*!important/);
+  assert.match(initialCss, /\[data-slot="process-tool-detail"\]/);
+  assert.match(initialCss, /\[data-slot="process-panel"\]\s*\[data-slot="process-thought"\],\s*\[data-slot="process-panel"\]\s*\[data-slot="process-tool"\]\s*\{[^}]*background:\s*transparent\s*!important/);
 
   const bgSlot = host.pluginSlots.background.surface as unknown as { render?: () => VNode };
   assert.ok(bgSlot?.render);

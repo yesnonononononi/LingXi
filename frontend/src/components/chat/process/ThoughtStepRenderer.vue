@@ -81,10 +81,7 @@ const toggle = (): void => {
       <div v-if="isExpanded && step.content" class="relative">
         <div
           :ref="(el) => step && scroll.setBoxRef(step.id, el)"
-          :class="[
-            'thinking-content my-2 ml-1 border-l-[3px] pl-4 pr-2 max-h-72 overflow-y-auto scrollbar-thin select-text',
-            isDark ? 'border-zinc-700' : 'border-zinc-200'
-          ]"
+          class="thinking-content my-2 ml-1 border-l-[3px] border-lx-border pl-4 pr-2 max-h-72 overflow-y-auto scrollbar-thin select-text"
           @scroll="step && scroll.handleScroll(step.id, $event)"
         >
           <MarkdownRenderer :content="step.content" :is-dark="isDark" :thinking-text="true" :streaming="isAnimating"
@@ -97,12 +94,7 @@ const toggle = (): void => {
           v-if="step.status === 'running' && !scroll.isFollowing(step.id)"
           type="button"
           @click="scroll.scrollToBottom(step.id)"
-          :class="[
-            'absolute bottom-2 right-2 flex items-center gap-1 rounded-full border px-2 py-1 text-lx-fs-sm leading-none shadow-sm transition-colors cursor-pointer',
-            isDark
-              ? 'border-white/15 bg-[#1b2130]/90 text-zinc-300 hover:text-zinc-100'
-              : 'border-zinc-200 bg-white/95 text-zinc-500 hover:text-zinc-800'
-          ]"
+          class="absolute bottom-2 right-2 flex items-center gap-1 rounded-full border border-lx-border bg-lx-surface-elevated px-2 py-1 text-lx-fs-sm leading-none text-lx-muted hover:text-lx-primary shadow-sm transition-colors cursor-pointer"
         >
           <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 5v13M6 12l6 6 6-6" />
