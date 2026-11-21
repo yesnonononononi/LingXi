@@ -358,6 +358,7 @@ onBeforeUnmount(() => {
     <div class="px-3 py-1.5 shrink-0">
       <button
         v-if="!isCollapsed"
+        data-slot="sidebar-new-session"
         @click="emit('newSession', activeWorkspaceId)"
         :class="[
           'w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border text-xs sm:text-sm font-medium transition-all shadow-xs cursor-pointer',
@@ -377,6 +378,7 @@ onBeforeUnmount(() => {
       <!-- Collapsed New Chat Icon -->
       <button
         v-else
+        data-slot="sidebar-new-session"
         @click="emit('newSession', activeWorkspaceId)"
         :class="[
           'w-10 h-10 mx-auto flex items-center justify-center rounded-xl border transition-all shadow-xs cursor-pointer',
@@ -441,6 +443,7 @@ onBeforeUnmount(() => {
       <div v-if="!isCollapsed && isFilterOpen" class="px-3 pb-1.5 shrink-0">
         <input
           v-model="filterQuery"
+          data-slot="sidebar-filter-input"
           :placeholder="t('chat.sidebar.searchWorkspacePlaceholder')"
           class="w-full px-2.5 py-1 text-xs rounded-lg border outline-none bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 focus:border-blue-500 dark:focus:border-zinc-600 text-zinc-800 dark:text-zinc-200 placeholder:text-lx-faint"
           autoFocus

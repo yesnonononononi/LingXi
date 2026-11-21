@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdtempSync, rmSync} from 'node:fs';
+import {mkdtempSync, readFileSync, rmSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
@@ -177,9 +177,16 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
   const initialCss = env.styleNodes[0]?.textContent ?? '';
   assert.match(initialCss, /--lx-canvas:\s*#070b14/);
   assert.match(initialCss, /html\.light,\s*html\[data-theme="light"\]/);
-  assert.match(initialCss, /backdrop-filter:\s*blur\(20px\)/);
-  assert.match(initialCss, /aside\[data-slot="sidebar"\]/);
-  assert.match(initialCss, /\[data-slot="chat-input-card"\]/);
+  assert.match(initialCss, /--lx-input-surface:\s*transparent/);
+  // 断言必须锁到「哪条规则带了哪个声明」，不能只搜选择器出现：侧栏按钮的 hover 规则里也含同一选择器，只搜出现等于没验。
+  assert.match(initialCss, /--lx-lg-input-surface:\s*rgba\(/);
+  assert.match(initialCss, /--lx-lg-control-surface:\s*rgba\(/);
+  assert.match(initialCss, /\[data-slot="chat-input-shell"\]\s*\{[^}]*background:\s*var\(--lx-lg-input-surface\)\s*!important/);
+  assert.match(initialCss, /\[data-slot="chat-input-shell"\]\s*\{[^}]*backdrop-filter:\s*blur\(20px\)\s*saturate\(175%\)\s*!important/);
+  assert.match(initialCss, /\[data-slot="chat-input-card"\]\s*\{[^}]*background:\s*transparent\s*!important/);
+  assert.match(initialCss, /aside\[data-slot="sidebar"\]\s*\{[^}]*background-color:\s*var\(--lx-surface-sidebar\)\s*!important/);
+  assert.match(initialCss, /\[data-slot="sidebar-new-session"\],\s*\[data-slot="sidebar-filter-input"\]\s*\{[^}]*background:\s*var\(--lx-lg-control-surface\)\s*!important/);
+  assert.match(initialCss, /\[data-slot="project-selector-trigger"\]\s*\{[^}]*background:\s*var\(--lx-lg-control-surface\)\s*!important/);
 
   // 槽位组件真实挂载且可渲染 VNode
   const bgSlot = host.pluginSlots.background.surface as unknown as { render?: () => VNode };
@@ -241,4 +248,18 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
   assert.equal(host.pluginSlots.background.surface, undefined);
   assert.equal(host.pluginSlots.chatInput.contextUsage, undefined);
   assert.equal(host.settingsTabs.length, 0);
+});
+
+test('宿主保留输入外壳、侧边栏新会话按钮与项目选择器的插件语义锚点', () => {
+  const inputArea = readFileSync(resolve(process.cwd(), 'src/components/chat/ChatInputArea.vue'), 'utf8');
+  assert.match(inputArea, /data-slot="chat-input-shell"/);
+  assert.match(inputArea, /--lx-input-surface/);
+
+  const sidebar = readFileSync(resolve(process.cwd(), 'src/components/chat/Sidebar.vue'), 'utf8');
+  assert.equal((sidebar.match(/data-slot="sidebar-new-session"/g) ?? []).length, 2);
+  assert.match(sidebar, /data-slot="sidebar-filter-input"/);
+
+  const dropdown = readFileSync(resolve(process.cwd(), 'src/components/chat/ProjectDropdown.vue'), 'utf8');
+  assert.match(dropdown, /data-slot="project-selector-trigger"/);
+  assert.match(dropdown, /data-slot="project-selector-menu"/);
 });

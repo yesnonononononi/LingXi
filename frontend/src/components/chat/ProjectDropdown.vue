@@ -87,6 +87,7 @@ onBeforeUnmount(() => {
     <!-- Trigger Button -->
     <button
       type="button"
+      data-slot="project-selector-trigger"
       @click="toggleDropdown"
       :class="[
         'inline-flex items-center gap-1.5 px-2.5 py-1 text-lx-fs-md font-medium rounded-lg transition-all cursor-pointer outline-none border shadow-2xs select-none',
@@ -138,6 +139,7 @@ onBeforeUnmount(() => {
     <!-- Dropdown Menu Card -->
     <div
       v-if="isOpen"
+      data-slot="project-selector-menu"
       :class="[
         'absolute left-0 top-full mt-1.5 w-60 rounded-xl border shadow-2xl p-1.5 z-50 transition-all animate-in fade-in zoom-in-95 duration-150 backdrop-blur-2xl',
         isDark

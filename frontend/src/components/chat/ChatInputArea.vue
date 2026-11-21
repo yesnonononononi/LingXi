@@ -1808,10 +1808,11 @@ defineExpose({
 
     <!-- 主输入框卡片（Dark 模式下集成 Vue Bits <BorderGlow /> 亮白流光边框） -->
     <BorderGlow
+      data-slot="chat-input-shell"
       :enabled="isDark !== false"
       :edge-sensitivity="28"
       glow-color="0 0 100"
-      :background-color="isDark !== false ? '#000000' : '#ffffff'"
+      :background-color="isDark !== false ? 'var(--lx-input-surface, #000000)' : 'var(--lx-input-surface, #ffffff)'"
       :border-radius="18"
       :glow-radius="36"
       :glow-intensity="1.1"

@@ -182,6 +182,10 @@ function buildLiquidGlassCss(config) {
   const subtleAlpha = resolveAlpha(config.opacity, -0.20);
   const sunkenAlpha = resolveAlpha(config.opacity, -0.24);
   const sidebarAlpha = resolveAlpha(config.opacity, -0.40, 0.16, 0.56);
+  const inputAlpha = resolveAlpha(config.opacity, -0.26, 0.24, 0.72);
+  const controlAlpha = resolveAlpha(config.opacity, -0.32, 0.20, 0.64);
+  const controlHoverDark = resolveAlpha(config.opacity, -0.18, 0.30, 0.78);
+  const controlHoverLight = resolveAlpha(config.opacity, -0.14, 0.36, 0.84);
   const specularShadow = config.specular
     ? '0 14px 36px -14px rgba(15, 23, 42, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.28)'
     : '0 10px 26px -12px rgba(15, 23, 42, 0.26)';
@@ -198,6 +202,9 @@ function buildLiquidGlassCss(config) {
   --lx-surface-elevated: rgba(22, 32, 56, ${elevatedAlpha});
   --lx-surface-sunken: rgba(10, 16, 30, ${sunkenAlpha});
   --lx-surface-sidebar: rgba(12, 18, 34, ${sidebarAlpha});
+  --lx-lg-input-surface: rgba(18, 28, 52, ${inputAlpha});
+  --lx-lg-control-surface: rgba(22, 34, 62, ${controlAlpha});
+  --lx-lg-control-hover: rgba(30, 44, 78, ${controlHoverDark});
   --lx-user-bubble-bg: color-mix(in srgb, ${theme.dark.accent} 20%, rgba(22, 32, 56, ${elevatedAlpha}));
   --lx-border-subtle: rgba(226, 232, 240, 0.14);
   --lx-border-default: rgba(226, 232, 240, 0.24);
@@ -222,6 +229,9 @@ html[data-theme="light"] {
   --lx-surface-elevated: rgba(255, 255, 255, ${elevatedAlpha});
   --lx-surface-sunken: rgba(241, 245, 252, ${sunkenAlpha});
   --lx-surface-sidebar: rgba(248, 250, 255, ${sidebarAlpha});
+  --lx-lg-input-surface: rgba(255, 255, 255, ${inputAlpha});
+  --lx-lg-control-surface: rgba(255, 255, 255, ${controlAlpha});
+  --lx-lg-control-hover: rgba(255, 255, 255, ${controlHoverLight});
   --lx-user-bubble-bg: color-mix(in srgb, ${theme.light.accent} 12%, rgba(255, 255, 255, ${elevatedAlpha}));
   --lx-border-subtle: rgba(148, 163, 184, 0.24);
   --lx-border-default: rgba(148, 163, 184, 0.36);
@@ -248,25 +258,75 @@ aside[data-slot="sidebar"] {
   -webkit-backdrop-filter: blur(${blur}) saturate(165%) !important;
   ${sidebarRim}
 }
+
+[data-slot="sidebar-new-session"],
+[data-slot="sidebar-filter-input"] {
+  background: var(--lx-lg-control-surface) !important;
+  border-color: var(--lx-border-default) !important;
+  color: var(--lx-text-primary) !important;
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  box-shadow: ${specularShadow};
+}
+
+[data-slot="sidebar-new-session"]:hover {
+  background: var(--lx-lg-control-hover) !important;
+  border-color: var(--lx-border-strong) !important;
+}
 `);
   }
 
   if (config.glassInput) {
     blocks.push(`
-[data-slot="chat-input-card"] {
-  --pb-radius: 22px;
+:root,
+html.light,
+html[data-theme="light"] {
+  --lx-input-surface: transparent;
+}
+
+[data-slot="chat-input-shell"] {
+  background: var(--lx-lg-input-surface) !important;
+  backdrop-filter: blur(${blur}) saturate(175%) !important;
+  -webkit-backdrop-filter: blur(${blur}) saturate(175%) !important;
   border-radius: 22px !important;
-  background: var(--lx-surface-elevated) !important;
-  backdrop-filter: blur(${blur}) saturate(165%);
-  -webkit-backdrop-filter: blur(${blur}) saturate(165%);
   border: 1px solid var(--lx-border-default) !important;
-  box-shadow: ${specularShadow};
+  box-shadow: ${specularShadow} !important;
   transition: border-color 200ms ease, box-shadow 220ms ease, background-color 200ms ease;
 }
 
-[data-slot="chat-input-card"]:focus-within {
+[data-slot="chat-input-shell"]:focus-within {
   border-color: var(--lx-accent) !important;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lx-accent) 22%, transparent), ${specularShadow};
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lx-accent) 22%, transparent), ${specularShadow} !important;
+}
+
+[data-slot="chat-input-card"] {
+  --pb-bg: transparent !important;
+  --pb-radius: 22px !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+[data-slot="project-selector-trigger"] {
+  background: var(--lx-lg-control-surface) !important;
+  border-color: var(--lx-border-default) !important;
+  color: var(--lx-text-primary) !important;
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  box-shadow: ${specularShadow};
+}
+
+[data-slot="project-selector-trigger"]:hover {
+  background: var(--lx-lg-control-hover) !important;
+  border-color: var(--lx-border-strong) !important;
+}
+
+[data-slot="project-selector-menu"] {
+  background: var(--lx-surface-elevated) !important;
+  border-color: var(--lx-border-default) !important;
+  backdrop-filter: blur(${blur}) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(${blur}) saturate(165%) !important;
+  box-shadow: ${specularShadow};
 }
 `);
   }
