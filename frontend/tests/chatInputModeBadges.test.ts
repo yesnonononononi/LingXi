@@ -243,6 +243,33 @@ test('点击 Skill 标签本身可清除已选 Skill（无 × 按钮）', async 
   assert.equal(byTestId(root, 'chat-input-skill-badge'), undefined, '点击标签后必须清除 Skill 标签');
 });
 
+test('会话目标徽标：有 activeGoal 才出现，与 /plan 同款样式，点击派发 clearGoal', async t => {
+  const cleared: number[] = [];
+  const root = mountInputArea(t, {
+    activeGoal: '把测试补到全绿',
+    onClearGoal: () => {
+      cleared.push(1);
+    },
+  });
+  await nextTick();
+
+  const goalBadge = byTestId(root, 'chat-input-goal-badge');
+  assert.ok(goalBadge, '有目标时必须出现目标徽标');
+  assert.ok(text(goalBadge!).includes('把测试补到全绿'), `徽标必须显示目标正文，实际「${text(goalBadge!)}」`);
+  const goalCls = classOf(goalBadge!);
+  assert.ok(goalCls.includes('text-blue-'), `目标徽标必须与 /plan 同为蓝色字体，实际「${goalCls}」`);
+  assert.ok(!goalCls.includes('bg-'), `目标徽标不得有背景色，实际「${goalCls}」`);
+
+  click(goalBadge!);
+  await nextTick();
+  assert.deepEqual(cleared, [1], '点击目标徽标必须派发 clearGoal（清除由宿主调接口，组件不自己改状态）');
+
+  // 没有目标时不得渲染：徽标是事实投影，不能靠占位撑场面。
+  const bare = mountInputArea(t, {activeGoal: null});
+  await nextTick();
+  assert.equal(byTestId(bare, 'chat-input-goal-badge'), undefined, '没有目标时不该出现目标徽标');
+});
+
 test('浏览器填入页面上下文后展示页面标题占位标签（蓝色字体、无背景和框），发送拼接页面信息并点击可清除', async t => {
   const sent: string[] = [];
   const root = mountInputArea(t, {

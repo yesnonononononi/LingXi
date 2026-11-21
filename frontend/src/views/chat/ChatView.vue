@@ -353,8 +353,11 @@
               :selectedAgentId="selectedAgentId"
               :mode="chatMode"
               :prediction="instructionPrediction"
+              :activeGoal="activeGoal"
               @sendMessage="handleSendMessage"
-        @compactContext="handleCompactContext"
+              @compactContext="handleCompactContext"
+              @setGoal="handleSetGoal"
+              @clearGoal="handleClearGoal"
               @stopGeneration="handleStopGeneration"
               @updateModel="handleUpdateModel"
               @updateReasoningEffort="handleUpdateReasoningEffort"
@@ -890,6 +893,9 @@ const {
   handleToggleTheme,
   handleSendMessage,
   handleCompactContext,
+  activeGoal,
+  handleSetGoal,
+  handleClearGoal,
   isCompacting,
   handleStopGeneration,
   decideToolCall,

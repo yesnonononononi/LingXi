@@ -72,6 +72,7 @@ import ChatInputSendButton from './ChatInputSendButton.vue';
 import {ICON_BTN, MUTED, TOOL_BTN} from '../../utils/promptBarStyles';
 import {
   hasUnexpectedCommandBody,
+  resolveChatCommandDraft,
   resolveChatSendDraft,
   resolveTextAfterCommandSelect,
   toChatMode
@@ -87,6 +88,12 @@ const props = defineProps<{
    * 后端要写回会话上下文正文，此时再起一轮就是在和压缩抢同一份上下文。</p>
    */
   isCompacting?: boolean;
+  /**
+   * 当前会话的目标正文（null = 没有进行中的目标）。
+   *
+   * <p>只用来渲染徽标，不参与判定：目标是后端的会话级事实，界面**不得**自己推断它是否达成。</p>
+   */
+  activeGoal?: string | null;
   queueMessage?: (text: string, requirePlan: boolean, agentId: string | number | null | undefined, images: File[]) => Promise<boolean>;
   /**
    * 编辑态下的提交：把输入框内容原位写回队列里的**那一条**（`PUT`），而不是发新消息。
@@ -174,6 +181,10 @@ const emit = defineEmits<{
   (e: 'updateAccessMode', mode: AgentPermissionMode): void;
   /** 手工压缩当前会话上下文（/compact）：宿主负责调接口并回填用量与审计 */
   (e: 'compactContext'): void;
+  /** 设定会话目标（/goal 正文）：宿主负责落库并回读权威快照 */
+  (e: 'setGoal', goalText: string): void;
+  /** 清除会话目标：宿主负责调撤销接口 */
+  (e: 'clearGoal'): void;
 }>();
 
 defineSlots<{
@@ -864,6 +875,23 @@ const allCommands = computed<CommandItem[]>(() => {
     }
   },
   {
+    id: 'goal',
+    name: 'goal',
+    desc: t('chat.command.goal'),
+    action: () => {
+      // 正文就是目标本体：已经有正文就先落目标，否则把命令前缀留在输入框让用户接着写。
+      const draft = resolveChatCommandDraft(inputText.value);
+      const body = draft && draft.name.toLowerCase() === 'goal' ? draft.body.trim() : '';
+      if (body) {
+        emit('setGoal', body);
+        writeInputText('');
+        return;
+      }
+      writeInputText('/goal ');
+      focusInput();
+    }
+  },
+  {
     id: 'compact',
     name: 'compact',
     desc: t('chat.command.compact'),
@@ -905,6 +933,20 @@ const allCommands = computed<CommandItem[]>(() => {
   }));
   return [...builtinCommands, ...mappedPluginCommands];
 });
+
+/** 目标徽标最长显示多少个字符：徽标是提示不是正文，长了会把输入行挤成两截。 */
+const GOAL_BADGE_MAX = 18;
+
+/** 目标徽标文本（空串表示没有目标，徽标不出现）。 */
+const goalBadgeText = computed(() => {
+  const text = (props.activeGoal ?? '').trim();
+  if (!text) return '';
+  return text.length <= GOAL_BADGE_MAX ? text : `${text.slice(0, GOAL_BADGE_MAX)}…`;
+});
+
+const clearGoalBadge = () => {
+  emit('clearGoal');
+};
 
 const commandQuery = computed(() => {
   if (inputText.value.startsWith('/')) {
@@ -1528,6 +1570,22 @@ const handleSend = () => {
     return;
   }
 
+  // `/goal` 是「设目标」的一次性动作：正文即目标本体，落库后不发消息、不留残余文本。
+  if (draft.command === 'goal') {
+    closeCommandLayer();
+    const goalText = draft.text.trim();
+    if (goalText === '') {
+      void notice(t('chat.command.goalNeedsBody'));
+      writeInputText('/goal ');
+      focusInput();
+      return;
+    }
+    emit('setGoal', goalText);
+    writeInputText('');
+    focusInput();
+    return;
+  }
+
   // 非 plan 的命令不是消息：执行它，把命令之后的正文原样还给用户继续编辑。
   if (draft.command !== null && draft.command !== 'plan') {
     closeCommandLayer();
@@ -1930,6 +1988,15 @@ defineExpose({
           label="/plan"
           :title="t('chat.input.exitPlanTip')"
           @click="isPlanMode = false"
+        />
+
+        <!-- 目标徽标与 /plan 同一个组件同一个位置：两者都是「这一轮/这一会话带什么意图」的标记 -->
+        <ChatInputInlineTag
+          v-if="goalBadgeText"
+          test-id="chat-input-goal-badge"
+          :label="`🎯 ${goalBadgeText}`"
+          :title="t('chat.input.exitGoalTip')"
+          @click="clearGoalBadge"
         />
 
         <span

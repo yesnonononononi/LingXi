@@ -57,8 +57,8 @@ const MUTATIONS: MutationTable = {
     + '}\n'),
   // 注回「白名单与菜单漂移」：菜单项 id 改名而白名单没跟上
   'command-drift': source => {
-    assert.ok(source.includes("id: 'settings',"), '补丁锚点失效：找不到 settings 菜单项');
-    return source.replace("id: 'settings',", "id: 'settings-typo',");
+    assert.ok(source.includes("id: 'plan',"), '补丁锚点失效：找不到 plan 菜单项');
+    return source.replace("id: 'plan',", "id: 'plan-typo',");
   },
 };
 
@@ -237,14 +237,17 @@ function extractStringArray(source: string, declaration: string): string[] {
 /**
  * 取出 `allCommands` 里声明的全部菜单项 id。
  *
+ * <p>锚在 `builtinCommands` 上而不是外层 computed 上：外层包了一层插件命令映射，
+ * 用 `(() => [` 当锚点会在结构微调后「找不到声明」，让这条守卫静默失效（曾发生）。</p>
+ *
  * @param source ChatInputArea.vue 源码
  * @returns 菜单 id 列表（保持声明顺序）
  */
 function extractMenuCommandIds(source: string): string[] {
-  const start = source.indexOf('const allCommands = computed<CommandItem[]>(() => [');
-  assert.ok(start >= 0, '找不到 allCommands 声明');
-  const end = source.indexOf('\n]);', start);
-  assert.ok(end > start, 'allCommands 数组未闭合');
+  const start = source.indexOf('const builtinCommands: CommandItem[] = [');
+  assert.ok(start >= 0, '找不到内置命令菜单声明');
+  const end = source.indexOf('\n];', start);
+  assert.ok(end > start, 'builtinCommands 数组未闭合');
   const block = source.slice(start, end);
   return [...block.matchAll(/id:\s*'([^']+)'/g)].map(matched => matched[1]!);
 }

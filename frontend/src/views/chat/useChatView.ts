@@ -3,6 +3,7 @@ import {SessionAPI} from '../../services/session';
 import {useApplicationSessionState} from './useApplicationSessionState';
 import {chatApi} from '../../services/chat';
 import {AgentAPI} from '../../services/agent';
+import {GoalAPI, type SessionGoalVO} from '../../services/goal';
 import type {AgentPermissionMode, ChatMessage, ChatSession, ModelConfig, ToolCallDecisionReceipt, WorkspaceVO} from '../../types/chat';
 import type {AgentEvent} from '../../types/Event';
 import type {ChoiceAnswersHandler, ToolDecisionHandler} from '../../types/toolDecision';
@@ -1064,6 +1065,66 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     }
   };
 
+  /**
+   * 当前会话进行中的目标正文（null = 没有目标）。
+   *
+   * <p>只是界面投影：权威事实在后端 `session_goal` 表，判定由后端判定器推进。
+   * 前端**不得**自己把目标改成已完成，也不得在拿不到快照时伪造一个。</p>
+   */
+  const activeGoal = ref<string | null>(null);
+
+  /** 只认 ACTIVE：已完成/卡住/撤销的目标不再占据输入区。 */
+  const applyGoalSnapshot = (snapshot: SessionGoalVO | null): void => {
+    activeGoal.value = snapshot && snapshot.status === 'ACTIVE' ? snapshot.goalText : null;
+  };
+
+  const loadGoal = async (sessionId: string | number): Promise<void> => {
+    try {
+      const result = await GoalAPI.current(sessionId);
+      // 期间用户可能已经切走：迟到的回执不能盖到别的会话头上。
+      if (String(currentActiveSession.value?.id ?? '') !== String(sessionId)) return;
+      applyGoalSnapshot(isOk(result?.code) ? (result.data ?? null) : null);
+    } catch {
+      // 读不到目标等同于「没有目标」：徽标不出现即可，没必要为一次展示查询弹失败提示。
+      if (String(currentActiveSession.value?.id ?? '') === String(sessionId)) activeGoal.value = null;
+    }
+  };
+
+  const handleSetGoal = async (goalText: string): Promise<void> => {
+    const session = currentActiveSession.value;
+    if (!session?.id) {
+      void notice(t('chat.compact.noSession'));
+      return;
+    }
+    try {
+      const result = await GoalAPI.set(session.id, goalText);
+      if (!result || !isOk(result.code)) {
+        throw new Error(result?.errMsg || t('chat.command.goalFailed'));
+      }
+      applyGoalSnapshot(result.data ?? null);
+    } catch (err) {
+      void notice(resolveUserFacingMessage(err, t('chat.command.goalFailed')));
+    }
+  };
+
+  const handleClearGoal = async (): Promise<void> => {
+    const session = currentActiveSession.value;
+    if (!session?.id) return;
+    try {
+      await GoalAPI.abandon(session.id);
+      activeGoal.value = null;
+      void notice(t('chat.command.goalCleared'));
+    } catch (err) {
+      void notice(resolveUserFacingMessage(err, t('chat.command.goalFailed')));
+    }
+  };
+
+  // 换会话就重读目标：它是会话级事实，跨会话沿用会让徽标显示别人的目标。
+  watch(currentActiveSession, (session) => {
+    activeGoal.value = null;
+    if (session?.id != null) void loadGoal(session.id);
+  }, {immediate: true});
+
   return {
     // 布局与设置
     isSidebarCollapsed: workspace.isSidebarCollapsed,
@@ -1180,6 +1241,10 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     // 发送与生命周期控制
     handleSendMessage,
     handleCompactContext,
+    /** 目标：输入区徽标只读它，写操作全部经会话级接口。 */
+    activeGoal,
+    handleSetGoal,
+    handleClearGoal,
     /** 当前会话的手工压缩是否在途：输入区凭它显示 loading 并挡住发送。 */
     isCompacting,
     handleStopGeneration: sending.handleStopGeneration,

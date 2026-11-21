@@ -17,6 +17,7 @@ import type {ChatMode} from '../types/chat';
  */
 export const CHAT_COMMAND_NAMES: readonly string[] = [
   'plan',
+  'goal',
   'compact',
   'export',
   'agent',
