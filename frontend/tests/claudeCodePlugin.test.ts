@@ -1,0 +1,239 @@
+import assert from 'node:assert/strict';
+import {mkdtempSync, rmSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import {tmpdir} from 'node:os';
+import {join, resolve} from 'node:path';
+import {afterEach, beforeEach, test} from 'node:test';
+import type {VNode} from 'vue';
+import {initInstalledPlugins, resetInstalledPluginsForTest} from '../src/plugins/installedPlugins';
+import {resetPluginHost, togglePlugin, usePluginHost} from '../src/plugins/pluginHost';
+import type {ElectronPluginsAPI} from '../src/utils/platform';
+
+const require = createRequire(import.meta.url);
+const {
+  installFromDir,
+  listInstalledPlugins,
+  readEntrySource,
+  readAssetDataUrl,
+} = require('../electron/plugins-manager.cjs') as {
+  installFromDir: (root: string, sourceDir: string) => unknown;
+  listInstalledPlugins: (root: string) => Array<{
+    id: string;
+    name: string;
+    version: string;
+    main: string;
+    hostApiVersion: string;
+    description: string;
+    author: string;
+  }>;
+  readEntrySource: (root: string, id: string) => {
+    manifest: {
+      id: string;
+      name: string;
+      version: string;
+      main: string;
+      hostApiVersion: string;
+      description: string;
+      author: string;
+    };
+    source: string;
+  };
+  readAssetDataUrl: (root: string, id: string, rel: string) => string;
+};
+
+interface FakeStyleEl {
+  attrs: Record<string, string>;
+  textContent: string;
+  setAttribute: (k: string, v: string) => void;
+  getAttribute: (k: string) => string | null;
+  remove: () => void;
+}
+
+function setupEnv(pluginsRoot: string) {
+  const globals = globalThis as Record<string, unknown>;
+  const prevWindow = globals.window;
+  const prevStorage = globals.localStorage;
+  const prevDocument = globals.document;
+  const storageMap = new Map<string, string>();
+  const styleNodes: FakeStyleEl[] = [];
+
+  const api: ElectronPluginsAPI = {
+    async list() {
+      return { ok: true, plugins: listInstalledPlugins(pluginsRoot) };
+    },
+    async readEntry(pluginId) {
+      const entry = readEntrySource(pluginsRoot, pluginId);
+      return { ok: true, manifest: entry.manifest, source: entry.source };
+    },
+    async readAsset(req) {
+      return { ok: true, dataUrl: readAssetDataUrl(pluginsRoot, req.id, req.path) };
+    },
+    async installFromDir() {
+      return { ok: false, canceled: true };
+    },
+    async uninstall() {
+      return { ok: true };
+    },
+    async openDir() {
+      return { ok: true };
+    },
+  };
+
+  globals.window = { electronAPI: { plugins: api } };
+  globals.localStorage = {
+    getItem: (k: string) => storageMap.get(k) ?? null,
+    setItem: (k: string, v: string) => { storageMap.set(k, String(v)); },
+    removeItem: (k: string) => { storageMap.delete(k); },
+  };
+  globals.document = {
+    head: {
+      querySelectorAll: () => [...styleNodes],
+      appendChild: (node: FakeStyleEl) => { styleNodes.push(node); },
+    },
+    createElement: () => {
+      const attrs: Record<string, string> = {};
+      const node: FakeStyleEl = {
+        attrs,
+        textContent: '',
+        setAttribute: (k, v) => { attrs[k] = v; },
+        getAttribute: k => attrs[k] ?? null,
+        remove: () => {
+          const idx = styleNodes.indexOf(node);
+          if (idx >= 0) styleNodes.splice(idx, 1);
+        },
+      };
+      return node;
+    },
+  };
+
+  return {
+    storageMap,
+    styleNodes,
+    restore() {
+      if (prevWindow === undefined) delete globals.window;
+      else globals.window = prevWindow;
+      if (prevStorage === undefined) delete globals.localStorage;
+      else globals.localStorage = prevStorage;
+      if (prevDocument === undefined) delete globals.document;
+      else globals.document = prevDocument;
+    },
+  };
+}
+
+function collectVNodes(node: unknown, out: VNode[] = []): VNode[] {
+  if (!node || typeof node !== 'object') return out;
+  if (Array.isArray(node)) {
+    for (const child of node) collectVNodes(child, out);
+    return out;
+  }
+  const vnode = node as VNode;
+  out.push(vnode);
+  if (Array.isArray(vnode.children)) collectVNodes(vnode.children, out);
+  return out;
+}
+
+let tempRoot: string | null = null;
+let restoreEnv: (() => void) | null = null;
+
+beforeEach(() => {
+  resetPluginHost();
+  resetInstalledPluginsForTest();
+});
+
+afterEach(() => {
+  resetPluginHost();
+  resetInstalledPluginsForTest();
+  restoreEnv?.();
+  restoreEnv = null;
+  if (tempRoot) {
+    rmSync(tempRoot, { recursive: true, force: true });
+    tempRoot = null;
+  }
+});
+
+test('Claude Code 主题包插件可安装、注入暖炭黑/米白纸张配色与槽位、实时调参并完整卸载回收', async () => {
+  tempRoot = mkdtempSync(join(tmpdir(), 'lx-claude-code-'));
+  const pluginSourceDir = resolve(process.cwd(), '../plugins/claude-code-theme');
+  installFromDir(tempRoot, pluginSourceDir);
+
+  const env = setupEnv(tempRoot);
+  restoreEnv = env.restore;
+
+  await initInstalledPlugins();
+  const host = usePluginHost();
+
+  assert.equal(host.plugins.value.length, 1);
+  assert.equal(host.plugins.value[0]?.id, 'claude-code-theme');
+  assert.equal(host.plugins.value[0]?.active, false);
+  assert.equal(env.styleNodes.length, 0);
+  assert.equal(host.settingsTabs.length, 0);
+
+  await togglePlugin('claude-code-theme');
+  assert.equal(host.plugins.value[0]?.active, true);
+  assert.equal(env.styleNodes.length, 1);
+
+  const initialCss = env.styleNodes[0]?.textContent ?? '';
+  assert.match(initialCss, /--lx-canvas:\s*#161412/);
+  assert.match(initialCss, /--lx-accent:\s*#d97757/);
+  assert.match(initialCss, /html\.light,\s*html\[data-theme="light"\]/);
+  assert.match(initialCss, /--lx-canvas:\s*#faf9f5/);
+  assert.match(initialCss, /\[data-slot="workspace-row"\]\[data-active\],\s*\[data-slot="session-row"\]\[data-active\]\s*\{[^}]*box-shadow:\s*inset 3px 0 0 var\(--lx-accent\)\s*!important/);
+  assert.match(initialCss, /\[data-slot="chat-input-shell"\]\s*\{[^}]*box-shadow:\s*none\s*!important/);
+
+  const bgSlot = host.pluginSlots.background.surface as unknown as { render?: () => VNode };
+  assert.ok(bgSlot?.render);
+  const bgVnode = bgSlot.render();
+  assert.equal(bgVnode.props?.class, 'lx-cc-terminal-bg');
+
+  const usageSlot = host.pluginSlots.chatInput.contextUsage as unknown as {
+    setup?: (props: Record<string, unknown>) => () => VNode;
+  };
+  assert.ok(usageSlot?.setup);
+  const renderUsage = usageSlot.setup({
+    isDark: true,
+    hasUsage: true,
+    contextUsageText: '42.5% · 85K / 200K',
+    contextUsageTip: '已使用 42.5%',
+    contextRingDash: '16 38',
+    tooltipVisible: true,
+  });
+  const usageNodes = collectVNodes(renderUsage());
+  assert.ok(usageNodes.some(n => n.children === 'ctx: 42.5%'));
+  assert.ok(usageNodes.some(n => n.props?.role === 'tooltip'));
+
+  assert.equal(host.settingsTabs.length, 1);
+  assert.equal(host.settingsTabs[0]?.key, 'plugin:claude-code-theme:appearance');
+  assert.equal(host.settingsTabs[0]?.title, 'Claude Code');
+
+  const panelComp = host.settingsTabs[0]?.component as unknown as { render?: () => VNode };
+  assert.ok(panelComp?.render);
+
+  const vnodes = collectVNodes(panelComp.render());
+  const sageSwatch = vnodes.find(n => n.props?.['data-cc-palette'] === 'sage');
+  const radiusSlider = vnodes.find(n => n.props?.type === 'range' && n.props?.max === 16);
+  const gridToggle = vnodes.find(n => n.props?.['data-cc-toggle'] === 'terminalGrid');
+  assert.ok(sageSwatch && radiusSlider && gridToggle);
+
+  (sageSwatch.props?.onClick as () => void)();
+  (radiusSlider.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '6' } });
+  (gridToggle.props?.onClick as () => void)();
+
+  const updatedCss = env.styleNodes[0]?.textContent ?? '';
+  assert.match(updatedCss, /--lx-accent:\s*#6bbf8a/);
+  assert.match(updatedCss, /--lx-cc-radius:\s*6px/);
+  assert.equal(host.pluginSlots.background.surface, undefined);
+
+  const savedRaw = env.storageMap.get('lx_plugin_data:claude-code-theme:config');
+  assert.ok(savedRaw);
+  const saved = JSON.parse(savedRaw) as { palette: string; radiusPx: number; terminalGrid: boolean };
+  assert.equal(saved.palette, 'sage');
+  assert.equal(saved.radiusPx, 6);
+  assert.equal(saved.terminalGrid, false);
+
+  await togglePlugin('claude-code-theme');
+  assert.equal(host.plugins.value[0]?.active, false);
+  assert.equal(env.styleNodes.length, 0);
+  assert.equal(host.pluginSlots.background.surface, undefined);
+  assert.equal(host.pluginSlots.chatInput.contextUsage, undefined);
+  assert.equal(host.settingsTabs.length, 0);
+});

@@ -1,0 +1,9 @@
+{
+  "id": "claude-code-theme",
+  "name": "Claude Code 主题包",
+  "version": "1.0.0",
+  "main": "index.js",
+  "hostApiVersion": "2",
+  "description": "Claude Code 终端风格整套界面配色：暖炭黑终端与米白纸张双态、珊瑚橙强调、选中项左侧竖条标记、输入舱纯描边与等宽点缀，附专属设置页。",
+  "author": "LingXi"
+}
