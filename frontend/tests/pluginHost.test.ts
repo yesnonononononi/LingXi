@@ -6,12 +6,16 @@ import {
   resetPluginHost,
   resolvePluginProcessRenderer,
   runBeforeSendHooks,
+  runGlobalShortcutHooks,
   runInputKeydownHooks,
+  runSessionChangeHooks,
+  runTurnFinishedHooks,
   togglePlugin,
   usePluginHost,
 } from '../src/plugins/pluginHost';
 import {
   BUILTIN_PLUGINS,
+  globalPaletteChordPlugin,
   quickChordPlugin,
   smartSendPolishPlugin,
 } from '../src/plugins/builtinPlugins';
@@ -223,4 +227,43 @@ test('Layer 1 JS 钩子：输入手势增强与发送前智能净化可热启停
   assert.equal(runInputKeydownHooks({ key: 'k', altKey: true } as KeyboardEvent, ctx), false);
   assert.equal(text, 'keep');
   assert.equal(runBeforeSendHooks('a\n\n\nb').text, 'a\n\n\nb');
+});
+
+test('全局快捷键、回合结束与会话切换生命周期钩子可触发并回收', async () => {
+  const host = usePluginHost();
+  await registerPlugin(globalPaletteChordPlugin);
+
+  assert.equal(host.isInspectorOpen.value, false);
+  const handled = runGlobalShortcutHooks({
+    key: 'p',
+    altKey: true,
+    ctrlKey: false,
+    metaKey: false,
+  } as KeyboardEvent);
+  assert.equal(handled, true);
+  assert.equal(host.isInspectorOpen.value, true);
+
+  const events: string[] = [];
+  await registerPlugin({
+    id: 'test.lifecycle',
+    name: 'Lifecycle',
+    version: '1.0.0',
+    activate(ctx) {
+      ctx.onTurnFinished(e => events.push(`turn:${e.sessionId}`));
+      ctx.onSessionChange(e => events.push(`session:${e.previousSessionId}->${e.sessionId}`));
+    },
+  });
+
+  runTurnFinishedHooks({ sessionId: 42 });
+  runSessionChangeHooks({ previousSessionId: 42, sessionId: 99 });
+  assert.deepEqual(events, ['turn:42', 'session:42->99']);
+
+  await togglePlugin('test.lifecycle');
+  await togglePlugin(globalPaletteChordPlugin.id);
+  runTurnFinishedHooks({ sessionId: 100 });
+  assert.deepEqual(events, ['turn:42', 'session:42->99']);
+  assert.equal(
+    runGlobalShortcutHooks({ key: 'p', altKey: true, ctrlKey: false, metaKey: false } as KeyboardEvent),
+    false,
+  );
 });

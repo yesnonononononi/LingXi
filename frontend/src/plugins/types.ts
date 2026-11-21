@@ -38,6 +38,21 @@ export interface BeforeSendContext {
 
 export type BeforeSendHook = (ctx: BeforeSendContext) => void;
 
+export type GlobalShortcutHook = (event: KeyboardEvent) => boolean | void;
+
+export interface TurnFinishedEvent {
+  readonly sessionId: string | number | null | undefined;
+}
+
+export type TurnFinishedHook = (event: TurnFinishedEvent) => void;
+
+export interface SessionChangeEvent {
+  readonly sessionId: string | number | null | undefined;
+  readonly previousSessionId: string | number | null | undefined;
+}
+
+export type SessionChangeHook = (event: SessionChangeEvent) => void;
+
 export interface SlashCommandContribution {
   readonly id: string;
   readonly name: string;
@@ -71,6 +86,9 @@ export interface PluginContext {
   ) => Disposable;
   registerInputKeydown: (handler: InputKeydownHook) => Disposable;
   onBeforeSend: (handler: BeforeSendHook) => Disposable;
+  registerGlobalShortcut: (handler: GlobalShortcutHook) => Disposable;
+  onTurnFinished: (handler: TurnFinishedHook) => Disposable;
+  onSessionChange: (handler: SessionChangeHook) => Disposable;
   onDispose: (fn: Disposable) => void;
 }
 

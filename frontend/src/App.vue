@@ -9,6 +9,7 @@ import {useSettingsSync} from './composables/useSettingsSync'
 import {useProjectPagePreview} from './composables/useProjectPagePreview'
 import {syncBrowserMcpOnStartup} from './composables/useBrowserMcp'
 import {PROJECT_PAGE_PREVIEW_KEY} from './types/projectPagePreview'
+import {runGlobalShortcutHooks} from './plugins/pluginHost'
 
 const hasDesktopTitleBar = isElectron() && window.electronAPI?.customTitleBar === true
 const applicationSessions = useApplicationSessionStore()
@@ -18,11 +19,21 @@ useSettingsSync()
 const pagePreview = useProjectPagePreview()
 provide(PROJECT_PAGE_PREVIEW_KEY, pagePreview)
 
+const handleGlobalPluginKeydown = (event: KeyboardEvent) => {
+  if (runGlobalShortcutHooks(event)) {
+    event.preventDefault()
+  }
+}
+
 onMounted(() => {
   applicationSessions.start()
   void syncBrowserMcpOnStartup()
+  window.addEventListener('keydown', handleGlobalPluginKeydown)
 })
-onBeforeUnmount(() => applicationSessions.close())
+onBeforeUnmount(() => {
+  applicationSessions.close()
+  window.removeEventListener('keydown', handleGlobalPluginKeydown)
+})
 </script>
 
 <template>

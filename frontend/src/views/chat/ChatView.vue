@@ -521,6 +521,7 @@ import {useInlineRename} from '../../composables/useInlineRename';
 import {isTempSessionId} from '../../utils/ids';
 import {DEFAULT_WINDOW_TITLE, resolveWindowTitle} from '../../utils/windowTitle';
 import {loadShortcutBindings, useGlobalShortcuts, useShortcuts} from '../../composables/useShortcuts';
+import {runSessionChangeHooks, runTurnFinishedHooks} from '../../plugins/pluginHost';
 import {provideChatInputFocus} from '../../composables/useChatInputFocus';
 import {FILE_PREVIEW_KEY} from '../../types/filePreview';
 import type {ShowWithAgentPayload} from '../../types/projectPagePreview';
@@ -935,6 +936,18 @@ useGlobalShortcuts(() => ({
   toggleSettings: () => { if (isSettingsOpen.value) handleCloseSettings(); else handleOpenSettings(); },
   newSession: () => { void handleNewSession(); },
 }));
+
+watch(isSending, (next, prev) => {
+  if (prev && !next) {
+    runTurnFinishedHooks({ sessionId: localActiveId.value });
+  }
+});
+
+watch(localActiveId, (next, prev) => {
+  if (next !== prev) {
+    runSessionChangeHooks({ sessionId: next, previousSessionId: prev });
+  }
+});
 
 // 必须在 useChatView 初始化 currentActiveSession 之后再 immediate watch，否则会触发 TDZ 白屏。
 watch(headerSessionName, (sessionName) => {

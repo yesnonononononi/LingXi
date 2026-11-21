@@ -90,11 +90,60 @@ export const smartSendPolishPlugin: LingXiPlugin = {
   },
 };
 
+export const globalPaletteChordPlugin: LingXiPlugin = {
+  id: 'builtin.global-palette-chord',
+  name: '全局控制台热键',
+  version: '1.0.0',
+  description: '在应用任意位置按 Alt+P 快速呼出或收起插件运行控制台。',
+  activate(ctx) {
+    ctx.registerGlobalShortcut(event => {
+      if (event.altKey && !event.ctrlKey && !event.metaKey && event.key.toLowerCase() === 'p') {
+        togglePluginInspector();
+        return true;
+      }
+      return false;
+    });
+  },
+};
+
+export const turnTitleBadgePlugin: LingXiPlugin = {
+  id: 'builtin.turn-title-badge',
+  name: '后台回合完成提醒',
+  version: '1.0.0',
+  description: '窗口处于后台时，对话回合结束会在标题栏添加 ✓ 提示，切回或切换会话后自动清除。',
+  activate(ctx) {
+    const TITLE_PREFIX = '✓ ';
+    const clearBadge = () => {
+      if (typeof document !== 'undefined' && document.title.startsWith(TITLE_PREFIX)) {
+        document.title = document.title.slice(TITLE_PREFIX.length);
+      }
+    };
+    const onVisibility = () => {
+      if (typeof document !== 'undefined' && !document.hidden) clearBadge();
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibility);
+      ctx.onDispose(() => {
+        document.removeEventListener('visibilitychange', onVisibility);
+        clearBadge();
+      });
+    }
+    ctx.onTurnFinished(() => {
+      if (typeof document !== 'undefined' && document.hidden && !document.title.startsWith(TITLE_PREFIX)) {
+        document.title = `${TITLE_PREFIX}${document.title}`;
+      }
+    });
+    ctx.onSessionChange(() => clearBadge());
+  },
+};
+
 export const BUILTIN_PLUGINS: readonly LingXiPlugin[] = Object.freeze([
   timestampCommandPlugin,
   harnessInspectorPlugin,
   quickChordPlugin,
   smartSendPolishPlugin,
+  globalPaletteChordPlugin,
+  turnTitleBadgePlugin,
 ]);
 
 let initialized = false;

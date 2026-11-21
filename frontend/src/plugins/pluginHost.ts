@@ -10,6 +10,7 @@ import type {TaskProgressSlotOverrides} from '../types/taskProgressSlots';
 import type {
   BeforeSendHook,
   Disposable,
+  GlobalShortcutHook,
   InputKeydownHook,
   LingXiPlugin,
   PluginContext,
@@ -17,8 +18,12 @@ import type {
   PluginSlotsState,
   ProcessRendererContribution,
   RegisteredPluginInfo,
+  SessionChangeEvent,
+  SessionChangeHook,
   SlashCommandContext,
   SlashCommandContribution,
+  TurnFinishedEvent,
+  TurnFinishedHook,
 } from './types';
 
 interface SlotRegistration {
@@ -45,6 +50,9 @@ const commands = shallowReactive<SlashCommandContribution[]>([]);
 const processRenderers = shallowReactive<ProcessRendererContribution[]>([]);
 const inputKeydownHooks: InputKeydownHook[] = [];
 const beforeSendHooks: BeforeSendHook[] = [];
+const globalShortcutHooks: GlobalShortcutHook[] = [];
+const turnFinishedHooks: TurnFinishedHook[] = [];
+const sessionChangeHooks: SessionChangeHook[] = [];
 const slotRegistrations: SlotRegistration[] = [];
 const isInspectorOpen = ref(false);
 
@@ -124,6 +132,11 @@ function buildContext(entry: PluginEntry): PluginContext {
     return fn;
   };
 
+  const trackHook = <T>(list: T[], handler: T): Disposable => {
+    list.push(handler);
+    return track(() => removeWhere(list, item => item === handler));
+  };
+
   return {
     pluginId: entry.plugin.id,
     registerCommand(cmd) {
@@ -180,18 +193,11 @@ function buildContext(entry: PluginEntry): PluginContext {
         entry.slotCount = Math.max(0, entry.slotCount - 1);
       });
     },
-    registerInputKeydown(handler) {
-      inputKeydownHooks.push(handler);
-      return track(() => {
-        removeWhere(inputKeydownHooks, h => h === handler);
-      });
-    },
-    onBeforeSend(handler) {
-      beforeSendHooks.push(handler);
-      return track(() => {
-        removeWhere(beforeSendHooks, h => h === handler);
-      });
-    },
+    registerInputKeydown: handler => trackHook(inputKeydownHooks, handler),
+    onBeforeSend: handler => trackHook(beforeSendHooks, handler),
+    registerGlobalShortcut: handler => trackHook(globalShortcutHooks, handler),
+    onTurnFinished: handler => trackHook(turnFinishedHooks, handler),
+    onSessionChange: handler => trackHook(sessionChangeHooks, handler),
     onDispose(fn) {
       track(fn);
     },
@@ -290,6 +296,35 @@ export function runInputKeydownHooks(event: KeyboardEvent, ctx: SlashCommandCont
   return false;
 }
 
+function runVoidHooks<T>(hooks: readonly ((payload: T) => void)[], payload: T): void {
+  for (const hook of hooks) {
+    try {
+      hook(payload);
+    } catch {
+      // 单个生命周期钩子异常不阻断主流程
+    }
+  }
+}
+
+export function runGlobalShortcutHooks(event: KeyboardEvent): boolean {
+  for (const hook of globalShortcutHooks) {
+    try {
+      if (hook(event) === true) return true;
+    } catch {
+      // 单个全局快捷键钩子异常不阻断其它快捷键
+    }
+  }
+  return false;
+}
+
+export function runTurnFinishedHooks(event: TurnFinishedEvent): void {
+  runVoidHooks(turnFinishedHooks, event);
+}
+
+export function runSessionChangeHooks(event: SessionChangeEvent): void {
+  runVoidHooks(sessionChangeHooks, event);
+}
+
 export function runBeforeSendHooks(initialText: string): { cancelled: boolean; text: string } {
   let text = initialText;
   let cancelled = false;
@@ -326,6 +361,9 @@ export function resetPluginHost(): void {
   processRenderers.splice(0, processRenderers.length);
   inputKeydownHooks.splice(0, inputKeydownHooks.length);
   beforeSendHooks.splice(0, beforeSendHooks.length);
+  globalShortcutHooks.splice(0, globalShortcutHooks.length);
+  turnFinishedHooks.splice(0, turnFinishedHooks.length);
+  sessionChangeHooks.splice(0, sessionChangeHooks.length);
   slotRegistrations.splice(0, slotRegistrations.length);
   rebuildPluginSlots();
   isInspectorOpen.value = false;
