@@ -88,7 +88,9 @@ function rebuildPluginSlots(): void {
   for (const reg of ordered) {
     const target = pluginSlots[reg.domain] as Record<string, unknown>;
     for (const [key, value] of Object.entries(reg.overrides)) {
-      if (value !== undefined) target[key] = value;
+      if (value !== undefined) {
+        target[key] = typeof value === 'object' && value !== null ? markRaw(value) : value;
+      }
     }
   }
 }

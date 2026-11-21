@@ -1090,6 +1090,7 @@ watch(
     messageSlots.processTool = processTool;
     messageSlots.processSubAgent = processSubAgent;
   },
+  { immediate: true },
 );
 provide(CHAT_MESSAGE_SLOTS_KEY, messageSlots);
 
@@ -1127,6 +1128,7 @@ watch(
     inputSlots.modelSelector = modelSelector ?? ChatInputModelSelector;
     inputSlots.sendButton = sendButton ?? ChatInputSendButton;
   },
+  { immediate: true },
 );
 provide(CHAT_INPUT_SLOTS_KEY, inputSlots);
 
@@ -1144,6 +1146,7 @@ watch(
     sidebarSlots.workspaceTree = workspaceTree ?? defaultWorkspaceTree;
     sidebarSlots.sidebarFooter = sidebarFooter ?? SidebarFooterBar;
   },
+  { immediate: true },
 );
 provide(SIDEBAR_SLOTS_KEY, sidebarSlots);
 
@@ -1162,6 +1165,7 @@ watch(
     interactionCardSlots.planCard = planCard ?? PlanCard;
     interactionCardSlots.choiceGroup = choiceGroup ?? ChoiceQuestionGroup;
   },
+  { immediate: true },
 );
 provide(INTERACTION_CARD_SLOTS_KEY, interactionCardSlots);
 
