@@ -293,6 +293,32 @@
       "themeKey": "--color-lx-danger",
       "utilityClass": "bg-lx-danger",
       "note": "6 处/3 文件；危险态前景（原 #ef4444/#dc2626 单色）"
+    },
+    {
+      "token": "--lx-user-bubble-bg",
+      "name": "user-bubble-bg",
+      "group": "surface",
+      "status": "add",
+      "darkClass": "bg-zinc-800",
+      "lightClass": "bg-lx-user-bubble-bg",
+      "expectedDark": "#27272a",
+      "expectedLight": "#edf3fc",
+      "themeKey": "--color-lx-user-bubble-bg",
+      "utilityClass": "bg-lx-user-bubble-bg",
+      "note": "用户提问气泡底色。改造前是 ChatMessageItem 里的 isDark 三元（暗 bg-zinc-800 / 亮裸 hex #edf3fc），2026-11-21 抽成令牌；两侧取值与改造前逐值相等。亮侧原值是裸十六进制、没有对应的 Tailwind 类可做代言，故用令牌工具类自代言：它仍能抓住「@theme 桥写错、产物不产出规则」这类静默失效，而期望值仍钉在这里，改令牌值会红"
+    },
+    {
+      "token": "--lx-user-bubble-ink",
+      "name": "user-bubble-ink",
+      "group": "text",
+      "status": "add",
+      "darkClass": "text-zinc-100",
+      "lightClass": "text-zinc-800",
+      "expectedDark": "#f4f4f5",
+      "expectedLight": "#27272a",
+      "themeKey": "--color-lx-user-bubble-ink",
+      "utilityClass": "text-lx-user-bubble-ink",
+      "note": "用户提问气泡正文色，与 user-bubble-bg 成对使用；改造前暗 text-zinc-100 / 亮 text-zinc-800"
     }
   ]
 }

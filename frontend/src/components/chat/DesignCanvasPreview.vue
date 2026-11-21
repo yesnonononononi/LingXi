@@ -57,7 +57,6 @@ const emit = defineEmits<{
 }>();
 
 const containerRef = ref<HTMLElement | null>(null);
-const actionsScrollRef = ref<HTMLElement | null>(null);
 const insertTriggerRef = ref<HTMLButtonElement | null>(null);
 const exportTriggerRef = ref<HTMLButtonElement | null>(null);
 const insertMenuRef = ref<HTMLElement | null>(null);
@@ -1654,7 +1653,6 @@ onBeforeUnmount(() => {
       </div>
 
       <div
-        ref="actionsScrollRef"
         class="design-actions"
         :class="{ 'is-empty-actions': !isFileLoaded }"
         @scroll="closeFloatingMenus"

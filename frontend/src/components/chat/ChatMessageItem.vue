@@ -15,13 +15,15 @@
       <!-- 气泡内容 -->
       <div class="relative flex min-w-0 max-w-full items-center gap-2">
         <!-- 报错标识已移除：失败是轮次的属性，由回答组统一渲染（turn.status=FAILED + errorReason） -->
+        <!-- 气泡底色与正文色只认主题令牌（--lx-user-bubble-bg / -ink）：明暗两套值在 tokens.css
+             里成对给，组件里不再有 isDark 三元。暗色才有的描边/阴影走 dark: 变体 ——
+             亮色加 1px 描边会挤掉正文宽度、改变折行。 -->
         <div
           data-testid="user-message-bubble"
           data-slot="user-message-bubble"
           :class="[
-            'min-w-0 max-w-full rounded-[18px] text-sm leading-relaxed whitespace-pre-wrap transition-colors [overflow-wrap:anywhere] overflow-hidden',
+            'min-w-0 max-w-full rounded-[18px] text-sm leading-relaxed whitespace-pre-wrap transition-colors [overflow-wrap:anywhere] overflow-hidden bg-lx-user-bubble-bg text-lx-user-bubble-ink dark:border dark:border-white/[0.08] dark:shadow-xs',
             userImageUrls.length || (parsedUserMessage.documents.length && !parsedUserMessage.text) ? 'p-2' : 'px-4 py-2.5',
-            isDark ? 'bg-zinc-800 text-zinc-100 border border-white/[0.08] shadow-xs' : 'bg-[#edf3fc] text-zinc-800'
           ]"
         >
           <div v-if="userImageUrls.length" class="mb-2 max-w-sm flex flex-wrap gap-2" data-testid="user-images">

@@ -34,6 +34,10 @@
   --lx-surface-active:        rgba(255, 255, 255, 0.10);
   --lx-surface-selected:      rgba(255, 255, 255, 0.102);
   --lx-overlay:               rgba(0, 0, 0, 0.60);
+  /* 用户气泡（我发出的那条提问）：会话里唯一「我说的」承载面，底色与正文色成对给，
+     不许在组件里按 isDark 三元写死 —— 否则换主题时两处色值各漂各的 */
+  --lx-user-bubble-bg:        #27272a;   /* = zinc-800 */
+  --lx-user-bubble-ink:       #f4f4f5;   /* = zinc-100 */
 
   /* 文字 Text */
   --lx-text-primary:          #ffffff;
@@ -135,6 +139,9 @@ html[data-theme="light"] {
   --lx-surface-active:        rgba(0, 0, 0, 0.07);
   --lx-surface-selected:      #f3f4f6;
   --lx-overlay:               rgba(0, 0, 0, 0.32);
+  /* 亮色下的用户气泡：浅蓝底 + 深字（比暗色分支的 zinc 系更贴蓝色相） */
+  --lx-user-bubble-bg:        #edf3fc;
+  --lx-user-bubble-ink:       #27272a;   /* = zinc-800 */
 
   --lx-text-primary:          #101828;
   --lx-text-primary-soft:     #1e2939;
