@@ -41,7 +41,8 @@ class PeekTeammateStateToolTest {
     private final SessionService sessionService = mock(SessionService.class);
     private final TeamService teamService = mock(TeamService.class);
     private final PeekTeammateStateTool tool = new PeekTeammateStateTool(
-            new ObjectMapper(), sessionService, sessionRepository, teamService);
+            new ObjectMapper(), sessionService, sessionRepository, teamService,
+            new SubAgentToolScope(sessionRepository));
 
     @ParameterizedTest
     @ValueSource(strings = {"{\"agentId\":12}", "{\"agentId\":12,\"agentName\":\"展示名\"}"})

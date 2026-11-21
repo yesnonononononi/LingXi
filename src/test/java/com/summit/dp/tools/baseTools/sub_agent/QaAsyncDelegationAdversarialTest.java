@@ -23,12 +23,14 @@ import com.summit.dp.team.application.vo.TeamVO;
 import com.summit.dp.tools.ToolListProcessorTestSupport;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.workflow.application.chat.BusinessSystemPromptBuilder;
+import com.summit.dp.workflow.application.lifecycle.ExecutionLaunchGateway;
 import com.summit.dp.workflow.application.lifecycle.StartupFailureCloser;
 import com.summit.dp.workflow.infrastructure.harness.agent.SubAgent;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.dp.workflow.infrastructure.lifecycle.SubExecutionLifecycle;
 import com.summit.dp.workflow.infrastructure.policy.SkillRootResolver;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.CallSubAgentTool;
+import com.summit.dp.workflow.infrastructure.tools.sub_agent.SubAgentToolScope;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.AsyncDelegationSubmitter;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.DelegationRecorder;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.SubAgentRequestFactory;
@@ -93,7 +95,7 @@ class QaAsyncDelegationAdversarialTest {
         SubSessionResolver subSessionResolver = new SubSessionResolver(sessionRepository, modelContextService);
         DelegationRecorder recorder = new DelegationRecorder(chatTurnService, transcriptService, RuntimeConfigurationTestSupport.create());
         return new CallSubAgentTool(objectMapper, agentService, teamService, requestFactory,
-                subSessionResolver, registry, sessionRepository, submitter,
+                subSessionResolver, registry, new SubAgentToolScope(sessionRepository), submitter,
                 new AsyncDelegationResultRenderer(objectMapper));
     }
 
@@ -196,10 +198,11 @@ class QaAsyncDelegationAdversarialTest {
 
         // 真提交器 + 拒绝执行的线程池：走真实 submit() 逻辑。
         ExecutionControl rejectingControl = mock(ExecutionControl.class);
+        StartupFailureCloser rejectingCloser = new StartupFailureCloser(rejectingControl);
         AsyncDelegationSubmitter rejecting = new AsyncDelegationSubmitter(subAgent, registry,
                 mock(SubSessionResolver.class), mock(DelegationRecorder.class),
-                modelContextService, rejectingControl, new StartupFailureCloser(rejectingControl),
-                mock(SubExecutionLifecycle.class));
+                modelContextService, rejectingControl, rejectingCloser,
+                mock(SubExecutionLifecycle.class), new ExecutionLaunchGateway(rejectingCloser));
         org.springframework.test.util.ReflectionTestUtils.setField(rejecting, "executorService",
                 new RejectingExecutorService());
 

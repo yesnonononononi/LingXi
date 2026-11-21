@@ -6,6 +6,7 @@ import com.summit.core.runtime.loop.ExecutionControl;
 import com.summit.core.tool.ToolExecution;
 import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.session.application.service.ModelContextService;
+import com.summit.dp.workflow.application.lifecycle.ExecutionLaunchGateway;
 import com.summit.dp.workflow.application.lifecycle.StartupFailureCloser;
 import com.summit.dp.workflow.infrastructure.harness.agent.SubAgent;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
@@ -48,9 +49,11 @@ class QaAsyncDelegationSubmitterAdversarialTest {
     private final ExecutionControl executionControl = mock(ExecutionControl.class);
     private final SubExecutionLifecycle subExecutionLifecycle = mock(SubExecutionLifecycle.class);
 
+    private final StartupFailureCloser startupFailureCloser = new StartupFailureCloser(executionControl);
+
     private final AsyncDelegationSubmitter submitter = new AsyncDelegationSubmitter(subAgent, registry,
             subSessionResolver, delegationRecorder, modelContextService, executionControl,
-            new StartupFailureCloser(executionControl), subExecutionLifecycle);
+            startupFailureCloser, subExecutionLifecycle, new ExecutionLaunchGateway(startupFailureCloser));
 
     private AsyncDelegationTask task(SubSessionTarget target) {
         CallSubAgentToolArgument argument = new CallSubAgentToolArgument();

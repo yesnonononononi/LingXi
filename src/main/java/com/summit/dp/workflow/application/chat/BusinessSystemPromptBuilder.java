@@ -97,8 +97,9 @@ public class BusinessSystemPromptBuilder {
     /**
      * 成员提示词：职责与名单 → 项目记忆，全部是跨委派恒定的内容。
      *
-     * <p>刻意不带渲染语法段与委派上下文：前者是给用户的正文契约；后者每次委派都不同，而复用
-     * 子会话时框架原样保留历史里那条旧系统消息、丢弃新生成的，放进来只会让本次约束整段丢失。</p>
+     * <p>刻意不带渲染语法段与委派上下文：前者是给用户的正文契约；后者每次委派都不同，
+     * 而框架把系统消息当<b>稳定前缀</b>——复用子会话时一旦内容变了就如实替换并宣布前缀失效
+     * （{@code SYSTEM_PROMPT_REPLACED}），放进来等于每次委派都把整段前缀打穿。</p>
      */
     public String buildMemberPrompt(AgentVO agent, TeamVO team, WorkspaceSpec workspace) {
         String rolePrompt = TeamPromptComposer.memberPrompt(

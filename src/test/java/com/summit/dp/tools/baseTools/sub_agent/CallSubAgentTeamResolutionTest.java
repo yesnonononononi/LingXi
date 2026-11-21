@@ -9,6 +9,7 @@ import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.team.application.service.TeamService;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.CallSubAgentTool;
+import com.summit.dp.workflow.infrastructure.tools.sub_agent.SubAgentToolScope;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
@@ -28,10 +29,10 @@ class CallSubAgentTeamResolutionTest {
     private final AgentService agents = mock(AgentService.class);
     private final TeamService teams = mock(TeamService.class);
 
-    /** 入口编排只依赖 agentService + teamService，其余构造参数可空。 */
+    /** 入口编排只依赖 agentService + teamService + 身份解析，其余构造参数可空。 */
     private CallSubAgentTool tool() {
         return new CallSubAgentTool(new ObjectMapper(), agents, teams, null,
-                null, null, null, null, null);
+                null, null, new SubAgentToolScope(null), null, null);
     }
 
     private ToolExecution execution(Map<String, Object> attributes) {

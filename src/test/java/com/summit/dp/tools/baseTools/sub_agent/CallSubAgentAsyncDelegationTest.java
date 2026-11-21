@@ -25,6 +25,7 @@ import com.summit.dp.workflow.infrastructure.harness.agent.SubAgent;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.dp.workflow.infrastructure.policy.SkillRootResolver;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.CallSubAgentTool;
+import com.summit.dp.workflow.infrastructure.tools.sub_agent.SubAgentToolScope;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.AsyncDelegationSubmitter;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.AsyncDelegationTask;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.DelegationRecorder;
@@ -89,7 +90,7 @@ class CallSubAgentAsyncDelegationTest {
         DelegationRecorder recorder = new DelegationRecorder(chatTurnService, transcriptService, RuntimeConfigurationTestSupport.create());
 
         this.tool = new CallSubAgentTool(objectMapper, agentService, teamService, requestFactory,
-                subSessionResolver, registry, sessionRepository, asyncSubmitter,
+                subSessionResolver, registry, new SubAgentToolScope(sessionRepository), asyncSubmitter,
                 new AsyncDelegationResultRenderer(objectMapper));
     }
 

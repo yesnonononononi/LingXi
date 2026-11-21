@@ -34,6 +34,7 @@ import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.dp.workflow.infrastructure.lifecycle.SubAgentCompleteNotifier;
 import com.summit.dp.workflow.infrastructure.lifecycle.SubExecutionLifecycle;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.CallSubAgentTool;
+import com.summit.dp.workflow.infrastructure.tools.sub_agent.SubAgentToolScope;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.AsyncDelegationSubmitter;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.AsyncDelegationTask;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.SubAgentRequestFactory;
@@ -215,7 +216,7 @@ class QaIndependentDelegationLifecycleTest {
             throw new RuntimeException("pool rejected");
         }).when(submitter).submit(any());
         CallSubAgentTool failingTool = new CallSubAgentTool(objectMapper, agentService, teamService, requestFactory,
-                subSessionResolver, failingRegistry, sessionRepository, submitter, renderer);
+                subSessionResolver, failingRegistry, new SubAgentToolScope(sessionRepository), submitter, renderer);
 
         ToolExecuteResult failed = failingTool.execute(delegationExecution());
         assertFalse(failed.isSuccess(), "提交失败必须报错，不能谎报已委派");
@@ -228,7 +229,7 @@ class QaIndependentDelegationLifecycleTest {
         SessionExecutionRegistry okRegistry = new SessionExecutionRegistry();
         okRegistry.restoreExecution(ROOT_SESSION_ID, ROOT_SESSION_ID, "900");
         CallSubAgentTool okTool = new CallSubAgentTool(objectMapper, agentService, teamService, requestFactory,
-                subSessionResolver, okRegistry, sessionRepository, submitter, renderer);
+                subSessionResolver, okRegistry, new SubAgentToolScope(sessionRepository), submitter, renderer);
 
         assertTrue(okTool.execute(delegationExecution()).isSuccess());
         assertTrue(okRegistry.hasUnfinishedChildren(ROOT_SESSION_ID), "提交成功后待启动登记必须保留");

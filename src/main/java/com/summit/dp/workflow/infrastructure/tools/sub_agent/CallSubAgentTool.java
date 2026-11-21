@@ -13,7 +13,6 @@ import com.summit.core.tool.ToolExecutor;
 import com.summit.dp.agent.application.service.AgentService;
 import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.execution.ExecutionAttributes;
-import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.team.application.service.TeamService;
 import com.summit.dp.team.application.vo.TeamVO;
 import com.summit.dp.tools.application.port.ToolCatalog;
@@ -83,7 +82,7 @@ import java.util.Objects;
     concurrentPolicy = ConcurrentPolicy.ISOLATED_MUTATION,
     maxOutput = 20_000,
     timeout = 36_000L)
-public class CallSubAgentTool extends AbstractSubAgentTool implements ToolExecutor {
+public class CallSubAgentTool implements ToolExecutor {
 
     private final ObjectMapper objectMapper;
     private final AgentService agentService;
@@ -91,7 +90,8 @@ public class CallSubAgentTool extends AbstractSubAgentTool implements ToolExecut
     private final SubAgentRequestFactory requestFactory;
     private final SubSessionResolver subSessionResolver;
     private final SessionExecutionRegistry sessionExecutionRegistry;
-    private final SessionRepository sessionRepository;
+    /** 身份解析唯一实现：与窥探工具共用，两个工具看到的根会话 / 团队必须一致。 */
+    private final SubAgentToolScope toolScope;
     /** 协作式提交：子执行专用，独立于工具线程。 */
     private final AsyncDelegationSubmitter asyncDelegationSubmitter;
     /** 受理回执渲染：结构化 JSON（英文键，禁含子代理正文）。 */
@@ -120,7 +120,7 @@ public class CallSubAgentTool extends AbstractSubAgentTool implements ToolExecut
         }
 
         String workDir = resolveWorkDir(argument, toolExecution);
-        Long teamId = resolveTeamId(toolExecution);
+        Long teamId = toolScope.resolveTeamId(toolExecution);
         if (teamId == null) {
             return ToolExecuteResult.err("未确定当前协作团队，无法委派任务");
         }
@@ -158,8 +158,8 @@ public class CallSubAgentTool extends AbstractSubAgentTool implements ToolExecut
      */
     private ToolExecuteResult executeChildAsync(ToolExecution toolExecution, CallSubAgentToolArgument argument,
                                                 AgentVO agent, TeamVO team, String workDir) {
-        Long rootSessionId = resolveSessionId(toolExecution);
-        Long parentWorkspaceId = resolveParentWorkspaceId(rootSessionId);
+        Long rootSessionId = toolScope.resolveSessionId(toolExecution);
+        Long parentWorkspaceId = toolScope.resolveParentWorkspaceId(rootSessionId);
 
         SubSessionTarget target = subSessionResolver.resolve(rootSessionId, agent);
         Long numericSubSessionId = target.numericSubSessionId();
@@ -200,22 +200,16 @@ public class CallSubAgentTool extends AbstractSubAgentTool implements ToolExecut
         return null;
     }
 
-    @Override
-    public ToolExecuteResult validateMembership(Long agentId, TeamVO team) {
+    /** 委派不能发给自己：团队名单里包含自己，所以成员资格之外还要单独挡一次。 */
+    private ToolExecuteResult validateMembership(Long agentId, TeamVO team) {
         if (Objects.equals(agentId, team.getCommanderAgentId())) {
             return ToolExecuteResult.err("不能委派任务给自己");
         }
-        return super.validateMembership(agentId, team);
+        return toolScope.validateMembership(agentId, team);
     }
 
     private static String resolveWorkDir(CallSubAgentToolArgument argument, ToolExecution toolExecution) {
         String workDir = argument.getWorkDir();
         return workDir == null || workDir.isBlank() ? toolExecution.getWorkspace().workDir() : workDir;
-    }
-
-
-    @Override
-    public SessionRepository sessionRepository() {
-        return this.sessionRepository;
     }
 }

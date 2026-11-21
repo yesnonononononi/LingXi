@@ -58,37 +58,39 @@ import java.util.Optional;
     concurrentPolicy = ConcurrentPolicy.READ_ONLY,
     maxOutput = 2_000,
     timeout = 10L)
-public class PeekTeammateStateTool extends AbstractSubAgentTool implements ToolExecutor {
+public class PeekTeammateStateTool implements ToolExecutor {
 
     private final ObjectMapper objectMapper;
     private final SessionService sessionService;
     private final SessionRepository sessionRepository;
     private final TeamService teamService;
+    /** 身份解析唯一实现：与委派工具共用，两个工具看到的根会话 / 团队必须一致。 */
+    private final SubAgentToolScope toolScope;
 
     @Override
     public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {
         // 固定给指挥者：子执行同样带 TEAM_ID，光靠工具名单拦截挡不住配置绕过，执行层再挡一次。
         if (isSubExecution(toolExecution)) {
-            return err("只有指挥者可以查看队员状态，队员之间互不可见");
+            return ToolExecuteResult.err("只有指挥者可以查看队员状态，队员之间互不可见");
         }
 
         Long agentId = parseAgentId(toolExecution.getArgs());
         if (agentId == null) {
-            return err("查看队员状态需要 agentId 参数（数字形式）");
+            return ToolExecuteResult.err("查看队员状态需要 agentId 参数（数字形式）");
         }
 
-        Long teamId = resolveTeamId(toolExecution);
+        Long teamId = toolScope.resolveTeamId(toolExecution);
         if (teamId == null) {
-            return err("当前会话不属于任何团队，无法查看队员状态");
+            return ToolExecuteResult.err("当前会话不属于任何团队，无法查看队员状态");
         }
-        Long rootSessionId = resolveRootSessionId(toolExecution);
+        Long rootSessionId = toolScope.resolveRootSessionId(toolExecution);
         if (rootSessionId == null) {
-            return err("未确定当前会话，无法查看队员状态");
+            return ToolExecuteResult.err("未确定当前会话，无法查看队员状态");
         }
 
         try {
             TeamVO team = teamService.findById(teamId).getData();
-            ToolExecuteResult membershipError = validateMembership(agentId, team);
+            ToolExecuteResult membershipError = toolScope.validateMembership(agentId, team);
             if (membershipError != null) {
                 return membershipError;
             }
@@ -96,11 +98,11 @@ public class PeekTeammateStateTool extends AbstractSubAgentTool implements ToolE
 
             Optional<Session> subSession = sessionRepository.findByRootAndAgent(rootSessionId, agentId);
             if (subSession.isEmpty()) {
-                return success("队员 " + agentName + " 尚未被唤醒：本会话内没有它的子会话");
+                return ToolExecuteResult.success("队员 " + agentName + " 尚未被唤醒：本会话内没有它的子会话");
             }
             SessionVO vo = sessionService.findById(subSession.get().getId()).getData();
 
-            return success(String.format("""
+            return ToolExecuteResult.success(String.format("""
                     队员: %s \n
                     当前状态: %s \n
                     最近状态: %s \n
@@ -109,7 +111,7 @@ public class PeekTeammateStateTool extends AbstractSubAgentTool implements ToolE
 
         } catch (ClientException e) {
             // 服务层查不到是抛 ClientException（不是返回 null），这里翻译成工具回执文案。
-            return err(e.getMessage());
+            return ToolExecuteResult.err(e.getMessage());
         }
     }
 
@@ -145,10 +147,4 @@ public class PeekTeammateStateTool extends AbstractSubAgentTool implements ToolE
         }
         return "agent " + agentId;
     }
-
-    @Override
-    public SessionRepository sessionRepository() {
-        return sessionRepository;
-    }
-
 }

@@ -48,25 +48,6 @@ public class AsyncDelegationSubmitter {
     private final ExecutionLaunchGateway executionLaunchGateway;
     private final ExecutorService executorService = Executors.newVirtualThreadPerTaskExecutor();
 
-    /**
-     * 手工构造重载：启动入口用同一个收口口径现装。
-     *
-     * <p>生产的唯一构造器是下面那个（Spring 注入共享实例）；这个重载只为直接 {@code new} 的用例
-     * 保留原来的参数个数。</p>
-     */
-    public AsyncDelegationSubmitter(SubAgent subAgent,
-                                    SessionExecutionRegistry sessionExecutionRegistry,
-                                    SubSessionResolver subSessionResolver,
-                                    DelegationRecorder delegationRecorder,
-                                    ModelContextService modelContextService,
-                                    ExecutionControl executionControl,
-                                    StartupFailureCloser startupFailureCloser,
-                                    SubExecutionLifecycle subExecutionLifecycle) {
-        this(subAgent, sessionExecutionRegistry, subSessionResolver, delegationRecorder, modelContextService,
-                executionControl, startupFailureCloser, subExecutionLifecycle,
-                new ExecutionLaunchGateway(startupFailureCloser));
-    }
-
     /** 生产构造器：由容器注入共享的启动入口。 */
     @Autowired
     public AsyncDelegationSubmitter(SubAgent subAgent,

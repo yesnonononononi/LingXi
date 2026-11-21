@@ -141,8 +141,9 @@ public class SubAgentRequestFactory {
      * 因此复用必须在这里把历史显式交出去；否则子 Agent 会「接着聊」却看不到之前聊过什么。</p>
      *
      * <p><b>历史原样保留，一个字节都不改</b>：复用要的是前缀缓存命中和 thinking 块的签名绑定，
-     * 两者都以「历史前缀与上次完全一致」为前提。开头的系统消息也在缓存前缀里，剥掉或替换它，
-     * 后面每一轮都要重新计费并可能让签名失配。本次任务作为新的一条用户消息追加在末尾即可。</p>
+     * 两者都以「历史前缀与上次完全一致」为前提。框架确实会在内容变化时替换开头的系统消息
+     * （{@code SYSTEM_PROMPT_REPLACED}），但那条路是一次真实的前缀失效 —— 不该由「本次任务」
+     * 这种每轮都变的文本去触发。本次任务作为新的一条用户消息追加在末尾即可。</p>
      */
     private static List<Message> buildContext(List<Message> priorMessages, String task, String callerPrompt) {
         UserMessageEntity current = UserMessageEntity.from(renderTask(task, callerPrompt));
@@ -157,8 +158,9 @@ public class SubAgentRequestFactory {
     /**
      * 尾条用户消息正文：任务 + 主理人给的任务上下文与约束。
      *
-     * <p>上下文必须走这里而不是系统提示词：复用时框架保留历史里那条旧系统消息、丢弃新生成的，
-     * 塞进系统提示词等于每次委派的约束都石沉大海。放在用户消息里还会被常规压缩保留。</p>
+     * <p>上下文必须走这里而不是系统提示词：框架只在系统消息变化时如实替换并宣布前缀失效，
+     * 而这里是每轮都变的文本 —— 塞进系统提示词等于每次委派都把整段缓存前缀作废。
+     * 放在用户消息里还会被常规压缩保留。</p>
      */
     private static String renderTask(String task, String callerPrompt) {
         String context = Objects.toString(callerPrompt, "").strip();

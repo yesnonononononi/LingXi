@@ -24,6 +24,7 @@ import com.summit.dp.workflow.application.chat.BusinessSystemPromptBuilder;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.dp.workflow.infrastructure.policy.SkillRootResolver;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.CallSubAgentTool;
+import com.summit.dp.workflow.infrastructure.tools.sub_agent.SubAgentToolScope;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.AsyncDelegationSubmitter;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.AsyncDelegationTask;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.SubAgentRequestFactory;
@@ -86,7 +87,7 @@ class CallSubAgentSessionReuseTest {
         SubAgentRequestFactory requestFactory = new SubAgentRequestFactory(workspaceService, modelService,
                 settingsProvider, mock(WorkspaceConverter.class), new SkillRootResolver(""), new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of());
         this.tool = new CallSubAgentTool(new ObjectMapper(), agentService, teamService, requestFactory,
-                subSessionResolver, registry, sessionRepository, asyncSubmitter,
+                subSessionResolver, registry, new SubAgentToolScope(sessionRepository), asyncSubmitter,
                 new AsyncDelegationResultRenderer(new ObjectMapper()));
     }
 
