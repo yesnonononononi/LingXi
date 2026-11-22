@@ -4,7 +4,7 @@ import {resolve} from 'node:path';
 import {afterEach, beforeEach, test} from 'node:test';
 import {initInstalledPlugins, resetInstalledPluginsForTest} from '../src/plugins/installedPlugins';
 import {resetPluginHost, togglePlugin, usePluginHost} from '../src/plugins/pluginHost';
-import {globalSlotRegistry} from '../src/extensions';
+import {globalSlotRegistry, globalThemeService} from '../src/extensions';
 import type {ElectronHostFsAPI, ElectronPluginsAPI, InstalledPluginManifest} from '../src/utils/platform';
 
 const PLUGIN_DIR = resolve(process.cwd(), '../plugins/wallpaper-engine');
@@ -170,8 +170,37 @@ test('Steam 壁纸工坊插件通过通用 hostFs 能力注册设置 Tab、挂�
   );
   assert.equal(styleNodes.length, 1);
 
+  // 切换到插件内部的「字体颜色」Tab 并应用自定义颜色，不改宿主源码即可覆盖字体令牌
+  const tabComp = host.settingsTabs[0]?.component as unknown as {
+    setup?: () => () => { children?: unknown[] };
+  };
+  const renderTab = tabComp?.setup?.();
+  assert.ok(renderTab);
+
+  const collectNodes = (node: unknown, out: Array<{ props?: Record<string, unknown> }> = []) => {
+    if (!node || typeof node !== 'object') return out;
+    if (Array.isArray(node)) {
+      for (const item of node) collectNodes(item, out);
+      return out;
+    }
+    const vnode = node as { props?: Record<string, unknown>; children?: unknown };
+    out.push(vnode);
+    if (vnode.children) collectNodes(vnode.children, out);
+    return out;
+  };
+
+  const fontTabBtn = collectNodes(renderTab()).find(n => n.props?.['data-we-subtab'] === 'font');
+  assert.ok(fontTabBtn);
+  (fontTabBtn.props?.onClick as () => void)();
+
+  const primaryPicker = collectNodes(renderTab()).find(n => n.props?.['data-we-color'] === 'primary');
+  assert.ok(primaryPicker);
+  (primaryPicker.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '#ff6699' } });
+  assert.equal(globalThemeService.getSnapshot().overrides['text-primary'], '#ff6699');
+
   await togglePlugin('wallpaper-engine');
   assert.equal(host.settingsTabs.length, 0);
   assert.equal(globalSlotRegistry.listEntries('app.background.surface').length, 0);
+  assert.equal(globalThemeService.getSnapshot().overrides['text-primary'], undefined);
   assert.equal(styleNodes.length, 0);
 });

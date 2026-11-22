@@ -8,7 +8,20 @@ const DEFAULT_CONFIG = {
   shade: 42,
   fit: 'cover',
   muted: true,
+  fontColorEnabled: false,
+  fontPrimaryColor: '#ffffff',
+  fontSecondaryColor: '#cbd5e1',
 };
+
+const FONT_COLOR_PRESETS = [
+  { id: 'snow', label: '雪白高对比', primary: '#ffffff', secondary: '#e2e8f0' },
+  { id: 'glacier', label: '冰川青', primary: '#e0f2fe', secondary: '#7dd3fc' },
+  { id: 'amber', label: '暖琥珀', primary: '#fef3c7', secondary: '#fcd34d' },
+  { id: 'sakura', label: '樱花粉', primary: '#fce7f3', secondary: '#f9a8d4' },
+  { id: 'ink', label: '墨黑高对比', primary: '#0f172a', secondary: '#334155' },
+];
+
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 const MEDIA_EXT_KIND = {
   '.mp4': 'video',
@@ -40,7 +53,28 @@ function normalizeConfig(raw) {
   next.shade = Math.min(85, Math.max(0, Number(next.shade) || 0));
   next.fit = next.fit === 'contain' ? 'contain' : 'cover';
   next.muted = next.muted !== false;
+  next.fontColorEnabled = Boolean(next.fontColorEnabled);
+  next.fontPrimaryColor = HEX_COLOR_RE.test(next.fontPrimaryColor) ? next.fontPrimaryColor : DEFAULT_CONFIG.fontPrimaryColor;
+  next.fontSecondaryColor = HEX_COLOR_RE.test(next.fontSecondaryColor) ? next.fontSecondaryColor : DEFAULT_CONFIG.fontSecondaryColor;
   return next;
+}
+
+function buildFontTokenOverrides(cfg) {
+  const primary = cfg.fontPrimaryColor;
+  const secondary = cfg.fontSecondaryColor;
+  const soft = `color-mix(in srgb, ${primary} 88%, ${secondary})`;
+  const tertiary = `color-mix(in srgb, ${secondary} 86%, transparent)`;
+  const muted = `color-mix(in srgb, ${secondary} 72%, transparent)`;
+  const faint = `color-mix(in srgb, ${secondary} 56%, transparent)`;
+  return {
+    'text-primary': { dark: primary, light: primary },
+    'text-primary-soft': { dark: soft, light: soft },
+    'text-secondary': { dark: secondary, light: secondary },
+    'text-tertiary': { dark: tertiary, light: tertiary },
+    'text-muted': { dark: muted, light: muted },
+    'text-faint': { dark: faint, light: faint },
+    'field-placeholder': { dark: muted, light: muted },
+  };
 }
 
 function mountOwnStyles(cssText) {
@@ -145,6 +179,7 @@ export function activate(ctx) {
   const getHostFs = () => globalThis.LingXi?.hostFs ?? null;
 
   const config = ref(normalizeConfig(ctx.storage.get('config', DEFAULT_CONFIG)));
+  const activeSubTab = ref('wallpapers');
   const activeGrantId = ref('');
   const workshopDir = ref('');
   const workshopItems = ref([]);
@@ -158,23 +193,18 @@ export function activate(ctx) {
     ctx.storage.set('config', next);
   };
 
-  /** 扫描单个壁纸集合目录（如 431960 或 projects/defaultprojects）。 */
-  const scanCollectionDir = async (hostFs, grantId, baseRelPath = '') => {
-    const dirRes = await hostFs.readDir({
-      pluginId: PLUGIN_ID,
-      grantId,
-      ...(baseRelPath ? { relPath: baseRelPath } : {}),
-    });
+  /** 在插件侧解析 Wallpaper Engine 431960 工坊目录结构（不污染宿主）。 */
+  const scanWorkshopViaHostFs = async (hostFs, grantId) => {
+    const dirRes = await hostFs.readDir({ pluginId: PLUGIN_ID, grantId });
     if (!dirRes.ok || !Array.isArray(dirRes.entries)) return [];
     const scanned = [];
     for (const entry of dirRes.entries) {
       if (!entry.isDirectory) continue;
-      const itemRelPrefix = baseRelPath ? `${baseRelPath}/${entry.name}` : entry.name;
       try {
         const textRes = await hostFs.readText({
           pluginId: PLUGIN_ID,
           grantId,
-          relPath: `${itemRelPrefix}/project.json`,
+          relPath: `${entry.name}/project.json`,
         });
         if (!textRes.ok || !textRes.content) continue;
         const project = JSON.parse(textRes.content);
@@ -184,37 +214,22 @@ export function activate(ctx) {
         const rawPreview = typeof project.preview === 'string' ? project.preview.replace(/\\/g, '/') : '';
         const hasPreview = Boolean(rawPreview && PREVIEW_EXTS.has(extname(rawPreview)));
         scanned.push({
-          id: `${baseRelPath ? `${baseRelPath.replace(/\//g, '_')}_` : ''}${entry.name}`,
+          id: entry.name,
           title: typeof project.title === 'string' && project.title.trim() ? project.title.trim() : entry.name,
           type: typeof project.type === 'string' ? project.type.toLowerCase() : 'unknown',
-          file: kind ? `${itemRelPrefix}/${rawFile}` : null,
+          file: kind ? `${entry.name}/${rawFile}` : null,
           kind,
           playable: kind !== null,
           previewUrl: hasPreview
-            ? `lx-media://grant/${encodeURIComponent(PLUGIN_ID)}/${encodeURIComponent(grantId)}/${itemRelPrefix.split('/').map(encodeURIComponent).join('/')}/${rawPreview}`
+            ? `lx-media://grant/${encodeURIComponent(PLUGIN_ID)}/${encodeURIComponent(grantId)}/${encodeURIComponent(entry.name)}/${rawPreview}`
             : null,
         });
       } catch {
         // 跳过缺少或损坏的 project.json
       }
     }
+    scanned.sort((a, b) => Number(b.playable) - Number(a.playable) || a.title.localeCompare(b.title));
     return scanned;
-  };
-
-  /** 在插件侧解析工坊目录（431960）或 Wallpaper Engine 本体目录（projects/defaultprojects、myprojects）。 */
-  const scanWorkshopViaHostFs = async (hostFs, grantId) => {
-    const directItems = await scanCollectionDir(hostFs, grantId);
-    if (directItems.length > 0) {
-      directItems.sort((a, b) => Number(b.playable) - Number(a.playable) || a.title.localeCompare(b.title));
-      return directItems;
-    }
-    const [defaultItems, myItems] = await Promise.all([
-      scanCollectionDir(hostFs, grantId, 'projects/defaultprojects'),
-      scanCollectionDir(hostFs, grantId, 'projects/myprojects'),
-    ]);
-    const combined = [...defaultItems, ...myItems];
-    combined.sort((a, b) => Number(b.playable) - Number(a.playable) || a.title.localeCompare(b.title));
-    return combined;
   };
 
   const refreshLists = async () => {
@@ -374,7 +389,127 @@ export function activate(ctx) {
 
       return () => {
         const cfg = config.value;
+        const tabBar = h('div', { style: 'display:flex;gap:8px;border-bottom:1px solid var(--lx-border-subtle);padding-bottom:10px' }, [
+          h(
+            'button',
+            {
+              type: 'button',
+              'data-we-subtab': 'wallpapers',
+              class: activeSubTab.value === 'wallpapers' ? 'lx-we-btn lx-we-btn--primary' : 'lx-we-btn',
+              onClick: () => { activeSubTab.value = 'wallpapers'; },
+            },
+            '壁纸库',
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              'data-we-subtab': 'font',
+              class: activeSubTab.value === 'font' ? 'lx-we-btn lx-we-btn--primary' : 'lx-we-btn',
+              onClick: () => { activeSubTab.value = 'font'; },
+            },
+            '字体颜色',
+          ),
+        ]);
+
+        if (activeSubTab.value === 'font') {
+          return h('div', { class: 'lx-we-panel' }, [
+            tabBar,
+            h('div', { class: 'lx-we-card' }, [
+              h('div', { class: 'lx-we-toolbar' }, [
+                h('div', null, [
+                  h('div', { style: 'font-size:14px;font-weight:700;color:var(--lx-primary)' }, '全局字体颜色覆盖'),
+                  h('div', { style: 'font-size:12px;color:var(--lx-tertiary);margin-top:2px' }, '搭配深浅壁纸自定义正文与辅助文字颜色，停用插件即自动还原。'),
+                ]),
+                h('div', { style: 'display:flex;gap:8px' }, [
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      'data-we-font-toggle': '1',
+                      class: cfg.fontColorEnabled ? 'lx-we-btn lx-we-btn--primary' : 'lx-we-btn',
+                      onClick: () => updateConfig({ fontColorEnabled: !cfg.fontColorEnabled }),
+                    },
+                    cfg.fontColorEnabled ? '已启用覆盖' : '未启用',
+                  ),
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      class: 'lx-we-btn',
+                      onClick: () => updateConfig({
+                        fontColorEnabled: false,
+                        fontPrimaryColor: DEFAULT_CONFIG.fontPrimaryColor,
+                        fontSecondaryColor: DEFAULT_CONFIG.fontSecondaryColor,
+                      }),
+                    },
+                    '恢复默认',
+                  ),
+                ]),
+              ]),
+            ]),
+            h('div', { class: 'lx-we-card', style: 'display:flex;flex-direction:column;gap:12px' }, [
+              h('div', { style: 'font-size:13px;font-weight:600;color:var(--lx-primary)' }, '快捷预设'),
+              h(
+                'div',
+                { style: 'display:flex;flex-wrap:wrap;gap:8px' },
+                FONT_COLOR_PRESETS.map((preset) =>
+                  h(
+                    'button',
+                    {
+                      key: preset.id,
+                      type: 'button',
+                      'data-we-font-preset': preset.id,
+                      class:
+                        cfg.fontColorEnabled &&
+                        cfg.fontPrimaryColor.toLowerCase() === preset.primary &&
+                        cfg.fontSecondaryColor.toLowerCase() === preset.secondary
+                          ? 'lx-we-btn lx-we-btn--primary'
+                          : 'lx-we-btn',
+                      style: 'display:inline-flex;align-items:center;gap:6px',
+                      onClick: () => updateConfig({
+                        fontColorEnabled: true,
+                        fontPrimaryColor: preset.primary,
+                        fontSecondaryColor: preset.secondary,
+                      }),
+                    },
+                    [
+                      h('span', {
+                        style: `width:10px;height:10px;border-radius:9999px;background:${preset.primary};border:1px solid var(--lx-border-strong)`,
+                      }),
+                      preset.label,
+                    ],
+                  ),
+                ),
+              ),
+              h('div', { style: 'display:flex;flex-wrap:wrap;gap:20px;align-items:center;margin-top:4px' }, [
+                h('label', { style: 'display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--lx-secondary)' }, [
+                  h('span', null, '主文字颜色'),
+                  h('input', {
+                    type: 'color',
+                    'data-we-color': 'primary',
+                    value: cfg.fontPrimaryColor,
+                    onInput: (e) => updateConfig({ fontColorEnabled: true, fontPrimaryColor: e.target.value }),
+                  }),
+                  h('span', { style: 'font-family:monospace' }, cfg.fontPrimaryColor),
+                ]),
+                h('label', { style: 'display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--lx-secondary)' }, [
+                  h('span', null, '次级/占位文字'),
+                  h('input', {
+                    type: 'color',
+                    'data-we-color': 'secondary',
+                    value: cfg.fontSecondaryColor,
+                    onInput: (e) => updateConfig({ fontColorEnabled: true, fontSecondaryColor: e.target.value }),
+                  }),
+                  h('span', { style: 'font-family:monospace' }, cfg.fontSecondaryColor),
+                ]),
+              ]),
+            ]),
+          ]);
+        }
+
         return h('div', { class: 'lx-we-panel' }, [
+          tabBar,
           h('div', { class: 'lx-we-card' }, [
             h('div', { class: 'lx-we-toolbar' }, [
               h('div', null, [
@@ -384,7 +519,7 @@ export function activate(ctx) {
                   { style: 'font-size:12px;color:var(--lx-tertiary);margin-top:2px' },
                   workshopDir.value
                     ? `已授权目录：${workshopDir.value}`
-                    : '请选择工坊目录（...\\steamapps\\workshop\\content\\431960）或本体目录（...\\common\\wallpaper_engine）',
+                    : '请选择 Steam 库下的 steamapps/workshop/content/431960 目录',
                 ),
               ]),
               h('div', { style: 'display:flex;gap:8px' }, [
@@ -500,8 +635,9 @@ export function activate(ctx) {
 
   const disposeCss = mountOwnStyles(OWN_CSS);
   let disposeSurface = null;
+  let disposeFontTokens = null;
 
-  const syncSurface = (next) => {
+  const syncContributions = (next) => {
     const shouldMount = Boolean(next.enabled && next.activeMediaUrl);
     if (shouldMount && !disposeSurface) {
       disposeSurface = ctx.slots.contribute('app.background.surface', {
@@ -512,9 +648,14 @@ export function activate(ctx) {
       disposeSurface();
       disposeSurface = null;
     }
+
+    disposeFontTokens?.();
+    disposeFontTokens = next.fontColorEnabled
+      ? ctx.theme.overrideTokens(buildFontTokenOverrides(next), 'font-colors')
+      : null;
   };
 
-  const stopWatch = watch(config, syncSurface, { immediate: true, flush: 'sync' });
+  const stopWatch = watch(config, syncContributions, { immediate: true, flush: 'sync' });
   const disposeTab = ctx.slots.contribute('settings.section', {
     key: 'steam-wallpaper',
     label: 'Steam 壁纸',
@@ -526,6 +667,7 @@ export function activate(ctx) {
   return () => {
     stopWatch();
     disposeTab();
+    disposeFontTokens?.();
     disposeSurface?.();
     disposeCss();
   };
