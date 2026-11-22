@@ -10,6 +10,7 @@ import com.summit.core.tool.*;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
 import com.summit.dp.workflow.infrastructure.tools.arguments.WriteFileRequest;
 import com.summit.dp.workflow.infrastructure.tools.file.FileEditRecorder;
 import com.summit.dp.workflow.infrastructure.tools.file.FileEditReport;
@@ -62,7 +63,7 @@ public class WriteFileToolExecutor implements ToolExecutor {
     public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {
         String args = toolExecution.getArgs();
         try {
-            WriteFileRequest request = objectMapper.readValue(args, WriteFileRequest.class);
+            WriteFileRequest request = ToolArgumentReader.read(args, WriteFileRequest.class);
             throwIf(request == null, "写入文件参数不能为空");
             throwIf(request.getPath() == null || request.getPath().isBlank(), "写入文件路径不能为空");
             throwIf(request.getType() == null || request.getType().isBlank(), "文件写入类型不能为空");

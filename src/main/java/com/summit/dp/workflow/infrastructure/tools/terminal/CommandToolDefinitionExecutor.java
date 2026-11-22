@@ -1,6 +1,5 @@
 package com.summit.dp.workflow.infrastructure.tools.terminal;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.anno.Tool;
 import com.summit.core.anno.type.*;
@@ -18,6 +17,8 @@ import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.infrastructure.harness.ExecutionIdentity;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ExecuteCommandRequest;
+import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentException;
+import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
 import com.summit.dp.workflow.infrastructure.tools.config.properties.CommandToolProperties;
 import com.summit.dp.workflow.infrastructure.tools.terminal.backend.BackendProcesser;
 import lombok.Getter;
@@ -47,15 +48,15 @@ import java.util.concurrent.TimeUnit;
         If parsing or path syntax fails, first check shell on the failing call before changing paths or embedded JavaScript.
         PowerShell example:
         ```json
-        {"shell":"pwsh","command":"Set-Location -LiteralPath 'D:/repo'; node -e \\"console.log(process.cwd())\\"","intention":"Inspect the repository working directory"}
+        {"shell":"pwsh","command":"Set-Location -LiteralPath 'D:/repo'; node -e \\"console.log(process.cwd())\\"","description":"Inspect the repository working directory"}
         ```
         CMD example:
         ```json
-        {"shell":"cmd","command":"cd /d \\"D:/repo\\" && node -e \\"console.log(process.cwd())\\"","intention":"Inspect the repository working directory"}
+        {"shell":"cmd","command":"cd /d \\"D:/repo\\" && node -e \\"console.log(process.cwd())\\"","description":"Inspect the repository working directory"}
         ```
         The command is handed as-is to the chosen shell inside the same sandbox under the same approvals, timeout, cancellation and permission limits. An unsupported, missing or denied shell fails explicitly; it is never replaced by another shell. Output is decoded as UTF-8 and may be truncated according to the configured maximum.
         Set background=true to return a persisted taskId immediately. Nothing is pushed to you when such a task ends; inspect, wait for or stop it with manage_command, and tell the user it is still running when you do not need the result.
-        Always state in intention what the command is for; it is displayed to the user in the UI, so make it specific and human-readable.
+        Always fill description with one short sentence saying why this command is needed: it is displayed to the user next to the command, so make it specific and human-readable instead of repeating the command text.
         """,
     parameters = @ObjectValue(
         properties = {
@@ -66,15 +67,15 @@ import java.util.concurrent.TimeUnit;
                 type = ValueType.STRING,
                 description = "Explicitly set shell on every call; it is not remembered between calls, including calls in the same batch. Choose pwsh or powershell for PowerShell syntax, cmd for CMD, or bash/sh for POSIX scripts on Linux. Omission uses the workspace default (cmd on Windows, bash on Linux), not the previously selected shell. Unsupported, missing or denied shells fail without fallback.",
                 stringValue = @StringValue(enums = {"cmd", "pwsh", "powershell", "bash", "sh", "zsh"}))),
-            @ToolProperty(key = "intention", value = @Value(
+            @ToolProperty(key = "description", value = @Value(
                 type = ValueType.STRING,
-                description = "One short sentence stating what this command is intended to achieve. It is shown to the user in the UI next to the command, so make it specific and human-readable.")),
+                description = "One short sentence saying why this command is needed and what it is expected to show. It is shown to the user in the UI next to the command, so make it specific and understandable without reading the command itself.")),
             @ToolProperty(key = "background", value = @Value(
                 type = ValueType.BOOLEAN,
                 description = "Return a taskId immediately while the command runs in the background. The result is never delivered to you automatically: when your answer depends on it, wait with manage_command read; otherwise say it keeps running. The configured background timeout and the same output limit apply.",
                 booleanValue = @BooleanValue(defaultValue = OptionalBoolean.FALSE)))
         },
-        required = {"command", "intention"}),
+        required = {"command", "description"}),
     concurrentPolicy = ConcurrentPolicy.SERIAL_MUTATION,
     maxOutput = 5_000,
     timeout = 240L)
@@ -97,7 +98,7 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
             request = resolveArgs(toolExecution);
 
             if (request.getCommand() == null || request.getCommand().isBlank())
-                return ToolExecuteResult.err("instruction is empty", ToolResultType.NORMAL, buildMetadata(request));
+                return ToolExecuteResult.err("command 不能为空", ToolResultType.NORMAL, buildMetadata(request));
 
             Workspace workspace = toolExecution.getWorkspace();
             ShellType shellType;
@@ -123,7 +124,7 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
                 throwIf(turnId == null, "后台任务缺少所属轮次");
                 Long executionId = ExecutionIdentity.numericOrNull(toolExecution.getExecutionId());
                 throwIf(executionId == null || executionId <= 0, "后台任务缺少有效执行标识");
-                Long taskId = background.submit(request.getCommand(), request.getIntention(), sessionId, turnId,
+                Long taskId = background.submit(request.getCommand(), request.getDescription(), sessionId, turnId,
                         executionId, shellType, workspace, properties.getBackgroundTimeout().toSeconds(), toolExecution.getToolDefinition().maxOutput());
                 return ToolExecuteResult.success(objectMapper.writeValueAsString(Map.of("taskId", taskId.toString(),
                         "message", "后台任务已登记；结果不会自动通知，需要时用 manage_command 查询结果或停止任务")), ToolResultType.NORMAL, buildMetadata(request));
@@ -137,6 +138,9 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
             Thread.currentThread().interrupt();
             return ToolExecuteResult.err("command interrupted before it completed",
                     ToolResultType.NORMAL, buildMetadata(request));
+        } catch (ToolArgumentException e) {
+            // 参数不合 schema：回一句能自愈的中文，不把 Java 堆栈丢给模型。
+            return ToolExecuteResult.err(e.getMessage(), ToolResultType.NORMAL, buildMetadata(request));
         } catch (Exception e) {
             return ToolExecuteResult.err("tool execute failed : " + e);
         }
@@ -191,15 +195,14 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
      * 供监听器与前端结构化读取；模型未填时省略键，不放 null 值。
      */
     private Map<String, Object> buildMetadata(ExecuteCommandRequest request) {
-        if (request == null || request.getIntention() == null || request.getIntention().isBlank()) {
+        if (request == null || request.getDescription() == null || request.getDescription().isBlank()) {
             return Map.of();
         }
-        return Map.of(ExecuteCommandRequest.INTENTION, request.getIntention());
+        return Map.of(ExecuteCommandRequest.META_INTENTION, request.getDescription());
     }
 
-    private ExecuteCommandRequest resolveArgs(ToolExecution toolExecution) throws JsonProcessingException {
-        String args = toolExecution.getArgs();
-        return objectMapper.readValue(args, ExecuteCommandRequest.class);
+    private ExecuteCommandRequest resolveArgs(ToolExecution toolExecution) {
+        return ToolArgumentReader.read(toolExecution.getArgs(), ExecuteCommandRequest.class);
     }
 
     private void throwIf(boolean condition, String err) { if (condition) throw new ClientException(err); }

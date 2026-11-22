@@ -149,7 +149,7 @@ class SubAgentRequestFactoryTest {
         AgentRequest child = build(member, buildTeam(member), parent);
         ObjectMapper json = new ObjectMapper();
         CommandApprovalRegistrar approvals = mock(CommandApprovalRegistrar.class);
-        ToolExecutionPolicy policy = new CommandPolicyConfig().commandApprovalPolicy(json, approvals);
+        ToolExecutionPolicy policy = new CommandPolicyConfig().commandApprovalPolicy(approvals);
         Workspace workspace = mock(Workspace.class);
         when(workspace.runtimeEnvironment()).thenReturn(RuntimeEnvironment.builder()
                 .osType(OsType.WINDOWS).shellType(ShellType.CMD).build());

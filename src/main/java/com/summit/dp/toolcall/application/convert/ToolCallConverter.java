@@ -37,6 +37,15 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class ToolCallConverter {
 
+    /**
+     * 模型参数里「本次命令/改动意图」的键，按优先级排列。
+     *
+     * <p>正式键是 {@code description}（模型先验强、不会写成 intent）；
+     * 其余键只为兼容历史会话与个别模型的同义写法。载荷顶层仍写 {@link ToolCallKeys#INTENTION}，
+     * 前端卡片读的是它，与模型参数键解耦。</p>
+     */
+    private static final List<String> INTENTION_ARG_KEYS = List.of("description", "intention", "intent", "purpose");
+
     private final ObjectMapper objectMapper;
 
     @Autowired
@@ -249,7 +258,8 @@ public class ToolCallConverter {
 
     /**
      * {@code content.kind=COMMAND}：{@code {kind,command,workDir,shell,workspaceId,intention?,args}}。
-     * {@code intention} 从模型 args 提取（缺失/非法时省略键），供审批卡直接展示，前端无需二次解析 args。
+     * {@code intention} 从模型参数 {@code description} 提取（兼容历史键名；缺失/非法时省略键），
+     * 供审批卡直接展示，前端无需二次解析 args。
      */
     public String commandContent(String command, String workDir, String shell, String workspaceId, String args) {
         ObjectNode node = objectMapper.createObjectNode();
@@ -299,14 +309,21 @@ public class ToolCallConverter {
         return node.toString();
     }
 
-    /** 从模型 args JSON 提取 {@code intention}；args 缺失 / 非法 / 无该字段一律返回 {@code null}。 */
+    /** 从模型 args JSON 提取意图；args 缺失 / 非法 / 无该字段一律返回 {@code null}。
+     *  键名先认模型参数键 {@code description}，再兼容历史会话与别名 {@code intention} / {@code intent}。 */
     private String resolveIntention(String argsJson) {
         if (argsJson == null || argsJson.isBlank()) {
             return null;
         }
         try {
-            JsonNode intention = objectMapper.readTree(argsJson).get(ToolCallKeys.INTENTION);
-            return intention == null || intention.isNull() ? null : intention.asText();
+            JsonNode args = objectMapper.readTree(argsJson);
+            for (String key : INTENTION_ARG_KEYS) {
+                JsonNode value = args.get(key);
+                if (value != null && !value.isNull()) {
+                    return value.asText();
+                }
+            }
+            return null;
         } catch (Exception e) {
             return null;
         }

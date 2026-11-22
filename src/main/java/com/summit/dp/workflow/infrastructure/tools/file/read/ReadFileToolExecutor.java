@@ -14,6 +14,7 @@ import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ReadFileRequest;
+import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Component;
@@ -70,7 +71,7 @@ public class ReadFileToolExecutor implements ToolExecutor {
     @Override
     public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {
         try {
-            ReadFileRequest request = objectMapper.readValue(toolExecution.getArgs(), ReadFileRequest.class);
+            ReadFileRequest request = ToolArgumentReader.read(toolExecution.getArgs(), ReadFileRequest.class);
             throwIf(request == null, "读取文件参数不能为空");
             throwIf(request.getPath() == null || request.getPath().isBlank(), "读取文件路径不能为空");
             int start = Objects.requireNonNullElse(request.getStartLine(), 1);

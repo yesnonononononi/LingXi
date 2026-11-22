@@ -150,13 +150,13 @@ class CommandToolDefinitionExecutorTest {
         ToolExecuteResult result = executor.execute(execution("rm -rf /", "清空根目录", workspace));
 
         assertTrue(result.isSuccess(), result.getToolOutput());
-        assertEquals("清空根目录", result.getToolMetaData().get(ExecuteCommandRequest.INTENTION));
+        assertEquals("清空根目录", result.getToolMetaData().get(ExecuteCommandRequest.META_INTENTION));
         verify(workspace.bridge().commands()).execute(eq("rm -rf /"), eq(ShellType.BASH), eq("."),
                 eq(StandardCharsets.UTF_8), eq(240L), eq(TimeUnit.SECONDS), eq(100L));
     }
 
     @Test
-    void blankCommandWithoutIntentionOmitsTheKey() {
+    void blankCommandWithoutDescriptionOmitsTheKey() {
         ToolExecuteResult result = executor.execute(execution("  ", null));
 
         assertFalse(result.isSuccess());
@@ -184,8 +184,8 @@ class CommandToolDefinitionExecutorTest {
         assertEquals("command interrupted before it completed", result.getToolOutput());
     }
 
-    private ToolExecution execution(String command, String intention, Workspace workspace) {
-        ExecuteCommandRequest request = ExecuteCommandRequest.builder().command(command).intention(intention).build();
+    private ToolExecution execution(String command, String description, Workspace workspace) {
+        ExecuteCommandRequest request = ExecuteCommandRequest.builder().command(command).description(description).build();
         ToolDefinition<?> definition = ToolDefinition.builder().id("execute_command").name("execute_command")
                 .maxOutput(100).timeout(240L).executor(executor).build();
         return ToolExecution.builder()
@@ -198,8 +198,8 @@ class CommandToolDefinitionExecutorTest {
                 .build();
     }
 
-    private ToolExecution execution(String command, String intention) {
-        ExecuteCommandRequest request = ExecuteCommandRequest.builder().command(command).intention(intention).build();
+    private ToolExecution execution(String command, String description) {
+        ExecuteCommandRequest request = ExecuteCommandRequest.builder().command(command).description(description).build();
         ToolDefinition<?> definition = ToolDefinition.builder().id("execute_command").name("execute_command")
                 .maxOutput(100).timeout(1L).executor(executor).build();
         Workspace workspace = new Workspace() {
@@ -237,7 +237,7 @@ class CommandToolDefinitionExecutorTest {
         try {
             return new ObjectMapper().writeValueAsString(Map.of(
                     "command", request.getCommand(),
-                    "intention", request.getIntention() == null ? "" : request.getIntention()));
+                    "description", request.getDescription() == null ? "" : request.getDescription()));
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }

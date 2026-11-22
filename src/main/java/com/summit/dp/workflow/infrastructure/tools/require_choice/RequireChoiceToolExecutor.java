@@ -14,6 +14,7 @@ import com.summit.dp.toolcall.domain.model.ToolCallKind;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.workflow.infrastructure.harness.ExecutionIdentity;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ChoiceQuestionArgument;
+import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Component;
@@ -47,7 +48,7 @@ public class RequireChoiceToolExecutor implements ToolExecutor {
     @Override
     public @NonNull ToolExecuteResult execute(ToolExecution execution) {
         try {
-            ChoiceQuestionArgument args = mapper.readValue(execution.getArgs(), ChoiceQuestionArgument.class);
+            ChoiceQuestionArgument args = ToolArgumentReader.read(execution.getArgs(), ChoiceQuestionArgument.class);
             long executionId = Long.parseLong(execution.getExecutionId());
             long sessionId = ExecutionIdentity.sessionId(execution);
             String toolCallId = execution.getId();

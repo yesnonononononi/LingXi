@@ -100,7 +100,7 @@ public class ModifyChecklistTool implements ToolExecutor {
     @Override
     public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {
         try {
-            ModifyChecklistArgument argument = ChecklistToolSupport.parse(objectMapper,
+            ModifyChecklistArgument argument = ChecklistToolSupport.parse(
                     toolExecution.getArgs(), ModifyChecklistArgument.class);
             ChecklistVO snapshot = checklistService.modify(ChecklistCommand.modify(
                     ChecklistToolSupport.sessionId(toolExecution),

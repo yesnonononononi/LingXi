@@ -18,6 +18,7 @@ import com.summit.dp.team.application.vo.TeamVO;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.dp.workflow.infrastructure.tools.arguments.CallSubAgentToolArgument;
+import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.AsyncDelegationSubmitter;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.AsyncDelegationTask;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.SubAgentRequestFactory;
@@ -113,7 +114,7 @@ public class CallSubAgentTool implements ToolExecutor {
             return ToolExecuteResult.err("工具参数需要非空");
         }
 
-        CallSubAgentToolArgument argument = objectMapper.readValue(args, CallSubAgentToolArgument.class);
+        CallSubAgentToolArgument argument = ToolArgumentReader.read(args, CallSubAgentToolArgument.class);
         ToolExecuteResult argumentError = validateArgument(argument);
         if (argumentError != null) {
             return argumentError;

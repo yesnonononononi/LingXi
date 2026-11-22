@@ -215,7 +215,8 @@ export function resolveToolMeta(input: ToolMetaInput): ToolMeta {
   switch (input.toolName) {
     case AgentToolName.ExecuteCommand:
       command = field('command');
-      description = field('intention');
+      // 模型侧参数键是 description；intention 是历史会话里的旧键，保留兼容。
+      description = field('description') || field('intention');
       break;
 
     case AgentToolName.ReadFile:

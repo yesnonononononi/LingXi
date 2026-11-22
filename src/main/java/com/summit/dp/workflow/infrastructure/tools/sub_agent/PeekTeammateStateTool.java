@@ -18,6 +18,7 @@ import com.summit.dp.team.application.service.TeamService;
 import com.summit.dp.team.application.vo.TeamVO;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.workflow.infrastructure.tools.arguments.PeekTeammateStateArgument;
+import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -127,7 +128,7 @@ public class PeekTeammateStateTool implements ToolExecutor {
             return null;
         }
         try {
-            return objectMapper.readValue(args, PeekTeammateStateArgument.class).getAgentId();
+            return ToolArgumentReader.read(args, PeekTeammateStateArgument.class).getAgentId();
         } catch (Exception e) {
             return null;
         }

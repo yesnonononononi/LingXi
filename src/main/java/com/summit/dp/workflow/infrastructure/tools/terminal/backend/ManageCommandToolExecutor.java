@@ -10,6 +10,7 @@ import com.summit.core.tool.ToolExecutor;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.tools.application.port.ToolCatalog;
+import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -42,7 +43,7 @@ public class ManageCommandToolExecutor implements ToolExecutor {
 
     @Override public ToolExecuteResult execute(ToolExecution execution) {
         try {
-            Request request = mapper.readValue(execution.getArgs(), Request.class);
+            Request request = ToolArgumentReader.read(execution.getArgs(), Request.class);
             Long sessionId = ExecutionAttributes.readLong(execution.getAttributes(), ExecutionAttributes.SESSION_ID);
             throwIf(sessionId == null, "后台任务操作缺少会话身份");
             throwIf(request == null || request.action() == null, "请选择后台任务操作");

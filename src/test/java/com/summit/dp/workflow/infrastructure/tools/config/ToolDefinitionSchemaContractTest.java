@@ -66,11 +66,11 @@ class ToolDefinitionSchemaContractTest {
         JsonNode required = schema.get("required");
         List<String> requiredNames = new ArrayList<>();
         required.forEach(property -> requiredNames.add(property.asText()));
-        assertEquals(List.of("command", "intention"), requiredNames);
+        assertEquals(List.of("command", "description"), requiredNames);
 
         List<String> properties = new ArrayList<>();
         schema.get("properties").fieldNames().forEachRemaining(properties::add);
-        assertEquals(List.of("command", "shell", "intention", "background"), properties);
+        assertEquals(List.of("command", "shell", "description", "background"), properties);
 
         JsonNode shell = schema.get("properties").get("shell");
         assertEquals("string", shell.path("type").asText());
@@ -118,7 +118,7 @@ class ToolDefinitionSchemaContractTest {
         while (examples.find()) {
             ExecuteCommandRequest request = objectMapper.readValue(examples.group(1), ExecuteCommandRequest.class);
             assertNotNull(request.getShell());
-            assertFalse(request.getIntention().isBlank());
+            assertFalse(request.getDescription().isBlank());
             ShellType shell = CommandShell.resolve(request, workspace);
             shells.add(shell);
             String prefix = shell == ShellType.PWSH ? "Set-Location -LiteralPath 'D:/repo';" : "cd /d \"D:/repo\" &&";

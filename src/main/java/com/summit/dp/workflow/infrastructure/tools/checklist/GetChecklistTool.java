@@ -56,7 +56,7 @@ public class GetChecklistTool implements ToolExecutor {
     @Override
     public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {
         try {
-            GetChecklistArgument argument = ChecklistToolSupport.parse(objectMapper,
+            GetChecklistArgument argument = ChecklistToolSupport.parse(
                     toolExecution.getArgs(), GetChecklistArgument.class);
             ChecklistVO snapshot = checklistService.findById(
                     ChecklistToolSupport.sessionId(toolExecution), argument.getChecklistId()).orElse(null);

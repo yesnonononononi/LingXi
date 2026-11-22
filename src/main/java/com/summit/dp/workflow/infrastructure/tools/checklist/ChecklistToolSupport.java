@@ -7,6 +7,7 @@ import com.summit.dp.checklist.application.ChecklistVO;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.workflow.infrastructure.harness.ExecutionIdentity;
+import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,20 +25,9 @@ final class ChecklistToolSupport {
     private ChecklistToolSupport() {
     }
 
-    /** 解析模型下发的 JSON 参数；失败就是可读的中文错误，而不是栈。 */
-    static <T> T parse(ObjectMapper objectMapper, String args, Class<T> type) {
-        if (args == null || args.isBlank()) {
-            throw new ClientException("工具参数不能为空");
-        }
-        try {
-            T value = objectMapper.readValue(args, type);
-            if (value == null) {
-                throw new ClientException("工具参数不能为空");
-            }
-            return value;
-        } catch (JsonProcessingException e) {
-            throw new ClientException("工具参数不是合法 JSON：" + e.getOriginalMessage(), e);
-        }
+    /** 解析模型下发的 JSON 参数；键名漂移与格式错误都收敛成可读中文，而不是栈。 */
+    static <T> T parse(String args, Class<T> type) {
+        return ToolArgumentReader.read(args, type);
     }
 
     /** 会话归属只从执行上下文取，模型不能指定；子会话拿到的是自己的会话。 */

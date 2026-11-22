@@ -17,6 +17,7 @@ import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.infrastructure.tools.arguments.DeleteFileRequest;
+import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
@@ -56,7 +57,7 @@ public class DeleteFileToolExecutor implements ToolExecutor {
     @Override
     public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {
         try {
-            DeleteFileRequest request = objectMapper.readValue(toolExecution.getArgs(), DeleteFileRequest.class);
+            DeleteFileRequest request = ToolArgumentReader.read(toolExecution.getArgs(), DeleteFileRequest.class);
             throwIf(request == null, "删除文件参数不能为空");
             throwIf(request.getPath() == null || request.getPath().isBlank(), "删除文件路径不能为空");
 

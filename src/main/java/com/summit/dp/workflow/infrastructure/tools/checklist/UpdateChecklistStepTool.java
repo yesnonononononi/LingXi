@@ -100,7 +100,7 @@ public class UpdateChecklistStepTool implements ToolExecutor {
     @Override
     public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {
         try {
-            UpdateChecklistStepArgument argument = ChecklistToolSupport.parse(objectMapper,
+            UpdateChecklistStepArgument argument = ChecklistToolSupport.parse(
                     toolExecution.getArgs(), UpdateChecklistStepArgument.class);
             ChecklistVO snapshot = checklistService.updateStep(ChecklistCommand.builder()
                     .sessionId(ChecklistToolSupport.sessionId(toolExecution))

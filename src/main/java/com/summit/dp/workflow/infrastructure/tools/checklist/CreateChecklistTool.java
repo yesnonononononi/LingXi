@@ -62,7 +62,7 @@ public class CreateChecklistTool implements ToolExecutor {
     @Override
     public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {
         try {
-            CreateChecklistArgument argument = ChecklistToolSupport.parse(objectMapper,
+            CreateChecklistArgument argument = ChecklistToolSupport.parse(
                     toolExecution.getArgs(), CreateChecklistArgument.class);
             ChecklistVO snapshot = checklistService.create(ChecklistCommand.create(
                     ChecklistToolSupport.sessionId(toolExecution),

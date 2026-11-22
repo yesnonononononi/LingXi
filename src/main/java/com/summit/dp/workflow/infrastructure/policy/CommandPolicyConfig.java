@@ -1,6 +1,5 @@
 package com.summit.dp.workflow.infrastructure.policy;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.runtime.workspace.ShellType;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecutionPolicy;
@@ -11,6 +10,8 @@ import com.summit.dp.sandbox_security.domain.model.SecurityDecision;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.application.decision.CommandApprovalRegistrar;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ExecuteCommandRequest;
+import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentException;
+import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
 import com.summit.dp.workflow.infrastructure.tools.terminal.CommandShell;
 import com.summit.dp.workflow.infrastructure.tools.terminal.CommandToolDefinitionExecutor;
 import org.springframework.context.annotation.Bean;
@@ -23,12 +24,12 @@ public class CommandPolicyConfig {
     /** 本业务的挂起话题：框架不知道它的含义，前端按它渲染审批卡片。 */
     public static final String APPROVAL_TOPIC = "command.approval";
 
-    public ToolExecutionPolicy commandApprovalPolicy(ObjectMapper mapper, CommandApprovalRegistrar approvalRegistrar) {
-        return commandApprovalPolicy(mapper, approvalRegistrar, null);
+    public ToolExecutionPolicy commandApprovalPolicy(CommandApprovalRegistrar approvalRegistrar) {
+        return commandApprovalPolicy(approvalRegistrar, null);
     }
+
     @Bean
-    public ToolExecutionPolicy commandApprovalPolicy(ObjectMapper mapper,
-                                                     CommandApprovalRegistrar approvalRegistrar,
+    public ToolExecutionPolicy commandApprovalPolicy(CommandApprovalRegistrar approvalRegistrar,
                                                      TerminalSecurityPolicy security) {
         return execution -> {
             if (execution.getToolDefinition() == null
@@ -39,9 +40,10 @@ public class CommandPolicyConfig {
 
             ExecuteCommandRequest request;
             try {
-                request = mapper.readValue(execution.getArgs(), ExecuteCommandRequest.class);
-            } catch (Exception e) {
-                return null;
+                request = ToolArgumentReader.read(execution.getArgs(), ExecuteCommandRequest.class);
+            } catch (ToolArgumentException e) {
+                // 解析不出参数就判断不了风险，也就不能放行：拒绝并让模型按 schema 重新发起。
+                return ToolExecuteResult.err("命令参数无法解析，已拒绝执行：" + e.getMessage());
             }
             String command = request.getCommand();
             if (command == null || command.isBlank()) {

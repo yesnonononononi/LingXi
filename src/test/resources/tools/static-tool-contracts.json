@@ -1,7 +1,7 @@
 [ {
   "id" : "execute_command",
   "name" : "execute_command",
-  "description" : "Execute a terminal command in the assigned workspace environment.\nBefore writing command, explicitly set shell on every call, including calls in the same batch. Each call starts a fresh process: it does not inherit shell selection or directory changes from previous calls. Repeat shell and any needed directory change in each call.\nOn Windows, prefer shell=pwsh for PowerShell scripts; use shell=powershell for Windows PowerShell. PowerShell statement separators (;), $variables, Set-Location and PowerShell pipelines require one of these shells. Use shell=cmd for CMD syntax such as cd /d, %VARIABLE% and CMD command chains. Do not mix CMD and PowerShell syntax: ; is not a CMD statement separator.\nSet shell to cmd, pwsh or powershell on Windows, or bash, sh or pwsh on Linux. If shell is omitted, the workspace default applies (cmd on Windows, bash on Linux), NOT the shell from the previous call or your interactive terminal; explicitly select shell for new calls. The runtime does not infer the interpreter from command text. JavaScript inside a quoted node -e argument does not select the outer shell; choose shell for the surrounding cd, separators and quoting.\nIf parsing or path syntax fails, first check shell on the failing call before changing paths or embedded JavaScript.\nPowerShell example:\n```json\n{\"shell\":\"pwsh\",\"command\":\"Set-Location -LiteralPath 'D:/repo'; node -e \\\"console.log(process.cwd())\\\"\",\"intention\":\"Inspect the repository working directory\"}\n```\nCMD example:\n```json\n{\"shell\":\"cmd\",\"command\":\"cd /d \\\"D:/repo\\\" && node -e \\\"console.log(process.cwd())\\\"\",\"intention\":\"Inspect the repository working directory\"}\n```\nThe command is handed as-is to the chosen shell inside the same sandbox under the same approvals, timeout, cancellation and permission limits. An unsupported, missing or denied shell fails explicitly; it is never replaced by another shell. Output is decoded as UTF-8 and may be truncated according to the configured maximum.\nSet background=true to return a persisted taskId immediately. Completion is reported to this execution automatically; use manage_command to inspect or stop tasks.\nAlways state in intention what the command is for; it is displayed to the user in the UI, so make it specific and human-readable.\n",
+  "description" : "Execute a terminal command in the assigned workspace environment.\nBefore writing command, explicitly set shell on every call, including calls in the same batch. Each call starts a fresh process: it does not inherit shell selection or directory changes from previous calls. Repeat shell and any needed directory change in each call.\nOn Windows, prefer shell=pwsh for PowerShell scripts; use shell=powershell for Windows PowerShell. PowerShell statement separators (;), $variables, Set-Location and PowerShell pipelines require one of these shells. Use shell=cmd for CMD syntax such as cd /d, %VARIABLE% and CMD command chains. Do not mix CMD and PowerShell syntax: ; is not a CMD statement separator.\nSet shell to cmd, pwsh or powershell on Windows, or bash, sh or pwsh on Linux. If shell is omitted, the workspace default applies (cmd on Windows, bash on Linux), NOT the shell from the previous call or your interactive terminal; explicitly select shell for new calls. The runtime does not infer the interpreter from command text. JavaScript inside a quoted node -e argument does not select the outer shell; choose shell for the surrounding cd, separators and quoting.\nIf parsing or path syntax fails, first check shell on the failing call before changing paths or embedded JavaScript.\nPowerShell example:\n```json\n{\"shell\":\"pwsh\",\"command\":\"Set-Location -LiteralPath 'D:/repo'; node -e \\\"console.log(process.cwd())\\\"\",\"description\":\"Inspect the repository working directory\"}\n```\nCMD example:\n```json\n{\"shell\":\"cmd\",\"command\":\"cd /d \\\"D:/repo\\\" && node -e \\\"console.log(process.cwd())\\\"\",\"description\":\"Inspect the repository working directory\"}\n```\nThe command is handed as-is to the chosen shell inside the same sandbox under the same approvals, timeout, cancellation and permission limits. An unsupported, missing or denied shell fails explicitly; it is never replaced by another shell. Output is decoded as UTF-8 and may be truncated according to the configured maximum.\nSet background=true to return a persisted taskId immediately. Nothing is pushed to you when such a task ends; inspect, wait for or stop it with manage_command, and tell the user it is still running when you do not need the result.\nAlways fill description with one short sentence saying why this command is needed: it is displayed to the user next to the command, so make it specific and human-readable instead of repeating the command text.\n",
   "schema" : {
     "type" : "object",
     "properties" : {
@@ -14,17 +14,17 @@
         "description" : "Explicitly set shell on every call; it is not remembered between calls, including calls in the same batch. Choose pwsh or powershell for PowerShell syntax, cmd for CMD, or bash/sh for POSIX scripts on Linux. Omission uses the workspace default (cmd on Windows, bash on Linux), not the previously selected shell. Unsupported, missing or denied shells fail without fallback.",
         "enum" : [ "cmd", "pwsh", "powershell", "bash", "sh", "zsh" ]
       },
-      "intention" : {
+      "description" : {
         "type" : "string",
-        "description" : "One short sentence stating what this command is intended to achieve. It is shown to the user in the UI next to the command, so make it specific and human-readable."
+        "description" : "One short sentence saying why this command is needed and what it is expected to show. It is shown to the user in the UI next to the command, so make it specific and understandable without reading the command itself."
       },
       "background" : {
         "type" : "boolean",
-        "description" : "Return a taskId immediately while the command runs in the background. Completion is injected into this execution automatically, so continue other work without polling. Natural completion waits for this execution's tasks. The configured background timeout and the same output limit apply.",
+        "description" : "Return a taskId immediately while the command runs in the background. The result is never delivered to you automatically: when your answer depends on it, wait with manage_command read; otherwise say it keeps running. The configured background timeout and the same output limit apply.",
         "default" : false
       }
     },
-    "required" : [ "command", "intention" ]
+    "required" : [ "command", "description" ]
   },
   "timeout" : 240,
   "maxOutput" : 5000,
@@ -32,7 +32,7 @@
 }, {
   "id" : "manage_command",
   "name" : "manage_command",
-  "description" : "Manage background commands in the current session. List returns task summaries. Snapshot returns current output immediately. Read waits for completion up to the tool timeout and returns the final status, output and exit code; interrupting the wait does not stop the task. Stop waits for confirmed termination.",
+  "description" : "Manage background commands in the current session. This is the only way to obtain a background task's result: nothing is pushed to you when a task ends. List returns task summaries. Snapshot returns current output immediately. Read waits for completion up to the tool timeout and returns the final status, output and exit code; interrupting the wait does not stop the task. Stop waits for confirmed termination.",
   "schema" : {
     "type" : "object",
     "properties" : {

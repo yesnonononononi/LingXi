@@ -15,6 +15,7 @@ import com.summit.core.tool.*;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ReadImageRequest;
+import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Component;
@@ -100,7 +101,7 @@ public class ReadImageToolExecutor implements ToolExecutor {
     private String requestedPath(ToolExecution toolExecution) {
         ReadImageRequest request;
         try {
-            request = objectMapper.readValue(toolExecution.getArgs(), ReadImageRequest.class);
+            request = ToolArgumentReader.read(toolExecution.getArgs(), ReadImageRequest.class);
         } catch (Exception malformed) {
             throw new ReadRejected("READ_FAILED", "参数无法解析，需要 {\"path\": \"...\"}");
         }

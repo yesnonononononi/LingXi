@@ -1,6 +1,5 @@
 package com.summit.dp.workflow.infrastructure.tools.sub_agent.communication;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.anno.Tool;
 import com.summit.core.anno.type.*;
@@ -14,6 +13,7 @@ import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.workflow.application.input.CommanderMailWakeService;
 import com.summit.dp.workflow.infrastructure.tools.arguments.SendMailArgument;
+import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -84,7 +84,7 @@ public class SendMailToAgentTool implements ToolExecutor {
     public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {
         try {
             // 模型只提供收件人和正文。
-            SendMailArgument argument = objectMapper.readValue(toolExecution.getArgs(), SendMailArgument.class);
+            SendMailArgument argument = ToolArgumentReader.read(toolExecution.getArgs(), SendMailArgument.class);
 
             // 路由身份由受控执行属性确定。
             Long toAgentId = argument.getToAgentId();
@@ -122,8 +122,6 @@ public class SendMailToAgentTool implements ToolExecutor {
             String reminder = wakeMisuseDetector.detect(attributes, toAgentId, mailboxSessionId).orElse(null);
             return ToolExecuteResult.success(reminder == null ? receipt : receipt + "\n" + reminder);
 
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException(e);
         } catch (Exception e) {
             return ToolExecuteResult.err(e.getMessage());
         }

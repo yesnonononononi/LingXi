@@ -56,11 +56,11 @@ class TerminalSecurityPolicyTest {
         when(rules.rules(SecurityCategory.TERMINAL)).thenReturn(List.of(rule("git push", "PREFIX", SecurityAction.ASK)));
         CommandApprovalRegistrar registrar = mock(CommandApprovalRegistrar.class);
         ToolExecution call = call("git push origin main");
-        ToolExecuteResult result = new CommandPolicyConfig().commandApprovalPolicy(mapper, registrar, policy).beforeExecution(call);
+        ToolExecuteResult result = new CommandPolicyConfig().commandApprovalPolicy(registrar, policy).beforeExecution(call);
         assertTrue(result.isPromise());
         verify(registrar).register(call, "git push origin main", ShellType.CMD);
         when(rules.rules(SecurityCategory.TERMINAL)).thenReturn(List.of(rule("git push", "PREFIX", SecurityAction.ALLOW)));
-        assertNull(new CommandPolicyConfig().commandApprovalPolicy(mapper, registrar, policy).beforeExecution(call));
+        assertNull(new CommandPolicyConfig().commandApprovalPolicy(registrar, policy).beforeExecution(call));
     }
     @Test void replayRechecksLatestDenialBeforeStartingAProcess() throws Exception {
         when(rules.rules(SecurityCategory.TERMINAL)).thenReturn(List.of(rule("echo", "PREFIX", SecurityAction.DENY)));

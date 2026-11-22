@@ -61,7 +61,7 @@ public class DeleteChecklistTool implements ToolExecutor {
     @Override
     public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {
         try {
-            DeleteChecklistArgument argument = ChecklistToolSupport.parse(objectMapper,
+            DeleteChecklistArgument argument = ChecklistToolSupport.parse(
                     toolExecution.getArgs(), DeleteChecklistArgument.class);
             ChecklistVO snapshot = checklistService.delete(ChecklistCommand.delete(
                     ChecklistToolSupport.sessionId(toolExecution), argument.getChecklistId(), argument.isCompleteOpenSteps()));

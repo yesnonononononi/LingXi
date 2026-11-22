@@ -14,6 +14,7 @@ import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.infrastructure.tools.arguments.SearchFilesRequest;
+import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Component;
@@ -105,7 +106,7 @@ public class SearchFilesToolExecutor implements ToolExecutor {
     @Override
     public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {
         try {
-            SearchFilesRequest request = objectMapper.readValue(toolExecution.getArgs(), SearchFilesRequest.class);
+            SearchFilesRequest request = ToolArgumentReader.read(toolExecution.getArgs(), SearchFilesRequest.class);
             throwIf(request == null, "检索文件参数不能为空");
             throwIf(request.getPattern() == null || request.getPattern().isBlank(), "检索文件的关键字不能为空");
             int maxResults = request.getMaxResults() == null ? DEFAULT_MAX_RESULTS : request.getMaxResults();

@@ -13,6 +13,8 @@ import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.toolcall.domain.model.ToolCall;
 import com.summit.dp.toolcall.domain.model.ToolCallKeys;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ExecuteCommandRequest;
+import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentException;
+import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
 import com.summit.dp.workflow.infrastructure.tools.terminal.CommandShell;
 import com.summit.dp.workflow.infrastructure.tools.terminal.CommandToolDefinitionExecutor;
 import com.summit.runtime.workspace.LocalWorkspaceProvider;
@@ -52,9 +54,9 @@ public class ApprovedCommandRestorer {
         String args = snapshot.args();
         ExecuteCommandRequest request;
         try {
-            request = objectMapper.readValue(args, ExecuteCommandRequest.class);
-        } catch (JsonProcessingException e) {
-            throw new ClientException("命令审批参数无效");
+            request = ToolArgumentReader.read(args, ExecuteCommandRequest.class);
+        } catch (ToolArgumentException e) {
+            throw new ClientException("命令审批参数无效：" + e.getMessage());
         }
         if (!Objects.equals(snapshot.workspaceId(), workspace.id())
                 || !Objects.equals(snapshot.workDir(), workspace.workDir())) {

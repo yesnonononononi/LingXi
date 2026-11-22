@@ -1,6 +1,5 @@
 package com.summit.dp.workflow.infrastructure.tools.plan;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.anno.Tool;
 import com.summit.core.anno.type.*;
@@ -15,6 +14,8 @@ import com.summit.dp.toolcall.domain.model.ToolCallKind;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.workflow.infrastructure.harness.ExecutionIdentity;
 import com.summit.dp.workflow.infrastructure.tools.arguments.PlanCreateArgument;
+import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentException;
+import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -57,7 +58,7 @@ public class CreatePlanTool implements ToolExecutor {
     public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {
         String args = toolExecution.getArgs();
         try {
-            PlanCreateArgument argument = objectMapper.readValue(args, PlanCreateArgument.class);
+            PlanCreateArgument argument = ToolArgumentReader.read(args, PlanCreateArgument.class);
             long executionId = Long.parseLong(toolExecution.getExecutionId());
             long sessionId = ExecutionIdentity.sessionId(toolExecution);
             String toolCallId = toolExecution.getId();
@@ -69,9 +70,9 @@ public class CreatePlanTool implements ToolExecutor {
                     converter.rawInput(args)));
             // 工具结果保持中性：模型已看到自己提交的计划书，用户回复随后以 User Reply 系统消息进入上下文。
             return ToolExecuteResult.promise("Waiting for the user.");
-        } catch (JsonProcessingException e) {
-            log.error("解析计划内容失败: reason=JSON解析异常", e);
-            throw new RuntimeException(e);
+        } catch (ToolArgumentException e) {
+            log.info("计划参数不可用: reason={}", e.getMessage());
+            return ToolExecuteResult.err(e.getMessage());
         }
     }
 }

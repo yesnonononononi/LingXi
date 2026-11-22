@@ -11,6 +11,7 @@ import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.infrastructure.tools.arguments.EditFileRequest;
+import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
 import com.summit.dp.workflow.infrastructure.tools.file.FileEditRecorder;
 import com.summit.dp.workflow.infrastructure.tools.file.FileEditReport;
 import com.summit.dp.workflow.infrastructure.tools.file.FileMutation;
@@ -68,7 +69,7 @@ public class EditFileToolExecutor implements ToolExecutor {
     public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {
         String args = toolExecution.getArgs();
         try {
-            EditFileRequest request = objectMapper.readValue(args, EditFileRequest.class);
+            EditFileRequest request = ToolArgumentReader.read(args, EditFileRequest.class);
             throwIf(request == null, "编辑文件参数不能为空");
             throwIf(request.getPath() == null || request.getPath().isBlank(), "编辑文件路径不能为空");
             throwIf(request.getType() == null || request.getType().isBlank(), "文件编辑类型不能为空");
