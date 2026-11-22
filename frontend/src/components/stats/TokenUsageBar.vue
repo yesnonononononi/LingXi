@@ -14,6 +14,7 @@
  */
 
 import {computed} from 'vue';
+import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import {t, useI18n} from '../../i18n';
 import {formatCompactCount, formatDays, formatDuration} from '../../utils/tokenUsageFormat';
 import type {TokenUsageSummaryVO} from '../../types/tokenUsage';
@@ -82,6 +83,7 @@ const cells = computed<MetricCell[]>(() => {
 </script>
 
 <template>
+  <SlotOutlet name="stats.token.usageBar" kind="single" :owner="{ loading: !!loading, title }">
   <div data-role="token-usage-bar">
     <h5 v-if="title" class="mb-2 text-xs font-semibold text-lx-primary">{{ title }}</h5>
     <div
@@ -101,4 +103,5 @@ const cells = computed<MetricCell[]>(() => {
     </div>
     <p v-if="errorMsg" class="mt-1 text-xs text-lx-danger-soft">{{ errorMsg }}</p>
   </div>
+  </SlotOutlet>
 </template>

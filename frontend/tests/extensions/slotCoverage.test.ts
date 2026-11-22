@@ -5,7 +5,14 @@ import {beforeEach, test} from 'node:test';
 import {createRenderer, defineComponent, h, nextTick, type Component} from 'vue';
 import {loadComponent} from '../helpers/sfcModule';
 import {checkCoverage} from '../../scripts/check-slot-coverage.mjs';
-import {LEGACY_SLOT_MAPPINGS, STRUCTURE_SLOT_NAMES, globalSlotRegistry} from '../../src/extensions';
+import {
+  CHAT_DOMAIN_SLOT_NAMES,
+  LEGACY_SLOT_MAPPINGS,
+  SETTINGS_AND_MODEL_SLOT_NAMES,
+  STATS_AND_SHELL_SLOT_NAMES,
+  STRUCTURE_SLOT_NAMES,
+  globalSlotRegistry,
+} from '../../src/extensions';
 
 interface TestNode {
   tag: string;
@@ -89,7 +96,7 @@ test('双向覆盖门禁：SlotMap 声明与全仓 <SlotOutlet> 挂载点严格�
 
   assert.deepEqual(res.danglingOutlets, [], '发现未声明的 SlotOutlet');
   assert.deepEqual(res.unmountedSlots, [], '发现已声明但未挂载的 SlotMap 槽位');
-  assert.ok(res.declaredCount >= 28);
+  assert.ok(res.declaredCount >= 60);
 });
 
 test('参数化崩溃退位：所有 single 存量与结构点在插件抛错时均自动退位回落内置', async (t) => {
@@ -101,6 +108,9 @@ test('参数化崩溃退位：所有 single 存量与结构点在插件抛错时
     ...STRUCTURE_SLOT_NAMES.filter(
       name => name !== 'conversation.input.ornament' && name !== 'settings.general.item' && name !== 'shell.overlay' && name !== 'app.background.image',
     ),
+    ...CHAT_DOMAIN_SLOT_NAMES,
+    ...SETTINGS_AND_MODEL_SLOT_NAMES,
+    ...STATS_AND_SHELL_SLOT_NAMES,
   ];
 
   const Crashing = defineComponent({

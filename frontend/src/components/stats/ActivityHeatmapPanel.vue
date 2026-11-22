@@ -22,6 +22,7 @@
  */
 
 import {computed, ref} from 'vue';
+import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import {t, useI18n} from '../../i18n';
 import {
   buildDayUsageIndex,
@@ -100,6 +101,7 @@ const summaryText = computed(() => {
 </script>
 
 <template>
+  <SlotOutlet name="stats.activity.heatmap" kind="single" :owner="{ compact: !!compact, showSummary: !!showSummary }">
   <div
     :class="compact ? 'flex flex-col gap-2' : 'flex items-start gap-6'"
     data-role="activity-heatmap-panel"
@@ -150,4 +152,5 @@ const summaryText = computed(() => {
       </div>
     </div>
   </div>
+  </SlotOutlet>
 </template>

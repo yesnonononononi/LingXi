@@ -36,6 +36,7 @@
  * 因此不改 `tokens.css`、不新增令牌，也不触碰主题残余基线。</p>
  */
 import {computed, ref, watch} from 'vue';
+import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import CollapseTransition from '../common/CollapseTransition.vue';
 import {t} from '../../i18n';
 import {isOk} from '../../utils/api';
@@ -264,8 +265,8 @@ watch(
 
 <template>
   <Transition name="token-audit-slide">
+    <SlotOutlet v-if="open" name="chat.tokenAudit.panel" kind="single" :owner="{ open, sessionId: props.sessionId }">
     <aside
-      v-if="open"
       data-testid="token-audit-panel"
       role="region"
       :aria-label="t('chat.tokenAudit.title')"
@@ -690,6 +691,7 @@ watch(
         </template>
       </div>
     </aside>
+    </SlotOutlet>
   </Transition>
 </template>
 

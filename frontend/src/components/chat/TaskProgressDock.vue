@@ -44,6 +44,11 @@ onScopeDispose(() => { document.removeEventListener('pointerdown', onPointer); d
   <Transition name="task-dock" appear>
   <div v-if="backgroundVisible || checklistVisible" ref="dock" class="task-progress-dock task-progress-surface w-full max-w-lx-chat mx-auto px-4"
     :data-theme="isDark ? 'dark' : 'light'" data-testid="task-progress-dock">
+    <SlotOutlet
+      name="taskProgress.dock"
+      kind="single"
+      :owner="{ isDark, backgroundVisible, checklistVisible }"
+    >
     <TransitionGroup name="task-capsule" tag="div" class="task-progress-row" appear>
       <template v-for="panel in order" :key="panel">
         <SlotOutlet
@@ -66,6 +71,7 @@ onScopeDispose(() => { document.removeEventListener('pointerdown', onPointer); d
         </SlotOutlet>
       </template>
     </TransitionGroup>
+    </SlotOutlet>
   </div>
   </Transition>
 </template>
