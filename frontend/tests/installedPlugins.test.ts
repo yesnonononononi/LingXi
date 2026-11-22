@@ -11,6 +11,7 @@ import {
   uninstallPlugin,
 } from '../src/plugins/installedPlugins';
 import {resetPluginHost, togglePlugin, usePluginHost} from '../src/plugins/pluginHost';
+import {globalThemeService} from '../src/extensions';
 import type {ElectronPluginsAPI, InstalledPluginManifest} from '../src/utils/platform';
 
 interface FakePluginRecord {
@@ -169,11 +170,11 @@ test('安装插件在应用前不执行代码，应用后注入样式/槽位/设
         export async function apply(ctx) {
           const { defineComponent, h } = globalThis.LingXi.vue;
           const bg = await ctx.resolveAsset('bg.png');
-          ctx.registerStyle('theme', ':root { --test-bg: url(' + bg + '); }');
-          const Footer = defineComponent({ render: () => h('div', 'glass-footer') });
+          ctx.theme.overrideTokens({ accent: { light: '#0077aa', dark: '#33ccff' } });
+          const Footer = defineComponent({ render: () => h('div', bg) });
           const Panel = defineComponent({ render: () => h('div', 'beauty-panel') });
-          ctx.registerSlot('sidebar', { sidebarFooter: Footer });
-          ctx.registerSettingsTab({ id: 'beauty', title: '界面美化', component: Panel });
+          ctx.slots.contribute('sidebar.footer', { key: 'footer', component: Footer });
+          ctx.slots.contribute('settings.section', { key: 'beauty', label: '界面美化', component: Panel });
           return () => { globalThis.__lxTestDisposedCount += 1; };
         }
       `,
@@ -191,13 +192,13 @@ test('安装插件在应用前不执行代码，应用后注入样式/槽位/设
   assert.equal(host.plugins.value[0]?.id, 'glass.beauty');
   assert.equal(host.plugins.value[0]?.active, false);
   assert.equal(host.settingsTabs.length, 0);
-  assert.equal(env.styleNodes.length, 0);
+  assert.equal(globalThemeService.getSnapshot().overrides['accent'], undefined);
 
   // 点击应用后才执行真实 ESM 入口并挂载所有贡献点
   await togglePlugin('glass.beauty');
   assert.deepEqual(bridge.readEntryCalls, ['glass.beauty']);
-  assert.equal(host.plugins.value[0]?.active, true);
-  assert.equal(env.styleNodes.length, 1);
+  assert.equal(host.plugins.value[0]?.active, true, host.plugins.value[0]?.error);
+  assert.equal(globalThemeService.getSnapshot().overrides['accent'], '#33ccff');
   assert.ok(host.pluginSlots.sidebar.sidebarFooter);
   assert.equal(host.settingsTabs[0]?.title, '界面美化');
   assert.equal(host.settingsTabs[0]?.key, 'plugin:glass.beauty:beauty');
@@ -205,7 +206,7 @@ test('安装插件在应用前不执行代码，应用后注入样式/槽位/设
   // 停用后彻底回收并执行插件返回的清理函数
   await togglePlugin('glass.beauty');
   assert.equal(host.plugins.value[0]?.active, false);
-  assert.equal(env.styleNodes.length, 0);
+  assert.equal(globalThemeService.getSnapshot().overrides['accent'], undefined);
   assert.equal(host.pluginSlots.sidebar.sidebarFooter, undefined);
   assert.equal(host.settingsTabs.length, 0);
   assert.equal((globalThis as Record<string, unknown>).__lxTestDisposedCount, 1);
@@ -213,11 +214,12 @@ test('安装插件在应用前不执行代码，应用后注入样式/槽位/设
 
 test('刷新快照：重注册回收旧实例副作用，启用态插件自动用新入口重激活', async () => {
   const baseManifest: InstalledPluginManifest = {
+    schemaVersion: 3,
     id: 'glass.beauty',
     name: '玻璃界面美化',
     version: '2.0.0',
     main: 'index.js',
-    hostApiVersion: '2',
+    hostApiVersion: '3',
     description: '',
     author: '',
     sourceDir: 'D:/repo/plugins/glass-beauty',
@@ -228,7 +230,7 @@ test('刷新快照：重注册回收旧实例副作用，启用态插件自动�
       assets: {},
       source: `
         export function apply(ctx) {
-          ctx.registerStyle('theme', '.v1 { color: red; }');
+          ctx.theme.overrideTokens({ accent: { light: '#111111', dark: '#111111' } });
           return () => { globalThis.__lxTestDisposedCount += 1; };
         }
       `,
@@ -243,16 +245,15 @@ test('刷新快照：重注册回收旧实例副作用，启用态插件自动�
   assert.equal(host.plugins.value[0]?.sourceDir, 'D:/repo/plugins/glass-beauty');
 
   await togglePlugin('glass.beauty');
-  assert.equal(env.styleNodes.length, 1);
-  assert.match(env.styleNodes[0]?.textContent ?? '', /\.v1/);
+  assert.equal(globalThemeService.getSnapshot().overrides['accent'], '#111111');
 
-  // 源码改了：重刷快照后整插件重注册，旧样式被真实回收、新版只有一份
+  // 源码改了：重刷快照后整插件重注册，旧令牌层被真实回收、新版生效
   bridge.setPendingRefresh({
     manifest: { ...baseManifest, version: '2.1.0' },
     assets: {},
     source: `
       export function apply(ctx) {
-        ctx.registerStyle('theme', '.v2 { color: blue; }');
+        ctx.theme.overrideTokens({ accent: { light: '#222222', dark: '#222222' } });
         return () => { globalThis.__lxTestDisposedCount += 1; };
       }
     `,
@@ -260,8 +261,7 @@ test('刷新快照：重注册回收旧实例副作用，启用态插件自动�
   const refreshed = await refreshPluginSnapshot('glass.beauty');
   assert.deepEqual(bridge.refreshCalls, ['glass.beauty']);
   assert.equal(refreshed.version, '2.1.0');
-  assert.equal(env.styleNodes.length, 1, '旧实例的样式必须被回收，不能叠成两份');
-  assert.match(env.styleNodes[0]?.textContent ?? '', /\.v2/);
+  assert.equal(globalThemeService.getSnapshot().overrides['accent'], '#222222', '旧实例的令牌必须被回收，新版生效');
   assert.equal((globalThis as Record<string, unknown>).__lxTestDisposedCount, 1);
   assert.equal(host.plugins.value[0]?.active, true, '启用态插件刷新后必须自动用新入口重激活');
   assert.equal(host.plugins.value[0]?.version, '2.1.0');
@@ -270,7 +270,7 @@ test('刷新快照：重注册回收旧实例副作用，启用态插件自动�
   bridge.failRefresh(true);
   await assert.rejects(() => refreshPluginSnapshot('glass.beauty'), /源目录已不存在/);
   assert.equal(host.plugins.value[0]?.active, true);
-  assert.equal(env.styleNodes.length, 1);
+  assert.equal(globalThemeService.getSnapshot().overrides['accent'], '#222222');
 });
 
 test('支持默认函数导出、目录安装、磁盘删除后重扫移除与卸载清理', async () => {
@@ -283,18 +283,19 @@ test('支持默认函数导出、目录安装、磁盘删除后重扫移除与�
 
   bridge.setPendingInstall({
     manifest: {
+      schemaVersion: 3,
       id: 'default.fn',
       name: '默认导出插件',
       version: '1.0.0',
       main: 'index.js',
-      hostApiVersion: '2',
+      hostApiVersion: '3',
       description: '',
       author: '',
     },
     assets: {},
     source: `
       export default function(ctx) {
-        ctx.registerStyle('s', '.x { color: red; }');
+        ctx.theme.overrideTokens({ accent: { light: '#333333', dark: '#333333' } });
       }
     `,
   });
@@ -303,13 +304,13 @@ test('支持默认函数导出、目录安装、磁盘删除后重扫移除与�
   assert.equal(installed?.id, 'default.fn');
   await togglePlugin('default.fn');
   assert.equal(host.plugins.value[0]?.active, true);
-  assert.equal(env.styleNodes.length, 1);
+  assert.equal(globalThemeService.getSnapshot().overrides['accent'], '#333333');
 
-  // 模拟磁盘移除后重新扫描，应自动注销并清理样式
+  // 模拟磁盘移除后重新扫描，应自动注销并清理令牌层
   bridge.store.delete('default.fn');
   await reloadInstalledPlugins();
   assert.equal(host.plugins.value.length, 0);
-  assert.equal(env.styleNodes.length, 0);
+  assert.equal(globalThemeService.getSnapshot().overrides['accent'], undefined);
 
   // 再次安装后按此前偏好自动激活，走显式卸载应清掉激活状态并调用 IPC uninstall
   await installPluginFromDir();
@@ -317,7 +318,7 @@ test('支持默认函数导出、目录安装、磁盘删除后重扫移除与�
   await uninstallPlugin('default.fn');
   assert.deepEqual(bridge.uninstalledCalls, ['default.fn']);
   assert.equal(host.plugins.value.length, 0);
-  assert.equal(env.styleNodes.length, 0);
+  assert.equal(globalThemeService.getSnapshot().overrides['accent'], undefined);
 
   // 卸载后再重装应回到默认的未应用状态
   await installPluginFromDir();

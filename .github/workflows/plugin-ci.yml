@@ -72,3 +72,10 @@ jobs:
       - name: Plugin SDK 校验与打包测试
         working-directory: packages/plugin-sdk
         run: npm test
+
+      - name: 校验并打包官方插件 (v3)
+        run: |
+          node packages/plugin-sdk/bin/lx-plugin.mjs validate plugins/claude-code-theme
+          node packages/plugin-sdk/bin/lx-plugin.mjs validate plugins/liquid-glass-theme
+          node packages/plugin-sdk/bin/lx-plugin.mjs pack plugins/claude-code-theme --out .run/ci-plugins/claude-code-theme.lxplugin
+          node packages/plugin-sdk/bin/lx-plugin.mjs pack plugins/liquid-glass-theme --out .run/ci-plugins/liquid-glass-theme.lxplugin

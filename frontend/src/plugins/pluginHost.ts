@@ -290,27 +290,6 @@ function buildContext(entry: PluginEntry): PluginContext {
         entry.rendererCount = Math.max(0, entry.rendererCount - 1);
       });
     },
-    registerStyle(id, cssText, options) {
-      const doc = options?.doc ?? (typeof document !== 'undefined' ? document : undefined);
-      const attrName = options?.attrName ?? 'data-lx-plugin';
-      const attrValue = options?.attrValue ?? `${entry.plugin.id}:${id}`;
-      let styleEl: HTMLStyleElement | null = null;
-      if (doc?.head && cssText) {
-        for (const node of Array.from(doc.head.querySelectorAll('style'))) {
-          if (node.getAttribute(attrName) === attrValue) node.remove();
-        }
-        styleEl = doc.createElement('style');
-        styleEl.setAttribute(attrName, attrValue);
-        styleEl.setAttribute('data-lx-plugin-id', entry.plugin.id);
-        styleEl.textContent = cssText;
-        doc.head.appendChild(styleEl);
-      }
-      entry.styleCount += 1;
-      return track(() => {
-        styleEl?.remove();
-        entry.styleCount = Math.max(0, entry.styleCount - 1);
-      });
-    },
     registerSlot(domain, overrides, priority = 100) {
       const slotDisposers: Disposable[] = [];
       for (const [field, value] of Object.entries(overrides as Record<string, unknown>)) {

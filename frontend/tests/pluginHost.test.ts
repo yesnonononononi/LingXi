@@ -14,6 +14,7 @@ import {
   togglePlugin,
   usePluginHost,
 } from '../src/plugins/pluginHost';
+import {globalThemeService} from '../src/extensions';
 import type {ImageProcessItem} from '../src/utils/readImageTools';
 
 const DummyComp = defineComponent({ template: '<div />' });
@@ -194,47 +195,16 @@ function installFakeLocalStorage(): { data: Map<string, string>; restore: () => 
   };
 }
 
-interface FakeStyleEl {
-  attrs: Record<string, string>;
-  textContent: string;
-  setAttribute: (k: string, v: string) => void;
-  getAttribute: (k: string) => string | null;
-  remove: () => void;
-}
-
-function createFakeDoc() {
-  const styles: FakeStyleEl[] = [];
-  return {
-    styles,
-    head: {
-      querySelectorAll: () => [...styles],
-      appendChild: (node: FakeStyleEl) => { styles.push(node); },
-    },
-    createElement: () => {
-      const attrs: Record<string, string> = {};
-      const el: FakeStyleEl = {
-        attrs,
-        textContent: '',
-        setAttribute: (k, v) => { attrs[k] = v; },
-        getAttribute: k => attrs[k] ?? null,
-        remove: () => {
-          const idx = styles.indexOf(el);
-          if (idx >= 0) styles.splice(idx, 1);
-        },
-      };
-      return el;
-    },
-  };
-}
-
-test('多插件同用 main 样式 id 互不覆盖，停用时仅移除各自样式', async () => {
-  const doc = createFakeDoc();
+test('多插件同用 theme.overrideTokens 叠层互不覆盖，停用时仅移除各自令牌层', async () => {
   await registerPlugin({
     id: 'style.alpha',
     name: 'Alpha',
     version: '1.0.0',
     activate(ctx) {
-      ctx.registerStyle('main', '.alpha {}', { doc: doc as unknown as Document });
+      ctx.theme.overrideTokens({
+        'accent': { light: '#111111', dark: '#222222' },
+        'canvas': { light: '#fafafa', dark: '#050505' },
+      });
     },
   }, { autoActivate: true });
   await registerPlugin({
@@ -242,19 +212,21 @@ test('多插件同用 main 样式 id 互不覆盖，停用时仅移除各自样�
     name: 'Beta',
     version: '1.0.0',
     activate(ctx) {
-      ctx.registerStyle('main', '.beta {}', { doc: doc as unknown as Document });
+      ctx.theme.overrideTokens({
+        'accent': { light: '#333333', dark: '#444444' },
+      });
     },
   }, { autoActivate: true });
 
-  assert.equal(doc.styles.length, 2);
-  assert.deepEqual(
-    doc.styles.map(s => s.getAttribute('data-lx-plugin')),
-    ['style.alpha:main', 'style.beta:main'],
-  );
+  assert.equal(globalThemeService.getSnapshot().overrides['accent'], '#444444');
+  assert.equal(globalThemeService.getSnapshot().overrides['canvas'], '#050505');
+
+  await togglePlugin('style.beta');
+  assert.equal(globalThemeService.getSnapshot().overrides['accent'], '#222222');
 
   await togglePlugin('style.alpha');
-  assert.equal(doc.styles.length, 1);
-  assert.equal(doc.styles[0]?.getAttribute('data-lx-plugin-id'), 'style.beta');
+  assert.equal(globalThemeService.getSnapshot().overrides['accent'], undefined);
+  assert.equal(globalThemeService.getSnapshot().overrides['canvas'], undefined);
 });
 
 test('多插件覆盖同一槽位域按优先级生效，停用后回退，undefined 不擦除已有槽位', async () => {

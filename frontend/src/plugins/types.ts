@@ -78,12 +78,6 @@ export interface ProcessRendererContribution {
   readonly component: Component;
 }
 
-export interface PluginStyleOptions {
-  readonly doc?: Document;
-  readonly attrName?: string;
-  readonly attrValue?: string;
-}
-
 /** 插件往设置页追加的 Tab：插件停用时随上下文一起撤销。 */
 export interface SettingsTabContribution {
   readonly id: string;
@@ -142,7 +136,6 @@ export interface PluginContext {
   readonly theme: ScopedThemeApi;
   registerCommand: (cmd: SlashCommandContribution) => Disposable;
   registerProcessRenderer: (spec: ProcessRendererContribution) => Disposable;
-  registerStyle: (id: string, cssText: string, options?: PluginStyleOptions) => Disposable;
   registerSlot: <K extends PluginSlotDomain>(
     domain: K,
     overrides: Partial<PluginSlotsState[K]>,
