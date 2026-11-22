@@ -71,6 +71,25 @@ export interface ThemeTransitionOrigin {
 const THEME_FALLBACK_DURATION_MS = 380;
 let fallbackTransitionTimer: number | undefined;
 
+/** 圆形扩散时长。半径按 sqrt 采样铺满，帧间交给浏览器线性插值。 */
+const THEME_REVEAL_DURATION_MS = 420;
+/** sqrt 采样帧数：24 帧已让覆盖面积足够匀速，再加只会徒增每帧整屏重绘。 */
+const THEME_REVEAL_FRAME_COUNT = 24;
+
+/** 覆盖面积随半径平方增长，半径线性增长会让后半程覆盖量暴涨（末段像闪一下）。
+ *  按 sqrt 取半径，覆盖面积的推进速度才是恒定的。 */
+const buildThemeRevealFrames = (
+  origin: ThemeTransitionOrigin,
+  maxRadius: number,
+): string[] => {
+  const frames: string[] = [];
+  for (let step = 0; step <= THEME_REVEAL_FRAME_COUNT; step += 1) {
+    const radius = maxRadius * Math.sqrt(step / THEME_REVEAL_FRAME_COUNT);
+    frames.push(`circle(${radius}px at ${origin.x}px ${origin.y}px)`);
+  }
+  return frames;
+};
+
 const prefersReducedMotion = (): boolean => {
   try {
     return !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -137,15 +156,10 @@ export const useTheme = () => {
           Math.max(origin.y, window.innerHeight - origin.y),
         );
         document.documentElement.animate(
+          { clipPath: buildThemeRevealFrames(origin, maxRadius) },
           {
-            clipPath: [
-              `circle(0px at ${origin.x}px ${origin.y}px)`,
-              `circle(${maxRadius}px at ${origin.x}px ${origin.y}px)`,
-            ],
-          },
-          {
-            duration: 420,
-            // 匀速扩散：圆形裁切用缓入曲线会先蠕动后冲刺，视觉上像"卡一下再冲出去"
+            duration: THEME_REVEAL_DURATION_MS,
+            // 帧序列自身已按 sqrt 铺开覆盖面积，这里必须线性插值，加任何缓动都会重新引入加速度
             easing: 'linear',
             pseudoElement: '::view-transition-new(root)',
           },

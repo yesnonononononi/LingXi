@@ -389,6 +389,12 @@ html.light input:-webkit-autofill:focus {
 }
 
 /* 主题切换平滑过渡：View Transitions 接管整屏扩散/淡入，保留 .theme-ease 与 .theme-switching 作回落 */
+/* group 必须一起禁掉 UA 默认动画：它带 250ms 的容器动画，会与手动裁切动画抢时间轴，
+   表现为扩散后半段突然跳变。禁掉后整条时间轴只剩下面一条 clip-path 动画。 */
+::view-transition-group(root) {
+  animation: none;
+}
+
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;
