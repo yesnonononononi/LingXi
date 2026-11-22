@@ -187,6 +187,7 @@ const itemClass = (index: number, disabled: boolean): string[] => [
       ref="menuRef"
       role="menu"
       aria-orientation="vertical"
+      data-slot="context-menu"
       class="fixed z-[1000] flex flex-col gap-0.5 min-w-[8.5rem] rounded-lx-md border p-1 backdrop-blur-2xl bg-lx-surface-elevated border-lx-border-strong shadow-lx-3"
       :style="{left: position.x + 'px', top: position.y + 'px'}"
       @pointerdown.prevent

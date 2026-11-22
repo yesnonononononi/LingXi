@@ -476,6 +476,7 @@ defineExpose({ open, close });
           :id="menuId"
           ref="panelRef"
           role="listbox"
+          data-slot="select-menu"
           :aria-label="label"
           :style="[glideTokens, panelStyle]"
           :class="isSettings

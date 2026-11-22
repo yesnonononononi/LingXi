@@ -1822,6 +1822,7 @@ defineExpose({
       <div
         v-if="isCommandMenuOpen && filteredCommands.length > 0"
         data-testid="chat-command-menu"
+        data-slot="chat-input-command-menu"
         class="bottom-full z-40 absolute inset-x-0 p-1.5 bg-lx-surface rounded-xl border border-lx-border-subtle backdrop-blur-md [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both]"
       >
         <div class="px-2.5 pt-1 pb-1.5 text-xs font-medium select-none" :class="MUTED">
@@ -1857,6 +1858,7 @@ defineExpose({
       <div
         v-if="isAgentMenuOpen"
         ref="agentMenuRef"
+        data-slot="chat-input-agent-menu"
         class="bottom-[calc(100%+8px)] z-50 absolute inset-x-0 shadow-lx-3 p-1.5 rounded-xl border backdrop-blur-md bg-lx-surface/95 [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both]"
         :class="isDark !== false ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
       >
@@ -2184,6 +2186,7 @@ defineExpose({
 
             <div
               v-if="effortOpen"
+              data-slot="chat-input-effort-menu"
               class="bottom-full z-50 absolute left-0 w-[236px] p-3 origin-bottom-left rounded-[14px] border backdrop-blur-md bg-lx-surface/95 [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
               :class="isDark !== false ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
               role="dialog"

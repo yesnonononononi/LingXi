@@ -206,6 +206,7 @@ function buildLiquidGlassCss(config, ornamentUrl = '') {
   --lx-surface-sunken: rgba(10, 16, 30, ${sunkenAlpha});
   --lx-surface-sidebar: rgba(12, 18, 34, ${sidebarAlpha});
   --lx-lg-input-surface: rgba(18, 28, 52, ${inputAlpha});
+  --lx-lg-overlay-surface: rgba(11, 17, 31, 0.94);
   --lx-lg-control-surface: rgba(22, 34, 62, ${controlAlpha});
   --lx-lg-control-hover: rgba(30, 44, 78, ${controlHoverDark});
   --lx-user-bubble-bg: color-mix(in srgb, ${theme.dark.accent} 20%, rgba(22, 32, 56, ${elevatedAlpha}));
@@ -233,6 +234,7 @@ html[data-theme="light"] {
   --lx-surface-sunken: rgba(241, 245, 252, ${sunkenAlpha});
   --lx-surface-sidebar: rgba(248, 250, 255, ${sidebarAlpha});
   --lx-lg-input-surface: rgba(255, 255, 255, ${inputAlpha});
+  --lx-lg-overlay-surface: rgba(250, 252, 255, 0.96);
   --lx-lg-control-surface: rgba(255, 255, 255, ${controlAlpha});
   --lx-lg-control-hover: rgba(255, 255, 255, ${controlHoverLight});
   --lx-user-bubble-bg: color-mix(in srgb, ${theme.light.accent} 12%, rgba(255, 255, 255, ${elevatedAlpha}));
@@ -503,6 +505,34 @@ html[data-theme="light"] {
   }
 
   blocks.push(`
+/* 浮层压底：玻璃可以透光，但浮层底下的正文必须看不见。
+   宿主浮层写的是 bg-lx-surface/95，而 --lx-surface 本身已带 alpha（0.6 上下），
+   两份半透明相乘就漏字；这里统一换成与不透明度滑块无关的高不透明度专用令牌。
+   新增浮层锚点时把它加进这份清单，不要在组件里各调各的 alpha。 */
+[data-slot="chat-input-command-menu"],
+[data-slot="chat-input-agent-menu"],
+[data-slot="chat-input-effort-menu"],
+[data-slot="chat-input-access-menu"],
+[data-slot="chat-input-plus-menu"],
+[data-slot="chat-input-plus-submenu"],
+[data-slot="chat-input-usage-tip"],
+[data-slot="project-selector-menu"],
+[data-slot="context-menu"],
+[data-slot="tree-menu"],
+[data-slot="select-menu"],
+[data-testid="pending-interaction-dock"],
+[data-testid="pending-interaction-dock-content"],
+[data-testid="pending-chat-queue"],
+[data-testid="command-approval-group"],
+[data-testid="choice-question-group"],
+[data-testid="plan-card"],
+[data-testid="approval-card"],
+[data-testid="choice-card"] {
+  background: var(--lx-lg-overlay-surface) !important;
+  backdrop-filter: blur(28px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(150%) !important;
+}
+
 .lx-lg-aurora {
   position: absolute;
   inset: 0;

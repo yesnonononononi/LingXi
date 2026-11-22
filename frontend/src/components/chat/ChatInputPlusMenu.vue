@@ -186,6 +186,7 @@ const runMcpAction = (server: McpVO): void => {
 
 <template>
   <div
+    data-slot="chat-input-plus-menu"
     class="bottom-full z-50 absolute left-0 p-1.5 rounded-[14px] border border-lx-border-subtle backdrop-blur-md bg-lx-surface/95 [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
     :class="isDark !== false ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
     role="menu"
@@ -232,6 +233,7 @@ const runMcpAction = (server: McpVO): void => {
         <div
           v-if="activeGroup === group.key && group.key === 'files'"
           :class="PANEL_SHELL"
+          data-slot="chat-input-plus-submenu"
           role="menu"
         >
           <button type="button" :class="ROW" @click="emit('uploadImage')">
@@ -244,6 +246,7 @@ const runMcpAction = (server: McpVO): void => {
         <div
           v-else-if="activeGroup === group.key && group.key === 'mode'"
           :class="PANEL_SHELL"
+          data-slot="chat-input-plus-submenu"
           role="menu"
         >
           <button type="button" :class="ROW" @click="emit('updatePlanMode', true)">
@@ -261,6 +264,7 @@ const runMcpAction = (server: McpVO): void => {
         <div
           v-else-if="activeGroup === group.key && group.key === 'teams'"
           :class="PANEL_SHELL"
+          data-slot="chat-input-plus-submenu"
           role="menu"
         >
           <input v-model="teamQuery" type="text" :class="SEARCH_INPUT" :placeholder="t('chat.input.plusTeamSearch')" />
@@ -304,6 +308,7 @@ const runMcpAction = (server: McpVO): void => {
         <div
           v-else-if="activeGroup === group.key && group.key === 'skills'"
           :class="PANEL_SHELL"
+          data-slot="chat-input-plus-submenu"
           role="menu"
         >
           <input v-model="skillQuery" type="text" :class="SEARCH_INPUT" :placeholder="t('chat.input.searchSkill')" />
@@ -334,6 +339,7 @@ const runMcpAction = (server: McpVO): void => {
         <div
           v-else-if="activeGroup === group.key && group.key === 'mcp'"
           :class="PANEL_SHELL"
+          data-slot="chat-input-plus-submenu"
           role="menu"
         >
             <div class="max-h-32 overflow-y-auto scrollbar-thin">
