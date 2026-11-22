@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed, defineAsyncComponent, nextTick, onBeforeUnmount, ref, watch} from 'vue';
+import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import type {FilePreviewTab} from '../../types/filePreview';
 import type {
   DesignPreviewTab,
@@ -723,13 +724,19 @@ watch(() => active.value?.lineAnchor?.seq, (seq) => {
       @activatePlan="emit('activateTab', `plan:${$event}`)"
     />
       </div>
-      <WorkspaceFileTree
+      <SlotOutlet
         v-if="showTree"
-        :sessionId="props.sessionId"
-        :activePath="active?.request.path ?? ''"
-        class="panel-tree"
-        @toggleTree="emit('toggleTree')"
-      />
+        name="conversation.workspace.fileTree"
+        kind="single"
+        :owner="{ sessionId: props.sessionId, activePath: active?.request.path ?? '' }"
+      >
+        <WorkspaceFileTree
+          :sessionId="props.sessionId"
+          :activePath="active?.request.path ?? ''"
+          class="panel-tree"
+          @toggleTree="emit('toggleTree')"
+        />
+      </SlotOutlet>
     </div>
   </div>
   </aside>

@@ -1964,7 +1964,12 @@ defineExpose({
       </p>
 
       <!-- 图片与附件 Chips 栏 -->
-      <div v-if="attachments.length" class="flex flex-wrap gap-1.5 pb-0.5" data-testid="image-attachments">
+      <SlotOutlet
+        name="conversation.input.attachmentRail"
+        kind="single"
+        :owner="{ count: attachments.length, maxImages }"
+      >
+        <div v-if="attachments.length" class="flex flex-wrap gap-1.5 pb-0.5" data-testid="image-attachments">
         <span
           v-for="(attachment, index) in attachments"
           :key="attachment.id"
@@ -1998,7 +2003,8 @@ defineExpose({
             <HugeiconsIcon :icon="Cancel01Icon as IconArray" :size="10" :stroke-width="2.5" />
           </button>
         </span>
-      </div>
+        </div>
+      </SlotOutlet>
 
       <!-- 大图预览：唯一样式与交互实现是 common/ImageLightbox（原生 dialog 自带焦点陷阱与 Esc 关闭） -->
       <ImageLightbox
@@ -2138,31 +2144,37 @@ defineExpose({
             </button>
 
             <!-- 「+」分组菜单：添加文件 / 模式 / 协作 / 技能 / MCP；二级浮层由子组件贴合各自分组行 -->
-            <ChatInputPlusMenu
+            <SlotOutlet
               v-if="isPlusMenuOpen"
-              :is-dark="isDark"
-              :is-plan-mode="isPlanMode"
-              :teams="plusMenuTeams"
-              :selected-team-id="localSelectedTeamId"
-              :skills="skillList.skills.value"
-              :skills-loading="skillList.isLoading.value"
-              :skills-error="skillList.loadError.value"
-              :mcp-servers="mcpServers"
-              :mcp-states="mcpStates"
-              :mcp-loading="mcpLoading"
-              :mcp-error="mcpError"
-              :mcp-busy="mcpBusy"
-              :initial-group="plusMenuInitialGroup"
-              @upload-image="triggerUpload"
-              @update-plan-mode="handlePlusUpdatePlanMode"
-              @select-team="handlePlusSelectTeam"
-              @create-team="handlePlusCreateTeam"
-              @select-skill="handlePlusSelectSkill"
-              @open-mcp-settings="handleOpenMcpSettings"
-              @toggle-mcp="handlePlusToggleMcp"
-              @reconnect-mcp="handlePlusReconnectMcp"
-              @open-group="loadPlusGroup"
-            />
+              name="conversation.input.plusMenu"
+              kind="single"
+              :owner="{ isDark, isPlanMode }"
+            >
+              <ChatInputPlusMenu
+                :is-dark="isDark"
+                :is-plan-mode="isPlanMode"
+                :teams="plusMenuTeams"
+                :selected-team-id="localSelectedTeamId"
+                :skills="skillList.skills.value"
+                :skills-loading="skillList.isLoading.value"
+                :skills-error="skillList.loadError.value"
+                :mcp-servers="mcpServers"
+                :mcp-states="mcpStates"
+                :mcp-loading="mcpLoading"
+                :mcp-error="mcpError"
+                :mcp-busy="mcpBusy"
+                :initial-group="plusMenuInitialGroup"
+                @upload-image="triggerUpload"
+                @update-plan-mode="handlePlusUpdatePlanMode"
+                @select-team="handlePlusSelectTeam"
+                @create-team="handlePlusCreateTeam"
+                @select-skill="handlePlusSelectSkill"
+                @open-mcp-settings="handleOpenMcpSettings"
+                @toggle-mcp="handlePlusToggleMcp"
+                @reconnect-mcp="handlePlusReconnectMcp"
+                @open-group="loadPlusGroup"
+              />
+            </SlotOutlet>
           </div>
 
           <!-- 隐藏的文件输入：入口只剩「+」菜单的「添加文件」，工具栏不再挂第二个上传按钮 -->
@@ -2281,14 +2293,20 @@ defineExpose({
               </svg>
             </button>
 
-            <ChatInputAccessMenu
+            <SlotOutlet
               v-if="isAccessMenuOpen"
-              :is-dark="isDark"
-              :access-mode="accessMode"
-              :env-type="envType"
-              @select="handleSelectAccessMode"
-              @open-security="handleOpenSecurity"
-            />
+              name="conversation.input.accessMenu"
+              kind="single"
+              :owner="{ isDark, accessMode, envType }"
+            >
+              <ChatInputAccessMenu
+                :is-dark="isDark"
+                :access-mode="accessMode"
+                :env-type="envType"
+                @select="handleSelectAccessMode"
+                @open-security="handleOpenSecurity"
+              />
+            </SlotOutlet>
           </span>
         </div>
 

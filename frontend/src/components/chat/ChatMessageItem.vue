@@ -174,10 +174,17 @@
                   :reveal-initial="props.message.turnState?.texts[part.part.id]?.complete === false"
                   :streaming="!!props.message.isThinking && !props.message.isSuspended && !props.message.isComplete" />
               </div>
-              <ChatProcessSegment v-else :visible="wholeProcessExpanded" :view="part" :sweep="part.sweep"
-                :await-model="partIndex === awaitModelSegmentIndex" :message="props.message" :turn="props.turn"
-                :sub-sessions="props.subSessions" :session-id="props.sessionId" :is-dark="isDark"
-                @select-sub-session="emit('selectSubSession', $event)" />
+              <SlotOutlet
+                v-else
+                name="conversation.process.segment"
+                kind="single"
+                :owner="{ visible: wholeProcessExpanded, isDark, sessionId: props.sessionId }"
+              >
+                <ChatProcessSegment :visible="wholeProcessExpanded" :view="part" :sweep="part.sweep"
+                  :await-model="partIndex === awaitModelSegmentIndex" :message="props.message" :turn="props.turn"
+                  :sub-sessions="props.subSessions" :session-id="props.sessionId" :is-dark="isDark"
+                  @select-sub-session="emit('selectSubSession', $event)" />
+              </SlotOutlet>
             </template>
             <div v-if="!processParts.length && props.message.isExploring" class="text-xs text-lx-muted" role="status">
               {{ t('chat.message.thinking') }}
@@ -241,12 +248,18 @@
            class="whitespace-pre-wrap text-xs text-lx-faint dark:text-lx-muted">{{ inputNotice }}</div>
 
       <!-- 本轮改动文件清单：数据随轮次视图同帧到达，卡片本身不发请求 -->
-      <TurnFileChangeCard
+      <SlotOutlet
         v-if="isMessageCompleted && isGroupTail !== false"
-        :items="props.message.turnFileChanges"
-        :sessionId="sessionId"
-        :isDark="isDark"
-      />
+        name="conversation.turn.fileChangeCard"
+        kind="single"
+        :owner="{ sessionId, isDark, count: props.message.turnFileChanges?.length ?? 0 }"
+      >
+        <TurnFileChangeCard
+          :items="props.message.turnFileChanges"
+          :sessionId="sessionId"
+          :isDark="isDark"
+        />
+      </SlotOutlet>
 
       <!-- 出现时机契约：活跃期只跟随后端终结/开始事件（isMessageCompleted）；非活跃期按 turnId 回答组 -->
       <!-- 收敛为组尾一次（isGroupTail !== false），避免同一轮次「本地气泡 + 对账行」并存时双工具条 -->

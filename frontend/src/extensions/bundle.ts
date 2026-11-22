@@ -1,5 +1,6 @@
 import type {CommandRegistry} from './commands/registry';
 import type {EventBus} from './events/defineEvent';
+import {declareChatDomainSlots} from './points/chatDomainSlots';
 import {LEGACY_SLOT_MAPPINGS} from './points/legacySlots';
 import {STRUCTURE_SLOT_NAMES} from './points/structureSlots';
 import type {Disposable, SlotName} from './slots/contract';
@@ -58,6 +59,7 @@ export const BUILTIN_BUNDLE: readonly BuiltinBundleEntry[] = Object.freeze([
           : 'single';
         disposers.push(services.slots.declareSlot(name as SlotName, {kind} as never));
       }
+      disposers.push(...declareChatDomainSlots(services.slots));
       return () => {
         while (disposers.length > 0) {
           disposers.pop()?.();

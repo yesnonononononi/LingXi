@@ -55,6 +55,11 @@
              入口挂在本列内，右缘就不会跑到子代理面板头上（那会盖住面板头部的「收起」）。
              横条**常驻**：预览面板开合只改右侧列宽，横条若跟着消失/出现，消息区高度会跳 44px。
              有文件标签时出现「文件预览」，页面预览入口始终在（零文件标签也能进）。 -->
+        <SlotOutlet
+          name="conversation.header.bar"
+          kind="single"
+          :owner="{ sessionId: currentActiveSession?.id, title: headerSessionName, isDark: displayIsDark }"
+        >
         <header
           data-test="chat-header-bar"
           data-slot="chat-header-bar"
@@ -118,6 +123,7 @@
             </button>
           </div>
         </header>
+        </SlotOutlet>
 
         <!-- 用量审计浮动面板：贴在消息区容器内做绝对定位（与顶部横条同一坐标系），
              偏移 top-12 是为了落在横条下方不盖住入口；高度由容器剩余空间约束，内部自行滚动。 -->
@@ -246,10 +252,16 @@
               marginBottom: hasMessages ? '0px' : '8px'
             }"
           >
-            <WelcomeView
-              :isDark="displayIsDark"
-              @selectPrompt="handleSelectPrompt"
-            />
+            <SlotOutlet
+              name="conversation.welcome.view"
+              kind="single"
+              :owner="{ isDark: displayIsDark }"
+            >
+              <WelcomeView
+                :isDark="displayIsDark"
+                @selectPrompt="handleSelectPrompt"
+              />
+            </SlotOutlet>
           </div>
 
           <!-- 发送失败横幅：受理失败没有落库轮次，作为独立界面状态提示，不属于任何回答组 -->
@@ -471,12 +483,18 @@
       />
 
       <!-- 新建/编辑工作空间弹窗 -->
-      <WorkspaceModal
-        :isOpen="isWorkspaceModalOpen"
-        :isDark="displayIsDark"
-        @close="isWorkspaceModalOpen = false"
-        @save="handleSaveWorkspace"
-      />
+      <SlotOutlet
+        name="conversation.workspace.modal"
+        kind="single"
+        :owner="{ isOpen: isWorkspaceModalOpen, isDark: displayIsDark }"
+      >
+        <WorkspaceModal
+          :isOpen="isWorkspaceModalOpen"
+          :isDark="displayIsDark"
+          @close="isWorkspaceModalOpen = false"
+          @save="handleSaveWorkspace"
+        />
+      </SlotOutlet>
 
       <!-- 新建/编辑团队弹窗 -->
       <TeamModal
