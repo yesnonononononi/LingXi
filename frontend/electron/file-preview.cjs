@@ -6,6 +6,21 @@ const { randomUUID } = require('node:crypto');
 const MAX_BYTES = 256 * 1024;
 const MAX_LINES = 3000;
 
+/** 会话工作目录缓存时长：展开十个目录要打二十次后端，而这个映射在会话存续期间基本不变。 */
+const WORKSPACE_ROOT_TTL_MS = 30 * 1000;
+/** 缓存条数上限：长期运行不能只进不出。 */
+const MAX_WORKSPACE_ROOT_ENTRIES = 200;
+/** 搜索时间预算：到点先回已找到的，别让罕见关键词把整棵树走完再干等十几秒。 */
+const SEARCH_BUDGET_MS = 400;
+
+/** key = base|sessionId → {root, base, sessionId, at}。 */
+const workspaceRoots = new Map();
+
+/** 清空工作目录缓存（测试隔离与会话切换用）。 */
+function clearWorkspaceRootCache() {
+  workspaceRoots.clear();
+}
+
 function resolveLocalBase(value) {
   const url = new URL(value || 'http://localhost:8088');
   if (!['http:', 'https:'].includes(url.protocol)
@@ -57,6 +72,11 @@ async function resolveWorkspaceFile(request) {
 async function resolveWorkspaceRoot(request) {
   const base = resolveLocalBase(request?.baseUrl);
   const sessionId = resolveId(request?.sessionId);
+  const key = base + '|' + sessionId;
+  const cached = workspaceRoots.get(key);
+  if (cached && Date.now() - cached.at < WORKSPACE_ROOT_TTL_MS) {
+    return { root: cached.root, base, sessionId };
+  }
   // 不按执行环境（local / sandbox）分流：沙箱工作空间的 workDir 就是宿主目录
   // （MXC 的路径映射在 Windows 上是恒等的），预览由主进程用宿主权限直接读盘，
   // 沙箱只约束 agent 的子进程。真正的前置条件是「这个工作空间有宿主目录」。
@@ -65,7 +85,21 @@ async function resolveWorkspaceRoot(request) {
   const workspaceId = resolveWorkspaceId(session.workspaceId);
   const workspace = await fetchData(base, '/workspace/find/' + workspaceId);
   if (!workspace.hostDir) throw new Error('会话没有可用的本地工作目录');
+  rememberWorkspaceRoot(key, { root: workspace.hostDir, base, sessionId });
   return { root: workspace.hostDir, base, sessionId };
+}
+
+/** 写入缓存并守住条数上限：先清过期项，仍超量就按插入顺序丢最老的。 */
+function rememberWorkspaceRoot(key, entry) {
+  workspaceRoots.set(key, {...entry, at: Date.now()});
+  if (workspaceRoots.size <= MAX_WORKSPACE_ROOT_ENTRIES) return;
+  const now = Date.now();
+  for (const [cachedKey, value] of workspaceRoots) {
+    if (now - value.at >= WORKSPACE_ROOT_TTL_MS) workspaceRoots.delete(cachedKey);
+  }
+  while (workspaceRoots.size > MAX_WORKSPACE_ROOT_ENTRIES) {
+    workspaceRoots.delete(workspaceRoots.keys().next().value);
+  }
 }
 
 /**
@@ -287,16 +321,50 @@ async function listWorkspaceDirectory(request) {
  *
  * <p>筛选框必须能命中还没展开的深层文件，所以走一次真正的目录遍历而不是过滤已加载节点；
  * 遍历范围仍然只有工作区，忽略规则与目录树一致。</p>
+ *
+ * <p>两条刹车：**时间预算**（{@link SEARCH_BUDGET_MS} 到点先回已找到的，罕见关键词不必等十几秒）
+ * 和**取代**（同一会话来了新的一次搜索，旧的遍历在下个目录就退出，省得连打关键词时几个全量扫描赛跑）。</p>
  */
 async function searchWorkspaceFiles(request) {
   const keyword = String(request?.keyword ?? '').trim().toLowerCase();
-  if (!keyword) return { results: [], truncated: false };
-  const { root } = await resolveWorkspaceRoot(request);
+  if (!keyword) return { results: [], truncated: false, partial: false };
+  const { root, base, sessionId } = await resolveWorkspaceRoot(request);
   const realRoot = await fsp.realpath(root);
+  const token = beginSearch(base, sessionId);
+  return walkWorkspace(realRoot, keyword, {
+    budgetMs: SEARCH_BUDGET_MS,
+    isStale: () => token !== searchTokens.get(base + '|' + sessionId)
+  });
+}
+
+/** base|sessionId → 当前这次搜索的令牌；新搜索自增即让旧遍历作废。 */
+const searchTokens = new Map();
+
+function beginSearch(base, sessionId) {
+  const key = base + '|' + sessionId;
+  const token = (searchTokens.get(key) ?? 0) + 1;
+  searchTokens.set(key, token);
+  return token;
+}
+
+/**
+ * 遍历工作区找匹配文件。
+ *
+ * <p>`isStale` / `budgetMs` 注入进来是为了能直接单测：真起一次 42k 目录的搜索没法当用例跑。</p>
+ */
+async function walkWorkspace(realRoot, keyword, { budgetMs, isStale }) {
+  const deadline = Date.now() + budgetMs;
   const results = [];
   const queue = [''];
-  while (queue.length) {
-    const relativeDir = queue.shift();
+  let index = 0;
+  while (index < queue.length) {
+    if (isStale()) return { results, truncated: false, partial: false };
+    if (Date.now() > deadline) {
+      results.sort((left, right) => left.path.localeCompare(right.path, 'zh-Hans-CN'));
+      return { results, truncated: false, partial: true };
+    }
+    const relativeDir = queue[index];
+    index += 1;
     let dirents;
     try {
       dirents = await fsp.readdir(relativeDir ? path.join(realRoot, relativeDir) : realRoot, { withFileTypes: true });
@@ -312,11 +380,11 @@ async function searchWorkspaceFiles(request) {
       }
       if (!dirent.isFile() || !dirent.name.toLowerCase().includes(keyword)) continue;
       results.push({ name: dirent.name, path: childRelative, dir: false });
-      if (results.length >= MAX_SEARCH_RESULTS) return { results, truncated: true };
+      if (results.length >= MAX_SEARCH_RESULTS) return { results, truncated: true, partial: false };
     }
   }
   results.sort((left, right) => left.path.localeCompare(right.path, 'zh-Hans-CN'));
-  return { results, truncated: false };
+  return { results, truncated: false, partial: false };
 }
 
 function registerFilePreview({ ipcMain, shell, getWindow }) {
@@ -398,4 +466,4 @@ function registerFilePreview({ ipcMain, shell, getWindow }) {
   return () => [...watches.keys()].forEach(closeWatch);
 }
 
-module.exports = { registerFilePreview, writeDesignDocument, DESIGN_PATH_PATTERN, resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, resolveLocalBase, listWorkspaceDirectory, searchWorkspaceFiles, paginateDirectory, IGNORED_NAMES, MAX_BYTES };
+module.exports = { registerFilePreview, writeDesignDocument, DESIGN_PATH_PATTERN, resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, resolveLocalBase, listWorkspaceDirectory, searchWorkspaceFiles, paginateDirectory, walkWorkspace, clearWorkspaceRootCache, IGNORED_NAMES, MAX_BYTES };

@@ -81,7 +81,10 @@ export interface WorkspaceSearchRequest {
 
 export interface WorkspaceSearchResult {
   results: WorkspaceDirEntry[];
+  /** 命中数达到上限被截断。 */
   truncated: boolean;
+  /** 时间预算用尽，结果可能不全。 */
+  partial: boolean;
 }
 
 export interface FilePreviewData {

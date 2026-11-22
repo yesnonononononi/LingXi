@@ -24,7 +24,7 @@ const { t } = useI18n();
 const openFilePreview = inject(FILE_PREVIEW_KEY, null);
 
 const sessionId = (): string => String(props.sessionId ?? '');
-const {rows, keyword, isSearching, searching, searchTruncated, rootLoading, rootError, rootCapped, isEmpty, toggleDir, loadMore}
+const {rows, keyword, isSearching, searching, searchTruncated, searchPartial, rootLoading, rootError, rootCapped, isEmpty, toggleDir, loadMore}
   = useWorkspaceFileTree(sessionId);
 
 const indentOf = (depth: number): string => `${8 + depth * 14}px`;
@@ -110,7 +110,8 @@ const openFile = (path: string): void => {
       </button>
     </div>
 
-    <p v-if="rootCapped || searchTruncated" class="tree-truncated">{{ t('fileBrowser.capped') }}</p>
+    <p v-if="searchPartial" class="tree-truncated">{{ t('fileBrowser.searchPartial') }}</p>
+    <p v-else-if="rootCapped || searchTruncated" class="tree-truncated">{{ t('fileBrowser.capped') }}</p>
   </aside>
 </template>
 

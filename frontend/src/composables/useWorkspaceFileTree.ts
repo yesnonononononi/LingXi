@@ -45,6 +45,8 @@ export function useWorkspaceFileTree(sessionId: () => string) {
   const keyword = ref('');
   const searchResults = ref<WorkspaceDirEntry[]>([]);
   const searchTruncated = ref(false);
+  /** 搜索时间预算用尽：结果可能不全，界面要说一句。 */
+  const searchPartial = ref(false);
   const searching = ref(false);
 
   let searchTimer = 0;
@@ -128,6 +130,7 @@ export function useWorkspaceFileTree(sessionId: () => string) {
     if (!value) {
       searchResults.value = [];
       searchTruncated.value = false;
+      searchPartial.value = false;
       searching.value = false;
       return;
     }
@@ -145,8 +148,12 @@ export function useWorkspaceFileTree(sessionId: () => string) {
       if (!result.ok) throw new Error(result.error);
       searchResults.value = result.data.results;
       searchTruncated.value = result.data.truncated;
+      searchPartial.value = result.data.partial;
     } catch {
-      if (current === generation) searchResults.value = [];
+      if (current === generation) {
+        searchResults.value = [];
+        searchPartial.value = false;
+      }
     } finally {
       if (current === generation) searching.value = false;
     }
@@ -221,6 +228,7 @@ export function useWorkspaceFileTree(sessionId: () => string) {
     keyword.value = '';
     searchResults.value = [];
     searchTruncated.value = false;
+    searchPartial.value = false;
     rootError.value = '';
     rootCapped.value = false;
     rootLoading.value = true;
@@ -244,6 +252,7 @@ export function useWorkspaceFileTree(sessionId: () => string) {
     isSearching,
     searching,
     searchTruncated,
+    searchPartial,
     rootLoading,
     rootError,
     rootCapped,

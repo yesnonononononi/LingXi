@@ -236,6 +236,79 @@ test('只剩最后一条也要能翻出来（分页边界）', async () => {
   scope.stop();
 });
 
+test('搜索遍历：时间预算到点回已找到的，被取代时立刻退出', async () => {
+  const fsMod = await import('node:fs');
+  const os = await import('node:os');
+  const {createRequire} = await import('node:module');
+  const require = createRequire(import.meta.url);
+  const {walkWorkspace} = require('../electron/file-preview.cjs') as {
+    walkWorkspace: (root: string, keyword: string, options: {
+      budgetMs: number; isStale: () => boolean;
+    }) => Promise<{ results: WorkspaceDirEntry[]; truncated: boolean; partial: boolean }>;
+  };
+  const root = fsMod.mkdtempSync(path.join(os.tmpdir(), 'lx-walk-'));
+  try {
+    for (let index = 0; index < 5; index += 1) {
+      fsMod.mkdirSync(path.join(root, `dir-${index}`));
+      fsMod.writeFileSync(path.join(root, `dir-${index}`, `hit-${index}.ts`), '');
+    }
+    fsMod.writeFileSync(path.join(root, 'hit-root.ts'), '');
+
+    const complete = await walkWorkspace(root, 'hit', {budgetMs: 10_000, isStale: () => false});
+    assert.equal(complete.results.length, 6, '预算充足时必须扫完整棵树');
+    assert.equal(complete.partial, false);
+
+    const expired = await walkWorkspace(root, 'hit', {budgetMs: -1, isStale: () => false});
+    assert.equal(expired.partial, true, '预算为负必须立刻标记为部分结果');
+    assert.equal(expired.results.length, 0, '一轮都没走完就不该报结果');
+
+    const stale = await walkWorkspace(root, 'hit', {budgetMs: 10_000, isStale: () => true});
+    assert.equal(stale.partial, false, '被新搜索取代不算「结果不全」，前端会丢弃这份');
+    assert.equal(stale.results.length, 0, '被取代的遍历必须立刻停手');
+  } finally {
+    fsMod.rmSync(root, {recursive: true, force: true});
+  }
+});
+
+test('会话工作目录缓存：TTL 内只打一次后端，清空后重新解析', async () => {
+  const {createRequire} = await import('node:module');
+  const require = createRequire(import.meta.url);
+  const module_ = require('../electron/file-preview.cjs') as {
+    listWorkspaceDirectory: (request: {sessionId: string; baseUrl: string; path: string}) => Promise<unknown>;
+    clearWorkspaceRootCache: () => void;
+  };
+  module_.clearWorkspaceRootCache();
+  const requested: string[] = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: string) => {
+    requested.push(String(input));
+    const body = String(input).includes('/session/')
+      ? {code: 1, data: {workspaceId: 77}}
+      : {code: 1, data: {hostDir: path.resolve(import.meta.dirname)}};
+    return {ok: true, json: async () => body} as unknown as Response;
+  }) as typeof fetch;
+  try {
+    const request = {sessionId: '9001', baseUrl: 'http://localhost:8088', path: ''};
+    await module_.listWorkspaceDirectory(request);
+    assert.equal(requested.length, 2, '首次解析要打会话 + 工作空间两次');
+    await module_.listWorkspaceDirectory(request);
+    assert.equal(requested.length, 2, 'TTL 内同一个会话不能再打后端');
+    module_.clearWorkspaceRootCache();
+    await module_.listWorkspaceDirectory(request);
+    assert.equal(requested.length, 4, '清空缓存后必须重新解析');
+  } finally {
+    globalThis.fetch = originalFetch;
+    module_.clearWorkspaceRootCache();
+  }
+});
+
+test('搜索超时的提示走 partial，不与「条目过多」混用', () => {
+  const tree = read('src/components/chat/WorkspaceFileTree.vue');
+  assert.match(tree, /searchPartial[\s\S]{0,200}fileBrowser\.searchPartial/, '搜索超时必须有自己的提示');
+  const composable = read('src/composables/useWorkspaceFileTree.ts');
+  assert.match(composable, /searchPartial\.value = result\.data\.partial/, 'partial 必须从主进程结果透传');
+});
+
 test('目录树接线：卡片/工具栏按钮 -> 面板级 treeVisible -> 树只通过宿主入口开文件', () => {
   const newTabView = read('src/components/chat/NewPreviewTabView.vue');
   assert.match(newTabView, /data-testid="new-tab-open-files"[\s\S]{0,240}emit\('openFiles'\)/, '新标签页必须有「文件」卡片');
