@@ -154,7 +154,7 @@ public class SessionExecutionRegistry {
             RootExecution root = roots.computeIfAbsent(rootSessionId, ignored -> new RootExecution());
             ExecutionControlSlot slot = attach(rootSessionId, sessionId, executionId, root);
             slot.record(finished);
-            removeFinishedRootSlot(rootSessionId, root, slot);
+            detachSettledSlot(root, slot);
             removeIfFinished(rootSessionId, root);
         }
     }
@@ -189,7 +189,7 @@ public class SessionExecutionRegistry {
         synchronized (ExecutionCoordination.monitor("control:" + rootSessionId)) {
             RootExecution root = roots.get(rootSessionId);
             if (root != null) {
-                removeFinishedRootSlot(rootSessionId, root, slot);
+                detachSettledSlot(root, slot);
                 removeIfFinished(rootSessionId, root);
             }
         }
@@ -247,10 +247,14 @@ public class SessionExecutionRegistry {
             return;
         }
         synchronized (ExecutionCoordination.monitor("control:" + rootSessionId)) {
+            if (slot.isRunning()) return;
+            // 根条目可能已被回收（终结槽位早从根视图摘掉），此时也必须把槽位本身清掉。
             RootExecution root = roots.get(rootSessionId);
-            if (root == null || slot.isRunning()) return;
-            removeSlot(root, slot);
-            removeIfFinished(rootSessionId, root);
+            if (root != null) {
+                root.controls.remove(executionId, slot);
+                removeIfFinished(rootSessionId, root);
+            }
+            slots.remove(executionId, slot);
         }
     }
 
@@ -268,6 +272,13 @@ public class SessionExecutionRegistry {
                 .anyMatch(slot -> rootSessionId.equals(slot.sessionId()) && !slot.isFinished());
     }
 
+    /**
+     * 还有没有未结束的子执行。
+     *
+     * <p>根视图的不变量是「只留未终结的子槽位」，判据只此一处：已终结的子槽位在
+     * {@link #recordExecution} 与释放运行占用时从 {@code root.controls} 摘掉，
+     * 因此这里不必再判断结束标记。</p>
+     */
     private boolean hasChildren(Long rootSessionId, RootExecution root) {
         return root.controls.values().stream().anyMatch(slot -> !rootSessionId.equals(slot.sessionId()));
     }
@@ -277,9 +288,21 @@ public class SessionExecutionRegistry {
         slots.remove(slot.executionId(), slot);
     }
 
-    private void removeFinishedRootSlot(Long rootSessionId, RootExecution root, ExecutionControlSlot slot) {
-        if (slot.isFinished() && rootSessionId.equals(slot.sessionId()) && !slot.isRunning()
-                && !slot.executionId().equals(root.admittedExecutionId)) removeSlot(root, slot);
+    /**
+     * 把已终结且无运行占用的槽位从根视图摘掉。
+     *
+     * <p>终态之后仍会提交检查点（如失败执行的待处理输入复查），提交后的终态登记若把已终结子执行
+     * 留在 {@code root.controls}，根会永久判定仍有未完成子执行。这里只摘根视图、不销毁槽位：
+     * 「本进程知道这个执行」是邮件接管的凭据，槽位回收由 {@link #forgetFinishedExecution} 负责。</p>
+     *
+     * <p>当前受理的根执行要留到 {@code finishRoot}：那一轮是「刚终结、还没收尾」的过渡窗口，
+     * 提前摘掉会让取消与邮件接管在这段窗口里看不到它。</p>
+     */
+    private void detachSettledSlot(RootExecution root, ExecutionControlSlot slot) {
+        if (slot.isFinished() && !slot.isRunning()
+                && !slot.executionId().equals(root.admittedExecutionId)) {
+            root.controls.remove(slot.executionId(), slot);
+        }
     }
 
     private void removeIfFinished(Long rootSessionId, RootExecution root) {

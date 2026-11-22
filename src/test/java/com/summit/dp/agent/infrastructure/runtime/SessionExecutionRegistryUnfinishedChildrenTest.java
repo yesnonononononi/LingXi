@@ -65,6 +65,38 @@ class SessionExecutionRegistryUnfinishedChildrenTest {
     }
 
     @Test
+    @DisplayName("【回归】已终结子执行再次被记录终态：僵尸槽位不得复活，hasUnfinishedChildren 仍为 false")
+    void terminalRecordAfterUnregisterDoesNotResurrectChildSlot() {
+        registry.registerPendingChild(800L, 555L, String.valueOf(555L), null);
+        ExecutionControlSignal running = registry.acquire(String.valueOf(555L));
+        // 终态检查点是在执行线程内提交的，那一刻运行占用还在：根必须继续等到它真正退出。
+        registry.recordExecution(800L, 555L, String.valueOf(555L), true);
+        assertTrue(registry.hasUnfinishedChildren(800L), "仍有运行占用的终态子执行不得提前从根视图摘掉");
+        assertTrue(registry.release(running));
+        registry.unregisterChild(800L, 555L, String.valueOf(555L));
+        assertFalse(registry.hasUnfinishedChildren(800L), "注销后不应还有未结束子执行");
+
+        // 失败子执行迟到的「待处理输入复查」还会提交一次检查点，提交后照样登记终态。
+        registry.recordExecution(800L, 555L, String.valueOf(555L), true);
+
+        assertFalse(registry.hasUnfinishedChildren(800L),
+                "已终结且无运行占用的子槽位不得留回根视图，否则根会永久判定仍有未完成子执行");
+
+        // 重复的终态登记同样不能把它挂回去。
+        registry.recordExecution(800L, 555L, String.valueOf(555L), true);
+        assertFalse(registry.hasUnfinishedChildren(800L), "重复登记终态也不得复活槽位");
+
+        // 同一子会话可以被再次委派，僵尸登记不能挡住新一轮。
+        assertTrue(registry.registerPendingChild(800L, 555L, "556", null));
+        assertTrue(registry.hasUnfinishedChildren(800L), "新一轮待启动子执行必须计入未结束");
+
+        // 根条目还有别的子执行时，清理终结槽位只清槽位本身，不能顺手丢掉根条目。
+        registry.forgetFinishedExecution(String.valueOf(555L));
+        assertFalse(registry.isRegistered(String.valueOf(555L)), "清理后终结槽位消失");
+        assertTrue(registry.hasUnfinishedChildren(800L), "另一路待启动子执行必须仍被观测到");
+    }
+
+    @Test
     @DisplayName("子执行注销后：hasUnfinishedChildren 变 false，且条目被回收")
     void reportsFalseAfterChildUnregistered() {
         registry.registerPendingChild(800L, 555L, String.valueOf(555L), null);
