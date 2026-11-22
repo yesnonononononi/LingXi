@@ -82,8 +82,7 @@
               "id": { "type": "string", "minLength": 1 },
               "name": { "type": "string", "minLength": 1 },
               "desc": { "type": "string" },
-              "insertText": { "type": "string" },
-              "prompt": { "type": "string" }
+              "insertText": { "type": "string", "minLength": 1 }
             }
           }
         },

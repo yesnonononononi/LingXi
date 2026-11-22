@@ -77,7 +77,6 @@ test('6 个结构点与功能点支持 contribute -> 渲染 -> dispose -> 回落
     'conversation.sidebar.surface',
     'shell.titlebar',
     'conversation.process.panel',
-    'app.background.image',
   ] as const;
 
   for (const slotName of singleSlots) {
@@ -119,6 +118,6 @@ test('6 个结构点与功能点支持 contribute -> 渲染 -> dispose -> 回落
     assert.equal(collectText(), 'BASE');
   }
 
-  assert.equal(STRUCTURE_SLOT_NAMES.length, 9);
+  assert.equal(STRUCTURE_SLOT_NAMES.length, 8);
   render(null, root);
 });

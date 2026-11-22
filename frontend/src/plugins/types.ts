@@ -1,5 +1,6 @@
 import type {Component} from 'vue';
 import type {
+  CommandActionContext,
   ExtEventName,
   EventListener,
   SlashCommandInput,
@@ -116,7 +117,7 @@ export interface ScopedEventsApi {
 }
 
 export interface ScopedCommandsApi {
-  register: <Ctx = unknown>(cmd: SlashCommandInput<Ctx>) => Disposable;
+  register: <Ctx = CommandActionContext>(cmd: SlashCommandInput<Ctx>) => Disposable;
 }
 
 export interface ScopedThemeApi {

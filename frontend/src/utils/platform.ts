@@ -202,7 +202,6 @@ export interface InstalledPluginManifest {
       readonly name: string;
       readonly desc?: string;
       readonly insertText?: string;
-      readonly prompt?: string;
     }>;
     readonly canvasImage?: ReadonlyArray<{
       readonly id: string;

@@ -53,6 +53,13 @@ const preference = ref<BackgroundPreference | null>(null);
 const imageUrl = ref<string | null>(null);
 /** 插件声明式壁纸 URL（仅在用户未手动设置本机壁纸时生效）。 */
 const pluginCanvasImageUrl = ref<string | null>(null);
+/**
+ * 各插件声明的壁纸（owner → url）。
+ *
+ * <p>用 owner 键控而不是「一个全局 URL」：多插件各带壁纸时，卸载 A 不能把 B 的图一起清掉。
+ * Map 的迭代顺序即最近设置顺序，取最后一条生效。</p>
+ */
+const pluginCanvasImages = new Map<string, string>();
 
 function replaceImage(dataUrl: string | null): void {
   let next: string | null = null;
@@ -348,10 +355,29 @@ export function useBackgroundPreference(): {
   return { preference, imageUrl, hasBackground, pickImage, clear, setFit, setScrim, applyToDocument, init };
 }
 
-/** 由插件宿主设置/清除声明式背景图（保持 --lx-canvas-image 唯一写入点在本文件）。 */
-export function setPluginCanvasImage(url: string | null): void {
-  pluginCanvasImageUrl.value = url;
+/**
+ * 重新计算生效的插件壁纸（最后设置的存活 owner 胜出）并落到文档根。
+ *
+ * <p>`--lx-canvas-image` 的唯一写入点仍在本文件：插件宿主只登记/回收，不碰 CSS。</p>
+ */
+function refreshPluginCanvasImage(): void {
+  let latest: string | null = null;
+  for (const url of pluginCanvasImages.values()) latest = url;
+  pluginCanvasImageUrl.value = latest;
   applyToDocument();
+}
+
+/** 登记或更新某插件声明的壁纸；同一 owner 重复声明只保留一条，并视为最近一次。 */
+export function setPluginCanvasImage(ownerId: string, url: string): void {
+  pluginCanvasImages.delete(ownerId);
+  pluginCanvasImages.set(ownerId, url);
+  refreshPluginCanvasImage();
+}
+
+/** 回收某插件声明的壁纸：回退到仍存活的上一条，没有则恢复默认表面。 */
+export function clearPluginCanvasImage(ownerId: string): void {
+  if (!pluginCanvasImages.delete(ownerId)) return;
+  refreshPluginCanvasImage();
 }
 
 /** 内部状态是否已写入文档根（仅供测试与调试观察，不影响渲染）。 */

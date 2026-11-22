@@ -18,7 +18,6 @@ const srcRoot = resolve(frontendRoot, 'src');
 
 /** 非 <SlotOutlet> 渲染的纯数据/偏好/链式槽位豁免列表。 */
 const NON_OUTLET_SLOTS = new Set([
-  'app.background.image',
   'conversation.chat.node',
   'settings.section',
 ]);

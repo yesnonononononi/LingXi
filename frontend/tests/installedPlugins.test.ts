@@ -11,7 +11,7 @@ import {
   uninstallPlugin,
 } from '../src/plugins/installedPlugins';
 import {resetPluginHost, togglePlugin, usePluginHost} from '../src/plugins/pluginHost';
-import {useBackgroundPreference} from '../src/composables/useBackgroundPreference';
+import {useBackgroundPreference, setPluginCanvasImage, clearPluginCanvasImage} from '../src/composables/useBackgroundPreference';
 import {globalCommandRegistry, globalSlotRegistry, globalThemeService} from '../src/extensions';
 import type {ElectronPluginsAPI, InstalledPluginManifest} from '../src/utils/platform';
 
@@ -397,9 +397,11 @@ test('C4 声明式 manifest v3：contributes.commands 与 contributes.canvasImag
     let inserted = '';
     let focused = false;
     await cmd.run({
+      getText: () => '',
       setText(text: string) {
         inserted = text;
       },
+      appendText() {},
       focusInput() {
         focused = true;
       },
@@ -407,12 +409,12 @@ test('C4 声明式 manifest v3：contributes.commands 与 contributes.canvasImag
     assert.equal(inserted, '你好，请帮我检查这段代码');
     assert.equal(focused, true);
     assert.equal(hasBackground.value, true);
-    assert.equal(globalSlotRegistry.listEntries('app.background.image').some(e => e.key === 'decl.pack/bg-sky'), true);
+    // 壁纸只走偏好通道（--lx-canvas-image 唯一写者），不得再往槽位塞空组件占位
+    assert.deepEqual(globalSlotRegistry.listEntries('app.background.image'), []);
 
     await togglePlugin('decl.pack');
     assert.equal(globalCommandRegistry.list().some(c => c.key === 'decl.pack/wave'), false);
     assert.equal(hasBackground.value, false);
-    assert.equal(globalSlotRegistry.listEntries('app.background.image').some(e => e.key === 'decl.pack/bg-sky'), false);
 
     // 入口读取失败时，前面已注册的声明式命令与壁纸必须回滚，不得残留
     bridge.store.delete('decl.broken');
@@ -438,8 +440,26 @@ test('C4 声明式 manifest v3：contributes.commands 与 contributes.canvasImag
     await togglePlugin('decl.broken');
     assert.equal(globalCommandRegistry.list().some(c => c.key === 'decl.broken/ghost'), false);
     assert.equal(hasBackground.value, false);
-    assert.equal(globalSlotRegistry.listEntries('app.background.image').some(e => e.key === 'decl.broken/bg-ghost'), false);
   } finally {
     env.restore();
   }
+});
+
+/**
+ * 多插件壁纸的所有权语义：卸载 A 只能回收 A 的声明。
+ * 旧实现是「一个全局 URL + 卸载时置 null」，两个插件各带壁纸时，先装的退出会把后装的图一起抹掉。
+ */
+test('C4 声明式壁纸按插件所有权回收：卸载一个插件不得清掉另一个插件的壁纸', () => {
+  const {hasBackground} = useBackgroundPreference();
+  clearPluginCanvasImage('owner-a');
+  clearPluginCanvasImage('owner-b');
+  setPluginCanvasImage('owner-a', 'data:image/png;base64,AAAA');
+  setPluginCanvasImage('owner-b', 'data:image/png;base64,BBBB');
+  assert.equal(hasBackground.value, true, '两个插件都声明了壁纸');
+
+  clearPluginCanvasImage('owner-a');
+  assert.equal(hasBackground.value, true, 'B 仍在声明，不得因 A 退出而变空');
+
+  clearPluginCanvasImage('owner-b');
+  assert.equal(hasBackground.value, false, '全部回收后回到默认表面');
 });

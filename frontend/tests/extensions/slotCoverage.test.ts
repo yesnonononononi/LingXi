@@ -92,11 +92,14 @@ test('双向覆盖门禁：SlotMap 声明与全仓 <SlotOutlet> 挂载点严格�
   const srcRoot = resolve(process.cwd(), 'src');
   const pointsFiles = walk(pointsDir, ['.ts']).map(f => ({content: readFileSync(f, 'utf8')}));
   const sourceFiles = walk(srcRoot, ['.vue', '.ts']).map(f => ({content: readFileSync(f, 'utf8')}));
-  const res = checkCoverage(pointsFiles, sourceFiles);
+  // 第三维（运行时注册清单）必须一起传：漏传时 unregisteredSlots 恒为空，门禁等于少一条腿。
+  const bundleContent = readFileSync(resolve(srcRoot, 'extensions/bundle.ts'), 'utf8');
+  const res = checkCoverage(pointsFiles, sourceFiles, bundleContent);
 
   assert.deepEqual(res.danglingOutlets, [], '发现未声明的 SlotOutlet');
   assert.deepEqual(res.unmountedSlots, [], '发现已声明但未挂载的 SlotMap 槽位');
-  assert.ok(res.declaredCount >= 60);
+  assert.deepEqual(res.unregisteredSlots, [], '发现 SlotMap 已声明但漏入运行时注册清单的槽位');
+  assert.ok(res.declaredCount >= 59);
 });
 
 test('参数化崩溃退位：所有 single 存量与结构点在插件抛错时均自动退位回落内置', async (t) => {
@@ -106,7 +109,7 @@ test('参数化崩溃退位：所有 single 存量与结构点在插件抛错时
   const singleSlotNames = [
     ...LEGACY_SLOT_MAPPINGS.map(m => m.slot),
     ...STRUCTURE_SLOT_NAMES.filter(
-      name => name !== 'conversation.input.ornament' && name !== 'settings.general.item' && name !== 'shell.overlay' && name !== 'app.background.image',
+      name => name !== 'conversation.input.ornament' && name !== 'settings.general.item' && name !== 'shell.overlay',
     ),
     ...CHAT_DOMAIN_SLOT_NAMES,
     ...SETTINGS_AND_MODEL_SLOT_NAMES,

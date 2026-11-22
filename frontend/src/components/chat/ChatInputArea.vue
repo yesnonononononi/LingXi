@@ -19,6 +19,7 @@ import ChatInputPlusMenu from './ChatInputPlusMenu.vue';
 import ChatInputAccessMenu from './ChatInputAccessMenu.vue';
 import ChatInputInlineTag from './ChatInputInlineTag.vue';
 import type {ChatInputPageContext} from '../../types/chatInputCommands';
+import type {CommandActionContext} from '../../extensions/commands/registry';
 import {composePageContextPrompt} from '../../utils/pageContextPrompt';
 import type {
   AgentPermissionMode,
@@ -875,7 +876,7 @@ const commandGlowRef = ref<HTMLSpanElement | null>(null);
 
 const { commands: pluginCommands } = usePluginHost();
 
-const buildInputActionContext = () => ({
+const buildInputActionContext = (): CommandActionContext => ({
   getText: () => inputText.value,
   setText: (text: string) => writeInputText(text),
   appendText: (text: string) => writeInputText(inputText.value ? `${inputText.value}${text}` : text),

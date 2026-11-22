@@ -2,8 +2,21 @@ import {shallowReactive} from 'vue';
 import type {Disposable} from '../slots/contract';
 import {normalizeContributionKey} from '../slots/dispatch';
 
+/**
+ * 斜杠命令执行时由输入区提供的动作上下文。
+ *
+ * <p>契约放在这里而不是输入区组件里：插件注册命令时要立刻拿到真实类型，
+ * 否则调用点只能靠 `as` 断言猜方法名（猜错了运行期静默无反应）。</p>
+ */
+export interface CommandActionContext {
+  readonly getText: () => string;
+  readonly setText: (text: string) => void;
+  readonly appendText: (text: string) => void;
+  readonly focusInput: () => void;
+}
+
 /** 斜杠命令输入定义（不产出 VNode，归属独立命令通道）。 */
-export interface SlashCommandInput<Ctx = unknown> {
+export interface SlashCommandInput<Ctx = CommandActionContext> {
   readonly key: string;
   readonly name: string;
   readonly desc: string;
@@ -11,7 +24,7 @@ export interface SlashCommandInput<Ctx = unknown> {
 }
 
 /** 注册后的标准化命令条目。 */
-export interface RegisteredCommand<Ctx = unknown> {
+export interface RegisteredCommand<Ctx = CommandActionContext> {
   readonly key: string;
   readonly pluginId: string;
   readonly name: string;
@@ -25,7 +38,7 @@ export interface RegisteredCommand<Ctx = unknown> {
 export class CommandRegistry {
   private readonly items = shallowReactive<RegisteredCommand[]>([]);
 
-  register<Ctx = unknown>(cmd: SlashCommandInput<Ctx>, pluginId = 'host'): Disposable {
+  register<Ctx = CommandActionContext>(cmd: SlashCommandInput<Ctx>, pluginId = 'host'): Disposable {
     const key = normalizeContributionKey(cmd.key, pluginId);
     const trimmedName = cmd.name.trim();
     if (!trimmedName) {
@@ -46,7 +59,7 @@ export class CommandRegistry {
       pluginId,
       name: trimmedName,
       desc: cmd.desc,
-      run: cmd.run as (ctx: unknown) => void | Promise<void>,
+      run: cmd.run as (ctx: CommandActionContext) => void | Promise<void>,
     };
     this.items.push(entry);
 

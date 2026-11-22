@@ -1,6 +1,6 @@
 import * as Vue from 'vue';
-import {defineComponent, markRaw, ref} from 'vue';
-import {setPluginCanvasImage} from '../composables/useBackgroundPreference';
+import {ref} from 'vue';
+import {clearPluginCanvasImage, setPluginCanvasImage} from '../composables/useBackgroundPreference';
 import type {ElectronPluginsAPI, InstalledPluginManifest} from '../utils/platform';
 import {forgetPluginActivation, registerPlugin, unregisterPlugin, usePluginHost} from './pluginHost';
 import type {Disposable, LingXiPlugin, PluginContext} from './types';
@@ -83,7 +83,7 @@ function toLazyPlugin(api: ElectronPluginsAPI, manifest: InstalledPluginManifest
 
         const declarativeCommands = manifest.contributes?.commands ?? [];
         for (const cmdDef of declarativeCommands) {
-          const textToInsert = cmdDef.insertText ?? cmdDef.prompt;
+          const textToInsert = cmdDef.insertText;
           if (!cmdDef.id || !cmdDef.name || typeof textToInsert !== 'string' || textToInsert.length === 0) {
             continue;
           }
@@ -92,10 +92,9 @@ function toLazyPlugin(api: ElectronPluginsAPI, manifest: InstalledPluginManifest
               key: cmdDef.id,
               name: cmdDef.name,
               desc: cmdDef.desc ?? cmdDef.name,
-              run: cmdCtx => {
-                const target = cmdCtx as { setText?: (text: string) => void; focusInput?: () => void } | undefined;
-                target?.setText?.(textToInsert);
-                target?.focusInput?.();
+              run: actionCtx => {
+                actionCtx.setText(textToInsert);
+                actionCtx.focusInput();
               },
             }),
           );
@@ -110,14 +109,8 @@ function toLazyPlugin(api: ElectronPluginsAPI, manifest: InstalledPluginManifest
             primary.source.startsWith('https://')
               ? primary.source
               : await ctx.resolveAsset(primary.source);
-          setPluginCanvasImage(resolvedUrl);
-          cleanup.push(() => setPluginCanvasImage(null));
-          cleanup.push(
-            ctx.slots.contribute('app.background.image', {
-              key: primary.id,
-              component: markRaw(defineComponent({render: () => null})),
-            }),
-          );
+          setPluginCanvasImage(manifest.id, resolvedUrl);
+          cleanup.push(() => clearPluginCanvasImage(manifest.id));
         }
 
         if (!manifest.main) {

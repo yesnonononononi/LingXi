@@ -1,6 +1,9 @@
 /**
  * S5 结构点与功能/玩法扩展点声明合并：
- * 将宿主原本靠 CSS 硬改的 6 个结构点、常规设置单行项、全局浮层与壁纸接入口正名为标准槽位。
+ * 将宿主原本靠 CSS 硬改的 6 个结构点、常规设置单行项与全局浮层正名为标准槽位。
+ *
+ * <p>壁纸不在这里：它由偏好服务作为唯一写者落 `--lx-canvas-image`，
+ * 插件侧只经 `contributes.canvasImage` 登记（见 plugins/installedPlugins）。</p>
  */
 declare module '../slots/contract' {
   interface SlotMap {
@@ -62,11 +65,6 @@ declare module '../slots/contract' {
       readonly kind: 'list';
       readonly owner: Record<string, never>;
     };
-    /** 静态/预设壁纸接入口（由偏好服务仲裁唯一写者）。 */
-    'app.background.image': {
-      readonly kind: 'single';
-      readonly owner: {readonly imageUrl?: string};
-    };
   }
 }
 
@@ -79,5 +77,4 @@ export const STRUCTURE_SLOT_NAMES = [
   'conversation.process.panel',
   'settings.general.item',
   'shell.overlay',
-  'app.background.image',
 ] as const;
