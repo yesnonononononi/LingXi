@@ -145,7 +145,8 @@ export const useTheme = () => {
           },
           {
             duration: 420,
-            easing: 'cubic-bezier(0.4, 0, 1, 1)',
+            // 匀速扩散：圆形裁切用缓入曲线会先蠕动后冲刺，视觉上像"卡一下再冲出去"
+            easing: 'linear',
             pseudoElement: '::view-transition-new(root)',
           },
         );
@@ -156,7 +157,7 @@ export const useTheme = () => {
         { opacity: [0, 1] },
         {
           duration: 360,
-          easing: 'cubic-bezier(0.4, 0, 1, 1)',
+          easing: 'linear',
           pseudoElement: '::view-transition-new(root)',
         },
       );
