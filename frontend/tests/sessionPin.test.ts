@@ -144,3 +144,23 @@ test('SP-7 两套主题都接上了 pin 入口，会话行只剩一份行模板'
   assert.ok(sidebar.includes('key: PINNED_GROUP_KEY'), '侧栏没把置顶分区插进树首位');
   assert.ok(sidebar.includes("kind: 'pinned'"), '置顶分区缺 kind 标识');
 });
+
+test('SP-9 行内操作压在标题上时必须让标题让位，不能靠半透明垫底遮挡', () => {
+  const row = read('../src/components/chat/SidebarSessionRow.vue');
+  assert.ok(row.includes('data-slot="session-row-actions"'), '行内操作缺语义锚点');
+
+  // `--lx-surface-hover` / `--lx-accent-soft` 都是 rgba 半透明，垫底压根遮不住标题；
+  // 液态玻璃主题还会把会话行底色换成 accent 混 control-surface，与垫底色不同，
+  // 标题尾巴就从 pin/rename/delete 底下透出来。所以 hover 时标题必须自己留出操作条宽度：
+  // 3 个按钮 16px×3 + gap 4×2 + 胶囊 px 8 = 64，加 right-1 的 4px 取 72。
+  assert.ok(row.includes('group-hover/session:pr-[4.5rem]'), 'hover 时标题没给行内操作让位');
+  assert.ok(!row.includes("activeId === session.id ? 'bg-lx-accent-soft' : 'bg-lx-surface-hover'"),
+    '行内操作又改回随主题变色的半透明垫底（遮不住文字，只会出现一块错色方块）');
+
+  // 暗色分支走 BranchedMenu 的 item-actions：它在 flex 流内定宽，天然不压标题。
+  // 若被改成绝对定位，这条会红 —— 两边必须保持「要么让位、要么参与布局」。
+  const tree = read('../src/components/chat/SidebarWorkspaceTree.vue');
+  assert.ok(tree.includes('#item-actions'), '暗色行内操作没挂在 item-actions 插槽上');
+  assert.ok(read('../src/components/common/BranchedMenu.vue').includes('shrink-0 flex items-center ml-auto'),
+    'item-actions 容器必须留在 flex 流内，不能被改成绝对定位');
+});

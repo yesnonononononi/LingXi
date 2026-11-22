@@ -67,7 +67,18 @@ const editingTitle = defineModel<string>('editingTitle', {required: true});
       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
     </svg>
 
-    <div class="min-w-0 flex-1 truncate">
+    <!--
+      标题在 hover 时必须给行内操作让位：`--lx-surface-hover` / `--lx-accent-soft` 都是 rgba
+      半透明令牌，垫底挡不住文字，而且主题包会把会话行底色换成 accent 混 control-surface，
+      垫底色与行底色本来就不是同一个色，标题尾巴就从图标底下透出来（液态玻璃下尤其明显）。
+      宽度 = 3 个按钮 16px×3 + gap 4×2 + 胶囊 px 8 = 64，再加 right-1 的 4px 与余量取 72。
+    -->
+    <div
+      :class="[
+        'min-w-0 flex-1 truncate',
+        editingSessionId === session.id ? '' : 'group-hover/session:pr-[4.5rem]'
+      ]"
+    >
       <input
         v-if="editingSessionId === session.id"
         v-model="editingTitle"
@@ -84,14 +95,15 @@ const editingTitle = defineModel<string>('editingTitle', {required: true});
     <!--
       行内操作：**绝对定位覆盖，不参与 flex**。
       放进 flex 流里会 shrink-0 挤压标题并把状态指示器顶左移，hover 一下整行就跟别的行错位；
-      覆盖式渲染让每行的「气泡 + 标题 + 指示器」位置恒定。底下垫同色胶囊，遮住被压住的标题尾巴。
+      覆盖式渲染让每行的「气泡 + 标题 + 指示器」位置恒定。
+      标题已在 hover 时让位，这里垫底只做视觉分组，不承担遮挡职责。
     -->
     <div v-if="editingSessionId !== session.id"
+      data-slot="session-row-actions"
       :class="[
-        'absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-1 rounded-md px-1 py-0.5',
+        'absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-1 rounded-md px-1 py-0.5 bg-lx-surface-active',
         'opacity-0 pointer-events-none transition-opacity',
-        'group-hover/session:opacity-100 group-hover/session:pointer-events-auto',
-        activeId === session.id ? 'bg-lx-accent-soft' : 'bg-lx-surface-hover'
+        'group-hover/session:opacity-100 group-hover/session:pointer-events-auto'
       ]">
       <SessionPinButton :pinned="session.isPinned === true" @toggle="onTogglePin(session.id)" />
       <button @click="onStartEdit(session, $event)" class="p-0.5 hover:text-lx-accent-hover transition cursor-pointer" :title="t('chat.sidebar.rename')">
