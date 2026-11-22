@@ -67,7 +67,7 @@ const editingTitle = defineModel<string>('editingTitle', {required: true});
       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
     </svg>
 
-    <div class="flex-1 truncate">
+    <div class="min-w-0 flex-1 truncate">
       <input
         v-if="editingSessionId === session.id"
         v-model="editingTitle"
@@ -79,8 +79,20 @@ const editingTitle = defineModel<string>('editingTitle', {required: true});
       <span v-else class="block truncate" :title="session.title || t('session.newConversation')">{{ session.title || t('session.newConversation') }}</span>
     </div>
 
-    <SessionStateIndicator :session="session" :active="String(session.id) === activeId" />
-    <div v-if="editingSessionId !== session.id" class="hidden group-hover/session:flex items-center gap-1 opacity-70 shrink-0">
+    <SessionStateIndicator :session="session" :active="String(session.id) === activeId"
+      class="transition-opacity group-hover/session:opacity-0" />
+    <!--
+      行内操作：**绝对定位覆盖，不参与 flex**。
+      放进 flex 流里会 shrink-0 挤压标题并把状态指示器顶左移，hover 一下整行就跟别的行错位；
+      覆盖式渲染让每行的「气泡 + 标题 + 指示器」位置恒定。底下垫同色胶囊，遮住被压住的标题尾巴。
+    -->
+    <div v-if="editingSessionId !== session.id"
+      :class="[
+        'absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-1 rounded-md px-1 py-0.5',
+        'opacity-0 pointer-events-none transition-opacity',
+        'group-hover/session:opacity-100 group-hover/session:pointer-events-auto',
+        activeId === session.id ? 'bg-lx-accent-soft' : 'bg-lx-surface-hover'
+      ]">
       <SessionPinButton :pinned="session.isPinned === true" @toggle="onTogglePin(session.id)" />
       <button @click="onStartEdit(session, $event)" class="p-0.5 hover:text-lx-accent-hover transition cursor-pointer" :title="t('chat.sidebar.rename')">
         <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
