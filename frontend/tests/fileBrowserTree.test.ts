@@ -141,7 +141,7 @@ test('目录树接线：卡片/工具栏按钮 -> 面板级 treeVisible -> 树�
   const panel = read('src/components/chat/FilePreviewPanel.vue');
   assert.match(panel, /<WorkspaceFileTree\s+v-if="showTree"[\s\S]{0,120}:sessionId="props\.sessionId"/, '面板必须把树渲染成自己的右侧列');
   assert.match(panel, /data-testid="file-preview-tree-toggle"[\s\S]{0,420}emit\('toggleTree'\)/, '工具栏必须有收展按钮');
-  assert.match(panel, /const showTree = computed<boolean>\(\(\) => props\.treeVisible && \(isFileMode\.value \|\| isNewMode\.value\)\)/, '页面/设计模式不显示树（原生视图会与树抢位置）');
+  assert.match(panel, /const showTree = computed<boolean>\(\(\) => props\.treeVisible\)/, '树对所有模式可用（页面原生视图靠 ResizeObserver 跟着缩，不靠屏蔽）');
   assert.match(panel, /@openFiles="emit\('newTabAction', \{ type: 'files', tabId: activeTargetId \}\)"/, '卡片动作必须交给宿主');
 
   const chatView = read('src/views/chat/ChatView.vue');

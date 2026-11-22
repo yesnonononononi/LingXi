@@ -107,12 +107,12 @@ const isPlanMode = computed<boolean>(() => activeKind.value === 'plan');
 const isNewMode = computed<boolean>(() => activeKind.value === 'new' || effectiveTabs.value.length === 0);
 
 /**
- * 目录树只在文件/新标签页模式出现。
+ * 目录树对每个模式都可用。
  *
- * <p>页面与设计原型是原生视图 / 画布，按面板坐标排版；再插一列会让原生视图压在树上，
- * 这两个模式下宁可不显示树，也不去做坐标补偿。</p>
+ * <p>页面预览的原生视图按自身元素矩形定位（`ProjectPagePreview` 对 `frameArea` 挂了
+ * ResizeObserver），内容列变窄它会跟着缩，不会压在树上；设计原型与计划书本来就是 DOM。</p>
  */
-const showTree = computed<boolean>(() => props.treeVisible && (isFileMode.value || isNewMode.value));
+const showTree = computed<boolean>(() => props.treeVisible);
 
 const activeFileIdResolved = computed<string>(() =>
   isFileMode.value ? activeTargetId.value : props.activeId
