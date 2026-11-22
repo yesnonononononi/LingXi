@@ -52,11 +52,11 @@ export function cardToneClass(tone: CardTone, isDark?: boolean): string {
       dark: 'bg-lx-danger/30 text-lx-danger border-lx-danger/40'
     },
     pending: {
-      light: 'bg-lx-surface-sunken text-lx-faint border-lx-border/80',
-      dark: 'bg-lx-surface-hover text-lx-faint border-lx-border-subtle'
+      light: 'bg-lx-surface-sunken text-lx-primary-soft border-lx-border/80',
+      dark: 'bg-lx-surface-hover text-lx-secondary border-lx-border-subtle'
     },
     unknown: {
-      light: 'bg-lx-canvas-subtle text-lx-faint border-lx-border',
+      light: 'bg-lx-canvas-subtle text-lx-tertiary border-lx-border',
       dark: 'bg-lx-surface-elevated/40 text-lx-muted border-lx-border-strong/60'
     }
   };

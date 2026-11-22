@@ -45,7 +45,7 @@
         <button
           type="button"
           @click="emit('retryInitialLoad')"
-          :class="['px-2.5 py-1 rounded-lg border text-xs cursor-pointer', isDark ? 'border-lx-border-strong hover:bg-lx-surface-elevated text-lx-tertiary' : 'border-lx-border-strong hover:bg-lx-surface-sunken text-lx-faint']"
+          :class="['px-2.5 py-1 rounded-lg border text-xs cursor-pointer', isDark ? 'border-lx-border-strong hover:bg-lx-surface-elevated text-lx-tertiary' : 'border-lx-border-strong hover:bg-lx-surface-sunken text-lx-tertiary']"
         >
                     {{ t('common.retry') }}
         </button>

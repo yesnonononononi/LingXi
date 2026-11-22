@@ -134,7 +134,7 @@ const {
                 'w-full h-[30px] pl-8 pr-7 rounded-lg border outline-none text-xs transition',
                 isDark
                   ? 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary-soft placeholder-lx-faint focus:border-lx-info'
-                  : 'bg-lx-surface-elevated border-lx-border-strong text-lx-faint placeholder-lx-faint focus:border-lx-accent'
+                  : 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary placeholder-lx-faint focus:border-lx-accent'
               ]"
             />
             <button
@@ -326,7 +326,7 @@ const {
       <div class="space-y-3 text-xs">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-                        <label class="block font-medium mb-1" :class="isDark ? 'text-lx-secondary text-glow-subtle' : 'text-lx-faint'">
+                        <label class="block font-medium mb-1" :class="isDark ? 'text-lx-secondary text-glow-subtle' : 'text-lx-secondary'">
               {{ t('settings.agents.nameLabel') }} <span class="text-lx-danger">*</span>
             </label>
             <input
@@ -334,12 +334,12 @@ const {
                             :placeholder="t('settings.agents.namePlaceholder')"
               :class="[
                 'w-full px-3 py-2 rounded-xl border outline-none text-xs transition',
-                isDark ? 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary-soft text-lx-faint focus:border-lx-info' : 'bg-lx-surface-elevated border-lx-border-strong text-lx-faint focus:border-lx-accent'
+                isDark ? 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary-soft placeholder:text-lx-faint focus:border-lx-info' : 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary focus:border-lx-accent'
               ]"
             />
           </div>
           <div>
-                        <label class="block font-medium mb-1" :class="isDark ? 'text-lx-secondary text-glow-subtle' : 'text-lx-faint'">
+                        <label class="block font-medium mb-1" :class="isDark ? 'text-lx-secondary text-glow-subtle' : 'text-lx-secondary'">
               {{ t('settings.agents.modelLabel') }} <span class="text-lx-danger">*</span>
             </label>
             <!-- 基座模型：与输入框共用同一套分组下拉，替代原生 select 的系统外观 -->
@@ -356,7 +356,7 @@ const {
         </div>
 
         <div>
-          <label class="block font-medium mb-1" :class="isDark ? 'text-lx-secondary text-glow-subtle' : 'text-lx-faint'">
+          <label class="block font-medium mb-1" :class="isDark ? 'text-lx-secondary text-glow-subtle' : 'text-lx-secondary'">
             {{ t('settings.agents.descriptionLabel') }}
           </label>
           <input
@@ -364,13 +364,13 @@ const {
             :placeholder="t('settings.agents.descriptionPlaceholder')"
             :class="[
               'w-full px-3 py-2 rounded-xl border outline-none text-xs transition',
-              isDark ? 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary-soft text-lx-faint focus:border-lx-info' : 'bg-lx-surface-elevated border-lx-border-strong text-lx-faint focus:border-lx-accent'
+              isDark ? 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary-soft placeholder:text-lx-faint focus:border-lx-info' : 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary focus:border-lx-accent'
             ]"
           />
         </div>
 
         <div>
-          <label class="block font-medium mb-1" :class="isDark ? 'text-lx-secondary text-glow-subtle' : 'text-lx-faint'">
+          <label class="block font-medium mb-1" :class="isDark ? 'text-lx-secondary text-glow-subtle' : 'text-lx-secondary'">
             {{ t('settings.agents.avatarLabel') }}
           </label>
           <input
@@ -378,13 +378,13 @@ const {
             :placeholder="t('settings.agents.avatarPlaceholder')"
             :class="[
               'w-full px-3 py-2 rounded-xl border outline-none text-xs transition',
-              isDark ? 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary-soft text-lx-faint focus:border-lx-info' : 'bg-lx-surface-elevated border-lx-border-strong text-lx-faint focus:border-lx-accent'
+              isDark ? 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary-soft placeholder:text-lx-faint focus:border-lx-info' : 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary focus:border-lx-accent'
             ]"
           />
         </div>
 
         <div>
-          <label class="block font-medium mb-1" :class="isDark ? 'text-lx-secondary text-glow-subtle' : 'text-lx-faint'">
+          <label class="block font-medium mb-1" :class="isDark ? 'text-lx-secondary text-glow-subtle' : 'text-lx-secondary'">
                         {{ t('settings.agents.promptLabel') }} <span class="text-lx-danger">*</span>
           </label>
           <textarea
@@ -393,7 +393,7 @@ const {
             :placeholder="t('settings.agents.promptPlaceholder')"
             :class="[
               'w-full min-h-16 px-3 py-2 rounded-xl border outline-none text-xs resize-y transition',
-              isDark ? 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary-soft text-lx-faint focus:border-lx-info' : 'bg-lx-surface-elevated border-lx-border-strong text-lx-faint focus:border-lx-accent'
+              isDark ? 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary-soft placeholder:text-lx-faint focus:border-lx-info' : 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary focus:border-lx-accent'
             ]"
           ></textarea>
         </div>
@@ -401,7 +401,7 @@ const {
         <!-- 工具分配模块 -->
         <div class="pt-1">
           <div class="flex items-center justify-between mb-1.5">
-            <label class="block font-medium" :class="isDark ? 'text-lx-secondary text-glow-subtle' : 'text-lx-faint'">
+            <label class="block font-medium" :class="isDark ? 'text-lx-secondary text-glow-subtle' : 'text-lx-secondary'">
                             {{ t('settings.agents.toolsLabel') }}
               <span class="font-normal ml-1 text-lx-muted">
                 {{ t('settings.agents.toolsCount', { selected: agentForm.toolList.length, total: availableTools.length }) }}
@@ -465,7 +465,7 @@ const {
                 'p-2.5 rounded-lg border transition-all cursor-pointer flex flex-col justify-between text-left',
                 agentForm.toolList.includes(tool.name)
                   ? (isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-on-accent text-glow-subtle' : 'bg-lx-accent-soft border-lx-accent-soft text-lx-accent')
-                  : (isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-faint hover:border-lx-border-subtle' : 'bg-lx-canvas-subtle/80 border-lx-border-subtle text-lx-secondary hover:border-lx-border-strong')
+                  : (isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-tertiary hover:border-lx-border-subtle' : 'bg-lx-canvas-subtle/80 border-lx-border-subtle text-lx-secondary hover:border-lx-border-strong')
               ]"
             >
               <div class="flex items-center justify-between gap-1">
@@ -496,7 +496,7 @@ const {
             type="button"
             @click="cancelAgentForm"
             class="px-3 py-1.5 rounded-xl border text-xs cursor-pointer transition"
-            :class="isDark ? 'border-lx-border-subtle hover:bg-lx-surface-hover text-lx-faint text-glow-subtle' : 'border-lx-border-strong text-lx-muted hover:text-lx-secondary'"
+            :class="isDark ? 'border-lx-border-subtle hover:bg-lx-surface-hover text-lx-secondary text-glow-subtle' : 'border-lx-border-strong text-lx-muted hover:text-lx-secondary'"
           >
                         {{ t('common.cancel') }}
           </button>

@@ -63,7 +63,7 @@ const modeWarn = (mode: AgentPermissionMode): boolean => isAccessModeMismatch(mo
   <!-- 面板贴合徽标上沿（bottom-full），宽度按「短标签 + 一行效果说明」定：档位名不再带环境后缀长句 -->
   <div
     class="bottom-full z-50 absolute left-0 w-[228px] p-1 rounded-[14px] border backdrop-blur-md bg-lx-surface/95 [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
-    :class="isDark !== false ? 'border-lx-border-subtle text-lx-faint' : 'border-lx-border text-lx-primary-soft'"
+    :class="isDark !== false ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
     role="menu"
   >
     <div class="flex items-center gap-1 px-2 pt-1 pb-1 select-none">

@@ -25,7 +25,7 @@ const panelClass = computed(() =>
   [
     'w-full max-w-md rounded-2xl border p-6 transition-all shadow-2xl',
     isDark.value
-      ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-faint shadow-lx-3 backdrop-blur-2xl'
+      ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-primary-soft shadow-lx-3 backdrop-blur-2xl'
       : 'bg-lx-surface border-lx-border text-lx-primary-soft',
   ].join(' ')
 );
@@ -167,7 +167,7 @@ const handleSave = () => {
             class="w-13 h-13 rounded-2xl flex items-center justify-center mb-3 transition-transform group-hover:scale-105"
             :class="isDark
               ? 'bg-lx-surface-hover text-lx-primary border border-lx-border-subtle shadow-[0_0_16px_color-mix(in_srgb,var(--lx-text-primary)_20%,transparent)]'
-              : 'bg-lx-surface-active text-lx-faint border border-lx-border-strong'"
+              : 'bg-lx-surface-active text-lx-primary-soft border border-lx-border-strong'"
           >
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
@@ -215,7 +215,7 @@ const handleSave = () => {
               type="button"
               @click="pickFolder"
               class="px-2.5 py-1.5 text-xs rounded-xl border shrink-0 transition cursor-pointer"
-              :class="isDark ? 'border-lx-border-subtle text-lx-faint hover:text-lx-primary hover:bg-lx-surface-hover' : 'border-lx-border-strong text-lx-secondary hover:bg-lx-surface-sunken'"
+              :class="isDark ? 'border-lx-border-subtle text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover' : 'border-lx-border-strong text-lx-secondary hover:bg-lx-surface-sunken'"
             >
               {{ t('chat.workspace.change') }}
             </button>
@@ -248,8 +248,8 @@ const handleSave = () => {
             :class="[
               'w-full px-3 py-2 rounded-xl border text-xs font-mono outline-none transition',
               isDark
-                ? 'bg-lx-surface-hover border-lx-border-subtle focus:border-lx-border-subtle text-lx-primary text-lx-tertiary'
-                : 'bg-lx-canvas-subtle border-lx-border-strong focus:border-lx-border-strong text-lx-faint text-lx-muted'
+                ? 'bg-lx-surface-hover border-lx-border-subtle focus:border-lx-border-subtle text-lx-primary placeholder:text-lx-faint'
+                : 'bg-lx-canvas-subtle border-lx-border-strong focus:border-lx-border-strong text-lx-primary placeholder:text-lx-faint'
             ]"
           />
         </div>
@@ -264,7 +264,7 @@ const handleSave = () => {
           @click="emit('close')"
           :class="[
             'px-4 py-1.5 text-xs rounded-xl border transition cursor-pointer',
-            isDark ? 'border-lx-border-subtle text-lx-faint hover:bg-lx-surface-hover' : 'border-lx-border-strong text-lx-tertiary hover:bg-lx-surface-sunken'
+            isDark ? 'border-lx-border-subtle text-lx-tertiary hover:bg-lx-surface-hover' : 'border-lx-border-strong text-lx-tertiary hover:bg-lx-surface-sunken'
           ]"
         >
           {{ t('common.cancel') }}

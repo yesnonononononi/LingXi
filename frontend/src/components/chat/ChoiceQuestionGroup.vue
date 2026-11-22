@@ -174,7 +174,7 @@ async function submit() {
       <!-- 限高滚动框 + Markdown 渲染：短题自适应无空白，长题与代码块超出上限后内部滚动。 -->
       <div
         class="scrollbar-thin max-h-[160px] min-w-0 flex-1 overflow-y-auto pr-1 text-sm leading-relaxed [&_.markdown-body>*:first-child]:mt-0 [&_.markdown-body>*:last-child]:mb-0"
-        :class="isDark ? 'text-lx-primary-soft' : 'text-lx-faint'"
+        :class="isDark ? 'text-lx-primary-soft' : 'text-lx-primary'"
         data-testid="choice-question"
       >
         <MarkdownRenderer :content="normalizedQuestionText" :is-dark="isDark" :streaming="false" />
@@ -223,7 +223,7 @@ async function submit() {
                 ? ('bg-lx-surface text-lx-primary')
                 : (isDark ? 'bg-lx-surface-hover text-lx-muted group-hover:text-lx-secondary' : 'bg-lx-surface-sunken text-lx-muted group-hover:text-lx-primary-soft')">{{ index + 1 }}</span>
             <span class="min-w-0 flex-1 whitespace-pre-wrap break-words"
-              :class="isDark ? (draft.selected === index && !draft.useCustom ? 'text-lx-primary' : 'text-lx-faint') : (draft.selected === index && !draft.useCustom ? 'text-lx-primary font-medium' : 'text-lx-primary-soft')">{{ option }}</span>
+              :class="isDark ? (draft.selected === index && !draft.useCustom ? 'text-lx-primary' : 'text-lx-secondary') : (draft.selected === index && !draft.useCustom ? 'text-lx-primary font-medium' : 'text-lx-primary-soft')">{{ option }}</span>
             <svg class="h-3.5 w-3.5 shrink-0 transition-colors" :class="!draft.useCustom && draft.selected === index ? ('text-lx-primary') : (isDark ? 'text-lx-tertiary' : 'text-lx-faint')"
               fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 5 7 7-7 7" /></svg>
           </button>

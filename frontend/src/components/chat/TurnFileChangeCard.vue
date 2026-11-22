@@ -7,7 +7,7 @@
   >
     <div class="flex items-center justify-between gap-3">
       <div class="flex items-center gap-2 min-w-0">
-        <span :class="['text-lx-fs-md font-medium', isDark ? 'text-lx-secondary' : 'text-lx-faint']">
+        <span :class="['text-lx-fs-md font-medium', isDark ? 'text-lx-secondary' : 'text-lx-secondary']">
           {{ t('turnFileChanges.title') }}
         </span>
         <span :class="['text-lx-fs-xs', isDark ? 'text-lx-muted' : 'text-lx-faint']">
@@ -23,7 +23,7 @@
         type="button"
         data-testid="turn-file-changes-rollback"
         :class="['shrink-0 rounded-lg px-2 py-1 text-lx-fs-xs',
-                 isDark ? 'text-lx-faint hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:bg-lx-surface-hover']"
+                 isDark ? 'text-lx-tertiary hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:bg-lx-surface-hover']"
         @click="rollbackOpen = true"
       >{{ t('turnFileChanges.rollbackAction') }}</button>
     </div>
@@ -39,7 +39,7 @@
         data-testid="turn-file-changes-row"
         @click="openDiff(row)"
       >
-        <span :class="['truncate text-lx-fs-sm', isDark ? 'text-lx-secondary' : 'text-lx-faint']">
+        <span :class="['truncate text-lx-fs-sm', isDark ? 'text-lx-secondary' : 'text-lx-secondary']">
           {{ row.name }}
         </span>
         <span v-if="row.dir" :class="['truncate text-lx-fs-xs', isDark ? 'text-lx-faint' : 'text-lx-muted']">
@@ -122,7 +122,7 @@ const chipClass = (tone: 'ok' | 'muted'): string => {
   if (tone === 'ok') {
     return `${base} ${props.isDark ? 'bg-lx-success/15 text-lx-success' : 'bg-lx-success/10 text-lx-diff-add-ink'}`;
   }
-  return `${base} ${props.isDark ? 'bg-lx-surface-hover text-lx-faint' : 'bg-lx-surface-hover text-lx-muted'}`;
+  return `${base} ${props.isDark ? 'bg-lx-surface-hover text-lx-tertiary' : 'bg-lx-surface-hover text-lx-muted'}`;
 };
 
 /** 点行打开差异；历史轮次没有差异正文，行本身不可点。 */

@@ -94,9 +94,9 @@ onBeforeUnmount(() => {
         isOpen
           ? (isDark
               ? 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary shadow-xs'
-              : 'bg-lx-surface-sunken border-lx-border-strong text-lx-faint shadow-xs')
+              : 'bg-lx-surface-sunken border-lx-border-strong text-lx-primary shadow-xs')
           : (isDark
-              ? 'bg-lx-surface-elevated/80 border-lx-border-strong/60 text-lx-faint hover:bg-lx-surface-elevated hover:text-lx-primary hover:border-lx-border-strong'
+              ? 'bg-lx-surface-elevated/80 border-lx-border-strong/60 text-lx-tertiary hover:bg-lx-surface-elevated hover:text-lx-primary hover:border-lx-border-strong'
               : 'bg-lx-surface-hover border-lx-border/90 text-lx-secondary hover:bg-lx-canvas-subtle hover:text-lx-primary hover:border-lx-border-strong')
       ]"
       :title="t('chat.project.selectTip')"
@@ -143,7 +143,7 @@ onBeforeUnmount(() => {
       :class="[
         'absolute left-0 top-full mt-1.5 w-60 rounded-xl border shadow-2xl p-1.5 z-50 transition-all animate-in fade-in zoom-in-95 duration-150 backdrop-blur-2xl',
         isDark
-          ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-faint shadow-lx-3'
+          ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-primary-soft shadow-lx-3'
           : 'bg-lx-surface-hover border-lx-border text-lx-primary-soft shadow-lx-2'
       ]"
     >
@@ -156,8 +156,8 @@ onBeforeUnmount(() => {
           :class="[
             'group relative flex items-center justify-between px-2.5 py-1.5 rounded-xl cursor-pointer text-xs transition-colors',
             String(selectedWorkspaceId) === String(ws.id)
-              ? (isDark ? 'bg-lx-info/15 text-lx-info font-medium border border-lx-info/30' : 'bg-lx-surface-sunken text-lx-faint font-medium')
-              : (isDark ? 'hover:bg-lx-surface-hover text-lx-faint hover:text-lx-primary' : 'hover:bg-lx-surface-sunken/70 text-lx-secondary hover:text-lx-primary')
+              ? (isDark ? 'bg-lx-info/15 text-lx-info font-medium border border-lx-info/30' : 'bg-lx-surface-sunken text-lx-primary font-medium')
+              : (isDark ? 'hover:bg-lx-surface-hover text-lx-tertiary hover:text-lx-primary' : 'hover:bg-lx-surface-sunken/70 text-lx-secondary hover:text-lx-primary')
           ]"
         >
           <!-- Left: Folder Icon + Name -->
@@ -193,7 +193,7 @@ onBeforeUnmount(() => {
           @click="handleNewProject"
           :class="[
             'flex items-center gap-2 px-2.5 py-1.5 rounded-xl cursor-pointer text-xs transition-colors',
-            isDark ? 'hover:bg-lx-surface-hover text-lx-faint hover:text-lx-primary' : 'hover:bg-lx-surface-sunken/70 text-lx-secondary hover:text-lx-primary'
+            isDark ? 'hover:bg-lx-surface-hover text-lx-tertiary hover:text-lx-primary' : 'hover:bg-lx-surface-sunken/70 text-lx-secondary hover:text-lx-primary'
           ]"
         >
           <svg class="w-4 h-4 text-lx-muted shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -207,7 +207,7 @@ onBeforeUnmount(() => {
           @click="handleQuickStart"
           :class="[
             'flex items-center gap-2 px-2.5 py-1.5 rounded-xl cursor-pointer text-xs transition-colors',
-            isDark ? 'hover:bg-lx-surface-hover text-lx-faint hover:text-lx-primary' : 'hover:bg-lx-surface-sunken/70 text-lx-secondary hover:text-lx-primary'
+            isDark ? 'hover:bg-lx-surface-hover text-lx-tertiary hover:text-lx-primary' : 'hover:bg-lx-surface-sunken/70 text-lx-secondary hover:text-lx-primary'
           ]"
         >
           <svg class="w-4 h-4 text-lx-muted shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -228,8 +228,8 @@ onBeforeUnmount(() => {
           :class="[
             'flex items-center gap-2 px-2.5 py-1.5 rounded-xl cursor-pointer text-xs transition-colors',
             !selectedWorkspaceId
-              ? (isDark ? 'bg-lx-info/15 text-lx-info font-medium border border-lx-info/30' : 'bg-lx-surface-sunken text-lx-faint font-medium')
-              : (isDark ? 'hover:bg-lx-surface-hover text-lx-faint hover:text-lx-primary' : 'hover:bg-lx-surface-sunken/70 text-lx-secondary hover:text-lx-primary')
+              ? (isDark ? 'bg-lx-info/15 text-lx-info font-medium border border-lx-info/30' : 'bg-lx-surface-sunken text-lx-primary font-medium')
+              : (isDark ? 'hover:bg-lx-surface-hover text-lx-tertiary hover:text-lx-primary' : 'hover:bg-lx-surface-sunken/70 text-lx-secondary hover:text-lx-primary')
           ]"
         >
           <svg class="w-4 h-4 text-lx-muted shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">

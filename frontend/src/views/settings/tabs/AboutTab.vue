@@ -101,7 +101,7 @@ const renderedNotes = computed(() => renderUpdateNotes(releaseNotes.value));
       >
         <div class="flex items-center justify-between">
           <span class="text-xs text-lx-muted">{{ t('settings.about.currentVersion') }}</span>
-          <span :class="['text-xs font-mono font-semibold', isDark ? 'text-lx-primary-soft' : 'text-lx-faint']">
+          <span :class="['text-xs font-mono font-semibold', isDark ? 'text-lx-primary-soft' : 'text-lx-primary']">
             {{ currentVersion || '—' }}
           </span>
         </div>
@@ -196,7 +196,7 @@ const renderedNotes = computed(() => renderUpdateNotes(releaseNotes.value));
       <div
         :class="[
           'update-notes rounded-2xl border p-4 text-xs leading-relaxed max-h-64 overflow-y-auto scrollbar-thin',
-          isDark ? 'bg-lx-surface-hover border-lx-border-faint text-lx-faint' : 'bg-lx-canvas-subtle border-lx-border-faint text-lx-secondary',
+          isDark ? 'bg-lx-surface-hover border-lx-border-faint text-lx-tertiary' : 'bg-lx-canvas-subtle border-lx-border-faint text-lx-secondary',
         ]"
         v-html="renderedNotes"
       />

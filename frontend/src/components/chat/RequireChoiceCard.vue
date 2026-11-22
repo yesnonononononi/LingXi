@@ -207,7 +207,7 @@ const handleSubmit = () => {
 
             <!-- 问题正文按纯文本渲染并套固定上限滚动框：保留后端 \n 换行，同时防止超长题干撑爆卡片。 -->
             <div class="scrollbar-thin max-h-[160px] overflow-y-auto pr-1">
-              <h3 :class="['text-[13.5px] sm:text-base font-semibold leading-relaxed whitespace-pre-wrap break-words', isDark ? 'text-lx-primary-soft' : 'text-lx-faint']">
+              <h3 :class="['text-[13.5px] sm:text-base font-semibold leading-relaxed whitespace-pre-wrap break-words', isDark ? 'text-lx-primary-soft' : 'text-lx-primary']">
                 {{ questionText }}
               </h3>
             </div>
@@ -252,7 +252,7 @@ const handleSubmit = () => {
                 </div>
 
                 <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 flex-1 min-w-0">
-                  <span :class="['text-[13.5px] font-semibold transition-colors whitespace-pre-wrap break-words', isDark ? 'text-lx-primary-soft' : 'text-lx-faint']">
+                  <span :class="['text-[13.5px] font-semibold transition-colors whitespace-pre-wrap break-words', isDark ? 'text-lx-primary-soft' : 'text-lx-primary']">
                     {{ item }}
                   </span>
                 </div>

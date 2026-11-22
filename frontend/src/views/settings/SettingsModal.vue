@@ -110,7 +110,7 @@ const panelClass = computed(() =>
   [
     'w-[960px] max-w-[calc(100vw-2rem)] h-[700px] max-h-[calc(100vh-2rem)] rounded-3xl p-6 shadow-2xl border flex flex-col',
     isDark.value
-      ? 'bg-lx-canvas border-lx-border-subtle text-lx-faint shadow-lx-3 backdrop-blur-2xl'
+      ? 'bg-lx-canvas border-lx-border-subtle text-lx-primary-soft shadow-lx-3 backdrop-blur-2xl'
       : 'bg-lx-surface border-lx-border-faint text-lx-primary-soft',
   ].join(' ')
 );

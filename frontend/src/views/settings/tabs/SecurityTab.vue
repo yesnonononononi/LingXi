@@ -374,7 +374,7 @@ void load();
 
 .sec-nav:hover .sec-nav-chevron {
   transform: translateX(3px);
-  @apply text-lx-faint dark:text-lx-tertiary;
+  @apply text-lx-muted dark:text-lx-tertiary;
 }
 
 /* 标题旁的说明按钮 */

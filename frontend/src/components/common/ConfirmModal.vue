@@ -150,7 +150,7 @@ onUnmounted(() => {
 
       <!-- Title & Description -->
       <div class="flex-1 min-w-0 pt-0.5">
-        <h3 class="text-base font-semibold text-lx-faint dark:text-lx-primary-soft">
+        <h3 class="text-base font-semibold text-lx-primary dark:text-lx-primary-soft">
           {{ state.options.title || t('common.confirmTitle') }}
         </h3>
         <p class="mt-1 text-xs sm:text-sm text-lx-muted leading-relaxed break-words whitespace-pre-line">

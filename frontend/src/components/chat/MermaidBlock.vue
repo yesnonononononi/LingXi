@@ -70,7 +70,7 @@ watch(() => [props.source, props.complete, props.isDark] as const, async ([sourc
         <button
           type="button"
           class="mermaid-lightbox-close flex h-8 w-8 items-center justify-center rounded-md text-xl leading-none cursor-pointer transition-colors"
-          :class="isDark ? 'hover:bg-lx-surface-hover text-lx-faint' : 'hover:bg-lx-surface-hover text-lx-tertiary'"
+          :class="isDark ? 'hover:bg-lx-surface-hover text-lx-tertiary' : 'hover:bg-lx-surface-hover text-lx-tertiary'"
           :aria-label="t('common.close')"
           :title="t('common.close')"
           @click.stop="zoomOpen = false"

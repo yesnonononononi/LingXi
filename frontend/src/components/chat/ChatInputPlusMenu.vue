@@ -187,7 +187,7 @@ const runMcpAction = (server: McpVO): void => {
 <template>
   <div
     class="bottom-full z-50 absolute left-0 p-1.5 rounded-[14px] border border-lx-border-subtle backdrop-blur-md bg-lx-surface/95 [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
-    :class="isDark !== false ? 'border-lx-border-subtle text-lx-faint' : 'border-lx-border text-lx-primary-soft'"
+    :class="isDark !== false ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
     role="menu"
   >
     <div class="w-[188px]">

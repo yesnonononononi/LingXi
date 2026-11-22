@@ -26,7 +26,7 @@ const statText = computed(() => formatDocumentStat(props.document));
     class="inline-flex items-center gap-1.5 pl-2 py-1 rounded-xl text-xs select-none transition-all duration-150 border max-w-full whitespace-normal"
     :class="[
       props.readonly ? 'pr-2.5' : 'pr-1.5',
-      props.isDark ? 'bg-lx-surface-elevated/90 hover:bg-lx-surface-elevated border-lx-border-strong/60 text-lx-secondary' : 'bg-lx-surface-sunken hover:bg-lx-surface-active/70 border-lx-border text-lx-faint'
+      props.isDark ? 'bg-lx-surface-elevated/90 hover:bg-lx-surface-elevated border-lx-border-strong/60 text-lx-secondary' : 'bg-lx-surface-sunken hover:bg-lx-surface-active/70 border-lx-border text-lx-primary-soft'
     ]"
     data-testid="pasted-document-card"
   >

@@ -297,7 +297,7 @@ const emit = emitShim as TreeEmitShim;
                   >
                     <div
                       v-if="activeMenuWorkspaceId === String(item.raw.id)"
-                      class="absolute right-0 top-6 w-32 py-1 rounded-xl shadow-2xl border border-lx-border-subtle bg-lx-surface text-lx-faint z-50 text-xs backdrop-blur-md"
+                      class="absolute right-0 top-6 w-32 py-1 rounded-xl shadow-2xl border border-lx-border-subtle bg-lx-surface text-lx-secondary z-50 text-xs backdrop-blur-md"
                     >
                       <button
                                                 @click="handleDeleteProject(item.raw, $event)"
@@ -433,7 +433,7 @@ const emit = emitShim as TreeEmitShim;
               <!-- Left: Chevron Indicator + Folder Icon + Workspace Name -->
               <div class="flex items-center gap-1.5 truncate min-w-0 pr-1" @click.stop="toggleWorkspaceExpand(group.workspace.id!)">
                 <svg
-                  class="w-3 h-3 shrink-0 transition-transform duration-200 text-lx-muted group-hover:text-lx-faint"
+                  class="w-3 h-3 shrink-0 transition-transform duration-200 text-lx-muted group-hover:text-lx-tertiary"
                   :class="expandedWorkspaces[String(group.workspace.id)] ? 'rotate-90' : 'rotate-0'"
                   fill="none"
                   stroke="currentColor"
@@ -442,7 +442,7 @@ const emit = emitShim as TreeEmitShim;
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                 </svg>
                 <svg
-                  class="w-4 h-4 shrink-0 transition-colors text-lx-muted group-hover:text-lx-faint"
+                  class="w-4 h-4 shrink-0 transition-colors text-lx-muted group-hover:text-lx-tertiary"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
@@ -461,7 +461,7 @@ const emit = emitShim as TreeEmitShim;
                                         :class="[
                       'p-0.5 rounded transition-opacity cursor-pointer',
                       isWorkspaceActive(group.workspace) ? 'opacity-80 hover:opacity-100' : 'opacity-0 group-hover:opacity-80 hover:opacity-100',
-                      'hover:text-lx-faint'
+                      'hover:text-lx-primary'
                     ]"
                     :title="t('chat.sidebar.workspaceActions')"
                   >

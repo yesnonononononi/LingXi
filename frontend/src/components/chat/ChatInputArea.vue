@@ -1858,7 +1858,7 @@ defineExpose({
         v-if="isAgentMenuOpen"
         ref="agentMenuRef"
         class="bottom-[calc(100%+8px)] z-50 absolute inset-x-0 shadow-lx-3 p-1.5 rounded-xl border backdrop-blur-md bg-lx-surface/95 [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both]"
-        :class="isDark !== false ? 'border-lx-border-subtle text-lx-faint' : 'border-lx-border text-lx-primary-soft'"
+        :class="isDark !== false ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
       >
         <div class="px-2.5 pt-1.5 pb-1.5 shrink-0 border-b border-lx-border-subtle">
           <input
@@ -2185,7 +2185,7 @@ defineExpose({
             <div
               v-if="effortOpen"
               class="bottom-full z-50 absolute left-0 w-[236px] p-3 origin-bottom-left rounded-[14px] border backdrop-blur-md bg-lx-surface/95 [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
-              :class="isDark !== false ? 'border-lx-border-subtle text-lx-faint' : 'border-lx-border text-lx-primary-soft'"
+              :class="isDark !== false ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
               role="dialog"
               aria-label="Effort"
             >

@@ -19,7 +19,7 @@ const openPreview = (image: ReadToolImage) => {
 
 <template>
   <div data-testid="read-image-group" class="w-full min-w-0 text-lx-fs-lg text-lx-muted">
-    <button type="button" data-testid="read-image-toggle" class="flex items-center gap-1.5 py-0.5 cursor-pointer hover:text-lx-faint dark:hover:text-lx-secondary" :aria-expanded="expanded" @click="expanded = !expanded">
+    <button type="button" data-testid="read-image-toggle" class="flex items-center gap-1.5 py-0.5 cursor-pointer hover:text-lx-secondary dark:hover:text-lx-secondary" :aria-expanded="expanded" @click="expanded = !expanded">
       <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
         <rect x="7" y="3" width="14" height="14" rx="3" />
         <rect x="3" y="7" width="14" height="14" rx="3" fill="var(--lx-surface)" />
@@ -37,7 +37,7 @@ const openPreview = (image: ReadToolImage) => {
       </div>
     </CollapseTransition>
     <Teleport to="body">
-      <dialog ref="preview" class="read-image-preview rounded-2xl border p-4 shadow-xl" :class="isDark ? 'border-lx-border-subtle bg-lx-surface text-lx-faint' : 'border-lx-border bg-lx-surface text-lx-secondary'" :aria-label="t('chat.message.previewImage', { path: selected?.path ?? '' })" @click="($event.target === preview) && preview?.close()">
+      <dialog ref="preview" class="read-image-preview rounded-2xl border p-4 shadow-xl" :class="isDark ? 'border-lx-border-subtle bg-lx-surface text-lx-secondary' : 'border-lx-border bg-lx-surface text-lx-secondary'" :aria-label="t('chat.message.previewImage', { path: selected?.path ?? '' })" @click="($event.target === preview) && preview?.close()">
         <div class="mb-3 flex items-center justify-between gap-4 text-sm">
           <span class="truncate">{{ selected?.path }}</span>
           <button type="button" class="shrink-0 cursor-pointer rounded p-1" :aria-label="t('common.close')" @click="preview?.close()">✕</button>

@@ -37,17 +37,17 @@ const classes = computed(() => {
   if (props.variant === 'outline') {
     const outline = {
       emerald: props.isDark
-        ? 'border border-lx-border-subtle text-lx-faint hover:bg-lx-surface-hover hover:border-lx-border-subtle'
-        : 'border border-lx-border text-lx-faint hover:bg-lx-canvas-subtle hover:border-lx-border-strong',
+        ? 'border border-lx-border-subtle text-lx-secondary hover:bg-lx-surface-hover hover:border-lx-border-subtle'
+        : 'border border-lx-border text-lx-secondary hover:bg-lx-canvas-subtle hover:border-lx-border-strong',
       blue: props.isDark
-        ? 'border border-lx-border-subtle text-lx-faint hover:bg-lx-surface-hover hover:border-lx-border-subtle'
-        : 'border border-lx-border text-lx-faint hover:bg-lx-canvas-subtle hover:border-lx-border-strong',
+        ? 'border border-lx-border-subtle text-lx-secondary hover:bg-lx-surface-hover hover:border-lx-border-subtle'
+        : 'border border-lx-border text-lx-secondary hover:bg-lx-canvas-subtle hover:border-lx-border-strong',
       danger: props.isDark
-        ? 'border border-lx-border-subtle text-lx-faint hover:border-lx-danger/60 hover:bg-lx-danger/30 hover:text-lx-danger-hover'
-        : 'border border-lx-border text-lx-faint hover:border-lx-danger-soft hover:bg-lx-danger-soft/70 hover:text-lx-danger-hover',
+        ? 'border border-lx-border-subtle text-lx-tertiary hover:border-lx-danger/60 hover:bg-lx-danger/30 hover:text-lx-danger-hover'
+        : 'border border-lx-border text-lx-tertiary hover:border-lx-danger-soft hover:bg-lx-danger-soft/70 hover:text-lx-danger-hover',
       neutral: props.isDark
-        ? 'border border-lx-border-subtle text-lx-faint hover:bg-lx-surface-hover hover:border-lx-border-subtle'
-        : 'border border-lx-border text-lx-faint hover:bg-lx-canvas-subtle hover:border-lx-border-strong'
+        ? 'border border-lx-border-subtle text-lx-tertiary hover:bg-lx-surface-hover hover:border-lx-border-subtle'
+        : 'border border-lx-border text-lx-secondary hover:bg-lx-canvas-subtle hover:border-lx-border-strong'
     }[props.tone];
     return [base, outline, ring];
   }

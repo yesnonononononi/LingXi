@@ -52,7 +52,7 @@ const emit = defineEmits<{
         v-if="isOpen"
         :class="[
           'fixed inset-y-0 right-0 w-full max-w-xl shadow-2xl z-50 flex flex-col border-l transition-colors backdrop-blur-2xl',
-          isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-faint shadow-lx-3' : 'bg-lx-surface border-lx-border text-lx-primary-soft'
+          isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-primary-soft shadow-lx-3' : 'bg-lx-surface border-lx-border text-lx-primary-soft'
         ]"
       >
         <!-- 头部 -->
@@ -126,7 +126,7 @@ const emit = defineEmits<{
                     <h4 class="font-semibold text-sm truncate group-hover:text-lx-info-hover transition-colors">
                       {{ sub.agentName || (sub.agentId ? `Agent #${sub.agentId}` : t('chat.subSessions.fallbackName')) }}
                     </h4>
-                    <span :class="['text-lx-fs-xs px-1.5 py-0.2 rounded-full font-mono', isDark ? 'bg-lx-surface-elevated text-lx-tertiary' : 'bg-lx-surface-sunken text-lx-faint']">
+                    <span :class="['text-lx-fs-xs px-1.5 py-0.2 rounded-full font-mono', isDark ? 'bg-lx-surface-elevated text-lx-tertiary' : 'bg-lx-surface-sunken text-lx-tertiary']">
                       #{{ sub.id }}
                     </span>
                   </div>

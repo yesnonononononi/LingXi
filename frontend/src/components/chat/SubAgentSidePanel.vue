@@ -222,7 +222,7 @@ defineExpose({
     :style="{ width: `${panelWidth}px` }"
     :class="[
       'relative shrink-0 border-l flex flex-col h-full z-20 backdrop-blur-md select-none',
-      isDark ? 'bg-lx-panel-surface-strong/95 border-lx-border-subtle text-lx-faint' : 'bg-lx-canvas-subtle/90 border-lx-border text-lx-primary-soft'
+      isDark ? 'bg-lx-panel-surface-strong/95 border-lx-border-subtle text-lx-secondary' : 'bg-lx-canvas-subtle/90 border-lx-border text-lx-primary-soft'
     ]"
   >
     <!-- 左边缘拖拽分割条 (Resize Handle) -->

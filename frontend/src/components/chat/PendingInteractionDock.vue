@@ -35,7 +35,7 @@ watch(() => props.entries.map(entry => entry.id), (ids, previous) => {
       <section
         class="w-full rounded-2xl border text-sm backdrop-blur-md transition-colors duration-200"
         :class="isDark
-          ? 'border-lx-border-subtle bg-lx-canvas/95 text-lx-faint shadow-lx-3'
+          ? 'border-lx-border-subtle bg-lx-canvas/95 text-lx-primary-soft shadow-lx-3'
           : 'border-lx-border/90 bg-lx-surface-hover text-lx-primary shadow-lx-2'"
         :aria-label="t('chat.cards.title')"
       >
@@ -48,15 +48,15 @@ watch(() => props.entries.map(entry => entry.id), (ids, previous) => {
             :aria-expanded="expanded"
             :aria-controls="contentId"
             class="flex min-w-0 flex-1 items-center gap-2 text-left text-xs transition cursor-pointer"
-            :class="isDark ? 'text-lx-faint hover:text-lx-primary' : 'text-lx-tertiary hover:text-lx-primary'"
+            :class="isDark ? 'text-lx-tertiary hover:text-lx-primary' : 'text-lx-tertiary hover:text-lx-primary'"
             data-testid="pending-interaction-dock-toggle"
             @click="expanded = !expanded"
           >
             <span class="h-1.5 w-1.5 shrink-0 rounded-full lx-live-dot" :class="isDark ? 'bg-lx-surface' : 'bg-lx-surface'" aria-hidden="true" />
-            <span class="font-medium" :class="isDark ? 'text-lx-primary-soft' : 'text-lx-faint'">{{ t('chat.cards.title') }}</span>
+            <span class="font-medium" :class="isDark ? 'text-lx-primary-soft' : 'text-lx-primary'">{{ t('chat.cards.title') }}</span>
             <span
               class="rounded-full px-2 py-0.5 text-lx-fs-sm font-medium tabular-nums"
-              :class="isDark ? 'bg-lx-surface-hover text-lx-faint' : 'bg-lx-surface-sunken text-lx-secondary'"
+              :class="isDark ? 'bg-lx-surface-hover text-lx-secondary' : 'bg-lx-surface-sunken text-lx-secondary'"
               role="status"
               data-testid="pending-interaction-dock-count"
             >

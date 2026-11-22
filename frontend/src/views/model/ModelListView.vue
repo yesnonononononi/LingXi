@@ -67,7 +67,7 @@ const goNext = () => {
 
 const rootClass = computed(() => [
   'min-h-dvh w-full font-sans',
-  isDark.value ? 'bg-lx-panel-surface-strong text-lx-faint' : 'bg-lx-canvas-subtle text-lx-primary',
+  isDark.value ? 'bg-lx-panel-surface-strong text-lx-primary-soft' : 'bg-lx-canvas-subtle text-lx-primary',
 ]);
 const headerClass = computed(() => [
   'sticky top-0 z-20 h-14 px-4 flex items-center justify-between border-b backdrop-blur select-none',
@@ -81,13 +81,13 @@ const mutedText = computed(() => (isDark.value ? 'text-xs text-lx-muted' : 'text
 const theadClass = computed(() => (isDark.value ? 'bg-lx-panel-surface text-lx-faint' : 'bg-lx-surface-sunken text-lx-muted'));
 const btnClass = computed(() => [
   'px-3 py-1.5 rounded-lg text-xs border transition disabled:opacity-40 disabled:cursor-not-allowed',
-  isDark.value ? 'border-lx-panel-border text-lx-faint hover:bg-lx-surface-hover' : 'border-lx-border-strong text-lx-tertiary hover:bg-lx-surface-hover',
+  isDark.value ? 'border-lx-panel-border text-lx-tertiary hover:bg-lx-surface-hover' : 'border-lx-border-strong text-lx-tertiary hover:bg-lx-surface-hover',
 ]);
 const cardClass = computed(() => ['rounded-2xl border overflow-hidden', isDark.value ? 'border-lx-panel-border' : 'border-lx-border']);
 const rowClass = computed(() => ['border-t', isDark.value ? 'border-lx-panel-border hover:bg-lx-panel-hover' : 'border-lx-border-faint hover:bg-lx-canvas-subtle']);
 const modalClass = computed(() => [
   'relative z-50 w-full rounded-2xl border p-5 shadow-2xl',
-  isDark.value ? 'bg-lx-panel-surface border-lx-panel-border text-lx-faint' : 'bg-lx-surface border-lx-border text-lx-primary-soft',
+  isDark.value ? 'bg-lx-panel-surface border-lx-panel-border text-lx-secondary' : 'bg-lx-surface border-lx-border text-lx-primary-soft',
 ]);
 const delCardClass = computed(() => [...modalClass.value, 'max-w-sm']);
 const toastClass = computed(() => [

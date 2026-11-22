@@ -100,7 +100,7 @@
         <button
           data-testid="user-message-copy"
           @click="copyContent"
-          class="hover:text-lx-faint dark:hover:text-lx-secondary transition p-0.5"
+          class="hover:text-lx-tertiary dark:hover:text-lx-secondary transition p-0.5"
           :title="copied ? t('common.copied') : t('chat.message.copyContent')"
         >
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -110,7 +110,7 @@
         <button v-if="!props.message.unsent && !props.message.isResumeSupplement && props.message.turnId"
           type="button" data-testid="edit-resend" :disabled="!props.canResend || !props.message.serverMessageId"
           :aria-label="t('chat.controls.editResend')" :title="resendTitle" @click="emit('editResend', props.message)"
-          class="hover:text-lx-faint dark:hover:text-lx-secondary transition p-0.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+          class="hover:text-lx-tertiary dark:hover:text-lx-secondary transition p-0.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
           <svg class="w-3.5 h-3.5" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="m16 4 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z" />
           </svg>

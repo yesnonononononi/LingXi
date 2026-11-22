@@ -7,7 +7,7 @@
     transition-name="lx-modal"
     @close="emit('close')"
   >
-    <div :class="['flex items-center justify-between gap-3', isDark ? 'text-lx-secondary' : 'text-lx-faint']">
+    <div :class="['flex items-center justify-between gap-3', isDark ? 'text-lx-secondary' : 'text-lx-primary-soft']">
       <span class="text-lx-fs-md font-medium">{{ t('turnFileChanges.rollbackTitle') }}</span>
       <button
         type="button"
@@ -28,7 +28,7 @@
     <div v-else-if="plan" class="mt-3 flex max-h-[22rem] flex-col gap-2 overflow-y-auto">
       <div v-if="!groups.restore.length && !groups.remove.length"
            data-testid="file-rollback-nothing"
-           :class="['rounded-lg px-2 py-2 text-lx-fs-sm', isDark ? 'bg-lx-surface-hover text-lx-faint' : 'bg-lx-surface-hover text-lx-tertiary']">
+           :class="['rounded-lg px-2 py-2 text-lx-fs-sm', isDark ? 'bg-lx-surface-hover text-lx-tertiary' : 'bg-lx-surface-hover text-lx-tertiary']">
         {{ t('turnFileChanges.rollbackNothing') }}
       </div>
 
@@ -38,7 +38,7 @@
         </div>
         <label v-for="item in groups.restore" :key="item.filePath"
                :class="['flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 text-lx-fs-sm',
-                        isDark ? 'text-lx-faint hover:bg-lx-surface-hover' : 'text-lx-secondary hover:bg-lx-surface-hover']">
+                        isDark ? 'text-lx-secondary hover:bg-lx-surface-hover' : 'text-lx-secondary hover:bg-lx-surface-hover']">
           <input type="checkbox" :value="item.filePath" v-model="selected" data-testid="file-rollback-check" />
           <span class="truncate">{{ item.filePath }}</span>
         </label>
@@ -50,7 +50,7 @@
         </div>
         <label v-for="item in groups.remove" :key="item.filePath"
                :class="['flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 text-lx-fs-sm',
-                        isDark ? 'text-lx-faint hover:bg-lx-surface-hover' : 'text-lx-secondary hover:bg-lx-surface-hover']">
+                        isDark ? 'text-lx-secondary hover:bg-lx-surface-hover' : 'text-lx-secondary hover:bg-lx-surface-hover']">
           <input type="checkbox" :value="item.filePath" v-model="selected" data-testid="file-rollback-check" />
           <span class="truncate">{{ item.filePath }}</span>
         </label>
@@ -70,7 +70,7 @@
     </div>
 
     <div v-if="result" data-testid="file-rollback-result"
-         :class="['mt-3 rounded-lg px-2 py-2 text-lx-fs-sm', isDark ? 'bg-lx-surface-hover text-lx-faint' : 'bg-lx-surface-hover text-lx-secondary']">
+         :class="['mt-3 rounded-lg px-2 py-2 text-lx-fs-sm', isDark ? 'bg-lx-surface-hover text-lx-secondary' : 'bg-lx-surface-hover text-lx-secondary']">
       <div>{{ t('turnFileChanges.rollbackDone', {count: String(successCount)}) }}</div>
       <div v-if="failureCount" class="mt-1 text-lx-diff-del-ink">
         {{ t('turnFileChanges.rollbackFailed', {count: String(failureCount)}) }}
@@ -83,7 +83,7 @@
     <div class="mt-4 flex justify-end gap-2">
       <button type="button" data-testid="file-rollback-cancel"
               :class="['rounded-lg px-3 py-1.5 text-lx-fs-sm',
-                       isDark ? 'text-lx-faint hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:bg-lx-surface-hover']"
+                       isDark ? 'text-lx-tertiary hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:bg-lx-surface-hover']"
               @click="emit('close')">{{ t('turnFileChanges.rollbackCancel') }}</button>
       <button
         type="button"

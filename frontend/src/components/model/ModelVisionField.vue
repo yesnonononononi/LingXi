@@ -16,7 +16,7 @@ const id = useId();
         @change="emit('update:modelValue', ($event.target as HTMLInputElement).checked)" />
       {{ t('settings.models.visionLabel') }}
     </label>
-    <p :id="`${id}-help`" class="text-xs leading-relaxed" :class="isDark ? 'text-lx-muted' : 'text-lx-faint'">{{ t('settings.models.visionHelp') }}</p>
+    <p :id="`${id}-help`" class="text-xs leading-relaxed" :class="isDark ? 'text-lx-muted' : 'text-lx-tertiary'">{{ t('settings.models.visionHelp') }}</p>
     <p :id="`${id}-warning`" role="note" class="text-xs leading-relaxed" :class="isDark ? 'text-lx-warning' : 'text-lx-warning'">{{ t('settings.models.visionWarning') }}</p>
   </div>
 </template>

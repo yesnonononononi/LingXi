@@ -183,7 +183,7 @@ const handleKeydown = (event: KeyboardEvent) => {
       </div>
       <button
         type="button"
-        class="text-lx-muted hover:text-lx-faint dark:hover:text-lx-secondary p-1 rounded-md transition-colors"
+        class="text-lx-muted hover:text-lx-secondary dark:hover:text-lx-secondary p-1 rounded-md transition-colors"
         :aria-label="t('common.close')"
         @click="emit('close')"
       >
@@ -196,16 +196,16 @@ const handleKeydown = (event: KeyboardEvent) => {
         <img :src="imageSrc" alt="页面截图" class="w-full h-full object-cover" />
       </div>
       <div class="min-w-0 flex-1 text-xs space-y-1">
-        <div class="font-medium text-lx-faint dark:text-lx-secondary truncate">{{ pageTitle }}</div>
+        <div class="font-medium text-lx-primary-soft dark:text-lx-secondary truncate">{{ pageTitle }}</div>
         <div class="text-lx-muted dark:text-lx-faint truncate font-mono text-[11px]">{{ payload?.url }}</div>
-        <div v-if="payload?.selectionText" class="mt-1 px-2 py-1 rounded bg-lx-surface-active/70 dark:bg-lx-surface-elevated border-l-2 text-lx-faint dark:text-lx-tertiary text-[11px] line-clamp-2">
+        <div v-if="payload?.selectionText" class="mt-1 px-2 py-1 rounded bg-lx-surface-active/70 dark:bg-lx-surface-elevated border-l-2 text-lx-secondary dark:text-lx-tertiary text-[11px] line-clamp-2">
           {{ payload.selectionText }}
         </div>
       </div>
     </div>
 
     <div class="space-y-1.5">
-      <div class="text-xs font-medium text-lx-faint dark:text-lx-tertiary">
+      <div class="text-xs font-medium text-lx-secondary dark:text-lx-tertiary">
         {{ t('projectPagePreview.showWithAgentAttachmentsLabel') }}
       </div>
       <div class="flex flex-wrap items-center gap-4 text-xs">
@@ -252,14 +252,14 @@ const handleKeydown = (event: KeyboardEvent) => {
     </div>
 
     <div class="space-y-1.5">
-      <label for="show-with-agent-requirement" class="block text-xs font-medium text-lx-faint dark:text-lx-tertiary">
+      <label for="show-with-agent-requirement" class="block text-xs font-medium text-lx-secondary dark:text-lx-tertiary">
         {{ t('projectPagePreview.showWithAgentRequirementLabel') }}
       </label>
       <textarea
         id="show-with-agent-requirement"
         ref="textareaRef"
         v-model="requirement"
-        class="w-full h-24 p-2.5 text-xs rounded-xl bg-lx-canvas-subtle dark:bg-lx-surface border border-lx-border-strong dark:border-lx-border-strong focus:outline-none resize-none text-lx-muted dark:text-lx-faint text-lx-faint dark:text-lx-primary-soft"
+        class="w-full h-24 p-2.5 text-xs rounded-xl bg-lx-canvas-subtle dark:bg-lx-surface border border-lx-border-strong dark:border-lx-border-strong focus:outline-none resize-none placeholder:text-lx-muted dark:placeholder:text-lx-faint text-lx-primary dark:text-lx-primary-soft"
         :placeholder="t('projectPagePreview.showWithAgentPromptPlaceholder')"
         @keydown="handleKeydown"
       ></textarea>
@@ -279,7 +279,7 @@ const handleKeydown = (event: KeyboardEvent) => {
       <div class="flex items-center gap-2">
         <button
           type="button"
-          class="px-3 py-1.5 text-xs font-medium rounded-lg text-lx-faint dark:text-lx-muted cursor-pointer hover:bg-lx-surface-sunken dark:hover:bg-lx-surface-elevated border border-lx-border dark:border-lx-border-strong transition-colors"
+          class="px-3 py-1.5 text-xs font-medium rounded-lg text-lx-tertiary dark:text-lx-muted cursor-pointer hover:bg-lx-surface-sunken dark:hover:bg-lx-surface-elevated border border-lx-border dark:border-lx-border-strong transition-colors"
           @click="emit('close')"
         >
           {{ t('common.cancel') }}

@@ -128,7 +128,7 @@ const decide = async (approved: boolean) => {
   >
     <div class="flex flex-col gap-2.5 p-4">
       <div class="flex flex-col gap-1 min-w-0">
-        <span class="text-sm font-semibold truncate" :class="isDark ? 'text-lx-primary-soft' : 'text-lx-faint'">
+        <span class="text-sm font-semibold truncate" :class="isDark ? 'text-lx-primary-soft' : 'text-lx-primary'">
           {{ planTitle }}
         </span>
         <p

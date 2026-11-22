@@ -38,7 +38,7 @@ const panelClass = computed(() =>
   [
     'w-full max-w-lg max-h-[85vh] flex flex-col rounded-2xl border shadow-2xl transition-all overflow-hidden',
     isDark.value
-      ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-faint shadow-lx-3 backdrop-blur-2xl'
+      ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-primary-soft shadow-lx-3 backdrop-blur-2xl'
       : 'bg-lx-surface border-lx-border text-lx-primary-soft',
   ].join(' ')
 );
@@ -433,7 +433,7 @@ const handleSaveTeam = async () => {
 
       <!-- 团队名称 -->
       <div>
-        <label class="block text-xs font-medium text-lx-faint dark:text-lx-tertiary mb-1">
+        <label class="block text-xs font-medium text-lx-secondary dark:text-lx-tertiary mb-1">
           {{ t('chat.team.nameLabel') }} <span class="text-lx-danger">*</span>
         </label>
         <input
@@ -444,15 +444,15 @@ const handleSaveTeam = async () => {
           :class="[
             'w-full px-3 py-2 rounded-xl border text-sm outline-none transition',
             isDark
-              ? 'bg-lx-surface-hover border-lx-border-subtle focus:border-lx-info/80 text-lx-primary text-lx-muted'
-              : 'bg-lx-canvas-subtle border-lx-border-strong focus:border-lx-accent text-lx-faint text-lx-muted'
+              ? 'bg-lx-surface-hover border-lx-border-subtle focus:border-lx-info/80 text-lx-primary placeholder:text-lx-faint'
+              : 'bg-lx-canvas-subtle border-lx-border-strong focus:border-lx-accent text-lx-primary placeholder:text-lx-faint'
           ]"
         />
       </div>
 
       <!-- 团队描述 -->
       <div>
-        <label class="block text-xs font-medium text-lx-faint dark:text-lx-tertiary mb-1">
+        <label class="block text-xs font-medium text-lx-secondary dark:text-lx-tertiary mb-1">
           {{ t('chat.team.descLabel') }}
         </label>
         <textarea
@@ -462,8 +462,8 @@ const handleSaveTeam = async () => {
           :class="[
             'w-full px-3 py-2 rounded-xl border text-sm outline-none resize-none transition',
             isDark
-              ? 'bg-lx-surface-hover border-lx-border-subtle focus:border-lx-info/80 text-lx-primary text-lx-muted'
-              : 'bg-lx-canvas-subtle border-lx-border-strong focus:border-lx-accent text-lx-faint text-lx-muted'
+              ? 'bg-lx-surface-hover border-lx-border-subtle focus:border-lx-info/80 text-lx-primary placeholder:text-lx-faint'
+              : 'bg-lx-canvas-subtle border-lx-border-strong focus:border-lx-accent text-lx-primary placeholder:text-lx-faint'
           ]"
         ></textarea>
       </div>
@@ -471,7 +471,7 @@ const handleSaveTeam = async () => {
       <!-- 团队成员 Agent 列表 -->
       <div>
         <div class="flex items-center justify-between mb-1.5">
-          <label class="block text-xs font-medium text-lx-faint dark:text-lx-tertiary">
+          <label class="block text-xs font-medium text-lx-secondary dark:text-lx-tertiary">
             {{ t('chat.team.membersLabel') }} <span class="text-lx-danger">*</span>
             <span class="text-lx-fs-sm font-normal text-lx-faint ml-1">
               {{ t('chat.team.selectedCount', { count: selectedAgentIds.length }) }}
@@ -504,7 +504,7 @@ const handleSaveTeam = async () => {
             <button
               type="button"
               @click="closeAgentForm"
-              class="text-lx-muted hover:text-lx-faint dark:hover:text-lx-secondary cursor-pointer"
+              class="text-lx-muted hover:text-lx-tertiary dark:hover:text-lx-secondary cursor-pointer"
             >
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -523,7 +523,7 @@ const handleSaveTeam = async () => {
 
           <div class="grid grid-cols-2 gap-2">
             <div>
-              <label class="block text-lx-faint dark:text-lx-muted mb-0.5">{{ t('chat.team.agentNameLabel') }}</label>
+              <label class="block text-lx-tertiary dark:text-lx-muted mb-0.5">{{ t('chat.team.agentNameLabel') }}</label>
               <input
                 v-model="agentFormName"
                 :placeholder="t('chat.team.agentNamePlaceholder')"
@@ -534,7 +534,7 @@ const handleSaveTeam = async () => {
               />
             </div>
             <div>
-              <label class="block text-lx-faint dark:text-lx-muted mb-0.5">{{ t('chat.team.agentModelLabel') }}</label>
+              <label class="block text-lx-tertiary dark:text-lx-muted mb-0.5">{{ t('chat.team.agentModelLabel') }}</label>
               <SettingsSelect
                 id="team-agent-model"
                 data-testid="team-agent-model"
@@ -547,7 +547,7 @@ const handleSaveTeam = async () => {
           </div>
 
           <div>
-            <label class="block text-lx-faint dark:text-lx-muted mb-0.5">{{ t('chat.team.agentDescLabel') }}</label>
+            <label class="block text-lx-tertiary dark:text-lx-muted mb-0.5">{{ t('chat.team.agentDescLabel') }}</label>
             <input
               v-model="agentFormDesc"
               :placeholder="t('chat.team.agentDescPlaceholder')"
@@ -559,7 +559,7 @@ const handleSaveTeam = async () => {
           </div>
 
           <div>
-            <label class="block text-lx-faint dark:text-lx-muted mb-0.5">{{ t('chat.team.agentPromptLabel') }}</label>
+            <label class="block text-lx-tertiary dark:text-lx-muted mb-0.5">{{ t('chat.team.agentPromptLabel') }}</label>
             <textarea
               v-model="agentFormPrompt"
               rows="2"
@@ -574,7 +574,7 @@ const handleSaveTeam = async () => {
           <!-- 工具分配 -->
           <div>
             <div class="flex items-center justify-between mb-1">
-              <label class="block text-lx-faint dark:text-lx-muted font-medium">
+              <label class="block text-lx-tertiary dark:text-lx-muted font-medium">
                 {{ t('chat.team.assignTools') }}
                 <span class="text-lx-fs-sm font-normal text-lx-faint ml-1">
                   {{ t('chat.team.assignedCount', { selected: agentFormToolList.length, total: availableTools.length }) }}
@@ -721,7 +721,7 @@ const handleSaveTeam = async () => {
               />
               <div class="truncate">
                 <div class="flex items-center gap-1.5">
-                  <span class="text-xs font-medium text-lx-faint dark:text-lx-secondary truncate">
+                  <span class="text-xs font-medium text-lx-primary-soft dark:text-lx-secondary truncate">
                     {{ agent.name }}
                   </span>
                   <span
@@ -782,7 +782,7 @@ const handleSaveTeam = async () => {
 
       <!-- 团队管理者选择：统一用 SettingsSelect（LxSelect 壳），外观与设置页一致、自带进出场过渡 -->
       <div v-if="selectedAgents.length > 0">
-        <label class="block text-xs font-medium text-lx-faint dark:text-lx-tertiary mb-1.5">
+        <label class="block text-xs font-medium text-lx-secondary dark:text-lx-tertiary mb-1.5">
           {{ t('chat.team.managerLabel') }} <span class="text-lx-danger">*</span>
           <span class="text-lx-fs-sm font-normal text-lx-faint ml-1">
             {{ t('chat.team.managerHint') }}
@@ -808,7 +808,7 @@ const handleSaveTeam = async () => {
               </div>
               <div class="truncate text-left">
                 <div class="flex items-center gap-1.5">
-                  <span class="text-xs font-semibold text-lx-faint dark:text-lx-primary-soft truncate">{{ currentCommander.name }}</span>
+                  <span class="text-xs font-semibold text-lx-primary dark:text-lx-primary-soft truncate">{{ currentCommander.name }}</span>
                   <span class="px-1.5 py-0.2 text-lx-fs-2xs rounded-full bg-lx-info/20 text-lx-info font-medium">{{ t('chat.team.manager') }}</span>
                 </div>
                 <div class="text-lx-fs-sm text-lx-muted truncate max-w-[320px]">
@@ -876,7 +876,7 @@ const handleSaveTeam = async () => {
           @click="emit('close')"
           :class="[
             'px-4 py-1.5 text-xs rounded-xl border transition cursor-pointer',
-            isDark ? 'border-lx-border-subtle text-lx-faint hover:bg-lx-surface-hover' : 'border-lx-border-strong text-lx-tertiary hover:bg-lx-surface-sunken'
+            isDark ? 'border-lx-border-subtle text-lx-tertiary hover:bg-lx-surface-hover' : 'border-lx-border-strong text-lx-tertiary hover:bg-lx-surface-sunken'
           ]"
         >
           {{ t('common.cancel') }}

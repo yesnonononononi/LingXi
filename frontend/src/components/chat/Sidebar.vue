@@ -317,8 +317,8 @@ onBeforeUnmount(() => {
       // 否则背景在侧栏边界被硬切一刀。没背景图时合成结果与原来的实底一致，视觉零变化。
       'bg-lx-surface-sidebar backdrop-blur-sm',
       isDark
-        ? 'border-lx-border-subtle text-lx-faint'
-        : 'border-lx-border/80 text-lx-faint'
+        ? 'border-lx-border-subtle text-lx-primary-soft'
+        : 'border-lx-border/80 text-lx-primary-soft'
     ]"
   >
     <!-- 固定宽度画布：内容按目标宽度（展开 256px / 收起 64px）一次性排版，外层宽度动画只推进裁切窗口，杜绝展开瞬间文字折行挤压 -->
@@ -329,7 +329,7 @@ onBeforeUnmount(() => {
         <!-- LingXi Logo Icon -->
         <img :src="logoUrl" alt="LingXi" class="h-7 w-7 object-contain drop-shadow-sm" />
         <!-- LingXi Text -->
-        <span class="font-bold text-sm tracking-tight text-lx-faint dark:text-lx-primary-soft">
+        <span class="font-bold text-sm tracking-tight text-lx-primary dark:text-lx-primary-soft">
           LingXi
         </span>
       
@@ -365,7 +365,7 @@ onBeforeUnmount(() => {
         :class="[
           'w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border text-xs sm:text-sm font-medium transition-all shadow-xs cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed',
           isDark
-            ? 'bg-lx-surface/90 border-lx-border-subtle hover:bg-lx-surface-elevated hover:border-lx-border-subtle text-lx-faint hover:text-lx-primary'
+            ? 'bg-lx-surface/90 border-lx-border-subtle hover:bg-lx-surface-elevated hover:border-lx-border-subtle text-lx-secondary hover:text-lx-primary'
             : 'bg-lx-surface border-lx-border hover:border-lx-border-strong hover:bg-lx-surface text-lx-primary-soft'
         ]"
         :title="t('chat.sidebar.newChat')"
@@ -386,7 +386,7 @@ onBeforeUnmount(() => {
         :class="[
           'w-10 h-10 mx-auto flex items-center justify-center rounded-xl border transition-all shadow-xs cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed',
           isDark
-            ? 'bg-lx-surface/90 border-lx-border-subtle hover:bg-lx-surface-elevated hover:border-lx-border-subtle text-lx-faint hover:text-lx-primary'
+            ? 'bg-lx-surface/90 border-lx-border-subtle hover:bg-lx-surface-elevated hover:border-lx-border-subtle text-lx-secondary hover:text-lx-primary'
             : 'bg-lx-surface border-lx-border hover:border-lx-border-strong text-lx-primary-soft'
         ]"
         :title="t('chat.sidebar.newSession')"

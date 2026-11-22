@@ -44,7 +44,7 @@ const statText = computed(() => (props.document ? formatDocumentStat(props.docum
     overlay-class="z-[100] bg-lx-surface-hover backdrop-blur-xs flex items-center justify-center p-4 sm:p-6"
     :panel-class="[
       'flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border shadow-2xl',
-      props.isDark ? 'bg-lx-surface border-lx-border-strong/80 text-lx-faint' : 'bg-lx-surface border-lx-border text-lx-primary'
+      props.isDark ? 'bg-lx-surface border-lx-border-strong/80 text-lx-primary-soft' : 'bg-lx-surface border-lx-border text-lx-primary'
     ].join(' ')"
     @close="emit('close')"
   >
@@ -72,7 +72,7 @@ const statText = computed(() => (props.document ? formatDocumentStat(props.docum
         <button
           type="button"
           class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-lg border transition-colors cursor-pointer"
-          :class="props.isDark ? 'border-lx-border-strong hover:bg-lx-surface-elevated text-lx-tertiary' : 'border-lx-border hover:bg-lx-surface-sunken text-lx-faint'"
+          :class="props.isDark ? 'border-lx-border-strong hover:bg-lx-surface-elevated text-lx-tertiary' : 'border-lx-border hover:bg-lx-surface-sunken text-lx-secondary'"
           :title="copied ? t('common.copied') : t('chat.input.pastedDocumentCopy')"
           @click="handleCopy"
         >
@@ -90,7 +90,7 @@ const statText = computed(() => (props.document ? formatDocumentStat(props.docum
           v-if="!props.readonly"
           type="button"
           class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-lg border transition-colors cursor-pointer"
-          :class="props.isDark ? 'border-lx-border-strong hover:bg-lx-surface-elevated text-lx-tertiary' : 'border-lx-border hover:bg-lx-surface-sunken text-lx-faint'"
+          :class="props.isDark ? 'border-lx-border-strong hover:bg-lx-surface-elevated text-lx-tertiary' : 'border-lx-border hover:bg-lx-surface-sunken text-lx-secondary'"
           :title="t('chat.input.pastedDocumentExpand')"
           @click="emit('expand')"
         >
@@ -114,7 +114,7 @@ const statText = computed(() => (props.document ? formatDocumentStat(props.docum
     <div class="flex-1 min-h-0 overflow-y-auto p-4 select-text">
       <pre
         class="text-xs font-mono whitespace-pre-wrap break-all leading-relaxed p-3.5 rounded-xl border"
-        :class="props.isDark ? 'bg-lx-canvas/80 border-lx-border-strong text-lx-secondary' : 'bg-lx-canvas-subtle border-lx-border/90 text-lx-faint'"
+        :class="props.isDark ? 'bg-lx-canvas/80 border-lx-border-strong text-lx-secondary' : 'bg-lx-canvas-subtle border-lx-border/90 text-lx-primary-soft'"
       >{{ props.document?.content }}</pre>
     </div>
   </LxModal>

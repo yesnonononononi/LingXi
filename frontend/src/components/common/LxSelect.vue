@@ -496,7 +496,7 @@ defineExpose({ open, close });
               style="border-radius: var(--gs-inner-radius)"
               :class="isDark
                 ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-primary placeholder-lx-faint focus:border-lx-border-subtle'
-                : 'bg-lx-canvas-subtle border-lx-border text-lx-faint placeholder-lx-faint focus:border-lx-border'"
+                : 'bg-lx-canvas-subtle border-lx-border text-lx-primary-soft placeholder-lx-faint focus:border-lx-border'"
               @keydown.stop
               @keydown.esc="close"
               @keydown.enter="handleSearchEnter"

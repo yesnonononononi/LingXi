@@ -1,6 +1,6 @@
 
 <template>
-  <div :class="['lx-chat-shell relative flex h-dvh w-full overflow-hidden font-sans', displayIsDark ? 'text-lx-primary-soft dark' : 'text-lx-faint light']">
+  <div :class="['lx-chat-shell relative flex h-dvh w-full overflow-hidden font-sans', displayIsDark ? 'text-lx-primary-soft dark' : 'text-lx-primary light']">
 
     <!-- 全局纯净背景层：已抽成可被插件替换的独立组件，明暗由 tokens.css 的变量自行切换 -->
     <ChatBackground />
@@ -87,7 +87,7 @@
               :class="[
                 'inline-flex items-center justify-center w-8 h-8 rounded-lg transition-colors cursor-pointer',
                 previewPanelVisible
-                  ? 'bg-lx-surface-active/80 text-lx-faint dark:bg-lx-surface-elevated dark:text-lx-primary-soft'
+                  ? 'bg-lx-surface-active/80 text-lx-primary dark:bg-lx-surface-elevated dark:text-lx-primary-soft'
                   : 'text-lx-tertiary hover:text-lx-primary dark:hover:text-lx-primary-soft hover:bg-lx-surface-sunken/90 dark:hover:bg-lx-surface-elevated/90'
               ]"
               @click="togglePreviewPanel"
@@ -205,7 +205,7 @@
                 :class="[
                   'flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium shadow-lg border backdrop-blur-md cursor-pointer transition-all hover:scale-105 active:scale-95 select-none',
                   displayIsDark
-                    ? 'bg-lx-surface/90 border-lx-border-subtle text-lx-faint hover:bg-lx-surface-elevated shadow-lx-2 hover:text-lx-primary'
+                    ? 'bg-lx-surface/90 border-lx-border-subtle text-lx-secondary hover:bg-lx-surface-elevated shadow-lx-2 hover:text-lx-primary'
                     : 'bg-lx-surface-hover border-lx-accent-soft/80 text-lx-accent hover:bg-lx-accent-soft/80 shadow-lx-1'
                 ]"
                 :title="t('chat.message.backToBottom')"

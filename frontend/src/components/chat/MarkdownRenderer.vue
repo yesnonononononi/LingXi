@@ -125,7 +125,7 @@ const handleContainerClick = async (event: MouseEvent) => {
   <div
     class="markdown-container markdown-stream-flow select-text"
     :class="[
-      props.thinkingText ? 'text-lx-faint' : (isDark ? 'text-lx-faint' : 'text-lx-primary-soft'),
+      props.thinkingText ? 'text-lx-faint' : 'text-lx-primary-soft',
       { 'is-streaming': props.isThinking }
     ]"
     @click="handleContainerClick"

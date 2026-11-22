@@ -170,7 +170,7 @@ const handleClearSessions = async () => {
     <div class="h-px bg-lx-surface-sunken dark:bg-lx-surface-hover"></div>
     <section class="space-y-2" data-testid="execution-cleanup">
       <div class="flex items-center justify-between gap-3">
-        <span class="text-lx-faint dark:text-lx-secondary">{{ cleanup.copy.value.title }}</span>
+        <span class="text-lx-primary-soft dark:text-lx-secondary">{{ cleanup.copy.value.title }}</span>
         <div class="flex shrink-0 gap-2">
           <button type="button" :disabled="cleanup.busy.value || busyField !== ''"
             @click="cleanup.load" data-testid="execution-cleanup-refresh"
@@ -208,7 +208,7 @@ const handleClearSessions = async () => {
     <!-- 删除所有对话：真实能力（清空全部会话），保留并带二次确认 -->
     <div class="h-px bg-lx-surface-sunken dark:bg-lx-surface-hover"></div>
     <div class="flex items-center justify-between py-1.5">
-      <span class="text-lx-faint dark:text-lx-secondary dark:text-glow-subtle">{{ t('settings.data.clearAll') }}</span>
+      <span class="text-lx-primary-soft dark:text-lx-secondary dark:text-glow-subtle">{{ t('settings.data.clearAll') }}</span>
       <button
         type="button"
         @click="handleClearSessions"

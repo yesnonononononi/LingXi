@@ -146,7 +146,7 @@ const handleReject = () => submit(false);
             v-if="isResolved"
             type="button"
             @click="isCollapsed = !isCollapsed"
-            class="p-1 text-lx-muted hover:text-lx-faint dark:hover:text-lx-secondary rounded transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lx-border/50"
+            class="p-1 text-lx-muted hover:text-lx-tertiary dark:hover:text-lx-secondary rounded transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lx-border/50"
                         :title="isCollapsed ? t('common.expand') : t('common.collapse')"
                         :aria-label="isCollapsed ? t('chat.approval.expandCard') : t('chat.approval.collapseCard')"
           >
@@ -159,7 +159,7 @@ const handleReject = () => submit(false);
             v-if="isResolved"
             type="button"
             @click="isDismissed = true"
-            class="p-1 text-lx-muted hover:text-lx-faint dark:hover:text-lx-secondary rounded transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lx-border/50"
+            class="p-1 text-lx-muted hover:text-lx-tertiary dark:hover:text-lx-secondary rounded transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lx-border/50"
                         :title="t('common.close')"
             :aria-label="t('chat.approval.closeCard')"
           >
@@ -220,7 +220,7 @@ const handleReject = () => submit(false);
                 <svg v-else class="w-3.5 h-3.5 mt-1 shrink-0 text-lx-muted dark:text-lx-faint" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                 </svg>
-                <span :class="isDark ? 'text-lx-secondary' : 'text-lx-faint'">{{ primaryText }}</span>
+                <span :class="isDark ? 'text-lx-secondary' : 'text-lx-primary-soft'">{{ primaryText }}</span>
               </div>
             </div>
 

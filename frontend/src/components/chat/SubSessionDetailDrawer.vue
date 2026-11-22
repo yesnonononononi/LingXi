@@ -198,7 +198,7 @@ const getToolDiffStat = (tc: ToolCallTrace): { plusLines?: number; minusLines?: 
         v-if="isOpen"
         :class="[
           'fixed inset-y-0 right-0 w-full max-w-2xl shadow-2xl z-50 flex flex-col border-l transition-colors backdrop-blur-2xl',
-          isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-faint shadow-lx-3' : 'bg-lx-surface border-lx-border text-lx-primary-soft'
+          isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-primary-soft shadow-lx-3' : 'bg-lx-surface border-lx-border text-lx-primary-soft'
         ]"
       >
         <!-- 抽屉头部 -->
@@ -228,7 +228,7 @@ const getToolDiffStat = (tc: ToolCallTrace): { plusLines?: number; minusLines?: 
             <button
               v-if="messages.length > 0"
               @click="copyAllContent"
-              :class="['px-2.5 py-1.5 rounded-lg text-xs font-medium border flex items-center gap-1.5 transition cursor-pointer', isDark ? 'border-lx-border-subtle hover:bg-lx-surface-hover text-lx-faint' : 'border-lx-border hover:bg-lx-surface-sunken text-lx-tertiary']"
+              :class="['px-2.5 py-1.5 rounded-lg text-xs font-medium border flex items-center gap-1.5 transition cursor-pointer', isDark ? 'border-lx-border-subtle hover:bg-lx-surface-hover text-lx-tertiary' : 'border-lx-border hover:bg-lx-surface-sunken text-lx-tertiary']"
               :title="copied ? t('chat.subSession.copyAllDone') : t('chat.subSession.copyAll')"
             >
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -291,7 +291,7 @@ const getToolDiffStat = (tc: ToolCallTrace): { plusLines?: number; minusLines?: 
             <button
               type="button"
               @click="loadMessages"
-              :class="['px-3 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer', isDark ? 'border-lx-panel-border hover:bg-lx-panel-hover text-lx-faint' : 'border-lx-border hover:bg-lx-surface-sunken text-lx-tertiary']"
+              :class="['px-3 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer', isDark ? 'border-lx-panel-border hover:bg-lx-panel-hover text-lx-tertiary' : 'border-lx-border hover:bg-lx-surface-sunken text-lx-tertiary']"
             >
               {{ t('common.retry') }}
             </button>
@@ -405,8 +405,8 @@ const getToolDiffStat = (tc: ToolCallTrace): { plusLines?: number; minusLines?: 
                   </button>
 
                   <div v-if="hasToolDetail(tc) && expandedToolCallIds[tc.id]" class="px-3 pb-3 pt-0 space-y-2 border-t border-lx-border-strong/30">
-                    <pre v-if="shouldShowToolArguments(tc.toolName) && tc.query" class="text-lx-fs-sm text-lx-faint overflow-x-auto whitespace-pre-wrap max-h-32 mt-2 p-2 rounded-lg bg-lx-surface-hover border border-lx-border-subtle">{{ tc.query }}</pre>
-                    <pre v-if="tc.result" class="text-lx-fs-sm text-lx-faint overflow-x-auto whitespace-pre-wrap max-h-48 p-2 rounded-lg bg-lx-surface-hover border border-lx-border-subtle">{{ unwrapToolResultEnvelope(tc.result) }}</pre>
+                    <pre v-if="shouldShowToolArguments(tc.toolName) && tc.query" class="text-lx-fs-sm text-lx-tertiary overflow-x-auto whitespace-pre-wrap max-h-32 mt-2 p-2 rounded-lg bg-lx-surface-hover border border-lx-border-subtle">{{ tc.query }}</pre>
+                    <pre v-if="tc.result" class="text-lx-fs-sm text-lx-secondary overflow-x-auto whitespace-pre-wrap max-h-48 p-2 rounded-lg bg-lx-surface-hover border border-lx-border-subtle">{{ unwrapToolResultEnvelope(tc.result) }}</pre>
                   </div>
                 </div>
               </div>
@@ -420,7 +420,7 @@ const getToolDiffStat = (tc: ToolCallTrace): { plusLines?: number; minusLines?: 
                   'p-4 rounded-2xl text-sm leading-relaxed border transition-colors shadow-2xs',
                   msg.role === 'user'
                     ? (isDark ? 'bg-lx-info/20 border-lx-info/30 text-lx-info' : 'bg-lx-accent-soft border-lx-accent-soft text-lx-primary')
-                    : (isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-faint shadow-lx-2' : 'bg-lx-surface border-lx-border text-lx-primary')
+                    : (isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-primary-soft shadow-lx-2' : 'bg-lx-surface border-lx-border text-lx-primary')
                 ]"
               >
                 <MarkdownRenderer :content="msg.content" :is-dark="isDark"

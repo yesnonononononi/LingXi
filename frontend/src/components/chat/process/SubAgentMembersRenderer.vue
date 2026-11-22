@@ -58,7 +58,7 @@ const openMember = (tool: ToolCallTrace): void => {
     data-slot="process-sub-agent"
     :class="[
       'w-full min-w-0 px-3.5 py-2.5 rounded-2xl border flex items-center justify-between gap-3 text-xs select-none transition-colors overflow-hidden',
-      isDark ? 'bg-lx-panel-surface/70 border-lx-panel-border text-lx-faint' : 'bg-lx-accent-soft/70 border-lx-accent-soft/80 text-lx-accent'
+      isDark ? 'bg-lx-panel-surface/70 border-lx-panel-border text-lx-secondary' : 'bg-lx-accent-soft/70 border-lx-accent-soft/80 text-lx-accent'
     ]"
   >
     <!-- 左侧信息区：固定尺寸，禁止压缩，文案不折行 -->

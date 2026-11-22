@@ -14,7 +14,7 @@ const emit = defineEmits<{ (event: 'update:modelValue', text: string): void; (ev
       @click.self="!busy && emit('cancel')" @keydown.esc.stop="!busy && emit('cancel')">
       <section role="dialog" aria-modal="true" :aria-label="t('chat.controls.editResend')"
         class="w-full max-w-2xl rounded-2xl border border-lx-border dark:border-lx-border-subtle bg-lx-surface p-5 shadow-xl">
-        <h2 class="text-base font-semibold text-lx-faint dark:text-lx-primary-soft">{{ t('chat.controls.editResend') }}</h2>
+        <h2 class="text-base font-semibold text-lx-primary dark:text-lx-primary-soft">{{ t('chat.controls.editResend') }}</h2>
         <p class="mt-2 text-sm text-lx-muted">{{ t('chat.controls.resendWarning') }}</p>
         <p v-if="imageCount" class="mt-2 text-xs text-lx-faint">{{ t('chat.controls.keepImages', { count: imageCount }) }}</p>
         <textarea ref="textarea" :value="modelValue" :disabled="busy" :aria-label="t('chat.controls.editedPrompt')" rows="7"

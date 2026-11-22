@@ -126,7 +126,7 @@ const copyResult = (): void => {
             :title="canPreviewFile ? t('chat.message.previewFile') : undefined"
             @click.stop="previewTarget()"
             class="border-b border-dotted font-mono text-[12.5px] pb-px transition-colors truncate min-w-0"
-            :class="isDark ? 'border-lx-border-subtle text-lx-faint' : 'border-lx-border text-lx-secondary'"
+            :class="isDark ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-secondary'"
           >
             {{ cleanDisplayPath(meta?.target) }}
           </button>
@@ -153,7 +153,7 @@ const copyResult = (): void => {
           </button>
           <McpServerHint
             :tool-name="tool.toolName"
-            class="text-lx-muted hover:text-lx-faint dark:text-lx-faint dark:hover:text-lx-tertiary transition-colors"
+            class="text-lx-muted hover:text-lx-tertiary dark:text-lx-faint dark:hover:text-lx-tertiary transition-colors"
           />
         </template>
 
@@ -191,7 +191,7 @@ const copyResult = (): void => {
                 <span class="text-lx-faint font-mono text-xs flex-shrink-0 select-none">
                   {{ tool.workDir }}
                 </span>
-                <span class="font-mono text-xs text-lx-faint dark:text-lx-secondary truncate select-text">
+                <span class="font-mono text-xs text-lx-primary-soft dark:text-lx-secondary truncate select-text">
                   {{ cleanDisplayPath(meta?.detail) }}
                 </span>
                 <!-- 卡片栏中的 diff 状态指示 -->
@@ -228,7 +228,7 @@ const copyResult = (): void => {
               >
                 <div
                   class="max-h-[19rem] overflow-y-auto py-1.5 font-lx-code text-xs leading-5 select-text scrollbar-thin"
-                  :class="isDark ? 'text-lx-secondary' : 'text-lx-faint'"
+                  :class="isDark ? 'text-lx-secondary' : 'text-lx-primary-soft'"
                 >
                   <div
                     v-for="(line, index) in diffLines"
@@ -244,7 +244,7 @@ const copyResult = (): void => {
               </div>
               <pre
                 v-else-if="tool.result"
-                :class="['font-mono text-xs leading-relaxed whitespace-pre-wrap overflow-x-auto max-h-[380px] scrollbar-thin select-text', isDark ? 'text-lx-secondary' : 'text-lx-faint']"
+                :class="['font-mono text-xs leading-relaxed whitespace-pre-wrap overflow-x-auto max-h-[380px] scrollbar-thin select-text', isDark ? 'text-lx-secondary' : 'text-lx-primary-soft']"
               >{{ unwrapToolResultEnvelope(tool.result) }}</pre>
               <div v-else-if="tool.status === 'pending'" class="font-mono text-xs text-lx-warning/90 flex items-center gap-2">
                 <span class="w-1.5 h-1.5 rounded-full bg-lx-warning animate-ping"></span>
@@ -253,7 +253,7 @@ const copyResult = (): void => {
               <div v-else-if="isToolInProgress(tool.status)" class="font-mono text-xs text-lx-muted">{{ t('chat.message.toolInProgress') }}</div>
               <pre
                 v-else-if="shouldShowToolArguments(tool.toolName) && tool.query"
-                :class="['font-mono text-xs leading-relaxed whitespace-pre-wrap overflow-x-auto select-text', isDark ? 'text-lx-muted' : 'text-lx-faint']"
+                :class="['font-mono text-xs leading-relaxed whitespace-pre-wrap overflow-x-auto select-text', isDark ? 'text-lx-muted' : 'text-lx-tertiary']"
               >{{ tool.query }}</pre>
               <div v-else class="text-xs text-lx-muted font-mono">
                 {{ t('chat.message.noOutput') }}

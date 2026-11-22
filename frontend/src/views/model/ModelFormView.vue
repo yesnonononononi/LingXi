@@ -181,7 +181,7 @@ const goBack = () => router.push('/models');
 
 const rootClass = computed(() => [
   'min-h-dvh w-full font-sans',
-  isDark.value ? 'bg-lx-panel-surface-strong text-lx-faint' : 'bg-lx-canvas-subtle text-lx-primary',
+  isDark.value ? 'bg-lx-panel-surface-strong text-lx-primary-soft' : 'bg-lx-canvas-subtle text-lx-primary',
 ]);
 const headerClass = computed(() => [
   'sticky top-0 z-20 h-14 px-4 flex items-center justify-between border-b backdrop-blur select-none',
@@ -194,14 +194,14 @@ const themeBtnClass = computed(() => [
 const mutedText = computed(() => (isDark.value ? 'mt-1 text-xs text-lx-muted' : 'mt-1 text-xs text-lx-faint'));
 const btnClass = computed(() => [
   'px-3 py-1.5 rounded-lg text-xs border transition disabled:opacity-40 disabled:cursor-not-allowed',
-  isDark.value ? 'border-lx-panel-border text-lx-faint hover:bg-lx-surface-hover' : 'border-lx-border-strong text-lx-tertiary hover:bg-lx-surface-hover',
+  isDark.value ? 'border-lx-panel-border text-lx-tertiary hover:bg-lx-surface-hover' : 'border-lx-border-strong text-lx-tertiary hover:bg-lx-surface-hover',
 ]);
 const cardClass = computed(() => ['rounded-2xl border overflow-hidden', isDark.value ? 'border-lx-panel-border bg-lx-panel-surface-strong' : 'border-lx-border bg-lx-surface']);
 const dividerClass = computed(() => (isDark.value ? 'border-lx-panel-border' : 'border-lx-border'));
-const labelClass = computed(() => (isDark.value ? 'text-xs text-lx-muted' : 'text-xs text-lx-faint'));
+const labelClass = computed(() => (isDark.value ? 'text-xs text-lx-muted' : 'text-xs text-lx-tertiary'));
 const inputClass = computed(() => [
   'w-full px-3 py-2 rounded-lg text-xs outline-none border transition',
-  isDark.value ? 'bg-lx-panel-surface border-lx-panel-border text-lx-faint text-lx-muted focus:border-lx-accent/60' : 'bg-lx-surface border-lx-border text-lx-primary-soft text-lx-faint focus:border-lx-accent',
+  isDark.value ? 'bg-lx-panel-surface border-lx-panel-border text-lx-primary-soft placeholder:text-lx-faint focus:border-lx-accent/60' : 'bg-lx-surface border-lx-border text-lx-primary-soft placeholder:text-lx-faint focus:border-lx-accent',
 ]);
 const toastClass = computed(() => [
   'fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl text-xs shadow-lg',

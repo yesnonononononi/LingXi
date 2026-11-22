@@ -58,7 +58,7 @@ const expectedChoiceCounts = computed(() => {
       v-if="!docked"
       type="button"
       class="flex w-full min-w-0 items-center gap-2 rounded-lg px-1 py-2 text-left text-xs transition cursor-pointer"
-      :class="isDark ? 'text-lx-faint hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:bg-lx-canvas-subtle'"
+      :class="isDark ? 'text-lx-tertiary hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:bg-lx-canvas-subtle'"
       :aria-expanded="expanded"
       :aria-controls="listId"
       :data-testid="`${testPrefix}-toggle`"
@@ -68,7 +68,7 @@ const expectedChoiceCounts = computed(() => {
       <svg class="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" :d="cardKindIconPath(kind)" /></svg>
       <span class="font-medium">{{ groupTitle }}</span>
       <span class="shrink-0 tabular-nums">{{ t('chat.cards.count', { count: entries.length }) }}</span>
-      <span v-if="pendingEntries.length" class="ml-auto shrink-0 rounded-md px-2 py-0.5" :class="isDark ? 'bg-lx-surface-hover text-lx-faint' : 'bg-lx-surface-sunken text-lx-primary-soft'" role="status">
+      <span v-if="pendingEntries.length" class="ml-auto shrink-0 rounded-md px-2 py-0.5" :class="isDark ? 'bg-lx-surface-hover text-lx-secondary' : 'bg-lx-surface-sunken text-lx-primary-soft'" role="status">
         {{ t('chat.cards.pending', { count: pendingEntries.length }) }}
       </span>
     </button>
@@ -79,7 +79,7 @@ const expectedChoiceCounts = computed(() => {
       :data-testid="`${testPrefix}-toggle`"
     >
       <svg class="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" :d="cardKindIconPath(kind)" /></svg>
-      <span class="font-medium" :class="isDark ? 'text-lx-secondary' : 'text-lx-faint'">{{ groupTitle }}</span>
+      <span class="font-medium" :class="isDark ? 'text-lx-secondary' : 'text-lx-primary-soft'">{{ groupTitle }}</span>
       <span class="tabular-nums opacity-75">{{ entries.length }}</span>
     </div>
     <div

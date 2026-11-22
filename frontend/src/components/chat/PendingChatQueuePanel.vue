@@ -19,7 +19,7 @@ const emit = defineEmits<{
     v-if="pendingQueue.snapshot.value?.entries.length"
     class="w-full rounded-2xl border px-3.5 py-2.5 text-sm backdrop-blur-md transition-colors duration-200"
     :class="isDark
-      ? 'border-lx-border-subtle bg-lx-canvas/90 text-lx-faint shadow-lx-2'
+      ? 'border-lx-border-subtle bg-lx-canvas/90 text-lx-primary-soft shadow-lx-2'
       : 'border-lx-border/85 bg-lx-surface-hover text-lx-primary-soft shadow-lx-2'"
     :aria-label="t('chat.pending.title')"
   >
@@ -29,7 +29,7 @@ const emit = defineEmits<{
           class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-lg"
           :class="pendingQueue.snapshot.value.paused
             ? (isDark ? 'bg-lx-warning/15 text-lx-warning' : 'bg-lx-warning/10 text-lx-warning')
-            : (isDark ? 'bg-lx-surface-hover text-lx-faint' : 'bg-lx-surface-sunken text-lx-tertiary')"
+            : (isDark ? 'bg-lx-surface-hover text-lx-tertiary' : 'bg-lx-surface-sunken text-lx-tertiary')"
           aria-hidden="true"
         >
           <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -39,7 +39,7 @@ const emit = defineEmits<{
         </span>
         <h3
           class="text-xs font-medium tracking-tight"
-          :class="isDark ? 'text-lx-tertiary' : 'text-lx-faint'"
+          :class="isDark ? 'text-lx-tertiary' : 'text-lx-tertiary'"
         >{{ t('chat.pending.count', {count: pendingQueue.snapshot.value.entries.length}) }}</h3>
       </div>
       <button
@@ -71,7 +71,7 @@ const emit = defineEmits<{
       >
         <span
           class="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-md px-1 text-lx-fs-2xs font-semibold tabular-nums select-none"
-          :class="isDark ? 'bg-lx-surface-hover text-lx-faint' : 'bg-lx-surface-active/85 text-lx-tertiary'"
+          :class="isDark ? 'bg-lx-surface-hover text-lx-tertiary' : 'bg-lx-surface-active/85 text-lx-tertiary'"
         >{{ index + 1 }}</span>
         <span v-if="entry.attachments.length" class="flex shrink-0 items-center gap-1">
           <img
