@@ -7,6 +7,7 @@ import {afterEach, beforeEach, test} from 'node:test';
 import type {VNode} from 'vue';
 import {initInstalledPlugins, resetInstalledPluginsForTest} from '../src/plugins/installedPlugins';
 import {resetPluginHost, togglePlugin, usePluginHost} from '../src/plugins/pluginHost';
+import {globalSlotRegistry, globalThemeService} from '../src/extensions';
 import type {ElectronPluginsAPI} from '../src/utils/platform';
 
 const require = createRequire(import.meta.url);
@@ -174,52 +175,35 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
 
   // 点击应用后加载插件
   await togglePlugin('liquid-glass-theme');
-  assert.equal(host.plugins.value[0]?.active, true);
+  assert.equal(host.plugins.value[0]?.active, true, host.plugins.value[0]?.error);
   assert.equal(env.styleNodes.length, 1);
 
-  const initialCss = env.styleNodes[0]?.textContent ?? '';
-  assert.match(initialCss, /--lx-canvas:\s*#070b14/);
-  assert.match(initialCss, /html\.light,\s*html\[data-theme="light"\]/);
-  assert.match(initialCss, /--lx-input-surface:\s*transparent/);
-  // 断言必须锁到「哪条规则带了哪个声明」，不能只搜选择器出现：侧栏按钮的 hover 规则里也含同一选择器，只搜出现等于没验。
-  assert.match(initialCss, /--lx-lg-input-surface:\s*rgba\(/);
-  assert.match(initialCss, /--lx-lg-control-surface:\s*rgba\(/);
-  assert.match(initialCss, /--lx-lg-input-surface:\s*rgba\(/);
-  assert.match(initialCss, /--lx-lg-control-surface:\s*rgba\(/);
-  // 浮层压底已经交还宿主：`--lx-overlay-surface` 是不透明令牌，插件不得再自己造一套
-  // `--lx-lg-overlay-surface` 去覆盖，否则又是一份「半透明叠半透明」的隐患。
-  assert.doesNotMatch(initialCss, /--lx-lg-overlay-surface/);
-  // 生效范围必须收敛在「点名锚点」上：表面令牌（卡片 / 面板 / 浮层底）一旦带 alpha，
-  // 等于对宿主每个背景都施加一次透明度，底下的正文就会从标题、菜单、弹窗里透上来。
-  for (const token of ['lx-surface', 'lx-surface-elevated', 'lx-surface-sunken', 'lx-canvas-subtle']) {
-    const values = [...initialCss.matchAll(new RegExp(`--${token}: ([^;]+);`, 'g'))].map((hit) => hit[1].trim());
-    assert.ok(values.length >= 2, `${token} 应同时出现在暗色与亮色两段`);
-    for (const value of values) {
-      assert.doesNotMatch(value, /rgba\(|\/\s*0?\.\d+\s*\)/, `--${token} 不能是带 alpha 的色：${value}`);
-      assert.match(value, /^color-mix\(in srgb,/, `--${token} 应折算成不透明实色：${value}`);
+  const initialOverrides = globalThemeService.getSnapshot().overrides;
+  assert.equal(initialOverrides['canvas'], '#070b14');
+  assert.equal(initialOverrides['material-shell-backdrop'], 'blur(20px) saturate(175%)');
+  assert.equal(initialOverrides['material-shell-radius'], '22px');
+  assert.match(initialOverrides['surface-sidebar'] ?? '', /^rgba\(/);
+
+  // 表面令牌在暗色与亮色两态都必须折算成不透明 color-mix，不得带 alpha
+  for (const scheme of ['dark', 'light'] as const) {
+    globalThemeService.setPreference(scheme);
+    const snap = globalThemeService.getSnapshot().overrides;
+    for (const token of ['surface', 'surface-elevated', 'surface-sunken', 'canvas-subtle']) {
+      const value = snap[token] ?? '';
+      assert.doesNotMatch(value, /rgba\(|\/\s*0?\.\d+\s*\)/, `${scheme} 态 ${token} 不能带 alpha：${value}`);
+      assert.match(value, /^color-mix\(in srgb,/, `${scheme} 态 ${token} 应折算成不透明实色：${value}`);
     }
   }
-  // 该玻璃的地方仍然玻璃：侧栏与输入外壳用的是带 alpha 的专用令牌
-  assert.match(initialCss, /--lx-surface-sidebar: rgba\(/);
-  assert.match(initialCss, /--lx-lg-input-surface: rgba\(/);
-  // 承载正文的卡片不再叠 backdrop-filter：底色不透光时模糊没有视觉效果，只会白建合成层
-  const cardRule = initialCss.match(/\[data-slot="process-sub-agent"\][^{]*\{[^}]*\}/)?.[0] ?? '';
-  assert.ok(cardRule, '缺少卡片规则块');
-  assert.doesNotMatch(cardRule, /backdrop-filter/);
-  assert.match(initialCss, /\[data-slot="chat-input-shell"\]\s*\{[^}]*background:\s*var\(--lx-lg-input-surface\)\s*!important/);
-  assert.match(initialCss, /\[data-slot="chat-input-shell"\]\s*\{[^}]*backdrop-filter:\s*blur\(20px\)\s*saturate\(175%\)\s*!important/);
-  assert.match(initialCss, /\[data-slot="chat-input-card"\]\s*\{[^}]*background:\s*transparent\s*!important/);
-  // 聚焦光环（ring）已废弃：换成右上角气泡装饰，光环一旦回流就是回退缺陷。
-  assert.doesNotMatch(initialCss, /0 0 0 3px/);
-  assert.match(initialCss, /\[data-slot="chat-input-shell"\]:focus-within\s*\{[^}]*border-color:\s*color-mix\(in srgb, var\(--lx-accent\) 52%/);
-  assert.match(initialCss, /\[data-slot="chat-input-shell"\]::after\s*\{[^}]*background-image:\s*url\("data:image\/svg\+xml;base64,[^"]+"\),\s*conic-gradient\(/);
-  assert.match(initialCss, /\[data-slot="chat-input-shell"\]::before\s*\{[^}]*mask-composite:\s*exclude/);
-  assert.match(initialCss, /aside\[data-slot="sidebar"\]\s*\{[^}]*background-color:\s*var\(--lx-surface-sidebar\)\s*!important/);
-  assert.match(initialCss, /\[data-slot="sidebar-new-session"\],\s*\[data-slot="sidebar-filter-input"\]\s*\{[^}]*background:\s*var\(--lx-lg-control-surface\)\s*!important/);
-  assert.match(initialCss, /\[data-slot="workspace-row"\]\[data-active\],\s*\[data-slot="session-row"\]\[data-active\]\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--lx-accent\) 16%/);
-  assert.match(initialCss, /\[data-slot="project-selector-trigger"\]\s*\{[^}]*background:\s*var\(--lx-lg-control-surface\)\s*!important/);
-  assert.match(initialCss, /\[data-slot="process-tool-detail"\]/);
-  assert.match(initialCss, /\[data-slot="process-panel"\]\s*\[data-slot="process-thought"\],\s*\[data-slot="process-panel"\]\s*\[data-slot="process-tool"\]\s*\{[^}]*background:\s*transparent\s*!important/);
+  globalThemeService.setPreference('dark');
+
+  // 自有样式零 !important、零 --lx-* 声明、零 [data-slot] 穿透
+  const ownCss = env.styleNodes[0]?.textContent ?? '';
+  assert.doesNotMatch(ownCss, /!important/);
+  assert.doesNotMatch(ownCss, /--lx-[a-z0-9-]+\s*:/);
+  assert.doesNotMatch(ownCss, /\[data-slot=/);
+  assert.match(ownCss, /\.lx-lg-ornament-bubble\s*\{[^}]*background-image:\s*url\("data:image\/svg\+xml;base64,[^"]+"\)/);
+  assert.ok(globalSlotRegistry.listEntries('conversation.input.shell').some(e => e.key === 'liquid-glass-theme/glass-shell'));
+  assert.ok(globalSlotRegistry.listEntries('conversation.input.ornament').some(e => e.key === 'liquid-glass-theme/bubble-ornament'));
 
   // 槽位组件真实挂载且可渲染 VNode
   const bgSlot = host.pluginSlots.background.surface as unknown as { render?: () => VNode };
@@ -262,22 +246,21 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
   (auroraToggle.props?.onClick as () => void)();
 
   assert.equal(env.styleNodes.length, 1);
-  const updatedCss = env.styleNodes[0]?.textContent ?? '';
-  assert.match(updatedCss, /--lx-canvas:\s*#0a0816/);
-  assert.match(updatedCss, /backdrop-filter:\s*blur\(32px\)/);
+  const updatedOverrides = globalThemeService.getSnapshot().overrides;
+  assert.equal(updatedOverrides['canvas'], '#0a0816');
+  assert.match(updatedOverrides['material-shell-backdrop'] ?? '', /^blur\(32px\)/);
   assert.equal(host.pluginSlots.background.surface, undefined);
 
-  // 气泡装饰可单独关掉：关掉后整条 3D 装饰规则必须消失，而不是留个不可见壳子
-  // 每次点击都要重新渲染面板再取按钮：onClick 里的 `!enabled` 是渲染时快照，复用旧 vnode 会连续写同一个值。
+  // 气泡装饰可单独关掉：关掉后 HOC 装饰槽位立即卸载，而不是留个不可见壳子
   const clickOrnamentToggle = () => {
     const toggle = collectVNodes(panelComp.render()).find(n => n.props?.['data-lg-toggle'] === 'inputOrnament');
     assert.ok(toggle);
     (toggle.props?.onClick as () => void)();
   };
   clickOrnamentToggle();
-  assert.doesNotMatch(env.styleNodes[0]?.textContent ?? '', /\[data-slot="chat-input-shell"\]::after/);
+  assert.equal(globalSlotRegistry.listEntries('conversation.input.ornament').length, 0);
   clickOrnamentToggle();
-  assert.match(env.styleNodes[0]?.textContent ?? '', /\[data-slot="chat-input-shell"\]::after/);
+  assert.equal(globalSlotRegistry.listEntries('conversation.input.ornament').length, 1);
 
   const savedRaw = env.storageMap.get('lx_plugin_data:liquid-glass-theme:config');
   assert.ok(savedRaw);
@@ -290,6 +273,8 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
   await togglePlugin('liquid-glass-theme');
   assert.equal(host.plugins.value[0]?.active, false);
   assert.equal(env.styleNodes.length, 0);
+  assert.equal(globalThemeService.getSnapshot().overrides['canvas'], undefined);
+  assert.equal(globalSlotRegistry.listEntries('conversation.input.ornament').length, 0);
   assert.equal(host.pluginSlots.background.surface, undefined);
   assert.equal(host.pluginSlots.chatInput.contextUsage, undefined);
   assert.equal(host.settingsTabs.length, 0);

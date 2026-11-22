@@ -188,7 +188,7 @@ function mixOnCanvas(color, alpha, canvas) {
   return `color-mix(in srgb, ${color} ${Math.round(Number(alpha) * 100)}%, ${canvas})`;
 }
 
-function buildLiquidGlassCss(config, ornamentUrl = '') {
+function buildTokenOverrides(config) {
   const theme = PALETTES[config.palette] || PALETTES.glacier;
   const blur = `${config.blurPx}px`;
   const elevatedAlpha = resolveAlpha(config.opacity);
@@ -196,320 +196,131 @@ function buildLiquidGlassCss(config, ornamentUrl = '') {
   const subtleAlpha = resolveAlpha(config.opacity, -0.20);
   const sunkenAlpha = resolveAlpha(config.opacity, -0.24);
   const sidebarAlpha = resolveAlpha(config.opacity, -0.40, 0.16, 0.56);
-  const inputAlpha = resolveAlpha(config.opacity, -0.26, 0.24, 0.72);
-  const controlAlpha = resolveAlpha(config.opacity, -0.32, 0.20, 0.64);
-  const controlHoverDark = resolveAlpha(config.opacity, -0.18, 0.30, 0.78);
-  const controlHoverLight = resolveAlpha(config.opacity, -0.14, 0.36, 0.84);
   const specularShadow = config.specular
     ? '0 14px 36px -14px rgba(15, 23, 42, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.28)'
     : '0 10px 26px -12px rgba(15, 23, 42, 0.26)';
-  const sidebarRim = config.specular
-    ? 'box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.18);'
-    : '';
 
-  const blocks = [
-    `
-:root {
-  --lx-canvas: ${theme.dark.canvas};
-  --lx-canvas-subtle: ${mixOnCanvas('rgb(12, 18, 34)', subtleAlpha, theme.dark.canvas)};
-  --lx-surface: ${mixOnCanvas('rgb(16, 24, 44)', surfaceAlpha, theme.dark.canvas)};
-  --lx-surface-elevated: ${mixOnCanvas('rgb(22, 32, 56)', elevatedAlpha, theme.dark.canvas)};
-  --lx-surface-sunken: ${mixOnCanvas('rgb(10, 16, 30)', sunkenAlpha, theme.dark.canvas)};
-  --lx-surface-sidebar: rgba(12, 18, 34, ${sidebarAlpha});
-  --lx-lg-input-surface: rgba(18, 28, 52, ${inputAlpha});
-  --lx-lg-control-surface: rgba(22, 34, 62, ${controlAlpha});
-  --lx-lg-control-hover: rgba(30, 44, 78, ${controlHoverDark});
-  --lx-user-bubble-bg: color-mix(in srgb, ${theme.dark.accent} 20%, ${mixOnCanvas('rgb(22, 32, 56)', elevatedAlpha, theme.dark.canvas)});
-  --lx-border-subtle: rgba(226, 232, 240, 0.14);
-  --lx-border-default: rgba(226, 232, 240, 0.24);
-  --lx-border-strong: rgba(226, 232, 240, 0.36);
-  --lx-border-focus: ${theme.dark.accent};
-  --lx-accent: ${theme.dark.accent};
-  --lx-accent-hover: ${theme.dark.hover};
-  --lx-accent-pressed: ${theme.dark.pressed};
-  --lx-accent-soft: ${theme.dark.soft};
-  --lx-info-soft: ${theme.dark.soft};
-  --lx-blur-panel: ${blur};
-  --lx-lg-orb-a: ${theme.dark.orbA};
-  --lx-lg-orb-b: ${theme.dark.orbB};
-  --lx-lg-orb-c: ${theme.dark.orbC};
-}
+  const darkElevated = mixOnCanvas('rgb(22, 32, 56)', elevatedAlpha, theme.dark.canvas);
+  const lightElevated = mixOnCanvas('rgb(255, 255, 255)', elevatedAlpha, theme.light.canvas);
 
-html.light,
-html[data-theme="light"] {
-  --lx-canvas: ${theme.light.canvas};
-  --lx-canvas-subtle: ${mixOnCanvas('rgb(244, 248, 255)', subtleAlpha, theme.light.canvas)};
-  --lx-surface: ${mixOnCanvas('rgb(255, 255, 255)', surfaceAlpha, theme.light.canvas)};
-  --lx-surface-elevated: ${mixOnCanvas('rgb(255, 255, 255)', elevatedAlpha, theme.light.canvas)};
-  --lx-surface-sunken: ${mixOnCanvas('rgb(241, 245, 252)', sunkenAlpha, theme.light.canvas)};
-  --lx-surface-sidebar: rgba(248, 250, 255, ${sidebarAlpha});
-  --lx-lg-input-surface: rgba(255, 255, 255, ${inputAlpha});
-  --lx-lg-control-surface: rgba(255, 255, 255, ${controlAlpha});
-  --lx-lg-control-hover: rgba(255, 255, 255, ${controlHoverLight});
-  --lx-user-bubble-bg: color-mix(in srgb, ${theme.light.accent} 12%, ${mixOnCanvas('rgb(255, 255, 255)', elevatedAlpha, theme.light.canvas)});
-  --lx-border-subtle: rgba(148, 163, 184, 0.24);
-  --lx-border-default: rgba(148, 163, 184, 0.36);
-  --lx-border-strong: color-mix(in srgb, ${theme.light.accent} 38%, rgba(148, 163, 184, 0.4));
-  --lx-border-focus: ${theme.light.accent};
-  --lx-accent: ${theme.light.accent};
-  --lx-accent-hover: ${theme.light.hover};
-  --lx-accent-pressed: ${theme.light.pressed};
-  --lx-accent-soft: ${theme.light.soft};
-  --lx-info-soft: ${theme.light.soft};
-  --lx-blur-panel: ${blur};
-  --lx-lg-orb-a: ${theme.light.orbA};
-  --lx-lg-orb-b: ${theme.light.orbB};
-  --lx-lg-orb-c: ${theme.light.orbC};
-}
-`,
-  ];
+  const overrides = {
+    'canvas': { dark: theme.dark.canvas, light: theme.light.canvas },
+    'canvas-subtle': {
+      dark: mixOnCanvas('rgb(12, 18, 34)', subtleAlpha, theme.dark.canvas),
+      light: mixOnCanvas('rgb(244, 248, 255)', subtleAlpha, theme.light.canvas),
+    },
+    'surface': {
+      dark: mixOnCanvas('rgb(16, 24, 44)', surfaceAlpha, theme.dark.canvas),
+      light: mixOnCanvas('rgb(255, 255, 255)', surfaceAlpha, theme.light.canvas),
+    },
+    'surface-elevated': { dark: darkElevated, light: lightElevated },
+    'surface-sunken': {
+      dark: mixOnCanvas('rgb(10, 16, 30)', sunkenAlpha, theme.dark.canvas),
+      light: mixOnCanvas('rgb(241, 245, 252)', sunkenAlpha, theme.light.canvas),
+    },
+    'surface-sidebar': {
+      dark: `rgba(12, 18, 34, ${sidebarAlpha})`,
+      light: `rgba(248, 250, 255, ${sidebarAlpha})`,
+    },
+    'user-bubble-bg': {
+      dark: `color-mix(in srgb, ${theme.dark.accent} 20%, ${darkElevated})`,
+      light: `color-mix(in srgb, ${theme.light.accent} 12%, ${lightElevated})`,
+    },
+    'border-subtle': { dark: 'rgba(226, 232, 240, 0.14)', light: 'rgba(148, 163, 184, 0.24)' },
+    'border-default': { dark: 'rgba(226, 232, 240, 0.24)', light: 'rgba(148, 163, 184, 0.36)' },
+    'border-strong': {
+      dark: 'rgba(226, 232, 240, 0.36)',
+      light: `color-mix(in srgb, ${theme.light.accent} 38%, rgba(148, 163, 184, 0.4))`,
+    },
+    'border-focus': { dark: theme.dark.accent, light: theme.light.accent },
+    'accent': { dark: theme.dark.accent, light: theme.light.accent },
+    'accent-hover': { dark: theme.dark.hover, light: theme.light.hover },
+    'accent-pressed': { dark: theme.dark.pressed, light: theme.light.pressed },
+    'accent-soft': { dark: theme.dark.soft, light: theme.light.soft },
+    'info-soft': { dark: theme.dark.soft, light: theme.light.soft },
+  };
 
   if (config.glassSidebar) {
-    blocks.push(`
-aside[data-slot="sidebar"] {
-  background-color: var(--lx-surface-sidebar) !important;
-  backdrop-filter: blur(${blur}) saturate(165%) !important;
-  -webkit-backdrop-filter: blur(${blur}) saturate(165%) !important;
-  ${sidebarRim}
-}
-
-[data-slot="desktop-titlebar"] {
-  background: var(--lx-surface-sidebar) !important;
-  backdrop-filter: blur(${blur}) saturate(165%) !important;
-  -webkit-backdrop-filter: blur(${blur}) saturate(165%) !important;
-  border-bottom-color: var(--lx-border-subtle) !important;
-}
-
-[data-slot="sidebar-new-session"],
-[data-slot="sidebar-filter-input"] {
-  background: var(--lx-lg-control-surface) !important;
-  border-color: var(--lx-border-default) !important;
-  color: var(--lx-text-primary) !important;
-  backdrop-filter: blur(14px) saturate(160%);
-  -webkit-backdrop-filter: blur(14px) saturate(160%);
-  box-shadow: ${specularShadow};
-}
-
-[data-slot="sidebar-new-session"]:hover {
-  background: var(--lx-lg-control-hover) !important;
-  border-color: var(--lx-border-strong) !important;
-}
-
-[data-slot="workspace-row"][data-active],
-[data-slot="session-row"][data-active] {
-  background: color-mix(in srgb, var(--lx-accent) 16%, var(--lx-lg-control-surface)) !important;
-  color: var(--lx-accent) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
-  backdrop-filter: blur(12px) saturate(150%);
-  -webkit-backdrop-filter: blur(12px) saturate(150%);
-}
-
-[data-slot="workspace-row"]:not([data-active]):hover,
-[data-slot="session-row"]:not([data-active]):hover {
-  background: color-mix(in srgb, var(--lx-accent) 8%, transparent) !important;
-}
-`);
+    overrides['material-chrome-backdrop'] = {
+      dark: `blur(${blur}) saturate(165%)`,
+      light: `blur(${blur}) saturate(165%)`,
+    };
+    if (config.specular) {
+      overrides['material-chrome-elevation'] = {
+        dark: 'inset -1px 0 0 rgba(255, 255, 255, 0.18)',
+        light: 'inset -1px 0 0 rgba(255, 255, 255, 0.18)',
+      };
+    }
   }
 
   if (config.glassInput) {
-    blocks.push(`
-:root,
-html.light,
-html[data-theme="light"] {
-  --lx-input-surface: transparent;
-}
-
-[data-slot="chat-input-shell"] {
-  background: var(--lx-lg-input-surface) !important;
-  backdrop-filter: blur(${blur}) saturate(175%) !important;
-  -webkit-backdrop-filter: blur(${blur}) saturate(175%) !important;
-  border-radius: 22px !important;
-  border: 1px solid var(--lx-border-default) !important;
-  box-shadow: ${specularShadow} !important;
-  transition: border-color 200ms ease, box-shadow 220ms ease, background-color 200ms ease;
-}
-
-[data-slot="chat-input-shell"]:focus-within {
-  border-color: color-mix(in srgb, var(--lx-accent) 52%, var(--lx-border-default)) !important;
-  box-shadow: ${specularShadow} !important;
-}
-
-[data-slot="chat-input-card"] {
-  --pb-bg: transparent !important;
-  --pb-radius: 22px !important;
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
-}
-
-[data-slot="project-selector-trigger"] {
-  background: var(--lx-lg-control-surface) !important;
-  border-color: var(--lx-border-default) !important;
-  color: var(--lx-text-primary) !important;
-  backdrop-filter: blur(14px) saturate(160%);
-  -webkit-backdrop-filter: blur(14px) saturate(160%);
-  box-shadow: ${specularShadow};
-}
-
-[data-slot="project-selector-trigger"]:hover {
-  background: var(--lx-lg-control-hover) !important;
-  border-color: var(--lx-border-strong) !important;
-}
-
-[data-slot="project-selector-menu"] {
-  background: var(--lx-surface-elevated) !important;
-  border-color: var(--lx-border-default) !important;
-  backdrop-filter: blur(${blur}) saturate(165%) !important;
-  -webkit-backdrop-filter: blur(${blur}) saturate(165%) !important;
-  box-shadow: ${specularShadow};
-}
-`);
-  }
-
-  if (config.glassInput && config.inputOrnament) {
-    const bubbleAsset = ornamentUrl ? `url("${ornamentUrl}"), ` : '';
-    blocks.push(`
-/* 右上角气泡头像框：原先的聚焦光环已移除，聚焦反馈改由这枚气泡承担。
-   角标骑在外壳的圆角上、一半探出卡片外 —— 探出量（14px）小于宿主输入区容器的
-   px-4，因此不碰任何内容，也就不需要给卡片加内缩留白。 */
-[data-slot="chat-input-shell"]::before {
-  content: '';
-  position: absolute;
-  top: -14px;
-  right: -14px;
-  z-index: 3;
-  width: 34px;
-  height: 34px;
-  padding: 1px;
-  border-radius: 9999px;
-  pointer-events: none;
-  background: conic-gradient(
-    from 200deg,
-    color-mix(in srgb, var(--lx-accent) 92%, transparent),
-    color-mix(in srgb, var(--lx-accent) 22%, transparent),
-    color-mix(in srgb, var(--lx-accent-hover) 88%, transparent),
-    color-mix(in srgb, var(--lx-accent) 60%, transparent),
-    color-mix(in srgb, var(--lx-accent) 92%, transparent)
-  );
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  opacity: 0.55;
-  animation: lx-lg-ornament-spin 18s linear infinite;
-}
-
-[data-slot="chat-input-shell"]::after {
-  content: '';
-  position: absolute;
-  top: -9px;
-  right: -9px;
-  z-index: 4;
-  width: 24px;
-  height: 24px;
-  border-radius: 9999px;
-  pointer-events: none;
-  background-image: ${bubbleAsset}conic-gradient(
-    from 155deg,
-    color-mix(in srgb, var(--lx-accent) 46%, transparent),
-    color-mix(in srgb, var(--lx-accent) 10%, transparent) 48%,
-    color-mix(in srgb, var(--lx-accent-hover) 38%, transparent),
-    color-mix(in srgb, var(--lx-accent) 46%, transparent)
-  );
-  background-size: cover;
-  background-position: center;
-  backdrop-filter: blur(6px) saturate(180%);
-  -webkit-backdrop-filter: blur(6px) saturate(180%);
-  box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.82),
-    inset 0 -3px 6px rgba(2, 6, 23, 0.22),
-    0 2px 9px -2px rgba(2, 6, 23, 0.42),
-    0 0 12px -3px color-mix(in srgb, var(--lx-accent) 50%, transparent);
-  transition: transform 240ms cubic-bezier(0.23, 1, 0.32, 1), filter 240ms ease;
-  animation: lx-lg-ornament-float 7s ease-in-out infinite;
-}
-
-[data-slot="chat-input-shell"]:focus-within::before {
-  opacity: 1;
-  animation-duration: 6s;
-}
-
-[data-slot="chat-input-shell"]:focus-within::after {
-  transform: scale(1.12);
-  filter: brightness(1.16) saturate(1.2);
-}
-
-@keyframes lx-lg-ornament-spin {
-  to { rotate: 360deg; }
-}
-
-@keyframes lx-lg-ornament-float {
-  0%, 100% { translate: 0 0; }
-  50% { translate: 0 -3px; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  [data-slot="chat-input-shell"]::before,
-  [data-slot="chat-input-shell"]::after { animation: none; }
-}
-`);
+    overrides['material-shell-backdrop'] = {
+      dark: `blur(${blur}) saturate(175%)`,
+      light: `blur(${blur}) saturate(175%)`,
+    };
+    overrides['material-shell-elevation'] = { dark: specularShadow, light: specularShadow };
+    overrides['material-shell-radius'] = { dark: '22px', light: '22px' };
   }
 
   if (config.glassBubbles) {
-    blocks.push(`
-[data-slot="user-message-bubble"] {
-  background: var(--lx-user-bubble-bg) !important;
-  border: 1px solid color-mix(in srgb, var(--lx-accent) 30%, var(--lx-border-default)) !important;
-  border-radius: 18px !important;
-  box-shadow: ${specularShadow};
-}
-
-/* 这些是承载正文的卡片：底色已经是不透明的 --lx-surface，不再加 backdrop-filter ——
-   背景不透光时模糊没有视觉效果，只会白建一层合成层。玻璃只留给侧栏、输入外壳这类点名的容器。 */
-[data-slot="process-sub-agent"],
-[data-slot="process-tool-detail"],
-[data-slot="turn-file-change-card"],
-.task-pill,
-.task-panel,
-[data-testid="pending-chat-queue"],
-[data-testid="command-approval-group"],
-[data-testid="choice-question-group"],
-[data-testid="plan-card"],
-[data-testid="approval-card"],
-[data-testid="choice-card"] {
-  background: var(--lx-surface) !important;
-  border: 1px solid var(--lx-border-subtle) !important;
-  box-shadow: ${specularShadow};
-}
-
-[data-slot="process-panel"] [data-slot="process-thought"],
-[data-slot="process-panel"] [data-slot="process-tool"] {
-  background: transparent !important;
-  border: 0 !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  box-shadow: none !important;
-}
-`);
+    overrides['material-panel-elevation'] = {
+      dark: '0 10px 26px -12px rgba(15, 23, 42, 0.26)',
+      light: '0 10px 26px -12px rgba(15, 23, 42, 0.26)',
+    };
   }
 
   if (config.glassModal) {
-    blocks.push(`
-[role="dialog"] {
-  background: var(--lx-surface-elevated) !important;
-  border-color: var(--lx-border-default) !important;
-  box-shadow: ${specularShadow};
-}
-
-.settings-navigation-indicator {
-  background: var(--lx-accent-soft) !important;
-  border-color: color-mix(in srgb, var(--lx-accent) 34%, var(--lx-border-subtle)) !important;
-  backdrop-filter: blur(12px) saturate(150%);
-}
-`);
+    overrides['material-popover-backdrop'] = {
+      dark: `blur(${blur}) saturate(165%)`,
+      light: `blur(${blur}) saturate(165%)`,
+    };
   }
 
-  blocks.push(`
+  if (config.inputOrnament) {
+    overrides['material-ornament-backdrop'] = {
+      dark: 'blur(6px) saturate(180%)',
+      light: 'blur(6px) saturate(180%)',
+    };
+  }
+
+  return overrides;
+}
+
+/** 仅用于本插件自有 .lx-lg-* 组件的局部样式，零 --lx-* 声明、零 !important、零 [data-slot]。 */
+function buildOwnComponentCss(config, ornamentUrl = '') {
+  const theme = PALETTES[config.palette] || PALETTES.glacier;
+  const inputAlpha = resolveAlpha(config.opacity, -0.26, 0.24, 0.72);
+  const blur = `${config.blurPx}px`;
+  const ornamentRule = ornamentUrl
+    ? `
+.lx-lg-ornament-wrap { position: relative; width: 100%; }
+.lx-lg-ornament-bubble {
+  position: absolute;
+  top: -14px;
+  right: -14px;
+  width: 42px;
+  height: 42px;
+  border-radius: 9999px;
+  pointer-events: none;
+  z-index: 30;
+  background-image: url("${ornamentUrl}");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  backdrop-filter: var(--lx-material-ornament-backdrop);
+}
+`
+    : '';
+  return `
+.lx-lg-input-shell {
+  width: 100%;
+  background: rgba(18, 28, 52, ${inputAlpha});
+  backdrop-filter: blur(${blur}) saturate(175%);
+  -webkit-backdrop-filter: blur(${blur}) saturate(175%);
+  border-radius: var(--lx-material-shell-radius);
+  border: 1px solid var(--lx-border-default);
+  box-shadow: var(--lx-material-shell-elevation);
+}
+${ornamentRule}
 .lx-lg-aurora {
   position: absolute;
   inset: 0;
@@ -517,109 +328,58 @@ html[data-theme="light"] {
   overflow: hidden;
   pointer-events: none;
 }
-
 .lx-lg-aurora-ribbon {
   position: absolute;
   inset: -18% -10% auto -10%;
   height: 60%;
-  background: linear-gradient(
-    118deg,
-    transparent 12%,
-    var(--lx-lg-orb-a) 38%,
-    var(--lx-lg-orb-b) 64%,
-    transparent 88%
-  );
+  background: linear-gradient(118deg, transparent 12%, ${theme.dark.orbA} 38%, ${theme.dark.orbB} 64%, transparent 88%);
   filter: blur(66px);
   opacity: 0.85;
   transform: rotate(-6deg);
 }
-
-.lx-lg-aurora-orb {
-  position: absolute;
-  border-radius: 9999px;
-  filter: blur(74px);
-}
-
+.lx-lg-aurora-orb { position: absolute; border-radius: 9999px; filter: blur(74px); }
 .lx-lg-aurora-orb-1 {
-  width: 50vw;
-  height: 44vh;
-  top: -10vh;
-  left: -6vw;
-  background: radial-gradient(circle, var(--lx-lg-orb-a) 0%, transparent 70%);
+  width: 50vw; height: 44vh; top: -10vh; left: -6vw;
+  background: radial-gradient(circle, ${theme.dark.orbA} 0%, transparent 70%);
   animation: lx-lg-drift 16s ease-in-out infinite alternate;
 }
-
 .lx-lg-aurora-orb-2 {
-  width: 42vw;
-  height: 38vh;
-  top: 10vh;
-  right: 4vw;
-  background: radial-gradient(circle, var(--lx-lg-orb-b) 0%, transparent 70%);
+  width: 42vw; height: 38vh; top: 10vh; right: 4vw;
+  background: radial-gradient(circle, ${theme.dark.orbB} 0%, transparent 70%);
   animation: lx-lg-drift 20s ease-in-out infinite alternate-reverse;
 }
-
 .lx-lg-aurora-orb-3 {
-  width: 38vw;
-  height: 32vh;
-  bottom: -8vh;
-  left: 28vw;
-  background: radial-gradient(circle, var(--lx-lg-orb-c) 0%, transparent 72%);
+  width: 38vw; height: 32vh; bottom: -8vh; left: 28vw;
+  background: radial-gradient(circle, ${theme.dark.orbC} 0%, transparent 72%);
 }
-
 @keyframes lx-lg-drift {
   0% { transform: translate3d(0, 0, 0) scale(1); }
   100% { transform: translate3d(26px, 16px, 0) scale(1.06); }
 }
-
 @media (prefers-reduced-motion: reduce) {
-  .lx-lg-aurora-orb-1,
-  .lx-lg-aurora-orb-2 { animation: none; }
+  .lx-lg-aurora-orb-1, .lx-lg-aurora-orb-2 { animation: none; }
 }
-
 .lx-lg-badge-wrap { position: relative; display: inline-flex; align-items: center; }
 .lx-lg-badge-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 9px;
-  border-radius: 9999px;
-  border: 1px solid var(--lx-border-default);
-  background: var(--lx-surface);
-  color: var(--lx-text-primary);
-  font-size: 11px;
-  font-weight: 500;
-  backdrop-filter: blur(12px) saturate(150%);
+  display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px;
+  border-radius: 9999px; border: 1px solid var(--lx-border-default);
+  background: var(--lx-surface); color: var(--lx-text-primary);
+  font-size: 11px; font-weight: 500; backdrop-filter: blur(12px) saturate(150%);
 }
 .lx-lg-badge-pill--empty { color: var(--lx-text-faint); border-color: var(--lx-border-faint); }
 .lx-lg-badge-tip {
-  pointer-events: none;
-  position: absolute;
-  bottom: 100%;
-  left: 50%;
-  transform: translateX(-50%);
-  margin-bottom: 8px;
-  padding: 5px 10px;
-  border-radius: 10px;
-  border: 1px solid var(--lx-border-default);
-  background: var(--lx-surface-elevated);
-  color: var(--lx-text-primary);
-  font-size: 11px;
-  white-space: nowrap;
-  box-shadow: var(--lx-shadow-2);
-  z-index: 50;
+  pointer-events: none; position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%);
+  margin-bottom: 8px; padding: 5px 10px; border-radius: 10px;
+  border: 1px solid var(--lx-border-default); background: var(--lx-surface-elevated);
+  color: var(--lx-text-primary); font-size: 11px; white-space: nowrap;
+  box-shadow: var(--lx-shadow-2); z-index: 50;
 }
-
-.lx-lg-panel { display: flex; flex-direction: column; gap: 18px; }
+.lx-lg-panel { display: flex; flex-direction: column; gap: 16px; }
 .lx-lg-preview {
-  position: relative;
-  overflow: hidden;
-  padding: 18px;
-  border-radius: 18px;
+  position: relative; overflow: hidden; padding: 18px; border-radius: 18px;
   border: 1px solid var(--lx-border-default);
-  background: radial-gradient(circle at 18% 20%, var(--lx-lg-orb-a), transparent 55%),
-    radial-gradient(circle at 82% 80%, var(--lx-lg-orb-b), transparent 55%),
-    var(--lx-canvas);
+  background: radial-gradient(circle at 16% 18%, ${theme.dark.orbA}, transparent 54%),
+    radial-gradient(circle at 86% 24%, ${theme.dark.orbB}, transparent 52%), var(--lx-canvas);
 }
 .lx-lg-preview-card {
   display: flex;
@@ -631,7 +391,7 @@ html[data-theme="light"] {
   border: 1px solid var(--lx-border-default);
   background: var(--lx-surface-elevated);
   backdrop-filter: blur(${blur}) saturate(165%);
-  box-shadow: ${specularShadow};
+  box-shadow: var(--lx-material-shell-elevation);
 }
 .lx-lg-swatches { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .lx-lg-swatch {
@@ -694,9 +454,7 @@ html[data-theme="light"] {
   cursor: pointer;
 }
 .lx-lg-btn:hover { background: var(--lx-surface-hover); }
-`);
-
-  return blocks.join('\n');
+`;
 }
 
 function buildVueSlots() {
@@ -865,10 +623,41 @@ function buildSettingsPanel(configRef, updateConfig, resetConfig) {
   });
 }
 
+function mountOwnStyles(cssText) {
+  if (typeof document === 'undefined' || !document.head) return () => {};
+  const attr = 'data-lx-plugin-own';
+  for (const node of Array.from(document.head.querySelectorAll('style'))) {
+    if (node.getAttribute(attr) === 'liquid-glass-theme') node.remove();
+  }
+  const el = document.createElement('style');
+  el.setAttribute(attr, 'liquid-glass-theme');
+  el.textContent = cssText;
+  document.head.appendChild(el);
+  return () => el.remove();
+}
+
 export async function apply(ctx) {
-  const { ref, watch } = globalThis.LingXi.vue;
+  const { defineComponent, h, ref, watch } = globalThis.LingXi.vue;
   const config = ref(normalizeConfig(ctx.storage.get('config', DEFAULT_CONFIG)));
   const { LiquidAuroraSurface, LiquidContextBadge } = buildVueSlots();
+
+  const LiquidInputShell = defineComponent({
+    name: 'LiquidInputShell',
+    setup(_, { slots }) {
+      return () => h('div', { class: 'lx-lg-input-shell' }, slots.default?.());
+    },
+  });
+
+  const LiquidInputOrnament = defineComponent({
+    name: 'LiquidInputOrnament',
+    setup(_, { slots }) {
+      return () =>
+        h('div', { class: 'lx-lg-ornament-wrap' }, [
+          slots.default?.(),
+          h('div', { class: 'lx-lg-ornament-bubble', 'aria-hidden': 'true' }),
+        ]);
+    },
+  });
 
   // 气泡高光层走插件资源：拿不到就退化成纯渐变气泡，不阻断主题包其余部分。
   let ornamentUrl = '';
@@ -878,26 +667,58 @@ export async function apply(ctx) {
     ornamentUrl = '';
   }
 
-  let disposeStyle = null;
+  let disposeTokens = null;
+  let disposeOwnCss = null;
   let disposeBgSlot = null;
   let disposeInputSlot = null;
+  let disposeShellSlot = null;
+  let disposeOrnamentSlot = null;
 
   const syncContributions = (next) => {
-    disposeStyle?.();
-    disposeStyle = ctx.registerStyle('theme', buildLiquidGlassCss(next, ornamentUrl));
+    disposeTokens?.();
+    disposeTokens = ctx.theme.overrideTokens(buildTokenOverrides(next), 'glass');
+
+    disposeOwnCss?.();
+    disposeOwnCss = mountOwnStyles(buildOwnComponentCss(next, ornamentUrl));
 
     if (next.auroraBg && !disposeBgSlot) {
-      disposeBgSlot = ctx.registerSlot('background', { surface: LiquidAuroraSurface }, 50);
+      disposeBgSlot = ctx.slots.contribute('app.background.surface', {
+        key: 'aurora-surface',
+        component: LiquidAuroraSurface,
+      });
     } else if (!next.auroraBg && disposeBgSlot) {
       disposeBgSlot();
       disposeBgSlot = null;
     }
 
     if (next.glassInput && !disposeInputSlot) {
-      disposeInputSlot = ctx.registerSlot('chatInput', { contextUsage: LiquidContextBadge }, 50);
+      disposeInputSlot = ctx.slots.contribute('conversation.input.contextUsage', {
+        key: 'context-badge',
+        component: LiquidContextBadge,
+      });
     } else if (!next.glassInput && disposeInputSlot) {
       disposeInputSlot();
       disposeInputSlot = null;
+    }
+
+    if (next.glassInput && !disposeShellSlot) {
+      disposeShellSlot = ctx.slots.contribute('conversation.input.shell', {
+        key: 'glass-shell',
+        component: LiquidInputShell,
+      });
+    } else if (!next.glassInput && disposeShellSlot) {
+      disposeShellSlot();
+      disposeShellSlot = null;
+    }
+
+    if (next.glassInput && next.inputOrnament && !disposeOrnamentSlot) {
+      disposeOrnamentSlot = ctx.slots.contribute('conversation.input.ornament', {
+        key: 'bubble-ornament',
+        component: LiquidInputOrnament,
+      });
+    } else if ((!next.glassInput || !next.inputOrnament) && disposeOrnamentSlot) {
+      disposeOrnamentSlot();
+      disposeOrnamentSlot = null;
     }
   };
 
@@ -913,9 +734,9 @@ export async function apply(ctx) {
   };
 
   const stopWatch = watch(config, syncContributions, { immediate: true, flush: 'sync' });
-  const disposeTab = ctx.registerSettingsTab({
-    id: 'appearance',
-    title: '液态玻璃',
+  const disposeTab = ctx.slots.contribute('settings.section', {
+    key: 'appearance',
+    label: '液态玻璃',
     iconPath: GLASS_ICON_PATH,
     order: 10,
     component: buildSettingsPanel(config, updateConfig, resetConfig),
@@ -924,8 +745,11 @@ export async function apply(ctx) {
   return () => {
     stopWatch();
     disposeTab();
+    disposeOrnamentSlot?.();
+    disposeShellSlot?.();
     disposeInputSlot?.();
     disposeBgSlot?.();
-    disposeStyle?.();
+    disposeOwnCss?.();
+    disposeTokens?.();
   };
 }
