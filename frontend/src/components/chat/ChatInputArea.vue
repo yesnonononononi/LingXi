@@ -1720,7 +1720,7 @@ const isContextTooltipVisible = ref(false);
  *
  * <p>原来还有一层 `--pb-ink/--pb-menu/--pb-spark/--pb-radius` 的「令牌别名」，
  * 已整体删掉：别名让门禁看不出这些颜色到底出自哪个令牌，主题包也得多记一套前缀。
- * 现在模板直接吃 `--lx-*` 工具类（`text-lx-primary` / `bg-lx-surface/95` …）。</p>
+ * 现在模板直接吃 `--lx-*` 令牌（`text-lx-primary` 与浮层底的 `--lx-overlay-surface` …）。</p>
  */
 
 defineExpose({
@@ -1823,7 +1823,7 @@ defineExpose({
         v-if="isCommandMenuOpen && filteredCommands.length > 0"
         data-testid="chat-command-menu"
         data-slot="chat-input-command-menu"
-        class="bottom-full z-40 absolute inset-x-0 p-1.5 bg-lx-surface rounded-xl border border-lx-border-subtle backdrop-blur-md [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both]"
+        class="bottom-full z-40 absolute inset-x-0 p-1.5 bg-lx-overlay-surface rounded-xl border border-lx-border-subtle [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both]"
       >
         <div class="px-2.5 pt-1 pb-1.5 text-xs font-medium select-none" :class="MUTED">
                     {{ t('chat.input.quickCommands') }}
@@ -1859,7 +1859,7 @@ defineExpose({
         v-if="isAgentMenuOpen"
         ref="agentMenuRef"
         data-slot="chat-input-agent-menu"
-        class="bottom-[calc(100%+8px)] z-50 absolute inset-x-0 shadow-lx-3 p-1.5 rounded-xl border backdrop-blur-md bg-lx-surface/95 [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both]"
+        class="bottom-[calc(100%+8px)] z-50 absolute inset-x-0 shadow-lx-3 p-1.5 rounded-xl border bg-lx-overlay-surface [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both]"
         :class="isDark !== false ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
       >
         <div class="px-2.5 pt-1.5 pb-1.5 shrink-0 border-b border-lx-border-subtle">
@@ -2187,7 +2187,7 @@ defineExpose({
             <div
               v-if="effortOpen"
               data-slot="chat-input-effort-menu"
-              class="bottom-full z-50 absolute left-0 w-[236px] p-3 origin-bottom-left rounded-[14px] border backdrop-blur-md bg-lx-surface/95 [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
+              class="bottom-full z-50 absolute left-0 w-[236px] p-3 origin-bottom-left rounded-[14px] border bg-lx-overlay-surface [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
               :class="isDark !== false ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
               role="dialog"
               aria-label="Effort"

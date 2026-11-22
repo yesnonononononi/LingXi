@@ -42,6 +42,7 @@ export const THEME_TOKEN_META: readonly ThemeTokenMeta[] = Object.freeze([
   def('surface-active', 'surface', true, '按下态叠加层'),
   def('surface-selected', 'surface', true, '选中态叠加层'),
   def('overlay', 'surface', true, '遮罩层'),
+  def('overlay-surface', 'surface', true, '浮层底（菜单/下拉/气泡提示/行内操作条）：必须不透明，否则底下的正文会透上来'),
   def('user-bubble-bg', 'surface', true, '用户提问气泡底色（我发出的那条消息的承载面）'),
   def('user-bubble-ink', 'text', true, '用户提问气泡正文色（与 user-bubble-bg 成对使用）'),
   def('delegate-surface', 'surface', true, '委托任务块底色（子会话回执，带绿相以区别于普通正文）'),

@@ -184,30 +184,11 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
   // 断言必须锁到「哪条规则带了哪个声明」，不能只搜选择器出现：侧栏按钮的 hover 规则里也含同一选择器，只搜出现等于没验。
   assert.match(initialCss, /--lx-lg-input-surface:\s*rgba\(/);
   assert.match(initialCss, /--lx-lg-control-surface:\s*rgba\(/);
-  // 浮层压底：半透明 --lx-surface 再叠 /95 只剩 ≈0.59 alpha（实测 oklab alpha 0.588627），
-  // 浮层底下的正文会透上来。因此浮层必须走独立的、与不透明度滑块无关的高不透明令牌。
-  assert.match(initialCss, /--lx-lg-overlay-surface:\s*rgba\(11, 17, 31, 0\.94\)/);
-  assert.match(initialCss, /html\.light,\s*html\[data-theme="light"\]\s*\{[^}]*--lx-lg-overlay-surface:\s*rgba\(250, 252, 255, 0\.96\)/);
-  const overlayRule = initialCss.match(/\[data-slot="chat-input-command-menu"\][^{]*\{[^}]*\}/)?.[0] ?? '';
-  assert.ok(overlayRule, '缺少浮层压底规则块');
-  for (const slot of [
-    'chat-input-agent-menu',
-    'chat-input-effort-menu',
-    'chat-input-access-menu',
-    'chat-input-plus-menu',
-    'chat-input-plus-submenu',
-    'chat-input-usage-tip',
-    'project-selector-menu',
-    'context-menu',
-    'tree-menu',
-    'select-menu',
-  ]) {
-    assert.ok(overlayRule.includes(`[data-slot="${slot}"]`), `浮层压底漏了 ${slot}`);
-  }
-  for (const testId of ['pending-interaction-dock', 'pending-chat-queue', 'command-approval-group', 'plan-card', 'approval-card', 'choice-card']) {
-    assert.ok(overlayRule.includes(`[data-testid="${testId}"]`), `浮层压底漏了 ${testId}`);
-  }
-  assert.match(overlayRule, /background:\s*var\(--lx-lg-overlay-surface\)\s*!important/);
+  assert.match(initialCss, /--lx-lg-input-surface:\s*rgba\(/);
+  assert.match(initialCss, /--lx-lg-control-surface:\s*rgba\(/);
+  // 浮层压底已经交还宿主：`--lx-overlay-surface` 是不透明令牌，插件不得再自己造一套
+  // `--lx-lg-overlay-surface` 去覆盖，否则又是一份「半透明叠半透明」的隐患。
+  assert.doesNotMatch(initialCss, /--lx-lg-overlay-surface/);
   assert.match(initialCss, /\[data-slot="chat-input-shell"\]\s*\{[^}]*background:\s*var\(--lx-lg-input-surface\)\s*!important/);
   assert.match(initialCss, /\[data-slot="chat-input-shell"\]\s*\{[^}]*backdrop-filter:\s*blur\(20px\)\s*saturate\(175%\)\s*!important/);
   assert.match(initialCss, /\[data-slot="chat-input-card"\]\s*\{[^}]*background:\s*transparent\s*!important/);
@@ -297,35 +278,11 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
   assert.equal(host.settingsTabs.length, 0);
 });
 
-test('宿主保留输入外壳、侧边栏新会话按钮与项目选择器的插件语义锚点', () => {
+test('宿主保留输入外壳与项目选择器的插件语义锚点', () => {
   const inputArea = readFileSync(resolve(process.cwd(), 'src/components/chat/ChatInputArea.vue'), 'utf8');
   assert.match(inputArea, /data-slot="chat-input-shell"/);
   // 外壳底色必须是可被主题包覆盖的令牌（原断言盯的是从未定义过的 --lx-input-surface 幽灵令牌）
   assert.match(inputArea, /:background-color="'var\(--lx-canvas\)'"/);
-
-  // 浮层锚点：主题包只能按 data-slot / data-testid 覆盖材质，缺锚点就等于那层玻璃救不回来
-  for (const slot of ['chat-input-command-menu', 'chat-input-agent-menu', 'chat-input-effort-menu']) {
-    assert.match(inputArea, new RegExp(`data-slot="${slot}"`), `ChatInputArea 缺浮层锚点：${slot}`);
-  }
-  const accessMenu = readFileSync(resolve(process.cwd(), 'src/components/chat/ChatInputAccessMenu.vue'), 'utf8');
-  assert.match(accessMenu, /data-slot="chat-input-access-menu"/);
-
-  const plusMenu = readFileSync(resolve(process.cwd(), 'src/components/chat/ChatInputPlusMenu.vue'), 'utf8');
-  assert.match(plusMenu, /data-slot="chat-input-plus-menu"/);
-  // 二级面板 5 个分组各挂一处，少一处就有分组漏玻璃
-  assert.equal((plusMenu.match(/data-slot="chat-input-plus-submenu"/g) ?? []).length, 5);
-
-  const usage = readFileSync(resolve(process.cwd(), 'src/components/chat/ChatInputContextUsage.vue'), 'utf8');
-  assert.match(usage, /data-slot="chat-input-usage-tip"/);
-
-  const projectDropdown = readFileSync(resolve(process.cwd(), 'src/components/chat/ProjectDropdown.vue'), 'utf8');
-  assert.match(projectDropdown, /data-slot="project-selector-menu"/);
-
-  const contextMenu = readFileSync(resolve(process.cwd(), 'src/components/common/ContextMenu.vue'), 'utf8');
-  assert.match(contextMenu, /data-slot="context-menu"/);
-
-  const select = readFileSync(resolve(process.cwd(), 'src/components/common/LxSelect.vue'), 'utf8');
-  assert.match(select, /data-slot="select-menu"/);
 
   const sidebar = readFileSync(resolve(process.cwd(), 'src/components/chat/Sidebar.vue'), 'utf8');
   assert.equal((sidebar.match(/data-slot="sidebar-new-session"/g) ?? []).length, 2);
@@ -334,10 +291,37 @@ test('宿主保留输入外壳、侧边栏新会话按钮与项目选择器的�
   const workspaceTree = readFileSync(resolve(process.cwd(), 'src/components/chat/SidebarWorkspaceTree.vue'), 'utf8');
   assert.equal((workspaceTree.match(/data-slot="workspace-row"/g) ?? []).length, 2);
   assert.equal((workspaceTree.match(/:data-active="isWorkspaceActive\(group\.workspace\)/g) ?? []).length, 2);
-  // 行内菜单有展开态与折叠态两个分支，两边都要锚点
-  assert.equal((workspaceTree.match(/data-slot="tree-menu"/g) ?? []).length, 2);
 
   const dropdown = readFileSync(resolve(process.cwd(), 'src/components/chat/ProjectDropdown.vue'), 'utf8');
   assert.match(dropdown, /data-slot="project-selector-trigger"/);
   assert.match(dropdown, /data-slot="project-selector-menu"/);
+});
+
+/**
+ * 浮层底必须由宿主自己保证：`bg-lx-surface/95` 这类「半透明令牌再叠 /95」的写法，
+ * 遇上把 --lx-surface 调成 alpha 0.6 的主题（液态玻璃）就只剩 ≈0.59，底下输入框正文直接透上来。
+ * 这条守的是「不依赖任何主题包」：宿主写不透明令牌，主题不覆盖也读得清。
+ */
+test('宿主的每一个浮层都用不透明 --lx-overlay-surface 压底，且不再叠 backdrop-blur', () => {
+  const overlays = [
+    ['src/components/chat/ChatInputArea.vue', 3],
+    ['src/components/chat/ChatInputAccessMenu.vue', 1],
+    ['src/components/chat/ChatInputPlusMenu.vue', 2],
+    ['src/components/chat/ChatInputContextUsage.vue', 1],
+    ['src/components/chat/ProjectDropdown.vue', 2],
+    ['src/components/common/ContextMenu.vue', 1],
+    ['src/components/chat/SidebarWorkspaceTree.vue', 2],
+  ];
+  for (const [file, count] of overlays) {
+    const source = readFileSync(resolve(process.cwd(), file), 'utf8');
+    assert.equal((source.match(/bg-lx-overlay-surface/g) ?? []).length, count,
+      `${file} 的浮层层数变了：期望 ${count} 处 bg-lx-overlay-surface`);
+    assert.doesNotMatch(source, /bg-lx-surface\/95/, `${file} 又出现了半透明浮层底 bg-lx-surface/95`);
+  }
+
+  // LxSelect 的两个菜单类走 --gs-panel-surface；触发器仍用 --gs-surface（它不是浮层，不该变实心白）
+  const select = readFileSync(resolve(process.cwd(), 'src/components/common/LxSelect.vue'), 'utf8');
+  assert.match(select, /'--gs-panel-surface': 'var\(--lx-overlay-surface\)'/);
+  assert.equal((select.match(/background: var\(--gs-panel-surface\)/g) ?? []).length, 2);
+  assert.match(select, /\.settings-select-trigger \{[\s\S]*?background: var\(--gs-surface\)/);
 });

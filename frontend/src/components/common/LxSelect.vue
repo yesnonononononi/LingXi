@@ -103,6 +103,9 @@ const glideTokens = computed<CSSProperties>(() => {
   return {
     '--gs-accent': 'var(--lx-text-primary)',
     '--gs-surface': 'var(--lx-surface)',
+    // 面板是盖在正文之上的浮层：必须用不透明的 overlay-surface，
+    // 否则把 --lx-surface 调成半透明的主题（液态玻璃）会让底下的文字透进下拉里
+    '--gs-panel-surface': 'var(--lx-overlay-surface)',
     '--gs-shadow': 'var(--lx-shadow-2)',
     '--gs-highlight': 'var(--lx-surface-active)',
     '--gs-text': 'var(--lx-text-primary)',
@@ -662,7 +665,7 @@ defineExpose({ open, close });
 .settings-select-menu {
   @apply fixed z-[1000] overflow-y-auto border border-lx-border p-1 text-xs dark:border-lx-border-subtle;
   border-radius: var(--gs-radius);
-  background: var(--gs-surface);
+  background: var(--gs-panel-surface);
   color: var(--gs-text);
   box-shadow: var(--gs-shadow);
   transform-origin: var(--gs-origin, top left);
@@ -713,7 +716,7 @@ defineExpose({ open, close });
 }
 .lx-select-popup-menu {
   border-radius: var(--gs-radius);
-  background: var(--gs-surface);
+  background: var(--gs-panel-surface);
   color: var(--gs-text);
   box-shadow: var(--gs-shadow);
   transform-origin: var(--gs-origin, top left);

@@ -171,6 +171,7 @@ const THEME_KEY_OF_TOKEN: Readonly<Record<string, string | null>> = {
   'surface-active': '--color-lx-surface-active',
   'surface-selected': '--color-lx-surface-selected',
   'overlay': '--color-lx-overlay',
+  'overlay-surface': '--color-lx-overlay-surface',
   'user-bubble-bg': '--color-lx-user-bubble-bg',
   'user-bubble-ink': '--color-lx-user-bubble-ink',
   'delegate-surface': '--color-lx-delegate-surface',
