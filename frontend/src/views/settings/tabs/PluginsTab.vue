@@ -2,6 +2,7 @@
 import {computed, ref} from 'vue';
 import {useConfirm} from '../../../composables/useConfirm';
 import {togglePlugin, usePluginHost} from '../../../plugins/pluginHost';
+import {globalCommandRegistry, globalSlotRegistry} from '../../../extensions';
 import {installPluginFromDir, openPluginsDir, refreshPluginSnapshot, reloadInstalledPlugins, uninstallPlugin, useInstalledPlugins} from '../../../plugins/installedPlugins';
 import type {RegisteredPluginInfo, RegisteredSettingsTab} from '../../../plugins/types';
 
@@ -14,8 +15,18 @@ const { confirm } = useConfirm();
 const actionError = ref<string | null>(null);
 const busyId = ref<string | null>(null);
 const installing = ref(false);
+const showAssembly = ref(false);
 
 const activeCount = computed(() => plugins.value.filter(p => p.active).length);
+const slotAssembly = computed(() => globalSlotRegistry.listAssembly());
+const slotErrors = computed(() => globalSlotRegistry.listErrors());
+const registeredCommands = computed(() => globalCommandRegistry.list());
+
+function handleSelectSingle(slotName: string, event: Event): void {
+  const target = event.target as HTMLSelectElement | null;
+  const value = target?.value ?? '';
+  globalSlotRegistry.selectSingle(slotName, value || undefined);
+}
 
 function resolvePluginTabs(pluginId: string): RegisteredSettingsTab[] {
   return settingsTabs.filter(tab => tab.pluginId === pluginId);
@@ -139,6 +150,67 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
           </div>
         </li>
       </ul>
+    </section>
+
+    <section class="space-y-3 border-t border-lx-border-subtle pt-4">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h3 class="text-sm font-medium text-lx-primary">当前装配</h3>
+          <p class="text-xs text-lx-tertiary">查看已声明槽位的候选、生效项、冲突与异常退位状态。</p>
+        </div>
+        <button type="button" class="plugins-btn" @click="showAssembly = !showAssembly">
+          {{ showAssembly ? '收起装配' : '查看当前装配' }}
+        </button>
+      </div>
+
+      <div v-if="showAssembly" class="space-y-3">
+        <div v-if="slotErrors.length > 0" class="plugins-error space-y-1">
+          <div class="font-medium">已捕获并退位的渲染异常（{{ slotErrors.length }}）</div>
+          <div v-for="err in slotErrors" :key="`${err.slot}::${err.key}`" class="text-xs">
+            {{ err.slot }} / {{ err.key }}：{{ err.message }}
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <div
+            v-for="item in slotAssembly"
+            :key="item.slot"
+            class="plugins-card justify-between"
+          >
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-mono text-lx-primary">{{ item.slot }}</span>
+                <span class="plugins-badge">{{ item.kind ?? 'single' }}</span>
+                <span
+                  v-if="item.singleResolution?.status === 'conflict'"
+                  class="text-xs text-lx-warning"
+                >
+                  多候选冲突（已回落内置）
+                </span>
+              </div>
+              <div class="mt-1 text-xs text-lx-tertiary">
+                候选：{{ item.entries.length ? item.entries.map(e => e.key + (e.abdicated ? ' [已退位]' : '')).join('、') : '内置默认' }}
+              </div>
+            </div>
+            <select
+              v-if="item.kind === 'single' && item.entries.length > 0"
+              class="plugins-btn"
+              :value="item.selectedKey ?? ''"
+              @change="handleSelectSingle(item.slot, $event)"
+            >
+              <option value="">自动（单候选优先）</option>
+              <option value="host/default">内置默认</option>
+              <option v-for="cand in item.entries" :key="cand.key" :value="cand.key">
+                {{ cand.key }}
+              </option>
+            </select>
+          </div>
+        </div>
+
+        <div v-if="registeredCommands.length > 0" class="text-xs text-lx-secondary">
+          已注册命令（{{ registeredCommands.length }}）：{{ registeredCommands.map(c => `/${c.name} (${c.key})`).join('、') }}
+        </div>
+      </div>
     </section>
   </div>
 </template>

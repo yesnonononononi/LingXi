@@ -7,3 +7,4 @@ export * from './points/legacySlots';
 export * from './points/structureSlots';
 export * from './theme/service';
 export * from './theme/applier';
+export * from './bundle';
