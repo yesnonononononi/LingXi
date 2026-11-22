@@ -12,6 +12,7 @@ const path = require('node:path');
 
 const PLUGIN_ID_PATTERN = /^[a-z0-9](?:[a-z0-9.-]{0,61}[a-z0-9])?$/;
 const SUPPORTED_HOST_API_VERSION = '2';
+const SUPPORTED_SCHEMA_VERSION = 3;
 const MAX_ENTRY_BYTES = 5 * 1024 * 1024;
 const MAX_ASSET_BYTES = 10 * 1024 * 1024;
 /** 安装来源记录：跟快照放同一个目录，卸载删目录即一并清掉，不会留孤儿记录。 */
@@ -48,14 +49,66 @@ function sanitizeRelativePath(raw) {
   return normalized;
 }
 
-/** 清单归一化：缺 id / name / version、入口非法或宿主版本不兼容时整包拒绝。 */
-function normalizeManifest(raw) {
+function validateContributes(raw) {
+  if (raw === undefined) return {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('manifest.json 的 contributes 必须是对象');
+  }
+  const arrayKeys = ['themes', 'settings.section', 'commands', 'canvasImage'];
+  for (const key of arrayKeys) {
+    if (raw[key] !== undefined && !Array.isArray(raw[key])) {
+      throw new Error(`manifest.json 的 contributes.${key} 必须是数组`);
+    }
+  }
+  return raw;
+}
+
+/** 校验并归一化 manifest（支持 v3；迁移过渡期通过 allowV2 临时兼容 v2）。 */
+function normalizeManifest(raw, options = {}) {
+  const allowV2 = options.allowV2 !== false;
   if (!raw || typeof raw !== 'object') return null;
   const id = sanitizePluginId(raw.id);
   const name = typeof raw.name === 'string' ? raw.name.trim() : '';
   const version = typeof raw.version === 'string' ? raw.version.trim() : '';
+  if (!id || !name || !version) return null;
+
+  if (raw.schemaVersion === SUPPORTED_SCHEMA_VERSION) {
+    if (raw.backend !== undefined && raw.backend !== null) {
+      throw new Error('本版本暂不支持后端插件');
+    }
+    const rawMain = raw.frontend && typeof raw.frontend === 'object' ? raw.frontend.main : undefined;
+    let main = null;
+    if (rawMain !== undefined) {
+      main = sanitizeRelativePath(rawMain);
+      if (!main) return null;
+    }
+    const contributes = validateContributes(raw.contributes);
+    return {
+      schemaVersion: SUPPORTED_SCHEMA_VERSION,
+      id,
+      name,
+      version,
+      main,
+      hostApiVersion: '3',
+      publisher: typeof raw.publisher === 'string' ? raw.publisher.trim() : '',
+      description: typeof raw.description === 'string' ? raw.description.trim() : '',
+      author: typeof raw.author === 'string' ? raw.author.trim() : '',
+      contributes,
+      permissions: Array.isArray(raw.permissions) ? raw.permissions.filter(p => typeof p === 'string') : [],
+      legacyV2: false,
+    };
+  }
+
+  if (raw.schemaVersion !== undefined) {
+    return null;
+  }
+
+  if (!allowV2) {
+    throw new Error('该插件为旧协议（v2），请升级到 v3');
+  }
+
   const main = sanitizeRelativePath(typeof raw.main === 'string' ? raw.main : 'index.js');
-  if (!id || !name || !version || !main) return null;
+  if (!main) return null;
   const hostApiVersion = typeof raw.hostApiVersion === 'string' ? raw.hostApiVersion.trim() : SUPPORTED_HOST_API_VERSION;
   if (hostApiVersion !== SUPPORTED_HOST_API_VERSION) return null;
   return {
@@ -69,20 +122,22 @@ function normalizeManifest(raw) {
   };
 }
 
-function readManifestFromDir(dir) {
+function readManifestFromDir(dir, options = {}) {
   const resolvedDir = path.resolve(dir);
   const manifestPath = path.join(resolvedDir, 'manifest.json');
   if (!fs.existsSync(manifestPath)) throw new Error(`目录中缺少 manifest.json：${dir}`);
-  const manifest = normalizeManifest(JSON.parse(fs.readFileSync(manifestPath, 'utf8')));
-  if (!manifest) throw new Error(`manifest.json 缺少 id / name / version，或 hostApiVersion 不是 ${SUPPORTED_HOST_API_VERSION}`);
-  const entryPath = path.resolve(resolvedDir, manifest.main);
-  if (!entryPath.startsWith(resolvedDir + path.sep) || !fs.existsSync(entryPath) || !fs.statSync(entryPath).isFile()) {
-    throw new Error(`插件入口文件不存在：${manifest.main}`);
-  }
-  const realDir = fs.realpathSync(resolvedDir);
-  const realEntry = fs.realpathSync(entryPath);
-  if (!realEntry.startsWith(realDir + path.sep)) {
-    throw new Error(`插件入口路径越界：${manifest.main}`);
+  const manifest = normalizeManifest(JSON.parse(fs.readFileSync(manifestPath, 'utf8')), options);
+  if (!manifest) throw new Error(`manifest.json 缺少 id / name / version，或协议版本不兼容`);
+  if (manifest.main) {
+    const entryPath = path.resolve(resolvedDir, manifest.main);
+    if (!entryPath.startsWith(resolvedDir + path.sep) || !fs.existsSync(entryPath) || !fs.statSync(entryPath).isFile()) {
+      throw new Error(`插件入口文件不存在：${manifest.main}`);
+    }
+    const realDir = fs.realpathSync(resolvedDir);
+    const realEntry = fs.realpathSync(entryPath);
+    if (!realEntry.startsWith(realDir + path.sep)) {
+      throw new Error(`插件入口路径越界：${manifest.main}`);
+    }
   }
   return manifest;
 }
@@ -139,6 +194,9 @@ function resolveInstalledDir(pluginsRoot, rawId) {
 function readEntrySource(pluginsRoot, rawId) {
   const dir = resolveInstalledDir(pluginsRoot, rawId);
   const manifest = readManifestFromDir(dir);
+  if (!manifest.main) {
+    return { manifest, source: '' };
+  }
   const entryPath = path.resolve(dir, manifest.main);
   if (fs.statSync(entryPath).size > MAX_ENTRY_BYTES) throw new Error('插件入口文件超过 5MB');
   return { manifest, source: fs.readFileSync(entryPath, 'utf8') };
@@ -289,6 +347,7 @@ function registerPluginsManager({ ipcMain, dialog, shell, getWindow, userDataDir
 
 module.exports = {
   SUPPORTED_HOST_API_VERSION,
+  SUPPORTED_SCHEMA_VERSION,
   sanitizePluginId,
   sanitizeRelativePath,
   normalizeManifest,

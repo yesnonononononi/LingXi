@@ -252,3 +252,56 @@ test('模块不依赖 electron，可在普通 Node 下单测', () => {
   const src = fs.readFileSync(path.join(__dirname, '../electron/plugins-manager.cjs'), 'utf8');
   assert.doesNotMatch(src, /require\(\s*['"]electron['"]\s*\)/);
 });
+
+test('manifest v3：支持纯声明式插件、拒绝非空 backend、可通过 allowV2:false 拒绝旧协议', (t) => {
+  const v3Decl = normalizeManifest({
+    schemaVersion: 3,
+    id: 'acme.ocean',
+    name: '海洋主题',
+    version: '1.0.0',
+    backend: null,
+    contributes: { themes: [{ id: 'ocean', label: '海洋' }] },
+  });
+  assert.equal(v3Decl?.schemaVersion, 3);
+  assert.equal(v3Decl?.main, null);
+  assert.equal(v3Decl?.legacyV2, false);
+
+  assert.throws(
+    () => normalizeManifest({
+      schemaVersion: 3,
+      id: 'acme.backend',
+      name: '带后端',
+      version: '1.0.0',
+      backend: { main: 'server.jar' },
+    }),
+    /本版本暂不支持后端插件/,
+  );
+
+  assert.throws(
+    () => normalizeManifest({
+      id: 'legacy.skin',
+      name: '旧主题',
+      version: '1.0.0',
+      main: 'index.js',
+      hostApiVersion: '2',
+    }, { allowV2: false }),
+    /旧协议（v2）/,
+  );
+
+  // 纯声明式 v3 目录安装（无 frontend.main）应成功且 readEntrySource 返回空源码
+  const tmp = withTempDir(t, 'lx-v3-');
+  const srcDir = path.join(tmp, 'src', 'acme.ocean');
+  const rootDir = path.join(tmp, 'installed');
+  fs.mkdirSync(srcDir, { recursive: true });
+  fs.writeFileSync(path.join(srcDir, 'manifest.json'), JSON.stringify({
+    schemaVersion: 3,
+    id: 'acme.ocean',
+    name: '海洋主题',
+    version: '1.0.0',
+    backend: null,
+    contributes: { themes: [] },
+  }));
+  const installed = installFromDir(rootDir, srcDir);
+  assert.equal(installed.schemaVersion, 3);
+  assert.equal(readEntrySource(rootDir, 'acme.ocean').source, '');
+});
