@@ -4,6 +4,7 @@ import {useApplicationSessionStore} from './stores/applicationSessionStore'
 import ConfirmModal from './components/common/ConfirmModal.vue'
 import ContextMenu from './components/common/ContextMenu.vue'
 import DesktopTitleBar from './components/common/DesktopTitleBar.vue'
+import SlotOutlet from './extensions/slots/SlotOutlet.vue'
 import {isElectron} from './utils/platform'
 import {useSettingsSync} from './composables/useSettingsSync'
 import {useProjectPagePreview} from './composables/useProjectPagePreview'
@@ -38,10 +39,15 @@ onBeforeUnmount(() => {
 
 <template>
   <div :class="{ 'desktop-shell': hasDesktopTitleBar }">
-    <DesktopTitleBar v-if="hasDesktopTitleBar" />
+    <SlotOutlet v-if="hasDesktopTitleBar" name="shell.titlebar" kind="single">
+      <DesktopTitleBar />
+    </SlotOutlet>
     <main :class="{ 'desktop-content': hasDesktopTitleBar }">
       <router-view />
     </main>
+    <div class="pointer-events-none fixed inset-0 z-40">
+      <SlotOutlet name="shell.overlay" kind="list" />
+    </div>
     <ConfirmModal />
     <ContextMenu />
   </div>

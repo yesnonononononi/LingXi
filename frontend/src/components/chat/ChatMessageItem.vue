@@ -17,6 +17,11 @@
         <!-- 气泡底色与正文色只认主题令牌（--lx-user-bubble-bg / -ink）：明暗两套值在 tokens.css
              里成对给，组件里不再有 isDark 三元。暗色才有的描边/阴影走 dark: 变体 ——
              亮色加 1px 描边会挤掉正文宽度、改变折行。 -->
+        <SlotOutlet
+          name="conversation.message.bubble"
+          kind="single"
+          :owner="{ messageId: props.message.id, role: props.message.role, hasImages: userImageUrls.length > 0 }"
+        >
         <div
           data-testid="user-message-bubble"
           data-slot="user-message-bubble"
@@ -77,6 +82,7 @@
             />{{ parsedUserMessage.text }}
           </div>
         </div>
+        </SlotOutlet>
       </div>
 
       <!-- 气泡下方时间与复制图标 (完全匹配左图)；受理被拒的气泡额外标「未发送」并给重发入口 -->
@@ -138,7 +144,13 @@
     <!-- 2. Agent 回复展示样式 (匹配右图：无头像，顶部折叠"已思考 >"及分割线，正文高亮，底部丰富状态操作栏) -->
     <div v-else class="flex flex-col items-start w-full max-w-lx-chat space-y-2.5">
       
-      <div v-if="processParts.length || props.message.isExploring" class="w-full min-w-0" data-testid="whole-process" data-slot="process-panel">
+      <SlotOutlet
+        v-if="processParts.length || props.message.isExploring"
+        name="conversation.process.panel"
+        kind="single"
+        :owner="{ messageId: props.message.id, isExploring: !!props.message.isExploring }"
+      >
+      <div class="w-full min-w-0" data-testid="whole-process" data-slot="process-panel">
         <button v-if="showWholeProcessToggle" type="button" data-testid="whole-process-toggle" :aria-expanded="wholeProcessExpanded"
           class="flex w-full min-w-0 items-center gap-2 py-1 text-left text-xs cursor-pointer"
           @click="processExpansion = !wholeProcessExpanded">
@@ -172,6 +184,7 @@
           </div>
         </CollapseTransition>
       </div>
+      </SlotOutlet>
 
       <InteractionCards :entries="cardItems" :tool-calls="props.message.toolCalls"
         :session-id="props.sessionId" :is-dark="isDark" />
@@ -246,6 +259,7 @@
 </template>
 <script setup lang="ts">
 import {computed, inject, ref} from 'vue';
+import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import type {ChatMessageActionsSlotProps, ChatMessageBodySlotProps, ChatMessageUserBodySlotProps} from '../../types/chatMessageSlots';
 import {CHAT_MESSAGE_SLOTS_KEY} from '../../types/chatMessageSlots';
 import type {ChatMessage, ChatTurn, ProcessTimelineItem, SubSessionVO} from '../../types/chat';

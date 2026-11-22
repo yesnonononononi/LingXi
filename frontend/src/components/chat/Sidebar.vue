@@ -2,6 +2,7 @@
 import {computed, inject, onBeforeUnmount, onMounted, ref} from 'vue';
 import type {ChatSession, WorkspaceVO} from '../../types/chat';
 import logoUrl from '../../assets/lingxi-agent-logo.png';
+import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import type {
   SidebarFooterSlotProps,
   SidebarGroupNode,
@@ -322,6 +323,7 @@ onBeforeUnmount(() => {
     ]"
   >
     <!-- 固定宽度画布：内容按目标宽度（展开 256px / 收起 64px）一次性排版，外层宽度动画只推进裁切窗口，杜绝展开瞬间文字折行挤压 -->
+    <SlotOutlet name="conversation.sidebar.surface" kind="single" :owner="{ isCollapsed, isDark }">
     <div :class="['h-full flex flex-col', isCollapsed ? 'w-16' : 'w-64']">
     <!-- Top Header: Logo & Sidebar Toggle Button -->
     <div class="px-3 pt-3 pb-2 flex items-center justify-between shrink-0">
@@ -473,5 +475,6 @@ onBeforeUnmount(() => {
       </slot>
     </div>
     </div>
+    </SlotOutlet>
   </aside>
 </template>

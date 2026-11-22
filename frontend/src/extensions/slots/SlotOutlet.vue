@@ -118,7 +118,7 @@ export default defineComponent({
             entry,
             registry: props.registry,
             abdicate: true,
-            renderNode: () => h(entry.component, props.owner),
+            renderNode: () => h(entry.component, props.owner, {default: fallback}),
           },
           {fallback},
         );

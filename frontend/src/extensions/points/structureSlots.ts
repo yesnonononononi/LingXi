@@ -1,0 +1,83 @@
+/**
+ * S5 结构点与功能/玩法扩展点声明合并：
+ * 将宿主原本靠 CSS 硬改的 6 个结构点、常规设置单行项、全局浮层与壁纸接入口正名为标准槽位。
+ */
+declare module '../slots/contract' {
+  interface SlotMap {
+    /** 输入舱外壳（材质、圆角、边框载体），默认实现为 `BorderGlow`。 */
+    'conversation.input.shell': {
+      readonly kind: 'single';
+      readonly owner: {
+        readonly isDark: boolean;
+        readonly isSending: boolean;
+        readonly maxed: boolean;
+      };
+    };
+    /** 包裹输入舱的装饰层（如液态玻璃气泡）。 */
+    'conversation.input.ornament': {
+      readonly kind: 'hoc';
+      readonly owner: {
+        readonly isDark: boolean;
+        readonly isSending: boolean;
+        readonly maxed: boolean;
+      };
+    };
+    /** 消息气泡外壳。 */
+    'conversation.message.bubble': {
+      readonly kind: 'single';
+      readonly owner: {
+        readonly messageId: string | number;
+        readonly role: string;
+        readonly hasImages: boolean;
+      };
+    };
+    /** 侧栏表面容器。 */
+    'conversation.sidebar.surface': {
+      readonly kind: 'single';
+      readonly owner: {
+        readonly isCollapsed: boolean;
+        readonly isDark: boolean;
+      };
+    };
+    /** 桌面端标题栏表面。 */
+    'shell.titlebar': {
+      readonly kind: 'single';
+      readonly owner: Record<string, never>;
+    };
+    /** 过程面板容器。 */
+    'conversation.process.panel': {
+      readonly kind: 'single';
+      readonly owner: {
+        readonly messageId: string | number;
+        readonly isExploring: boolean;
+      };
+    };
+    /** 设置页「常规」Tab 内的单行偏好扩展点。 */
+    'settings.general.item': {
+      readonly kind: 'list';
+      readonly owner: {readonly isDark: boolean};
+    };
+    /** 应用顶层浮层（容器默认 pointer-events: none，仅交互元素开启 pointer-events-auto）。 */
+    'shell.overlay': {
+      readonly kind: 'list';
+      readonly owner: Record<string, never>;
+    };
+    /** 静态/预设壁纸接入口（由偏好服务仲裁唯一写者）。 */
+    'app.background.image': {
+      readonly kind: 'single';
+      readonly owner: {readonly imageUrl?: string};
+    };
+  }
+}
+
+export const STRUCTURE_SLOT_NAMES = [
+  'conversation.input.shell',
+  'conversation.input.ornament',
+  'conversation.message.bubble',
+  'conversation.sidebar.surface',
+  'shell.titlebar',
+  'conversation.process.panel',
+  'settings.general.item',
+  'shell.overlay',
+  'app.background.image',
+] as const;

@@ -1,5 +1,6 @@
 ﻿<script setup lang="ts">
 import {computed, type CSSProperties, inject, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
+import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import {
   Cancel01Icon,
   HelpCircleIcon,
@@ -1785,7 +1786,17 @@ defineExpose({
     </div>
 
     <!-- 主输入框卡片（Dark 模式下集成 Vue Bits <BorderGlow /> 亮白流光边框） -->
-    <BorderGlow
+    <SlotOutlet
+      name="conversation.input.ornament"
+      kind="hoc"
+      :owner="{ isDark: isDark !== false, isSending, maxed }"
+    >
+      <SlotOutlet
+        name="conversation.input.shell"
+        kind="single"
+        :owner="{ isDark: isDark !== false, isSending, maxed }"
+      >
+        <BorderGlow
       data-slot="chat-input-shell"
       :enabled="isDark !== false"
       :edge-sensitivity="28"
@@ -2336,6 +2347,8 @@ defineExpose({
       </div>
     </div>
     </BorderGlow>
+      </SlotOutlet>
+    </SlotOutlet>
 
     <!-- 文档小卡片全文预览弹窗 -->
     <PastedDocumentPreviewModal

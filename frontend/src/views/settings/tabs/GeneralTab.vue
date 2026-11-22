@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {useGeneralTab} from './useGeneralTab';
+import SlotOutlet from '../../../extensions/slots/SlotOutlet.vue';
 import {useI18n} from '../../../i18n';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
 import type {LocalePreference} from '../../../i18n';
@@ -310,6 +311,8 @@ const {
         </button>
       </div>
     </section>
+
+    <SlotOutlet name="settings.general.item" kind="list" :owner="{ isDark }" />
   </div>
 </template>
 
