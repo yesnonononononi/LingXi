@@ -91,6 +91,34 @@ test('插件注册、停用与热重载自动回收命令和过程渲染器', as
   assert.equal(resolvePluginProcessRenderer(toolItem, { isDark: true })?.component, HighPriorityComp);
 });
 
+test('跨插件注册同名斜杠命令冲突装载即抛，不静默抢占', async () => {
+  const host = usePluginHost();
+
+  await registerPlugin({
+    id: 'test.cmd.alpha',
+    name: 'CmdAlpha',
+    version: '1.0.0',
+    activate(ctx) {
+      ctx.registerCommand({ id: 'export', name: 'export', desc: 'alpha export', run() {} });
+    },
+  }, { autoActivate: true });
+
+  await registerPlugin({
+    id: 'test.cmd.beta',
+    name: 'CmdBeta',
+    version: '1.0.0',
+    activate(ctx) {
+      ctx.registerCommand({ id: 'export', name: 'export', desc: 'beta export', run() {} });
+    },
+  }, { autoActivate: true });
+
+  const beta = host.plugins.value.find(p => p.id === 'test.cmd.beta');
+  assert.equal(beta?.active, false);
+  assert.match(beta?.error ?? '', /命令冲突/);
+  assert.equal(host.commands.length, 1);
+  assert.equal(host.commands[0]?.desc, 'alpha export');
+});
+
 test('插件激活抛错时自动回滚部分注册并记录错误', async () => {
   const host = usePluginHost();
 

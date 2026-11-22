@@ -1,4 +1,4 @@
-import {computed, markRaw, shallowReactive} from 'vue';
+import {computed, markRaw, shallowReactive, type Component} from 'vue';
 import type {ImageProcessItem} from '../utils/readImageTools';
 import type {RendererContext} from '../components/chat/process/processRenderers';
 import type {ChatBackgroundSlots} from '../types/backgroundSlots';
@@ -7,11 +7,16 @@ import type {ChatMessageSlotOverrides} from '../types/chatMessageSlots';
 import type {InteractionCardSlotOverrides} from '../types/interactionCardSlots';
 import type {SidebarSlotOverrides} from '../types/sidebarSlots';
 import type {TaskProgressSlotOverrides} from '../types/taskProgressSlots';
+import {
+  LEGACY_SLOT_MAPPINGS,
+  globalCommandRegistry,
+  globalEventBus,
+  globalSlotRegistry,
+  resolveLegacySlotName,
+} from '../extensions';
 import type {
-  BeforeSendHook,
+  BeforeSendContext,
   Disposable,
-  GlobalShortcutHook,
-  InputKeydownHook,
   LingXiPlugin,
   PluginContext,
   PluginSlotDomain,
@@ -22,19 +27,10 @@ import type {
   RegisteredSettingsTab,
   RegisterPluginOptions,
   SessionChangeEvent,
-  SessionChangeHook,
   SlashCommandContext,
   SlashCommandContribution,
   TurnFinishedEvent,
-  TurnFinishedHook,
 } from './types';
-
-interface SlotRegistration {
-  readonly pluginId: string;
-  readonly domain: PluginSlotDomain;
-  readonly overrides: Record<string, unknown>;
-  readonly priority: number;
-}
 
 interface PluginEntry {
   readonly plugin: LingXiPlugin;
@@ -56,13 +52,8 @@ const ACTIVATION_STORAGE_KEY = 'lx_plugin_activation';
 const entries = shallowReactive<Map<string, PluginEntry>>(new Map());
 const commands = shallowReactive<SlashCommandContribution[]>([]);
 const processRenderers = shallowReactive<ProcessRendererContribution[]>([]);
-const inputKeydownHooks: InputKeydownHook[] = [];
-const beforeSendHooks: BeforeSendHook[] = [];
-const globalShortcutHooks: GlobalShortcutHook[] = [];
-const turnFinishedHooks: TurnFinishedHook[] = [];
-const sessionChangeHooks: SessionChangeHook[] = [];
-const slotRegistrations: SlotRegistration[] = [];
 const settingsTabs = shallowReactive<RegisteredSettingsTab[]>([]);
+let legacySlotSeq = 0;
 
 export const pluginSlots: PluginSlotsState = {
   background: shallowReactive<ChatBackgroundSlots>({}),
@@ -79,20 +70,21 @@ function removeWhere<T>(list: T[], predicate: (item: T) => boolean): void {
   }
 }
 
+/** 过渡期投影：从 `globalSlotRegistry` 同步回旧 `pluginSlots` 6 域对象，保证现存消费组件零改动。 */
 function rebuildPluginSlots(): void {
   const domains = Object.keys(pluginSlots) as PluginSlotDomain[];
   for (const domain of domains) {
     const target = pluginSlots[domain] as Record<string, unknown>;
     for (const key of Object.keys(target)) delete target[key];
   }
-  const ordered = [...slotRegistrations].sort((a, b) => a.priority - b.priority);
-  for (const reg of ordered) {
-    const target = pluginSlots[reg.domain] as Record<string, unknown>;
-    for (const [key, value] of Object.entries(reg.overrides)) {
-      if (value !== undefined) {
-        target[key] = typeof value === 'object' && value !== null ? markRaw(value) : value;
-      }
-    }
+  for (const mapping of LEGACY_SLOT_MAPPINGS) {
+    const entriesForSlot = [...globalSlotRegistry.listEntries(mapping.slot)]
+      .filter(item => !item.abdicated)
+      .sort((a, b) => a.order - b.order || a.seq - b.seq);
+    if (entriesForSlot.length === 0) continue;
+    const winner = entriesForSlot[entriesForSlot.length - 1];
+    const target = pluginSlots[mapping.domain] as Record<string, unknown>;
+    target[mapping.field] = markRaw(winner.component as object);
   }
 }
 
@@ -186,30 +178,42 @@ function buildContext(entry: PluginEntry): PluginContext {
     return dispose;
   };
 
-  const trackHook = <T>(list: T[], handler: T): Disposable => {
-    list.push(handler);
-    return track(() => removeWhere(list, item => item === handler));
-  };
-
   return {
     pluginId: entry.plugin.id,
     storage: buildPluginStorage(entry.plugin.id),
     registerCommand(cmd) {
-      removeWhere(commands, c => c.id === cmd.id);
-      commands.push(cmd);
+      const disposeCmd = globalCommandRegistry.register(
+        {key: cmd.id, name: cmd.name, desc: cmd.desc, run: cmd.run as (ctx: unknown) => void | Promise<void>},
+        entry.plugin.id,
+      );
+      const compatKey = `${entry.plugin.id}/${cmd.id}`;
+      commands.push({...cmd, id: compatKey});
       entry.commandCount += 1;
       return track(() => {
-        removeWhere(commands, c => c.id === cmd.id);
+        disposeCmd();
+        removeWhere(commands, c => c.id === compatKey);
         entry.commandCount = Math.max(0, entry.commandCount - 1);
       });
     },
     registerProcessRenderer(spec) {
-      removeWhere(processRenderers, r => r.id === spec.id);
-      processRenderers.push(spec);
+      const disposeSlot = globalSlotRegistry.contribute(
+        'conversation.chat.node',
+        {
+          key: spec.id,
+          priority: spec.priority ?? 100,
+          select: owner => (spec.match(owner.item, owner.ctx) ? owner.item : null),
+          component: markRaw(spec.component) as Component,
+        },
+        entry.plugin.id,
+      );
+      const compatKey = `${entry.plugin.id}/${spec.id}`;
+      const compatSpec: ProcessRendererContribution = {...spec, id: compatKey};
+      processRenderers.push(compatSpec);
       processRenderers.sort((a, b) => (b.priority ?? 100) - (a.priority ?? 100));
       entry.rendererCount += 1;
       return track(() => {
-        removeWhere(processRenderers, r => r.id === spec.id);
+        disposeSlot();
+        removeWhere(processRenderers, r => r.id === compatKey);
         entry.rendererCount = Math.max(0, entry.rendererCount - 1);
       });
     },
@@ -235,37 +239,95 @@ function buildContext(entry: PluginEntry): PluginContext {
       });
     },
     registerSlot(domain, overrides, priority = 100) {
-      const reg: SlotRegistration = {
-        pluginId: entry.plugin.id,
-        domain,
-        overrides: overrides as Record<string, unknown>,
-        priority,
-      };
-      slotRegistrations.push(reg);
+      const slotDisposers: Disposable[] = [];
+      for (const [field, value] of Object.entries(overrides as Record<string, unknown>)) {
+        if (value === undefined) continue;
+        const slotName = resolveLegacySlotName(domain, field);
+        if (!slotName) continue;
+        const dispose = globalSlotRegistry.contribute(
+          slotName,
+          {
+            key: `${field}-${++legacySlotSeq}`,
+            order: priority,
+            component: markRaw(value as object) as Component,
+          } as never,
+          entry.plugin.id,
+        );
+        slotDisposers.push(dispose);
+      }
       rebuildPluginSlots();
       entry.slotCount += 1;
       return track(() => {
-        removeWhere(slotRegistrations, r => r === reg);
+        runDisposables(slotDisposers);
         rebuildPluginSlots();
         entry.slotCount = Math.max(0, entry.slotCount - 1);
       });
     },
     registerSettingsTab(tab) {
       const key = `plugin:${entry.plugin.id}:${tab.id}`;
+      const disposeSlot = globalSlotRegistry.contribute(
+        'settings.section',
+        {
+          key: tab.id,
+          order: tab.order ?? 0,
+          component: markRaw(tab.component) as Component,
+        },
+        entry.plugin.id,
+      );
       removeWhere(settingsTabs, t => t.key === key);
       settingsTabs.push({ ...tab, component: markRaw(tab.component), key, pluginId: entry.plugin.id });
       settingsTabs.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
       entry.settingsTabCount += 1;
       return track(() => {
+        disposeSlot();
         removeWhere(settingsTabs, t => t.key === key);
         entry.settingsTabCount = Math.max(0, entry.settingsTabCount - 1);
       });
     },
-    registerInputKeydown: handler => trackHook(inputKeydownHooks, handler),
-    onBeforeSend: handler => trackHook(beforeSendHooks, handler),
-    registerGlobalShortcut: handler => trackHook(globalShortcutHooks, handler),
-    onTurnFinished: handler => trackHook(turnFinishedHooks, handler),
-    onSessionChange: handler => trackHook(sessionChangeHooks, handler),
+    registerInputKeydown: handler =>
+      track(
+        globalEventBus.on('composer/keydown', ({event, ctx}) => {
+          try {
+            return handler(event, ctx) === true;
+          } catch {
+            return false;
+          }
+        }),
+      ),
+    onBeforeSend: handler =>
+      track(
+        globalEventBus.on('composer/before-send', (ctx, next) => {
+          let cancelledInHook = false;
+          const wrappedCtx: BeforeSendContext = {
+            get text() { return ctx.text; },
+            setText: nextText => ctx.setText(nextText),
+            cancel() {
+              cancelledInHook = true;
+              ctx.cancel();
+            },
+          };
+          try {
+            handler(wrappedCtx);
+          } catch {
+            // 单个发送前钩子异常不阻断发送主流程
+          }
+          if (!cancelledInHook) {
+            next();
+          }
+        }),
+      ),
+    registerGlobalShortcut: handler =>
+      track(
+        globalEventBus.on('app/shortcut', event => {
+          try {
+            return handler(event) === true;
+          } catch {
+            return false;
+          }
+        }),
+      ),
+    onTurnFinished: handler => track(globalEventBus.on('turn/finished', handler)),
+    onSessionChange: handler => track(globalEventBus.on('session/changed', handler)),
     resolveAsset(relativePath) {
       if (!entry.resolveAsset) return Promise.reject(new Error(`插件 ${entry.plugin.id} 没有资源目录，无法读取 ${relativePath}`));
       return entry.resolveAsset(relativePath);
@@ -376,60 +438,33 @@ export function resolvePluginProcessRenderer(
 }
 
 export function runInputKeydownHooks(event: KeyboardEvent, ctx: SlashCommandContext): boolean {
-  for (const hook of inputKeydownHooks) {
-    try {
-      if (hook(event, ctx) === true) return true;
-    } catch {
-      // 单个按键钩子异常不阻断正常输入
-    }
-  }
-  return false;
-}
-
-function runVoidHooks<T>(hooks: readonly ((payload: T) => void)[], payload: T): void {
-  for (const hook of hooks) {
-    try {
-      hook(payload);
-    } catch {
-      // 单个生命周期钩子异常不阻断主流程
-    }
-  }
+  return globalEventBus.bail('composer/keydown', {event, ctx});
 }
 
 export function runGlobalShortcutHooks(event: KeyboardEvent): boolean {
-  for (const hook of globalShortcutHooks) {
-    try {
-      if (hook(event) === true) return true;
-    } catch {
-      // 单个全局快捷键钩子异常不阻断其它快捷键
-    }
-  }
-  return false;
+  return globalEventBus.bail('app/shortcut', event);
 }
 
 export function runTurnFinishedHooks(event: TurnFinishedEvent): void {
-  runVoidHooks(turnFinishedHooks, event);
+  globalEventBus.emit('turn/finished', event);
 }
 
 export function runSessionChangeHooks(event: SessionChangeEvent): void {
-  runVoidHooks(sessionChangeHooks, event);
+  globalEventBus.emit('session/changed', event);
 }
 
 export function runBeforeSendHooks(initialText: string): { cancelled: boolean; text: string } {
   let text = initialText;
   let cancelled = false;
-  for (const hook of beforeSendHooks) {
-    try {
-      hook({
-        get text() { return text; },
-        setText(next: string) { text = next; },
-        cancel() { cancelled = true; },
-      });
-      if (cancelled) break;
-    } catch {
-      // 单个发送前钩子异常不阻断发送主流程
-    }
-  }
+  globalEventBus.waterfall(
+    'composer/before-send',
+    {
+      get text() { return text; },
+      setText(next: string) { text = next; },
+      cancel() { cancelled = true; },
+    },
+    () => undefined,
+  );
   return { cancelled, text };
 }
 
@@ -441,13 +476,11 @@ export function resetPluginHost(): void {
   entries.clear();
   commands.splice(0, commands.length);
   processRenderers.splice(0, processRenderers.length);
-  inputKeydownHooks.splice(0, inputKeydownHooks.length);
-  beforeSendHooks.splice(0, beforeSendHooks.length);
-  globalShortcutHooks.splice(0, globalShortcutHooks.length);
-  turnFinishedHooks.splice(0, turnFinishedHooks.length);
-  sessionChangeHooks.splice(0, sessionChangeHooks.length);
-  slotRegistrations.splice(0, slotRegistrations.length);
   settingsTabs.splice(0, settingsTabs.length);
+  legacySlotSeq = 0;
+  globalSlotRegistry.reset();
+  globalEventBus.reset();
+  globalCommandRegistry.reset();
   rebuildPluginSlots();
 }
 
