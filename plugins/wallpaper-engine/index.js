@@ -158,18 +158,23 @@ export function activate(ctx) {
     ctx.storage.set('config', next);
   };
 
-  /** 在插件侧解析 Wallpaper Engine 431960 工坊目录结构（不污染宿主）。 */
-  const scanWorkshopViaHostFs = async (hostFs, grantId) => {
-    const dirRes = await hostFs.readDir({ pluginId: PLUGIN_ID, grantId });
+  /** 扫描单个壁纸集合目录（如 431960 或 projects/defaultprojects）。 */
+  const scanCollectionDir = async (hostFs, grantId, baseRelPath = '') => {
+    const dirRes = await hostFs.readDir({
+      pluginId: PLUGIN_ID,
+      grantId,
+      ...(baseRelPath ? { relPath: baseRelPath } : {}),
+    });
     if (!dirRes.ok || !Array.isArray(dirRes.entries)) return [];
     const scanned = [];
     for (const entry of dirRes.entries) {
       if (!entry.isDirectory) continue;
+      const itemRelPrefix = baseRelPath ? `${baseRelPath}/${entry.name}` : entry.name;
       try {
         const textRes = await hostFs.readText({
           pluginId: PLUGIN_ID,
           grantId,
-          relPath: `${entry.name}/project.json`,
+          relPath: `${itemRelPrefix}/project.json`,
         });
         if (!textRes.ok || !textRes.content) continue;
         const project = JSON.parse(textRes.content);
@@ -179,22 +184,37 @@ export function activate(ctx) {
         const rawPreview = typeof project.preview === 'string' ? project.preview.replace(/\\/g, '/') : '';
         const hasPreview = Boolean(rawPreview && PREVIEW_EXTS.has(extname(rawPreview)));
         scanned.push({
-          id: entry.name,
+          id: `${baseRelPath ? `${baseRelPath.replace(/\//g, '_')}_` : ''}${entry.name}`,
           title: typeof project.title === 'string' && project.title.trim() ? project.title.trim() : entry.name,
           type: typeof project.type === 'string' ? project.type.toLowerCase() : 'unknown',
-          file: kind ? `${entry.name}/${rawFile}` : null,
+          file: kind ? `${itemRelPrefix}/${rawFile}` : null,
           kind,
           playable: kind !== null,
           previewUrl: hasPreview
-            ? `lx-media://grant/${encodeURIComponent(PLUGIN_ID)}/${encodeURIComponent(grantId)}/${encodeURIComponent(entry.name)}/${rawPreview}`
+            ? `lx-media://grant/${encodeURIComponent(PLUGIN_ID)}/${encodeURIComponent(grantId)}/${itemRelPrefix.split('/').map(encodeURIComponent).join('/')}/${rawPreview}`
             : null,
         });
       } catch {
         // 跳过缺少或损坏的 project.json
       }
     }
-    scanned.sort((a, b) => Number(b.playable) - Number(a.playable) || a.title.localeCompare(b.title));
     return scanned;
+  };
+
+  /** 在插件侧解析工坊目录（431960）或 Wallpaper Engine 本体目录（projects/defaultprojects、myprojects）。 */
+  const scanWorkshopViaHostFs = async (hostFs, grantId) => {
+    const directItems = await scanCollectionDir(hostFs, grantId);
+    if (directItems.length > 0) {
+      directItems.sort((a, b) => Number(b.playable) - Number(a.playable) || a.title.localeCompare(b.title));
+      return directItems;
+    }
+    const [defaultItems, myItems] = await Promise.all([
+      scanCollectionDir(hostFs, grantId, 'projects/defaultprojects'),
+      scanCollectionDir(hostFs, grantId, 'projects/myprojects'),
+    ]);
+    const combined = [...defaultItems, ...myItems];
+    combined.sort((a, b) => Number(b.playable) - Number(a.playable) || a.title.localeCompare(b.title));
+    return combined;
   };
 
   const refreshLists = async () => {
@@ -364,7 +384,7 @@ export function activate(ctx) {
                   { style: 'font-size:12px;color:var(--lx-tertiary);margin-top:2px' },
                   workshopDir.value
                     ? `已授权目录：${workshopDir.value}`
-                    : '请选择 Steam 库下的 steamapps/workshop/content/431960 目录',
+                    : '请选择工坊目录（...\\steamapps\\workshop\\content\\431960）或本体目录（...\\common\\wallpaper_engine）',
                 ),
               ]),
               h('div', { style: 'display:flex;gap:8px' }, [
