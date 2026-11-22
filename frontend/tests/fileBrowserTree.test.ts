@@ -17,7 +17,7 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const read = (relative: string): string => fs.readFileSync(path.join(ROOT, relative), 'utf8');
 
 interface StubApi {
-  listPreviewDir?: (request: { sessionId: string; path: string }) => Promise<unknown>;
+  listPreviewDir?: (request: { sessionId: string; path: string; offset?: number }) => Promise<unknown>;
   searchPreviewFiles?: (request: { sessionId: string; keyword: string }) => Promise<unknown>;
 }
 
@@ -38,6 +38,14 @@ const TREE: Record<string, WorkspaceDirEntry[]> = {
   'src/chat': []
 };
 
+/** 主进程分页口径：按 offset 切一页，`total` 是可浏览总数。 */
+const PAGE = 200;
+const page = (request: { path: string; offset?: number }, all: WorkspaceDirEntry[]) => {
+  const offset = request.offset ?? 0;
+  const entries = all.slice(offset, offset + PAGE);
+  return ok({path: request.path, entries, total: all.length, hasMore: offset + entries.length < all.length, capped: false});
+};
+
 function fixture(api: StubApi, sessionId = '1001') {
   (globalThis as unknown as {window: unknown}).window = {
     electronAPI: api,
@@ -56,7 +64,7 @@ test('目录树按需列目录：挂载只读根目录，展开才读子目录�
   const {feed, scope} = fixture({
     listPreviewDir: async (request) => {
       calls.push(request.path);
-      return ok({path: request.path, entries: TREE[request.path] ?? [], truncated: false});
+      return page(request, TREE[request.path] ?? []);
     }
   });
   // 先读一次（界面的真实顺序：挂载即渲染空树，数据随后到），用来钉「写回必须经过 ref」——
@@ -81,7 +89,7 @@ test('目录树按需列目录：挂载只读根目录，展开才读子目录�
 
 test('空目录给占位行，不是「什么都没有」', async () => {
   const {feed, scope} = fixture({
-    listPreviewDir: async (request) => ok({path: request.path, entries: TREE[request.path] ?? [], truncated: false})
+    listPreviewDir: async (request) => page(request, TREE[request.path] ?? [])
   });
   await flush();
   feed.toggleDir('src');
@@ -94,10 +102,49 @@ test('空目录给占位行，不是「什么都没有」', async () => {
   scope.stop();
 });
 
+test('大目录分页：首屏一页 + 「显示更多」按 offset 追加，到底后不再请求', async () => {
+  const big = Array.from({length: 450}, (_, index) => ({
+    name: `file-${String(index).padStart(3, '0')}.ts`,
+    path: `big/file-${String(index).padStart(3, '0')}.ts`,
+    dir: false
+  }));
+  const requests: Array<{path: string; offset: number}> = [];
+  const {feed, scope} = fixture({
+    listPreviewDir: async (request) => {
+      const content = request.path === '' ? [{name: 'big', path: 'big', dir: true}] : big;
+      requests.push({path: request.path, offset: request.offset ?? 0});
+      return page(request, content);
+    }
+  });
+  await flush();
+  feed.toggleDir('big');
+  await flush();
+  const firstPage = feed.rows.value.filter(row => row.path.startsWith('big/file-'));
+  assert.equal(firstPage.length, 200, '大目录首屏只渲染一页，不是整目录');
+  const more = feed.rows.value.find(row => row.more);
+  assert.ok(more, '还有剩余条目时必须给「显示更多」');
+  assert.equal(more.parentPath, 'big', '「显示更多」必须指向所属目录');
+
+  feed.loadMore('big');
+  await flush();
+  assert.equal(feed.rows.value.filter(row => row.path.startsWith('big/file-')).length, 400, '翻页是在已有条目后追加');
+  feed.loadMore('big');
+  await flush();
+  assert.equal(feed.rows.value.filter(row => row.path.startsWith('big/file-')).length, 450, '最后一页按剩余条数收敛');
+  assert.ok(!feed.rows.value.some(row => row.more), '到底之后不再显示「显示更多」');
+  assert.deepEqual(requests, [
+    {path: '', offset: 0},
+    {path: 'big', offset: 0},
+    {path: 'big', offset: 200},
+    {path: 'big', offset: 400}
+  ], '翻页偏移必须是已加载条数，到底后不再发请求');
+  scope.stop();
+});
+
 test('筛选走主进程递归搜索，清空关键词回到树', async () => {
   const searched: string[] = [];
   const {feed, scope} = fixture({
-    listPreviewDir: async (request) => ok({path: request.path, entries: TREE[request.path] ?? [], truncated: false}),
+    listPreviewDir: async (request) => page(request, TREE[request.path] ?? []),
     searchPreviewFiles: async (request) => {
       searched.push(request.keyword);
       return ok({results: [{name: 'deep.ts', path: 'src/chat/deep.ts', dir: false}], truncated: false});
@@ -121,9 +168,9 @@ test('切换会话后，旧会话晚到的目录结果不能覆盖新树', async
     listPreviewDir: async (request) => {
       if (request.sessionId === '1001') {
         await new Promise<void>(resolve => { releaseOld = resolve; });
-        return ok({path: '', entries: [{name: 'old.ts', path: 'old.ts', dir: false}], truncated: false});
+        return page(request, [{name: 'old.ts', path: 'old.ts', dir: false}]);
       }
-      return ok({path: '', entries: [{name: 'new.ts', path: 'new.ts', dir: false}], truncated: false});
+      return page(request, [{name: 'new.ts', path: 'new.ts', dir: false}]);
     }
   });
   session.value = '2002';
@@ -131,6 +178,61 @@ test('切换会话后，旧会话晚到的目录结果不能覆盖新树', async
   releaseOld?.();
   await flush();
   assert.deepEqual(feed.rows.value.map(row => row.name), ['new.ts'], '旧会话结果必须被丢弃');
+  scope.stop();
+});
+
+test('主进程分页切片：末页收敛、offset 越界、超出可浏览上限', async () => {
+  const {createRequire} = await import('node:module');
+  const require = createRequire(import.meta.url);
+  const {paginateDirectory} = require('../electron/file-preview.cjs') as {
+    paginateDirectory: (entries: WorkspaceDirEntry[], offset: number) => {
+      entries: WorkspaceDirEntry[]; total: number; hasMore: boolean;
+    };
+  };
+  const entries = Array.from({length: 450}, (_, index) => ({
+    name: `f${index}.ts`, path: `f${index}.ts`, dir: false
+  }));
+
+  const first = paginateDirectory(entries, 0);
+  assert.equal(first.entries.length, 200);
+  assert.equal(first.total, 450);
+  assert.equal(first.hasMore, true);
+
+  const last = paginateDirectory(entries, 400);
+  assert.equal(last.entries.length, 50, '末页只回剩余条数');
+  assert.equal(last.hasMore, false, '末页不能再报「还有更多」');
+
+  const beyond = paginateDirectory(entries, 600);
+  assert.equal(beyond.entries.length, 0);
+  assert.equal(beyond.hasMore, false, 'offset 越界必须收敛，不能无限翻页');
+
+  const huge = Array.from({length: 5000}, (_, index) => ({
+    name: `h${index}.ts`, path: `h${index}.ts`, dir: false
+  }));
+  const capped = paginateDirectory(huge, 1800);
+  assert.equal(capped.total, 2000, '超出可浏览上限时 total 封顶');
+  assert.equal(capped.entries.length, 200);
+  assert.equal(capped.hasMore, false, '到可浏览上限就到底，别让人一直点');
+});
+
+test('只剩最后一条也要能翻出来（分页边界）', async () => {
+  const entries = Array.from({length: 201}, (_, index) => ({
+    name: `only-${index}.ts`, path: `edge/only-${index}.ts`, dir: false
+  }));
+  const {feed, scope} = fixture({
+    listPreviewDir: async (request) => page(request, request.path === ''
+      ? [{name: 'edge', path: 'edge', dir: true}]
+      : entries)
+  });
+  await flush();
+  feed.toggleDir('edge');
+  await flush();
+  assert.equal(feed.rows.value.filter(row => row.path.startsWith('edge/only-')).length, 200);
+  assert.ok(feed.rows.value.some(row => row.more), '剩 1 条也必须留「显示更多」');
+  feed.loadMore('edge');
+  await flush();
+  assert.equal(feed.rows.value.filter(row => row.path.startsWith('edge/only-')).length, 201, '最后一条不能丢');
+  assert.ok(!feed.rows.value.some(row => row.more));
   scope.stop();
 });
 

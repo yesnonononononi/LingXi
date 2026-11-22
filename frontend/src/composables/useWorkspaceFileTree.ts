@@ -3,11 +3,14 @@ import type {WorkspaceDirEntry} from '../types/filePreview';
 import {getApiBaseUrl} from '../utils/apiConfig';
 import {t} from '../i18n';
 
-/** 一个已加载目录的节点：children 就是它的直接子项，展开态另存。 */
+/** 一个已加载目录的节点：children 就是它的直接子项（分页拼接），展开态另存。 */
 interface DirNode {
   children: WorkspaceDirEntry[];
   loaded: boolean;
   loading: boolean;
+  /** 该目录还能翻出来的剩余条数（主进程分页口径），0 表示已到底。 */
+  remain: number;
+  loadingMore: boolean;
 }
 
 /** 树的一行（扁平化后的渲染单位，避免递归组件）。 */
@@ -17,6 +20,11 @@ export interface FileTreeRow extends WorkspaceDirEntry {
   loading: boolean;
   /** 展开后确实没有子项时补的占位行，`dir=false` 的文件不会带。 */
   placeholder: boolean;
+  /** 「显示更多」行：点了加载这个目录的下一页，`parentPath` 才是它所属目录。 */
+  more: boolean;
+  parentPath: string;
+  /** 「显示更多」行右侧的剩余条数。 */
+  remain?: number;
 }
 
 const SEARCH_DEBOUNCE_MS = 260;
@@ -32,7 +40,8 @@ export function useWorkspaceFileTree(sessionId: () => string) {
   const expanded = ref<Record<string, boolean>>({});
   const rootLoading = ref(false);
   const rootError = ref('');
-  const rootTruncated = ref(false);
+  /** 根目录超过单目录可浏览上限（主进程只列前 N 条）。 */
+  const rootCapped = ref(false);
   const keyword = ref('');
   const searchResults = ref<WorkspaceDirEntry[]>([]);
   const searchTruncated = ref(false);
@@ -46,13 +55,20 @@ export function useWorkspaceFileTree(sessionId: () => string) {
 
   /** 节点只能通过 ref 整体写回：拿原对象再改字段不会触发响应式，树会一直空着。 */
   const patchNode = (dirPath: string, patch: Partial<DirNode>): void => {
-    const base: DirNode = nodes.value[dirPath] ?? {children: [], loaded: false, loading: false};
+    const base: DirNode = nodes.value[dirPath] ?? {children: [], loaded: false, loading: false, remain: 0, loadingMore: false};
     nodes.value[dirPath] = {...base, ...patch};
   };
 
-  const listDir = async (dirPath: string): Promise<void> => {
+  /**
+   * 拉目录的一页。
+   *
+   * <p>`offset` 由已加载条数决定，首屏与「显示更多」共用同一段请求逻辑，
+   * 区别只在首屏替换 children、翻页追加。</p>
+   */
+  const listDir = async (dirPath: string, offset = 0): Promise<void> => {
     const node = nodes.value[dirPath];
-    if (node?.loading || node?.loaded) return;
+    if (node?.loading || node?.loadingMore) return;
+    if (offset === 0 && node?.loaded) return;
     const session = String(sessionId() ?? '');
     const client = window.electronAPI;
     if (!session) {
@@ -64,21 +80,35 @@ export function useWorkspaceFileTree(sessionId: () => string) {
       return;
     }
     const current = generation;
-    patchNode(dirPath, {loading: true});
+    patchNode(dirPath, offset === 0 ? {loading: true} : {loadingMore: true});
     try {
-      const result = await client.listPreviewDir({sessionId: session, baseUrl: baseUrl(), path: dirPath});
+      const result = await client.listPreviewDir({sessionId: session, baseUrl: baseUrl(), path: dirPath, offset});
       if (current !== generation) return;
       if (!result.ok) throw new Error(result.error);
-      patchNode(dirPath, {children: result.data.entries, loaded: true});
-      if (dirPath === '') rootTruncated.value = result.data.truncated;
+      const merged = offset === 0
+        ? result.data.entries
+        : [...(nodes.value[dirPath]?.children ?? []), ...result.data.entries];
+      patchNode(dirPath, {
+        children: merged,
+        loaded: true,
+        remain: Math.max(result.data.total - merged.length, 0)
+      });
+      if (dirPath === '') rootCapped.value = result.data.capped;
       rootError.value = '';
     } catch (error) {
       if (current !== generation) return;
       const message = error instanceof Error ? error.message : t('fileBrowser.listFailed');
       if (dirPath === '') rootError.value = message;
     } finally {
-      if (current === generation) patchNode(dirPath, {loading: false});
+      if (current === generation) patchNode(dirPath, {loading: false, loadingMore: false});
     }
+  };
+
+  /** 加载某个目录的下一页：偏移就是已经拿到的条数。 */
+  const loadMore = (dirPath: string): void => {
+    const node = nodes.value[dirPath];
+    if (!node?.loaded || node.remain <= 0) return;
+    void listDir(dirPath, node.children.length);
   };
 
   const toggleDir = (dirPath: string): void => {
@@ -130,7 +160,7 @@ export function useWorkspaceFileTree(sessionId: () => string) {
   const rows = computed<FileTreeRow[]>(() => {
     if (isSearching.value) {
       return searchResults.value.map(entry => ({
-        ...entry, depth: 0, expanded: false, loading: false, placeholder: false
+        ...entry, depth: 0, expanded: false, loading: false, placeholder: false, more: false, parentPath: ''
       }));
     }
     const result: FileTreeRow[] = [];
@@ -140,7 +170,9 @@ export function useWorkspaceFileTree(sessionId: () => string) {
       for (const entry of node.children) {
         const open = entry.dir && !!expanded.value[entry.path];
         const child = entry.dir ? nodes.value[entry.path] : undefined;
-        result.push({...entry, depth, expanded: open, loading: !!child?.loading, placeholder: false});
+        result.push({
+          ...entry, depth, expanded: open, loading: !!child?.loading, placeholder: false, more: false, parentPath: ''
+        });
         if (!open) continue;
         if (child?.loaded && child.children.length === 0) {
           result.push({
@@ -150,11 +182,28 @@ export function useWorkspaceFileTree(sessionId: () => string) {
             depth: depth + 1,
             expanded: false,
             loading: false,
-            placeholder: true
+            placeholder: true,
+            more: false,
+            parentPath: ''
           });
           continue;
         }
         walk(entry.path, depth + 1);
+      }
+      // 「显示更多」挂在所属目录的末尾：翻页不新增节点，只把这一行往下推
+      if (node.remain > 0) {
+        result.push({
+          name: t('fileBrowser.loadMore'),
+          path: `more:${dirPath}`,
+          dir: false,
+          depth,
+          expanded: false,
+          loading: !!node.loadingMore,
+          placeholder: false,
+          more: true,
+          parentPath: dirPath,
+          remain: node.remain
+        });
       }
     };
     walk('', 0);
@@ -173,7 +222,7 @@ export function useWorkspaceFileTree(sessionId: () => string) {
     searchResults.value = [];
     searchTruncated.value = false;
     rootError.value = '';
-    rootTruncated.value = false;
+    rootCapped.value = false;
     rootLoading.value = true;
     void listDir('').finally(() => { rootLoading.value = false; });
   };
@@ -197,9 +246,10 @@ export function useWorkspaceFileTree(sessionId: () => string) {
     searchTruncated,
     rootLoading,
     rootError,
-    rootTruncated,
+    rootCapped,
     isEmpty,
     toggleDir,
+    loadMore,
     reload
   };
 }

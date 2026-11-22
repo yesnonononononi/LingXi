@@ -55,11 +55,13 @@ export interface WorkspaceDirEntry {
   dir: boolean;
 }
 
-/** 列目录结果；`truncated` 为真表示超出上限被截断，界面要给一句说明。 */
+/** 列目录的一页结果；`total` 是可浏览总数，`hasMore` 还有下一页，`capped` 说明目录过大只列了前 N 条。 */
 export interface WorkspaceDirListing {
   path: string;
   entries: WorkspaceDirEntry[];
-  truncated: boolean;
+  total: number;
+  hasMore: boolean;
+  capped: boolean;
 }
 
 /** 列目录 / 搜索的共同入参：解析工作区靠 sessionId，`path` 是相对工作区的目录。 */
@@ -67,6 +69,8 @@ export interface WorkspaceDirRequest {
   sessionId: string;
   baseUrl: string;
   path: string;
+  /** 从第几条开始取，用于「显示更多」；缺省 0。 */
+  offset?: number;
 }
 
 export interface WorkspaceSearchRequest {

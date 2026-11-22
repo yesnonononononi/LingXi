@@ -24,7 +24,7 @@ const { t } = useI18n();
 const openFilePreview = inject(FILE_PREVIEW_KEY, null);
 
 const sessionId = (): string => String(props.sessionId ?? '');
-const {rows, keyword, isSearching, searching, searchTruncated, rootLoading, rootError, rootTruncated, isEmpty, toggleDir}
+const {rows, keyword, isSearching, searching, searchTruncated, rootLoading, rootError, rootCapped, isEmpty, toggleDir, loadMore}
   = useWorkspaceFileTree(sessionId);
 
 const indentOf = (depth: number): string => `${8 + depth * 14}px`;
@@ -85,30 +85,32 @@ const openFile = (path: string): void => {
         :key="row.path"
         type="button"
         class="tree-row"
-        :class="{ 'is-dir': row.dir, 'is-placeholder': row.placeholder, 'is-active': row.path === activePath }"
+        :class="{ 'is-dir': row.dir, 'is-placeholder': row.placeholder, 'is-more': row.more, 'is-active': !row.more && row.path === activePath }"
         :style="{ paddingLeft: indentOf(row.depth) }"
         :data-path="row.path"
         :aria-expanded="row.dir ? row.expanded : undefined"
         :disabled="row.placeholder"
-        :title="row.path"
-        @click="row.dir ? toggleDir(row.path) : openFile(row.path)"
+        :title="row.more ? row.name : row.path"
+        @click="row.more ? loadMore(row.parentPath) : (row.dir ? toggleDir(row.path) : openFile(row.path))"
       >
         <svg v-if="row.dir" class="tree-chevron" :class="{ 'is-open': row.expanded }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <path stroke-linecap="round" stroke-linejoin="round" d="m9 6 6 6-6 6" />
         </svg>
+        <span v-else-if="row.more" class="tree-chevron" aria-hidden="true"></span>
         <span v-else class="tree-chevron-spacer" aria-hidden="true"></span>
         <svg v-if="row.dir" class="tree-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
           <path stroke-linecap="round" stroke-linejoin="round" d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l1.5 2h8A1.5 1.5 0 0 1 20 9.5v8A1.5 1.5 0 0 1 18.5 19H5a1.5 1.5 0 0 1-1.5-1.5z" />
         </svg>
-        <svg v-else-if="!row.placeholder" class="tree-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+        <svg v-else-if="!row.placeholder && !row.more" class="tree-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
           <path stroke-linecap="round" stroke-linejoin="round" d="M14 3H7a1.5 1.5 0 0 0-1.5 1.5v15A1.5 1.5 0 0 0 7 21h10a1.5 1.5 0 0 0 1.5-1.5V7.5zM14 3v4.5h4.5" />
         </svg>
         <span class="tree-name">{{ row.name }}</span>
+        <span v-if="row.more && row.remain" class="tree-count" :title="t('fileBrowser.loadMoreHint', { count: row.remain })">{{ row.remain }}</span>
         <span v-if="row.loading" class="tree-loading" aria-hidden="true"></span>
       </button>
     </div>
 
-    <p v-if="rootTruncated || searchTruncated" class="tree-truncated">{{ t('fileBrowser.truncated') }}</p>
+    <p v-if="rootCapped || searchTruncated" class="tree-truncated">{{ t('fileBrowser.capped') }}</p>
   </aside>
 </template>
 
@@ -209,6 +211,27 @@ const openFile = (path: string): void => {
   color: var(--file-muted, #71717a);
   font-style: italic;
   cursor: default;
+}
+/* 「显示更多」不是文件也不是目录：弱化成一条动作提示，别让人误点成打开某文件 */
+.tree-row.is-more {
+  color: var(--file-muted, #71717a);
+  font-size: var(--lx-font-size-sm, 12px);
+}
+.tree-row.is-more .tree-name {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+/* 剩余条数用徽标而不是塞进文案：树只有 150px 宽时「还有 250 项」会被省略号吃掉 */
+.tree-count {
+  flex-shrink: 0;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9999px;
+  background: var(--file-tab-strong, #e4e4e7);
+  color: var(--file-muted, #71717a);
+  font-size: var(--lx-font-size-xs, 11px);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 .tree-chevron,
 .tree-chevron-spacer {

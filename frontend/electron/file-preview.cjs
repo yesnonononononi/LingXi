@@ -192,12 +192,19 @@ const IGNORED_NAMES = new Set([
   '.idea', '.vscode', '.run', 'logs', '__pycache__', '.gradle', '.cache', '.pytest_cache',
   '.DS_Store', 'Thumbs.db'
 ]);
-/** 单个目录最多回多少条：再多的目录在面板里也没法用，直接截断并告知。 */
+/** 单个目录一次返回的条数：首屏只回这么多，其余靠「显示更多」按需翻页。 */
+const DIR_PAGE_SIZE = 200;
+/** 单个目录可浏览的总条数上限：再大的目录在面板里也没法用，封顶并告知。 */
 const MAX_DIR_ENTRIES = 2000;
 /** 搜索结果上限。 */
 const MAX_SEARCH_RESULTS = 200;
 /** 搜索递归深度上限：防止深目录（如嵌套依赖）把 IPC 拖死。 */
 const MAX_SEARCH_DEPTH = 12;
+
+/** 分页偏移：外部输入，非负整数以外一律按 0 处理（翻页只影响展示范围，不必报错打断）。 */
+function resolveOffset(value) {
+  return Number.isInteger(value) && value > 0 ? value : 0;
+}
 
 /** 路径统一成正斜杠相对工作区根，前端再原样交回来。 */
 function toWorkspaceRelative(rootDir, targetPath) {
@@ -226,7 +233,25 @@ async function resolveWorkspaceDirectory(realRoot, requestedPath) {
   return candidate;
 }
 
-/** 列出工作区内一个目录的直接子项；只有目录与普通文件，符号链接跳过。 */
+/**
+ * 目录条目的分页切片：`entries` 已排序，返回本页与剩余信息。
+ *
+ * <p>单独抽出来是为了能直接单测边界（最后一页不足一页、offset 越界、超出可浏览上限），
+ * 不必为了跑一次分页去起 Electron 和后端。</p>
+ */
+function paginateDirectory(entries, offset) {
+  const total = Math.min(entries.length, MAX_DIR_ENTRIES);
+  const page = entries.slice(offset, Math.min(offset + DIR_PAGE_SIZE, total));
+  return {entries: page, total, hasMore: offset + page.length < total};
+}
+
+/**
+ * 列出工作区内一个目录的直接子项；只有目录与普通文件，符号链接跳过。
+ *
+ * <p>分页返回：目录可能有几千条，一次全塞给渲染进程会让树生成几千行 DOM。
+ * 每页 {@link DIR_PAGE_SIZE} 条，前端点「显示更多」再取下一页；{@link MAX_DIR_ENTRIES}
+ * 是绝对上限，超过时靠 {@code capped} 告诉界面「还有更多但不再列了」。</p>
+ */
 async function listWorkspaceDirectory(request) {
   const { root } = await resolveWorkspaceRoot(request);
   const realRoot = await fsp.realpath(root);
@@ -247,11 +272,13 @@ async function listWorkspaceDirectory(request) {
   entries.sort((left, right) => (left.dir === right.dir
     ? left.name.localeCompare(right.name, 'zh-Hans-CN')
     : (left.dir ? -1 : 1)));
-  const truncated = entries.length > MAX_DIR_ENTRIES;
+  const page = paginateDirectory(entries, resolveOffset(request?.offset));
   return {
     path: toWorkspaceRelative(realRoot, dirPath),
-    entries: truncated ? entries.slice(0, MAX_DIR_ENTRIES) : entries,
-    truncated
+    entries: page.entries,
+    total: page.total,
+    hasMore: page.hasMore,
+    capped: entries.length > MAX_DIR_ENTRIES
   };
 }
 
@@ -371,4 +398,4 @@ function registerFilePreview({ ipcMain, shell, getWindow }) {
   return () => [...watches.keys()].forEach(closeWatch);
 }
 
-module.exports = { registerFilePreview, writeDesignDocument, DESIGN_PATH_PATTERN, resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, resolveLocalBase, listWorkspaceDirectory, searchWorkspaceFiles, IGNORED_NAMES, MAX_BYTES };
+module.exports = { registerFilePreview, writeDesignDocument, DESIGN_PATH_PATTERN, resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, resolveLocalBase, listWorkspaceDirectory, searchWorkspaceFiles, paginateDirectory, IGNORED_NAMES, MAX_BYTES };
