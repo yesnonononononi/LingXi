@@ -59,41 +59,62 @@
       <!-- 消息列表渲染 -->
       <template v-else>
         <template v-for="(msg, idx) in messages" :key="msg.id">
-          <component
-            :is="injectedMessageItem"
-            v-if="injectedMessageItem"
-            :message="msg"
-            :taskRecipientName="taskRecipientName"
-            :subSessions="subSessions"
-            :sessionId="sessionId"
-            :isDark="isDark"
-            :turn="turnMap?.get(msg)?.turn ?? null"
-            :isGroupTail="turnMap ? (turnMap.get(msg)?.isGroupTail ?? false) : undefined"
-            :isLastAssistant="idx === computedLastAssistantIndex"
-            :isSending="isSending"
-            :canResend="allowResend && !isSending"
-            :dockPendingInteractionCards="dockPendingInteractionCards"
-            :onSelectSubSession="(id: string | number) => emit('selectSubSession', id)"
-            :onResendUnsent="(id: string) => emit('resendUnsent', id)"
-            :onEditResend="(message: ChatMessage) => emit('editResend', message)"
-          />
-          <ChatMessageItem
-            v-else
-            :message="msg"
-            :taskRecipientName="taskRecipientName"
-            :subSessions="subSessions"
-            :sessionId="sessionId"
-            :isDark="isDark"
-            :turn="turnMap?.get(msg)?.turn ?? null"
-            :isGroupTail="turnMap ? (turnMap.get(msg)?.isGroupTail ?? false) : undefined"
-            :isLastAssistant="idx === computedLastAssistantIndex"
-            :isSending="isSending"
-            :canResend="allowResend && !isSending"
-            :dockPendingInteractionCards="dockPendingInteractionCards"
-            @selectSubSession="(id) => emit('selectSubSession', id)"
-            @resendUnsent="(id) => emit('resendUnsent', id)"
-            @editResend="message => emit('editResend', message)"
-          />
+          <SlotOutlet
+            name="conversation.message.item"
+            kind="single"
+            :owner="{
+              message: msg,
+              taskRecipientName,
+              subSessions,
+              sessionId,
+              isDark: !!isDark,
+              turn: turnMap?.get(msg)?.turn ?? null,
+              isGroupTail: turnMap ? (turnMap.get(msg)?.isGroupTail ?? false) : undefined,
+              isLastAssistant: idx === computedLastAssistantIndex,
+              isSending: !!isSending,
+              canResend: Boolean(allowResend && !isSending),
+              dockPendingInteractionCards: !!dockPendingInteractionCards,
+              onSelectSubSession: (id: string | number) => emit('selectSubSession', id),
+              onResendUnsent: (id: string) => emit('resendUnsent', id),
+              onEditResend: (message: ChatMessage) => emit('editResend', message),
+            }"
+          >
+            <component
+              :is="injectedMessageItem"
+              v-if="injectedMessageItem"
+              :message="msg"
+              :taskRecipientName="taskRecipientName"
+              :subSessions="subSessions"
+              :sessionId="sessionId"
+              :isDark="isDark"
+              :turn="turnMap?.get(msg)?.turn ?? null"
+              :isGroupTail="turnMap ? (turnMap.get(msg)?.isGroupTail ?? false) : undefined"
+              :isLastAssistant="idx === computedLastAssistantIndex"
+              :isSending="isSending"
+              :canResend="allowResend && !isSending"
+              :dockPendingInteractionCards="dockPendingInteractionCards"
+              :onSelectSubSession="(id: string | number) => emit('selectSubSession', id)"
+              :onResendUnsent="(id: string) => emit('resendUnsent', id)"
+              :onEditResend="(message: ChatMessage) => emit('editResend', message)"
+            />
+            <ChatMessageItem
+              v-else
+              :message="msg"
+              :taskRecipientName="taskRecipientName"
+              :subSessions="subSessions"
+              :sessionId="sessionId"
+              :isDark="isDark"
+              :turn="turnMap?.get(msg)?.turn ?? null"
+              :isGroupTail="turnMap ? (turnMap.get(msg)?.isGroupTail ?? false) : undefined"
+              :isLastAssistant="idx === computedLastAssistantIndex"
+              :isSending="isSending"
+              :canResend="allowResend && !isSending"
+              :dockPendingInteractionCards="dockPendingInteractionCards"
+              @selectSubSession="(id) => emit('selectSubSession', id)"
+              @resendUnsent="(id) => emit('resendUnsent', id)"
+              @editResend="message => emit('editResend', message)"
+            />
+          </SlotOutlet>
         </template>
       </template>
     </div>
@@ -103,6 +124,7 @@
 
 <script setup lang="ts">
 import {computed, inject, ref} from 'vue';
+import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import {t} from '../../i18n';
 import type {ChatMessage, ChatTurn, SubSessionVO} from '../../types/chat';
 import {CHAT_MESSAGE_SLOTS_KEY} from '../../types/chatMessageSlots';

@@ -6,6 +6,7 @@ import {CARD_SHELL_CLASS} from '../../utils/cardUi';
 import PlanCard from './PlanCard.vue';
 import RequireChoiceCard from './RequireChoiceCard.vue';
 import ApprovalCard from './ApprovalCard.vue';
+import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import {useI18n} from '../../i18n';
 
 const props = defineProps<{
@@ -42,13 +43,19 @@ const resolvedApprovalCard = computed(() => slotOverrides?.approvalCard ?? Appro
         {{ t('chat.prompt.unavailable') }}
   </div>
 
-  <component
-    :is="resolvedPlanCard"
+  <SlotOutlet
     v-else-if="kind === 'PLAN'"
-    :prompt-card="promptCard"
-    :session-id="sessionId"
-    :is-dark="isDark"
-  />
+    name="interaction.planCard"
+    kind="single"
+    :owner="{ promptCard, sessionId, isDark, docked }"
+  >
+    <component
+      :is="resolvedPlanCard"
+      :prompt-card="promptCard"
+      :session-id="sessionId"
+      :is-dark="isDark"
+    />
+  </SlotOutlet>
 
   <RequireChoiceCard
     v-else-if="kind === 'CHOICE'"
@@ -59,14 +66,20 @@ const resolvedApprovalCard = computed(() => slotOverrides?.approvalCard ?? Appro
   />
 
   <!-- 只有明确 kind==='COMMAND' 才渲染命令审批卡；绝不用 v-else 回落，避免语义未知的卡片被当成命令审批 -->
-  <component
-    :is="resolvedApprovalCard"
+  <SlotOutlet
     v-else-if="kind === 'COMMAND'"
-    :prompt-card="promptCard"
-    :session-id="sessionId"
-    :is-dark="isDark"
-    :docked="docked"
-  />
+    name="interaction.approvalCard"
+    kind="single"
+    :owner="{ promptCard, sessionId, isDark, docked }"
+  >
+    <component
+      :is="resolvedApprovalCard"
+      :prompt-card="promptCard"
+      :session-id="sessionId"
+      :is-dark="isDark"
+      :docked="docked"
+    />
+  </SlotOutlet>
 
   <!-- 文件改动审批与命令审批共用同一张审批卡（同一套批准/拒绝语义），正文换成目标路径 -->
   <component

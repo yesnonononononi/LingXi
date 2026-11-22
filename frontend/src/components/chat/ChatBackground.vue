@@ -12,8 +12,10 @@
 <template>
   <!-- pointer-events-none + absolute inset-0：必须能点穿，绝不能拦住下层交互；aria-hidden：纯装饰 -->
   <div class="lx-chat-background pointer-events-none absolute inset-0 z-0 overflow-hidden" aria-hidden="true">
-    <!-- 装饰表面：由宿主在 BACKGROUND_SLOTS_KEY 下注册（图片背景 / 令牌背景），未注册则回落内置令牌背景 -->
-    <component :is="slotOverrides?.surface ?? TokenBackground" />
+    <!-- 装饰表面：经 SlotOutlet 接入插件表面并自动隔离渲染崩溃，未接管时按字段判空回落内置令牌背景 -->
+    <SlotOutlet name="app.background.surface" kind="single">
+      <component :is="slotOverrides?.surface ?? TokenBackground" />
+    </SlotOutlet>
   </div>
 </template>
 
@@ -33,6 +35,7 @@
  * 交给 `<component :is>`，渲染出空占位而不是回落（与 chatMessageSlots.ts 的要求同源）。</p>
  */
 import {inject} from 'vue';
+import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import TokenBackground from '../background/TokenBackground.vue';
 import type {ChatBackgroundSlots} from '../../types/backgroundSlots';
 import {BACKGROUND_SLOTS_KEY} from '../../types/backgroundSlots';

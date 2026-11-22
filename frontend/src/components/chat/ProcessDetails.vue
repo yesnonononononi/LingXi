@@ -10,6 +10,7 @@
  * 嵌套层级与拆分前等价（由 `tests/processDetailsSplit.test.cjs` 断言）。</p>
  */
 import {type Component, computed, inject} from 'vue';
+import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import type {ChatMessage, SubSessionVO} from '../../types/chat';
 import {CHAT_MESSAGE_SLOTS_KEY} from '../../types/chatMessageSlots';
 import type {ImageProcessItem} from '../../utils/readImageTools';
@@ -76,10 +77,18 @@ const resolveSlotComponent = (spec: ProcessRendererSpec): Component => {
   return spec.component;
 };
 
+const resolveSlotName = (specName: ProcessRendererSpec['name']): string | undefined => {
+  if (specName === 'thought') return 'conversation.process.thought';
+  if (specName === 'tool') return 'conversation.process.tool';
+  if (specName === 'sub_agent') return 'conversation.process.subAgent';
+  return undefined;
+};
+
 /** 一行的渲染描述：renderer 组件 + 该 renderer 真正读取的窄 props（显式白名单）。 */
 interface ProcessRow {
   key: string;
   spec: ProcessRendererSpec;
+  slotName?: string;
   component: Component;
   props: Record<string, unknown>;
 }
@@ -119,12 +128,23 @@ function buildRowProps(spec: ProcessRendererSpec, item: ImageProcessItem): Recor
 
 const rows = computed<ProcessRow[]>(() => props.items.map(item => {
   const spec = resolveRenderer(item, context.value);
-  return { key: item.id, spec, component: resolveSlotComponent(spec), props: buildRowProps(spec, item) };
+  return {
+    key: item.id,
+    spec,
+    slotName: resolveSlotName(spec.name),
+    component: resolveSlotComponent(spec),
+    props: buildRowProps(spec, item),
+  };
 }));
 </script>
 
 <template>
 <div class="space-y-2.5">
-  <component v-for="row in rows" :key="row.key" :is="row.component" v-bind="row.props" />
+  <template v-for="row in rows" :key="row.key">
+    <SlotOutlet v-if="row.slotName" :name="row.slotName" kind="single" :owner="row.props">
+      <component :is="row.component" v-bind="row.props" />
+    </SlotOutlet>
+    <component v-else :is="row.component" v-bind="row.props" />
+  </template>
 </div>
 </template>

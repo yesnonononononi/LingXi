@@ -9,6 +9,7 @@ import {resolveCardStatusLabel} from '../../utils/toolCallCard';
 import {t} from '../../i18n';
 import PromptCard from './PromptCard.vue';
 import ChoiceQuestionGroup from './ChoiceQuestionGroup.vue';
+import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import {AgentToolName} from '../../utils/toolNames';
 
 const props = defineProps<{ kind: PromptCardData['kind']; entries: PromptCardEntry[]; toolCalls?: ToolCallTrace[]; sessionId?: string | number; isDark?: boolean; docked?: boolean }>();
@@ -94,8 +95,21 @@ const expectedChoiceCounts = computed(() => {
       :data-testid="`${testPrefix}-list`"
     >
       <template v-for="entry in orderedEntries" :key="entry.id">
-        <component :is="resolvedChoiceGroup" v-if="entry.choices" :entries="entry.choices" :response-id="entry.responseId!"
-          :expected-count="expectedChoiceCounts.get(entry.responseId!) ?? 0" :is-dark="isDark" :docked="docked" />
+        <SlotOutlet
+          v-if="entry.choices"
+          name="interaction.choiceGroup"
+          kind="single"
+          :owner="{
+            entries: entry.choices,
+            responseId: entry.responseId!,
+            expectedCount: expectedChoiceCounts.get(entry.responseId!) ?? 0,
+            isDark,
+            docked,
+          }"
+        >
+          <component :is="resolvedChoiceGroup" :entries="entry.choices" :response-id="entry.responseId!"
+            :expected-count="expectedChoiceCounts.get(entry.responseId!) ?? 0" :is-dark="isDark" :docked="docked" />
+        </SlotOutlet>
         <div v-else class="min-w-0" :data-approval-id="entry.card.toolCallId">
           <button
             v-if="!(docked && orderedEntries.length === 1)"

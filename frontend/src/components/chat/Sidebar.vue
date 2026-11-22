@@ -459,8 +459,10 @@ onBeforeUnmount(() => {
     <!-- Workspaces List (Scrollable Area) -->
     <div class="flex-1 overflow-y-auto px-2 py-1 space-y-0.5 scrollbar-thin">
       <slot name="workspaceTree" v-bind="treeSlotProps">
-        <component :is="injectedTree" v-if="injectedTree && !isDefaultTree" v-bind="treeSlotProps" />
-        <SidebarWorkspaceTree v-else v-bind="treeDefaultProps" />
+        <SlotOutlet name="sidebar.workspaceTree" kind="single" :owner="treeSlotProps">
+          <component :is="injectedTree" v-if="injectedTree && !isDefaultTree" v-bind="treeSlotProps" />
+          <SidebarWorkspaceTree v-else v-bind="treeDefaultProps" />
+        </SlotOutlet>
       </slot>
     </div>
 
@@ -470,8 +472,10 @@ onBeforeUnmount(() => {
       :class="['p-3 border-t shrink-0', isDark ? 'border-lx-border-subtle' : 'border-lx-border/80']"
     >
       <slot name="sidebarFooter" v-bind="footerSlotProps">
-        <component :is="injectedFooter" v-if="injectedFooter" v-bind="footerSlotProps" />
-        <SidebarFooterBar v-else v-bind="footerSlotProps" />
+        <SlotOutlet name="sidebar.footer" kind="single" :owner="footerSlotProps">
+          <component :is="injectedFooter" v-if="injectedFooter" v-bind="footerSlotProps" />
+          <SidebarFooterBar v-else v-bind="footerSlotProps" />
+        </SlotOutlet>
       </slot>
     </div>
     </div>

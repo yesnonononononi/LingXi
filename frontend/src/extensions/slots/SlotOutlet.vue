@@ -63,7 +63,7 @@ export default defineComponent({
   props: {
     name: {type: String, required: true},
     kind: {type: String as PropType<SlotKind>, default: undefined},
-    owner: {type: Object as PropType<Record<string, unknown>>, default: () => ({})},
+    owner: {type: Object as PropType<object>, default: () => ({})},
     entryKey: {type: String, default: undefined},
     hoc: {type: String, default: undefined},
     registry: {type: Object as PropType<SlotRegistry>, default: () => globalSlotRegistry},
@@ -90,7 +90,7 @@ export default defineComponent({
               entry: hocEntry,
               registry: props.registry,
               abdicate: false,
-              renderNode: () => h(hocEntry.component, props.owner, {default: nextInner}),
+              renderNode: () => h(hocEntry.component, props.owner as Record<string, unknown>, {default: nextInner}),
             },
             {fallback: nextInner},
           );
@@ -101,7 +101,8 @@ export default defineComponent({
     function renderInner(): VNodeChild {
       const entries = props.registry.listEntries(props.name);
       const kind = resolvedKind.value;
-      const fallback = () => (slots.default ? slots.default(props.owner) : null);
+      const ownerProps = props.owner as Record<string, unknown>;
+      const fallback = () => (slots.default ? slots.default(ownerProps) : null);
 
       if (kind === 'single') {
         const selectedKey = props.registry.readSingleSelection(props.name);
@@ -118,7 +119,7 @@ export default defineComponent({
             entry,
             registry: props.registry,
             abdicate: true,
-            renderNode: () => h(entry.component, props.owner, {default: fallback}),
+            renderNode: () => h(entry.component, ownerProps, {default: fallback}),
           },
           {fallback},
         );
@@ -133,10 +134,10 @@ export default defineComponent({
             entry,
             registry: props.registry,
             abdicate: true,
-            renderNode: () => h(entry.component, props.owner),
+            renderNode: () => h(entry.component, ownerProps),
           }),
         );
-        return slots.default ? [slots.default(props.owner), ...nodes] : nodes;
+        return slots.default ? [slots.default(ownerProps), ...nodes] : nodes;
       }
 
       if (kind === 'keyed') {
@@ -151,14 +152,14 @@ export default defineComponent({
             entry,
             registry: props.registry,
             abdicate: true,
-            renderNode: () => h(entry.component, props.owner),
+            renderNode: () => h(entry.component, ownerProps),
           },
           {fallback},
         );
       }
 
       if (kind === 'chain') {
-        const matched = resolveChainMatch(entries, props.owner);
+        const matched = resolveChainMatch(entries, ownerProps);
         if (!matched) return fallback();
         return h(
           EntryBoundary,
@@ -170,7 +171,7 @@ export default defineComponent({
             abdicate: false,
             renderNode: () =>
               h(matched.entry.component, {
-                ...props.owner,
+                ...ownerProps,
                 matched: matched.matched,
               }),
           },
@@ -189,11 +190,11 @@ export default defineComponent({
             EntryBoundary,
             {
               key: `hoc:${hocEntry.key}`,
-              slotName: props.name,
+              slotName: props.hoc ?? props.name,
               entry: hocEntry,
               registry: props.registry,
               abdicate: false,
-              renderNode: () => h(hocEntry.component, props.owner, {default: nextInner}),
+              renderNode: () => h(hocEntry.component, ownerProps, {default: nextInner}),
             },
             {fallback: nextInner},
           );

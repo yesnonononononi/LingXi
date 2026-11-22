@@ -294,13 +294,18 @@
               class="pending-queue-dock w-full max-w-lx-chat mx-auto px-4 mb-2.5"
               data-testid="pending-chat-queue"
             >
-              <component
-                :is="resolvedPendingQueuePanel"
-                :pending-queue="pendingQueue"
-                :is-dark="displayIsDark"
-                @edit="handlePendingEdit"
-                @restore="handlePendingRestore"
-              />
+              <SlotOutlet
+                name="taskProgress.pendingQueuePanel"
+                kind="single"
+                :owner="{ pendingQueue, isDark: displayIsDark }"
+              >
+                <PendingChatQueuePanel
+                  :pending-queue="pendingQueue"
+                  :is-dark="displayIsDark"
+                  @edit="handlePendingEdit"
+                  @restore="handlePendingRestore"
+                />
+              </SlotOutlet>
             </div>
           </Transition>
           <PendingInteractionDock
@@ -573,6 +578,7 @@ import {assertChatInputCommands} from '../../utils/assertChatInputCommands';
 import ChatExecutionControls from '../../components/chat/ChatExecutionControls.vue';
 import TaskProgressDock from '../../components/chat/TaskProgressDock.vue';
 import PendingChatQueuePanel from '../../components/chat/PendingChatQueuePanel.vue';
+import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import PendingInteractionDock from '../../components/chat/PendingInteractionDock.vue';
 import {collectDockedPendingInteractions} from '../../utils/promptCardGroups';
 import ChatResendDialog from '../../components/chat/ChatResendDialog.vue';
@@ -1193,8 +1199,6 @@ watch(
   { immediate: true },
 );
 provide(INTERACTION_CARD_SLOTS_KEY, interactionCardSlots);
-
-const resolvedPendingQueuePanel = computed(() => pluginSlots.taskProgress.pendingQueuePanel ?? PendingChatQueuePanel);
 </script>
 
 <style scoped>

@@ -9,6 +9,7 @@
     
     <!-- 1. 用户消息展示样式 (匹配左图：无头像，柔和浅蓝背景圆角气泡，下方展示时间与复制图标) -->
     <div v-else-if="props.message.role === 'user'" class="flex min-w-0 max-w-full flex-col items-end sm:max-w-2xl group" data-testid="user-message">
+      <SlotOutlet name="conversation.message.userBody" kind="single" :owner="userBodySlotProps">
       <component :is="injectedUserBody" v-if="injectedUserBody" v-bind="userBodySlotProps" />
       <template v-else>
       <!-- 气泡内容 -->
@@ -123,6 +124,7 @@
         </button>
       </div>
       </template>
+      </SlotOutlet>
 
       <!-- 放大查看复用全站唯一的 ImageLightbox -->
       <ImageLightbox
@@ -226,9 +228,11 @@
         class="w-full text-sm font-normal my-1"
       >
         <slot name="body" v-bind="bodySlotProps">
-          <!-- 兜底实现与宿主注册项指向同一份组件（MessageBodyDefault），不存在两份渲染代码漂移。 -->
-          <component :is="injectedBody" v-if="injectedBody" v-bind="bodySlotProps" />
-          <MessageBodyDefault v-else v-bind="bodySlotProps" />
+          <SlotOutlet name="conversation.message.body" kind="single" :owner="bodySlotProps">
+            <!-- 兜底实现与宿主注册项指向同一份组件（MessageBodyDefault），不存在两份渲染代码漂移。 -->
+            <component :is="injectedBody" v-if="injectedBody" v-bind="bodySlotProps" />
+            <MessageBodyDefault v-else v-bind="bodySlotProps" />
+          </SlotOutlet>
         </slot>
       </div>
 
@@ -248,8 +252,10 @@
       <!-- 收敛为组尾一次（isGroupTail !== false），避免同一轮次「本地气泡 + 对账行」并存时双工具条 -->
       <div v-if="isMessageCompleted && isGroupTail !== false" class="flex flex-wrap items-center gap-4 pt-1 text-xs text-lx-muted select-none">
         <slot name="actions" v-bind="actionsSlotProps">
-          <component :is="injectedActions" v-if="injectedActions" v-bind="actionsSlotProps" />
-          <MessageActionsBar v-else v-bind="actionsSlotProps" />
+          <SlotOutlet name="conversation.message.actions" kind="single" :owner="actionsSlotProps">
+            <component :is="injectedActions" v-if="injectedActions" v-bind="actionsSlotProps" />
+            <MessageActionsBar v-else v-bind="actionsSlotProps" />
+          </SlotOutlet>
         </slot>
       </div>
     </div>

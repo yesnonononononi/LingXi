@@ -1,5 +1,6 @@
 import type {CommandRegistry} from './commands/registry';
 import type {EventBus} from './events/defineEvent';
+import {LEGACY_SLOT_MAPPINGS} from './points/legacySlots';
 import {STRUCTURE_SLOT_NAMES} from './points/structureSlots';
 import type {Disposable, SlotName} from './slots/contract';
 import type {SlotRegistry} from './slots/registry';
@@ -41,10 +42,15 @@ export const BUILTIN_BUNDLE: readonly BuiltinBundleEntry[] = Object.freeze([
   },
   {
     id: 'host/structure-slots',
-    name: '内置结构点声明',
-    description: '声明 6 个结构点、常规设置项、全局浮层与壁纸槽位',
+    name: '内置结构点与业务槽位声明',
+    description: '声明 19 个存量业务槽位、6 个结构点、常规设置项、全局浮层与壁纸槽位',
     apply(services) {
       const disposers: Disposable[] = [];
+      for (const mapping of LEGACY_SLOT_MAPPINGS) {
+        disposers.push(services.slots.declareSlot(mapping.slot, {kind: 'single'} as never));
+      }
+      disposers.push(services.slots.declareSlot('settings.section', {kind: 'list'} as never));
+      disposers.push(services.slots.declareSlot('conversation.chat.node', {kind: 'chain'} as never));
       for (const name of STRUCTURE_SLOT_NAMES) {
         const kind =
           name === 'conversation.input.ornament' ? 'hoc'

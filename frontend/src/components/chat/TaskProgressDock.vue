@@ -2,14 +2,12 @@
 import {computed, onMounted, onScopeDispose, ref, watch} from 'vue';
 import type {BackgroundTasksState} from '../../views/chat/useBackgroundTasks';
 import type {ChecklistState} from '../../views/chat/useChecklist';
-import {pluginSlots} from '../../plugins/pluginHost';
+import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import BackgroundTaskPanel from './BackgroundTaskPanel.vue';
 import ChecklistPanel from './ChecklistPanel.vue';
 import './taskProgress.css';
 
 const props = defineProps<{ background: BackgroundTasksState; checklist: ChecklistState; isDark?: boolean; executing: boolean }>();
-const resolvedBackgroundPanel = computed(() => pluginSlots.taskProgress.backgroundPanel ?? BackgroundTaskPanel);
-const resolvedChecklistPanel = computed(() => pluginSlots.taskProgress.checklistPanel ?? ChecklistPanel);
 type Panel = 'background' | 'checklist';
 const activePanel = ref<Panel | null>(null);
 const dock = ref<HTMLElement>();
@@ -48,10 +46,24 @@ onScopeDispose(() => { document.removeEventListener('pointerdown', onPointer); d
     :data-theme="isDark ? 'dark' : 'light'" data-testid="task-progress-dock">
     <TransitionGroup name="task-capsule" tag="div" class="task-progress-row" appear>
       <template v-for="panel in order" :key="panel">
-        <component :is="resolvedBackgroundPanel" v-if="panel === 'background'" :feed="background" :is-dark="isDark" embedded
-          :expanded="activePanel === 'background'" @update:expanded="setExpanded('background', $event)" />
-        <component :is="resolvedChecklistPanel" v-else :feed="checklist" :executing="executing" :is-dark="isDark" :expanded="activePanel === 'checklist'"
-          @update:expanded="setExpanded('checklist', $event)" />
+        <SlotOutlet
+          v-if="panel === 'background'"
+          name="taskProgress.backgroundPanel"
+          kind="single"
+          :owner="{ feed: background, isDark, embedded: true, expanded: activePanel === 'background' }"
+        >
+          <BackgroundTaskPanel :feed="background" :is-dark="isDark" embedded
+            :expanded="activePanel === 'background'" @update:expanded="setExpanded('background', $event)" />
+        </SlotOutlet>
+        <SlotOutlet
+          v-else
+          name="taskProgress.checklistPanel"
+          kind="single"
+          :owner="{ feed: checklist, executing, isDark, expanded: activePanel === 'checklist' }"
+        >
+          <ChecklistPanel :feed="checklist" :executing="executing" :is-dark="isDark" :expanded="activePanel === 'checklist'"
+            @update:expanded="setExpanded('checklist', $event)" />
+        </SlotOutlet>
       </template>
     </TransitionGroup>
   </div>

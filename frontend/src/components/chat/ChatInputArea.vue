@@ -2303,15 +2303,19 @@ defineExpose({
             @mouseleave="isContextTooltipVisible = false"
           >
             <slot name="contextUsage" v-bind="contextUsageSlotProps">
-              <component :is="injectedContextUsage" v-if="injectedContextUsage" v-bind="contextUsageSlotProps" />
-              <ChatInputContextUsage v-else v-bind="contextUsageSlotProps" />
+              <SlotOutlet name="conversation.input.contextUsage" kind="single" :owner="contextUsageSlotProps">
+                <component :is="injectedContextUsage" v-if="injectedContextUsage" v-bind="contextUsageSlotProps" />
+                <ChatInputContextUsage v-else v-bind="contextUsageSlotProps" />
+              </SlotOutlet>
             </slot>
           </div>
 
           <!-- 模型：Agent/团队预设驱动时选择器不参与本轮，改显实际生效模型与来源（点击去改预设） -->
           <slot name="modelSelector" v-bind="modelSelectorSlotProps">
-            <component :is="injectedModelSelector" v-if="injectedModelSelector" v-bind="modelSelectorSlotProps" />
-            <ChatInputModelSelector v-else v-bind="modelSelectorSlotProps" />
+            <SlotOutlet name="conversation.input.modelSelector" kind="single" :owner="modelSelectorSlotProps">
+              <component :is="injectedModelSelector" v-if="injectedModelSelector" v-bind="modelSelectorSlotProps" />
+              <ChatInputModelSelector v-else v-bind="modelSelectorSlotProps" />
+            </SlotOutlet>
           </slot>
 
           <!-- 语音录入 (Mic) 按钮 -->
@@ -2340,8 +2344,10 @@ defineExpose({
 
           <!-- Vue Bits 弹弓发送 / 停止按钮：支持拖拽弹射与点击发送，带发射粒子与弹力回弹 -->
           <slot name="sendButton" v-bind="sendButtonSlotProps">
-            <component :is="injectedSendButton" v-if="injectedSendButton" v-bind="sendButtonSlotProps" />
-            <ChatInputSendButton v-else v-bind="sendButtonSlotProps" />
+            <SlotOutlet name="conversation.input.sendButton" kind="single" :owner="sendButtonSlotProps">
+              <component :is="injectedSendButton" v-if="injectedSendButton" v-bind="sendButtonSlotProps" />
+              <ChatInputSendButton v-else v-bind="sendButtonSlotProps" />
+            </SlotOutlet>
           </slot>
         </div>
       </div>
