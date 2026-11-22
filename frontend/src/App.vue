@@ -55,7 +55,10 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 
-.desktop-shell .h-screen {
+/* 桌面壳的内容高度由「100dvh − 标题栏」决定，粒度挂在根容器的尺寸类上：
+   `h-dvh` / `min-h-dvh` 就是这条约定的锚点 —— 页面根容器把尺寸类改成别的名字，
+   这里会静默失效（内容被标题栏压住），改动时两边一起改。 */
+.desktop-shell .h-dvh {
   height: calc(100dvh - 36px);
 }
 
@@ -66,7 +69,7 @@ onBeforeUnmount(() => {
   overflow-y: auto;
 }
 
-.desktop-shell .min-h-screen {
+.desktop-shell .min-h-dvh {
   min-height: calc(100dvh - 36px);
 }
 

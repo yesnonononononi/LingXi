@@ -129,3 +129,30 @@ test('G-7 输入区底部工具栏允许换行，不会把卡片撑破', () => {
   assert.match(template, /justify-between\s+pt-1\s+flex-wrap/, '底部工具栏行必须是 flex-wrap');
   assert.ok(!/justify-between\s+pt-1\s+flex-nowrap/.test(template), '底部工具栏行改回 nowrap 会在窄列里撑破卡片');
 });
+
+/**
+ * G-8 全屏壳不许用 `w-screen` / `h-screen`。
+ *
+ * <p>`100vw` / `100vh` 按视口算，**包含滚动条占位**；而页面能用到的宽度是「视口 − 滚动条」。
+ * 一旦出现垂直滚动条（切主题时 `color-scheme` 变化会让 Chromium 重建滚动条，子会话面板展开
+ * 也会让内容长过一屏），`w-screen` 的壳立刻比可视区宽 10px：内容整体横移、右侧被裁，
+ * 而它又可能撑出水平滚动条，水平滚动条再吃掉高度触发垂直滚动条 —— 来回跳，就是用户看到的
+ * 「切主题时页面水平抖动」。`w-full` / `h-dvh` 相对父级内容盒，可用宽度一缩就跟着缩，
+ * 既不溢出也不反噬。
+ */
+test('G-8 全屏壳用 w-full / h-dvh，不用 w-screen / h-screen（100vw/100vh 含滚动条占位）', () => {
+  // 金丝雀正对照：正则先得能命中违规样本，下面的「0 处」才不是假的
+  assert.equal(/\b(?:min-)?[hw]-screen\b/.test('class="relative flex h-screen w-screen overflow-hidden"'), true,
+    'G-8 扫描正则失灵，全仓「0 处」不能当通过');
+  const offenders = [];
+  for (const file of listSourceFiles(SRC)) {
+    const raw = fs.readFileSync(file, 'utf8');
+    const source = stripHtmlComments(stripComments(raw));
+    source.split(/\r?\n/).forEach((line, index) => {
+      if (/\b(?:min-)?[hw]-screen\b/.test(line)) {
+        offenders.push(`${path.relative(SRC, file).split(path.sep).join('/')}:${index + 1} ${line.trim().slice(0, 80)}`);
+      }
+    });
+  }
+  assert.deepEqual(offenders, [], `这些位置把壳的尺寸押在了 100vw/100vh 上，滚动条一出现就横移：\n${offenders.join('\n')}`);
+});

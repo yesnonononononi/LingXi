@@ -66,7 +66,7 @@ const goNext = () => {
 };
 
 const rootClass = computed(() => [
-  'min-h-screen w-screen font-sans',
+  'min-h-dvh w-full font-sans',
   isDark.value ? 'bg-lx-panel-surface-strong text-lx-faint' : 'bg-lx-canvas-subtle text-lx-primary',
 ]);
 const headerClass = computed(() => [
