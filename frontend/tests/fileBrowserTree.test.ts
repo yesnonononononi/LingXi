@@ -134,19 +134,25 @@ test('切换会话后，旧会话晚到的目录结果不能覆盖新树', async
   scope.stop();
 });
 
-test('「文件」标签接线：卡片 -> 面板 files 模式 -> 树只通过宿主入口开文件', () => {
+test('目录树接线：卡片/工具栏按钮 -> 面板级 treeVisible -> 树只通过宿主入口开文件', () => {
   const newTabView = read('src/components/chat/NewPreviewTabView.vue');
   assert.match(newTabView, /data-testid="new-tab-open-files"[\s\S]{0,240}emit\('openFiles'\)/, '新标签页必须有「文件」卡片');
 
   const panel = read('src/components/chat/FilePreviewPanel.vue');
-  assert.match(panel, /<FileBrowserView\s+v-if="isFilesMode"[\s\S]{0,80}:sessionId="props\.sessionId"/, '面板必须渲染 files 模式并传会话');
+  assert.match(panel, /<WorkspaceFileTree\s+v-if="showTree"[\s\S]{0,120}:sessionId="props\.sessionId"/, '面板必须把树渲染成自己的右侧列');
+  assert.match(panel, /data-testid="file-preview-tree-toggle"[\s\S]{0,420}emit\('toggleTree'\)/, '工具栏必须有收展按钮');
+  assert.match(panel, /const showTree = computed<boolean>\(\(\) => props\.treeVisible && \(isFileMode\.value \|\| isNewMode\.value\)\)/, '页面/设计模式不显示树（原生视图会与树抢位置）');
   assert.match(panel, /@openFiles="emit\('newTabAction', \{ type: 'files', tabId: activeTargetId \}\)"/, '卡片动作必须交给宿主');
 
-  const browser = read('src/components/chat/FileBrowserView.vue');
-  assert.match(browser, /inject\(FILE_PREVIEW_KEY, null\)/, '树必须走宿主注入的打开入口');
-  assert.doesNotMatch(browser, /electronAPI\?*\.previewFile/, '树不得自己读文件（会绕过标签与行定位）');
+  const chatView = read('src/views/chat/ChatView.vue');
+  assert.match(chatView, /:treeVisible="fileTreeOpen"/, '树的开合态必须由宿主持有');
+  assert.match(chatView, /@toggleTree="toggleFileTree"/, '收展按钮必须接回宿主');
+
+  const tree = read('src/components/chat/WorkspaceFileTree.vue');
+  assert.match(tree, /inject\(FILE_PREVIEW_KEY, null\)/, '树必须走宿主注入的打开入口');
+  assert.doesNotMatch(tree, /electronAPI\?*\.previewFile/, '树不得自己读文件（会绕过标签与行定位）');
 
   const tabs = read('src/composables/useUnifiedPreviewTabs.ts');
-  assert.match(tabs, /payload\.type === 'files'[\s\S]{0,120}openFileBrowserTab/, 'newTabAction 必须处理 files');
-  assert.match(tabs, /tab\.kind === 'files'[\s\S]{0,90}fileBrowserTabs/, '关闭 files 标签必须回收实体');
+  assert.match(tabs, /payload\.type === 'files'[\s\S]{0,80}openFileTree\(\)/, 'newTabAction 必须处理 files');
+  assert.match(tabs, /const openFileTree = \(\): void => \{\n    fileTreeOpen\.value = true;/, '打开树只置标记，不新增标签');
 });

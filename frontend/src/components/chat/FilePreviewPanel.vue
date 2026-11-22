@@ -24,7 +24,7 @@ import ProjectPagePreview from './ProjectPagePreview.vue';
 import DesignCanvasPreview from './DesignCanvasPreview.vue';
 import PlanPreviewView from './PlanPreviewView.vue';
 import NewPreviewTabView from './NewPreviewTabView.vue';
-import FileBrowserView from './FileBrowserView.vue';
+import WorkspaceFileTree from './WorkspaceFileTree.vue';
 import MarkdownRenderer from './MarkdownRenderer.vue';
 
 /**
@@ -49,6 +49,8 @@ const props = withDefaults(defineProps<{
   visible?: boolean;
   /** 首次打开时是否默认完全展开（最大化）。 */
   defaultMaximized?: boolean;
+  /** 右侧工作区目录树是否展开（状态由宿主持有，面板只渲染）。 */
+  treeVisible?: boolean;
 }>(), {
   unifiedTabs: undefined,
   activeTabKey: undefined,
@@ -58,6 +60,7 @@ const props = withDefaults(defineProps<{
   ensureSession: undefined,
   visible: true,
   defaultMaximized: false,
+  treeVisible: false,
 });
 const emit = defineEmits<{
   (e: 'activate', id: string): void;
@@ -66,6 +69,7 @@ const emit = defineEmits<{
   (e: 'closeUnifiedTab', tab: UnifiedPreviewTab): void;
   (e: 'createNewTab'): void;
   (e: 'newTabAction', payload: { type: 'url' | 'page' | 'design' | 'files'; tabId: string; url?: string }): void;
+  (e: 'toggleTree'): void;
   (e: 'close'): void;
   (e: 'refresh', tab: FilePreviewTab): void;
   (e: 'open'): void;
@@ -100,8 +104,15 @@ const isFileMode = computed<boolean>(() => activeKind.value === 'file');
 const isPageMode = computed<boolean>(() => activeKind.value === 'page');
 const isDesignMode = computed<boolean>(() => activeKind.value === 'design');
 const isPlanMode = computed<boolean>(() => activeKind.value === 'plan');
-const isFilesMode = computed<boolean>(() => activeKind.value === 'files');
 const isNewMode = computed<boolean>(() => activeKind.value === 'new' || effectiveTabs.value.length === 0);
+
+/**
+ * 目录树只在文件/新标签页模式出现。
+ *
+ * <p>页面与设计原型是原生视图 / 画布，按面板坐标排版；再插一列会让原生视图压在树上，
+ * 这两个模式下宁可不显示树，也不去做坐标补偿。</p>
+ */
+const showTree = computed<boolean>(() => props.treeVisible && (isFileMode.value || isNewMode.value));
 
 const activeFileIdResolved = computed<string>(() =>
   isFileMode.value ? activeTargetId.value : props.activeId
@@ -113,7 +124,6 @@ const activePlanTab = computed<PlanPreviewTab | undefined>(() =>
 
 const panelTitle = computed(() => {
   if (isPlanMode.value) return t('chat.plan.implementPlanTab');
-  if (isFilesMode.value) return t('fileBrowser.tabTitle');
   if (isDesignMode.value) return t('designPreview.title');
   if (isPageMode.value) return t('projectPagePreview.title');
   return t('filePreview.title');
@@ -504,9 +514,6 @@ watch(() => active.value?.lineAnchor?.seq, (seq) => {
             <svg v-else-if="tab.kind === 'plan'" class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5.586a1 1 0 0 1 .707.293l5.414 5.414a1 1 0 0 1 .293.707V19a2 2 0 0 1-2 2Z" />
             </svg>
-            <svg v-else-if="tab.kind === 'files'" class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l1.5 2h8A1.5 1.5 0 0 1 20 9.5v8A1.5 1.5 0 0 1 18.5 19H5a1.5 1.5 0 0 1-1.5-1.5z" />
-            </svg>
             <svg v-else class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
               <circle cx="12" cy="12" r="9" />
               <path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18" />
@@ -558,6 +565,9 @@ watch(() => active.value?.lineAnchor?.seq, (seq) => {
         </button>
       </div>
     </header>
+    <!-- 内容列 + 右侧工作区目录树：树是面板级一列，不占用任何标签，开合只影响自己的列宽 -->
+    <div class="panel-body">
+      <div class="panel-main">
     <template v-if="isFileMode">
       <!-- 文件正文自身判空（不再用 v-if="active" 包住整块）：页面模式没有 active 也必须能渲染别的内容 -->
       <div v-if="active" class="preview-toolbar">
@@ -596,6 +606,20 @@ watch(() => active.value?.lineAnchor?.seq, (seq) => {
           <button type="button" :disabled="active.loading" @click="emit('refresh', active)">{{ t('common.refresh') }}</button>
           <button type="button" :title="t('filePreview.openWithSystem')" @click="emit('open')">{{ t('common.open') }}</button>
           <button type="button" :title="t('filePreview.revealInFolder')" @click="emit('reveal')">{{ t('filePreview.reveal') }}</button>
+          <button
+            type="button"
+            class="tree-toggle"
+            data-testid="file-preview-tree-toggle"
+            :aria-pressed="treeVisible"
+            :class="{ 'is-active': treeVisible }"
+            :title="treeVisible ? t('fileBrowser.hideTree') : t('fileBrowser.showTree')"
+            :aria-label="treeVisible ? t('fileBrowser.hideTree') : t('fileBrowser.showTree')"
+            @click="emit('toggleTree')"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l1.5 2h8A1.5 1.5 0 0 1 20 9.5v8A1.5 1.5 0 0 1 18.5 19H5a1.5 1.5 0 0 1-1.5-1.5z" />
+            </svg>
+          </button>
         </div>
       </div>
       <div v-if="active?.error" class="preview-error" role="alert">
@@ -685,11 +709,6 @@ watch(() => active.value?.lineAnchor?.seq, (seq) => {
       class="plan-preview-frame"
       @insertTip="emit('sendToChat', { prompt: $event })"
     />
-    <FileBrowserView
-      v-if="isFilesMode"
-      :sessionId="props.sessionId"
-      class="file-browser-frame"
-    />
     <NewPreviewTabView
       v-if="isNewMode"
       :fileTabs="tabs"
@@ -703,6 +722,14 @@ watch(() => active.value?.lineAnchor?.seq, (seq) => {
       @activateFile="emit('activateTab', `file:${$event}`)"
       @activatePlan="emit('activateTab', `plan:${$event}`)"
     />
+      </div>
+      <WorkspaceFileTree
+        v-if="showTree"
+        :sessionId="props.sessionId"
+        :activePath="active?.request.path ?? ''"
+        class="panel-tree"
+      />
+    </div>
   </div>
   </aside>
 </template>
@@ -729,7 +756,14 @@ watch(() => active.value?.lineAnchor?.seq, (seq) => {
 .resize-handle { position: absolute; top: 0; bottom: 0; left: 0; width: 8px; cursor: col-resize; z-index: 5; touch-action: none; }
 .resize-handle:hover, .resize-handle:focus-visible { background: var(--file-line); }
 .preview-topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 10px; border-bottom: 1px solid var(--file-line); min-height: 44px; box-sizing: border-box; }
+/* 允许换行：目录树展开后内容列变窄，标题与一排按钮挤一行会把文件名压成省略号 */
+.preview-toolbar { flex-wrap: wrap; row-gap: 8px; }
 .preview-toolbar, .preview-status { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; }
+/* 内容列 + 右侧目录树：树只改自己的列宽，不动面板宽度，也不参与收起动画 */
+.panel-body { display: flex; flex: 1 1 0%; min-height: 0; min-width: 0; }
+.panel-main { display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0; min-width: 0; }
+.panel-tree { flex: none; }
+.tree-toggle.is-active { background: var(--file-tab, #f4f4f5); color: var(--file-ink-hover, #27272a); }
 .mode-switch { display: flex; gap: 2px; padding: 2px; margin-right: 4px; border: 1px solid var(--file-line); border-radius: 8px; }
 .mode-switch button[aria-pressed='true'] { background: var(--file-tab); font-weight: 600; }
 .unified-tabs-scroll { display: flex; align-items: center; gap: 6px; flex: 1 1 0%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
@@ -758,7 +792,7 @@ button:hover { background: var(--file-tab); }
 button:focus-visible { outline: 2px solid var(--file-focus); outline-offset: -2px; }
 button:disabled { opacity: .4; cursor: default; }
 .preview-toolbar { align-items: flex-start; flex-wrap: wrap; padding-bottom: 14px; }
-.file-heading { display: flex; flex-direction: column; gap: 5px; min-width: 0; flex: 1; }
+.file-heading { display: flex; flex-direction: column; gap: 5px; min-width: 0; flex: 1 1 140px; }
 .file-heading strong { font-size: var(--lx-font-size-xl); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-heading > span { font-size: var(--lx-font-size-sm); color: var(--file-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .code-preview { flex: 1; min-height: 0; overflow: hidden; }

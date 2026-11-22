@@ -1,7 +1,7 @@
 import type {InjectionKey} from 'vue';
 import type {PromptCardData} from './chat';
 
-export type PreviewTabKind = 'file' | 'page' | 'design' | 'plan' | 'files' | 'new';
+export type PreviewTabKind = 'file' | 'page' | 'design' | 'plan' | 'new';
 
 export interface UnifiedPreviewTab {
   /** 全局唯一 Tab 键：`<kind>:<targetId>` */
@@ -30,12 +30,6 @@ export interface PlanPreviewTab {
 }
 
 export interface NewPreviewTab {
-  id: string;
-  title: string;
-}
-
-/** 工作区文件浏览标签：常驻一个，右侧目录树点文件后另开普通文件标签。 */
-export interface FileBrowserTab {
   id: string;
   title: string;
 }
