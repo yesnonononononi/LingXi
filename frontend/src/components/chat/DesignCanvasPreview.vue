@@ -42,6 +42,14 @@ import DesignVariantsModal from './DesignVariantsModal.vue';
 import DesignOutlinePanel from './DesignOutlinePanel.vue';
 import projectTokensRaw from '../../theme/tokens.css?raw';
 
+/**
+ * 设计画布：在 iframe 里渲染用户的设计稿，并提供选中 / 拖动 / 改样式等编辑能力。
+ *
+ * 组件里出现的字面色值分两类，都不能换成 --lx-* 令牌：
+ * 1) `applyStyle(...)` / `fillStyle` 这类写进设计稿的真实值 —— 那是用户文件的内容；
+ * 2) 画布选择框、标注虚线这类"编辑器自身绘制"的颜色 —— 画在 iframe 文档上，那里没有
+ *    应用主题的作用域（`--lx-*` 在 iframe 内解析不到）。
+ */
 const props = defineProps<{
   active?: boolean;
   initialContent?: string;
@@ -1884,12 +1892,12 @@ onBeforeUnmount(() => {
               <button type="button" class="option-pill" :disabled="!canInspectElement" @click="applyStyle('backgroundColor', 'transparent')" :title="t('designPreview.transparentBg') || '透明'">
                 {{ t('designPreview.transparentBg') || '透明' }}
               </button>
-              <button type="button" class="preset-btn bg-white" :disabled="!canInspectElement" @click="applyStyle('backgroundColor', '#ffffff')" title="纯白" aria-label="纯白背景"></button>
-              <button type="button" class="preset-btn bg-slate-900" :disabled="!canInspectElement" @click="applyStyle('backgroundColor', '#0f172a')" title="暗黑" aria-label="暗黑背景"></button>
-              <button type="button" class="preset-btn bg-blue-600" :disabled="!canInspectElement" @click="applyStyle('backgroundColor', '#2563eb')" title="蓝色" aria-label="蓝色背景"></button>
-              <button type="button" class="preset-btn bg-emerald-600" :disabled="!canInspectElement" @click="applyStyle('backgroundColor', '#059669')" title="翠绿" aria-label="翠绿背景"></button>
-              <button type="button" class="preset-btn bg-rose-500" :disabled="!canInspectElement" @click="applyStyle('backgroundColor', '#f43f5e')" title="粉红" aria-label="粉红背景"></button>
-              <button type="button" class="preset-btn bg-amber-500" :disabled="!canInspectElement" @click="applyStyle('backgroundColor', '#f59e0b')" title="琥珀" aria-label="琥珀背景"></button>
+              <button type="button" class="preset-btn bg-lx-surface" :disabled="!canInspectElement" @click="applyStyle('backgroundColor', '#ffffff')" title="纯白" aria-label="纯白背景"></button>
+              <button type="button" class="preset-btn bg-lx-surface" :disabled="!canInspectElement" @click="applyStyle('backgroundColor', '#0f172a')" title="暗黑" aria-label="暗黑背景"></button>
+              <button type="button" class="preset-btn bg-lx-accent" :disabled="!canInspectElement" @click="applyStyle('backgroundColor', '#2563eb')" title="蓝色" aria-label="蓝色背景"></button>
+              <button type="button" class="preset-btn bg-lx-success" :disabled="!canInspectElement" @click="applyStyle('backgroundColor', '#059669')" title="翠绿" aria-label="翠绿背景"></button>
+              <button type="button" class="preset-btn bg-lx-danger" :disabled="!canInspectElement" @click="applyStyle('backgroundColor', '#f43f5e')" title="粉红" aria-label="粉红背景"></button>
+              <button type="button" class="preset-btn bg-lx-warning" :disabled="!canInspectElement" @click="applyStyle('backgroundColor', '#f59e0b')" title="琥珀" aria-label="琥珀背景"></button>
             </div>
           </div>
         </div>
@@ -1910,9 +1918,9 @@ onBeforeUnmount(() => {
               aria-label="自定义文字色"
             />
             <div class="color-presets">
-              <button type="button" class="preset-btn bg-slate-900 border border-slate-300" :disabled="!canInspectElement" @click="applyStyle('color', '#0f172a')" title="深色字" aria-label="深色文字"></button>
-              <button type="button" class="preset-btn bg-white border border-slate-300" :disabled="!canInspectElement" @click="applyStyle('color', '#ffffff')" title="白色字" aria-label="白色文字"></button>
-              <button type="button" class="preset-btn bg-blue-600" :disabled="!canInspectElement" @click="applyStyle('color', '#2563eb')" title="蓝色字" aria-label="蓝色文字"></button>
+              <button type="button" class="preset-btn bg-lx-surface border border-lx-border-strong" :disabled="!canInspectElement" @click="applyStyle('color', '#0f172a')" title="深色字" aria-label="深色文字"></button>
+              <button type="button" class="preset-btn bg-lx-surface border border-lx-border-strong" :disabled="!canInspectElement" @click="applyStyle('color', '#ffffff')" title="白色字" aria-label="白色文字"></button>
+              <button type="button" class="preset-btn bg-lx-accent" :disabled="!canInspectElement" @click="applyStyle('color', '#2563eb')" title="蓝色字" aria-label="蓝色文字"></button>
             </div>
           </div>
         </div>
@@ -2032,7 +2040,7 @@ onBeforeUnmount(() => {
             variant="popup"
             size="sm"
             panelWidth="content"
-            triggerClass="h-6 w-[144px] px-2 text-[11px] shrink-0 overflow-hidden border border-[var(--file-line,#e4e4e7)] bg-[var(--file-bg,#ffffff)]"
+            triggerClass="h-6 w-[144px] px-2 text-[11px] shrink-0 overflow-hidden border border-[var(--file-line,var(--lx-border-subtle))] bg-[var(--file-bg,var(--lx-surface))]"
             :label="t('designPreview.animation') || '过渡动画'"
             @update:modelValue="applyAnimationPreset($event)"
           />
@@ -2043,7 +2051,7 @@ onBeforeUnmount(() => {
             variant="popup"
             size="sm"
             panelWidth="content"
-            triggerClass="h-6 w-[62px] px-2 text-[11px] shrink-0 overflow-hidden border border-[var(--file-line,#e4e4e7)] bg-[var(--file-bg,#ffffff)]"
+            triggerClass="h-6 w-[62px] px-2 text-[11px] shrink-0 overflow-hidden border border-[var(--file-line,var(--lx-border-subtle))] bg-[var(--file-bg,var(--lx-surface))]"
             :label="t('designPreview.animDuration') || '动画时长'"
             @update:modelValue="applyAnimationPreset(currentStyles.animationPreset, Number($event))"
           />

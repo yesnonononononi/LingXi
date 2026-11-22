@@ -58,7 +58,7 @@ const expectedChoiceCounts = computed(() => {
       v-if="!docked"
       type="button"
       class="flex w-full min-w-0 items-center gap-2 rounded-lg px-1 py-2 text-left text-xs transition cursor-pointer"
-      :class="isDark ? 'text-zinc-300 hover:bg-white/5' : 'text-zinc-600 hover:bg-zinc-50'"
+      :class="isDark ? 'text-lx-faint hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:bg-lx-canvas-subtle'"
       :aria-expanded="expanded"
       :aria-controls="listId"
       :data-testid="`${testPrefix}-toggle`"
@@ -68,18 +68,18 @@ const expectedChoiceCounts = computed(() => {
       <svg class="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" :d="cardKindIconPath(kind)" /></svg>
       <span class="font-medium">{{ groupTitle }}</span>
       <span class="shrink-0 tabular-nums">{{ t('chat.cards.count', { count: entries.length }) }}</span>
-      <span v-if="pendingEntries.length" class="ml-auto shrink-0 rounded-md px-2 py-0.5" :class="isDark ? 'bg-white/10 text-zinc-200' : 'bg-zinc-100 text-zinc-800'" role="status">
+      <span v-if="pendingEntries.length" class="ml-auto shrink-0 rounded-md px-2 py-0.5" :class="isDark ? 'bg-lx-surface-hover text-lx-faint' : 'bg-lx-surface-sunken text-lx-primary-soft'" role="status">
         {{ t('chat.cards.pending', { count: pendingEntries.length }) }}
       </span>
     </button>
     <div
       v-else
       class="flex items-center gap-2 pb-2 text-xs"
-      :class="isDark ? 'text-zinc-400' : 'text-zinc-500'"
+      :class="isDark ? 'text-lx-muted' : 'text-lx-faint'"
       :data-testid="`${testPrefix}-toggle`"
     >
       <svg class="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" :d="cardKindIconPath(kind)" /></svg>
-      <span class="font-medium" :class="isDark ? 'text-zinc-200' : 'text-zinc-800'">{{ groupTitle }}</span>
+      <span class="font-medium" :class="isDark ? 'text-lx-secondary' : 'text-lx-faint'">{{ groupTitle }}</span>
       <span class="tabular-nums opacity-75">{{ entries.length }}</span>
     </div>
     <div
@@ -90,7 +90,7 @@ const expectedChoiceCounts = computed(() => {
       tabindex="0"
       :class="docked
         ? 'space-y-2.5'
-        : ['overflow-y-auto overscroll-contain rounded-xl border px-3 py-1', kind === 'CHOICE' ? 'max-h-[min(36rem,75vh)]' : 'max-h-80', isDark ? 'border-white/10 bg-zinc-950/20' : 'border-zinc-200/80 bg-zinc-50/40']"
+        : ['overflow-y-auto overscroll-contain rounded-xl border px-3 py-1', kind === 'CHOICE' ? 'max-h-[min(36rem,75vh)]' : 'max-h-80', isDark ? 'border-lx-border-subtle bg-lx-canvas/20' : 'border-lx-border/80 bg-lx-canvas-subtle/40']"
       :data-testid="`${testPrefix}-list`"
     >
       <template v-for="entry in orderedEntries" :key="entry.id">

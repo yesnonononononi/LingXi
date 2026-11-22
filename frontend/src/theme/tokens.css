@@ -38,6 +38,10 @@
      不许在组件里按 isDark 三元写死 —— 否则换主题时两处色值各漂各的 */
   --lx-user-bubble-bg:        #27272a;   /* = zinc-800 */
   --lx-user-bubble-ink:       #f4f4f5;   /* = zinc-100 */
+  /* 委托任务块（子会话回执）：这套底色带一点绿相，用来和普通正文区分开，
+     单独立令牌是因为它不属于任何通用表面/文字档，主题包要能单独改它 */
+  --lx-delegate-surface:      #171e1b;
+  --lx-delegate-ink:          #e4e4e7;   /* = zinc-200 */
   /* 侧栏表面：必须带 alpha，主页背景层（画布色 / 背景图 / 光晕）才能透过来。
      不透明 = 背景在侧栏边界处被硬切成两半，用户看到的「背景辐射不到侧栏」就是这个。
      合成结果与原来的 bg-black 在纯黑画布上完全一致，所以没背景图时视觉零变化。 */
@@ -60,6 +64,14 @@
   --lx-text-inverse:          #18181b;
   --lx-text-on-accent:        #ffffff;
 
+  /* 深面板族（侧栏面板、子会话抽屉、浮层卡片）：暗色下一层带蓝调的深底/描边/悬停，
+     亮色直接用常规表面令牌。集中成令牌是因为原来这些值是散落的 #0d0e12 / #161b26 / #29354d
+     之类的裸色，主题包既覆盖不到、彼此还差一两个色阶 */
+  --lx-panel-surface:         #161b26;
+  --lx-panel-surface-strong:  #0d0e12;
+  --lx-panel-border:          #29354d;
+  --lx-panel-hover:           #1d273a;
+
   /* 边框 Border */
   --lx-border-subtle:         rgba(255, 255, 255, 0.102);
   --lx-border-default:        rgba(255, 255, 255, 0.149);
@@ -74,23 +86,38 @@
   --lx-accent-soft:           rgba(0, 183, 215, 0.149);
   --lx-accent-spark:          #ffffff;
 
-  /* 状态 Status（4 态 × 常规/柔和/边框） */
+  /* 状态 Status（4 态 × 常规/悬停/柔和/边框） */
   --lx-info:                  #38bdf8;
+  --lx-info-hover:            #7dd3fc;
   --lx-info-soft:             rgba(56, 189, 248, 0.12);
   --lx-success:               #22c55e;
+  --lx-success-hover:         #4ade80;
   --lx-success-soft:          rgba(34, 197, 94, 0.12);
   --lx-warning:               #f59e0b;
+  --lx-warning-hover:         #fbbf24;
   --lx-warning-soft:          rgba(249, 156, 0, 0.102);
   --lx-danger:                #ffa2a2;
+  --lx-danger-hover:          #ff7a7a;
   --lx-danger-soft:           rgba(239, 68, 68, 0.12);
   --lx-danger-border:         rgba(130, 24, 26, 0.600);
 
   /* 代码 / Markdown */
   --lx-code-bg:               #08080a;
   --lx-code-text:             #e4e4e7;
+  /* 代码块外框与工具栏：亮色主题下代码块刻意保持深底（语法高亮配色按深色设计），
+     所以这两个令牌明暗不同值但不能退化成「亮色也用 --lx-code-bg」 */
+  --lx-code-block-bg:         #0d0d10;
+  --lx-code-block-border:     rgba(255, 255, 255, 0.08);
+  --lx-code-toolbar-bg:       #121215;
+  --lx-code-toolbar-ink:      #a1a1aa;
+  --lx-code-toolbar-hover-bg: rgba(255, 255, 255, 0.10);
+  --lx-code-lang-ink:         #7dd3fc;
   --lx-inline-code-bg:        rgba(255, 255, 255, 0.08);
   --lx-diff-add-bg:           rgba(34, 197, 94, 0.20);
   --lx-diff-del-bg:           rgba(239, 68, 68, 0.20);
+  /* diff 的 ±N 文字色：暗色直接借状态色，亮色要更深的绿/红才在白底上够对比 */
+  --lx-diff-add-ink:          #22c55e;
+  --lx-diff-del-ink:          #ffa2a2;
 
   /* 活动热力图（数据可视化色阶：0 次到最高档）。命名用语义档位词而不是色阶数字，
      换肤时才能整体替换色相而不改引用点；空档在暗色下用极淡白而不是纯透明 ——
@@ -156,6 +183,9 @@ html[data-theme="light"] {
   /* 亮色下的用户气泡：浅蓝底 + 深字（比暗色分支的 zinc 系更贴蓝色相） */
   --lx-user-bubble-bg:        #edf3fc;
   --lx-user-bubble-ink:       #27272a;   /* = zinc-800 */
+  /* 委托任务块（子会话回执）：见暗色块同名令牌注释 */
+  --lx-delegate-surface:      #f5f8f5;
+  --lx-delegate-ink:          #263d32;
   /* 亮色侧栏：原来是 #fafafa 实底。取 0.78 alpha 摊在白画布上仍约等于 #fafafa，
      有背景图时才透出图片（配背景虚化保证文字对比度）。 */
   --lx-surface-sidebar:       rgba(250, 250, 250, 0.42);
@@ -164,6 +194,12 @@ html[data-theme="light"] {
   --lx-field-bg:              #ffffff;
   --lx-field-placeholder:     #a1a1aa;   /* = zinc-400 */
   --lx-field-border-focus:    #3b82f6;   /* = blue-500 */
+
+  /* 深面板族：亮色没有「深底」，退回常规表面/描边（见暗色块同名令牌注释） */
+  --lx-panel-surface:         #ffffff;
+  --lx-panel-surface-strong:  #fafafa;
+  --lx-panel-border:          #e5e7eb;
+  --lx-panel-hover:           rgba(0, 0, 0, 0.05);
 
   --lx-text-primary:          #101828;
   --lx-text-primary-soft:     #1e2939;
@@ -187,20 +223,34 @@ html[data-theme="light"] {
   --lx-accent-spark:          #10b981;
 
   --lx-info:                  #0284c7;
+  --lx-info-hover:            #0369a1;
   --lx-info-soft:             rgba(2, 132, 199, 0.10);
   --lx-success:               #16a34a;
+  --lx-success-hover:         #15803d;
   --lx-success-soft:          rgba(22, 163, 74, 0.10);
   --lx-warning:               #d97706;
+  --lx-warning-hover:         #b45309;
   --lx-warning-soft:          #fffbeb;
   --lx-danger:                #e7000b;
+  --lx-danger-hover:          #c10007;
   --lx-danger-soft:           rgba(220, 38, 38, 0.08);
   --lx-danger-border:         #ffc9c9;
 
   --lx-code-bg:               #f4f4f5;
   --lx-code-text:             #27272a;
+  /* 见暗色块同名令牌注释：亮色下代码块仍是深底，只是底/描边比暗色主题浅一档 */
+  --lx-code-block-bg:         #181d28;
+  --lx-code-block-border:     #e2e8f0;
+  --lx-code-toolbar-bg:       #0f1420;
+  --lx-code-toolbar-ink:      #a1a1aa;
+  --lx-code-toolbar-hover-bg: rgba(255, 255, 255, 0.10);
+  --lx-code-lang-ink:         #7dd3fc;
   --lx-inline-code-bg:        rgba(0, 0, 0, 0.06);
   --lx-diff-add-bg:           rgba(34, 197, 94, 0.22);
   --lx-diff-del-bg:           rgba(239, 68, 68, 0.16);
+  /* 见暗色块同名令牌注释：亮色用更深一档的绿/红 */
+  --lx-diff-add-ink:          #088f50;
+  --lx-diff-del-ink:          #b42c3f;
 
   /* 亮色下的热力色阶：与暗色同一套蓝色相，但方向反过来（浅→深）—— 暗色那组深蓝压在亮底上
      几乎分不出层次，四档会塌成一块 */

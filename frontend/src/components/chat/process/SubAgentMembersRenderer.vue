@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 /**
  * 子代理协同条 renderer：成员行 + 状态色点 + 「结果以邮件送达」提示。
  *
@@ -58,12 +58,12 @@ const openMember = (tool: ToolCallTrace): void => {
     data-slot="process-sub-agent"
     :class="[
       'w-full min-w-0 px-3.5 py-2.5 rounded-2xl border flex items-center justify-between gap-3 text-xs select-none transition-colors overflow-hidden',
-      isDark ? 'bg-[#141b29]/70 border-[#222d42] text-zinc-200' : 'bg-blue-50/70 border-blue-200/80 text-blue-900'
+      isDark ? 'bg-lx-panel-surface/70 border-lx-panel-border text-lx-faint' : 'bg-lx-accent-soft/70 border-lx-accent-soft/80 text-lx-accent'
     ]"
   >
     <!-- 左侧信息区：固定尺寸，禁止压缩，文案不折行 -->
     <div class="flex items-center gap-2.5 shrink-0 select-none">
-      <div class="w-6 h-6 rounded-lg bg-linear-to-tr from-blue-500 to-indigo-600 flex items-center justify-center text-white shrink-0 shadow-2xs">
+      <div class="w-6 h-6 rounded-lg bg-linear-to-tr from-lx-accent to-lx-accent flex items-center justify-center text-lx-primary shrink-0 shadow-2xs">
         <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
         </svg>
@@ -71,11 +71,11 @@ const openMember = (tool: ToolCallTrace): void => {
       <div class="flex flex-col shrink-0">
         <div class="flex items-center gap-1.5 whitespace-nowrap">
           <span class="font-medium">{{ t('chat.message.teamCollab') }}</span>
-          <span :class="['px-1.5 py-0.5 rounded-full text-lx-fs-xs font-mono whitespace-nowrap', isDark ? 'bg-blue-500/20 text-blue-400' : 'bg-blue-100 text-blue-700']">
+          <span :class="['px-1.5 py-0.5 rounded-full text-lx-fs-xs font-mono whitespace-nowrap', isDark ? 'bg-lx-accent/20 text-lx-accent' : 'bg-lx-accent-soft text-lx-accent']">
             {{ t('chat.message.membersWorking', { count: members.length }) }}
           </span>
         </div>
-        <p class="text-lx-fs-sm text-zinc-400 whitespace-nowrap">{{ t('chat.message.trajectoryOnRight') }}</p>
+        <p class="text-lx-fs-sm text-lx-muted whitespace-nowrap">{{ t('chat.message.trajectoryOnRight') }}</p>
       </div>
     </div>
 
@@ -87,7 +87,7 @@ const openMember = (tool: ToolCallTrace): void => {
         @click="openMember(tc)"
         :class="[
           'px-2.5 py-1 rounded-xl text-xs font-medium border flex items-center gap-1.5 transition cursor-pointer shrink-0',
-          isDark ? 'border-blue-500/30 bg-blue-600/15 hover:bg-blue-600/25 text-blue-300' : 'border-blue-200 bg-lx-surface-elevated hover:bg-blue-100 text-blue-700'
+          isDark ? 'border-lx-accent/30 bg-lx-accent/15 hover:bg-lx-accent-hover/25 text-lx-accent' : 'border-lx-accent-soft bg-lx-surface-elevated hover:bg-lx-accent-soft text-lx-accent'
         ]"
         :title="memberTitle(tc, idx)"
       >

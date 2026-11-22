@@ -1,4 +1,4 @@
-import test from 'node:test';
+﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import type {DefineComponent} from 'vue';
 import {createRenderer, nextTick} from 'vue';
@@ -109,7 +109,7 @@ test('实际新增 MCP 组件：按钮可点击，连接中禁用保存，成功
   await nextTick();
   const rowButton = find(root, node => node.tag === 'button' && text(node).includes('测试连接'))!;
   assert.ok(rowButton, '停用服务也必须能测试连接');
-  assert.match(rowButton.props.class, /text-emerald/);
+  assert.match(rowButton.props.class, /text-lx-success/);
   const rowPending = rowButton.props.onClick();
   await nextTick();
   assert.equal(rowButton.props.disabled, true);

@@ -79,8 +79,7 @@ const isRunningTurn = computed(() => props.turn
     <!-- 按钮名称描述展开对象，避免摘要让位后仍通过无障碍名称残留旧内容。 -->
     <button type="button" data-testid="process-segment-toggle" :aria-expanded="expanded"
       :aria-label="t('chat.message.process')"
-      class="flex w-full min-w-0 items-center gap-2 py-1 text-left text-xs cursor-pointer group"
-      :class="isDark ? 'text-zinc-400 hover:text-zinc-200' : 'text-zinc-500 hover:text-zinc-700'"
+      class="flex w-full min-w-0 items-center gap-2 py-1 text-left text-xs cursor-pointer group text-lx-muted hover:text-lx-secondary"
       @click="expanded = !expanded">
       <svg class="h-3.5 w-3.5 shrink-0 transition-transform" :class="expanded ? 'rotate-90' : ''"
         viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
@@ -99,7 +98,7 @@ const isRunningTurn = computed(() => props.turn
               data-testid="process-segment-preview">
               <span :class="previewIsText ? 'shrink-0 min-w-full text-left' : 'block truncate'">{{ preview }}</span>
             </span>
-            <span v-if="statusLabel" class="shrink-0 max-w-[40%] truncate text-lx-fs-sm text-amber-600 dark:text-amber-400"
+            <span v-if="statusLabel" class="shrink-0 max-w-[40%] truncate text-lx-fs-sm text-lx-warning dark:text-lx-warning"
               data-testid="process-segment-status">{{ statusLabel }}</span>
           </span>
           <span v-if="awaitModel" class="lx-process-waiting min-w-0 truncate font-medium" data-testid="process-segment-await"
@@ -118,7 +117,7 @@ const isRunningTurn = computed(() => props.turn
              否则鼠标停在过程区里就等于被锁死（得先把指针挪出去才能继续读下文）。
              程序贴底只写 scrollTop，不产生用户手势，不会顺带把外层拽走，所以这里不需要靠
              contain 来防串。 -->
-        <div class="max-h-[min(480px,70dvh)] overflow-y-auto pl-3 pr-2 border-l border-zinc-200 dark:border-white/10"
+        <div class="max-h-[min(480px,70dvh)] overflow-y-auto pl-3 pr-2 border-l border-lx-border dark:border-lx-border-subtle"
           ref="detailsBox" data-testid="process-segment-details" tabindex="0" :aria-label="t('chat.message.process')"
           @scroll.self="streamScroll.handleScroll('details', $event)">
           <ProcessDetails :items="segment.detailItems" :is-dark="isDark" :session-id="sessionId"

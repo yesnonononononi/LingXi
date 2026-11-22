@@ -57,33 +57,22 @@ export interface ChatInputModelSelectorSlotProps {
   readonly onOpenModelEditor: () => void;
 }
 
-/** 发送/停止按钮的 5 色（对应 928–965 的 slingColors 计算结果）。 */
-export interface ChatInputSendButtonColors {
-  readonly padColor: string;
-  /**
-   * 可不传。有值 = 按钮改为**描边态**（背景不填充，只描该色圆环），`padColor` 应同时传 `transparent`。
-   * 停止态用它做「透明底 + 红色描边」，发送态不传。
-   */
-  readonly borderColor?: string;
-  readonly iconColor: string;
-  readonly accentColor: string;
-  readonly wellColor: string;
-  readonly bandColor: string;
-}
-
 /**
  * 发送/停止按钮插槽（对应 1657–1683 的 SlingButton 整体）。
  *
  * <p>发送与停止是**同一个按钮的二态**：组件内 `onSendClick`（966）按 `isSending` 分流
  * `emit('stopGeneration')` / `handleSend()`。因此这里只暴露**一个** `onSend`，
  * 消费者不可能把「发送」与「停止」各接一次而双触发。</p>
+ *
+ * <p>配色不在这里透出：原 `colors`（5 个 hex 色）是写死色阶，主题包覆盖不到，
+ * 且内置实现的按钮早已改成直接吃 `--lx-*` 令牌。自定义实现按 `isSending` / `armed`
+ * 自己选令牌类即可，契约里不再有第二套色板。</p>
  */
 export interface ChatInputSendButtonSlotProps {
   readonly isSending: boolean;
   /** `!!isSending || canSend`（926）：false 时应禁用按钮。 */
   readonly armed: boolean;
   readonly isDark: boolean;
-  readonly colors: ChatInputSendButtonColors;
   /** 唯一发送/停止入口。 */
   readonly onSend: () => void;
 }

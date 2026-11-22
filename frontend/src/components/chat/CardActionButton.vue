@@ -32,33 +32,33 @@ const classes = computed(() => {
   const base = 'inline-flex items-center justify-center gap-1.5 rounded-xl text-xs font-medium px-4 py-1.5 transition cursor-pointer select-none'
     + ' focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1'
     + ' disabled:opacity-50 disabled:cursor-not-allowed';
-  const ring = 'focus-visible:ring-zinc-400/50';
+  const ring = 'focus-visible:ring-lx-border/50';
 
   if (props.variant === 'outline') {
     const outline = {
       emerald: props.isDark
-        ? 'border border-white/15 text-zinc-200 hover:bg-white/10 hover:border-white/30'
-        : 'border border-zinc-200 text-zinc-700 hover:bg-zinc-50 hover:border-zinc-300',
+        ? 'border border-lx-border-subtle text-lx-faint hover:bg-lx-surface-hover hover:border-lx-border-subtle'
+        : 'border border-lx-border text-lx-faint hover:bg-lx-canvas-subtle hover:border-lx-border-strong',
       blue: props.isDark
-        ? 'border border-white/15 text-zinc-200 hover:bg-white/10 hover:border-white/30'
-        : 'border border-zinc-200 text-zinc-700 hover:bg-zinc-50 hover:border-zinc-300',
+        ? 'border border-lx-border-subtle text-lx-faint hover:bg-lx-surface-hover hover:border-lx-border-subtle'
+        : 'border border-lx-border text-lx-faint hover:bg-lx-canvas-subtle hover:border-lx-border-strong',
       danger: props.isDark
-        ? 'border border-white/12 text-zinc-300 hover:border-red-900/60 hover:bg-red-950/30 hover:text-red-400'
-        : 'border border-zinc-200 text-zinc-600 hover:border-red-200 hover:bg-red-50/70 hover:text-red-600',
+        ? 'border border-lx-border-subtle text-lx-faint hover:border-lx-danger/60 hover:bg-lx-danger/30 hover:text-lx-danger-hover'
+        : 'border border-lx-border text-lx-faint hover:border-lx-danger-soft hover:bg-lx-danger-soft/70 hover:text-lx-danger-hover',
       neutral: props.isDark
-        ? 'border border-white/15 text-zinc-300 hover:bg-white/[0.08] hover:border-white/25'
-        : 'border border-zinc-200 text-zinc-700 hover:bg-zinc-50 hover:border-zinc-300'
+        ? 'border border-lx-border-subtle text-lx-faint hover:bg-lx-surface-hover hover:border-lx-border-subtle'
+        : 'border border-lx-border text-lx-faint hover:bg-lx-canvas-subtle hover:border-lx-border-strong'
     }[props.tone];
     return [base, outline, ring];
   }
 
   const monochromeSolid = props.isDark
-    ? 'bg-white hover:bg-zinc-200 text-zinc-950 shadow-xs'
-    : 'bg-zinc-900 hover:bg-zinc-800 text-white shadow-xs';
+    ? 'bg-lx-surface hover:bg-lx-surface-active text-lx-primary shadow-xs'
+    : 'bg-lx-surface hover:bg-lx-surface-elevated text-lx-primary shadow-xs';
   const solid = {
     emerald: monochromeSolid,
     blue: monochromeSolid,
-    danger: 'bg-red-600 hover:bg-red-500 text-white shadow-xs',
+    danger: 'bg-lx-danger hover:bg-lx-danger-hover text-lx-on-accent shadow-xs',
     neutral: monochromeSolid
   }[props.tone];
   return [base, solid, ring];

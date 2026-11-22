@@ -222,7 +222,7 @@ defineExpose({
     :style="{ width: `${panelWidth}px` }"
     :class="[
       'relative shrink-0 border-l flex flex-col h-full z-20 backdrop-blur-md select-none',
-      isDark ? 'bg-[#09090b]/95 border-white/[0.06] text-zinc-200' : 'bg-zinc-50/90 border-zinc-200 text-zinc-800'
+      isDark ? 'bg-lx-panel-surface-strong/95 border-lx-border-subtle text-lx-faint' : 'bg-lx-canvas-subtle/90 border-lx-border text-lx-primary-soft'
     ]"
   >
     <!-- 左边缘拖拽分割条 (Resize Handle) -->
@@ -237,15 +237,15 @@ defineExpose({
         class="w-[2px] h-full transition-colors duration-150"
         :class="[
           isDragging
-            ? 'bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.6)]'
-            : (isDark ? 'group-hover:bg-blue-400/80 bg-transparent' : 'group-hover:bg-blue-500/80 bg-transparent')
+            ? 'bg-lx-accent shadow-lx-glow-accent'
+            : (isDark ? 'group-hover:bg-lx-accent-hover/80 bg-transparent' : 'group-hover:bg-lx-accent-hover/80 bg-transparent')
         ]"
       />
     </div>
     <!-- 2.1 当选中子会话时：展示该子代理的专属任务卡片与消息流 (图二/图三右侧排版) -->
     <div v-if="activeItem" class="flex flex-col h-full overflow-hidden">
       <!-- 顶部：标题与收束按钮 (去掉头像，名字为纯agentName无后缀，仅保留右侧向右按钮) -->
-      <div :class="['px-4 py-3 border-b flex items-center justify-between shrink-0', isDark ? 'border-white/[0.06] bg-[#0d0e12]/80' : 'border-zinc-200/80 bg-white/80']">
+      <div :class="['px-4 py-3 border-b flex items-center justify-between shrink-0', isDark ? 'border-lx-border-subtle bg-lx-panel-surface-strong/80' : 'border-lx-border/80 bg-lx-surface-hover']">
         <div class="flex flex-1 items-center gap-2.5 min-w-0">
           <div class="min-w-0 flex-1">
             <div class="flex min-w-0 items-center gap-1.5" data-testid="sub-session-heading">
@@ -260,7 +260,7 @@ defineExpose({
           <!-- 返回成员列表：清空选中子会话，面板回到成员概览（此前只能收起整个面板，回不去列表） -->
           <button
             @click="emit('selectOption', null)"
-            :class="['p-1.5 rounded-lg border transition cursor-pointer text-zinc-400 hover:text-blue-500', isDark ? 'border-white/[0.08] hover:bg-white/[0.06]' : 'border-zinc-200 hover:bg-blue-50']"
+            :class="['p-1.5 rounded-lg border transition cursor-pointer text-lx-faint hover:text-lx-accent-hover', isDark ? 'border-lx-border-subtle hover:bg-lx-surface-hover' : 'border-lx-border hover:bg-lx-accent-soft']"
             :title="t('chat.subAgent.backToList')"
           >
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -270,7 +270,7 @@ defineExpose({
                     <!-- 收起整个侧边面板按钮 -->
           <button
             @click="emit('toggleOpen')"
-            :class="['p-1.5 rounded-lg border transition cursor-pointer text-zinc-400 hover:text-zinc-200', isDark ? 'border-white/[0.08] hover:bg-white/[0.06]' : 'border-zinc-200 hover:bg-zinc-100']"
+            :class="['p-1.5 rounded-lg border transition cursor-pointer text-lx-muted hover:text-lx-accent', isDark ? 'border-lx-border-subtle hover:bg-lx-surface-hover' : 'border-lx-border hover:bg-lx-surface-sunken']"
             :title="t('chat.subAgent.collapsePanel')"
           >
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -281,9 +281,9 @@ defineExpose({
       </div>
 
       <!-- 状态与用量指标栏 -->
-      <div :class="['px-4 py-2 border-b text-lx-fs-sm flex items-center justify-between gap-2 select-none shrink-0', isDark ? 'border-white/[0.06] bg-[#09090b]/60 text-zinc-400' : 'border-zinc-100 bg-zinc-50/60 text-zinc-500']">
+      <div :class="['px-4 py-2 border-b text-lx-fs-sm flex items-center justify-between gap-2 select-none shrink-0', isDark ? 'border-lx-border-subtle bg-lx-panel-surface-strong/60 text-lx-faint' : 'border-lx-border-faint bg-lx-canvas-subtle/60 text-lx-muted']">
         <span class="flex items-center gap-1.5">
-          <span class="w-1.5 h-1.5 rounded-full" :class="activeItem.status === 'running' ? 'bg-amber-400 animate-ping' : activeItem.status === 'completed' ? 'bg-emerald-500' : 'bg-zinc-400'"></span>
+          <span class="w-1.5 h-1.5 rounded-full" :class="activeItem.status === 'running' ? 'bg-lx-warning animate-ping' : activeItem.status === 'completed' ? 'bg-lx-success' : 'bg-lx-surface-active'"></span>
           <span>{{ statusLabel(activeItem.status) }}</span>
         </span>
       </div>
@@ -327,9 +327,9 @@ defineExpose({
     <!-- 2.2 未选中具体子会话时：展示全部成员 Options 概览列表 -->
     <div v-else class="flex flex-col h-full overflow-hidden">
       <!-- 面板顶栏：协作状态与折叠操作 -->
-      <div :class="['px-4 py-3 border-b flex items-center justify-between shrink-0', isDark ? 'border-white/[0.06] bg-[#0d0e12]/80' : 'border-zinc-200/80 bg-white/80']">
+      <div :class="['px-4 py-3 border-b flex items-center justify-between shrink-0', isDark ? 'border-lx-border-subtle bg-lx-panel-surface-strong/80' : 'border-lx-border/80 bg-lx-surface-hover']">
         <div class="flex items-center gap-2.5 min-w-0">
-          <div class="w-7 h-7 rounded-xl bg-gradient-to-tr from-blue-500 to-indigo-600 flex items-center justify-center text-white shadow-xs shrink-0">
+          <div class="w-7 h-7 rounded-xl bg-gradient-to-tr from-lx-accent to-lx-accent flex items-center justify-center text-lx-primary shadow-xs shrink-0">
             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
             </svg>
@@ -337,7 +337,7 @@ defineExpose({
           <div class="min-w-0">
             <div class="flex items-center gap-1.5">
               <h3 class="text-xs font-semibold truncate">{{ t('chat.subAgent.members') }}</h3>
-              <span :class="['px-1.5 py-0.2 rounded-full text-lx-fs-xs font-mono font-medium', isDark ? 'bg-blue-500/20 text-blue-400' : 'bg-blue-100 text-blue-700']">
+              <span :class="['px-1.5 py-0.2 rounded-full text-lx-fs-xs font-mono font-medium', isDark ? 'bg-lx-accent/20 text-lx-accent' : 'bg-lx-accent-soft text-lx-accent']">
                 {{ items.length }}
               </span>
             </div>
@@ -348,7 +348,7 @@ defineExpose({
                 <!-- 折叠面板按钮 -->
         <button
           @click="emit('toggleOpen')"
-          :class="['p-1.5 rounded-lg border transition cursor-pointer text-zinc-400 hover:text-zinc-200', isDark ? 'border-white/[0.08] hover:bg-white/[0.06]' : 'border-zinc-200 hover:bg-zinc-100']"
+          :class="['p-1.5 rounded-lg border transition cursor-pointer text-lx-muted hover:text-lx-secondary', isDark ? 'border-lx-border-subtle hover:bg-lx-surface-hover' : 'border-lx-border hover:bg-lx-surface-sunken']"
           :title="t('chat.subAgent.collapsePanel')"
         >
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -367,18 +367,18 @@ defineExpose({
           :class="[
             'p-3 rounded-2xl border transition-all cursor-pointer select-none space-y-2',
             String(activeSubId) === String(it.id)
-              ? (isDark ? 'border-blue-500 bg-blue-600/15 ring-1 ring-blue-500/40 shadow-sm' : 'border-blue-400 bg-blue-50/70 ring-1 ring-blue-300 shadow-sm')
-              : (isDark ? 'border-white/[0.06] bg-zinc-900/60 hover:border-white/[0.12] hover:bg-zinc-800/80' : 'border-zinc-200 bg-white hover:border-blue-300 hover:bg-blue-50/30')
+              ? (isDark ? 'border-lx-accent bg-lx-accent/15 ring-1 ring-lx-accent/40 shadow-sm' : 'border-lx-accent bg-lx-accent-soft/70 ring-1 ring-lx-accent-soft shadow-sm')
+              : (isDark ? 'border-lx-border-subtle bg-lx-surface/60 hover:border-lx-border-subtle hover:bg-lx-surface-elevated/80' : 'border-lx-border bg-lx-surface hover:border-lx-accent-soft hover:bg-lx-accent-soft/30')
           ]"
         >
           <!-- 头部标签行：编号、名称、状态、Token -->
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2 min-w-0">
               <!-- 编号徽章 -->
-              <div class="w-6 h-6 rounded-lg bg-gradient-to-tr from-blue-600 to-cyan-500 flex items-center justify-center text-white text-lx-fs-sm font-bold shrink-0 shadow-2xs">
+              <div class="w-6 h-6 rounded-lg bg-gradient-to-tr from-lx-accent to-lx-info flex items-center justify-center text-lx-primary text-lx-fs-sm font-bold shrink-0 shadow-2xs">
                 #{{ idx + 1 }}
               </div>
-              <span class="font-semibold text-xs truncate" :class="String(activeSubId) === String(it.id) ? (isDark ? 'text-blue-300' : 'text-blue-800') : ''">
+              <span class="font-semibold text-xs truncate" :class="String(activeSubId) === String(it.id) ? (isDark ? 'text-lx-accent' : 'text-lx-accent') : ''">
                 {{ it.agentName }}
               </span>
             </div>
@@ -387,20 +387,20 @@ defineExpose({
             <span
               :class="[
                 'px-1.5 py-0.5 rounded-full text-lx-fs-xs font-medium flex items-center gap-1 shrink-0',
-                (it.status === 'idle' || it.status === 'unknown') ? (isDark ? 'bg-zinc-500/15 text-zinc-400 border border-zinc-500/30' : 'bg-zinc-50 text-zinc-500 border border-zinc-200') :
-                it.status === 'running' ? (isDark ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30' : 'bg-amber-50 text-amber-600 border border-amber-200') :
-                it.status === 'suspended' ? (isDark ? 'bg-blue-500/15 text-blue-400 border border-blue-500/30' : 'bg-blue-50 text-blue-600 border border-blue-200') :
-                (it.status === 'failed' || it.status === 'cancelled') ? (isDark ? 'bg-red-500/15 text-red-400 border border-red-500/30' : 'bg-red-50 text-red-600 border border-red-200') :
-                (isDark ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30' : 'bg-emerald-50 text-emerald-600 border border-emerald-200')
+                (it.status === 'idle' || it.status === 'unknown') ? (isDark ? 'bg-lx-surface-active/15 text-lx-muted border border-lx-border-strong/30' : 'bg-lx-canvas-subtle text-lx-faint border border-lx-border') :
+                it.status === 'running' ? (isDark ? 'bg-lx-warning/15 text-lx-warning border border-lx-warning/30' : 'bg-lx-warning-soft text-lx-warning border border-lx-warning-soft') :
+                it.status === 'suspended' ? (isDark ? 'bg-lx-accent/15 text-lx-accent border border-lx-accent/30' : 'bg-lx-accent-soft text-lx-accent border border-lx-accent-soft') :
+                (it.status === 'failed' || it.status === 'cancelled') ? (isDark ? 'bg-lx-danger/15 text-lx-danger border border-lx-danger/30' : 'bg-lx-danger-soft text-lx-danger border border-lx-danger-soft') :
+                (isDark ? 'bg-lx-success/15 text-lx-success border border-lx-success/30' : 'bg-lx-success-soft text-lx-success border border-lx-success-soft')
               ]"
             >
               <span
                 :class="[
                   'w-1.5 h-1.5 rounded-full',
-                  (it.status === 'idle' || it.status === 'unknown') ? 'bg-zinc-400' :
-                  it.status === 'running' ? 'bg-amber-400 animate-ping' :
-                  it.status === 'suspended' ? 'bg-blue-400' :
-                  (it.status === 'failed' || it.status === 'cancelled') ? 'bg-red-500' : 'bg-emerald-500'
+                  (it.status === 'idle' || it.status === 'unknown') ? 'bg-lx-surface-active' :
+                  it.status === 'running' ? 'bg-lx-warning animate-ping' :
+                  it.status === 'suspended' ? 'bg-lx-accent' :
+                  (it.status === 'failed' || it.status === 'cancelled') ? 'bg-lx-danger' : 'bg-lx-success'
                 ]"
               ></span>
               <span>{{ statusLabel(it.status) }}</span>
@@ -410,11 +410,11 @@ defineExpose({
           <!-- 任务目标标签 (指派任务) -->
           <div
             @click.stop="toggleTaskExpand(it.id)"
-            :class="['p-2 rounded-xl text-xs space-y-1 cursor-pointer', isDark ? 'bg-[#0d121a]' : 'bg-zinc-50']"
+            :class="['p-2 rounded-xl text-xs space-y-1 cursor-pointer', isDark ? 'bg-lx-panel-surface' : 'bg-lx-canvas-subtle']"
             :title="t('chat.subAgent.expandTaskTip')"
           >
             <div class="flex items-center justify-between">
-              <span class="px-1.5 py-0.2 rounded text-lx-fs-xs font-medium bg-blue-500/15 text-blue-500">
+              <span class="px-1.5 py-0.2 rounded text-lx-fs-xs font-medium bg-lx-accent/15 text-lx-accent">
                                 {{ t('chat.subAgent.assignedTask') }}
               </span>
             </div>
@@ -428,7 +428,7 @@ defineExpose({
             <div class="flex items-center gap-1">
               <span
                 v-if="String(activeSubId) === String(it.id)"
-                class="text-lx-fs-sm font-medium text-blue-500 flex items-center gap-1"
+                class="text-lx-fs-sm font-medium text-lx-accent flex items-center gap-1"
               >
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" />
@@ -437,7 +437,7 @@ defineExpose({
               </span>
               <span
                 v-else
-                class="text-lx-fs-sm text-zinc-400 hover:text-blue-500 flex items-center gap-1"
+                class="text-lx-fs-sm text-lx-muted hover:text-lx-accent-hover flex items-center gap-1"
               >
                 <span>{{ t('chat.subAgent.expandTrajectory') }}</span>
                 <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -450,7 +450,7 @@ defineExpose({
             <button
               v-if="it.result"
               @click.stop="handleCopyResult(it.result, it.id)"
-              :class="['p-1 rounded-lg border text-zinc-400 hover:text-zinc-200 transition cursor-pointer', isDark ? 'border-[#29354d] hover:bg-[#1d273a]' : 'border-zinc-200 hover:bg-zinc-100']"
+              :class="['p-1 rounded-lg border text-lx-muted hover:text-lx-secondary transition cursor-pointer', isDark ? 'border-lx-panel-border hover:bg-lx-panel-hover' : 'border-lx-border hover:bg-lx-surface-sunken']"
               :title="copiedId === it.id ? t('chat.subAgent.copiedOutput') : t('chat.subAgent.copyOutput')"
             >
               <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">

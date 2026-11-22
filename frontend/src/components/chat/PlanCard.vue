@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import {computed, inject, ref} from 'vue';
 import type {PromptCardData} from '../../types/chat';
 import {PLAN_PREVIEW_KEY} from '../../types/previewPanel';
@@ -122,19 +122,19 @@ const decide = async (approved: boolean) => {
     :class="[
       CARD_SHELL_CLASS,
       'w-full cursor-pointer transition-colors',
-      isDark ? 'bg-[#161b26] border-zinc-800 hover:border-zinc-700' : 'bg-white border-zinc-200/90 hover:border-zinc-300'
+      isDark ? 'bg-lx-panel-surface border-lx-border-strong hover:border-lx-border-strong' : 'bg-lx-surface border-lx-border/90 hover:border-lx-border-strong'
     ]"
     @click="handleOpenPlan"
   >
     <div class="flex flex-col gap-2.5 p-4">
       <div class="flex flex-col gap-1 min-w-0">
-        <span class="text-sm font-semibold truncate" :class="isDark ? 'text-zinc-100' : 'text-zinc-900'">
+        <span class="text-sm font-semibold truncate" :class="isDark ? 'text-lx-primary-soft' : 'text-lx-faint'">
           {{ planTitle }}
         </span>
         <p
           v-if="planExcerpt"
           class="m-0 text-xs truncate"
-          :class="isDark ? 'text-zinc-400' : 'text-zinc-500'"
+          :class="isDark ? 'text-lx-muted' : 'text-lx-faint'"
         >
           {{ planExcerpt }}
         </p>
@@ -149,7 +149,7 @@ const decide = async (approved: boolean) => {
         type="button"
         data-testid="plan-execute-button"
         :disabled="isSubmitting"
-        class="self-start px-5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50"
+        class="self-start px-5 py-1.5 rounded-lg bg-lx-accent hover:bg-lx-accent-hover disabled:opacity-50 text-lx-on-accent text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lx-accent/50"
         @click.stop="decide(true)"
       >
         {{ t('chat.plan.executeAction') }}

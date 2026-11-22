@@ -2,7 +2,7 @@
  * 卡片视觉 token 的唯一定义处（状态色 / 图标 / 容器样式）。
  *
  * <p>为什么集中：三类卡片（PLAN / CHOICE / COMMAND）此前各写一套状态徽标与容器样式，
- * 导致 light 主题下出现 `text-emerald-500`/`text-amber-500` 这类低对比度（≈2.1–3.9:1，低于 WCAG AA 4.5:1）
+ * 导致 light 主题下出现 `text-lx-success`/`text-lx-warning` 这类低对比度（≈2.1–3.9:1，低于 WCAG AA 4.5:1）
  * 的写法，且内边距 / 圆角 / 阴影三处漂移。这里收成一套：light 用 `*-50 底 + *-700 字 + *-200/60 边框`，
  * dark 用 `*-950/30 底 + *-400 字`，与 COMMAND 卡已确立的正确写法对齐。</p>
  */
@@ -23,15 +23,15 @@ export function resolveCardTone(card: { pending?: boolean; outcome?: string }): 
 export function cardDotClass(tone: CardTone): string {
   switch (tone) {
     case 'approved':
-      return 'bg-emerald-500';
+      return 'bg-lx-success';
     case 'rejected':
-      return 'bg-red-500';
+      return 'bg-lx-danger';
     case 'pending':
       // 与 subItemStatusDotClass 的 running/suspended 同一套语义：等待决策 = 琥珀脉冲。
-      // 曾经这里用 bg-zinc-900 dark:bg-white，同屏出现两种「进行中」色点，用户读不出哪个还在等。
-      return 'bg-amber-400 lx-live-dot';
+      // 曾经这里用 bg-lx-surface，同屏出现两种「进行中」色点，用户读不出哪个还在等。
+      return 'bg-lx-warning lx-live-dot';
     default:
-      return 'bg-zinc-400';
+      return 'bg-lx-surface-active';
   }
 }
 
@@ -44,27 +44,27 @@ export function cardDotClass(tone: CardTone): string {
 export function cardToneClass(tone: CardTone, isDark?: boolean): string {
   const map: Record<CardTone, { light: string; dark: string }> = {
     approved: {
-      light: 'bg-emerald-50 text-emerald-700 border-emerald-200/60',
-      dark: 'bg-emerald-950/30 text-emerald-400 border-emerald-900/40'
+      light: 'bg-lx-success-soft text-lx-success border-lx-success-soft/60',
+      dark: 'bg-lx-success/30 text-lx-success border-lx-success/40'
     },
     rejected: {
-      light: 'bg-red-50 text-red-700 border-red-200/60',
-      dark: 'bg-red-950/30 text-red-400 border-red-900/40'
+      light: 'bg-lx-danger-soft text-lx-danger border-lx-danger-soft/60',
+      dark: 'bg-lx-danger/30 text-lx-danger border-lx-danger/40'
     },
     pending: {
-      light: 'bg-zinc-100 text-zinc-800 border-zinc-200/80',
-      dark: 'bg-white/10 text-zinc-200 border-white/15'
+      light: 'bg-lx-surface-sunken text-lx-faint border-lx-border/80',
+      dark: 'bg-lx-surface-hover text-lx-faint border-lx-border-subtle'
     },
     unknown: {
-      light: 'bg-zinc-50 text-zinc-600 border-zinc-200',
-      dark: 'bg-zinc-800/40 text-zinc-400 border-zinc-700/60'
+      light: 'bg-lx-canvas-subtle text-lx-faint border-lx-border',
+      dark: 'bg-lx-surface-elevated/40 text-lx-muted border-lx-border-strong/60'
     }
   };
   return `border ${isDark ? map[tone].dark : map[tone].light}`;
 }
 
 /** 错误提示文案色（统一，light 用 600 保证对比度）。 */
-export const CARD_ERROR_TEXT_CLASS = 'text-red-600 dark:text-red-400';
+export const CARD_ERROR_TEXT_CLASS = 'text-lx-danger dark:text-lx-danger';
 
 /** 卡片类型图标（单 path 的 stroke 图标），供已决摘要行等轻量场景使用。 */
 const CARD_KIND_ICON_PATH: Record<string, string> = {

@@ -181,31 +181,31 @@ const goBack = () => router.push('/models');
 
 const rootClass = computed(() => [
   'min-h-screen w-screen font-sans',
-  isDark.value ? 'bg-[#0b0f17] text-zinc-100' : 'bg-zinc-50 text-zinc-900',
+  isDark.value ? 'bg-lx-panel-surface-strong text-lx-faint' : 'bg-lx-canvas-subtle text-lx-primary',
 ]);
 const headerClass = computed(() => [
   'sticky top-0 z-20 h-14 px-4 flex items-center justify-between border-b backdrop-blur select-none',
-  isDark.value ? 'bg-[#0b0f17]/90 border-[#273043]' : 'bg-white/90 border-zinc-200',
+  isDark.value ? 'bg-lx-panel-surface-strong/90 border-lx-panel-border' : 'bg-lx-surface-hover border-lx-border',
 ]);
 const themeBtnClass = computed(() => [
   'p-2 rounded-xl border transition',
-  isDark.value ? 'bg-[#161b26] border-[#2d3a54] text-yellow-400 hover:bg-[#202738]' : 'bg-zinc-50 border-zinc-200 text-zinc-600 hover:bg-zinc-100',
+  isDark.value ? 'bg-lx-panel-surface border-lx-panel-border text-lx-warning hover:bg-lx-panel-hover' : 'bg-lx-canvas-subtle border-lx-border text-lx-tertiary hover:bg-lx-surface-sunken',
 ]);
-const mutedText = computed(() => (isDark.value ? 'mt-1 text-xs text-zinc-400' : 'mt-1 text-xs text-zinc-500'));
+const mutedText = computed(() => (isDark.value ? 'mt-1 text-xs text-lx-muted' : 'mt-1 text-xs text-lx-faint'));
 const btnClass = computed(() => [
   'px-3 py-1.5 rounded-lg text-xs border transition disabled:opacity-40 disabled:cursor-not-allowed',
-  isDark.value ? 'border-[#2d3a54] text-zinc-300 hover:bg-white/5' : 'border-zinc-300 text-zinc-600 hover:bg-black/5',
+  isDark.value ? 'border-lx-panel-border text-lx-faint hover:bg-lx-surface-hover' : 'border-lx-border-strong text-lx-tertiary hover:bg-lx-surface-hover',
 ]);
-const cardClass = computed(() => ['rounded-2xl border overflow-hidden', isDark.value ? 'border-[#273043] bg-[#0f1420]' : 'border-zinc-200 bg-white']);
-const dividerClass = computed(() => (isDark.value ? 'border-[#273043]' : 'border-zinc-200'));
-const labelClass = computed(() => (isDark.value ? 'text-xs text-zinc-400' : 'text-xs text-zinc-500'));
+const cardClass = computed(() => ['rounded-2xl border overflow-hidden', isDark.value ? 'border-lx-panel-border bg-lx-panel-surface-strong' : 'border-lx-border bg-lx-surface']);
+const dividerClass = computed(() => (isDark.value ? 'border-lx-panel-border' : 'border-lx-border'));
+const labelClass = computed(() => (isDark.value ? 'text-xs text-lx-muted' : 'text-xs text-lx-faint'));
 const inputClass = computed(() => [
   'w-full px-3 py-2 rounded-lg text-xs outline-none border transition',
-  isDark.value ? 'bg-[#161b26] border-[#2d3a54] text-zinc-100 placeholder-zinc-500 focus:border-blue-500/60' : 'bg-white border-zinc-200 text-zinc-800 placeholder-zinc-400 focus:border-blue-400',
+  isDark.value ? 'bg-lx-panel-surface border-lx-panel-border text-lx-faint text-lx-muted focus:border-lx-accent/60' : 'bg-lx-surface border-lx-border text-lx-primary-soft text-lx-faint focus:border-lx-accent',
 ]);
 const toastClass = computed(() => [
   'fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl text-xs shadow-lg',
-  toastType.value === 'success' ? 'bg-green-600 text-white' : 'bg-red-600 text-white',
+  toastType.value === 'success' ? 'bg-lx-success text-lx-on-accent' : 'bg-lx-danger text-lx-on-accent',
 ]);
 
 const isFetchingRemoteModels = ref(false);
@@ -314,14 +314,14 @@ onBeforeUnmount(() => {
             />
           </div>
           <div class='model-dropdown-container relative space-y-1.5' @click.stop>
-            <label :class='labelClass'>{{ t('model.nameLabel') }} <span class='text-red-400'>*</span></label>
+            <label :class='labelClass'>{{ t('model.nameLabel') }} <span class='text-lx-danger'>*</span></label>
             <div class='flex items-center gap-2'>
               <input v-model='form.modelName' :class='[inputClass, "flex-1 min-w-0"]' />
               <button
                 type='button'
                 :disabled='isFetchingRemoteModels'
                 @click='handleFetchRemoteModels'
-                class='px-3 py-2 rounded-lg text-xs font-medium shrink-0 flex items-center gap-1.5 transition border cursor-pointer select-none bg-blue-600/10 border-blue-500/30 text-blue-500 hover:bg-blue-600/20 disabled:opacity-50 disabled:cursor-not-allowed'
+                class='px-3 py-2 rounded-lg text-xs font-medium shrink-0 flex items-center gap-1.5 transition border cursor-pointer select-none bg-lx-accent/10 border-lx-accent/30 text-lx-accent hover:bg-lx-accent-hover/20 disabled:opacity-50 disabled:cursor-not-allowed'
               >
                 <svg v-if='isFetchingRemoteModels' class='w-3.5 h-3.5 animate-spin' fill='none' viewBox='0 0 24 24'>
                   <circle class='opacity-25' cx='12' cy='12' r='10' stroke='currentColor' stroke-width='4'></circle>
@@ -331,7 +331,7 @@ onBeforeUnmount(() => {
                   <path stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15' />
                 </svg>
                 <span>{{ isFetchingRemoteModels ? t('model.fetchingModels') : t('model.fetchModels') }}</span>
-                <svg class='w-3 h-3 text-zinc-400' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
+                <svg class='w-3 h-3 text-lx-muted' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
                   <path stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7' />
                 </svg>
               </button>
@@ -340,7 +340,7 @@ onBeforeUnmount(() => {
             <!-- 下拉列表 -->
             <div
               v-if='isRemoteModelDropdownOpen'
-              :class="['absolute left-0 right-0 mt-1 max-h-60 overflow-hidden rounded-xl border shadow-xl py-1 z-30 flex flex-col text-xs', isDark ? 'bg-[#161b26] border-[#2d3a54]' : 'bg-white border-zinc-200']"
+              :class="['absolute left-0 right-0 mt-1 max-h-60 overflow-hidden rounded-xl border shadow-xl py-1 z-30 flex flex-col text-xs', isDark ? 'bg-lx-panel-surface border-lx-panel-border' : 'bg-lx-surface border-lx-border']"
             >
               <div v-if='remoteModelList.length > 5' class='p-2 border-b' :class='dividerClass'>
                 <input
@@ -350,14 +350,14 @@ onBeforeUnmount(() => {
                   @click.stop
                 />
               </div>
-              <div v-if='isFetchingRemoteModels' class='py-4 text-center text-zinc-400 flex items-center justify-center gap-2'>
-                <svg class='w-3.5 h-3.5 animate-spin text-blue-500' fill='none' viewBox='0 0 24 24'>
+              <div v-if='isFetchingRemoteModels' class='py-4 text-center text-lx-muted flex items-center justify-center gap-2'>
+                <svg class='w-3.5 h-3.5 animate-spin text-lx-accent' fill='none' viewBox='0 0 24 24'>
                   <circle class='opacity-25' cx='12' cy='12' r='10' stroke='currentColor' stroke-width='4'></circle>
                   <path class='opacity-75' fill='currentColor' d='M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z'></path>
                 </svg>
                 <span>{{ t('model.requestingModels') }}</span>
               </div>
-              <div v-else-if='fetchRemoteModelError' class='p-3 text-red-400 break-all space-y-1'>
+              <div v-else-if='fetchRemoteModelError' class='p-3 text-lx-danger break-all space-y-1'>
                 <div class='font-medium flex items-center gap-1.5'>
                   <svg class='w-3.5 h-3.5 shrink-0' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
                     <path stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z' />
@@ -366,7 +366,7 @@ onBeforeUnmount(() => {
                 </div>
                 <div class='text-lx-fs-sm opacity-90'>{{ fetchRemoteModelError }}</div>
               </div>
-              <div v-else-if='filteredRemoteModels.length === 0' class='py-4 text-center text-zinc-400'>
+              <div v-else-if='filteredRemoteModels.length === 0' class='py-4 text-center text-lx-muted'>
                 {{ remoteModelSearch ? t('model.noMatchedModels') : t('model.noRemoteModels') }}
               </div>
               <div v-else class='overflow-y-auto max-h-48 scrollbar-thin py-0.5'>
@@ -376,17 +376,17 @@ onBeforeUnmount(() => {
                   @click='handleSelectRemoteModel(item.id)'
                   :class="[
                     'px-3 py-1.5 cursor-pointer flex items-center justify-between transition',
-                    isDark ? 'hover:bg-white/10' : 'hover:bg-zinc-100',
-                    form.modelName === item.id ? 'text-blue-500 font-medium bg-blue-500/10' : ''
+                    isDark ? 'hover:bg-lx-surface-hover' : 'hover:bg-lx-surface-sunken',
+                    form.modelName === item.id ? 'text-lx-accent font-medium bg-lx-accent/10' : ''
                   ]"
                 >
                   <div class='min-w-0 pr-2'>
                     <div class='font-mono text-xs truncate'>{{ item.id }}</div>
-                    <div v-if='item.owned_by' class='text-lx-fs-xs text-zinc-400 truncate'>
+                    <div v-if='item.owned_by' class='text-lx-fs-xs text-lx-muted truncate'>
                       {{ t('model.organization', { owner: item.owned_by }) }}
                     </div>
                   </div>
-                  <svg v-if='form.modelName === item.id' class='w-3.5 h-3.5 text-blue-500 shrink-0 ml-2' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
+                  <svg v-if='form.modelName === item.id' class='w-3.5 h-3.5 text-lx-accent shrink-0 ml-2' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
                     <path stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M5 13l4 4L19 7' />
                   </svg>
                 </div>
@@ -394,19 +394,19 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <div class='space-y-1.5'>
-            <label :class='labelClass'>Base URL <span class='text-red-400'>*</span></label>
+            <label :class='labelClass'>Base URL <span class='text-lx-danger'>*</span></label>
             <input v-model='form.baseUrl' :class='inputClass' :placeholder='t("model.baseUrlPlaceholder")' />
           </div>
           <div class='space-y-1.5'>
             <div class='flex items-center justify-between gap-2'>
-              <label :class='labelClass'>API Key <span v-if='!isEdit && !form.useProvider' class='text-red-400'>*</span></label>
+              <label :class='labelClass'>API Key <span v-if='!isEdit && !form.useProvider' class='text-lx-danger'>*</span></label>
               <span
                 v-if='isEdit && credentialConfigured'
-                                class='inline-flex items-center px-2 py-0.5 rounded-full bg-green-500/10 text-green-500 text-lx-fs-sm font-medium'
+                                class='inline-flex items-center px-2 py-0.5 rounded-full bg-lx-success/10 text-lx-success text-lx-fs-sm font-medium'
               >{{ t('model.keyConfigured') }}</span>
               <span
                 v-else-if='isEdit'
-                class='inline-flex items-center px-2 py-0.5 rounded-full bg-zinc-500/10 text-zinc-400 text-lx-fs-sm'
+                class='inline-flex items-center px-2 py-0.5 rounded-full bg-lx-surface-active/10 text-lx-muted text-lx-fs-sm'
               >{{ t('model.notConfigured') }}</span>
             </div>
             <label class='flex items-start gap-2 text-xs'>
@@ -429,16 +429,16 @@ onBeforeUnmount(() => {
               type='button'
               :disabled='clearing'
               @click='clearKey'
-              class='text-lx-fs-sm text-red-400 hover:text-red-500 transition cursor-pointer disabled:opacity-50'
+              class='text-lx-fs-sm text-lx-danger hover:text-lx-danger-hover transition cursor-pointer disabled:opacity-50'
             >{{ clearing ? t('model.clearing') : t('model.clearKey') }}</button>
           </div>
 
           <ModelAdvancedOptions v-model:vision="form.vision" v-model:provider="form.provider" :is-dark="isDark" />
-          <p v-if='formError' class='text-lx-fs-sm text-red-400'>{{ formError }}</p>
+          <p v-if='formError' class='text-lx-fs-sm text-lx-danger'>{{ formError }}</p>
 
                     <div class='flex justify-end gap-2 pt-2'>
             <button @click='goBack' :class='btnClass'>{{ t('common.cancel') }}</button>
-            <button :disabled='submitting' @click='submit' class='px-4 py-2 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white transition disabled:opacity-50'>{{ submitting ? t('model.submitting') : (isEdit ? t('model.saveChanges') : t('model.confirmAdd')) }}</button>
+            <button :disabled='submitting' @click='submit' class='px-4 py-2 rounded-lg text-xs font-semibold bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent transition disabled:opacity-50'>{{ submitting ? t('model.submitting') : (isEdit ? t('model.saveChanges') : t('model.confirmAdd')) }}</button>
           </div>
         </div>
       </div>

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 主题令牌元数据：令牌名 → 元信息（分组、是否允许用户主题包覆盖）。
  *
  * <p>与 {@link file://./tokens.css} 必须**键集合完全一致**（双向差集为空），
@@ -44,6 +44,8 @@ export const THEME_TOKEN_META: readonly ThemeTokenMeta[] = Object.freeze([
   def('overlay', 'surface', true, '遮罩层'),
   def('user-bubble-bg', 'surface', true, '用户提问气泡底色（我发出的那条消息的承载面）'),
   def('user-bubble-ink', 'text', true, '用户提问气泡正文色（与 user-bubble-bg 成对使用）'),
+  def('delegate-surface', 'surface', true, '委托任务块底色（子会话回执，带绿相以区别于普通正文）'),
+  def('delegate-ink', 'text', true, '委托任务块正文色（与 delegate-surface 成对使用）'),
   def('surface-sidebar', 'surface', true, '侧栏表面（带 alpha，让主页背景层透过来；配背景虚化使用）'),
   def('field-bg', 'surface', true, '表单控件（输入框/文本域/下拉）底色'),
   def('field-placeholder', 'text', true, '表单控件占位符文字色'),
@@ -60,6 +62,10 @@ export const THEME_TOKEN_META: readonly ThemeTokenMeta[] = Object.freeze([
   def('text-on-accent', 'text', true, '强调色之上的文字'),
 
   // 边框
+  def('panel-surface', 'surface', true, '深面板底（侧栏面板/浮层卡片；暗色带蓝调，亮色退回常规白）'),
+  def('panel-surface-strong', 'surface', true, '深面板更黑档（子会话侧栏整块底）'),
+  def('panel-border', 'border', true, '深面板描边'),
+  def('panel-hover', 'surface', true, '深面板悬停叠加层'),
   def('border-subtle', 'border', true, '最弱分隔线'),
   def('border-faint', 'border', true, '最淡边框（分隔/描边下限）'),
   def('border-default', 'border', true, '常规边框'),
@@ -75,21 +81,33 @@ export const THEME_TOKEN_META: readonly ThemeTokenMeta[] = Object.freeze([
 
   // 状态
   def('info', 'status', true, '信息态'),
+  def('info-hover', 'status', true, '信息态悬停'),
   def('info-soft', 'status', true, '信息态柔和底'),
   def('success', 'status', true, '成功态'),
+  def('success-hover', 'status', true, '成功态悬停'),
   def('success-soft', 'status', true, '成功态柔和底'),
   def('warning', 'status', true, '警告态'),
+  def('warning-hover', 'status', true, '警告态悬停'),
   def('warning-soft', 'status', true, '警告态柔和底'),
   def('danger', 'status', true, '危险态'),
+  def('danger-hover', 'status', true, '危险态悬停'),
   def('danger-soft', 'status', true, '危险态柔和底'),
   def('danger-border', 'status', true, '危险态边框'),
 
   // 代码 / Markdown
   def('code-bg', 'code', true, '代码块底'),
+  def('code-block-bg', 'code', true, '代码块外框底（亮色主题下仍为深底，与语法高亮配色配套）'),
+  def('code-block-border', 'code', true, '代码块外框描边'),
+  def('code-toolbar-bg', 'code', true, '代码块工具栏底'),
+  def('code-toolbar-ink', 'code', true, '代码块工具栏文字'),
+  def('code-toolbar-hover-bg', 'code', true, '代码块工具栏按钮悬停底'),
+  def('code-lang-ink', 'code', true, '代码块语言徽标文字'),
   def('code-text', 'code', true, '代码块文字'),
   def('inline-code-bg', 'code', true, '行内代码底'),
   def('diff-add-bg', 'code', true, 'diff 新增行底'),
   def('diff-del-bg', 'code', true, 'diff 删除行底'),
+  def('diff-add-ink', 'code', true, 'diff +N 文字色（亮色需更深绿才在白底够对比）'),
+  def('diff-del-ink', 'code', true, 'diff -N 文字色（同上）'),
 
   // 活动热力图（颜色类，开放覆盖：换肤时整体替换色相即可）
   def('heat-empty', 'heatmap', true, '热力图无活动格底色'),

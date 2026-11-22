@@ -35,28 +35,28 @@ watch(() => props.entries.map(entry => entry.id), (ids, previous) => {
       <section
         class="w-full rounded-2xl border text-sm backdrop-blur-md transition-colors duration-200"
         :class="isDark
-          ? 'border-white/12 bg-zinc-950/95 text-zinc-100 shadow-[0_14px_40px_-12px_rgba(0,0,0,0.75)]'
-          : 'border-zinc-200/90 bg-white/95 text-zinc-900 shadow-[0_8px_30px_-10px_rgba(0,0,0,0.08),0_1px_2px_rgba(0,0,0,0.04)]'"
+          ? 'border-lx-border-subtle bg-lx-canvas/95 text-lx-faint shadow-lx-3'
+          : 'border-lx-border/90 bg-lx-surface-hover text-lx-primary shadow-lx-2'"
         :aria-label="t('chat.cards.title')"
       >
         <div
           class="flex items-center justify-between gap-2 px-4 py-2"
-          :class="expanded ? (isDark ? 'border-b border-white/10' : 'border-b border-zinc-100') : ''"
+          :class="expanded ? (isDark ? 'border-b border-lx-border-subtle' : 'border-b border-lx-border-faint') : ''"
         >
           <button
             type="button"
             :aria-expanded="expanded"
             :aria-controls="contentId"
             class="flex min-w-0 flex-1 items-center gap-2 text-left text-xs transition cursor-pointer"
-            :class="isDark ? 'text-zinc-300 hover:text-white' : 'text-zinc-600 hover:text-zinc-950'"
+            :class="isDark ? 'text-lx-faint hover:text-lx-primary' : 'text-lx-tertiary hover:text-lx-primary'"
             data-testid="pending-interaction-dock-toggle"
             @click="expanded = !expanded"
           >
-            <span class="h-1.5 w-1.5 shrink-0 rounded-full lx-live-dot" :class="isDark ? 'bg-white' : 'bg-zinc-900'" aria-hidden="true" />
-            <span class="font-medium" :class="isDark ? 'text-zinc-100' : 'text-zinc-900'">{{ t('chat.cards.title') }}</span>
+            <span class="h-1.5 w-1.5 shrink-0 rounded-full lx-live-dot" :class="isDark ? 'bg-lx-surface' : 'bg-lx-surface'" aria-hidden="true" />
+            <span class="font-medium" :class="isDark ? 'text-lx-primary-soft' : 'text-lx-faint'">{{ t('chat.cards.title') }}</span>
             <span
               class="rounded-full px-2 py-0.5 text-lx-fs-sm font-medium tabular-nums"
-              :class="isDark ? 'bg-white/10 text-zinc-200' : 'bg-zinc-100 text-zinc-700'"
+              :class="isDark ? 'bg-lx-surface-hover text-lx-faint' : 'bg-lx-surface-sunken text-lx-secondary'"
               role="status"
               data-testid="pending-interaction-dock-count"
             >
@@ -80,7 +80,7 @@ watch(() => props.entries.map(entry => entry.id), (ids, previous) => {
           v-show="expanded"
           :id="contentId"
           class="max-h-[min(68vh,40rem)] divide-y overflow-y-auto overscroll-contain px-4 py-2.5 scrollbar-thin"
-          :class="isDark ? 'divide-white/10' : 'divide-zinc-100'"
+          :class="isDark ? 'divide-lx-border-subtle' : 'divide-lx-border-faint'"
           data-testid="pending-interaction-dock-content"
         >
           <InteractionCardGroup

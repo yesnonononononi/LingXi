@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 工具行纯函数单测（不编译 SFC）。
  *
  * <p>覆盖 `ProcessDetails.vue` 拆出的全部展示判定：头部元信息、diff 统计、状态灯、
@@ -54,12 +54,12 @@ test('resolveToolRowDiff：写入工具解析出增删行，读文件工具不�
 });
 
 test('toolStatusDotClass：pending/unknown 不得显示成成功或失败，进行中走琥珀脉冲', () => {
-  assert.equal(toolStatusDotClass('calling'), 'bg-amber-400 lx-live-dot');
-  assert.equal(toolStatusDotClass('pending'), 'bg-amber-400 lx-live-dot');
-  assert.equal(toolStatusDotClass('failed'), 'bg-red-500');
-  assert.equal(toolStatusDotClass('unknown'), 'bg-zinc-400');
-  assert.equal(toolStatusDotClass('success'), 'bg-emerald-500');
-  assert.equal(toolStatusDotClass(undefined), 'bg-emerald-500');
+  assert.equal(toolStatusDotClass('calling'), 'bg-lx-warning lx-live-dot');
+  assert.equal(toolStatusDotClass('pending'), 'bg-lx-warning lx-live-dot');
+  assert.equal(toolStatusDotClass('failed'), 'bg-lx-danger');
+  assert.equal(toolStatusDotClass('unknown'), 'bg-lx-surface-active');
+  assert.equal(toolStatusDotClass('success'), 'bg-lx-success');
+  assert.equal(toolStatusDotClass(undefined), 'bg-lx-success');
 });
 
 test('isToolInProgress：只有 calling / pending 算进行中', () => {
@@ -80,9 +80,9 @@ test('toolRowHeaderClass：不可展开的行没有「可点」的视觉暗示',
   // dark 基底不含 text-glow-*：光晕会继承进 truncate 子元素并被裁成矩形灰盒，
   // 契约由 tests/processRowGlowClipping.test.cjs 守卫。
   assert.deepEqual(toolRowHeaderClass(tool(AgentToolName.ReadFile), true),
-    ['text-zinc-200', 'cursor-default']);
+    ['text-lx-secondary', 'cursor-default']);
   assert.deepEqual(toolRowHeaderClass(tool(AgentToolName.EditFile), false),
-    ['text-zinc-600', 'cursor-pointer hover:text-lx-primary']);
+    ['text-lx-tertiary', 'cursor-pointer hover:text-lx-primary']);
 });
 
 test('buildEditDiffLines：删行在前、增行在后，行号从下发区间起算', () => {

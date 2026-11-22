@@ -29,12 +29,11 @@ test('用量入口默认透明，只有 hover 和键盘聚焦才高亮', () => {
   css.walkRules(rule => {
     rule.walkDecls('background', declaration => backgrounds.set(rule.selector, declaration.value));
   });
+  // 明暗差异已由令牌承担，不再按 .dark 各写一套，因此只校验一套悬停规则。
   assert.equal(backgrounds.get('.usage-trigger'), 'transparent');
-  assert.equal(backgrounds.get('.usage-trigger.dark'), 'transparent');
-  for (const selector of ['.usage-trigger:hover, .usage-trigger:focus-visible', '.usage-trigger.dark:hover, .usage-trigger.dark:focus-visible']) {
-    assert.ok(backgrounds.has(selector));
-    assert.notEqual(backgrounds.get(selector), 'transparent');
-  }
+  const hoverSelector = '.usage-trigger:hover, .usage-trigger:focus-visible';
+  assert.ok(backgrounds.has(hoverSelector));
+  assert.notEqual(backgrounds.get(hoverSelector), 'transparent');
 });
 
 test('历史与实时用量保持同一明细，缓存和推理不重复计入总量', () => {

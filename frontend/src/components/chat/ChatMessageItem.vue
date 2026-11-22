@@ -5,7 +5,6 @@
       v-if="isDelegatedTask"
       :content="props.message.content"
       :recipientName="props.taskRecipientName"
-      :isDark="isDark"
     />
     
     <!-- 1. 用户消息展示样式 (匹配左图：无头像，柔和浅蓝背景圆角气泡，下方展示时间与复制图标) -->
@@ -22,7 +21,7 @@
           data-testid="user-message-bubble"
           data-slot="user-message-bubble"
           :class="[
-            'min-w-0 max-w-full rounded-[18px] text-sm leading-relaxed whitespace-pre-wrap transition-colors [overflow-wrap:anywhere] overflow-hidden bg-lx-user-bubble-bg text-lx-user-bubble-ink dark:border dark:border-white/[0.08] dark:shadow-xs',
+            'min-w-0 max-w-full rounded-[18px] text-sm leading-relaxed whitespace-pre-wrap transition-colors [overflow-wrap:anywhere] overflow-hidden bg-lx-user-bubble-bg text-lx-user-bubble-ink dark:border dark:border-lx-border-subtle dark:shadow-xs',
             userImageUrls.length || (parsedUserMessage.documents.length && !parsedUserMessage.text) ? 'p-2' : 'px-4 py-2.5',
           ]"
         >
@@ -33,7 +32,7 @@
               :src="imageUrl"
               :alt="t('chat.message.userUploadIndex', { index: index + 1 })"
               :class="userImageUrls.length > 1 ? 'h-28 w-28' : 'max-h-64 w-auto'"
-              class="object-contain rounded-xl border border-black/10 dark:border-white/10 cursor-pointer hover:opacity-95 transition"
+              class="object-contain rounded-xl border border-lx-border-subtle cursor-pointer hover:opacity-95 transition"
               @click="openImagePreview(imageUrl, index)"
             />
           </div>
@@ -86,13 +85,13 @@
         <span v-if="props.message.isResumeSupplement">{{ t('chat.controls.supplementLabel') }}</span>
         <!-- 受理被拒：这条消息后端不存在（未进 transcript / 未进模型上下文），绝不呈现成已发送 -->
         <template v-if="props.message.unsent">
-          <span class="text-amber-500 dark:text-amber-400 font-medium" data-testid="unsent-badge">
+          <span class="text-lx-warning dark:text-lx-warning font-medium" data-testid="unsent-badge">
             {{ t('chat.message.unsent') }}
           </span>
           <button
             type="button"
             @click="emit('resendUnsent', props.message.id)"
-            class="text-blue-500 hover:text-blue-600 dark:text-blue-400 dark:hover:text-blue-300 transition p-0.5"
+            class="text-lx-accent hover:text-lx-accent-hover dark:text-lx-accent dark:hover:text-lx-accent-hover transition p-0.5"
             :title="t('chat.message.resendTip')"
           >
             {{ t('chat.message.resend') }}
@@ -101,7 +100,7 @@
         <button
           data-testid="user-message-copy"
           @click="copyContent"
-          class="hover:text-zinc-600 dark:hover:text-zinc-200 transition p-0.5"
+          class="hover:text-lx-faint dark:hover:text-lx-secondary transition p-0.5"
           :title="copied ? t('common.copied') : t('chat.message.copyContent')"
         >
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -111,7 +110,7 @@
         <button v-if="!props.message.unsent && !props.message.isResumeSupplement && props.message.turnId"
           type="button" data-testid="edit-resend" :disabled="!props.canResend || !props.message.serverMessageId"
           :aria-label="t('chat.controls.editResend')" :title="resendTitle" @click="emit('editResend', props.message)"
-          class="hover:text-zinc-600 dark:hover:text-zinc-200 transition p-0.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+          class="hover:text-lx-faint dark:hover:text-lx-secondary transition p-0.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
           <svg class="w-3.5 h-3.5" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="m16 4 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z" />
           </svg>
@@ -142,14 +141,13 @@
       <div v-if="processParts.length || props.message.isExploring" class="w-full min-w-0" data-testid="whole-process" data-slot="process-panel">
         <button v-if="showWholeProcessToggle" type="button" data-testid="whole-process-toggle" :aria-expanded="wholeProcessExpanded"
           class="flex w-full min-w-0 items-center gap-2 py-1 text-left text-xs cursor-pointer"
-          :class="isDark ? 'text-zinc-400 hover:text-zinc-200' : 'text-zinc-500 hover:text-zinc-700'"
           @click="processExpansion = !wholeProcessExpanded">
           <svg class="h-3.5 w-3.5 shrink-0 transition-transform" :class="wholeProcessExpanded ? 'rotate-90' : ''"
             viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7" />
           </svg>
           <span class="font-medium">{{ t('chat.message.process') }}</span>
-          <span v-if="!wholeProcessExpanded && wholeProcessStatus" class="min-w-0 truncate text-lx-fs-sm text-amber-600 dark:text-amber-400"
+          <span v-if="!wholeProcessExpanded && wholeProcessStatus" class="min-w-0 truncate text-lx-fs-sm text-lx-warning dark:text-lx-warning"
             data-testid="whole-process-status">{{ wholeProcessStatus }}</span>
         </button>
         <CollapseTransition>
@@ -187,7 +185,7 @@
           :title="compactingTitle"
         >
           <!-- 两侧等分剩余空间，保证提示始终居中。 -->
-          <div class="flex-1 min-w-0 h-[1px] bg-zinc-200 dark:bg-zinc-700/60"></div>
+          <div class="flex-1 min-w-0 h-[1px] bg-lx-surface-active dark:bg-lx-surface-active/60"></div>
 
           <div class="flex items-center gap-1.5 text-xs text-lx-muted font-normal shrink-0">
             <svg class="w-3.5 h-3.5 opacity-80 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -200,7 +198,7 @@
             <span class="context-compact-shimmer-text">{{ t('chat.message.compressing') }}</span>
           </div>
 
-          <div class="flex-1 min-w-0 h-[1px] bg-zinc-200 dark:bg-zinc-700/60"></div>
+          <div class="flex-1 min-w-0 h-[1px] bg-lx-surface-active dark:bg-lx-surface-active/60"></div>
 
         </div>
       </transition>
@@ -223,7 +221,7 @@
 
       <!-- 底部工具与状态栏 (对应右图：复制、赞、踩、重试、用量、耗时、时间) - 仅在会话生成结束时展示 -->
       <div v-if="inputNotice && isGroupTail !== false" role="status"
-           class="whitespace-pre-wrap text-xs text-zinc-500 dark:text-zinc-400">{{ inputNotice }}</div>
+           class="whitespace-pre-wrap text-xs text-lx-faint dark:text-lx-muted">{{ inputNotice }}</div>
 
       <!-- 本轮改动文件清单：数据随轮次视图同帧到达，卡片本身不发请求 -->
       <TurnFileChangeCard
@@ -235,7 +233,7 @@
 
       <!-- 出现时机契约：活跃期只跟随后端终结/开始事件（isMessageCompleted）；非活跃期按 turnId 回答组 -->
       <!-- 收敛为组尾一次（isGroupTail !== false），避免同一轮次「本地气泡 + 对账行」并存时双工具条 -->
-      <div v-if="isMessageCompleted && isGroupTail !== false" class="flex flex-wrap items-center gap-4 pt-1 text-xs text-zinc-400 select-none">
+      <div v-if="isMessageCompleted && isGroupTail !== false" class="flex flex-wrap items-center gap-4 pt-1 text-xs text-lx-muted select-none">
         <slot name="actions" v-bind="actionsSlotProps">
           <component :is="injectedActions" v-if="injectedActions" v-bind="actionsSlotProps" />
           <MessageActionsBar v-else v-bind="actionsSlotProps" />

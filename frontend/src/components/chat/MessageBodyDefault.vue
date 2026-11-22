@@ -26,6 +26,6 @@ const revealInitial = computed(() => isStreaming.value && !props.message.turnSta
   <div v-if="props.message.responseImageUrls?.length" class="flex flex-wrap gap-3" data-testid="response-images">
     <MessageImage v-for="(url, index) in props.message.responseImageUrls" :key="url"
       :src="url.startsWith('/') ? resolveApiUrl(url) : url"
-      :alt="t('chat.message.generatedImageIndex', {index: index + 1})" :is-dark="props.isDark" />
+      :alt="t('chat.message.generatedImageIndex', {index: index + 1})" />
   </div>
 </template>

@@ -23,7 +23,7 @@ const props = defineProps<ChatMessageActionsSlotProps>();
   <button
     data-testid="message-copy"
     @click="props.copyContent"
-    class="hover:text-zinc-600 dark:hover:text-zinc-200 transition p-0.5"
+    class="hover:text-lx-faint dark:hover:text-lx-secondary transition p-0.5"
     :title="props.copied ? t('common.copied') : t('chat.message.copyAnswer')"
   >
     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -39,13 +39,13 @@ const props = defineProps<ChatMessageActionsSlotProps>();
     <span
       :class="[
         'w-1.5 h-1.5 rounded-full shrink-0',
-        props.execStatusMeta.failed ? 'bg-red-500' : props.execStatusMeta.running ? 'bg-amber-400 lx-live-dot' : 'bg-zinc-500'
+        props.execStatusMeta.failed ? 'bg-lx-danger' : props.execStatusMeta.running ? 'bg-lx-warning lx-live-dot' : 'bg-lx-surface-active'
       ]"
     ></span>
-    <span class="shrink-0" :class="props.execStatusMeta.failed ? (props.isDark ? 'text-red-400' : 'text-red-600') : ''">{{ props.execStatusMeta.text }}</span>
+    <span class="shrink-0" :class="props.execStatusMeta.failed ? (props.isDark ? 'text-lx-danger' : 'text-lx-danger') : ''">{{ props.execStatusMeta.text }}</span>
     <span
       v-if="props.execStatusMeta.errorReason"
-      class="min-w-0 max-w-[16rem] truncate cursor-help text-red-500/90"
+      class="min-w-0 max-w-[16rem] truncate cursor-help text-lx-danger/90"
       :title="props.execStatusMeta.errorReason"
     >{{ t('common.colon') }}{{ props.execStatusMeta.errorReason }}</span>
   </div>

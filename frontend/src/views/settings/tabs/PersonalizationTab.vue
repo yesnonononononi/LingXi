@@ -126,7 +126,7 @@ async function submit() {
 
 <template>
   <div class="personalization space-y-4">
-    <div v-if="error" role="alert" class="rounded-xl border border-red-300/40 bg-red-50 p-3 text-xs text-red-700 dark:bg-red-950/30 dark:text-red-300">
+    <div v-if="error" role="alert" class="rounded-xl border border-lx-danger-soft/40 bg-lx-danger-soft p-3 text-xs text-lx-danger dark:bg-lx-danger/30 dark:text-lx-danger">
       <p>{{ error }}</p>
       <button v-if="!config" type="button" class="mt-2 underline cursor-pointer" :disabled="loading" @click="load">{{ copy.retry }}</button>
     </div>
@@ -196,7 +196,7 @@ async function submit() {
                 :aria-pressed="recording === action"
                 :class="[
                   'personalization-input flex-1 min-w-0 cursor-pointer text-center tabular-nums',
-                  recording === action ? 'border-blue-400 ring-2 ring-blue-200/60 dark:border-blue-400/70 dark:ring-blue-500/20' : ''
+                  recording === action ? 'border-lx-accent ring-2 ring-lx-accent-soft/60 dark:border-lx-accent/70 dark:ring-lx-accent/20' : ''
                 ]"
                 @click="recording === action ? cancelRecording() : startRecording(action)"
                 @blur="recording === action && cancelRecording()"
@@ -205,13 +205,13 @@ async function submit() {
               <button type="button" :aria-label="`${copy.shortcutReset} ${copy.shortcutLabels[action]}`" class="shrink-0 text-xs text-lx-muted underline cursor-pointer" @click="resetShortcut(action)">{{ copy.shortcutReset }}</button>
             </div>
           </div>
-          <p v-if="recorderProblem" role="alert" class="text-xs text-red-600 dark:text-red-400">{{ recorderProblem }}</p>
-          <p v-if="shortcutConflicts.length" role="alert" data-test="shortcut-conflict" class="text-xs text-red-600 dark:text-red-400">{{ copy.shortcutConflict }}：{{ conflictText }}</p>
+          <p v-if="recorderProblem" role="alert" class="text-xs text-lx-danger dark:text-lx-danger">{{ recorderProblem }}</p>
+          <p v-if="shortcutConflicts.length" role="alert" data-test="shortcut-conflict" class="text-xs text-lx-danger dark:text-lx-danger">{{ copy.shortcutConflict }}：{{ conflictText }}</p>
         </section>
 
         <div class="flex items-center justify-end gap-3 pt-2">
           <span v-if="saved && !dirty" role="status" class="text-xs text-lx-muted">{{ copy.saved }}</span>
-          <button type="submit" :disabled="!dirty || saving || loading || shortcutsBlocked" class="rounded-xl bg-zinc-900 px-4 py-2.5 text-xs font-medium text-white transition hover:bg-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white">{{ saving ? copy.saving : copy.save }}</button>
+          <button type="submit" :disabled="!dirty || saving || loading || shortcutsBlocked" class="rounded-xl bg-lx-surface px-4 py-2.5 text-xs font-medium text-lx-primary transition hover:bg-lx-surface-active disabled:opacity-40 disabled:cursor-not-allowed dark:bg-lx-surface-sunken dark:text-lx-primary dark:hover:bg-lx-surface">{{ saving ? copy.saving : copy.save }}</button>
         </div>
       </fieldset>
     </form>
@@ -220,10 +220,10 @@ async function submit() {
 
 <style scoped>
 @reference "../../../style.css";
-.personalization-card { @apply rounded-2xl border border-zinc-100 bg-zinc-50/60 p-4 dark:border-white/10 dark:bg-white/[0.03]; }
+.personalization-card { @apply rounded-2xl border border-lx-border-faint bg-lx-canvas-subtle/60 p-4 dark:border-lx-border-subtle dark:bg-lx-surface-hover; }
 .identity-row { @apply flex items-center justify-between gap-4; }
 .identity-control { @apply w-52 min-w-0 shrink-0; }
-.personalization-input { @apply rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs text-lx-primary-soft outline-none transition focus:border-zinc-400 focus:ring-2 focus:ring-zinc-200/60 dark:border-white/15 dark:bg-black/30 dark:focus:border-white/40 dark:focus:ring-white/10; }
+.personalization-input { @apply rounded-xl border border-lx-border bg-lx-surface px-3 py-2 text-xs text-lx-primary-soft outline-none transition focus:border-lx-border focus:ring-2 focus:ring-lx-border/60 dark:border-lx-border-subtle dark:bg-lx-surface-hover dark:focus:border-lx-border-subtle dark:focus:ring-lx-border-subtle; }
 @media (max-width: 640px) {
   .identity-row { @apply flex-col items-stretch gap-2.5; }
   .identity-control { @apply w-full; }

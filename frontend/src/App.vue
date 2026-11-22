@@ -76,15 +76,13 @@ body {
   transition: background-color 420ms ease, color 420ms ease;
 }
 
+/* 画布底与正文色只走令牌：主题包换 --lx-canvas / --lx-text-primary 时，
+   body 首屏这一层也是同样的色，不会再出现「令牌改了、体底还是黑的」 */
 html.dark body,
-body.dark {
-  background-color: #000000;
-  color: #f4f4f5;
-}
-
+body.dark,
 html.light body,
 body.light {
-  background-color: #ffffff;
-  color: #111827;
+  background-color: var(--lx-canvas);
+  color: var(--lx-text-primary);
 }
 </style>

@@ -111,7 +111,7 @@ test('头部行样式函数：toolRowHeaderClass 的 dark 基底不得含 text-g
   const body = code.slice(at, end);
 
   // 金丝雀：深色高亮色仍在（说明函数体被正确定位）
-  assert.match(body, /text-zinc-200/, '函数体应保留 dark 高亮色 text-zinc-200');
+  assert.match(body, /text-lx-secondary/, '函数体应保留 dark 基底的令牌色 text-lx-secondary');
   assert.doesNotMatch(
     body,
     /text-glow-/,

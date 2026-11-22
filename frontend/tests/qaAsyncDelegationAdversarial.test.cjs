@@ -76,8 +76,8 @@ test('AC-5 对抗：协同条色点——子会话进行中即便工具 calling 
     return cls.includes('w-1.5') && cls.includes('rounded-full');
   });
   assert.ok(dot, '应有状态色点');
-  assert.match(dot.props.class, /bg-amber-400/, '子会话进行中 → 琥珀脉冲');
-  assert.doesNotMatch(dot.props.class, /bg-emerald-500/);
+  assert.match(dot.props.class, /bg-lx-warning/, '子会话进行中 → 琥珀脉冲');
+  assert.doesNotMatch(dot.props.class, /bg-lx-success/);
 });
 
 test('AC-5 对抗：isAsyncDelegation 边界（纯结果标记 / 空白 / 缺项）', () => {

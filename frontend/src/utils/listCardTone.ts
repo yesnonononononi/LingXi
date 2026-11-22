@@ -18,10 +18,10 @@ const CHIP_BASE =
   'inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-lx-fs-xs font-medium leading-none whitespace-nowrap';
 
 const CHIP_TONES: Record<ChipTone, string> = {
-  muted: 'border-zinc-200 bg-black/5 text-zinc-500 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300',
-  ok: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
-  warn: 'border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400',
-  danger: 'border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400',
+  muted: 'border-lx-border-subtle bg-lx-surface-hover text-lx-muted',
+  ok: 'border-lx-success-soft bg-lx-success-soft text-lx-success',
+  warn: 'border-lx-warning-soft bg-lx-warning-soft text-lx-warning',
+  danger: 'border-lx-danger-soft bg-lx-danger-soft text-lx-danger',
 };
 
 /** 徽标类名。`tone` 决定颜色，尺寸/圆角/字重由令牌保证一致。 */
@@ -31,12 +31,12 @@ const ACTION_BASE =
   'inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-lx-fs-sm font-medium whitespace-nowrap transition-colors disabled:cursor-wait disabled:opacity-60';
 
 const ACTION_TONES: Record<ActionTone, string> = {
-  muted: 'text-zinc-600 hover:bg-black/5 dark:text-zinc-300 dark:hover:bg-white/5',
-  ok: 'text-emerald-600 hover:bg-emerald-500/10 dark:text-emerald-400 dark:hover:bg-emerald-500/10',
-  accent: 'text-blue-600 hover:bg-blue-500/10 dark:text-cyan-400 dark:hover:bg-white/5',
-  warn: 'text-amber-600 hover:bg-amber-500/10 dark:text-amber-400 dark:hover:bg-amber-500/10',
-  danger: 'text-red-500 hover:bg-red-500/10 dark:text-red-400 dark:hover:bg-red-500/10',
-  primary: 'text-emerald-600 hover:bg-emerald-500/10 dark:text-emerald-400 dark:hover:bg-emerald-500/10',
+  muted: 'text-lx-secondary hover:bg-lx-surface-hover',
+  ok: 'text-lx-success hover:bg-lx-success-soft',
+  accent: 'text-lx-accent hover:bg-lx-accent-soft',
+  warn: 'text-lx-warning hover:bg-lx-warning-soft',
+  danger: 'text-lx-danger hover:bg-lx-danger-soft',
+  primary: 'text-lx-success hover:bg-lx-success-soft',
 };
 
 /** 卡片操作条里的文字按钮类名。`primary` 用于该卡的主操作（如「测试连接」）。 */

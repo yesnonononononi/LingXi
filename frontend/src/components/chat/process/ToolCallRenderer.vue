@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 /**
  * 普通工具行 renderer：头部操作条（类型图标 / 目标 / 行范围 / diff 统计）+ 展开详情卡片。
  *
@@ -107,7 +107,7 @@ const copyResult = (): void => {
         <!-- 箭头列恒定占位：读文件没有详情不渲染箭头，缺了这格图标会左移一格，与可展开行的图标列对不齐 -->
         <button v-if="expandable" type="button" class="shrink-0 cursor-pointer" :aria-expanded="expanded" :aria-label="t('chat.message.viewToolDetail', { category: resolveToolRenderName(tool.toolName) })" @click.stop="toggle">
         <svg
-          :class="['w-3.5 h-3.5 transition-transform duration-200 shrink-0', expanded ? 'rotate-90' : '', isDark ? 'text-zinc-300 drop-shadow-[0_0_4px_rgba(255,255,255,0.4)]' : 'text-zinc-400']"
+          :class="['w-3.5 h-3.5 transition-transform duration-200 shrink-0', expanded ? 'rotate-90' : '', isDark ? 'text-lx-tertiary drop-shadow-[0_0_4px_color-mix(in_srgb,var(--lx-text-primary)_40%,transparent)]' : 'text-lx-muted']"
           fill="none"
           stroke="currentColor"
           viewBox="0 0 24 24"
@@ -119,21 +119,21 @@ const copyResult = (): void => {
         <ToolRowIcon :tool-name="tool.toolName" :category="meta?.category" :loading="tool.status === 'calling'" :is-dark="isDark" />
         <!-- 有目标路径/对象时（如读取/写入）：分类名 + 目标路径（读文件附行范围） -->
         <template v-if="meta?.target">
-          <span class="font-normal shrink-0" :class="isDark ? 'text-zinc-100 text-glow-white font-medium' : 'text-zinc-700'">{{ resolveToolRenderName(tool.toolName) }}</span>
+          <span class="font-normal shrink-0" :class="isDark ? 'text-lx-primary-soft text-glow-white font-medium' : 'text-lx-secondary'">{{ resolveToolRenderName(tool.toolName) }}</span>
           <button
             type="button"
             :disabled="!canPreviewFile"
             :title="canPreviewFile ? t('chat.message.previewFile') : undefined"
             @click.stop="previewTarget()"
             class="border-b border-dotted font-mono text-[12.5px] pb-px transition-colors truncate min-w-0"
-            :class="isDark ? 'border-white/30 text-zinc-200' : 'border-zinc-400 text-zinc-700'"
+            :class="isDark ? 'border-lx-border-subtle text-lx-faint' : 'border-lx-border text-lx-secondary'"
           >
             {{ cleanDisplayPath(meta?.target) }}
           </button>
           <span
             v-if="meta?.lineRange"
             class="font-mono text-[11.5px] shrink-0 select-none"
-            :class="isDark ? 'text-zinc-400' : 'text-zinc-400'"
+            :class="isDark ? 'text-lx-faint' : 'text-lx-faint'"
           >
             {{ meta?.lineRange }}
           </span>
@@ -147,13 +147,13 @@ const copyResult = (): void => {
             :aria-expanded="expanded"
             @click.stop="toggle"
             class="transition-colors truncate min-w-0 font-medium"
-            :class="isDark ? 'text-lx-fs-lg text-zinc-100' : 'text-lx-fs-lg text-zinc-700'"
+            :class="isDark ? 'text-lx-fs-lg text-lx-primary-soft' : 'text-lx-fs-lg text-lx-secondary'"
           >
             {{ cleanDisplayPath(meta?.description) || resolveToolRenderName(tool.toolName) }}
           </button>
           <McpServerHint
             :tool-name="tool.toolName"
-            class="text-zinc-400 hover:text-zinc-600 dark:text-zinc-500 dark:hover:text-zinc-300 transition-colors"
+            class="text-lx-muted hover:text-lx-faint dark:text-lx-faint dark:hover:text-lx-tertiary transition-colors"
           />
         </template>
 
@@ -164,11 +164,11 @@ const copyResult = (): void => {
         >
           <span
             v-if="diff.plusLines !== undefined"
-            class="text-[#088f50] dark:text-emerald-400"
+            class="text-lx-diff-add-ink"
           >+{{ diff.plusLines }}</span>
           <span
             v-if="diff.minusLines !== undefined"
-            class="text-[#b42c3f] dark:text-rose-400"
+            class="text-lx-diff-del-ink"
           >-{{ diff.minusLines }}</span>
         </span>
       </div>
@@ -191,7 +191,7 @@ const copyResult = (): void => {
                 <span class="text-lx-faint font-mono text-xs flex-shrink-0 select-none">
                   {{ tool.workDir }}
                 </span>
-                <span class="font-mono text-xs text-zinc-800 dark:text-zinc-200 truncate select-text">
+                <span class="font-mono text-xs text-lx-faint dark:text-lx-secondary truncate select-text">
                   {{ cleanDisplayPath(meta?.detail) }}
                 </span>
                 <!-- 卡片栏中的 diff 状态指示 -->
@@ -201,18 +201,18 @@ const copyResult = (): void => {
                 >
                   <span
                     v-if="diff.plusLines !== undefined"
-                    class="text-[#088f50] dark:text-emerald-400"
+                    class="text-lx-diff-add-ink"
                   >+{{ diff.plusLines }}</span>
                   <span
                     v-if="diff.minusLines !== undefined"
-                    class="text-[#b42c3f] dark:text-rose-400"
+                    class="text-lx-diff-del-ink"
                   >-{{ diff.minusLines }}</span>
                 </span>
               </div>
               <button
                 type="button"
                 @click.stop="copyResult()"
-                class="text-xs text-zinc-400 hover:text-lx-secondary transition px-1 py-0.5 select-none flex-shrink-0 cursor-pointer"
+                class="text-xs text-lx-muted hover:text-lx-secondary transition px-1 py-0.5 select-none flex-shrink-0 cursor-pointer"
               >
                 {{ copiedKey === tool.id ? t('common.copied') : t('common.copy') }}
               </button>
@@ -228,7 +228,7 @@ const copyResult = (): void => {
               >
                 <div
                   class="max-h-[19rem] overflow-y-auto py-1.5 font-lx-code text-xs leading-5 select-text scrollbar-thin"
-                  :class="isDark ? 'text-zinc-200' : 'text-zinc-800'"
+                  :class="isDark ? 'text-lx-secondary' : 'text-lx-faint'"
                 >
                   <div
                     v-for="(line, index) in diffLines"
@@ -244,18 +244,18 @@ const copyResult = (): void => {
               </div>
               <pre
                 v-else-if="tool.result"
-                :class="['font-mono text-xs leading-relaxed whitespace-pre-wrap overflow-x-auto max-h-[380px] scrollbar-thin select-text', isDark ? 'text-zinc-200' : 'text-zinc-800']"
+                :class="['font-mono text-xs leading-relaxed whitespace-pre-wrap overflow-x-auto max-h-[380px] scrollbar-thin select-text', isDark ? 'text-lx-secondary' : 'text-lx-faint']"
               >{{ unwrapToolResultEnvelope(tool.result) }}</pre>
-              <div v-else-if="tool.status === 'pending'" class="font-mono text-xs text-amber-500/90 flex items-center gap-2">
-                <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping"></span>
+              <div v-else-if="tool.status === 'pending'" class="font-mono text-xs text-lx-warning/90 flex items-center gap-2">
+                <span class="w-1.5 h-1.5 rounded-full bg-lx-warning animate-ping"></span>
                 <span>{{ t('chat.message.awaitingDecision') }}</span>
               </div>
-              <div v-else-if="isToolInProgress(tool.status)" class="font-mono text-xs text-zinc-400">{{ t('chat.message.toolInProgress') }}</div>
+              <div v-else-if="isToolInProgress(tool.status)" class="font-mono text-xs text-lx-muted">{{ t('chat.message.toolInProgress') }}</div>
               <pre
                 v-else-if="shouldShowToolArguments(tool.toolName) && tool.query"
-                :class="['font-mono text-xs leading-relaxed whitespace-pre-wrap overflow-x-auto select-text', isDark ? 'text-zinc-400' : 'text-zinc-600']"
+                :class="['font-mono text-xs leading-relaxed whitespace-pre-wrap overflow-x-auto select-text', isDark ? 'text-lx-muted' : 'text-lx-faint']"
               >{{ tool.query }}</pre>
-              <div v-else class="text-xs text-zinc-400 font-mono">
+              <div v-else class="text-xs text-lx-muted font-mono">
                 {{ t('chat.message.noOutput') }}
               </div>
             </div>

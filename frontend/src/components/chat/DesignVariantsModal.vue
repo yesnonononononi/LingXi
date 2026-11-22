@@ -141,7 +141,7 @@ onMounted(() => {
   position: fixed;
   inset: 0;
   z-index: 60;
-  background: rgba(0, 0, 0, 0.55);
+  background: var(--lx-overlay);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -151,14 +151,14 @@ onMounted(() => {
 .variants-modal {
   width: min(1240px, 95vw);
   height: min(760px, 88vh);
-  background: var(--file-bg, #ffffff);
-  color: var(--file-text, #18181b);
-  border: 1px solid var(--file-line, #e4e4e7);
+  background: var(--file-bg, var(--lx-surface));
+  color: var(--file-text, var(--lx-text-primary));
+  border: 1px solid var(--file-line, var(--lx-border-subtle));
   border-radius: 12px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--lx-shadow-3);
 }
 
 .variants-header {
@@ -166,7 +166,7 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   padding: 14px 18px;
-  border-bottom: 1px solid var(--file-line, #e4e4e7);
+  border-bottom: 1px solid var(--file-line, var(--lx-border-subtle));
 }
 
 .variants-title {
@@ -178,7 +178,7 @@ onMounted(() => {
 .variants-subtitle {
   margin: 2px 0 0;
   font-size: 12px;
-  color: var(--file-muted, #71717a);
+  color: var(--file-muted, var(--lx-text-muted));
 }
 
 .variants-header-actions {
@@ -192,16 +192,16 @@ onMounted(() => {
   font-weight: 500;
   padding: 6px 12px;
   border-radius: 6px;
-  border: 1px solid var(--file-line, #e4e4e7);
-  background: var(--file-tab, #f4f4f5);
+  border: 1px solid var(--file-line, var(--lx-border-subtle));
+  background: var(--file-tab, var(--lx-surface-sunken));
   color: inherit;
   cursor: pointer;
 }
 
 .v-btn.is-primary {
-  background: var(--file-accent, #2563eb);
-  border-color: var(--file-accent, #2563eb);
-  color: #ffffff;
+  background: var(--file-accent, var(--lx-accent));
+  border-color: var(--file-accent, var(--lx-accent));
+  color: var(--lx-text-on-accent);
 }
 
 .v-btn:disabled {
@@ -212,7 +212,7 @@ onMounted(() => {
 .v-close {
   border: none;
   background: transparent;
-  color: var(--file-muted, #71717a);
+  color: var(--file-muted, var(--lx-text-muted));
   font-size: 16px;
   cursor: pointer;
   padding: 4px 8px;
@@ -231,9 +231,9 @@ onMounted(() => {
 .variant-card {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--file-line, #e4e4e7);
+  border: 1px solid var(--file-line, var(--lx-border-subtle));
   border-radius: 10px;
-  background: var(--file-tab, #fafafa);
+  background: var(--file-tab, var(--lx-canvas-subtle));
   overflow: hidden;
 }
 
@@ -242,7 +242,7 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   padding: 8px 10px;
-  border-bottom: 1px solid var(--file-line, #e4e4e7);
+  border-bottom: 1px solid var(--file-line, var(--lx-border-subtle));
   font-size: 12px;
 }
 
@@ -252,13 +252,14 @@ onMounted(() => {
 
 .variant-path {
   font-size: 11px;
-  color: var(--file-muted, #71717a);
+  color: var(--file-muted, var(--lx-text-muted));
 }
 
 .variant-preview-box {
   flex: 1;
   min-height: 0;
   position: relative;
+  /* 这里是「设计稿纸面」：预览的就是生成出来的白色页面本身，不随应用主题变色。 */
   background: #ffffff;
   overflow: hidden;
 }
@@ -271,7 +272,7 @@ onMounted(() => {
   padding: 16px;
   text-align: center;
   font-size: 12px;
-  color: #71717a;
+  color: var(--lx-text-muted);
 }
 
 .variant-iframe {
@@ -285,6 +286,6 @@ onMounted(() => {
 
 .variant-card-foot {
   padding: 10px;
-  border-top: 1px solid var(--file-line, #e4e4e7);
+  border-top: 1px solid var(--file-line, var(--lx-border-subtle));
 }
 </style>

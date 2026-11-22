@@ -6,16 +6,12 @@ import {MCP_AUTH_MODES, MCP_TRANSPORTS} from '../../../types/chat';
 import McpServiceCard from './McpServiceCard.vue';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
 import CollapseTransition from '../../../components/common/CollapseTransition.vue';
-import {useTheme} from '../../../composables/useTheme';
 import {useI18n} from '../../../i18n';
 
 const props = defineProps<{
-  isDark?: boolean;
 }>();
 
-const { t } = useI18n();
-const { isDark: themeIsDark } = useTheme();
-const isDark = computed(() => props.isDark ?? themeIsDark.value);
+const { t } = useI18n();
 
 /** 自动健康检查三态下拉的选项（真源仍是 useMcpTab 里的 computed 双向映射）。 */
 const autoHealthCheckOptions = computed(() => [
@@ -216,7 +212,6 @@ watch(isEditingOrAddingMcp, (editing) => {
           :row-connection="mcpRowConnections[item.id] ?? null"
           :reconnecting="!!mcpReconnecting[item.id]"
           :authorizing="!!mcpAuthorizing[item.id]"
-          :is-dark="isDark"
           @reconnect="handleReconnectMcp"
           @authorize="handleAuthorizeMcp"
           @toggle="handleToggleMcp"
@@ -413,7 +408,7 @@ watch(isEditingOrAddingMcp, (editing) => {
               :title="t('settings.mcp.removeHeader')"
               :class="[
                 'p-2 rounded-xl border transition cursor-pointer shrink-0',
-                'border-lx-border text-lx-muted hover:text-lx-danger hover:border-lx-danger-border hover:bg-lx-danger-soft'
+                'border-lx-border text-lx-muted hover:text-lx-danger-hover hover:border-lx-danger-border hover:bg-lx-danger-soft'
               ]"
             >
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">

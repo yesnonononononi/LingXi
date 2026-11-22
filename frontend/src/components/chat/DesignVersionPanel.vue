@@ -109,9 +109,9 @@ const formatTime = (ts: number): string => {
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  border-left: 1px solid var(--file-line, #e4e4e7);
-  background: var(--file-bg, #ffffff);
-  color: var(--file-text, #18181b);
+  border-left: 1px solid var(--file-line, var(--lx-border-subtle));
+  background: var(--file-bg, var(--lx-surface));
+  color: var(--file-text, var(--lx-text-primary));
   height: 100%;
   overflow: hidden;
 }
@@ -121,7 +121,7 @@ const formatTime = (ts: number): string => {
   align-items: center;
   justify-content: space-between;
   padding: 10px 12px;
-  border-bottom: 1px solid var(--file-line, #e4e4e7);
+  border-bottom: 1px solid var(--file-line, var(--lx-border-subtle));
 }
 
 .drawer-title {
@@ -136,14 +136,14 @@ const formatTime = (ts: number): string => {
   font-size: 11px;
   padding: 1px 6px;
   border-radius: 999px;
-  background: var(--file-tab, #f4f4f5);
-  color: var(--file-muted, #71717a);
+  background: var(--file-tab, var(--lx-surface-sunken));
+  color: var(--file-muted, var(--lx-text-muted));
 }
 
 .drawer-close-btn {
   border: none;
   background: transparent;
-  color: var(--file-muted, #71717a);
+  color: var(--file-muted, var(--lx-text-muted));
   cursor: pointer;
   font-size: 13px;
   padding: 2px 6px;
@@ -151,7 +151,7 @@ const formatTime = (ts: number): string => {
 }
 
 .drawer-close-btn:hover {
-  background: var(--file-tab, #f4f4f5);
+  background: var(--file-tab, var(--lx-surface-sunken));
   color: inherit;
 }
 
@@ -159,7 +159,7 @@ const formatTime = (ts: number): string => {
   padding: 24px 16px;
   font-size: 12px;
   line-height: 1.6;
-  color: var(--file-muted, #71717a);
+  color: var(--file-muted, var(--lx-text-muted));
   text-align: center;
 }
 
@@ -173,10 +173,10 @@ const formatTime = (ts: number): string => {
 }
 
 .version-card {
-  border: 1px solid var(--file-line, #e4e4e7);
+  border: 1px solid var(--file-line, var(--lx-border-subtle));
   border-radius: 8px;
   padding: 8px 10px;
-  background: var(--file-tab, #fafafa);
+  background: var(--file-tab, var(--lx-canvas-subtle));
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -193,31 +193,31 @@ const formatTime = (ts: number): string => {
   font-weight: 600;
   padding: 2px 6px;
   border-radius: 999px;
-  background: var(--file-bg, #ffffff);
-  border: 1px solid var(--file-line, #e4e4e7);
+  background: var(--file-bg, var(--lx-surface));
+  border: 1px solid var(--file-line, var(--lx-border-subtle));
 }
 
 .version-badge.is-ai {
-  color: #047857;
-  border-color: #a7f3d0;
-  background: #ecfdf5;
+  color: var(--lx-diff-add-ink);
+  border-color: var(--lx-success-soft);
+  background: var(--lx-success-soft);
 }
 
 .version-badge.is-manual {
-  color: #1d4ed8;
-  border-color: #bfdbfe;
-  background: #eff6ff;
+  color: var(--lx-accent);
+  border-color: var(--lx-accent-soft);
+  background: var(--lx-accent-soft);
 }
 
 .version-badge.is-restore {
-  color: #b45309;
-  border-color: #fde68a;
-  background: #fef3c7;
+  color: var(--lx-warning);
+  border-color: var(--lx-warning-soft);
+  background: var(--lx-warning-soft);
 }
 
 .version-time {
   font-size: 11px;
-  color: var(--file-muted, #71717a);
+  color: var(--file-muted, var(--lx-text-muted));
   font-variant-numeric: tabular-nums;
 }
 
@@ -225,7 +225,7 @@ const formatTime = (ts: number): string => {
   display: flex;
   justify-content: space-between;
   font-size: 11px;
-  color: var(--file-muted, #71717a);
+  color: var(--file-muted, var(--lx-text-muted));
 }
 
 .version-actions {
@@ -238,26 +238,26 @@ const formatTime = (ts: number): string => {
   font-size: 11px;
   padding: 4px 6px;
   border-radius: 6px;
-  border: 1px solid var(--file-line, #e4e4e7);
-  background: var(--file-bg, #ffffff);
+  border: 1px solid var(--file-line, var(--lx-border-subtle));
+  background: var(--file-bg, var(--lx-surface));
   color: inherit;
   cursor: pointer;
 }
 
 .drawer-mini-btn.is-active {
-  border-color: var(--file-accent, #2563eb);
-  color: var(--file-accent, #2563eb);
+  border-color: var(--file-accent, var(--lx-accent));
+  color: var(--file-accent, var(--lx-accent));
 }
 
 .drawer-mini-btn.is-primary {
-  background: var(--file-accent, #2563eb);
-  border-color: var(--file-accent, #2563eb);
-  color: #ffffff;
+  background: var(--file-accent, var(--lx-accent));
+  border-color: var(--file-accent, var(--lx-accent));
+  color: var(--lx-text-on-accent);
 }
 
 .version-diff-box {
   margin-top: 4px;
-  border-top: 1px solid var(--file-line, #e4e4e7);
+  border-top: 1px solid var(--file-line, var(--lx-border-subtle));
   padding-top: 6px;
 }
 
@@ -269,9 +269,9 @@ const formatTime = (ts: number): string => {
   margin-bottom: 4px;
 }
 
-.diff-add { color: #059669; }
-.diff-del { color: #dc2626; }
-.diff-same { color: var(--file-muted, #71717a); font-weight: 400; }
+.diff-add { color: var(--lx-diff-add-ink); }
+.diff-del { color: var(--lx-danger); }
+.diff-same { color: var(--file-muted, var(--lx-text-muted)); font-weight: 400; }
 
 .version-diff-lines {
   max-height: 180px;
@@ -279,8 +279,8 @@ const formatTime = (ts: number): string => {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 10px;
   line-height: 1.45;
-  background: var(--file-bg, #ffffff);
-  border: 1px solid var(--file-line, #e4e4e7);
+  background: var(--file-bg, var(--lx-surface));
+  border: 1px solid var(--file-line, var(--lx-border-subtle));
   border-radius: 6px;
   padding: 4px;
 }
@@ -291,13 +291,13 @@ const formatTime = (ts: number): string => {
   white-space: pre;
 }
 
-.version-diff-line.is-add { background: rgba(16, 185, 129, 0.12); color: #047857; }
-.version-diff-line.is-del { background: rgba(239, 68, 68, 0.12); color: #b91c1c; }
+.version-diff-line.is-add { background: var(--lx-diff-add-bg); color: var(--lx-diff-add-ink); }
+.version-diff-line.is-del { background: var(--lx-diff-del-bg); color: var(--lx-diff-del-ink); }
 
 .version-diff-truncated {
   padding: 4px;
   font-size: 10px;
-  color: var(--file-muted, #71717a);
+  color: var(--file-muted, var(--lx-text-muted));
   text-align: center;
 }
 </style>

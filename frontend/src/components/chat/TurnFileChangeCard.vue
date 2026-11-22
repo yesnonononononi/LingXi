@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div
     v-if="rows.length"
     data-testid="turn-file-changes"
@@ -7,15 +7,15 @@
   >
     <div class="flex items-center justify-between gap-3">
       <div class="flex items-center gap-2 min-w-0">
-        <span :class="['text-lx-fs-md font-medium', isDark ? 'text-zinc-200' : 'text-zinc-700']">
+        <span :class="['text-lx-fs-md font-medium', isDark ? 'text-lx-secondary' : 'text-lx-faint']">
           {{ t('turnFileChanges.title') }}
         </span>
-        <span :class="['text-lx-fs-xs', isDark ? 'text-zinc-400' : 'text-zinc-500']">
+        <span :class="['text-lx-fs-xs', isDark ? 'text-lx-muted' : 'text-lx-faint']">
           {{ t('turnFileChanges.fileCount', {count: String(rows.length)}) }}
         </span>
         <span class="inline-flex items-center gap-1 font-mono text-lx-fs-md font-medium leading-none select-none">
-          <span class="text-[#088f50] dark:text-emerald-400">+{{ totals.plusLines }}</span>
-          <span class="text-[#b42c3f] dark:text-rose-400">-{{ totals.minusLines }}</span>
+          <span class="text-lx-diff-add-ink">+{{ totals.plusLines }}</span>
+          <span class="text-lx-diff-del-ink">-{{ totals.minusLines }}</span>
         </span>
       </div>
       <button
@@ -23,7 +23,7 @@
         type="button"
         data-testid="turn-file-changes-rollback"
         :class="['shrink-0 rounded-lg px-2 py-1 text-lx-fs-xs',
-                 isDark ? 'text-zinc-300 hover:bg-white/10' : 'text-zinc-600 hover:bg-black/5']"
+                 isDark ? 'text-lx-faint hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:bg-lx-surface-hover']"
         @click="rollbackOpen = true"
       >{{ t('turnFileChanges.rollbackAction') }}</button>
     </div>
@@ -35,14 +35,14 @@
         :key="row.filePath"
         :type="row.edit ? 'button' : undefined"
         :class="['flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left',
-                 row.edit ? (isDark ? 'cursor-pointer hover:bg-white/5' : 'cursor-pointer hover:bg-black/5') : '']"
+                 row.edit ? (isDark ? 'cursor-pointer hover:bg-lx-surface-hover' : 'cursor-pointer hover:bg-lx-surface-hover') : '']"
         data-testid="turn-file-changes-row"
         @click="openDiff(row)"
       >
-        <span :class="['truncate text-lx-fs-sm', isDark ? 'text-zinc-200' : 'text-zinc-700']">
+        <span :class="['truncate text-lx-fs-sm', isDark ? 'text-lx-secondary' : 'text-lx-faint']">
           {{ row.name }}
         </span>
-        <span v-if="row.dir" :class="['truncate text-lx-fs-xs', isDark ? 'text-zinc-500' : 'text-zinc-400']">
+        <span v-if="row.dir" :class="['truncate text-lx-fs-xs', isDark ? 'text-lx-faint' : 'text-lx-muted']">
           {{ row.dir }}
         </span>
         <span v-if="row.created" :class="chipClass('ok')">{{ t('turnFileChanges.created') }}</span>
@@ -53,8 +53,8 @@
           {{ t('turnFileChanges.edits', {count: String(row.edits)}) }}
         </span>
         <span class="ml-auto inline-flex shrink-0 items-center gap-1 font-mono text-lx-fs-sm leading-none select-none">
-          <span class="text-[#088f50] dark:text-emerald-400">+{{ row.plusLines }}</span>
-          <span class="text-[#b42c3f] dark:text-rose-400">-{{ row.minusLines }}</span>
+          <span class="text-lx-diff-add-ink">+{{ row.plusLines }}</span>
+          <span class="text-lx-diff-del-ink">-{{ row.minusLines }}</span>
         </span>
       </component>
     </div>
@@ -120,9 +120,9 @@ const rollbackOpen = ref(false);
 const chipClass = (tone: 'ok' | 'muted'): string => {
   const base = 'shrink-0 rounded px-1 py-0.5 text-lx-fs-xs leading-none';
   if (tone === 'ok') {
-    return `${base} ${props.isDark ? 'bg-emerald-500/15 text-emerald-300' : 'bg-emerald-500/10 text-[#088f50]'}`;
+    return `${base} ${props.isDark ? 'bg-lx-success/15 text-lx-success' : 'bg-lx-success/10 text-lx-diff-add-ink'}`;
   }
-  return `${base} ${props.isDark ? 'bg-white/10 text-zinc-300' : 'bg-black/5 text-zinc-500'}`;
+  return `${base} ${props.isDark ? 'bg-lx-surface-hover text-lx-faint' : 'bg-lx-surface-hover text-lx-muted'}`;
 };
 
 /** 点行打开差异；历史轮次没有差异正文，行本身不可点。 */

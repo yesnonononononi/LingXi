@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import {computed, inject, watch} from 'vue';
 import {renderMarkdownDocument} from '../../utils/markdown';
 import {LOCAL_FILE_LINE_ATTR, LOCAL_FILE_LINK_CLASS, LOCAL_FILE_PATH_ATTR} from '../../utils/localFileLink';
@@ -112,10 +112,10 @@ const handleContainerClick = async (event: MouseEvent) => {
   if (textSpan) {
     const originalText = textSpan.textContent;
     textSpan.textContent = t('common.copied');
-    btn.classList.add('!text-emerald-400');
+    btn.classList.add('!text-lx-success');
     setTimeout(() => {
       textSpan.textContent = originalText;
-      btn.classList.remove('!text-emerald-400');
+      btn.classList.remove('!text-lx-success');
     }, 2000);
   }
 };
@@ -125,7 +125,7 @@ const handleContainerClick = async (event: MouseEvent) => {
   <div
     class="markdown-container markdown-stream-flow select-text"
     :class="[
-      props.thinkingText ? (isDark ? 'text-zinc-400' : 'text-[#888888]') : (isDark ? 'text-zinc-100' : 'text-zinc-800'),
+      props.thinkingText ? 'text-lx-faint' : (isDark ? 'text-lx-faint' : 'text-lx-primary-soft'),
       { 'is-streaming': props.isThinking }
     ]"
     @click="handleContainerClick"

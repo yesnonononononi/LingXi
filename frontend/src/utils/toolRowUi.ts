@@ -89,13 +89,13 @@ export function toolStatusDotClass(status?: string): string {
   switch (status) {
     case 'calling':
     case 'pending':
-      return 'bg-amber-400 lx-live-dot';
+      return 'bg-lx-warning lx-live-dot';
     case 'failed':
-      return 'bg-red-500';
+      return 'bg-lx-danger';
     case 'unknown':
-      return 'bg-zinc-400';
+      return 'bg-lx-surface-active';
     default:
-      return 'bg-emerald-500';
+      return 'bg-lx-success';
   }
 }
 
@@ -123,7 +123,7 @@ export function toolRowHeaderClass(tool: ToolCallTrace, dark: boolean): string[]
   // dark 基底刻意不带 text-glow-*：text-shadow 是继承属性，挂在行容器上等于粘到每个
   // `truncate` 子元素上，被其自身 overflow:hidden 裁成矩形灰盒。发光只留给行内不可裁剪的
   // 分类名（标题强调），守卫见 tests/processRowGlowClipping.test.cjs。
-  const base = dark ? 'text-zinc-200' : 'text-zinc-600';
+  const base = dark ? 'text-lx-secondary' : 'text-lx-tertiary';
   if (!canExpandToolRow(tool.toolName)) return [base, 'cursor-default'];
   return [base, 'cursor-pointer hover:text-lx-primary'];
 }

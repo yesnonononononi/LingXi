@@ -35,12 +35,12 @@ const props = defineProps<ChatInputContextUsageSlotProps & { tooltipId?: string;
     <!-- 未占用底轨：浅色模式为浅白灰，深色模式为深灰 -->
     <circle
       cx="8" cy="8" r="6" fill="none" stroke-width="2.3"
-      class="stroke-zinc-200 dark:stroke-zinc-700/60"
+      class="stroke-lx-border dark:stroke-lx-border-strong/60"
     />
     <!-- 已占用进度：浅色模式为黑色，深色模式为白色；未采集时 dash 为 0，只留底轨 -->
     <circle
       cx="8" cy="8" r="6" fill="none" stroke-width="2.3" stroke-linecap="round"
-      class="stroke-zinc-900 dark:stroke-zinc-100 transition-[stroke-dasharray] duration-500"
+      class="stroke-lx-border-strong dark:stroke-lx-border-faint transition-[stroke-dasharray] duration-500"
       :class="props.hasUsage ? '' : 'opacity-40'"
       :stroke-dasharray="props.contextRingDash"
     />
@@ -60,7 +60,7 @@ const props = defineProps<ChatInputContextUsageSlotProps & { tooltipId?: string;
       role="tooltip"
       :style="props.tooltipStyle"
       :class="props.tooltipStyle ? 'fixed -translate-x-1/2' : 'absolute bottom-full left-1/2 -translate-x-1/2 mb-2'"
-      class="pointer-events-none whitespace-nowrap rounded-lg border px-2.5 py-1.5 shadow-xl z-50 [background:var(--pb-menu)] border-white/[0.08] backdrop-blur-md [color:var(--pb-ink)] text-xs"
+      class="pointer-events-none whitespace-nowrap rounded-lg border px-2.5 py-1.5 shadow-xl z-50 bg-lx-surface border-lx-border-subtle backdrop-blur-md text-lx-primary text-xs"
     >
       {{ props.contextUsageTip }}
     </div>

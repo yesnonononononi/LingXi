@@ -20,21 +20,21 @@
       <!-- 历史消息加载失败：可见失败态 + 重试 -->
       <div
         v-if="historyLoadError"
-        :class="['flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs', isDark ? 'bg-red-950/40 border-red-900/60 text-red-300' : 'bg-red-50 border-red-200 text-red-600']"
+        :class="['flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs', isDark ? 'bg-lx-danger/40 border-lx-danger/60 text-lx-danger' : 'bg-lx-danger-soft border-lx-danger-soft text-lx-danger']"
       >
         <span>{{ historyLoadError }}</span>
         <button
           type="button"
           @click="emit('retryHistoryLoad')"
-          :class="['px-2.5 py-1 rounded-lg border text-xs font-medium transition cursor-pointer shrink-0', isDark ? 'border-red-800 text-red-300 hover:bg-red-900/30' : 'border-red-300 text-red-600 hover:bg-red-100']"
+          :class="['px-2.5 py-1 rounded-lg border text-xs font-medium transition cursor-pointer shrink-0', isDark ? 'border-lx-danger text-lx-danger hover:bg-lx-danger/30' : 'border-lx-danger-soft text-lx-danger hover:bg-lx-danger-soft']"
         >
                     {{ t('common.retry') }}
         </button>
       </div>
 
       <!-- 首次会话消息加载中 -->
-      <div v-if="isLoading" class="flex flex-col items-center justify-center py-20 text-xs text-zinc-400 gap-3 select-none">
-        <svg class="animate-spin h-6 w-6 text-blue-500" viewBox="0 0 24 24" fill="none">
+      <div v-if="isLoading" class="flex flex-col items-center justify-center py-20 text-xs text-lx-muted gap-3 select-none">
+        <svg class="animate-spin h-6 w-6 text-lx-accent" viewBox="0 0 24 24" fill="none">
           <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
           <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
         </svg>
@@ -42,19 +42,19 @@
       </div>
 
       <!-- 首次加载错误 -->
-      <div v-else-if="loadError" class="py-8 text-center text-xs text-zinc-400 space-y-2">
-        <div class="text-red-400">{{ loadError }}</div>
+      <div v-else-if="loadError" class="py-8 text-center text-xs text-lx-muted space-y-2">
+        <div class="text-lx-danger">{{ loadError }}</div>
         <button
           type="button"
           @click="emit('retryInitialLoad')"
-          :class="['px-2.5 py-1 rounded-lg border text-xs cursor-pointer', isDark ? 'border-zinc-700 hover:bg-zinc-800 text-zinc-300' : 'border-zinc-300 hover:bg-zinc-100 text-zinc-600']"
+          :class="['px-2.5 py-1 rounded-lg border text-xs cursor-pointer', isDark ? 'border-lx-border-strong hover:bg-lx-surface-elevated text-lx-tertiary' : 'border-lx-border-strong hover:bg-lx-surface-sunken text-lx-faint']"
         >
                     {{ t('common.retry') }}
         </button>
       </div>
 
       <!-- 空消息提示 -->
-      <div v-else-if="!messages || messages.length === 0" class="py-12 text-center text-xs text-zinc-400 select-none">
+      <div v-else-if="!messages || messages.length === 0" class="py-12 text-center text-xs text-lx-muted select-none">
         {{ t('chat.message.noMessages') }}
       </div>
 

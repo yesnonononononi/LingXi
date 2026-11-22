@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import {nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 import {t} from '../../i18n';
 
@@ -189,14 +189,14 @@ defineExpose({
         style="overflow-anchor: none;"
       >
         <slot name="loading">
-          <div class="flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-blue-50/95 dark:bg-[#162032]/95 border border-blue-200/80 dark:border-blue-700/60 text-blue-600 dark:text-blue-400 shadow-xs backdrop-blur">
+          <div class="flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-lx-accent-soft/95 dark:bg-lx-panel-surface/95 border border-lx-accent-soft/80 text-lx-accent shadow-xs backdrop-blur">
             <!-- 灵动微波光/微跳动点 -->
             <span class="relative flex h-2.5 w-2.5">
-              <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
-              <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-blue-500"></span>
+              <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-lx-accent opacity-75"></span>
+              <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-lx-accent"></span>
             </span>
             <!-- 旋转加载环 -->
-            <svg class="animate-spin h-3.5 w-3.5 text-blue-500" viewBox="0 0 24 24" fill="none">
+            <svg class="animate-spin h-3.5 w-3.5 text-lx-accent" viewBox="0 0 24 24" fill="none">
               <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
               <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
             </svg>
@@ -224,7 +224,7 @@ defineExpose({
     <!-- 底部加载指示器（方向为 bottom 时） -->
     <div
       v-if="direction === 'bottom' && loading"
-      class="w-full flex items-center justify-center py-2.5 text-xs text-blue-500 gap-2 select-none shrink-0"
+      class="w-full flex items-center justify-center py-2.5 text-xs text-lx-accent gap-2 select-none shrink-0"
     >
       <slot name="loading">
         <svg class="animate-spin h-3.5 w-3.5" viewBox="0 0 24 24" fill="none">

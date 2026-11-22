@@ -144,9 +144,9 @@ const handleAdd = (): void => {
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  border-left: 1px solid var(--file-line, #e4e4e7);
-  background: var(--file-bg, #ffffff);
-  color: var(--file-text, #18181b);
+  border-left: 1px solid var(--file-line, var(--lx-border-subtle));
+  background: var(--file-bg, var(--lx-surface));
+  color: var(--file-text, var(--lx-text-primary));
   height: 100%;
   overflow: hidden;
 }
@@ -156,7 +156,7 @@ const handleAdd = (): void => {
   align-items: center;
   justify-content: space-between;
   padding: 10px 12px;
-  border-bottom: 1px solid var(--file-line, #e4e4e7);
+  border-bottom: 1px solid var(--file-line, var(--lx-border-subtle));
 }
 
 .drawer-title {
@@ -171,8 +171,8 @@ const handleAdd = (): void => {
   font-size: 11px;
   padding: 1px 6px;
   border-radius: 999px;
-  background: var(--file-tab, #f4f4f5);
-  color: var(--file-muted, #71717a);
+  background: var(--file-tab, var(--lx-surface-sunken));
+  color: var(--file-muted, var(--lx-text-muted));
 }
 
 .header-actions {
@@ -185,22 +185,22 @@ const handleAdd = (): void => {
   font-size: 11px;
   padding: 2px 8px;
   border-radius: 999px;
-  border: 1px solid var(--file-line, #e4e4e7);
-  background: var(--file-tab, #f4f4f5);
+  border: 1px solid var(--file-line, var(--lx-border-subtle));
+  background: var(--file-tab, var(--lx-surface-sunken));
   color: inherit;
   cursor: pointer;
 }
 
 .mode-chip.is-on {
-  border-color: var(--file-accent, #2563eb);
-  background: var(--file-accent, #2563eb);
-  color: #ffffff;
+  border-color: var(--file-accent, var(--lx-accent));
+  background: var(--file-accent, var(--lx-accent));
+  color: var(--lx-text-on-accent);
 }
 
 .drawer-close-btn {
   border: none;
   background: transparent;
-  color: var(--file-muted, #71717a);
+  color: var(--file-muted, var(--lx-text-muted));
   cursor: pointer;
   font-size: 13px;
   padding: 2px 6px;
@@ -209,7 +209,7 @@ const handleAdd = (): void => {
 
 .comment-composer {
   padding: 10px 12px;
-  border-bottom: 1px solid var(--file-line, #e4e4e7);
+  border-bottom: 1px solid var(--file-line, var(--lx-border-subtle));
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -218,7 +218,7 @@ const handleAdd = (): void => {
 .composer-target {
   font-size: 11px;
   font-weight: 600;
-  color: var(--file-accent, #2563eb);
+  color: var(--file-accent, var(--lx-accent));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -226,7 +226,7 @@ const handleAdd = (): void => {
 
 .composer-hint {
   font-size: 11px;
-  color: var(--file-muted, #71717a);
+  color: var(--file-muted, var(--lx-text-muted));
 }
 
 .composer-row {
@@ -240,8 +240,8 @@ const handleAdd = (): void => {
   font-size: 12px;
   padding: 5px 8px;
   border-radius: 6px;
-  border: 1px solid var(--file-line, #e4e4e7);
-  background: var(--file-tab, #fafafa);
+  border: 1px solid var(--file-line, var(--lx-border-subtle));
+  background: var(--file-tab, var(--lx-canvas-subtle));
   color: inherit;
 }
 
@@ -251,8 +251,8 @@ const handleAdd = (): void => {
   padding: 5px 10px;
   border-radius: 6px;
   border: none;
-  background: var(--file-accent, #2563eb);
-  color: #ffffff;
+  background: var(--file-accent, var(--lx-accent));
+  color: var(--lx-text-on-accent);
   cursor: pointer;
 }
 
@@ -265,7 +265,7 @@ const handleAdd = (): void => {
   padding: 24px 16px;
   font-size: 12px;
   line-height: 1.6;
-  color: var(--file-muted, #71717a);
+  color: var(--file-muted, var(--lx-text-muted));
   text-align: center;
 }
 
@@ -279,10 +279,10 @@ const handleAdd = (): void => {
 }
 
 .comment-card {
-  border: 1px solid var(--file-line, #e4e4e7);
+  border: 1px solid var(--file-line, var(--lx-border-subtle));
   border-radius: 8px;
   padding: 8px 10px;
-  background: var(--file-tab, #fafafa);
+  background: var(--file-tab, var(--lx-canvas-subtle));
   cursor: pointer;
   display: flex;
   flex-direction: column;
@@ -290,7 +290,7 @@ const handleAdd = (): void => {
 }
 
 .comment-card:hover {
-  border-color: var(--file-accent, #2563eb);
+  border-color: var(--file-accent, var(--lx-accent));
 }
 
 .comment-card.is-resolved {
@@ -308,8 +308,8 @@ const handleAdd = (): void => {
   font-weight: 700;
   padding: 1px 5px;
   border-radius: 999px;
-  background: var(--file-accent, #2563eb);
-  color: #ffffff;
+  background: var(--file-accent, var(--lx-accent));
+  color: var(--lx-text-on-accent);
 }
 
 .comment-target {
@@ -330,7 +330,7 @@ const handleAdd = (): void => {
 .op-btn {
   border: none;
   background: transparent;
-  color: var(--file-muted, #71717a);
+  color: var(--file-muted, var(--lx-text-muted));
   cursor: pointer;
   font-size: 11px;
   padding: 2px 5px;
@@ -338,12 +338,12 @@ const handleAdd = (): void => {
 }
 
 .op-btn:hover {
-  background: var(--file-bg, #ffffff);
+  background: var(--file-bg, var(--lx-surface));
   color: inherit;
 }
 
 .op-btn.is-danger:hover {
-  color: #dc2626;
+  color: var(--lx-danger);
 }
 
 .comment-text {
@@ -354,7 +354,7 @@ const handleAdd = (): void => {
 
 .drawer-footer {
   padding: 10px 12px;
-  border-top: 1px solid var(--file-line, #e4e4e7);
+  border-top: 1px solid var(--file-line, var(--lx-border-subtle));
   display: flex;
   gap: 6px;
 }
@@ -364,8 +364,8 @@ const handleAdd = (): void => {
   font-size: 11px;
   padding: 6px 8px;
   border-radius: 6px;
-  border: 1px solid var(--file-line, #e4e4e7);
-  background: var(--file-bg, #ffffff);
+  border: 1px solid var(--file-line, var(--lx-border-subtle));
+  background: var(--file-bg, var(--lx-surface));
   color: inherit;
   cursor: pointer;
 }
@@ -376,9 +376,9 @@ const handleAdd = (): void => {
 }
 
 .drawer-mini-btn.is-primary {
-  background: var(--file-accent, #2563eb);
-  border-color: var(--file-accent, #2563eb);
-  color: #ffffff;
+  background: var(--file-accent, var(--lx-accent));
+  border-color: var(--file-accent, var(--lx-accent));
+  color: var(--lx-text-on-accent);
   font-weight: 600;
 }
 </style>

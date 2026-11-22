@@ -67,32 +67,32 @@ const goNext = () => {
 
 const rootClass = computed(() => [
   'min-h-screen w-screen font-sans',
-  isDark.value ? 'bg-[#0b0f17] text-zinc-100' : 'bg-zinc-50 text-zinc-900',
+  isDark.value ? 'bg-lx-panel-surface-strong text-lx-faint' : 'bg-lx-canvas-subtle text-lx-primary',
 ]);
 const headerClass = computed(() => [
   'sticky top-0 z-20 h-14 px-4 flex items-center justify-between border-b backdrop-blur select-none',
-  isDark.value ? 'bg-[#0b0f17]/90 border-[#273043]' : 'bg-white/90 border-zinc-200',
+  isDark.value ? 'bg-lx-panel-surface-strong/90 border-lx-panel-border' : 'bg-lx-surface-hover border-lx-border',
 ]);
 const themeBtnClass = computed(() => [
   'p-2 rounded-xl border transition',
-  isDark.value ? 'bg-[#161b26] border-[#2d3a54] text-yellow-400 hover:bg-[#202738]' : 'bg-zinc-50 border-zinc-200 text-zinc-600 hover:bg-zinc-100',
+  isDark.value ? 'bg-lx-panel-surface border-lx-panel-border text-lx-warning hover:bg-lx-panel-hover' : 'bg-lx-canvas-subtle border-lx-border text-lx-tertiary hover:bg-lx-surface-sunken',
 ]);
-const mutedText = computed(() => (isDark.value ? 'text-xs text-zinc-400' : 'text-xs text-zinc-500'));
-const theadClass = computed(() => (isDark.value ? 'bg-[#121722] text-zinc-400' : 'bg-zinc-100 text-zinc-500'));
+const mutedText = computed(() => (isDark.value ? 'text-xs text-lx-muted' : 'text-xs text-lx-faint'));
+const theadClass = computed(() => (isDark.value ? 'bg-lx-panel-surface text-lx-faint' : 'bg-lx-surface-sunken text-lx-muted'));
 const btnClass = computed(() => [
   'px-3 py-1.5 rounded-lg text-xs border transition disabled:opacity-40 disabled:cursor-not-allowed',
-  isDark.value ? 'border-[#2d3a54] text-zinc-300 hover:bg-white/5' : 'border-zinc-300 text-zinc-600 hover:bg-black/5',
+  isDark.value ? 'border-lx-panel-border text-lx-faint hover:bg-lx-surface-hover' : 'border-lx-border-strong text-lx-tertiary hover:bg-lx-surface-hover',
 ]);
-const cardClass = computed(() => ['rounded-2xl border overflow-hidden', isDark.value ? 'border-[#273043]' : 'border-zinc-200']);
-const rowClass = computed(() => ['border-t', isDark.value ? 'border-[#273043] hover:bg-[#141a26]' : 'border-zinc-100 hover:bg-zinc-50']);
+const cardClass = computed(() => ['rounded-2xl border overflow-hidden', isDark.value ? 'border-lx-panel-border' : 'border-lx-border']);
+const rowClass = computed(() => ['border-t', isDark.value ? 'border-lx-panel-border hover:bg-lx-panel-hover' : 'border-lx-border-faint hover:bg-lx-canvas-subtle']);
 const modalClass = computed(() => [
   'relative z-50 w-full rounded-2xl border p-5 shadow-2xl',
-  isDark.value ? 'bg-[#161b26] border-[#273043] text-zinc-200' : 'bg-white border-zinc-200 text-zinc-800',
+  isDark.value ? 'bg-lx-panel-surface border-lx-panel-border text-lx-faint' : 'bg-lx-surface border-lx-border text-lx-primary-soft',
 ]);
 const delCardClass = computed(() => [...modalClass.value, 'max-w-sm']);
 const toastClass = computed(() => [
   'fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl text-xs shadow-lg',
-  toastType.value === 'success' ? 'bg-green-600 text-white' : 'bg-red-600 text-white',
+  toastType.value === 'success' ? 'bg-lx-success text-lx-on-accent' : 'bg-lx-danger text-lx-on-accent',
 ]);
 
 // 新增 / 更新分别跳转到独立路由页面
@@ -145,11 +145,11 @@ onMounted(load);
                 <div :class='mutedText'>{{ t('model.totalConfigs', { count: total }) }}</div>
         <div class='flex items-center gap-2'>
           <button @click='load' :class='btnClass'>{{ t('common.refresh') }}</button>
-          <button @click='goAdd' class='px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white transition'>{{ t('model.add') }}</button>
+          <button @click='goAdd' class='px-3 py-1.5 rounded-lg text-xs font-semibold bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent transition'>{{ t('model.add') }}</button>
         </div>
       </div>
 
-      <p v-if='errorMsg' class='mb-3 text-xs text-red-400'>{{ errorMsg }}</p>
+      <p v-if='errorMsg' class='mb-3 text-xs text-lx-danger'>{{ errorMsg }}</p>
 
       <div :class='cardClass'>
         <table class='w-full text-sm'>
@@ -170,13 +170,13 @@ onMounted(load);
               <td class='px-4 py-3 font-medium'>{{ row.modelName }}</td>
               <td class='px-4 py-3 text-xs break-all opacity-90'>{{ row.baseUrl }}</td>
               <td class='px-4 py-3 text-xs'>
-                                <span v-if='row.credentialConfigured' class='inline-flex items-center px-2 py-0.5 rounded-full bg-green-500/10 text-green-500 font-medium'>{{ t('model.configured') }}</span>
-                <span v-else class='inline-flex items-center px-2 py-0.5 rounded-full bg-zinc-500/10 text-zinc-400'>{{ t('model.notConfigured') }}</span>
+                                <span v-if='row.credentialConfigured' class='inline-flex items-center px-2 py-0.5 rounded-full bg-lx-success/10 text-lx-success font-medium'>{{ t('model.configured') }}</span>
+                <span v-else class='inline-flex items-center px-2 py-0.5 rounded-full bg-lx-surface-active/10 text-lx-muted'>{{ t('model.notConfigured') }}</span>
               </td>
               <td class='px-4 py-3 text-right'>
                 <div class='flex items-center justify-end gap-2'>
                                     <button @click='goEdit(row.id!)' :class='btnClass'>{{ t('common.edit') }}</button>
-                  <button @click='askDelete(row.id!)' class='px-2.5 py-1 rounded-lg text-xs border border-red-500/40 text-red-400 hover:bg-red-500/10 transition'>{{ t('common.remove') }}</button>
+                  <button @click='askDelete(row.id!)' class='px-2.5 py-1 rounded-lg text-xs border border-lx-danger/40 text-lx-danger hover:bg-lx-danger/10 transition'>{{ t('common.remove') }}</button>
                 </div>
               </td>
             </tr>
@@ -194,13 +194,13 @@ onMounted(load);
     </main>
 
     <div v-if='deletingId !== null' class='fixed inset-0 z-40 flex items-center justify-center p-4'>
-      <div class='absolute inset-0 bg-black/40' @click='cancelDelete'></div>
+      <div class='absolute inset-0 bg-lx-surface-hover' @click='cancelDelete'></div>
       <div :class='delCardClass'>
                 <h3 class='text-sm font-bold mb-2'>{{ t('model.confirmDeleteTitle') }}</h3>
         <p :class='mutedText'>{{ t('model.confirmDeleteContent') }}</p>
         <div class='flex justify-end gap-2 mt-5'>
           <button @click='cancelDelete' :class='btnClass'>{{ t('common.cancel') }}</button>
-          <button @click='confirmDelete' class='px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-600 hover:bg-red-500 text-white transition'>{{ t('common.remove') }}</button>
+          <button @click='confirmDelete' class='px-3 py-1.5 rounded-lg text-xs font-semibold bg-lx-danger hover:bg-lx-danger-hover text-lx-on-accent transition'>{{ t('common.remove') }}</button>
         </div>
       </div>
     </div>

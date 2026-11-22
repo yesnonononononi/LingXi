@@ -284,7 +284,7 @@ const navStyle = computed(() => {
       <button
         :ref="el => { heads[i] = el as HTMLButtonElement | null; }"
         type="button"
-        class="group/head flex items-center justify-between w-full bg-transparent m-0 py-[6px] px-1.5 rounded-lg border-0 outline-none font-medium text-left cursor-pointer [color:var(--bm-muted)] [font-family:inherit] [font-size:calc(var(--bm-font)+1px)] [-webkit-tap-highlight-color:transparent] [transition:color_200ms_ease,background-color_150ms_ease] group-data-[open]/section:[color:var(--bm-ink)] data-[active]:[color:var(--bm-ink)] hover:[color:var(--bm-ink)] hover:bg-white/[0.04]"
+        class="group/head flex items-center justify-between w-full bg-transparent m-0 py-[6px] px-1.5 rounded-lg border-0 outline-none font-medium text-left cursor-pointer [color:var(--bm-muted)] [font-family:inherit] [font-size:calc(var(--bm-font)+1px)] [-webkit-tap-highlight-color:transparent] [transition:color_200ms_ease,background-color_150ms_ease] group-data-[open]/section:[color:var(--bm-ink)] data-[active]:[color:var(--bm-ink)] hover:[color:var(--bm-ink)] hover:bg-lx-surface-hover"
         :aria-expanded="item.children ? open.has(i) : undefined"
         :aria-current="!item.children && (item.value ?? item.label) === active ? 'true' : undefined"
         :data-active="!item.children && (item.value ?? item.label) === active ? '' : undefined"
@@ -342,7 +342,7 @@ const navStyle = computed(() => {
               :data-depth="depth"
             >
               <button v-if="kid.children?.length" type="button" data-testid="toggle-sub-sessions"
-                class="absolute z-10 flex h-5 w-[15px] items-center justify-center rounded hover:bg-white/10 cursor-pointer"
+                class="absolute z-10 flex h-5 w-[15px] items-center justify-center rounded hover:bg-lx-surface-hover cursor-pointer"
                 :style="{ left: `${(depth + 1) * indent}px` }" :aria-label="kid.label"
                 :aria-expanded="kid.expanded !== false"
                 @click.stop="emit('toggleChild', kid.value, kid.expanded === false)">
@@ -350,7 +350,7 @@ const navStyle = computed(() => {
               </button>
               <button
                 type="button"
-                class="box-border flex items-center gap-2 bg-transparent m-0 py-0 pr-1.5 rounded-md border-0 outline-none w-full data-[active]:font-medium text-left cursor-pointer [height:var(--bm-row)] [padding-left:var(--bm-indent)] [color:var(--bm-muted)] [font-family:inherit] [-webkit-tap-highlight-color:transparent] [transition:color_200ms_ease,background-color_150ms_ease] hover:[color:var(--bm-ink)] hover:bg-white/[0.04] data-[active]:[color:var(--bm-accent)]"
+                class="box-border flex items-center gap-2 bg-transparent m-0 py-0 pr-1.5 rounded-md border-0 outline-none w-full data-[active]:font-medium text-left cursor-pointer [height:var(--bm-row)] [padding-left:var(--bm-indent)] [color:var(--bm-muted)] [font-family:inherit] [-webkit-tap-highlight-color:transparent] [transition:color_200ms_ease,background-color_150ms_ease] hover:[color:var(--bm-ink)] hover:bg-lx-surface-hover data-[active]:[color:var(--bm-accent)]"
                 :aria-current="kid.value === active ? 'true' : undefined"
                 :data-active="kid.value === active ? '' : undefined"
                 :style="{ paddingLeft: `${(depth + 1) * indent}px` }"
@@ -398,9 +398,9 @@ const navStyle = computed(() => {
  */
 nav[data-slot='tree-menu'] {
   /* 默认值刻意锚到与原先硬编码值视觉等价的语义令牌，避免主题令牌化顺带改变观感 */
-  --bm-ink: var(--lx-text-muted, #a1a1aa);
-  --bm-accent: var(--lx-text-primary, #ffffff);
-  --bm-line: var(--lx-border-subtle, rgba(255, 255, 255, 0.12));
+  --bm-ink: var(--lx-text-muted);
+  --bm-accent: var(--lx-text-primary);
+  --bm-line: var(--lx-border-subtle);
   --bm-muted: color-mix(in srgb, var(--bm-ink) 55%, transparent);
 }
 </style>

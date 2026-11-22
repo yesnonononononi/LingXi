@@ -1,4 +1,4 @@
-const test = require('node:test');
+﻿const test = require('node:test');
 const assert = require('node:assert/strict');
 
 
@@ -968,7 +968,7 @@ test('过程区行样式统一：终端描述与工具行同字号同色，深�
       assert.match(thinking.parent.props.class, rowFontSize, '思考标题行必须同为 13px');
       // 工具行容器是"读取/查看"这类工具标题的唯一字号来源（标题本身不带字号类），一并锁住。
       assert.match(description.parent.props.class, rowFontSize, '工具行容器必须为 13px');
-      const colors = isDark ? ['text-zinc-100'] : ['text-zinc-700'];
+      const colors = isDark ? ['text-lx-primary-soft'] : ['text-lx-secondary'];
       for (const color of colors) {
         assert.equal(description.props.class.split(' ').includes(color), true, `终端描述必须与工具行同色：${color}`);
       }
@@ -982,7 +982,7 @@ test('过程区行样式统一：终端描述与工具行同字号同色，深�
       );
       assert.equal(description.props.class.split(' ').includes('[text-shadow:none]'), false, '终端描述不得再单独关掉发光');
       // 深度思考标题刻意低一档：同字号、不同色，用它把「思考」和「工具动作」分开。
-      const thinkingColor = isDark ? 'text-zinc-400' : 'text-zinc-500';
+      const thinkingColor = 'text-lx-muted';
       assert.equal(thinking.props.class.split(' ').includes(thinkingColor), true, '思考标题必须保持低一档颜色');
     }
   }
@@ -1001,7 +1001,7 @@ test('工具执行提示：仅显示静态灰字，结束后替换为真实输�
   await nextTick();
   const hint = find(root, node => node.tag === 'div' && String(node.props.class ?? '').includes('font-mono') && text(node).trim() === '正在执行中...');
   assert.ok(hint);
-  assert.match(hint.props.class, /text-zinc-400/);
+  assert.match(hint.props.class, /text-lx-muted/);
   assert.doesNotMatch(hint.props.class, /animate-|text-amber/);
   assert.equal(Boolean(find(hint, node => String(node.props.class ?? '').includes('rounded-full'))), false);
 

@@ -17,10 +17,10 @@ const labels = { WAITING: '待确认', COMPLETED: '完成', FAILED: '失败', RU
 
 <style scoped>
 .session-state-indicator { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; flex-shrink: 0; margin-left: auto; }
-.session-state-dot { width: 7px; height: 7px; border-radius: 50%; background: #a1a1aa; }
-[data-state="COMPLETED"] .session-state-dot { background: #22a351; }
-[data-state="FAILED"] .session-state-dot { background: #ef3340; }
-.session-running-bars { display: flex; gap: 2px; align-items: center; height: 14px; color: #4169ff; }
+.session-state-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--lx-text-faint); }
+[data-state="COMPLETED"] .session-state-dot { background: var(--lx-success); }
+[data-state="FAILED"] .session-state-dot { background: var(--lx-danger); }
+.session-running-bars { display: flex; gap: 2px; align-items: center; height: 14px; color: var(--lx-accent); }
 .session-running-bars i { width: 3px; height: 9px; border-radius: 2px; background: currentColor; animation: session-running 1s ease-in-out infinite; }
 .session-running-bars i:nth-child(2) { height: 13px; opacity: .65; animation-delay: -.65s; }
 .session-running-bars i:nth-child(3) { height: 7px; opacity: .35; animation-delay: -.3s; }

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 活动指示点（live dot）样式契约。
  *
  * 锁四件事：
@@ -99,7 +99,7 @@ test('发光工具类必须留在样式层：内置卡片不再强制使用，�
 
 test('状态点映射函数返回统一样式类', () => {
   const delegation = read('src/utils/asyncDelegation.ts');
-  assert.match(delegation, /return 'bg-amber-400 lx-live-dot';/, 'subItemStatusDotClass 未收敛到统一样式类');
+  assert.match(delegation, /return 'bg-lx-warning lx-live-dot';/, 'subItemStatusDotClass 未收敛到统一样式类');
   const cards = read('src/utils/cardUi.ts');
-  assert.match(cards, /return 'bg-amber-400 lx-live-dot';/, 'cardDotClass 未收敛到统一样式类');
+  assert.match(cards, /return 'bg-lx-warning lx-live-dot';/, 'cardDotClass 未收敛到统一样式类');
 });

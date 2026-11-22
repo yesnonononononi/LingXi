@@ -19,8 +19,8 @@ const emit = defineEmits<{
     v-if="pendingQueue.snapshot.value?.entries.length"
     class="w-full rounded-2xl border px-3.5 py-2.5 text-sm backdrop-blur-md transition-colors duration-200"
     :class="isDark
-      ? 'border-white/[0.09] bg-zinc-950/90 text-zinc-100 shadow-[0_10px_28px_-8px_rgba(0,0,0,0.65)]'
-      : 'border-zinc-200/85 bg-white/95 text-zinc-800 shadow-[0_6px_22px_-6px_rgba(24,24,27,0.07),0_1px_2px_rgba(24,24,27,0.04)]'"
+      ? 'border-lx-border-subtle bg-lx-canvas/90 text-lx-faint shadow-lx-2'
+      : 'border-lx-border/85 bg-lx-surface-hover text-lx-primary-soft shadow-lx-2'"
     :aria-label="t('chat.pending.title')"
   >
     <div class="flex items-center justify-between gap-2">
@@ -28,8 +28,8 @@ const emit = defineEmits<{
         <span
           class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-lg"
           :class="pendingQueue.snapshot.value.paused
-            ? (isDark ? 'bg-amber-500/15 text-amber-400' : 'bg-amber-500/10 text-amber-600')
-            : (isDark ? 'bg-white/[0.08] text-zinc-300' : 'bg-zinc-100 text-zinc-600')"
+            ? (isDark ? 'bg-lx-warning/15 text-lx-warning' : 'bg-lx-warning/10 text-lx-warning')
+            : (isDark ? 'bg-lx-surface-hover text-lx-faint' : 'bg-lx-surface-sunken text-lx-tertiary')"
           aria-hidden="true"
         >
           <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -39,7 +39,7 @@ const emit = defineEmits<{
         </span>
         <h3
           class="text-xs font-medium tracking-tight"
-          :class="isDark ? 'text-zinc-300' : 'text-zinc-600'"
+          :class="isDark ? 'text-lx-tertiary' : 'text-lx-faint'"
         >{{ t('chat.pending.count', {count: pendingQueue.snapshot.value.entries.length}) }}</h3>
       </div>
       <button
@@ -47,15 +47,15 @@ const emit = defineEmits<{
         type="button"
         class="shrink-0 inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition-all duration-150 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
         :class="isDark
-          ? 'bg-zinc-100 text-zinc-900 hover:bg-white'
-          : 'bg-zinc-900 text-white hover:bg-zinc-800'"
+          ? 'bg-lx-surface-sunken text-lx-primary hover:bg-lx-surface'
+          : 'bg-lx-surface text-lx-primary hover:bg-lx-surface-elevated'"
         :disabled="pendingQueue.changing.value"
         @click="pendingQueue.resume()"
       >{{ t('chat.pending.resume') }}</button>
     </div>
     <p
       v-if="pendingQueue.snapshot.value.failure || pendingQueue.error.value"
-      class="mt-1.5 rounded-lg bg-red-500/10 px-2.5 py-1.5 text-xs text-red-500 dark:text-red-400"
+      class="mt-1.5 rounded-lg bg-lx-danger/10 px-2.5 py-1.5 text-xs text-lx-danger dark:text-lx-danger"
       role="alert"
     >
       {{ pendingQueue.error.value || pendingQueue.snapshot.value.failure }}
@@ -66,12 +66,12 @@ const emit = defineEmits<{
         :key="entry.id"
         class="group/item flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-xs transition-colors duration-150"
         :class="isDark
-          ? 'bg-white/[0.04] hover:bg-white/[0.07] text-zinc-200'
-          : 'bg-zinc-100/75 hover:bg-zinc-100 text-zinc-700'"
+          ? 'bg-lx-surface hover:bg-lx-surface-hover text-lx-secondary'
+          : 'bg-lx-surface-sunken/75 hover:bg-lx-surface-sunken text-lx-secondary'"
       >
         <span
           class="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-md px-1 text-lx-fs-2xs font-semibold tabular-nums select-none"
-          :class="isDark ? 'bg-white/10 text-zinc-300' : 'bg-zinc-200/85 text-zinc-600'"
+          :class="isDark ? 'bg-lx-surface-hover text-lx-faint' : 'bg-lx-surface-active/85 text-lx-tertiary'"
         >{{ index + 1 }}</span>
         <span v-if="entry.attachments.length" class="flex shrink-0 items-center gap-1">
           <img
@@ -84,24 +84,24 @@ const emit = defineEmits<{
             decoding="async"
             data-testid="pending-attachment-thumb"
             class="h-6 w-6 shrink-0 rounded-md object-cover ring-1"
-            :class="isDark ? 'ring-white/15' : 'ring-zinc-200'"
+            :class="isDark ? 'ring-lx-border-subtle' : 'ring-lx-border'"
           />
           <span
             v-if="entry.attachments.length > 2"
             class="text-lx-fs-2xs font-semibold tabular-nums"
-            :class="isDark ? 'text-zinc-400' : 'text-zinc-500'"
+            :class="isDark ? 'text-lx-muted' : 'text-lx-faint'"
           >+{{ entry.attachments.length - 2 }}</span>
         </span>
         <span class="min-w-0 flex-1 truncate leading-5" :title="entry.input">{{ entry.input }}</span>
         <span
           v-if="entry.status === 'AWAITING_CONFIRM'"
           class="inline-flex shrink-0 items-center rounded-md px-2 py-0.5 text-lx-fs-sm font-medium"
-          :class="isDark ? 'bg-amber-500/15 text-amber-400' : 'bg-amber-500/10 text-amber-600'"
+          :class="isDark ? 'bg-lx-warning/15 text-lx-warning' : 'bg-lx-warning/10 text-lx-warning'"
         >{{ t('chat.pending.awaitingConfirm') }}</span>
         <span
           v-if="entry.dispatching"
           class="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-0.5 text-lx-fs-sm font-medium"
-          :class="isDark ? 'bg-emerald-500/15 text-emerald-400' : 'bg-emerald-500/10 text-emerald-600'"
+          :class="isDark ? 'bg-lx-success/15 text-lx-success' : 'bg-lx-success/10 text-lx-success'"
         >
           <span class="h-1.5 w-1.5 rounded-full bg-current lx-live-dot" aria-hidden="true" />
           {{ t('chat.pending.sending') }}
@@ -113,8 +113,8 @@ const emit = defineEmits<{
             data-testid="pending-confirm-btn"
             class="inline-flex items-center rounded-lg px-2 py-1 text-xs font-medium transition-all duration-150 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             :class="isDark
-              ? 'bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
-              : 'bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20'"
+              ? 'bg-lx-success/15 text-lx-success hover:bg-lx-success/25'
+              : 'bg-lx-success/10 text-lx-success hover:bg-lx-success/20'"
             :disabled="pendingQueue.changing.value"
             :aria-label="t('chat.pending.confirmNamed', {input: entry.input})"
             @click="pendingQueue.confirm(entry.id)"
@@ -124,8 +124,8 @@ const emit = defineEmits<{
             data-testid="pending-edit-btn"
             class="inline-flex h-6 w-6 items-center justify-center rounded-lg transition-all duration-150 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             :class="isDark
-              ? 'text-zinc-400 hover:bg-white/[0.08] hover:text-zinc-100'
-              : 'text-zinc-500 hover:bg-zinc-200/75 hover:text-zinc-800'"
+              ? 'text-lx-muted hover:bg-lx-surface-hover hover:text-lx-primary-soft'
+              : 'text-lx-muted hover:bg-lx-surface-active/75 hover:text-lx-primary-soft'"
             :title="t('chat.pending.edit')"
             :aria-label="t('chat.pending.editNamed', {input: entry.input})"
             :disabled="pendingQueue.changing.value"
@@ -140,8 +140,8 @@ const emit = defineEmits<{
             data-testid="pending-cancel-btn"
             class="inline-flex items-center rounded-lg px-2 py-1 text-xs font-medium transition-all duration-150 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             :class="isDark
-              ? 'text-zinc-400 hover:bg-red-500/15 hover:text-red-300'
-              : 'text-zinc-500 hover:bg-red-500/10 hover:text-red-600'"
+              ? 'text-lx-muted hover:bg-lx-danger/15 hover:text-lx-danger-hover'
+              : 'text-lx-faint hover:bg-lx-danger/10 hover:text-lx-danger-hover'"
             :aria-label="t('chat.pending.cancelNamed', {input: entry.input})"
             :disabled="pendingQueue.changing.value"
             @click="emit('restore', entry)"

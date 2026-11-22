@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 /**
  * 输入区「+」分组菜单：左侧一级分组，右侧对应二级浮层。
  *
@@ -60,9 +60,9 @@ const emit = defineEmits<{
 }>();
 
 /** 菜单行：二级浮层内所有可点项共用一套排版，避免各分支各写一份。 */
-const ROW = 'flex items-center gap-2.5 w-full px-2 py-1.5 rounded-lg text-lx-fs-lg leading-[18px] text-left bg-transparent border-0 outline-none cursor-pointer transition-colors hover:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)]';
-const SEARCH_INPUT = 'w-full px-1.5 py-1 text-xs bg-transparent border-0 outline-none focus:outline-none focus:ring-0 select-text [color:var(--pb-ink)] placeholder:[color:color-mix(in_srgb,var(--pb-ink)_45%,transparent)]';
-const PANEL_SHELL = 'absolute left-full top-0 ml-2 w-[280px] p-2 rounded-[14px] border backdrop-blur-md [background:color-mix(in_srgb,var(--pb-menu)_95%,transparent)] [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]';
+const ROW = 'flex items-center gap-2.5 w-full px-2 py-1.5 rounded-lg text-lx-fs-lg leading-[18px] text-left bg-transparent border-0 outline-none cursor-pointer transition-colors hover:bg-lx-primary/8';
+const SEARCH_INPUT = 'w-full px-1.5 py-1 text-xs bg-transparent border-0 outline-none focus:outline-none focus:ring-0 select-text text-lx-primary placeholder:text-lx-primary/45';
+const PANEL_SHELL = 'absolute left-full top-0 ml-2 w-[280px] p-2 rounded-[14px] border border-lx-border-subtle backdrop-blur-md bg-lx-surface/95 [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]';
 
 const activeGroup = ref<PlusGroup | null>(null);
 const teamQuery = ref('');
@@ -81,11 +81,6 @@ const toggleGroup = (key: PlusGroup): void => {
   if (next) emit('openGroup', next);
 };
 
-/** 浮层只换边框色，位置与高度全交给 CSS：测量 + 抬升那套会把布局正确性押在脚本时序上。 */
-const panelStyle = computed<Record<string, string>>(() => ({
-  borderColor: props.isDark !== false ? 'rgba(255,255,255,0.08)' : '#e4e4e7'
-}));
-
 const filteredTeams = computed<TeamVO[]>(() => {
   const query = teamQuery.value.trim().toLowerCase();
   if (!query) return props.teams;
@@ -101,7 +96,7 @@ const filteredSkills = computed<SkillVO[]>(() => {
 });
 
 /** 行内动作按钮：浮层只有 280px 宽，按钮固定不换行、不参与 flex 收缩，状态文案先让位。 */
-const MCP_ACTION_BTN = 'shrink-0 px-1.5 py-0.5 rounded-md border-0 outline-none cursor-pointer whitespace-nowrap text-lx-fs-xs leading-[16px] transition-colors [background:color-mix(in_srgb,var(--pb-ink)_10%,transparent)] [color:var(--pb-ink)] hover:[background:color-mix(in_srgb,var(--pb-ink)_16%,transparent)] disabled:opacity-50 disabled:cursor-not-allowed';
+const MCP_ACTION_BTN = 'shrink-0 px-1.5 py-0.5 rounded-md border-0 outline-none cursor-pointer whitespace-nowrap text-lx-fs-xs leading-[16px] transition-colors bg-lx-primary/10 text-lx-primary hover:bg-lx-primary/16 disabled:opacity-50 disabled:cursor-not-allowed';
 
 /** MCP 服务可能已配置但从未连过：状态缺失就只说「未连接」，不编造工具数。加载中整块只渲染占位，所以这里不必再判 loading。 */
 const findMcpState = (server: McpVO): McpConnectionStateVO | undefined =>
@@ -128,16 +123,16 @@ const mcpStatusText = (server: McpVO): string => {
 
 const mcpStatusDot = (server: McpVO): string => {
   const state = findMcpState(server);
-  if (!state) return 'bg-zinc-400';
+  if (!state) return 'bg-lx-surface-active';
   switch (state.state) {
     case 'CONNECTED':
-      return 'bg-emerald-500';
+      return 'bg-lx-success';
     case 'FAILED':
-      return 'bg-red-500';
+      return 'bg-lx-danger';
     case 'AUTHORIZATION_REQUIRED':
-      return 'bg-amber-500';
+      return 'bg-lx-warning';
     default:
-      return 'bg-zinc-400';
+      return 'bg-lx-surface-active';
   }
 };
 
@@ -191,8 +186,8 @@ const runMcpAction = (server: McpVO): void => {
 
 <template>
   <div
-    class="bottom-full z-50 absolute left-0 p-1.5 rounded-[14px] border backdrop-blur-md [background:color-mix(in_srgb,var(--pb-menu)_95%,transparent)] [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
-    :class="isDark !== false ? 'border-white/[0.08] text-zinc-200' : 'border-zinc-200 text-zinc-800'"
+    class="bottom-full z-50 absolute left-0 p-1.5 rounded-[14px] border border-lx-border-subtle backdrop-blur-md bg-lx-surface/95 [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
+    :class="isDark !== false ? 'border-lx-border-subtle text-lx-faint' : 'border-lx-border text-lx-primary-soft'"
     role="menu"
   >
     <div class="w-[188px]">
@@ -201,12 +196,12 @@ const runMcpAction = (server: McpVO): void => {
           type="button"
           class="flex items-center gap-2 w-full px-2 py-1.5 rounded-lg text-lx-fs-lg leading-[18px] text-left bg-transparent border-0 outline-none cursor-pointer transition-colors"
           :class="activeGroup === group.key
-            ? '[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] [color:var(--pb-ink)]'
-            : '[color:var(--pb-ink)] hover:[background:color-mix(in_srgb,var(--pb-ink)_6%,transparent)]'"
+            ? 'bg-lx-primary/8 text-lx-primary'
+            : 'text-lx-primary hover:bg-lx-primary/6'"
           :aria-expanded="activeGroup === group.key"
           @click="toggleGroup(group.key)"
         >
-          <span class="w-3.5 h-3.5 shrink-0 [color:color-mix(in_srgb,var(--pb-ink)_60%,transparent)]">
+          <span class="w-3.5 h-3.5 shrink-0 text-lx-primary/60">
             <svg v-if="group.key === 'files'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
               <path stroke-linecap="round" stroke-linejoin="round" d="M4 7h5l2 2h9v10H4z" />
               <path stroke-linecap="round" d="M12 12.5v4M10 14.5h4" />
@@ -228,7 +223,7 @@ const runMcpAction = (server: McpVO): void => {
             </svg>
           </span>
           <span class="flex-1 min-w-0 truncate">{{ t(group.labelKey) }}</span>
-          <svg class="w-3 h-3 shrink-0 [color:color-mix(in_srgb,var(--pb-ink)_45%,transparent)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <svg class="w-3 h-3 shrink-0 text-lx-primary/45" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
           </svg>
         </button>
@@ -237,11 +232,10 @@ const runMcpAction = (server: McpVO): void => {
         <div
           v-if="activeGroup === group.key && group.key === 'files'"
           :class="PANEL_SHELL"
-          :style="panelStyle"
           role="menu"
         >
           <button type="button" :class="ROW" @click="emit('uploadImage')">
-            <span class="truncate [color:var(--pb-ink)]">{{ t('chat.input.plusUploadImage') }}</span>
+            <span class="truncate text-lx-primary">{{ t('chat.input.plusUploadImage') }}</span>
           </button>
           <p class="px-2 py-1 text-xs leading-relaxed" :class="MUTED">{{ t('chat.input.plusPasteHint') }}</p>
         </div>
@@ -250,16 +244,15 @@ const runMcpAction = (server: McpVO): void => {
         <div
           v-else-if="activeGroup === group.key && group.key === 'mode'"
           :class="PANEL_SHELL"
-          :style="panelStyle"
           role="menu"
         >
           <button type="button" :class="ROW" @click="emit('updatePlanMode', true)">
-            <span class="flex-1 min-w-0 truncate [color:var(--pb-ink)]">{{ t('chat.input.plusModePlan') }}</span>
-            <HugeiconsIcon v-if="isPlanMode" :icon="Tick02Icon as IconArray" :size="14" :stroke-width="2.5" class="shrink-0 [color:var(--pb-ink)]" />
+            <span class="flex-1 min-w-0 truncate text-lx-primary">{{ t('chat.input.plusModePlan') }}</span>
+            <HugeiconsIcon v-if="isPlanMode" :icon="Tick02Icon as IconArray" :size="14" :stroke-width="2.5" class="shrink-0 text-lx-primary" />
           </button>
           <button type="button" :class="ROW" @click="emit('updatePlanMode', false)">
-            <span class="flex-1 min-w-0 truncate [color:var(--pb-ink)]">{{ t('chat.input.plusModeAuto') }}</span>
-            <HugeiconsIcon v-if="!isPlanMode" :icon="Tick02Icon as IconArray" :size="14" :stroke-width="2.5" class="shrink-0 [color:var(--pb-ink)]" />
+            <span class="flex-1 min-w-0 truncate text-lx-primary">{{ t('chat.input.plusModeAuto') }}</span>
+            <HugeiconsIcon v-if="!isPlanMode" :icon="Tick02Icon as IconArray" :size="14" :stroke-width="2.5" class="shrink-0 text-lx-primary" />
           </button>
           <p class="px-2 py-1 text-xs leading-relaxed" :class="MUTED">{{ t('chat.input.plusModeHint') }}</p>
         </div>
@@ -268,14 +261,13 @@ const runMcpAction = (server: McpVO): void => {
         <div
           v-else-if="activeGroup === group.key && group.key === 'teams'"
           :class="PANEL_SHELL"
-          :style="panelStyle"
           role="menu"
         >
           <input v-model="teamQuery" type="text" :class="SEARCH_INPUT" :placeholder="t('chat.input.plusTeamSearch')" />
             <div class="max-h-32 overflow-y-auto scrollbar-thin mt-1">
             <button type="button" :class="ROW" @click="emit('selectTeam', null)">
-              <span class="flex-1 min-w-0 truncate [color:var(--pb-ink)]">{{ t('chat.input.teamUnspecified') }}</span>
-              <HugeiconsIcon v-if="!selectedTeamId" :icon="Tick02Icon as IconArray" :size="14" :stroke-width="2.5" class="shrink-0 [color:var(--pb-ink)]" />
+              <span class="flex-1 min-w-0 truncate text-lx-primary">{{ t('chat.input.teamUnspecified') }}</span>
+              <HugeiconsIcon v-if="!selectedTeamId" :icon="Tick02Icon as IconArray" :size="14" :stroke-width="2.5" class="shrink-0 text-lx-primary" />
             </button>
             <p v-if="!filteredTeams.length" class="px-2 py-2 text-xs text-center" :class="MUTED">
               {{ teams.length ? t('chat.input.plusTeamNoMatch') : t('chat.input.plusTeamEmpty') }}
@@ -295,15 +287,15 @@ const runMcpAction = (server: McpVO): void => {
               />
               <span
                 v-else-if="team.avatar"
-                class="w-4 h-4 rounded-full flex items-center justify-center text-lx-fs-xs leading-none shrink-0 select-none [background:color-mix(in_srgb,var(--pb-ink)_10%,transparent)]"
+                class="w-4 h-4 rounded-full flex items-center justify-center text-lx-fs-xs leading-none shrink-0 select-none bg-lx-primary/10"
               >{{ team.avatar }}</span>
-              <span class="flex-1 min-w-0 truncate [color:var(--pb-ink)]">{{ team.name }}</span>
-              <HugeiconsIcon v-if="String(team.id) === String(selectedTeamId ?? '')" :icon="Tick02Icon as IconArray" :size="14" :stroke-width="2.5" class="shrink-0 [color:var(--pb-ink)]" />
+              <span class="flex-1 min-w-0 truncate text-lx-primary">{{ team.name }}</span>
+              <HugeiconsIcon v-if="String(team.id) === String(selectedTeamId ?? '')" :icon="Tick02Icon as IconArray" :size="14" :stroke-width="2.5" class="shrink-0 text-lx-primary" />
             </button>
           </div>
-          <div class="mt-1 pt-1 border-t border-black/5 dark:border-white/5">
+          <div class="mt-1 pt-1 border-t border-lx-border-subtle">
             <button type="button" :class="ROW" @click="emit('createTeam')">
-              <span class="truncate [color:var(--pb-ink)]">{{ t('chat.input.plusCreateTeam') }}</span>
+              <span class="truncate text-lx-primary">{{ t('chat.input.plusCreateTeam') }}</span>
             </button>
           </div>
         </div>
@@ -312,7 +304,6 @@ const runMcpAction = (server: McpVO): void => {
         <div
           v-else-if="activeGroup === group.key && group.key === 'skills'"
           :class="PANEL_SHELL"
-          :style="panelStyle"
           role="menu"
         >
           <input v-model="skillQuery" type="text" :class="SEARCH_INPUT" :placeholder="t('chat.input.searchSkill')" />
@@ -320,7 +311,7 @@ const runMcpAction = (server: McpVO): void => {
             <!-- 加载中只留占位：占位和列表并存过一次，列表渲染后占位消失会把滚动框顶得一跳 -->
             <p v-if="skillsLoading" class="px-2 py-2 text-xs text-center" :class="MUTED">{{ t('chat.input.skillLoading') }}</p>
             <template v-else>
-              <p v-if="skillsError" class="px-2 py-2 text-xs text-center text-red-500">{{ t('chat.input.skillLoadFailed') }}</p>
+              <p v-if="skillsError" class="px-2 py-2 text-xs text-center text-lx-danger">{{ t('chat.input.skillLoadFailed') }}</p>
               <p v-else-if="!filteredSkills.length" class="px-2 py-2 text-xs text-center" :class="MUTED">
                 {{ skills.length ? t('chat.input.noMatchedSkill') : t('chat.input.skillEmpty') }}
               </p>
@@ -332,7 +323,7 @@ const runMcpAction = (server: McpVO): void => {
                 :title="t('chat.input.skillFillTemplate', {name: skill.name})"
                 @click="emit('selectSkill', skill)"
               >
-                <span class="shrink-0 max-w-[45%] truncate font-medium [color:var(--pb-ink)]">{{ skill.name }}</span>
+                <span class="shrink-0 max-w-[45%] truncate font-medium text-lx-primary">{{ skill.name }}</span>
                 <span class="flex-1 min-w-0 truncate text-right" :class="MUTED">{{ skill.description }}</span>
               </button>
             </template>
@@ -343,20 +334,19 @@ const runMcpAction = (server: McpVO): void => {
         <div
           v-else-if="activeGroup === group.key && group.key === 'mcp'"
           :class="PANEL_SHELL"
-          :style="panelStyle"
           role="menu"
         >
             <div class="max-h-32 overflow-y-auto scrollbar-thin">
             <!-- 同上：加载中只有占位。每行右侧不再各自复读「正在加载」，那是同一件事说五遍 -->
             <p v-if="mcpLoading" class="px-2 py-2 text-xs text-center" :class="MUTED">{{ t('chat.input.plusMcpLoading') }}</p>
             <template v-else>
-              <p v-if="mcpError" class="px-2 py-2 text-xs text-center text-red-500 break-all">{{ mcpError }}</p>
+              <p v-if="mcpError" class="px-2 py-2 text-xs text-center text-lx-danger break-all">{{ mcpError }}</p>
               <p v-else-if="!mcpServers.length" class="px-2 py-2 text-xs text-center" :class="MUTED">{{ t('chat.input.plusMcpEmpty') }}</p>
               <!-- 行容器必须是 div：HTML 不允许 button 嵌套 button，左侧「打开设置」与右侧动作各是一个 button -->
               <div
                 v-for="server in mcpServers"
                 :key="server.id"
-                class="flex items-center justify-between gap-2 w-full px-2 py-1.5 rounded-lg text-lx-fs-lg leading-[18px] transition-colors hover:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)]"
+                class="flex items-center justify-between gap-2 w-full px-2 py-1.5 rounded-lg text-lx-fs-lg leading-[18px] transition-colors hover:bg-lx-primary/8"
                 :data-testid="`plus-mcp-row-${server.id}`"
               >
                 <button
@@ -365,7 +355,7 @@ const runMcpAction = (server: McpVO): void => {
                   @click="emit('openMcpSettings')"
                 >
                   <span class="w-2 h-2 rounded-full shrink-0" :class="mcpStatusDot(server)" />
-                  <span class="min-w-0 truncate [color:var(--pb-ink)]">{{ server.name }}</span>
+                  <span class="min-w-0 truncate text-lx-primary">{{ server.name }}</span>
                 </button>
                 <div class="flex items-center gap-1.5 min-w-0 justify-end">
                   <span class="min-w-0 truncate text-xs" :class="MUTED">{{ mcpStatusText(server) }}</span>
@@ -382,9 +372,9 @@ const runMcpAction = (server: McpVO): void => {
               </div>
             </template>
           </div>
-          <div class="mt-1 pt-1 border-t border-black/5 dark:border-white/5">
+          <div class="mt-1 pt-1 border-t border-lx-border-subtle">
             <button type="button" :class="ROW" @click="emit('openMcpSettings')">
-              <span class="truncate [color:var(--pb-ink)]">{{ t('chat.input.plusMcpSettings') }}</span>
+              <span class="truncate text-lx-primary">{{ t('chat.input.plusMcpSettings') }}</span>
             </button>
           </div>
         </div>

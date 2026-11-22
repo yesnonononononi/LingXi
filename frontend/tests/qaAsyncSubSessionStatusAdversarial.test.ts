@@ -1,4 +1,4 @@
-/**
+﻿/**
  * QA 独立验证的对抗用例：锁住 asyncSubSessionStatus 的 ①②③ 优先级与四态回落不变量，
  * 来源见 design-incremental §9。（仅新增本说明，未改动任何断言。）
  */
@@ -165,9 +165,9 @@ test('第4组 历史态兜底：blockProjection 无 arguments/output 时 query/r
 /* ============================ 附：展示态映射稳定性 ============================ */
 
 test('附 展示态 → 色点 / 文案映射稳定', () => {
-  assert.equal(subItemStatusDotClass('running'), 'bg-amber-400 lx-live-dot');
-  assert.equal(subItemStatusDotClass('completed'), 'bg-emerald-500');
-  assert.equal(subItemStatusDotClass('failed'), 'bg-red-500');
+  assert.equal(subItemStatusDotClass('running'), 'bg-lx-warning lx-live-dot');
+  assert.equal(subItemStatusDotClass('completed'), 'bg-lx-success');
+  assert.equal(subItemStatusDotClass('failed'), 'bg-lx-danger');
   assert.equal(subItemStatusLabel('running'), '执行中');
   assert.equal(subItemStatusLabel('failed'), '执行失败');
 });

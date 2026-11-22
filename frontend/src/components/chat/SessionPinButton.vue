@@ -18,7 +18,7 @@ const emit = defineEmits<{ toggle: [] }>();
     :title="pinned === true ? t('chat.sidebar.unpin') : t('chat.sidebar.pin')"
     :class="[
       'p-0.5 transition cursor-pointer',
-      pinned === true ? 'text-amber-500 hover:text-amber-600' : 'hover:text-blue-500'
+      pinned === true ? 'text-lx-warning hover:text-lx-warning-hover' : 'hover:text-lx-accent-hover'
     ]"
     @click.stop="emit('toggle')"
   >

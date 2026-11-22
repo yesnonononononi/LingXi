@@ -59,11 +59,10 @@ const toggle = (): void => {
     <button
       type="button"
       @click="toggle"
-      class="font-medium flex items-center gap-1.5 cursor-pointer transition select-none py-0.5 text-left"
-      :class="isDark ? 'text-zinc-400 hover:text-zinc-200' : 'text-zinc-500 hover:text-zinc-700'"
+      class="font-medium flex items-center gap-1.5 cursor-pointer transition select-none py-0.5 text-left text-lx-muted hover:text-lx-secondary"
     >
       <svg
-        :class="['w-3 h-3 transition-transform duration-200 shrink-0', isExpanded ? 'rotate-90' : '', isDark ? 'text-zinc-300 drop-shadow-[0_0_4px_rgba(255,255,255,0.4)]' : 'text-zinc-400']"
+        :class="['w-3 h-3 transition-transform duration-200 shrink-0', isExpanded ? 'rotate-90' : '', isDark ? 'text-lx-tertiary drop-shadow-[0_0_4px_color-mix(in_srgb,var(--lx-text-primary)_40%,transparent)]' : 'text-lx-muted']"
         fill="none"
         stroke="currentColor"
         viewBox="0 0 24 24"
@@ -83,7 +82,7 @@ const toggle = (): void => {
           :ref="(el) => step && scroll.setBoxRef(step.id, el)"
           :class="[
             'thinking-content my-2 ml-1 border-l-[3px] pl-4 pr-2 max-h-72 overflow-y-auto scrollbar-thin select-text',
-            isDark ? 'border-zinc-700' : 'border-zinc-200'
+            isDark ? 'border-lx-border-strong' : 'border-lx-border'
           ]"
           @scroll="step && scroll.handleScroll(step.id, $event)"
         >

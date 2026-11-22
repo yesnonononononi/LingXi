@@ -33,7 +33,6 @@ const props = withDefaults(
     reconnecting?: boolean;
     /** 「去授权」进行中：等待浏览器回调期间保持 busy */
     authorizing?: boolean;
-    isDark?: boolean;
   }>(),
   {state: null, statesLoading: false, rowConnection: null, reconnecting: false, authorizing: false}
 );
@@ -110,11 +109,11 @@ const failureReason = computed(() => (
 </script>
 
 <template>
-  <LxListCard :is-dark="isDark" data-testid="mcp-service-card">
+  <LxListCard data-testid="mcp-service-card">
     <template #header>
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <span
-          class="min-w-0 max-w-full truncate text-sm font-semibold text-zinc-900 dark:text-white dark:text-glow-subtle"
+          class="min-w-0 max-w-full truncate text-sm font-semibold text-lx-primary dark:text-glow-subtle"
           :title="item.name"
         >
           {{ item.name }}
@@ -152,7 +151,7 @@ const failureReason = computed(() => (
       <!-- stdio 环境依赖提示：悬停说明 npx/PATH 限制（描边图标，深浅主题都不刺眼） -->
       <span
         v-if="item.transport === 'stdio'"
-        class="inline-flex shrink-0 cursor-help text-amber-500"
+        class="inline-flex shrink-0 cursor-help text-lx-warning"
         :title="t('settings.mcp.stdioHintTitle')"
       >
         <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
@@ -170,12 +169,12 @@ const failureReason = computed(() => (
     <!-- 错误区：浅底红灯，长文本允许任意断行 -->
     <p
       v-if="failureReason"
-      class="mt-2 rounded-lg bg-red-500/10 px-2 py-1.5 text-xs leading-relaxed text-red-500 break-all dark:text-red-400"
+      class="mt-2 rounded-lg bg-lx-danger-soft px-2 py-1.5 text-xs leading-relaxed text-lx-danger break-all"
     >{{ t('settings.mcp.stateFailedReason', {reason: failureReason}) }}</p>
     <p
       v-if="rowConnection?.error"
       role="alert"
-      class="mt-2 rounded-lg bg-red-500/10 px-2 py-1.5 text-xs leading-relaxed text-red-500 break-all dark:text-red-400"
+      class="mt-2 rounded-lg bg-lx-danger-soft px-2 py-1.5 text-xs leading-relaxed text-lx-danger break-all"
     >{{ rowConnection.error }}</p>
 
     <template #actions>

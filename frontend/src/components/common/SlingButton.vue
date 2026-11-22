@@ -72,12 +72,12 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 const rubberband = (o: number, dim: number, c = 0.55) => (o * dim * c) / (dim + c * Math.abs(o));
 
 const props = withDefaults(defineProps<SlingButtonProps>(), {
-  padColor: '#f5f5f5',
+  padColor: 'var(--lx-text-primary-soft)',
   padBorderColor: '',
-  iconColor: '#18181b',
-  accentColor: '#f5f5f5',
-  wellColor: '#27272a',
-  bandColor: '#52525b',
+  iconColor: 'var(--lx-canvas)',
+  accentColor: 'var(--lx-text-primary-soft)',
+  wellColor: 'var(--lx-surface-elevated)',
+  bandColor: 'var(--lx-text-tertiary)',
   size: 56,
   strokeWidth: 3,
   armAt: 48,
@@ -532,7 +532,7 @@ defineExpose({
 
 <style scoped>
 .is-ready .sling-pad-surface {
-  box-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.22);
+  box-shadow: var(--lx-shadow-1);
 }
 
 /**

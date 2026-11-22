@@ -138,7 +138,7 @@ test('绘制：图标尺寸与配色统一（w-4 h-4 + 同一前景色，禁止�
       const className = String(svg.props.class);
       assert.match(className, /(^|\s)w-4(\s|,|$)/, `${toolName} 图标宽度必须 w-4`);
       assert.match(className, /(^|\s)h-4(\s|,|$)/, `${toolName} 图标高度必须 h-4`);
-      const tone = isDark ? 'text-zinc-100' : 'text-zinc-500';
+      const tone = isDark ? 'text-lx-primary-soft' : 'text-lx-muted';
       assert.match(className, new RegExp(tone), `${toolName} 图标前景色必须统一为 ${tone}`);
       assert.doesNotMatch(JSON.stringify(svg.props), /#[0-9a-fA-F]{3}/,
         `${toolName} 图标不得带死色值，否则深浅主题只有一种能看清`);

@@ -5,4 +5,4 @@
  * 两处各写一份 class 字符串必然漂移 —— 改一处另一处就成了历史遗留。</p>
  */
 export const MESSAGE_ORIGIN_TAG_CLASS =
-  'inline-flex items-center shrink-0 select-none whitespace-nowrap text-xs font-medium leading-[22px] text-blue-500 dark:text-blue-400';
+  'inline-flex items-center shrink-0 select-none whitespace-nowrap text-xs font-medium leading-[22px] text-lx-accent dark:text-lx-accent';

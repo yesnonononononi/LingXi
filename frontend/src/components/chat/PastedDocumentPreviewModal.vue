@@ -41,19 +41,19 @@ const statText = computed(() => (props.document ? formatDocumentStat(props.docum
   <LxModal
     :open="props.open && !!props.document"
     :aria-label="props.document?.title || t('chat.input.pastedDocumentPreview')"
-    overlay-class="z-[100] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6"
+    overlay-class="z-[100] bg-lx-surface-hover backdrop-blur-xs flex items-center justify-center p-4 sm:p-6"
     :panel-class="[
       'flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border shadow-2xl',
-      props.isDark ? 'bg-zinc-900 border-zinc-700/80 text-zinc-100' : 'bg-white border-zinc-200 text-zinc-900'
+      props.isDark ? 'bg-lx-surface border-lx-border-strong/80 text-lx-faint' : 'bg-lx-surface border-lx-border text-lx-primary'
     ].join(' ')"
     @close="emit('close')"
   >
     <!-- 头部栏 -->
-    <div class="flex items-center justify-between px-5 py-3.5 border-b border-black/5 dark:border-white/10 shrink-0">
+    <div class="flex items-center justify-between px-5 py-3.5 border-b border-lx-border-subtle shrink-0">
       <div class="flex items-center gap-2.5 min-w-0 pr-2">
         <span
           class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
-          :class="props.isDark ? 'bg-blue-500/20 text-blue-400' : 'bg-blue-500/10 text-blue-600'"
+          :class="props.isDark ? 'bg-lx-accent/20 text-lx-accent' : 'bg-lx-accent/10 text-lx-accent'"
         >
           <HugeiconsIcon :icon="Doc01Icon as IconArray" :size="16" :stroke-width="2" />
         </span>
@@ -61,7 +61,7 @@ const statText = computed(() => (props.document ? formatDocumentStat(props.docum
           <span class="font-semibold text-sm truncate leading-tight">
             {{ props.document?.title }}
           </span>
-          <span class="text-xs text-zinc-500 dark:text-zinc-400 leading-tight mt-0.5">
+          <span class="text-xs text-lx-faint dark:text-lx-muted leading-tight mt-0.5">
             {{ statText }}
           </span>
         </div>
@@ -72,7 +72,7 @@ const statText = computed(() => (props.document ? formatDocumentStat(props.docum
         <button
           type="button"
           class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-lg border transition-colors cursor-pointer"
-          :class="props.isDark ? 'border-zinc-700 hover:bg-zinc-800 text-zinc-300' : 'border-zinc-200 hover:bg-zinc-100 text-zinc-700'"
+          :class="props.isDark ? 'border-lx-border-strong hover:bg-lx-surface-elevated text-lx-tertiary' : 'border-lx-border hover:bg-lx-surface-sunken text-lx-faint'"
           :title="copied ? t('common.copied') : t('chat.input.pastedDocumentCopy')"
           @click="handleCopy"
         >
@@ -80,7 +80,7 @@ const statText = computed(() => (props.document ? formatDocumentStat(props.docum
             :icon="(copied ? Tick02Icon : Copy01Icon) as IconArray"
             :size="14"
             :stroke-width="2"
-            :class="copied ? 'text-emerald-500' : ''"
+            :class="copied ? 'text-lx-success' : ''"
           />
           <span>{{ copied ? t('common.copied') : t('chat.input.pastedDocumentCopy') }}</span>
         </button>
@@ -90,7 +90,7 @@ const statText = computed(() => (props.document ? formatDocumentStat(props.docum
           v-if="!props.readonly"
           type="button"
           class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-lg border transition-colors cursor-pointer"
-          :class="props.isDark ? 'border-zinc-700 hover:bg-zinc-800 text-zinc-300' : 'border-zinc-200 hover:bg-zinc-100 text-zinc-700'"
+          :class="props.isDark ? 'border-lx-border-strong hover:bg-lx-surface-elevated text-lx-tertiary' : 'border-lx-border hover:bg-lx-surface-sunken text-lx-faint'"
           :title="t('chat.input.pastedDocumentExpand')"
           @click="emit('expand')"
         >
@@ -101,7 +101,7 @@ const statText = computed(() => (props.document ? formatDocumentStat(props.docum
         <!-- 关闭弹窗 -->
         <button
           type="button"
-          class="p-1.5 ml-1 rounded-lg text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+          class="p-1.5 ml-1 rounded-lg text-lx-faint hover:text-lx-tertiary hover:bg-lx-surface-hover dark:hover:bg-lx-surface-hover transition-colors cursor-pointer"
           :aria-label="t('common.close')"
           @click="emit('close')"
         >
@@ -114,7 +114,7 @@ const statText = computed(() => (props.document ? formatDocumentStat(props.docum
     <div class="flex-1 min-h-0 overflow-y-auto p-4 select-text">
       <pre
         class="text-xs font-mono whitespace-pre-wrap break-all leading-relaxed p-3.5 rounded-xl border"
-        :class="props.isDark ? 'bg-zinc-950/80 border-zinc-800 text-zinc-200' : 'bg-zinc-50 border-zinc-200/90 text-zinc-800'"
+        :class="props.isDark ? 'bg-lx-canvas/80 border-lx-border-strong text-lx-secondary' : 'bg-lx-canvas-subtle border-lx-border/90 text-lx-faint'"
       >{{ props.document?.content }}</pre>
     </div>
   </LxModal>

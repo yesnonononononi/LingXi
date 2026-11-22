@@ -160,7 +160,7 @@ const decide = async (approved: boolean) => {
   flex: 1 1 0%;
   min-height: 0;
   min-width: 0;
-  background: var(--file-bg, #fff);
+  background: var(--file-bg, var(--lx-surface));
   color: inherit;
 }
 .plan-preview-header {
@@ -169,7 +169,7 @@ const decide = async (approved: boolean) => {
   justify-content: space-between;
   gap: 12px;
   padding: 14px 18px;
-  border-bottom: 1px solid var(--file-line, #e4e4e7);
+  border-bottom: 1px solid var(--file-line, var(--lx-border-subtle));
   flex-shrink: 0;
 }
 .plan-preview-title-wrap {
@@ -181,7 +181,7 @@ const decide = async (approved: boolean) => {
 }
 .plan-preview-kicker {
   font-size: var(--lx-font-size-xs, 11px);
-  color: var(--file-muted, #71717a);
+  color: var(--file-muted, var(--lx-text-muted));
   font-weight: 500;
 }
 .plan-preview-title {
@@ -210,19 +210,19 @@ const decide = async (approved: boolean) => {
   height: 100%;
   display: grid;
   place-items: center;
-  color: var(--file-muted, #71717a);
+  color: var(--file-muted, var(--lx-text-muted));
   font-size: var(--lx-font-size-md, 13px);
 }
 .plan-preview-footer {
   flex-shrink: 0;
   padding: 12px 16px;
-  border-top: 1px solid var(--file-line, #e4e4e7);
-  background: var(--file-bg, #fff);
+  border-top: 1px solid var(--file-line, var(--lx-border-subtle));
+  background: var(--file-bg, var(--lx-surface));
 }
 .plan-tip-header {
   font-size: var(--lx-font-size-sm, 12px);
   font-weight: 500;
-  color: var(--file-muted, #71717a);
+  color: var(--file-muted, var(--lx-text-muted));
   margin-bottom: 6px;
 }
 .plan-tip-row {
@@ -234,8 +234,8 @@ const decide = async (approved: boolean) => {
   width: 100%;
   resize: none;
   border-radius: 10px;
-  border: 1px solid var(--file-line, #e4e4e7);
-  background: var(--file-tab, #f4f4f5);
+  border: 1px solid var(--file-line, var(--lx-border-subtle));
+  background: var(--file-tab, var(--lx-surface-sunken));
   color: inherit;
   padding: 8px 12px;
   font-size: var(--lx-font-size-md, 13px);
@@ -243,7 +243,7 @@ const decide = async (approved: boolean) => {
   box-sizing: border-box;
 }
 .plan-tip-input:focus {
-  border-color: #2563eb;
+  border-color: var(--lx-accent);
 }
 .plan-tip-actions {
   display: flex;
@@ -263,28 +263,28 @@ const decide = async (approved: boolean) => {
   transition: background-color 150ms ease, opacity 150ms ease;
 }
 .plan-btn-secondary {
-  border: 1px solid var(--file-line, #e4e4e7);
+  border: 1px solid var(--file-line, var(--lx-border-subtle));
   background: transparent;
   color: inherit;
 }
 .plan-btn-secondary:hover:not(:disabled) {
-  background: var(--file-tab, #f4f4f5);
+  background: var(--file-tab, var(--lx-surface-sunken));
 }
 .plan-btn-danger {
-  border: 1px solid rgba(220, 38, 38, 0.35);
+  border: 1px solid color-mix(in srgb, var(--lx-danger) 35%, transparent);
   background: transparent;
-  color: #dc2626;
+  color: var(--lx-danger);
 }
 .plan-btn-danger:hover:not(:disabled) {
-  background: rgba(239, 68, 68, 0.08);
+  background: color-mix(in srgb, var(--lx-danger) 8%, transparent);
 }
 .plan-btn-primary {
   border: 0;
-  background: #2563eb;
-  color: #ffffff;
+  background: var(--lx-accent);
+  color: var(--lx-text-on-accent);
 }
 .plan-btn-primary:hover:not(:disabled) {
-  background: #1d4ed8;
+  background: var(--lx-accent-hover);
 }
 button:disabled {
   opacity: 0.45;

@@ -14,12 +14,34 @@ import {useReducedMotion} from 'motion-v';
 const props = withDefaults(defineProps<{
   /** 是否点亮特效（通常绑「思考强度拉满」这类状态）。 */
   active?: boolean;
-  /** 粒子颜色，CSS 颜色值。 */
+  /** 粒子颜色，CSS 颜色值；也接受 `var(--lx-*)` 形式，绘制前解析成真实颜色。 */
   ink?: string;
 }>(), {
   active: false,
-  ink: '#10b981',
+  ink: 'var(--lx-accent-spark)',
 });
+
+/**
+ * canvas 的 fillStyle / shadowColor 不认 `var()`，必须先解析成真实颜色。
+ * 取 canvas 自身的计算样式：它继承祖先主题作用域，明暗切换后自动拿到对应取值。
+ *
+ * <p>每帧查一次 getComputedStyle 太贵，这里按 500ms 缓存；主题切换最迟半秒后跟上，
+ * 粒子本来就在飘，肉眼无感。</p>
+ */
+const INK_TTL = 500;
+let inkCache = { value: '', at: 0 };
+
+const resolveInk = (): string => {
+  const m = /^var\(\s*(--[\w-]+)\s*\)$/.exec(props.ink.trim());
+  if (!m) return props.ink;
+  const now = performance.now();
+  if (inkCache.value && now - inkCache.at < INK_TTL) return inkCache.value;
+  const scope = canvasRef.value ?? document.documentElement;
+  const value = getComputedStyle(scope).getPropertyValue(m[1]).trim();
+  // 令牌未定义时退回内置墨色，避免整块画成黑色。
+  inkCache = { value: value || '#10b981', at: now };
+  return inkCache.value;
+};
 
 /** 单个粒子的运行时状态。 */
 interface Spark {
@@ -112,8 +134,9 @@ function startLoop(): (() => void) | null {
     }
 
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = props.ink;
-    ctx.shadowColor = props.ink;
+    const ink = resolveInk();
+    ctx.fillStyle = ink;
+    ctx.shadowColor = ink;
     ctx.shadowBlur = 6 + current * 10 + pulse * 6;
 
     for (let i = parts.length - 1; i >= 0; i -= 1) {

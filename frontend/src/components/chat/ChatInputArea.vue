@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import {computed, type CSSProperties, inject, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 import {
   Cancel01Icon,
@@ -522,8 +522,8 @@ const fillAt = (i: number) => (i === effortList.length - 1 ? '100%' : `calc(${st
 const effortStyle = computed(
   () =>
     ({
-      '--pb-effort-x': stepAt(effortIndex.value),
-      '--pb-effort-fill': fillAt(effortIndex.value)
+      '--lx-effort-x': stepAt(effortIndex.value),
+      '--lx-effort-fill': fillAt(effortIndex.value)
     }) as CSSProperties
 );
 
@@ -1349,46 +1349,6 @@ const showStop = computed(() => !!props.isSending && !hasQueueableInput.value);
 const isReadyToSend = computed(() => (props.isSending || props.queueMessage ? canQueue.value : canSend.value));
 const armed = computed(() => showStop.value || isReadyToSend.value);
 
-const slingColors = computed(() => {
-  const isDark = props.isDark !== false;
-  if (showStop.value) {
-    // 停止态：透明底 + 红色描边（描边色同时是图标色与呼吸光环色），与「发送」的实心黑/白键形成对比。
-    return {
-      padColor: 'transparent',
-      borderColor: '#e11d48',
-      iconColor: '#e11d48',
-      accentColor: '#fb7185',
-      wellColor: isDark ? '#4c0519' : '#ffe4e6',
-      bandColor: '#f43f5e',
-    };
-  }
-  if (!isReadyToSend.value) {
-    return {
-      padColor: isDark ? '#27272a' : '#e4e4e7',
-      iconColor: isDark ? '#71717a' : '#a1a1aa',
-      accentColor: isDark ? '#3f3f46' : '#d4d4d8',
-      wellColor: isDark ? '#18181b' : '#f4f4f5',
-      bandColor: isDark ? '#3f3f46' : '#d4d4d8',
-    };
-  }
-  if (isDark) {
-    return {
-      padColor: '#f5f5f5',
-      iconColor: '#18181b',
-      accentColor: '#e4e4e7',
-      wellColor: '#27272a',
-      bandColor: '#52525b',
-    };
-  }
-  return {
-    padColor: '#18181b',
-    iconColor: '#ffffff',
-    accentColor: '#94a3b8',
-    wellColor: '#f1f5f9',
-    bandColor: '#cbd5e1',
-  };
-});
-
 const onSendClick = () => {
   if (showStop.value) emit('stopGeneration');
   else handleSend();
@@ -1437,7 +1397,6 @@ const sendButtonSlotProps = computed<ChatInputSendButtonSlotProps>(() => ({
   isSending: showStop.value,
   armed: armed.value,
   isDark: props.isDark !== false,
-  colors: slingColors.value,
   onSend: onSendClick
 }));
 
@@ -1744,17 +1703,13 @@ const injectedSendButton = computed(() => slotOverrides?.sendButton);
  */
 const isContextTooltipVisible = ref(false);
 
-const rootStyle = computed(
-  () =>
-    ({
-      '--pb-bg': props.isDark !== false ? '#000000' : '#ffffff',
-      '--pb-ink': props.isDark !== false ? '#f4f4f5' : '#18181b',
-      '--pb-menu': props.isDark !== false ? '#0a0a0c' : '#ffffff',
-      '--pb-radius': '18px',
-      '--pb-spark': props.isDark !== false ? '#ffffff' : '#10b981',
-      '--pb-press': 0.96
-    }) as CSSProperties
-);
+/**
+ * 思考强度滑块的几何变量（位置/填充比例，不是颜色）。
+ *
+ * <p>原来还有一层 `--pb-ink/--pb-menu/--pb-spark/--pb-radius` 的「令牌别名」，
+ * 已整体删掉：别名让门禁看不出这些颜色到底出自哪个令牌，主题包也得多记一套前缀。
+ * 现在模板直接吃 `--lx-*` 工具类（`text-lx-primary` / `bg-lx-surface/95` …）。</p>
+ */
 
 defineExpose({
   focus: focusInput,
@@ -1812,13 +1767,13 @@ defineExpose({
       :enabled="isDark !== false"
       :edge-sensitivity="28"
       glow-color="0 0 100"
-      :background-color="isDark !== false ? 'var(--lx-input-surface, #000000)' : 'var(--lx-input-surface, #ffffff)'"
+      :background-color="'var(--lx-canvas)'"
       :border-radius="18"
       :glow-radius="36"
       :glow-intensity="1.1"
       :cone-spread="28"
       :animated="false"
-      :colors="['#ffffff', '#f8fafc', '#cbd5e1']"
+      :colors="['var(--lx-text-primary)', 'var(--lx-text-primary-soft)', 'var(--lx-text-tertiary)']"
       :fill-opacity="0.08"
       class-name="w-full transition-all"
       content-class="overflow-visible"
@@ -1826,17 +1781,16 @@ defineExpose({
       <div
         ref="commandContainerRef"
         data-slot="chat-input-card"
-        class="group relative z-10 text-lx-fs-xl leading-[22px] [color:var(--pb-ink)] [border-radius:var(--pb-radius)] transition-all isolate before:-z-10 before:absolute before:inset-0 before:rounded-[inherit] before:content-[''] before:pointer-events-none before:[transition:opacity_500ms_ease] data-[max]:before:opacity-100 before:opacity-0 before:[background:radial-gradient(140%_120%_at_0%_100%,color-mix(in_srgb,var(--pb-spark)_26%,transparent),transparent_62%)] p-3 flex flex-col gap-2 bg-transparent border-0"
+        class="group relative z-10 text-lx-fs-xl leading-[22px] text-lx-primary rounded-lx-lg transition-all isolate before:-z-10 before:absolute before:inset-0 before:rounded-[inherit] before:content-[''] before:pointer-events-none before:[transition:opacity_500ms_ease] data-[max]:before:opacity-100 before:opacity-0 before:[background:radial-gradient(140%_120%_at_0%_100%,color-mix(in_srgb,var(--lx-accent-spark)_26%,transparent),transparent_62%)] p-3 flex flex-col gap-2 bg-transparent border-0"
         :data-busy="isSending ? '' : undefined"
         :data-max="maxed ? '' : undefined"
-        :style="rootStyle"
         @paste="handlePaste"
       >
       <!-- 背景飘浮微光粒子（思考强度拉满时点亮；打字时由 onInput 提亮） -->
       <SparkTrail
         ref="sparkRef"
         :active="maxed"
-        :ink="isDark === false ? '#10b981' : '#ffffff'"
+        ink="var(--lx-accent-spark)"
         class="-z-10 absolute inset-0 rounded-[inherit]"
       />
 
@@ -1845,7 +1799,7 @@ defineExpose({
       <div
         v-if="isCommandMenuOpen && filteredCommands.length > 0"
         data-testid="chat-command-menu"
-        class="bottom-full z-40 absolute inset-x-0 p-1.5 [background:var(--pb-menu)] rounded-xl border border-white/[0.08] backdrop-blur-md [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both]"
+        class="bottom-full z-40 absolute inset-x-0 p-1.5 bg-lx-surface rounded-xl border border-lx-border-subtle backdrop-blur-md [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both]"
       >
         <div class="px-2.5 pt-1 pb-1.5 text-xs font-medium select-none" :class="MUTED">
                     {{ t('chat.input.quickCommands') }}
@@ -1853,7 +1807,7 @@ defineExpose({
         <div class="relative max-h-60 overflow-y-auto scrollbar-thin space-y-0.5">
           <span
             ref="commandGlowRef"
-            class="absolute inset-x-0 opacity-0 [background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] rounded-lg pointer-events-none motion-reduce:[transition:opacity_150ms_ease] [transition:top_220ms_cubic-bezier(0.23,1,0.32,1),height_220ms_cubic-bezier(0.23,1,0.32,1),opacity_150ms_ease]"
+            class="absolute inset-x-0 opacity-0 bg-lx-primary/8 rounded-lg pointer-events-none motion-reduce:[transition:opacity_150ms_ease] [transition:top_220ms_cubic-bezier(0.23,1,0.32,1),height_220ms_cubic-bezier(0.23,1,0.32,1),opacity_150ms_ease]"
             aria-hidden="true"
           />
           <button
@@ -1866,7 +1820,7 @@ defineExpose({
             @mouseenter="activeCommandIndex = idx"
             @click="selectCommand(cmd)"
           >
-            <span class="font-medium shrink-0 min-w-18 [color:var(--pb-ink)]">
+            <span class="font-medium shrink-0 min-w-18 text-lx-primary">
               {{ cmd.name }}
             </span>
             <span class="truncate" :class="MUTED">
@@ -1880,16 +1834,16 @@ defineExpose({
       <div
         v-if="isAgentMenuOpen"
         ref="agentMenuRef"
-        class="bottom-[calc(100%+8px)] z-50 absolute inset-x-0 shadow-[0_16px_40px_rgba(0,0,0,0.7)] p-1.5 rounded-xl border backdrop-blur-md [background:color-mix(in_srgb,var(--pb-menu)_95%,transparent)] [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both]"
-        :class="isDark !== false ? 'border-white/[0.08] text-zinc-200' : 'border-zinc-200 text-zinc-800'"
+        class="bottom-[calc(100%+8px)] z-50 absolute inset-x-0 shadow-lx-3 p-1.5 rounded-xl border backdrop-blur-md bg-lx-surface/95 [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both]"
+        :class="isDark !== false ? 'border-lx-border-subtle text-lx-faint' : 'border-lx-border text-lx-primary-soft'"
       >
-        <div class="px-2.5 pt-1.5 pb-1.5 shrink-0 border-b border-black/5 dark:border-white/5">
+        <div class="px-2.5 pt-1.5 pb-1.5 shrink-0 border-b border-lx-border-subtle">
           <input
             ref="agentSearchInputRef"
             v-model="agentSearchQuery"
             type="text"
             :placeholder="t('chat.input.searchAgent')"
-            class="w-full px-1 py-0.5 text-xs bg-transparent border-none outline-none focus:outline-none focus:ring-0 select-text [color:var(--pb-ink)] placeholder:[color:color-mix(in_srgb,var(--pb-ink)_45%,transparent)]"
+            class="w-full px-1 py-0.5 text-xs bg-transparent border-none outline-none focus:outline-none focus:ring-0 select-text text-lx-primary placeholder:text-lx-primary/45"
             @keydown.down.prevent="navigateAgent(1)"
             @keydown.up.prevent="navigateAgent(-1)"
             @keydown.enter.prevent="handleAgentEnter"
@@ -1908,7 +1862,7 @@ defineExpose({
 
           <span
             ref="agentGlowRef"
-            class="absolute inset-x-0 opacity-0 [background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] rounded-lg pointer-events-none motion-reduce:[transition:opacity_150ms_ease] [transition:top_220ms_cubic-bezier(0.23,1,0.32,1),height_220ms_cubic-bezier(0.23,1,0.32,1),opacity_150ms_ease]"
+            class="absolute inset-x-0 opacity-0 bg-lx-primary/8 rounded-lg pointer-events-none motion-reduce:[transition:opacity_150ms_ease] [transition:top_220ms_cubic-bezier(0.23,1,0.32,1),height_220ms_cubic-bezier(0.23,1,0.32,1),opacity_150ms_ease]"
             aria-hidden="true"
           />
 
@@ -1931,9 +1885,9 @@ defineExpose({
               />
               <span
                 v-else-if="agent.avatar"
-                class="w-4 h-4 rounded-full flex items-center justify-center text-lx-fs-xs leading-none shrink-0 select-none [background:color-mix(in_srgb,var(--pb-ink)_10%,transparent)]"
+                class="w-4 h-4 rounded-full flex items-center justify-center text-lx-fs-xs leading-none shrink-0 select-none bg-lx-primary/10"
               >{{ agent.avatar }}</span>
-              <span class="font-medium truncate [color:var(--pb-ink)]">
+              <span class="font-medium truncate text-lx-primary">
                 {{ agent.name }}
               </span>
             </span>
@@ -1946,14 +1900,14 @@ defineExpose({
                 :icon="Tick02Icon as IconArray"
                 :size="14"
                 :stroke-width="2.5"
-                class="shrink-0 [color:var(--pb-ink)]"
+                class="shrink-0 text-lx-primary"
               />
             </div>
           </button>
         </div>
       </div>
 
-      <p v-if="reasoningEffortError" role="alert" class="text-xs text-red-500">
+      <p v-if="reasoningEffortError" role="alert" class="text-xs text-lx-danger">
         {{ reasoningEffortError }}
       </p>
       <p v-if="promptOptimization.isOptimizing.value" role="status" class="text-xs text-lx-muted">
@@ -1969,7 +1923,7 @@ defineExpose({
         <span class="h-1.5 w-1.5 shrink-0 lx-live-dot rounded-full bg-current" aria-hidden="true" />
         {{ t('chat.compact.loading') }}
       </p>
-      <p v-if="promptOptimization.error.value" role="alert" class="text-xs text-red-500">
+      <p v-if="promptOptimization.error.value" role="alert" class="text-xs text-lx-danger">
         {{ promptOptimization.error.value }}
       </p>
 
@@ -1978,7 +1932,7 @@ defineExpose({
         <span
           v-for="(attachment, index) in attachments"
           :key="attachment.preview"
-          class="inline-flex items-center gap-1.5 pr-1.5 [background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] pl-2 rounded-lg h-[28px] text-lx-fs-md motion-reduce:[animation:none] [animation:prompt-bar-pop_200ms_cubic-bezier(0.23,1,0.32,1)_both] border border-white/5"
+          class="inline-flex items-center gap-1.5 pr-1.5 bg-lx-primary/8 pl-2 rounded-lg h-[28px] text-lx-fs-md motion-reduce:[animation:none] [animation:prompt-bar-pop_200ms_cubic-bezier(0.23,1,0.32,1)_both] border border-lx-border-subtle"
         >
           <!-- 缩略图本身就是预览入口：@click.stop 保证不连带触发 chip 上的其它动作。
                焦点环交给 .chat-input-chip-preview（键盘用户必须看得见当前焦点在哪）。 -->
@@ -1999,7 +1953,7 @@ defineExpose({
                     <span class="max-w-[150px] truncate text-xs">{{ attachment.file.name || t('chat.input.imageAttachment') }}</span>
           <button
             type="button"
-            class="inline-grid place-items-center bg-transparent opacity-60 hover:opacity-100 p-0 hover:[background:color-mix(in_srgb,var(--pb-ink)_10%,transparent)] border-0 rounded-[5px] outline-none w-[18px] h-[18px] text-inherit cursor-pointer [transition:opacity_120ms_ease,background-color_120ms_ease]"
+            class="inline-grid place-items-center bg-transparent opacity-60 hover:opacity-100 p-0 hover:bg-lx-primary/10 border-0 rounded-[5px] outline-none w-[18px] h-[18px] text-inherit cursor-pointer [transition:opacity_120ms_ease,background-color_120ms_ease]"
             :title="t('chat.input.removeAttachment')"
                         :aria-label="t('chat.input.removeAttachmentNamed', { name: attachment.file.name })"
                         @click.stop="removeImageAttachment(index)"
@@ -2021,11 +1975,11 @@ defineExpose({
       />
       <div class="text-xs text-lx-muted" aria-live="polite">
                 <span v-if="limitsLoading">{{ t('chat.input.readingImageLimit') }}</span>
-        <span v-else-if="limitsError" class="text-red-500">{{ limitsError }}
+        <span v-else-if="limitsError" class="text-lx-danger">{{ limitsError }}
           <button type="button" class="ml-2 underline" @click="loadLimits">{{ t('common.retry') }}</button>
         </span>
         <span v-else-if="attachments.length">{{ t('chat.input.selectedImages', { count: attachments.length, max: maxImages ?? 0 }) }}</span>
-        <p v-if="attachmentError" class="text-red-500" role="alert">{{ attachmentError }}</p>
+        <p v-if="attachmentError" class="text-lx-danger" role="alert">{{ attachmentError }}</p>
       </div>
 
       <!-- 粘贴文档小卡片栏 -->
@@ -2073,13 +2027,13 @@ defineExpose({
         <span
           v-if="currentTeamName"
           data-testid="chat-input-team-badge"
-          class="inline-flex items-center gap-1 px-1.5 rounded bg-blue-500/15 text-blue-400 font-medium text-xs leading-[22px] shrink-0 select-none cursor-pointer hover:opacity-80 whitespace-nowrap"
+          class="inline-flex items-center gap-1 px-1.5 rounded bg-lx-accent/15 text-lx-accent font-medium text-xs leading-[22px] shrink-0 select-none cursor-pointer hover:opacity-80 whitespace-nowrap"
           :title="t('chat.input.switchTeamTip')"
           @click.stop="openPlusMenu('teams')"
         >
           <span class="lx-team-badge-name truncate">👥 {{ currentTeamName }}</span>
           <span
-            class="hover:text-red-400 hover:bg-black/10 dark:hover:bg-white/10 rounded-full w-3.5 h-3.5 flex items-center justify-center text-xs leading-none transition"
+            class="hover:text-lx-danger-hover hover:bg-lx-surface-hover dark:hover:bg-lx-surface-hover rounded-full w-3.5 h-3.5 flex items-center justify-center text-xs leading-none transition"
             :title="t('chat.input.exitTeamTip')"
             @click.stop="clearSelectedTeam"
           >×</span>
@@ -2116,7 +2070,7 @@ defineExpose({
             :placeholder="inputPlaceholder"
             :aria-label="inputPlaceholder"
             rows="1"
-            class="chat-text-input w-full text-lx-fs-xl leading-[22px] [color:var(--pb-ink)] [caret-color:var(--pb-ink)] cursor-text select-text"
+            class="chat-text-input w-full text-lx-fs-xl leading-[22px] text-lx-primary caret-lx-primary cursor-text select-text"
             @focus="effortOpen = false"
             @beforeinput="handleBeforeInput"
             @keydown="handleKeyDown"
@@ -2205,8 +2159,8 @@ defineExpose({
 
             <div
               v-if="effortOpen"
-              class="bottom-full z-50 absolute left-0 w-[236px] p-3 origin-bottom-left rounded-[14px] border backdrop-blur-md [background:color-mix(in_srgb,var(--pb-menu)_95%,transparent)] [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
-              :class="isDark !== false ? 'border-white/[0.08] text-zinc-200' : 'border-zinc-200 text-zinc-800'"
+              class="bottom-full z-50 absolute left-0 w-[236px] p-3 origin-bottom-left rounded-[14px] border backdrop-blur-md bg-lx-surface/95 [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
+              :class="isDark !== false ? 'border-lx-border-subtle text-lx-faint' : 'border-lx-border text-lx-primary-soft'"
               role="dialog"
               aria-label="Effort"
             >
@@ -2223,7 +2177,7 @@ defineExpose({
                 <span>Smarter</span>
               </div>
               <div
-                class="relative mt-2 [background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] rounded-[11px] outline-none h-[22px] touch-none cursor-pointer select-none"
+                class="relative mt-2 bg-lx-primary/8 rounded-[11px] outline-none h-[22px] touch-none cursor-pointer select-none"
                 role="slider"
                 tabindex="0"
                 aria-label="Effort"
@@ -2237,16 +2191,16 @@ defineExpose({
                 @keydown="onEffortKey"
               >
                 <span
-                  class="left-0 absolute inset-y-0 [background:color-mix(in_srgb,var(--pb-ink)_18%,transparent)] [width:var(--pb-effort-fill)] group-data-[max]:[background:color-mix(in_srgb,var(--pb-spark)_35%,transparent)] rounded-[11px] motion-reduce:[transition:background-color_300ms_ease] [transition:width_220ms_cubic-bezier(0.23,1,0.32,1),background-color_300ms_ease]"
+                  class="left-0 absolute inset-y-0 bg-lx-primary/18 [width:var(--lx-effort-fill)] group-data-[max]:bg-lx-accent-spark/35 rounded-[11px] motion-reduce:[transition:background-color_300ms_ease] [transition:width_220ms_cubic-bezier(0.23,1,0.32,1),background-color_300ms_ease]"
                 />
                 <i
                   v-for="(name, i) in effortList"
                   :key="name"
-                  class="top-1/2 absolute -mt-0.5 -ml-0.5 [background:color-mix(in_srgb,var(--pb-ink)_30%,transparent)] rounded-full w-1 h-1"
+                  class="top-1/2 absolute -mt-0.5 -ml-0.5 bg-lx-primary/30 rounded-full w-1 h-1"
                   :style="{ left: stepAt(i) }"
                 />
                 <span
-                  class="-top-[3px] absolute shadow-[0_2px_6px_rgba(0,0,0,0.25)] -ml-[7px] [background:var(--pb-ink)] [left:var(--pb-effort-x)] group-data-[max]:[background:var(--pb-spark)] rounded-[7px] w-3.5 h-7 motion-reduce:[transition:background-color_300ms_ease] [transition:left_220ms_cubic-bezier(0.23,1,0.32,1),background-color_300ms_ease]"
+                  class="-top-[3px] absolute shadow-lx-1 -ml-[7px] bg-lx-primary [left:var(--lx-effort-x)] group-data-[max]:bg-lx-accent-spark rounded-[7px] w-3.5 h-7 motion-reduce:[transition:background-color_300ms_ease] [transition:left_220ms_cubic-bezier(0.23,1,0.32,1),background-color_300ms_ease]"
                 />
               </div>
             </div>
@@ -2261,9 +2215,9 @@ defineExpose({
               class="inline-flex h-7 flex-none cursor-pointer touch-manipulation items-center gap-1 rounded-lg border-0 bg-transparent px-2 text-lx-fs-md font-medium outline-none select-none whitespace-nowrap [font:inherit] [-webkit-tap-highlight-color:transparent] [transition:background-color_150ms_ease,color_150ms_ease]"
               :class="[
                 accessBadge.warn
-                  ? 'text-amber-500 bg-amber-500/10'
-                  : 'text-lx-muted [@media(hover:hover)_and_(pointer:fine)]:hover:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)]',
-                isAccessMenuOpen ? '[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] [color:var(--pb-ink)]' : ''
+                  ? 'text-lx-warning bg-lx-warning/10'
+                  : 'text-lx-muted [@media(hover:hover)_and_(pointer:fine)]:hover:bg-lx-primary/8',
+                isAccessMenuOpen ? 'bg-lx-primary/8 text-lx-primary' : ''
               ]"
               data-testid="chat-access-mode"
               :data-mode="props.accessMode ?? ''"
@@ -2369,7 +2323,7 @@ defineExpose({
 <style>
 /* 附件 chip 的缩略图预览入口：键盘聚焦时必须能看见焦点。 */
 .chat-input-chip-preview:focus-visible {
-  outline: 2px solid var(--pb-ink);
+  outline: 2px solid var(--lx-text-primary);
   outline-offset: 2px;
 }
 
@@ -2390,7 +2344,7 @@ defineExpose({
   line-height: 22px;
 }
 .chat-text-input::placeholder {
-  color: color-mix(in srgb, var(--pb-ink) 45%, transparent);
+  color: color-mix(in srgb, var(--lx-text-primary) 45%, transparent);
 }
 
 @keyframes prompt-bar-pop {

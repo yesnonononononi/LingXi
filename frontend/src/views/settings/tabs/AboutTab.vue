@@ -96,12 +96,12 @@ const renderedNotes = computed(() => renderUpdateNotes(releaseNotes.value));
       <div
         :class="[
           'rounded-2xl border p-4 space-y-3',
-          isDark ? 'bg-white/[0.03] border-lx-border-faint' : 'bg-zinc-50 border-lx-border-faint',
+          isDark ? 'bg-lx-surface-hover border-lx-border-faint' : 'bg-lx-canvas-subtle border-lx-border-faint',
         ]"
       >
         <div class="flex items-center justify-between">
           <span class="text-xs text-lx-muted">{{ t('settings.about.currentVersion') }}</span>
-          <span :class="['text-xs font-mono font-semibold', isDark ? 'text-zinc-100' : 'text-zinc-900']">
+          <span :class="['text-xs font-mono font-semibold', isDark ? 'text-lx-primary-soft' : 'text-lx-faint']">
             {{ currentVersion || '—' }}
           </span>
         </div>
@@ -111,11 +111,11 @@ const renderedNotes = computed(() => renderUpdateNotes(releaseNotes.value));
           <span class="flex items-center gap-1.5">
             <span
               v-if="mandatory"
-              class="px-1.5 py-0.5 rounded text-lx-fs-xs font-semibold bg-red-500/15 text-red-500 dark:text-red-400"
+              class="px-1.5 py-0.5 rounded text-lx-fs-xs font-semibold bg-lx-danger/15 text-lx-danger dark:text-lx-danger"
                         >
               {{ t('settings.about.mandatory') }}
             </span>
-            <span class="text-xs font-mono font-semibold text-blue-500 dark:text-blue-400">
+            <span class="text-xs font-mono font-semibold text-lx-accent dark:text-lx-accent">
               {{ availableVersion }}
             </span>
           </span>
@@ -127,10 +127,10 @@ const renderedNotes = computed(() => renderUpdateNotes(releaseNotes.value));
             :class="[
               'text-xs',
               state === 'error' || (!installable && !!rejectReason)
-                ? 'text-red-500 dark:text-red-400'
+                ? 'text-lx-danger dark:text-lx-danger'
                 : isDark
-                  ? 'text-zinc-400'
-                  : 'text-zinc-500',
+                  ? 'text-lx-muted'
+                  : 'text-lx-faint',
             ]"
           >
             {{ statusText }}
@@ -139,9 +139,9 @@ const renderedNotes = computed(() => renderUpdateNotes(releaseNotes.value));
 
         <!-- 下载进度（仅下载中显示；不定态进度条不用百分比文案以免误导） -->
         <div v-if="state === 'downloading'" class="space-y-1.5">
-          <div :class="['h-1.5 rounded-full overflow-hidden', isDark ? 'bg-white/10' : 'bg-zinc-200']">
+          <div :class="['h-1.5 rounded-full overflow-hidden', isDark ? 'bg-lx-surface-hover' : 'bg-lx-surface-active']">
             <div
-              class="h-full rounded-full bg-gradient-to-r from-blue-500 to-indigo-500 transition-[width] duration-300"
+              class="h-full rounded-full bg-gradient-to-r from-lx-accent to-lx-accent transition-[width] duration-300"
               :style="{ width: `${Math.max(percent, 2)}%` }"
             />
           </div>
@@ -165,11 +165,11 @@ const renderedNotes = computed(() => renderUpdateNotes(releaseNotes.value));
               'px-4 py-2 rounded-xl text-xs font-semibold transition',
               busy || !supported
                 ? isDark
-                  ? 'bg-white/5 text-lx-faint cursor-not-allowed'
-                  : 'bg-zinc-100 text-lx-faint cursor-not-allowed'
+                  ? 'bg-lx-surface-hover text-lx-faint cursor-not-allowed'
+                  : 'bg-lx-surface-sunken text-lx-faint cursor-not-allowed'
                 : mandatory
-                  ? 'bg-red-500 text-white hover:bg-red-600 shadow-sm cursor-pointer'
-                  : 'bg-blue-500 text-white hover:bg-blue-600 shadow-sm cursor-pointer',
+                  ? 'bg-lx-danger text-lx-on-accent hover:bg-lx-danger-hover shadow-sm cursor-pointer'
+                  : 'bg-lx-accent text-lx-on-accent hover:bg-lx-accent-hover shadow-sm cursor-pointer',
             ]"
           >
             {{ primary.label }}
@@ -180,7 +180,7 @@ const renderedNotes = computed(() => renderUpdateNotes(releaseNotes.value));
             type="button"
             disabled
             class="px-3 py-2 rounded-xl text-xs font-medium bg-transparent cursor-not-allowed"
-            :class="isDark ? 'text-zinc-600' : 'text-zinc-400'"
+            :class="isDark ? 'text-lx-faint' : 'text-lx-muted'"
           >
                         {{ t('settings.about.desktopOnly') }}
           </button>
@@ -196,7 +196,7 @@ const renderedNotes = computed(() => renderUpdateNotes(releaseNotes.value));
       <div
         :class="[
           'update-notes rounded-2xl border p-4 text-xs leading-relaxed max-h-64 overflow-y-auto scrollbar-thin',
-          isDark ? 'bg-white/[0.03] border-lx-border-faint text-zinc-300' : 'bg-zinc-50 border-lx-border-faint text-zinc-700',
+          isDark ? 'bg-lx-surface-hover border-lx-border-faint text-lx-faint' : 'bg-lx-canvas-subtle border-lx-border-faint text-lx-secondary',
         ]"
         v-html="renderedNotes"
       />
@@ -252,7 +252,7 @@ const renderedNotes = computed(() => renderUpdateNotes(releaseNotes.value));
   margin-top: 0.35rem;
 }
 .update-notes :deep(a) {
-  color: #3b82f6;
+  color: var(--lx-accent);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -264,6 +264,6 @@ const renderedNotes = computed(() => renderUpdateNotes(releaseNotes.value));
 }
 .update-notes :deep(blockquote) {
   padding-left: 0.75rem;
-  border-left: 2px solid #9ca3af;
+  border-left: 2px solid var(--lx-border-strong);
 }
 </style>

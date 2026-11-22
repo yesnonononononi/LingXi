@@ -1,4 +1,10 @@
 <script setup lang="ts">
+/**
+ * 模型提供商的品牌图标。
+ *
+ * 下面 SVG 里的 fill/stroke 是**品牌色**（各家 logo 的官方配色），不是应用主题色：
+ * 换主题包不该把 OpenAI 的图标染成别家的颜色，所以这些值不走 --lx-* 令牌。
+ */
 import {computed, ref, watch} from 'vue';
 import {isBuiltInProviderIcon, isImageProviderIcon} from '../../utils/providerIcons';
 

@@ -110,8 +110,8 @@ const panelClass = computed(() =>
   [
     'w-[960px] max-w-[calc(100vw-2rem)] h-[700px] max-h-[calc(100vh-2rem)] rounded-3xl p-6 shadow-2xl border flex flex-col',
     isDark.value
-      ? 'bg-black border-white/15 text-zinc-100 shadow-[0_0_60px_rgba(0,0,0,0.9)] backdrop-blur-2xl'
-      : 'bg-white border-zinc-100 text-zinc-800',
+      ? 'bg-lx-canvas border-lx-border-subtle text-lx-faint shadow-lx-3 backdrop-blur-2xl'
+      : 'bg-lx-surface border-lx-border-faint text-lx-primary-soft',
   ].join(' ')
 );
 </script>
@@ -120,7 +120,7 @@ const panelClass = computed(() =>
   <LxModal
     :open="props.open"
     :teleport="props.teleport"
-    overlay-class="z-50 bg-black/75 backdrop-blur-md animate-fade-in"
+    overlay-class="z-50 bg-lx-surface-hover backdrop-blur-md animate-fade-in"
     :panel-class="panelClass"
     :aria-label="t('settings.title')"
     :close-on-backdrop="false"
@@ -139,7 +139,7 @@ const panelClass = computed(() =>
         @click="emit('close')"
         :aria-label="t('common.close')"
         :title="t('common.close')"
-        class="p-1 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/5 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lx-accent"
+        class="p-1 rounded-full text-lx-faint hover:text-lx-tertiary hover:bg-lx-surface-hover dark:hover:bg-lx-surface-hover transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lx-accent"
       >
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -160,8 +160,8 @@ const panelClass = computed(() =>
           :class="[
             'shrink-0 w-auto sm:w-full whitespace-nowrap flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer text-left',
             activeTab === 'profile'
-              ? (isDark ? 'text-white font-medium dark:text-glow-subtle' : 'text-zinc-900 font-semibold')
-              : (isDark ? 'text-zinc-400 hover:text-zinc-200 hover:bg-lx-surface-hover' : 'text-zinc-600 hover:text-zinc-900 hover:bg-lx-surface-hover')
+              ? (isDark ? 'text-lx-primary font-medium dark:text-glow-subtle' : 'text-lx-primary font-semibold')
+              : (isDark ? 'text-lx-muted hover:text-lx-secondary hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover')
           ]"
         >
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -177,8 +177,8 @@ const panelClass = computed(() =>
           :class="[
             'shrink-0 w-auto sm:w-full whitespace-nowrap flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer text-left',
             activeTab === 'general'
-              ? (isDark ? 'text-white font-medium dark:text-glow-subtle' : 'text-zinc-900 font-semibold')
-              : (isDark ? 'text-zinc-400 hover:text-zinc-200 hover:bg-lx-surface-hover' : 'text-zinc-600 hover:text-zinc-900 hover:bg-lx-surface-hover')
+              ? (isDark ? 'text-lx-primary font-medium dark:text-glow-subtle' : 'text-lx-primary font-semibold')
+              : (isDark ? 'text-lx-muted hover:text-lx-secondary hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover')
           ]"
         >
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -194,8 +194,8 @@ const panelClass = computed(() =>
           :class="[
             'shrink-0 w-auto sm:w-full whitespace-nowrap flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer text-left',
             activeTab === 'personalization'
-              ? (isDark ? 'text-white' : 'text-zinc-900 font-semibold')
-              : (isDark ? 'text-zinc-400 hover:text-zinc-200 hover:bg-lx-surface-hover' : 'text-zinc-600 hover:text-zinc-900 hover:bg-lx-surface-hover')
+              ? (isDark ? 'text-lx-primary' : 'text-lx-primary font-semibold')
+              : (isDark ? 'text-lx-muted hover:text-lx-secondary hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover')
           ]"
         >
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -211,8 +211,8 @@ const panelClass = computed(() =>
           :class="[
             'shrink-0 w-auto sm:w-full whitespace-nowrap flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer text-left',
             activeTab === 'plugins'
-              ? (isDark ? 'text-white font-medium dark:text-glow-subtle' : 'text-zinc-900 font-semibold')
-              : (isDark ? 'text-zinc-400 hover:text-zinc-200 hover:bg-lx-surface-hover' : 'text-zinc-600 hover:text-zinc-900 hover:bg-lx-surface-hover')
+              ? (isDark ? 'text-lx-primary font-medium dark:text-glow-subtle' : 'text-lx-primary font-semibold')
+              : (isDark ? 'text-lx-muted hover:text-lx-secondary hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover')
           ]"
         >
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -228,8 +228,8 @@ const panelClass = computed(() =>
           :class="[
             'shrink-0 w-auto sm:w-full whitespace-nowrap flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer text-left',
             activeTab === 'models' || activeTab === 'compaction'
-              ? (isDark ? 'text-white font-medium dark:text-glow-subtle' : 'text-zinc-900 font-semibold')
-              : (isDark ? 'text-zinc-400 hover:text-zinc-200 hover:bg-lx-surface-hover' : 'text-zinc-600 hover:text-zinc-900 hover:bg-lx-surface-hover')
+              ? (isDark ? 'text-lx-primary font-medium dark:text-glow-subtle' : 'text-lx-primary font-semibold')
+              : (isDark ? 'text-lx-muted hover:text-lx-secondary hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover')
           ]"
         >
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -247,8 +247,8 @@ const panelClass = computed(() =>
           :class="[
             'shrink-0 w-auto sm:w-full whitespace-nowrap flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer text-left',
             activeTab === 'agents'
-              ? (isDark ? 'text-white font-medium dark:text-glow-subtle' : 'text-zinc-900 font-semibold')
-              : (isDark ? 'text-zinc-400 hover:text-zinc-200 hover:bg-lx-surface-hover' : 'text-zinc-600 hover:text-zinc-900 hover:bg-lx-surface-hover')
+              ? (isDark ? 'text-lx-primary font-medium dark:text-glow-subtle' : 'text-lx-primary font-semibold')
+              : (isDark ? 'text-lx-muted hover:text-lx-secondary hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover')
           ]"
         >
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -264,8 +264,8 @@ const panelClass = computed(() =>
           :class="[
             'shrink-0 w-auto sm:w-full whitespace-nowrap flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer text-left',
             activeTab === 'teams'
-              ? (isDark ? 'text-white font-medium dark:text-glow-subtle' : 'text-zinc-900 font-semibold')
-              : (isDark ? 'text-zinc-400 hover:text-zinc-200 hover:bg-lx-surface-hover' : 'text-zinc-600 hover:text-zinc-900 hover:bg-lx-surface-hover')
+              ? (isDark ? 'text-lx-primary font-medium dark:text-glow-subtle' : 'text-lx-primary font-semibold')
+              : (isDark ? 'text-lx-muted hover:text-lx-secondary hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover')
           ]"
         >
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -281,8 +281,8 @@ const panelClass = computed(() =>
           :class="[
             'shrink-0 w-auto sm:w-full whitespace-nowrap flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer text-left',
             activeTab === 'mcp'
-              ? (isDark ? 'text-white font-medium dark:text-glow-subtle' : 'text-zinc-900 font-semibold')
-              : (isDark ? 'text-zinc-400 hover:text-zinc-200 hover:bg-lx-surface-hover' : 'text-zinc-600 hover:text-zinc-900 hover:bg-lx-surface-hover')
+              ? (isDark ? 'text-lx-primary font-medium dark:text-glow-subtle' : 'text-lx-primary font-semibold')
+              : (isDark ? 'text-lx-muted hover:text-lx-secondary hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover')
           ]"
         >
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -294,8 +294,8 @@ const panelClass = computed(() =>
         <button data-settings-tab="security"
           @click="activeTab = 'security'" type="button"
           :class="['shrink-0 w-auto sm:w-full whitespace-nowrap flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer text-left',
-            activeTab === 'security' ? (isDark ? 'text-white' : 'text-zinc-900 font-semibold')
-            : (isDark ? 'text-zinc-400 hover:text-zinc-200 hover:bg-lx-surface-hover' : 'text-zinc-600 hover:text-zinc-900 hover:bg-lx-surface-hover') ]">
+            activeTab === 'security' ? (isDark ? 'text-lx-primary' : 'text-lx-primary font-semibold')
+            : (isDark ? 'text-lx-muted hover:text-lx-secondary hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover') ]">
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 3l8 4v5c0 5-8 9-8 9s-8-4-8-9V7l8-4zM8 12l3 3 5-6" /></svg>
           <span>{{ securityCopy.page }}</span>
         </button>
@@ -307,8 +307,8 @@ const panelClass = computed(() =>
           :class="[
             'shrink-0 w-auto sm:w-full whitespace-nowrap flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer text-left',
             activeTab === 'data'
-              ? (isDark ? 'text-white font-medium dark:text-glow-subtle' : 'text-zinc-900 font-semibold')
-              : (isDark ? 'text-zinc-400 hover:text-zinc-200 hover:bg-lx-surface-hover' : 'text-zinc-600 hover:text-zinc-900 hover:bg-lx-surface-hover')
+              ? (isDark ? 'text-lx-primary font-medium dark:text-glow-subtle' : 'text-lx-primary font-semibold')
+              : (isDark ? 'text-lx-muted hover:text-lx-secondary hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover')
           ]"
         >
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -324,8 +324,8 @@ const panelClass = computed(() =>
           :class="[
             'shrink-0 w-auto sm:w-full whitespace-nowrap flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer text-left',
             activeTab === 'terms'
-              ? (isDark ? 'text-white font-medium dark:text-glow-subtle' : 'text-zinc-900 font-semibold')
-              : (isDark ? 'text-zinc-400 hover:text-zinc-200 hover:bg-lx-surface-hover' : 'text-zinc-600 hover:text-zinc-900 hover:bg-lx-surface-hover')
+              ? (isDark ? 'text-lx-primary font-medium dark:text-glow-subtle' : 'text-lx-primary font-semibold')
+              : (isDark ? 'text-lx-muted hover:text-lx-secondary hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover')
           ]"
         >
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -341,8 +341,8 @@ const panelClass = computed(() =>
           :class="[
             'shrink-0 w-auto sm:w-full whitespace-nowrap flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer text-left',
             activeTab === 'about'
-              ? (isDark ? 'text-white font-medium dark:text-glow-subtle' : 'text-zinc-900 font-semibold')
-              : (isDark ? 'text-zinc-400 hover:text-zinc-200 hover:bg-lx-surface-hover' : 'text-zinc-600 hover:text-zinc-900 hover:bg-lx-surface-hover')
+              ? (isDark ? 'text-lx-primary font-medium dark:text-glow-subtle' : 'text-lx-primary font-semibold')
+              : (isDark ? 'text-lx-muted hover:text-lx-secondary hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover')
           ]"
         >
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -392,7 +392,7 @@ const panelClass = computed(() =>
         <CompactionTab v-else-if="activeTab === 'compaction'" :is-dark="isDark" @back="activeTab = 'models'" @open-models="activeTab = 'models'" />
         <AgentsTab v-else-if="activeTab === 'agents'" :is-dark="isDark" />
         <TeamsTab v-else-if="activeTab === 'teams'" :is-dark="isDark" @model-updated="emit('modelUpdated')" />
-                  <McpTab v-else-if="activeTab === 'mcp'" :is-dark="isDark" />
+                  <McpTab v-else-if="activeTab === 'mcp'" />
         <DataTab v-else-if="activeTab === 'data'" :is-dark="isDark" @clear-sessions="emit('clearSessions')" />
         <SecurityTab v-else-if="activeTab === 'security'" @model-updated="emit('modelUpdated')" />
         <TermsTab v-else-if="activeTab === 'terms'" :is-dark="isDark" />

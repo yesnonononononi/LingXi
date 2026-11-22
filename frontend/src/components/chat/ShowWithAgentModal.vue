@@ -169,8 +169,8 @@ const handleKeydown = (event: KeyboardEvent) => {
     :open="open"
     :closeOnBackdrop="true"
     :closeOnEsc="true"
-    overlayClass="bg-black/50 backdrop-blur-xs z-50 transition-opacity duration-200"
-    panelClass="w-full max-w-lg bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl p-5 text-zinc-900 dark:text-zinc-100 flex flex-col gap-4 max-h-[90vh] overflow-y-auto"
+    overlayClass="bg-lx-surface-hover backdrop-blur-xs z-50 transition-opacity duration-200"
+    panelClass="w-full max-w-lg bg-lx-surface dark:bg-lx-panel-surface border border-lx-border rounded-2xl shadow-2xl p-5 text-lx-primary flex flex-col gap-4 max-h-[90vh] overflow-y-auto"
     :ariaLabel="t('projectPagePreview.showWithAgentModalTitle')"
     @close="emit('close')"
   >
@@ -178,12 +178,12 @@ const handleKeydown = (event: KeyboardEvent) => {
       <div class="flex items-center gap-2 min-w-0">
         <div class="min-w-0">
           <h3 class="text-sm font-semibold truncate">{{ t('projectPagePreview.showWithAgentModalTitle') }}</h3>
-          <p class="text-xs text-zinc-500 dark:text-zinc-400 truncate">{{ pageTitle }}</p>
+          <p class="text-xs text-lx-faint dark:text-lx-muted truncate">{{ pageTitle }}</p>
         </div>
       </div>
       <button
         type="button"
-        class="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 p-1 rounded-md transition-colors"
+        class="text-lx-muted hover:text-lx-faint dark:hover:text-lx-secondary p-1 rounded-md transition-colors"
         :aria-label="t('common.close')"
         @click="emit('close')"
       >
@@ -191,21 +191,21 @@ const handleKeydown = (event: KeyboardEvent) => {
       </button>
     </div>
 
-    <div class="flex items-start gap-3 p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200/70 dark:border-zinc-800/70">
-      <div v-if="imageSrc" class="w-24 h-16 rounded-lg overflow-hidden shrink-0 border border-zinc-200 dark:border-zinc-700 bg-zinc-200 dark:bg-zinc-800">
+    <div class="flex items-start gap-3 p-2.5 rounded-xl bg-lx-canvas-subtle dark:bg-lx-surface/60 border border-lx-border/70 dark:border-lx-border-strong/70">
+      <div v-if="imageSrc" class="w-24 h-16 rounded-lg overflow-hidden shrink-0 border border-lx-border dark:border-lx-border-strong bg-lx-surface-active dark:bg-lx-surface-elevated">
         <img :src="imageSrc" alt="页面截图" class="w-full h-full object-cover" />
       </div>
       <div class="min-w-0 flex-1 text-xs space-y-1">
-        <div class="font-medium text-zinc-800 dark:text-zinc-200 truncate">{{ pageTitle }}</div>
-        <div class="text-zinc-400 dark:text-zinc-500 truncate font-mono text-[11px]">{{ payload?.url }}</div>
-        <div v-if="payload?.selectionText" class="mt-1 px-2 py-1 rounded bg-zinc-200/70 dark:bg-zinc-800 border-l-2 text-zinc-700 dark:text-zinc-300 text-[11px] line-clamp-2">
+        <div class="font-medium text-lx-faint dark:text-lx-secondary truncate">{{ pageTitle }}</div>
+        <div class="text-lx-muted dark:text-lx-faint truncate font-mono text-[11px]">{{ payload?.url }}</div>
+        <div v-if="payload?.selectionText" class="mt-1 px-2 py-1 rounded bg-lx-surface-active/70 dark:bg-lx-surface-elevated border-l-2 text-lx-faint dark:text-lx-tertiary text-[11px] line-clamp-2">
           {{ payload.selectionText }}
         </div>
       </div>
     </div>
 
     <div class="space-y-1.5">
-      <div class="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+      <div class="text-xs font-medium text-lx-faint dark:text-lx-tertiary">
         {{ t('projectPagePreview.showWithAgentAttachmentsLabel') }}
       </div>
       <div class="flex flex-wrap items-center gap-4 text-xs">
@@ -218,18 +218,18 @@ const handleKeydown = (event: KeyboardEvent) => {
           <label class="inline-flex items-center gap-1.5 select-none" :class="hasHtml ? 'cursor-pointer' : 'opacity-50 cursor-not-allowed'">
             <input v-model="includeHtml" type="checkbox" :disabled="!hasHtml" class="cursor-pointer disabled:cursor-not-allowed" />
             <span>{{ t('projectPagePreview.showWithAgentIncludeHtml') }}</span>
-            <span v-if="hasHtml" class="text-[11px] text-zinc-400 dark:text-zinc-500">
+            <span v-if="hasHtml" class="text-[11px] text-lx-muted dark:text-lx-faint">
               ({{ htmlValidation.charCount.toLocaleString() }} / {{ htmlValidation.limit.toLocaleString() }})
             </span>
           </label>
           <span
-            class="relative group inline-flex items-center justify-center w-4 h-4 rounded-full text-[11px] font-bold border border-amber-500/60 text-amber-600 dark:text-amber-400 cursor-help select-none"
+            class="relative group inline-flex items-center justify-center w-4 h-4 rounded-full text-[11px] font-bold border border-lx-warning/60 text-lx-warning dark:text-lx-warning cursor-help select-none"
             :title="htmlTooltip"
             :aria-label="htmlTooltip"
           >
             !
             <span
-              class="pointer-events-none hidden group-hover:block absolute left-1/2 -translate-x-1/2 bottom-full mb-1.5 w-56 p-2 rounded-lg text-[11px] font-normal leading-snug text-white bg-zinc-900 dark:bg-zinc-800 shadow-lg z-20"
+              class="pointer-events-none hidden group-hover:block absolute left-1/2 -translate-x-1/2 bottom-full mb-1.5 w-56 p-2 rounded-lg text-[11px] font-normal leading-snug text-lx-primary bg-lx-surface shadow-lg z-20"
             >
               {{ htmlTooltip }}
             </span>
@@ -239,39 +239,39 @@ const handleKeydown = (event: KeyboardEvent) => {
 
       <p
         v-if="includeHtml && !htmlValidation.valid"
-        class="text-[11px] text-red-500 dark:text-red-400"
+        class="text-[11px] text-lx-danger dark:text-lx-danger"
       >
         {{ t('projectPagePreview.showWithAgentHtmlTooLong', { count: htmlValidation.charCount, limit: htmlValidation.limit }) }}
       </p>
       <p
         v-else-if="validationError"
-        class="text-[11px] text-red-500 dark:text-red-400"
+        class="text-[11px] text-lx-danger dark:text-lx-danger"
       >
         {{ validationError }}
       </p>
     </div>
 
     <div class="space-y-1.5">
-      <label for="show-with-agent-requirement" class="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+      <label for="show-with-agent-requirement" class="block text-xs font-medium text-lx-faint dark:text-lx-tertiary">
         {{ t('projectPagePreview.showWithAgentRequirementLabel') }}
       </label>
       <textarea
         id="show-with-agent-requirement"
         ref="textareaRef"
         v-model="requirement"
-        class="w-full h-24 p-2.5 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 focus:outline-none resize-none placeholder-zinc-400 dark:placeholder-zinc-500 text-zinc-900 dark:text-zinc-100"
+        class="w-full h-24 p-2.5 text-xs rounded-xl bg-lx-canvas-subtle dark:bg-lx-surface border border-lx-border-strong dark:border-lx-border-strong focus:outline-none resize-none text-lx-muted dark:text-lx-faint text-lx-faint dark:text-lx-primary-soft"
         :placeholder="t('projectPagePreview.showWithAgentPromptPlaceholder')"
         @keydown="handleKeydown"
       ></textarea>
-      <div class="text-[11px] text-zinc-400 dark:text-zinc-500 text-right">
+      <div class="text-[11px] text-lx-muted dark:text-lx-faint text-right">
         {{ t('projectPagePreview.showWithAgentShortcutHint') }}
       </div>
     </div>
 
-    <div class="flex items-center justify-between gap-2 pt-1 border-t border-zinc-100 dark:border-zinc-800">
+    <div class="flex items-center justify-between gap-2 pt-1 border-t border-lx-border-faint dark:border-lx-border-strong">
       <button
         type="button"
-        class="px-3 py-1.5 text-xs font-medium rounded-lg text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-transparent transition-colors"
+        class="px-3 py-1.5 text-xs font-medium rounded-lg text-lx-tertiary dark:text-lx-muted hover:text-lx-primary dark:hover:text-lx-primary-soft hover:bg-lx-surface-sunken dark:hover:bg-lx-surface-elevated border border-transparent transition-colors"
         @click="handleInsert"
       >
         {{ t('projectPagePreview.showWithAgentInsert') }}
@@ -279,14 +279,14 @@ const handleKeydown = (event: KeyboardEvent) => {
       <div class="flex items-center gap-2">
         <button
           type="button"
-          class="px-3 py-1.5 text-xs font-medium rounded-lg text-zinc-600 dark:text-zinc-400 cursor-pointer hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 transition-colors"
+          class="px-3 py-1.5 text-xs font-medium rounded-lg text-lx-faint dark:text-lx-muted cursor-pointer hover:bg-lx-surface-sunken dark:hover:bg-lx-surface-elevated border border-lx-border dark:border-lx-border-strong transition-colors"
           @click="emit('close')"
         >
           {{ t('common.cancel') }}
         </button>
         <button
           type="button"
-          class="px-4 py-1.5 text-xs font-medium rounded-lg text-white bg-blue-500 cursor-pointer hover:bg-blue-600 shadow-sm transition-colors"
+          class="px-4 py-1.5 text-xs font-medium rounded-lg text-lx-on-accent bg-lx-accent cursor-pointer hover:bg-lx-accent-hover shadow-sm transition-colors"
           @click="handleSend"
         >
           {{ t('projectPagePreview.showWithAgentSend') }}

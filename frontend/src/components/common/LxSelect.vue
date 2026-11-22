@@ -101,10 +101,11 @@ const glideTokens = computed<CSSProperties>(() => {
   const radius = isSettings.value ? 16 : 12;
   const innerRadius = Math.max(3, radius - 4);
   return {
-    '--gs-accent': isDark.value ? '#f5f5f5' : '#18181b',
-    '--gs-surface': isDark.value ? '#27272a' : '#ffffff',
-    '--gs-highlight': isDark.value ? '#3f3f46' : '#e4e4e7',
-    '--gs-text': isDark.value ? '#f5f5f5' : '#18181b',
+    '--gs-accent': 'var(--lx-text-primary)',
+    '--gs-surface': 'var(--lx-surface)',
+    '--gs-shadow': 'var(--lx-shadow-2)',
+    '--gs-highlight': 'var(--lx-surface-active)',
+    '--gs-text': 'var(--lx-text-primary)',
     '--gs-radius': `${radius}px`,
     '--gs-inner-radius': `${innerRadius}px`,
     '--gs-pop': '180ms',
@@ -481,7 +482,7 @@ defineExpose({ open, close });
             ? ['settings-select-menu', { 'opens-up': opensUp }]
             : [
               'lx-select-popup-menu fixed flex flex-col overflow-hidden p-1 z-[1000] min-w-[10.5rem] max-w-[14rem] max-h-96',
-              isDark ? 'dark border border-white/10' : 'light border border-zinc-200/80',
+              isDark ? 'dark border border-lx-border-subtle' : 'light border border-lx-border/80',
             ]"
           @pointerdown.prevent
         >
@@ -494,8 +495,8 @@ defineExpose({ open, close });
               class="w-full px-2.5 py-1.5 text-xs border outline-none select-text transition"
               style="border-radius: var(--gs-inner-radius)"
               :class="isDark
-                ? 'bg-white/[0.06] border-white/10 text-white placeholder-lx-faint focus:border-white/30'
-                : 'bg-zinc-50 border-zinc-200 text-zinc-800 placeholder-lx-faint focus:border-zinc-400'"
+                ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-primary placeholder-lx-faint focus:border-lx-border-subtle'
+                : 'bg-lx-canvas-subtle border-lx-border text-lx-faint placeholder-lx-faint focus:border-lx-border'"
               @keydown.stop
               @keydown.esc="close"
               @keydown.enter="handleSearchEnter"
@@ -628,7 +629,7 @@ defineExpose({ open, close });
 
 /* ---- settings 预设：与触发器同宽、描述两行、勾选对钩 ---- */
 .settings-select-trigger {
-  @apply flex w-full items-center justify-between gap-3 border border-zinc-200 px-3 py-2 text-left text-xs outline-none cursor-pointer select-none touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed dark:border-white/15;
+  @apply flex w-full items-center justify-between gap-3 border border-lx-border px-3 py-2 text-left text-xs outline-none cursor-pointer select-none touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed dark:border-lx-border-subtle;
   border-radius: var(--gs-inner-radius);
   background: var(--gs-surface);
   color: var(--gs-text);
@@ -642,12 +643,12 @@ defineExpose({ open, close });
   transform: scale(0.97);
 }
 .settings-select-trigger:hover {
-  @apply border-zinc-300 dark:border-white/30;
+  @apply border-lx-border-strong dark:border-lx-border-subtle;
   background: color-mix(in srgb, var(--gs-highlight) 60%, var(--gs-surface));
 }
 .settings-select-trigger:focus-visible,
 .settings-select-trigger.is-open {
-  @apply border-zinc-400 ring-2 ring-zinc-200/60 dark:border-white/40 dark:ring-white/10;
+  @apply border-lx-border ring-2 ring-lx-border/60 dark:border-lx-border-subtle dark:ring-lx-border-subtle;
   background: color-mix(in srgb, var(--gs-highlight) 60%, var(--gs-surface));
 }
 .lx-select-chevron {
@@ -658,11 +659,11 @@ defineExpose({ open, close });
 .lx-select-chevron.is-open { transform: rotate(180deg); }
 
 .settings-select-menu {
-  @apply fixed z-[1000] overflow-y-auto border border-zinc-200 p-1 text-xs dark:border-white/15;
+  @apply fixed z-[1000] overflow-y-auto border border-lx-border p-1 text-xs dark:border-lx-border-subtle;
   border-radius: var(--gs-radius);
   background: var(--gs-surface);
   color: var(--gs-text);
-  box-shadow: 0 4px 16px color-mix(in srgb, #000 22%, transparent);
+  box-shadow: var(--gs-shadow);
   transform-origin: var(--gs-origin, top left);
 }
 .settings-select-menu.opens-up { transform-origin: var(--gs-origin, bottom left); }
@@ -713,7 +714,7 @@ defineExpose({ open, close });
   border-radius: var(--gs-radius);
   background: var(--gs-surface);
   color: var(--gs-text);
-  box-shadow: 0 4px 16px color-mix(in srgb, #000 22%, transparent);
+  box-shadow: var(--gs-shadow);
   transform-origin: var(--gs-origin, top left);
 }
 .lx-select-popup-option {

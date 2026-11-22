@@ -38,8 +38,8 @@ const panelClass = computed(() =>
   [
     'w-full max-w-lg max-h-[85vh] flex flex-col rounded-2xl border shadow-2xl transition-all overflow-hidden',
     isDark.value
-      ? 'bg-black/95 border-white/20 text-zinc-100 shadow-[0_12px_40px_rgba(0,0,0,0.95)] backdrop-blur-2xl'
-      : 'bg-white border-zinc-200 text-zinc-800',
+      ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-faint shadow-lx-3 backdrop-blur-2xl'
+      : 'bg-lx-surface border-lx-border text-lx-primary-soft',
   ].join(' ')
 );
 
@@ -401,23 +401,23 @@ const handleSaveTeam = async () => {
   <LxModal
     :open="isOpen"
     :teleport="teleport"
-    overlay-class="z-50 bg-black/50 backdrop-blur-sm animate-in fade-in duration-150"
+    overlay-class="z-50 bg-lx-surface-hover backdrop-blur-sm animate-in fade-in duration-150"
     :panel-class="panelClass"
     :aria-label="t('chat.team.title')"
     :close-on-esc="false"
     @close="emit('close')"
   >
     <!-- Header -->
-    <div class="px-6 py-4 flex items-center justify-between border-b shrink-0" :class="isDark ? 'border-white/10' : 'border-zinc-200/50'">
+    <div class="px-6 py-4 flex items-center justify-between border-b shrink-0" :class="isDark ? 'border-lx-border-subtle' : 'border-lx-border/50'">
       <h3 class="text-base font-semibold flex items-center gap-2">
-        <svg class="w-5 h-5 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <svg class="w-5 h-5 text-lx-info" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
         </svg>
-        <span class="dark:text-white dark:text-glow-white">{{ t('chat.team.title') }}</span>
+        <span class="dark:text-lx-primary dark:text-glow-white">{{ t('chat.team.title') }}</span>
       </h3>
       <button
         @click="emit('close')"
-        class="p-1 rounded-lg text-zinc-400 hover:text-zinc-200 hover:bg-white/5 transition-colors cursor-pointer"
+        class="p-1 rounded-lg text-lx-muted hover:text-lx-secondary hover:bg-lx-surface-hover transition-colors cursor-pointer"
       >
         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -427,14 +427,14 @@ const handleSaveTeam = async () => {
 
     <!-- Body Scrollable -->
     <div class="px-6 py-4 space-y-4 overflow-y-auto text-sm">
-      <div v-if="errorMsg" class="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-500 text-xs">
+      <div v-if="errorMsg" class="p-2.5 rounded-xl bg-lx-danger/10 border border-lx-danger/30 text-lx-danger text-xs">
         {{ errorMsg }}
       </div>
 
       <!-- 团队名称 -->
       <div>
-        <label class="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-          {{ t('chat.team.nameLabel') }} <span class="text-red-500">*</span>
+        <label class="block text-xs font-medium text-lx-faint dark:text-lx-tertiary mb-1">
+          {{ t('chat.team.nameLabel') }} <span class="text-lx-danger">*</span>
         </label>
         <input
           v-model="teamName"
@@ -444,15 +444,15 @@ const handleSaveTeam = async () => {
           :class="[
             'w-full px-3 py-2 rounded-xl border text-sm outline-none transition',
             isDark
-              ? 'bg-black/90 border-white/15 focus:border-cyan-400/80 text-white placeholder-zinc-500'
-              : 'bg-zinc-50 border-zinc-300 focus:border-blue-500 text-zinc-900 placeholder-zinc-400'
+              ? 'bg-lx-surface-hover border-lx-border-subtle focus:border-lx-info/80 text-lx-primary text-lx-muted'
+              : 'bg-lx-canvas-subtle border-lx-border-strong focus:border-lx-accent text-lx-faint text-lx-muted'
           ]"
         />
       </div>
 
       <!-- 团队描述 -->
       <div>
-        <label class="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+        <label class="block text-xs font-medium text-lx-faint dark:text-lx-tertiary mb-1">
           {{ t('chat.team.descLabel') }}
         </label>
         <textarea
@@ -462,8 +462,8 @@ const handleSaveTeam = async () => {
           :class="[
             'w-full px-3 py-2 rounded-xl border text-sm outline-none resize-none transition',
             isDark
-              ? 'bg-black/90 border-white/15 focus:border-cyan-400/80 text-white placeholder-zinc-500'
-              : 'bg-zinc-50 border-zinc-300 focus:border-blue-500 text-zinc-900 placeholder-zinc-400'
+              ? 'bg-lx-surface-hover border-lx-border-subtle focus:border-lx-info/80 text-lx-primary text-lx-muted'
+              : 'bg-lx-canvas-subtle border-lx-border-strong focus:border-lx-accent text-lx-faint text-lx-muted'
           ]"
         ></textarea>
       </div>
@@ -471,16 +471,16 @@ const handleSaveTeam = async () => {
       <!-- 团队成员 Agent 列表 -->
       <div>
         <div class="flex items-center justify-between mb-1.5">
-          <label class="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
-            {{ t('chat.team.membersLabel') }} <span class="text-red-500">*</span>
-            <span class="text-lx-fs-sm font-normal text-zinc-500 ml-1">
+          <label class="block text-xs font-medium text-lx-faint dark:text-lx-tertiary">
+            {{ t('chat.team.membersLabel') }} <span class="text-lx-danger">*</span>
+            <span class="text-lx-fs-sm font-normal text-lx-faint ml-1">
               {{ t('chat.team.selectedCount', { count: selectedAgentIds.length }) }}
             </span>
           </label>
           <button
             type="button"
             @click="openCreateAgent"
-            class="text-xs text-blue-500 hover:text-blue-400 cursor-pointer flex items-center gap-1"
+            class="text-xs text-lx-accent hover:text-lx-accent-hover cursor-pointer flex items-center gap-1"
           >
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
@@ -492,10 +492,10 @@ const handleSaveTeam = async () => {
         <!-- 新建 / 编辑 Agent 卡片表单 -->
         <div
           v-if="showAgentForm"
-          class="mb-3 p-3.5 rounded-xl border border-blue-500/30 bg-blue-500/5 space-y-2.5 text-xs animate-in fade-in duration-150"
+          class="mb-3 p-3.5 rounded-xl border border-lx-accent/30 bg-lx-accent/5 space-y-2.5 text-xs animate-in fade-in duration-150"
         >
           <div class="flex items-center justify-between">
-            <div class="font-medium text-blue-500 flex items-center gap-1.5">
+            <div class="font-medium text-lx-accent flex items-center gap-1.5">
               <svg v-if="editingAgentId" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
               </svg>
@@ -504,7 +504,7 @@ const handleSaveTeam = async () => {
             <button
               type="button"
               @click="closeAgentForm"
-              class="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
+              class="text-lx-muted hover:text-lx-faint dark:hover:text-lx-secondary cursor-pointer"
             >
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -516,25 +516,25 @@ const handleSaveTeam = async () => {
           <div
             v-if="agentDetailError"
             class="p-2 rounded-lg text-lx-fs-sm border"
-            :class="isDark ? 'bg-red-500/10 border-red-500/30 text-red-400' : 'bg-red-50 border-red-200 text-red-600'"
+            :class="isDark ? 'bg-lx-danger/10 border-lx-danger/30 text-lx-danger' : 'bg-lx-danger-soft border-lx-danger-soft text-lx-danger'"
           >
             {{ agentDetailError }}
           </div>
 
           <div class="grid grid-cols-2 gap-2">
             <div>
-              <label class="block text-zinc-600 dark:text-zinc-400 mb-0.5">{{ t('chat.team.agentNameLabel') }}</label>
+              <label class="block text-lx-faint dark:text-lx-muted mb-0.5">{{ t('chat.team.agentNameLabel') }}</label>
               <input
                 v-model="agentFormName"
                 :placeholder="t('chat.team.agentNamePlaceholder')"
                 :class="[
                   'w-full px-2.5 py-1.5 rounded-lg border outline-none',
-                  isDark ? 'bg-black/90 border-white/15 text-white focus:border-cyan-400/80' : 'bg-white border-zinc-300 text-zinc-900'
+                  isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-primary focus:border-lx-info/80' : 'bg-lx-surface border-lx-border-strong text-lx-primary'
                 ]"
               />
             </div>
             <div>
-              <label class="block text-zinc-600 dark:text-zinc-400 mb-0.5">{{ t('chat.team.agentModelLabel') }}</label>
+              <label class="block text-lx-faint dark:text-lx-muted mb-0.5">{{ t('chat.team.agentModelLabel') }}</label>
               <SettingsSelect
                 id="team-agent-model"
                 data-testid="team-agent-model"
@@ -547,26 +547,26 @@ const handleSaveTeam = async () => {
           </div>
 
           <div>
-            <label class="block text-zinc-600 dark:text-zinc-400 mb-0.5">{{ t('chat.team.agentDescLabel') }}</label>
+            <label class="block text-lx-faint dark:text-lx-muted mb-0.5">{{ t('chat.team.agentDescLabel') }}</label>
             <input
               v-model="agentFormDesc"
               :placeholder="t('chat.team.agentDescPlaceholder')"
               :class="[
                 'w-full px-2.5 py-1.5 rounded-lg border outline-none',
-                isDark ? 'bg-black/90 border-white/15 text-white focus:border-cyan-400/80' : 'bg-white border-zinc-300 text-zinc-900'
+                isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-primary focus:border-lx-info/80' : 'bg-lx-surface border-lx-border-strong text-lx-primary'
               ]"
             />
           </div>
 
           <div>
-            <label class="block text-zinc-600 dark:text-zinc-400 mb-0.5">{{ t('chat.team.agentPromptLabel') }}</label>
+            <label class="block text-lx-faint dark:text-lx-muted mb-0.5">{{ t('chat.team.agentPromptLabel') }}</label>
             <textarea
               v-model="agentFormPrompt"
               rows="2"
               :placeholder="t('chat.team.agentPromptPlaceholder')"
               :class="[
                 'w-full px-2.5 py-1.5 rounded-lg border outline-none resize-none',
-                isDark ? 'bg-black/90 border-white/15 text-white focus:border-cyan-400/80' : 'bg-white border-zinc-300 text-zinc-900'
+                isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-primary focus:border-lx-info/80' : 'bg-lx-surface border-lx-border-strong text-lx-primary'
               ]"
             ></textarea>
           </div>
@@ -574,9 +574,9 @@ const handleSaveTeam = async () => {
           <!-- 工具分配 -->
           <div>
             <div class="flex items-center justify-between mb-1">
-              <label class="block text-zinc-600 dark:text-zinc-400 font-medium">
+              <label class="block text-lx-faint dark:text-lx-muted font-medium">
                 {{ t('chat.team.assignTools') }}
-                <span class="text-lx-fs-sm font-normal text-zinc-500 ml-1">
+                <span class="text-lx-fs-sm font-normal text-lx-faint ml-1">
                   {{ t('chat.team.assignedCount', { selected: agentFormToolList.length, total: availableTools.length }) }}
                 </span>
               </label>
@@ -584,15 +584,15 @@ const handleSaveTeam = async () => {
                 <button
                   type="button"
                   @click="selectAllTools"
-                  class="text-blue-500 hover:text-blue-400 cursor-pointer"
+                  class="text-lx-accent hover:text-lx-accent-hover cursor-pointer"
                 >
                   {{ t('chat.team.selectAll') }}
                 </button>
-                <span class="text-zinc-400">|</span>
+                <span class="text-lx-muted">|</span>
                 <button
                   type="button"
                   @click="clearTools"
-                  class="text-zinc-500 hover:text-zinc-400 cursor-pointer"
+                  class="text-lx-faint hover:text-lx-muted cursor-pointer"
                 >
                   {{ t('chat.team.clear') }}
                 </button>
@@ -602,15 +602,15 @@ const handleSaveTeam = async () => {
             <!-- 工具列表卡片容器 -->
             <div
               v-if="isLoadingTools"
-              class="p-2 text-center text-zinc-400 text-xs rounded-lg border border-dashed"
-              :class="isDark ? 'border-zinc-700 bg-zinc-900/30' : 'border-zinc-300 bg-zinc-50/50'"
+              class="p-2 text-center text-lx-muted text-xs rounded-lg border border-dashed"
+              :class="isDark ? 'border-lx-border-strong bg-lx-surface/30' : 'border-lx-border-strong bg-lx-canvas-subtle/50'"
             >
               {{ t('chat.team.loadingTools') }}
             </div>
             <div
               v-else-if="toolsError"
               class="p-2 text-center text-xs rounded-lg border border-dashed flex items-center justify-center gap-2"
-              :class="isDark ? 'border-red-500/40 bg-red-500/10 text-red-400' : 'border-red-300 bg-red-50 text-red-600'"
+              :class="isDark ? 'border-lx-danger/40 bg-lx-danger/10 text-lx-danger' : 'border-lx-danger-soft bg-lx-danger-soft text-lx-danger'"
             >
               <span>{{ toolsError }}</span>
               <button
@@ -623,15 +623,15 @@ const handleSaveTeam = async () => {
             </div>
             <div
               v-else-if="availableTools.length === 0"
-              class="p-2 text-center text-zinc-400 text-xs rounded-lg border border-dashed"
-              :class="isDark ? 'border-white/10 bg-black/60' : 'border-zinc-300 bg-zinc-50/50'"
+              class="p-2 text-center text-lx-muted text-xs rounded-lg border border-dashed"
+              :class="isDark ? 'border-lx-border-subtle bg-lx-surface-hover' : 'border-lx-border-strong bg-lx-canvas-subtle/50'"
             >
               {{ t('chat.team.noTools') }}
             </div>
             <div
               v-else
               class="max-h-36 overflow-y-auto rounded-lg border p-1.5 grid grid-cols-1 sm:grid-cols-2 gap-1.5"
-              :class="isDark ? 'border-white/15 bg-black/80' : 'border-zinc-200 bg-white'"
+              :class="isDark ? 'border-lx-border-subtle bg-lx-surface-hover' : 'border-lx-border bg-lx-surface'"
             >
               <div
                 v-for="tool in availableTools"
@@ -640,8 +640,8 @@ const handleSaveTeam = async () => {
                 :class="[
                   'p-1.5 rounded-md border transition-all cursor-pointer flex flex-col justify-between text-left',
                   agentFormToolList.includes(tool.name)
-                    ? (isDark ? 'bg-cyan-600/20 border-cyan-500/50 text-white' : 'bg-blue-50 border-blue-300 text-blue-900')
-                    : (isDark ? 'bg-white/[0.04] border-white/10 text-zinc-300 hover:border-white/25' : 'bg-zinc-50/80 border-zinc-200 text-zinc-700 hover:border-zinc-300')
+                    ? (isDark ? 'bg-lx-info/20 border-lx-info/50 text-lx-on-accent' : 'bg-lx-accent-soft border-lx-accent-soft text-lx-accent')
+                    : (isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-tertiary hover:border-lx-border-strong' : 'bg-lx-canvas-subtle/80 border-lx-border text-lx-secondary hover:border-lx-border-strong')
                 ]"
               >
                 <div class="flex items-center justify-between gap-1">
@@ -649,13 +649,13 @@ const handleSaveTeam = async () => {
                     <input
                       type="checkbox"
                       :checked="agentFormToolList.includes(tool.name)"
-                      class="rounded text-blue-600 focus:ring-blue-500 h-3 w-3 pointer-events-none accent-cyan-500"
+                      class="rounded text-lx-accent focus:ring-lx-accent h-3 w-3 pointer-events-none accent-lx-info"
                     />
                     <span class="font-medium truncate text-lx-fs-sm">{{ resolveToolFullName(tool.name) }}</span>
                   </div>
                   <span
                     class="text-lx-fs-2xs px-1 py-0.2 rounded font-normal shrink-0 border"
-                    :class="tool.readOnly ? (isDark ? 'bg-emerald-500/20 border-emerald-500/30 text-emerald-300' : 'bg-emerald-100 border-emerald-200 text-emerald-700') : (isDark ? 'bg-amber-500/20 border-amber-500/30 text-amber-300' : 'bg-amber-100 border-amber-200 text-amber-700')"
+                    :class="tool.readOnly ? (isDark ? 'bg-lx-success/20 border-lx-success/30 text-lx-success' : 'bg-lx-success-soft border-lx-success-soft text-lx-success') : (isDark ? 'bg-lx-warning/20 border-lx-warning/30 text-lx-warning' : 'bg-lx-warning-soft border-lx-warning-soft text-lx-warning')"
                   >
                     {{ tool.readOnly ? t('chat.team.readOnly') : t('chat.team.readWrite') }}
                   </span>
@@ -671,7 +671,7 @@ const handleSaveTeam = async () => {
             <button
               type="button"
               @click="closeAgentForm"
-              class="px-2.5 py-1 text-zinc-500 hover:text-lx-secondary rounded-lg cursor-pointer"
+              class="px-2.5 py-1 text-lx-faint hover:text-lx-secondary rounded-lg cursor-pointer"
             >
               {{ t('common.cancel') }}
             </button>
@@ -679,7 +679,7 @@ const handleSaveTeam = async () => {
               type="button"
               :disabled="isSavingAgent || !!agentDetailError"
               @click="handleSaveAgent"
-              class="px-3 py-1 bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white rounded-lg cursor-pointer shadow-sm transition"
+              class="px-3 py-1 bg-lx-accent hover:bg-lx-accent-hover disabled:opacity-50 text-lx-on-accent rounded-lg cursor-pointer shadow-sm transition"
             >
               {{ isSavingAgent ? t('common.saving') : (editingAgentId ? t('common.save') : t('chat.team.saveAndJoin')) }}
             </button>
@@ -690,13 +690,13 @@ const handleSaveTeam = async () => {
         <div
           class="rounded-xl border divide-y overflow-y-auto max-h-48"
           :class="[
-            isDark ? 'border-white/15 divide-white/10 bg-black/90' : 'border-zinc-200 divide-zinc-100 bg-zinc-50'
+            isDark ? 'border-lx-border-subtle divide-lx-border-subtle bg-lx-surface-hover' : 'border-lx-border divide-lx-border-faint bg-lx-canvas-subtle'
           ]"
         >
-          <div v-if="isLoadingAgents" class="p-4 text-center text-xs text-zinc-500">
+          <div v-if="isLoadingAgents" class="p-4 text-center text-xs text-lx-faint">
             {{ t('chat.team.loadingAgents') }}
           </div>
-          <div v-else-if="availableAgents.length === 0" class="p-4 text-center text-xs text-zinc-500">
+          <div v-else-if="availableAgents.length === 0" class="p-4 text-center text-xs text-lx-faint">
             {{ t('chat.team.noAgents') }}
           </div>
           <template v-else>
@@ -708,32 +708,32 @@ const handleSaveTeam = async () => {
               :class="[
                 'group p-2.5 flex items-center justify-between cursor-pointer transition-colors',
                 selectedAgentIds.includes(agent.id)
-                  ? (isDark ? 'bg-cyan-500/15' : 'bg-blue-50')
-                  : (isDark ? 'hover:bg-white/5' : 'hover:bg-zinc-100/80'),
-                editingAgentId === agent.id ? 'ring-1 ring-blue-500/50' : ''
+                  ? (isDark ? 'bg-lx-info/15' : 'bg-lx-accent-soft')
+                  : (isDark ? 'hover:bg-lx-surface-hover' : 'hover:bg-lx-surface-sunken/80'),
+                editingAgentId === agent.id ? 'ring-1 ring-lx-accent/50' : ''
               ]"
             >
             <div class="flex items-center gap-2.5 min-w-0 flex-1 mr-2">
               <input
                 type="checkbox"
                 :checked="selectedAgentIds.includes(agent.id)"
-                class="rounded text-blue-600 focus:ring-blue-500 h-4 w-4 pointer-events-none"
+                class="rounded text-lx-accent focus:ring-lx-accent h-4 w-4 pointer-events-none"
               />
               <div class="truncate">
                 <div class="flex items-center gap-1.5">
-                  <span class="text-xs font-medium text-zinc-800 dark:text-zinc-200 truncate">
+                  <span class="text-xs font-medium text-lx-faint dark:text-lx-secondary truncate">
                     {{ agent.name }}
                   </span>
                   <span
                     v-if="agent.toolList && agent.toolList.length > 0"
-                    class="px-1.5 py-0.5 text-lx-fs-xs rounded bg-purple-500/15 text-purple-600 dark:text-purple-400 border border-purple-500/20"
+                    class="px-1.5 py-0.5 text-lx-fs-xs rounded bg-lx-accent/15 text-lx-accent dark:text-lx-accent border border-lx-accent/20"
                     :title="agent.toolList.map(name => resolveToolFullName(name)).join(t('common.listSeparator'))"
                   >
                     {{ t('chat.team.toolCount', { count: agent.toolList.length }) }}
                   </span>
                   <span
                     v-else
-                    class="px-1.5 py-0.5 text-lx-fs-xs rounded bg-zinc-500/10 text-lx-faint"
+                    class="px-1.5 py-0.5 text-lx-fs-xs rounded bg-lx-surface-active/10 text-lx-faint"
                   >
                     {{ t('chat.team.noTool') }}
                   </span>
@@ -750,7 +750,7 @@ const handleSaveTeam = async () => {
               <button
                 type="button"
                 @click.stop="openEditAgent(agent)"
-                class="p-1 rounded-md text-zinc-400 hover:text-blue-500 hover:bg-blue-500/10 transition-colors cursor-pointer"
+                class="p-1 rounded-md text-lx-muted hover:text-lx-accent-hover hover:bg-lx-accent-hover/10 transition-colors cursor-pointer"
                 :title="t('chat.team.editAgentTip')"
               >
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -761,7 +761,7 @@ const handleSaveTeam = async () => {
               <!-- 管理者标识或快捷设为管理者 -->
               <span
                 v-if="commanderAgentId === agent.id"
-                class="shrink-0 px-2 py-0.5 text-lx-fs-xs rounded-full bg-blue-500/20 text-blue-500 border border-blue-500/30 font-medium"
+                class="shrink-0 px-2 py-0.5 text-lx-fs-xs rounded-full bg-lx-accent/20 text-lx-accent border border-lx-accent/30 font-medium"
               >
                 {{ t('chat.team.manager') }}
               </span>
@@ -769,7 +769,7 @@ const handleSaveTeam = async () => {
                 v-else-if="selectedAgentIds.includes(agent.id)"
                 type="button"
                 @click.stop="commanderAgentId = agent.id"
-                class="opacity-0 group-hover:opacity-100 px-1.5 py-0.5 text-lx-fs-xs rounded text-zinc-400 hover:text-blue-500 hover:bg-blue-500/10 transition-all cursor-pointer"
+                class="opacity-0 group-hover:opacity-100 px-1.5 py-0.5 text-lx-fs-xs rounded text-lx-muted hover:text-lx-accent-hover hover:bg-lx-accent-hover/10 transition-all cursor-pointer"
                 :title="t('chat.team.setManagerTip')"
               >
                 {{ t('chat.team.setManager') }}
@@ -782,9 +782,9 @@ const handleSaveTeam = async () => {
 
       <!-- 团队管理者选择：统一用 SettingsSelect（LxSelect 壳），外观与设置页一致、自带进出场过渡 -->
       <div v-if="selectedAgents.length > 0">
-        <label class="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
-          {{ t('chat.team.managerLabel') }} <span class="text-red-500">*</span>
-          <span class="text-lx-fs-sm font-normal text-zinc-500 ml-1">
+        <label class="block text-xs font-medium text-lx-faint dark:text-lx-tertiary mb-1.5">
+          {{ t('chat.team.managerLabel') }} <span class="text-lx-danger">*</span>
+          <span class="text-lx-fs-sm font-normal text-lx-faint ml-1">
             {{ t('chat.team.managerHint') }}
           </span>
         </label>
@@ -801,25 +801,25 @@ const handleSaveTeam = async () => {
           <!-- 触发器内容：盾牌图标 + 名称 + 管理者徽标 + 描述（外壳样式归 SettingsSelect，这里只管内容） -->
           <template #trigger="{ isOpen: isCommanderOpen }">
             <div v-if="currentCommander" class="flex items-center gap-2.5 min-w-0">
-              <div class="w-7 h-7 rounded-lg bg-cyan-500/15 text-cyan-400 flex items-center justify-center shrink-0">
+              <div class="w-7 h-7 rounded-lg bg-lx-info/15 text-lx-info flex items-center justify-center shrink-0">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
                 </svg>
               </div>
               <div class="truncate text-left">
                 <div class="flex items-center gap-1.5">
-                  <span class="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">{{ currentCommander.name }}</span>
-                  <span class="px-1.5 py-0.2 text-lx-fs-2xs rounded-full bg-cyan-500/20 text-cyan-300 font-medium">{{ t('chat.team.manager') }}</span>
+                  <span class="text-xs font-semibold text-lx-faint dark:text-lx-primary-soft truncate">{{ currentCommander.name }}</span>
+                  <span class="px-1.5 py-0.2 text-lx-fs-2xs rounded-full bg-lx-info/20 text-lx-info font-medium">{{ t('chat.team.manager') }}</span>
                 </div>
                 <div class="text-lx-fs-sm text-lx-muted truncate max-w-[320px]">
                   {{ currentCommander.description || t('chat.team.managerDefaultDesc') }}
                 </div>
               </div>
             </div>
-            <div v-else class="text-xs text-zinc-400">{{ t('chat.team.managerPlaceholder') }}</div>
+            <div v-else class="text-xs text-lx-muted">{{ t('chat.team.managerPlaceholder') }}</div>
 
             <svg
-              class="w-4 h-4 text-zinc-400 shrink-0 transition-transform duration-200 ml-2"
+              class="w-4 h-4 text-lx-muted shrink-0 transition-transform duration-200 ml-2"
               :class="{ 'rotate-180': isCommanderOpen }"
               fill="none"
               stroke="currentColor"
@@ -836,8 +836,8 @@ const handleSaveTeam = async () => {
               <div
                 class="w-4 h-4 rounded-full flex items-center justify-center shrink-0 border transition"
                 :class="selected
-                  ? 'bg-cyan-500 border-cyan-400 text-black font-bold'
-                  : (isDark ? 'border-zinc-700 bg-transparent' : 'border-zinc-300 bg-transparent')"
+                  ? 'bg-lx-info border-lx-info text-lx-on-accent font-bold'
+                  : (isDark ? 'border-lx-border-strong bg-transparent' : 'border-lx-border-strong bg-transparent')"
               >
                 <svg v-if="selected" class="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7" />
@@ -847,11 +847,11 @@ const handleSaveTeam = async () => {
               <div class="truncate">
                 <div class="flex items-center gap-1.5">
                   <span class="truncate font-medium">{{ option.label }}</span>
-                  <span v-if="agentToolCount(option.value)" class="text-lx-fs-xs text-zinc-400">
+                  <span v-if="agentToolCount(option.value)" class="text-lx-fs-xs text-lx-muted">
                     {{ t('chat.team.toolCountShort', { count: agentToolCount(option.value) }) }}
                   </span>
                 </div>
-                <div v-if="option.description" class="text-lx-fs-xs text-zinc-400 truncate max-w-[280px]">
+                <div v-if="option.description" class="text-lx-fs-xs text-lx-muted truncate max-w-[280px]">
                   {{ option.description }}
                 </div>
               </div>
@@ -859,7 +859,7 @@ const handleSaveTeam = async () => {
 
             <span
               v-if="selected"
-              class="text-lx-fs-xs px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 font-medium shrink-0 ml-2"
+              class="text-lx-fs-xs px-1.5 py-0.5 rounded bg-lx-info/15 text-lx-info border border-lx-info/30 font-medium shrink-0 ml-2"
             >
               {{ t('chat.team.currentManager') }}
             </span>
@@ -869,14 +869,14 @@ const handleSaveTeam = async () => {
     </div>
 
     <!-- Footer -->
-    <div class="px-6 py-3 flex items-center justify-end border-t shrink-0" :class="isDark ? 'border-white/10' : 'border-zinc-200/50'">
+    <div class="px-6 py-3 flex items-center justify-end border-t shrink-0" :class="isDark ? 'border-lx-border-subtle' : 'border-lx-border/50'">
       <div class="flex items-center gap-2">
         <button
           type="button"
           @click="emit('close')"
           :class="[
             'px-4 py-1.5 text-xs rounded-xl border transition cursor-pointer',
-            isDark ? 'border-white/15 text-zinc-300 hover:bg-white/5' : 'border-zinc-300 text-zinc-600 hover:bg-zinc-100'
+            isDark ? 'border-lx-border-subtle text-lx-faint hover:bg-lx-surface-hover' : 'border-lx-border-strong text-lx-tertiary hover:bg-lx-surface-sunken'
           ]"
         >
           {{ t('common.cancel') }}
@@ -885,8 +885,8 @@ const handleSaveTeam = async () => {
           type="button"
           :disabled="isSubmitting"
           @click="handleSaveTeam"
-          class="px-4 py-1.5 text-xs rounded-xl text-white font-medium shadow-md transition cursor-pointer"
-          :class="isDark ? 'bg-cyan-600 hover:bg-cyan-500 shadow-[0_0_15px_rgba(8,145,178,0.4)]' : 'bg-blue-600 hover:bg-blue-500 disabled:opacity-50'"
+          class="px-4 py-1.5 text-xs rounded-xl text-lx-primary font-medium shadow-md transition cursor-pointer"
+          :class="isDark ? 'bg-lx-accent hover:bg-lx-accent-hover shadow-[0_0_15px_color-mix(in_srgb,var(--lx-accent)_40%,transparent)]' : 'bg-lx-accent hover:bg-lx-accent-hover disabled:opacity-50'"
         >
           {{ isSubmitting ? t('chat.team.creating') : t('chat.team.createTeam') }}
         </button>

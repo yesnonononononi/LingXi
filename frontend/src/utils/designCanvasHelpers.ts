@@ -1,3 +1,10 @@
+/**
+ * 设计画布的起始模板与快捷块内容。
+ *
+ * 这里的色值是**产出物本身**：模板 HTML 会被写进用户的设计稿文件、在画布里渲染，
+ * 它模拟的是「一个独立网页」的配色，不是应用界面。所以不映射 --lx-* 令牌 ——
+ * 令牌一变，用户看到的设计稿模板就跟着变色了，那等于偷改用户文件。
+ */
 export interface DesignStarterTemplate {
   id: 'landing' | 'dashboard' | 'form' | 'blank';
   titleKey: string;

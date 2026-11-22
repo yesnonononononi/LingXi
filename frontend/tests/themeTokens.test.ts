@@ -1,4 +1,4 @@
-import test from 'node:test';
+﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
@@ -107,7 +107,11 @@ const SAME_BY_DESIGN: ReadonlySet<string> = new Set(
     .filter(token => token.group === 'shape' || token.group === 'typography')
     .map(token => token.name)
     .concat([
-      'text-on-accent' // 强调色之上的文字，明暗都必须白
+      'text-on-accent', // 强调色之上的文字，明暗都必须白
+      // 代码块在亮色主题下仍是深底（语法高亮按深色设计），其工具栏配色因此明暗同值
+      'code-toolbar-ink',
+      'code-toolbar-hover-bg',
+      'code-lang-ink'
     ])
 );
 
@@ -169,6 +173,8 @@ const THEME_KEY_OF_TOKEN: Readonly<Record<string, string | null>> = {
   'overlay': '--color-lx-overlay',
   'user-bubble-bg': '--color-lx-user-bubble-bg',
   'user-bubble-ink': '--color-lx-user-bubble-ink',
+  'delegate-surface': '--color-lx-delegate-surface',
+  'delegate-ink': '--color-lx-delegate-ink',
   'surface-sidebar': '--color-lx-surface-sidebar',
   'field-bg': '--color-lx-field-bg',
   'field-placeholder': '--color-lx-field-placeholder',
@@ -181,6 +187,10 @@ const THEME_KEY_OF_TOKEN: Readonly<Record<string, string | null>> = {
   'text-faint': '--color-lx-faint',
   'text-inverse': '--color-lx-inverse',
   'text-on-accent': '--color-lx-on-accent',
+  'panel-surface': '--color-lx-panel-surface',
+  'panel-surface-strong': '--color-lx-panel-surface-strong',
+  'panel-border': '--color-lx-panel-border',
+  'panel-hover': '--color-lx-panel-hover',
   'border-subtle': '--color-lx-border-subtle',
   'border-faint': '--color-lx-border-faint',
   'border-default': '--color-lx-border',
@@ -192,19 +202,31 @@ const THEME_KEY_OF_TOKEN: Readonly<Record<string, string | null>> = {
   'accent-soft': '--color-lx-accent-soft',
   'accent-spark': '--color-lx-accent-spark',
   'info': '--color-lx-info',
+  'info-hover': '--color-lx-info-hover',
   'info-soft': '--color-lx-info-soft',
   'success': '--color-lx-success',
+  'success-hover': '--color-lx-success-hover',
   'success-soft': '--color-lx-success-soft',
   'warning': '--color-lx-warning',
+  'warning-hover': '--color-lx-warning-hover',
   'warning-soft': '--color-lx-warning-soft',
   'danger': '--color-lx-danger',
+  'danger-hover': '--color-lx-danger-hover',
   'danger-soft': '--color-lx-danger-soft',
   'danger-border': '--color-lx-danger-border',
   'code-bg': '--color-lx-code-bg',
   'code-text': '--color-lx-code-text',
+  'code-block-bg': '--color-lx-code-block-bg',
+  'code-block-border': '--color-lx-code-block-border',
+  'code-toolbar-bg': '--color-lx-code-toolbar-bg',
+  'code-toolbar-ink': '--color-lx-code-toolbar-ink',
+  'code-toolbar-hover-bg': '--color-lx-code-toolbar-hover-bg',
+  'code-lang-ink': '--color-lx-code-lang-ink',
   'inline-code-bg': '--color-lx-inline-code-bg',
   'diff-add-bg': '--color-lx-diff-add-bg',
   'diff-del-bg': '--color-lx-diff-del-bg',
+  'diff-add-ink': '--color-lx-diff-add-ink',
+  'diff-del-ink': '--color-lx-diff-del-ink',
   'heat-empty': '--color-lx-heat-empty',
   'heat-low': '--color-lx-heat-low',
   'heat-mid': '--color-lx-heat-mid',

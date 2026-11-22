@@ -14,7 +14,7 @@ interface GradientTextProps {
 
 const props = withDefaults(defineProps<GradientTextProps>(), {
   className: '',
-  colors: () => ['#27FF64', '#27FF64', '#A0FFBC'],
+  colors: () => ['var(--lx-accent-spark)', 'var(--lx-accent-spark)', 'var(--lx-accent-spark)'],
   animationSpeed: 8,
   showBorder: false,
   direction: 'horizontal',
@@ -111,7 +111,7 @@ const gradientStyle = computed(() => ({
       :style="{ ...gradientStyle, backgroundPosition }"
     >
       <div
-        class="z-[-1] absolute bg-black rounded-[1.25rem]"
+        class="z-[-1] absolute bg-lx-canvas rounded-[1.25rem]"
         :style="{
           width: 'calc(100% - 2px)',
           height: 'calc(100% - 2px)',

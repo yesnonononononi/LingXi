@@ -165,7 +165,7 @@ const handleSubmit = () => {
     v-if="!isDismissed"
     :class="docked
       ? 'w-full'
-      : [CARD_SHELL_CLASS, isDark ? 'bg-zinc-950 border-white/10' : 'bg-white border-zinc-200/90']"
+      : [CARD_SHELL_CLASS, isDark ? 'bg-lx-canvas border-lx-border-subtle' : 'bg-lx-surface border-lx-border/90']"
   >
     <div :class="docked ? 'py-1 space-y-3' : CARD_BODY_CLASS">
       <!-- 1. 统一 header：状态点 + 类型标签；右侧折叠/关闭（关闭仅在已决态出现） -->
@@ -176,7 +176,7 @@ const handleSubmit = () => {
             v-if="isResolved"
             type="button"
             @click="isCollapsed = !isCollapsed"
-            class="p-1 text-zinc-400 hover:text-lx-tertiary transition rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/50"
+            class="p-1 text-lx-muted hover:text-lx-tertiary transition rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lx-border/50"
                         :title="isCollapsed ? t('common.expand') : t('common.collapse')"
                         :aria-label="isCollapsed ? t('chat.approval.expandCard') : t('chat.approval.collapseCard')"
           >
@@ -189,7 +189,7 @@ const handleSubmit = () => {
             v-if="isResolved"
             type="button"
             @click="isDismissed = true"
-            class="p-1 text-zinc-400 hover:text-lx-tertiary transition rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/50"
+            class="p-1 text-lx-muted hover:text-lx-tertiary transition rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lx-border/50"
                         :title="t('common.close')"
             :aria-label="t('chat.approval.closeCard')"
           >
@@ -207,7 +207,7 @@ const handleSubmit = () => {
 
             <!-- 问题正文按纯文本渲染并套固定上限滚动框：保留后端 \n 换行，同时防止超长题干撑爆卡片。 -->
             <div class="scrollbar-thin max-h-[160px] overflow-y-auto pr-1">
-              <h3 :class="['text-[13.5px] sm:text-base font-semibold leading-relaxed whitespace-pre-wrap break-words', isDark ? 'text-zinc-100' : 'text-zinc-900']">
+              <h3 :class="['text-[13.5px] sm:text-base font-semibold leading-relaxed whitespace-pre-wrap break-words', isDark ? 'text-lx-primary-soft' : 'text-lx-faint']">
                 {{ questionText }}
               </h3>
             </div>
@@ -236,23 +236,23 @@ const handleSubmit = () => {
                 :class="[
                   'flex items-start sm:items-center gap-2.5 p-2.5 rounded-xl border transition-all cursor-pointer select-none group',
                   selectedIndex === idx
-                    ? (isDark ? 'bg-white/[0.08] border-white/80' : 'bg-zinc-900/[0.03] border-zinc-900 ring-1 ring-zinc-900/10')
-                    : (isDark ? 'border-white/10 bg-white/[0.02] hover:bg-white/[0.05] hover:border-white/25' : 'border-zinc-200/75 bg-white hover:bg-zinc-50/70 hover:border-zinc-400')
+                    ? (isDark ? 'bg-lx-surface-hover border-lx-border-subtle' : 'bg-lx-surface/[0.03] border-lx-border-strong ring-1 ring-lx-border-strong/10')
+                    : (isDark ? 'border-lx-border-subtle bg-lx-surface hover:bg-lx-surface-hover hover:border-lx-border-strong' : 'border-lx-border/75 bg-lx-surface hover:bg-lx-canvas-subtle/70 hover:border-lx-border-strong')
                 ]"
               >
                 <div
                   :class="[
                     'w-6 h-6 rounded-md flex items-center justify-center text-xs font-semibold flex-shrink-0 transition-colors mt-0.5 sm:mt-0',
                     selectedIndex === idx
-                      ? (isDark ? 'bg-white text-zinc-950' : 'bg-zinc-900 text-white')
-                      : (isDark ? 'bg-white/10 text-zinc-400 group-hover:text-zinc-200' : 'bg-zinc-100 text-zinc-500 group-hover:text-zinc-800')
+                      ? (isDark ? 'bg-lx-surface text-lx-primary' : 'bg-lx-surface text-lx-primary')
+                      : (isDark ? 'bg-lx-surface-hover text-lx-muted group-hover:text-lx-secondary' : 'bg-lx-surface-sunken text-lx-muted group-hover:text-lx-primary-soft')
                   ]"
                 >
                   {{ idx + 1 }}
                 </div>
 
                 <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 flex-1 min-w-0">
-                  <span :class="['text-[13.5px] font-semibold transition-colors whitespace-pre-wrap break-words', isDark ? 'text-zinc-100' : 'text-zinc-900']">
+                  <span :class="['text-[13.5px] font-semibold transition-colors whitespace-pre-wrap break-words', isDark ? 'text-lx-primary-soft' : 'text-lx-faint']">
                     {{ item }}
                   </span>
                 </div>
@@ -264,16 +264,16 @@ const handleSubmit = () => {
                 :class="[
                   'flex items-center gap-3 p-2.5 rounded-xl border transition-all cursor-text',
                   isCustomSelected
-                    ? (isDark ? 'bg-white/[0.08] border-white/80' : 'bg-zinc-900/[0.03] border-zinc-900 ring-1 ring-zinc-900/10')
-                    : (isDark ? 'border-white/10 bg-white/[0.02] hover:bg-white/[0.05] hover:border-white/25' : 'border-zinc-200/75 bg-white hover:bg-zinc-50/70 hover:border-zinc-400')
+                    ? (isDark ? 'bg-lx-surface-hover border-lx-border-subtle' : 'bg-lx-surface/[0.03] border-lx-border-strong ring-1 ring-lx-border-strong/10')
+                    : (isDark ? 'border-lx-border-subtle bg-lx-surface hover:bg-lx-surface-hover hover:border-lx-border-strong' : 'border-lx-border/75 bg-lx-surface hover:bg-lx-canvas-subtle/70 hover:border-lx-border-strong')
                 ]"
               >
                 <div
                   :class="[
                     'w-6 h-6 rounded-md flex items-center justify-center flex-shrink-0 transition-colors',
                     isCustomSelected
-                      ? (isDark ? 'bg-white text-zinc-950' : 'bg-zinc-900 text-white')
-                      : (isDark ? 'bg-white/10 text-zinc-400' : 'bg-zinc-100 text-zinc-500')
+                      ? (isDark ? 'bg-lx-surface text-lx-primary' : 'bg-lx-surface text-lx-primary')
+                      : (isDark ? 'bg-lx-surface-hover text-lx-faint' : 'bg-lx-surface-sunken text-lx-muted')
                   ]"
                 >
                   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -289,7 +289,7 @@ const handleSubmit = () => {
                   type="text"
                   :placeholder="t('chat.choice.customAnswerPlaceholder')"
                   :class="[
-                    'w-full text-lx-fs-lg bg-transparent outline-none placeholder:text-zinc-400',
+                    'w-full text-lx-fs-lg bg-transparent outline-none placeholder:text-lx-muted',
                     'text-lx-primary-soft'
                   ]"
                 />

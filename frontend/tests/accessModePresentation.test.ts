@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 访问档位展示真源守卫（2026-11 三档诚实性审计）。
  *
  * <p><b>被钉住的事实</b>：档位语义依赖执行环境。本地执行环境不走沙箱构建，终端没有任何目录围栏，
@@ -108,7 +108,7 @@ test('档位说明不再按环境分身，环境差异收敛到标题旁的常�
   assert.doesNotMatch(menuSource, /resolveAccessImpactKey\(/, '上拉框说明不该再按环境切换，那是安全中心的职责');
   // 图标常驻（不受环境影响），非沙箱时转警示色
   assert.doesNotMatch(menuSource, /v-if="terminalCaveatVisible"/, '感叹号必须常驻，不能按环境隐藏');
-  assert.match(menuSource, /terminalCaveatVisible \? 'text-amber-500' : MUTED/, '非沙箱环境必须给感叹号警示色');
+  assert.match(menuSource, /terminalCaveatVisible \? 'text-lx-warning' : MUTED/, '非沙箱环境必须给感叹号警示色（令牌 text-lx-warning）');
 });
 
 test('「终端在非沙箱环境不受档位约束」必须由真源判定', () => {

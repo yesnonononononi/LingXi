@@ -18,24 +18,24 @@ const typeConfig = computed(() => {
   switch (t) {
     case 'danger':
       return {
-        iconBg: 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400',
-        confirmBtn: 'bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white'
+        iconBg: 'bg-lx-danger-soft dark:bg-lx-danger/40 text-lx-danger dark:text-lx-danger',
+        confirmBtn: 'bg-lx-danger hover:bg-lx-danger-hover active:bg-lx-danger-hover text-lx-on-accent'
       }
     case 'warning':
       return {
-        iconBg: 'bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400',
-        confirmBtn: 'bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white'
+        iconBg: 'bg-lx-warning-soft dark:bg-lx-warning/40 text-lx-warning dark:text-lx-warning',
+        confirmBtn: 'bg-lx-warning hover:bg-lx-warning-hover active:bg-lx-warning-hover text-lx-on-accent'
       }
     case 'success':
       return {
-        iconBg: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400',
-        confirmBtn: 'bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white'
+        iconBg: 'bg-lx-success-soft dark:bg-lx-success/40 text-lx-success dark:text-lx-success',
+        confirmBtn: 'bg-lx-success hover:bg-lx-success-hover active:bg-lx-success-hover text-lx-on-accent'
       }
     case 'info':
     default:
       return {
-        iconBg: 'bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400',
-        confirmBtn: 'bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white'
+        iconBg: 'bg-lx-accent-soft dark:bg-lx-accent/40 text-lx-accent dark:text-lx-accent',
+        confirmBtn: 'bg-lx-accent hover:bg-lx-accent-hover active:bg-lx-accent text-lx-on-accent'
       }
   }
 })
@@ -43,7 +43,7 @@ const typeConfig = computed(() => {
 /** 面板尺寸/配色；Esc 关闭交给 LxModal（closeOnEsc 默认 true → emit close → handleCancel） */
 const panelClass = computed(() =>
   [
-    'w-full max-h-[90vh] bg-white dark:bg-[#1a1c23] rounded-2xl shadow-xl shadow-black/10 border border-zinc-100 dark:border-white/10 p-5 sm:p-5.5 flex flex-col gap-4 transform transition-all duration-200',
+    'w-full max-h-[90vh] bg-lx-surface dark:bg-lx-panel-surface rounded-2xl shadow-lx-2 border border-lx-border-faint dark:border-lx-border-subtle p-5 sm:p-5.5 flex flex-col gap-4 transform transition-all duration-200',
     state.value.options.preview !== undefined ? 'max-w-[640px]' : 'max-w-[360px]',
   ].join(' ')
 )
@@ -70,7 +70,7 @@ onUnmounted(() => {
 <template>
   <LxModal
     :open="state.isOpen"
-    overlay-class="z-[99999] bg-black/45 backdrop-blur-sm transition-all duration-200 select-none"
+    overlay-class="z-[99999] bg-lx-surface-hover backdrop-blur-sm transition-all duration-200 select-none"
     :panel-class="panelClass"
     :aria-label="state.options.title || t('common.confirmTitle')"
     transition-name="lx-modal"
@@ -150,7 +150,7 @@ onUnmounted(() => {
 
       <!-- Title & Description -->
       <div class="flex-1 min-w-0 pt-0.5">
-        <h3 class="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+        <h3 class="text-base font-semibold text-lx-faint dark:text-lx-primary-soft">
           {{ state.options.title || t('common.confirmTitle') }}
         </h3>
         <p class="mt-1 text-xs sm:text-sm text-lx-muted leading-relaxed break-words whitespace-pre-line">
@@ -162,7 +162,7 @@ onUnmounted(() => {
     <pre
       v-if="state.options.preview !== undefined"
       data-testid="confirm-preview"
-      class="min-h-0 overflow-y-auto max-h-[55vh] whitespace-pre-wrap break-words [overflow-wrap:anywhere] select-text rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-black/20 p-4 text-sm leading-relaxed font-sans text-zinc-800 dark:text-zinc-200"
+      class="min-h-0 overflow-y-auto max-h-[55vh] whitespace-pre-wrap break-words [overflow-wrap:anywhere] select-text rounded-xl border border-lx-border dark:border-lx-border-subtle bg-lx-canvas-subtle dark:bg-lx-surface-hover p-4 text-sm leading-relaxed font-sans text-lx-primary-soft"
     >{{ state.options.preview }}</pre>
 
     <!-- Bottom Action Buttons：进行中态不给按钮，避免用户以为还能取消 -->
@@ -184,7 +184,7 @@ onUnmounted(() => {
           v-if="state.options.showCancel"
           ref="cancelButton"
           type="button"
-          class="px-3.5 py-1.5 text-xs sm:text-sm font-medium text-lx-tertiary hover:text-zinc-900 dark:hover:text-white bg-zinc-100 hover:bg-zinc-200/80 dark:bg-white/5 dark:hover:bg-white/10 rounded-xl border border-zinc-200/80 dark:border-white/10 transition-colors focus:outline-none cursor-pointer active:scale-95"
+          class="px-3.5 py-1.5 text-xs sm:text-sm font-medium text-lx-tertiary hover:text-lx-primary dark:hover:text-lx-primary bg-lx-surface-sunken hover:bg-lx-surface-active/80 dark:bg-lx-surface-hover dark:hover:bg-lx-surface-hover rounded-xl border border-lx-border/80 dark:border-lx-border-subtle transition-colors focus:outline-none cursor-pointer active:scale-95"
           @click="handleCancel"
         >
           {{ state.options.cancelText || t('common.cancel') }}

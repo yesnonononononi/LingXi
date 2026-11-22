@@ -67,7 +67,7 @@ const selectCommander = (value: string) => {
     <!-- Toast 提示 -->
     <div
       v-if="teamToast"
-      class="p-2.5 rounded-xl text-xs bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 transition-all flex items-center justify-between"
+      class="p-2.5 rounded-xl text-xs bg-lx-success/10 border border-lx-success/20 text-lx-success dark:text-lx-success transition-all flex items-center justify-between"
     >
       <span>{{ teamToast }}</span>
     </div>
@@ -77,20 +77,20 @@ const selectCommander = (value: string) => {
       <!-- 团队规模上限：真值在设置行（team_size），改完即时生效，不需要重启 -->
       <div
         class="flex items-center justify-between pb-3 border-b"
-        :class="isDark ? 'border-white/10' : 'border-zinc-100'"
+        :class="isDark ? 'border-lx-border-subtle' : 'border-lx-border-faint'"
       >
         <div class="flex flex-col">
           <span class="text-xs font-medium text-lx-primary-soft dark:text-glow-subtle">
             {{ t('settings.teams.maxMemberSizeLabel') }}
           </span>
-          <span class="text-lx-fs-sm text-zinc-400 dark:text-zinc-400 mt-0.5">
+          <span class="text-lx-fs-sm text-lx-muted dark:text-lx-muted mt-0.5">
             {{ t('settings.teams.maxMemberSizeDesc', { min: TEAM_SIZE_MIN, max: TEAM_SIZE_MAX }) }}
           </span>
         </div>
         <div class="flex items-center gap-2 shrink-0">
           <span
             v-if="isSavingTeamSize"
-            class="text-lx-fs-sm text-zinc-400 dark:text-zinc-400"
+            class="text-lx-fs-sm text-lx-muted dark:text-lx-muted"
           >{{ t('common.saving') }}</span>
           <input
             v-model.number="teamSizeInput"
@@ -102,7 +102,7 @@ const selectCommander = (value: string) => {
             @change="saveTeamSize"
             :class="[
               'w-16 px-2 py-1 rounded-xl border outline-none text-xs text-center transition [color-scheme:light] dark:[color-scheme:dark]',
-              isDark ? 'bg-black/90 border-white/15 text-white focus:border-cyan-400/80' : 'bg-white border-zinc-300 text-zinc-900 focus:border-blue-500'
+              isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-primary focus:border-lx-info/80' : 'bg-lx-surface border-lx-border-strong text-lx-primary focus:border-lx-accent'
             ]"
           />
         </div>
@@ -110,7 +110,7 @@ const selectCommander = (value: string) => {
 
       <div class="flex items-center justify-between">
         <div>
-                    <h4 class="text-base font-bold tracking-tight text-zinc-900 dark:text-white dark:text-glow-white">
+                    <h4 class="text-base font-bold tracking-tight text-lx-primary dark:text-glow-white">
             {{ t('settings.teams.title') }}
           </h4>
           <p class="text-xs text-lx-muted dark:text-glow-subtle mt-0.5">
@@ -120,7 +120,7 @@ const selectCommander = (value: string) => {
         <button
           type="button"
           @click="startAddTeam"
-          class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium cursor-pointer shadow-sm transition"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent text-xs font-medium cursor-pointer shadow-sm transition"
         >
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
@@ -130,17 +130,17 @@ const selectCommander = (value: string) => {
       </div>
 
       <!-- 加载中 -->
-            <div v-if="isTeamsLoading" class="py-8 text-center text-xs text-zinc-400">
+            <div v-if="isTeamsLoading" class="py-8 text-center text-xs text-lx-muted">
         {{ t('settings.teams.loading') }}
       </div>
 
       <!-- 加载失败 -->
-      <div v-else-if="teamsErrorMsg" class="py-6 text-center text-xs text-red-400 space-y-2">
+      <div v-else-if="teamsErrorMsg" class="py-6 text-center text-xs text-lx-danger space-y-2">
         <p>{{ teamsErrorMsg }}</p>
         <button
           type="button"
           @click="loadTeams"
-                    class="px-3 py-1 text-xs border border-red-500/30 text-red-400 hover:bg-red-500/10 rounded-lg cursor-pointer"
+                    class="px-3 py-1 text-xs border border-lx-danger/30 text-lx-danger hover:bg-lx-danger/10 rounded-lg cursor-pointer"
         >
           {{ t('common.retry') }}
         </button>
@@ -150,7 +150,7 @@ const selectCommander = (value: string) => {
       <div
         v-else-if="teamsList.length === 0"
         class="py-12 text-center text-xs text-lx-faint border border-dashed rounded-2xl"
-                :class="isDark ? 'border-white/10' : 'border-zinc-200'"
+                :class="isDark ? 'border-lx-border-subtle' : 'border-lx-border'"
       >
         {{ t('settings.teams.empty') }}
       </div>
@@ -160,7 +160,6 @@ const selectCommander = (value: string) => {
         <LxListCard
           v-for="team in teamsList"
           :key="team.id"
-          :is-dark="isDark"
         >
           <div class="flex items-start justify-between gap-3">
             <div class="space-y-1.5 min-w-0 flex-1">
@@ -175,9 +174,9 @@ const selectCommander = (value: string) => {
                 <span
                   v-else-if="team.avatar"
                   class="w-5 h-5 rounded-full flex items-center justify-center text-xs leading-none shrink-0 select-none"
-                  :class="isDark ? 'bg-white/10' : 'bg-zinc-200/80'"
+                  :class="isDark ? 'bg-lx-surface-hover' : 'bg-lx-surface-active/80'"
                 >{{ team.avatar }}</span>
-                <span class="text-sm font-semibold text-zinc-900 dark:text-white dark:text-glow-subtle">
+                <span class="text-sm font-semibold text-lx-primary dark:text-glow-subtle">
                   {{ team.name }}
                 </span>
                 <!-- 管理者徽章 -->
@@ -185,11 +184,11 @@ const selectCommander = (value: string) => {
                   class="px-2 py-0.5 rounded-full text-lx-fs-xs font-medium border flex items-center gap-1"
                   :class="[
                     isDark
-                      ? 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300'
-                      : 'bg-blue-50 border-blue-200 text-blue-700'
+                      ? 'bg-lx-info/15 border-lx-info/30 text-lx-info'
+                      : 'bg-lx-accent-soft border-lx-accent-soft text-lx-accent'
                   ]"
                 >
-                  <svg class="w-3 h-3 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg class="w-3 h-3 text-lx-info" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
                   </svg>
                   <span>{{ t('settings.teams.commanderPrefix', { name: team.commanderName || getAgentName(team.commanderAgentId) || t('settings.teams.unassigned') }) }}</span>
@@ -199,8 +198,8 @@ const selectCommander = (value: string) => {
                   class="px-2 py-0.5 rounded-full text-lx-fs-xs font-medium border"
                   :class="[
                     isDark
-                      ? 'bg-purple-500/15 border-purple-500/30 text-purple-300'
-                      : 'bg-purple-50 border-purple-200 text-purple-700'
+                      ? 'bg-lx-accent/15 border-lx-accent/30 text-lx-accent'
+                      : 'bg-lx-accent-soft border-lx-accent-soft text-lx-accent'
                   ]"
                 >
                   {{ t('settings.teams.memberCount', { count: team.agents?.length || 0 }) }}
@@ -214,7 +213,7 @@ const selectCommander = (value: string) => {
 
               <!-- 团队成员标签列表 -->
               <div class="pt-1">
-                <div class="text-lx-fs-sm font-medium text-zinc-600 dark:text-zinc-400 mb-1 flex items-center gap-1.5">
+                <div class="text-lx-fs-sm font-medium text-lx-faint dark:text-lx-muted mb-1 flex items-center gap-1.5">
                   <span>{{ t('settings.teams.membersLabel') }}</span>
                 </div>
                 <div v-if="team.agents && team.agents.length > 0" class="flex flex-wrap gap-1.5">
@@ -224,8 +223,8 @@ const selectCommander = (value: string) => {
                     class="px-2 py-0.5 rounded-md text-lx-fs-xs border flex items-center gap-1"
                     :class="[
                       agent.id === team.commanderAgentId
-                        ? (isDark ? 'bg-cyan-600/20 border-cyan-500/40 text-cyan-200 font-medium' : 'bg-blue-50 border-blue-300 text-blue-800 font-medium')
-                        : (isDark ? 'bg-white/[0.04] border-white/10 text-zinc-300' : 'bg-white border-zinc-200 text-zinc-700 shadow-2xs')
+                        ? (isDark ? 'bg-lx-info/20 border-lx-info/40 text-lx-info font-medium' : 'bg-lx-accent-soft border-lx-accent-soft text-lx-accent font-medium')
+                        : (isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-faint' : 'bg-lx-surface border-lx-border text-lx-secondary shadow-2xs')
                     ]"
                   >
                     <!-- 成员小头像：URL 走 <img>，其余按 Emoji 文本渲染 -->
@@ -237,15 +236,15 @@ const selectCommander = (value: string) => {
                     />
                     <span v-else-if="agent.avatar" class="leading-none shrink-0 select-none">{{ agent.avatar }}</span>
                     <span>{{ agent.name }}</span>
-                                        <span v-if="agent.id === team.commanderAgentId" class="text-lx-fs-2xs px-1 py-0.2 rounded bg-cyan-500/20 text-cyan-300 font-normal">
+                                        <span v-if="agent.id === team.commanderAgentId" class="text-lx-fs-2xs px-1 py-0.2 rounded bg-lx-info/20 text-lx-info font-normal">
                       {{ t('settings.teams.commander') }}
                     </span>
-                    <span v-if="agent.toolList?.length" class="text-lx-fs-2xs text-zinc-400">
+                    <span v-if="agent.toolList?.length" class="text-lx-fs-2xs text-lx-muted">
                       {{ t('settings.teams.toolCount', { count: agent.toolList.length }) }}
                     </span>
                   </span>
                 </div>
-                <span v-else class="text-lx-fs-sm text-zinc-400 italic">{{ t('settings.teams.noMemberDetail') }}</span>
+                <span v-else class="text-lx-fs-sm text-lx-muted italic">{{ t('settings.teams.noMemberDetail') }}</span>
               </div>
             </div>
 
@@ -254,7 +253,7 @@ const selectCommander = (value: string) => {
               <button
                 type="button"
                 @click="startEditTeam(team)"
-                class="p-1.5 rounded-lg text-zinc-400 hover:text-cyan-400 dark:hover:text-cyan-300 hover:bg-white/5 transition cursor-pointer"
+                class="p-1.5 rounded-lg text-lx-faint hover:text-lx-info-hover hover:bg-lx-surface-hover transition cursor-pointer"
                 :title="t('settings.teams.editAction')"
               >
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -264,7 +263,7 @@ const selectCommander = (value: string) => {
               <button
                 type="button"
                 @click="handleDeleteTeam(team)"
-                class="p-1.5 rounded-lg text-zinc-400 hover:text-red-400 dark:hover:text-red-400 hover:bg-white/5 transition cursor-pointer"
+                class="p-1.5 rounded-lg text-lx-faint hover:text-lx-danger-hover hover:bg-lx-surface-hover transition cursor-pointer"
                 :title="t('settings.teams.deleteAction')"
               >
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -279,9 +278,9 @@ const selectCommander = (value: string) => {
 
     <!-- 新增 / 编辑团队表单模式 -->
     <div v-else class="space-y-4">
-      <div class="flex items-center justify-between border-b pb-3" :class="isDark ? 'border-white/10' : 'border-zinc-200'">
+      <div class="flex items-center justify-between border-b pb-3" :class="isDark ? 'border-lx-border-subtle' : 'border-lx-border'">
         <div>
-          <h4 class="text-base font-bold tracking-tight text-zinc-900 dark:text-white dark:text-glow-white">
+          <h4 class="text-base font-bold tracking-tight text-lx-primary dark:text-glow-white">
                         {{ editingTeamId ? t('settings.teams.editHeading', { name: teamForm.name || t('settings.teams.unnamedTeam') }) : t('settings.teams.addHeading') }}
           </h4>
           <p class="text-xs text-lx-muted dark:text-glow-subtle mt-0.5">
@@ -291,36 +290,36 @@ const selectCommander = (value: string) => {
         <button
           type="button"
           @click="cancelTeamForm"
-          class="px-2.5 py-1 text-xs rounded-lg text-zinc-400 hover:text-zinc-200 cursor-pointer"
+          class="px-2.5 py-1 text-xs rounded-lg text-lx-muted hover:text-lx-secondary cursor-pointer"
         >
                     {{ t('common.backToList') }}
         </button>
       </div>
 
       <!-- 表单错误信息提示 -->
-      <div v-if="teamFormError" class="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-500 text-xs">
+      <div v-if="teamFormError" class="p-2.5 rounded-xl bg-lx-danger/10 border border-lx-danger/30 text-lx-danger text-xs">
         {{ teamFormError }}
       </div>
 
       <div class="space-y-3.5 text-xs">
         <!-- 团队名称 -->
         <div>
-          <label class="block text-zinc-700 dark:text-zinc-300 font-medium mb-1">
-                        {{ t('settings.teams.nameLabel') }} <span class="text-red-500">*</span>
+          <label class="block text-lx-faint dark:text-lx-tertiary font-medium mb-1">
+                        {{ t('settings.teams.nameLabel') }} <span class="text-lx-danger">*</span>
           </label>
           <input
             v-model="teamForm.name"
             :placeholder="t('settings.teams.namePlaceholder')"
             :class="[
               'w-full px-3 py-2 rounded-xl border outline-none text-xs transition',
-              isDark ? 'bg-black/90 border-white/15 text-white placeholder-zinc-500 focus:border-cyan-400/80' : 'bg-white border-zinc-300 text-zinc-900 focus:border-blue-500'
+              isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-primary text-lx-muted focus:border-lx-info/80' : 'bg-lx-surface border-lx-border-strong text-lx-primary focus:border-lx-accent'
             ]"
           />
         </div>
 
         <!-- 团队描述 (编辑团队描述) -->
         <div>
-          <label class="block text-zinc-700 dark:text-zinc-300 font-medium mb-1">
+          <label class="block text-lx-faint dark:text-lx-tertiary font-medium mb-1">
                         {{ t('settings.teams.descriptionLabel') }}
           </label>
           <textarea
@@ -329,14 +328,14 @@ const selectCommander = (value: string) => {
             :placeholder="t('settings.teams.descriptionPlaceholder')"
             :class="[
               'w-full px-3 py-2 rounded-xl border outline-none text-xs resize-none transition',
-              isDark ? 'bg-black/90 border-white/15 text-white placeholder-zinc-500 focus:border-cyan-400/80' : 'bg-white border-zinc-300 text-zinc-900 focus:border-blue-500'
+              isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-primary text-lx-muted focus:border-lx-info/80' : 'bg-lx-surface border-lx-border-strong text-lx-primary focus:border-lx-accent'
             ]"
           ></textarea>
         </div>
 
         <!-- 团队头像 -->
         <div>
-          <label class="block text-zinc-700 dark:text-zinc-300 font-medium mb-1">
+          <label class="block text-lx-faint dark:text-lx-tertiary font-medium mb-1">
             {{ t('settings.teams.avatarLabel') }}
           </label>
           <input
@@ -344,7 +343,7 @@ const selectCommander = (value: string) => {
             :placeholder="t('settings.teams.avatarPlaceholder')"
             :class="[
               'w-full px-3 py-2 rounded-xl border outline-none text-xs transition',
-              isDark ? 'bg-black/90 border-white/15 text-white placeholder-zinc-500 focus:border-cyan-400/80' : 'bg-white border-zinc-300 text-zinc-900 focus:border-blue-500'
+              isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-primary text-lx-muted focus:border-lx-info/80' : 'bg-lx-surface border-lx-border-strong text-lx-primary focus:border-lx-accent'
             ]"
           />
         </div>
@@ -352,9 +351,9 @@ const selectCommander = (value: string) => {
         <!-- 团队成员选择 -->
         <div>
           <div class="flex items-center justify-between mb-1.5">
-            <label class="block text-zinc-700 dark:text-zinc-300 font-medium">
-                            {{ t('settings.teams.membersSelectLabel') }} <span class="text-red-500">*</span>
-              <span class="text-zinc-400 font-normal ml-1">
+            <label class="block text-lx-faint dark:text-lx-tertiary font-medium">
+                            {{ t('settings.teams.membersSelectLabel') }} <span class="text-lx-danger">*</span>
+              <span class="text-lx-muted font-normal ml-1">
                 {{ t('settings.teams.membersSelectCount', { selected: teamForm.agentIds.length, max: maxMemberSize }) }}
               </span>
             </label>
@@ -363,10 +362,10 @@ const selectCommander = (value: string) => {
           <div
             class="rounded-xl border divide-y overflow-y-auto max-h-44"
             :class="[
-              isDark ? 'border-white/15 divide-white/10 bg-black/90' : 'border-zinc-200 divide-zinc-100 bg-zinc-50'
+              isDark ? 'border-lx-border-subtle divide-lx-border-subtle bg-lx-surface-hover' : 'border-lx-border divide-lx-border-faint bg-lx-canvas-subtle'
             ]"
           >
-                        <div v-if="agentsList.length === 0" class="p-4 text-center text-xs text-zinc-400">
+                        <div v-if="agentsList.length === 0" class="p-4 text-center text-xs text-lx-muted">
               {{ t('settings.teams.noAgents') }}
             </div>
             <div
@@ -377,15 +376,15 @@ const selectCommander = (value: string) => {
               :class="[
                 'p-2.5 flex items-center justify-between cursor-pointer transition-colors text-xs',
                 teamForm.agentIds.includes(agent.id)
-                  ? (isDark ? 'bg-cyan-500/15' : 'bg-blue-50')
-                  : (isDark ? 'hover:bg-white/5' : 'hover:bg-zinc-100/80')
+                  ? (isDark ? 'bg-lx-info/15' : 'bg-lx-accent-soft')
+                  : (isDark ? 'hover:bg-lx-surface-hover' : 'hover:bg-lx-surface-sunken/80')
               ]"
             >
               <div class="flex items-center gap-2.5 min-w-0 flex-1 mr-2">
                 <input
                   type="checkbox"
                   :checked="teamForm.agentIds.includes(agent.id)"
-                  class="rounded text-blue-600 focus:ring-blue-500 h-4 w-4 pointer-events-none"
+                  class="rounded text-lx-accent focus:ring-lx-accent h-4 w-4 pointer-events-none"
                 />
                 <div class="truncate">
                 <div class="flex items-center gap-1.5">
@@ -400,17 +399,17 @@ const selectCommander = (value: string) => {
                     v-else-if="agent.avatar"
                     class="text-lx-fs-xs leading-none shrink-0 select-none"
                   >{{ agent.avatar }}</span>
-                  <span class="font-medium text-zinc-800 dark:text-zinc-200 truncate">
+                  <span class="font-medium text-lx-faint dark:text-lx-secondary truncate">
                     {{ agent.name }}
                   </span>
                     <span
                       v-if="agent.toolList && agent.toolList.length > 0"
-                      class="px-1.5 py-0.2 text-lx-fs-2xs rounded bg-purple-500/15 text-purple-600 dark:text-purple-400 border border-purple-500/20"
+                      class="px-1.5 py-0.2 text-lx-fs-2xs rounded bg-lx-accent/15 text-lx-accent dark:text-lx-accent border border-lx-accent/20"
                     >
                                             {{ t('settings.teams.agentToolCount', { count: agent.toolList.length }) }}
                     </span>
                   </div>
-                  <div class="text-lx-fs-sm text-zinc-400 truncate">
+                  <div class="text-lx-fs-sm text-lx-muted truncate">
                     {{ agent.description || t('settings.agents.noDescription') }}
                   </div>
                 </div>
@@ -419,7 +418,7 @@ const selectCommander = (value: string) => {
               <div class="flex items-center gap-1.5 shrink-0">
                 <span
                   v-if="teamForm.commanderAgentId === agent.id"
-                  class="px-2 py-0.5 text-lx-fs-xs rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 font-medium"
+                  class="px-2 py-0.5 text-lx-fs-xs rounded-full bg-lx-info/20 text-lx-info border border-lx-info/30 font-medium"
                 >
                                     {{ t('settings.teams.commander') }}
                 </span>
@@ -427,7 +426,7 @@ const selectCommander = (value: string) => {
                   v-else-if="teamForm.agentIds.includes(agent.id)"
                   type="button"
                   @click.stop="teamForm.commanderAgentId = agent.id"
-                  class="px-1.5 py-0.5 text-lx-fs-xs rounded text-zinc-400 hover:text-cyan-400 hover:bg-cyan-500/10 cursor-pointer transition"
+                  class="px-1.5 py-0.5 text-lx-fs-xs rounded text-lx-muted hover:text-lx-info-hover hover:bg-lx-info/10 cursor-pointer transition"
                 >
                                     {{ t('settings.teams.setAsCommander') }}
                 </button>
@@ -438,14 +437,14 @@ const selectCommander = (value: string) => {
 
         <!-- 团队管理者选择 -->
         <div>
-          <label class="block text-zinc-700 dark:text-zinc-300 font-medium mb-1">
-                        {{ t('settings.teams.commanderLabel') }} <span class="text-red-500">*</span>
-            <span class="text-zinc-400 font-normal ml-1">
+          <label class="block text-lx-faint dark:text-lx-tertiary font-medium mb-1">
+                        {{ t('settings.teams.commanderLabel') }} <span class="text-lx-danger">*</span>
+            <span class="text-lx-muted font-normal ml-1">
               {{ t('settings.teams.commanderHint') }}
             </span>
           </label>
 
-          <div v-if="selectedTeamAgents.length === 0" class="text-xs text-amber-500 dark:text-amber-400 p-2.5 rounded-xl border border-amber-500/30 bg-amber-500/5">
+          <div v-if="selectedTeamAgents.length === 0" class="text-xs text-lx-warning dark:text-lx-warning p-2.5 rounded-xl border border-lx-warning/30 bg-lx-warning/5">
                         {{ t('settings.teams.selectMembersFirst') }}
           </div>
 
@@ -462,15 +461,15 @@ const selectCommander = (value: string) => {
         </div>
 
         <!-- 底部操作按钮 -->
-        <div class="flex items-center justify-end gap-2.5 pt-3 border-t" :class="isDark ? 'border-white/10' : 'border-zinc-200'">
+        <div class="flex items-center justify-end gap-2.5 pt-3 border-t" :class="isDark ? 'border-lx-border-subtle' : 'border-lx-border'">
           <button
             type="button"
             @click="cancelTeamForm"
             :class="[
               'px-4 py-1.5 rounded-xl border text-xs font-medium transition cursor-pointer',
               isDark
-                ? 'border-white/15 hover:bg-white/5 text-zinc-300'
-                : 'border-zinc-200 hover:bg-zinc-50 text-zinc-700'
+                ? 'border-lx-border-subtle hover:bg-lx-surface-hover text-lx-faint'
+                : 'border-lx-border hover:bg-lx-canvas-subtle text-lx-faint'
             ]"
           >
                         {{ t('common.cancel') }}
@@ -479,9 +478,9 @@ const selectCommander = (value: string) => {
             type="button"
             :disabled="isSubmittingTeam"
             @click="handleSaveTeam"
-            class="px-4 py-1.5 rounded-xl text-xs font-medium text-white cursor-pointer transition shadow-sm"
+            class="px-4 py-1.5 rounded-xl text-xs font-medium text-lx-primary cursor-pointer transition shadow-sm"
             :class="[
-              isSubmittingTeam ? 'bg-cyan-600/50 cursor-not-allowed' : 'bg-cyan-600 hover:bg-cyan-500 shadow-[0_0_15px_rgba(8,145,178,0.4)]'
+              isSubmittingTeam ? 'bg-lx-info/50 cursor-not-allowed' : 'bg-lx-info hover:bg-lx-info-hover shadow-lx-glow-accent'
             ]"
           >
             {{ isSubmittingTeam ? t('common.saving') : t('common.save') }}

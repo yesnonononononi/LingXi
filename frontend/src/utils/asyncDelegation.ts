@@ -70,13 +70,13 @@ export function subItemStatusDotClass(status: SubItemStatus): string {
   switch (status) {
     case 'running':
     case 'suspended':
-      return 'bg-amber-400 lx-live-dot';
+      return 'bg-lx-warning lx-live-dot';
     case 'completed':
-      return 'bg-emerald-500';
+      return 'bg-lx-success';
     case 'failed':
-      return 'bg-red-500';
+      return 'bg-lx-danger';
     default:
-      return 'bg-zinc-400';
+      return 'bg-lx-surface-active';
   }
 }
 

@@ -1,4 +1,4 @@
-import test from 'node:test';
+﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {h, nextTick} from 'vue';
@@ -157,13 +157,13 @@ test('/plan、/agent 与 Skill 使用统一样式：蓝色字体，无背景与�
 
   for (const [name, node] of [['/plan', planBadge!], ['/agent', agentBadge!]] as const) {
     const cls = classOf(node);
-    assert.ok(cls.includes('text-blue-'), `${name} 必须为蓝色字体，实际「${cls}」`);
+    assert.ok(cls.includes('text-lx-accent'), `${name} 必须为蓝色字体，实际「${cls}」`);
     assert.ok(!cls.includes('bg-'), `${name} 不得有背景色，实际「${cls}」`);
     assert.ok(!cls.includes('border'), `${name} 不得有边框，实际「${cls}」`);
   }
 
   const teamCls = classOf(teamBadge!);
-  assert.ok(teamCls.includes('bg-blue-500/15'), `团队徽标底色必须是蓝色，实际「${teamCls}」`);
+  assert.ok(teamCls.includes('bg-lx-accent'), `团队徽标底色必须是蓝色，实际「${teamCls}」`);
   assert.ok(!teamCls.includes('amber'), `团队徽标不得残留琥珀色，实际「${teamCls}」`);
 });
 
@@ -200,7 +200,7 @@ test('选中 Skill 后展示技能名称占位标签（蓝色字体、无背景�
   assert.ok(skillBadge, '选中 Skill 后必须出现占位标签');
   assert.ok(text(skillBadge!).includes('algorithmic-art'), `标签必须显示 skill 名称，实际「${text(skillBadge!)}」`);
   const skillCls = classOf(skillBadge!);
-  assert.ok(skillCls.includes('text-blue-'), `Skill 标签必须为蓝色字体，实际「${skillCls}」`);
+  assert.ok(skillCls.includes('text-lx-accent'), `Skill 标签必须为蓝色字体，实际「${skillCls}」`);
   assert.ok(!skillCls.includes('bg-'), `Skill 标签不得有背景色，实际「${skillCls}」`);
   assert.ok(!skillCls.includes('border'), `Skill 标签不得有边框，实际「${skillCls}」`);
 
@@ -257,7 +257,7 @@ test('会话目标徽标：有 activeGoal 才出现，与 /plan 同款样式，�
   assert.ok(goalBadge, '有目标时必须出现目标徽标');
   assert.ok(text(goalBadge!).includes('把测试补到全绿'), `徽标必须显示目标正文，实际「${text(goalBadge!)}」`);
   const goalCls = classOf(goalBadge!);
-  assert.ok(goalCls.includes('text-blue-'), `目标徽标必须与 /plan 同为蓝色字体，实际「${goalCls}」`);
+  assert.ok(goalCls.includes('text-lx-accent'), `目标徽标必须与 /plan 同为蓝色字体，实际「${goalCls}」`);
   assert.ok(!goalCls.includes('bg-'), `目标徽标不得有背景色，实际「${goalCls}」`);
 
   click(goalBadge!);
@@ -292,7 +292,7 @@ test('浏览器填入页面上下文后展示页面标题占位标签（蓝色�
   assert.ok(text(pageBadge!).includes('抖音精选电脑版'), `标签必须显示页面标题，实际「${text(pageBadge!)}」`);
   assert.ok(!text(pageBadge!).includes('×'), '页面标签不应渲染 × 按钮');
   const pageCls = classOf(pageBadge!);
-  assert.ok(pageCls.includes('text-blue-'), `页面标签必须为蓝色字体，实际「${pageCls}」`);
+  assert.ok(pageCls.includes('text-lx-accent'), `页面标签必须为蓝色字体，实际「${pageCls}」`);
   assert.ok(!pageCls.includes('bg-'), `页面标签不得有背景色，实际「${pageCls}」`);
   assert.ok(!pageCls.includes('border'), `页面标签不得有边框，实际「${pageCls}」`);
 

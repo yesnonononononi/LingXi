@@ -235,6 +235,9 @@ const splitVariant = (cls) => {
   return { variants: cls.slice(0, i).split(':'), base: cls.slice(i + 1) };
 };
 
+/** 非主题色关键字：取值与主题无关，不应进入颜色组。 */
+const NON_THEME_COLOR_RE = /-(transparent|current|inherit)$/;
+
 const collect = (ctx, lit, mode) => {
   /** @type {Array<{prop: string, value: string, cls: string, token: boolean, isDark: boolean, state: string}>} */
   const entries = [];
@@ -252,6 +255,13 @@ const collect = (ctx, lit, mode) => {
     // 声明在明暗两态都进入候选集——明态被污染，且把 base+dark:hover 折叠成单令牌会误报「数量不一致」。
     const stateVariants = variants.filter((v) => v !== 'dark');
     const isDark = variants.includes('dark');
+    // transparent / current / inherit 不是「可换肤颜色」：任何主题下取值都一样，
+    // 没有可映射的令牌（`border-t-transparent` 是转圈动画的固定写法）。
+    // 计入颜色组会让残余基线被噪音占满，真正该清的裸色反而看不出变化。
+    if (NON_THEME_COLOR_RE.test(base)) {
+      raw.push(cls);
+      continue;
+    }
     const r = resolveClass(ctx, base, mode) ?? resolveClass(ctx, cls, mode);
     if (!r || !parseRgba(r.value)) {
       raw.push(cls);
@@ -1046,10 +1056,45 @@ const isNonColorTokenClass = (ctx, cls) => {
  * @returns {string[]} 仍需报为「写错令牌名」的类名
  */
 const filterUnknown = (ctx, unknown) =>
-  unknown.filter(cls => !isNonColorTokenClass(ctx, cls) && !isShapeTokenClass(ctx, cls));
+  unknown.filter(cls => !isNonColorTokenClass(ctx, cls) && !isShapeTokenClass(ctx, cls)
+    && !isCompoundColorTokenClass(ctx, cls));
 
 /**
- * 第 1 层的纯计算部分：给定源码文本，产出该文件的静态问题列表。
+ * 复合选择器 / 透明度修饰的令牌类前缀（2026-11-22 新增）。
+ *
+ * <p>为什么需要：产物里这些工具类的规则**确实存在**，但规则表是按「选择器恰好是
+ * `.类名`」索引的，而它们不是：
+ * `divide-*` 产出 `.divide-lx-border-subtle > :not([hidden]) ~ :not([hidden])`，
+ * `from-` / `via-` / `to-` 只写 `--tw-gradient-*` 自定义属性，
+ * `ring-lx-<令牌>/30` 经 `@apply` 解析成 `--tw-ring-color: color-mix(...)`，连类名都不出现。
+ * 于是 `resolveClass` 取不到颜色值 → 落 raw → 命中令牌前缀 → 误报「令牌名写错」。
+ * 实测（2026-11-22）：`gate:theme:static` 报 23 处，逐条回查 `dist/assets/main-*.css`
+ * 全部真实生成，属解析器盲区。</p>
+ *
+ * <p>判据与字号/形态豁免同构，不放宽任何一条：前缀合格 + `@theme` 桥能反查到
+ * `color-lx-<令牌>` + 该令牌在 `tokens.css` 明/暗两套里真有定义。
+ * 令牌名写错（`divide-lx-border-subtle2`）反查不到 → 仍旧报红。</p>
+ */
+const COMPOUND_CLASS_PREFIXES = ['divide-lx-', 'from-lx-', 'via-lx-', 'to-lx-', 'ring-lx-', 'ring-offset-lx-'];
+
+/**
+ * 复合选择器家族的令牌类（`divide-lx-border-subtle`、`ring-lx-accent/30`）合法性判定。
+ * @param {any} ctx 解析上下文（只用到 themeMap 与 tokens 两个字段）
+ * @param {string} cls 原始类名（可带变体前缀与 `/30` 透明度修饰）
+ * @returns {boolean} true = 这是一个有真实令牌定义的复合家族令牌类
+ */
+const isCompoundColorTokenClass = (ctx, cls) => {
+  const base = splitVariant(cls).base;
+  const prefix = COMPOUND_CLASS_PREFIXES.find(p => base.startsWith(p));
+  if (!prefix) return false;
+  const token = base.slice(prefix.length).replace(/\/.*$/, '');
+  if (!token) return false;
+  const target = ctx.themeMap.get('color-lx-' + token);
+  if (!target) return false;
+  return ctx.tokens.dark['--' + target] !== undefined || ctx.tokens.light['--' + target] !== undefined;
+};
+
+/**
  *
  * <p>与 {@link staticCheck} 拆开是为了让自检能直接喂合成源码（不必落临时文件），
  * 从而断言「豁免已真正接入静态层」这件事本身。</p>
@@ -1955,6 +2000,22 @@ const selftest = (ctx) => {
     shapeProblems.length === 1 && shapeProblems[0].includes('shadow-lx-9'),
     JSON.stringify(shapeProblems)
   );
+
+  // ---- 复合家族（divide / from / to / via / ring）不得被误判成写错令牌名（2026-11-22 新增）----
+  // 实测来由：`gate:theme:static` 报 23 处，逐条回查产物 CSS 全部真实生成，属解析器盲区。
+  check('复合家族令牌类 → 不算写错令牌名', isCompoundColorTokenClass(ctx, 'divide-lx-border-subtle') === true);
+  check('复合家族带透明度修饰也放行', isCompoundColorTokenClass(ctx, 'ring-lx-accent/30') === true);
+  check('复合家族带变体前缀也放行', isCompoundColorTokenClass(ctx, 'dark:hover:to-lx-info') === true);
+  check('复合家族令牌名写错 → 仍报红', isCompoundColorTokenClass(ctx, 'divide-lx-border-subtle2') === false);
+  check('普通颜色令牌类不被复合豁免吞掉', isCompoundColorTokenClass(ctx, 'text-lx-primary') === false);
+  const ghostCompoundCtx = { themeMap: new Map([['color-lx-ghost', 'lx-ghost']]), tokens: { dark: {}, light: {} } };
+  check('复合前缀合格但 tokens.css 无定义 → 不放行', isCompoundColorTokenClass(ghostCompoundCtx, 'divide-lx-ghost') === false);
+  const filteredCompound = filterUnknown(ctx, ['divide-lx-border-subtle', 'divide-lx-border-subtle2']);
+  check('filterUnknown 只放行真复合令牌、留下写错令牌名',
+    filteredCompound.length === 1 && filteredCompound[0] === 'divide-lx-border-subtle2', JSON.stringify(filteredCompound));
+  const compoundProblems = staticProblems(ctx, "const c = 'divide-lx-border-subtle divide-lx-border-subtle2'");
+  check('静态层只对写错的复合令牌报 problem（豁免已接入 staticCheck 本体）',
+    compoundProblems.length === 1 && compoundProblems[0].includes('divide-lx-border-subtle2'), JSON.stringify(compoundProblems));
 
   // 红：非颜色类改动也要报
   const g3 = groupsOf(ctx, "const c = 'flex mb-2.5'");

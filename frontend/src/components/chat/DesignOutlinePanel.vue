@@ -86,9 +86,9 @@ const emit = defineEmits<{
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  border-left: 1px solid var(--file-line, #e4e4e7);
-  background: var(--file-bg, #ffffff);
-  color: var(--file-ink, #18181b);
+  border-left: 1px solid var(--file-line, var(--lx-border-subtle));
+  background: var(--file-bg, var(--lx-surface));
+  color: var(--file-ink, var(--lx-text-primary));
   min-height: 0;
 }
 
@@ -97,7 +97,7 @@ const emit = defineEmits<{
   align-items: center;
   justify-content: space-between;
   padding: 8px 10px;
-  border-bottom: 1px solid var(--file-line, #e4e4e7);
+  border-bottom: 1px solid var(--file-line, var(--lx-border-subtle));
   flex-shrink: 0;
 }
 
@@ -109,7 +109,7 @@ const emit = defineEmits<{
 .outline-close {
   border: 0;
   background: transparent;
-  color: var(--file-muted, #71717a);
+  color: var(--file-muted, var(--lx-text-muted));
   cursor: pointer;
   font-size: 15px;
   line-height: 1;
@@ -118,14 +118,14 @@ const emit = defineEmits<{
 }
 
 .outline-close:hover {
-  background: var(--file-tab, #f4f4f5);
-  color: var(--file-ink, #18181b);
+  background: var(--file-tab, var(--lx-surface-sunken));
+  color: var(--file-ink, var(--lx-text-primary));
 }
 
 .outline-empty {
   padding: 20px 12px;
   font-size: 12px;
-  color: var(--file-muted, #71717a);
+  color: var(--file-muted, var(--lx-text-muted));
   text-align: center;
 }
 
@@ -152,12 +152,12 @@ const emit = defineEmits<{
 }
 
 .outline-row:hover {
-  background: var(--file-tab, #f4f4f5);
+  background: var(--file-tab, var(--lx-surface-sunken));
 }
 
 .outline-row.is-selected {
-  background: rgba(59, 130, 246, 0.12);
-  color: #2563eb;
+  background: var(--lx-accent-soft);
+  color: var(--lx-accent);
   font-weight: 600;
 }
 
@@ -201,7 +201,7 @@ const emit = defineEmits<{
 }
 
 .outline-act-btn:hover:not(:disabled) {
-  background: var(--file-line, #e4e4e7);
+  background: var(--file-line, var(--lx-border-subtle));
 }
 
 .outline-act-btn:disabled {
@@ -210,6 +210,6 @@ const emit = defineEmits<{
 }
 
 .outline-act-btn.is-danger:hover {
-  color: #dc2626;
+  color: var(--lx-danger);
 }
 </style>

@@ -256,7 +256,8 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
 test('宿主保留输入外壳、侧边栏新会话按钮与项目选择器的插件语义锚点', () => {
   const inputArea = readFileSync(resolve(process.cwd(), 'src/components/chat/ChatInputArea.vue'), 'utf8');
   assert.match(inputArea, /data-slot="chat-input-shell"/);
-  assert.match(inputArea, /--lx-input-surface/);
+  // 外壳底色必须是可被主题包覆盖的令牌（原断言盯的是从未定义过的 --lx-input-surface 幽灵令牌）
+  assert.match(inputArea, /:background-color="'var\(--lx-canvas\)'"/);
 
   const sidebar = readFileSync(resolve(process.cwd(), 'src/components/chat/Sidebar.vue'), 'utf8');
   assert.equal((sidebar.match(/data-slot="sidebar-new-session"/g) ?? []).length, 2);

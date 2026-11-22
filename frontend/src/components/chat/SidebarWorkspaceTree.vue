@@ -205,7 +205,7 @@ const emit = emitShim as TreeEmitShim;
             'p-2 rounded-xl flex items-center justify-center cursor-pointer transition',
             isWorkspaceActive(group.workspace)
               ? 'bg-lx-accent-soft text-lx-accent'
-              : 'text-zinc-400 hover:bg-lx-surface-hover hover:text-lx-secondary'
+              : 'text-lx-muted hover:bg-lx-surface-hover hover:text-lx-secondary'
           ]"
           :title="group.workspace.name || group.workspace.workDir"
         >
@@ -243,7 +243,7 @@ const emit = emitShim as TreeEmitShim;
             <template #header-prefix="{ item }">
               <svg
                 v-if="item.value === 'ws-pinned'"
-                class="w-3.5 h-3.5 shrink-0 text-amber-400"
+                class="w-3.5 h-3.5 shrink-0 text-lx-warning"
                 viewBox="0 0 1024 1024"
                 fill="currentColor"
                 aria-hidden="true"
@@ -253,7 +253,7 @@ const emit = emitShim as TreeEmitShim;
               <svg
                 v-else
                 class="w-3.5 h-3.5 shrink-0 transition-colors"
-                :class="item.raw && isWorkspaceActive(item.raw) ? 'text-zinc-100' : 'text-zinc-500'"
+                :class="item.raw && isWorkspaceActive(item.raw) ? 'text-lx-primary-soft' : 'text-lx-faint'"
                 fill="none"
                 stroke="currentColor"
                 viewBox="0 0 24 24"
@@ -266,7 +266,7 @@ const emit = emitShim as TreeEmitShim;
             <template #header-label="{ item }">
               <span
                 class="truncate text-xs tracking-wide"
-                :class="item.raw && isWorkspaceActive(item.raw) ? 'text-white font-medium' : ''"
+                :class="item.raw && isWorkspaceActive(item.raw) ? 'text-lx-primary font-medium' : ''"
               >
                 {{ item.label }}
               </span>
@@ -278,7 +278,7 @@ const emit = emitShim as TreeEmitShim;
                 <div class="relative">
                                     <button
                     @click="toggleProjectMenu(item.raw.id, $event)"
-                    class="p-0.5 rounded opacity-0 group-hover/head:opacity-80 hover:opacity-100 hover:text-zinc-100 transition cursor-pointer"
+                    class="p-0.5 rounded opacity-0 group-hover/head:opacity-80 hover:opacity-100 hover:text-lx-primary-soft transition cursor-pointer"
                     :title="t('chat.sidebar.workspaceActions')"
                   >
                     <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -297,11 +297,11 @@ const emit = emitShim as TreeEmitShim;
                   >
                     <div
                       v-if="activeMenuWorkspaceId === String(item.raw.id)"
-                      class="absolute right-0 top-6 w-32 py-1 rounded-xl shadow-2xl border border-white/[0.08] bg-zinc-900 text-zinc-200 z-50 text-xs backdrop-blur-md"
+                      class="absolute right-0 top-6 w-32 py-1 rounded-xl shadow-2xl border border-lx-border-subtle bg-lx-surface text-lx-faint z-50 text-xs backdrop-blur-md"
                     >
                       <button
                                                 @click="handleDeleteProject(item.raw, $event)"
-                        class="w-full text-left px-3 py-1.5 hover:bg-red-500/10 text-red-400 transition-colors flex items-center gap-1.5 cursor-pointer"
+                        class="w-full text-left px-3 py-1.5 hover:bg-lx-danger/10 text-lx-danger transition-colors flex items-center gap-1.5 cursor-pointer"
                       >
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -314,7 +314,7 @@ const emit = emitShim as TreeEmitShim;
 
                 <button
                                     @click="handleNewSessionInProject(item.raw, $event)"
-                  class="p-0.5 rounded opacity-0 group-hover/head:opacity-80 hover:opacity-100 hover:text-white transition cursor-pointer"
+                  class="p-0.5 rounded opacity-0 group-hover/head:opacity-80 hover:opacity-100 hover:text-lx-primary transition cursor-pointer"
                   :title="t('chat.sidebar.newSessionInWorkspace')"
                 >
                   <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -333,7 +333,7 @@ const emit = emitShim as TreeEmitShim;
                   @blur="saveEdit(item.raw, $event)"
                   @keyup.enter="saveEdit(item.raw, $event)"
                   @click.stop
-                  class="w-full bg-transparent border-b border-white/50 outline-none text-xs px-0.5 text-inherit"
+                  class="w-full bg-transparent border-b border-lx-border-subtle outline-none text-xs px-0.5 text-inherit"
                   autoFocus
                 />
                 <span v-else class="block truncate" :title="item.label">{{ item.label }}</span>
@@ -356,7 +356,7 @@ const emit = emitShim as TreeEmitShim;
               >
                                 <button
                   @click.stop="startEdit(item.raw, $event)"
-                  class="p-0.5 hover:text-white transition cursor-pointer"
+                  class="p-0.5 hover:text-lx-primary transition cursor-pointer"
                   :title="t('chat.sidebar.rename')"
                 >
                   <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -369,8 +369,8 @@ const emit = emitShim as TreeEmitShim;
                   :class="[
                     'p-0.5 transition',
                     isSessionActive(item.raw, { activeSessionId })
-                      ? 'opacity-30 cursor-not-allowed text-zinc-500'
-                      : 'hover:text-red-400 cursor-pointer'
+                      ? 'opacity-30 cursor-not-allowed text-lx-faint'
+                      : 'hover:text-lx-danger-hover cursor-pointer'
                   ]"
                   :title="isSessionActive(item.raw, { activeSessionId }) ? t('chat.sidebar.deleteSessionActiveBlocked') : t('common.remove')"
                 >
@@ -392,7 +392,7 @@ const emit = emitShim as TreeEmitShim;
             data-testid="sidebar-pinned-group"
             data-slot="pinned-group"
           >
-            <div class="px-2 py-1 text-lx-fs-sm font-medium text-zinc-400 tracking-wider">
+            <div class="px-2 py-1 text-lx-fs-sm font-medium text-lx-muted tracking-wider">
               {{ t('chat.sidebar.pinned') }}
             </div>
             <div class="space-y-0.5">
@@ -427,13 +427,13 @@ const emit = emitShim as TreeEmitShim;
                 'group relative flex items-center justify-between px-2.5 py-1.5 rounded-lg cursor-pointer text-xs transition-colors',
                 isWorkspaceActive(group.workspace)
                   ? 'bg-lx-accent-soft text-lx-accent font-medium'
-                  : 'text-zinc-700 hover:text-zinc-900 hover:bg-lx-surface-hover'
+                  : 'text-lx-secondary hover:text-lx-primary hover:bg-lx-surface-hover'
               ]"
             >
               <!-- Left: Chevron Indicator + Folder Icon + Workspace Name -->
               <div class="flex items-center gap-1.5 truncate min-w-0 pr-1" @click.stop="toggleWorkspaceExpand(group.workspace.id!)">
                 <svg
-                  class="w-3 h-3 shrink-0 transition-transform duration-200 text-zinc-400 group-hover:text-zinc-600"
+                  class="w-3 h-3 shrink-0 transition-transform duration-200 text-lx-muted group-hover:text-lx-faint"
                   :class="expandedWorkspaces[String(group.workspace.id)] ? 'rotate-90' : 'rotate-0'"
                   fill="none"
                   stroke="currentColor"
@@ -442,7 +442,7 @@ const emit = emitShim as TreeEmitShim;
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                 </svg>
                 <svg
-                  class="w-4 h-4 shrink-0 transition-colors text-zinc-400 group-hover:text-zinc-600"
+                  class="w-4 h-4 shrink-0 transition-colors text-lx-muted group-hover:text-lx-faint"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
@@ -461,7 +461,7 @@ const emit = emitShim as TreeEmitShim;
                                         :class="[
                       'p-0.5 rounded transition-opacity cursor-pointer',
                       isWorkspaceActive(group.workspace) ? 'opacity-80 hover:opacity-100' : 'opacity-0 group-hover:opacity-80 hover:opacity-100',
-                      'hover:text-zinc-900'
+                      'hover:text-lx-faint'
                     ]"
                     :title="t('chat.sidebar.workspaceActions')"
                   >
@@ -481,11 +481,11 @@ const emit = emitShim as TreeEmitShim;
                   >
                     <div
                       v-if="activeMenuWorkspaceId === String(group.workspace.id)"
-                      class="absolute right-0 top-6 w-32 py-1 rounded-xl shadow-xl border z-50 text-xs bg-white border-zinc-200 text-zinc-700 backdrop-blur-md"
+                      class="absolute right-0 top-6 w-32 py-1 rounded-xl shadow-xl border z-50 text-xs bg-lx-surface border-lx-border text-lx-secondary backdrop-blur-md"
                     >
                       <button
                                                 @click="handleDeleteProject(group.workspace, $event)"
-                        class="w-full text-left px-3 py-1.5 hover:bg-red-500/10 text-red-500 transition-colors flex items-center gap-1.5 cursor-pointer"
+                        class="w-full text-left px-3 py-1.5 hover:bg-lx-danger/10 text-lx-danger transition-colors flex items-center gap-1.5 cursor-pointer"
                       >
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -502,7 +502,7 @@ const emit = emitShim as TreeEmitShim;
                   :class="[
                     'p-0.5 rounded transition-opacity cursor-pointer',
                     isWorkspaceActive(group.workspace) ? 'opacity-80 hover:opacity-100' : 'opacity-0 group-hover:opacity-80 hover:opacity-100',
-                    'hover:text-blue-500'
+                    'hover:text-lx-accent-hover'
                   ]"
                   :title="t('chat.sidebar.newSessionInWorkspace')"
                 >
@@ -534,8 +534,7 @@ const emit = emitShim as TreeEmitShim;
                   <button
                     v-if="group.sessions.length > SESSION_VISIBLE_LIMIT"
                     @click.stop="toggleFullyExpanded(String(group.workspace.id))"
-                    class="w-full text-left px-2 py-1.5 rounded-lg text-xs transition-colors cursor-pointer"
-                    :class="isDark ? 'text-zinc-500 hover:text-zinc-300' : 'text-zinc-400 hover:text-zinc-600'"
+                    class="w-full text-left px-2 py-1.5 rounded-lg text-xs transition-colors cursor-pointer text-lx-faint hover:text-lx-tertiary"
                   >
                     {{ isFullyExpanded(String(group.workspace.id)) ? t('chat.sidebar.collapseDisplay') : t('chat.sidebar.expandDisplay', { count: group.sessions.length }) }}
                   </button>
@@ -546,7 +545,7 @@ const emit = emitShim as TreeEmitShim;
 
           <!-- Unassigned Sessions Section (if any) -->
           <div v-if="unassignedSessions.length > 0" class="pt-2">
-                        <div class="px-2 py-1 text-lx-fs-sm font-medium text-zinc-400 tracking-wider">
+                        <div class="px-2 py-1 text-lx-fs-sm font-medium text-lx-muted tracking-wider">
               {{ t('chat.sidebar.history') }}
             </div>
             <div class="space-y-0.5">
@@ -565,8 +564,7 @@ const emit = emitShim as TreeEmitShim;
               <button
                 v-if="unassignedSessions.length > SESSION_VISIBLE_LIMIT"
                 @click.stop="toggleFullyExpanded('ws-unassigned')"
-                class="w-full text-left px-2 py-1.5 rounded-lg text-xs transition-colors cursor-pointer"
-                :class="isDark ? 'text-zinc-500 hover:text-zinc-300' : 'text-zinc-400 hover:text-zinc-600'"
+                class="w-full text-left px-2 py-1.5 rounded-lg text-xs transition-colors cursor-pointer text-lx-faint hover:text-lx-tertiary"
               >
                 {{ isFullyExpanded('ws-unassigned') ? t('chat.sidebar.collapseDisplay') : t('chat.sidebar.expandDisplay', { count: unassignedSessions.length }) }}
               </button>

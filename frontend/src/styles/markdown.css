@@ -1,4 +1,4 @@
-@import "highlight.js/styles/atom-one-dark.css";
+﻿@import "highlight.js/styles/atom-one-dark.css";
 
 /* 字号相对化规则（S3）：
    1) 正文基准 = var(--lx-font-size-xl)（14px，与改造前的 0.875rem / 14px 逐位相等）；
@@ -51,12 +51,12 @@
 }
 .markdown-body h1 {
   font-size: calc(var(--lx-font-size-xl) * 52 / 35); /* 原 1.3rem = 20.8px */
-  border-bottom: 1px solid rgba(128, 128, 128, 0.2);
+  border-bottom: 1px solid var(--lx-border-subtle);
   padding-bottom: 0.3rem;
 }
 .markdown-body h2 {
   font-size: calc(var(--lx-font-size-xl) * 46 / 35); /* 原 1.15rem = 18.4px */
-  border-bottom: 1px solid rgba(128, 128, 128, 0.15);
+  border-bottom: 1px solid var(--lx-border-faint);
   padding-bottom: 0.25rem;
 }
 .markdown-body h3 {
@@ -243,13 +243,9 @@ html.light .markdown-body a.lx-local-file:hover {
   margin: 0.75rem 0;
   border-radius: 0.75rem;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background-color: #0d0d10;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
-}
-html.light .markdown-body .content-block {
-  border: 1px solid #e2e8f0;
-  background-color: #181d28;
+  border: 1px solid var(--lx-code-block-border);
+  background-color: var(--lx-code-block-bg);
+  box-shadow: var(--lx-shadow-2);
 }
 
 /* Block Toolbar：块顶部的操作区。布局归中性基类，配色归各自的变体类 */
@@ -275,27 +271,23 @@ html.light .markdown-body .content-block {
 
 /* 代码块工具栏：深色条，与代码区连成一体 */
 .markdown-body .block-toolbar--code {
-  background-color: #121215;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  color: #a1a1aa;
-}
-html.light .markdown-body .block-toolbar--code {
-  background-color: #0f1420;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background-color: var(--lx-code-toolbar-bg);
+  border-bottom: 1px solid var(--lx-code-block-border);
+  color: var(--lx-code-toolbar-ink);
 }
 .markdown-body .block-toolbar--code .lang-badge {
   font-family: ui-monospace, SFMono-Regular, monospace;
   font-weight: 500;
   text-transform: lowercase;
-  color: #7dd3fc;
+  color: var(--lx-code-lang-ink);
   opacity: 0.9;
 }
 .markdown-body .block-toolbar--code .copy-code-btn {
-  color: #94a3b8;
+  color: var(--lx-code-toolbar-ink);
 }
 .markdown-body .block-toolbar--code .copy-code-btn:hover {
-  background-color: rgba(255, 255, 255, 0.1);
-  color: #f1f5f9;
+  background-color: var(--lx-code-toolbar-hover-bg);
+  color: var(--lx-text-primary-soft);
 }
 
 /* 图表工具栏：透明、无边框，右侧保留低调的放大与复制入口 */
@@ -303,30 +295,30 @@ html.light .markdown-body .block-toolbar--code {
   justify-content: flex-end;
   gap: 0.25rem;
   padding: 0.4rem 0.65rem 0;
-  color: #6b7280;
+  color: var(--lx-text-muted);
 }
 .markdown-body .block-toolbar--diagram .copy-code-btn,
 .markdown-body .block-toolbar--diagram .diagram-zoom-btn {
-  color: #6b7280;
+  color: var(--lx-text-muted);
   opacity: 0.65;
 }
 .markdown-body .block-toolbar--diagram .copy-code-btn:hover,
 .markdown-body .block-toolbar--diagram .diagram-zoom-btn:hover {
-  background-color: rgba(15, 23, 42, 0.08);
-  color: #111827;
+  background-color: var(--lx-surface-hover);
+  color: var(--lx-text-primary);
   opacity: 1;
 }
 .markdown-body .mermaid-block--dark .block-toolbar--diagram {
-  color: #a1a1aa;
+  color: var(--lx-code-toolbar-ink);
 }
 .markdown-body .mermaid-block--dark .block-toolbar--diagram .copy-code-btn,
 .markdown-body .mermaid-block--dark .block-toolbar--diagram .diagram-zoom-btn {
-  color: #a1a1aa;
+  color: var(--lx-code-toolbar-ink);
 }
 .markdown-body .mermaid-block--dark .block-toolbar--diagram .copy-code-btn:hover,
 .markdown-body .mermaid-block--dark .block-toolbar--diagram .diagram-zoom-btn:hover {
-  background-color: rgba(255, 255, 255, 0.12);
-  color: #f4f4f5;
+  background-color: var(--lx-code-toolbar-hover-bg);
+  color: var(--lx-text-primary-soft);
 }
 /* Pre and Code inside code blocks */
 .markdown-body pre {
@@ -344,6 +336,8 @@ html.light .markdown-body .block-toolbar--code {
   padding: 0 !important;
 }
 
+/* Mermaid 图形由 mermaid 自己的 light/dark 主题渲染成 SVG，这里的底色必须与那一套主题
+   配套（白底配浅色图、深底配深色图），不能换成应用令牌 —— 否则图里的线条与底色会撞在一起。 */
 .markdown-body .mermaid-block,
 html.light .markdown-body .mermaid-block {
   background: #ffffff;

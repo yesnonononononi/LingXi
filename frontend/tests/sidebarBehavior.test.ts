@@ -1,4 +1,4 @@
-import test from 'node:test';
+﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'vite';
 import {computed, createSSRApp, ref} from 'vue';
@@ -244,7 +244,7 @@ test('B3-2 激活会话位于组内第 6 位（超过可见上限）时，该组
  * 这里专测「由 activeSessionId 反查 + workDir 唯一性」这条路径 ——
  * 它是唯一性语义的第二个使用点，此前无覆盖，导致变异可逃逸。
  */
-const ACTIVE_CLASS = 'bg-blue-600/15';
+const ACTIVE_CLASS = 'bg-lx-accent-soft';
 
 test('B5-1 activeSessionId 指向 workDir 重复的会话时，两个 workspace 都不显示为激活', async () => {
   const shared = '/work/amb';

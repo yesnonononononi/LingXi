@@ -124,8 +124,8 @@ const openFile = (path: string): void => {
   width: min(320px, 45%);
   min-width: 150px;
   min-height: 0;
-  border-left: 1px solid var(--file-line, #e4e4e7);
-  background: var(--file-bg, #fff);
+  border-left: 1px solid var(--file-line, var(--lx-border-subtle));
+  background: var(--file-bg, var(--lx-surface));
 }
 .tree-filter {
   display: flex;
@@ -134,8 +134,8 @@ const openFile = (path: string): void => {
   margin: 10px 10px 6px;
   padding: 4px 10px 4px 4px;
   border-radius: 9999px;
-  border: 1px solid var(--file-line, #e4e4e7);
-  background: var(--file-tab, #f4f4f5);
+  border: 1px solid var(--file-line, var(--lx-border-subtle));
+  background: var(--file-tab, var(--lx-surface-sunken));
 }
 /* 收展按钮放在树自己的顶部最左侧：任何标签页下都能一键收起，不必先点开某个文件 */
 .tree-collapse {
@@ -148,25 +148,25 @@ const openFile = (path: string): void => {
   border: 0;
   border-radius: 9999px;
   background: transparent;
-  color: var(--file-muted, #71717a);
+  color: var(--file-muted, var(--lx-text-muted));
   cursor: pointer;
 }
 .tree-collapse:hover {
-  background: var(--file-line, #e4e4e7);
-  color: var(--file-ink, #18181b);
+  background: var(--file-line, var(--lx-border-subtle));
+  color: var(--file-ink, var(--lx-text-primary));
 }
 .tree-collapse svg {
   width: 14px;
   height: 14px;
 }
 .tree-filter:focus-within {
-  border-color: var(--file-focus, #a1a1aa);
+  border-color: var(--file-focus, var(--lx-text-faint));
 }
 .tree-filter-icon {
   width: 14px;
   height: 14px;
   flex-shrink: 0;
-  color: var(--file-muted, #71717a);
+  color: var(--file-muted, var(--lx-text-muted));
 }
 .tree-filter input {
   flex: 1;
@@ -178,7 +178,7 @@ const openFile = (path: string): void => {
   outline: none;
 }
 .tree-filter input::placeholder {
-  color: var(--file-muted, #71717a);
+  color: var(--file-muted, var(--lx-text-muted));
 }
 .tree-scroll {
   flex: 1 1 0%;
@@ -196,26 +196,26 @@ const openFile = (path: string): void => {
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--file-ink, #18181b);
+  color: var(--file-ink, var(--lx-text-primary));
   font-size: var(--lx-font-size-md, 13px);
   text-align: left;
   cursor: pointer;
 }
 .tree-row:hover:not(:disabled) {
-  background: var(--file-tab, #f4f4f5);
+  background: var(--file-tab, var(--lx-surface-sunken));
 }
 .tree-row.is-active {
-  background: var(--file-tab, #f4f4f5);
+  background: var(--file-tab, var(--lx-surface-sunken));
   font-weight: 600;
 }
 .tree-row.is-placeholder {
-  color: var(--file-muted, #71717a);
+  color: var(--file-muted, var(--lx-text-muted));
   font-style: italic;
   cursor: default;
 }
 /* 「显示更多」不是文件也不是目录：弱化成一条动作提示，别让人误点成打开某文件 */
 .tree-row.is-more {
-  color: var(--file-muted, #71717a);
+  color: var(--file-muted, var(--lx-text-muted));
   font-size: var(--lx-font-size-sm, 12px);
 }
 .tree-row.is-more .tree-name {
@@ -228,8 +228,8 @@ const openFile = (path: string): void => {
   min-width: 18px;
   padding: 0 5px;
   border-radius: 9999px;
-  background: var(--file-tab-strong, #e4e4e7);
-  color: var(--file-muted, #71717a);
+  background: var(--file-tab-strong, var(--lx-border-subtle));
+  color: var(--file-muted, var(--lx-text-muted));
   font-size: var(--lx-font-size-xs, 11px);
   font-variant-numeric: tabular-nums;
   text-align: center;
@@ -241,7 +241,7 @@ const openFile = (path: string): void => {
   flex-shrink: 0;
 }
 .tree-chevron {
-  color: var(--file-muted, #71717a);
+  color: var(--file-muted, var(--lx-text-muted));
   transition: transform 150ms ease;
 }
 .tree-chevron.is-open {
@@ -251,7 +251,7 @@ const openFile = (path: string): void => {
   width: 15px;
   height: 15px;
   flex-shrink: 0;
-  color: var(--file-muted, #71717a);
+  color: var(--file-muted, var(--lx-text-muted));
 }
 .tree-row.is-dir .tree-name {
   font-weight: 600;
@@ -268,8 +268,8 @@ const openFile = (path: string): void => {
   height: 10px;
   flex-shrink: 0;
   border-radius: 9999px;
-  border: 1.5px solid var(--file-line, #e4e4e7);
-  border-top-color: var(--file-muted, #71717a);
+  border: 1.5px solid var(--file-line, var(--lx-border-subtle));
+  border-top-color: var(--file-muted, var(--lx-text-muted));
   animation: tree-spin 700ms linear infinite;
 }
 @keyframes tree-spin {
@@ -280,10 +280,10 @@ const openFile = (path: string): void => {
   margin: 6px 4px;
   padding: 0 6px;
   font-size: var(--lx-font-size-sm, 12px);
-  color: var(--file-muted, #71717a);
+  color: var(--file-muted, var(--lx-text-muted));
   line-height: 1.6;
 }
 .tree-notice.is-error {
-  color: #b91c1c;
+  color: var(--lx-diff-del-ink);
 }
 </style>

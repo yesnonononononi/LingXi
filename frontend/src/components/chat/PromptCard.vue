@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import {computed, inject} from 'vue';
 import type {PromptCardData} from '../../types/chat';
 import {INTERACTION_CARD_SLOTS_KEY} from '../../types/interactionCardSlots';
@@ -36,7 +36,7 @@ const resolvedApprovalCard = computed(() => slotOverrides?.approvalCard ?? Appro
     :class="[
       CARD_SHELL_CLASS,
       'p-4 text-xs leading-relaxed',
-      isDark ? 'bg-[#151b26] border-zinc-800 text-zinc-400' : 'bg-white border-zinc-200/90 text-zinc-500'
+      isDark ? 'bg-lx-panel-surface border-lx-border-strong text-lx-faint' : 'bg-lx-surface border-lx-border/90 text-lx-muted'
     ]"
   >
         {{ t('chat.prompt.unavailable') }}

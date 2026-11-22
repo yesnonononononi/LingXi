@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import {computed, ref, useTemplateRef, watch} from 'vue';
 
 interface BorderGlowProps {
@@ -103,13 +103,13 @@ const props = withDefaults(defineProps<BorderGlowProps>(), {
   className: '',
   edgeSensitivity: 30,
   glowColor: '0 0 100',
-  backgroundColor: '#000000',
+  backgroundColor: 'var(--lx-canvas)',
   borderRadius: 28,
   glowRadius: 40,
   glowIntensity: 1.0,
   coneSpread: 25,
   animated: false,
-  colors: () => ['#ffffff', '#f8fafc', '#cbd5e1'],
+  colors: () => ['var(--lx-text-primary)', 'var(--lx-text-primary-soft)', 'var(--lx-text-tertiary)'],
   fillOpacity: 0.5,
   contentClass: '',
   enabled: true
@@ -232,7 +232,7 @@ defineExpose({
     @pointerleave="isHovered = false"
     :class="[
       'relative grid isolate transition-colors duration-250',
-      props.enabled ? 'border border-white/15' : 'border border-zinc-200/90 shadow-xs',
+      props.enabled ? 'border border-lx-border-subtle' : 'border border-lx-border/90 shadow-xs',
       props.className
     ]"
     :style="{
@@ -240,8 +240,8 @@ defineExpose({
       borderRadius: props.borderRadius + 'px',
       transform: 'translate3d(0, 0, 0.01px)',
       boxShadow: props.enabled
-        ? 'rgba(0,0,0,0.5) 0 4px 12px, rgba(0,0,0,0.7) 0 12px 36px'
-        : 'rgba(0,0,0,0.06) 0 10px 30px -10px'
+        ? 'var(--lx-shadow-2)'
+        : 'var(--lx-shadow-1)'
     }"
   >
     <!-- mesh gradient border (仅在启用时挂载) -->
@@ -252,7 +252,7 @@ defineExpose({
         border: '1px solid transparent',
         background: [
           `linear-gradient(${props.backgroundColor} 0 100%) padding-box`,
-          'linear-gradient(rgb(255 255 255 / 0%) 0% 100%) border-box',
+          'linear-gradient(transparent 0% 100%) border-box',
           ...borderBg
         ].join(', '),
         opacity: borderOpacity,

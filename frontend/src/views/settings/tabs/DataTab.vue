@@ -81,7 +81,7 @@ const handleClearSessions = async () => {
         <div class="text-xs font-semibold text-lx-primary-soft dark:text-glow-subtle tracking-wide">
           {{ t('settings.data.storageTitle') }}
         </div>
-        <p class="text-lx-fs-sm text-zinc-400 mt-0.5">
+        <p class="text-lx-fs-sm text-lx-muted mt-0.5">
           {{ t('settings.data.storageDesc') }}
         </p>
       </div>
@@ -92,7 +92,7 @@ const handleClearSessions = async () => {
           <span class="text-xs font-medium text-lx-primary-soft dark:text-glow-subtle">
             {{ t('settings.data.dataDirLabel') }}
           </span>
-          <span class="text-lx-fs-sm text-zinc-400 dark:text-zinc-400 mt-0.5">
+          <span class="text-lx-fs-sm text-lx-muted dark:text-lx-muted mt-0.5">
             {{ t('settings.data.dataDirDesc') }}
           </span>
           <span
@@ -106,8 +106,8 @@ const handleClearSessions = async () => {
           @click="changeDirectory('dataDir')"
           class="shrink-0 px-3 py-1 rounded-full border text-xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           :class="isDark
-            ? 'border-lx-border-strong text-lx-secondary hover:bg-white/5'
-            : 'border-lx-border-strong text-lx-secondary hover:bg-zinc-50'"
+            ? 'border-lx-border-strong text-lx-secondary hover:bg-lx-surface-hover'
+            : 'border-lx-border-strong text-lx-secondary hover:bg-lx-canvas-subtle'"
         >
           {{ busyField === 'dataDir' ? t('settings.data.migrating') : t('settings.data.change') }}
         </button>
@@ -119,7 +119,7 @@ const handleClearSessions = async () => {
           <span class="text-xs font-medium text-lx-primary-soft dark:text-glow-subtle">
             {{ t('settings.data.skillDirLabel') }}
           </span>
-          <span class="text-lx-fs-sm text-zinc-400 dark:text-zinc-400 mt-0.5">
+          <span class="text-lx-fs-sm text-lx-muted dark:text-lx-muted mt-0.5">
             {{ t('settings.data.skillDirDesc') }}
           </span>
           <span
@@ -133,8 +133,8 @@ const handleClearSessions = async () => {
           @click="changeDirectory('skillDir')"
           class="shrink-0 px-3 py-1 rounded-full border text-xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           :class="isDark
-            ? 'border-lx-border-strong text-lx-secondary hover:bg-white/5'
-            : 'border-lx-border-strong text-lx-secondary hover:bg-zinc-50'"
+            ? 'border-lx-border-strong text-lx-secondary hover:bg-lx-surface-hover'
+            : 'border-lx-border-strong text-lx-secondary hover:bg-lx-canvas-subtle'"
         >
           {{ busyField === 'skillDir' ? t('settings.data.migrating') : t('settings.data.change') }}
         </button>
@@ -144,33 +144,33 @@ const handleClearSessions = async () => {
       <div
         v-if="userConfig.dataDirRestartRequired"
         class="p-3 rounded-xl border space-y-2"
-        :class="isDark ? 'bg-lx-warning-soft border-amber-500/30' : 'bg-lx-warning-soft border-amber-200'"
+        :class="isDark ? 'bg-lx-warning-soft border-lx-warning/30' : 'bg-lx-warning-soft border-lx-warning-soft'"
       >
-        <div class="text-xs font-semibold text-amber-600 dark:text-amber-400">
+        <div class="text-xs font-semibold text-lx-warning dark:text-lx-warning">
           {{ t('settings.data.restartTitle') }}
         </div>
-        <p class="text-lx-fs-sm text-amber-600/90 dark:text-amber-400/90 leading-snug">
+        <p class="text-lx-fs-sm text-lx-warning/90 dark:text-lx-warning/90 leading-snug">
           {{ t('settings.data.restartDesc') }}
         </p>
         <button
           type="button"
           :disabled="isRestarting"
           @click="restartNow"
-          class="px-3 py-1 rounded-full text-xs font-medium text-white bg-amber-600 hover:bg-amber-500 transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+          class="px-3 py-1 rounded-full text-xs font-medium text-lx-on-accent bg-lx-warning hover:bg-lx-warning-hover transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
         >
           {{ isRestarting ? t('settings.data.restarting') : t('settings.data.restartNow') }}
         </button>
       </div>
 
-      <div v-if="errorMsg" class="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-500 text-xs">
+      <div v-if="errorMsg" class="p-2.5 rounded-xl bg-lx-danger/10 border border-lx-danger/30 text-lx-danger text-xs">
         {{ errorMsg }}
       </div>
     </div>
 
-    <div class="h-px bg-zinc-100 dark:bg-white/10"></div>
+    <div class="h-px bg-lx-surface-sunken dark:bg-lx-surface-hover"></div>
     <section class="space-y-2" data-testid="execution-cleanup">
       <div class="flex items-center justify-between gap-3">
-        <span class="text-zinc-800 dark:text-zinc-200">{{ cleanup.copy.value.title }}</span>
+        <span class="text-lx-faint dark:text-lx-secondary">{{ cleanup.copy.value.title }}</span>
         <div class="flex shrink-0 gap-2">
           <button type="button" :disabled="cleanup.busy.value || busyField !== ''"
             @click="cleanup.load" data-testid="execution-cleanup-refresh"
@@ -202,17 +202,17 @@ const handleClearSessions = async () => {
       <p v-if="cleanup.deletedCount.value !== null" class="text-lx-fs-sm text-lx-secondary" role="status">
         {{ cleanup.copy.value.success(cleanup.deletedCount.value) }}
       </p>
-      <p v-if="cleanup.error.value" class="text-lx-fs-sm text-red-500" role="alert">{{ cleanup.error.value }}</p>
+      <p v-if="cleanup.error.value" class="text-lx-fs-sm text-lx-danger" role="alert">{{ cleanup.error.value }}</p>
     </section>
 
     <!-- 删除所有对话：真实能力（清空全部会话），保留并带二次确认 -->
-    <div class="h-px bg-zinc-100 dark:bg-white/10"></div>
+    <div class="h-px bg-lx-surface-sunken dark:bg-lx-surface-hover"></div>
     <div class="flex items-center justify-between py-1.5">
-      <span class="text-zinc-800 dark:text-zinc-200 dark:text-glow-subtle">{{ t('settings.data.clearAll') }}</span>
+      <span class="text-lx-faint dark:text-lx-secondary dark:text-glow-subtle">{{ t('settings.data.clearAll') }}</span>
       <button
         type="button"
         @click="handleClearSessions"
-        class="px-4 py-1 rounded-full border border-red-500/40 text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/15 text-xs transition cursor-pointer"
+        class="px-4 py-1 rounded-full border border-lx-danger/40 text-lx-danger dark:text-lx-danger hover:bg-lx-danger-soft dark:hover:bg-lx-danger/15 text-xs transition cursor-pointer"
       >
         {{ t('settings.data.action') }}
       </button>

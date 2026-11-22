@@ -60,7 +60,7 @@ const {
     <!-- Toast 提示 -->
     <div
       v-if="agentToast"
-      class="p-2.5 rounded-xl text-xs bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 transition-all flex items-center justify-between"
+      class="p-2.5 rounded-xl text-xs bg-lx-success/10 border border-lx-success/20 text-lx-success dark:text-lx-success transition-all flex items-center justify-between"
     >
       <span>{{ agentToast }}</span>
     </div>
@@ -69,17 +69,17 @@ const {
     <div v-if="!isEditingOrAddingAgent" class="space-y-4">
       <div class="flex items-center justify-between">
         <div>
-                    <h4 class="text-base font-bold tracking-tight" :class="isDark ? 'text-white text-glow-white' : 'text-zinc-900'">
+                    <h4 class="text-base font-bold tracking-tight" :class="isDark ? 'text-lx-primary text-glow-white' : 'text-lx-primary'">
             {{ t('settings.agents.title') }}
           </h4>
-          <p class="text-xs mt-0.5" :class="isDark ? 'text-zinc-400 text-glow-subtle' : 'text-zinc-500'">
+          <p class="text-xs mt-0.5" :class="isDark ? 'text-lx-muted text-glow-subtle' : 'text-lx-faint'">
             {{ t('settings.agents.subtitle') }}
           </p>
         </div>
         <button
           type="button"
           @click="startAddAgent"
-          class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium cursor-pointer shadow-sm transition"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent text-xs font-medium cursor-pointer shadow-sm transition"
         >
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
@@ -94,12 +94,12 @@ const {
       </div>
 
       <!-- 加载失败 -->
-      <div v-else-if="agentsErrorMsg" class="py-6 text-center text-xs text-red-400 space-y-2">
+      <div v-else-if="agentsErrorMsg" class="py-6 text-center text-xs text-lx-danger space-y-2">
         <p>{{ agentsErrorMsg }}</p>
         <button
           type="button"
           @click="loadAgents"
-                    class="px-3 py-1 text-xs border border-red-500/30 text-red-400 hover:bg-red-500/10 rounded-lg cursor-pointer"
+                    class="px-3 py-1 text-xs border border-lx-danger/30 text-lx-danger hover:bg-lx-danger/10 rounded-lg cursor-pointer"
         >
           {{ t('common.retry') }}
         </button>
@@ -133,8 +133,8 @@ const {
               :class="[
                 'w-full h-[30px] pl-8 pr-7 rounded-lg border outline-none text-xs transition',
                 isDark
-                  ? 'bg-lx-surface-elevated border-lx-border-strong text-zinc-100 placeholder-lx-faint focus:border-cyan-400'
-                  : 'bg-lx-surface-elevated border-lx-border-strong text-zinc-900 placeholder-lx-faint focus:border-blue-500'
+                  ? 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary-soft placeholder-lx-faint focus:border-lx-info'
+                  : 'bg-lx-surface-elevated border-lx-border-strong text-lx-faint placeholder-lx-faint focus:border-lx-accent'
               ]"
             />
             <button
@@ -154,7 +154,7 @@ const {
             <input
               type="checkbox"
               :checked="isAllAgentsSelected"
-              class="rounded text-blue-600 focus:ring-blue-500 h-3.5 w-3.5 cursor-pointer"
+              class="rounded text-lx-accent focus:ring-lx-accent h-3.5 w-3.5 cursor-pointer"
               @change="toggleAllAgents"
             />
             <span class="text-xs text-lx-tertiary">
@@ -178,11 +178,11 @@ const {
               type="button"
               :disabled="isApplyingBatchModel || selectedAgentIds.length === 0"
               @click="handleApplyBatchModel"
-              class="px-3 py-1.5 rounded-lg text-xs font-medium text-white transition shadow-sm"
+              class="px-3 py-1.5 rounded-lg text-xs font-medium text-lx-primary transition shadow-sm"
               :class="
                 isApplyingBatchModel || selectedAgentIds.length === 0
-                  ? 'bg-blue-400 cursor-not-allowed'
-                  : (isDark ? 'bg-sky-600 hover:bg-sky-500 text-glow-white' : 'bg-blue-600 hover:bg-blue-500')
+                  ? 'bg-lx-accent cursor-not-allowed'
+                  : (isDark ? 'bg-lx-info hover:bg-lx-info-hover text-glow-white' : 'bg-lx-accent hover:bg-lx-accent-hover')
               "
             >
               {{ t('settings.agents.applyBatch') }}
@@ -203,7 +203,6 @@ const {
           <LxListCard
             v-for="agent in filteredAgents"
             :key="agent.id"
-            :is-dark="isDark"
             :highlight="isAgentSelected(agent.id)"
           >
             <div class="flex items-start justify-between gap-3">
@@ -211,7 +210,7 @@ const {
               <input
                 type="checkbox"
                 :checked="isAgentSelected(agent.id)"
-                class="mt-1 h-3.5 w-3.5 shrink-0 cursor-pointer rounded text-blue-600 focus:ring-blue-500"
+                class="mt-1 h-3.5 w-3.5 shrink-0 cursor-pointer rounded text-lx-accent focus:ring-lx-accent"
                 @change="toggleAgentSelection(agent.id)"
               />
               <div class="space-y-1.5 min-w-0 flex-1">
@@ -226,17 +225,17 @@ const {
                   <span
                     v-else-if="agent.avatar"
                     class="w-5 h-5 rounded-full flex items-center justify-center text-xs leading-none shrink-0 select-none"
-                    :class="isDark ? 'bg-white/10' : 'bg-zinc-200/80'"
+                    :class="isDark ? 'bg-lx-surface-hover' : 'bg-lx-surface-active/80'"
                   >{{ agent.avatar }}</span>
-                  <span class="text-sm font-semibold truncate" :class="isDark ? 'text-white text-glow-white' : 'text-zinc-900'">
+                  <span class="text-sm font-semibold truncate" :class="isDark ? 'text-lx-primary text-glow-white' : 'text-lx-primary'">
                     {{ agent.name }}
                   </span>
                   <span
                     class="px-2 py-0.5 rounded-full text-lx-fs-xs font-medium border"
                     :class="[
                       isDark
-                        ? 'bg-white/5 border-white/15 text-sky-400 text-glow-cyan'
-                        : 'bg-blue-50 border-blue-200 text-blue-700'
+                        ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-info text-glow-cyan'
+                        : 'bg-lx-accent-soft border-lx-accent-soft text-lx-accent'
                     ]"
                   >
                     {{ getModelName(agent.modelId) }}
@@ -260,8 +259,8 @@ const {
                       class="px-2 py-0.5 rounded-md text-lx-fs-xs border"
                       :class="[
                         isDark
-                          ? 'bg-white/5 border-white/15 text-emerald-400'
-                          : 'bg-white border-zinc-200 text-emerald-700 shadow-2xs'
+                          ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-success'
+                          : 'bg-lx-surface border-lx-border text-lx-success shadow-2xs'
                       ]"
                     >
                       {{ resolveToolFullName(toolName) }}
@@ -276,7 +275,7 @@ const {
                 <button
                   type="button"
                   @click="startEditAgent(agent)"
-                  class="p-1.5 rounded-lg text-zinc-400 hover:text-blue-500 transition cursor-pointer"
+                  class="p-1.5 rounded-lg text-lx-muted hover:text-lx-accent-hover transition cursor-pointer"
                   :title="t('settings.agents.editAction')"
                 >
                   <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -286,7 +285,7 @@ const {
                 <button
                   type="button"
                   @click="handleDeleteAgent(agent)"
-                  class="p-1.5 rounded-lg text-zinc-400 hover:text-red-500 transition cursor-pointer"
+                  class="p-1.5 rounded-lg text-lx-muted hover:text-lx-danger-hover transition cursor-pointer"
                   :title="t('settings.agents.deleteAction')"
                 >
                   <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -302,7 +301,7 @@ const {
 
     <!-- 新增 / 编辑表单模式 -->
     <div v-else class="space-y-4">
-      <div class="flex items-center justify-between border-b pb-3" :class="isDark ? 'border-zinc-800' : 'border-zinc-200'">
+      <div class="flex items-center justify-between border-b pb-3" :class="isDark ? 'border-lx-border-strong' : 'border-lx-border'">
         <div>
                     <h4 class="text-base font-bold tracking-tight text-lx-primary">
             {{ editingAgentId ? t('settings.agents.editHeading') : t('settings.agents.addHeading') }}
@@ -314,34 +313,34 @@ const {
         <button
           type="button"
           @click="cancelAgentForm"
-          class="px-2.5 py-1 text-xs rounded-lg text-zinc-400 hover:text-zinc-200 cursor-pointer"
+          class="px-2.5 py-1 text-xs rounded-lg text-lx-muted hover:text-lx-secondary cursor-pointer"
         >
                     {{ t('common.backToList') }}
         </button>
       </div>
 
-      <div v-if="agentFormError" class="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-500 text-xs">
+      <div v-if="agentFormError" class="p-2.5 rounded-xl bg-lx-danger/10 border border-lx-danger/30 text-lx-danger text-xs">
         {{ agentFormError }}
       </div>
 
       <div class="space-y-3 text-xs">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-                        <label class="block font-medium mb-1" :class="isDark ? 'text-zinc-200 text-glow-subtle' : 'text-zinc-700'">
-              {{ t('settings.agents.nameLabel') }} <span class="text-red-500">*</span>
+                        <label class="block font-medium mb-1" :class="isDark ? 'text-lx-secondary text-glow-subtle' : 'text-lx-faint'">
+              {{ t('settings.agents.nameLabel') }} <span class="text-lx-danger">*</span>
             </label>
             <input
               v-model="agentForm.name"
                             :placeholder="t('settings.agents.namePlaceholder')"
               :class="[
                 'w-full px-3 py-2 rounded-xl border outline-none text-xs transition',
-                isDark ? 'bg-lx-surface-elevated border-lx-border-strong text-zinc-100 placeholder-zinc-500 focus:border-cyan-400' : 'bg-lx-surface-elevated border-lx-border-strong text-zinc-900 focus:border-blue-500'
+                isDark ? 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary-soft text-lx-faint focus:border-lx-info' : 'bg-lx-surface-elevated border-lx-border-strong text-lx-faint focus:border-lx-accent'
               ]"
             />
           </div>
           <div>
-                        <label class="block font-medium mb-1" :class="isDark ? 'text-zinc-200 text-glow-subtle' : 'text-zinc-700'">
-              {{ t('settings.agents.modelLabel') }} <span class="text-red-500">*</span>
+                        <label class="block font-medium mb-1" :class="isDark ? 'text-lx-secondary text-glow-subtle' : 'text-lx-faint'">
+              {{ t('settings.agents.modelLabel') }} <span class="text-lx-danger">*</span>
             </label>
             <!-- 基座模型：与输入框共用同一套分组下拉，替代原生 select 的系统外观 -->
             <DropUpSelect
@@ -357,7 +356,7 @@ const {
         </div>
 
         <div>
-          <label class="block font-medium mb-1" :class="isDark ? 'text-zinc-200 text-glow-subtle' : 'text-zinc-700'">
+          <label class="block font-medium mb-1" :class="isDark ? 'text-lx-secondary text-glow-subtle' : 'text-lx-faint'">
             {{ t('settings.agents.descriptionLabel') }}
           </label>
           <input
@@ -365,13 +364,13 @@ const {
             :placeholder="t('settings.agents.descriptionPlaceholder')"
             :class="[
               'w-full px-3 py-2 rounded-xl border outline-none text-xs transition',
-              isDark ? 'bg-lx-surface-elevated border-lx-border-strong text-zinc-100 placeholder-zinc-500 focus:border-cyan-400' : 'bg-lx-surface-elevated border-lx-border-strong text-zinc-900 focus:border-blue-500'
+              isDark ? 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary-soft text-lx-faint focus:border-lx-info' : 'bg-lx-surface-elevated border-lx-border-strong text-lx-faint focus:border-lx-accent'
             ]"
           />
         </div>
 
         <div>
-          <label class="block font-medium mb-1" :class="isDark ? 'text-zinc-200 text-glow-subtle' : 'text-zinc-700'">
+          <label class="block font-medium mb-1" :class="isDark ? 'text-lx-secondary text-glow-subtle' : 'text-lx-faint'">
             {{ t('settings.agents.avatarLabel') }}
           </label>
           <input
@@ -379,14 +378,14 @@ const {
             :placeholder="t('settings.agents.avatarPlaceholder')"
             :class="[
               'w-full px-3 py-2 rounded-xl border outline-none text-xs transition',
-              isDark ? 'bg-lx-surface-elevated border-lx-border-strong text-zinc-100 placeholder-zinc-500 focus:border-cyan-400' : 'bg-lx-surface-elevated border-lx-border-strong text-zinc-900 focus:border-blue-500'
+              isDark ? 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary-soft text-lx-faint focus:border-lx-info' : 'bg-lx-surface-elevated border-lx-border-strong text-lx-faint focus:border-lx-accent'
             ]"
           />
         </div>
 
         <div>
-          <label class="block font-medium mb-1" :class="isDark ? 'text-zinc-200 text-glow-subtle' : 'text-zinc-700'">
-                        {{ t('settings.agents.promptLabel') }} <span class="text-red-500">*</span>
+          <label class="block font-medium mb-1" :class="isDark ? 'text-lx-secondary text-glow-subtle' : 'text-lx-faint'">
+                        {{ t('settings.agents.promptLabel') }} <span class="text-lx-danger">*</span>
           </label>
           <textarea
             v-model="agentForm.prompt"
@@ -394,7 +393,7 @@ const {
             :placeholder="t('settings.agents.promptPlaceholder')"
             :class="[
               'w-full min-h-16 px-3 py-2 rounded-xl border outline-none text-xs resize-y transition',
-              isDark ? 'bg-lx-surface-elevated border-lx-border-strong text-zinc-100 placeholder-zinc-500 focus:border-cyan-400' : 'bg-lx-surface-elevated border-lx-border-strong text-zinc-900 focus:border-blue-500'
+              isDark ? 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary-soft text-lx-faint focus:border-lx-info' : 'bg-lx-surface-elevated border-lx-border-strong text-lx-faint focus:border-lx-accent'
             ]"
           ></textarea>
         </div>
@@ -402,7 +401,7 @@ const {
         <!-- 工具分配模块 -->
         <div class="pt-1">
           <div class="flex items-center justify-between mb-1.5">
-            <label class="block font-medium" :class="isDark ? 'text-zinc-200 text-glow-subtle' : 'text-zinc-700'">
+            <label class="block font-medium" :class="isDark ? 'text-lx-secondary text-glow-subtle' : 'text-lx-faint'">
                             {{ t('settings.agents.toolsLabel') }}
               <span class="font-normal ml-1 text-lx-muted">
                 {{ t('settings.agents.toolsCount', { selected: agentForm.toolList.length, total: availableTools.length }) }}
@@ -413,16 +412,16 @@ const {
                 type="button"
                 @click="selectAllAgentTools"
                 class="cursor-pointer"
-                :class="isDark ? 'text-sky-400 hover:text-sky-300 text-glow-cyan' : 'text-blue-500 hover:text-blue-400'"
+                :class="isDark ? 'text-lx-info hover:text-lx-info-hover text-glow-cyan' : 'text-lx-accent hover:text-lx-accent-hover'"
               >
                                 {{ t('settings.agents.selectAll') }}
               </button>
-              <span :class="isDark ? 'text-zinc-600' : 'text-zinc-400'">|</span>
+              <span :class="isDark ? 'text-lx-faint' : 'text-lx-muted'">|</span>
               <button
                 type="button"
                 @click="clearAgentTools"
                 class="cursor-pointer"
-                :class="isDark ? 'text-lx-muted hover:text-zinc-200' : 'text-lx-muted hover:text-zinc-400'"
+                :class="isDark ? 'text-lx-muted hover:text-lx-secondary' : 'text-lx-muted hover:text-lx-faint'"
               >
                                 {{ t('settings.agents.clear') }}
               </button>
@@ -443,7 +442,7 @@ const {
             <button
               type="button"
               @click="loadTools"
-                            class="text-blue-500 hover:text-blue-400 cursor-pointer"
+                            class="text-lx-accent hover:text-lx-accent-hover cursor-pointer"
             >
               {{ t('common.retry') }}
             </button>
@@ -465,8 +464,8 @@ const {
               :class="[
                 'p-2.5 rounded-lg border transition-all cursor-pointer flex flex-col justify-between text-left',
                 agentForm.toolList.includes(tool.name)
-                  ? (isDark ? 'bg-white/10 border-white/30 text-white text-glow-subtle' : 'bg-blue-50 border-blue-300 text-blue-900')
-                  : (isDark ? 'bg-white/[0.03] border-lx-border-subtle text-zinc-300 hover:border-white/30' : 'bg-zinc-50/80 border-lx-border-subtle text-zinc-700 hover:border-zinc-300')
+                  ? (isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-on-accent text-glow-subtle' : 'bg-lx-accent-soft border-lx-accent-soft text-lx-accent')
+                  : (isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-faint hover:border-lx-border-subtle' : 'bg-lx-canvas-subtle/80 border-lx-border-subtle text-lx-secondary hover:border-lx-border-strong')
               ]"
             >
               <div class="flex items-center justify-between gap-1">
@@ -474,18 +473,18 @@ const {
                   <input
                     type="checkbox"
                     :checked="agentForm.toolList.includes(tool.name)"
-                    class="rounded text-blue-600 focus:ring-blue-500 h-3.5 w-3.5 pointer-events-none"
+                    class="rounded text-lx-accent focus:ring-lx-accent h-3.5 w-3.5 pointer-events-none"
                   />
                   <span class="font-medium truncate">{{ resolveToolFullName(tool.name) }}</span>
                 </div>
                 <span
                   class="text-lx-fs-2xs px-1.5 py-0.5 rounded font-normal shrink-0"
-                  :class="tool.readOnly ? (isDark ? 'bg-emerald-500/20 text-emerald-400' : 'bg-emerald-100 text-emerald-700') : (isDark ? 'bg-amber-500/20 text-amber-400' : 'bg-amber-100 text-amber-700')"
+                  :class="tool.readOnly ? (isDark ? 'bg-lx-success/20 text-lx-success' : 'bg-lx-success-soft text-lx-success') : (isDark ? 'bg-lx-warning/20 text-lx-warning' : 'bg-lx-warning-soft text-lx-warning')"
                 >
                   {{ tool.readOnly ? t('settings.agents.readOnly') : t('settings.agents.readWrite') }}
                 </span>
               </div>
-              <div v-if="tool.description" class="text-lx-fs-sm truncate mt-1" :class="isDark ? 'text-zinc-400' : 'text-zinc-400'" :title="tool.description">
+              <div v-if="tool.description" class="text-lx-fs-sm truncate mt-1" :class="isDark ? 'text-lx-muted' : 'text-lx-muted'" :title="tool.description">
                 {{ tool.description }}
               </div>
             </div>
@@ -497,7 +496,7 @@ const {
             type="button"
             @click="cancelAgentForm"
             class="px-3 py-1.5 rounded-xl border text-xs cursor-pointer transition"
-            :class="isDark ? 'border-white/20 hover:bg-white/10 text-zinc-200 text-glow-subtle' : 'border-zinc-300 text-zinc-500 hover:text-zinc-700'"
+            :class="isDark ? 'border-lx-border-subtle hover:bg-lx-surface-hover text-lx-faint text-glow-subtle' : 'border-lx-border-strong text-lx-muted hover:text-lx-secondary'"
           >
                         {{ t('common.cancel') }}
           </button>
@@ -505,9 +504,9 @@ const {
             type="button"
             :disabled="isSubmittingAgent"
             @click="handleSaveAgent"
-            class="px-4 py-1.5 rounded-xl text-xs font-medium text-white cursor-pointer transition shadow-sm"
+            class="px-4 py-1.5 rounded-xl text-xs font-medium text-lx-primary cursor-pointer transition shadow-sm"
             :class="[
-              isSubmittingAgent ? 'bg-blue-400 cursor-not-allowed' : (isDark ? 'bg-sky-600 hover:bg-sky-500 text-glow-white shadow-[0_0_15px_rgba(56,189,248,0.4)]' : 'bg-blue-600 hover:bg-blue-500')
+              isSubmittingAgent ? 'bg-lx-accent cursor-not-allowed' : (isDark ? 'bg-lx-info hover:bg-lx-info-hover text-glow-white shadow-lx-glow-accent' : 'bg-lx-accent hover:bg-lx-accent-hover')
             ]"
           >
             {{ isSubmittingAgent ? t('common.saving') : t('common.save') }}

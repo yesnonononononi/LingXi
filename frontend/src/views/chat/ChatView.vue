@@ -1,6 +1,6 @@
 
 <template>
-  <div :class="['relative flex h-screen w-screen overflow-hidden font-sans', displayIsDark ? 'text-zinc-100 dark' : 'text-zinc-900 light']">
+  <div :class="['relative flex h-screen w-screen overflow-hidden font-sans', displayIsDark ? 'text-lx-primary-soft dark' : 'text-lx-faint light']">
 
     <!-- 全局纯净背景层：已抽成可被插件替换的独立组件，明暗由 tokens.css 的变量自行切换 -->
     <ChatBackground />
@@ -65,7 +65,7 @@
             ref="headerTitleInputRef"
             v-model="headerTitleDraft"
             data-test="chat-title-input"
-            class="min-w-0 flex-1 bg-transparent border-b border-blue-500/70 px-0.5 text-sm font-medium outline-none"
+            class="min-w-0 flex-1 bg-transparent border-b border-lx-accent/70 px-0.5 text-sm font-medium outline-none"
             @blur="commitHeaderTitleRename"
             @keydown="handleHeaderTitleKeydown"
           />
@@ -86,8 +86,8 @@
               :class="[
                 'inline-flex items-center justify-center w-8 h-8 rounded-lg transition-colors cursor-pointer',
                 previewPanelVisible
-                  ? 'bg-zinc-200/80 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100'
-                  : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100/90 dark:hover:bg-zinc-800/90'
+                  ? 'bg-lx-surface-active/80 text-lx-faint dark:bg-lx-surface-elevated dark:text-lx-primary-soft'
+                  : 'text-lx-tertiary hover:text-lx-primary dark:hover:text-lx-primary-soft hover:bg-lx-surface-sunken/90 dark:hover:bg-lx-surface-elevated/90'
               ]"
               @click="togglePreviewPanel"
             >
@@ -106,7 +106,7 @@
               :title="t('chat.tokenAudit.open')"
               :aria-expanded="isTokenAuditOpen"
               class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer"
-              :class="isTokenAuditOpen ? 'bg-zinc-200/80 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100' : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100/90 dark:hover:bg-zinc-800/90'"
+              :class="isTokenAuditOpen ? 'bg-lx-surface-active/80 dark:bg-lx-surface-elevated text-lx-primary' : 'text-lx-tertiary hover:text-lx-primary dark:hover:text-lx-primary-soft hover:bg-lx-surface-sunken/90 dark:hover:bg-lx-surface-elevated/90'"
               @click="isTokenAuditOpen = !isTokenAuditOpen"
             >
               <svg class="w-3.5 h-3.5 opacity-75" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -130,7 +130,7 @@
         <!-- 初始化数据加载失败：可见失败态（区别于「确实为空」，避免后端宕机时静默显示为空） -->
         <div
           v-if="initLoadError"
-          :class="['px-4 py-2 border-b shrink-0 flex items-center text-xs', displayIsDark ? 'bg-red-950/40 border-red-900/60 text-red-300' : 'bg-red-50 border-red-200 text-red-600']"
+          :class="['px-4 py-2 border-b shrink-0 flex items-center text-xs', displayIsDark ? 'bg-lx-danger/40 border-lx-danger/60 text-lx-danger' : 'bg-lx-danger-soft border-lx-danger-soft text-lx-danger']"
         >
           <span>{{ initLoadError }}</span>
         </div>
@@ -138,13 +138,13 @@
         <!-- 会话详情加载失败：可见失败态 + 重试 -->
         <div
           v-if="sessionLoadError"
-          :class="['px-4 py-2 border-b shrink-0 flex items-center justify-between gap-2 text-xs', displayIsDark ? 'bg-red-950/40 border-red-900/60 text-red-300' : 'bg-red-50 border-red-200 text-red-600']"
+          :class="['px-4 py-2 border-b shrink-0 flex items-center justify-between gap-2 text-xs', displayIsDark ? 'bg-lx-danger/40 border-lx-danger/60 text-lx-danger' : 'bg-lx-danger-soft border-lx-danger-soft text-lx-danger']"
         >
           <span>{{ sessionLoadError }}</span>
           <button
             type="button"
                         @click="handleRetrySessionLoad"
-            :class="['px-2.5 py-1 rounded-lg border text-xs font-medium transition cursor-pointer shrink-0', displayIsDark ? 'border-red-800 text-red-300 hover:bg-red-900/30' : 'border-red-300 text-red-600 hover:bg-red-100']"
+            :class="['px-2.5 py-1 rounded-lg border text-xs font-medium transition cursor-pointer shrink-0', displayIsDark ? 'border-lx-danger text-lx-danger hover:bg-lx-danger/30' : 'border-lx-danger-soft text-lx-danger hover:bg-lx-danger-soft']"
           >
             {{ t('common.retry') }}
           </button>
@@ -204,17 +204,17 @@
                 :class="[
                   'flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium shadow-lg border backdrop-blur-md cursor-pointer transition-all hover:scale-105 active:scale-95 select-none',
                   displayIsDark
-                    ? 'bg-zinc-900/90 border-white/10 text-zinc-200 hover:bg-zinc-800 shadow-black/50 hover:text-white'
-                    : 'bg-white/95 border-blue-200/80 text-blue-600 hover:bg-blue-50/80 shadow-blue-500/10'
+                    ? 'bg-lx-surface/90 border-lx-border-subtle text-lx-faint hover:bg-lx-surface-elevated shadow-lx-2 hover:text-lx-primary'
+                    : 'bg-lx-surface-hover border-lx-accent-soft/80 text-lx-accent hover:bg-lx-accent-soft/80 shadow-lx-1'
                 ]"
                 :title="t('chat.message.backToBottom')"
               >
                 <!-- 若正在流式输出中，显示动态微光波纹点 -->
                 <span v-if="isSending" class="relative flex h-2 w-2">
-                  <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
-                  <span class="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
+                  <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-lx-accent opacity-75"></span>
+                  <span class="relative inline-flex rounded-full h-2 w-2 bg-lx-accent"></span>
                 </span>
-                <span v-else class="flex items-center justify-center text-zinc-400 dark:text-zinc-300">
+                <span v-else class="flex items-center justify-center text-lx-muted dark:text-lx-tertiary">
                   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 14l-7 7m0 0l-7-7" />
                   </svg>
@@ -254,7 +254,7 @@
           <!-- 发送失败横幅：受理失败没有落库轮次，作为独立界面状态提示，不属于任何回答组 -->
           <div
             v-if="sendFailureNotice"
-            class="w-full shrink-0 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-500 dark:text-red-400 flex items-start gap-3"
+            class="w-full shrink-0 rounded-xl border border-lx-danger/40 bg-lx-danger/10 px-4 py-3 text-sm text-lx-danger dark:text-lx-danger flex items-start gap-3"
             role="alert"
           >
             <span class="flex-1">{{ sendFailureNotice.message }}</span>
@@ -319,8 +319,8 @@
               data-testid="pending-edit-banner"
               class="mx-auto mb-2 flex w-full max-w-lx-chat items-center justify-between gap-3 rounded-xl border px-4 py-1.5 text-xs"
               :class="displayIsDark
-                ? 'border-amber-500/25 bg-amber-500/10 text-amber-300'
-                : 'border-amber-300/70 bg-amber-50 text-amber-700'"
+                ? 'border-lx-warning/25 bg-lx-warning/10 text-lx-warning'
+                : 'border-lx-warning-soft/70 bg-lx-warning-soft text-lx-warning'"
             >
               <span class="min-w-0 truncate">{{ t('chat.pending.editing') }}</span>
               <button

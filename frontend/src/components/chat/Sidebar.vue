@@ -316,8 +316,8 @@ onBeforeUnmount(() => {
       // 否则背景在侧栏边界被硬切一刀。没背景图时合成结果与原来的实底一致，视觉零变化。
       'bg-lx-surface-sidebar backdrop-blur-sm',
       isDark
-        ? 'border-white/[0.06] text-zinc-100'
-        : 'border-zinc-200/80 text-zinc-800'
+        ? 'border-lx-border-subtle text-lx-faint'
+        : 'border-lx-border/80 text-lx-faint'
     ]"
   >
     <!-- 固定宽度画布：内容按目标宽度（展开 256px / 收起 64px）一次性排版，外层宽度动画只推进裁切窗口，杜绝展开瞬间文字折行挤压 -->
@@ -328,7 +328,7 @@ onBeforeUnmount(() => {
         <!-- LingXi Logo Icon -->
         <img :src="logoUrl" alt="LingXi" class="h-7 w-7 object-contain drop-shadow-sm" />
         <!-- LingXi Text -->
-        <span class="font-bold text-sm tracking-tight text-zinc-900 dark:text-zinc-100">
+        <span class="font-bold text-sm tracking-tight text-lx-faint dark:text-lx-primary-soft">
           LingXi
         </span>
       
@@ -341,8 +341,8 @@ onBeforeUnmount(() => {
         :class="[
           'p-1.5 rounded-lg transition-colors cursor-pointer',
           isDark
-            ? 'hover:bg-white/[0.06] text-zinc-400 hover:text-zinc-100'
-            : 'hover:bg-zinc-200/70 text-zinc-500 hover:text-zinc-900',
+            ? 'hover:bg-lx-surface-hover text-lx-muted hover:text-lx-primary-soft'
+            : 'hover:bg-lx-surface-active/70 text-lx-muted hover:text-lx-primary',
           isCollapsed ? 'mx-auto' : ''
         ]"
       >
@@ -363,8 +363,8 @@ onBeforeUnmount(() => {
         :class="[
           'w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border text-xs sm:text-sm font-medium transition-all shadow-xs cursor-pointer',
           isDark
-            ? 'bg-zinc-900/90 border-white/[0.08] hover:bg-zinc-800 hover:border-white/[0.16] text-zinc-200 hover:text-white'
-            : 'bg-white border-zinc-200 hover:border-zinc-300 hover:bg-white text-zinc-800'
+            ? 'bg-lx-surface/90 border-lx-border-subtle hover:bg-lx-surface-elevated hover:border-lx-border-subtle text-lx-faint hover:text-lx-primary'
+            : 'bg-lx-surface border-lx-border hover:border-lx-border-strong hover:bg-lx-surface text-lx-primary-soft'
         ]"
         :title="t('chat.sidebar.newChat')"
       >
@@ -383,8 +383,8 @@ onBeforeUnmount(() => {
         :class="[
           'w-10 h-10 mx-auto flex items-center justify-center rounded-xl border transition-all shadow-xs cursor-pointer',
           isDark
-            ? 'bg-zinc-900/90 border-white/[0.08] hover:bg-zinc-800 hover:border-white/[0.16] text-zinc-200 hover:text-white'
-            : 'bg-white border-zinc-200 hover:border-zinc-300 text-zinc-800'
+            ? 'bg-lx-surface/90 border-lx-border-subtle hover:bg-lx-surface-elevated hover:border-lx-border-subtle text-lx-faint hover:text-lx-primary'
+            : 'bg-lx-surface border-lx-border hover:border-lx-border-strong text-lx-primary-soft'
         ]"
         :title="t('chat.sidebar.newSession')"
       >
@@ -404,8 +404,8 @@ onBeforeUnmount(() => {
           :class="[
             'p-1 rounded-md transition-colors cursor-pointer',
             isFilterOpen
-              ? 'text-blue-500'
-              : 'text-zinc-400 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-200/70 dark:hover:bg-white/[0.06]'
+              ? 'text-lx-accent'
+              : 'text-lx-faint hover:text-lx-secondary dark:hover:text-lx-primary-soft hover:bg-lx-surface-active/70 dark:hover:bg-lx-surface-hover'
           ]"
           :title="t('chat.sidebar.searchWorkspace')"
         >
@@ -417,7 +417,7 @@ onBeforeUnmount(() => {
         <!-- Sort / Switch Icon -->
         <button
           @click="isSortAsc = !isSortAsc"
-          class="p-1 rounded-md text-zinc-400 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-200/70 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+          class="p-1 rounded-md text-lx-faint hover:text-lx-secondary dark:hover:text-lx-primary-soft hover:bg-lx-surface-active/70 dark:hover:bg-lx-surface-hover transition-colors cursor-pointer"
           :title="isSortAsc ? t('chat.sidebar.sortDefault') : t('chat.sidebar.sortByName')"
         >
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -428,7 +428,7 @@ onBeforeUnmount(() => {
         <!-- Add Workspace Icon -->
         <button
           @click="emit('newWorkspace')"
-          class="p-1 rounded-md text-zinc-400 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-200/70 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+          class="p-1 rounded-md text-lx-faint hover:text-lx-secondary dark:hover:text-lx-primary-soft hover:bg-lx-surface-active/70 dark:hover:bg-lx-surface-hover transition-colors cursor-pointer"
           :title="t('chat.sidebar.newWorkspace')"
         >
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -445,7 +445,7 @@ onBeforeUnmount(() => {
           v-model="filterQuery"
           data-slot="sidebar-filter-input"
           :placeholder="t('chat.sidebar.searchWorkspacePlaceholder')"
-          class="w-full px-2.5 py-1 text-xs rounded-lg border outline-none bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 focus:border-blue-500 dark:focus:border-zinc-600 text-zinc-800 dark:text-zinc-200 placeholder:text-lx-faint"
+          class="w-full px-2.5 py-1 text-xs rounded-lg border outline-none bg-lx-surface border-lx-border focus:border-lx-accent text-lx-primary-soft placeholder:text-lx-faint"
           autoFocus
         />
       </div>
@@ -462,7 +462,7 @@ onBeforeUnmount(() => {
     <!-- Bottom Left Settings Bar (Image style) -->
     <div
       data-slot="sidebar-footer-bar"
-      :class="['p-3 border-t shrink-0', isDark ? 'border-white/[0.06]' : 'border-zinc-200/80']"
+      :class="['p-3 border-t shrink-0', isDark ? 'border-lx-border-subtle' : 'border-lx-border/80']"
     >
       <slot name="sidebarFooter" v-bind="footerSlotProps">
         <component :is="injectedFooter" v-if="injectedFooter" v-bind="footerSlotProps" />

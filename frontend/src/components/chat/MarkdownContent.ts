@@ -155,7 +155,7 @@ export default defineComponent({
         if (node.localName === 'img' && node.getAttribute('src')) {
           return [h(MessageImage, {
             key, src: node.getAttribute('src')!, alt: node.getAttribute('alt') || undefined,
-            title: node.getAttribute('title') || undefined, isDark: props.isDark, linked: !!node.closest('a'),
+            title: node.getAttribute('title') || undefined, linked: !!node.closest('a'),
           })];
         }
         const attributes = Object.fromEntries([...node.attributes].map(attr => [attr.name, attr.value]));

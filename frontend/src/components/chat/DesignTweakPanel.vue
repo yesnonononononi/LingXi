@@ -119,9 +119,9 @@ const emit = defineEmits<{
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  border-left: 1px solid var(--file-line, #e4e4e7);
-  background: var(--file-bg, #ffffff);
-  color: var(--file-text, #18181b);
+  border-left: 1px solid var(--file-line, var(--lx-border-subtle));
+  background: var(--file-bg, var(--lx-surface));
+  color: var(--file-text, var(--lx-text-primary));
   height: 100%;
   overflow: hidden;
 }
@@ -131,7 +131,7 @@ const emit = defineEmits<{
   align-items: center;
   justify-content: space-between;
   padding: 10px 12px;
-  border-bottom: 1px solid var(--file-line, #e4e4e7);
+  border-bottom: 1px solid var(--file-line, var(--lx-border-subtle));
 }
 
 .drawer-title {
@@ -142,7 +142,7 @@ const emit = defineEmits<{
 .drawer-close-btn {
   border: none;
   background: transparent;
-  color: var(--file-muted, #71717a);
+  color: var(--file-muted, var(--lx-text-muted));
   cursor: pointer;
   font-size: 13px;
   padding: 2px 6px;
@@ -167,17 +167,17 @@ const emit = defineEmits<{
 .section-title {
   font-size: 11px;
   font-weight: 700;
-  color: var(--file-muted, #71717a);
+  color: var(--file-muted, var(--lx-text-muted));
   text-transform: uppercase;
   letter-spacing: 0.03em;
 }
 
 .tweak-empty {
-  border: 1px dashed var(--file-line, #e4e4e7);
+  border: 1px dashed var(--file-line, var(--lx-border-subtle));
   border-radius: 8px;
   padding: 12px;
   font-size: 12px;
-  color: var(--file-muted, #71717a);
+  color: var(--file-muted, var(--lx-text-muted));
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -200,8 +200,8 @@ const emit = defineEmits<{
   gap: 4px;
   padding: 8px;
   border-radius: 8px;
-  border: 1px solid var(--file-line, #e4e4e7);
-  background: var(--file-tab, #fafafa);
+  border: 1px solid var(--file-line, var(--lx-border-subtle));
+  background: var(--file-tab, var(--lx-canvas-subtle));
 }
 
 .tweak-label-row {
@@ -219,7 +219,7 @@ const emit = defineEmits<{
 .tweak-val {
   font-family: ui-monospace, monospace;
   font-size: 10px;
-  color: var(--file-muted, #71717a);
+  color: var(--file-muted, var(--lx-text-muted));
 }
 
 .tweak-control {
@@ -239,7 +239,7 @@ const emit = defineEmits<{
 
 .tweak-range {
   width: 100%;
-  accent-color: var(--file-accent, #2563eb);
+  accent-color: var(--file-accent, var(--lx-accent));
 }
 
 .tweak-text-input {
@@ -248,8 +248,8 @@ const emit = defineEmits<{
   font-size: 11px;
   padding: 4px 6px;
   border-radius: 6px;
-  border: 1px solid var(--file-line, #e4e4e7);
-  background: var(--file-bg, #ffffff);
+  border: 1px solid var(--file-line, var(--lx-border-subtle));
+  background: var(--file-bg, var(--lx-surface));
   color: inherit;
 }
 
@@ -267,7 +267,7 @@ const emit = defineEmits<{
   flex-direction: column;
   gap: 4px;
   font-size: 11px;
-  color: var(--file-muted, #71717a);
+  color: var(--file-muted, var(--lx-text-muted));
 }
 
 .token-notes-input {
@@ -277,8 +277,8 @@ const emit = defineEmits<{
   line-height: 1.45;
   padding: 6px 8px;
   border-radius: 6px;
-  border: 1px solid var(--file-line, #e4e4e7);
-  background: var(--file-tab, #fafafa);
+  border: 1px solid var(--file-line, var(--lx-border-subtle));
+  background: var(--file-tab, var(--lx-canvas-subtle));
   color: inherit;
 }
 
@@ -286,16 +286,16 @@ const emit = defineEmits<{
   font-size: 11px;
   padding: 6px 10px;
   border-radius: 6px;
-  border: 1px solid var(--file-line, #e4e4e7);
-  background: var(--file-bg, #ffffff);
+  border: 1px solid var(--file-line, var(--lx-border-subtle));
+  background: var(--file-bg, var(--lx-surface));
   color: inherit;
   cursor: pointer;
 }
 
 .drawer-mini-btn.is-primary {
-  background: var(--file-accent, #2563eb);
-  border-color: var(--file-accent, #2563eb);
-  color: #ffffff;
+  background: var(--file-accent, var(--lx-accent));
+  border-color: var(--file-accent, var(--lx-accent));
+  color: var(--lx-text-on-accent);
   font-weight: 600;
 }
 </style>

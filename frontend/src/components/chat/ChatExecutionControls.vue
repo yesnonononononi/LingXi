@@ -23,7 +23,7 @@ const emit = defineEmits<{ (event: 'resume'): void;
         :aria-expanded="supplementOpen" class="cursor-pointer text-lx-muted hover:text-lx-primary disabled:opacity-50"
         @click="emit('update:supplementOpen', !supplementOpen)">{{ t('chat.controls.supplementLabel') }}</button>
       <button type="button" :disabled="!canResume" data-testid="resume-generation"
-        class="rounded-lg bg-blue-600 text-white px-3 py-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+        class="rounded-lg bg-lx-accent text-lx-on-accent px-3 py-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
         @click="emit('resume')">{{ resuming ? t('chat.controls.resuming') : supplementDraft.trim() ? t('chat.controls.supplementResume') : t('chat.controls.resume') }}</button>
       </div>
     </div>
@@ -35,10 +35,10 @@ const emit = defineEmits<{ (event: 'resume'): void;
       <textarea :value="supplementDraft" :disabled="resuming" rows="3" maxlength="20000"
         data-testid="resume-supplement-input" :aria-label="t('chat.controls.supplementLabel')"
         :placeholder="t('chat.controls.supplementPlaceholder')"
-        class="w-full resize-y rounded-xl border border-lx-border bg-lx-surface px-3 py-2 text-sm text-lx-primary outline-none focus:border-blue-500 disabled:opacity-60"
+        class="w-full resize-y rounded-xl border border-lx-border bg-lx-surface px-3 py-2 text-sm text-lx-primary outline-none focus:border-lx-accent disabled:opacity-60"
         @input="emit('update:supplementDraft', ($event.target as HTMLTextAreaElement).value)" />
       <p class="text-lx-muted" role="status">{{ status === 'SUSPENDED' ? t('chat.controls.supplementHint') : t('chat.controls.supplementStale') }}</p>
     </div>
-    <p v-if="error" role="alert" class="mt-1 text-red-500">{{ error }}</p>
+    <p v-if="error" role="alert" class="mt-1 text-lx-danger">{{ error }}</p>
   </div>
 </template>

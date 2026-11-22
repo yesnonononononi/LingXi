@@ -62,8 +62,8 @@ const modeWarn = (mode: AgentPermissionMode): boolean => isAccessModeMismatch(mo
 <template>
   <!-- 面板贴合徽标上沿（bottom-full），宽度按「短标签 + 一行效果说明」定：档位名不再带环境后缀长句 -->
   <div
-    class="bottom-full z-50 absolute left-0 w-[228px] p-1 rounded-[14px] border backdrop-blur-md [background:color-mix(in_srgb,var(--pb-menu)_95%,transparent)] [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
-    :class="isDark !== false ? 'border-white/[0.08] text-zinc-200' : 'border-zinc-200 text-zinc-800'"
+    class="bottom-full z-50 absolute left-0 w-[228px] p-1 rounded-[14px] border backdrop-blur-md bg-lx-surface/95 [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
+    :class="isDark !== false ? 'border-lx-border-subtle text-lx-faint' : 'border-lx-border text-lx-primary-soft'"
     role="menu"
   >
     <div class="flex items-center gap-1 px-2 pt-1 pb-1 select-none">
@@ -71,7 +71,7 @@ const modeWarn = (mode: AgentPermissionMode): boolean => isAccessModeMismatch(mo
       <!-- 档位只约束文件工具；终端与命令执行在非沙箱环境照样越界，这条长约束改成常驻悬停说明，别再撑三行 -->
       <span
         class="inline-grid shrink-0 place-items-center cursor-help"
-        :class="terminalCaveatVisible ? 'text-amber-500' : MUTED"
+        :class="terminalCaveatVisible ? 'text-lx-warning' : MUTED"
         :title="terminalCaveat"
         :aria-label="terminalCaveat"
         data-testid="chat-access-terminal-caveat"
@@ -84,16 +84,16 @@ const modeWarn = (mode: AgentPermissionMode): boolean => isAccessModeMismatch(mo
       v-for="mode in MODES"
       :key="mode"
       type="button"
-      class="flex items-start gap-2 w-full px-2 py-1 rounded-lg text-lx-fs-lg leading-[18px] text-left bg-transparent border-0 outline-none cursor-pointer transition-colors hover:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)]"
+      class="flex items-start gap-2 w-full px-2 py-1 rounded-lg text-lx-fs-lg leading-[18px] text-left bg-transparent border-0 outline-none cursor-pointer transition-colors hover:bg-lx-primary/8"
       :aria-checked="isSelected(mode)"
       role="menuitemradio"
       @click="emit('select', mode)"
     >
       <span class="flex-1 min-w-0">
-        <span class="block truncate [color:var(--pb-ink)]">{{ modeLabel(mode) }}</span>
+        <span class="block truncate text-lx-primary">{{ modeLabel(mode) }}</span>
         <span
           class="block text-lx-fs-xs leading-snug mt-0.5"
-          :class="modeWarn(mode) ? 'text-amber-500' : MUTED"
+          :class="modeWarn(mode) ? 'text-lx-warning' : MUTED"
         >{{ modeImpact(mode) }}</span>
       </span>
       <HugeiconsIcon
@@ -101,14 +101,14 @@ const modeWarn = (mode: AgentPermissionMode): boolean => isAccessModeMismatch(mo
         :icon="Tick02Icon as IconArray"
         :size="13"
         :stroke-width="2.5"
-        class="shrink-0 mt-0.5 [color:var(--pb-ink)]"
+        class="shrink-0 mt-0.5 text-lx-primary"
       />
     </button>
 
-    <div class="mt-1 pt-1 border-t border-black/5 dark:border-white/5">
+    <div class="mt-1 pt-1 border-t border-lx-border-subtle">
       <button
         type="button"
-        class="flex items-center w-full px-2 py-1 rounded-lg text-lx-fs-md leading-[18px] text-left bg-transparent border-0 outline-none cursor-pointer transition-colors [color:color-mix(in_srgb,var(--pb-ink)_70%,transparent)] hover:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)]"
+        class="flex items-center w-full px-2 py-1 rounded-lg text-lx-fs-md leading-[18px] text-left bg-transparent border-0 outline-none cursor-pointer transition-colors text-lx-primary/70 hover:bg-lx-primary/8"
         @click="emit('openSecurity')"
       >
         <span class="truncate">{{ t('chat.input.accessMenuSecurity') }}</span>

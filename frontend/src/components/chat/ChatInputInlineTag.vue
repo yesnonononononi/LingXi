@@ -18,7 +18,7 @@ const emit = defineEmits<{
 <template>
   <span
     :data-testid="testId"
-    class="inline-flex items-center max-w-[240px] truncate text-xs font-medium leading-[22px] text-blue-500 dark:text-blue-400 select-none cursor-pointer hover:opacity-80 shrink-0 transition whitespace-nowrap"
+    class="inline-flex items-center max-w-[240px] truncate text-xs font-medium leading-[22px] text-lx-accent dark:text-lx-accent select-none cursor-pointer hover:opacity-80 shrink-0 transition whitespace-nowrap"
     :title="title"
     @click.stop="emit('click')"
   >

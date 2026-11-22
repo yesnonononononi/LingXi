@@ -135,7 +135,7 @@ const handleReject = () => submit(false);
     v-if="!isDismissed"
     :class="docked
       ? 'w-full overflow-hidden'
-      : [CARD_SHELL_CLASS, 'overflow-hidden', isDark ? 'bg-zinc-950 border-white/10' : 'bg-white border-zinc-200/90']"
+      : [CARD_SHELL_CLASS, 'overflow-hidden', isDark ? 'bg-lx-canvas border-lx-border-subtle' : 'bg-lx-surface border-lx-border/90']"
   >
     <div :class="docked ? 'py-1 space-y-2.5' : CARD_BODY_CLASS">
       <!-- 1. 统一 header：状态点 + 类型标签；右侧折叠/关闭（关闭仅在已决态出现） -->
@@ -146,7 +146,7 @@ const handleReject = () => submit(false);
             v-if="isResolved"
             type="button"
             @click="isCollapsed = !isCollapsed"
-            class="p-1 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 rounded transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/50"
+            class="p-1 text-lx-muted hover:text-lx-faint dark:hover:text-lx-secondary rounded transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lx-border/50"
                         :title="isCollapsed ? t('common.expand') : t('common.collapse')"
                         :aria-label="isCollapsed ? t('chat.approval.expandCard') : t('chat.approval.collapseCard')"
           >
@@ -159,7 +159,7 @@ const handleReject = () => submit(false);
             v-if="isResolved"
             type="button"
             @click="isDismissed = true"
-            class="p-1 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 rounded transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/50"
+            class="p-1 text-lx-muted hover:text-lx-faint dark:hover:text-lx-secondary rounded transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lx-border/50"
                         :title="t('common.close')"
             :aria-label="t('chat.approval.closeCard')"
           >
@@ -179,7 +179,7 @@ const handleReject = () => submit(false);
               v-if="primaryText"
               :class="[
                 'rounded-xl border relative group overflow-hidden',
-                isDark ? 'bg-zinc-900/70 border-white/10' : 'bg-zinc-50/90 border-zinc-200/80'
+                isDark ? 'bg-lx-surface/70 border-lx-border-subtle' : 'bg-lx-canvas-subtle/90 border-lx-border/80'
               ]"
             >
               <!-- 复制按钮 (右上角悬浮)；意图/目录行右侧预留安全区，避免遮挡 -->
@@ -189,20 +189,20 @@ const handleReject = () => submit(false);
                   @click="copyText"
                   :aria-label="copyActionLabel"
                   :class="[
-                    'text-lx-fs-sm px-2 py-0.5 rounded-md transition flex items-center gap-1 cursor-pointer select-none border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/50',
+                    'text-lx-fs-sm px-2 py-0.5 rounded-md transition flex items-center gap-1 cursor-pointer select-none border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lx-border/50',
                     isDark
-                      ? 'bg-zinc-800/80 hover:bg-zinc-700 text-zinc-400 hover:text-zinc-200 border-zinc-700/60'
-                      : 'bg-white hover:bg-zinc-50 text-zinc-500 hover:text-zinc-800 border-zinc-200 shadow-2xs'
+                      ? 'bg-lx-surface-elevated/80 hover:bg-lx-surface-active text-lx-muted hover:text-lx-secondary border-lx-border-strong/60'
+                      : 'bg-lx-surface hover:bg-lx-canvas-subtle text-lx-muted hover:text-lx-primary-soft border-lx-border shadow-2xs'
                   ]"
                 >
                   <template v-if="copied">
-                    <svg class="w-3 h-3 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <svg class="w-3 h-3 text-lx-success" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
                     </svg>
-                    <span class="text-emerald-600 dark:text-emerald-400 font-medium">{{ t('common.copied') }}</span>
+                    <span class="text-lx-success dark:text-lx-success font-medium">{{ t('common.copied') }}</span>
                   </template>
                   <template v-else>
-                    <svg class="w-3 h-3 text-zinc-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <svg class="w-3 h-3 text-lx-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
                     </svg>
                     <span>{{ t('common.copy') }}</span>
@@ -213,14 +213,14 @@ const handleReject = () => submit(false);
               <div v-if="targetIntention" class="px-3 pt-2 pr-16 text-xs break-all text-lx-tertiary">
                                 <span class="font-medium">{{ t('chat.approval.intention') }}</span>{{ targetIntention }}
               </div>
-              <div v-if="targetWorkDir" class="px-3 pt-2 pr-16 text-xs text-zinc-500 break-all">{{ t('chat.approval.workDir') }}{{ targetWorkDir }}</div>
+              <div v-if="targetWorkDir" class="px-3 pt-2 pr-16 text-xs text-lx-faint break-all">{{ t('chat.approval.workDir') }}{{ targetWorkDir }}</div>
               <!-- 正文：命令审批带 $ 提示符，文件改动审批用落笔图标，不假装自己是命令 -->
               <div class="p-3 pr-16 font-mono text-lx-fs-md leading-relaxed break-all select-text flex items-start gap-2">
-                <span v-if="!isFileWrite" class="text-zinc-400 dark:text-zinc-500 font-semibold select-none">$</span>
-                <svg v-else class="w-3.5 h-3.5 mt-1 shrink-0 text-zinc-400 dark:text-zinc-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <span v-if="!isFileWrite" class="text-lx-muted dark:text-lx-faint font-semibold select-none">$</span>
+                <svg v-else class="w-3.5 h-3.5 mt-1 shrink-0 text-lx-muted dark:text-lx-faint" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                 </svg>
-                <span :class="isDark ? 'text-zinc-200' : 'text-zinc-800'">{{ primaryText }}</span>
+                <span :class="isDark ? 'text-lx-secondary' : 'text-lx-faint'">{{ primaryText }}</span>
               </div>
             </div>
 
@@ -247,7 +247,7 @@ const handleReject = () => submit(false);
             </div>
 
             <!-- 3. 底部操作栏 (未决断时展示) -->
-            <div v-if="!isResolved" class="pt-2 flex items-center justify-end gap-2.5 select-none border-t border-zinc-100 dark:border-zinc-800/80">
+            <div v-if="!isResolved" class="pt-2 flex items-center justify-end gap-2.5 select-none border-t border-lx-border-faint dark:border-lx-border-strong/80">
               <CardActionButton
                 tone="danger"
                 variant="outline"

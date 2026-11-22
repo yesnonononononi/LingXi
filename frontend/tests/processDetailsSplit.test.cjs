@@ -87,7 +87,7 @@ test('钩子契约：thinking-content / markdown / 工具行细节类名与文�
     + 'overflow-y-auto scrollbar-thin select-text';
   assert.ok(String(thinkingBox.props.class).startsWith(baseThinkingClass),
     '思考框基础 class 逐字保留：' + String(thinkingBox.props.class));
-  assert.ok(String(thinkingBox.props.class).endsWith('border-zinc-700'), '暗色主题边框类仍由独立绑定给出');
+  assert.ok(String(thinkingBox.props.class).endsWith('border-lx-border-strong'), '暗色主题边框类仍由独立绑定给出');
   assert.match(text(root), /拆分前的内容/, '思考正文仍渲染');
   assert.match(text(root), /a\.md/, '工具行目标仍渲染');
 });
@@ -157,7 +157,7 @@ test('未命中类型穿过真实注册表：空串 / 未知 / 缺 type 都落�
   assert.deepEqual(rows.map(row => row.props['data-item-type']), ['', 'mystery_block', undefined],
     '兜底行回显原始 type，便于 dev 排查');
   for (const row of rows) {
-    assert.equal(row.props.class, 'text-xs text-zinc-400 font-mono', '兜底行沿用既有单行灰字样式');
+    assert.equal(row.props.class, 'text-xs text-lx-muted font-mono', '兜底行沿用既有单行灰字样式');
     assert.doesNotMatch(String(row.props.class), /\b(w-full|flex-1|min-w-\S+)\b/, '兜底行不得撑宽');
     assert.match(text(row), /\(暂无输出\)/, '不得出现未翻译的 key 字面量');
   }

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import {computed} from 'vue';
-import {useTheme} from '../../composables/useTheme';
 
 /**
  * 设置页列表卡片外壳：外框 + 头部插槽 + 内容插槽 + 操作条插槽。
@@ -16,28 +15,21 @@ import {useTheme} from '../../composables/useTheme';
  *   别把按钮塞回标题行 —— 那正是窄容器里徽标与按钮互相挤压变形的来源。
  *
  * 不猜业务样式：外框配色只有「普通 / 高亮（选中）」两档，其余由调用方给内容。
+ * 明暗差异一律交给 `dark:` 变体 + 主题令牌，**不再收 `isDark` prop**：
+ * 卡片壳没有主题判断要做，多一个布尔就多一条各调用点自己传错的机会。
  */
 const props = withDefaults(
   defineProps<{
-    /** 是否跟随父级传下来的暗色标记（缺省时读全局主题） */
-    isDark?: boolean;
     /** 高亮态：用于多选列表里的「已勾选」卡片 */
     highlight?: boolean;
   }>(),
   {highlight: false}
 );
 
-const {isDark: themeIsDark} = useTheme();
-const isDark = computed(() => props.isDark ?? themeIsDark.value);
-
 const surfaceClass = computed(() =>
   props.highlight
-    ? isDark.value
-      ? 'bg-sky-500/[0.08] border-sky-500/50 shadow-[0_0_20px_rgba(56,189,248,0.18)]'
-      : 'bg-blue-50/60 border-blue-400 shadow-sm'
-    : isDark.value
-      ? 'bg-black/90 border-white/15 hover:border-white/30 shadow-[0_0_20px_rgba(0,0,0,0.8)]'
-      : 'bg-zinc-50/70 border-zinc-200 hover:border-zinc-300'
+    ? 'bg-lx-accent-soft/60 border-lx-accent shadow-lx-1 dark:bg-lx-info/[0.08] dark:border-lx-info/50 dark:shadow-lx-glow-accent'
+    : 'bg-lx-canvas-subtle/70 border-lx-border hover:border-lx-border-strong shadow-none dark:bg-lx-surface-hover dark:border-lx-border-subtle dark:hover:border-lx-border-subtle dark:shadow-lx-2'
 );
 </script>
 
@@ -48,8 +40,7 @@ const surfaceClass = computed(() =>
     <div
       v-if="$slots.actions"
       data-lx-card-actions
-      class="mt-3 flex flex-wrap items-center justify-end gap-1 border-t pt-2.5"
-      :class="isDark ? 'border-white/10' : 'border-zinc-200'"
+      class="mt-3 flex flex-wrap items-center justify-end gap-1 border-t pt-2.5 border-lx-border dark:border-lx-border-subtle"
     >
       <slot name="actions" />
     </div>

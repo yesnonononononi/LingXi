@@ -101,10 +101,13 @@ void main() {
 const props = withDefaults(defineProps<SpecularButtonProps>(), {
   size: 'md',
   radius: 14,
-  tint: '#ffffff',
+  tint: 'var(--lx-text-primary)',
   tintOpacity: 0.03,
   blur: 0,
-  textColor: '#f5f5f5',
+  textColor: 'var(--lx-text-primary)',
+  // 这两个值直接喂给 WebGL 的 `THREE.Color.set()`，只接受真实色值（var(--lx-*) 在这里
+  // 解析不出来），所以只能留字面量：它们是材质默认参数，不是主题色。要跟着主题走就在
+  // 调用处按当前主题传实色（tint / textColor 那类走 CSS 变量的属性不受此限）。
   lineColor: '#ffffff',
   baseColor: '#525252',
   intensity: 1,
@@ -273,8 +276,8 @@ onMounted(() => {
     :type="type"
     :disabled="disabled"
     :class="[
-      'relative m-0 inline-flex cursor-pointer items-center justify-center border border-zinc-200 dark:border-white/20 bg-white/[0.05] hover:bg-white/[0.1] dark:bg-white/[0.06] dark:hover:bg-white/[0.12] font-medium leading-none tracking-[0.01em] outline-none transition-all duration-150 active:scale-[0.97] disabled:cursor-default disabled:opacity-55 disabled:active:scale-100 [color:var(--sb-text-color)] [border-radius:var(--sb-radius)] [background:color-mix(in_srgb,var(--sb-tint)_calc(var(--sb-tint-opacity)*100%),transparent)] [backdrop-filter:blur(var(--sb-blur))] focus-visible:outline-2 focus-visible:outline-offset-[3px]',
-      props.noShadow ? '' : 'shadow-xs dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_2px_8px_rgba(0,0,0,0.5)]',
+      'relative m-0 inline-flex cursor-pointer items-center justify-center border border-lx-border dark:border-lx-border-subtle bg-lx-surface-hover hover:bg-lx-surface-hover dark:hover:bg-lx-surface-hover font-medium leading-none tracking-[0.01em] outline-none transition-all duration-150 active:scale-[0.97] disabled:cursor-default disabled:opacity-55 disabled:active:scale-100 [color:var(--sb-text-color)] [border-radius:var(--sb-radius)] [background:color-mix(in_srgb,var(--sb-tint)_calc(var(--sb-tint-opacity)*100%),transparent)] [backdrop-filter:blur(var(--sb-blur))] focus-visible:outline-2 focus-visible:outline-offset-[3px]',
+      props.noShadow ? '' : 'shadow-xs dark:shadow-[inset_0_1px_0_color-mix(in_srgb,var(--lx-text-primary)_12%,transparent),var(--lx-shadow-2)]',
       sizeClass,
       props.className
     ]"

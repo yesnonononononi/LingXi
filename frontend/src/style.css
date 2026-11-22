@@ -1,4 +1,4 @@
-@import "tailwindcss";
+﻿@import "tailwindcss";
 @import "./theme/tokens.css";
 @import "./styles/markdown.css";
 @import "./styles/stream-animation.css";
@@ -26,6 +26,8 @@
   --color-lx-overlay:          var(--lx-overlay);
   --color-lx-user-bubble-bg:   var(--lx-user-bubble-bg);
   --color-lx-user-bubble-ink:  var(--lx-user-bubble-ink);
+  --color-lx-delegate-surface: var(--lx-delegate-surface);
+  --color-lx-delegate-ink:     var(--lx-delegate-ink);
   --color-lx-surface-sidebar:  var(--lx-surface-sidebar);
   --color-lx-field-bg:         var(--lx-field-bg);
   --color-lx-field-placeholder: var(--lx-field-placeholder);
@@ -42,6 +44,10 @@
 
   --color-lx-border-subtle:    var(--lx-border-subtle);
   --color-lx-border-faint:     var(--lx-border-faint);
+  --color-lx-panel-surface:    var(--lx-panel-surface);
+  --color-lx-panel-surface-strong: var(--lx-panel-surface-strong);
+  --color-lx-panel-border:     var(--lx-panel-border);
+  --color-lx-panel-hover:      var(--lx-panel-hover);
   --color-lx-border:           var(--lx-border-default);
   --color-lx-border-strong:    var(--lx-border-strong);
   --color-lx-border-focus:     var(--lx-border-focus);
@@ -53,20 +59,32 @@
   --color-lx-accent-spark:     var(--lx-accent-spark);
 
   --color-lx-info:             var(--lx-info);
+  --color-lx-info-hover:       var(--lx-info-hover);
   --color-lx-info-soft:        var(--lx-info-soft);
   --color-lx-success:          var(--lx-success);
+  --color-lx-success-hover:    var(--lx-success-hover);
   --color-lx-success-soft:     var(--lx-success-soft);
   --color-lx-warning:          var(--lx-warning);
+  --color-lx-warning-hover:    var(--lx-warning-hover);
   --color-lx-warning-soft:     var(--lx-warning-soft);
   --color-lx-danger:           var(--lx-danger);
+  --color-lx-danger-hover:     var(--lx-danger-hover);
   --color-lx-danger-soft:      var(--lx-danger-soft);
   --color-lx-danger-border:    var(--lx-danger-border);
 
   --color-lx-code-bg:          var(--lx-code-bg);
   --color-lx-code-text:        var(--lx-code-text);
+  --color-lx-code-block-bg:    var(--lx-code-block-bg);
+  --color-lx-code-block-border: var(--lx-code-block-border);
+  --color-lx-code-toolbar-bg:  var(--lx-code-toolbar-bg);
+  --color-lx-code-toolbar-ink: var(--lx-code-toolbar-ink);
+  --color-lx-code-toolbar-hover-bg: var(--lx-code-toolbar-hover-bg);
+  --color-lx-code-lang-ink:    var(--lx-code-lang-ink);
   --color-lx-inline-code-bg:   var(--lx-inline-code-bg);
   --color-lx-diff-add-bg:      var(--lx-diff-add-bg);
   --color-lx-diff-del-bg:      var(--lx-diff-del-bg);
+  --color-lx-diff-add-ink:     var(--lx-diff-add-ink);
+  --color-lx-diff-del-ink:     var(--lx-diff-del-ink);
 
   --color-lx-heat-empty:       var(--lx-heat-empty);
   --color-lx-heat-low:         var(--lx-heat-low);
@@ -136,40 +154,34 @@
 /* Vue Bits 纯黑风格亮/暗模式 CSS 变量与主题拓展 */
 :root {
   color-scheme: dark;
-  /* 以下 7 个变量为历史遗留：全仓已无任何引用（已核实），保留仅为避免外部样式表引用时无声失效，
-     迁移到 --lx-* 的计划见 .lingxi/plan/plugin-frontend-milestones.md（不在此批次清理，避免混入行为变更） */
-  --bg-main-dark: #000000;
-  --bg-sidebar-dark: #000000;
-  --bg-card-dark: #080808;
-  --border-dark: rgba(255, 255, 255, 0.08);
-  --accent-blue: #38bdf8;
-  --accent-blue-hover: #0284c7;
-  --text-muted-dark: #a1a1aa;
+  /* 历史遗留变量：保留名字给外部样式表兼容，取值一律转发到令牌（换肤只需改令牌）。 */
+  --bg-main-dark: var(--lx-canvas);
+  --bg-sidebar-dark: var(--lx-canvas);
+  --bg-card-dark: var(--lx-surface);
+  --border-dark: var(--lx-border-subtle);
+  --accent-blue: var(--lx-info);
+  --accent-blue-hover: var(--lx-info-hover);
+  --text-muted-dark: var(--lx-text-faint);
 }
 
 
 html.dark, body.dark {
   color-scheme: dark;
   background-color: var(--lx-canvas);
-  color: #f4f4f5;
+  color: var(--lx-text-primary-soft);
 }
 
 html.light, body.light {
   color-scheme: light;
   background-color: var(--lx-canvas);
-  color: #111827;
+  color: var(--lx-text-primary);
 }
 
-/* 现代化跨浏览器透明细滚动条规范 (Chromium 121+ / Firefox / Safari 均原生支持) */
+/* 现代化跨浏览器透明细滚动条规范 (Chromium 121+ / Firefox / Safari 均原生支持)
+   滑块配色走 --lx-scrollbar-thumb / -hover：明暗各一套取值，这里不再按 .dark 写两遍。 */
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(161, 161, 170, 0.25) transparent;
-}
-
-html.dark *,
-body.dark *,
-.dark * {
-  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+  scrollbar-color: var(--lx-scrollbar-thumb) transparent;
 }
 
 /* 隐藏默认滚动条底色但保留微光滑块 */
@@ -182,23 +194,11 @@ body.dark *,
   background-color: transparent !important;
 }
 ::-webkit-scrollbar-thumb {
-  background-color: rgba(161, 161, 170, 0.25) !important;
+  background-color: var(--lx-scrollbar-thumb) !important;
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(161, 161, 170, 0.45) !important;
-}
-
-html.dark ::-webkit-scrollbar-thumb,
-body.dark ::-webkit-scrollbar-thumb,
-.dark ::-webkit-scrollbar-thumb {
-  background-color: rgba(255, 255, 255, 0.16) !important;
-}
-
-html.dark ::-webkit-scrollbar-thumb:hover,
-body.dark ::-webkit-scrollbar-thumb:hover,
-.dark ::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(255, 255, 255, 0.32) !important;
+  background-color: var(--lx-scrollbar-thumb-hover) !important;
 }
 
 ::-webkit-scrollbar-corner {
@@ -209,42 +209,44 @@ body.dark ::-webkit-scrollbar-thumb:hover,
 /* 细滚动条工具类（对齐各组件中显式声明的 scrollbar-thin，彻底杜绝浅色轨道） */
 .scrollbar-thin {
   scrollbar-width: thin;
-  scrollbar-color: rgba(161, 161, 170, 0.25) transparent;
-}
-
-.dark .scrollbar-thin,
-html.dark .scrollbar-thin {
-  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+  scrollbar-color: var(--lx-scrollbar-thumb) transparent;
 }
 
 /* ================= 极客发光字体 (Glow Text) 规范 ================= */
+/* 发光色统一由 --lx-text-primary 提亮（暗色即白、亮色即深），换肤后光晕跟着主题走。 */
 /* 1. 柔和冷银微光 (用于普通文本、正文、思维链叙述，清晰不发虚) */
 .text-glow-subtle {
-  text-shadow: 0 0 8px rgba(255, 255, 255, 0.35), 0 0 16px rgba(255, 255, 255, 0.15);
+  text-shadow: 0 0 8px color-mix(in srgb, var(--lx-text-primary) 35%, transparent),
+    0 0 16px color-mix(in srgb, var(--lx-text-primary) 15%, transparent);
 }
 
 /* 2. 亮白微光 (用于标题、重要高亮) */
 .text-glow-white {
-  text-shadow: 0 0 8px rgba(255, 255, 255, 0.65), 0 0 20px rgba(255, 255, 255, 0.3);
+  text-shadow: 0 0 8px color-mix(in srgb, var(--lx-text-primary) 65%, transparent),
+    0 0 20px color-mix(in srgb, var(--lx-text-primary) 30%, transparent);
 }
 
 /* 3. 科技青蓝发光 (用于"思考中..."、步骤状态，灵动醒目) */
 .text-glow-cyan {
-  text-shadow: 0 0 8px rgba(56, 189, 248, 0.7), 0 0 18px rgba(56, 189, 248, 0.35);
+  text-shadow: 0 0 8px color-mix(in srgb, var(--lx-info) 70%, transparent),
+    0 0 18px color-mix(in srgb, var(--lx-info) 35%, transparent);
 }
 
 /* 4. 冰蓝轻光 (用于 Thought for 标题) */
 .text-glow-blue {
-  text-shadow: 0 0 6px rgba(96, 165, 250, 0.65), 0 0 14px rgba(96, 165, 250, 0.3);
+  text-shadow: 0 0 6px color-mix(in srgb, var(--lx-accent) 65%, transparent),
+    0 0 14px color-mix(in srgb, var(--lx-accent) 30%, transparent);
 }
 
 /* 5. 呼吸脉冲光晕 (纯净亮白发光，用于流式思考进行态) */
 @keyframes glow-pulse {
   0%, 100% {
-    text-shadow: 0 0 6px rgba(255, 255, 255, 0.45), 0 0 14px rgba(255, 255, 255, 0.2);
+    text-shadow: 0 0 6px color-mix(in srgb, var(--lx-text-primary) 45%, transparent),
+      0 0 14px color-mix(in srgb, var(--lx-text-primary) 20%, transparent);
   }
   50% {
-    text-shadow: 0 0 12px rgba(255, 255, 255, 0.95), 0 0 24px rgba(255, 255, 255, 0.55);
+    text-shadow: 0 0 12px color-mix(in srgb, var(--lx-text-primary) 95%, transparent),
+      0 0 24px color-mix(in srgb, var(--lx-text-primary) 55%, transparent);
   }
 }
 
@@ -252,22 +254,12 @@ html.dark .scrollbar-thin {
   animation: glow-pulse 2s infinite ease-in-out;
 }
 
-/* DeepThink 深度思考面板斜纹背景背景图 */
+/* DeepThink 深度思考面板斜纹背景背景图（提亮色取 text-primary，明暗各自成立） */
 .deepthink-striped-bg {
   background-image: repeating-linear-gradient(
     -45deg,
-    rgba(255, 255, 255, 0.015),
-    rgba(255, 255, 255, 0.015) 10px,
-    transparent 10px,
-    transparent 20px
-  );
-}
-
-.light .deepthink-striped-bg {
-  background-image: repeating-linear-gradient(
-    -45deg,
-    rgba(0, 0, 0, 0.02),
-    rgba(0, 0, 0, 0.02) 10px,
+    color-mix(in srgb, var(--lx-text-primary) 1.5%, transparent),
+    color-mix(in srgb, var(--lx-text-primary) 1.5%, transparent) 10px,
     transparent 10px,
     transparent 20px
   );
@@ -282,20 +274,16 @@ html.dark .scrollbar-thin {
 .typing-cursor::after {
   content: '▌';
   display: inline-block;
-  color: #4d6bfe;
+  color: var(--lx-accent);
   margin-left: 2px;
   animation: blink 0.9s ease-in-out infinite;
 }
 
-.dark .typing-cursor::after {
-  color: #60a5fa;
-}
-
 /* 极简流光边框动画 (用于 DeepThink / Logo 高亮) */
 @keyframes flow-border {
-  0% { border-color: rgba(77, 107, 254, 0.4); }
-  50% { border-color: rgba(147, 51, 234, 0.5); }
-  100% { border-color: rgba(77, 107, 254, 0.4); }
+  0% { border-color: color-mix(in srgb, var(--lx-accent) 40%, transparent); }
+  50% { border-color: color-mix(in srgb, var(--lx-info) 50%, transparent); }
+  100% { border-color: color-mix(in srgb, var(--lx-accent) 40%, transparent); }
 }
 
 .animate-flow-border {
@@ -342,8 +330,8 @@ html.dark .scrollbar-thin {
 .auth-spinner {
   width: 1rem;
   height: 1rem;
-  border: 2px solid rgba(255, 255, 255, 0.35);
-  border-top-color: #ffffff;
+  border: 2px solid color-mix(in srgb, var(--lx-text-on-accent) 35%, transparent);
+  border-top-color: var(--lx-text-on-accent);
   border-radius: 9999px;
   animation: auth-spin 0.7s linear infinite;
 }
@@ -356,10 +344,10 @@ html.dark .scrollbar-thin {
 .auth-beam-border {
   background: linear-gradient(
     110deg,
-    rgba(77, 107, 254, 0.55),
-    rgba(139, 92, 246, 0.65),
-    rgba(56, 189, 248, 0.55),
-    rgba(77, 107, 254, 0.55)
+    color-mix(in srgb, var(--lx-accent) 55%, transparent),
+    color-mix(in srgb, var(--lx-info) 65%, transparent),
+    color-mix(in srgb, var(--lx-info) 55%, transparent),
+    color-mix(in srgb, var(--lx-accent) 55%, transparent)
   );
   background-size: 200% 100%;
   animation: auth-beam 6s linear infinite;
@@ -388,7 +376,7 @@ html.dark .scrollbar-thin {
 input:-webkit-autofill,
 input:-webkit-autofill:hover,
 input:-webkit-autofill:focus {
-  -webkit-text-fill-color: #e5e7eb;
+  -webkit-text-fill-color: var(--lx-text-secondary);
   transition: background-color 9999s ease-in-out 0s;
 }
 
@@ -396,8 +384,8 @@ input:-webkit-autofill:focus {
 html.light input:-webkit-autofill,
 html.light input:-webkit-autofill:hover,
 html.light input:-webkit-autofill:focus {
-  -webkit-text-fill-color: #1f2937;
-  box-shadow: 0 0 0 1000px #ffffff inset;
+  -webkit-text-fill-color: var(--lx-text-primary);
+  box-shadow: 0 0 0 1000px var(--lx-surface) inset;
 }
 
 /* 主题切换平滑过渡：底色/描边/文字/阴影渐变，避免生硬跳变 */

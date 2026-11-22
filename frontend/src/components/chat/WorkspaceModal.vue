@@ -25,8 +25,8 @@ const panelClass = computed(() =>
   [
     'w-full max-w-md rounded-2xl border p-6 transition-all shadow-2xl',
     isDark.value
-      ? 'bg-black/95 border-white/20 text-zinc-100 shadow-[0_12px_48px_rgba(0,0,0,0.95)] backdrop-blur-2xl'
-      : 'bg-white border-zinc-200 text-zinc-800',
+      ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-faint shadow-lx-3 backdrop-blur-2xl'
+      : 'bg-lx-surface border-lx-border text-lx-primary-soft',
   ].join(' ')
 );
 
@@ -115,29 +115,29 @@ const handleSave = () => {
 <template>
   <LxModal
     :open="isOpen"
-    overlay-class="z-50 bg-black/60 backdrop-blur-md animate-in fade-in duration-150"
+    overlay-class="z-50 bg-lx-surface-hover backdrop-blur-md animate-in fade-in duration-150"
     :panel-class="panelClass"
     :aria-label="t('chat.workspace.title')"
     :close-on-esc="false"
     @close="emit('close')"
   >
     <!-- 头部：标题与关闭按钮 -->
-    <div class="flex items-center justify-between pb-3 border-b" :class="isDark ? 'border-white/10' : 'border-zinc-200/80'">
+    <div class="flex items-center justify-between pb-3 border-b" :class="isDark ? 'border-lx-border-subtle' : 'border-lx-border/80'">
       <h3 class="text-base font-semibold flex items-center gap-2.5">
         <svg
           class="w-5 h-5 transition-transform"
-          :class="isDark ? 'text-white drop-shadow-[0_0_8px_rgba(255,255,255,0.6)]' : 'text-zinc-700'"
+          :class="isDark ? 'text-lx-primary drop-shadow-[0_0_8px_color-mix(in_srgb,var(--lx-text-primary)_60%,transparent)]' : 'text-lx-secondary'"
           fill="none"
           stroke="currentColor"
           viewBox="0 0 24 24"
         >
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
         </svg>
-        <span :class="isDark ? 'text-white text-glow-white tracking-wide' : 'text-zinc-900'">{{ t('chat.workspace.title') }}</span>
+        <span :class="isDark ? 'text-lx-primary text-glow-white tracking-wide' : 'text-lx-primary'">{{ t('chat.workspace.title') }}</span>
       </h3>
       <button
         @click="emit('close')"
-        class="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+        class="p-1 rounded-lg text-lx-faint hover:text-lx-primary hover:bg-lx-surface-hover transition-colors cursor-pointer"
       >
         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -147,7 +147,7 @@ const handleSave = () => {
 
     <!-- 内容区 -->
     <div class="mt-4 space-y-4 text-sm">
-      <div v-if="errorMsg" class="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs">
+      <div v-if="errorMsg" class="p-2.5 rounded-xl bg-lx-danger/10 border border-lx-danger/30 text-lx-danger text-xs">
         {{ errorMsg }}
       </div>
 
@@ -160,14 +160,14 @@ const handleSave = () => {
           @drop="handleDrop"
           class="w-full flex flex-col items-center justify-center p-7 rounded-2xl border border-dashed transition-all duration-200 group cursor-pointer"
           :class="isDark
-            ? 'bg-zinc-950/60 border-white/20 hover:border-white/50 hover:bg-white/[0.04] hover:shadow-[0_0_24px_rgba(255,255,255,0.08)]'
-            : 'bg-zinc-50 border-zinc-300 hover:border-zinc-400 hover:bg-zinc-100'"
+            ? 'bg-lx-canvas/60 border-lx-border-subtle hover:border-lx-border-subtle hover:bg-lx-surface-hover hover:shadow-[0_0_24px_color-mix(in_srgb,var(--lx-text-primary)_8%,transparent)]'
+            : 'bg-lx-canvas-subtle border-lx-border-strong hover:border-lx-border hover:bg-lx-surface-sunken'"
         >
           <div
             class="w-13 h-13 rounded-2xl flex items-center justify-center mb-3 transition-transform group-hover:scale-105"
             :class="isDark
-              ? 'bg-white/10 text-white border border-white/20 shadow-[0_0_16px_rgba(255,255,255,0.2)]'
-              : 'bg-zinc-200 text-zinc-800 border border-zinc-300'"
+              ? 'bg-lx-surface-hover text-lx-primary border border-lx-border-subtle shadow-[0_0_16px_color-mix(in_srgb,var(--lx-text-primary)_20%,transparent)]'
+              : 'bg-lx-surface-active text-lx-faint border border-lx-border-strong'"
           >
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
@@ -175,11 +175,11 @@ const handleSave = () => {
           </div>
           <span
             class="text-sm font-medium transition"
-            :class="isDark ? 'text-white text-glow-white' : 'text-zinc-900'"
+            :class="isDark ? 'text-lx-primary text-glow-white' : 'text-lx-primary'"
           >
             {{ t('chat.workspace.clickSelect') }}
           </span>
-          <span class="mt-1 text-xs text-zinc-400">
+          <span class="mt-1 text-xs text-lx-muted">
             {{ t('chat.workspace.autoDetect') }}
           </span>
         </button>
@@ -189,24 +189,24 @@ const handleSave = () => {
       <div v-else>
         <div
           class="p-4 rounded-2xl border transition-all"
-          :class="isDark ? 'bg-zinc-950/80 border-white/20 shadow-[0_0_20px_rgba(255,255,255,0.05)]' : 'bg-zinc-50 border-zinc-200'"
+          :class="isDark ? 'bg-lx-canvas/80 border-lx-border-subtle shadow-[0_0_20px_color-mix(in_srgb,var(--lx-text-primary)_5%,transparent)]' : 'bg-lx-canvas-subtle border-lx-border'"
         >
           <div class="flex items-center justify-between gap-3">
             <div class="flex items-center gap-3 overflow-hidden min-w-0">
               <div
                 class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border"
-                :class="isDark ? 'bg-white/10 border-white/20 text-white shadow-[0_0_12px_rgba(255,255,255,0.2)]' : 'bg-zinc-200 border-zinc-300 text-zinc-800'"
+                :class="isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-primary shadow-[0_0_12px_color-mix(in_srgb,var(--lx-text-primary)_20%,transparent)]' : 'bg-lx-surface-active border-lx-border-strong text-lx-primary-soft'"
               >
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
                 </svg>
               </div>
               <div class="truncate min-w-0">
-                <div class="text-lx-fs-sm text-zinc-400">{{ t('chat.workspace.detectedName') }}</div>
-                <div class="font-semibold text-sm truncate mt-0.5" :class="isDark ? 'text-white text-glow-white' : 'text-zinc-900'">
+                <div class="text-lx-fs-sm text-lx-muted">{{ t('chat.workspace.detectedName') }}</div>
+                <div class="font-semibold text-sm truncate mt-0.5" :class="isDark ? 'text-lx-primary text-glow-white' : 'text-lx-primary'">
                   {{ detectedProjectName }}
                 </div>
-                <div class="text-lx-fs-sm truncate font-mono text-zinc-400 mt-0.5" :title="pathInput">
+                <div class="text-lx-fs-sm truncate font-mono text-lx-muted mt-0.5" :title="pathInput">
                   {{ pathInput }}
                 </div>
               </div>
@@ -215,7 +215,7 @@ const handleSave = () => {
               type="button"
               @click="pickFolder"
               class="px-2.5 py-1.5 text-xs rounded-xl border shrink-0 transition cursor-pointer"
-              :class="isDark ? 'border-white/20 text-zinc-300 hover:text-white hover:bg-white/10' : 'border-zinc-300 text-zinc-700 hover:bg-zinc-100'"
+              :class="isDark ? 'border-lx-border-subtle text-lx-faint hover:text-lx-primary hover:bg-lx-surface-hover' : 'border-lx-border-strong text-lx-secondary hover:bg-lx-surface-sunken'"
             >
               {{ t('chat.workspace.change') }}
             </button>
@@ -228,7 +228,7 @@ const handleSave = () => {
         <button
           type="button"
           @click="showManualInput = !showManualInput"
-          class="text-xs text-zinc-400 hover:text-zinc-200 inline-flex items-center gap-1 transition cursor-pointer"
+          class="text-xs text-lx-muted hover:text-lx-secondary inline-flex items-center gap-1 transition cursor-pointer"
         >
           <span>{{ showManualInput ? t('chat.workspace.collapsePath') : t('chat.workspace.adjustPath') }}</span>
           <svg
@@ -248,8 +248,8 @@ const handleSave = () => {
             :class="[
               'w-full px-3 py-2 rounded-xl border text-xs font-mono outline-none transition',
               isDark
-                ? 'bg-black/90 border-white/20 focus:border-white text-white placeholder-zinc-600'
-                : 'bg-zinc-50 border-zinc-300 focus:border-zinc-500 text-zinc-900 placeholder-zinc-400'
+                ? 'bg-lx-surface-hover border-lx-border-subtle focus:border-lx-border-subtle text-lx-primary text-lx-tertiary'
+                : 'bg-lx-canvas-subtle border-lx-border-strong focus:border-lx-border-strong text-lx-faint text-lx-muted'
             ]"
           />
         </div>
@@ -257,14 +257,14 @@ const handleSave = () => {
     </div>
 
     <!-- 底部操作按钮 -->
-    <div class="mt-6 flex items-center justify-end pt-3 border-t" :class="isDark ? 'border-white/10' : 'border-zinc-200/80'">
+    <div class="mt-6 flex items-center justify-end pt-3 border-t" :class="isDark ? 'border-lx-border-subtle' : 'border-lx-border/80'">
       <div class="flex items-center gap-2">
         <button
           type="button"
           @click="emit('close')"
           :class="[
             'px-4 py-1.5 text-xs rounded-xl border transition cursor-pointer',
-            isDark ? 'border-white/15 text-zinc-300 hover:bg-white/5' : 'border-zinc-300 text-zinc-600 hover:bg-zinc-100'
+            isDark ? 'border-lx-border-subtle text-lx-faint hover:bg-lx-surface-hover' : 'border-lx-border-strong text-lx-tertiary hover:bg-lx-surface-sunken'
           ]"
         >
           {{ t('common.cancel') }}
@@ -276,8 +276,8 @@ const handleSave = () => {
           class="px-4 py-1.5 text-xs rounded-xl font-medium transition cursor-pointer"
           :class="[
             isDark
-              ? 'bg-white text-black hover:bg-zinc-200 shadow-[0_0_20px_rgba(255,255,255,0.3)] disabled:opacity-30 disabled:pointer-events-none disabled:shadow-none'
-              : 'bg-zinc-900 text-white hover:bg-zinc-800 disabled:opacity-40 disabled:pointer-events-none'
+              ? 'bg-lx-surface text-lx-primary hover:bg-lx-surface-active shadow-[0_0_20px_color-mix(in_srgb,var(--lx-text-primary)_30%,transparent)] disabled:opacity-30 disabled:pointer-events-none disabled:shadow-none'
+              : 'bg-lx-surface text-lx-primary hover:bg-lx-surface-elevated disabled:opacity-40 disabled:pointer-events-none'
           ]"
         >
           {{ t('chat.workspace.createProject') }}

@@ -180,7 +180,7 @@ const getToolDiffStat = (tc: ToolCallTrace): { plusLines?: number; minusLines?: 
     >
       <div
         v-if="isOpen"
-        class="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 transition-opacity"
+        class="fixed inset-0 bg-lx-surface-hover backdrop-blur-xs z-50 transition-opacity"
         @click="emit('close')"
       />
     </Transition>
@@ -198,26 +198,26 @@ const getToolDiffStat = (tc: ToolCallTrace): { plusLines?: number; minusLines?: 
         v-if="isOpen"
         :class="[
           'fixed inset-y-0 right-0 w-full max-w-2xl shadow-2xl z-50 flex flex-col border-l transition-colors backdrop-blur-2xl',
-          isDark ? 'bg-black/95 border-white/15 text-zinc-100 shadow-[0_0_60px_rgba(0,0,0,0.9)]' : 'bg-white border-zinc-200 text-zinc-800'
+          isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-faint shadow-lx-3' : 'bg-lx-surface border-lx-border text-lx-primary-soft'
         ]"
       >
         <!-- 抽屉头部 -->
-        <div :class="['px-6 py-4 border-b flex items-center justify-between shrink-0', isDark ? 'border-white/10 bg-black/60' : 'border-zinc-100 bg-zinc-50/70']">
+        <div :class="['px-6 py-4 border-b flex items-center justify-between shrink-0', isDark ? 'border-lx-border-subtle bg-lx-surface-hover' : 'border-lx-border-faint bg-lx-canvas-subtle/70']">
           <div class="flex items-center gap-3 min-w-0">
-            <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-cyan-600 via-indigo-600 to-cyan-400 flex items-center justify-center text-white shadow-sm shrink-0">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-lx-info via-lx-accent to-lx-info flex items-center justify-center text-lx-primary shadow-sm shrink-0">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
               </svg>
             </div>
             <div class="min-w-0">
               <div class="flex items-center gap-2">
-                <h3 class="min-w-0 font-semibold text-sm truncate dark:text-white dark:text-glow-white">{{ displayAgentName }}</h3>
+                <h3 class="min-w-0 font-semibold text-sm truncate dark:text-lx-primary dark:text-glow-white">{{ displayAgentName }}</h3>
                 <SessionContextUsage :session="subSession" :isDark="isDark" />
-                <span :class="['text-lx-fs-sm px-2 py-0.5 rounded-full font-mono font-medium', isDark ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30' : 'bg-blue-50 text-blue-600 border border-blue-200']">
+                <span :class="['text-lx-fs-sm px-2 py-0.5 rounded-full font-mono font-medium', isDark ? 'bg-lx-info/15 text-lx-info border border-lx-info/30' : 'bg-lx-accent-soft text-lx-accent border border-lx-accent-soft']">
                   {{ t('chat.subSession.sessionLabel', { id: subSession?.id ?? '' }) }}
                 </span>
               </div>
-              <p class="text-xs text-zinc-400 dark:text-zinc-400 dark:text-glow-subtle truncate mt-0.5">
+              <p class="text-xs text-lx-muted dark:text-lx-muted dark:text-glow-subtle truncate mt-0.5">
                 {{ subSession?.name || subSession?.task || t('chat.subSession.fallbackName') }}
               </p>
             </div>
@@ -228,7 +228,7 @@ const getToolDiffStat = (tc: ToolCallTrace): { plusLines?: number; minusLines?: 
             <button
               v-if="messages.length > 0"
               @click="copyAllContent"
-              :class="['px-2.5 py-1.5 rounded-lg text-xs font-medium border flex items-center gap-1.5 transition cursor-pointer', isDark ? 'border-white/15 hover:bg-white/5 text-zinc-300' : 'border-zinc-200 hover:bg-zinc-100 text-zinc-600']"
+              :class="['px-2.5 py-1.5 rounded-lg text-xs font-medium border flex items-center gap-1.5 transition cursor-pointer', isDark ? 'border-lx-border-subtle hover:bg-lx-surface-hover text-lx-faint' : 'border-lx-border hover:bg-lx-surface-sunken text-lx-tertiary']"
               :title="copied ? t('chat.subSession.copyAllDone') : t('chat.subSession.copyAll')"
             >
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -240,7 +240,7 @@ const getToolDiffStat = (tc: ToolCallTrace): { plusLines?: number; minusLines?: 
             <!-- 关闭按钮 -->
             <button
               @click="emit('close')"
-              :class="['p-1.5 rounded-lg text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-white/5 transition cursor-pointer']"
+              :class="['p-1.5 rounded-lg text-lx-faint hover:text-lx-tertiary hover:bg-lx-surface-hover transition cursor-pointer']"
               :title="t('chat.subSession.closeDetail')"
             >
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -251,7 +251,7 @@ const getToolDiffStat = (tc: ToolCallTrace): { plusLines?: number; minusLines?: 
         </div>
 
         <!-- 会话状态与指标信息栏 -->
-        <div :class="['px-6 py-2.5 border-b text-xs flex items-center justify-between gap-4 flex-wrap select-none', isDark ? 'border-white/10 bg-black/40 text-zinc-400' : 'border-zinc-100 bg-zinc-50/40 text-zinc-500']">
+        <div :class="['px-6 py-2.5 border-b text-xs flex items-center justify-between gap-4 flex-wrap select-none', isDark ? 'border-lx-border-subtle bg-lx-surface-hover text-lx-faint' : 'border-lx-border-faint bg-lx-canvas-subtle/40 text-lx-muted']">
           <div class="flex items-center gap-4">
             <span class="flex items-center gap-1.5">
               <span :class="['w-2 h-2 rounded-full', subStatusDot]"></span>
@@ -275,14 +275,14 @@ const getToolDiffStat = (tc: ToolCallTrace): { plusLines?: number; minusLines?: 
             <button v-if="loadError" class="ml-2 underline" @click="loadMessages">{{ t('common.retry') }}</button>
           </div>
           <!-- 加载中骨架屏 -->
-          <div v-if="isLoading && !messages.length" class="py-12 flex flex-col items-center justify-center gap-3 text-zinc-400">
-            <div class="w-6 h-6 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+          <div v-if="isLoading && !messages.length" class="py-12 flex flex-col items-center justify-center gap-3 text-lx-muted">
+            <div class="w-6 h-6 border-2 border-lx-accent border-t-transparent rounded-full animate-spin"></div>
             <span class="text-xs font-medium">{{ t('chat.subSession.loadingTrajectory') }}</span>
           </div>
 
           <!-- 加载失败状态（区别于「确实为空」，可重试） -->
-          <div v-else-if="loadError && !messages.length" class="py-16 text-center text-zinc-400 text-xs flex flex-col items-center gap-3">
-            <div class="w-12 h-12 rounded-full flex items-center justify-center bg-red-500/10 text-red-400">
+          <div v-else-if="loadError && !messages.length" class="py-16 text-center text-lx-muted text-xs flex flex-col items-center gap-3">
+            <div class="w-12 h-12 rounded-full flex items-center justify-center bg-lx-danger/10 text-lx-danger">
               <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
               </svg>
@@ -291,15 +291,15 @@ const getToolDiffStat = (tc: ToolCallTrace): { plusLines?: number; minusLines?: 
             <button
               type="button"
               @click="loadMessages"
-              :class="['px-3 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer', isDark ? 'border-[#2c374d] hover:bg-[#1f2838] text-zinc-300' : 'border-zinc-200 hover:bg-zinc-100 text-zinc-600']"
+              :class="['px-3 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer', isDark ? 'border-lx-panel-border hover:bg-lx-panel-hover text-lx-faint' : 'border-lx-border hover:bg-lx-surface-sunken text-lx-tertiary']"
             >
               {{ t('common.retry') }}
             </button>
           </div>
 
           <!-- 空列表状态 -->
-          <div v-else-if="messages.length === 0" class="py-16 text-center text-zinc-400 text-xs">
-            <div class="w-12 h-12 mx-auto mb-3 rounded-full flex items-center justify-center bg-zinc-500/10 text-zinc-400">
+          <div v-else-if="messages.length === 0" class="py-16 text-center text-lx-muted text-xs">
+            <div class="w-12 h-12 mx-auto mb-3 rounded-full flex items-center justify-center bg-lx-surface-active/10 text-lx-muted">
               <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
               </svg>
@@ -315,8 +315,8 @@ const getToolDiffStat = (tc: ToolCallTrace): { plusLines?: number; minusLines?: 
               class="flex flex-col gap-2"
             >
               <!-- 角色标识与时间 -->
-              <div class="flex items-center gap-2 text-xs text-zinc-400 select-none">
-                <span :class="['font-medium px-2 py-0.5 rounded text-lx-fs-sm', msg.role === 'user' ? (isDark ? 'bg-blue-900/30 text-blue-300' : 'bg-blue-50 text-blue-700') : (isDark ? 'bg-purple-900/30 text-purple-300' : 'bg-purple-50 text-purple-700')]">
+              <div class="flex items-center gap-2 text-xs text-lx-muted select-none">
+                <span :class="['font-medium px-2 py-0.5 rounded text-lx-fs-sm', msg.role === 'user' ? (isDark ? 'bg-lx-accent/30 text-lx-accent' : 'bg-lx-accent-soft text-lx-accent') : (isDark ? 'bg-lx-accent/30 text-lx-accent' : 'bg-lx-accent-soft text-lx-accent')]">
                   {{ msg.role === 'user' ? t('chat.subSession.managerInstruction') : displayAgentName }}
                 </span>
                 <span class="font-mono text-lx-fs-sm">{{ formatClockTime(msg.timestamp) }}</span>
@@ -328,9 +328,8 @@ const getToolDiffStat = (tc: ToolCallTrace): { plusLines?: number; minusLines?: 
                   type="button"
                   @click="toggleThought(msg.id)"
                   class="text-xs font-medium flex items-center gap-1.5 cursor-pointer transition select-none"
-                  :class="isDark ? 'text-zinc-400 hover:text-zinc-200' : 'text-zinc-500 hover:text-zinc-700'"
                 >
-                  <svg :class="['w-3 h-3 text-zinc-300 transition-transform duration-200', expandedThoughtMsgIds[msg.id] ? 'rotate-90' : '']" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg :class="['w-3 h-3 text-lx-tertiary transition-transform duration-200', expandedThoughtMsgIds[msg.id] ? 'rotate-90' : '']" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                   </svg>
                   <span
@@ -341,7 +340,7 @@ const getToolDiffStat = (tc: ToolCallTrace): { plusLines?: number; minusLines?: 
                   v-if="expandedThoughtMsgIds[msg.id]"
                   :class="[
                     'my-2 ml-1 border-l-[3px] pl-4 pr-2 max-h-72 overflow-y-auto scrollbar-thin select-text space-y-3',
-                    isDark ? 'border-zinc-700' : 'border-zinc-200'
+                    isDark ? 'border-lx-border-strong' : 'border-lx-border'
                   ]"
                 >
                   <MarkdownRenderer
@@ -361,20 +360,20 @@ const getToolDiffStat = (tc: ToolCallTrace): { plusLines?: number; minusLines?: 
                 <div
                   v-for="tc in msg.toolCalls"
                   :key="tc.id"
-                  :class="['rounded-xl border text-xs font-mono transition overflow-hidden', isDark ? 'border-white/15 bg-black/80' : 'border-zinc-200 bg-zinc-50']"
+                  :class="['rounded-xl border text-xs font-mono transition overflow-hidden', isDark ? 'border-lx-border-subtle bg-lx-surface-hover' : 'border-lx-border bg-lx-canvas-subtle']"
                 >
                   <button
                     type="button"
                     :disabled="!hasToolDetail(tc)"
                     @click="toggleToolCall(tc.id)"
-                    class="w-full p-2.5 flex items-center justify-between text-zinc-400 transition select-none text-left"
-                    :class="hasToolDetail(tc) ? 'hover:text-zinc-200 cursor-pointer' : 'cursor-default'"
+                    class="w-full p-2.5 flex items-center justify-between text-lx-muted transition select-none text-left"
+                    :class="hasToolDetail(tc) ? 'hover:text-lx-secondary cursor-pointer' : 'cursor-default'"
                   >
                     <div class="flex items-center gap-2 truncate min-w-0">
                       <!-- 与主过程框同一规则：无详情时留出箭头位，避免指示灯列左移 -->
                       <svg
                         v-if="hasToolDetail(tc)"
-                        :class="['w-3.5 h-3.5 text-zinc-400 transition-transform duration-200 shrink-0', expandedToolCallIds[tc.id] ? 'rotate-90' : '']"
+                        :class="['w-3.5 h-3.5 text-lx-muted transition-transform duration-200 shrink-0', expandedToolCallIds[tc.id] ? 'rotate-90' : '']"
                         fill="none"
                         stroke="currentColor"
                         viewBox="0 0 24 24"
@@ -382,11 +381,11 @@ const getToolDiffStat = (tc: ToolCallTrace): { plusLines?: number; minusLines?: 
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                       </svg>
                       <span v-else class="w-3.5 h-3.5 shrink-0" aria-hidden="true"></span>
-                      <span class="w-1.5 h-1.5 rounded-full shrink-0" :class="tc.status === 'failed' ? 'bg-rose-500' : tc.status === 'calling' ? 'bg-amber-400 lx-live-dot' : 'bg-emerald-400'"></span>
-                      <span class="font-semibold text-zinc-300 dark:text-zinc-100 truncate">{{ resolveToolRenderName(tc.toolName) }}</span>
+                      <span class="w-1.5 h-1.5 rounded-full shrink-0" :class="tc.status === 'failed' ? 'bg-lx-danger' : tc.status === 'calling' ? 'bg-lx-warning lx-live-dot' : 'bg-lx-success'"></span>
+                      <span class="font-semibold text-lx-tertiary dark:text-lx-primary-soft truncate">{{ resolveToolRenderName(tc.toolName) }}</span>
                       <McpServerHint
                         :tool-name="tc.toolName"
-                        class="text-zinc-400 hover:text-zinc-200 transition-colors"
+                        class="text-lx-muted hover:text-lx-secondary transition-colors"
                       />
                       <span
                         v-if="getToolDiffStat(tc)"
@@ -394,20 +393,20 @@ const getToolDiffStat = (tc: ToolCallTrace): { plusLines?: number; minusLines?: 
                       >
                         <span
                           v-if="getToolDiffStat(tc)!.plusLines !== undefined && (getToolDiffStat(tc)!.plusLines! > 0 || (getToolDiffStat(tc)!.plusLines === 0 && getToolDiffStat(tc)!.minusLines === 0))"
-                          class="text-[#088f50] dark:text-emerald-400"
+                          class="text-lx-diff-add-ink"
                         >+{{ getToolDiffStat(tc)!.plusLines }}</span>
                         <span
                           v-if="getToolDiffStat(tc)!.minusLines !== undefined && (getToolDiffStat(tc)!.minusLines! > 0 || (getToolDiffStat(tc)!.plusLines === 0 && getToolDiffStat(tc)!.minusLines === 0))"
-                          class="text-[#b42c3f] dark:text-rose-400"
+                          class="text-lx-diff-del-ink"
                         >-{{ getToolDiffStat(tc)!.minusLines }}</span>
                       </span>
                     </div>
                     <span class="text-lx-fs-sm shrink-0">{{ tc.status || 'done' }}</span>
                   </button>
 
-                  <div v-if="hasToolDetail(tc) && expandedToolCallIds[tc.id]" class="px-3 pb-3 pt-0 space-y-2 border-t border-zinc-700/30">
-                    <pre v-if="shouldShowToolArguments(tc.toolName) && tc.query" class="text-lx-fs-sm text-zinc-300 overflow-x-auto whitespace-pre-wrap max-h-32 mt-2 p-2 rounded-lg bg-black/40 border border-white/10">{{ tc.query }}</pre>
-                    <pre v-if="tc.result" class="text-lx-fs-sm text-zinc-200 overflow-x-auto whitespace-pre-wrap max-h-48 p-2 rounded-lg bg-black/40 border border-white/10">{{ unwrapToolResultEnvelope(tc.result) }}</pre>
+                  <div v-if="hasToolDetail(tc) && expandedToolCallIds[tc.id]" class="px-3 pb-3 pt-0 space-y-2 border-t border-lx-border-strong/30">
+                    <pre v-if="shouldShowToolArguments(tc.toolName) && tc.query" class="text-lx-fs-sm text-lx-faint overflow-x-auto whitespace-pre-wrap max-h-32 mt-2 p-2 rounded-lg bg-lx-surface-hover border border-lx-border-subtle">{{ tc.query }}</pre>
+                    <pre v-if="tc.result" class="text-lx-fs-sm text-lx-faint overflow-x-auto whitespace-pre-wrap max-h-48 p-2 rounded-lg bg-lx-surface-hover border border-lx-border-subtle">{{ unwrapToolResultEnvelope(tc.result) }}</pre>
                   </div>
                 </div>
               </div>
@@ -420,8 +419,8 @@ const getToolDiffStat = (tc: ToolCallTrace): { plusLines?: number; minusLines?: 
                 :class="[
                   'p-4 rounded-2xl text-sm leading-relaxed border transition-colors shadow-2xs',
                   msg.role === 'user'
-                    ? (isDark ? 'bg-cyan-950/20 border-cyan-500/30 text-cyan-100' : 'bg-[#eef4fd] border-blue-100 text-zinc-900')
-                    : (isDark ? 'bg-black/90 border-white/15 text-zinc-100 shadow-[0_0_20px_rgba(0,0,0,0.8)]' : 'bg-white border-zinc-200 text-zinc-900')
+                    ? (isDark ? 'bg-lx-info/20 border-lx-info/30 text-lx-info' : 'bg-lx-accent-soft border-lx-accent-soft text-lx-primary')
+                    : (isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-faint shadow-lx-2' : 'bg-lx-surface border-lx-border text-lx-primary')
                 ]"
               >
                 <MarkdownRenderer :content="msg.content" :is-dark="isDark"

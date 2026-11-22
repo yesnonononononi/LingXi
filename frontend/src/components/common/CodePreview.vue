@@ -147,6 +147,6 @@ onUnmounted(() => {
  * 只影响带这个类名的整行装饰，不碰编辑器其他部分。
  */
 .monaco-editor .lx-preview-line-flash {
-  background-color: rgba(56, 189, 248, 0.18);
+  background-color: color-mix(in srgb, var(--lx-info) 18%, transparent);
 }
 </style>

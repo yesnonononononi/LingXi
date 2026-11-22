@@ -136,8 +136,7 @@ async function save() {
 
 <style scoped>
 /* 沿用设置页的字体与色阶，列表固定高度，避免模型较多时挤出提交入口。 */
-.model-import { --im-text:#18181b; --im-muted:#71717a; --im-line:#e4e4e7; --im-soft:#fafafa; --im-bg:#fff; --im-accent:#2563eb; color:var(--im-text); font-size:var(--lx-font-size-md); display:grid; gap:14px; }
-.import-dark { --im-text:#f4f4f5; --im-muted:#a1a1aa; --im-line:#303035; --im-soft:#111113; --im-bg:#050505; --im-accent:#38bdf8; }
+.model-import { --im-text: var(--lx-text-primary); --im-muted: var(--lx-text-muted); --im-line: var(--lx-border-subtle); --im-soft: var(--lx-canvas-subtle); --im-bg: var(--lx-surface); --im-accent: var(--lx-accent); color:var(--im-text); font-size:var(--lx-font-size-md); display:grid; gap:14px; }
 .import-heading { display:flex; align-items:center; gap:10px; }
 h4 { font-size:var(--lx-font-size-2xl); font-weight:650; margin:0; letter-spacing:-.3px; }
 p { margin:0; }
@@ -180,9 +179,8 @@ button:focus-visible { outline:2px solid var(--im-accent); outline-offset:3px; }
 .import-manual>label { font-weight:550; }
 textarea { width:100%; min-height:156px; resize:vertical; font-family:ui-monospace,monospace; line-height:1.8; }
 .import-actions { display:flex; justify-content:flex-end; gap:8px; padding-top:12px; border-top:1px solid var(--im-line); }
-.import-actions .primary { background:#2563eb; border-color:#2563eb; color:white; }
-.import-dark .primary { background:#0284c7; border-color:#0284c7; }
-.import-error,.import-message { color:#dc2626; font-size:var(--lx-font-size-md); }
+.import-actions .primary { background: var(--lx-accent); border-color: var(--lx-accent); color: var(--lx-text-on-accent); }
+.import-error,.import-message { color: var(--lx-danger); font-size:var(--lx-font-size-md); }
 .import-success { padding:24px 12px; text-align:center; background:var(--im-soft); border-radius:12px; }
 .import-success strong { color:var(--im-accent); font-size:15px; }
 .import-success p { padding:10px 0 20px; color:var(--im-muted); }

@@ -8,6 +8,7 @@
  * <p>文案由主进程转交给这里，<b>不做任何 i18n 解析</b> —— 语言状态住在主应用的
  * 渲染进程里，通知窗口另起一份 i18n 实例必然与其漂移。</p>
  */
+import '../theme/tokens.css';
 import './notification.css';
 import {normalizeSoundId, playNotificationSound} from './sound';
 
@@ -104,7 +105,10 @@ function applyTheme(root: HTMLElement, preferred?: 'dark' | 'light'): void {
   // 主应用直接传过来的主题优先：打包后通知窗口是 file:// 源，
   // 与主应用的 localStorage 未必共用，靠读存储会漂移。
   if (preferred === 'dark' || preferred === 'light') {
-    root.classList.toggle('theme-light', preferred === 'light');
+    const light = preferred === 'light';
+    root.classList.toggle('theme-light', light);
+    // tokens.css 的亮色作用域挂在 html.light 上，两套 class 一起切才不会漏。
+    root.classList.toggle('light', light);
     return;
   }
   let light = false;
@@ -115,6 +119,7 @@ function applyTheme(root: HTMLElement, preferred?: 'dark' | 'light'): void {
     // 存储不可用（隐私模式 / 异常 profile）时按暗色渲染：主应用默认也是暗色
   }
   root.classList.toggle('theme-light', light);
+  root.classList.toggle('light', light);
 }
 
 /** 让文本安全地进 DOM：这里全程用 textContent，绝不拼 innerHTML。 */

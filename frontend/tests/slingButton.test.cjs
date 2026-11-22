@@ -23,7 +23,7 @@ test('SlingButton 组件源文件存在且包含完整的弹弓力学与粒子�
   assert.match(source, /useReducedMotion\(\)/, '必须支持系统减弱动态效果');
 });
 
-test('ChatInputSendButton 统一为纯净发送与取消按钮样式（去除动画，蓝底白右箭头，红框内阴影白方块）', () => {
+test('ChatInputSendButton 只用颜色令牌：蓝底白箭头 / 红框方块，禁止退回字面色阶', () => {
   const sendButtonPath = path.resolve(__dirname, '../src/components/chat/ChatInputSendButton.vue');
   assert.equal(fs.existsSync(sendButtonPath), true, '未找到 ChatInputSendButton.vue 文件');
   const source = fs.readFileSync(sendButtonPath, 'utf8');
@@ -33,19 +33,25 @@ test('ChatInputSendButton 统一为纯净发送与取消按钮样式（去除动
   assert.doesNotMatch(source, /import MorphingSendIcon/, '已去除图标变形动画，不应再导入 MorphingSendIcon');
   assert.match(source, /<button[\s\S]*?data-slot="send-button"/, '未保留 data-slot="send-button" 插槽标识');
 
-  // 2. 发送状态：蓝色背景，白色箭头 (->) 向右
-  assert.match(source, /props\.armed\s*\?\s*['"][^'"]*bg-blue-600/, '发送就绪状态必须配置 bg-blue-600 蓝色背景');
-  assert.match(source, /<svg[\s\S]*?class="[^"]*text-white[^"]*"[\s\S]*?>/, '发送状态图标必须为白色');
-  assert.match(source, /<path d="M5 12h14" \/>\s*<path d="m13 6 6 6-6 6" \/>/, '发送状态必须为白色向右箭头 (->)');
+  // 2. 发送状态：强调色底 + on-accent 前景（原为 bg-blue-600 / text-white）
+  assert.match(source, /props\.armed[\s\S]{0,200}?bg-lx-accent\b/, '发送就绪状态必须用强调令牌做底');
+  assert.match(source, /text-lx-on-accent/, '发送状态前景必须用 on-accent 令牌，不得写死白色');
+  assert.match(source, /<path d="M5 12h14" \/>\s*<path d="m13 6 6 6-6 6" \/>/, '发送状态必须保留向右箭头');
+  assert.doesNotMatch(source, /class="[^"]*text-lx-primary[^"]*"/,
+    '箭头不得再覆盖父级 on-accent 前景：深色主题下会变成深色图标压在强调色底上');
 
-  // 3. 取消状态：红色边框，向内阴影，居中小方块（亮色为红、暗色为柔红+微透暗红底）
-  assert.match(source, /border-red-500/, '取消状态必须具备红色边框');
-  assert.match(source, /dark:border-red-500\/50/, '取消状态暗色下应柔化红色边框');
-  assert.match(source, /dark:bg-red-500\/15/, '取消状态暗色下应使用微透暗红底色');
-  assert.match(source, /shadow-\[inset_0_1px_4px_rgba\(239,68,68,0\.4\)\]|shadow-inner/, '取消状态必须具备向内阴影');
-  assert.match(source, /props\.isDark\s*\?\s*['"]bg-red-400['"]\s*:\s*['"]bg-red-500['"]/, '取消状态未按亮暗模式区分小方块色彩（亮色红、暗色柔红）');
+  // 3. 取消状态：危险色描边 + 微透危险底 + 向内阴影 + 实心方块
+  assert.match(source, /border-lx-danger/, '取消状态必须具备危险色描边');
+  assert.match(source, /bg-lx-danger-soft/, '取消状态必须使用微透危险底色');
+  assert.match(source, /shadow-\[inset_0_1px_4px_color-mix\(in_srgb,var\(--lx-danger\)[^\]]*\]/,
+    '取消状态必须具备向内阴影，且阴影色取自危险色令牌');
+  assert.match(source, /bg-lx-danger\b/, '取消状态的小方块必须是危险色令牌');
 
-  // 4. 交互与状态绑定：禁用与发送/停止事件
+  // 4. 令牌之外的色值一律不许出现：写死色阶等于主题包覆盖不到
+  assert.doesNotMatch(source, /#[0-9a-fA-F]{3,8}\b/, '不得出现裸 hex 色值');
+  assert.doesNotMatch(source, /\b(bg|text|border)-(blue|red|emerald|amber|zinc|slate)-\d{2,3}/, '不得出现字面色阶类');
+
+  // 5. 交互与状态绑定：禁用与发送/停止事件
   assert.match(source, /:disabled="!(?:props\.)?armed"/, '未绑定 disabled 属性到 armed 状态');
   assert.match(source, /@click="(?:props\.)?onSend"/, '未绑定 click 事件到 onSend 回调');
 });

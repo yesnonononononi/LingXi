@@ -45,7 +45,7 @@ const editingTitle = defineModel<string>('editingTitle', {required: true});
       'group/session relative flex items-center gap-2 px-2 py-1.5 rounded-lg cursor-pointer text-xs transition-colors',
       activeId === session.id
         ? 'bg-lx-accent-soft text-lx-accent font-medium'
-        : 'hover:bg-lx-surface-hover text-zinc-600 hover:text-zinc-900'
+        : 'hover:bg-lx-surface-hover text-lx-tertiary hover:text-lx-primary'
     ]"
   >
     <button
@@ -54,7 +54,7 @@ const editingTitle = defineModel<string>('editingTitle', {required: true});
       data-testid="toggle-sub-sessions"
       :aria-label="session.title"
       :aria-expanded="isBranchExpanded(session.id)"
-      class="flex h-4 w-3.5 shrink-0 items-center justify-center rounded cursor-pointer hover:bg-zinc-200"
+      class="flex h-4 w-3.5 shrink-0 items-center justify-center rounded cursor-pointer hover:bg-lx-surface-active"
       @click.stop="toggleBranch(session.id)"
     >
       <svg
@@ -73,7 +73,7 @@ const editingTitle = defineModel<string>('editingTitle', {required: true});
         v-model="editingTitle"
         @blur="onSaveEdit(session, $event)"
         @keyup.enter="onSaveEdit(session, $event)"
-        class="w-full bg-transparent border-b border-blue-500 outline-none text-xs px-0.5 text-inherit"
+        class="w-full bg-transparent border-b border-lx-accent outline-none text-xs px-0.5 text-inherit"
         autoFocus
       />
       <span v-else class="block truncate" :title="session.title || t('session.newConversation')">{{ session.title || t('session.newConversation') }}</span>
@@ -82,7 +82,7 @@ const editingTitle = defineModel<string>('editingTitle', {required: true});
     <SessionStateIndicator :session="session" :active="String(session.id) === activeId" />
     <div v-if="editingSessionId !== session.id" class="hidden group-hover/session:flex items-center gap-1 opacity-70 shrink-0">
       <SessionPinButton :pinned="session.isPinned === true" @toggle="onTogglePin(session.id)" />
-      <button @click="onStartEdit(session, $event)" class="p-0.5 hover:text-blue-500 transition cursor-pointer" :title="t('chat.sidebar.rename')">
+      <button @click="onStartEdit(session, $event)" class="p-0.5 hover:text-lx-accent-hover transition cursor-pointer" :title="t('chat.sidebar.rename')">
         <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
         </svg>
@@ -93,8 +93,8 @@ const editingTitle = defineModel<string>('editingTitle', {required: true});
         :class="[
           'p-0.5 transition',
           isSessionActive(session, { activeSessionId: activeId })
-            ? 'opacity-30 cursor-not-allowed text-zinc-400'
-            : 'hover:text-red-500 cursor-pointer'
+            ? 'opacity-30 cursor-not-allowed text-lx-muted'
+            : 'hover:text-lx-danger-hover cursor-pointer'
         ]"
         :title="isSessionActive(session, { activeSessionId: activeId }) ? t('chat.sidebar.deleteSessionActiveBlocked') : t('common.remove')"
       >

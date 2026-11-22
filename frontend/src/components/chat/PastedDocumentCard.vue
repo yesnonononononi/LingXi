@@ -26,7 +26,7 @@ const statText = computed(() => formatDocumentStat(props.document));
     class="inline-flex items-center gap-1.5 pl-2 py-1 rounded-xl text-xs select-none transition-all duration-150 border max-w-full whitespace-normal"
     :class="[
       props.readonly ? 'pr-2.5' : 'pr-1.5',
-      props.isDark ? 'bg-zinc-800/90 hover:bg-zinc-800 border-zinc-700/60 text-zinc-200' : 'bg-zinc-100 hover:bg-zinc-200/70 border-zinc-200 text-zinc-800'
+      props.isDark ? 'bg-lx-surface-elevated/90 hover:bg-lx-surface-elevated border-lx-border-strong/60 text-lx-secondary' : 'bg-lx-surface-sunken hover:bg-lx-surface-active/70 border-lx-border text-lx-faint'
     ]"
     data-testid="pasted-document-card"
   >
@@ -39,7 +39,7 @@ const statText = computed(() => formatDocumentStat(props.document));
     >
       <span
         class="w-6 h-6 rounded-lg flex items-center justify-center shrink-0"
-        :class="props.isDark ? 'bg-blue-500/20 text-blue-400' : 'bg-blue-500/10 text-blue-600'"
+        :class="props.isDark ? 'bg-lx-accent/20 text-lx-accent' : 'bg-lx-accent/10 text-lx-accent'"
       >
         <HugeiconsIcon :icon="Doc01Icon as IconArray" :size="14" :stroke-width="2" />
       </span>
@@ -57,7 +57,7 @@ const statText = computed(() => formatDocumentStat(props.document));
     <div v-if="!props.readonly" class="flex items-center gap-0.5 ml-0.5 shrink-0">
       <button
         type="button"
-        class="inline-grid place-items-center bg-transparent opacity-60 hover:opacity-100 p-0 hover:[background:color-mix(in_srgb,var(--pb-ink)_10%,transparent)] border-0 rounded-[5px] outline-none w-[20px] h-[20px] text-inherit cursor-pointer transition-opacity"
+        class="inline-grid place-items-center bg-transparent opacity-60 hover:opacity-100 p-0 hover:bg-lx-primary/10 border-0 rounded-[5px] outline-none w-[20px] h-[20px] text-inherit cursor-pointer transition-opacity"
         :title="t('chat.input.pastedDocumentExpand')"
         :aria-label="t('chat.input.pastedDocumentExpand')"
         @click.stop="emit('expand')"
@@ -66,7 +66,7 @@ const statText = computed(() => formatDocumentStat(props.document));
       </button>
       <button
         type="button"
-        class="inline-grid place-items-center bg-transparent opacity-60 hover:opacity-100 p-0 hover:[background:color-mix(in_srgb,var(--pb-ink)_10%,transparent)] border-0 rounded-[5px] outline-none w-[20px] h-[20px] text-inherit cursor-pointer hover:text-red-500 transition-colors"
+        class="inline-grid place-items-center bg-transparent opacity-60 hover:opacity-100 p-0 hover:bg-lx-primary/10 border-0 rounded-[5px] outline-none w-[20px] h-[20px] text-inherit cursor-pointer hover:text-lx-danger-hover transition-colors"
         :title="t('chat.input.pastedDocumentRemove')"
         :aria-label="t('chat.input.pastedDocumentRemove')"
         @click.stop="emit('remove')"

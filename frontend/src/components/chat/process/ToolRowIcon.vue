@@ -20,7 +20,7 @@ const props = defineProps<{
 const kind = computed(() => resolveToolRowIcon(props.toolName, props.category));
 const iconClass = computed(() => [
   'w-4 h-4',
-  props.isDark ? 'text-zinc-100 drop-shadow-[0_0_6px_rgba(255,255,255,0.6)]' : 'text-zinc-500',
+  props.isDark ? 'text-lx-primary-soft drop-shadow-[0_0_6px_color-mix(in_srgb,var(--lx-text-primary)_60%,transparent)]' : 'text-lx-muted',
 ]);
 </script>
 
