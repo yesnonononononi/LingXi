@@ -5,6 +5,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openFile: (request) => ipcRenderer.invoke('file-preview:open', request),
   revealFile: (request) => ipcRenderer.invoke('file-preview:reveal', request),
   unwatchFile: (watchId) => ipcRenderer.invoke('file-preview:unwatch', watchId),
+  /** 工作区目录树：列一个目录的直接子项（只接受工作区内相对路径） */
+  listPreviewDir: (request) => ipcRenderer.invoke('file-preview:list-dir', request),
+  /** 工作区目录树筛选：按文件名递归搜索（忽略规则与目录树一致） */
+  searchPreviewFiles: (request) => ipcRenderer.invoke('file-preview:search', request),
   /** 设计原型落盘（仅限工作区 .lingxi/design/*.html） */
   writeDesignDocument: (request) => ipcRenderer.invoke('design-doc:write', request),
   onFileChanged: (callback) => {

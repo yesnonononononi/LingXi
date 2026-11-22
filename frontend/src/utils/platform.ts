@@ -5,7 +5,16 @@
  * 在 Web 浏览器环境下自动优雅降级。
  */
 
-import type {DesignDocumentWriteRequest, FilePreviewData, FilePreviewIpcRequest, NativeFileResult} from '../types/filePreview';
+import type {
+  DesignDocumentWriteRequest,
+  FilePreviewData,
+  FilePreviewIpcRequest,
+  NativeFileResult,
+  WorkspaceDirListing,
+  WorkspaceDirRequest,
+  WorkspaceSearchRequest,
+  WorkspaceSearchResult
+} from '../types/filePreview';
 import type {ElectronImageAPI} from '../types/imageActions';
 import type {
   ProjectPageState,
@@ -113,6 +122,10 @@ export interface ElectronAPI {
   openFile?: (request: FilePreviewIpcRequest) => Promise<NativeFileResult<void>>;
   revealFile?: (request: FilePreviewIpcRequest) => Promise<NativeFileResult<void>>;
   unwatchFile?: (watchId: string) => Promise<NativeFileResult<void>>;
+  /** 工作区目录树：列一个目录的直接子项；只接受工作区内相对路径。 */
+  listPreviewDir?: (request: WorkspaceDirRequest) => Promise<NativeFileResult<WorkspaceDirListing>>;
+  /** 工作区目录树筛选：按文件名递归搜索工作区。 */
+  searchPreviewFiles?: (request: WorkspaceSearchRequest) => Promise<NativeFileResult<WorkspaceSearchResult>>;
   /** 设计原型落盘：路径必须是工作区内 `.lingxi/design/*.html`。 */
   writeDesignDocument?: (request: DesignDocumentWriteRequest) => Promise<NativeFileResult<{ path: string; size: number }>>;
   onFileChanged?: (callback: (change: { watchId: string }) => void) => () => void;

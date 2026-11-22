@@ -179,6 +179,119 @@ async function readTextPreview(filePath) {
   }
 }
 
+/* ============================ 工作区目录树 ============================ */
+
+/**
+ * 目录树默认忽略的名字。
+ *
+ * <p>这些目录进去就是几万条，树和搜索都会被撑废；用户真要翻它们，用系统文件管理器更合适。
+ * `.lingxi` 刻意不忽略：计划书、设计原型都在里面，是这棵树最该能点开的地方。</p>
+ */
+const IGNORED_NAMES = new Set([
+  'node_modules', '.git', '.svn', '.hg', 'dist', 'dist-check', 'target', 'build', 'out', 'coverage',
+  '.idea', '.vscode', '.run', 'logs', '__pycache__', '.gradle', '.cache', '.pytest_cache',
+  '.DS_Store', 'Thumbs.db'
+]);
+/** 单个目录最多回多少条：再多的目录在面板里也没法用，直接截断并告知。 */
+const MAX_DIR_ENTRIES = 2000;
+/** 搜索结果上限。 */
+const MAX_SEARCH_RESULTS = 200;
+/** 搜索递归深度上限：防止深目录（如嵌套依赖）把 IPC 拖死。 */
+const MAX_SEARCH_DEPTH = 12;
+
+/** 路径统一成正斜杠相对工作区根，前端再原样交回来。 */
+function toWorkspaceRelative(rootDir, targetPath) {
+  const relative = path.relative(rootDir, targetPath);
+  return relative.split(path.sep).join('/');
+}
+
+/**
+ * 把请求里的相对路径解析成工作区内的真实目录。
+ *
+ * <p>与 {@link resolveContainedFile} 同一套包含性口径，只是允许目录；空串表示工作区根。
+ * 符号链接一律不跟随（`readdir` 的 dirent 就不报目录），否则目录联接能把树带出工作区。</p>
+ */
+async function resolveWorkspaceDirectory(realRoot, requestedPath) {
+  const relativePath = typeof requestedPath === 'string' ? requestedPath.trim() : '';
+  if (relativePath.includes('\0')) throw new Error('目录路径不能为空');
+  if (path.isAbsolute(relativePath)) throw new Error('目录树只能浏览当前工作区内的目录');
+  const candidate = relativePath ? path.resolve(realRoot, relativePath) : realRoot;
+  const relative = path.relative(realRoot, candidate);
+  if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)
+      || (process.platform === 'win32' && relative.includes(':'))) {
+    throw new Error('目录树只能浏览当前工作区内的目录');
+  }
+  const stat = await fsp.stat(candidate);
+  if (!stat.isDirectory()) throw new Error('所选路径不是目录');
+  return candidate;
+}
+
+/** 列出工作区内一个目录的直接子项；只有目录与普通文件，符号链接跳过。 */
+async function listWorkspaceDirectory(request) {
+  const { root } = await resolveWorkspaceRoot(request);
+  const realRoot = await fsp.realpath(root);
+  const dirPath = await resolveWorkspaceDirectory(realRoot, request?.path);
+  const dirents = await fsp.readdir(dirPath, { withFileTypes: true });
+  const entries = [];
+  for (const dirent of dirents) {
+    if (IGNORED_NAMES.has(dirent.name)) continue;
+    const isDir = dirent.isDirectory();
+    if (!isDir && !dirent.isFile()) continue;
+    entries.push({
+      name: dirent.name,
+      path: toWorkspaceRelative(realRoot, path.join(dirPath, dirent.name)),
+      dir: isDir
+    });
+  }
+  // 目录在前、同类按名字排：树里最烦的就是文件混在目录中间。
+  entries.sort((left, right) => (left.dir === right.dir
+    ? left.name.localeCompare(right.name, 'zh-Hans-CN')
+    : (left.dir ? -1 : 1)));
+  const truncated = entries.length > MAX_DIR_ENTRIES;
+  return {
+    path: toWorkspaceRelative(realRoot, dirPath),
+    entries: truncated ? entries.slice(0, MAX_DIR_ENTRIES) : entries,
+    truncated
+  };
+}
+
+/**
+ * 按名字在工作区内递归找文件。
+ *
+ * <p>筛选框必须能命中还没展开的深层文件，所以走一次真正的目录遍历而不是过滤已加载节点；
+ * 遍历范围仍然只有工作区，忽略规则与目录树一致。</p>
+ */
+async function searchWorkspaceFiles(request) {
+  const keyword = String(request?.keyword ?? '').trim().toLowerCase();
+  if (!keyword) return { results: [], truncated: false };
+  const { root } = await resolveWorkspaceRoot(request);
+  const realRoot = await fsp.realpath(root);
+  const results = [];
+  const queue = [''];
+  while (queue.length) {
+    const relativeDir = queue.shift();
+    let dirents;
+    try {
+      dirents = await fsp.readdir(relativeDir ? path.join(realRoot, relativeDir) : realRoot, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const dirent of dirents) {
+      if (IGNORED_NAMES.has(dirent.name)) continue;
+      const childRelative = relativeDir ? `${relativeDir}/${dirent.name}` : dirent.name;
+      if (dirent.isDirectory()) {
+        if (childRelative.split('/').length < MAX_SEARCH_DEPTH) queue.push(childRelative);
+        continue;
+      }
+      if (!dirent.isFile() || !dirent.name.toLowerCase().includes(keyword)) continue;
+      results.push({ name: dirent.name, path: childRelative, dir: false });
+      if (results.length >= MAX_SEARCH_RESULTS) return { results, truncated: true };
+    }
+  }
+  results.sort((left, right) => left.path.localeCompare(right.path, 'zh-Hans-CN'));
+  return { results, truncated: false };
+}
+
 function registerFilePreview({ ipcMain, shell, getWindow }) {
   const watches = new Map();
   const watchedSenders = new WeakSet();
@@ -237,6 +350,8 @@ function registerFilePreview({ ipcMain, shell, getWindow }) {
     }
     return { ...data, watchId };
   }));
+  ipcMain.handle('file-preview:list-dir', run(async (_event, request) => listWorkspaceDirectory(request)));
+  ipcMain.handle('file-preview:search', run(async (_event, request) => searchWorkspaceFiles(request)));
   ipcMain.handle('design-doc:write', run(async (_event, request) => writeDesignDocument(request)));
   ipcMain.handle('file-preview:unwatch', run(async (event, id) => {
     if (watches.get(id)?.sender === event.sender) closeWatch(id);
@@ -256,4 +371,4 @@ function registerFilePreview({ ipcMain, shell, getWindow }) {
   return () => [...watches.keys()].forEach(closeWatch);
 }
 
-module.exports = { registerFilePreview, writeDesignDocument, DESIGN_PATH_PATTERN, resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, resolveLocalBase, MAX_BYTES };
+module.exports = { registerFilePreview, writeDesignDocument, DESIGN_PATH_PATTERN, resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, resolveLocalBase, listWorkspaceDirectory, searchWorkspaceFiles, IGNORED_NAMES, MAX_BYTES };

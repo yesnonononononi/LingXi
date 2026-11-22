@@ -4,6 +4,7 @@ import type {FilePreviewOpenRequest, FilePreviewTab} from '../types/filePreview'
 import type {ProjectPagePreviewApi} from '../types/projectPagePreview';
 import type {
   DesignPreviewTab,
+  FileBrowserTab,
   NewPreviewTab,
   PlanPreviewTab,
   UnifiedPreviewTab,
@@ -38,6 +39,8 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
   const designTabs = ref<DesignPreviewTab[]>([]);
   const planTabs = ref<PlanPreviewTab[]>([]);
   const newTabs = ref<NewPreviewTab[]>([]);
+  /** 工作区文件浏览标签：全局只保留一个，重复从卡片进入时复用。 */
+  const fileBrowserTabs = ref<FileBrowserTab[]>([]);
 
   const livePlanTabs = computed<PlanPreviewTab[]>(() =>
     sessions ? planTabs.value.map(tab => resolveLivePlanTab(tab, sessions())) : planTabs.value
@@ -177,6 +180,7 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
     const pageMap = new Map(pagePreview.tabs.value.map(tab => [`page:${tab.id}`, tab]));
     const designMap = new Map(designTabs.value.map(tab => [`design:${tab.id}`, tab]));
     const planMap = new Map(livePlanTabs.value.map(tab => [`plan:${tab.id}`, tab]));
+    const filesMap = new Map(fileBrowserTabs.value.map(tab => [`files:${tab.id}`, tab]));
     const newMap = new Map(newTabs.value.map(tab => [`new:${tab.id}`, tab]));
 
     const result: UnifiedPreviewTab[] = [];
@@ -203,6 +207,9 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
       } else if (key.startsWith('plan:')) {
         const tab = planMap.get(key);
         if (tab) result.push({ key, kind: 'plan', targetId: tab.id, title: tab.title });
+      } else if (key.startsWith('files:')) {
+        const tab = filesMap.get(key);
+        if (tab) result.push({ key, kind: 'files', targetId: tab.id, title: tab.title });
       } else if (key.startsWith('new:')) {
         const tab = newMap.get(key);
         if (tab) result.push({ key, kind: 'new', targetId: tab.id, title: tab.title });
@@ -288,6 +295,26 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
     showPreviewPanel();
   };
 
+  /**
+   * 打开工作区文件浏览标签。
+   *
+   * <p>全局只留一个：它承载的是「工作区」而不是某次操作，重复进入时应回到同一棵已展开的树。</p>
+   */
+  const openFileBrowserTab = (opts?: { replaceKey?: string }): void => {
+    if (!fileBrowserTabs.value.length) {
+      fileBrowserTabs.value.push({ id: 'browse', title: t('fileBrowser.tabTitle') });
+    }
+    const tab = fileBrowserTabs.value[0]!;
+    const key = `files:${tab.id}`;
+    if (opts?.replaceKey?.startsWith('new:')) {
+      const oldId = opts.replaceKey.slice(4);
+      newTabs.value = newTabs.value.filter(item => item.id !== oldId);
+    }
+    ensureInOrder(key, opts?.replaceKey);
+    activeTabKey.value = key;
+    showPreviewPanel();
+  };
+
   const openPageFromNewTab = (replaceNewTabId: string, url?: string): void => {
     pendingReplaceNewKey = replaceNewTabId ? `new:${replaceNewTabId}` : '';
     pendingPageUrl = url ?? '';
@@ -303,9 +330,13 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
     showPreviewPanel();
   };
 
-  const handleNewTabAction = (payload: { type: 'url' | 'page' | 'design'; tabId: string; url?: string }): void => {
+  const handleNewTabAction = (payload: { type: 'url' | 'page' | 'design' | 'files'; tabId: string; url?: string }): void => {
     if (payload.type === 'design') {
       openDesignPreview({ replaceKey: payload.tabId ? `new:${payload.tabId}` : undefined });
+      return;
+    }
+    if (payload.type === 'files') {
+      openFileBrowserTab({ replaceKey: payload.tabId ? `new:${payload.tabId}` : undefined });
       return;
     }
     openPageFromNewTab(payload.tabId, payload.type === 'url' ? payload.url : undefined);
@@ -321,6 +352,8 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
       designTabs.value = designTabs.value.filter(item => item.id !== tab.targetId);
     } else if (tab.kind === 'plan') {
       planTabs.value = planTabs.value.filter(item => item.id !== tab.targetId);
+    } else if (tab.kind === 'files') {
+      fileBrowserTabs.value = fileBrowserTabs.value.filter(item => item.id !== tab.targetId);
     } else if (tab.kind === 'new') {
       newTabs.value = newTabs.value.filter(item => item.id !== tab.targetId);
     }
@@ -383,6 +416,7 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
     openFilePreviewInPanel,
     openDesignPreview,
     openPlanPreview,
+    openFileBrowserTab,
     handleNewTabAction,
     resetSessionPages,
   };

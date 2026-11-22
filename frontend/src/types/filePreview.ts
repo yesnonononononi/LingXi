@@ -48,6 +48,38 @@ export interface FilePreviewRequest {
  */
 export type FilePreviewIpcRequest = Omit<FilePreviewRequest, 'edit'>;
 
+/** 工作区目录树的一个子项：路径一律是相对工作区根的正斜杠形式。 */
+export interface WorkspaceDirEntry {
+  name: string;
+  path: string;
+  dir: boolean;
+}
+
+/** 列目录结果；`truncated` 为真表示超出上限被截断，界面要给一句说明。 */
+export interface WorkspaceDirListing {
+  path: string;
+  entries: WorkspaceDirEntry[];
+  truncated: boolean;
+}
+
+/** 列目录 / 搜索的共同入参：解析工作区靠 sessionId，`path` 是相对工作区的目录。 */
+export interface WorkspaceDirRequest {
+  sessionId: string;
+  baseUrl: string;
+  path: string;
+}
+
+export interface WorkspaceSearchRequest {
+  sessionId: string;
+  baseUrl: string;
+  keyword: string;
+}
+
+export interface WorkspaceSearchResult {
+  results: WorkspaceDirEntry[];
+  truncated: boolean;
+}
+
 export interface FilePreviewData {
   path: string;
   content: string;

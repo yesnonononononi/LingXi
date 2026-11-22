@@ -24,6 +24,7 @@ import ProjectPagePreview from './ProjectPagePreview.vue';
 import DesignCanvasPreview from './DesignCanvasPreview.vue';
 import PlanPreviewView from './PlanPreviewView.vue';
 import NewPreviewTabView from './NewPreviewTabView.vue';
+import FileBrowserView from './FileBrowserView.vue';
 import MarkdownRenderer from './MarkdownRenderer.vue';
 
 /**
@@ -64,7 +65,7 @@ const emit = defineEmits<{
   (e: 'activateTab', key: string): void;
   (e: 'closeUnifiedTab', tab: UnifiedPreviewTab): void;
   (e: 'createNewTab'): void;
-  (e: 'newTabAction', payload: { type: 'url' | 'page' | 'design'; tabId: string; url?: string }): void;
+  (e: 'newTabAction', payload: { type: 'url' | 'page' | 'design' | 'files'; tabId: string; url?: string }): void;
   (e: 'close'): void;
   (e: 'refresh', tab: FilePreviewTab): void;
   (e: 'open'): void;
@@ -99,6 +100,7 @@ const isFileMode = computed<boolean>(() => activeKind.value === 'file');
 const isPageMode = computed<boolean>(() => activeKind.value === 'page');
 const isDesignMode = computed<boolean>(() => activeKind.value === 'design');
 const isPlanMode = computed<boolean>(() => activeKind.value === 'plan');
+const isFilesMode = computed<boolean>(() => activeKind.value === 'files');
 const isNewMode = computed<boolean>(() => activeKind.value === 'new' || effectiveTabs.value.length === 0);
 
 const activeFileIdResolved = computed<string>(() =>
@@ -111,6 +113,7 @@ const activePlanTab = computed<PlanPreviewTab | undefined>(() =>
 
 const panelTitle = computed(() => {
   if (isPlanMode.value) return t('chat.plan.implementPlanTab');
+  if (isFilesMode.value) return t('fileBrowser.tabTitle');
   if (isDesignMode.value) return t('designPreview.title');
   if (isPageMode.value) return t('projectPagePreview.title');
   return t('filePreview.title');
@@ -501,6 +504,9 @@ watch(() => active.value?.lineAnchor?.seq, (seq) => {
             <svg v-else-if="tab.kind === 'plan'" class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5.586a1 1 0 0 1 .707.293l5.414 5.414a1 1 0 0 1 .293.707V19a2 2 0 0 1-2 2Z" />
             </svg>
+            <svg v-else-if="tab.kind === 'files'" class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l1.5 2h8A1.5 1.5 0 0 1 20 9.5v8A1.5 1.5 0 0 1 18.5 19H5a1.5 1.5 0 0 1-1.5-1.5z" />
+            </svg>
             <svg v-else class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
               <circle cx="12" cy="12" r="9" />
               <path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18" />
@@ -655,6 +661,7 @@ watch(() => active.value?.lineAnchor?.seq, (seq) => {
       :isDark="isDark"
       class="page-preview-frame"
       @openDesign="emit('newTabAction', { type: 'design', tabId: '' })"
+      @openFiles="emit('newTabAction', { type: 'files', tabId: '' })"
       @activateFile="emit('activateTab', `file:${$event}`)"
       @activatePlan="emit('activateTab', `plan:${$event}`)"
     />
@@ -678,6 +685,11 @@ watch(() => active.value?.lineAnchor?.seq, (seq) => {
       class="plan-preview-frame"
       @insertTip="emit('sendToChat', { prompt: $event })"
     />
+    <FileBrowserView
+      v-if="isFilesMode"
+      :sessionId="props.sessionId"
+      class="file-browser-frame"
+    />
     <NewPreviewTabView
       v-if="isNewMode"
       :fileTabs="tabs"
@@ -687,6 +699,7 @@ watch(() => active.value?.lineAnchor?.seq, (seq) => {
       @openUrl="emit('newTabAction', { type: 'url', tabId: activeTargetId, url: $event })"
       @openPage="emit('newTabAction', { type: 'page', tabId: activeTargetId })"
       @openDesign="emit('newTabAction', { type: 'design', tabId: activeTargetId })"
+      @openFiles="emit('newTabAction', { type: 'files', tabId: activeTargetId })"
       @activateFile="emit('activateTab', `file:${$event}`)"
       @activatePlan="emit('activateTab', `plan:${$event}`)"
     />
@@ -738,7 +751,7 @@ watch(() => active.value?.lineAnchor?.seq, (seq) => {
 .topbar-icon-btn { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 8px; color: var(--file-muted); }
 .topbar-icon-btn:hover { background: var(--file-tab); color: inherit; }
 /* 页面/设计/计划/新标签页正文根元素：占满面板剩余高度 */
-.page-preview-frame, .design-preview-frame, .plan-preview-frame, .new-tab-frame { flex: 1 1 0%; min-height: 0; min-width: 0; }
+.page-preview-frame, .design-preview-frame, .plan-preview-frame, .new-tab-frame, .file-browser-frame { flex: 1 1 0%; min-height: 0; min-width: 0; }
 .topbar-actions, .toolbar-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
 button { cursor: pointer; color: inherit; background: transparent; border: 0; border-radius: 6px; padding: 5px 7px; font-size: var(--lx-font-size-md); }
 button:hover { background: var(--file-tab); }
