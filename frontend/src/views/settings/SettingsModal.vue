@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed, type CSSProperties, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
+import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import LxModal from '../../components/common/LxModal.vue';
 import {normalizeSettingsTab} from '../../utils/enum';
 import {usePluginHost} from '../../plugins/pluginHost';
@@ -128,29 +129,32 @@ const panelClass = computed(() =>
     @close="emit('close')"
   >
     <!-- Header -->
-    <div :class="['flex items-center justify-between pb-4 border-b shrink-0', 'border-lx-border-faint']">
-      <h3 class="text-base font-bold tracking-tight text-lx-primary dark:text-glow-white">{{ t('settings.title') }}</h3>
-      <!--
-        唯一关闭入口。遮罩点击与 Esc 键**刻意不**关闭面板：设置项跨多个 Tab、易误触，
-        误关会打断正在填写的表单；关闭必须是一次显式点击。改动请先看 tests/settingsModalClose.test.cjs。
-      -->
-      <button
-        type="button"
-        @click="emit('close')"
-        :aria-label="t('common.close')"
-        :title="t('common.close')"
-        class="p-1 rounded-full text-lx-faint hover:text-lx-tertiary hover:bg-lx-surface-hover dark:hover:bg-lx-surface-hover transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lx-accent"
-      >
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-        </svg>
-      </button>
-    </div>
+    <SlotOutlet name="settings.modal.header" kind="single" :owner="{ activeTab, isDark }">
+      <div :class="['flex items-center justify-between pb-4 border-b shrink-0', 'border-lx-border-faint']">
+        <h3 class="text-base font-bold tracking-tight text-lx-primary dark:text-glow-white">{{ t('settings.title') }}</h3>
+        <!--
+          唯一关闭入口。遮罩点击与 Esc 键**刻意不**关闭面板：设置项跨多个 Tab、易误触，
+          误关会打断正在填写的表单；关闭必须是一次显式点击。改动请先看 tests/settingsModalClose.test.cjs。
+        -->
+        <button
+          type="button"
+          @click="emit('close')"
+          :aria-label="t('common.close')"
+          :title="t('common.close')"
+          class="p-1 rounded-full text-lx-faint hover:text-lx-tertiary hover:bg-lx-surface-hover dark:hover:bg-lx-surface-hover transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lx-accent"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+    </SlotOutlet>
 
     <!-- Main Layout: Left Sidebar + Right Content -->
     <div class="flex flex-col sm:flex-row gap-4 sm:gap-6 pt-4 flex-1 min-h-0">
       <!-- Left Sidebar Navigation -->
-      <div ref="navigation" class="settings-navigation flex sm:block w-full sm:w-36 shrink-0 gap-1 sm:space-y-1 overflow-x-auto sm:overflow-y-auto">
+      <SlotOutlet name="settings.modal.nav" kind="single" :owner="{ activeTab, isDark }">
+        <div ref="navigation" class="settings-navigation flex sm:block w-full sm:w-36 shrink-0 gap-1 sm:space-y-1 overflow-x-auto sm:overflow-y-auto">
         <span class="settings-navigation-indicator" :style="indicatorStyle" data-testid="settings-nav-indicator" aria-hidden="true" />
         <!-- 0. 用户资料：热力图是「常规入口」，放在第一位比藏在数据管理里更容易被找到 -->
         <button
@@ -371,7 +375,8 @@ const panelClass = computed(() =>
           </svg>
           <span class="truncate">{{ tab.title }}</span>
         </button>
-      </div>
+        </div>
+      </SlotOutlet>
 
       <!-- Right Content Area -->
       <!-- scrollbar-gutter: 恒定预留滚动条槽位，使各 tab 的盒子宽度一致（不因是否出现滚动条而变窄） -->
@@ -384,19 +389,45 @@ const panelClass = computed(() =>
       >
         <Transition name="settings-tab" mode="out-in">
         <div :key="activeTab" class="settings-tab-content" :data-settings-content="activeTab">
-        <ProfileTab v-if="activeTab === 'profile'" />
-        <GeneralTab v-else-if="activeTab === 'general'" :is-dark="isDark" />
-        <PersonalizationTab v-else-if="activeTab === 'personalization'" />
-        <PluginsTab v-else-if="activeTab === 'plugins'" @open-tab="activeTab = $event" />
-        <ModelsTab v-else-if="activeTab === 'models'" :is-dark="isDark" @model-updated="emit('modelUpdated')" @open-compaction="activeTab = 'compaction'" />
-        <CompactionTab v-else-if="activeTab === 'compaction'" :is-dark="isDark" @back="activeTab = 'models'" @open-models="activeTab = 'models'" />
-        <AgentsTab v-else-if="activeTab === 'agents'" :is-dark="isDark" />
-        <TeamsTab v-else-if="activeTab === 'teams'" :is-dark="isDark" @model-updated="emit('modelUpdated')" />
-                  <McpTab v-else-if="activeTab === 'mcp'" />
-        <DataTab v-else-if="activeTab === 'data'" :is-dark="isDark" @clear-sessions="emit('clearSessions')" />
-        <SecurityTab v-else-if="activeTab === 'security'" @model-updated="emit('modelUpdated')" />
-        <TermsTab v-else-if="activeTab === 'terms'" :is-dark="isDark" />
-        <AboutTab v-else-if="activeTab === 'about'" :is-dark="isDark" />
+        <SlotOutlet v-if="activeTab === 'profile'" name="settings.tab.profile" kind="single" :owner="{ isDark }">
+          <ProfileTab />
+        </SlotOutlet>
+        <SlotOutlet v-else-if="activeTab === 'general'" name="settings.tab.general" kind="single" :owner="{ isDark }">
+          <GeneralTab :is-dark="isDark" />
+        </SlotOutlet>
+        <SlotOutlet v-else-if="activeTab === 'personalization'" name="settings.tab.personalization" kind="single" :owner="{ isDark }">
+          <PersonalizationTab />
+        </SlotOutlet>
+        <SlotOutlet v-else-if="activeTab === 'plugins'" name="settings.tab.plugins" kind="single" :owner="{ isDark }">
+          <PluginsTab @open-tab="activeTab = $event" />
+        </SlotOutlet>
+        <SlotOutlet v-else-if="activeTab === 'models'" name="settings.tab.models" kind="single" :owner="{ isDark }">
+          <ModelsTab :is-dark="isDark" @model-updated="emit('modelUpdated')" @open-compaction="activeTab = 'compaction'" />
+        </SlotOutlet>
+        <SlotOutlet v-else-if="activeTab === 'compaction'" name="settings.tab.compaction" kind="single" :owner="{ isDark }">
+          <CompactionTab :is-dark="isDark" @back="activeTab = 'models'" @open-models="activeTab = 'models'" />
+        </SlotOutlet>
+        <SlotOutlet v-else-if="activeTab === 'agents'" name="settings.tab.agents" kind="single" :owner="{ isDark }">
+          <AgentsTab :is-dark="isDark" />
+        </SlotOutlet>
+        <SlotOutlet v-else-if="activeTab === 'teams'" name="settings.tab.teams" kind="single" :owner="{ isDark }">
+          <TeamsTab :is-dark="isDark" @model-updated="emit('modelUpdated')" />
+        </SlotOutlet>
+        <SlotOutlet v-else-if="activeTab === 'mcp'" name="settings.tab.mcp" kind="single" :owner="{ isDark }">
+          <McpTab />
+        </SlotOutlet>
+        <SlotOutlet v-else-if="activeTab === 'data'" name="settings.tab.data" kind="single" :owner="{ isDark }">
+          <DataTab :is-dark="isDark" @clear-sessions="emit('clearSessions')" />
+        </SlotOutlet>
+        <SlotOutlet v-else-if="activeTab === 'security'" name="settings.tab.security" kind="single" :owner="{ isDark }">
+          <SecurityTab @model-updated="emit('modelUpdated')" />
+        </SlotOutlet>
+        <SlotOutlet v-else-if="activeTab === 'terms'" name="settings.tab.terms" kind="single" :owner="{ isDark }">
+          <TermsTab :is-dark="isDark" />
+        </SlotOutlet>
+        <SlotOutlet v-else-if="activeTab === 'about'" name="settings.tab.about" kind="single" :owner="{ isDark }">
+          <AboutTab :is-dark="isDark" />
+        </SlotOutlet>
         <component
           v-else-if="activePluginTab"
           :is="activePluginTab.component"

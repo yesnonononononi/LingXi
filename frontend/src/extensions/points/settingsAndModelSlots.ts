@@ -1,0 +1,125 @@
+import type {Disposable} from '../slots/contract';
+import type {SlotRegistry} from '../slots/registry';
+
+/**
+ * C2-B 设置页与模型管理扩展点声明：
+ * 覆盖设置弹窗顶栏、导航栏、各内置 Tab 页签以及独立模型管理视图。
+ */
+declare module '../slots/contract' {
+  interface SlotMap {
+    /** 设置弹窗顶栏。 */
+    'settings.modal.header': {
+      readonly kind: 'single';
+      readonly owner: {readonly activeTab: string; readonly isDark: boolean};
+    };
+    /** 设置弹窗左侧导航栏。 */
+    'settings.modal.nav': {
+      readonly kind: 'single';
+      readonly owner: {readonly activeTab: string; readonly isDark: boolean};
+    };
+    /** 「用户资料」设置页。 */
+    'settings.tab.profile': {
+      readonly kind: 'single';
+      readonly owner: {readonly isDark: boolean};
+    };
+    /** 「常规」设置页。 */
+    'settings.tab.general': {
+      readonly kind: 'single';
+      readonly owner: {readonly isDark: boolean};
+    };
+    /** 「个性化」设置页。 */
+    'settings.tab.personalization': {
+      readonly kind: 'single';
+      readonly owner: {readonly isDark: boolean};
+    };
+    /** 「插件」设置页。 */
+    'settings.tab.plugins': {
+      readonly kind: 'single';
+      readonly owner: {readonly isDark: boolean};
+    };
+    /** 「模型」设置页。 */
+    'settings.tab.models': {
+      readonly kind: 'single';
+      readonly owner: {readonly isDark: boolean};
+    };
+    /** 「上下文压缩」设置页。 */
+    'settings.tab.compaction': {
+      readonly kind: 'single';
+      readonly owner: {readonly isDark: boolean};
+    };
+    /** 「智能体」设置页。 */
+    'settings.tab.agents': {
+      readonly kind: 'single';
+      readonly owner: {readonly isDark: boolean};
+    };
+    /** 「团队」设置页。 */
+    'settings.tab.teams': {
+      readonly kind: 'single';
+      readonly owner: {readonly isDark: boolean};
+    };
+    /** 「MCP」设置页。 */
+    'settings.tab.mcp': {
+      readonly kind: 'single';
+      readonly owner: {readonly isDark: boolean};
+    };
+    /** 「数据管理」设置页。 */
+    'settings.tab.data': {
+      readonly kind: 'single';
+      readonly owner: {readonly isDark: boolean};
+    };
+    /** 「安全」设置页。 */
+    'settings.tab.security': {
+      readonly kind: 'single';
+      readonly owner: {readonly isDark: boolean};
+    };
+    /** 「条款」设置页。 */
+    'settings.tab.terms': {
+      readonly kind: 'single';
+      readonly owner: {readonly isDark: boolean};
+    };
+    /** 「关于」设置页。 */
+    'settings.tab.about': {
+      readonly kind: 'single';
+      readonly owner: {readonly isDark: boolean};
+    };
+    /** 独立模型列表视图。 */
+    'model.list.view': {
+      readonly kind: 'single';
+      readonly owner: {readonly isDark: boolean; readonly total: number};
+    };
+    /** 独立模型新建/编辑表单视图。 */
+    'model.form.view': {
+      readonly kind: 'single';
+      readonly owner: {readonly isDark: boolean; readonly isEdit: boolean};
+    };
+  }
+}
+
+export const SETTINGS_AND_MODEL_SLOT_NAMES = [
+  'settings.modal.header',
+  'settings.modal.nav',
+  'settings.tab.profile',
+  'settings.tab.general',
+  'settings.tab.personalization',
+  'settings.tab.plugins',
+  'settings.tab.models',
+  'settings.tab.compaction',
+  'settings.tab.agents',
+  'settings.tab.teams',
+  'settings.tab.mcp',
+  'settings.tab.data',
+  'settings.tab.security',
+  'settings.tab.terms',
+  'settings.tab.about',
+  'model.list.view',
+  'model.form.view',
+] as const;
+
+/** 声明设置与模型管理扩展槽位。 */
+export function declareSettingsAndModelSlots(registry: SlotRegistry): Disposable[] {
+  const disposers: Disposable[] = [];
+  for (const name of SETTINGS_AND_MODEL_SLOT_NAMES) {
+    disposers.push(registry.declareSlot(name, {kind: 'single'} as never));
+  }
+  return disposers;
+}

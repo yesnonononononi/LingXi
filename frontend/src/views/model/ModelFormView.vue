@@ -1,6 +1,7 @@
 <script setup lang='ts'>
 import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 import {useRoute, useRouter} from 'vue-router';
+import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import {ModelAPI, ProviderAPI} from '../../services/api';
 import {useTheme} from '../../composables/useTheme';
 import {useConfirm} from '../../composables/useConfirm';
@@ -283,7 +284,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div :class='rootClass'>
+  <SlotOutlet name="model.form.view" kind="single" :owner="{ isDark, isEdit }">
+    <div :class='rootClass'>
     <header :class='headerClass'>
       <div class='flex items-center gap-3'>
                 <button @click='goBack' :class='btnClass'>{{ t('model.backToListBtn') }}</button>
@@ -446,4 +448,5 @@ onBeforeUnmount(() => {
 
     <div v-if='toast' :class='toastClass'>{{ toast }}</div>
   </div>
+  </SlotOutlet>
 </template>

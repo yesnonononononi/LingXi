@@ -1,6 +1,7 @@
 <script setup lang='ts'>
 import {computed, onMounted, ref} from 'vue';
 import {useRouter} from 'vue-router';
+import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import {ModelAPI} from '../../services/api';
 import {useTheme} from '../../composables/useTheme';
 import type {ModelConfigVO} from '../../types/chat';
@@ -131,7 +132,8 @@ onMounted(load);
 </script>
 
 <template>
-  <div :class='rootClass'>
+  <SlotOutlet name="model.list.view" kind="single" :owner="{ isDark, total }">
+    <div :class='rootClass'>
     <header :class='headerClass'>
       <div class='flex items-center gap-3'>
                 <button @click='goBack' :class='btnClass'>{{ t('model.backToChat') }}</button>
@@ -207,4 +209,5 @@ onMounted(load);
 
     <div v-if='toast' :class='toastClass'>{{ toast }}</div>
   </div>
+  </SlotOutlet>
 </template>
