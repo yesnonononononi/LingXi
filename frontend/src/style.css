@@ -27,6 +27,9 @@
   --color-lx-user-bubble-bg:   var(--lx-user-bubble-bg);
   --color-lx-user-bubble-ink:  var(--lx-user-bubble-ink);
   --color-lx-surface-sidebar:  var(--lx-surface-sidebar);
+  --color-lx-field-bg:         var(--lx-field-bg);
+  --color-lx-field-placeholder: var(--lx-field-placeholder);
+  --color-lx-field-border-focus: var(--lx-field-border-focus);
 
   --color-lx-primary:          var(--lx-text-primary);
   --color-lx-primary-soft:     var(--lx-text-primary-soft);
@@ -79,6 +82,7 @@
   --shadow-lx-1:               var(--lx-shadow-1);
   --shadow-lx-2:               var(--lx-shadow-2);
   --shadow-lx-3:               var(--lx-shadow-3);
+  --shadow-lx-glow-accent:     var(--lx-glow-accent);
   --blur-lx-panel:             var(--lx-blur-panel);
 
   /*

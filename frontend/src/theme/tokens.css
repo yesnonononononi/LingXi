@@ -43,6 +43,13 @@
      合成结果与原来的 bg-black 在纯黑画布上完全一致，所以没背景图时视觉零变化。 */
   --lx-surface-sidebar:       rgba(0, 0, 0, 0.38);
 
+  /* 表单控件（input / textarea / select）：底色、占位符、聚焦描边单独成族。
+     不复用 --lx-surface-* 的理由：控件的「输入槽」语义与卡片底不同，主题包要能把
+     两者分开调（例如玻璃主题给控件透底、卡片不透）；复用会让一次调色同时改两处。 */
+  --lx-field-bg:              rgba(0, 0, 0, 0.90);
+  --lx-field-placeholder:     #71717a;   /* = zinc-500 */
+  --lx-field-border-focus:    rgba(96, 165, 250, 0.80);   /* = blue-400/80 */
+
   /* 文字 Text */
   --lx-text-primary:          #ffffff;
   --lx-text-primary-soft:     #f4f4f5;
@@ -103,6 +110,9 @@
   --lx-shadow-1:              0 1px 2px rgba(0, 0, 0, 0.40);
   --lx-shadow-2:              0 8px 24px -8px rgba(0, 0, 0, 0.60);
   --lx-shadow-3:              0 12px 40px -10px rgba(0, 0, 0, 0.70);
+  /* 主行动按钮（强调色）外发光：暗色下按钮需要一层辉光才不像贴纸，
+     值里带颜色所以归形态类（与 shadow-1..3 同源），明暗同值。 */
+  --lx-glow-accent:           0 0 12px rgba(37, 99, 235, 0.40);
   --lx-ring:                  0 0 0 2px rgba(56, 189, 248, 0.45);
   --lx-blur-panel:            12px;
 
@@ -149,6 +159,11 @@ html[data-theme="light"] {
   /* 亮色侧栏：原来是 #fafafa 实底。取 0.78 alpha 摊在白画布上仍约等于 #fafafa，
      有背景图时才透出图片（配背景虚化保证文字对比度）。 */
   --lx-surface-sidebar:       rgba(250, 250, 250, 0.42);
+
+  /* 表单控件（明暗成对；见暗色块同名令牌注释） */
+  --lx-field-bg:              #ffffff;
+  --lx-field-placeholder:     #a1a1aa;   /* = zinc-400 */
+  --lx-field-border-focus:    #3b82f6;   /* = blue-500 */
 
   --lx-text-primary:          #101828;
   --lx-text-primary-soft:     #1e2939;
@@ -199,6 +214,7 @@ html[data-theme="light"] {
   --lx-shadow-1:              0 1px 2px rgba(16, 24, 40, 0.06);
   --lx-shadow-2:              0 8px 24px -8px rgba(16, 24, 40, 0.14);
   --lx-shadow-3:              0 12px 40px -10px rgba(16, 24, 40, 0.18);
+  --lx-glow-accent:           0 0 12px rgba(37, 99, 235, 0.40);
   --lx-ring:                  0 0 0 2px rgba(2, 132, 199, 0.35);
 
   /* 字号与明暗无关：这里给出同值声明，只为满足「亮色块必须逐个令牌给值」的结构门禁，

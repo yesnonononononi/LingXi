@@ -108,7 +108,7 @@ watch(isEditingOrAddingMcp, (editing) => {
     <!-- Toast 提示 -->
     <div
       v-if="mcpToast"
-      class="p-2.5 rounded-xl text-xs bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 transition-all flex items-center justify-between"
+      class="p-2.5 rounded-xl text-xs bg-lx-success-soft border border-lx-success-soft text-lx-success transition-all flex items-center justify-between"
     >
       <span>{{ mcpToast }}</span>
     </div>
@@ -117,7 +117,7 @@ watch(isEditingOrAddingMcp, (editing) => {
     <div v-if="!isEditingOrAddingMcp" class="space-y-4">
       <div class="flex items-center justify-between">
         <div>
-                    <h4 class="text-base font-bold tracking-tight text-zinc-900 dark:text-white dark:text-glow-white">
+                    <h4 class="text-base font-bold tracking-tight text-lx-primary dark:text-glow-white">
             {{ t('settings.mcp.title') }}
           </h4>
           <p class="text-xs text-lx-muted dark:text-glow-subtle mt-0.5">
@@ -127,7 +127,7 @@ watch(isEditingOrAddingMcp, (editing) => {
         <button
           type="button"
           @click="startAddMcp"
-          class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-lx-fs-sm font-medium cursor-pointer shadow-sm transition whitespace-nowrap shrink-0"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent text-lx-fs-sm font-medium cursor-pointer shadow-sm transition whitespace-nowrap shrink-0"
         >
           <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
@@ -139,18 +139,17 @@ watch(isEditingOrAddingMcp, (editing) => {
       <!-- 内置浏览器可选本地 MCP 能力开关（仅 Electron 桌面端） -->
       <div
         v-if="browserMcpSupported"
-        class="p-3.5 rounded-2xl border transition-all space-y-2"
-        :class="isDark ? 'bg-white/[0.03] border-white/10' : 'bg-zinc-50/70 border-zinc-200/80'"
+        class="p-3.5 rounded-2xl border transition-all space-y-2 bg-lx-surface-hover border-lx-border-subtle"
       >
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
             <div class="flex items-center gap-2">
-              <span class="text-xs font-semibold text-zinc-900 dark:text-white">{{ t('settings.mcp.browserMcpTitle') }}</span>
+              <span class="text-xs font-semibold text-lx-primary">{{ t('settings.mcp.browserMcpTitle') }}</span>
               <span
                 class="px-1.5 py-0.5 rounded-full text-lx-fs-xs font-medium"
                 :class="browserMcpRecord && browserMcpStatus?.running
-                  ? 'bg-emerald-500/15 text-emerald-500'
-                  : 'bg-zinc-500/15 text-lx-muted'"
+                  ? 'bg-lx-success-soft text-lx-success'
+                  : 'bg-lx-surface-active text-lx-muted'"
               >
                 {{ browserMcpRecord && browserMcpStatus?.running ? t('settings.mcp.browserMcpActive') : t('settings.mcp.browserMcpInactive') }}
               </span>
@@ -164,7 +163,7 @@ watch(isEditingOrAddingMcp, (editing) => {
             type="button"
             :disabled="isBrowserMcpBusy"
             @click="enableBrowserMcp()"
-            class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-medium cursor-pointer shrink-0 transition"
+            class="px-3 py-1.5 rounded-xl bg-lx-accent hover:bg-lx-accent-hover disabled:opacity-50 text-lx-on-accent text-xs font-medium cursor-pointer shrink-0 transition"
           >
             {{ isBrowserMcpBusy ? t('settings.mcp.browserMcpEnabling') : t('settings.mcp.browserMcpEnable') }}
           </button>
@@ -173,27 +172,26 @@ watch(isEditingOrAddingMcp, (editing) => {
             type="button"
             :disabled="isBrowserMcpBusy"
             @click="disableBrowserMcp(browserMcpRecord)"
-            class="px-3 py-1.5 rounded-xl border text-xs font-medium cursor-pointer shrink-0 transition disabled:opacity-50"
-            :class="isDark ? 'border-red-500/30 text-red-400 hover:bg-red-500/10' : 'border-red-200 text-red-600 hover:bg-red-50'"
+            class="px-3 py-1.5 rounded-xl border text-xs font-medium cursor-pointer shrink-0 transition disabled:opacity-50 border-lx-danger-border text-lx-danger hover:bg-lx-danger-soft"
           >
             {{ isBrowserMcpBusy ? t('settings.mcp.browserMcpDisabling') : t('settings.mcp.browserMcpDisable') }}
           </button>
         </div>
-        <p v-if="browserMcpError" class="text-xs text-red-400">{{ browserMcpError }}</p>
+        <p v-if="browserMcpError" class="text-xs text-lx-danger">{{ browserMcpError }}</p>
       </div>
 
       <!-- 加载中 -->
-            <div v-if="isMcpLoading" class="py-8 text-center text-xs text-zinc-400">
+            <div v-if="isMcpLoading" class="py-8 text-center text-xs text-lx-muted">
         {{ t('settings.mcp.loading') }}
       </div>
 
       <!-- 加载失败 -->
-      <div v-else-if="mcpErrorMsg" class="py-6 text-center text-xs text-red-400 space-y-2">
+      <div v-else-if="mcpErrorMsg" class="py-6 text-center text-xs text-lx-danger space-y-2">
         <p>{{ mcpErrorMsg }}</p>
         <button
           type="button"
           @click="loadMcp"
-                    class="px-3 py-1 text-xs border border-red-500/30 text-red-400 hover:bg-red-500/10 rounded-lg cursor-pointer"
+                    class="px-3 py-1 text-xs border border-lx-danger-border text-lx-danger hover:bg-lx-danger-soft rounded-lg cursor-pointer"
         >
           {{ t('common.retry') }}
         </button>
@@ -202,8 +200,7 @@ watch(isEditingOrAddingMcp, (editing) => {
       <!-- 空状态 -->
       <div
         v-else-if="mcpList.length === 0"
-        class="py-12 text-center text-xs text-lx-faint border border-dashed rounded-2xl"
-                :class="isDark ? 'border-white/10' : 'border-zinc-200'"
+        class="py-12 text-center text-xs text-lx-faint border border-dashed rounded-2xl border-lx-border-subtle"
       >
         {{ t('settings.mcp.empty') }}
       </div>
@@ -231,35 +228,39 @@ watch(isEditingOrAddingMcp, (editing) => {
     </div>
 
     <!-- 编辑 / 新增表单 -->
+    <!--
+      编辑 / 新增表单。
+      下面 16 个控件的尺寸+配色类串是**有意重复**的：主题门禁（check-theme-equivalence）
+      只统计 class/:class 里的字面类串，把类串提成常量会让它当成「类消失」而判漂移，
+      等于把后续的令牌化检查弄瞎。要改配色请改令牌，不要在模板里新写字面色阶。
+    -->
     <div v-else class="space-y-4">
-      <h4 class="text-base font-bold tracking-tight text-zinc-900 dark:text-white dark:text-glow-white">
+      <h4 class="text-base font-bold tracking-tight text-lx-primary dark:text-glow-white">
                 {{ editingMcpId ? t('settings.mcp.editHeading') : t('settings.mcp.addHeading') }}
       </h4>
 
       <!-- 服务名称 -->
       <div class="space-y-1.5">
-        <label class="text-xs font-medium text-zinc-700 dark:text-zinc-300">{{ t('settings.mcp.nameLabel') }}</label>
+        <label class="text-xs font-medium text-lx-secondary">{{ t('settings.mcp.nameLabel') }}</label>
         <input
           v-model="mcpForm.name"
           type="text"
           :placeholder="t('settings.mcp.namePlaceholder')"
           :class="[
             'w-full px-3 py-2 rounded-xl border text-xs outline-none transition',
-            isDark
-              ? 'bg-black/90 border-white/15 text-white placeholder-zinc-500 focus:border-blue-400/80'
-              : 'bg-white border-zinc-200 text-zinc-800 placeholder-zinc-400 focus:border-blue-500'
+            'bg-lx-field-bg border-lx-border text-lx-primary placeholder:text-lx-field-placeholder focus:border-lx-field-border-focus'
           ]"
         />
       </div>
 
       <!-- 传输方式 -->
       <div class="space-y-1.5">
-        <label class="text-xs font-medium text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-1.5">
+        <label class="text-xs font-medium text-lx-secondary inline-flex items-center gap-1.5">
                     {{ t('settings.mcp.transportLabel') }}
           <!-- stdio 环境依赖提示：黄圈白底感叹号，hover 说明 npx/PATH 限制 -->
           <span
             v-if="mcpForm.transport === 'stdio'"
-            class="inline-flex cursor-help text-amber-500"
+            class="inline-flex cursor-help text-lx-warning"
             :title="t('settings.mcp.stdioHintTitle')"
           >
             <svg
@@ -272,7 +273,7 @@ watch(isEditingOrAddingMcp, (editing) => {
             >
               <circle cx="8" cy="8" r="7" />
               <path stroke-linecap="round" d="M8 4.6v4.2" />
-              <circle cx="8" cy="11.4" r="0.85" fill="#f59e0b" stroke="none" />
+              <circle cx="8" cy="11.4" r="0.85" fill="currentColor" stroke="none" />
             </svg>
           </span>
         </label>
@@ -285,10 +286,8 @@ watch(isEditingOrAddingMcp, (editing) => {
             :class="[
               'px-3 py-1.5 rounded-xl border text-xs font-medium transition cursor-pointer',
               mcpForm.transport === t
-                ? 'bg-blue-600 border-blue-500 text-white shadow-[0_0_12px_rgba(37,99,235,0.4)]'
-                : (isDark
-                    ? 'border-white/15 text-zinc-300 hover:bg-white/5'
-                    : 'border-zinc-200 text-zinc-600 hover:bg-zinc-50')
+                ? 'bg-lx-accent border-lx-accent text-lx-on-accent shadow-lx-glow-accent'
+                : 'border-lx-border text-lx-secondary hover:bg-lx-surface-hover'
             ]"
           >
             {{ t }}
@@ -301,23 +300,21 @@ watch(isEditingOrAddingMcp, (editing) => {
 
       <!-- 服务地址（http 系传输） -->
       <div v-if="mcpForm.transport !== 'stdio'" class="space-y-1.5">
-        <label class="text-xs font-medium text-zinc-700 dark:text-zinc-300">{{ t('settings.mcp.urlLabel') }}</label>
+        <label class="text-xs font-medium text-lx-secondary">{{ t('settings.mcp.urlLabel') }}</label>
         <input
           v-model="mcpForm.url"
           type="text"
           :placeholder="t('settings.mcp.urlPlaceholder')"
           :class="[
-            'w-full px-3 py-2 rounded-xl border text-xs outline-none transition font-mono',
-            isDark
-              ? 'bg-black/90 border-white/15 text-white placeholder-zinc-500 focus:border-blue-400/80'
-              : 'bg-white border-zinc-200 text-zinc-800 placeholder-zinc-400 focus:border-blue-500'
+            'w-full px-3 py-2 rounded-xl border text-xs outline-none transition', 'font-mono',
+            'bg-lx-field-bg border-lx-border text-lx-primary placeholder:text-lx-field-placeholder focus:border-lx-field-border-focus'
           ]"
         />
       </div>
 
       <!-- stdio 启动命令 -->
       <div v-if="mcpForm.transport === 'stdio'" class="space-y-1.5">
-                <label class="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                <label class="text-xs font-medium text-lx-secondary">
           {{ t('settings.mcp.commandLabel') }}
           <span class="text-lx-faint font-normal">{{ t('settings.mcp.commandHint') }}</span>
         </label>
@@ -326,17 +323,15 @@ watch(isEditingOrAddingMcp, (editing) => {
           rows="3"
           :placeholder="t('settings.mcp.commandPlaceholder')"
           :class="[
-            'w-full px-3 py-2 rounded-xl border text-xs outline-none transition resize-none font-mono',
-            isDark
-              ? 'bg-black/90 border-white/15 text-white placeholder-zinc-500 focus:border-blue-400/80'
-              : 'bg-white border-zinc-200 text-zinc-800 placeholder-zinc-400 focus:border-blue-500'
+            'w-full px-3 py-2 rounded-xl border text-xs outline-none transition', 'resize-none font-mono',
+            'bg-lx-field-bg border-lx-border text-lx-primary placeholder:text-lx-field-placeholder focus:border-lx-field-border-focus'
           ]"
         ></textarea>
       </div>
 
       <!-- stdio 环境变量 -->
       <div v-if="mcpForm.transport === 'stdio'" class="space-y-1.5">
-                <label class="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                <label class="text-xs font-medium text-lx-secondary">
           {{ t('settings.mcp.envLabel') }}
           <span class="text-lx-faint font-normal">{{ t('settings.mcp.envHint') }}</span>
         </label>
@@ -346,10 +341,8 @@ watch(isEditingOrAddingMcp, (editing) => {
           rows="3"
           :placeholder="t('settings.mcp.envPlaceholder')"
           :class="[
-            'w-full px-3 py-2 rounded-xl border text-xs outline-none transition resize-none font-mono',
-            isDark
-              ? 'bg-black/90 border-white/15 text-white placeholder-zinc-500 focus:border-blue-400/80'
-              : 'bg-white border-zinc-200 text-zinc-800 placeholder-zinc-400 focus:border-blue-500'
+            'w-full px-3 py-2 rounded-xl border text-xs outline-none transition', 'resize-none font-mono',
+            'bg-lx-field-bg border-lx-border text-lx-primary placeholder:text-lx-field-placeholder focus:border-lx-field-border-focus'
           ]"
         ></textarea>
         <p
@@ -363,7 +356,7 @@ watch(isEditingOrAddingMcp, (editing) => {
       <!-- 请求头（http 系传输） -->
       <div v-if="mcpForm.transport !== 'stdio'" class="space-y-2">
         <div class="flex items-center justify-between gap-2">
-          <label class="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+          <label class="text-xs font-medium text-lx-secondary">
             {{ t('settings.mcp.headersLabel') }}
             <span class="text-lx-faint font-normal">{{ t('settings.mcp.headersHint') }}</span>
           </label>
@@ -372,9 +365,7 @@ watch(isEditingOrAddingMcp, (editing) => {
             @click="addMcpHeader"
             :class="[
               'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-lx-fs-sm font-medium transition cursor-pointer shrink-0',
-              isDark
-                ? 'border-white/15 text-zinc-300 hover:bg-white/5'
-                : 'border-zinc-200 text-zinc-600 hover:bg-zinc-50'
+              'border-lx-border text-lx-secondary hover:bg-lx-surface-hover'
             ]"
           >
             <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -384,7 +375,7 @@ watch(isEditingOrAddingMcp, (editing) => {
           </button>
         </div>
 
-        <div v-if="mcpForm.headerItems.length === 0" class="px-3 py-2.5 rounded-xl border border-dashed text-lx-fs-sm text-lx-faint" :class="isDark ? 'border-white/10' : 'border-zinc-200'">
+        <div v-if="mcpForm.headerItems.length === 0" class="px-3 py-2.5 rounded-xl border border-dashed border-lx-border-subtle text-lx-fs-sm text-lx-faint">
           {{ t('settings.mcp.headersEmptyHint') }}
         </div>
 
@@ -400,10 +391,8 @@ watch(isEditingOrAddingMcp, (editing) => {
               type="text"
               :placeholder="t('settings.mcp.headerKeyPlaceholder')"
               :class="[
-                'flex-1 min-w-0 px-3 py-2 rounded-xl border text-xs outline-none transition font-mono',
-                isDark
-                  ? 'bg-black/90 border-white/15 text-white placeholder-zinc-500 focus:border-blue-400/80'
-                  : 'bg-white border-zinc-200 text-zinc-800 placeholder-zinc-400 focus:border-blue-500'
+                'px-3 py-2 rounded-xl border text-xs outline-none transition', 'flex-1 min-w-0 font-mono',
+                'bg-lx-field-bg border-lx-border text-lx-primary placeholder:text-lx-field-placeholder focus:border-lx-field-border-focus'
               ]"
             />
             <span class="text-xs font-mono text-lx-faint shrink-0 select-none">:</span>
@@ -413,10 +402,8 @@ watch(isEditingOrAddingMcp, (editing) => {
               type="text"
               :placeholder="t('settings.mcp.headerValuePlaceholder')"
               :class="[
-                'flex-[1.4] min-w-0 px-3 py-2 rounded-xl border text-xs outline-none transition font-mono',
-                isDark
-                  ? 'bg-black/90 border-white/15 text-white placeholder-zinc-500 focus:border-blue-400/80'
-                  : 'bg-white border-zinc-200 text-zinc-800 placeholder-zinc-400 focus:border-blue-500'
+                'px-3 py-2 rounded-xl border text-xs outline-none transition', 'flex-[1.4] min-w-0 font-mono',
+                'bg-lx-field-bg border-lx-border text-lx-primary placeholder:text-lx-field-placeholder focus:border-lx-field-border-focus'
               ]"
             />
             <button
@@ -426,9 +413,7 @@ watch(isEditingOrAddingMcp, (editing) => {
               :title="t('settings.mcp.removeHeader')"
               :class="[
                 'p-2 rounded-xl border transition cursor-pointer shrink-0',
-                isDark
-                  ? 'border-white/10 text-zinc-400 hover:text-red-400 hover:border-red-500/30 hover:bg-red-500/10'
-                  : 'border-zinc-200 text-zinc-400 hover:text-red-500 hover:border-red-200 hover:bg-red-50'
+                'border-lx-border text-lx-muted hover:text-lx-danger hover:border-lx-danger-border hover:bg-lx-danger-soft'
               ]"
             >
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -448,7 +433,7 @@ watch(isEditingOrAddingMcp, (editing) => {
 
       <!-- 认证方式（http 系传输）：静态凭据走请求头，OAuth 走浏览器授权 -->
       <div v-if="mcpForm.transport !== 'stdio'" class="space-y-1.5">
-        <label class="text-xs font-medium text-zinc-700 dark:text-zinc-300">{{ t('settings.mcp.authLabel') }}</label>
+        <label class="text-xs font-medium text-lx-secondary">{{ t('settings.mcp.authLabel') }}</label>
         <div class="flex items-center gap-2">
           <button
             v-for="mode in MCP_AUTH_MODES"
@@ -458,10 +443,8 @@ watch(isEditingOrAddingMcp, (editing) => {
             :class="[
               'px-3 py-1.5 rounded-xl border text-xs font-medium transition cursor-pointer',
               mcpForm.authMode === mode
-                ? 'bg-blue-600 border-blue-500 text-white shadow-[0_0_12px_rgba(37,99,235,0.4)]'
-                : (isDark
-                    ? 'border-white/15 text-zinc-300 hover:bg-white/5'
-                    : 'border-zinc-200 text-zinc-600 hover:bg-zinc-50')
+                ? 'bg-lx-accent border-lx-accent text-lx-on-accent shadow-lx-glow-accent'
+                : 'border-lx-border text-lx-secondary hover:bg-lx-surface-hover'
             ]"
           >
             {{ mode === 'oauth' ? t('settings.mcp.authModeOAuth') : t('settings.mcp.authModeNone') }}
@@ -472,7 +455,7 @@ watch(isEditingOrAddingMcp, (editing) => {
 
       <!-- 服务描述：随提示词下发给模型（每服务一行），由业务用户填写 -->
       <div class="space-y-1.5">
-                <label class="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                <label class="text-xs font-medium text-lx-secondary">
           {{ t('settings.mcp.descriptionLabel') }}
           <span class="text-lx-faint font-normal">{{ t('settings.mcp.descriptionHint') }}</span>
         </label>
@@ -483,9 +466,7 @@ watch(isEditingOrAddingMcp, (editing) => {
           :placeholder="t('settings.mcp.descriptionPlaceholder')"
           :class="[
             'w-full px-3 py-2 rounded-xl border text-xs outline-none transition',
-            isDark
-              ? 'bg-black/90 border-white/15 text-white placeholder-zinc-500 focus:border-blue-400/80'
-              : 'bg-white border-zinc-200 text-zinc-800 placeholder-zinc-400 focus:border-blue-500'
+            'bg-lx-field-bg border-lx-border text-lx-primary placeholder:text-lx-field-placeholder focus:border-lx-field-border-focus'
           ]"
         />
       </div>
@@ -495,8 +476,7 @@ watch(isEditingOrAddingMcp, (editing) => {
         展开区自己滚动（max-h + overflow-y-auto），避免把底部保存按钮顶出视口。
       -->
       <div
-        class="rounded-2xl border"
-        :class="isDark ? 'border-white/10 bg-white/[0.02]' : 'border-zinc-200 bg-zinc-50/60'"
+        class="rounded-2xl border border-lx-border-subtle bg-lx-surface-hover"
       >
         <button
           type="button"
@@ -505,7 +485,7 @@ watch(isEditingOrAddingMcp, (editing) => {
           class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-2xl cursor-pointer text-left"
         >
           <span class="flex items-baseline gap-1.5 min-w-0">
-            <span class="text-xs font-semibold text-zinc-800 dark:text-zinc-200 shrink-0">
+            <span class="text-xs font-semibold text-lx-primary-soft shrink-0">
               {{ t('settings.mcp.advancedOptionsTitle') }}
             </span>
             <span class="text-lx-fs-sm text-lx-faint truncate">
@@ -513,7 +493,7 @@ watch(isEditingOrAddingMcp, (editing) => {
             </span>
           </span>
           <svg
-            class="w-3.5 h-3.5 shrink-0 text-zinc-400 transition-transform duration-200"
+            class="w-3.5 h-3.5 shrink-0 text-lx-muted transition-transform duration-200"
             :class="isAdvancedOpen ? 'rotate-180' : ''"
             fill="none"
             stroke="currentColor"
@@ -530,44 +510,38 @@ watch(isEditingOrAddingMcp, (editing) => {
               <!-- OAuth 细节：三项都可留空，由服务端发现 -->
               <div v-if="mcpForm.transport !== 'stdio' && mcpForm.authMode === 'oauth'" class="grid grid-cols-2 gap-3">
                 <div class="space-y-1.5">
-                  <label class="text-xs font-medium text-zinc-700 dark:text-zinc-300">{{ t('settings.mcp.authClientIdLabel') }}</label>
+                  <label class="text-xs font-medium text-lx-secondary">{{ t('settings.mcp.authClientIdLabel') }}</label>
                   <input
                     v-model="mcpForm.authClientId"
                     type="text"
                     :placeholder="t('settings.mcp.authClientIdPlaceholder')"
                     :class="[
-                      'w-full px-3 py-2 rounded-xl border text-xs outline-none transition font-mono',
-                      isDark
-                        ? 'bg-black/90 border-white/15 text-white placeholder-zinc-500 focus:border-blue-400/80'
-                        : 'bg-white border-zinc-200 text-zinc-800 placeholder-zinc-400 focus:border-blue-500'
+                      'w-full px-3 py-2 rounded-xl border text-xs outline-none transition', 'font-mono',
+                      'bg-lx-field-bg border-lx-border text-lx-primary placeholder:text-lx-field-placeholder focus:border-lx-field-border-focus'
                     ]"
                   />
                 </div>
                 <div class="space-y-1.5">
-                  <label class="text-xs font-medium text-zinc-700 dark:text-zinc-300">{{ t('settings.mcp.authScopesLabel') }}</label>
+                  <label class="text-xs font-medium text-lx-secondary">{{ t('settings.mcp.authScopesLabel') }}</label>
                   <input
                     v-model="mcpForm.authScopes"
                     type="text"
                     :placeholder="t('settings.mcp.authScopesPlaceholder')"
                     :class="[
-                      'w-full px-3 py-2 rounded-xl border text-xs outline-none transition font-mono',
-                      isDark
-                        ? 'bg-black/90 border-white/15 text-white placeholder-zinc-500 focus:border-blue-400/80'
-                        : 'bg-white border-zinc-200 text-zinc-800 placeholder-zinc-400 focus:border-blue-500'
+                      'w-full px-3 py-2 rounded-xl border text-xs outline-none transition', 'font-mono',
+                      'bg-lx-field-bg border-lx-border text-lx-primary placeholder:text-lx-field-placeholder focus:border-lx-field-border-focus'
                     ]"
                   />
                 </div>
                 <div class="col-span-2 space-y-1.5">
-                  <label class="text-xs font-medium text-zinc-700 dark:text-zinc-300">{{ t('settings.mcp.authServerLabel') }}</label>
+                  <label class="text-xs font-medium text-lx-secondary">{{ t('settings.mcp.authServerLabel') }}</label>
                   <input
                     v-model="mcpForm.authServer"
                     type="text"
                     :placeholder="t('settings.mcp.authServerPlaceholder')"
                     :class="[
-                      'w-full px-3 py-2 rounded-xl border text-xs outline-none transition font-mono',
-                      isDark
-                        ? 'bg-black/90 border-white/15 text-white placeholder-zinc-500 focus:border-blue-400/80'
-                        : 'bg-white border-zinc-200 text-zinc-800 placeholder-zinc-400 focus:border-blue-500'
+                      'w-full px-3 py-2 rounded-xl border text-xs outline-none transition', 'font-mono',
+                      'bg-lx-field-bg border-lx-border text-lx-primary placeholder:text-lx-field-placeholder focus:border-lx-field-border-focus'
                     ]"
                   />
                 </div>
@@ -576,44 +550,38 @@ watch(isEditingOrAddingMcp, (editing) => {
               <!-- 超时与输出上限 -->
               <div class="grid grid-cols-3 gap-3">
                 <div class="space-y-1.5">
-                  <label class="text-xs font-medium text-zinc-700 dark:text-zinc-300">{{ t('settings.mcp.initTimeoutLabel') }}</label>
+                  <label class="text-xs font-medium text-lx-secondary">{{ t('settings.mcp.initTimeoutLabel') }}</label>
                   <input
                     v-model.number="mcpForm.initializationTimeout"
                     type="number"
                     min="1"
                     :class="[
                       'w-full px-3 py-2 rounded-xl border text-xs outline-none transition',
-                      isDark
-                        ? 'bg-black/90 border-white/15 text-white focus:border-blue-400/80'
-                        : 'bg-white border-zinc-200 text-zinc-800 focus:border-blue-500'
+                      'bg-lx-field-bg border-lx-border text-lx-primary placeholder:text-lx-field-placeholder focus:border-lx-field-border-focus'
                     ]"
                   />
                 </div>
                 <div class="space-y-1.5">
-                  <label class="text-xs font-medium text-zinc-700 dark:text-zinc-300">{{ t('settings.mcp.execTimeoutLabel') }}</label>
+                  <label class="text-xs font-medium text-lx-secondary">{{ t('settings.mcp.execTimeoutLabel') }}</label>
                   <input
                     v-model.number="mcpForm.executionTimeout"
                     type="number"
                     min="1"
                     :class="[
                       'w-full px-3 py-2 rounded-xl border text-xs outline-none transition',
-                      isDark
-                        ? 'bg-black/90 border-white/15 text-white focus:border-blue-400/80'
-                        : 'bg-white border-zinc-200 text-zinc-800 focus:border-blue-500'
+                      'bg-lx-field-bg border-lx-border text-lx-primary placeholder:text-lx-field-placeholder focus:border-lx-field-border-focus'
                     ]"
                   />
                 </div>
                 <div class="space-y-1.5">
-                  <label class="text-xs font-medium text-zinc-700 dark:text-zinc-300">{{ t('settings.mcp.maxOutputLabel') }}</label>
+                  <label class="text-xs font-medium text-lx-secondary">{{ t('settings.mcp.maxOutputLabel') }}</label>
                   <input
                     v-model.number="mcpForm.maxOutput"
                     type="number"
                     min="1"
                     :class="[
                       'w-full px-3 py-2 rounded-xl border text-xs outline-none transition',
-                      isDark
-                        ? 'bg-black/90 border-white/15 text-white focus:border-blue-400/80'
-                        : 'bg-white border-zinc-200 text-zinc-800 focus:border-blue-500'
+                      'bg-lx-field-bg border-lx-border text-lx-primary placeholder:text-lx-field-placeholder focus:border-lx-field-border-focus'
                     ]"
                   />
                 </div>
@@ -622,7 +590,7 @@ watch(isEditingOrAddingMcp, (editing) => {
               <!-- 高级连接容错：4 项全部可选，留空即不下发（null），沿用库默认行为 -->
               <div class="space-y-3 pt-1">
                 <div>
-                  <p class="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+                  <p class="text-xs font-semibold text-lx-primary-soft">
                     {{ t('settings.mcp.advancedGroup') }}
                   </p>
                   <p class="text-lx-fs-sm text-lx-faint mt-0.5">
@@ -632,7 +600,7 @@ watch(isEditingOrAddingMcp, (editing) => {
 
                 <!-- 协议版本：留空 = 走协议探测 -->
                 <div class="space-y-1.5">
-                  <label class="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                  <label class="text-xs font-medium text-lx-secondary">
                     {{ t('settings.mcp.protocolVersionLabel') }}
                     <span class="text-lx-faint font-normal">{{ t('settings.mcp.protocolVersionHint') }}</span>
                   </label>
@@ -643,10 +611,8 @@ watch(isEditingOrAddingMcp, (editing) => {
                     :placeholder="t('settings.mcp.protocolVersionPlaceholder')"
                     :title="t('settings.mcp.protocolVersionTooltip')"
                     :class="[
-                      'w-full px-3 py-2 rounded-xl border text-xs outline-none transition font-mono',
-                      isDark
-                        ? 'bg-black/90 border-white/15 text-white placeholder-zinc-500 focus:border-blue-400/80'
-                        : 'bg-white border-zinc-200 text-zinc-800 placeholder-zinc-400 focus:border-blue-500'
+                      'w-full px-3 py-2 rounded-xl border text-xs outline-none transition', 'font-mono',
+                      'bg-lx-field-bg border-lx-border text-lx-primary placeholder:text-lx-field-placeholder focus:border-lx-field-border-focus'
                     ]"
                   />
                 </div>
@@ -654,7 +620,7 @@ watch(isEditingOrAddingMcp, (editing) => {
                 <div class="grid grid-cols-3 gap-3">
                   <!-- 自动健康检查：三态，才能表达「未设置，沿用库默认」 -->
                   <div class="space-y-1.5">
-                    <label class="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                    <label class="text-xs font-medium text-lx-secondary">
                       {{ t('settings.mcp.autoHealthCheckLabel') }}
                     </label>
                     <SettingsSelect
@@ -670,7 +636,7 @@ watch(isEditingOrAddingMcp, (editing) => {
 
                   <!-- 健康检查间隔(ms) -->
                   <div class="space-y-1.5">
-                    <label class="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                    <label class="text-xs font-medium text-lx-secondary">
                       {{ t('settings.mcp.healthCheckIntervalLabel') }}
                     </label>
                     <input
@@ -682,16 +648,14 @@ watch(isEditingOrAddingMcp, (editing) => {
                       :title="t('settings.mcp.healthCheckIntervalTooltip')"
                       :class="[
                         'w-full px-3 py-2 rounded-xl border text-xs outline-none transition',
-                        isDark
-                          ? 'bg-black/90 border-white/15 text-white placeholder-zinc-500 focus:border-blue-400/80'
-                          : 'bg-white border-zinc-200 text-zinc-800 placeholder-zinc-400 focus:border-blue-500'
+                        'bg-lx-field-bg border-lx-border text-lx-primary placeholder:text-lx-field-placeholder focus:border-lx-field-border-focus'
                       ]"
                     />
                   </div>
 
                   <!-- 重连间隔(ms) -->
                   <div class="space-y-1.5">
-                    <label class="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                    <label class="text-xs font-medium text-lx-secondary">
                       {{ t('settings.mcp.reconnectIntervalLabel') }}
                     </label>
                     <input
@@ -703,9 +667,7 @@ watch(isEditingOrAddingMcp, (editing) => {
                       :title="t('settings.mcp.reconnectIntervalTooltip')"
                       :class="[
                         'w-full px-3 py-2 rounded-xl border text-xs outline-none transition',
-                        isDark
-                          ? 'bg-black/90 border-white/15 text-white placeholder-zinc-500 focus:border-blue-400/80'
-                          : 'bg-white border-zinc-200 text-zinc-800 placeholder-zinc-400 focus:border-blue-500'
+                        'bg-lx-field-bg border-lx-border text-lx-primary placeholder:text-lx-field-placeholder focus:border-lx-field-border-focus'
                       ]"
                     />
                   </div>
@@ -725,39 +687,37 @@ watch(isEditingOrAddingMcp, (editing) => {
 
       <!-- 启用开关 -->
       <label class="flex items-center gap-2 cursor-pointer select-none">
-        <input v-model="mcpForm.enabled" type="checkbox" class="w-3.5 h-3.5 cursor-pointer accent-blue-500" />
-        <span class="text-xs text-zinc-700 dark:text-zinc-300">{{ t('settings.mcp.enableService') }}</span>
+        <input v-model="mcpForm.enabled" type="checkbox" class="w-3.5 h-3.5 cursor-pointer accent-lx-accent" />
+        <span class="text-xs text-lx-secondary">{{ t('settings.mcp.enableService') }}</span>
       </label>
 
       <!-- 表单错误 -->
       <div
         v-if="mcpFormError"
-        class="p-2.5 rounded-xl text-xs bg-red-500/10 border border-red-500/20 text-red-500 dark:text-red-400"
+        class="p-2.5 rounded-xl text-xs bg-lx-danger-soft border border-lx-danger-soft text-lx-danger"
       >
         {{ mcpFormError }}
       </div>
 
       <div v-if="mcpConnectionError" role="alert"
-        class="p-2.5 rounded-xl text-xs bg-red-500/10 border border-red-500/20 text-red-500 dark:text-red-400">
+        class="p-2.5 rounded-xl text-xs bg-lx-danger-soft border border-lx-danger-soft text-lx-danger">
         {{ mcpConnectionError }}
       </div>
       <div v-if="mcpConnectionResult" role="status"
-        class="p-2.5 rounded-xl text-xs bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 space-y-1">
+        class="p-2.5 rounded-xl text-xs bg-lx-success-soft border border-lx-success-soft text-lx-success space-y-1">
                 <p>{{ t('settings.mcp.connectionSuccess', { count: mcpConnectionResult.toolCount, ms: mcpConnectionResult.elapsedMillis }) }}</p>
         <p v-if="mcpConnectionResult.toolNames.length" class="break-words">{{ mcpConnectionResult.toolNames.join(t('common.listSeparator')) }}</p>
         <p>{{ t('settings.mcp.connectionNote') }}</p>
       </div>
 
       <!-- 底部操作按钮 -->
-      <div class="flex items-center justify-end gap-2.5 pt-3 border-t" :class="isDark ? 'border-white/10' : 'border-zinc-200'">
+      <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-lx-border-subtle">
         <button
           type="button"
           @click="cancelMcpForm"
           :class="[
             'px-4 py-1.5 rounded-xl border text-xs font-medium transition cursor-pointer',
-            isDark
-              ? 'border-white/15 hover:bg-white/5 text-zinc-300'
-              : 'border-zinc-200 hover:bg-zinc-50 text-zinc-700'
+            'border-lx-border text-lx-secondary hover:bg-lx-surface-hover'
           ]"
         >
                     {{ t('common.cancel') }}
@@ -768,7 +728,7 @@ watch(isEditingOrAddingMcp, (editing) => {
           :aria-busy="isConnectingMcp"
           @click="handleConnectMcp"
           class="px-4 py-1.5 rounded-xl border text-xs font-medium transition disabled:opacity-50 disabled:cursor-not-allowed"
-          :class="isDark ? 'border-emerald-500/30 text-emerald-400 hover:bg-white/5' : 'border-emerald-200 text-emerald-600 hover:bg-emerald-50'"
+          :class="'border-lx-success-soft text-lx-success hover:bg-lx-success-soft'"
         >
           {{ isConnectingMcp ? t('settings.mcp.connecting') : t('settings.mcp.testConnection') }}
         </button>
@@ -776,9 +736,9 @@ watch(isEditingOrAddingMcp, (editing) => {
           type="button"
           :disabled="isSubmittingMcp || isConnectingMcp"
           @click="handleSaveMcp"
-          class="px-4 py-1.5 rounded-xl text-xs font-medium text-white cursor-pointer transition shadow-sm"
+          class="px-4 py-1.5 rounded-xl text-xs font-medium text-lx-on-accent cursor-pointer transition shadow-sm"
           :class="[
-            isSubmittingMcp || isConnectingMcp ? 'bg-blue-600/50 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-500 shadow-[0_0_15px_rgba(37,99,235,0.4)]'
+            isSubmittingMcp || isConnectingMcp ? 'bg-lx-accent/50 cursor-not-allowed' : 'bg-lx-accent hover:bg-lx-accent-hover shadow-lx-glow-accent'
           ]"
         >
                     {{ isSubmittingMcp ? t('common.saving') : t('common.save') }}

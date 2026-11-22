@@ -170,6 +170,9 @@ const THEME_KEY_OF_TOKEN: Readonly<Record<string, string | null>> = {
   'user-bubble-bg': '--color-lx-user-bubble-bg',
   'user-bubble-ink': '--color-lx-user-bubble-ink',
   'surface-sidebar': '--color-lx-surface-sidebar',
+  'field-bg': '--color-lx-field-bg',
+  'field-placeholder': '--color-lx-field-placeholder',
+  'field-border-focus': '--color-lx-field-border-focus',
   'text-primary': '--color-lx-primary',
   'text-primary-soft': '--color-lx-primary-soft',
   'text-secondary': '--color-lx-secondary',
@@ -215,6 +218,7 @@ const THEME_KEY_OF_TOKEN: Readonly<Record<string, string | null>> = {
   'shadow-1': '--shadow-lx-1',
   'shadow-2': '--shadow-lx-2',
   'shadow-3': '--shadow-lx-3',
+  'glow-accent': '--shadow-lx-glow-accent',
   'ring': null,
   'blur-panel': '--blur-lx-panel',
   /* 字号映射到 Tailwind v4 的 --text-* 命名空间（生成 text-lx-fs-*），不是 --color-* */
