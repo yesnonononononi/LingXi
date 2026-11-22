@@ -13,6 +13,7 @@ import {
   globalEventBus,
   globalSlotRegistry,
   globalThemeService,
+  resolveChainMatch,
   resolveLegacySlotName,
 } from '../extensions';
 import type {
@@ -273,7 +274,7 @@ function buildContext(entry: PluginEntry): PluginContext {
         'conversation.chat.node',
         {
           key: spec.id,
-          priority: spec.priority ?? 100,
+          priority: -(spec.priority ?? 100),
           select: owner => (spec.match(owner.item, owner.ctx) ? owner.item : null),
           component: markRaw(spec.component) as Component,
         },
@@ -486,6 +487,23 @@ export function resolvePluginProcessRenderer(
   item: ImageProcessItem,
   ctx: RendererContext,
 ): ProcessRendererContribution | undefined {
+  const entries = globalSlotRegistry.listEntries('conversation.chat.node');
+  if (entries.length > 0) {
+    try {
+      const matched = resolveChainMatch(entries, {item, ctx});
+      if (matched) {
+        return {
+          id: matched.entry.key,
+          priority: matched.entry.priority,
+          match: () => true,
+          component: matched.entry.component,
+        };
+      }
+    } catch (err) {
+      // select 抛出异常时兜底回落内置，避免整条过程区白屏
+      console.error('[pluginHost] conversation.chat.node 链式分发失败:', err);
+    }
+  }
   return processRenderers.find(spec => spec.match(item, ctx));
 }
 

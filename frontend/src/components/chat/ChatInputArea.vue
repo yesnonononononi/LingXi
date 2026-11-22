@@ -1,6 +1,7 @@
 ﻿<script setup lang="ts">
 import {computed, type CSSProperties, inject, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
+import {globalCommandRegistry} from '../../extensions';
 import {
   Cancel01Icon,
   HelpCircleIcon,
@@ -948,14 +949,34 @@ const allCommands = computed<CommandItem[]>(() => {
     action: () => { void promptOptimization.optimize(); }
   }
 ];
-  const mappedPluginCommands: CommandItem[] = pluginCommands.map(cmd => ({
-    id: cmd.id,
-    name: cmd.name,
-    desc: cmd.desc,
-    action: () => {
-      void cmd.run(buildInputActionContext());
-    },
-  }));
+  const mappedPluginCommands: CommandItem[] = [];
+  const seenKeys = new Set<string>();
+  const seenNames = new Set<string>();
+  for (const cmd of globalCommandRegistry.list()) {
+    seenKeys.add(cmd.key);
+    seenNames.add(cmd.name);
+    mappedPluginCommands.push({
+      id: cmd.key,
+      name: cmd.name,
+      desc: cmd.desc,
+      action: () => {
+        void cmd.run(buildInputActionContext());
+      },
+    });
+  }
+  for (const cmd of pluginCommands) {
+    if (seenKeys.has(cmd.id) || seenNames.has(cmd.name)) continue;
+    seenKeys.add(cmd.id);
+    seenNames.add(cmd.name);
+    mappedPluginCommands.push({
+      id: cmd.id,
+      name: cmd.name,
+      desc: cmd.desc,
+      action: () => {
+        void cmd.run(buildInputActionContext());
+      },
+    });
+  }
   return [...builtinCommands, ...mappedPluginCommands];
 });
 
