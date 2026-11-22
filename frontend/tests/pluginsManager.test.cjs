@@ -151,6 +151,44 @@ test('refreshFromSource：按来源记录重刷快照，源目录丢失/id 串�
   assert.throws(() => refreshFromSource(pluginsRoot, '../evil'), /ID 非法/);
 });
 
+test('installFromDir：换入失败时旧快照原样可用，最坏只多一个 .trash 垃圾目录', (t) => {
+  const tmp = withTempDir(t, 'lx-plugins-atomic-');
+  const sourceRoot = path.join(tmp, 'src');
+  const pluginsRoot = path.join(tmp, 'installed');
+  const sampleDir = createSamplePluginDir(sourceRoot, 'atomic.theme');
+  installFromDir(pluginsRoot, sampleDir);
+
+  // 源目录升级到 v2，随后两次失败都发生在 Windows 上真实存在的窗口期
+  fs.writeFileSync(path.join(sampleDir, 'index.js'), 'export function apply(ctx) { /* v2 */ }');
+  const realRename = fs.renameSync;
+  t.after(() => { fs.renameSync = realRename; });
+
+  // ① 旧目录挪不走（被占用）：新快照压根不落盘，旧快照必须仍有 v1
+  fs.renameSync = (from, to) => {
+    if (path.basename(from) === 'atomic.theme') throw Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' });
+    return realRename(from, to);
+  };
+  assert.throws(() => installFromDir(pluginsRoot, sampleDir), /EPERM/);
+  assert.match(readEntrySource(pluginsRoot, 'atomic.theme').source, /apply\(ctx\) \{\}/);
+  assert.equal(readEntrySource(pluginsRoot, 'atomic.theme').manifest.version, '1.2.0');
+
+  // ② 旧目录已让位、新目录换入失败：必须把旧目录改回原名，而不是让插件凭空消失
+  fs.renameSync = (from, to) => {
+    if (path.basename(from).startsWith('.tmp-')) throw Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' });
+    return realRename(from, to);
+  };
+  assert.throws(() => installFromDir(pluginsRoot, sampleDir), /EPERM/);
+  fs.renameSync = realRename;
+
+  const entry = readEntrySource(pluginsRoot, 'atomic.theme');
+  assert.equal(entry.manifest.version, '1.2.0');
+  assert.doesNotMatch(entry.source, /v2/);
+  assert.equal(readAssetDataUrl(pluginsRoot, 'atomic.theme', 'assets/bg.png').startsWith('data:image/png;base64,'), true);
+  // 失败路径不留 .tmp / .trash 残骸，插件清单里也不会多出垃圾条目
+  assert.deepEqual(fs.readdirSync(pluginsRoot).filter(name => name.startsWith('.')), []);
+  assert.deepEqual(listInstalledPlugins(pluginsRoot).map(p => p.id), ['atomic.theme']);
+});
+
 function createStubIpc(trusted, userDataDir, pickedDir) {
   const handlers = new Map();
   const removed = [];

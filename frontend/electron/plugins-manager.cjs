@@ -163,7 +163,13 @@ function readAssetDataUrl(pluginsRoot, rawId, rawRelPath) {
   return `data:${mime};base64,${fs.readFileSync(filePath).toString('base64')}`;
 }
 
-/** 从源目录安装：先拷到临时目录再整体替换，安装失败不会留下半个插件。 */
+/**
+ * 从源目录安装：拷到临时目录 → 旧快照换成 `.trash-*` 让位 → 新快照 rename 进来 → 删 trash。
+ *
+ * <p>不能用「rmSync 旧目录再 rename 新目录」：Windows 上删除大目录可能被 EPERM 或杀软占用
+ * 中途打断，删了一半再失败就留下半个快照。两次同盘 rename 都是目录项改名，不会半途而废，
+ * 所以任一步失败时旧快照都还完整；最坏情况只多一个 `.trash-*` 垃圾目录可手动清理。</p>
+ */
 function installFromDir(pluginsRoot, sourceDir) {
   const source = path.resolve(sourceDir);
   const manifest = readManifestFromDir(source);
@@ -172,21 +178,40 @@ function installFromDir(pluginsRoot, sourceDir) {
     throw new Error('不能从包含插件目录的父目录直接安装');
   }
   if (source === targetDir) return manifest;
+  fs.mkdirSync(pluginsRoot, { recursive: true });
   const tempDir = path.resolve(pluginsRoot, `.tmp-${manifest.id}-${Date.now()}`);
   try {
-    fs.mkdirSync(pluginsRoot, { recursive: true });
     fs.cpSync(source, tempDir, {
       recursive: true,
       filter: src => !path.basename(src).startsWith('.') || src === source,
     });
-    fs.rmSync(targetDir, { recursive: true, force: true });
-    fs.renameSync(tempDir, targetDir);
-    writeSourceMeta(targetDir, source);
-    return manifest;
+    // 来源记录写进临时目录：换入后它就是完整快照，不必在 target 上再补一次写（那一步失败会留下无 meta 的快照）。
+    writeSourceMeta(tempDir, source);
   } catch (err) {
     fs.rmSync(tempDir, { recursive: true, force: true });
     throw err;
   }
+  const trashDir = path.resolve(pluginsRoot, `.trash-${manifest.id}-${Date.now()}`);
+  const hasOld = fs.existsSync(targetDir);
+  try {
+    if (hasOld) fs.renameSync(targetDir, trashDir);
+    fs.renameSync(tempDir, targetDir);
+  } catch (err) {
+    // 新快照没换上去 → 把旧目录改回原名，否则插件会凭空消失。
+    if (hasOld && !fs.existsSync(targetDir)) {
+      try {
+        fs.renameSync(trashDir, targetDir);
+      } catch {
+        // 旧目录也改不回来时只能留一个 `.trash-*`：报错信息里带上路径，交给用户手动恢复。
+        err.message = `${err.message}（旧快照保留在 ${trashDir}）`;
+      }
+    }
+    fs.rmSync(tempDir, { recursive: true, force: true });
+    throw err;
+  }
+  // 删不掉不是安装失败：新快照已生效，`.trash-*` 不会出现在插件清单里。
+  fs.rmSync(trashDir, { recursive: true, force: true });
+  return manifest;
 }
 
 /**
