@@ -11,7 +11,7 @@ import {
   uninstallPlugin,
 } from '../src/plugins/installedPlugins';
 import {resetPluginHost, togglePlugin, usePluginHost} from '../src/plugins/pluginHost';
-import {globalThemeService} from '../src/extensions';
+import {globalCommandRegistry, globalSlotRegistry, globalThemeService} from '../src/extensions';
 import type {ElectronPluginsAPI, InstalledPluginManifest} from '../src/utils/platform';
 
 interface FakePluginRecord {
@@ -330,11 +330,49 @@ test('SettingsModal 已接入插件动态设置 Tab 与停用回落，PluginsTab
   assert.match(modal, /v-for="tab in pluginSettingsTabs"/);
   assert.match(modal, /<component\s+v-else-if="activePluginTab"\s+:is="activePluginTab\.component"/);
   assert.match(modal, /activeTab\.value = 'plugins'/);
-  assert.match(modal, /<PluginsTab v-else-if="activeTab === 'plugins'" @open-tab="activeTab = \$event" \/>/);
+  assert.match(modal, /<PluginsTab @open-tab="activeTab = \$event" \/>/);
 
   // 「刷新快照」必须走重刷链路，不能被改回只重读 manifest 的「重新扫描清单」
   const pluginsTab = readFileSync(resolve(process.cwd(), 'src/views/settings/tabs/PluginsTab.vue'), 'utf8');
   assert.match(pluginsTab, /@click="handleRefresh\(plugin\)"/);
   assert.match(pluginsTab, /refreshPluginSnapshot\(plugin\.id\)/);
   assert.match(pluginsTab, /:disabled="busyId === plugin\.id \|\| !plugin\.sourceDir"/);
+});
+
+test('C4 声明式 manifest v3：contributes.commands 与 contributes.canvasImage 无入口脚本也可激活与回收', async () => {
+  const bridge = createFakePluginsBridge([
+    {
+      manifest: {
+        schemaVersion: 3,
+        id: 'decl.pack',
+        name: 'Declarative Pack',
+        version: '1.0.0',
+        main: null,
+        hostApiVersion: '3',
+        description: '',
+        author: '',
+        contributes: {
+          commands: [{id: 'wave', name: 'wave', desc: '挥手'}],
+          canvasImage: [{id: 'bg-sky', label: '天空', source: 'assets/sky.png'}],
+        },
+      },
+      source: '',
+      assets: {'assets/sky.png': 'data:image/png;base64,AAAA'},
+    },
+  ]);
+
+  const env = installTestGlobals(bridge.api);
+  try {
+    await initInstalledPlugins();
+
+    await togglePlugin('decl.pack');
+    assert.equal(globalCommandRegistry.list().some(c => c.key === 'decl.pack/wave'), true);
+    assert.equal(globalSlotRegistry.listEntries('app.background.image').some(e => e.key === 'decl.pack/bg-sky'), true);
+
+    await togglePlugin('decl.pack');
+    assert.equal(globalCommandRegistry.list().some(c => c.key === 'decl.pack/wave'), false);
+    assert.equal(globalSlotRegistry.listEntries('app.background.image').some(e => e.key === 'decl.pack/bg-sky'), false);
+  } finally {
+    env.restore();
+  }
 });

@@ -197,6 +197,16 @@ export interface InstalledPluginManifest {
         readonly dark?: Readonly<Record<string, string>>;
       };
     }>;
+    readonly commands?: ReadonlyArray<{
+      readonly id: string;
+      readonly name: string;
+      readonly desc?: string;
+    }>;
+    readonly canvasImage?: ReadonlyArray<{
+      readonly id: string;
+      readonly label: string;
+      readonly source: string;
+    }>;
   };
   readonly permissions?: readonly string[];
   /**
