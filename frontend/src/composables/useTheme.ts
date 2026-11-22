@@ -145,7 +145,7 @@ export const useTheme = () => {
           },
           {
             duration: 420,
-            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            easing: 'cubic-bezier(0.4, 0, 1, 1)',
             pseudoElement: '::view-transition-new(root)',
           },
         );
@@ -156,7 +156,7 @@ export const useTheme = () => {
         { opacity: [0, 1] },
         {
           duration: 360,
-          easing: 'ease-out',
+          easing: 'cubic-bezier(0.4, 0, 1, 1)',
           pseudoElement: '::view-transition-new(root)',
         },
       );
