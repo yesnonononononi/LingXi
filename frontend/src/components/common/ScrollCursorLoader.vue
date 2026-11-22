@@ -171,7 +171,7 @@ defineExpose({
   <div
     ref="containerRef"
     class="relative w-full h-full overflow-y-auto"
-    style="overflow-anchor: auto;"
+    style="overflow-anchor: auto; scrollbar-gutter: stable;"
     @scroll="handleScroll"
   >
     <!-- 顶部历史加载动画条：平滑过渡展开/收起，带微光圈与平滑指示动画 -->

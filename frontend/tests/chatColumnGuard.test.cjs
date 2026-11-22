@@ -134,11 +134,9 @@ test('G-7 输入区底部工具栏允许换行，不会把卡片撑破', () => {
  * G-8 全屏壳不许用 `w-screen` / `h-screen`。
  *
  * <p>`100vw` / `100vh` 按视口算，**包含滚动条占位**；而页面能用到的宽度是「视口 − 滚动条」。
- * 一旦出现垂直滚动条（切主题时 `color-scheme` 变化会让 Chromium 重建滚动条，子会话面板展开
- * 也会让内容长过一屏），`w-screen` 的壳立刻比可视区宽 10px：内容整体横移、右侧被裁，
- * 而它又可能撑出水平滚动条，水平滚动条再吃掉高度触发垂直滚动条 —— 来回跳，就是用户看到的
- * 「切主题时页面水平抖动」。`w-full` / `h-dvh` 相对父级内容盒，可用宽度一缩就跟着缩，
- * 既不溢出也不反噬。
+ * 一旦出现垂直滚动条，`w-screen` 的壳立刻比可视区宽 10px：内容整体横移、右侧被裁，
+ * 还可能撑出水平滚动条。`w-full` / `h-dvh` 相对父级内容盒，可用宽度一缩就跟着缩。
+ * </p>
  */
 test('G-8 全屏壳用 w-full / h-dvh，不用 w-screen / h-screen（100vw/100vh 含滚动条占位）', () => {
   // 金丝雀正对照：正则先得能命中违规样本，下面的「0 处」才不是假的
@@ -155,4 +153,20 @@ test('G-8 全屏壳用 w-full / h-dvh，不用 w-screen / h-screen（100vw/100vh
     });
   }
   assert.deepEqual(offenders, [], `这些位置把壳的尺寸押在了 100vw/100vh 上，滚动条一出现就横移：\n${offenders.join('\n')}`);
+});
+
+/**
+ * G-9 消息滚动容器必须常驻滚动条占位。
+ *
+ * <p>会话切换时消息列表会清空再从 0 长到满屏，`overflow-y` 也跟着在 auto / hidden 之间翻转；
+ * 滚动条一出现一消失，容器可用宽度就跳 10px，居中的对话列随之左右抽一下 —— 这才是用户看到的
+ * 「点进会话右侧区域横向抖一下」。`scrollbar-gutter: stable` 把这 10px 永久预留，
+ * 与「是否有滚动条」解耦；只要 ChatMessageList 还在切 `overflowY`，这条就不能撤。</p>
+ */
+test('G-9 消息滚动容器常驻滚动条占位（scrollbar-gutter: stable）', () => {
+  const loader = stripComments(read('components/common/ScrollCursorLoader.vue'));
+  const messageList = stripHtmlComments(read('components/chat/ChatMessageList.vue'));
+  assert.match(loader, /scrollbar-gutter:\s*stable/, '消息滚动容器丢了 scrollbar-gutter:stable，滚动条一亮一灭就横抖');
+  // 前提校验：只有会切 overflow 的容器才需要占位；这里若不再切 overflow，本用例也该重估
+  assert.match(messageList, /overflowY:\s*messages[\s\S]{0,80}?'hidden'/, 'ChatMessageList 不再切 overflowY 了，请复核 G-9 是否还有必要');
 });

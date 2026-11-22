@@ -1,5 +1,7 @@
 
 <template>
+  <!-- 滚动条占位恒定：切换会话时 overflow 在 auto/hidden 间翻转、消息高度又从 0 长到满屏，
+       滚动条一出现/消失内层列宽就跳 10px，居中列随之左右抖一下；stable 把这 10px 永久预留。 -->
   <ScrollCursorLoader
     ref="scrollLoaderRef"
     v-bind="$attrs"
