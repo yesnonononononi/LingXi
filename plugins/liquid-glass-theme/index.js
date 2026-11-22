@@ -320,14 +320,17 @@ function buildOwnComponentCss(config, ornamentUrl = '') {
   border: 1px solid var(--lx-border-default);
   box-shadow: var(--lx-material-shell-elevation);
 }
-html.dark .lx-lg-settings-shell {
+.lx-lg-settings-shell {
+  display: contents;
+}
+html.dark .lx-lg-settings-shell > [role="dialog"] {
   background: color-mix(in srgb, ${theme.dark.canvas} 58%, rgba(16, 26, 48, 0.56));
   backdrop-filter: blur(${blur}) saturate(175%);
   -webkit-backdrop-filter: blur(${blur}) saturate(175%);
   border-color: rgba(226, 232, 240, 0.18);
   box-shadow: 0 24px 64px -18px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
-html:not(.dark) .lx-lg-settings-shell {
+html:not(.dark) .lx-lg-settings-shell > [role="dialog"] {
   background: color-mix(in srgb, ${theme.light.canvas} 68%, rgba(255, 255, 255, 0.62));
   backdrop-filter: blur(${blur}) saturate(175%);
   -webkit-backdrop-filter: blur(${blur}) saturate(175%);
@@ -664,22 +667,8 @@ export async function apply(ctx) {
 
   const LiquidSettingsModalShell = defineComponent({
     name: 'LiquidSettingsModalShell',
-    props: {
-      isDark: { type: Boolean, default: true },
-      activeTab: { type: String, default: '' },
-      panelClass: { type: String, default: '' },
-    },
-    setup(props, { slots }) {
-      return () =>
-        h(
-          'div',
-          {
-            role: 'dialog',
-            'aria-modal': 'true',
-            class: [props.panelClass, 'lx-lg-settings-shell'],
-          },
-          slots.default?.(),
-        );
+    setup(_, { slots }) {
+      return () => h('div', { class: 'lx-lg-settings-shell' }, slots.default?.());
     },
   });
 
