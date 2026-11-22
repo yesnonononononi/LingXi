@@ -1,7 +1,7 @@
 import {computed, type ComputedRef, ref} from 'vue';
 import {AgentAPI, isAbortError} from '../../services/agent';
 import type {ChatCommandReceipt, ChatSession} from '../../types/chat';
-import {isPersistedSessionId, isTempSessionId} from '../../utils/ids';
+import {isPersistedSessionId} from '../../utils/ids';
 import {isSessionRunning} from '../../utils/session';
 import {isOk} from '../../utils/api';
 import type {ChatCommand} from '../../services/dto/chat_command';
@@ -250,7 +250,7 @@ export function useChatSending(options: ChatSendingOptions) {
     }
 
     const sessionId = currentActiveSession.value?.id;
-    if (sessionId && !isTempSessionId(sessionId)) {
+    if (sessionId) {
       void requestServerStop(sessionId).then((stopped) => {
         if (!stopped) reportStopFailure(String(sessionId));
       });

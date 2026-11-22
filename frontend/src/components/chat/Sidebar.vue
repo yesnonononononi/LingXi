@@ -31,6 +31,8 @@ const props = defineProps<{
   activeWorkspaceId?: string | number | null;
   isCollapsed: boolean;
   isDark?: boolean;
+  /** 新建会话请求在途：按钮禁用并要求视觉收敛，避免连点建出多条草稿会话。 */
+  isCreatingSession?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -359,9 +361,10 @@ onBeforeUnmount(() => {
       <button
         v-if="!isCollapsed"
         data-slot="sidebar-new-session"
+        :disabled="isCreatingSession"
         @click="emit('newSession', activeWorkspaceId)"
         :class="[
-          'w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border text-xs sm:text-sm font-medium transition-all shadow-xs cursor-pointer',
+          'w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border text-xs sm:text-sm font-medium transition-all shadow-xs cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed',
           isDark
             ? 'bg-lx-surface/90 border-lx-border-subtle hover:bg-lx-surface-elevated hover:border-lx-border-subtle text-lx-faint hover:text-lx-primary'
             : 'bg-lx-surface border-lx-border hover:border-lx-border-strong hover:bg-lx-surface text-lx-primary-soft'
@@ -379,9 +382,10 @@ onBeforeUnmount(() => {
       <button
         v-else
         data-slot="sidebar-new-session"
+        :disabled="isCreatingSession"
         @click="emit('newSession', activeWorkspaceId)"
         :class="[
-          'w-10 h-10 mx-auto flex items-center justify-center rounded-xl border transition-all shadow-xs cursor-pointer',
+          'w-10 h-10 mx-auto flex items-center justify-center rounded-xl border transition-all shadow-xs cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed',
           isDark
             ? 'bg-lx-surface/90 border-lx-border-subtle hover:bg-lx-surface-elevated hover:border-lx-border-subtle text-lx-faint hover:text-lx-primary'
             : 'bg-lx-surface border-lx-border hover:border-lx-border-strong text-lx-primary-soft'

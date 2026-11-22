@@ -12,10 +12,10 @@ import {
 } from '../../utils/session';
 import {upsertTurnViewIntoMessages} from './blockProjection';
 import {attachPromptCards} from '../../utils/toolCallCard';
-import {isTempSessionId} from '../../utils/ids';
 import {mergeSessionListSnapshot} from '../../utils/sessionListMerge';
 import {useConfirm} from '../../composables/useConfirm';
 import {t} from '../../i18n';
+import type {DraftSessionResult} from '../../composables/useDraftSession';
 
 export interface ChatSessionListOptions {
   localSessions: Ref<ChatSession[]>;
@@ -35,6 +35,14 @@ export interface ChatSessionListOptions {
   resetScrollAnchors: () => void;
   /** 新建会话时清空子会话查看态。 */
   onNewSession: () => void;
+  /** 取（幂等建）某工作空间的草稿会话：新建会话与发送前的唯一建法。 */
+  ensureDraftSession: (workspaceId?: string | number | null) => Promise<DraftSessionResult>;
+  /** 用户主动切换工作空间（切工作区 + 切到该工作空间的草稿会话）。 */
+  switchWorkspaceTo: (workspaceId: string | number | null) => Promise<DraftSessionResult>;
+  /** 内部回填工作区 id：只同步显示，不建会话。 */
+  syncWorkspaceId: (workspaceId: string | number | null) => void;
+  /** 建会话请求是否在途（用于界面禁用，避免连点发多次请求）。 */
+  creating: Readonly<Ref<boolean>>;
 }
 
 /**
@@ -57,6 +65,10 @@ export function useChatSessionList(options: ChatSessionListOptions) {
     seedContextUsageFromTree,
     resetScrollAnchors,
     onNewSession,
+    ensureDraftSession,
+    switchWorkspaceTo,
+    syncWorkspaceId,
+    creating,
   } = options;
 
   const { confirm, notice, busy } = useConfirm();
@@ -77,12 +89,6 @@ export function useChatSessionList(options: ChatSessionListOptions) {
 
     resetScrollAnchors();
     localActiveId.value = id;
-
-    // 临时未入库会话直接呈现
-    if (isTempSessionId(id)) {
-      scrollToBottomForce();
-      return;
-    }
 
     isLoadingCurrentSession.value = true;
     sessionLoadError.value = '';
@@ -140,7 +146,8 @@ export function useChatSessionList(options: ChatSessionListOptions) {
 
       const currentWsId = detail.workspaceId || localSessions.value[idx]?.workspaceId;
       if (currentWsId) {
-        localActiveWorkspaceId.value = currentWsId;
+        // 只是把打开会话所属的工作区同步到下拉框，属于内部回填：不能建草稿会话。
+        syncWorkspaceId(currentWsId);
       }
     } catch (err) {
       console.error('获取会话详情及消息列表失败:', err);
@@ -154,21 +161,33 @@ export function useChatSessionList(options: ChatSessionListOptions) {
   /** 重试加载当前会话详情（失败态可见后的重试入口） */
   const handleRetrySessionLoad = () => {
     const id = localActiveId.value;
-    if (!id || isTempSessionId(id)) return;
+    if (!id) return;
     sessionLoadError.value = '';
     void handleSelectSession(id);
   };
 
+  /**
+   * 新建会话 = 切到目标工作空间的草稿会话。
+   *
+   * <p>不再在本地拼一个临时会话：会话 id 必须从服务端建会话返回的 SessionVO 拿，
+   * 否则「界面已切到新会话、后端还不知道它」会让首条消息落空。请求在途期间由
+   * {@code creating} 拦住连点，失败只提示一句、不切页面。</p>
+   */
   const handleNewSession = async (workspaceId?: string | number | null) => {
-    onNewSession();
-    if (workspaceId !== undefined) {
-      localActiveWorkspaceId.value = workspaceId;
+    if (creating.value) return;
+    const target = workspaceId === undefined ? localActiveWorkspaceId.value : workspaceId;
+    // 目标工作空间没变时只需取它的草稿会话；变了才算「切换」，免得界面闪一下切换态。
+    const sameWorkspace = String(target ?? '') === String(localActiveWorkspaceId.value ?? '');
+    const result = sameWorkspace ? await ensureDraftSession(target) : await switchWorkspaceTo(target);
+    if (!result.ok) {
+      void notice(result.message);
+      return;
     }
-    localActiveId.value = null;
+    onNewSession();
   };
 
   /**
-   * 按后端权威重拉会话列表（只补元数据，正文与临时会话仍留在本地，见 {@link mergeSessionListSnapshot}）。
+   * 按后端权威重拉会话列表（只补元数据，正文仍留在本地，见 {@link mergeSessionListSnapshot}）。
    *
    * <p>写操作失败后必须走一次：本地列表可能已经落后于库（比如会话在别处被清掉），
    * 不重拉就会拿着陈旧的行反复重试，而用户看到的永远是同一句失败。</p>
@@ -202,11 +221,6 @@ export function useChatSessionList(options: ChatSessionListOptions) {
     });
     if (!ok) return;
 
-    if (isTempSessionId(id)) {
-      localSessions.value = localSessions.value.filter(s => s.id !== id);
-      if (localActiveId.value === id) localActiveId.value = null;
-      return;
-    }
     // 整棵树按「一个会话一个短事务」删，耗时随子会话数增长：必须给出进行中提示，
     // 否则用户面对的是一个看起来卡死的界面。
     const closeBusy = busy({content: t('chat.view.deletingSession')});
@@ -245,7 +259,7 @@ export function useChatSessionList(options: ChatSessionListOptions) {
    */
   const handleTogglePin = async (id: string) => {
     const session = localSessions.value.find(item => item.id === id);
-    if (!session || isTempSessionId(id)) return;
+    if (!session) return;
     const target = !session.isPinned;
 
     if (!await chatApi.toggleSessionPin(id, target)) {

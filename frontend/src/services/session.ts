@@ -44,13 +44,16 @@ export class SessionAPI {
   }
 
   /**
-   * 创建新会话
+   * 创建新会话（后端 ensureDraft：按 draft_key 幂等，同一工作空间只回同一条草稿）。
    * 对应后端 @PostMapping("/session/create")
+   *
+   * <p>返回体已从 `Long` 改为 `SessionVO`：前端必须直接吃后端给的权威会话实体
+   * （id / workspaceId / runStatus 一次齐），不得再拿 id 自己在本地拼实体。</p>
    */
-  static async create(data: SessionCreateRequest): Promise<Result<string | number>> {
+  static async create(data: SessionCreateRequest): Promise<Result<SessionVO>> {
     // ID 一律按原始形态透传，禁止 Number() 强转：
     // 雪花 ID 超出 Number.MAX_SAFE_INTEGER，强转即失精度。
-    return http.post<any, Result<string | number>>('/session/create', {
+    return http.post<any, Result<SessionVO>>('/session/create', {
       name: data.name,
       workspaceId: data.workspaceId ?? null,
       teamId: data.teamId ?? null,

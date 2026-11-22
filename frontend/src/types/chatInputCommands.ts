@@ -13,6 +13,8 @@
  * 拖拽缩放、弹弓力学……），也不含任何"替换实现"的能力对象 —— 目前没有任何输入区替换实现，
  * 那些分支会是永不执行的死代码。</p>
  */
+import type {DraftImageRef} from '../services/draft';
+
 export interface ChatInputPageContext {
   title: string;
   url: string;
@@ -26,10 +28,21 @@ export interface ChatInputCommands {
   focusInput: () => void;
   /** 覆盖输入框文本（不触发发送）。 */
   setInputText: (text: string) => void;
+  /** 读输入框正文（草稿保存的唯一来源，不再另存一份）。 */
+  getInputText: () => string;
   /** 设置单个附件图片；传 null 表示清空全部附件。 */
   setAttachedImage: (file: File | null) => void;
-  /** 批量设置附件图片（实现即 `processImageFiles`，会走既有的校验/去重/上限逻辑）。 */
-  setAttachedImages: (files: File[]) => void;
+  /**
+   * 批量设置附件图片：上传到会话草稿后返回与入参一一对齐的结果（失败的位为 null）。
+   *
+   * <p>为什么保留 null 占位：队列编辑要按位置把「队列附件 id」和「草稿图片 id」配起来，
+   * 把失败项挤掉会让后面的图配错行。</p>
+   */
+  setAttachedImages: (files: File[]) => Promise<(DraftImageRef | null)[]>;
+  /** 当前附件的草稿图片引用（发送命令与保存草稿都用它）。 */
+  getDraftImageRefs: () => DraftImageRef[];
+  /** 用草稿里的图片替换附件列表（载入草稿时调用）。 */
+  applyDraftImages: (sessionId: string, images: DraftImageRef[]) => void;
   /**
    * 拉取团队列表（默认第 1 页）。
    *
@@ -56,8 +69,11 @@ export const CHAT_INPUT_COMMAND_KEYS = [
   'focus',
   'focusInput',
   'setInputText',
+  'getInputText',
   'setAttachedImage',
   'setAttachedImages',
+  'getDraftImageRefs',
+  'applyDraftImages',
   'fetchTeams',
   'selectTeam',
   'fetchAgents',

@@ -36,7 +36,9 @@ import {McpAPI} from '../../services/mcp';
 import {AgentAPI} from '../../services/agent';
 import {isOk} from '../../utils/api';
 import {nextMcpStatus} from '../../utils/mcpStatus';
-import {useChatImageAttachments} from '../../composables/useChatImageAttachments';
+import {useChatImageAttachments, type ChatDraftAttachment} from '../../composables/useChatImageAttachments';
+import type {DraftImageRef} from '../../services/draft';
+import {draftImageUrl} from '../../services/draft';
 import {useSkillList} from '../../composables/useSkillList';
 import {isPromptOptimizationCommand, usePromptOptimization} from '../../composables/usePromptOptimization';
 import {useConfirm} from '../../composables/useConfirm';
@@ -93,14 +95,16 @@ const props = defineProps<{
    * <p>只用来渲染徽标，不参与判定：目标是后端的会话级事实，界面**不得**自己推断它是否达成。</p>
    */
   activeGoal?: string | null;
-  queueMessage?: (text: string, requirePlan: boolean, agentId: string | number | null | undefined, images: File[]) => Promise<boolean>;
+  /** 把文件上传到当前会话的草稿并拿回权威图片引用；返回 null 表示失败。 */
+  uploadDraftImage?: (file: File) => Promise<DraftImageRef | null>;
+  queueMessage?: (text: string, requirePlan: boolean, agentId: string | number | null | undefined, images: DraftImageRef[]) => Promise<boolean>;
   /**
    * 编辑态下的提交：把输入框内容原位写回队列里的**那一条**（`PUT`），而不是发新消息。
    *
    * <p>和 `queueMessage` 分开是因为语义不同：入队是新增，这里是更新，混成一个回调
    * 只能靠调用方猜「当前是不是编辑态」，猜错就是两条消息。</p>
    */
-  updateQueuedMessage?: (text: string, requirePlan: boolean, agentId: string | number | null | undefined, images: File[]) => Promise<boolean>;
+  updateQueuedMessage?: (text: string, requirePlan: boolean, agentId: string | number | null | undefined, images: DraftImageRef[]) => Promise<boolean>;
   /** 当前输入框里回填的是队列中某一条待发送消息（提交即更新那一条）。 */
   editingQueued?: boolean;
   isDark?: boolean;
@@ -157,7 +161,7 @@ const shortcutRuntime = useShortcuts();
 const emit = defineEmits<{
   (e: 'openModelEditor'): void;
   (e: 'openTeamModal'): void;
-  (e: 'sendMessage', text: string, requirePlan: boolean, teamId?: string | number | null, agentId?: string | number | null, imageFiles?: File[]): void;
+  (e: 'sendMessage', text: string, requirePlan: boolean, teamId?: string | number | null, agentId?: string | number | null, images?: DraftImageRef[]): void;
   (e: 'stopGeneration'): void;
   (e: 'updateMode', mode: ChatMode): void;
   (e: 'updateModel', modelId: string | number): void;
@@ -184,6 +188,8 @@ const emit = defineEmits<{
   (e: 'setGoal', goalText: string): void;
   /** 清除会话目标：宿主负责调撤销接口 */
   (e: 'clearGoal'): void;
+  /** 输入框失焦：宿主据此把当前内容写回会话草稿（草稿不做定时保存）。 */
+  (e: 'inputBlur'): void;
 }>();
 
 defineSlots<{
@@ -274,9 +280,13 @@ const { state: confirmationState, notice } = useConfirm();
 let dictation = 0;
 const listening = ref(false);
 
-// 附件管理
-const { attachments, maxImages, limitsLoading, limitsError, attachmentError, canAttach,
-  loadLimits, addImages, removeImage, clearImages } = useChatImageAttachments();
+// 附件管理：列表里只有草稿图片引用，上传由宿主（草稿 composable）完成
+const { attachments, maxImages, maxInputChars, limitsLoading, limitsError, attachmentError, canAttach,
+  loadLimits, addImages, removeImage, clearImages, applyDraftImages, toRefs } = useChatImageAttachments({
+  uploadImage: file => props.uploadDraftImage
+    ? props.uploadDraftImage(file)
+    : Promise.resolve(null),
+});
 const fileInputRef = ref<HTMLInputElement | null>(null);
 
 // ====== 附件大图预览 ======
@@ -285,10 +295,10 @@ const previewingAttachment = ref<{src: string; name: string} | null>(null);
 const isImagePreviewOpen = ref(false);
 
 /** chip 缩略图 → 大图：只消费真实的 `attachment.preview`，不构造任何临时实体。 */
-const openImagePreview = (attachment: {file: File; preview: string}) => {
+const openImagePreview = (attachment: ChatDraftAttachment) => {
   previewingAttachment.value = {
     src: attachment.preview,
-    name: attachment.file.name || t('chat.input.imageAttachment')
+    name: attachment.name || t('chat.input.imageAttachment')
   };
   isImagePreviewOpen.value = true;
 };
@@ -317,9 +327,11 @@ const clearImageAttachments = () => {
   clearImages();
 };
 
-const processImageFiles = (files: File[]) => {
-  addImages(files);
+/** 选图/拖入：上传成功后才有引用，返回与入参一一对齐的结果供宿主建立「队列附件 ↔ 草稿图片」对应表。 */
+const processImageFiles = async (files: File[]): Promise<(DraftImageRef | null)[]> => {
+  const uploaded = await addImages(files);
   focusInput();
+  return uploaded;
 };
 
 /**
@@ -1533,10 +1545,10 @@ const runUiCommand = (commandId: string): boolean => {
  * 清了等于吞掉他刚敲的内容。</p>
  */
 const submitQueued = (
-  submit: (text: string, requirePlan: boolean, agentId: string | number | null | undefined, images: File[]) => Promise<boolean>,
+  submit: (text: string, requirePlan: boolean, agentId: string | number | null | undefined, images: DraftImageRef[]) => Promise<boolean>,
   combinedText: string,
   requirePlan: boolean,
-  images: File[]
+  images: DraftImageRef[]
 ): void => {
   const original = inputText.value;
   queueSubmitting.value = true;
@@ -1648,7 +1660,7 @@ const handleSend = () => {
   const textWithContext = skillSentence
     ? (bodyWithPage ? `${skillSentence}\n${bodyWithPage}` : skillSentence)
     : bodyWithPage;
-  const images = attachments.value.map(attachment => attachment.file);
+  const images = toRefs();
   const docs = pastedDocuments.value;
   if ((!textWithContext && images.length === 0 && docs.length === 0) || props.reasoningEffortPending || queueSubmitting.value || props.isCompacting) return;
 
@@ -1718,11 +1730,22 @@ defineExpose({
     // 宿主回填（编辑重发 / 提示词回填）只是文本替换：标成程序写入，绝不触发命令副作用。
     writeInputText(text);
   },
+  getInputText: (): string => inputText.value,
   setAttachedImage: (file: File | null) => {
-    if (file) processImageFiles([file]);
+    if (file) void processImageFiles([file]);
     else clearImageAttachments();
   },
+  /** 返回上传后的草稿图片引用：宿主据此建立「队列附件 ↔ 草稿图片」对应表。 */
   setAttachedImages: processImageFiles,
+  getDraftImageRefs: (): DraftImageRef[] => toRefs(),
+  /** 载入草稿图片：预览地址按**传入的**会话拼服务端地址，跨刷新有效。 */
+  applyDraftImages: (sessionId: string, images: DraftImageRef[]) => {
+    if (!sessionId) {
+      clearImages();
+      return;
+    }
+    applyDraftImages(images, image => draftImageUrl(sessionId, image.id));
+  },
   fetchTeams,
   selectTeam: (id: string | number | null) => {
     localSelectedTeamId.value = id ?? '';
@@ -1931,7 +1954,7 @@ defineExpose({
       <div v-if="attachments.length" class="flex flex-wrap gap-1.5 pb-0.5" data-testid="image-attachments">
         <span
           v-for="(attachment, index) in attachments"
-          :key="attachment.preview"
+          :key="attachment.id"
           class="inline-flex items-center gap-1.5 pr-1.5 bg-lx-primary/8 pl-2 rounded-lg h-[28px] text-lx-fs-md motion-reduce:[animation:none] [animation:prompt-bar-pop_200ms_cubic-bezier(0.23,1,0.32,1)_both] border border-lx-border-subtle"
         >
           <!-- 缩略图本身就是预览入口：@click.stop 保证不连带触发 chip 上的其它动作。
@@ -1939,23 +1962,23 @@ defineExpose({
           <button
             type="button"
             class="chat-input-chip-preview inline-grid place-items-center flex-none p-0 bg-transparent border-0 rounded cursor-zoom-in text-inherit"
-            :aria-label="t('chat.input.previewAttachmentNamed', { name: attachment.file.name || t('chat.input.imageAttachment') })"
-            :title="t('chat.input.previewAttachmentNamed', { name: attachment.file.name || t('chat.input.imageAttachment') })"
+            :aria-label="t('chat.input.previewAttachmentNamed', { name: attachment.name || t('chat.input.imageAttachment') })"
+            :title="t('chat.input.previewAttachmentNamed', { name: attachment.name || t('chat.input.imageAttachment') })"
             data-testid="image-attachment-preview"
             @click.stop="openImagePreview(attachment)"
           >
             <img
               :src="attachment.preview"
-              :alt="attachment.file.name"
+              :alt="attachment.name"
               class="w-4 h-4 rounded object-cover flex-none"
             />
           </button>
-                    <span class="max-w-[150px] truncate text-xs">{{ attachment.file.name || t('chat.input.imageAttachment') }}</span>
+                    <span class="max-w-[150px] truncate text-xs">{{ attachment.name || t('chat.input.imageAttachment') }}</span>
           <button
             type="button"
             class="inline-grid place-items-center bg-transparent opacity-60 hover:opacity-100 p-0 hover:bg-lx-primary/10 border-0 rounded-[5px] outline-none w-[18px] h-[18px] text-inherit cursor-pointer [transition:opacity_120ms_ease,background-color_120ms_ease]"
             :title="t('chat.input.removeAttachment')"
-                        :aria-label="t('chat.input.removeAttachmentNamed', { name: attachment.file.name })"
+                        :aria-label="t('chat.input.removeAttachmentNamed', { name: attachment.name })"
                         @click.stop="removeImageAttachment(index)"
           >
 
@@ -2069,9 +2092,11 @@ defineExpose({
             v-model="inputText"
             :placeholder="inputPlaceholder"
             :aria-label="inputPlaceholder"
+            :maxlength="maxInputChars"
             rows="1"
             class="chat-text-input w-full text-lx-fs-xl leading-[22px] text-lx-primary caret-lx-primary cursor-text select-text"
             @focus="effortOpen = false"
+            @blur="emit('inputBlur')"
             @beforeinput="handleBeforeInput"
             @keydown="handleKeyDown"
           />

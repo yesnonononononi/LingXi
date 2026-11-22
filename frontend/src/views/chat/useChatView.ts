@@ -27,7 +27,11 @@ import {useSidebarSessionSelection} from './useSidebarSessionSelection';
 import {StreamSessionRouter} from './streamSessionRouter';
 import {SessionEventStream, type StreamHealthState} from './sessionEventStream';
 import type {ChatCommand} from '../../services/dto/chat_command';
-import {readImagePreviews} from '../../composables/useChatImageAttachments';
+import type {DraftImageRef} from '../../services/draft';
+import {draftImageUrl, fetchDraftImageFile} from '../../services/draft';
+import {useDraftSession} from '../../composables/useDraftSession';
+import {useWorkspaceSwitch} from '../../composables/useWorkspaceSwitch';
+import {useChatDraft} from '../../composables/useChatDraft';
 
 import {useChatSessionStore} from '../../stores/chatSessionStore';
 import {useUserConfigStore} from '../../stores/userConfigStore';
@@ -116,6 +120,41 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
   const localWorkspaces = ref<WorkspaceVO[]>([]);
   const localActiveWorkspaceId = ref<string | number | null>(null);
   const localSelectedTeamId = ref<string | number | null>(null);
+
+  // ---------- 草稿会话与工作空间切换（唯一入口，见两个 composable 的注释） ----------
+  const draftSession = useDraftSession({
+    localSessions,
+    localActiveId,
+    localActiveWorkspaceId,
+    localSelectedTeamId,
+  });
+  const ensureDraftSession = draftSession.ensureDraftSession;
+  const {switchingWorkspace, switchWorkspaceTo, syncWorkspaceId} = useWorkspaceSwitch({
+    localActiveWorkspaceId,
+    ensureDraftSession: workspaceId => ensureDraftSession(workspaceId),
+  });
+  const creatingSession = draftSession.creating;
+
+  /** 输入区命令面（未挂载时为 null）：草稿的正文与附件都只经它读写，不另存第二份。 */
+  const inputCommands = (): ChatInputCommands | null => templateRefs?.inputAreaRef?.value ?? null;
+
+  /**
+   * 草稿正文与图片：切会话时载入，失焦/切走/关闭前写回，发送受理后清空。
+   *
+   * <p>没有会话时上传图片会先取一条草稿会话（{@link ensureDraftSession} 幂等）——
+   * 否则「先贴图再写第一句」这条最常见路径会直接失败。</p>
+   */
+  const draft = useChatDraft({
+    sessionId: () => localActiveId.value,
+    readText: () => inputCommands()?.getInputText() ?? '',
+    writeText: text => inputCommands()?.setInputText(text),
+    readImages: () => inputCommands()?.getDraftImageRefs() ?? [],
+    applyImages: (sessionId, images) => inputCommands()?.applyDraftImages(sessionId, images),
+    resolveSessionId: async () => {
+      const result = await ensureDraftSession();
+      return result.ok ? result.sessionId : null;
+    },
+  });
 
   const displayIsDark = computed(() => sharedIsDark.value);
 
@@ -215,6 +254,8 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     localModels,
     localWorkspaces,
     localActiveWorkspaceId,
+    switchWorkspaceTo,
+    syncWorkspaceId,
     // 初始化后回到「未选中会话」态：会话列表归会话模块管，故以钩子回填。
     onInitialized: () => { localActiveId.value = null; },
   });
@@ -509,7 +550,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
   const buildCommand = (
     input: string,
     requirePlan: boolean,
-    imageFiles: File[],
+    draftImageIds: string[],
   ): ChatCommand => {
     return {
       input,
@@ -519,7 +560,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       workspaceId: Number(localActiveWorkspaceId.value ?? 0),
       agentId: Number(userConfig.agentId ?? 0),
       requirePlan: requirePlan === true,
-      image: imageFiles,
+      draftImageIds,
     };
   };
 
@@ -552,14 +593,16 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
   let ensuringSessionPromise: Promise<ChatSession> | null = null;
 
   /**
-   * 确保当前根会话已绑定后端持久化实体；若未绑定则调用后端新建接口先建会话。
+   * 确保当前根会话已绑定后端持久化实体（未绑定时取/建草稿会话）。
    *
-   * <p><b>这里不再乐观写 runStatus=RUNNING</b>：受理是同步的，POST 窗口由
+   * <p><b>建会话只走 {@link ensureDraftSession} 一条路</b>（后端 ensureDraft 幂等）：
+   * 这里若自己再 POST 一次 /session/create，同一工作空间就会多出一条空会话行。</p>
+   *
+   * <p><b>这里不乐观写 runStatus=RUNNING</b>：受理是同步的，POST 窗口由
    * {@code isSubmitting} 覆盖，而 RUNNING 必须来自受理回执与执行事件 ——
    * 提前乐观写会让 {@code isSending} 在发送前就为真，把本次发送自己挡在门外。</p>
    */
   const ensureBoundSession = async (
-    titleSeed: string,
     ensureOptions?: { requireWorkspace?: boolean },
   ): Promise<ChatSession> => {
     const session = currentActiveSession.value;
@@ -578,43 +621,21 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       return ensuringSessionPromise;
     }
 
-    // 会话未绑定：直接调用后端新建接口创建真实实体，彻底杜绝本地临时实体；
-    // 单飞合并并发触发，避免连续点击保存或发送建出多条空会话。
+    // 单飞合并并发触发：连续点击保存或发送只会拿到同一条草稿会话。
     const task = (async (): Promise<ChatSession> => {
-      const sessionName = titleSeed.slice(0, 20).trim() || t('session.newConversation');
-      const workspaceId = toServerId(localActiveWorkspaceId.value);
-      const teamId = toServerId(localSelectedTeamId.value);
-      const createRes = await SessionAPI.create({
-        name: sessionName,
-        workspaceId,
-        teamId,
-      });
-
-      if (!isOk(createRes.code) || !createRes.data) {
-        throw new Error(createRes.errMsg || t('chat.view.createSessionFailed'));
+      const result = await ensureDraftSession();
+      if (!result.ok) {
+        throw new Error(result.message || t('chat.view.createSessionFailed'));
       }
-
-      const serverSessionId = String(createRes.data);
-      const newSession: ChatSession = {
-        id: serverSessionId,
-        title: sessionName,
-        messages: session?.messages ? [...session.messages] : [],
-        subSessions: [],
-        workspaceId: workspaceId ?? undefined,
-        teamId,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-        modelId: workspace.selectedModelId.value ?? '',
-        activeTools: [],
-      };
-
-      localSessions.value.unshift(newSession);
-      localActiveId.value = serverSessionId;
-
-      // 必须返回响应式实例：newSession 是裸对象，直接返回会让 StreamSessionRouter 把
-      // 流式渲染写到未被 Vue 代理的 messages 上，触发不了重渲染（表现为「发消息后页面空白，
-      // 直到对账替换数组引用才出现」）。currentActiveSession 读到的是 localSessions 里的代理。
-      return currentActiveSession.value ?? newSession;
+      // 必须返回响应式实例：直接返回裸对象会让 StreamSessionRouter 把流式渲染写到
+      // 未被 Vue 代理的 messages 上，触发不了重渲染（表现为「发消息后页面空白」）。
+      const created = localSessions.value.find(item => item.id === result.sessionId);
+      if (!created) {
+        throw new Error(t('chat.view.createSessionFailed'));
+      }
+      // 这条会话是为输入区当前内容（正文/图片）刚建出来的：认领它，别让随后的切换把内容冲掉。
+      draft.adoptSession(created.id);
+      return created;
     })();
 
     ensuringSessionPromise = task;
@@ -629,12 +650,12 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
 
   /**
    * 为设计画布按需绑定已持久化会话（要求已选定工作空间，否则只提示不创建空会话）。
+   *
+   * <p>{@code titleSeed} 仅为满足面板回调签名保留：会话名由后端草稿会话决定，
+   * 前端不再自己起名（起名等于造一份与后端不一致的实体）。</p>
    */
-  const ensureDesignSession = async (titleSeed?: string): Promise<string> => {
-    const normalized = (titleSeed ?? '').replace(/\.html?$/i, '').trim();
-    const session = await ensureBoundSession(normalized || t('designPreview.title') || '设计原型', {
-      requireWorkspace: true,
-    });
+  const ensureDesignSession = async (_titleSeed?: string): Promise<string> => {
+    const session = await ensureBoundSession({ requireWorkspace: true });
     return String(session.id);
   };
 
@@ -654,7 +675,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     requirePlan: boolean,
     _teamId?: string | number | null,
     agentId?: string | number | null,
-    imageFiles: File[] | null = [],
+    images: DraftImageRef[] | null = [],
     fromActiveQueue = false,
   ): Promise<boolean> => {
     if (preparingSend.value || executionControls.resending.value || executionControls.editTarget.value) return false;
@@ -662,14 +683,19 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     const requestedSessionId = localActiveId.value;
     try {
       if (agentId != null) handleUpdateAgent(agentId);
-      const files = imageFiles ?? [];
-      const imageUrls = await readImagePreviews(files);
-      if (localActiveId.value !== requestedSessionId) return false;
-      // 1. 若当前会话未绑定，调用后端新建会话接口先建立会话（拿权威雪花 id）
-      const session = await ensureBoundSession(text);
+      const draftImages = images ?? [];
+      // 1. 若当前会话未绑定，取（幂等建）草稿会话（拿权威雪花 id）
+      const session = await ensureBoundSession();
+      if (localActiveId.value !== requestedSessionId && requestedSessionId !== null) {
+        // 会话在等待期间被用户切走：命令必须落到发起时那个会话，否则会串到别人头上。
+        return false;
+      }
       streamRouter.bindRootSession(session);
       const showOptimistic = !fromActiveQueue && !isSessionRunning(session.runStatus)
         && !pendingQueue.snapshot.value?.entries.length;
+      // 乐观气泡的预览用服务端草稿图片地址：本地 objectURL 会随输入区清空被 revoke，
+      // 气泡随即裂图；而草稿地址跨对账一直有效。
+      const imageUrls = draftImages.map(image => draftImageUrl(session.id, image.id));
       const optimistic = showOptimistic ? streamRouter.pushUserMessage(text, imageUrls) : undefined;
       hasOptimisticSend = !!optimistic;
       // 「用户刚发了消息」是明确意图，必须在这里贴底：乐观气泡是原地 push，messages 数组引用不变，
@@ -679,7 +705,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
 
       // 2. 同步受理：先等该根会话订阅就绪（READY），再 POST /a/completion/commands。
       //    受理返回的 sessionId / turnId 是权威值，后续事件与历史都按 turnId 对齐。
-      const command = buildCommand(text, requirePlan, files);
+      const command = buildCommand(text, requirePlan, draftImages.map(image => image.id));
       command.sessionId = session.id;
       const acceptance = await sending.handleSendMessage(command);
       if (!acceptance) {
@@ -698,6 +724,9 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       } else if (String(currentActiveSession.value?.id) === acceptance.sessionId) {
         void reconcileSessionAfterStream(acceptance.sessionId);
       }
+      // 受理成功（不论直达还是入队）＝这条草稿已经交出去：清空服务端草稿的正文与图片引用，
+      // 否则下次进会话会把刚发出去的内容又灌回输入框。
+      draft.clearAfterSend();
       return true;
     } catch (err) {
       console.error('发送消息失败:', err);
@@ -712,11 +741,11 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
   /**
    * 会话忙时把消息存入后端待发送队列。
    *
-   * <p>图片随队列一起走：入队前后端会把它们落盘，派发时再读成模型图片 ——
-   * 所以这里必须把 `File[]` 原样交出去，不能像以前那样丢成空数组。</p>
+   * <p>图片只交草稿图片 id（{@code draftImageIds}）：字节已经落在会话草稿里，
+   * 后端入队时按 id 取，前端不再重传一遍。</p>
    */
   const handleQueueMessage = (text: string, requirePlan: boolean,
-                              agentId: string | number | null | undefined, images: File[]) =>
+                              agentId: string | number | null | undefined, images: DraftImageRef[]) =>
     handleSendMessage(text, requirePlan, null, agentId, images ?? [], true);
 
   /**
@@ -724,18 +753,30 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
    *
    * <p>模型 / 执行体 / 计划模式按「现在发一条新消息」的同一口径算（{@link resolveModelId}），
    * 否则用户在编辑期间换了模型，队列里那条仍按旧模型派发 —— 界面上写着 A，实际跑的是 B。</p>
+   *
+   * <p>新增图片仍要按文件下发（队列接口收 multipart 文件），所以这里把草稿图片的字节取回来
+   * 再交出去：草稿是这批图的权威来源，不另存本地 File。</p>
    */
-  const submitPendingEdit = (pendingId: string, text: string, requirePlan: boolean,
-                                     keepAttachmentIds: string[] | undefined,
-                                     images: File[]): Promise<boolean> =>
-    pendingQueue.update(pendingId, {
+  const submitPendingEdit = async (pendingId: string, text: string, requirePlan: boolean,
+                                   keepAttachmentIds: string[] | undefined,
+                                   images: DraftImageRef[]): Promise<boolean> => {
+    const sessionId = localActiveId.value;
+    const addedFiles: File[] = [];
+    if (sessionId) {
+      for (const image of images) {
+        const file = await fetchDraftImageFile(sessionId, image);
+        if (file) addedFiles.push(file);
+      }
+    }
+    return pendingQueue.update(pendingId, {
       input: text,
       keepAttachmentIds,
-      images: images ?? [],
+      images: addedFiles,
       requirePlan: requirePlan === true,
       modelId: resolveModelId() || null,
       agentId: toPositiveInt(userConfig.agentId, 0) || null,
     });
+  };
 
   /**
    * 重发一条「未发送」的提问。
@@ -820,6 +861,10 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     seedContextUsageFromTree,
     resetScrollAnchors,
     onNewSession: () => { subSession.resetSubSessionView(); },
+    ensureDraftSession,
+    switchWorkspaceTo,
+    syncWorkspaceId,
+    creating: creatingSession,
   });
 
   // 会话列表就绪后回填通知跳转入口：用户点通知 → 切到产生该通知的会话
@@ -1208,6 +1253,15 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     activeSubSessionMessages: subSession.activeSubSessionMessages,
     activeViewingSubSessionVO: subSession.activeViewingSubSessionVO,
     canChangeWorkspace,
+    // 草稿（正文 + 图片）：输入区的唯一读写通道，没有第二份真源
+    draft,
+    savingDraft: draft.saving,
+    uploadDraftImage: draft.uploadImage,
+    clearDraftAfterSend: draft.clearAfterSend,
+    saveDraftNow: draft.saveNow,
+    /** 新建会话请求在途：界面据此禁用「新会话」入口，避免连点建出多条草稿。 */
+    creatingSession,
+    switchingWorkspace,
     // 会话操作
     ensureDesignSession,
     handleSelectSession: sessionList.handleSelectSession,

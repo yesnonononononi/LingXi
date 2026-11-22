@@ -1,6 +1,5 @@
 import type {ChatMessage, ChatSession, ChatTurn, SubSessionVO} from '../types/chat';
 import type {TurnViewVO} from '../types/block';
-import {isTempSessionId} from './ids';
 import {upsertTurnViewIntoMessages} from '../views/chat/blockProjection';
 import {t} from '../i18n';
 
@@ -234,12 +233,13 @@ export function mergeSubSessionTree(
  * 都表示「自身即根」。只有非空且非 {@code '0'} 时才回指真正的根，否则取会话自身 id ——
  * 把 {@code '0'} 当连接键会请求 {@code /a/completion/0/events}，后端 {@code Unknown session: 0} → HTTP 500。</p>
  *
- * <p>临时会话（尚未落库）没有根，返回 null，由调用方决定是否订阅。</p>
+ * <p>会话 id 一律是后端权威雪花 id（前端不再有临时会话），因此只有「非空且非 '0'」才回指根，
+ * 否则取会话自身 id —— 把 {@code '0'} 当连接键会请求 {@code /a/completion/0/events}，
+ * 后端 {@code Unknown session: 0} → HTTP 500。</p>
  */
 export function resolveRootSessionId(session: ChatSession | null | undefined): string | null {
   if (!session) return null;
   const id = String(session.id);
-  if (isTempSessionId(id)) return null;
   const declared = session.rootSessionId != null ? String(session.rootSessionId) : null;
   return declared && declared !== '0' ? declared : id;
 }

@@ -13,6 +13,7 @@
       :workspaces="localWorkspaces"
       :activeWorkspaceId="localActiveWorkspaceId"
       :isCollapsed="isSidebarCollapsed"
+      :isCreatingSession="creatingSession"
       :isDark="displayIsDark"
       @selectSession="handleSidebarSessionSelect"
       @newSession="handleNewSession"
@@ -334,6 +335,7 @@
               ref="inputAreaRef"
               :isSending="isSending"
               :isCompacting="isCompacting"
+              :uploadDraftImage="uploadDraftImage"
               :queueMessage="canQueueMessage ? handleQueueMessage : undefined"
               :updateQueuedMessage="editingPending ? handleUpdateQueuedMessage : undefined"
               :editingQueued="!!editingPending"
@@ -367,6 +369,7 @@
               @updateMode="handleUpdateMode"
               @applyPrediction="clearInstructionPrediction"
               @updateDraftEmpty="draftEmpty = $event"
+              @inputBlur="saveDraftNow"
               @openModelEditor="handleOpenModelEditor"
               @openTeamModal="handleOpenTeamModal"
               @selectWorkspace="handleSelectWorkspace"
@@ -521,7 +524,6 @@ import {useFilePreview} from '../../composables/useFilePreview';
 import {useProjectPagePreview} from '../../composables/useProjectPagePreview';
 import {useUnifiedPreviewTabs} from '../../composables/useUnifiedPreviewTabs';
 import {useInlineRename} from '../../composables/useInlineRename';
-import {isTempSessionId} from '../../utils/ids';
 import {DEFAULT_WINDOW_TITLE, resolveWindowTitle} from '../../utils/windowTitle';
 import {loadShortcutBindings, useGlobalShortcuts, useShortcuts} from '../../composables/useShortcuts';
 import {pluginSlots, runSessionChangeHooks, runTurnFinishedHooks} from '../../plugins/pluginHost';
@@ -552,7 +554,7 @@ import ChatInputSendButton from '../../components/chat/ChatInputSendButton.vue';
 import FilePreviewPanel from '../../components/chat/FilePreviewPanel.vue';
 import ContextEventCard from '../../components/chat/ContextEventCard.vue';
 import {useChatView} from './useChatView';
-import type {PendingAttachmentFile} from './usePendingChatQueue';
+import type {DraftImageRef} from '../../services/draft';
 import {useInstructionPredict} from '../../composables/useInstructionPredict';
 import {isCompletedTurnStatus} from '../../utils/turnStatus';
 import {useUserConfigStore} from '../../stores/userConfigStore';
@@ -613,18 +615,23 @@ provideChatInputFocus(() => inputAreaRef.value?.focusInput?.());
 const showWithAgentOpen = ref(false);
 const showWithAgentPayload = ref<ShowWithAgentPayload | null>(null);
 
-const handleShowWithAgentSend = (data: ShowWithAgentSubmitData) => {
+const handleShowWithAgentSend = async (data: ShowWithAgentSubmitData) => {
   showWithAgentOpen.value = false;
   const finalText = data.htmlDocument
     ? composeMessageWithDocuments(data.text, [data.htmlDocument])
     : data.text;
-  handleSendMessage(finalText, chatMode.value === 'plan', null, null, data.files);
+  const images: DraftImageRef[] = [];
+  for (const file of data.files) {
+    const ref = await uploadDraftImage(file);
+    if (ref) images.push(ref);
+  }
+  void handleSendMessage(finalText, chatMode.value === 'plan', null, null, images);
 };
 
 const handleShowWithAgentInsert = (data: ShowWithAgentSubmitData) => {
   showWithAgentOpen.value = false;
   if (data.files.length > 0) {
-    inputAreaRef.value?.setAttachedImages(data.files);
+    void inputAreaRef.value?.setAttachedImages(data.files);
   }
   if (data.htmlDocument) {
     inputAreaRef.value?.addPastedDocument(data.htmlDocument.content, { title: data.htmlDocument.title });
@@ -705,16 +712,21 @@ const handleDismissContextFact = (id: string): void => {
 };
 
 /** 处理设计原型画布与实现计划向对话发起的协同请求：autoSend 时直接发送给 AI，否则回填输入框。 */
-const handleDesignSendToChat = (payload: { prompt: string; files?: File[]; autoSend?: boolean }): void => {
+const handleDesignSendToChat = async (payload: { prompt: string; files?: File[]; autoSend?: boolean }): Promise<void> => {
   const prompt = payload.prompt?.trim();
   if (!prompt) return;
   const files = payload.files && payload.files.length > 0 ? payload.files : [];
   if (payload.autoSend) {
-    void handleSendMessage(prompt, chatMode.value === 'plan', null, null, files);
+    const images: DraftImageRef[] = [];
+    for (const file of files) {
+      const ref = await uploadDraftImage(file);
+      if (ref) images.push(ref);
+    }
+    void handleSendMessage(prompt, chatMode.value === 'plan', null, null, images);
     return;
   }
   if (files.length > 0) {
-    inputAreaRef.value?.setAttachedImages(files);
+    void inputAreaRef.value?.setAttachedImages(files);
   }
   inputAreaRef.value?.setInputText(payload.prompt);
   inputAreaRef.value?.focusInput?.();
@@ -733,17 +745,17 @@ const handlePendingRestore = async (entry: PendingTaskEntry): Promise<void> => {
   if (!cancelled) return;
   editingPending.value = null;
   inputAreaRef.value?.setInputText(entry.input);
-  if (restored.length) inputAreaRef.value?.setAttachedImages(restored.map(item => item.file));
+  if (restored.length) void inputAreaRef.value?.setAttachedImages(restored.map(item => item.file));
   inputAreaRef.value?.focusInput?.();
 };
 
 /**
  * 正在原地编辑的那条待发送消息。
  *
- * <p>`restored` 保存「File 对象 ↔ 附件 id」的对应：提交时用**对象引用**判断用户还留着哪几张图，
- * 比按文件名匹配可靠（同名图会串），也不需要给 `File` 塞自定义字段。</p>
+ * <p>`pairs` 是「队列附件 id ↔ 上传后得到的草稿图片 id」的对应表：提交时看这个草稿图片 id
+ * 还在不在输入区列表里，就知道用户保留了哪几张队列附件（按 id 比，同名图不会串）。</p>
  */
-const editingPending = ref<{id: string; restored: PendingAttachmentFile[]} | null>(null);
+const editingPending = ref<{id: string; pairs: Array<{queueId: string; draftId: string}>} | null>(null);
 
 /**
  * 编辑：把这条的文本与图片回填到输入区，**不撤销**。
@@ -753,9 +765,14 @@ const editingPending = ref<{id: string; restored: PendingAttachmentFile[]} | nul
  */
 const handlePendingEdit = async (entry: PendingTaskEntry): Promise<void> => {
   const restored = await pendingQueue.attachmentFiles(entry);
-  editingPending.value = {id: entry.id, restored};
+  const refs = await inputAreaRef.value?.setAttachedImages(restored.map(item => item.file)) ?? [];
+  const pairs: Array<{queueId: string; draftId: string}> = [];
+  restored.forEach((item, index) => {
+    const ref = refs[index];
+    if (ref) pairs.push({queueId: item.id, draftId: ref.id});
+  });
+  editingPending.value = {id: entry.id, pairs};
   inputAreaRef.value?.setInputText(entry.input);
-  inputAreaRef.value?.setAttachedImages(restored.map(item => item.file));
   inputAreaRef.value?.focusInput?.();
 };
 
@@ -769,16 +786,19 @@ const cancelQueuedEdit = (): void => {
 /**
  * 编辑态提交：只改正文、被保留的图片与新增图片，外加模型 / 执行体 / 计划模式。
  *
- * <p>保留判定用**对象引用**（`images.includes(item.file)`）：输入区把回填进来的 `File`
- * 原样还回来，删掉的那张就不在列表里；按文件名匹配会被同名图串掉。</p>
+ * <p>保留判定用**草稿图片 id**（`pairs` 里记下的那个）：回填进输入区的图一上传就换成了新的
+ * 草稿 id，但对应表把「队列附件 id」和它绑在一起，用户删掉的那张就不在列表里。</p>
  */
 const handleUpdateQueuedMessage = async (text: string, requirePlan: boolean,
                                           _agentId: string | number | null | undefined,
-                                          images: File[]): Promise<boolean> => {
+                                          images: DraftImageRef[]): Promise<boolean> => {
   const editing = editingPending.value;
   if (!editing) return false;
-  const keptIds = editing.restored.filter(item => images.includes(item.file)).map(item => item.id);
-  const added = images.filter(image => !editing.restored.some(item => item.file === image));
+  const keptIds = editing.pairs
+    .filter(pair => images.some(image => image.id === pair.draftId))
+    .map(pair => pair.queueId);
+  const known = new Set(editing.pairs.map(pair => pair.draftId));
+  const added = images.filter(image => !known.has(image.id));
   const updated = await submitPendingEdit(editing.id, text, requirePlan, keptIds, added);
   if (updated) editingPending.value = null;
   return updated;
@@ -870,6 +890,9 @@ const {
   handleLoadMoreSubSessionHistory,
   canChangeWorkspace,
   ensureDesignSession,
+  uploadDraftImage,
+  saveDraftNow,
+  creatingSession,
   handleSelectSidebarSession,
   handleNewSession,
   handleDeleteSession,
@@ -966,11 +989,8 @@ onBeforeUnmount(() => {
   }
 });
 
-/** 只有已入库会话能就地改名：临时会话（temp-*）后端没有这条记录，改了存不下。 */
-const canRenameHeaderTitle = computed<boolean>(() => {
-  const id = currentActiveSession.value?.id;
-  return id != null && !isTempSessionId(String(id));
-});
+/** 有会话就能就地改名：会话 id 一律是后端权威 id，没有「临时会话」这个例外了。 */
+const canRenameHeaderTitle = computed<boolean>(() => currentActiveSession.value?.id != null);
 
 /** 标题悬停提示：可改名时补一句双击提示；不可改名时只显示全名（截断后仍能看全）。 */
 const headerTitleTooltip = computed<string>(() =>

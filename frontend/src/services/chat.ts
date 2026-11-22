@@ -9,7 +9,7 @@ import {ApiError, classifyResult, resolveUserFacingMessage} from './interceptor'
 import {aggregateRecordsByIdentity} from '../utils/session';
 import {attachPromptCards} from '../utils/toolCallCard';
 import {isOk} from '../utils/api';
-import {createLocalId, createTempSessionId} from '../utils/ids';
+import {createLocalId} from '../utils/ids';
 import {extractDirName} from '../utils/path';
 import {t} from '../i18n';
 import {extractSubAgentParams, isSubAgentTool, TOOL_CATEGORY} from '../utils/toolMeta';
@@ -552,25 +552,6 @@ export const chatApi = {
       console.error(`Failed to fetch session detail for ${id}:`, err);
       return { ok: false, error: describeFetchFailure(err) };
     }
-  },
-
-  async createNewSession(
-    modelId: string | number,
-    activeTools: string[] = [],
-    workspaceId?: string | number | null,
-    workDir?: string
-  ): Promise<ChatSession> {
-    return {
-            id: createTempSessionId(),
-      title: t('session.newConversation'),
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-      modelId,
-      activeTools,
-      workspaceId: workspaceId ?? undefined,
-      workDir: workDir,
-      messages: []
-    };
   },
 
   /**

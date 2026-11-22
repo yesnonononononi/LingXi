@@ -9,12 +9,17 @@ import {extractDirName} from '../../utils/path';
 import {t} from '../../i18n';
 import {useConfirm} from '../../composables/useConfirm';
 import {resolveUserFacingMessage} from '../../services/interceptor';
+import type {DraftSessionResult} from '../../composables/useDraftSession';
 
 export interface ChatWorkspaceOptions {
   localSessions: Ref<ChatSession[]>;
   localModels: Ref<ModelConfig[]>;
   localWorkspaces: Ref<WorkspaceVO[]>;
   localActiveWorkspaceId: Ref<string | number | null>;
+  /** 用户主动切换工作空间（切工作区 + 切到该工作空间的草稿会话）。 */
+  switchWorkspaceTo: (workspaceId: string | number | null) => Promise<DraftSessionResult>;
+  /** 内部回填工作区 id：只同步显示，不建会话。 */
+  syncWorkspaceId: (workspaceId: string | number | null) => void;
   /** 初始化完成后的收尾钩子（会话模块据以清空当前选中会话）。 */
   onInitialized?: () => void;
 }
@@ -32,6 +37,8 @@ export function useChatWorkspace(options: ChatWorkspaceOptions) {
     localModels,
     localWorkspaces,
     localActiveWorkspaceId,
+    switchWorkspaceTo,
+    syncWorkspaceId,
     onInitialized,
   } = options;
 
@@ -54,8 +61,10 @@ export function useChatWorkspace(options: ChatWorkspaceOptions) {
     return localModels.value[0]?.id ?? '';
   });
 
-  const handleSelectWorkspace = (ws: WorkspaceVO | null) => {
-    localActiveWorkspaceId.value = ws ? ws.id ?? null : null;
+  /** 用户切工作空间：会话必须跟着切到该目录的草稿，否则下一条消息会写到旧目录。 */
+  const handleSelectWorkspace = async (ws: WorkspaceVO | null): Promise<void> => {
+    const result = await switchWorkspaceTo(ws ? ws.id ?? null : null);
+    if (!result.ok) void notice(result.message);
   };
 
   // 工作空间创建后不可变更（宿主机目录 + 镜像即容器身份），因此这里只有新增分支
@@ -65,8 +74,10 @@ export function useChatWorkspace(options: ChatWorkspaceOptions) {
       const created = await chatApi.createWorkspace(data, userConfig.envType);
       if (created) {
         localWorkspaces.value.push(created);
-        localActiveWorkspaceId.value = created.id ?? null;
         isWorkspaceModalOpen.value = false;
+        // 新建后立刻切进去：用户预期是「在新项目里继续」，会话也得是新项目的草稿。
+        const result = await switchWorkspaceTo(created.id ?? null);
+        if (!result.ok) void notice(result.message);
       }
     } catch (err: any) {
       void notice(resolveUserFacingMessage(err, t('chat.view.createProjectFailed')));
@@ -96,14 +107,16 @@ export function useChatWorkspace(options: ChatWorkspaceOptions) {
     if (ok) {
       localWorkspaces.value = localWorkspaces.value.filter(w => String(w.id) !== String(id));
       if (String(localActiveWorkspaceId.value) === String(id)) {
-        localActiveWorkspaceId.value = localWorkspaces.value[0]?.id ?? null;
+        // 兜底回填：只是把下拉框落到剩下的第一个项目，不替用户建草稿会话。
+        syncWorkspaceId(localWorkspaces.value[0]?.id ?? null);
       }
     }
   };
 
   const handleQuickStart = async () => {
     if (localWorkspaces.value.length > 0) {
-      localActiveWorkspaceId.value = localWorkspaces.value[0].id ?? null;
+      const result = await switchWorkspaceTo(localWorkspaces.value[0].id ?? null);
+      if (!result.ok) void notice(result.message);
       return;
     }
     // 没有项目时引导创建：桌面端优先唤起原生选择器，否则唤起新建弹窗
@@ -154,7 +167,8 @@ export function useChatWorkspace(options: ChatWorkspaceOptions) {
       }
 
       if (localWorkspaces.value.length > 0 && !localActiveWorkspaceId.value) {
-        localActiveWorkspaceId.value = localWorkspaces.value[0].id ?? null;
+        // 初始化只回填默认项目，不建草稿：用户可能只是想看看历史列表。
+        syncWorkspaceId(localWorkspaces.value[0].id ?? null);
       }
       onInitialized?.();
     } catch (err) {

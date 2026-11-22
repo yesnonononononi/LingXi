@@ -43,7 +43,7 @@ const toChatForm = (command: ChatCommand): FormData => {
   appendFormValue(form, 'modelId', command.modelId);
   appendFormValue(form, 'agentId', toPositiveInt(command.agentId, 0) || null);
   appendFormValue(form, 'requirePlan', command.requirePlan === true);
-  for (const image of command.image ?? []) form.append('image', image, image.name);
+  for (const imageId of command.draftImageIds ?? []) appendFormValue(form, 'draftImageIds', imageId);
   for (const url of command.imageUrl ?? []) appendFormValue(form, 'imageUrl', url);
   return form;
 };
@@ -60,8 +60,8 @@ const COMPACT_TIMEOUT_MS = 300_000;
 
 /** 6. Agent 对话 API (对应后端 Agent/Chat Controller: /a/completion) */
 export class AgentAPI {
-  static async chatLimits(): Promise<Result<{ maxImages: number }>> {
-    return http.get<any, Result<{ maxImages: number }>>('/a/completion/limits');
+  static async chatLimits(): Promise<Result<{ maxImages: number; maxInputChars: number }>> {
+    return http.get<any, Result<{ maxImages: number; maxInputChars: number }>>('/a/completion/limits');
   }
 
   static async stop(sessionId: string | number): Promise<void> {
