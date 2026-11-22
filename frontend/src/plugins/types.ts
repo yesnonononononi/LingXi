@@ -1,4 +1,14 @@
 import type {Component} from 'vue';
+import type {
+  ExtEventName,
+  EventListener,
+  SlashCommandInput,
+  SlotContribution,
+  SlotName,
+  ThemeDefinition,
+  ThemeSnapshot,
+  ThemeTokenOverrides,
+} from '../extensions';
 import type {ImageProcessItem} from '../utils/readImageTools';
 import type {RendererContext} from '../components/chat/process/processRenderers';
 import type {ChatBackgroundSlots} from '../types/backgroundSlots';
@@ -98,9 +108,38 @@ export interface PluginStorage {
   remove: (key: string) => void;
 }
 
+export interface ScopedSlotsApi {
+  contribute: <K extends SlotName>(name: K, item: SlotContribution<K>) => Disposable;
+  inject: <K extends SlotName>(name: K, apply: () => void | Disposable) => Disposable;
+}
+
+export interface ScopedEventsApi {
+  on: <E extends ExtEventName>(
+    event: E,
+    listener: EventListener<E>,
+    options?: { readonly prepend?: boolean },
+  ) => Disposable;
+}
+
+export interface ScopedCommandsApi {
+  register: <Ctx = unknown>(cmd: SlashCommandInput<Ctx>) => Disposable;
+}
+
+export interface ScopedThemeApi {
+  getSnapshot: () => ThemeSnapshot;
+  register: (def: ThemeDefinition) => Disposable;
+  selectTheme: (themeId: string | null) => void;
+  overrideTokens: (tokens: ThemeTokenOverrides, layerKey?: string) => Disposable;
+  subscribe: (listener: (snapshot: ThemeSnapshot) => void) => Disposable;
+}
+
 export interface PluginContext {
   readonly pluginId: string;
   readonly storage: PluginStorage;
+  readonly slots: ScopedSlotsApi;
+  readonly events: ScopedEventsApi;
+  readonly commands: ScopedCommandsApi;
+  readonly theme: ScopedThemeApi;
   registerCommand: (cmd: SlashCommandContribution) => Disposable;
   registerProcessRenderer: (spec: ProcessRendererContribution) => Disposable;
   registerStyle: (id: string, cssText: string, options?: PluginStyleOptions) => Disposable;

@@ -179,13 +179,26 @@ export interface ElectronAPI {
 
 /** 已安装插件的清单：只描述身份，插件改了哪些界面由插件自己决定。 */
 export interface InstalledPluginManifest {
+  readonly schemaVersion?: number;
   readonly id: string;
   readonly name: string;
   readonly version: string;
-  readonly main: string;
+  readonly main: string | null;
   readonly hostApiVersion: string;
   readonly description: string;
   readonly author: string;
+  readonly publisher?: string;
+  readonly contributes?: {
+    readonly themes?: ReadonlyArray<{
+      readonly id: string;
+      readonly label: string;
+      readonly variants?: {
+        readonly light?: Readonly<Record<string, string>>;
+        readonly dark?: Readonly<Record<string, string>>;
+      };
+    }>;
+  };
+  readonly permissions?: readonly string[];
   /**
    * 安装时记录的源目录（空串 = 没有来源，刷新快照无从谈起）。
    *

@@ -12,6 +12,7 @@ import {
   globalCommandRegistry,
   globalEventBus,
   globalSlotRegistry,
+  globalThemeService,
   resolveLegacySlotName,
 } from '../extensions';
 import type {
@@ -181,6 +182,48 @@ function buildContext(entry: PluginEntry): PluginContext {
   return {
     pluginId: entry.plugin.id,
     storage: buildPluginStorage(entry.plugin.id),
+    slots: {
+      contribute(name, item) {
+        const dispose = globalSlotRegistry.contribute(name, item, entry.plugin.id);
+        entry.slotCount += 1;
+        return track(() => {
+          dispose();
+          entry.slotCount = Math.max(0, entry.slotCount - 1);
+        });
+      },
+      inject(name, apply) {
+        return track(globalSlotRegistry.inject(name, apply));
+      },
+    },
+    events: {
+      on(event, listener, options) {
+        return track(globalEventBus.on(event, listener, options));
+      },
+    },
+    commands: {
+      register(cmd) {
+        const dispose = globalCommandRegistry.register(cmd, entry.plugin.id);
+        entry.commandCount += 1;
+        return track(() => {
+          dispose();
+          entry.commandCount = Math.max(0, entry.commandCount - 1);
+        });
+      },
+    },
+    theme: {
+      getSnapshot: () => globalThemeService.getSnapshot(),
+      register(def) {
+        return track(globalThemeService.register(def));
+      },
+      selectTheme: (themeId) => globalThemeService.selectTheme(themeId),
+      overrideTokens(tokens, layerKey) {
+        const source = layerKey ? `${entry.plugin.id}:${layerKey}` : entry.plugin.id;
+        return track(globalThemeService.overrideTokens(source, tokens));
+      },
+      subscribe(listener) {
+        return track(globalThemeService.subscribe(listener));
+      },
+    },
     registerCommand(cmd) {
       const disposeCmd = globalCommandRegistry.register(
         {key: cmd.id, name: cmd.name, desc: cmd.desc, run: cmd.run as (ctx: unknown) => void | Promise<void>},
@@ -481,6 +524,7 @@ export function resetPluginHost(): void {
   globalSlotRegistry.reset();
   globalEventBus.reset();
   globalCommandRegistry.reset();
+  globalThemeService.reset();
   rebuildPluginSlots();
 }
 

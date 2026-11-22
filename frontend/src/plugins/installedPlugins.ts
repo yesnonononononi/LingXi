@@ -13,7 +13,7 @@ interface PluginModule {
   readonly default?: PluginModule | PluginActivateFn;
 }
 
-const HOST_API_VERSION = '2';
+const HOST_API_VERSION = '3';
 const installedError = ref<string | null>(null);
 const installedLoading = ref(false);
 let initialized = false;
@@ -66,6 +66,20 @@ function toLazyPlugin(api: ElectronPluginsAPI, manifest: InstalledPluginManifest
     description: manifest.description,
     author: manifest.author || undefined,
     async activate(ctx) {
+      const declarativeThemes = manifest.contributes?.themes ?? [];
+      for (const themeDef of declarativeThemes) {
+        ctx.theme.register({
+          id: `${manifest.id}/${themeDef.id}`,
+          label: themeDef.label,
+          variants: themeDef.variants ?? {},
+        });
+      }
+      if (declarativeThemes.length > 0 && ctx.theme.getSnapshot().activeThemeId === null) {
+        ctx.theme.selectTheme(`${manifest.id}/${declarativeThemes[0].id}`);
+      }
+      if (!manifest.main) {
+        return;
+      }
       const result = await api.readEntry(manifest.id);
       if (!result.ok || result.source === undefined) throw new Error(result.error ?? `读取插件 ${manifest.name} 的入口失败`);
       const mod = await importPluginModule(result.source);
