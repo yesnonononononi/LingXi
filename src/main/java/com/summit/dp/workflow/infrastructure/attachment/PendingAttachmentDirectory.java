@@ -1,6 +1,9 @@
 package com.summit.dp.workflow.infrastructure.attachment;
 
+import com.summit.dp.session.application.port.SessionDraftImageStore;
+import com.summit.dp.session.application.port.SessionDraftImageStore.DraftStoredImage;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.utils.ImageUploadRules;
 import com.summit.dp.workflow.application.pending.PendingAttachmentStore;
 import com.summit.dp.workflow.application.pending.PendingUpload;
 import com.summit.dp.workflow.domain.pending.model.PendingAttachment;
@@ -22,7 +25,6 @@ import java.util.Collection;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -38,19 +40,18 @@ import java.util.stream.Stream;
 @Component
 public class PendingAttachmentDirectory implements PendingAttachmentStore {
 
-    private static final Map<String, String> EXTENSIONS = Map.of(
-            "image/png", "png",
-            "image/jpeg", "jpg",
-            "image/webp", "webp",
-            "image/gif", "gif");
     private static final Set<String> KNOWN_EXTENSIONS = Set.of("png", "jpg", "webp", "gif");
-    private static final Pattern ATTACHMENT_ID = Pattern.compile("^[0-9a-f]{16}$");
+    private static final Pattern ATTACHMENT_ID = Pattern.compile("^(?:[0-9a-f]{16}|[0-9a-f]{32})$");
     private static final int SHORT_HASH_LENGTH = 16;
 
     private final Path root;
+    /** 草稿图片存储：入队时把文件搬进来，不重读字节。 */
+    private final SessionDraftImageStore draftImages;
 
-    public PendingAttachmentDirectory(@Value("${lingxi.data.dir}") String dataDir) {
+    public PendingAttachmentDirectory(@Value("${lingxi.data.dir}") String dataDir,
+                                      SessionDraftImageStore draftImages) {
         this.root = Path.of(dataDir).toAbsolutePath().normalize().resolve("pending-attachments");
+        this.draftImages = draftImages;
     }
 
     @Override
@@ -61,9 +62,7 @@ public class PendingAttachmentDirectory implements PendingAttachmentStore {
         long total = 0;
         for (PendingUpload upload : uploads) {
             total += upload.data() == null ? 0 : upload.data().length;
-            if (extensionOf(upload.mime()) == null) {
-                throw new ClientException("暂不支持的图片格式: " + upload.mime());
-            }
+            ImageUploadRules.requireSupportedFormat(upload.mime());
         }
         if (total > MAX_TASK_BYTES) {
             throw new ClientException("待发送图片合计最多支持 12MB，请减少数量或压缩后重试");
@@ -83,6 +82,56 @@ public class PendingAttachmentDirectory implements PendingAttachmentStore {
         } catch (IOException failure) {
             // 半途失败不能留残缺任务：本次已写的文件全部撤掉，队列里也不会出现这行。
             deleteFiles(directory, stored.stream().map(PendingAttachment::id).toList());
+            throw new ClientException("保存待发送图片失败，请重试");
+        }
+    }
+
+    /**
+     * 把草稿图片搬进任务目录：同盘改名，字节不再搬一遍。
+     *
+     * <p>搬进来的文件名保持草稿目录里的名字（{@code <32 位哈希>.<ext>}），附件 id 就是那个哈希；
+     * 另起一套名字只会多一次改名，并让「文件认定」多一条命名规则。</p>
+     */
+    @Override
+    public List<PendingAttachment> adopt(long sessionId, long taskId, List<DraftStoredImage> drafts) {
+        if (drafts == null || drafts.isEmpty()) {
+            return List.of();
+        }
+        ImageUploadRules.ensureCount(drafts.size());
+        long total = 0;
+        for (DraftStoredImage draft : drafts) {
+            total += draft.size();
+            ImageUploadRules.requireSupportedFormat(draft.mime());
+        }
+        if (total > MAX_TASK_BYTES) {
+            throw new ClientException("待发送图片合计最多支持 12MB，请减少数量或压缩后重试");
+        }
+        if (usedBytes(sessionId) + total > MAX_SESSION_BYTES) {
+            throw new ClientException("该会话排队的图片已占满 120MB，请先处理待发送消息");
+        }
+
+        Path directory = taskDirectory(sessionId, taskId);
+        List<PendingAttachment> adopted = new ArrayList<>(drafts.size());
+        try {
+            Files.createDirectories(directory);
+            for (DraftStoredImage draft : drafts) {
+                Path moved = draftImages.moveTo(sessionId, draft.id(), directory)
+                        .orElseThrow(() -> new ClientException("图片已失效，请重新上传"));
+                String fileName = moved.getFileName().toString();
+                int dot = fileName.lastIndexOf('.');
+                adopted.add(new PendingAttachment(dot > 0 ? fileName.substring(0, dot) : fileName,
+                        draft.name() == null ? fileName : draft.name(),
+                        draft.mime().toLowerCase(Locale.ROOT), draft.size(),
+                        sessionId + "/" + taskId + "/" + fileName));
+            }
+            return List.copyOf(adopted);
+        } catch (IOException | RuntimeException failure) {
+            // 半途失败不能留残缺任务：本次已搬进来的文件全部撤掉，队列里也不会出现这行。
+            deleteFiles(directory, adopted.stream().map(PendingAttachment::id).toList());
+            if (failure instanceof ClientException rejected) {
+                throw rejected;
+            }
+            log.warn("入队搬运草稿图片失败: sessionId={}, taskId={}", sessionId, taskId, failure);
             throw new ClientException("保存待发送图片失败，请重试");
         }
     }
@@ -171,7 +220,7 @@ public class PendingAttachmentDirectory implements PendingAttachmentStore {
 
     private PendingAttachment write(Path directory, long sessionId, long taskId, PendingUpload upload)
             throws IOException {
-        String extension = extensionOf(upload.mime());
+        String extension = ImageUploadRules.requireSupportedFormat(upload.mime());
         String id = shortHash(upload.data());
         String fileName = id + "." + extension;
         Path target = directory.resolve(fileName);
@@ -244,10 +293,7 @@ public class PendingAttachmentDirectory implements PendingAttachmentStore {
         }
     }
 
-    private static String extensionOf(String mime) {
-        return mime == null ? null : EXTENSIONS.get(mime.trim().toLowerCase(Locale.ROOT));
-    }
-
+    /** 本实现的产物：{@code <16 位十六进制>.<后缀>}（上传内容哈希）或 {@code <32 位十六进制>.<后缀>}（草稿搬入）。 */
     private static boolean isOwnFile(Path file) {
         String name = file.getFileName().toString();
         int dot = name.lastIndexOf('.');

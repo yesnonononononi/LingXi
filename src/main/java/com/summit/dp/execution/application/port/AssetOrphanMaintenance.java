@@ -37,16 +37,19 @@ public interface AssetOrphanMaintenance {
      *
      * @param contextSessionDirs 有正文目录的会话数（本批枚举到的）
      * @param imageSessionDirs   有图片目录的会话数（本批枚举到的）
+     * @param draftSessionFiles  有草稿文件的会话数（本批枚举到的）
      * @param orphanSessionDirs  其中会话已经不存在的数量
      */
-    record OrphanPreview(int contextSessionDirs, int imageSessionDirs, int orphanSessionDirs) {
+    record OrphanPreview(int contextSessionDirs, int imageSessionDirs, int draftSessionFiles, int orphanSessionDirs) {
 
         /** 是否还有可能要清理：预览数量达到单批上限，说明后面还有没枚举到的目录。 */
         public boolean mayHaveMore(int maxSessions) {
-            return orphanSessionDirs > 0 || contextSessionDirs >= maxSessions || imageSessionDirs >= maxSessions;
+            return orphanSessionDirs > 0 || contextSessionDirs >= maxSessions || imageSessionDirs >= maxSessions
+                    || draftSessionFiles >= maxSessions;
         }
     }
 
-    /** 清扫结果：删掉的上下文目录数、图片目录数，以及因为还在写而跳过的目录数。 */
-    record OrphanReclaimResult(int deletedContextDirs, int deletedImageDirs, int skippedActiveDirs) { }
+    /** 清扫结果：删掉的上下文目录数、图片目录数、草稿文件数，以及因为还在写而跳过的数量。 */
+    record OrphanReclaimResult(int deletedContextDirs, int deletedImageDirs, int deletedDraftFiles,
+                               int skippedActiveDirs) { }
 }

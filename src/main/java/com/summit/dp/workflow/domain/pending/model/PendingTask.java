@@ -1,6 +1,5 @@
 package com.summit.dp.workflow.domain.pending.model;
 
-import com.summit.dp.session.domain.model.SessionMessage;
 import com.summit.dp.shared.exception.ClientException;
 
 import java.time.Instant;
@@ -129,10 +128,9 @@ public class PendingTask {
         return status == PendingTaskStatus.PENDING;
     }
 
+    /** 只判空：长度上限是配置项，由应用层的 {@code ChatInputRules} 校验，领域模型不读配置。 */
     private static void requireEditableInput(String input) {
         throwIf(input == null || input.isBlank(), "待发送内容不能为空");
-        throwIf(input.length() > SessionMessage.MAX_INPUT_LENGTH,
-                "待发送内容最多支持 " + SessionMessage.MAX_INPUT_LENGTH + " 个字符");
     }
 
     /** 标识要么不指定（{@code null}），要么是正数：0 与负数只可能是调用方没清理干净的占位值。 */

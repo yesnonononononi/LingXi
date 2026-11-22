@@ -2,9 +2,12 @@ package com.summit.dp.workflow.application.pending;
 
 import cn.hutool.core.util.IdUtil;
 import com.summit.dp.session.application.port.PendingInputProbe;
-import com.summit.dp.session.domain.model.SessionMessage;
+import com.summit.dp.session.application.port.SessionDraftImageStore;
+import com.summit.dp.session.application.port.SessionDraftImageStore.DraftStoredImage;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.workflow.application.chat.ChatCommand;
+import com.summit.dp.workflow.application.chat.ChatInputRules;
+import com.summit.dp.shared.utils.ImageUploadRules;
 import com.summit.dp.workflow.domain.pending.model.PendingAttachment;
 import com.summit.dp.workflow.domain.pending.model.PendingTask;
 import com.summit.dp.workflow.domain.pending.model.PendingTaskStatus;
@@ -44,6 +47,10 @@ public class PendingTaskService implements PendingInputProbe {
 
     private final PendingTaskRepository pendingTasks;
     private final PendingAttachmentStore attachments;
+    /** 输入长度上限：入队与原地编辑都从这里拦，领域模型不再自己判。 */
+    private final ChatInputRules chatInputRules;
+    /** 草稿图片：入队只取元数据，文件由附件存储搬进队列目录。 */
+    private final SessionDraftImageStore draftImages;
 
     /** 正在派发的任务 id；不落库，进程崩溃后行回到 PENDING 再被启动流程刷成待确认。 */
     private final Set<Long> claiming = new HashSet<>();
@@ -58,13 +65,14 @@ public class PendingTaskService implements PendingInputProbe {
      */
     public synchronized String enqueue(long sessionId, ChatCommand command) {
         throwIf(command == null, "待发送内容不能为空");
+        chatInputRules.check(command.input());
         throwIf(command.imageUrl() != null && !command.imageUrl().isEmpty(),
                 "待发送队列暂不支持图片地址，请改用上传图片");
-        List<PendingUpload> uploads = toUploads(command.imageFile());
+        List<DraftStoredImage> drafts = resolveDrafts(sessionId, command.draftImageIds());
         requireQueueOpen(sessionId);
 
         long taskId = IdUtil.getSnowflakeNextId();
-        List<PendingAttachment> stored = attachments.store(sessionId, taskId, uploads);
+        List<PendingAttachment> stored = attachments.adopt(sessionId, taskId, drafts);
         PendingTask task = PendingTask.enqueue(taskId, sessionId, command.input(), stored,
                 command.modelId(), command.agentId(), command.workspaceId(), command.requirePlan(),
                 Instant.now());
@@ -165,6 +173,7 @@ public class PendingTaskService implements PendingInputProbe {
         String requestedInput = update.input();
         String nextInput = requestedInput == null || requestedInput.isBlank() ? task.getInput() : requestedInput;
         throwIf(nextInput == null || nextInput.isBlank(), "待发送内容不能为空");
+        chatInputRules.check(nextInput);
 
         Instant now = Instant.now();
         task.changeInput(nextInput, now);
@@ -294,6 +303,31 @@ public class PendingTaskService implements PendingInputProbe {
         return pendingTasks.findBySession(sessionId).stream().findFirst().orElse(null);
     }
 
+    /**
+     * 草稿图片的元数据：入队只搬文件，不重读字节。
+     *
+     * <p>失效（已被发送或清理）直接拒绝：队列里的任务派发时还要读这些文件，
+     * 放一条「注定读不到图」的任务进来，用户只会在派发时才看到失败。</p>
+     */
+    private List<DraftStoredImage> resolveDrafts(long sessionId, List<String> draftImageIds) {
+        if (draftImageIds == null || draftImageIds.isEmpty()) {
+            return List.of();
+        }
+        List<String> ids = draftImageIds.stream()
+                .filter(id -> id != null && !id.isBlank())
+                .toList();
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        ImageUploadRules.ensureCount(ids.size());
+        List<DraftStoredImage> drafts = new ArrayList<>(ids.size());
+        for (String imageId : ids) {
+            drafts.add(draftImages.find(sessionId, imageId)
+                    .orElseThrow(() -> new ClientException("图片已失效，请重新上传")));
+        }
+        return drafts;
+    }
+
     /** 上传内容先读成字节：请求一结束 {@code MultipartFile} 就失效了。 */
     private List<PendingUpload> toUploads(List<MultipartFile> files) {
         if (files == null || files.isEmpty()) {
@@ -304,16 +338,14 @@ public class PendingTaskService implements PendingInputProbe {
             if (file == null || file.isEmpty()) {
                 continue;
             }
-            String mime = file.getContentType();
-            throwIf(mime == null || !mime.startsWith("image/"), "只支持上传图片文件");
+            String mime = ImageUploadRules.requireImageMime(file.getContentType());
             try {
                 uploads.add(new PendingUpload(file.getOriginalFilename(), mime, file.getBytes()));
             } catch (IOException failure) {
                 throw new ClientException("读取上传图片失败");
             }
         }
-        throwIf(uploads.size() > SessionMessage.MAX_IMAGE_COUNT,
-                "每条消息最多上传 " + SessionMessage.MAX_IMAGE_COUNT + " 张图片");
+        ImageUploadRules.ensureCount(uploads.size());
         return uploads;
     }
 

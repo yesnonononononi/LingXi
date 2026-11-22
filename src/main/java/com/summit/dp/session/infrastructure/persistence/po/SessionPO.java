@@ -30,6 +30,23 @@ public class SessionPO {
     /** 会话归属的 Agent；根会话/非 Agent 会话为 NULL，子代理会话为其子 Agent。 */
     private Long agentId;
     private String name;
+    /**
+     * 名字是否仍由系统自动生成（用户手动改名即置 false，此后首条消息不再覆盖）。
+     *
+     * <p>必须独立成列：判「要不要拿首条提问改名」的时候，靠名字内容去猜（比如等于「新会话」）
+     * 会把用户自己起的同名会话也一起覆盖。</p>
+     */
+    private Boolean nameAuto;
+    /**
+     * 草稿会话的去重键：{@code 'ws:<workspaceId>'} 或 {@code 'ws:none'}；非草稿为 NULL。
+     *
+     * <p><b>必须 ALWAYS</b>：首条消息落库要把 draft_key 置回 NULL，而 MyBatis-Plus 的
+     * {@code updateById} 默认跳过 null 字段 —— 不加这条，草稿标记永远清不掉，
+     * 表现为「同一个工作空间再点新会话，永远拿回上一次那个已经聊过的会话」。
+     * 与上面 {@code teamId} 是同一个坑。</p>
+     */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private String draftKey;
     @TableField(value = "is_read", updateStrategy = FieldStrategy.NEVER)
     private Boolean isRead;
     /**

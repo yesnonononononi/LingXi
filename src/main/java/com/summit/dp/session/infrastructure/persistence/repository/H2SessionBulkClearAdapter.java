@@ -59,7 +59,9 @@ public class H2SessionBulkClearAdapter implements SessionBulkClearPort {
             "checkpoints",
             "file-records",
             "contexts",
-            "images"
+            "images",
+            // 草稿文件的库内归属是 session 行，清空会话后它们全是垃圾。
+            "drafts"
     );
 
     private final DataSource dataSource;

@@ -27,11 +27,14 @@ import com.summit.dp.model.domain.ModelNoFoundException;
 import com.summit.dp.personalization.application.convert.PersonalizationConvert;
 import com.summit.dp.personalization.application.vo.PersonalizationVO;
 import com.summit.dp.personalization.domain.repository.PersonalizationRepository;
+import com.summit.dp.session.application.port.SessionDraftImageStore;
+import com.summit.dp.session.application.port.SessionDraftStore;
 import com.summit.dp.session.application.service.ConversationTranscriptService;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.application.service.SessionService;
 import com.summit.dp.session.domain.model.SessionMessage;
 import com.summit.dp.session.domain.model.Session;
+import com.summit.dp.session.domain.model.SessionNameRules;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.exception.AccessDeniedException;
 import com.summit.dp.shared.exception.ClientException;
@@ -60,6 +63,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.nio.file.Path;
 import java.util.*;
@@ -99,12 +104,18 @@ public class RequestPreparer {
     /** Skill 根目录（框架按它渲染 Skill 提示词、read_skill 也按它做越界校验）。 */
     private final SkillRootResolver skillRootResolver;
     private final ChatImageResolver chatImageResolver;
+    /** 输入长度上限的唯一来源（新消息与重发共用同一个拦截点）。 */
+    private final ChatInputRules chatInputRules;
 
     private final BusinessSystemPromptBuilder systemPromptBuilder;
     private final PersonalizationRepository personalizationRepository;
     private final RuntimeConfigurationService runtimeConfigurations;
     /** 记忆正文来源，按 {@code @Order} 拼接（公约在前、目录在后）；与子 Agent 共用同一入口。 */
     private final List<MemoryLoader> memoryLoaders;
+    /** 草稿文件：首条消息把会话转正之后，草稿文件不再有任何读者，提交后删掉。 */
+    private final SessionDraftStore sessionDraftStore;
+    /** 草稿图片：图片字节已经随用户消息落库，提交后整目录删。 */
+    private final SessionDraftImageStore sessionDraftImages;
 
     /**
      * 解析本轮生效的模型：显式 modelId → 单例设置 {@code user_configs.model_id} → 无则报错。
@@ -140,8 +151,8 @@ public class RequestPreparer {
     /**
      * 带已解析图片的准备入口：待发送队列派发时，图片来自磁盘而非请求体。
      *
-     * <p>若再走一次 {@code command.imageFile()} 解析，队列里的任务会因为
-     * {@code MultipartFile} 早已失效而丢图 —— 这些字节在入队时就读完了。</p>
+     * <p>若再走一次 {@code command.draftImageIds()} 解析，队列里的任务会因为
+     * 那些草稿文件已在入队时被搬走而丢图 —— 这些字节在入队时就落到了队列目录里。</p>
      *
      * @param images 已加载的模型图片；null 表示按命令里的文件 / 地址解析
      */
@@ -174,8 +185,8 @@ public class RequestPreparer {
     private RuntimeContext resolve(ChatCommand command, List<Message> baseline, List<Image> images,
                                    ResendSnapshot resendSnapshot) {
         throwIf(command == null || command.input() == null || command.input().isBlank(), "聊天内容不能为空");
-        throwIf(command.input().length() > SessionMessage.MAX_INPUT_LENGTH, "聊天内容最多支持 " + SessionMessage.MAX_INPUT_LENGTH + " 个字符");
-        UserMessageEntity userMessageEntity = buildUserMessage(command, images);
+        // 新消息受理与重发都经过这里，长度校验只此一处。
+        chatInputRules.check(command.input());
 
         // 单例设置：档位与模型缺省的唯一来源；查询失败按无设置处理（各项走各自缺省）。
         SettingsView settings = settingsProvider.current().orElse(null);
@@ -194,13 +205,13 @@ public class RequestPreparer {
         if (session == null) {
             // 唯一允许建立绑定的时机：会话还不存在，此刻由请求指定工作空间与团队。
             workspaceId = effective.workspaceId();
-            Result<Long> initializeRes = sessionService.initialize(effective.input(), workspaceId,
+            // 兜底建会话（正常路径下前端已预建草稿会话并带上 sessionId）：
+            // ensureDraft 幂等，同一工作空间只会有一条草稿。
+            Result<SessionVO> ensureRes = sessionService.ensureDraft(effective.input(), workspaceId,
                     effectiveTeamId);
-
-            Long sessionId = initializeRes.getData();
-            if (sessionId == null)
-                throw new ClientException(Objects.toString(initializeRes.getErrMsg(), "会话初始化失败"));
-            session = sessionService.findById(sessionId).getData();
+            session = ensureRes.getData();
+            if (session == null)
+                throw new ClientException(Objects.toString(ensureRes.getErrMsg(), "会话初始化失败"));
         } else {
             // 已有会话一律以库中记录为准，忽略请求带来的 workspaceId：
             // 否则调用方可以在后续轮次把会话引到另一个宿主机目录去执行。
@@ -222,6 +233,8 @@ public class RequestPreparer {
         // 模型上下文是可变的、也可能已被压缩；查不到上下文即视为新会话。
         // 只有展示用的 transcript 是只追加的，它任何时候都不会回喂给模型。
         Long preparedSessionId = session.getId();
+        // 用户消息在会话确定之后才构造：草稿图片按 sessionId 组织，会话还不存在时无从解析。
+        UserMessageEntity userMessageEntity = buildUserMessage(effective, images, preparedSessionId);
         // 重发：基线来自目标轮次的历史快照；常规请求：基线来自当前模型上下文。
         List<Message> messageList = baseline != null
                 ? new ArrayList<>(baseline)
@@ -246,8 +259,19 @@ public class RequestPreparer {
                 new RuntimeContext.RunProfile(runtimeModel.config(), runtimeModel.vision(),
                         permissionMode, effective.requirePlan()),
                 // 用户消息此刻**还没有落库**：调用方先取运行资格，再调 commitUserMessage。
-                new RuntimeContext.ContextPayload(messageList, userMessageEntity, resendSnapshot)
+                new RuntimeContext.ContextPayload(messageList, userMessageEntity, resendSnapshot,
+                        draftImageIds(effective))
         );
+    }
+
+    /** 本轮要清理的草稿图片标识：过滤空串，避免它们跟着进事务收尾逻辑。 */
+    private static List<String> draftImageIds(ChatCommand command) {
+        if (command.draftImageIds() == null || command.draftImageIds().isEmpty()) {
+            return List.of();
+        }
+        return command.draftImageIds().stream()
+                .filter(id -> id != null && !id.isBlank())
+                .toList();
     }
 
     /**
@@ -308,7 +332,84 @@ public class RequestPreparer {
 
         transcriptService.appendUser(executionContext.sessionId(), rootSessionId, turnId,
                 context.pendingUserMessage());
+
+        // 首条消息落库＝草稿转正：改名 + 清 draft_key，与轮次同事务。
+        promoteDraftIfNeeded(executionContext.sessionId(), context.pendingUserMessage().text());
+        // 草稿图片的字节已经进了这条用户消息，事务提交后草稿目录不再有读者。
+        if (!context.draftImageIds().isEmpty()) {
+            deleteDraftImagesAfterCommit(executionContext.sessionId());
+        }
         return turnId;
+    }
+
+    /**
+     * 把草稿会话转正：清掉草稿键，能改名时顺手用首条提问改名，并删掉草稿文件。
+     *
+     * <p><b>为什么在 commitUserMessage 而不是 prepare</b>：prepare 只解析，之后还可能被「同一会话
+     * 单飞」的运行资格校验否掉；在 prepare 改名会让一次被拒绝的请求改掉会话名。</p>
+     *
+     * <p><b>「清标记」与「改名」是两个独立条件</b>：首条消息一落库，会话就必须转正（draft_key 置 NULL），
+     * 否则同一工作空间的草稿键被永久占住 —— 用户再点「新会话」会拿回这条已经聊过的会话。
+     * 改名才是要看条件的部分：用户手动改过名（{@code name_auto = FALSE}）、或提问没有正文
+     * （纯图片）时保留现有名字，只清标记。</p>
+     *
+     * <p><b>为什么天然幂等</b>：判据是库里的 {@code draft_key} 是否为空。首条消息之后它已是 NULL，
+     * 重发与后续轮次在第一行就返回。</p>
+     */
+    private void promoteDraftIfNeeded(Long sessionId, String userText) {
+        if (sessionId == null) {
+            return;
+        }
+        Optional<Session> stored = sessionRepository.findById(sessionId);
+        if (stored.isEmpty()) {
+            return;
+        }
+        Session session = stored.get();
+        if (session.getDraftKey() == null) {
+            // 已经转正：重发、后续轮次、以及并发的第二笔受理都在这里跳出。
+            return;
+        }
+        String text = userText == null ? "" : userText;
+        if (!text.isBlank() && session.isNameAuto()) {
+            // 有正文且名字还归系统所有：改名 + 清标记一条语句完成。
+            sessionRepository.promoteDraft(sessionId, SessionNameRules.toName(text));
+        } else {
+            // 用户改过名，或纯图片提问没有正文可起名：只清标记，名字保持原样
+            // （纯图片保留默认名「新会话」；不再等后续轮次改名，标记已清，后续不再进本方法）。
+            sessionRepository.releaseDraftKey(sessionId);
+        }
+        deleteDraftFileAfterCommit(sessionId);
+    }
+
+    /** 草稿文件跟着事务结果收尾：事务回滚时它还该留着（用户那口输入并没有被受理）。 */
+    private void deleteDraftFileAfterCommit(Long sessionId) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            sessionDraftStore.delete(List.of(sessionId));
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                sessionDraftStore.delete(List.of(sessionId));
+            }
+        });
+    }
+
+    /** 草稿图片跟着事务结果收尾：事务回滚时它们还得留着（用户那几张图并没有被受理）。 */
+    private void deleteDraftImagesAfterCommit(Long sessionId) {
+        if (sessionId == null) {
+            return;
+        }
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            sessionDraftImages.deleteSession(sessionId);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                sessionDraftImages.deleteSession(sessionId);
+            }
+        });
     }
 
     /**
@@ -355,7 +456,7 @@ public class RequestPreparer {
                 // messageId 必须原样带过去：重发要靠它定位被改写的那条提问，
                 // 漏掉它这一路回落到「重发但不知道该重发哪条」，报错却是「消息标识不能为空」。
                 command.messageId(),
-                agentId, command.requirePlan(), command.imageFile(), command.imageUrl());
+                agentId, command.requirePlan(), command.draftImageIds(), command.imageUrl());
     }
 
     /**
@@ -509,15 +610,20 @@ public class RequestPreparer {
         return revision == null || revision <= 0L ? 1L : revision;
     }
 
-    /** 命令 → 用户消息实体：按命令里的文件 / 地址解析图片。 */
-    public UserMessageEntity buildUserMessage(ChatCommand chatCommand) {
-        return buildUserMessage(chatCommand, null);
+    /** 命令 → 用户消息实体：图片按命令里的草稿标识与地址解析。 */
+    public UserMessageEntity buildUserMessage(ChatCommand chatCommand, long sessionId) {
+        return buildUserMessage(chatCommand, null, sessionId);
     }
 
-    /** 命令 → 用户消息实体；{@code images} 非空时以它为准（待发送队列的已落盘图片）。 */
-    public UserMessageEntity buildUserMessage(ChatCommand chatCommand, List<Image> images) {
+    /**
+     * 命令 → 用户消息实体；{@code images} 非空时以它为准（待发送队列 / 重发的已定图片）。
+     *
+     * <p>{@code sessionId} 必须已经是最终会话：草稿图片按会话目录读取，用请求里那个可能为空的
+     * 标识去读，会把「刚兜底建出来的会话」的图读丢。</p>
+     */
+    public UserMessageEntity buildUserMessage(ChatCommand chatCommand, List<Image> images, long sessionId) {
         List<Image> resolved = images != null ? images
-                : chatImageResolver.resolve(chatCommand.imageFile(), chatCommand.imageUrl());
+                : chatImageResolver.resolve(sessionId, chatCommand.draftImageIds(), chatCommand.imageUrl());
         String input = chatCommand.input();
         if (!resolved.isEmpty()) {
             return UserMessageEntity.from(input, resolved);

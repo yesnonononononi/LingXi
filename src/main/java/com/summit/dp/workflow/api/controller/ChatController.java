@@ -31,17 +31,20 @@ public class ChatController {
     private final ChatService chatService;
     private final ResumeSupplementService resumeSupplementService;
     private final ContextCompactionService contextCompactionService;
+    /** 界面 maxlength 与后端校验同源，只能下发它算出的上限。 */
+    private final ChatInputRules chatInputRules;
 
     public ChatController(ChatService chatService, ResumeSupplementService resumeSupplementService,
-                          ContextCompactionService contextCompactionService) {
+                          ContextCompactionService contextCompactionService, ChatInputRules chatInputRules) {
         this.chatService = chatService;
         this.resumeSupplementService = resumeSupplementService;
         this.contextCompactionService = contextCompactionService;
+        this.chatInputRules = chatInputRules;
     }
 
     @GetMapping("/completion/limits")
     public Result<ChatLimitsVO> limits() {
-        return Result.success(new ChatLimitsVO(SessionMessage.MAX_IMAGE_COUNT));
+        return Result.success(new ChatLimitsVO(SessionMessage.MAX_IMAGE_COUNT, chatInputRules.maxChars()));
     }
 
     @Operation(summary = "文本交流")
@@ -201,7 +204,7 @@ public class ChatController {
                 request.messageId(),
                 request.agentId(),
                 Objects.requireNonNullElse(request.requirePlan(), false),
-                request.image(), imageUrls
+                request.draftImageIds(), imageUrls
         );
     }
 

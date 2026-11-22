@@ -1,5 +1,6 @@
 package com.summit.dp.workflow.application.pending;
 
+import com.summit.dp.session.application.port.SessionDraftImageStore.DraftStoredImage;
 import com.summit.dp.workflow.domain.pending.model.PendingAttachment;
 
 import java.util.Collection;
@@ -26,6 +27,21 @@ public interface PendingAttachmentStore {
      * 任一环节失败要清掉本次已写文件再抛，不留残骸。</p>
      */
     List<PendingAttachment> store(long sessionId, long taskId, List<PendingUpload> uploads);
+
+    /**
+     * 把草稿目录里已有的图片搬进任务目录（入队路径）。
+     *
+     * <p><b>为什么不重读字节</b>：草稿文件和队列附件在同一块盘上，改个名就够了；
+     * 再读一遍等于把几 MB 的图在同一个进程里搬两次。</p>
+     *
+     * <p>字节预算与 {@link #store} 同口径；任一环节失败要清掉本次已搬进来的文件再抛。</p>
+     *
+     * @param sessionId 会话 id
+     * @param taskId    任务 id
+     * @param drafts    草稿图片的元数据（字节仍在草稿目录里）
+     * @return 已落位的附件引用
+     */
+    List<PendingAttachment> adopt(long sessionId, long taskId, List<DraftStoredImage> drafts);
 
     /** 读取附件字节，供派发时构造模型图片。 */
     byte[] read(PendingAttachment attachment);

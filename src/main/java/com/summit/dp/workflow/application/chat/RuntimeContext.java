@@ -76,12 +76,13 @@ public record RuntimeContext(
      * 本轮交给模型的东西：历史消息、还没落库的用户消息、重发要复现的上下文规格。
      *
      * @param resendSnapshot 重发专用：目标轮次当时的系统提示词与记忆段；普通请求为 {@code null}
+     * @param draftImageIds  本轮引用的草稿图片标识；受理事务提交后据此清掉草稿目录（重发为空）
      */
     public record ContextPayload(List<Message> messageList, UserMessageEntity pendingUserMessage,
-                                 ResendSnapshot resendSnapshot) {
+                                 ResendSnapshot resendSnapshot, List<String> draftImageIds) {
 
         public ContextPayload withResendSnapshot(ResendSnapshot resendSnapshot) {
-            return new ContextPayload(messageList, pendingUserMessage, resendSnapshot);
+            return new ContextPayload(messageList, pendingUserMessage, resendSnapshot, draftImageIds);
         }
     }
 
@@ -151,5 +152,10 @@ public record RuntimeContext(
 
     public ResendSnapshot resendSnapshot() {
         return payload.resendSnapshot();
+    }
+
+    /** 本轮引用的草稿图片标识：受理事务提交后要按它清理草稿目录。 */
+    public List<String> draftImageIds() {
+        return payload.draftImageIds();
     }
 }

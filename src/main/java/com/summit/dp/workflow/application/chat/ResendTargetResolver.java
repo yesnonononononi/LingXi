@@ -65,7 +65,7 @@ public class ResendTargetResolver {
     }
 
     private static boolean hasRequestImages(ChatCommand command) {
-        return command.imageFile() != null && !command.imageFile().isEmpty()
+        return command.draftImageIds() != null && !command.draftImageIds().isEmpty()
                 || command.imageUrl() != null && !command.imageUrl().isEmpty();
     }
 

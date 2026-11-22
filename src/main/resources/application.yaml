@@ -48,6 +48,10 @@ lingxi:
     command:
       # 后台进程独立计时，避免长任务继承前台命令的短时限。
       background-timeout: 30m
+  # 单条消息与草稿正文的长度真源：界面 maxlength 与后端校验都读这里，不再各处写死。
+  chat:
+    # 单条消息与草稿正文的最大字符数（按 codePoint 计）。
+    input-max-chars: ${LINGXI_CHAT_INPUT_MAX_CHARS:200000}
   # 启动器只传安装根目录和可写状态目录，组件路径由后端统一解析。
   # 项目文件权限随请求档位生成；缺资源时仅沙箱请求失败，不影响本地模式启动。
   sandbox:

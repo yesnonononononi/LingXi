@@ -15,6 +15,7 @@ import com.summit.dp.session.application.service.SessionService;
 import com.summit.dp.session.application.service.TurnViewService;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.model.SessionMessage;
+import com.summit.dp.session.domain.model.SessionNameRules;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.model.CursorResult;
@@ -30,6 +31,7 @@ import com.summit.dp.turn.domain.model.ChatTurn;
 import com.summit.dp.workspace.application.service.WorkspaceService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -46,7 +48,6 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Slf4j
 public class SessionServiceImpl implements SessionService {
-    private static final int SESSION_NAME_MAX_CODE_POINTS = 20;
     private final SessionAggregateService sessionAggregateService;
     private final WorkspaceService workspaceService;
     private final SessionRepository sessionRepository;
@@ -77,27 +78,48 @@ public class SessionServiceImpl implements SessionService {
                         pinned.getOrDefault(session.getId(), false))).toList());
     }
 
+    /**
+     * 幂等预建草稿会话。
+     *
+     * <p><b>本方法不能加 {@code @Transactional}</b>：并发请求撞唯一键时要接住
+     * {@link DuplicateKeyException} 再查一次，而约束冲突已经把事务标成 rollback-only ——
+     * 外层事务一旦存在，接住异常也提交不了。{@code sessionAggregateService#save} 自己是事务边界，
+     * 冲突只回滚它自己那一笔。</p>
+     */
     @Override
-    public Result<Long> initialize(String input, Long workspaceId, Long teamId) {
-        if (input == null || input.isBlank()) throw new ClientException("聊天内容不能为空");
+    public Result<SessionVO> ensureDraft(String input, Long workspaceId, Long teamId) {
         // 工作空间由 findById 校验存在性；不存在直接抛「工作空间不存在」，
         // 不会出现「用无效 workspaceId 建会话」的悬挂绑定。
         if (workspaceId != null) workspaceService.findById(workspaceId);
+
+        String draftKey = draftKeyFor(workspaceId);
+        Optional<Long> existing = sessionRepository.findIdByDraftKey(draftKey);
+        if (existing.isPresent()) {
+            return findById(existing.get());
+        }
+
         Session session = Session.builder().id(IdUtil.getSnowflakeNextId())
-                .name(toSessionName(input))
+                // 预建时没有提问：用默认名，首条消息受理时按提问内容改名（见 promoteDraft）。
+                .name(SessionNameRules.toName(input))
+                .nameAuto(true)
+                .draftKey(draftKey)
                 .workspaceId(workspaceId)
-                // 首轮团队绑定；null=非团队会话。此后可经 bindTeam 换绑（团队不持有宿主机路径，
-                // 与 workspaceId 的「创建即固定」不是一回事）。
+                // 首轮团队绑定；null=非团队会话。此后可经 bindTeam 换绑。
                 .teamId(teamId)
                 .build();
-        return Result.success(sessionAggregateService.save(session));
+        Long sessionId;
+        try {
+            sessionId = sessionAggregateService.save(session);
+        } catch (DuplicateKeyException concurrent) {
+            // 两个请求同时点「新会话」：唯一索引裁决了胜负，输的一方再查一次拿同一条。
+            sessionId = sessionRepository.findIdByDraftKey(draftKey).orElseThrow(() -> concurrent);
+        }
+        return findById(sessionId);
     }
 
-    private String toSessionName(String input) {
-        String normalized = input.strip().replaceAll("\\s+", " ");
-        int end = normalized.offsetByCodePoints(0,
-                Math.min(normalized.codePointCount(0, normalized.length()), SESSION_NAME_MAX_CODE_POINTS));
-        return normalized.substring(0, end);
+    /** 草稿去重键：绑了工作空间按工作空间，没绑则全局一个 {@code ws:none}。 */
+    private static String draftKeyFor(Long workspaceId) {
+        return "ws:" + (workspaceId == null ? "none" : workspaceId);
     }
 
     @Override

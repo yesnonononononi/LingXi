@@ -52,6 +52,23 @@ public class Session {
 
     private String name;
 
+    /**
+     * 名字是否仍由系统自动生成（用户手动改名即置 false）。
+     *
+     * <p>首条消息受理时要拿提问内容改名，判据只能是这一位：靠「名字是不是默认名」去猜，
+     * 会把用户自己起的同名会话一起覆盖。</p>
+     */
+    @Builder.Default
+    private boolean nameAuto = true;
+
+    /**
+     * 草稿会话的去重键：{@code 'ws:<workspaceId>'} 或 {@code 'ws:none'}；非草稿为 {@code null}。
+     *
+     * <p>会话在用户点「新会话」时就预建入库，同一工作空间只保留一个待发草稿；
+     * 首条消息落库时由仓储单语句置回 {@code null}，此后它就是一个普通会话。</p>
+     */
+    private String draftKey;
+
     @Builder.Default
     private boolean isRead = true;
 
@@ -125,10 +142,37 @@ public class Session {
         this.contextRatio = ratio;
     }
 
+    /**
+     * 用户显式改名：名字从此不再由系统自动生成，首条消息也不许覆盖。
+     *
+     * <p>{@link #rename} 与 {@link #markAutoName} 是这条状态机仅有的两个入口，
+     * 别在应用层直接改 {@code nameAuto}。</p>
+     */
     public void rename(@NonNull String name) {
         if (name.isEmpty()) return;
         this.name = name.substring(0, Math.min(MAX_SESSION_NAME_LENGTH, name.length()));
+        clearAutoName();
         update();
+    }
+
+    /** 名字回到「系统自动生成」状态（首条消息据此决定是否改名）。 */
+    public void markAutoName() {
+        this.nameAuto = true;
+    }
+
+    /** 名字归用户所有：此后自动改名一律跳过。 */
+    public void clearAutoName() {
+        this.nameAuto = false;
+    }
+
+    /**
+     * 清掉草稿标记，会话转为正式会话。
+     *
+     * <p>只改内存状态；落库必须走仓储的单语句 {@code promoteDraft}（连同改名一起，
+     * 且版本自增），不要用 {@code updateById} 整行回写。</p>
+     */
+    public void clearDraftKey() {
+        this.draftKey = null;
     }
 
     /**

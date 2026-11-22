@@ -1,7 +1,5 @@
 package com.summit.dp.workflow.api.request;
 
-import org.springframework.web.multipart.MultipartFile;
-
 import java.util.List;
 
 /**
@@ -14,6 +12,9 @@ import java.util.List;
  * <p><b>图片地址不在这里</b>：表单的 {@code imageUrl} 由控制器按原始参数值读取
  * （见 {@code ChatController#imageAddresses}），绕开「字符串转集合按逗号切」的绑定语义，
  * 否则单张 Data URL 会被切成两段。</p>
+ *
+ * <p>{@code draftImageIds} 是草稿目录里的图片标识：图片字节由上传接口先落盘，
+ * 这里只传可重复的标识，不在发送请求里再搬一次字节。</p>
  */
 public record ChatRequest(
         String input,
@@ -26,7 +27,7 @@ public record ChatRequest(
         Long agentId,
         /* 本次请求是否要计划能力：true 才把计划工具随请求下发给模型。 */
         Boolean requirePlan,
-        /* 前端以 multipart/form-data 上传的原始图片。 */
-        List<MultipartFile> image
+        /* 本次消息引用的草稿图片标识（可重复的 draftImageIds 表单字段）。 */
+        List<String> draftImageIds
 ) {
 }

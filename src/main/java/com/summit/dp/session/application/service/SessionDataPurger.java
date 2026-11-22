@@ -2,6 +2,8 @@ package com.summit.dp.session.application.service;
 
 import com.summit.dp.checklist.domain.repository.ChecklistRepository;
 import com.summit.dp.execution.application.service.ExecutionSessionCleanupService;
+import com.summit.dp.session.application.port.SessionDraftImageStore;
+import com.summit.dp.session.application.port.SessionDraftStore;
 import com.summit.dp.session.application.port.SessionImageCache;
 import com.summit.dp.session.domain.repo.MessageRepository;
 import com.summit.dp.session.domain.repo.SessionTokenAuditRepository;
@@ -11,8 +13,11 @@ import com.summit.dp.turn.domain.repo.ChatTurnRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.Collection;
+import java.util.List;
 
 /**
  * 删掉一批会话名下的全部附属数据（不含会话行本身）。
@@ -41,6 +46,8 @@ public class SessionDataPurger {
     private final ExecutionSessionCleanupService executions;
     private final ModelContextService contexts;
     private final SessionImageCache images;
+    private final SessionDraftStore drafts;
+    private final SessionDraftImageStore draftImages;
 
     /**
      * 清理这批会话的附属数据。
@@ -66,6 +73,37 @@ public class SessionDataPurger {
         contexts.deleteBySessionIds(sessionIds.stream().toList());
         // 图片以会话目录为单位：会话没了，目录里的哈希文件再无任何引用。
         images.deleteSessions(sessionIds);
+        // 草稿是磁盘文件，没有库内引用可比对：同样等提交之后再删。
+        deleteDraftFilesAfterCommit(sessionIds);
         log.debug("会话附属数据已清理: sessionCount={}", sessionIds.size());
+    }
+
+    /**
+     * 提交后删草稿文件。
+     *
+     * <p>本方法在会话删除的短事务里被调用：事务没提交就删文件，一旦回滚，会话还在而草稿已经没了。</p>
+     */
+    private void deleteDraftFilesAfterCommit(Collection<Long> sessionIds) {
+        List<Long> ids = List.copyOf(sessionIds);
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            // 没有活动事务（直接调用的用例）：行已经删了，同步删文件即可。
+            drafts.delete(ids);
+            deleteDraftImages(ids);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                drafts.delete(ids);
+                deleteDraftImages(ids);
+            }
+        });
+    }
+
+    /** 草稿图片按会话整目录删：会话没了，草稿里的图就再没有读者。 */
+    private void deleteDraftImages(List<Long> sessionIds) {
+        for (Long sessionId : sessionIds) {
+            draftImages.deleteSession(sessionId);
+        }
     }
 }

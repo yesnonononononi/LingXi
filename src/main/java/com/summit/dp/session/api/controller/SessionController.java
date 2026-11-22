@@ -2,16 +2,27 @@ package com.summit.dp.session.api.controller;
 
 import com.summit.ddd.application.vo.PageResult;
 import com.summit.ddd.application.vo.Result;
+import com.summit.dp.session.api.dto.SessionDraftRequest;
 import com.summit.dp.session.api.dto.SessionRequest;
 import com.summit.dp.session.application.command.SessionCommand;
 import com.summit.dp.session.application.service.SessionBootstrapService;
+import com.summit.dp.session.application.service.SessionDraftService;
 import com.summit.dp.session.application.service.SessionService;
+import com.summit.dp.session.domain.model.SessionDraftImage;
 import com.summit.dp.shared.vo.SessionBootstrapVO;
+import com.summit.dp.shared.vo.SessionDraftImageVO;
+import com.summit.dp.shared.vo.SessionDraftVO;
 import com.summit.dp.shared.vo.SessionMessagePageVO;
 import com.summit.dp.shared.vo.SessionTreeVO;
 import com.summit.dp.shared.vo.SessionVO;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
+import java.util.Objects;
 
 @RestController
 @RequestMapping("/session")
@@ -20,14 +31,86 @@ public class SessionController {
     private final SessionService sessionService;
     /** v3 bootstrap 装配入口（重连显式同步）。 */
     private final SessionBootstrapService sessionBootstrapService;
+    /** 草稿读写：落磁盘文件，与库内会话元数据分开。 */
+    private final SessionDraftService sessionDraftService;
 
+    /**
+     * 预建/取回本工作空间的草稿会话（前端点「新会话」时调用）。
+     *
+     * <p>幂等：同一工作空间重复调用返回同一条会话，因此前端刷新、切工作空间都不会堆出空会话。</p>
+     */
     @PostMapping("/create")
-    public Result<Long> create(@RequestBody SessionRequest sessionRequest){
-        return sessionService.initialize(
+    public Result<SessionVO> create(@RequestBody SessionRequest sessionRequest) {
+        return sessionService.ensureDraft(
                 sessionRequest.name(),
                 sessionRequest.workspaceId(),
                 sessionRequest.teamId()
         );
+    }
+
+    /**
+     * 读会话草稿：没有草稿时返回空正文 + 空图片，不返回 404。
+     *
+     * @param id 会话 id
+     */
+    @GetMapping("/{id}/draft")
+    public Result<SessionDraftVO> draft(@PathVariable Long id) {
+        return sessionDraftService.read(id);
+    }
+
+    /**
+     * 整笔覆盖会话草稿；正文与图片都为空等价于清空。
+     *
+     * @param id      会话 id
+     * @param request 草稿内容
+     */
+    @PutMapping("/{id}/draft")
+    public Result<Void> saveDraft(@PathVariable Long id, @RequestBody(required = false) SessionDraftRequest request) {
+        SessionDraftRequest body = request == null ? new SessionDraftRequest("", List.of()) : request;
+        return sessionDraftService.save(id, body.text(), toDraftImages(body.images()));
+    }
+
+    /** 入参图片转领域值对象：空集合与 null 同义，都不挂图。 */
+    private static List<SessionDraftImage> toDraftImages(List<SessionDraftImageVO> images) {
+        if (images == null || images.isEmpty()) {
+            return List.of();
+        }
+        return images.stream()
+                .filter(Objects::nonNull)
+                .map(image -> new SessionDraftImage(image.id(), image.name()))
+                .toList();
+    }
+
+    /**
+     * 上传一张草稿图片：先落盘，返回可回传的标识。
+     *
+     * <p>字段名固定为 {@code image}（单文件）。图片字节不进请求正文，发送时只传标识。</p>
+     *
+     * @param id    会话 id
+     * @param image 表单里的图片
+     */
+    @PostMapping(value = "/{id}/draft/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Result<SessionDraftImageVO> uploadDraftImage(@PathVariable Long id,
+                                                        @RequestParam("image") MultipartFile image) {
+        return sessionDraftService.uploadImage(id, image);
+    }
+
+    /**
+     * 读草稿图片的原始字节：输入区缩略图与发送前的回看都用它。
+     *
+     * <p>图片已被发送或清理时回 404 —— 那是一个可判定的「不在了」，
+     * 落进兜底 handler 会变成误导人的 500「系统繁忙」。</p>
+     *
+     * @param id      会话 id
+     * @param imageId 图片标识
+     */
+    @GetMapping("/{id}/draft/images/{imageId}")
+    public ResponseEntity<byte[]> draftImage(@PathVariable Long id, @PathVariable String imageId) {
+        return sessionDraftService.readImage(id, imageId)
+                .map(content -> ResponseEntity.ok()
+                        .contentType(MediaType.parseMediaType(content.mime()))
+                        .body(content.data()))
+                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     @GetMapping("/list")

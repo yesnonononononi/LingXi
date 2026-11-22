@@ -50,7 +50,7 @@ public class ExecutionCleanupService {
     private final ExecutionCheckpointMaintenance checkpoints;
     /** 过期的文件编辑记录（连同基线大文本）与检查点一起在这里回收。 */
     private final FileRecordMaintenance fileRecords;
-    /** 会话级文件资源（上下文正文 / 图片目录）的孤儿清扫。 */
+    /** 会话级文件资源（上下文正文 / 图片目录 / 草稿文件）的孤儿清扫。 */
     private final AssetOrphanMaintenance orphanAssets;
 
     /**
@@ -99,10 +99,10 @@ public class ExecutionCleanupService {
         log.info("清理无用执行数据: deletedCount={}, remainingCount={}, deletedFiles={},"
                         + " skippedInFlightFiles={}, deletedDirectories={}, purgedFileRecords={},"
                         + " cascadedFileRecords={}, deletedContextDirs={}, deletedImageDirs={},"
-                        + " skippedActiveSessionDirs={}",
+                        + " deletedDraftFiles={}, skippedActiveSessionDirs={}",
                 deleted, remaining, files.deletedFiles(), files.skippedInFlight(), files.deletedDirectories(),
                 purgedRecords, cascadedRecords, orphans.deletedContextDirs(), orphans.deletedImageDirs(),
-                orphans.skippedActiveDirs());
+                orphans.deletedDraftFiles(), orphans.skippedActiveDirs());
         return new CleanupResult(deleted, remaining);
     }
 

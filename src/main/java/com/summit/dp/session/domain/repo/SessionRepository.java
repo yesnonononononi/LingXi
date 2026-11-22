@@ -43,6 +43,40 @@ public interface SessionRepository extends RepositoryTemplate<Session, Long> {
      */
     Map<Long, Boolean> findPinnedByIds(Collection<Long> sessionIds);
 
+    /** 草稿键去重：同一工作空间只保留一个待发草稿。命中即返回既有会话 id（{@code id} 是权威标识）。 */
+    Optional<Long> findIdByDraftKey(String draftKey);
+
+    /**
+     * 首条消息受理：把草稿会话转正 —— 改名并清掉草稿键，一条语句完成。
+     *
+     * <p><b>为什么单语句而不是 updateById</b>：整行回写会拿旧快照覆盖并发写进来的字段
+     * （团队绑定、上下文用量都是旁路写的）。这里只碰 name / draft_key / version，
+     * 且条件里已含「还是草稿」（{@code draft_key IS NOT NULL}）与「名字仍是自动生成的」
+     * （{@code name_auto = TRUE}），所以重发、非首轮天然幂等跳过，不需要先读一次再判断。</p>
+     *
+     * <p>{@code update_time} 故意不显式赋值：列上的 ON UPDATE 会刷新它，
+     * 首条消息把会话顶到列表顶部是正确行为。</p>
+     *
+     * <p><b>{@code name_auto} 谓词只是护栏，不是清标记的条件</b>：清标记必须无条件发生
+     * （首条消息落库即转正），用户改过名或无正文的情况由 {@link #releaseDraftKey} 负责。
+     * 把两件事绑在同一个 WHERE 里会让 draft_key 永久残留，同一工作空间的新会话永远复用旧会话。</p>
+     *
+     * @param sessionId 会话 id
+     * @param name      新名字（由 {@code SessionNameRules} 生成，已截断）
+     */
+    void promoteDraft(Long sessionId, String name);
+
+    /**
+     * 只清草稿键，不动名字（用户改过名，或首条消息没有正文）。
+     *
+     * <p>与 {@link #promoteDraft} 分开的原因就是那两件事必须解耦：转正（清 draft_key）是
+     * 「首条消息已落库」的必然结果，改名则要看名字是否仍归系统所有、有没有正文可用。
+     * 绑成一个条件时，一旦不改名就永远不清标记，同一工作空间的草稿键被永久占住。</p>
+     *
+     * @param sessionId 会话 id
+     */
+    void releaseDraftKey(Long sessionId);
+
     List<Session> findRootSessions();
 
     /** 应用状态快照必须包含子会话，供重连补齐未读状态。 */

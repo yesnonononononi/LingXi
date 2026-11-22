@@ -2,48 +2,56 @@ package com.summit.dp.workflow.application.chat;
 
 import cn.hutool.core.codec.Base64;
 import com.summit.core.agent.Image;
-import com.summit.dp.session.domain.model.SessionMessage;
+import com.summit.dp.session.application.port.SessionDraftImageStore;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.utils.ImageUploadRules;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 
-/** 同一位置仍以上传文件优先，地址仅作缺省，避免兼容调用重复发送图片。 */
+/**
+ * 把一次请求里的图片解析成模型图片：草稿图读字节，地址图按原样解析。
+ *
+ * <p>草稿图的字节只有在发送这一刻才读：上传接口已经把图落盘，请求线程不再搬一次 base64。</p>
+ */
 @Component
+@RequiredArgsConstructor
 @Slf4j
 public class ChatImageResolver {
-    public List<Image> resolve(List<MultipartFile> imageFiles, List<String> imageUrls) {
-        List<MultipartFile> files = imageFiles == null ? List.of() : imageFiles;
-        List<String> urls = imageUrls == null ? List.of() : imageUrls;
-        int imageCount = 0;
-        for (int index = 0; index < Math.max(files.size(), urls.size()); index++) {
-            MultipartFile file = index < files.size() ? files.get(index) : null;
-            String url = index < urls.size() ? urls.get(index) : null;
-            if ((file != null && !file.isEmpty()) || (url != null && !url.isBlank())) imageCount++;
+
+    private final SessionDraftImageStore draftImages;
+
+    /**
+     * 解析本轮图片。
+     *
+     * @param sessionId      会话 id（草稿目录按它组织，调用方必须已经确定会话）
+     * @param draftImageIds  草稿图片标识；null 按空列表处理
+     * @param imageUrls      Data URL / http 地址；null 按空列表处理
+     * @return 模型图片，草稿图在前、地址图在后
+     * @throws ClientException 张数超限、草稿图已失效、地址或 Data URL 不合法
+     */
+    public List<Image> resolve(long sessionId, List<String> draftImageIds, List<String> imageUrls) {
+        List<String> ids = draftImageIds == null ? List.of() : draftImageIds.stream()
+                .filter(id -> id != null && !id.isBlank())
+                .toList();
+        List<String> urls = imageUrls == null ? List.of() : imageUrls.stream()
+                .filter(url -> url != null && !url.isBlank())
+                .toList();
+        // 数量先于读字节校验：超限请求不能进入模型或留下已受理记录。
+        ImageUploadRules.ensureCount(ids.size() + urls.size());
+
+        List<Image> images = new ArrayList<>(ids.size() + urls.size());
+        for (String imageId : ids) {
+            SessionDraftImageStore.DraftImageContent content = draftImages.read(sessionId, imageId)
+                    .orElseThrow(() -> new ClientException("图片已失效，请重新上传"));
+            images.add(Image.from(Base64.encode(content.data()), content.mime()));
         }
-        // 数量先于文件读取校验，超限请求不能进入模型或留下已受理记录。
-        throwIf(imageCount > SessionMessage.MAX_IMAGE_COUNT, "每条消息最多上传 " + SessionMessage.MAX_IMAGE_COUNT + " 张图片");
-        List<Image> images = new ArrayList<>();
-        for (int index = 0; index < Math.max(files.size(), urls.size()); index++) {
-            MultipartFile file = index < files.size() ? files.get(index) : null;
-            String url = index < urls.size() ? urls.get(index) : null;
-            if (file != null && !file.isEmpty()) {
-                String mimeType = file.getContentType();
-                throwIf(mimeType == null || !mimeType.startsWith("image/"), "只支持上传图片文件");
-                try {
-                    images.add(Image.from(Base64.encode(file.getBytes()), mimeType));
-                } catch (IOException error) {
-                    log.error("读取上传图片失败: filename={}", file.getOriginalFilename(), error);
-                    throw new ClientException("读取上传图片失败");
-                }
-            } else if (url != null && !url.isBlank()) {
-                images.add(parseAddress(url.trim()));
-            }
+        for (String url : urls) {
+            images.add(parseAddress(url.trim()));
         }
         return images;
     }

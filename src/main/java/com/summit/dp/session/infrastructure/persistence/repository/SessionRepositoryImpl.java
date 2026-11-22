@@ -30,6 +30,63 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
     private final SessionMapper sessionMapper;
 
     @Override
+    public Optional<Long> findIdByDraftKey(String draftKey) {
+        if (draftKey == null || draftKey.isBlank()) {
+            // 空键绝不能去查：唯一索引上多行 NULL 互不冲突，拿 null 等值查询只会白跑一次。
+            return Optional.empty();
+        }
+        SessionPO row = sessionMapper.selectOne(new LambdaQueryWrapper<SessionPO>()
+                .select(SessionPO::getId)
+                .eq(SessionPO::getDraftKey, draftKey));
+        return Optional.ofNullable(row).map(SessionPO::getId);
+    }
+
+    /**
+     * 草稿转正：一条语句同时改名、清草稿键、版本自增。
+     *
+     * <p>两个条件都写在 WHERE 里，所以「重发 / 非首轮 / 用户改过名」全部自动跳过，
+     * 不需要调用方先读一次再判断（读-判-写之间会漏掉并发提交）。</p>
+     *
+     * <p>{@code name_auto} 谓词是冗余护栏：清标记不依赖它，改不了名的那几类由
+     * {@link #releaseDraftKey} 单独清。</p>
+     */
+    @Override
+    public void promoteDraft(Long sessionId, String name) {
+        if (sessionId == null || name == null || name.isBlank()) {
+            return;
+        }
+        sessionMapper.update(null, Wrappers.<SessionPO>lambdaUpdate()
+                .eq(SessionPO::getId, sessionId)
+                // 还是草稿：draft_key 非空；首条消息之后它已被置 NULL，这里命中 0 行。
+                .isNotNull(SessionPO::getDraftKey)
+                // 名字仍自动生成：用户手动改过名就不再覆盖（只是护栏，清标记另有 releaseDraftKey）。
+                .eq(SessionPO::getNameAuto, true)
+                .set(SessionPO::getName, name)
+                // draft_key 置 NULL 让位：同工作空间的下一个草稿才能建出来。
+                .set(SessionPO::getDraftKey, null)
+                // 版本自增走 SQL 表达式，避免「读出来 +1 再写回」的老快照覆盖问题。
+                .setSql("version = version + 1"));
+    }
+
+    /**
+     * 只清草稿键：名字原样保留（用户改过名，或首条消息没有正文可起名）。
+     *
+     * <p>条件里只有「还是草稿」，所以重复调用与后续轮次命中 0 行，天然幂等。
+     * {@code draft_key} 的 null 写入依赖 PO 上的 {@code FieldStrategy.ALWAYS}。</p>
+     */
+    @Override
+    public void releaseDraftKey(Long sessionId) {
+        if (sessionId == null) {
+            return;
+        }
+        sessionMapper.update(null, Wrappers.<SessionPO>lambdaUpdate()
+                .eq(SessionPO::getId, sessionId)
+                .isNotNull(SessionPO::getDraftKey)
+                .set(SessionPO::getDraftKey, null)
+                .setSql("version = version + 1"));
+    }
+
+    @Override
     public List<Session> findRootSessions() {
         return sessionMapper.selectList(Wrappers.<SessionPO>lambdaQuery()
                 .eq(SessionPO::getRootSessionId, Session.ROOT_SESSION_ID)
@@ -221,6 +278,8 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
     @Override
     protected SessionPO toPO(Session session) {
         return SessionPO.builder().id(session.getId()).name(session.getName()).workspaceId(session.getWorkspaceId())
+                .nameAuto(session.isNameAuto())
+                .draftKey(session.getDraftKey())
                 .isRead(session.isRead())
                 .isPinned(session.isPinned())
                 .version(session.getVersion()).historyRevision(session.getHistoryRevision())
@@ -238,6 +297,9 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
     @Override
     protected Session toModel(SessionPO po) {
         return Session.builder().id(po.getId()).name(po.getName()).workspaceId(po.getWorkspaceId())
+                // name_auto 缺省 TRUE：历史行与旧代码写出的行都按「自动名」解释，与列默认值一致。
+                .nameAuto(po.getNameAuto() == null || Boolean.TRUE.equals(po.getNameAuto()))
+                .draftKey(po.getDraftKey())
                 .isRead(po.getIsRead())
                 .isPinned(Boolean.TRUE.equals(po.getIsPinned()))
                 .version(po.getVersion() == null ? 1L : po.getVersion())
