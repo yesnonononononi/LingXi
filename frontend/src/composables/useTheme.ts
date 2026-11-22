@@ -1,4 +1,5 @@
 import {computed, nextTick, ref, watch} from 'vue';
+import {bindThemeApplier, globalThemeService} from '../extensions';
 
 export type ThemeMode = 'dark' | 'light';
 
@@ -44,6 +45,10 @@ const syncDocumentTheme = (value: ThemeMode) => {
 };
 
 syncDocumentTheme(theme.value);
+globalThemeService.setPreference(theme.value);
+if (typeof document !== 'undefined') {
+  bindThemeApplier(globalThemeService, document);
+}
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   if (document.readyState === 'loading') {
@@ -53,8 +58,9 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   }
 }
 
-// 主题变化时：持久化 + 同步文档根节点
+// 主题变化时：持久化 + 同步文档根节点与主题服务
 watch(theme, (value) => {
+  globalThemeService.setPreference(value);
   syncDocumentTheme(value);
   try {
     localStorage.setItem(THEME_STORAGE_KEY, value);
