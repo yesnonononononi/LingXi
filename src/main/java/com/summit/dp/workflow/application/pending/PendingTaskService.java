@@ -13,6 +13,7 @@ import com.summit.dp.workflow.domain.pending.model.PendingTask;
 import com.summit.dp.workflow.domain.pending.model.PendingTaskStatus;
 import com.summit.dp.workflow.domain.pending.repo.PendingTaskRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -51,6 +52,13 @@ public class PendingTaskService implements PendingInputProbe {
     private final ChatInputRules chatInputRules;
     /** 草稿图片：入队只取元数据，文件由附件存储搬进队列目录。 */
     private final SessionDraftImageStore draftImages;
+    /**
+     * 队列变化的发布口：只发进程内事件，界面怎么收到（SSE）由 `PendingQueueSseBroadcaster` 决定。
+     *
+     * <p>必须贴着写操作发、而不是由调用方各自补一句 —— 队列变更有七条路径，漏掉任何一条，
+     * 界面就会一直显示一条已经不在库里的排队消息。</p>
+     */
+    private final ApplicationEventPublisher events;
 
     /** 正在派发的任务 id；不落库，进程崩溃后行回到 PENDING 再被启动流程刷成待确认。 */
     private final Set<Long> claiming = new HashSet<>();
@@ -83,6 +91,7 @@ public class PendingTaskService implements PendingInputProbe {
             attachments.deleteTask(sessionId, taskId);
             throw failure;
         }
+        notifyChanged(sessionId);
         return String.valueOf(taskId);
     }
 
@@ -122,6 +131,7 @@ public class PendingTaskService implements PendingInputProbe {
         
         pendingTasks.delete(task);
         attachments.deleteTask(sessionId, taskId);
+        notifyChanged(sessionId);
         return pendingTasks.existsBySession(sessionId) ? null : deferred.remove(sessionId);
     }
 
@@ -130,6 +140,7 @@ public class PendingTaskService implements PendingInputProbe {
         PendingTask task = requireTask(sessionId, pendingId);
         task.resume(Instant.now());
         pendingTasks.updateById(task);
+        notifyChanged(sessionId);
     }
 
     /**
@@ -199,6 +210,7 @@ public class PendingTaskService implements PendingInputProbe {
                 attachments.deleteAttachments(sessionId, task.getId(), removed);
             }
         }
+        notifyChanged(sessionId);
     }
 
     /** 会话被停止：队头暂停，整队随之停摆（派发只认队头，见 {@link PendingTaskRepository#findDispatchableHead}）。 */
@@ -224,6 +236,7 @@ public class PendingTaskService implements PendingInputProbe {
         }
         head.pause(reason, Instant.now());
         pendingTasks.updateById(head);
+        notifyChanged(sessionId);
     }
 
     /** 队列级恢复：把队头那条失败 / 待确认的任务放回 PENDING，整队随之复活。 */
@@ -234,6 +247,7 @@ public class PendingTaskService implements PendingInputProbe {
         }
         head.resume(Instant.now());
         pendingTasks.updateById(head);
+        notifyChanged(sessionId);
     }
 
     /** 认领队头任务；队头不可派发就返回空（整队等用户处理）。认领只影响快照展示，不落库。 */
@@ -256,12 +270,14 @@ public class PendingTaskService implements PendingInputProbe {
         PendingTask task = found.get();
         task.fail(reason, Instant.now());
         pendingTasks.updateById(task);
+        notifyChanged(sessionId);
     }
 
     /** 会话删除：行与磁盘一起清。 */
     public synchronized void clear(long sessionId) {
         pendingTasks.deleteBySession(sessionId);
         attachments.deleteSession(sessionId);
+        notifyChanged(sessionId);
     }
 
     /** 让位判据：还有待发送任务时，邮件续跑必须等用户先处理完。 */
@@ -347,6 +363,11 @@ public class PendingTaskService implements PendingInputProbe {
         }
         ImageUploadRules.ensureCount(uploads.size());
         return uploads;
+    }
+
+    /** 只有写成功才通知：回查读的是数据库，行没变就没有可通知的变化。 */
+    private void notifyChanged(long sessionId) {
+        events.publishEvent(new PendingQueueChanged(sessionId));
     }
 
     private long parseTaskId(String pendingId) {

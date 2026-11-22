@@ -389,6 +389,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       backgroundTasks.onTaskChanged(event);
       subTaskProgress.onTaskChanged(event);
     },
+    onPendingQueueChanged: (event) => { pendingQueue.onQueueChanged(event); },
     onEvent: (event) => {
       // 用量审计快照只喂面板存储，不参与聊天状态机：命中即 return，见 takeTokenAuditSnapshot 的说明。
       if (takeTokenAuditSnapshot(event)) return;
@@ -426,6 +427,9 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       void backgroundTasks.refresh();
       void checklist.refresh();
       subTaskProgress.refresh();
+      // 断线期间后端发过的事件不会补发：队列必须在这里补一次，否则被消费掉的排队消息
+      // 会一直挂在面板上，直到下一次兜底轮询。
+      void pendingQueue.refresh();
       // 断线期间服务端不补发：重连成功是唯一能对齐缺口的时机。
       console.info('[chat] 会话级流重连成功，回查历史对齐:', rootSessionId);
       void reconcileSessionAfterStream(rootSessionId);

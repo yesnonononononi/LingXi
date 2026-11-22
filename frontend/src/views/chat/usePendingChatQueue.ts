@@ -2,20 +2,18 @@ import {ref, shallowRef, watch, type Ref} from 'vue';
 import {t} from '../../i18n';
 import {AgentAPI} from '../../services/agent';
 import type {PendingTaskEntry, PendingTaskSnapshot, PendingTaskUpdate} from '../../types/chat';
+import type {PendingQueueChanged} from '../../types/pendingQueue';
 import type {Result} from '../../services/types';
 import {isOk} from '../../utils/api';
 
 /**
- * 兜底轮询间隔：队列空 15s、队列里有排队消息 3s。
+ * 兜底轮询间隔：主路径是 SSE 的 {@code PENDING_QUEUE_CHANGED}，这里只防「事件丢了 / 流没连上」。
  *
- * <p>入队、撤销、确认、继续这些动作前端都会主动 {@link refresh}，轮询只兜「后端把条目消费掉」
- * 这类没人通知的变化，所以间隔可以放得很松。</p>
- *
- * <p>不再按「会话是否在执行」提速：执行中队列内容几乎不变，按秒盯只是白刷请求；
- * 而一旦真有排队消息，3s 内就能看到它变成执行中。</p>
+ * <p>队列的每一种变化都由后端发事件（入队、撤销、暂停、派发消费），用户动作本身还会主动
+ * {@link refresh}，所以按秒轮询纯粹是白刷请求。留一条慢速兜底：断线期间的事件不补发，
+ * 兜底是那段时间唯一的对齐手段。</p>
  */
-const IDLE_INTERVAL_MS = 15000;
-const ACTIVE_INTERVAL_MS = 3000;
+const FALLBACK_INTERVAL_MS = 60_000;
 
 /** 回填用：附件 id 与它读出来的 `File` 一一对应（见 `attachmentFiles`）。 */
 export interface PendingAttachmentFile {
@@ -37,11 +35,6 @@ export function usePendingChatQueue(sessionId: Readonly<Ref<string | null>>) {
     }
   }
 
-  /** 队列里还有东西没被消费完，才值得按快档盯。 */
-  function hasQueuedEntries(): boolean {
-    return (snapshot.value?.entries.length ?? 0) > 0;
-  }
-
   async function refresh(owner = sessionId.value) {
     if (!owner || owner !== sessionId.value) return;
     const request = ++revision;
@@ -57,8 +50,8 @@ export function usePendingChatQueue(sessionId: Readonly<Ref<string | null>>) {
   /**
    * 递归 setTimeout 而不是 setInterval。
    *
-   * <p>间隔要跟着队列状态走（空 15s / 有内容 3s）；用 setInterval 就得在每次状态变化时清掉重建，
-   * 而且上一轮请求还没回来时会叠加请求。递归版天然串行，间隔在每轮结束时按当下状态算。</p>
+   * <p>用 setInterval 的话，上一轮请求还没回来时会叠加请求；递归版天然串行，
+   * 间隔在每轮结束时重算。</p>
    */
   function schedule(owner: string) {
     stopPolling();
@@ -67,7 +60,18 @@ export function usePendingChatQueue(sessionId: Readonly<Ref<string | null>>) {
       if (sessionId.value !== owner) return;
       if (!changing.value) await refresh(owner);
       if (sessionId.value === owner) schedule(owner);
-    }, hasQueuedEntries() ? ACTIVE_INTERVAL_MS : IDLE_INTERVAL_MS);
+    }, FALLBACK_INTERVAL_MS);
+  }
+
+  /**
+   * 收到后端队列变化事件：只回查，不按事件内容改本地快照。
+   *
+   * <p>不重排兜底定时器：事件里不带快照、可能连着来好几条，每次都重排会让兜底永远轮不到 ——
+   * 真丢了一帧事件就再没有第二次机会。</p>
+   */
+  function onQueueChanged(event: PendingQueueChanged) {
+    if (String(event.sessionId) !== sessionId.value) return;
+    void refresh();
   }
 
   watch(sessionId, (owner, _previous, onCleanup) => {
@@ -144,7 +148,7 @@ export function usePendingChatQueue(sessionId: Readonly<Ref<string | null>>) {
   }
 
   return {
-    snapshot, error, changing, refresh, attachmentUrl, attachmentFiles,
+    snapshot, error, changing, refresh, attachmentUrl, attachmentFiles, onQueueChanged,
     cancel: (id: string) => change(owner => AgentAPI.cancelPendingCommand(owner, id)),
     confirm: (id: string) => change(owner => AgentAPI.confirmPendingCommand(owner, id)),
     /**

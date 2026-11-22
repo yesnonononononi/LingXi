@@ -3,6 +3,7 @@ import {AgentAPI} from '../../services/agent';
 import {readSseStream} from '../../services/sse';
 import {toAgentEvent} from './agentEventNarrowing';
 import {BACKGROUND_TASK_CHANGED, type BackgroundTaskChanged, isBackgroundTaskChanged} from '../../types/backgroundTask';
+import {PENDING_QUEUE_CHANGED, type PendingQueueChanged, isPendingQueueChanged} from '../../types/pendingQueue';
 
 /** 掉线后重挂的最大尝试次数（有界，避免无限重连）。 */
 const MAX_RECONNECT_ATTEMPTS = 5;
@@ -31,6 +32,8 @@ export type StreamHealthState = 'IDLE' | 'CONNECTING' | 'READY' | 'RECONNECTING'
 
 export interface SessionEventStreamOptions {
   onBackgroundTaskChanged?: (event: BackgroundTaskChanged) => void;
+  /** 待发送队列变了（入队 / 撤销 / 暂停 / 派发消费）：宿主据此回查队列快照。 */
+  onPendingQueueChanged?: (event: PendingQueueChanged) => void;
   /** 收窄后的业务事件出口（已排除 READY / HEARTBEAT 等传输层信号）。 */
   onEvent: (event: AgentEvent) => void;
   /** 连接结束（正常关闭 / 掉线）后回读会话权威状态：用于终结对账与「仍挂起则重挂」。 */
@@ -337,6 +340,14 @@ export class SessionEventStream {
     if (eventName === BACKGROUND_TASK_CHANGED) {
       if (isBackgroundTaskChanged(data) && data.rootSessionId === connection.rootSessionId) {
         this.options.onBackgroundTaskChanged?.(data);
+      }
+      return;
+    }
+
+    // 待发送队列同理：命名业务事件，不能被当成框架 AgentEvent 流进 dispatch。
+    if (eventName === PENDING_QUEUE_CHANGED) {
+      if (isPendingQueueChanged(data) && data.sessionId === connection.rootSessionId) {
+        this.options.onPendingQueueChanged?.(data);
       }
       return;
     }

@@ -1,9 +1,10 @@
 /**
- * 待发送队列 Phase 3：图片排队、缩略图、单条「继续」、轮询退避。
+ * 待发送队列 Phase 3：图片排队、缩略图、单条「继续」、事件驱动刷新。
  *
  * <p>这里钉的是三件会**静默**坏掉的事：</p>
  * <ol>
- *   <li>轮询间隔 —— 空队列每秒刷一次只是浪费；有排队消息还 5s 一次，用户看到的是「点了没反应」；</li>
+ *   <li>刷新时机 —— 主路径是后端 {@code PENDING_QUEUE_CHANGED} 事件；兜底轮询只防丢事件，
+ *       按秒轮询等于白刷请求，而事件到了不立刻回查就是「点了没反应」；</li>
  *   <li>缩略图地址 —— 少了 `/a` 前缀或没带会话/任务 id，图片永远 404，面板只剩破图；</li>
  *   <li>入队是否真的把图片交出去、成功后是否清空已选附件 —— 漏了就是「图没发出去，
  *       但输入框也被清空了」，用户得重新挑图。</li>
@@ -16,6 +17,8 @@ import {fileURLToPath} from 'node:url';
 import {effectScope, ref} from 'vue';
 import {AgentAPI} from '../src/services/agent';
 import {usePendingChatQueue} from '../src/views/chat/usePendingChatQueue';
+import {SessionEventStream} from '../src/views/chat/sessionEventStream';
+import {PENDING_QUEUE_CHANGED, type PendingQueueChanged} from '../src/types/pendingQueue';
 
 const ls = new Map<string, string>();
 (globalThis as any).window ??= {
@@ -34,12 +37,16 @@ const ls = new Map<string, string>();
 const tick = () => new Promise<void>(r => setImmediate(r));
 const settle = async (rounds = 8) => { for (let i = 0; i < rounds; i++) await tick(); };
 
+/** 真实雪花造型的会话 id：前端一切 id 校验都按字符串正则做，用短数字验不出精度问题。 */
+const ROOT = '2124406836709982208';
+const OTHER = '2124406836709982209';
+
 const entry = (id: string, status: 'PENDING' | 'PAUSED' | 'AWAITING_CONFIRM' = 'PENDING') => ({
   id, input: `内容 ${id}`, dispatching: false, status,
   attachments: [{id: `${id}a1`, name: 'a.png'}],
 });
 
-test('轮询退避：空队列 15s 一次，有排队消息时 3s 一次', async t => {
+test('队列变化靠 SSE 事件回查：兜底轮询 60s 一次，事件立即生效', async t => {
   const sessionId = ref<string | null>('s1');
   let entries: ReturnType<typeof entry>[] = [];
   let calls = 0;
@@ -50,55 +57,60 @@ test('轮询退避：空队列 15s 一次，有排队消息时 3s 一次', async
   t.mock.timers.enable({apis: ['setTimeout']});
 
   const scope = effectScope();
-  scope.run(() => usePendingChatQueue(sessionId));
+  const queue = scope.run(() => usePendingChatQueue(sessionId))!;
   try {
     await settle();
     assert.equal(calls, 1, '进入会话立刻拉一次，不等第一个间隔');
 
-    t.mock.timers.tick(14999);
+    t.mock.timers.tick(59999);
     await settle();
-    assert.equal(calls, 1, '空队列不该按秒刷');
+    assert.equal(calls, 1, '兜底间隔没到就不打请求：队列变化由事件驱动，不靠按秒轮询');
+
+    // 后端把排队的那条派发出去了：事件到了必须立刻回查，而不是等兜底。
+    entries = [entry('p1')];
+    queue.onQueueChanged({sessionId: 's1'});
+    await settle();
+    assert.equal(calls, 2, '本会话的队列事件必须立刻回查');
+    assert.equal(queue.snapshot.value?.entries.length, 1);
+
+    queue.onQueueChanged({sessionId: 's2'});
+    await settle();
+    assert.equal(calls, 2, '别的会话的队列变化与本会话无关');
 
     t.mock.timers.tick(1);
     await settle();
-    assert.equal(calls, 2, '空队列 15s 一次');
-
-    // 后端开始有排队消息：收紧到 3s，用户正盯着这一条看。
-    entries = [entry('p1')];
-    t.mock.timers.tick(15000);
-    await settle();
-    assert.equal(calls, 3);
-    t.mock.timers.tick(3000);
-    await settle();
-    assert.equal(calls, 4, '有排队消息时 3s 一次');
+    assert.equal(calls, 3, '事件不能重排兜底定时器：兜底是丢了事件时唯一的对齐手段');
   } finally {
     scope.stop();
   }
 });
-
-test('会话在执行中但队列为空时不提速，仍按 15s 兜底', async t => {
-  const sessionId = ref<string | null>('s1');
-  let calls = 0;
-  t.mock.method(AgentAPI, 'pendingCommands', async () => {
-    calls++;
-    return {code: 1, data: {paused: false, failure: null, entries: []}};
+test('队列事件经过真实 SSE 入口独立路由：会话不符与损坏载荷被忽略，不进 AgentEvent 通道', async context => {
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({start(value) { controller = value; }});
+  context.mock.method(AgentAPI, 'subscribeSessionEvents',
+    async () => new Response(body, {headers: {'Content-Type': 'text/event-stream'}}));
+  const queueEvents: PendingQueueChanged[] = [];
+  const chat: string[] = [];
+  const stream = new SessionEventStream({
+    onEvent: event => chat.push(event.type),
+    onConnectionClosed: () => {},
+    onPendingQueueChanged: event => queueEvents.push(event),
+    scheduleRetry: () => 0,
+    cancelRetry: () => {},
   });
-  t.mock.timers.enable({apis: ['setTimeout']});
-
-  const scope = effectScope();
-  scope.run(() => usePendingChatQueue(sessionId));
-  try {
-    await settle();
-    assert.equal(calls, 1);
-    t.mock.timers.tick(14999);
-    await settle();
-    assert.equal(calls, 1, '执行中队列为空，快照必然一样，不该按 3s 刷');
-    t.mock.timers.tick(1);
-    await settle();
-    assert.equal(calls, 2, '空队列一律 15s 一级');
-  } finally {
-    scope.stop();
-  }
+  context.after(() => { stream.close(); try { controller.close(); } catch { /* 已关 */ } });
+  stream.acquire(ROOT);
+  await settle();
+  const frame = (name: string, data: unknown) =>
+    new TextEncoder().encode(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
+  controller.enqueue(frame('READY', {rootSessionId: ROOT}));
+  controller.enqueue(frame(PENDING_QUEUE_CHANGED, {sessionId: ROOT}));
+  controller.enqueue(frame(PENDING_QUEUE_CHANGED, {sessionId: OTHER}));
+  // 数字 id 是契约错误：雪花 ID 必须按字符串下发，否则前端精度截断后对不上任何会话。
+  controller.enqueue(frame(PENDING_QUEUE_CHANGED, {sessionId: Number(ROOT)}));
+  await settle();
+  assert.deepEqual(queueEvents, [{sessionId: ROOT}]);
+  assert.deepEqual(chat, [], '命名业务事件不得流进框架 AgentEvent 通道');
 });
 
 test('confirm 走单条继续接口，不碰队列级 resume', async t => {

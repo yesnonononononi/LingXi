@@ -50,7 +50,7 @@ class InputTurnContinuationTest {
     private final PendingTaskTestSupport.InMemoryRepository pendingRows = new PendingTaskTestSupport.InMemoryRepository();
     private final PendingTaskService pendingChats = new PendingTaskService(pendingRows,
             new PendingTaskTestSupport.InMemoryAttachmentStore(), new ChatInputRules(200_000),
-            mock(SessionDraftImageStore.class));
+            mock(SessionDraftImageStore.class), new PendingTaskTestSupport.RecordingEvents());
     private final InputTurnContinuation service = new InputTurnContinuation(executions, turns, registry, mail,
             admission, preparer, executor,
             new StaticListableBeanFactory(Map.of("wakeups", wakeups)).getBeanProvider(InputWakeupService.class), pendingChats);

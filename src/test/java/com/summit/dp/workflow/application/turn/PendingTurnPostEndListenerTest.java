@@ -31,7 +31,8 @@ class PendingTurnPostEndListenerTest {
     private final PendingTaskTestSupport.InMemoryRepository rows = new PendingTaskTestSupport.InMemoryRepository();
     private final PendingTaskTestSupport.InMemoryAttachmentStore files = new PendingTaskTestSupport.InMemoryAttachmentStore();
     private final PendingTaskService pendingTasks = new PendingTaskService(rows, files,
-            new ChatInputRules(200_000), mock(SessionDraftImageStore.class));
+            new ChatInputRules(200_000), mock(SessionDraftImageStore.class),
+            new PendingTaskTestSupport.RecordingEvents());
     private final PendingTaskDispatcher dispatcher = mock(PendingTaskDispatcher.class);
     private final PendingTurnPostEndListener listener =
             new PendingTurnPostEndListener(ObjectProviderStub.<PendingTaskDispatcher>of(List.of(dispatcher)), pendingTasks);

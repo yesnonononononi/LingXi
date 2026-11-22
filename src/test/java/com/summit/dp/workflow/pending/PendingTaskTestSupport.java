@@ -5,7 +5,9 @@ import com.summit.dp.session.InMemorySessionDraftImageStore;
 import com.summit.dp.session.application.port.SessionDraftImageStore.DraftStoredImage;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.utils.ImageUploadRules;
+import org.springframework.context.ApplicationEventPublisher;
 import com.summit.dp.workflow.application.pending.PendingAttachmentStore;
+import com.summit.dp.workflow.application.pending.PendingQueueChanged;
 import com.summit.dp.workflow.application.pending.PendingUpload;
 import com.summit.dp.workflow.domain.pending.model.PendingAttachment;
 import com.summit.dp.workflow.domain.pending.model.PendingTask;
@@ -146,6 +148,22 @@ public final class PendingTaskTestSupport {
                     .map(PendingTask::getId).toList();
             doomed.forEach(rows::remove);
             return doomed.size();
+        }
+    }
+
+    /** 事件记录器：钉住「每次写成功都必须通知界面回查」。 */
+    public static final class RecordingEvents implements ApplicationEventPublisher {
+        private final List<PendingQueueChanged> queueChanges = new ArrayList<>();
+
+        public List<PendingQueueChanged> queueChanges() {
+            return List.copyOf(queueChanges);
+        }
+
+        @Override
+        public void publishEvent(Object event) {
+            if (event instanceof PendingQueueChanged changed) {
+                queueChanges.add(changed);
+            }
         }
     }
 

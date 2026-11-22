@@ -5,6 +5,7 @@ import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.workflow.application.chat.ChatCommand;
 import com.summit.dp.workflow.application.chat.ChatInputRules;
 import com.summit.dp.workflow.application.pending.PendingAttachmentContent;
+import com.summit.dp.workflow.application.pending.PendingQueueChanged;
 import com.summit.dp.workflow.application.pending.PendingTaskService;
 import com.summit.dp.workflow.application.pending.PendingTaskSnapshot;
 import com.summit.dp.workflow.application.pending.PendingTaskUpdate;
@@ -33,8 +34,9 @@ class PendingTaskQueueTest {
     private final InMemorySessionDraftImageStore drafts = new InMemorySessionDraftImageStore();
     private final PendingTaskTestSupport.InMemoryAttachmentStore files =
             new PendingTaskTestSupport.InMemoryAttachmentStore(drafts);
+    private final PendingTaskTestSupport.RecordingEvents events = new PendingTaskTestSupport.RecordingEvents();
     private final PendingTaskService service =
-            new PendingTaskService(rows, files, new ChatInputRules(200_000), drafts);
+            new PendingTaskService(rows, files, new ChatInputRules(200_000), drafts, events);
 
     private static ChatCommand command(String input, String... draftImageIds) {
         return new ChatCommand(input, SESSION, 7L, 3L, null, 9L, false,
@@ -248,5 +250,33 @@ class PendingTaskQueueTest {
         service.pauseForFailedTurn(SESSION);
 
         assertEquals(PendingTaskService.PAUSED_BY_STOP, service.snapshot(SESSION).failure());
+    }
+
+    /** 每一次队列变更都必须通知界面：漏一条，面板就会留着一条库里已经不存在的消息。 */
+    @Test
+    void everyQueueMutationNotifiesTheSession() {
+        String pendingId = service.enqueue(SESSION, command("先排队一条"));
+        assertEquals(List.of(SESSION), changedSessions(), "入队必须通知界面回查");
+
+        service.pauseForStop(SESSION);
+        assertEquals(2, changedSessions().size(), "停止后队头被暂停，界面要看到原因");
+
+        service.resume(SESSION);
+        assertEquals(3, changedSessions().size(), "继续后回到可派发");
+
+        service.cancel(SESSION, pendingId);
+        assertEquals(4, changedSessions().size(), "撤销必须让面板立刻少一条");
+        assertTrue(service.snapshot(SESSION).entries().isEmpty());
+    }
+
+    /** 写失败没有变化可通知：这时发事件只会让界面白拉一次，还会把错误状态洗成正常。 */
+    @Test
+    void rejectedWritesDoNotNotify() {
+        assertThrows(ClientException.class, () -> service.enqueue(SESSION, command("超".repeat(300_000))));
+        assertTrue(events.queueChanges().isEmpty());
+    }
+
+    private List<Long> changedSessions() {
+        return events.queueChanges().stream().map(PendingQueueChanged::sessionId).toList();
     }
 }

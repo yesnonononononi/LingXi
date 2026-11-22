@@ -54,7 +54,8 @@ class PendingTaskDispatcherTest {
     private final PendingTaskTestSupport.InMemoryAttachmentStore files =
             new PendingTaskTestSupport.InMemoryAttachmentStore(drafts);
     private final PendingTaskService service =
-            new PendingTaskService(rows, files, new ChatInputRules(200_000), drafts);
+            new PendingTaskService(rows, files, new ChatInputRules(200_000), drafts,
+                    new PendingTaskTestSupport.RecordingEvents());
     private final PendingTaskDispatcher dispatcher = new PendingTaskDispatcher(service, files,
             new PendingTaskAdmission(chatExecutor, rows, registry),
             requestPreparer, chatExecutor, registry, executionStates, sessions);
