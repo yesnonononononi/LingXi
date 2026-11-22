@@ -102,6 +102,7 @@ export function useChatHistory(options: ChatHistoryOptions) {
             runStatus: tree.root.runStatus || 'IDLE',
             lastOutcome: tree.root.lastOutcome || 'COMPLETED',
             workspaceId: tree.root.workspaceId,
+            isDraft: tree.root.isDraft === true,
             createdAt: tree.root.createTime ? new Date(tree.root.createTime).getTime() : Date.now(),
             updatedAt: tree.root.updateTime ? new Date(tree.root.updateTime).getTime() : Date.now(),
             modelId: '',

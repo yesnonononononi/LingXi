@@ -55,6 +55,7 @@ export function useDraftSession(options: DraftSessionOptions) {
     lastOutcome: vo.lastOutcome,
     isRead: vo.isRead,
     isPinned: vo.isPinned,
+    isDraft: vo.isDraft === true,
     renderStatus: vo.renderStatus,
     version: vo.version,
   });

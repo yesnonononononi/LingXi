@@ -279,6 +279,11 @@ export interface ChatSession {
   isRead?: boolean;
   /** 是否置顶（后端 ORDER BY 最前一级）；子会话继承所属根会话。 */
   isPinned?: boolean;
+  /**
+   * 是否草稿会话：点「新会话」建出、还没发过首条消息。侧栏不显示它，
+   * 首条消息受理成功后置 false（后端同时清 {@code draft_key}），会话才进列表。
+   */
+  isDraft?: boolean;
   version?: string;
   id: string;
   historyRevision?: string;
@@ -690,6 +695,12 @@ export interface SessionVO {
   isRead: boolean;
   /** 是否置顶：侧栏排序最前一级。子会话由后端回传所属根会话的值（自身不可置顶）。 */
   isPinned: boolean;
+  /**
+   * 是否草稿会话（点「新会话」建出、还没发过首条消息的暂存位）。
+   * 判据是后端 {@code session.draft_key} 非空；列表接口已过滤，此标识用于让前端把
+   * 本地刚建的那条草稿也从会话树里藏起来，直到首条消息受理后转正。
+   */
+  isDraft?: boolean;
   version: string;
   id: number | string;
   name?: string;

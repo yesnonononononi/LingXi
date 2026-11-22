@@ -55,6 +55,27 @@ test('SP-2 置顶会话独立成区：不再落进工作区分组，也不进历
   assert.deepEqual(unassignedSessions.value.map(item => item.id), ['c']);
 });
 
+test('SP-8 草稿会话不进任何分区，但打开它时项目仍要高亮', () => {
+  const sessions = ref([
+    session('draft', {isDraft: true, workspaceId: '1'}),
+    session('b', {workspaceId: '1'})
+  ]);
+
+  const {projectGroups, unassignedSessions, isWorkspaceActive} = useSessionGrouping({
+    sessions,
+    workspaces: ref([workspace(1)]),
+    filterQuery: ref(''),
+    isSortAsc: ref(false)
+  });
+
+  assert.deepEqual(projectGroups.value[0]!.sessions.map(item => item.id), ['b'],
+    '草稿会话常驻树里就是用户抱怨的「新会话」幽灵行');
+  assert.deepEqual(unassignedSessions.value.map(item => item.id), [], '草稿也不该落到历史分组');
+  assert.equal(isWorkspaceActive(workspace(1), null, 'draft'), true,
+    '藏起来不等于不存在：当前正停在草稿会话上时，侧栏项目仍要按它高亮');
+  assert.equal(isWorkspaceActive(workspace(1), null, 'b'), true, 'isDraft 缺省即普通会话，照常显示');
+});
+
 test('SP-3 置顶分区不参与截断，暗色分支排在第一项', () => {
   const pinned = Array.from({length: SESSION_VISIBLE_LIMIT + 2}, (_, index) => session(`p${index}`, {isPinned: true}));
   const sessions = ref([...pinned, session('n1')]);

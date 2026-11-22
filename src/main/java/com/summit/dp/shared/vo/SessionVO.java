@@ -36,6 +36,16 @@ public class SessionVO {
     @JsonProperty("isPinned")
     @Getter(onMethod_ = @JsonProperty("isPinned"))
     private boolean isPinned;
+    /**
+     * 是否为草稿会话（点「新会话」建出来、还没发过首条消息的暂存位）。
+     *
+     * <p>唯一判据是 {@code session.draft_key} 非空，首个用户消息受理时被置 NULL。
+     * 前端据此把它从会话树里藏起来——列表接口本身也已过滤，这里保留标识的原因有两点：
+     * 建会话接口返回的正是这条草稿（前端要能识别），以及本地列表在转正前就持有它。</p>
+     */
+    @JsonProperty("isDraft")
+    @Getter(onMethod_ = @JsonProperty("isDraft"))
+    private boolean isDraft;
     /** 侧栏四态；新会话与取消执行没有结果标记。 */
     private String renderStatus;
     /**

@@ -369,6 +369,7 @@ public class SessionServiceImpl implements SessionService {
         return SessionVO.builder().id(session.getId()).name(session.getName())
                 .isRead(session.isRead())
                 .isPinned(pinned)
+                .isDraft(session.getDraftKey() != null)
                 .renderStatus(resolveRenderStatus(states))
                 .version(session.getVersion()).historyRevision(session.getHistoryRevision())
                 .runStatus(resolveRunStatus(states))

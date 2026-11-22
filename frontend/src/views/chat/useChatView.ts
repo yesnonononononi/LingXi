@@ -727,6 +727,9 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       // 受理成功（不论直达还是入队）＝这条草稿已经交出去：清空服务端草稿的正文与图片引用，
       // 否则下次进会话会把刚发出去的内容又灌回输入框。
       draft.clearAfterSend();
+      // 同一次受理里后端已清 draft_key（首条消息转正）：本地摘掉草稿标识，它会话才进侧栏树。
+      // 不能提前乐观置位 —— 受理被拒时草稿仍在，置了就等于凭空造出一条「已转正」的假会话。
+      session.isDraft = false;
       return true;
     } catch (err) {
       console.error('发送消息失败:', err);
