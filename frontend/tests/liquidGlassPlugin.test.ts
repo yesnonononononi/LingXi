@@ -239,14 +239,17 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
   const vnodes = collectVNodes(panelComp.render());
   const auroraSwatch = vnodes.find(n => n.props?.['data-lg-palette'] === 'aurora');
   const blurSlider = vnodes.find(n => n.props?.type === 'range' && n.props?.max === 36);
+  const opacitySlider = vnodes.find(n => n.props?.type === 'range' && n.props?.max === 92);
   const auroraToggle = vnodes.find(n => n.props?.['data-lg-toggle'] === 'auroraBg');
-  assert.ok(auroraSwatch && blurSlider && auroraToggle);
+  assert.ok(auroraSwatch && blurSlider && opacitySlider && auroraToggle);
 
   (auroraSwatch.props?.onClick as () => void)();
   (blurSlider.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '32' } });
+  (opacitySlider.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '45' } });
   (auroraToggle.props?.onClick as () => void)();
 
   assert.equal(env.styleNodes.length, 1);
+  assert.match(env.styleNodes[0]?.textContent ?? '', /35%, transparent\)/);
   const updatedOverrides = globalThemeService.getSnapshot().overrides;
   assert.equal(updatedOverrides['canvas'], '#0a0816');
   assert.match(updatedOverrides['material-shell-backdrop'] ?? '', /^blur\(32px\)/);

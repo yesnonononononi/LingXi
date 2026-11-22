@@ -290,6 +290,13 @@ function buildTokenOverrides(config) {
 function buildOwnComponentCss(config, ornamentUrl = '') {
   const theme = PALETTES[config.palette] || PALETTES.glacier;
   const inputAlpha = resolveAlpha(config.opacity, -0.26, 0.24, 0.72);
+  const modalPercent = Math.round(Number(resolveAlpha(config.opacity, -0.10, 0.16, 0.94)) * 100);
+  const darkModalShadow = config.specular
+    ? '0 24px 64px -18px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.18)'
+    : '0 20px 52px -18px rgba(0, 0, 0, 0.55)';
+  const lightModalShadow = config.specular
+    ? '0 24px 64px -18px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.72)'
+    : '0 20px 52px -18px rgba(15, 23, 42, 0.14)';
   const blur = `${config.blurPx}px`;
   const ornamentRule = ornamentUrl
     ? `
@@ -324,18 +331,18 @@ function buildOwnComponentCss(config, ornamentUrl = '') {
   display: contents;
 }
 html.dark .lx-lg-settings-shell > [role="dialog"] {
-  background: color-mix(in srgb, ${theme.dark.canvas} 58%, rgba(16, 26, 48, 0.56));
+  background: color-mix(in srgb, ${theme.dark.canvas} ${modalPercent}%, transparent);
   backdrop-filter: blur(${blur}) saturate(175%);
   -webkit-backdrop-filter: blur(${blur}) saturate(175%);
   border-color: rgba(226, 232, 240, 0.18);
-  box-shadow: 0 24px 64px -18px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  box-shadow: ${darkModalShadow};
 }
 html:not(.dark) .lx-lg-settings-shell > [role="dialog"] {
-  background: color-mix(in srgb, ${theme.light.canvas} 68%, rgba(255, 255, 255, 0.62));
+  background: color-mix(in srgb, ${theme.light.canvas} ${modalPercent}%, transparent);
   backdrop-filter: blur(${blur}) saturate(175%);
   -webkit-backdrop-filter: blur(${blur}) saturate(175%);
   border-color: rgba(255, 255, 255, 0.62);
-  box-shadow: 0 24px 64px -18px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  box-shadow: ${lightModalShadow};
 }
 ${ornamentRule}
 .lx-lg-aurora {
