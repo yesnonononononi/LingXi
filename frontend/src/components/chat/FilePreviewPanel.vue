@@ -537,6 +537,20 @@ watch(() => active.value?.lineAnchor?.seq, (seq) => {
         >+</button>
       </div>
       <div class="topbar-actions">
+        <!-- 树的展开入口放在面板顶栏：页面/设计/计划模式没有文件工具栏，只有这里在任何标签下都能找到 -->
+        <button
+          v-if="!treeVisible"
+          type="button"
+          class="topbar-icon-btn"
+          data-testid="file-preview-tree-toggle"
+          :title="t('fileBrowser.showTree')"
+          :aria-label="t('fileBrowser.showTree')"
+          @click="emit('toggleTree')"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l1.5 2h8A1.5 1.5 0 0 1 20 9.5v8A1.5 1.5 0 0 1 18.5 19H5a1.5 1.5 0 0 1-1.5-1.5z" />
+          </svg>
+        </button>
         <button
           type="button"
           class="topbar-icon-btn"
@@ -606,20 +620,6 @@ watch(() => active.value?.lineAnchor?.seq, (seq) => {
           <button type="button" :disabled="active.loading" @click="emit('refresh', active)">{{ t('common.refresh') }}</button>
           <button type="button" :title="t('filePreview.openWithSystem')" @click="emit('open')">{{ t('common.open') }}</button>
           <button type="button" :title="t('filePreview.revealInFolder')" @click="emit('reveal')">{{ t('filePreview.reveal') }}</button>
-          <button
-            type="button"
-            class="tree-toggle"
-            data-testid="file-preview-tree-toggle"
-            :aria-pressed="treeVisible"
-            :class="{ 'is-active': treeVisible }"
-            :title="treeVisible ? t('fileBrowser.hideTree') : t('fileBrowser.showTree')"
-            :aria-label="treeVisible ? t('fileBrowser.hideTree') : t('fileBrowser.showTree')"
-            @click="emit('toggleTree')"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l1.5 2h8A1.5 1.5 0 0 1 20 9.5v8A1.5 1.5 0 0 1 18.5 19H5a1.5 1.5 0 0 1-1.5-1.5z" />
-            </svg>
-          </button>
         </div>
       </div>
       <div v-if="active?.error" class="preview-error" role="alert">
@@ -728,6 +728,7 @@ watch(() => active.value?.lineAnchor?.seq, (seq) => {
         :sessionId="props.sessionId"
         :activePath="active?.request.path ?? ''"
         class="panel-tree"
+        @toggleTree="emit('toggleTree')"
       />
     </div>
   </div>
@@ -763,7 +764,6 @@ watch(() => active.value?.lineAnchor?.seq, (seq) => {
 .panel-body { display: flex; flex: 1 1 0%; min-height: 0; min-width: 0; }
 .panel-main { display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0; min-width: 0; }
 .panel-tree { flex: none; }
-.tree-toggle.is-active { background: var(--file-tab, #f4f4f5); color: var(--file-ink-hover, #27272a); }
 .mode-switch { display: flex; gap: 2px; padding: 2px; margin-right: 4px; border: 1px solid var(--file-line); border-radius: 8px; }
 .mode-switch button[aria-pressed='true'] { background: var(--file-tab); font-weight: 600; }
 .unified-tabs-scroll { display: flex; align-items: center; gap: 6px; flex: 1 1 0%; min-width: 0; overflow-x: auto; scrollbar-width: none; }

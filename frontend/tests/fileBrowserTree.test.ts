@@ -139,10 +139,12 @@ test('目录树接线：卡片/工具栏按钮 -> 面板级 treeVisible -> 树�
   assert.match(newTabView, /data-testid="new-tab-open-files"[\s\S]{0,240}emit\('openFiles'\)/, '新标签页必须有「文件」卡片');
 
   const panel = read('src/components/chat/FilePreviewPanel.vue');
-  assert.match(panel, /<WorkspaceFileTree\s+v-if="showTree"[\s\S]{0,120}:sessionId="props\.sessionId"/, '面板必须把树渲染成自己的右侧列');
-  assert.match(panel, /data-testid="file-preview-tree-toggle"[\s\S]{0,420}emit\('toggleTree'\)/, '工具栏必须有收展按钮');
+  assert.match(panel, /<WorkspaceFileTree\s+v-if="showTree"[\s\S]{0,200}:sessionId="props\.sessionId"/, '面板必须把树渲染成自己的右侧列');
+  assert.match(panel, /class="topbar-actions">[\s\S]{0,600}v-if="!treeVisible"[\s\S]{0,260}data-testid="file-preview-tree-toggle"[\s\S]{0,420}emit\('toggleTree'\)/, '树关着时面板顶栏必须留一个展开入口（页面/设计/计划模式没有文件工具栏）');
+  assert.doesNotMatch(panel, /class="tree-toggle is-active"/, '收展按钮不再常驻工具栏（已挪进树顶部）');
   assert.match(panel, /const showTree = computed<boolean>\(\(\) => props\.treeVisible\)/, '树对所有模式可用（页面原生视图靠 ResizeObserver 跟着缩，不靠屏蔽）');
   assert.match(panel, /@openFiles="emit\('newTabAction', \{ type: 'files', tabId: activeTargetId \}\)"/, '卡片动作必须交给宿主');
+  assert.match(panel, /@toggleTree="emit\('toggleTree'\)"/, '树顶部的收展按钮必须接回宿主');
 
   const chatView = read('src/views/chat/ChatView.vue');
   assert.match(chatView, /:treeVisible="fileTreeOpen"/, '树的开合态必须由宿主持有');
@@ -150,6 +152,7 @@ test('目录树接线：卡片/工具栏按钮 -> 面板级 treeVisible -> 树�
 
   const tree = read('src/components/chat/WorkspaceFileTree.vue');
   assert.match(tree, /inject\(FILE_PREVIEW_KEY, null\)/, '树必须走宿主注入的打开入口');
+  assert.match(tree, /data-testid="file-tree-collapse"[\s\S]{0,260}emit\('toggleTree'\)/, '树的顶部最左侧必须有收展按钮');
   assert.doesNotMatch(tree, /electronAPI\?*\.previewFile/, '树不得自己读文件（会绕过标签与行定位）');
 
   const tabs = read('src/composables/useUnifiedPreviewTabs.ts');

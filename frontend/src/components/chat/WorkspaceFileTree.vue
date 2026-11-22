@@ -16,6 +16,10 @@ const props = defineProps<{
   activePath?: string;
 }>();
 
+const emit = defineEmits<{
+  (e: 'toggleTree'): void;
+}>();
+
 const { t } = useI18n();
 const openFilePreview = inject(FILE_PREVIEW_KEY, null);
 
@@ -43,6 +47,18 @@ const openFile = (path: string): void => {
 <template>
   <aside class="workspace-file-tree" :aria-label="t('fileBrowser.treeAria')">
     <div class="tree-filter">
+      <button
+        type="button"
+        class="tree-collapse"
+        data-testid="file-tree-collapse"
+        :title="t('fileBrowser.hideTree')"
+        :aria-label="t('fileBrowser.hideTree')"
+        @click="emit('toggleTree')"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M14 6 8 12l6 6" />
+        </svg>
+      </button>
       <svg class="tree-filter-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
         <circle cx="11" cy="11" r="7" />
         <path stroke-linecap="round" d="m20 20-3.5-3.5" />
@@ -113,10 +129,32 @@ const openFile = (path: string): void => {
   align-items: center;
   gap: 8px;
   margin: 10px 10px 6px;
-  padding: 6px 10px;
+  padding: 4px 10px 4px 4px;
   border-radius: 9999px;
   border: 1px solid var(--file-line, #e4e4e7);
   background: var(--file-tab, #f4f4f5);
+}
+/* 收展按钮放在树自己的顶部最左侧：任何标签页下都能一键收起，不必先点开某个文件 */
+.tree-collapse {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--file-muted, #71717a);
+  cursor: pointer;
+}
+.tree-collapse:hover {
+  background: var(--file-line, #e4e4e7);
+  color: var(--file-ink, #18181b);
+}
+.tree-collapse svg {
+  width: 14px;
+  height: 14px;
 }
 .tree-filter:focus-within {
   border-color: var(--file-focus, #a1a1aa);
