@@ -51,6 +51,8 @@ const FILE_NAME_RE = /^[A-Za-z0-9._-]+$/;
 const preference = ref<BackgroundPreference | null>(null);
 /** 只保留短的 Blob URL，避免大图 Base64 超过 CSS 自定义属性的长度上限。 */
 const imageUrl = ref<string | null>(null);
+/** 插件声明式壁纸 URL（仅在用户未手动设置本机壁纸时生效）。 */
+const pluginCanvasImageUrl = ref<string | null>(null);
 
 function replaceImage(dataUrl: string | null): void {
   let next: string | null = null;
@@ -155,7 +157,7 @@ function removePersisted(): void {
  * 直到重启才消失 —— 「清除」看起来成功了，其实是假的。</p>
  */
 function resetDocumentVariables(): void {
-  if (typeof document === 'undefined') return;
+  if (typeof document === 'undefined' || !document.documentElement) return;
   const root = document.documentElement;
   root.style.setProperty(IMAGE_VAR, '');
   root.style.setProperty(SCRIM_VAR, '');
@@ -170,10 +172,18 @@ function resetDocumentVariables(): void {
  * 不写 `--lx-canvas-image` —— 避免「有 scrim 没图」的半截状态。</p>
  */
 function applyToDocument(): void {
-  if (typeof document === 'undefined') return;
+  if (typeof document === 'undefined' || !document.documentElement) return;
   const current = preference.value;
   if (!current) {
-    resetDocumentVariables();
+    if (pluginCanvasImageUrl.value) {
+      const root = document.documentElement;
+      root.style.setProperty(IMAGE_VAR, `url("${pluginCanvasImageUrl.value}")`);
+      root.style.setProperty(SCRIM_VAR, String(DEFAULT_BACKGROUND_SCRIM));
+      root.style.setProperty(FIT_VAR, 'cover');
+      documentVariablesApplied = true;
+    } else {
+      resetDocumentVariables();
+    }
     return;
   }
   const root = document.documentElement;
@@ -334,8 +344,14 @@ export function useBackgroundPreference(): {
   applyToDocument: () => void;
   init: () => Promise<void>;
 } {
-  const hasBackground = computed<boolean>(() => preference.value !== null);
+  const hasBackground = computed<boolean>(() => preference.value !== null || pluginCanvasImageUrl.value !== null);
   return { preference, imageUrl, hasBackground, pickImage, clear, setFit, setScrim, applyToDocument, init };
+}
+
+/** 由插件宿主设置/清除声明式背景图（保持 --lx-canvas-image 唯一写入点在本文件）。 */
+export function setPluginCanvasImage(url: string | null): void {
+  pluginCanvasImageUrl.value = url;
+  applyToDocument();
 }
 
 /** 内部状态是否已写入文档根（仅供测试与调试观察，不影响渲染）。 */

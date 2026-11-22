@@ -81,7 +81,22 @@ export function extractMountedOutlets(sourceFiles) {
   return mounted;
 }
 
-export function checkCoverage(pointsFiles, sourceFiles) {
+export function extractRuntimeRegisteredSlots(pointsFiles, bundleContent = '') {
+  const registered = new Set();
+  for (const {content} of pointsFiles) {
+    const body = extractSlotMapBody(content);
+    const outsideSlotMap = body ? content.replace(body, '') : content;
+    for (const hit of outsideSlotMap.matchAll(/'([a-zA-Z0-9._-]+)'/g)) {
+      registered.add(hit[1]);
+    }
+  }
+  for (const hit of bundleContent.matchAll(/declareSlot\(\s*'([a-zA-Z0-9._-]+)'/g)) {
+    registered.add(hit[1]);
+  }
+  return registered;
+}
+
+export function checkCoverage(pointsFiles, sourceFiles, bundleContent) {
   const declared = extractDeclaredSlots(pointsFiles);
   const mounted = extractMountedOutlets(sourceFiles);
 
@@ -89,29 +104,44 @@ export function checkCoverage(pointsFiles, sourceFiles) {
   const unmountedSlots = [...declared]
     .filter(name => !NON_OUTLET_SLOTS.has(name) && !mounted.has(name))
     .sort();
+  let unregisteredSlots = [];
+  if (typeof bundleContent === 'string') {
+    const runtimeRegistered = extractRuntimeRegisteredSlots(pointsFiles, bundleContent);
+    unregisteredSlots = [...declared].filter(name => !runtimeRegistered.has(name)).sort();
+  }
 
-  return {declaredCount: declared.size, mountedCount: mounted.size, danglingOutlets, unmountedSlots};
+  return {declaredCount: declared.size, mountedCount: mounted.size, danglingOutlets, unmountedSlots, unregisteredSlots};
 }
 
 function runSelftest() {
-  const goodPoints = [{content: `interface SlotMap {\n  'demo.panel': { kind: 'single' };\n}`}];
+  const goodPoints = [{content: `interface SlotMap {\n  'demo.panel': { kind: 'single' };\n}\nexport const DEMO_SLOTS = ['demo.panel'] as const;`}];
   const goodSources = [{content: `<SlotOutlet name="demo.panel" kind="single" />`}];
-  const goodRes = checkCoverage(goodPoints, goodSources);
+  const goodRes = checkCoverage(goodPoints, goodSources, '');
   assert.deepEqual(goodRes.danglingOutlets, []);
   assert.deepEqual(goodRes.unmountedSlots, []);
+  assert.deepEqual(goodRes.unregisteredSlots, []);
 
   // 负对照 1：模板挂载了未声明的槽位
   const danglingRes = checkCoverage(goodPoints, [
     {content: `<SlotOutlet name="demo.panel" /><SlotOutlet name="ghost.outlet" />`},
-  ]);
+  ], '');
   assert.deepEqual(danglingRes.danglingOutlets, ['ghost.outlet']);
 
   // 负对照 2：SlotMap 声明了但全仓未挂载
   const unmountedRes = checkCoverage(
-    [{content: `interface SlotMap {\n  'demo.panel': { kind: 'single' };\n  'dead.slot': { kind: 'single' };\n}`}],
+    [{content: `interface SlotMap {\n  'demo.panel': { kind: 'single' };\n  'dead.slot': { kind: 'single' };\n}\nexport const DEMO_SLOTS = ['demo.panel', 'dead.slot'] as const;`}],
     goodSources,
+    '',
   );
   assert.deepEqual(unmountedRes.unmountedSlots, ['dead.slot']);
+
+  // 负对照 3：SlotMap 声明了但漏进运行时声明数组（导致运行期未 declareSlot）
+  const unregisteredRes = checkCoverage(
+    [{content: `interface SlotMap {\n  'demo.panel': { kind: 'single' };\n  'missed.runtime': { kind: 'single' };\n}\nexport const DEMO_SLOTS = ['demo.panel'] as const;`}],
+    [{content: `<SlotOutlet name="demo.panel" /><SlotOutlet name="missed.runtime" />`}],
+    '',
+  );
+  assert.deepEqual(unregisteredRes.unregisteredSlots, ['missed.runtime']);
 
   console.log('[check-slot-coverage] selftest passed');
 }
@@ -130,14 +160,18 @@ function main() {
     file,
     content: readFileSync(file, 'utf8'),
   }));
+  const bundleContent = readFileSync(resolve(srcRoot, 'extensions/bundle.ts'), 'utf8');
 
-  const res = checkCoverage(pointsFiles, sourceFiles);
-  if (res.danglingOutlets.length > 0 || res.unmountedSlots.length > 0) {
+  const res = checkCoverage(pointsFiles, sourceFiles, bundleContent);
+  if (res.danglingOutlets.length > 0 || res.unmountedSlots.length > 0 || res.unregisteredSlots.length > 0) {
     if (res.danglingOutlets.length > 0) {
       console.error('[check-slot-coverage] 未声明的 SlotOutlet:', res.danglingOutlets);
     }
     if (res.unmountedSlots.length > 0) {
       console.error('[check-slot-coverage] 已声明但未挂载的槽位:', res.unmountedSlots);
+    }
+    if (res.unregisteredSlots.length > 0) {
+      console.error('[check-slot-coverage] SlotMap 已声明但漏入运行时注册清单的槽位:', res.unregisteredSlots);
     }
     process.exit(1);
   }

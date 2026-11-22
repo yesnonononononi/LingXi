@@ -43,9 +43,5 @@ export const STATS_AND_SHELL_SLOT_NAMES = [
 
 /** 声明统计与任务停靠栏扩展槽位。 */
 export function declareStatsAndShellSlots(registry: SlotRegistry): Disposable[] {
-  const disposers: Disposable[] = [];
-  for (const name of STATS_AND_SHELL_SLOT_NAMES) {
-    disposers.push(registry.declareSlot(name, {kind: 'single'} as never));
-  }
-  return disposers;
+  return registry.declareSingleSlots(STATS_AND_SHELL_SLOT_NAMES);
 }

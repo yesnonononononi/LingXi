@@ -11,6 +11,7 @@ import {
   uninstallPlugin,
 } from '../src/plugins/installedPlugins';
 import {resetPluginHost, togglePlugin, usePluginHost} from '../src/plugins/pluginHost';
+import {useBackgroundPreference} from '../src/composables/useBackgroundPreference';
 import {globalCommandRegistry, globalSlotRegistry, globalThemeService} from '../src/extensions';
 import type {ElectronPluginsAPI, InstalledPluginManifest} from '../src/utils/platform';
 
@@ -339,7 +340,7 @@ test('SettingsModal 已接入插件动态设置 Tab 与停用回落，PluginsTab
   assert.match(pluginsTab, /:disabled="busyId === plugin\.id \|\| !plugin\.sourceDir"/);
 });
 
-test('C4 声明式 manifest v3：contributes.commands 与 contributes.canvasImage 无入口脚本也可激活与回收', async () => {
+test('C4 声明式 manifest v3：contributes.commands 与 contributes.canvasImage 真实生效、异常回滚与停用回收', async () => {
   const bridge = createFakePluginsBridge([
     {
       manifest: {
@@ -352,8 +353,29 @@ test('C4 声明式 manifest v3：contributes.commands 与 contributes.canvasImag
         description: '',
         author: '',
         contributes: {
-          commands: [{id: 'wave', name: 'wave', desc: '挥手'}],
+          commands: [
+            {id: 'wave', name: 'wave', desc: '挥手', insertText: '你好，请帮我检查这段代码'},
+            {id: 'noop', name: 'noop', desc: '无动作声明不注册'},
+          ],
           canvasImage: [{id: 'bg-sky', label: '天空', source: 'assets/sky.png'}],
+        },
+      },
+      source: '',
+      assets: {'assets/sky.png': 'data:image/png;base64,AAAA'},
+    },
+    {
+      manifest: {
+        schemaVersion: 3,
+        id: 'decl.broken',
+        name: 'Broken Entry',
+        version: '1.0.0',
+        main: 'missing.js',
+        hostApiVersion: '3',
+        description: '',
+        author: '',
+        contributes: {
+          commands: [{id: 'ghost', name: 'ghost', insertText: 'should rollback'}],
+          canvasImage: [{id: 'bg-ghost', label: '幽灵', source: 'assets/sky.png'}],
         },
       },
       source: '',
@@ -364,14 +386,59 @@ test('C4 声明式 manifest v3：contributes.commands 与 contributes.canvasImag
   const env = installTestGlobals(bridge.api);
   try {
     await initInstalledPlugins();
+    const {hasBackground} = useBackgroundPreference();
+    assert.equal(hasBackground.value, false);
 
     await togglePlugin('decl.pack');
-    assert.equal(globalCommandRegistry.list().some(c => c.key === 'decl.pack/wave'), true);
+    const cmd = globalCommandRegistry.list().find(c => c.key === 'decl.pack/wave');
+    assert.ok(cmd);
+    assert.equal(globalCommandRegistry.list().some(c => c.key === 'decl.pack/noop'), false);
+
+    let inserted = '';
+    let focused = false;
+    await cmd.run({
+      setText(text: string) {
+        inserted = text;
+      },
+      focusInput() {
+        focused = true;
+      },
+    });
+    assert.equal(inserted, '你好，请帮我检查这段代码');
+    assert.equal(focused, true);
+    assert.equal(hasBackground.value, true);
     assert.equal(globalSlotRegistry.listEntries('app.background.image').some(e => e.key === 'decl.pack/bg-sky'), true);
 
     await togglePlugin('decl.pack');
     assert.equal(globalCommandRegistry.list().some(c => c.key === 'decl.pack/wave'), false);
+    assert.equal(hasBackground.value, false);
     assert.equal(globalSlotRegistry.listEntries('app.background.image').some(e => e.key === 'decl.pack/bg-sky'), false);
+
+    // 入口读取失败时，前面已注册的声明式命令与壁纸必须回滚，不得残留
+    bridge.store.delete('decl.broken');
+    bridge.store.set('decl.broken', {
+      manifest: {
+        schemaVersion: 3,
+        id: 'decl.broken',
+        name: 'Broken Entry',
+        version: '1.0.0',
+        main: 'missing.js',
+        hostApiVersion: '3',
+        description: '',
+        author: '',
+        contributes: {
+          commands: [{id: 'ghost', name: 'ghost', insertText: 'should rollback'}],
+          canvasImage: [{id: 'bg-ghost', label: '幽灵', source: 'assets/sky.png'}],
+        },
+      },
+      source: 'export function broken() {}',
+      assets: {'assets/sky.png': 'data:image/png;base64,AAAA'},
+    });
+    await reloadInstalledPlugins();
+    await togglePlugin('decl.broken');
+    assert.equal(globalCommandRegistry.list().some(c => c.key === 'decl.broken/ghost'), false);
+    assert.equal(hasBackground.value, false);
+    assert.equal(globalSlotRegistry.listEntries('app.background.image').some(e => e.key === 'decl.broken/bg-ghost'), false);
   } finally {
     env.restore();
   }

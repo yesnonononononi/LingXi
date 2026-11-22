@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {beforeEach, test} from 'node:test';
 import {defineComponent} from 'vue';
 import {
+  flushPluginPrefsNow,
   forgetPluginActivation,
   registerPlugin,
   resetPluginHost,
@@ -456,7 +457,7 @@ test('全局快捷键、回合结束与会话切换生命周期钩子可触发�
   );
 });
 
-test('C5 启停与 singleSelections 同步到 user_configs，并持久化后续变更', async () => {
+test('C5 启停与 singleSelections 同步到 user_configs，防写回环与去抖落库', async () => {
   const persisted: string[] = [];
   syncPluginPrefsFromUserConfig(
     JSON.stringify({
@@ -480,11 +481,23 @@ test('C5 启停与 singleSelections 同步到 user_configs，并持久化后续�
   assert.equal(usePluginHost().plugins.value[0]?.active, true);
 
   setSingleSlotSelection('conversation.input.shell', 'host/default');
+  await togglePlugin('test.persisted');
+  // 去抖窗口内尚未立即打后端
+  assert.equal(persisted.length, 0);
+
+  // 去抖期间即使收到旧的后端回读，也不得覆盖本地更新后的启停与 singleSelections
+  syncPluginPrefsFromUserConfig(
+    JSON.stringify({
+      active: {'test.persisted': true},
+      singleSelections: {'conversation.input.shell': 'test.persisted/glass'},
+    }),
+    json => persisted.push(json),
+  );
   assert.equal(globalSlotRegistry.readSingleSelection('conversation.input.shell'), 'host/default');
 
-  await togglePlugin('test.persisted');
-  assert.ok(persisted.length >= 2);
-  const latest = JSON.parse(persisted[persisted.length - 1]);
+  flushPluginPrefsNow();
+  assert.equal(persisted.length, 1);
+  const latest = JSON.parse(persisted[0]);
   assert.equal(latest.active['test.persisted'], false);
   assert.equal(latest.singleSelections['conversation.input.shell'], 'host/default');
 });

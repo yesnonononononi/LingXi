@@ -4,8 +4,14 @@ import type {
   SlotContribution,
   SlotDeclaration,
   SlotKind,
+  SlotMap,
   SlotName,
 } from './contract';
+
+/** 按 kind 提取 SlotMap 中的槽位名集合，用于批量声明的类型收口。 */
+export type SlotNamesOfKind<K extends SlotKind> = {
+  [P in SlotName]: SlotMap[P]['kind'] extends K ? P : never;
+}[SlotName];
 import {
   normalizeContributionKey,
   resolveSingleEntry,
@@ -85,6 +91,11 @@ export class SlotRegistry {
         this.bumpVersion();
       }
     };
+  }
+
+  /** 批量声明 `single` 槽位（编译期校验全部名字在 SlotMap 中均为 `single`）。 */
+  declareSingleSlots(names: readonly SlotNamesOfKind<'single'>[]): Disposable[] {
+    return names.map(name => this.declareSlot(name, { kind: 'single' } as SlotDeclaration<typeof name>));
   }
 
   /** 注册槽位贡献：按 `kind` 执行装载期冲突校验，返回可撤销句柄。 */

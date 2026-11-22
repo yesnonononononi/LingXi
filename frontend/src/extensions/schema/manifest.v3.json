@@ -74,7 +74,18 @@
           "type": "array"
         },
         "commands": {
-          "type": "array"
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "name"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "name": { "type": "string", "minLength": 1 },
+              "desc": { "type": "string" },
+              "insertText": { "type": "string" },
+              "prompt": { "type": "string" }
+            }
+          }
         },
         "canvasImage": {
           "type": "array",

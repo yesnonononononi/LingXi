@@ -117,9 +117,5 @@ export const SETTINGS_AND_MODEL_SLOT_NAMES = [
 
 /** 声明设置与模型管理扩展槽位。 */
 export function declareSettingsAndModelSlots(registry: SlotRegistry): Disposable[] {
-  const disposers: Disposable[] = [];
-  for (const name of SETTINGS_AND_MODEL_SLOT_NAMES) {
-    disposers.push(registry.declareSlot(name, {kind: 'single'} as never));
-  }
-  return disposers;
+  return registry.declareSingleSlots(SETTINGS_AND_MODEL_SLOT_NAMES);
 }

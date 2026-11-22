@@ -97,9 +97,5 @@ import type {SlotRegistry} from '../slots/registry';
 
 /** 声明对话主链路扩展槽位。 */
 export function declareChatDomainSlots(registry: SlotRegistry): Disposable[] {
-  const disposers: Disposable[] = [];
-  for (const name of CHAT_DOMAIN_SLOT_NAMES) {
-    disposers.push(registry.declareSlot(name, {kind: 'single'} as never));
-  }
-  return disposers;
+  return registry.declareSingleSlots(CHAT_DOMAIN_SLOT_NAMES);
 }

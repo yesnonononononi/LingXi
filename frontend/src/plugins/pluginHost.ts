@@ -104,6 +104,10 @@ function runDisposables(disposables: Disposable[]): void {
 let persistedActivePrefs: Record<string, boolean> = {};
 let persistedSingleSelections: Record<string, string> = {};
 let persistPrefsHandler: ((json: string) => void) | null = null;
+let localPrefsRevision = 0;
+let syncedPrefsRevision = 0;
+let flushPrefsTimer: ReturnType<typeof setTimeout> | null = null;
+const PREFS_FLUSH_DEBOUNCE_MS = 350;
 
 function readActivationPrefs(): Record<string, boolean> {
   if (typeof localStorage === 'undefined') return {...persistedActivePrefs};
@@ -125,13 +129,32 @@ interface PluginPrefsPayload {
   singleSelections?: Record<string, string>;
 }
 
-function flushPluginPrefsToStore(): void {
+/** 立即把待落库的插件偏好推送给持久化处理器（供测试与页面卸载前冲刷）。 */
+export function flushPluginPrefsNow(): void {
+  if (flushPrefsTimer !== null) {
+    clearTimeout(flushPrefsTimer);
+    flushPrefsTimer = null;
+  }
   if (!persistPrefsHandler) return;
+  const targetRevision = localPrefsRevision;
   const payload: PluginPrefsPayload = {
     active: readActivationPrefs(),
     singleSelections: {...persistedSingleSelections},
   };
   persistPrefsHandler(JSON.stringify(payload));
+  syncedPrefsRevision = targetRevision;
+}
+
+function flushPluginPrefsToStore(): void {
+  localPrefsRevision += 1;
+  if (!persistPrefsHandler) return;
+  if (flushPrefsTimer !== null) {
+    clearTimeout(flushPrefsTimer);
+  }
+  flushPrefsTimer = setTimeout(() => {
+    flushPrefsTimer = null;
+    flushPluginPrefsNow();
+  }, PREFS_FLUSH_DEBOUNCE_MS);
 }
 
 function writeActivationPref(id: string, active: boolean | undefined): void {
@@ -157,6 +180,10 @@ export function syncPluginPrefsFromUserConfig(
   onPersist?: (json: string) => void,
 ): void {
   persistPrefsHandler = onPersist ?? null;
+  // 本地存在未落库或滞后回写的修改时，拒绝被旧的后端回读覆盖（防写-读回环）
+  if (flushPrefsTimer !== null || localPrefsRevision > syncedPrefsRevision) {
+    return;
+  }
   let parsed: PluginPrefsPayload | null = null;
   if (typeof rawJson === 'string' && rawJson.trim().length > 0) {
     try {
@@ -184,7 +211,7 @@ export function syncPluginPrefsFromUserConfig(
     persistedSingleSelections = {...nextSingles};
     for (const [slot, key] of Object.entries(persistedSingleSelections)) {
       if (typeof key === 'string' && key.trim()) {
-        globalSlotRegistry.selectSingle(slot as never, key);
+        globalSlotRegistry.selectSingle(slot, key);
       }
     }
     return;
@@ -204,7 +231,7 @@ export function syncPluginPrefsFromUserConfig(
 
 /** 设定并持久化 single 槽位仲裁选择键。 */
 export function setSingleSlotSelection(slot: string, selectedKey: string | undefined): void {
-  globalSlotRegistry.selectSingle(slot as never, selectedKey);
+  globalSlotRegistry.selectSingle(slot, selectedKey);
   if (selectedKey) {
     persistedSingleSelections[slot] = selectedKey;
   } else {
@@ -633,6 +660,12 @@ export function resetPluginHost(): void {
   processRenderers.splice(0, processRenderers.length);
   settingsTabs.splice(0, settingsTabs.length);
   legacySlotSeq = 0;
+  if (flushPrefsTimer !== null) {
+    clearTimeout(flushPrefsTimer);
+    flushPrefsTimer = null;
+  }
+  localPrefsRevision = 0;
+  syncedPrefsRevision = 0;
   persistedActivePrefs = {};
   persistedSingleSelections = {};
   persistPrefsHandler = null;

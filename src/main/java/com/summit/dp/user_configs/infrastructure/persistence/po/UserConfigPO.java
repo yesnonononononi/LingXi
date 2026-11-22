@@ -1,6 +1,8 @@
 package com.summit.dp.user_configs.infrastructure.persistence.po;
 
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.AllArgsConstructor;
@@ -56,6 +58,7 @@ public class UserConfigPO {
     /** 普通模型请求是否流式输出（空表示未设置，读取归一为 true=流式） */
     private Boolean streamChat;
     /** 插件启停与 single 槽位仲裁偏好 JSON */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String pluginPrefsJson;
 
     private Integer status;

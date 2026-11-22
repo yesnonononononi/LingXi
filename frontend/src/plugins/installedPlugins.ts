@@ -1,5 +1,6 @@
 import * as Vue from 'vue';
 import {defineComponent, markRaw, ref} from 'vue';
+import {setPluginCanvasImage} from '../composables/useBackgroundPreference';
 import type {ElectronPluginsAPI, InstalledPluginManifest} from '../utils/platform';
 import {forgetPluginActivation, registerPlugin, unregisterPlugin, usePluginHost} from './pluginHost';
 import type {Disposable, LingXiPlugin, PluginContext} from './types';
@@ -67,58 +68,77 @@ function toLazyPlugin(api: ElectronPluginsAPI, manifest: InstalledPluginManifest
     author: manifest.author || undefined,
     async activate(ctx) {
       const cleanup: Disposable[] = [];
-      const declarativeThemes = manifest.contributes?.themes ?? [];
-      for (const themeDef of declarativeThemes) {
-        ctx.theme.register({
-          id: `${manifest.id}/${themeDef.id}`,
-          label: themeDef.label,
-          variants: themeDef.variants ?? {},
-        });
-      }
-      if (declarativeThemes.length > 0 && ctx.theme.getSnapshot().activeThemeId === null) {
-        ctx.theme.selectTheme(`${manifest.id}/${declarativeThemes[0].id}`);
-      }
+      try {
+        const declarativeThemes = manifest.contributes?.themes ?? [];
+        for (const themeDef of declarativeThemes) {
+          ctx.theme.register({
+            id: `${manifest.id}/${themeDef.id}`,
+            label: themeDef.label,
+            variants: themeDef.variants ?? {},
+          });
+        }
+        if (declarativeThemes.length > 0 && ctx.theme.getSnapshot().activeThemeId === null) {
+          ctx.theme.selectTheme(`${manifest.id}/${declarativeThemes[0].id}`);
+        }
 
-      const declarativeCommands = manifest.contributes?.commands ?? [];
-      for (const cmdDef of declarativeCommands) {
-        if (!cmdDef.id || !cmdDef.name) continue;
-        cleanup.push(
-          ctx.commands.register({
-            key: cmdDef.id,
-            name: cmdDef.name,
-            desc: cmdDef.desc ?? cmdDef.name,
-            run: () => {},
-          }),
-        );
-      }
+        const declarativeCommands = manifest.contributes?.commands ?? [];
+        for (const cmdDef of declarativeCommands) {
+          const textToInsert = cmdDef.insertText ?? cmdDef.prompt;
+          if (!cmdDef.id || !cmdDef.name || typeof textToInsert !== 'string' || textToInsert.length === 0) {
+            continue;
+          }
+          cleanup.push(
+            ctx.commands.register({
+              key: cmdDef.id,
+              name: cmdDef.name,
+              desc: cmdDef.desc ?? cmdDef.name,
+              run: cmdCtx => {
+                const target = cmdCtx as { setText?: (text: string) => void; focusInput?: () => void } | undefined;
+                target?.setText?.(textToInsert);
+                target?.focusInput?.();
+              },
+            }),
+          );
+        }
 
-      const declarativeImages = manifest.contributes?.canvasImage ?? [];
-      if (declarativeImages.length > 0) {
-        const primary = declarativeImages[0];
-        await ctx.resolveAsset(primary.source).catch(() => primary.source);
-        cleanup.push(
-          ctx.slots.contribute('app.background.image', {
-            key: primary.id,
-            component: markRaw(defineComponent({render: () => null})),
-          }),
-        );
-      }
+        const declarativeImages = manifest.contributes?.canvasImage ?? [];
+        if (declarativeImages.length > 0) {
+          const primary = declarativeImages[0];
+          const resolvedUrl =
+            primary.source.startsWith('data:') ||
+            primary.source.startsWith('http://') ||
+            primary.source.startsWith('https://')
+              ? primary.source
+              : await ctx.resolveAsset(primary.source);
+          setPluginCanvasImage(resolvedUrl);
+          cleanup.push(() => setPluginCanvasImage(null));
+          cleanup.push(
+            ctx.slots.contribute('app.background.image', {
+              key: primary.id,
+              component: markRaw(defineComponent({render: () => null})),
+            }),
+          );
+        }
 
-      if (!manifest.main) {
+        if (!manifest.main) {
+          return () => {
+            while (cleanup.length > 0) cleanup.pop()?.();
+          };
+        }
+        const result = await api.readEntry(manifest.id);
+        if (!result.ok || result.source === undefined) throw new Error(result.error ?? `读取插件 ${manifest.name} 的入口失败`);
+        const mod = await importPluginModule(result.source);
+        const activate = resolveActivateFn(mod);
+        if (typeof activate !== 'function') throw new Error(`插件 ${manifest.name} 没有导出 activate 或 apply 函数`);
+        const mainCleanup = await activate(ctx);
         return () => {
+          if (typeof mainCleanup === 'function') mainCleanup();
           while (cleanup.length > 0) cleanup.pop()?.();
         };
-      }
-      const result = await api.readEntry(manifest.id);
-      if (!result.ok || result.source === undefined) throw new Error(result.error ?? `读取插件 ${manifest.name} 的入口失败`);
-      const mod = await importPluginModule(result.source);
-      const activate = resolveActivateFn(mod);
-      if (typeof activate !== 'function') throw new Error(`插件 ${manifest.name} 没有导出 activate 或 apply 函数`);
-      const mainCleanup = await activate(ctx);
-      return () => {
-        if (typeof mainCleanup === 'function') mainCleanup();
+      } catch (err) {
         while (cleanup.length > 0) cleanup.pop()?.();
-      };
+        throw err;
+      }
     },
   };
 }
