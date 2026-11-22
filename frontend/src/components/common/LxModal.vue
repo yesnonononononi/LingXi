@@ -94,14 +94,16 @@ onBeforeUnmount(() => {
         :class="overlayClass"
         @click.self="close('backdrop')"
       >
-        <div
-          role="dialog"
-          aria-modal="true"
-          :aria-label="ariaLabel || undefined"
-          :class="panelClass"
-        >
-          <slot />
-        </div>
+        <slot name="panel">
+          <div
+            role="dialog"
+            aria-modal="true"
+            :aria-label="ariaLabel || undefined"
+            :class="panelClass"
+          >
+            <slot />
+          </div>
+        </slot>
       </div>
     </Transition>
   </Teleport>

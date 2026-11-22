@@ -7,6 +7,11 @@ import type {SlotRegistry} from '../slots/registry';
  */
 declare module '../slots/contract' {
   interface SlotMap {
+    /** 设置弹窗外层面板容器（承载背景材质与圆角边框）。 */
+    'settings.modal.shell': {
+      readonly kind: 'single';
+      readonly owner: {readonly isDark: boolean; readonly activeTab: string; readonly panelClass: string};
+    };
     /** 设置弹窗顶栏。 */
     'settings.modal.header': {
       readonly kind: 'single';
@@ -96,6 +101,7 @@ declare module '../slots/contract' {
 }
 
 export const SETTINGS_AND_MODEL_SLOT_NAMES = [
+  'settings.modal.shell',
   'settings.modal.header',
   'settings.modal.nav',
   'settings.tab.profile',

@@ -320,6 +320,20 @@ function buildOwnComponentCss(config, ornamentUrl = '') {
   border: 1px solid var(--lx-border-default);
   box-shadow: var(--lx-material-shell-elevation);
 }
+html.dark .lx-lg-settings-shell {
+  background: color-mix(in srgb, ${theme.dark.canvas} 58%, rgba(16, 26, 48, 0.56));
+  backdrop-filter: blur(${blur}) saturate(175%);
+  -webkit-backdrop-filter: blur(${blur}) saturate(175%);
+  border-color: rgba(226, 232, 240, 0.18);
+  box-shadow: 0 24px 64px -18px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+html:not(.dark) .lx-lg-settings-shell {
+  background: color-mix(in srgb, ${theme.light.canvas} 68%, rgba(255, 255, 255, 0.62));
+  backdrop-filter: blur(${blur}) saturate(175%);
+  -webkit-backdrop-filter: blur(${blur}) saturate(175%);
+  border-color: rgba(255, 255, 255, 0.62);
+  box-shadow: 0 24px 64px -18px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}
 ${ornamentRule}
 .lx-lg-aurora {
   position: absolute;
@@ -648,6 +662,27 @@ export async function apply(ctx) {
     },
   });
 
+  const LiquidSettingsModalShell = defineComponent({
+    name: 'LiquidSettingsModalShell',
+    props: {
+      isDark: { type: Boolean, default: true },
+      activeTab: { type: String, default: '' },
+      panelClass: { type: String, default: '' },
+    },
+    setup(props, { slots }) {
+      return () =>
+        h(
+          'div',
+          {
+            role: 'dialog',
+            'aria-modal': 'true',
+            class: [props.panelClass, 'lx-lg-settings-shell'],
+          },
+          slots.default?.(),
+        );
+    },
+  });
+
   const LiquidInputOrnament = defineComponent({
     name: 'LiquidInputOrnament',
     setup(_, { slots }) {
@@ -672,6 +707,7 @@ export async function apply(ctx) {
   let disposeBgSlot = null;
   let disposeInputSlot = null;
   let disposeShellSlot = null;
+  let disposeSettingsShellSlot = null;
   let disposeOrnamentSlot = null;
 
   const syncContributions = (next) => {
@@ -720,6 +756,13 @@ export async function apply(ctx) {
       disposeOrnamentSlot();
       disposeOrnamentSlot = null;
     }
+
+    if (!disposeSettingsShellSlot) {
+      disposeSettingsShellSlot = ctx.slots.contribute('settings.modal.shell', {
+        key: 'settings-glass-shell',
+        component: LiquidSettingsModalShell,
+      });
+    }
   };
 
   const updateConfig = (patch) => {
@@ -746,6 +789,7 @@ export async function apply(ctx) {
     stopWatch();
     disposeTab();
     disposeOrnamentSlot?.();
+    disposeSettingsShellSlot?.();
     disposeShellSlot?.();
     disposeInputSlot?.();
     disposeBgSlot?.();

@@ -203,6 +203,7 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
   assert.doesNotMatch(ownCss, /\[data-slot=/);
   assert.match(ownCss, /\.lx-lg-ornament-bubble\s*\{[^}]*background-image:\s*url\("data:image\/svg\+xml;base64,[^"]+"\)/);
   assert.ok(globalSlotRegistry.listEntries('conversation.input.shell').some(e => e.key === 'liquid-glass-theme/glass-shell'));
+  assert.ok(globalSlotRegistry.listEntries('settings.modal.shell').some(e => e.key === 'liquid-glass-theme/settings-glass-shell'));
   assert.ok(globalSlotRegistry.listEntries('conversation.input.ornament').some(e => e.key === 'liquid-glass-theme/bubble-ornament'));
 
   // 槽位组件真实挂载且可渲染 VNode

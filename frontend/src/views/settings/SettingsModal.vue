@@ -128,6 +128,14 @@ const panelClass = computed(() =>
     :close-on-esc="false"
     @close="emit('close')"
   >
+    <template #panel>
+      <SlotOutlet name="settings.modal.shell" kind="single" :owner="{ isDark, activeTab, panelClass }">
+        <div
+          role="dialog"
+          aria-modal="true"
+          :aria-label="t('settings.title')"
+          :class="panelClass"
+        >
     <!-- Header -->
     <SlotOutlet name="settings.modal.header" kind="single" :owner="{ activeTab, isDark }">
       <div :class="['flex items-center justify-between pb-4 border-b shrink-0', 'border-lx-border-faint']">
@@ -438,6 +446,9 @@ const panelClass = computed(() =>
         </Transition>
       </div>
     </div>
+        </div>
+      </SlotOutlet>
+    </template>
   </LxModal>
 </template>
 
