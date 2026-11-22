@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {buildPageScript, runPageScript} = require('./mcp/page-scripts.cjs');
+const {resolveOpenTarget: resolveOpenTargetWith} = require('./browser-open-target.cjs');
 const {MAX_LOG_ENTRIES, normalizeConsoleLevel, appendRingBuffer, normalizeHeaders, resolveContentType, MAX_STORED_RESPONSE_BODY_CHARS} = require('./mcp/logs.cjs');
 const {listTools} = require('./mcp/registry.cjs');
 const CHANNELS = Object.freeze({
@@ -770,6 +771,12 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
     return tab;
   };
 
+  /**
+   * 打开一个网页时该落在哪个标签：复用判定在 {@link ../../browser-open-target.cjs}，
+   * 与 MCP 的 {@code browser_navigate} 共用同一份规则；本文件只负责把 Electron 的 createTab 注进去。
+   */
+  const resolveOpenTarget = (state, url) => resolveOpenTargetWith(state, url, tabState => createTab(tabState));
+
   const command = (state, request) => {
     switch (request.action) {
       case 'sync': if (!state.tabs.size) createTab(state); break;
@@ -789,7 +796,9 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
       }
       case 'navigate': {
         const url = normalizeTargetUrl(request.url);
-        const tab = request.tabId ? requireTab(state, request.tabId) : state.tabs.get(state.activeTabId) ?? createTab(state);
+        // 带 tabId ＝「就在这个标签里跳」（地址栏回车、预览面板指名的标签）；
+        // 不带 ＝「打开一个网页」（书签），交给 resolveOpenTarget 决定复用还是新开。
+        const tab = request.tabId ? requireTab(state, request.tabId) : resolveOpenTarget(state, url);
         load(state, tab, url); break;
       }
       case 'back': case 'forward': case 'reload': case 'stop': {
@@ -974,6 +983,8 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
     resolveTab: (state, tabId) => resolveAutomationTab(state, tabId),
     requireTab,
     createTab: state => createTab(state),
+    /** 打开网页的落点判定（空白 → 同址 → 新开）：与 command.navigate 共用同一份规则。 */
+    resolveOpenTarget: (state, url) => resolveOpenTarget(state, url),
     publish,
     listTabs: async () => snapshot(await ensureAutomationState()),
     activateTab: (state, tab) => {

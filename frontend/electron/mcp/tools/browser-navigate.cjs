@@ -21,7 +21,7 @@ module.exports = {
       action: {type: 'string', enum: ACTIONS, description: 'Navigation action. Defaults to goto.'},
       url: {type: 'string', description: 'Target http/https URL (required when action is goto).'},
       tabId: {type: 'string', description: 'Optional tab ID. Defaults to the active tab.'},
-      newTab: {type: 'boolean', description: 'Whether to open in a new tab (only for goto). Defaults to false.'},
+      newTab: {type: 'boolean', description: 'Force opening a brand-new tab. By default the current blank tab or an already-open tab with the same URL is reused, so repeated navigation never stacks duplicate pages. Defaults to false.'},
       waitUntilLoad: {type: 'boolean', description: 'Wait for page load completion. Defaults to true.'},
       waitTimeoutMs: {type: 'integer', minimum: 1, maximum: MAX_WAIT_MS, description: 'Load wait timeout in milliseconds (max 30000).'},
     },
@@ -60,7 +60,11 @@ module.exports = {
       throw toolError(TOOL_ERROR.INVALID_ARGUMENT, `页面地址必须使用 http/https 协议: ${url}`);
     }
     const state = await host.acquireState();
-    const tab = normalizeBoolean(args.newTab, false) ? host.createTab(state) : host.resolveTab(state, tabId);
+    // 默认走 host 的落点判定：当前页就是目标 → 空白标签 → 同地址标签 → 新开。
+    // 这样「多个 navigate」不会把同一页面叠成一排标签；newTab=true 才是强制新开。
+    const tab = tabId
+      ? host.resolveTab(state, tabId)
+      : (normalizeBoolean(args.newTab, false) ? host.createTab(state) : host.resolveOpenTarget(state, url));
     if (!tab.url) tab.openedByAgent = true;
 
     return host.withAgentControl(tab, async () => {

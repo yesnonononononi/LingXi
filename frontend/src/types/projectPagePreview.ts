@@ -80,7 +80,11 @@ export interface ProjectPagePreviewApi {
   readonly addressError: Ref<string>;
   readonly statusText: ComputedRef<string>;
   readonly diagnoseText: ComputedRef<string>;
-  openAddress: (address?: string) => void;
+    /**
+   * 打开地址。`options.reuseTab=false` 表示「打开一个网页」（书签）：不就地覆盖当前标签，
+   * 由主进程判定复用空白/同址标签还是新开；缺省为就地导航（地址栏回车）。
+   */
+  openAddress: (address?: string, options?: {reuseTab?: boolean}) => void;
   updateAddress: (value: string) => void;
   createTab: () => void;
   activateTab: (id: string) => void;

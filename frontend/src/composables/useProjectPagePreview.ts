@@ -150,13 +150,25 @@ export function useProjectPagePreview(): ProjectPagePreviewApi {
     execute({action: 'sync'});
   }, {flush: 'sync'});
 
-  const openAddress = (address?: string): void => {
+  /**
+   * 打开一个地址。
+   *
+   * @param address 目标地址
+   * @param options.reuseTab 是否就地导航当前标签（地址栏回车、预览面板指名的标签）；
+   *        传 false 表示「打开一个网页」（书签），由主进程判定复用空白/同址标签还是新开
+   */
+  const openAddress = (address?: string, options?: {reuseTab?: boolean}): void => {
     open.value = true;
     if (address === undefined) return;
     const result = validateProjectPageUrl(address);
     if (!result.ok) { addressError.value = t(REJECT_KEYS[result.reason]); return; }
     updateAddress(result.url);
-    execute({action: 'navigate', tabId: activeTabId.value || undefined, url: result.url});
+    const reuseTab = options?.reuseTab !== false;
+    execute({
+      action: 'navigate',
+      tabId: reuseTab ? (activeTabId.value || undefined) : undefined,
+      url: result.url,
+    });
   };
   const updateAddress = (value: string): void => {
     if (activeTabId.value) drafts[activeTabId.value] = value;

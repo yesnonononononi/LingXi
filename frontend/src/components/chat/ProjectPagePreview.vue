@@ -203,7 +203,8 @@ const toggleCurrentBookmark = (): void => {
 
 const openBookmarkedUrl = (url: string): void => {
   bookmarksOpen.value = false;
-  openAddress(url);
+  // 书签是「打开一个网页」：不就地覆盖当前标签，交给主进程判定空白/同址复用还是新开。
+  openAddress(url, {reuseTab: false});
 };
 
 const handleOutsidePointerDown = (event: PointerEvent): void => {
