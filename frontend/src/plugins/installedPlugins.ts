@@ -78,12 +78,29 @@ function toLazyPlugin(api: ElectronPluginsAPI, manifest: InstalledPluginManifest
 
 function registerInstalled(api: ElectronPluginsAPI, manifest: InstalledPluginManifest): Promise<void> {
   return registerPlugin(toLazyPlugin(api, manifest), {
+    sourceDir: manifest.sourceDir || undefined,
     async resolveAsset(relativePath) {
       const result = await api.readAsset({ id: manifest.id, path: relativePath });
       if (!result.ok || !result.dataUrl) throw new Error(result.error ?? `读取插件资源失败：${relativePath}`);
       return result.dataUrl;
     },
   });
+}
+
+/**
+ * 用安装时记录的源目录重刷快照，然后重注册插件。
+ *
+ * <p><b>为什么「重注册」就等于热重载：</b>`registerPlugin` 遇到同 id 会先 `unregisterPlugin`
+ * （停用 + 跑完所有 disposables + 删 entry），再按启停记录重新 activate。所以旧的 `<style>`、
+ * 槽位、设置页 Tab 都会被真实回收，不会叠一层；原来处于「已应用」的插件会自动用新入口重跑。</p>
+ */
+export async function refreshPluginSnapshot(id: string): Promise<InstalledPluginManifest> {
+  const api = resolvePluginsApi();
+  if (!api) throw new Error('刷新插件快照仅在桌面端可用');
+  const result = await api.refresh(id);
+  if (!result.ok || !result.manifest) throw new Error(result.error ?? '刷新插件快照失败');
+  await registerInstalled(api, result.manifest);
+  return result.manifest;
 }
 
 /** 启动时加载已安装插件（幂等）；Web 端没有插件目录，直接跳过。 */

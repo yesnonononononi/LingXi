@@ -71,6 +71,9 @@ function setupEnv(pluginsRoot: string) {
     async installFromDir() {
       return { ok: false, canceled: true };
     },
+    async refresh() {
+      return { ok: false, error: '测试环境不刷新快照' };
+    },
     async uninstall() {
       return { ok: true };
     },

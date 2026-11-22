@@ -2,7 +2,7 @@
 import {computed, ref} from 'vue';
 import {useConfirm} from '../../../composables/useConfirm';
 import {togglePlugin, usePluginHost} from '../../../plugins/pluginHost';
-import {installPluginFromDir, openPluginsDir, reloadInstalledPlugins, uninstallPlugin, useInstalledPlugins} from '../../../plugins/installedPlugins';
+import {installPluginFromDir, openPluginsDir, refreshPluginSnapshot, reloadInstalledPlugins, uninstallPlugin, useInstalledPlugins} from '../../../plugins/installedPlugins';
 import type {RegisteredPluginInfo, RegisteredSettingsTab} from '../../../plugins/types';
 
 /** 插件管理入口：只认插件本身，不关心插件内部改了哪些界面。 */
@@ -42,6 +42,12 @@ async function handleInstall(): Promise<void> {
   installing.value = false;
 }
 
+async function handleRefresh(plugin: RegisteredPluginInfo): Promise<void> {
+  busyId.value = plugin.id;
+  await runAction(() => refreshPluginSnapshot(plugin.id));
+  busyId.value = null;
+}
+
 async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
   const confirmed = await confirm({
     title: '卸载插件',
@@ -67,10 +73,13 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
         <p class="mt-1 text-xs text-lx-secondary">
           插件可以改变任意界面、增加设置页 Tab 或扩展交互能力。应用后立即生效，停用即完整撤销。
         </p>
+        <p class="mt-1 text-xs text-lx-tertiary">
+          「重新扫描清单」只重读已安装插件的 manifest；源码改完要用卡片上的「刷新快照」重新拷贝一次。
+        </p>
       </div>
       <div v-if="supported" class="flex shrink-0 gap-2">
         <button type="button" class="plugins-btn" @click="runAction(openPluginsDir)">打开插件目录</button>
-        <button type="button" class="plugins-btn" :disabled="loading" @click="runAction(reloadInstalledPlugins)">重新扫描</button>
+        <button type="button" class="plugins-btn" :disabled="loading" @click="runAction(reloadInstalledPlugins)">重新扫描清单</button>
         <button type="button" class="plugins-btn plugins-btn--primary" :disabled="installing" @click="handleInstall">
           {{ installing ? '安装中…' : '从目录安装' }}
         </button>
@@ -105,6 +114,18 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
               @click="emit('openTab', tab.key)"
             >
               {{ tab.title }}
+            </button>
+            <button
+              type="button"
+              class="plugins-btn"
+              data-testid="plugin-refresh"
+              :disabled="busyId === plugin.id || !plugin.sourceDir"
+              :title="plugin.sourceDir
+                ? `重新从 ${plugin.sourceDir} 拷贝快照并重新应用`
+                : '该插件没有记录安装来源（内置插件或旧版安装），无法刷新快照'"
+              @click="handleRefresh(plugin)"
+            >
+              {{ busyId === plugin.id ? '刷新中…' : '刷新快照' }}
             </button>
             <button type="button" class="plugins-btn" :disabled="busyId === plugin.id" @click="handleUninstall(plugin)">卸载</button>
             <button

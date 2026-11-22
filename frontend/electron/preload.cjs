@@ -36,6 +36,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     readEntry: (pluginId) => ipcRenderer.invoke('plugins:read-entry', pluginId),
     readAsset: (request) => ipcRenderer.invoke('plugins:read-asset', request),
     installFromDir: () => ipcRenderer.invoke('plugins:install-from-dir'),
+    /** 按安装时记录的源目录重刷快照（开发态改完插件不用重复走两次选目录）。 */
+    refresh: (pluginId) => ipcRenderer.invoke('plugins:refresh', pluginId),
     uninstall: (pluginId) => ipcRenderer.invoke('plugins:uninstall', pluginId),
     openDir: () => ipcRenderer.invoke('plugins:open-dir'),
   },

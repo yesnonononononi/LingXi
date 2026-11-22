@@ -15,6 +15,7 @@ const {
   readEntrySource,
   readAssetDataUrl,
   installFromDir,
+  refreshFromSource,
   registerPluginsManager,
 } = require('../electron/plugins-manager.cjs');
 
@@ -106,6 +107,50 @@ test('installFromDir / listInstalledPlugins / readEntrySource / readAssetDataUrl
   assert.throws(() => installFromDir(pluginsRoot, missingEntryDir), /入口文件不存在/);
 });
 
+test('refreshFromSource：按来源记录重刷快照，源目录丢失/id 串包/无来源一律拒绝', (t) => {
+  const tmp = withTempDir(t, 'lx-plugins-refresh-');
+  const sourceRoot = path.join(tmp, 'src');
+  const pluginsRoot = path.join(tmp, 'installed');
+  const sampleDir = createSamplePluginDir(sourceRoot, 'aurora.theme');
+
+  installFromDir(pluginsRoot, sampleDir);
+
+  // 来源记录落在快照目录内（卸载删目录即一并清掉），并随 list 一起回到界面
+  const installedDir = path.join(pluginsRoot, 'aurora.theme');
+  const metaRaw = JSON.parse(fs.readFileSync(path.join(installedDir, '.source.json'), 'utf8'));
+  assert.equal(path.resolve(metaRaw.sourceDir), path.resolve(sampleDir));
+  assert.deepEqual(listInstalledPlugins(pluginsRoot).map(p => p.sourceDir), [path.resolve(sampleDir)]);
+
+  // 改源目录 → 刷新后快照拿到新内容与新版本
+  fs.writeFileSync(path.join(sampleDir, 'index.js'), 'export function apply(ctx) { /* v2 */ }');
+  fs.writeFileSync(path.join(sampleDir, 'manifest.json'), JSON.stringify({ id: 'aurora.theme', name: '玻璃拟态主题', version: '2.0.0', main: 'index.js' }));
+  const refreshed = refreshFromSource(pluginsRoot, 'aurora.theme');
+  assert.equal(refreshed.version, '2.0.0');
+  assert.match(readEntrySource(pluginsRoot, 'aurora.theme').source, /v2/);
+  assert.equal(readEntrySource(pluginsRoot, 'aurora.theme').manifest.version, '2.0.0');
+
+  // 刷新后来源记录仍然在（整目录替换会把旧的 meta 一起换掉，必须在落盘后重写）
+  assert.equal(fs.existsSync(path.join(installedDir, '.source.json')), true);
+
+  // 源目录被删：报明确路径，且旧快照仍然可用（不能刷新失败就把插件搞没）
+  fs.rmSync(sampleDir, { recursive: true, force: true });
+  assert.throws(() => refreshFromSource(pluginsRoot, 'aurora.theme'), /源目录已不存在/);
+  assert.equal(readEntrySource(pluginsRoot, 'aurora.theme').manifest.version, '2.0.0');
+
+  // 源目录被改指到另一个插件：拒绝，避免把别的插件塞进这个身份
+  const otherDir = createSamplePluginDir(sourceRoot, 'other.plugin');
+  fs.writeFileSync(path.join(installedDir, '.source.json'), JSON.stringify({ sourceDir: otherDir }));
+  assert.throws(() => refreshFromSource(pluginsRoot, 'aurora.theme'), /不一致/);
+
+  // 没有来源记录（内置/旧版安装）：明确拒绝，不静默降级成「重新扫描清单」
+  fs.rmSync(path.join(installedDir, '.source.json'), { force: true });
+  assert.throws(() => refreshFromSource(pluginsRoot, 'aurora.theme'), /没有记录安装来源/);
+
+  // 未安装的 id 与非法 id
+  assert.throws(() => refreshFromSource(pluginsRoot, 'nope.plugin'), /未安装/);
+  assert.throws(() => refreshFromSource(pluginsRoot, '../evil'), /ID 非法/);
+});
+
 function createStubIpc(trusted, userDataDir, pickedDir) {
   const handlers = new Map();
   const removed = [];
@@ -136,6 +181,7 @@ test('IPC 注册、未授权来源全拒与 close 注销', async (t) => {
     'plugins:read-entry',
     'plugins:read-asset',
     'plugins:install-from-dir',
+    'plugins:refresh',
     'plugins:uninstall',
     'plugins:open-dir',
   ];

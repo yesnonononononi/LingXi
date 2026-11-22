@@ -39,6 +39,7 @@ interface SlotRegistration {
 interface PluginEntry {
   readonly plugin: LingXiPlugin;
   readonly resolveAsset?: (relativePath: string) => Promise<string>;
+  readonly sourceDir?: string;
   active: boolean;
   activating?: Promise<boolean>;
   error?: string;
@@ -283,6 +284,7 @@ export async function registerPlugin(plugin: LingXiPlugin, options: RegisterPlug
   const entry: PluginEntry = shallowReactive({
     plugin,
     resolveAsset: options.resolveAsset,
+    sourceDir: options.sourceDir,
     active: false,
     disposables: [],
     commandCount: 0,
@@ -458,6 +460,7 @@ const pluginList = computed<RegisteredPluginInfo[]>(() =>
     author: entry.plugin.author,
     active: entry.active,
     error: entry.error,
+    sourceDir: entry.sourceDir,
     commandCount: entry.commandCount,
     rendererCount: entry.rendererCount,
     styleCount: entry.styleCount,

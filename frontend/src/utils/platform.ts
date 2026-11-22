@@ -186,6 +186,13 @@ export interface InstalledPluginManifest {
   readonly hostApiVersion: string;
   readonly description: string;
   readonly author: string;
+  /**
+   * 安装时记录的源目录（空串 = 没有来源，刷新快照无从谈起）。
+   *
+   * <p>它是**安装元数据**不是插件身份：只用来给「刷新快照」按钮判可点性与显示出处，
+   * 加载链路一个字节都不读它。</p>
+   */
+  readonly sourceDir?: string;
 }
 
 export interface ElectronPluginsAPI {
@@ -193,6 +200,7 @@ export interface ElectronPluginsAPI {
   readEntry: (pluginId: string) => Promise<{ ok: boolean; manifest?: InstalledPluginManifest; source?: string; error?: string }>;
   readAsset: (request: { id: string; path: string }) => Promise<{ ok: boolean; dataUrl?: string; error?: string }>;
   installFromDir: () => Promise<{ ok: boolean; canceled?: boolean; manifest?: InstalledPluginManifest; error?: string }>;
+  refresh: (pluginId: string) => Promise<{ ok: boolean; manifest?: InstalledPluginManifest; error?: string }>;
   uninstall: (pluginId: string) => Promise<{ ok: boolean; error?: string }>;
   openDir: () => Promise<{ ok: boolean; error?: string }>;
 }

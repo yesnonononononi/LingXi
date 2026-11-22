@@ -5,6 +5,7 @@ import {afterEach, beforeEach, test} from 'node:test';
 import {
   initInstalledPlugins,
   installPluginFromDir,
+  refreshPluginSnapshot,
   reloadInstalledPlugins,
   resetInstalledPluginsForTest,
   uninstallPlugin,
@@ -22,7 +23,10 @@ function createFakePluginsBridge(initial: FakePluginRecord[]) {
   const store = new Map(initial.map(item => [item.manifest.id, item]));
   const readEntryCalls: string[] = [];
   const uninstalledCalls: string[] = [];
+  const refreshCalls: string[] = [];
   let pendingInstall: FakePluginRecord | null = null;
+  let pendingRefresh: FakePluginRecord | null = null;
+  let refreshFails = false;
 
   const api: ElectronPluginsAPI = {
     async list() {
@@ -45,6 +49,13 @@ function createFakePluginsBridge(initial: FakePluginRecord[]) {
       store.set(pendingInstall.manifest.id, pendingInstall);
       return { ok: true, manifest: pendingInstall.manifest };
     },
+    async refresh(pluginId) {
+      refreshCalls.push(pluginId);
+      if (refreshFails) return { ok: false, error: '源目录已不存在：D:\\gone' };
+      if (!pendingRefresh || !store.has(pluginId)) return { ok: false, error: `插件未安装：${pluginId}` };
+      store.set(pluginId, pendingRefresh);
+      return { ok: true, manifest: pendingRefresh.manifest };
+    },
     async uninstall(pluginId) {
       uninstalledCalls.push(pluginId);
       store.delete(pluginId);
@@ -59,8 +70,15 @@ function createFakePluginsBridge(initial: FakePluginRecord[]) {
     store,
     readEntryCalls,
     uninstalledCalls,
+    refreshCalls,
     setPendingInstall(record: FakePluginRecord | null) {
       pendingInstall = record;
+    },
+    setPendingRefresh(record: FakePluginRecord | null) {
+      pendingRefresh = record;
+    },
+    failRefresh(value: boolean) {
+      refreshFails = value;
     },
     api,
   };
@@ -73,7 +91,7 @@ function installTestGlobals(api: ElectronPluginsAPI) {
   const prevDocument = globals.document;
   const prevDisposeCounter = globals.__lxTestDisposedCount;
   const storageMap = new Map<string, string>();
-  const styleNodes: Array<{ attrs: Record<string, string>; remove: () => void }> = [];
+  const styleNodes: Array<{ attrs: Record<string, string>; textContent: string; remove: () => void }> = [];
 
   globals.window = { electronAPI: { plugins: api } };
   globals.localStorage = {
@@ -193,6 +211,68 @@ test('安装插件在应用前不执行代码，应用后注入样式/槽位/设
   assert.equal((globalThis as Record<string, unknown>).__lxTestDisposedCount, 1);
 });
 
+test('刷新快照：重注册回收旧实例副作用，启用态插件自动用新入口重激活', async () => {
+  const baseManifest: InstalledPluginManifest = {
+    id: 'glass.beauty',
+    name: '玻璃界面美化',
+    version: '2.0.0',
+    main: 'index.js',
+    hostApiVersion: '2',
+    description: '',
+    author: '',
+    sourceDir: 'D:/repo/plugins/glass-beauty',
+  };
+  const bridge = createFakePluginsBridge([
+    {
+      manifest: baseManifest,
+      assets: {},
+      source: `
+        export function apply(ctx) {
+          ctx.registerStyle('theme', '.v1 { color: red; }');
+          return () => { globalThis.__lxTestDisposedCount += 1; };
+        }
+      `,
+    },
+  ]);
+  const env = installTestGlobals(bridge.api);
+  restoreGlobals = env.restore;
+
+  await initInstalledPlugins();
+  const host = usePluginHost();
+  // 安装来源要透到管理页，否则「刷新快照」按钮无从判断可点性
+  assert.equal(host.plugins.value[0]?.sourceDir, 'D:/repo/plugins/glass-beauty');
+
+  await togglePlugin('glass.beauty');
+  assert.equal(env.styleNodes.length, 1);
+  assert.match(env.styleNodes[0]?.textContent ?? '', /\.v1/);
+
+  // 源码改了：重刷快照后整插件重注册，旧样式被真实回收、新版只有一份
+  bridge.setPendingRefresh({
+    manifest: { ...baseManifest, version: '2.1.0' },
+    assets: {},
+    source: `
+      export function apply(ctx) {
+        ctx.registerStyle('theme', '.v2 { color: blue; }');
+        return () => { globalThis.__lxTestDisposedCount += 1; };
+      }
+    `,
+  });
+  const refreshed = await refreshPluginSnapshot('glass.beauty');
+  assert.deepEqual(bridge.refreshCalls, ['glass.beauty']);
+  assert.equal(refreshed.version, '2.1.0');
+  assert.equal(env.styleNodes.length, 1, '旧实例的样式必须被回收，不能叠成两份');
+  assert.match(env.styleNodes[0]?.textContent ?? '', /\.v2/);
+  assert.equal((globalThis as Record<string, unknown>).__lxTestDisposedCount, 1);
+  assert.equal(host.plugins.value[0]?.active, true, '启用态插件刷新后必须自动用新入口重激活');
+  assert.equal(host.plugins.value[0]?.version, '2.1.0');
+
+  // 刷新失败（源目录没了）：抛可读错误，已装插件与其启用态不受影响
+  bridge.failRefresh(true);
+  await assert.rejects(() => refreshPluginSnapshot('glass.beauty'), /源目录已不存在/);
+  assert.equal(host.plugins.value[0]?.active, true);
+  assert.equal(env.styleNodes.length, 1);
+});
+
 test('支持默认函数导出、目录安装、磁盘删除后重扫移除与卸载清理', async () => {
   const bridge = createFakePluginsBridge([]);
   const env = installTestGlobals(bridge.api);
@@ -250,4 +330,10 @@ test('SettingsModal 已接入插件动态设置 Tab 与停用回落，PluginsTab
   assert.match(modal, /<component\s+v-else-if="activePluginTab"\s+:is="activePluginTab\.component"/);
   assert.match(modal, /activeTab\.value = 'plugins'/);
   assert.match(modal, /<PluginsTab v-else-if="activeTab === 'plugins'" @open-tab="activeTab = \$event" \/>/);
+
+  // 「刷新快照」必须走重刷链路，不能被改回只重读 manifest 的「重新扫描清单」
+  const pluginsTab = readFileSync(resolve(process.cwd(), 'src/views/settings/tabs/PluginsTab.vue'), 'utf8');
+  assert.match(pluginsTab, /@click="handleRefresh\(plugin\)"/);
+  assert.match(pluginsTab, /refreshPluginSnapshot\(plugin\.id\)/);
+  assert.match(pluginsTab, /:disabled="busyId === plugin\.id \|\| !plugin\.sourceDir"/);
 });

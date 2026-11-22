@@ -14,6 +14,8 @@ const PLUGIN_ID_PATTERN = /^[a-z0-9](?:[a-z0-9.-]{0,61}[a-z0-9])?$/;
 const SUPPORTED_HOST_API_VERSION = '2';
 const MAX_ENTRY_BYTES = 5 * 1024 * 1024;
 const MAX_ASSET_BYTES = 10 * 1024 * 1024;
+/** 安装来源记录：跟快照放同一个目录，卸载删目录即一并清掉，不会留孤儿记录。 */
+const SOURCE_META_FILE = '.source.json';
 
 const MIME_BY_EXT = {
   '.css': 'text/css',
@@ -85,14 +87,39 @@ function readManifestFromDir(dir) {
   return manifest;
 }
 
+/** 读插件目录内的安装来源记录；缺失或损坏一律当作「没有来源」。 */
+function readSourceMetaIn(dir) {
+  const metaPath = path.join(dir, SOURCE_META_FILE);
+  if (!fs.existsSync(metaPath)) return null;
+  try {
+    const raw = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+    const sourceDir = typeof raw?.sourceDir === 'string' ? raw.sourceDir.trim() : '';
+    if (!sourceDir) return null;
+    return { sourceDir: path.resolve(sourceDir), installedAt: typeof raw?.installedAt === 'string' ? raw.installedAt : '' };
+  } catch {
+    return null;
+  }
+}
+
+/** 写来源记录：必须在快照整体落盘之后写，否则会被下一次整目录替换覆盖掉。 */
+function writeSourceMeta(dir, sourceDir) {
+  fs.writeFileSync(
+    path.join(dir, SOURCE_META_FILE),
+    `${JSON.stringify({ sourceDir: path.resolve(sourceDir), installedAt: new Date().toISOString() }, null, 2)}\n`,
+  );
+}
+
 function listInstalledPlugins(pluginsRoot) {
   if (!fs.existsSync(pluginsRoot)) return [];
   const result = [];
   for (const dirent of fs.readdirSync(pluginsRoot, { withFileTypes: true })) {
     if (!dirent.isDirectory() || dirent.name.startsWith('.')) continue;
     try {
-      const manifest = readManifestFromDir(path.join(pluginsRoot, dirent.name));
-      if (manifest.id === dirent.name) result.push(manifest);
+      const dir = path.join(pluginsRoot, dirent.name);
+      const manifest = readManifestFromDir(dir);
+      if (manifest.id !== dirent.name) continue;
+      // 来源路径只给界面判断「能不能刷新快照」并显示出处，不参与插件加载。
+      result.push({ ...manifest, sourceDir: readSourceMetaIn(dir)?.sourceDir ?? '' });
     } catch {
       // 单个坏插件不影响其余插件列出
     }
@@ -154,11 +181,34 @@ function installFromDir(pluginsRoot, sourceDir) {
     });
     fs.rmSync(targetDir, { recursive: true, force: true });
     fs.renameSync(tempDir, targetDir);
+    writeSourceMeta(targetDir, source);
     return manifest;
   } catch (err) {
     fs.rmSync(tempDir, { recursive: true, force: true });
     throw err;
   }
+}
+
+/**
+ * 用安装时记录的源目录重刷快照（开发态改完插件不必手点两次「从目录安装」）。
+ *
+ * <p>三条硬校验，防的不是手滑而是串包：没有来源记录 → 直接拒绝，不静默退化成「重新扫描清单」；
+ * 源目录不存在 → 明确报路径，旧快照保持可用；源清单 id 与安装目录 id 不一致 → 拒绝，
+ * 否则等于把另一个插件的代码塞进这个身份里跑。</p>
+ */
+function refreshFromSource(pluginsRoot, rawId) {
+  const id = sanitizePluginId(rawId);
+  if (!id) throw new Error('插件 ID 非法');
+  const installedDir = resolveInstalledDir(pluginsRoot, id);
+  const meta = readSourceMetaIn(installedDir);
+  if (!meta) throw new Error(`插件 ${id} 没有记录安装来源，无法刷新快照（请重新「从目录安装」一次）`);
+  if (!fs.existsSync(meta.sourceDir)) throw new Error(`源目录已不存在：${meta.sourceDir}（请重新「从目录安装」）`);
+  if (path.resolve(meta.sourceDir) === installedDir) throw new Error('来源目录就是安装目录，无需刷新快照');
+  const sourceManifest = readManifestFromDir(meta.sourceDir);
+  if (sourceManifest.id !== id) {
+    throw new Error(`源目录里的插件 ID 是 ${sourceManifest.id}，与已安装的 ${id} 不一致，请卸载后重新安装`);
+  }
+  return installFromDir(pluginsRoot, meta.sourceDir);
 }
 
 function toError(err) {
@@ -178,6 +228,7 @@ function registerPluginsManager({ ipcMain, dialog, shell, getWindow, userDataDir
       if (picked.canceled || !picked.filePaths?.length) return { ok: false, canceled: true };
       return { ok: true, manifest: installFromDir(pluginsRoot, picked.filePaths[0]) };
     },
+    'plugins:refresh': async (pluginId) => ({ ok: true, manifest: refreshFromSource(pluginsRoot, pluginId) }),
     'plugins:uninstall': async (pluginId) => {
       fs.rmSync(resolveInstalledDir(pluginsRoot, pluginId), { recursive: true, force: true });
       return { ok: true };
@@ -220,5 +271,6 @@ module.exports = {
   readEntrySource,
   readAssetDataUrl,
   installFromDir,
+  refreshFromSource,
   registerPluginsManager,
 };

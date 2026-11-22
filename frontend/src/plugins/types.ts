@@ -133,6 +133,8 @@ export interface RegisterPluginOptions {
   /** 是否在无用户启停记忆时立即启用；默认 false（等待用户在插件管理页手动应用）。 */
   readonly autoActivate?: boolean;
   readonly resolveAsset?: (relativePath: string) => Promise<string>;
+  /** 安装来源目录（只有从目录安装的插件才有）；管理页用它判断「刷新快照」可不可点。 */
+  readonly sourceDir?: string;
 }
 
 export interface RegisteredPluginInfo {
@@ -143,6 +145,7 @@ export interface RegisteredPluginInfo {
   readonly author?: string;
   readonly active: boolean;
   readonly error?: string;
+  readonly sourceDir?: string;
   readonly commandCount: number;
   readonly rendererCount: number;
   readonly styleCount: number;
