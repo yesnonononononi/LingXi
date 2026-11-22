@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
     id = ToolCatalog.MANAGE_COMMAND,
     name = ToolCatalog.MANAGE_COMMAND,
     executor = ManageCommandToolExecutor.class,
-    description = "Manage background commands in the current session. List returns task summaries. Snapshot returns current output immediately. Read waits for completion up to the tool timeout and returns the final status, output and exit code; interrupting the wait does not stop the task. Stop waits for confirmed termination.",
+    description = "Manage background commands in the current session. This is the only way to obtain a background task's result: nothing is pushed to you when a task ends. List returns task summaries. Snapshot returns current output immediately. Read waits for completion up to the tool timeout and returns the final status, output and exit code; interrupting the wait does not stop the task. Stop waits for confirmed termination.",
     parameters = @ObjectValue(
         properties = {
             @ToolProperty(key = "action", value = @Value(

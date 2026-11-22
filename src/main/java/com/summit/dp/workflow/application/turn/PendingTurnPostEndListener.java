@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 /**
  * 待发送队列的轮次后置处理：正常结束就接力，失败就先把队头停下来。
  *
- * <p><b>order 最小</b>：用户的显式输入优先于邮件 / 后台任务这类自动续跑，
+ * <p><b>order 最小</b>：用户的显式输入优先于邮件这类自动续跑，
  * 后面的监听器看到「还有待发送任务」会自己让位（{@code PendingTaskService#deferAutomatic}）。</p>
  *
  * <p><b>失败为什么是暂停而不是照常派发</b>：用户还没看到失败原因，排在下一条的输入

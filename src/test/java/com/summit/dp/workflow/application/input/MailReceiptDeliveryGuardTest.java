@@ -29,13 +29,9 @@ import com.summit.dp.email.infrastructure.repository.EmailRepositoryImpl;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.shared.support.H2TestDatabase;
 import com.summit.dp.shared.support.SqlCaptureInterceptor;
-import com.summit.dp.task.domain.model.Task;
-import com.summit.dp.task.infrastructure.persistence.mapper.TaskMapper;
-import com.summit.dp.task.infrastructure.repository.TaskRepositoryImpl;
 import com.summit.dp.turn.domain.repo.ChatTurnRepository;
 import com.summit.dp.workflow.application.chat.PreparedChatExecutor;
 import com.summit.dp.workflow.application.chat.RuntimeContext;
-import com.summit.dp.workflow.infrastructure.tools.terminal.backend.BackgroundTaskNotifications;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -84,8 +80,6 @@ class MailReceiptDeliveryGuardTest {
     private EmailMessageReceiptRepository receiptRepository;
     private EmailMessageReceiptMapper receiptMapper;
     private MailInputChannel mail;
-    private BackgroundTaskChannel background;
-    private TaskRepositoryImpl tasks;
     private MailReceiptFlusher flusher;
     private final MailClaimLivenessFake liveness = new MailClaimLivenessFake();
     private InputTurnAdmission admission;
@@ -96,7 +90,7 @@ class MailReceiptDeliveryGuardTest {
         database = H2TestDatabase.create("MailReceiptDeliveryGuardTest");
         capture = new SqlCaptureInterceptor();
         MybatisConfiguration configuration = database.configuration(
-                EmailMapper.class, EmailMessageMapper.class, EmailMessageReceiptMapper.class, TaskMapper.class);
+                EmailMapper.class, EmailMessageMapper.class, EmailMessageReceiptMapper.class);
         configuration.addInterceptor(capture);
         MybatisSqlSessionFactoryBean factory = new MybatisSqlSessionFactoryBean();
         factory.setDataSource(database);
@@ -114,8 +108,6 @@ class MailReceiptDeliveryGuardTest {
         transactions = new DataSourceTransactionManager(database);
         emails = (EmailService) transactionalProxy(new EmailServiceImpl(mailboxes, messages, receiptRepository));
         mail = new MailInputChannel(emails);
-        tasks = new TaskRepositoryImpl(template.getMapper(TaskMapper.class));
-        background = new BackgroundTaskChannel(tasks, new BackgroundTaskNotifications());
         flusher = new MailReceiptFlusher(receiptRepository, messages);
         admission = admissionOverFlusher();
         capture.clear();
@@ -254,7 +246,7 @@ class MailReceiptDeliveryGuardTest {
         // 第一次受理：事务回滚（模拟提交前崩溃）。
         TransactionTemplate template = new TransactionTemplate(transactions);
         template.execute(status -> {
-            admission.admit(context, previous, "auto-input:rollback", batch, List.of());
+            admission.admit(context, previous, "auto-input:rollback", batch);
             status.setRollbackOnly();
             return null;
         });
@@ -267,7 +259,7 @@ class MailReceiptDeliveryGuardTest {
 
         // 重试：这次提交成功，回执落库。
         RuntimeContext admitted = template.execute(status ->
-                admission.admit(context, previous, "auto-input:retry", batch, List.of()));
+                admission.admit(context, previous, "auto-input:retry", batch));
         assertNotNull(admitted);
         assertEquals(List.of(sent.getId()),
                 receiptRepository.findMessageIdsWithReceipt(List.of(sent.getId())).stream().toList(),
@@ -275,7 +267,7 @@ class MailReceiptDeliveryGuardTest {
         assertTrue(mail.pollPendingItems(execution("908")).isEmpty(), "重试成功后同一封邮件不再投递");
 
         // 同一批输入的再次调用（轮次已建）：返回 null，不建第二轮。
-        assertNull(admission.admit(context, previous, "auto-input:retry", batch, List.of()),
+        assertNull(admission.admit(context, previous, "auto-input:retry", batch),
                 "重复调用必须幂等返回 null");
     }
 
@@ -312,10 +304,10 @@ class MailReceiptDeliveryGuardTest {
 
         InputTurnAdmission target = new InputTurnAdmission(executor, turns,
                 new StaticListableBeanFactory(Map.of("executions", executions))
-                        .getBeanProvider(ExecutionRepository.class), mail, background);
+                        .getBeanProvider(ExecutionRepository.class), mail);
         ProxyFactory proxy = new ProxyFactory(target);
         proxy.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
-        ((InputTurnAdmission) proxy.getProxy()).admit(context, previous, "auto-input:order", batch, List.of());
+        ((InputTurnAdmission) proxy.getProxy()).admit(context, previous, "auto-input:order", batch);
 
         assertEquals(0, InputAutomationPolicy.autoRounds(previous),
                 "旧执行的自动接续计数不该被改写");
@@ -367,28 +359,6 @@ class MailReceiptDeliveryGuardTest {
                                 .contains("update email_message set status"))
                         .count(),
                 "展示态清理只发一条批量 UPDATE，实际=" + updates);
-    }
-
-    // ---------- ⑤ 任务回执跨轮不泄漏 ----------
-
-    @Test
-    @DisplayName("任务结果按执行 id 归属，新轮次不会重投上一轮的任务结果")
-    void taskReceiptsDoNotLeakIntoNextTurn() {
-        Task finished = Task.builder().id(30L).sessionId(SESSION_ID).turnId(700L)
-                .executionId(Long.parseLong(PREVIOUS_EXECUTION_ID)).command("test").build();
-        finished.finish(Task.TaskStatus.SUCCESS, "上一轮输出", 0, false);
-        tasks.save(finished);
-
-        Execution previous = execution(PREVIOUS_EXECUTION_ID);
-        List<Task> batch = background.pollPendingItems(previous);
-        assertEquals(1, batch.size());
-        background.markConsumed(previous, batch);
-
-        Execution next = execution(NEXT_EXECUTION_ID);
-        assertTrue(background.pollPendingItems(next).isEmpty(),
-                "任务结果按执行 id 归属，新执行取不到上一轮的任务行");
-        assertTrue(new BackgroundTaskNotifications().readReceipts(next).isEmpty(),
-                "新执行没有回执，也不影响正确性：它本来也查不到上一轮的任务行");
     }
 
     private EmailMessage message(long id, long emailId, String content, Instant createAt) {
@@ -564,7 +534,7 @@ class MailReceiptDeliveryGuardTest {
 
         InputTurnAdmission target = new InputTurnAdmission(executor, turns,
                 new StaticListableBeanFactory(Map.of("executions", executions))
-                        .getBeanProvider(ExecutionRepository.class), mail, background);
+                        .getBeanProvider(ExecutionRepository.class), mail);
         ProxyFactory proxy = new ProxyFactory(target);
         proxy.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
         return (InputTurnAdmission) proxy.getProxy();

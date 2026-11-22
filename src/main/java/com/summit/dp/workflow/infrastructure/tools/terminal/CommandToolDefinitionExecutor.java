@@ -54,7 +54,7 @@ import java.util.concurrent.TimeUnit;
         {"shell":"cmd","command":"cd /d \\"D:/repo\\" && node -e \\"console.log(process.cwd())\\"","intention":"Inspect the repository working directory"}
         ```
         The command is handed as-is to the chosen shell inside the same sandbox under the same approvals, timeout, cancellation and permission limits. An unsupported, missing or denied shell fails explicitly; it is never replaced by another shell. Output is decoded as UTF-8 and may be truncated according to the configured maximum.
-        Set background=true to return a persisted taskId immediately. Completion is reported to this execution automatically; use manage_command to inspect or stop tasks.
+        Set background=true to return a persisted taskId immediately. Nothing is pushed to you when such a task ends; inspect, wait for or stop it with manage_command, and tell the user it is still running when you do not need the result.
         Always state in intention what the command is for; it is displayed to the user in the UI, so make it specific and human-readable.
         """,
     parameters = @ObjectValue(
@@ -71,7 +71,7 @@ import java.util.concurrent.TimeUnit;
                 description = "One short sentence stating what this command is intended to achieve. It is shown to the user in the UI next to the command, so make it specific and human-readable.")),
             @ToolProperty(key = "background", value = @Value(
                 type = ValueType.BOOLEAN,
-                description = "Return a taskId immediately while the command runs in the background. Completion is injected into this execution automatically, so continue other work without polling. Natural completion waits for this execution's tasks. The configured background timeout and the same output limit apply.",
+                description = "Return a taskId immediately while the command runs in the background. The result is never delivered to you automatically: when your answer depends on it, wait with manage_command read; otherwise say it keeps running. The configured background timeout and the same output limit apply.",
                 booleanValue = @BooleanValue(defaultValue = OptionalBoolean.FALSE)))
         },
         required = {"command", "intention"}),
@@ -126,7 +126,7 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
                 Long taskId = background.submit(request.getCommand(), request.getIntention(), sessionId, turnId,
                         executionId, shellType, workspace, properties.getBackgroundTimeout().toSeconds(), toolExecution.getToolDefinition().maxOutput());
                 return ToolExecuteResult.success(objectMapper.writeValueAsString(Map.of("taskId", taskId.toString(),
-                        "message", "后台任务已登记，完成后会通知当前执行；可使用 manage_command 查询或停止")), ToolResultType.NORMAL, buildMetadata(request));
+                        "message", "后台任务已登记；结果不会自动通知，需要时用 manage_command 查询结果或停止任务")), ToolResultType.NORMAL, buildMetadata(request));
             }
             return process(request, shellType, toolExecution.getWorkspace(), toolExecution.getToolDefinition());
 

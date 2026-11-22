@@ -27,10 +27,6 @@ import com.summit.dp.execution.infrastructure.repository.ExecutionRepositoryImpl
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.support.H2TestDatabase;
-import com.summit.dp.task.domain.model.Task;
-import com.summit.dp.task.domain.model.Task.TaskStatus;
-import com.summit.dp.task.infrastructure.persistence.mapper.TaskMapper;
-import com.summit.dp.task.infrastructure.repository.TaskRepositoryImpl;
 import com.summit.dp.turn.domain.repo.ChatTurnRepository;
 import com.summit.dp.turn.infrastructure.persistence.mapper.ChatTurnMapper;
 import com.summit.dp.turn.infrastructure.persistence.po.ChatTurnPO;
@@ -40,8 +36,6 @@ import com.summit.dp.workflow.application.lifecycle.SubExecutionDependency;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.communication.EmailLoopInterceptor;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.SubAgentWaitInterceptor;
-import com.summit.dp.workflow.infrastructure.tools.terminal.backend.BackgroundTaskLoopInterceptor;
-import com.summit.dp.workflow.infrastructure.tools.terminal.backend.BackgroundTaskNotifications;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.junit.jupiter.api.Test;
 import org.mybatis.spring.SqlSessionTemplate;
@@ -80,24 +74,6 @@ class InputSourceContractTest {
     }
 
     @Test
-    void taskCompletionPublishesBeforeDependencyDisappearsAndReceiptsPreventRedelivery() throws Exception {
-        try (Fixture fixture = new Fixture()) {
-            Task task = Task.builder().id(20L).sessionId(10L).turnId(30L).executionId(100L).command("test").build();
-            fixture.tasks.save(task);
-            assertTrue(fixture.background.hasOpenAsyncDependency(fixture.execution));
-            assertTrue(fixture.background.pollPendingItems(fixture.execution).isEmpty());
-            task.finish(TaskStatus.SUCCESS, "真实输出", 0, false);
-            fixture.tasks.updateById(task);
-            assertFalse(fixture.background.hasOpenAsyncDependency(fixture.execution));
-            assertEquals(1, fixture.background.pollPendingItems(fixture.execution).size());
-            new BackgroundTaskLoopInterceptor(fixture.background).onBeforeModelInvoke(context(fixture.execution));
-            // 回执与消息同批写下：同一批不会被第二次交付。
-            assertTrue(fixture.background.pollPendingItems(fixture.execution).isEmpty());
-            assertEquals(1, fixture.execution.getMessages().size());
-        }
-    }
-
-    @Test
     void finalChildPublicationAtDependencyReadIsSeenBeforeCompletion() throws Exception {
         try (Fixture fixture = new Fixture()) {
             // 依赖读取发生的那一刻，最后一份交付刚好落库：随后的待处理读取必须看得到它。
@@ -110,7 +86,7 @@ class InputSourceContractTest {
             InputResolver resolver = new InputResolver(fixture.mail,
                     new SubExecutionResultChannel(new SubExecutionDependency(registry,
                             mock(SessionRepository.class), mock(ExecutionRepositoryImpl.class))),
-                    fixture.background, new ObjectMapper().findAndRegisterModules());
+                    new ObjectMapper().findAndRegisterModules());
             SubAgentWaitInterceptor wait = new SubAgentWaitInterceptor(resolver);
             InterceptorResult result = wait.onBeforeComplete(context(fixture.execution));
             assertEquals(LoopResult.Status.CONTINUE, result.loopResult().status());
@@ -133,12 +109,10 @@ class InputSourceContractTest {
                 fixture.turnRows.insert(ChatTurnPO.builder().id(300L).sessionId(10L).executionId(200L)
                         .status("ACCEPTED").version(0L).createdAt(Instant.now()).build());
                 return context;
-            });
-            Task task = Task.builder().id(20L).sessionId(10L).turnId(30L).executionId(100L).command("test").build();
-            task.finish(TaskStatus.SUCCESS, "任务交付", 0, false);
+            });
             InputTurnAdmission target = new InputTurnAdmission(executor, turns,
                     new StaticListableBeanFactory(Map.of("snapshots", snapshots))
-                            .getBeanProvider(ExecutionRepository.class), fixture.mail, fixture.background);
+                            .getBeanProvider(ExecutionRepository.class), fixture.mail);
             ProxyFactory proxy = new ProxyFactory(target);
             proxy.addAdvice(new TransactionInterceptor(new DataSourceTransactionManager(fixture.dataSource),
                     new AnnotationTransactionAttributeSource()));
@@ -146,7 +120,7 @@ class InputSourceContractTest {
             doThrow(new IllegalStateException("检查点持久化失败")).when(snapshots).save(fixture.execution);
             List<EmailMessageVO> selected = fixture.mail.pollPendingItems(fixture.execution);
             assertThrows(IllegalStateException.class, () -> admission.admit(context, fixture.execution,
-                    "batch-command", selected, List.of(task)));
+                    "batch-command", selected));
             assertNull(fixture.turnRows.selectById(300L));
             // 回滚后库里没有回执：重新加载的执行（等价于重启后）仍必须取到这条输入。
             assertEquals(selected, fixture.mail.pollPendingItems(fixture.reloaded()));
@@ -157,7 +131,7 @@ class InputSourceContractTest {
                 fixture.flusher.flush(call.getArgument(0));
                 return null;
             }).when(snapshots).save(fixture.execution);
-            admission.admit(context, fixture.execution, "batch-command", selected, List.of(task));
+            admission.admit(context, fixture.execution, "batch-command", selected);
             assertNotNull(fixture.turnRows.selectById(300L));
             assertFalse(fixture.receipts.findMessageIdsWithReceipt(List.of(selected.getFirst().getId())).isEmpty(),
                     "提交后回执必须落库");
@@ -202,9 +176,6 @@ class InputSourceContractTest {
         private final EmailMessageReceiptRepository receipts;
         private final MailReceiptFlusher flusher;
         private final MailInputChannel mail;
-        private final TaskRepositoryImpl tasks;
-        private final BackgroundTaskNotifications notifications = new BackgroundTaskNotifications();
-        private final BackgroundTaskChannel background;
         private final InputResolver resolver;
         private final Execution execution = Execution.builder().id("100").executionState(ExecutionState.RUNNING)
                 .messages(new ArrayList<Message>()).agentRequest(AgentRequest.builder()
@@ -217,7 +188,7 @@ class InputSourceContractTest {
             H2TestDatabase db = H2TestDatabase.create("input-contract");
             database = db; source = db;
             factory = db.sessionFactory(EmailMapper.class, EmailMessageMapper.class, EmailMessageReceiptMapper.class,
-                    TaskMapper.class, ChatTurnMapper.class, ExecutionMapper.class);
+                    ChatTurnMapper.class, ExecutionMapper.class);
             SqlSessionTemplate session = H2TestDatabase.sqlSession(factory);
             dataSource = source;
             turnRows = session.getMapper(ChatTurnMapper.class);
@@ -232,12 +203,10 @@ class InputSourceContractTest {
             emails = (EmailService) proxy.getProxy();
             flusher = new MailReceiptFlusher(receipts, messageRows);
             mail = new MailInputChannel(emails);
-            tasks = new TaskRepositoryImpl(session.getMapper(TaskMapper.class));
-            background = new BackgroundTaskChannel(tasks, notifications);
             resolver = new InputResolver(mail, new SubExecutionResultChannel(
                     new SubExecutionDependency(new SessionExecutionRegistry(), mock(SessionRepository.class),
                             new ExecutionRepositoryImpl(executionRows))),
-                    background, new ObjectMapper().findAndRegisterModules());
+                    new ObjectMapper().findAndRegisterModules());
         }
 
         @Override public void close() throws Exception { database.close(); }

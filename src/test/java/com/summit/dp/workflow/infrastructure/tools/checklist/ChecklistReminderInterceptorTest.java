@@ -15,11 +15,9 @@ import com.summit.dp.checklist.application.ChecklistVO;
 import com.summit.dp.checklist.domain.model.ChecklistStatus;
 import com.summit.dp.checklist.support.ChecklistTestDatabase;
 import com.summit.dp.execution.ExecutionAttributes;
-import com.summit.dp.task.domain.repository.TaskRepository;
+import com.summit.dp.workflow.application.input.InputResolver;
+import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.SubAgentWaitInterceptor;
 import com.summit.dp.tools.application.port.ToolCatalog;
-import com.summit.dp.workflow.application.input.BackgroundTaskChannel;
-import com.summit.dp.workflow.infrastructure.tools.terminal.backend.BackgroundTaskLoopInterceptor;
-import com.summit.dp.workflow.infrastructure.tools.terminal.backend.BackgroundTaskNotifications;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -150,16 +148,16 @@ class ChecklistReminderInterceptorTest {
     }
 
     @Test
-    @DisplayName("顺序语义：必须晚于后台任务等待，且异常不得被吞")
-    void orderStaysAfterTheBackgroundTaskWaitAndErrorsPropagate() {
+    @DisplayName("顺序语义：必须晚于子执行等待，且异常不得被吞")
+    void orderStaysAfterTheSubAgentWaitAndErrorsPropagate() {
         ChecklistReminderInterceptor reminder = new ChecklistReminderInterceptor(
                 mock(ChecklistService.class), mock(ChecklistContextInjector.class), new ChecklistReminderDelivery(mock(ExecutionRepository.class)));
-        BackgroundTaskLoopInterceptor background = new BackgroundTaskLoopInterceptor(new BackgroundTaskChannel(mock(TaskRepository.class), mock(BackgroundTaskNotifications.class)));
+        SubAgentWaitInterceptor wait = new SubAgentWaitInterceptor(mock(InputResolver.class));
 
-        assertEquals(-650, background.order(), "后台任务等待的顺序是前提，改动它就该重审本用例");
+        assertEquals(-700, wait.order(), "子执行等待的顺序是前提，改动它就该重审本用例");
         assertEquals(-600, reminder.order());
-        assertTrue(reminder.order() > background.order(),
-                "提醒必须排在后台任务挂起之后：抢在前面续轮会吞掉挂起，还先花掉提醒额度");
+        assertTrue(reminder.order() > wait.order(),
+                "提醒必须排在挂起之后：抢在前面续轮会吞掉挂起，还先花掉提醒额度");
         assertFalse(reminder.catchErr(), "状态写入或注入失败必须上抛");
     }
 

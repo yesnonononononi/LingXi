@@ -13,7 +13,6 @@ import com.summit.dp.execution.domain.repository.ExecutionRepository;
 import com.summit.dp.session.application.port.SessionDraftImageStore;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.shared.support.InputTestSupport;
-import com.summit.dp.task.domain.repository.TaskRepository;
 import com.summit.dp.turn.domain.model.ChatTurn;
 import com.summit.dp.turn.domain.repo.ChatTurnRepository;
 import com.summit.dp.workflow.application.chat.*;
@@ -23,7 +22,6 @@ import com.summit.dp.workflow.application.lifecycle.SuspendedExecutionResumer;
 import com.summit.dp.workflow.infrastructure.harness.SessionAttributeRestorer;
 import com.summit.dp.workflow.infrastructure.lifecycle.ExecutionCoordination;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
-import com.summit.dp.workflow.infrastructure.tools.terminal.backend.BackgroundTaskNotifications;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
@@ -41,12 +39,10 @@ import static org.mockito.Mockito.*;
 
 class InputTurnContinuationTest {
     private final EmailService emails = mock(EmailService.class);
-    private final TaskRepository taskRepository = mock(TaskRepository.class);
     private final ExecutionRepository executions = mock(ExecutionRepository.class);
     private final ChatTurnRepository turns = mock(ChatTurnRepository.class);
     private final SessionExecutionRegistry registry = new SessionExecutionRegistry();
     private final MailInputChannel mail = new MailInputChannel(emails);
-    private final BackgroundTaskChannel tasks = new BackgroundTaskChannel(taskRepository, new BackgroundTaskNotifications());
     private final RequestPreparer preparer = mock(RequestPreparer.class);
     private final PreparedChatExecutor executor = mock(PreparedChatExecutor.class);
     private final InputTurnAdmission admission = mock(InputTurnAdmission.class);
@@ -55,7 +51,7 @@ class InputTurnContinuationTest {
     private final PendingTaskService pendingChats = new PendingTaskService(pendingRows,
             new PendingTaskTestSupport.InMemoryAttachmentStore(), new ChatInputRules(200_000),
             mock(SessionDraftImageStore.class));
-    private final InputTurnContinuation service = new InputTurnContinuation(executions, turns, registry, mail, tasks,
+    private final InputTurnContinuation service = new InputTurnContinuation(executions, turns, registry, mail,
             admission, preparer, executor,
             new StaticListableBeanFactory(Map.of("wakeups", wakeups)).getBeanProvider(InputWakeupService.class), pendingChats);
 
@@ -82,7 +78,7 @@ class InputTurnContinuationTest {
         Execution previous = previous();
         RuntimeContext context = preparedContext();
         when(preparer.prepare(any())).thenReturn(context);
-        when(admission.admit(eq(context), eq(previous), anyString(), anyList(), anyList())).thenReturn(context);
+        when(admission.admit(eq(context), eq(previous), anyString(), anyList())).thenReturn(context);
         AtomicBoolean admitted = new AtomicBoolean();
         when(turns.findByCommandId(anyString())).thenAnswer(call -> admitted.get()
                 ? Optional.of(ChatTurn.builder().id(20L).build()) : Optional.empty());
@@ -133,7 +129,7 @@ class InputTurnContinuationTest {
             contextCommitted.set(true);
             return null;
         }).when(contexts).replace(10L, previous.getMessages());
-        when(admission.admit(eq(context), eq(previous), anyString(), anyList(), anyList())).thenAnswer(call -> {
+        when(admission.admit(eq(context), eq(previous), anyString(), anyList())).thenAnswer(call -> {
             admittedEarly.set(!contextCommitted.get());
             return context;
         });
@@ -156,7 +152,7 @@ class InputTurnContinuationTest {
         Execution previous = previous();
         RuntimeContext context = preparedContext();
         when(preparer.prepare(any(ChatCommand.class))).thenReturn(context);
-        when(admission.admit(eq(context), eq(previous), anyString(), anyList(), anyList())).thenReturn(context);
+        when(admission.admit(eq(context), eq(previous), anyString(), anyList())).thenReturn(context);
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch release = new CountDownLatch(1);
         Runnable check = () -> {
@@ -174,7 +170,7 @@ class InputTurnContinuationTest {
         assertTrue(ready.await(5, TimeUnit.SECONDS));
         release.countDown();
         CompletableFuture.allOf(first, second).get(5, TimeUnit.SECONDS);
-        verify(admission).admit(eq(context), eq(previous), anyString(), anyList(), anyList());
+        verify(admission).admit(eq(context), eq(previous), anyString(), anyList());
         verify(executor).submitAsync(context);
     }
 

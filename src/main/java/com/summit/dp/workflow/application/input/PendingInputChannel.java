@@ -35,8 +35,8 @@ public interface PendingInputChannel<T> {
      * 注入优先级，数值越小越先注入上下文。
      *
      * <p>顺序即语义：补充要求（-850）是用户对当前轮的追加说明，必须先于协作邮件；
-     * 邮件（-800）是协作方的新需求；子执行结果（-700）只做未完结依赖判定；
-     * 后台任务结果（-650）是本地命令的产物，排在最后。</p>
+     * 邮件（-800）是协作方的新需求；子执行结果（-700）只做未完结依赖判定。
+     * 后台任务结果不在此列：任务结束不唤醒 agent，由 {@code manage_command} 主动查。</p>
      */
     int order();
 
@@ -99,7 +99,7 @@ public interface PendingInputChannel<T> {
         // 多数通道没有全局副作用。
     }
 
-    /** 该会话是否仍有未完结的上游异步依赖（例如仍在跑的子代理或后台任务）。 */
+    /** 该会话是否仍有未完结的上游异步依赖（例如仍在跑的子代理）。 */
     default boolean hasOpenAsyncDependency(Execution execution) {
         return false;
     }

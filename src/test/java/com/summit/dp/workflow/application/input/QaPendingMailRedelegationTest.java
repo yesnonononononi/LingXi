@@ -38,7 +38,6 @@ import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.support.H2TestDatabase;
-import com.summit.dp.task.domain.repository.TaskRepository;
 import com.summit.dp.team.application.vo.TeamVO;
 import com.summit.dp.tools.ToolListProcessorTestSupport;
 import com.summit.dp.tools.application.port.ToolCatalog;
@@ -58,7 +57,6 @@ import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.SubAgent
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.SubAgentWaitInterceptor;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.session.SubSessionResolver;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.session.SubSessionTarget;
-import com.summit.dp.workflow.infrastructure.tools.terminal.backend.BackgroundTaskNotifications;
 import com.summit.dp.workspace.application.convert.WorkspaceConverter;
 import com.summit.dp.workspace.application.service.WorkspaceService;
 import com.summit.runtime.agent.AgentConfig;
@@ -247,8 +245,7 @@ class QaPendingMailRedelegationTest {
             mail = new MailInputChannel(emails);
             inputs = new InputResolver(mail,
                     new SubExecutionResultChannel(new SubExecutionDependency(new SessionExecutionRegistry(),
-                            mock(SessionRepository.class), mock(ExecutionRepositoryImpl.class))),
-                    new BackgroundTaskChannel(mock(TaskRepository.class), new BackgroundTaskNotifications()), json);
+                            mock(SessionRepository.class), mock(ExecutionRepositoryImpl.class))),json);
         }
 
         private void sendLegacyMail() {

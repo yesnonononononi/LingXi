@@ -23,15 +23,16 @@ import com.summit.dp.checklist.application.ReminderDecision;
 import com.summit.dp.checklist.domain.model.ChecklistStatus;
 import com.summit.dp.checklist.support.ChecklistTestDatabase;
 import com.summit.dp.execution.ExecutionAttributes;
-import com.summit.dp.shared.support.InputTestSupport;
-import com.summit.dp.task.domain.model.Task;
-import com.summit.dp.task.domain.repository.TaskRepository;
 import com.summit.dp.tools.application.port.ToolCatalog;
-import com.summit.dp.workflow.application.input.BackgroundTaskChannel;
+import com.summit.dp.execution.infrastructure.repository.ExecutionRepositoryImpl;
+import com.summit.dp.session.domain.repo.SessionRepository;
+import com.summit.dp.workflow.application.input.InputResolver;
+import com.summit.dp.workflow.application.input.MailInputChannel;
+import com.summit.dp.workflow.application.input.SubExecutionResultChannel;
+import com.summit.dp.workflow.application.lifecycle.SubExecutionDependency;
+import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.dp.workflow.infrastructure.tools.config.AnnotatedToolTestDefinitions;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.SubAgentWaitInterceptor;
-import com.summit.dp.workflow.infrastructure.tools.terminal.backend.BackgroundTaskLoopInterceptor;
-import com.summit.dp.workflow.infrastructure.tools.terminal.backend.BackgroundTaskNotifications;
 import com.summit.runtime.context.RuntimeContext;
 import com.summit.runtime.conversation.DefaultConversationManager;
 import com.summit.runtime.conversation.DefaultTokenizer;
@@ -46,7 +47,6 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -141,15 +141,18 @@ class ChecklistLoopIntegrationTest {
     }
 
     @Test
-    void backgroundSuspensionHappensBeforeReminderConsumption() throws Exception {
-        TaskRepository tasks = mock(TaskRepository.class);
-        when(tasks.findByExecutionId(SESSION, 1001L)).thenReturn(List.of(Task.builder().id(1L).build()));
-        BackgroundTaskNotifications notifications = mock(BackgroundTaskNotifications.class);
-        when(notifications.readReceipts(any())).thenReturn(Set.of());
-        BackgroundTaskLoopInterceptor background = new BackgroundTaskLoopInterceptor(new BackgroundTaskChannel(tasks, notifications));
+    void dependencySuspensionHappensBeforeReminderConsumption() throws Exception {
+        MailInputChannel mail = mock(MailInputChannel.class);
+        when(mail.peekPendingItems(any())).thenReturn(List.of());
+        SessionExecutionRegistry registry = mock(SessionExecutionRegistry.class);
+        when(registry.hasUnfinishedChildren(SESSION)).thenReturn(true);
+        InputResolver inputs = new InputResolver(mail,
+                new SubExecutionResultChannel(new SubExecutionDependency(registry,
+                        mock(SessionRepository.class), mock(ExecutionRepositoryImpl.class))),
+                new ObjectMapper().findAndRegisterModules());
         LoopResult result = runner(command -> { calls.incrementAndGet(); return response(List.of()); },
-                List.of(reminder(new ChecklistReminderDelivery(mock(ExecutionRepository.class))), background,
-                        new SubAgentWaitInterceptor(InputTestSupport.background(tasks, notifications))), 3).run(execution(), signal());
+                List.of(reminder(new ChecklistReminderDelivery(mock(ExecutionRepository.class))),
+                        new SubAgentWaitInterceptor(inputs)), 3).run(execution(), signal());
 
         assertEquals(LoopResult.Status.SUSPENDED, result.status());
         assertEquals(1, calls.get());

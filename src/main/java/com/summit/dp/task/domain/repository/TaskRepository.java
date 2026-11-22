@@ -30,18 +30,6 @@ public interface TaskRepository extends RepositoryTemplate<Task, Long> {
     List<TaskSummary> findActiveSummaryBySessionId(long sessionId);
 
     /**
-     * 「可能仍有终态结果待注入」的会话 id 集合（去重）。
-     *
-     * <p>启动自检的候选来源之三。任务的注入回执存在执行属性里，库上无法区分「已注入」，因此实现用
-     * <b>有界推断</b>收窄：注入只发生在「该会话某一轮执行开始之后的模型调用」里，故只有
-     * 「在任务完成<b>之后才开始</b>、且<b>正常完成</b>的执行」才视为已注入；在任务完成前就开始的
-     * 重叠轮次一律不算（否则会漏唤醒）。调用方请按「可能」语义使用。</p>
-     *
-     * @return 去重后的会话 id；无候选返回空列表
-     */
-    List<Long> findSessionIdsWithUnconsumedTerminalTasks();
-
-    /**
      * 按会话批量删除后台任务行（会话删除的级联步骤）。
      *
      * <p>任务行同样是执行行「是否还有业务引用」的判据之一，不一起删被删会话的执行就回收不了。</p>

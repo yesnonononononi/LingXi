@@ -5,7 +5,6 @@ import com.summit.core.agent.Execution;
 import com.summit.dp.email.application.vo.EmailMessageVO;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.execution.domain.repository.ExecutionRepository;
-import com.summit.dp.task.domain.model.Task;
 import com.summit.dp.turn.domain.repo.ChatTurnRepository;
 import com.summit.dp.workflow.application.chat.*;
 import com.summit.dp.workflow.application.pending.PendingTaskService;
@@ -21,8 +20,9 @@ import java.util.List;
 /**
  * 正常完成后的新输入经标准受理创建真实身份，不复活旧执行。
  *
- * <p><b>文本只由通道拼</b>：这里不再感知「邮件长什么样、任务结果长什么样」，
- * 只负责按通道顺序取 {@link InputInjectionStage#CONTINUATION} 阶段的文本并串起来。
+ * <p><b>文本只由通道拼</b>：这里不再感知「邮件长什么样」，只负责按通道顺序取
+ * {@link InputInjectionStage#CONTINUATION} 阶段的文本并串起来。
+ * 后台任务结果不参与续跑：任务结束不唤醒 agent，由 {@code manage_command} 主动查。
  * 改造前这里另有一份「成员 @x 发来消息」的拼装，与循环内拦截器那份是同一件事的两份代码，
  * 改一处忘一处就会出现「循环内注入的话术和续跑的不一样」。</p>
  */
@@ -33,7 +33,6 @@ public class InputTurnContinuation {
     private final ChatTurnRepository turns;
     private final SessionExecutionRegistry registry;
     private final MailInputChannel mailChannel;
-    private final BackgroundTaskChannel taskChannel;
     private final InputTurnAdmission admission;
     private final RequestPreparer preparer;
     private final PreparedChatExecutor executor;
@@ -57,17 +56,13 @@ public class InputTurnContinuation {
                 return;
             }
             List<EmailMessageVO> mail = mailChannel.pollPendingItems(previous);
-            List<Task> tasks = taskChannel.pollPendingItems(previous);
-            if (mail.isEmpty() && tasks.isEmpty()) return;
+            if (mail.isEmpty()) return;
             String commandId = "auto-input:" + sessionId + ":" + DigestUtil.sha256Hex(
-                    mail.stream().map(item -> "mail:" + item.getId()).toList().toString()
-                    + tasks.stream().map(task -> "task:" + task.getId()).toList());
+                    mail.stream().map(item -> "mail:" + item.getId()).toList().toString());
             if (turns.findByCommandId(commandId).isPresent()) return;
             StringBuilder text = new StringBuilder(PendingInputTexts.CONTINUATION_HEADER);
             mailChannel.formatForModelContext(previous, mail, InputInjectionStage.CONTINUATION)
                     .forEach(text::append);
-            taskChannel.formatForModelContext(previous, tasks, InputInjectionStage.CONTINUATION)
-                    .forEach(line -> text.append(line).append('\n'));
             ChatCommand command = new ChatCommand(text.toString(), sessionId, null, null, null,
                     ExecutionAttributes.readLong(InputAutomationPolicy.attributes(previous), ExecutionAttributes.AGENT_ID),
                     false, List.of(), List.of());
@@ -83,7 +78,7 @@ public class InputTurnContinuation {
                     registry.finishRoot(sessionId, context.executionContext().executionId());
                     return;
                 }
-                admitted = admission.admit(context, previous, commandId, mail, tasks);
+                admitted = admission.admit(context, previous, commandId, mail);
             } catch (RuntimeException failure) {
                 registry.finishRoot(sessionId, context.executionContext().executionId());
                 throw failure;

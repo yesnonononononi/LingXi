@@ -264,7 +264,7 @@ public class PendingTaskService implements PendingInputProbe {
         attachments.deleteSession(sessionId);
     }
 
-    /** 让位判据：还有待发送任务时，邮件 / 后台任务续跑必须等用户先处理完。 */
+    /** 让位判据：还有待发送任务时，邮件续跑必须等用户先处理完。 */
     public synchronized boolean deferAutomatic(long sessionId, long executionId) {
         if (!pendingTasks.existsBySession(sessionId)) {
             return false;

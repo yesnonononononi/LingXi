@@ -13,11 +13,12 @@ import java.util.List;
 /**
  * 只归并当前事实，不记录通知，也不改变执行状态。
  *
- * <p><b>为什么依赖三个具体通道而不是 {@code List<PendingInputChannel<?>>}</b>：
- * 「有没有新输入到达、该不该自动唤醒」这个问题只属于会让执行重新跑起来的三类输入
- * （协作邮件、未回来的子代理、后台任务）。恢复补充不属于这里 —— 它是用户对<b>已挂起</b>
+ * <p><b>为什么依赖两个具体通道而不是 {@code List<PendingInputChannel<?>>}</b>：
+ * 「有没有新输入到达、该不该自动唤醒」这个问题只属于会让执行重新跑起来的两类输入
+ * （协作邮件、未回来的子代理）。恢复补充不属于这里 —— 它是用户对<b>已挂起</b>
  * 执行的追加说明，提交成功后由 {@code ResumeSupplementService} 直接触发恢复，
- * 若也算进「新输入到达」，会给同一件事产生两条唤醒判据。</p>
+ * 若也算进「新输入到达」，会给同一件事产生两条唤醒判据。
+ * 后台任务的结果同理不进来：任务结束不唤醒 agent，由 {@code manage_command} 主动查。</p>
  *
  * <p>顺序按各通道声明的 {@code order()} 固定，批次标识因此稳定可比。</p>
  */
@@ -27,12 +28,11 @@ public class InputResolver {
 
     private final MailInputChannel mail;
     private final SubExecutionResultChannel subExecution;
-    private final BackgroundTaskChannel backgroundTasks;
     private final ObjectMapper json;
 
     /** 注入顺序即语义顺序，与拦截器链路一致。 */
     private List<PendingInputChannel<?>> channels() {
-        return List.of(mail, subExecution, backgroundTasks);
+        return List.of(mail, subExecution);
     }
 
     public String pendingBatchKey(Execution execution) {
@@ -58,4 +58,3 @@ public class InputResolver {
         return channels().stream().anyMatch(channel -> channel.hasOpenAsyncDependency(execution));
     }
 }
-

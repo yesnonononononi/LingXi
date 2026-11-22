@@ -26,7 +26,6 @@ import com.summit.dp.workflow.infrastructure.tools.memory.MemoryWikiLoader;
 import com.summit.dp.workflow.infrastructure.tools.memory.MemoryWikiManager;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.communication.SendMailToAgentTool;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.SubAgentWaitInterceptor;
-import com.summit.dp.workflow.infrastructure.tools.terminal.backend.BackgroundTaskLoopInterceptor;
 import com.summit.harness.springbootautoconfigure.config.mcp.McpAutoConfiguration;
 import com.summit.runtime.compact.DefaultContextPruner;
 import com.summit.runtime.compact.DefaultModelCompacter;
@@ -142,8 +141,6 @@ class ApplicationContextAssemblyTest {
         List<LoopInterceptor> collected = factory.getInterceptors();
         assertTrue(collected.stream().anyMatch(i -> i instanceof SubAgentWaitInterceptor),
                 "SubAgentWaitInterceptor 必须被 DefaultLoopInterceptorProcessor 收集，实际=" + collected);
-        assertTrue(collected.stream().anyMatch(i -> i instanceof BackgroundTaskLoopInterceptor),
-                "后台终端通知拦截器必须进入实际执行链");
         assertNull(factory.get().get("memoryMonitorInterceptor"),
                 "容量提醒已移出运行链：默认不注册，避免每轮删除历史里的旧提醒打断前缀缓存");
     }

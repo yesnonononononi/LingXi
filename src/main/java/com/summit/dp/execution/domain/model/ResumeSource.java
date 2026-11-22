@@ -20,7 +20,7 @@ public enum ResumeSource {
     /** 审批 / 多选 / 命令决议落定后的恢复。 */
     APPROVAL_DECISION("APPROVAL_DECISION", true),
 
-    /** 外部输入（邮件 / 后台任务 / 子代理结果）到位的自动唤醒。 */
+    /** 外部输入（邮件 / 子代理结果）到位的自动唤醒。 */
     AUTO_INPUT_WAKEUP("AUTO_INPUT_WAKEUP", false),
 
     /** 用户补充要求后的继续：人发起，但不等于撤销暂停。 */
