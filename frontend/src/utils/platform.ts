@@ -143,6 +143,7 @@ export interface ElectronAPI {
   /** 主页背景（选图 / 读图 / 清除）。Web 端为 undefined，调用方需判空。 */
   background?: ElectronBackgroundAPI;
   plugins?: ElectronPluginsAPI;
+  wallpaper?: ElectronWallpaperAPI;
   /** 项目页面原生视图通道。Web 端为 undefined，调用方需判空。 */
   projectPage?: ElectronProjectPageAPI;
   /** 内置浏览器本地 MCP 服务通道。Web 端为 undefined，调用方需判空。 */
@@ -217,6 +218,49 @@ export interface InstalledPluginManifest {
    * 加载链路一个字节都不读它。</p>
    */
   readonly sourceDir?: string;
+}
+
+export interface WorkshopWallpaperItem {
+  readonly id: string;
+  readonly title: string;
+  readonly type: string;
+  readonly file: string | null;
+  readonly kind: 'video' | 'image' | null;
+  readonly playable: boolean;
+  readonly previewUrl: string | null;
+}
+
+export interface LibraryWallpaperItem {
+  readonly id: string;
+  readonly name: string;
+  readonly ext: string;
+  readonly kind: 'video' | 'image';
+  readonly size: number;
+  readonly mtime: number;
+  readonly mediaUrl: string;
+}
+
+export interface ElectronWallpaperAPI {
+  pickWorkshop: () => Promise<{
+    ok: boolean;
+    canceled?: boolean;
+    workshopDir?: string | null;
+    items?: WorkshopWallpaperItem[];
+    error?: string;
+  }>;
+  scanWorkshop: () => Promise<{
+    ok: boolean;
+    workshopDir?: string | null;
+    items?: WorkshopWallpaperItem[];
+    error?: string;
+  }>;
+  importFromWorkshop: (request: { itemId: string; file: string }) => Promise<{
+    ok: boolean;
+    item?: LibraryWallpaperItem;
+    error?: string;
+  }>;
+  list: () => Promise<{ ok: boolean; items?: LibraryWallpaperItem[]; error?: string }>;
+  delete: (id: string) => Promise<{ ok: boolean; deleted?: boolean; error?: string }>;
 }
 
 export interface ElectronPluginsAPI {

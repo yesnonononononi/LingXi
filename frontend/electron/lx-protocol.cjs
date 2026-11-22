@@ -96,21 +96,23 @@ let privilegesRegistered = false;
  * `supportFetchAPI` 是让 `fetch()` 能用的关键；`standard` 让它有 host/path 结构；
  * `stream` 让大贴图按流返回，不必整块进内存。</p>
  */
-function registerLxSchemePrivileges() {
+function registerLxSchemePrivileges(extraSchemes = []) {
   if (privilegesRegistered) return;
   const { protocol } = electron();
-  protocol.registerSchemesAsPrivileged([
-    {
-      scheme: LX_SCHEME,
-      privileges: {
-        standard: true,
-        secure: true,
-        supportFetchAPI: true,
-        stream: true,
-        corsEnabled: true,
-      },
-    },
-  ]);
+  const basePrivileges = {
+    standard: true,
+    secure: true,
+    supportFetchAPI: true,
+    stream: true,
+    corsEnabled: true,
+  };
+  const entries = [{ scheme: LX_SCHEME, privileges: basePrivileges }];
+  for (const scheme of extraSchemes) {
+    if (scheme && scheme !== LX_SCHEME) {
+      entries.push({ scheme, privileges: basePrivileges });
+    }
+  }
+  protocol.registerSchemesAsPrivileged(entries);
   privilegesRegistered = true;
 }
 

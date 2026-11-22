@@ -32,7 +32,8 @@ function resolvePluginsApi(): ElectronPluginsAPI | undefined {
  * 响应式与组件实例会和宿主分裂，插件组件挂进宿主树就会失效。</p>
  */
 function exposeHostRuntime(): void {
-  Object.assign(globalThis, { LingXi: Object.freeze({ hostApiVersion: HOST_API_VERSION, vue: Vue }) });
+  const wallpaper = typeof window !== 'undefined' ? (window.electronAPI?.wallpaper ?? null) : null;
+  Object.assign(globalThis, { LingXi: Object.freeze({ hostApiVersion: HOST_API_VERSION, vue: Vue, wallpaper }) });
 }
 
 function resolveActivateFn(mod: PluginModule): PluginActivateFn | undefined {

@@ -42,6 +42,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
     openDir: () => ipcRenderer.invoke('plugins:open-dir'),
   },
   /** 重启应用（数据目录变更后需要重启才生效）；主进程会校验调用来源 */
+  /** Steam Wallpaper Engine 工坊扫描与本地壁纸库（媒体经 lx-media:// 流式读取）。 */
+  wallpaper: {
+    pickWorkshop: () => ipcRenderer.invoke('wallpaper:pick-workshop'),
+    scanWorkshop: () => ipcRenderer.invoke('wallpaper:scan-workshop'),
+    importFromWorkshop: (request) => ipcRenderer.invoke('wallpaper:import', request),
+    list: () => ipcRenderer.invoke('wallpaper:list'),
+    delete: (id) => ipcRenderer.invoke('wallpaper:delete', id),
+  },
   relaunchApp: () => ipcRenderer.invoke('app:relaunch'),
   /** 仅主页面使用，网页视图不加载此 preload。 */
   projectPage: {

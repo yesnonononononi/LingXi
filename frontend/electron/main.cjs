@@ -1,4 +1,4 @@
-const { app, BrowserWindow, WebContentsView, session, ipcMain, dialog, shell, Tray, Menu, Notification, nativeTheme, nativeImage, clipboard, systemPreferences } = require('electron');
+const { app, BrowserWindow, WebContentsView, session, ipcMain, dialog, shell, Tray, Menu, Notification, nativeTheme, nativeImage, clipboard, systemPreferences, protocol } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const backend = require('./backend.cjs');
@@ -8,6 +8,7 @@ const { registerDesignMcpBridge } = require('./design-mcp-bridge.cjs');
 const { createBrowserMcpServer } = require('./browser-mcp-server.cjs');
 const { registerBackgroundImages } = require('./background-images.cjs');
 const { registerPluginsManager } = require('./plugins-manager.cjs');
+const { registerWallpaperWorkshop } = require('./wallpaper-workshop.cjs');
 const { registerImageActions } = require('./image-actions.cjs');
 const { registerNotificationWindow, normalizePayload } = require('./notification-window.cjs');
 const { createDisabledPet, resolvePetExposure } = require('./pet-feature-gate.cjs');
@@ -192,7 +193,22 @@ const lxProtocol = petExposure.enabled ? require('./lx-protocol.cjs') : null;
  * <p>⚠️ 必须在 ready 之前登记：ready 之后登记会抛异常且不生效，表现就是
  * `lxa://` 被当成未知 scheme，模型永远加载不出来。</p>
  */
-if (lxProtocol) lxProtocol.registerLxSchemePrivileges();
+if (lxProtocol) {
+  lxProtocol.registerLxSchemePrivileges(['lx-media']);
+} else {
+  protocol.registerSchemesAsPrivileged([
+    {
+      scheme: 'lx-media',
+      privileges: {
+        standard: true,
+        secure: true,
+        supportFetchAPI: true,
+        stream: true,
+        corsEnabled: true,
+      },
+    },
+  ]);
+}
 
 
 // 后端日志与工作目录都放 userData：安装到 Program Files 后应用目录不可写
@@ -390,6 +406,14 @@ const pluginsManager = registerPluginsManager({
   shell,
   getWindow: () => mainWindow,
   userDataDir,
+  assertTrustedSender,
+});
+
+const wallpaperWorkshop = registerWallpaperWorkshop({
+  ipcMain,
+  dialog,
+  userDataDir,
+  getWindow: () => mainWindow,
   assertTrustedSender,
 });
 
@@ -780,6 +804,12 @@ app.whenReady().then(async () => {
     }
   }
 
+  try {
+    protocol.handle('lx-media', (request) => wallpaperWorkshop.handleMediaRequest(request));
+  } catch (err) {
+    console.warn(`[wallpaper] lx-media 协议注册失败: ${(err && err.message) || err}`);
+  }
+
   // 先起后端再建窗口：前端一加载就发请求，后端没就绪会满屏请求失败
   createSplash();
 
@@ -877,6 +907,7 @@ app.on('before-quit', () => {
   // 背景 IPC 只是注销通道，不删用户图片（图片要跨重启保留）
   backgroundImages.close();
   pluginsManager.close();
+  wallpaperWorkshop.close();
   // 图片动作只是注销两条通道，没有需要落盘的状态
   imageActions.close();
   // 通知卡片不进任务栏，退出后没人能关掉它们，必须在这里主动收干净
