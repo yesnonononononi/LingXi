@@ -143,7 +143,7 @@ export interface ElectronAPI {
   /** 主页背景（选图 / 读图 / 清除）。Web 端为 undefined，调用方需判空。 */
   background?: ElectronBackgroundAPI;
   plugins?: ElectronPluginsAPI;
-  wallpaper?: ElectronWallpaperAPI;
+  hostFs?: ElectronHostFsAPI;
   /** 项目页面原生视图通道。Web 端为 undefined，调用方需判空。 */
   projectPage?: ElectronProjectPageAPI;
   /** 内置浏览器本地 MCP 服务通道。Web 端为 undefined，调用方需判空。 */
@@ -220,47 +220,70 @@ export interface InstalledPluginManifest {
   readonly sourceDir?: string;
 }
 
-export interface WorkshopWallpaperItem {
-  readonly id: string;
-  readonly title: string;
-  readonly type: string;
-  readonly file: string | null;
-  readonly kind: 'video' | 'image' | null;
-  readonly playable: boolean;
-  readonly previewUrl: string | null;
+export interface HostFsGrantItem {
+  readonly grantId: string;
+  readonly dir: string;
+  readonly updatedAt: number;
 }
 
-export interface LibraryWallpaperItem {
-  readonly id: string;
+export interface HostFsDirEntry {
   readonly name: string;
+  readonly isDirectory: boolean;
+  readonly size: number;
+  readonly mtime: number;
+}
+
+export interface HostFsDataFileItem {
+  readonly fileName: string;
   readonly ext: string;
-  readonly kind: 'video' | 'image';
   readonly size: number;
   readonly mtime: number;
   readonly mediaUrl: string;
 }
 
-export interface ElectronWallpaperAPI {
-  pickWorkshop: () => Promise<{
+export interface ElectronHostFsAPI {
+  pickDirectory: (request: { pluginId: string; title?: string }) => Promise<{
     ok: boolean;
     canceled?: boolean;
-    workshopDir?: string | null;
-    items?: WorkshopWallpaperItem[];
+    grantId?: string;
+    dir?: string;
     error?: string;
   }>;
-  scanWorkshop: () => Promise<{
+  listGrants: (request: { pluginId: string }) => Promise<{
     ok: boolean;
-    workshopDir?: string | null;
-    items?: WorkshopWallpaperItem[];
+    items?: HostFsGrantItem[];
     error?: string;
   }>;
-  importFromWorkshop: (request: { itemId: string; file: string }) => Promise<{
+  readDir: (request: { pluginId: string; grantId: string; relPath?: string }) => Promise<{
     ok: boolean;
-    item?: LibraryWallpaperItem;
+    entries?: HostFsDirEntry[];
     error?: string;
   }>;
-  list: () => Promise<{ ok: boolean; items?: LibraryWallpaperItem[]; error?: string }>;
-  delete: (id: string) => Promise<{ ok: boolean; deleted?: boolean; error?: string }>;
+  readText: (request: { pluginId: string; grantId: string; relPath: string }) => Promise<{
+    ok: boolean;
+    content?: string;
+    error?: string;
+  }>;
+  importFile: (request: {
+    pluginId: string;
+    grantId: string;
+    relPath: string;
+    targetName?: string;
+  }) => Promise<{
+    ok: boolean;
+    item?: HostFsDataFileItem;
+    error?: string;
+  }>;
+  listDataFiles: (request: { pluginId: string }) => Promise<{
+    ok: boolean;
+    items?: HostFsDataFileItem[];
+    error?: string;
+  }>;
+  deleteDataFile: (request: { pluginId: string; fileName: string }) => Promise<{
+    ok: boolean;
+    deleted?: boolean;
+    error?: string;
+  }>;
 }
 
 export interface ElectronPluginsAPI {

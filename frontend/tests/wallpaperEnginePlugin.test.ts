@@ -5,7 +5,7 @@ import {afterEach, beforeEach, test} from 'node:test';
 import {initInstalledPlugins, resetInstalledPluginsForTest} from '../src/plugins/installedPlugins';
 import {resetPluginHost, togglePlugin, usePluginHost} from '../src/plugins/pluginHost';
 import {globalSlotRegistry} from '../src/extensions';
-import type {ElectronPluginsAPI, ElectronWallpaperAPI, InstalledPluginManifest} from '../src/utils/platform';
+import type {ElectronHostFsAPI, ElectronPluginsAPI, InstalledPluginManifest} from '../src/utils/platform';
 
 const PLUGIN_DIR = resolve(process.cwd(), '../plugins/wallpaper-engine');
 
@@ -46,7 +46,7 @@ afterEach(() => {
   restoreGlobals = null;
 });
 
-test('Steam 壁纸工坊插件可注册独立设置 Tab、扫描导入并挂载 app.background.surface，停用后完整回收', async () => {
+test('Steam 壁纸工坊插件通过通用 hostFs 能力注册设置 Tab、挂载 app.background.surface，停用后完整回收', async () => {
   const pkg = loadWallpaperPlugin();
   const storageMap = new Map<string, string>();
   const styleNodes: Array<{ remove: () => void }> = [];
@@ -75,45 +75,38 @@ test('Steam 壁纸工坊插件可注册独立设置 Tab、扫描导入并挂载 
     },
   };
 
-  const wallpaperApi: ElectronWallpaperAPI = {
-    async pickWorkshop() {
-      return { ok: true, workshopDir: 'D:\\Steam\\431960', items: [] };
+  const hostFsApi: ElectronHostFsAPI = {
+    async pickDirectory() {
+      return { ok: true, grantId: 'grant1', dir: 'D:\\Steam\\431960' };
     },
-    async scanWorkshop() {
+    async listGrants() {
+      return { ok: true, items: [{ grantId: 'grant1', dir: 'D:\\Steam\\431960', updatedAt: 1 }] };
+    },
+    async readDir() {
+      return { ok: true, entries: [{ name: '2001', isDirectory: true, size: 0, mtime: 1 }] };
+    },
+    async readText() {
       return {
         ok: true,
-        workshopDir: 'D:\\Steam\\431960',
-        items: [
-          {
-            id: '2001',
-            title: 'Neon City',
-            type: 'video',
-            file: 'city.mp4',
-            kind: 'video',
-            playable: true,
-            previewUrl: 'lx-media://workshop-preview/2001/preview.jpg',
-          },
-        ],
+        content: JSON.stringify({ title: 'Neon City', type: 'video', file: 'city.mp4', preview: 'preview.jpg' }),
       };
     },
-    async importFromWorkshop() {
+    async importFile() {
       return {
         ok: true,
         item: {
-          id: '2001_city.mp4',
-          name: '2001_city',
+          fileName: '2001_city.mp4',
           ext: '.mp4',
-          kind: 'video',
           size: 1024,
           mtime: 1,
-          mediaUrl: 'lx-media://wallpapers/2001_city.mp4',
+          mediaUrl: 'lx-media://plugin-data/wallpaper-engine/2001_city.mp4',
         },
       };
     },
-    async list() {
+    async listDataFiles() {
       return { ok: true, items: [] };
     },
-    async delete() {
+    async deleteDataFile() {
       return { ok: true, deleted: true };
     },
   };
@@ -123,7 +116,7 @@ test('Steam 壁纸工坊插件可注册独立设置 Tab、扫描导入并挂载 
   const prevStorage = globals.localStorage;
   const prevDocument = globals.document;
 
-  globals.window = { electronAPI: { plugins: pluginsApi, wallpaper: wallpaperApi } };
+  globals.window = { electronAPI: { plugins: pluginsApi, hostFs: hostFsApi } };
   globals.localStorage = {
     getItem: (k: string) => storageMap.get(k) ?? null,
     setItem: (k: string, v: string) => { storageMap.set(k, String(v)); },
@@ -152,13 +145,12 @@ test('Steam 壁纸工坊插件可注册独立设置 Tab、扫描导入并挂载 
     globals.document = prevDocument;
   };
 
-  // 预设已选壁纸后激活插件，应立即向 app.background.surface 贡献背景组件
   storageMap.set(
     'lx_plugin_data:wallpaper-engine:config',
     JSON.stringify({
       enabled: true,
       activeId: '2001_city.mp4',
-      activeMediaUrl: 'lx-media://wallpapers/2001_city.mp4',
+      activeMediaUrl: 'lx-media://plugin-data/wallpaper-engine/2001_city.mp4',
       activeKind: 'video',
       shade: 40,
       fit: 'cover',

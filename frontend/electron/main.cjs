@@ -8,7 +8,7 @@ const { registerDesignMcpBridge } = require('./design-mcp-bridge.cjs');
 const { createBrowserMcpServer } = require('./browser-mcp-server.cjs');
 const { registerBackgroundImages } = require('./background-images.cjs');
 const { registerPluginsManager } = require('./plugins-manager.cjs');
-const { registerWallpaperWorkshop } = require('./wallpaper-workshop.cjs');
+const { registerPluginHostFs } = require('./plugin-host-fs.cjs');
 const { registerImageActions } = require('./image-actions.cjs');
 const { registerNotificationWindow, normalizePayload } = require('./notification-window.cjs');
 const { createDisabledPet, resolvePetExposure } = require('./pet-feature-gate.cjs');
@@ -409,7 +409,7 @@ const pluginsManager = registerPluginsManager({
   assertTrustedSender,
 });
 
-const wallpaperWorkshop = registerWallpaperWorkshop({
+const pluginHostFs = registerPluginHostFs({
   ipcMain,
   dialog,
   userDataDir,
@@ -805,9 +805,9 @@ app.whenReady().then(async () => {
   }
 
   try {
-    protocol.handle('lx-media', (request) => wallpaperWorkshop.handleMediaRequest(request));
+    protocol.handle('lx-media', (request) => pluginHostFs.handleMediaRequest(request));
   } catch (err) {
-    console.warn(`[wallpaper] lx-media 协议注册失败: ${(err && err.message) || err}`);
+    console.warn(`[host-fs] lx-media 协议注册失败: ${(err && err.message) || err}`);
   }
 
   // 先起后端再建窗口：前端一加载就发请求，后端没就绪会满屏请求失败
@@ -907,7 +907,7 @@ app.on('before-quit', () => {
   // 背景 IPC 只是注销通道，不删用户图片（图片要跨重启保留）
   backgroundImages.close();
   pluginsManager.close();
-  wallpaperWorkshop.close();
+  pluginHostFs.close();
   // 图片动作只是注销两条通道，没有需要落盘的状态
   imageActions.close();
   // 通知卡片不进任务栏，退出后没人能关掉它们，必须在这里主动收干净

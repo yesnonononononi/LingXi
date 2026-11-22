@@ -1,3 +1,5 @@
+const PLUGIN_ID = 'wallpaper-engine';
+
 const DEFAULT_CONFIG = {
   enabled: true,
   activeId: '',
@@ -8,8 +10,26 @@ const DEFAULT_CONFIG = {
   muted: true,
 };
 
+const MEDIA_EXT_KIND = {
+  '.mp4': 'video',
+  '.m4v': 'video',
+  '.webm': 'video',
+  '.gif': 'image',
+  '.jpg': 'image',
+  '.jpeg': 'image',
+  '.png': 'image',
+  '.webp': 'image',
+};
+
+const PREVIEW_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif']);
+
 const TAB_ICON_PATH =
   'M4 5a2 2 0 012-2h12a2 2 0 012 2v10a2 2 0 01-2 2H6a2 2 0 01-2-2V5zm4 14h8m-4-2v2';
+
+function extname(fileName) {
+  const idx = String(fileName ?? '').lastIndexOf('.');
+  return idx >= 0 ? String(fileName).slice(idx).toLowerCase() : '';
+}
 
 function normalizeConfig(raw) {
   const next = { ...DEFAULT_CONFIG, ...(raw && typeof raw === 'object' ? raw : {}) };
@@ -26,7 +46,7 @@ function normalizeConfig(raw) {
 function mountOwnStyles(cssText) {
   if (typeof document === 'undefined' || !document.head) return () => {};
   const style = document.createElement('style');
-  style.setAttribute('data-lx-plugin-own', 'wallpaper-engine');
+  style.setAttribute('data-lx-plugin-own', PLUGIN_ID);
   style.textContent = cssText;
   document.head.appendChild(style);
   return () => style.remove();
@@ -122,9 +142,10 @@ const OWN_CSS = `
 
 export function activate(ctx) {
   const { defineComponent, h, onMounted, ref, watch } = globalThis.LingXi.vue;
-  const getBridge = () => globalThis.LingXi?.wallpaper ?? null;
+  const getHostFs = () => globalThis.LingXi?.hostFs ?? null;
 
   const config = ref(normalizeConfig(ctx.storage.get('config', DEFAULT_CONFIG)));
+  const activeGrantId = ref('');
   const workshopDir = ref('');
   const workshopItems = ref([]);
   const libraryItems = ref([]);
@@ -137,24 +158,77 @@ export function activate(ctx) {
     ctx.storage.set('config', next);
   };
 
+  /** 在插件侧解析 Wallpaper Engine 431960 工坊目录结构（不污染宿主）。 */
+  const scanWorkshopViaHostFs = async (hostFs, grantId) => {
+    const dirRes = await hostFs.readDir({ pluginId: PLUGIN_ID, grantId });
+    if (!dirRes.ok || !Array.isArray(dirRes.entries)) return [];
+    const scanned = [];
+    for (const entry of dirRes.entries) {
+      if (!entry.isDirectory) continue;
+      try {
+        const textRes = await hostFs.readText({
+          pluginId: PLUGIN_ID,
+          grantId,
+          relPath: `${entry.name}/project.json`,
+        });
+        if (!textRes.ok || !textRes.content) continue;
+        const project = JSON.parse(textRes.content);
+        if (!project || typeof project !== 'object') continue;
+        const rawFile = typeof project.file === 'string' ? project.file.replace(/\\/g, '/') : '';
+        const kind = rawFile ? (MEDIA_EXT_KIND[extname(rawFile)] ?? null) : null;
+        const rawPreview = typeof project.preview === 'string' ? project.preview.replace(/\\/g, '/') : '';
+        const hasPreview = Boolean(rawPreview && PREVIEW_EXTS.has(extname(rawPreview)));
+        scanned.push({
+          id: entry.name,
+          title: typeof project.title === 'string' && project.title.trim() ? project.title.trim() : entry.name,
+          type: typeof project.type === 'string' ? project.type.toLowerCase() : 'unknown',
+          file: kind ? `${entry.name}/${rawFile}` : null,
+          kind,
+          playable: kind !== null,
+          previewUrl: hasPreview
+            ? `lx-media://grant/${encodeURIComponent(PLUGIN_ID)}/${encodeURIComponent(grantId)}/${encodeURIComponent(entry.name)}/${rawPreview}`
+            : null,
+        });
+      } catch {
+        // 跳过缺少或损坏的 project.json
+      }
+    }
+    scanned.sort((a, b) => Number(b.playable) - Number(a.playable) || a.title.localeCompare(b.title));
+    return scanned;
+  };
+
   const refreshLists = async () => {
-    const bridge = getBridge();
-    if (!bridge) {
-      errorMsg.value = 'Steam 壁纸扫描仅在桌面端可用';
+    const hostFs = getHostFs();
+    if (!hostFs) {
+      errorMsg.value = '受控本地文件能力仅在桌面端可用';
       return;
     }
     busy.value = true;
     errorMsg.value = '';
     try {
-      const [wsRes, libRes] = await Promise.all([bridge.scanWorkshop(), bridge.list()]);
-      if (wsRes.ok) {
-        workshopDir.value = wsRes.workshopDir || '';
-        workshopItems.value = wsRes.items || [];
-      } else if (wsRes.error) {
-        errorMsg.value = wsRes.error;
+      const [grantsRes, libRes] = await Promise.all([
+        hostFs.listGrants({ pluginId: PLUGIN_ID }),
+        hostFs.listDataFiles({ pluginId: PLUGIN_ID }),
+      ]);
+      if (grantsRes.ok && Array.isArray(grantsRes.items) && grantsRes.items.length > 0) {
+        const latest = grantsRes.items[0];
+        activeGrantId.value = latest.grantId;
+        workshopDir.value = latest.dir;
+        workshopItems.value = await scanWorkshopViaHostFs(hostFs, latest.grantId);
+      } else {
+        activeGrantId.value = '';
+        workshopDir.value = '';
+        workshopItems.value = [];
       }
-      if (libRes.ok) {
-        libraryItems.value = libRes.items || [];
+      if (libRes.ok && Array.isArray(libRes.items)) {
+        libraryItems.value = libRes.items
+          .filter(item => Boolean(MEDIA_EXT_KIND[item.ext]))
+          .map(item => ({
+            id: item.fileName,
+            name: item.fileName.slice(0, item.fileName.length - item.ext.length),
+            kind: MEDIA_EXT_KIND[item.ext],
+            mediaUrl: item.mediaUrl,
+          }));
       }
     } catch (err) {
       errorMsg.value = err instanceof Error ? err.message : String(err);
@@ -164,15 +238,19 @@ export function activate(ctx) {
   };
 
   const handlePickWorkshop = async () => {
-    const bridge = getBridge();
-    if (!bridge) return;
+    const hostFs = getHostFs();
+    if (!hostFs) return;
     busy.value = true;
     errorMsg.value = '';
     try {
-      const res = await bridge.pickWorkshop();
-      if (res.ok) {
-        workshopDir.value = res.workshopDir || '';
-        workshopItems.value = res.items || [];
+      const res = await hostFs.pickDirectory({
+        pluginId: PLUGIN_ID,
+        title: '选择 Steam Wallpaper Engine 工坊目录（431960）',
+      });
+      if (res.ok && res.grantId) {
+        activeGrantId.value = res.grantId;
+        workshopDir.value = res.dir || '';
+        workshopItems.value = await scanWorkshopViaHostFs(hostFs, res.grantId);
       } else if (!res.canceled && res.error) {
         errorMsg.value = res.error;
       }
@@ -184,21 +262,26 @@ export function activate(ctx) {
   };
 
   const handleImportAndApply = async (item) => {
-    const bridge = getBridge();
-    if (!bridge || !item.playable || !item.file) return;
+    const hostFs = getHostFs();
+    if (!hostFs || !activeGrantId.value || !item.playable || !item.file) return;
     busy.value = true;
     errorMsg.value = '';
     try {
-      const res = await bridge.importFromWorkshop({ itemId: item.id, file: item.file });
+      const res = await hostFs.importFile({
+        pluginId: PLUGIN_ID,
+        grantId: activeGrantId.value,
+        relPath: item.file,
+        targetName: `${item.id}_${item.file.split('/').pop()}`,
+      });
       if (!res.ok || !res.item) {
         errorMsg.value = res.error || '导入壁纸失败';
         return;
       }
       updateConfig({
         enabled: true,
-        activeId: res.item.id,
+        activeId: res.item.fileName,
         activeMediaUrl: res.item.mediaUrl,
-        activeKind: res.item.kind,
+        activeKind: MEDIA_EXT_KIND[res.item.ext] ?? 'video',
       });
       await refreshLists();
     } catch (err) {
@@ -218,9 +301,9 @@ export function activate(ctx) {
   };
 
   const handleDeleteLibraryItem = async (item) => {
-    const bridge = getBridge();
-    if (!bridge) return;
-    await bridge.delete(item.id);
+    const hostFs = getHostFs();
+    if (!hostFs) return;
+    await hostFs.deleteDataFile({ pluginId: PLUGIN_ID, fileName: item.id });
     if (config.value.activeId === item.id) {
       updateConfig({ activeId: '', activeMediaUrl: '' });
     }
@@ -280,7 +363,7 @@ export function activate(ctx) {
                   'div',
                   { style: 'font-size:12px;color:var(--lx-tertiary);margin-top:2px' },
                   workshopDir.value
-                    ? `工坊目录：${workshopDir.value}`
+                    ? `已授权目录：${workshopDir.value}`
                     : '请选择 Steam 库下的 steamapps/workshop/content/431960 目录',
                 ),
               ]),

@@ -42,13 +42,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
     openDir: () => ipcRenderer.invoke('plugins:open-dir'),
   },
   /** 重启应用（数据目录变更后需要重启才生效）；主进程会校验调用来源 */
-  /** Steam Wallpaper Engine 工坊扫描与本地壁纸库（媒体经 lx-media:// 流式读取）。 */
-  wallpaper: {
-    pickWorkshop: () => ipcRenderer.invoke('wallpaper:pick-workshop'),
-    scanWorkshop: () => ipcRenderer.invoke('wallpaper:scan-workshop'),
-    importFromWorkshop: (request) => ipcRenderer.invoke('wallpaper:import', request),
-    list: () => ipcRenderer.invoke('wallpaper:list'),
-    delete: (id) => ipcRenderer.invoke('wallpaper:delete', id),
+  /** 插件通用受控本地文件系统（目录授权、读文本/目录、私有数据文件与 lx-media:// 流式协议）。 */
+  hostFs: {
+    pickDirectory: (request) => ipcRenderer.invoke('host-fs:pick-directory', request),
+    listGrants: (request) => ipcRenderer.invoke('host-fs:list-grants', request),
+    readDir: (request) => ipcRenderer.invoke('host-fs:read-dir', request),
+    readText: (request) => ipcRenderer.invoke('host-fs:read-text', request),
+    importFile: (request) => ipcRenderer.invoke('host-fs:import-file', request),
+    listDataFiles: (request) => ipcRenderer.invoke('host-fs:list-data-files', request),
+    deleteDataFile: (request) => ipcRenderer.invoke('host-fs:delete-data-file', request),
   },
   relaunchApp: () => ipcRenderer.invoke('app:relaunch'),
   /** 仅主页面使用，网页视图不加载此 preload。 */
