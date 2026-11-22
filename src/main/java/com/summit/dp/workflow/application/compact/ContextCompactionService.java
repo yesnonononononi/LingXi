@@ -104,7 +104,18 @@ public class ContextCompactionService {
         if (before == null) {
             throw new ClientException("当前模型未配置上下文窗口，无法评估用量，压缩已取消");
         }
-        rejectLowUsage(before);
+        if (before.ratio() <= MIN_USAGE_RATIO) {
+            // 拒绝不是错误而是结论：界面上的用量环可能停在旧数字（上一轮刚压过、或推送丢了），
+            // 不把量到的真实占比带回去，用户只会反复点同一个按钮、每次都得到同一句拒绝。
+            return ContextCompactionVO.builder()
+                    .compacted(false)
+                    .tokensBefore(before.tokenCount())
+                    .maxTokens(before.maxTokens())
+                    .ratio(before.ratio())
+                    .auditRefreshed(false)
+                    .message(lowUsageMessage(before))
+                    .build();
+        }
 
         boolean compacted = modelCompacter.compact(new ContextCompactRequest(execution));
         if (!compacted) {
@@ -174,12 +185,10 @@ public class ContextCompactionService {
                 .orElseThrow(() -> new ClientException("执行快照不存在或已回收，无法压缩上下文"));
     }
 
-    private static void rejectLowUsage(ContextUsageMetric before) {
-        if (before.ratio() <= MIN_USAGE_RATIO) {
-            throw new ClientException(String.format(
-                    "当前上下文用量仅 %.1f%%，未超过 %.0f%%，无需压缩",
-                    before.ratio() * 100, MIN_USAGE_RATIO * 100));
-        }
+    /** 用量不足的说明文案：必须说清「现在多少、门槛多少」，否则用户不知道该等到什么时候。 */
+    private static String lowUsageMessage(ContextUsageMetric before) {
+        return String.format("当前上下文用量仅 %.1f%%，未超过 %.0f%%，无需压缩",
+                before.ratio() * 100, MIN_USAGE_RATIO * 100);
     }
 
     /** 落库压缩后的用量：审计回执与用量环都按会话行的这一对数取「实时值」。 */

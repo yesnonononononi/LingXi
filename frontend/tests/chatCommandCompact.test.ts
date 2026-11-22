@@ -65,6 +65,12 @@ const MUTATIONS: MutationTable = {
         '      if (!result || !isOk(result.code)) throw new Error(result.errMsg || \'压缩失败\');')
       .replace(/[ \t]*if \(refusal\) throw refusal;[ \t]*\r?\n/, '');
   },
+  // 注回缺陷：拒绝分支冒充「压缩完成」（环会被画成刚压过，而上下文其实没变）
+  'compact-fake-compressed': source => {
+    const anchor = "            phase: 'UPDATE',";
+    assert.ok(source.includes(anchor), '补丁锚点失效：找不到拒绝分支的用量遥测相位');
+    return source.replace(anchor, "            phase: 'SQUEEZE_COMPLETED',");
+  },
 };
 
 const PARSER_MUTATIONS: MutationTable = {
@@ -80,6 +86,7 @@ const AGENT_MUTATIONS: MutationTable = {
 };
 const CHAT_VIEW_MUTATIONS: MutationTable = {
   'compact-swallow-errmsg': MUTATIONS['compact-swallow-errmsg']!,
+  'compact-fake-compressed': MUTATIONS['compact-fake-compressed']!,
 };
 
 const mutation = readMutationFlag();
@@ -260,3 +267,21 @@ function extractFunctionBody(source: string, anchor: string): string {
   }
   return assert.fail(`花括号未配平: ${anchor}`);
 }
+
+/**
+ * 被拒的压缩也要把「后端刚量到的真实用量」刷回环上。
+ *
+ * <p>典型现场：用户刚压过一次（或推送丢了一帧），界面环还显示 60%，后端其实只剩 12%，
+ * 于是点一次被拒一次，两次都只看到一句话。拒绝回执因此必须带 {@code tokensBefore /
+ * maxTokens / ratio}，界面据此纠正读数 —— 但绝不能标成「已压缩」，那是在撒谎。</p>
+ */
+test('压缩被拒时把后端量到的真实用量刷回环上：只纠正用量，不冒充已压缩', () => {
+  const source = readMutantSource(CHAT_VIEW, mutation, CHAT_VIEW_MUTATIONS);
+  const body = extractFunctionBody(source, 'const handleCompactContext = async (): Promise<void> => {');
+  const refusalStart = body.indexOf('data?.compacted === false');
+  assert.ok(refusalStart > 0, '找不到「本次没压缩」分支');
+  const refusal = body.slice(refusalStart);
+  assert.ok(refusal.includes('setContextUsage('), '拒绝回执里的真实用量必须刷到环上，否则用户只看到旧数字');
+  assert.ok(refusal.includes("phase: 'UPDATE'"), '拒绝只纠正用量，相位必须是纯遥测');
+  assert.ok(!refusal.includes("phase: 'SQUEEZE_COMPLETED'"), '没压缩却标成 SQUEEZE_COMPLETED 就是撒谎');
+});

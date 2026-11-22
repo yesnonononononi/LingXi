@@ -1109,6 +1109,21 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
         });
       }
       if (data?.compacted === false) {
+        // 拒绝也可能带着后端刚量到的真实用量：界面环若停在旧数字，用户会反复点同一个按钮、
+        // 每次都得到同一句拒绝。只纠正用量，绝不标成「已压缩」（phase=UPDATE 是纯遥测）。
+        const measuredTokens = toTokenAuditNumber(data.tokensBefore);
+        const measuredMax = toTokenAuditNumber(data.maxTokens) ?? session.contextMaxTokens ?? null;
+        const measuredRatio = typeof data.ratio === 'number'
+          ? data.ratio
+          : measuredTokens !== null && measuredMax ? measuredTokens / measuredMax : undefined;
+        if (measuredTokens !== null) {
+          chatSessionStore.setContextUsage(session.id, {
+            phase: 'UPDATE',
+            tokenCount: measuredTokens,
+            maxTokens: measuredMax ?? undefined,
+            ratio: measuredRatio,
+          });
+        }
         void notice(data.message || t('chat.compact.skipped'));
       }
     } catch (err) {

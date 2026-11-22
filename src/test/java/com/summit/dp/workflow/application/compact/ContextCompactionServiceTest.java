@@ -122,14 +122,20 @@ class ContextCompactionServiceTest {
     }
 
     @Test
-    @DisplayName("用量不超过 20% 直接拒绝：压缩只会白烧一次模型调用并打断前缀缓存")
-    void rejectsWhenUsageIsAtOrBelowThreshold() {
+    @DisplayName("用量不超过 20%：不压缩，但必须把量到的真实用量带回去")
+    void reportsMeasuredUsageWhenBelowThreshold() {
         givenReadyExecution();
         when(usageReporter.report(execution)).thenReturn(ContextUsageMetric.of(2000, 10000));
 
-        ClientException failure = assertThrows(ClientException.class, () -> service.compact(SESSION_ID, null));
+        ContextCompactionVO result = service.compact(SESSION_ID, null);
 
-        assertTrue(failure.getMessage().contains("20%"), "拒绝文案要说清门槛，否则用户不知道该等多久");
+        assertFalse(result.isCompacted(), "没压缩就不能报成压缩成功");
+        assertEquals(Integer.valueOf(2000), result.getTokensBefore());
+        assertEquals(Integer.valueOf(10000), result.getMaxTokens(), "只给已用不给上限，前端算不出占比");
+        assertEquals(0.2d, result.getRatio(), 1e-9, "拒绝时必须带回真实占比，否则用量环停在旧数字上");
+        assertNull(result.getTokensAfter(), "没压缩就不该给一个「压缩后」数字");
+        assertNull(result.getAudit(), "没压缩时下发旧审计会让「压缩完还是这么大」变成合理错觉");
+        assertTrue(result.getMessage().contains("20%"), "拒绝文案要说清门槛，否则用户不知道该等多久");
         verify(modelCompacter, never()).compact(any());
         verify(modelContextService, never()).replace(anyLong(), any());
     }

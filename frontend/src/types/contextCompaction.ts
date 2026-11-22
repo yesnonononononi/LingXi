@@ -16,6 +16,10 @@ export interface ContextCompactionResult {
   tokensBefore?: number | null;
   /** 压缩后已用 token；未压缩时不重复下发。 */
   tokensAfter?: number | null;
+  /** 本次测量到的上下文窗口上限；拒绝时也下发，界面靠「已用 / 上限」算占比。 */
+  maxTokens?: number | null;
+  /** 本次测量到的真实占比；`compacted === false` 时同样下发，界面据此纠正过期数字。 */
+  ratio?: number | null;
   /** 是否成功重算并落库了审计快照（与压缩是否成功无关）。 */
   auditRefreshed?: boolean;
   /** 后端说明文案（成功摘要 / 未压缩原因）。 */
