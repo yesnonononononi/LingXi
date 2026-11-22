@@ -7,6 +7,7 @@ import {afterEach, beforeEach, test} from 'node:test';
 import type {VNode} from 'vue';
 import {initInstalledPlugins, resetInstalledPluginsForTest} from '../src/plugins/installedPlugins';
 import {resetPluginHost, togglePlugin, usePluginHost} from '../src/plugins/pluginHost';
+import {globalSlotRegistry, globalThemeService} from '../src/extensions';
 import type {ElectronPluginsAPI} from '../src/utils/platform';
 
 const require = createRequire(import.meta.url);
@@ -172,18 +173,24 @@ test('Claude Code 主题包插件可安装、注入暖炭黑/米白纸张配色�
   assert.equal(host.settingsTabs.length, 0);
 
   await togglePlugin('claude-code-theme');
-  assert.equal(host.plugins.value[0]?.active, true);
+  assert.equal(host.plugins.value[0]?.active, true, host.plugins.value[0]?.error);
   assert.equal(env.styleNodes.length, 1);
 
-  const initialCss = env.styleNodes[0]?.textContent ?? '';
-  assert.match(initialCss, /--lx-canvas:\s*#161412/);
-  assert.match(initialCss, /--lx-accent:\s*#d97757/);
-  assert.match(initialCss, /html\.light,\s*html\[data-theme="light"\]/);
-  assert.match(initialCss, /--lx-canvas:\s*#faf9f5/);
-  assert.match(initialCss, /\[data-slot="workspace-row"\]\[data-active\],\s*\[data-slot="session-row"\]\[data-active\]\s*\{[^}]*box-shadow:\s*inset 3px 0 0 var\(--lx-accent\)\s*!important/);
-  assert.match(initialCss, /\[data-slot="chat-input-shell"\]\s*\{[^}]*box-shadow:\s*none\s*!important/);
-  assert.match(initialCss, /\[data-slot="process-tool-detail"\]/);
-  assert.match(initialCss, /\[data-slot="process-panel"\]\s*\[data-slot="process-thought"\],\s*\[data-slot="process-panel"\]\s*\[data-slot="process-tool"\]\s*\{[^}]*background:\s*transparent\s*!important/);
+  const initialOverrides = globalThemeService.getSnapshot().overrides;
+  assert.equal(initialOverrides['canvas'], '#161412');
+  assert.equal(initialOverrides['accent'], '#d97757');
+
+  // 亮色切换由 ThemeService 折叠出对应 variant，不再依赖 CSS 选择器
+  globalThemeService.setPreference('light');
+  assert.equal(globalThemeService.getSnapshot().overrides['canvas'], '#faf9f5');
+  globalThemeService.setPreference('dark');
+
+  // 自有样式零 !important、零 --lx-* 声明、零 [data-slot] 穿透
+  const ownCss = env.styleNodes[0]?.textContent ?? '';
+  assert.doesNotMatch(ownCss, /!important/);
+  assert.doesNotMatch(ownCss, /--lx-[a-z0-9-]+\s*:/);
+  assert.doesNotMatch(ownCss, /\[data-slot=/);
+  assert.ok(globalSlotRegistry.listEntries('conversation.input.shell').some(e => e.key === 'claude-code-theme/input-shell'));
 
   const bgSlot = host.pluginSlots.background.surface as unknown as { render?: () => VNode };
   assert.ok(bgSlot?.render);
@@ -223,9 +230,9 @@ test('Claude Code 主题包插件可安装、注入暖炭黑/米白纸张配色�
   (radiusSlider.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '6' } });
   (gridToggle.props?.onClick as () => void)();
 
-  const updatedCss = env.styleNodes[0]?.textContent ?? '';
-  assert.match(updatedCss, /--lx-accent:\s*#6bbf8a/);
-  assert.match(updatedCss, /--lx-cc-radius:\s*6px/);
+  const updatedOverrides = globalThemeService.getSnapshot().overrides;
+  assert.equal(updatedOverrides['accent'], '#6bbf8a');
+  assert.equal(updatedOverrides['material-shell-radius'], '6px');
   assert.equal(host.pluginSlots.background.surface, undefined);
 
   const savedRaw = env.storageMap.get('lx_plugin_data:claude-code-theme:config');
@@ -238,6 +245,7 @@ test('Claude Code 主题包插件可安装、注入暖炭黑/米白纸张配色�
   await togglePlugin('claude-code-theme');
   assert.equal(host.plugins.value[0]?.active, false);
   assert.equal(env.styleNodes.length, 0);
+  assert.equal(globalThemeService.getSnapshot().overrides['accent'], undefined);
   assert.equal(host.pluginSlots.background.surface, undefined);
   assert.equal(host.pluginSlots.chatInput.contextUsage, undefined);
   assert.equal(host.settingsTabs.length, 0);

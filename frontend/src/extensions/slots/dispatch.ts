@@ -13,6 +13,8 @@ export interface StoredSlotEntry {
   /** 单调递增注册序号，保证同 order/priority 时按注册顺序稳定排序。 */
   readonly seq: number;
   readonly entryKey?: string;
+  readonly label?: string;
+  readonly iconPath?: string;
   readonly select?: (owner: never) => unknown;
   readonly component: Component;
   /** 渲染期抛错退位标记；退位后保留记录用于诊断，但不再参与渲染。 */

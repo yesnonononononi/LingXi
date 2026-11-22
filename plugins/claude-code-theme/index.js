@@ -199,297 +199,126 @@ function normalizeConfig(raw) {
   };
 }
 
-function buildClaudeCodeCss(config) {
+function buildTokenOverrides(config) {
   const theme = PALETTES[config.palette] || PALETTES.claude;
   const radius = `${config.radiusPx}px`;
-  const smallRadius = `${Math.max(4, config.radiusPx - 2)}px`;
 
-  const blocks = [
-    `
-:root {
-  --lx-canvas: ${theme.dark.canvas};
-  --lx-canvas-subtle: ${theme.dark.canvasSubtle};
-  --lx-canvas-glow-from: ${theme.dark.glow};
-  --lx-canvas-glow-via: transparent;
-  --lx-canvas-scrim: rgba(18, 16, 14, 0.72);
-  --lx-surface: ${theme.dark.surface};
-  --lx-surface-elevated: ${theme.dark.surfaceElevated};
-  --lx-surface-sunken: ${theme.dark.surfaceSunken};
-  --lx-surface-hover: rgba(245, 239, 232, 0.055);
-  --lx-surface-active: rgba(245, 239, 232, 0.10);
-  --lx-surface-selected: color-mix(in srgb, ${theme.dark.accent} 10%, ${theme.dark.surface});
-  --lx-surface-sidebar: ${theme.dark.sidebar};
-  --lx-user-bubble-bg: ${theme.dark.userBubbleBg};
-  --lx-user-bubble-ink: ${theme.dark.userBubbleInk};
+  const overrides = {
+    'canvas': { dark: theme.dark.canvas, light: theme.light.canvas },
+    'canvas-subtle': { dark: theme.dark.canvasSubtle, light: theme.light.canvasSubtle },
+    'canvas-glow-from': { dark: theme.dark.glow, light: theme.light.glow },
+    'canvas-glow-via': { dark: 'transparent', light: 'transparent' },
+    'canvas-scrim': { dark: 'rgba(18, 16, 14, 0.72)', light: 'rgba(250, 249, 245, 0.65)' },
+    'surface': { dark: theme.dark.surface, light: theme.light.surface },
+    'surface-elevated': { dark: theme.dark.surfaceElevated, light: theme.light.surfaceElevated },
+    'surface-sunken': { dark: theme.dark.surfaceSunken, light: theme.light.surfaceSunken },
+    'surface-hover': { dark: 'rgba(245, 239, 232, 0.055)', light: 'rgba(26, 24, 21, 0.045)' },
+    'surface-active': { dark: 'rgba(245, 239, 232, 0.10)', light: 'rgba(26, 24, 21, 0.08)' },
+    'surface-selected': {
+      dark: `color-mix(in srgb, ${theme.dark.accent} 10%, ${theme.dark.surface})`,
+      light: `color-mix(in srgb, ${theme.light.accent} 8%, ${theme.light.canvasSubtle})`,
+    },
+    'surface-sidebar': { dark: theme.dark.sidebar, light: theme.light.sidebar },
+    'user-bubble-bg': { dark: theme.dark.userBubbleBg, light: theme.light.userBubbleBg },
+    'user-bubble-ink': { dark: theme.dark.userBubbleInk, light: theme.light.userBubbleInk },
 
-  --lx-text-primary: #f5efe8;
-  --lx-text-primary-soft: #eae2d8;
-  --lx-text-secondary: #d9d0c7;
-  --lx-text-tertiary: #b8ada2;
-  --lx-text-muted: #8e8378;
-  --lx-text-faint: #695f56;
-  --lx-text-inverse: #161412;
-  --lx-text-on-accent: #ffffff;
+    'text-primary': { dark: '#f5efe8', light: '#1a1815' },
+    'text-primary-soft': { dark: '#eae2d8', light: '#2b2722' },
+    'text-secondary': { dark: '#d9d0c7', light: '#3d3832' },
+    'text-tertiary': { dark: '#b8ada2', light: '#5c554c' },
+    'text-muted': { dark: '#8e8378', light: '#7d756b' },
+    'text-faint': { dark: '#695f56', light: '#a39a8e' },
+    'text-inverse': { dark: '#161412', light: '#faf9f5' },
+    'text-on-accent': { dark: '#ffffff', light: '#ffffff' },
 
-  --lx-border-subtle: rgba(245, 239, 232, 0.09);
-  --lx-border-default: rgba(245, 239, 232, 0.16);
-  --lx-border-strong: rgba(245, 239, 232, 0.28);
-  --lx-border-focus: ${theme.dark.accent};
-  --lx-border-faint: rgba(245, 239, 232, 0.08);
+    'border-subtle': { dark: 'rgba(245, 239, 232, 0.09)', light: 'rgba(26, 24, 21, 0.09)' },
+    'border-default': { dark: 'rgba(245, 239, 232, 0.16)', light: 'rgba(26, 24, 21, 0.15)' },
+    'border-strong': { dark: 'rgba(245, 239, 232, 0.28)', light: 'rgba(26, 24, 21, 0.26)' },
+    'border-focus': { dark: theme.dark.accent, light: theme.light.accent },
+    'border-faint': { dark: 'rgba(245, 239, 232, 0.08)', light: 'rgba(26, 24, 21, 0.06)' },
 
-  --lx-accent: ${theme.dark.accent};
-  --lx-accent-hover: ${theme.dark.hover};
-  --lx-accent-pressed: ${theme.dark.pressed};
-  --lx-accent-soft: ${theme.dark.soft};
-  --lx-accent-spark: ${theme.dark.spark};
+    'accent': { dark: theme.dark.accent, light: theme.light.accent },
+    'accent-hover': { dark: theme.dark.hover, light: theme.light.hover },
+    'accent-pressed': { dark: theme.dark.pressed, light: theme.light.pressed },
+    'accent-soft': { dark: theme.dark.soft, light: theme.light.soft },
+    'accent-spark': { dark: theme.dark.spark, light: theme.light.spark },
 
-  --lx-info: #7aa2f7;
-  --lx-info-soft: rgba(122, 162, 247, 0.14);
-  --lx-success: #6bbf8a;
-  --lx-success-soft: rgba(107, 191, 138, 0.14);
-  --lx-warning: #e09f3e;
-  --lx-warning-soft: rgba(224, 159, 62, 0.14);
-  --lx-danger: #e57373;
-  --lx-danger-soft: rgba(229, 115, 115, 0.14);
-  --lx-danger-border: rgba(229, 115, 115, 0.36);
+    'info': { dark: '#7aa2f7', light: '#3b5bdb' },
+    'info-soft': { dark: 'rgba(122, 162, 247, 0.14)', light: 'rgba(59, 91, 219, 0.10)' },
+    'success': { dark: '#6bbf8a', light: '#2f855a' },
+    'success-soft': { dark: 'rgba(107, 191, 138, 0.14)', light: 'rgba(47, 133, 90, 0.10)' },
+    'warning': { dark: '#e09f3e', light: '#b7791f' },
+    'warning-soft': { dark: 'rgba(224, 159, 62, 0.14)', light: 'rgba(183, 121, 31, 0.10)' },
+    'danger': { dark: '#e57373', light: '#c53030' },
+    'danger-soft': { dark: 'rgba(229, 115, 115, 0.14)', light: 'rgba(197, 48, 48, 0.09)' },
+    'danger-border': { dark: 'rgba(229, 115, 115, 0.36)', light: 'rgba(197, 48, 48, 0.28)' },
 
-  --lx-code-bg: ${theme.dark.surfaceSunken};
-  --lx-code-text: #ede5dc;
-  --lx-inline-code-bg: rgba(245, 239, 232, 0.085);
-  --lx-diff-add-bg: rgba(107, 191, 138, 0.18);
-  --lx-diff-del-bg: rgba(229, 115, 115, 0.18);
+    'code-bg': { dark: theme.dark.surfaceSunken, light: '#f0eee6' },
+    'code-text': { dark: '#ede5dc', light: '#2b2722' },
+    'inline-code-bg': { dark: 'rgba(245, 239, 232, 0.085)', light: 'rgba(26, 24, 21, 0.06)' },
+    'diff-add-bg': { dark: 'rgba(107, 191, 138, 0.18)', light: 'rgba(47, 133, 90, 0.16)' },
+    'diff-del-bg': { dark: 'rgba(229, 115, 115, 0.18)', light: 'rgba(197, 48, 48, 0.14)' },
 
-  --lx-heat-empty: rgba(245, 239, 232, 0.06);
-  --lx-heat-low: color-mix(in srgb, ${theme.dark.accent} 30%, ${theme.dark.surfaceSunken});
-  --lx-heat-mid: color-mix(in srgb, ${theme.dark.accent} 55%, ${theme.dark.surfaceSunken});
-  --lx-heat-high: color-mix(in srgb, ${theme.dark.accent} 80%, ${theme.dark.surfaceSunken});
-  --lx-heat-max: ${theme.dark.spark};
-  --lx-heat-border: rgba(245, 239, 232, 0.08);
-
-  --lx-cc-radius: ${radius};
-  --lx-cc-radius-sm: ${smallRadius};
-  --lx-cc-grid-dot: ${theme.dark.gridDot};
-  --lx-cc-glow: ${theme.dark.glow};
-}
-
-html.light,
-html[data-theme="light"] {
-  --lx-canvas: ${theme.light.canvas};
-  --lx-canvas-subtle: ${theme.light.canvasSubtle};
-  --lx-canvas-glow-from: ${theme.light.glow};
-  --lx-canvas-glow-via: transparent;
-  --lx-canvas-scrim: rgba(250, 249, 245, 0.65);
-  --lx-surface: ${theme.light.surface};
-  --lx-surface-elevated: ${theme.light.surfaceElevated};
-  --lx-surface-sunken: ${theme.light.surfaceSunken};
-  --lx-surface-hover: rgba(26, 24, 21, 0.045);
-  --lx-surface-active: rgba(26, 24, 21, 0.08);
-  --lx-surface-selected: color-mix(in srgb, ${theme.light.accent} 8%, ${theme.light.canvasSubtle});
-  --lx-surface-sidebar: ${theme.light.sidebar};
-  --lx-user-bubble-bg: ${theme.light.userBubbleBg};
-  --lx-user-bubble-ink: ${theme.light.userBubbleInk};
-
-  --lx-text-primary: #1a1815;
-  --lx-text-primary-soft: #2b2722;
-  --lx-text-secondary: #3d3832;
-  --lx-text-tertiary: #5c554c;
-  --lx-text-muted: #7d756b;
-  --lx-text-faint: #a39a8e;
-  --lx-text-inverse: #faf9f5;
-  --lx-text-on-accent: #ffffff;
-
-  --lx-border-subtle: rgba(26, 24, 21, 0.09);
-  --lx-border-default: rgba(26, 24, 21, 0.15);
-  --lx-border-strong: rgba(26, 24, 21, 0.26);
-  --lx-border-focus: ${theme.light.accent};
-  --lx-border-faint: rgba(26, 24, 21, 0.06);
-
-  --lx-accent: ${theme.light.accent};
-  --lx-accent-hover: ${theme.light.hover};
-  --lx-accent-pressed: ${theme.light.pressed};
-  --lx-accent-soft: ${theme.light.soft};
-  --lx-accent-spark: ${theme.light.spark};
-
-  --lx-info: #3b5bdb;
-  --lx-info-soft: rgba(59, 91, 219, 0.10);
-  --lx-success: #2f855a;
-  --lx-success-soft: rgba(47, 133, 90, 0.10);
-  --lx-warning: #b7791f;
-  --lx-warning-soft: rgba(183, 121, 31, 0.10);
-  --lx-danger: #c53030;
-  --lx-danger-soft: rgba(197, 48, 48, 0.09);
-  --lx-danger-border: rgba(197, 48, 48, 0.28);
-
-  --lx-code-bg: #f0eee6;
-  --lx-code-text: #2b2722;
-  --lx-inline-code-bg: rgba(26, 24, 21, 0.06);
-  --lx-diff-add-bg: rgba(47, 133, 90, 0.16);
-  --lx-diff-del-bg: rgba(197, 48, 48, 0.14);
-
-  --lx-heat-empty: #eae7dd;
-  --lx-heat-low: color-mix(in srgb, ${theme.light.accent} 25%, #faf9f5);
-  --lx-heat-mid: color-mix(in srgb, ${theme.light.accent} 50%, #faf9f5);
-  --lx-heat-high: color-mix(in srgb, ${theme.light.accent} 76%, #faf9f5);
-  --lx-heat-max: ${theme.light.accent};
-  --lx-heat-border: rgba(26, 24, 21, 0.07);
-
-  --lx-cc-radius: ${radius};
-  --lx-cc-radius-sm: ${smallRadius};
-  --lx-cc-grid-dot: ${theme.light.gridDot};
-  --lx-cc-glow: ${theme.light.glow};
-}
-
-aside[data-slot="sidebar"] {
-  background-color: var(--lx-surface-sidebar) !important;
-  border-right: 1px solid var(--lx-border-subtle) !important;
-}
-
-[data-slot="desktop-titlebar"] {
-  background: var(--lx-canvas-subtle) !important;
-  border-bottom-color: var(--lx-border-subtle) !important;
-}
-
-[data-slot="sidebar-new-session"],
-[data-slot="sidebar-filter-input"] {
-  border-radius: var(--lx-cc-radius-sm) !important;
-  border-color: var(--lx-border-default) !important;
-  background: var(--lx-surface) !important;
-}
-
-[data-slot="sidebar-new-session"]:hover {
-  border-color: var(--lx-accent) !important;
-  color: var(--lx-accent) !important;
-}
-`,
-  ];
-
-  if (config.leftIndicator) {
-    blocks.push(`
-[data-slot="workspace-row"][data-active],
-[data-slot="session-row"][data-active] {
-  background: var(--lx-surface-selected) !important;
-  color: var(--lx-text-primary) !important;
-  box-shadow: inset 3px 0 0 var(--lx-accent) !important;
-  border-radius: var(--lx-cc-radius-sm) !important;
-}
-
-[data-slot="workspace-row"]:not([data-active]):hover,
-[data-slot="session-row"]:not([data-active]):hover {
-  background: var(--lx-surface-hover) !important;
-  border-radius: var(--lx-cc-radius-sm) !important;
-}
-`);
-  }
+    'heat-empty': { dark: 'rgba(245, 239, 232, 0.06)', light: '#eae7dd' },
+    'heat-low': {
+      dark: `color-mix(in srgb, ${theme.dark.accent} 30%, ${theme.dark.surfaceSunken})`,
+      light: `color-mix(in srgb, ${theme.light.accent} 25%, #faf9f5)`,
+    },
+    'heat-mid': {
+      dark: `color-mix(in srgb, ${theme.dark.accent} 55%, ${theme.dark.surfaceSunken})`,
+      light: `color-mix(in srgb, ${theme.light.accent} 50%, #faf9f5)`,
+    },
+    'heat-high': {
+      dark: `color-mix(in srgb, ${theme.dark.accent} 80%, ${theme.dark.surfaceSunken})`,
+      light: `color-mix(in srgb, ${theme.light.accent} 76%, #faf9f5)`,
+    },
+    'heat-max': { dark: theme.dark.spark, light: theme.light.accent },
+    'heat-border': { dark: 'rgba(245, 239, 232, 0.08)', light: 'rgba(26, 24, 21, 0.07)' },
+  };
 
   if (config.pureStrokeInput) {
-    blocks.push(`
-:root,
-html.light,
-html[data-theme="light"] {
-  --lx-input-surface: transparent;
-}
-
-[data-slot="chat-input-shell"] {
-  background: var(--lx-surface) !important;
-  border-radius: var(--lx-cc-radius) !important;
-  border: 1px solid var(--lx-border-default) !important;
-  box-shadow: none !important;
-  transition: border-color 160ms ease, box-shadow 160ms ease;
-}
-
-[data-slot="chat-input-shell"]:focus-within {
-  border-color: var(--lx-accent) !important;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--lx-accent) 18%, transparent) !important;
-}
-
-[data-slot="chat-input-card"] {
-  --pb-bg: transparent !important;
-  --pb-radius: var(--lx-cc-radius) !important;
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
-}
-
-[data-slot="project-selector-trigger"] {
-  border-radius: var(--lx-cc-radius-sm) !important;
-  border: 1px solid var(--lx-border-default) !important;
-  background: var(--lx-surface) !important;
-  box-shadow: none !important;
-}
-
-[data-slot="project-selector-trigger"]:hover {
-  border-color: var(--lx-accent) !important;
-}
-
-[data-slot="project-selector-menu"] {
-  border-radius: var(--lx-cc-radius) !important;
-  border: 1px solid var(--lx-border-default) !important;
-  background: var(--lx-surface-elevated) !important;
-}
-`);
+    overrides['material-shell-radius'] = { dark: radius, light: radius };
+    overrides['material-shell-elevation'] = {
+      dark: '0 0 0 1px rgba(245, 239, 232, 0.16)',
+      light: '0 0 0 1px rgba(26, 24, 21, 0.15)',
+    };
   }
 
   if (config.terminalCards) {
-    blocks.push(`
-[data-slot="user-message-bubble"] {
-  background: var(--lx-user-bubble-bg) !important;
-  color: var(--lx-user-bubble-ink) !important;
-  border: 1px solid var(--lx-border-default) !important;
-  border-radius: var(--lx-cc-radius) !important;
-  box-shadow: inset 3px 0 0 var(--lx-accent);
-}
-
-[data-slot="process-sub-agent"],
-[data-slot="process-tool-detail"],
-[data-slot="turn-file-change-card"],
-.task-pill,
-.task-panel,
-[data-testid="pending-chat-queue"],
-[data-testid="command-approval-group"],
-[data-testid="choice-question-group"],
-[data-testid="plan-card"],
-[data-testid="approval-card"],
-[data-testid="choice-card"] {
-  background: var(--lx-surface) !important;
-  border: 1px solid var(--lx-border-subtle) !important;
-  border-radius: var(--lx-cc-radius-sm) !important;
-  box-shadow: none !important;
-}
-
-[data-slot="process-panel"] [data-slot="process-thought"],
-[data-slot="process-panel"] [data-slot="process-tool"] {
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
-}
-`);
+    overrides['material-panel-elevation'] = { dark: 'none', light: 'none' };
   }
 
-  if (config.monoAccents) {
-    blocks.push(`
-[data-slot="process-tool"],
-[data-slot="sidebar-filter-input"],
-.task-pill,
-code,
-pre,
-kbd {
-  font-family: ${MONO_FONT};
+  return overrides;
 }
-`);
-  }
 
-  blocks.push(`
+/** 仅用于本插件自有 `.lx-cc-*` 组件的局部样式，零 `--lx-*` 声明、零 `!important`、零 `[data-slot]`。 */
+function buildOwnComponentCss(config) {
+  const theme = PALETTES[config.palette] || PALETTES.claude;
+  const radius = `${config.radiusPx}px`;
+  const smallRadius = `${Math.max(4, config.radiusPx - 2)}px`;
+  return `
 .lx-cc-terminal-bg {
   position: absolute;
   inset: 0;
   z-index: 0;
   pointer-events: none;
   background-image:
-    radial-gradient(ellipse 68% 42% at 50% 0%, var(--lx-cc-glow), transparent 72%),
-    radial-gradient(var(--lx-cc-grid-dot) 1px, transparent 1px);
+    radial-gradient(ellipse 68% 42% at 50% 0%, ${theme.dark.glow}, transparent 72%),
+    radial-gradient(${theme.dark.gridDot} 1px, transparent 1px);
   background-size: 100% 100%, 20px 20px;
 }
-
+.lx-cc-input-shell {
+  width: 100%;
+  background: var(--lx-surface);
+  border-radius: ${radius};
+  border: 1px solid var(--lx-border-default);
+  box-shadow: var(--lx-material-shell-elevation);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+.lx-cc-input-shell:focus-within {
+  border-color: var(--lx-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--lx-accent) 18%, transparent);
+}
 .lx-cc-badge-wrap { position: relative; display: inline-flex; align-items: center; }
 .lx-cc-badge-pill {
   display: inline-flex;
@@ -497,7 +326,7 @@ kbd {
   gap: 6px;
   height: 22px;
   padding: 0 8px;
-  border-radius: var(--lx-cc-radius-sm);
+  border-radius: ${smallRadius};
   border: 1px solid var(--lx-border-default);
   background: var(--lx-surface-sunken);
   color: var(--lx-text-secondary);
@@ -507,16 +336,8 @@ kbd {
   letter-spacing: -0.01em;
 }
 .lx-cc-badge-pill--empty { color: var(--lx-text-faint); border-color: var(--lx-border-subtle); }
-.lx-cc-badge-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 9999px;
-  background: var(--lx-accent);
-  flex-shrink: 0;
-}
-.lx-cc-badge-pill--empty .lx-cc-badge-dot {
-  background: var(--lx-text-faint);
-}
+.lx-cc-badge-dot { width: 6px; height: 6px; border-radius: 9999px; background: var(--lx-accent); flex-shrink: 0; }
+.lx-cc-badge-pill--empty .lx-cc-badge-dot { background: var(--lx-text-faint); }
 .lx-cc-badge-tip {
   pointer-events: none;
   position: absolute;
@@ -525,7 +346,7 @@ kbd {
   transform: translateX(-50%);
   margin-bottom: 8px;
   padding: 5px 10px;
-  border-radius: var(--lx-cc-radius-sm);
+  border-radius: ${smallRadius};
   border: 1px solid var(--lx-border-default);
   background: var(--lx-surface-elevated);
   color: var(--lx-text-primary);
@@ -535,16 +356,15 @@ kbd {
   box-shadow: var(--lx-shadow-2);
   z-index: 50;
 }
-
 .lx-cc-panel { display: flex; flex-direction: column; gap: 16px; }
 .lx-cc-preview {
   position: relative;
   overflow: hidden;
   padding: 16px;
-  border-radius: var(--lx-cc-radius);
+  border-radius: ${radius};
   border: 1px solid var(--lx-border-default);
   background-color: var(--lx-canvas);
-  background-image: radial-gradient(var(--lx-cc-grid-dot) 1px, transparent 1px);
+  background-image: radial-gradient(${theme.dark.gridDot} 1px, transparent 1px);
   background-size: 16px 16px;
 }
 .lx-cc-preview-card {
@@ -630,9 +450,7 @@ kbd {
   cursor: pointer;
 }
 .lx-cc-btn:hover { border-color: var(--lx-accent); color: var(--lx-accent); }
-`);
-
-  return blocks.join('\n');
+`;
 }
 
 function buildVueSlots() {
@@ -768,31 +586,71 @@ function buildSettingsPanel(configRef, updateConfig, resetConfig) {
   });
 }
 
+function mountOwnStyles(cssText) {
+  if (typeof document === 'undefined' || !document.head) return () => {};
+  const attr = 'data-lx-plugin-own';
+  for (const node of Array.from(document.head.querySelectorAll('style'))) {
+    if (node.getAttribute(attr) === 'claude-code-theme') node.remove();
+  }
+  const el = document.createElement('style');
+  el.setAttribute(attr, 'claude-code-theme');
+  el.textContent = cssText;
+  document.head.appendChild(el);
+  return () => el.remove();
+}
+
 export function apply(ctx) {
-  const { ref, watch } = globalThis.LingXi.vue;
+  const { defineComponent, h, ref, watch } = globalThis.LingXi.vue;
   const config = ref(normalizeConfig(ctx.storage.get('config', DEFAULT_CONFIG)));
   const { ClaudeTerminalSurface, ClaudeContextBadge } = buildVueSlots();
+  const ClaudeInputShell = defineComponent({
+    name: 'ClaudeInputShell',
+    setup(_, { slots }) {
+      return () => h('div', { class: 'lx-cc-input-shell' }, slots.default?.());
+    },
+  });
 
-  let disposeStyle = null;
+  let disposeTokens = null;
+  let disposeOwnCss = null;
   let disposeBgSlot = null;
   let disposeInputSlot = null;
+  let disposeShellSlot = null;
 
   const syncContributions = (next) => {
-    disposeStyle?.();
-    disposeStyle = ctx.registerStyle('theme', buildClaudeCodeCss(next));
+    disposeTokens?.();
+    disposeTokens = ctx.theme.overrideTokens(buildTokenOverrides(next), 'palette');
+
+    disposeOwnCss?.();
+    disposeOwnCss = mountOwnStyles(buildOwnComponentCss(next));
 
     if (next.terminalGrid && !disposeBgSlot) {
-      disposeBgSlot = ctx.registerSlot('background', { surface: ClaudeTerminalSurface }, 50);
+      disposeBgSlot = ctx.slots.contribute('app.background.surface', {
+        key: 'terminal-surface',
+        component: ClaudeTerminalSurface,
+      });
     } else if (!next.terminalGrid && disposeBgSlot) {
       disposeBgSlot();
       disposeBgSlot = null;
     }
 
     if (next.monoAccents && !disposeInputSlot) {
-      disposeInputSlot = ctx.registerSlot('chatInput', { contextUsage: ClaudeContextBadge }, 50);
+      disposeInputSlot = ctx.slots.contribute('conversation.input.contextUsage', {
+        key: 'context-badge',
+        component: ClaudeContextBadge,
+      });
     } else if (!next.monoAccents && disposeInputSlot) {
       disposeInputSlot();
       disposeInputSlot = null;
+    }
+
+    if (next.pureStrokeInput && !disposeShellSlot) {
+      disposeShellSlot = ctx.slots.contribute('conversation.input.shell', {
+        key: 'input-shell',
+        component: ClaudeInputShell,
+      });
+    } else if (!next.pureStrokeInput && disposeShellSlot) {
+      disposeShellSlot();
+      disposeShellSlot = null;
     }
   };
 
@@ -808,9 +666,9 @@ export function apply(ctx) {
   };
 
   const stopWatch = watch(config, syncContributions, { immediate: true, flush: 'sync' });
-  const disposeTab = ctx.registerSettingsTab({
-    id: 'appearance',
-    title: 'Claude Code',
+  const disposeTab = ctx.slots.contribute('settings.section', {
+    key: 'appearance',
+    label: 'Claude Code',
     iconPath: TERMINAL_ICON_PATH,
     order: 10,
     component: buildSettingsPanel(config, updateConfig, resetConfig),
@@ -819,8 +677,10 @@ export function apply(ctx) {
   return () => {
     stopWatch();
     disposeTab();
+    disposeShellSlot?.();
     disposeInputSlot?.();
     disposeBgSlot?.();
-    disposeStyle?.();
+    disposeOwnCss?.();
+    disposeTokens?.();
   };
 }

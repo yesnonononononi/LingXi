@@ -55,6 +55,8 @@ export interface ListContribution<Owner extends object = object> {
   readonly key: string;
   readonly component: Component<Owner>;
   readonly order?: number;
+  readonly label?: string;
+  readonly iconPath?: string;
 }
 
 /** `keyed` 槽位贡献项。 */

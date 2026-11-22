@@ -97,6 +97,8 @@ export class SlotRegistry {
     const raw = item as unknown as {
       readonly key: string;
       readonly entryKey?: string;
+      readonly label?: string;
+      readonly iconPath?: string;
       readonly order?: number;
       readonly priority?: number;
       readonly select?: (owner: never) => unknown;
@@ -131,6 +133,8 @@ export class SlotRegistry {
       priority: raw.priority ?? 100,
       seq: ++this.seqCounter,
       entryKey: raw.entryKey,
+      label: raw.label,
+      iconPath: raw.iconPath,
       select: raw.select,
       component: raw.component,
       abdicated: false,
