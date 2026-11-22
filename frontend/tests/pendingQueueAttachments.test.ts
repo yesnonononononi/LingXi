@@ -39,7 +39,7 @@ const entry = (id: string, status: 'PENDING' | 'PAUSED' | 'AWAITING_CONFIRM' = '
   attachments: [{id: `${id}a1`, name: 'a.png'}],
 });
 
-test('轮询退避：空面板 5s 一次，有排队消息时 1s 一次', async t => {
+test('轮询退避：空队列 15s 一次，有排队消息时 3s 一次', async t => {
   const sessionId = ref<string | null>('s1');
   let entries: ReturnType<typeof entry>[] = [];
   let calls = 0;
@@ -50,33 +50,33 @@ test('轮询退避：空面板 5s 一次，有排队消息时 1s 一次', async 
   t.mock.timers.enable({apis: ['setTimeout']});
 
   const scope = effectScope();
-  scope.run(() => usePendingChatQueue(sessionId, () => false));
+  scope.run(() => usePendingChatQueue(sessionId));
   try {
     await settle();
     assert.equal(calls, 1, '进入会话立刻拉一次，不等第一个间隔');
 
-    t.mock.timers.tick(4999);
+    t.mock.timers.tick(14999);
     await settle();
-    assert.equal(calls, 1, '空面板不该 1s 刷一次');
+    assert.equal(calls, 1, '空队列不该按秒刷');
 
     t.mock.timers.tick(1);
     await settle();
-    assert.equal(calls, 2, '空面板 5s 一次');
+    assert.equal(calls, 2, '空队列 15s 一次');
 
-    // 后端开始有排队消息：间隔必须立刻收紧到 1s，用户正盯着这一条看。
+    // 后端开始有排队消息：收紧到 3s，用户正盯着这一条看。
     entries = [entry('p1')];
-    t.mock.timers.tick(5000);
+    t.mock.timers.tick(15000);
     await settle();
     assert.equal(calls, 3);
-    t.mock.timers.tick(1000);
+    t.mock.timers.tick(3000);
     await settle();
-    assert.equal(calls, 4, '有排队消息时 1s 一次');
+    assert.equal(calls, 4, '有排队消息时 3s 一次');
   } finally {
     scope.stop();
   }
 });
 
-test('会话在执行中时也按 1s 轮询', async t => {
+test('会话在执行中但队列为空时不提速，仍按 15s 兜底', async t => {
   const sessionId = ref<string | null>('s1');
   let calls = 0;
   t.mock.method(AgentAPI, 'pendingCommands', async () => {
@@ -86,13 +86,16 @@ test('会话在执行中时也按 1s 轮询', async t => {
   t.mock.timers.enable({apis: ['setTimeout']});
 
   const scope = effectScope();
-  scope.run(() => usePendingChatQueue(sessionId, () => true));
+  scope.run(() => usePendingChatQueue(sessionId));
   try {
     await settle();
     assert.equal(calls, 1);
-    t.mock.timers.tick(1000);
+    t.mock.timers.tick(14999);
     await settle();
-    assert.equal(calls, 2, '运行中要按 1s 盯，否则队列一到就晚 5s 才显示');
+    assert.equal(calls, 1, '执行中队列为空，快照必然一样，不该按 3s 刷');
+    t.mock.timers.tick(1);
+    await settle();
+    assert.equal(calls, 2, '空队列一律 15s 一级');
   } finally {
     scope.stop();
   }
@@ -111,7 +114,7 @@ test('confirm 走单条继续接口，不碰队列级 resume', async t => {
   const resumed = t.mock.method(AgentAPI, 'resumePendingCommands', async () => ({code: 1, data: undefined}));
 
   const scope = effectScope();
-  const queue = scope.run(() => usePendingChatQueue(sessionId, () => false))!;
+  const queue = scope.run(() => usePendingChatQueue(sessionId))!;
   try {
     await settle();
     assert.equal(await queue.confirm('p1'), true);
@@ -129,7 +132,7 @@ test('缩略图地址按会话 / 任务 / 附件拼，走 /a 前缀', async t =>
   }));
 
   const scope = effectScope();
-  const queue = scope.run(() => usePendingChatQueue(sessionId, () => false))!;
+  const queue = scope.run(() => usePendingChatQueue(sessionId))!;
   try {
     await settle();
     assert.equal(queue.attachmentUrl('p1', 'a1'),
@@ -152,7 +155,7 @@ test('attachmentFiles 按附件逐个取字节，配对附件 id，读失败的�
   });
 
   const scope = effectScope();
-  const queue = scope.run(() => usePendingChatQueue(sessionId, () => false))!;
+  const queue = scope.run(() => usePendingChatQueue(sessionId))!;
   try {
     await settle();
     const restored = await queue.attachmentFiles({
@@ -184,7 +187,7 @@ test('update 走 PUT，带上保留的附件 id、新图与整笔覆盖的模型
   const cancelled = t.mock.method(AgentAPI, 'cancelPendingCommand', async () => ({code: 1, data: undefined}));
 
   const scope = effectScope();
-  const queue = scope.run(() => usePendingChatQueue(sessionId, () => false))!;
+  const queue = scope.run(() => usePendingChatQueue(sessionId))!;
   try {
     await settle();
     const added = new File([new Uint8Array([9])], 'new.png', {type: 'image/png'});
@@ -212,7 +215,7 @@ test('update 失败时返回 false 并把后端文案暴露给面板', async t =
   t.mock.method(AgentAPI, 'updatePendingCommand', async () => ({code: 0, errMsg: '这条消息正在发送', data: undefined}));
 
   const scope = effectScope();
-  const queue = scope.run(() => usePendingChatQueue(sessionId, () => false))!;
+  const queue = scope.run(() => usePendingChatQueue(sessionId))!;
   try {
     await settle();
     assert.equal(await queue.update('p1', {

@@ -171,8 +171,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     if (!session || !isPersistedSessionId(session.id) || resolveRootSessionId(session) !== String(session.id)) return null;
     return String(session.id);
   });
-  const pendingQueue = usePendingChatQueue(pendingQueueSessionId,
-    () => isSessionRunning(currentActiveSession.value?.runStatus));
+  const pendingQueue = usePendingChatQueue(pendingQueueSessionId);
 
   // ---------- 滚动 ----------
   const messagesContainerRef = templateRefs?.messagesContainerRef ?? ref<any>(null);

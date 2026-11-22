@@ -51,7 +51,7 @@ test('usePendingChatQueue.cancel 成功返回 true，失败返回 false', async 
   });
 
   const scope = effectScope();
-  const queue = scope.run(() => usePendingChatQueue(sessionId, () => false))!;
+  const queue = scope.run(() => usePendingChatQueue(sessionId))!;
   try {
     await settle();
     assert.equal(await queue.cancel('p1'), true);
