@@ -1,4 +1,4 @@
-import {computed, markRaw, shallowReactive, type Component} from 'vue';
+import {computed, markRaw, shallowReactive, watch, type Component} from 'vue';
 import type {ImageProcessItem} from '../utils/readImageTools';
 import type {RendererContext} from '../components/chat/process/processRenderers';
 import type {ChatBackgroundSlots} from '../types/backgroundSlots';
@@ -238,6 +238,30 @@ export function setSingleSlotSelection(slot: string, selectedKey: string | undef
     delete persistedSingleSelections[slot];
   }
   flushPluginPrefsToStore();
+}
+
+export interface PluginPrefsStoreAdapter {
+  readonly loaded: boolean;
+  readonly pluginPrefsJson: string | null;
+  patch(
+    field: 'pluginPrefsJson',
+    value: string,
+    payload: { pluginPrefsJson: string },
+  ): Promise<boolean>;
+}
+
+/** 由宿主装配层绑定 userConfigStore，避免通用配置 store 反向依赖插件域。 */
+export function bindPluginPrefsStore(store: PluginPrefsStoreAdapter): Disposable {
+  return watch(
+    () => [store.loaded, store.pluginPrefsJson] as const,
+    ([isLoaded, rawJson]) => {
+      if (!isLoaded) return;
+      syncPluginPrefsFromUserConfig(rawJson, (nextJson) => {
+        void store.patch('pluginPrefsJson', nextJson, { pluginPrefsJson: nextJson });
+      });
+    },
+    { immediate: true },
+  );
 }
 
 function resetEntryCounts(entry: PluginEntry): void {

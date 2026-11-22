@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {beforeEach, test} from 'node:test';
-import {defineComponent} from 'vue';
+import {defineComponent, reactive} from 'vue';
 import {
+  bindPluginPrefsStore,
   flushPluginPrefsNow,
   forgetPluginActivation,
   registerPlugin,
@@ -500,4 +501,40 @@ test('C5 启停与 singleSelections 同步到 user_configs，防写回环与去�
   const latest = JSON.parse(persisted[0]);
   assert.equal(latest.active['test.persisted'], false);
   assert.equal(latest.singleSelections['conversation.input.shell'], 'host/default');
+});
+
+test('D1 bindPluginPrefsStore：通过装配层绑定 store，不反向耦合 userConfigStore', async () => {
+  const patches: string[] = [];
+  const fakeStore = reactive({
+    loaded: false,
+    pluginPrefsJson: null as string | null,
+    async patch(_field: 'pluginPrefsJson', _value: string, payload: { pluginPrefsJson: string }) {
+      patches.push(payload.pluginPrefsJson);
+      return true;
+    },
+  });
+
+  const stop = bindPluginPrefsStore(fakeStore);
+  try {
+    fakeStore.pluginPrefsJson = JSON.stringify({
+      active: {'test.bound': true},
+      singleSelections: {'conversation.input.shell': 'test.bound/shell'},
+    });
+    fakeStore.loaded = true;
+    await Promise.resolve();
+
+    assert.equal(
+      globalSlotRegistry.readSingleSelection('conversation.input.shell'),
+      'test.bound/shell',
+    );
+    setSingleSlotSelection('conversation.input.shell', 'host/default');
+    flushPluginPrefsNow();
+    assert.equal(patches.length, 1);
+    assert.equal(
+      JSON.parse(patches[0]).singleSelections['conversation.input.shell'],
+      'host/default',
+    );
+  } finally {
+    stop();
+  }
 });

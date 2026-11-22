@@ -18,7 +18,6 @@ import type {
     WorkspaceEnvType,
 } from '../types/chat';
 import {useFontScale} from '../composables/useFontScale';
-import {syncPluginPrefsFromUserConfig} from '../plugins/pluginHost';
 
 /**
  * UserConfigStore：全局配置的唯一真源。
@@ -145,9 +144,6 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     imageGenerationMaxCalls.value = config?.imageGenerationMaxCalls ?? null;
     streamChat.value = config?.streamChat !== false;
     pluginPrefsJson.value = config?.pluginPrefsJson ?? null;
-    syncPluginPrefsFromUserConfig(pluginPrefsJson.value, (nextJson) => {
-      void patch('pluginPrefsJson', nextJson, { pluginPrefsJson: nextJson });
-    });
     dataDirRestartRequired.value = config?.dataDirRestartRequired === true;
     // 非法/缺省一律回落 MEDIUM（后端虽已归一，前端仍要能吃住脏数据而不把界面撑坏）
     fontScale.value = normalizeFontScale(config?.fontScale, 'MEDIUM') ?? 'MEDIUM';

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed, ref} from 'vue';
 import {useConfirm} from '../../../composables/useConfirm';
-import {togglePlugin, usePluginHost} from '../../../plugins/pluginHost';
+import {setSingleSlotSelection, togglePlugin, usePluginHost} from '../../../plugins/pluginHost';
 import {globalCommandRegistry, globalSlotRegistry} from '../../../extensions';
 import {installPluginFromDir, openPluginsDir, refreshPluginSnapshot, reloadInstalledPlugins, uninstallPlugin, useInstalledPlugins} from '../../../plugins/installedPlugins';
 import type {RegisteredPluginInfo, RegisteredSettingsTab} from '../../../plugins/types';
@@ -25,7 +25,7 @@ const registeredCommands = computed(() => globalCommandRegistry.list());
 function handleSelectSingle(slotName: string, event: Event): void {
   const target = event.target as HTMLSelectElement | null;
   const value = target?.value ?? '';
-  globalSlotRegistry.selectSingle(slotName, value || undefined);
+  setSingleSlotSelection(slotName, value || undefined);
 }
 
 function resolvePluginTabs(pluginId: string): RegisteredSettingsTab[] {

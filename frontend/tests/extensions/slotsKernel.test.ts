@@ -313,6 +313,50 @@ test('SlotOutlet 支持默认兜底、hoc 包裹与渲染崩溃自动退位回�
   render(null, root);
 });
 
+test('SlotOutlet list 与 hoc 单条目崩溃时仅隔离该条目，不影响同槽位其它插件与内置内容', async (t) => {
+  const SlotOutlet = (await loadComponent('extensions/slots/SlotOutlet.vue', t)) as Component;
+  const registry = new SlotRegistry();
+  registry.declareSlot('test.list', {kind: 'list'} as never);
+  registry.declareSlot('test.hoc', {kind: 'hoc'} as never);
+
+  const OkItem = defineComponent({render: () => h('span', 'OK-ITEM')});
+  const BoomItem = defineComponent({
+    setup() {
+      throw new Error('list item boom');
+    },
+  });
+  const OkHoc = defineComponent({
+    setup(_, {slots}) {
+      return () => ['(', slots.default?.(), ')'];
+    },
+  });
+  const BoomHoc = defineComponent({
+    setup() {
+      throw new Error('hoc boom');
+    },
+  });
+
+  const {root, render, collectText} = createMemoryRenderer();
+  registry.contribute('test.list', {key: 'ok', order: 1, component: OkItem}, 'p1');
+  registry.contribute('test.list', {key: 'bad', order: 2, component: BoomItem}, 'p2');
+  registry.contribute('test.hoc', {key: 'ok-wrap', order: 1, component: OkHoc}, 'p1');
+  registry.contribute('test.hoc', {key: 'bad-wrap', order: 2, component: BoomHoc}, 'p2');
+
+  render(
+    h(SlotOutlet, {name: 'test.list', kind: 'list', hoc: 'test.hoc', registry}, {default: () => 'BASE'}),
+    root,
+  );
+  await nextTick();
+  await nextTick();
+
+  assert.equal(collectText(), '(BASEOK-ITEM)');
+  assert.equal(registry.listEntries('test.list')[1].abdicated, true);
+  assert.equal(registry.listErrors().length, 2);
+  assert.equal(registry.listErrors().some(e => e.key === 'p2/bad-wrap'), true);
+
+  render(null, root);
+});
+
 test('EventBus 支持 emit（吞异常）、bail（二态截断上抛）、waterfall（短路与委托）', () => {
   const bus = new EventBus();
   defineEvent('test/notify', 'emit');
