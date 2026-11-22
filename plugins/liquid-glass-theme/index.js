@@ -289,7 +289,7 @@ function buildTokenOverrides(config) {
 /** 仅用于本插件自有 .lx-lg-* 组件的局部样式，零 --lx-* 声明、零 !important、零 [data-slot]。 */
 function buildOwnComponentCss(config, ornamentUrl = '') {
   const theme = PALETTES[config.palette] || PALETTES.glacier;
-  const inputPercent = Math.round(Number(resolveAlpha(config.opacity, -0.22, 0.16, 0.82)) * 100);
+  const inputPercent = Math.round(Number(resolveAlpha(config.opacity, -0.36, 0.14, 0.62)) * 100);
   const modalPercent = Math.round(Number(resolveAlpha(config.opacity, -0.10, 0.16, 0.94)) * 100);
   const darkModalShadow = config.specular
     ? '0 24px 64px -18px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.18)'

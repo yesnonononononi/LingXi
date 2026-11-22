@@ -236,8 +236,7 @@ defineExpose({
       props.className
     ]"
     :style="{
-      '--border-glow-bg': props.backgroundColor,
-      background: 'var(--border-glow-bg)',
+      background: `var(--border-glow-bg, ${props.backgroundColor})`,
       borderRadius: props.borderRadius + 'px',
       transform: 'translate3d(0, 0, 0.01px)',
       boxShadow: props.enabled
