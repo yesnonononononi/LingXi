@@ -1,10 +1,11 @@
 ﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'vite';
-import {computed, createSSRApp, ref} from 'vue';
+import {computed, createSSRApp, nextTick, ref} from 'vue';
 import {renderToString} from '@vue/server-renderer';
 import {fileURLToPath} from 'node:url';
 import {useSidebarActions} from '../src/composables/sidebar/useSidebarActions';
+import {useWorkspaceExpansion} from '../src/composables/sidebar/useWorkspaceExpansion';
 import {useSidebarSessionSelection} from '../src/views/chat/useSidebarSessionSelection';
 
 /**
@@ -233,6 +234,66 @@ test('B3-2 激活会话位于组内第 6 位（超过可见上限）时，该组
     assert.ok(!html.includes('展开显示'), '已完整展开时不应再出现「展开显示」');
     assert.ok(html.includes('收起显示'), '已完整展开时应显示「收起显示」');
   });
+});
+/**
+ * 草稿会话（点「新会话」建出的暂存位）**不进任何工作区分组**，因此激活它不得展开分组。
+ *
+ * <p>回归的线上现象：会话里点「新会话」，侧栏的工作区莫名其妙自己扒开一堆历史行 —— 用户
+ * 什么都没点展开。原因是 activeSessionId 的 watch 把草稿也当成组内会话。</p>
+ *
+ * <p><b>为什么做成 composable 单测</b>：SSR 渲染 Sidebar 只能走暗色 BranchedMenu 分支
+ * （Sidebar 的 isDark 只读主题、不吃 prop），而该分支折叠时子节点照样输出到 HTML，
+ * 展开态在 SSR 里不可观测。直接驱动 composable 才能钉住被修的这段逻辑。</p>
+ */
+const draftSession = (id: string, workspaceId: string) => ({
+  ...makeSession(id, '新会话', { workspaceId }),
+  isDraft: true,
+});
+
+const makeExpansion = (sessions: any[], activeId: string | null, workspaces: any[]) => {
+  const sessionRef = ref<any[]>(sessions);
+  const activeRef = ref<string | null>(activeId);
+  const wsRef = ref<any[]>(workspaces);
+  const expansion = useWorkspaceExpansion({
+    workspaces: computed(() => wsRef.value),
+    activeSessionId: computed(() => activeRef.value),
+    sessions: computed(() => sessionRef.value),
+    sessionVisibleLimit: 5
+  });
+  return { expansion, activeRef };
+};
+
+test('B3-3 激活草稿会话（新会话）时不展开其工作区分组', async () => {
+  const { expansion } = makeExpansion(
+    [draftSession('draft-1', '1'), makeSession('s1', '历史会话', { workspaceId: '1' })],
+    'draft-1',
+    [{ id: '1', name: '草稿项目', workDir: '/work/draft' }]
+  );
+  await nextTick();
+  assert.notEqual(expansion.expandedWorkspaces.value['1'], true, '草稿会话不该把工作区分组展开');
+});
+
+test('B3-4 激活普通会话时仍自动展开其工作区分组（防止修复过度收敛）', async () => {
+  const { expansion } = makeExpansion(
+    [makeSession('s1', '被点开的会话', { workspaceId: '1' })],
+    's1',
+    [{ id: '1', name: '普通项目', workDir: '/work/plain' }]
+  );
+  await nextTick();
+  assert.equal(expansion.expandedWorkspaces.value['1'], true, '激活组内普通会话应展开该组');
+});
+
+test('B3-5 草稿会话不参与组内下标计算，不得把「展开显示」顶成完整展开', async () => {
+  // 6 条真实会话 + 1 条草稿（真实场景下草稿 unshift 在最前）。激活第 5 条 s4：
+  // 它在渲染列表里下标 4（< 上限 5）⇒ 不该完整展开。若把草稿算进下标就变成 5 ⇒ 误判。
+  const sessions = [
+    draftSession('draft-1', '1'),
+    ...Array.from({ length: 6 }, (_, index) => makeSession(`s${index}`, `真${index}`, { workspaceId: '1' })),
+  ];
+  const { expansion } = makeExpansion(sessions, 's4', [{ id: '1', name: '下标项目', workDir: '/work/index' }]);
+  await nextTick();
+  assert.equal(expansion.expandedWorkspaces.value['1'], true, '该组应展开');
+  assert.notEqual(expansion.fullyExpandedWorkspaces.value['1'], true, '未越界时不得被草稿顶成完整展开');
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

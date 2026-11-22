@@ -1,5 +1,6 @@
 import {type ComputedRef, ref, type Ref, watch} from 'vue';
 import type {ChatSession, WorkspaceVO} from '../../types/chat';
+import {isDraftSession, isPinnedSession} from './useSessionGrouping';
 
 /**
  * 侧边栏工作空间展开态：`expandedWorkspaces`（折叠/展开）与 `fullyExpandedWorkspaces`
@@ -10,6 +11,9 @@ import type {ChatSession, WorkspaceVO} from '../../types/chat';
  * <b>注意：watch 内两个内联谓词（isMatch 与 sessions.filter）语义不同，禁止合并</b>——
  * 前者要求 workspaceId/workDir 严格相等，后者对 workspaceId 做 trim 且把「无 workspaceId 且无 workDir」
  * 的会话视为通用。合并会改变归属行为（见 .lingxi/plan/plugin-frontend-milestones.md 裁决 R4）。</p>
+ *
+ * <p><b>激活草稿/置顶会话不展开分组：</b>这两类都不渲染在任何工作区分组里，
+ * 为它们展开分组纯属噪声（「点新会话，侧栏自己扒开历史」就是这样来的，2026-11 修）。</p>
  */
 
 export interface WorkspaceExpansionOptions {
@@ -56,24 +60,31 @@ export function useWorkspaceExpansion(options: WorkspaceExpansionOptions): {
     (sessionId) => {
       if (!sessionId) return;
       const session = sessions.value.find(s => s.id === sessionId);
-      if (session && workspaces.value) {
+      if (!session) return;
+      // 草稿会话（点「新会话」建出的暂存位）和置顶会话都不渲染在任何工作区分组里：
+      // 为它们展开分组，用户看到的就是「点了个新会话，侧栏自己扒开一堆历史」——纯噪声。
+      if (isDraftSession(session) || isPinnedSession(session)) return;
+      if (workspaces.value) {
         for (const ws of workspaces.value) {
           const isMatch = (session.workspaceId !== undefined && session.workspaceId !== null && String(session.workspaceId) === String(ws.id)) ||
             (!session.workspaceId && session.workDir && ws.workDir && session.workDir === ws.workDir);
           if (isMatch && ws.id) {
             expandedWorkspaces.value[String(ws.id)] = true;
-            // 激活会话可能排在第 5 条之后，完整展开保证可见
+            // 激活会话可能排在第 5 条之后，完整展开保证可见。
+            // 这里的 inGroup 要跟模板实际渲染的行对齐：草稿与置顶不进工作区分组，
+            // 把它们算进来会把下标整体往后推，误触发「展开显示」。
             const key = String(ws.id);
             const inGroup = sessions.value.filter(s => {
+              if (isDraftSession(s) || isPinnedSession(s)) return false;
               if (s.workspaceId !== undefined && s.workspaceId !== null && String(s.workspaceId).trim() !== '') {
                 return String(s.workspaceId) === String(ws.id);
               }
               return !s.workspaceId && !s.workDir ? true : s.workDir && ws.workDir && s.workDir.trim() === ws.workDir.trim();
             });
-          const idx = inGroup.findIndex(s => s.id === sessionId);
-          if (idx >= sessionVisibleLimit) {
-            fullyExpandedWorkspaces.value[key] = true;
-          }
+            const idx = inGroup.findIndex(s => s.id === sessionId);
+            if (idx >= sessionVisibleLimit) {
+              fullyExpandedWorkspaces.value[key] = true;
+            }
             break;
           }
         }
