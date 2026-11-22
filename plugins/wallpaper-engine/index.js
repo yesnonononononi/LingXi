@@ -8,6 +8,13 @@ const DEFAULT_CONFIG = {
   shade: 42,
   fit: 'cover',
   muted: true,
+  glassEnabled: true,
+  glassBlurPx: 18,
+  glassOpacity: 56,
+  glassSidebar: true,
+  glassInput: true,
+  glassSettings: true,
+  glassSpecular: true,
   fontColorEnabled: false,
   fontPrimaryColor: '#ffffff',
   fontSecondaryColor: '#cbd5e1',
@@ -53,10 +60,59 @@ function normalizeConfig(raw) {
   next.shade = Math.min(85, Math.max(0, Number(next.shade) || 0));
   next.fit = next.fit === 'contain' ? 'contain' : 'cover';
   next.muted = next.muted !== false;
+  next.glassEnabled = next.glassEnabled !== false;
+  next.glassBlurPx = Math.min(36, Math.max(6, Math.round(Number(next.glassBlurPx) || DEFAULT_CONFIG.glassBlurPx)));
+  next.glassOpacity = Math.min(90, Math.max(20, Math.round(Number(next.glassOpacity) || DEFAULT_CONFIG.glassOpacity)));
+  next.glassSidebar = next.glassSidebar !== false;
+  next.glassInput = next.glassInput !== false;
+  next.glassSettings = next.glassSettings !== false;
+  next.glassSpecular = next.glassSpecular !== false;
   next.fontColorEnabled = Boolean(next.fontColorEnabled);
   next.fontPrimaryColor = HEX_COLOR_RE.test(next.fontPrimaryColor) ? next.fontPrimaryColor : DEFAULT_CONFIG.fontPrimaryColor;
   next.fontSecondaryColor = HEX_COLOR_RE.test(next.fontSecondaryColor) ? next.fontSecondaryColor : DEFAULT_CONFIG.fontSecondaryColor;
   return next;
+}
+
+function resolveAlpha(percent, offset = 0, min = 0.14, max = 0.90) {
+  return Math.min(max, Math.max(min, percent / 100 + offset)).toFixed(2);
+}
+
+function buildGlassTokenOverrides(cfg) {
+  const blur = `${cfg.glassBlurPx}px`;
+  const sidebarAlpha = resolveAlpha(cfg.glassOpacity, -0.34, 0.14, 0.56);
+  const overrides = {
+    'material-panel-backdrop': {
+      dark: `blur(${blur}) saturate(155%)`,
+      light: `blur(${blur}) saturate(155%)`,
+    },
+    'material-popover-backdrop': {
+      dark: `blur(${blur}) saturate(165%)`,
+      light: `blur(${blur}) saturate(165%)`,
+    },
+  };
+  if (cfg.glassSidebar) {
+    overrides['surface-sidebar'] = {
+      dark: `rgba(12, 18, 34, ${sidebarAlpha})`,
+      light: `rgba(248, 250, 255, ${sidebarAlpha})`,
+    };
+    overrides['material-chrome-backdrop'] = {
+      dark: `blur(${blur}) saturate(165%)`,
+      light: `blur(${blur}) saturate(165%)`,
+    };
+    if (cfg.glassSpecular) {
+      overrides['material-chrome-elevation'] = {
+        dark: 'inset -1px 0 0 rgba(255, 255, 255, 0.16)',
+        light: 'inset -1px 0 0 rgba(255, 255, 255, 0.55)',
+      };
+    }
+  }
+  if (cfg.glassSpecular) {
+    overrides['material-shell-elevation'] = {
+      dark: '0 14px 36px -14px rgba(15, 23, 42, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.24)',
+      light: '0 12px 32px -14px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.72)',
+    };
+  }
+  return overrides;
 }
 
 function buildFontTokenOverrides(cfg) {
@@ -84,6 +140,57 @@ function mountOwnStyles(cssText) {
   style.textContent = cssText;
   document.head.appendChild(style);
   return () => style.remove();
+}
+
+function buildOwnCss(cfg) {
+  const blur = `${cfg.glassBlurPx}px`;
+  const inputPercent = Math.round(Number(resolveAlpha(cfg.glassOpacity, -0.32, 0.14, 0.72)) * 100);
+  const modalPercent = Math.round(Number(resolveAlpha(cfg.glassOpacity, -0.06, 0.18, 0.90)) * 100);
+  const darkModalShadow = cfg.glassSpecular
+    ? '0 24px 64px -18px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.18)'
+    : '0 20px 52px -18px rgba(0, 0, 0, 0.55)';
+  const lightModalShadow = cfg.glassSpecular
+    ? '0 24px 64px -18px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.72)'
+    : '0 20px 52px -18px rgba(15, 23, 42, 0.14)';
+
+  return `${OWN_CSS}
+.lx-we-input-shell {
+  width: 100%;
+  --border-glow-bg: transparent;
+  backdrop-filter: blur(${blur}) saturate(175%);
+  -webkit-backdrop-filter: blur(${blur}) saturate(175%);
+  border-radius: var(--lx-material-shell-radius);
+  border: 1px solid var(--lx-border-default);
+  box-shadow: var(--lx-material-shell-elevation);
+}
+.lx-we-input-shell > div {
+  border-color: transparent;
+  box-shadow: none;
+}
+html.dark .lx-we-input-shell {
+  background: color-mix(in srgb, #0b1220 ${inputPercent}%, transparent);
+}
+html:not(.dark) .lx-we-input-shell {
+  background: color-mix(in srgb, #f8fafc ${inputPercent}%, transparent);
+}
+.lx-we-settings-shell {
+  display: contents;
+}
+html.dark .lx-we-settings-shell > [role="dialog"] {
+  background: color-mix(in srgb, #0b1220 ${modalPercent}%, transparent);
+  backdrop-filter: blur(${blur}) saturate(175%);
+  -webkit-backdrop-filter: blur(${blur}) saturate(175%);
+  border-color: rgba(226, 232, 240, 0.18);
+  box-shadow: ${darkModalShadow};
+}
+html:not(.dark) .lx-we-settings-shell > [role="dialog"] {
+  background: color-mix(in srgb, #f8fafc ${modalPercent}%, transparent);
+  backdrop-filter: blur(${blur}) saturate(175%);
+  -webkit-backdrop-filter: blur(${blur}) saturate(175%);
+  border-color: rgba(255, 255, 255, 0.62);
+  box-shadow: ${lightModalShadow};
+}
+`;
 }
 
 const OWN_CSS = `
@@ -404,6 +511,16 @@ export function activate(ctx) {
             'button',
             {
               type: 'button',
+              'data-we-subtab': 'glass',
+              class: activeSubTab.value === 'glass' ? 'lx-we-btn lx-we-btn--primary' : 'lx-we-btn',
+              onClick: () => { activeSubTab.value = 'glass'; },
+            },
+            '液态玻璃',
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
               'data-we-subtab': 'font',
               class: activeSubTab.value === 'font' ? 'lx-we-btn lx-we-btn--primary' : 'lx-we-btn',
               onClick: () => { activeSubTab.value = 'font'; },
@@ -411,6 +528,76 @@ export function activate(ctx) {
             '字体颜色',
           ),
         ]);
+
+        if (activeSubTab.value === 'glass') {
+          return h('div', { class: 'lx-we-panel' }, [
+            tabBar,
+            h('div', { class: 'lx-we-card' }, [
+              h('div', { class: 'lx-we-toolbar' }, [
+                h('div', null, [
+                  h('div', { style: 'font-size:14px;font-weight:700;color:var(--lx-primary)' }, '内置液态玻璃材质'),
+                  h('div', { style: 'font-size:12px;color:var(--lx-tertiary);margin-top:2px' }, '让侧栏、聊天输入框与设置弹窗透出动态壁纸（无需额外安装主题插件）。'),
+                ]),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    'data-we-glass-toggle': '1',
+                    class: cfg.glassEnabled ? 'lx-we-btn lx-we-btn--primary' : 'lx-we-btn',
+                    onClick: () => updateConfig({ glassEnabled: !cfg.glassEnabled }),
+                  },
+                  cfg.glassEnabled ? '已开启液态玻璃' : '已关闭液态玻璃',
+                ),
+              ]),
+            ]),
+            h('div', { class: 'lx-we-card', style: 'display:flex;flex-direction:column;gap:14px' }, [
+              h('label', { style: 'display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--lx-secondary)' }, [
+                h('span', null, `磨砂模糊半径：${cfg.glassBlurPx} px`),
+                h('input', {
+                  type: 'range',
+                  'data-we-glass-range': 'blur',
+                  min: 6,
+                  max: 36,
+                  value: cfg.glassBlurPx,
+                  onInput: (e) => updateConfig({ glassEnabled: true, glassBlurPx: Number(e.target.value) }),
+                }),
+              ]),
+              h('label', { style: 'display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--lx-secondary)' }, [
+                h('span', null, `玻璃不透明度：${cfg.glassOpacity}%`),
+                h('input', {
+                  type: 'range',
+                  'data-we-glass-range': 'opacity',
+                  min: 20,
+                  max: 90,
+                  value: cfg.glassOpacity,
+                  onInput: (e) => updateConfig({ glassEnabled: true, glassOpacity: Number(e.target.value) }),
+                }),
+              ]),
+              h('div', { style: 'display:flex;flex-wrap:wrap;gap:8px' }, [
+                h('button', {
+                  type: 'button',
+                  class: cfg.glassSidebar ? 'lx-we-btn lx-we-btn--primary' : 'lx-we-btn',
+                  onClick: () => updateConfig({ glassSidebar: !cfg.glassSidebar }),
+                }, `侧栏毛玻璃：${cfg.glassSidebar ? '开' : '关'}`),
+                h('button', {
+                  type: 'button',
+                  class: cfg.glassInput ? 'lx-we-btn lx-we-btn--primary' : 'lx-we-btn',
+                  onClick: () => updateConfig({ glassInput: !cfg.glassInput }),
+                }, `输入框毛玻璃：${cfg.glassInput ? '开' : '关'}`),
+                h('button', {
+                  type: 'button',
+                  class: cfg.glassSettings ? 'lx-we-btn lx-we-btn--primary' : 'lx-we-btn',
+                  onClick: () => updateConfig({ glassSettings: !cfg.glassSettings }),
+                }, `设置弹窗毛玻璃：${cfg.glassSettings ? '开' : '关'}`),
+                h('button', {
+                  type: 'button',
+                  class: cfg.glassSpecular ? 'lx-we-btn lx-we-btn--primary' : 'lx-we-btn',
+                  onClick: () => updateConfig({ glassSpecular: !cfg.glassSpecular }),
+                }, `镜面高光：${cfg.glassSpecular ? '开' : '关'}`),
+              ]),
+            ]),
+          ]);
+        }
 
         if (activeSubTab.value === 'font') {
           return h('div', { class: 'lx-we-panel' }, [
@@ -633,11 +820,31 @@ export function activate(ctx) {
     },
   });
 
-  const disposeCss = mountOwnStyles(OWN_CSS);
+  const WallpaperInputShell = defineComponent({
+    name: 'WallpaperGlassInputShell',
+    setup(_, { slots }) {
+      return () => h('div', { class: 'lx-we-input-shell' }, slots.default?.());
+    },
+  });
+
+  const WallpaperSettingsShell = defineComponent({
+    name: 'WallpaperGlassSettingsShell',
+    setup(_, { slots }) {
+      return () => h('div', { class: 'lx-we-settings-shell' }, slots.default?.());
+    },
+  });
+
+  let disposeCss = null;
   let disposeSurface = null;
+  let disposeInputShell = null;
+  let disposeSettingsShell = null;
+  let disposeGlassTokens = null;
   let disposeFontTokens = null;
 
   const syncContributions = (next) => {
+    disposeCss?.();
+    disposeCss = mountOwnStyles(buildOwnCss(next));
+
     const shouldMount = Boolean(next.enabled && next.activeMediaUrl);
     if (shouldMount && !disposeSurface) {
       disposeSurface = ctx.slots.contribute('app.background.surface', {
@@ -647,6 +854,33 @@ export function activate(ctx) {
     } else if (!shouldMount && disposeSurface) {
       disposeSurface();
       disposeSurface = null;
+    }
+
+    disposeGlassTokens?.();
+    disposeGlassTokens = next.glassEnabled
+      ? ctx.theme.overrideTokens(buildGlassTokenOverrides(next), 'wallpaper-glass')
+      : null;
+
+    const wantInput = Boolean(next.glassEnabled && next.glassInput);
+    if (wantInput && !disposeInputShell) {
+      disposeInputShell = ctx.slots.contribute('conversation.input.shell', {
+        key: 'wallpaper-glass-input-shell',
+        component: WallpaperInputShell,
+      });
+    } else if (!wantInput && disposeInputShell) {
+      disposeInputShell();
+      disposeInputShell = null;
+    }
+
+    const wantSettings = Boolean(next.glassEnabled && next.glassSettings);
+    if (wantSettings && !disposeSettingsShell) {
+      disposeSettingsShell = ctx.slots.contribute('settings.modal.shell', {
+        key: 'wallpaper-glass-settings-shell',
+        component: WallpaperSettingsShell,
+      });
+    } else if (!wantSettings && disposeSettingsShell) {
+      disposeSettingsShell();
+      disposeSettingsShell = null;
     }
 
     disposeFontTokens?.();
@@ -668,7 +902,10 @@ export function activate(ctx) {
     stopWatch();
     disposeTab();
     disposeFontTokens?.();
+    disposeGlassTokens?.();
+    disposeSettingsShell?.();
+    disposeInputShell?.();
     disposeSurface?.();
-    disposeCss();
+    disposeCss?.();
   };
 }

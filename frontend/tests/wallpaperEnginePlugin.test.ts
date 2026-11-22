@@ -168,9 +168,18 @@ test('Steam 壁纸工坊插件通过通用 hostFs 能力注册设置 Tab、挂�
     globalSlotRegistry.listEntries('app.background.surface').some(e => e.key === 'wallpaper-engine/steam-wallpaper-surface'),
     true,
   );
+  assert.equal(
+    globalSlotRegistry.listEntries('conversation.input.shell').some(e => e.key === 'wallpaper-engine/wallpaper-glass-input-shell'),
+    true,
+  );
+  assert.equal(
+    globalSlotRegistry.listEntries('settings.modal.shell').some(e => e.key === 'wallpaper-engine/wallpaper-glass-settings-shell'),
+    true,
+  );
+  assert.ok(globalThemeService.getSnapshot().overrides['surface-sidebar']);
   assert.equal(styleNodes.length, 1);
 
-  // 切换到插件内部的「字体颜色」Tab 并应用自定义颜色，不改宿主源码即可覆盖字体令牌
+  // 切换到插件内部的「液态玻璃」Tab 并调节模糊半径
   const tabComp = host.settingsTabs[0]?.component as unknown as {
     setup?: () => () => { children?: unknown[] };
   };
@@ -189,6 +198,17 @@ test('Steam 壁纸工坊插件通过通用 hostFs 能力注册设置 Tab、挂�
     return out;
   };
 
+  const glassTabBtn = collectNodes(renderTab()).find(n => n.props?.['data-we-subtab'] === 'glass');
+  assert.ok(glassTabBtn);
+  (glassTabBtn.props?.onClick as () => void)();
+
+  const blurSlider = collectNodes(renderTab()).find(n => n.props?.['data-we-glass-range'] === 'blur');
+  assert.ok(blurSlider);
+  (blurSlider.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '28' } });
+  assert.match(globalThemeService.getSnapshot().overrides['material-chrome-backdrop'] ?? '', /^blur\(28px\)/);
+
+  // 切换到插件内部的「字体颜色」Tab 并应用自定义颜色，不改宿主源码即可覆盖字体令牌
+
   const fontTabBtn = collectNodes(renderTab()).find(n => n.props?.['data-we-subtab'] === 'font');
   assert.ok(fontTabBtn);
   (fontTabBtn.props?.onClick as () => void)();
@@ -201,6 +221,9 @@ test('Steam 壁纸工坊插件通过通用 hostFs 能力注册设置 Tab、挂�
   await togglePlugin('wallpaper-engine');
   assert.equal(host.settingsTabs.length, 0);
   assert.equal(globalSlotRegistry.listEntries('app.background.surface').length, 0);
+  assert.equal(globalSlotRegistry.listEntries('conversation.input.shell').length, 0);
+  assert.equal(globalSlotRegistry.listEntries('settings.modal.shell').length, 0);
+  assert.equal(globalThemeService.getSnapshot().overrides['surface-sidebar'], undefined);
   assert.equal(globalThemeService.getSnapshot().overrides['text-primary'], undefined);
   assert.equal(styleNodes.length, 0);
 });
