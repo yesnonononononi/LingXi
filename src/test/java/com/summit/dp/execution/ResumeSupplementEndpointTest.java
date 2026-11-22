@@ -2,6 +2,7 @@ package com.summit.dp.execution;
 
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.workflow.api.controller.ChatController;
+import com.summit.dp.workflow.application.chat.ChatInputRules;
 import com.summit.dp.workflow.application.chat.ChatService;
 import com.summit.dp.workflow.application.input.ResumeSupplementCommand;
 import com.summit.dp.workflow.application.input.ResumeSupplementService;
@@ -18,7 +19,8 @@ class ResumeSupplementEndpointTest {
     void optionalJsonBodyRoutesToSupplementAdmissionAndEmptyBodyKeepsOrdinaryResume() throws Exception {
         ChatService chat = mock(ChatService.class);
         ResumeSupplementService supplements = mock(ResumeSupplementService.class);
-        MockMvc mvc = MockMvcBuilders.standaloneSetup(new ChatController(chat, supplements, null)).build();
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new ChatController(chat, supplements, null,
+                new ChatInputRules(200_000))).build();
         when(chat.resume(500L)).thenReturn(Result.success("完成"));
         mvc.perform(post("/a/completion/500/resume")).andExpect(status().isOk());
         verify(chat).resume(500L);

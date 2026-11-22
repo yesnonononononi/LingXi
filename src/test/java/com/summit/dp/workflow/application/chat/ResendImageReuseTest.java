@@ -24,8 +24,6 @@ import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.Map;
@@ -83,7 +81,7 @@ class ResendImageReuseTest {
         assertTrue(byUrl.getMessage().contains("重发沿用原提问的图片"), byUrl.getMessage());
 
         ClientException byFile = assertThrows(ClientException.class, () -> resolver().resolve(
-                command(List.of(new MockMultipartFile("image", "new.png", "image/png", new byte[]{1})), List.of())));
+                command(List.of("draft-image-id"), List.of())));
         assertTrue(byFile.getMessage().contains("重发沿用原提问的图片"), byFile.getMessage());
     }
 
@@ -106,7 +104,7 @@ class ResendImageReuseTest {
     void targetWithoutImagesStaysWithoutImages() {
         stubTarget();
         RuntimeContext context = preparer().prepareForResend(
-                command(List.of(new MockMultipartFile("image", "new.png", "image/png", new byte[]{1})), List.of()),
+                command(List.of("draft-image-id"), List.of()),
                 new ResendTargetResolver.ResendTarget(TURN_ID, List.of(),
                         new ResendSnapshot("当时的系统提示词", List.of()), List.of()));
 
@@ -166,7 +164,7 @@ class ResendImageReuseTest {
                 .build();
     }
 
-    private static ChatCommand command(List<MultipartFile> files, List<String> urls) {
-        return new ChatCommand("改写后的提问", SESSION_ID, null, null, MESSAGE_ID, null, false, files, urls);
+    private static ChatCommand command(List<String> draftImageIds, List<String> urls) {
+        return new ChatCommand("改写后的提问", SESSION_ID, null, null, MESSAGE_ID, null, false, draftImageIds, urls);
     }
 }

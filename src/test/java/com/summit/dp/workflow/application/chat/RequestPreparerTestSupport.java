@@ -5,6 +5,8 @@ import com.summit.dp.execution.application.service.RuntimeConfigurationService;
 import com.summit.dp.mcp.application.service.McpService;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.personalization.domain.repository.PersonalizationRepository;
+import com.summit.dp.session.application.port.SessionDraftImageStore;
+import com.summit.dp.session.application.port.SessionDraftStore;
 import com.summit.dp.session.application.service.ConversationTranscriptService;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.application.service.SessionService;
@@ -55,6 +57,9 @@ public final class RequestPreparerTestSupport {
     private static final SettingsView DEFAULT_SETTINGS =
             new SettingsView(null, null, null, null, null, null, null, null, 1);
 
+    /** 与 application.yaml 的 {@code lingxi.chat.input-max-chars} 默认值一致，避免用例里出现第二套口径。 */
+    private static final int DEFAULT_INPUT_MAX_CHARS = 200_000;
+
     private SessionService sessionService;
     private SessionRepository sessionRepository;
     private WorkspaceService workspaceService;
@@ -71,10 +76,13 @@ public final class RequestPreparerTestSupport {
     private McpService mcpService;
     private SkillRootResolver skillRootResolver;
     private ChatImageResolver chatImageResolver;
+    /** 输入长度上限：默认用与 application.yaml 相同的 200000，用例需要别的口径时显式设。 */
+    private ChatInputRules chatInputRules;
     private BusinessSystemPromptBuilder systemPromptBuilder;
     private PersonalizationRepository personalizationRepository;
     private RuntimeConfigurationService runtimeConfigurations;
     private List<MemoryLoader> memoryLoaders;
+    private SessionDraftStore sessionDraftStore;
 
     private RequestPreparerTestSupport() {
         this.sessionService = mock(SessionService.class);
@@ -94,11 +102,13 @@ public final class RequestPreparerTestSupport {
         this.teamService = mock(TeamService.class);
         this.mcpService = mock(McpService.class);
         this.skillRootResolver = new SkillRootResolver("");
-        this.chatImageResolver = new ChatImageResolver();
+        this.chatImageResolver = new ChatImageResolver(mock(SessionDraftImageStore.class));
+        this.chatInputRules = new ChatInputRules(DEFAULT_INPUT_MAX_CHARS);
         this.systemPromptBuilder = new BusinessSystemPromptBuilder("");
         this.personalizationRepository = mock(PersonalizationRepository.class);
         this.runtimeConfigurations = mock(RuntimeConfigurationService.class);
         this.memoryLoaders = List.of();
+        this.sessionDraftStore = mock(SessionDraftStore.class);
     }
 
     /**
@@ -190,6 +200,11 @@ public final class RequestPreparerTestSupport {
         return this;
     }
 
+    public RequestPreparerTestSupport chatInputRules(ChatInputRules value) {
+        this.chatInputRules = value;
+        return this;
+    }
+
     public RequestPreparerTestSupport systemPromptBuilder(BusinessSystemPromptBuilder value) {
         this.systemPromptBuilder = value;
         return this;
@@ -207,6 +222,11 @@ public final class RequestPreparerTestSupport {
 
     public RequestPreparerTestSupport memoryLoaders(List<MemoryLoader> value) {
         this.memoryLoaders = value;
+        return this;
+    }
+
+    public RequestPreparerTestSupport sessionDraftStore(SessionDraftStore value) {
+        this.sessionDraftStore = value;
         return this;
     }
 
@@ -237,9 +257,12 @@ public final class RequestPreparerTestSupport {
                 mcpService,                  // 14 mcpService
                 skillRootResolver,           // 15 skillRootResolver
                 chatImageResolver,           // 16 chatImageResolver
-                systemPromptBuilder,         // 17 systemPromptBuilder
-                personalizationRepository,   // 18 personalizationRepository
-                runtimeConfigurations,      // 19 runtimeConfigurations
-                memoryLoaders);              // 20 memoryLoaders
+                chatInputRules,              // 17 chatInputRules
+                systemPromptBuilder,         // 18 systemPromptBuilder
+                personalizationRepository,   // 19 personalizationRepository
+                runtimeConfigurations,      // 20 runtimeConfigurations
+                memoryLoaders,               // 21 memoryLoaders
+                sessionDraftStore,           // 22 sessionDraftStore
+                mock(SessionDraftImageStore.class));  // 23 sessionDraftImageStore
     }
 }

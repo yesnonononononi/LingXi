@@ -1,7 +1,10 @@
 package com.summit.dp.workflow.pending;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.summit.dp.session.InMemorySessionDraftImageStore;
+import com.summit.dp.session.application.port.SessionDraftImageStore.DraftStoredImage;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.utils.ImageUploadRules;
 import com.summit.dp.workflow.application.pending.PendingAttachmentStore;
 import com.summit.dp.workflow.application.pending.PendingUpload;
 import com.summit.dp.workflow.domain.pending.model.PendingAttachment;
@@ -149,7 +152,18 @@ public final class PendingTaskTestSupport {
     /** 内存附件存储：key 是 relPath，值就是字节。 */
     public static final class InMemoryAttachmentStore implements PendingAttachmentStore {
         private final Map<String, byte[]> files = new TreeMap<>();
+        /** 入队搬运草稿图片时的字节来源（模拟同盘改名，草稿侧取走即消失）。 */
+        private final InMemorySessionDraftImageStore drafts;
         private long counter;
+
+        public InMemoryAttachmentStore(InMemorySessionDraftImageStore drafts) {
+            this.drafts = drafts;
+        }
+
+        /** 用例不涉及草稿图片时的缺省构造：搬运路径不会被走到。 */
+        public InMemoryAttachmentStore() {
+            this(new InMemorySessionDraftImageStore());
+        }
 
         @Override
         public List<PendingAttachment> store(long sessionId, long taskId, List<PendingUpload> uploads) {
@@ -165,6 +179,24 @@ public final class PendingTaskTestSupport {
                 stored.add(new PendingAttachment(id, upload.name(), upload.mime(), upload.data().length, relPath));
             }
             return List.copyOf(stored);
+        }
+
+        /** 与磁盘实现同口径：把草稿图片取走再落位，不重读请求体。 */
+        @Override
+        public List<PendingAttachment> adopt(long sessionId, long taskId, List<DraftStoredImage> drafts) {
+            if (drafts == null || drafts.isEmpty()) {
+                return List.of();
+            }
+            ImageUploadRules.ensureCount(drafts.size());
+            List<PendingUpload> uploads = new ArrayList<>(drafts.size());
+            for (DraftStoredImage draft : drafts) {
+                byte[] data = this.drafts.take(sessionId, draft.id());
+                if (data == null) {
+                    throw new ClientException("图片已失效，请重新上传");
+                }
+                uploads.add(new PendingUpload(draft.name(), draft.mime(), data));
+            }
+            return store(sessionId, taskId, uploads);
         }
 
         @Override

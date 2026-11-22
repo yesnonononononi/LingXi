@@ -12,6 +12,7 @@ import {aggregateRecordsByIdentity, buildMessageTurnMap} from '../src/utils/sess
 import {TurnStreamReducer} from '../src/views/chat/turnStreamReducer';
 import {useChatHistory} from '../src/views/chat/useChatHistory';
 import {useChatSessionList} from '../src/views/chat/useChatSessionList';
+import {draftSessionStubs} from './helpers/draftSessionStubs';
 
 // 运行中会话加载的缺陷回归：跨页重复气泡、过程项 order 错位、对账身份不一致、详情响应覆盖实时正文。
 // 前两条是正对照（缺陷回归时必须仍然全绿），其余为缺陷守卫（每条都有对应的回退即红验证）。
@@ -180,7 +181,7 @@ test('诊断：选中会话的详情响应迟到时，期间到达的实时轮�
   const sessions = ref([createSession()]);
   const activeId = ref<string | null>(null);
   const current = computed(() => sessions.value.find(session => session.id === activeId.value));
-  const list = useChatSessionList({ localSessions: sessions, localActiveId: activeId, currentActiveSession: current, displayedMessages: computed(() => current.value?.messages ?? []), localActiveWorkspaceId: ref(null), localSelectedTeamId: ref(null), beforeSwitchSession: () => {}, isGenerating: () => false, scrollToBottomForce: () => {}, seedContextUsageFromTree: () => {}, resetScrollAnchors: () => {}, onNewSession: () => {} });
+  const list = useChatSessionList({ localSessions: sessions, localActiveId: activeId, currentActiveSession: current, displayedMessages: computed(() => current.value?.messages ?? []), localActiveWorkspaceId: ref(null), localSelectedTeamId: ref(null), beforeSwitchSession: () => {}, isGenerating: () => false, scrollToBottomForce: () => {}, seedContextUsageFromTree: () => {}, resetScrollAnchors: () => {}, onNewSession: () => {}, ...draftSessionStubs() });
   try {
     const loading = list.handleSelectSession(SESSION_ID);
     const reducer = new TurnStreamReducer(() => current.value!.messages, { sessionId: SESSION_ID });

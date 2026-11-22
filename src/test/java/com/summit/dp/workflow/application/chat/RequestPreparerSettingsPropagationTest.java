@@ -5,6 +5,7 @@ import com.summit.dp.execution.RuntimeConfigurationTestSupport;
 import com.summit.dp.mcp.application.service.McpService;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.RuntimeModel;
+import com.summit.dp.session.InMemorySessionDraftImageStore;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.application.service.SessionService;
 import com.summit.dp.session.domain.repo.SessionRepository;
@@ -55,7 +56,7 @@ class RequestPreparerSettingsPropagationTest {
             .modelContextService(modelContextService)
             .mcpService(mcpService)
             .skillRootResolver(new SkillRootResolver(""))
-            .chatImageResolver(new ChatImageResolver())
+            .chatImageResolver(new ChatImageResolver(new InMemorySessionDraftImageStore()))
             .systemPromptBuilder(new BusinessSystemPromptBuilder(""))
             .runtimeConfigurations(RuntimeConfigurationTestSupport.create())
             .build();

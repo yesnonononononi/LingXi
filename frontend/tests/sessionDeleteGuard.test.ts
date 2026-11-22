@@ -7,6 +7,7 @@ import {useChatSessionList} from '../src/views/chat/useChatSessionList';
 import {useConfirm} from '../src/composables/useConfirm';
 import {chatApi} from '../src/services/chat';
 import type {ChatSession} from '../src/types/chat';
+import {draftSessionStubs} from './helpers/draftSessionStubs';
 
 test('isSessionActive: 各种边界与活跃态判定正确', () => {
   // 1. 空对象或无有效 id
@@ -130,7 +131,8 @@ test('handleDeleteSession: 活跃会话硬性拦截，不弹确认框且不调�
       scrollToBottomForce: () => {},
       seedContextUsageFromTree: () => {},
       resetScrollAnchors: () => {},
-      onNewSession: () => {}
+      onNewSession: () => {},
+      ...draftSessionStubs()
     });
 
     await sessionList.handleDeleteSession('active-session-1');
@@ -189,7 +191,8 @@ test('handleDeleteSession: 未活跃会话弹确认框，取消则不删除，�
       scrollToBottomForce: () => {},
       seedContextUsageFromTree: () => {},
       resetScrollAnchors: () => {},
-      onNewSession: () => {}
+      onNewSession: () => {},
+      ...draftSessionStubs()
     });
 
     // 1. 用户取消分支
@@ -267,7 +270,8 @@ test('handleDeleteSession: 失败时展示后端原因并重拉列表自愈', as
       scrollToBottomForce: () => {},
       seedContextUsageFromTree: () => {},
       resetScrollAnchors: () => {},
-      onNewSession: () => {}
+      onNewSession: () => {},
+      ...draftSessionStubs()
     });
 
     const pending = sessionList.handleDeleteSession('ghost-session-1');

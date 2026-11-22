@@ -138,7 +138,12 @@ function mountInputArea(t: unknown): MemoryNode {
       },
     ],
   });
-  return harness.mountComponent(t, component, {isDark: false, hasActiveSession: true});
+  return harness.mountComponent(t, component, {
+    isDark: false,
+    hasActiveSession: true,
+    // 附件列表只存草稿图片引用：宿主没给上传实现时选图必然失败，这里给一个可用的桩。
+    uploadDraftImage: async (file: File) => ({id: `img-${file.name}`, name: file.name}),
+  });
 }
 
 /** 等挂载期的异步（读图片上限 / 渲染刷新）落地。 */

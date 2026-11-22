@@ -5,10 +5,10 @@ import com.summit.dp.session.domain.model.SessionMessage;
 import com.summit.dp.workflow.api.controller.ChatController;
 import com.summit.dp.workflow.application.chat.ChatAcceptanceVO;
 import com.summit.dp.workflow.application.chat.ChatCommand;
+import com.summit.dp.workflow.application.chat.ChatInputRules;
 import com.summit.dp.workflow.application.chat.ChatService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -24,19 +24,20 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class ChatMultiImageEndpointTest {
     private final ChatService service = mock(ChatService.class);
-    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ChatController(service, null, null)).build();
+    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ChatController(service, null, null,
+            new ChatInputRules(200_000))).build();
 
     @Test
-    void repeatedImagePartsReachTheCommandInUploadOrder() throws Exception {
+    void repeatedDraftImageIdsReachTheCommandInUploadOrder() throws Exception {
         when(service.acceptCommand(any())).thenReturn(Result.success(ChatAcceptanceVO.builder().sessionId(42L).turnId(43L).build()));
+        // 图片字节走上传接口先落盘，发送请求只带可重复的 draftImageIds。
         mvc.perform(multipart("/a/completion/commands")
-                .file(new MockMultipartFile("image", "first.png", "image/png", new byte[]{1}))
-                .file(new MockMultipartFile("image", "second.jpg", "image/jpeg", new byte[]{2}))
+                .param("draftImageIds", "first-draft-id", "second-draft-id")
                 .param("input", "比较两张图片").param("sessionId", "42"))
                 .andExpect(status().isOk());
         ArgumentCaptor<ChatCommand> command = ArgumentCaptor.forClass(ChatCommand.class);
         verify(service).acceptCommand(command.capture());
-        assertEquals(List.of("first.png", "second.jpg"), command.getValue().imageFile().stream().map(file -> file.getOriginalFilename()).toList());
+        assertEquals(List.of("first-draft-id", "second-draft-id"), command.getValue().draftImageIds());
     }
 
     @Test

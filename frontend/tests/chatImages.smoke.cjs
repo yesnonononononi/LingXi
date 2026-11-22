@@ -17,24 +17,29 @@ app.whenReady().then(async () => {
 import { ref } from 'vue';
 import ChatInputArea from '../../../src/components/chat/ChatInputArea.vue';
 import ChatMessageItem from '../../../src/components/chat/ChatMessageItem.vue';
-import { readImagePreviews } from '../../../src/composables/useChatImageAttachments';
+import { draftImageUrl } from '../../../src/services/draft';
 import { AgentAPI } from '../../../src/services/agent';
 import { upsertTurnViewIntoMessages } from '../../../src/views/chat/blockProjection';
 import '../../../src/style.css';
 const input = ref(null);
 const messages = ref([]);
+window.uploaded = [];
+// 图片在选中时就上传到会话草稿，之后界面与发送都只引用草稿图片 id。
+const uploadDraftImage = async file => { window.uploaded.push(file.name); return { id: 'img-' + file.name, name: file.name }; };
 window.reloadImages = urls => { messages.value = []; upsertTurnViewIntoMessages(messages.value,
   { sessionId:'42', turnId:'43', status:'COMPLETED', viewVersion:1, userMessage:'历史提问', userImageUrls:urls, blocks:[] }, new Map()); };
 window.setText = text => input.value.setInputText(text);
 async function send(text, plan, team, agent, images) {
-  window.sent = { text, plan, names:images.map(file => file.name) };
-  const previews = await readImagePreviews(images);
-  messages.value = [{id:'42', role:'user', content:text, timestamp:0, imageUrls:previews}];
-  await AgentAPI.acceptCommand({ input:text, sessionId:'42', modelId:1, workspaceId:1, agentId:1, workDir:'', requirePlan:plan, image:images });
+  const refs = images || [];
+  window.sent = { text, plan, ids: refs.map(image => image.id) };
+  messages.value = [{id:'42', role:'user', content:text, timestamp:0,
+    imageUrls: refs.map(image => draftImageUrl('42', image.id))}];
+  await AgentAPI.acceptCommand({ input:text, sessionId:'42', modelId:1, workspaceId:1, agentId:1, workDir:'', requirePlan:plan,
+    draftImageIds: refs.map(image => image.id) });
 }
 </script><template><main style="max-width:720px;margin:auto;padding:24px">
 <ChatMessageItem v-for="message in messages.filter(m => m.role === 'user')" :key="message.id" :message="message" :is-dark="false" />
-<ChatInputArea ref="input" :is-dark="false" @send-message="send" />
+<ChatInputArea ref="input" :is-dark="false" :upload-draft-image="uploadDraftImage" @send-message="send" />
 </main></template>`);
   await fs.writeFile(path.join(output, 'entry.js'), `import { createApp, nextTick } from 'vue';
 import http from '../../../src/services/interceptor';
@@ -48,7 +53,7 @@ http.defaults.adapter = async config => {
     : {code:1, data:{records:[],total:0,current:1,size:50}};
   return {config, status:200, statusText:'OK', headers:{}, data};
 };
-window.fetch = async (url, options) => { window.uploaded = options.body.getAll('image').map(file => file.name); return Response.json({code:1, data:{sessionId:'42',turnId:'43'}}); };
+window.fetch = async () => Response.json({code:1, data:{sessionId:'42',turnId:'43'}});
 const {default:App} = await import('./App.vue');
 let mounted = createApp(App); mounted.mount('#app');
 window.unmount = () => mounted.unmount();
@@ -139,20 +144,26 @@ await window.flush(); window.ready = true;`);
   assert.equal(await evaluate('window.revoked.length'), 1);
   await evaluate('window.setText("比较这些图片"); window.flush()');
   await evaluate('document.querySelector("button[aria-label=发送]").click(); window.flush()');
-  assert.deepEqual(await evaluate('window.sent.names'), ['first.png', 'third.png']);
+  assert.deepEqual(await evaluate('window.sent.ids'), ['img-first.png', 'img-third.png'],
+    '发出去的是草稿图片 id，顺序与选择一致');
   assert.deepEqual(await evaluate('window.uploaded'), ['first.png', 'third.png']);
   assert.equal(await evaluate('document.querySelectorAll("[data-testid=image-attachments] img").length'), 0);
   assert.equal(await evaluate('window.revoked.length'), 3);
   assert.equal(await evaluate('document.querySelectorAll("[data-testid=user-images] img").length'), 2);
-  assert.equal(await evaluate('[...document.querySelectorAll("[data-testid=user-images] img")].every(img => img.src.startsWith("data:image/png;base64,"))'), true);
+  assert.equal(await evaluate('[...document.querySelectorAll("[data-testid=user-images] img")]'
+    + '.every(img => img.src.includes("/session/42/draft/images/img-"))'), true,
+  '乐观气泡的预览必须用服务端草稿地址：本地 objectURL 会被 revoke，气泡随即裂图');
   await new Promise(resolve => setTimeout(resolve, 200));
-  assert.equal(await evaluate('[...document.querySelectorAll("[data-testid=user-images] img")].every(img => img.complete && img.naturalWidth > 0)'), true);
+  // 依赖真实后端才能拿到字节，这里只守「气泡引用的地址稳定存在」，不判断图片是否解码成功。
+  assert.equal(await evaluate('[...document.querySelectorAll("[data-testid=user-images] img")]'
+    + '.every(img => img.getAttribute("src").length > 0)'), true);
   await fs.writeFile(path.join(output, 'sent.png'), (await window.webContents.capturePage()).toPNG());
   await evaluate('window.reloadImages([...document.querySelectorAll("[data-testid=user-images] img")].map(img => img.src)); window.flush()');
   assert.equal(await evaluate('document.querySelectorAll("[data-testid=user-images] img").length'), 2);
   await evaluate('window.selectImages(["only.png"])');
   await evaluate('document.querySelector("button[aria-label=发送]").click(); window.flush()');
-  assert.deepEqual(await evaluate('window.uploaded'), ['only.png']);
+  assert.deepEqual(await evaluate('window.uploaded'), ['first.png', 'third.png', 'only.png'],
+    '上传记录是累加的：每张图选中即上传一次');
   assert.match(await evaluate('window.sent.text'), /请分析并描述/);
   await evaluate('window.selectImages(["unmount.png"]); window.unmount()');
   assert.equal(await evaluate('window.revoked.length'), 5);

@@ -9,26 +9,49 @@ import type {TurnViewVO} from '../src/types/block';
 
 const image = (name: string) => new File([name], name, { type: 'image/png' });
 
+/** 附件只存草稿图片引用：上传成功才进列表，这里给一个总成功的上传桩。 */
+const draftUploader = (sink: string[] = []) => async (file: File) => {
+  sink.push(file.name);
+  return {id: `img-${file.name}`, name: file.name};
+};
+
 test('数量来自接口：累加选择、超限整批拒绝，删除和清空释放预览', async (t) => {
   t.mock.method(AgentAPI, 'chatLimits', async () => ({ code: 1, data: { maxImages: 3 } }));
   const create = t.mock.method(URL, 'createObjectURL', file => `blob:${(file as File).name}`);
   const revoke = t.mock.method(URL, 'revokeObjectURL', () => {});
-  const state = useChatImageAttachments();
-  state.addImages([image('blocked.png')]);
+  const uploaded: string[] = [];
+  const state = useChatImageAttachments({uploadImage: draftUploader(uploaded)});
+  await state.addImages([image('blocked.png')]);
   assert.equal(state.attachments.value.length, 0);
   await state.loadLimits();
-  state.addImages([image('a.png'), image('b.png')]);
-  state.addImages([image('c.png')]);
+  await state.addImages([image('a.png'), image('b.png')]);
+  await state.addImages([image('c.png')]);
   assert.equal(state.attachments.value.length, 3);
-  state.addImages([image('d.png')]);
+  assert.deepEqual(uploaded, ['a.png', 'b.png', 'c.png'], '每张图选中即上传，顺序与选择一致');
+  await state.addImages([image('d.png')]);
   assert.match(state.attachmentError.value, /最多上传 3 张/);
   assert.equal(state.attachments.value.length, 3);
   assert.equal(create.mock.callCount(), 3);
   state.removeImage(1);
   assert.equal(revoke.mock.calls[0]?.arguments[0], 'blob:b.png');
-  assert.deepEqual(state.attachments.value.map(item => item.file.name), ['a.png', 'c.png']);
+  assert.deepEqual(state.attachments.value.map(item => item.id), ['img-a.png', 'img-c.png']);
   state.clearImages();
   assert.equal(revoke.mock.callCount(), 3);
+});
+
+test('上传失败的图不进列表：只提示，不留下没有 id 的幽灵附件', async (t) => {
+  t.mock.method(AgentAPI, 'chatLimits', async () => ({ code: 1, data: { maxImages: 3 } }));
+  const revoke = t.mock.method(URL, 'revokeObjectURL', () => {});
+  const state = useChatImageAttachments({
+    uploadImage: async (file: File) => (file.name === 'bad.png' ? null : {id: `img-${file.name}`, name: file.name}),
+  });
+  await state.loadLimits();
+  const results = await state.addImages([image('bad.png'), image('ok.png')]);
+  assert.deepEqual(results.map(item => (item ? item.id : null)), [null, 'img-ok.png'],
+    '结果必须与入参位置对齐（队列编辑要按位置配对）');
+  assert.deepEqual(state.attachments.value.map(item => item.id), ['img-ok.png']);
+  assert.match(state.attachmentError.value, /上传/);
+  assert.equal(revoke.mock.callCount(), 1, '失败图的本地预览必须立即释放');
 });
 
 test('限制加载失败不能自行猜上限，重试后采用新值', async (t) => {
@@ -47,16 +70,18 @@ test('限制加载失败不能自行猜上限，重试后采用新值', async (t
   assert.equal(state.canAttach.value, true);
 });
 
-test('实际发送 API 使用重复 multipart 字段保留所有图片和地址顺序', async (t) => {
+test('实际发送 API 只带草稿图片 id，不重传字节', async (t) => {
   let body: FormData | undefined;
   t.mock.method(globalThis, 'fetch', async (_url, options) => {
     body = options?.body as FormData;
     return Response.json({ code: 1, data: { sessionId: '42', turnId: '43' } });
   });
   await AgentAPI.acceptCommand({ input: '比较图片', sessionId: '42', modelId: 1, workspaceId: 1,
-    agentId: 1, workDir: '', requirePlan: false, image: [image('a.png'), image('b.png')],
+    agentId: 1, workDir: '', requirePlan: false, draftImageIds: ['11', '12'],
     imageUrl: ['https://example.com/a.png', 'https://example.com/b.png'] });
-  assert.deepEqual(body!.getAll('image').map(item => (item as File).name), ['a.png', 'b.png']);
+  assert.deepEqual(body!.getAll('draftImageIds'), ['11', '12'],
+    '图片已在会话草稿里，发送只带 id 且顺序不乱');
+  assert.equal(body!.getAll('image').length, 0, '不得再把图片字节重新上传一遍');
   assert.deepEqual(body!.getAll('imageUrl'), ['https://example.com/a.png', 'https://example.com/b.png']);
 });
 

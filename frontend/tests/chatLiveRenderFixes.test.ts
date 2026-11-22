@@ -5,6 +5,7 @@ import {createPinia, setActivePinia} from 'pinia';
 import {effectScope, nextTick, ref, watchEffect} from 'vue';
 import axios from 'axios';
 import {AgentToolName} from '../src/utils/toolNames';
+import {draftSessionStubs} from './helpers/draftSessionStubs';
 
 /**
  * 会话实时渲染 / 会话列表加载回归守卫。
@@ -57,8 +58,18 @@ axios.defaults.adapter = (async (config: any) => {
     return ok({ records: [{ id: SID, name: '历史会话', workspaceId: null, workDir: null, createTime: null, runStatus: 'IDLE', lastOutcome: null }], total: 1 });
   }
   if (url.includes('/session/create')) {
-    createPayloads.push(typeof config.data === 'string' ? JSON.parse(config.data) : (config.data ?? {}));
-    return ok(SID);
+    const body = typeof config.data === 'string' ? JSON.parse(config.data) : (config.data ?? {});
+    createPayloads.push(body);
+    // 建会话已改为返回 SessionVO（后端 ensureDraft 幂等），前端不再拿裸 id 自己拼实体。
+    return ok({
+      id: SID, name: body.name || '新对话', workspaceId: body.workspaceId ?? null, workDir: null,
+      teamId: body.teamId ?? null, agentId: null, rootSessionId: null, runStatus: 'IDLE', lastOutcome: null,
+      createTime: null, updateTime: null, isRead: true, isPinned: false, renderStatus: null, version: null,
+    });
+  }
+  if (url.includes('/draft')) {
+    if (String(config.method || '').toLowerCase() === 'put') return ok(null);
+    return ok({ text: '', images: [] });
   }
   if (url.includes('/tree')) return ok({ rootSessionId: SID, sessions: [{ id: SID, name: '新对话', runStatus: 'IDLE', lastOutcome: null, createTime: null, updateTime: null, workspaceId: null }] });
   if (url.includes('/messages')) return ok({ records: [], turns: {}, nextCursor: null, hasMore: false });
@@ -162,6 +173,7 @@ test('缺陷2：loadInitialData 必须把会话列表写回 localSessions（左�
     localModels: ref([]) as any,
     localWorkspaces: ref([]) as any,
     localActiveWorkspaceId: ref(null),
+    ...draftSessionStubs(),
   });
 
   await ws.loadInitialData();
@@ -196,7 +208,7 @@ test('设计画布按需建会话：无工作空间仅提示不建库；并发�
   assert.equal(firstId, SID);
   assert.equal(secondId, SID);
   assert.equal(createPayloads.length, 1, '并发触发按需建会话只能落库一条');
-  assert.equal(createPayloads[0]?.name, 'landing-prototype');
+  assert.equal(createPayloads[0]?.name, '', '草稿会话名由后端生成，前端不再自起名制造第二份实体');
   assert.equal(createPayloads[0]?.workspaceId, bigWorkspaceId, '雪花 workspaceId 不得经 Number() 截断精度');
   assert.equal(view.localActiveId.value, SID);
   assert.equal(view.displayedMessages.value.length, 0);

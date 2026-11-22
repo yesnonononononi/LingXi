@@ -3,8 +3,10 @@ package com.summit.dp.workflow.infrastructure.assets;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.dp.execution.application.port.AssetOrphanMaintenance.OrphanPreview;
 import com.summit.dp.execution.application.port.AssetOrphanMaintenance.OrphanReclaimResult;
+import com.summit.dp.session.application.port.SessionDraftStore;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.session.infrastructure.context.LocalSessionContextFileStore;
+import com.summit.dp.session.infrastructure.draft.LocalSessionDraftFileStore;
 import com.summit.dp.workflow.infrastructure.config.JsonConfig;
 import com.summit.dp.workflow.infrastructure.tools.image.ImageCacheDirectory;
 import org.junit.jupiter.api.Test;
@@ -37,6 +39,7 @@ class AssetOrphanMaintenanceTest {
     private SessionRepository sessions;
     private LocalSessionContextFileStore contexts;
     private ImageCacheDirectory images;
+    private SessionDraftStore drafts;
     private LocalAssetOrphanMaintenance sweeper;
 
     /** 目录注入发生在构造之后：这里现场装配，字段初始化器拿不到 {@code dataDir}。 */
@@ -45,7 +48,8 @@ class AssetOrphanMaintenanceTest {
         sessions = mock(SessionRepository.class);
         contexts = new LocalSessionContextFileStore(dataDir.toString(), mapper);
         images = new ImageCacheDirectory(dataDir.toString());
-        sweeper = new LocalAssetOrphanMaintenance(sessions, contexts, images);
+        drafts = new LocalSessionDraftFileStore(dataDir.toString(), 200000, mapper);
+        sweeper = new LocalAssetOrphanMaintenance(sessions, contexts, images, drafts);
     }
 
     @Test

@@ -114,7 +114,7 @@ class SessionTeamBindingTest {
         assertEquals(TEAM_ID, context.teamId(), "团队绑定来自库中记录");
         assertEquals(COMMANDER_AGENT_ID, context.agentId(), "指挥者回落链路与首轮一致");
         verify(teamService).findById(TEAM_ID);
-        verify(sessionService, never()).initialize(anyString(), any(), any());
+        verify(sessionService, never()).ensureDraft(anyString(), any(), any());
     }
 
     @Test
@@ -143,17 +143,15 @@ class SessionTeamBindingTest {
     void newSessionHasNoTeamUntilCreated() {
         stubPrepareHappyPath();
         // sessionId 为空 ⇒ 走创建分支；建会话时不带团队绑定（前端尚未选中团队的情形）。
-        when(sessionService.initialize(anyString(), isNull(), isNull()))
-                .thenReturn(com.summit.ddd.application.vo.Result.success(SESSION_ID));
-        // 建会话后回读会话行：此时仍无绑定，故本轮按单 Agent / 裸模型编排。
-        when(sessionService.findById(SESSION_ID))
+        // 预建是幂等的：返回的会话视图直接就是本轮要用的会话，不需要再回读一次。
+        when(sessionService.ensureDraft(anyString(), isNull(), isNull()))
                 .thenReturn(com.summit.ddd.application.vo.Result.success(boundSession(null)));
 
         RuntimeContext context = preparer().prepare(
                 new ChatCommand("开始委派", null, 99L, null, null, null, false, null, null));
 
         assertNull(context.teamId(), "新会话尚未绑定团队，本轮先按单 Agent / 裸模型编排");
-        verify(sessionService).initialize(anyString(), isNull(), isNull());
+        verify(sessionService).ensureDraft(anyString(), isNull(), isNull());
     }
 
     @Test

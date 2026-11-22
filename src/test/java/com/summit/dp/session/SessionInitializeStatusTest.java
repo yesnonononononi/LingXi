@@ -48,11 +48,14 @@ class SessionInitializeStatusTest {
     }
 
     @Test
-    @DisplayName("initialize 首轮绑定团队：teamId 非空时随会话落库")
-    void initializeBindsTeamIdOnCreation() {
+    @DisplayName("ensureDraft 首轮绑定团队：teamId 非空时随会话落库")
+    void ensureDraftBindsTeamIdOnCreation() {
         when(aggregate.save(any(Session.class))).thenReturn(SESSION_ID);
+        // 预建后返回会话视图：requireOwned 供 findById 走的那条读路径用。
+        when(aggregate.requireOwned(SESSION_ID))
+                .thenReturn(Session.builder().id(SESSION_ID).name("你好，帮我看看这个报错").build());
 
-        service().initialize("你好，帮我看看这个报错", null, TEAM_ID);
+        service().ensureDraft("你好，帮我看看这个报错", null, TEAM_ID);
 
         ArgumentCaptor<Session> captured = ArgumentCaptor.forClass(Session.class);
         verify(aggregate).save(captured.capture());

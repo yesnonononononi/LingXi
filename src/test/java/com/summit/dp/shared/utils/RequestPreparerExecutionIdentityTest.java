@@ -8,6 +8,7 @@ import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.personalization.domain.model.Personalization;
 import com.summit.dp.personalization.domain.model.ReplyStyle;
 import com.summit.dp.personalization.domain.repository.PersonalizationRepository;
+import com.summit.dp.session.InMemorySessionDraftImageStore;
 import com.summit.dp.session.application.service.ConversationTranscriptService;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.shared.local.LocalInstance;
@@ -96,7 +97,7 @@ class RequestPreparerExecutionIdentityTest {
             .teamService(teamService)
             .mcpService(mcpService)
             .skillRootResolver(new SkillRootResolver(""))
-            .chatImageResolver(new ChatImageResolver())
+            .chatImageResolver(new ChatImageResolver(new InMemorySessionDraftImageStore()))
             .systemPromptBuilder(new BusinessSystemPromptBuilder("全局规则"))
             .personalizationRepository(personalizationRepository)
             .runtimeConfigurations(RuntimeConfigurationTestSupport.create())

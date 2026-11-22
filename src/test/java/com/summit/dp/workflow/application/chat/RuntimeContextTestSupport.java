@@ -35,7 +35,7 @@ public final class RuntimeContextTestSupport {
                 new RuntimeContext.AgentSelection(agentId, teamId),
                 RuntimeContext.SessionBinding.beforeAdmission(session, workspace),
                 new RuntimeContext.RunProfile(modelConfig, vision, permissionMode, requirePlan),
-                new RuntimeContext.ContextPayload(messageList, pendingUserMessage, null));
+                new RuntimeContext.ContextPayload(messageList, pendingUserMessage, null, List.of()));
     }
 
     /** 不声明识图能力的受理前上下文。 */

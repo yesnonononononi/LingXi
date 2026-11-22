@@ -1,7 +1,9 @@
 package com.summit.dp.workflow.pending;
 
+import com.summit.dp.session.InMemorySessionDraftImageStore;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.workflow.application.chat.ChatCommand;
+import com.summit.dp.workflow.application.chat.ChatInputRules;
 import com.summit.dp.workflow.application.pending.PendingAttachmentContent;
 import com.summit.dp.workflow.application.pending.PendingTaskService;
 import com.summit.dp.workflow.application.pending.PendingTaskSnapshot;
@@ -13,7 +15,6 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -29,15 +30,24 @@ class PendingTaskQueueTest {
     private static final long SESSION = 900L;
 
     private final PendingTaskTestSupport.InMemoryRepository rows = new PendingTaskTestSupport.InMemoryRepository();
-    private final PendingTaskTestSupport.InMemoryAttachmentStore files = new PendingTaskTestSupport.InMemoryAttachmentStore();
-    private final PendingTaskService service = new PendingTaskService(rows, files);
+    private final InMemorySessionDraftImageStore drafts = new InMemorySessionDraftImageStore();
+    private final PendingTaskTestSupport.InMemoryAttachmentStore files =
+            new PendingTaskTestSupport.InMemoryAttachmentStore(drafts);
+    private final PendingTaskService service =
+            new PendingTaskService(rows, files, new ChatInputRules(200_000), drafts);
 
-    private static ChatCommand command(String input, MockMultipartFile... images) {
-        List<MultipartFile> attached = new ArrayList<>(List.of(images));
-        return new ChatCommand(input, SESSION, 7L, 3L, null, 9L, false, attached, List.of());
+    private static ChatCommand command(String input, String... draftImageIds) {
+        return new ChatCommand(input, SESSION, 7L, 3L, null, 9L, false,
+                List.of(draftImageIds), List.of());
     }
 
-    private static MockMultipartFile image(String name, byte[] data) {
+    /** 草稿目录里先放一张图：入队只带标识，文件由附件存储搬进队列目录。 */
+    private String image(String name, byte[] data) {
+        return drafts.put(SESSION, name, data);
+    }
+
+    /** 原地编辑仍然收 multipart 附件：字段没变，用它补图。 */
+    private static MockMultipartFile upload(String name, byte[] data) {
         return new MockMultipartFile("image", name, "image/png", data);
     }
 
@@ -71,7 +81,7 @@ class PendingTaskQueueTest {
 
         // 保留 a 再补一张新图：结果是「旧的没白传 + 新的进来了」，不是全删重建。
         service.update(SESSION, String.valueOf(first.getId()), edit("两张都看", List.of(keptId),
-                image("c.png", new byte[]{9, 9})));
+                upload("c.png", new byte[]{9, 9})));
         PendingTask merged = rows.findBySession(SESSION).getFirst();
         assertEquals("两张都看", merged.getInput());
         assertEquals(2, merged.getAttachments().size());

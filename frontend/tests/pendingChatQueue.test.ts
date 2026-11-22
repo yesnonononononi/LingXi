@@ -93,9 +93,10 @@ test('ChatView 待发送队列在撤销左侧提供 SVG 编辑图标；编辑走
   );
 
   // 编辑只回填、不撤销；那条要一直留在队列里等 PUT 更新。
+  // 顺序：先取字节 → 上传成草稿图片（拿到 id 才能建配对表）→ 回填正文。
   assert.match(
     chatView,
-    /const handlePendingEdit = async \(entry: PendingTaskEntry\): Promise<void> => \{[\s\S]*?pendingQueue\.attachmentFiles\(entry\)[\s\S]*?setInputText\(entry\.input\)[\s\S]*?setAttachedImages\([\s\S]*?\n\};/,
+    /const handlePendingEdit = async \(entry: PendingTaskEntry\): Promise<void> => \{[\s\S]*?pendingQueue\.attachmentFiles\(entry\)[\s\S]*?setAttachedImages\([\s\S]*?setInputText\(entry\.input\)[\s\S]*?\n\};/,
   );
   const editBody = chatView.slice(chatView.indexOf('const handlePendingEdit'));
   assert.doesNotMatch(editBody.slice(0, editBody.indexOf('\n};')),

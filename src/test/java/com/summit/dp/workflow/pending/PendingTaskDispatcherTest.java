@@ -3,11 +3,13 @@ package com.summit.dp.workflow.pending;
 import cn.hutool.core.codec.Base64;
 import com.summit.core.agent.Image;
 import com.summit.dp.execution.application.service.ExecutionQueryService;
+import com.summit.dp.session.InMemorySessionDraftImageStore;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.application.chat.ChatCommand;
+import com.summit.dp.workflow.application.chat.ChatInputRules;
 import com.summit.dp.workflow.application.chat.ExecutionContext;
 import com.summit.dp.workflow.application.chat.PreparedChatExecutor;
 import com.summit.dp.workflow.application.chat.RequestPreparer;
@@ -22,10 +24,7 @@ import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.web.multipart.MultipartFile;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -51,8 +50,11 @@ class PendingTaskDispatcherTest {
     private final ExecutionQueryService executionStates = mock(ExecutionQueryService.class);
     private final SessionRepository sessions = mock(SessionRepository.class);
     private final PendingTaskTestSupport.InMemoryRepository rows = new PendingTaskTestSupport.InMemoryRepository();
-    private final PendingTaskTestSupport.InMemoryAttachmentStore files = new PendingTaskTestSupport.InMemoryAttachmentStore();
-    private final PendingTaskService service = new PendingTaskService(rows, files);
+    private final InMemorySessionDraftImageStore drafts = new InMemorySessionDraftImageStore();
+    private final PendingTaskTestSupport.InMemoryAttachmentStore files =
+            new PendingTaskTestSupport.InMemoryAttachmentStore(drafts);
+    private final PendingTaskService service =
+            new PendingTaskService(rows, files, new ChatInputRules(200_000), drafts);
     private final PendingTaskDispatcher dispatcher = new PendingTaskDispatcher(service, files,
             new PendingTaskAdmission(chatExecutor, rows, registry),
             requestPreparer, chatExecutor, registry, executionStates, sessions);
@@ -64,13 +66,14 @@ class PendingTaskDispatcherTest {
                 Session.builder().id(SESSION).rootSessionId(0L).build()));
     }
 
-    private static ChatCommand command(String input, MockMultipartFile... images) {
-        List<MultipartFile> attached = new ArrayList<>(List.of(images));
-        return new ChatCommand(input, SESSION, 7L, 3L, null, 9L, false, attached, List.of());
+    private static ChatCommand command(String input, String... draftImageIds) {
+        return new ChatCommand(input, SESSION, 7L, 3L, null, 9L, false,
+                List.of(draftImageIds), List.of());
     }
 
-    private static MockMultipartFile image(String name, byte[] data) {
-        return new MockMultipartFile("image", name, "image/png", data);
+    /** 草稿目录里先放一张图：入队只带标识。 */
+    private String image(String name, byte[] data) {
+        return drafts.put(SESSION, name, data);
     }
 
     private static RuntimeContext context(String executionId) {

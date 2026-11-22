@@ -13,6 +13,7 @@ import com.summit.dp.mcp.application.service.McpService;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.model.domain.ModelNoFoundException;
+import com.summit.dp.session.InMemorySessionDraftImageStore;
 import com.summit.dp.session.application.service.ConversationTranscriptService;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.application.service.SessionService;
@@ -85,7 +86,7 @@ class RequestPreparerModelFallbackTest {
             .teamService(teamService)
             .mcpService(mcpService)
             .skillRootResolver(new SkillRootResolver(""))
-            .chatImageResolver(new ChatImageResolver())
+            .chatImageResolver(new ChatImageResolver(new InMemorySessionDraftImageStore()))
             .systemPromptBuilder(new BusinessSystemPromptBuilder("",
                     workspace -> workspace == null ? "" : "wiki=" + workspace.workDir()))
             .runtimeConfigurations(RuntimeConfigurationTestSupport.create())

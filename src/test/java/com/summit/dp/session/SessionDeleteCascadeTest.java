@@ -4,6 +4,8 @@ import com.summit.dp.checklist.domain.repository.ChecklistRepository;
 import com.summit.dp.execution.application.service.ExecutionSessionCleanupService;
 import com.summit.dp.session.application.port.SessionBulkClearPort;
 import com.summit.dp.session.application.port.SessionDeletionGuard;
+import com.summit.dp.session.application.port.SessionDraftImageStore;
+import com.summit.dp.session.application.port.SessionDraftStore;
 import com.summit.dp.session.application.port.SessionImageCache;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.application.service.SessionAggregateService;
@@ -50,9 +52,11 @@ class SessionDeleteCascadeTest {
     private final ExecutionSessionCleanupService executions = mock(ExecutionSessionCleanupService.class);
     private final ModelContextService contexts = mock(ModelContextService.class);
     private final SessionImageCache images = mock(SessionImageCache.class);
+    private final SessionDraftStore drafts = mock(SessionDraftStore.class);
+    private final SessionDraftImageStore draftImages = mock(SessionDraftImageStore.class);
 
     private final SessionDataPurger purger = new SessionDataPurger(messages, turns, tasks, checklists, tokenAudits,
-            toolCalls, executions, contexts, images);
+            toolCalls, executions, contexts, images, drafts, draftImages);
 
     @Test
     void purgesEveryStoreOwnedByTheSessionTree() {
@@ -67,6 +71,7 @@ class SessionDeleteCascadeTest {
         verify(executions).deleteBySessions(TREE);
         verify(contexts).deleteBySessionIds(TREE);
         verify(images).deleteSessions(TREE);
+        verify(drafts).delete(TREE);
     }
 
     @Test

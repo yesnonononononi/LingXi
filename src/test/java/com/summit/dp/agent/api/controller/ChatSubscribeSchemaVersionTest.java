@@ -1,6 +1,7 @@
 package com.summit.dp.agent.api.controller;
 
 import com.summit.dp.workflow.api.controller.ChatController;
+import com.summit.dp.workflow.application.chat.ChatInputRules;
 import com.summit.dp.workflow.application.chat.ChatService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -26,7 +27,7 @@ class ChatSubscribeSchemaVersionTest {
     void subscribeDelegatesToChatService() {
         SseEmitter emitter = mock(SseEmitter.class);
         when(chatService.subscribeSession(SESSION_ID)).thenReturn(emitter);
-        ChatController controller = new ChatController(chatService, null, null);
+        ChatController controller = new ChatController(chatService, null, null, new ChatInputRules(200_000));
 
         SseEmitter returned = controller.subscribe(SESSION_ID);
 

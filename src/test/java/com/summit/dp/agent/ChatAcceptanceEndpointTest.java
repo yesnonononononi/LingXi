@@ -4,6 +4,7 @@ import com.summit.ddd.application.vo.Result;
 import com.summit.dp.execution.application.service.ExecutionLocator;
 import com.summit.dp.execution.application.service.ExecutionQueryService;
 import com.summit.dp.execution.domain.model.ExecutionStatus;
+import com.summit.dp.session.application.port.SessionDraftImageStore;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.vo.SessionVO;
@@ -60,7 +61,8 @@ class ChatAcceptanceEndpointTest {
     private final SessionRepository sessions = mock(SessionRepository.class);
     private final PendingTaskTestSupport.InMemoryRepository pendingRows = new PendingTaskTestSupport.InMemoryRepository();
     private final PendingTaskTestSupport.InMemoryAttachmentStore pendingFiles = new PendingTaskTestSupport.InMemoryAttachmentStore();
-    private final PendingTaskService pendingChats = new PendingTaskService(pendingRows, pendingFiles);
+    private final PendingTaskService pendingChats = new PendingTaskService(pendingRows, pendingFiles,
+            new ChatInputRules(200_000), mock(SessionDraftImageStore.class));
     private final PendingTaskDispatcher pendingDispatcher = new PendingTaskDispatcher(pendingChats, pendingFiles,
             new PendingTaskAdmission(chatExecutor, pendingRows, registry),
             requestPreparer, chatExecutor, registry, executionQueryService, sessions);

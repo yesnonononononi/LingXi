@@ -10,6 +10,7 @@ import com.summit.dp.email.application.service.EmailService;
 import com.summit.dp.email.application.vo.EmailMessageVO;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.execution.domain.repository.ExecutionRepository;
+import com.summit.dp.session.application.port.SessionDraftImageStore;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.shared.support.InputTestSupport;
 import com.summit.dp.task.domain.repository.TaskRepository;
@@ -52,7 +53,8 @@ class InputTurnContinuationTest {
     private final InputWakeupService wakeups = mock(InputWakeupService.class);
     private final PendingTaskTestSupport.InMemoryRepository pendingRows = new PendingTaskTestSupport.InMemoryRepository();
     private final PendingTaskService pendingChats = new PendingTaskService(pendingRows,
-            new PendingTaskTestSupport.InMemoryAttachmentStore());
+            new PendingTaskTestSupport.InMemoryAttachmentStore(), new ChatInputRules(200_000),
+            mock(SessionDraftImageStore.class));
     private final InputTurnContinuation service = new InputTurnContinuation(executions, turns, registry, mail, tasks,
             admission, preparer, executor,
             new StaticListableBeanFactory(Map.of("wakeups", wakeups)).getBeanProvider(InputWakeupService.class), pendingChats);

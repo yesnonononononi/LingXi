@@ -14,6 +14,7 @@ import {useChatSubSession} from '../src/views/chat/useChatSubSession';
 import type {ChatMessage, ChatSession, SessionMessageVO, ToolCallVO} from '../src/types/chat';
 import type {BlockStatus, TurnViewVO} from '../src/types/block';
 import type {AgentEvent} from '../src/types/Event';
+import {draftSessionStubs} from './helpers/draftSessionStubs';
 
 const SESSION_ID = '2108854642652921856';
 const TURN_ID = '2108854643462422528';
@@ -91,6 +92,7 @@ test('进入已有根会话：详情重新投影后仍保留加载到的计划�
     localActiveWorkspaceId: ref(null), localSelectedTeamId: ref(null),
     beforeSwitchSession() {}, isGenerating: () => false, scrollToBottomForce() {},
     seedContextUsageFromTree() {}, resetScrollAnchors() {}, onNewSession() {},
+    ...draftSessionStubs(),
   });
   await list.handleSelectSession(SESSION_ID);
   assertPlan(localSessions.value[0].messages);

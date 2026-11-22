@@ -1,8 +1,10 @@
 package com.summit.dp.workflow.application.turn;
 
 import com.summit.core.agent.ExecutionState;
+import com.summit.dp.session.application.port.SessionDraftImageStore;
 import com.summit.dp.shared.support.ObjectProviderStub;
 import com.summit.dp.workflow.application.chat.ChatCommand;
+import com.summit.dp.workflow.application.chat.ChatInputRules;
 import com.summit.dp.workflow.application.pending.PendingTaskDispatcher;
 import com.summit.dp.workflow.application.pending.PendingTaskService;
 import com.summit.dp.workflow.domain.pending.model.PendingTask;
@@ -28,7 +30,8 @@ class PendingTurnPostEndListenerTest {
 
     private final PendingTaskTestSupport.InMemoryRepository rows = new PendingTaskTestSupport.InMemoryRepository();
     private final PendingTaskTestSupport.InMemoryAttachmentStore files = new PendingTaskTestSupport.InMemoryAttachmentStore();
-    private final PendingTaskService pendingTasks = new PendingTaskService(rows, files);
+    private final PendingTaskService pendingTasks = new PendingTaskService(rows, files,
+            new ChatInputRules(200_000), mock(SessionDraftImageStore.class));
     private final PendingTaskDispatcher dispatcher = mock(PendingTaskDispatcher.class);
     private final PendingTurnPostEndListener listener =
             new PendingTurnPostEndListener(ObjectProviderStub.<PendingTaskDispatcher>of(List.of(dispatcher)), pendingTasks);

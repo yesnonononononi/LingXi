@@ -9,6 +9,7 @@ import {toServerId} from '../src/utils/ids';
 import {readFileSync} from 'node:fs';
 import ts from 'typescript';
 import {AgentAPI} from '../src/services/agent';
+import {draftSessionStubs} from './helpers/draftSessionStubs';
 import type {ChatCommand} from '../src/services/dto/chat_command';
 
 test('模型切换把列表雪花 ID 原样写入 config/current/update，选中状态保持同一 ID', async (t) => {
@@ -23,7 +24,7 @@ test('模型切换把列表雪花 ID 原样写入 config/current/update，选中
   t.after(() => { http.defaults.adapter = previous; });
   const state = useChatWorkspace({ localSessions: ref([]),
     localModels: ref([{ id: '4', modelName: 'model-1' }, { id, modelName: 'model-2' }]),
-    localWorkspaces: ref([]), localActiveWorkspaceId: ref(null) });
+    localWorkspaces: ref([]), localActiveWorkspaceId: ref(null), ...draftSessionStubs() });
   assert.equal(await state.handleUpdateModel(id), true);
   assert.equal(useUserConfigStore().modelId, id);
   assert.equal(state.selectedModelId.value, id);

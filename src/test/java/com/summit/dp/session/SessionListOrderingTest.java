@@ -12,6 +12,7 @@ import com.summit.dp.execution.infrastructure.repository.ExecutionRepositoryImpl
 import com.summit.dp.session.api.controller.SessionController;
 import com.summit.dp.session.application.service.SessionAggregateService;
 import com.summit.dp.session.application.service.SessionBootstrapService;
+import com.summit.dp.session.application.service.SessionDraftService;
 import com.summit.dp.session.application.service.SessionMessageQueryService;
 import com.summit.dp.session.application.service.TurnViewService;
 import com.summit.dp.session.application.service.impl.SessionServiceImpl;
@@ -75,7 +76,8 @@ class SessionListOrderingTest {
                 mock(SessionMessageQueryService.class), new ExecutionQueryServiceImpl(new ExecutionRepositoryImpl(executions)),
                 mock(TeamService.class), mock(AgentRepository.class), mock(ChatTurnService.class),
                 new ChatTurnConverter(), mock(TurnViewService.class));
-        mvc = MockMvcBuilders.standaloneSetup(new SessionController(service, mock(SessionBootstrapService.class)))
+        mvc = MockMvcBuilders.standaloneSetup(new SessionController(service, mock(SessionBootstrapService.class),
+                        mock(SessionDraftService.class)))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(new JsonConfig().objectMapper())).build();
     }
 

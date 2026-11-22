@@ -122,7 +122,7 @@ class ImageGenerationFlowTest {
             assertEquals(1,settings.path("imageGenerationMaxCalls").asInt());
             assertEquals(image,mapper.readTree(ROOT.resolve("user-configs.json").toFile()).get(0).path("imageModelId").asLong());
             long workspace=postJson("/workspace/add",Map.of("name","生图工具验证","hostDir",work.toString())).path("data").asLong();
-            Long sessionId=sessions.initialize("生成帆船插画",workspace,null).getData();
+            Long sessionId=sessions.ensureDraft("生成帆船插画",workspace,null).getData().getId();
             JsonNode accepted=mapper.readTree(mvc.perform(multipart("/a/completion/commands").param("sessionId",sessionId.toString())
                     .param("modelId",Long.toString(chat)).param("input","先完善提示词，再生成一张帆船插画"))
                     .andReturn().getResponse().getContentAsString());

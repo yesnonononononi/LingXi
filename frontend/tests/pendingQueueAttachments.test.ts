@@ -253,20 +253,28 @@ test('ChatView 面板：缩略图懒加载 + 仅非 PENDING 给「继续」按�
   assert.match(chatView, /:updateQueuedMessage="editingPending \? handleUpdateQueuedMessage : undefined"/);
 });
 
-test('编辑提交：保留的图按对象引用翻成附件 id，新图才作为上传追加', () => {
+test('编辑提交：保留的图按草稿图片 id 翻成附件 id，新图才作为上传追加', () => {
   const chatViewPath = fileURLToPath(new URL('../src/views/chat/ChatView.vue', import.meta.url));
   const chatView = readFileSync(chatViewPath, 'utf8');
   const start = chatView.indexOf('const handleUpdateQueuedMessage');
   assert.ok(start > 0, '缺 handleUpdateQueuedMessage');
   const body = chatView.slice(start, chatView.indexOf('\n};', start));
 
-  // 用引用判定而不是按文件名：同名图会串，且 File 没有可写的自定义字段可带 id。
-  assert.match(body, /editing\.restored\.filter\(item => images\.includes\(item\.file\)\)/,
-    '保留的图必须按 File 对象引用判定');
-  assert.match(body, /\.map\(item => item\.id\)/);
-  assert.match(body, /images\.filter\(image => !editing\.restored\.some\(item => item\.file === image\)\)/,
+  // 输入区只持有草稿图片引用，所以配对表必须记「队列附件 id ↔ 草稿图片 id」，不能按 File 对象引用。
+  assert.match(body, /editing\.pairs[\s\S]{0,120}?\.filter\(pair => images\.some\(image => image\.id === pair\.draftId\)\)/,
+    '保留的图必须按草稿图片 id 判定');
+  assert.match(body, /\.map\(pair => pair\.queueId\)/);
+  assert.match(body, /images\.filter\(image => !known\.has\(image\.id\)\)/,
     '回填进来的图不能再作为新图上传一次');
   assert.match(body, /submitPendingEdit\(editing\.id, text, requirePlan, keptIds, added\)/);
+
+  // 回填时必须把「队列附件 id ↔ 上传后拿到的草稿图片 id」按位置配起来。
+  const editStart = chatView.indexOf('const handlePendingEdit');
+  assert.ok(editStart > 0, '缺 handlePendingEdit');
+  const editBody = chatView.slice(editStart, chatView.indexOf('\n};', editStart));
+  assert.match(editBody, /setAttachedImages\(restored\.map\(item => item\.file\)\)/,
+    '回填必须走输入区的上传通道，拿到真正的草稿图片 id');
+  assert.match(editBody, /queueId: item\.id, draftId: ref\.id/);
 });
 
 test('编辑提交带上模型 / 执行体 / 计划模式，且与「发新消息」同一口径', () => {

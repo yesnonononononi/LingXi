@@ -1,6 +1,7 @@
 package com.summit.dp.workflow.pending;
 
 import com.summit.dp.workflow.api.controller.ChatController;
+import com.summit.dp.workflow.application.chat.ChatInputRules;
 import com.summit.dp.workflow.application.chat.ChatService;
 import com.summit.dp.workflow.application.pending.PendingAttachmentContent;
 import com.summit.dp.workflow.application.pending.PendingTaskUpdate;
@@ -38,7 +39,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ChatPendingEndpointTest {
 
     private final ChatService service = mock(ChatService.class);
-    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ChatController(service, null, null)).build();
+    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ChatController(service, null, null,
+            new ChatInputRules(200_000))).build();
 
     @Test
     void confirmOnlyTargetsTheOneMessage() throws Exception {

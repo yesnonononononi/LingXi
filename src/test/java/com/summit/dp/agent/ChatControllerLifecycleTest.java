@@ -154,7 +154,7 @@ class ChatControllerLifecycleTest {
                     HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build());
             when(modelFactory.select(any(ModelConfig.class))).thenReturn(new RequestModelInvokerFactory.Selection(
                     "default-streaming", new DefaultStreamingModelInvoker(model), true));
-            Long sessionId = sessions.initialize("流式重试闭环验证", null, null).getData();
+            Long sessionId = sessions.ensureDraft("流式重试闭环验证", null, null).getData().getId();
             Long turnId = Long.valueOf(accept(sessionId, "遇到短暂故障后继续").path("turnId").asText());
             waitForState(sessionId, 3);
             assertEquals(2, requests.get());
@@ -219,7 +219,7 @@ class ChatControllerLifecycleTest {
 
     @Test
     void pendingCommandsBecomeOrderedTurnsWithThePreviousAnswerInContext() throws Exception {
-        Long sessionId = sessions.initialize("待发送队列验证", null, null).getData();
+        Long sessionId = sessions.ensureDraft("待发送队列验证", null, null).getData().getId();
         Gate first = new Gate(reply("第一轮的模型回答"));
         Gate second = new Gate(reply("第二轮的模型回答"));
         Gate third = new Gate(reply("第三轮的模型回答"));
@@ -271,7 +271,7 @@ class ChatControllerLifecycleTest {
 
     @Test
     void suspendResumeAndRepeatedSuspendUseTheSameExecutionAndTurn() throws Exception {
-        Long sessionId = sessions.initialize("暂停恢复验证", null, null).getData();
+        Long sessionId = sessions.ensureDraft("暂停恢复验证", null, null).getData().getId();
         Gate first = new Gate(reply("应被暂停丢弃的响应"));
         gates.add(first);
         JsonNode acceptance = accept(sessionId, "开始执行");
@@ -298,7 +298,7 @@ class ChatControllerLifecycleTest {
 
     @Test
     void unresolvedChoiceBlocksManualResume() throws Exception {
-        Long sessionId = sessions.initialize("审批恢复验证", null, null).getData();
+        Long sessionId = sessions.ensureDraft("审批恢复验证", null, null).getData().getId();
         ChatResponseEntity choice = reply("");
         choice.setTokenUsage(new TokenUsageEntity(150, new TokenUsageEntity.InputTokens(100, 70),
                 new TokenUsageEntity.OutputTokens(50, 20)));
@@ -328,7 +328,7 @@ class ChatControllerLifecycleTest {
 
     @Test
     void resendReplacesTargetAndFollowingTurnsWithoutDuplicatingHistory() throws Exception {
-        Long sessionId = sessions.initialize("历史重发验证", null, null).getData();
+        Long sessionId = sessions.ensureDraft("历史重发验证", null, null).getData().getId();
         Long firstTurn = Long.valueOf(accept(sessionId, "旧问题一").path("turnId").asText());
         waitForState(sessionId, 3);
         Long secondTurn = Long.valueOf(accept(sessionId, "旧问题二").path("turnId").asText());
@@ -367,7 +367,7 @@ class ChatControllerLifecycleTest {
 
     @Test
     void rejectedResendAdmissionKeepsTheOriginalHistory() throws Exception {
-        Long sessionId = sessions.initialize("重发受理失败验证", null, null).getData();
+        Long sessionId = sessions.ensureDraft("重发受理失败验证", null, null).getData().getId();
         Long turnId = Long.valueOf(accept(sessionId, "必须保留的原问题").path("turnId").asText());
         waitForState(sessionId, 3);
         SessionMessage original = messages.findByTurnIds(sessionId, List.of(turnId)).stream()
@@ -382,8 +382,9 @@ class ChatControllerLifecycleTest {
 
     @Test
     void rejectsCommandExceedingMaxInputLength() throws Exception {
-        Long sessionId = sessions.initialize("输入超限验证", null, null).getData();
-        String oversized = "x".repeat(SessionMessage.MAX_INPUT_LENGTH + 1);
+        Long sessionId = sessions.ensureDraft("输入超限验证", null, null).getData().getId();
+        // 比配置默认上限（lingxi.chat.input-max-chars=200000）多一个字符即必须被拒。
+        String oversized = "x".repeat(200_001);
         mvc.perform(multipart("/a/completion/commands").param("sessionId", sessionId.toString())
                         .param("input", oversized).param("modelId", "7"))
                 .andExpect(status().isOk())

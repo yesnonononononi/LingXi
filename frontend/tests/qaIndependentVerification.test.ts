@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createPinia, setActivePinia} from 'pinia';
 import {effectScope, nextTick, ref, watchEffect} from 'vue';
 import axios from 'axios';
+import {draftSessionStubs} from './helpers/draftSessionStubs';
 
 /**
  * QA 独立验证（gstack-qa-lead）。
@@ -106,7 +107,19 @@ axios.defaults.adapter = (async (config: any) => {
     if (mode === 'emptyList') return ok({ records: [], total: 0 }, config);
     return ok({ records: [{ id: SID, name: '历史会话', workspaceId: null, workDir: null, createTime: null, runStatus: 'IDLE', lastOutcome: null }], total: 1 }, config);
   }
-  if (url.includes('/session/create')) return ok(SID, config);
+  if (url.includes('/session/create')) {
+    const body = typeof config.data === 'string' ? JSON.parse(config.data) : (config.data ?? {});
+    // 建会话返回 SessionVO（后端 ensureDraft 幂等），不再是裸 id。
+    return ok({
+      id: SID, name: body.name || '新对话', workspaceId: body.workspaceId ?? null, workDir: null,
+      teamId: body.teamId ?? null, agentId: null, rootSessionId: null, runStatus: 'IDLE', lastOutcome: null,
+      createTime: null, updateTime: null, isRead: true, isPinned: false, renderStatus: null, version: null,
+    }, config);
+  }
+  if (url.includes('/draft')) {
+    if (String(config.method || '').toLowerCase() === 'put') return ok(null, config);
+    return ok({ text: '', images: [] }, config);
+  }
   if (url.includes('/tree')) return ok({ rootSessionId: SID, sessions: [{ id: SID, name: '新对话', runStatus: 'IDLE', lastOutcome: null, createTime: null, updateTime: null, workspaceId: null }] }, config);
   if (url.includes('/messages')) return ok({ records: [], turns: {}, nextCursor: null, hasMore: false }, config);
   // 现状契约：loadInitialData 会额外依赖用户配置与模型目录，二者失败都会置 initLoadError。
@@ -214,6 +227,7 @@ test('QA-2 缺陷2：loadInitialData 必须把 /session/list 结果写回 localS
     localModels: ref([]) as any,
     localWorkspaces: ref([]) as any,
     localActiveWorkspaceId: ref(null),
+    ...draftSessionStubs(),
   });
 
   await ws.loadInitialData();
@@ -244,6 +258,7 @@ test('QA-3 边界：会话列表为空——不报错，且用空数组覆盖旧
     localModels: ref([]) as any,
     localWorkspaces: ref([]) as any,
     localActiveWorkspaceId: ref(null),
+    ...draftSessionStubs(),
   });
 
   await ws.loadInitialData();
@@ -265,6 +280,7 @@ test('QA-4 边界：列表请求失败（code!=1）——保留旧数据、给�
     localModels: ref([]) as any,
     localWorkspaces: ref([]) as any,
     localActiveWorkspaceId: ref(null),
+    ...draftSessionStubs(),
   });
 
   await ws.loadInitialData(); // 不得抛出
@@ -288,6 +304,7 @@ test('QA-4b 契约守卫：/config/current 业务失败时必须置 initLoadErro
     localModels: ref([]) as any,
     localWorkspaces: ref([]) as any,
     localActiveWorkspaceId: ref(null),
+    ...draftSessionStubs(),
   });
 
   await ws.loadInitialData();
@@ -318,6 +335,7 @@ test('QA-4c 契约守卫：/model/catalog 业务失败时必须置 initLoadError
     localModels: ref([]) as any,
     localWorkspaces: ref([]) as any,
     localActiveWorkspaceId: ref(null),
+    ...draftSessionStubs(),
   });
 
   await ws.loadInitialData(); // 不得抛出
