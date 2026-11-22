@@ -322,7 +322,6 @@ const makeActions = (overrides: Record<string, unknown> = {}) => {
   ]);
   const actions = useSidebarActions({
     emit: emit as any,
-    workspaces: computed(() => [{ id: '1', name: '项目', workDir: '/w' }] as any),
     expandedWorkspaces,
     branchedMenuItems: branchedMenuItems as any,
     toggleWorkspaceExpand: (id: string | number) => { toggledWorkspaceIds.push(id); },
@@ -340,14 +339,17 @@ test('C1-1 伪条目 more-<key> 触发完整展开时，key 偏移正确（截�
   assert.deepEqual(fullyExpandedKeys, ['1'], '应把 more- 之后的 key 传给 toggleFullyExpanded');
 });
 
-test('C1-2 选中会话节点时 emit selectSession，并联动 emit selectWorkspace', () => {
+test('C1-2 选中会话节点时只 emit selectSession，不联动 selectWorkspace', () => {
+  // 联动 selectWorkspace 曾在此处：那是「用户主动切换工作空间」的语义，会走 switchWorkspaceTo →
+  // 建草稿会话并把 activeId 抢过去，表现为「点旧会话却跳到新会话、旧会话挂载不上」（深色侧栏专有）。
+  // 项目高亮改由会话详情回填（useChatSessionList 的 syncWorkspaceId），本层不再插手。
   const { actions, emitted } = makeActions();
   actions.handleBranchedSelect('s1', {
     value: 's1',
     label: '会话',
     raw: { id: 's1', title: '会话', workspaceId: '1' }
   } as any);
-  assert.deepEqual(emitted.map(e => e.event), ['selectSession', 'selectWorkspace']);
+  assert.deepEqual(emitted.map(e => e.event), ['selectSession']);
   assert.deepEqual(emitted[0].args, ['s1']);
 });
 

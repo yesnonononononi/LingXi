@@ -119,7 +119,6 @@ const {
   disposeClickOutside
 } = useSidebarActions({
   emit,
-  workspaces: computed(() => props.workspaces),
   expandedWorkspaces,
   branchedMenuItems,
   toggleWorkspaceExpand,

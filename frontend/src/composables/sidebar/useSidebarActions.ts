@@ -23,8 +23,6 @@ export interface SidebarActionEmit {
 
 export interface SidebarActionsOptions {
   emit: SidebarActionEmit;
-  /** 全量会话的 workspace 列表，用于「选中会话时联动选中其分组」 */
-  workspaces: ComputedRef<WorkspaceVO[] | undefined>;
   expandedWorkspaces: Ref<Record<string, boolean>>;
   branchedMenuItems: ComputedRef<BranchedMenuItem[]>;
   toggleWorkspaceExpand: (wsId: string | number) => void;
@@ -49,7 +47,7 @@ export interface SidebarActions {
 }
 
 export function useSidebarActions(options: SidebarActionsOptions): SidebarActions {
-  const { emit, workspaces, expandedWorkspaces, branchedMenuItems, toggleWorkspaceExpand, toggleFullyExpanded } = options;
+  const { emit, expandedWorkspaces, branchedMenuItems, toggleWorkspaceExpand, toggleFullyExpanded } = options;
 
   const editingSessionId = ref<string | null>(null);
   const editingTitle = ref('');
@@ -117,11 +115,10 @@ export function useSidebarActions(options: SidebarActionsOptions): SidebarAction
     if (item.raw) {
       if ('title' in item.raw) {
         const session = item.raw as ChatSession;
+        // 只发「选中会话」。**不能**顺手 emit('selectWorkspace')：那是用户主动切换工作空间的语义，
+        // 会走 switchWorkspaceTo → 建草稿会话并把 activeId 抢过去，导致点开的历史会话挂载不上。
+        // 下拉框的项目高亮由会话详情回填（useChatSessionList 的 syncWorkspaceId）负责。
         emit('selectSession', session.id);
-        if (session.workspaceId && workspaces.value) {
-          const ws = workspaces.value.find(w => String(w.id) === String(session.workspaceId));
-          if (ws) emit('selectWorkspace', ws);
-        }
       } else {
         const ws = item.raw as WorkspaceVO;
         handleSelectWorkspace(ws);
