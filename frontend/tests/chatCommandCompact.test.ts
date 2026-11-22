@@ -27,6 +27,7 @@ import {
 const COMMAND_PARSER = 'src/utils/chatCommand.ts';
 const INPUT_AREA = 'src/components/chat/ChatInputArea.vue';
 const AGENT_API = 'src/services/agent.ts';
+const CHAT_VIEW = 'src/views/chat/useChatView.ts';
 
 const MUTATIONS: MutationTable = {
   // 注回缺陷：带正文也照常执行（正文被静默丢弃）
@@ -54,6 +55,16 @@ const MUTATIONS: MutationTable = {
     assert.ok(source.includes('if (props.isCompacting) return false;'), '补丁锚点失效：找不到发送闸门');
     return source.replace('if (props.isCompacting) return false;', 'void 0;');
   },
+  // 注回缺陷：把后端拒绝文案包成普通 Error（历史缺陷：界面只剩「压缩失败」）
+  'compact-swallow-errmsg': source => {
+    const convert = '      const refusal = classifyResult(result);';
+    assert.ok(source.includes(convert), '补丁锚点失效：找不到压缩拒绝的 ApiError 转换');
+    // 锚点只取单行、不吃行尾：仓库里 CRLF/LF 混着，跨行的锚点会静默失配。
+    return source
+      .replace(convert,
+        '      if (!result || !isOk(result.code)) throw new Error(result.errMsg || \'压缩失败\');')
+      .replace(/[ \t]*if \(refusal\) throw refusal;[ \t]*\r?\n/, '');
+  },
 };
 
 const PARSER_MUTATIONS: MutationTable = {
@@ -66,6 +77,9 @@ const INPUT_AREA_MUTATIONS: MutationTable = {
 };
 const AGENT_MUTATIONS: MutationTable = {
   'compact-default-timeout': MUTATIONS['compact-default-timeout']!,
+};
+const CHAT_VIEW_MUTATIONS: MutationTable = {
+  'compact-swallow-errmsg': MUTATIONS['compact-swallow-errmsg']!,
 };
 
 const mutation = readMutationFlag();
@@ -195,6 +209,53 @@ function extractIfBlock(source: string, anchor: string): string {
     else if (source[i] === '}') {
       depth -= 1;
       if (depth === 0) return source.slice(open, i + 1);
+    }
+  }
+  return assert.fail(`花括号未配平: ${anchor}`);
+}
+
+/**
+ * 被拒的压缩必须把后端的真实原因交给用户。
+ *
+ * <p>后端 `ClientException` 走 HTTP 200 + `Result.error(中文文案)`，例如
+ * 「当前上下文用量仅 12.3%，未超过 20%，无需压缩」。这条回执一旦被包成普通 `Error`，
+ * {@code resolveUserFacingMessage} 就认不出它是业务文案，退回兜底的「压缩失败」——
+ * 用户只看到按钮点不动，真实原因（用量不足 / 会话在跑）全丢。
+ * 只有转成带 `rawMessage` 的 `ApiError`，中文业务文案才会原样透出。</p>
+ */
+test('压缩被拒不吞后端文案：业务拒绝转 ApiError，而不是普通 Error', () => {
+  const source = readMutantSource(CHAT_VIEW, mutation, CHAT_VIEW_MUTATIONS);
+  const body = extractFunctionBody(source, 'const handleCompactContext = async (): Promise<void> => {');
+  assert.ok(body.includes('classifyResult(result)'), '业务拒绝必须转成带 rawMessage 的 ApiError');
+  assert.ok(body.includes('if (refusal) throw refusal;'), '拒绝必须原样抛出，不能吞掉');
+  assert.ok(!body.includes('new Error(result?.errMsg'), '把 errMsg 包成普通 Error 会被兜底文案吃掉');
+  // 同一缺陷模式在「设置目标」上也要钉住：只修一处等于漏修。
+  const goal = extractFunctionBody(source, 'const handleSetGoal = async (goalText: string): Promise<void> => {');
+  assert.ok(goal.includes('classifyResult(result)'), '设置目标的拒绝同样要透出后端文案');
+  assert.ok(!goal.includes('new Error(result?.errMsg'), '设置目标不得把 errMsg 包成普通 Error');
+});
+
+/** 取出一个箭头函数的**函数体**（按大括号配平，跳过引号与注释）。 */
+function extractFunctionBody(source: string, anchor: string): string {
+  const start = source.indexOf(anchor);
+  assert.ok(start >= 0, `锚点不存在: ${anchor}`);
+  const open = source.indexOf('{', start);
+  assert.ok(open >= 0, `找不到函数体: ${anchor}`);
+  let depth = 0;
+  for (let index = open; index < source.length; index += 1) {
+    const char = source[index];
+    if (char === '\'' || char === '"' || char === '`') {
+      const quote = char;
+      for (index += 1; index < source.length; index += 1) {
+        if (source[index] === '\\') { index += 1; continue; }
+        if (source[index] === quote) break;
+      }
+      continue;
+    }
+    if (char === '{') depth += 1;
+    else if (char === '}') {
+      depth -= 1;
+      if (depth === 0) return source.slice(open, index + 1);
     }
   }
   return assert.fail(`花括号未配平: ${anchor}`);

@@ -40,7 +40,7 @@ import {t} from '../../i18n';
 import {useReasoningEffort} from '../../composables/useReasoningEffort';
 import {useDesktopNotification} from '../../composables/useDesktopNotification';
 import {useConfirm} from '../../composables/useConfirm';
-import {resolveUserFacingMessage} from '../../services/interceptor';
+import {classifyResult, resolveUserFacingMessage} from '../../services/interceptor';
 
 import {isPersistedSessionId, toServerId, toServerSessionId} from '../../utils/ids';
 import {isOk, toPositiveInt} from '../../utils/api';
@@ -1085,9 +1085,12 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     compactingSessionId.value = sessionId;
     try {
       const result = await AgentAPI.compactContext(sessionId);
-      if (!result || !isOk(result.code)) {
-        throw new Error(result?.errMsg || t('chat.compact.failed'));
-      }
+      // 拒绝理由只有后端知道（用量不足 20%、会话在执行中、快照已回收）。
+      // 必须转成带 rawMessage 的 ApiError：包装成普通 Error 会让 resolveUserFacingMessage
+      // 把它当成未知异常，退回「压缩失败」，用户永远看不到真实原因。
+      if (!result) throw new Error(t('chat.compact.failed'));
+      const refusal = classifyResult(result);
+      if (refusal) throw refusal;
       const data = result.data;
       if (data?.audit) recordTokenAuditSnapshot(data.audit, session.id);
       const tokenCount = toTokenAuditNumber(data?.tokensAfter);
@@ -1146,9 +1149,10 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     }
     try {
       const result = await GoalAPI.set(session.id, goalText);
-      if (!result || !isOk(result.code)) {
-        throw new Error(result?.errMsg || t('chat.command.goalFailed'));
-      }
+      // 同压缩：后端拒绝文案（目标过长、状态不允许）必须原样透出，不能退化成兜底文案。
+      if (!result) throw new Error(t('chat.command.goalFailed'));
+      const refusal = classifyResult(result);
+      if (refusal) throw refusal;
       applyGoalSnapshot(result.data ?? null);
     } catch (err) {
       void notice(resolveUserFacingMessage(err, t('chat.command.goalFailed')));
