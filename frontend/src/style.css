@@ -9,114 +9,100 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Tailwind v4 主题映射：--color-lx-* 生成 bg-/text-/border- 等工具类。
- * 用 inline 形式，让工具类直接产出 var(--lx-xxx)，换主题时实时生效。
- * 映射与定义必须分开：定义在 theme/tokens.css（纯 CSS 变量），映射在这里（Tailwind 编译期）。
- * 加令牌的流程：tokens.css 两套值 + 本块映射 + theme/tokens.ts 元数据，三处缺一，themeTokens.test.ts 会红。
+ * Tailwind v4 主题映射：以下标记区间由 scripts/gen-theme-tokens.mjs 自动生成，勿手改。
+ * 真源：src/extensions/theme/tokens.source.ts
  */
 @theme inline {
-  --color-lx-canvas:           var(--lx-canvas);
-  --color-lx-canvas-subtle:    var(--lx-canvas-subtle);
-  --color-lx-surface:          var(--lx-surface);
+  /* @generated:theme-tokens:start */
+  --color-lx-canvas: var(--lx-canvas);
+  --color-lx-canvas-subtle: var(--lx-canvas-subtle);
+  --color-lx-surface: var(--lx-surface);
   --color-lx-surface-elevated: var(--lx-surface-elevated);
-  --color-lx-surface-sunken:   var(--lx-surface-sunken);
-  --color-lx-surface-hover:    var(--lx-surface-hover);
-  --color-lx-surface-active:   var(--lx-surface-active);
+  --color-lx-surface-sunken: var(--lx-surface-sunken);
+  --color-lx-surface-hover: var(--lx-surface-hover);
+  --color-lx-surface-active: var(--lx-surface-active);
   --color-lx-surface-selected: var(--lx-surface-selected);
-  --color-lx-overlay:          var(--lx-overlay);
-  --color-lx-user-bubble-bg:   var(--lx-user-bubble-bg);
-  --color-lx-user-bubble-ink:  var(--lx-user-bubble-ink);
+  --color-lx-overlay: var(--lx-overlay);
+  --color-lx-user-bubble-bg: var(--lx-user-bubble-bg);
+  --color-lx-user-bubble-ink: var(--lx-user-bubble-ink);
   --color-lx-delegate-surface: var(--lx-delegate-surface);
-  --color-lx-delegate-ink:     var(--lx-delegate-ink);
-  --color-lx-surface-sidebar:  var(--lx-surface-sidebar);
-  --color-lx-field-bg:         var(--lx-field-bg);
+  --color-lx-delegate-ink: var(--lx-delegate-ink);
+  --color-lx-surface-sidebar: var(--lx-surface-sidebar);
+  --color-lx-field-bg: var(--lx-field-bg);
   --color-lx-field-placeholder: var(--lx-field-placeholder);
   --color-lx-field-border-focus: var(--lx-field-border-focus);
-
-  --color-lx-primary:          var(--lx-text-primary);
-  --color-lx-primary-soft:     var(--lx-text-primary-soft);
-  --color-lx-secondary:        var(--lx-text-secondary);
-  --color-lx-tertiary:         var(--lx-text-tertiary);
-  --color-lx-muted:            var(--lx-text-muted);
-  --color-lx-faint:         var(--lx-text-faint);
-  --color-lx-inverse:          var(--lx-text-inverse);
-  --color-lx-on-accent:        var(--lx-text-on-accent);
-
-  --color-lx-border-subtle:    var(--lx-border-subtle);
-  --color-lx-border-faint:     var(--lx-border-faint);
-  --color-lx-panel-surface:    var(--lx-panel-surface);
+  --color-lx-primary: var(--lx-text-primary);
+  --color-lx-primary-soft: var(--lx-text-primary-soft);
+  --color-lx-secondary: var(--lx-text-secondary);
+  --color-lx-tertiary: var(--lx-text-tertiary);
+  --color-lx-muted: var(--lx-text-muted);
+  --color-lx-faint: var(--lx-text-faint);
+  --color-lx-inverse: var(--lx-text-inverse);
+  --color-lx-on-accent: var(--lx-text-on-accent);
+  --color-lx-panel-surface: var(--lx-panel-surface);
   --color-lx-panel-surface-strong: var(--lx-panel-surface-strong);
-  --color-lx-panel-border:     var(--lx-panel-border);
-  --color-lx-panel-hover:      var(--lx-panel-hover);
-  --color-lx-border:           var(--lx-border-default);
-  --color-lx-border-strong:    var(--lx-border-strong);
-  --color-lx-border-focus:     var(--lx-border-focus);
-
-  --color-lx-accent:           var(--lx-accent);
-  --color-lx-accent-hover:     var(--lx-accent-hover);
-  --color-lx-accent-pressed:   var(--lx-accent-pressed);
-  --color-lx-accent-soft:      var(--lx-accent-soft);
-  --color-lx-accent-spark:     var(--lx-accent-spark);
-
-  --color-lx-info:             var(--lx-info);
-  --color-lx-info-hover:       var(--lx-info-hover);
-  --color-lx-info-soft:        var(--lx-info-soft);
-  --color-lx-success:          var(--lx-success);
-  --color-lx-success-hover:    var(--lx-success-hover);
-  --color-lx-success-soft:     var(--lx-success-soft);
-  --color-lx-warning:          var(--lx-warning);
-  --color-lx-warning-hover:    var(--lx-warning-hover);
-  --color-lx-warning-soft:     var(--lx-warning-soft);
-  --color-lx-danger:           var(--lx-danger);
-  --color-lx-danger-hover:     var(--lx-danger-hover);
-  --color-lx-danger-soft:      var(--lx-danger-soft);
-  --color-lx-danger-border:    var(--lx-danger-border);
-
-  --color-lx-code-bg:          var(--lx-code-bg);
-  --color-lx-code-text:        var(--lx-code-text);
-  --color-lx-code-block-bg:    var(--lx-code-block-bg);
+  --color-lx-panel-border: var(--lx-panel-border);
+  --color-lx-panel-hover: var(--lx-panel-hover);
+  --color-lx-border-subtle: var(--lx-border-subtle);
+  --color-lx-border-faint: var(--lx-border-faint);
+  --color-lx-border: var(--lx-border-default);
+  --color-lx-border-strong: var(--lx-border-strong);
+  --color-lx-border-focus: var(--lx-border-focus);
+  --color-lx-accent: var(--lx-accent);
+  --color-lx-accent-hover: var(--lx-accent-hover);
+  --color-lx-accent-pressed: var(--lx-accent-pressed);
+  --color-lx-accent-soft: var(--lx-accent-soft);
+  --color-lx-accent-spark: var(--lx-accent-spark);
+  --color-lx-info: var(--lx-info);
+  --color-lx-info-hover: var(--lx-info-hover);
+  --color-lx-info-soft: var(--lx-info-soft);
+  --color-lx-success: var(--lx-success);
+  --color-lx-success-hover: var(--lx-success-hover);
+  --color-lx-success-soft: var(--lx-success-soft);
+  --color-lx-warning: var(--lx-warning);
+  --color-lx-warning-hover: var(--lx-warning-hover);
+  --color-lx-warning-soft: var(--lx-warning-soft);
+  --color-lx-danger: var(--lx-danger);
+  --color-lx-danger-hover: var(--lx-danger-hover);
+  --color-lx-danger-soft: var(--lx-danger-soft);
+  --color-lx-danger-border: var(--lx-danger-border);
+  --color-lx-code-bg: var(--lx-code-bg);
+  --color-lx-code-block-bg: var(--lx-code-block-bg);
   --color-lx-code-block-border: var(--lx-code-block-border);
-  --color-lx-code-toolbar-bg:  var(--lx-code-toolbar-bg);
+  --color-lx-code-toolbar-bg: var(--lx-code-toolbar-bg);
   --color-lx-code-toolbar-ink: var(--lx-code-toolbar-ink);
   --color-lx-code-toolbar-hover-bg: var(--lx-code-toolbar-hover-bg);
-  --color-lx-code-lang-ink:    var(--lx-code-lang-ink);
-  --color-lx-inline-code-bg:   var(--lx-inline-code-bg);
-  --color-lx-diff-add-bg:      var(--lx-diff-add-bg);
-  --color-lx-diff-del-bg:      var(--lx-diff-del-bg);
-  --color-lx-diff-add-ink:     var(--lx-diff-add-ink);
-  --color-lx-diff-del-ink:     var(--lx-diff-del-ink);
-
-  --color-lx-heat-empty:       var(--lx-heat-empty);
-  --color-lx-heat-low:         var(--lx-heat-low);
-  --color-lx-heat-mid:         var(--lx-heat-mid);
-  --color-lx-heat-high:        var(--lx-heat-high);
-  --color-lx-heat-max:         var(--lx-heat-max);
-  --color-lx-heat-border:      var(--lx-heat-border);
-
-  --radius-lx-sm:              var(--lx-radius-sm);
-  --radius-lx-md:              var(--lx-radius-md);
-  --radius-lx-lg:              var(--lx-radius-lg);
-  --radius-lx-full:            var(--lx-radius-full);
-  --shadow-lx-1:               var(--lx-shadow-1);
-  --shadow-lx-2:               var(--lx-shadow-2);
-  --shadow-lx-3:               var(--lx-shadow-3);
-  --shadow-lx-glow-accent:     var(--lx-glow-accent);
-  --blur-lx-panel:             var(--lx-blur-panel);
-
-  /*
-   * 字号工具类：`--text-*` 是 Tailwind v4 的字号命名空间，故生成 text-lx-fs-*。
-   * 刻意不写 --text-*--line-height：新增行高会改变行盒，默认态基线必红；行高是独立议题。
-   * 命名带 fs 是为了与颜色族的 text-lx-primary 区分（都是 text-lx-* 前缀，见 themeTokens.test.ts
-   * classToThemeVar 的先 --text-lx- 后 --color-lx- 匹配顺序）。
-   */
-  --text-lx-fs-2xs:            var(--lx-font-size-2xs);
-  --text-lx-fs-xs:             var(--lx-font-size-xs);
-  --text-lx-fs-sm:             var(--lx-font-size-sm);
-  --text-lx-fs-md:             var(--lx-font-size-md);
-  --text-lx-fs-lg:             var(--lx-font-size-lg);
-  --text-lx-fs-xl:             var(--lx-font-size-xl);
-  --text-lx-fs-2xl:            var(--lx-font-size-2xl);
-  --text-lx-fs-3xl:            var(--lx-font-size-3xl);
+  --color-lx-code-lang-ink: var(--lx-code-lang-ink);
+  --color-lx-code-text: var(--lx-code-text);
+  --color-lx-inline-code-bg: var(--lx-inline-code-bg);
+  --color-lx-diff-add-bg: var(--lx-diff-add-bg);
+  --color-lx-diff-del-bg: var(--lx-diff-del-bg);
+  --color-lx-diff-add-ink: var(--lx-diff-add-ink);
+  --color-lx-diff-del-ink: var(--lx-diff-del-ink);
+  --color-lx-heat-empty: var(--lx-heat-empty);
+  --color-lx-heat-low: var(--lx-heat-low);
+  --color-lx-heat-mid: var(--lx-heat-mid);
+  --color-lx-heat-high: var(--lx-heat-high);
+  --color-lx-heat-max: var(--lx-heat-max);
+  --color-lx-heat-border: var(--lx-heat-border);
+  --radius-lx-sm: var(--lx-radius-sm);
+  --radius-lx-md: var(--lx-radius-md);
+  --radius-lx-lg: var(--lx-radius-lg);
+  --radius-lx-full: var(--lx-radius-full);
+  --shadow-lx-1: var(--lx-shadow-1);
+  --shadow-lx-2: var(--lx-shadow-2);
+  --shadow-lx-3: var(--lx-shadow-3);
+  --shadow-lx-glow-accent: var(--lx-glow-accent);
+  --blur-lx-panel: var(--lx-blur-panel);
+  --text-lx-fs-2xs: var(--lx-font-size-2xs);
+  --text-lx-fs-xs: var(--lx-font-size-xs);
+  --text-lx-fs-sm: var(--lx-font-size-sm);
+  --text-lx-fs-md: var(--lx-font-size-md);
+  --text-lx-fs-lg: var(--lx-font-size-lg);
+  --text-lx-fs-xl: var(--lx-font-size-xl);
+  --text-lx-fs-2xl: var(--lx-font-size-2xl);
+  --text-lx-fs-3xl: var(--lx-font-size-3xl);
+  /* @generated:theme-tokens:end */
 
   /*
    * 代码字体族：`--font-*` 是 Tailwind v4 的字体命名空间，故生成 font-lx-code。

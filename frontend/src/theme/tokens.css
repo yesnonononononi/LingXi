@@ -1,283 +1,224 @@
 /**
- * LingXi 主题令牌层 · 定义文件
+ * LingXi 主题令牌层 · 定义文件（由 scripts/gen-theme-tokens.mjs 自动生成，勿手改）
  *
- * 只放变量定义，不放 Tailwind 映射（映射在 src/style.css 的 @theme inline 块）。
- * 命名规范见 .lingxi/plan/plugin-frontend-arch.md §5.1.1：--lx-<语义角色>[-层级/状态]，
- * 禁止出现 blue / zinc / -500 这类颜色名或色阶 —— 换肤时要能整体替换色相而不改引用点。
- *
- * 主题切换选择器：:root 即暗色默认（应用默认暗色，避免首帧闪烁）；
- * html.light 与 html[data-theme="light"] 双选择器覆盖为亮色
- * （useTheme.ts 与 index.html 的首帧脚本都是「class 与 dataset 双写」，故两路都要接住）。
- *
- * ⚠️ 本文件当前为「纯新增」：没有任何既有组件消费 --lx-*，
- * 因此引入它对现有渲染结果零影响（等价性由此保证，而非靠肉眼比对）。
- *
- * 边界：字号是 typography 令牌（--lx-font-size-*），宽度仍为字面量
- * —— 布局宽度令牌（对话列宽等）留在 style.css 的 @theme 块，不进本文件。
+ * 真源：src/extensions/theme/tokens.source.ts
+ * 主题切换选择器：:root 即暗色默认；html.light 与 html[data-theme="light"] 覆盖为亮色。
  */
 
 /* ========== 1) 暗色（默认） ========== */
 :root {
-  /* 表面 Surface */
-  --lx-canvas:                #000000;
-  --lx-canvas-subtle:         #050505;
-  /* 画布上方环境光晕（主页背景层专用）：暗色=极微弱的蓝/靛蓝辉光，纯 CSS var() 消费，不做工具类映射 */
-  --lx-canvas-glow-from:      rgba(59, 130, 246, 0.035);
-  --lx-canvas-glow-via:       rgba(99, 102, 241, 0.015);
-  /* 主页背景图遮罩（scrim）色：暗色偏重（压暗图片保文字可读），亮色偏轻；
-     最终不透明度 = 本令牌 alpha × --lx-background-scrim（用户可调强度） */
-  --lx-canvas-scrim:          rgba(0, 0, 0, 0.60);
-  --lx-surface:               #080808;
-  --lx-surface-elevated:      rgba(0, 0, 0, 0.902);
-  --lx-surface-sunken:        #030304;
-  --lx-surface-hover:         rgba(255, 255, 255, 0.039);
-  --lx-surface-active:        rgba(255, 255, 255, 0.10);
-  --lx-surface-selected:      rgba(255, 255, 255, 0.102);
-  --lx-overlay:               rgba(0, 0, 0, 0.60);
-  /* 用户气泡（我发出的那条提问）：会话里唯一「我说的」承载面，底色与正文色成对给，
-     不许在组件里按 isDark 三元写死 —— 否则换主题时两处色值各漂各的 */
-  --lx-user-bubble-bg:        #27272a;   /* = zinc-800 */
-  --lx-user-bubble-ink:       #f4f4f5;   /* = zinc-100 */
-  /* 委托任务块（子会话回执）：这套底色带一点绿相，用来和普通正文区分开，
-     单独立令牌是因为它不属于任何通用表面/文字档，主题包要能单独改它 */
-  --lx-delegate-surface:      #171e1b;
-  --lx-delegate-ink:          #e4e4e7;   /* = zinc-200 */
-  /* 侧栏表面：必须带 alpha，主页背景层（画布色 / 背景图 / 光晕）才能透过来。
-     不透明 = 背景在侧栏边界处被硬切成两半，用户看到的「背景辐射不到侧栏」就是这个。
-     合成结果与原来的 bg-black 在纯黑画布上完全一致，所以没背景图时视觉零变化。 */
-  --lx-surface-sidebar:       rgba(0, 0, 0, 0.38);
-
-  /* 表单控件（input / textarea / select）：底色、占位符、聚焦描边单独成族。
-     不复用 --lx-surface-* 的理由：控件的「输入槽」语义与卡片底不同，主题包要能把
-     两者分开调（例如玻璃主题给控件透底、卡片不透）；复用会让一次调色同时改两处。 */
-  --lx-field-bg:              rgba(0, 0, 0, 0.90);
-  --lx-field-placeholder:     #71717a;   /* = zinc-500 */
-  --lx-field-border-focus:    rgba(96, 165, 250, 0.80);   /* = blue-400/80 */
-
-  /* 文字 Text */
-  --lx-text-primary:          #ffffff;
-  --lx-text-primary-soft:     #f4f4f5;
-  --lx-text-secondary:        #e4e4e7;
-  --lx-text-tertiary:         #d4d4d8;
-  --lx-text-muted:            #9f9fa9;
-  --lx-text-faint:         #71717b;
-  --lx-text-inverse:          #18181b;
-  --lx-text-on-accent:        #ffffff;
-
-  /* 深面板族（侧栏面板、子会话抽屉、浮层卡片）：暗色下一层带蓝调的深底/描边/悬停，
-     亮色直接用常规表面令牌。集中成令牌是因为原来这些值是散落的 #0d0e12 / #161b26 / #29354d
-     之类的裸色，主题包既覆盖不到、彼此还差一两个色阶 */
-  --lx-panel-surface:         #161b26;
-  --lx-panel-surface-strong:  #0d0e12;
-  --lx-panel-border:          #29354d;
-  --lx-panel-hover:           #1d273a;
-
-  /* 边框 Border */
-  --lx-border-subtle:         rgba(255, 255, 255, 0.102);
-  --lx-border-default:        rgba(255, 255, 255, 0.149);
-  --lx-border-strong:         rgba(255, 255, 255, 0.200);
-  --lx-border-focus:          rgba(0, 210, 239, 0.800);
-  --lx-border-faint:          rgba(255, 255, 255, 0.102);   /* = border-white/10 */
-
-  /* 强调 Accent（对齐既有 --accent-blue / --pb-spark） */
-  --lx-accent:                #0084d1;
-  --lx-accent-hover:          #00a6f4;
-  --lx-accent-pressed:        #0369a1;
-  --lx-accent-soft:           rgba(0, 183, 215, 0.149);
-  --lx-accent-spark:          #ffffff;
-
-  /* 状态 Status（4 态 × 常规/悬停/柔和/边框） */
-  --lx-info:                  #38bdf8;
-  --lx-info-hover:            #7dd3fc;
-  --lx-info-soft:             rgba(56, 189, 248, 0.12);
-  --lx-success:               #22c55e;
-  --lx-success-hover:         #4ade80;
-  --lx-success-soft:          rgba(34, 197, 94, 0.12);
-  --lx-warning:               #f59e0b;
-  --lx-warning-hover:         #fbbf24;
-  --lx-warning-soft:          rgba(249, 156, 0, 0.102);
-  --lx-danger:                #ffa2a2;
-  --lx-danger-hover:          #ff7a7a;
-  --lx-danger-soft:           rgba(239, 68, 68, 0.12);
-  --lx-danger-border:         rgba(130, 24, 26, 0.600);
-
-  /* 代码 / Markdown */
-  --lx-code-bg:               #08080a;
-  --lx-code-text:             #e4e4e7;
-  /* 代码块外框与工具栏：亮色主题下代码块刻意保持深底（语法高亮配色按深色设计），
-     所以这两个令牌明暗不同值但不能退化成「亮色也用 --lx-code-bg」 */
-  --lx-code-block-bg:         #0d0d10;
-  --lx-code-block-border:     rgba(255, 255, 255, 0.08);
-  --lx-code-toolbar-bg:       #121215;
-  --lx-code-toolbar-ink:      #a1a1aa;
+  --lx-canvas: #000000;
+  --lx-canvas-subtle: #050505;
+  --lx-canvas-glow-from: rgba(59, 130, 246, 0.035);
+  --lx-canvas-glow-via: rgba(99, 102, 241, 0.015);
+  --lx-canvas-scrim: rgba(0, 0, 0, 0.60);
+  --lx-surface: #080808;
+  --lx-surface-elevated: rgba(0, 0, 0, 0.902);
+  --lx-surface-sunken: #030304;
+  --lx-surface-hover: rgba(255, 255, 255, 0.039);
+  --lx-surface-active: rgba(255, 255, 255, 0.10);
+  --lx-surface-selected: rgba(255, 255, 255, 0.102);
+  --lx-overlay: rgba(0, 0, 0, 0.60);
+  --lx-user-bubble-bg: #27272a;
+  --lx-user-bubble-ink: #f4f4f5;
+  --lx-delegate-surface: #171e1b;
+  --lx-delegate-ink: #e4e4e7;
+  --lx-surface-sidebar: rgba(0, 0, 0, 0.38);
+  --lx-field-bg: rgba(0, 0, 0, 0.90);
+  --lx-field-placeholder: #71717a;
+  --lx-field-border-focus: rgba(96, 165, 250, 0.80);
+  --lx-text-primary: #ffffff;
+  --lx-text-primary-soft: #f4f4f5;
+  --lx-text-secondary: #e4e4e7;
+  --lx-text-tertiary: #d4d4d8;
+  --lx-text-muted: #9f9fa9;
+  --lx-text-faint: #71717b;
+  --lx-text-inverse: #18181b;
+  --lx-text-on-accent: #ffffff;
+  --lx-panel-surface: #161b26;
+  --lx-panel-surface-strong: #0d0e12;
+  --lx-panel-border: #29354d;
+  --lx-panel-hover: #1d273a;
+  --lx-border-subtle: rgba(255, 255, 255, 0.102);
+  --lx-border-faint: rgba(255, 255, 255, 0.102);
+  --lx-border-default: rgba(255, 255, 255, 0.149);
+  --lx-border-strong: rgba(255, 255, 255, 0.200);
+  --lx-border-focus: rgba(0, 210, 239, 0.800);
+  --lx-accent: #0084d1;
+  --lx-accent-hover: #00a6f4;
+  --lx-accent-pressed: #0369a1;
+  --lx-accent-soft: rgba(0, 183, 215, 0.149);
+  --lx-accent-spark: #ffffff;
+  --lx-info: #38bdf8;
+  --lx-info-hover: #7dd3fc;
+  --lx-info-soft: rgba(56, 189, 248, 0.12);
+  --lx-success: #22c55e;
+  --lx-success-hover: #4ade80;
+  --lx-success-soft: rgba(34, 197, 94, 0.12);
+  --lx-warning: #f59e0b;
+  --lx-warning-hover: #fbbf24;
+  --lx-warning-soft: rgba(249, 156, 0, 0.102);
+  --lx-danger: #ffa2a2;
+  --lx-danger-hover: #ff7a7a;
+  --lx-danger-soft: rgba(239, 68, 68, 0.12);
+  --lx-danger-border: rgba(130, 24, 26, 0.600);
+  --lx-code-bg: #08080a;
+  --lx-code-block-bg: #0d0d10;
+  --lx-code-block-border: rgba(255, 255, 255, 0.08);
+  --lx-code-toolbar-bg: #121215;
+  --lx-code-toolbar-ink: #a1a1aa;
   --lx-code-toolbar-hover-bg: rgba(255, 255, 255, 0.10);
-  --lx-code-lang-ink:         #7dd3fc;
-  --lx-inline-code-bg:        rgba(255, 255, 255, 0.08);
-  --lx-diff-add-bg:           rgba(34, 197, 94, 0.20);
-  --lx-diff-del-bg:           rgba(239, 68, 68, 0.20);
-  /* diff 的 ±N 文字色：暗色直接借状态色，亮色要更深的绿/红才在白底上够对比 */
-  --lx-diff-add-ink:          #22c55e;
-  --lx-diff-del-ink:          #ffa2a2;
-
-  /* 活动热力图（数据可视化色阶：0 次到最高档）。命名用语义档位词而不是色阶数字，
-     换肤时才能整体替换色相而不改引用点；空档在暗色下用极淡白而不是纯透明 ——
-     纯透明会让「没活动」的格子在深色底上彻底消失，用户就读不出网格了。 */
-  --lx-heat-empty:            rgba(255, 255, 255, 0.06);
-  --lx-heat-low:              #0c2d6b;
-  --lx-heat-mid:              #1158c7;
-  --lx-heat-high:             #1f6feb;
-  --lx-heat-max:              #79c0ff;
-  --lx-heat-border:           rgba(255, 255, 255, 0.08);
-
-  /* 形态 / 效果（用户不可覆盖：改圆角/阴影容易把界面撑坏，产品价值低） */
-  --lx-radius-sm:             8px;
-  --lx-radius-md:             12px;
-  --lx-radius-lg:             18px;
-  --lx-radius-full:           9999px;
-  --lx-shadow-1:              0 1px 2px rgba(0, 0, 0, 0.40);
-  --lx-shadow-2:              0 8px 24px -8px rgba(0, 0, 0, 0.60);
-  --lx-shadow-3:              0 12px 40px -10px rgba(0, 0, 0, 0.70);
-  /* 主行动按钮（强调色）外发光：暗色下按钮需要一层辉光才不像贴纸，
-     值里带颜色所以归形态类（与 shadow-1..3 同源），明暗同值。 */
-  --lx-glow-accent:           0 0 12px rgba(37, 99, 235, 0.40);
-  --lx-ring:                  0 0 0 2px rgba(56, 189, 248, 0.45);
-  --lx-blur-panel:            12px;
-
-  /* 字号 Typography（8 档，覆盖实测全站 px 字号分布）。
-     值 = 基准 px × --lx-font-scale 的退回值 1：默认态不写 --lx-font-scale，
-     因此 calc(11px * 1) 的求值与改造前的硬编码 11px 逐位相等（视觉基线按默认态采集）。
-     尺寸用 px 不用 rem：rem 会随根字号联动，而本项目布局间距是 rem（≈2210 处），
-     字号若也用 rem 就会跟布局相乘，破坏「只放大字不放大框」这一需求口径。
-     不给主题包覆盖：字号是可用性偏好，用户包改字号等于把界面撑坏，与 radius/shadow 同理。 */
-  --lx-font-size-2xs:         calc(9px * var(--lx-font-scale, 1));
-  --lx-font-size-xs:          calc(10px * var(--lx-font-scale, 1));
-  --lx-font-size-sm:          calc(11px * var(--lx-font-scale, 1));
-  --lx-font-size-md:          calc(12px * var(--lx-font-scale, 1));
-  --lx-font-size-lg:          calc(13px * var(--lx-font-scale, 1));
-  --lx-font-size-xl:          calc(14px * var(--lx-font-scale, 1));
-  --lx-font-size-2xl:         calc(16px * var(--lx-font-scale, 1));
-  --lx-font-size-3xl:         calc(18px * var(--lx-font-scale, 1));
-
-  /* 滚动条（取值与 style.css 现有硬编码一致，供后续批次收口使用） */
-  --lx-scrollbar-thumb:       rgba(255, 255, 255, 0.16);
+  --lx-code-lang-ink: #7dd3fc;
+  --lx-code-text: #e4e4e7;
+  --lx-inline-code-bg: rgba(255, 255, 255, 0.08);
+  --lx-diff-add-bg: rgba(34, 197, 94, 0.20);
+  --lx-diff-del-bg: rgba(239, 68, 68, 0.20);
+  --lx-diff-add-ink: #22c55e;
+  --lx-diff-del-ink: #ffa2a2;
+  --lx-heat-empty: rgba(255, 255, 255, 0.06);
+  --lx-heat-low: #0c2d6b;
+  --lx-heat-mid: #1158c7;
+  --lx-heat-high: #1f6feb;
+  --lx-heat-max: #79c0ff;
+  --lx-heat-border: rgba(255, 255, 255, 0.08);
+  --lx-radius-sm: 8px;
+  --lx-radius-md: 12px;
+  --lx-radius-lg: 18px;
+  --lx-radius-full: 9999px;
+  --lx-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.40);
+  --lx-shadow-2: 0 8px 24px -8px rgba(0, 0, 0, 0.60);
+  --lx-shadow-3: 0 12px 40px -10px rgba(0, 0, 0, 0.70);
+  --lx-glow-accent: 0 0 12px rgba(37, 99, 235, 0.40);
+  --lx-ring: 0 0 0 2px rgba(56, 189, 248, 0.45);
+  --lx-blur-panel: 12px;
+  --lx-font-size-2xs: calc(9px * var(--lx-font-scale, 1));
+  --lx-font-size-xs: calc(10px * var(--lx-font-scale, 1));
+  --lx-font-size-sm: calc(11px * var(--lx-font-scale, 1));
+  --lx-font-size-md: calc(12px * var(--lx-font-scale, 1));
+  --lx-font-size-lg: calc(13px * var(--lx-font-scale, 1));
+  --lx-font-size-xl: calc(14px * var(--lx-font-scale, 1));
+  --lx-font-size-2xl: calc(16px * var(--lx-font-scale, 1));
+  --lx-font-size-3xl: calc(18px * var(--lx-font-scale, 1));
+  --lx-scrollbar-thumb: rgba(255, 255, 255, 0.16);
   --lx-scrollbar-thumb-hover: rgba(255, 255, 255, 0.32);
+  --lx-material-shell-backdrop: none;
+  --lx-material-shell-elevation: var(--lx-shadow-1);
+  --lx-material-shell-radius: var(--lx-radius-lg);
+  --lx-material-chrome-backdrop: none;
+  --lx-material-chrome-elevation: none;
+  --lx-material-control-backdrop: none;
+  --lx-material-control-elevation: var(--lx-shadow-1);
+  --lx-material-popover-backdrop: none;
+  --lx-material-popover-elevation: var(--lx-shadow-3);
+  --lx-material-panel-backdrop: none;
+  --lx-material-panel-elevation: var(--lx-shadow-2);
+  --lx-material-ornament-backdrop: none;
+  --lx-material-ornament-elevation: none;
 }
 
 /* ========== 2) 亮色覆盖 ========== */
 html.light,
 html[data-theme="light"] {
-  --lx-canvas:                #ffffff;
-  --lx-canvas-subtle:         #fafafa;
-  /* 亮色画布不需要光晕：同一组令牌取 transparent，背景层因此无条件渲染也不会留色 */
-  --lx-canvas-glow-from:      transparent;
-  --lx-canvas-glow-via:       transparent;
-  /* 亮色遮罩偏轻：用白色压淡图片，避免暗色文字压在深色图片上 */
-  --lx-canvas-scrim:          rgba(255, 255, 255, 0.50);
-  --lx-surface:               #ffffff;
-  --lx-surface-elevated:      #ffffff;
-  --lx-surface-sunken:        #f4f4f5;
-  --lx-surface-hover:         rgba(0, 0, 0, 0.051);
-  --lx-surface-active:        rgba(0, 0, 0, 0.07);
-  --lx-surface-selected:      #f3f4f6;
-  --lx-overlay:               rgba(0, 0, 0, 0.32);
-  /* 亮色下的用户气泡：浅蓝底 + 深字（比暗色分支的 zinc 系更贴蓝色相） */
-  --lx-user-bubble-bg:        #edf3fc;
-  --lx-user-bubble-ink:       #27272a;   /* = zinc-800 */
-  /* 委托任务块（子会话回执）：见暗色块同名令牌注释 */
-  --lx-delegate-surface:      #f5f8f5;
-  --lx-delegate-ink:          #263d32;
-  /* 亮色侧栏：原来是 #fafafa 实底。取 0.78 alpha 摊在白画布上仍约等于 #fafafa，
-     有背景图时才透出图片（配背景虚化保证文字对比度）。 */
-  --lx-surface-sidebar:       rgba(250, 250, 250, 0.42);
-
-  /* 表单控件（明暗成对；见暗色块同名令牌注释） */
-  --lx-field-bg:              #ffffff;
-  --lx-field-placeholder:     #a1a1aa;   /* = zinc-400 */
-  --lx-field-border-focus:    #3b82f6;   /* = blue-500 */
-
-  /* 深面板族：亮色没有「深底」，退回常规表面/描边（见暗色块同名令牌注释） */
-  --lx-panel-surface:         #ffffff;
-  --lx-panel-surface-strong:  #fafafa;
-  --lx-panel-border:          #e5e7eb;
-  --lx-panel-hover:           rgba(0, 0, 0, 0.05);
-
-  --lx-text-primary:          #101828;
-  --lx-text-primary-soft:     #1e2939;
-  --lx-text-secondary:        #364153;
-  --lx-text-tertiary:         #4a5565;
-  --lx-text-muted:            #6a7282;
-  --lx-text-faint:         #99a1af;
-  --lx-text-inverse:          #fafafa;
-  --lx-text-on-accent:        #ffffff;
-
-  --lx-border-subtle:         #e5e7eb;
-  --lx-border-default:        #e5e7eb;
-  --lx-border-strong:         #d1d5dc;
-  --lx-border-focus:          #2b7fff;
-  --lx-border-faint:          #f3f4f6;   /* = border-zinc-100 */
-
-  --lx-accent:                #155dfc;
-  --lx-accent-hover:          #2b7fff;
-  --lx-accent-pressed:        #075985;
-  --lx-accent-soft:           #eff6ff;
-  --lx-accent-spark:          #10b981;
-
-  --lx-info:                  #0284c7;
-  --lx-info-hover:            #0369a1;
-  --lx-info-soft:             rgba(2, 132, 199, 0.10);
-  --lx-success:               #16a34a;
-  --lx-success-hover:         #15803d;
-  --lx-success-soft:          rgba(22, 163, 74, 0.10);
-  --lx-warning:               #d97706;
-  --lx-warning-hover:         #b45309;
-  --lx-warning-soft:          #fffbeb;
-  --lx-danger:                #e7000b;
-  --lx-danger-hover:          #c10007;
-  --lx-danger-soft:           rgba(220, 38, 38, 0.08);
-  --lx-danger-border:         #ffc9c9;
-
-  --lx-code-bg:               #f4f4f5;
-  --lx-code-text:             #27272a;
-  /* 见暗色块同名令牌注释：亮色下代码块仍是深底，只是底/描边比暗色主题浅一档 */
-  --lx-code-block-bg:         #181d28;
-  --lx-code-block-border:     #e2e8f0;
-  --lx-code-toolbar-bg:       #0f1420;
-  --lx-code-toolbar-ink:      #a1a1aa;
+  --lx-canvas: #ffffff;
+  --lx-canvas-subtle: #fafafa;
+  --lx-canvas-glow-from: transparent;
+  --lx-canvas-glow-via: transparent;
+  --lx-canvas-scrim: rgba(255, 255, 255, 0.50);
+  --lx-surface: #ffffff;
+  --lx-surface-elevated: #ffffff;
+  --lx-surface-sunken: #f4f4f5;
+  --lx-surface-hover: rgba(0, 0, 0, 0.051);
+  --lx-surface-active: rgba(0, 0, 0, 0.07);
+  --lx-surface-selected: #f3f4f6;
+  --lx-overlay: rgba(0, 0, 0, 0.32);
+  --lx-user-bubble-bg: #edf3fc;
+  --lx-user-bubble-ink: #27272a;
+  --lx-delegate-surface: #f5f8f5;
+  --lx-delegate-ink: #263d32;
+  --lx-surface-sidebar: rgba(250, 250, 250, 0.42);
+  --lx-field-bg: #ffffff;
+  --lx-field-placeholder: #a1a1aa;
+  --lx-field-border-focus: #3b82f6;
+  --lx-text-primary: #101828;
+  --lx-text-primary-soft: #1e2939;
+  --lx-text-secondary: #364153;
+  --lx-text-tertiary: #4a5565;
+  --lx-text-muted: #6a7282;
+  --lx-text-faint: #99a1af;
+  --lx-text-inverse: #fafafa;
+  --lx-text-on-accent: #ffffff;
+  --lx-panel-surface: #ffffff;
+  --lx-panel-surface-strong: #fafafa;
+  --lx-panel-border: #e5e7eb;
+  --lx-panel-hover: rgba(0, 0, 0, 0.05);
+  --lx-border-subtle: #e5e7eb;
+  --lx-border-faint: #f3f4f6;
+  --lx-border-default: #e5e7eb;
+  --lx-border-strong: #d1d5dc;
+  --lx-border-focus: #2b7fff;
+  --lx-accent: #155dfc;
+  --lx-accent-hover: #2b7fff;
+  --lx-accent-pressed: #075985;
+  --lx-accent-soft: #eff6ff;
+  --lx-accent-spark: #10b981;
+  --lx-info: #0284c7;
+  --lx-info-hover: #0369a1;
+  --lx-info-soft: rgba(2, 132, 199, 0.10);
+  --lx-success: #16a34a;
+  --lx-success-hover: #15803d;
+  --lx-success-soft: rgba(22, 163, 74, 0.10);
+  --lx-warning: #d97706;
+  --lx-warning-hover: #b45309;
+  --lx-warning-soft: #fffbeb;
+  --lx-danger: #e7000b;
+  --lx-danger-hover: #c10007;
+  --lx-danger-soft: rgba(220, 38, 38, 0.08);
+  --lx-danger-border: #ffc9c9;
+  --lx-code-bg: #f4f4f5;
+  --lx-code-block-bg: #181d28;
+  --lx-code-block-border: #e2e8f0;
+  --lx-code-toolbar-bg: #0f1420;
+  --lx-code-toolbar-ink: #a1a1aa;
   --lx-code-toolbar-hover-bg: rgba(255, 255, 255, 0.10);
-  --lx-code-lang-ink:         #7dd3fc;
-  --lx-inline-code-bg:        rgba(0, 0, 0, 0.06);
-  --lx-diff-add-bg:           rgba(34, 197, 94, 0.22);
-  --lx-diff-del-bg:           rgba(239, 68, 68, 0.16);
-  /* 见暗色块同名令牌注释：亮色用更深一档的绿/红 */
-  --lx-diff-add-ink:          #088f50;
-  --lx-diff-del-ink:          #b42c3f;
-
-  /* 亮色下的热力色阶：与暗色同一套蓝色相，但方向反过来（浅→深）—— 暗色那组深蓝压在亮底上
-     几乎分不出层次，四档会塌成一块 */
-  --lx-heat-empty:            #ebedf0;
-  --lx-heat-low:              #b6e3ff;
-  --lx-heat-mid:              #54aeff;
-  --lx-heat-high:             #218bff;
-  --lx-heat-max:              #0969da;
-  --lx-heat-border:           rgba(27, 31, 36, 0.06);
-
-  --lx-shadow-1:              0 1px 2px rgba(16, 24, 40, 0.06);
-  --lx-shadow-2:              0 8px 24px -8px rgba(16, 24, 40, 0.14);
-  --lx-shadow-3:              0 12px 40px -10px rgba(16, 24, 40, 0.18);
-  --lx-glow-accent:           0 0 12px rgba(37, 99, 235, 0.40);
-  --lx-ring:                  0 0 0 2px rgba(2, 132, 199, 0.35);
-
-  /* 字号与明暗无关：这里给出同值声明，只为满足「亮色块必须逐个令牌给值」的结构门禁，
-     并让后续给亮色单独调字号时有落点（当前刻意同值，themeTokens.test.ts 的豁免集守护）。 */
-  --lx-font-size-2xs:         calc(9px * var(--lx-font-scale, 1));
-  --lx-font-size-xs:          calc(10px * var(--lx-font-scale, 1));
-  --lx-font-size-sm:          calc(11px * var(--lx-font-scale, 1));
-  --lx-font-size-md:          calc(12px * var(--lx-font-scale, 1));
-  --lx-font-size-lg:          calc(13px * var(--lx-font-scale, 1));
-  --lx-font-size-xl:          calc(14px * var(--lx-font-scale, 1));
-  --lx-font-size-2xl:         calc(16px * var(--lx-font-scale, 1));
-  --lx-font-size-3xl:         calc(18px * var(--lx-font-scale, 1));
-
-  --lx-scrollbar-thumb:       rgba(161, 161, 170, 0.25);
+  --lx-code-lang-ink: #7dd3fc;
+  --lx-code-text: #27272a;
+  --lx-inline-code-bg: rgba(0, 0, 0, 0.06);
+  --lx-diff-add-bg: rgba(34, 197, 94, 0.22);
+  --lx-diff-del-bg: rgba(239, 68, 68, 0.16);
+  --lx-diff-add-ink: #088f50;
+  --lx-diff-del-ink: #b42c3f;
+  --lx-heat-empty: #ebedf0;
+  --lx-heat-low: #b6e3ff;
+  --lx-heat-mid: #54aeff;
+  --lx-heat-high: #218bff;
+  --lx-heat-max: #0969da;
+  --lx-heat-border: rgba(27, 31, 36, 0.06);
+  --lx-shadow-1: 0 1px 2px rgba(16, 24, 40, 0.06);
+  --lx-shadow-2: 0 8px 24px -8px rgba(16, 24, 40, 0.14);
+  --lx-shadow-3: 0 12px 40px -10px rgba(16, 24, 40, 0.18);
+  --lx-glow-accent: 0 0 12px rgba(37, 99, 235, 0.40);
+  --lx-ring: 0 0 0 2px rgba(2, 132, 199, 0.35);
+  --lx-font-size-2xs: calc(9px * var(--lx-font-scale, 1));
+  --lx-font-size-xs: calc(10px * var(--lx-font-scale, 1));
+  --lx-font-size-sm: calc(11px * var(--lx-font-scale, 1));
+  --lx-font-size-md: calc(12px * var(--lx-font-scale, 1));
+  --lx-font-size-lg: calc(13px * var(--lx-font-scale, 1));
+  --lx-font-size-xl: calc(14px * var(--lx-font-scale, 1));
+  --lx-font-size-2xl: calc(16px * var(--lx-font-scale, 1));
+  --lx-font-size-3xl: calc(18px * var(--lx-font-scale, 1));
+  --lx-scrollbar-thumb: rgba(161, 161, 170, 0.25);
   --lx-scrollbar-thumb-hover: rgba(161, 161, 170, 0.45);
+  --lx-material-shell-backdrop: none;
+  --lx-material-shell-elevation: var(--lx-shadow-1);
+  --lx-material-shell-radius: var(--lx-radius-lg);
+  --lx-material-chrome-backdrop: none;
+  --lx-material-chrome-elevation: none;
+  --lx-material-control-backdrop: none;
+  --lx-material-control-elevation: var(--lx-shadow-1);
+  --lx-material-popover-backdrop: none;
+  --lx-material-popover-elevation: var(--lx-shadow-3);
+  --lx-material-panel-backdrop: none;
+  --lx-material-panel-elevation: var(--lx-shadow-2);
+  --lx-material-ornament-backdrop: none;
+  --lx-material-ornament-elevation: none;
 }

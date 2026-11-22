@@ -2,7 +2,14 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {OVERRIDABLE_TOKEN_NAMES, THEME_TOKEN_META, THEME_TOKEN_NAMES, tokensByGroup} from '../src/theme/tokens';
+import {
+  OVERRIDABLE_TOKEN_NAMES,
+  SAME_BY_DESIGN_TOKEN_NAMES,
+  THEME_KEY_OF_TOKEN,
+  THEME_TOKEN_META,
+  THEME_TOKEN_NAMES,
+  tokensByGroup,
+} from '../src/theme/tokens';
 import {ALL_MAPPING_TABLES} from '../src/theme/mapping';
 
 /**
@@ -102,18 +109,7 @@ test('T2-3 除形态类（明暗共用一套值）外，每个令牌都必须在
  * <p>字号（typography）与形态（shape）同列的理由：字号是几何量，明暗两套主题共用同一档基准值，
  * 亮色块给出同值声明只为满足「每个令牌都要有亮色值」的结构门禁，不是颜色覆盖。</p>
  */
-const SAME_BY_DESIGN: ReadonlySet<string> = new Set(
-  THEME_TOKEN_META
-    .filter(token => token.group === 'shape' || token.group === 'typography')
-    .map(token => token.name)
-    .concat([
-      'text-on-accent', // 强调色之上的文字，明暗都必须白
-      // 代码块在亮色主题下仍是深底（语法高亮按深色设计），其工具栏配色因此明暗同值
-      'code-toolbar-ink',
-      'code-toolbar-hover-bg',
-      'code-lang-ink'
-    ])
-);
+const SAME_BY_DESIGN: ReadonlySet<string> = new Set(SAME_BY_DESIGN_TOKEN_NAMES);
 
 test('T2-4 明暗取值相同只允许出现在豁免集（反色白字 + 形态类）', () => {
   const valueOf = (body: string, name: string) => {
@@ -151,112 +147,6 @@ test('T2-5 豁免集反向断言：白名单里非形态类的令牌必须真的
 // T3 映射完整性：@theme 块必须覆盖每个令牌，且值指向对应 var()
 // ─────────────────────────────────────────────────────────────────────────────
 
-/**
- * 令牌短名 → 若映射成 Tailwind 工具类，则给出 @theme 里的变量名；`null` 表示**刻意不映射**
- * （ring 是复合值、scrollbar 只给 CSS 用，做成 bg-/text- 工具类没有语义）。
- * 刻意不映射的令牌会反向断言「确实不存在」，防止一边声明不映射、一边偷偷映射了一半。
- */
-const THEME_KEY_OF_TOKEN: Readonly<Record<string, string | null>> = {
-  'canvas': '--color-lx-canvas',
-  'canvas-subtle': '--color-lx-canvas-subtle',
-  /* 画布光晕只被背景层的 background-image 以 CSS var() 消费，做成 bg-/text- 工具类没有语义 */
-  'canvas-glow-from': null,
-  'canvas-glow-via': null,
-  /* 主页背景遮罩（scrim）只被 ImageBackground 的 opacity/背景色以 CSS var() 消费，同理不做工具类映射 */
-  'canvas-scrim': null,
-  'surface': '--color-lx-surface',
-  'surface-elevated': '--color-lx-surface-elevated',
-  'surface-sunken': '--color-lx-surface-sunken',
-  'surface-hover': '--color-lx-surface-hover',
-  'surface-active': '--color-lx-surface-active',
-  'surface-selected': '--color-lx-surface-selected',
-  'overlay': '--color-lx-overlay',
-  'overlay-surface': '--color-lx-overlay-surface',
-  'user-bubble-bg': '--color-lx-user-bubble-bg',
-  'user-bubble-ink': '--color-lx-user-bubble-ink',
-  'delegate-surface': '--color-lx-delegate-surface',
-  'delegate-ink': '--color-lx-delegate-ink',
-  'surface-sidebar': '--color-lx-surface-sidebar',
-  'field-bg': '--color-lx-field-bg',
-  'field-placeholder': '--color-lx-field-placeholder',
-  'field-border-focus': '--color-lx-field-border-focus',
-  'text-primary': '--color-lx-primary',
-  'text-primary-soft': '--color-lx-primary-soft',
-  'text-secondary': '--color-lx-secondary',
-  'text-tertiary': '--color-lx-tertiary',
-  'text-muted': '--color-lx-muted',
-  'text-faint': '--color-lx-faint',
-  'text-inverse': '--color-lx-inverse',
-  'text-on-accent': '--color-lx-on-accent',
-  'panel-surface': '--color-lx-panel-surface',
-  'panel-surface-strong': '--color-lx-panel-surface-strong',
-  'panel-border': '--color-lx-panel-border',
-  'panel-hover': '--color-lx-panel-hover',
-  'border-subtle': '--color-lx-border-subtle',
-  'border-faint': '--color-lx-border-faint',
-  'border-default': '--color-lx-border',
-  'border-strong': '--color-lx-border-strong',
-  'border-focus': '--color-lx-border-focus',
-  'accent': '--color-lx-accent',
-  'accent-hover': '--color-lx-accent-hover',
-  'accent-pressed': '--color-lx-accent-pressed',
-  'accent-soft': '--color-lx-accent-soft',
-  'accent-spark': '--color-lx-accent-spark',
-  'info': '--color-lx-info',
-  'info-hover': '--color-lx-info-hover',
-  'info-soft': '--color-lx-info-soft',
-  'success': '--color-lx-success',
-  'success-hover': '--color-lx-success-hover',
-  'success-soft': '--color-lx-success-soft',
-  'warning': '--color-lx-warning',
-  'warning-hover': '--color-lx-warning-hover',
-  'warning-soft': '--color-lx-warning-soft',
-  'danger': '--color-lx-danger',
-  'danger-hover': '--color-lx-danger-hover',
-  'danger-soft': '--color-lx-danger-soft',
-  'danger-border': '--color-lx-danger-border',
-  'code-bg': '--color-lx-code-bg',
-  'code-text': '--color-lx-code-text',
-  'code-block-bg': '--color-lx-code-block-bg',
-  'code-block-border': '--color-lx-code-block-border',
-  'code-toolbar-bg': '--color-lx-code-toolbar-bg',
-  'code-toolbar-ink': '--color-lx-code-toolbar-ink',
-  'code-toolbar-hover-bg': '--color-lx-code-toolbar-hover-bg',
-  'code-lang-ink': '--color-lx-code-lang-ink',
-  'inline-code-bg': '--color-lx-inline-code-bg',
-  'diff-add-bg': '--color-lx-diff-add-bg',
-  'diff-del-bg': '--color-lx-diff-del-bg',
-  'diff-add-ink': '--color-lx-diff-add-ink',
-  'diff-del-ink': '--color-lx-diff-del-ink',
-  'heat-empty': '--color-lx-heat-empty',
-  'heat-low': '--color-lx-heat-low',
-  'heat-mid': '--color-lx-heat-mid',
-  'heat-high': '--color-lx-heat-high',
-  'heat-max': '--color-lx-heat-max',
-  'heat-border': '--color-lx-heat-border',
-  'radius-sm': '--radius-lx-sm',
-  'radius-md': '--radius-lx-md',
-  'radius-lg': '--radius-lx-lg',
-  'radius-full': '--radius-lx-full',
-  'shadow-1': '--shadow-lx-1',
-  'shadow-2': '--shadow-lx-2',
-  'shadow-3': '--shadow-lx-3',
-  'glow-accent': '--shadow-lx-glow-accent',
-  'ring': null,
-  'blur-panel': '--blur-lx-panel',
-  /* 字号映射到 Tailwind v4 的 --text-* 命名空间（生成 text-lx-fs-*），不是 --color-* */
-  'font-size-2xs': '--text-lx-fs-2xs',
-  'font-size-xs': '--text-lx-fs-xs',
-  'font-size-sm': '--text-lx-fs-sm',
-  'font-size-md': '--text-lx-fs-md',
-  'font-size-lg': '--text-lx-fs-lg',
-  'font-size-xl': '--text-lx-fs-xl',
-  'font-size-2xl': '--text-lx-fs-2xl',
-  'font-size-3xl': '--text-lx-fs-3xl',
-  'scrollbar-thumb': null,
-  'scrollbar-thumb-hover': null
-};
-
 test('T3-1 每个令牌要么有 @theme 映射，要么显式登记为「不映射」', () => {
   const unmapped = THEME_TOKEN_NAMES.filter(name => !(name in THEME_KEY_OF_TOKEN));
   assert.deepEqual(unmapped, [], '以下令牌没有登记到 THEME_KEY_OF_TOKEN');
@@ -270,7 +160,31 @@ test('T3-1 每个令牌要么有 @theme 映射，要么显式登记为「不映�
 
 test('T3-1b 登记为「不映射」的令牌，@theme 里确实不得出现其映射键', () => {
   const declaredUnmapped = Object.entries(THEME_KEY_OF_TOKEN).filter(([, key]) => key === null).map(([name]) => name);
-  assert.deepEqual(declaredUnmapped.sort(), ['canvas-glow-from', 'canvas-glow-via', 'canvas-scrim', 'ring', 'scrollbar-thumb', 'scrollbar-thumb-hover'], '「不映射」名单变化需同步本断言');
+  assert.deepEqual(
+    declaredUnmapped.sort(),
+    [
+      'canvas-glow-from',
+      'canvas-glow-via',
+      'canvas-scrim',
+      'material-chrome-backdrop',
+      'material-chrome-elevation',
+      'material-control-backdrop',
+      'material-control-elevation',
+      'material-ornament-backdrop',
+      'material-ornament-elevation',
+      'material-panel-backdrop',
+      'material-panel-elevation',
+      'material-popover-backdrop',
+      'material-popover-elevation',
+      'material-shell-backdrop',
+      'material-shell-elevation',
+      'material-shell-radius',
+      'ring',
+      'scrollbar-thumb',
+      'scrollbar-thumb-hover',
+    ],
+    '「不映射」名单变化需同步本断言',
+  );
   const leaked = declaredUnmapped.filter(name => new RegExp(`--(color|radius|shadow|blur)-lx-${name}\\s*:`).test(themeBlock));
   assert.deepEqual(leaked, [], '以下令牌声明为不映射，却在 @theme 里出现了映射键');
 });
@@ -338,7 +252,7 @@ test('T4-2 覆盖白名单只含颜色类令牌，形态/滚动条一律不可�
     OVERRIDABLE_TOKEN_NAMES.length,
     tokensByGroup('surface').length + tokensByGroup('text').length + tokensByGroup('border').length +
       tokensByGroup('accent').length + tokensByGroup('status').length + tokensByGroup('code').length +
-      tokensByGroup('heatmap').length,
+      tokensByGroup('heatmap').length + tokensByGroup('material').length,
     '白名单数量必须等于颜色类令牌总数'
   );
 });
