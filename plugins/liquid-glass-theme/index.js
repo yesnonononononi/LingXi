@@ -129,6 +129,7 @@ const DEFAULT_CONFIG = Object.freeze({
   auroraBg: true,
   glassSidebar: true,
   glassInput: true,
+  inputOrnament: true,
   glassBubbles: true,
   glassModal: true,
 });
@@ -137,7 +138,8 @@ const TOGGLE_ITEMS = [
   { key: 'specular', label: '镜面高光折射', desc: '为玻璃边缘叠加顶部高光线与内折射光泽' },
   { key: 'auroraBg', label: '动态极光背景', desc: '替换主页背景表面为缓慢流动的多色极光光球' },
   { key: 'glassSidebar', label: '侧栏毛玻璃', desc: '让左侧导航栏呈现半透明冰透折射效果' },
-  { key: 'glassInput', label: '输入舱毛玻璃与胶囊徽标', desc: '美化输入卡片聚焦光环并替换上下文用量徽标' },
+  { key: 'glassInput', label: '输入舱毛玻璃与胶囊徽标', desc: '美化输入舱并替换上下文用量徽标' },
+  { key: 'inputOrnament', label: '输入舱气泡装饰', desc: '在输入框右上角挂一枚液态玻璃气泡头像框，取代原来的聚焦光环，聚焦时点亮' },
   { key: 'glassBubbles', label: '消息与卡片玻璃化', desc: '覆盖用户气泡、过程流、任务进度与互动卡片' },
   { key: 'glassModal', label: '弹窗玻璃拟态', desc: '为设置等对话框容器与导航滑块启用液态玻璃材质' },
 ];
@@ -164,6 +166,7 @@ function normalizeConfig(raw) {
     auroraBg: typeof src.auroraBg === 'boolean' ? src.auroraBg : DEFAULT_CONFIG.auroraBg,
     glassSidebar: typeof src.glassSidebar === 'boolean' ? src.glassSidebar : DEFAULT_CONFIG.glassSidebar,
     glassInput: typeof src.glassInput === 'boolean' ? src.glassInput : DEFAULT_CONFIG.glassInput,
+    inputOrnament: typeof src.inputOrnament === 'boolean' ? src.inputOrnament : DEFAULT_CONFIG.inputOrnament,
     glassBubbles: typeof src.glassBubbles === 'boolean' ? src.glassBubbles : DEFAULT_CONFIG.glassBubbles,
     glassModal: typeof src.glassModal === 'boolean' ? src.glassModal : DEFAULT_CONFIG.glassModal,
   };
@@ -174,7 +177,7 @@ function resolveAlpha(percent, offset = 0, min = 0.22, max = 0.94) {
   return ratio.toFixed(2);
 }
 
-function buildLiquidGlassCss(config) {
+function buildLiquidGlassCss(config, ornamentUrl = '') {
   const theme = PALETTES[config.palette] || PALETTES.glacier;
   const blur = `${config.blurPx}px`;
   const elevatedAlpha = resolveAlpha(config.opacity);
@@ -316,8 +319,8 @@ html[data-theme="light"] {
 }
 
 [data-slot="chat-input-shell"]:focus-within {
-  border-color: var(--lx-accent) !important;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lx-accent) 22%, transparent), ${specularShadow} !important;
+  border-color: color-mix(in srgb, var(--lx-accent) 52%, var(--lx-border-default)) !important;
+  box-shadow: ${specularShadow} !important;
 }
 
 [data-slot="chat-input-card"] {
@@ -348,6 +351,95 @@ html[data-theme="light"] {
   backdrop-filter: blur(${blur}) saturate(165%) !important;
   -webkit-backdrop-filter: blur(${blur}) saturate(165%) !important;
   box-shadow: ${specularShadow};
+}
+`);
+  }
+
+  if (config.glassInput && config.inputOrnament) {
+    const bubbleAsset = ornamentUrl ? `url("${ornamentUrl}"), ` : '';
+    blocks.push(`
+/* 右上角气泡头像框：原先的聚焦光环已移除，聚焦反馈改由这枚气泡承担。
+   角标骑在外壳的圆角上、一半探出卡片外 —— 探出量（14px）小于宿主输入区容器的
+   px-4，因此不碰任何内容，也就不需要给卡片加内缩留白。 */
+[data-slot="chat-input-shell"]::before {
+  content: '';
+  position: absolute;
+  top: -14px;
+  right: -14px;
+  z-index: 3;
+  width: 34px;
+  height: 34px;
+  padding: 1px;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: conic-gradient(
+    from 200deg,
+    color-mix(in srgb, var(--lx-accent) 92%, transparent),
+    color-mix(in srgb, var(--lx-accent) 22%, transparent),
+    color-mix(in srgb, var(--lx-accent-hover) 88%, transparent),
+    color-mix(in srgb, var(--lx-accent) 60%, transparent),
+    color-mix(in srgb, var(--lx-accent) 92%, transparent)
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0.55;
+  animation: lx-lg-ornament-spin 18s linear infinite;
+}
+
+[data-slot="chat-input-shell"]::after {
+  content: '';
+  position: absolute;
+  top: -9px;
+  right: -9px;
+  z-index: 4;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  pointer-events: none;
+  background-image: ${bubbleAsset}conic-gradient(
+    from 155deg,
+    color-mix(in srgb, var(--lx-accent) 46%, transparent),
+    color-mix(in srgb, var(--lx-accent) 10%, transparent) 48%,
+    color-mix(in srgb, var(--lx-accent-hover) 38%, transparent),
+    color-mix(in srgb, var(--lx-accent) 46%, transparent)
+  );
+  background-size: cover;
+  background-position: center;
+  backdrop-filter: blur(6px) saturate(180%);
+  -webkit-backdrop-filter: blur(6px) saturate(180%);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.82),
+    inset 0 -3px 6px rgba(2, 6, 23, 0.22),
+    0 2px 9px -2px rgba(2, 6, 23, 0.42),
+    0 0 12px -3px color-mix(in srgb, var(--lx-accent) 50%, transparent);
+  transition: transform 240ms cubic-bezier(0.23, 1, 0.32, 1), filter 240ms ease;
+  animation: lx-lg-ornament-float 7s ease-in-out infinite;
+}
+
+[data-slot="chat-input-shell"]:focus-within::before {
+  opacity: 1;
+  animation-duration: 6s;
+}
+
+[data-slot="chat-input-shell"]:focus-within::after {
+  transform: scale(1.12);
+  filter: brightness(1.16) saturate(1.2);
+}
+
+@keyframes lx-lg-ornament-spin {
+  to { rotate: 360deg; }
+}
+
+@keyframes lx-lg-ornament-float {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -3px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="chat-input-shell"]::before,
+  [data-slot="chat-input-shell"]::after { animation: none; }
 }
 `);
   }
@@ -766,10 +858,18 @@ function buildSettingsPanel(configRef, updateConfig, resetConfig) {
   });
 }
 
-export function apply(ctx) {
+export async function apply(ctx) {
   const { ref, watch } = globalThis.LingXi.vue;
   const config = ref(normalizeConfig(ctx.storage.get('config', DEFAULT_CONFIG)));
   const { LiquidAuroraSurface, LiquidContextBadge } = buildVueSlots();
+
+  // 气泡高光层走插件资源：拿不到就退化成纯渐变气泡，不阻断主题包其余部分。
+  let ornamentUrl = '';
+  try {
+    ornamentUrl = await ctx.resolveAsset('assets/bubble.svg');
+  } catch {
+    ornamentUrl = '';
+  }
 
   let disposeStyle = null;
   let disposeBgSlot = null;
@@ -777,7 +877,7 @@ export function apply(ctx) {
 
   const syncContributions = (next) => {
     disposeStyle?.();
-    disposeStyle = ctx.registerStyle('theme', buildLiquidGlassCss(next));
+    disposeStyle = ctx.registerStyle('theme', buildLiquidGlassCss(next, ornamentUrl));
 
     if (next.auroraBg && !disposeBgSlot) {
       disposeBgSlot = ctx.registerSlot('background', { surface: LiquidAuroraSurface }, 50);

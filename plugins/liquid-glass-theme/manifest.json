@@ -1,9 +1,9 @@
 {
   "id": "liquid-glass-theme",
   "name": "液态玻璃主题包",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "main": "index.js",
   "hostApiVersion": "2",
-  "description": "Apple Liquid Glass 风格整套界面美化：明暗双态冰透令牌、动态极光折射背景、毛玻璃侧栏/输入舱/消息卡片与专属设置页调节面板。",
+  "description": "Apple Liquid Glass 风格整套界面美化：明暗双态冰透令牌、动态极光折射背景、毛玻璃侧栏/输入舱/消息卡片、右上角液态玻璃气泡装饰与专属设置页调节面板。",
   "author": "LingXi"
 }

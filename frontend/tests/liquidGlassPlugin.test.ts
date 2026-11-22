@@ -71,6 +71,9 @@ function setupEnv(pluginsRoot: string) {
     async installFromDir() {
       return { ok: false, canceled: true };
     },
+    async refresh() {
+      return { ok: false, error: '测试环境不刷新快照' };
+    },
     async uninstall() {
       return { ok: true };
     },
@@ -184,6 +187,11 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
   assert.match(initialCss, /\[data-slot="chat-input-shell"\]\s*\{[^}]*background:\s*var\(--lx-lg-input-surface\)\s*!important/);
   assert.match(initialCss, /\[data-slot="chat-input-shell"\]\s*\{[^}]*backdrop-filter:\s*blur\(20px\)\s*saturate\(175%\)\s*!important/);
   assert.match(initialCss, /\[data-slot="chat-input-card"\]\s*\{[^}]*background:\s*transparent\s*!important/);
+  // 聚焦光环（ring）已废弃：换成右上角气泡装饰，光环一旦回流就是回退缺陷。
+  assert.doesNotMatch(initialCss, /0 0 0 3px/);
+  assert.match(initialCss, /\[data-slot="chat-input-shell"\]:focus-within\s*\{[^}]*border-color:\s*color-mix\(in srgb, var\(--lx-accent\) 52%/);
+  assert.match(initialCss, /\[data-slot="chat-input-shell"\]::after\s*\{[^}]*background-image:\s*url\("data:image\/svg\+xml;base64,[^"]+"\),\s*conic-gradient\(/);
+  assert.match(initialCss, /\[data-slot="chat-input-shell"\]::before\s*\{[^}]*mask-composite:\s*exclude/);
   assert.match(initialCss, /aside\[data-slot="sidebar"\]\s*\{[^}]*background-color:\s*var\(--lx-surface-sidebar\)\s*!important/);
   assert.match(initialCss, /\[data-slot="sidebar-new-session"\],\s*\[data-slot="sidebar-filter-input"\]\s*\{[^}]*background:\s*var\(--lx-lg-control-surface\)\s*!important/);
   assert.match(initialCss, /\[data-slot="workspace-row"\]\[data-active\],\s*\[data-slot="session-row"\]\[data-active\]\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--lx-accent\) 16%/);
@@ -236,6 +244,18 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
   assert.match(updatedCss, /--lx-canvas:\s*#0a0816/);
   assert.match(updatedCss, /backdrop-filter:\s*blur\(32px\)/);
   assert.equal(host.pluginSlots.background.surface, undefined);
+
+  // 气泡装饰可单独关掉：关掉后整条 3D 装饰规则必须消失，而不是留个不可见壳子
+  // 每次点击都要重新渲染面板再取按钮：onClick 里的 `!enabled` 是渲染时快照，复用旧 vnode 会连续写同一个值。
+  const clickOrnamentToggle = () => {
+    const toggle = collectVNodes(panelComp.render()).find(n => n.props?.['data-lg-toggle'] === 'inputOrnament');
+    assert.ok(toggle);
+    (toggle.props?.onClick as () => void)();
+  };
+  clickOrnamentToggle();
+  assert.doesNotMatch(env.styleNodes[0]?.textContent ?? '', /\[data-slot="chat-input-shell"\]::after/);
+  clickOrnamentToggle();
+  assert.match(env.styleNodes[0]?.textContent ?? '', /\[data-slot="chat-input-shell"\]::after/);
 
   const savedRaw = env.storageMap.get('lx_plugin_data:liquid-glass-theme:config');
   assert.ok(savedRaw);
