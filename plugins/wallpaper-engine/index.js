@@ -30,6 +30,14 @@ const FONT_COLOR_PRESETS = [
 
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
+function isLightHex(hex) {
+  if (!HEX_COLOR_RE.test(hex)) return false;
+  const r = Number.parseInt(hex.slice(1, 3), 16);
+  const g = Number.parseInt(hex.slice(3, 5), 16);
+  const b = Number.parseInt(hex.slice(5, 7), 16);
+  return (0.299 * r + 0.587 * g + 0.114 * b) >= 150;
+}
+
 const MEDIA_EXT_KIND = {
   '.mp4': 'video',
   '.m4v': 'video',
@@ -122,7 +130,7 @@ function buildFontTokenOverrides(cfg) {
   const tertiary = `color-mix(in srgb, ${secondary} 86%, transparent)`;
   const muted = `color-mix(in srgb, ${secondary} 72%, transparent)`;
   const faint = `color-mix(in srgb, ${secondary} 56%, transparent)`;
-  return {
+  const overrides = {
     'text-primary': { dark: primary, light: primary },
     'text-primary-soft': { dark: soft, light: soft },
     'text-secondary': { dark: secondary, light: secondary },
@@ -131,6 +139,32 @@ function buildFontTokenOverrides(cfg) {
     'text-faint': { dark: faint, light: faint },
     'field-placeholder': { dark: muted, light: muted },
   };
+  // 浅色文字必须配深色半透明承载面（否则亮色模式下白色卡片/浮层/按钮会白字撞白底）
+  if (isLightHex(primary)) {
+    const surfaceGlass = { dark: 'rgba(15, 23, 42, 0.56)', light: 'rgba(15, 23, 42, 0.56)' };
+    const elevatedGlass = { dark: 'rgba(15, 23, 42, 0.86)', light: 'rgba(15, 23, 42, 0.86)' };
+    const sunkenGlass = { dark: 'rgba(15, 23, 42, 0.42)', light: 'rgba(15, 23, 42, 0.42)' };
+    const hoverGlass = { dark: 'rgba(255, 255, 255, 0.08)', light: 'rgba(255, 255, 255, 0.08)' };
+    const activeGlass = { dark: 'rgba(255, 255, 255, 0.14)', light: 'rgba(255, 255, 255, 0.14)' };
+    overrides['canvas'] = { dark: '#0b1220', light: '#0b1220' };
+    overrides['canvas-subtle'] = { dark: 'rgba(15, 23, 42, 0.72)', light: 'rgba(15, 23, 42, 0.72)' };
+    overrides['surface'] = surfaceGlass;
+    overrides['surface-elevated'] = elevatedGlass;
+    overrides['surface-sunken'] = sunkenGlass;
+    overrides['surface-hover'] = hoverGlass;
+    overrides['surface-active'] = activeGlass;
+    overrides['surface-selected'] = activeGlass;
+    overrides['panel-surface'] = elevatedGlass;
+    overrides['panel-surface-strong'] = { dark: 'rgba(10, 15, 28, 0.92)', light: 'rgba(10, 15, 28, 0.92)' };
+    overrides['panel-hover'] = hoverGlass;
+    overrides['field-bg'] = { dark: 'rgba(15, 23, 42, 0.72)', light: 'rgba(15, 23, 42, 0.72)' };
+    overrides['border-faint'] = { dark: 'rgba(255, 255, 255, 0.10)', light: 'rgba(255, 255, 255, 0.10)' };
+    overrides['border-subtle'] = { dark: 'rgba(255, 255, 255, 0.16)', light: 'rgba(255, 255, 255, 0.16)' };
+    overrides['border-default'] = { dark: 'rgba(255, 255, 255, 0.24)', light: 'rgba(255, 255, 255, 0.24)' };
+    overrides['border-strong'] = { dark: 'rgba(255, 255, 255, 0.34)', light: 'rgba(255, 255, 255, 0.34)' };
+    overrides['panel-border'] = { dark: 'rgba(255, 255, 255, 0.18)', light: 'rgba(255, 255, 255, 0.18)' };
+  }
+  return overrides;
 }
 
 function mountOwnStyles(cssText) {
@@ -149,8 +183,13 @@ function buildOwnCss(cfg) {
   const darkModalShadow = cfg.glassSpecular
     ? '0 24px 64px -18px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.18)'
     : '0 20px 52px -18px rgba(0, 0, 0, 0.55)';
+  const useDarkSurfaceInLight = Boolean(cfg.fontColorEnabled && isLightHex(cfg.fontPrimaryColor));
+  const lightBaseTint = useDarkSurfaceInLight ? '#0b1220' : '#f8fafc';
+  const lightBorder = useDarkSurfaceInLight ? 'rgba(226, 232, 240, 0.18)' : 'rgba(255, 255, 255, 0.62)';
   const lightModalShadow = cfg.glassSpecular
-    ? '0 24px 64px -18px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.72)'
+    ? useDarkSurfaceInLight
+      ? '0 24px 64px -18px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.18)'
+      : '0 24px 64px -18px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.72)'
     : '0 20px 52px -18px rgba(15, 23, 42, 0.14)';
 
   return `${OWN_CSS}
@@ -171,7 +210,7 @@ html.dark .lx-we-input-shell {
   background: color-mix(in srgb, #0b1220 ${inputPercent}%, transparent);
 }
 html:not(.dark) .lx-we-input-shell {
-  background: color-mix(in srgb, #f8fafc ${inputPercent}%, transparent);
+  background: color-mix(in srgb, ${lightBaseTint} ${inputPercent}%, transparent);
 }
 .lx-we-settings-shell {
   display: contents;
@@ -184,10 +223,10 @@ html.dark .lx-we-settings-shell > [role="dialog"] {
   box-shadow: ${darkModalShadow};
 }
 html:not(.dark) .lx-we-settings-shell > [role="dialog"] {
-  background: color-mix(in srgb, #f8fafc ${modalPercent}%, transparent);
+  background: color-mix(in srgb, ${lightBaseTint} ${modalPercent}%, transparent);
   backdrop-filter: blur(${blur}) saturate(175%);
   -webkit-backdrop-filter: blur(${blur}) saturate(175%);
-  border-color: rgba(255, 255, 255, 0.62);
+  border-color: ${lightBorder};
   box-shadow: ${lightModalShadow};
 }
 `;

@@ -217,6 +217,8 @@ test('Steam 壁纸工坊插件通过通用 hostFs 能力注册设置 Tab、挂�
   assert.ok(primaryPicker);
   (primaryPicker.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '#ff6699' } });
   assert.equal(globalThemeService.getSnapshot().overrides['text-primary'], '#ff6699');
+  // 浅色文字同时自动把表面/浮层令牌切为深色半透明，避免亮色模式下白字撞白底
+  assert.match(globalThemeService.getSnapshot().overrides['surface'] ?? '', /^rgba\(15, 23, 42/);
 
   await togglePlugin('wallpaper-engine');
   assert.equal(host.settingsTabs.length, 0);
