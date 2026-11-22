@@ -48,6 +48,14 @@ onBeforeUnmount(() => {
 </template>
 
 <style>
+/* 桌面壳与聊天页是整屏固定视口应用，禁止 html/body 出现根级滚动条（/models 在桌面壳内由 .desktop-content 滚动，Web 端无 .lx-chat-shell 时仍可正常滚动） */
+html:has(.desktop-shell),
+html:has(.desktop-shell) body,
+html:has(.lx-chat-shell),
+html:has(.lx-chat-shell) body {
+  overflow: hidden;
+}
+
 .desktop-shell {
   height: 100dvh;
   display: flex;
@@ -68,6 +76,10 @@ onBeforeUnmount(() => {
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+}
+
+.desktop-content:has(> .h-dvh) {
+  overflow-y: hidden;
 }
 
 .desktop-shell .min-h-dvh {
