@@ -55,9 +55,12 @@ jobs:
           node scripts/gen-theme-tokens.mjs
           git diff --exit-code src/theme/tokens.css src/theme/tokens.ts src/style.css
 
-      - name: 校验样式静态规则（含正对照自检）
+      - name: 校验样式静态规则与槽位覆盖门禁（含正对照自检）
         working-directory: frontend
-        run: node scripts/check-style-rules.mjs --selftest
+        run: |
+          node scripts/check-style-rules.mjs --selftest
+          node scripts/check-slot-coverage.mjs --selftest
+          node scripts/check-slot-coverage.mjs
 
       - name: TypeScript 编译检查
         working-directory: frontend
