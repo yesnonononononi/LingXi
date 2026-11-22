@@ -177,6 +177,17 @@ function resolveAlpha(percent, offset = 0, min = 0.22, max = 0.94) {
   return ratio.toFixed(2);
 }
 
+/**
+ * 把「带 alpha 的色 + 画布色」折算成等效的**不透明**色。
+ *
+ * <p>表面令牌（surface / elevated / sunken / canvas-subtle）是宿主所有卡片、面板、浮层的底色。
+ * 直接把它们改成 rgba 等于对宿主每个背景都施加一次透明度：底下的正文会从标题、菜单、弹窗里透上来。
+ * 玻璃只应该出现在**点名锚点**上（侧栏、输入外壳、气泡），表面层必须不透明 —— 折算后色相仍随调色板走。</p>
+ */
+function mixOnCanvas(color, alpha, canvas) {
+  return `color-mix(in srgb, ${color} ${Math.round(Number(alpha) * 100)}%, ${canvas})`;
+}
+
 function buildLiquidGlassCss(config, ornamentUrl = '') {
   const theme = PALETTES[config.palette] || PALETTES.glacier;
   const blur = `${config.blurPx}px`;
@@ -200,15 +211,15 @@ function buildLiquidGlassCss(config, ornamentUrl = '') {
     `
 :root {
   --lx-canvas: ${theme.dark.canvas};
-  --lx-canvas-subtle: rgba(12, 18, 34, ${subtleAlpha});
-  --lx-surface: rgba(16, 24, 44, ${surfaceAlpha});
-  --lx-surface-elevated: rgba(22, 32, 56, ${elevatedAlpha});
-  --lx-surface-sunken: rgba(10, 16, 30, ${sunkenAlpha});
+  --lx-canvas-subtle: ${mixOnCanvas('rgb(12, 18, 34)', subtleAlpha, theme.dark.canvas)};
+  --lx-surface: ${mixOnCanvas('rgb(16, 24, 44)', surfaceAlpha, theme.dark.canvas)};
+  --lx-surface-elevated: ${mixOnCanvas('rgb(22, 32, 56)', elevatedAlpha, theme.dark.canvas)};
+  --lx-surface-sunken: ${mixOnCanvas('rgb(10, 16, 30)', sunkenAlpha, theme.dark.canvas)};
   --lx-surface-sidebar: rgba(12, 18, 34, ${sidebarAlpha});
   --lx-lg-input-surface: rgba(18, 28, 52, ${inputAlpha});
   --lx-lg-control-surface: rgba(22, 34, 62, ${controlAlpha});
   --lx-lg-control-hover: rgba(30, 44, 78, ${controlHoverDark});
-  --lx-user-bubble-bg: color-mix(in srgb, ${theme.dark.accent} 20%, rgba(22, 32, 56, ${elevatedAlpha}));
+  --lx-user-bubble-bg: color-mix(in srgb, ${theme.dark.accent} 20%, ${mixOnCanvas('rgb(22, 32, 56)', elevatedAlpha, theme.dark.canvas)});
   --lx-border-subtle: rgba(226, 232, 240, 0.14);
   --lx-border-default: rgba(226, 232, 240, 0.24);
   --lx-border-strong: rgba(226, 232, 240, 0.36);
@@ -227,15 +238,15 @@ function buildLiquidGlassCss(config, ornamentUrl = '') {
 html.light,
 html[data-theme="light"] {
   --lx-canvas: ${theme.light.canvas};
-  --lx-canvas-subtle: rgba(244, 248, 255, ${subtleAlpha});
-  --lx-surface: rgba(255, 255, 255, ${surfaceAlpha});
-  --lx-surface-elevated: rgba(255, 255, 255, ${elevatedAlpha});
-  --lx-surface-sunken: rgba(241, 245, 252, ${sunkenAlpha});
+  --lx-canvas-subtle: ${mixOnCanvas('rgb(244, 248, 255)', subtleAlpha, theme.light.canvas)};
+  --lx-surface: ${mixOnCanvas('rgb(255, 255, 255)', surfaceAlpha, theme.light.canvas)};
+  --lx-surface-elevated: ${mixOnCanvas('rgb(255, 255, 255)', elevatedAlpha, theme.light.canvas)};
+  --lx-surface-sunken: ${mixOnCanvas('rgb(241, 245, 252)', sunkenAlpha, theme.light.canvas)};
   --lx-surface-sidebar: rgba(248, 250, 255, ${sidebarAlpha});
   --lx-lg-input-surface: rgba(255, 255, 255, ${inputAlpha});
   --lx-lg-control-surface: rgba(255, 255, 255, ${controlAlpha});
   --lx-lg-control-hover: rgba(255, 255, 255, ${controlHoverLight});
-  --lx-user-bubble-bg: color-mix(in srgb, ${theme.light.accent} 12%, rgba(255, 255, 255, ${elevatedAlpha}));
+  --lx-user-bubble-bg: color-mix(in srgb, ${theme.light.accent} 12%, ${mixOnCanvas('rgb(255, 255, 255)', elevatedAlpha, theme.light.canvas)});
   --lx-border-subtle: rgba(148, 163, 184, 0.24);
   --lx-border-default: rgba(148, 163, 184, 0.36);
   --lx-border-strong: color-mix(in srgb, ${theme.light.accent} 38%, rgba(148, 163, 184, 0.4));
@@ -450,11 +461,11 @@ html[data-theme="light"] {
   background: var(--lx-user-bubble-bg) !important;
   border: 1px solid color-mix(in srgb, var(--lx-accent) 30%, var(--lx-border-default)) !important;
   border-radius: 18px !important;
-  backdrop-filter: blur(${blur}) saturate(160%);
-  -webkit-backdrop-filter: blur(${blur}) saturate(160%);
   box-shadow: ${specularShadow};
 }
 
+/* 这些是承载正文的卡片：底色已经是不透明的 --lx-surface，不再加 backdrop-filter ——
+   背景不透光时模糊没有视觉效果，只会白建一层合成层。玻璃只留给侧栏、输入外壳这类点名的容器。 */
 [data-slot="process-sub-agent"],
 [data-slot="process-tool-detail"],
 [data-slot="turn-file-change-card"],
@@ -468,8 +479,6 @@ html[data-theme="light"] {
 [data-testid="choice-card"] {
   background: var(--lx-surface) !important;
   border: 1px solid var(--lx-border-subtle) !important;
-  backdrop-filter: blur(${blur}) saturate(155%);
-  -webkit-backdrop-filter: blur(${blur}) saturate(155%);
   box-shadow: ${specularShadow};
 }
 
@@ -489,8 +498,6 @@ html[data-theme="light"] {
 [role="dialog"] {
   background: var(--lx-surface-elevated) !important;
   border-color: var(--lx-border-default) !important;
-  backdrop-filter: blur(calc(${blur} + 4px)) saturate(170%) !important;
-  -webkit-backdrop-filter: blur(calc(${blur} + 4px)) saturate(170%) !important;
   box-shadow: ${specularShadow};
 }
 

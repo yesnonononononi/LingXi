@@ -34,11 +34,6 @@
   --lx-surface-active:        rgba(255, 255, 255, 0.10);
   --lx-surface-selected:      rgba(255, 255, 255, 0.102);
   --lx-overlay:               rgba(0, 0, 0, 0.60);
-  /* 浮层底（菜单 / 下拉 / 气泡提示 / 行内操作条）：**必须不透明**。
-     它是盖在正文之上的最后一层，半透明会让底下的输入框文字透上来读成乱码 ——
-     任何把 --lx-surface 调成 alpha 的主题（液态玻璃就是）都会踩这个坑，所以单独成令牌，
-     语义是「遮住底下内容」，而不是「跟卡片同底」。 */
-  --lx-overlay-surface:       #0a0a0b;
   /* 用户气泡（我发出的那条提问）：会话里唯一「我说的」承载面，底色与正文色成对给，
      不许在组件里按 isDark 三元写死 —— 否则换主题时两处色值各漂各的 */
   --lx-user-bubble-bg:        #27272a;   /* = zinc-800 */
@@ -185,8 +180,6 @@ html[data-theme="light"] {
   --lx-surface-active:        rgba(0, 0, 0, 0.07);
   --lx-surface-selected:      #f3f4f6;
   --lx-overlay:               rgba(0, 0, 0, 0.32);
-  /* 见暗色块同名令牌注释：浮层底必须不透明 */
-  --lx-overlay-surface:       #ffffff;
   /* 亮色下的用户气泡：浅蓝底 + 深字（比暗色分支的 zinc 系更贴蓝色相） */
   --lx-user-bubble-bg:        #edf3fc;
   --lx-user-bubble-ink:       #27272a;   /* = zinc-800 */

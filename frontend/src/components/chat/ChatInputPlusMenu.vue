@@ -62,7 +62,7 @@ const emit = defineEmits<{
 /** 菜单行：二级浮层内所有可点项共用一套排版，避免各分支各写一份。 */
 const ROW = 'flex items-center gap-2.5 w-full px-2 py-1.5 rounded-lg text-lx-fs-lg leading-[18px] text-left bg-transparent border-0 outline-none cursor-pointer transition-colors hover:bg-lx-primary/8';
 const SEARCH_INPUT = 'w-full px-1.5 py-1 text-xs bg-transparent border-0 outline-none focus:outline-none focus:ring-0 select-text text-lx-primary placeholder:text-lx-primary/45';
-const PANEL_SHELL = 'absolute left-full top-0 ml-2 w-[280px] p-2 rounded-[14px] border border-lx-border-subtle bg-lx-overlay-surface [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]';
+const PANEL_SHELL = 'absolute left-full top-0 ml-2 w-[280px] p-2 rounded-[14px] border border-lx-border-subtle backdrop-blur-md bg-lx-surface/95 [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]';
 
 const activeGroup = ref<PlusGroup | null>(null);
 const teamQuery = ref('');
@@ -187,7 +187,7 @@ const runMcpAction = (server: McpVO): void => {
 <template>
   <div
     data-slot="chat-input-plus-menu"
-    class="bottom-full z-50 absolute left-0 p-1.5 rounded-[14px] border border-lx-border-subtle bg-lx-overlay-surface [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
+    class="bottom-full z-50 absolute left-0 p-1.5 rounded-[14px] border border-lx-border-subtle backdrop-blur-md bg-lx-surface/95 [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
     :class="isDark !== false ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
     role="menu"
   >

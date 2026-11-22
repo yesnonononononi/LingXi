@@ -143,8 +143,8 @@ onBeforeUnmount(() => {
       :class="[
         'absolute left-0 top-full mt-1.5 w-60 rounded-xl border shadow-2xl p-1.5 z-50 transition-all animate-in fade-in zoom-in-95 duration-150 backdrop-blur-2xl',
         isDark
-          ? 'bg-lx-overlay-surface border-lx-border-subtle text-lx-primary-soft shadow-lx-3'
-          : 'bg-lx-overlay-surface border-lx-border text-lx-primary-soft shadow-lx-2'
+          ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-primary-soft shadow-lx-3'
+          : 'bg-lx-surface-hover border-lx-border text-lx-primary-soft shadow-lx-2'
       ]"
     >
       <!-- 1. Existing Workspaces List -->

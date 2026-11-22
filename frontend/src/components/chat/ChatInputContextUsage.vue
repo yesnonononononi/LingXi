@@ -61,7 +61,7 @@ const props = defineProps<ChatInputContextUsageSlotProps & { tooltipId?: string;
       data-slot="chat-input-usage-tip"
       :style="props.tooltipStyle"
       :class="props.tooltipStyle ? 'fixed -translate-x-1/2' : 'absolute bottom-full left-1/2 -translate-x-1/2 mb-2'"
-      class="pointer-events-none whitespace-nowrap rounded-lg border px-2.5 py-1.5 shadow-xl z-50 bg-lx-overlay-surface border-lx-border-subtle text-lx-primary text-xs"
+      class="pointer-events-none whitespace-nowrap rounded-lg border px-2.5 py-1.5 shadow-xl z-50 bg-lx-surface border-lx-border-subtle backdrop-blur-md text-lx-primary text-xs"
     >
       {{ props.contextUsageTip }}
     </div>
