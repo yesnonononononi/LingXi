@@ -289,7 +289,7 @@ function buildTokenOverrides(config) {
 /** 仅用于本插件自有 .lx-lg-* 组件的局部样式，零 --lx-* 声明、零 !important、零 [data-slot]。 */
 function buildOwnComponentCss(config, ornamentUrl = '') {
   const theme = PALETTES[config.palette] || PALETTES.glacier;
-  const inputAlpha = resolveAlpha(config.opacity, -0.26, 0.24, 0.72);
+  const inputPercent = Math.round(Number(resolveAlpha(config.opacity, -0.22, 0.16, 0.82)) * 100);
   const modalPercent = Math.round(Number(resolveAlpha(config.opacity, -0.10, 0.16, 0.94)) * 100);
   const darkModalShadow = config.specular
     ? '0 24px 64px -18px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.18)'
@@ -320,12 +320,22 @@ function buildOwnComponentCss(config, ornamentUrl = '') {
   return `
 .lx-lg-input-shell {
   width: 100%;
-  background: rgba(18, 28, 52, ${inputAlpha});
+  --border-glow-bg: transparent;
   backdrop-filter: blur(${blur}) saturate(175%);
   -webkit-backdrop-filter: blur(${blur}) saturate(175%);
   border-radius: var(--lx-material-shell-radius);
   border: 1px solid var(--lx-border-default);
   box-shadow: var(--lx-material-shell-elevation);
+}
+.lx-lg-input-shell > div {
+  border-color: transparent;
+  box-shadow: none;
+}
+html.dark .lx-lg-input-shell {
+  background: color-mix(in srgb, ${theme.dark.canvas} ${inputPercent}%, transparent);
+}
+html:not(.dark) .lx-lg-input-shell {
+  background: color-mix(in srgb, ${theme.light.canvas} ${inputPercent}%, transparent);
 }
 .lx-lg-settings-shell {
   display: contents;

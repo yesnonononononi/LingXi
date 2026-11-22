@@ -249,7 +249,9 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
   (auroraToggle.props?.onClick as () => void)();
 
   assert.equal(env.styleNodes.length, 1);
+  assert.match(env.styleNodes[0]?.textContent ?? '', /--border-glow-bg:\s*transparent/);
   assert.match(env.styleNodes[0]?.textContent ?? '', /35%, transparent\)/);
+  assert.match(env.styleNodes[0]?.textContent ?? '', /23%, transparent\)/);
   const updatedOverrides = globalThemeService.getSnapshot().overrides;
   assert.equal(updatedOverrides['canvas'], '#0a0816');
   assert.match(updatedOverrides['material-shell-backdrop'] ?? '', /^blur\(32px\)/);
