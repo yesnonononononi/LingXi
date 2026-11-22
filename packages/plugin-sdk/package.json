@@ -1,0 +1,15 @@
+{
+  "name": "@lingxi/plugin-sdk",
+  "version": "3.0.0",
+  "description": "LingXi 前端插件开发工具与 manifest v3 校验/打包 CLI",
+  "type": "module",
+  "bin": {
+    "lx-plugin": "./bin/lx-plugin.mjs"
+  },
+  "scripts": {
+    "test": "node --test tests/sdk.test.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

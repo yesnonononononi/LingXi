@@ -1,0 +1,74 @@
+name: Plugin CI
+
+on:
+  push:
+    branches: [develop, main]
+    paths:
+      - 'plugins/**'
+      - 'packages/plugin-sdk/**'
+      - 'frontend/src/extensions/**'
+      - 'frontend/src/theme/**'
+      - 'frontend/scripts/gen-theme-tokens.mjs'
+      - 'frontend/scripts/check-style-rules.mjs'
+      - 'frontend/electron/plugins-manager.cjs'
+      - '.github/workflows/plugin-ci.yml'
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - 'plugins/**'
+      - 'packages/plugin-sdk/**'
+      - 'frontend/src/extensions/**'
+      - 'frontend/src/theme/**'
+      - 'frontend/scripts/gen-theme-tokens.mjs'
+      - 'frontend/scripts/check-style-rules.mjs'
+      - 'frontend/electron/plugins-manager.cjs'
+      - '.github/workflows/plugin-ci.yml'
+
+concurrency:
+  group: plugin-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plugin-gates:
+    name: Plugin Kernel, Token Source & SDK Gates
+    runs-on: ubuntu-latest
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: 校验令牌生成物与单一真源一致
+        working-directory: frontend
+        run: |
+          node scripts/gen-theme-tokens.mjs
+          git diff --exit-code src/theme/tokens.css src/theme/tokens.ts src/style.css
+
+      - name: 校验样式静态规则（含正对照自检）
+        working-directory: frontend
+        run: node scripts/check-style-rules.mjs --selftest
+
+      - name: TypeScript 编译检查
+        working-directory: frontend
+        run: npx vue-tsc -b
+
+      - name: 扩展内核、结构点与插件安装器测试
+        working-directory: frontend
+        run: |
+          npx tsx --test tests/extensions/*.test.ts tests/themeTokens.test.ts tests/pluginHost.test.ts tests/installedPlugins.test.ts
+          node --test tests/pluginsManager.test.cjs
+
+      - name: Plugin SDK 校验与打包测试
+        working-directory: packages/plugin-sdk
+        run: npm test
