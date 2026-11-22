@@ -55,11 +55,12 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 
-/* 桌面壳的内容高度由「100dvh − 标题栏」决定，粒度挂在根容器的尺寸类上：
+/* 桌面壳的内容高度由 `.desktop-content`（flex: 1; min-height: 0）决定，粒度挂在根容器的尺寸类上：
    `h-dvh` / `min-h-dvh` 就是这条约定的锚点 —— 页面根容器把尺寸类改成别的名字，
-   这里会静默失效（内容被标题栏压住），改动时两边一起改。 */
+   这里会静默失效（内容被标题栏压住），改动时两边一起改。
+   用 height: 100% 而不是 calc(100dvh - 36px)，避免高 DPI 缩放下亚像素舍入差 1px 触发 .desktop-content 纵向滚动条。 */
 .desktop-shell .h-dvh {
-  height: calc(100dvh - 36px);
+  height: 100%;
 }
 
 .desktop-content {

@@ -1,20 +1,16 @@
 
 <template>
-  <!-- 滚动条占位恒定：切换会话时 overflow 在 auto/hidden 间翻转、消息高度又从 0 长到满屏，
-       滚动条一出现/消失内层列宽就跳 10px，居中列随之左右抖一下；stable 把这 10px 永久预留。 -->
+  <!-- 滚动条占位恒定：ScrollCursorLoader 常驻 overflow-y-auto 与 scrollbar-gutter: stable，
+       避免切换会话或消息从 0 长到满屏时滚动条一亮一灭导致内层列宽跳 10px。 -->
   <ScrollCursorLoader
     ref="scrollLoaderRef"
     v-bind="$attrs"
     class="scrollbar-thin relative flex flex-col flex-1 h-full"
-    :style="{
-      overflowY: messages && messages.length > 0 ? 'auto' : 'hidden'
-    }"
     direction="top"
     :threshold="80"
     :hasMore="!isLoading && !!hasMore"
     :loading="isLoadingMore"
-        loadingText=""
-"
+    loadingText=""
     @load="emit('load')"
     @scroll="handleScroll"
   >

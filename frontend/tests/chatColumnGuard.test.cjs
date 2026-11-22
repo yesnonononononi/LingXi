@@ -156,17 +156,16 @@ test('G-8 全屏壳用 w-full / h-dvh，不用 w-screen / h-screen（100vw/100vh
 });
 
 /**
- * G-9 消息滚动容器必须常驻滚动条占位。
+ * G-9 消息滚动容器必须常驻滚动条占位，且不再把 overflowY 切回 hidden。
  *
- * <p>会话切换时消息列表会清空再从 0 长到满屏，`overflow-y` 也跟着在 auto / hidden 之间翻转；
- * 滚动条一出现一消失，容器可用宽度就跳 10px，居中的对话列随之左右抽一下 —— 这才是用户看到的
- * 「点进会话右侧区域横向抖一下」。`scrollbar-gutter: stable` 把这 10px 永久预留，
- * 与「是否有滚动条」解耦；只要 ChatMessageList 还在切 `overflowY`，这条就不能撤。</p>
+ * <p>会话切换时若把 `overflowY` 在 `auto` / `hidden` 间翻转，或未预留滚动条槽位，
+ * 滚动条一出现一消失就会让容器可用宽度跳 10px，居中的对话列随之左右抖动。
+ * `ScrollCursorLoader` 常驻 `overflow-y-auto` 与 `scrollbar-gutter: stable`，
+ * 与「是否有滚动条」解耦。</p>
  */
-test('G-9 消息滚动容器常驻滚动条占位（scrollbar-gutter: stable）', () => {
+test('G-9 消息滚动容器常驻滚动条占位（scrollbar-gutter: stable 且不切 overflowY: hidden）', () => {
   const loader = stripComments(read('components/common/ScrollCursorLoader.vue'));
   const messageList = stripHtmlComments(read('components/chat/ChatMessageList.vue'));
   assert.match(loader, /scrollbar-gutter:\s*stable/, '消息滚动容器丢了 scrollbar-gutter:stable，滚动条一亮一灭就横抖');
-  // 前提校验：只有会切 overflow 的容器才需要占位；这里若不再切 overflow，本用例也该重估
-  assert.match(messageList, /overflowY:\s*messages[\s\S]{0,80}?'hidden'/, 'ChatMessageList 不再切 overflowY 了，请复核 G-9 是否还有必要');
+  assert.ok(!/overflowY:\s*messages/.test(messageList), 'ChatMessageList 不应再根据 messages.length 切换 overflowY');
 });

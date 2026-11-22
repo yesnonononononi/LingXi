@@ -357,8 +357,8 @@ defineExpose({
         </button>
       </div>
 
-      <!-- 滚动内容区 -->
-      <div class="flex-1 overflow-y-auto scrollbar-thin p-3 space-y-3">
+      <!-- 滚动内容区（常驻 scrollbar-gutter: stable，避免子会话列表滚动条显隐导致内容横向跳动） -->
+      <div class="flex-1 overflow-y-auto scrollbar-thin p-3 space-y-3 [scrollbar-gutter:stable]">
         <!-- 子 Agent Options 选项卡列表 -->
         <div
           v-for="(it, idx) in items"
