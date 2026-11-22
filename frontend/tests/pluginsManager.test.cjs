@@ -28,17 +28,19 @@ function withTempDir(t, prefix) {
 function createSamplePluginDir(parentDir, id = 'glass.ui', overrides = {}) {
   const dir = path.join(parentDir, id);
   fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
+  const mainFile = overrides.frontend?.main ?? 'index.js';
   const manifest = {
+    schemaVersion: 3,
     id,
     name: '玻璃拟态主题',
     version: '1.2.0',
-    main: 'index.js',
+    frontend: { main: mainFile },
     description: '测试插件',
     author: 'LingXi',
     ...overrides,
   };
   fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2));
-  fs.writeFileSync(path.join(dir, manifest.main ?? 'index.js'), 'export function apply(ctx) {}');
+  fs.writeFileSync(path.join(dir, mainFile), 'export function apply(ctx) {}');
   fs.writeFileSync(path.join(dir, 'assets', 'bg.png'), Buffer.from([137, 80, 78, 71]));
   return dir;
 }
@@ -60,9 +62,20 @@ test('sanitizeRelativePath：归一化 ./ 并拒绝越界、盘符、隐藏段',
   }
 });
 
-test('normalizeManifest：校验必填字段与 hostApiVersion（拒绝旧版 v1 扩展包）', () => {
-  const ok = normalizeManifest({ id: 'neon.ui', name: 'Neon', version: '1.0.0' });
-  assert.deepEqual(ok, {
+test('normalizeManifest：默认仅接受 v3（默认拒绝 v2 与 v1），显式 allowV2:true 才兼容 v2', () => {
+  const okV3 = normalizeManifest({ schemaVersion: 3, id: 'neon.ui', name: 'Neon', version: '1.0.0', frontend: { main: 'index.js' } });
+  assert.equal(okV3?.schemaVersion, 3);
+  assert.equal(okV3?.id, 'neon.ui');
+  assert.equal(okV3?.main, 'index.js');
+  assert.equal(okV3?.hostApiVersion, '3');
+
+  assert.throws(
+    () => normalizeManifest({ id: 'neon.ui', name: 'Neon', version: '1.0.0' }),
+    /旧协议（v2）/,
+  );
+
+  const okV2Compat = normalizeManifest({ id: 'neon.ui', name: 'Neon', version: '1.0.0' }, { allowV2: true });
+  assert.deepEqual(okV2Compat, {
     id: 'neon.ui',
     name: 'Neon',
     version: '1.0.0',
@@ -71,9 +84,9 @@ test('normalizeManifest：校验必填字段与 hostApiVersion（拒绝旧版 v1
     description: '',
     author: '',
   });
-  assert.equal(normalizeManifest({ id: 'neon.ui', name: 'Neon', version: '1.0.0', hostApiVersion: '1' }), null);
-  assert.equal(normalizeManifest({ id: 'neon.ui', name: '', version: '1.0.0' }), null);
-  assert.equal(normalizeManifest({ id: '../bad', name: 'Bad', version: '1.0.0' }), null);
+  assert.equal(normalizeManifest({ id: 'neon.ui', name: 'Neon', version: '1.0.0', hostApiVersion: '1' }, { allowV2: true }), null);
+  assert.equal(normalizeManifest({ schemaVersion: 3, id: 'neon.ui', name: '', version: '1.0.0' }), null);
+  assert.equal(normalizeManifest({ schemaVersion: 3, id: '../bad', name: 'Bad', version: '1.0.0' }), null);
 });
 
 test('installFromDir / listInstalledPlugins / readEntrySource / readAssetDataUrl 完整链路', (t) => {
@@ -103,7 +116,7 @@ test('installFromDir / listInstalledPlugins / readEntrySource / readAssetDataUrl
   // 缺入口文件应在安装前即被拒绝
   const missingEntryDir = path.join(sourceRoot, 'no-entry');
   fs.mkdirSync(missingEntryDir, { recursive: true });
-  fs.writeFileSync(path.join(missingEntryDir, 'manifest.json'), JSON.stringify({ id: 'no-entry', name: 'NoEntry', version: '1.0.0' }));
+  fs.writeFileSync(path.join(missingEntryDir, 'manifest.json'), JSON.stringify({ schemaVersion: 3, id: 'no-entry', name: 'NoEntry', version: '1.0.0', frontend: { main: 'index.js' } }));
   assert.throws(() => installFromDir(pluginsRoot, missingEntryDir), /入口文件不存在/);
 });
 
@@ -123,7 +136,7 @@ test('refreshFromSource：按来源记录重刷快照，源目录丢失/id 串�
 
   // 改源目录 → 刷新后快照拿到新内容与新版本
   fs.writeFileSync(path.join(sampleDir, 'index.js'), 'export function apply(ctx) { /* v2 */ }');
-  fs.writeFileSync(path.join(sampleDir, 'manifest.json'), JSON.stringify({ id: 'aurora.theme', name: '玻璃拟态主题', version: '2.0.0', main: 'index.js' }));
+  fs.writeFileSync(path.join(sampleDir, 'manifest.json'), JSON.stringify({ schemaVersion: 3, id: 'aurora.theme', name: '玻璃拟态主题', version: '2.0.0', frontend: { main: 'index.js' } }));
   const refreshed = refreshFromSource(pluginsRoot, 'aurora.theme');
   assert.equal(refreshed.version, '2.0.0');
   assert.match(readEntrySource(pluginsRoot, 'aurora.theme').source, /v2/);
@@ -284,7 +297,7 @@ test('manifest v3：支持纯声明式插件、拒绝非空 backend、可通过 
       version: '1.0.0',
       main: 'index.js',
       hostApiVersion: '2',
-    }, { allowV2: false }),
+    }),
     /旧协议（v2）/,
   );
 

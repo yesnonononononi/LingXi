@@ -63,9 +63,9 @@ function validateContributes(raw) {
   return raw;
 }
 
-/** 校验并归一化 manifest（支持 v3；迁移过渡期通过 allowV2 临时兼容 v2）。 */
+/** 校验并归一化 manifest（默认只接受 v3；需显式传入 allowV2:true 才兼容 v2）。 */
 function normalizeManifest(raw, options = {}) {
-  const allowV2 = options.allowV2 !== false;
+  const allowV2 = options.allowV2 === true;
   if (!raw || typeof raw !== 'object') return null;
   const id = sanitizePluginId(raw.id);
   const name = typeof raw.name === 'string' ? raw.name.trim() : '';
