@@ -82,7 +82,7 @@ export interface ChatViewTemplateRefs {
 export function useChatView(templateRefs?: ChatViewTemplateRefs) {
   let disposed = false;
   // ---------- 主题与思考强度（真值在 userConfigStore） ----------
-  const { isDark: sharedIsDark, setTheme: setSharedTheme } = useTheme();
+  const { isDark: sharedIsDark, transitionTheme: transitionSharedTheme } = useTheme();
   const {
     reasoningEffort,
     reasoningEffortPending,
@@ -1003,7 +1003,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
    */
   const handleToggleTheme = () => {
     const next = sharedIsDark.value ? 'LIGHT' : 'DARK';
-    setSharedTheme(next === 'DARK' ? 'dark' : 'light');
+    transitionSharedTheme(next === 'DARK' ? 'dark' : 'light');
     void userConfig.patch('renderTheme', next, { renderTheme: next });
   };
 

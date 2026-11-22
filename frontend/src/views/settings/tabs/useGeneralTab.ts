@@ -60,7 +60,7 @@ export function useGeneralTab() {
   const { t, preference, setPreference } = useI18n();
 
   // 主题设置：内存态在 useTheme，落库走 userConfigStore
-  const { setTheme } = useTheme();
+  const { setTheme, transitionTheme } = useTheme();
   const themeMode = ref<'light' | 'dark' | 'system'>('system');
 
   // 语言设置：偏好与持久化在 i18n 单例，此处仅提供下拉所需的响应式选项
@@ -105,7 +105,7 @@ export function useGeneralTab() {
     }
   };
 
-  const handleSelectTheme = (mode: 'light' | 'dark' | 'system') => {
+  const handleSelectTheme = (mode: 'light' | 'dark' | 'system', event?: MouseEvent) => {
     themeMode.value = mode;
     if (mode === 'system') {
       // 跟随系统：解析出当前系统主题落到内存与库里。
@@ -113,7 +113,8 @@ export function useGeneralTab() {
       localStorage.removeItem(THEME_STORAGE_KEY);
       mode = window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     }
-    setTheme(mode);
+    const origin = event ? { x: event.clientX, y: event.clientY } : undefined;
+    transitionTheme(mode, origin);
     const persisted = mode === 'dark' ? 'DARK' : 'LIGHT';
     void userConfig.patch('renderTheme', persisted, { renderTheme: persisted });
   };

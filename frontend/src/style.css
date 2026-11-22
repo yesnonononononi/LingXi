@@ -388,10 +388,35 @@ html.light input:-webkit-autofill:focus {
   box-shadow: 0 0 0 1000px var(--lx-surface) inset;
 }
 
-/* 主题切换平滑过渡：底色/描边/文字/阴影渐变，避免生硬跳变 */
+/* 主题切换平滑过渡：View Transitions 接管整屏扩散/淡入，保留 .theme-ease 与 .theme-switching 作回落 */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 2;
+}
+
+::view-transition {
+  pointer-events: none;
+}
+
 .theme-ease {
   transition: background-color 420ms ease, border-color 420ms ease, color 420ms ease,
     box-shadow 420ms ease, fill 420ms ease, stroke 420ms ease;
+}
+
+html.theme-switching,
+html.theme-switching * {
+  transition-property: background-color, border-color, color, fill, stroke, box-shadow !important;
+  transition-duration: 360ms !important;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 
 /* 下拉菜单通用向下展开动画 */

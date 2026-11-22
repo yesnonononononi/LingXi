@@ -1,4 +1,4 @@
-import {computed, ref, watch} from 'vue';
+import {computed, nextTick, ref, watch} from 'vue';
 
 export type ThemeMode = 'dark' | 'light';
 
@@ -63,6 +63,38 @@ watch(theme, (value) => {
   }
 });
 
+export interface ThemeTransitionOrigin {
+  x: number;
+  y: number;
+}
+
+const THEME_FALLBACK_DURATION_MS = 380;
+let fallbackTransitionTimer: number | undefined;
+
+const prefersReducedMotion = (): boolean => {
+  try {
+    return !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  } catch {
+    return false;
+  }
+};
+
+const applyCssFallbackTransition = (value: ThemeMode) => {
+  if (typeof document !== 'undefined' && !prefersReducedMotion()) {
+    const root = document.documentElement;
+    root.classList.add('theme-switching');
+    if (fallbackTransitionTimer !== undefined) {
+      window.clearTimeout(fallbackTransitionTimer);
+    }
+    fallbackTransitionTimer = window.setTimeout(() => {
+      root.classList.remove('theme-switching');
+      fallbackTransitionTimer = undefined;
+    }, THEME_FALLBACK_DURATION_MS);
+  }
+  theme.value = value;
+  syncDocumentTheme(value);
+};
+
 /** 主题组合式函数：返回响应式主题状态与切换方法。 */
 export const useTheme = () => {
   const isDark = computed(() => theme.value === 'dark');
@@ -71,9 +103,71 @@ export const useTheme = () => {
     theme.value = value;
   };
 
-  const toggleTheme = () => {
-    theme.value = theme.value === 'dark' ? 'light' : 'dark';
+  /** 带平滑过渡动画切换主题（View Transitions 扩散/淡入，不支持时回落 CSS 过渡）。 */
+  const transitionTheme = (value: ThemeMode, origin?: ThemeTransitionOrigin) => {
+    if (theme.value === value) {
+      setTheme(value);
+      return;
+    }
+    if (
+      typeof document === 'undefined' ||
+      typeof document.startViewTransition !== 'function' ||
+      prefersReducedMotion()
+    ) {
+      applyCssFallbackTransition(value);
+      return;
+    }
+
+    const transition = document.startViewTransition(async () => {
+      theme.value = value;
+      syncDocumentTheme(value);
+      await nextTick();
+    });
+
+    void transition.ready.then(() => {
+      const hasValidOrigin =
+        origin !== undefined &&
+        Number.isFinite(origin.x) &&
+        Number.isFinite(origin.y) &&
+        (origin.x > 0 || origin.y > 0);
+
+      if (hasValidOrigin) {
+        const maxRadius = Math.hypot(
+          Math.max(origin.x, window.innerWidth - origin.x),
+          Math.max(origin.y, window.innerHeight - origin.y),
+        );
+        document.documentElement.animate(
+          {
+            clipPath: [
+              `circle(0px at ${origin.x}px ${origin.y}px)`,
+              `circle(${maxRadius}px at ${origin.x}px ${origin.y}px)`,
+            ],
+          },
+          {
+            duration: 420,
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            pseudoElement: '::view-transition-new(root)',
+          },
+        );
+        return;
+      }
+
+      document.documentElement.animate(
+        { opacity: [0, 1] },
+        {
+          duration: 360,
+          easing: 'ease-out',
+          pseudoElement: '::view-transition-new(root)',
+        },
+      );
+    }).catch(() => {
+      /* 连续快速点击导致旧过渡被跳过时，忽略 AbortError */
+    });
   };
 
-  return { theme, isDark, setTheme, toggleTheme };
+  const toggleTheme = (origin?: ThemeTransitionOrigin) => {
+    transitionTheme(theme.value === 'dark' ? 'light' : 'dark', origin);
+  };
+
+  return { theme, isDark, setTheme, transitionTheme, toggleTheme };
 };

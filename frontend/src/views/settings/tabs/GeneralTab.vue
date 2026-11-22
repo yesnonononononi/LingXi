@@ -55,7 +55,7 @@ const {
         <!-- 浅色 -->
         <button
           type="button"
-          @click="handleSelectTheme('light')"
+          @click="handleSelectTheme('light', $event)"
           :class="[
             'px-3 py-3 rounded-2xl border flex flex-col items-center justify-center gap-1.5 transition cursor-pointer',
             themeMode === 'light'
@@ -72,7 +72,7 @@ const {
         <!-- 深色 -->
         <button
           type="button"
-          @click="handleSelectTheme('dark')"
+          @click="handleSelectTheme('dark', $event)"
           :class="[
             'px-3 py-3 rounded-2xl border flex flex-col items-center justify-center gap-1.5 transition cursor-pointer',
             themeMode === 'dark'
@@ -89,7 +89,7 @@ const {
         <!-- 跟随系统 -->
         <button
           type="button"
-          @click="handleSelectTheme('system')"
+          @click="handleSelectTheme('system', $event)"
           :class="[
             'px-3 py-3 rounded-2xl border flex flex-col items-center justify-center gap-1.5 transition cursor-pointer',
             themeMode === 'system'
