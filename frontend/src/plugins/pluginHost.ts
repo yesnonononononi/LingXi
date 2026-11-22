@@ -101,31 +101,116 @@ function runDisposables(disposables: Disposable[]): void {
   }
 }
 
+let persistedActivePrefs: Record<string, boolean> = {};
+let persistedSingleSelections: Record<string, string> = {};
+let persistPrefsHandler: ((json: string) => void) | null = null;
+
 function readActivationPrefs(): Record<string, boolean> {
-  if (typeof localStorage === 'undefined') return {};
+  if (typeof localStorage === 'undefined') return {...persistedActivePrefs};
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(ACTIVATION_STORAGE_KEY) ?? '{}');
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
-    const result: Record<string, boolean> = {};
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {...persistedActivePrefs};
+    const result: Record<string, boolean> = {...persistedActivePrefs};
     for (const [id, value] of Object.entries(parsed as Record<string, unknown>)) {
       if (typeof value === 'boolean') result[id] = value;
     }
     return result;
   } catch {
-    return {};
+    return {...persistedActivePrefs};
   }
 }
 
+interface PluginPrefsPayload {
+  active?: Record<string, boolean>;
+  singleSelections?: Record<string, string>;
+}
+
+function flushPluginPrefsToStore(): void {
+  if (!persistPrefsHandler) return;
+  const payload: PluginPrefsPayload = {
+    active: readActivationPrefs(),
+    singleSelections: {...persistedSingleSelections},
+  };
+  persistPrefsHandler(JSON.stringify(payload));
+}
+
 function writeActivationPref(id: string, active: boolean | undefined): void {
-  if (typeof localStorage === 'undefined') return;
-  try {
-    const prefs = readActivationPrefs();
-    if (active === undefined) delete prefs[id];
-    else prefs[id] = active;
-    localStorage.setItem(ACTIVATION_STORAGE_KEY, JSON.stringify(prefs));
-  } catch {
-    // 存储不可用时只影响下次启动的启停记忆
+  if (active === undefined) delete persistedActivePrefs[id];
+  else persistedActivePrefs[id] = active;
+
+  if (typeof localStorage !== 'undefined') {
+    try {
+      const prefs = readActivationPrefs();
+      if (active === undefined) delete prefs[id];
+      else prefs[id] = active;
+      localStorage.setItem(ACTIVATION_STORAGE_KEY, JSON.stringify(prefs));
+    } catch {
+      // 存储不可用时只影响本地缓存
+    }
   }
+  flushPluginPrefsToStore();
+}
+
+/** 从 user_configs 同步插件启停与 single 槽位仲裁偏好；首次空库时自动迁移 localStorage 历史。 */
+export function syncPluginPrefsFromUserConfig(
+  rawJson: string | null | undefined,
+  onPersist?: (json: string) => void,
+): void {
+  persistPrefsHandler = onPersist ?? null;
+  let parsed: PluginPrefsPayload | null = null;
+  if (typeof rawJson === 'string' && rawJson.trim().length > 0) {
+    try {
+      const obj = JSON.parse(rawJson);
+      if (obj && typeof obj === 'object') parsed = obj as PluginPrefsPayload;
+    } catch {
+      parsed = null;
+    }
+  }
+
+  if (parsed) {
+    const nextActive = parsed.active && typeof parsed.active === 'object' ? parsed.active : {};
+    persistedActivePrefs = {...nextActive};
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(ACTIVATION_STORAGE_KEY, JSON.stringify(nextActive));
+      } catch {
+        // 忽略缓存写入异常
+      }
+    }
+    const nextSingles =
+      parsed.singleSelections && typeof parsed.singleSelections === 'object'
+        ? parsed.singleSelections
+        : {};
+    persistedSingleSelections = {...nextSingles};
+    for (const [slot, key] of Object.entries(persistedSingleSelections)) {
+      if (typeof key === 'string' && key.trim()) {
+        globalSlotRegistry.selectSingle(slot as never, key);
+      }
+    }
+    return;
+  }
+
+  // 首次迁移：若 user_configs 尚无记录而 localStorage 有历史启停偏好，则一次性上收落库
+  const legacyActive = readActivationPrefs();
+  if (Object.keys(legacyActive).length > 0 && persistPrefsHandler) {
+    persistPrefsHandler(
+      JSON.stringify({
+        active: legacyActive,
+        singleSelections: {...persistedSingleSelections},
+      }),
+    );
+  }
+}
+
+/** 设定并持久化 single 槽位仲裁选择键。 */
+export function setSingleSlotSelection(slot: string, selectedKey: string | undefined): void {
+  globalSlotRegistry.selectSingle(slot as never, selectedKey);
+  if (selectedKey) {
+    persistedSingleSelections[slot] = selectedKey;
+  } else {
+    delete persistedSingleSelections[slot];
+  }
+  flushPluginPrefsToStore();
 }
 
 function resetEntryCounts(entry: PluginEntry): void {
@@ -548,6 +633,9 @@ export function resetPluginHost(): void {
   processRenderers.splice(0, processRenderers.length);
   settingsTabs.splice(0, settingsTabs.length);
   legacySlotSeq = 0;
+  persistedActivePrefs = {};
+  persistedSingleSelections = {};
+  persistPrefsHandler = null;
   globalSlotRegistry.reset();
   globalEventBus.reset();
   globalCommandRegistry.reset();

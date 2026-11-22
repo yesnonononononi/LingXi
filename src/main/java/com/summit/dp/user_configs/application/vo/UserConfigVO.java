@@ -45,6 +45,8 @@ public class UserConfigVO {
     private Integer imageGenerationMaxCalls;
     /** 普通模型请求是否流式输出；未设置已归一为 true（流式）。 */
     private Boolean streamChat;
+    /** 插件启停与 single 槽位仲裁偏好 JSON；空表示尚无已持久化记录。 */
+    private String pluginPrefsJson;
 
     /**
      * 数据目录变更是否待重启生效。

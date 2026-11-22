@@ -80,6 +80,7 @@ public class UserConfigRepositoryImpl extends AbstractJsonRepository<UserConfig,
                 .imageModelId(po.getImageModelId())
                 .imageGenerationMaxCalls(po.getImageGenerationMaxCalls())
                 .streamChat(po.getStreamChat())
+                .pluginPrefsJson(po.getPluginPrefsJson())
                 .createAt(po.getCreateTime())
                 .updateAt(po.getUpdateTime())
                 .build();
@@ -114,6 +115,7 @@ public class UserConfigRepositoryImpl extends AbstractJsonRepository<UserConfig,
                 .imageModelId(model.getImageModelId())
                 .imageGenerationMaxCalls(model.getImageGenerationMaxCalls())
                 .streamChat(model.getStreamChat())
+                .pluginPrefsJson(model.getPluginPrefsJson())
                 .createTime(model.getCreateAt())
                 .updateTime(model.getUpdateAt())
                 .build();

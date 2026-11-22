@@ -11,10 +11,12 @@ import {
   runInputKeydownHooks,
   runSessionChangeHooks,
   runTurnFinishedHooks,
+  setSingleSlotSelection,
+  syncPluginPrefsFromUserConfig,
   togglePlugin,
   usePluginHost,
 } from '../src/plugins/pluginHost';
-import {globalThemeService} from '../src/extensions';
+import {globalSlotRegistry, globalThemeService} from '../src/extensions';
 import type {ImageProcessItem} from '../src/utils/readImageTools';
 
 const DummyComp = defineComponent({ template: '<div />' });
@@ -452,4 +454,37 @@ test('全局快捷键、回合结束与会话切换生命周期钩子可触发�
     runGlobalShortcutHooks({ key: 'p', altKey: true, ctrlKey: false, metaKey: false } as KeyboardEvent),
     false,
   );
+});
+
+test('C5 启停与 singleSelections 同步到 user_configs，并持久化后续变更', async () => {
+  const persisted: string[] = [];
+  syncPluginPrefsFromUserConfig(
+    JSON.stringify({
+      active: {'test.persisted': true},
+      singleSelections: {'conversation.input.shell': 'test.persisted/glass'},
+    }),
+    json => persisted.push(json),
+  );
+
+  assert.equal(
+    globalSlotRegistry.readSingleSelection('conversation.input.shell'),
+    'test.persisted/glass',
+  );
+
+  await registerPlugin({
+    id: 'test.persisted',
+    name: 'Persisted',
+    version: '1.0.0',
+    activate() {},
+  });
+  assert.equal(usePluginHost().plugins.value[0]?.active, true);
+
+  setSingleSlotSelection('conversation.input.shell', 'host/default');
+  assert.equal(globalSlotRegistry.readSingleSelection('conversation.input.shell'), 'host/default');
+
+  await togglePlugin('test.persisted');
+  assert.ok(persisted.length >= 2);
+  const latest = JSON.parse(persisted[persisted.length - 1]);
+  assert.equal(latest.active['test.persisted'], false);
+  assert.equal(latest.singleSelections['conversation.input.shell'], 'host/default');
 });

@@ -812,6 +812,8 @@ export interface UserConfigVO {
   imageGenerationMaxCalls?: number | null;
   /** 普通模型请求是否流式输出；未设置已归一为 true（流式）。 */
   streamChat?: boolean;
+  /** 插件启停与 single 槽位仲裁偏好 JSON。 */
+  pluginPrefsJson?: string | null;
   /**
    * 数据目录变更是否待重启生效。
    *

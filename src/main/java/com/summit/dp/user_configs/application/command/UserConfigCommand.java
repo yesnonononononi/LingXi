@@ -26,8 +26,23 @@ public record UserConfigCommand(
         boolean imageModelIdPresent,
         Integer imageGenerationMaxCalls,
         Boolean streamChat,
-        boolean streamChatPresent
+        boolean streamChatPresent,
+        String pluginPrefsJson,
+        boolean pluginPrefsJsonPresent
 )  {
+    public UserConfigCommand(Long id, String permissionMode, Integer planMaxReminders,
+                             Long modelId, Long agentId, boolean agentIdPresent, String workspaceType,
+                             Integer maxTokens, String reasoningEffort, String renderTheme, String dataDir,
+                             String skillDir, Integer teamSize, Long compactModelId, boolean compactModelIdPresent,
+                             Long predicateModelId, boolean predicateModelIdPresent, String fontScale, boolean fontScalePresent,
+                             Long imageModelId, boolean imageModelIdPresent, Integer imageGenerationMaxCalls,
+                             Boolean streamChat, boolean streamChatPresent) {
+        this(id, permissionMode, planMaxReminders, modelId, agentId, agentIdPresent,
+                workspaceType, maxTokens, reasoningEffort, renderTheme, dataDir, skillDir, teamSize,
+                compactModelId, compactModelIdPresent, predicateModelId, predicateModelIdPresent, fontScale, fontScalePresent,
+                imageModelId, imageModelIdPresent, imageGenerationMaxCalls, streamChat, streamChatPresent, null, false);
+    }
+
     public UserConfigCommand(Long id, String permissionMode, Integer planMaxReminders,
                              Long modelId, Long agentId, boolean agentIdPresent, String workspaceType,
                              Integer maxTokens, String reasoningEffort, String renderTheme, String dataDir,
@@ -36,7 +51,7 @@ public record UserConfigCommand(
         this(id, permissionMode, planMaxReminders, modelId, agentId, agentIdPresent,
                 workspaceType, maxTokens, reasoningEffort, renderTheme, dataDir, skillDir, teamSize,
                 compactModelId, compactModelIdPresent, null, false, fontScale, fontScalePresent, null, false,
-                null, null, false);
+                null, null, false, null, false);
     }
 
     public UserConfigCommand(Long id, String permissionMode, Integer planMaxReminders,
@@ -48,6 +63,6 @@ public record UserConfigCommand(
         this(id, permissionMode, planMaxReminders, modelId, agentId, agentIdPresent,
                 workspaceType, maxTokens, reasoningEffort, renderTheme, dataDir, skillDir, teamSize,
                 compactModelId, compactModelIdPresent, null, false, fontScale, fontScalePresent, imageModelId,
-                imageModelIdPresent, imageGenerationMaxCalls, null, false);
+                imageModelIdPresent, imageGenerationMaxCalls, null, false, null, false);
     }
 }

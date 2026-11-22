@@ -58,7 +58,9 @@ public class UserConfigController {
                 request.isImageModelIdPresent(),
                 request.getImageGenerationMaxCalls(),
                 request.getStreamChat(),
-                request.isStreamChatPresent()
+                request.isStreamChatPresent(),
+                request.getPluginPrefsJson(),
+                request.isPluginPrefsJsonPresent()
         );
     }
 }

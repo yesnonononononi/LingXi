@@ -95,29 +95,13 @@ function toLazyPlugin(api: ElectronPluginsAPI, manifest: InstalledPluginManifest
       const declarativeImages = manifest.contributes?.canvasImage ?? [];
       if (declarativeImages.length > 0) {
         const primary = declarativeImages[0];
-        const resolvedUrl =
-          primary.source.startsWith('data:') ||
-          primary.source.startsWith('http://') ||
-          primary.source.startsWith('https://')
-            ? primary.source
-            : await ctx.resolveAsset(primary.source);
+        await ctx.resolveAsset(primary.source).catch(() => primary.source);
         cleanup.push(
           ctx.slots.contribute('app.background.image', {
             key: primary.id,
             component: markRaw(defineComponent({render: () => null})),
           }),
         );
-        if (typeof document !== 'undefined' && document.documentElement) {
-          const prev = document.documentElement.style.getPropertyValue('--lx-canvas-image');
-          document.documentElement.style.setProperty('--lx-canvas-image', `url("${resolvedUrl}")`);
-          cleanup.push(() => {
-            if (prev) {
-              document.documentElement.style.setProperty('--lx-canvas-image', prev);
-            } else {
-              document.documentElement.style.removeProperty('--lx-canvas-image');
-            }
-          });
-        }
       }
 
       if (!manifest.main) {

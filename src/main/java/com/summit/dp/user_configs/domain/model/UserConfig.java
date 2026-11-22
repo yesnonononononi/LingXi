@@ -138,6 +138,9 @@ public class UserConfig {
      */
     private Boolean streamChat;
 
+    /** 插件启停与 single 槽位仲裁偏好 JSON。 */
+    private String pluginPrefsJson;
+
 
     private Integer status;
 
@@ -262,6 +265,12 @@ public class UserConfig {
     /** 读取侧归一：未设置按 {@link #DEFAULT_STREAM_CHAT} 输出，前端与运行时都不必各自猜缺省。 */
     public boolean resolveStreamChat() {
         return this.streamChat == null ? DEFAULT_STREAM_CHAT : this.streamChat;
+    }
+
+    /** 更新插件启停与 single 槽位仲裁偏好 JSON。 */
+    public void changePluginPrefsJson(String pluginPrefsJson) {
+        this.pluginPrefsJson = pluginPrefsJson;
+        update();
     }
 
     public int resolveImageGenerationMaxCalls() {

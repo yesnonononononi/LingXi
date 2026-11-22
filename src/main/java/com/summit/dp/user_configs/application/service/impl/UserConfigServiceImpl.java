@@ -176,6 +176,7 @@ public class UserConfigServiceImpl implements UserConfigService {
         if (command.imageGenerationMaxCalls() != null) model.changeImageGenerationMaxCalls(command.imageGenerationMaxCalls());
         // 流式开关与 agentId 同构：显式带上才改，不传保持原值。
         if (command.streamChatPresent()) model.changeStreamChat(command.streamChat());
+        if (command.pluginPrefsJsonPresent()) model.changePluginPrefsJson(command.pluginPrefsJson());
 
         String workspaceType = command.workspaceType();
         if (workspaceType != null) {
@@ -273,6 +274,7 @@ public class UserConfigServiceImpl implements UserConfigService {
                 .imageModelId(model.getImageModelId())
                 .imageGenerationMaxCalls(model.resolveImageGenerationMaxCalls())
                 .streamChat(model.resolveStreamChat())
+                .pluginPrefsJson(model.getPluginPrefsJson())
                 .dataDirRestartRequired(isDataDirRestartRequired(dataDir))
                 .build();
     }

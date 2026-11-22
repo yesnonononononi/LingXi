@@ -18,6 +18,7 @@ import type {
     WorkspaceEnvType,
 } from '../types/chat';
 import {useFontScale} from '../composables/useFontScale';
+import {syncPluginPrefsFromUserConfig} from '../plugins/pluginHost';
 
 /**
  * UserConfigStore：全局配置的唯一真源。
@@ -60,6 +61,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
   const imageGenerationMaxCalls = ref<number | null>(null);
   /** 普通模型请求是否流式输出；后端在缺省时归一为 true。 */
   const streamChat = ref<boolean>(true);
+  /** 插件启停与 single 槽位仲裁偏好 JSON。 */
+  const pluginPrefsJson = ref<string | null>(null);
   /** 数据目录已改但本进程还没重启：为 true 时界面必须提示重启并拦住继续对话。 */
   const dataDirRestartRequired = ref(false);
   /**
@@ -141,6 +144,10 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     imageModelId.value = config?.imageModelId ?? null;
     imageGenerationMaxCalls.value = config?.imageGenerationMaxCalls ?? null;
     streamChat.value = config?.streamChat !== false;
+    pluginPrefsJson.value = config?.pluginPrefsJson ?? null;
+    syncPluginPrefsFromUserConfig(pluginPrefsJson.value, (nextJson) => {
+      void patch('pluginPrefsJson', nextJson, { pluginPrefsJson: nextJson });
+    });
     dataDirRestartRequired.value = config?.dataDirRestartRequired === true;
     // 非法/缺省一律回落 MEDIUM（后端虽已归一，前端仍要能吃住脏数据而不把界面撑坏）
     fontScale.value = normalizeFontScale(config?.fontScale, 'MEDIUM') ?? 'MEDIUM';
@@ -217,6 +224,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     | 'imageModelId'
     | 'imageGenerationMaxCalls'
     | 'streamChat'
+    | 'pluginPrefsJson'
     | 'fontScale';
 
   /** 读某字段的当前值（回滚快照用）。 */
@@ -238,6 +246,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
       case 'imageModelId': return imageModelId.value;
       case 'imageGenerationMaxCalls': return imageGenerationMaxCalls.value;
       case 'streamChat': return streamChat.value;
+      case 'pluginPrefsJson': return pluginPrefsJson.value;
       case 'fontScale': return fontScale.value;
     }
   };
@@ -261,6 +270,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
       case 'imageModelId': imageModelId.value = value as string | number | null; break;
       case 'imageGenerationMaxCalls': imageGenerationMaxCalls.value = value as number | null; break;
       case 'streamChat': streamChat.value = value as boolean; break;
+      case 'pluginPrefsJson': pluginPrefsJson.value = value as string | null; break;
       case 'fontScale': fontScale.value = value as FontScalePreset; break;
     }
     // 字号是唯一「写状态即改渲染」的字段：乐观更新与失败回滚都必须立刻反映到 --lx-font-scale，
@@ -384,6 +394,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     imageModelId,
     imageGenerationMaxCalls,
     streamChat,
+    pluginPrefsJson,
     dataDirRestartRequired,
     fontScale,
     // 派生

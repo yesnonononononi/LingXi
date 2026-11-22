@@ -55,6 +55,8 @@ public class UserConfigPO {
     private String fontScale;
     /** 普通模型请求是否流式输出（空表示未设置，读取归一为 true=流式） */
     private Boolean streamChat;
+    /** 插件启停与 single 槽位仲裁偏好 JSON */
+    private String pluginPrefsJson;
 
     private Integer status;
     private Instant createTime;
