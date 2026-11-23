@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {afterEach, beforeEach, test} from 'node:test';
 import {initInstalledPlugins, resetInstalledPluginsForTest} from '../src/plugins/installedPlugins';
 import {resetPluginHost, togglePlugin, usePluginHost} from '../src/plugins/pluginHost';
@@ -35,6 +36,130 @@ function loadWallpaperPlugin(): { manifest: InstalledPluginManifest; source: str
 }
 
 let restoreGlobals: (() => void) | null = null;
+type SceneLike = {
+  loadCount: number;
+  destroyed: boolean;
+  lastFit: string;
+  lastVolume: number;
+  failNext: boolean;
+  load: () => Promise<void>;
+  destroy: () => void;
+  setFit: (fit: string) => void;
+  setVolume: (volume: number) => void;
+};
+
+function createFakeEngine() {
+  const instances: SceneLike[] = [];
+  let failNextInstance = false;
+  const engine = {
+    createScene(_hostEl: unknown, options: { fit: string; volume: number }) {
+      const inst: SceneLike = {
+        loadCount: 0,
+        destroyed: false,
+        lastFit: options.fit,
+        lastVolume: options.volume,
+        failNext: failNextInstance,
+        async load() {
+          if (inst.destroyed) throw new Error('实例已销毁');
+          inst.loadCount += 1;
+          if (inst.failNext) throw new Error('着色器编译失败: null');
+        },
+        destroy() {
+          inst.destroyed = true;
+        },
+        setFit(fit: string) {
+          inst.lastFit = fit;
+        },
+        setVolume(volume: number) {
+          inst.lastVolume = volume;
+        },
+      };
+      failNextInstance = false;
+      instances.push(inst);
+      return inst;
+    },
+    httpSource(url: string) {
+      return { key: url };
+    },
+  };
+  return {
+    engine,
+    instances,
+    failOnNextInstance() {
+      failNextInstance = true;
+    },
+  };
+}
+
+const SCENE_CFG = {
+  enabled: true,
+  activeKind: 'scene',
+  activeMediaUrl: 'lx-media://grant/wallpaper-engine/grant1/2002',
+  fit: 'cover',
+  muted: true,
+};
+
+test('场景壁纸换源必须重建引擎实例：同一实例不重复 load，失败后释放实例', async () => {
+  const runtimeModule = (await import(pathToFileURL(resolve(PLUGIN_DIR, 'index.js')).href)) as unknown as {
+    createSceneRuntime: (options: {
+      loadEngine: () => Promise<unknown>;
+      getHostEl: () => unknown;
+      onError: (message: string) => void;
+      onLoaded: () => void;
+    }) => {
+      sync: (cfg: typeof SCENE_CFG) => Promise<void>;
+      dispose: () => void;
+      setFit: (fit: string) => void;
+      setVolume: (volume: number) => void;
+    };
+  };
+  const { engine, instances, failOnNextInstance } = createFakeEngine();
+  const errors: string[] = [];
+  let loaded = 0;
+  const hostEl = { id: 'host' };
+  const runtime = runtimeModule.createSceneRuntime({
+    loadEngine: async () => engine,
+    getHostEl: () => hostEl,
+    onError: (message: string) => errors.push(message),
+    onLoaded: () => {
+      loaded += 1;
+    },
+  });
+
+  await runtime.sync(SCENE_CFG);
+  assert.equal(instances.length, 1);
+  assert.equal(instances[0]?.loadCount, 1);
+  assert.equal(loaded, 1);
+
+  // 同一份源重复 sync（例如拖动遮罩滑杆触发的重算）不能再 load 一次
+  await runtime.sync({ ...SCENE_CFG, fit: 'contain' });
+  assert.equal(instances.length, 1);
+  assert.equal(instances[0]?.loadCount, 1);
+  assert.equal(instances[0]?.lastFit, 'contain');
+
+  // 换壁纸：旧实例销毁，引擎重新建实例并只 load 一次
+  await runtime.sync({ ...SCENE_CFG, activeMediaUrl: 'lx-media://grant/wallpaper-engine/grant1/2003' });
+  assert.equal(instances.length, 2);
+  assert.equal(instances[0]?.destroyed, true);
+  assert.equal(instances[1]?.loadCount, 1);
+
+  // 加载失败：报错留痕，且实例被释放，下一次应用能从干净画布重建
+  failOnNextInstance();
+  await runtime.sync({ ...SCENE_CFG, activeMediaUrl: 'lx-media://grant/wallpaper-engine/grant1/2004' });
+  assert.equal(instances.length, 3);
+  assert.equal(instances[1]?.destroyed, true);
+  assert.equal(instances[2]?.destroyed, true);
+  assert.match(errors[0] ?? '', /场景壁纸加载失败：着色器编译失败: null/);
+
+  await runtime.sync({ ...SCENE_CFG, activeMediaUrl: 'lx-media://grant/wallpaper-engine/grant1/2004' });
+  assert.equal(instances.length, 4);
+  assert.equal(instances[3]?.loadCount, 1);
+  assert.equal(instances[3]?.destroyed, false);
+
+  // 关掉壁纸：释放实例
+  runtime.dispose();
+  assert.equal(instances[3]?.destroyed, true);
+});
 
 beforeEach(() => {
   resetPluginHost();

@@ -166,6 +166,85 @@ function createWebWallpaperSource(entryUrl) {
   };
 }
 
+/**
+ * 场景/网页壁纸的引擎实例生命周期。
+ *
+ * <p>引擎的 `load()` 只能配一次 WebGL 上下文：对同一实例再 load 会拿到上一轮已交还的
+ * 上下文，内置着色器编译直接失败（只有一条「着色器编译失败: null」），而且之后每次重试
+ * 都卡在同一状态。所以换源一律销毁旧实例、由引擎在宿主容器里重新建画布。</p>
+ */
+export function createSceneRuntime(options) {
+  const { loadEngine, getHostEl, onError, onLoaded } = options;
+  let inst = null;
+  let loadedKey = '';
+  let gen = 0;
+
+  const dispose = () => {
+    gen += 1;
+    loadedKey = '';
+    const current = inst;
+    inst = null;
+    if (!current) return;
+    try {
+      if (typeof current.destroy === 'function') current.destroy();
+      else current.release();
+    } catch {
+      // 已销毁的 WebGL 上下文错误，忽略
+    }
+  };
+
+  const setFit = (fit) => {
+    if (inst) inst.setFit(fit);
+  };
+
+  const setVolume = (volume) => {
+    if (inst) inst.setVolume(volume);
+  };
+
+  const sync = async (cfg) => {
+    const engineKind = cfg.activeKind === 'scene' || cfg.activeKind === 'web';
+    if (!cfg.enabled || !cfg.activeMediaUrl || !engineKind) {
+      dispose();
+      return;
+    }
+    const hostEl = getHostEl();
+    if (!hostEl) return;
+    const nextKey = `${cfg.activeKind}|${cfg.activeMediaUrl}`;
+    const fit = cfg.fit === 'contain' ? 'contain' : 'cover';
+    const volume = cfg.muted ? 0 : 1;
+    // 同源重入（例如拖动遮罩滑杆引发重算）只更新参数：同一实例的 load() 只能调用一次，
+    // 二次 load 会复用上一轮已交还的 WebGL 上下文，着色器编译必然失败。
+    if (inst && loadedKey === nextKey) {
+      inst.setFit(fit);
+      inst.setVolume(volume);
+      return;
+    }
+    // 换壁纸（或上一轮失败留下的残骸）一律先销毁，让引擎在宿主容器里重新建画布。
+    dispose();
+    const token = ++gen;
+    try {
+      const engine = await loadEngine();
+      if (token !== gen || !getHostEl()) return;
+      const created = engine.createScene(hostEl, { fit, fps: 60, volume });
+      inst = created;
+      loadedKey = nextKey;
+      await created.load(
+        cfg.activeKind === 'web'
+          ? createWebWallpaperSource(cfg.activeMediaUrl)
+          : engine.httpSource(cfg.activeMediaUrl),
+      );
+      if (token === gen) onLoaded?.();
+    } catch (err) {
+      if (token !== gen) return;
+      onError(`场景壁纸加载失败：${err instanceof Error ? err.message : String(err)}`);
+      // 失败后清掉半死不活的实例，下一次应用才能从干净画布重建。
+      dispose();
+    }
+  };
+
+  return { sync, dispose, setFit, setVolume };
+}
+
 function mountOwnStyles(cssText) {
   if (typeof document === 'undefined' || !document.head) return () => {};
   const style = document.createElement('style');
@@ -486,81 +565,44 @@ export function activate(ctx) {
     name: 'SteamWallpaperMediaLayer',
     setup() {
       const sceneHostRef = ref(null);
-      let sceneInst = null;
-      let loadGen = 0;
-
-      const releaseScene = () => {
-        loadGen += 1;
-        if (sceneInst) {
-          try {
-            sceneInst.release();
-          } catch {
-            // 忽略已销毁的 WebGL 上下文错误
-          }
-          sceneInst = null;
-        }
-      };
-
-      const syncWebWallGl = async () => {
-        const cfg = config.value;
-        const isEngineKind = cfg.activeKind === 'scene' || cfg.activeKind === 'web';
-        if (!cfg.enabled || !cfg.activeMediaUrl || !isEngineKind) {
-          releaseScene();
-          return;
-        }
-        const hostEl = sceneHostRef.value;
-        if (!hostEl) return;
-        const gen = ++loadGen;
-        try {
-          const engine = await loadWebWallGL(ctx);
-          if (gen !== loadGen || !sceneHostRef.value) return;
-          if (!sceneInst) {
-            sceneInst = engine.createScene(hostEl, {
-              fit: cfg.fit === 'contain' ? 'contain' : 'cover',
-              fps: 60,
-              volume: cfg.muted ? 0 : 1,
-            });
-          } else {
-            sceneInst.setFit(cfg.fit === 'contain' ? 'contain' : 'cover');
-            sceneInst.setVolume(cfg.muted ? 0 : 1);
-          }
-          const src = cfg.activeKind === 'web'
-            ? createWebWallpaperSource(cfg.activeMediaUrl)
-            : engine.httpSource(cfg.activeMediaUrl);
-          await sceneInst.load(src);
-        } catch (err) {
-          if (gen !== loadGen) return;
-          errorMsg.value = `场景壁纸加载失败：${err instanceof Error ? err.message : String(err)}`;
-        }
-      };
+      const scene = createSceneRuntime({
+        loadEngine: () => loadWebWallGL(ctx),
+        getHostEl: () => sceneHostRef.value,
+        onError: (message) => {
+          errorMsg.value = message;
+        },
+        onLoaded: () => {
+          errorMsg.value = '';
+        },
+      });
 
       onMounted(() => {
-        void syncWebWallGl();
+        void scene.sync(config.value);
       });
 
       watch(
         () => [config.value.enabled, config.value.activeMediaUrl, config.value.activeKind],
         () => {
-          void syncWebWallGl();
+          void scene.sync(config.value);
         },
       );
 
       watch(
         () => config.value.fit,
         (fit) => {
-          if (sceneInst) sceneInst.setFit(fit === 'contain' ? 'contain' : 'cover');
+          scene.setFit(fit === 'contain' ? 'contain' : 'cover');
         },
       );
 
       watch(
         () => config.value.muted,
         (muted) => {
-          if (sceneInst) sceneInst.setVolume(muted ? 0 : 1);
+          scene.setVolume(muted ? 0 : 1);
         },
       );
 
       onBeforeUnmount(() => {
-        releaseScene();
+        scene.dispose();
       });
 
       const onMediaError = () => {
