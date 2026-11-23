@@ -5,6 +5,19 @@
     <!-- 全局纯净背景层：已抽成可被插件替换的独立组件，明暗由 tokens.css 的变量自行切换 -->
     <ChatBackground />
 
+    <!-- 标题栏条带表面：与侧栏同款玻璃（同一个 --lx-surface-sidebar 令牌 + 同一条虚化变量），
+         条带不再透出壁纸，顶栏与侧栏在条带下沿接成一片。只在聊天页铺 —— 其它页面（/models 等）
+         的条带仍然露页面背景。虚化挂在自己身上，不借任何祖先（避免给 fixed 后代造包含块）；
+         pointer-events-none，拖动与点击照旧交给 DesktopTitleBar 和下面各列。 -->
+    <div
+      class="pointer-events-none absolute inset-x-0 top-0 z-0 lx-titlebar-band bg-lx-surface-sidebar"
+      :style="{
+        backdropFilter: 'var(--lx-material-chrome-backdrop, blur(4px))',
+        WebkitBackdropFilter: 'var(--lx-material-chrome-backdrop, blur(4px))',
+      }"
+      aria-hidden="true"
+    />
+
 
     <Sidebar
       :sessions="localSessions"

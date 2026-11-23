@@ -310,8 +310,8 @@ onBeforeUnmount(() => {
   <aside
     data-slot="sidebar"
     :class="[
-      // 整列从窗口顶开始排（Logo 行要落在标题栏条带里），但**表面**让开条带：底色/边框/虚化
-      // 全在下面的表面层上，从条带下沿起铺。条带里一格底色都不画，直接露壁纸。
+      // 整列从窗口顶开始排（条带行落在标题栏条带里），但**表面**让开条带：底色与虚化都在下面的
+      // 表面层上，从条带下沿起铺。条带那 36px 由 ChatView 的条带表面层统一铺，两边同款不叠加。
       'relative shrink-0 overflow-hidden transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] z-30 select-none',
       'h-full text-lx-primary-soft',
       isCollapsed ? 'w-16' : 'w-64'
