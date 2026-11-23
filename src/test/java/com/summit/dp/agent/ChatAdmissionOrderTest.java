@@ -16,6 +16,7 @@ import com.summit.dp.workflow.application.pending.PendingTaskService;
 import com.summit.dp.workflow.application.chat.impl.ChatServiceImpl;
 import com.summit.dp.workflow.application.input.InputWakeupService;
 import com.summit.dp.workflow.application.lifecycle.ExecutionLifecycleOrchestrator;
+import com.summit.dp.workflow.application.lifecycle.RootAdmission;
 import com.summit.dp.workflow.application.lifecycle.StartupFailureCloser;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.dp.workflow.infrastructure.stream.SseEventPublisher;
@@ -62,15 +63,21 @@ class ChatAdmissionOrderTest {
     private final com.summit.dp.turn.application.service.ChatTurnService chatTurnService =
             mock(com.summit.dp.turn.application.service.ChatTurnService.class);
 
+    private final com.summit.dp.execution.application.service.ExecutionQueryService executionQueryService =
+            mock(com.summit.dp.execution.application.service.ExecutionQueryService.class);
+
+    private final PreparedChatExecutor chatExecutor = new PreparedChatExecutor(orchestrator, requestPreparer,
+            modelContextService, registry, executionControl, new StartupFailureCloser(executionControl));
+
     private final ChatServiceImpl chatService = new ChatServiceImpl(
             sseEventPublisher, requestPreparer,
             mock(ExecutionLifecycleOrchestrator.class),
             mock(SessionRepository.class), registry,
             mock(ExecutionLocator.class),
-            new PreparedChatExecutor(orchestrator, requestPreparer, modelContextService, registry, executionControl,
-                    new StartupFailureCloser(executionControl)),
+            chatExecutor,
             mock(InputWakeupService.class),
-            mock(com.summit.dp.execution.application.service.ExecutionQueryService.class),
+            new ChatAcceptanceScript(requestPreparer, chatExecutor, registry),
+            new RootAdmission(registry, executionQueryService), chatTurnService,
             // 本测试只盯「单飞校验先于用户消息落库」这一段顺序，重发链路用不到。
             mock(ResendTargetResolver.class), mock(ConversationRollbackService.class), mock(SessionExecutionStopper.class),
             mock(PendingTaskService.class), mock(PendingTaskDispatcher.class)
@@ -78,7 +85,8 @@ class ChatAdmissionOrderTest {
 
     @BeforeEach
     void stubAdmissionHappyPath() {
-        when(requestPreparer.commitUserMessage(any())).thenReturn(TURN_ID);
+        when(executionQueryService.latestStatesBySession(any())).thenReturn(Map.of());
+        when(requestPreparer.commitUserMessage(any(), any(), any())).thenReturn(TURN_ID);
         when(orchestrator.createExecution(any(RuntimeContext.class))).thenReturn(execution(ExecutionState.CREATED));
         when(orchestrator.execute(any(RuntimeContext.class), any(Execution.class)))
                 .thenReturn(execution(ExecutionState.CREATED));
@@ -125,7 +133,7 @@ class ChatAdmissionOrderTest {
         assertThrows(ClientException.class, () -> chatService.chat(command()));
 
         // 关键：拒绝发生在受理**之前**，历史里不会多出一条没有回复的提问，也不会留下创建中的执行行。
-        verify(requestPreparer, never()).commitUserMessage(any());
+        verify(requestPreparer, never()).commitUserMessage(any(), any(), any());
         verify(orchestrator, never()).createExecution(any());
         verify(registry, never()).finishRoot(anyLong(), anyString());
     }
@@ -140,7 +148,7 @@ class ChatAdmissionOrderTest {
 
         InOrder order = inOrder(registry, requestPreparer, orchestrator);
         order.verify(registry).beginRoot(ROOT_SESSION_ID, EXECUTION_ID);
-        order.verify(requestPreparer).commitUserMessage(context);
+        order.verify(requestPreparer).commitUserMessage(eq(context), any(), any());
         order.verify(orchestrator).createExecution(any(RuntimeContext.class));
         order.verify(orchestrator).execute(any(RuntimeContext.class), any(Execution.class));
         verify(registry).finishRoot(ROOT_SESSION_ID, EXECUTION_ID);
@@ -174,7 +182,7 @@ class ChatAdmissionOrderTest {
     void failureWhileAdmittingReleasesRunToken() {
         RuntimeContext context = context();
         when(requestPreparer.prepare(any(ChatCommand.class))).thenReturn(context);
-        doThrow(new IllegalStateException("db down")).when(requestPreparer).commitUserMessage(any());
+        doThrow(new IllegalStateException("db down")).when(requestPreparer).commitUserMessage(any(), any(), any());
 
         assertThrows(IllegalStateException.class, () -> chatService.chat(command()));
 
@@ -192,7 +200,7 @@ class ChatAdmissionOrderTest {
 
         assertThrows(IllegalStateException.class, () -> chatService.chat(command()));
 
-        verify(requestPreparer).commitUserMessage(context);
+        verify(requestPreparer).commitUserMessage(eq(context), any(), any());
         verify(registry).finishRoot(ROOT_SESSION_ID, EXECUTION_ID);
     }
 

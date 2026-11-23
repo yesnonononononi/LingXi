@@ -65,7 +65,7 @@ public class InputTurnContinuation {
                     .forEach(text::append);
             ChatCommand command = new ChatCommand(text.toString(), sessionId, null, null, null,
                     ExecutionAttributes.readLong(InputAutomationPolicy.attributes(previous), ExecutionAttributes.AGENT_ID),
-                    false, List.of(), List.of());
+                    false, List.of(), List.of(), commandId);
             RuntimeContext context = preparer.prepare(command);
             context.pendingUserMessage().markPendingCompaction();
             synchronized (ExecutionCoordination.monitor("control:" + sessionId)) {

@@ -8,12 +8,14 @@ import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.toolcall.domain.repo.ToolCallRepository;
+import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.workflow.application.chat.*;
 import com.summit.dp.workflow.application.pending.PendingTaskDispatcher;
 import com.summit.dp.workflow.application.pending.PendingTaskService;
 import com.summit.dp.workflow.application.chat.impl.ChatServiceImpl;
 import com.summit.dp.workflow.application.input.InputWakeupService;
 import com.summit.dp.workflow.application.lifecycle.ExecutionLifecycleOrchestrator;
+import com.summit.dp.workflow.application.lifecycle.RootAdmission;
 import com.summit.dp.workflow.application.lifecycle.StartupFailureCloser;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.dp.workflow.infrastructure.stream.SseEventPublisher;
@@ -49,15 +51,19 @@ class ChatSubscribeSessionIdTest {
     private final ToolCallRepository toolCallRepository = mock(ToolCallRepository.class);
 
     private ChatServiceImpl service() {
+        PreparedChatExecutor chatExecutor = new PreparedChatExecutor(mock(AgentWorkflowOrchestrator.class),
+                requestPreparer, modelContextService, sessionExecutionRegistry, executionControl,
+                new StartupFailureCloser(executionControl));
+        ExecutionQueryService executionStates = mock(ExecutionQueryService.class);
         return new ChatServiceImpl(sseEventPublisher, requestPreparer,
                 mock(ExecutionLifecycleOrchestrator.class),
                 sessionRepository, sessionExecutionRegistry,
                 executionIdentity,
-                new PreparedChatExecutor(mock(AgentWorkflowOrchestrator.class), requestPreparer,
-                        modelContextService, sessionExecutionRegistry, executionControl,
-                        new StartupFailureCloser(executionControl)),
+                chatExecutor,
                 mock(InputWakeupService.class),
-                mock(ExecutionQueryService.class),
+                new ChatAcceptanceScript(requestPreparer, chatExecutor, sessionExecutionRegistry),
+                new RootAdmission(sessionExecutionRegistry, executionStates),
+                mock(ChatTurnService.class),
                 mock(ResendTargetResolver.class), mock(ConversationRollbackService.class), mock(SessionExecutionStopper.class),
                 mock(PendingTaskService.class), mock(PendingTaskDispatcher.class));
     }

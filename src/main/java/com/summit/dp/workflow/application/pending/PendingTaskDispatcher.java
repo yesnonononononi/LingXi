@@ -8,10 +8,12 @@ import com.summit.dp.session.application.service.SessionTreeDeleted;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.workflow.application.chat.ChatCommand;
 import com.summit.dp.workflow.application.chat.PreparedChatExecutor;
 import com.summit.dp.workflow.application.chat.RequestPreparer;
 import com.summit.dp.workflow.application.chat.RuntimeContext;
+import com.summit.dp.workflow.application.lifecycle.RootAdmission;
 import com.summit.dp.workflow.domain.pending.model.PendingAttachment;
 import com.summit.dp.workflow.domain.pending.model.PendingTask;
 import com.summit.dp.workflow.infrastructure.lifecycle.ExecutionCoordination;
@@ -56,6 +58,10 @@ public class PendingTaskDispatcher {
     private final SessionExecutionRegistry sessionExecutionRegistry;
     private final ExecutionQueryService executionStates;
     private final SessionRepository sessionRepository;
+    /** 受理准入的唯一判定点：派发器只是它的一个消费者。 */
+    private final RootAdmission rootAdmission;
+    /** 幂等命中检查：与受理入口同一份轮次事实。 */
+    private final ChatTurnService chatTurns;
 
     private final Set<Long> checking = ConcurrentHashMap.newKeySet();
     private final ScheduledExecutorService scanner = Executors.newSingleThreadScheduledExecutor(
@@ -75,20 +81,12 @@ public class PendingTaskDispatcher {
      * 因为「用户点继续」「兜底扫描」可能同时进来。</p>
      */
     public void relay(long sessionId) {
-        if (sessionExecutionRegistry.isRootRunning(sessionId) || ExecutionCoordination.isResumingSession(sessionId)) {
-            return;
-        }
-        synchronized (ExecutionCoordination.monitor("session:" + sessionId)) {
-            if (hasUnfinishedRoot(sessionId)) {
-                return;
-            }
-        }
-
         PendingTask task;
         RuntimeContext context;
         synchronized (ExecutionCoordination.monitor("control:" + sessionId)) {
-            if (sessionExecutionRegistry.isRootRunning(sessionId) || hasUnfinishedRoot(sessionId)
-                    || ExecutionCoordination.isResumingSession(sessionId)) {
+            // 准入判定只有一份（RootAdmission）：忙碌解释与受理入口完全一致，
+            // 不会出现「这边认为在跑、那边认为空闲」的分叉。
+            if (!rootAdmission.check(sessionId).allowed()) {
                 return;
             }
             task = pendingTasks.claim(sessionId).orElse(null);
@@ -97,6 +95,15 @@ public class PendingTaskDispatcher {
             }
             try {
                 requireQueueSession(sessionId);
+                if (turnAlreadyAccepted(task)) {
+                    // 与这条等价的轮次其实已受理成功（回执丢失后用户重试过）。再发一次就会
+                    // 落下第二条相同的用户消息 —— 丢弃排队行，文件一并回收。
+                    pendingTasks.released(task.getId());
+                    attachments.deleteTask(sessionId, task.getId());
+                    log.info("待发送任务命中已受理轮次，丢弃: sessionId={}, taskId={}, commandId={}",
+                            sessionId, task.getId(), taskCommandId(task));
+                    return;
+                }
                 // 无附件走单参入口：多传一个空图片集只会让调用方多一处要适配的重载。
                 context = task.getAttachments().isEmpty()
                         ? requestPreparer.prepare(toCommand(task))
@@ -193,7 +200,18 @@ public class PendingTaskDispatcher {
 
     private ChatCommand toCommand(PendingTask task) {
         return new ChatCommand(task.getInput(), task.getSessionId(), task.getModelId(), task.getWorkspaceId(),
-                null, task.getAgentId(), task.isRequirePlan(), List.of(), List.of());
+                null, task.getAgentId(), task.isRequirePlan(), List.of(), List.of(),
+                taskCommandId(task));
+    }
+
+    /**
+     * 该任务派发时使用的幂等键：优先用入队时带进来的原始键，历史行回退到任务行 id。
+     *
+     * <p>回退是必要兼容：旧行没有这一列，用任务 id 仍保持「一行只受理一次」的既有行为。</p>
+     */
+    private static String taskCommandId(PendingTask task) {
+        String commandId = task.getCommandId();
+        return commandId == null || commandId.isBlank() ? String.valueOf(task.getId()) : commandId;
     }
 
     /** 附件从磁盘读成模型图片：入队时就没打算把字节留在内存里。 */
@@ -216,10 +234,8 @@ public class PendingTaskDispatcher {
         }
     }
 
-    private boolean hasUnfinishedRoot(long sessionId) {
-        List<ExecutionStatus> states = executionStates.latestStatesBySession(List.of(sessionId))
-                .getOrDefault(sessionId, List.of());
-        return states.stream().anyMatch(state -> !state.isTerminal());
+    private boolean turnAlreadyAccepted(PendingTask task) {
+        return chatTurns.findByCommandId(taskCommandId(task)).isPresent();
     }
 
     private void fail(long sessionId, long taskId, Throwable failure) {

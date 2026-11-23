@@ -15,5 +15,11 @@ export interface ChatCommand {
    * 也让「界面上的图」与「服务端记的图」是同一批。</p>
    */
   draftImageIds?: string[],
-  imageUrl?: string[]
+  imageUrl?: string[],
+  /**
+   * 本次发送的幂等键：同一内容的失败重试必须复用同一个值。
+   *
+   * <p>服务端按它回放已受理的轮次，换键就等于新开一轮，历史里会出现两条相同提问。</p>
+   */
+  commandId?: string
 }

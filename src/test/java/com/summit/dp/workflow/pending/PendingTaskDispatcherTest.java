@@ -7,6 +7,7 @@ import com.summit.dp.session.InMemorySessionDraftImageStore;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.vo.SessionVO;
+import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.application.chat.ChatCommand;
 import com.summit.dp.workflow.application.chat.ChatInputRules;
@@ -15,6 +16,7 @@ import com.summit.dp.workflow.application.chat.PreparedChatExecutor;
 import com.summit.dp.workflow.application.chat.RequestPreparer;
 import com.summit.dp.workflow.application.chat.RuntimeContext;
 import com.summit.dp.workflow.application.chat.RuntimeContextTestSupport;
+import com.summit.dp.workflow.application.lifecycle.RootAdmission;
 import com.summit.dp.workflow.application.pending.PendingTaskAdmission;
 import com.summit.dp.workflow.application.pending.PendingTaskBootSweeper;
 import com.summit.dp.workflow.application.pending.PendingTaskDispatcher;
@@ -49,6 +51,8 @@ class PendingTaskDispatcherTest {
     private final SessionExecutionRegistry registry = new SessionExecutionRegistry();
     private final ExecutionQueryService executionStates = mock(ExecutionQueryService.class);
     private final SessionRepository sessions = mock(SessionRepository.class);
+    /** 幂等判重读轮次表：本组用例默认「没受理过」。 */
+    private final ChatTurnService turns = mock(ChatTurnService.class);
     private final PendingTaskTestSupport.InMemoryRepository rows = new PendingTaskTestSupport.InMemoryRepository();
     private final InMemorySessionDraftImageStore drafts = new InMemorySessionDraftImageStore();
     private final PendingTaskTestSupport.InMemoryAttachmentStore files =
@@ -58,11 +62,13 @@ class PendingTaskDispatcherTest {
                     new PendingTaskTestSupport.RecordingEvents());
     private final PendingTaskDispatcher dispatcher = new PendingTaskDispatcher(service, files,
             new PendingTaskAdmission(chatExecutor, rows, registry),
-            requestPreparer, chatExecutor, registry, executionStates, sessions);
+            requestPreparer, chatExecutor, registry, executionStates, sessions,
+            new RootAdmission(registry, executionStates), turns);
 
     @BeforeEach
     void idleRootSession() {
         when(executionStates.latestStatesBySession(any())).thenReturn(Map.of());
+        when(turns.findByCommandId(any())).thenReturn(Optional.empty());
         when(sessions.findById(SESSION)).thenReturn(Optional.of(
                 Session.builder().id(SESSION).rootSessionId(0L).build()));
     }

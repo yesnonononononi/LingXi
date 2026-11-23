@@ -6,6 +6,7 @@ import com.summit.core.runtime.loop.ExecutionControl;
 import com.summit.core.runtime.loop.ExecutionRepository;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.execution.application.service.ExecutionLocator;
+import com.summit.dp.execution.application.service.ExecutionQueryService;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
@@ -73,14 +74,16 @@ class ChatResumeTeamAttributeTest {
         ExecutionLifecycleOrchestratorImpl lifecycle = new ExecutionLifecycleOrchestratorImpl(
                 executionRepository, executionControl, executionIdentity, gates, resumer,
                 mock(ExecutionResumeCoordinator.class));
+        PreparedChatExecutor chatExecutor = new PreparedChatExecutor(orchestrator, requestPreparer, modelContextService,
+                sessionExecutionRegistry, executionControl, new StartupFailureCloser(executionControl));
+        ExecutionQueryService executionStates = mock(ExecutionQueryService.class);
         return new ChatServiceImpl(sseEventPublisher, requestPreparer, lifecycle,
                 sessionRepository, sessionExecutionRegistry,
                 executionIdentity,
-                new PreparedChatExecutor(orchestrator, requestPreparer, modelContextService,
-                        sessionExecutionRegistry, executionControl,
-                        new StartupFailureCloser(executionControl)),
+                chatExecutor,
                 mock(InputWakeupService.class),
-                mock(com.summit.dp.execution.application.service.ExecutionQueryService.class),
+                new ChatAcceptanceScript(requestPreparer, chatExecutor, sessionExecutionRegistry),
+                new RootAdmission(sessionExecutionRegistry, executionStates), chatTurnService,
                 // 本测试只盯 resume 的属性补齐，重发链路用不到。
                 mock(ResendTargetResolver.class), mock(ConversationRollbackService.class), mock(SessionExecutionStopper.class),
                 mock(PendingTaskService.class), mock(PendingTaskDispatcher.class));

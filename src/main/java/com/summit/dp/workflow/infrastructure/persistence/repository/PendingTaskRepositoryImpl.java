@@ -54,6 +54,7 @@ public class PendingTaskRepositoryImpl extends AbstractRepository<PendingTask, P
                 .agentId(entity.getAgentId())
                 .workspaceId(entity.getWorkspaceId())
                 .requirePlan(entity.isRequirePlan())
+                .commandId(entity.getCommandId())
                 .status(entity.getStatus().name())
                 .failure(entity.getFailure())
                 .createdAt(entity.getCreatedAt())
@@ -66,7 +67,7 @@ public class PendingTaskRepositoryImpl extends AbstractRepository<PendingTask, P
         return PendingTask.restore(po.getId(), po.getSessionId(), po.getInputText(),
                 readAttachments(po.getId(), po.getAttachments()),
                 po.getModelId(), po.getAgentId(), po.getWorkspaceId(),
-                Boolean.TRUE.equals(po.getRequirePlan()),
+                Boolean.TRUE.equals(po.getRequirePlan()), po.getCommandId(),
                 PendingTaskStatus.fromName(po.getStatus()), po.getFailure(),
                 po.getCreatedAt(), po.getUpdatedAt());
     }

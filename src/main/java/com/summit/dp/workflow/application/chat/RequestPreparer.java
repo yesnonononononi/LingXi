@@ -145,7 +145,7 @@ public class RequestPreparer {
      * 后续 {@link #buildRequest} 直接复用，不再另生成。</p>
      */
     public RuntimeContext prepare(ChatCommand command) {
-        return prepare(command, null);
+        return resolve(command, null, null, null, null);
     }
 
     /**
@@ -157,7 +157,21 @@ public class RequestPreparer {
      * @param images 已加载的模型图片；null 表示按命令里的文件 / 地址解析
      */
     public RuntimeContext prepare(ChatCommand command, List<Image> images) {
-        return resolve(command, null, images, null);
+        return resolve(command, null, images, null, null);
+    }
+
+    /**
+     * 外部预占执行标识的准备入口：受理方先在 {@code control:} 闸门内生成并登记执行标识，
+     * 出闸门后再解析上下文。
+     *
+     * <p><b>为什么要外部传入</b>：登记运行资格需要 executionId，而解析上下文本身很重
+     * （会话、模型、工具、记忆、系统提示词）。在解析内部生成执行标识等于把整段解析塞进闸门，
+     * 用户点停止时只能排队等它跑完。执行标识是纯生成、无外部依赖，可以前置到闸门外。</p>
+     *
+     * @param executionId 已预占的执行标识；为空则按原逻辑自行生成
+     */
+    public RuntimeContext prepare(ChatCommand command, String executionId) {
+        return resolve(command, null, null, null, executionId);
     }
 
     /**
@@ -179,11 +193,11 @@ public class RequestPreparer {
         throwIf(target == null, "重发缺少目标轮次");
         throwIf(target.resendSnapshot() == null, "重发缺少目标轮次的上下文快照");
         throwIf(target.images() == null, "重发缺少原提问的图片快照");
-        return resolve(command, target.baseline(), target.images(), target.resendSnapshot());
+        return resolve(command, target.baseline(), target.images(), target.resendSnapshot(), null);
     }
 
     private RuntimeContext resolve(ChatCommand command, List<Message> baseline, List<Image> images,
-                                   ResendSnapshot resendSnapshot) {
+                                   ResendSnapshot resendSnapshot, String executionId) {
         throwIf(command == null || command.input() == null || command.input().isBlank(), "聊天内容不能为空");
         // 新消息受理与重发都经过这里，长度校验只此一处。
         chatInputRules.check(command.input());
@@ -244,9 +258,12 @@ public class RequestPreparer {
         // 执行身份在 prepare 内就固化（而不是等 buildRequest）：
         // 这样「用户消息落库」与「执行记录」从第一刻起共享同一个 executionId，
         // 历史接口才能按它把这一轮的消息与统计装配到一起。
-        String executionId = String.valueOf(IdUtil.getSnowflakeNextId());
+        // 受理方已预占时沿用它的标识 —— 那是运行资格登记用的同一个值，不能另生成。
+        String resolvedExecutionId = executionId == null || executionId.isBlank()
+                ? String.valueOf(IdUtil.getSnowflakeNextId())
+                : executionId;
         ExecutionContext executionContext = ExecutionContext.root(
-                preparedSessionId, executionId, workspaceId, effective.modelId(), permissionMode);
+                preparedSessionId, resolvedExecutionId, workspaceId, effective.modelId(), permissionMode);
 
         RuntimeModel runtimeModel = rootModel(effective.modelId(), settings);
         return new RuntimeContext(
@@ -456,7 +473,9 @@ public class RequestPreparer {
                 // messageId 必须原样带过去：重发要靠它定位被改写的那条提问，
                 // 漏掉它这一路回落到「重发但不知道该重发哪条」，报错却是「消息标识不能为空」。
                 command.messageId(),
-                agentId, command.requirePlan(), command.draftImageIds(), command.imageUrl());
+                agentId, command.requirePlan(), command.draftImageIds(), command.imageUrl(),
+                // 幂等键必须原样带过去：兜底改写档位后仍属于同一次发送，换掉它等于放行重复受理。
+                command.commandId());
     }
 
     /**

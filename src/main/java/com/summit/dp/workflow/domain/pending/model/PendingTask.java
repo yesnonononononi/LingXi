@@ -22,13 +22,20 @@ public class PendingTask {
     private Long agentId;
     private final Long workspaceId;
     private boolean requirePlan;
+    /**
+     * 这次发送的幂等键：由入队请求带入，派发时原样用作轮次受理键。
+     *
+     * <p>没有它就等于「排队中的消息」与「已受理的轮次」无法对上：用户在受理失败后重试，
+     * 同一内容可能既进了队列又落了轮次，最终发出两条一样的提问。</p>
+     */
+    private final String commandId;
     private PendingTaskStatus status;
     private String failure;
     private final Instant createdAt;
     private Instant updatedAt;
 
     private PendingTask(Long id, long sessionId, String input, List<PendingAttachment> attachments,
-                        Long modelId, Long agentId, Long workspaceId, boolean requirePlan,
+                        Long modelId, Long agentId, Long workspaceId, boolean requirePlan, String commandId,
                         PendingTaskStatus status, String failure, Instant createdAt, Instant updatedAt) {
         this.id = id;
         this.sessionId = sessionId;
@@ -38,6 +45,7 @@ public class PendingTask {
         this.agentId = agentId;
         this.workspaceId = workspaceId;
         this.requirePlan = requirePlan;
+        this.commandId = commandId;
         this.status = status;
         this.failure = failure;
         this.createdAt = createdAt;
@@ -47,18 +55,19 @@ public class PendingTask {
     /** 入队：本进程受理的新任务，立即可派发。 */
     public static PendingTask enqueue(long id, long sessionId, String input, List<PendingAttachment> attachments,
                                       Long modelId, Long agentId, Long workspaceId, boolean requirePlan,
-                                      Instant now) {
+                                      String commandId, Instant now) {
         requireEditableInput(input);
         return new PendingTask(id, sessionId, input, attachments, modelId, agentId, workspaceId,
-                requirePlan, PendingTaskStatus.PENDING, null, now, now);
+                requirePlan, commandId, PendingTaskStatus.PENDING, null, now, now);
     }
 
     /** 仓储装配：库里的行原样还原，不做二次校验（历史行可能来自更早的规则）。 */
     public static PendingTask restore(Long id, long sessionId, String input, List<PendingAttachment> attachments,
                                       Long modelId, Long agentId, Long workspaceId, boolean requirePlan,
-                                      PendingTaskStatus status, String failure, Instant createdAt, Instant updatedAt) {
+                                      String commandId, PendingTaskStatus status, String failure,
+                                      Instant createdAt, Instant updatedAt) {
         return new PendingTask(id, sessionId, input, attachments, modelId, agentId, workspaceId,
-                requirePlan, status, failure, createdAt, updatedAt);
+                requirePlan, commandId, status, failure, createdAt, updatedAt);
     }
 
     /** 原地修改文本；附件替换由 {@link #changeAttachments} 负责，两步各自可独立调用。 */
@@ -175,6 +184,11 @@ public class PendingTask {
 
     public boolean isRequirePlan() {
         return requirePlan;
+    }
+
+    /** 这次发送的幂等键；历史行可能为空（早于本字段落库）。 */
+    public String getCommandId() {
+        return commandId;
     }
 
     public PendingTaskStatus getStatus() {

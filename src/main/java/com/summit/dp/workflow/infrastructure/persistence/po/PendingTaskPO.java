@@ -54,6 +54,10 @@ public class PendingTaskPO {
     @TableField("require_plan")
     private Boolean requirePlan;
 
+    /** 这次发送的幂等键：派发时原样用作轮次受理键，历史行可能为空。 */
+    @TableField("command_id")
+    private String commandId;
+
     /** PENDING / PAUSED / AWAITING_CONFIRM。 */
     @TableField("status")
     private String status;

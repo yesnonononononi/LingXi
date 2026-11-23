@@ -24,7 +24,24 @@ public record ChatCommand(
         Long agentId,
         boolean requirePlan,
         List<String> draftImageIds,
-        List<String> imageUrl
+        List<String> imageUrl,
+        /**
+         * 本次发送的幂等键：前端每轮发送生成一个，<b>重试复用同一个</b>。
+         *
+         * <p>受理成功但执行没跑起来时，前端重试必须能命中同一条已落库轮次，
+         * 否则会写出第二条一模一样的用户消息。为空表示调用方不参与幂等（后端自建命令仍会补一个）。
+         */
+        String commandId
 ) {
 
+    /**
+     * 不带幂等键的构造：老调用点（测试、内部流程）沿用它，语义等价于「本次不参与判重」。
+     *
+     * <p>生产入口一律显式传 {@code commandId}，别在这里省事 —— 省了就等于放弃重试判重。</p>
+     */
+    public ChatCommand(String input, Long sessionId, Long modelId, Long workspaceId, Long messageId,
+                       Long agentId, boolean requirePlan, List<String> draftImageIds, List<String> imageUrl) {
+        this(input, sessionId, modelId, workspaceId, messageId, agentId, requirePlan,
+                draftImageIds, imageUrl, null);
+    }
 }

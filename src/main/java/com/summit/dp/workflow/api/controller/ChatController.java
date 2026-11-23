@@ -204,7 +204,8 @@ public class ChatController {
                 request.messageId(),
                 request.agentId(),
                 Objects.requireNonNullElse(request.requirePlan(), false),
-                request.draftImageIds(), imageUrls
+                request.draftImageIds(), imageUrls,
+                request.commandId()
         );
     }
 

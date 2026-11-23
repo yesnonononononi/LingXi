@@ -83,7 +83,8 @@ public class PendingTaskService implements PendingInputProbe {
         List<PendingAttachment> stored = attachments.adopt(sessionId, taskId, drafts);
         PendingTask task = PendingTask.enqueue(taskId, sessionId, command.input(), stored,
                 command.modelId(), command.agentId(), command.workspaceId(), command.requirePlan(),
-                Instant.now());
+                // 幂等键随行落库：派发时原样用作轮次受理键，避免「入过队又落了轮次」的重复消息。
+                command.commandId(), Instant.now());
         try {
             pendingTasks.save(task);
         } catch (RuntimeException failure) {

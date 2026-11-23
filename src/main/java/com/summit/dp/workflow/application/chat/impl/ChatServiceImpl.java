@@ -1,21 +1,25 @@
 package com.summit.dp.workflow.application.chat.impl;
 
+import cn.hutool.core.util.IdUtil;
 import com.summit.core.agent.Execution;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.execution.application.service.ExecutionLocator;
-import com.summit.dp.execution.application.service.ExecutionQueryService;
-import com.summit.dp.execution.domain.model.ExecutionStatus;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.turn.application.service.ChatTurnService;
+import com.summit.dp.turn.domain.model.ChatTurn;
 import com.summit.dp.workflow.application.chat.*;
 import com.summit.dp.workflow.application.chat.ConversationRollbackService.ResendAdmission;
 import com.summit.dp.workflow.application.chat.ResendTargetResolver.ResendTarget;
 import com.summit.dp.workflow.application.input.InputWakeupService;
+import com.summit.dp.workflow.application.lifecycle.AdmissionBlocker;
+import com.summit.dp.workflow.application.lifecycle.AdmissionResult;
 import com.summit.dp.workflow.application.lifecycle.ExecutionLifecycleOrchestrator;
 import com.summit.dp.workflow.application.lifecycle.ResumeAcceptResult;
 import com.summit.dp.workflow.application.lifecycle.ResumeRequest;
 import com.summit.dp.workflow.application.lifecycle.ResumeTriggerType;
+import com.summit.dp.workflow.application.lifecycle.RootAdmission;
 import com.summit.dp.workflow.application.pending.PendingAttachmentContent;
 import com.summit.dp.workflow.application.pending.PendingTaskDispatcher;
 import com.summit.dp.workflow.application.pending.PendingTaskService;
@@ -29,7 +33,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
-import java.util.List;
+import java.util.UUID;
 
 /**
  * 会话聊天编排：负责"会话 → 工作空间（运行环境）"的解析与续接。
@@ -53,7 +57,12 @@ public class ChatServiceImpl implements ChatService {
     /** 已受理上下文的执行协作：模型调用与运行资格收尾都在它那里。 */
     private final PreparedChatExecutor chatExecutor;
     private final InputWakeupService inputWakeups;
-    private final ExecutionQueryService executionQueryService;
+    /** 受理脚本：普通发送与重发共用，事务与启动失败口径只有一份。 */
+    private final ChatAcceptanceScript acceptance;
+    /** 受理准入的唯一判定点：与派发器、立即执行入口共用同一份判据。 */
+    private final RootAdmission rootAdmission;
+    /** 幂等判重读的是轮次表里的命令身份，不读前端状态。 */
+    private final ChatTurnService chatTurns;
     /** 重发目标的定位与校验；重发脚本本身只负责顺序。 */
     private final ResendTargetResolver resendTargetResolver;
     /** 重发回滚：把被改写的那条提问及其之后的整段历史从库里作废。 */
@@ -69,8 +78,8 @@ public class ChatServiceImpl implements ChatService {
         RuntimeContext context = requestPreparer.prepare(command);
         // 单飞校验前置到请求线程，且**先于用户消息落库**：冲突时执行尚未开始，
         // 用户消息也还没写进历史，不会留下「有提问、无执行、无错误」的孤行。
-        beginImmediateRoot(context);
-        return Result.success(executePrepared(context).getMessages().toString());
+        beginRoot(context.executionContext().rootSessionId(), context.executionContext().executionId());
+        return Result.success(executePrepared(context, command.commandId()).getMessages().toString());
     }
 
     /**
@@ -95,24 +104,35 @@ public class ChatServiceImpl implements ChatService {
     @Override
     public Result<ChatAcceptanceVO> acceptCommand(ChatCommand command) {
         throwIf(command == null, "聊天请求不能为空");
+
+        // 幂等回放：同一命令重试直接返回原轮次，绝不再落第二份用户消息。
+        ChatAcceptanceVO replayed = replayAccepted(command);
+        if (replayed != null) {
+            log.info("重复命令命中已受理轮次: commandId={}, turnId={}", command.commandId(), replayed.getTurnId());
+            return Result.success(replayed);
+        }
+
         RuntimeContext context;
         if (command.sessionId() == null || command.sessionId() <= 0) {
+            // 新会话没有并发竞争者，且根会话标识要解析后才知道，只能先解析再登记。
             context = requestPreparer.prepare(command);
-            beginImmediateRoot(context);
+            beginRoot(context.executionContext().rootSessionId(), context.executionContext().executionId());
         } else {
             long sessionId = command.sessionId();
+            // 闸门内只做「判定 + 占位」：执行标识是纯生成动作，而解析上下文很重
+            // （会话、模型、工具、记忆、系统提示词）。把解析留在闸门外，
+            // 用户点停止时才不用排队等一次完整的解析跑完。
+            String executionId = nextExecutionId();
             synchronized (ExecutionCoordination.monitor("control:" + sessionId)) {
-                if (pendingTasks.hasPending(sessionId) || sessionExecutionRegistry.isRootRunning(sessionId)
-                        || hasUnfinishedRoot(sessionId) || ExecutionCoordination.isResumingSession(sessionId)) {
-                    requireQueueSession(sessionId);
-                    String pendingId = pendingTasks.enqueue(sessionId, command);
-                    return Result.success(ChatAcceptanceVO.builder().sessionId(sessionId).pendingId(pendingId).build());
+                AdmissionResult admission = rootAdmission.check(sessionId);
+                if (!admission.allowed() || pendingTasks.hasPending(sessionId)) {
+                    return Result.success(enqueueCommand(sessionId, command));
                 }
-                context = requestPreparer.prepare(command);
-                sessionExecutionRegistry.beginRoot(sessionId, context.executionContext().executionId());
+                sessionExecutionRegistry.beginRoot(sessionId, executionId);
             }
+            context = prepareOccupied(sessionId, command, executionId);
         }
-        return Result.success(commitAndSubmit(context));
+        return Result.success(commitAndSubmit(context, command.commandId()));
     }
 
     @Override
@@ -179,21 +199,13 @@ public class ChatServiceImpl implements ChatService {
 
         long rootSessionId = context.executionContext().rootSessionId();
 
-        beginImmediateRoot(context);
+        beginRoot(rootSessionId, context.executionContext().executionId());
 
-        ResendAdmission admitted;
-        try {
-            // 回滚事务开始前先冻结运行配置：受理与回滚同事务，事务内不能再开写连接。
-            requestPreparer.freezeRuntimeConfigurations(context);
-            admitted = conversationRollbackService.rollbackAndAdmit(context, target);
-        } catch (RuntimeException e) {
-            // 回滚没成功就绝不能往下跑：否则新一轮会接在一段本该消失的历史之上。
-            sessionExecutionRegistry.finishRoot(rootSessionId, context.executionContext().executionId());
-            throw e;
-        }
+        ResendAdmission admitted = acceptance.admit(context,
+                ctx -> conversationRollbackService.rollbackAndAdmit(ctx, target));
 
         // 异步执行晚于整个受理事务提交，避免模型读取到尚未提交的轮次或检查点。
-        chatExecutor.submitAsync(admitted.context());
+        acceptance.launch(admitted.context());
         return Result.success(ChatAcceptanceVO.builder()
                 .sessionId(admitted.context().executionContext().sessionId()).turnId(admitted.context().turnId())
                 .historyRevision(admitted.rollback().historyRevision())
@@ -203,37 +215,19 @@ public class ChatServiceImpl implements ChatService {
 
     /**
      * 已拿到运行资格的上下文：请求线程同事务落库并取 turnId，随后异步只跑模型，返回受理回执。
+     *
+     * <p><b>启动失败不改回执</b>：受理事务一提交，轮次、用户消息与执行行就是既成事实。
+     * 此时把「执行没跑起来」报成受理失败，只会诱导前端重发同一条内容 —— 那条消息已经在历史里了。
+     * 失败由网关收成执行终态并经事件通道抵达前端，回执照常成功。</p>
      */
-    private ChatAcceptanceVO commitAndSubmit(RuntimeContext context) {
-        RuntimeContext committed = commitUserMessage(context);
-        // 只跑模型：不建 emitter、不订阅；失败收口与运行资格释放在协作类内统一处理。
-        chatExecutor.submitAsync(committed);
+    private ChatAcceptanceVO commitAndSubmit(RuntimeContext context, String commandId) {
+        RuntimeContext committed = acceptance.admit(context,
+                ctx -> chatExecutor.admit(ctx, resolveCommandId(commandId)));
+        acceptance.launch(committed);
         return ChatAcceptanceVO.builder()
                 .sessionId(context.executionContext().sessionId())
                 .turnId(committed.turnId())
                 .build();
-    }
-
-    /**
-     * 共同受理入口：在请求线程同事务提交轮次、用户消息与执行行，返回带上 turnId 与执行对象的上下文。
-     *
-     * <p>普通发送经这里；重发由 {@code rollbackAndAdmit} 将历史作废一起纳入事务。
-     * 登记动作统一由 {@code PreparedChatExecutor#admit} 完成 —— 本方法是
-     * 私有自调用，事务注解挂在这里不会生效。</p>
-     *
-     * <p><b>提交失败必须自己释放运行资格</b>：{@code chatExecutor} 的收尾只在它被调用之后生效，
-     * 提交抛异常时它根本没进 —— 不在这里补一次释放，会话会被永久锁死在「执行中」，
-     * 用户既发不出下一条也看不到任何错误。</p>
-     */
-    private RuntimeContext commitUserMessage(RuntimeContext context) {
-        try {
-            // 运行配置先独立冻结，受理事务再引用该版本，避免恢复引用未提交的配置。
-            requestPreparer.freezeRuntimeConfigurations(context);
-            return chatExecutor.admit(context);
-        } catch (RuntimeException | LinkageError commitFailure) {
-            sessionExecutionRegistry.finishRoot(context.executionContext().rootSessionId(), context.executionContext().executionId());
-            throw commitFailure;
-        }
     }
 
     /**
@@ -243,8 +237,10 @@ public class ChatServiceImpl implements ChatService {
      * （返回消息内容），而受理必须在请求线程同步提交。真正的模型调用与收尾已经搬进
      * {@link PreparedChatExecutor}，这里只保留「提交 → 委托 → 返回」三步。</p>
      */
-    private Execution executePrepared(RuntimeContext context) {
-        return chatExecutor.run(commitUserMessage(context));
+    private Execution executePrepared(RuntimeContext context, String commandId) {
+        // 同步入口不吞启动异常：它要把执行结果交回请求线程，拿不到结果就是真失败。
+        return chatExecutor.run(acceptance.admit(context,
+                ctx -> chatExecutor.admit(ctx, resolveCommandId(commandId))));
     }
 
     @Override
@@ -288,46 +284,65 @@ public class ChatServiceImpl implements ChatService {
     }
 
     /**
-     * 根执行空闲防护：<b>只看根会话自身的执行</b>是否尚未终结（{@code CREATED} / {@code RUNNING} / {@code SUSPENDED}），
-     * 非终态就拒绝开新一轮。恢复入口是审批卡片与 {@code /resume}，不是再发一条消息。
+     * 立即执行入口的准入：忙就报错，不排队。
      *
-     * <p><b>作用域是「根执行」而不是「整棵会话树」</b>：判定数据来自
-     * {@code ExecutionQueryService.latestStatesBySession(List.of(rootSessionId))}，其 SQL 是
-     * {@code session_id IN (rootSessionId)}。而执行行的 {@code session_id} 取自请求属性
-     * {@code ExecutionAttributes.SESSION_ID}——<b>子执行</b>的该属性是<b>子会话 id</b>
-     * （见 {@code SubAgentRequestFactory#childAttributes}），因此异步子执行天然不在判定范围内：
-     * 协作模式下「子代理仍在跑」不会拦住用户开新一轮。这是 P0-4 要的语义。</p>
-     *
-     * <p><b>三个状态都要拦，缺一不可</b>：{@code SUSPENDED}（等待审批 / 子代理回填）自不必说；
-     * {@code CREATED} / {@code RUNNING} 是<b>恢复执行</b>在跑 —— 恢复由结束事实协作器
-     * （{@code SubExecutionLifecycle} → {@code ExecutionResumeCoordinator}）与 {@code /resume}
-     * 直接交给 loop，不经过请求线程，
-     * {@link SessionExecutionRegistry#beginRoot} 那把单飞锁在挂起时就已释放。只查 SUSPENDED
-     * 会漏掉「挂起 → 子代理回填 → 已恢复并正在跑」这段窗口，用户于是能在同一会话里开出第二个
-     * 根执行：线上事故里两条「继续推进」各跑出一份交付总结，前端两个气泡同时收事件。</p>
+     * <p>与受理入口共用 {@link RootAdmission} 的同一份判据，差异只在「忙了怎么办」：
+     * 受理入口选择入队，这里选择报错 —— 同步入口与重发都拿不到一个可排队的结果。</p>
      */
-    private void ensureRootExecutionIdle(long rootSessionId) {
-        List<ExecutionStatus> states = rootStates(rootSessionId);
-        throwIf(states.contains(ExecutionStatus.SUSPENDED), "会话有等待恢复的执行，请先处理待审批事项或恢复执行");
-        throwIf(states.stream().anyMatch(state -> !state.isTerminal()),
-                "该会话正在执行中，请等待本轮结束或先停止");
-    }
-
-    private List<ExecutionStatus> rootStates(long sessionId) {
-        return executionQueryService.latestStatesBySession(List.of(sessionId)).getOrDefault(sessionId, List.of());
-    }
-
-    private boolean hasUnfinishedRoot(long sessionId) {
-        return rootStates(sessionId).stream().anyMatch(state -> !state.isTerminal());
-    }
-
-    private void beginImmediateRoot(RuntimeContext context) {
-        long rootSessionId = context.executionContext().rootSessionId();
+    private void beginRoot(long rootSessionId, String executionId) {
         synchronized (ExecutionCoordination.monitor("control:" + rootSessionId)) {
-            ensureRootExecutionIdle(rootSessionId);
-            throwIf(pendingTasks.hasPending(rootSessionId), "会话有待发送消息，请先处理队列");
-            sessionExecutionRegistry.beginRoot(rootSessionId, context.executionContext().executionId());
+            AdmissionResult admission = rootAdmission.check(rootSessionId);
+            throwIf(!admission.allowed(), admission.reason());
+            throwIf(pendingTasks.hasPending(rootSessionId), AdmissionBlocker.QUEUED.reason());
+            sessionExecutionRegistry.beginRoot(rootSessionId, executionId);
         }
+    }
+
+    /** 已占运行资格的解析：失败必须自己释放资格，否则会话被永久锁死在「执行中」。 */
+    private RuntimeContext prepareOccupied(long rootSessionId, ChatCommand command, String executionId) {
+        try {
+            return requestPreparer.prepare(command, executionId);
+        } catch (RuntimeException | LinkageError prepareFailure) {
+            sessionExecutionRegistry.finishRoot(rootSessionId, executionId);
+            throw prepareFailure;
+        }
+    }
+
+    /** 忙时入队：返回队列标识，执行由派发器在空闲后接力。 */
+    private ChatAcceptanceVO enqueueCommand(long sessionId, ChatCommand command) {
+        requireQueueSession(sessionId);
+        String pendingId = pendingTasks.enqueue(sessionId, command);
+        return ChatAcceptanceVO.builder().sessionId(sessionId).pendingId(pendingId).build();
+    }
+
+    /**
+     * 幂等回放：该命令已受理过就直接返回原轮次。
+     *
+     * <p>这是「受理成功后执行没跑起来、前端重试」不再落第二条用户消息的关键 ——
+     * 判据是轮次表里 {@code command_id} 的唯一索引，不是前端自己的状态。</p>
+     */
+    private ChatAcceptanceVO replayAccepted(ChatCommand command) {
+        String commandId = command.commandId();
+        if (commandId == null || commandId.isBlank()) {
+            return null;
+        }
+        ChatTurn turn = chatTurns.findByCommandId(commandId).orElse(null);
+        if (turn == null) {
+            return null;
+        }
+        return ChatAcceptanceVO.builder().sessionId(turn.getSessionId()).turnId(turn.getId()).build();
+    }
+
+    /** 受理幂等键：调用方没给就现生成一个，保证每次受理都有可判重的身份。 */
+    private static String resolveCommandId(String commandId) {
+        return commandId == null || commandId.isBlank()
+                ? UUID.randomUUID().toString()
+                : commandId;
+    }
+
+    /** 预占用的执行标识：纯生成，不依赖任何解析结果，因此可以放在闸门内。 */
+    private static String nextExecutionId() {
+        return String.valueOf(IdUtil.getSnowflakeNextId());
     }
 
     private void requireQueueSession(long sessionId) {

@@ -28,6 +28,8 @@ public record ChatRequest(
         /* 本次请求是否要计划能力：true 才把计划工具随请求下发给模型。 */
         Boolean requirePlan,
         /* 本次消息引用的草稿图片标识（可重复的 draftImageIds 表单字段）。 */
-        List<String> draftImageIds
+        List<String> draftImageIds,
+        /* 本次发送的幂等键：前端重试必须复用同一个，受理按它判重。 */
+        String commandId
 ) {
 }

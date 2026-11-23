@@ -81,6 +81,39 @@ export function useChatSending(options: ChatSendingOptions) {
    */
   let acceptDispatched = false;
 
+  /**
+   * 上一次发送尝试的幂等键。
+   *
+   * <p>为什么要有：受理成功后执行没跑起来时，界面显示的是失败，用户会重试同一条内容。
+   * 服务端按 {@code commandId} 判重，重试必须带<b>同一个</b>键才会被回放成原轮次；
+   * 换一个新键就等于新开一轮，历史里会出现两条一模一样的提问。</p>
+   *
+   * <p>为什么按「会话 + 正文」记忆：受理成功（拿到轮次或排队标识）后立刻清空，
+   * 用户之后再发同样的内容是显式的新一轮，理应是新键。只有失败重试才复用。</p>
+   */
+  let lastAttemptKey: string | null = null;
+  let lastAttemptCommandId: string | null = null;
+
+  /**
+   * 取本次发送的幂等键：同一「会话 + 正文」的重试复用上次的键。
+   *
+   * <p>只在受理失败后有意义；成功后由 {@link clearAttempt} 清掉，避免把用户的显式重复发送
+   * 也判成重试。</p>
+   */
+  const resolveCommandId = (sessionId: string, input: string): string => {
+    const key = `${sessionId}\u0000${input}`;
+    if (lastAttemptKey !== key || !lastAttemptCommandId) {
+      lastAttemptKey = key;
+      lastAttemptCommandId = crypto.randomUUID();
+    }
+    return lastAttemptCommandId;
+  };
+
+  const clearAttempt = (): void => {
+    lastAttemptKey = null;
+    lastAttemptCommandId = null;
+  };
+
   const sendFailureNotice = ref<{ sessionId: string; message: string } | null>(null);
   const dismissSendFailure = (): void => { sendFailureNotice.value = null; };
 
@@ -158,13 +191,18 @@ export function useChatSending(options: ChatSendingOptions) {
       if (controller.signal.aborted) return null;
 
       acceptDispatched = true;
-      const result = await AgentAPI.acceptCommand(command, controller.signal);
+      const result = await AgentAPI.acceptCommand(
+        {...command, commandId: resolveCommandId(sessionId, command.input)},
+        controller.signal,
+      );
       const data = result.data;
       if (!isOk(result.code) || !data?.sessionId) {
         throw new Error(result.errMsg || t('chat.view.sendFailed'));
       }
       if ('pendingId' in data && data.pendingId) {
         const queued = {sessionId: String(data.sessionId), pendingId: data.pendingId};
+        // 已受理（进了队列）：这一条的服务端事实成立，重试不再需要同一个键。
+        clearAttempt();
         if (cancelRequested.value) {
           // 排队中的那条就是用户取消的那条：直接撤销，别在「待发送」里留一条幽灵消息。
           await cancelQueuedCommand(queued.sessionId, queued.pendingId);
@@ -172,6 +210,8 @@ export function useChatSending(options: ChatSendingOptions) {
         return queued;
       }
       if (!('turnId' in data) || !data.turnId) throw new Error(t('chat.view.sendFailed'));
+      // 轮次已落库：本次发送的服务端事实成立，下次同内容发送是显式的新一轮。
+      clearAttempt();
 
       const acceptance = {
         sessionId: String(data.sessionId),

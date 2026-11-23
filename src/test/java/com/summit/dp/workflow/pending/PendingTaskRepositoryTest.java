@@ -73,7 +73,7 @@ class PendingTaskRepositoryTest {
     private long saveTask(String input, List<PendingAttachment> attachments) {
         long taskId = nextTaskId++;
         repository.save(PendingTask.enqueue(taskId, SESSION, input, attachments,
-                7L, 9L, 3L, true, Instant.now()));
+                7L, 9L, 3L, true, null, Instant.now()));
         return taskId;
     }
 
@@ -137,7 +137,7 @@ class PendingTaskRepositoryTest {
     @Test
     void updateEditableRejectsMissingRow() {
         PendingTask ghost = PendingTask.enqueue(2107000000000000999L, SESSION, "不存在的行",
-                List.of(), 7L, 9L, 3L, false, Instant.now());
+                List.of(), 7L, 9L, 3L, false, null, Instant.now());
         assertThrows(RuntimeException.class, () -> repository.updateEditable(ghost));
     }
 

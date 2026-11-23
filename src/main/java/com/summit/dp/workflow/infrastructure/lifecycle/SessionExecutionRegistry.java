@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
 
 /** 根会话统一持有执行槽；挂起释放运行占用，真正结束才移除登记。 */
 @Component
@@ -32,8 +33,8 @@ public class SessionExecutionRegistry {
         RootExecution root = roots.get(rootSessionId);
         if (root == null) return false;
         synchronized (ExecutionCoordination.monitor("control:" + rootSessionId)) {
-            return root.admittedExecutionId != null || root.controls.values().stream()
-                    .anyMatch(slot -> rootSessionId.equals(slot.sessionId()) && slot.isRunning());
+            return root.admittedExecutionId != null
+                    || rootOwnSlots(rootSessionId, root).anyMatch(ExecutionControlSlot::isRunning);
         }
     }
 
@@ -267,9 +268,24 @@ public class SessionExecutionRegistry {
         return slot;
     }
 
+    /**
+     * 根视图里属于「根会话自身」的槽位（排除子执行）。
+     *
+     * <p>过滤口径只写这一处：{@link #isRootRunning} 与 {@link #hasOpenRoot} 判的是同一批槽位的
+     * 不同档位，抄两遍过滤表达式就是给「改一处漏一处」留门。</p>
+     */
+    private Stream<ExecutionControlSlot> rootOwnSlots(Long rootSessionId, RootExecution root) {
+        return root.controls.values().stream().filter(slot -> rootSessionId.equals(slot.sessionId()));
+    }
+
+    /**
+     * {@code beginRoot} 的占坑判据：根槽位未终结即算占用（含挂起）。
+     *
+     * <p>比 {@link #isRootRunning} 严格一档：后者只算「正在运行」，用于受理准入的快速内存判定；
+     * 这里要防止的是「上一次根执行还没收尾就开出第二次」，挂起同样占坑。</p>
+     */
     private boolean hasOpenRoot(Long rootSessionId, RootExecution root) {
-        return root.controls.values().stream()
-                .anyMatch(slot -> rootSessionId.equals(slot.sessionId()) && !slot.isFinished());
+        return rootOwnSlots(rootSessionId, root).anyMatch(slot -> !slot.isFinished());
     }
 
     /**
