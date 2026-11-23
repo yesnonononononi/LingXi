@@ -585,6 +585,28 @@ ${ornamentRule}
   box-shadow: var(--lx-shadow-2); z-index: 50;
 }
 .lx-lg-panel { display: flex; flex-direction: column; gap: 16px; }
+.lx-lg-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid var(--lx-border-subtle);
+  background: var(--lx-surface-sunken);
+  align-self: flex-start;
+}
+.lx-lg-tab {
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--lx-text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.lx-lg-tab:hover { background: var(--lx-surface-hover); }
+.lx-lg-tab--active { background: var(--lx-accent-soft); color: var(--lx-accent); font-weight: 600; }
 .lx-lg-preview {
   position: relative; overflow: hidden; padding: 18px; border-radius: 18px;
   border: 1px solid var(--lx-border-default);
@@ -756,14 +778,27 @@ function buildVueSlots() {
   return { LiquidAuroraSurface, LiquidContextBadge };
 }
 
+const SETTINGS_TABS = [
+  { id: 'appearance', label: '外观' },
+  { id: 'popover', label: '浮层' },
+  { id: 'modules', label: '模块开关' },
+  { id: 'font', label: '字体' },
+];
+
 function buildSettingsPanel(configRef, updateConfig, resetConfig) {
-  const { defineComponent, h } = globalThis.LingXi.vue;
+  const { defineComponent, h, ref } = globalThis.LingXi.vue;
+  const activeTab = ref(SETTINGS_TABS[0].id);
 
   return defineComponent({
     name: 'LiquidGlassSettingsPanel',
     render() {
       const cfg = configRef.value;
       const paletteMeta = PALETTES[cfg.palette] || PALETTES.glacier;
+      const currentTab = SETTINGS_TABS.some(tab => tab.id === activeTab.value)
+        ? activeTab.value
+        : SETTINGS_TABS[0].id;
+      // 没选中的 tab 直接不渲染，页面不再是一条几百像素的长卷轴
+      const group = (tab, nodes) => (currentTab === tab ? nodes : []);
 
       return h('div', { class: 'lx-lg-panel' }, [
         h('div', { style: 'display:flex;align-items:flex-start;justify-content:space-between;gap:16px;' }, [
@@ -775,212 +810,229 @@ function buildSettingsPanel(configRef, updateConfig, resetConfig) {
           h('button', { type: 'button', class: 'lx-lg-btn', onClick: resetConfig }, '恢复默认'),
         ]),
 
-        h('div', { class: 'lx-lg-preview' }, [
-          h('div', { class: 'lx-lg-preview-card' }, [
+        h('div', { class: 'lx-lg-tabs', role: 'tablist' }, SETTINGS_TABS.map(tab =>
+          h('button', {
+            key: tab.id,
+            type: 'button',
+            role: 'tab',
+            'aria-selected': currentTab === tab.id,
+            'data-lg-tab': tab.id,
+            class: ['lx-lg-tab', currentTab === tab.id ? 'lx-lg-tab--active' : ''],
+            onClick: () => { activeTab.value = tab.id; },
+          }, tab.label),
+        )),
+
+        ...group('appearance', [
+          h('div', { class: 'lx-lg-preview' }, [
+            h('div', { class: 'lx-lg-preview-card' }, [
+              h('div', null, [
+                h('div', { style: 'font-size:13px;font-weight:600;color:var(--lx-text-primary);' },
+                  `Liquid Glass · ${paletteMeta.label}`),
+                h('div', { style: 'font-size:11px;color:var(--lx-text-secondary);margin-top:2px;' },
+                  `模糊 ${cfg.blurPx}px · 不透明度 ${cfg.opacity}% · ${cfg.specular ? '镜面高光开' : '镜面高光关'}`),
+              ]),
+              h('span', {
+                style: 'padding:3px 10px;border-radius:999px;font-size:11px;background:var(--lx-accent-soft);color:var(--lx-accent);',
+              }, '实时生效'),
+            ]),
+          ]),
+
+          h('div', { class: 'lx-lg-card' }, [
+            h('div', { style: 'font-size:12px;font-weight:600;color:var(--lx-text-secondary);' }, '光影色调'),
+            h('div', { class: 'lx-lg-swatches' }, Object.entries(PALETTES).map(([key, item]) =>
+              h('button', {
+                key,
+                type: 'button',
+                class: ['lx-lg-swatch', cfg.palette === key ? 'lx-lg-swatch--active' : ''],
+                'data-lg-palette': key,
+                onClick: () => updateConfig({ palette: key }),
+              }, [
+                h('span', { class: 'lx-lg-swatch-dot', style: `background:${item.swatch};` }),
+                h('span', null, item.label),
+              ]),
+            )),
+          ]),
+
+          h('div', { class: 'lx-lg-card' }, [
+            h('div', { class: 'lx-lg-slider-row' }, [
+              h('div', { class: 'lx-lg-slider-head' }, [
+                h('span', null, '磨砂模糊半径'),
+                h('span', { style: 'color:var(--lx-text-secondary);' }, `${cfg.blurPx} px`),
+              ]),
+              h('input', {
+                type: 'range',
+                min: 0,
+                max: 36,
+                value: cfg.blurPx,
+                onInput: (e) => updateConfig({ blurPx: Number(e.target.value) }),
+              }),
+            ]),
+            h('div', { class: 'lx-lg-slider-row' }, [
+              h('div', { class: 'lx-lg-slider-head' }, [
+                h('span', null, '玻璃表面不透明度'),
+                h('span', { style: 'color:var(--lx-text-secondary);' }, `${cfg.opacity}%`),
+              ]),
+              h('input', {
+                type: 'range',
+                min: 0,
+                max: 92,
+                value: cfg.opacity,
+                onInput: (e) => updateConfig({ opacity: Number(e.target.value) }),
+              }),
+            ]),
+          ]),
+        ]),
+        ...group('popover', [
+          h('div', { class: 'lx-lg-card' }, [
             h('div', null, [
-              h('div', { style: 'font-size:13px;font-weight:600;color:var(--lx-text-primary);' },
-                `Liquid Glass · ${paletteMeta.label}`),
-              h('div', { style: 'font-size:11px;color:var(--lx-text-secondary);margin-top:2px;' },
-                `模糊 ${cfg.blurPx}px · 不透明度 ${cfg.opacity}% · ${cfg.specular ? '镜面高光开' : '镜面高光关'}`),
+              h('div', { style: 'font-size:12px;font-weight:600;color:var(--lx-text-primary);' }, '浮层与弹出菜单独立材质'),
+              h('div', { style: 'font-size:11px;color:var(--lx-text-tertiary);margin-top:2px;' }, '单独控制快捷指令、权限档位、加号菜单与用量提示（不随全局表面全透明，防止与下层文字混叠）；底色可按明暗主题分别指定'),
             ]),
-            h('span', {
-              style: 'padding:3px 10px;border-radius:999px;font-size:11px;background:var(--lx-accent-soft);color:var(--lx-accent);',
-            }, '实时生效'),
+            h('div', { class: 'lx-lg-slider-row' }, [
+              h('div', { class: 'lx-lg-slider-head' }, [
+                h('span', null, '浮层不透明度'),
+                h('span', { style: 'color:var(--lx-text-secondary);' }, `${cfg.popoverOpacity}%`),
+              ]),
+              h('input', {
+                type: 'range',
+                min: 0,
+                max: 100,
+                'data-lg-popover-range': 'opacity',
+                value: cfg.popoverOpacity,
+                onInput: (e) => updateConfig({ popoverOpacity: Number(e.target.value) }),
+              }),
+            ]),
+            h('div', { class: 'lx-lg-slider-row' }, [
+              h('div', { class: 'lx-lg-slider-head' }, [
+                h('span', null, '浮层模糊半径'),
+                h('span', { style: 'color:var(--lx-text-secondary);' }, `${cfg.popoverBlurPx} px`),
+              ]),
+              h('input', {
+                type: 'range',
+                min: 0,
+                max: 36,
+                'data-lg-popover-range': 'blur',
+                value: cfg.popoverBlurPx,
+                onInput: (e) => updateConfig({ popoverBlurPx: Number(e.target.value) }),
+              }),
+            ]),
+            h('div', { class: 'lx-lg-tint-row' }, [
+              h('label', { class: 'lx-lg-tint-field' }, [
+                h('span', null, '深色主题浮层底色'),
+                h('input', {
+                  type: 'color',
+                  'data-lg-popover-tint': 'dark',
+                  value: cfg.popoverTintDark,
+                  onInput: (e) => updateConfig({ popoverTintDark: e.target.value }),
+                }),
+                h('span', { class: 'lx-lg-tint-value' }, cfg.popoverTintDark),
+              ]),
+              h('label', { class: 'lx-lg-tint-field' }, [
+                h('span', null, '浅色主题浮层底色'),
+                h('input', {
+                  type: 'color',
+                  'data-lg-popover-tint': 'light',
+                  value: cfg.popoverTintLight,
+                  onInput: (e) => updateConfig({ popoverTintLight: e.target.value }),
+                }),
+                h('span', { class: 'lx-lg-tint-value' }, cfg.popoverTintLight),
+              ]),
+              h('button', {
+                type: 'button',
+                class: 'lx-lg-btn',
+                'data-lg-popover-tint': 'reset',
+                onClick: () => updateConfig({
+                  popoverTintDark: DEFAULT_CONFIG.popoverTintDark,
+                  popoverTintLight: DEFAULT_CONFIG.popoverTintLight,
+                }),
+              }, '恢复默认底色'),
+            ]),
+            h('div', { class: 'lx-lg-popover-preview' }, [
+              h('span', { class: 'lx-lg-popover-preview-title' }, '浮层预览'),
+              h('span', { class: 'lx-lg-popover-preview-meta' },
+                `底色随主题 · 不透明度 ${cfg.popoverOpacity}% · 模糊 ${cfg.popoverBlurPx}px`),
+            ]),
           ]),
         ]),
-
-        h('div', { class: 'lx-lg-card' }, [
-          h('div', { style: 'font-size:12px;font-weight:600;color:var(--lx-text-secondary);' }, '光影色调'),
-          h('div', { class: 'lx-lg-swatches' }, Object.entries(PALETTES).map(([key, item]) =>
-            h('button', {
-              key,
-              type: 'button',
-              class: ['lx-lg-swatch', cfg.palette === key ? 'lx-lg-swatch--active' : ''],
-              'data-lg-palette': key,
-              onClick: () => updateConfig({ palette: key }),
-            }, [
-              h('span', { class: 'lx-lg-swatch-dot', style: `background:${item.swatch};` }),
-              h('span', null, item.label),
-            ]),
-          )),
+        ...group('modules', [
+          h('div', { class: 'lx-lg-card' }, TOGGLE_ITEMS.map(item => {
+            const enabled = Boolean(cfg[item.key]);
+            return h('div', { key: item.key, class: 'lx-lg-toggle-row' }, [
+              h('div', null, [
+                h('div', { style: 'font-size:12px;font-weight:500;color:var(--lx-text-primary);' }, item.label),
+                h('div', { style: 'font-size:11px;color:var(--lx-text-tertiary);' }, item.desc),
+              ]),
+              h('button', {
+                type: 'button',
+                role: 'switch',
+                'aria-checked': enabled,
+                'data-lg-toggle': item.key,
+                class: ['lx-lg-switch', enabled ? 'lx-lg-switch--on' : ''],
+                onClick: () => updateConfig({ [item.key]: !enabled }),
+              }, [h('span', { class: 'lx-lg-switch-knob' })]),
+            ]);
+          })),
         ]),
-
-        h('div', { class: 'lx-lg-card' }, [
-          h('div', { class: 'lx-lg-slider-row' }, [
-            h('div', { class: 'lx-lg-slider-head' }, [
-              h('span', null, '磨砂模糊半径'),
-              h('span', { style: 'color:var(--lx-text-secondary);' }, `${cfg.blurPx} px`),
+        ...group('font', [
+          h('div', { class: 'lx-lg-card' }, [
+            h('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:12px;' }, [
+              h('div', null, [
+                h('div', { style: 'font-size:12px;font-weight:600;color:var(--lx-text-primary);' }, '全局字体颜色覆盖'),
+                h('div', { style: 'font-size:11px;color:var(--lx-text-tertiary);margin-top:2px;' }, '搭配深浅动态壁纸自定义文字颜色（浅色字会自动将承载面转为深色半透明玻璃）'),
+              ]),
+              h('button', {
+                type: 'button',
+                role: 'switch',
+                'aria-checked': cfg.fontColorEnabled,
+                'data-lg-toggle': 'fontColorEnabled',
+                class: ['lx-lg-switch', cfg.fontColorEnabled ? 'lx-lg-switch--on' : ''],
+                onClick: () => updateConfig({ fontColorEnabled: !cfg.fontColorEnabled }),
+              }, [h('span', { class: 'lx-lg-switch-knob' })]),
             ]),
-            h('input', {
-              type: 'range',
-              min: 0,
-              max: 36,
-              value: cfg.blurPx,
-              onInput: (e) => updateConfig({ blurPx: Number(e.target.value) }),
-            }),
-          ]),
-          h('div', { class: 'lx-lg-slider-row' }, [
-            h('div', { class: 'lx-lg-slider-head' }, [
-              h('span', null, '玻璃表面不透明度'),
-              h('span', { style: 'color:var(--lx-text-secondary);' }, `${cfg.opacity}%`),
-            ]),
-            h('input', {
-              type: 'range',
-              min: 0,
-              max: 92,
-              value: cfg.opacity,
-              onInput: (e) => updateConfig({ opacity: Number(e.target.value) }),
-            }),
-          ]),
-        ]),
-
-        h('div', { class: 'lx-lg-card' }, [
-          h('div', null, [
-            h('div', { style: 'font-size:12px;font-weight:600;color:var(--lx-text-primary);' }, '浮层与弹出菜单独立材质'),
-            h('div', { style: 'font-size:11px;color:var(--lx-text-tertiary);margin-top:2px;' }, '单独控制快捷指令、权限档位、加号菜单与用量提示（不随全局表面全透明，防止与下层文字混叠）；底色可按明暗主题分别指定'),
-          ]),
-          h('div', { class: 'lx-lg-slider-row' }, [
-            h('div', { class: 'lx-lg-slider-head' }, [
-              h('span', null, '浮层不透明度'),
-              h('span', { style: 'color:var(--lx-text-secondary);' }, `${cfg.popoverOpacity}%`),
-            ]),
-            h('input', {
-              type: 'range',
-              min: 0,
-              max: 100,
-              'data-lg-popover-range': 'opacity',
-              value: cfg.popoverOpacity,
-              onInput: (e) => updateConfig({ popoverOpacity: Number(e.target.value) }),
-            }),
-          ]),
-          h('div', { class: 'lx-lg-slider-row' }, [
-            h('div', { class: 'lx-lg-slider-head' }, [
-              h('span', null, '浮层模糊半径'),
-              h('span', { style: 'color:var(--lx-text-secondary);' }, `${cfg.popoverBlurPx} px`),
-            ]),
-            h('input', {
-              type: 'range',
-              min: 0,
-              max: 36,
-              'data-lg-popover-range': 'blur',
-              value: cfg.popoverBlurPx,
-              onInput: (e) => updateConfig({ popoverBlurPx: Number(e.target.value) }),
-            }),
-          ]),
-          h('div', { class: 'lx-lg-tint-row' }, [
-            h('label', { class: 'lx-lg-tint-field' }, [
-              h('span', null, '深色主题浮层底色'),
-              h('input', {
-                type: 'color',
-                'data-lg-popover-tint': 'dark',
-                value: cfg.popoverTintDark,
-                onInput: (e) => updateConfig({ popoverTintDark: e.target.value }),
-              }),
-              h('span', { class: 'lx-lg-tint-value' }, cfg.popoverTintDark),
-            ]),
-            h('label', { class: 'lx-lg-tint-field' }, [
-              h('span', null, '浅色主题浮层底色'),
-              h('input', {
-                type: 'color',
-                'data-lg-popover-tint': 'light',
-                value: cfg.popoverTintLight,
-                onInput: (e) => updateConfig({ popoverTintLight: e.target.value }),
-              }),
-              h('span', { class: 'lx-lg-tint-value' }, cfg.popoverTintLight),
-            ]),
-            h('button', {
-              type: 'button',
-              class: 'lx-lg-btn',
-              'data-lg-popover-tint': 'reset',
-              onClick: () => updateConfig({
-                popoverTintDark: DEFAULT_CONFIG.popoverTintDark,
-                popoverTintLight: DEFAULT_CONFIG.popoverTintLight,
-              }),
-            }, '恢复默认底色'),
-          ]),
-          h('div', { class: 'lx-lg-popover-preview' }, [
-            h('span', { class: 'lx-lg-popover-preview-title' }, '浮层预览'),
-            h('span', { class: 'lx-lg-popover-preview-meta' },
-              `底色随主题 · 不透明度 ${cfg.popoverOpacity}% · 模糊 ${cfg.popoverBlurPx}px`),
-          ]),
-        ]),
-
-        h('div', { class: 'lx-lg-card' }, TOGGLE_ITEMS.map(item => {
-          const enabled = Boolean(cfg[item.key]);
-          return h('div', { key: item.key, class: 'lx-lg-toggle-row' }, [
-            h('div', null, [
-              h('div', { style: 'font-size:12px;font-weight:500;color:var(--lx-text-primary);' }, item.label),
-              h('div', { style: 'font-size:11px;color:var(--lx-text-tertiary);' }, item.desc),
-            ]),
-            h('button', {
-              type: 'button',
-              role: 'switch',
-              'aria-checked': enabled,
-              'data-lg-toggle': item.key,
-              class: ['lx-lg-switch', enabled ? 'lx-lg-switch--on' : ''],
-              onClick: () => updateConfig({ [item.key]: !enabled }),
-            }, [h('span', { class: 'lx-lg-switch-knob' })]),
-          ]);
-        })),
-
-        h('div', { class: 'lx-lg-card' }, [
-          h('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:12px;' }, [
-            h('div', null, [
-              h('div', { style: 'font-size:12px;font-weight:600;color:var(--lx-text-primary);' }, '全局字体颜色覆盖'),
-              h('div', { style: 'font-size:11px;color:var(--lx-text-tertiary);margin-top:2px;' }, '搭配深浅动态壁纸自定义文字颜色（浅色字会自动将承载面转为深色半透明玻璃）'),
-            ]),
-            h('button', {
-              type: 'button',
-              role: 'switch',
-              'aria-checked': cfg.fontColorEnabled,
-              'data-lg-toggle': 'fontColorEnabled',
-              class: ['lx-lg-switch', cfg.fontColorEnabled ? 'lx-lg-switch--on' : ''],
-              onClick: () => updateConfig({ fontColorEnabled: !cfg.fontColorEnabled }),
-            }, [h('span', { class: 'lx-lg-switch-knob' })]),
-          ]),
-          h('div', { class: 'lx-lg-swatches' }, FONT_COLOR_PRESETS.map(preset =>
-            h('button', {
-              key: preset.id,
-              type: 'button',
-              'data-lg-font-preset': preset.id,
-              class: [
-                'lx-lg-swatch',
-                cfg.fontColorEnabled &&
-                cfg.fontPrimaryColor.toLowerCase() === preset.primary &&
-                cfg.fontSecondaryColor.toLowerCase() === preset.secondary
-                  ? 'lx-lg-swatch--active'
-                  : '',
-              ],
-              onClick: () => updateConfig({
-                fontColorEnabled: true,
-                fontPrimaryColor: preset.primary,
-                fontSecondaryColor: preset.secondary,
-              }),
-            }, [
-              h('span', { class: 'lx-lg-swatch-dot', style: `background:${preset.primary};` }),
-              h('span', null, preset.label),
-            ]),
-          )),
-          h('div', { style: 'display:flex;flex-wrap:wrap;gap:16px;align-items:center;font-size:12px;color:var(--lx-text-secondary);' }, [
-            h('label', { style: 'display:inline-flex;align-items:center;gap:8px;' }, [
-              h('span', null, '正文与标题颜色'),
-              h('input', {
-                type: 'color',
-                'data-lg-color': 'primary',
-                value: cfg.fontPrimaryColor,
-                onInput: (e) => updateConfig({ fontColorEnabled: true, fontPrimaryColor: e.target.value }),
-              }),
-              h('span', { style: 'font-family:monospace;' }, cfg.fontPrimaryColor),
-            ]),
-            h('label', { style: 'display:inline-flex;align-items:center;gap:8px;' }, [
-              h('span', null, '说明与辅助文字颜色'),
-              h('input', {
-                type: 'color',
-                'data-lg-color': 'secondary',
-                value: cfg.fontSecondaryColor,
-                onInput: (e) => updateConfig({ fontColorEnabled: true, fontSecondaryColor: e.target.value }),
-              }),
-              h('span', { style: 'font-family:monospace;' }, cfg.fontSecondaryColor),
+            h('div', { class: 'lx-lg-swatches' }, FONT_COLOR_PRESETS.map(preset =>
+              h('button', {
+                key: preset.id,
+                type: 'button',
+                'data-lg-font-preset': preset.id,
+                class: [
+                  'lx-lg-swatch',
+                  cfg.fontColorEnabled &&
+                  cfg.fontPrimaryColor.toLowerCase() === preset.primary &&
+                  cfg.fontSecondaryColor.toLowerCase() === preset.secondary
+                    ? 'lx-lg-swatch--active'
+                    : '',
+                ],
+                onClick: () => updateConfig({
+                  fontColorEnabled: true,
+                  fontPrimaryColor: preset.primary,
+                  fontSecondaryColor: preset.secondary,
+                }),
+              }, [
+                h('span', { class: 'lx-lg-swatch-dot', style: `background:${preset.primary};` }),
+                h('span', null, preset.label),
+              ]),
+            )),
+            h('div', { style: 'display:flex;flex-wrap:wrap;gap:16px;align-items:center;font-size:12px;color:var(--lx-text-secondary);' }, [
+              h('label', { style: 'display:inline-flex;align-items:center;gap:8px;' }, [
+                h('span', null, '正文与标题颜色'),
+                h('input', {
+                  type: 'color',
+                  'data-lg-color': 'primary',
+                  value: cfg.fontPrimaryColor,
+                  onInput: (e) => updateConfig({ fontColorEnabled: true, fontPrimaryColor: e.target.value }),
+                }),
+                h('span', { style: 'font-family:monospace;' }, cfg.fontPrimaryColor),
+              ]),
+              h('label', { style: 'display:inline-flex;align-items:center;gap:8px;' }, [
+                h('span', null, '说明与辅助文字颜色'),
+                h('input', {
+                  type: 'color',
+                  'data-lg-color': 'secondary',
+                  value: cfg.fontSecondaryColor,
+                  onInput: (e) => updateConfig({ fontColorEnabled: true, fontSecondaryColor: e.target.value }),
+                }),
+                h('span', { style: 'font-family:monospace;' }, cfg.fontSecondaryColor),
+              ]),
             ]),
           ]),
         ]),

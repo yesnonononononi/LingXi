@@ -204,6 +204,9 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
   assert.match(ownCss, /\.lx-lg-ornament-bubble\s*\{[^}]*background-image:\s*url\("data:image\/svg\+xml;base64,[^"]+"\)/);
   // 浮层预览必须真的吃浮层令牌（否则预览块只是一块普通卡片，调色时看不到反馈）
   assert.match(ownCss, /\.lx-lg-popover-preview\s*\{[^}]*background:\s*var\(--lx-popover-surface\)/);
+  // 内部分页条：横向胶囊条，激活页靠强调色区分
+  assert.match(ownCss, /\.lx-lg-tabs\s*\{[^}]*display:\s*inline-flex/);
+  assert.match(ownCss, /\.lx-lg-tab--active\s*\{[^}]*background:\s*var\(--lx-accent-soft\)/);
   assert.ok(globalSlotRegistry.listEntries('conversation.input.shell').some(e => e.key === 'liquid-glass-theme/glass-shell'));
   assert.ok(globalSlotRegistry.listEntries('settings.modal.shell').some(e => e.key === 'liquid-glass-theme/settings-glass-shell'));
   assert.ok(globalSlotRegistry.listEntries('conversation.input.ornament').some(e => e.key === 'liquid-glass-theme/bubble-ornament'));
@@ -238,12 +241,31 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
   const panelComp = host.settingsTabs[0]?.component as unknown as { render?: () => VNode };
   assert.ok(panelComp?.render);
 
-  const vnodes = collectVNodes(panelComp.render());
-  const auroraSwatch = vnodes.find(n => n.props?.['data-lg-palette'] === 'aurora');
-  const blurSlider = vnodes.find(n => n.props?.type === 'range' && n.props?.max === 36);
-  const opacitySlider = vnodes.find(n => n.props?.type === 'range' && n.props?.max === 92);
-  const auroraToggle = vnodes.find(n => n.props?.['data-lg-toggle'] === 'auroraBg');
+  const renderPanel = () => collectVNodes(panelComp.render());
+  const openTab = (tab: string) => {
+    const tabButton = renderPanel().find(n => n.props?.['data-lg-tab'] === tab);
+    assert.ok(tabButton, `缺少内部 tab：${tab}`);
+    (tabButton.props?.onClick as () => void)();
+  };
+  const findControl = (tab: string, match: (node: VNode) => boolean) => {
+    openTab(tab);
+    return renderPanel().find(match);
+  };
+
+  const auroraSwatch = findControl('appearance', n => n.props?.['data-lg-palette'] === 'aurora');
+  const blurSlider = findControl('appearance', n => n.props?.type === 'range' && n.props?.max === 36);
+  const opacitySlider = findControl('appearance', n => n.props?.type === 'range' && n.props?.max === 92);
+  const auroraToggle = findControl('modules', n => n.props?.['data-lg-toggle'] === 'auroraBg');
   assert.ok(auroraSwatch && blurSlider && opacitySlider && auroraToggle);
+
+  // 内部 tab 真的分区：没选中的页不渲染控件，别又退回一条长卷轴
+  openTab('appearance');
+  const appearanceNodes = renderPanel();
+  assert.ok(appearanceNodes.some(n => n.props?.['data-lg-tab'] === 'appearance'));
+  assert.equal(appearanceNodes.some(n => n.props?.['data-lg-toggle'] !== undefined), false);
+  assert.equal(appearanceNodes.some(n => n.props?.['data-lg-popover-tint'] !== undefined), false);
+  openTab('modules');
+  assert.equal(renderPanel().some(n => n.props?.['data-lg-palette'] !== undefined), false);
 
   (auroraSwatch.props?.onClick as () => void)();
   (blurSlider.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '32' } });
@@ -267,13 +289,13 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
   assert.equal(globalThemeService.getSnapshot().overrides['surface-sidebar'], 'rgba(12, 18, 34, 0.00)');
   assert.equal(globalThemeService.getSnapshot().overrides['popover-surface'], 'rgba(12, 18, 34, 0.90)');
   // 单独调节浮层不透明度
-  const popoverOpacitySlider = collectVNodes(panelComp.render()).find(n => n.props?.['data-lg-popover-range'] === 'opacity');
+  const popoverOpacitySlider = findControl('popover', n => n.props?.['data-lg-popover-range'] === 'opacity');
   assert.ok(popoverOpacitySlider);
   (popoverOpacitySlider.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '75' } });
   assert.equal(globalThemeService.getSnapshot().overrides['popover-surface'], 'rgba(12, 18, 34, 0.75)');
   // 浮层底色可调：深/浅两套各自独立换算成 popover-surface 的 rgba
-  const darkTintInput = collectVNodes(panelComp.render()).find(n => n.props?.['data-lg-popover-tint'] === 'dark');
-  const lightTintInput = collectVNodes(panelComp.render()).find(n => n.props?.['data-lg-popover-tint'] === 'light');
+  const darkTintInput = findControl('popover', n => n.props?.['data-lg-popover-tint'] === 'dark');
+  const lightTintInput = findControl('popover', n => n.props?.['data-lg-popover-tint'] === 'light');
   assert.ok(darkTintInput && lightTintInput);
   (darkTintInput.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '#20304a' } });
   assert.equal(globalThemeService.getSnapshot().overrides['popover-surface'], 'rgba(32, 48, 74, 0.75)');
@@ -283,7 +305,7 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
   (lightTintInput.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '#eef4ff' } });
   assert.equal(globalThemeService.getSnapshot().overrides['popover-surface'], 'rgba(238, 244, 255, 0.75)');
   globalThemeService.setPreference('dark');
-  const tintResetButton = collectVNodes(panelComp.render()).find(n => n.props?.['data-lg-popover-tint'] === 'reset');
+  const tintResetButton = findControl('popover', n => n.props?.['data-lg-popover-tint'] === 'reset');
   assert.ok(tintResetButton);
   (tintResetButton.props?.onClick as () => void)();
   assert.equal(globalThemeService.getSnapshot().overrides['popover-surface'], 'rgba(12, 18, 34, 0.75)');
@@ -292,7 +314,7 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
     globalThemeService.getSnapshot().overrides['material-popover-elevation'] ?? '',
     /inset 0 1px 0 rgba\(255, 255, 255, 0\.22\)/,
   );
-  const specularToggle = collectVNodes(panelComp.render()).find(n => n.props?.['data-lg-toggle'] === 'specular');
+  const specularToggle = findControl('modules', n => n.props?.['data-lg-toggle'] === 'specular');
   assert.ok(specularToggle);
   (specularToggle.props?.onClick as () => void)();
   assert.doesNotMatch(
@@ -305,7 +327,7 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
 
   // 气泡装饰可单独关掉：关掉后 HOC 装饰槽位立即卸载，而不是留个不可见壳子
   const clickOrnamentToggle = () => {
-    const toggle = collectVNodes(panelComp.render()).find(n => n.props?.['data-lg-toggle'] === 'inputOrnament');
+    const toggle = findControl('modules', n => n.props?.['data-lg-toggle'] === 'inputOrnament');
     assert.ok(toggle);
     (toggle.props?.onClick as () => void)();
   };
@@ -322,7 +344,7 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
   assert.equal(saved.auroraBg, false);
 
   // 开启「全界面透视玻璃」后，卡片/面板/输入框承载面切换为半透明磨砂色
-  const translucentToggle = collectVNodes(panelComp.render()).find(n => n.props?.['data-lg-toggle'] === 'translucentSurfaces');
+  const translucentToggle = findControl('modules', n => n.props?.['data-lg-toggle'] === 'translucentSurfaces');
   assert.ok(translucentToggle);
   (translucentToggle.props?.onClick as () => void)();
   const translucentOverrides = globalThemeService.getSnapshot().overrides;
@@ -332,7 +354,7 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
   assert.match(translucentOverrides['material-panel-backdrop'] ?? '', /^blur\(32px\)/);
 
   // 开启「全局字体颜色覆盖」并设置浅色主文字，自动覆盖 text-primary 与深色半透明承载面
-  const primaryColorInput = collectVNodes(panelComp.render()).find(n => n.props?.['data-lg-color'] === 'primary');
+  const primaryColorInput = findControl('font', n => n.props?.['data-lg-color'] === 'primary');
   assert.ok(primaryColorInput);
   (primaryColorInput.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '#ff6699' } });
   const fontOverrides = globalThemeService.getSnapshot().overrides;
