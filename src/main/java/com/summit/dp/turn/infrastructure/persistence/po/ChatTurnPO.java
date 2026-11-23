@@ -83,6 +83,18 @@ public class ChatTurnPO {
     @TableField("reasoning_tokens")
     private Long reasoningTokens;
 
+    /** 模型调用累计墙钟（毫秒），跨 loop round 求和；null = 未知。 */
+    @TableField("model_ms")
+    private Long modelMillis;
+
+    /** 首个 loop round 的首 token 延迟（毫秒）；null = 非流式/未采集，聚合时跳过。 */
+    @TableField("ttft_ms")
+    private Long firstTokenMillis;
+
+    /** 参与计时的 loop round 数；null = 未知。 */
+    @TableField("model_round_count")
+    private Integer modelRoundCount;
+
     @TableField("started_at")
     private Instant startedAt;
 

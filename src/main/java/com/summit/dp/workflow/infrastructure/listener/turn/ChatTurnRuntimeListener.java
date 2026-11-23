@@ -75,6 +75,7 @@ public class ChatTurnRuntimeListener implements RuntimeListener {
             return;
         }
         writeUsage(event.executionId(), event.getTokenInfo(), resolveRootSessionId(event));
+        writeTiming(event.executionId(), event.getTiming(), resolveRootSessionId(event));
     }
 
     /**
@@ -90,6 +91,7 @@ public class ChatTurnRuntimeListener implements RuntimeListener {
         }
         recordFailureReason(event);
         writeUsage(event.executionId(), event.getTokenInfo(), resolveRootSessionId(event));
+        writeTiming(event.executionId(), event.getTiming(), resolveRootSessionId(event));
     }
 
     /** 挂起取消由执行仓储补发同形事件，用量仍走统一覆盖入口。 */
@@ -99,6 +101,7 @@ public class ChatTurnRuntimeListener implements RuntimeListener {
             return;
         }
         writeUsage(event.executionId(), event.getTokenInfo(), resolveRootSessionId(event));
+        writeTiming(event.executionId(), event.getTiming(), resolveRootSessionId(event));
     }
 
     /** 失败原因只写轮次、不改状态；原因写入失败不阻断后续用量刷新。 */
@@ -123,6 +126,15 @@ public class ChatTurnRuntimeListener implements RuntimeListener {
                 toLong(usage.inputTokenCount()), toLong(usage.outputTokenCount()),
                 toLong(usage.totalTokenCount()), toLong(usage.cacheTokens()),
                 toLong(usage.reasoningTokens()), rootSessionId);
+    }
+
+    /** 模型时序同样跟着终态事件走；没有 timing（旧事件 / 无模型调用的执行）即跳过。 */
+    private void writeTiming(String executionId, ExecutionTiming timing, Long rootSessionId) {
+        if (executionId == null || timing == null) {
+            return;
+        }
+        chatTurnService.refreshTiming(executionId, timing.modelMillis(), timing.firstTokenMillis(),
+                timing.roundCount(), rootSessionId);
     }
 
     /**

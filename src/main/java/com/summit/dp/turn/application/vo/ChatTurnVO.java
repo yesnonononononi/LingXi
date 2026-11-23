@@ -66,6 +66,17 @@ public class ChatTurnVO {
     @JsonSerialize(using = PlainLongSerializer.class)
     private Long reasoningTokens;
 
+    /** 模型调用累计墙钟（毫秒），跨 loop round 求和；null = 未知。 */
+    @JsonSerialize(using = PlainLongSerializer.class)
+    private Long modelMillis;
+
+    /** 首个 loop round 的首 token 延迟（毫秒）；null = 非流式/未采集，平均时跳过。 */
+    @JsonSerialize(using = PlainLongSerializer.class)
+    private Long firstTokenMillis;
+
+    /** 参与计时的 loop round 数；null = 未知。 */
+    private Integer modelRoundCount;
+
     /** 首次开始执行时间（框架 onStart 时刻）；未真正开始为 null。 */
     private Instant startedAt;
 

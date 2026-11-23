@@ -59,6 +59,12 @@ public class ChatTurn {
     private Long cacheTokens;
     /** 推理属于输出明细，不额外计入总量；null 表示未知。 */
     private Long reasoningTokens;
+    /** 模型调用累计墙钟（毫秒），跨 loop round 求和；null = 未知。 */
+    private Long modelMillis;
+    /** 首个 loop round 的首 token 延迟（毫秒）；null = 非流式/未采集，聚合时跳过。 */
+    private Long firstTokenMillis;
+    /** 参与计时的 loop round 数；null = 未知。 */
+    private Integer modelRoundCount;
     /** 首次开始执行时间（取框架 onStart 时刻）；未真正开始为 {@code null}。 */
     private Instant startedAt;
     /** 进入终态的时间；未结束为 {@code null}。 */
@@ -242,6 +248,27 @@ public class ChatTurn {
         }
         if (reasoningTokens != null) {
             this.reasoningTokens = reasoningTokens;
+        }
+    }
+
+    /**
+     * 覆盖写入已采集的模型时序（模型用时 / 首 token / 轮数）。
+     *
+     * <p><b>覆盖而非累加</b>：终态事件带的是该执行的最终累计值，resume 后会再发一次，
+     * 重复触发是常态，累加会把同一执行算两遍。</p>
+     *
+     * <p>{@code null} 不覆盖已知值：非流式的 {@code firstTokenMillis} 恒为 null，
+     * 绝不能拿「没有首 token」去抹掉别的已知数字；数值未知与 0 严格区分。</p>
+     */
+    public void refreshTiming(Long modelMillis, Long firstTokenMillis, Integer modelRoundCount) {
+        if (modelMillis != null) {
+            this.modelMillis = modelMillis;
+        }
+        if (firstTokenMillis != null) {
+            this.firstTokenMillis = firstTokenMillis;
+        }
+        if (modelRoundCount != null) {
+            this.modelRoundCount = modelRoundCount;
         }
     }
 

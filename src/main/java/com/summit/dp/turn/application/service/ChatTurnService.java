@@ -92,6 +92,16 @@ public interface ChatTurnService {
                       Long cacheTokens, Long reasoningTokens, Long rootSessionId);
 
     /**
+     * 只刷新模型时序（模型用时 / 首 token / 轮数），不动状态。
+     *
+     * <p>与 {@link #refreshUsage} 同一入口时机、同一覆盖语义：终态事件带该执行最终累计值，
+     * resume 后重发是常态，覆盖不得累加。{@code roundCount <= 0}（没有任何 loop round 参与计时）
+     * 时直接跳过，保持 null —— 「没跑过模型」不是 0 毫秒。</p>
+     */
+    void refreshTiming(String executionId, Long modelMillis, Long firstTokenMillis,
+                       Integer roundCount, Long rootSessionId);
+
+    /**
      * 记下**面向用户的失败原因**（不改状态）。
      *
      * <p>失败是轮次的属性：状态由框架生命周期信号驱动置为 FAILED，原因由本方法写入
