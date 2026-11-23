@@ -190,22 +190,26 @@ export function activate(ctx) {
   const scanWorkshopViaHostFs = async (hostFs, grantId) => {
     const scanned = [];
     if (typeof hostFs.readSubdirTextBatch === 'function') {
-      const batchRes = await hostFs.readSubdirTextBatch({
-        pluginId: PLUGIN_ID,
-        grantId,
-        targetFile: 'project.json',
-      });
-      if (batchRes.ok && Array.isArray(batchRes.items)) {
-        for (const row of batchRes.items) {
-          try {
-            const parsed = parseWorkshopEntry(row.dirName, row.content, grantId);
-            if (parsed) scanned.push(parsed);
-          } catch {
-            // 跳过损坏的 project.json
+      try {
+        const batchRes = await hostFs.readSubdirTextBatch({
+          pluginId: PLUGIN_ID,
+          grantId,
+          targetFile: 'project.json',
+        });
+        if (batchRes.ok && Array.isArray(batchRes.items)) {
+          for (const row of batchRes.items) {
+            try {
+              const parsed = parseWorkshopEntry(row.dirName, row.content, grantId);
+              if (parsed) scanned.push(parsed);
+            } catch {
+              // 跳过损坏的 project.json
+            }
           }
+          scanned.sort((a, b) => Number(b.playable) - Number(a.playable) || a.title.localeCompare(b.title));
+          return scanned;
         }
-        scanned.sort((a, b) => Number(b.playable) - Number(a.playable) || a.title.localeCompare(b.title));
-        return scanned;
+      } catch {
+        // 主进程未重启时新 IPC 尚未注册，自动回退到 readDir + readText
       }
     }
 

@@ -121,6 +121,24 @@ const PALETTES = {
   },
 };
 
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+function isLightHex(hex) {
+  if (!HEX_COLOR_RE.test(hex)) return false;
+  const r = Number.parseInt(hex.slice(1, 3), 16);
+  const g = Number.parseInt(hex.slice(3, 5), 16);
+  const b = Number.parseInt(hex.slice(5, 7), 16);
+  return (0.299 * r + 0.587 * g + 0.114 * b) >= 150;
+}
+
+const FONT_COLOR_PRESETS = [
+  { id: 'snow', label: '雪白高对比', primary: '#ffffff', secondary: '#e2e8f0' },
+  { id: 'glacier', label: '冰川青', primary: '#e0f2fe', secondary: '#7dd3fc' },
+  { id: 'amber', label: '暖琥珀', primary: '#fef3c7', secondary: '#fcd34d' },
+  { id: 'sakura', label: '樱花粉', primary: '#fce7f3', secondary: '#f9a8d4' },
+  { id: 'ink', label: '墨黑高对比', primary: '#0f172a', secondary: '#334155' },
+];
+
 const DEFAULT_CONFIG = Object.freeze({
   palette: 'glacier',
   blurPx: 20,
@@ -132,11 +150,16 @@ const DEFAULT_CONFIG = Object.freeze({
   inputOrnament: true,
   glassBubbles: true,
   glassModal: true,
+  translucentSurfaces: false,
+  fontColorEnabled: false,
+  fontPrimaryColor: '#ffffff',
+  fontSecondaryColor: '#cbd5e1',
 });
 
 const TOGGLE_ITEMS = [
+  { key: 'translucentSurfaces', label: '全界面透视玻璃（壁纸推荐）', desc: '将所有卡片、面板、列表与输入框内部转为半透明磨砂，透出底层壁纸' },
   { key: 'specular', label: '镜面高光折射', desc: '为玻璃边缘叠加顶部高光线与内折射光泽' },
-  { key: 'auroraBg', label: '动态极光背景', desc: '替换主页背景表面为缓慢流动的多色极光光球' },
+  { key: 'auroraBg', label: '动态极光背景', desc: '替换主页背景表面为缓慢流动的多色极光光球（纯享壁纸时可关）' },
   { key: 'glassSidebar', label: '侧栏毛玻璃', desc: '让左侧导航栏呈现半透明冰透折射效果' },
   { key: 'glassInput', label: '输入舱毛玻璃与胶囊徽标', desc: '美化输入舱并替换上下文用量徽标' },
   { key: 'inputOrnament', label: '输入舱气泡装饰', desc: '在输入框右上角挂一枚液态玻璃气泡头像框，取代原来的聚焦光环，聚焦时点亮' },
@@ -169,6 +192,18 @@ function normalizeConfig(raw) {
     inputOrnament: typeof src.inputOrnament === 'boolean' ? src.inputOrnament : DEFAULT_CONFIG.inputOrnament,
     glassBubbles: typeof src.glassBubbles === 'boolean' ? src.glassBubbles : DEFAULT_CONFIG.glassBubbles,
     glassModal: typeof src.glassModal === 'boolean' ? src.glassModal : DEFAULT_CONFIG.glassModal,
+    translucentSurfaces: typeof src.translucentSurfaces === 'boolean'
+      ? src.translucentSurfaces
+      : DEFAULT_CONFIG.translucentSurfaces,
+    fontColorEnabled: typeof src.fontColorEnabled === 'boolean'
+      ? src.fontColorEnabled
+      : DEFAULT_CONFIG.fontColorEnabled,
+    fontPrimaryColor: HEX_COLOR_RE.test(src.fontPrimaryColor)
+      ? src.fontPrimaryColor
+      : DEFAULT_CONFIG.fontPrimaryColor,
+    fontSecondaryColor: HEX_COLOR_RE.test(src.fontSecondaryColor)
+      ? src.fontSecondaryColor
+      : DEFAULT_CONFIG.fontSecondaryColor,
   };
 }
 
@@ -263,10 +298,99 @@ function buildTokenOverrides(config) {
   }
 
   if (config.glassBubbles) {
+    overrides['material-panel-backdrop'] = {
+      dark: `blur(${blur}) saturate(155%)`,
+      light: `blur(${blur}) saturate(155%)`,
+    };
     overrides['material-panel-elevation'] = {
       dark: '0 10px 26px -12px rgba(15, 23, 42, 0.26)',
       light: '0 10px 26px -12px rgba(15, 23, 42, 0.26)',
     };
+  }
+
+  // 全界面透视玻璃：将所有卡片/面板/表单承载面改为半透明磨砂，使底层壁纸全面透出
+  if (config.translucentSurfaces) {
+    const panelAlpha = resolveAlpha(config.opacity, -0.18, 0.20, 0.84);
+    const cardAlpha = resolveAlpha(config.opacity, -0.26, 0.16, 0.78);
+    const sunkenAlphaGlass = resolveAlpha(config.opacity, -0.34, 0.12, 0.68);
+    overrides['canvas-subtle'] = {
+      dark: `rgba(12, 18, 34, ${sunkenAlphaGlass})`,
+      light: `rgba(244, 248, 255, ${sunkenAlphaGlass})`,
+    };
+    overrides['surface'] = {
+      dark: `rgba(16, 24, 44, ${cardAlpha})`,
+      light: `rgba(255, 255, 255, ${cardAlpha})`,
+    };
+    overrides['surface-elevated'] = {
+      dark: `rgba(22, 32, 56, ${panelAlpha})`,
+      light: `rgba(255, 255, 255, ${panelAlpha})`,
+    };
+    overrides['surface-sunken'] = {
+      dark: `rgba(10, 16, 30, ${sunkenAlphaGlass})`,
+      light: `rgba(241, 245, 252, ${sunkenAlphaGlass})`,
+    };
+    overrides['panel-surface'] = {
+      dark: `rgba(15, 23, 42, ${panelAlpha})`,
+      light: `rgba(255, 255, 255, ${panelAlpha})`,
+    };
+    overrides['panel-surface-strong'] = {
+      dark: `rgba(10, 15, 28, ${resolveAlpha(config.opacity, -0.06, 0.28, 0.90)})`,
+      light: `rgba(248, 250, 255, ${resolveAlpha(config.opacity, -0.06, 0.28, 0.90)})`,
+    };
+    overrides['field-bg'] = {
+      dark: `rgba(15, 23, 42, ${cardAlpha})`,
+      light: `rgba(255, 255, 255, ${cardAlpha})`,
+    };
+    overrides['surface-hover'] = {
+      dark: 'rgba(255, 255, 255, 0.08)',
+      light: 'rgba(15, 23, 42, 0.06)',
+    };
+    overrides['surface-active'] = {
+      dark: 'rgba(255, 255, 255, 0.14)',
+      light: 'rgba(15, 23, 42, 0.10)',
+    };
+    overrides['surface-selected'] = overrides['surface-active'];
+  }
+
+  // 壁纸文字配色覆盖：适配深/浅壁纸下的高对比可读性
+  if (config.fontColorEnabled) {
+    const primary = config.fontPrimaryColor;
+    const secondary = config.fontSecondaryColor;
+    const soft = `color-mix(in srgb, ${primary} 88%, ${secondary})`;
+    const tertiary = `color-mix(in srgb, ${secondary} 86%, transparent)`;
+    const muted = `color-mix(in srgb, ${secondary} 72%, transparent)`;
+    const faint = `color-mix(in srgb, ${secondary} 56%, transparent)`;
+    overrides['text-primary'] = { dark: primary, light: primary };
+    overrides['text-primary-soft'] = { dark: soft, light: soft };
+    overrides['text-secondary'] = { dark: secondary, light: secondary };
+    overrides['text-tertiary'] = { dark: tertiary, light: tertiary };
+    overrides['text-muted'] = { dark: muted, light: muted };
+    overrides['text-faint'] = { dark: faint, light: faint };
+    overrides['field-placeholder'] = { dark: muted, light: muted };
+
+    if (isLightHex(primary)) {
+      const surfaceGlass = { dark: 'rgba(15, 23, 42, 0.56)', light: 'rgba(15, 23, 42, 0.56)' };
+      const elevatedGlass = { dark: 'rgba(15, 23, 42, 0.72)', light: 'rgba(15, 23, 42, 0.72)' };
+      const sunkenGlass = { dark: 'rgba(15, 23, 42, 0.42)', light: 'rgba(15, 23, 42, 0.42)' };
+      const hoverGlass = { dark: 'rgba(255, 255, 255, 0.08)', light: 'rgba(255, 255, 255, 0.08)' };
+      const activeGlass = { dark: 'rgba(255, 255, 255, 0.14)', light: 'rgba(255, 255, 255, 0.14)' };
+      overrides['canvas-subtle'] = sunkenGlass;
+      overrides['surface'] = surfaceGlass;
+      overrides['surface-elevated'] = elevatedGlass;
+      overrides['surface-sunken'] = sunkenGlass;
+      overrides['surface-hover'] = hoverGlass;
+      overrides['surface-active'] = activeGlass;
+      overrides['surface-selected'] = activeGlass;
+      overrides['panel-surface'] = elevatedGlass;
+      overrides['panel-surface-strong'] = { dark: 'rgba(10, 15, 28, 0.84)', light: 'rgba(10, 15, 28, 0.84)' };
+      overrides['panel-hover'] = hoverGlass;
+      overrides['field-bg'] = sunkenGlass;
+      overrides['border-faint'] = { dark: 'rgba(255, 255, 255, 0.10)', light: 'rgba(255, 255, 255, 0.10)' };
+      overrides['border-subtle'] = { dark: 'rgba(255, 255, 255, 0.16)', light: 'rgba(255, 255, 255, 0.16)' };
+      overrides['border-default'] = { dark: 'rgba(255, 255, 255, 0.24)', light: 'rgba(255, 255, 255, 0.24)' };
+      overrides['border-strong'] = { dark: 'rgba(255, 255, 255, 0.34)', light: 'rgba(255, 255, 255, 0.34)' };
+      overrides['panel-border'] = { dark: 'rgba(255, 255, 255, 0.18)', light: 'rgba(255, 255, 255, 0.18)' };
+    }
   }
 
   if (config.glassModal) {
@@ -652,6 +776,68 @@ function buildSettingsPanel(configRef, updateConfig, resetConfig) {
             }, [h('span', { class: 'lx-lg-switch-knob' })]),
           ]);
         })),
+
+        h('div', { class: 'lx-lg-card' }, [
+          h('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:12px;' }, [
+            h('div', null, [
+              h('div', { style: 'font-size:12px;font-weight:600;color:var(--lx-text-primary);' }, '全局字体颜色覆盖'),
+              h('div', { style: 'font-size:11px;color:var(--lx-text-tertiary);margin-top:2px;' }, '搭配深浅动态壁纸自定义文字颜色（浅色字会自动将承载面转为深色半透明玻璃）'),
+            ]),
+            h('button', {
+              type: 'button',
+              role: 'switch',
+              'aria-checked': cfg.fontColorEnabled,
+              'data-lg-toggle': 'fontColorEnabled',
+              class: ['lx-lg-switch', cfg.fontColorEnabled ? 'lx-lg-switch--on' : ''],
+              onClick: () => updateConfig({ fontColorEnabled: !cfg.fontColorEnabled }),
+            }, [h('span', { class: 'lx-lg-switch-knob' })]),
+          ]),
+          h('div', { class: 'lx-lg-swatches' }, FONT_COLOR_PRESETS.map(preset =>
+            h('button', {
+              key: preset.id,
+              type: 'button',
+              'data-lg-font-preset': preset.id,
+              class: [
+                'lx-lg-swatch',
+                cfg.fontColorEnabled &&
+                cfg.fontPrimaryColor.toLowerCase() === preset.primary &&
+                cfg.fontSecondaryColor.toLowerCase() === preset.secondary
+                  ? 'lx-lg-swatch--active'
+                  : '',
+              ],
+              onClick: () => updateConfig({
+                fontColorEnabled: true,
+                fontPrimaryColor: preset.primary,
+                fontSecondaryColor: preset.secondary,
+              }),
+            }, [
+              h('span', { class: 'lx-lg-swatch-dot', style: `background:${preset.primary};` }),
+              h('span', null, preset.label),
+            ]),
+          )),
+          h('div', { style: 'display:flex;flex-wrap:wrap;gap:16px;align-items:center;font-size:12px;color:var(--lx-text-secondary);' }, [
+            h('label', { style: 'display:inline-flex;align-items:center;gap:8px;' }, [
+              h('span', null, '主文字颜色'),
+              h('input', {
+                type: 'color',
+                'data-lg-color': 'primary',
+                value: cfg.fontPrimaryColor,
+                onInput: (e) => updateConfig({ fontColorEnabled: true, fontPrimaryColor: e.target.value }),
+              }),
+              h('span', { style: 'font-family:monospace;' }, cfg.fontPrimaryColor),
+            ]),
+            h('label', { style: 'display:inline-flex;align-items:center;gap:8px;' }, [
+              h('span', null, '次级文字'),
+              h('input', {
+                type: 'color',
+                'data-lg-color': 'secondary',
+                value: cfg.fontSecondaryColor,
+                onInput: (e) => updateConfig({ fontColorEnabled: true, fontSecondaryColor: e.target.value }),
+              }),
+              h('span', { style: 'font-family:monospace;' }, cfg.fontSecondaryColor),
+            ]),
+          ]),
+        ]),
       ]);
     },
   });

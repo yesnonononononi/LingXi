@@ -275,6 +275,24 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
   assert.equal(saved.blurPx, 32);
   assert.equal(saved.auroraBg, false);
 
+  // 开启「全界面透视玻璃」后，卡片/面板/输入框承载面切换为半透明磨砂色
+  const translucentToggle = collectVNodes(panelComp.render()).find(n => n.props?.['data-lg-toggle'] === 'translucentSurfaces');
+  assert.ok(translucentToggle);
+  (translucentToggle.props?.onClick as () => void)();
+  const translucentOverrides = globalThemeService.getSnapshot().overrides;
+  assert.match(translucentOverrides['surface'] ?? '', /^rgba\(/);
+  assert.match(translucentOverrides['surface-elevated'] ?? '', /^rgba\(/);
+  assert.match(translucentOverrides['panel-surface'] ?? '', /^rgba\(/);
+  assert.match(translucentOverrides['material-panel-backdrop'] ?? '', /^blur\(32px\)/);
+
+  // 开启「全局字体颜色覆盖」并设置浅色主文字，自动覆盖 text-primary 与深色半透明承载面
+  const primaryColorInput = collectVNodes(panelComp.render()).find(n => n.props?.['data-lg-color'] === 'primary');
+  assert.ok(primaryColorInput);
+  (primaryColorInput.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '#ff6699' } });
+  const fontOverrides = globalThemeService.getSnapshot().overrides;
+  assert.equal(fontOverrides['text-primary'], '#ff6699');
+  assert.match(fontOverrides['surface'] ?? '', /^rgba\(15, 23, 42/);
+
   // 停用后全部样式、槽位与设置页 Tab 彻底回收
   await togglePlugin('liquid-glass-theme');
   assert.equal(host.plugins.value[0]?.active, false);
