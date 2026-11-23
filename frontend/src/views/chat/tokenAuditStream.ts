@@ -1,6 +1,7 @@
 import {ref} from 'vue';
 import type {
   SessionTokenAuditSnapshot,
+  SessionTimingStats,
   TokenAuditAmount,
   TokenAuditCategory,
   TokenAuditCategoryType,
@@ -191,6 +192,28 @@ const normalizeRequestOverhead = (raw: unknown): TokenAuditRequestOverhead | nul
 };
 
 /**
+ * 归出会话级时序汇总。
+ *
+ * <p>小节不存在 → `null`（还没有已计时的轮次，整块不渲染）；小节存在但某项未知 → 对象保留、
+ * 对应值为 `null`（该行不渲染）。与其它小节同一取向：不补零。
+ *
+ * @param raw 原始值
+ * @returns 已归一对象，或 null
+ */
+const normalizeTiming = (raw: unknown): SessionTimingStats | null => {
+  if (!isRecord(raw)) return null;
+  return {
+    timedTurnCount: toTokenAuditNumber(readField(raw, 'timedTurnCount')),
+    modelMillis: toTokenAuditNumber(readField(raw, 'modelMillis')),
+    avgFirstTokenMillis: toTokenAuditNumber(readField(raw, 'avgFirstTokenMillis')),
+    tokensPerSecond: toTokenAuditNumber(readField(raw, 'tokensPerSecond')),
+    cacheHitRatio: toTokenAuditNumber(readField(raw, 'cacheHitRatio')),
+    outputTokens: toTokenAuditNumber(readField(raw, 'outputTokens')),
+    toolCallCount: toTokenAuditNumber(readField(raw, 'toolCallCount')),
+  };
+};
+
+/**
  * 归出归因明细（记忆正文 + 动态上下文按段拆分）。
  *
  * <p>小节不存在 → `null`（后端没给）；小节存在但某项未知 → 对象保留、值 `null`。
@@ -302,6 +325,7 @@ export function normalizeTokenAuditSnapshot(
     tools: normalizeToolBreakdown(readField(raw, 'tools')),
     requestOverhead: normalizeRequestOverhead(readField(raw, 'requestOverhead')),
     contextAttribution: normalizeContextAttribution(readField(raw, 'contextAttribution')),
+    timing: normalizeTiming(readField(raw, 'timing')),
   };
 }
 

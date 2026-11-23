@@ -566,6 +566,14 @@ export interface ChatTurn {
   cacheTokens?: number | null;
   /** 输出中的推理 token；null = 未采集到 */
   reasoningTokens?: number | null;
+  /** 模型调用累计墙钟（毫秒，跨 loop round），**不含排队与审批等待**；null = 未采集到 */
+  modelMillis?: number | null;
+  /** 首个 loop round 的首 token 延迟（毫秒）；null = 非流式或未采集，展示时隐藏 */
+  firstTokenMillis?: number | null;
+  /** 纯生成时长累计（毫秒，每轮 output − 该轮 TTFT）；null = 未采集到 */
+  generationMillis?: number | null;
+  /** 参与计时的 loop round 数；null = 未采集到 */
+  modelRoundCount?: number | null;
   /** 开始时间；可能为 null */
   startedAt?: string | null;
   /** 完成时间；null = 尚未结束 */

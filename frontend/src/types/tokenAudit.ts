@@ -145,6 +145,24 @@ export interface TokenAuditContextSectionVO {
 }
 
 
+/** 会话级时序与用量汇总（**原始载荷**）：数值可能是字符串，归一化时收敛。 */
+export interface SessionTimingStatsVO {
+  /** 参与计时的轮次数。 */
+  timedTurnCount?: TokenAuditNumeric;
+  /** 模型用时累计（毫秒）。 */
+  modelMillis?: TokenAuditNumeric;
+  /** 平均首 token 延迟（毫秒）；缺失表示没有流式样本，**不是 0**。 */
+  avgFirstTokenMillis?: TokenAuditNumeric;
+  /** 加权输出速度（tokens/秒），后端已用 Σ输出/Σ生成时长 算好。 */
+  tokensPerSecond?: TokenAuditNumeric;
+  /** 缓存命中率（0..1）。 */
+  cacheHitRatio?: TokenAuditNumeric;
+  /** 输出 token 累计。 */
+  outputTokens?: TokenAuditNumeric;
+  /** 工具调用条数。 */
+  toolCallCount?: TokenAuditNumeric;
+}
+
 /** 会话用量审计聚合视图对象。**原始载荷**：数值字段可能是字符串。 */
 export interface SessionTokenAuditVO {
   /** 会话 ID（雪花 ID，按字符串透传，禁止 Number() 强转）。 */
@@ -177,6 +195,8 @@ export interface SessionTokenAuditVO {
   requestOverhead?: TokenAuditRequestOverheadVO | null;
   /** 归因明细（记忆正文等）；缺失表示后端没给。 */
   contextAttribution?: TokenAuditContextAttributionVO | null;
+  /** 会话级时序汇总；缺失 = 本会话还没有任何已计时的轮次。 */
+  timing?: SessionTimingStatsVO | null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -295,6 +315,29 @@ export interface TokenAuditContextSection {
  */
 export type TokenAuditContextSectionKind = 'MCP' | 'SKILL' | 'MEMORY' | 'TASK';
 
+/**
+ * 会话级时序汇总（**已归一**）。
+ *
+ * <p>比率与平均由后端算好，前端只格式化显示；`null` = 没有可用样本（例如全程非流式就没有
+ * 首字延迟），与 0 语义相反，对应行整行不渲染。</p>
+ */
+export interface SessionTimingStats {
+  /** 参与计时的轮次数。 */
+  timedTurnCount: number | null;
+  /** 模型用时累计（毫秒）。 */
+  modelMillis: number | null;
+  /** 平均首 token 延迟（毫秒）。 */
+  avgFirstTokenMillis: number | null;
+  /** 加权输出速度（tokens/秒）。 */
+  tokensPerSecond: number | null;
+  /** 缓存命中率（0..1）。 */
+  cacheHitRatio: number | null;
+  /** 输出 token 累计。 */
+  outputTokens: number | null;
+  /** 工具调用条数。 */
+  toolCallCount: number | null;
+}
+
 export interface SessionTokenAuditSnapshot {
   /** 会话 ID（字符串，雪花精度安全）。 */
   sessionId: string;
@@ -326,4 +369,6 @@ export interface SessionTokenAuditSnapshot {
   requestOverhead: TokenAuditRequestOverhead | null;
   /** 归因明细（记忆正文等）；null = 后端没给该小节。 */
   contextAttribution: TokenAuditContextAttribution | null;
+  /** 会话级时序汇总；null = 还没有已计时的轮次（整块不渲染）。 */
+  timing: SessionTimingStats | null;
 }

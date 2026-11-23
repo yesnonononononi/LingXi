@@ -60,6 +60,7 @@ import {
   countToolGroupKinds,
   resolveOrdinaryToolRows,
 } from '../../views/chat/tokenAuditPresentation';
+import {resolveTimingRows} from '../../views/chat/sessionTimingPresentation';
 import {
   clearTokenAuditStreamEntry,
   getTokenAuditStreamEntry,
@@ -152,6 +153,18 @@ const ordinaryToolRows = computed(() => resolveOrdinaryToolRows(displayed.value?
 const toolKindCount = computed<number>(() => countToolGroupKinds(displayed.value?.tools));
 /** 动态上下文的按段构成（MCP 摘要 / 技能列表 / 记忆正文 / 任务清单）：只做说明，不进消息构成合计。 */
 const dynamicContextAttributionRows = computed(() => resolveDynamicContextAttributionRows(displayed.value));
+/**
+ * 会话级时序汇总行（模型用时 / 平均首字 / 输出速度 / 输出 token / 工具调用 / 缓存命中）。
+ *
+ * <p>与 token 构成分开：那是「上下文里有什么」，这是「这一路跑得多快」。没有已计时轮次时
+ * 数组为空，整块不渲染，而不是显示一排 0。</p>
+ */
+const timingRows = computed(() => resolveTimingRows(displayed.value?.timing));
+/** 已计时轮次数；未知时不显示「共 N 轮」。 */
+const timedTurnCount = computed<number | null>(() => {
+  const count = displayed.value?.timing?.timedTurnCount;
+  return typeof count === 'number' && Number.isFinite(count) ? count : null;
+});
 const capturedAtText = computed<string>(() => formatCapturedAt(displayed.value?.capturedAt));
 
 const showOverhead = computed<boolean>(() => hasOverheadSection(displayed.value?.requestOverhead));
@@ -690,6 +703,46 @@ watch(
                   </div>
                 </div>
               </CollapseTransition>
+            </section>
+
+            <!-- 4. 会话用时与速度：与 token 构成独立，无已计时轮次时整块不渲染 -->
+            <section
+              v-if="timingRows.length"
+              data-testid="token-audit-timing"
+              data-slot="token-audit-section-timing"
+              class="border-t border-lx-border-subtle pt-2.5"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-lx-fs-sm font-semibold text-lx-primary">{{ t('chat.tokenAudit.timing.title') }}</span>
+                <span v-if="timedTurnCount !== null" class="shrink-0 text-lx-fs-2xs text-lx-faint">
+                  {{ t('chat.tokenAudit.timing.turnCount', {count: timedTurnCount}) }}
+                </span>
+              </div>
+              <div class="mt-1.5 space-y-1">
+                <div
+                  v-for="row in timingRows"
+                  :key="row.key"
+                  class="flex items-center justify-between gap-2"
+                >
+                  <span class="flex min-w-0 items-center gap-1">
+                    <span class="truncate text-lx-fs-xs text-lx-secondary">{{ t(row.labelKey) }}</span>
+                    <!-- 口径说不清的地方挂个感叹号，hover 时讲人话 -->
+                    <span
+                      v-if="row.hintKey"
+                      class="inline-flex shrink-0 cursor-help text-lx-faint"
+                      :title="t(row.hintKey)"
+                      :aria-label="t(row.hintKey)"
+                    >
+                      <svg class="h-2.5 w-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9" stroke-width="2" />
+                        <path stroke-linecap="round" stroke-width="2" d="M12 8v4.5" />
+                        <path stroke-linecap="round" stroke-width="2" d="M12 16h.01" />
+                      </svg>
+                    </span>
+                  </span>
+                  <span class="shrink-0 font-mono text-lx-fs-xs text-lx-primary">{{ row.valueText }}</span>
+                </div>
+              </div>
             </section>
           </template>
         </template>
