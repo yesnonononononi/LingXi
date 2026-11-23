@@ -22,6 +22,7 @@ const props = defineProps<ChatMessageActionsSlotProps>();
   <!-- 复制图标 -->
   <button
     data-testid="message-copy"
+    data-slot="message-action-copy"
     @click="props.copyContent"
     class="hover:text-lx-tertiary dark:hover:text-lx-secondary transition p-0.5"
     :title="props.copied ? t('common.copied') : t('chat.message.copyAnswer')"
@@ -35,7 +36,7 @@ const props = defineProps<ChatMessageActionsSlotProps>();
   <!-- 执行状态（仅回答组有摘要时展示；进行中/失败/终态不同配色，失败附带原因全文 title） -->
   <!-- min-w-0 + 原因单独限宽：whitespace-nowrap 的 flex 子项默认按内容撑开，
        长异常串会把用量/耗时挤到下一行。压不下来就永远「底部状态栏被吃掉」。 -->
-  <div v-if="props.execStatusMeta" class="flex min-w-0 flex-1 items-center gap-1 whitespace-nowrap" :title="props.execStatusMeta.errorReason">
+  <div v-if="props.execStatusMeta" data-slot="message-action-status" class="flex min-w-0 flex-1 items-center gap-1 whitespace-nowrap" :title="props.execStatusMeta.errorReason">
     <span
       :class="[
         'w-1.5 h-1.5 rounded-full shrink-0',
@@ -50,11 +51,11 @@ const props = defineProps<ChatMessageActionsSlotProps>();
     >{{ t('common.colon') }}{{ props.execStatusMeta.errorReason }}</span>
   </div>
 
-  <TokenUsagePopover v-if="props.showExecutionMeta" class="shrink-0" :usage="props.tokenUsage" :model-name="props.turn?.modelName"
+  <TokenUsagePopover v-if="props.showExecutionMeta" data-slot="message-action-usage" class="shrink-0" :usage="props.tokenUsage" :model-name="props.turn?.modelName"
     :model-provider="props.turn?.modelProvider" :is-dark="props.isDark" />
 
   <!-- 耗时统计（组尾展示一次；标注「总历时包含等待时间」） -->
-  <div v-if="props.showExecutionMeta" class="flex shrink-0 whitespace-nowrap items-center gap-1">
+  <div v-if="props.showExecutionMeta" data-slot="message-action-duration" class="flex shrink-0 whitespace-nowrap items-center gap-1">
     <svg class="w-3.5 h-3.5 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
     </svg>
@@ -62,5 +63,5 @@ const props = defineProps<ChatMessageActionsSlotProps>();
   </div>
 
   <!-- 时间戳 -->
-  <span class="shrink-0">{{ props.displayTime }}</span>
+  <span data-slot="message-action-time" class="shrink-0">{{ props.displayTime }}</span>
 </template>

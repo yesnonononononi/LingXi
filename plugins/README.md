@@ -155,9 +155,32 @@ export function apply(ctx) {
 
 ### 覆盖宿主组件外观的前提：宿主要有锚点
 
-插件 CSS 想命中宿主组件，宿主必须先留 `data-slot`（或 `data-lx-region`）锚点。
-现有锚点见 `frontend/src` 里的 `data-slot=` 用法；需要新的锚点时改宿主源码并同步槽位契约，
-不要靠 `.bg-zinc-200` 这类字面 class 去猜。
+插件 CSS 想命中宿主组件，宿主必须先留 `data-slot` 锚点（`data-lx-region` 是历史名字，严格模式仍接受，
+但宿主现在只写 `data-slot`，别在新代码里用它）。宁可提需求让宿主补锚点，也不要靠 `.bg-zinc-200`
+这类字面 class 去猜 —— 宿主做一次样式微调，你的选择器就静默失效，而且不会有任何报错。
+
+已承诺的锚点（`frontend/tests/hostStyleAnchors.test.ts` 逐个守着，删了会变红）：
+
+| 区域 | 锚点 |
+| --- | --- |
+| 设置页外壳 | `settings-modal-shell`、`settings-modal-header`、`settings-nav`、`settings-content` |
+| 设置页页签 | `settings-tab-<key>`，key 就是 `data-settings-content` 的值（`profile` / `general` / `models` / `security` …） |
+| 设置页导航项 | `[data-slot="settings-nav"] button[data-settings-tab="<key>"]`（复用导航已有的属性，没另加锚点） |
+| 轮次底栏 | `message-actions-bar`，内部 `message-action-copy` / `-status` / `-usage` / `-duration` / `-time` |
+| 用量审计面板 | `token-audit-panel`、`-header`、`-body`、`token-audit-section-context` / `-messages` / `-overhead` |
+| 任务进度坞 | `task-progress-dock`、`task-progress-row` |
+| 任务清单 | `checklist`、`checklist-toggle`、`checklist-panel`、`checklist-header`、`checklist-steps`、`checklist-step` |
+| 后台任务 | `background-tasks`、`-toggle`、`-panel`、`-header`、`-list`、`-row`、`-output` |
+| 输入区 | `chat-input-shell`、`chat-input-card`、`chat-input-command-menu`、`chat-input-plus-menu`… |
+| 会话与侧栏 | `sidebar`、`session-row`、`session-row-actions`、`workspace-tree`、`message-item`、`assistant-body`… |
+
+写法约束：
+
+- 锚点只描述「这是哪一块」，**不承载状态**。状态各有属性：页签用 `data-settings-content`，
+  任务/步骤用 `data-status`。要按状态上样式就写 `[data-slot="checklist-step"][data-status="FAILED"]`。
+- 一个元素只挂一个 `data-slot`。需要「大区域里的小块」就再挂一层，别用逗号式的复合名字。
+- 可被槽位整体替换的组件（比如轮次底栏的默认实现 `MessageActionsBar`），容器锚点留在宿主，
+  明细锚点留在默认实现里：你替换了默认实现，就自己补明细锚点，宿主只保证容器永远在。
 
 ---
 

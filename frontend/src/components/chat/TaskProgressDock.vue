@@ -42,14 +42,14 @@ onScopeDispose(() => { document.removeEventListener('pointerdown', onPointer); d
 
 <template>
   <Transition name="task-dock" appear>
-  <div v-if="backgroundVisible || checklistVisible" ref="dock" class="task-progress-dock task-progress-surface w-full max-w-lx-chat mx-auto px-4"
+  <div v-if="backgroundVisible || checklistVisible" ref="dock" data-slot="task-progress-dock" class="task-progress-dock task-progress-surface w-full max-w-lx-chat mx-auto px-4"
     :data-theme="isDark ? 'dark' : 'light'" data-testid="task-progress-dock">
     <SlotOutlet
       name="taskProgress.dock"
       kind="single"
       :owner="{ isDark, backgroundVisible, checklistVisible }"
     >
-    <TransitionGroup name="task-capsule" tag="div" class="task-progress-row" appear>
+    <TransitionGroup name="task-capsule" tag="div" class="task-progress-row" data-slot="task-progress-row" appear>
       <template v-for="panel in order" :key="panel">
         <SlotOutlet
           v-if="panel === 'background'"

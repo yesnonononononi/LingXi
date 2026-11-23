@@ -268,12 +268,13 @@ watch(
     <SlotOutlet v-if="open" name="chat.tokenAudit.panel" kind="single" :owner="{ open, sessionId: props.sessionId }">
     <aside
       data-testid="token-audit-panel"
+      data-slot="token-audit-panel"
       role="region"
       :aria-label="t('chat.tokenAudit.title')"
       class="absolute right-4 top-[calc(var(--lx-titlebar-height,0px)+3rem)] z-30 flex max-h-[calc(100%-4rem-var(--lx-titlebar-height,0px))] w-[300px] flex-col overflow-hidden rounded-lx-lg border border-lx-border bg-lx-surface-elevated shadow-lx-3 backdrop-blur-lx-panel"
     >
       <!-- 头部：标题 + 刷新 + 收起 -->
-      <header class="flex shrink-0 items-center justify-between gap-2 border-b border-lx-border-subtle px-3 py-2">
+      <header data-slot="token-audit-header" class="flex shrink-0 items-center justify-between gap-2 border-b border-lx-border-subtle px-3 py-2">
         <h3 class="flex items-center gap-1.5 text-lx-fs-md font-semibold text-lx-primary">
           <svg class="h-3.5 w-3.5 text-lx-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 19V5m0 14h16M8 15V9m4 6V6m4 9v-4" />
@@ -310,6 +311,7 @@ watch(
            不预留时内容可用宽度瞬间窄一条滚动条，整块结构横向抖一下（SettingsModal 同一口径）。 -->
       <div
         data-testid="token-audit-scroll"
+        data-slot="token-audit-body"
         class="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-2.5 [scrollbar-gutter:stable]"
       >
         <!-- 刷新失败时保留上一份已展示的快照。 -->
@@ -336,7 +338,7 @@ watch(
             <p v-if="loading && !displayed" class="text-lx-fs-sm text-lx-muted">{{ t('chat.tokenAudit.loading') }}</p>
 
             <!-- 1. 当前上下文：任何状态都保留（后端有实时数据才渲染） -->
-            <section v-if="showContext" data-testid="token-audit-context" class="space-y-1.5">
+            <section v-if="showContext" data-testid="token-audit-context" data-slot="token-audit-section-context" class="space-y-1.5">
               <div class="flex items-center justify-between gap-2">
                 <span class="text-lx-fs-sm font-semibold text-lx-primary">{{ t('chat.tokenAudit.currentContext') }}</span>
                 <span v-if="contextSummary.ratioPercent" class="font-mono text-lx-fs-sm font-semibold text-lx-primary">
@@ -389,6 +391,7 @@ watch(
             <section
               v-if="showBreakdown && messageRows.length"
               data-testid="token-audit-messages"
+              data-slot="token-audit-section-messages"
               class="space-y-2 border-t border-lx-border-subtle pt-2.5"
             >
               <div class="flex items-center justify-between gap-2">
@@ -610,6 +613,7 @@ watch(
             <section
               v-if="showBreakdown && showOverhead"
               data-testid="token-audit-overhead"
+              data-slot="token-audit-section-overhead"
               class="border-t border-lx-border-subtle pt-2.5"
             >
               <button

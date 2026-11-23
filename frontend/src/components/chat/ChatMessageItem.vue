@@ -263,7 +263,7 @@
 
       <!-- 出现时机契约：活跃期只跟随后端终结/开始事件（isMessageCompleted）；非活跃期按 turnId 回答组 -->
       <!-- 收敛为组尾一次（isGroupTail !== false），避免同一轮次「本地气泡 + 对账行」并存时双工具条 -->
-      <div v-if="isMessageCompleted && isGroupTail !== false" class="flex flex-wrap items-center gap-4 pt-1 text-xs text-lx-muted select-none">
+      <div v-if="isMessageCompleted && isGroupTail !== false" data-slot="message-actions-bar" class="flex flex-wrap items-center gap-4 pt-1 text-xs text-lx-muted select-none">
         <slot name="actions" v-bind="actionsSlotProps">
           <SlotOutlet name="conversation.message.actions" kind="single" :owner="actionsSlotProps">
             <component :is="injectedActions" v-if="injectedActions" v-bind="actionsSlotProps" />

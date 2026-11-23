@@ -15,8 +15,8 @@ function toggle() { emit('update:expanded', !props.expanded); if (!props.expande
 </script>
 
 <template>
-  <div v-if="snapshot || error" class="checklist-tasks">
-    <button type="button" class="task-pill" data-testid="checklist-toggle" :aria-expanded="expanded"
+  <div v-if="snapshot || error" data-slot="checklist" class="checklist-tasks">
+    <button type="button" class="task-pill" data-testid="checklist-toggle" data-slot="checklist-toggle" :aria-expanded="expanded"
       :aria-controls="panelId" :title="snapshot ? t('chat.checklist.progress', { settled, total: steps.length }) : error" @click="toggle">
       <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="2.5" width="15" height="15" rx="3"/><path d="m5.5 7 1 1 2-2m2.5 1H15m-9.5 6 1 1 2-2m2.5 1H15"/></svg>
       <span>{{ t('chat.checklist.title') }}</span>
@@ -28,9 +28,9 @@ function toggle() { emit('update:expanded', !props.expanded); if (!props.expande
       <svg viewBox="0 0 20 20" aria-hidden="true"><path :d="expanded ? 'm5 7 5 5 5-5' : 'm5 12 5-5 5 5'"/></svg>
     </button>
     <Transition name="task-popup">
-    <section v-if="expanded" :id="panelId" class="task-panel" data-testid="checklist-panel"
+    <section v-if="expanded" :id="panelId" class="task-panel" data-testid="checklist-panel" data-slot="checklist-panel"
       :aria-label="t('chat.checklist.title')">
-      <header class="checklist-header">
+      <header class="checklist-header" data-slot="checklist-header">
         <span>{{ snapshot?.title || t('chat.checklist.title') }}</span>
         <span v-if="snapshot">{{ settled }}/{{ steps.length }}</span>
         <button type="button" :disabled="loading" :aria-label="t('common.refresh')" @click="refresh">↻</button>
@@ -41,8 +41,8 @@ function toggle() { emit('update:expanded', !props.expanded); if (!props.expande
       <p v-else-if="snapshot?.status === 'FAILED'" class="checklist-note">{{ t('chat.checklist.failedResult') }}</p>
       <p v-else-if="snapshot?.status === 'CLOSED'" class="checklist-note">{{ t('chat.checklist.closedResult') }}</p>
       <p v-else-if="snapshot?.status === 'DELETED'" class="checklist-note">{{ t('chat.checklist.deletedNote') }}</p>
-      <ul class="checklist-steps">
-        <li v-for="step in steps" :key="step.stepId" :data-status="step.status" class="checklist-step">
+      <ul class="checklist-steps" data-slot="checklist-steps">
+        <li v-for="step in steps" :key="step.stepId" :data-status="step.status" class="checklist-step" data-slot="checklist-step">
           <svg v-if="step.status === 'IN_PROGRESS' && snapshot?.status === 'ACTIVE' && executing" class="checklist-loading" viewBox="0 0 20 20"
             role="img" :aria-label="t('chat.checklist.status.IN_PROGRESS')" data-testid="checklist-loading">
             <path v-for="index in 8" :key="index" d="M10 2v3" :transform="`rotate(${index * 45} 10 10)`" :opacity="index / 8" />

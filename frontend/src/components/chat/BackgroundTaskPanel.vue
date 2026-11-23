@@ -32,8 +32,8 @@ watch(expanded, value => { if (!value) closeOutput(); });
 </script>
 
 <template>
-  <div v-if="visible" :class="[embedded ? 'background-tasks embedded' : 'background-tasks w-full max-w-lx-chat mx-auto px-4', 'task-progress-surface']" :data-theme="isDark ? 'dark' : 'light'">
-    <button type="button" class="task-pill" data-testid="background-task-toggle"
+  <div v-if="visible" data-slot="background-tasks" :class="[embedded ? 'background-tasks embedded' : 'background-tasks w-full max-w-lx-chat mx-auto px-4', 'task-progress-surface']" :data-theme="isDark ? 'dark' : 'light'">
+    <button type="button" class="task-pill" data-testid="background-task-toggle" data-slot="background-tasks-toggle"
       :aria-label="expanded ? t('common.collapse') : t('chat.backgroundTasks.expand')" :aria-expanded="expanded"
       :aria-controls="panelId" @click="expanded = !expanded; if (expanded) refresh()">
       <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.2"/><path d="M10 5.5V10l3 2"/></svg>
@@ -42,8 +42,8 @@ watch(expanded, value => { if (!value) closeOutput(); });
       <svg viewBox="0 0 20 20" aria-hidden="true"><path :d="expanded ? 'm5 7 5 5 5-5' : 'm5 12 5-5 5 5'"/></svg>
     </button>
     <Transition name="task-popup">
-    <section v-if="expanded" :id="panelId" class="task-panel" data-testid="background-task-panel" :aria-label="t('chat.backgroundTasks.title')">
-      <header class="task-panel-header">
+    <section v-if="expanded" :id="panelId" class="task-panel" data-testid="background-task-panel" data-slot="background-tasks-panel" :aria-label="t('chat.backgroundTasks.title')">
+      <header class="task-panel-header" data-slot="background-tasks-header">
         <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.2"/><path d="M10 5.5V10l3 2"/></svg>
         <span aria-live="polite">{{ summary }}</span>
         <button v-if="finishedCount" type="button" class="task-stop" data-testid="background-task-delete-finished"
@@ -58,8 +58,8 @@ watch(expanded, value => { if (!value) closeOutput(); });
       <p v-if="error" role="alert" class="task-error">{{ error }}</p>
       <p v-if="stopError" role="alert" class="task-error" data-testid="background-stop-error">{{ stopError }}</p>
       <p v-if="deleteError" role="alert" class="task-error" data-testid="background-delete-error">{{ deleteError }}</p>
-      <ul class="task-list">
-        <li v-for="task in ordered" :key="task.id" class="task-row" :data-status="task.status" :data-task-id="task.id">
+      <ul class="task-list" data-slot="background-tasks-list">
+        <li v-for="task in ordered" :key="task.id" class="task-row" data-slot="background-tasks-row" :data-status="task.status" :data-task-id="task.id">
           <button type="button" class="task-open" :title="task.command" @click="read(task.id)">
             <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3" width="15" height="14" rx="4"/><path d="m6 7 3 3-3 3m5 0h3"/></svg>
             <span class="task-name">{{ title(task) }}</span>
@@ -76,7 +76,7 @@ watch(expanded, value => { if (!value) closeOutput(); });
           </button>
         </li>
       </ul>
-      <div v-if="selectedId" class="task-output" data-testid="background-task-output">
+      <div v-if="selectedId" class="task-output" data-testid="background-task-output" data-slot="background-tasks-output">
         <div class="task-output-header">
           <span>{{ t('chat.backgroundTasks.output') }}</span>
           <span v-if="detail?.exitCode != null">{{ t('chat.backgroundTasks.exitCode', { code: detail.exitCode }) }}</span>

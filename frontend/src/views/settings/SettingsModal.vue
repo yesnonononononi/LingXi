@@ -134,11 +134,12 @@ const panelClass = computed(() =>
           role="dialog"
           aria-modal="true"
           :aria-label="t('settings.title')"
+          data-slot="settings-modal-shell"
           :class="panelClass"
         >
     <!-- Header -->
     <SlotOutlet name="settings.modal.header" kind="single" :owner="{ activeTab, isDark }">
-      <div :class="['flex items-center justify-between pb-4 border-b shrink-0', 'border-lx-border-faint']">
+      <div :class="['flex items-center justify-between pb-4 border-b shrink-0', 'border-lx-border-faint']" data-slot="settings-modal-header">
         <h3 class="text-base font-bold tracking-tight text-lx-primary dark:text-glow-white">{{ t('settings.title') }}</h3>
         <!--
           唯一关闭入口。遮罩点击与 Esc 键**刻意不**关闭面板：设置项跨多个 Tab、易误触，
@@ -162,7 +163,7 @@ const panelClass = computed(() =>
     <div class="flex flex-col sm:flex-row gap-4 sm:gap-6 pt-4 flex-1 min-h-0">
       <!-- Left Sidebar Navigation -->
       <SlotOutlet name="settings.modal.nav" kind="single" :owner="{ activeTab, isDark }">
-        <div ref="navigation" class="settings-navigation flex sm:block w-full sm:w-36 shrink-0 gap-1 sm:space-y-1 overflow-x-auto sm:overflow-y-auto">
+        <div ref="navigation" data-slot="settings-nav" class="settings-navigation flex sm:block w-full sm:w-36 shrink-0 gap-1 sm:space-y-1 overflow-x-auto sm:overflow-y-auto">
         <span class="settings-navigation-indicator" :style="indicatorStyle" data-testid="settings-nav-indicator" aria-hidden="true" />
         <!-- 0. 用户资料：热力图是「常规入口」，放在第一位比藏在数据管理里更容易被找到 -->
         <button
@@ -393,10 +394,13 @@ const panelClass = computed(() =>
            包含块边界，底栏只能粘在它上方，滚动内容从下面 24px 的缝隙里穿过去；留白由面板 p-6 提供。 -->
       <div
         ref="content"
+        data-slot="settings-content"
         class="flex-1 min-w-0 pr-6 text-sm h-full overflow-y-auto [scrollbar-gutter:stable]"
       >
         <Transition name="settings-tab" mode="out-in">
-        <div :key="activeTab" class="settings-tab-content" :data-settings-content="activeTab">
+        <!-- 每个页签一个独立锚点：`settings-tab-<key>`。插件按页签做样式时用它，
+             别去猜 `.text-sm.font-semibold` 这类宿主字面 class 组合（宿主一调就静默失效）。 -->
+        <div :key="activeTab" class="settings-tab-content" :data-slot="`settings-tab-${activeTab}`" :data-settings-content="activeTab">
         <SlotOutlet v-if="activeTab === 'profile'" name="settings.tab.profile" kind="single" :owner="{ isDark }">
           <ProfileTab />
         </SlotOutlet>
