@@ -84,6 +84,25 @@
             @dblclick="startHeaderTitleRename"
           >{{ headerSessionName }}</h1>
           <div class="flex shrink-0 items-center gap-0.5">
+            <!-- 用量审计入口：与预览开关并排。面板是绝对定位抽屉，故入口始终留在入口行里，
+                 收起后由它重新打开（面板自带的「收起」按钮只负责关）。 -->
+            <button
+              v-if="currentActiveSession?.id != null"
+              type="button"
+              data-test="token-audit-entry"
+              :aria-label="t('chat.tokenAudit.open')"
+              :title="t('chat.tokenAudit.open')"
+              :aria-expanded="isTokenAuditOpen"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer"
+              :class="isTokenAuditOpen ? 'bg-lx-surface-active/80 dark:bg-lx-surface-elevated text-lx-primary' : 'text-lx-tertiary hover:text-lx-primary dark:hover:text-lx-primary-soft hover:bg-lx-surface-sunken/90 dark:hover:bg-lx-surface-elevated/90'"
+              @click="isTokenAuditOpen = !isTokenAuditOpen"
+            >
+              <svg class="w-3.5 h-3.5 opacity-75" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10.5 6a7.5 7.5 0 1 0 7.5 7.5h-7.5V6Z" />
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M13.5 10.5H21A7.5 7.5 0 0 0 13.5 3v7.5Z" />
+              </svg>
+              <span>{{ t('chat.tokenAudit.title') }}</span>
+            </button>
             <button
               type="button"
               data-test="chat-preview-toggle"
@@ -102,25 +121,6 @@
                 <rect x="3" y="4" width="18" height="16" rx="3" />
                 <line x1="15" y1="4" x2="15" y2="20" />
               </svg>
-            </button>
-            <!-- 用量审计入口：与上面两个入口并排。面板是绝对定位抽屉，故入口始终留在入口行里，
-                 收起后由它重新打开（面板自带的「收起」按钮只负责关）。 -->
-            <button
-              v-if="currentActiveSession?.id != null"
-              type="button"
-              data-test="token-audit-entry"
-              :aria-label="t('chat.tokenAudit.open')"
-              :title="t('chat.tokenAudit.open')"
-              :aria-expanded="isTokenAuditOpen"
-              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer"
-              :class="isTokenAuditOpen ? 'bg-lx-surface-active/80 dark:bg-lx-surface-elevated text-lx-primary' : 'text-lx-tertiary hover:text-lx-primary dark:hover:text-lx-primary-soft hover:bg-lx-surface-sunken/90 dark:hover:bg-lx-surface-elevated/90'"
-              @click="isTokenAuditOpen = !isTokenAuditOpen"
-            >
-              <svg class="w-3.5 h-3.5 opacity-75" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10.5 6a7.5 7.5 0 1 0 7.5 7.5h-7.5V6Z" />
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M13.5 10.5H21A7.5 7.5 0 0 0 13.5 3v7.5Z" />
-              </svg>
-              <span>{{ t('chat.tokenAudit.title') }}</span>
             </button>
           </div>
         </header>

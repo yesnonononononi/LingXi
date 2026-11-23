@@ -160,7 +160,7 @@ test('控制栏关闭防漂移与侧边栏防挤压布局契约', () => {
   );
   assert.match(
     sidebarSrc,
-    /<div :class="\['h-full flex flex-col', isCollapsed \? 'w-16' : 'w-64'\]">/,
+    /<div :class="\['relative h-full flex flex-col', isCollapsed \? 'w-16' : 'w-64'\]">/,
     'Sidebar 内部必须使用固定宽度画布，避免宽度过渡期间内容被逐帧压缩折行'
   );
 
