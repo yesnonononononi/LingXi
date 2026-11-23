@@ -4,10 +4,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.summit.core.conversation.ChangedDiff;
 import com.summit.core.conversation.api.ChatResponseEntity;
+import com.summit.core.conversation.api.ResponseMetrics;
 import com.summit.core.conversation.api.ToolCallRequest;
 import com.summit.core.conversation.event.*;
 import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.core.conversation.message.ContextSectionKind;
+import com.summit.core.conversation.message.TokenUsageEntity;
 import com.summit.core.tool.ToolCallStatus;
 import com.summit.dp.execution.ExecutionEventMetadata;
 import com.summit.dp.execution.application.service.ExecutionLocator;
@@ -149,6 +151,60 @@ class AgentEventListenerTest {
         ArgumentCaptor<ObjectNode> text = ArgumentCaptor.forClass(ObjectNode.class);
         verify(publisher).publishBusiness(eq(ROOT_SESSION_ID), eq("PARTIAL_TEXT"), text.capture());
         assertEquals(0, text.getValue().get("offset").asInt());
+    }
+
+    @Test
+    @DisplayName("AI_MESSAGE 带上本轮时序与 token 明细，且毫秒是数值不是字符串")
+    void aiMessageCarriesPerRoundMetricsAndTokenUsage() {
+        resolveSession();
+        // 用生产配置的 mapper（全局 Long→String），确保毫秒不会退化成字符串。
+        AgentEventListener jsonListener = new AgentEventListener(
+                new JsonConfig().objectMapper(), publisher, identity, mock(SessionTokenAuditCollector.class));
+        Map<String, Object> metadata = Map.of("sessionId", Long.toString(SESSION_ID), "turnId", Long.toString(TURN_ID));
+        AiMessageEntity aiMessage = AiMessageEntity.builder().text("正文").thinking("").build();
+        ChatResponseEntity streamed = ChatResponseEntity.builder().responseId(RESPONSE_ID)
+                .aiMessageEntity(aiMessage)
+                .metrics(ResponseMetrics.streaming(400, 1200))
+                .tokenUsage(TokenUsageEntity.of(120, 100, 20))
+                .build();
+
+        jsonListener.onAiMessage(new AgentMessageEvent(streamed, EXECUTION_ID, RESPONSE_ID, metadata));
+
+        ArgumentCaptor<ObjectNode> payload = ArgumentCaptor.forClass(ObjectNode.class);
+        verify(publisher).publishBusiness(eq(ROOT_SESSION_ID), eq("AI_MESSAGE"), payload.capture());
+        ObjectNode node = payload.getValue();
+        // 全量模型结构仍然不出现，只多出提取出来的两块：
+        assertNull(node.get("chatResponseEntity"));
+        assertEquals(400, node.get("metrics").get("firstTokenMillis").asInt());
+        assertTrue(node.get("metrics").get("outputMillis").isIntegralNumber(),
+                "毫秒必须是 JSON 数字：全局 Long→String 会让前端把它当成未知");
+        assertEquals(1200, node.get("metrics").get("outputMillis").asInt());
+        assertEquals(800, node.get("metrics").get("generationMillis").asInt());
+        assertTrue(node.get("metrics").get("streaming").asBoolean());
+        assertEquals(120, node.get("tokenUsage").get("totalTokenCount").asInt());
+        assertEquals(100, node.get("tokenUsage").get("inputTokenCount").asInt());
+        assertEquals(20, node.get("tokenUsage").get("outputTokenCount").asInt());
+    }
+
+    @Test
+    @DisplayName("非流式没有首 token：字段显式为 null，不当 0；未采集用量不下发")
+    void nonStreamingWithoutUsageOmitsFirstTokenAndUsage() {
+        resolveSession();
+        AiMessageEntity aiMessage = AiMessageEntity.builder().text("正文").thinking("").build();
+        ChatResponseEntity blocking = ChatResponseEntity.builder().responseId(RESPONSE_ID)
+                .aiMessageEntity(aiMessage)
+                .metrics(ResponseMetrics.nonStreaming(600))
+                .build();
+
+        listener.onAiMessage(new AgentMessageEvent(blocking, EXECUTION_ID, RESPONSE_ID,
+                Map.of("sessionId", Long.toString(SESSION_ID), "turnId", Long.toString(TURN_ID))));
+
+        ArgumentCaptor<ObjectNode> payload = ArgumentCaptor.forClass(ObjectNode.class);
+        verify(publisher).publishBusiness(eq(ROOT_SESSION_ID), eq("AI_MESSAGE"), payload.capture());
+        ObjectNode node = payload.getValue();
+        assertTrue(node.get("metrics").get("firstTokenMillis").isNull(), "非流式没有首 token，写 null 而不是 0");
+        assertEquals(600, node.get("metrics").get("generationMillis").asInt());
+        assertNull(node.get("tokenUsage"), "未采集到用量时整块不下发，不伪造全零明细");
     }
 
     @ParameterizedTest

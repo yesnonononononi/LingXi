@@ -38,6 +38,7 @@ public class ChatTurnConverter {
                 .firstTokenMillis(turn.getFirstTokenMillis())
                 .generationMillis(turn.getGenerationMillis())
                 .modelRoundCount(turn.getModelRoundCount())
+                .tokensPerSecond(tokensPerSecond(turn))
                 .startedAt(turn.getStartedAt())
                 .completedAt(turn.getCompletedAt())
                 .errorReason(turn.getErrorReason())
@@ -57,5 +58,22 @@ public class ChatTurnConverter {
         }
         Instant end = turn.getCompletedAt() == null ? now : turn.getCompletedAt();
         return Math.max(Duration.between(turn.getStartedAt(), end).toMillis(), 0L);
+    }
+
+    /**
+     * 本轮输出速度（tokens/秒）。
+     *
+     * <p>分母用**纯生成时长**（每轮 output − 该轮 TTFT 的累加），不是模型总用时：总用时里含着
+     * 首 token 的等待，用它除会把速度算慢，而且各轮等待时长差得越多、偏差越离谱。</p>
+     *
+     * <p>任一输入未知、或生成时长不为正时返回 {@code null}（未知），绝不下发 0。</p>
+     */
+    private static Double tokensPerSecond(ChatTurn turn) {
+        Long generationMillis = turn.getGenerationMillis();
+        Long outputTokens = turn.getOutputTokenCount();
+        if (generationMillis == null || generationMillis <= 0 || outputTokens == null) {
+            return null;
+        }
+        return outputTokens * 1000d / generationMillis;
     }
 }

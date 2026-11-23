@@ -34,3 +34,41 @@ export function resolveUncachedInputTokens(usage: TokenInfo | null): number | nu
   if (usage?.inputTokenCount == null || usage.cacheTokens == null) return null;
   return usage.inputTokenCount - usage.cacheTokens;
 }
+
+/** 消息气泡上展示的时序三项；未知项为 null（不渲染该行）。 */
+export interface MessageTiming {
+  /** 模型用时（毫秒）。 */
+  modelMillis: number | null;
+  /** 首 token 延迟（毫秒）；非流式没有这项。 */
+  firstTokenMillis: number | null;
+  /** 输出速度（tokens/秒）。 */
+  tokensPerSecond: number | null;
+}
+
+/**
+ * 消息级时序：**轮次优先**，未终结前回退到该条 AI 消息携带的单轮时序。
+ *
+ * <p>轮次是终态聚合（含一轮里所有模型调用的累加），快照一到就以它为准；轮次还没终结时
+ * `modelMillis` 为空，此时用 AI_MESSAGE 的 {@code metrics} 先显示单轮数据，避免整行空白。
+ * 两者都取不到就是 null，展示层隐藏该行。</p>
+ *
+ * <p>速度只取轮次上的字段（后端算好的加权值）：单轮回退时**不现场做除法**，否则会与
+ * token 审计面板的口径分叉。</p>
+ *
+ * @param turn 该消息所属轮次；可能为 null（历史数据未关联）
+ * @param message 消息本身
+ */
+export function resolveMessageTiming(
+  turn: ChatTurn | null | undefined,
+  message: ChatMessage,
+): MessageTiming | null {
+  const turnModel = turn?.modelMillis ?? null;
+  const turnFirstToken = turn?.firstTokenMillis ?? null;
+  const turnRate = turn?.tokensPerSecond ?? null;
+  const live = message.roundMetrics;
+  const modelMillis = turnModel ?? (typeof live?.outputMillis === 'number' ? live.outputMillis : null);
+  const firstTokenMillis = turnFirstToken
+    ?? (typeof live?.firstTokenMillis === 'number' ? live.firstTokenMillis : null);
+  if (modelMillis == null && firstTokenMillis == null && turnRate == null) return null;
+  return { modelMillis, firstTokenMillis, tokensPerSecond: turnRate };
+}

@@ -844,6 +844,9 @@ export const messages: MessageSchema = {
         usageOutput: '输出',
         reasoningIncluded: '（其中推理 {tokens}）',
         totalUsage: '总用量: {t} tokens',
+        modelTime: '模型用时',
+        firstToken: '首字延迟',
+        tokensPerSecond: '输出速度',
       },
       view: {
         filePreview: '文件预览 · {count}',
@@ -2620,6 +2623,9 @@ export const messages: MessageSchema = {
         usageOutput: 'Output',
         reasoningIncluded: '(including reasoning {tokens})',
         totalUsage: 'Total usage: {t} tokens',
+        modelTime: 'Model time',
+        firstToken: 'First token',
+        tokensPerSecond: 'Output speed',
       },
       view: {
         filePreview: 'File preview · {count}',

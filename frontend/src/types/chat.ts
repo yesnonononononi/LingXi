@@ -1,4 +1,4 @@
-import type {TokenInfo} from './Event';
+import type {ResponseMetrics, TokenInfo} from './Event';
 import type {ResponsePosition} from '../utils/responseOrder';
 import type {TurnFileChangeVO, TurnViewVO} from './block';
 
@@ -269,6 +269,13 @@ export interface ChatMessage {
   sendError?: string;
   tokens?: number;                   // 消耗 token 数
   tokenInfo?: TokenInfo;             // 真实 token 计数明细
+  /**
+   * 本轮模型调用的时序（来自 AI_MESSAGE 的 {@code metrics}）。
+   *
+   * <p>轮次终态快照到达前，气泡靠它显示「多久、多快」；快照到达后以轮次为准
+   * （轮次含该轮所有模型调用的累加）。缺失表示未采集到。</p>
+   */
+  roundMetrics?: ResponseMetrics;
   imageUrl?: string;                 // 用户上传/携带的图片 URL 或 Base64 Data URL
   imageUrls?: string[];
 }
@@ -574,6 +581,8 @@ export interface ChatTurn {
   generationMillis?: number | null;
   /** 参与计时的 loop round 数；null = 未采集到 */
   modelRoundCount?: number | null;
+  /** 本轮输出速度（tokens/秒，后端用 Σ输出/Σ生成时长 算好）；null = 未采集到或时长不可测 */
+  tokensPerSecond?: number | null;
   /** 开始时间；可能为 null */
   startedAt?: string | null;
   /** 完成时间；null = 尚未结束 */

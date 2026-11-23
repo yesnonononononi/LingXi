@@ -197,6 +197,18 @@ export interface AgentPartialThinkingEvent extends EventInterface {
   content: string;
 }
 
+/** 单轮模型调用的时序（对应框架 {@code ResponseMetrics}）。 */
+export interface ResponseMetrics {
+  /** 请求发出到第一个字出现的毫秒数；null = 非流式（没有首 token，不是 0）。 */
+  firstTokenMillis?: number | null;
+  /** 请求发出到响应结束的毫秒数（含首 token 等待）。 */
+  outputMillis?: number;
+  /** 纯生成时长 = outputMillis − firstTokenMillis；后端算好，前端不再减。 */
+  generationMillis?: number;
+  /** 是否流式调用。 */
+  streaming?: boolean;
+}
+
 /** AI_MESSAGE —— 一轮模型的最终助手消息（对应 {@code AgentMessageEvent}）。 */
 export interface AgentMessageEvent extends EventInterface {
   type: 'AI_MESSAGE';
@@ -206,6 +218,18 @@ export interface AgentMessageEvent extends EventInterface {
   text?: string | null;
   /** 结构化思考内容 */
   thinking?: string | null;
+  /**
+   * 本轮时序；缺失 = 该响应没有采集到（旧路径或未填），整块不渲染。
+   *
+   * <p>与轮次终态的快照不同：这是**单轮模型调用**的指标，一个轮次里多次调用各有各的值。</p>
+   */
+  metrics?: ResponseMetrics | null;
+  /**
+   * 本轮 token 用量，与终态事件的 {@code tokenInfo} 同形（后端用 `TokenInfo.from` 拍平）。
+   *
+   * <p>缺失 = 未采集到，**不等于 0**：气泡在轮次快照到达前靠它显示，快照到达后以轮次为准。</p>
+   */
+  tokenUsage?: TokenInfo | null;
 }
 
 /* ------------------------------------------------------------------ */

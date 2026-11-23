@@ -1,5 +1,6 @@
 package com.summit.dp.turn.application.vo;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import com.summit.dp.shared.config.PlainLongSerializer;
@@ -80,6 +81,17 @@ public class ChatTurnVO {
 
     /** 参与计时的 loop round 数；null = 未知。 */
     private Integer modelRoundCount;
+
+    /**
+     * 本轮输出速度（tokens/秒）= 输出 token ÷ 纯生成时长。
+     *
+     * <p>由后端算好下发：前端拿 token 数除毫秒数就等于另立一套口径，而分母必须是
+     * 纯生成时长（不含首 token 等待），这里统一按 {@code generationMillis} 算。</p>
+     *
+     * <p>生成时长缺失或为 0 时为 null（未知），<b>不是 0</b>。</p>
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Double tokensPerSecond;
 
     /** 首次开始执行时间（框架 onStart 时刻）；未真正开始为 null。 */
     private Instant startedAt;

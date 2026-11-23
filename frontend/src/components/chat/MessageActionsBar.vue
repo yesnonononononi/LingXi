@@ -10,12 +10,22 @@
  * 因此显式 `inheritAttrs: false`，由上层容器统一控制排版类。
  */
 import TokenUsagePopover from './TokenUsagePopover.vue';
+import {computed} from 'vue';
 import {t} from '../../i18n';
+import {resolveMessageTiming} from '../../utils/tokenUsage';
 import type {ChatMessageActionsSlotProps} from '../../types/chatMessageSlots';
 
 defineOptions({ inheritAttrs: false });
 
 const props = defineProps<ChatMessageActionsSlotProps>();
+
+/**
+ * 消息级时序：轮次优先，未终结前回退到该条 AI 消息携带的单轮指标。
+ *
+ * <p>派生逻辑在 {@code resolveMessageTiming}（纯函数，可单测），本组件只做传递 ——
+ * 操作区插槽的消费者不会因此多出一份判断。</p>
+ */
+const messageTiming = computed(() => resolveMessageTiming(props.turn, props.message));
 </script>
 
 <template>
@@ -51,7 +61,8 @@ const props = defineProps<ChatMessageActionsSlotProps>();
     >{{ t('common.colon') }}{{ props.execStatusMeta.errorReason }}</span>
   </div>
 
-  <TokenUsagePopover v-if="props.showExecutionMeta" data-slot="message-action-usage" class="shrink-0" :usage="props.tokenUsage" :model-name="props.turn?.modelName"
+  <TokenUsagePopover v-if="props.showExecutionMeta" data-slot="message-action-usage" class="shrink-0"
+    :usage="props.tokenUsage" :timing="messageTiming" :model-name="props.turn?.modelName"
     :model-provider="props.turn?.modelProvider" :is-dark="props.isDark" />
 
   <!-- 耗时统计（组尾展示一次；标注「总历时包含等待时间」） -->

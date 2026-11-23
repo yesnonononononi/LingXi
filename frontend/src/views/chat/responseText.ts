@@ -24,6 +24,9 @@ export function consumeResponseText(bubble: ChatMessage, event: AgentEvent): boo
     if (event.order !== undefined) buffer.order = event.order;
     buffer.complete ||= event.content.length >= buffer.text.length;
   } else if (event.type === 'AI_MESSAGE') {
+    // 单轮时序与用量：气泡在轮次快照到达前靠它显示，快照到达后以轮次为准。
+    if (event.metrics) bubble.roundMetrics = event.metrics;
+    if (event.tokenUsage) bubble.tokenInfo = event.tokenUsage;
     for (const [kind, text] of [['TEXT', event.text], ['THINKING', event.thinking]] as const) {
       if (typeof text !== 'string') continue;
       const buffer = writeResponseText(bubble, `${kind === 'TEXT' ? 'text' : 'thinking'}:${responseId}`, kind, 0, text);

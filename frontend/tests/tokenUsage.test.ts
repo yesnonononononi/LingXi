@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
     resolveCacheHitRate,
+    resolveMessageTiming,
     resolveTokenUsage,
     resolveTotalTokens,
     resolveUncachedInputTokens
@@ -71,6 +72,35 @@ test('缓存命中率以总输入量为分母，未缓存输入为输入减缓�
   }
   assert.equal(resolveUncachedInputTokens(null), null);
   assert.equal(resolveUncachedInputTokens({ inputTokenCount: 100 }), null);
+});
+
+test('消息级时序：轮次优先，未终结前回退单轮指标；速度只取轮次算好的值', () => {
+  const live = { ...message, roundMetrics: { firstTokenMillis: 400, outputMillis: 1200, generationMillis: 800, streaming: true } };
+  // 轮次还没终结（modelMillis 空）：用单轮指标先显示，速度仍留空（前端不做除法）。
+  assert.deepEqual(resolveMessageTiming(null, live), { modelMillis: 1200, firstTokenMillis: 400, tokensPerSecond: null });
+  const turn: ChatTurn = { turnId: 'turn-1', status: 'COMPLETED', modelMillis: 3000, firstTokenMillis: 350, tokensPerSecond: 42.5 };
+  assert.deepEqual(resolveMessageTiming(turn, live), { modelMillis: 3000, firstTokenMillis: 350, tokensPerSecond: 42.5 });
+  // 非流式：没有首 token，是 null 而不是 0。
+  const blocking = { ...message, roundMetrics: { firstTokenMillis: null, outputMillis: 600, generationMillis: 600, streaming: false } };
+  assert.deepEqual(resolveMessageTiming(null, blocking), { modelMillis: 600, firstTokenMillis: null, tokensPerSecond: null });
+  assert.equal(resolveMessageTiming(null, message), null);
+});
+
+test('AI_MESSAGE 的单轮时序与用量落到气泡，轮次快照到达后以轮次为准', () => {
+  const messages: ChatMessage[] = [];
+  const reducer = new TurnStreamReducer(messages, { sessionId: 'session-1' });
+  const metrics = { firstTokenMillis: 400, outputMillis: 1200, generationMillis: 800, streaming: true };
+  reducer.consume({ type: 'EXECUTION_STARTED', executionId: 'exec-1', metaData: { turnId: 'turn-1' } });
+  reducer.consume({ type: 'PARTIAL_TEXT', responseId: 'r1', offset: 0, content: '回答', order: 1, metaData: { turnId: 'turn-1' } });
+  reducer.consume({
+    type: 'AI_MESSAGE', responseId: 'r1', text: '回答', thinking: '', order: 1,
+    metrics, tokenUsage: message.tokenInfo, metaData: { turnId: 'turn-1' },
+  });
+  assert.deepEqual(messages[0].roundMetrics, metrics);
+  assert.deepEqual(messages[0].tokenInfo, message.tokenInfo);
+  assert.deepEqual(resolveTokenUsage({ turnId: 'turn-1', status: 'COMPLETED',
+    inputTokens: 10, outputTokens: 20, totalTokens: 30 }, messages[0]),
+    { inputTokenCount: 10, outputTokenCount: 20, totalTokenCount: 30, cacheTokens: undefined, reasoningTokens: undefined });
 });
 
 for (const type of ['EXECUTION_COMPLETED', 'EXECUTION_FAILED', 'EXECUTION_CANCELLED'] as const) {

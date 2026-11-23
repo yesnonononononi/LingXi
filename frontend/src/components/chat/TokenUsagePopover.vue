@@ -29,6 +29,11 @@
         <div><dt>{{ t('chat.message.usageOutput') }}</dt><dd>{{ formatCount(usage?.outputTokenCount) }}
           <span class="usage-reasoning">{{ t('chat.message.reasoningIncluded', { tokens: formatCount(usage?.reasoningTokens) }) }}</span>
         </dd></div>
+        <!-- 时序：未知项整行不渲染（非流式就没有首 token，不能显示 0） -->
+        <div v-if="modelTimeText"><dt>{{ t('chat.message.modelTime') }}</dt><dd>{{ modelTimeText }}</dd></div>
+        <div v-if="firstTokenText"><dt>{{ t('chat.message.firstToken') }}</dt><dd>{{ firstTokenText }}</dd></div>
+        <div v-if="tokensPerSecondText"><dt>{{ t('chat.message.tokensPerSecond') }}</dt>
+          <dd>{{ tokensPerSecondText }} tok/s</dd></div>
       </dl>
     </div>
   </div>
@@ -37,10 +42,19 @@
 <script setup lang="ts">
 import {computed, onMounted, onUnmounted, ref, useId} from 'vue';
 import type {TokenInfo} from '../../types/Event';
+import type {MessageTiming} from '../../utils/tokenUsage';
 import {resolveCacheHitRate, resolveTotalTokens, resolveUncachedInputTokens} from '../../utils/tokenUsage';
+import {formatDuration, formatTokensPerSecond} from '../../views/chat/sessionTimingPresentation';
 import {t} from '../../i18n';
 
-const props = defineProps<{ usage: TokenInfo | null; modelName?: string | null; modelProvider?: string | null; isDark: boolean }>();
+const props = defineProps<{
+  usage: TokenInfo | null;
+  /** 消息级时序；缺失或某项未知时对应行不渲染。 */
+  timing?: MessageTiming | null;
+  modelName?: string | null;
+  modelProvider?: string | null;
+  isDark: boolean;
+}>();
 const trigger = ref<HTMLButtonElement>();
 const card = ref<HTMLDivElement>();
 const cardId = useId();
@@ -50,6 +64,9 @@ const total = computed(() => resolveTotalTokens(props.usage));
 const hitRate = computed(() => resolveCacheHitRate(props.usage));
 const uncachedInput = computed(() => resolveUncachedInputTokens(props.usage));
 const modelLabel = computed(() => [props.modelProvider, props.modelName].filter(Boolean).join('/') || t('format.none'));
+const modelTimeText = computed(() => formatDuration(props.timing?.modelMillis));
+const firstTokenText = computed(() => formatDuration(props.timing?.firstTokenMillis));
+const tokensPerSecondText = computed(() => formatTokensPerSecond(props.timing?.tokensPerSecond));
 const formatCount = (count?: number | null): string => count == null ? t('format.none') : `${count.toLocaleString('en-US')} token`;
 const compactTotal = computed(() => total.value == null ? t('format.noStats')
   : total.value >= 1000 ? `${Math.round(total.value / 1000)}K token` : `${total.value} token`);

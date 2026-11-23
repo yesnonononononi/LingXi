@@ -2,8 +2,11 @@ package com.summit.dp.workflow.infrastructure.listener.agent;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.summit.core.conversation.api.ChatResponseEntity;
+import com.summit.core.conversation.api.ResponseMetrics;
 import com.summit.core.conversation.event.*;
 import com.summit.core.conversation.message.AiMessageEntity;
+import com.summit.core.conversation.message.TokenUsageEntity;
 import com.summit.core.runtime.AgentStreamListener;
 import com.summit.core.runtime.RuntimeListener;
 import com.summit.dp.execution.ExecutionEventMetadata;
@@ -147,11 +150,16 @@ public class AgentEventListener implements RuntimeListener, AgentStreamListener,
             } else if (event instanceof AgentCompleteTextEvent) {
                 payload.put("order", BlockOrder.text());
             } else if (event instanceof AgentMessageEvent message) {
-                AiMessageEntity aiMessage = message.getChatResponseEntity().getAiMessageEntity();
+                ChatResponseEntity response = message.getChatResponseEntity();
+                AiMessageEntity aiMessage = response.getAiMessageEntity();
                 // 保留展示契约，完整模型结构只用来确认用途，不再额外缓存。
                 payload.remove("chatResponseEntity");
                 payload.set("text", objectMapper.valueToTree(aiMessage.text()));
                 payload.set("thinking", objectMapper.valueToTree(aiMessage.getThinking()));
+                // 逐消息时序与 token 明细：内容必须从被移除的 chatResponseEntity 里显式取出，
+                // 否则「这条回复花了多久、用了多少 token」到不了前端，只剩会话级汇总可看。
+                putResponseMetrics(payload, response.getMetrics());
+                putTokenUsage(payload, response.getTokenUsage());
                 // 本通道在响应下发时执行尚未终结，无法判断「是否随后挂起」（框架可在此后返回 suspended），
                 // 因此结构上恒为非正文。正文归属由轮次终态快照（TurnViewSnapshot → TurnViewAssembler，
                 // 同一规则 BodyPlacement.resolve）在轮次 COMPLETED 时升级为 true。
@@ -167,6 +175,55 @@ public class AgentEventListener implements RuntimeListener, AgentStreamListener,
             }
         }
         sseEventPublisher.publishBusiness(target.rootSessionId(), event.type(), payload);
+    }
+
+    /**
+     * 写入本轮模型时序。
+     *
+     * <p><b>为什么逐字段 put 而不是 {@code valueToTree}</b>：本工程的 Jackson 全局把
+     * {@code Long}/{@code long} 序列化成<b>字符串</b>（防雪花 ID 丢精度），而
+     * {@code ResponseMetrics.outputMillis()} 是 {@code long}。走 {@code ObjectNode.put}
+     * 直接写数值，不经过那个类型序列化器 —— 前端按 number 解析，字符串会被当成「未知」。
+     * {@code firstTokenMillis} 为 null（非流式）时显式写 null，不当 0。</p>
+     *
+     * @param payload SSE 载荷
+     * @param metrics 本轮指标；null = 该响应没有采集到（旧路径），整块不下发
+     */
+    private void putResponseMetrics(ObjectNode payload, ResponseMetrics metrics) {
+        if (metrics == null) {
+            return;
+        }
+        ObjectNode node = payload.putObject("metrics");
+        Long firstTokenMillis = metrics.firstTokenMillis();
+        if (firstTokenMillis == null) {
+            node.putNull("firstTokenMillis");
+        } else {
+            node.put("firstTokenMillis", firstTokenMillis);
+        }
+        node.put("outputMillis", metrics.outputMillis());
+        node.put("generationMillis", metrics.generationMillis());
+        node.put("streaming", metrics.streaming());
+    }
+
+    /**
+     * 写入本轮 token 用量明细（输入/输出/缓存/推理）。
+     *
+     * <p><b>为什么用 {@link TokenInfo#from}</b>：它把 {@code TokenUsageEntity} 拍平成与终态事件
+     * {@code tokenInfo} 完全同形的五个计数，前端复用同一个类型与同一套解析，
+     * 不再维护「嵌套用量」和「扁平用量」两套形状。</p>
+     *
+     * <p>全零用量视为「未采集到」不下发：{@code totalTokens <= 0} 在本系统里等同于「没拿到」，
+     * 模型不可能零 token 回复；下发全零对象只会让前端画出一片空明细。</p>
+     *
+     * @param payload SSE 载荷
+     * @param usage   本轮用量；null 或全零时不下发
+     */
+    private void putTokenUsage(ObjectNode payload, TokenUsageEntity usage) {
+        TokenInfo info = TokenInfo.from(usage);
+        if (info == null || info.totalTokenCount() == null || info.totalTokenCount() <= 0) {
+            return;
+        }
+        payload.set("tokenUsage", objectMapper.valueToTree(info));
     }
 
     @Override
