@@ -46,10 +46,13 @@ afterEach(() => {
   restoreGlobals = null;
 });
 
-test('Steam 壁纸工坊插件通过通用 hostFs 能力注册设置 Tab、挂载 app.background.surface，停用后完整回收', async () => {
+test('Steam 壁纸工坊插件仅挂载 app.background.media、支持批量扫描与 grant 直读，停用后完整回收', async () => {
   const pkg = loadWallpaperPlugin();
   const storageMap = new Map<string, string>();
   const styleNodes: Array<{ remove: () => void }> = [];
+  let importCalls = 0;
+  let batchCalls = 0;
+  let readTextCalls = 0;
 
   const pluginsApi: ElectronPluginsAPI = {
     async list() {
@@ -86,12 +89,26 @@ test('Steam 壁纸工坊插件通过通用 hostFs 能力注册设置 Tab、挂�
       return { ok: true, entries: [{ name: '2001', isDirectory: true, size: 0, mtime: 1 }] };
     },
     async readText() {
+      readTextCalls += 1;
       return {
         ok: true,
         content: JSON.stringify({ title: 'Neon City', type: 'video', file: 'city.mp4', preview: 'preview.jpg' }),
       };
     },
+    async readSubdirTextBatch() {
+      batchCalls += 1;
+      return {
+        ok: true,
+        items: [
+          {
+            dirName: '2001',
+            content: JSON.stringify({ title: 'Neon City', type: 'video', file: 'city.mp4', preview: 'preview.jpg' }),
+          },
+        ],
+      };
+    },
     async importFile() {
+      importCalls += 1;
       return {
         ok: true,
         item: {
@@ -149,8 +166,8 @@ test('Steam 壁纸工坊插件通过通用 hostFs 能力注册设置 Tab、挂�
     'lx_plugin_data:wallpaper-engine:config',
     JSON.stringify({
       enabled: true,
-      activeId: '2001_city.mp4',
-      activeMediaUrl: 'lx-media://plugin-data/wallpaper-engine/2001_city.mp4',
+      activeId: 'grant:2001',
+      activeMediaUrl: 'lx-media://grant/wallpaper-engine/grant1/2001/city.mp4',
       activeKind: 'video',
       shade: 40,
       fit: 'cover',
@@ -164,28 +181,26 @@ test('Steam 壁纸工坊插件通过通用 hostFs 能力注册设置 Tab、挂�
   const host = usePluginHost();
   assert.equal(host.settingsTabs.length, 1);
   assert.equal(host.settingsTabs[0]?.title, 'Steam 壁纸');
+
+  // 仅贡献 app.background.media，不再抢占主题槽位或覆盖玻璃/字体令牌
   assert.equal(
-    globalSlotRegistry.listEntries('app.background.surface').some(e => e.key === 'wallpaper-engine/steam-wallpaper-surface'),
+    globalSlotRegistry.listEntries('app.background.media').some(e => e.key === 'wallpaper-engine/steam-wallpaper-media'),
     true,
   );
-  assert.equal(
-    globalSlotRegistry.listEntries('conversation.input.shell').some(e => e.key === 'wallpaper-engine/wallpaper-glass-input-shell'),
-    true,
-  );
-  assert.equal(
-    globalSlotRegistry.listEntries('settings.modal.shell').some(e => e.key === 'wallpaper-engine/wallpaper-glass-settings-shell'),
-    true,
-  );
-  assert.ok(globalThemeService.getSnapshot().overrides['surface-sidebar']);
+  assert.equal(globalSlotRegistry.listEntries('app.background.surface').length, 0);
+  assert.equal(globalSlotRegistry.listEntries('conversation.input.shell').length, 0);
+  assert.equal(globalSlotRegistry.listEntries('settings.modal.shell').length, 0);
+  assert.equal(globalThemeService.getSnapshot().overrides['surface-sidebar'], undefined);
+  assert.equal(globalThemeService.getSnapshot().overrides['text-primary'], undefined);
   assert.equal(styleNodes.length, 1);
 
-  // 切换到插件内部的「液态玻璃」Tab 并调节模糊半径
   const tabComp = host.settingsTabs[0]?.component as unknown as {
     setup?: () => () => { children?: unknown[] };
   };
   const renderTab = tabComp?.setup?.();
   assert.ok(renderTab);
 
+  // 触发列表刷新：走批量扫描，不走 N+1 readText
   const collectNodes = (node: unknown, out: Array<{ props?: Record<string, unknown> }> = []) => {
     if (!node || typeof node !== 'object') return out;
     if (Array.isArray(node)) {
@@ -198,34 +213,29 @@ test('Steam 壁纸工坊插件通过通用 hostFs 能力注册设置 Tab、挂�
     return out;
   };
 
-  const glassTabBtn = collectNodes(renderTab()).find(n => n.props?.['data-we-subtab'] === 'glass');
-  assert.ok(glassTabBtn);
-  (glassTabBtn.props?.onClick as () => void)();
+  const refreshBtn = collectNodes(renderTab()).find(
+    n => n.props?.type === 'button' && n.props?.onClick && (n as { children?: unknown }).children === '刷新',
+  );
+  assert.ok(refreshBtn);
+  await (refreshBtn.props?.onClick as () => Promise<void>)();
+  assert.equal(batchCalls, 1);
+  assert.equal(readTextCalls, 0);
 
-  const blurSlider = collectNodes(renderTab()).find(n => n.props?.['data-we-glass-range'] === 'blur');
-  assert.ok(blurSlider);
-  (blurSlider.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '28' } });
-  assert.match(globalThemeService.getSnapshot().overrides['material-chrome-backdrop'] ?? '', /^blur\(28px\)/);
+  // 点击工坊壁纸「应用」：走 grant 直读，不触发 importFile 整包复制
+  const applyBtn = collectNodes(renderTab()).find(n => n.props?.['data-we-apply'] === '2001');
+  assert.ok(applyBtn);
+  (applyBtn.props?.onClick as () => void)();
+  assert.equal(importCalls, 0);
+  const savedCfg = JSON.parse(storageMap.get('lx_plugin_data:wallpaper-engine:config') ?? '{}') as {
+    activeId?: string;
+    activeMediaUrl?: string;
+  };
+  assert.equal(savedCfg.activeId, 'grant:2001');
+  assert.equal(savedCfg.activeMediaUrl, 'lx-media://grant/wallpaper-engine/grant1/2001/city.mp4');
 
-  // 切换到插件内部的「字体颜色」Tab 并应用自定义颜色，不改宿主源码即可覆盖字体令牌
-
-  const fontTabBtn = collectNodes(renderTab()).find(n => n.props?.['data-we-subtab'] === 'font');
-  assert.ok(fontTabBtn);
-  (fontTabBtn.props?.onClick as () => void)();
-
-  const primaryPicker = collectNodes(renderTab()).find(n => n.props?.['data-we-color'] === 'primary');
-  assert.ok(primaryPicker);
-  (primaryPicker.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '#ff6699' } });
-  assert.equal(globalThemeService.getSnapshot().overrides['text-primary'], '#ff6699');
-  // 浅色文字同时自动把表面/浮层令牌切为深色半透明，避免亮色模式下白字撞白底
-  assert.match(globalThemeService.getSnapshot().overrides['surface'] ?? '', /^rgba\(15, 23, 42/);
-
+  // 停用插件后完整回收
   await togglePlugin('wallpaper-engine');
   assert.equal(host.settingsTabs.length, 0);
-  assert.equal(globalSlotRegistry.listEntries('app.background.surface').length, 0);
-  assert.equal(globalSlotRegistry.listEntries('conversation.input.shell').length, 0);
-  assert.equal(globalSlotRegistry.listEntries('settings.modal.shell').length, 0);
-  assert.equal(globalThemeService.getSnapshot().overrides['surface-sidebar'], undefined);
-  assert.equal(globalThemeService.getSnapshot().overrides['text-primary'], undefined);
+  assert.equal(globalSlotRegistry.listEntries('app.background.media').length, 0);
   assert.equal(styleNodes.length, 0);
 });

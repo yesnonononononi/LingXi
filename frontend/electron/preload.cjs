@@ -48,6 +48,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     listGrants: (request) => ipcRenderer.invoke('host-fs:list-grants', request),
     readDir: (request) => ipcRenderer.invoke('host-fs:read-dir', request),
     readText: (request) => ipcRenderer.invoke('host-fs:read-text', request),
+    readSubdirTextBatch: (request) => ipcRenderer.invoke('host-fs:read-subdir-text-batch', request),
     importFile: (request) => ipcRenderer.invoke('host-fs:import-file', request),
     listDataFiles: (request) => ipcRenderer.invoke('host-fs:list-data-files', request),
     deleteDataFile: (request) => ipcRenderer.invoke('host-fs:delete-data-file', request),

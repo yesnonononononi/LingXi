@@ -48,6 +48,7 @@ import type {SlotName} from '../slots/contract';
 declare module '../slots/contract' {
   interface SlotMap {
     'app.background.surface': {readonly kind: 'single'; readonly owner: Record<string, never>};
+    'app.background.media': {readonly kind: 'single'; readonly owner: Record<string, never>};
 
     'conversation.input.contextUsage': {readonly kind: 'single'; readonly owner: ChatInputContextUsageSlotProps};
     'conversation.input.modelSelector': {readonly kind: 'single'; readonly owner: ChatInputModelSelectorSlotProps};

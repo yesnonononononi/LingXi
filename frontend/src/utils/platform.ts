@@ -264,6 +264,17 @@ export interface ElectronHostFsAPI {
     content?: string;
     error?: string;
   }>;
+  readSubdirTextBatch?: (request: {
+    pluginId: string;
+    grantId: string;
+    relPath?: string;
+    targetFile: string;
+    maxEntries?: number;
+  }) => Promise<{
+    ok: boolean;
+    items?: Array<{ dirName: string; content: string }>;
+    error?: string;
+  }>;
   importFile: (request: {
     pluginId: string;
     grantId: string;

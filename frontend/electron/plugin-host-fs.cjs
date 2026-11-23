@@ -135,6 +135,33 @@ function readTextFile(rootDir, relPath) {
   return fs.readFileSync(target, 'utf8');
 }
 
+function readSubdirTextBatch(rootDir, {relPath = '', targetFile, maxEntries = 500} = {}) {
+  if (typeof targetFile !== 'string' || !targetFile.trim()) {
+    throw new Error('目标文件名不能为空');
+  }
+  const baseDir = resolveInside(rootDir, relPath);
+  if (!baseDir || !fs.existsSync(baseDir) || !fs.statSync(baseDir).isDirectory()) {
+    return [];
+  }
+  const limit = Math.min(2000, Math.max(1, Number(maxEntries) || 500));
+  const items = [];
+  for (const dirent of fs.readdirSync(baseDir, {withFileTypes: true})) {
+    if (!dirent.isDirectory()) continue;
+    if (items.length >= limit) break;
+    const subdir = path.join(baseDir, dirent.name);
+    const target = resolveInside(subdir, targetFile);
+    if (!target) continue;
+    try {
+      const stat = fs.statSync(target);
+      if (!stat.isFile() || stat.size > MAX_TEXT_BYTES) continue;
+      items.push({dirName: dirent.name, content: fs.readFileSync(target, 'utf8')});
+    } catch {
+      // 跳过不存在或不可读的子目录文件
+    }
+  }
+  return items;
+}
+
 function importFileToPluginData({grantRoot, relPath, pluginDataDir, pluginId, targetName}) {
   const srcPath = resolveInside(grantRoot, relPath);
   if (!srcPath || !fs.existsSync(srcPath) || !fs.statSync(srcPath).isFile()) {
@@ -254,6 +281,7 @@ function registerPluginHostFs({
     'host-fs:list-grants',
     'host-fs:read-dir',
     'host-fs:read-text',
+    'host-fs:read-subdir-text-batch',
     'host-fs:import-file',
     'host-fs:list-data-files',
     'host-fs:delete-data-file',
@@ -309,6 +337,19 @@ function registerPluginHostFs({
     if (!grantRoot) throw new Error('目录未授权或已失效');
     return {ok: true, content: readTextFile(grantRoot, relPath)};
   });
+
+  ipcMain.handle(
+    'host-fs:read-subdir-text-batch',
+    async (event, {pluginId, grantId, relPath, targetFile, maxEntries} = {}) => {
+      assertTrustedSender(event);
+      const grantRoot = resolveGrantRoot(grantsPath, pluginId, grantId);
+      if (!grantRoot) throw new Error('目录未授权或已失效');
+      return {
+        ok: true,
+        items: readSubdirTextBatch(grantRoot, {relPath, targetFile, maxEntries}),
+      };
+    },
+  );
 
   ipcMain.handle('host-fs:import-file', async (event, {pluginId, grantId, relPath, targetName} = {}) => {
     assertTrustedSender(event);
@@ -367,6 +408,7 @@ module.exports = {
   buildMediaResponse,
   importFileToPluginData,
   listDirectoryEntries,
+  readSubdirTextBatch,
   readTextFile,
   registerPluginHostFs,
   resolveInside,

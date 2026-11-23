@@ -67,6 +67,19 @@ test('registerPluginHostFs：目录授权、跨插件隔离、只读目录/文�
   );
   assert.equal(textRes.content, '{"ok":true}');
 
+  // 批量读取子目录下指定文件（不漏出越界路径）
+  const batchRes = await handlers.get('host-fs:read-subdir-text-batch')(
+    {trusted: true},
+    {pluginId: 'plugin-a', grantId: pick.grantId, targetFile: 'meta.json'},
+  );
+  assert.deepEqual(batchRes.items, [{dirName: 'sub', content: '{"ok":true}'}]);
+
+  const batchEscapeRes = await handlers.get('host-fs:read-subdir-text-batch')(
+    {trusted: true},
+    {pluginId: 'plugin-a', grantId: pick.grantId, targetFile: '../../outside.txt'},
+  );
+  assert.deepEqual(batchEscapeRes.items, []);
+
   // 跨插件隔离：plugin-b 不能使用 plugin-a 的 grantId
   await assert.rejects(
     () => handlers.get('host-fs:read-text')(
@@ -113,5 +126,5 @@ test('registerPluginHostFs：目录授权、跨插件隔离、只读目录/文�
   assert.equal(afterDel.items.length, 0);
 
   hostFs.close();
-  assert.equal(removed.length, 7);
+  assert.equal(removed.length, 8);
 });
