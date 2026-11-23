@@ -312,33 +312,37 @@ onBeforeUnmount(() => {
   <aside
     data-slot="sidebar"
     :class="[
-      // 顶部让位：整列（含表面、border-r、背景虚化）从标题栏条带下方开始，条带里保持纯透明、不铺任何底色 ——
-      // 玻璃表面压进条带会把壁纸闷暗，看着像侧栏盖住了顶栏。见 App.vue 的 .lx-titlebar-clear。
-      'relative shrink-0 overflow-hidden transition-[width,background-color,border-color] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] z-30 select-none border-r lx-titlebar-clear',
-      isCollapsed ? 'w-16' : 'w-64',
-      // 表面走令牌（带 alpha）+ 背景虚化：优先吃插件的 --lx-material-chrome-backdrop，未注入时回落 4px 虚化
-      'bg-lx-surface-sidebar',
-      isDark
-        ? 'border-lx-border-subtle text-lx-primary-soft'
-        : 'border-lx-border/80 text-lx-primary-soft'
+      // 整列从窗口顶开始排（Logo 行要落在标题栏条带里），但**表面**让开条带：底色/边框/虚化
+      // 全在下面的表面层上，从条带下沿起铺。条带里一格底色都不画，直接露壁纸。
+      'relative shrink-0 overflow-hidden transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] z-30 select-none',
+      'h-full text-lx-primary-soft',
+      isCollapsed ? 'w-16' : 'w-64'
     ]"
-    :style="{
-      backdropFilter: 'var(--lx-material-chrome-backdrop, blur(4px))',
-      WebkitBackdropFilter: 'var(--lx-material-chrome-backdrop, blur(4px))',
-    }"
   >
-    <!-- 固定宽度画布：内容按目标宽度（展开 256px / 收起 64px）一次性排版，外层宽度动画只推进裁切窗口，杜绝展开瞬间文字折行挤压 -->
-    <SlotOutlet name="conversation.sidebar.surface" kind="single" :owner="{ isCollapsed, isDark }">
-    <div :class="['h-full flex flex-col', isCollapsed ? 'w-16' : 'w-64']">
-    <!-- 顶部 chrome（Logo + 标题 + 折叠按钮）：浮在窗口标题栏条带里 —— 侧栏表面已让开条带
-         （.lx-titlebar-clear），这一行用 fixed 回到条带最左侧，宽度跟侧栏一起做同一条动画。
-         fixed 的包含块是视口，aside 的 overflow-hidden 裁不到它；层级靠 aside 的 z-30 抬起来，
-         所以仍压在 transparent 的 DesktopTitleBar 之上，按钮点得到、空白处照旧拖窗。 -->
+    <!-- 表面层：铺在整列背后，顶端从条带下沿开始（.lx-titlebar-offset-top）。
+         虚化必须挂在这一层，不能挂 aside —— backdrop-filter 会给 fixed 后代造包含块，
+         挂在外层时任何 fixed 子元素都会以侧栏而非视口为原点错位。
+         宽度靠 inset-x-0 跟随 aside 的宽度动画，不用自己再写一条过渡。 -->
     <div
       :class="[
-        'fixed top-0 left-0 z-40 px-3 flex items-center justify-between shrink-0 lx-titlebar-band transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]',
-        isCollapsed ? 'w-16' : 'w-64'
+        'pointer-events-none absolute inset-x-0 bottom-0 border-r transition-[background-color,border-color] duration-300 lx-titlebar-offset-top bg-lx-surface-sidebar',
+        isDark ? 'border-lx-border-subtle' : 'border-lx-border/80'
       ]"
+      :style="{
+        backdropFilter: 'var(--lx-material-chrome-backdrop, blur(4px))',
+        WebkitBackdropFilter: 'var(--lx-material-chrome-backdrop, blur(4px))',
+      }"
+      aria-hidden="true"
+    />
+    <!-- 固定宽度画布：内容按目标宽度（展开 256px / 收起 64px）一次性排版，外层宽度动画只推进裁切窗口，杜绝展开瞬间文字折行挤压 -->
+    <SlotOutlet name="conversation.sidebar.surface" kind="single" :owner="{ isCollapsed, isDark }">
+    <div :class="['relative h-full flex flex-col', isCollapsed ? 'w-16' : 'w-64']">
+    <!-- 顶部 chrome（Logo + 标题 + 折叠按钮）：在流内，高度就是标题栏条带（.lx-titlebar-band），
+         因为整列从窗口顶起排，这一行天然落在条带里、正对最左侧。绝不能改成 fixed 浮出去：
+         侧栏上有 backdrop-filter 时（主题包注入虚化）包含块会变成侧栏自己，top:0 会落到侧栏顶、
+         直接压住下面的「新会话」按钮。 -->
+    <div
+      class="shrink-0 px-3 py-1.5 flex items-center justify-between lx-titlebar-band"
       style="-webkit-app-region: drag;"
     >
       <div v-if="!isCollapsed" class="flex items-center gap-2 px-1">

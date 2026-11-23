@@ -111,20 +111,17 @@ html:has(.lx-chat-shell) body {
   padding-top: var(--lx-titlebar-height, 0px);
 }
 
-/* 标题栏条带「净空」：与 .lx-titlebar-inset 相对 —— 那条是「表面铺到窗口顶、只有内容退开」，
-   这条是「表面本身也让开」，条带里一格底色都不画，直接露出画布/壁纸。
-   侧栏用它：顶部那条带必须纯透明，玻璃表面（带 alpha + 虚化）压进去就会把壁纸闷成一块暗色，
-   看上去像「侧栏盖住了顶栏」。高度必须写成 calc 而不是 h-full + margin，否则多出 36px 撑出底边。
-   显式 height 也顺带让 flex 的 stretch 不再参与，元素底部才有确定落点。 */
-.lx-titlebar-clear {
-  margin-top: var(--lx-titlebar-height, 0px);
-  height: calc(100% - var(--lx-titlebar-height, 0px));
+/* 标题栏条带本身的高度：有内容要落在条带里（如侧栏的 Logo 行）就用它，别在组件里再写一遍
+   36px。浮层与流内行都靠它对齐 --lx-titlebar-height，条带高度一改，两边同时跟着走。
+   Web 端没有桌面壳、变量不存在，回落 auto —— 那儿根本没有条带，行高交给内容自然撑开。 */
+.lx-titlebar-band {
+  height: var(--lx-titlebar-height, auto);
 }
 
-/* 条带本身的高度：有东西要浮回条带里（如侧栏的 Logo 行）就用它，别在组件里再写一遍 36px。
-   fixed 定位的浮层靠它对齐 --lx-titlebar-height，条带高度一改两边同时跟着走。 */
-.lx-titlebar-band {
-  height: var(--lx-titlebar-height, 0px);
+/* 表面层的下沿：从条带底部开始铺。absolute 定位的表面层用它 + inset-x-0/bottom-0 定尺寸，
+   这样条带里保持纯透明、露壁纸，玻璃底只出现在内容区。 */
+.lx-titlebar-offset-top {
+  top: var(--lx-titlebar-height, 0px);
 }
 
 .desktop-shell .min-h-dvh {
