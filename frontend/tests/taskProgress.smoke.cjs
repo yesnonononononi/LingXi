@@ -16,6 +16,7 @@ import ChatMessageList from '../../../src/components/chat/ChatMessageList.vue';
 import { AgentToolName } from '../../../src/utils/toolNames';
 import { useBackgroundTasks } from '../../../src/views/chat/useBackgroundTasks';
 import { useChecklist } from '../../../src/views/chat/useChecklist';
+import { useTheme } from '../../../src/composables/useTheme';
 import { SessionEventStream } from '../../../src/views/chat/sessionEventStream';
 import '../../../src/style.css';
 const root = ref('9007199254740993'); const dark = ref(false); const executing = ref(true);
@@ -26,7 +27,7 @@ const messages = [{id:'process-answer',role:'assistant',timestamp:0,isComplete:f
 const stream = new SessionEventStream({onEvent: event => checklist.onEvent(event),
   onConnectionClosed: () => checklist.refresh(), onBackgroundTaskChanged: background.onTaskChanged});
 watch(root, (id, previous) => { if(previous) stream.release(previous); if(id) stream.acquire(id); }, {immediate:true});
-watch(dark, value => { document.documentElement.className = value ? 'dark' : 'light'; }, {immediate:true});
+watch(dark, value => { useTheme().setTheme(value ? 'dark' : 'light'); }, {immediate:true});
 onScopeDispose(() => stream.close());
 window.changeTheme = value => {dark.value = value;}; window.switchSession = id => {root.value = id;};
 window.changeExecuting = value => {executing.value = value;};

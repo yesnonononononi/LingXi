@@ -32,7 +32,14 @@ test('PT-2 设置弹窗为 profile 渲染 ProfileTab，并提供了导航按钮'
   const modal = stripComments(read('src/views/settings/SettingsModal.vue'));
   assert.match(modal, /data-settings-tab="profile"/, 'profile 必须有导航按钮，否则 tab 进不去');
   assert.match(modal, /activeTab === 'profile'/, '内容区必须有 profile 分支');
-  assert.match(modal, /<ProfileTab[\s\S]*?activeTab === 'profile'/, 'ProfileTab 必须挂在 activeTab === profile 上');
+  // 断言必须钉在「分支 + 槽位名 + 组件」三者连成的链上：只比文字先后会被导航按钮里
+  // 的 `:class="{... activeTab === 'profile' ...}"` 蒙过去（那条也在模板里），等于空守卫。
+  assert.match(
+    modal,
+    /<SlotOutlet\b[^>]*?activeTab === 'profile'[^>]*?name="settings\.tab\.profile"[^>]*?>[^]*?<ProfileTab\b/,
+    'ProfileTab 必须被 activeTab === profile 的 SlotOutlet 包住',
+  );
+  assert.equal((modal.match(/<ProfileTab\b/g) ?? []).length, 1, 'ProfileTab 只允许一处渲染，避免同一页签双份');
 });
 
 test('PT-3 ProfileTab 经 useDailyTokenUsage 取数（ActivityView 已移除），不得各自复制取数/派生逻辑', () => {
