@@ -128,6 +128,37 @@
 }
 
 /*
+ * 浮层材质唯一入口（背景 + 背景滤镜 + 层次阴影三件套）。
+ *
+ * 背景色、`backdrop-filter`、层次阴影是三个令牌，但它们永远一起出现：任何一处漏掉
+ * 就会得到「半透明底没有模糊」（正文和背后内容糊在一起）或「有底没层级」的浮层。
+ * 历史上这三件事被写成三种样子（Tailwind 类 / 内联 style / scoped CSS），每次新增浮层
+ * 都要人工对齐一遍，先后漏过 `material-popover-elevation` 零消费、ContextMenu 硬编码
+ * `backdrop-blur-2xl`、TokenUsagePopover 自己写一套 CSS。
+ *
+ * 所以：浮层容器只能挂这个类，**禁止在别处直接引用这三个令牌**（门禁
+ * tests/popoverMaterial.test.cjs 会扫源码）。圆角、边框色、内边距、定位留给调用点 ——
+ * 材质是材质，几何是几何，混在一起才会出现「九个浮层九种拼法」。
+ */
+@utility lx-material-popover {
+  background: var(--lx-popover-surface);
+  -webkit-backdrop-filter: var(--lx-material-popover-backdrop, blur(12px));
+  backdrop-filter: var(--lx-material-popover-backdrop, blur(12px));
+  box-shadow: var(--lx-material-popover-elevation);
+}
+
+/*
+ * 无阴影变体：贴着输入卡片上沿弹出的菜单（快捷指令）刻意不投影 ——
+ * 阴影会糊在下方的输入卡片上，看着像脏了一块。除了这一条阴影，材质与上面完全一致，
+ * 仍是同一个令牌入口，不是「自己拼一套」。
+ */
+@utility lx-material-popover-flat {
+  background: var(--lx-popover-surface);
+  -webkit-backdrop-filter: var(--lx-material-popover-backdrop, blur(12px));
+  backdrop-filter: var(--lx-material-popover-backdrop, blur(12px));
+}
+
+/*
  * 输入区团队徽章里团队名的截断上限。
  *
  * 它不是对话列宽 —— 套 max-w-lx-chat 会把徽章撑满整行；但也不该把 10rem 这种魔法数字

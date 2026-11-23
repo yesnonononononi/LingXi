@@ -65,9 +65,8 @@ const modeWarn = (mode: AgentPermissionMode): boolean => isAccessModeMismatch(mo
   <SlotOutlet name="conversation.input.popoverShell" kind="hoc" entry-key="access" :owner="{ kind: 'access' }">
   <div
     data-slot="chat-input-access-menu"
-    class="bottom-full z-50 absolute left-0 w-[228px] p-1 rounded-[14px] border bg-lx-popover-surface shadow-[var(--lx-material-popover-elevation)] [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
+    class="bottom-full z-50 absolute left-0 w-[228px] p-1 rounded-[14px] border lx-material-popover [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
     :class="isDark !== false ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
-    :style="{ backdropFilter: 'var(--lx-material-popover-backdrop, blur(12px))', WebkitBackdropFilter: 'var(--lx-material-popover-backdrop, blur(12px))' }"
     role="menu"
   >
     <div class="flex items-center gap-1 px-2 pt-1 pb-1 select-none">

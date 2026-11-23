@@ -1856,8 +1856,7 @@ defineExpose({
       <div
         data-testid="chat-command-menu"
         data-slot="chat-input-command-menu"
-        class="bottom-full z-40 absolute inset-x-0 p-1.5 bg-lx-popover-surface rounded-xl border border-lx-border-subtle [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both]"
-        :style="{ backdropFilter: 'var(--lx-material-popover-backdrop, blur(12px))', WebkitBackdropFilter: 'var(--lx-material-popover-backdrop, blur(12px))' }"
+        class="bottom-full z-40 absolute inset-x-0 p-1.5 lx-material-popover-flat rounded-xl border border-lx-border-subtle [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both]"
       >
         <div class="px-2.5 pt-1 pb-1.5 text-xs font-medium select-none" :class="MUTED">
                     {{ t('chat.input.quickCommands') }}
@@ -1894,9 +1893,8 @@ defineExpose({
       <div
         ref="agentMenuRef"
         data-slot="chat-input-agent-menu"
-        class="bottom-[calc(100%+8px)] z-50 absolute inset-x-0 shadow-[var(--lx-material-popover-elevation)] p-1.5 rounded-xl border bg-lx-popover-surface [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both]"
+        class="bottom-[calc(100%+8px)] z-50 absolute inset-x-0 lx-material-popover p-1.5 rounded-xl border [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both]"
         :class="isDark !== false ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
-        :style="{ backdropFilter: 'var(--lx-material-popover-backdrop, blur(12px))', WebkitBackdropFilter: 'var(--lx-material-popover-backdrop, blur(12px))' }"
       >
         <div class="px-2.5 pt-1.5 pb-1.5 shrink-0 border-b border-lx-border-subtle">
           <input
@@ -2236,9 +2234,8 @@ defineExpose({
             <SlotOutlet v-if="effortOpen" name="conversation.input.popoverShell" kind="hoc" entry-key="effort" :owner="{ kind: 'effort' }">
             <div
               data-slot="chat-input-effort-menu"
-              class="bottom-full z-50 absolute left-0 w-[236px] p-3 origin-bottom-left rounded-[14px] border bg-lx-popover-surface shadow-[var(--lx-material-popover-elevation)] [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
+              class="bottom-full z-50 absolute left-0 w-[236px] p-3 origin-bottom-left rounded-[14px] border lx-material-popover [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
               :class="isDark !== false ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
-              :style="{ backdropFilter: 'var(--lx-material-popover-backdrop, blur(12px))', WebkitBackdropFilter: 'var(--lx-material-popover-backdrop, blur(12px))' }"
               role="dialog"
               aria-label="Effort"
             >

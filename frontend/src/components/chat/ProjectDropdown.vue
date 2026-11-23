@@ -141,10 +141,10 @@ onBeforeUnmount(() => {
       v-if="isOpen"
       data-slot="project-selector-menu"
       :class="[
-        'absolute left-0 top-full mt-1.5 w-60 rounded-xl border shadow-2xl p-1.5 z-50 transition-all animate-in fade-in zoom-in-95 duration-150 backdrop-blur-2xl',
+        'absolute left-0 top-full mt-1.5 w-60 rounded-xl border p-1.5 z-50 transition-all animate-in fade-in zoom-in-95 duration-150 lx-material-popover',
         isDark
-          ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-primary-soft shadow-lx-3'
-          : 'bg-lx-surface-hover border-lx-border text-lx-primary-soft shadow-lx-2'
+          ? 'border-lx-border-subtle text-lx-primary-soft'
+          : 'border-lx-border text-lx-primary-soft'
       ]"
     >
       <!-- 1. Existing Workspaces List -->

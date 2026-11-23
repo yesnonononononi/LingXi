@@ -392,24 +392,20 @@ test('宿主保留输入外壳与浮层的插件语义锚点', () => {
   const usage = readFileSync(resolve(process.cwd(), 'src/components/chat/ChatInputContextUsage.vue'), 'utf8');
   assert.match(usage, /data-slot="chat-input-usage-tip"/);
 
-  // 「本轮用量」是顶层级 popover，不在任何祖先容器的裁切范围内，只能靠自己吃浮层令牌
+  // 「本轮用量」是顶层级 popover，不在任何祖先容器的裁切范围内，必须挂浮层材质入口
   const usagePopover = readFileSync(resolve(process.cwd(), 'src/components/chat/TokenUsagePopover.vue'), 'utf8');
-  assert.match(usagePopover, /\.usage-card\s*\{[^}]*background:\s*var\(--lx-popover-surface\)/);
-  assert.match(usagePopover, /\.usage-card\s*\{[^}]*backdrop-filter:\s*var\(--lx-material-popover-backdrop/);
-  assert.match(usagePopover, /\.usage-card\s*\{[^}]*box-shadow:\s*var\(--lx-material-popover-elevation\)/);
+  assert.match(usagePopover, /class="usage-card lx-material-popover"/);
 
-  // 浮层阴影令牌必须有真实消费方（5 个浮层元素 + 加号子菜单壳），否则插件覆盖 material-popover-elevation 等于空转
-  const popoverShadowConsumers = [
-    ['ChatInputAccessMenu.vue', 1],
-    ['ChatInputArea.vue', 2],
-    ['ChatInputContextUsage.vue', 1],
-    ['ChatInputPlusMenu.vue', 2],
-  ] as const;
-  for (const [file, expected] of popoverShadowConsumers) {
-    const source = readFileSync(resolve(process.cwd(), 'src/components/chat', file), 'utf8');
-    const hits = (source.match(/shadow-\[var\(--lx-material-popover-elevation\)\]/g) ?? []).length;
-    assert.equal(hits, expected, `${file} 消费浮层阴影令牌的次数不对：${hits}`);
-  }
+  // 浮层材质必须真消费三个令牌（阴影/底色/模糊），否则插件覆盖 material-popover-* 等于空转。
+  // 逐个消费方的清单在 tests/popoverMaterial.test.cjs 里维护，这里只验证「入口真的连着令牌」。
+  const styleCss = readFileSync(resolve(process.cwd(), 'src/style.css'), 'utf8');
+  const materialBlock = styleCss.slice(
+    styleCss.indexOf('@utility lx-material-popover {'),
+    styleCss.indexOf('}', styleCss.indexOf('@utility lx-material-popover {')),
+  );
+  assert.match(materialBlock, /background:\s*var\(--lx-popover-surface\)/);
+  assert.match(materialBlock, /backdrop-filter:\s*var\(--lx-material-popover-backdrop/);
+  assert.match(materialBlock, /box-shadow:\s*var\(--lx-material-popover-elevation\)/);
 
   const contextMenu = readFileSync(resolve(process.cwd(), 'src/components/common/ContextMenu.vue'), 'utf8');
   assert.match(contextMenu, /data-slot="context-menu"/);
@@ -417,15 +413,12 @@ test('宿主保留输入外壳与浮层的插件语义锚点', () => {
   const select = readFileSync(resolve(process.cwd(), 'src/components/common/LxSelect.vue'), 'utf8');
   assert.match(select, /data-slot="select-menu"/);
 
-  // 两个全局下拉菜单同样消费浮层阴影令牌（LxSelect 经 --gs-shadow 转发给 settings / popup 两种面板）
-  assert.match(contextMenu, /shadow-\[var\(--lx-material-popover-elevation\)\]/);
-  assert.match(select, /'--gs-shadow': 'var\(--lx-material-popover-elevation\)'/);
+  // 两个全局下拉菜单同样走同一个浮层材质入口
+  assert.match(contextMenu, /lx-material-popover/);
+  assert.match(select, /lx-material-popover/);
 
-  // 下拉菜单的底色也归浮层令牌管；触发器不是浮层，必须继续用表面令牌，别被串味
-  assert.match(contextMenu, /bg-lx-popover-surface/);
-  assert.match(select, /'--gs-menu-surface': 'var\(--lx-popover-surface\)'/);
+  // 触发器不是浮层，必须继续用表面令牌，别被串味
   assert.match(select, /'--gs-surface': 'var\(--lx-surface\)'/);
-  assert.equal((select.match(/background: var\(--gs-menu-surface\)/g) ?? []).length, 2);
 
   const sidebar = readFileSync(resolve(process.cwd(), 'src/components/chat/Sidebar.vue'), 'utf8');
   assert.equal((sidebar.match(/data-slot="sidebar-new-session"/g) ?? []).length, 2);

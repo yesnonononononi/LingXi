@@ -103,9 +103,6 @@ const glideTokens = computed<CSSProperties>(() => {
   return {
     '--gs-accent': 'var(--lx-text-primary)',
     '--gs-surface': 'var(--lx-surface)',
-    // 菜单面板走浮层底色（触发器仍用 --gs-surface，二者别混：触发器不是浮层）
-    '--gs-menu-surface': 'var(--lx-popover-surface)',
-    '--gs-shadow': 'var(--lx-material-popover-elevation)',
     '--gs-highlight': 'var(--lx-surface-active)',
     '--gs-text': 'var(--lx-text-primary)',
     '--gs-radius': `${radius}px`,
@@ -482,9 +479,9 @@ defineExpose({ open, close });
           :aria-label="label"
           :style="[glideTokens, panelStyle]"
           :class="isSettings
-            ? ['settings-select-menu', { 'opens-up': opensUp }]
+            ? ['settings-select-menu lx-material-popover', { 'opens-up': opensUp }]
             : [
-              'lx-select-popup-menu fixed flex flex-col overflow-hidden p-1 z-[1000] min-w-[10.5rem] max-w-[14rem] max-h-96',
+              'lx-select-popup-menu lx-material-popover fixed flex flex-col overflow-hidden p-1 z-[1000] min-w-[10.5rem] max-w-[14rem] max-h-96',
               isDark ? 'dark border border-lx-border-subtle' : 'light border border-lx-border/80',
             ]"
           @pointerdown.prevent
@@ -664,11 +661,7 @@ defineExpose({ open, close });
 .settings-select-menu {
   @apply fixed z-[1000] overflow-y-auto border border-lx-border p-1 text-xs dark:border-lx-border-subtle;
   border-radius: var(--gs-radius);
-  background: var(--gs-menu-surface);
-  backdrop-filter: var(--lx-material-popover-backdrop, blur(12px));
-  -webkit-backdrop-filter: var(--lx-material-popover-backdrop, blur(12px));
   color: var(--gs-text);
-  box-shadow: var(--gs-shadow);
   transform-origin: var(--gs-origin, top left);
 }
 .settings-select-menu.opens-up { transform-origin: var(--gs-origin, bottom left); }
@@ -717,11 +710,7 @@ defineExpose({ open, close });
 }
 .lx-select-popup-menu {
   border-radius: var(--gs-radius);
-  background: var(--gs-menu-surface);
-  backdrop-filter: var(--lx-material-popover-backdrop, blur(12px));
-  -webkit-backdrop-filter: var(--lx-material-popover-backdrop, blur(12px));
   color: var(--gs-text);
-  box-shadow: var(--gs-shadow);
   transform-origin: var(--gs-origin, top left);
 }
 .lx-select-popup-option {
