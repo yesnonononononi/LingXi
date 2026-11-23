@@ -103,7 +103,7 @@ const glideTokens = computed<CSSProperties>(() => {
   return {
     '--gs-accent': 'var(--lx-text-primary)',
     '--gs-surface': 'var(--lx-surface)',
-    '--gs-shadow': 'var(--lx-shadow-2)',
+    '--gs-shadow': 'var(--lx-material-popover-elevation)',
     '--gs-highlight': 'var(--lx-surface-active)',
     '--gs-text': 'var(--lx-text-primary)',
     '--gs-radius': `${radius}px`,

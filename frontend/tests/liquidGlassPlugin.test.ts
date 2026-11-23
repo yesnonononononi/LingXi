@@ -389,6 +389,10 @@ test('宿主保留输入外壳与浮层的插件语义锚点', () => {
   const select = readFileSync(resolve(process.cwd(), 'src/components/common/LxSelect.vue'), 'utf8');
   assert.match(select, /data-slot="select-menu"/);
 
+  // 两个全局下拉菜单同样消费浮层阴影令牌（LxSelect 经 --gs-shadow 转发给 settings / popup 两种面板）
+  assert.match(contextMenu, /shadow-\[var\(--lx-material-popover-elevation\)\]/);
+  assert.match(select, /'--gs-shadow': 'var\(--lx-material-popover-elevation\)'/);
+
   const sidebar = readFileSync(resolve(process.cwd(), 'src/components/chat/Sidebar.vue'), 'utf8');
   assert.equal((sidebar.match(/data-slot="sidebar-new-session"/g) ?? []).length, 2);
   assert.match(sidebar, /data-slot="sidebar-filter-input"/);
