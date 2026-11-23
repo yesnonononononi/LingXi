@@ -1,0 +1,60 @@
+/* 极光背景装饰：三个缓慢漂移的光球 + 一条斜置色带。配色随调色板走 `--lg-orb-*`。 */
+
+.aurora {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ribbon {
+  position: absolute;
+  inset: -18% -10% auto -10%;
+  height: 60%;
+  background: linear-gradient(118deg, transparent 12%, var(--lg-orb-a) 38%, var(--lg-orb-b) 64%, transparent 88%);
+  filter: blur(66px);
+  opacity: 0.85;
+  transform: rotate(-6deg);
+}
+
+.orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(74px);
+}
+
+.orb1 {
+  width: 50vw;
+  height: 44vh;
+  top: -10vh;
+  left: -6vw;
+  background: radial-gradient(circle, var(--lg-orb-a) 0%, transparent 70%);
+  animation: drift 16s ease-in-out infinite alternate;
+}
+
+.orb2 {
+  width: 42vw;
+  height: 38vh;
+  top: 10vh;
+  right: 4vw;
+  background: radial-gradient(circle, var(--lg-orb-b) 0%, transparent 70%);
+  animation: drift 20s ease-in-out infinite alternate-reverse;
+}
+
+.orb3 {
+  width: 38vw;
+  height: 32vh;
+  bottom: -8vh;
+  left: 28vw;
+  background: radial-gradient(circle, var(--lg-orb-c) 0%, transparent 72%);
+}
+
+@keyframes drift {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(26px, 16px, 0) scale(1.06); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orb1, .orb2 { animation: none; }
+}

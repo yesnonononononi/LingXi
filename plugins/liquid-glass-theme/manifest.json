@@ -5,19 +5,32 @@
   "version": "1.3.0",
   "publisher": "LingXi",
   "frontend": {
-    "main": "index.js"
+    "main": "dist/index.js",
+    "styles": "dist/index.css"
   },
   "backend": null,
   "description": "Apple Liquid Glass 风格整套界面美化：明暗双态冰透令牌、动态极光折射背景、HOC 液态玻璃气泡装饰与专属设置页调节面板。",
   "author": "LingXi",
   "contributes": {
     "themes": [
-      { "id": "glacier", "label": "冰川蓝" },
-      { "id": "aurora", "label": "极光紫" },
-      { "id": "pearl", "label": "银雾白" }
+      {
+        "id": "glacier",
+        "label": "冰川蓝"
+      },
+      {
+        "id": "aurora",
+        "label": "极光紫"
+      },
+      {
+        "id": "pearl",
+        "label": "银雾白"
+      }
     ],
     "settings.section": [
-      { "id": "appearance", "label": "液态玻璃" }
+      {
+        "id": "appearance",
+        "label": "液态玻璃"
+      }
     ]
   }
 }

@@ -1,0 +1,54 @@
+/*
+ * 输入舱外壳、设置弹窗外壳与气泡装饰。
+ *
+ * 动态值全部走 `--lg-*` 变量（由插件按配置与明暗态算好挂在根元素上）：
+ * 明暗两面共用一条规则，因为 `--lx-canvas` 已被本插件 overrideTokens 覆盖成当前调色板的画布色。
+ */
+
+.inputShell {
+  width: 100%;
+  --border-glow-bg: transparent;
+  backdrop-filter: blur(var(--lg-blur)) saturate(175%);
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(175%);
+  border-radius: var(--lx-material-shell-radius);
+  border: 1px solid var(--lx-border-default);
+  box-shadow: var(--lx-material-shell-elevation);
+  background: color-mix(in srgb, var(--lx-canvas) var(--lg-input-alpha), transparent);
+}
+
+.inputShell > div {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.settingsShell {
+  display: contents;
+}
+
+.settingsShell > [role="dialog"] {
+  background: color-mix(in srgb, var(--lx-canvas) var(--lg-modal-alpha), transparent);
+  backdrop-filter: blur(var(--lg-blur)) saturate(175%);
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(175%);
+  border-color: var(--lg-dialog-border);
+  box-shadow: var(--lg-dialog-shadow);
+}
+
+.ornamentWrap {
+  position: relative;
+  width: 100%;
+}
+
+.ornamentBubble {
+  position: absolute;
+  top: -14px;
+  right: -14px;
+  width: 42px;
+  height: 42px;
+  border-radius: 9999px;
+  pointer-events: none;
+  z-index: 30;
+  background-image: var(--lg-bubble, none);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  backdrop-filter: var(--lx-material-ornament-backdrop);
+}

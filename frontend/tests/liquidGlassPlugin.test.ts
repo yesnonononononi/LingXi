@@ -64,7 +64,7 @@ function setupEnv(pluginsRoot: string) {
     },
     async readEntry(pluginId) {
       const entry = readEntrySource(pluginsRoot, pluginId);
-      return { ok: true, manifest: entry.manifest, source: entry.source };
+      return { ok: true, manifest: entry.manifest, source: entry.source, styles: entry.styles };
     },
     async readAsset(req) {
       return { ok: true, dataUrl: readAssetDataUrl(pluginsRoot, req.id, req.path) };
@@ -196,17 +196,28 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
   }
   globalThemeService.setPreference('dark');
 
-  // 自有样式零 !important、零 --lx-* 声明、零 [data-slot] 穿透
+  // 自有样式来自 dist/index.css（CSS Modules 哈希类名，插件不再自己挂 <style>）
   const ownCss = env.styleNodes[0]?.textContent ?? '';
+  assert.match(env.styleNodes[0]?.attrs['data-lx-plugin'] ?? '', /^liquid-glass-theme$/);
   assert.doesNotMatch(ownCss, /!important/);
   assert.doesNotMatch(ownCss, /--lx-[a-z0-9-]+\s*:/);
   assert.doesNotMatch(ownCss, /\[data-slot=/);
-  assert.match(ownCss, /\.lx-lg-ornament-bubble\s*\{[^}]*background-image:\s*url\("data:image\/svg\+xml;base64,[^"]+"\)/);
-  // 浮层预览必须真的吃浮层令牌（否则预览块只是一块普通卡片，调色时看不到反馈）
-  assert.match(ownCss, /\.lx-lg-popover-preview\s*\{[^}]*background:\s*var\(--lx-popover-surface\)/);
-  // 内部分页条：横向胶囊条，激活页靠强调色区分
-  assert.match(ownCss, /\.lx-lg-tabs\s*\{[^}]*display:\s*inline-flex/);
-  assert.match(ownCss, /\.lx-lg-tab--active\s*\{[^}]*background:\s*var\(--lx-accent-soft\)/);
+  // 类名必须是哈希形态：出现 .lx-lg-* 说明 CSS Modules 没生效，插件会污染宿主
+  assert.doesNotMatch(ownCss, /\.lx-lg-/);
+  const hashedRule = (local: string) => new RegExp(`\\.lx-[\\w-]*${local}[\\w-]*\\s*\\{`);
+  // 气泡高光走 `--lg-bubble`（构建期资产内联成 data URL，由插件按配置挂在根元素上）
+  assert.match(ownCss, /\.lx-[\w-]*ornamentBubble[\w-]*\s*\{[^}]*background-image:\s*var\(--lg-bubble/);
+  assert.match(ownCss, hashedRule('popoverPreview'));
+  assert.match(ownCss, /\.lx-[\w-]*popoverPreview[\w-]*\s*\{[^}]*background:\s*var\(--lx-popover-surface\)/);
+  assert.match(ownCss, /\.lx-[\w-]*tabs[\w-]*\s*\{[^}]*display:\s*inline-flex/);
+  assert.match(ownCss, /\.lx-[\w-]*tabActive[\w-]*\s*\{[^}]*background:\s*var\(--lx-accent-soft\)/);
+  // 输入舱与设置弹窗共用 `--lx-canvas`：明暗两态靠令牌翻转，不再需要 html.dark 选择器
+  assert.match(ownCss, /color-mix\(in srgb,\s*var\(--lx-canvas\)\s*var\(--lg-input-alpha\)/);
+  assert.match(ownCss, /color-mix\(in srgb,\s*var\(--lx-canvas\)\s*var\(--lg-modal-alpha\)/);
+  assert.doesNotMatch(ownCss, /html\.dark|html:not\(\.dark\)/);
+  // 气泡资源在构建期已内联进 JS，运行时不再读 read-asset
+  const entrySource = readEntrySource(tempRoot, 'liquid-glass-theme').source;
+  assert.match(entrySource, /data:image\/svg\+xml/);
   assert.ok(globalSlotRegistry.listEntries('conversation.input.shell').some(e => e.key === 'liquid-glass-theme/glass-shell'));
   assert.ok(globalSlotRegistry.listEntries('settings.modal.shell').some(e => e.key === 'liquid-glass-theme/settings-glass-shell'));
   assert.ok(globalSlotRegistry.listEntries('conversation.input.ornament').some(e => e.key === 'liquid-glass-theme/bubble-ornament'));
@@ -215,7 +226,7 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
   const bgSlot = host.pluginSlots.background.surface as unknown as { render?: () => VNode };
   assert.ok(bgSlot?.render);
   const bgVnode = bgSlot.render();
-  assert.equal(bgVnode.props?.class, 'lx-lg-aurora');
+  assert.match(String(bgVnode.props?.class ?? ''), /lx-surface-module-aurora-/);
 
   const usageSlot = host.pluginSlots.chatInput.contextUsage as unknown as {
     setup?: (props: Record<string, unknown>) => () => VNode;
@@ -274,8 +285,12 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
 
   assert.equal(env.styleNodes.length, 1);
   assert.match(env.styleNodes[0]?.textContent ?? '', /--border-glow-bg:\s*transparent/);
-  assert.match(env.styleNodes[0]?.textContent ?? '', /40%, transparent\)/);
-  assert.match(env.styleNodes[0]?.textContent ?? '', /20%, transparent\)/);
+  // 配置驱动的值走根元素上的 --lg-* 变量：模糊 32px、透明度 45% 折算成 20%/40%
+  const panelVars = () => ((panelComp.render() as VNode).props?.style ?? {}) as Record<string, string>;
+  assert.equal(panelVars()['--lg-blur'], '32px');
+  assert.equal(panelVars()['--lg-input-alpha'], '20%');
+  assert.equal(panelVars()['--lg-modal-alpha'], '40%');
+  assert.equal(panelVars()['--lg-orb-a'], 'rgba(167, 139, 250, 0.30)');
   const updatedOverrides = globalThemeService.getSnapshot().overrides;
   assert.equal(updatedOverrides['canvas'], '#0a0816');
   assert.match(updatedOverrides['material-shell-backdrop'] ?? '', /^blur\(32px\)/);
@@ -284,7 +299,9 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
   // 拉到 0% 不透明度与 0px 模糊半径时，无强制下限兜底，可达到全透明无模糊；但浮层独立保持高遮挡
   (blurSlider.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '0' } });
   (opacitySlider.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '0' } });
-  assert.match(env.styleNodes[0]?.textContent ?? '', /0%, transparent\)/);
+  assert.equal(panelVars()['--lg-blur'], '0px');
+  assert.equal(panelVars()['--lg-input-alpha'], '0%');
+  assert.equal(panelVars()['--lg-modal-alpha'], '0%');
   assert.match(globalThemeService.getSnapshot().overrides['material-chrome-backdrop'] ?? '', /^blur\(0px\)/);
   assert.equal(globalThemeService.getSnapshot().overrides['surface-sidebar'], 'rgba(12, 18, 34, 0.00)');
   assert.equal(globalThemeService.getSnapshot().overrides['popover-surface'], 'rgba(12, 18, 34, 0.90)');
