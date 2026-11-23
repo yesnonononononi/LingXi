@@ -97,8 +97,9 @@ html:has(.lx-chat-shell) body {
   overflow-y: hidden;
 }
 
-/* 聊天页自己让位，容器别再替它让一次：侧栏与右侧面板的表面要一直铺到窗口顶（条带里不留空档），
-   只有内容退开 36px。其它页面（/models 等）没有这种整列表面，继续由 .desktop-content 统一让位。 */
+/* 聊天页自己让位，容器别再替它让一次：聊天页各列各自决定条带怎么处理（侧栏让开整列，
+   右侧面板表面铺到窗口顶），只有内容退开 36px。其它页面（/models 等）没有这种整列表面，
+   继续由 .desktop-content 统一让位。 */
 .desktop-content:has(> .lx-chat-shell) {
   padding-top: 0;
 }
@@ -108,6 +109,16 @@ html:has(.lx-chat-shell) body {
    列内绝对定位元素不会跟着退，必须自己用 calc(var(--lx-titlebar-height, 0px) + 原偏移) 抬高。 */
 .lx-titlebar-inset {
   padding-top: var(--lx-titlebar-height, 0px);
+}
+
+/* 标题栏条带「净空」：与 .lx-titlebar-inset 相对 —— 那条是「表面铺到窗口顶、只有内容退开」，
+   这条是「表面本身也让开」，条带里一格底色都不画，直接露出画布/壁纸。
+   侧栏用它：顶部那条带必须纯透明，玻璃表面（带 alpha + 虚化）压进去就会把壁纸闷成一块暗色，
+   看上去像「侧栏盖住了顶栏」。高度必须写成 calc 而不是 h-full + margin，否则多出 36px 撑出底边。
+   显式 height 也顺带让 flex 的 stretch 不再参与，元素底部才有确定落点。 */
+.lx-titlebar-clear {
+  margin-top: var(--lx-titlebar-height, 0px);
+  height: calc(100% - var(--lx-titlebar-height, 0px));
 }
 
 .desktop-shell .min-h-dvh {
