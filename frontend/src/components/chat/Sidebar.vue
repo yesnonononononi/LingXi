@@ -32,8 +32,6 @@ const props = defineProps<{
   activeWorkspaceId?: string | number | null;
   isCollapsed: boolean;
   isDark?: boolean;
-  /** 新建会话请求在途：按钮禁用并要求视觉收敛，避免连点建出多条草稿会话。 */
-  isCreatingSession?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -369,47 +367,9 @@ onBeforeUnmount(() => {
       </span>
     </div>
 
-    <!-- New Chat Button (+ 新会话) -->
-    <div class="px-3 py-1.5 shrink-0">
-      <button
-        v-if="!isCollapsed"
-        data-slot="sidebar-new-session"
-        :disabled="isCreatingSession"
-        @click="emit('newSession', activeWorkspaceId)"
-        :class="[
-          'w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border text-xs sm:text-sm font-medium transition-all shadow-xs cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed',
-          isDark
-            ? 'bg-lx-surface/90 border-lx-border-subtle hover:bg-lx-surface-elevated hover:border-lx-border-subtle text-lx-secondary hover:text-lx-primary'
-            : 'bg-lx-surface border-lx-border hover:border-lx-border-strong hover:bg-lx-surface text-lx-primary-soft'
-        ]"
-        :title="t('chat.sidebar.newChat')"
-      >
-        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-          <circle cx="12" cy="12" r="9" stroke-width="1.8"/>
-          <path d="M12 8v8M8 12h8" stroke-width="1.8" stroke-linecap="round"/>
-        </svg>
-        <span>{{ t('chat.sidebar.newSession') }}</span>
-      </button>
+    <!-- 新会话入口已移除：侧栏顶部不放这个按钮（新建走工作区行的「在该工作区新建会话」与全局快捷键）。
+         `newSession` 事件与 isCreatingSession 仍保留在对外契约里，插槽替身照样能用。 -->
 
-      <!-- Collapsed New Chat Icon -->
-      <button
-        v-else
-        data-slot="sidebar-new-session"
-        :disabled="isCreatingSession"
-        @click="emit('newSession', activeWorkspaceId)"
-        :class="[
-          'w-10 h-10 mx-auto flex items-center justify-center rounded-xl border transition-all shadow-xs cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed',
-          isDark
-            ? 'bg-lx-surface/90 border-lx-border-subtle hover:bg-lx-surface-elevated hover:border-lx-border-subtle text-lx-secondary hover:text-lx-primary'
-            : 'bg-lx-surface border-lx-border hover:border-lx-border-strong text-lx-primary-soft'
-        ]"
-        :title="t('chat.sidebar.newSession')"
-      >
-        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-          <path d="M12 5v14M5 12h14" stroke-width="2" stroke-linecap="round"/>
-        </svg>
-      </button>
-    </div>
 
     <!-- Workspaces Section Header -->
     <div v-if="!isCollapsed" class="px-4 pt-3 pb-1 flex items-center justify-between shrink-0 text-lx-muted">

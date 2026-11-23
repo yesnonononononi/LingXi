@@ -13,7 +13,6 @@
       :workspaces="localWorkspaces"
       :activeWorkspaceId="localActiveWorkspaceId"
       :isCollapsed="isSidebarCollapsed"
-      :isCreatingSession="creatingSession"
       :isDark="displayIsDark"
       @selectSession="handleSidebarSessionSelect"
       @newSession="handleNewSession"
@@ -918,7 +917,6 @@ const {
   ensureDesignSession,
   uploadDraftImage,
   saveDraftNow,
-  creatingSession,
   handleSelectSidebarSession,
   handleNewSession,
   handleDeleteSession,
