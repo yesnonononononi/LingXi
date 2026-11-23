@@ -69,6 +69,21 @@ export interface ChatMessageUserBodySlotProps {
   readonly onPreviewDocument: (doc: PastedDocument) => void;
 }
 
+/**
+ * 用户提问气泡外壳插槽 props（hoc）。
+ *
+ * <p>这是<b>装饰点</b>：默认槽内容是宿主渲染好的气泡本体，插件包一层做玻璃边框、光晕、角标就够用。
+ * 只给「要不要加装饰」的判断依据，正文渲染与动作回调一律留在 `userBody` 插槽，
+ * 免得同一个气泡出现两套渲染入口。</p>
+ */
+export interface ChatMessageUserBubbleSlotProps {
+  readonly message: ChatMessage;
+  readonly isDark: boolean;
+  readonly hasImages: boolean;
+  readonly hasDocuments: boolean;
+  readonly hasText: boolean;
+}
+
 /** 消息列表项整行插槽 props（在 ChatMessageList 中替换整行 ChatMessageItem）。 */
 export interface ChatMessageItemSlotProps {
   readonly message: ChatMessage;

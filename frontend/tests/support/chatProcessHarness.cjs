@@ -82,8 +82,8 @@ const PROCESS_AREA_REAL_PREFIXES = Object.freeze([
   /CardHeader\.vue$/,
 ]);
 
-function isUnderRealLoadDir(file) {
-  return REAL_LOAD_DIRS.some(dir => file.startsWith(dir + path.sep));
+function isUnderRealLoadDir(file, extraDirs = []) {
+  return REAL_LOAD_DIRS.concat(extraDirs).some(dir => file.startsWith(dir + path.sep));
 }
 
 /**
@@ -91,11 +91,11 @@ function isUnderRealLoadDir(file) {
  *
  * @param {string} resolved 已解析的绝对路径
  * @param {string} request 原始请求串（供显式名单匹配）
- * @param {{ realPlanCards: boolean, extraStubs: RegExp[] }} options
+ * @param {{ realPlanCards: boolean, extraStubs: RegExp[], realLoadDirs: string[] }} options
  * @returns {object|null} 桩组件；`null` 表示「递归真实加载」
  */
 function resolveVueStub(resolved, request, options) {
-  const inRealDir = isUnderRealLoadDir(resolved);
+  const inRealDir = isUnderRealLoadDir(resolved, options.realLoadDirs);
   // 1. 调用方追加的桩（用于「证明桩掉会变红」这类自证用例）。
   for (const pattern of options.extraStubs) {
     if (pattern.test(request) || pattern.test(resolved)) return STUB_SHELL_COMPONENT;
@@ -121,7 +121,8 @@ function resolveVueStub(resolved, request, options) {
  *
  * @param {string} filename 绝对路径
  * @param {{ realPlanCards?: boolean, extraStubs?: RegExp[], restrictToRealPrefixes?: boolean,
- *   moduleStubs?: Array<{test: RegExp, exports: object}>, compileId?: string }} [options]
+ *   moduleStubs?: Array<{test: RegExp, exports: object}>, compileId?: string,
+ *   realLoadDirs?: string[], sharedCache?: Map<string, object> }} [options]
  *   `moduleStubs` 用于替换任意模块（如 services/*）：命中即返回给定导出，避免测试触网。
  * @returns {object} 模块导出
  */
@@ -133,8 +134,12 @@ function loadModule(filename, options = {}) {
     moduleStubs: options.moduleStubs ?? [],
     sourceOverrides: options.sourceOverrides ?? [],
     compileId: options.compileId ?? 'chat-process-harness',
+    // 追加真实加载目录：需要真实加载 `components/chat` 之外组件（如槽位分发器）的用例按需声明。
+    realLoadDirs: (options.realLoadDirs ?? []).map(dir => path.resolve(SRC_DIR, dir)),
   };
-  const cache = new Map();
+  // 共享模块缓存：同一用例要同时拿到「宿主组件」与「它内部依赖的模块单例」（如槽位注册表），
+  // 各自独立加载会得到两个不同的单例，贡献写进 A、宿主读的是 B，表现为插件永远挂不上。
+  const cache = options.sharedCache ?? new Map();
 
   function load(file) {
     if (cache.has(file)) return cache.get(file).exports;

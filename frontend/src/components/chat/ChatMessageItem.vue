@@ -20,8 +20,8 @@
              亮色加 1px 描边会挤掉正文宽度、改变折行。 -->
         <SlotOutlet
           name="conversation.message.bubble"
-          kind="single"
-          :owner="{ messageId: props.message.id, role: props.message.role, hasImages: userImageUrls.length > 0 }"
+          kind="hoc"
+          :owner="userBubbleSlotProps"
         >
         <div
           data-testid="user-message-bubble"
@@ -279,7 +279,12 @@
 <script setup lang="ts">
 import {computed, inject, ref} from 'vue';
 import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
-import type {ChatMessageActionsSlotProps, ChatMessageBodySlotProps, ChatMessageUserBodySlotProps} from '../../types/chatMessageSlots';
+import type {
+  ChatMessageActionsSlotProps,
+  ChatMessageBodySlotProps,
+  ChatMessageUserBodySlotProps,
+  ChatMessageUserBubbleSlotProps,
+} from '../../types/chatMessageSlots';
 import {CHAT_MESSAGE_SLOTS_KEY} from '../../types/chatMessageSlots';
 import type {ChatMessage, ChatTurn, ProcessTimelineItem, SubSessionVO} from '../../types/chat';
 import {toPromptCardData} from '../../utils/toolCallCard';
@@ -668,6 +673,20 @@ const userBodySlotProps = computed<ChatMessageUserBodySlotProps>(() => ({
   onEditResend: () => emit('editResend', props.message),
   onPreviewImage: openImagePreview,
   onPreviewDocument: openUserDocumentPreview,
+}));
+
+/**
+ * 用户气泡装饰插槽 props（hoc）。
+ *
+ * <p>只给「要不要加装饰」的判断依据：正文渲染与动作回调在 `userBody` 插槽，
+ * 这里再多给一份就成了两个渲染入口。</p>
+ */
+const userBubbleSlotProps = computed<ChatMessageUserBubbleSlotProps>(() => ({
+  message: props.message,
+  isDark: isDark.value,
+  hasImages: userImageUrls.value.length > 0,
+  hasDocuments: parsedUserMessage.value.documents.length > 0,
+  hasText: Boolean(parsedUserMessage.value.text),
 }));
 
 const bodySlotProps = computed<ChatMessageBodySlotProps>(() => ({

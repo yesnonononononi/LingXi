@@ -109,7 +109,11 @@ test('参数化崩溃退位：所有 single 存量与结构点在插件抛错时
   const singleSlotNames = [
     ...LEGACY_SLOT_MAPPINGS.map(m => m.slot),
     ...STRUCTURE_SLOT_NAMES.filter(
-      name => name !== 'conversation.input.ornament' && name !== 'settings.general.item' && name !== 'shell.overlay',
+      // 这三个是 hoc/list 语义，塞进 single 参数化等于测一个不存在的配置（hoc 崩溃隔离在内核用例里）。
+      name => name !== 'conversation.message.bubble'
+        && name !== 'conversation.input.ornament'
+        && name !== 'settings.general.item'
+        && name !== 'shell.overlay',
     ),
     ...CHAT_DOMAIN_SLOT_NAMES,
     ...SETTINGS_AND_MODEL_SLOT_NAMES,

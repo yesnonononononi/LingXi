@@ -73,7 +73,6 @@ test('6 个结构点与功能点支持 contribute -> 渲染 -> dispose -> 回落
 
   const singleSlots = [
     'conversation.input.shell',
-    'conversation.message.bubble',
     'conversation.sidebar.surface',
     'shell.titlebar',
     'conversation.process.panel',
@@ -100,6 +99,28 @@ test('6 个结构点与功能点支持 contribute -> 渲染 -> dispose -> 回落
     assert.equal(collectText(), `BUILTIN:${slotName}`);
   }
 
+  // hoc 类：插件包裹默认实现，仍能拿到宿主内置内容（用户气泡就是靠这条保住正文）
+  for (const hocSlot of ['conversation.message.bubble', 'conversation.input.popoverShell'] as const) {
+    render(
+      h(SlotOutlet, {name: hocSlot, kind: 'hoc'}, {default: () => `BUILTIN:${hocSlot}`}),
+      root,
+    );
+    assert.equal(collectText(), `BUILTIN:${hocSlot}`);
+
+    const Wrapper = defineComponent({
+      setup(_, {slots}) {
+        return () => h('div', [`WRAP:${hocSlot}(`, slots.default?.(), ')']);
+      },
+    });
+    const dispose = globalSlotRegistry.contribute(hocSlot, {key: 'wrap', component: Wrapper} as never, 'test-theme');
+    await nextTick();
+    assert.equal(collectText(), `WRAP:${hocSlot}(BUILTIN:${hocSlot})`);
+
+    dispose();
+    await nextTick();
+    assert.equal(collectText(), `BUILTIN:${hocSlot}`);
+  }
+
   // list 类：settings.general.item 与 shell.overlay
   for (const listSlot of ['settings.general.item', 'shell.overlay'] as const) {
     render(
@@ -118,6 +139,6 @@ test('6 个结构点与功能点支持 contribute -> 渲染 -> dispose -> 回落
     assert.equal(collectText(), 'BASE');
   }
 
-  assert.equal(STRUCTURE_SLOT_NAMES.length, 8);
+  assert.equal(STRUCTURE_SLOT_NAMES.length, 9);
   render(null, root);
 });

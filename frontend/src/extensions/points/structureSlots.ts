@@ -5,6 +5,8 @@
  * <p>壁纸不在这里：它由偏好服务作为唯一写者落 `--lx-canvas-image`，
  * 插件侧只经 `contributes.canvasImage` 登记（见 plugins/installedPlugins）。</p>
  */
+import type {ChatMessageUserBubbleSlotProps} from '../../types/chatMessageSlots';
+
 declare module '../slots/contract' {
   interface SlotMap {
     /** 输入舱外壳（材质、圆角、边框载体），默认实现为 `BorderGlow`。 */
@@ -32,14 +34,10 @@ declare module '../slots/contract' {
         readonly kind: 'command' | 'agent' | 'effort' | 'access' | 'plus' | 'usageTip';
       };
     };
-    /** 消息气泡外壳。 */
+    /** 用户提问气泡外壳（hoc 装饰点：插件可包裹而不必重画气泡；缺省时渲染宿主内置气泡）。 */
     'conversation.message.bubble': {
-      readonly kind: 'single';
-      readonly owner: {
-        readonly messageId: string | number;
-        readonly role: string;
-        readonly hasImages: boolean;
-      };
+      readonly kind: 'hoc';
+      readonly owner: ChatMessageUserBubbleSlotProps;
     };
     /** 侧栏表面容器。 */
     'conversation.sidebar.surface': {
