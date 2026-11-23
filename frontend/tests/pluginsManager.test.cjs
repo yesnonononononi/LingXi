@@ -16,6 +16,7 @@ const {
   readAssetDataUrl,
   installFromDir,
   refreshFromSource,
+  resolveBuiltinPluginsRoot,
   registerPluginsManager,
 } = require('../electron/plugins-manager.cjs');
 
@@ -80,6 +81,8 @@ test('normalizeManifest：默认仅接受 v3（默认拒绝 v2 与 v1），显�
     name: 'Neon',
     version: '1.0.0',
     main: 'index.js',
+    // v2 没有 frontend.styles，统一给 null，消费方不必区分「键缺失」和「空串」
+    styles: null,
     hostApiVersion: SUPPORTED_HOST_API_VERSION,
     description: '',
     author: '',
@@ -264,6 +267,22 @@ test('IPC 注册、未授权来源全拒与 close 注销', async (t) => {
 test('模块不依赖 electron，可在普通 Node 下单测', () => {
   const src = fs.readFileSync(path.join(__dirname, '../electron/plugins-manager.cjs'), 'utf8');
   assert.doesNotMatch(src, /require\(\s*['"]electron['"]\s*\)/);
+});
+
+test('resolveBuiltinPluginsRoot：只解析不读盘，开发态恒为 null', (t) => {
+  // 开发态：仓库里的 plugins/ 是源码不是已安装快照，任何情况下都必须返回 null
+  assert.equal(resolveBuiltinPluginsRoot(), null);
+  assert.equal(resolveBuiltinPluginsRoot({isPackaged: false, resourcesPath: 'C:\\app\\resources'}), null);
+
+  // 打包态才给路径，且不去碰磁盘：目录根本不存在也照样返回拼接结果
+  const resources = path.join(withTempDir(t, 'lx-builtin-root-'), 'resources');
+  assert.equal(resolveBuiltinPluginsRoot({isPackaged: true, resourcesPath: resources}), path.join(resources, 'plugins'));
+  assert.equal(fs.existsSync(path.join(resources, 'plugins')), false, '解析路径不得顺手建目录');
+
+  // resourcesPath 缺失/非字符串一律 null，不给「相对当前工作目录」这种隐式兜底
+  assert.equal(resolveBuiltinPluginsRoot({isPackaged: true}), null);
+  assert.equal(resolveBuiltinPluginsRoot({isPackaged: true, resourcesPath: '   '}), null);
+  assert.equal(resolveBuiltinPluginsRoot({isPackaged: true, resourcesPath: 42}), null);
 });
 
 test('manifest v3：支持纯声明式插件、拒绝非空 backend、可通过 allowV2:false 拒绝旧协议', (t) => {

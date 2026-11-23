@@ -318,6 +318,24 @@ function toError(err) {
   return { ok: false, error: err instanceof Error ? err.message : String(err) };
 }
 
+/**
+ * 内置插件根目录（随包分发的插件）。
+ *
+ * <p>打包态 = `<resourcesPath>/plugins`；开发态返回 null —— 仓库里的 `plugins/` 是**源码**，
+ * 不是已安装快照，把它当内置根会绕开「安装即复制」的信任边界。</p>
+ *
+ * <p>只解析路径，不读盘、不注册、不复制：当前打包清单（`build.files` / `extraResources`）
+ * 都不含 `plugins/`，所以这个函数暂时没有调用方，属于预留入口。
+ * 将来要启用，必须在打包清单里真的放入 `resources/plugins/`，否则这里会指向一个空目录。</p>
+ */
+function resolveBuiltinPluginsRoot(options = {}) {
+  const { isPackaged = false, resourcesPath = '' } = options;
+  if (!isPackaged) return null;
+  const base = typeof resourcesPath === 'string' ? resourcesPath.trim() : '';
+  if (!base) return null;
+  return path.join(base, 'plugins');
+}
+
 function registerPluginsManager({ ipcMain, dialog, shell, getWindow, userDataDir, assertTrustedSender }) {
   const pluginsRoot = path.resolve(userDataDir, 'plugins');
   const handlers = {
@@ -376,5 +394,6 @@ module.exports = {
   readAssetDataUrl,
   installFromDir,
   refreshFromSource,
+  resolveBuiltinPluginsRoot,
   registerPluginsManager,
 };
