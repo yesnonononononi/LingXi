@@ -38,6 +38,7 @@ const {
       author: string;
     };
     source: string;
+    styles: string;
   };
   readAssetDataUrl: (root: string, id: string, rel: string) => string;
 };
@@ -64,7 +65,7 @@ function setupEnv(pluginsRoot: string) {
     },
     async readEntry(pluginId) {
       const entry = readEntrySource(pluginsRoot, pluginId);
-      return { ok: true, manifest: entry.manifest, source: entry.source };
+      return { ok: true, manifest: entry.manifest, source: entry.source, styles: entry.styles };
     },
     async readAsset(req) {
       return { ok: true, dataUrl: readAssetDataUrl(pluginsRoot, req.id, req.path) };
@@ -185,17 +186,32 @@ test('Claude Code 主题包插件可安装、注入暖炭黑/米白纸张配色�
   assert.equal(globalThemeService.getSnapshot().overrides['canvas'], '#faf9f5');
   globalThemeService.setPreference('dark');
 
-  // 自有样式零 !important、零 --lx-* 声明、零 [data-slot] 穿透
+  // 样式来自 manifest.frontend.styles（构建期 CSS Modules）：零 !important、零 --lx-* 声明、
+  // 零 [data-slot] 穿透、没有裸类名；配置值走 --cc-* 变量，配色只消费宿主令牌。
   const ownCss = env.styleNodes[0]?.textContent ?? '';
+  assert.match(ownCss, /--cc-radius/);
   assert.doesNotMatch(ownCss, /!important/);
   assert.doesNotMatch(ownCss, /--lx-[a-z0-9-]+\s*:/);
   assert.doesNotMatch(ownCss, /\[data-slot=/);
+  assert.doesNotMatch(ownCss, /html\.dark/);
+  assert.match(ownCss, /var\(--lx-canvas\)/);
+  for (const className of ownCss.matchAll(/\.(-?[a-zA-Z_][\w-]*)/g)) {
+    assert.match(className[1] ?? '', /^lx-[a-z0-9-]{6,}$/i, `裸类名 ${className[1]} 会污染宿主`);
+  }
   assert.ok(globalSlotRegistry.listEntries('conversation.input.shell').some(e => e.key === 'claude-code-theme/input-shell'));
 
   const bgSlot = host.pluginSlots.background.surface as unknown as { render?: () => VNode };
   assert.ok(bgSlot?.render);
   const bgVnode = bgSlot.render();
-  assert.equal(bgVnode.props?.class, 'lx-cc-terminal-bg');
+  assert.match(String(bgVnode.props?.class), /lx-surface-module-terminalBg-/);
+  // 点阵配色随明暗态走，不能写死暗色那一套
+  const vars = bgVnode.props?.style as Record<string, string>;
+  assert.match(vars['--cc-grid-dot'] ?? '', /rgba\(245, 239, 232/);
+  assert.equal(vars['--cc-radius'], '10px');
+  globalThemeService.setPreference('light');
+  const lightVars = (bgSlot.render().props?.style ?? {}) as Record<string, string>;
+  assert.match(lightVars['--cc-grid-dot'] ?? '', /rgba\(26, 24, 21/);
+  globalThemeService.setPreference('dark');
 
   const usageSlot = host.pluginSlots.chatInput.contextUsage as unknown as {
     setup?: (props: Record<string, unknown>) => () => VNode;

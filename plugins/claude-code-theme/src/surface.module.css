@@ -1,0 +1,14 @@
+/*
+ * 终端点阵背景表面。配色（点阵色、顶部暖光）随调色板与明暗态走 `--cc-*` 变量，
+ * 结构固定在这里；插件 CSS 只消费宿主 `--lx-*` 令牌，不声明。
+ */
+.terminalBg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(ellipse 68% 42% at 50% 0%, var(--cc-glow), transparent 72%),
+    radial-gradient(var(--cc-grid-dot) 1px, transparent 1px);
+  background-size: 100% 100%, 20px 20px;
+}

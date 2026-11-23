@@ -1,0 +1,58 @@
+/* 输入栏等宽终端用量徽标。 */
+.wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--cc-radius-sm);
+  border: 1px solid var(--lx-border-default);
+  background: var(--lx-surface-sunken);
+  color: var(--lx-text-secondary);
+  font-family: var(--cc-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.pillEmpty {
+  color: var(--lx-text-faint);
+  border-color: var(--lx-border-subtle);
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--lx-accent);
+  flex-shrink: 0;
+}
+
+.pillEmpty .dot {
+  background: var(--lx-text-faint);
+}
+
+.tip {
+  pointer-events: none;
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-bottom: 8px;
+  padding: 5px 10px;
+  border-radius: var(--cc-radius-sm);
+  border: 1px solid var(--lx-border-default);
+  background: var(--lx-surface-elevated);
+  color: var(--lx-text-primary);
+  font-family: var(--cc-mono);
+  font-size: 11px;
+  white-space: nowrap;
+  box-shadow: var(--lx-shadow-2);
+  z-index: 50;
+}
