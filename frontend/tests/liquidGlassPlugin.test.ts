@@ -250,12 +250,27 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
 
   assert.equal(env.styleNodes.length, 1);
   assert.match(env.styleNodes[0]?.textContent ?? '', /--border-glow-bg:\s*transparent/);
-  assert.match(env.styleNodes[0]?.textContent ?? '', /35%, transparent\)/);
-  assert.match(env.styleNodes[0]?.textContent ?? '', /14%, transparent\)/);
+  assert.match(env.styleNodes[0]?.textContent ?? '', /40%, transparent\)/);
+  assert.match(env.styleNodes[0]?.textContent ?? '', /20%, transparent\)/);
   const updatedOverrides = globalThemeService.getSnapshot().overrides;
   assert.equal(updatedOverrides['canvas'], '#0a0816');
   assert.match(updatedOverrides['material-shell-backdrop'] ?? '', /^blur\(32px\)/);
   assert.equal(host.pluginSlots.background.surface, undefined);
+
+  // 拉到 0% 不透明度与 0px 模糊半径时，无强制下限兜底，可达到全透明无模糊；但浮层独立保持高遮挡
+  (blurSlider.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '0' } });
+  (opacitySlider.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '0' } });
+  assert.match(env.styleNodes[0]?.textContent ?? '', /0%, transparent\)/);
+  assert.match(globalThemeService.getSnapshot().overrides['material-chrome-backdrop'] ?? '', /^blur\(0px\)/);
+  assert.equal(globalThemeService.getSnapshot().overrides['surface-sidebar'], 'rgba(12, 18, 34, 0.00)');
+  assert.equal(globalThemeService.getSnapshot().overrides['popover-surface'], 'rgba(12, 18, 34, 0.90)');
+  // 单独调节浮层不透明度
+  const popoverOpacitySlider = collectVNodes(panelComp.render()).find(n => n.props?.['data-lg-popover-range'] === 'opacity');
+  assert.ok(popoverOpacitySlider);
+  (popoverOpacitySlider.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '75' } });
+  assert.equal(globalThemeService.getSnapshot().overrides['popover-surface'], 'rgba(12, 18, 34, 0.75)');
+  // 恢复 32px 以供后续断言
+  (blurSlider.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '32' } });
 
   // 气泡装饰可单独关掉：关掉后 HOC 装饰槽位立即卸载，而不是留个不可见壳子
   const clickOrnamentToggle = () => {

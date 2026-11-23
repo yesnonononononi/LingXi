@@ -13,6 +13,7 @@
  */
 import {computed} from 'vue';
 import {Tick02Icon, AlertCircleIcon} from '@hugeicons/core-free-icons';
+import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import {HugeiconsIcon, type IconArray} from '@hugeicons/vue';
 import type {AgentPermissionMode, WorkspaceEnvType} from '../../types/chat';
 import {
@@ -61,10 +62,12 @@ const modeWarn = (mode: AgentPermissionMode): boolean => isAccessModeMismatch(mo
 
 <template>
   <!-- 面板贴合徽标上沿（bottom-full），宽度按「短标签 + 一行效果说明」定：档位名不再带环境后缀长句 -->
+  <SlotOutlet name="conversation.input.popoverShell" kind="hoc" entry-key="access" :owner="{ kind: 'access' }">
   <div
     data-slot="chat-input-access-menu"
-    class="bottom-full z-50 absolute left-0 w-[228px] p-1 rounded-[14px] border backdrop-blur-md bg-lx-surface/95 [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
+    class="bottom-full z-50 absolute left-0 w-[228px] p-1 rounded-[14px] border bg-lx-popover-surface [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
     :class="isDark !== false ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
+    :style="{ backdropFilter: 'var(--lx-material-popover-backdrop, blur(12px))', WebkitBackdropFilter: 'var(--lx-material-popover-backdrop, blur(12px))' }"
     role="menu"
   >
     <div class="flex items-center gap-1 px-2 pt-1 pb-1 select-none">
@@ -116,4 +119,5 @@ const modeWarn = (mode: AgentPermissionMode): boolean => isAccessModeMismatch(mo
       </button>
     </div>
   </div>
+  </SlotOutlet>
 </template>

@@ -18,6 +18,7 @@
   --color-lx-canvas-subtle: var(--lx-canvas-subtle);
   --color-lx-surface: var(--lx-surface);
   --color-lx-surface-elevated: var(--lx-surface-elevated);
+  --color-lx-popover-surface: var(--lx-popover-surface);
   --color-lx-surface-sunken: var(--lx-surface-sunken);
   --color-lx-surface-hover: var(--lx-surface-hover);
   --color-lx-surface-active: var(--lx-surface-active);

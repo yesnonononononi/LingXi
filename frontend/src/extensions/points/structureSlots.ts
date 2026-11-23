@@ -25,6 +25,13 @@ declare module '../slots/contract' {
         readonly maxed: boolean;
       };
     };
+    /** 输入区弹出浮层与提示外壳（快捷指令/权限档位/加号菜单/用量提示等独立材质隔离点）。 */
+    'conversation.input.popoverShell': {
+      readonly kind: 'hoc';
+      readonly owner: {
+        readonly kind: 'command' | 'agent' | 'effort' | 'access' | 'plus' | 'usageTip';
+      };
+    };
     /** 消息气泡外壳。 */
     'conversation.message.bubble': {
       readonly kind: 'single';
@@ -71,6 +78,7 @@ declare module '../slots/contract' {
 export const STRUCTURE_SLOT_NAMES = [
   'conversation.input.shell',
   'conversation.input.ornament',
+  'conversation.input.popoverShell',
   'conversation.message.bubble',
   'conversation.sidebar.surface',
   'shell.titlebar',

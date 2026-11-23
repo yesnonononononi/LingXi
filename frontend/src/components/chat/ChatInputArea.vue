@@ -1852,11 +1852,12 @@ defineExpose({
 
 
       <!-- 快捷指令菜单（只由输入框打 / 触发）：底边紧贴输入卡片上沿，去掉阴影 -->
+      <SlotOutlet v-if="isCommandMenuOpen && filteredCommands.length > 0" name="conversation.input.popoverShell" kind="hoc" entry-key="command" :owner="{ kind: 'command' }">
       <div
-        v-if="isCommandMenuOpen && filteredCommands.length > 0"
         data-testid="chat-command-menu"
         data-slot="chat-input-command-menu"
-        class="bottom-full z-40 absolute inset-x-0 p-1.5 bg-lx-surface rounded-xl border border-lx-border-subtle backdrop-blur-md [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both]"
+        class="bottom-full z-40 absolute inset-x-0 p-1.5 bg-lx-popover-surface rounded-xl border border-lx-border-subtle [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both]"
+        :style="{ backdropFilter: 'var(--lx-material-popover-backdrop, blur(12px))', WebkitBackdropFilter: 'var(--lx-material-popover-backdrop, blur(12px))' }"
       >
         <div class="px-2.5 pt-1 pb-1.5 text-xs font-medium select-none" :class="MUTED">
                     {{ t('chat.input.quickCommands') }}
@@ -1886,14 +1887,16 @@ defineExpose({
           </button>
         </div>
       </div>
+      </SlotOutlet>
 
       <!-- Agent 选择菜单 (/agent 触发) -->
+      <SlotOutlet v-if="isAgentMenuOpen" name="conversation.input.popoverShell" kind="hoc" entry-key="agent" :owner="{ kind: 'agent' }">
       <div
-        v-if="isAgentMenuOpen"
         ref="agentMenuRef"
         data-slot="chat-input-agent-menu"
-        class="bottom-[calc(100%+8px)] z-50 absolute inset-x-0 shadow-lx-3 p-1.5 rounded-xl border backdrop-blur-md bg-lx-surface/95 [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both]"
+        class="bottom-[calc(100%+8px)] z-50 absolute inset-x-0 shadow-lx-3 p-1.5 rounded-xl border bg-lx-popover-surface [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both]"
         :class="isDark !== false ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
+        :style="{ backdropFilter: 'var(--lx-material-popover-backdrop, blur(12px))', WebkitBackdropFilter: 'var(--lx-material-popover-backdrop, blur(12px))' }"
       >
         <div class="px-2.5 pt-1.5 pb-1.5 shrink-0 border-b border-lx-border-subtle">
           <input
@@ -1964,6 +1967,7 @@ defineExpose({
           </button>
         </div>
       </div>
+      </SlotOutlet>
 
       <p v-if="reasoningEffortError" role="alert" class="text-xs text-lx-danger">
         {{ reasoningEffortError }}
@@ -2229,11 +2233,12 @@ defineExpose({
               <span>{{ level }}</span>
             </button>
 
+            <SlotOutlet v-if="effortOpen" name="conversation.input.popoverShell" kind="hoc" entry-key="effort" :owner="{ kind: 'effort' }">
             <div
-              v-if="effortOpen"
               data-slot="chat-input-effort-menu"
-              class="bottom-full z-50 absolute left-0 w-[236px] p-3 origin-bottom-left rounded-[14px] border backdrop-blur-md bg-lx-surface/95 [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
+              class="bottom-full z-50 absolute left-0 w-[236px] p-3 origin-bottom-left rounded-[14px] border bg-lx-popover-surface [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
               :class="isDark !== false ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
+              :style="{ backdropFilter: 'var(--lx-material-popover-backdrop, blur(12px))', WebkitBackdropFilter: 'var(--lx-material-popover-backdrop, blur(12px))' }"
               role="dialog"
               aria-label="Effort"
             >
@@ -2277,6 +2282,7 @@ defineExpose({
                 />
               </div>
             </div>
+            </SlotOutlet>
           </span>
 
           <!-- 当前访问档位：边界必须常驻可见，不能只藏在安全中心里；

@@ -143,6 +143,8 @@ const DEFAULT_CONFIG = Object.freeze({
   palette: 'glacier',
   blurPx: 20,
   opacity: 72,
+  popoverBlurPx: 16,
+  popoverOpacity: 90,
   specular: true,
   auroraBg: true,
   glassSidebar: true,
@@ -183,8 +185,10 @@ function normalizeConfig(raw) {
     : DEFAULT_CONFIG.palette;
   return {
     palette,
-    blurPx: clampNumber(src.blurPx, 8, 36, DEFAULT_CONFIG.blurPx),
-    opacity: clampNumber(src.opacity, 40, 92, DEFAULT_CONFIG.opacity),
+    blurPx: clampNumber(src.blurPx, 0, 36, DEFAULT_CONFIG.blurPx),
+    opacity: clampNumber(src.opacity, 0, 92, DEFAULT_CONFIG.opacity),
+    popoverBlurPx: clampNumber(src.popoverBlurPx, 0, 36, DEFAULT_CONFIG.popoverBlurPx),
+    popoverOpacity: clampNumber(src.popoverOpacity, 0, 100, DEFAULT_CONFIG.popoverOpacity),
     specular: typeof src.specular === 'boolean' ? src.specular : DEFAULT_CONFIG.specular,
     auroraBg: typeof src.auroraBg === 'boolean' ? src.auroraBg : DEFAULT_CONFIG.auroraBg,
     glassSidebar: typeof src.glassSidebar === 'boolean' ? src.glassSidebar : DEFAULT_CONFIG.glassSidebar,
@@ -207,7 +211,7 @@ function normalizeConfig(raw) {
   };
 }
 
-function resolveAlpha(percent, offset = 0, min = 0.22, max = 0.94) {
+function resolveAlpha(percent, offset = 0, min = 0, max = 0.94) {
   const ratio = Math.min(max, Math.max(min, percent / 100 + offset));
   return ratio.toFixed(2);
 }
@@ -230,7 +234,7 @@ function buildTokenOverrides(config) {
   const surfaceAlpha = resolveAlpha(config.opacity, -0.10);
   const subtleAlpha = resolveAlpha(config.opacity, -0.20);
   const sunkenAlpha = resolveAlpha(config.opacity, -0.24);
-  const sidebarAlpha = resolveAlpha(config.opacity, -0.40, 0.16, 0.56);
+  const sidebarAlpha = resolveAlpha(config.opacity, -0.20, 0, 0.85);
   const specularShadow = config.specular
     ? '0 14px 36px -14px rgba(15, 23, 42, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.28)'
     : '0 10px 26px -12px rgba(15, 23, 42, 0.26)';
@@ -261,6 +265,7 @@ function buildTokenOverrides(config) {
       dark: `color-mix(in srgb, ${theme.dark.accent} 20%, ${darkElevated})`,
       light: `color-mix(in srgb, ${theme.light.accent} 12%, ${lightElevated})`,
     },
+    'border-faint': { dark: 'rgba(226, 232, 240, 0.08)', light: 'rgba(15, 23, 42, 0.08)' },
     'border-subtle': { dark: 'rgba(226, 232, 240, 0.14)', light: 'rgba(148, 163, 184, 0.24)' },
     'border-default': { dark: 'rgba(226, 232, 240, 0.24)', light: 'rgba(148, 163, 184, 0.36)' },
     'border-strong': {
@@ -308,11 +313,11 @@ function buildTokenOverrides(config) {
     };
   }
 
-  // 全界面透视玻璃：将所有卡片/面板/表单承载面改为半透明磨砂，使底层壁纸全面透出
+  // 全界面透视玻璃：将所有卡片/面板/表单承载面改为半透明磨砂，使底层壁纸全面透出（无下限兜底，0% 可全透明）
   if (config.translucentSurfaces) {
-    const panelAlpha = resolveAlpha(config.opacity, -0.18, 0.20, 0.84);
-    const cardAlpha = resolveAlpha(config.opacity, -0.26, 0.16, 0.78);
-    const sunkenAlphaGlass = resolveAlpha(config.opacity, -0.34, 0.12, 0.68);
+    const panelAlpha = resolveAlpha(config.opacity, -0.08, 0, 0.90);
+    const cardAlpha = resolveAlpha(config.opacity, -0.16, 0, 0.84);
+    const sunkenAlphaGlass = resolveAlpha(config.opacity, -0.24, 0, 0.78);
     overrides['canvas-subtle'] = {
       dark: `rgba(12, 18, 34, ${sunkenAlphaGlass})`,
       light: `rgba(244, 248, 255, ${sunkenAlphaGlass})`,
@@ -334,8 +339,8 @@ function buildTokenOverrides(config) {
       light: `rgba(255, 255, 255, ${panelAlpha})`,
     };
     overrides['panel-surface-strong'] = {
-      dark: `rgba(10, 15, 28, ${resolveAlpha(config.opacity, -0.06, 0.28, 0.90)})`,
-      light: `rgba(248, 250, 255, ${resolveAlpha(config.opacity, -0.06, 0.28, 0.90)})`,
+      dark: `rgba(10, 15, 28, ${resolveAlpha(config.opacity, 0, 0, 0.92)})`,
+      light: `rgba(248, 250, 255, ${resolveAlpha(config.opacity, 0, 0, 0.92)})`,
     };
     overrides['field-bg'] = {
       dark: `rgba(15, 23, 42, ${cardAlpha})`,
@@ -350,6 +355,10 @@ function buildTokenOverrides(config) {
       light: 'rgba(15, 23, 42, 0.10)',
     };
     overrides['surface-selected'] = overrides['surface-active'];
+    overrides['panel-border'] = {
+      dark: 'rgba(226, 232, 240, 0.14)',
+      light: 'rgba(15, 23, 42, 0.12)',
+    };
   }
 
   // 壁纸文字配色覆盖：适配深/浅壁纸下的高对比可读性
@@ -369,9 +378,12 @@ function buildTokenOverrides(config) {
     overrides['field-placeholder'] = { dark: muted, light: muted };
 
     if (isLightHex(primary)) {
-      const surfaceGlass = { dark: 'rgba(15, 23, 42, 0.56)', light: 'rgba(15, 23, 42, 0.56)' };
-      const elevatedGlass = { dark: 'rgba(15, 23, 42, 0.72)', light: 'rgba(15, 23, 42, 0.72)' };
-      const sunkenGlass = { dark: 'rgba(15, 23, 42, 0.42)', light: 'rgba(15, 23, 42, 0.42)' };
+      const darkCardAlpha = resolveAlpha(config.opacity, -0.16, 0, 0.84);
+      const darkPanelAlpha = resolveAlpha(config.opacity, -0.08, 0, 0.90);
+      const darkSunkenAlpha = resolveAlpha(config.opacity, -0.24, 0, 0.78);
+      const surfaceGlass = { dark: `rgba(15, 23, 42, ${darkCardAlpha})`, light: `rgba(15, 23, 42, ${darkCardAlpha})` };
+      const elevatedGlass = { dark: `rgba(15, 23, 42, ${darkPanelAlpha})`, light: `rgba(15, 23, 42, ${darkPanelAlpha})` };
+      const sunkenGlass = { dark: `rgba(15, 23, 42, ${darkSunkenAlpha})`, light: `rgba(15, 23, 42, ${darkSunkenAlpha})` };
       const hoverGlass = { dark: 'rgba(255, 255, 255, 0.08)', light: 'rgba(255, 255, 255, 0.08)' };
       const activeGlass = { dark: 'rgba(255, 255, 255, 0.14)', light: 'rgba(255, 255, 255, 0.14)' };
       overrides['canvas-subtle'] = sunkenGlass;
@@ -382,7 +394,10 @@ function buildTokenOverrides(config) {
       overrides['surface-active'] = activeGlass;
       overrides['surface-selected'] = activeGlass;
       overrides['panel-surface'] = elevatedGlass;
-      overrides['panel-surface-strong'] = { dark: 'rgba(10, 15, 28, 0.84)', light: 'rgba(10, 15, 28, 0.84)' };
+      overrides['panel-surface-strong'] = {
+        dark: `rgba(10, 15, 28, ${resolveAlpha(config.opacity, 0, 0, 0.92)})`,
+        light: `rgba(10, 15, 28, ${resolveAlpha(config.opacity, 0, 0, 0.92)})`,
+      };
       overrides['panel-hover'] = hoverGlass;
       overrides['field-bg'] = sunkenGlass;
       overrides['border-faint'] = { dark: 'rgba(255, 255, 255, 0.10)', light: 'rgba(255, 255, 255, 0.10)' };
@@ -393,12 +408,17 @@ function buildTokenOverrides(config) {
     }
   }
 
-  if (config.glassModal) {
-    overrides['material-popover-backdrop'] = {
-      dark: `blur(${blur}) saturate(165%)`,
-      light: `blur(${blur}) saturate(165%)`,
-    };
-  }
+  // 浮层与弹出菜单独立底色与模糊：不跟全局透明走，防止与下层正文混叠
+  const popoverAlpha = (config.popoverOpacity / 100).toFixed(2);
+  const popoverBlur = `${config.popoverBlurPx}px`;
+  overrides['popover-surface'] = {
+    dark: `rgba(12, 18, 34, ${popoverAlpha})`,
+    light: `rgba(255, 255, 255, ${popoverAlpha})`,
+  };
+  overrides['material-popover-backdrop'] = {
+    dark: `blur(${popoverBlur}) saturate(165%)`,
+    light: `blur(${popoverBlur}) saturate(165%)`,
+  };
 
   if (config.inputOrnament) {
     overrides['material-ornament-backdrop'] = {
@@ -413,8 +433,8 @@ function buildTokenOverrides(config) {
 /** 仅用于本插件自有 .lx-lg-* 组件的局部样式，零 --lx-* 声明、零 !important、零 [data-slot]。 */
 function buildOwnComponentCss(config, ornamentUrl = '') {
   const theme = PALETTES[config.palette] || PALETTES.glacier;
-  const inputPercent = Math.round(Number(resolveAlpha(config.opacity, -0.36, 0.14, 0.62)) * 100);
-  const modalPercent = Math.round(Number(resolveAlpha(config.opacity, -0.10, 0.16, 0.94)) * 100);
+  const inputPercent = Math.round(Number(resolveAlpha(config.opacity, -0.25, 0, 0.72)) * 100);
+  const modalPercent = Math.round(Number(resolveAlpha(config.opacity, -0.05, 0, 0.94)) * 100);
   const darkModalShadow = config.specular
     ? '0 24px 64px -18px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.18)'
     : '0 20px 52px -18px rgba(0, 0, 0, 0.55)';
@@ -738,7 +758,7 @@ function buildSettingsPanel(configRef, updateConfig, resetConfig) {
             ]),
             h('input', {
               type: 'range',
-              min: 8,
+              min: 0,
               max: 36,
               value: cfg.blurPx,
               onInput: (e) => updateConfig({ blurPx: Number(e.target.value) }),
@@ -751,10 +771,45 @@ function buildSettingsPanel(configRef, updateConfig, resetConfig) {
             ]),
             h('input', {
               type: 'range',
-              min: 40,
+              min: 0,
               max: 92,
               value: cfg.opacity,
               onInput: (e) => updateConfig({ opacity: Number(e.target.value) }),
+            }),
+          ]),
+        ]),
+
+        h('div', { class: 'lx-lg-card' }, [
+          h('div', null, [
+            h('div', { style: 'font-size:12px;font-weight:600;color:var(--lx-text-primary);' }, '浮层与弹出菜单独立材质'),
+            h('div', { style: 'font-size:11px;color:var(--lx-text-tertiary);margin-top:2px;' }, '单独控制快捷指令、权限档位、加号菜单与用量提示（不随全局表面全透明，防止与下层文字混叠）'),
+          ]),
+          h('div', { class: 'lx-lg-slider-row' }, [
+            h('div', { class: 'lx-lg-slider-head' }, [
+              h('span', null, '浮层不透明度'),
+              h('span', { style: 'color:var(--lx-text-secondary);' }, `${cfg.popoverOpacity}%`),
+            ]),
+            h('input', {
+              type: 'range',
+              min: 0,
+              max: 100,
+              'data-lg-popover-range': 'opacity',
+              value: cfg.popoverOpacity,
+              onInput: (e) => updateConfig({ popoverOpacity: Number(e.target.value) }),
+            }),
+          ]),
+          h('div', { class: 'lx-lg-slider-row' }, [
+            h('div', { class: 'lx-lg-slider-head' }, [
+              h('span', null, '浮层模糊半径'),
+              h('span', { style: 'color:var(--lx-text-secondary);' }, `${cfg.popoverBlurPx} px`),
+            ]),
+            h('input', {
+              type: 'range',
+              min: 0,
+              max: 36,
+              'data-lg-popover-range': 'blur',
+              value: cfg.popoverBlurPx,
+              onInput: (e) => updateConfig({ popoverBlurPx: Number(e.target.value) }),
             }),
           ]),
         ]),
@@ -817,7 +872,7 @@ function buildSettingsPanel(configRef, updateConfig, resetConfig) {
           )),
           h('div', { style: 'display:flex;flex-wrap:wrap;gap:16px;align-items:center;font-size:12px;color:var(--lx-text-secondary);' }, [
             h('label', { style: 'display:inline-flex;align-items:center;gap:8px;' }, [
-              h('span', null, '主文字颜色'),
+              h('span', null, '正文与标题颜色'),
               h('input', {
                 type: 'color',
                 'data-lg-color': 'primary',
@@ -827,7 +882,7 @@ function buildSettingsPanel(configRef, updateConfig, resetConfig) {
               h('span', { style: 'font-family:monospace;' }, cfg.fontPrimaryColor),
             ]),
             h('label', { style: 'display:inline-flex;align-items:center;gap:8px;' }, [
-              h('span', null, '次级文字'),
+              h('span', null, '说明与辅助文字颜色'),
               h('input', {
                 type: 'color',
                 'data-lg-color': 'secondary',

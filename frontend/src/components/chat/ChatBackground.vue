@@ -11,7 +11,7 @@
 -->
 <template>
   <!-- pointer-events-none + absolute inset-0：必须能点穿，绝不能拦住下层交互；aria-hidden：纯装饰 -->
-  <div class="lx-chat-background pointer-events-none absolute inset-0 z-0 overflow-hidden" aria-hidden="true">
+  <div class="lx-chat-background pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
     <!-- 壁纸媒体层：与装饰表面正交，承接动态视频/图片壁纸，默认无渲染 -->
     <SlotOutlet name="app.background.media" kind="single" />
     <!-- 装饰表面：经 SlotOutlet 接入插件表面并自动隔离渲染崩溃，未接管时按字段判空回落内置令牌背景 -->

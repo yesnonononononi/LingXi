@@ -12,6 +12,7 @@
 import {computed, ref, watch} from 'vue';
 import {Tick02Icon} from '@hugeicons/core-free-icons';
 import {HugeiconsIcon, type IconArray} from '@hugeicons/vue';
+import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import type {McpConnectionStateVO, McpVO, SkillVO, TeamVO} from '../../types/chat';
 import {isImageAvatar} from '../../utils/avatar';
 import {MUTED} from '../../utils/promptBarStyles';
@@ -62,7 +63,7 @@ const emit = defineEmits<{
 /** 菜单行：二级浮层内所有可点项共用一套排版，避免各分支各写一份。 */
 const ROW = 'flex items-center gap-2.5 w-full px-2 py-1.5 rounded-lg text-lx-fs-lg leading-[18px] text-left bg-transparent border-0 outline-none cursor-pointer transition-colors hover:bg-lx-primary/8';
 const SEARCH_INPUT = 'w-full px-1.5 py-1 text-xs bg-transparent border-0 outline-none focus:outline-none focus:ring-0 select-text text-lx-primary placeholder:text-lx-primary/45';
-const PANEL_SHELL = 'absolute left-full top-0 ml-2 w-[280px] p-2 rounded-[14px] border border-lx-border-subtle backdrop-blur-md bg-lx-surface/95 [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]';
+const PANEL_SHELL = 'absolute left-full top-0 ml-2 w-[280px] p-2 rounded-[14px] border border-lx-border-subtle bg-lx-popover-surface [backdrop-filter:var(--lx-material-popover-backdrop,blur(12px))] [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]';
 
 const activeGroup = ref<PlusGroup | null>(null);
 const teamQuery = ref('');
@@ -185,10 +186,12 @@ const runMcpAction = (server: McpVO): void => {
 </script>
 
 <template>
+  <SlotOutlet name="conversation.input.popoverShell" kind="hoc" entry-key="plus" :owner="{ kind: 'plus' }">
   <div
     data-slot="chat-input-plus-menu"
-    class="bottom-full z-50 absolute left-0 p-1.5 rounded-[14px] border border-lx-border-subtle backdrop-blur-md bg-lx-surface/95 [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
+    class="bottom-full z-50 absolute left-0 p-1.5 rounded-[14px] border border-lx-border-subtle bg-lx-popover-surface [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
     :class="isDark !== false ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
+    :style="{ backdropFilter: 'var(--lx-material-popover-backdrop, blur(12px))', WebkitBackdropFilter: 'var(--lx-material-popover-backdrop, blur(12px))' }"
     role="menu"
   >
     <div class="w-[188px]">
@@ -387,4 +390,5 @@ const runMcpAction = (server: McpVO): void => {
       </div>
     </div>
   </div>
+  </SlotOutlet>
 </template>

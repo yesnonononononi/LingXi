@@ -89,7 +89,7 @@ html:has(.lx-chat-shell) body {
 }
 
 .desktop-shell .min-h-dvh {
-  min-height: calc(100dvh - 36px);
+  min-height: 100%;
 }
 
 /* 全局样式覆盖 */

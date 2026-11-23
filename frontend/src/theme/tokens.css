@@ -14,6 +14,7 @@
   --lx-canvas-scrim: rgba(0, 0, 0, 0.60);
   --lx-surface: #080808;
   --lx-surface-elevated: rgba(0, 0, 0, 0.902);
+  --lx-popover-surface: #080808;
   --lx-surface-sunken: #030304;
   --lx-surface-hover: rgba(255, 255, 255, 0.039);
   --lx-surface-active: rgba(255, 255, 255, 0.10);
@@ -126,6 +127,7 @@ html[data-theme="light"] {
   --lx-canvas-scrim: rgba(255, 255, 255, 0.50);
   --lx-surface: #ffffff;
   --lx-surface-elevated: #ffffff;
+  --lx-popover-surface: #ffffff;
   --lx-surface-sunken: #f4f4f5;
   --lx-surface-hover: rgba(0, 0, 0, 0.051);
   --lx-surface-active: rgba(0, 0, 0, 0.07);

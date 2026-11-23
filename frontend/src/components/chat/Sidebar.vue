@@ -314,19 +314,22 @@ onBeforeUnmount(() => {
     :class="[
       'relative h-full shrink-0 overflow-hidden transition-[width,background-color,border-color] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] z-30 select-none border-r',
       isCollapsed ? 'w-16' : 'w-64',
-      // 表面走令牌（带 alpha）+ 背景虚化：主页背景层（画布色 / 背景图 / 光晕）必须能连续透过侧栏，
-      // 否则背景在侧栏边界被硬切一刀。没背景图时合成结果与原来的实底一致，视觉零变化。
-      'bg-lx-surface-sidebar backdrop-blur-sm',
+      // 表面走令牌（带 alpha）+ 背景虚化：优先吃插件的 --lx-material-chrome-backdrop，未注入时回落 4px 虚化
+      'bg-lx-surface-sidebar',
       isDark
         ? 'border-lx-border-subtle text-lx-primary-soft'
         : 'border-lx-border/80 text-lx-primary-soft'
     ]"
+    :style="{
+      backdropFilter: 'var(--lx-material-chrome-backdrop, blur(4px))',
+      WebkitBackdropFilter: 'var(--lx-material-chrome-backdrop, blur(4px))',
+    }"
   >
     <!-- 固定宽度画布：内容按目标宽度（展开 256px / 收起 64px）一次性排版，外层宽度动画只推进裁切窗口，杜绝展开瞬间文字折行挤压 -->
     <SlotOutlet name="conversation.sidebar.surface" kind="single" :owner="{ isCollapsed, isDark }">
     <div :class="['h-full flex flex-col', isCollapsed ? 'w-16' : 'w-64']">
     <!-- Top Header: Logo & Sidebar Toggle Button -->
-    <div class="px-3 pt-3 pb-2 flex items-center justify-between shrink-0">
+    <div class="px-3 pt-3 pb-2 flex items-center justify-between shrink-0" style="-webkit-app-region: drag;">
       <div v-if="!isCollapsed" class="flex items-center gap-2 px-1">
         <!-- LingXi Logo Icon -->
         <img :src="logoUrl" alt="LingXi" class="h-7 w-7 object-contain drop-shadow-sm" />
@@ -341,6 +344,7 @@ onBeforeUnmount(() => {
       <button
         @click="emit('toggleCollapse')"
         :title="t('chat.sidebar.toggleSidebar')"
+        style="-webkit-app-region: no-drag;"
         :class="[
           'p-1.5 rounded-lg transition-colors cursor-pointer',
           isDark

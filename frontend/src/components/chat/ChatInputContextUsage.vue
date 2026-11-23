@@ -12,6 +12,7 @@
  * 状态留在外面会形成"两个 owner 管一个节点"。</p>
  */
 import type {CSSProperties} from 'vue';
+import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import type {ChatInputContextUsageSlotProps} from '../../types/chatInputSlots';
 
 defineOptions({ inheritAttrs: false });
@@ -46,6 +47,7 @@ const props = defineProps<ChatInputContextUsageSlotProps & { tooltipId?: string;
     />
   </svg>
   <Teleport to="body" :disabled="!props.tooltipStyle">
+  <SlotOutlet name="conversation.input.popoverShell" kind="hoc" entry-key="usageTip" :owner="{ kind: 'usageTip' }">
   <Transition
     enter-active-class="transition duration-150 ease-out"
     enter-from-class="opacity-0 translate-y-1"
@@ -59,12 +61,16 @@ const props = defineProps<ChatInputContextUsageSlotProps & { tooltipId?: string;
       :id="props.tooltipId"
       role="tooltip"
       data-slot="chat-input-usage-tip"
-      :style="props.tooltipStyle"
+      :style="[
+        props.tooltipStyle ?? {},
+        { backdropFilter: 'var(--lx-material-popover-backdrop, blur(12px))', WebkitBackdropFilter: 'var(--lx-material-popover-backdrop, blur(12px))' },
+      ]"
       :class="props.tooltipStyle ? 'fixed -translate-x-1/2' : 'absolute bottom-full left-1/2 -translate-x-1/2 mb-2'"
-      class="pointer-events-none whitespace-nowrap rounded-lg border px-2.5 py-1.5 shadow-xl z-50 bg-lx-surface border-lx-border-subtle backdrop-blur-md text-lx-primary text-xs"
+      class="pointer-events-none whitespace-nowrap rounded-lg border px-2.5 py-1.5 shadow-xl z-50 bg-lx-popover-surface border-lx-border-subtle text-lx-primary text-xs"
     >
       {{ props.contextUsageTip }}
     </div>
   </Transition>
+  </SlotOutlet>
   </Teleport>
 </template>

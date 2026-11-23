@@ -56,7 +56,7 @@ export const BUILTIN_BUNDLE: readonly BuiltinBundleEntry[] = Object.freeze([
       disposers.push(services.slots.declareSlot('conversation.chat.node', {kind: 'chain'} as never));
       for (const name of STRUCTURE_SLOT_NAMES) {
         const kind =
-          name === 'conversation.input.ornament' ? 'hoc'
+          name === 'conversation.input.ornament' || name === 'conversation.input.popoverShell' ? 'hoc'
           : name === 'settings.general.item' || name === 'shell.overlay' ? 'list'
           : 'single';
         disposers.push(services.slots.declareSlot(name as SlotName, {kind} as never));
