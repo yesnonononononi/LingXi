@@ -338,6 +338,11 @@ test('SettingsModal 已接入插件动态设置 Tab 与停用回落，PluginsTab
   assert.match(pluginsTab, /@click="handleRefresh\(plugin\)"/);
   assert.match(pluginsTab, /refreshPluginSnapshot\(plugin\.id\)/);
   assert.match(pluginsTab, /:disabled="busyId === plugin\.id \|\| !plugin\.sourceDir"/);
+
+  // 槽位切换必须走全局下拉：原生 <select> 没有键盘导航与 aria，面板也不受主题材质控制
+  assert.doesNotMatch(pluginsTab, /<select\b/);
+  assert.match(pluginsTab, /<SettingsSelect[\s\S]{0,600}@update:model-value="handleSelectSingle\(item\.slot, \$event\)"/);
+  assert.match(pluginsTab, /setSingleSlotSelection\(slotName, value \|\| undefined\)/);
 });
 
 test('C4 声明式 manifest v3：contributes.commands 与 contributes.canvasImage 真实生效、异常回滚与停用回收', async () => {

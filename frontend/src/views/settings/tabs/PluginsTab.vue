@@ -2,7 +2,8 @@
 import {computed, ref} from 'vue';
 import {useConfirm} from '../../../composables/useConfirm';
 import {setSingleSlotSelection, togglePlugin, usePluginHost} from '../../../plugins/pluginHost';
-import {globalCommandRegistry, globalSlotRegistry} from '../../../extensions';
+import {globalCommandRegistry, globalSlotRegistry, type SlotAssemblySnapshot} from '../../../extensions';
+import SettingsSelect from '../../../components/common/SettingsSelect.vue';
 import {installPluginFromDir, openPluginsDir, refreshPluginSnapshot, reloadInstalledPlugins, uninstallPlugin, useInstalledPlugins} from '../../../plugins/installedPlugins';
 import type {RegisteredPluginInfo, RegisteredSettingsTab} from '../../../plugins/types';
 
@@ -22,10 +23,21 @@ const slotAssembly = computed(() => globalSlotRegistry.listAssembly());
 const slotErrors = computed(() => globalSlotRegistry.listErrors());
 const registeredCommands = computed(() => globalCommandRegistry.list());
 
-function handleSelectSingle(slotName: string, event: Event): void {
-  const target = event.target as HTMLSelectElement | null;
-  const value = target?.value ?? '';
+function handleSelectSingle(slotName: string, value: string): void {
   setSingleSlotSelection(slotName, value || undefined);
+}
+
+/** 装配下拉选项：空值＝自动（单候选优先），内置默认单独一档，退位候选把原因写进描述。 */
+function buildSlotOptions(item: SlotAssemblySnapshot): { value: string; label: string; desc?: string }[] {
+  return [
+    { value: '', label: '自动（单候选优先）' },
+    { value: 'host/default', label: '内置默认' },
+    ...item.entries.map(cand => ({
+      value: cand.key,
+      label: cand.key,
+      desc: cand.abdicated ? '已退位（渲染异常，暂不参与）' : undefined,
+    })),
+  ];
 }
 
 function resolvePluginTabs(pluginId: string): RegisteredSettingsTab[] {
@@ -192,18 +204,17 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
                 候选：{{ item.entries.length ? item.entries.map(e => e.key + (e.abdicated ? ' [已退位]' : '')).join('、') : '内置默认' }}
               </div>
             </div>
-            <select
-              v-if="item.kind === 'single' && item.entries.length > 0"
-              class="plugins-btn"
-              :value="item.selectedKey ?? ''"
-              @change="handleSelectSingle(item.slot, $event)"
-            >
-              <option value="">自动（单候选优先）</option>
-              <option value="host/default">内置默认</option>
-              <option v-for="cand in item.entries" :key="cand.key" :value="cand.key">
-                {{ cand.key }}
-              </option>
-            </select>
+            <!-- 宽度由外层收口：LxSelect 触发器是 w-full，在 flex 行里不给定宽会塌成内容宽 -->
+            <div v-if="item.kind === 'single' && item.entries.length > 0" class="w-64 shrink-0">
+              <SettingsSelect
+                :id="`slot-select-${item.slot}`"
+                :label="`${item.slot} 生效插件`"
+                :model-value="item.selectedKey ?? ''"
+                :options="buildSlotOptions(item)"
+                placeholder="未生效"
+                @update:model-value="handleSelectSingle(item.slot, $event)"
+              />
+            </div>
           </div>
         </div>
 
