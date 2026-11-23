@@ -105,12 +105,15 @@ electron.app.whenReady().then(async () => {
       const bar = document.querySelector('.desktop-titlebar');
       const content = document.querySelector('.desktop-content');
       const shell = document.querySelector('.lx-chat-shell');
+      const sidebar = document.querySelector('[data-slot="sidebar"]');
+      const chatHeader = document.querySelector('[data-test="chat-header-bar"]');
       let controls = null;
       try {
         controls = navigator.windowControlsOverlay?.getTitlebarAreaRect?.() ?? null;
       } catch (error) {
         controls = null;
       }
+      const top = (el) => (el ? Math.round(el.getBoundingClientRect().top) : null);
       return {
         customTitleBar: window.electronAPI.customTitleBar,
         overlayVisible: navigator.windowControlsOverlay?.visible,
@@ -118,7 +121,10 @@ electron.app.whenReady().then(async () => {
         headerHeight: bar?.getBoundingClientRect().height,
         background: getComputedStyle(bar).backgroundColor,
         contentPaddingTop: content ? getComputedStyle(content).paddingTop : null,
-        appTop: shell ? Math.round(shell.getBoundingClientRect().top) : null,
+        shellTop: top(shell),
+        sidebarTop: top(sidebar),
+        sidebarPaddingTop: sidebar ? getComputedStyle(sidebar).paddingTop : null,
+        chatHeaderTop: top(chatHeader),
         controlsTop: controls ? Math.round(controls.y) : null,
         controlsHeight: controls ? Math.round(controls.height) : null,
       };
@@ -128,19 +134,22 @@ electron.app.whenReady().then(async () => {
     assert.equal(state.headerHeight, 36);
     // 标题栏透明：玻璃/壁纸要从 y=0 连续铺过去，不靠它自己刷底色
     assert.equal(state.background, 'rgba(0, 0, 0, 0)');
-    assert.equal(state.contentPaddingTop, '36px');
-    // 应用自己顶部 chrome 让开标题栏带：否则会话顶栏右端的用量审计入口会被窗口按钮压住
-    assert.ok(state.appTop !== null, '聊天页没渲染，无法验证顶部让位');
-    assert.equal(state.appTop, 36);
+    assert.equal(state.contentPaddingTop, '0px');
+    // 侧栏表面铺到窗口顶，只有内部内容退到条带下方
+    assert.equal(state.sidebarTop, 0);
+    assert.equal(state.sidebarPaddingTop, '36px');
+    // 会话顶栏让开标题栏带：否则右端的用量审计入口会被窗口按钮压住、点击落到拖动区
+    assert.ok(state.chatHeaderTop !== null, '聊天页顶栏没渲染，无法验证顶部让位');
+    assert.equal(state.chatHeaderTop, 36);
     assert.equal(electron.nativeTheme.themeSource, theme);
     if (process.platform !== 'darwin') {
       assert.equal(state.overlayVisible, true);
       assert.equal(overlay.color, '#00000000');
       assert.equal(overlay.symbolColor, theme === 'dark' ? '#a1a1aa' : '#52525b');
-      if (state.appTop !== null && state.controlsHeight !== null) {
+      if (state.controlsHeight !== null) {
         assert.ok(
-          state.appTop >= state.controlsTop + state.controlsHeight,
-          `应用顶部 chrome 必须落在窗口按钮条带下方（appTop=${state.appTop}, controls=${state.controlsTop}+${state.controlsHeight}）`
+          state.chatHeaderTop >= state.controlsTop + state.controlsHeight,
+          `会话顶栏必须落在窗口按钮条带下方（chatHeaderTop=${state.chatHeaderTop}, controls=${state.controlsTop}+${state.controlsHeight}）`
         );
       }
     }

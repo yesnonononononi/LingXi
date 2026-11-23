@@ -97,6 +97,19 @@ html:has(.lx-chat-shell) body {
   overflow-y: hidden;
 }
 
+/* 聊天页自己让位，容器别再替它让一次：侧栏与右侧面板的表面要一直铺到窗口顶（条带里不留空档），
+   只有内容退开 36px。其它页面（/models 等）没有这种整列表面，继续由 .desktop-content 统一让位。 */
+.desktop-content:has(> .lx-chat-shell) {
+  padding-top: 0;
+}
+
+/* 顶部标题栏条带让位：在「有表面」的列上用它，表面（背景/边框/虚化）照旧铺满整列到窗口顶，
+   内容整体退到条带下方。没有表面的列同样用它让内容退开，条带里露出画布/壁纸。
+   列内绝对定位元素不会跟着退，必须自己用 calc(var(--lx-titlebar-height, 0px) + 原偏移) 抬高。 */
+.lx-titlebar-inset {
+  padding-top: var(--lx-titlebar-height, 0px);
+}
+
 .desktop-shell .min-h-dvh {
   min-height: 100%;
 }

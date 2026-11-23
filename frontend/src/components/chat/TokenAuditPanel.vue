@@ -270,7 +270,7 @@ watch(
       data-testid="token-audit-panel"
       role="region"
       :aria-label="t('chat.tokenAudit.title')"
-      class="absolute right-4 top-12 z-30 flex max-h-[calc(100%-4rem)] w-[300px] flex-col overflow-hidden rounded-lx-lg border border-lx-border bg-lx-surface-elevated shadow-lx-3 backdrop-blur-lx-panel"
+      class="absolute right-4 top-[calc(var(--lx-titlebar-height,0px)+3rem)] z-30 flex max-h-[calc(100%-4rem-var(--lx-titlebar-height,0px))] w-[300px] flex-col overflow-hidden rounded-lx-lg border border-lx-border bg-lx-surface-elevated shadow-lx-3 backdrop-blur-lx-panel"
     >
       <!-- 头部：标题 + 刷新 + 收起 -->
       <header class="flex shrink-0 items-center justify-between gap-2 border-b border-lx-border-subtle px-3 py-2">

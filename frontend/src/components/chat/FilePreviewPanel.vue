@@ -751,13 +751,16 @@ watch(() => active.value?.lineAnchor?.seq, (seq) => {
  *  - `--file-focus`：键盘焦点环，取中性灰（历史上这里曾是 indigo，与面板中性色语言冲突）
  * 子视图挂在面板外时（独立挂载 / 冒烟）用 var() 的第二参数兜底亮色值。
  */
-.file-preview-panel { --file-bg: #fff; --file-muted: #71717a; --file-line: #e4e4e7; --file-tab: #f4f4f5; --file-ink: #18181b; --file-ink-hover: #27272a; --file-ink-contrast: #ffffff; --file-focus: #a1a1aa; position: relative; flex: none; height: 100%; width: 0; min-width: 0; overflow: hidden; color: #27272a; background: var(--file-bg); border-left: 1px solid var(--file-line); transition: width 240ms cubic-bezier(0.16, 1, 0.3, 1); }
+.file-preview-panel {
+  /* 顶部让位：面板表面（背景 + border-left）铺到窗口顶，画布从条带下方开始（见 .panel-canvas） */
+  padding-top: var(--lx-titlebar-height, 0px);
+  --file-bg: #fff; --file-muted: #71717a; --file-line: #e4e4e7; --file-tab: #f4f4f5; --file-ink: #18181b; --file-ink-hover: #27272a; --file-ink-contrast: #ffffff; --file-focus: #a1a1aa; position: relative; flex: none; height: 100%; width: 0; min-width: 0; overflow: hidden; color: #27272a; background: var(--file-bg); border-left: 1px solid var(--file-line); transition: width 240ms cubic-bezier(0.16, 1, 0.3, 1); }
 /* 拖动调宽是实时输入，不能有过渡；滑动结束后面板也可能立刻再拖，所以过渡只在非拖动态生效。 */
 .file-preview-panel.is-resizing { transition: none; }
 /* 收起时总宽度为 0：边框宽度也得归零，否则左侧会留一条 1px 的布局占位。 */
 .file-preview-panel.is-closed { border-left-width: 0; }
 /* 画布固定宽度：内容的排版宽度与"外壳当前宽度"解耦，宽度动画只推进裁切窗口。 */
-.panel-canvas { position: absolute; top: 0; right: 0; bottom: 0; width: var(--lx-preview-canvas-w, 540px); display: flex; flex-direction: column; height: 100%; overflow: hidden; }
+.panel-canvas { position: absolute; top: var(--lx-titlebar-height, 0px); right: 0; bottom: 0; width: var(--lx-preview-canvas-w, 540px); display: flex; flex-direction: column; height: auto; overflow: hidden; }
 .file-preview-panel.is-dark { --file-bg: #0c0e13; --file-muted: #8b92a1; --file-line: #252933; --file-tab: #1b1f29; --file-ink: #f5f5f5; --file-ink-hover: #e4e4e7; --file-ink-contrast: #18181b; --file-focus: #6b7280; color: #e4e4e7; }
 /* 最大化不再切 position: absolute —— 绝对定位没法参与宽度过渡（会瞬间跳位），只保留层级与描边。 */
 .file-preview-panel.is-maximized { z-index: 40; }

@@ -312,7 +312,8 @@ onBeforeUnmount(() => {
   <aside
     data-slot="sidebar"
     :class="[
-      'relative h-full shrink-0 overflow-hidden transition-[width,background-color,border-color] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] z-30 select-none border-r',
+      // 顶部让位：侧栏表面（含 border-r）铺到窗口顶，只有内容退到标题栏条带下方（.lx-titlebar-inset）
+      'relative h-full shrink-0 overflow-hidden transition-[width,background-color,border-color] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] z-30 select-none border-r lx-titlebar-inset',
       isCollapsed ? 'w-16' : 'w-64',
       // 表面走令牌（带 alpha）+ 背景虚化：优先吃插件的 --lx-material-chrome-backdrop，未注入时回落 4px 虚化
       'bg-lx-surface-sidebar',

@@ -32,14 +32,16 @@
     <!-- 主对话聊天视窗区域 (包含左侧根会话区域 + 右侧子会话面板) -->
     <div class="relative z-10 flex-1 min-w-0 flex h-full overflow-hidden">
 
-      <!-- 左侧：根会话工作区 (包含消息列表与底部输入框，被右侧子代理面板向左挤压) -->
-      <div class="relative flex-1 min-w-0 h-full flex flex-col overflow-hidden">
+      <!-- 左侧：根会话工作区 (包含消息列表与底部输入框，被右侧子代理面板向左挤压)
+           整列让开顶部标题栏条带：本列没有表面，条带里露出的就是画布/壁纸 -->
+      <div class="relative flex-1 min-w-0 h-full flex flex-col overflow-hidden lx-titlebar-inset">
 
         <!-- 上下文事实提示：贴本列左上角浮起（绝对定位，不占流内高度，横条与消息区不会因它跳动）。
-             容器自身不吃点击（pointer-events-none），只有卡片吃，避免挡住底下的标题与入口。 -->
+             容器自身不吃点击（pointer-events-none），只有卡片吃，避免挡住底下的标题与入口。
+             绝对定位锚在本列的 padding 盒上（不受 padding-top 影响），所以顶部偏移要自己加上条带高度。 -->
         <div
           v-if="contextFacts.cards.value.length"
-          class="pointer-events-none absolute left-3 top-2 z-30 flex flex-col gap-2"
+          class="pointer-events-none absolute left-3 top-[calc(var(--lx-titlebar-height,0px)+0.5rem)] z-30 flex flex-col gap-2"
           data-test="context-fact-stack"
         >
           <ContextEventCard
@@ -126,7 +128,7 @@
         </SlotOutlet>
 
         <!-- 用量审计浮动面板：贴在消息区容器内做绝对定位（与顶部横条同一坐标系），
-             偏移 top-12 是为了落在横条下方不盖住入口；高度由容器剩余空间约束，内部自行滚动。 -->
+              偏移 = 标题栏条带 + 3rem，正好落在横条下方不盖住入口；高度由容器剩余空间约束，内部自行滚动。 -->
         <TokenAuditPanel
           v-if="currentActiveSession?.id != null"
           v-model:open="isTokenAuditOpen"
