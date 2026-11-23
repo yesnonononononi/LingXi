@@ -31,7 +31,7 @@ export const THEME_TOKEN_META: readonly ThemeTokenMeta[] = Object.freeze([
   def('canvas-scrim', 'surface', 'color', true, '主页背景图遮罩色（暗色偏重/亮色偏轻，最终不透明度再乘 --lx-background-scrim）'),
   def('surface', 'surface', 'color', true, '常规卡片/面板底'),
   def('surface-elevated', 'surface', 'color', true, '浮层、下拉、弹窗底'),
-  def('popover-surface', 'surface', 'color', true, '弹出菜单/快捷指令/提示浮层专用底（默认与 surface 等价，主题插件可独立覆盖不随全局透明）'),
+  def('popover-surface', 'surface', 'color', true, '弹出菜单/快捷指令/提示浮层专用底（默认纯黑/纯白，靠边框与阴影分层；主题插件可独立覆盖）'),
   def('surface-sunken', 'surface', 'color', true, '凹陷区（输入槽、代码槽）'),
   def('surface-hover', 'surface', 'color', true, '悬停态叠加层'),
   def('surface-active', 'surface', 'color', true, '按下态叠加层'),

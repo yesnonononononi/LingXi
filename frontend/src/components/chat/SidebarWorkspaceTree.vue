@@ -311,7 +311,7 @@ const emit = emitShim as TreeEmitShim;
                     <div
                       v-if="activeMenuWorkspaceId === String(item.raw.id)"
                       data-slot="tree-menu"
-                      class="absolute right-0 top-6 w-32 py-1 rounded-xl shadow-2xl border border-lx-border-subtle bg-lx-surface text-lx-secondary z-50 text-xs backdrop-blur-md"
+                      class="absolute right-0 top-6 w-32 py-1 rounded-xl border border-lx-border-subtle lx-material-popover text-lx-secondary z-50 text-xs"
                     >
                       <button
                                                 @click="handleDeleteProject(item.raw, $event)"
@@ -496,7 +496,7 @@ const emit = emitShim as TreeEmitShim;
                     <div
                       v-if="activeMenuWorkspaceId === String(group.workspace.id)"
                       data-slot="tree-menu"
-                      class="absolute right-0 top-6 w-32 py-1 rounded-xl shadow-xl border z-50 text-xs bg-lx-surface border-lx-border text-lx-secondary backdrop-blur-md"
+                      class="absolute right-0 top-6 w-32 py-1 rounded-xl border lx-material-popover border-lx-border text-lx-secondary z-50 text-xs"
                     >
                       <button
                                                 @click="handleDeleteProject(group.workspace, $event)"

@@ -139,11 +139,15 @@
  * 所以：浮层容器只能挂这个类，**禁止在别处直接引用这三个令牌**（门禁
  * tests/popoverMaterial.test.cjs 会扫源码）。圆角、边框色、内边距、定位留给调用点 ——
  * 材质是材质，几何是几何，混在一起才会出现「九个浮层九种拼法」。
+ *
+ * 默认（不装任何主题包）：浮层是纯黑/纯白实底 + 阴影分层，**不带毛玻璃**——
+ * `material-popover-backdrop` 两套主题都取 `none`。这里刻意不写 `blur(12px)` 兜底：
+ * 兜底等于给「令牌没被覆盖」这条路径偷偷塞一层模糊，主题想关掉都关不掉。
  */
 @utility lx-material-popover {
   background: var(--lx-popover-surface);
-  -webkit-backdrop-filter: var(--lx-material-popover-backdrop, blur(12px));
-  backdrop-filter: var(--lx-material-popover-backdrop, blur(12px));
+  -webkit-backdrop-filter: var(--lx-material-popover-backdrop);
+  backdrop-filter: var(--lx-material-popover-backdrop);
   box-shadow: var(--lx-material-popover-elevation);
 }
 
@@ -154,8 +158,8 @@
  */
 @utility lx-material-popover-flat {
   background: var(--lx-popover-surface);
-  -webkit-backdrop-filter: var(--lx-material-popover-backdrop, blur(12px));
-  backdrop-filter: var(--lx-material-popover-backdrop, blur(12px));
+  -webkit-backdrop-filter: var(--lx-material-popover-backdrop);
+  backdrop-filter: var(--lx-material-popover-backdrop);
 }
 
 /*

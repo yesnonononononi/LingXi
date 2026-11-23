@@ -28,7 +28,7 @@ export const THEME_TOKEN_SOURCE: readonly ThemeTokenSourceEntry[] = Object.freez
   { name: 'canvas-scrim', group: 'surface', valueKind: 'color', overridable: true, tailwindVar: null, dark: 'rgba(0, 0, 0, 0.60)', light: 'rgba(255, 255, 255, 0.50)', comment: '主页背景图遮罩色（暗色偏重/亮色偏轻，最终不透明度再乘 --lx-background-scrim）' },
   { name: 'surface', group: 'surface', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-surface', dark: '#080808', light: '#ffffff', comment: '常规卡片/面板底' },
   { name: 'surface-elevated', group: 'surface', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-surface-elevated', dark: 'rgba(0, 0, 0, 0.902)', light: '#ffffff', comment: '浮层、下拉、弹窗底' },
-  { name: 'popover-surface', group: 'surface', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-popover-surface', dark: '#080808', light: '#ffffff', comment: '弹出菜单/快捷指令/提示浮层专用底（默认与 surface 等价，主题插件可独立覆盖不随全局透明）' },
+  { name: 'popover-surface', group: 'surface', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-popover-surface', dark: '#000000', light: '#ffffff', comment: '弹出菜单/快捷指令/提示浮层专用底（默认纯黑/纯白，靠边框与阴影分层；主题插件可独立覆盖）' },
   { name: 'surface-sunken', group: 'surface', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-surface-sunken', dark: '#030304', light: '#f4f4f5', comment: '凹陷区（输入槽、代码槽）' },
   { name: 'surface-hover', group: 'surface', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-surface-hover', dark: 'rgba(255, 255, 255, 0.039)', light: 'rgba(0, 0, 0, 0.051)', comment: '悬停态叠加层' },
   { name: 'surface-active', group: 'surface', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-surface-active', dark: 'rgba(255, 255, 255, 0.10)', light: 'rgba(0, 0, 0, 0.07)', comment: '按下态叠加层' },

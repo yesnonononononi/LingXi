@@ -14,7 +14,7 @@
   --lx-canvas-scrim: rgba(0, 0, 0, 0.60);
   --lx-surface: #080808;
   --lx-surface-elevated: rgba(0, 0, 0, 0.902);
-  --lx-popover-surface: #080808;
+  --lx-popover-surface: #000000;
   --lx-surface-sunken: #030304;
   --lx-surface-hover: rgba(255, 255, 255, 0.039);
   --lx-surface-active: rgba(255, 255, 255, 0.10);

@@ -460,7 +460,7 @@ const addRowClass =
           <transition name="dropdown-down-center">
             <div
               v-if="isRemoteModelDropdownOpen"
-              class="absolute left-0 right-0 mt-1 max-h-60 overflow-hidden rounded-xl border border-lx-border bg-lx-surface-elevated text-lx-primary shadow-2xl py-1 z-30 flex flex-col text-xs origin-top backdrop-blur-xl"
+              class="absolute left-0 right-0 mt-1 max-h-60 overflow-hidden rounded-xl border border-lx-border lx-material-popover text-lx-primary py-1 z-30 flex flex-col text-xs origin-top"
             >
               <div class="p-2 border-b border-lx-border-faint">
                 <input

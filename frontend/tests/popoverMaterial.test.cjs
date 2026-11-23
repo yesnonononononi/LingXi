@@ -2,6 +2,8 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
+const {parse} = require('@vue/compiler-sfc');
+const {baseParse, NodeTypes} = require('@vue/compiler-dom');
 
 const SRC = path.resolve(__dirname, '../src');
 /** 令牌真源与材质实现：只有这几处可以直接写浮层材质令牌。 */
@@ -84,9 +86,11 @@ test('浮层材质单一入口：已知浮层出口全部挂上 utility', () => 
     'components/chat/ChatInputContextUsage.vue': 1,
     'components/chat/ChatInputPlusMenu.vue': 2,
     'components/chat/ProjectDropdown.vue': 1,
+    'components/chat/SidebarWorkspaceTree.vue': 2,
     'components/chat/TokenUsagePopover.vue': 1,
     'components/common/ContextMenu.vue': 1,
     'components/common/LxSelect.vue': 2,
+    'views/settings/tabs/ModelsTab.vue': 1,
   };
   const actual = {};
   const flatUsers = [];
@@ -102,10 +106,64 @@ test('浮层材质单一入口：已知浮层出口全部挂上 utility', () => 
   assert.deepEqual(flatUsers, ['components/chat/ChatInputArea.vue'], '只有贴着输入卡片上沿的快捷指令菜单允许无阴影');
 });
 
-test('浮层材质单一入口：设计画布内浮层是显式豁免，不得悄悄扩散', () => {
-  // 设计画布自带一套 `--file-*` 视觉（内嵌小工具菜单），切到应用浮层材质会改画布观感；
+test('浮层材质单一入口：设计画布内浮层是显式豁免，不得悄悄扩散', () => {  // 设计画布自带一套 `--file-*` 视觉（内嵌小工具菜单），切到应用浮层材质会改画布观感；
   // 这里把它钉成显式豁免：别的地方再出现 `--file-bg` 当浮层底就该重新审视。
   const canvas = fs.readFileSync(path.join(SRC, 'components/chat/DesignCanvasPreview.vue'), 'utf8');
   assert.match(canvas, /\.design-floating-menu\s*\{[^}]*background:\s*var\(--file-bg/, '豁免前提是它确实走画布自己的材质');
   assert.doesNotMatch(canvas, /lx-material-popover/, '豁免的浮层一旦改用统一材质，请删掉这条豁免与对应用例');
+});
+
+/**
+ * 结构化守卫：菜单 / 下拉 / 提示类浮层（`role=menu|listbox|tooltip`）必须挂材质类。
+ *
+ * <p>出口清单靠人工维护，总有漏（侧栏工作区菜单、设置页机型下拉就是这么漏掉的）。
+ * a11y 语义是浮层的硬特征，正好拿来当探针：新写一个菜单，只要写了 role，这条就一定管得到。</p>
+ *
+ * <p>两处认可：①类名直接写在元素上；②类名来自同文件的大写常量（如加号菜单的 `PANEL_SHELL`），
+ * 此时要求文件里确实出现材质类 —— 常量值写错依然会红。</p>
+ */
+test('浮层材质单一入口：带 role 的浮层容器必须挂材质类', () => {
+  const FLOAT_ROLES = new Set(['menu', 'listbox', 'tooltip']);
+  // 设计画布内的小工具菜单走 `--file-*`，见上一条用例的显式豁免。
+  const EXEMPT = new Set(['components/chat/DesignCanvasPreview.vue']);
+
+  const classTextOf = node => {
+    const parts = [];
+    for (const prop of node.props) {
+      if (prop.type === NodeTypes.ATTRIBUTE && prop.name === 'class') parts.push(prop.value?.content ?? '');
+      if (prop.name === 'bind' && prop.arg?.content === 'class' && prop.exp) parts.push(prop.exp.content ?? '');
+    }
+    return parts.join(' ');
+  };
+
+  const offenders = [];
+  let checked = 0;
+  for (const {file, source} of files) {
+    if (!file.endsWith('.vue')) continue;
+    const key = relative(file);
+    if (EXEMPT.has(key)) continue;
+    const descriptor = parse(source).descriptor;
+    if (!descriptor.template) continue;
+    const visit = node => {
+      if (node.type === NodeTypes.ELEMENT) {
+        const roleProp = node.props.find(prop => prop.type === NodeTypes.ATTRIBUTE && prop.name === 'role');
+        const role = roleProp?.value?.content ?? '';
+        if (FLOAT_ROLES.has(role)) {
+          checked += 1;
+          const classText = classTextOf(node);
+          const usesConstant = /^[A-Z][A-Z0-9_]*$/.test(classText.trim());
+          const ok = classText.includes('lx-material-popover')
+            || (usesConstant && source.includes('lx-material-popover'));
+          if (!ok) offenders.push(`${key} role=${role} class="${classText.trim().slice(0, 60)}"`);
+        }
+      }
+      for (const child of node.children ?? []) visit(child);
+      if (node.branches) for (const branch of node.branches) visit(branch);
+    };
+    visit(baseParse(descriptor.template.content));
+  }
+
+  assert.deepEqual(offenders, [], `这些浮层容器没挂 lx-material-popover:\n${offenders.join('\n')}`);
+  // 防解析器失效后「一个都没检查」也算绿。
+  assert.ok(checked >= 10, `只检查到 ${checked} 个 role 浮层，解析链路可能坏了`);
 });
