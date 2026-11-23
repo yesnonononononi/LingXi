@@ -393,6 +393,12 @@ test('宿主保留输入外壳与浮层的插件语义锚点', () => {
   assert.match(contextMenu, /shadow-\[var\(--lx-material-popover-elevation\)\]/);
   assert.match(select, /'--gs-shadow': 'var\(--lx-material-popover-elevation\)'/);
 
+  // 下拉菜单的底色也归浮层令牌管；触发器不是浮层，必须继续用表面令牌，别被串味
+  assert.match(contextMenu, /bg-lx-popover-surface/);
+  assert.match(select, /'--gs-menu-surface': 'var\(--lx-popover-surface\)'/);
+  assert.match(select, /'--gs-surface': 'var\(--lx-surface\)'/);
+  assert.equal((select.match(/background: var\(--gs-menu-surface\)/g) ?? []).length, 2);
+
   const sidebar = readFileSync(resolve(process.cwd(), 'src/components/chat/Sidebar.vue'), 'utf8');
   assert.equal((sidebar.match(/data-slot="sidebar-new-session"/g) ?? []).length, 2);
   assert.match(sidebar, /data-slot="sidebar-filter-input"/);

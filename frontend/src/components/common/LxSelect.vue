@@ -103,6 +103,8 @@ const glideTokens = computed<CSSProperties>(() => {
   return {
     '--gs-accent': 'var(--lx-text-primary)',
     '--gs-surface': 'var(--lx-surface)',
+    // 菜单面板走浮层底色（触发器仍用 --gs-surface，二者别混：触发器不是浮层）
+    '--gs-menu-surface': 'var(--lx-popover-surface)',
     '--gs-shadow': 'var(--lx-material-popover-elevation)',
     '--gs-highlight': 'var(--lx-surface-active)',
     '--gs-text': 'var(--lx-text-primary)',
@@ -662,7 +664,9 @@ defineExpose({ open, close });
 .settings-select-menu {
   @apply fixed z-[1000] overflow-y-auto border border-lx-border p-1 text-xs dark:border-lx-border-subtle;
   border-radius: var(--gs-radius);
-  background: var(--gs-surface);
+  background: var(--gs-menu-surface);
+  backdrop-filter: var(--lx-material-popover-backdrop, blur(12px));
+  -webkit-backdrop-filter: var(--lx-material-popover-backdrop, blur(12px));
   color: var(--gs-text);
   box-shadow: var(--gs-shadow);
   transform-origin: var(--gs-origin, top left);
@@ -713,7 +717,9 @@ defineExpose({ open, close });
 }
 .lx-select-popup-menu {
   border-radius: var(--gs-radius);
-  background: var(--gs-surface);
+  background: var(--gs-menu-surface);
+  backdrop-filter: var(--lx-material-popover-backdrop, blur(12px));
+  -webkit-backdrop-filter: var(--lx-material-popover-backdrop, blur(12px));
   color: var(--gs-text);
   box-shadow: var(--gs-shadow);
   transform-origin: var(--gs-origin, top left);
