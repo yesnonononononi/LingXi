@@ -1,6 +1,6 @@
 {
   "$comment": "视觉基线完整性 oracle（G-4 根治用）：记录本机视觉基线的 MD5 指纹，用来在 compare 之前证明「基线是完整的」。基线 PNG 本体不入仓（像素结果与机器/DPI/字体/浏览器版本绑定，见 scripts/visual/README.md 第 4 条），入仓会让换环境 clone 就一片红，团队最终会无视门禁 —— 那比假绿更糟。所以本文件只是「基线应该长什么样」的凭据，不是像素基线本体。path 一律相对该 suite 的 baselineDir；三个脚本在 --mode baseline（全量、无过滤参数）时自动重写自己那一节并重算 counts/generatedAt；--mode check 时先按本文件校验完整性，不通过即 exit 2（基础设施故障，不是视觉回归）。",
-  "generatedAt": "2026-11-23T09:33:06.465Z",
+  "generatedAt": "2026-11-23T10:04:30.010Z",
   "forms": {
     "components": "per-scene-v1",
     "hover": "per-scene-v1"
@@ -99,11 +99,11 @@
       },
       {
         "path": "dark/scene-chat-input-driven.png",
-        "md5": "4f526be0fee7e1a5e02bdbe5f02e635f"
+        "md5": "242713586cceca06dc58b6d53bbd61f2"
       },
       {
         "path": "dark/scene-chat-input.png",
-        "md5": "a5037f70974e1c456c1d0547277bbbe4"
+        "md5": "0cfb0748af379f5ac673d99389c540e4"
       },
       {
         "path": "dark/scene-chat-message-item.png",
@@ -251,11 +251,11 @@
       },
       {
         "path": "light/scene-chat-input-driven.png",
-        "md5": "f3418487efcc8c08041c51087d80383f"
+        "md5": "cdac039ca0db48f2ae2d7f65342f8863"
       },
       {
         "path": "light/scene-chat-input.png",
-        "md5": "7e8dd12702dbf9476280985dbe02c57b"
+        "md5": "e465393523109e1223ef8961ee380879"
       },
       {
         "path": "light/scene-chat-message-item.png",

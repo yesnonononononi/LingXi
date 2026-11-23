@@ -41,7 +41,7 @@ const props = defineProps<ChatInputContextUsageSlotProps & { tooltipId?: string;
     <!-- 已占用进度：浅色模式为黑色，深色模式为白色；未采集时 dash 为 0，只留底轨 -->
     <circle
       cx="8" cy="8" r="6" fill="none" stroke-width="2.3" stroke-linecap="round"
-      class="stroke-lx-border-strong dark:stroke-lx-border-faint transition-[stroke-dasharray] duration-500"
+      class="stroke-lx-primary transition-[stroke-dasharray] duration-500"
       :class="props.hasUsage ? '' : 'opacity-40'"
       :stroke-dasharray="props.contextRingDash"
     />
