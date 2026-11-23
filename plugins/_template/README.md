@@ -41,3 +41,11 @@ npm run plugins:build:check           :: 校验产物符合契约 + 与源码哈
 1. `manifest.json` 的 `id` / `name` / `version` / `description`；
 2. `src/index.ts` 里的槽位贡献（`ctx.slots.contribute` / `registerSettingsTab` …）；
 3. `src/template.module.css` 改名成你的模块名（记得同步 import）。
+
+## 两条约定（完整说明见 `plugins/README.md`）
+
+- **配置值走自定义变量**：圆角、透明度、调色板这些进不了 CSS Modules，挂成 `--<插件缩写>-*`
+  （如 `--lg-*` / `--cc-*` / `--we-*`）在根元素上，CSS 里 `var()` 消费。**别声明 `--lx-*`**，那是宿主令牌。
+- **资源用 `import x from '../assets/x.svg?inline'`**：构建期内联成 data URL。CSS 里写相对 `url()`
+  会因为「CSS 从 data URL 加载、没有基准路径」而裂图，门禁 C-6 也会红。
+- 改了 `src/` 一定要 `npm run plugins:build`，否则门禁 C-7（源哈希）红，插件单测也会按旧产物跑。

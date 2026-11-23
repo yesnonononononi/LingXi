@@ -1,0 +1,189 @@
+# 插件编写指南（前端）
+
+本文是**前端插件**的作者文档：怎么把一份插件写成宿主能加载、样式不外溢、能被门禁守住的样子。
+后端插件（`backend` 段）不在本文范围。放在 `plugins/` 下是因为 `docs/` 整体不入库（`.gitignore` 明确忽略），
+而这份文档必须跟代码一起走版本。
+
+一句话结论：
+
+> **新插件走「随包编译」（`plugins/<id>/src/index.ts` + `*.module.css` + `dist/`）。**
+> 手写单文件（`index.js` 直接写）仍能加载，但样式隔离只能靠运行时严格模式，能力更弱，留给存量。
+
+---
+
+## 1. 两条路
+
+| | 随包编译（推荐） | 手写单文件（兼容） |
+| --- | --- | --- |
+| 入口 | `manifest.frontend.main = "dist/index.js"` | `manifest.frontend.main = "index.js"` |
+| 样式 | `manifest.frontend.styles = "dist/index.css"`，宿主注入并回收 | 自己在 `activate` 里 `ctx.styles.add(css, {scoped: true})` |
+| 类名 | 构建期 CSS Modules 哈希（`lx-panel-tabActive-a1b2c`） | 自己起名，必须挂在 `[data-slot]` / `[data-lx-region]` 锚点下 |
+| 资源 | `import url from '../assets/x.svg?inline'`，构建期内联成 data URL | `ctx.resolveAsset('assets/x.svg')` 运行时取 data URL |
+| 门禁 | `npm run plugins:build:check`（C-1…C-7） | 只有运行时严格模式校验 |
+| 适用 | 一切新插件 | 存量、或单条几十行的极小插件 |
+
+两条路共用同一套宿主加载机制：入口源码被读成字符串 → Blob URL → `import()`（失败回落 `data:` URL）。
+所以**产物必须是单文件 ESM、没有外部 import**，Vue 只能取 `globalThis.LingXi.vue`。
+
+---
+
+## 2. 目录与 manifest
+
+```
+plugins/<id>/
+  manifest.json          id 必须等于安装目录名
+  src/
+    index.ts             入口（导出 apply 或 activate，或 default）
+    *.module.css         CSS Modules
+    css-modules.d.ts     *.module.css / *?inline 的类型声明
+  dist/                  index.js + index.css（不要手改，会被下次构建覆盖）
+  assets/                需要运行时按需加载的资源（走 ctx.resolveAsset）
+```
+
+`manifest.json` 关键字段：
+
+```json
+{
+  "schemaVersion": 3,
+  "id": "my-plugin",
+  "name": "我的插件",
+  "version": "1.0.0",
+  "frontend": { "main": "dist/index.js", "styles": "dist/index.css" },
+  "contributes": {}
+}
+```
+
+- `id` 必须匹配 `^[a-z0-9](?:[a-z0-9.-]{0,61}[a-z0-9])?$`，且**等于目录名**，否则安装后不会出现在列表里。
+- `frontend.styles` 可以省略（没有样式时）。声明了就必须是 `dist/index.css`。
+- `contributes` 里的声明式贡献（`themes` / `settings.section` / `commands` 等）与运行时 `ctx.*` 二选一，别两边重复注册。
+
+---
+
+## 3. 样式规则
+
+### 3.1 随包编译
+
+```ts
+import panelStyles from './panel.module.css';
+
+h('div', {class: panelStyles.card}, ...)   // 运行时拿到哈希类名
+```
+
+- 文件必须叫 `*.module.css`，**裸类名等于没隔离**。
+- 构建期把 `[name]-[local]-[hash:base64:5]` 拼成 `lx-<module>-<local>-<hash>`。
+- 配置值（圆角、透明度、调色板…）**进不了 CSS Modules**，标准做法是「结构在 CSS、数值在 TS」：
+  在组件根元素上挂自定义属性，CSS 里 `var()` 消费。
+
+```ts
+const style = {'--mp-radius': `${cfg.radiusPx}px`};
+h('div', {class: panelStyles.panel, style}, ...)
+```
+
+```css
+.card { border-radius: var(--mp-radius); background: var(--lx-surface); }
+```
+
+### 3.2 自定义变量前缀约定
+
+- 插件自有变量统一 `--<插件缩写>-*`（例：液态玻璃 `--lg-*`、Claude Code `--cc-*`、壁纸 `--we-*`）。
+- **禁止声明 `--lx-*`**：那是宿主主题令牌的命名空间，令牌真源在主题服务。消费 `var(--lx-*)` 是允许且被鼓励的
+  —— 明暗两态由令牌自己翻，插件不要写 `html.dark` 分支。
+- 插件 CSS 里出现 `html.dark` 会被产物门禁 C-3 判成裸类名 `.dark` 而变红。
+
+### 3.3 手写单文件
+
+```js
+export function apply(ctx) {
+  const dispose = ctx.styles.add(`.my-card { … }`, {key: 'main', scoped: true});
+  return () => dispose();
+}
+```
+
+`scoped: true` 会让每条规则的选择器必须包含 `[data-lx-region]` 或 `[data-slot]` 锚点，否则**抛错且不落节点**。
+校验递归进 `@media/@supports/@layer/@container`；`@keyframes` 这类无选择器块跳过。
+
+### 3.4 资源
+
+- 随包编译：`import bubbleUrl from '../assets/bubble.svg?inline'`，构建期转 data URL 写进变量或 `src`。
+  CSS 里**不能**出现相对 `url()`（CSS 从 data URL 加载，没有基准路径，必裂图）。
+- 手写单文件 / 大文件按需加载（如 WebGL 引擎脚本）：`await ctx.resolveAsset('assets/engine.js')`。
+
+### 3.5 改完源码必须重新构建
+
+`dist/` 不参与源码哈希，产物首行有 `/* #bundle-source-hash: … */`。改了 `src/` 没 rebuild，门禁 C-7 直接红。
+**插件单测也依赖最新 `dist/`**，跑测试前先 `npm run plugins:build:check`。
+
+---
+
+## 4. 产物契约（C-1…C-7）
+
+`npm run plugins:check` 逐条校验，读的是 `dist/` 产物而不是源码：
+
+| 编号 | 约束 | 为什么 |
+| --- | --- | --- |
+| C-1 | 产物目录恰好是 `{index.js}` 或 `{index.js, index.css}`，且无 `import`/`import()`/`require()`/`export…from` | 宿主用 Blob/data URL 执行，外部引用解析不到 |
+| C-2 | JS ≤ 5MB、CSS ≤ 1MB | 与 `plugins-manager.cjs` 的读取上限一致 |
+| C-3 | CSS 只许 `lx-…-<hash>` 形态类名 | 裸类名说明 CSS Modules 没生效，会污染宿主 |
+| C-4 | CSS 不得**声明** `--lx-*` | 令牌真源归宿主；消费 `var(--lx-*)` 允许 |
+| C-5 | CSS 不得出现 `!important` | 禁止用层叠战争改宿主外观，改用槽位 |
+| C-6 | `url()` 只许 `data:` 或 `#fragment` | data URL 承载下相对路径必裂 |
+| C-7 | 产物首行源哈希 == `src/` 内容哈希 | 防「改了源码忘了 build」 |
+
+构建配置**只**在 `frontend/scripts/plugin-build.mjs`（Vite build API，配置内联）。
+插件目录刻意没有 `vite.config.ts`、没有 `node_modules`、没有 `package.json`：配置就是产物契约，
+散到每个插件里迟早被改坏，而改配置的人看不见门禁红。
+
+---
+
+## 5. 运行时能力速查
+
+`activate(ctx)` / `apply(ctx)` 拿到的 `ctx`（按需增补，别假设全都存在）：
+
+| 能力 | 用途 |
+| --- | --- |
+| `ctx.slots.contribute(name, {key, component, order?})` | 往槽位挂组件，返回 dispose |
+| `ctx.theme.overrideTokens(tokens, layerKey)` | 覆盖语义令牌（明暗两值一起给） |
+| `ctx.theme.getSnapshot()` / `subscribe(fn)` | 读主题快照（`scheme`）并跟随切换 |
+| `ctx.styles.add(css, {key, scoped})` | 手写插件的样式注入入口 |
+| `ctx.storage.get/set` | 插件私有配置（落 `plugin-data`） |
+| `ctx.resolveAsset(rel)` | 取包内资源 data URL |
+| `globalThis.LingXi.vue` | 唯一的 Vue 来源（`defineComponent` / `h` / `ref` / `computed` / `watch`） |
+| `globalThis.LingXi.hostFs` | 受控本地文件能力（需目录授权 grant） |
+
+`activate` 返回的函数会在停用/卸载时调用，**所有贡献都要进这个清理函数**。
+宿主另外还会按 pluginId 强制清扫样式节点和槽位条目兜底，但别指望兜底。
+
+### 覆盖宿主组件外观的前提：宿主要有锚点
+
+插件 CSS 想命中宿主组件，宿主必须先留 `data-slot`（或 `data-lx-region`）锚点。
+现有锚点见 `frontend/src` 里的 `data-slot=` 用法；需要新的锚点时改宿主源码并同步槽位契约，
+不要靠 `.bg-zinc-200` 这类字面 class 去猜。
+
+---
+
+## 6. 命令与验收
+
+```bat
+cd /d D:\Code\LingXi\frontend
+npm run plugins:build          :: 构建全部插件
+npm run plugins:check          :: 只跑产物契约
+npm run plugins:build:check    :: 构建 + 契约（提交前必跑）
+```
+
+插件单测（每个插件一份，文件名 `tests/<插件名>Plugin.test.ts`）是**唯一**能守住「产物真的能被宿主装上并回收」的看守：
+视觉基线场景不加载第三方插件，`visual:components:check` 对插件是空条件，不要拿它当插件验收。
+
+```bat
+npx tsx --test tests/claudeCodePlugin.test.ts tests/liquidGlassPlugin.test.ts tests/wallpaperEnginePlugin.test.ts
+```
+
+新增插件记得把测试文件手动加进 `frontend/package.json` 的 `test` 枚举 —— 那是显式清单，漏了等于没写。
+
+---
+
+## 7. 安装与调试
+
+- 安装是**目录快照复制**到 `<userData>/plugins/<id>/`，不是软链。改仓库里的插件**不会**进入正在运行的应用。
+  调试时用设置 → 插件 → 「从目录安装」重装，或把文件覆盖到快照目录后 停用 → 启用。
+- 开发态 `userData` = `%APPDATA%\aether-agent-chat-development`，打包态 `%APPDATA%\LX`。
+- 「重新扫描」只重读 manifest，不复制文件；`refreshFromSource` 需要快照里的 `.source.json`（老快照没有，会拒绝）。
