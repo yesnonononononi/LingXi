@@ -121,6 +121,12 @@ html:has(.lx-chat-shell) body {
   height: calc(100% - var(--lx-titlebar-height, 0px));
 }
 
+/* 条带本身的高度：有东西要浮回条带里（如侧栏的 Logo 行）就用它，别在组件里再写一遍 36px。
+   fixed 定位的浮层靠它对齐 --lx-titlebar-height，条带高度一改两边同时跟着走。 */
+.lx-titlebar-band {
+  height: var(--lx-titlebar-height, 0px);
+}
+
 .desktop-shell .min-h-dvh {
   min-height: 100%;
 }

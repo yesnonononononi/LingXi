@@ -330,11 +330,20 @@ onBeforeUnmount(() => {
     <!-- 固定宽度画布：内容按目标宽度（展开 256px / 收起 64px）一次性排版，外层宽度动画只推进裁切窗口，杜绝展开瞬间文字折行挤压 -->
     <SlotOutlet name="conversation.sidebar.surface" kind="single" :owner="{ isCollapsed, isDark }">
     <div :class="['h-full flex flex-col', isCollapsed ? 'w-16' : 'w-64']">
-    <!-- Top Header: Logo & Sidebar Toggle Button -->
-    <div class="px-3 pt-3 pb-2 flex items-center justify-between shrink-0" style="-webkit-app-region: drag;">
+    <!-- 顶部 chrome（Logo + 标题 + 折叠按钮）：浮在窗口标题栏条带里 —— 侧栏表面已让开条带
+         （.lx-titlebar-clear），这一行用 fixed 回到条带最左侧，宽度跟侧栏一起做同一条动画。
+         fixed 的包含块是视口，aside 的 overflow-hidden 裁不到它；层级靠 aside 的 z-30 抬起来，
+         所以仍压在 transparent 的 DesktopTitleBar 之上，按钮点得到、空白处照旧拖窗。 -->
+    <div
+      :class="[
+        'fixed top-0 left-0 z-40 px-3 flex items-center justify-between shrink-0 lx-titlebar-band transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]',
+        isCollapsed ? 'w-16' : 'w-64'
+      ]"
+      style="-webkit-app-region: drag;"
+    >
       <div v-if="!isCollapsed" class="flex items-center gap-2 px-1">
         <!-- LingXi Logo Icon -->
-        <img :src="logoUrl" alt="LingXi" class="h-7 w-7 object-contain drop-shadow-sm" />
+        <img :src="logoUrl" alt="LingXi" class="h-6 w-6 object-contain drop-shadow-sm" />
         <!-- LingXi Text -->
         <span class="font-bold text-sm tracking-tight text-lx-primary dark:text-lx-primary-soft">
           LingXi
