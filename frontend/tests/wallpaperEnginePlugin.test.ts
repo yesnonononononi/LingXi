@@ -10,7 +10,7 @@ import type {ElectronHostFsAPI, ElectronPluginsAPI, InstalledPluginManifest} fro
 
 const PLUGIN_DIR = resolve(process.cwd(), '../plugins/wallpaper-engine');
 
-function loadWallpaperPlugin(): { manifest: InstalledPluginManifest; source: string } {
+function loadWallpaperPlugin(): { manifest: InstalledPluginManifest; source: string; styles: string } {
   const raw = JSON.parse(readFileSync(resolve(PLUGIN_DIR, 'manifest.json'), 'utf8')) as {
     schemaVersion: number;
     id: string;
@@ -18,7 +18,7 @@ function loadWallpaperPlugin(): { manifest: InstalledPluginManifest; source: str
     version: string;
     description: string;
     author: string;
-    frontend: { main: string };
+    frontend: { main: string; styles?: string };
   };
   return {
     manifest: {
@@ -32,6 +32,7 @@ function loadWallpaperPlugin(): { manifest: InstalledPluginManifest; source: str
       author: raw.author,
     },
     source: readFileSync(resolve(PLUGIN_DIR, raw.frontend.main), 'utf8'),
+    styles: raw.frontend.styles ? readFileSync(resolve(PLUGIN_DIR, raw.frontend.styles), 'utf8') : '',
   };
 }
 
@@ -100,7 +101,7 @@ const SCENE_CFG = {
 };
 
 test('场景壁纸换源必须重建引擎实例：同一实例不重复 load，失败后释放实例', async () => {
-  const runtimeModule = (await import(pathToFileURL(resolve(PLUGIN_DIR, 'index.js')).href)) as unknown as {
+  const runtimeModule = (await import(pathToFileURL(resolve(PLUGIN_DIR, 'dist/index.js')).href)) as unknown as {
     createSceneRuntime: (options: {
       loadEngine: () => Promise<unknown>;
       getHostEl: () => unknown;
@@ -184,7 +185,7 @@ test('Steam 壁纸工坊插件仅挂载 app.background.media、支持批量扫�
       return { ok: true, plugins: [pkg.manifest] };
     },
     async readEntry() {
-      return { ok: true, manifest: pkg.manifest, source: pkg.source };
+      return { ok: true, manifest: pkg.manifest, source: pkg.source, styles: pkg.styles };
     },
     async readAsset() {
       return { ok: false, error: 'none' };
@@ -322,6 +323,27 @@ test('Steam 壁纸工坊插件仅挂载 app.background.media、支持批量扫�
   assert.equal(globalThemeService.getSnapshot().overrides['surface-sidebar'], undefined);
   assert.equal(globalThemeService.getSnapshot().overrides['text-primary'], undefined);
   assert.equal(styleNodes.length, 1);
+
+  // 样式来自 manifest.frontend.styles：哈希类名、零 !important、零 --lx-* 声明，遮罩深度走 --we-scrim-ink
+  const ownCss = (styleNodes[0] as unknown as {textContent: string}).textContent;
+  assert.match(ownCss, /var\(--we-scrim-ink\)/);
+  assert.doesNotMatch(ownCss, /!important/);
+  assert.doesNotMatch(ownCss, /--lx-[a-z0-9-]+\s*:/);
+  for (const className of ownCss.matchAll(/\.(-?[a-zA-Z_][\w-]*)/g)) {
+    assert.match(className[1] ?? '', /^lx-[a-z0-9-]{6,}$/i, `裸类名 ${className[1]} 会污染宿主`);
+  }
+
+  // 背景层根元素：配置值折成变量，遮罩深度跟着 shade 变
+  const mediaEntry = globalSlotRegistry
+    .listEntries('app.background.media')
+    .find(entry => entry.key === 'wallpaper-engine/steam-wallpaper-media');
+  const mediaComp = mediaEntry?.component as unknown as { setup?: () => () => unknown };
+  const renderMedia = mediaComp?.setup?.();
+  assert.ok(renderMedia);
+  const mediaRoot = renderMedia() as { props?: Record<string, unknown> };
+  assert.match(String(mediaRoot.props?.class), /lx-wallpaper-module-root-/);
+  const scrimVars = mediaRoot.props?.style as Record<string, string>;
+  assert.equal(scrimVars['--we-scrim-ink'], 'rgba(0, 0, 0, 0.40)');
 
   const tabComp = host.settingsTabs[0]?.component as unknown as {
     setup?: () => () => { children?: unknown[] };
