@@ -79,7 +79,7 @@ onUnmounted(() => {
 .usage-trigger { display: inline-flex; align-items: center; gap: 4px; padding: 4px 6px; border-radius: 7px; color: var(--lx-text-muted); background: transparent; cursor: pointer; white-space: nowrap; }
 .usage-trigger:hover, .usage-trigger:focus-visible { background: var(--lx-surface-hover); color: var(--lx-text-secondary); }
 .usage-trigger:focus-visible { outline: 2px solid var(--lx-border-strong); outline-offset: 2px; }
-.usage-card { position: fixed; inset: auto; margin: 0; width: 320px; max-width: calc(100vw - 24px); padding: 12px 16px 14px; border: 1px solid var(--lx-border-subtle); border-radius: 14px; background: var(--lx-surface); color: var(--lx-text-secondary); box-shadow: var(--lx-shadow-1); font-size: var(--lx-font-size-md); line-height: 1.6; }
+.usage-card { position: fixed; inset: auto; margin: 0; width: 320px; max-width: calc(100vw - 24px); padding: 12px 16px 14px; border: 1px solid var(--lx-border-subtle); border-radius: 14px; background: var(--lx-popover-surface); backdrop-filter: var(--lx-material-popover-backdrop, blur(12px)); -webkit-backdrop-filter: var(--lx-material-popover-backdrop, blur(12px)); color: var(--lx-text-secondary); box-shadow: var(--lx-material-popover-elevation); font-size: var(--lx-font-size-md); line-height: 1.6; }
 .usage-card::backdrop { background: transparent; }
 .usage-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--lx-border-default); color: var(--lx-text-primary); }
 .usage-title { display: inline-flex; align-items: center; gap: 5px; }

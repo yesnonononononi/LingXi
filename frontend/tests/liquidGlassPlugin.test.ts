@@ -392,6 +392,12 @@ test('宿主保留输入外壳与浮层的插件语义锚点', () => {
   const usage = readFileSync(resolve(process.cwd(), 'src/components/chat/ChatInputContextUsage.vue'), 'utf8');
   assert.match(usage, /data-slot="chat-input-usage-tip"/);
 
+  // 「本轮用量」是顶层级 popover，不在任何祖先容器的裁切范围内，只能靠自己吃浮层令牌
+  const usagePopover = readFileSync(resolve(process.cwd(), 'src/components/chat/TokenUsagePopover.vue'), 'utf8');
+  assert.match(usagePopover, /\.usage-card\s*\{[^}]*background:\s*var\(--lx-popover-surface\)/);
+  assert.match(usagePopover, /\.usage-card\s*\{[^}]*backdrop-filter:\s*var\(--lx-material-popover-backdrop/);
+  assert.match(usagePopover, /\.usage-card\s*\{[^}]*box-shadow:\s*var\(--lx-material-popover-elevation\)/);
+
   // 浮层阴影令牌必须有真实消费方（5 个浮层元素 + 加号子菜单壳），否则插件覆盖 material-popover-elevation 等于空转
   const popoverShadowConsumers = [
     ['ChatInputAccessMenu.vue', 1],
