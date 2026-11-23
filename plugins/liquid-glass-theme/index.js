@@ -441,6 +441,16 @@ function buildTokenOverrides(config) {
     dark: `blur(${popoverBlur}) saturate(165%)`,
     light: `blur(${popoverBlur}) saturate(165%)`,
   };
+  // 宿主的输入区浮层（快捷指令除外，贴住输入舱不挂阴影）真的消费这个令牌，浮层玻璃才有边缘高光与层次
+  overrides['material-popover-elevation'] = config.specular
+    ? {
+        dark: '0 24px 56px -20px rgba(2, 6, 23, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.22)',
+        light: '0 24px 56px -22px rgba(15, 23, 42, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.85)',
+      }
+    : {
+        dark: '0 18px 44px -20px rgba(2, 6, 23, 0.62)',
+        light: '0 18px 44px -22px rgba(15, 23, 42, 0.16)',
+      };
 
   if (config.inputOrnament) {
     overrides['material-ornament-backdrop'] = {

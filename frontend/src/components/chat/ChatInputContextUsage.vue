@@ -66,7 +66,7 @@ const props = defineProps<ChatInputContextUsageSlotProps & { tooltipId?: string;
         { backdropFilter: 'var(--lx-material-popover-backdrop, blur(12px))', WebkitBackdropFilter: 'var(--lx-material-popover-backdrop, blur(12px))' },
       ]"
       :class="props.tooltipStyle ? 'fixed -translate-x-1/2' : 'absolute bottom-full left-1/2 -translate-x-1/2 mb-2'"
-      class="pointer-events-none whitespace-nowrap rounded-lg border px-2.5 py-1.5 shadow-xl z-50 bg-lx-popover-surface border-lx-border-subtle text-lx-primary text-xs"
+      class="pointer-events-none whitespace-nowrap rounded-lg border px-2.5 py-1.5 shadow-[var(--lx-material-popover-elevation)] z-50 bg-lx-popover-surface border-lx-border-subtle text-lx-primary text-xs"
     >
       {{ props.contextUsageTip }}
     </div>

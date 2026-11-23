@@ -287,6 +287,19 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
   assert.ok(tintResetButton);
   (tintResetButton.props?.onClick as () => void)();
   assert.equal(globalThemeService.getSnapshot().overrides['popover-surface'], 'rgba(12, 18, 34, 0.75)');
+  // 浮层阴影令牌的覆盖必须带镜面内高光（宿主浮层真的在消费它，不再是空转的死令牌）
+  assert.match(
+    globalThemeService.getSnapshot().overrides['material-popover-elevation'] ?? '',
+    /inset 0 1px 0 rgba\(255, 255, 255, 0\.22\)/,
+  );
+  const specularToggle = collectVNodes(panelComp.render()).find(n => n.props?.['data-lg-toggle'] === 'specular');
+  assert.ok(specularToggle);
+  (specularToggle.props?.onClick as () => void)();
+  assert.doesNotMatch(
+    globalThemeService.getSnapshot().overrides['material-popover-elevation'] ?? '',
+    /inset/,
+  );
+  (specularToggle.props?.onClick as () => void)();
   // 恢复 32px 以供后续断言
   (blurSlider.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '32' } });
 
@@ -356,6 +369,19 @@ test('宿主保留输入外壳与浮层的插件语义锚点', () => {
 
   const usage = readFileSync(resolve(process.cwd(), 'src/components/chat/ChatInputContextUsage.vue'), 'utf8');
   assert.match(usage, /data-slot="chat-input-usage-tip"/);
+
+  // 浮层阴影令牌必须有真实消费方（5 个浮层元素 + 加号子菜单壳），否则插件覆盖 material-popover-elevation 等于空转
+  const popoverShadowConsumers = [
+    ['ChatInputAccessMenu.vue', 1],
+    ['ChatInputArea.vue', 2],
+    ['ChatInputContextUsage.vue', 1],
+    ['ChatInputPlusMenu.vue', 2],
+  ] as const;
+  for (const [file, expected] of popoverShadowConsumers) {
+    const source = readFileSync(resolve(process.cwd(), 'src/components/chat', file), 'utf8');
+    const hits = (source.match(/shadow-\[var\(--lx-material-popover-elevation\)\]/g) ?? []).length;
+    assert.equal(hits, expected, `${file} 消费浮层阴影令牌的次数不对：${hits}`);
+  }
 
   const contextMenu = readFileSync(resolve(process.cwd(), 'src/components/common/ContextMenu.vue'), 'utf8');
   assert.match(contextMenu, /data-slot="context-menu"/);

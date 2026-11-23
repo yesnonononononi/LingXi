@@ -1894,7 +1894,7 @@ defineExpose({
       <div
         ref="agentMenuRef"
         data-slot="chat-input-agent-menu"
-        class="bottom-[calc(100%+8px)] z-50 absolute inset-x-0 shadow-lx-3 p-1.5 rounded-xl border bg-lx-popover-surface [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both]"
+        class="bottom-[calc(100%+8px)] z-50 absolute inset-x-0 shadow-[var(--lx-material-popover-elevation)] p-1.5 rounded-xl border bg-lx-popover-surface [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both]"
         :class="isDark !== false ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
         :style="{ backdropFilter: 'var(--lx-material-popover-backdrop, blur(12px))', WebkitBackdropFilter: 'var(--lx-material-popover-backdrop, blur(12px))' }"
       >
@@ -2236,7 +2236,7 @@ defineExpose({
             <SlotOutlet v-if="effortOpen" name="conversation.input.popoverShell" kind="hoc" entry-key="effort" :owner="{ kind: 'effort' }">
             <div
               data-slot="chat-input-effort-menu"
-              class="bottom-full z-50 absolute left-0 w-[236px] p-3 origin-bottom-left rounded-[14px] border bg-lx-popover-surface [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
+              class="bottom-full z-50 absolute left-0 w-[236px] p-3 origin-bottom-left rounded-[14px] border bg-lx-popover-surface shadow-[var(--lx-material-popover-elevation)] [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
               :class="isDark !== false ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
               :style="{ backdropFilter: 'var(--lx-material-popover-backdrop, blur(12px))', WebkitBackdropFilter: 'var(--lx-material-popover-backdrop, blur(12px))' }"
               role="dialog"
