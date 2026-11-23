@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {resolve} from 'node:path';
+import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import {tmpdir} from 'node:os';
+import {join, resolve} from 'node:path';
 import {afterEach, beforeEach, test} from 'node:test';
 import {
   initInstalledPlugins,
@@ -15,10 +17,21 @@ import {useBackgroundPreference, setPluginCanvasImage, clearPluginCanvasImage} f
 import {globalCommandRegistry, globalSlotRegistry, globalThemeService} from '../src/extensions';
 import type {ElectronPluginsAPI, InstalledPluginManifest} from '../src/utils/platform';
 
+const require = createRequire(import.meta.url);
+const {readEntrySource} = require('../electron/plugins-manager.cjs') as {
+  readEntrySource: (root: string, id: string) => {
+    manifest: InstalledPluginManifest;
+    source: string;
+    styles: string;
+  };
+};
+
 interface FakePluginRecord {
   manifest: InstalledPluginManifest;
   source: string;
   assets: Record<string, string>;
+  /** 清单 styles 指向文件的文本；省略等价于空串。 */
+  styles?: string;
 }
 
 function createFakePluginsBridge(initial: FakePluginRecord[]) {
@@ -38,7 +51,7 @@ function createFakePluginsBridge(initial: FakePluginRecord[]) {
       readEntryCalls.push(pluginId);
       const record = store.get(pluginId);
       if (!record) return { ok: false, error: `插件未安装：${pluginId}` };
-      return { ok: true, manifest: record.manifest, source: record.source };
+      return { ok: true, manifest: record.manifest, source: record.source, styles: record.styles ?? '' };
     },
     async readAsset(request) {
       const record = store.get(request.id);
@@ -467,4 +480,92 @@ test('C4 声明式壁纸按插件所有权回收：卸载一个插件不得清�
 
   clearPluginCanvasImage('owner-b');
   assert.equal(hasBackground.value, false, '全部回收后回到默认表面');
+});
+
+/** G-4：IPC 入口读取把 manifest.frontend.styles 指向的样式表文本一起带出来。 */
+test('G-4 read-entry 返回清单声明的 styles 文本，未声明时为空串', () => {
+  const root = mkdtempSync(join(tmpdir(), 'lx-entry-styles-'));
+  try {
+    const withStyles = join(root, 'with-styles');
+    mkdirSync(join(withStyles, 'dist'), {recursive: true});
+    writeFileSync(join(withStyles, 'manifest.json'), JSON.stringify({
+      schemaVersion: 3,
+      id: 'with-styles',
+      name: '带样式',
+      version: '1.0.0',
+      frontend: {main: 'dist/index.js', styles: 'dist/index.css'},
+    }));
+    writeFileSync(join(withStyles, 'dist/index.js'), 'export function apply() {}');
+    writeFileSync(join(withStyles, 'dist/index.css'), '.lx-card-a1b2c3{color:red}');
+
+    const loaded = readEntrySource(root, 'with-styles');
+    assert.equal(loaded.manifest.styles, 'dist/index.css');
+    assert.equal(loaded.styles, '.lx-card-a1b2c3{color:red}');
+    assert.match(loaded.source, /export function apply/);
+
+    // 清单没声明 styles 的老插件：样式串为空，不抛错
+    const noStyles = join(root, 'no-styles');
+    mkdirSync(noStyles, {recursive: true});
+    writeFileSync(join(noStyles, 'manifest.json'), JSON.stringify({
+      schemaVersion: 3,
+      id: 'no-styles',
+      name: '无样式',
+      version: '1.0.0',
+      frontend: {main: 'index.js'},
+    }));
+    writeFileSync(join(noStyles, 'index.js'), 'export function apply() {}');
+    const plain = readEntrySource(root, 'no-styles');
+    assert.equal(plain.manifest.styles, null);
+    assert.equal(plain.styles, '');
+
+    // 声明了但文件缺失：同样按空串处理，入口照常可加载
+    writeFileSync(join(noStyles, 'manifest.json'), JSON.stringify({
+      schemaVersion: 3,
+      id: 'no-styles',
+      name: '无样式',
+      version: '1.0.0',
+      frontend: {main: 'index.js', styles: 'dist/gone.css'},
+    }));
+    assert.equal(readEntrySource(root, 'no-styles').styles, '');
+  } finally {
+    rmSync(root, {recursive: true, force: true});
+  }
+});
+
+/** G-4 端到端：激活时把清单样式的文本注入宿主，停用后随插件一起消失。 */
+test('G-4 插件激活时注入清单样式，停用后整节点回收', async () => {
+  const bridge = createFakePluginsBridge([
+    {
+      manifest: {
+        schemaVersion: 3,
+        id: 'bundle.styled',
+        name: '构建插件',
+        version: '1.0.0',
+        main: 'dist/index.js',
+        styles: 'dist/index.css',
+        hostApiVersion: '3',
+        description: '',
+        author: '',
+      },
+      assets: {},
+      styles: '.lx-card-a1b2c3{color:red}',
+      source: 'export function apply() {}',
+    },
+  ]);
+  const env = installTestGlobals(bridge.api);
+  restoreGlobals = env.restore;
+
+  await initInstalledPlugins();
+  const host = usePluginHost();
+  assert.equal(env.styleNodes.length, 0, '未应用前不注入样式');
+
+  await togglePlugin('bundle.styled');
+  assert.equal(host.plugins.value[0]?.active, true, host.plugins.value[0]?.error);
+  assert.equal(env.styleNodes.length, 1);
+  assert.equal(env.styleNodes[0]?.attrs['data-lx-plugin'], 'bundle.styled');
+  assert.equal(env.styleNodes[0]?.attrs['data-lx-key'], 'bundle');
+  assert.equal(env.styleNodes[0]?.textContent, '.lx-card-a1b2c3{color:red}');
+
+  await togglePlugin('bundle.styled');
+  assert.equal(env.styleNodes.length, 0, '停用后不得留下孤儿样式节点');
 });

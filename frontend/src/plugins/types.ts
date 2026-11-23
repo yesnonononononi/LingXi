@@ -128,10 +128,22 @@ export interface ScopedThemeApi {
   subscribe: (listener: (snapshot: ThemeSnapshot) => void) => Disposable;
 }
 
+export interface PluginStyleOptions {
+  /** 同一插件内的样式节点标识；省略时用 default。同 key 重复注入先摘旧节点。 */
+  readonly key?: string;
+  /** 手写单文件插件用：每条规则必须带 [data-lx-region] / [data-slot] 锚点，否则抛错。 */
+  readonly scoped?: boolean;
+}
+
+export interface ScopedStylesApi {
+  add: (css: string, options?: PluginStyleOptions) => Disposable;
+}
+
 export interface PluginContext {
   readonly pluginId: string;
   readonly storage: PluginStorage;
   readonly slots: ScopedSlotsApi;
+  readonly styles: ScopedStylesApi;
   readonly events: ScopedEventsApi;
   readonly commands: ScopedCommandsApi;
   readonly theme: ScopedThemeApi;

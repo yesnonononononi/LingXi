@@ -16,6 +16,7 @@ import {
   resolveChainMatch,
   resolveLegacySlotName,
 } from '../extensions';
+import {addPluginStyle, clearPluginStyles, countPluginStyles, resetPluginStyles} from './pluginStyles';
 import type {
   BeforeSendContext,
   Disposable,
@@ -319,6 +320,16 @@ function buildContext(entry: PluginEntry): PluginContext {
   return {
     pluginId: entry.plugin.id,
     storage: buildPluginStorage(entry.plugin.id),
+    styles: {
+      add(css, options) {
+        const dispose = addPluginStyle(entry.plugin.id, css, options);
+        entry.styleCount = countPluginStyles(entry.plugin.id);
+        return track(() => {
+          dispose();
+          entry.styleCount = countPluginStyles(entry.plugin.id);
+        });
+      },
+    },
     slots: {
       contribute(name, item) {
         const dispose = globalSlotRegistry.contribute(name, item, entry.plugin.id);
@@ -592,12 +603,15 @@ export function deactivatePlugin(id: string): void {
   const entry = entries.get(id);
   if (!entry || !entry.active) return;
   runDisposables(entry.disposables);
+  // 兜底：插件漏掉的样式节点在这里按归属全清，避免停用后留下孤儿 <style>
+  clearPluginStyles(id);
   resetEntryCounts(entry);
   entry.active = false;
 }
 
 export function unregisterPlugin(id: string): void {
   deactivatePlugin(id);
+  clearPluginStyles(id);
   entries.delete(id);
 }
 
@@ -680,6 +694,7 @@ export function resetPluginHost(): void {
     deactivatePlugin(id);
   }
   entries.clear();
+  resetPluginStyles();
   commands.splice(0, commands.length);
   processRenderers.splice(0, processRenderers.length);
   settingsTabs.splice(0, settingsTabs.length);

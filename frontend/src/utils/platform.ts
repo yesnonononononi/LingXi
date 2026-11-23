@@ -185,6 +185,8 @@ export interface InstalledPluginManifest {
   readonly name: string;
   readonly version: string;
   readonly main: string | null;
+  /** 清单声明的构建产物样式表（CSS Modules 打包结果）；手写单文件插件为 null。 */
+  readonly styles?: string | null;
   readonly hostApiVersion: string;
   readonly description: string;
   readonly author: string;
@@ -299,7 +301,14 @@ export interface ElectronHostFsAPI {
 
 export interface ElectronPluginsAPI {
   list: () => Promise<{ ok: boolean; plugins?: InstalledPluginManifest[]; error?: string }>;
-  readEntry: (pluginId: string) => Promise<{ ok: boolean; manifest?: InstalledPluginManifest; source?: string; error?: string }>;
+  readEntry: (pluginId: string) => Promise<{
+    ok: boolean;
+    manifest?: InstalledPluginManifest;
+    source?: string;
+    /** 清单 styles 指向文件的文本；没声明或文件缺失时是空串。 */
+    styles?: string;
+    error?: string;
+  }>;
   readAsset: (request: { id: string; path: string }) => Promise<{ ok: boolean; dataUrl?: string; error?: string }>;
   installFromDir: () => Promise<{ ok: boolean; canceled?: boolean; manifest?: InstalledPluginManifest; error?: string }>;
   refresh: (pluginId: string) => Promise<{ ok: boolean; manifest?: InstalledPluginManifest; error?: string }>;

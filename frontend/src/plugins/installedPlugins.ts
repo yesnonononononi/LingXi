@@ -114,14 +114,18 @@ function toLazyPlugin(api: ElectronPluginsAPI, manifest: InstalledPluginManifest
           cleanup.push(() => clearPluginCanvasImage(manifest.id));
         }
 
+        // 清单声明的构建产物样式表：在入口模块之前注入，模块自己 add 的样式排在它后面
+        const entry = await api.readEntry(manifest.id);
+        if (!entry.ok) throw new Error(entry.error ?? `读取插件 ${manifest.name} 的入口失败`);
+        if (entry.styles) cleanup.push(ctx.styles.add(entry.styles, { key: 'bundle' }));
+
         if (!manifest.main) {
           return () => {
             while (cleanup.length > 0) cleanup.pop()?.();
           };
         }
-        const result = await api.readEntry(manifest.id);
-        if (!result.ok || result.source === undefined) throw new Error(result.error ?? `读取插件 ${manifest.name} 的入口失败`);
-        const mod = await importPluginModule(result.source);
+        if (entry.source === undefined) throw new Error(entry.error ?? `读取插件 ${manifest.name} 的入口失败`);
+        const mod = await importPluginModule(entry.source);
         const activate = resolveActivateFn(mod);
         if (typeof activate !== 'function') throw new Error(`插件 ${manifest.name} 没有导出 activate 或 apply 函数`);
         const mainCleanup = await activate(ctx);

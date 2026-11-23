@@ -83,6 +83,13 @@ function normalizeManifest(raw, options = {}) {
       main = sanitizeRelativePath(rawMain);
       if (!main) return null;
     }
+    // styles 是清单声明的构建产物样式表；缺失不算错（手写单文件插件自己注入样式）
+    const rawStyles = raw.frontend && typeof raw.frontend === 'object' ? raw.frontend.styles : undefined;
+    let styles = null;
+    if (rawStyles !== undefined) {
+      styles = sanitizeRelativePath(rawStyles);
+      if (!styles) return null;
+    }
     const contributes = validateContributes(raw.contributes);
     return {
       schemaVersion: SUPPORTED_SCHEMA_VERSION,
@@ -90,6 +97,7 @@ function normalizeManifest(raw, options = {}) {
       name,
       version,
       main,
+      styles,
       hostApiVersion: '3',
       publisher: typeof raw.publisher === 'string' ? raw.publisher.trim() : '',
       description: typeof raw.description === 'string' ? raw.description.trim() : '',
@@ -117,6 +125,7 @@ function normalizeManifest(raw, options = {}) {
     name,
     version,
     main,
+    styles: null,
     hostApiVersion,
     description: typeof raw.description === 'string' ? raw.description.trim() : '',
     author: typeof raw.author === 'string' ? raw.author.trim() : '',
@@ -192,15 +201,25 @@ function resolveInstalledDir(pluginsRoot, rawId) {
   return dir;
 }
 
+/** 读清单声明的可选文本文件（样式表）：缺失、越界或不是文件都当作「没有」，不阻断入口加载。 */
+function readOptionalTextFile(dir, rel, maxBytes, label) {
+  if (!rel) return '';
+  const filePath = path.resolve(dir, rel);
+  if (!filePath.startsWith(dir + path.sep) || !fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) return '';
+  if (fs.statSync(filePath).size > maxBytes) throw new Error(`${label}超过大小上限：${rel}`);
+  return fs.readFileSync(filePath, 'utf8');
+}
+
 function readEntrySource(pluginsRoot, rawId) {
   const dir = resolveInstalledDir(pluginsRoot, rawId);
   const manifest = readManifestFromDir(dir);
+  const styles = readOptionalTextFile(dir, manifest.styles, MAX_ASSET_BYTES, '插件样式文件');
   if (!manifest.main) {
-    return { manifest, source: '' };
+    return { manifest, source: '', styles };
   }
   const entryPath = path.resolve(dir, manifest.main);
   if (fs.statSync(entryPath).size > MAX_ENTRY_BYTES) throw new Error('插件入口文件超过 5MB');
-  return { manifest, source: fs.readFileSync(entryPath, 'utf8') };
+  return { manifest, source: fs.readFileSync(entryPath, 'utf8'), styles };
 }
 
 /** 插件资源转成 data URL：渲染进程按相对路径取字体、图片，不暴露真实磁盘路径。 */
