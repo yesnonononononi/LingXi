@@ -337,24 +337,9 @@ onBeforeUnmount(() => {
     <!-- 固定宽度画布：内容按目标宽度（展开 256px / 收起 64px）一次性排版，外层宽度动画只推进裁切窗口，杜绝展开瞬间文字折行挤压 -->
     <SlotOutlet name="conversation.sidebar.surface" kind="single" :owner="{ isCollapsed, isDark }">
     <div :class="['relative h-full flex flex-col', isCollapsed ? 'w-16' : 'w-64']">
-    <!-- 顶部 chrome（Logo + 标题 + 折叠按钮）：在流内，高度就是标题栏条带（.lx-titlebar-band），
-         因为整列从窗口顶起排，这一行天然落在条带里、正对最左侧。绝不能改成 fixed 浮出去：
-         侧栏上有 backdrop-filter 时（主题包注入虚化）包含块会变成侧栏自己，top:0 会落到侧栏顶、
-         直接压住下面的「新会话」按钮。 -->
-    <div
-      class="shrink-0 px-3 py-1.5 flex items-center justify-between lx-titlebar-band"
-      style="-webkit-app-region: drag;"
-    >
-      <div v-if="!isCollapsed" class="flex items-center gap-2 px-1">
-        <!-- LingXi Logo Icon -->
-        <img :src="logoUrl" alt="LingXi" class="h-6 w-6 object-contain drop-shadow-sm" />
-        <!-- LingXi Text -->
-        <span class="font-bold text-sm tracking-tight text-lx-primary dark:text-lx-primary-soft">
-          LingXi
-        </span>
-      
-      </div>
-
+    <!-- 标题栏条带行：只放展开 / 收起按钮，占原来 Logo 的位置（条带最左）。条带是窗口拖动区，
+         这一行保留 drag，按钮自己标 no-drag。 -->
+    <div class="shrink-0 px-3 flex items-center lx-titlebar-band" style="-webkit-app-region: drag;">
       <!-- Collapse / Expand Icon Button [|] -->
       <button
         @click="emit('toggleCollapse')"
@@ -374,6 +359,15 @@ onBeforeUnmount(() => {
           <line x1="9" y1="3" x2="9" y2="21" stroke-width="1.8"/>
         </svg>
       </button>
+    </div>
+
+    <!-- Logo 行：内容区第一行（条带下方），左对齐。比原先挤在条带里那版放大一档，
+         收起时不渲染（条带里那个按钮独占，图标态由下面的「+」按钮承担）。 -->
+    <div v-if="!isCollapsed" class="shrink-0 px-3 pt-1 pb-2 flex items-center gap-2">
+      <img :src="logoUrl" alt="LingXi" class="h-8 w-8 object-contain drop-shadow-sm" />
+      <span class="font-bold text-base tracking-tight text-lx-primary dark:text-lx-primary-soft">
+        LingXi
+      </span>
     </div>
 
     <!-- New Chat Button (+ 新会话) -->
