@@ -325,8 +325,7 @@ onBeforeUnmount(() => {
          宽度靠 inset-x-0 跟随 aside 的宽度动画，不用自己再写一条过渡。 -->
     <div
       :class="[
-        'pointer-events-none absolute inset-x-0 bottom-0 border-r transition-[background-color,border-color] duration-300 lx-titlebar-offset-top bg-lx-surface-sidebar',
-        isDark ? 'border-lx-border-subtle' : 'border-lx-border/80'
+        'pointer-events-none absolute inset-x-0 bottom-0 transition-[background-color] duration-300 lx-titlebar-offset-top bg-lx-surface-sidebar'
       ]"
       :style="{
         backdropFilter: 'var(--lx-material-chrome-backdrop, blur(4px))',

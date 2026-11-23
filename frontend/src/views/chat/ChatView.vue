@@ -65,7 +65,7 @@
         <header
           data-test="chat-header-bar"
           data-slot="chat-header-bar"
-          class="shrink-0 flex h-11 items-center justify-between gap-3 px-4 border-b border-lx-border-subtle"
+          class="shrink-0 flex h-11 items-center justify-between gap-3 px-4"
         >
           <!-- 会话标题：双击就地重命名（Enter / 失焦提交，Esc 取消），只有已入库会话可改 -->
           <input
