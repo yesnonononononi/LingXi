@@ -101,26 +101,49 @@ electron.app.whenReady().then(async () => {
     await window.webContents.executeJavaScript(`localStorage.setItem('lingxi-theme', '${theme}')`);
     await window.loadFile(path.join(frontendRoot, 'dist/index.html'));
     await new Promise(resolve => setTimeout(resolve, 250));
-    const state = await window.webContents.executeJavaScript(`({
-      customTitleBar: window.electronAPI.customTitleBar,
-      overlayVisible: navigator.windowControlsOverlay?.visible,
-      headerCount: document.querySelectorAll('.desktop-titlebar').length,
-      headerHeight: document.querySelector('.desktop-titlebar')?.getBoundingClientRect().height,
-      background: getComputedStyle(document.querySelector('.desktop-titlebar')).backgroundColor,
-      viewportHeight: innerHeight,
-      contentHeight: document.querySelector('.h-screen')?.getBoundingClientRect().height,
-    })`);
+    const state = await window.webContents.executeJavaScript(`(() => {
+      const bar = document.querySelector('.desktop-titlebar');
+      const content = document.querySelector('.desktop-content');
+      const shell = document.querySelector('.lx-chat-shell');
+      let controls = null;
+      try {
+        controls = navigator.windowControlsOverlay?.getTitlebarAreaRect?.() ?? null;
+      } catch (error) {
+        controls = null;
+      }
+      return {
+        customTitleBar: window.electronAPI.customTitleBar,
+        overlayVisible: navigator.windowControlsOverlay?.visible,
+        headerCount: document.querySelectorAll('.desktop-titlebar').length,
+        headerHeight: bar?.getBoundingClientRect().height,
+        background: getComputedStyle(bar).backgroundColor,
+        contentPaddingTop: content ? getComputedStyle(content).paddingTop : null,
+        appTop: shell ? Math.round(shell.getBoundingClientRect().top) : null,
+        controlsTop: controls ? Math.round(controls.y) : null,
+        controlsHeight: controls ? Math.round(controls.height) : null,
+      };
+    })()`);
     assert.equal(state.customTitleBar, true);
     assert.equal(state.headerCount, 1);
     assert.equal(state.headerHeight, 36);
-    assert.equal(state.background, theme === 'dark' ? 'rgb(9, 9, 11)' : 'rgb(245, 245, 247)');
+    // 标题栏透明：玻璃/壁纸要从 y=0 连续铺过去，不靠它自己刷底色
+    assert.equal(state.background, 'rgba(0, 0, 0, 0)');
+    assert.equal(state.contentPaddingTop, '36px');
+    // 应用自己顶部 chrome 让开标题栏带：否则会话顶栏右端的用量审计入口会被窗口按钮压住
+    assert.ok(state.appTop !== null, '聊天页没渲染，无法验证顶部让位');
+    assert.equal(state.appTop, 36);
     assert.equal(electron.nativeTheme.themeSource, theme);
     if (process.platform !== 'darwin') {
       assert.equal(state.overlayVisible, true);
       assert.equal(overlay.color, '#00000000');
       assert.equal(overlay.symbolColor, theme === 'dark' ? '#a1a1aa' : '#52525b');
+      if (state.appTop !== null && state.controlsHeight !== null) {
+        assert.ok(
+          state.appTop >= state.controlsTop + state.controlsHeight,
+          `应用顶部 chrome 必须落在窗口按钮条带下方（appTop=${state.appTop}, controls=${state.controlsTop}+${state.controlsHeight}）`
+        );
+      }
     }
-    if (state.contentHeight !== undefined) assert.equal(state.contentHeight + 36, state.viewportHeight);
     const screenshot = await window.capturePage({ x: 0, y: 0, width: 1200, height: 140 });
     fs.writeFileSync(path.join(outputDir, `${theme}.png`), screenshot.toPNG());
     console.log(`${theme}: 标题栏、系统按钮、边框主题和内容高度验证通过`);

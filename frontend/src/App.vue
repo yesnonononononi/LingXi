@@ -67,6 +67,10 @@ html:has(.lx-chat-shell) body {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  /* 顶部标题栏条带高度：唯一定义点（CSS 侧）。DesktopTitleBar 的高度和内容区的让位都读它。
+     必须与 electron/main.cjs 里 `titleBarOverlay.height` 一致 —— 那条是系统画窗口按钮的
+     可点击区域，对不上就等于留了一块别人看不见、用户点不动的死区。 */
+  --lx-titlebar-height: 36px;
 }
 
 /* 桌面壳的内容高度由 `.desktop-content`（flex: 1; min-height: 0）决定，粒度挂在根容器的尺寸类上：
@@ -82,6 +86,11 @@ html:has(.lx-chat-shell) body {
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+  /* 顶部让位：标题栏是透明覆盖层（内容与壁纸从 y=0 起铺，玻璃才有连续感），但它和
+     系统窗口按钮一起压在窗口最上面那条 36px 上 —— 应用自己的顶部 chrome（会话标题栏、
+     侧栏 Logo 行、用量审计入口）必须整体挪到这条带下面，否则入口会被压在窗口按钮底下、
+     点击还会落到拖动区。背景层是 `fixed`，不受这条内边距影响，条带照样有壁纸。 */
+  padding-top: var(--lx-titlebar-height, 0px);
 }
 
 .desktop-content:has(> .h-dvh) {
