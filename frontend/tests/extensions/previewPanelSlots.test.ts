@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
 import {beforeEach, test} from 'node:test';
 import {createRenderer, defineComponent, h, nextTick, type Component} from 'vue';
 import {loadComponent} from '../helpers/sfcModule';
@@ -6,6 +8,7 @@ import {
   declarePreviewPanelSlots,
   globalSlotRegistry,
   type PreviewPanelContentOwner,
+  type PreviewPanelTabMenuOwner,
 } from '../../src/extensions';
 
 interface TestNode {
@@ -73,13 +76,14 @@ beforeEach(() => {
   globalSlotRegistry.reset();
 });
 
-test('预览面板扩展点按声明的四种分派语义注册（chain / keyed / list / list）', () => {
+test('预览面板扩展点按声明的五种分派语义注册（chain / keyed / list / list / list）', () => {
   declarePreviewPanelSlots(globalSlotRegistry);
   const kinds = {
     'preview.panel.content': 'chain',
     'preview.tab.icon': 'keyed',
     'preview.panel.topbarActions': 'list',
     'preview.panel.fileActions': 'list',
+    'preview.tab.contextMenu': 'list',
   } as const;
   for (const [name, kind] of Object.entries(kinds)) {
     assert.equal(globalSlotRegistry.readDeclaration(name)?.kind, kind, `${name} 的分派语义被改动了`);
@@ -198,4 +202,61 @@ test('顶栏与文件工具栏 list 槽位：多个插件按 order 稳定排列'
   await nextTick();
   assert.equal(collectText(), 'AB');
   render(null, root);
+});
+test('标签右键菜单 list 槽位：插件行拿到宿主注入的菜单 owner 与动作', async (t) => {
+  const SlotOutlet = (await loadComponent('extensions/slots/SlotOutlet.vue', t)) as Component;
+  const {root, render, collectText} = createMemoryRenderer();
+  declarePreviewPanelSlots(globalSlotRegistry);
+
+  let seen: PreviewPanelTabMenuOwner | null = null;
+  const PluginRow = defineComponent({
+    props: {tab: {type: Object, required: true}, actions: {type: Object, required: true}},
+    setup(props) {
+      seen = props as unknown as PreviewPanelTabMenuOwner;
+      return () => h('i', `pin:${(props.tab as {title: string}).title}`);
+    },
+  });
+  globalSlotRegistry.contribute('preview.tab.contextMenu', {key: 'pin', component: PluginRow} as never, 'p1');
+
+  let closed = 0;
+  const closeMenu = () => {
+    closed += 1;
+  };
+  const tab = {key: 'file:a', kind: 'file', targetId: 'a.ts', title: 'a.ts'} as const;
+  render(
+    h(SlotOutlet, {
+      name: 'preview.tab.contextMenu',
+      kind: 'list',
+      owner: {
+        isDark: false,
+        tab,
+        tabs: [tab],
+        sessionId: null,
+        actions: {
+          closeTab: () => undefined,
+          closeOthers: () => undefined,
+          closeAll: () => undefined,
+          copyPath: () => undefined,
+          closeMenu,
+        },
+      } satisfies PreviewPanelTabMenuOwner,
+    }),
+    root,
+  );
+  await nextTick();
+  await nextTick();
+  assert.equal(collectText(), 'pin:a.ts', '插件行必须渲染进菜单容器');
+  assert.equal(seen?.actions.closeMenu, closeMenu, '插件行必须能用宿主动作收起菜单，不能自己 emit');
+  seen?.actions.closeMenu();
+  assert.equal(closed, 1);
+  render(null, root);
+});
+test('标签右键菜单接入：宿主在标签上拦住原生菜单，菜单容器也归宿主', () => {
+  const panel = readFileSync(resolve(process.cwd(), 'src/components/chat/FilePreviewPanel.vue'), 'utf8');
+  assert.match(
+    panel,
+    /@contextmenu\.prevent\.stop="openTabMenu\(tab, \$event\)"/,
+    '不拦原生菜单，右键标签会弹出浏览器菜单而不是插件可加的菜单',
+  );
+  assert.match(panel, /<PreviewTabContextMenu[\s\S]{0,220}?:tab="tabMenu\.tab"/, '菜单容器必须由宿主渲染，插件只能往插槽加行');
 });

@@ -115,6 +115,14 @@
   --lx-material-panel-elevation: var(--lx-shadow-2);
   --lx-material-ornament-backdrop: none;
   --lx-material-ornament-elevation: none;
+  --lx-preview-surface: #0c0e13;
+  --lx-preview-tab: #1b1f29;
+  --lx-preview-line: #252933;
+  --lx-preview-ink: #f5f5f5;
+  --lx-preview-ink-hover: #e4e4e7;
+  --lx-preview-ink-contrast: #18181b;
+  --lx-preview-muted: #8b92a1;
+  --lx-preview-focus: #6b7280;
 }
 
 /* ========== 2) 亮色覆盖 ========== */
@@ -223,4 +231,12 @@ html[data-theme="light"] {
   --lx-material-panel-elevation: var(--lx-shadow-2);
   --lx-material-ornament-backdrop: none;
   --lx-material-ornament-elevation: none;
+  --lx-preview-surface: #ffffff;
+  --lx-preview-tab: #f4f4f5;
+  --lx-preview-line: #e4e4e7;
+  --lx-preview-ink: #18181b;
+  --lx-preview-ink-hover: #27272a;
+  --lx-preview-ink-contrast: #ffffff;
+  --lx-preview-muted: #71717a;
+  --lx-preview-focus: #a1a1aa;
 }

@@ -1,9 +1,9 @@
 /**
- * 右侧预览面板扩展点声明：把「内容渲染 / 标签图标 / 顶栏动作 / 文件工具栏动作」正名为标准槽位。
+ * 右侧预览面板扩展点声明：把「内容渲染 / 标签图标 / 顶栏动作 / 文件工具栏动作 / 标签右键菜单」正名为标准槽位。
  *
- * <p>此前这四处全是 <code>FilePreviewPanel</code> 里的硬编码 <code>v-if</code> 分支，
+ * <p>此前这几处全是 <code>FilePreviewPanel</code> 里的硬编码 <code>v-if</code> 分支，
  * 插件只能靠 CSS 盖住面板，改不了任何一个格子。这里只声明装配面：
- * 面板的几何、宽度动画与目录树列宽仍归宿主。</p>
+ * 面板的几何、宽度动画、菜单容器与目录树列宽仍归宿主。</p>
  */
 import type {PreviewTabKind, UnifiedPreviewTab} from '../../types/previewPanel';
 
@@ -56,6 +56,21 @@ export interface PreviewPanelTabIconOwner {
   readonly tab: UnifiedPreviewTab;
 }
 
+/** 标签右键菜单 owner：容器与内置四项归宿主，插件只往来加行（行要自带 `role="menuitem"`）。 */
+export interface PreviewPanelTabMenuOwner {
+  readonly isDark: boolean;
+  readonly tab: UnifiedPreviewTab;
+  readonly tabs: readonly UnifiedPreviewTab[];
+  readonly sessionId: string | number | null;
+  readonly actions: {
+    readonly closeTab: (tab: UnifiedPreviewTab) => void;
+    readonly closeOthers: (tab: UnifiedPreviewTab) => void;
+    readonly closeAll: () => void;
+    readonly copyPath: (tab: UnifiedPreviewTab) => void;
+    readonly closeMenu: () => void;
+  };
+}
+
 declare module '../slots/contract' {
   interface SlotMap {
     /** 预览面板内容区（chain：插件按 `select` 抢占渲染，未命中回落宿主内置视图）。 */
@@ -80,18 +95,24 @@ declare module '../slots/contract' {
       readonly kind: 'list';
       readonly owner: PreviewPanelFileActionsOwner;
     };
+    /** 标签右键菜单扩展行（list）：排在宿主内置四项之后。 */
+    'preview.tab.contextMenu': {
+      readonly kind: 'list';
+      readonly owner: PreviewPanelTabMenuOwner;
+    };
   }
 }
 
 import type {Disposable, SlotDeclaration} from '../slots/contract';
 import type {SlotRegistry} from '../slots/registry';
 
-/** 声明预览面板扩展槽位（四种分派语义各一，不能走 declareSingleSlots 批量）。 */
+/** 声明预览面板扩展槽位（chain / keyed / list 语义各异，不能走 declareSingleSlots 批量）。 */
 export function declarePreviewPanelSlots(registry: SlotRegistry): Disposable[] {
   return [
     registry.declareSlot('preview.panel.content', {kind: 'chain'} as SlotDeclaration<'preview.panel.content'>),
     registry.declareSlot('preview.tab.icon', {kind: 'keyed'} as SlotDeclaration<'preview.tab.icon'>),
     registry.declareSlot('preview.panel.topbarActions', {kind: 'list'} as SlotDeclaration<'preview.panel.topbarActions'>),
     registry.declareSlot('preview.panel.fileActions', {kind: 'list'} as SlotDeclaration<'preview.panel.fileActions'>),
+    registry.declareSlot('preview.tab.contextMenu', {kind: 'list'} as SlotDeclaration<'preview.tab.contextMenu'>),
   ];
 }

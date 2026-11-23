@@ -132,6 +132,14 @@ export const THEME_TOKEN_META: readonly ThemeTokenMeta[] = Object.freeze([
   def('material-panel-elevation', 'material', 'box-shadow', true, '过程面板与折叠卡片层次阴影'),
   def('material-ornament-backdrop', 'material', 'backdrop-filter', true, '装饰层（气泡/光斑）背景滤镜'),
   def('material-ornament-elevation', 'material', 'box-shadow', true, '装饰层（气泡/光斑）层次阴影'),
+  def('preview-surface', 'preview', 'color', true, '预览面板底（暗色带冷蓝调，跟主界面卡片区分）'),
+  def('preview-tab', 'preview', 'color', true, '预览面板标签与选中胶囊底'),
+  def('preview-line', 'preview', 'color', true, '预览面板分隔线与描边'),
+  def('preview-ink', 'preview', 'color', true, '预览面板强调面（主按钮、选中胶囊）'),
+  def('preview-ink-hover', 'preview', 'color', true, '预览面板强调面悬停与正文色'),
+  def('preview-ink-contrast', 'preview', 'color', true, '压在 preview-ink 上的反色文字'),
+  def('preview-muted', 'preview', 'color', true, '预览面板弱化文字与图标'),
+  def('preview-focus', 'preview', 'color', true, '预览面板键盘焦点环（中性灰，不占品牌色）'),
 ]);
 
 export const THEME_TOKEN_NAMES: readonly string[] = Object.freeze(
@@ -255,6 +263,14 @@ export const THEME_KEY_OF_TOKEN: Readonly<Record<string, string | null>> = Objec
   'material-panel-elevation': null,
   'material-ornament-backdrop': null,
   'material-ornament-elevation': null,
+  'preview-surface': null,
+  'preview-tab': null,
+  'preview-line': null,
+  'preview-ink': null,
+  'preview-ink-hover': null,
+  'preview-ink-contrast': null,
+  'preview-muted': null,
+  'preview-focus': null,
 });
 
 export const SAME_BY_DESIGN_TOKEN_NAMES: readonly string[] = Object.freeze([

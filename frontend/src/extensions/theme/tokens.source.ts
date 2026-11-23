@@ -5,7 +5,7 @@
  * 与 `theme/theme.generated.css`，严禁手改生成产物。</p>
  */
 
-export type ThemeTokenGroup = 'surface' | 'text' | 'border' | 'accent' | 'status' | 'code' | 'heatmap' | 'material' | 'shape' | 'typography' | 'scrollbar';
+export type ThemeTokenGroup = 'surface' | 'text' | 'border' | 'accent' | 'status' | 'code' | 'heatmap' | 'material' | 'shape' | 'typography' | 'scrollbar' | 'preview';
 export type ThemeTokenValueKind = 'color' | 'backdrop-filter' | 'box-shadow' | 'border-radius' | 'length';
 
 export interface ThemeTokenSourceEntry {
@@ -129,4 +129,13 @@ export const THEME_TOKEN_SOURCE: readonly ThemeTokenSourceEntry[] = Object.freez
   { name: 'material-panel-elevation', group: 'material', valueKind: 'box-shadow', overridable: true, tailwindVar: null, dark: 'var(--lx-shadow-2)', light: 'var(--lx-shadow-2)', comment: '过程面板与折叠卡片层次阴影' },
   { name: 'material-ornament-backdrop', group: 'material', valueKind: 'backdrop-filter', overridable: true, tailwindVar: null, dark: 'none', light: 'none', comment: '装饰层（气泡/光斑）背景滤镜' },
   { name: 'material-ornament-elevation', group: 'material', valueKind: 'box-shadow', overridable: true, tailwindVar: null, dark: 'none', light: 'none', comment: '装饰层（气泡/光斑）层次阴影' },
+  // ── 右侧预览面板（文件 / 页面 / 设计原型 / 计划书共用的一套中性墨色） ──
+  { name: 'preview-surface', group: 'preview', valueKind: 'color', overridable: true, tailwindVar: null, dark: '#0c0e13', light: '#ffffff', comment: '预览面板底（暗色带冷蓝调，跟主界面卡片区分）' },
+  { name: 'preview-tab', group: 'preview', valueKind: 'color', overridable: true, tailwindVar: null, dark: '#1b1f29', light: '#f4f4f5', comment: '预览面板标签与选中胶囊底' },
+  { name: 'preview-line', group: 'preview', valueKind: 'color', overridable: true, tailwindVar: null, dark: '#252933', light: '#e4e4e7', comment: '预览面板分隔线与描边' },
+  { name: 'preview-ink', group: 'preview', valueKind: 'color', overridable: true, tailwindVar: null, dark: '#f5f5f5', light: '#18181b', comment: '预览面板强调面（主按钮、选中胶囊）' },
+  { name: 'preview-ink-hover', group: 'preview', valueKind: 'color', overridable: true, tailwindVar: null, dark: '#e4e4e7', light: '#27272a', comment: '预览面板强调面悬停与正文色' },
+  { name: 'preview-ink-contrast', group: 'preview', valueKind: 'color', overridable: true, tailwindVar: null, dark: '#18181b', light: '#ffffff', comment: '压在 preview-ink 上的反色文字' },
+  { name: 'preview-muted', group: 'preview', valueKind: 'color', overridable: true, tailwindVar: null, dark: '#8b92a1', light: '#71717a', comment: '预览面板弱化文字与图标' },
+  { name: 'preview-focus', group: 'preview', valueKind: 'color', overridable: true, tailwindVar: null, dark: '#6b7280', light: '#a1a1aa', comment: '预览面板键盘焦点环（中性灰，不占品牌色）' },
 ]);

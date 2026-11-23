@@ -29,6 +29,7 @@ import {isMarkdownFile} from '../../utils/filePreviewMarkdown';
 import hljs from 'highlight.js';
 import {t} from '../../i18n';
 import ProjectPagePreview from './ProjectPagePreview.vue';
+import PreviewTabContextMenu from './PreviewTabContextMenu.vue';
 import DesignCanvasPreview from './DesignCanvasPreview.vue';
 import PlanPreviewView from './PlanPreviewView.vue';
 import NewPreviewTabView from './NewPreviewTabView.vue';
@@ -511,6 +512,35 @@ const tabIconSlotProps = (tab: UnifiedPreviewTab): PreviewPanelTabIconOwner => (
   isDark: props.isDark,
   tab,
 });
+
+/** 标签右键菜单：坐标 + 被右键的那个标签；菜单自己管定位与关闭时机。 */
+const tabMenu = ref<{x: number; y: number; tab: UnifiedPreviewTab} | null>(null);
+
+const openTabMenu = (tab: UnifiedPreviewTab, event: MouseEvent): void => {
+  tabMenu.value = {x: event.clientX, y: event.clientY, tab};
+};
+
+/** 关掉除当前标签外的全部：先快照再逐个关，闭包里的列表会在第一次 close 后变短。 */
+const closeOtherTabs = (tab: UnifiedPreviewTab): void => {
+  const others = effectiveTabs.value.filter(item => item.key !== tab.key);
+  tabMenu.value = null;
+  for (const item of others) {
+    closeUnifiedTab(item);
+  }
+};
+
+const closeAllTabs = (): void => {
+  const all = [...effectiveTabs.value];
+  tabMenu.value = null;
+  for (const item of all) {
+    closeUnifiedTab(item);
+  }
+};
+
+const copyTabPath = (tab: UnifiedPreviewTab): void => {
+  tabMenu.value = null;
+  void copy(tab.url ?? tab.targetId);
+};
 </script>
 
 <template>
@@ -537,6 +567,7 @@ const tabIconSlotProps = (tab: UnifiedPreviewTab): PreviewPanelTabIconOwner => (
           class="unified-tab"
           :class="{ 'is-active': tab.key === effectiveActiveKey }"
           role="presentation"
+          @contextmenu.prevent.stop="openTabMenu(tab, $event)"
         >
           <button
             type="button"
@@ -798,6 +829,22 @@ const tabIconSlotProps = (tab: UnifiedPreviewTab): PreviewPanelTabIconOwner => (
       </SlotOutlet>
     </div>
   </div>
+  <!-- 菜单放在 aside 内部（Teleport 到 body）：面板根节点必须只有一个，否则父级传 class/listener 会告警 -->
+  <PreviewTabContextMenu
+    v-if="tabMenu"
+    :key="`${tabMenu.tab.key}@${tabMenu.x},${tabMenu.y}`"
+    :x="tabMenu.x"
+    :y="tabMenu.y"
+    :is-dark="isDark"
+    :tab="tabMenu.tab"
+    :tabs="effectiveTabs"
+    :session-id="props.sessionId ?? null"
+    @close="tabMenu = null"
+    @close-tab="closeUnifiedTab($event); tabMenu = null"
+    @close-others="closeOtherTabs"
+    @close-all="closeAllTabs"
+    @copy-path="copyTabPath"
+  />
   </aside>
 </template>
 
@@ -813,14 +860,23 @@ const tabIconSlotProps = (tab: UnifiedPreviewTab): PreviewPanelTabIconOwner => (
 .file-preview-panel {
   /* 顶部让位：面板表面（背景 + border-left）铺到窗口顶，画布从条带下方开始（见 .panel-canvas） */
   padding-top: var(--lx-titlebar-height, 0px);
-  --file-bg: #fff; --file-muted: #71717a; --file-line: #e4e4e7; --file-tab: #f4f4f5; --file-ink: #18181b; --file-ink-hover: #27272a; --file-ink-contrast: #ffffff; --file-focus: #a1a1aa; position: relative; flex: none; height: 100%; width: 0; min-width: 0; overflow: hidden; color: #27272a; background: var(--file-bg); border-left: 1px solid var(--file-line); transition: width 240ms cubic-bezier(0.16, 1, 0.3, 1); }
+  /* 面板中性墨色的唯一映射层：取值全在 tokens.source.ts 的 preview-* 令牌里，主题包可覆盖 */
+  --file-bg: var(--lx-preview-surface);
+  --file-muted: var(--lx-preview-muted);
+  --file-line: var(--lx-preview-line);
+  --file-tab: var(--lx-preview-tab);
+  --file-ink: var(--lx-preview-ink);
+  --file-ink-hover: var(--lx-preview-ink-hover);
+  --file-ink-contrast: var(--lx-preview-ink-contrast);
+  --file-focus: var(--lx-preview-focus);
+  position: relative; flex: none; height: 100%; width: 0; min-width: 0; overflow: hidden; color: var(--file-ink-hover); background: var(--file-bg); border-left: 1px solid var(--file-line); transition: width 240ms cubic-bezier(0.16, 1, 0.3, 1); }
 /* 拖动调宽是实时输入，不能有过渡；滑动结束后面板也可能立刻再拖，所以过渡只在非拖动态生效。 */
 .file-preview-panel.is-resizing { transition: none; }
 /* 收起时总宽度为 0：边框宽度也得归零，否则左侧会留一条 1px 的布局占位。 */
 .file-preview-panel.is-closed { border-left-width: 0; }
 /* 画布固定宽度：内容的排版宽度与"外壳当前宽度"解耦，宽度动画只推进裁切窗口。 */
 .panel-canvas { position: absolute; top: var(--lx-titlebar-height, 0px); right: 0; bottom: 0; width: var(--lx-preview-canvas-w, 540px); display: flex; flex-direction: column; height: auto; overflow: hidden; }
-.file-preview-panel.is-dark { --file-bg: #0c0e13; --file-muted: #8b92a1; --file-line: #252933; --file-tab: #1b1f29; --file-ink: #f5f5f5; --file-ink-hover: #e4e4e7; --file-ink-contrast: #18181b; --file-focus: #6b7280; color: #e4e4e7; }
+/* 明暗不再在这里切一套字面色：preview-* 令牌随文档主题翻转，is-dark 只留给插件/冒烟当锚点。 */
 /* 最大化不再切 position: absolute —— 绝对定位没法参与宽度过渡（会瞬间跳位），只保留层级与描边。 */
 .file-preview-panel.is-maximized { z-index: 40; }
 .resize-handle { position: absolute; top: 0; bottom: 0; left: 0; width: 8px; cursor: col-resize; z-index: 5; touch-action: none; }

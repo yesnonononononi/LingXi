@@ -85,6 +85,7 @@ test('浮层材质单一入口：已知浮层出口全部挂上 utility', () => 
     'components/chat/ChatInputArea.vue': 2,
     'components/chat/ChatInputContextUsage.vue': 1,
     'components/chat/ChatInputPlusMenu.vue': 2,
+    'components/chat/PreviewTabContextMenu.vue': 1,
     'components/chat/ProjectDropdown.vue': 1,
     'components/chat/SidebarWorkspaceTree.vue': 2,
     'components/chat/TokenUsagePopover.vue': 1,

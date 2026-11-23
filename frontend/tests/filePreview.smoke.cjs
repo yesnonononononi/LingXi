@@ -46,20 +46,24 @@ app.whenReady().then(async () => {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const base = 'http://127.0.0.1:' + server.address().port;
   const source = `<script setup>
-import { provide, ref } from 'vue';
+import { provide } from 'vue';
 import { loader } from '@guolao/vue-monaco-editor';
 import FilePreviewPanel from '../../../src/components/chat/FilePreviewPanel.vue';
 import ChatMessageItem from '../../../src/components/chat/ChatMessageItem.vue';
 import { useFilePreview } from '../../../src/composables/useFilePreview';
+import { useTheme } from '../../../src/composables/useTheme';
 import { FILE_PREVIEW_KEY } from '../../../src/types/filePreview';
 import { AgentToolName } from '../../../src/utils/toolNames';
 import '../../../src/style.css';
 localStorage.setItem('lingxi_api_base_url', ${JSON.stringify(base)});
-const dark = ref(false);
+// 面板配色已改为消费 --lx-preview-* 令牌，令牌随文档主题翻转：夹具必须走真实主题通道
+// （useTheme 会同时写 <html> 的 class / data-theme 与主题服务），只给 <main> 挂 .dark 时
+// 令牌永远停在暗色默认，亮色断言等于没测。
+const { isDark: dark, setTheme } = useTheme();
 const state = useFilePreview();
 const { fileTabs, activeFileId, filePreviewOpen, closeFileTab, refreshFile, runFileAction } = state;
 provide(FILE_PREVIEW_KEY, state.openFilePreview);
-window.previewDemo = { ...state, setDark: value => dark.value = value };
+window.previewDemo = { ...state, setDark: value => setTheme(value ? 'dark' : 'light') };
 window.previewMonaco = () => loader.__getMonacoInstance();
 window.previewEditor = () => window.previewMonaco()?.editor.getEditors()[0];
 const message = { id: 'demo-message', role: 'assistant', content: '', timestamp: Date.now(), isComplete: false, toolCalls: [{ id: 'demo-tool', toolName: AgentToolName.ReadFile, args: { path: 'MybatisPlusConfig.java' }, status: 'success', timestamp: Date.now() }] };
@@ -81,7 +85,7 @@ const linkMessage = { id: 'link-message', role: 'assistant', content: ${JSON.str
   await fs.writeFile(path.join(output, 'entry.js'), "import { createApp } from 'vue'; import App from './App.vue'; createApp(App).mount('#app');");
   // 语言偏好必须在模块求值前落到 localStorage：i18n 在 import 期就读它，写在 App.vue 里已经太晚。
   // 不钉住的话断言用的中文 title 取决于这台机器的 navigator.language，测试会随机器红绿。
-  await fs.writeFile(path.join(output, 'index.html'), '<!doctype html><html><head><meta charset="utf-8"><script>localStorage.setItem("lingxi-locale","zh-CN");</script></head><body style="margin:0"><div id="app"></div><script type="module" src="./entry.js"></script></body></html>');
+  await fs.writeFile(path.join(output, 'index.html'), '<!doctype html><html><head><meta charset="utf-8"><script>localStorage.setItem("lingxi-locale","zh-CN");localStorage.setItem("lingxi-theme","light");</script></head><body style="margin:0"><div id="app"></div><script type="module" src="./entry.js"></script></body></html>');
   const { build } = await import('vite');
   const { default: vue } = await import('@vitejs/plugin-vue');
   await build({ configFile: false, root: output, base: './', plugins: [vue()], logLevel: 'error', build: { outDir: path.join(output, 'dist'), emptyOutDir: true } });
@@ -123,6 +127,7 @@ const linkMessage = { id: 'link-message', role: 'assistant', content: ${JSON.str
   await new Promise(resolve => setTimeout(resolve, 200));
   await waitFor('document.querySelector(".monaco-editor .view-lines")?.textContent.includes("MybatisPlusConfig")');
   assert.equal(await window.webContents.executeJavaScript('window.previewEditor().getLayoutInfo().height > 300'), true);
+  assert.equal(await window.webContents.executeJavaScript('getComputedStyle(document.querySelector(".file-preview-panel")).backgroundColor'), 'rgb(255, 255, 255)');
   await fs.writeFile(path.join(output, 'light.png'), (await window.webContents.capturePage()).toPNG());
   await window.webContents.executeJavaScript('window.previewDemo.setDark(true)');
   await waitFor('!!document.querySelector(".file-preview-panel.is-dark")');
