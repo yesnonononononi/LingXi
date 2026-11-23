@@ -25,6 +25,7 @@ public class SessionExecutionRegistry {
             throwIf(root.admittedExecutionId != null || hasOpenRoot(rootSessionId, root), "该会话正在执行中");
             root.cancelled = false;
             root.admittedExecutionId = executionId;
+            root.admittedSequence = ++root.sequence;
             attach(rootSessionId, rootSessionId, executionId, root);
         }
     }
@@ -45,6 +46,7 @@ public class SessionExecutionRegistry {
             RootExecution root = roots.computeIfAbsent(rootSessionId, ignored -> new RootExecution());
             if (root.admittedExecutionId != null || root.cancelled || hasOpenRoot(rootSessionId, root)) return false;
             root.admittedExecutionId = executionId;
+            root.admittedSequence = ++root.sequence;
             attach(rootSessionId, rootSessionId, executionId, root);
             return true;
         }
@@ -123,8 +125,31 @@ public class SessionExecutionRegistry {
         synchronized (ExecutionCoordination.monitor("control:" + rootSessionId)) {
             RootExecution root = roots.computeIfAbsent(rootSessionId, ignored -> new RootExecution());
             root.cancelled = true;
+            // 停止水位抬到「当时已受理那一轮」：解析窗口里到达的停止因此能盖住它。
+            if (root.admittedExecutionId != null) {
+                root.stoppedThrough = Math.max(root.stoppedThrough, root.admittedSequence);
+            }
             root.controls.values().forEach(ExecutionControlSlot::requireCancel);
             return List.copyOf(root.controls.keySet());
+        }
+    }
+
+    /**
+     * 该次受理是否已被停止意图覆盖。
+     *
+     * <p>判据是<b>受理序号</b>而不是 {@code cancelled} 标记：后者会被下一轮 {@code beginRoot} 清掉
+     * （新一轮重新开放受理），于是解析窗口里到达的停止被静默洗掉，用户点了取消却照跑。
+     * 序号只增不减，水位只盖住「当时已在受理中的那一轮」，之后的新一轮序号更大、天然放过。</p>
+     *
+     * @param executionId 受理时占位的执行标识；与当前受理不一致说明问的是另一轮，一律不算被停止
+     */
+    public boolean isAdmissionStopped(Long rootSessionId, String executionId) {
+        if (rootSessionId == null || executionId == null) return false;
+        synchronized (ExecutionCoordination.monitor("control:" + rootSessionId)) {
+            RootExecution root = roots.get(rootSessionId);
+            return root != null
+                    && executionId.equals(root.admittedExecutionId)
+                    && root.stoppedThrough >= root.admittedSequence;
         }
     }
 
@@ -333,6 +358,12 @@ public class SessionExecutionRegistry {
 
     private static final class RootExecution {
         private String admittedExecutionId;
+        /** 当前受理那一轮的序号；与 {@code admittedExecutionId} 同生同灭。 */
+        private long admittedSequence;
+        /** 根会话受理计数器，只增不减：新一轮永远拿到更大的号。 */
+        private long sequence;
+        /** 停止水位：用户点过停止的最后一轮序号。永不重置，靠序号递增自然过期。 */
+        private long stoppedThrough;
         private boolean cancelled;
         private final Map<String, ExecutionControlSlot> controls = new LinkedHashMap<>();
     }

@@ -199,6 +199,12 @@ export function useChatSending(options: ChatSendingOptions) {
       if (!isOk(result.code) || !data?.sessionId) {
         throw new Error(result.errMsg || t('chat.view.sendFailed'));
       }
+      if ('stopped' in data && data.stopped) {
+        // 服务端按停止意图拒绝了这一轮：库里什么都没有，撤掉乐观消息即可，
+        // 也不能再补一次 stop（那一次只是把意图重复记在同一个水位上）。
+        clearAttempt();
+        return {sessionId: String(data.sessionId), stopped: true};
+      }
       if ('pendingId' in data && data.pendingId) {
         const queued = {sessionId: String(data.sessionId), pendingId: data.pendingId};
         // 已受理（进了队列）：这一条的服务端事实成立，重试不再需要同一个键。

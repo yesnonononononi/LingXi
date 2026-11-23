@@ -171,6 +171,25 @@ class ChatAcceptanceEndpointTest {
     }
 
     @Test
+    @DisplayName("解析窗口里到达的停止：本轮不落库，回执如实说「已停止」")
+    void stopDuringPreparationAbandonsTheRound() {
+        // 模拟用户点停止：闸门内已占位、解析还在跑，此时 stop 只会把这一轮的槽位标成取消。
+        when(requestPreparer.prepare(any(ChatCommand.class), anyString())).thenAnswer(call -> {
+            registry.cancelRoot(ROOT_SESSION_ID);
+            return context(call.getArgument(1));
+        });
+
+        ChatAcceptanceVO receipt = chatService.acceptCommand(command()).getData();
+
+        assertTrue(receipt.isStopped(), "解析期间被停止的一轮必须如实回「已停止」");
+        assertNull(receipt.getTurnId(), "没落库就没有轮次 ID");
+        assertNull(receipt.getPendingId(), "停止不是排队");
+        verify(chatExecutor, never()).admit(any(RuntimeContext.class), any());
+        verify(chatExecutor, never()).submitAsync(any());
+        assertFalse(registry.isRootRunning(ROOT_SESSION_ID), "放弃的这一轮必须把占位还回去");
+    }
+
+    @Test
     @DisplayName("解析失败：已占的运行资格必须当场释放，不能把会话永久锁在「执行中」")
     void prepareFailureReleasesRunToken() {
         when(requestPreparer.prepare(any(ChatCommand.class), anyString()))

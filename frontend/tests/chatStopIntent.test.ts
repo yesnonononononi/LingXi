@@ -229,3 +229,31 @@ test('6. 视图层：取消导致命令未发出时必须回滚乐观气泡', ()
     '★ 取消后必须撤掉乐观气泡，否则留下一条永远等不到回答的幽灵提问',
   );
 });
+
+test('7. 服务端回「已停止」（解析窗口内点过停止）：撤气泡、不报失败、不再补发 stop', async (t) => {
+  setActivePinia(createPinia());
+  const accept = t.mock.method(AgentAPI, 'acceptCommand', async () => ({
+    code: 1, data: {sessionId: ROOT, stopped: true}, errMsg: null,
+  }));
+  const stop = t.mock.method(AgentAPI, 'stop', async () => {});
+
+  const session = mkSession();
+  const sending = mkSending(session, async () => true);
+
+  const receipt = await sending.handleSendMessage(command());
+
+  assert.deepEqual(receipt, {sessionId: ROOT, stopped: true}, '已停止的回执原样交回视图层');
+  assert.equal(sending.sendFailureNotice.value, null, '★ 用户自己按的停止不是发送失败，不许弹提示');
+  assert.equal(session.value.runStatus, 'IDLE', '没落库就没有运行中的轮次');
+  assert.equal(stop.mock.callCount(), 0, '服务端已按意图拒了，不必再补一次停止');
+  assert.equal(accept.mock.callCount(), 1);
+});
+
+test('8. 视图层：已停止的回执要撤掉乐观气泡（不能留幽灵提问）', () => {
+  const source = readFileSync(new URL('../src/views/chat/useChatView.ts', import.meta.url), 'utf8');
+  assert.match(
+    source,
+    /if \('stopped' in acceptance\) \{[\s\S]{0,220}dropOptimisticMessage\(session, optimistic\)/,
+    '★ 回执说「已停止」时乐观气泡必须撤掉',
+  );
+});

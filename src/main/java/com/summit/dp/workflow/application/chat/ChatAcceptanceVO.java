@@ -21,6 +21,14 @@ public class ChatAcceptanceVO {
 
     private String pendingId;
 
+    /**
+     * 本轮已被用户停止：服务端什么都没落库。
+     *
+     * <p>只在「解析过程中用户点了停止」这种窗口里出现。前端据此撤掉乐观消息、不报发送失败 ——
+     * 报失败会诱导用户重发一条他刚刚主动放弃的内容。</p>
+     */
+    private boolean stopped;
+
     @JsonSerialize(using = ToStringSerializer.class)
     private Long historyRevision;
     /** 重发只按服务端确认的范围清理界面，避免旧轮次被历史合并重新带回。 */

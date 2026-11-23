@@ -990,7 +990,16 @@ export interface ChatAcceptance {
   invalidatedExecutionIds?: string[] | null;
 }
 
-export type ChatCommandReceipt = ChatAcceptance | {sessionId: string; pendingId: string};
+export type ChatCommandReceipt =
+  | ChatAcceptance
+  | {sessionId: string; pendingId: string}
+  /**
+   * 已被用户停止：服务端什么都没落库（解析窗口里点了停止）。
+   *
+   * <p>没有 turnId 也没有 pendingId，界面必须撤掉乐观消息且**不报发送失败** ——
+   * 报失败会诱导用户重发一条他刚刚主动放弃的内容。</p>
+   */
+  | {sessionId: string; stopped: true};
 
 /**
  * 待发送队列里一条附件的最小身份。

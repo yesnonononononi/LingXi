@@ -201,6 +201,13 @@ public class ChatServiceImpl implements ChatService {
 
         beginRoot(rootSessionId, context.executionContext().executionId());
 
+        // 解析窗口里用户点过停止：这一轮不该进历史，回执如实说「已停止」。
+        if (acceptance.stopRequestedByUser(context)) {
+            log.info("重发已被停止意图覆盖，本轮不落库: sessionId={}, executionId={}",
+                    context.executionContext().sessionId(), context.executionContext().executionId());
+            return Result.success(stoppedReceipt(context));
+        }
+
         ResendAdmission admitted = acceptance.admit(context,
                 ctx -> conversationRollbackService.rollbackAndAdmit(ctx, target));
 
@@ -221,12 +228,26 @@ public class ChatServiceImpl implements ChatService {
      * 失败由网关收成执行终态并经事件通道抵达前端，回执照常成功。</p>
      */
     private ChatAcceptanceVO commitAndSubmit(RuntimeContext context, String commandId) {
+        // 停止意图必须先于落库判定：解析期间用户点过停止，这一轮进历史就成了「有提问无回答」的孤行。
+        if (acceptance.stopRequestedByUser(context)) {
+            log.info("受理已被停止意图覆盖，本轮不落库: sessionId={}, executionId={}",
+                    context.executionContext().sessionId(), context.executionContext().executionId());
+            return stoppedReceipt(context);
+        }
         RuntimeContext committed = acceptance.admit(context,
                 ctx -> chatExecutor.admit(ctx, resolveCommandId(commandId)));
         acceptance.launch(committed);
         return ChatAcceptanceVO.builder()
                 .sessionId(context.executionContext().sessionId())
                 .turnId(committed.turnId())
+                .build();
+    }
+
+    /** 已被停止的回执：只有会话身份，没有轮次也没有排队项 —— 服务端什么都没落。 */
+    private static ChatAcceptanceVO stoppedReceipt(RuntimeContext context) {
+        return ChatAcceptanceVO.builder()
+                .sessionId(context.executionContext().sessionId())
+                .stopped(true)
                 .build();
     }
 
@@ -238,6 +259,12 @@ public class ChatServiceImpl implements ChatService {
      * {@link PreparedChatExecutor}，这里只保留「提交 → 委托 → 返回」三步。</p>
      */
     private Execution executePrepared(RuntimeContext context, String commandId) {
+        // 同步入口拿不到「已停止」这种半成品结果：停止就是业务错误，说清哪里不对。
+        if (acceptance.stopRequestedByUser(context)) {
+            log.info("同步受理已被停止意图覆盖: sessionId={}, executionId={}",
+                    context.executionContext().sessionId(), context.executionContext().executionId());
+            throw new ClientException("本轮已被停止，未写入历史");
+        }
         // 同步入口不吞启动异常：它要把执行结果交回请求线程，拿不到结果就是真失败。
         return chatExecutor.run(acceptance.admit(context,
                 ctx -> chatExecutor.admit(ctx, resolveCommandId(commandId))));

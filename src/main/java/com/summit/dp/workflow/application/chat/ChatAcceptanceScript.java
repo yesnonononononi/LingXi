@@ -27,6 +27,25 @@ public class ChatAcceptanceScript {
     private final SessionExecutionRegistry sessionExecutionRegistry;
 
     /**
+     * 停止意图判定：解析窗口里用户点过停止，这一轮就不该落库。
+     *
+     * <p><b>为什么在这一层判</b>：普通发送与重发都要判，而它和「释放运行资格」是同一件事的两半 ——
+     * 命中就没有执行会来收尾，占位必须当场还回去。放在调用方各写一遍，早晚漏一处。</p>
+     *
+     * @param context 已取得运行资格的上下文
+     * @return true 表示本轮已被停止，占位已释放，调用方不得再落库
+     */
+    public boolean stopRequestedByUser(RuntimeContext context) {
+        Long rootSessionId = context.executionContext().rootSessionId();
+        String executionId = context.executionContext().executionId();
+        if (!sessionExecutionRegistry.isAdmissionStopped(rootSessionId, executionId)) {
+            return false;
+        }
+        sessionExecutionRegistry.finishRoot(rootSessionId, executionId);
+        return true;
+    }
+
+    /**
      * 在当前线程的事务边界内执行受理动作。
      *
      * <p>事务注解必须挂在被调用的 bean 上（{@code PreparedChatExecutor#admit} /

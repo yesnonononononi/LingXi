@@ -717,6 +717,12 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
         if (sending.cancelRequested.value && optimistic) dropOptimisticMessage(session, optimistic);
         return false;
       }
+      if ('stopped' in acceptance) {
+        // 服务端按停止意图拒绝了这一轮：什么都没落库，乐观气泡必须撤掉。
+        // 这与「受理失败」不同 —— 失败要保留输入并提示重试，停止是用户自己的决定。
+        if (optimistic) dropOptimisticMessage(session, optimistic);
+        return false;
+      }
       if ('pendingId' in acceptance) {
         // 空闲状态可能在请求途中变化，待发送项只由后端队列展示。
         if (optimistic) dropOptimisticMessage(session, optimistic);
