@@ -21,6 +21,7 @@ const MEDIA_EXT_KIND = {
   '.webp': 'image',
 };
 
+const VALID_KINDS = new Set(['video', 'image', 'scene', 'web']);
 const PREVIEW_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif']);
 
 const TAB_ICON_PATH =
@@ -36,7 +37,7 @@ function normalizeConfig(raw) {
   next.enabled = Boolean(next.enabled);
   next.activeId = typeof next.activeId === 'string' ? next.activeId : '';
   next.activeMediaUrl = typeof next.activeMediaUrl === 'string' ? next.activeMediaUrl : '';
-  next.activeKind = next.activeKind === 'image' ? 'image' : 'video';
+  next.activeKind = VALID_KINDS.has(next.activeKind) ? next.activeKind : 'video';
   next.shade = Math.min(85, Math.max(0, Number(next.shade) || 0));
   next.fit = next.fit === 'contain' ? 'contain' : 'cover';
   next.muted = next.muted !== false;
@@ -52,23 +53,116 @@ function buildGrantMediaUrl(grantId, relPath) {
   return `lx-media://grant/${encodeURIComponent(PLUGIN_ID)}/${encodeURIComponent(grantId)}/${encodedRel}`;
 }
 
-function parseWorkshopEntry(dirName, jsonText, grantId) {
+function resolveWorkshopKind(projectType, rawFile) {
+  const ext = rawFile ? extname(rawFile) : '';
+  if (ext && MEDIA_EXT_KIND[ext]) return MEDIA_EXT_KIND[ext];
+  if (projectType === 'scene' || ext === '.json' || ext === '.pkg') return 'scene';
+  if (projectType === 'web' || ext === '.html' || ext === '.htm') return 'web';
+  return null;
+}
+
+const WORKSHOP_CANDIDATE_SUBPATHS = [
+  '',
+  '431960',
+  'content/431960',
+  'workshop/content/431960',
+  'steamapps/workshop/content/431960',
+  'steam/steamapps/workshop/content/431960',
+];
+
+function parseLibraryFoldersVdf(vdfText) {
+  const libs = [];
+  const pathRe = /"path"\s+"([^"]+)"/gi;
+  let match;
+  while ((match = pathRe.exec(vdfText)) !== null) {
+    const raw = match[1].replace(/\\\\/g, '\\').trim();
+    if (raw) libs.push(raw);
+  }
+  return libs;
+}
+
+function parseWorkshopEntry(dirName, jsonText, grantId, relPrefix = '') {
   const project = JSON.parse(jsonText);
   if (!project || typeof project !== 'object') return null;
+  const projectType = typeof project.type === 'string' ? project.type.toLowerCase() : 'unknown';
   const rawFile = typeof project.file === 'string' ? project.file.replace(/\\/g, '/') : '';
-  const kind = rawFile ? (MEDIA_EXT_KIND[extname(rawFile)] ?? null) : null;
+  const kind = resolveWorkshopKind(projectType, rawFile);
   const rawPreview = typeof project.preview === 'string' ? project.preview.replace(/\\/g, '/') : '';
   const hasPreview = Boolean(rawPreview && PREVIEW_EXTS.has(extname(rawPreview)));
-  const relFile = kind ? `${dirName}/${rawFile}` : null;
+  const itemBase = relPrefix ? `${relPrefix}/${dirName}` : dirName;
+
+  let relFile = null;
+  let mediaUrl = null;
+  if (kind === 'video' || kind === 'image') {
+    relFile = `${itemBase}/${rawFile}`;
+    mediaUrl = buildGrantMediaUrl(grantId, relFile);
+  } else if (kind === 'scene') {
+    mediaUrl = buildGrantMediaUrl(grantId, itemBase);
+  } else if (kind === 'web' && rawFile) {
+    relFile = `${itemBase}/${rawFile}`;
+    mediaUrl = buildGrantMediaUrl(grantId, relFile);
+  }
+
+  const playable = Boolean(kind && mediaUrl);
   return {
     id: dirName,
     title: typeof project.title === 'string' && project.title.trim() ? project.title.trim() : dirName,
-    type: typeof project.type === 'string' ? project.type.toLowerCase() : 'unknown',
+    type: projectType,
     file: relFile,
     kind,
-    playable: kind !== null,
-    mediaUrl: relFile ? buildGrantMediaUrl(grantId, relFile) : null,
-    previewUrl: hasPreview ? buildGrantMediaUrl(grantId, `${dirName}/${rawPreview}`) : null,
+    playable,
+    canCollect: kind === 'video' || kind === 'image',
+    mediaUrl,
+    previewUrl: hasPreview ? buildGrantMediaUrl(grantId, `${itemBase}/${rawPreview}`) : null,
+  };
+}
+
+let webWallGlPromise = null;
+
+function loadWebWallGL(ctx) {
+  if (globalThis.WebWallGL) return Promise.resolve(globalThis.WebWallGL);
+  if (webWallGlPromise) return webWallGlPromise;
+  webWallGlPromise = (async () => {
+    if (typeof ctx.resolveAsset !== 'function' || typeof document === 'undefined') {
+      throw new Error('当前环境不支持加载 WebWallGL 引擎');
+    }
+    const dataUrl = await ctx.resolveAsset('assets/webwallgl.global.min.js');
+    if (!dataUrl) throw new Error('未找到 WebWallGL 引擎资产');
+    await new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = dataUrl;
+      script.async = true;
+      script.onload = () => resolve();
+      script.onerror = () => reject(new Error('WebWallGL 引擎脚本加载失败'));
+      (document.head || document.documentElement).appendChild(script);
+    });
+    if (!globalThis.WebWallGL) throw new Error('WebWallGL 全局对象未就绪');
+    return globalThis.WebWallGL;
+  })().catch((err) => {
+    webWallGlPromise = null;
+    throw err;
+  });
+  return webWallGlPromise;
+}
+
+function createWebWallpaperSource(entryUrl) {
+  const dir = entryUrl.replace(/[?#].*$/, '').replace(/\/[^/]*$/, '');
+  let projectPromise = null;
+  return {
+    key: dir,
+    project() {
+      projectPromise ??= fetch(`${dir}/project.json`)
+        .then(r => (r.ok ? r.json() : null))
+        .catch(() => null)
+        .then(p => ({ ...(p && typeof p === 'object' ? p : {}), type: 'web' }));
+      return projectPromise;
+    },
+    async webEntry() {
+      return { url: entryUrl };
+    },
+    scenePkg() {
+      return Promise.reject(new Error('网页壁纸不包含 scene.pkg'));
+    },
   };
 }
 
@@ -169,7 +263,7 @@ const OWN_CSS = `
 `;
 
 export function activate(ctx) {
-  const { defineComponent, h, onMounted, ref, watch } = globalThis.LingXi.vue;
+  const { defineComponent, h, onBeforeUnmount, onMounted, ref, watch } = globalThis.LingXi.vue;
   const getHostFs = () => globalThis.LingXi?.hostFs ?? null;
 
   const config = ref(normalizeConfig(ctx.storage.get('config', DEFAULT_CONFIG)));
@@ -186,26 +280,27 @@ export function activate(ctx) {
     ctx.storage.set('config', next);
   };
 
-  /** 优先使用批量 IPC 一次读取所有工坊条目的 project.json，旧环境回退逐条读取。 */
-  const scanWorkshopViaHostFs = async (hostFs, grantId) => {
+  const discoveredLibHint = ref('');
+
+  const scanSubpathViaHostFs = async (hostFs, grantId, relPrefix) => {
     const scanned = [];
     if (typeof hostFs.readSubdirTextBatch === 'function') {
       try {
         const batchRes = await hostFs.readSubdirTextBatch({
           pluginId: PLUGIN_ID,
           grantId,
+          relPath: relPrefix,
           targetFile: 'project.json',
         });
         if (batchRes.ok && Array.isArray(batchRes.items)) {
           for (const row of batchRes.items) {
             try {
-              const parsed = parseWorkshopEntry(row.dirName, row.content, grantId);
+              const parsed = parseWorkshopEntry(row.dirName, row.content, grantId, relPrefix);
               if (parsed) scanned.push(parsed);
             } catch {
               // 跳过损坏的 project.json
             }
           }
-          scanned.sort((a, b) => Number(b.playable) - Number(a.playable) || a.title.localeCompare(b.title));
           return scanned;
         }
       } catch {
@@ -213,25 +308,49 @@ export function activate(ctx) {
       }
     }
 
-    const dirRes = await hostFs.readDir({ pluginId: PLUGIN_ID, grantId });
+    const dirRes = await hostFs.readDir({ pluginId: PLUGIN_ID, grantId, relPath: relPrefix });
     if (!dirRes.ok || !Array.isArray(dirRes.entries)) return [];
     for (const entry of dirRes.entries) {
       if (!entry.isDirectory) continue;
       try {
-        const textRes = await hostFs.readText({
-          pluginId: PLUGIN_ID,
-          grantId,
-          relPath: `${entry.name}/project.json`,
-        });
+        const relPath = relPrefix ? `${relPrefix}/${entry.name}/project.json` : `${entry.name}/project.json`;
+        const textRes = await hostFs.readText({ pluginId: PLUGIN_ID, grantId, relPath });
         if (!textRes.ok || !textRes.content) continue;
-        const parsed = parseWorkshopEntry(entry.name, textRes.content, grantId);
+        const parsed = parseWorkshopEntry(entry.name, textRes.content, grantId, relPrefix);
         if (parsed) scanned.push(parsed);
       } catch {
         // 跳过缺少或损坏的 project.json
       }
     }
-    scanned.sort((a, b) => Number(b.playable) - Number(a.playable) || a.title.localeCompare(b.title));
     return scanned;
+  };
+
+  /** 在插件包内自包含工坊目录探测：无论用户选了 Steam 根、SteamLibrary 还是 431960 目录都能自动定位。 */
+  const scanWorkshopViaHostFs = async (hostFs, grantId) => {
+    discoveredLibHint.value = '';
+    for (const relPrefix of WORKSHOP_CANDIDATE_SUBPATHS) {
+      const scanned = await scanSubpathViaHostFs(hostFs, grantId, relPrefix);
+      if (scanned.length > 0) {
+        scanned.sort((a, b) => Number(b.playable) - Number(a.playable) || a.title.localeCompare(b.title));
+        return scanned;
+      }
+    }
+    // 未在当前目录下找到壁纸时，尝试读取 libraryfolders.vdf 给用户提示其他 Steam 库路径
+    for (const vdfRel of ['steamapps/libraryfolders.vdf', 'libraryfolders.vdf']) {
+      try {
+        const res = await hostFs.readText({ pluginId: PLUGIN_ID, grantId, relPath: vdfRel });
+        if (res.ok && res.content) {
+          const libs = parseLibraryFoldersVdf(res.content);
+          if (libs.length > 0) {
+            discoveredLibHint.value = `${libs[0].replace(/[\\/]+$/, '')}\\steamapps\\workshop\\content\\431960`;
+            break;
+          }
+        }
+      } catch {
+        // 忽略不存在的 libraryfolders.vdf
+      }
+    }
+    return [];
   };
 
   const refreshLists = async () => {
@@ -247,8 +366,9 @@ export function activate(ctx) {
         hostFs.listGrants({ pluginId: PLUGIN_ID }),
         hostFs.listDataFiles({ pluginId: PLUGIN_ID }),
       ]);
-      if (grantsRes.ok && Array.isArray(grantsRes.items) && grantsRes.items.length > 0) {
-        const latest = grantsRes.items[0];
+      const grants = grantsRes.ok && Array.isArray(grantsRes.items) ? grantsRes.items : [];
+      if (grants.length > 0) {
+        const latest = grants[0];
         activeGrantId.value = latest.grantId;
         workshopDir.value = latest.dir;
         workshopItems.value = await scanWorkshopViaHostFs(hostFs, latest.grantId);
@@ -282,7 +402,8 @@ export function activate(ctx) {
     try {
       const res = await hostFs.pickDirectory({
         pluginId: PLUGIN_ID,
-        title: '选择 Steam Wallpaper Engine 工坊目录（431960）',
+        title: '选择 Steam 根目录或 Wallpaper Engine 工坊目录（431960）',
+        defaultPath: discoveredLibHint.value || workshopDir.value || undefined,
       });
       if (res.ok && res.grantId) {
         activeGrantId.value = res.grantId;
@@ -310,10 +431,10 @@ export function activate(ctx) {
     });
   };
 
-  /** 按需把壁纸复制到插件私有目录，避免原工坊取消订阅后失效。 */
+  /** 按需把单文件壁纸复制到插件私有目录，避免原工坊取消订阅后失效。 */
   const handleCollectWorkshopItem = async (item) => {
     const hostFs = getHostFs();
-    if (!hostFs || !activeGrantId.value || !item.playable || !item.file) return;
+    if (!hostFs || !activeGrantId.value || !item.canCollect || !item.file) return;
     busy.value = true;
     errorMsg.value = '';
     try {
@@ -364,6 +485,84 @@ export function activate(ctx) {
   const WallpaperMediaLayer = defineComponent({
     name: 'SteamWallpaperMediaLayer',
     setup() {
+      const sceneHostRef = ref(null);
+      let sceneInst = null;
+      let loadGen = 0;
+
+      const releaseScene = () => {
+        loadGen += 1;
+        if (sceneInst) {
+          try {
+            sceneInst.release();
+          } catch {
+            // 忽略已销毁的 WebGL 上下文错误
+          }
+          sceneInst = null;
+        }
+      };
+
+      const syncWebWallGl = async () => {
+        const cfg = config.value;
+        const isEngineKind = cfg.activeKind === 'scene' || cfg.activeKind === 'web';
+        if (!cfg.enabled || !cfg.activeMediaUrl || !isEngineKind) {
+          releaseScene();
+          return;
+        }
+        const hostEl = sceneHostRef.value;
+        if (!hostEl) return;
+        const gen = ++loadGen;
+        try {
+          const engine = await loadWebWallGL(ctx);
+          if (gen !== loadGen || !sceneHostRef.value) return;
+          if (!sceneInst) {
+            sceneInst = engine.createScene(hostEl, {
+              fit: cfg.fit === 'contain' ? 'contain' : 'cover',
+              fps: 60,
+              volume: cfg.muted ? 0 : 1,
+            });
+          } else {
+            sceneInst.setFit(cfg.fit === 'contain' ? 'contain' : 'cover');
+            sceneInst.setVolume(cfg.muted ? 0 : 1);
+          }
+          const src = cfg.activeKind === 'web'
+            ? createWebWallpaperSource(cfg.activeMediaUrl)
+            : engine.httpSource(cfg.activeMediaUrl);
+          await sceneInst.load(src);
+        } catch (err) {
+          if (gen !== loadGen) return;
+          errorMsg.value = `场景壁纸加载失败：${err instanceof Error ? err.message : String(err)}`;
+        }
+      };
+
+      onMounted(() => {
+        void syncWebWallGl();
+      });
+
+      watch(
+        () => [config.value.enabled, config.value.activeMediaUrl, config.value.activeKind],
+        () => {
+          void syncWebWallGl();
+        },
+      );
+
+      watch(
+        () => config.value.fit,
+        (fit) => {
+          if (sceneInst) sceneInst.setFit(fit === 'contain' ? 'contain' : 'cover');
+        },
+      );
+
+      watch(
+        () => config.value.muted,
+        (muted) => {
+          if (sceneInst) sceneInst.setVolume(muted ? 0 : 1);
+        },
+      );
+
+      onBeforeUnmount(() => {
+        releaseScene();
+      });
+
       const onMediaError = () => {
         errorMsg.value = '当前壁纸源文件加载失败（可能已取消订阅或移除了目录授权），请重新选择。';
       };
@@ -372,25 +571,33 @@ export function activate(ctx) {
         const cfg = config.value;
         if (!cfg.enabled || !cfg.activeMediaUrl) return null;
         const objectFit = cfg.fit === 'contain' ? 'contain' : 'cover';
-        const mediaNode =
-          cfg.activeKind === 'image'
-            ? h('img', {
-                class: 'lx-we-media',
-                src: cfg.activeMediaUrl,
-                alt: '',
-                style: { objectFit },
-                onError: onMediaError,
-              })
-            : h('video', {
-                class: 'lx-we-media',
-                src: cfg.activeMediaUrl,
-                autoplay: true,
-                loop: true,
-                muted: cfg.muted,
-                playsinline: true,
-                style: { objectFit },
-                onError: onMediaError,
-              });
+        let mediaNode;
+        if (cfg.activeKind === 'scene' || cfg.activeKind === 'web') {
+          mediaNode = h('div', {
+            ref: sceneHostRef,
+            class: 'lx-we-media',
+            'data-we-engine': cfg.activeKind,
+          });
+        } else if (cfg.activeKind === 'image') {
+          mediaNode = h('img', {
+            class: 'lx-we-media',
+            src: cfg.activeMediaUrl,
+            alt: '',
+            style: { objectFit },
+            onError: onMediaError,
+          });
+        } else {
+          mediaNode = h('video', {
+            class: 'lx-we-media',
+            src: cfg.activeMediaUrl,
+            autoplay: true,
+            loop: true,
+            muted: cfg.muted,
+            playsinline: true,
+            style: { objectFit },
+            onError: onMediaError,
+          });
+        }
         return h('div', { class: 'lx-we-root', 'data-wallpaper-id': cfg.activeId }, [
           mediaNode,
           h('div', {
@@ -401,6 +608,15 @@ export function activate(ctx) {
       };
     },
   });
+
+  const kindLabel = (item) => {
+    if (!item.playable) return `${item.type} (暂不支持)`;
+    if (item.kind === 'video') return '视频';
+    if (item.kind === 'image') return '图片';
+    if (item.kind === 'scene') return '动态场景';
+    if (item.kind === 'web') return '网页壁纸';
+    return item.type;
+  };
 
   const WallpaperSettingsTab = defineComponent({
     name: 'SteamWallpaperSettingsTab',
@@ -421,10 +637,10 @@ export function activate(ctx) {
                   { style: 'font-size:12px;color:var(--lx-tertiary);margin-top:2px' },
                   workshopDir.value
                     ? `已授权目录：${workshopDir.value}`
-                    : '请选择 Steam 库下的 steamapps/workshop/content/431960 目录（液态玻璃与字体配色请搭配「液态玻璃」主题插件使用）',
+                    : '请选择 Steam 根目录、SteamLibrary 或 steamapps/workshop/content/431960 目录（插件自动向下定位）',
                 ),
               ]),
-              h('div', { style: 'display:flex;gap:8px' }, [
+              h('div', { style: 'display:flex;flex-wrap:wrap;gap:8px' }, [
                 h('button', { type: 'button', class: 'lx-we-btn', disabled: busy.value, onClick: handlePickWorkshop }, '选择工坊目录'),
                 h('button', { type: 'button', class: 'lx-we-btn', disabled: busy.value, onClick: refreshLists }, '刷新'),
                 h(
@@ -463,13 +679,13 @@ export function activate(ctx) {
               type: 'button',
               class: 'lx-we-btn',
               onClick: () => updateConfig({ muted: !cfg.muted }),
-            }, cfg.muted ? '视频静音：开' : '视频静音：关'),
+            }, cfg.muted ? '静音：开' : '静音：关'),
           ]),
 
           h('div', { class: 'lx-we-card' }, [
             h('div', { style: 'font-size:13px;font-weight:600;color:var(--lx-primary);margin-bottom:10px' }, `工坊壁纸 (${workshopItems.value.length})`),
             workshopItems.value.length === 0
-              ? h('div', { style: 'font-size:12px;color:var(--lx-tertiary)' }, '未检测到工坊条目，请先点击右上角「选择工坊目录」定位到 431960 文件夹。')
+              ? h('div', { style: 'font-size:12px;color:var(--lx-tertiary)' }, '未检测到工坊条目，请点击右上角「自动发现」或「选择工坊目录」定位到 431960 文件夹。')
               : h(
                   'div',
                   { class: 'lx-we-grid' },
@@ -481,7 +697,7 @@ export function activate(ctx) {
                         : h('div', { class: 'lx-we-thumb' }),
                       h('div', { class: 'lx-we-title', title: item.title }, item.title),
                       h('div', { class: 'lx-we-meta' }, [
-                        h('span', null, item.playable ? (item.kind === 'video' ? '视频' : '图片') : `${item.type} (暂不支持)`),
+                        h('span', null, kindLabel(item)),
                         h('div', { style: 'display:flex;gap:6px' }, [
                           h(
                             'button',
@@ -494,17 +710,19 @@ export function activate(ctx) {
                             },
                             isActive ? '使用中' : '应用',
                           ),
-                          h(
-                            'button',
-                            {
-                              type: 'button',
-                              'data-we-collect': item.id,
-                              class: 'lx-we-btn',
-                              disabled: !item.playable || busy.value,
-                              onClick: () => void handleCollectWorkshopItem(item),
-                            },
-                            '收藏',
-                          ),
+                          item.canCollect
+                            ? h(
+                                'button',
+                                {
+                                  type: 'button',
+                                  'data-we-collect': item.id,
+                                  class: 'lx-we-btn',
+                                  disabled: busy.value,
+                                  onClick: () => void handleCollectWorkshopItem(item),
+                                },
+                                '收藏',
+                              )
+                            : null,
                         ]),
                       ]),
                     ]);

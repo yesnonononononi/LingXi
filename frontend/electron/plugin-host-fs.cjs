@@ -34,6 +34,23 @@ const MIME_BY_EXT = Object.freeze({
   '.svg': 'image/svg+xml',
   '.json': 'application/json; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
+  '.html': 'text/html; charset=utf-8',
+  '.htm': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.wasm': 'application/wasm',
+  '.pkg': 'application/octet-stream',
+  '.tex': 'application/octet-stream',
+  '.bin': 'application/octet-stream',
+  '.vert': 'text/plain; charset=utf-8',
+  '.frag': 'text/plain; charset=utf-8',
+  '.glsl': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
+  '.otf': 'font/otf',
+  '.ttf': 'font/ttf',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
 });
 
 const STREAMABLE_MEDIA_EXTS = new Set([
@@ -48,6 +65,31 @@ const STREAMABLE_MEDIA_EXTS = new Set([
   '.jpeg',
   '.png',
   '.webp',
+]);
+
+// 授权目录在 lx-media://grant 下的只读资产白名单：除音视频图片外，放行 scene.pkg / 网页壁纸所需资源
+const GRANT_ASSET_EXTS = new Set([
+  ...STREAMABLE_MEDIA_EXTS,
+  '.svg',
+  '.json',
+  '.txt',
+  '.html',
+  '.htm',
+  '.js',
+  '.mjs',
+  '.css',
+  '.wasm',
+  '.pkg',
+  '.tex',
+  '.bin',
+  '.vert',
+  '.frag',
+  '.glsl',
+  '.xml',
+  '.otf',
+  '.ttf',
+  '.woff',
+  '.woff2',
 ]);
 
 function sanitizeSegment(raw) {
@@ -219,7 +261,7 @@ function resolveMediaRequest(rawUrl, {userDataDir, grantsPath}) {
     const full = resolveInside(grantRoot, rest.join('/'));
     if (!full || !fs.existsSync(full) || !fs.statSync(full).isFile()) return null;
     const ext = path.extname(full).toLowerCase();
-    if (!STREAMABLE_MEDIA_EXTS.has(ext)) return null;
+    if (!GRANT_ASSET_EXTS.has(ext)) return null;
     return {filePath: full, mimeType: MIME_BY_EXT[ext] ?? 'application/octet-stream'};
   }
 
@@ -287,15 +329,22 @@ function registerPluginHostFs({
     'host-fs:delete-data-file',
   ];
 
-  ipcMain.handle('host-fs:pick-directory', async (event, {pluginId, title} = {}) => {
+  ipcMain.handle('host-fs:pick-directory', async (event, {pluginId, title, defaultPath} = {}) => {
     assertTrustedSender(event);
     const safePlugin = sanitizeSegment(pluginId);
     if (!safePlugin) throw new Error('非法的插件 ID');
     const win = getWindow?.() ?? null;
-    const res = await dialog.showOpenDialog(win, {
+    const dialogOptions = {
       title: typeof title === 'string' && title.trim() ? title.trim() : '选择授权目录',
       properties: ['openDirectory'],
-    });
+    };
+    if (typeof defaultPath === 'string' && defaultPath.trim()) {
+      const candidate = path.resolve(defaultPath.trim());
+      if (fs.existsSync(candidate) && fs.statSync(candidate).isDirectory()) {
+        dialogOptions.defaultPath = candidate;
+      }
+    }
+    const res = await dialog.showOpenDialog(win, dialogOptions);
     if (res.canceled || !res.filePaths?.[0]) {
       return {ok: false, canceled: true};
     }

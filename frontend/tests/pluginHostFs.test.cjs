@@ -118,6 +118,13 @@ test('registerPluginHostFs：目录授权、跨插件隔离、只读目录/文�
     null,
   );
 
+  // grant 支持 scene.pkg 等只读场景资产，但 plugin-data 仍限制流式音视频/图片
+  const pkgPath = path.join(grantedDir, 'sub', 'scene.pkg');
+  fs.writeFileSync(pkgPath, 'PKGV0001');
+  const resolvedPkg = resolveMediaRequest(`lx-media://grant/plugin-a/${pick.grantId}/sub/scene.pkg`, {userDataDir, grantsPath});
+  assert.ok(resolvedPkg);
+  assert.equal(resolvedPkg.mimeType, 'application/octet-stream');
+
   // 列举与删除
   const listRes = await handlers.get('host-fs:list-data-files')({trusted: true}, {pluginId: 'plugin-a'});
   assert.equal(listRes.items.length, 1);

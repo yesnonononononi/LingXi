@@ -104,6 +104,10 @@ test('Steam 壁纸工坊插件仅挂载 app.background.media、支持批量扫�
             dirName: '2001',
             content: JSON.stringify({ title: 'Neon City', type: 'video', file: 'city.mp4', preview: 'preview.jpg' }),
           },
+          {
+            dirName: '2002',
+            content: JSON.stringify({ title: 'Sunset Cat', type: 'scene', file: 'scene.json', preview: 'preview.jpg' }),
+          },
         ],
       };
     },
@@ -232,6 +236,20 @@ test('Steam 壁纸工坊插件仅挂载 app.background.media、支持批量扫�
   };
   assert.equal(savedCfg.activeId, 'grant:2001');
   assert.equal(savedCfg.activeMediaUrl, 'lx-media://grant/wallpaper-engine/grant1/2001/city.mp4');
+
+  // 点击 scene 壁纸「应用」：同样支持直读并记录 activeKind = 'scene'
+  const applySceneBtn = collectNodes(renderTab()).find(n => n.props?.['data-we-apply'] === '2002');
+  assert.ok(applySceneBtn);
+  assert.equal(applySceneBtn.props?.disabled, false);
+  (applySceneBtn.props?.onClick as () => void)();
+  const savedSceneCfg = JSON.parse(storageMap.get('lx_plugin_data:wallpaper-engine:config') ?? '{}') as {
+    activeId?: string;
+    activeKind?: string;
+    activeMediaUrl?: string;
+  };
+  assert.equal(savedSceneCfg.activeId, 'grant:2002');
+  assert.equal(savedSceneCfg.activeKind, 'scene');
+  assert.equal(savedSceneCfg.activeMediaUrl, 'lx-media://grant/wallpaper-engine/grant1/2002');
 
   // 停用插件后完整回收
   await togglePlugin('wallpaper-engine');

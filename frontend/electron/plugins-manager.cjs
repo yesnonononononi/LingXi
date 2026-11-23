@@ -19,6 +19,7 @@ const MAX_ASSET_BYTES = 10 * 1024 * 1024;
 const SOURCE_META_FILE = '.source.json';
 
 const MIME_BY_EXT = {
+  '.js': 'application/javascript; charset=utf-8',
   '.css': 'text/css',
   '.json': 'application/json',
   '.woff2': 'font/woff2',

@@ -242,7 +242,7 @@ export interface HostFsDataFileItem {
 }
 
 export interface ElectronHostFsAPI {
-  pickDirectory: (request: { pluginId: string; title?: string }) => Promise<{
+  pickDirectory: (request: { pluginId: string; title?: string; defaultPath?: string }) => Promise<{
     ok: boolean;
     canceled?: boolean;
     grantId?: string;
