@@ -134,7 +134,7 @@ public class ChatTurnRuntimeListener implements RuntimeListener {
             return;
         }
         chatTurnService.refreshTiming(executionId, timing.modelMillis(), timing.firstTokenMillis(),
-                timing.roundCount(), rootSessionId);
+                timing.generationMillis(), timing.roundCount(), rootSessionId);
     }
 
     /**

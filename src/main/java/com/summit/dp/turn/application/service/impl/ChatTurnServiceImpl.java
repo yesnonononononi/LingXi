@@ -137,13 +137,13 @@ public class ChatTurnServiceImpl implements ChatTurnService {
     @Override
     @Transactional
     public void refreshTiming(String executionId, Long modelMillis, Long firstTokenMillis,
-                              Integer roundCount, Long rootSessionId) {
+                              Long generationMillis, Integer roundCount, Long rootSessionId) {
         if (roundCount == null || roundCount <= 0) {
             // 没有任何 loop round 参与计时：保持 null（未知），不要把「没跑过模型」写成 0 毫秒。
             return;
         }
         mutate(executionId, "refreshTiming", rootSessionId,
-                turn -> turn.refreshTiming(modelMillis, firstTokenMillis, roundCount));
+                turn -> turn.refreshTiming(modelMillis, firstTokenMillis, generationMillis, roundCount));
     }
 
     @Override

@@ -79,6 +79,9 @@ public interface ToolCallRepository extends RepositoryTemplate<ToolCall, String>
      */
     int bindSessionMessagesBatch(Map<String, Long> toolCallIdToMessageId);
 
+    /** 按会话统计工具调用条数（{@code conversation_id = session.id}）。 */
+    int countBySessionId(long sessionId);
+
     /**
      * 单块推送用的只读投影：只取 {@code id/conversationId/toolName/type/status/raw_output/version}。
      *

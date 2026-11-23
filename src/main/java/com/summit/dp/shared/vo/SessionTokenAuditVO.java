@@ -84,4 +84,11 @@ public class SessionTokenAuditVO {
     /** TOOL 下钻；无工具分组时为 null。 */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private TokenAuditToolBreakdownVO tools;
+    /**
+     * 会话级模型时序与用量汇总（模型用时 / 平均首 token / 加权 TPS / 工具调用数）。
+     *
+     * <p>会话里还没有任何已计时的轮次时为 null —— 整块不显示，而不是一排 0。</p>
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private SessionTimingStatsVO timing;
 }

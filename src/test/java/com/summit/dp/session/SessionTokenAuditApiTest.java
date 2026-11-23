@@ -20,7 +20,11 @@ import com.summit.dp.session.domain.model.TokenAuditReconciler.Result;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.session.domain.repo.SessionTokenAuditRepository;
 import com.summit.dp.shared.config.GlobalExceptionHandler;
+import com.summit.dp.toolcall.domain.repo.ToolCallRepository;
+import com.summit.dp.turn.domain.model.ChatTurnTimingStats;
+import com.summit.dp.turn.domain.repo.ChatTurnRepository;
 import com.summit.dp.workflow.infrastructure.config.JsonConfig;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
@@ -48,6 +52,16 @@ class SessionTokenAuditApiTest {
 
     private final SessionTokenAuditRepository auditRepository = mock(SessionTokenAuditRepository.class);
     private final SessionRepository sessionRepository = mock(SessionRepository.class);
+    private final ChatTurnRepository chatTurnRepository = mock(ChatTurnRepository.class);
+    private final ToolCallRepository toolCallRepository = mock(ToolCallRepository.class);
+
+    /** 默认：没有计时轮次，时序整块不下发（与历史快照一致）。 */
+    @BeforeEach
+    void defaultTiming() {
+        when(chatTurnRepository.timingStats(org.mockito.ArgumentMatchers.anyLong()))
+                .thenReturn(ChatTurnTimingStats.empty());
+        when(toolCallRepository.countBySessionId(org.mockito.ArgumentMatchers.anyLong())).thenReturn(0);
+    }
 
     @Test
     @DisplayName("分项与比例取框架原值，不要求分组之和等于工具总量")
@@ -345,8 +359,35 @@ class SessionTokenAuditApiTest {
                 .andExpect(jsonPath("$.data.liveTotalTokens").value(Integer.MAX_VALUE));
     }
 
+    @Test
+    @DisplayName("会话时序：数值型 JSON、跳过无首 token 样本、比率由后端算好")
+    void sessionTimingBlock() throws Exception {
+        when(auditRepository.findBySessionId(SESSION_ID)).thenReturn(Optional.of(collected()));
+        when(sessionRepository.findById(SESSION_ID)).thenReturn(Optional.of(
+                Session.builder().id(SESSION_ID).contextTokenCount(148200L).contextMaxTokens(200000)
+                        .build()));
+        // 两轮已计时，但只有一轮有首 token 采样（另一轮非流式）→ 平均只按 1 个样本算。
+        when(chatTurnRepository.timingStats(SESSION_ID))
+                .thenReturn(new ChatTurnTimingStats(2, 3000L, 1, 400L, 1400L, 500L, 1000L, 600L));
+        when(toolCallRepository.countBySessionId(SESSION_ID)).thenReturn(3);
+
+        createMvc().perform(get("/session/{id}/token-audit", SESSION_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.timing.timedTurnCount").value(2))
+                // 毫秒合计必须是 JSON 数字：字符串会被前端当成「未知」整行不渲染。
+                .andExpect(jsonPath("$.data.timing.modelMillis").isNumber())
+                .andExpect(jsonPath("$.data.timing.modelMillis").value(3000))
+                .andExpect(jsonPath("$.data.timing.avgFirstTokenMillis").value(400))
+                .andExpect(jsonPath("$.data.timing.tokensPerSecond")
+                        .value(org.hamcrest.Matchers.closeTo(357.14, 0.01)))
+                .andExpect(jsonPath("$.data.timing.cacheHitRatio").value(0.6))
+                .andExpect(jsonPath("$.data.timing.outputTokens").value(500))
+                .andExpect(jsonPath("$.data.timing.toolCallCount").value(3));
+    }
+
     private MockMvc createMvc() {
-        SessionTokenAuditQueryService query = new SessionTokenAuditQueryService(auditRepository, sessionRepository);
+        SessionTokenAuditQueryService query = new SessionTokenAuditQueryService(
+                auditRepository, sessionRepository, chatTurnRepository, toolCallRepository);
         return MockMvcBuilders.standaloneSetup(new SessionTokenAuditController(query))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(

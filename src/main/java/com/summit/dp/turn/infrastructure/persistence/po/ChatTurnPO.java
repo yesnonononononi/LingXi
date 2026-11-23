@@ -91,6 +91,10 @@ public class ChatTurnPO {
     @TableField("ttft_ms")
     private Long firstTokenMillis;
 
+    /** 纯生成时长累计（毫秒，每轮 output − 该轮 TTFT）；null = 未知。 */
+    @TableField("generation_ms")
+    private Long generationMillis;
+
     /** 参与计时的 loop round 数；null = 未知。 */
     @TableField("model_round_count")
     private Integer modelRoundCount;

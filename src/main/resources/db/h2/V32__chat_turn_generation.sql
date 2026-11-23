@@ -1,0 +1,11 @@
+-- ------------------------------------------------------------
+-- V32：轮次级「纯生成时长」累计（chat_turn.generation_ms）
+--
+-- 为什么需要：输出速度 TPS = Σ outputTokens / Σ generation_ms。绝不能拿
+--   model_ms − ttft_ms 反推 —— 一轮里有多次 loop round 时那个式子只扣掉首轮 TTFT，
+--   其余轮次的 TTFT 仍算在生成时间里，TPS 会被系统性低估。
+--
+-- 数据来源：框架 ExecutionTiming.generationMillis（每轮 output − 该轮 TTFT 的累加）。
+-- 可空：历史行无此信息；NULL = 未知（≠ 0），聚合时跳过。
+-- ------------------------------------------------------------
+ALTER TABLE chat_turn ADD COLUMN IF NOT EXISTS generation_ms BIGINT NULL;

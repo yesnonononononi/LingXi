@@ -99,7 +99,7 @@ public interface ChatTurnService {
      * 时直接跳过，保持 null —— 「没跑过模型」不是 0 毫秒。</p>
      */
     void refreshTiming(String executionId, Long modelMillis, Long firstTokenMillis,
-                       Integer roundCount, Long rootSessionId);
+                       Long generationMillis, Integer roundCount, Long rootSessionId);
 
     /**
      * 记下**面向用户的失败原因**（不改状态）。

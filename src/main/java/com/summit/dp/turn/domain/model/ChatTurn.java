@@ -63,6 +63,8 @@ public class ChatTurn {
     private Long modelMillis;
     /** 首个 loop round 的首 token 延迟（毫秒）；null = 非流式/未采集，聚合时跳过。 */
     private Long firstTokenMillis;
+    /** 纯生成时长累计（毫秒，每轮 output − 该轮 TTFT）；null = 未知。 */
+    private Long generationMillis;
     /** 参与计时的 loop round 数；null = 未知。 */
     private Integer modelRoundCount;
     /** 首次开始执行时间（取框架 onStart 时刻）；未真正开始为 {@code null}。 */
@@ -260,12 +262,16 @@ public class ChatTurn {
      * <p>{@code null} 不覆盖已知值：非流式的 {@code firstTokenMillis} 恒为 null，
      * 绝不能拿「没有首 token」去抹掉别的已知数字；数值未知与 0 严格区分。</p>
      */
-    public void refreshTiming(Long modelMillis, Long firstTokenMillis, Integer modelRoundCount) {
+    public void refreshTiming(Long modelMillis, Long firstTokenMillis, Long generationMillis,
+                              Integer modelRoundCount) {
         if (modelMillis != null) {
             this.modelMillis = modelMillis;
         }
         if (firstTokenMillis != null) {
             this.firstTokenMillis = firstTokenMillis;
+        }
+        if (generationMillis != null) {
+            this.generationMillis = generationMillis;
         }
         if (modelRoundCount != null) {
             this.modelRoundCount = modelRoundCount;

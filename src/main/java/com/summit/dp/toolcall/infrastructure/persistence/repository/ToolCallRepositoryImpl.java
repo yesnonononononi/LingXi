@@ -259,6 +259,12 @@ public class ToolCallRepositoryImpl
         return toolCallMapper.bindSessionMessagesBatch(bindings);
     }
 
+    /** 按会话统计工具调用条数；会话未知时返回 0（没有任何挂了会话的调用）。 */
+    @Override
+    public int countBySessionId(long sessionId) {
+        return toolCallMapper.countBySessionId(sessionId);
+    }
+
     @Override
     protected ToolCallPO toPO(ToolCall model) {
         if (model == null) return null;

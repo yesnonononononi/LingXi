@@ -36,6 +36,7 @@ public class ChatTurnConverter {
                 .reasoningTokens(turn.getReasoningTokens())
                 .modelMillis(turn.getModelMillis())
                 .firstTokenMillis(turn.getFirstTokenMillis())
+                .generationMillis(turn.getGenerationMillis())
                 .modelRoundCount(turn.getModelRoundCount())
                 .startedAt(turn.getStartedAt())
                 .completedAt(turn.getCompletedAt())

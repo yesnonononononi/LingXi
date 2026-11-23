@@ -7,10 +7,12 @@ import com.summit.ddd.infrastructure.repository.AbstractRepository;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.turn.domain.model.ChatTurn;
 import com.summit.dp.turn.domain.model.ChatTurnStatus;
+import com.summit.dp.turn.domain.model.ChatTurnTimingStats;
 import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.turn.domain.repo.ChatTurnRepository;
 import com.summit.dp.turn.infrastructure.persistence.mapper.ChatTurnMapper;
 import com.summit.dp.turn.infrastructure.persistence.po.ChatTurnPO;
+import com.summit.dp.turn.infrastructure.persistence.po.ChatTurnTimingAggregatePO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
@@ -193,6 +195,31 @@ public class ChatTurnRepositoryImpl extends AbstractRepository<ChatTurn, ChatTur
     }
 
     @Override
+    public ChatTurnTimingStats timingStats(long sessionId) {
+        ChatTurnTimingAggregatePO aggregate = chatTurnMapper.aggregateTimingBySessionId(sessionId);
+        if (aggregate == null || aggregate.getTimedTurnCount() == null || aggregate.getTimedTurnCount() <= 0) {
+            return ChatTurnTimingStats.empty();
+        }
+        return new ChatTurnTimingStats(
+                aggregate.getTimedTurnCount(),
+                nullToZero(aggregate.getModelMillis()),
+                nullToZero(aggregate.getTtftSampleCount()),
+                nullToZero(aggregate.getTtftMillisSum()),
+                nullToZero(aggregate.getGenerationMillis()),
+                nullToZero(aggregate.getOutputTokens()),
+                nullToZero(aggregate.getInputTokens()),
+                nullToZero(aggregate.getCacheTokens()));
+    }
+
+    private static int nullToZero(Integer value) {
+        return value == null ? 0 : value;
+    }
+
+    private static long nullToZero(Long value) {
+        return value == null ? 0L : value;
+    }
+
+    @Override
     protected ChatTurnPO toPO(ChatTurn turn) {
         return ChatTurnPO.builder()
                 .id(turn.getId())
@@ -213,6 +240,7 @@ public class ChatTurnRepositoryImpl extends AbstractRepository<ChatTurn, ChatTur
                 .reasoningTokens(turn.getReasoningTokens())
                 .modelMillis(turn.getModelMillis())
                 .firstTokenMillis(turn.getFirstTokenMillis())
+                .generationMillis(turn.getGenerationMillis())
                 .modelRoundCount(turn.getModelRoundCount())
                 .startedAt(turn.getStartedAt())
                 .completedAt(turn.getCompletedAt())
@@ -244,6 +272,7 @@ public class ChatTurnRepositoryImpl extends AbstractRepository<ChatTurn, ChatTur
                 .reasoningTokens(po.getReasoningTokens())
                 .modelMillis(po.getModelMillis())
                 .firstTokenMillis(po.getFirstTokenMillis())
+                .generationMillis(po.getGenerationMillis())
                 .modelRoundCount(po.getModelRoundCount())
                 .startedAt(po.getStartedAt())
                 .completedAt(po.getCompletedAt())

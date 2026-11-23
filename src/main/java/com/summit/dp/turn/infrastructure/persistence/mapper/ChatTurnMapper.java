@@ -2,8 +2,10 @@ package com.summit.dp.turn.infrastructure.persistence.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.summit.dp.turn.infrastructure.persistence.po.ChatTurnPO;
+import com.summit.dp.turn.infrastructure.persistence.po.ChatTurnTimingAggregatePO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 import java.time.Instant;
@@ -29,4 +31,25 @@ public interface ChatTurnMapper extends BaseMapper<ChatTurnPO> {
                           @Param("accepted") String accepted,
                           @Param("running") String running,
                           @Param("completedAt") Instant completedAt);
+
+    /**
+     * 按会话聚合「自身轮次」的时序与用量原值（读时现算，不落库）。
+     *
+     * <p>只取 {@code model_round_count > 0} 的行：没有跑过模型的轮次不参与任何平均，
+     * 否则一次因为排队失败的空轮会把平均首 token 拉低。子会话的轮次挂在别的
+     * {@code session_id} 上，按本条件天然排除，不会在父子两处各算一遍。</p>
+     *
+     * <p>空集合下 SUM 返回 NULL，全部包 {@code COALESCE} 成 0；「有没有样本」由
+     * {@code timedTurnCount} 与 {@code ttftSampleCount} 表达，不靠 0 值猜。</p>
+     */
+    @Select("SELECT COUNT(*) AS timedTurnCount, "
+            + "COALESCE(SUM(model_ms), 0) AS modelMillis, "
+            + "COUNT(ttft_ms) AS ttftSampleCount, "
+            + "COALESCE(SUM(ttft_ms), 0) AS ttftMillisSum, "
+            + "COALESCE(SUM(generation_ms), 0) AS generationMillis, "
+            + "COALESCE(SUM(output_token_count), 0) AS outputTokens, "
+            + "COALESCE(SUM(input_token_count), 0) AS inputTokens, "
+            + "COALESCE(SUM(cache_tokens), 0) AS cacheTokens "
+            + "FROM chat_turn WHERE session_id = #{sessionId} AND model_round_count > 0")
+    ChatTurnTimingAggregatePO aggregateTimingBySessionId(@Param("sessionId") Long sessionId);
 }

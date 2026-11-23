@@ -346,5 +346,12 @@ class SuccessTerminalGateTest {
         public List<ChatTurn> rollbackFrom(long sessionId, long fromTurnId) {
             return delegate.rollbackFrom(sessionId, fromTurnId);
         }
+
+        @Override
+        public void refreshTiming(String executionId, Long modelMillis, Long firstTokenMillis,
+                                  Long generationMillis, Integer roundCount, Long rootSessionId) {
+            delegate.refreshTiming(executionId, modelMillis, firstTokenMillis, generationMillis,
+                    roundCount, rootSessionId);
+        }
     }
 }

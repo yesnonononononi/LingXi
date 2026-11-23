@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.summit.dp.toolcall.infrastructure.persistence.po.ToolCallPO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 import java.util.Map;
@@ -41,4 +42,13 @@ public interface ToolCallMapper extends BaseMapper<ToolCallPO> {
             + " ELSE session_message_id END)"
             + "</script>")
     int bindSessionMessagesBatch(@Param("bindings") Map<String, Long> bindings);
+
+    /**
+     * 按会话统计工具调用条数。
+     *
+     * <p>{@code conversation_id} 就是 {@code session.id}，一条 COUNT 走索引，
+     * 不拉明细再在内存里数。子 Agent 的工具调用挂在子会话上，天然不计入父会话。</p>
+     */
+    @Select("SELECT COUNT(*) FROM tool_call WHERE conversation_id = #{sessionId}")
+    int countBySessionId(@Param("sessionId") Long sessionId);
 }

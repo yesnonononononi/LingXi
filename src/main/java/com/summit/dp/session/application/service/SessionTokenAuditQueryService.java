@@ -8,8 +8,12 @@ import com.summit.dp.session.domain.model.TokenAuditDisplayState;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.session.domain.repo.SessionTokenAuditRepository;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.vo.SessionTimingStatsVO;
 import com.summit.dp.shared.vo.SessionTokenAuditVO;
 import com.summit.dp.shared.vo.TokenAuditRequestOverheadVO;
+import com.summit.dp.toolcall.domain.repo.ToolCallRepository;
+import com.summit.dp.turn.domain.model.ChatTurnTimingStats;
+import com.summit.dp.turn.domain.repo.ChatTurnRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -19,6 +23,8 @@ import org.springframework.stereotype.Service;
 public class SessionTokenAuditQueryService {
     private final SessionTokenAuditRepository auditRepository;
     private final SessionRepository sessionRepository;
+    private final ChatTurnRepository chatTurnRepository;
+    private final ToolCallRepository toolCallRepository;
 
     public Result<SessionTokenAuditVO> find(Long sessionId) {
         throwIf(sessionId == null, "会话ID不能为空");
@@ -48,7 +54,38 @@ public class SessionTokenAuditQueryService {
                 : audit.driftTokens(liveTotal == null ? null : liveTotal.longValue()));
         view.setCapturedAt(audit == null ? null : audit.getCapturedAt());
         view.setFailReason(audit == null ? null : audit.getFailReason());
+        view.setTiming(timingStats(sessionId));
         return view;
+    }
+
+    /**
+     * 会话级时序汇总：只算本会话自身轮次，读时现算，不落库。
+     *
+     * <p>没有任何已计时轮次时返回 {@code null}（整块不显示），而不是下发一排 0 ——
+     * 「还没跑过模型」与「模型 0 毫秒完成」是两件事。</p>
+     *
+     * <p>工具调用数单独按 {@code conversation_id} 统计：卡片先于/后于轮次落库的时序差异
+     * 不影响计数，它只关心「这个会话产生了几张卡片」。</p>
+     */
+    private SessionTimingStatsVO timingStats(Long sessionId) {
+        ChatTurnTimingStats stats = chatTurnRepository.timingStats(sessionId);
+        if (stats.isEmpty()) {
+            return null;
+        }
+        return SessionTimingStatsVO.builder()
+                .timedTurnCount(stats.timedTurnCount())
+                .modelMillis(stats.modelMillis())
+                .avgFirstTokenMillis(stats.avgFirstTokenMillis())
+                .tokensPerSecond(stats.tokensPerSecond())
+                .cacheHitRatio(stats.cacheHitRatio())
+                .outputTokens(toInt(stats.outputTokens()))
+                .toolCallCount(toolCallRepository.countBySessionId(sessionId))
+                .build();
+    }
+
+    /** 输出 token 累计转 {@link Integer}（VO 约定 token 计数一律 Integer，避免变成字符串）。 */
+    private static Integer toInt(long value) {
+        return value > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) value;
     }
 
     /**

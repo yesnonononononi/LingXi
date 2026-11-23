@@ -298,5 +298,13 @@ class ToolCallRegistrarImplTest {
             }
             return changed;
         }
+
+        /** 与真实实现同口径：按会话统计行数。 */
+        @Override
+        public int countBySessionId(long sessionId) {
+            return (int) rows.values().stream()
+                    .filter(row -> Long.valueOf(sessionId).equals(row.getConversationId()))
+                    .count();
+        }
     }
 }

@@ -2,6 +2,7 @@ package com.summit.dp.turn.domain.repo;
 
 import com.summit.ddd.domain.repository.RepositoryTemplate;
 import com.summit.dp.turn.domain.model.ChatTurn;
+import com.summit.dp.turn.domain.model.ChatTurnTimingStats;
 
 import java.time.Instant;
 import java.util.Collection;
@@ -28,6 +29,15 @@ public interface ChatTurnRepository extends RepositoryTemplate<ChatTurn, Long> {
      * 反查业务轮次」的唯一入口。框架的观察钩子只给 executionId，业务靠它把信号落到自己的轮次上。</p>
      */
     Optional<ChatTurn> findByExecutionId(Long executionId);
+
+    /**
+     * 会话级时序与用量累计（只算**自身轮次**，读时现算）。
+     *
+     * <p>子 Agent 委派轮次挂在自己的会话上，按 {@code session_id} 过滤天然排除，
+     * 不会在父子两个会话里各算一遍。查不到任何已计时轮次时返回
+     * {@link ChatTurnTimingStats#empty()}，由调用方决定不下发。</p>
+     */
+    ChatTurnTimingStats timingStats(long sessionId);
 
     /**
      * 按命令受理身份反查轮次。
