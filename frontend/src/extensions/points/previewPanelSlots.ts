@@ -1,0 +1,97 @@
+/**
+ * 右侧预览面板扩展点声明：把「内容渲染 / 标签图标 / 顶栏动作 / 文件工具栏动作」正名为标准槽位。
+ *
+ * <p>此前这四处全是 <code>FilePreviewPanel</code> 里的硬编码 <code>v-if</code> 分支，
+ * 插件只能靠 CSS 盖住面板，改不了任何一个格子。这里只声明装配面：
+ * 面板的几何、宽度动画与目录树列宽仍归宿主。</p>
+ */
+import type {PreviewTabKind, UnifiedPreviewTab} from '../../types/previewPanel';
+
+/** 面板内可用的动作集合：内容渲染器要切换/关闭标签时用，由宿主注入，插件不自己 emit。 */
+export interface PreviewPanelActions {
+  readonly activateTab: (key: string) => void;
+  readonly closeTab: (tab: UnifiedPreviewTab) => void;
+  readonly createNewTab: () => void;
+  readonly sendToChat: (payload: {readonly prompt: string; readonly files?: File[]; readonly autoSend?: boolean}) => void;
+  readonly openTab: (payload: {
+    readonly type: 'url' | 'page' | 'design' | 'files';
+    readonly tabId: string;
+    readonly url?: string;
+  }) => void;
+}
+
+/** 内容区 owner：`select` 据此判断要不要接管当前激活标签。 */
+export interface PreviewPanelContentOwner {
+  readonly kind: PreviewTabKind;
+  readonly isDark: boolean;
+  readonly sessionId: string | number | null;
+  /** 当前激活标签；新标签页模式下可能取不到。 */
+  readonly tab: UnifiedPreviewTab | null;
+  readonly tabs: readonly UnifiedPreviewTab[];
+  readonly actions: PreviewPanelActions;
+}
+
+/** 顶栏动作 owner：按钮挂在标签条右侧、内置图标按钮之前。 */
+export interface PreviewPanelTopbarOwner {
+  readonly isDark: boolean;
+  readonly kind: PreviewTabKind;
+  readonly sessionId: string | number | null;
+  readonly treeVisible: boolean;
+}
+
+/** 文件工具栏动作 owner：按钮排在「复制 / 刷新 / 打开 / 定位」之后。 */
+export interface PreviewPanelFileActionsOwner {
+  readonly isDark: boolean;
+  readonly path: string;
+  readonly name: string;
+  readonly hasEdit: boolean;
+  readonly isMarkdown: boolean;
+  readonly loading: boolean;
+}
+
+/** 标签图标 owner：按 `entryKey`（标签类型）分派。 */
+export interface PreviewPanelTabIconOwner {
+  readonly kind: PreviewTabKind;
+  readonly isDark: boolean;
+  readonly tab: UnifiedPreviewTab;
+}
+
+declare module '../slots/contract' {
+  interface SlotMap {
+    /** 预览面板内容区（chain：插件按 `select` 抢占渲染，未命中回落宿主内置视图）。 */
+    'preview.panel.content': {
+      readonly kind: 'chain';
+      readonly owner: PreviewPanelContentOwner;
+      readonly matched: Readonly<Record<string, unknown>>;
+    };
+    /** 标签条图标（keyed：按标签类型分派，未命中回落宿主内置图标）。 */
+    'preview.tab.icon': {
+      readonly kind: 'keyed';
+      readonly owner: PreviewPanelTabIconOwner;
+      readonly entryKey: PreviewTabKind;
+    };
+    /** 面板顶栏扩展动作（list）。 */
+    'preview.panel.topbarActions': {
+      readonly kind: 'list';
+      readonly owner: PreviewPanelTopbarOwner;
+    };
+    /** 文件工具栏扩展动作（list）。 */
+    'preview.panel.fileActions': {
+      readonly kind: 'list';
+      readonly owner: PreviewPanelFileActionsOwner;
+    };
+  }
+}
+
+import type {Disposable, SlotDeclaration} from '../slots/contract';
+import type {SlotRegistry} from '../slots/registry';
+
+/** 声明预览面板扩展槽位（四种分派语义各一，不能走 declareSingleSlots 批量）。 */
+export function declarePreviewPanelSlots(registry: SlotRegistry): Disposable[] {
+  return [
+    registry.declareSlot('preview.panel.content', {kind: 'chain'} as SlotDeclaration<'preview.panel.content'>),
+    registry.declareSlot('preview.tab.icon', {kind: 'keyed'} as SlotDeclaration<'preview.tab.icon'>),
+    registry.declareSlot('preview.panel.topbarActions', {kind: 'list'} as SlotDeclaration<'preview.panel.topbarActions'>),
+    registry.declareSlot('preview.panel.fileActions', {kind: 'list'} as SlotDeclaration<'preview.panel.fileActions'>),
+  ];
+}

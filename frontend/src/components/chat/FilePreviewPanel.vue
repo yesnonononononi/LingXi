@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import {computed, defineAsyncComponent, nextTick, onBeforeUnmount, ref, watch} from 'vue';
 import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
+import type {
+  PreviewPanelActions,
+  PreviewPanelContentOwner,
+  PreviewPanelFileActionsOwner,
+  PreviewPanelTabIconOwner,
+  PreviewPanelTopbarOwner,
+} from '../../extensions';
 import type {FilePreviewTab} from '../../types/filePreview';
 import type {
   DesignPreviewTab,
@@ -461,6 +468,49 @@ watch(() => active.value?.lineAnchor?.seq, (seq) => {
     diffView.value = 'source';
   }
 });
+
+/**
+ * 槽位入参：动作袋保持稳定引用，其余按激活标签重算。
+ * 内容区是 `chain` 槽位，插件每次渲染都会拿到这份 owner 做一次纯判断。
+ */
+const previewPanelActions: PreviewPanelActions = {
+  activateTab: key => emit('activateTab', key),
+  closeTab: tab => emit('closeUnifiedTab', tab),
+  createNewTab: () => emit('createNewTab'),
+  sendToChat: payload => emit('sendToChat', payload),
+  openTab: payload => emit('newTabAction', payload),
+};
+
+const contentSlotProps = computed<PreviewPanelContentOwner>(() => ({
+  kind: activeKind.value,
+  isDark: props.isDark,
+  sessionId: props.sessionId ?? null,
+  tab: activeUnifiedTab.value ?? null,
+  tabs: effectiveTabs.value,
+  actions: previewPanelActions,
+}));
+
+const topbarSlotProps = computed<PreviewPanelTopbarOwner>(() => ({
+  isDark: props.isDark,
+  kind: activeKind.value,
+  sessionId: props.sessionId ?? null,
+  treeVisible: showTree.value,
+}));
+
+const fileActionsSlotProps = computed<PreviewPanelFileActionsOwner>(() => ({
+  isDark: props.isDark,
+  path: active.value?.request.path ?? '',
+  name: active.value?.name ?? '',
+  hasEdit: hasEdit.value,
+  isMarkdown: isMarkdown.value,
+  loading: !!active.value?.loading,
+}));
+
+const tabIconSlotProps = (tab: UnifiedPreviewTab): PreviewPanelTabIconOwner => ({
+  kind: tab.kind,
+  isDark: props.isDark,
+  tab,
+});
 </script>
 
 <template>
@@ -497,6 +547,8 @@ watch(() => active.value?.lineAnchor?.seq, (seq) => {
             @click="selectUnifiedTab(tab)"
             @auxclick.middle.prevent="closeUnifiedTab(tab)"
           >
+            <!-- 图标按标签类型分派：插件可为自己的类型提供图标，未命中回落内置 -->
+            <SlotOutlet name="preview.tab.icon" kind="keyed" :entry-key="tab.kind" :owner="tabIconSlotProps(tab)">
             <span v-if="tab.isLoading" class="unified-tab-spinner" aria-hidden="true"></span>
             <img
               v-else-if="tab.kind === 'page' && tab.favicon"
@@ -519,6 +571,7 @@ watch(() => active.value?.lineAnchor?.seq, (seq) => {
               <circle cx="12" cy="12" r="9" />
               <path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18" />
             </svg>
+            </SlotOutlet>
             <span class="unified-tab-title">{{ tab.title }}</span>
           </button>
           <button
@@ -538,6 +591,8 @@ watch(() => active.value?.lineAnchor?.seq, (seq) => {
         >+</button>
       </div>
       <div class="topbar-actions">
+        <!-- 插件动作排在宿主图标按钮之前，关闭按钮保持在最右 -->
+        <SlotOutlet name="preview.panel.topbarActions" kind="list" :owner="topbarSlotProps" />
         <!-- 树的展开入口放在面板顶栏：页面/设计/计划模式没有文件工具栏，只有这里在任何标签下都能找到 -->
         <button
           v-if="!treeVisible"
@@ -583,6 +638,8 @@ watch(() => active.value?.lineAnchor?.seq, (seq) => {
     <!-- 内容列 + 右侧工作区目录树：树是面板级一列，不占用任何标签，开合只影响自己的列宽 -->
     <div class="panel-body">
       <div class="panel-main">
+      <!-- 内容区是 chain 槽位：插件按 owner 抢占当前标签的渲染，未命中才落到下面的宿主内置视图 -->
+      <SlotOutlet name="preview.panel.content" kind="chain" :owner="contentSlotProps">
     <template v-if="isFileMode">
       <!-- 文件正文自身判空（不再用 v-if="active" 包住整块）：页面模式没有 active 也必须能渲染别的内容 -->
       <div v-if="active" class="preview-toolbar">
@@ -621,6 +678,7 @@ watch(() => active.value?.lineAnchor?.seq, (seq) => {
           <button type="button" :disabled="active.loading" @click="emit('refresh', active)">{{ t('common.refresh') }}</button>
           <button type="button" :title="t('filePreview.openWithSystem')" @click="emit('open')">{{ t('common.open') }}</button>
           <button type="button" :title="t('filePreview.revealInFolder')" @click="emit('reveal')">{{ t('filePreview.reveal') }}</button>
+          <SlotOutlet name="preview.panel.fileActions" kind="list" :owner="fileActionsSlotProps" />
         </div>
       </div>
       <div v-if="active?.error" class="preview-error" role="alert">
@@ -723,6 +781,7 @@ watch(() => active.value?.lineAnchor?.seq, (seq) => {
       @activateFile="emit('activateTab', `file:${$event}`)"
       @activatePlan="emit('activateTab', `plan:${$event}`)"
     />
+      </SlotOutlet>
       </div>
       <SlotOutlet
         v-if="showTree"

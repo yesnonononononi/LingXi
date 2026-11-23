@@ -8,6 +8,7 @@ export * from './points/structureSlots';
 export * from './points/chatDomainSlots';
 export * from './points/settingsAndModelSlots';
 export * from './points/statsAndShellSlots';
+export * from './points/previewPanelSlots';
 export * from './theme/service';
 export * from './theme/applier';
 export * from './bundle';

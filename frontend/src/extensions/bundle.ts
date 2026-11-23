@@ -2,6 +2,7 @@ import type {CommandRegistry} from './commands/registry';
 import type {EventBus} from './events/defineEvent';
 import {declareChatDomainSlots} from './points/chatDomainSlots';
 import {LEGACY_SLOT_MAPPINGS} from './points/legacySlots';
+import {declarePreviewPanelSlots} from './points/previewPanelSlots';
 import {declareSettingsAndModelSlots} from './points/settingsAndModelSlots';
 import {declareStatsAndShellSlots} from './points/statsAndShellSlots';
 import {STRUCTURE_SLOT_NAMES} from './points/structureSlots';
@@ -46,7 +47,7 @@ export const BUILTIN_BUNDLE: readonly BuiltinBundleEntry[] = Object.freeze([
   {
     id: 'host/structure-slots',
     name: '内置结构点与业务槽位声明',
-    description: '声明 19 个存量业务槽位、6 个结构点、常规设置项、全局浮层与壁纸槽位',
+    description: '声明 19 个存量业务槽位、6 个结构点、常规设置项、全局浮层、预览面板与壁纸槽位',
     apply(services) {
       const disposers: Disposable[] = [];
       for (const mapping of LEGACY_SLOT_MAPPINGS) {
@@ -64,6 +65,7 @@ export const BUILTIN_BUNDLE: readonly BuiltinBundleEntry[] = Object.freeze([
       disposers.push(...declareChatDomainSlots(services.slots));
       disposers.push(...declareSettingsAndModelSlots(services.slots));
       disposers.push(...declareStatsAndShellSlots(services.slots));
+      disposers.push(...declarePreviewPanelSlots(services.slots));
       return () => {
         while (disposers.length > 0) {
           disposers.pop()?.();
