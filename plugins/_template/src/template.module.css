@@ -1,0 +1,31 @@
+/*
+ * 插件样式样板：CSS Modules。
+ *
+ * 三条规则，多一条都算错：
+ * 1. 类名一律 `:local`（默认就是），构建期会被哈希成 `lx-template-card-xxxxx`，不会撞宿主的原子类；
+ * 2. 颜色/字体只**消费** `--lx-*` 令牌，不**声明**它们（声明会让主题门禁 R-3 变红，也会盖掉主题包）；
+ * 3. 不写 `!important`（R-4）。
+ */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--lx-border-subtle);
+  border-radius: 12px;
+  background: var(--lx-surface);
+  color: var(--lx-text-primary);
+  font-family: var(--lx-font-family-ui, system-ui, sans-serif);
+  font-size: var(--lx-font-size-sm);
+}
+
+.title {
+  font-weight: 600;
+  color: var(--lx-text-primary);
+}
+
+.hint {
+  color: var(--lx-text-muted);
+  font-size: var(--lx-font-size-xs);
+}

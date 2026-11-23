@@ -1,0 +1,168 @@
+/**
+ * 插件构建脚手架：把 `plugins/<id>/src/index.ts` 编译成宿主能直接加载的单文件产物。
+ *
+ * <p>为什么要这层：宿主用 Blob/data URL `import()` 执行插件，所以插件必须是**单文件 ESM、
+ * 无外部 import**；而样式需要构建期 CSS Modules 哈希才不外溢。这两件事都只能在构建期解决。</p>
+ *
+ * <p>为什么配置内联在这里、插件目录不放 `vite.config.ts`：构建参数就是产物契约（C-1…C-7）
+ * 的一部分。散到每个插件里，迟早有人改 `cssCodeSplit` 或加 `external` 把契约弄坏，
+ * 而门禁读的是产物，改配置的人根本不知道自己越界了。</p>
+ *
+ * <p><b>故意不设 `external`</b>：插件若 `import vue`，这里就该报「解析不到模块」而失败。
+ * 设成 external 只会把一条运行时必炸的 import 留进产物，把错误推给用户。
+ * Vue 只能经 `globalThis.LingXi.vue` 取。</p>
+ */
+import {createHash} from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {build} from 'vite';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const FRONTEND_ROOT = path.resolve(HERE, '..');
+const REPO_ROOT = path.resolve(FRONTEND_ROOT, '..');
+const PLUGINS_ROOT = path.join(REPO_ROOT, 'plugins');
+
+/** 宿主入口上限 5MB（`plugins-manager.cjs` 的 MAX_ENTRY_BYTES）；CSS 另给 1MB。 */
+export const MAX_JS_BYTES = 5 * 1024 * 1024;
+export const MAX_CSS_BYTES = 1024 * 1024;
+export const ENTRY_FILE = 'dist/index.js';
+export const STYLES_FILE = 'dist/index.css';
+export const SOURCE_HASH_MARK = '#bundle-source-hash:';
+
+/**
+ * 源文件树的内容哈希（路径 + 内容，按路径排序）。
+ *
+ * <p>只算 `src/`：`manifest.json` 属于身份元数据，改它不该让产物被判「过期」。</p>
+ */
+export function hashSourceTree(srcDir) {
+  const files = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, {withFileTypes: true}).sort((a, b) => a.name.localeCompare(b.name))) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else files.push(full);
+    }
+  };
+  walk(srcDir);
+  const hash = createHash('sha1');
+  for (const file of files) {
+    hash.update(path.relative(srcDir, file).split(path.sep).join('/'));
+    hash.update('\0');
+    hash.update(fs.readFileSync(file));
+    hash.update('\0');
+  }
+  return hash.digest('hex');
+}
+
+/** 列出可构建的插件目录：必须有 `src/index.ts`。`_` 开头的模板也构建，用来验证脚手架本身。 */
+export function listPluginDirs(root = PLUGINS_ROOT) {
+  if (!fs.existsSync(root)) return [];
+  return fs
+    .readdirSync(root, {withFileTypes: true})
+    .filter(entry => entry.isDirectory() && !entry.name.startsWith('.'))
+    .map(entry => path.join(root, entry.name))
+    .filter(dir => fs.existsSync(path.join(dir, 'src', 'index.ts')))
+    .sort();
+}
+
+/** manifest 声明的入口/样式必须与产物布局一致；这里只校验，不替作者改文件。 */
+function assertManifest(dir) {
+  const manifestPath = path.join(dir, 'manifest.json');
+  if (!fs.existsSync(manifestPath)) throw new Error(`${path.basename(dir)}: 缺少 manifest.json`);
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  const frontend = manifest.frontend ?? {};
+  if (frontend.main !== ENTRY_FILE) {
+    throw new Error(
+      `${path.basename(dir)}: manifest.frontend.main 必须是 "${ENTRY_FILE}"，当前为 ${JSON.stringify(frontend.main ?? null)}`,
+    );
+  }
+  if (frontend.styles != null && frontend.styles !== STYLES_FILE) {
+    throw new Error(
+      `${path.basename(dir)}: manifest.frontend.styles 必须是 "${STYLES_FILE}"，当前为 ${JSON.stringify(frontend.styles)}`,
+    );
+  }
+  return manifest;
+}
+
+/** 把源哈希写进产物第一行：门禁据此判断「dist 是不是这份 src 的产物」。 */
+function stampSourceHash(entryPath, srcDir) {
+  const hash = hashSourceTree(srcDir);
+  const body = fs.readFileSync(entryPath, 'utf8').replace(/^\/\* #bundle-source-hash: [0-9a-f]+ \*\/\n/, '');
+  fs.writeFileSync(entryPath, `/* ${SOURCE_HASH_MARK} ${hash} */\n${body}`);
+  return hash;
+}
+
+export async function buildPlugin(dir) {
+  const name = path.basename(dir);
+  const srcDir = path.join(dir, 'src');
+  const distDir = path.join(dir, 'dist');
+  const manifest = assertManifest(dir);
+
+  await build({
+    root: dir,
+    configFile: false,
+    logLevel: 'warn',
+    build: {
+      outDir: distDir,
+      emptyOutDir: true,
+      cssCodeSplit: false,
+      target: 'chrome120',
+      assetsInlineLimit: 1024 * 1024,
+      lib: {
+        entry: path.join(srcDir, 'index.ts'),
+        formats: ['es'],
+        fileName: () => 'index.js',
+        cssFileName: 'index',
+      },
+      rollupOptions: {output: {inlineDynamicImports: true, sourcemap: false}},
+    },
+    css: {
+      modules: {
+        localsConvention: 'camelCaseOnly',
+        generateScopedName: 'lx-[name]-[local]-[hash:base64:5]',
+      },
+    },
+  });
+
+  const entryPath = path.join(distDir, 'index.js');
+  if (!fs.existsSync(entryPath)) throw new Error(`${name}: 构建没有产出 ${ENTRY_FILE}`);
+  const jsBytes = fs.statSync(entryPath).size;
+  if (jsBytes > MAX_JS_BYTES) throw new Error(`${name}: 入口 ${jsBytes} 字节超过上限 ${MAX_JS_BYTES}`);
+
+  const stylesPath = path.join(distDir, 'index.css');
+  const hasStyles = fs.existsSync(stylesPath);
+  if (hasStyles && fs.statSync(stylesPath).size > MAX_CSS_BYTES) {
+    throw new Error(`${name}: CSS 超过上限 ${MAX_CSS_BYTES}`);
+  }
+  if (hasStyles && manifest.frontend?.styles !== STYLES_FILE) {
+    throw new Error(`${name}: 有 CSS 产物但 manifest 没声明 frontend.styles = "${STYLES_FILE}"`);
+  }
+
+  const hash = stampSourceHash(entryPath, srcDir);
+  return {name, dir, jsBytes, hasStyles, sourceHash: hash};
+}
+
+async function main() {
+  const filterIndex = process.argv.indexOf('--filter');
+  const filter = filterIndex > 0 ? process.argv[filterIndex + 1] : undefined;
+  let dirs = listPluginDirs();
+  if (filter) dirs = dirs.filter(dir => path.basename(dir).includes(filter));
+  if (dirs.length === 0) {
+    console.log('[plugin-build] 没有找到可构建的插件（需要 src/index.ts）');
+    return;
+  }
+  for (const dir of dirs) {
+    const result = await buildPlugin(dir);
+    console.log(
+      `[plugin-build] ✓ ${result.name}  js=${(result.jsBytes / 1024).toFixed(1)}KB  css=${result.hasStyles ? 'yes' : 'no'}  hash=${result.sourceHash.slice(0, 8)}`,
+    );
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch(error => {
+    console.error(`[plugin-build] ✗ ${error instanceof Error ? error.message : String(error)}`);
+    process.exitCode = 1;
+  });
+}

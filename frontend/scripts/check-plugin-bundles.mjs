@@ -1,0 +1,168 @@
+/**
+ * 插件产物契约门禁（C-1…C-7）。
+ *
+ * <p>门禁读的是 `plugins/<id>/dist/`，不是源码 —— 插件出问题一定是产物出问题，
+ * 而产物是宿主真正加载的那份东西。源码合规、产物跑偏（构建配置被改）的情况这条能抓住。</p>
+ *
+ * <p>只检查「有 `src/index.ts` 的插件」：还没迁到构建链的老插件（单文件 `index.js`）
+ * 不在这里判，它们由手写插件的严格作用域模式（`ctx.styles.add(css, {scoped: true})`）管。</p>
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {
+  MAX_CSS_BYTES,
+  MAX_JS_BYTES,
+  SOURCE_HASH_MARK,
+  hashSourceTree,
+  listPluginDirs,
+} from './plugin-build.mjs';
+
+/** 哈希类名形态：`lx-<module>-<local>-<base64:5>`。只认「带 `lx-` 前缀且够长」，不锁死分隔细节。 */
+const HASHED_CLASS = /^lx-[a-z0-9-]{6,}$/i;
+
+function stripCssComments(css) {
+  return css.replace(/\/\*[\s\S]*?\*\//g, '');
+}
+
+/**
+ * C-3：CSS 里出现的每个类名都必须是哈希类名。
+ *
+ * <p>先剥掉 `@keyframes` 的动画名（那是标识符不是类名）与 `var(--…)` 里的内容，
+ * 再逐个检查 `.ident`。出现 `.card` 这种裸名，说明 CSS Modules 没生效
+ * （典型原因是文件没叫 `*.module.css`，或者作者写了 `:global(.card)`）。</p>
+ */
+function findBareClassNames(css) {
+  let text = stripCssComments(css);
+  text = text.replace(/@keyframes\s+[\w-]+/g, '@keyframes ');
+  text = text.replace(/var\(\s*--[\w-]+/g, 'var(--');
+  const offenders = new Set();
+  for (const match of text.matchAll(/\.(-?[a-zA-Z_][\w-]*)/g)) {
+    const name = match[1];
+    if (!HASHED_CLASS.test(name)) offenders.add(name);
+  }
+  return [...offenders];
+}
+
+/** C-4：插件 CSS 不得**声明** `--lx-*`（消费 `var(--lx-*)` 是允许的，别误伤）。 */
+function findTokenDeclarations(css) {
+  return [...stripCssComments(css).matchAll(/(--lx-[\w-]+)\s*:/g)].map(match => match[1]);
+}
+
+/** C-6：`url()` 只许 `data:` / `#fragment`；相对路径在 data URL 加载的 CSS 里必裂。 */
+function findBadUrls(css) {
+  return [...stripCssComments(css).matchAll(/url\(\s*(['"]?)([^'")]*)\1\s*\)/g)]
+    .map(match => match[2].trim())
+    .filter(value => value.length > 0 && !value.startsWith('data:') && !value.startsWith('#'));
+}
+
+/**
+ * C-1：产物不得含外部模块引用。
+ *
+ * <p>`export {x as apply}` 是合法导出，不算；要抓的是 `import … from`、
+ * `import(…)`、`require(…)` 和 `export … from`。</p>
+ */
+function findExternalRefs(js) {
+  const stripped = js.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
+  const hits = [];
+  if (/^\s*import\s+[^(]/m.test(stripped)) hits.push('import 语句');
+  if (/\bimport\s*\(/.test(stripped)) hits.push('动态 import()');
+  if (/\brequire\s*\(/.test(stripped)) hits.push('require()');
+  if (/^\s*export\s+[^;{]*\bfrom\b/m.test(stripped)) hits.push('export…from 语句');
+  return hits;
+}
+
+function readSourceHash(js) {
+  const matched = js.match(new RegExp(`^/\\* ${SOURCE_HASH_MARK} ([0-9a-f]+) \\*/`));
+  return matched ? matched[1] : null;
+}
+
+export function checkPlugin(dir) {
+  const name = path.basename(dir);
+  const problems = [];
+  const distDir = path.join(dir, 'dist');
+  const entryPath = path.join(distDir, 'index.js');
+  const stylesPath = path.join(distDir, 'index.css');
+
+  if (!fs.existsSync(entryPath)) {
+    return {name, problems: ['缺少产物 dist/index.js（先跑 npm run plugins:build）']};
+  }
+
+  // 产物目录只允许契约里的两个文件：多出来的 chunk 说明 cssCodeSplit 或分包又开了。
+  const produced = fs.readdirSync(distDir).sort();
+  const expected = fs.existsSync(stylesPath) ? ['index.css', 'index.js'] : ['index.js'];
+  const extra = produced.filter(file => !expected.includes(file));
+  if (extra.length > 0) {
+    problems.push(`C-1 产物含多余文件 ${extra.join(', ')}（必须单 chunk + 单 CSS）`);
+  }
+
+  const js = fs.readFileSync(entryPath, 'utf8');
+  const jsBytes = Buffer.byteLength(js);
+  if (jsBytes > MAX_JS_BYTES) problems.push(`C-2 入口 ${(jsBytes / 1024).toFixed(0)}KB 超过上限 5MB`);
+
+  const externals = findExternalRefs(js);
+  if (externals.length > 0) {
+    problems.push(`C-1 产物含外部引用 ${externals.join(' / ')}（宿主用 Blob/data URL 执行，解析不到）`);
+  }
+
+  if (fs.existsSync(stylesPath)) {
+    const css = fs.readFileSync(stylesPath, 'utf8');
+    if (Buffer.byteLength(css) > MAX_CSS_BYTES) problems.push('C-2 CSS 超过 1MB');
+
+    const bare = findBareClassNames(css);
+    if (bare.length > 0) {
+      problems.push(`C-3 CSS 出现裸类名 ${bare.slice(0, 5).join(', ')}（CSS Modules 没生效，会污染宿主）`);
+    }
+    const tokenDecls = findTokenDeclarations(css);
+    if (tokenDecls.length > 0) {
+      problems.push(`C-4 CSS 声明了宿主令牌 ${[...new Set(tokenDecls)].slice(0, 5).join(', ')}（只能消费，不能声明）`);
+    }
+    if (/!important/.test(css)) problems.push('C-5 CSS 出现 !important（改外观请走槽位）');
+    const badUrls = findBadUrls(css);
+    if (badUrls.length > 0) {
+      problems.push(`C-6 CSS 出现非内联 url() ${badUrls.slice(0, 3).join(', ')}（data URL 加载下相对路径必裂）`);
+    }
+  }
+
+  // C-7：产物必须是这份 src 编译出来的，防「改了源码忘了 build」。
+  const stamped = readSourceHash(js);
+  if (!stamped) {
+    problems.push('C-7 产物里没有源哈希戳（可能被手改过，请重新构建）');
+  } else {
+    const expectedHash = hashSourceTree(path.join(dir, 'src'));
+    if (stamped !== expectedHash) {
+      problems.push(`C-7 产物与源码不一致（dist=${stamped.slice(0, 8)} src=${expectedHash.slice(0, 8)}），请重新构建`);
+    }
+  }
+
+  return {name, problems};
+}
+
+function main() {
+  const dirs = listPluginDirs();
+  if (dirs.length === 0) {
+    console.log('[plugin-bundles] 没有走构建链的插件（需要 src/index.ts）—— 跳过');
+    return;
+  }
+  let failed = 0;
+  for (const dir of dirs) {
+    const result = checkPlugin(dir);
+    if (result.problems.length === 0) {
+      console.log(`[plugin-bundles] ✓ ${result.name}`);
+      continue;
+    }
+    failed += 1;
+    console.error(`[plugin-bundles] ✗ ${result.name}`);
+    for (const problem of result.problems) console.error(`    - ${problem}`);
+  }
+  if (failed > 0) {
+    console.error(`[plugin-bundles] ${failed} 个插件未通过产物契约`);
+    process.exitCode = 1;
+    return;
+  }
+  console.log(`[plugin-bundles] 全部通过（${dirs.length} 个插件）`);
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main();
+}
