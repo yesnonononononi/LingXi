@@ -155,6 +155,19 @@ const handleBranchedSelect = props.handleBranchedSelect;
 const handleBranchedToggle = props.handleBranchedToggle;
 
 /**
+ * 分组行（folder 项）点击：**只切换展开态**。
+ *
+ * <p>不能接 `handleSelectWorkspace`：那是「用户主动切项目」语义，会走
+ * `switchWorkspaceTo` → `ensureDraftSession` 建出一条草稿会话并抢走 `localActiveId`。
+ * 展开态下的分组行左侧是展开箭头，用户点它只是想看/收起组内会话，被切到一个空白新会话
+ * 属于凭空造状态（同一行还按点击位置分裂成两种语义，表现为「点 folder 有概率触发新会话」）。
+ * 切项目只有显式入口：行尾 `+`（该项目新建会话）、顶部项目下拉、收起态图标。</p>
+ */
+const toggleGroupExpand = (workspace: WorkspaceVO): void => {
+  if (workspace.id != null) toggleWorkspaceExpand(workspace.id);
+};
+
+/**
  * 会话行动作集合：全部转调 `actions`（侧栏唯一的 emit 出口）与父组件的重命名处理器。
  * 行组件只拿到这些回调，拿不到 `emit` —— 与树内容区的「唯一行为入口」约束一致。
  */
@@ -419,9 +432,9 @@ const emit = emitShim as TreeEmitShim;
             data-slot="workspace-group"
             class="rounded-lg transition-colors"
           >
-            <!-- Workspace Row (Folder Icon + Name) -->
+            <!-- Workspace Row (Folder Icon + Name)：整行只有一个语义——展开/折叠（见 toggleGroupExpand） -->
             <div
-              @click="handleSelectWorkspace(group.workspace)"
+              @click="toggleGroupExpand(group.workspace)"
               data-slot="workspace-row"
               :data-active="isWorkspaceActive(group.workspace) ? 'true' : undefined"
               :class="[
@@ -431,8 +444,8 @@ const emit = emitShim as TreeEmitShim;
                   : 'text-lx-secondary hover:text-lx-primary hover:bg-lx-surface-hover'
               ]"
             >
-              <!-- Left: Chevron Indicator + Folder Icon + Workspace Name -->
-              <div class="flex items-center gap-1.5 truncate min-w-0 pr-1" @click.stop="toggleWorkspaceExpand(group.workspace.id!)">
+              <!-- Left: Chevron Indicator + Folder Icon + Workspace Name（点击冒泡到整行，不另挂处理器） -->
+              <div class="flex items-center gap-1.5 truncate min-w-0 pr-1">
                 <svg
                   class="w-3 h-3 shrink-0 transition-transform duration-200 text-lx-muted group-hover:text-lx-tertiary"
                   :class="expandedWorkspaces[String(group.workspace.id)] ? 'rotate-90' : 'rotate-0'"
