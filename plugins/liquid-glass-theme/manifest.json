@@ -2,7 +2,7 @@
   "schemaVersion": 3,
   "id": "liquid-glass-theme",
   "name": "液态玻璃主题包",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "publisher": "LingXi",
   "frontend": {
     "main": "index.js"

@@ -202,6 +202,8 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
   assert.doesNotMatch(ownCss, /--lx-[a-z0-9-]+\s*:/);
   assert.doesNotMatch(ownCss, /\[data-slot=/);
   assert.match(ownCss, /\.lx-lg-ornament-bubble\s*\{[^}]*background-image:\s*url\("data:image\/svg\+xml;base64,[^"]+"\)/);
+  // 浮层预览必须真的吃浮层令牌（否则预览块只是一块普通卡片，调色时看不到反馈）
+  assert.match(ownCss, /\.lx-lg-popover-preview\s*\{[^}]*background:\s*var\(--lx-popover-surface\)/);
   assert.ok(globalSlotRegistry.listEntries('conversation.input.shell').some(e => e.key === 'liquid-glass-theme/glass-shell'));
   assert.ok(globalSlotRegistry.listEntries('settings.modal.shell').some(e => e.key === 'liquid-glass-theme/settings-glass-shell'));
   assert.ok(globalSlotRegistry.listEntries('conversation.input.ornament').some(e => e.key === 'liquid-glass-theme/bubble-ornament'));
@@ -268,6 +270,22 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
   const popoverOpacitySlider = collectVNodes(panelComp.render()).find(n => n.props?.['data-lg-popover-range'] === 'opacity');
   assert.ok(popoverOpacitySlider);
   (popoverOpacitySlider.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '75' } });
+  assert.equal(globalThemeService.getSnapshot().overrides['popover-surface'], 'rgba(12, 18, 34, 0.75)');
+  // 浮层底色可调：深/浅两套各自独立换算成 popover-surface 的 rgba
+  const darkTintInput = collectVNodes(panelComp.render()).find(n => n.props?.['data-lg-popover-tint'] === 'dark');
+  const lightTintInput = collectVNodes(panelComp.render()).find(n => n.props?.['data-lg-popover-tint'] === 'light');
+  assert.ok(darkTintInput && lightTintInput);
+  (darkTintInput.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '#20304a' } });
+  assert.equal(globalThemeService.getSnapshot().overrides['popover-surface'], 'rgba(32, 48, 74, 0.75)');
+  globalThemeService.setPreference('light');
+  // 亮色侧不被深色改动串味
+  assert.equal(globalThemeService.getSnapshot().overrides['popover-surface'], 'rgba(255, 255, 255, 0.75)');
+  (lightTintInput.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '#eef4ff' } });
+  assert.equal(globalThemeService.getSnapshot().overrides['popover-surface'], 'rgba(238, 244, 255, 0.75)');
+  globalThemeService.setPreference('dark');
+  const tintResetButton = collectVNodes(panelComp.render()).find(n => n.props?.['data-lg-popover-tint'] === 'reset');
+  assert.ok(tintResetButton);
+  (tintResetButton.props?.onClick as () => void)();
   assert.equal(globalThemeService.getSnapshot().overrides['popover-surface'], 'rgba(12, 18, 34, 0.75)');
   // 恢复 32px 以供后续断言
   (blurSlider.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '32' } });

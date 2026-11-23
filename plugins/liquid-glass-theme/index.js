@@ -145,6 +145,8 @@ const DEFAULT_CONFIG = Object.freeze({
   opacity: 72,
   popoverBlurPx: 16,
   popoverOpacity: 90,
+  popoverTintDark: '#0c1222',
+  popoverTintLight: '#ffffff',
   specular: true,
   auroraBg: true,
   glassSidebar: true,
@@ -189,6 +191,12 @@ function normalizeConfig(raw) {
     opacity: clampNumber(src.opacity, 0, 92, DEFAULT_CONFIG.opacity),
     popoverBlurPx: clampNumber(src.popoverBlurPx, 0, 36, DEFAULT_CONFIG.popoverBlurPx),
     popoverOpacity: clampNumber(src.popoverOpacity, 0, 100, DEFAULT_CONFIG.popoverOpacity),
+    popoverTintDark: HEX_COLOR_RE.test(src.popoverTintDark)
+      ? src.popoverTintDark
+      : DEFAULT_CONFIG.popoverTintDark,
+    popoverTintLight: HEX_COLOR_RE.test(src.popoverTintLight)
+      ? src.popoverTintLight
+      : DEFAULT_CONFIG.popoverTintLight,
     specular: typeof src.specular === 'boolean' ? src.specular : DEFAULT_CONFIG.specular,
     auroraBg: typeof src.auroraBg === 'boolean' ? src.auroraBg : DEFAULT_CONFIG.auroraBg,
     glassSidebar: typeof src.glassSidebar === 'boolean' ? src.glassSidebar : DEFAULT_CONFIG.glassSidebar,
@@ -214,6 +222,20 @@ function normalizeConfig(raw) {
 function resolveAlpha(percent, offset = 0, min = 0, max = 0.94) {
   const ratio = Math.min(max, Math.max(min, percent / 100 + offset));
   return ratio.toFixed(2);
+}
+
+/**
+ * 十六进制色 + alpha 折成 rgba。
+ *
+ * <p>浮层底色要按明暗主题分别可调，不能在样式里写死 `rgba(...)`；统一走这里拼装，
+ * 保证 `popover-surface` 的输出格式恒定（颜色选择器只会给出 `#rrggbb`）。</p>
+ */
+function toRgba(hex, alpha) {
+  const safe = HEX_COLOR_RE.test(hex) ? hex : DEFAULT_CONFIG.popoverTintDark;
+  const r = Number.parseInt(safe.slice(1, 3), 16);
+  const g = Number.parseInt(safe.slice(3, 5), 16);
+  const b = Number.parseInt(safe.slice(5, 7), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
 /**
@@ -412,8 +434,8 @@ function buildTokenOverrides(config) {
   const popoverAlpha = (config.popoverOpacity / 100).toFixed(2);
   const popoverBlur = `${config.popoverBlurPx}px`;
   overrides['popover-surface'] = {
-    dark: `rgba(12, 18, 34, ${popoverAlpha})`,
-    light: `rgba(255, 255, 255, ${popoverAlpha})`,
+    dark: toRgba(config.popoverTintDark, popoverAlpha),
+    light: toRgba(config.popoverTintLight, popoverAlpha),
   };
   overrides['material-popover-backdrop'] = {
     dark: `blur(${popoverBlur}) saturate(165%)`,
@@ -632,6 +654,29 @@ ${ornamentRule}
   cursor: pointer;
 }
 .lx-lg-btn:hover { background: var(--lx-surface-hover); }
+.lx-lg-tint-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  font-size: 12px;
+  color: var(--lx-text-secondary);
+}
+.lx-lg-tint-field { display: inline-flex; align-items: center; gap: 8px; }
+.lx-lg-tint-value { font-family: monospace; font-size: 11px; color: var(--lx-text-tertiary); }
+.lx-lg-popover-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--lx-border-subtle);
+  background: var(--lx-popover-surface);
+  backdrop-filter: var(--lx-material-popover-backdrop);
+  -webkit-backdrop-filter: var(--lx-material-popover-backdrop);
+}
+.lx-lg-popover-preview-title { font-size: 12px; font-weight: 600; color: var(--lx-text-primary); }
+.lx-lg-popover-preview-meta { font-size: 11px; color: var(--lx-text-tertiary); }
 `;
 }
 
@@ -782,7 +827,7 @@ function buildSettingsPanel(configRef, updateConfig, resetConfig) {
         h('div', { class: 'lx-lg-card' }, [
           h('div', null, [
             h('div', { style: 'font-size:12px;font-weight:600;color:var(--lx-text-primary);' }, '浮层与弹出菜单独立材质'),
-            h('div', { style: 'font-size:11px;color:var(--lx-text-tertiary);margin-top:2px;' }, '单独控制快捷指令、权限档位、加号菜单与用量提示（不随全局表面全透明，防止与下层文字混叠）'),
+            h('div', { style: 'font-size:11px;color:var(--lx-text-tertiary);margin-top:2px;' }, '单独控制快捷指令、权限档位、加号菜单与用量提示（不随全局表面全透明，防止与下层文字混叠）；底色可按明暗主题分别指定'),
           ]),
           h('div', { class: 'lx-lg-slider-row' }, [
             h('div', { class: 'lx-lg-slider-head' }, [
@@ -811,6 +856,42 @@ function buildSettingsPanel(configRef, updateConfig, resetConfig) {
               value: cfg.popoverBlurPx,
               onInput: (e) => updateConfig({ popoverBlurPx: Number(e.target.value) }),
             }),
+          ]),
+          h('div', { class: 'lx-lg-tint-row' }, [
+            h('label', { class: 'lx-lg-tint-field' }, [
+              h('span', null, '深色主题浮层底色'),
+              h('input', {
+                type: 'color',
+                'data-lg-popover-tint': 'dark',
+                value: cfg.popoverTintDark,
+                onInput: (e) => updateConfig({ popoverTintDark: e.target.value }),
+              }),
+              h('span', { class: 'lx-lg-tint-value' }, cfg.popoverTintDark),
+            ]),
+            h('label', { class: 'lx-lg-tint-field' }, [
+              h('span', null, '浅色主题浮层底色'),
+              h('input', {
+                type: 'color',
+                'data-lg-popover-tint': 'light',
+                value: cfg.popoverTintLight,
+                onInput: (e) => updateConfig({ popoverTintLight: e.target.value }),
+              }),
+              h('span', { class: 'lx-lg-tint-value' }, cfg.popoverTintLight),
+            ]),
+            h('button', {
+              type: 'button',
+              class: 'lx-lg-btn',
+              'data-lg-popover-tint': 'reset',
+              onClick: () => updateConfig({
+                popoverTintDark: DEFAULT_CONFIG.popoverTintDark,
+                popoverTintLight: DEFAULT_CONFIG.popoverTintLight,
+              }),
+            }, '恢复默认底色'),
+          ]),
+          h('div', { class: 'lx-lg-popover-preview' }, [
+            h('span', { class: 'lx-lg-popover-preview-title' }, '浮层预览'),
+            h('span', { class: 'lx-lg-popover-preview-meta' },
+              `底色随主题 · 不透明度 ${cfg.popoverOpacity}% · 模糊 ${cfg.popoverBlurPx}px`),
           ]),
         ]),
 
