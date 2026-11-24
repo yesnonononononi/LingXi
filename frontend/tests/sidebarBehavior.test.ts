@@ -378,18 +378,19 @@ const makeActions = (overrides: Record<string, unknown> = {}) => {
   const expandedWorkspaces = ref<Record<string, boolean>>({});
   const fullyExpandedKeys: string[] = [];
   const toggledWorkspaceIds: Array<string | number> = [];
+  const openedSections: Array<{key: string; open: boolean}> = [];
   const branchedMenuItems = computed(() => [
     { label: '项目', value: 'ws-1', raw: { id: '1', name: '项目', workDir: '/w' }, children: [] }
   ]);
   const actions = useSidebarActions({
     emit: emit as any,
-    expandedWorkspaces,
     branchedMenuItems: branchedMenuItems as any,
     toggleWorkspaceExpand: (id: string | number) => { toggledWorkspaceIds.push(id); },
+    setSectionOpen: (key: string, open: boolean) => { openedSections.push({key, open}); },
     toggleFullyExpanded: (key: string) => { fullyExpandedKeys.push(key); },
     ...overrides
   });
-  return { actions, emitted, expandedWorkspaces, fullyExpandedKeys, toggledWorkspaceIds };
+  return { actions, emitted, expandedWorkspaces, fullyExpandedKeys, toggledWorkspaceIds, openedSections };
 };
 
 const fakeEvent = () => ({ stopPropagation: () => undefined } as unknown as Event);

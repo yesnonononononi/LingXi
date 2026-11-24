@@ -70,9 +70,9 @@ const buildActions = () => {
     emitted,
     actions: factory({
       emit,
-      expandedWorkspaces: ref<Record<string, boolean>>({}),
       branchedMenuItems: computed<BranchedMenuItem[]>(() => []),
       toggleWorkspaceExpand: () => {},
+      setSectionOpen: () => {},
       toggleFullyExpanded: () => {},
     }),
   };

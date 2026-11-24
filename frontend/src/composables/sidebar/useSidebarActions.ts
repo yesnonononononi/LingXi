@@ -23,9 +23,10 @@ export interface SidebarActionEmit {
 
 export interface SidebarActionsOptions {
   emit: SidebarActionEmit;
-  expandedWorkspaces: Ref<Record<string, boolean>>;
   branchedMenuItems: ComputedRef<BranchedMenuItem[]>;
   toggleWorkspaceExpand: (wsId: string | number) => void;
+  /** 分区展开态的唯一写入口（按语义键 `ws-<id>` / `ws-pinned` / `ws-unassigned`）。 */
+  setSectionOpen: (key: string, open: boolean) => void;
   toggleFullyExpanded: (key: string) => void;
 }
 
@@ -47,7 +48,7 @@ export interface SidebarActions {
 }
 
 export function useSidebarActions(options: SidebarActionsOptions): SidebarActions {
-  const { emit, expandedWorkspaces, branchedMenuItems, toggleWorkspaceExpand, toggleFullyExpanded } = options;
+  const { emit, branchedMenuItems, toggleWorkspaceExpand, setSectionOpen, toggleFullyExpanded } = options;
 
   const editingSessionId = ref<string | null>(null);
   const editingTitle = ref('');
@@ -128,11 +129,15 @@ export function useSidebarActions(options: SidebarActionsOptions): SidebarAction
     }
   };
 
+  /**
+   * 折叠/展开一个分区。
+   *
+   * <p>按**语义键**写回，不能只认工作区：置顶与历史对话同样有折叠开关，早前这条分支
+   * 对它们什么都不做，于是折叠状态只存在于 BranchedMenu 内部，父层一重算就丢。</p>
+   */
   const handleBranchedToggle = (index: number, isOpen: boolean) => {
     const item = branchedMenuItems.value[index];
-    if (item && item.raw && item.raw.id) {
-      expandedWorkspaces.value[String(item.raw.id)] = isOpen;
-    }
+    if (item?.value) setSectionOpen(item.value, isOpen);
   };
 
   const handleClickOutside = () => {

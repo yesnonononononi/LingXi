@@ -1,4 +1,4 @@
-import {computed, type ComputedRef, type Ref} from 'vue';
+import {computed, type ComputedRef, ref, type Ref} from 'vue';
 import {Comment01Icon} from '@hugeicons/core-free-icons';
 import type {BranchedMenuChild, BranchedMenuItem} from '../../components/common/BranchedMenu.vue';
 import type {ChatSession} from '../../types/chat';
@@ -28,11 +28,17 @@ export interface SessionVisibilitySources {
 /** 置顶分区的分组键：不参与截断，也不需要「展开显示」。 */
 export const PINNED_GROUP_KEY = 'ws-pinned';
 
+/** 历史对话分区的分组键：没有 workspace.id 可键控展开态。 */
+export const UNASSIGNED_GROUP_KEY = 'ws-unassigned';
+
 export function useSessionVisibility(sources: SessionVisibilitySources): {
   isFullyExpanded: (key: string) => boolean;
   toggleFullyExpanded: (key: string) => void;
   limitSessions: (key: string, sessions: ChatSession[]) => ChatSession[];
   buildBranchedChildren: (key: string, sessions: ChatSession[]) => BranchedMenuChild[];
+  isSectionOpen: (key: string) => boolean;
+  setSectionOpen: (key: string, open: boolean) => void;
+  toggleSection: (key: string) => void;
   branchedMenuItems: ComputedRef<BranchedMenuItem[]>;
   branchedOpenIndices: ComputedRef<number[]>;
 } {
@@ -51,6 +57,38 @@ export function useSessionVisibility(sources: SessionVisibilitySources): {
     if (sessions.length <= SESSION_VISIBLE_LIMIT || isFullyExpanded(key)) return sessions;
     return sessions.slice(0, SESSION_VISIBLE_LIMIT);
   };
+
+  /**
+   * 置顶 / 历史对话分区（没有 workspace.id 的两块）的展开态。
+   *
+   * <p>工作区的展开态另有一处真源 `expandedWorkspaces`：激活会话时它会被自动展开逻辑写入，
+   * 所以不能在这里再存一份。而置顶与历史没有 id，早前**干脆没有状态**，派生索引就把它们
+   * 恒报为展开 —— 用户折叠后只要点到任意 folder，索引数组重算并回灌 BranchedMenu 的内部集合，
+   * 这两块就自己弹开（报障的「点 folder，另外两个分区同步展开」）。</p>
+   */
+  const sectionOpen = ref<Record<string, boolean>>({});
+
+  /** 置顶与历史不按工作区 id 键控，展开态只认本文件的 `sectionOpen`。 */
+  const isIdlessSection = (key: string): boolean => key === PINNED_GROUP_KEY || key === UNASSIGNED_GROUP_KEY;
+
+  /** 语义键 `ws-<id>` → `expandedWorkspaces` 的键（工作区 id）。 */
+  const toWorkspaceKey = (key: string): string => key.replace(/^ws-/, '');
+
+  // 展开态只有一个真源，对外一律按键读写，调用方不要自己拼索引。
+  const isSectionOpen = (key: string): boolean => {
+    if (isIdlessSection(key)) return sectionOpen.value[key] !== false;
+    return expandedWorkspaces.value[toWorkspaceKey(key)] === true;
+  };
+
+  const setSectionOpen = (key: string, open: boolean): void => {
+    if (isIdlessSection(key)) {
+      sectionOpen.value[key] = open;
+      return;
+    }
+    expandedWorkspaces.value[toWorkspaceKey(key)] = open;
+  };
+
+  const toggleSection = (key: string): void => setSectionOpen(key, !isSectionOpen(key));
 
   // 计算供 BranchedMenu 消费的孩子列表：截断 + 「展开显示」伪条目
   const buildBranchedChildren = (key: string, sessions: ChatSession[]): BranchedMenuChild[] => {
@@ -84,7 +122,7 @@ export function useSessionVisibility(sources: SessionVisibilitySources): {
   const branchedMenuItems = computed<BranchedMenuItem[]>(() => {
     const items: BranchedMenuItem[] = [];
 
-    // 置顶分区恒在最顶，raw 为 null ⇒ branchedOpenIndices 里恒展开（见下）。
+    // 置顶分区恒在最顶；raw 为 null ⇒ 展开态走 sectionOpen（默认展开）。
     if (pinnedSessions.value.length > 0) {
       items.push({
         label: t('chat.sidebar.pinned'),
@@ -106,27 +144,26 @@ export function useSessionVisibility(sources: SessionVisibilitySources): {
     if (unassignedSessions.value.length > 0) {
       items.push({
         label: t('chat.sidebar.history'),
-        value: 'ws-unassigned',
+        value: UNASSIGNED_GROUP_KEY,
         raw: null,
-        children: buildBranchedChildren('ws-unassigned', unassignedSessions.value)
+        children: buildBranchedChildren(UNASSIGNED_GROUP_KEY, unassignedSessions.value)
       });
     }
 
     return items;
   });
 
-  // 计算当前展开的区段索引：workspace 组看 expandedWorkspaces[`${id}`] 是否为 false，
-  // 未分组组（无 raw.id）恒展开。
+  // 展开态的唯一真源是语义键（ws-pinned / ws-<id> / ws-unassigned），索引只是一层投影：
+  // 任何一个分区变化只影响它自己那一项，不会波及其它分区。
   const branchedOpenIndices = computed<number[]>(() => {
     const indices: number[] = [];
     branchedMenuItems.value.forEach((item, idx) => {
-      if (item.raw && item.raw.id) {
-        if (expandedWorkspaces.value[String(item.raw.id)] !== false) {
-          indices.push(idx);
-        }
-      } else {
+      // 没有 id 的工作区分组无法键控展开态（也没有对应的展开态条目），保持恒展开。
+      if (item.raw && !item.raw.id) {
         indices.push(idx);
+        return;
       }
+      if (isSectionOpen(item.value ?? '')) indices.push(idx);
     });
     return indices;
   });
@@ -136,6 +173,9 @@ export function useSessionVisibility(sources: SessionVisibilitySources): {
     toggleFullyExpanded,
     limitSessions,
     buildBranchedChildren,
+    isSectionOpen,
+    setSectionOpen,
+    toggleSection,
     branchedMenuItems,
     branchedOpenIndices
   };

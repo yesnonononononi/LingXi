@@ -90,6 +90,8 @@ const {
   isFullyExpanded,
   toggleFullyExpanded,
   limitSessions,
+  setSectionOpen,
+  toggleSection,
   branchedMenuItems,
   branchedOpenIndices
 } = useSessionVisibility({ pinnedSessions, projectGroups, unassignedSessions, expandedWorkspaces, fullyExpandedWorkspaces });
@@ -118,9 +120,9 @@ const {
   disposeClickOutside
 } = useSidebarActions({
   emit,
-  expandedWorkspaces,
   branchedMenuItems,
   toggleWorkspaceExpand,
+  setSectionOpen,
   toggleFullyExpanded
 });
 
@@ -166,9 +168,9 @@ const treeActions: SidebarTreeActions = {
     handleSelectWorkspace(workspace);
   },
   onToggleGroup: (groupKey: string) => {
-    // 历史分组没有「展开/折叠」状态（它的可见性由 onToggleMore 控制），因此是显式 no-op。
-    if (groupKey === 'ws-unassigned') return;
-    toggleWorkspaceExpand(internalKeyOf(groupKey));
+    // 三分区（置顶 / 各 folder / 历史对话）都有独立折叠态，按语义键写，
+    // 点一个分区不会波及其它分区（索引只是投影，见 useSessionVisibility）。
+    toggleSection(groupKey);
   },
   onToggleMore: (groupKey: string) => toggleFullyExpanded(internalKeyOf(groupKey)),
   onStartEdit: (id: string) => {
