@@ -376,7 +376,7 @@ deps/
    「用户敲 exit」都漏一对 socket。kill 会 fork `conpty_console_list_agent`，pid 已消失时上游会在 stderr
    打 `AttachConsole failed` 的栈，无害。
 3. **shell 只用绝对路径**（`ProgramFiles\PowerShell\7\pwsh.exe` 等），不做 PATH 查找 —— PATH 里同名程序
-   等于给终端换了个假入口。找不到就报「未安装」，由用户在设置页选别的。
+   等于给终端换了个假入口。找不到就报「未安装」，由用户在终端面板头部的下拉里选别的。
 
 ---
 
