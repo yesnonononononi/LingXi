@@ -228,30 +228,38 @@ window.__demo = {page, activeTabKey, visible, modal, bk};
   await run('window.__demo.modal.value=false');
   await waitFor(() => getView().getVisible(), '弹窗关闭后恢复');
   assert.equal(getView(), initialView);
-  // 收藏菜单与「点当前页书签」都不许碰页面本身：展开菜单会把原生视图临时隐藏，
-  // 点当前页那条书签是「回到这一页」而不是「刷新掉现场」。
+  // 收藏列表与「点当前页书签」都不许碰页面本身：列表占真实版面（不能隐藏原生视图，
+  // 隐藏后 .frame-area 只剩纯色底板＝用户看到的白屏），点当前页那条书签是「回到这一页」而不是「刷新掉现场」。
   const navCount = () => nativeEvents.filter(event => event.id === initialView.webContents.id && event.name === 'did-start-navigation').length;
   const navBefore = navCount();
+  const frameTop = () => run("document.querySelector('.frame-area').getBoundingClientRect().top");
+  const frameTopBefore = await frameTop();
   await run("document.querySelector('[data-testid=page-bookmarks-menu-btn]').click()");
   await waitFor(() => run("!!document.querySelector('[data-testid=page-bookmarks-popover]')"), '收藏菜单展开');
-  // 菜单是 DOM 浮层，原生视图必须让位（否则盖住菜单）；关掉菜单后必须原样回来，否则用户看到的是白屏。
-  await waitFor(() => !getView().getVisible(), '展开收藏菜单时原生视图让位');
-  assert.equal(navCount(), navBefore, '展开收藏菜单不得触发导航/重载');
+  await waitFor(async () => (await frameTop()) > frameTopBefore + 20, '收藏列表占版面把网页区域挤下去');
+  // 关键：展开列表期间原生视图必须一直可见 —— 它一隐藏，页面位置就只剩面板底板色，看起来就是白屏/黑屏。
+  assert.equal(getView().getVisible(), true, '展开收藏列表不得隐藏原生视图');
+  await assertBounds();
+  assert.equal(navCount(), navBefore, '展开收藏列表不得触发导航/重载');
   await run("document.querySelector('[data-testid=page-bookmark-toggle]').click()");
   await delay(200);
   assert.equal(navCount(), navBefore, '收藏当前页不得触发导航/重载');
   await run("document.querySelector('.bookmark-row-open').click()");
-  await waitFor(() => getView().getVisible(), '点书签后原生视图必须恢复可见');
+  await waitFor(() => run("!document.querySelector('[data-testid=page-bookmarks-popover]')"), '点书签后列表收起');
+  // 收起后回到原位（留几像素容差：标签栏滚动条这类次像素差异不是列表残留）。
+  await waitFor(async () => Math.abs((await frameTop()) - frameTopBefore) < 8, '列表收起后网页区域回到原位');
   await delay(500);
+  assert.equal(getView().getVisible(), true, '点书签后原生视图必须一直可见');
+  await assertBounds();
   assert.equal(navCount(), navBefore, '点当前页那条书签不得把页面重载');
   assert.equal(getView(), initialView, '点当前页书签不得换视图');
   assert.equal(await runPage("document.getElementById('name').value"), 'kept', '页面现场必须保留');
   assert.equal(await runPage("document.getElementById('count').textContent"), '2');
-  // 点「另一页」的书签＝打开一个网页：新标签要落在前台并真的把页面画出来，不能停在菜单让位的隐藏态。
+  // 点「另一页」的书签＝打开一个网页：新标签要落在前台并真的把页面画出来。
   await run(`window.__demo.bk.toggleBookmark({url: ${JSON.stringify(origin + '/bookmarked')}, title: 'bookmarked'})`);
   await run("document.querySelector('[data-testid=page-bookmarks-menu-btn]').click()");
-  await waitFor(() => !getView().getVisible(), '收藏菜单再次让位');
-  await waitFor(() => run("(() => { const img = document.querySelector('.frame-snapshot'); return Boolean(img && img.getAttribute('src')?.startsWith('data:image/png;base64,') && img.complete && img.naturalWidth > 0); })()"), '收藏菜单打开期间必须保留页面截图占位（避免白屏）');
+  await waitFor(() => run("!!document.querySelector('[data-testid=page-bookmarks-popover]')"), '收藏列表再次展开');
+  assert.equal(getView().getVisible(), true, '再次展开收藏列表同样不得隐藏原生视图');
   await run("document.querySelector('.bookmark-row-open').click()");
   await waitFor(() => run('window.__demo.page.tabs.value.length === 2'), '书签打开新标签');
   await waitFor(() => getViews().some(view => view.webContents.getURL() === origin + '/bookmarked'), '书签页面已加载');

@@ -28,9 +28,7 @@ const preview = inject(PROJECT_PAGE_PREVIEW_KEY, null) ?? useProjectPagePreview(
 const { bookmarks, isBookmarked, toggleBookmark, removeBookmark } = useBrowserBookmarks();
 const bookmarksOpen = ref(false);
 const bookmarkControlRef = ref<HTMLElement | null>(null);
-const snapshotUrl = ref('');
-let snapshotRequestId = 0;
-let snapshotClearTimer: ReturnType<typeof setTimeout> | undefined;
+const bookmarksPanelRef = ref<HTMLElement | null>(null);
 const nativeAvailable = typeof window.electronAPI?.projectPage?.command === 'function';
 const frameArea = ref<HTMLElement | null>(null);
 const tabsBar = ref<HTMLElement | null>(null);
@@ -45,11 +43,13 @@ const syncViewport = (): void => {
   const element = frameArea.value;
   if (!element) return;
   const rect = element.getBoundingClientRect();
-  // 原生视图位于 DOM 上方；弹窗或收藏列表显示期间隐藏，避免遮挡交互元素。
+  // 原生视图位于 DOM 上方：整块盖住页面的模态弹窗期间必须隐藏，否则弹窗被网页压住。
+  // 收藏列表不在此列 —— 它占真实版面（在网页上方挤出自己的高度），隐藏视图只会露出空底板，
+  // 用户看到的是「点一下书签页面变白/变黑」。
   const modalOpen = Array.from(document.querySelectorAll<HTMLElement>('[aria-modal="true"], dialog[open]'))
     .some(modal => modal.getClientRects().length > 0 && getComputedStyle(modal).visibility !== 'hidden');
   const layout = {
-    visible: preview.open.value && props.active && !bookmarksOpen.value && rect.width > 2 && rect.height > 2 && !modalOpen && getComputedStyle(element).visibility !== 'hidden',
+    visible: preview.open.value && props.active && rect.width > 2 && rect.height > 2 && !modalOpen && getComputedStyle(element).visibility !== 'hidden',
     bounds: {x: rect.x + 1, y: rect.y + 1, width: Math.max(0, rect.width - 2), height: Math.max(0, rect.height - 2)},
   };
   const signature = JSON.stringify([preview.generation.value, layout]);
@@ -209,78 +209,24 @@ const openBookmarkedUrl = (url: string): void => {
   openAddress(url, {reuseTab: false});
 };
 
-const clearSnapshotTimer = (): void => {
-  if (snapshotClearTimer !== undefined) {
-    clearTimeout(snapshotClearTimer);
-    snapshotClearTimer = undefined;
-  }
-};
-
-const clearSnapshot = (): void => {
-  clearSnapshotTimer();
-  snapshotRequestId += 1;
-  snapshotUrl.value = '';
-};
-
-const toggleBookmarks = async (): Promise<void> => {
-  if (bookmarksOpen.value) {
-    bookmarksOpen.value = false;
-    return;
-  }
-  clearSnapshotTimer();
-  const requestId = ++snapshotRequestId;
-  const shouldCapture = nativeAvailable
-    && preview.open.value
-    && props.active
-    && Boolean(committedUrl.value)
-    && typeof preview.captureSnapshot === 'function';
-  if (shouldCapture) {
-    const captured = await preview.captureSnapshot!(activeTabId.value);
-    if (requestId !== snapshotRequestId || bookmarksOpen.value || !preview.open.value || !props.active) return;
-    if (captured) {
-      snapshotUrl.value = captured;
-      await nextTick();
-      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-      if (requestId !== snapshotRequestId || bookmarksOpen.value || !preview.open.value || !props.active) return;
-    }
-  }
-  bookmarksOpen.value = true;
-};
-
 const handleOutsidePointerDown = (event: PointerEvent): void => {
   if (!bookmarksOpen.value) return;
   const target = event.target as Node | null;
-  if (target && bookmarkControlRef.value?.contains(target)) return;
+  if (target && (bookmarkControlRef.value?.contains(target) || bookmarksPanelRef.value?.contains(target))) return;
   bookmarksOpen.value = false;
 };
 
 watch(bookmarksOpen, (isOpen) => {
+  // 列表占版面，开合会改变网页视口高度，必须重新同步原生视图边界。
   scheduleViewport();
   if (isOpen) {
-    clearSnapshotTimer();
     window.addEventListener('pointerdown', handleOutsidePointerDown);
   } else {
     window.removeEventListener('pointerdown', handleOutsidePointerDown);
-    // 等主进程把原生视图恢复可见盖回上层后再卸掉占位图，避免恢复瞬间闪白。
-    clearSnapshotTimer();
-    snapshotClearTimer = setTimeout(() => {
-      snapshotClearTimer = undefined;
-      if (!bookmarksOpen.value) snapshotUrl.value = '';
-    }, 120);
   }
-});
-
-watch(() => [props.active, preview.open.value, props.sliding, preview.activeTabId.value, preview.committedUrl.value], ([active, isOpen, sliding]) => {
-  if (!active || !isOpen || sliding) {
-    bookmarksOpen.value = false;
-    clearSnapshot();
-    return;
-  }
-  clearSnapshot();
 });
 
 onBeforeUnmount(() => {
-  clearSnapshot();
   window.removeEventListener('pointerdown', handleOutsidePointerDown);
 });
 </script>
@@ -363,59 +309,12 @@ onBeforeUnmount(() => {
           :aria-expanded="bookmarksOpen"
           :aria-label="t('projectPagePreview.bookmarksLabel')"
           :title="t('projectPagePreview.bookmarksLabel')"
-          @click="toggleBookmarks"
+          @click="bookmarksOpen = !bookmarksOpen"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M17.593 3.322c1.1.128 1.907 1.077 1.907 2.185V21L12 17.25 4.5 21V5.507c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0 1 11.186 0Z" />
           </svg>
         </button>
-        <div
-          v-if="bookmarksOpen"
-          class="bookmarks-popover"
-          data-testid="page-bookmarks-popover"
-          role="region"
-          :aria-label="t('projectPagePreview.bookmarksLabel')"
-          @keydown.esc.stop="bookmarksOpen = false"
-        >
-          <div class="bookmarks-popover-header">
-            <span>{{ t('projectPagePreview.bookmarksLabel') }}</span>
-            <span class="bookmarks-count">{{ bookmarks.length }}</span>
-          </div>
-          <div v-if="bookmarks.length" class="bookmarks-scroll-list">
-            <div v-for="item in bookmarks" :key="item.url" class="bookmark-row">
-              <button
-                type="button"
-                class="bookmark-row-open"
-                :title="item.url"
-                @click="openBookmarkedUrl(item.url)"
-              >
-                <img
-                  v-if="item.favicon"
-                  :src="item.favicon"
-                  alt=""
-                  class="bookmark-row-favicon"
-                  referrerpolicy="no-referrer"
-                  @error="($event.target as HTMLImageElement).hidden = true"
-                />
-                <svg v-else class="bookmark-row-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-                  <circle cx="12" cy="12" r="9" />
-                  <path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18" />
-                </svg>
-                <span class="bookmark-row-meta">
-                  <span class="bookmark-row-title">{{ item.title }}</span>
-                  <span class="bookmark-row-url">{{ item.url }}</span>
-                </span>
-              </button>
-              <button
-                type="button"
-                class="bookmark-row-remove"
-                :aria-label="t('projectPagePreview.removeNamedBookmark', { name: item.title })"
-                @click.stop="removeBookmark(item.url)"
-              >×</button>
-            </div>
-          </div>
-          <div v-else class="bookmarks-empty">{{ t('projectPagePreview.bookmarksEmpty') }}</div>
-        </div>
       </div>
     </form>
 
@@ -446,6 +345,55 @@ onBeforeUnmount(() => {
 
     <p v-if="diagnoseText" class="diagnose-text" role="note">{{ diagnoseText }}</p>
 
+    <div
+      v-if="bookmarksOpen"
+      ref="bookmarksPanelRef"
+      class="bookmarks-popover"
+      data-testid="page-bookmarks-popover"
+      role="region"
+      :aria-label="t('projectPagePreview.bookmarksLabel')"
+      @keydown.esc.stop="bookmarksOpen = false"
+    >
+      <div class="bookmarks-popover-header">
+        <span>{{ t('projectPagePreview.bookmarksLabel') }}</span>
+        <span class="bookmarks-count">{{ bookmarks.length }}</span>
+      </div>
+      <div v-if="bookmarks.length" class="bookmarks-scroll-list">
+        <div v-for="item in bookmarks" :key="item.url" class="bookmark-row">
+          <button
+            type="button"
+            class="bookmark-row-open"
+            :title="item.url"
+            @click="openBookmarkedUrl(item.url)"
+          >
+            <img
+              v-if="item.favicon"
+              :src="item.favicon"
+              alt=""
+              class="bookmark-row-favicon"
+              referrerpolicy="no-referrer"
+              @error="($event.target as HTMLImageElement).hidden = true"
+            />
+            <svg v-else class="bookmark-row-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18" />
+            </svg>
+            <span class="bookmark-row-meta">
+              <span class="bookmark-row-title">{{ item.title }}</span>
+              <span class="bookmark-row-url">{{ item.url }}</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            class="bookmark-row-remove"
+            :aria-label="t('projectPagePreview.removeNamedBookmark', { name: item.title })"
+            @click.stop="removeBookmark(item.url)"
+          >×</button>
+        </div>
+      </div>
+      <div v-else class="bookmarks-empty">{{ t('projectPagePreview.bookmarksEmpty') }}</div>
+    </div>
+
     <div id="project-page-viewport" ref="frameArea" class="frame-area" role="tabpanel" :aria-labelledby="activeTabId ? `page-tab-${activeTabId}` : undefined" :aria-label="t('projectPagePreview.frameTitle')">
       <div v-if="!nativeAvailable" class="frame-placeholder">{{ t('projectPagePreview.desktopRequired') }}</div>
       <div v-else-if="!committedUrl" class="frame-launcher">
@@ -459,7 +407,6 @@ onBeforeUnmount(() => {
           @activatePlan="emit('activatePlan', $event)"
         />
       </div>
-      <img v-else-if="snapshotUrl" :src="snapshotUrl" alt="" class="frame-snapshot" draggable="false" />
     </div>
   </div>
 </template>
@@ -500,14 +447,16 @@ onBeforeUnmount(() => {
 .address-bar > button:hover:not(:disabled) { background: var(--file-tab, #f4f4f5); }
 .address-bar > button:disabled { opacity: .45; cursor: default; }
 .address-bar > button:focus-visible { outline: 2px solid var(--file-focus, #a1a1aa); outline-offset: 1px; }
-.bookmark-controls { position: relative; display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.bookmark-controls { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
 .bookmark-icon-btn { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--file-line, #e4e4e7); border-radius: 8px; background: transparent; color: var(--file-muted, #71717a); cursor: pointer; transition: background-color .12s, color .12s; }
 .bookmark-icon-btn svg { width: 15px; height: 15px; }
 .bookmark-icon-btn:hover:not(:disabled) { background: var(--file-tab, #f4f4f5); color: var(--file-ink, #18181b); }
 .bookmark-icon-btn.is-bookmarked, .bookmark-icon-btn.is-open { color: var(--file-ink, #18181b); background: var(--file-tab, #f4f4f5); }
 .bookmark-icon-btn:disabled { opacity: .4; cursor: default; }
 .bookmark-icon-btn:focus-visible { outline: 2px solid var(--file-focus, #a1a1aa); outline-offset: 1px; }
-.bookmarks-popover { position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; width: 268px; max-width: calc(100vw - 32px); border: 1px solid var(--file-line, #e4e4e7); border-radius: 10px; background: var(--file-bg, #fff); box-shadow: 0 10px 26px rgba(0, 0, 0, .14); overflow: hidden; }
+/* 收藏列表是「占版面的抽屉」而不是浮层：原生网页浮在 DOM 之上，浮层要盖住网页就必须整块隐藏视图，
+   隐藏后 .frame-area 只剩纯色底板 —— 用户看到的就是白屏/黑屏。改成排进文档流，网页随之下移。 */
+.bookmarks-popover { align-self: flex-end; width: 100%; max-width: 340px; flex-shrink: 0; border: 1px solid var(--file-line, #e4e4e7); border-radius: 10px; background: var(--file-bg, #fff); overflow: hidden; }
 .bookmarks-popover-header { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; font-size: var(--lx-font-size-sm); font-weight: 600; color: var(--file-muted, #71717a); border-bottom: 1px solid var(--file-line, #e4e4e7); }
 .bookmarks-count { font-weight: 500; }
 .bookmarks-scroll-list { max-height: 220px; overflow-y: auto; padding: 4px; display: flex; flex-direction: column; gap: 2px; }
@@ -534,8 +483,7 @@ onBeforeUnmount(() => {
 .status-text.state-timeout { color: #b45309; }
 .status-text.state-failed { color: #dc2626; }
 .diagnose-text { margin: 0; font-size: var(--lx-font-size-sm); color: #b45309; }
-.frame-area { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; border: 1px solid var(--file-line, #e4e4e7); border-radius: 10px; background: var(--file-bg, #fff); }
-.frame-snapshot { display: block; width: 100%; height: 100%; object-fit: fill; pointer-events: none; user-select: none; }
+.frame-area { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; border: 1px solid var(--file-line, #e4e4e7); border-radius: 10px; background: var(--file-bg, #fff); }
 .frame-launcher { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .frame-placeholder { height: 100%; display: grid; place-items: center; padding: 0 20px; font-size: var(--lx-font-size-md); color: var(--file-muted, #71717a); text-align: center; }
 </style>
