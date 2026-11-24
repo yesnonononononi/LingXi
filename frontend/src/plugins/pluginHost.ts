@@ -19,6 +19,7 @@ import {
 import {addPluginStyle, clearPluginStyles, countPluginStyles, resetPluginStyles} from './pluginStyles';
 import {buildPluginPreviewTabsApi, closePluginTabs, resetPluginTabs} from './pluginPreviewTabs';
 import {buildPluginWorkspaceApi} from './pluginWorkspace';
+import {buildPluginRuntimeApi} from './pluginRuntime';
 import {buildPluginDesignCanvasContext} from './pluginDesignCanvas';
 import type {
   BeforeSendContext,
@@ -323,9 +324,14 @@ function buildContext(entry: PluginEntry): PluginContext {
     return dispose;
   };
 
+  const runtimeApi = buildPluginRuntimeApi(entry.plugin.id);
+  track(() => runtimeApi.dispose());
+
   return {
     pluginId: entry.plugin.id,
     storage: buildPluginStorage(entry.plugin.id),
+    // 停用即停进程：插件漏了 dispose 也不能把用户级子进程留在后台（进程数还有上限）
+    runtime: runtimeApi,
     previewTabs: buildPluginPreviewTabsApi(entry.plugin.id),
     workspace: entry.trusted ? buildPluginWorkspaceApi() : undefined,
     designCanvas: entry.trusted ? buildPluginDesignCanvasContext(track) : undefined,

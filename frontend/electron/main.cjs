@@ -1,4 +1,4 @@
-const { app, BrowserWindow, WebContentsView, session, ipcMain, dialog, shell, Tray, Menu, Notification, nativeTheme, nativeImage, clipboard, systemPreferences, protocol } = require('electron');
+const { app, BrowserWindow, WebContentsView, session, ipcMain, dialog, shell, Tray, Menu, Notification, nativeTheme, nativeImage, clipboard, systemPreferences, protocol, utilityProcess } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const backend = require('./backend.cjs');
@@ -9,6 +9,7 @@ const { createBrowserMcpServer } = require('./browser-mcp-server.cjs');
 const { registerBackgroundImages } = require('./background-images.cjs');
 const { registerPluginsManager, resolveBuiltinPluginsRoot, prepareBuiltinPlugins } = require('./plugins-manager.cjs');
 const pluginProtocol = require('./plugin-protocol.cjs');
+const { registerPluginRuntime } = require('./plugin-runtime.cjs');
 const { registerPluginHostFs } = require('./plugin-host-fs.cjs');
 const { registerImageActions } = require('./image-actions.cjs');
 const { registerNotificationWindow, normalizePayload } = require('./notification-window.cjs');
@@ -430,6 +431,21 @@ const builtinPluginsRoot = prepareBuiltinPlugins({
   targetRoot: path.join(userDataDir, 'plugins-builtin'),
 });
 
+/**
+ * 插件 node 运行时宿主：声明 `runtime.node` 的插件在 utilityProcess 里跑（终端靠它拿 node-pty）。
+ *
+ * <p>必须比插件管理器先建：覆盖安装、刷新快照、卸载都要先停掉旧进程，否则 Windows 上
+ * 被占用的 `.node` 换不动，而旧进程还会继续跑旧代码。</p>
+ */
+const pluginRuntime = registerPluginRuntime({
+  ipcMain,
+  utilityProcess,
+  userDataDir,
+  builtinPluginsRoot,
+  getWindow: () => mainWindow,
+  assertTrustedSender,
+});
+
 const pluginsManager = registerPluginsManager({
   ipcMain,
   dialog,
@@ -438,6 +454,7 @@ const pluginsManager = registerPluginsManager({
   userDataDir,
   builtinPluginsRoot,
   assertTrustedSender,
+  stopPluginRuntime: pluginId => pluginRuntime.stop(pluginId),
 });
 
 const pluginHostFs = registerPluginHostFs({
@@ -550,6 +567,9 @@ function createWindow() {
       relaunchDisplayName: app.isPackaged ? 'LX' : 'LX 开发版',
     });
   }
+
+  // 窗口销毁后插件进程就没人管了：不带走它们，用户重启/重载几次就会撞上进程数上限
+  mainWindow.webContents.on('destroyed', () => pluginRuntime.host.stopAll());
 
   // 窗口准备好后再显示，消除白屏/黑屏闪烁；同时撤掉启动遮罩
   mainWindow.once('ready-to-show', () => {
@@ -945,6 +965,8 @@ app.on('before-quit', () => {
   // 背景 IPC 只是注销通道，不删用户图片（图片要跨重启保留）
   backgroundImages.close();
   pluginsManager.close();
+  // 插件 node 运行时：进程是用户级权限的子进程，必须显式 kill（窗口关了它也不会自己退）
+  pluginRuntime.close();
   pluginHostFs.close();
   // 图片动作只是注销两条通道，没有需要落盘的状态
   imageActions.close();

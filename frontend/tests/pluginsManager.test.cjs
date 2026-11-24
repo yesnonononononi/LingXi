@@ -86,6 +86,12 @@ test('normalizeManifest：默认仅接受 v3（默认拒绝 v2 与 v1），显�
     hostApiVersion: SUPPORTED_HOST_API_VERSION,
     description: '',
     author: '',
+    // v2 协议没有依赖/运行时/能力声明，一律归一化成空值，消费方不必判 undefined
+    module: 'single',
+    dependencies: {},
+    runtime: null,
+    engine: {electron: ''},
+    permissions: [],
   });
   assert.equal(normalizeManifest({ id: 'neon.ui', name: 'Neon', version: '1.0.0', hostApiVersion: '1' }, { allowV2: true }), null);
   assert.equal(normalizeManifest({ schemaVersion: 3, id: 'neon.ui', name: '', version: '1.0.0' }), null);
@@ -251,9 +257,12 @@ test('IPC 注册、未授权来源全拒与 close 注销', async (t) => {
 
   const expectedChannels = [
     'plugins:list',
+    'plugins:inspect',
     'plugins:read-entry',
     'plugins:read-asset',
     'plugins:install-from-dir',
+    'plugins:pick-zip',
+    'plugins:install-from-zip',
     'plugins:refresh',
     'plugins:uninstall',
     'plugins:open-dir',

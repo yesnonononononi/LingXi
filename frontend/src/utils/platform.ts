@@ -333,6 +333,31 @@ export interface PluginPackagePreview {
   readonly hasIntegrity: boolean;
 }
 
+/** 主进程推来的插件运行时事件：`exit` 是子进程退出（含崩溃），`event` 是插件自己推的业务事件。 */
+export interface PluginRuntimeEvent {
+  readonly pluginId: string;
+  readonly kind: 'exit' | 'event';
+  /** 插件 `postMessage({t:'evt', event})` 里的事件名。 */
+  readonly event?: string;
+  readonly payload?: unknown;
+  /** 退出码（仅 `exit`）。 */
+  readonly code?: number;
+  /** 是否还没起来就退了（入口缺失、依赖加载失败）。 */
+  readonly starting?: boolean;
+  /** 退出前的 stderr 尾部，界面直接拿它告诉用户"为什么坏的"。 */
+  readonly stderrTail?: readonly string[];
+}
+
+export interface PluginRuntimeStatusInfo {
+  readonly pluginId: string;
+  readonly status: 'running' | 'starting' | 'stopped' | 'crashed';
+  readonly pid: number | null;
+  readonly startedAt: number | null;
+  readonly exit: { readonly code: number; readonly at: number } | null;
+  /** 最近的 stderr 尾部（排障用，不做日志持久化）。 */
+  readonly diagnostics: readonly string[];
+}
+
 export interface ElectronPluginsAPI {
   list: () => Promise<{ ok: boolean; plugins?: InstalledPluginManifest[]; error?: string }>;
   /** 加载前体检：依赖、node 运行时、权限声明一次验完；失败要整体跳过而不是半注册。 */
@@ -359,6 +384,23 @@ export interface ElectronPluginsAPI {
   refresh: (pluginId: string) => Promise<{ ok: boolean; manifest?: InstalledPluginManifest; error?: string }>;
   uninstall: (pluginId: string) => Promise<{ ok: boolean; error?: string }>;
   openDir: () => Promise<{ ok: boolean; error?: string }>;
+  /**
+   * 插件自己的 node 运行时（utilityProcess，跑在用户账号下，不是沙箱）。
+   *
+   * <p>只有声明 `runtime.node` 且带 `native` 权限的插件能起；启动前主进程会再体检一次。</p>
+   */
+  runtimeStart: (pluginId: string) => Promise<{ ok: boolean; status?: string; pid?: number | null; error?: string }>;
+  runtimeStop: (pluginId: string) => Promise<{ ok: boolean; error?: string }>;
+  runtimeCall: (request: {
+    pluginId: string;
+    method: string;
+    params?: unknown;
+  }) => Promise<{ ok: boolean; result?: unknown; error?: string }>;
+  runtimeStatus: (pluginId: string) => Promise<{ ok: boolean; status?: PluginRuntimeStatusInfo; error?: string }>;
+  /** 停掉本页面名下的全部插件运行时：页面重载不销毁 webContents，得由渲染层在卸载时开口。 */
+  runtimeStopAll: () => Promise<{ ok: boolean; stopped?: number; error?: string }>;
+  /** 订阅插件运行时事件（退出 / 插件自推事件）；返回取消订阅函数。 */
+  onRuntimeEvent: (callback: (event: PluginRuntimeEvent) => void) => () => void;
 }
 
 /**

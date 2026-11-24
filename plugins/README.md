@@ -56,6 +56,12 @@ plugins/<id>/
 - `id` 必须匹配 `^[a-z0-9](?:[a-z0-9.-]{0,61}[a-z0-9])?$`，且**等于目录名**，否则安装后不会出现在列表里。
 - `frontend.styles` 可以省略（没有样式时）。声明了就必须是 `dist/index.css`。
 - `contributes` 里的声明式贡献（`themes` / `settings.section` / `commands` 等）与运行时 `ctx.*` 二选一，别两边重复注册。
+- `runtime.node`（可选）：插件自己的 node 入口，相对插件目录。声明了宿主才会在 `utilityProcess` 里起进程
+  （见 §5.3），并且**必须在 `permissions` 里声明 `native`**，否则安装后调 `ctx.runtime.*` 一律报错。
+- `dependencies`（可选）：插件自带的运行时依赖，实际文件要装在 `deps/node_modules/` 下，宿主只校验声明与版本，
+  不替你装；配合 `frontend.module = "package"` 使用（单文件形态声明依赖会被判非法）。
+- `permissions`：`native` 是**硬门槛**（含原生模块或 node 运行时的插件必须声明，安装时要用户确认）；
+  `storage` / `slots` / `settings` 只是给安装对话框看的声明，不产生额外放行。表外的名字直接判非法。
 
 ---
 
@@ -155,6 +161,7 @@ export function apply(ctx) {
 | `ctx.workspace.writeDesignDocument({sessionId, path, content})` | 工作区落盘（主进程白名单：仅 `.lingxi/design/*.html`）。**仅内置受信插件** |
 | `ctx.workspace.watchFile({sessionId, path}, onChange)` | 监听工作区文件，返回 `{content, dispose}`：Agent 改完自动重载靠它。**仅内置受信插件** |
 | `ctx.designCanvas.onRequest(fn)` / `respond(payload)` | 应答主进程 `design_get_state` / `design_resolve_comment`。**仅内置受信插件** |
+| `ctx.runtime.start/stop/request/on/onExit/status` | 插件自己的 node 进程（`utilityProcess`，**本机用户权限，不是沙箱**），见 §5.3 |
 
 > **受信插件（内置）才有 `ctx.workspace` 与 `ctx.designCanvas`。** 判定来自宿主登记方（随包内置根），
 > 不读 manifest——插件自称受信就等于自我授权写盘。第三方插件里这两个字段是 `undefined`，
@@ -162,12 +169,14 @@ export function apply(ctx) {
 
 ### 5.1 内置（随包分发）插件
 
-- 打包时 `extraResources` 把仓库 `plugins/<id>/` 的 `manifest.json` + `dist/` 放进 `resources/plugins/`，
-  **不复制到用户数据目录**，也不需要走「从目录安装」的对话框。
+- 打包时 `npm run plugins:pack` 把仓库 `plugins/<id>/` 打成 `plugins-dist/<id>.zip`，
+  `extraResources` 只搬这些 zip 到 `resources/plugins/`；应用启动时解压到
+  `userData/plugins-builtin/<id>/`（按 zip 的 sha256 判重解），与用户安装的插件同构 ——
+  安装目录只读，而插件运行期要写自己的数据。
 - 内置插件：默认启用（可停用）、不能卸载/刷新快照、占用同名 id（用户装同名插件直接被拒，
   否则一份用户可改的代码就能继承受信身份）。
-- 开发态默认不加载内置根（避免「改了没 build」的产物混进运行期）；本机试跑用
-  `LINGXI_BUILTIN_PLUGINS_ROOT=<绝对路径>`。
+- 开发态没有 zip 时直接用仓库 `plugins/` 目录，所以要「改完即生效」得先 `npm run plugins:build`；
+  想换内置根用 `LINGXI_BUILTIN_PLUGINS_ROOT=<绝对路径>`。
 - 源码可写 `.vue`：构建链内置 `@vitejs/plugin-vue`，`import ... from 'vue'` 映射到宿主运行时替身
   （不打包 Vue，导出名按宿主实际导出生成）。SFC 样式用 `<style module>`，
   `<style scoped>` 的类名不带哈希，会被 C-3 拦下。
@@ -269,6 +278,61 @@ ctx.slots.contribute('preview.panel.overlay', {
 - 一个元素只挂一个 `data-slot`。需要「大区域里的小块」就再挂一层，别用逗号式的复合名字。
 - 可被槽位整体替换的组件（比如轮次底栏的默认实现 `MessageActionsBar`），容器锚点留在宿主，
   明细锚点留在默认实现里：你替换了默认实现，就自己补明细锚点，宿主只保证容器永远在。
+
+---
+
+### 5.3 node 运行时（`runtime.node` + `ctx.runtime`）
+
+带原生依赖的插件（终端要 `node-pty`）在渲染进程里没有入口：`nodeIntegration` 关着，拿不到 `child_process`。
+声明 `runtime.node` 后，宿主会在**你自己的插件目录里** fork 一个 `utilityProcess`：
+
+```json
+{
+  "runtime": { "node": "runtime/host.cjs" },
+  "permissions": ["native"]
+}
+```
+
+启动时宿主只传白名单环境变量（`PATH` / `TEMP` / `USERPROFILE` 这类），再补三个：
+
+| 变量 | 含义 |
+| --- | --- |
+| `LX_PLUGIN_ID` | 插件 id |
+| `LX_PLUGIN_DIR` | 插件目录绝对路径（进程 cwd 也是它） |
+| `LX_PLUGIN_DEPS` | `deps/node_modules`，自带依赖从这里 `createRequire` 解析 |
+
+子进程协议只有三种消息（宿主侧校验在 `frontend/electron/plugin-runtime.cjs`）：
+
+```js
+// 插件入口 runtime/host.cjs
+const {parentPort} = process;
+parentPort.on('message', event => {
+  const msg = event.data;
+  if (msg?.t !== 'req') return;
+  if (msg.method === 'ping') parentPort.postMessage({t: 'res', id: msg.id, ok: true, result: 'pong'});
+  else parentPort.postMessage({t: 'res', id: msg.id, ok: false, error: `未知方法：${msg.method}`});
+});
+parentPort.postMessage({t: 'evt', event: 'ready', payload: {}});   // 主动推事件
+```
+
+渲染层：
+
+```ts
+await ctx.runtime.start();                        // 幂等；没声明 runtime.node 或没 native 权限会抛错
+const pong = await ctx.runtime.request('ping');   // 单次 30 秒超时；超时/子进程退出都会 reject
+ctx.runtime.on('ready', () => {});                // 插件自推事件，返回退订函数
+ctx.runtime.onExit(info => { /* info.code / info.stderrTail */ });
+```
+
+约束与回收：
+
+- **它不是沙箱**：进程跑在本机用户权限下，能读写用户的文件。界面必须让用户知道这一点。
+- 同时在跑的插件运行时最多 4 个；插件停用、覆盖安装、刷新快照、卸载、窗口销毁、页面重载
+  （宿主与渲染层各兜一处）都会停掉对应进程，插件不必自己管。
+- 崩溃不自动重启：`onExit` 会区分「没起来就挂」（`starting: true`）与「跑挂了」，
+  并带 5 行 stderr 尾部 —— 重启与否是插件的产品决定。
+- `start()` 之前会跑一遍安装器那套体检（清单、`deps` 依赖版本、`runtime.node` 文件、`native` 权限），
+  任何一项不过就不起进程。
 
 ---
 

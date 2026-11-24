@@ -1035,7 +1035,17 @@ function prepareBuiltinPlugins({zipRoot, targetRoot}) {
   return targetRoot;
 }
 
-function registerPluginsManager({ ipcMain, dialog, shell, getWindow, userDataDir, builtinPluginsRoot, assertTrustedSender }) {
+function registerPluginsManager({
+  ipcMain,
+  dialog,
+  shell,
+  getWindow,
+  userDataDir,
+  builtinPluginsRoot,
+  assertTrustedSender,
+  /** 覆盖安装/刷新/卸载前停掉该插件的 node 运行时：旧进程占着的 .node 换不动，也会跑旧代码。 */
+  stopPluginRuntime,
+}) {
   const pluginsRoot = path.resolve(userDataDir, 'plugins');
   const builtinRoot = builtinPluginsRoot ? path.resolve(builtinPluginsRoot) : null;
   // 用户刚选中的安装包：install 只认这一份，渲染进程无法指定任意路径去解压。
@@ -1065,7 +1075,9 @@ function registerPluginsManager({ ipcMain, dialog, shell, getWindow, userDataDir
       const win = typeof getWindow === 'function' ? getWindow() : undefined;
       const picked = await dialog.showOpenDialog(win, { title: '选择插件目录（包含 manifest.json）', properties: ['openDirectory'] });
       if (picked.canceled || !picked.filePaths?.length) return { ok: false, canceled: true };
-      assertNotBuiltinId(builtinRoot, readManifestFromDir(picked.filePaths[0]).id);
+      const pickedId = readManifestFromDir(picked.filePaths[0]).id;
+      assertNotBuiltinId(builtinRoot, pickedId);
+      stopPluginRuntime?.(pickedId);
       return { ok: true, manifest: installFromDir(pluginsRoot, picked.filePaths[0]) };
     },
     // 选包 + 摘要：只解出清单与权限，不落盘。前端拿这份摘要让用户确认能力后再装。
@@ -1088,6 +1100,8 @@ function registerPluginsManager({ ipcMain, dialog, shell, getWindow, userDataDir
       if (!pendingZipPath) return {ok: false, error: '请先选择插件安装包'};
       const zipPath = pendingZipPath;
       const confirmed = Array.isArray(payload?.permissions) ? payload.permissions : [];
+      // 解压前就得停旧进程：Windows 上被占用的 .node 换不掉，安装会以"文件拒绝访问"失败
+      stopPluginRuntime?.(previewZipPackage(zipPath).manifest.id);
       const manifest = installFromZip(pluginsRoot, zipPath, {confirmedPermissions: confirmed});
       pendingZipPath = '';
       return {ok: true, manifest};
@@ -1096,12 +1110,14 @@ function registerPluginsManager({ ipcMain, dialog, shell, getWindow, userDataDir
       if (listBuiltinIds(builtinRoot).has(sanitizePluginId(pluginId) ?? '')) {
         return { ok: false, error: '内置插件随应用版本分发，不能刷新快照' };
       }
+      stopPluginRuntime?.(pluginId);
       return { ok: true, manifest: refreshFromSource(pluginsRoot, pluginId) };
     },
     'plugins:uninstall': async (pluginId) => {
       if (listBuiltinIds(builtinRoot).has(sanitizePluginId(pluginId) ?? '')) {
         return { ok: false, error: '内置插件不能卸载，可以在插件管理里停用' };
       }
+      stopPluginRuntime?.(pluginId);
       fs.rmSync(resolveInstalledDir(pluginsRoot, pluginId), { recursive: true, force: true });
       return { ok: true };
     },
@@ -1148,6 +1164,7 @@ module.exports = {
   readAssetDataUrl,
   readEntrySourceAt,
   readAssetDataUrlAt,
+  resolvePluginDir,
   installFromDir,
   installFromZip,
   previewZipPackage,

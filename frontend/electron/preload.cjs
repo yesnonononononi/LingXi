@@ -46,6 +46,23 @@ contextBridge.exposeInMainWorld('electronAPI', {
     refresh: (pluginId) => ipcRenderer.invoke('plugins:refresh', pluginId),
     uninstall: (pluginId) => ipcRenderer.invoke('plugins:uninstall', pluginId),
     openDir: () => ipcRenderer.invoke('plugins:open-dir'),
+    /**
+     * 插件自己的 node 运行时（utilityProcess）。
+     *
+     * <p>启动前的目录解析、体检、`native` 权限判定全在主进程；渲染层只发意图。
+     * 进程是用户级权限，UI 必须标注「以本机用户权限执行」。</p>
+     */
+    runtimeStart: (pluginId) => ipcRenderer.invoke('plugins:runtime-start', pluginId),
+    runtimeStop: (pluginId) => ipcRenderer.invoke('plugins:runtime-stop', pluginId),
+    runtimeCall: (request) => ipcRenderer.invoke('plugins:runtime-call', request),
+    runtimeStatus: (pluginId) => ipcRenderer.invoke('plugins:runtime-status', pluginId),
+    /** 页面重载不销毁 webContents，卸载时由渲染层主动收自己的进程。 */
+    runtimeStopAll: () => ipcRenderer.invoke('plugins:runtime-stop-all'),
+    onRuntimeEvent: (callback) => {
+      const listener = (_event, payload) => callback(payload);
+      ipcRenderer.on('plugins:runtime-event', listener);
+      return () => ipcRenderer.removeListener('plugins:runtime-event', listener);
+    },
   },
   /** 重启应用（数据目录变更后需要重启才生效）；主进程会校验调用来源 */
   /** 插件通用受控本地文件系统（目录授权、读文本/目录、私有数据文件与 lx-media:// 流式协议）。 */
