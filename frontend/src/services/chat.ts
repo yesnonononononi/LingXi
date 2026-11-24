@@ -286,6 +286,9 @@ export const chatApi = {
               runStatus: item.runStatus,
               isRead: item.isRead,
               isPinned: item.isPinned,
+              // 列表按 draft_key IS NULL 过滤，正常不会出现草稿；字段仍照 VO 透出，
+              // 免得日后草稿进列表时前端把它当普通会话塞进侧栏。
+              isDraft: item.isDraft === true,
               renderStatus: item.renderStatus,
               version: item.version,
               lastOutcome: item.lastOutcome,
@@ -530,6 +533,10 @@ export const chatApi = {
           runStatus: meta?.runStatus,
           isRead: meta?.isRead,
           isPinned: meta?.isPinned,
+          // 必须布尔化：这份详情会 `{...previous, ...detail}` 盖到本地实体上，
+          // 写成 `meta?.isDraft` 的话「后端没带这个字段」会把草稿会话的 true 盖成 undefined，
+          // 输入区顶部的项目下拉框随之消失（canChangeWorkspace 就是读它）。
+          isDraft: meta?.isDraft === true,
           renderStatus: meta?.renderStatus,
           version: meta?.version,
           lastOutcome: meta?.lastOutcome,
