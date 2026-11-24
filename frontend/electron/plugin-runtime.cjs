@@ -368,7 +368,10 @@ function registerPluginRuntime(options) {
     ipcMain.handle(channel, async (event, payload) => {
       if (!assertTrustedSender?.(event, channel)) return {ok: false, error: '来源未授权'};
       try {
-        return {ok: true, ...(await handler(event, payload))};
+        // 五个通道统一信封 `{ok, result}`：早先是把 handler 的返回值摊平进信封，
+        // 于是 `runtime-call` 的 `{sessionId}` 被摊成 `{ok, sessionId}`，渲染层照 `result.result` 取就是 undefined
+        // —— 终端「打不开、报 reading 'sessionId'」就是这么来的。
+        return {ok: true, result: await handler(event, payload)};
       } catch (err) {
         return {ok: false, error: toErrorText(err)};
       }

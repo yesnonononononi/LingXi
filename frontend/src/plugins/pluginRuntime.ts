@@ -96,16 +96,17 @@ export function buildPluginRuntimeApi(pluginId: string): PluginRuntimeBridge {
 
   return {
     async start() {
-      const result = await requireApi().runtimeStart(pluginId);
-      if (!result.ok) throw new Error(result.error ?? '插件运行时启动失败');
-      return {status: result.status ?? 'running', pid: result.pid ?? null};
+      const reply = await requireApi().runtimeStart(pluginId);
+      if (!reply.ok) throw new Error(reply.error ?? '插件运行时启动失败');
+      const started = reply.result;
+      return {status: started?.status ?? 'running', pid: started?.pid ?? null};
     },
 
     async stop() {
       const api = resolveApi();
       if (!api?.runtimeStop) return;
-      const result = await api.runtimeStop(pluginId);
-      if (!result.ok) throw new Error(result.error ?? '插件运行时停止失败');
+      const reply = await api.runtimeStop(pluginId);
+      if (!reply.ok) throw new Error(reply.error ?? '插件运行时停止失败');
     },
 
     async request<T = unknown>(method: string, params?: unknown): Promise<T> {
@@ -132,9 +133,9 @@ export function buildPluginRuntimeApi(pluginId: string): PluginRuntimeBridge {
     },
 
     async status(): Promise<PluginRuntimeSnapshot> {
-      const result = await requireApi().runtimeStatus(pluginId);
-      if (!result.ok || !result.status) throw new Error(result.error ?? '读取插件运行时状态失败');
-      const detail = result.status;
+      const reply = await requireApi().runtimeStatus(pluginId);
+      const detail = reply.result;
+      if (!reply.ok || !detail) throw new Error(reply.error ?? '读取插件运行时状态失败');
       return {
         status: detail.status,
         pid: detail.pid,

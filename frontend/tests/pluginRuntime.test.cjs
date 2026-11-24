@@ -322,7 +322,17 @@ describe('诊断与 IPC', () => {
 
     const starting = handlers.get('plugins:runtime-start')({sender: {id: 1}}, 'demo');
     children[0].spawn(77);
-    assert.deepEqual(await starting, {ok: true, status: 'running', pid: 77});
+    assert.deepEqual(await starting, {ok: true, result: {status: 'running', pid: 77}});
+
+    // runtime-call 的返回值必须整块挂在 result 下：早先摊平进信封，渲染层照 result.result 取就是 undefined
+    const calling = handlers.get('plugins:runtime-call')({sender: {id: 1}}, {
+      pluginId: 'demo',
+      method: 'pty.spawn',
+      params: {shell: 'cmd'},
+    });
+    const request = children[0].posted[children[0].posted.length - 1];
+    children[0].reply(request.id, {sessionId: 'p1'});
+    assert.deepEqual(await calling, {ok: true, result: {sessionId: 'p1'}});
 
     children[0].exit(9);
     assert.deepEqual(sent, [

@@ -37,11 +37,11 @@ function installElectronStub(): void {
       plugins: {
         runtimeStart: async (pluginId: string) => {
           calls.push({channel: 'runtime-start', payload: pluginId});
-          return {ok: true, status: 'running', pid: 4321};
+          return {ok: true, result: {status: 'running', pid: 4321}};
         },
         runtimeStop: async (pluginId: string) => {
           calls.push({channel: 'runtime-stop', payload: pluginId});
-          return {ok: true};
+          return {ok: true, result: {status: 'stopped'}};
         },
         runtimeCall: async (request: Record<string, unknown>) => {
           calls.push({channel: 'runtime-call', payload: request});
@@ -51,12 +51,12 @@ function installElectronStub(): void {
           calls.push({channel: 'runtime-status', payload: pluginId});
           return {
             ok: true,
-            status: {pluginId, status: 'crashed', pid: null, startedAt: 1, exit: {code: 3, at: 2}, diagnostics: ['boom']},
+            result: {pluginId, status: 'crashed', pid: null, startedAt: 1, exit: {code: 3, at: 2}, diagnostics: ['boom']},
           };
         },
         runtimeStopAll: async () => {
           calls.push({channel: 'runtime-stop-all'});
-          return {ok: true, stopped: 1};
+          return {ok: true, result: {stopped: 1}};
         },
         onRuntimeEvent: (callback: (event: PluginRuntimeEvent) => void) => {
           runtimeEventHandler = callback;

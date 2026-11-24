@@ -51,9 +51,6 @@ function openTerminal(): void {
 <template>
   <div :class="$style.root">
     <h3 :class="$style.heading">终端</h3>
-    <p :class="$style.hint">
-      终端跑在你自己的用户账号下（不是 Agent 沙箱），能读写你有权限的文件。
-    </p>
 
     <p v-if="loading" :class="$style.hint">正在检测本机 shell…</p>
     <p v-else-if="error" :class="$style.error">{{ error }}</p>

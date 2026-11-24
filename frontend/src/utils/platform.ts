@@ -389,16 +389,21 @@ export interface ElectronPluginsAPI {
    *
    * <p>只有声明 `runtime.node` 且带 `native` 权限的插件能起；启动前主进程会再体检一次。</p>
    */
-  runtimeStart: (pluginId: string) => Promise<{ ok: boolean; status?: string; pid?: number | null; error?: string }>;
-  runtimeStop: (pluginId: string) => Promise<{ ok: boolean; error?: string }>;
+  runtimeStart: (pluginId: string) => Promise<{
+    ok: boolean;
+    /** `{status, pid}`；返回信封固定是 `{ok, result}`，别再照顶层字段读。 */
+    result?: { readonly status: string; readonly pid: number | null };
+    error?: string;
+  }>;
+  runtimeStop: (pluginId: string) => Promise<{ok: boolean; result?: {readonly status: string}; error?: string}>;
   runtimeCall: (request: {
     pluginId: string;
     method: string;
     params?: unknown;
   }) => Promise<{ ok: boolean; result?: unknown; error?: string }>;
-  runtimeStatus: (pluginId: string) => Promise<{ ok: boolean; status?: PluginRuntimeStatusInfo; error?: string }>;
+  runtimeStatus: (pluginId: string) => Promise<{ ok: boolean; result?: PluginRuntimeStatusInfo; error?: string }>;
   /** 停掉本页面名下的全部插件运行时：页面重载不销毁 webContents，得由渲染层在卸载时开口。 */
-  runtimeStopAll: () => Promise<{ ok: boolean; stopped?: number; error?: string }>;
+  runtimeStopAll: () => Promise<{ ok: boolean; result?: {readonly stopped: number}; error?: string }>;
   /** 订阅插件运行时事件（退出 / 插件自推事件）；返回取消订阅函数。 */
   onRuntimeEvent: (callback: (event: PluginRuntimeEvent) => void) => () => void;
 }
