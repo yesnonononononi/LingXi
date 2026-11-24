@@ -97,7 +97,7 @@ onBeforeUnmount(() => {
               : 'bg-lx-surface-sunken border-lx-border-strong text-lx-accent shadow-xs')
           : (isDark
               ? 'bg-lx-surface-elevated/80 border-lx-border-strong/60 text-lx-accent hover:bg-lx-surface-elevated hover:text-lx-accent-hover hover:border-lx-border-strong'
-              : 'bg-lx-surface-hover border-lx-border/90 text-lx-accent hover:bg-lx-canvas-subtle hover:text-lx-accent-hover hover:border-lx-border-strong')
+              : 'bg-lx-canvas-subtle border-lx-border text-lx-accent hover:bg-lx-surface-hover hover:text-lx-accent-hover hover:border-lx-border-strong')
       ]"
       :title="t('chat.project.selectTip')"
     >
