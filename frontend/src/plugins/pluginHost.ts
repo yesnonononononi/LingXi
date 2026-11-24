@@ -17,6 +17,7 @@ import {
   resolveLegacySlotName,
 } from '../extensions';
 import {addPluginStyle, clearPluginStyles, countPluginStyles, resetPluginStyles} from './pluginStyles';
+import {buildPluginPreviewTabsApi, closePluginTabs, resetPluginTabs} from './pluginPreviewTabs';
 import type {
   BeforeSendContext,
   Disposable,
@@ -320,6 +321,7 @@ function buildContext(entry: PluginEntry): PluginContext {
   return {
     pluginId: entry.plugin.id,
     storage: buildPluginStorage(entry.plugin.id),
+    previewTabs: buildPluginPreviewTabsApi(entry.plugin.id),
     styles: {
       add(css, options) {
         const dispose = addPluginStyle(entry.plugin.id, css, options);
@@ -605,6 +607,8 @@ export function deactivatePlugin(id: string): void {
   runDisposables(entry.disposables);
   // 兜底：插件漏掉的样式节点在这里按归属全清，避免停用后留下孤儿 <style>
   clearPluginStyles(id);
+  // 同理：插件没关的预览标签一并回收，否则标签条留着点开一片空白
+  closePluginTabs(id);
   resetEntryCounts(entry);
   entry.active = false;
 }
@@ -695,6 +699,7 @@ export function resetPluginHost(): void {
   }
   entries.clear();
   resetPluginStyles();
+  resetPluginTabs();
   commands.splice(0, commands.length);
   processRenderers.splice(0, processRenderers.length);
   settingsTabs.splice(0, settingsTabs.length);

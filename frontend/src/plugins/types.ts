@@ -96,6 +96,32 @@ export interface RegisteredSettingsTab extends SettingsTabContribution {
   readonly pluginId: string;
 }
 
+/** 插件往右侧预览面板开的一个标签：宿主只负责标签条与激活，内容由插件自己往 `preview.panel.content` 抢。 */
+export interface PluginPreviewTabSpec {
+  /** 插件内唯一：同一个 id 重复 `open` 等于就地更新并重新激活。 */
+  readonly id: string;
+  readonly title: string;
+  /** 24x24 视窗的 SVG path（描边绘制），省略时用通用图标。 */
+  readonly iconPath?: string;
+  /** 传给渲染器的业务数据，渲染器从 `owner.tab.data` 取。 */
+  readonly data?: unknown;
+}
+
+/** 标签就地更新：不动位置，也不重新激活。 */
+export interface PluginPreviewTabPatch {
+  readonly title?: string;
+  readonly iconPath?: string;
+  readonly data?: unknown;
+}
+
+export interface ScopedPreviewTabsApi {
+  /** 打开并激活，返回标签条里的全局键（可直接交给面板动作切回来）。 */
+  open: (spec: PluginPreviewTabSpec) => string;
+  update: (id: string, patch: PluginPreviewTabPatch) => void;
+  close: (id: string) => void;
+  closeAll: () => void;
+}
+
 /** 按插件 id 隔离的键值存储，供插件在设置的动态 Tab 或激活期持久化自身配置。 */
 export interface PluginStorage {
   get: <T>(key: string, fallback: T) => T;
@@ -147,6 +173,7 @@ export interface PluginContext {
   readonly events: ScopedEventsApi;
   readonly commands: ScopedCommandsApi;
   readonly theme: ScopedThemeApi;
+  readonly previewTabs: ScopedPreviewTabsApi;
   registerCommand: (cmd: SlashCommandContribution) => Disposable;
   registerProcessRenderer: (spec: ProcessRendererContribution) => Disposable;
   registerSlot: <K extends PluginSlotDomain>(

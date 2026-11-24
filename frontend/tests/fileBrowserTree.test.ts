@@ -314,7 +314,11 @@ test('目录树接线：卡片/工具栏按钮 -> 面板级 treeVisible -> 树�
   assert.match(newTabView, /data-testid="new-tab-open-files"[\s\S]{0,240}emit\('openFiles'\)/, '新标签页必须有「文件」卡片');
 
   const panel = read('src/components/chat/FilePreviewPanel.vue');
-  assert.match(panel, /<WorkspaceFileTree\s+v-if="showTree"[\s\S]{0,200}:sessionId="props\.sessionId"/, '面板必须把树渲染成自己的右侧列');
+  assert.match(
+    panel,
+    /<SlotOutlet\s+v-if="showTree"[\s\S]{0,320}<WorkspaceFileTree[\s\S]{0,320}:sessionId="props\.sessionId"/,
+    '面板必须把树渲染成自己的右侧列（槽位默认内容也要带 showTree 闸门）',
+  );
   assert.match(panel, /class="topbar-actions">[\s\S]{0,600}v-if="!treeVisible"[\s\S]{0,260}data-testid="file-preview-tree-toggle"[\s\S]{0,420}emit\('toggleTree'\)/, '树关着时面板顶栏必须留一个展开入口（页面/设计/计划模式没有文件工具栏）');
   assert.doesNotMatch(panel, /class="tree-toggle is-active"/, '收展按钮不再常驻工具栏（已挪进树顶部）');
   assert.match(panel, /const showTree = computed<boolean>\(\(\) => props\.treeVisible\)/, '树对所有模式可用（页面原生视图靠 ResizeObserver 跟着缩，不靠屏蔽）');

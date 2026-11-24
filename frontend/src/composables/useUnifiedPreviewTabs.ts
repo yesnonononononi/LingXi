@@ -9,6 +9,7 @@ import type {
   UnifiedPreviewTab,
 } from '../types/previewPanel';
 import {resolveLivePlanTab} from '../utils/toolCallCard';
+import {closePluginTab, pluginPanelTabs, pluginTabReveal} from '../plugins/pluginPreviewTabs';
 
 export interface UseUnifiedPreviewTabsOptions {
   fileTabs: Ref<FilePreviewTab[]>;
@@ -162,6 +163,19 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
     }
   );
 
+  // 插件标签由 pluginPreviewTabs 持有：这里只把键合进标签序，插件停用后那一侧删掉了就同步移除
+  watch(
+    () => pluginPanelTabs.map(tab => tab.key),
+    (keys) => {
+      const keySet = new Set(keys);
+      for (const key of keys) {
+        ensureInOrder(key);
+      }
+      tabOrder.value = tabOrder.value.filter(key => !key.startsWith('plugin:') || keySet.has(key));
+    },
+    {immediate: true}
+  );
+
   const resolvePageTitle = (url: string, title: string): string => {
     if (title?.trim()) return title.trim();
     if (url) {
@@ -180,6 +194,7 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
     const designMap = new Map(designTabs.value.map(tab => [`design:${tab.id}`, tab]));
     const planMap = new Map(livePlanTabs.value.map(tab => [`plan:${tab.id}`, tab]));
     const newMap = new Map(newTabs.value.map(tab => [`new:${tab.id}`, tab]));
+    const pluginMap = new Map(pluginPanelTabs.map(tab => [tab.key, tab]));
 
     const result: UnifiedPreviewTab[] = [];
     for (const key of tabOrder.value) {
@@ -208,6 +223,19 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
       } else if (key.startsWith('new:')) {
         const tab = newMap.get(key);
         if (tab) result.push({ key, kind: 'new', targetId: tab.id, title: tab.title });
+      } else if (key.startsWith('plugin:')) {
+        const tab = pluginMap.get(key);
+        if (tab) {
+          result.push({
+            key,
+            kind: 'plugin',
+            targetId: tab.id,
+            title: tab.title,
+            pluginId: tab.pluginId,
+            iconPath: tab.iconPath,
+            data: tab.data,
+          });
+        }
       }
     }
     return result;
@@ -253,6 +281,13 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
     }
     showPreviewPanel();
   };
+
+  // 插件 `previewTabs.open` 的落点：登记表已经加好了，这里只负责激活 + 把面板亮出来
+  watch(pluginTabReveal, ({key}) => {
+    if (!key || !pluginPanelTabs.some(tab => tab.key === key)) return;
+    ensureInOrder(key);
+    activateTab(key);
+  });
 
   const openDesignPreview = (opts?: { replaceKey?: string; initialContent?: string; initialFileName?: string }): void => {
     const idx = ++designSeq;
@@ -344,6 +379,8 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
       planTabs.value = planTabs.value.filter(item => item.id !== tab.targetId);
     } else if (tab.kind === 'new') {
       newTabs.value = newTabs.value.filter(item => item.id !== tab.targetId);
+    } else if (tab.kind === 'plugin') {
+      closePluginTab(tab.pluginId ?? '', tab.targetId);
     }
 
     if (nextKey) {

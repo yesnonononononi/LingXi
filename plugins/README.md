@@ -148,10 +148,42 @@ export function apply(ctx) {
 | `ctx.storage.get/set` | 插件私有配置（落 `plugin-data`） |
 | `ctx.resolveAsset(rel)` | 取包内资源 data URL |
 | `globalThis.LingXi.vue` | 唯一的 Vue 来源（`defineComponent` / `h` / `ref` / `computed` / `watch`） |
-| `globalThis.LingXi.hostFs` | 受控本地文件能力（需目录授权 grant） |
+| `globalThis.LingXi.hostFs` | 受控本地文件能力（需目录授权 grant） || `ctx.previewTabs.open/update/close/closeAll` | 在右侧预览面板开自己的标签页（见下） |
+
 
 `activate` 返回的函数会在停用/卸载时调用，**所有贡献都要进这个清理函数**。
 宿主另外还会按 pluginId 强制清扫样式节点和槽位条目兜底，但别指望兜底。
+#### 在右侧预览面板开自己的标签页
+
+```ts
+activate(ctx) {
+  const key = ctx.previewTabs.open({
+    id: 'report',                 // 插件内唯一；同一个 id 再 open 等于就地更新并重新激活
+    title: '评审报告',
+    iconPath: 'M4 4h16v16H4z',    // 可选，24x24 描边路径
+    data: {reportId: 42},         // 任意数据，渲染器从 owner.tab.data 取
+  });
+  ctx.previewTabs.update('report', {title: '评审报告（已更新）'});  // 不动位置、不重新激活
+  return () => ctx.previewTabs.closeAll();
+}
+```
+
+内容自己画：往 `preview.panel.content`（`chain`）贡献一个渲染器，`select` 认领自己的标签。
+
+```ts
+ctx.slots.contribute('preview.panel.content', {
+  key: 'report-view',
+  priority: 10,
+  // select 必须是纯函数且返回稳定值（null 或常量对象），每次新建对象会让组件重复重挂
+  select: owner => (owner.tab?.kind === 'plugin' && owner.tab.pluginId === ctx.pluginId ? STABLE : null),
+  component: ReportView,        // 从 props.matched / props.tab 取数据
+});
+```
+
+标签在标签条里的顺序、激活、关闭、面板宽度与动画都归宿主：你只管增改关。
+插件停用/卸载时宿主会回收你留下的标签（漏写 `closeAll` 也不会留孤儿），但别指望兜底。
+
+
 
 ### 覆盖宿主组件外观的前提：宿主要有锚点
 

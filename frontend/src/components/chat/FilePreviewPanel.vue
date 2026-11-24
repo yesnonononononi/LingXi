@@ -114,6 +114,7 @@ const isPageMode = computed<boolean>(() => activeKind.value === 'page');
 const isDesignMode = computed<boolean>(() => activeKind.value === 'design');
 const isPlanMode = computed<boolean>(() => activeKind.value === 'plan');
 const isNewMode = computed<boolean>(() => activeKind.value === 'new' || effectiveTabs.value.length === 0);
+const isPluginMode = computed<boolean>(() => activeKind.value === 'plugin');
 
 /**
  * 目录树对每个模式都可用。
@@ -135,6 +136,7 @@ const panelTitle = computed(() => {
   if (isPlanMode.value) return t('chat.plan.implementPlanTab');
   if (isDesignMode.value) return t('designPreview.title');
   if (isPageMode.value) return t('projectPagePreview.title');
+  if (isPluginMode.value) return activeUnifiedTab.value?.title ?? t('filePreview.title');
   return t('filePreview.title');
 });
 
@@ -598,6 +600,10 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
             <svg v-else-if="tab.kind === 'plan'" class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5.586a1 1 0 0 1 .707.293l5.414 5.414a1 1 0 0 1 .293.707V19a2 2 0 0 1-2 2Z" />
             </svg>
+            <!-- 插件标签自带图标（24x24 描边 path），没给就用下面的通用地球图标 -->
+            <svg v-else-if="tab.iconPath" class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" :d="tab.iconPath" />
+            </svg>
             <svg v-else class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
               <circle cx="12" cy="12" r="9" />
               <path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18" />
@@ -671,6 +677,8 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
       <div class="panel-main">
       <!-- 内容区是 chain 槽位：插件按 owner 抢占当前标签的渲染，未命中才落到下面的宿主内置视图 -->
       <SlotOutlet name="preview.panel.content" kind="chain" :owner="contentSlotProps">
+    <!-- 插件标签没人认领（插件没往 preview.panel.content 抢，或被停用）时给个说法，不留纯空白 -->
+    <div v-if="isPluginMode" class="preview-placeholder">{{ t('filePreview.pluginTabUnavailable') }}</div>
     <template v-if="isFileMode">
       <!-- 文件正文自身判空（不再用 v-if="active" 包住整块）：页面模式没有 active 也必须能渲染别的内容 -->
       <div v-if="active" class="preview-toolbar">
