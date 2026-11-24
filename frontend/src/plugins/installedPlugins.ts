@@ -64,6 +64,58 @@ function resolveActivateFn(mod: PluginModule): PluginActivateFn | undefined {
   return target.activate ?? target.apply;
 }
 
+/**
+ * 包形态入口：走 `lx-plugin://` 让浏览器自己解析相对 import。
+ *
+ * <p>不能再用 blob / data URL：那两种形态没有路径，产物里的 `import './chunk.js'`
+ * 一律解析失败，而报错只说"模块找不到"，看不出是入口形态选错了。</p>
+ */
+/**
+ * 包形态样式里的相对 `url()` 重写成 `lx-plugin://` 绝对地址。
+ *
+ * <p>样式是以文本注入 `<style>` 的，相对地址会按页面 origin 解析 —— 图标、字体全 404，
+ * 而 404 不会让样式报错，表现就是"样式生效了但资源是空的"。绝对地址与 data URL 原样保留。</p>
+ */
+/** 归一化相对路径；越界（`..` 跑出根）时返回空串。渲染进程没有 node path，自己拼。 */
+function normalizeRelativePath(raw: string): string {
+  const out: string[] = [];
+  for (const segment of raw.split('/')) {
+    if (!segment || segment === '.') continue;
+    if (segment === '..') {
+      if (out.length === 0) return '';
+      out.pop();
+      continue;
+    }
+    out.push(segment);
+  }
+  return out.join('/');
+}
+
+function rewriteStyleUrls(css: string, pluginId: string, stylesPath: string | null | undefined): string {
+  const normalized = (stylesPath ?? '').replace(/\\/g, '/');
+  const slash = normalized.lastIndexOf('/');
+  const baseDir = slash >= 0 ? normalized.slice(0, slash + 1) : '';
+  return css.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (match, _quote, raw) => {
+    const target = String(raw).trim();
+    if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(target)) return match;
+    const joined = target.startsWith('/') ? target.slice(1) : `${baseDir}${target}`;
+    const resolved = normalizeRelativePath(joined);
+    if (!resolved) return match;
+    return `url("lx-plugin://${pluginId}/${resolved}")`;
+  });
+}
+
+async function importPluginModuleFromScheme(id: string, main: string): Promise<PluginModule> {
+  const relative = main.replace(/^\.?\//, '');
+  const url = `lx-plugin://${id}/${relative}`;
+  return (await import(/* @vite-ignore */ url)) as PluginModule;
+}
+
+/**
+ * 单文件入口：源码内联执行。
+ *
+ * <p>历史形态必须保留：现有手写插件都是单个 ESM 文本，没有目录结构可解析。</p>
+ */
 async function importPluginModule(source: string): Promise<PluginModule> {
   const stamped = `${source}\n//# sourceURL=lx-plugin-${++moduleLoadSeq}.mjs`;
   const dataUrl = `data:text/javascript;charset=utf-8,${encodeURIComponent(stamped)}`;
@@ -139,7 +191,23 @@ function toLazyPlugin(api: ElectronPluginsAPI, manifest: InstalledPluginManifest
         // 清单声明的构建产物样式表：在入口模块之前注入，模块自己 add 的样式排在它后面
         const entry = await api.readEntry(manifest.id);
         if (!entry.ok) throw new Error(entry.error ?? `读取插件 ${manifest.name} 的入口失败`);
-        if (entry.styles) cleanup.push(ctx.styles.add(entry.styles, { key: 'bundle' }));
+        if (entry.styles) {
+          const css =
+            manifest.module === 'package' ? rewriteStyleUrls(entry.styles, manifest.id, manifest.styles) : entry.styles;
+          cleanup.push(ctx.styles.add(css, {key: 'bundle'}));
+        }
+
+        if (manifest.module === 'package') {
+          if (!manifest.main) throw new Error(`插件 ${manifest.name} 缺少包形态入口 frontend.main`);
+          const mod = await importPluginModuleFromScheme(manifest.id, manifest.main);
+          const activate = resolveActivateFn(mod);
+          if (typeof activate !== 'function') throw new Error(`插件 ${manifest.name} 没有导出 activate 或 apply 函数`);
+          const mainCleanup = await activate(ctx);
+          return () => {
+            if (typeof mainCleanup === 'function') mainCleanup();
+            while (cleanup.length > 0) cleanup.pop()?.();
+          };
+        }
 
         if (!manifest.main) {
           return () => {

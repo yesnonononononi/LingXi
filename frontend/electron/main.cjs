@@ -8,6 +8,7 @@ const { registerDesignMcpBridge } = require('./design-mcp-bridge.cjs');
 const { createBrowserMcpServer } = require('./browser-mcp-server.cjs');
 const { registerBackgroundImages } = require('./background-images.cjs');
 const { registerPluginsManager, resolveBuiltinPluginsRoot } = require('./plugins-manager.cjs');
+const pluginProtocol = require('./plugin-protocol.cjs');
 const { registerPluginHostFs } = require('./plugin-host-fs.cjs');
 const { registerImageActions } = require('./image-actions.cjs');
 const { registerNotificationWindow, normalizePayload } = require('./notification-window.cjs');
@@ -194,11 +195,23 @@ const lxProtocol = petExposure.enabled ? require('./lx-protocol.cjs') : null;
  * `lxa://` 被当成未知 scheme，模型永远加载不出来。</p>
  */
 if (lxProtocol) {
-  lxProtocol.registerLxSchemePrivileges(['lx-media']);
+  lxProtocol.registerLxSchemePrivileges(['lx-media', pluginProtocol.SCHEME]);
 } else {
   protocol.registerSchemesAsPrivileged([
     {
       scheme: 'lx-media',
+      privileges: {
+        standard: true,
+        secure: true,
+        supportFetchAPI: true,
+        stream: true,
+        corsEnabled: true,
+      },
+    },
+    {
+      // 插件包资源：标准 scheme 才有 host 结构（host 当插件 id），secure + corsEnabled
+      // 才能被渲染进程跨源 import 与 fetch
+      scheme: pluginProtocol.SCHEME,
       privileges: {
         standard: true,
         secure: true,
@@ -400,17 +413,20 @@ const backgroundImages = registerBackgroundImages({
   assertTrustedSender,
 });
 
+/** 内置插件根：打包态在 resources/plugins，开发态在仓库 `plugins/`。 */
+const builtinPluginsRoot = resolveBuiltinPluginsRoot({
+  isPackaged: app.isPackaged,
+  resourcesPath: process.resourcesPath,
+  env: process.env,
+});
+
 const pluginsManager = registerPluginsManager({
   ipcMain,
   dialog,
   shell,
   getWindow: () => mainWindow,
   userDataDir,
-  builtinPluginsRoot: resolveBuiltinPluginsRoot({
-    isPackaged: app.isPackaged,
-    resourcesPath: process.resourcesPath,
-    env: process.env,
-  }),
+  builtinPluginsRoot,
   assertTrustedSender,
 });
 
@@ -813,6 +829,13 @@ app.whenReady().then(async () => {
     protocol.handle('lx-media', (request) => pluginHostFs.handleMediaRequest(request));
   } catch (err) {
     console.warn(`[host-fs] lx-media 协议注册失败: ${(err && err.message) || err}`);
+  }
+
+  // 插件包资源协议：包形态插件靠它解析入口与相对 import，注册失败插件就加载不出来
+  try {
+    pluginProtocol.registerPluginProtocol({pluginsRoot: pluginsManager.dir, builtinRoot: builtinPluginsRoot});
+  } catch (err) {
+    console.warn(`[plugin] lx-plugin 协议注册失败: ${(err && err.message) || err}`);
   }
 
   // 先起后端再建窗口：前端一加载就发请求，后端没就绪会满屏请求失败

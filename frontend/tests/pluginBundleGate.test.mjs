@@ -1,0 +1,43 @@
+/**
+ * 插件产物门禁的 C-1 / C-6 双轨守卫。
+ *
+ * <p>形态决定规则：单文件形态走 Blob/data URL，任何外部引用都解析不到；包形态走
+ * `lx-plugin://`，闭在插件目录内的相对引用是合法的、也是它存在的意义。这条规则一旦放松到
+ * 裸包名，前端产物就开始偷偷依赖宿主依赖树。</p>
+ */
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+
+import {findBadUrls, findExternalRefs, normalizeInsidePlugin} from '../scripts/check-plugin-bundles.mjs';
+
+test('C-1 单文件形态：任何外部引用都不行', () => {
+  assert.deepEqual(findExternalRefs("import x from './chunk.js';", 'single'), ['./chunk.js']);
+  assert.deepEqual(findExternalRefs("import x from 'vue';", 'single'), ['vue']);
+  assert.deepEqual(findExternalRefs("const m = await import('./x.js');", 'single'), ['./x.js']);
+  assert.equal(findExternalRefs('export function activate() { return 1; }', 'single').length, 0);
+});
+
+test('C-1 包形态：放行插件目录内的相对引用，裸包名与越界引用仍然禁止', () => {
+  assert.deepEqual(findExternalRefs("import x from './chunk.js';", 'package'), []);
+  assert.deepEqual(findExternalRefs("import x from '../assets/a.js';", 'package'), []);
+  assert.deepEqual(findExternalRefs("import x from 'node-pty';", 'package'), ['node-pty']);
+  assert.deepEqual(findExternalRefs("import x from '../../outside.js';", 'package'), ['越界引用 ../../outside.js']);
+});
+
+test('C-1 不误伤对象字面量里的 from 键', () => {
+  const js = 'const t = () => ({ from: e.glow, light: e.light });\nexport {t as activate};';
+  assert.deepEqual(findExternalRefs(js, 'single'), []);
+});
+
+test('C-6 包形态放行相对 url()，越界与绝对地址仍拦', () => {
+  assert.deepEqual(findBadUrls("a{background:url('./img/x.png')}", 'package'), []);
+  assert.deepEqual(findBadUrls("a{background:url('./img/x.png')}", 'single'), ['./img/x.png']);
+  assert.deepEqual(findBadUrls("a{background:url('../../x.png')}", 'package'), ['../../x.png']);
+  assert.deepEqual(findBadUrls("a{background:url('data:image/png;base64,AA')}", 'package'), []);
+});
+
+test('相对地址归一化：越出插件根返回 null', () => {
+  assert.equal(normalizeInsidePlugin('./a/b.js'), 'dist/a/b.js');
+  assert.equal(normalizeInsidePlugin('../a.js'), 'a.js');
+  assert.equal(normalizeInsidePlugin('../../a.js'), null);
+});

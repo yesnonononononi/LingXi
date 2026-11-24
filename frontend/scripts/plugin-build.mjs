@@ -143,18 +143,46 @@ function preferEsmEntry(resolvedPath) {
   return resolvedPath;
 }
 
-function hostDependencyResolver() {
+/**
+ * 插件构建期依赖声明：插件自己 `package.json` 的 `devDependencies`。
+ *
+ * <p>为什么要声明：前端产物会把依赖内联进单文件，所以构建时得从宿主 node_modules 里取源码。
+ * 但「悄悄用宿主的包」意味着宿主哪天删掉/升级它，插件要到下次构建才发现 —— 而那时已经发版了。
+ * 显式声明把这条约束提前到构建期，且报错能直接告诉作者该写哪一行。</p>
+ */
+function readDeclaredDevDependencies(dir) {
+  const pkgPath = path.join(dir, 'package.json');
+  if (!fs.existsSync(pkgPath)) return {};
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+  const deps = pkg && typeof pkg.devDependencies === 'object' && pkg.devDependencies ? pkg.devDependencies : {};
+  return deps;
+}
+
+/** 裸说明符 → 包名（`@scope/name/sub` 取前两段，其余取第一段）。 */
+function toPackageName(specifier) {
+  const parts = String(specifier).split('/');
+  return specifier.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0];
+}
+
+function hostDependencyResolver(pluginName, declared) {
   return {
-    name: 'lx-plugin-host-deps',
+    name: 'lx-plugin-declared-deps',
     async resolveId(source) {
       if (!source || source.startsWith('.') || source.startsWith('/') || source.startsWith('\0')) return null;
       if (source === 'vue' || source.startsWith('vue/')) return null;
       // 带协议的（`data:`、`node:`、`http:`）与虚拟模块都不碰
       if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(source)) return null;
+      const packageName = toPackageName(source);
+      if (!Object.prototype.hasOwnProperty.call(declared, packageName)) {
+        throw new Error(
+          `${pluginName}: 插件 import 了未声明的依赖 "${packageName}"，` +
+            '请在插件 package.json 的 devDependencies 里声明它（构建时会被内联进产物）',
+        );
+      }
       try {
         return preferEsmEntry(hostRequire.resolve(source));
       } catch {
-        return null;
+        throw new Error(`${pluginName}: 已声明依赖 "${packageName}"，但宿主环境里解析不到（先在 frontend 下安装它）`);
       }
     },
   };
@@ -196,6 +224,7 @@ export async function buildPlugin(dir) {
   const srcDir = path.join(dir, 'src');
   const distDir = path.join(dir, 'dist');
   const manifest = assertManifest(dir);
+  const declaredDeps = readDeclaredDevDependencies(dir);
 
   await build({
     root: dir,
@@ -221,7 +250,7 @@ export async function buildPlugin(dir) {
         generateScopedName: 'lx-[name]-[local]-[hash:base64:5]',
       },
     },
-    plugins: [vue(), hostVueShim(), hostDependencyResolver()],
+    plugins: [vue(), hostVueShim(), hostDependencyResolver(name, declaredDeps)],
   });
 
   const entryPath = path.join(distDir, 'index.js');

@@ -49,26 +49,63 @@ function findTokenDeclarations(css) {
   return [...stripCssComments(css).matchAll(/(--lx-[\w-]+)\s*:/g)].map(match => match[1]);
 }
 
-/** C-6：`url()` 只许 `data:` / `#fragment`；相对路径在 data URL 加载的 CSS 里必裂。 */
-function findBadUrls(css) {
+/**
+ * 归一化相对地址，返回相对插件根的路径；越出插件目录时返回 null。
+ *
+ * <p>基准是产物所在目录 `dist/`：说明符与 CSS 的 `url()` 都相对它解析，
+ * 所以 `../assets/a.js` 落在插件根下仍然合法，而 `../../x.js` 就越界了。</p>
+ */
+function normalizeInsidePlugin(raw, baseDir = 'dist') {
+  const out = baseDir ? baseDir.split('/').filter(Boolean) : [];
+  for (const segment of String(raw).split('/')) {
+    if (!segment || segment === '.') continue;
+    if (segment === '..') {
+      if (out.length === 0) return null;
+      out.pop();
+      continue;
+    }
+    out.push(segment);
+  }
+  return out.join('/');
+}
+
+/** C-6：`url()` 只许 `data:` / `#fragment`；包形态放行相对地址（宿主会改写成 `lx-plugin://`）。 */
+function findBadUrls(css, moduleKind) {
   return [...stripCssComments(css).matchAll(/url\(\s*(['"]?)([^'")]*)\1\s*\)/g)]
     .map(match => match[2].trim())
-    .filter(value => value.length > 0 && !value.startsWith('data:') && !value.startsWith('#'));
+    .filter(value => value.length > 0 && !value.startsWith('data:') && !value.startsWith('#'))
+    .filter(value => moduleKind !== 'package' || /^[a-z][a-z0-9+.-]*:/i.test(value) || normalizeInsidePlugin(value) === null);
 }
 
 /**
  * C-1：产物不得含外部模块引用。
  *
- * <p>`export {x as apply}` 是合法导出，不算；要抓的是 `import … from`、
- * `import(…)`、`require(…)` 和 `export … from`。</p>
+ * <p>单文件形态全禁：宿主用 Blob/data URL 执行它，任何说明符都解析不到。</p>
+ *
+ * <p>包形态放行**闭合在插件目录内的相对引用**（`./x.js`、`../assets/x.js`）—— 那类产物由
+ * `lx-plugin://` 协议按 URL 解析，正是包形态存在的意义。裸包名仍然禁止：前端产物必须自包含，
+ * node 侧依赖由插件自带 `deps/node_modules` 在 utilityProcess 里 require，两套账不能混。</p>
  */
-function findExternalRefs(js) {
+function findExternalRefs(js, moduleKind) {
   const stripped = js.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
   const hits = [];
-  if (/^\s*import\s+[^(]/m.test(stripped)) hits.push('import 语句');
-  if (/\bimport\s*\(/.test(stripped)) hits.push('动态 import()');
-  if (/\brequire\s*\(/.test(stripped)) hits.push('require()');
-  if (/^\s*export\s+[^;{]*\bfrom\b/m.test(stripped)) hits.push('export…from 语句');
+  const specifiers = [
+    ...stripped.matchAll(/(?:\bfrom\s+|\bimport\s*\(\s*|\brequire\s*\(\s*|\bimport\s+)(['"])([^'"\n;{}]+)\1/g),
+  ].map(match => match[2]);
+  for (const specifier of specifiers) {
+    const isRelative = specifier.startsWith('./') || specifier.startsWith('../');
+    if (moduleKind === 'package' && isRelative) {
+      if (normalizeInsidePlugin(specifier) !== null) continue;
+      hits.push(`越界引用 ${specifier}`);
+      continue;
+    }
+    hits.push(specifier);
+  }
+  if (specifiers.length === 0) {
+    // 兜底：抓不到说明符但确实有 import/export…from 语句，一样判外部引用
+    if (/^\s*import\s+[^(]/m.test(stripped)) hits.push('import 语句');
+    else if (/^\s*export\s+[^;{]*\bfrom\b/m.test(stripped)) hits.push('export…from 语句');
+  }
   return hits;
 }
 
@@ -83,6 +120,16 @@ export function checkPlugin(dir) {
   const distDir = path.join(dir, 'dist');
   const entryPath = path.join(distDir, 'index.js');
   const stylesPath = path.join(distDir, 'index.css');
+  // 形态决定超集规则：包形态走 lx-plugin:// 协议，单文件走 Blob/data URL
+  const manifestPath = path.join(dir, 'manifest.json');
+  let moduleKind = 'single';
+  if (fs.existsSync(manifestPath)) {
+    try {
+      moduleKind = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))?.frontend?.module === 'package' ? 'package' : 'single';
+    } catch {
+      moduleKind = 'single';
+    }
+  }
 
   if (!fs.existsSync(entryPath)) {
     return {name, problems: ['缺少产物 dist/index.js（先跑 npm run plugins:build）']};
@@ -100,9 +147,10 @@ export function checkPlugin(dir) {
   const jsBytes = Buffer.byteLength(js);
   if (jsBytes > MAX_JS_BYTES) problems.push(`C-2 入口 ${(jsBytes / 1024).toFixed(0)}KB 超过上限 5MB`);
 
-  const externals = findExternalRefs(js);
+  const externals = findExternalRefs(js, moduleKind);
   if (externals.length > 0) {
-    problems.push(`C-1 产物含外部引用 ${externals.join(' / ')}（宿主用 Blob/data URL 执行，解析不到）`);
+    const reason = moduleKind === 'package' ? '包形态只放行插件目录内的相对引用' : '宿主用 Blob/data URL 执行，解析不到';
+    problems.push(`C-1 产物含外部引用 ${externals.slice(0, 3).join(' / ')}（${reason}）`);
   }
 
   if (fs.existsSync(stylesPath)) {
@@ -118,9 +166,9 @@ export function checkPlugin(dir) {
       problems.push(`C-4 CSS 声明了宿主令牌 ${[...new Set(tokenDecls)].slice(0, 5).join(', ')}（只能消费，不能声明）`);
     }
     if (/!important/.test(css)) problems.push('C-5 CSS 出现 !important（改外观请走槽位）');
-    const badUrls = findBadUrls(css);
+    const badUrls = findBadUrls(css, moduleKind);
     if (badUrls.length > 0) {
-      problems.push(`C-6 CSS 出现非内联 url() ${badUrls.slice(0, 3).join(', ')}（data URL 加载下相对路径必裂）`);
+      problems.push(`C-6 CSS 出现非内联 url() ${badUrls.slice(0, 3).join(', ')}（单文件形态下相对路径必裂）`);
     }
   }
 
@@ -137,6 +185,8 @@ export function checkPlugin(dir) {
 
   return {name, problems};
 }
+
+export {findExternalRefs, findBadUrls, normalizeInsidePlugin};
 
 function main() {
   const dirs = listPluginDirs();

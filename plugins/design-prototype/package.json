@@ -1,0 +1,8 @@
+{
+  "name": "lx-plugin-design-prototype",
+  "private": true,
+  "description": "设计原型插件的构建期依赖声明：产物会把它们内联进单文件。",
+  "devDependencies": {
+    "moveable": "^0.53.0"
+  }
+}
