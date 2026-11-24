@@ -1,0 +1,121 @@
+/**
+ * 「本轮改动」清单的回滚交互状态机：空闲 → 读计划 → 勾选 → 提交 → 出结果。
+ *
+ * <p><b>两段式是契约</b>：必须先把计划拉回来（`preview` 只读），用户看到哪些能撤、哪些为什么不能，
+ * 才允许提交。所以进入勾选态的入口只有一个 `begin`，它不发写盘请求。</p>
+ *
+ * <p><b>结果只认后端回执</b>：不做乐观渲染，写成功与否逐文件看 `outcomes`。
+ * 清单里「已回滚」标记由后端重推轮次视图刷新，这里不自己改。</p>
+ */
+import {computed, ref, type ComputedRef, type Ref} from 'vue';
+import {t} from '../i18n';
+import {isOk} from '../utils/api';
+import {FileRollbackAPI, type FileRollbackResult} from '../services/fileRollback';
+import {
+  defaultRollbackSelection,
+  resolveRollbackRows,
+  submittedRollbackPaths,
+  type RollbackRowState
+} from '../utils/fileRollbackPlan';
+
+export type RollbackPhase = 'idle' | 'loading' | 'selecting' | 'running' | 'done';
+
+/** 一段风险动作的可见状态：`selecting`/`running` 时清单要切换成勾选形态。 */
+export interface FileRollback {
+  phase: Ref<RollbackPhase>;
+  rows: Ref<RollbackRowState[]>;
+  selected: Ref<string[]>;
+  result: Ref<FileRollbackResult | null>;
+  error: Ref<string | null>;
+  selecting: ComputedRef<boolean>;
+  canConfirm: ComputedRef<boolean>;
+  begin: (executionId: string, filePaths: string[]) => Promise<void>;
+  toggle: (filePath: string) => void;
+  confirm: (executionId: string) => Promise<void>;
+  reset: () => void;
+  gate: (filePath: string) => RollbackRowState;
+  isSelected: (filePath: string) => boolean;
+}
+
+/** 请求层失败翻成人话：后端业务拒绝走 `Result.errMsg`，网络/协议异常走 `Error.message`。 */
+function describeFailure(failure: unknown): string {
+  return failure instanceof Error && failure.message
+    ? failure.message
+    : t('turnFileChanges.rollbackRequestFailed');
+}
+
+export function useFileRollback(): FileRollback {
+  const phase = ref<RollbackPhase>('idle');
+  const rows = ref<RollbackRowState[]>([]);
+  const selected = ref<string[]>([]);
+  const result = ref<FileRollbackResult | null>(null);
+  const error = ref<string | null>(null);
+
+  const selecting = computed(() => phase.value === 'selecting' || phase.value === 'running');
+  const canConfirm = computed(() => phase.value === 'selecting' && selected.value.length > 0);
+
+  const gate = (filePath: string): RollbackRowState =>
+    rows.value.find(row => row.filePath === filePath)
+      ?? {filePath, actionable: false, reason: null};
+
+  const isSelected = (filePath: string): boolean => selected.value.includes(filePath);
+
+  const reset = (): void => {
+    phase.value = 'idle';
+    rows.value = [];
+    selected.value = [];
+    result.value = null;
+    error.value = null;
+  };
+
+  const begin = async (executionId: string, filePaths: string[]): Promise<void> => {
+    phase.value = 'loading';
+    error.value = null;
+    result.value = null;
+    selected.value = [];
+    try {
+      const response = await FileRollbackAPI.preview(executionId);
+      if (!isOk(response?.code) || !response.data) {
+        error.value = response?.errMsg || t('turnFileChanges.rollbackPreviewFailed');
+        phase.value = 'idle';
+        return;
+      }
+      rows.value = resolveRollbackRows(response.data, filePaths);
+      selected.value = defaultRollbackSelection(rows.value);
+      phase.value = 'selecting';
+    } catch (failure) {
+      error.value = describeFailure(failure);
+      phase.value = 'idle';
+    }
+  };
+
+  const toggle = (filePath: string): void => {
+    if (!gate(filePath).actionable) return;
+    selected.value = isSelected(filePath)
+      ? selected.value.filter(path => path !== filePath)
+      : [...selected.value, filePath];
+  };
+
+  const confirm = async (executionId: string): Promise<void> => {
+    const paths = submittedRollbackPaths(rows.value, selected.value);
+    if (phase.value !== 'selecting' || paths.length === 0) return;
+    phase.value = 'running';
+    error.value = null;
+    try {
+      const response = await FileRollbackAPI.rollback(executionId, paths);
+      if (!isOk(response?.code) || !response.data) {
+        error.value = response?.errMsg || t('turnFileChanges.rollbackRequestFailed');
+        phase.value = 'selecting';
+        return;
+      }
+      result.value = response.data;
+      phase.value = 'done';
+    } catch (failure) {
+      error.value = describeFailure(failure);
+      phase.value = 'selecting';
+    }
+  };
+
+  return {phase, rows, selected, result, error, selecting, canConfirm,
+    begin, toggle, confirm, reset, gate, isSelected};
+}

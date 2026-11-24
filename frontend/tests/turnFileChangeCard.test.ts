@@ -143,12 +143,21 @@ test('TurnFileChangeCard：执行标识唯一时给回滚入口，混了两个�
   const single = await mountCard(t);
   const buttons = findAll(single.root, node => node.props['data-testid'] === 'turn-file-changes-rollback');
   assert.equal(buttons.length, 1, '同一执行才允许整批回滚');
-  assert.match(text(buttons[0]), /回滚这次执行的文件改动/);
+  assert.match(text(buttons[0]), /回滚选中文件/);
 
   // 数据异常（一卡两个执行）时宁可不给入口：按钮会把回滚落到「别人的执行」上。
   const mixed = await mountCard(t, [...ITEMS, {...ITEMS[0], filePath: '/ws/b.ts', executionId: 'e2'}]);
   assert.equal(findAll(mixed.root,
     node => node.props['data-testid'] === 'turn-file-changes-rollback').length, 0);
+});
+
+test('TurnFileChangeCard：挂载后不进入勾选态，勾选框只在点入口后出现', async (t) => {
+  const {root} = await mountCard(t);
+
+  assert.equal(findAll(root, node => node.props['data-testid'] === 'turn-file-change-check').length, 0,
+    '勾选框是显式动作之后才有的，不能一挂载就摆在清单里');
+  assert.equal(findAll(root, node => node.props['data-testid'] === 'turn-file-changes-rollback-actions').length, 0,
+    '确认条同样只在勾选态出现');
 });
 
 test('TurnFileChangeCard：「已回滚」标记只来自后端 rolledBack，不在前端推断', async (t) => {
