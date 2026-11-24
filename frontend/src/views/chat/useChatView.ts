@@ -738,7 +738,12 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       draft.clearAfterSend();
       // 同一次受理里后端已清 draft_key（首条消息转正）：本地摘掉草稿标识，它会话才进侧栏树。
       // 不能提前乐观置位 —— 受理被拒时草稿仍在，置了就等于凭空造出一条「已转正」的假会话。
+      const promoted = session.isDraft === true;
       session.isDraft = false;
+      // 转正这一刻后端已经按首条提问改过名、按 update_time 重排过：名字与组内位置都只认库。
+      // 不重拉就一直挂着占位名「新会话」，而且本地那条还停在创建时的旧位置（落在组尾，
+      // 被「展开显示」折叠掉）。前端不自己起名、不自己排序，只重新对齐一次权威列表。
+      if (promoted) void sessionList.reconcileSessionList();
       return true;
     } catch (err) {
       console.error('发送消息失败:', err);

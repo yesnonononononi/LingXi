@@ -191,6 +191,9 @@ export function useChatSessionList(options: ChatSessionListOptions) {
    *
    * <p>写操作失败后必须走一次：本地列表可能已经落后于库（比如会话在别处被清掉），
    * 不重拉就会拿着陈旧的行反复重试，而用户看到的永远是同一句失败。</p>
+   *
+   * <p>首条消息受理（草稿转正）后也要走一次：会话名与组内位置都是后端算的，
+   * 前端不自己取名、不自己排序，只把权威结果搬回来。</p>
    */
   const reconcileSessionList = async () => {
     const snapshot = await chatApi.fetchSessions();
@@ -327,5 +330,6 @@ export function useChatSessionList(options: ChatSessionListOptions) {
     handleClearSessions,
     handleClearCurrentSession,
     handleExportSession,
+    reconcileSessionList,
   };
 }
