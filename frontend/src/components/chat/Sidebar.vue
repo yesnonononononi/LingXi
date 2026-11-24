@@ -314,7 +314,9 @@ onBeforeUnmount(() => {
     :class="[
       // 整列从窗口顶开始排（条带行落在标题栏条带里），但**表面**让开条带：底色与虚化都在下面的
       // 表面层上，从条带下沿起铺。条带那 36px 由 ChatView 的条带表面层统一铺，两边同款不叠加。
-      'relative shrink-0 overflow-hidden transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] z-30 select-none',
+      // 宽度**不做过渡**：width 是布局属性，过渡期间每帧都会把对话列连同整棵消息树重排一遍，
+      // 长历史下 300ms 就是十几次全量重排，连点几下主线程直接堵死。开合改为瞬时到位，只付一次重排。
+      'relative shrink-0 overflow-hidden z-30 select-none',
       'h-full text-lx-primary-soft',
       isCollapsed ? 'w-16' : 'w-64'
     ]"
@@ -322,7 +324,7 @@ onBeforeUnmount(() => {
     <!-- 表面层：铺在整列背后，顶端从条带下沿开始（.lx-titlebar-offset-top）。
          虚化必须挂在这一层，不能挂 aside —— backdrop-filter 会给 fixed 后代造包含块，
          挂在外层时任何 fixed 子元素都会以侧栏而非视口为原点错位。
-         宽度靠 inset-x-0 跟随 aside 的宽度动画，不用自己再写一条过渡。 -->
+         宽度靠 inset-x-0 跟随 aside，不用自己再写一条过渡（aside 已无宽度动画）。 -->
     <div
       :class="[
         'pointer-events-none absolute inset-x-0 bottom-0 transition-[background-color] duration-300 lx-titlebar-offset-top bg-lx-surface-sidebar'
@@ -333,7 +335,7 @@ onBeforeUnmount(() => {
       }"
       aria-hidden="true"
     />
-    <!-- 固定宽度画布：内容按目标宽度（展开 256px / 收起 64px）一次性排版，外层宽度动画只推进裁切窗口，杜绝展开瞬间文字折行挤压 -->
+    <!-- 固定宽度画布：内容按目标宽度（展开 256px / 收起 64px）一次性排版，外层宽度瞬时到位，杜绝展开瞬间文字折行挤压 -->
     <SlotOutlet name="conversation.sidebar.surface" kind="single" :owner="{ isCollapsed, isDark }">
     <div :class="['relative h-full flex flex-col', isCollapsed ? 'w-16' : 'w-64']">
     <!-- 标题栏条带行：只放展开 / 收起按钮，占原来 Logo 的位置（条带最左）。条带是窗口拖动区，
