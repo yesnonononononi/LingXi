@@ -385,17 +385,35 @@ onBeforeUnmount(() => {
       <AppMenuBar v-if="!isCollapsed" :groups="menuBarGroups" class="ml-1" />
     </div>
 
-    <!-- Logo 行：内容区第一行（条带下方），左对齐。比原先挤在条带里那版放大一档，
-         收起时不渲染（条带里那个按钮独占，图标态由下面的「+」按钮承担）。 -->
-    <div v-if="!isCollapsed" class="shrink-0 px-3 pt-1 pb-2 flex items-center gap-2">
-      <img :src="logoUrl" alt="LingXi" class="h-8 w-8 object-contain drop-shadow-sm" />
-      <span class="font-bold text-base tracking-tight text-lx-primary dark:text-lx-primary-soft">
-        LingXi
-      </span>
+    <!-- Logo 行：内容区第一行（条带下方），左对齐。整行是新会话入口 ——
+         独立的「新会话」按钮撤掉后功能收回到这里：点一下回到当前工作区的空白主界面
+         （幂等取草稿会话），输入框顶部随之露出项目下拉框。
+         收起态放不下文字，只留居中的 Logo 图标按钮。 -->
+    <div
+      class="shrink-0 pt-1 pb-2 flex items-center"
+      :class="isCollapsed ? 'px-2 justify-center' : 'px-3'"
+    >
+      <button
+        type="button"
+        data-slot="sidebar-new-session"
+        :title="t('chat.sidebar.newChat')"
+        :aria-label="t('chat.sidebar.newChat')"
+        :class="[
+          'flex items-center gap-2 rounded-xl transition-colors cursor-pointer',
+          isCollapsed ? 'p-1' : '-mx-1 px-1 py-0.5',
+          isDark ? 'hover:bg-lx-surface-hover' : 'hover:bg-lx-surface-active/70'
+        ]"
+        @click="emit('newSession', activeWorkspaceId)"
+      >
+        <img :src="logoUrl" alt="LingXi" class="h-8 w-8 object-contain drop-shadow-sm" />
+        <span
+          v-if="!isCollapsed"
+          class="font-bold text-base tracking-tight text-lx-primary dark:text-lx-primary-soft"
+        >
+          LingXi
+        </span>
+      </button>
     </div>
-
-    <!-- 新会话入口已移除：侧栏顶部不放这个按钮（新建走工作区行的「在该工作区新建会话」与全局快捷键）。
-         `newSession` 事件与 isCreatingSession 仍保留在对外契约里，插槽替身照样能用。 -->
 
 
     <!-- Workspaces Section Header -->

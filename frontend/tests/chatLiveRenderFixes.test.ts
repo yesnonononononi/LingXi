@@ -64,7 +64,8 @@ axios.defaults.adapter = (async (config: any) => {
     return ok({
       id: SID, name: body.name || '新对话', workspaceId: body.workspaceId ?? null, workDir: null,
       teamId: body.teamId ?? null, agentId: null, rootSessionId: null, runStatus: 'IDLE', lastOutcome: null,
-      createTime: null, updateTime: null, isRead: true, isPinned: false, renderStatus: null, version: null,
+      createTime: null, updateTime: null, isRead: true, isPinned: false, isDraft: true,
+      renderStatus: null, version: null,
     });
   }
   if (url.includes('/draft')) {
@@ -183,7 +184,7 @@ test('缺陷2：loadInitialData 必须把会话列表写回 localSessions（左�
   assert.equal(localSessions.value[0].id, SID);
 });
 
-test('设计画布按需建会话：无工作空间仅提示不建库；并发调用单飞去重且锁定空会话工作区切换', async () => {
+test('设计画布按需建会话：无工作空间仅提示不建库；并发调用单飞去重且草稿会话仍可切项目', async () => {
   setActivePinia(createPinia());
   createPayloads.length = 0;
   const scope = effectScope();
@@ -212,7 +213,11 @@ test('设计画布按需建会话：无工作空间仅提示不建库；并发�
   assert.equal(createPayloads[0]?.workspaceId, bigWorkspaceId, '雪花 workspaceId 不得经 Number() 截断精度');
   assert.equal(view.localActiveId.value, SID);
   assert.equal(view.displayedMessages.value.length, 0);
-  assert.equal(view.canChangeWorkspace.value, false, '已入库的 0 消息空会话必须锁定工作区不可切换');
+  assert.equal(
+    view.canChangeWorkspace.value,
+    true,
+    '草稿会话仍允许切项目：切的是目标工作区自己的草稿行，不是给当前行改绑 workspaceId',
+  );
 
   scope.stop();
 });

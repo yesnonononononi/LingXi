@@ -941,15 +941,20 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
 
   const hasMessages = computed(() => !!displayedMessages.value?.length || sessionList.isLoadingCurrentSession.value);
 
-  /** 切换项目目录按钮只能存在于尚未落库且没有任何消息记录的新会话。 */
+  /**
+   * 切换项目目录按钮只在「还没落库消息」的会话里出现。
+   *
+   * <p>草稿会话放行：选项目不是给当前会话改绑工作区（后端建库即锁定 workspaceId），
+   * 而是切到目标工作区自己的草稿行（{@code switchWorkspaceTo}）。已转正的会话一律不给，
+   * 否则用户会以为能把老会话挪到别的目录。</p>
+   */
   const canChangeWorkspace = computed(() => {
     if (subSession.activeViewingSubSessionId.value !== null) return false;
     if (sessionList.isLoadingCurrentSession.value || subSession.isLoadingSubMessages.value) return false;
-    // 后端在 SessionServiceImpl#initialize 建库时即锁定 workspaceId，0 消息的已入库空会话也不可再改绑工作区。
-    const active = currentActiveSession.value;
-    if (active && isPersistedSessionId(active.id)) return false;
     if (displayedMessages.value.length > 0) return false;
-    return true;
+    const active = currentActiveSession.value;
+    if (!active) return true;
+    return active.isDraft === true;
   });
 
   // 消息数组变化时的滚动跟随（触顶前置插入不滚到底）。
