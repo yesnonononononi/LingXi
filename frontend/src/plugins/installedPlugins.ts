@@ -17,9 +17,18 @@ interface PluginModule {
   readonly default?: PluginModule | PluginActivateFn;
 }
 
+/** 插件加载失败：id + 用户看得懂的原因。界面要显示它，不能只 console。 */
+export interface PluginLoadFailure {
+  readonly id: string;
+  readonly name: string;
+  readonly code: string;
+  readonly message: string;
+}
+
 const HOST_API_VERSION = '3';
 const installedError = ref<string | null>(null);
 const installedLoading = ref(false);
+const loadFailures = ref<PluginLoadFailure[]>([]);
 let initialized = false;
 let moduleLoadSeq = 0;
 
@@ -192,6 +201,40 @@ export async function initInstalledPlugins(): Promise<void> {
   await reloadInstalledPlugins();
 }
 
+/**
+ * 加载一批插件：先逐个体检，再注册。
+ *
+ * <p>体检不过的整体跳过并记进 `loadFailures`：半注册的插件会抢到槽位却渲染不出内容,
+ * 用户看到的是空白面板而不是「这个插件坏了」。同一 id 之前注册过的要先摘掉，别留半截能力。</p>
+ */
+export async function loadPlugins(manifests: InstalledPluginManifest[]): Promise<PluginLoadFailure[]> {
+  const api = resolvePluginsApi();
+  if (!api) return [];
+  const failures: PluginLoadFailure[] = [];
+  for (const manifest of manifests) {
+    const inspected = await api.inspect(manifest.id);
+    const detail = inspected.ok ? inspected.inspect : undefined;
+    if (!detail || !detail.ok || !detail.manifest) {
+      const first = detail?.errors?.[0];
+      failures.push({
+        id: manifest.id,
+        name: manifest.name,
+        code: first?.code ?? 'INSPECT_FAILED',
+        message: first?.message ?? inspected.error ?? '插件体检失败',
+      });
+      unregisterPlugin(manifest.id);
+      continue;
+    }
+    await registerInstalled(api, detail.manifest);
+  }
+  return failures;
+}
+
+/** 加载失败的插件清单（插件管理页要显示原因，不能只写日志）。 */
+export function usePluginLoadFailures() {
+  return loadFailures;
+}
+
 export async function reloadInstalledPlugins(): Promise<void> {
   const api = resolvePluginsApi();
   if (!api) return;
@@ -207,9 +250,7 @@ export async function reloadInstalledPlugins(): Promise<void> {
         unregisterPlugin(current.id);
       }
     }
-    for (const manifest of list) {
-      await registerInstalled(api, manifest);
-    }
+    loadFailures.value = await loadPlugins(list);
   } catch (err) {
     installedError.value = err instanceof Error ? err.message : String(err);
   } finally {

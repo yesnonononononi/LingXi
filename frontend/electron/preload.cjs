@@ -33,6 +33,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   /** 前端插件：只能按 id 读已安装插件，安装必须经用户在系统对话框中选目录。 */
   plugins: {
     list: () => ipcRenderer.invoke('plugins:list'),
+    /** 加载前体检：依赖、node 运行时、权限声明；失败时整体不加载。 */
+    inspect: (pluginId) => ipcRenderer.invoke('plugins:inspect', pluginId),
     readEntry: (pluginId) => ipcRenderer.invoke('plugins:read-entry', pluginId),
     readAsset: (request) => ipcRenderer.invoke('plugins:read-asset', request),
     installFromDir: () => ipcRenderer.invoke('plugins:install-from-dir'),

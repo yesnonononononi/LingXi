@@ -11,6 +11,7 @@ import {
   reloadInstalledPlugins,
   resetInstalledPluginsForTest,
   uninstallPlugin,
+  usePluginLoadFailures,
 } from '../src/plugins/installedPlugins';
 import {resetPluginHost, togglePlugin, usePluginHost} from '../src/plugins/pluginHost';
 import {useBackgroundPreference, setPluginCanvasImage, clearPluginCanvasImage} from '../src/composables/useBackgroundPreference';
@@ -42,10 +43,41 @@ function createFakePluginsBridge(initial: FakePluginRecord[]) {
   let pendingInstall: FakePluginRecord | null = null;
   let pendingRefresh: FakePluginRecord | null = null;
   let refreshFails = false;
+  const inspectFailures = new Map<string, {code: string; message: string}>();
 
   const api: ElectronPluginsAPI = {
     async list() {
       return { ok: true, plugins: Array.from(store.values(), item => item.manifest) };
+    },
+    async inspect(pluginId) {
+      const record = store.get(pluginId);
+      if (!record) {
+        return {
+          ok: true,
+          inspect: {
+            ok: false,
+            manifest: null,
+            deps: {},
+            runtime: null,
+            nativeBinary: false,
+            warnings: [],
+            errors: [{code: 'MANIFEST_INVALID', message: `插件未安装：${pluginId}`}],
+          },
+        };
+      }
+      const failure = inspectFailures.get(pluginId);
+      return {
+        ok: true,
+        inspect: {
+          ok: !failure,
+          manifest: record.manifest,
+          deps: {},
+          runtime: null,
+          nativeBinary: false,
+          warnings: [],
+          errors: failure ? [failure] : [],
+        },
+      };
     },
     async readEntry(pluginId) {
       readEntryCalls.push(pluginId);
@@ -94,6 +126,10 @@ function createFakePluginsBridge(initial: FakePluginRecord[]) {
     },
     failRefresh(value: boolean) {
       refreshFails = value;
+    },
+    failInspect(pluginId: string, failure: {code: string; message: string} | null) {
+      if (failure) inspectFailures.set(pluginId, failure);
+      else inspectFailures.delete(pluginId);
     },
     api,
   };
@@ -568,4 +604,36 @@ test('G-4 插件激活时注入清单样式，停用后整节点回收', async (
 
   await togglePlugin('bundle.styled');
   assert.equal(env.styleNodes.length, 0, '停用后不得留下孤儿样式节点');
+});
+
+test('体检不过的插件整体跳过：不注册、不激活，失败原因交界面显示', async () => {
+  const bridge = createFakePluginsBridge([
+    {
+      manifest: {
+        id: 'broken.plugin',
+        name: '坏插件',
+        version: '1.0.0',
+        main: 'index.js',
+        hostApiVersion: '2',
+        description: '依赖缺失',
+        author: 'LingXi',
+      },
+      source: 'export function activate() {}',
+      assets: {},
+    },
+  ]);
+  const globals = installTestGlobals(bridge.api);
+  restoreGlobals = globals.restore;
+  bridge.failInspect('broken.plugin', {code: 'DEP_MISSING', message: '插件声明了依赖 node-pty，但 deps 下没有安装'});
+
+  await reloadInstalledPlugins();
+
+  assert.equal(usePluginHost().plugins.value.some(item => item.id === 'broken.plugin'), false);
+  // 入口一次都不许读：体检不过就不该碰到插件代码
+  assert.deepEqual(bridge.readEntryCalls, []);
+  const failures = usePluginLoadFailures();
+  assert.equal(failures.value.length, 1);
+  assert.equal(failures.value[0].id, 'broken.plugin');
+  assert.equal(failures.value[0].code, 'DEP_MISSING');
+  assert.match(failures.value[0].message, /node-pty/);
 });

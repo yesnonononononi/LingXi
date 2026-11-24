@@ -215,6 +215,16 @@ export interface InstalledPluginManifest {
     }>;
   };
   readonly permissions?: readonly string[];
+  /** 入口形态：`single`（单文件 ESM，历史形态）或 `package`（自带 deps 的包形态）。 */
+  readonly module?: 'single' | 'package';
+  /** 插件自带依赖：包名 → 版本声明。宿主不提供任何包，这份清单就是解析依据。 */
+  readonly dependencies?: Readonly<Record<string, string>>;
+  /** 插件自己的 node 运行时入口（相对插件目录）；声明了才允许起 utilityProcess。 */
+  readonly runtime?: { readonly node: string } | null;
+  /** 声明支持的最低宿主 Electron 版本；只做展示与诊断，不做硬校验（N-API 模块跨版本可用）。 */
+  readonly engine?: { readonly electron: string };
+  /** 安装来源类型：`dir`（从目录安装，可刷新）或 `zip`（安装包，只能重装）。 */
+  readonly sourceType?: 'dir' | 'zip' | '';
   /**
    * 安装时记录的源目录（空串 = 没有来源，刷新快照无从谈起）。
    *
@@ -301,8 +311,23 @@ export interface ElectronHostFsAPI {
   }>;
 }
 
+/** 加载前体检结果：deps 的实际版本、node 运行时与能力声明校验。 */
+export interface PluginInspectResult {
+  readonly ok: boolean;
+  readonly manifest: InstalledPluginManifest | null;
+  readonly deps: Readonly<Record<string, { readonly declared: string; readonly actual: string | null; readonly path: string }>>;
+  readonly runtime: { readonly entry: string } | null;
+  readonly nativeBinary: boolean;
+  readonly warnings: readonly string[];
+  readonly errors: ReadonlyArray<{ readonly code: string; readonly message: string }>;
+  readonly builtin?: boolean;
+}
+
 export interface ElectronPluginsAPI {
   list: () => Promise<{ ok: boolean; plugins?: InstalledPluginManifest[]; error?: string }>;
+  /** 加载前体检：依赖、node 运行时、权限声明一次验完；失败要整体跳过而不是半注册。 */
+  inspect: (pluginId: string) => Promise<{ ok: boolean; inspect?: PluginInspectResult; error?: string }>;
+
   readEntry: (pluginId: string) => Promise<{
     ok: boolean;
     manifest?: InstalledPluginManifest;
