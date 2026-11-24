@@ -58,8 +58,16 @@ export type TokenAuditToolGroupKind = 'MCP' | 'SKILL' | 'ORDINARY';
 export interface TokenAuditAmountVO {
   /** 该组占用的 token 数。`Long` 可能被序列化成字符串，归一化时统一收敛。 */
   tokens?: TokenAuditNumeric;
-  /** 占比（0..1），后端已按所属口径算好；缺失表示「不知道」。 */
+  /** 占比（0..1）：分母是**上下文上限**（窗口占用），后端已算好；缺失表示「不知道」。 */
   ratio?: TokenAuditNumeric;
+  /**
+   * 占比（0..1）：分母是**本次审计的上下文总量**（内部构成）。
+   *
+   * <p>两份口径的分母不同，同一行两个数不可相加、不可互换：`ratio` 回答「窗口用了多少」，
+   * `ratioByTotal` 回答「这一份占了本次发出去的内容多少」。缺失表示框架没测到（老快照没有这个字段），
+   * **不等于 0**。</p>
+   */
+  ratioByTotal?: TokenAuditNumeric;
 }
 
 /** 单个工具的 token 占用。 */
@@ -213,8 +221,10 @@ export interface SessionTokenAuditVO {
 export interface TokenAuditAmount {
   /** 该组占用的 token 数；`null` = 不知道（不是 0）。 */
   tokens: number | null;
-  /** 占比（0..1）；`null` = 不知道。 */
+  /** 占比（0..1），分母是上下文上限；`null` = 不知道。 */
   ratio: number | null;
+  /** 占比（0..1），分母是本次上下文总量；`null`/缺失 = 不知道（不是 0，老快照没有这一项）。 */
+  ratioByTotal?: number | null;
 }
 
 /** 单个工具的 token 占用（已归一）。 */

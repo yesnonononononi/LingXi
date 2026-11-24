@@ -149,13 +149,15 @@ public final class TokenAuditFrameworkViewConverter {
                                    DocumentElement<?> element, Integer tokens) {
         if (tokens == null) return;
         messages.add(TokenAuditCategoryVO.builder().type(type).tokens(tokens)
-                .ratio(element.getRatio()).expandable("TOOL".equals(type)).build());
+                .ratio(element.getRatioByMaxRange()).ratioByTotal(element.getRatioByTotal())
+                .expandable("TOOL".equals(type)).build());
     }
 
     private static TokenAuditOverheadItemVO amount(DocumentElement<Integer> element) {
         Integer tokens = value(element);
         return tokens == null ? null : TokenAuditOverheadItemVO.builder()
-                .tokens(tokens).ratio(element.getRatio()).build();
+                .tokens(tokens).ratio(element.getRatioByMaxRange())
+                .ratioByTotal(element.getRatioByTotal()).build();
     }
 
     private static TokenAuditToolBreakdownVO toolView(DocumentElement<ToolAuditDocument> element,
@@ -171,7 +173,8 @@ public final class TokenAuditFrameworkViewConverter {
         }
         // 普通工具只有逐工具计数，没有组总量和比例，不能以求和或减法补齐。
         TokenAuditOrdinaryToolsVO ordinary = items.isEmpty() ? null : new TokenAuditOrdinaryToolsVO(items);
-        return TokenAuditToolBreakdownVO.builder().tokens(document.toolTokens()).ratio(element.getRatio())
+        return TokenAuditToolBreakdownVO.builder().tokens(document.toolTokens())
+                .ratio(element.getRatioByMaxRange()).ratioByTotal(element.getRatioByTotal())
                 .ordinary(ordinary).mcp(group("MCP", document.mcpDetail()))
                 .skill(group("SKILL", document.skillDetail())).build();
     }
@@ -179,7 +182,8 @@ public final class TokenAuditFrameworkViewConverter {
     private static TokenAuditToolGroupVO group(String kind, DocumentElement<ToolElement> element) {
         ToolElement item = value(element);
         return item == null ? null : TokenAuditToolGroupVO.builder().groupKind(kind)
-                .tokens(item.totalTokens()).ratio(element.getRatio()).build();
+                .tokens(item.totalTokens()).ratio(element.getRatioByMaxRange())
+                .ratioByTotal(element.getRatioByTotal()).build();
     }
 
     private static <T> T value(DocumentElement<T> element) {

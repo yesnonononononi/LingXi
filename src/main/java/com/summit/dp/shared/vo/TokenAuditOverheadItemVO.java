@@ -11,7 +11,10 @@ public class TokenAuditOverheadItemVO {
 
     /** 子项 token 数。 */
     private Integer tokens;
-    /** 框架原始比例。 */
+    /** 框架原始比例：占上下文上限。 */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private Double ratio;
+    /** 框架原始比例：占本次上下文总量。 */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Double ratioByTotal;
 }

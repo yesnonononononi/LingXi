@@ -108,7 +108,7 @@ class TokenAuditConverterTest {
                 .tokenMeta(tokens)
                 .status(status)
                 .type("int")
-                .ratio(0.0)
+                .ratioByMaxRange(0.0)
                 .build();
     }
 

@@ -118,6 +118,7 @@ const normalizeAmount = (raw: unknown): TokenAuditAmount | null => {
   return {
     tokens: toTokenAuditNumber(readField(raw, 'tokens')),
     ratio: toTokenAuditNumber(readField(raw, 'ratio')),
+    ratioByTotal: toTokenAuditNumber(readField(raw, 'ratioByTotal')),
   };
 };
 
@@ -143,6 +144,7 @@ const normalizeToolGroup = (raw: unknown): TokenAuditToolGroup | null => {
     groupKind: kind as TokenAuditToolGroupKind,
     tokens: toTokenAuditNumber(readField(raw, 'tokens')),
     ratio: toTokenAuditNumber(readField(raw, 'ratio')),
+    ratioByTotal: toTokenAuditNumber(readField(raw, 'ratioByTotal')),
   };
 };
 
@@ -159,6 +161,7 @@ const normalizeToolBreakdown = (raw: unknown): TokenAuditToolBreakdown | null =>
   return {
     tokens: toTokenAuditNumber(readField(raw, 'tokens')),
     ratio: toTokenAuditNumber(readField(raw, 'ratio')),
+    ratioByTotal: toTokenAuditNumber(readField(raw, 'ratioByTotal')),
     mcp: normalizeToolGroup(readField(raw, 'mcp')),
     skill: normalizeToolGroup(readField(raw, 'skill')),
     ordinary: normalizeOrdinaryTools(readField(raw, 'ordinary')),
@@ -174,6 +177,7 @@ const normalizeCategory = (raw: unknown): TokenAuditCategory | null => {
     type: type as TokenAuditCategoryType,
     tokens: toTokenAuditNumber(readField(raw, 'tokens')),
     ratio: toTokenAuditNumber(readField(raw, 'ratio')),
+    ratioByTotal: toTokenAuditNumber(readField(raw, 'ratioByTotal')),
     expandable: readField(raw, 'expandable') === true,
   };
 };

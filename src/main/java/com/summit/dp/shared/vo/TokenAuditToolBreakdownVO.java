@@ -11,9 +11,12 @@ public class TokenAuditToolBreakdownVO {
 
     /** 框架工具计数，与 TOOL 消息行同源，不要求等于各分组之和。 */
     private Integer tokens;
-    /** 框架原始比例。 */
+    /** 框架原始比例：占上下文上限。 */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private Double ratio;
+    /** 框架原始比例：占本次上下文总量。 */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Double ratioByTotal;
     /** MCP 工具分组；本轮没有 MCP 调用时为 null。 */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private TokenAuditToolGroupVO mcp;

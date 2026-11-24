@@ -87,8 +87,51 @@ export interface TokenAuditMessageRow {
   type: TokenAuditCategoryType;
   labelKey: string;
   tokens: number;
+  /** 占上下文上限；null = 不知道。 */
   ratio?: number | null;
+  /** 占本次上下文总量；null = 不知道（老快照没这个字段）。 */
+  ratioByTotal?: number | null;
   expandable: boolean;
+}
+
+/**
+ * 占比分母口径。
+ *
+ * <p>两个数都是后端算好的，前端只切换「看哪一个」：`max` 是窗口占用（离上限还剩多少），
+ * `total` 是本次内容的内部分配（谁吃掉了这次发出去的 token）。切换不重算任何数，
+ * 也不能把两种口径混着比。</p>
+ */
+export type TokenAuditRatioDenominator = 'max' | 'total';
+
+/** 分母切换 tab 的一项：值 + 文案 i18n 键。 */
+export interface TokenAuditDenominatorOption {
+  value: TokenAuditRatioDenominator;
+  labelKey: string;
+}
+
+/** 分母切换 tab 的固定顺序：默认看窗口占用，再切到内容构成。 */
+export const RATIO_DENOMINATOR_OPTIONS: readonly TokenAuditDenominatorOption[] = [
+  {value: 'max', labelKey: 'chat.tokenAudit.denominator.max'},
+  {value: 'total', labelKey: 'chat.tokenAudit.denominator.total'},
+];
+
+/**
+ * 按当前分母口径取一行的占比。
+ *
+ * <p>两种口径分别对应后端两个字段，这里只做选择：缺失一律返回 `null`（不渲染百分比），
+ * 绝不用另一个口径兜底 —— 拿窗口占用冒充内容构成就是错数据。</p>
+ *
+ * @param row 带两种占比的行
+ * @param denominator 当前分母口径
+ * @returns 0..1 的比值；缺失或未知返回 null
+ */
+export function pickRowRatio(
+  row?: {ratio?: number | null; ratioByTotal?: number | null} | null,
+  denominator: TokenAuditRatioDenominator = 'max'
+): number | null {
+  if (!row) return null;
+  const value = denominator === 'total' ? row.ratioByTotal : row.ratio;
+  return isKnownNumber(value) ? value : null;
 }
 
 /** 工具来源分组的一行（含组内明细）。 */
@@ -122,6 +165,7 @@ export interface TokenAuditToolGroupRow {
   labelKey: string;
   tokens: number;
   ratio?: number | null;
+  ratioByTotal?: number | null;
 
 }
 
@@ -134,6 +178,7 @@ export interface TokenAuditDefinitionRow {
   labelKey: string;
   tokens: number;
   ratio?: number | null;
+  ratioByTotal?: number | null;
 }
 
 /**
@@ -278,6 +323,7 @@ export function resolveMessageRows(messages?: TokenAuditCategory[] | null): Toke
       labelKey: CATEGORY_LABEL_KEY[item.type],
       tokens: item.tokens,
       ratio: item.ratio ?? null,
+      ratioByTotal: item.ratioByTotal ?? null,
       expandable: item.expandable === true,
     }));
 }
@@ -392,6 +438,7 @@ export function resolveToolGroupRows(tools?: TokenAuditToolBreakdown | null): To
     labelKey: TOOL_GROUP_LABEL_KEY[group.groupKind],
     tokens: group.tokens,
     ratio: group.ratio ?? null,
+    ratioByTotal: group.ratioByTotal ?? null,
   }));
 }
 
@@ -427,6 +474,7 @@ export function resolveToolDefinitionRows(
       labelKey: 'chat.tokenAudit.definition.kernel',
       tokens: overhead.toolDefinition.tokens,
       ratio: overhead.toolDefinition.ratio ?? null,
+      ratioByTotal: overhead.toolDefinition.ratioByTotal ?? null,
     });
   }
   if (isRenderableAmount(overhead.mcpToolDefinition)) {
@@ -435,6 +483,7 @@ export function resolveToolDefinitionRows(
       labelKey: 'chat.tokenAudit.definition.mcp',
       tokens: overhead.mcpToolDefinition.tokens,
       ratio: overhead.mcpToolDefinition.ratio ?? null,
+      ratioByTotal: overhead.mcpToolDefinition.ratioByTotal ?? null,
     });
   }
   const residual = overhead.framingResidualTokens;
@@ -455,15 +504,21 @@ export function resolveToolDefinitionRows(
  * <p>父项 = 快照总量 − 消息构成合计，是后端落库的事实。父项不显示的话，
  * 消息构成永远合不上（曾出现「父项无金额、子项比父项大」的读图事故）。</p>
  *
+ * <p><b>只有上限口径有占比</b>：父项是业务减法算出来的，框架不给它的构成占比，
+ * 拿快照总量或实时总量当分母都会与框架分项的分母不一致。因此切到构成口径时
+ * 父项只给金额、不给百分比 —— 不显示比显示一个错分母的百分比好。</p>
+ *
  * @param overhead 请求开销小节
+ * @param denominator 当前分母口径
  * @returns 金额与百分比文本；未知项为 null（模板据此整块不渲染）
  */
 export function resolveOverheadSummary(
-  overhead?: TokenAuditRequestOverhead | null
+  overhead?: TokenAuditRequestOverhead | null,
+  denominator: TokenAuditRatioDenominator = 'max'
 ): {tokens: number | null; ratioPercent: string | null} {
   const tokens = isKnownNumber(overhead?.tokens) ? overhead.tokens : null;
   const ratio = isKnownNumber(overhead?.ratio) ? overhead.ratio : null;
-  return {tokens, ratioPercent: formatRatioPercent(ratio) || null};
+  return {tokens, ratioPercent: denominator === 'total' ? null : (formatRatioPercent(ratio) || null)};
 }
 
 /**

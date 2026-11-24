@@ -11,6 +11,8 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
 import {AgentToolName} from '../src/utils/toolNames';
 import {
   countToolGroupKinds,
@@ -21,6 +23,8 @@ import {
   formatTokenLimit,
   hasContextSection,
   hasOverheadSection,
+  pickRowRatio,
+  RATIO_DENOMINATOR_OPTIONS,
   resolveContextSummary,
   resolveMessageRows,
   resolveOverheadSummary,
@@ -186,6 +190,62 @@ test('附件作为独立消息分项显示，保留框架比例', () => {
   assert.equal(rows[1]!.tokens, 889);
   assert.equal(rows[1]!.ratio, 0.004);
   assert.equal(rows[1]!.labelKey, 'chat.tokenAudit.category.attachment');
+});
+
+test('pickRowRatio：分母口径只切换字段，缺失时绝不拿另一口径兜底', () => {
+  const row = {ratio: 0.09, ratioByTotal: 0.42};
+  assert.equal(pickRowRatio(row, 'max'), 0.09, '默认/上限口径读 ratio');
+  assert.equal(pickRowRatio(row, 'total'), 0.42, '构成口径读 ratioByTotal');
+  assert.equal(pickRowRatio({ratio: 0.09}, 'total'), null, '老快照没有构成占比 → 不显示，不冒充');
+  assert.equal(pickRowRatio({ratioByTotal: 0.42}, 'max'), null);
+  assert.equal(pickRowRatio(null, 'total'), null, '整行缺失不炸');
+  assert.equal(pickRowRatio({ratio: 0.5, ratioByTotal: Number.NaN}, 'total'), null, 'NaN 视为未知');
+  assert.equal(pickRowRatio({ratio: 0.5, ratioByTotal: Number.POSITIVE_INFINITY}, 'total'), null);
+});
+
+test('切换分母：分项 / 工具分组 / 工具定义都透传构成占比', () => {
+  const rows = resolveMessageRows([
+    {type: 'USER', tokens: 18450, ratio: 0.092, ratioByTotal: 0.41, expandable: false},
+  ]);
+  assert.equal(pickRowRatio(rows[0]!, 'max'), 0.092);
+  assert.equal(pickRowRatio(rows[0]!, 'total'), 0.41);
+
+  const groups = resolveToolGroupRows({
+    tokens: 48900, ratio: 0.24, ratioByTotal: 0.55,
+    mcp: {groupKind: 'MCP', tokens: 34700, ratio: 0.17, ratioByTotal: 0.39},
+    skill: {groupKind: 'SKILL', tokens: 14200, ratio: 0.07, ratioByTotal: 0.16},
+    ordinary: null,
+  });
+  assert.equal(pickRowRatio(groups.find((group) => group.kind === 'MCP')!, 'total'), 0.39);
+
+  const definitions = resolveToolDefinitionRows({
+    tokens: 8200, ratio: 0.041, itemCount: 1,
+    toolDefinition: {tokens: 8200, ratio: 0.041, ratioByTotal: 0.093},
+    mcpToolDefinition: null, framingResidualTokens: null,
+  });
+  assert.equal(pickRowRatio(definitions.find((row) => row.key === 'kernel')!, 'total'), 0.093);
+});
+
+test('分母 tab 的文案键两种语种都在（t() 走动态键，绕过了 TS 字面量检查）', () => {
+  const source = readFileSync(resolve(process.cwd(), 'src/i18n/messages.ts'), 'utf8');
+  const blocks = source.match(/denominator: \{\s*label: '[^']+',\s*max: '[^']+',\s*total: '[^']+',\s*\},/g) ?? [];
+  assert.equal(blocks.length, 2, '中英两套文案都要有完整的 denominator 分组');
+  for (const option of RATIO_DENOMINATOR_OPTIONS) {
+    assert.ok(option.labelKey.startsWith('chat.tokenAudit.denominator.'), option.labelKey);
+  }
+});
+
+test('normalizeTokenAuditSnapshot：ratioByTotal 字符串收敛，缺失即未知（不是 0）', () => {
+  const snapshot = normalizeTokenAuditSnapshot({
+    ...collectedAudit(),
+    messages: [
+      {type: 'USER', tokens: 100, ratio: '0.1', ratioByTotal: '0.25', expandable: false},
+      {type: 'AI', tokens: 200, ratio: '0.2', expandable: false},
+    ],
+  }, null);
+  const rows = resolveMessageRows(snapshot?.messages);
+  assert.equal(pickRowRatio(rows[0]!, 'total'), 0.25, '纯数字字符串要收敛成数值');
+  assert.equal(pickRowRatio(rows[1]!, 'total'), null, '后端没给构成占比时保持未知，不能当 0');
 });
 
 test('resolveMessageRows：tokens 缺失的行整行丢弃，不渲染 0', () => {
@@ -423,6 +483,19 @@ test('resolveOverheadSummary：父项金额与占比消费后端字段，未知�
     {tokens: 5154, ratioPercent: null});
   assert.deepEqual(resolveOverheadSummary({tokens: null, itemCount: 2}), {tokens: null, ratioPercent: null});
   assert.deepEqual(resolveOverheadSummary(null), {tokens: null, ratioPercent: null});
+});
+
+test('resolveOverheadSummary：构成口径下父项只给金额（框架不给父项构成占比）', () => {
+  const overhead = {
+    tokens: 8200, ratio: 0.041, itemCount: 1,
+    toolDefinition: {tokens: 8200, ratio: 0.041, ratioByTotal: 0.093},
+    mcpToolDefinition: null, framingResidualTokens: 10,
+  };
+  const byLimit = resolveOverheadSummary(overhead, 'max');
+  assert.equal(byLimit.ratioPercent, '4.1%');
+  const byTotal = resolveOverheadSummary(overhead, 'total');
+  assert.equal(byTotal.tokens, 8200, '金额与口径无关');
+  assert.equal(byTotal.ratioPercent, null, '没有构成占比就不显示百分比，不拿上限口径冒充');
 });
 
 test('hasOverheadSection：子项全失败但父项金额已知时仍渲染整块', () => {

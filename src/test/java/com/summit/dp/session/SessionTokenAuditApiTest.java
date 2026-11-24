@@ -78,6 +78,7 @@ class SessionTokenAuditApiTest {
                 .andExpect(jsonPath("$.data.messages.length()").value(6))
                 .andExpect(jsonPath("$.data.messages[0].tokens").value(12300))
                 .andExpect(jsonPath("$.data.messages[0].ratio").value(0.0612345))
+                .andExpect(jsonPath("$.data.messages[0].ratioByTotal").value(0.0612345 / 4))
                 .andExpect(jsonPath("$.data.messages[1].type").value("DYNAMIC_CONTEXT"))
                 .andExpect(jsonPath("$.data.messages[1].tokens").value(4500))
                 .andExpect(jsonPath("$.data.messages[1].ratio").value(0.0225))
@@ -90,8 +91,10 @@ class SessionTokenAuditApiTest {
                 .andExpect(jsonPath("$.data.messages[5].ratio").value(0.3181234))
                 .andExpect(jsonPath("$.data.tools.tokens").value(63614))
                 .andExpect(jsonPath("$.data.tools.ratio").value(0.3181234))
+                .andExpect(jsonPath("$.data.tools.ratioByTotal").value(0.3181234 / 4))
                 .andExpect(jsonPath("$.data.tools.mcp.tokens").value(34700))
                 .andExpect(jsonPath("$.data.tools.mcp.ratio").value(0.1731234))
+                .andExpect(jsonPath("$.data.tools.mcp.ratioByTotal").value(0.1731234 / 4))
                 .andExpect(jsonPath("$.data.tools.skill.ratio").value(0.0712345))
                 .andExpect(jsonPath("$.data.tools.ordinary.tokens").doesNotExist())
                 .andExpect(jsonPath("$.data.tools.ordinary.ratio").doesNotExist())
@@ -245,7 +248,7 @@ class SessionTokenAuditApiTest {
         document.otherTokens().attachmentTokens().setStatus(AuditStatus.FAILED);
         document.otherTokens().toolDefinitionTokens().setStatus(AuditStatus.NO_DATA);
         document.userTokens().setTokenMeta(0);
-        document.userTokens().setRatio(0);
+        document.userTokens().setRatioByMaxRange(0);
         SessionTokenAudit audit = collected();
         audit.changeFrameworkDocument(TokenAuditFrameworkViewConverter.write(document));
         when(auditRepository.findBySessionId(SESSION_ID)).thenReturn(Optional.of(audit));
@@ -415,7 +418,8 @@ class SessionTokenAuditApiTest {
 
     static TokenAuditDocument frameworkDocument() {
         return new TokenAuditDocument(amount(39000, 0.1951234), amount(18450, 0.0923456),
-                DocumentElement.<ToolAuditDocument>builder().status(AuditStatus.SUCCESS).ratio(0.3181234)
+                DocumentElement.<ToolAuditDocument>builder().status(AuditStatus.SUCCESS).ratioByMaxRange(0.3181234)
+                        .ratioByTotal(0.3181234 / 4)
                         .tokenMeta(new ToolAuditDocument(63614,
                                 toolElement(34700, 0.1731234), toolElement(14200, 0.0712345),
                                 Map.of("search_web", new ToolElement(2100, 8700, 9420)))).build(),
@@ -427,19 +431,24 @@ class SessionTokenAuditApiTest {
                         amount(889, 0.004)));
     }
 
-    /** 动态上下文的一段：框架给的那一条 {@code DocumentElement}（type 即段类名）。 */
+    /**
+     * 动态上下文的一段：框架给的那一条 {@code DocumentElement}（type 即段类名）。
+     *
+     * <p>两种占比都写成「上限口径 = tokens/200000，构成口径 = 前者/4」这种可辨认的派生值：
+     * 服务端对这两个字段只做透传，测试只需要能认出来的标记，不需要真实的构成口径。</p>
+     */
     static DocumentElement<Integer> section(String kind, int tokens) {
         return DocumentElement.<Integer>builder().type(kind).status(AuditStatus.SUCCESS)
-                .tokenMeta(tokens).ratio(tokens / 200000.0).build();
+                .tokenMeta(tokens).ratioByMaxRange(tokens / 200000.0).ratioByTotal(tokens / 200000.0 / 4).build();
     }
 
     private static DocumentElement<Integer> amount(int tokens, double ratio) {
         return DocumentElement.<Integer>builder().status(AuditStatus.SUCCESS)
-                .tokenMeta(tokens).ratio(ratio).build();
+                .tokenMeta(tokens).ratioByMaxRange(ratio).ratioByTotal(ratio / 4).build();
     }
 
     private static DocumentElement<ToolElement> toolElement(int tokens, double ratio) {
         return DocumentElement.<ToolElement>builder().status(AuditStatus.SUCCESS)
-                .tokenMeta(new ToolElement(0, tokens, tokens)).ratio(ratio).build();
+                .tokenMeta(new ToolElement(0, tokens, tokens)).ratioByMaxRange(ratio).ratioByTotal(ratio / 4).build();
     }
 }

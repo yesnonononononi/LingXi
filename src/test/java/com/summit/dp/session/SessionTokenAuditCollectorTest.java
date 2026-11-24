@@ -261,7 +261,7 @@ class SessionTokenAuditCollectorTest {
                 .tokenMeta(tokens)
                 .status(AuditStatus.SUCCESS)
                 .type("int")
-                .ratio(0.0)
+                .ratioByMaxRange(0.0)
                 .build();
     }
 

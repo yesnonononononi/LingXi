@@ -116,6 +116,8 @@ public class SessionTokenAuditQueryService {
         overhead.setTokens(tokens);
         Integer max = audit == null ? null : audit.getMaxTokens();
         overhead.setRatio(tokens == null || max == null || max <= 0 ? null : (double) tokens / max);
+        // 父项没有构成口径的占比：框架只给分项 ratioByTotal，父项是业务减法结果，
+        // 用快照总量或实时总量当分母都会与框架分项的分母对不上，宁可空着。
         overhead.setFramingResidualTokens(audit == null ? null : audit.framingResidualTokens());
     }
 

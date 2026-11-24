@@ -51,6 +51,7 @@ import {
   formatTokenLimit,
   hasContextSection,
   hasOverheadSection,
+  pickRowRatio,
   resolveContextSummary,
   resolveMessageRows,
   resolveOverheadSummary,
@@ -59,7 +60,9 @@ import {
   resolveToolGroupRows,
   countToolGroupKinds,
   resolveOrdinaryToolRows,
+  RATIO_DENOMINATOR_OPTIONS,
 } from '../../views/chat/tokenAuditPresentation';
+import type {TokenAuditRatioDenominator} from '../../views/chat/tokenAuditPresentation';
 import {resolveTimingRows} from '../../views/chat/sessionTimingPresentation';
 import {
   clearTokenAuditStreamEntry,
@@ -169,7 +172,7 @@ const capturedAtText = computed<string>(() => formatCapturedAt(displayed.value?.
 
 const showOverhead = computed<boolean>(() => hasOverheadSection(displayed.value?.requestOverhead));
 const definitionRows = computed(() => resolveToolDefinitionRows(displayed.value?.requestOverhead));
-const overheadSummary = computed(() => resolveOverheadSummary(displayed.value?.requestOverhead));
+const overheadSummary = computed(() => resolveOverheadSummary(displayed.value?.requestOverhead, ratioDenominator.value));
 const overheadItemCount = computed<number | null>(() => {
   const count = displayed.value?.requestOverhead?.itemCount;
   return typeof count === 'number' && Number.isFinite(count) ? count : null;
@@ -251,6 +254,23 @@ const ratioText = (ratio?: number | null): string => formatRatioPercent(ratio);
 
 /** 进度条宽度；null 表示不画进度条（避免 0% 假空条）。 */
 const barWidth = (ratio?: number | null): string | null => formatBarWidth(ratio);
+
+/**
+ * 「消息构成」的占比分母口径：窗口占用（默认）或本次内容构成。
+ *
+ * <p>只影响「显示哪一个后端字段」，不重算任何数、也不跨口径比较：窗口占用能小到 1%，
+ * 内容构成里同一行可能占 40%，两者都对，问的问题不一样。</p>
+ */
+const ratioDenominator = ref<TokenAuditRatioDenominator>('max');
+
+/** 按当前口径取一行的占比；切到构成口径时老快照没有该字段的行就不显示百分比。 */
+const rowRatio = (row: {ratio?: number | null; ratioByTotal?: number | null}): number | null =>
+  pickRowRatio(row, ratioDenominator.value);
+
+/** 切换占比分母。 */
+const selectDenominator = (value: TokenAuditRatioDenominator): void => {
+  ratioDenominator.value = value;
+};
 
 // 打开就拉一次；切换会话时先清空再按需重拉（关闭状态下不请求，省一次往返）。
 // 流推送无需订阅/退订：存储是模块级单例，推送由 useChatView 在会话级流上统一落库，
@@ -410,12 +430,30 @@ watch(
               <div class="flex items-center justify-between gap-2">
                 <div class="flex min-w-0 items-center gap-1.5">
                   <span class="shrink-0 text-lx-fs-md font-semibold text-lx-primary">{{ t('chat.tokenAudit.messageComposition') }}</span>
-                  <!-- 分母口径写在这里：框架 DocumentElement.ratio 一律除上下文上限，
-                       不写的话「分项加起来 ≠ 顶部当前上下文占比」永远是个谜 -->
-                  <span
-                    data-testid="token-audit-ratio-scope"
-                    class="shrink-0 text-lx-fs-2xs text-lx-faint"
-                  >{{ t('chat.tokenAudit.ratioScope') }}</span>
+                </div>
+                <!-- 分母口径切换：两种占比都是后端算好的字段，这里只选看哪一个。
+                     不并排显示两列 —— 一屏里两个百分比并排，用户必然拿它们互相比较。 -->
+                <div
+                  data-testid="token-audit-denominator"
+                  role="tablist"
+                  :aria-label="t('chat.tokenAudit.denominator.label')"
+                  class="flex shrink-0 items-center gap-0.5 rounded-lx-md border border-lx-border-subtle bg-lx-surface-sunken p-0.5"
+                >
+                  <button
+                    v-for="option in RATIO_DENOMINATOR_OPTIONS"
+                    :key="option.value"
+                    type="button"
+                    role="tab"
+                    :data-testid="`token-audit-denominator-${option.value}`"
+                    :aria-selected="ratioDenominator === option.value"
+                    :class="[
+                      'rounded px-1.5 py-0.5 text-lx-fs-2xs transition-colors',
+                      ratioDenominator === option.value
+                        ? 'bg-lx-surface-active text-lx-primary'
+                        : 'text-lx-muted hover:text-lx-secondary',
+                    ]"
+                    @click="selectDenominator(option.value)"
+                  >{{ t(option.labelKey) }}</button>
                 </div>
               </div>
               <!-- 来源只声明一次：明细永远是最近一次审计快照，执行中也一样，
@@ -488,15 +526,15 @@ watch(
                       <span class="text-lx-fs-sm font-medium text-lx-primary">
                         {{ formatTokenAmount(row.tokens) }}<span class="text-lx-fs-2xs text-lx-faint"> {{ t('chat.tokenAudit.tokenUnit') }}</span>
                       </span>
-                      <span v-if="ratioText(row.ratio)" class="w-9 text-right text-lx-fs-xs text-lx-faint">
-                        {{ ratioText(row.ratio) }}
+                      <span v-if="ratioText(rowRatio(row))" class="w-9 text-right text-lx-fs-xs text-lx-faint">
+                        {{ ratioText(rowRatio(row)) }}
                       </span>
                     </div>
                   </div>
-                  <div v-if="barWidth(row.ratio)" class="mt-1 h-1 w-full overflow-hidden rounded-lx-full bg-lx-surface-active">
+                  <div v-if="barWidth(rowRatio(row))" class="mt-1 h-1 w-full overflow-hidden rounded-lx-full bg-lx-surface-active">
                     <div
                       :class="['h-full rounded-lx-full', CATEGORY_DOT_CLASS[row.type]]"
-                      :style="{width: barWidth(row.ratio) ?? '0%'}"
+                      :style="{width: barWidth(rowRatio(row)) ?? '0%'}"
                     ></div>
                   </div>
 
@@ -611,7 +649,7 @@ watch(
                             <span class="text-lx-fs-sm font-medium text-lx-primary">{{ t(group.labelKey) }}</span>
                             <span class="flex shrink-0 items-center gap-1.5 font-mono">
                               <span class="text-lx-fs-sm font-medium text-lx-primary">{{ formatTokenAmount(group.tokens) }}</span>
-                              <span v-if="ratioText(group.ratio)" class="w-9 text-right text-lx-fs-2xs text-lx-faint">{{ ratioText(group.ratio) }}</span>
+                              <span v-if="ratioText(rowRatio(group))" class="w-9 text-right text-lx-fs-2xs text-lx-faint">{{ ratioText(rowRatio(group)) }}</span>
                             </span>
                           </div>
                         </div>
@@ -697,7 +735,7 @@ watch(
                       </span>
                       <span class="flex shrink-0 items-center gap-1.5 font-mono text-lx-fs-xs">
                         <span class="text-lx-secondary">{{ formatTokenAmount(row.tokens) }}</span>
-                        <span v-if="ratioText(row.ratio)" class="w-9 text-right text-lx-faint">{{ ratioText(row.ratio) }}</span>
+                        <span v-if="ratioText(rowRatio(row))" class="w-9 text-right text-lx-faint">{{ ratioText(rowRatio(row)) }}</span>
                       </span>
                     </div>
                   </div>
