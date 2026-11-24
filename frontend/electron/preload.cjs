@@ -77,6 +77,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     deleteDataFile: (request) => ipcRenderer.invoke('host-fs:delete-data-file', request),
   },
   relaunchApp: () => ipcRenderer.invoke('app:relaunch'),
+  /** 退出应用（标题栏菜单条）；主进程仍走 before-quit / will-quit 的收尾链路。 */
+  quitApp: () => ipcRenderer.invoke('app:quit'),
   /** 仅主页面使用，网页视图不加载此 preload。 */
   projectPage: {
     command: (request) => ipcRenderer.invoke('project-page:command', request),

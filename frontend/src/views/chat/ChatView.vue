@@ -37,6 +37,7 @@
       @deleteWorkspace="handleDeleteWorkspace"
       @toggleCollapse="isSidebarCollapsed = !isSidebarCollapsed"
       @openSettings="handleOpenSettings"
+      @openSettingsTab="handleOpenSettingsTab"
       @openModels="handleOpenModels"
       @toggleTheme="handleToggleTheme"
     />
@@ -172,10 +173,8 @@
         </div>
 
         <!-- 消息区与悬浮吸底控制容器 -->
-        <!-- 过渡只列显式属性：`transition-all` 会把 flex 一起算进去，首条消息出现时消息区高度
-             连续抖 700ms，每帧都踢一次吸底观察者。收窄到 flex-grow / flex-basis / opacity，行为不变。 -->
         <div
-          class="relative flex-1 min-w-0 flex flex-col overflow-hidden transition-[flex-grow,flex-basis,opacity] duration-700 ease-[cubic-bezier(0.16,1,0.3,1)]"
+          class="relative flex-1 min-w-0 flex flex-col overflow-hidden transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)]"
           :style="{
             flex: hasMessages ? '1 1 0%' : '0 0 0px',
             opacity: hasMessages ? 1 : 0,

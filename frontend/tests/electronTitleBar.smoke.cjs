@@ -106,6 +106,7 @@ electron.app.whenReady().then(async () => {
       const content = document.querySelector('.desktop-content');
       const shell = document.querySelector('.lx-chat-shell');
       const sidebar = document.querySelector('[data-slot="sidebar"]');
+      const band = sidebar?.querySelector('.lx-titlebar-band') ?? null;
       const chatHeader = document.querySelector('[data-test="chat-header-bar"]');
       let controls = null;
       try {
@@ -124,6 +125,9 @@ electron.app.whenReady().then(async () => {
         shellTop: top(shell),
         sidebarTop: top(sidebar),
         sidebarPaddingTop: sidebar ? getComputedStyle(sidebar).paddingTop : null,
+        // 侧栏靠内部的条带行（.lx-titlebar-band）让开窗口按钮，不再靠整列 padding-top
+        bandTop: top(sidebar?.querySelector('.lx-titlebar-band') ?? null),
+        bandHeight: band ? Math.round(band.getBoundingClientRect().height) : null,
         chatHeaderTop: top(chatHeader),
         controlsTop: controls ? Math.round(controls.y) : null,
         controlsHeight: controls ? Math.round(controls.height) : null,
@@ -137,7 +141,10 @@ electron.app.whenReady().then(async () => {
     assert.equal(state.contentPaddingTop, '0px');
     // 侧栏表面铺到窗口顶，只有内部内容退到条带下方
     assert.equal(state.sidebarTop, 0);
-    assert.equal(state.sidebarPaddingTop, '36px');
+    // 让位由条带行提供（整列不再吃 padding-top）：条带贴着窗口顶，而且正好一条带高
+    assert.equal(state.sidebarPaddingTop, '0px');
+    assert.equal(state.bandTop, 0);
+    assert.equal(state.bandHeight, 36);
     // 会话顶栏让开标题栏带：否则右端的用量审计入口会被窗口按钮压住、点击落到拖动区
     assert.ok(state.chatHeaderTop !== null, '聊天页顶栏没渲染，无法验证顶部让位');
     assert.equal(state.chatHeaderTop, 36);

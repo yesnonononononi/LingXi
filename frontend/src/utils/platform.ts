@@ -132,6 +132,8 @@ export interface ElectronAPI {
   selectDirectory: () => Promise<string | null>;
   /** 重启应用（仅桌面端；主进程会先停后端再重启）。Web 端为 undefined。 */
   relaunchApp?: () => Promise<boolean>;
+  /** 退出应用（仅桌面端；主进程走 before-quit / will-quit 的统一收尾）。Web 端为 undefined。 */
+  quitApp?: () => Promise<boolean>;
   /** 发送任务通知（自绘云母卡片，系统不支持时退回原生横幅） */
   notify: (options: NotifyRequest) => Promise<boolean>;
   /** 订阅「用户点了通知」事件；返回取消订阅函数。Web 端为 undefined。 */
@@ -471,6 +473,26 @@ export async function relaunchApp(): Promise<boolean> {
       return true;
     } catch (err) {
       console.error('[relaunchApp] 重启失败:', err);
+      return false;
+    }
+  }
+  return false;
+}
+
+/**
+ * 退出应用（标题栏菜单条的「退出」）。
+ *
+ * <p>Web 端没有可退出的进程，返回 false 让调用方提示 —— 不假装退出成功。</p>
+ *
+ * @returns 是否真的把退出意图交给了桌面端
+ */
+export async function quitApp(): Promise<boolean> {
+  if (isElectron() && window.electronAPI?.quitApp) {
+    try {
+      await window.electronAPI.quitApp();
+      return true;
+    } catch (err) {
+      console.error('[quitApp] 退出失败:', err);
       return false;
     }
   }

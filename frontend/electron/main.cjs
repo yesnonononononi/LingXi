@@ -833,6 +833,19 @@ ipcMain.handle('app:relaunch', async (event) => {
   return true;
 });
 
+/**
+ * IPC 处理器：退出应用（标题栏菜单条的「退出」）。
+ *
+ * <p>只置标志再 `app.quit()`，不自己停后端：`before-quit` / `will-quit` 里已经有一条
+ * 「先收资源、再停后端、最后真正退出」的链路，这里重复一遍会与 will-quit 的收尾抢时序。</p>
+ */
+ipcMain.handle('app:quit', (event) => {
+  if (!assertTrustedSender(event)) return false;
+  isQuiting = true;
+  app.quit();
+  return true;
+});
+
 // 第二次启动：不新建窗口，把已有窗口唤到前台（单实例锁的配套处理）
 app.on('second-instance', () => {
   if (!mainWindow) return;

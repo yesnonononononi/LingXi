@@ -17,6 +17,15 @@ const props = defineProps<{
   /** 触发按钮的可读名称（图标按钮必须有）。 */
   readonly label: string;
   readonly triggerClass?: string;
+  /**
+   * 触发器形态：`icon` 是 28×28 的图标热区，`text` 交给插槽里的文字自己撑开（标题栏菜单条用）。
+   */
+  readonly triggerVariant?: 'icon' | 'text';
+  /**
+   * 面板相对触发器的横向落点：`end` 右对齐（图标按钮在行尾时的默认），
+   * `start` 左对齐（标题栏里的页签，面板要顺着文字往右铺）。
+   */
+  readonly align?: 'start' | 'end';
 }>();
 
 const triggerRef = ref<HTMLButtonElement | null>(null);
@@ -38,8 +47,9 @@ function syncPosition(): void {
   const anchor = trigger.getBoundingClientRect();
   const rect = panel.getBoundingClientRect();
   const margin = 8;
+  const preferred = props.align === 'start' ? anchor.left : anchor.right - rect.width;
   const left = Math.min(
-    Math.max(margin, anchor.right - rect.width),
+    Math.max(margin, preferred),
     Math.max(margin, window.innerWidth - rect.width - margin),
   );
   const top = Math.min(anchor.bottom + 6, Math.max(margin, window.innerHeight - rect.height - margin));
@@ -120,6 +130,7 @@ onBeforeUnmount(() => {
 });
 
 const triggerClasses = computed(() => props.triggerClass ?? '');
+const triggerVariants = computed(() => (props.triggerVariant === 'text' ? 'action-menu__trigger--text' : ''));
 </script>
 
 <template>
@@ -127,7 +138,7 @@ const triggerClasses = computed(() => props.triggerClass ?? '');
     <button
       ref="triggerRef"
       type="button"
-      :class="['action-menu__trigger', triggerClasses]"
+      :class="['action-menu__trigger', triggerVariants, triggerClasses]"
       :aria-label="label"
       :title="label"
       aria-haspopup="menu"
@@ -161,8 +172,7 @@ const triggerClasses = computed(() => props.triggerClass ?? '');
           :key="item.key"
           type="button"
           role="menuitem"
-          class="action-menu__item"
-          :class="{'is-disabled': item.disabled}"
+          :class="['action-menu__item', {'is-disabled': item.disabled, 'has-separator': item.separatorBefore}]"
           :disabled="item.disabled"
           :data-active="index === activeIndex"
           :data-testid="`action-menu-${item.key}`"
@@ -199,6 +209,15 @@ const triggerClasses = computed(() => props.triggerClass ?? '');
 .action-menu__trigger:hover { background: var(--lx-surface-hover); color: var(--lx-text-primary); }
 .action-menu__trigger:focus-visible { outline: 2px solid var(--lx-accent); outline-offset: 1px; }
 .action-menu__trigger[aria-expanded='true'] { background: var(--lx-surface-hover); color: var(--lx-text-primary); }
+/* 文字触发器：宽度交给文案，高度仍压在同一行高里（标题栏条带只有 36px） */
+.action-menu__trigger--text {
+  width: auto;
+  height: 1.5rem;
+  padding: 0 0.5rem;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+}
 .action-menu__panel {
   position: fixed;
   z-index: 1000;
@@ -233,6 +252,12 @@ const triggerClasses = computed(() => props.triggerClass ?? '');
 .action-menu__item.is-disabled {
   color: var(--lx-text-tertiary);
   cursor: not-allowed;
+}
+/* 分隔线用边框画：独立 separator 元素会被读屏当成一个可聚焦前的空节点，还会被上下键扫到 */
+.action-menu__item.has-separator {
+  margin-top: 0.25rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--lx-border-subtle);
 }
 .action-menu__hint {
   font-size: 11px;
