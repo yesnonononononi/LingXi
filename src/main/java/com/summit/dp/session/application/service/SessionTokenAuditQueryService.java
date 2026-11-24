@@ -114,10 +114,10 @@ public class SessionTokenAuditQueryService {
             view.setRequestOverhead(overhead);
         }
         overhead.setTokens(tokens);
+        // 父项不给 ratioByTotal：框架只给分项 ratioByTotal，父项是业务减法结果（会话总量 − 消息），
+        // 用框架估算总量当分母会把「框架没分桶的那部分」当成构成项，图上立刻对不上。
         Integer max = audit == null ? null : audit.getMaxTokens();
         overhead.setRatio(tokens == null || max == null || max <= 0 ? null : (double) tokens / max);
-        // 父项没有构成口径的占比：框架只给分项 ratioByTotal，父项是业务减法结果，
-        // 用快照总量或实时总量当分母都会与框架分项的分母对不上，宁可空着。
         overhead.setFramingResidualTokens(audit == null ? null : audit.framingResidualTokens());
     }
 

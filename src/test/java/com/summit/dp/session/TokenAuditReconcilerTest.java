@@ -5,6 +5,7 @@ import com.summit.dp.session.domain.model.TokenAuditReconciler.GroupMeasurement;
 import com.summit.dp.session.domain.model.TokenAuditReconciler.ItemMeasurement;
 import com.summit.dp.session.domain.model.TokenAuditReconciler.Measurement;
 import com.summit.dp.session.domain.model.TokenAuditReconciler.Result;
+import com.summit.dp.session.domain.model.TokenAuditReconciler.SectionUsage;
 import com.summit.dp.shared.exception.ClientException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -433,6 +434,50 @@ class TokenAuditReconcilerTest {
                         ORDINARY_TOKENS - 560, 5, List.of(
                         new ItemMeasurement("search_web", SEARCH_WEB, 2100, 8700, 3),
                         new ItemMeasurement("read_file", READ_FILE, 900, 4600, 2))));
+    }
+
+    @Test
+    @DisplayName("分段合并：同名段类先合并求和，顺序取首次出现（面板不出现两行记忆正文）")
+    void mergeSectionsSumsSameKindInFirstSeenOrder() {
+        List<SectionUsage> merged = TokenAuditReconciler.mergeSections(List.of(
+                new SectionUsage("SKILL", 20), new SectionUsage("MEMORY", 40),
+                new SectionUsage("SKILL", 5), new SectionUsage("TASK", 0)));
+
+        assertEquals(List.of(new SectionUsage("SKILL", 25), new SectionUsage("MEMORY", 40),
+                new SectionUsage("TASK", 0)), merged,
+                "0 是真实测量结果，必须保留；重复段类必须求和而不是取第一条");
+    }
+
+    @Test
+    @DisplayName("分段合并：缺段类 / 缺金额 / 负数一律丢弃，绝不当 0 累加")
+    void mergeSectionsDropsUnknownSlices() {
+        List<SectionUsage> merged = TokenAuditReconciler.mergeSections(java.util.Arrays.asList(
+                null, new SectionUsage(null, 30), new SectionUsage("MEMORY", null),
+                new SectionUsage("MEMORY", -1), new SectionUsage("MEMORY", 40)));
+
+        assertEquals(List.of(new SectionUsage("MEMORY", 40)), merged);
+    }
+
+    @Test
+    @DisplayName("分段合并：没有分段时返回空集合（不是 null，也不是「0 段」）")
+    void mergeSectionsWithoutSlicesIsEmpty() {
+        assertTrue(TokenAuditReconciler.mergeSections(null).isEmpty());
+        assertTrue(TokenAuditReconciler.mergeSections(List.of()).isEmpty());
+    }
+
+    @Test
+    @DisplayName("归因剩余 = 整块 − Σ各段，可为负；整块未知或没切段时为 null")
+    void unattributedIsBlockMinusSections() {
+        assertEquals(30, TokenAuditReconciler.unattributedTokens(100, List.of(
+                new SectionUsage("SKILL", 50), new SectionUsage("MEMORY", 20))),
+                "段标题与分帧都落在剩余里，所以剩余不是 0");
+        assertEquals(-5, TokenAuditReconciler.unattributedTokens(10, List.of(
+                new SectionUsage("SKILL", 15))),
+                "扣不干净时如实为负，不许夹成 0");
+        assertNull(TokenAuditReconciler.unattributedTokens(10, List.of()),
+                "没切段时整块都算「其它」等于把父项抄一遍，必须返回未知");
+        assertNull(TokenAuditReconciler.unattributedTokens(null, List.of(
+                new SectionUsage("SKILL", 15))));
     }
 
     private static List<SessionTokenAuditItem> messageRows(Result result) {

@@ -64,6 +64,16 @@ public class SessionTokenAuditVO {
     /** 快照总量（框架口径：消息 + 工具定义 + 请求框架）。 */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private Integer totalTokens;
+    /**
+     * 框架估算总量，也就是每个 {@code ratioByTotal} 的<b>分母</b>。null 表示整份快照没有任何可用估算。
+     *
+     * <p><b>它与 {@link #totalTokens} 不同源，别混着用</b>：这里是框架各估算桶之和
+     * （消息 + 工具定义 + 附件 + 背景块），所以「占构成」各行的百分比之和才会回到 100%；
+     * 而 {@link #totalTokens} 是会话上下文总量，含框架没分桶的请求框架，两者数值一般不相等，
+     * 差额就是 {@link #driftTokens} 之外的另一件事。切换分母时两者不可互换。</p>
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Integer estimatedTotalTokens;
     /** {@code liveTotalTokens − totalTokens}；仅 {@code CAPTURING} 有意义。 */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private Integer driftTokens;

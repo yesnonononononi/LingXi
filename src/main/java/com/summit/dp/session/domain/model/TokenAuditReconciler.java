@@ -357,6 +357,75 @@ public final class TokenAuditReconciler {
     }
 
     /**
+     * 动态上下文的一段（框架 {@code OtherTokens.dynamicContextSections} 的一项）。
+     *
+     * <p>{@code tokens} 为 null 表示这一段没测出来；{@code kind} 为 null 表示框架没标段类。
+     * 两者都是「不能参与合计」的状态，由 {@link #mergeSections} 统一丢弃，
+     * <b>绝不当 0</b> —— 0 会把「未知」伪装成「这一段确实没有内容」。</p>
+     *
+     * @param kind   段类名，与框架 {@code ContextSectionKind} 同名
+     * @param tokens 该段 token，可为 null（未知）
+     */
+    public record SectionUsage(String kind, Integer tokens) {
+    }
+
+    /**
+     * 把框架的分段合成「一个段类一行」。
+     *
+     * <p><b>为什么要合并</b>：框架给的是渲染时切出来的段，历史里可能堆了多块背景块，
+     * 同一个段类会重复出现；不合并，面板里就会列出两行「记忆正文」。</p>
+     *
+     * <p><b>为什么是领域逻辑、不留在转换器</b>：合并是口径规则（丢哪一段、怎么累加），
+     * 放在视图层就进了 Pitest 扫不到的死角，改错了只能等用户看见两张记忆行才发现。</p>
+     *
+     * <p>顺序保持段类首次出现的顺序（即框架渲染顺序），同名段求和。</p>
+     *
+     * @param sections 框架分段，可为 null
+     * @return 合并后的段；没有可用段时返回空集合（不是「0 段」）
+     */
+    public static List<SectionUsage> mergeSections(List<SectionUsage> sections) {
+        if (sections == null || sections.isEmpty()) {
+            return List.of();
+        }
+        Map<String, Integer> merged = new LinkedHashMap<>();
+        for (SectionUsage section : sections) {
+            if (section == null || section.kind() == null
+                    || section.tokens() == null || section.tokens() < 0) {
+                continue;
+            }
+            merged.merge(section.kind(), section.tokens(), Integer::sum);
+        }
+        List<SectionUsage> result = new ArrayList<>(merged.size());
+        merged.forEach((kind, tokens) -> result.add(new SectionUsage(kind, tokens)));
+        return List.copyOf(result);
+    }
+
+    /**
+     * 动态上下文里「不属于任何一段」的剩余部分：整块 − Σ各段。
+     *
+     * <p><b>为什么由减法派生、不落库</b>：它是「扣掉已知段之后剩下的」，存下来只会多一份
+     * 可能与整块对不上的事实。段标题、消息分帧与跨段合并的分词差异都落在这里，
+     * 所以可能为负数（与「请求开销」残差同理，负数照实下发比藏着更诚实）。</p>
+     *
+     * <p><b>为什么没有分段时不给</b>：没切段时整块都要算「其它」，那行等于把父项抄一遍，
+     * 只会误导。此时返回 null（未知），不是 0。</p>
+     *
+     * @param dynamicContextTokens 动态上下文整块；null 表示未知
+     * @param sections             已合并的分段（{@link #mergeSections} 的产物）
+     * @return 剩余部分（可负）；整块未知或没有分段时为 null
+     */
+    public static Integer unattributedTokens(Integer dynamicContextTokens, List<SectionUsage> sections) {
+        if (dynamicContextTokens == null || sections == null || sections.isEmpty()) {
+            return null;
+        }
+        int attributed = 0;
+        for (SectionUsage section : sections) {
+            attributed += section.tokens();
+        }
+        return dynamicContextTokens - attributed;
+    }
+
+    /**
      * 校验恒等式 5：三项之和必须精确回到请求开销。
      *
      * <p><b>这不是死代码</b>：残差是派生的，因此该断言恒成立 —— 除非派生被改坏（符号写反、

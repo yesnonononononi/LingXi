@@ -37,6 +37,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -110,7 +111,26 @@ class SessionTokenAuditApiTest {
                 .andExpect(jsonPath("$.data.contextAttribution.sections[2].tokens").value(777))
                 .andExpect(jsonPath("$.data.contextAttribution.sections[2].ratio").doesNotExist())
                 .andExpect(jsonPath("$.data.contextAttribution.unattributedTokens").value(423))
-                .andExpect(jsonPath("$.data.contextAttribution.attachmentTokens").doesNotExist());
+                .andExpect(jsonPath("$.data.contextAttribution.attachmentTokens").doesNotExist())
+                // 分母与快照总量是两个数，都必须下发：前者解释构成，后者解释本次输入。
+                .andExpect(jsonPath("$.data.estimatedTotalTokens").value(150053));
+    }
+
+    @Test
+    @DisplayName("构成分母 = 框架估算桶之和，与会话总量不同源，两者不可互换")
+    void estimatedTotalIsTheCompositionDenominator() throws Exception {
+        when(auditRepository.findBySessionId(SESSION_ID)).thenReturn(Optional.of(collected()));
+        when(sessionRepository.findById(SESSION_ID)).thenReturn(Optional.of(
+                Session.builder().id(SESSION_ID).contextTokenCount(148200L).contextMaxTokens(200000)
+                        .build()));
+
+        // 39000(AI) + 18450(用户) + 12300(系统) + 63614(工具) + 8200 + 3100(工具定义) + 4500(背景块) + 889(附件)
+        int bucketSum = frameworkDocument().totalTokens();
+        createMvc().perform(get("/session/{id}/token-audit", SESSION_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.estimatedTotalTokens").value(bucketSum))
+                .andExpect(jsonPath("$.data.totalTokens").value(148200));
+        assertNotEquals(bucketSum, 148200, "两种总量若相等，说明其中一侧的取数口径已经被改坏");
     }
 
     @Test
@@ -274,6 +294,7 @@ class SessionTokenAuditApiTest {
                 .andExpect(jsonPath("$.data.messages.length()").value(0))
                 .andExpect(jsonPath("$.data.tools").doesNotExist())
                 .andExpect(jsonPath("$.data.requestOverhead").doesNotExist())
+                .andExpect(jsonPath("$.data.estimatedTotalTokens").doesNotExist())
                 .andExpect(jsonPath("$.data.liveRatio").doesNotExist());
     }
 
