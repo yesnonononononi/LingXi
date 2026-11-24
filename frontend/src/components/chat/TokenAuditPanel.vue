@@ -435,7 +435,7 @@ watch(
                      不并排显示两列 —— 一屏里两个百分比并排，用户必然拿它们互相比较。 -->
                 <div
                   data-testid="token-audit-denominator"
-                  role="tablist"
+                  role="group"
                   :aria-label="t('chat.tokenAudit.denominator.label')"
                   class="flex shrink-0 items-center gap-0.5 rounded-lx-md border border-lx-border-subtle bg-lx-surface-sunken p-0.5"
                 >
@@ -443,9 +443,8 @@ watch(
                     v-for="option in RATIO_DENOMINATOR_OPTIONS"
                     :key="option.value"
                     type="button"
-                    role="tab"
                     :data-testid="`token-audit-denominator-${option.value}`"
-                    :aria-selected="ratioDenominator === option.value"
+                    :aria-pressed="ratioDenominator === option.value"
                     :class="[
                       'rounded px-1.5 py-0.5 text-lx-fs-2xs transition-colors',
                       ratioDenominator === option.value
