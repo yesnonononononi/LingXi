@@ -4,6 +4,8 @@ import {useConfirm} from '../../../composables/useConfirm';
 import {setSingleSlotSelection, togglePlugin, usePluginHost} from '../../../plugins/pluginHost';
 import {globalCommandRegistry, globalSlotRegistry, type SlotAssemblySnapshot} from '../../../extensions';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
+import ActionMenu from '../../../components/common/ActionMenu.vue';
+import type {ActionMenuItem} from '../../../components/common/actionMenu';
 import {
   installPluginFromDir,
   installPluginPackage,
@@ -42,8 +44,6 @@ const busyId = ref<string | null>(null);
 const installing = ref(false);
 const showAssembly = ref(false);
 
-const activeCount = computed(() => plugins.value.filter(p => p.active).length);
-
 /** 内置插件随应用分发、拆不掉；第三方插件是用户自己装的。两类混在一个列表里看不过来。 */
 type PluginGroupKey = 'builtin' | 'thirdParty';
 
@@ -74,6 +74,37 @@ const pluginGroups = computed<{ key: PluginGroupKey; label: string; count: numbe
 ]);
 
 const visiblePlugins = computed(() => pluginsInGroup(activeGroup.value));
+
+/** 头部「更多操作」：四个入口原来各占一个按钮，全部收进同一个菜单，避免头部被按钮挤爆。 */
+const pluginActions = computed<ActionMenuItem[]>(() => [
+  {
+    key: 'open-dir',
+    label: '打开插件目录',
+    hint: '在文件管理器里打开已安装插件目录',
+    onSelect: () => runAction(openPluginsDir),
+  },
+  {
+    key: 'rescan',
+    label: '重新扫描清单',
+    hint: '只重读已安装插件的 manifest，不复制文件',
+    disabled: loading.value,
+    onSelect: () => runAction(reloadInstalledPlugins),
+  },
+  {
+    key: 'install-dir',
+    label: installing.value ? '从目录安装（安装中…）' : '从目录安装',
+    hint: '选开发中的插件目录，改完源码可用卡片上的刷新快照重新拷贝',
+    disabled: installing.value,
+    onSelect: handleInstall,
+  },
+  {
+    key: 'install-package',
+    label: installing.value ? '安装插件包（安装中…）' : '安装插件包',
+    hint: '选 zip 安装包，顶层须是插件目录；安装前会列出它用到的能力',
+    disabled: installing.value,
+    onSelect: handleInstallPackage,
+  },
+]);
 const slotAssembly = computed(() => globalSlotRegistry.listAssembly());
 const slotErrors = computed(() => globalSlotRegistry.listErrors());
 const registeredCommands = computed(() => globalCommandRegistry.list());
@@ -181,43 +212,10 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
   <div class="plugins-tab space-y-6">
     <header class="flex items-start justify-between gap-4">
       <div class="min-w-0">
-        <div class="flex items-center gap-2">
-          <h2 class="text-base font-semibold text-lx-primary">插件</h2>
-          <span class="plugins-badge">已启用 {{ activeCount }} 个</span>
-        </div>
-        <p class="mt-1 text-xs text-lx-secondary">
-          插件可改变界面、增加设置页 Tab 或扩展交互能力，停用即完整撤销。
-        </p>
+        <h2 class="text-base font-semibold text-lx-primary">插件</h2>
       </div>
-      <div v-if="supported" class="flex shrink-0 gap-2">
-        <button type="button" class="plugins-btn" @click="runAction(openPluginsDir)">打开插件目录</button>
-        <button
-          type="button"
-          class="plugins-btn"
-          :disabled="loading"
-          title="只重读已安装插件的 manifest，不复制文件"
-          @click="runAction(reloadInstalledPlugins)"
-        >
-          重新扫描清单
-        </button>
-        <button
-          type="button"
-          class="plugins-btn"
-          :disabled="installing"
-          title="选开发中的插件目录，改完源码可用卡片上的「刷新快照」重新拷贝"
-          @click="handleInstall"
-        >
-          {{ installing ? '安装中…' : '从目录安装' }}
-        </button>
-        <button
-          type="button"
-          class="plugins-btn plugins-btn--primary"
-          :disabled="installing"
-          title="选 zip 安装包，顶层须是插件目录；安装前会列出它用到的能力"
-          @click="handleInstallPackage"
-        >
-          {{ installing ? '安装中…' : '安装插件包' }}
-        </button>
+      <div v-if="supported" class="flex shrink-0 items-center gap-2">
+        <ActionMenu :items="pluginActions" label="插件操作" />
       </div>
     </header>
 

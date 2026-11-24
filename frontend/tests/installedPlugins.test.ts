@@ -414,6 +414,15 @@ test('SettingsModal 已接入插件动态设置 Tab 与停用回落，PluginsTab
   assert.doesNotMatch(pluginsTab, /<select\b/);
   assert.match(pluginsTab, /<SettingsSelect[\s\S]{0,600}@update:model-value="handleSelectSingle\(item\.slot, \$event\)"/);
   assert.match(pluginsTab, /setSingleSlotSelection\(slotName, value \|\| undefined\)/);
+
+  // 头部只留一个三点菜单：四个动作都必须在菜单项里，别被顺手简化掉某一项
+  assert.match(pluginsTab, /<ActionMenu :items="pluginActions" label="插件操作" \/>/);
+  for (const label of ['打开插件目录', '重新扫描清单', '从目录安装', '安装插件包']) {
+    assert.ok(pluginsTab.includes(`'${label}`), `菜单项缺失：${label}`);
+  }
+  // 头部说明与「已启用 N 个」计数已经按产品要求删除，回归不加回来
+  assert.doesNotMatch(pluginsTab, /已启用 \{\{ activeCount \}\} 个/);
+  assert.doesNotMatch(pluginsTab, /插件可改变界面、增加设置页 Tab 或扩展交互能力/);
 });
 
 test('C4 声明式 manifest v3：contributes.commands 与 contributes.canvasImage 真实生效、异常回滚与停用回收', async () => {
@@ -692,4 +701,52 @@ test('zip 安装分两步：先拿摘要给用户确认能力，确认后才交�
   // 摘要里声明的能力整份确认，主进程按它做安装校验
   assert.deepEqual(bridge.zipInstallCalls, [['native']]);
   assert.ok(usePluginHost().plugins.value.some(item => item.id === 'term.plugin'));
+});
+
+test('内置插件登记时带上 builtin 身份：默认启用、受信，设置页才能分进「内置插件」Tab', async () => {
+  const bridge = createFakePluginsBridge([
+    {
+      manifest: {
+        id: 'lx.builtin.theme',
+        name: '内置主题',
+        version: '1.0.0',
+        main: 'dist/index.js',
+        hostApiVersion: '3',
+        description: '随应用分发',
+        author: 'LingXi',
+        builtin: true,
+      },
+      source: 'export function activate() {}',
+      assets: {},
+    },
+    {
+      manifest: {
+        id: 'user.installed',
+        name: '用户插件',
+        version: '1.0.0',
+        main: 'index.js',
+        hostApiVersion: '3',
+        description: '自己装的',
+        author: 'me',
+        builtin: false,
+      },
+      source: 'export function activate() {}',
+      assets: {},
+    },
+  ]);
+  const env = installTestGlobals(bridge.api);
+  restoreGlobals = env.restore;
+
+  await initInstalledPlugins();
+
+  const plugins = usePluginHost().plugins.value;
+  const builtin = plugins.find(item => item.id === 'lx.builtin.theme');
+  const thirdParty = plugins.find(item => item.id === 'user.installed');
+  // builtin 标志是分类的唯一依据：丢了它内置插件就会掉进第三方栏
+  assert.equal(builtin?.builtin, true);
+  // trusted 由 builtin 派生（registerPlugin 里 or），不单独暴露给界面
+  // 内置随应用分发即视为用户同意启用，否则新人装完应用一片空白
+  assert.equal(builtin?.active, true);
+  assert.equal(thirdParty?.builtin, false);
+  assert.equal(thirdParty?.active, false);
 });
