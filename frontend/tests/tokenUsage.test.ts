@@ -44,6 +44,8 @@ test('历史与实时用量保持同一明细，缓存和推理不重复计入�
   };
   assert.deepEqual(resolveTokenUsage(turn, message), message.tokenInfo);
   assert.deepEqual(resolveTokenUsage(null, message), message.tokenInfo);
+  // 摘要一项都没采集到（还没被回查刷新）时用气泡上同源的终态用量，不显示「暂无统计」。
+  assert.deepEqual(resolveTokenUsage({ turnId: 'turn-2', status: 'COMPLETED' }, message), message.tokenInfo);
   assert.equal(resolveTotalTokens(message.tokenInfo!), 140);
   assert.equal(resolveTotalTokens({ inputTokenCount: 100, outputTokenCount: 40, cacheTokens: 70, reasoningTokens: 20 }), 140);
   assert.equal(resolveTotalTokens({ inputTokenCount: 100, cacheTokens: 70 }), null);
@@ -191,6 +193,15 @@ test('实际消息组件同时展示历史和实时明细，仅在组尾展示',
       isLastAssistant: true, isSending: true,
     }));
     assert.ok(staleStream.includes('Round usage'), '迟到的流标记不能覆盖已确认的轮次终态');
+    // 待发送队列接力：上一轮的摘要还没被回查刷新（仍是 RUNNING），气泡已经收到终态事件。
+    // 统计栏读的是气泡上的权威状态，不能把刚结束的上一轮一直显示成「执行中」
+    // （回查会被执行状态切换作废，见 useChatView 的 runStatus watcher）。
+    const relayed = await renderToString(createSSRApp(component, {
+      ...props, turn: { ...turn, status: 'RUNNING' },
+      message: { ...props.message, isComplete: true, turnStatus: 'COMPLETED' },
+    }));
+    assert.ok(relayed.includes('>Completed<'), relayed);
+    assert.ok(!relayed.includes('>Running<'), '摘要滞后不能把已结束的轮次念成执行中');
     i18n.useI18n().locale.value = 'zh-CN';
     const chinese = await renderToString(createSSRApp(component, props));
     for (const text of ['本轮用量', '提供方 / 模型', '缓存命中', '未缓存输入', '缓存读取', '70.0%', '其中推理 20 token']) {

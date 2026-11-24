@@ -1,9 +1,24 @@
 import type {TokenInfo} from '../types/Event';
 import type {ChatMessage, ChatTurn} from '../types/chat';
 
-/** 轮次存在时以其为准，避免把另一份气泡统计混进权威摘要。 */
+/** 轮次摘要是否已经带上任何一项 token 事实（全空 = 还没被回查刷新过）。 */
+function hasTurnTokens(turn: ChatTurn): boolean {
+  return turn.inputTokens != null || turn.outputTokens != null || turn.totalTokens != null
+    || turn.cacheTokens != null || turn.reasoningTokens != null;
+}
+
+/**
+ * 用量取值：轮次摘要存在时以其为准，避免把另一份气泡统计混进权威摘要。
+ *
+ * <p><b>摘要一项都没采集到时回退气泡自带用量</b>：摘要只由 HTTP 回查刷新，而回查会被执行状态
+ * 切换作废（待发送队列接力时 IDLE/RUNNING 在毫秒内相继到达）。此时气泡上的 {@code tokenInfo}
+ * 正是同一次终态事件带下来的那份事实，不算「另一份统计」—— 不这么做，刚结束的一轮会一直显示
+ * 「暂无统计」。摘要已有任意一项就以摘要为准，绝不逐项混拼。</p>
+ */
 export function resolveTokenUsage(turn: ChatTurn | null | undefined, message: ChatMessage): TokenInfo | null {
+  const live = message.tokenInfo ?? (message.tokens != null ? { totalTokenCount: message.tokens } : null);
   if (turn) {
+    if (!hasTurnTokens(turn) && live) return live;
     return {
       inputTokenCount: turn.inputTokens,
       outputTokenCount: turn.outputTokens,
@@ -12,7 +27,7 @@ export function resolveTokenUsage(turn: ChatTurn | null | undefined, message: Ch
       reasoningTokens: turn.reasoningTokens,
     };
   }
-  return message.tokenInfo ?? (message.tokens != null ? { totalTokenCount: message.tokens } : null);
+  return live;
 }
 
 /** 缓存与推理已包含在输入、输出内，不能再次计入总量。 */

@@ -292,7 +292,7 @@ import {buildProcessTimeline} from '../../utils/processTimeline';
 import {buildProcessSegments} from '../../utils/processSegments';
 import {deriveProcessSummaries, deriveProcessViews} from '../../utils/processViewModel';
 import {formatProcessStatus} from '../../utils/processHeadline';
-import {isActiveTurnStatus, isFailedTurnStatus, isTerminalTurnStatus, turnStatusLabel} from '../../utils/turnStatus';
+import {isActiveTurnStatus, isFailedTurnStatus, isTerminalTurnStatus, toTurnStatus, turnStatusLabel} from '../../utils/turnStatus';
 import {formatDurationOrPlaceholder} from '../../utils/format';
 import {resolveTokenUsage} from '../../utils/tokenUsage';
 import {resolveAwaitModelResponse} from '../../utils/awaitModelResponse';
@@ -609,21 +609,28 @@ const displayDuration = computed(() => {
 });
 
 const tokenUsage = computed(() => resolveTokenUsage(execSummary.value, props.message));
-/** 执行状态展示（仅摘要存在时展示）；进行中/失败/终态用不同配色，失败附带原因全文。 */
 // 主动暂停没有完成工具条，保留输入的提示须单独显示。
 const inputNotice = computed(() => {
   const reason = execSummary.value?.errorReason || '';
   const marker = reason.indexOf('待处理输入已保留：');
   return marker < 0 ? '' : reason.slice(marker);
 });
+/**
+ * 执行状态展示（仅摘要存在时展示）；进行中/失败/终态用不同配色，失败附带原因全文。
+ *
+ * <p><b>状态读 {@link turnStatus} 这条唯一判据，不读摘要自己的 {@code status}</b>：摘要只由
+ * HTTP 回查刷新，而回查会被执行状态切换作废 —— 待发送队列接力时 IDLE / RUNNING 在毫秒内
+ * 相继到达，那次回查正好被作废，于是「上一轮刚结束」的统计栏会一直停在「执行中」，
+ * 而气泡早就从终态事件拿到了 COMPLETED。摘要只提供它独有的字段（失败原因）。</p>
+ */
 const execStatusMeta = computed(() => {
   const e = execSummary.value;
   if (!e) return null;
-  const running = isActiveTurnStatus(e.status);
-  const failed = isFailedTurnStatus(e.status);
+  const status = toTurnStatus(turnStatus.value) ?? e.status;
+  const failed = isFailedTurnStatus(status);
   return {
-    text: turnStatusLabel(e.status),
-    running,
+    text: turnStatusLabel(status),
+    running: isActiveTurnStatus(status),
     failed,
     errorReason: failed ? (e.errorReason || '').split('待处理输入已保留：')[0].trim() : ''
   };

@@ -54,3 +54,12 @@ export const turnStatusLabel = (status: ChatTurn['status']): string => {
   const key = TURN_STATUS_KEYS[status];
   return key ? t(key) : status;
 };
+
+/**
+ * 字符串归一成已收录的轮次状态；未收录返回 null。
+ *
+ * <p>用于「拿事件/摘要上的状态串去查文案表」的场景：直接 `as` 断言等于把未收录的脏值
+ * 塞进 `Record` 索引，查到 undefined 后再被 `turnStatusLabel` 原样回显成界面文案。</p>
+ */
+export const toTurnStatus = (status: string): ChatTurn['status'] | null =>
+  (TURN_STATUSES as readonly string[]).includes(status) ? status as ChatTurn['status'] : null;
