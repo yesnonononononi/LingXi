@@ -18,7 +18,7 @@ const SRC = path.resolve(__dirname, '../src/components/chat');
 const FILES = {
   panel: path.join(SRC, 'FilePreviewPanel.vue'),
   page: path.join(SRC, 'ProjectPagePreview.vue'),
-  design: path.join(SRC, 'DesignCanvasPreview.vue'),
+  design: path.resolve(__dirname, '../../plugins/design-prototype/src/canvas/DesignCanvasPreview.vue'),
 };
 
 /** 去掉注释与 HTML 注释，避免说明文字里提到旧色值就误判。 */
@@ -55,11 +55,11 @@ test('P1 预览面板三件套不得再出现 indigo 色值或类名', () => {
 test('P2 强调色令牌的唯一来源是面板外壳，且明暗两套齐全', () => {
   const code = read(FILES.panel);
   const lightBlock = ruleBody(code, '.file-preview-panel {');
-  const darkBlock = ruleBody(code, '.file-preview-panel.is-dark {');
+  // 明暗不再各写一套字面色：现在由 preview-* 令牌随主题翻转，面板只做一层映射
   for (const token of ['--file-ink', '--file-ink-hover', '--file-ink-contrast', '--file-focus']) {
-    assert.match(lightBlock, new RegExp(`${token}\\s*:`), `亮色令牌块缺少 ${token}`);
-    assert.match(darkBlock, new RegExp(`${token}\\s*:`), `暗色令牌块缺少 ${token}`);
+    assert.match(lightBlock, new RegExp(`${token}\\s*:`), `令牌映射块缺少 ${token}`);
   }
+  assert.match(lightBlock, /--file-ink:\s*var\(--lx-preview-ink\)/, '--file-ink 必须映射到 preview-* 令牌（明暗由令牌翻转）');
 });
 
 test('P3 子视图只消费令牌，不得自己重新定义面板令牌', () => {

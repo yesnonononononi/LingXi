@@ -1,7 +1,7 @@
 import type {InjectionKey} from 'vue';
 import type {PromptCardData} from './chat';
 
-export type PreviewTabKind = 'file' | 'page' | 'design' | 'plan' | 'new' | 'plugin';
+export type PreviewTabKind = 'file' | 'page' | 'plan' | 'new' | 'plugin';
 
 export interface UnifiedPreviewTab {
   /** 全局唯一 Tab 键：`<kind>:<targetId>`（plugin 为 `plugin:<pluginId>:<id>`） */
@@ -19,13 +19,6 @@ export interface UnifiedPreviewTab {
   iconPath?: string;
   /** 仅 plugin 类型携带：插件自己塞的业务数据，渲染器按需取。 */
   data?: unknown;
-}
-
-export interface DesignPreviewTab {
-  id: string;
-  title: string;
-  initialContent?: string;
-  initialFileName?: string;
 }
 
 export interface PlanPreviewTab {

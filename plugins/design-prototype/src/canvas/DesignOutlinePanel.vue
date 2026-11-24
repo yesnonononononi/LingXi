@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type {DesignOutlineNode} from '../../utils/designCanvasHelpers';
+import type {DesignOutlineNode} from './designCanvasHelpers';
 
 defineProps<{
   nodes: DesignOutlineNode[];
@@ -16,33 +16,33 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <aside class="outline-panel">
-    <div class="outline-header">
-      <span class="outline-title">DOM 层级 ({{ nodes.length }})</span>
-      <button type="button" class="outline-close" title="关闭" @click="emit('close')">×</button>
+  <aside :class="[$style.outlinePanel]">
+    <div :class="[$style.outlineHeader]">
+      <span :class="[$style.outlineTitle]">DOM 层级 ({{ nodes.length }})</span>
+      <button type="button" :class="[$style.outlineClose]" title="关闭" @click="emit('close')">×</button>
     </div>
 
-    <div v-if="nodes.length === 0" class="outline-empty">
+    <div v-if="nodes.length === 0" :class="[$style.outlineEmpty]">
       当前画布暂无可编辑节点
     </div>
 
-    <div v-else class="outline-list">
+    <div v-else :class="[$style.outlineList]">
       <div
         v-for="(node, index) in nodes"
         :key="node.id"
-        class="outline-row"
-        :class="{
-          'is-selected': selectedSelector && node.selector === selectedSelector,
-          'is-hidden': node.hidden,
-        }"
+        :class="[$style.outlineRow, {
+          [$style.isSelected]: selectedSelector && node.selector === selectedSelector,
+          [$style.isHidden]: node.hidden,
+        }]"
+       
         :style="{ paddingLeft: `${8 + Math.min(node.depth, 6) * 12}px` }"
         @click="emit('select', index)"
       >
-        <span class="outline-label" :title="node.selector">{{ node.label }}</span>
-        <div class="outline-actions" @click.stop>
+        <span :class="[$style.outlineLabel]" :title="node.selector">{{ node.label }}</span>
+        <div :class="[$style.outlineActions]" @click.stop>
           <button
             type="button"
-            class="outline-act-btn"
+            :class="[$style.outlineActBtn]"
             :disabled="!node.canMoveUp"
             title="上移同级节点"
             @click="emit('move', { index, direction: 'up' })"
@@ -51,7 +51,7 @@ const emit = defineEmits<{
           </button>
           <button
             type="button"
-            class="outline-act-btn"
+            :class="[$style.outlineActBtn]"
             :disabled="!node.canMoveDown"
             title="下移同级节点"
             @click="emit('move', { index, direction: 'down' })"
@@ -60,7 +60,7 @@ const emit = defineEmits<{
           </button>
           <button
             type="button"
-            class="outline-act-btn"
+            :class="[$style.outlineActBtn]"
             :title="node.hidden ? '显示元素' : '隐藏元素'"
             @click="emit('toggleVisibility', index)"
           >
@@ -68,7 +68,7 @@ const emit = defineEmits<{
           </button>
           <button
             type="button"
-            class="outline-act-btn is-danger"
+            :class="[$style.outlineActBtn, $style.isDanger]"
             title="删除元素"
             @click="emit('remove', index)"
           >
@@ -80,7 +80,7 @@ const emit = defineEmits<{
   </aside>
 </template>
 
-<style scoped>
+<style module>
 .outline-panel {
   width: 248px;
   flex-shrink: 0;

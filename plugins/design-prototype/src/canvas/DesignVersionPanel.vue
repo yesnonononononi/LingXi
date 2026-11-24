@@ -1,9 +1,16 @@
 <script setup lang="ts">
-import {computed, ref} from 'vue';
+import {computed, ref, useCssModule} from 'vue';
 import {
   computeDesignVersionDiff,
   type DesignVersionEntry,
-} from '../../composables/useDesignVersions';
+} from './useDesignVersions';
+
+const css = useCssModule();
+
+/** `is-*` 状态类名得现查哈希：拼字符串在 CSS Modules 下拿不到类名。 */
+function stateClass(state: string): string {
+  return (css as Record<string, string>)[`is${state.charAt(0).toUpperCase()}${state.slice(1)}`] ?? '';
+}
 
 const props = defineProps<{
   versions: DesignVersionEntry[];
@@ -38,64 +45,64 @@ const formatTime = (ts: number): string => {
 </script>
 
 <template>
-  <aside class="design-side-drawer" aria-label="版本历史">
-    <header class="drawer-header">
-      <div class="drawer-title">
+  <aside :class="[$style.designSideDrawer]" aria-label="版本历史">
+    <header :class="[$style.drawerHeader]">
+      <div :class="[$style.drawerTitle]">
         <span>版本历史</span>
-        <span class="drawer-count">{{ versions.length }}</span>
+        <span :class="[$style.drawerCount]">{{ versions.length }}</span>
       </div>
-      <button type="button" class="drawer-close-btn" title="关闭" @click="emit('close')">✕</button>
+      <button type="button" :class="[$style.drawerCloseBtn]" title="关闭" @click="emit('close')">✕</button>
     </header>
 
-    <div v-if="versions.length === 0" class="drawer-empty">
+    <div v-if="versions.length === 0" :class="[$style.drawerEmpty]">
       暂无版本记录。加载、保存或由 AI 更新画布后会自动生成快照。
     </div>
 
-    <div v-else class="drawer-list">
-      <div v-for="(ver, idx) in versions" :key="ver.id" class="version-card">
-        <div class="version-card-head">
-          <span class="version-badge" :class="`is-${ver.source}`">{{ ver.label }}</span>
-          <span class="version-time">{{ formatTime(ver.createdAt) }}</span>
+    <div v-else :class="[$style.drawerList]">
+      <div v-for="(ver, idx) in versions" :key="ver.id" :class="[$style.versionCard]">
+        <div :class="[$style.versionCardHead]">
+          <span :class="[$style.versionBadge, stateClass(ver.source)]">{{ ver.label }}</span>
+          <span :class="[$style.versionTime]">{{ formatTime(ver.createdAt) }}</span>
         </div>
-        <div class="version-meta">
+        <div :class="[$style.versionMeta]">
           <span>{{ idx === 0 ? '最新快照' : `v${versions.length - idx}` }}</span>
           <span>{{ ver.lineCount }} 行 · {{ Math.max(1, Math.round(ver.charCount / 1024)) }} KB</span>
         </div>
-        <div class="version-actions">
+        <div :class="[$style.versionActions]">
           <button
             type="button"
-            class="drawer-mini-btn"
-            :class="{ 'is-active': comparingId === ver.id }"
+            :class="[$style.drawerMiniBtn, { [$style.isActive]: comparingId === ver.id }]"
+           
             @click="toggleCompare(ver.id)"
           >
             {{ comparingId === ver.id ? '收起对比' : '对比当前' }}
           </button>
           <button
             type="button"
-            class="drawer-mini-btn is-primary"
+            :class="[$style.drawerMiniBtn, $style.isPrimary]"
             @click="emit('restore', ver)"
           >
             回退到此版本
           </button>
         </div>
 
-        <div v-if="comparingId === ver.id && activeDiff" class="version-diff-box">
-          <div class="version-diff-summary">
-            <span class="diff-add">+{{ activeDiff.added }}</span>
-            <span class="diff-del">-{{ activeDiff.removed }}</span>
-            <span v-if="activeDiff.lines.length === 0" class="diff-same">与当前画布一致</span>
+        <div v-if="comparingId === ver.id && activeDiff" :class="[$style.versionDiffBox]">
+          <div :class="[$style.versionDiffSummary]">
+            <span :class="[$style.diffAdd]">+{{ activeDiff.added }}</span>
+            <span :class="[$style.diffDel]">-{{ activeDiff.removed }}</span>
+            <span v-if="activeDiff.lines.length === 0" :class="[$style.diffSame]">与当前画布一致</span>
           </div>
-          <div v-if="activeDiff.lines.length > 0" class="version-diff-lines">
+          <div v-if="activeDiff.lines.length > 0" :class="[$style.versionDiffLines]">
             <div
               v-for="(line, lIdx) in activeDiff.lines"
               :key="lIdx"
-              class="version-diff-line"
-              :class="`is-${line.kind}`"
+              :class="[$style.versionDiffLine, stateClass(line.kind)]"
+             
             >
               <span class="diff-sigil">{{ line.kind === 'add' ? '+' : line.kind === 'del' ? '-' : ' ' }}</span>
               <span class="diff-text">{{ line.text }}</span>
             </div>
-            <div v-if="activeDiff.truncated" class="version-diff-truncated">差异较多，已截断显示</div>
+            <div v-if="activeDiff.truncated" :class="[$style.versionDiffTruncated]">差异较多，已截断显示</div>
           </div>
         </div>
       </div>
@@ -103,7 +110,7 @@ const formatTime = (ts: number): string => {
   </aside>
 </template>
 
-<style scoped>
+<style module>
 .design-side-drawer {
   width: 288px;
   flex-shrink: 0;

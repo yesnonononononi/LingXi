@@ -2,14 +2,14 @@
   "schemaVersion": 3,
   "id": "design-prototype",
   "name": "设计原型（插件）",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "LingXi",
   "frontend": {
     "main": "dist/index.js",
     "styles": "dist/index.css"
   },
   "backend": null,
-  "description": "设计原型的插件化实现（P1 精简版）：打开画布、编辑 HTML、落盘到工作区、把画布发给 AI，并应答设计画布 MCP 请求。",
+  "description": "设计原型的完整插件实现：画布选中/拖拽/改样式/批注/版本/变体/大纲/调参，落盘工作区、外部改动自动重载、把画布交给 AI，并应答设计画布 MCP 请求。",
   "author": "LingXi",
   "contributes": {}
 }

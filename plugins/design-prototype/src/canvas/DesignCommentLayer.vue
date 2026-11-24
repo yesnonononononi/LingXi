@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, ref} from 'vue';
-import type {DesignCommentItem} from '../../composables/useDesignComments';
+import type {DesignCommentItem} from './useDesignComments';
 
 const props = defineProps<{
   comments: DesignCommentItem[];
@@ -32,45 +32,45 @@ const handleAdd = (): void => {
 </script>
 
 <template>
-  <aside class="design-side-drawer" aria-label="画布评论">
-    <header class="drawer-header">
-      <div class="drawer-title">
+  <aside :class="[$style.designSideDrawer]" aria-label="画布评论">
+    <header :class="[$style.drawerHeader]">
+      <div :class="[$style.drawerTitle]">
         <span>元素评论</span>
-        <span class="drawer-count">{{ unresolvedCount }}/{{ comments.length }}</span>
+        <span :class="[$style.drawerCount]">{{ unresolvedCount }}/{{ comments.length }}</span>
       </div>
-      <div class="header-actions">
+      <div :class="[$style.headerActions]">
         <button
           type="button"
-          class="mode-chip"
-          :class="{ 'is-on': commentMode }"
+          :class="[$style.modeChip, { [$style.isOn]: commentMode }]"
+         
           title="快捷键 C：点击画布元素快速定位评论"
           @click="emit('toggleMode')"
         >
           {{ commentMode ? '批注中 (C)' : '批注模式 (C)' }}
         </button>
-        <button type="button" class="drawer-close-btn" title="关闭" @click="emit('close')">✕</button>
+        <button type="button" :class="[$style.drawerCloseBtn]" title="关闭" @click="emit('close')">✕</button>
       </div>
     </header>
 
-    <div class="comment-composer">
-      <div v-if="selectedSelector" class="composer-target" :title="selectedSelector">
+    <div :class="[$style.commentComposer]">
+      <div v-if="selectedSelector" :class="[$style.composerTarget]" :title="selectedSelector">
         目标：&lt;{{ selectedLabel }}&gt;
       </div>
-      <div v-else class="composer-hint">
+      <div v-else :class="[$style.composerHint]">
         点击画布内任意元素（或按 C 开启批注模式）以锚定评论
       </div>
-      <div class="composer-row">
+      <div :class="[$style.composerRow]">
         <input
           v-model="draft"
           type="text"
-          class="composer-input"
+          :class="[$style.composerInput]"
           :disabled="!selectedSelector"
           placeholder="输入对当前元素的修改意见…"
           @keydown.enter.prevent="handleAdd"
         />
         <button
           type="button"
-          class="composer-add-btn"
+          :class="[$style.composerAddBtn]"
           :disabled="!selectedSelector || !draft.trim()"
           @click="handleAdd"
         >
@@ -79,25 +79,25 @@ const handleAdd = (): void => {
       </div>
     </div>
 
-    <div v-if="comments.length === 0" class="drawer-empty">
+    <div v-if="comments.length === 0" :class="[$style.drawerEmpty]">
       还没有评论。可以在多个元素上分别留批注，最后点下方「全部交给 AI」一次改完。
     </div>
 
-    <div v-else class="drawer-list">
+    <div v-else :class="[$style.drawerList]">
       <div
         v-for="(item, idx) in comments"
         :key="item.id"
-        class="comment-card"
-        :class="{ 'is-resolved': item.resolved }"
+        :class="[$style.commentCard, { [$style.isResolved]: item.resolved }]"
+       
         @click="emit('focusSelector', item.selector)"
       >
-        <div class="comment-card-head">
-          <span class="comment-pin">#{{ idx + 1 }}</span>
-          <span class="comment-target" :title="item.selector">&lt;{{ item.elementLabel }}&gt;</span>
-          <div class="comment-card-ops" @click.stop>
+        <div :class="[$style.commentCardHead]">
+          <span :class="[$style.commentPin]">#{{ idx + 1 }}</span>
+          <span :class="[$style.commentTarget]" :title="item.selector">&lt;{{ item.elementLabel }}&gt;</span>
+          <div :class="[$style.commentCardOps]" @click.stop>
             <button
               type="button"
-              class="op-btn"
+              :class="[$style.opBtn]"
               :title="item.resolved ? '标为未解决' : '标为已解决'"
               @click="emit('toggleResolve', item.id)"
             >
@@ -105,7 +105,7 @@ const handleAdd = (): void => {
             </button>
             <button
               type="button"
-              class="op-btn is-danger"
+              :class="[$style.opBtn, $style.isDanger]"
               title="删除评论"
               @click="emit('removeComment', item.id)"
             >
@@ -113,14 +113,14 @@ const handleAdd = (): void => {
             </button>
           </div>
         </div>
-        <div class="comment-text">{{ item.text }}</div>
+        <div :class="[$style.commentText]">{{ item.text }}</div>
       </div>
     </div>
 
-    <footer v-if="comments.length > 0" class="drawer-footer">
+    <footer v-if="comments.length > 0" :class="[$style.drawerFooter]">
       <button
         type="button"
-        class="drawer-mini-btn"
+        :class="[$style.drawerMiniBtn]"
         :disabled="unresolvedCount === 0"
         @click="emit('resolveAll')"
       >
@@ -128,7 +128,7 @@ const handleAdd = (): void => {
       </button>
       <button
         type="button"
-        class="drawer-mini-btn is-primary"
+        :class="[$style.drawerMiniBtn, $style.isPrimary]"
         :disabled="unresolvedCount === 0"
         @click="emit('submitAll')"
       >
@@ -138,7 +138,7 @@ const handleAdd = (): void => {
   </aside>
 </template>
 
-<style scoped>
+<style module>
 .design-side-drawer {
   width: 288px;
   flex-shrink: 0;

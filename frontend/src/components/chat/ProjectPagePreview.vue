@@ -20,7 +20,6 @@ const props = withDefaults(defineProps<{
 }>(), {active: true, sliding: false, hideTabBar: false});
 
 const emit = defineEmits<{
-  (e: 'openDesign'): void;
   (e: 'openFiles'): void;
   (e: 'activateFile', id: string): void;
   (e: 'activatePlan', id: string): void;
@@ -397,7 +396,6 @@ onBeforeUnmount(() => {
           :planTabs="planTabs ?? []"
           :isDark="isDark"
           :embedded="true"
-          @openDesign="emit('openDesign')"
           @openFiles="emit('openFiles')"
           @activateFile="emit('activateFile', $event)"
           @activatePlan="emit('activatePlan', $event)"

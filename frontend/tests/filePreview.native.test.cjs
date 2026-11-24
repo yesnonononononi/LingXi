@@ -3,9 +3,15 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
-const { resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, resolveLocalBase, registerFilePreview, MAX_BYTES } = require('../electron/file-preview.cjs');
+const { resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, resolveLocalBase, registerFilePreview, clearWorkspaceRootCache, MAX_BYTES } = require('../electron/file-preview.cjs');
+
+/** 工作目录有 30s 缓存，用例之间必须清掉，否则前一个用例的宿主目录会漏到下一个。 */
+function freshCache() {
+  clearWorkspaceRootCache();
+}
 
 async function fixture(t) {
+  freshCache();
   const parent = path.resolve(__dirname, '../node_modules/.tmp');
   await fs.mkdir(parent, { recursive: true });
   const directory = await fs.mkdtemp(path.join(parent, 'file-preview-test-'));
@@ -175,10 +181,12 @@ test('原生接口校验会话环境，文件替换后通知刷新，关闭标�
   // 沙箱只是执行环境，不等于「文件在别处」：同一个宿主目录照样可读可 watch。
   // 变异：把 `resolveWorkspaceFile` 里按 config.type 分流的分支加回去 → 这里会红。
   assert.equal((await read(event, request)).ok, true, '沙箱会话也必须能预览宿主文件');
-  // 真正的前置条件是「有宿主目录」；缺失才拒绝
+  // 真正的前置条件是「有宿主目录」；缺失才拒绝（缓存按 sessionId 记 30s，改后端结果前先清掉）
   hostDir = '';
+  freshCache();
   assert.match((await read(event, request)).error, /工作目录/);
   hostDir = root;
+  freshCache();
   assert.equal((await read({ sender: {} }, request)).ok, false);
   assert.equal((await handlers.get('file-preview:unwatch')(event, first.data.watchId)).ok, true);
   let notifications = 0;
@@ -291,6 +299,7 @@ test('设计原型落盘接口仅放行工作区 .lingxi/design/*.html，拒绝�
 });
 
 test('会话未绑定工作空间时设计原型落盘返回明确的工作目录提示，而非误报未建会话', async t => {
+  freshCache();
   const sender = new EventEmitter();
   sender.isDestroyed = () => false;
   sender.send = () => {};

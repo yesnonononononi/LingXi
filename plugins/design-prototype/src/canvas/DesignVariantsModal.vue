@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import {onMounted, ref, watch} from 'vue';
-import {getApiBaseUrl} from '../../utils/apiConfig';
-import {createLocalId} from '../../utils/ids';
+import {hostContext} from '../host';
 
 export interface VariantSlot {
   path: string;
@@ -35,14 +34,11 @@ const loadVariants = async (): Promise<void> => {
     error: '',
   }));
 
-  const api = window.electronAPI;
   const sid = props.sessionId != null ? String(props.sessionId) : '';
-  if (!api?.previewFile || !sid) {
+  if (!sid) {
     slots.value.forEach(s => {
       s.loading = false;
-      s.error = !api?.previewFile
-        ? '需要桌面端才能读取方案文件'
-        : '当前尚未关联会话，点击右上角「让 AI 生成 3 个方案」将自动创建会话并生成';
+      s.error = '当前尚未关联会话，点击右上角「让 AI 生成 3 个方案」将自动创建会话并生成';
     });
     return;
   }
@@ -50,18 +46,13 @@ const loadVariants = async (): Promise<void> => {
   await Promise.all(
     slots.value.map(async slot => {
       try {
-        const res = await api.previewFile!({
-          sessionId: sid,
-          path: slot.path,
-          baseUrl: getApiBaseUrl() || window.location.origin,
-          watchKey: createLocalId('variant'),
-        });
-        if (!res.ok) {
-          slot.error = res.error;
-        } else {
-          if (res.data.watchId) void api.unwatchFile?.(res.data.watchId);
-          slot.html = res.data.content;
-        }
+        // 方案文件只看一次：watchFile 的首读就是内容，读完立刻释放 watcher，不跟随外部改动
+        const watch = await hostContext().workspace.watchFile(
+          {sessionId: sid, path: slot.path},
+          () => {},
+        );
+        watch.dispose();
+        slot.html = watch.content;
       } catch (err) {
         slot.error = err instanceof Error ? err.message : '读取失败';
       } finally {
@@ -85,45 +76,45 @@ onMounted(() => {
 </script>
 
 <template>
-  <div v-if="visible" class="variants-modal-backdrop" @click.self="emit('close')">
-    <div class="variants-modal" role="dialog" aria-label="多方案并排对比">
-      <header class="variants-header">
+  <div v-if="visible" :class="[$style.variantsModalBackdrop]" @click.self="emit('close')">
+    <div :class="[$style.variantsModal]" role="dialog" aria-label="多方案并排对比">
+      <header :class="[$style.variantsHeader]">
         <div>
-          <h3 class="variants-title">多方案并排对比</h3>
-          <p class="variants-subtitle">从 3 个并行方案中挑选一个应用到主画布</p>
+          <h3 :class="[$style.variantsTitle]">多方案并排对比</h3>
+          <p :class="[$style.variantsSubtitle]">从 3 个并行方案中挑选一个应用到主画布</p>
         </div>
-        <div class="variants-header-actions">
-          <button type="button" class="v-btn" @click="loadVariants">刷新方案</button>
-          <button type="button" class="v-btn is-primary" @click="emit('generate')">让 AI 生成 3 个方案</button>
-          <button type="button" class="v-close" title="关闭" @click="emit('close')">✕</button>
+        <div :class="[$style.variantsHeaderActions]">
+          <button type="button" :class="[$style.vBtn]" @click="loadVariants">刷新方案</button>
+          <button type="button" :class="[$style.vBtn, $style.isPrimary]" @click="emit('generate')">让 AI 生成 3 个方案</button>
+          <button type="button" :class="[$style.vClose]" title="关闭" @click="emit('close')">✕</button>
         </div>
       </header>
 
-      <div class="variants-grid">
-        <div v-for="slot in slots" :key="slot.path" class="variant-card">
-          <div class="variant-card-head">
-            <span class="variant-label">{{ slot.label }}</span>
-            <span class="variant-path" :title="slot.path">{{ slot.path.split('/').pop() }}</span>
+      <div :class="[$style.variantsGrid]">
+        <div v-for="slot in slots" :key="slot.path" :class="[$style.variantCard]">
+          <div :class="[$style.variantCardHead]">
+            <span :class="[$style.variantLabel]">{{ slot.label }}</span>
+            <span :class="[$style.variantPath]" :title="slot.path">{{ slot.path.split('/').pop() }}</span>
           </div>
 
-          <div class="variant-preview-box">
-            <div v-if="slot.loading" class="variant-state">读取中…</div>
-            <div v-else-if="slot.error" class="variant-state is-muted">
+          <div :class="[$style.variantPreviewBox]">
+            <div v-if="slot.loading" :class="[$style.variantState]">读取中…</div>
+            <div v-else-if="slot.error" :class="[$style.variantState, 'is-muted']">
               尚未生成或无法读取（{{ slot.error }}）
             </div>
             <iframe
               v-else
-              class="variant-iframe"
+              :class="[$style.variantIframe]"
               :srcdoc="slot.html"
               sandbox="allow-scripts"
               :title="slot.label"
             />
           </div>
 
-          <div class="variant-card-foot">
+          <div :class="[$style.variantCardFoot]">
             <button
               type="button"
-              class="v-btn is-primary w-full"
+              :class="[$style.vBtn, $style.isPrimary, 'w-full']"
               :disabled="!slot.html"
               @click="emit('pick', { html: slot.html, label: slot.label })"
             >
@@ -136,7 +127,7 @@ onMounted(() => {
   </div>
 </template>
 
-<style scoped>
+<style module>
 .variants-modal-backdrop {
   position: fixed;
   inset: 0;

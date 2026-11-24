@@ -433,7 +433,6 @@
         :activeId="activeFileId"
         :unifiedTabs="unifiedTabs"
         :activeTabKey="activeTabKey"
-        :designTabs="designTabs"
         :planTabs="planTabs"
         :sessionId="localActiveId"
         :ensureSession="ensureDesignSession"
@@ -708,7 +707,6 @@ const {
   panelMounted,
   unifiedTabs,
   activeTabKey,
-  designTabs,
   planTabs,
   togglePreviewPanel,
   closePreviewPanel,

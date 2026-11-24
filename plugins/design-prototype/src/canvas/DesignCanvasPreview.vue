@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, useCssModule, watch} from 'vue';
 import Moveable from 'moveable';
-import {t} from '../../i18n';
-import LxSelect from '../common/LxSelect.vue';
-import type {SelectOption} from '../../types/ui';
+import {t} from './i18n';
+import LxSelect from './lxSelect';
+import type {SelectOption} from './uiTypes';
 import {
   applyDesignTweakToDocument,
   buildDesignAiPrompt,
@@ -31,16 +31,25 @@ import {
   resolveElementBreadcrumb,
   resolveElementLabel,
   resolveElementSelector,
-} from '../../utils/designCanvasHelpers';
-import {buildDesignDocumentPath, useDesignDocument} from '../../composables/useDesignDocument';
-import {type DesignVersionEntry, useDesignVersions} from '../../composables/useDesignVersions';
-import {useDesignComments} from '../../composables/useDesignComments';
+} from './designCanvasHelpers';
+import {buildDesignDocumentPath, useDesignDocument} from './useDesignDocument';
+import {type DesignVersionEntry, useDesignVersions} from './useDesignVersions';
+import {useDesignComments} from './useDesignComments';
 import DesignVersionPanel from './DesignVersionPanel.vue';
 import DesignCommentLayer from './DesignCommentLayer.vue';
 import DesignTweakPanel from './DesignTweakPanel.vue';
 import DesignVariantsModal from './DesignVariantsModal.vue';
 import DesignOutlinePanel from './DesignOutlinePanel.vue';
-import projectTokensRaw from '../../theme/tokens.css?raw';
+import {hostContext} from '../host';
+
+/** 项目设计令牌 CSS 原文：渲染算法与令牌都归宿主唯一一份，插件只取文本，不 import 宿主源码。 */
+let projectTokensCache = '';
+
+function projectTokensRaw(): string {
+  // 模块加载期还不能取：ctx 在 activate 时才绑定，这里必须惰性读取
+  if (!projectTokensCache) projectTokensCache = hostContext().theme.getTokensCss();
+  return projectTokensCache;
+}
 
 /**
  * 设计画布：在 iframe 里渲染用户的设计稿，并提供选中 / 拖动 / 改样式等编辑能力。
@@ -129,6 +138,17 @@ const isFlexOrGridDisplay = computed(() => isFlexDisplay.value || currentStyles.
 
 const canvasToast = ref<{ kind: 'info' | 'error'; message: string } | null>(null);
 let canvasToastTimer: number | undefined;
+
+/** `.is-*` 状态类名在 CSS Modules 下是哈希的：拼字符串拿不到，必须按 key 现查。 */
+const css = useCssModule();
+
+function resolveStateClass(state: string): string {
+  return (css as Record<string, string>)[`is${state.charAt(0).toUpperCase()}${state.slice(1)}`] ?? '';
+}
+
+const docStatusStateClass = computed(() => resolveStateClass(agentUpdatedFlash.value ? 'agent' : designDoc.status.value));
+const canvasToastStateClass = computed(() => resolveStateClass(canvasToast.value?.kind ?? ''));
+
 
 const clearCanvasToast = (): void => {
   if (canvasToastTimer !== undefined) {
@@ -1325,7 +1345,7 @@ const addSelectedComment = (text: string): void => {
 const activeDesignTokens = computed(() => {
   const parts: string[] = [];
   if (injectProjectTokens.value) {
-    const extracted = extractDesignSystemTokens(projectTokensRaw);
+    const extracted = extractDesignSystemTokens(projectTokensRaw());
     if (extracted) parts.push(extracted);
   }
   if (customTokens.value.trim()) parts.push(customTokens.value.trim());
@@ -1531,10 +1551,11 @@ const sendDesignPrompt = async (presetText?: string) => {
 let offDesignMcpRequest: (() => void) | undefined;
 
 const handleDesignMcpRequest = (req: { requestId: string; action: string; payload?: Record<string, unknown> }) => {
-  // 多标签并存时只由当前激活的 Design 画布响应，避免非激活标签抢答。
-  if (props.active === false) return;
-  const respond = window.electronAPI?.designMcp?.respond;
-  if (!respond) return;
+  // 多开时只由激活标签的画布应答：多个实例都登记了订阅，不判 active 就会双应答
+  if (!props.active) return;
+  const designCanvas = hostContext().designCanvas;
+  if (!designCanvas) return;
+  const respond = designCanvas.respond;
 
   try {
     if (req.action === 'get_state') {
@@ -1615,7 +1636,8 @@ onMounted(async () => {
   window.addEventListener('keydown', handleCanvasKeyDown);
   window.addEventListener('pointerdown', handleGlobalPointerDown);
   window.addEventListener('resize', closeFloatingMenus);
-  offDesignMcpRequest = window.electronAPI?.designMcp?.onRequest?.(handleDesignMcpRequest);
+  // MCP 通道来自插件 ctx：宿主按下发的订阅表回收，停用插件即自动摘掉，不会留下抢答者
+  offDesignMcpRequest = hostContext().designCanvas?.onRequest(handleDesignMcpRequest);
   await nextTick();
   if (props.initialContent) {
     parseAndMountHtml(props.initialContent, props.initialFileName || 'preview.html');
@@ -1642,7 +1664,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="containerRef" class="design-canvas-container">
+  <div ref="containerRef" :class="[$style.designCanvasContainer]">
     <p class="sr-only" role="status">{{ liveStatusText }}</p>
     <input
       ref="fileInputRef"
@@ -1654,23 +1676,23 @@ onBeforeUnmount(() => {
     />
 
     <!-- 顶部主控制栏（固定单行结构 + 定宽槽位，不随模式/状态变化重排） -->
-    <div class="design-top-bar" role="toolbar" aria-label="设计画布工具栏">
-      <div class="selection-status" :class="{ 'is-active': isSelected }">
-        <span class="status-dot"></span>
-        <span class="status-text" :title="selectedInfo">{{ selectedInfo }}</span>
+    <div :class="[$style.designTopBar]" role="toolbar" aria-label="设计画布工具栏">
+      <div :class="[$style.selectionStatus, { [$style.isActive]: isSelected }]">
+        <span :class="[$style.statusDot]"></span>
+        <span :class="[$style.statusText]" :title="selectedInfo">{{ selectedInfo }}</span>
       </div>
 
       <div
-        class="design-actions"
-        :class="{ 'is-empty-actions': !isFileLoaded }"
+        :class="[$style.designActions, { [$style.isEmptyActions]: !isFileLoaded }]"
+       
         @scroll="closeFloatingMenus"
       >
         <template v-if="isFileLoaded">
           <!-- 模式切换：设计模式 vs 交互模式 vs 源码 -->
-          <div class="mode-switch" role="group" aria-label="画布模式">
+          <div :class="[$style.modeSwitch]" role="group" aria-label="画布模式">
             <button
               type="button"
-              :class="{ 'is-selected': !isCodeView && canvasMode === 'design' }"
+              :class="{ [$style.isSelected]: !isCodeView && canvasMode === 'design' }"
               :aria-pressed="!isCodeView && canvasMode === 'design'"
               @click="setCanvasMode('design')"
               :title="t('designPreview.modeDesignHint') || '设计模式：可点击选中组件、调整尺寸样式与删除'"
@@ -1679,7 +1701,7 @@ onBeforeUnmount(() => {
             </button>
             <button
               type="button"
-              :class="{ 'is-selected': !isCodeView && canvasMode === 'interactive' }"
+              :class="{ [$style.isSelected]: !isCodeView && canvasMode === 'interactive' }"
               :aria-pressed="!isCodeView && canvasMode === 'interactive'"
               @click="setCanvasMode('interactive')"
               :title="t('designPreview.modeInteractiveHint') || '交互模式：支持正常点击、输入与网页原生交互'"
@@ -1688,7 +1710,7 @@ onBeforeUnmount(() => {
             </button>
             <button
               type="button"
-              :class="{ 'is-selected': isCodeView }"
+              :class="{ [$style.isSelected]: isCodeView }"
               :aria-pressed="isCodeView"
               @click="toggleCodeView"
               :title="t('designPreview.modeCodeHint') || '查看并编辑当前画布 HTML 源码'"
@@ -1698,10 +1720,10 @@ onBeforeUnmount(() => {
           </div>
 
           <!-- 撤销 / 重做操作（常驻占位，非设计模式时置灰） -->
-          <div class="undo-redo-group" role="group" aria-label="历史操作">
+          <div :class="[$style.undoRedoGroup]" role="group" aria-label="历史操作">
             <button
               type="button"
-              class="undo-redo-btn"
+              :class="[$style.undoRedoBtn]"
               :disabled="!canEditDesign || undoStack.length === 0"
               @click="undo"
               :title="`${t('designPreview.undo') || '撤销'} (Ctrl+Z)`"
@@ -1713,7 +1735,7 @@ onBeforeUnmount(() => {
             </button>
             <button
               type="button"
-              class="undo-redo-btn"
+              :class="[$style.undoRedoBtn]"
               :disabled="!canEditDesign || redoStack.length === 0"
               @click="redo"
               :title="`${t('designPreview.redo') || '重做'} (Ctrl+Shift+Z / Ctrl+Y)`"
@@ -1729,7 +1751,7 @@ onBeforeUnmount(() => {
           <button
             ref="insertTriggerRef"
             type="button"
-            class="btn-secondary-action"
+            :class="[$style.btnSecondaryAction]"
             aria-haspopup="menu"
             :aria-expanded="showInsertMenu"
             :disabled="!canEditDesign"
@@ -1738,30 +1760,30 @@ onBeforeUnmount(() => {
             + {{ t('designPreview.insertBlock') || '插入组件' }}
           </button>
 
-          <span class="toolbar-divider" role="separator" aria-orientation="vertical"></span>
+          <span :class="[$style.toolbarDivider]" role="separator" aria-orientation="vertical"></span>
 
           <!-- 视口尺寸切换器（常驻占位） -->
-          <div class="device-switch" role="group" aria-label="视口尺寸">
-            <button type="button" :disabled="isCodeView" :class="{ 'is-selected': !isCompareViewports && currentViewportWidth === '100%' }" :aria-pressed="!isCompareViewports && currentViewportWidth === '100%'" @click="selectViewportWidth('100%')" title="桌面自适应">桌面</button>
-            <button type="button" :disabled="isCodeView" :class="{ 'is-selected': !isCompareViewports && currentViewportWidth === '768px' }" :aria-pressed="!isCompareViewports && currentViewportWidth === '768px'" @click="selectViewportWidth('768px')" title="平板 768px">平板</button>
-            <button type="button" :disabled="isCodeView" :class="{ 'is-selected': !isCompareViewports && currentViewportWidth === '390px' }" :aria-pressed="!isCompareViewports && currentViewportWidth === '390px'" @click="selectViewportWidth('390px')" title="手机 390px">手机</button>
-            <button type="button" :disabled="isCodeView" :class="{ 'is-selected': isCompareViewports }" :aria-pressed="isCompareViewports" @click="toggleCompareViewports" title="并排对比桌面与手机视口">双端对比</button>
+          <div :class="[$style.deviceSwitch]" role="group" aria-label="视口尺寸">
+            <button type="button" :disabled="isCodeView" :class="{ [$style.isSelected]: !isCompareViewports && currentViewportWidth === '100%' }" :aria-pressed="!isCompareViewports && currentViewportWidth === '100%'" @click="selectViewportWidth('100%')" title="桌面自适应">桌面</button>
+            <button type="button" :disabled="isCodeView" :class="{ [$style.isSelected]: !isCompareViewports && currentViewportWidth === '768px' }" :aria-pressed="!isCompareViewports && currentViewportWidth === '768px'" @click="selectViewportWidth('768px')" title="平板 768px">平板</button>
+            <button type="button" :disabled="isCodeView" :class="{ [$style.isSelected]: !isCompareViewports && currentViewportWidth === '390px' }" :aria-pressed="!isCompareViewports && currentViewportWidth === '390px'" @click="selectViewportWidth('390px')" title="手机 390px">手机</button>
+            <button type="button" :disabled="isCodeView" :class="{ [$style.isSelected]: isCompareViewports }" :aria-pressed="isCompareViewports" @click="toggleCompareViewports" title="并排对比桌面与手机视口">双端对比</button>
           </div>
 
           <!-- 缩放倍率（常驻占位） -->
-          <div class="device-switch zoom-switch" role="group" aria-label="缩放倍率" :title="t('designPreview.zoomLabel') || '缩放'">
-            <button type="button" :disabled="isCodeView" :class="{ 'is-selected': canvasZoom === 0.75 }" :aria-pressed="canvasZoom === 0.75" @click="canvasZoom = 0.75">75%</button>
-            <button type="button" :disabled="isCodeView" :class="{ 'is-selected': canvasZoom === 1 }" :aria-pressed="canvasZoom === 1" @click="canvasZoom = 1">100%</button>
-            <button type="button" :disabled="isCodeView" :class="{ 'is-selected': canvasZoom === 1.25 }" :aria-pressed="canvasZoom === 1.25" @click="canvasZoom = 1.25">125%</button>
+          <div :class="[$style.deviceSwitch, $style.zoomSwitch]" role="group" aria-label="缩放倍率" :title="t('designPreview.zoomLabel') || '缩放'">
+            <button type="button" :disabled="isCodeView" :class="{ [$style.isSelected]: canvasZoom === 0.75 }" :aria-pressed="canvasZoom === 0.75" @click="canvasZoom = 0.75">75%</button>
+            <button type="button" :disabled="isCodeView" :class="{ [$style.isSelected]: canvasZoom === 1 }" :aria-pressed="canvasZoom === 1" @click="canvasZoom = 1">100%</button>
+            <button type="button" :disabled="isCodeView" :class="{ [$style.isSelected]: canvasZoom === 1.25 }" :aria-pressed="canvasZoom === 1.25" @click="canvasZoom = 1.25">125%</button>
           </div>
 
-          <span class="toolbar-divider" role="separator" aria-orientation="vertical"></span>
+          <span :class="[$style.toolbarDivider]" role="separator" aria-orientation="vertical"></span>
 
           <!-- 文件与保存（定宽状态胶囊，不挤压按钮） -->
-          <div class="toolbar-inline-group" role="group" aria-label="文件与保存">
+          <div :class="[$style.toolbarInlineGroup]" role="group" aria-label="文件与保存">
             <button
               type="button"
-              class="btn-primary-action"
+              :class="[$style.btnPrimaryAction]"
               @click="triggerFileInput"
               title="选择本地 HTML 文件并渲染到画布"
             >
@@ -1770,7 +1792,7 @@ onBeforeUnmount(() => {
 
             <button
               type="button"
-              class="btn-secondary-action"
+              :class="[$style.btnSecondaryAction]"
               :disabled="designDoc.status.value === 'saving'"
               title="保存到工作区 .lingxi/design/，Agent 改写该文件后画布自动刷新"
               @click="saveDesignDocument"
@@ -1779,22 +1801,22 @@ onBeforeUnmount(() => {
             </button>
 
             <span
-              class="design-doc-status"
-              :class="`is-${agentUpdatedFlash ? 'agent' : designDoc.status.value}`"
+              :class="[$style.designDocStatus, docStatusStateClass]"
+             
               :title="docStatusTitle"
             >
               {{ docStatusLabel }}
             </span>
           </div>
 
-          <span class="toolbar-divider" role="separator" aria-orientation="vertical"></span>
+          <span :class="[$style.toolbarDivider]" role="separator" aria-orientation="vertical"></span>
 
           <!-- 辅助抽屉（计数按钮定宽） -->
-          <div class="toolbar-inline-group" role="group" aria-label="辅助面板">
+          <div :class="[$style.toolbarInlineGroup]" role="group" aria-label="辅助面板">
             <button
               type="button"
-              class="btn-secondary-action"
-              :class="{ 'is-drawer-active': activeDrawer === 'outline' }"
+              :class="[$style.btnSecondaryAction, { [$style.isDrawerActive]: activeDrawer === 'outline' }]"
+             
               :aria-pressed="activeDrawer === 'outline'"
               title="DOM 层级树：查看结构、调序与显隐"
               @click="toggleDrawer('outline')"
@@ -1804,32 +1826,32 @@ onBeforeUnmount(() => {
 
             <button
               type="button"
-              class="btn-secondary-action btn-counter-action"
-              :class="{ 'is-drawer-active': activeDrawer === 'comments' }"
+              :class="[$style.btnSecondaryAction, $style.btnCounterAction, { [$style.isDrawerActive]: activeDrawer === 'comments' }]"
+             
               :aria-pressed="activeDrawer === 'comments'"
               title="元素评论与批量批注 (快捷键 C)"
               @click="toggleDrawer('comments')"
             >
               <span>评论</span>
-              <span class="action-count-badge">{{ commentMgr.unresolvedComments.value.length }}</span>
+              <span :class="[$style.actionCountBadge]">{{ commentMgr.unresolvedComments.value.length }}</span>
             </button>
 
             <button
               type="button"
-              class="btn-secondary-action btn-counter-action"
-              :class="{ 'is-drawer-active': activeDrawer === 'versions' }"
+              :class="[$style.btnSecondaryAction, $style.btnCounterAction, { [$style.isDrawerActive]: activeDrawer === 'versions' }]"
+             
               :aria-pressed="activeDrawer === 'versions'"
               title="查看版本历史、对比差异与回退"
               @click="toggleDrawer('versions')"
             >
               <span>版本</span>
-              <span class="action-count-badge">{{ versionMgr.versions.value.length }}</span>
+              <span :class="[$style.actionCountBadge]">{{ versionMgr.versions.value.length }}</span>
             </button>
 
             <button
               type="button"
-              class="btn-secondary-action"
-              :class="{ 'is-drawer-active': activeDrawer === 'tweaks' }"
+              :class="[$style.btnSecondaryAction, { [$style.isDrawerActive]: activeDrawer === 'tweaks' }]"
+             
               :aria-pressed="activeDrawer === 'tweaks'"
               title="实时调参 (--lx-tweak-*) 与设计系统注入"
               @click="toggleDrawer('tweaks')"
@@ -1839,11 +1861,11 @@ onBeforeUnmount(() => {
           </div>
 
           <!-- 方案、导出与清空菜单（合并低频操作，固定靠右） -->
-          <div class="export-menu-group" role="group" aria-label="方案与导出">
+          <div :class="[$style.exportMenuGroup]" role="group" aria-label="方案与导出">
             <button
               ref="exportTriggerRef"
               type="button"
-              class="btn-secondary-action"
+              :class="[$style.btnSecondaryAction]"
               aria-haspopup="menu"
               :aria-expanded="showExportMenu"
               @click="toggleExportMenu"
@@ -1856,7 +1878,7 @@ onBeforeUnmount(() => {
         <button
           v-else
           type="button"
-          class="btn-primary-action"
+          :class="[$style.btnPrimaryAction]"
           @click="triggerFileInput"
           title="选择本地 HTML 文件并渲染到画布"
         >
@@ -1868,171 +1890,171 @@ onBeforeUnmount(() => {
     <!-- 样式属性栏（固定两行高度：未选中或交互模式置灰占位，彻底消除画布跳动） -->
     <div
       v-if="isFileLoaded && !isCodeView"
-      class="design-inspector-bar"
-      :class="{ 'is-inspector-disabled': !canInspectElement }"
+      :class="[$style.designInspectorBar, { [$style.isInspectorDisabled]: !canInspectElement }]"
+     
       role="toolbar"
       aria-label="元素样式属性栏"
     >
       <!-- 第 1 行：视觉样式与文字排版 -->
-      <div class="inspector-row">
+      <div :class="[$style.inspectorRow]">
         <!-- 背景色调节 -->
-        <div class="inspector-group" role="group" aria-label="背景色">
-          <span class="inspector-label">背景</span>
+        <div :class="[$style.inspectorGroup]" role="group" aria-label="背景色">
+          <span :class="[$style.inspectorLabel]">背景</span>
           <div class="flex items-center gap-1.5">
             <input
               type="color"
-              class="color-picker"
+              :class="[$style.colorPicker]"
               :disabled="!canInspectElement"
               :value="currentStyles.backgroundColor"
               @input="applyStyle('backgroundColor', ($event.target as HTMLInputElement).value)"
               title="选择自定义背景色"
               aria-label="自定义背景色"
             />
-            <div class="color-presets">
-              <button type="button" class="option-pill" :disabled="!canInspectElement" @click="applyStyle('backgroundColor', 'transparent')" :title="t('designPreview.transparentBg') || '透明'">
+            <div :class="[$style.colorPresets]">
+              <button type="button" :class="[$style.optionPill]" :disabled="!canInspectElement" @click="applyStyle('backgroundColor', 'transparent')" :title="t('designPreview.transparentBg') || '透明'">
                 {{ t('designPreview.transparentBg') || '透明' }}
               </button>
-              <button type="button" class="preset-btn bg-lx-surface" :disabled="!canInspectElement" @click="applyStyle('backgroundColor', '#ffffff')" title="纯白" aria-label="纯白背景"></button>
-              <button type="button" class="preset-btn bg-lx-surface" :disabled="!canInspectElement" @click="applyStyle('backgroundColor', '#0f172a')" title="暗黑" aria-label="暗黑背景"></button>
-              <button type="button" class="preset-btn bg-lx-accent" :disabled="!canInspectElement" @click="applyStyle('backgroundColor', '#2563eb')" title="蓝色" aria-label="蓝色背景"></button>
-              <button type="button" class="preset-btn bg-lx-success" :disabled="!canInspectElement" @click="applyStyle('backgroundColor', '#059669')" title="翠绿" aria-label="翠绿背景"></button>
-              <button type="button" class="preset-btn bg-lx-danger" :disabled="!canInspectElement" @click="applyStyle('backgroundColor', '#f43f5e')" title="粉红" aria-label="粉红背景"></button>
-              <button type="button" class="preset-btn bg-lx-warning" :disabled="!canInspectElement" @click="applyStyle('backgroundColor', '#f59e0b')" title="琥珀" aria-label="琥珀背景"></button>
+              <button type="button" :class="[$style.presetBtn, 'bg-lx-surface']" :disabled="!canInspectElement" @click="applyStyle('backgroundColor', '#ffffff')" title="纯白" aria-label="纯白背景"></button>
+              <button type="button" :class="[$style.presetBtn, 'bg-lx-surface']" :disabled="!canInspectElement" @click="applyStyle('backgroundColor', '#0f172a')" title="暗黑" aria-label="暗黑背景"></button>
+              <button type="button" :class="[$style.presetBtn, 'bg-lx-accent']" :disabled="!canInspectElement" @click="applyStyle('backgroundColor', '#2563eb')" title="蓝色" aria-label="蓝色背景"></button>
+              <button type="button" :class="[$style.presetBtn, 'bg-lx-success']" :disabled="!canInspectElement" @click="applyStyle('backgroundColor', '#059669')" title="翠绿" aria-label="翠绿背景"></button>
+              <button type="button" :class="[$style.presetBtn, 'bg-lx-danger']" :disabled="!canInspectElement" @click="applyStyle('backgroundColor', '#f43f5e')" title="粉红" aria-label="粉红背景"></button>
+              <button type="button" :class="[$style.presetBtn, 'bg-lx-warning']" :disabled="!canInspectElement" @click="applyStyle('backgroundColor', '#f59e0b')" title="琥珀" aria-label="琥珀背景"></button>
             </div>
           </div>
         </div>
 
-        <span class="inspector-divider" role="separator" aria-orientation="vertical"></span>
+        <span :class="[$style.inspectorDivider]" role="separator" aria-orientation="vertical"></span>
 
         <!-- 文字色调节 -->
-        <div class="inspector-group" role="group" aria-label="文字颜色">
-          <span class="inspector-label">文字</span>
+        <div :class="[$style.inspectorGroup]" role="group" aria-label="文字颜色">
+          <span :class="[$style.inspectorLabel]">文字</span>
           <div class="flex items-center gap-1.5">
             <input
               type="color"
-              class="color-picker"
+              :class="[$style.colorPicker]"
               :disabled="!canInspectElement"
               :value="currentStyles.color"
               @input="applyStyle('color', ($event.target as HTMLInputElement).value)"
               title="选择自定义文字色"
               aria-label="自定义文字色"
             />
-            <div class="color-presets">
-              <button type="button" class="preset-btn bg-lx-surface border border-lx-border-strong" :disabled="!canInspectElement" @click="applyStyle('color', '#0f172a')" title="深色字" aria-label="深色文字"></button>
-              <button type="button" class="preset-btn bg-lx-surface border border-lx-border-strong" :disabled="!canInspectElement" @click="applyStyle('color', '#ffffff')" title="白色字" aria-label="白色文字"></button>
-              <button type="button" class="preset-btn bg-lx-accent" :disabled="!canInspectElement" @click="applyStyle('color', '#2563eb')" title="蓝色字" aria-label="蓝色文字"></button>
+            <div :class="[$style.colorPresets]">
+              <button type="button" :class="[$style.presetBtn, 'bg-lx-surface', 'border', 'border-lx-border-strong']" :disabled="!canInspectElement" @click="applyStyle('color', '#0f172a')" title="深色字" aria-label="深色文字"></button>
+              <button type="button" :class="[$style.presetBtn, 'bg-lx-surface', 'border', 'border-lx-border-strong']" :disabled="!canInspectElement" @click="applyStyle('color', '#ffffff')" title="白色字" aria-label="白色文字"></button>
+              <button type="button" :class="[$style.presetBtn, 'bg-lx-accent']" :disabled="!canInspectElement" @click="applyStyle('color', '#2563eb')" title="蓝色字" aria-label="蓝色文字"></button>
             </div>
           </div>
         </div>
 
-        <span class="inspector-divider" role="separator" aria-orientation="vertical"></span>
+        <span :class="[$style.inspectorDivider]" role="separator" aria-orientation="vertical"></span>
 
         <!-- 圆角调节 -->
-        <div class="inspector-group" role="group" aria-label="圆角">
-          <span class="inspector-label">圆角</span>
+        <div :class="[$style.inspectorGroup]" role="group" aria-label="圆角">
+          <span :class="[$style.inspectorLabel]">圆角</span>
           <div class="flex items-center gap-1">
-            <button type="button" class="option-pill" :disabled="!canInspectElement" :class="{ 'is-selected': canInspectElement && currentStyles.borderRadius === 0 }" :aria-pressed="canInspectElement && currentStyles.borderRadius === 0" @click="applyStyle('borderRadius', 0)">0</button>
-            <button type="button" class="option-pill" :disabled="!canInspectElement" :class="{ 'is-selected': canInspectElement && currentStyles.borderRadius === 8 }" :aria-pressed="canInspectElement && currentStyles.borderRadius === 8" @click="applyStyle('borderRadius', 8)">8</button>
-            <button type="button" class="option-pill" :disabled="!canInspectElement" :class="{ 'is-selected': canInspectElement && currentStyles.borderRadius === 16 }" :aria-pressed="canInspectElement && currentStyles.borderRadius === 16" @click="applyStyle('borderRadius', 16)">16</button>
-            <button type="button" class="option-pill" :disabled="!canInspectElement" :class="{ 'is-selected': canInspectElement && currentStyles.borderRadius >= 999 }" :aria-pressed="canInspectElement && currentStyles.borderRadius >= 999" @click="applyStyle('borderRadius', 9999)">全圆</button>
+            <button type="button" :class="[$style.optionPill, { [$style.isSelected]: canInspectElement && currentStyles.borderRadius === 0 }]" :disabled="!canInspectElement" :aria-pressed="canInspectElement && currentStyles.borderRadius === 0" @click="applyStyle('borderRadius', 0)">0</button>
+            <button type="button" :class="[$style.optionPill, { [$style.isSelected]: canInspectElement && currentStyles.borderRadius === 8 }]" :disabled="!canInspectElement" :aria-pressed="canInspectElement && currentStyles.borderRadius === 8" @click="applyStyle('borderRadius', 8)">8</button>
+            <button type="button" :class="[$style.optionPill, { [$style.isSelected]: canInspectElement && currentStyles.borderRadius === 16 }]" :disabled="!canInspectElement" :aria-pressed="canInspectElement && currentStyles.borderRadius === 16" @click="applyStyle('borderRadius', 16)">16</button>
+            <button type="button" :class="[$style.optionPill, { [$style.isSelected]: canInspectElement && currentStyles.borderRadius >= 999 }]" :disabled="!canInspectElement" :aria-pressed="canInspectElement && currentStyles.borderRadius >= 999" @click="applyStyle('borderRadius', 9999)">全圆</button>
           </div>
         </div>
 
-        <span class="inspector-divider" role="separator" aria-orientation="vertical"></span>
+        <span :class="[$style.inspectorDivider]" role="separator" aria-orientation="vertical"></span>
 
         <!-- 内边距调节 -->
-        <div class="inspector-group" role="group" aria-label="边距">
-          <span class="inspector-label">边距</span>
+        <div :class="[$style.inspectorGroup]" role="group" aria-label="边距">
+          <span :class="[$style.inspectorLabel]">边距</span>
           <div class="flex items-center gap-1">
-            <button type="button" class="option-pill" :disabled="!canInspectElement" :class="{ 'is-selected': canInspectElement && currentStyles.padding === 0 }" :aria-pressed="canInspectElement && currentStyles.padding === 0" @click="applyStyle('padding', 0)">0</button>
-            <button type="button" class="option-pill" :disabled="!canInspectElement" :class="{ 'is-selected': canInspectElement && currentStyles.padding === 8 }" :aria-pressed="canInspectElement && currentStyles.padding === 8" @click="applyStyle('padding', 8)">8</button>
-            <button type="button" class="option-pill" :disabled="!canInspectElement" :class="{ 'is-selected': canInspectElement && currentStyles.padding === 16 }" :aria-pressed="canInspectElement && currentStyles.padding === 16" @click="applyStyle('padding', 16)">16</button>
-            <button type="button" class="option-pill" :disabled="!canInspectElement" :class="{ 'is-selected': canInspectElement && currentStyles.padding === 24 }" :aria-pressed="canInspectElement && currentStyles.padding === 24" @click="applyStyle('padding', 24)">24</button>
+            <button type="button" :class="[$style.optionPill, { [$style.isSelected]: canInspectElement && currentStyles.padding === 0 }]" :disabled="!canInspectElement" :aria-pressed="canInspectElement && currentStyles.padding === 0" @click="applyStyle('padding', 0)">0</button>
+            <button type="button" :class="[$style.optionPill, { [$style.isSelected]: canInspectElement && currentStyles.padding === 8 }]" :disabled="!canInspectElement" :aria-pressed="canInspectElement && currentStyles.padding === 8" @click="applyStyle('padding', 8)">8</button>
+            <button type="button" :class="[$style.optionPill, { [$style.isSelected]: canInspectElement && currentStyles.padding === 16 }]" :disabled="!canInspectElement" :aria-pressed="canInspectElement && currentStyles.padding === 16" @click="applyStyle('padding', 16)">16</button>
+            <button type="button" :class="[$style.optionPill, { [$style.isSelected]: canInspectElement && currentStyles.padding === 24 }]" :disabled="!canInspectElement" :aria-pressed="canInspectElement && currentStyles.padding === 24" @click="applyStyle('padding', 24)">24</button>
           </div>
         </div>
 
-        <span class="inspector-divider" role="separator" aria-orientation="vertical"></span>
+        <span :class="[$style.inspectorDivider]" role="separator" aria-orientation="vertical"></span>
 
         <!-- 字号与对齐 -->
-        <div class="inspector-group" role="group" aria-label="字号与对齐">
-          <span class="inspector-label">字号</span>
+        <div :class="[$style.inspectorGroup]" role="group" aria-label="字号与对齐">
+          <span :class="[$style.inspectorLabel]">字号</span>
           <div class="flex items-center gap-1">
-            <button type="button" class="option-pill" :disabled="!canInspectElement" title="减小字号 2px" @click="applyStyle('fontSize', Math.max(8, currentStyles.fontSize - 2))">A-</button>
+            <button type="button" :class="[$style.optionPill]" :disabled="!canInspectElement" title="减小字号 2px" @click="applyStyle('fontSize', Math.max(8, currentStyles.fontSize - 2))">A-</button>
             <input
               type="number"
               min="8"
               max="144"
-              class="font-size-input"
+              :class="[$style.fontSizeInput]"
               :disabled="!canInspectElement"
               :value="currentStyles.fontSize"
               :title="t('designPreview.fontSizeInput') || '自定义字号 (px)'"
               aria-label="自定义字号"
               @change="applyStyle('fontSize', Math.max(8, Math.min(144, Number(($event.target as HTMLInputElement).value) || 14)))"
             />
-            <button type="button" class="option-pill" :disabled="!canInspectElement" :class="{ 'is-selected': canInspectElement && currentStyles.fontSize === 14 }" :aria-pressed="canInspectElement && currentStyles.fontSize === 14" @click="applyStyle('fontSize', 14)">14</button>
-            <button type="button" class="option-pill" :disabled="!canInspectElement" :class="{ 'is-selected': canInspectElement && currentStyles.fontSize === 18 }" :aria-pressed="canInspectElement && currentStyles.fontSize === 18" @click="applyStyle('fontSize', 18)">18</button>
-            <button type="button" class="option-pill" :disabled="!canInspectElement" :class="{ 'is-selected': canInspectElement && currentStyles.fontSize === 24 }" :aria-pressed="canInspectElement && currentStyles.fontSize === 24" @click="applyStyle('fontSize', 24)">24</button>
-            <button type="button" class="option-pill" :disabled="!canInspectElement" title="增大字号 2px" @click="applyStyle('fontSize', Math.min(144, currentStyles.fontSize + 2))">A+</button>
+            <button type="button" :class="[$style.optionPill, { [$style.isSelected]: canInspectElement && currentStyles.fontSize === 14 }]" :disabled="!canInspectElement" :aria-pressed="canInspectElement && currentStyles.fontSize === 14" @click="applyStyle('fontSize', 14)">14</button>
+            <button type="button" :class="[$style.optionPill, { [$style.isSelected]: canInspectElement && currentStyles.fontSize === 18 }]" :disabled="!canInspectElement" :aria-pressed="canInspectElement && currentStyles.fontSize === 18" @click="applyStyle('fontSize', 18)">18</button>
+            <button type="button" :class="[$style.optionPill, { [$style.isSelected]: canInspectElement && currentStyles.fontSize === 24 }]" :disabled="!canInspectElement" :aria-pressed="canInspectElement && currentStyles.fontSize === 24" @click="applyStyle('fontSize', 24)">24</button>
+            <button type="button" :class="[$style.optionPill]" :disabled="!canInspectElement" title="增大字号 2px" @click="applyStyle('fontSize', Math.min(144, currentStyles.fontSize + 2))">A+</button>
           </div>
           <button
             type="button"
-            class="option-pill font-bold ml-1"
+            :class="[$style.optionPill, 'font-bold', 'ml-1', { [$style.isSelected]: canInspectElement && (Number(currentStyles.fontWeight) >= 600 || currentStyles.fontWeight === 'bold') }]"
             :disabled="!canInspectElement"
-            :class="{ 'is-selected': canInspectElement && (Number(currentStyles.fontWeight) >= 600 || currentStyles.fontWeight === 'bold') }"
+           
             :aria-pressed="canInspectElement && (Number(currentStyles.fontWeight) >= 600 || currentStyles.fontWeight === 'bold')"
             @click="applyStyle('fontWeight', (Number(currentStyles.fontWeight) >= 600 || currentStyles.fontWeight === 'bold') ? '400' : '700')"
             title="切换粗体"
           >
             B
           </button>
-          <button type="button" class="option-pill" :disabled="!canInspectElement" :class="{ 'is-selected': canInspectElement && currentStyles.textAlign === 'left' }" :aria-pressed="canInspectElement && currentStyles.textAlign === 'left'" @click="applyStyle('textAlign', 'left')" :title="t('designPreview.alignLeft') || '左对齐'">左</button>
-          <button type="button" class="option-pill" :disabled="!canInspectElement" :class="{ 'is-selected': canInspectElement && currentStyles.textAlign === 'center' }" :aria-pressed="canInspectElement && currentStyles.textAlign === 'center'" @click="applyStyle('textAlign', 'center')" :title="t('designPreview.alignCenter') || '居中对齐'">中</button>
-          <button type="button" class="option-pill" :disabled="!canInspectElement" :class="{ 'is-selected': canInspectElement && currentStyles.textAlign === 'right' }" :aria-pressed="canInspectElement && currentStyles.textAlign === 'right'" @click="applyStyle('textAlign', 'right')" :title="t('designPreview.alignRight') || '右对齐'">右</button>
+          <button type="button" :class="[$style.optionPill, { [$style.isSelected]: canInspectElement && currentStyles.textAlign === 'left' }]" :disabled="!canInspectElement" :aria-pressed="canInspectElement && currentStyles.textAlign === 'left'" @click="applyStyle('textAlign', 'left')" :title="t('designPreview.alignLeft') || '左对齐'">左</button>
+          <button type="button" :class="[$style.optionPill, { [$style.isSelected]: canInspectElement && currentStyles.textAlign === 'center' }]" :disabled="!canInspectElement" :aria-pressed="canInspectElement && currentStyles.textAlign === 'center'" @click="applyStyle('textAlign', 'center')" :title="t('designPreview.alignCenter') || '居中对齐'">中</button>
+          <button type="button" :class="[$style.optionPill, { [$style.isSelected]: canInspectElement && currentStyles.textAlign === 'right' }]" :disabled="!canInspectElement" :aria-pressed="canInspectElement && currentStyles.textAlign === 'right'" @click="applyStyle('textAlign', 'right')" :title="t('designPreview.alignRight') || '右对齐'">右</button>
         </div>
 
-        <span class="inspector-divider" role="separator" aria-orientation="vertical"></span>
+        <span :class="[$style.inspectorDivider]" role="separator" aria-orientation="vertical"></span>
 
         <!-- 阴影调节 -->
-        <div class="inspector-group" role="group" aria-label="阴影">
-          <span class="inspector-label">阴影</span>
+        <div :class="[$style.inspectorGroup]" role="group" aria-label="阴影">
+          <span :class="[$style.inspectorLabel]">阴影</span>
           <div class="flex items-center gap-1">
-            <button type="button" class="option-pill" :disabled="!canInspectElement" :class="{ 'is-selected': canInspectElement && currentStyles.boxShadow === 'none' }" :aria-pressed="canInspectElement && currentStyles.boxShadow === 'none'" @click="applyStyle('boxShadow', 'none')">无</button>
-            <button type="button" class="option-pill" :disabled="!canInspectElement" :class="{ 'is-selected': canInspectElement && currentStyles.boxShadow.includes('0.08') }" :aria-pressed="canInspectElement && currentStyles.boxShadow.includes('0.08')" @click="applyStyle('boxShadow', '0 4px 12px rgba(0, 0, 0, 0.08)')">轻</button>
-            <button type="button" class="option-pill" :disabled="!canInspectElement" :class="{ 'is-selected': canInspectElement && currentStyles.boxShadow.includes('0.14') }" :aria-pressed="canInspectElement && currentStyles.boxShadow.includes('0.14')" @click="applyStyle('boxShadow', '0 14px 32px rgba(0, 0, 0, 0.14)')">强</button>
+            <button type="button" :class="[$style.optionPill, { [$style.isSelected]: canInspectElement && currentStyles.boxShadow === 'none' }]" :disabled="!canInspectElement" :aria-pressed="canInspectElement && currentStyles.boxShadow === 'none'" @click="applyStyle('boxShadow', 'none')">无</button>
+            <button type="button" :class="[$style.optionPill, { [$style.isSelected]: canInspectElement && currentStyles.boxShadow.includes('0.08') }]" :disabled="!canInspectElement" :aria-pressed="canInspectElement && currentStyles.boxShadow.includes('0.08')" @click="applyStyle('boxShadow', '0 4px 12px rgba(0, 0, 0, 0.08)')">轻</button>
+            <button type="button" :class="[$style.optionPill, { [$style.isSelected]: canInspectElement && currentStyles.boxShadow.includes('0.14') }]" :disabled="!canInspectElement" :aria-pressed="canInspectElement && currentStyles.boxShadow.includes('0.14')" @click="applyStyle('boxShadow', '0 14px 32px rgba(0, 0, 0, 0.14)')">强</button>
           </div>
         </div>
       </div>
 
       <!-- 第 2 行：布局（常驻占位） + 过渡动画（定宽常驻占位） + 右侧固定图层元素操作 -->
-      <div class="inspector-row">
+      <div :class="[$style.inspectorRow]">
         <!-- 流式布局调节（Flex / Grid），子按钮常驻避免展开挤走后方控件 -->
-        <div class="inspector-group" role="group" aria-label="布局">
-          <span class="inspector-label">布局</span>
+        <div :class="[$style.inspectorGroup]" role="group" aria-label="布局">
+          <span :class="[$style.inspectorLabel]">布局</span>
           <div class="flex items-center gap-1">
-            <button type="button" class="option-pill" :disabled="!canInspectElement" :class="{ 'is-selected': canInspectElement && currentStyles.display === 'block' }" :aria-pressed="canInspectElement && currentStyles.display === 'block'" @click="applyStyle('display', 'block')">块</button>
-            <button type="button" class="option-pill" :disabled="!canInspectElement" :class="{ 'is-selected': canInspectElement && isFlexDisplay }" :aria-pressed="canInspectElement && isFlexDisplay" @click="applyStyle('display', 'flex')">Flex</button>
-            <button type="button" class="option-pill" :disabled="!canInspectElement" :class="{ 'is-selected': canInspectElement && currentStyles.display.includes('grid') }" :aria-pressed="canInspectElement && currentStyles.display.includes('grid')" @click="applyStyle('display', 'grid')">Grid</button>
+            <button type="button" :class="[$style.optionPill, { [$style.isSelected]: canInspectElement && currentStyles.display === 'block' }]" :disabled="!canInspectElement" :aria-pressed="canInspectElement && currentStyles.display === 'block'" @click="applyStyle('display', 'block')">块</button>
+            <button type="button" :class="[$style.optionPill, { [$style.isSelected]: canInspectElement && isFlexDisplay }]" :disabled="!canInspectElement" :aria-pressed="canInspectElement && isFlexDisplay" @click="applyStyle('display', 'flex')">Flex</button>
+            <button type="button" :class="[$style.optionPill, { [$style.isSelected]: canInspectElement && currentStyles.display.includes('grid') }]" :disabled="!canInspectElement" :aria-pressed="canInspectElement && currentStyles.display.includes('grid')" @click="applyStyle('display', 'grid')">Grid</button>
           </div>
           <div class="flex items-center gap-1 ml-1">
-            <button type="button" class="option-pill" :disabled="!canInspectElement || !isFlexDisplay" :class="{ 'is-selected': canInspectElement && isFlexDisplay && currentStyles.flexDirection === 'row' }" :aria-pressed="canInspectElement && isFlexDisplay && currentStyles.flexDirection === 'row'" @click="applyStyle('flexDirection', 'row')" title="横向排列">横</button>
-            <button type="button" class="option-pill" :disabled="!canInspectElement || !isFlexDisplay" :class="{ 'is-selected': canInspectElement && isFlexDisplay && currentStyles.flexDirection === 'column' }" :aria-pressed="canInspectElement && isFlexDisplay && currentStyles.flexDirection === 'column'" @click="applyStyle('flexDirection', 'column')" title="纵向排列">纵</button>
-            <button type="button" class="option-pill" :disabled="!canInspectElement || !isFlexDisplay" :class="{ 'is-selected': canInspectElement && isFlexDisplay && currentStyles.justifyContent === 'center' }" :aria-pressed="canInspectElement && isFlexDisplay && currentStyles.justifyContent === 'center'" @click="applyStyle('justifyContent', 'center')" title="主轴居中">居中</button>
-            <button type="button" class="option-pill" :disabled="!canInspectElement || !isFlexDisplay" :class="{ 'is-selected': canInspectElement && isFlexDisplay && currentStyles.justifyContent === 'space-between' }" :aria-pressed="canInspectElement && isFlexDisplay && currentStyles.justifyContent === 'space-between'" @click="applyStyle('justifyContent', 'space-between')" title="两端对齐">两端</button>
+            <button type="button" :class="[$style.optionPill, { [$style.isSelected]: canInspectElement && isFlexDisplay && currentStyles.flexDirection === 'row' }]" :disabled="!canInspectElement || !isFlexDisplay" :aria-pressed="canInspectElement && isFlexDisplay && currentStyles.flexDirection === 'row'" @click="applyStyle('flexDirection', 'row')" title="横向排列">横</button>
+            <button type="button" :class="[$style.optionPill, { [$style.isSelected]: canInspectElement && isFlexDisplay && currentStyles.flexDirection === 'column' }]" :disabled="!canInspectElement || !isFlexDisplay" :aria-pressed="canInspectElement && isFlexDisplay && currentStyles.flexDirection === 'column'" @click="applyStyle('flexDirection', 'column')" title="纵向排列">纵</button>
+            <button type="button" :class="[$style.optionPill, { [$style.isSelected]: canInspectElement && isFlexDisplay && currentStyles.justifyContent === 'center' }]" :disabled="!canInspectElement || !isFlexDisplay" :aria-pressed="canInspectElement && isFlexDisplay && currentStyles.justifyContent === 'center'" @click="applyStyle('justifyContent', 'center')" title="主轴居中">居中</button>
+            <button type="button" :class="[$style.optionPill, { [$style.isSelected]: canInspectElement && isFlexDisplay && currentStyles.justifyContent === 'space-between' }]" :disabled="!canInspectElement || !isFlexDisplay" :aria-pressed="canInspectElement && isFlexDisplay && currentStyles.justifyContent === 'space-between'" @click="applyStyle('justifyContent', 'space-between')" title="两端对齐">两端</button>
           </div>
           <div class="flex items-center gap-1 ml-1" title="子元素间距 gap">
-            <span class="inspector-label">间距</span>
-            <button type="button" class="option-pill" :disabled="!canInspectElement || !isFlexOrGridDisplay" :class="{ 'is-selected': canInspectElement && isFlexOrGridDisplay && currentStyles.gap === 0 }" :aria-pressed="canInspectElement && isFlexOrGridDisplay && currentStyles.gap === 0" @click="applyStyle('gap', 0)">0</button>
-            <button type="button" class="option-pill" :disabled="!canInspectElement || !isFlexOrGridDisplay" :class="{ 'is-selected': canInspectElement && isFlexOrGridDisplay && currentStyles.gap === 8 }" :aria-pressed="canInspectElement && isFlexOrGridDisplay && currentStyles.gap === 8" @click="applyStyle('gap', 8)">8</button>
-            <button type="button" class="option-pill" :disabled="!canInspectElement || !isFlexOrGridDisplay" :class="{ 'is-selected': canInspectElement && isFlexOrGridDisplay && currentStyles.gap === 16 }" :aria-pressed="canInspectElement && isFlexOrGridDisplay && currentStyles.gap === 16" @click="applyStyle('gap', 16)">16</button>
-            <button type="button" class="option-pill" :disabled="!canInspectElement || !isFlexOrGridDisplay" :class="{ 'is-selected': canInspectElement && isFlexOrGridDisplay && currentStyles.gap === 24 }" :aria-pressed="canInspectElement && isFlexOrGridDisplay && currentStyles.gap === 24" @click="applyStyle('gap', 24)">24</button>
+            <span :class="[$style.inspectorLabel]">间距</span>
+            <button type="button" :class="[$style.optionPill, { [$style.isSelected]: canInspectElement && isFlexOrGridDisplay && currentStyles.gap === 0 }]" :disabled="!canInspectElement || !isFlexOrGridDisplay" :aria-pressed="canInspectElement && isFlexOrGridDisplay && currentStyles.gap === 0" @click="applyStyle('gap', 0)">0</button>
+            <button type="button" :class="[$style.optionPill, { [$style.isSelected]: canInspectElement && isFlexOrGridDisplay && currentStyles.gap === 8 }]" :disabled="!canInspectElement || !isFlexOrGridDisplay" :aria-pressed="canInspectElement && isFlexOrGridDisplay && currentStyles.gap === 8" @click="applyStyle('gap', 8)">8</button>
+            <button type="button" :class="[$style.optionPill, { [$style.isSelected]: canInspectElement && isFlexOrGridDisplay && currentStyles.gap === 16 }]" :disabled="!canInspectElement || !isFlexOrGridDisplay" :aria-pressed="canInspectElement && isFlexOrGridDisplay && currentStyles.gap === 16" @click="applyStyle('gap', 16)">16</button>
+            <button type="button" :class="[$style.optionPill, { [$style.isSelected]: canInspectElement && isFlexOrGridDisplay && currentStyles.gap === 24 }]" :disabled="!canInspectElement || !isFlexOrGridDisplay" :aria-pressed="canInspectElement && isFlexOrGridDisplay && currentStyles.gap === 24" @click="applyStyle('gap', 24)">24</button>
           </div>
         </div>
 
-        <span class="inspector-divider" role="separator" aria-orientation="vertical"></span>
+        <span :class="[$style.inspectorDivider]" role="separator" aria-orientation="vertical"></span>
 
         <!-- 内置过渡动画样式选择框（定宽常驻占位） -->
-        <div class="inspector-group animation-picker-group" role="group" aria-label="过渡动画">
-          <span class="inspector-label">{{ t('designPreview.animation') || '过渡动画' }}</span>
+        <div :class="[$style.inspectorGroup, 'animation-picker-group']" role="group" aria-label="过渡动画">
+          <span :class="[$style.inspectorLabel]">{{ t('designPreview.animation') || '过渡动画' }}</span>
           <LxSelect
             :modelValue="currentStyles.animationPreset"
             :options="animationPresetOptions"
@@ -2057,7 +2079,7 @@ onBeforeUnmount(() => {
           />
           <button
             type="button"
-            class="option-pill"
+            :class="[$style.optionPill]"
             :disabled="!canInspectElement || currentStyles.animationPreset === 'none'"
             @click="replaySelectedAnimation"
           >
@@ -2066,15 +2088,15 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- 图层与元素操作（固定靠右） -->
-        <div class="inspector-group inspector-actions-end" role="group" aria-label="元素图层操作">
-          <button type="button" class="option-pill" :disabled="!canInspectElement" @click="moveSelectedLayer('up')" :title="t('designPreview.moveLayerUp') || '上移一层'" aria-label="上移一层">↑</button>
-          <button type="button" class="option-pill" :disabled="!canInspectElement" @click="moveSelectedLayer('down')" :title="t('designPreview.moveLayerDown') || '下移一层'" aria-label="下移一层">↓</button>
-          <button type="button" class="option-pill" :disabled="!canInspectElement" @click="duplicateSelectedElement" :title="`${t('designPreview.duplicateElement') || '复制组件'} (Ctrl+D)`">
+        <div :class="[$style.inspectorGroup, $style.inspectorActionsEnd]" role="group" aria-label="元素图层操作">
+          <button type="button" :class="[$style.optionPill]" :disabled="!canInspectElement" @click="moveSelectedLayer('up')" :title="t('designPreview.moveLayerUp') || '上移一层'" aria-label="上移一层">↑</button>
+          <button type="button" :class="[$style.optionPill]" :disabled="!canInspectElement" @click="moveSelectedLayer('down')" :title="t('designPreview.moveLayerDown') || '下移一层'" aria-label="下移一层">↓</button>
+          <button type="button" :class="[$style.optionPill]" :disabled="!canInspectElement" @click="duplicateSelectedElement" :title="`${t('designPreview.duplicateElement') || '复制组件'} (Ctrl+D)`">
             {{ t('designPreview.duplicateElement') || '复制' }}
           </button>
           <button
             type="button"
-            class="btn-delete-element"
+            :class="[$style.btnDeleteElement]"
             :disabled="!canInspectElement"
             @click="deleteSelectedElement"
             :title="`${t('designPreview.deleteElement') || '删除元素'} (Del / Backspace)`"
@@ -2086,40 +2108,40 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- 源码视图 -->
-    <div v-if="isFileLoaded && isCodeView" class="code-editor-pane">
+    <div v-if="isFileLoaded && isCodeView" :class="[$style.codeEditorPane]">
       <textarea
         v-model="codeDraft"
-        class="code-editor-textarea"
+        :class="[$style.codeEditorTextarea]"
         spellcheck="false"
       ></textarea>
-      <div class="code-editor-footer">
-        <button type="button" class="btn-secondary-action" @click="isCodeView = false">
+      <div :class="[$style.codeEditorFooter]">
+        <button type="button" :class="[$style.btnSecondaryAction]" @click="isCodeView = false">
           {{ t('designPreview.cancel') || '取消' }}
         </button>
-        <button type="button" class="btn-primary-action" @click="applyCodeDraft">
+        <button type="button" :class="[$style.btnPrimaryAction]" @click="applyCodeDraft">
           {{ t('designPreview.applyCode') || '应用到画布' }}
         </button>
       </div>
     </div>
 
     <!-- 可视化设计画布主区域 + 右侧版本/评论抽屉 -->
-    <div v-show="!isCodeView" class="canvas-split-body">
+    <div v-show="!isCodeView" :class="[$style.canvasSplitBody]">
       <div
-        class="canvas-viewport"
-        :class="{ 'is-dragging-over': isDraggingOver }"
+        :class="[$style.canvasViewport, { [$style.isDraggingOver]: isDraggingOver }]"
+       
         @dragover.prevent="isDraggingOver = true"
         @dragleave.prevent="isDraggingOver = false"
         @drop.prevent="handleDrop"
       >
       <div
         v-if="canvasToast"
-        class="canvas-toast"
-        :class="`is-${canvasToast.kind}`"
+        :class="[$style.canvasToast, canvasToastStateClass]"
+       
       >
-        <span class="canvas-toast-text">{{ canvasToast.message }}</span>
+        <span :class="[$style.canvasToastText]">{{ canvasToast.message }}</span>
         <button
           type="button"
-          class="canvas-toast-close"
+          :class="[$style.canvasToastClose]"
           aria-label="关闭提示"
           @click="clearCanvasToast"
         >
@@ -2127,9 +2149,9 @@ onBeforeUnmount(() => {
         </button>
       </div>
       <!-- 空状态：文件选择 + 预设模板 + 粘贴 HTML -->
-      <div v-show="!isFileLoaded" class="empty-workspace">
-        <div class="empty-upload-card" @click="triggerFileInput">
-          <div class="upload-icon-circle">
+      <div v-show="!isFileLoaded" :class="[$style.emptyWorkspace]">
+        <div :class="[$style.emptyUploadCard]" @click="triggerFileInput">
+          <div :class="[$style.uploadIconCircle]">
             <svg class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>
@@ -2139,27 +2161,27 @@ onBeforeUnmount(() => {
             {{ t('designPreview.emptyDesc') || '拖入或选择本地 .html 文件，或直接从下方预设模板 / 粘贴代码起步' }}
           </p>
           <div class="flex items-center gap-2 mt-4">
-            <button type="button" class="upload-cta-btn">
+            <button type="button" :class="[$style.uploadCtaBtn]">
               {{ t('designPreview.openFile') || '选择 HTML 文件' }}
             </button>
-            <button type="button" class="btn-secondary-action" @click.stop="showPasteModal = true">
+            <button type="button" :class="[$style.btnSecondaryAction]" @click.stop="showPasteModal = true">
               {{ t('designPreview.pasteHtml') || '粘贴 HTML' }}
             </button>
           </div>
         </div>
 
-        <div class="starter-templates-section">
-          <div class="starter-templates-title">{{ t('designPreview.startFromTemplate') || '从预设模板起步' }}</div>
-          <div class="starter-templates-grid">
+        <div :class="[$style.starterTemplatesSection]">
+          <div :class="[$style.starterTemplatesTitle]">{{ t('designPreview.startFromTemplate') || '从预设模板起步' }}</div>
+          <div :class="[$style.starterTemplatesGrid]">
             <button
               v-for="tpl in DESIGN_STARTER_TEMPLATES"
               :key="tpl.id"
               type="button"
-              class="starter-template-card"
+              :class="[$style.starterTemplateCard]"
               @click="loadTemplate(tpl)"
             >
-              <span class="starter-template-name">{{ t(tpl.titleKey) || tpl.id }}</span>
-              <span class="starter-template-desc">{{ t(tpl.descKey) || '' }}</span>
+              <span :class="[$style.starterTemplateName]">{{ t(tpl.titleKey) || tpl.id }}</span>
+              <span :class="[$style.starterTemplateDesc]">{{ t(tpl.descKey) || '' }}</span>
             </button>
           </div>
         </div>
@@ -2168,7 +2190,7 @@ onBeforeUnmount(() => {
       <!-- Iframe 沙箱画板 -->
       <div
         v-show="isFileLoaded && !isCompareViewports"
-        class="artboard-iframe-wrapper"
+        :class="[$style.artboardIframeWrapper]"
         :style="{
           width: currentViewportWidth,
           transform: canvasZoom !== 1 ? `scale(${canvasZoom})` : undefined,
@@ -2177,27 +2199,27 @@ onBeforeUnmount(() => {
       >
         <iframe
           ref="iframeRef"
-          class="artboard-iframe"
+          :class="[$style.artboardIframe]"
           title="Design Artboard"
           sandbox="allow-scripts allow-same-origin allow-modals"
         />
       </div>
 
       <!-- 双端并排对比画板 -->
-      <div v-if="isFileLoaded && isCompareViewports" class="compare-viewports-grid">
-        <div class="compare-pane compare-pane-desktop">
-          <div class="compare-pane-header">桌面端 · 1280px</div>
+      <div v-if="isFileLoaded && isCompareViewports" :class="[$style.compareViewportsGrid]">
+        <div :class="[$style.comparePane, $style.comparePaneDesktop]">
+          <div :class="[$style.comparePaneHeader]">桌面端 · 1280px</div>
           <iframe
-            class="compare-iframe"
+            :class="[$style.compareIframe]"
             title="Desktop Compare Preview"
             sandbox="allow-scripts allow-same-origin"
             :srcdoc="compareHtmlSnapshot"
           />
         </div>
-        <div class="compare-pane compare-pane-mobile">
-          <div class="compare-pane-header">移动端 · 390px</div>
+        <div :class="[$style.comparePane, $style.comparePaneMobile]">
+          <div :class="[$style.comparePaneHeader]">移动端 · 390px</div>
           <iframe
-            class="compare-iframe"
+            :class="[$style.compareIframe]"
             title="Mobile Compare Preview"
             sandbox="allow-scripts allow-same-origin"
             :srcdoc="compareHtmlSnapshot"
@@ -2265,14 +2287,14 @@ onBeforeUnmount(() => {
     />
 
     <!-- 底部 DOM 面包屑与 AI 协同设计指令栏 -->
-    <div v-if="isFileLoaded && !isCodeView" class="design-bottom-dock">
-      <div v-if="breadcrumb.length > 0" class="breadcrumb-bar">
+    <div v-if="isFileLoaded && !isCodeView" :class="[$style.designBottomDock]">
+      <div v-if="breadcrumb.length > 0" :class="[$style.breadcrumbBar]">
         <template v-for="(node, idx) in breadcrumb" :key="`${node.label}-${idx}`">
-          <span v-if="idx > 0" class="breadcrumb-sep">›</span>
+          <span v-if="idx > 0" :class="[$style.breadcrumbSep]">›</span>
           <button
             type="button"
-            class="breadcrumb-node"
-            :class="{ 'is-current': idx === breadcrumb.length - 1 }"
+            :class="[$style.breadcrumbNode, { [$style.isCurrent]: idx === breadcrumb.length - 1 }]"
+           
             @click="selectBreadcrumbAt(idx)"
           >
             {{ node.label }}
@@ -2280,22 +2302,22 @@ onBeforeUnmount(() => {
         </template>
       </div>
 
-      <div class="ai-prompt-bar">
-        <span class="ai-target-badge">{{ aiTargetLabel }}</span>
+      <div :class="[$style.aiPromptBar]">
+        <span :class="[$style.aiTargetBadge]">{{ aiTargetLabel }}</span>
         <input
           v-model="aiInstruction"
           type="text"
-          class="ai-prompt-input"
+          :class="[$style.aiPromptInput]"
           :placeholder="t('designPreview.aiPromptPlaceholder') || '向 AI 描述设计修改...'"
           @keydown.enter.prevent="sendDesignPrompt()"
         />
-        <label class="ai-snapshot-toggle" :title="'发送指令时自动附带当前画布截图给 AI'">
+        <label :class="[$style.aiSnapshotToggle]" :title="'发送指令时自动附带当前画布截图给 AI'">
           <input v-model="attachCanvasSnapshot" type="checkbox" />
           <span>附图</span>
         </label>
         <button
           type="button"
-          class="btn-primary-action"
+          :class="[$style.btnPrimaryAction]"
           :disabled="!aiInstruction.trim()"
           @click="sendDesignPrompt()"
         >
@@ -2303,12 +2325,12 @@ onBeforeUnmount(() => {
         </button>
       </div>
 
-      <div class="ai-suggestion-row">
+      <div :class="[$style.aiSuggestionRow]">
         <button
           v-for="chip in DESIGN_AI_SUGGESTIONS"
           :key="chip"
           type="button"
-          class="ai-suggestion-chip"
+          :class="[$style.aiSuggestionChip]"
           @click="sendDesignPrompt(chip)"
         >
           {{ chip }}
@@ -2317,19 +2339,19 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- 粘贴 HTML 弹窗 -->
-    <div v-if="showPasteModal" class="paste-modal-backdrop" @click.self="showPasteModal = false">
-      <div class="paste-modal-card">
-        <div class="paste-modal-header">{{ t('designPreview.pasteHtml') || '粘贴 HTML' }}</div>
+    <div v-if="showPasteModal" :class="[$style.pasteModalBackdrop]" @click.self="showPasteModal = false">
+      <div :class="[$style.pasteModalCard]">
+        <div :class="[$style.pasteModalHeader]">{{ t('designPreview.pasteHtml') || '粘贴 HTML' }}</div>
         <textarea
           v-model="pasteHtmlDraft"
-          class="paste-modal-textarea"
+          :class="[$style.pasteModalTextarea]"
           :placeholder="t('designPreview.pasteHtmlPlaceholder') || '在此粘贴完整 HTML 或页面片段...'"
         ></textarea>
-        <div class="paste-modal-actions">
-          <button type="button" class="btn-secondary-action" @click="showPasteModal = false">
+        <div :class="[$style.pasteModalActions]">
+          <button type="button" :class="[$style.btnSecondaryAction]" @click="showPasteModal = false">
             {{ t('designPreview.cancel') || '取消' }}
           </button>
-          <button type="button" class="btn-primary-action" :disabled="!pasteHtmlDraft.trim()" @click="confirmPasteHtml">
+          <button type="button" :class="[$style.btnPrimaryAction]" :disabled="!pasteHtmlDraft.trim()" @click="confirmPasteHtml">
             {{ t('designPreview.applyCode') || '应用到画布' }}
           </button>
         </div>
@@ -2339,7 +2361,7 @@ onBeforeUnmount(() => {
       <div
         v-if="showInsertMenu"
         ref="insertMenuRef"
-        class="design-floating-menu"
+        :class="[$style.designFloatingMenu]"
         role="menu"
         aria-label="插入组件"
         :style="insertMenuStyle"
@@ -2349,7 +2371,7 @@ onBeforeUnmount(() => {
           :key="block.id"
           type="button"
           role="menuitem"
-          class="insert-menu-item"
+          :class="[$style.insertMenuItem]"
           @click="insertQuickBlock(block)"
         >
           {{ t(block.labelKey) || block.id }}
@@ -2359,27 +2381,27 @@ onBeforeUnmount(() => {
       <div
         v-if="showExportMenu"
         ref="exportMenuRef"
-        class="design-floating-menu"
+        :class="[$style.designFloatingMenu]"
         role="menu"
         aria-label="方案与导出"
         :style="exportMenuStyle"
       >
-        <button type="button" role="menuitem" class="insert-menu-item" @click="generateDesignVariants">生成 3 个对比方案</button>
-        <button type="button" role="menuitem" class="insert-menu-item" @click="showExportMenu = false; showVariantsModal = true">打开方案对比</button>
-        <div class="floating-menu-divider" role="separator"></div>
-        <button type="button" role="menuitem" class="insert-menu-item" @click="copyFullHtml">
+        <button type="button" role="menuitem" :class="[$style.insertMenuItem]" @click="generateDesignVariants">生成 3 个对比方案</button>
+        <button type="button" role="menuitem" :class="[$style.insertMenuItem]" @click="showExportMenu = false; showVariantsModal = true">打开方案对比</button>
+        <div :class="[$style.floatingMenuDivider]" role="separator"></div>
+        <button type="button" role="menuitem" :class="[$style.insertMenuItem]" @click="copyFullHtml">
           {{ copyFeedback ? (t('designPreview.copiedHtml') || '已复制 HTML') : (t('designPreview.copyHtml') || '复制 HTML') }}
         </button>
-        <button type="button" role="menuitem" class="insert-menu-item" @click="exportHtml">
+        <button type="button" role="menuitem" :class="[$style.insertMenuItem]" @click="exportHtml">
           {{ t('designPreview.exportHtml') || '导出 HTML' }}
         </button>
-        <button type="button" role="menuitem" class="insert-menu-item" @click="exportPng">导出 PNG 图片</button>
-        <button type="button" role="menuitem" class="insert-menu-item" @click="exportPdf">打印 / 导出 PDF</button>
-        <div class="floating-menu-divider" role="separator"></div>
-        <button type="button" role="menuitem" class="insert-menu-item" @click="handoffToCode('vue')">交接为 Vue 组件</button>
-        <button type="button" role="menuitem" class="insert-menu-item" @click="handoffToCode('react')">交接为 React 组件</button>
-        <div class="floating-menu-divider" role="separator"></div>
-        <button type="button" role="menuitem" class="insert-menu-item is-danger" @click="clearLoadedHtml">
+        <button type="button" role="menuitem" :class="[$style.insertMenuItem]" @click="exportPng">导出 PNG 图片</button>
+        <button type="button" role="menuitem" :class="[$style.insertMenuItem]" @click="exportPdf">打印 / 导出 PDF</button>
+        <div :class="[$style.floatingMenuDivider]" role="separator"></div>
+        <button type="button" role="menuitem" :class="[$style.insertMenuItem]" @click="handoffToCode('vue')">交接为 Vue 组件</button>
+        <button type="button" role="menuitem" :class="[$style.insertMenuItem]" @click="handoffToCode('react')">交接为 React 组件</button>
+        <div :class="[$style.floatingMenuDivider]" role="separator"></div>
+        <button type="button" role="menuitem" :class="[$style.insertMenuItem, $style.isDanger]" @click="clearLoadedHtml">
           {{ t('designPreview.clearCanvas') || '清空画布' }}
         </button>
       </div>
@@ -2387,7 +2409,7 @@ onBeforeUnmount(() => {
   </div>
 </template>
 
-<style scoped>
+<style module>
 .design-canvas-container {
   position: relative;
   display: flex;

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type {DesignTweakVar} from '../../utils/designCanvasHelpers';
+import type {DesignTweakVar} from './designCanvasHelpers';
 
 defineProps<{
   tweakVars: DesignTweakVar[];
@@ -18,53 +18,53 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <aside class="design-side-drawer" aria-label="调参与设计规范">
-    <header class="drawer-header">
-      <div class="drawer-title">
+  <aside :class="[$style.designSideDrawer]" aria-label="调参与设计规范">
+    <header :class="[$style.drawerHeader]">
+      <div :class="[$style.drawerTitle]">
         <span>调参与设计系统</span>
       </div>
-      <button type="button" class="drawer-close-btn" title="关闭" @click="emit('close')">✕</button>
+      <button type="button" :class="[$style.drawerCloseBtn]" title="关闭" @click="emit('close')">✕</button>
     </header>
 
-    <div class="drawer-scroll">
-      <section class="panel-section">
+    <div :class="[$style.drawerScroll]">
+      <section :class="[$style.panelSection]">
         <div class="section-head">
-          <span class="section-title">实时调参 (--lx-tweak-*)</span>
+          <span :class="[$style.sectionTitle]">实时调参 (--lx-tweak-*)</span>
         </div>
 
-        <div v-if="tweakVars.length === 0" class="tweak-empty">
+        <div v-if="tweakVars.length === 0" :class="[$style.tweakEmpty]">
           <p>当前原型尚未声明 <code>--lx-tweak-*</code> CSS 变量。</p>
-          <button type="button" class="drawer-mini-btn is-primary" @click="emit('askAiExposeTweaks')">
+          <button type="button" :class="[$style.drawerMiniBtn, $style.isPrimary]" @click="emit('askAiExposeTweaks')">
             让 AI 暴露可调参数
           </button>
         </div>
 
-        <div v-else class="tweak-list">
-          <div v-for="item in tweakVars" :key="item.name" class="tweak-row">
-            <div class="tweak-label-row">
-              <span class="tweak-label" :title="item.name">{{ item.label }}</span>
-              <span class="tweak-val">{{ tweakValues[item.name] ?? item.value }}</span>
+        <div v-else :class="[$style.tweakList]">
+          <div v-for="item in tweakVars" :key="item.name" :class="[$style.tweakRow]">
+            <div :class="[$style.tweakLabelRow]">
+              <span :class="[$style.tweakLabel]" :title="item.name">{{ item.label }}</span>
+              <span :class="[$style.tweakVal]">{{ tweakValues[item.name] ?? item.value }}</span>
             </div>
 
-            <div v-if="item.kind === 'color'" class="tweak-control">
+            <div v-if="item.kind === 'color'" :class="[$style.tweakControl]">
               <input
                 type="color"
-                class="tweak-color"
+                :class="[$style.tweakColor]"
                 :value="tweakValues[item.name] ?? item.value"
                 @input="emit('updateTweak', item.name, ($event.target as HTMLInputElement).value)"
               />
               <input
                 type="text"
-                class="tweak-text-input"
+                :class="[$style.tweakTextInput]"
                 :value="tweakValues[item.name] ?? item.value"
                 @change="emit('updateTweak', item.name, ($event.target as HTMLInputElement).value)"
               />
             </div>
 
-            <div v-else-if="item.kind === 'length'" class="tweak-control">
+            <div v-else-if="item.kind === 'length'" :class="[$style.tweakControl]">
               <input
                 type="range"
-                class="tweak-range"
+                :class="[$style.tweakRange]"
                 :min="item.min ?? 0"
                 :max="item.max ?? 100"
                 :value="parseFloat(tweakValues[item.name] ?? item.value) || 0"
@@ -72,10 +72,10 @@ const emit = defineEmits<{
               />
             </div>
 
-            <div v-else class="tweak-control">
+            <div v-else :class="[$style.tweakControl]">
               <input
                 type="text"
-                class="tweak-text-input"
+                :class="[$style.tweakTextInput]"
                 :value="tweakValues[item.name] ?? item.value"
                 @change="emit('updateTweak', item.name, ($event.target as HTMLInputElement).value)"
               />
@@ -84,12 +84,12 @@ const emit = defineEmits<{
         </div>
       </section>
 
-      <section class="panel-section">
+      <section :class="[$style.panelSection]">
         <div class="section-head">
-          <span class="section-title">设计系统注入</span>
+          <span :class="[$style.sectionTitle]">设计系统注入</span>
         </div>
 
-        <label class="token-toggle">
+        <label :class="[$style.tokenToggle]">
           <input
             type="checkbox"
             :checked="injectProjectTokens"
@@ -98,10 +98,10 @@ const emit = defineEmits<{
           <span>发给 AI 时自动套用项目令牌 (tokens.css)</span>
         </label>
 
-        <label class="token-notes-label">
+        <label :class="[$style.tokenNotesLabel]">
           <span>自定义品牌规范 / 色板（可选）</span>
           <textarea
-            class="token-notes-input"
+            :class="[$style.tokenNotesInput]"
             rows="4"
             :value="customTokens"
             placeholder="例如：主色 #0F766E，圆角 12px，字体 Noto Sans SC，卡片留白宽松…"
@@ -113,7 +113,7 @@ const emit = defineEmits<{
   </aside>
 </template>
 
-<style scoped>
+<style module>
 .design-side-drawer {
   width: 288px;
   flex-shrink: 0;

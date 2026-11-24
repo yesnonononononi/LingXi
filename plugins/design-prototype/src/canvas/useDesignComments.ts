@@ -10,7 +10,7 @@ export interface DesignCommentItem {
   createdAt: number;
 }
 
-/** 管理设计画布上的元素锚定评论：支持攒多条后批量交�?AI 修改�?*/
+/** 管理设计画布上的元素锚定评论：支持攒多条后批量交给 AI 修改。 */
 export function useDesignComments() {
   const comments = ref<DesignCommentItem[]>([]);
   const commentMode = ref(false);

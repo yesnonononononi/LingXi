@@ -36,7 +36,9 @@ const SOURCE_LABELS: Record<DesignVersionSource, string> = {
 };
 
 /**
- * 计算两份 HTML 的轻量行级差异，供版本历史面板「对比当前」展示�? * 使用 LCS 对齐，行数过大时截断到前 600 行，保证面板交互不卡顿�? */
+ * 计算两份 HTML 的轻量行级差异，供版本历史面板「对比当前」展示。
+ * 使用 LCS 对齐，行数过大时截断到前 600 行，保证面板交互不卡顿。
+ */
 export function computeDesignVersionDiff(baseHtml: string, currentHtml: string): DesignVersionDiff {
   const a = baseHtml.replace(/\r\n?/g, '\n').split('\n');
   const b = currentHtml.replace(/\r\n?/g, '\n').split('\n');
@@ -84,7 +86,8 @@ export function computeDesignVersionDiff(baseHtml: string, currentHtml: string):
     added++;
   }
 
-  // 只保留改动行及其前后�?1 行上下文，避免整�?HTML 淹没重点�?  const changedIdx = new Set<number>();
+  // 只保留改动行及其前后各 1 行上下文，避免整页 HTML 淹没重点。
+  const changedIdx = new Set<number>();
   raw.forEach((line, idx) => {
     if (line.kind !== 'ctx') {
       changedIdx.add(Math.max(0, idx - 1));
@@ -101,7 +104,7 @@ export function computeDesignVersionDiff(baseHtml: string, currentHtml: string):
   };
 }
 
-/** 管理当前设计原型的版本快照列表（支持 AI 更新、手动保存与回退）�?*/
+/** 管理当前设计原型的版本快照列表（支持 AI 更新、手动保存与回退）。 */
 export function useDesignVersions() {
   const versions = ref<DesignVersionEntry[]>([]);
 

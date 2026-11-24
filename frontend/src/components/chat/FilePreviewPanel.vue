@@ -11,7 +11,6 @@ import type {
 } from '../../extensions';
 import type {FilePreviewTab} from '../../types/filePreview';
 import type {
-  DesignPreviewTab,
   PlanPreviewTab,
   PreviewTabKind,
   UnifiedPreviewTab,
@@ -31,7 +30,6 @@ import hljs from 'highlight.js';
 import {t} from '../../i18n';
 import ProjectPagePreview from './ProjectPagePreview.vue';
 import PreviewTabContextMenu from './PreviewTabContextMenu.vue';
-import DesignCanvasPreview from './DesignCanvasPreview.vue';
 import PlanPreviewView from './PlanPreviewView.vue';
 import NewPreviewTabView from './NewPreviewTabView.vue';
 import WorkspaceFileTree from './WorkspaceFileTree.vue';
@@ -48,8 +46,6 @@ const props = withDefaults(defineProps<{
   unifiedTabs?: UnifiedPreviewTab[];
   /** 当前激活的统一标签键（`<kind>:<targetId>`）。 */
   activeTabKey?: string;
-  /** 已打开的设计原型标签列表（支持多开）。 */
-  designTabs?: DesignPreviewTab[];
   /** 已打开的实现计划标签列表（支持多开）。 */
   planTabs?: PlanPreviewTab[];
   /** 当前会话 ID，供设计画布落盘与监听工作区原型文件。 */
@@ -64,7 +60,6 @@ const props = withDefaults(defineProps<{
 }>(), {
   unifiedTabs: undefined,
   activeTabKey: undefined,
-  designTabs: () => [],
   planTabs: () => [],
   sessionId: undefined,
   ensureSession: undefined,
@@ -112,7 +107,6 @@ const activeKind = computed<PreviewTabKind>(() => activeUnifiedTab.value?.kind ?
 const activeTargetId = computed<string>(() => activeUnifiedTab.value?.targetId ?? '');
 const isFileMode = computed<boolean>(() => activeKind.value === 'file');
 const isPageMode = computed<boolean>(() => activeKind.value === 'page');
-const isDesignMode = computed<boolean>(() => activeKind.value === 'design');
 const isPlanMode = computed<boolean>(() => activeKind.value === 'plan');
 const isNewMode = computed<boolean>(() => activeKind.value === 'new' || effectiveTabs.value.length === 0);
 const isPluginMode = computed<boolean>(() => activeKind.value === 'plugin');
@@ -135,7 +129,6 @@ const activePlanTab = computed<PlanPreviewTab | undefined>(() =>
 
 const panelTitle = computed(() => {
   if (isPlanMode.value) return t('chat.plan.implementPlanTab');
-  if (isDesignMode.value) return t('designPreview.title');
   if (isPageMode.value) return t('projectPagePreview.title');
   if (isPluginMode.value) return activeUnifiedTab.value?.title ?? t('filePreview.title');
   return t('filePreview.title');
@@ -606,9 +599,6 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
             <svg v-else-if="tab.kind === 'file'" class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5" />
             </svg>
-            <svg v-else-if="tab.kind === 'design'" class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M9.53 16.122a3 3 0 0 0-5.78 1.128 2.25 2.25 0 0 1-2.4 2.245 4.5 4.5 0 0 0 8.4-2.245c0-.399-.078-.78-.22-1.128Zm0 0a15.998 15.998 0 0 0 3.388-1.62m-5.043-.025a15.994 15.994 0 0 1 1.622-3.39m3.42 3.42a15.995 15.995 0 0 0 4.764-4.648l3.876-5.814a1.151 1.151 0 0 0-1.597-1.597L14.146 6.32a15.996 15.996 0 0 0-4.649 4.763m3.42 3.42a6.776 6.776 0 0 0-3.42-3.42" />
-            </svg>
             <svg v-else-if="tab.kind === 'plan'" class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5.586a1 1 0 0 1 .707.293l5.414 5.414a1 1 0 0 1 .293.707V19a2 2 0 0 1-2 2Z" />
             </svg>
@@ -794,22 +784,9 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
       :planTabs="planTabs ?? []"
       :isDark="isDark"
       class="page-preview-frame"
-      @openDesign="emit('newTabAction', { type: 'design', tabId: '' })"
       @openFiles="emit('newTabAction', { type: 'files', tabId: '' })"
       @activateFile="emit('activateTab', `file:${$event}`)"
       @activatePlan="emit('activateTab', `plan:${$event}`)"
-    />
-    <DesignCanvasPreview
-      v-for="dtab in designTabs"
-      v-show="isDesignMode && activeTargetId === dtab.id"
-      :key="dtab.id"
-      :active="isDesignMode && activeTargetId === dtab.id"
-      :initialContent="dtab.initialContent"
-      :initialFileName="dtab.initialFileName"
-      :sessionId="props.sessionId"
-      :ensureSession="props.ensureSession"
-      class="design-preview-frame"
-      @sendToChat="emit('sendToChat', $event)"
     />
     <PlanPreviewView
       v-if="isPlanMode && activePlanTab"
@@ -828,7 +805,6 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
       class="new-tab-frame"
       @openUrl="emit('newTabAction', { type: 'url', tabId: activeTargetId, url: $event })"
       @openPage="emit('newTabAction', { type: 'page', tabId: activeTargetId })"
-      @openDesign="emit('newTabAction', { type: 'design', tabId: activeTargetId })"
       @openFiles="emit('newTabAction', { type: 'files', tabId: activeTargetId })"
       @activateFile="emit('activateTab', `file:${$event}`)"
       @activatePlan="emit('activateTab', `plan:${$event}`)"
@@ -875,7 +851,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
 
 <style scoped>
 /*
- * 预览面板配色令牌（唯一来源）：面板与两个子视图（ProjectPagePreview / DesignCanvasPreview）
+ * 预览面板配色令牌（唯一来源）：面板与两个子视图（ProjectPagePreview / PlanPreviewView）
  * 一律消费这组变量，禁止在组件里再写字面色值。
  *  - `--file-*`：面板表面 / 分隔线 / 弱化文字（中性灰阶）
  *  - `--file-ink*`：强调面（主按钮、选中胶囊），亮色是深墨，暗色反转成浅墨
@@ -937,7 +913,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
 .topbar-icon-btn { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 8px; color: var(--file-muted); }
 .topbar-icon-btn:hover { background: var(--file-tab); color: inherit; }
 /* 页面/设计/计划/新标签页正文根元素：占满面板剩余高度 */
-.page-preview-frame, .design-preview-frame, .plan-preview-frame, .new-tab-frame, .file-browser-frame { flex: 1 1 0%; min-height: 0; min-width: 0; }
+.page-preview-frame, .plan-preview-frame, .new-tab-frame, .file-browser-frame { flex: 1 1 0%; min-height: 0; min-width: 0; }
 .topbar-actions, .toolbar-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
 button { cursor: pointer; color: inherit; background: transparent; border: 0; border-radius: 6px; padding: 5px 7px; font-size: var(--lx-font-size-md); }
 button:hover { background: var(--file-tab); }

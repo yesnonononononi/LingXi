@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const FILE = path.resolve(__dirname, '../src/components/chat/DesignCanvasPreview.vue');
+const FILE = path.resolve(__dirname, '../../plugins/design-prototype/src/canvas/DesignCanvasPreview.vue');
 const I18N_FILE = path.resolve(__dirname, '../src/i18n/messages.ts');
 
 const stripComments = (source) =>
@@ -27,7 +27,7 @@ test('P1 模式切换机制：设计模式与交互模式状态及切换入口',
   assert.match(code, /setCanvasMode/, '缺少 setCanvasMode 模式切换函数');
   assert.match(code, /'design'/, '缺少 design 模式定义');
   assert.match(code, /'interactive'/, '缺少 interactive 模式定义');
-  assert.match(code, /class="mode-switch"/, '模板中缺少 mode-switch 切换控件');
+  assert.match(code, /\$style\.modeSwitch/, '模板中缺少 mode-switch 切换控件');
   assert.match(code, /setCanvasMode\('design'\)/, '缺少切至设计模式的触发');
   assert.match(code, /setCanvasMode\('interactive'\)/, '缺少切至交互模式的触发');
 });

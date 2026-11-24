@@ -113,6 +113,36 @@ const hostRequire = createRequire(path.join(FRONTEND_ROOT, 'package.json'));
  * <p>`vue` 例外，必须保持「解析不到」：插件若各打包一份 Vue，响应式与组件实例会与宿主分裂，
  * 挂进宿主树直接失效。Vue 只能经 `globalThis.LingXi.vue` 取。</p>
  */
+/**
+ * 裸包解析到 CJS 主入口时改走 `package.json` 的 `module` 入口。
+ *
+ * <p>Node 的 CJS 解析规则只认 `main`，而宿主应用侧（Vite）用的是 ESM 入口。若照 `main` 打进产物，
+ * 那份 CJS 包装层的 `exports.default = X` 会在函数对象上撞到只读的 `default`，模块一 import 就抛错
+ * （`moveable` 就是这么炸的）。这里与宿主保持同一口径：优先 ESM，找不到才退回 CJS。</p>
+ */
+function preferEsmEntry(resolvedPath) {
+  if (!resolvedPath.includes(`${path.sep}node_modules${path.sep}`)) return resolvedPath;
+  if (!/\.c?js$/.test(resolvedPath)) return resolvedPath;
+  let dir = path.dirname(resolvedPath);
+  for (let depth = 0; depth < 6; depth += 1) {
+    const pkgFile = path.join(dir, 'package.json');
+    if (fs.existsSync(pkgFile)) {
+      const pkg = JSON.parse(fs.readFileSync(pkgFile, 'utf8'));
+      const relative = path.relative(dir, resolvedPath).split(path.sep).join('/');
+      const esmEntry = typeof pkg.module === 'string' ? pkg.module : '';
+      if (esmEntry && pkg.main && relative === String(pkg.main).replace(/^\.\//, '')) {
+        const target = path.join(dir, esmEntry);
+        return fs.existsSync(target) ? target : resolvedPath;
+      }
+      return resolvedPath;
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return resolvedPath;
+}
+
 function hostDependencyResolver() {
   return {
     name: 'lx-plugin-host-deps',
@@ -122,7 +152,7 @@ function hostDependencyResolver() {
       // 带协议的（`data:`、`node:`、`http:`）与虚拟模块都不碰
       if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(source)) return null;
       try {
-        return hostRequire.resolve(source);
+        return preferEsmEntry(hostRequire.resolve(source));
       } catch {
         return null;
       }

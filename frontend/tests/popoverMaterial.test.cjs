@@ -109,7 +109,7 @@ test('浮层材质单一入口：已知浮层出口全部挂上 utility', () => 
 
 test('浮层材质单一入口：设计画布内浮层是显式豁免，不得悄悄扩散', () => {  // 设计画布自带一套 `--file-*` 视觉（内嵌小工具菜单），切到应用浮层材质会改画布观感；
   // 这里把它钉成显式豁免：别的地方再出现 `--file-bg` 当浮层底就该重新审视。
-  const canvas = fs.readFileSync(path.join(SRC, 'components/chat/DesignCanvasPreview.vue'), 'utf8');
+  const canvas = fs.readFileSync(path.resolve(__dirname, '../../plugins/design-prototype/src/canvas/DesignCanvasPreview.vue'), 'utf8');
   assert.match(canvas, /\.design-floating-menu\s*\{[^}]*background:\s*var\(--file-bg/, '豁免前提是它确实走画布自己的材质');
   assert.doesNotMatch(canvas, /lx-material-popover/, '豁免的浮层一旦改用统一材质，请删掉这条豁免与对应用例');
 });
@@ -124,9 +124,9 @@ test('浮层材质单一入口：设计画布内浮层是显式豁免，不得�
  * 此时要求文件里确实出现材质类 —— 常量值写错依然会红。</p>
  */
 test('浮层材质单一入口：带 role 的浮层容器必须挂材质类', () => {
+  // 设计画布已搬进内置插件（plugins/design-prototype），不在 SRC 范围内；它的小工具菜单走 `--file-*`，
+  // 由上面那条按绝对路径读取的用例单独豁免，这里不要再留宿主的陈旧豁免路径。
   const FLOAT_ROLES = new Set(['menu', 'listbox', 'tooltip']);
-  // 设计画布内的小工具菜单走 `--file-*`，见上一条用例的显式豁免。
-  const EXEMPT = new Set(['components/chat/DesignCanvasPreview.vue']);
 
   const classTextOf = node => {
     const parts = [];
@@ -142,7 +142,6 @@ test('浮层材质单一入口：带 role 的浮层容器必须挂材质类', ()
   for (const {file, source} of files) {
     if (!file.endsWith('.vue')) continue;
     const key = relative(file);
-    if (EXEMPT.has(key)) continue;
     const descriptor = parse(source).descriptor;
     if (!descriptor.template) continue;
     const visit = node => {
