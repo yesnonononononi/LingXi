@@ -245,17 +245,10 @@ void nextTick(() => {
         @update:model-value="onShellChange"
       />
       <span v-else :class="$style.title">{{ shellLabel }}</span>
-      <span :class="$style.badge">本机用户权限执行</span>
       <span :class="$style.spacer"></span>
-      <button
-        v-if="state === 'exited' || state === 'failed'"
-        :class="$style.action"
-        type="button"
-        @click="reconnect"
-      >
+      <button v-if="state === 'exited' || state === 'failed'" :class="$style.action" type="button" @click="reconnect">
         重新连接
       </button>
-      <button v-else :class="$style.action" type="button" @click="disconnect">断开</button>
     </header>
     <div ref="hostEl" :class="$style.viewport"></div>
     <p v-if="message" :class="$style.notice">{{ message }}</p>
@@ -317,14 +310,6 @@ void nextTick(() => {
   color: var(--lx-text-primary, #e4e4e7);
   font-size: 12px;
   font-weight: 600;
-}
-
-.badge {
-  padding: 1px 6px;
-  border: 1px solid var(--lx-border-subtle, rgba(255, 255, 255, 0.12));
-  border-radius: 999px;
-  font-size: 11px;
-  color: var(--lx-text-muted, #71717a);
 }
 
 .spacer {

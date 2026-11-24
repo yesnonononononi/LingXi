@@ -1,5 +1,5 @@
-/* #bundle-source-hash: 8946d960226669fb8af43dd2ad81194e911a0527 */
-const ze = ".xterm{cursor:text;position:relative;user-select:none;-ms-user-select:none;-webkit-user-select:none}.xterm.focus,.xterm:focus{outline:none}.xterm .xterm-helpers{position:absolute;top:0;z-index:5}.xterm .xterm-helper-textarea{padding:0;border:0;margin:0;position:absolute;opacity:0;left:-9999em;top:0;width:0;height:0;z-index:-5;white-space:nowrap;overflow:hidden;resize:none}.xterm .composition-view{background:#000;color:#fff;display:none;position:absolute;white-space:nowrap;z-index:1}.xterm .composition-view.active{display:block}.xterm .xterm-viewport{background-color:#000;overflow-y:scroll;cursor:default;position:absolute;inset:0}.xterm .xterm-screen{position:relative}.xterm .xterm-screen canvas{position:absolute;left:0;top:0}.xterm .xterm-scroll-area{visibility:hidden}.xterm-char-measure-element{display:inline-block;visibility:hidden;position:absolute;top:0;left:-9999em;line-height:normal}.xterm.enable-mouse-events{cursor:default}.xterm.xterm-cursor-pointer,.xterm .xterm-cursor-pointer{cursor:pointer}.xterm.column-select.focus{cursor:crosshair}.xterm .xterm-accessibility:not(.debug),.xterm .xterm-message{position:absolute;inset:0;z-index:10;color:transparent;pointer-events:none}.xterm .xterm-accessibility-tree:not(.debug) *::selection{color:transparent}.xterm .xterm-accessibility-tree{user-select:text;white-space:pre}.xterm .live-region{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}.xterm-dim{opacity:1!important}.xterm-underline-1{text-decoration:underline}.xterm-underline-2{text-decoration:double underline}.xterm-underline-3{text-decoration:wavy underline}.xterm-underline-4{text-decoration:dotted underline}.xterm-underline-5{text-decoration:dashed underline}.xterm-overline{text-decoration:overline}.xterm-overline.xterm-underline-1{text-decoration:overline underline}.xterm-overline.xterm-underline-2{text-decoration:overline double underline}.xterm-overline.xterm-underline-3{text-decoration:overline wavy underline}.xterm-overline.xterm-underline-4{text-decoration:overline dotted underline}.xterm-overline.xterm-underline-5{text-decoration:overline dashed underline}.xterm-strikethrough{text-decoration:line-through}.xterm-screen .xterm-decoration-container .xterm-decoration{z-index:6;position:absolute}.xterm-screen .xterm-decoration-container .xterm-decoration.xterm-decoration-top-layer{z-index:7}.xterm-decoration-overview-ruler{z-index:8;position:absolute;top:0;right:0;pointer-events:none}.xterm-decoration-top{z-index:2;position:relative}", L = globalThis.LingXi && globalThis.LingXi.vue;
+/* #bundle-source-hash: bbe9812fb18227d6c66b05009933132a42b22cb8 */
+const je = ".xterm{cursor:text;position:relative;user-select:none;-ms-user-select:none;-webkit-user-select:none}.xterm.focus,.xterm:focus{outline:none}.xterm .xterm-helpers{position:absolute;top:0;z-index:5}.xterm .xterm-helper-textarea{padding:0;border:0;margin:0;position:absolute;opacity:0;left:-9999em;top:0;width:0;height:0;z-index:-5;white-space:nowrap;overflow:hidden;resize:none}.xterm .composition-view{background:#000;color:#fff;display:none;position:absolute;white-space:nowrap;z-index:1}.xterm .composition-view.active{display:block}.xterm .xterm-viewport{background-color:#000;overflow-y:scroll;cursor:default;position:absolute;inset:0}.xterm .xterm-screen{position:relative}.xterm .xterm-screen canvas{position:absolute;left:0;top:0}.xterm .xterm-scroll-area{visibility:hidden}.xterm-char-measure-element{display:inline-block;visibility:hidden;position:absolute;top:0;left:-9999em;line-height:normal}.xterm.enable-mouse-events{cursor:default}.xterm.xterm-cursor-pointer,.xterm .xterm-cursor-pointer{cursor:pointer}.xterm.column-select.focus{cursor:crosshair}.xterm .xterm-accessibility:not(.debug),.xterm .xterm-message{position:absolute;inset:0;z-index:10;color:transparent;pointer-events:none}.xterm .xterm-accessibility-tree:not(.debug) *::selection{color:transparent}.xterm .xterm-accessibility-tree{user-select:text;white-space:pre}.xterm .live-region{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}.xterm-dim{opacity:1!important}.xterm-underline-1{text-decoration:underline}.xterm-underline-2{text-decoration:double underline}.xterm-underline-3{text-decoration:wavy underline}.xterm-underline-4{text-decoration:dotted underline}.xterm-underline-5{text-decoration:dashed underline}.xterm-overline{text-decoration:overline}.xterm-overline.xterm-underline-1{text-decoration:overline underline}.xterm-overline.xterm-underline-2{text-decoration:overline double underline}.xterm-overline.xterm-underline-3{text-decoration:overline wavy underline}.xterm-overline.xterm-underline-4{text-decoration:overline dotted underline}.xterm-overline.xterm-underline-5{text-decoration:overline dashed underline}.xterm-strikethrough{text-decoration:line-through}.xterm-screen .xterm-decoration-container .xterm-decoration{z-index:6;position:absolute}.xterm-screen .xterm-decoration-container .xterm-decoration.xterm-decoration-top-layer{z-index:7}.xterm-decoration-overview-ruler{z-index:8;position:absolute;top:0;right:0;pointer-events:none}.xterm-decoration-top{z-index:2;position:relative}", L = globalThis.LingXi && globalThis.LingXi.vue;
 if (!L) throw new Error("插件需要宿主 Vue 运行时：globalThis.LingXi.vue 不可用");
 L.BaseTransition;
 L.BaseTransitionPropsValidators;
@@ -8,7 +8,7 @@ L.DeprecationTypes;
 L.EffectScope;
 L.ErrorCodes;
 L.ErrorTypeStrings;
-const je = L.Fragment;
+const Ke = L.Fragment;
 L.KeepAlive;
 L.ReactiveEffect;
 L.Static;
@@ -31,7 +31,7 @@ L.compatUtils;
 L.compile;
 const Le = L.computed;
 L.createApp;
-const Fe = L.createBlock, Ke = L.createCommentVNode, ae = L.createElementBlock, oe = L.createElementVNode;
+const We = L.createBlock, Me = L.createCommentVNode, le = L.createElementBlock, oe = L.createElementVNode;
 L.createHydrationRenderer;
 L.createPropsRestProxy;
 L.createRenderer;
@@ -78,13 +78,13 @@ L.isRef;
 L.isRuntimeOnly;
 L.isShallow;
 L.isVNode;
-const Me = L.markRaw;
+const Oe = L.markRaw;
 L.mergeDefaults;
 L.mergeModels;
 L.mergeProps;
 const Ee = L.nextTick;
 L.nodeOps;
-const te = L.normalizeClass;
+const ie = L.normalizeClass;
 L.normalizeProps;
 L.normalizeStyle;
 L.onActivated;
@@ -101,7 +101,7 @@ L.onServerPrefetch;
 L.onUnmounted;
 L.onUpdated;
 L.onWatcherCleanup;
-const re = L.openBlock;
+const ne = L.openBlock;
 L.patchProp;
 L.popScopeId;
 L.provide;
@@ -129,7 +129,7 @@ L.shallowRef;
 L.ssrContextKey;
 L.ssrUtils;
 L.stop;
-const Oe = L.toDisplayString;
+const Pe = L.toDisplayString;
 L.toHandlerKey;
 L.toHandlers;
 L.toRaw;
@@ -170,7 +170,7 @@ L.withKeys;
 L.withMemo;
 L.withModifiers;
 L.withScopeId;
-const Ye = "lingxi-terminal", Ze = "main", We = "M4 17l6-5-6-5M12 19h8", Re = "terminal.shell";
+const Ye = "lingxi-terminal", Ze = "main", Ne = "M4 17l6-5-6-5M12 19h8", Re = "terminal.shell";
 let Se = null;
 function Qe(V) {
   Se = V;
@@ -182,11 +182,11 @@ function Be() {
   if (!Se) throw new Error("终端插件尚未激活，宿主上下文不可用");
   return Se;
 }
-function Ne(V, q = {}) {
+function Ue(V, q = {}) {
   return V.previewTabs.open({
     id: Ze,
     title: "终端",
-    iconPath: We,
+    iconPath: Ne,
     data: { shell: V.storage.get(Re, "") },
     replaceKey: q.replaceKey
   });
@@ -206,13 +206,13 @@ const tt = {
   setup(V) {
     const q = V, ee = Be();
     function Q() {
-      Ne(ee, { replaceKey: q.tabId ? `new:${q.tabId}` : void 0 });
+      Ue(ee, { replaceKey: q.tabId ? `new:${q.tabId}` : void 0 });
     }
-    return (K, X) => (re(), ae(
+    return (K, X) => (ne(), le(
       "button",
       {
         type: "button",
-        class: te(K.$style.card),
+        class: ie(K.$style.card),
         "data-testid": "new-tab-open-terminal",
         title: "终端：在右侧预览面板打开本机 shell",
         onClick: Q
@@ -221,14 +221,14 @@ const tt = {
         oe(
           "span",
           {
-            class: te(K.$style.icon)
+            class: ie(K.$style.icon)
           },
           [
-            (re(), ae("svg", tt, [
+            (ne(), le("svg", tt, [
               oe("path", {
                 "stroke-linecap": "round",
                 "stroke-linejoin": "round",
-                d: me(We)
+                d: me(Ne)
               }, null, 8, it)
             ]))
           ],
@@ -238,13 +238,13 @@ const tt = {
         oe(
           "span",
           {
-            class: te(K.$style.meta)
+            class: ie(K.$style.meta)
           },
           [
             oe(
               "span",
               {
-                class: te(K.$style.title)
+                class: ie(K.$style.title)
               },
               "终端",
               2
@@ -253,7 +253,7 @@ const tt = {
             oe(
               "span",
               {
-                class: te(K.$style.desc)
+                class: ie(K.$style.desc)
               },
               "打开本机 PowerShell 或命令提示符，以你的用户权限执行",
               2
@@ -282,9 +282,9 @@ const tt = {
 }, ct = {
   $style: lt
 }, dt = /* @__PURE__ */ Te(st, [["__cssModules", ct]]);
-var xe = { exports: {} }, Pe;
+var xe = { exports: {} }, Ie;
 function ut() {
-  return Pe || (Pe = 1, (function(V, q) {
+  return Ie || (Ie = 1, (function(V, q) {
     (function(ee, Q) {
       V.exports = Q();
     })(self, (() => (() => {
@@ -315,9 +315,9 @@ function ut() {
     })()));
   })(xe)), xe.exports;
 }
-var _t = ut(), De = { exports: {} }, Ie;
+var _t = ut(), De = { exports: {} }, He;
 function ft() {
-  return Ie || (Ie = 1, (function(V, q) {
+  return He || (He = 1, (function(V, q) {
     (function(ee, Q) {
       V.exports = Q();
     })(globalThis, (() => (() => {
@@ -877,7 +877,7 @@ WARNING: This link could potentially be dangerous`)) {
                   if (G === 0) return;
                   const Y = U.C0.ESC + (this.coreService.decPrivateModes.applicationCursorKeys ? "O" : "[") + (W.deltaY < 0 ? "A" : "B");
                   let Z = "";
-                  for (let ie = 0; ie < Math.abs(G); ie++) Z += Y;
+                  for (let te = 0; te < Math.abs(G); te++) Z += Y;
                   return this.coreService.triggerDataEvent(Z, !0), this.cancel(W, !0);
                 }
                 return this.viewport.handleWheel(W) ? this.cancel(W) : void 0;
@@ -1633,11 +1633,11 @@ WARNING: This link could potentially be dangerous`)) {
               f.loadCell(G, this._workCell);
               let Y = this._workCell.getWidth();
               if (Y === 0) continue;
-              let Z = !1, ie = G, j = this._workCell;
+              let Z = !1, te = G, j = this._workCell;
               if (I.length > 0 && G === I[0][0]) {
                 Z = !0;
                 const J = I.shift();
-                j = new s.JoinedCellData(this._workCell, f.translateToString(!0, J[0], J[1]), J[1] - J[0]), ie = J[1] - 1, Y = j.getWidth();
+                j = new s.JoinedCellData(this._workCell, f.translateToString(!0, J[0], J[1]), J[1] - J[0]), te = J[1] - 1, Y = j.getWidth();
               }
               const de = this._isCellInSelection(G, g), Ce = l && G === x, be = W && G >= M && G <= H;
               let we = !1;
@@ -1652,7 +1652,7 @@ WARNING: This link could potentially be dangerous`)) {
                 }
                 D && (w.textContent = O), w = this._document.createElement("span"), D = 0, O = "";
               } else w = this._document.createElement("span");
-              if (F = j.bg, $ = j.fg, z = j.extended.ext, R = be, C = P, B = de, Z && x >= G && x <= ie && (x = G), !this._coreService.isCursorHidden && Ce && this._coreService.isCursorInitialized) {
+              if (F = j.bg, $ = j.fg, z = j.extended.ext, R = be, C = P, B = de, Z && x >= G && x <= te && (x = G), !this._coreService.isCursorHidden && Ce && this._coreService.isCursorInitialized) {
                 if (N.push("xterm-cursor"), this._coreBrowserService.isFocused) y && N.push("xterm-cursor-blink"), N.push(m === "bar" ? "xterm-cursor-bar" : m === "underline" ? "xterm-cursor-underline" : "xterm-cursor-block");
                 else if (k) switch (k) {
                   case "outline":
@@ -1674,41 +1674,41 @@ WARNING: This link could potentially be dangerous`)) {
                 this._optionsService.rawOptions.drawBoldTextInBrightColors && j.isBold() && J < 8 && (J += 8), w.style.textDecorationColor = S.ansi[J].css;
               }
               j.isOverline() && (N.push("xterm-overline"), O === " " && (O = " ")), j.isStrikethrough() && N.push("xterm-strikethrough"), be && (w.style.textDecoration = "underline");
-              let se = j.getFgColor(), ue = j.getFgColorMode(), ne = j.getBgColor(), _e = j.getBgColorMode();
+              let se = j.getFgColor(), ue = j.getFgColorMode(), re = j.getBgColor(), _e = j.getBgColorMode();
               const ye = !!j.isInverse();
               if (ye) {
                 const J = se;
-                se = ne, ne = J;
-                const $e = ue;
-                ue = _e, _e = $e;
+                se = re, re = J;
+                const ze = ue;
+                ue = _e, _e = ze;
               }
-              let he, ge, le, fe = !1;
+              let ae, ge, he, fe = !1;
               switch (this._decorationService.forEachDecorationAtCell(G, g, void 0, ((J) => {
-                J.options.layer !== "top" && fe || (J.backgroundColorRGB && (_e = 50331648, ne = J.backgroundColorRGB.rgba >> 8 & 16777215, he = J.backgroundColorRGB), J.foregroundColorRGB && (ue = 50331648, se = J.foregroundColorRGB.rgba >> 8 & 16777215, ge = J.foregroundColorRGB), fe = J.options.layer === "top");
-              })), !fe && de && (he = this._coreBrowserService.isFocused ? S.selectionBackgroundOpaque : S.selectionInactiveBackgroundOpaque, ne = he.rgba >> 8 & 16777215, _e = 50331648, fe = !0, S.selectionForeground && (ue = 50331648, se = S.selectionForeground.rgba >> 8 & 16777215, ge = S.selectionForeground)), fe && N.push("xterm-decoration-top"), _e) {
+                J.options.layer !== "top" && fe || (J.backgroundColorRGB && (_e = 50331648, re = J.backgroundColorRGB.rgba >> 8 & 16777215, ae = J.backgroundColorRGB), J.foregroundColorRGB && (ue = 50331648, se = J.foregroundColorRGB.rgba >> 8 & 16777215, ge = J.foregroundColorRGB), fe = J.options.layer === "top");
+              })), !fe && de && (ae = this._coreBrowserService.isFocused ? S.selectionBackgroundOpaque : S.selectionInactiveBackgroundOpaque, re = ae.rgba >> 8 & 16777215, _e = 50331648, fe = !0, S.selectionForeground && (ue = 50331648, se = S.selectionForeground.rgba >> 8 & 16777215, ge = S.selectionForeground)), fe && N.push("xterm-decoration-top"), _e) {
                 case 16777216:
                 case 33554432:
-                  le = S.ansi[ne], N.push(`xterm-bg-${ne}`);
+                  he = S.ansi[re], N.push(`xterm-bg-${re}`);
                   break;
                 case 50331648:
-                  le = h.channels.toColor(ne >> 16, ne >> 8 & 255, 255 & ne), this._addStyle(w, `background-color:#${v((ne >>> 0).toString(16), "0", 6)}`);
+                  he = h.channels.toColor(re >> 16, re >> 8 & 255, 255 & re), this._addStyle(w, `background-color:#${v((re >>> 0).toString(16), "0", 6)}`);
                   break;
                 default:
-                  ye ? (le = S.foreground, N.push(`xterm-bg-${n.INVERTED_DEFAULT_COLOR}`)) : le = S.background;
+                  ye ? (he = S.foreground, N.push(`xterm-bg-${n.INVERTED_DEFAULT_COLOR}`)) : he = S.background;
               }
-              switch (he || j.isDim() && (he = h.color.multiplyOpacity(le, 0.5)), ue) {
+              switch (ae || j.isDim() && (ae = h.color.multiplyOpacity(he, 0.5)), ue) {
                 case 16777216:
                 case 33554432:
-                  j.isBold() && se < 8 && this._optionsService.rawOptions.drawBoldTextInBrightColors && (se += 8), this._applyMinimumContrast(w, le, S.ansi[se], j, he, void 0) || N.push(`xterm-fg-${se}`);
+                  j.isBold() && se < 8 && this._optionsService.rawOptions.drawBoldTextInBrightColors && (se += 8), this._applyMinimumContrast(w, he, S.ansi[se], j, ae, void 0) || N.push(`xterm-fg-${se}`);
                   break;
                 case 50331648:
                   const J = h.channels.toColor(se >> 16 & 255, se >> 8 & 255, 255 & se);
-                  this._applyMinimumContrast(w, le, J, j, he, ge) || this._addStyle(w, `color:#${v(se.toString(16), "0", 6)}`);
+                  this._applyMinimumContrast(w, he, J, j, ae, ge) || this._addStyle(w, `color:#${v(se.toString(16), "0", 6)}`);
                   break;
                 default:
-                  this._applyMinimumContrast(w, le, S.foreground, j, he, ge) || ye && N.push(`xterm-fg-${n.INVERTED_DEFAULT_COLOR}`);
+                  this._applyMinimumContrast(w, he, S.foreground, j, ae, ge) || ye && N.push(`xterm-fg-${n.INVERTED_DEFAULT_COLOR}`);
               }
-              N.length && (w.className = N.join(" "), N.length = 0), Ce || Z || we ? w.textContent = O : D++, P !== this.defaultSpacing && (w.style.letterSpacing = `${P}px`), U.push(w), G = ie;
+              N.length && (w.className = N.join(" "), N.length = 0), Ce || Z || we ? w.textContent = O : D++, P !== this.defaultSpacing && (w.style.letterSpacing = `${P}px`), U.push(w), G = te;
             }
             return w && D && (w.textContent = O), U;
           }
@@ -1961,7 +1961,7 @@ WARNING: This link could potentially be dangerous`)) {
           }
         }
         r.JoinedCellData = h;
-        let i = r.CharacterJoinerService = class Ue {
+        let i = r.CharacterJoinerService = class $e {
           constructor(e) {
             this._bufferService = e, this._characterJoiners = [], this._nextCharacterJoinerId = 0, this._workCell = new u.CellData();
           }
@@ -2005,7 +2005,7 @@ WARNING: This link could potentially be dangerous`)) {
             }
             for (let m = 1; m < this._characterJoiners.length; m++) try {
               const k = this._characterJoiners[m].handler(g);
-              for (let x = 0; x < k.length; x++) Ue._mergeRanges(l, k[x]);
+              for (let x = 0; x < k.length; x++) $e._mergeRanges(l, k[x]);
             } catch (k) {
               console.error(k);
             }
@@ -3013,22 +3013,22 @@ WARNING: This link could potentially be dangerous`)) {
             let N = this._parser.precedingJoinState;
             for (let W = w; W < E; ++W) {
               if (D = S[W], D < 127 && F) {
-                const ie = F[String.fromCharCode(D)];
-                ie && (D = ie.charCodeAt(0));
+                const te = F[String.fromCharCode(D)];
+                te && (D = te.charCodeAt(0));
               }
               const G = this._unicodeService.charProperties(D, N);
               O = f.UnicodeService.extractWidth(G);
               const Y = f.UnicodeService.extractShouldJoin(G), Z = Y ? f.UnicodeService.extractWidth(N) : 0;
               if (N = G, $ && this._onA11yChar.fire((0, h.stringFromCodePoint)(D)), this._getCurrentLinkId() && this._oscLinkService.addLineToLink(this._getCurrentLinkId(), this._activeBuffer.ybase + this._activeBuffer.y), this._activeBuffer.x + O - Z > z) {
                 if (R) {
-                  const ie = P;
+                  const te = P;
                   let j = this._activeBuffer.x - Z;
-                  for (this._activeBuffer.x = Z, this._activeBuffer.y++, this._activeBuffer.y === this._activeBuffer.scrollBottom + 1 ? (this._activeBuffer.y--, this._bufferService.scroll(this._eraseAttrData(), !0)) : (this._activeBuffer.y >= this._bufferService.rows && (this._activeBuffer.y = this._bufferService.rows - 1), this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y).isWrapped = !0), P = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y), Z > 0 && P instanceof i.BufferLine && P.copyCellsFrom(ie, j, 0, Z, !1); j < z; ) ie.setCellFromCodepoint(j++, 0, 1, B);
+                  for (this._activeBuffer.x = Z, this._activeBuffer.y++, this._activeBuffer.y === this._activeBuffer.scrollBottom + 1 ? (this._activeBuffer.y--, this._bufferService.scroll(this._eraseAttrData(), !0)) : (this._activeBuffer.y >= this._bufferService.rows && (this._activeBuffer.y = this._bufferService.rows - 1), this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y).isWrapped = !0), P = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y), Z > 0 && P instanceof i.BufferLine && P.copyCellsFrom(te, j, 0, Z, !1); j < z; ) te.setCellFromCodepoint(j++, 0, 1, B);
                 } else if (this._activeBuffer.x = z - 1, O === 2) continue;
               }
               if (Y && this._activeBuffer.x) {
-                const ie = P.getWidth(this._activeBuffer.x - 1) ? 1 : 2;
-                P.addCodepointToCell(this._activeBuffer.x - ie, D, O);
+                const te = P.getWidth(this._activeBuffer.x - 1) ? 1 : 2;
+                P.addCodepointToCell(this._activeBuffer.x - te, D, O);
                 for (let j = O - Z; --j >= 0; ) P.setCellFromCodepoint(this._activeBuffer.x++, 0, 0, B);
               } else if (C && (P.insertCells(this._activeBuffer.x, O - Z, this._activeBuffer.getNullCell(B)), P.getWidth(z - 1) === 2 && P.setCellFromCodepoint(z - 1, e.NULL_CELL_CODE, e.NULL_CELL_WIDTH, B)), P.setCellFromCodepoint(this._activeBuffer.x++, D, O, B), O > 0) for (; --O; ) P.setCellFromCodepoint(this._activeBuffer.x++, 0, 0, B);
             }
@@ -6357,7 +6357,7 @@ const gt = pt();
 function ve(V, q, ee) {
   return V.getPropertyValue(`--lx-${q}`).trim() || ee;
 }
-function He() {
+function Fe() {
   const V = getComputedStyle(document.documentElement);
   return {
     background: ve(V, "preview-surface", "#0b0b0f"),
@@ -6410,7 +6410,7 @@ const mt = ["data-state"], St = /* @__PURE__ */ Ae({
         lineHeight: 1.2,
         cursorBlink: !0,
         scrollback: 5e3,
-        theme: He()
+        theme: Fe()
       });
       return d = new _t.FitAddon(), y.loadAddon(d), y.open(K.value), i = y.onData((b) => {
         u && q.runtime.request("pty.write", { sessionId: u, data: b }).catch((A) => {
@@ -6468,7 +6468,7 @@ const mt = ["data-state"], St = /* @__PURE__ */ Ae({
       () => q.isDark,
       () => {
         Ee(() => {
-          n && (n.options.theme = He());
+          n && (n.options.theme = Fe());
         });
       }
     ), ke(
@@ -6483,23 +6483,23 @@ const mt = ["data-state"], St = /* @__PURE__ */ Ae({
       }), n?.dispose(), n = null, d = null;
     }), Ee(() => {
       K.value && (s = new ResizeObserver(() => v()), s.observe(K.value), l());
-    }), (y, b) => (re(), ae(
+    }), (y, b) => (ne(), le(
       "section",
       {
-        class: te(y.$style.pane)
+        class: ie(y.$style.pane)
       },
       [
         oe(
           "header",
           {
-            class: te(y.$style.bar)
+            class: ie(y.$style.bar)
           },
           [
             oe("span", {
-              class: te(y.$style.dot),
+              class: ie(y.$style.dot),
               "data-state": X.value
             }, null, 10, mt),
-            _.value.length > 0 ? (re(), Fe(me(gt), {
+            _.value.length > 0 ? (ne(), We(me(gt), {
               key: 0,
               "model-value": c.value,
               options: _.value,
@@ -6511,57 +6511,37 @@ const mt = ["data-state"], St = /* @__PURE__ */ Ae({
               disabled: X.value === "starting",
               "data-testid": "terminal-shell-select",
               "onUpdate:modelValue": m
-            }, null, 8, ["model-value", "options", "trigger-class", "disabled"])) : (re(), ae(
+            }, null, 8, ["model-value", "options", "trigger-class", "disabled"])) : (ne(), le(
               "span",
               {
                 key: 1,
-                class: te(y.$style.title)
+                class: ie(y.$style.title)
               },
-              Oe(r.value),
+              Pe(r.value),
               3
               /* TEXT, CLASS */
             )),
             oe(
               "span",
               {
-                class: te(y.$style.badge)
-              },
-              "本机用户权限执行",
-              2
-              /* CLASS */
-            ),
-            oe(
-              "span",
-              {
-                class: te(y.$style.spacer)
+                class: ie(y.$style.spacer)
               },
               null,
               2
               /* CLASS */
             ),
-            X.value === "exited" || X.value === "failed" ? (re(), ae(
+            X.value === "exited" || X.value === "failed" ? (ne(), le(
               "button",
               {
                 key: 2,
-                class: te(y.$style.action),
+                class: ie(y.$style.action),
                 type: "button",
                 onClick: x
               },
               " 重新连接 ",
               2
               /* CLASS */
-            )) : (re(), ae(
-              "button",
-              {
-                key: 3,
-                class: te(y.$style.action),
-                type: "button",
-                onClick: k
-              },
-              "断开",
-              2
-              /* CLASS */
-            ))
+            )) : Me("v-if", !0)
           ],
           2
           /* CLASS */
@@ -6571,41 +6551,40 @@ const mt = ["data-state"], St = /* @__PURE__ */ Ae({
           {
             ref_key: "hostEl",
             ref: K,
-            class: te(y.$style.viewport)
+            class: ie(y.$style.viewport)
           },
           null,
           2
           /* CLASS */
         ),
-        T.value ? (re(), ae(
+        T.value ? (ne(), le(
           "p",
           {
             key: 0,
-            class: te(y.$style.notice)
+            class: ie(y.$style.notice)
           },
-          Oe(T.value),
+          Pe(T.value),
           3
           /* TEXT, CLASS */
-        )) : Ke("v-if", !0)
+        )) : Me("v-if", !0)
       ],
       2
       /* CLASS */
     ));
   }
-}), Ct = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-pane-AkBkk", bt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-bar-s-1od", wt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-dot-1JV4D", yt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-title-3umuN", Et = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-shellTrigger--DQKf", kt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-badge-a3btj", xt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-spacer-xbn-j", Dt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-action-R0zkt", Lt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-viewport-tisVg", Rt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-notice-xlLpz", At = {
+}), Ct = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-pane-AkBkk", bt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-bar-s-1od", wt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-dot-1JV4D", yt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-title-3umuN", Et = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-shellTrigger--DQKf", kt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-spacer-xbn-j", xt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-action-R0zkt", Dt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-viewport-tisVg", Lt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-notice-xlLpz", Rt = {
   pane: Ct,
   bar: bt,
   dot: wt,
   title: yt,
   shellTrigger: Et,
-  badge: kt,
-  spacer: xt,
-  action: Dt,
-  viewport: Lt,
-  notice: Rt
-}, Bt = {
-  $style: At
-}, Tt = /* @__PURE__ */ Te(St, [["__cssModules", Bt]]), Mt = /* @__PURE__ */ Ae({
+  spacer: kt,
+  action: xt,
+  viewport: Dt,
+  notice: Lt
+}, At = {
+  $style: Rt
+}, Bt = /* @__PURE__ */ Te(St, [["__cssModules", At]]), Tt = /* @__PURE__ */ Ae({
   __name: "TerminalLayer",
   props: {
     isDark: { type: Boolean },
@@ -6620,16 +6599,16 @@ const mt = ["data-state"], St = /* @__PURE__ */ Ae({
         return { key: X.key, shell: typeof T?.shell == "string" ? T.shell : "" };
       })
     ), K = Le(() => q.activeTabKey);
-    return (X, T) => (re(), ae(
+    return (X, T) => (ne(), le(
       "div",
       {
-        class: te(X.$style.layer)
+        class: ie(X.$style.layer)
       },
       [
-        (re(!0), ae(
-          je,
+        (ne(!0), le(
+          Ke,
           null,
-          Ve(Q.value, (r) => Je((re(), Fe(Tt, {
+          Ve(Q.value, (r) => Je((ne(), We(Bt, {
             key: r.key,
             runtime: me(ee).runtime,
             shell: r.shell,
@@ -6646,35 +6625,35 @@ const mt = ["data-state"], St = /* @__PURE__ */ Ae({
       /* CLASS */
     ));
   }
-}), Ot = "lx-TerminalLayer-vue-vue-type-style-index-0-lang-module-layer-1nnEe", Pt = {
-  layer: Ot
-}, It = {
-  $style: Pt
-}, Ht = /* @__PURE__ */ Te(Mt, [["__cssModules", It]]);
-function Ft(V) {
+}), Mt = "lx-TerminalLayer-vue-vue-type-style-index-0-lang-module-layer-1nnEe", Ot = {
+  layer: Mt
+}, Pt = {
+  $style: Ot
+}, It = /* @__PURE__ */ Te(Tt, [["__cssModules", Pt]]);
+function Ht(V) {
   Qe(V);
   const q = [
     // xterm 的样式表走运行时注入，不进产物样式表：vendored CSS 全是 `.xterm` 这类裸类名，
     // 放进 dist/index.css 会被产物门禁 C-3 判成「CSS Modules 没生效」
-    V.styles.add(ze, { key: "xterm" }),
+    V.styles.add(je, { key: "xterm" }),
     // 常驻层而非内容区：内容区切走即卸载，终端会跟着丢屏幕内容（pty 却还在跑）
     V.slots.contribute("preview.panel.overlay", {
       key: "terminal-layer",
       priority: 10,
-      component: Me(Ht)
+      component: Oe(It)
     }),
     // 排在设计原型（priority 10）之后：卡片按优先级升序排，终端属于「顺手要用」的那类入口
     V.slots.contribute("preview.newTab.cards", {
       key: "terminal-card",
       priority: 20,
-      component: Me(dt)
+      component: Oe(dt)
     }),
     V.commands.register({
       key: "lingxi-terminal.open",
       name: "终端",
       desc: "在右侧预览面板打开本机终端",
       run: () => {
-        Ne(V);
+        Ue(V);
       }
     })
   ];
@@ -6684,7 +6663,7 @@ function Ft(V) {
   };
 }
 export {
-  Ft as activate,
-  Ft as default,
-  Ne as openTerminal
+  Ht as activate,
+  Ht as default,
+  Ue as openTerminal
 };
