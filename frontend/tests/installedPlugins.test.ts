@@ -7,6 +7,8 @@ import {afterEach, beforeEach, test} from 'node:test';
 import {
   initInstalledPlugins,
   installPluginFromDir,
+  installPluginPackage,
+  pickPluginPackage,
   refreshPluginSnapshot,
   reloadInstalledPlugins,
   resetInstalledPluginsForTest,
@@ -16,7 +18,7 @@ import {
 import {resetPluginHost, togglePlugin, usePluginHost} from '../src/plugins/pluginHost';
 import {useBackgroundPreference, setPluginCanvasImage, clearPluginCanvasImage} from '../src/composables/useBackgroundPreference';
 import {globalCommandRegistry, globalSlotRegistry, globalThemeService} from '../src/extensions';
-import type {ElectronPluginsAPI, InstalledPluginManifest} from '../src/utils/platform';
+import type {ElectronPluginsAPI, InstalledPluginManifest, PluginPackagePreview} from '../src/utils/platform';
 
 const require = createRequire(import.meta.url);
 const {readEntrySource} = require('../electron/plugins-manager.cjs') as {
@@ -44,6 +46,8 @@ function createFakePluginsBridge(initial: FakePluginRecord[]) {
   let pendingRefresh: FakePluginRecord | null = null;
   let refreshFails = false;
   const inspectFailures = new Map<string, {code: string; message: string}>();
+  const zipInstallCalls: string[][] = [];
+  let pendingPreview: PluginPackagePreview | null = null;
 
   const api: ElectronPluginsAPI = {
     async list() {
@@ -96,6 +100,20 @@ function createFakePluginsBridge(initial: FakePluginRecord[]) {
       store.set(pendingInstall.manifest.id, pendingInstall);
       return { ok: true, manifest: pendingInstall.manifest };
     },
+    async pickZip() {
+      if (!pendingPreview) return { ok: false, canceled: true };
+      return { ok: true, preview: pendingPreview };
+    },
+    async installFromZip(permissions) {
+      zipInstallCalls.push([...permissions]);
+      if (!pendingPreview) return { ok: false, error: '请先选择插件安装包' };
+      store.set(pendingPreview.manifest.id, {
+        manifest: pendingPreview.manifest,
+        source: 'export function activate() {}',
+        assets: {},
+      });
+      return {ok: true, manifest: pendingPreview.manifest};
+    },
     async refresh(pluginId) {
       refreshCalls.push(pluginId);
       if (refreshFails) return { ok: false, error: '源目录已不存在：D:\\gone' };
@@ -118,6 +136,7 @@ function createFakePluginsBridge(initial: FakePluginRecord[]) {
     readEntryCalls,
     uninstalledCalls,
     refreshCalls,
+    zipInstallCalls,
     setPendingInstall(record: FakePluginRecord | null) {
       pendingInstall = record;
     },
@@ -130,6 +149,9 @@ function createFakePluginsBridge(initial: FakePluginRecord[]) {
     failInspect(pluginId: string, failure: {code: string; message: string} | null) {
       if (failure) inspectFailures.set(pluginId, failure);
       else inspectFailures.delete(pluginId);
+    },
+    setPendingPreview(preview: PluginPackagePreview | null) {
+      pendingPreview = preview;
     },
     api,
   };
@@ -636,4 +658,38 @@ test('体检不过的插件整体跳过：不注册、不激活，失败原因�
   assert.equal(failures.value[0].id, 'broken.plugin');
   assert.equal(failures.value[0].code, 'DEP_MISSING');
   assert.match(failures.value[0].message, /node-pty/);
+});
+
+test('zip 安装分两步：先拿摘要给用户确认能力，确认后才交给主进程', async () => {
+  const bridge = createFakePluginsBridge([]);
+  const globals = installTestGlobals(bridge.api);
+  restoreGlobals = globals.restore;
+  bridge.setPendingPreview({
+    manifest: {
+      id: 'term.plugin',
+      name: '终端',
+      version: '1.0.0',
+      main: 'dist/index.js',
+      hostApiVersion: '3',
+      description: '本机终端',
+      author: 'LingXi',
+      permissions: ['native'],
+    },
+    zipPath: 'D:/downloads/term.zip',
+    entryCount: 12,
+    totalBytes: 2048,
+    hasIntegrity: true,
+  });
+
+  const preview = await pickPluginPackage();
+  assert.ok(preview);
+  // 取摘要阶段一次都不许装：用户还没看到「要 native 权限」这句话
+  assert.deepEqual(bridge.zipInstallCalls, []);
+  assert.deepEqual(preview.manifest.permissions, ['native']);
+
+  const manifest = await installPluginPackage(preview);
+  assert.equal(manifest.id, 'term.plugin');
+  // 摘要里声明的能力整份确认，主进程按它做安装校验
+  assert.deepEqual(bridge.zipInstallCalls, [['native']]);
+  assert.ok(usePluginHost().plugins.value.some(item => item.id === 'term.plugin'));
 });

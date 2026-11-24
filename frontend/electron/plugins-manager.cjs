@@ -1,14 +1,16 @@
 /**
  * 前端插件管理器（Electron 主进程）。
  *
- * <p>插件以目录为单位安装到 `<userData>/plugins/<id>/`：`manifest.json` 只描述身份，
- * `main` 指向单文件 ESM 入口。宿主不解析插件改了哪些界面，渲染进程拿到源码后自行执行 `activate`。</p>
+ * <p>插件以目录为单位安装在 `<userData>/plugins/<id>/`，安装来源有两种：用户选中的目录，
+ * 或一个 zip 安装包（解压后落成同样的目录形态，所以加载链路只认目录，不关心它怎么来的）。</p>
  *
- * <p>信任边界在「安装」这一步：插件可执行任意脚本，所以只接受用户在系统对话框里亲手选中的目录，
+ * <p>信任边界在「安装」这一步：插件可执行任意脚本，所以只接受用户在系统对话框里亲手选中的路径，
  * 渲染进程只能按 id 读已安装插件，不能传任意路径。</p>
  */
 const fs = require('node:fs');
+const crypto = require('node:crypto');
 const path = require('node:path');
+const AdmZip = require('adm-zip');
 
 const PLUGIN_ID_PATTERN = /^[a-z0-9](?:[a-z0-9.-]{0,61}[a-z0-9])?$/;
 const SUPPORTED_HOST_API_VERSION = '2';
@@ -31,6 +33,18 @@ const KNOWN_PERMISSIONS = ['native'];
 
 /** 依赖扫描上限：插件 deps 目录不该有更多文件，超了说明装错了东西。 */
 const MAX_DEP_SCAN_FILES = 4000;
+
+/**
+ * zip 安装包上限：挡解压炸弹。
+ *
+ * <p>按「未压缩总大小」而不是包体积算 —— 几 KB 的 zip 能解出几十 GB，
+ * 用压缩后体积做门禁等于没设。条目数一起限，防的是海量小文件把 inode 耗干。</p>
+ */
+const MAX_ZIP_ENTRIES = 20000;
+const MAX_ZIP_FILE_BYTES = 256 * 1024 * 1024;
+const MAX_ZIP_TOTAL_BYTES = 512 * 1024 * 1024;
+/** 包内可选的自校验清单：`{ files: { "相对路径": "sha256hex" } }`，存在就逐文件强校验。 */
+const ZIP_INTEGRITY_FILE = 'integrity.json';
 
 
 const MIME_BY_EXT = {
@@ -601,6 +615,243 @@ function readAssetDataUrl(pluginsRoot, rawId, rawRelPath) {
  * 中途打断，删了一半再失败就留下半个快照。两次同盘 rename 都是目录项改名，不会半途而废，
  * 所以任一步失败时旧快照都还完整；最坏情况只多一个 `.trash-*` 垃圾目录可手动清理。</p>
  */
+/**
+ * zip 条目名归一成 posix 相对路径。
+ *
+ * <p>和插件内相对路径规则不同：这里允许点开头的段（`.bin`、`.source.json` 都是合法的依赖内容），
+ * 但仍然拒绝绝对路径与 `..` —— 条目名是攻击者可控的，`../../` 就是 zip slip。</p>
+ */
+function normalizeZipEntryName(raw) {
+  const unified = String(raw).replace(/\\/g, '/').trim();
+  if (unified.startsWith('/') || /^[a-zA-Z]:/.test(unified)) {
+    throw new Error(`安装包条目使用了绝对路径：${raw}`);
+  }
+  const parts = [];
+  for (const segment of unified.split('/')) {
+    if (segment === '' || segment === '.') continue;
+    if (segment === '..') throw new Error(`安装包条目存在路径穿越：${raw}`);
+    parts.push(segment);
+  }
+  if (parts.length === 0) throw new Error(`安装包条目名为空：${raw}`);
+  return parts.join('/');
+}
+
+/**
+ * 条目类型校验：只放行普通文件与目录。
+ *
+ * <p>zip 里能塞符号链接（unix mode 的 S_IFLNK），解出来就指向目标机器上的任意路径；
+ * 后面按路径写文件的校验全都失效，因为链接本身就在目标目录内。</p>
+ *
+ * <p>不看 `made` 里的平台标记：标记是打包方写的，而 attr 高 16 位在各种打包器里都放 unix mode，
+ * 按平台跳过检查等于给了一个「声明自己是 DOS 就能塞链接」的后门。没有类型位（0）才放行。</p>
+ */
+function assertRegularZipEntry(entry, name) {
+  if (entry.isDirectory) return;
+  const size = entry.header?.size;
+  if (typeof size !== 'number' || size < 0) throw new Error(`安装包条目大小非法：${name}`);
+  const fileType = ((entry.attr ?? 0) >>> 16) & 0xf000;
+  if (fileType === 0 || fileType === 0x8000) return;
+  if (fileType === 0xa000) throw new Error(`安装包条目是符号链接，已拒绝：${name}`);
+  throw new Error(`安装包条目不是普通文件（mode=${fileType.toString(8)}）：${name}`);
+}
+
+/** 打开安装包并做全量条目校验，返回「解压计划」，此时还不动磁盘。 */
+function readZipPlan(zipPath) {
+  let entries;
+  try {
+    entries = new AdmZip(zipPath).getEntries();
+  } catch (err) {
+    throw new Error(`无法读取安装包：${err instanceof Error ? err.message : String(err)}`);
+  }
+  if (entries.length === 0) throw new Error('安装包是空的');
+  if (entries.length > MAX_ZIP_ENTRIES) {
+    throw new Error(`安装包条目过多：${entries.length} 个，上限 ${MAX_ZIP_ENTRIES}`);
+  }
+  const plan = [];
+  let total = 0;
+  for (const entry of entries) {
+    const name = normalizeZipEntryName(entry.entryName);
+    assertRegularZipEntry(entry, name);
+    const size = Number(entry.header?.size ?? 0);
+    if (size > MAX_ZIP_FILE_BYTES) throw new Error(`安装包内单个文件过大：${name}`);
+    total += size;
+    if (total > MAX_ZIP_TOTAL_BYTES) {
+      throw new Error(`安装包解压后体积过大：已超过上限 ${Math.round(MAX_ZIP_TOTAL_BYTES / 1024 / 1024)}MB`);
+    }
+    plan.push({name, size, isDirectory: entry.isDirectory, entry});
+  }
+  return plan;
+}
+
+/** 顶层目录必须唯一：多根目录说明打包时选错了范围，装进去会散成一堆没有归属的文件。 */
+function resolveZipRoot(plan) {
+  const roots = new Set(plan.map(item => item.name.split('/')[0]));
+  if (roots.size !== 1) {
+    throw new Error(`插件包顶层必须是单一目录，实际有 ${roots.size} 个：${[...roots].sort().join('、')}`);
+  }
+  return [...roots][0];
+}
+
+/** 从计划里读清单，并校验"顶层目录名 == 插件 ID"这条换身份的硬约束。 */
+function readZipManifest(plan, root) {
+  const entry = plan.find(item => item.name === `${root}/manifest.json`);
+  if (!entry || entry.isDirectory) throw new Error(`插件包缺少 ${root}/manifest.json`);
+  let raw;
+  try {
+    raw = JSON.parse(entry.entry.getData().toString('utf8'));
+  } catch (err) {
+    throw new Error(`安装包里的 manifest.json 无法解析：${err instanceof Error ? err.message : String(err)}`);
+  }
+  const manifest = normalizeManifest(raw);
+  if (manifest.id !== root) {
+    throw new Error(`插件包顶层目录名 ${root} 与清单 ID ${manifest.id} 不一致，请重新打包`);
+  }
+  return manifest;
+}
+
+/** 解压到目标目录：逐条按解析后的绝对路径校验，任何一条落点跑出去就整包失败。 */
+function extractZipPlan(plan, root, targetDir) {
+  const base = path.resolve(targetDir);
+  for (const item of plan) {
+    const rel = item.name.slice(root.length + 1);
+    if (!rel) continue;
+    const target = path.resolve(base, rel);
+    if (!target.startsWith(base + path.sep)) {
+      throw new Error(`安装包条目会写到目标目录之外：${item.name}`);
+    }
+    if (item.isDirectory) {
+      fs.mkdirSync(target, {recursive: true});
+      continue;
+    }
+    fs.mkdirSync(path.dirname(target), {recursive: true});
+    const data = item.entry.getData();
+    // header 里的 size 是打包方写的，可能撒谎；落盘前按真实字节再挡一次。
+    if (data.length > MAX_ZIP_FILE_BYTES) throw new Error(`安装包内单个文件过大：${item.name}`);
+    fs.writeFileSync(target, data);
+  }
+}
+
+/** 包内自带 integrity.json 时逐文件比对 sha256；没有就跳过（自校验是可选增强，不是安装前提）。 */
+function verifyZipIntegrity(dir) {
+  const manifestPath = path.join(dir, ZIP_INTEGRITY_FILE);
+  if (!fs.existsSync(manifestPath)) return;
+  let raw;
+  try {
+    raw = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  } catch (err) {
+    throw new Error(`integrity.json 无法解析：${err instanceof Error ? err.message : String(err)}`);
+  }
+  const files = raw?.files;
+  if (!files || typeof files !== 'object' || Array.isArray(files)) {
+    throw new Error('integrity.json 格式错误：缺少 files 映射');
+  }
+  const base = path.resolve(dir);
+  for (const [rel, expected] of Object.entries(files)) {
+    const target = path.resolve(base, rel);
+    if (!target.startsWith(base + path.sep)) throw new Error(`integrity.json 里的路径非法：${rel}`);
+    if (!fs.existsSync(target)) throw new Error(`integrity.json 声明的文件不存在：${rel}`);
+    const actual = crypto.createHash('sha256').update(fs.readFileSync(target)).digest('hex');
+    if (actual !== String(expected).toLowerCase()) throw new Error(`文件校验失败：${rel}`);
+  }
+}
+
+function sha256File(file) {
+  return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+}
+
+/**
+ * 把准备好的临时目录换入插件根，旧快照先挪到 `.trash-*`。
+ *
+ * <p>换入失败必须把旧目录改回原名，否则插件会凭空消失；`.trash-*` 不匹配插件目录规则，
+ * 删不掉也不算安装失败。</p>
+ */
+function swapPluginDir(pluginsRoot, id, tempDir) {
+  const targetDir = path.resolve(pluginsRoot, id);
+  const trashDir = path.resolve(pluginsRoot, `.trash-${id}-${Date.now()}`);
+  const hasOld = fs.existsSync(targetDir);
+  try {
+    if (hasOld) fs.renameSync(targetDir, trashDir);
+    fs.renameSync(tempDir, targetDir);
+  } catch (err) {
+    if (hasOld && !fs.existsSync(targetDir)) {
+      try {
+        fs.renameSync(trashDir, targetDir);
+      } catch {
+        // 旧目录也改不回来时只能留一个 `.trash-*`：报错信息里带上路径，交给用户手动恢复。
+        err.message = `${err.message}（旧快照保留在 ${trashDir}）`;
+      }
+    }
+    fs.rmSync(tempDir, {recursive: true, force: true});
+    throw err;
+  }
+  fs.rmSync(trashDir, {recursive: true, force: true});
+}
+
+/**
+ * 从 zip 安装包安装插件。
+ *
+ * <p>顺序是刻意的：先把整个包验完再落盘，落盘后再体检一次。装完才发现缺依赖等于让用户
+ * 先去点开面板看空白，不如安装当场拒绝。</p>
+ *
+ * <p>`confirmedPermissions` 是用户在前端确认过的能力清单；少确认一个就拒绝，
+ * 因为 manifest 是插件自己写的，让它按自己写的权限跑等于安装确认这一步不存在。</p>
+ */
+function installFromZip(pluginsRoot, zipPath, options = {}) {
+  const source = path.resolve(zipPath);
+  if (!fs.existsSync(source) || !fs.statSync(source).isFile()) {
+    throw new Error(`安装包不存在：${source}`);
+  }
+  const plan = readZipPlan(source);
+  const root = resolveZipRoot(plan);
+  const manifest = readZipManifest(plan, root);
+  const confirmed = Array.isArray(options.confirmedPermissions) ? options.confirmedPermissions : null;
+  if (confirmed) {
+    const missing = manifest.permissions.filter(item => !confirmed.includes(item));
+    if (missing.length > 0) {
+      throw new Error(`插件 ${manifest.id} 需要未确认的能力：${missing.join('、')}，请重新确认后再安装`);
+    }
+  }
+  fs.mkdirSync(pluginsRoot, {recursive: true});
+  const tempDir = path.resolve(pluginsRoot, `.tmp-${manifest.id}-${Date.now()}`);
+  try {
+    extractZipPlan(plan, root, tempDir);
+    verifyZipIntegrity(tempDir);
+    const inspected = inspectPluginAt(tempDir);
+    if (!inspected.ok) {
+      const first = inspected.errors[0];
+      throw new Error(`插件包体检不通过（${first.code}）：${first.message}`);
+    }
+    writeSourceMeta(tempDir, {
+      zipPath: source,
+      zipSha256: sha256File(source),
+      permissions: manifest.permissions,
+    });
+  } catch (err) {
+    fs.rmSync(tempDir, {recursive: true, force: true});
+    throw err;
+  }
+  swapPluginDir(pluginsRoot, manifest.id, tempDir);
+  return manifest;
+}
+
+/**
+ * 只读安装包摘要：给前端弹「这个包要什么权限」用，此步不安装也不落盘。
+ */
+function previewZipPackage(zipPath) {
+  const plan = readZipPlan(zipPath);
+  const root = resolveZipRoot(plan);
+  const manifest = readZipManifest(plan, root);
+  const bytes = plan.reduce((sum, item) => sum + item.size, 0);
+  return {
+    manifest,
+    zipPath: path.resolve(zipPath),
+    entryCount: plan.length,
+    totalBytes: bytes,
+    hasIntegrity: plan.some(item => item.name === `${root}/${ZIP_INTEGRITY_FILE}`),
+  };
+}
+
+/** 从目录安装：拷一份完整快照，本机开发态改完可以再刷。 */
 function installFromDir(pluginsRoot, sourceDir) {
   const source = path.resolve(sourceDir);
   const manifest = readManifestFromDir(source);
@@ -609,7 +860,7 @@ function installFromDir(pluginsRoot, sourceDir) {
     throw new Error('不能从包含插件目录的父目录直接安装');
   }
   if (source === targetDir) return manifest;
-  fs.mkdirSync(pluginsRoot, { recursive: true });
+  fs.mkdirSync(pluginsRoot, {recursive: true});
   const tempDir = path.resolve(pluginsRoot, `.tmp-${manifest.id}-${Date.now()}`);
   // 依赖目录整棵放行：`.bin`、`.pnp.cjs` 这类点开头条目是依赖的一部分，被过滤掉就是"装好了但跑不起来"。
   const depsRoot = path.join(source, 'deps');
@@ -625,29 +876,10 @@ function installFromDir(pluginsRoot, sourceDir) {
     // 来源记录写进临时目录：换入后它就是完整快照，不必在 target 上再补一次写（那一步失败会留下无 meta 的快照）。
     writeSourceMeta(tempDir, {sourceDir: source, permissions: manifest.permissions});
   } catch (err) {
-    fs.rmSync(tempDir, { recursive: true, force: true });
+    fs.rmSync(tempDir, {recursive: true, force: true});
     throw err;
   }
-  const trashDir = path.resolve(pluginsRoot, `.trash-${manifest.id}-${Date.now()}`);
-  const hasOld = fs.existsSync(targetDir);
-  try {
-    if (hasOld) fs.renameSync(targetDir, trashDir);
-    fs.renameSync(tempDir, targetDir);
-  } catch (err) {
-    // 新快照没换上去 → 把旧目录改回原名，否则插件会凭空消失。
-    if (hasOld && !fs.existsSync(targetDir)) {
-      try {
-        fs.renameSync(trashDir, targetDir);
-      } catch {
-        // 旧目录也改不回来时只能留一个 `.trash-*`：报错信息里带上路径，交给用户手动恢复。
-        err.message = `${err.message}（旧快照保留在 ${trashDir}）`;
-      }
-    }
-    fs.rmSync(tempDir, { recursive: true, force: true });
-    throw err;
-  }
-  // 删不掉不是安装失败：新快照已生效，`.trash-*` 不会出现在插件清单里。
-  fs.rmSync(trashDir, { recursive: true, force: true });
+  swapPluginDir(pluginsRoot, manifest.id, tempDir);
   return manifest;
 }
 
@@ -712,6 +944,8 @@ function resolveBuiltinPluginsRoot(options = {}) {
 function registerPluginsManager({ ipcMain, dialog, shell, getWindow, userDataDir, builtinPluginsRoot, assertTrustedSender }) {
   const pluginsRoot = path.resolve(userDataDir, 'plugins');
   const builtinRoot = builtinPluginsRoot ? path.resolve(builtinPluginsRoot) : null;
+  // 用户刚选中的安装包：install 只认这一份，渲染进程无法指定任意路径去解压。
+  let pendingZipPath = '';
   const handlers = {
     'plugins:list': async () => {
       // 内置优先：同 id 时已安装副本会被内置覆盖（前端只拿到一份身份，不能出现两个受信判定）
@@ -739,6 +973,30 @@ function registerPluginsManager({ ipcMain, dialog, shell, getWindow, userDataDir
       if (picked.canceled || !picked.filePaths?.length) return { ok: false, canceled: true };
       assertNotBuiltinId(builtinRoot, readManifestFromDir(picked.filePaths[0]).id);
       return { ok: true, manifest: installFromDir(pluginsRoot, picked.filePaths[0]) };
+    },
+    // 选包 + 摘要：只解出清单与权限，不落盘。前端拿这份摘要让用户确认能力后再装。
+    'plugins:pick-zip': async () => {
+      if (!dialog) return { ok: false, error: '当前环境不支持文件选择对话框' };
+      const win = typeof getWindow === 'function' ? getWindow() : undefined;
+      const picked = await dialog.showOpenDialog(win, {
+        title: '选择插件安装包（.zip）',
+        properties: ['openFile'],
+        filters: [{name: '插件安装包', extensions: ['zip']}],
+      });
+      if (picked.canceled || !picked.filePaths?.length) return { ok: false, canceled: true };
+      const preview = previewZipPackage(picked.filePaths[0]);
+      assertNotBuiltinId(builtinRoot, preview.manifest.id);
+      pendingZipPath = preview.zipPath;
+      return {ok: true, preview};
+    },
+    // 装刚才选中的包；permissions 是用户确认过的能力清单，少一个就拒绝。
+    'plugins:install-from-zip': async (payload) => {
+      if (!pendingZipPath) return {ok: false, error: '请先选择插件安装包'};
+      const zipPath = pendingZipPath;
+      const confirmed = Array.isArray(payload?.permissions) ? payload.permissions : [];
+      const manifest = installFromZip(pluginsRoot, zipPath, {confirmedPermissions: confirmed});
+      pendingZipPath = '';
+      return {ok: true, manifest};
     },
     'plugins:refresh': async (pluginId) => {
       if (listBuiltinIds(builtinRoot).has(sanitizePluginId(pluginId) ?? '')) {
@@ -797,6 +1055,8 @@ module.exports = {
   readEntrySourceAt,
   readAssetDataUrlAt,
   installFromDir,
+  installFromZip,
+  previewZipPackage,
   refreshFromSource,
   resolveBuiltinPluginsRoot,
   registerPluginsManager,

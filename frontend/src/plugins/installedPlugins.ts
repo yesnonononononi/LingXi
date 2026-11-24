@@ -4,7 +4,7 @@ import {clearPluginCanvasImage, setPluginCanvasImage} from '../composables/useBa
 import {freezeHostComponents} from './hostComponents';
 import {t} from '../i18n';
 
-import type {ElectronPluginsAPI, InstalledPluginManifest} from '../utils/platform';
+import type {ElectronPluginsAPI, InstalledPluginManifest, PluginPackagePreview} from '../utils/platform';
 import {forgetPluginActivation, registerPlugin, unregisterPlugin, usePluginHost} from './pluginHost';
 import type {Disposable, LingXiPlugin, PluginContext} from './types';
 
@@ -264,6 +264,30 @@ export async function installPluginFromDir(): Promise<InstalledPluginManifest | 
   if (!api) throw new Error('插件安装仅在桌面端可用');
   const result = await api.installFromDir();
   if (result.canceled) return null;
+  if (!result.ok || !result.manifest) throw new Error(result.error ?? '安装插件失败');
+  await registerInstalled(api, result.manifest);
+  return result.manifest;
+}
+
+/**
+ * 选插件安装包：只返回摘要，不安装。
+ *
+ * <p>拆成两步是为了让用户在安装前先看到「这个包要 native 权限」。装完再问等于问晚了。</p>
+ */
+export async function pickPluginPackage(): Promise<PluginPackagePreview | null> {
+  const api = resolvePluginsApi();
+  if (!api) throw new Error('插件安装仅在桌面端可用');
+  const result = await api.pickZip();
+  if (result.canceled) return null;
+  if (!result.ok || !result.preview) throw new Error(result.error ?? '读取插件安装包失败');
+  return result.preview;
+}
+
+/** 安装已选中的包：按摘要里声明的能力全部确认后交给主进程。 */
+export async function installPluginPackage(preview: PluginPackagePreview): Promise<InstalledPluginManifest> {
+  const api = resolvePluginsApi();
+  if (!api) throw new Error('插件安装仅在桌面端可用');
+  const result = await api.installFromZip(preview.manifest.permissions ?? []);
   if (!result.ok || !result.manifest) throw new Error(result.error ?? '安装插件失败');
   await registerInstalled(api, result.manifest);
   return result.manifest;

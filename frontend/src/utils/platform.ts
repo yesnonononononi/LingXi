@@ -323,6 +323,16 @@ export interface PluginInspectResult {
   readonly builtin?: boolean;
 }
 
+/** 安装包摘要：用户确认能力之前先让 ta 看清这个包是谁、要什么权限、有多大。 */
+export interface PluginPackagePreview {
+  readonly manifest: InstalledPluginManifest;
+  readonly zipPath: string;
+  readonly entryCount: number;
+  readonly totalBytes: number;
+  /** 包内自带 integrity.json（逐文件 sha256），安装时强校验。 */
+  readonly hasIntegrity: boolean;
+}
+
 export interface ElectronPluginsAPI {
   list: () => Promise<{ ok: boolean; plugins?: InstalledPluginManifest[]; error?: string }>;
   /** 加载前体检：依赖、node 运行时、权限声明一次验完；失败要整体跳过而不是半注册。 */
@@ -338,6 +348,14 @@ export interface ElectronPluginsAPI {
   }>;
   readAsset: (request: { id: string; path: string }) => Promise<{ ok: boolean; dataUrl?: string; error?: string }>;
   installFromDir: () => Promise<{ ok: boolean; canceled?: boolean; manifest?: InstalledPluginManifest; error?: string }>;
+  /** 选插件安装包并返回摘要，不安装。 */
+  pickZip: () => Promise<{ok: boolean; canceled?: boolean; preview?: PluginPackagePreview; error?: string}>;
+  /** 安装刚才选中的包；permissions 必须覆盖清单声明的全部能力。 */
+  installFromZip: (permissions: readonly string[]) => Promise<{
+    ok: boolean;
+    manifest?: InstalledPluginManifest;
+    error?: string;
+  }>;
   refresh: (pluginId: string) => Promise<{ ok: boolean; manifest?: InstalledPluginManifest; error?: string }>;
   uninstall: (pluginId: string) => Promise<{ ok: boolean; error?: string }>;
   openDir: () => Promise<{ ok: boolean; error?: string }>;

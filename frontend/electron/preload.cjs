@@ -38,6 +38,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     readEntry: (pluginId) => ipcRenderer.invoke('plugins:read-entry', pluginId),
     readAsset: (request) => ipcRenderer.invoke('plugins:read-asset', request),
     installFromDir: () => ipcRenderer.invoke('plugins:install-from-dir'),
+    /** 选插件安装包并返回摘要（含所需能力），此步不安装。 */
+    pickZip: () => ipcRenderer.invoke('plugins:pick-zip'),
+    /** 安装刚才选中的包；permissions 必须覆盖清单声明的全部能力，否则主进程拒绝。 */
+    installFromZip: (permissions) => ipcRenderer.invoke('plugins:install-from-zip', {permissions}),
     /** 按安装时记录的源目录重刷快照（开发态改完插件不用重复走两次选目录）。 */
     refresh: (pluginId) => ipcRenderer.invoke('plugins:refresh', pluginId),
     uninstall: (pluginId) => ipcRenderer.invoke('plugins:uninstall', pluginId),
