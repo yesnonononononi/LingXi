@@ -61,7 +61,11 @@ plugins/<id>/
 - `runtime.node`（可选）：插件自己的 node 入口，相对插件目录。声明了宿主才会在 `utilityProcess` 里起进程
   （见 §5.3），并且**必须在 `permissions` 里声明 `native`**，否则安装后调 `ctx.runtime.*` 一律报错。
 - `dependencies`（可选）：插件自带的运行时依赖，实际文件要装在 `deps/node_modules/` 下，宿主只校验声明与版本，
-  不替你装；配合 `frontend.module = "package"` 使用（单文件形态声明依赖会被判非法）。
+  不替你装；配合 `frontend.module = "package"` 使用（单文件形态声明依赖会被判非法）。**原生模块（node-pty 这类）只能走这条路**。
+- **纯 JS 依赖反过来别塞进宿主 `dependencies`**：插件在源码里 `import 'moveable'` 时，构建期从宿主 `node_modules`
+  取源码并内联进单文件产物，所以这类依赖写进插件自己的 `package.json` 的 `devDependencies`，宿主只需在
+  `devDependencies` 里装一份供构建解析 —— 写进宿主 `dependencies` 会被 electron-builder 打进安装包，
+  等于给用户多送一份已经内联过的包。
 - `permissions`：`native` 是**硬门槛**（含原生模块或 node 运行时的插件必须声明，安装时要用户确认）；
   `storage` / `slots` / `settings` 只是给安装对话框看的声明，不产生额外放行。表外的名字直接判非法。
 - `builtin`（可选，默认 `false`）：声明为随应用分发的内置插件。只有它决定设置页是否把插件放进

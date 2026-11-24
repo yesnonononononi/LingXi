@@ -6,9 +6,12 @@
  * 裸包名，前端产物就开始偷偷依赖宿主依赖树。</p>
  */
 import assert from 'node:assert/strict';
+import {mkdtempSync, mkdirSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {test} from 'node:test';
 
-import {findBadUrls, findExternalRefs, normalizeInsidePlugin} from '../scripts/check-plugin-bundles.mjs';
+import {findBadUrls, findExternalRefs, findHostDependencyLeaks, normalizeInsidePlugin} from '../scripts/check-plugin-bundles.mjs';
 
 test('C-1 单文件形态：任何外部引用都不行', () => {
   assert.deepEqual(findExternalRefs("import x from './chunk.js';", 'single'), ['./chunk.js']);
@@ -40,4 +43,29 @@ test('相对地址归一化：越出插件根返回 null', () => {
   assert.equal(normalizeInsidePlugin('./a/b.js'), 'dist/a/b.js');
   assert.equal(normalizeInsidePlugin('../a.js'), 'a.js');
   assert.equal(normalizeInsidePlugin('../../a.js'), null);
+});
+
+test('C-8 插件构建期依赖不得出现在宿主 dependencies（会被打进安装包）', () => {
+  const root = mkdtempSync(join(tmpdir(), 'lx-host-deps-'));
+  const pluginDir = join(root, 'plugins', 'demo-plugin');
+  mkdirSync(pluginDir, {recursive: true});
+  writeFileSync(
+    join(pluginDir, 'package.json'),
+    JSON.stringify({name: 'demo-plugin', devDependencies: {moveable: '^0.53.0'}}),
+  );
+
+  // 宿主把它当运行期依赖：产物已内联过，安装包里会白送一份
+  writeFileSync(
+    join(root, 'package.json'),
+    JSON.stringify({dependencies: {moveable: '^0.53.0'}, devDependencies: {}}),
+  );
+  assert.deepEqual(findHostDependencyLeaks(root, [pluginDir]), ['demo-plugin: moveable']);
+
+  // 挪到 devDependencies 就合规
+  writeFileSync(
+    join(root, 'package.json'),
+    JSON.stringify({dependencies: {}, devDependencies: {moveable: '^0.53.0'}}),
+  );
+  assert.deepEqual(findHostDependencyLeaks(root, [pluginDir]), []);
+  rmSync(root, {recursive: true, force: true});
 });

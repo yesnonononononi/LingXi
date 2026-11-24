@@ -188,6 +188,46 @@ export function checkPlugin(dir) {
 
 export {findExternalRefs, findBadUrls, normalizeInsidePlugin};
 
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const FRONTEND_ROOT = path.resolve(HERE, '..');
+
+/**
+ * C-8：插件在源码里 import 的纯 JS 依赖，不得同时出现在宿主 `dependencies`。
+ *
+ * <p>这类依赖由构建期内联进插件产物（见 `plugin-build.mjs` 的 `hostDependencyResolver`），
+ * 宿主只需要在 `devDependencies` 里装一份供构建解析。写进 `dependencies` 会被 electron-builder
+ * 打进安装包 —— 用户白白多装一份已经内联过的包。</p>
+ *
+ * @param frontendRoot 宿主目录（读它的 `package.json`）
+ * @param pluginDirs 插件目录列表；省略时扫仓库 `plugins/`
+ * @returns 形如 `design-prototype: moveable` 的泄漏项
+ */
+export function findHostDependencyLeaks(frontendRoot = FRONTEND_ROOT, pluginDirs = listPluginDirs()) {
+  let hostDeps = {};
+  try {
+    const hostPkg = JSON.parse(fs.readFileSync(path.join(frontendRoot, 'package.json'), 'utf8'));
+    hostDeps = hostPkg.dependencies && typeof hostPkg.dependencies === 'object' ? hostPkg.dependencies : {};
+  } catch {
+    return [];
+  }
+  const leaks = [];
+  for (const dir of pluginDirs) {
+    const pkgPath = path.join(dir, 'package.json');
+    if (!fs.existsSync(pkgPath)) continue;
+    let pkg;
+    try {
+      pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+    } catch {
+      continue;
+    }
+    const dev = pkg.devDependencies && typeof pkg.devDependencies === 'object' ? pkg.devDependencies : {};
+    for (const name of Object.keys(dev)) {
+      if (Object.prototype.hasOwnProperty.call(hostDeps, name)) leaks.push(`${path.basename(dir)}: ${name}`);
+    }
+  }
+  return leaks;
+}
+
 function main() {
   const dirs = listPluginDirs();
   if (dirs.length === 0) {
@@ -207,6 +247,13 @@ function main() {
   }
   if (failed > 0) {
     console.error(`[plugin-bundles] ${failed} 个插件未通过产物契约`);
+    process.exitCode = 1;
+    return;
+  }
+  const leaks = findHostDependencyLeaks();
+  if (leaks.length > 0) {
+    console.error(`[plugin-bundles] ✗ C-8 插件构建期依赖泄漏进宿主 dependencies：${leaks.join(' / ')}`);
+    console.error('    - 这些包会被内联进插件产物，宿主只需在 devDependencies 里装一份；挪出 dependencies 才能不进安装包');
     process.exitCode = 1;
     return;
   }
