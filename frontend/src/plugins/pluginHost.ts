@@ -403,6 +403,7 @@ function buildContext(entry: PluginEntry): PluginContext {
       subscribe(listener) {
         return track(globalThemeService.subscribe(listener));
       },
+      getTokensCss: () => globalThemeService.getTokensCss(),
     },
     registerCommand(cmd) {
       const disposeCmd = globalCommandRegistry.register(

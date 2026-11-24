@@ -11,9 +11,13 @@
  * <p><b>故意不设 `external`</b>：插件若 `import vue`，这里就该报「解析不到模块」而失败。
  * 设成 external 只会把一条运行时必炸的 import 留进产物，把错误推给用户。
  * Vue 只能经 `globalThis.LingXi.vue` 取。</p>
+ *
+ * <p>第三方依赖（`moveable` 这类）可以 import：`resolve.modules` 放开到宿主已声明的
+ * `frontend/node_modules`，命中的包一律打进单文件产物。</p>
  */
 import {createHash} from 'node:crypto';
 import fs from 'node:fs';
+import {createRequire} from 'node:module';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {build} from 'vite';
@@ -93,6 +97,35 @@ function stampSourceHash(entryPath, srcDir) {
   return hash;
 }
 
+/** 按宿主 `frontend/package.json` 的解析规则找裸包：插件目录没有 node_modules，但可以复用宿主依赖。 */
+const hostRequire = createRequire(path.join(FRONTEND_ROOT, 'package.json'));
+
+/**
+ * 让插件能 `import Moveable from 'moveable'` 这类裸包名。
+ *
+ * <p>插件目录没有自己的 node_modules，默认解析不到任何第三方包；这里按宿主的解析规则找，
+ * 命中后一律**打进单文件产物**（不设 external，产物契约不变）。</p>
+ *
+ * <p>`vue` 例外，必须保持「解析不到」：插件若各打包一份 Vue，响应式与组件实例会与宿主分裂，
+ * 挂进宿主树直接失效。Vue 只能经 `globalThis.LingXi.vue` 取。</p>
+ */
+function hostDependencyResolver() {
+  return {
+    name: 'lx-plugin-host-deps',
+    async resolveId(source) {
+      if (!source || source.startsWith('.') || source.startsWith('/') || source.startsWith('\0')) return null;
+      if (source === 'vue' || source.startsWith('vue/')) return null;
+      // 带协议的（`data:`、`node:`、`http:`）与虚拟模块都不碰
+      if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(source)) return null;
+      try {
+        return hostRequire.resolve(source);
+      } catch {
+        return null;
+      }
+    },
+  };
+}
+
 export async function buildPlugin(dir) {
   const name = path.basename(dir);
   const srcDir = path.join(dir, 'src');
@@ -123,6 +156,7 @@ export async function buildPlugin(dir) {
         generateScopedName: 'lx-[name]-[local]-[hash:base64:5]',
       },
     },
+    plugins: [hostDependencyResolver()],
   });
 
   const entryPath = path.join(distDir, 'index.js');

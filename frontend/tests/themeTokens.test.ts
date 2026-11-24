@@ -179,6 +179,14 @@ test('T3-1b 登记为「不映射」的令牌，@theme 里确实不得出现其�
       'material-shell-backdrop',
       'material-shell-elevation',
       'material-shell-radius',
+      'preview-focus',
+      'preview-ink',
+      'preview-ink-contrast',
+      'preview-ink-hover',
+      'preview-line',
+      'preview-muted',
+      'preview-surface',
+      'preview-tab',
       'ring',
       'scrollbar-thumb',
       'scrollbar-thumb-hover',
@@ -252,7 +260,7 @@ test('T4-2 覆盖白名单只含颜色类令牌，形态/滚动条一律不可�
     OVERRIDABLE_TOKEN_NAMES.length,
     tokensByGroup('surface').length + tokensByGroup('text').length + tokensByGroup('border').length +
       tokensByGroup('accent').length + tokensByGroup('status').length + tokensByGroup('code').length +
-      tokensByGroup('heatmap').length + tokensByGroup('material').length,
+      tokensByGroup('heatmap').length + tokensByGroup('material').length + tokensByGroup('preview').length,
     '白名单数量必须等于颜色类令牌总数'
   );
 });

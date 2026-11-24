@@ -29,6 +29,23 @@ export interface PreviewPanelContentOwner {
   readonly tab: UnifiedPreviewTab | null;
   readonly tabs: readonly UnifiedPreviewTab[];
   readonly actions: PreviewPanelActions;
+  /** 按需创建并绑定持久化会话（插件不许自己造临时 ID，要落盘就先调它）。 */
+  readonly ensureSession?: (titleSeed?: string) => Promise<string | null | undefined>;
+}
+
+/**
+ * 常驻层 owner：内容区只渲染「当前激活标签」，切走就卸载。
+ *
+ * <p>要跨标签保住编辑态（未保存画稿、撤销栈、内存批注）的插件把视图挂在这里，
+ * 自己按 `activeTabKey` 决定 `v-show`。层本身 `pointer-events: none`，插件根元素要自己开回 `auto`。</p>
+ */
+export interface PreviewPanelOverlayOwner {
+  readonly isDark: boolean;
+  readonly sessionId: string | number | null;
+  readonly activeTabKey: string;
+  readonly tabs: readonly UnifiedPreviewTab[];
+  readonly actions: PreviewPanelActions;
+  readonly ensureSession?: (titleSeed?: string) => Promise<string | null | undefined>;
 }
 
 /** 顶栏动作 owner：按钮挂在标签条右侧、内置图标按钮之前。 */
@@ -100,6 +117,11 @@ declare module '../slots/contract' {
       readonly kind: 'list';
       readonly owner: PreviewPanelTabMenuOwner;
     };
+    /** 面板常驻层（list）：内容区之外始终挂载的一层，插件用它保住跨标签的编辑态。 */
+    'preview.panel.overlay': {
+      readonly kind: 'list';
+      readonly owner: PreviewPanelOverlayOwner;
+    };
   }
 }
 
@@ -114,5 +136,6 @@ export function declarePreviewPanelSlots(registry: SlotRegistry): Disposable[] {
     registry.declareSlot('preview.panel.topbarActions', {kind: 'list'} as SlotDeclaration<'preview.panel.topbarActions'>),
     registry.declareSlot('preview.panel.fileActions', {kind: 'list'} as SlotDeclaration<'preview.panel.fileActions'>),
     registry.declareSlot('preview.tab.contextMenu', {kind: 'list'} as SlotDeclaration<'preview.tab.contextMenu'>),
+    registry.declareSlot('preview.panel.overlay', {kind: 'list'} as SlotDeclaration<'preview.panel.overlay'>),
   ];
 }

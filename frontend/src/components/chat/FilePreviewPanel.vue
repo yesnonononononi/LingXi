@@ -5,6 +5,7 @@ import type {
   PreviewPanelActions,
   PreviewPanelContentOwner,
   PreviewPanelFileActionsOwner,
+  PreviewPanelOverlayOwner,
   PreviewPanelTabIconOwner,
   PreviewPanelTopbarOwner,
 } from '../../extensions';
@@ -491,6 +492,17 @@ const contentSlotProps = computed<PreviewPanelContentOwner>(() => ({
   tab: activeUnifiedTab.value ?? null,
   tabs: effectiveTabs.value,
   actions: previewPanelActions,
+  ensureSession: props.ensureSession,
+}));
+
+/** 常驻层：内容区之外始终挂载，给「跨标签要保住编辑态」的插件用（自己按 activeTabKey 显隐）。 */
+const overlaySlotProps = computed<PreviewPanelOverlayOwner>(() => ({
+  isDark: props.isDark,
+  sessionId: props.sessionId ?? null,
+  activeTabKey: effectiveActiveKey.value,
+  tabs: effectiveTabs.value,
+  actions: previewPanelActions,
+  ensureSession: props.ensureSession,
 }));
 
 const topbarSlotProps = computed<PreviewPanelTopbarOwner>(() => ({
@@ -821,6 +833,10 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
       @activatePlan="emit('activateTab', `plan:${$event}`)"
     />
       </SlotOutlet>
+      <!-- 常驻层：内容区只渲染当前激活标签（切走即卸载），跨标签的编辑态挂这里，插件自己 v-show -->
+      <div class="panel-overlay" data-slot="preview-panel-overlay">
+        <SlotOutlet name="preview.panel.overlay" kind="list" :owner="overlaySlotProps" />
+      </div>
       </div>
       <SlotOutlet
         v-if="showTree"
@@ -895,7 +911,9 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
 .preview-toolbar, .preview-status { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; }
 /* 内容列 + 右侧目录树：树只改自己的列宽，不动面板宽度，也不参与收起动画 */
 .panel-body { display: flex; flex: 1 1 0%; min-height: 0; min-width: 0; }
-.panel-main { display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0; min-width: 0; }
+.panel-main { display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0; min-width: 0; position: relative; }
+/* 常驻层：绝对定位盖住内容列，本身不吃指针事件；插件根元素自己开回 pointer-events: auto */
+.panel-overlay { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .panel-tree { flex: none; }
 .mode-switch { display: flex; gap: 2px; padding: 2px; margin-right: 4px; border: 1px solid var(--file-line); border-radius: 8px; }
 .mode-switch button[aria-pressed='true'] { background: var(--file-tab); font-weight: 600; }

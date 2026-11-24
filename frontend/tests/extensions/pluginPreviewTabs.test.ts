@@ -127,6 +127,22 @@ test('组合函数：插件开标签会进标签条、被激活，并把面板�
   assert.equal(host.panelMounted.value, true, '面板此前没挂载过时必须一并挂载');
 });
 
+test('组合函数：replaceKey 顶掉指定的新标签页（不是并排多开）', async () => {
+  const host = buildTabsHost();
+  host.createNewTab();
+  await nextTick();
+  const orphan = host.unifiedTabs.value.find(item => item.kind === 'new');
+  assert.ok(orphan, '先要有宿主自己建的新标签页');
+
+  openPluginTab('plugin.a', {id: 'canvas', title: '设计画布', replaceKey: orphan.key});
+  await nextTick();
+
+  const keys = host.unifiedTabs.value.map(item => item.key);
+  assert.deepEqual(keys, ['plugin:plugin.a:canvas'], '新标签页必须被顶掉，而不是并排多开一个');
+  assert.equal(host.activeTabKey.value, 'plugin:plugin.a:canvas');
+  assert.equal(pluginPanelTabs[0]?.replaceKey, undefined, 'replaceKey 只属于那一次打开，不该留在标签实体上');
+});
+
 test('组合函数：关闭插件标签走登记表，插件侧删掉标签后标签序同步清干净', async () => {
   const host = buildTabsHost();
   openPluginTab('plugin.a', {id: 'report', title: '数据报告'});

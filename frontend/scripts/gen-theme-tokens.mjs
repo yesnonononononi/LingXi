@@ -12,6 +12,7 @@ import ts from 'typescript';
 
 const frontendRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const sourcePath = resolve(frontendRoot, 'src/extensions/theme/tokens.source.ts');
+const cssRendererPath = resolve(frontendRoot, 'src/extensions/theme/tokensCss.ts');
 
 async function loadTokenSource() {
   const raw = readFileSync(sourcePath, 'utf8');
@@ -26,32 +27,27 @@ async function loadTokenSource() {
   return mod.THEME_TOKEN_SOURCE;
 }
 
-const esc = (str) => String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-
-function renderTokensCss(entries) {
-  const lines = [
-    '/**',
-    ' * LingXi 主题令牌层 · 定义文件（由 scripts/gen-theme-tokens.mjs 自动生成，勿手改）',
-    ' *',
-    ' * 真源：src/extensions/theme/tokens.source.ts',
-    ' * 主题切换选择器：:root 即暗色默认；html.light 与 html[data-theme="light"] 覆盖为亮色。',
-    ' */',
-    '',
-    '/* ========== 1) 暗色（默认） ========== */',
-    ':root {',
-  ];
-  for (const item of entries) {
-    lines.push(`  --lx-${item.name}: ${item.dark};`);
-  }
-  lines.push('}', '', '/* ========== 2) 亮色覆盖 ========== */', 'html.light,', 'html[data-theme="light"] {');
-  for (const item of entries) {
-    if (item.light !== null && item.light !== undefined) {
-      lines.push(`  --lx-${item.name}: ${item.light};`);
-    }
-  }
-  lines.push('}');
-  return lines.join('\n') + '\n';
+/**
+ * 令牌 CSS 的渲染算法只有一份：`src/extensions/theme/tokensCss.ts`。
+ *
+ * <p>运行期 `ctx.theme.getTokensCss()` 给插件的文本必须和这里写盘的文件逐字节一致，
+ * 各写一遍格式迟早跑偏，而跑偏只会表现为「插件注入的令牌和界面不一致」这种没人报的 bug。</p>
+ */
+async function loadCssRenderer() {
+  const raw = readFileSync(cssRendererPath, 'utf8');
+  const compiled = ts.transpileModule(raw, {
+    compilerOptions: {
+      module: ts.ModuleKind.ESNext,
+      target: ts.ScriptTarget.ES2022,
+    },
+  });
+  // 该模块只做纯字符串拼接（类型 import 会被擦除），转译后的产物没有运行时依赖
+  const dataUrl = `data:text/javascript;base64,${Buffer.from(compiled.outputText, 'utf8').toString('base64')}`;
+  const mod = await import(dataUrl);
+  return mod.renderTokensCss;
 }
+
+const esc = (str) => String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
 function renderTokensTs(entries) {
   const lines = [
@@ -154,6 +150,7 @@ function injectStyleCss(entries) {
 
 async function main() {
   const entries = await loadTokenSource();
+  const renderTokensCss = await loadCssRenderer();
   writeFileSync(resolve(frontendRoot, 'src/theme/tokens.css'), renderTokensCss(entries), 'utf8');
   writeFileSync(resolve(frontendRoot, 'src/theme/tokens.ts'), renderTokensTs(entries), 'utf8');
   injectStyleCss(entries);

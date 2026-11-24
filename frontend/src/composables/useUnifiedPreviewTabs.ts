@@ -282,10 +282,15 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
     showPreviewPanel();
   };
 
-  // 插件 `previewTabs.open` 的落点：登记表已经加好了，这里只负责激活 + 把面板亮出来
-  watch(pluginTabReveal, ({key}) => {
+  // 插件 `previewTabs.open` 的落点：登记表已经加好了，这里只负责替换/激活 + 把面板亮出来
+  watch(pluginTabReveal, ({key, replaceKey}) => {
     if (!key || !pluginPanelTabs.some(tab => tab.key === key)) return;
-    ensureInOrder(key);
+    if (replaceKey?.startsWith('new:')) {
+      // 顶掉的那张新标签页要连实体一起删：只从 tabOrder 换键会留下一个不可达的空标签
+      const replacedId = replaceKey.slice(4);
+      newTabs.value = newTabs.value.filter(tab => tab.id !== replacedId);
+    }
+    ensureInOrder(key, replaceKey);
     activateTab(key);
   });
 

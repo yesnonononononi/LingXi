@@ -18,6 +18,8 @@ export interface PluginPanelTab extends PluginPreviewTabSpec {
 export interface PluginTabReveal {
   readonly key: string;
   readonly seq: number;
+  /** 本次打开要顶掉的标签键（多为 `new:<id>`），只在这一次生效。 */
+  readonly replaceKey?: string;
 }
 
 const tabs = shallowReactive<PluginPanelTab[]>([]);
@@ -35,7 +37,15 @@ export function resolvePluginTabKey(pluginId: string, id: string): string {
 /** 打开（或就地更新）一个插件标签并请求激活；返回标签键，插件可直接交给面板动作切回来。 */
 export function openPluginTab(pluginId: string, spec: PluginPreviewTabSpec): string {
   const key = resolvePluginTabKey(pluginId, spec.id);
-  const next: PluginPanelTab = {...spec, key, pluginId};
+  // replaceKey 只属于「这次打开」的请求，不落进标签本身（否则后续 update 会带着它到处跑）
+  const next: PluginPanelTab = {
+    id: spec.id,
+    title: spec.title,
+    iconPath: spec.iconPath,
+    data: spec.data,
+    key,
+    pluginId,
+  };
   const index = tabs.findIndex(tab => tab.key === key);
   if (index >= 0) {
     tabs.splice(index, 1, next);
@@ -43,7 +53,7 @@ export function openPluginTab(pluginId: string, spec: PluginPreviewTabSpec): str
     tabs.push(next);
   }
   revealSeq += 1;
-  reveal.value = {key, seq: revealSeq};
+  reveal.value = {key, seq: revealSeq, replaceKey: spec.replaceKey};
   return key;
 }
 

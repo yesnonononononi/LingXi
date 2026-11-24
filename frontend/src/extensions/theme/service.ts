@@ -1,4 +1,6 @@
 import {THEME_TOKEN_BY_NAME, type ThemeTokenMeta} from '../../theme/tokens';
+import {THEME_TOKEN_SOURCE} from './tokens.source';
+import {renderTokensCss} from './tokensCss';
 import type {Disposable} from '../slots/contract';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
@@ -150,6 +152,16 @@ export class ThemeService {
 
   getSnapshot(): ThemeSnapshot {
     return this.snapshot;
+  }
+
+  /**
+   * 令牌表的 CSS 原文（与 `theme/tokens.css` 同源同字节）。
+   *
+   * <p>给插件用：设计画布这类产物要把项目设计令牌整体注入自己的 HTML，光有 `overrides`
+   * 折叠值不够（它只含被覆盖的项），也不能让插件去 import 宿主的 `?raw`。</p>
+   */
+  getTokensCss(): string {
+    return renderTokensCss(THEME_TOKEN_SOURCE);
   }
 
   subscribe(listener: (snapshot: ThemeSnapshot) => void): Disposable {

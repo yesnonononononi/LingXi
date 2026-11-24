@@ -105,6 +105,11 @@ export interface PluginPreviewTabSpec {
   readonly iconPath?: string;
   /** 传给渲染器的业务数据，渲染器从 `owner.tab.data` 取。 */
   readonly data?: unknown;
+  /**
+   * 要顶掉的标签键（如 `new:<id>`）：像宿主的「设计原型」卡片那样替换新标签页，
+   * 而不是并排多开一个。键从 `preview.panel.content` 的 `owner.tabs` 里取。
+   */
+  readonly replaceKey?: string;
 }
 
 /** 标签就地更新：不动位置，也不重新激活。 */
@@ -152,6 +157,8 @@ export interface ScopedThemeApi {
   selectTheme: (themeId: string | null) => void;
   overrideTokens: (tokens: ThemeTokenOverrides, layerKey?: string) => Disposable;
   subscribe: (listener: (snapshot: ThemeSnapshot) => void) => Disposable;
+  /** 宿主令牌表的 CSS 原文（`tokens.css`）：插件要「把项目设计令牌注入自己的产物」时用。 */
+  getTokensCss: () => string;
 }
 
 export interface PluginStyleOptions {

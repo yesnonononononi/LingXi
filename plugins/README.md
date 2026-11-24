@@ -148,11 +148,14 @@ export function apply(ctx) {
 | `ctx.storage.get/set` | 插件私有配置（落 `plugin-data`） |
 | `ctx.resolveAsset(rel)` | 取包内资源 data URL |
 | `globalThis.LingXi.vue` | 唯一的 Vue 来源（`defineComponent` / `h` / `ref` / `computed` / `watch`） |
-| `globalThis.LingXi.hostFs` | 受控本地文件能力（需目录授权 grant） || `ctx.previewTabs.open/update/close/closeAll` | 在右侧预览面板开自己的标签页（见下） |
-
+| `globalThis.LingXi.hostFs` | 受控本地文件能力（需目录授权 grant） |
+| `ctx.previewTabs.open/update/close/closeAll` | 在右侧预览面板开自己的标签页（见下） |
+| `ctx.theme.getTokensCss()` | 令牌表 CSS 原文（与宿主 `theme/tokens.css` 同字节），要整体注入产物时用 |
+| `globalThis.LingXi.components.LxSelect` | 宿主通用下拉（主题/键盘/无障碍与宿主一致），只读白名单 |
 
 `activate` 返回的函数会在停用/卸载时调用，**所有贡献都要进这个清理函数**。
 宿主另外还会按 pluginId 强制清扫样式节点和槽位条目兜底，但别指望兜底。
+
 #### 在右侧预览面板开自己的标签页
 
 ```ts
@@ -181,7 +184,26 @@ ctx.slots.contribute('preview.panel.content', {
 ```
 
 标签在标签条里的顺序、激活、关闭、面板宽度与动画都归宿主：你只管增改关。
+插件停用/卸载时宿主会回收你留下的标签（漏写 `closeAll` 也不会留孤儿），但别指望兜底。标签在标签条里的顺序、激活、关闭、面板宽度与动画都归宿主：你只管增改关。
 插件停用/卸载时宿主会回收你留下的标签（漏写 `closeAll` 也不会留孤儿），但别指望兜底。
+
+**要跨标签保住编辑态（未保存草稿、撤销栈）就挂常驻层**：内容区只渲染当前激活标签，切走即卸载。
+`preview.panel.overlay`（`list`）是内容列里始终挂载的一层，插件在里面 `v-for` 自己的视图并按
+owner 的 `activeTabKey` 自己 `v-show`：
+
+```ts
+ctx.slots.contribute('preview.panel.overlay', {
+  key: 'canvas-host',
+  component: CanvasOverlay,   // 根元素记得 pointer-events: auto（外层默认 none）
+});
+```
+
+「替换当前新标签页而不是并排多开」用 `replaceKey`：键从 `preview.panel.content` 的 `owner.tabs`
+里找那张 `kind === 'new'` 的标签。
+
+第三方依赖（`moveable` 之类）可以直接 `import`：构建期按宿主 `frontend/package.json` 的解析规则找包，
+命中后打进单文件产物。**`vue` 例外**，它一定解析失败 —— Vue 只能经 `globalThis.LingXi.vue`。
+
 
 
 

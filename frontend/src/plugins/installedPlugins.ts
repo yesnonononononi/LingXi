@@ -1,6 +1,7 @@
 import * as Vue from 'vue';
 import {ref} from 'vue';
 import {clearPluginCanvasImage, setPluginCanvasImage} from '../composables/useBackgroundPreference';
+import {freezeHostComponents} from './hostComponents';
 import type {ElectronPluginsAPI, InstalledPluginManifest} from '../utils/platform';
 import {forgetPluginActivation, registerPlugin, unregisterPlugin, usePluginHost} from './pluginHost';
 import type {Disposable, LingXiPlugin, PluginContext} from './types';
@@ -30,10 +31,16 @@ function resolvePluginsApi(): ElectronPluginsAPI | undefined {
  *
  * <p>插件是独立构建的单文件 ESM，`import 'vue'` 在 blob 模块里解析不到；若各自打包一份 Vue，
  * 响应式与组件实例会和宿主分裂，插件组件挂进宿主树就会失效。</p>
+ *
+ * <p>`components` 只放**已经稳定**的宿主通用组件：插件复用它们才能和宿主保持一致的
+ * 主题、键盘与无障碍行为。放开一个组件等于承诺长期兼容，别按需往里塞业务组件。</p>
  */
 function exposeHostRuntime(): void {
   const hostFs = typeof window !== 'undefined' ? (window.electronAPI?.hostFs ?? null) : null;
-  Object.assign(globalThis, { LingXi: Object.freeze({ hostApiVersion: HOST_API_VERSION, vue: Vue, hostFs }) });
+  const components = freezeHostComponents();
+  Object.assign(globalThis, {
+    LingXi: Object.freeze({hostApiVersion: HOST_API_VERSION, vue: Vue, hostFs, components}),
+  });
 }
 
 function resolveActivateFn(mod: PluginModule): PluginActivateFn | undefined {

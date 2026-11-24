@@ -8,6 +8,7 @@ import {
   declarePreviewPanelSlots,
   globalSlotRegistry,
   type PreviewPanelContentOwner,
+  type PreviewPanelOverlayOwner,
   type PreviewPanelTabMenuOwner,
 } from '../../src/extensions';
 
@@ -76,7 +77,7 @@ beforeEach(() => {
   globalSlotRegistry.reset();
 });
 
-test('预览面板扩展点按声明的五种分派语义注册（chain / keyed / list / list / list）', () => {
+test('预览面板扩展点按声明的五种分派语义注册（chain / keyed / list / list / list / list）', () => {
   declarePreviewPanelSlots(globalSlotRegistry);
   const kinds = {
     'preview.panel.content': 'chain',
@@ -84,6 +85,7 @@ test('预览面板扩展点按声明的五种分派语义注册（chain / keyed 
     'preview.panel.topbarActions': 'list',
     'preview.panel.fileActions': 'list',
     'preview.tab.contextMenu': 'list',
+    'preview.panel.overlay': 'list',
   } as const;
   for (const [name, kind] of Object.entries(kinds)) {
     assert.equal(globalSlotRegistry.readDeclaration(name)?.kind, kind, `${name} 的分派语义被改动了`);
@@ -251,6 +253,54 @@ test('标签右键菜单 list 槽位：插件行拿到宿主注入的菜单 owne
   assert.equal(closed, 1);
   render(null, root);
 });
+test('常驻层 list 槽位：宿主面板在内容区之外始终挂载它，插件自己决定显隐', async (t) => {
+  const SlotOutlet = (await loadComponent('extensions/slots/SlotOutlet.vue', t)) as Component;
+  const {root, render, collectText} = createMemoryRenderer();
+  declarePreviewPanelSlots(globalSlotRegistry);
+
+  let seen: PreviewPanelOverlayOwner | null = null;
+  const AlwaysMounted = defineComponent({
+    props: {activeTabKey: {type: String, required: true}, actions: {type: Object, required: true}},
+    setup(props) {
+      seen = props as unknown as PreviewPanelOverlayOwner;
+      return () => h('i', `overlay:${props.activeTabKey}`);
+    },
+  });
+  globalSlotRegistry.contribute('preview.panel.overlay', {key: 'canvas', component: AlwaysMounted} as never, 'p1');
+
+  render(
+    h(SlotOutlet, {
+      name: 'preview.panel.overlay',
+      kind: 'list',
+      owner: {
+        isDark: false,
+        sessionId: null,
+        activeTabKey: 'plugin:demo:canvas',
+        tabs: [],
+        actions: {
+          activateTab: () => undefined,
+          closeTab: () => undefined,
+          createNewTab: () => undefined,
+          sendToChat: () => undefined,
+          openTab: () => undefined,
+        },
+        ensureSession: undefined,
+      } satisfies PreviewPanelOverlayOwner,
+    }),
+    root,
+  );
+  await nextTick();
+  await nextTick();
+  assert.equal(collectText(), 'overlay:plugin:demo:canvas', '常驻层必须渲染出插件视图');
+  assert.ok(seen, '插件视图必须拿到 owner');
+  render(null, root);
+
+  const panel = readFileSync(resolve(process.cwd(), 'src/components/chat/FilePreviewPanel.vue'), 'utf8');
+  assert.match(panel, /<SlotOutlet name="preview\.panel\.overlay" kind="list" :owner="overlaySlotProps" \/>/, '面板必须挂载常驻层槽位');
+  assert.match(panel, /class="panel-overlay"[\s\S]{0,200}preview\.panel\.overlay/, '常驻层要有自己的一层容器（绝对定位、不吃指针事件）');
+  assert.match(panel, /\.panel-overlay \{[^}]*position: absolute;[^}]*pointer-events: none;/, '常驻层必须是覆盖层且默认不吃指针事件，否则会挡住内容区的点击');
+});
+
 test('标签右键菜单接入：宿主在标签上拦住原生菜单，菜单容器也归宿主', () => {
   const panel = readFileSync(resolve(process.cwd(), 'src/components/chat/FilePreviewPanel.vue'), 'utf8');
   assert.match(
