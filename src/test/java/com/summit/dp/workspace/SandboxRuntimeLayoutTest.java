@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class SandboxRuntimeLayoutTest {
     @TempDir Path temporary;
 
-    @Test void movingInstallationChangesEveryResolvedComponent() {
+    @Test void movingInstallationChangesResolvedNode() {
         Path first = temporary.resolve("First Install");
         Path moved = temporary.resolve("Moved Install");
         SandboxRuntimeLayout original = SandboxRuntimeLayout.resolve(first);
@@ -22,8 +22,6 @@ class SandboxRuntimeLayoutTest {
         assertNotEquals(original.nodeExecutable(), layout.nodeExecutable());
         assertEquals(runtime, layout.directory());
         assertEquals(runtime.resolve(layout.windows() ? "node/node.exe" : "node/node"), layout.nodeExecutable());
-        assertEquals(runtime.resolve(layout.windows() ? "git/cmd/git.exe" : "git/bin/git"), layout.gitExecutable());
-        assertEquals(runtime.resolve(layout.windows() ? "git/bin/bash.exe" : "git/bin/bash"), layout.bashExecutable());
     }
 
     @Test void checkoutLayoutDoesNotDependOnPreparedRuntimeExisting() throws Exception {
@@ -35,16 +33,16 @@ class SandboxRuntimeLayoutTest {
         assertFalse(Files.exists(layout.directory()));
     }
 
-    @Test void windowsCommandPathContainsBundledNodeGitAndBashAndHonorsExplicitPath() {
+    @Test void windowsCommandPathStartsWithBundledNodeThenSystem32AndAppendsHostPath() {
         Path runtime = temporary.resolve("runtime");
         SandboxRuntimeLayout layout = new SandboxRuntimeLayout(runtime, true);
         String configured = layout.commandEnvironment(Map.of("LANG", "C.UTF-8")).get("PATH");
         String[] directories = configured.split(";");
         assertEquals(runtime.resolve("node").toString(), directories[0]);
-        assertEquals(runtime.resolve("git/cmd").toString(), directories[1]);
-        assertEquals(runtime.resolve("git/bin").toString(), directories[2]);
-        // 宿主 PATH 追加在末尾：否则 docker / python / java 这类宿主安装的 CLI 在沙箱里
-        // 一律 not recognized（自带 node/git 仍优先）。变异：删掉追加 → 本断言红。
+        // 只有随包 Node：git 用宿主那份，所以不再有随包 git 目录（变异：把 git 目录加回来 → 本断言红）
+        assertEquals(Path.of(System.getenv().getOrDefault("SystemRoot", "C:\\Windows"), "System32").toString(), directories[1]);
+        // 宿主 PATH 追加在末尾：否则 docker / python / java / git 这类宿主安装的 CLI 在沙箱里
+        // 一律 not recognized（自带 node 仍优先）。
         String inherited = System.getenv("PATH");
         if (inherited != null && !inherited.isBlank()) {
             assertTrue(configured.endsWith(inherited), "宿主 PATH 必须被追加，沙箱才能发现宿主 CLI");
@@ -53,11 +51,11 @@ class SandboxRuntimeLayoutTest {
         assertEquals(Map.of("Path", "custom"), layout.commandEnvironment(Map.of("Path", "custom")));
     }
 
-    @Test void linuxCommandPathKeepsSystemCommandsAlongsideBundledTools() {
+    @Test void linuxCommandPathKeepsSystemCommandsAlongsideBundledNode() {
         Path runtime = temporary.resolve("runtime");
         SandboxRuntimeLayout layout = new SandboxRuntimeLayout(runtime, false);
         assertEquals(runtime.resolve("node/node"), layout.nodeExecutable());
-        assertEquals(runtime.resolve("node") + ":" + runtime.resolve("git/bin") + ":/usr/bin:/bin",
+        assertEquals(runtime.resolve("node") + ":/usr/bin:/bin",
                 layout.commandEnvironment(Map.of()).get("PATH"));
     }
 }

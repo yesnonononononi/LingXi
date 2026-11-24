@@ -6,7 +6,6 @@ on:
     paths:
       - 'src/**'
       - 'pom.xml'
-      - 'init.sql'
       - 'framework-deps.lock.json'
       - 'frontend/scripts/**'
       - 'frontend/package.json'
@@ -31,7 +30,6 @@ on:
     paths:
       - 'src/**'
       - 'pom.xml'
-      - 'init.sql'
       - 'framework-deps.lock.json'
       - 'frontend/scripts/**'
       - 'frontend/package.json'

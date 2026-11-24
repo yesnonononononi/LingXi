@@ -51,7 +51,8 @@ class SandboxConfigurationTest {
             boolean windows = System.getProperty("os.name").toLowerCase().contains("windows");
             assertEquals(runtime.resolve(windows ? "node/node.exe" : "node/node").toString(), properties.nodeExecutable());
             assertTrue(properties.environment().get("PATH").startsWith(runtime.resolve("node").toString()));
-            if (windows) assertTrue(properties.environment().get("PATH").contains(runtime.resolve("git/cmd").toString()));
+            // 随包组件只有 Node：不再有随包 git 目录（变异：把 git 加回 PATH → 本断言红）
+            if (windows) assertFalse(properties.environment().get("PATH").contains(runtime.resolve("git") + ";"));
             SandboxPolicyFactory factory = context.getBean(SandboxPolicyFactory.class);
             WindowsWorkspaceSpec spec = factory.build(temporary.resolve("project").toString(), AgentPermissionMode.APPROVAL_REQUIRED);
             assertEquals(properties.environment(), spec.environment());

@@ -17,9 +17,9 @@ function fixture(t, lock) {
   return { root, file };
 }
 
-const LOCK = { 'win32-x64': { node: '24.22.0', portableGit: '2.45.1', srt: '0.0.79' } };
+const LOCK = { 'win32-x64': { node: '24.22.0' } };
 
-test('按锁文件解析固定版本与来源 URL', async t => {
+test('按锁文件解析随包 Node 的版本与来源 URL', async t => {
   const { root } = fixture(t, LOCK);
   const { readRuntimeLock, runtimePlan } = await fetchRuntime;
   const entry = readRuntimeLock(root, 'win32', 'x64');
@@ -27,9 +27,8 @@ test('按锁文件解析固定版本与来源 URL', async t => {
   const plan = runtimePlan(entry, 'x64');
   assert.equal(plan.node.url, 'https://nodejs.org/dist/v24.22.0/node-v24.22.0-win-x64.zip');
   assert.equal(plan.node.extractedRoot, 'node-v24.22.0-win-x64');
-  assert.equal(plan.portableGit.url,
-    'https://github.com/git-for-windows/git/releases/download/v2.45.1.windows.1/PortableGit-2.45.1-64-bit.7z.exe');
-  assert.equal(plan.srt.version, '0.0.79');
+  // 旧的 git/srt 组件已随沙箱方案删除，计划里不该再出现
+  assert.deepEqual(Object.keys(plan), ['node']);
 });
 
 test('锁文件缺失、缺平台条目或版本为空都要报错', async t => {
@@ -40,7 +39,7 @@ test('锁文件缺失、缺平台条目或版本为空都要报错', async t => 
   const otherPlatform = fixture(t, LOCK).root;
   assert.throws(() => readRuntimeLock(otherPlatform, 'linux', 'x64'), /缺少 linux-x64 条目/);
 
-  const emptyVersion = fixture(t, { 'win32-x64': { node: '', portableGit: '2.45.1', srt: '0.0.79' } }).root;
+  const emptyVersion = fixture(t, { 'win32-x64': { node: '' } }).root;
   assert.throws(() => readRuntimeLock(emptyVersion, 'win32', 'x64'), /node 必须是非空版本号/);
 });
 

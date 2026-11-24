@@ -1,5 +1,8 @@
 # SRT 沙箱接入
 
+> **已废弃（2026-12）**：SRT / MXC SDK / PortableGit 已从仓库与安装包删除，
+> `scripts/build-sandbox-runtime.mjs` 现在只随包 Node。本文仅作历史回溯。
+
 > 遗留文档。`workspaceType=sandbox` 当前由 MXC 提供（Windows BaseContainer / Linux Bubblewrap），
 > 见 [MXC 原生平台接入与验证](mxc-sandbox-business-validation.zh-CN.md)。本文保留供回溯 SRT 时期的接入细节。
 > 其中「把 node/srt/git 从发行包目录拷进 `build/runtime`」的动作仍然成立，

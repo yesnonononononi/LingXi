@@ -1,5 +1,9 @@
 # MXC 原生平台接入与验证
 
+> **已废弃（2026-12）**：MXC SDK 与 SRT 已从仓库与安装包中删除，随包运行资源只剩 Node，
+> 沙箱改为框架 `harness-sandbox-windows` 的原生双账号实现。本文仅作历史记录，里面的安装、
+> 部署说明与 PATH 拼接方式都不能照做。
+
 > 2026-10-15 安全复核：Windows 当前接入存在通用应用包 ACL 带来的额外读取权限，不能作为严格读取白名单验收。原有 30 项定向测试不包含该情形。新增安全回归用于暴露此缺口，详情见[读取边界复核](mxc-windows-read-boundary-audit.zh-CN.md)。本次尚未修复。
 
 当前统一规则：**Windows 使用原生 BaseContainer；Linux 使用 Bubblewrap**。不提供 Windows 到 Linux 的执行路径，不允许 DACL 回退或宿主本地执行降级。
