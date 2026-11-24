@@ -1,0 +1,7 @@
+{
+  "name": "lingxi-terminal-deps",
+  "private": true,
+  "dependencies": {
+    "node-pty": "1.1.0"
+  }
+}

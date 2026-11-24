@@ -21,8 +21,8 @@ const FRONTEND_ROOT = path.resolve(SCRIPT_DIR, '..');
 const PLUGINS_ROOT = path.resolve(FRONTEND_ROOT, '..', 'plugins');
 const OUT_ROOT = path.resolve(FRONTEND_ROOT, '..', 'plugins-dist');
 
-/** 不打进运行产物的目录：源码与本地依赖树属于构建期。 */
-const EXCLUDED_DIRS = new Set(['src', 'node_modules', '.git']);
+/** 只排除插件根的源码与构建期依赖树：`deps/node_modules` 是插件自带的运行时依赖，必须随包走。 */
+const EXCLUDED_ROOT_DIRS = new Set(['src', 'node_modules', '.git']);
 
 function collectFiles(dir, base = '') {
   const out = [];
@@ -31,7 +31,7 @@ function collectFiles(dir, base = '') {
     const rel = base ? `${base}/${entry.name}` : entry.name;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (EXCLUDED_DIRS.has(entry.name)) continue;
+      if (!base && EXCLUDED_ROOT_DIRS.has(entry.name)) continue;
       out.push(...collectFiles(full, rel));
       continue;
     }

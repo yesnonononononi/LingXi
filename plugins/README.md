@@ -38,6 +38,8 @@ plugins/<id>/
     css-modules.d.ts     *.module.css / *?inline 的类型声明
   dist/                  index.js + index.css（不要手改，会被下次构建覆盖）
   assets/                需要运行时按需加载的资源（走 ctx.resolveAsset）
+  runtime/               可选：插件自己的 node 入口（见 §5.3 / §5.4）
+  deps/                  可选：插件自带的 node 依赖（见 §5.4，随 zip 分发）
 ```
 
 `manifest.json` 关键字段：
@@ -180,6 +182,8 @@ export function apply(ctx) {
 - 源码可写 `.vue`：构建链内置 `@vitejs/plugin-vue`，`import ... from 'vue'` 映射到宿主运行时替身
   （不打包 Vue，导出名按宿主实际导出生成）。SFC 样式用 `<style module>`，
   `<style scoped>` 的类名不带哈希，会被 C-3 拦下。
+- 当前内置插件：`claude-code-theme`、`design-prototype`、`lingxi-terminal`、`liquid-glass-theme`、`wallpaper-engine`。
+  `lingxi-terminal` 自带 node-pty，带 `runtime/` 与 `deps/`，看 §5.4。
 
 ### 5.2 新标签页卡片接管（`preview/new-tab`）
 
@@ -334,6 +338,46 @@ ctx.runtime.onExit(info => { /* info.code / info.stderrTail */ });
 - `start()` 之前会跑一遍安装器那套体检（清单、`deps` 依赖版本、`runtime.node` 文件、`native` 权限），
   任何一项不过就不起进程。
 
+### 5.4 参考实现：`lingxi-terminal`（自带原生依赖 + 面板常驻层）
+
+`plugins/lingxi-terminal` 是「插件自己带原生模块」的完整样板，抄它比读规范快：
+
+```json
+{
+  "frontend": { "main": "dist/index.js", "styles": "dist/index.css", "module": "package" },
+  "runtime": { "node": "runtime/terminal.cjs" },
+  "dependencies": { "node-pty": "1.1.0" },
+  "permissions": ["native", "storage", "slots", "settings"]
+}
+```
+
+自带依赖的放法（**唯一的正确位置**）：
+
+```text
+deps/
+  package.json          # 只放运行期依赖，版本与 manifest 的 dependencies 对齐
+  package-lock.json     # 锁死，宿主体检按它比对 installed 版本
+  node_modules/node-pty # npm install 后跑 node prune.cjs 裁掉源码/pdb/其它平台
+  prune.cjs
+```
+
+- 运行时用 `createRequire(path.join(process.env.LX_PLUGIN_DEPS, 'noop.js'))` 解析依赖；
+  插件根**没有**顶层 `node_modules`，直接 `require('node-pty')` 会一路向上找到宿主的包，等于偷偷换了版本。
+- `deps/node_modules` 随 zip 分发，`pack-plugins.mjs` 只排除**插件根**的 `src` / `node_modules` / `.git`。
+- 依赖是 vendored（已入库、已裁剪）：干净 checkout 也能直接 `plugins:pack`，不需要网络与 node-gyp。
+  升级 node-pty 的流程是 `cd deps && npm install node-pty@x.y.z && node prune.cjs`，
+  同时改 `manifest.dependencies` 与 `deps/package.json`，再跑 `plugins:build:check`。
+
+三个会咬人的点：
+
+1. **vendored CSS 不能进制物样式表**（C-3 判裸类名红），xterm 的主题样式要 `import css from '@xterm/xterm/css/xterm.css?inline'`
+   再用 `ctx.styles.add(css)` 运行时注入。
+2. **node-pty 自然退出不释放 conpty 句柄**：`onExit` 里补一次 `child.kill()`，否则长命的插件进程每次
+   「用户敲 exit」都漏一对 socket。kill 会 fork `conpty_console_list_agent`，pid 已消失时上游会在 stderr
+   打 `AttachConsole failed` 的栈，无害。
+3. **shell 只用绝对路径**（`ProgramFiles\PowerShell\7\pwsh.exe` 等），不做 PATH 查找 —— PATH 里同名程序
+   等于给终端换了个假入口。找不到就报「未安装」，由用户在设置页选别的。
+
 ---
 
 ## 6. 命令与验收
@@ -350,7 +394,11 @@ npm run plugins:build:check    :: 构建 + 契约（提交前必跑）
 
 ```bat
 npx tsx --test tests/claudeCodePlugin.test.ts tests/liquidGlassPlugin.test.ts tests/wallpaperEnginePlugin.test.ts
+node --test tests/lingxiTerminalPlugin.test.ts
 ```
+
+`lingxiTerminalPlugin.test.ts` 额外在**普通 Node** 里加载真实的 `runtime/terminal.cjs`（假 `parentPort` 冒充宿主，
+node-pty 是 N-API + 自带 prebuilds，Node 与 Electron 加载同一份二进制），真起一条 cmd 验输出与退出码。
 
 新增插件记得把测试文件手动加进 `frontend/package.json` 的 `test` 枚举 —— 那是显式清单，漏了等于没写。
 

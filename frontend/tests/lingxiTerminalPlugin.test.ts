@@ -1,0 +1,166 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import path from 'node:path';
+import {describe, test} from 'node:test';
+
+/**
+ * 终端插件的契约守卫。
+ *
+ * <p>两层：①清单必须带 `native` + `runtime.node` + 依赖版本，否则宿主根本不起进程；
+ * ②node 侧协议要真能跑 —— 在**普通 Node** 里加载真实的 `runtime/terminal.cjs`，
+ * 用假的 `process.parentPort` 冒充宿主。node-pty 是 N-API 且包内自带 prebuilds，
+ * Node 与 Electron 里加载的是同一份二进制，不用为了测它去起 Electron。</p>
+ */
+
+const require_ = createRequire(import.meta.url);
+const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..');
+const PLUGIN_DIR = path.join(REPO_ROOT, 'plugins', 'lingxi-terminal');
+const RUNTIME_ENTRY = path.join(PLUGIN_DIR, 'runtime', 'terminal.cjs');
+
+const manager = require_(path.join(REPO_ROOT, 'frontend', 'electron', 'plugins-manager.cjs'));
+
+interface Reply {
+  readonly id: string;
+  readonly ok: boolean;
+  readonly result?: unknown;
+  readonly error?: string;
+}
+
+describe('清单与依赖', () => {
+  test('体检通过：runtime.node + native 权限 + 依赖版本对齐', () => {
+    const report = manager.inspectPluginAt(PLUGIN_DIR);
+    assert.equal(report.ok, true, JSON.stringify(report.errors));
+    assert.equal(report.runtime.entry, 'runtime/terminal.cjs');
+    assert.equal(report.manifest.module, 'package', '自带 node 侧依赖必须是包形态');
+    assert.ok(report.manifest.permissions.includes('native'), '原生模块必须声明 native');
+    assert.deepEqual(report.deps['node-pty'], {
+      declared: '1.1.0',
+      actual: '1.1.0',
+      path: 'deps/node_modules/node-pty',
+    });
+  });
+});
+
+/**
+ * 用假的 parentPort 装一次插件 node 侧。
+ *
+ * <p>runtime 在模块顶层注册 `parentPort.on('message')`，所以每装一次都要清 require 缓存，
+ * 否则第二个用例拿到的是新假对象、而插件还挂在旧假对象上，请求会石沉大海。</p>
+ */
+function loadRuntime() {
+  const replies: Reply[] = [];
+  const events: Array<{event: string; payload: Record<string, unknown>}> = [];
+  let onMessage: ((event: {data: unknown}) => void) | undefined;
+
+  const fakeParentPort = {
+    on(_name: string, handler: (event: {data: unknown}) => void) {
+      onMessage = handler;
+    },
+    postMessage(message: unknown) {
+      const typed = message as {
+        t: string;
+        id?: string;
+        ok?: boolean;
+        result?: unknown;
+        error?: string;
+        event?: string;
+        payload?: Record<string, unknown>;
+      };
+      if (typed.t === 'res') replies.push(typed as Reply);
+      else if (typed.t === 'evt') events.push({event: String(typed.event), payload: typed.payload ?? {}});
+    },
+  };
+  (process as unknown as {parentPort: unknown}).parentPort = fakeParentPort;
+  delete require_.cache[RUNTIME_ENTRY];
+  require_(RUNTIME_ENTRY);
+  assert.ok(onMessage, '插件必须在加载时注册 message 监听');
+
+  let seq = 0;
+  const call = (method: string, params: Record<string, unknown> = {}): Reply => {
+    const id = `t${++seq}`;
+    onMessage?.({data: {t: 'req', id, method, params}});
+    const reply = replies.find(item => item.id === id);
+    assert.ok(reply, `${method} 没有同步应答`);
+    return reply;
+  };
+  const waitFor = async (predicate: () => boolean, label: string): Promise<void> => {
+    const deadline = Date.now() + 10000;
+    while (Date.now() < deadline) {
+      if (predicate()) return;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    assert.fail(`等待超时：${label}`);
+  };
+  /** 收掉本次装的会话，别把 conpty 进程留给后面的用例。 */
+  const dispose = () => {
+    for (const sessionId of ['p1', 'p2', 'p3', 'p4']) call('pty.kill', {sessionId});
+  };
+  return {call, events, waitFor, dispose};
+}
+
+describe('node 侧协议', {skip: process.platform !== 'win32'}, () => {
+  test('shells.list：只给绝对路径与可用性，不做 PATH 猜测', () => {
+    const {call, dispose} = loadRuntime();
+    const reply = call('shells.list');
+    assert.equal(reply.ok, true);
+    const shells = reply.result as Array<{kind: string; label: string; path: string; available: boolean}>;
+    assert.deepEqual(
+      shells.map(item => item.kind),
+      ['pwsh', 'powershell', 'cmd'],
+    );
+    for (const shell of shells) {
+      assert.equal(path.isAbsolute(shell.path), true, `${shell.kind} 必须是绝对路径`);
+      assert.equal(typeof shell.available, 'boolean');
+    }
+    assert.equal(
+      shells.find(item => item.kind === 'cmd')?.available,
+      true,
+      'cmd 在任何 Windows 上都在',
+    );
+    dispose();
+  });
+
+  test('未知方法与未知会话：明确报错，不静默', () => {
+    const {call, dispose} = loadRuntime();
+    const unknown = call('pty.nope');
+    assert.equal(unknown.ok, false);
+    assert.match(String(unknown.error), /未知方法/);
+
+    const missing = call('pty.write', {sessionId: 'p404', data: 'x'});
+    assert.equal(missing.ok, false);
+    assert.match(String(missing.error), /终端会话已结束/);
+    dispose();
+  });
+
+  test('真起一条 cmd：输出、尺寸与退出都按协议回来', async () => {
+    const {call, events, waitFor} = loadRuntime();
+    const spawned = call('pty.spawn', {shell: 'cmd', cols: 100, rows: 30});
+    assert.equal(spawned.ok, true, String(spawned.error));
+    const session = spawned.result as {sessionId: string; shell: string; pid: number};
+    assert.match(session.sessionId, /^p\d+$/);
+    assert.equal(session.shell, 'cmd');
+    assert.equal(typeof session.pid, 'number');
+
+    call('pty.write', {sessionId: session.sessionId, data: 'echo LX-TERMINAL-OK\r\n'});
+    await waitFor(
+      () =>
+        events.some(
+          item =>
+            item.event === 'pty.data' &&
+            item.payload.sessionId === session.sessionId &&
+            String(item.payload.data).includes('LX-TERMINAL-OK'),
+        ),
+      '收到命令输出',
+    );
+
+    call('pty.resize', {sessionId: session.sessionId, cols: 80, rows: 24});
+    call('pty.write', {sessionId: session.sessionId, data: 'exit\r\n'});
+    await waitFor(
+      () => events.some(item => item.event === 'pty.exit' && item.payload.sessionId === session.sessionId),
+      '收到退出事件',
+    );
+
+    const ended = call('pty.write', {sessionId: session.sessionId, data: 'x'});
+    assert.equal(ended.ok, false, '会话结束后再写必须报错');
+  });
+});

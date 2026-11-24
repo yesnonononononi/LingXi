@@ -164,6 +164,18 @@ function toPackageName(specifier) {
   return specifier.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0];
 }
 
+/**
+ * 拆掉 `?inline` / `?raw` 这类查询串再交给 Node 解析。
+ *
+ * <p>插件要把第三方的 CSS 以字符串取进来（xterm 的样式表必须运行时注入，进产物样式表会被
+ * C-3 判成裸类名），而 `require.resolve('@xterm/xterm/css/xterm.css?inline')` 必然抛错。
+ * 查询串是 Vite 的语义，解析时剥掉、返回时原样带上。</p>
+ */
+function splitQuery(specifier) {
+  const index = specifier.indexOf('?');
+  return index < 0 ? [specifier, ''] : [specifier.slice(0, index), specifier.slice(index)];
+}
+
 function hostDependencyResolver(pluginName, declared) {
   return {
     name: 'lx-plugin-declared-deps',
@@ -179,8 +191,9 @@ function hostDependencyResolver(pluginName, declared) {
             '请在插件 package.json 的 devDependencies 里声明它（构建时会被内联进产物）',
         );
       }
+      const [bareSpecifier, query] = splitQuery(source);
       try {
-        return preferEsmEntry(hostRequire.resolve(source));
+        return preferEsmEntry(hostRequire.resolve(bareSpecifier)) + query;
       } catch {
         throw new Error(`${pluginName}: 已声明依赖 "${packageName}"，但宿主环境里解析不到（先在 frontend 下安装它）`);
       }

@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 3,
+  "id": "lingxi-terminal",
+  "name": "终端",
+  "version": "0.1.0",
+  "publisher": "LingXi",
+  "description": "在右侧预览面板里开一个本机终端：PowerShell 7 / Windows PowerShell / 命令提示符三选一，以你的用户权限执行。",
+  "frontend": {
+    "main": "dist/index.js",
+    "styles": "dist/index.css",
+    "module": "package"
+  },
+  "runtime": {
+    "node": "runtime/terminal.cjs"
+  },
+  "dependencies": {
+    "node-pty": "1.1.0"
+  },
+  "permissions": ["native", "storage", "slots", "settings"],
+  "contributes": {}
+}
