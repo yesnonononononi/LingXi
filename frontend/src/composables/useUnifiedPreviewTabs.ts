@@ -51,6 +51,14 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
   let newTabSeq = 0;
   let pendingReplaceNewKey = '';
   let pendingPageUrl = '';
+  /**
+   * 被插件标签顶掉的空白浏览页。
+   *
+   * <p>这类页面**不能关**：主进程关掉最后一个标签会立刻补建一个空白页，新页把激活抢回去，
+   * 表现就是「点了卡片没跳过去、还在闪」。所以只把它的键从标签序里换掉，标签条上不可见，
+   * 等下一次「新建标签页」再把它接回来复用（否则每开一张画布就漏一个隐藏 webContents）。</p>
+   */
+  const displacedBlankPages = new Set<string>();
 
   const ensureInOrder = (key: string, replaceKey?: string): void => {
     if (replaceKey) {
@@ -76,6 +84,20 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
     if (activeTabKey.value !== key) return activeTabKey.value;
     const next = tabOrder.value[idx] ?? tabOrder.value[idx - 1] ?? '';
     return next;
+  };
+
+  /**
+   * 空白页判定：插件的入口卡片要把「当前这一页」顶掉，前提是它还没承载任何内容。
+   *
+   * <p>`new:` 是宿主的空白新标签页；`page:` 只有在 URL 还没输时才算空白 —— 本项目「新建标签页」
+   * 走的是主进程建页（`createNewTab` → `openPageFromNewTab('')`），卡片点下去时当前页几乎总是后者。
+   * 已导航的页面不算空白，不能因为插件要开标签就吞掉用户正在看的页面。</p>
+   */
+  const isBlankTabKey = (key: string): boolean => {
+    if (key.startsWith('new:')) return true;
+    if (!key.startsWith('page:')) return false;
+    const tab = pagePreview.tabs.value.find(item => item.id === key.slice(5));
+    return tab?.url.trim() === '';
   };
 
   // 同步文件标签增删
@@ -119,7 +141,12 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
       }
 
       for (const id of ids) {
+        // 被插件标签顶掉的空白页不回到标签条（它还在主进程里活着，等着被「新建标签页」复用）
+        if (displacedBlankPages.has(id)) continue;
         ensureInOrder(`page:${id}`);
+      }
+      for (const id of [...displacedBlankPages]) {
+        if (!idSet.has(id)) displacedBlankPages.delete(id);
       }
       tabOrder.value = tabOrder.value.filter(key => !key.startsWith('page:') || idSet.has(key.slice(5)));
 
@@ -241,6 +268,15 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
   };
 
   const createNewTab = (): void => {
+    // 之前被插件标签顶掉的空白页还在主进程里活着：接回来复用，别再建一个（否则每开一张画布漏一个隐藏页）
+    for (const displacedId of displacedBlankPages) {
+      if (!pagePreview.tabs.value.some(tab => tab.id === displacedId)) continue;
+      displacedBlankPages.delete(displacedId);
+      const key = `page:${displacedId}`;
+      ensureInOrder(key);
+      activateTab(key);
+      return;
+    }
     if (typeof window !== 'undefined' && typeof window.electronAPI?.projectPage?.command === 'function') {
       openPageFromNewTab('');
       return;
@@ -279,12 +315,18 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
   // 插件 `previewTabs.open` 的落点：登记表已经加好了，这里只负责替换/激活 + 把面板亮出来
   watch(pluginTabReveal, ({key, replaceKey}) => {
     if (!key || !pluginPanelTabs.some(tab => tab.key === key)) return;
-    if (replaceKey?.startsWith('new:')) {
-      // 顶掉的那张新标签页要连实体一起删：只从 tabOrder 换键会留下一个不可达的空标签
-      const replacedId = replaceKey.slice(4);
+    // 插件没显式点名要顶掉谁时，当前若停在一张空白页就顶掉它：
+    // 用户看到的是「这一页变身成插件页」，而不是「又开一张、那张空页还赖在标签条上」。
+    const target = replaceKey || (isBlankTabKey(activeTabKey.value) ? activeTabKey.value : '');
+    if (target.startsWith('new:')) {
+      // 顶掉的宿主新标签页要连实体一起删：只换键会留下一个不可达的空标签
+      const replacedId = target.slice(4);
       newTabs.value = newTabs.value.filter(tab => tab.id !== replacedId);
+    } else if (target.startsWith('page:')) {
+      // 浏览页实体留在主进程：关掉最后一个标签它会立刻补建一个，反过来把激活抢回去（表现为「没跳过去 + 闪」）
+      displacedBlankPages.add(target.slice(5));
     }
-    ensureInOrder(key, replaceKey);
+    ensureInOrder(key, target || undefined);
     activateTab(key);
   });
 

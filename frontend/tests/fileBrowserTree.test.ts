@@ -336,5 +336,6 @@ test('目录树接线：卡片/工具栏按钮 -> 面板级 treeVisible -> 树�
 
   const tabs = read('src/composables/useUnifiedPreviewTabs.ts');
   assert.match(tabs, /payload\.type === 'files'[\s\S]{0,80}openFileTree\(\)/, 'newTabAction 必须处理 files');
-  assert.match(tabs, /const openFileTree = \(\): void => \{\n    fileTreeOpen\.value = true;/, '打开树只置标记，不新增标签');
+  // 换行用 `\r?\n`：Windows 工作区（core.autocrlf=true）检出后是 CRLF，写死 `\n` 会让这条本地假红
+  assert.match(tabs, /const openFileTree = \(\): void => \{\r?\n    fileTreeOpen\.value = true;/, '打开树只置标记，不新增标签');
 });
