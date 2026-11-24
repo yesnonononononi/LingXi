@@ -60,6 +60,12 @@ test('宿主组件白名单：插件拿到的是只读快照，事后登记不�
   }, '快照必须只读：插件不许往宿主白名单里塞东西');
 });
 
+test('宿主 i18n 桥：插件拿得到宿主的 t()，文案不复制一份', () => {
+  const installed = read('src/plugins/installedPlugins.ts');
+  assert.match(installed, /import \{t\} from '\.\.\/i18n';/, 'i18n 必须来自宿主字典，插件不自带字典');
+  assert.match(installed, /i18n: \{t\}/, 'LingXi.i18n 要暴露 t，供搬进插件的旧功能复用宿主文案');
+});
+
 test('宿主接线：main.ts 在加载插件之前登记 LxSelect，installedPlugins 交冻结快照', () => {
   const main = read('src/main.ts');
   const registerIdx = main.indexOf("registerHostComponent('LxSelect', LxSelect)");
@@ -69,5 +75,5 @@ test('宿主接线：main.ts 在加载插件之前登记 LxSelect，installedPlu
 
   const installed = read('src/plugins/installedPlugins.ts');
   assert.match(installed, /const components = freezeHostComponents\(\);/, 'LingXi.components 必须来自冻结快照');
-  assert.match(installed, /LingXi: Object\.freeze\(\{[^}]*components\}/, 'components 必须挂进 globalThis.LingXi');
+  assert.match(installed, /LingXi: Object\.freeze\(\{[^}]*components/, 'components 必须挂进 globalThis.LingXi');
 });

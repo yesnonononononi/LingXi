@@ -10,6 +10,7 @@ import {
   type PreviewPanelContentOwner,
   type PreviewPanelOverlayOwner,
   type PreviewPanelTabMenuOwner,
+  type PreviewNewTabCardOwner,
 } from '../../src/extensions';
 
 interface TestNode {
@@ -77,7 +78,7 @@ beforeEach(() => {
   globalSlotRegistry.reset();
 });
 
-test('预览面板扩展点按声明的五种分派语义注册（chain / keyed / list / list / list / list）', () => {
+test('预览面板扩展点按声明的六种分派语义注册（chain / keyed / list × 5）', () => {
   declarePreviewPanelSlots(globalSlotRegistry);
   const kinds = {
     'preview.panel.content': 'chain',
@@ -86,6 +87,7 @@ test('预览面板扩展点按声明的五种分派语义注册（chain / keyed 
     'preview.panel.fileActions': 'list',
     'preview.tab.contextMenu': 'list',
     'preview.panel.overlay': 'list',
+    'preview.newTab.cards': 'list',
   } as const;
   for (const [name, kind] of Object.entries(kinds)) {
     assert.equal(globalSlotRegistry.readDeclaration(name)?.kind, kind, `${name} 的分派语义被改动了`);
@@ -299,6 +301,38 @@ test('常驻层 list 槽位：宿主面板在内容区之外始终挂载它，�
   assert.match(panel, /<SlotOutlet name="preview\.panel\.overlay" kind="list" :owner="overlaySlotProps" \/>/, '面板必须挂载常驻层槽位');
   assert.match(panel, /class="panel-overlay"[\s\S]{0,200}preview\.panel\.overlay/, '常驻层要有自己的一层容器（绝对定位、不吃指针事件）');
   assert.match(panel, /\.panel-overlay \{[^}]*position: absolute;[^}]*pointer-events: none;/, '常驻层必须是覆盖层且默认不吃指针事件，否则会挡住内容区的点击');
+});
+
+test('新标签页卡片 list 槽位：插件声明自己的入口卡片，宿主只提供「是哪一页」', async (t) => {
+  const SlotOutlet = (await loadComponent('extensions/slots/SlotOutlet.vue', t)) as Component;
+  const {root, render, collectText} = createMemoryRenderer();
+  declarePreviewPanelSlots(globalSlotRegistry);
+
+  let seen: PreviewNewTabCardOwner | null = null;
+  const DesignCard = defineComponent({
+    props: {tabId: {type: String, required: true}},
+    setup(props) {
+      seen = props as unknown as PreviewNewTabCardOwner;
+      return () => h('i', `card:${props.tabId}`);
+    },
+  });
+  globalSlotRegistry.contribute('preview.newTab.cards', {key: 'design', component: DesignCard} as never, 'p1');
+
+  render(
+    h(SlotOutlet, {name: 'preview.newTab.cards', kind: 'list', owner: {isDark: false, tabId: 'new-3'}}),
+    root,
+  );
+  await nextTick();
+  await nextTick();
+  assert.equal(collectText(), 'card:new-3', '插件卡片必须渲染进工具卡片网格');
+  assert.equal(seen?.tabId, 'new-3', '卡片要拿到空白页 id，才能用 replaceKey 原地替换');
+
+  // 没插件贡献时不能冒出空卡片：宿主模板里只有出口，没有内置设计卡片兜底
+  globalSlotRegistry.reset();
+  declarePreviewPanelSlots(globalSlotRegistry);
+  const view = readFileSync(resolve(process.cwd(), 'src/components/chat/NewPreviewTabView.vue'), 'utf8');
+  assert.match(view, /<SlotOutlet name="preview\.newTab\.cards" kind="list" :owner="cardSlotProps" \/>/, '新标签页必须挂卡片出口');
+  render(null, root);
 });
 
 test('标签右键菜单接入：宿主在标签上拦住原生菜单，菜单容器也归宿主', () => {

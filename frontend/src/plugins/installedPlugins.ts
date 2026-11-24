@@ -2,6 +2,8 @@ import * as Vue from 'vue';
 import {ref} from 'vue';
 import {clearPluginCanvasImage, setPluginCanvasImage} from '../composables/useBackgroundPreference';
 import {freezeHostComponents} from './hostComponents';
+import {t} from '../i18n';
+
 import type {ElectronPluginsAPI, InstalledPluginManifest} from '../utils/platform';
 import {forgetPluginActivation, registerPlugin, unregisterPlugin, usePluginHost} from './pluginHost';
 import type {Disposable, LingXiPlugin, PluginContext} from './types';
@@ -34,12 +36,16 @@ function resolvePluginsApi(): ElectronPluginsAPI | undefined {
  *
  * <p>`components` 只放**已经稳定**的宿主通用组件：插件复用它们才能和宿主保持一致的
  * 主题、键盘与无障碍行为。放开一个组件等于承诺长期兼容，别按需往里塞业务组件。</p>
+ *
+ * <p>`i18n` 给插件复用宿主字典：设计原型这类从宿主搬进插件的功能有上百处 `t()`，
+ * 在插件里复制一份字典只会让两边文案慢慢跑偏。代价是插件与宿主 key 绑死——宿主删 key，
+ * 插件显示的就是 key，所以搬运时只许用稳定 key。</p>
  */
 function exposeHostRuntime(): void {
   const hostFs = typeof window !== 'undefined' ? (window.electronAPI?.hostFs ?? null) : null;
   const components = freezeHostComponents();
   Object.assign(globalThis, {
-    LingXi: Object.freeze({hostApiVersion: HOST_API_VERSION, vue: Vue, hostFs, components}),
+    LingXi: Object.freeze({hostApiVersion: HOST_API_VERSION, vue: Vue, hostFs, components, i18n: {t}}),
   });
 }
 

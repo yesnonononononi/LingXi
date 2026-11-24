@@ -1,13 +1,17 @@
 <script setup lang="ts">
-import {ref} from 'vue';
+import {computed, ref} from 'vue';
 import type {FilePreviewTab} from '../../types/filePreview';
 import type {PlanPreviewTab} from '../../types/previewPanel';
+import type {PreviewNewTabCardOwner} from '../../extensions/points/previewPanelSlots';
 import {useI18n} from '../../i18n';
+import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 
-defineProps<{
+const props = defineProps<{
   fileTabs: FilePreviewTab[];
   planTabs: PlanPreviewTab[];
   isDark?: boolean;
+  /** 当前空白新标签页 id：插件卡片靠它拼 `replaceKey` 原地替换这一页。 */
+  tabId?: string;
   /** 嵌入在 ProjectPagePreview 空态视口内时，隐藏「浏览页面」卡片（上方已有完整地址栏）。 */
   embedded?: boolean;
 }>();
@@ -23,6 +27,12 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const urlDraft = ref('');
+
+/** 插件卡片 owner：只给「是哪一页」与主题，插件用自己 `ctx.previewTabs` 打开标签。 */
+const cardSlotProps = computed<PreviewNewTabCardOwner>(() => ({
+  isDark: Boolean(props.isDark),
+  tabId: props.tabId ?? '',
+}));
 
 const submitUrl = () => {
   const value = urlDraft.value.trim();
@@ -105,6 +115,9 @@ const submitUrl = () => {
               <span class="tool-desc">{{ t('filePreview.openFilesDesc') }}</span>
             </span>
           </button>
+
+          <!-- 插件卡片：入口由插件声明，插件停用后卡片自然消失，不会留死入口 -->
+          <SlotOutlet name="preview.newTab.cards" kind="list" :owner="cardSlotProps" />
         </div>
       </section>
 

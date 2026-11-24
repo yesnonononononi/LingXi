@@ -73,6 +73,13 @@ export interface PreviewPanelTabIconOwner {
   readonly tab: UnifiedPreviewTab;
 }
 
+/** 新标签页卡片 owner：插件卡片自己用 `ctx.previewTabs.open({replaceKey: 'new:' + tabId})` 顶掉这一页。 */
+export interface PreviewNewTabCardOwner {
+  readonly isDark: boolean;
+  /** 当前空白新标签页 id；插件据此拼 `replaceKey`，卡片才在原地打开而不是多开一张。 */
+  readonly tabId: string;
+}
+
 /** 标签右键菜单 owner：容器与内置四项归宿主，插件只往来加行（行要自带 `role="menuitem"`）。 */
 export interface PreviewPanelTabMenuOwner {
   readonly isDark: boolean;
@@ -129,6 +136,16 @@ declare module '../slots/contract' {
       readonly kind: 'list';
       readonly owner: PreviewPanelOverlayOwner;
     };
+    /**
+     * 新标签页卡片（list）：插件在这里放自己的入口卡片。
+     *
+     * <p>入口由插件声明而不是宿主写死，插件停用/卸载后卡片自然消失，
+     * 不会留下一个「点了没反应」的死入口。</p>
+     */
+    'preview.newTab.cards': {
+      readonly kind: 'list';
+      readonly owner: PreviewNewTabCardOwner;
+    };
   }
 }
 
@@ -156,5 +173,6 @@ export function declarePreviewPanelSlots(registry: SlotRegistry): Disposable[] {
     registry.declareSlot('preview.panel.fileActions', {kind: 'list'} as SlotDeclaration<'preview.panel.fileActions'>),
     registry.declareSlot('preview.tab.contextMenu', {kind: 'list'} as SlotDeclaration<'preview.tab.contextMenu'>),
     registry.declareSlot('preview.panel.overlay', {kind: 'list'} as SlotDeclaration<'preview.panel.overlay'>),
+    registry.declareSlot('preview.newTab.cards', {kind: 'list'} as SlotDeclaration<'preview.newTab.cards'>),
   ];
 }

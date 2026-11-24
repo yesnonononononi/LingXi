@@ -824,6 +824,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
       :fileTabs="tabs"
       :planTabs="planTabs ?? []"
       :isDark="isDark"
+      :tabId="activeTargetId"
       class="new-tab-frame"
       @openUrl="emit('newTabAction', { type: 'url', tabId: activeTargetId, url: $event })"
       @openPage="emit('newTabAction', { type: 'page', tabId: activeTargetId })"
