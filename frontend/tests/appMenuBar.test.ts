@@ -1,7 +1,7 @@
 /**
  * 左上角标题栏菜单条回归守卫（分组结构 + 动作 1:1 接线 + 文案随状态翻转）。
  *
- * <p><b>钉住的用户可见契约：</b>菜单条只有「灵犀」「视图」两组，灵犀组依次是
+ * <p><b>钉住的用户可见契约：</b>菜单条只有「应用」「视图」两组，应用组依次是
  * 设置 / 关于与更新 / 重启 / 退出（重启前有分隔线），视图组的两项文案按当前状态写
  * 「点了会变成什么」；每一项点下去只触发它自己的那一个回调。</p>
  *
@@ -49,7 +49,7 @@ function createHost(overrides: Partial<MenuBarHost> = {}): { host: MenuBarHost; 
   return {host, calls};
 }
 
-test('菜单条只有「灵犀」「视图」两组，页签名走 i18n', () => {
+test('菜单条只有「应用」「视图」两组，页签名走 i18n', () => {
   const {host} = createHost();
   const groups = buildMenuBarGroups(host);
 
@@ -59,7 +59,7 @@ test('菜单条只有「灵犀」「视图」两组，页签名走 i18n', () => 
   assert.equal(groups[1].label, dict.chat.menuBar.view);
 });
 
-test('灵犀组：设置 / 关于与更新 / 重启 / 退出，仅重启前有分隔线', () => {
+test('应用组：设置 / 关于与更新 / 重启 / 退出，仅重启前有分隔线', () => {
   const {host} = createHost();
   const [appGroup] = buildMenuBarGroups(host);
 

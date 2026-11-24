@@ -909,7 +909,7 @@ export const messages: MessageSchema = {
         settings: '设置',
       },
       menuBar: {
-        app: '灵犀',
+        app: '应用',
         view: '视图',
         settings: '设置…',
         about: '关于与更新…',
@@ -2705,7 +2705,7 @@ export const messages: MessageSchema = {
         settings: 'Settings',
       },
       menuBar: {
-        app: 'LingXi',
+        app: 'Application',
         view: 'View',
         settings: 'Settings…',
         about: 'About & updates…',
