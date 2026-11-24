@@ -31,7 +31,6 @@ import BranchedMenu from '../common/BranchedMenu.vue';
 import SessionStateIndicator from './SessionStateIndicator.vue';
 import SidebarSessionRow from './SidebarSessionRow.vue';
 import SessionPinButton from './SessionPinButton.vue';
-import {PIN_PATH} from '../../utils/sessionPinIcons';
 import CollapseTransition from '../common/CollapseTransition.vue';
 import {t} from '../../i18n';
 import {SESSION_VISIBLE_LIMIT} from '../../composables/sidebar/useSessionVisibility';
@@ -44,16 +43,14 @@ import type {SidebarTreeActions} from '../../types/sidebarSlots';
 defineOptions({ inheritAttrs: false });
 
 /**
- * 内部 props（25 项，**无兼容承诺**，随内部重构自由变动）。
+ * 内部 props（**无兼容承诺**，随内部重构自由变动）。
  *
  * <p>与对外 `SidebarTreeSlotProps` 的差别：这里给的是组件内既有的 composable 产物与原始 handler，
  * 好让模板能逐字迁移；对外契约给的是装配后的语义模型（`groups`）。两者的唯一联系是
  * `actions`（同一个对象，保证两条路径的行为不会分叉）。</p>
  */
 export interface SidebarWorkspaceTreeInternalProps {
-  /** 置顶分区（跨工作区，顺序即后端列表顺序）。缺省等价于「没有置顶」。 */
-  readonly pinnedSessions?: ChatSession[];
-  /** `useSessionGrouping` 的领域分组（含会话全量）。 */
+  /** `useSessionGrouping` 的领域分组（含会话全量，组内置顶会话排最前）。 */
   readonly projectGroups: ProjectGroup[];
   /** 未归属任何工作区的会话（「历史对话」分区）。 */
   readonly unassignedSessions: ChatSession[];
@@ -90,17 +87,7 @@ export interface SidebarWorkspaceTreeInternalProps {
   readonly actions: SidebarTreeActions;
 }
 
-/**
- * 置顶分区必须有运行时默认值：它是可选展示分区，没有置顶是合法状态。
- *
- * <p>原来这一项是 required 且无默认值，模板里直接 `pinnedSessions.length`，
- * 任何没传它的调用方（例如只关心亮色分支的 SSR 测试）都会渲染期抛
- * `Cannot read properties of undefined (reading 'length')` —— 报错落在模板深处，
- * 看不出是 props 没传全，排查成本远高于收益。</p>
- */
-const props = withDefaults(defineProps<SidebarWorkspaceTreeInternalProps>(), {
-  pinnedSessions: () => [],
-});
+const props = defineProps<SidebarWorkspaceTreeInternalProps>();
 
 
 // 重命名输入框的双向绑定：`editingTitle` 的所有者是父组件的 useSidebarActions。
@@ -112,7 +99,6 @@ const editingTitle = props.editingTitle;
 // **值必须包成 computed**：props 变化时纯常量不会跟着变（实测事故：`isDark` 固定为初始值
 // ⇒ 亮色下仍渲染 BranchedMenu 暗色分支）。computed 在模板里会被自动解包，读取写法不变。
 const projectGroups = computed(() => props.projectGroups);
-const pinnedSessions = computed(() => props.pinnedSessions);
 const unassignedSessions = computed(() => props.unassignedSessions);
 const expandedWorkspaces = computed(() => props.expandedWorkspaces);
 
@@ -122,7 +108,6 @@ const activeSessionId = computed(() => props.activeSessionId);
 const activeSubSessionIdOf = computed(() => props.activeSubSessionId ?? null);
 /** 全量会话：激活的是子会话时，要靠它反查所属根会话才能自动展开对应分支。 */
 const allSessions = computed(() => [
-  ...pinnedSessions.value,
   ...projectGroups.value.flatMap(group => group.sessions),
   ...unassignedSessions.value
 ]);
@@ -231,7 +216,7 @@ const emit = emitShim as TreeEmitShim;
       <!-- Expanded Workspace Tree View -->
       <div v-else class="space-y-0.5" data-slot="workspace-tree">
         <!-- Empty State if no workspaces and no unassigned sessions -->
-        <div v-if="projectGroups.length === 0 && unassignedSessions.length === 0 && pinnedSessions.length === 0" class="px-2 py-6 text-center text-xs text-lx-faint select-none">
+        <div v-if="projectGroups.length === 0 && unassignedSessions.length === 0" class="px-2 py-6 text-center text-xs text-lx-faint select-none">
                     {{ t('chat.sidebar.noWorkspace') }}
         </div>
 
@@ -255,16 +240,6 @@ const emit = emitShim as TreeEmitShim;
             <!-- Header Prefix: 文件夹图标 -->
             <template #header-prefix="{ item }">
               <svg
-                v-if="item.value === 'ws-pinned'"
-                class="w-3.5 h-3.5 shrink-0 text-lx-warning"
-                viewBox="0 0 1024 1024"
-                fill="currentColor"
-                aria-hidden="true"
-              >
-                <path :d="PIN_PATH" />
-              </svg>
-              <svg
-                v-else
                 class="w-3.5 h-3.5 shrink-0 transition-colors"
                 :class="item.raw && isWorkspaceActive(item.raw) ? 'text-lx-primary-soft' : 'text-lx-faint'"
                 fill="none"
@@ -399,32 +374,6 @@ const emit = emitShim as TreeEmitShim;
 
         <!-- Light Mode: 既有会话列表渲染 -->
         <div v-else class="space-y-0.5">
-          <!-- 置顶分区：跨工作区恒在最顶，不参与截断（用户亲手挑出来的会话不该被「展开显示」藏起来） -->
-          <div
-            v-if="pinnedSessions.length > 0"
-            class="pb-1"
-            data-testid="sidebar-pinned-group"
-            data-slot="pinned-group"
-          >
-            <div class="px-2 py-1 text-lx-fs-sm font-medium text-lx-muted tracking-wider">
-              {{ t('chat.sidebar.pinned') }}
-            </div>
-            <div class="space-y-0.5">
-              <template v-for="session in pinnedSessions" :key="session.id">
-                <SidebarSessionRow
-                  :session="session"
-                  :activeId="activeSessionId"
-                  :activeSubSessionId="activeSubSessionId"
-                  :editingSessionId="editingSessionId"
-                  v-model:editingTitle="editingTitle"
-                  :isBranchExpanded="isBranchExpanded"
-                  :toggleBranch="toggleBranch"
-                  v-bind="rowHandlers"
-                />
-              </template>
-            </div>
-          </div>
-
           <!-- Each Workspace Group Item -->
           <div
             v-for="group in projectGroups"
@@ -532,18 +481,25 @@ const emit = emitShim as TreeEmitShim;
             <CollapseTransition>
               <div v-if="expandedWorkspaces[String(group.workspace.id)] && group.sessions.length > 0">
                 <div class="pl-4 pr-1 py-0.5 space-y-0.5">
-                  <template v-for="session in limitSessions(String(group.workspace.id), group.sessions)" :key="session.id">
-                    <SidebarSessionRow
-                      :session="session"
-                      :activeId="activeSessionId"
-                      :activeSubSessionId="activeSubSessionId"
-                      :editingSessionId="editingSessionId"
-                      v-model:editingTitle="editingTitle"
-                      :isBranchExpanded="isBranchExpanded"
-                      :toggleBranch="toggleBranch"
-                      v-bind="rowHandlers"
-                    />
-                  </template>
+                  <!--
+                    TransitionGroup 承担「pin 之后置顶会话滑到组首」的位移动画（FLIP move）。
+                    每行多包一层 div：SidebarSessionRow 的根有两个（行 + 分支子会话折叠容器），
+                    移动类只能落在一个元素上，否则 move 动画加不上去。
+                  -->
+                  <TransitionGroup tag="div" name="session-move" class="space-y-0.5" data-slot="session-rows">
+                    <div v-for="session in limitSessions(String(group.workspace.id), group.sessions)" :key="session.id">
+                      <SidebarSessionRow
+                        :session="session"
+                        :activeId="activeSessionId"
+                        :activeSubSessionId="activeSubSessionId"
+                        :editingSessionId="editingSessionId"
+                        v-model:editingTitle="editingTitle"
+                        :isBranchExpanded="isBranchExpanded"
+                        :toggleBranch="toggleBranch"
+                        v-bind="rowHandlers"
+                      />
+                    </div>
+                  </TransitionGroup>
 
                   <!-- 展开显示 / 收起 -->
                   <button
@@ -564,18 +520,20 @@ const emit = emitShim as TreeEmitShim;
               {{ t('chat.sidebar.history') }}
             </div>
             <div class="space-y-0.5">
-              <template v-for="session in limitSessions('ws-unassigned', unassignedSessions)" :key="session.id">
-                <SidebarSessionRow
-                  :session="session"
-                  :activeId="activeSessionId"
-                  :activeSubSessionId="activeSubSessionId"
-                  :editingSessionId="editingSessionId"
-                  v-model:editingTitle="editingTitle"
-                  :isBranchExpanded="isBranchExpanded"
-                  :toggleBranch="toggleBranch"
-                  v-bind="rowHandlers"
-                />
-              </template>
+              <TransitionGroup tag="div" name="session-move" class="space-y-0.5" data-slot="session-rows">
+                <div v-for="session in limitSessions('ws-unassigned', unassignedSessions)" :key="session.id">
+                  <SidebarSessionRow
+                    :session="session"
+                    :activeId="activeSessionId"
+                    :activeSubSessionId="activeSubSessionId"
+                    :editingSessionId="editingSessionId"
+                    v-model:editingTitle="editingTitle"
+                    :isBranchExpanded="isBranchExpanded"
+                    :toggleBranch="toggleBranch"
+                    v-bind="rowHandlers"
+                  />
+                </div>
+              </TransitionGroup>
               <button
                 v-if="unassignedSessions.length > SESSION_VISIBLE_LIMIT"
                 @click.stop="toggleFullyExpanded('ws-unassigned')"
@@ -588,3 +546,32 @@ const emit = emitShim as TreeEmitShim;
         </div>
       </div>
 </template>
+
+<style scoped>
+/*
+ * pin 之后置顶会话滑到组首的位移动画（TransitionGroup 的 move 类）。
+ *
+ * <p>只动 transform：行内高度与父容器的「展开显示」不受影响，滚动位置也不跳。
+ * 260ms + 收尾缓出与侧栏宽度动画同一档手感；`prefers-reduced-motion` 下直接取消。</p>
+ */
+.session-move-move,
+.session-move-enter-active,
+.session-move-leave-active {
+  transition: transform 260ms cubic-bezier(0.16, 1, 0.3, 1), opacity 160ms ease;
+}
+.session-move-enter-from,
+.session-move-leave-to {
+  opacity: 0;
+}
+.session-move-leave-active {
+  position: absolute;
+  width: 100%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .session-move-move,
+  .session-move-enter-active,
+  .session-move-leave-active {
+    transition: none;
+  }
+}
+</style>

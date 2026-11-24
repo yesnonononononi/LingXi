@@ -22,7 +22,7 @@ import AppMenuBar from '../common/AppMenuBar.vue';
 import {buildMenuBarGroups} from '../common/appMenuBar';
 import {quitApp, relaunchApp} from '../../utils/platform';
 import {useSessionGrouping} from '../../composables/sidebar/useSessionGrouping';
-import {SESSION_VISIBLE_LIMIT, PINNED_GROUP_KEY, useSessionVisibility} from '../../composables/sidebar/useSessionVisibility';
+import {SESSION_VISIBLE_LIMIT, useSessionVisibility} from '../../composables/sidebar/useSessionVisibility';
 import {useWorkspaceExpansion} from '../../composables/sidebar/useWorkspaceExpansion';
 import {useSidebarActions} from '../../composables/sidebar/useSidebarActions';
 
@@ -76,7 +76,7 @@ const isSortAsc = ref(false);
 // 会话分组（纯计算）、工作空间展开态、可见性（截断 / 展开态 / BranchedMenu 数据）均已下沉为 composable。
 // 顺序不可调换：展开态持有 fullyExpandedWorkspaces（activeSessionId 的 immediate watch 会写它），
 // 可见性只能在其之后实例化。
-const { pinnedSessions, projectGroups, unassignedSessions, isWorkspaceActive: isWorkspaceActivePure } = useSessionGrouping({
+const { projectGroups, unassignedSessions, isWorkspaceActive: isWorkspaceActivePure } = useSessionGrouping({
   sessions: computed(() => props.sessions),
   workspaces: computed(() => props.workspaces),
   filterQuery,
@@ -98,7 +98,7 @@ const {
   toggleSection,
   branchedMenuItems,
   branchedOpenIndices
-} = useSessionVisibility({ pinnedSessions, projectGroups, unassignedSessions, expandedWorkspaces, fullyExpandedWorkspaces });
+} = useSessionVisibility({ projectGroups, unassignedSessions, expandedWorkspaces, fullyExpandedWorkspaces });
 
 
 // 按照后端 workspace 的 ID（及兼容 workDir）收敛会话。纯计算逻辑已下沉至
@@ -198,23 +198,12 @@ const treeActions: SidebarTreeActions = {
  * branchedMenuItems，在另一处是独立区块）；②截断与「展开显示」还原成 `truncated`/`totalCount`
  * （伪条目 `<more-*>` 属渲染细节）；③`active` 复用组件既有的 `isWorkspaceActive` 判定，
  * 保证两种默认实现与替换实现的选中态一致。</p>
+ *
+ * <p>置顶会话不再是独立分区：它就是所属 folder 里的第一行（见 useSessionGrouping 的
+ * sortPinnedFirst），所以这里也不产出 `kind: 'pinned'` 的节点。</p>
  */
 const treeGroups = computed<SidebarGroupNode[]>(() => {
   const nodes: SidebarGroupNode[] = [];
-  // 置顶分区排所有工作区之前：它就是为了「不管在哪个工作区、折叠与否，都能一眼看到」。
-  if (pinnedSessions.value.length > 0) {
-    nodes.push({
-      key: PINNED_GROUP_KEY,
-      kind: 'pinned',
-      workspace: null,
-      label: t('chat.sidebar.pinned'),
-      sessions: pinnedSessions.value,
-      totalCount: pinnedSessions.value.length,
-      truncated: false,
-      expanded: true,
-      active: false
-    });
-  }
   nodes.push(...projectGroups.value.map((group) => {
     const internalKey = String(group.workspace.id);
     const visible = limitSessions(internalKey, group.sessions);
@@ -259,14 +248,13 @@ const treeSlotProps = computed<SidebarTreeSlotProps>(() => ({
 }));
 
 /**
- * 工作区树**默认实现**的内部 props（25 项，无兼容承诺）。
+ * 工作区树**默认实现**的内部 props（内部接口，无兼容承诺）。
  *
  * <p>`editingTitle` 传的是 Ref 本身（不是 `.value`）：原模板用 `v-model` 双向绑定重命名输入框，
  * 传值会让输入框变成只读。这里在 script 作用域里组对象，模板不会再自动解包，
  * 因此子组件拿到的是真正的 Ref —— 这是内部接口专有的约定，对外契约不这样写。</p>
  */
 const treeDefaultProps = computed<SidebarWorkspaceTreeInternalProps>(() => ({
-  pinnedSessions: pinnedSessions.value,
   projectGroups: projectGroups.value,
   unassignedSessions: unassignedSessions.value,
   expandedWorkspaces: expandedWorkspaces.value,

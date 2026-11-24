@@ -35,12 +35,32 @@ const hasBoundWorkspace = (session: ChatSession): boolean =>
   String(session.workspaceId).trim() !== '';
 
 /**
- * 置顶会话：跨工作区聚合到侧栏顶部的独立分区。
+ * 置顶会话：**留在自己的工作区分组里**，只是排到该组最前面。
  *
- * <p>因此它们**不再进任何工作区分组**——否则同一个会话会在「置顶」和它的工作区里各出现一次；
- * 更重要的是折叠掉的工作区会把置顶会话一起藏起来，pin 就等于没生效。</p>
+ * <p>历史实现把置顶聚成侧栏顶部的独立分区，并把它们从工作区分组里剔除。那条路有两个坑：
+ * 归属感丢失（置顶后不知道它属于哪个项目），以及折叠工作区时置顶会话跟着被藏或被搬走。
+ * 现在 pin 只影响组内次序，归属永远跟着 folder 走。</p>
  */
 export const isPinnedSession = (session: ChatSession): boolean => session.isPinned === true;
+
+/**
+ * 置顶优先的稳定排序：置顶的排前面，组内其余保持后端给的顺序。
+ *
+ * <p>必须是稳定分区而不是 sort —— 后端顺序是「最近活跃」序，全量排序会凭空打乱
+ * 未置顶会话之间的相对次序。</p>
+ */
+export const sortPinnedFirst = (sessions: readonly ChatSession[]): ChatSession[] => {
+  const pinned: ChatSession[] = [];
+  const rest: ChatSession[] = [];
+  for (const session of sessions) {
+    if (isPinnedSession(session)) {
+      pinned.push(session);
+    } else {
+      rest.push(session);
+    }
+  }
+  return [...pinned, ...rest];
+};
 
 /**
  * 草稿会话：点「新会话」建出、还没发过首条消息的暂存位。
@@ -79,7 +99,6 @@ export const sessionBelongsToWorkspace = (
 };
 
 export function useSessionGrouping(sources: SessionGroupingSources): {
-  pinnedSessions: ComputedRef<ChatSession[]>;
   projectGroups: ComputedRef<ProjectGroup[]>;
   unassignedSessions: ComputedRef<ChatSession[]>;
   isWorkspaceActive: (
@@ -93,15 +112,12 @@ export function useSessionGrouping(sources: SessionGroupingSources): {
   /**
    * 侧栏可见会话（去掉草稿）。
    *
-   * <p>三个分区都以它为底，`isWorkspaceActive` 仍读原 `sessions` —— 它要按 activeId 反查到
+   * <p>两个分区都以它为底，`isWorkspaceActive` 仍读原 `sessions` —— 它要按 activeId 反查到
    * 当前这条草稿会话所属的工作空间，藏起来不代表「不存在」。</p>
    */
   const visibleSessions = computed<ChatSession[]>(() => sessions.value.filter(s => !isDraftSession(s)));
 
-  /** 置顶分区（跨工作区）：顺序沿用后端给的列表顺序，不在这里重排。 */
-  const pinnedSessions = computed<ChatSession[]>(() => visibleSessions.value.filter(isPinnedSession));
-
-  // 按照后端 workspace 的 ID（及兼容 workDir）收敛会话；置顶会话已进顶部分区，不再入组。
+  // 按照后端 workspace 的 ID（及兼容 workDir）收敛会话；组内置顶会话排最前（见 sortPinnedFirst）。
   const projectGroups = computed<ProjectGroup[]>(() => {
     const wsList = [...(workspaces.value || [])];
     if (isSortAsc.value) {
@@ -117,19 +133,19 @@ export function useSessionGrouping(sources: SessionGroupingSources): {
         if (!matchName && !matchDir) continue;
       }
 
-      const matchedSessions = visibleSessions.value
-        .filter(s => !isPinnedSession(s) && sessionBelongsToWorkspace(s, ws, wsList));
+      const matchedSessions = sortPinnedFirst(
+        visibleSessions.value.filter(s => sessionBelongsToWorkspace(s, ws, wsList))
+      );
       groups.push({ workspace: ws, sessions: matchedSessions });
     }
 
     return groups;
   });
 
-  // 未绑定到已注册工作空间的会话
+  // 未绑定到已注册工作空间的会话（置顶的同样排在最前）
   const unassignedSessions = computed<ChatSession[]>(() => {
     const wsList = workspaces.value || [];
-    return visibleSessions.value.filter(s => {
-      if (isPinnedSession(s)) return false;
+    const loose = visibleSessions.value.filter(s => {
       if (hasBoundWorkspace(s)) {
         return !wsList.some(ws => String(ws.id) === String(s.workspaceId));
       }
@@ -139,6 +155,7 @@ export function useSessionGrouping(sources: SessionGroupingSources): {
       }
       return true;
     });
+    return sortPinnedFirst(loose);
   });
 
   /**
@@ -168,7 +185,7 @@ export function useSessionGrouping(sources: SessionGroupingSources): {
     return false;
   };
 
-  return { pinnedSessions, projectGroups, unassignedSessions, isWorkspaceActive };
+  return { projectGroups, unassignedSessions, isWorkspaceActive };
 }
 
 /** isWorkspaceActive 反查会话后按原实现比较 workDir 时的 workspace 列表来源。 */

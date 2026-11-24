@@ -334,43 +334,45 @@ const navStyle = computed(() => {
                 }"
               />
             </svg>
-            <div
-              v-for="{item: kid, depth} in sectionRows[i]"
-              :key="kid.value"
-              data-slot="tree-row"
-              class="group/kid relative flex items-center w-full"
-              :data-depth="depth"
-            >
-              <button v-if="kid.children?.length" type="button" data-testid="toggle-sub-sessions"
-                class="absolute z-10 flex h-5 w-[15px] items-center justify-center rounded hover:bg-lx-surface-hover cursor-pointer"
-                :style="{ left: `${(depth + 1) * indent}px` }" :aria-label="kid.label"
-                :aria-expanded="kid.expanded !== false"
-                @click.stop="emit('toggleChild', kid.value, kid.expanded === false)">
-                <svg class="h-3 w-3 transition-transform duration-200 motion-reduce:transition-none" :class="kid.expanded !== false ? 'rotate-90' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
-              </button>
-              <button
-                type="button"
-                class="box-border flex items-center gap-2 bg-transparent m-0 py-0 pr-1.5 rounded-md border-0 outline-none w-full data-[active]:font-medium text-left cursor-pointer [height:var(--bm-row)] [padding-left:var(--bm-indent)] [color:var(--bm-muted)] [font-family:inherit] [-webkit-tap-highlight-color:transparent] [transition:color_200ms_ease,background-color_150ms_ease] hover:[color:var(--bm-ink)] hover:bg-lx-surface-hover data-[active]:[color:var(--bm-accent)]"
-                :aria-current="kid.value === active ? 'true' : undefined"
-                :data-active="kid.value === active ? '' : undefined"
-                :style="{ paddingLeft: `${(depth + 1) * indent}px` }"
-                :tabindex="open.has(i) ? 0 : -1"
-                @click="select(kid.value, kid)"
+            <TransitionGroup tag="div" name="bm-row-move">
+              <div
+                v-for="{item: kid, depth} in sectionRows[i]"
+                :key="kid.value"
+                data-slot="tree-row"
+                class="group/kid relative flex items-center w-full"
+                :data-depth="depth"
               >
-                <span v-if="kid.icon" class="inline-flex flex-none opacity-70 group-data-[active]/kid:opacity-100" :style="kid.children?.length ? {visibility: 'hidden'} : undefined"
-                  :class="kid.value === active ? 'branched-menu-active-glow' : undefined" aria-hidden="true">
-                  <HugeiconsIcon v-if="isIconData(kid.icon)" :icon="kid.icon" :size="15" :stroke-width="1.8" />
-                  <component :is="kid.icon" v-else />
-                </span>
-                <slot name="item-label" :item="kid" :section="item" :active="kid.value === active">
-                  <span class="whitespace-nowrap truncate flex-1"
-                    :class="kid.value === active ? 'branched-menu-active-glow' : undefined">{{ kid.label }}</span>
-                </slot>
-                <div class="shrink-0 flex items-center ml-auto" @click.stop>
-                  <slot name="item-actions" :item="kid" :section="item" :active="kid.value === active" />
-                </div>
-              </button>
-            </div>
+                <button v-if="kid.children?.length" type="button" data-testid="toggle-sub-sessions"
+                  class="absolute z-10 flex h-5 w-[15px] items-center justify-center rounded hover:bg-lx-surface-hover cursor-pointer"
+                  :style="{ left: `${(depth + 1) * indent}px` }" :aria-label="kid.label"
+                  :aria-expanded="kid.expanded !== false"
+                  @click.stop="emit('toggleChild', kid.value, kid.expanded === false)">
+                  <svg class="h-3 w-3 transition-transform duration-200 motion-reduce:transition-none" :class="kid.expanded !== false ? 'rotate-90' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+                </button>
+                <button
+                  type="button"
+                  class="box-border flex items-center gap-2 bg-transparent m-0 py-0 pr-1.5 rounded-md border-0 outline-none w-full data-[active]:font-medium text-left cursor-pointer [height:var(--bm-row)] [padding-left:var(--bm-indent)] [color:var(--bm-muted)] [font-family:inherit] [-webkit-tap-highlight-color:transparent] [transition:color_200ms_ease,background-color_150ms_ease] hover:[color:var(--bm-ink)] hover:bg-lx-surface-hover data-[active]:[color:var(--bm-accent)]"
+                  :aria-current="kid.value === active ? 'true' : undefined"
+                  :data-active="kid.value === active ? '' : undefined"
+                  :style="{ paddingLeft: `${(depth + 1) * indent}px` }"
+                  :tabindex="open.has(i) ? 0 : -1"
+                  @click="select(kid.value, kid)"
+                >
+                  <span v-if="kid.icon" class="inline-flex flex-none opacity-70 group-data-[active]/kid:opacity-100" :style="kid.children?.length ? {visibility: 'hidden'} : undefined"
+                    :class="kid.value === active ? 'branched-menu-active-glow' : undefined" aria-hidden="true">
+                    <HugeiconsIcon v-if="isIconData(kid.icon)" :icon="kid.icon" :size="15" :stroke-width="1.8" />
+                    <component :is="kid.icon" v-else />
+                  </span>
+                  <slot name="item-label" :item="kid" :section="item" :active="kid.value === active">
+                    <span class="whitespace-nowrap truncate flex-1"
+                      :class="kid.value === active ? 'branched-menu-active-glow' : undefined">{{ kid.label }}</span>
+                  </slot>
+                  <div class="shrink-0 flex items-center ml-auto" @click.stop>
+                    <slot name="item-actions" :item="kid" :section="item" :active="kid.value === active" />
+                  </div>
+                </button>
+              </div>
+            </TransitionGroup>
           </div>
         </div>
       </div>
@@ -382,6 +384,20 @@ const navStyle = computed(() => {
 /* 在省略裁剪之后生成光晕，避免文字阴影被切成矩形灰底。 */
 .branched-menu-active-glow {
   filter: drop-shadow(0 0 4px color-mix(in srgb, var(--bm-accent) 45%, transparent));
+}
+/*
+ * 行移动动画（TransitionGroup 的 move 类）：pin 之后会话滑到分组最前。
+ *
+ * <p>分支连线是 SVG path，按索引现算 `d`，重排时会立刻跳到新位置；行本身滑过去、
+ * 线即时到位 —— 有线在画「树」的语汇里反而更清楚「这一行换了位置」，不做补偿动画。</p>
+ */
+.bm-row-move-move {
+  transition: transform 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .bm-row-move-move {
+    transition: none;
+  }
 }
 </style>
 <style>

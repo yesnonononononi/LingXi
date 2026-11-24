@@ -9,17 +9,17 @@ import type {ChatSession, WorkspaceVO} from './chat';
  * 由组件装配（装配逻辑见设计文档 §4.4）。</p>
  */
 export interface SidebarGroupNode {
-  /** 稳定键：`ws-<workspaceId>`；置顶分区恒为 `ws-pinned`；历史分组恒为 `ws-unassigned`。 */
+  /** 稳定键：`ws-<workspaceId>`；历史分组恒为 `ws-unassigned`。 */
   readonly key: string;
   /**
    * 分组语义（消费者据此决定图标与是否可折叠）：
-   * `workspace` = 工作区分组；`pinned` = 跨工作区的置顶分区；`history` = 未归属会话。
+   * `workspace` = 工作区分组；`history` = 未归属会话。
    *
-   * <p>置顶分区**不能**用 `workspace: null` 来表达 —— 那已经是「历史对话」的语义，
-   * 两个不同含义的分组长得一样就是给下一个消费者埋坑。</p>
+   * <p>曾经还有 `pinned`（跨工作区的置顶分区）。现在置顶会话就是所属 folder 里的第一行，
+   * 不再单独成区 —— 契约里也不留一个永远不出现的取值，否则下一个消费者会照着它写死分支。</p>
    */
-  readonly kind: 'workspace' | 'pinned' | 'history';
-  /** null = 置顶分区或「历史对话」分组（都没有绑定的工作区实体）。 */
+  readonly kind: 'workspace' | 'history';
+  /** null = 「历史对话」分组（没有绑定的工作区实体）。 */
   readonly workspace: WorkspaceVO | null;
   /** 已翻译的显示名（工作区名/工作目录/「历史对话」）。 */
   readonly label: string;

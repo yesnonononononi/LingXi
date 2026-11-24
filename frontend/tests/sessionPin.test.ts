@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {ref} from 'vue';
 import {mergeSessionListSnapshot} from '../src/utils/sessionListMerge';
 import {useSessionGrouping} from '../src/composables/sidebar/useSessionGrouping';
-import {PINNED_GROUP_KEY, SESSION_VISIBLE_LIMIT, useSessionVisibility} from '../src/composables/sidebar/useSessionVisibility';
+import {SESSION_VISIBLE_LIMIT, useSessionVisibility} from '../src/composables/sidebar/useSessionVisibility';
 import {applySessionState} from '../src/views/chat/useApplicationSessionState';
 import {PIN_PATH, UNPIN_PATH} from '../src/utils/sessionPinIcons';
 import type {ChatMessage, ChatSession, SessionVO, WorkspaceVO} from '../src/types/chat';
@@ -36,23 +36,23 @@ test('SP-1 列表快照重排：顺序取后端，已加载正文不许被清空
   assert.equal(merged[1]!.messages.length, 1, '列表接口不带正文，合并不得把已加载消息覆盖成空');
 });
 
-test('SP-2 置顶会话独立成区：不再落进工作区分组，也不进历史分组', () => {
+test('SP-2 置顶会话留在自己的 folder 里，只是排到组首', () => {
   const sessions = ref([
-    session('a', {isPinned: true, workspaceId: '1'}),
     session('b', {workspaceId: '1'}),
+    session('a', {isPinned: true, workspaceId: '1'}),
     session('c')
   ]);
 
-  const {pinnedSessions, projectGroups, unassignedSessions} = useSessionGrouping({
+  const {projectGroups, unassignedSessions} = useSessionGrouping({
     sessions,
     workspaces: ref([workspace(1)]),
     filterQuery: ref(''),
     isSortAsc: ref(false)
   });
 
-  assert.deepEqual(pinnedSessions.value.map(item => item.id), ['a']);
-  assert.deepEqual(projectGroups.value[0]!.sessions.map(item => item.id), ['b'], '置顶会话不能在工作区里再出现一次');
-  assert.deepEqual(unassignedSessions.value.map(item => item.id), ['c']);
+  assert.deepEqual(projectGroups.value[0]!.sessions.map(item => item.id), ['a', 'b'],
+    '置顶会话排到所属 folder 最前，未置顶的保持后端顺序');
+  assert.deepEqual(unassignedSessions.value.map(item => item.id), ['c'], '置顶会话不再被搬到跨工作区的置顶分区');
 });
 
 test('SP-8 草稿会话不进任何分区，但打开它时项目仍要高亮', () => {
@@ -76,30 +76,28 @@ test('SP-8 草稿会话不进任何分区，但打开它时项目仍要高亮', 
   assert.equal(isWorkspaceActive(workspace(1), null, 'b'), true, 'isDraft 缺省即普通会话，照常显示');
 });
 
-test('SP-3 置顶分区不参与截断，暗色分支排在第一项', () => {
-  const pinned = Array.from({length: SESSION_VISIBLE_LIMIT + 2}, (_, index) => session(`p${index}`, {isPinned: true}));
-  const sessions = ref([...pinned, session('n1')]);
+test('SP-3 置顶会话一定落在组的可见前 5 条里，不会被「展开显示」藏起来', () => {
+  const normal = Array.from({length: SESSION_VISIBLE_LIMIT + 2}, (_, index) => session(`n${index}`, {workspaceId: '1'}));
+  const pinned = session('pinned-late', {isPinned: true, workspaceId: '1'});
+  // 置顶会话在数组末尾（后端按最近活跃排序时它可能排在最后）
+  const sessions = ref([...normal, pinned]);
   const grouping = useSessionGrouping({
     sessions,
-    workspaces: ref([]),
+    workspaces: ref([workspace(1)]),
     filterQuery: ref(''),
     isSortAsc: ref(false)
   });
 
   const visibility = useSessionVisibility({
-    pinnedSessions: grouping.pinnedSessions,
     projectGroups: grouping.projectGroups,
     unassignedSessions: grouping.unassignedSessions,
     expandedWorkspaces: ref({}),
     fullyExpandedWorkspaces: ref({})
   });
 
-  assert.equal(
-    visibility.limitSessions(PINNED_GROUP_KEY, grouping.pinnedSessions.value).length,
-    SESSION_VISIBLE_LIMIT + 2,
-    '置顶是用户亲手挑的，第 6 个不该藏在「展开显示」后面'
-  );
-  assert.equal(visibility.branchedMenuItems.value[0]!.value, PINNED_GROUP_KEY);
+  const visible = visibility.limitSessions('1', grouping.projectGroups.value[0]!.sessions).map(item => item.id);
+  assert.equal(visible[0], 'pinned-late', '置顶会话必须排在组首');
+  assert.equal(visibility.branchedMenuItems.value[0]!.value, 'ws-1', '暗色树的首个分区是 folder，不再是置顶分区');
 });
 
 test('SP-4 状态帧写回置顶：漏了就等于每来一帧就把 pin 抹掉', () => {
@@ -133,16 +131,21 @@ test('SP-6 置顶与取消置顶是两个不同的图标（复制粘贴同一份
 
 test('SP-7 两套主题都接上了 pin 入口，会话行只剩一份行模板', () => {
   const tree = read('../src/components/chat/SidebarWorkspaceTree.vue');
-  assert.ok(tree.includes('data-testid="sidebar-pinned-group"'), '亮色列表缺置顶分区');
-  assert.ok(tree.includes("item.value === 'ws-pinned'"), '暗色置顶分区没有专属图标');
+  assert.ok(!tree.includes('data-testid="sidebar-pinned-group"'), '置顶分区已取消，不许回流');
+  assert.ok(!tree.includes('ws-pinned'), '暗色树里不许再有专属的置顶分区图标分支');
   assert.ok(tree.includes(':pinned="item.raw.isPinned === true"'), '暗色行没把置顶态传给 pin 按钮');
 
   const rowUsages = tree.split('<SidebarSessionRow').length - 1;
-  assert.ok(rowUsages >= 3, `会话行都该走 SidebarSessionRow（置顶分区 + 两处既有列表），实际只有 ${rowUsages} 处`);
+  assert.ok(rowUsages >= 2, `会话行都该走 SidebarSessionRow（两处既有列表），实际只有 ${rowUsages} 处`);
+
+  // pin 之后会话要滑到组首：两套渲染路径都得有 TransitionGroup 的 move 动画
+  assert.ok(tree.includes('name="session-move"'), '亮色列表缺位移动画容器');
+  assert.ok(read('../src/components/common/BranchedMenu.vue').includes('name="bm-row-move"'),
+    '暗色树缺位移动画容器');
 
   const sidebar = read('../src/components/chat/Sidebar.vue');
-  assert.ok(sidebar.includes('key: PINNED_GROUP_KEY'), '侧栏没把置顶分区插进树首位');
-  assert.ok(sidebar.includes("kind: 'pinned'"), '置顶分区缺 kind 标识');
+  assert.ok(!sidebar.includes('PINNED_GROUP_KEY'), '侧栏不再插置顶分区');
+  assert.ok(!sidebar.includes("kind: 'pinned',"), '插槽契约不再产出 pinned 分组');
 });
 
 test('SP-9 行内操作压在标题上时必须让标题让位，不能靠半透明垫底遮挡', () => {

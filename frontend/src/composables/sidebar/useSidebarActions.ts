@@ -25,7 +25,7 @@ export interface SidebarActionsOptions {
   emit: SidebarActionEmit;
   branchedMenuItems: ComputedRef<BranchedMenuItem[]>;
   toggleWorkspaceExpand: (wsId: string | number) => void;
-  /** 分区展开态的唯一写入口（按语义键 `ws-<id>` / `ws-pinned` / `ws-unassigned`）。 */
+  /** 分区展开态的唯一写入口（按语义键 `ws-<id>` / `ws-unassigned`）。 */
   setSectionOpen: (key: string, open: boolean) => void;
   toggleFullyExpanded: (key: string) => void;
 }

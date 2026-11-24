@@ -58,7 +58,6 @@ test('转正后重拉列表：会话名取库、行回到组内可见区，不�
       isSortAsc: ref(false)
     });
     const visibility = useSessionVisibility({
-      pinnedSessions: grouping.pinnedSessions,
       projectGroups: grouping.projectGroups,
       unassignedSessions: grouping.unassignedSessions,
       expandedWorkspaces: ref({}),

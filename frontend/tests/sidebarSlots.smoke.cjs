@@ -581,25 +581,22 @@ app.whenReady().then(async () => {
     });
 
     // 用例 6：契约负向断言 —— 死事件不得进契约
-    await runCase('用例6 死事件 onOpenModels / onToggleTheme 不得进契约', async () => {
-      // 6.1 类型源文件文本：footer 契约里不许出现这两个名字
+    // （`toggleTheme` 已不再是死事件：标题栏菜单条的「视图」页签会 emit 它，故从本用例集合移出。
+    //   它此前是 D-1 的另一半，现在只剩 `openModels` 仍无任何 emit 点。）
+    await runCase('用例6 死事件 onOpenModels 不得进契约', async () => {
+      // 6.1 类型源文件文本：footer 契约里不许出现这个名字
       const footerBlock = /export interface SidebarFooterSlotProps \{([\s\S]*?)\n\}/.exec(typesSource)[1];
       assert.doesNotMatch(footerBlock, /onOpenModels/, `SidebarFooterSlotProps 里出现了死事件 onOpenModels：\n${footerBlock}`);
-      assert.doesNotMatch(footerBlock, /onToggleTheme/, `SidebarFooterSlotProps 里出现了死事件 onToggleTheme：\n${footerBlock}`);
       assert.deepEqual(footerContractFields(typesSource).sort(), ['isCollapsed', 'isDark', 'onOpenSettings'],
         '底部栏契约应恰好 3 项（isCollapsed / isDark / onOpenSettings）');
-      // 6.2 金丝雀：这两个事件在 Sidebar 里确实"声明但永不 emit"（否则负向断言就没有意义）
+      // 6.2 金丝雀：这个事件在 Sidebar 里确实"声明但永不 emit"（否则负向断言就没有意义）
       assert.match(sidebarSource, /'openModels'\)\s*:\s*void/, 'Sidebar 已不再声明 openModels —— 负向断言的依据变了，请复核 D-1');
-      assert.match(sidebarSource, /'toggleTheme'\)\s*:\s*void/, 'Sidebar 已不再声明 toggleTheme —— 负向断言的依据变了，请复核 D-1');
       assert.doesNotMatch(sidebarSource, /emit\(\s*'openModels'/, 'openModels 竟然有 emit 调用：它不再是死事件，需重新评估是否入契约');
-      assert.doesNotMatch(sidebarSource, /emit\(\s*'toggleTheme'/, 'toggleTheme 竟然有 emit 调用：它不再是死事件，需重新评估是否入契约');
-      // 6.3 运行时键集合：双重断言（替换实现手里也确实没有这两个回调）
+      // 6.3 运行时键集合：替换实现手里也确实没有这个回调
       await evaluate('window.__render("footerProbe", "expanded")');
       const keys = await evaluate('window.__probeKeys("footer")');
-      for (const dead of ['onOpenModels', 'onToggleTheme']) {
-        assert.ok(!String(keys).split(',').includes(dead),
-          `运行时探针收到了死事件 ${dead}：${keys}`);
-      }
+      assert.ok(!String(keys).split(',').includes('onOpenModels'),
+        `运行时探针收到了死事件 onOpenModels：${keys}`);
     });
 
     // 用例 7：行为唯一（替换实现的 actions 只有一条路径）

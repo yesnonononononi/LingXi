@@ -16,17 +16,12 @@ import type {ProjectGroup} from './useSessionGrouping';
 export const SESSION_VISIBLE_LIMIT = 5;
 
 export interface SessionVisibilitySources {
-  /** 置顶分区（跨工作区，恒在最顶且恒展开）。 */
-  pinnedSessions: ComputedRef<ChatSession[]>;
   projectGroups: ComputedRef<ProjectGroup[]>;
   unassignedSessions: ComputedRef<ChatSession[]>;
   expandedWorkspaces: Ref<Record<string, boolean>>;
   /** 由 {@link useWorkspaceExpansion} 提供（activeSessionId watch 也会写它，故不由本 composable 创建） */
   fullyExpandedWorkspaces: Ref<Record<string, boolean>>;
 }
-
-/** 置顶分区的分组键：不参与截断，也不需要「展开显示」。 */
-export const PINNED_GROUP_KEY = 'ws-pinned';
 
 /** 历史对话分区的分组键：没有 workspace.id 可键控展开态。 */
 export const UNASSIGNED_GROUP_KEY = 'ws-unassigned';
@@ -42,7 +37,7 @@ export function useSessionVisibility(sources: SessionVisibilitySources): {
   branchedMenuItems: ComputedRef<BranchedMenuItem[]>;
   branchedOpenIndices: ComputedRef<number[]>;
 } {
-  const { pinnedSessions, projectGroups, unassignedSessions, expandedWorkspaces, fullyExpandedWorkspaces } = sources;
+  const { projectGroups, unassignedSessions, expandedWorkspaces, fullyExpandedWorkspaces } = sources;
 
   const isFullyExpanded = (key: string) => fullyExpandedWorkspaces.value[key] === true;
 
@@ -51,25 +46,24 @@ export function useSessionVisibility(sources: SessionVisibilitySources): {
   };
 
   // 按限制截断会话列表；超出时返回前 5 条，由「展开显示」控制全量。
-  // 置顶分区是用户亲手挑出来的，截断它就等于让第 6 个置顶会话要再点一次「展开显示」。
+  // 置顶会话排在自己组的最前面（见 useSessionGrouping 的 sortPinnedFirst），因此不会被截掉。
   const limitSessions = (key: string, sessions: ChatSession[]): ChatSession[] => {
-    if (key === PINNED_GROUP_KEY) return sessions;
     if (sessions.length <= SESSION_VISIBLE_LIMIT || isFullyExpanded(key)) return sessions;
     return sessions.slice(0, SESSION_VISIBLE_LIMIT);
   };
 
   /**
-   * 置顶 / 历史对话分区（没有 workspace.id 的两块）的展开态。
+   * 「历史对话」分区（唯一没有 workspace.id 的一块）的展开态。
    *
    * <p>工作区的展开态另有一处真源 `expandedWorkspaces`：激活会话时它会被自动展开逻辑写入，
-   * 所以不能在这里再存一份。而置顶与历史没有 id，早前**干脆没有状态**，派生索引就把它们
+   * 所以不能在这里再存一份。历史分组没有 id，早前**干脆没有状态**，派生索引就把它
    * 恒报为展开 —— 用户折叠后只要点到任意 folder，索引数组重算并回灌 BranchedMenu 的内部集合，
-   * 这两块就自己弹开（报障的「点 folder，另外两个分区同步展开」）。</p>
+   * 这块就自己弹开（报障的「点 folder，另外两个分区同步展开」）。</p>
    */
   const sectionOpen = ref<Record<string, boolean>>({});
 
-  /** 置顶与历史不按工作区 id 键控，展开态只认本文件的 `sectionOpen`。 */
-  const isIdlessSection = (key: string): boolean => key === PINNED_GROUP_KEY || key === UNASSIGNED_GROUP_KEY;
+  /** 历史对话不按工作区 id 键控，展开态只认本文件的 `sectionOpen`。 */
+  const isIdlessSection = (key: string): boolean => key === UNASSIGNED_GROUP_KEY;
 
   /** 语义键 `ws-<id>` → `expandedWorkspaces` 的键（工作区 id）。 */
   const toWorkspaceKey = (key: string): string => key.replace(/^ws-/, '');
@@ -122,16 +116,6 @@ export function useSessionVisibility(sources: SessionVisibilitySources): {
   const branchedMenuItems = computed<BranchedMenuItem[]>(() => {
     const items: BranchedMenuItem[] = [];
 
-    // 置顶分区恒在最顶；raw 为 null ⇒ 展开态走 sectionOpen（默认展开）。
-    if (pinnedSessions.value.length > 0) {
-      items.push({
-        label: t('chat.sidebar.pinned'),
-        value: PINNED_GROUP_KEY,
-        raw: null,
-        children: buildBranchedChildren(PINNED_GROUP_KEY, pinnedSessions.value)
-      });
-    }
-
     for (const group of projectGroups.value) {
       items.push({
         label: group.workspace.name || group.workspace.workDir || t('session.workspace'),
@@ -153,7 +137,7 @@ export function useSessionVisibility(sources: SessionVisibilitySources): {
     return items;
   });
 
-  // 展开态的唯一真源是语义键（ws-pinned / ws-<id> / ws-unassigned），索引只是一层投影：
+  // 展开态的唯一真源是语义键（ws-<id> / ws-unassigned），索引只是一层投影：
   // 任何一个分区变化只影响它自己那一项，不会波及其它分区。
   const branchedOpenIndices = computed<number[]>(() => {
     const indices: number[] = [];
