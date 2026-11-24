@@ -5,6 +5,8 @@ on:
     branches: [develop, main]
     paths:
       - 'plugins/**'
+      - 'frontend/scripts/pack-plugins.mjs'
+      - 'frontend/scripts/plugin-build.mjs'
       - 'packages/plugin-sdk/**'
       - 'frontend/src/extensions/**'
       - 'frontend/src/theme/**'
@@ -16,6 +18,8 @@ on:
     branches: [develop, main]
     paths:
       - 'plugins/**'
+      - 'frontend/scripts/pack-plugins.mjs'
+      - 'frontend/scripts/plugin-build.mjs'
       - 'packages/plugin-sdk/**'
       - 'frontend/src/extensions/**'
       - 'frontend/src/theme/**'
@@ -75,8 +79,8 @@ jobs:
       - name: 扩展内核、结构点与插件安装器测试
         working-directory: frontend
         run: |
-          npx tsx --test tests/extensions/*.test.ts tests/themeTokens.test.ts tests/pluginHost.test.ts tests/installedPlugins.test.ts
-          node --test tests/pluginsManager.test.cjs
+          npx tsx --test tests/extensions/*.test.ts tests/themeTokens.test.ts tests/pluginHost.test.ts tests/installedPlugins.test.ts tests/lingxiTerminalPlugin.test.ts
+          node --test tests/pluginsManager.test.cjs tests/pluginReleasePipeline.test.cjs
 
       - name: Plugin SDK 校验与打包测试
         working-directory: packages/plugin-sdk

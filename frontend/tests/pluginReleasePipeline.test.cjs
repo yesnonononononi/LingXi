@@ -1,0 +1,51 @@
+
+/**
+ * 发布链路守卫：内置插件必须**在 CI 里从源码重建**，否则安装包缺插件或带旧插件。
+ *
+ * <p>背景：`plugins-dist/` 是 .gitignore 目录，干净 runner 上不存在，而 electron-builder 的
+ * extraResources 正是从 `../plugins-dist` 取 `*.zip`。release.yml 走的是裸 `electron-builder`
+ * （不是 `npm run app:build`），所以漏掉 plugins:pack 会打出一个「一个内置插件都没有」的包，
+ * 而所有闸门照样全绿 —— 本地成功推不出 runner 成功。</p>
+ */
+const {test, describe} = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const FRONTEND_ROOT = path.resolve(__dirname, '..');
+const REPO_ROOT = path.resolve(FRONTEND_ROOT, '..');
+const packageConfig = require('../package.json');
+
+describe('发布链路：内置插件', () => {
+  test('plugins:pack 先从源码重建再打包（不许直接打包旧 dist）', () => {
+    const script = packageConfig.scripts['plugins:pack'];
+    assert.ok(script, '缺少 plugins:pack 脚本');
+    assert.match(script, /plugins:build:check/, 'plugins:pack 必须先跑 plugins:build:check');
+    assert.match(script, /pack-plugins\.mjs/, 'plugins:pack 最终要调 pack-plugins.mjs');
+  });
+
+  test('每个 app:build* 都经过 plugins:pack', () => {
+    const entries = Object.entries(packageConfig.scripts).filter(([name]) => name.startsWith('app:build'));
+    assert.ok(entries.length > 0, '没有 app:build* 脚本？');
+    for (const [name, script] of entries) {
+      assert.match(script, /plugins:pack/, `${name} 没有打包内置插件`);
+    }
+  });
+
+  test('release.yml 在 electron-builder 之前构建内置插件并核对 zip', () => {
+    const workflow = fs.readFileSync(path.join(REPO_ROOT, '.github/workflows/release.yml'), 'utf8');
+    const packAt = workflow.indexOf('npm run plugins:pack');
+    const builderAt = workflow.indexOf('electron-builder --win nsis');
+    assert.ok(packAt > 0, 'release.yml 没有 plugins:pack 步骤：runner 上 plugins-dist 不存在');
+    assert.ok(builderAt > 0, 'release.yml 没找到 electron-builder 步骤');
+    assert.ok(packAt < builderAt, 'plugins:pack 必须在 electron-builder 之前');
+    assert.match(workflow, /plugins-dist 里没有 zip/, '缺少「安装包缺内置插件」的显式拦截');
+  });
+
+  test('extraResources 从 ../plugins-dist 取 zip', () => {
+    const resource = (packageConfig.build.extraResources ?? []).find(item => item.to === 'plugins');
+    assert.ok(resource, 'extraResources 里没有 plugins 条目');
+    assert.equal(resource.from, '../plugins-dist');
+    assert.deepEqual(resource.filter, ['*.zip']);
+  });
+});

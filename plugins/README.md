@@ -330,7 +330,8 @@ ctx.runtime.onExit(info => { /* info.code / info.stderrTail */ });
 
 约束与回收：
 
-- **它不是沙箱**：进程跑在本机用户权限下，能读写用户的文件。界面必须让用户知道这一点。
+- **它不是沙箱**：进程跑在本机用户权限下，能读写用户的文件。这条必须让用户看得见 ——
+  写进 manifest 的 `description`（设置 → 插件列表里直接显示），在面板头部再挂个徽标也行，别一句话都不说。
 - 同时在跑的插件运行时最多 4 个；插件停用、覆盖安装、刷新快照、卸载、窗口销毁、页面重载
   （宿主与渲染层各兜一处）都会停掉对应进程，插件不必自己管。
 - 崩溃不自动重启：`onExit` 会区分「没起来就挂」（`starting: true`）与「跑挂了」，
@@ -401,6 +402,17 @@ node --test tests/lingxiTerminalPlugin.test.ts
 node-pty 是 N-API + 自带 prebuilds，Node 与 Electron 加载同一份二进制），真起一条 cmd 验输出与退出码。
 
 新增插件记得把测试文件手动加进 `frontend/package.json` 的 `test` 枚举 —— 那是显式清单，漏了等于没写。
+
+发布链路：内置插件必须**在 CI 里从源码重建**。
+
+```bat
+npm run plugins:pack        :: 内部先跑 plugins:build:check，再从源码打 zip
+```
+
+`plugins-dist/` 是 .gitignore 目录，干净 runner 上本来就不存在，而 electron-builder 的
+`extraResources` 从 `../plugins-dist` 取 `*.zip` —— 少一步 plugins:pack，打出来的包一个内置插件都没有，
+而所有闸门照样全绿。`release.yml` 在 electron-builder 之前显式跑它并核对 zip 非空；
+`tests/pluginReleasePipeline.test.cjs` 守着这条链（含每个 `app:build*` 都必须经过 plugins:pack）。
 
 ---
 

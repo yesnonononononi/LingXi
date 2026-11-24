@@ -147,6 +147,18 @@ jobs:
         working-directory: frontend
         run: node scripts/check-backend-startup.mjs
 
+      # ⚠️ plugins-dist/ 是 .gitignore 目录，干净 runner 上不存在，而 extraResources 从 ../plugins-dist 取
+      #    *.zip —— 漏了这步就打出一个「一个内置插件都没有」的安装包，而且闸门全绿。
+      #    这里同时从源码重建（plugins:build:check）再打 zip，保证发出去的插件是当前源码的状态。
+      - name: 构建内置插件包（源码 → dist → zip）
+        working-directory: frontend
+        run: npm run plugins:pack
+
+      - name: 校验安装包内的内置插件清单
+        working-directory: frontend
+        run: |
+          node -e "const fs=require('fs');const dir=require('path').resolve('../plugins-dist');const zips=fs.existsSync(dir)?fs.readdirSync(dir).filter(f=>f.endsWith('.zip')):[];if(zips.length===0){console.error('::error::plugins-dist 里没有 zip，安装包会缺内置插件');process.exit(1);}console.log('内置插件 zip:',zips.join(', '));"
+
       - name: 构建并打包（产出 nsis + latest.yml，但不发布）
         working-directory: frontend
         run: npx electron-builder --win nsis --x64 --publish never

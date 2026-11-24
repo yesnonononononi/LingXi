@@ -235,6 +235,15 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
       </button>
     </div>
 
+    <p class="plugins-group-hint">
+      <template v-if="activeGroup === 'builtin'">
+        随应用一起分发，跟版本更新；不能卸载，只能停用。
+      </template>
+      <template v-else>
+        你自己装的插件，装的是目录快照，改仓库或源目录不会自动生效。
+      </template>
+    </p>
+
     <p v-if="actionError || loadError" class="plugins-error">{{ actionError || loadError }}</p>
 
     <section>
@@ -252,7 +261,8 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
               <span class="truncate text-sm font-medium text-lx-primary">{{ plugin.name }}</span>
               <span class="text-[11px] text-lx-tertiary">v{{ plugin.version }}</span>
               <span v-if="plugin.author" class="text-[11px] text-lx-tertiary">· {{ plugin.author }}</span>
-               <span v-if="plugin.active" class="plugins-badge">已应用</span>
+              <span v-if="plugin.builtin" class="plugins-badge plugins-badge--builtin">内置</span>
+              <span v-if="plugin.active" class="plugins-badge">已应用</span>
             </div>
             <p v-if="plugin.description" class="mt-0.5 line-clamp-2 text-xs text-lx-secondary">{{ plugin.description }}</p>
             <p v-if="plugin.error" class="mt-1 text-xs text-lx-danger">{{ plugin.error }}</p>
@@ -398,6 +408,12 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
   color: var(--lx-accent);
   background: var(--lx-accent-soft);
 }
+/* 内置是「身份」，不是「状态」：用中性色，别和「已应用」抢注意力 */
+.plugins-badge--builtin {
+  color: var(--lx-text-secondary);
+  background: transparent;
+  border: 1px solid var(--lx-border-default);
+}
 .plugins-btn {
   padding: 0.375rem 0.75rem;
   border: 1px solid var(--lx-border-default);
@@ -435,6 +451,11 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
   color: var(--lx-text-primary);
   background: var(--lx-surface-elevated);
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+}
+.plugins-group-hint {
+  margin: -0.25rem 0 0.25rem;
+  font-size: 12px;
+  color: var(--lx-text-tertiary);
 }
 .plugins-empty {
   padding: 1.25rem;
