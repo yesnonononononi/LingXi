@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {copyFileSync, mkdtempSync, readFileSync, rmSync} from 'node:fs';
+import {copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -28,6 +28,20 @@ async function loadBuiltPlugin(): Promise<{activate: (ctx: unknown) => () => voi
   const target = join(dir, 'index.mjs');
   copyFileSync(join(PLUGIN_DIR, 'dist', 'index.js'), target);
   return (await import(pathToFileURL(target).href)) as unknown as {activate: (ctx: unknown) => () => void};
+}
+
+/** 递归列出插件源码树里的 ts / vue 文件（`.vue` 也要查，搬进来的视图最容易残留宿主路径）。 */
+function listTsFiles(dir: string): string[] {
+  const result: string[] = [];
+  for (const entry of readdirSync(dir, {withFileTypes: true})) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      result.push(...listTsFiles(full));
+    } else if (/\.(ts|vue)$/.test(entry.name)) {
+      result.push(full);
+    }
+  }
+  return result;
 }
 
 interface RecordedSlot {
@@ -88,6 +102,27 @@ test('清单 id 必须等于目录名（否则内置根扫描会把插件当坏�
   };
   assert.equal(manifest.id, 'design-prototype');
   assert.equal(manifest.frontend.main, 'dist/index.js');
+});
+
+test('插件源码里不许出现宿主内部依赖：不碰 window.electronAPI，不 import frontend/src', () => {
+  const files = listTsFiles(join(PLUGIN_DIR, 'src'));
+  assert.ok(files.length >= 6, '插件源码必须包含入口、画布与纯逻辑搬运件');
+  for (const file of files) {
+    const source = readFileSync(file, 'utf8');
+    const label = file.slice(PLUGIN_DIR.length + 1);
+    assert.doesNotMatch(source, /window\.electronAPI/, `${label} 直接摸了 window.electronAPI，应走 ctx.workspace / ctx.designCanvas`);
+    assert.doesNotMatch(source, /from '\.\.\/\.\.\//, `${label} 引用了插件目录之外的路径，插件产物是单文件 ESM，解析不到`);
+    assert.doesNotMatch(source, /from '\.\.\/\.\.\/\.\.\//, `${label} 引用了插件目录之外的路径`);
+  }
+});
+
+test('纯逻辑搬运件就位：helpers 与 3 个 composable，useDesignDocument 走 ctx.workspace', () => {
+  for (const rel of ['canvas/designCanvasHelpers.ts', 'canvas/useDesignComments.ts', 'canvas/useDesignVersions.ts', 'canvas/useDesignDocument.ts']) {
+    assert.ok(existsSync(join(PLUGIN_DIR, 'src', rel)), `${rel} 必须已搬进插件（B2）`);
+  }
+  const doc = readFileSync(join(PLUGIN_DIR, 'src/canvas/useDesignDocument.ts'), 'utf8');
+  assert.match(doc, /hostContext\(\)\.workspace/, '保存与监听必须走宿主注入的工作区能力');
+  assert.doesNotMatch(doc, /previewFile|writeDesignDocument\?\(/, '不许自己调 IPC：参数形态与回收都归宿主桥');
 });
 
 test('内容区只认领自己的插件标签：别的插件标签必须放过（chain 抢错就是白屏）', async () => {
