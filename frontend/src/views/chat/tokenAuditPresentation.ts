@@ -78,8 +78,6 @@ export interface TokenAuditContextSummary {
   ratioPercent: string | null;
   /** 进度条宽度，直接用后端 ratio 换算，如 `74.1%`。 */
   barWidth: string | null;
-  remainingTokens: number | null;
-  remainingPercent: string | null;
 }
 
 /** 「消息构成」里的一行。 */
@@ -131,25 +129,6 @@ export function pickRowRatio(
 ): number | null {
   if (!row) return null;
   const value = denominator === 'total' ? row.ratioByTotal : row.ratio;
-  return isKnownNumber(value) ? value : null;
-}
-
-/**
- * 当前分母口径的底数（token 数）。
- *
- * <p>面板必须把「百分比的分母是什么」写出来：`max` 是窗口上限，`total` 是框架估算的本次构成总量。
- * 两个数一般不等（后者不含框架没分桶的请求框架），只看百分比根本分不出它乘的是哪一个 ——
- * 这正是「占比之和 100% 但乘会话总量对不上各行 token」那类困惑的来源。</p>
- *
- * @param audit 归一化后的快照
- * @param denominator 当前分母口径
- * @returns 底数；未知返回 null（不渲染该行说明）
- */
-export function resolveRatioBasisTokens(
-  audit: SessionTokenAuditSnapshot | null | undefined,
-  denominator: TokenAuditRatioDenominator
-): number | null {
-  const value = denominator === 'total' ? audit?.estimatedTotalTokens : audit?.liveMaxTokens;
   return isKnownNumber(value) ? value : null;
 }
 
@@ -313,15 +292,11 @@ export function resolveContextSummary(audit?: SessionTokenAuditSnapshot | null):
   const used = isKnownNumber(audit?.liveTotalTokens) ? audit.liveTotalTokens : null;
   const max = isKnownNumber(audit?.liveMaxTokens) ? audit.liveMaxTokens : null;
   const ratio = isKnownNumber(audit?.liveRatio) ? audit.liveRatio : null;
-  const remaining = isKnownNumber(audit?.remainingTokens) ? audit.remainingTokens : null;
-  const remainingRatio = isKnownNumber(audit?.remainingRatio) ? audit.remainingRatio : null;
   return {
     usedTokens: used,
     maxTokens: max,
     ratioPercent: formatRatioPercent(ratio) || null,
     barWidth: formatBarWidth(ratio),
-    remainingTokens: remaining,
-    remainingPercent: formatRatioPercent(remainingRatio) || null,
   };
 }
 

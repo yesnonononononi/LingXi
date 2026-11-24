@@ -28,7 +28,6 @@ import {
   resolveContextSummary,
   resolveMessageRows,
   resolveOverheadSummary,
-  resolveRatioBasisTokens,
   resolveDynamicContextAttributionRows,
   resolveToolDefinitionRows,
   resolveToolGroupRows,
@@ -136,8 +135,6 @@ test('resolveContextSummary：全部消费后端字段，缺失保持 null', () 
   assert.equal(summary.maxTokens, 200000);
   assert.equal(summary.ratioPercent, '74.1%');
   assert.equal(summary.barWidth, '74.1%');
-  assert.equal(summary.remainingTokens, 51800);
-  assert.equal(summary.remainingPercent, '25.9%');
 });
 
 test('resolveContextSummary：空 VO 全为 null（绝不补 0）', () => {
@@ -147,8 +144,6 @@ test('resolveContextSummary：空 VO 全为 null（绝不补 0）', () => {
     maxTokens: null,
     ratioPercent: null,
     barWidth: null,
-    remainingTokens: null,
-    remainingPercent: null,
   });
   assert.equal(hasContextSection({sessionId: '1', displayState: 'NOT_COLLECTED'}), false);
   assert.equal(hasContextSection({sessionId: '1', displayState: 'NOT_COLLECTED', liveTotalTokens: 10}), true);
@@ -231,26 +226,13 @@ test('切换分母：分项 / 工具分组 / 工具定义都透传构成占比',
 
 test('分母 tab 的文案键两种语种都在（t() 走动态键，绕过了 TS 字面量检查）', () => {
   const source = readFileSync(resolve(process.cwd(), 'src/i18n/messages.ts'), 'utf8');
-  const blocks = source.match(/denominator: \{\s*label: '[^']+',\s*max: '[^']+',\s*total: '[^']+',\s*basis: '[^']+',\s*\},/g) ?? [];
-  assert.equal(blocks.length, 2, '中英两套文案都要有完整的 denominator 分组（含底数说明）');
+  const blocks = source.match(/denominator: \{\s*label: '[^']+',\s*max: '[^']+',\s*total: '[^']+',\s*\},/g) ?? [];
+  assert.equal(blocks.length, 2, '中英两套文案都要有完整的 denominator 分组');
   for (const option of RATIO_DENOMINATOR_OPTIONS) {
     assert.ok(option.labelKey.startsWith('chat.tokenAudit.denominator.'), option.labelKey);
   }
 });
 
-test('resolveRatioBasisTokens：两种口径各取自己的底数，缺失即 null（不拿另一个顶替）', () => {
-  const snapshot = collectedAudit();
-  assert.equal(resolveRatioBasisTokens(snapshot, 'max'), 200000, '上限口径的底数是窗口上限');
-  assert.equal(resolveRatioBasisTokens(snapshot, 'total'), 150053,
-    '构成口径的底数是框架估算总量');
-  assert.equal(resolveRatioBasisTokens(snapshot, 'total'), snapshot.estimatedTotalTokens);
-
-  const bare = normalizeTokenAuditSnapshot({...collectedAudit(), estimatedTotalTokens: undefined}, null);
-  assert.equal(resolveRatioBasisTokens(bare, 'total'), null,
-    '后端没下发估算总量时不渲染底数，更不能拿快照总量冒充分母');
-  assert.equal(resolveRatioBasisTokens(null, 'max'), null);
-  assert.equal(resolveRatioBasisTokens(undefined, 'total'), null);
-});
 
 test('normalizeTokenAuditSnapshot：estimatedTotalTokens 字符串收敛，缺失即未知', () => {
   const snapshot = normalizeTokenAuditSnapshot({...collectedAudit(), estimatedTotalTokens: '150053'}, null);
@@ -716,8 +698,6 @@ test('数值字段以字符串到达时仍正常渲染：148200 / 200k 与剩余
   assert.equal(summary.maxTokens, 200000);
   assert.equal(summary.ratioPercent, '74.1%');
   assert.equal(summary.barWidth, '74.1%');
-  assert.equal(summary.remainingTokens, 51800, '剩余可用行必须可见');
-  assert.equal(summary.remainingPercent, '25.9%');
   assert.equal(hasContextSection(snapshot), true);
 
   // 设计稿呈现：`148,200 / 200k`
@@ -761,8 +741,6 @@ test('非数字字符串 → 未知 → 整行不渲染（不猜 0）', () => {
 
     const summary = resolveContextSummary(snapshot);
     assert.equal(summary.usedTokens, null, '总量行整行不渲染');
-    assert.equal(summary.remainingTokens, null, '剩余可用行整行不渲染');
-    assert.equal(summary.remainingPercent, null);
     assert.equal(summary.barWidth, null);
     assert.equal(hasContextSection(snapshot), false, '整节不渲染');
   }
@@ -794,14 +772,12 @@ test('0 仍是已知值："0" 渲染 0，不当未知', () => {
 
   const summary = resolveContextSummary(snapshot);
   assert.equal(summary.usedTokens, 0, '0 是已知值，≠ null');
-  assert.equal(summary.remainingTokens, 0, '剩余 0 也要渲染');
   assert.equal(summary.ratioPercent, '0.0%');
-  assert.equal(summary.remainingPercent, '0.0%');
   assert.equal(summary.barWidth, '0.0%');
   assert.equal(hasContextSection(snapshot), true, '0 也算有实时数据');
-  assert.equal(formatTokenAmount(summary.remainingTokens), '0');
+  assert.equal(formatTokenAmount(summary.usedTokens), '0');
   // 表单里的 `0` 与「未知」在渲染上必须能区分
-  assert.notEqual(summary.remainingTokens, null);
+  assert.notEqual(summary.usedTokens, null);
 });
 
 test('formatTokenLimit：上限简写（200k / 1.2M / 原样小数值），缺失返回空串', () => {
