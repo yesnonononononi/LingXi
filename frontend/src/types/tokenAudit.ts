@@ -189,6 +189,13 @@ export interface SessionTokenAuditVO {
   remainingRatio?: TokenAuditNumeric;
   /** 快照总量。 */
   totalTokens?: TokenAuditNumeric;
+  /**
+   * 构成口径的分母：框架各估算桶之和，`ratioByTotal` 全部以它为分母。
+   *
+   * <p>与 `totalTokens` **不同源**，一般也不相等：后者是会话上下文总量，含框架没分桶的请求框架。
+   * 缺失表示整份快照没有任何可用估算。</p>
+   */
+  estimatedTotalTokens?: TokenAuditNumeric;
   /** 快照与实时的差额。 */
   driftTokens?: TokenAuditNumeric;
   /** 采集时刻（ISO 8601，可能是字符串也可能是 epoch 数值）。 */
@@ -365,6 +372,8 @@ export interface SessionTokenAuditSnapshot {
   remainingRatio: number | null;
   /** 快照总量。 */
   totalTokens: number | null;
+  /** 构成口径分母（框架估算总量）；null = 整份快照没有可用估算。 */
+  estimatedTotalTokens: number | null;
   /** 快照与实时的差额。 */
   driftTokens: number | null;
   /** 采集时刻（ISO 字符串或 epoch 数值，原样保留，由展示层解析）。 */

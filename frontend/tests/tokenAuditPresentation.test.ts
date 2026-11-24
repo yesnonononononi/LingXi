@@ -28,6 +28,7 @@ import {
   resolveContextSummary,
   resolveMessageRows,
   resolveOverheadSummary,
+  resolveRatioBasisTokens,
   resolveDynamicContextAttributionRows,
   resolveToolDefinitionRows,
   resolveToolGroupRows,
@@ -73,6 +74,8 @@ const collectedAudit = (): SessionTokenAuditSnapshot => ({
   liveRatio: 0.741,
   remainingTokens: 51800,
   remainingRatio: 0.259,
+  // 构成口径的底数：框架估算桶之和，故意与 liveTotalTokens 不同，用来钉住「两个总量不混用」
+  estimatedTotalTokens: 150053,
   capturedAt: '2026-11-08T05:00:00.000Z',
   messages: [
     {type: 'SYSTEM', tokens: 12400, ratio: 0.087, expandable: false},
@@ -228,11 +231,32 @@ test('切换分母：分项 / 工具分组 / 工具定义都透传构成占比',
 
 test('分母 tab 的文案键两种语种都在（t() 走动态键，绕过了 TS 字面量检查）', () => {
   const source = readFileSync(resolve(process.cwd(), 'src/i18n/messages.ts'), 'utf8');
-  const blocks = source.match(/denominator: \{\s*label: '[^']+',\s*max: '[^']+',\s*total: '[^']+',\s*\},/g) ?? [];
-  assert.equal(blocks.length, 2, '中英两套文案都要有完整的 denominator 分组');
+  const blocks = source.match(/denominator: \{\s*label: '[^']+',\s*max: '[^']+',\s*total: '[^']+',\s*basis: '[^']+',\s*\},/g) ?? [];
+  assert.equal(blocks.length, 2, '中英两套文案都要有完整的 denominator 分组（含底数说明）');
   for (const option of RATIO_DENOMINATOR_OPTIONS) {
     assert.ok(option.labelKey.startsWith('chat.tokenAudit.denominator.'), option.labelKey);
   }
+});
+
+test('resolveRatioBasisTokens：两种口径各取自己的底数，缺失即 null（不拿另一个顶替）', () => {
+  const snapshot = collectedAudit();
+  assert.equal(resolveRatioBasisTokens(snapshot, 'max'), 200000, '上限口径的底数是窗口上限');
+  assert.equal(resolveRatioBasisTokens(snapshot, 'total'), 150053,
+    '构成口径的底数是框架估算总量');
+  assert.equal(resolveRatioBasisTokens(snapshot, 'total'), snapshot.estimatedTotalTokens);
+
+  const bare = normalizeTokenAuditSnapshot({...collectedAudit(), estimatedTotalTokens: undefined}, null);
+  assert.equal(resolveRatioBasisTokens(bare, 'total'), null,
+    '后端没下发估算总量时不渲染底数，更不能拿快照总量冒充分母');
+  assert.equal(resolveRatioBasisTokens(null, 'max'), null);
+  assert.equal(resolveRatioBasisTokens(undefined, 'total'), null);
+});
+
+test('normalizeTokenAuditSnapshot：estimatedTotalTokens 字符串收敛，缺失即未知', () => {
+  const snapshot = normalizeTokenAuditSnapshot({...collectedAudit(), estimatedTotalTokens: '150053'}, null);
+  assert.equal(snapshot?.estimatedTotalTokens, 150053);
+  assert.equal(normalizeTokenAuditSnapshot({...collectedAudit(), estimatedTotalTokens: null}, null)?.estimatedTotalTokens, null);
+  assert.equal(normalizeTokenAuditSnapshot({...collectedAudit(), estimatedTotalTokens: 'N/A'}, null)?.estimatedTotalTokens, null);
 });
 
 test('normalizeTokenAuditSnapshot：ratioByTotal 字符串收敛，缺失即未知（不是 0）', () => {

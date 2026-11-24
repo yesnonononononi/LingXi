@@ -320,6 +320,7 @@ export function normalizeTokenAuditSnapshot(
     remainingTokens: toTokenAuditNumber(readField(raw, 'remainingTokens')),
     remainingRatio: toTokenAuditNumber(readField(raw, 'remainingRatio')),
     totalTokens: toTokenAuditNumber(readField(raw, 'totalTokens')),
+    estimatedTotalTokens: toTokenAuditNumber(readField(raw, 'estimatedTotalTokens')),
     driftTokens: toTokenAuditNumber(readField(raw, 'driftTokens')),
     capturedAt,
     failReason: typeof failReason === 'string' && failReason.trim() !== '' ? failReason : null,

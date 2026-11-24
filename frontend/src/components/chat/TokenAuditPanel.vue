@@ -55,6 +55,7 @@ import {
   resolveContextSummary,
   resolveMessageRows,
   resolveOverheadSummary,
+  resolveRatioBasisTokens,
   resolveDynamicContextAttributionRows,
   resolveToolDefinitionRows,
   resolveToolGroupRows,
@@ -272,6 +273,14 @@ const selectDenominator = (value: TokenAuditRatioDenominator): void => {
   ratioDenominator.value = value;
 };
 
+/**
+ * 当前分母口径的底数，紧贴切换器显示。
+ *
+ * <p>「占上限」的分母是窗口上限，「占构成」的分母是框架估算的本次构成总量，两个数一般不等。
+ * 不把它写出来，用户只能看到一堆百分比之和是 100%，却不知道乘哪个数才能回到 token。</p>
+ */
+const ratioBasisTokens = computed(() => resolveRatioBasisTokens(displayed.value, ratioDenominator.value));
+
 // 打开就拉一次；切换会话时先清空再按需重拉（关闭状态下不请求，省一次往返）。
 // 流推送无需订阅/退订：存储是模块级单例，推送由 useChatView 在会话级流上统一落库，
 // 这里只读（不新增连接、也不因面板开关而改变流的行为）。
@@ -432,27 +441,35 @@ watch(
                   <span class="shrink-0 text-lx-fs-md font-semibold text-lx-primary">{{ t('chat.tokenAudit.messageComposition') }}</span>
                 </div>
                 <!-- 分母口径切换：两种占比都是后端算好的字段，这里只选看哪一个。
-                     不并排显示两列 —— 一屏里两个百分比并排，用户必然拿它们互相比较。 -->
-                <div
-                  data-testid="token-audit-denominator"
-                  role="group"
-                  :aria-label="t('chat.tokenAudit.denominator.label')"
-                  class="flex shrink-0 items-center gap-0.5 rounded-lx-md border border-lx-border-subtle bg-lx-surface-sunken p-0.5"
-                >
-                  <button
-                    v-for="option in RATIO_DENOMINATOR_OPTIONS"
-                    :key="option.value"
-                    type="button"
-                    :data-testid="`token-audit-denominator-${option.value}`"
-                    :aria-pressed="ratioDenominator === option.value"
-                    :class="[
-                      'rounded px-1.5 py-0.5 text-lx-fs-2xs transition-colors',
-                      ratioDenominator === option.value
-                        ? 'bg-lx-surface-active text-lx-primary'
-                        : 'text-lx-muted hover:text-lx-secondary',
-                    ]"
-                    @click="selectDenominator(option.value)"
-                  >{{ t(option.labelKey) }}</button>
+                     不并排显示两列 —— 一屏里两个百分比并排，用户必然拿它们互相比较。
+                     底数贴在切换器下面：百分比离开分母就是一堆没法验算的数字。 -->
+                <div class="flex shrink-0 flex-col items-end gap-0.5">
+                  <div
+                    data-testid="token-audit-denominator"
+                    role="group"
+                    :aria-label="t('chat.tokenAudit.denominator.label')"
+                    class="flex items-center gap-0.5 rounded-lx-md border border-lx-border-subtle bg-lx-surface-sunken p-0.5"
+                  >
+                    <button
+                      v-for="option in RATIO_DENOMINATOR_OPTIONS"
+                      :key="option.value"
+                      type="button"
+                      :data-testid="`token-audit-denominator-${option.value}`"
+                      :aria-pressed="ratioDenominator === option.value"
+                      :class="[
+                        'rounded px-1.5 py-0.5 text-lx-fs-2xs transition-colors',
+                        ratioDenominator === option.value
+                          ? 'bg-lx-surface-active text-lx-primary'
+                          : 'text-lx-muted hover:text-lx-secondary',
+                      ]"
+                      @click="selectDenominator(option.value)"
+                    >{{ t(option.labelKey) }}</button>
+                  </div>
+                  <span
+                    v-if="ratioBasisTokens !== null"
+                    data-testid="token-audit-ratio-basis"
+                    class="text-lx-fs-2xs text-lx-faint"
+                  >{{ t('chat.tokenAudit.denominator.basis', {tokens: formatTokenAmount(ratioBasisTokens)}) }}</span>
                 </div>
               </div>
               <!-- 来源只声明一次：明细永远是最近一次审计快照，执行中也一样，
