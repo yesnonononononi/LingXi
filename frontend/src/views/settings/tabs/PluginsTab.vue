@@ -123,7 +123,8 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
               <span class="truncate text-sm font-medium text-lx-primary">{{ plugin.name }}</span>
               <span class="text-[11px] text-lx-tertiary">v{{ plugin.version }}</span>
               <span v-if="plugin.author" class="text-[11px] text-lx-tertiary">· {{ plugin.author }}</span>
-              <span v-if="plugin.active" class="plugins-badge">已应用</span>
+               <span v-if="plugin.active" class="plugins-badge">已应用</span>
+              <span v-if="plugin.builtin" class="plugins-badge">内置</span>
             </div>
             <p v-if="plugin.description" class="mt-0.5 line-clamp-2 text-xs text-lx-secondary">{{ plugin.description }}</p>
             <p v-if="plugin.error" class="mt-1 text-xs text-lx-danger">{{ plugin.error }}</p>
@@ -150,7 +151,15 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
             >
               {{ busyId === plugin.id ? '刷新中…' : '刷新快照' }}
             </button>
-            <button type="button" class="plugins-btn" :disabled="busyId === plugin.id" @click="handleUninstall(plugin)">卸载</button>
+            <button
+              v-if="!plugin.builtin"
+              type="button"
+              class="plugins-btn"
+              :disabled="busyId === plugin.id"
+              @click="handleUninstall(plugin)"
+            >
+              卸载
+            </button>
             <button
               type="button"
               :class="['plugins-btn', plugin.active ? '' : 'plugins-btn--primary']"

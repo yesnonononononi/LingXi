@@ -184,12 +184,60 @@ function listInstalledPlugins(pluginsRoot) {
       const manifest = readManifestFromDir(dir);
       if (manifest.id !== dirent.name) continue;
       // 来源路径只给界面判断「能不能刷新快照」并显示出处，不参与插件加载。
-      result.push({ ...manifest, sourceDir: readSourceMetaIn(dir)?.sourceDir ?? '' });
+      result.push({ ...manifest, sourceDir: readSourceMetaIn(dir)?.sourceDir ?? '', builtin: false });
     } catch {
       // 单个坏插件不影响其余插件列出
     }
   }
   return result;
+}
+
+/**
+ * 列出随包分发的内置插件。
+ *
+ * <p>布局与已安装快照一致（`<id>/manifest.json` + `dist/`），所以能共用同一套清单校验；
+ * 区别是**不复制**：内置根在 `resources/` 下，是应用自身只读资源，不需要经过安装对话框那道信任边界。</p>
+ */
+function listBuiltinPlugins(builtinRoot) {
+  if (!builtinRoot || !fs.existsSync(builtinRoot)) return [];
+  const result = [];
+  for (const dirent of fs.readdirSync(builtinRoot, { withFileTypes: true })) {
+    if (!dirent.isDirectory() || dirent.name.startsWith('.')) continue;
+    try {
+      const dir = path.join(builtinRoot, dirent.name);
+      const manifest = readManifestFromDir(dir);
+      if (manifest.id !== dirent.name) continue;
+      result.push({ ...manifest, sourceDir: '', builtin: true });
+    } catch {
+      // 内置插件坏掉不该拦住应用启动，交给渲染层少一个能力
+    }
+  }
+  return result;
+}
+
+/** 内置 id 由内核占用：用户装同名插件会顶掉受信身份，安装阶段直接拒绝。 */
+function assertNotBuiltinId(builtinRoot, id) {
+  if (!builtinRoot) return;
+  const dir = path.join(path.resolve(builtinRoot), id);
+  if (fs.existsSync(dir)) throw new Error(`插件 ID ${id} 由内置插件占用，请改名后再安装`);
+}
+
+/**
+ * 按 id 定位插件目录：内置优先。
+ *
+ * <p>内置优先不是偏好问题：受信插件要拿到写盘与 MCP 通道，若允许已安装副本用同一个 id 顶掉它，
+ * 等于让一份用户可改的代码继承受信身份。</p>
+ */
+function resolvePluginDir(builtinRoot, pluginsRoot, rawId) {
+  const id = sanitizePluginId(rawId);
+  if (!id) throw new Error('插件 ID 非法');
+  if (builtinRoot) {
+    const builtinDir = path.resolve(builtinRoot, id);
+    if (builtinDir.startsWith(path.resolve(builtinRoot) + path.sep) && fs.existsSync(builtinDir)) {
+      return { dir: builtinDir, builtin: true };
+    }
+  }
+  return { dir: resolveInstalledDir(pluginsRoot, id), builtin: false };
 }
 
 function resolveInstalledDir(pluginsRoot, rawId) {
@@ -210,8 +258,7 @@ function readOptionalTextFile(dir, rel, maxBytes, label) {
   return fs.readFileSync(filePath, 'utf8');
 }
 
-function readEntrySource(pluginsRoot, rawId) {
-  const dir = resolveInstalledDir(pluginsRoot, rawId);
+function readEntrySourceAt(dir) {
   const manifest = readManifestFromDir(dir);
   const styles = readOptionalTextFile(dir, manifest.styles, MAX_ASSET_BYTES, '插件样式文件');
   if (!manifest.main) {
@@ -223,8 +270,7 @@ function readEntrySource(pluginsRoot, rawId) {
 }
 
 /** 插件资源转成 data URL：渲染进程按相对路径取字体、图片，不暴露真实磁盘路径。 */
-function readAssetDataUrl(pluginsRoot, rawId, rawRelPath) {
-  const dir = resolveInstalledDir(pluginsRoot, rawId);
+function readAssetDataUrlAt(dir, rawRelPath) {
   const rel = sanitizeRelativePath(rawRelPath);
   if (!rel) throw new Error(`插件资源路径非法：${String(rawRelPath ?? '')}`);
   const filePath = path.resolve(dir, rel);
@@ -239,6 +285,15 @@ function readAssetDataUrl(pluginsRoot, rawId, rawRelPath) {
   if (fs.statSync(filePath).size > MAX_ASSET_BYTES) throw new Error(`插件资源超过 10MB：${rel}`);
   const mime = MIME_BY_EXT[path.extname(rel).toLowerCase()] ?? 'application/octet-stream';
   return `data:${mime};base64,${fs.readFileSync(filePath).toString('base64')}`;
+}
+
+/** 已安装插件视角的入口读取：内部仍走 `*At`，测试与旧调用方不用改签名。 */
+function readEntrySource(pluginsRoot, rawId) {
+  return readEntrySourceAt(resolveInstalledDir(pluginsRoot, rawId));
+}
+
+function readAssetDataUrl(pluginsRoot, rawId, rawRelPath) {
+  return readAssetDataUrlAt(resolveInstalledDir(pluginsRoot, rawId), rawRelPath);
 }
 
 /**
@@ -318,39 +373,69 @@ function toError(err) {
   return { ok: false, error: err instanceof Error ? err.message : String(err) };
 }
 
+/** 内置插件 id 集合（安装/刷新/卸载要挡住这些 id）。 */
+function listBuiltinIds(builtinRoot) {
+  return new Set(listBuiltinPlugins(builtinRoot).map(item => item.id));
+}
+
 /**
  * 内置插件根目录（随包分发的插件）。
  *
  * <p>打包态 = `<resourcesPath>/plugins`；开发态返回 null —— 仓库里的 `plugins/` 是**源码**，
  * 不是已安装快照，把它当内置根会绕开「安装即复制」的信任边界。</p>
  *
- * <p>只解析路径，不读盘、不注册、不复制：当前打包清单（`build.files` / `extraResources`）
- * 都不含 `plugins/`，所以这个函数暂时没有调用方，属于预留入口。
- * 将来要启用，必须在打包清单里真的放入 `resources/plugins/`，否则这里会指向一个空目录。</p>
+ * <p>只解析路径，不读盘、不注册、不复制：打包清单（`extraResources` 的 `../plugins`）会把仓库里的
+ * `plugins/<id>/`（`manifest.json` + `dist/`）放到 `resources/plugins/`，与已安装快照同构。</p>
+ *
+ * <p>开发态默认返回 null —— 仓库 `plugins/` 是源码目录，直接当内置根会让「改了没 build」的产物混进运行期。
+ * 需要本机试跑内置插件时用 `LINGXI_BUILTIN_PLUGINS_ROOT=<绝对路径>` 显式指一个根。</p>
  */
 function resolveBuiltinPluginsRoot(options = {}) {
-  const { isPackaged = false, resourcesPath = '' } = options;
+  const { isPackaged = false, resourcesPath = '', env } = options;
+  const override = typeof env?.LINGXI_BUILTIN_PLUGINS_ROOT === 'string' ? env.LINGXI_BUILTIN_PLUGINS_ROOT.trim() : '';
+  if (override) return path.resolve(override);
   if (!isPackaged) return null;
   const base = typeof resourcesPath === 'string' ? resourcesPath.trim() : '';
   if (!base) return null;
   return path.join(base, 'plugins');
 }
 
-function registerPluginsManager({ ipcMain, dialog, shell, getWindow, userDataDir, assertTrustedSender }) {
+function registerPluginsManager({ ipcMain, dialog, shell, getWindow, userDataDir, builtinPluginsRoot, assertTrustedSender }) {
   const pluginsRoot = path.resolve(userDataDir, 'plugins');
+  const builtinRoot = builtinPluginsRoot ? path.resolve(builtinPluginsRoot) : null;
   const handlers = {
-    'plugins:list': async () => ({ ok: true, plugins: listInstalledPlugins(pluginsRoot) }),
-    'plugins:read-entry': async (pluginId) => ({ ok: true, ...readEntrySource(pluginsRoot, pluginId) }),
-    'plugins:read-asset': async (request) => ({ ok: true, dataUrl: readAssetDataUrl(pluginsRoot, request?.id, request?.path) }),
+    'plugins:list': async () => {
+      // 内置优先：同 id 时已安装副本会被内置覆盖（前端只拿到一份身份，不能出现两个受信判定）
+      const builtinIds = listBuiltinIds(builtinRoot);
+      const installed = listInstalledPlugins(pluginsRoot).filter(item => !builtinIds.has(item.id));
+      return { ok: true, plugins: [...listBuiltinPlugins(builtinRoot), ...installed] };
+    },
+    'plugins:read-entry': async (pluginId) => {
+      const { dir } = resolvePluginDir(builtinRoot, pluginsRoot, pluginId);
+      return { ok: true, ...readEntrySourceAt(dir) };
+    },
+    'plugins:read-asset': async (request) => {
+      const { dir } = resolvePluginDir(builtinRoot, pluginsRoot, request?.id);
+      return { ok: true, dataUrl: readAssetDataUrlAt(dir, request?.path) };
+    },
     'plugins:install-from-dir': async () => {
       if (!dialog) return { ok: false, error: '当前环境不支持目录选择对话框' };
       const win = typeof getWindow === 'function' ? getWindow() : undefined;
       const picked = await dialog.showOpenDialog(win, { title: '选择插件目录（包含 manifest.json）', properties: ['openDirectory'] });
       if (picked.canceled || !picked.filePaths?.length) return { ok: false, canceled: true };
+      assertNotBuiltinId(builtinRoot, readManifestFromDir(picked.filePaths[0]).id);
       return { ok: true, manifest: installFromDir(pluginsRoot, picked.filePaths[0]) };
     },
-    'plugins:refresh': async (pluginId) => ({ ok: true, manifest: refreshFromSource(pluginsRoot, pluginId) }),
+    'plugins:refresh': async (pluginId) => {
+      if (listBuiltinIds(builtinRoot).has(sanitizePluginId(pluginId) ?? '')) {
+        return { ok: false, error: '内置插件随应用版本分发，不能刷新快照' };
+      }
+      return { ok: true, manifest: refreshFromSource(pluginsRoot, pluginId) };
+    },
     'plugins:uninstall': async (pluginId) => {
+      if (listBuiltinIds(builtinRoot).has(sanitizePluginId(pluginId) ?? '')) {
+        return { ok: false, error: '内置插件不能卸载，可以在插件管理里停用' };
+      }
       fs.rmSync(resolveInstalledDir(pluginsRoot, pluginId), { recursive: true, force: true });
       return { ok: true };
     },
@@ -390,8 +475,11 @@ module.exports = {
   sanitizeRelativePath,
   normalizeManifest,
   listInstalledPlugins,
+  listBuiltinPlugins,
   readEntrySource,
   readAssetDataUrl,
+  readEntrySourceAt,
+  readAssetDataUrlAt,
   installFromDir,
   refreshFromSource,
   resolveBuiltinPluginsRoot,

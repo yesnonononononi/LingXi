@@ -43,6 +43,7 @@ interface PluginEntry {
   readonly resolveAsset?: (relativePath: string) => Promise<string>;
   readonly sourceDir?: string;
   readonly trusted: boolean;
+  readonly builtin: boolean;
   active: boolean;
   activating?: Promise<boolean>;
   error?: string;
@@ -555,7 +556,8 @@ export async function registerPlugin(plugin: LingXiPlugin, options: RegisterPlug
     plugin,
     resolveAsset: options.resolveAsset,
     sourceDir: options.sourceDir,
-    trusted: options.trusted === true,
+    trusted: options.trusted === true || options.builtin === true,
+    builtin: options.builtin === true,
     active: false,
     disposables: [],
     commandCount: 0,
@@ -737,6 +739,7 @@ const pluginList = computed<RegisteredPluginInfo[]>(() =>
     active: entry.active,
     error: entry.error,
     sourceDir: entry.sourceDir,
+    builtin: entry.builtin,
     commandCount: entry.commandCount,
     rendererCount: entry.rendererCount,
     styleCount: entry.styleCount,

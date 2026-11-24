@@ -7,7 +7,7 @@ const { registerProjectPagePreview } = require('./project-page-preview.cjs');
 const { registerDesignMcpBridge } = require('./design-mcp-bridge.cjs');
 const { createBrowserMcpServer } = require('./browser-mcp-server.cjs');
 const { registerBackgroundImages } = require('./background-images.cjs');
-const { registerPluginsManager } = require('./plugins-manager.cjs');
+const { registerPluginsManager, resolveBuiltinPluginsRoot } = require('./plugins-manager.cjs');
 const { registerPluginHostFs } = require('./plugin-host-fs.cjs');
 const { registerImageActions } = require('./image-actions.cjs');
 const { registerNotificationWindow, normalizePayload } = require('./notification-window.cjs');
@@ -406,6 +406,11 @@ const pluginsManager = registerPluginsManager({
   shell,
   getWindow: () => mainWindow,
   userDataDir,
+  builtinPluginsRoot: resolveBuiltinPluginsRoot({
+    isPackaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    env: process.env,
+  }),
   assertTrustedSender,
 });
 

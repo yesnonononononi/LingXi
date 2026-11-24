@@ -226,6 +226,25 @@ function createStubIpc(trusted, userDataDir, pickedDir) {
   return { handlers, removed, api };
 }
 
+function createStubIpcWithBuiltin(trusted, userDataDir, pickedDir, builtinPluginsRoot) {
+  const handlers = new Map();
+  registerPluginsManager({
+    ipcMain: {
+      handle: (ch, fn) => handlers.set(ch, fn),
+      removeHandler: (ch) => handlers.delete(ch),
+    },
+    dialog: {
+      showOpenDialog: async () => pickedDir ? { canceled: false, filePaths: [pickedDir] } : { canceled: true, filePaths: [] },
+    },
+    shell: { openPath: async () => '' },
+    getWindow: () => null,
+    userDataDir,
+    builtinPluginsRoot,
+    assertTrustedSender: () => trusted,
+  });
+  return { handlers };
+}
+
 test('IPC 注册、未授权来源全拒与 close 注销', async (t) => {
   const tmp = withTempDir(t, 'lx-plugins-ipc-');
   const untrusted = createStubIpc(false, tmp);
@@ -283,6 +302,55 @@ test('resolveBuiltinPluginsRoot：只解析不读盘，开发态恒为 null', (t
   assert.equal(resolveBuiltinPluginsRoot({isPackaged: true}), null);
   assert.equal(resolveBuiltinPluginsRoot({isPackaged: true, resourcesPath: '   '}), null);
   assert.equal(resolveBuiltinPluginsRoot({isPackaged: true, resourcesPath: 42}), null);
+});
+
+test('内置插件：随包根目录合并进清单、优先于同 id 安装副本、不可卸载/刷新/被同名顶替', async (t) => {
+  const tmp = withTempDir(t, 'lx-builtin-life-');
+  const builtinRoot = path.join(tmp, 'resources', 'plugins');
+  const pluginsRoot = path.join(tmp, 'plugins');
+  createSamplePluginDir(builtinRoot, 'design.protocol');
+  fs.mkdirSync(pluginsRoot, { recursive: true });
+  // 用户装了一个同 id 的副本：清单里只能出现内置那一份，否则前端会拿到两个身份
+  createSamplePluginDir(pluginsRoot, 'design.protocol', {version: '0.0.1'});
+  createSamplePluginDir(pluginsRoot, 'user.skin', {version: '9.9.9'});
+
+  const stub = createStubIpcWithBuiltin(true, tmp, null, builtinRoot);
+
+  const list = await stub.handlers.get('plugins:list')({});
+  assert.deepEqual(list.plugins.map(p => p.id).sort(), ['design.protocol', 'user.skin']);
+  const builtin = list.plugins.find(p => p.id === 'design.protocol');
+  assert.equal(builtin.builtin, true, '内置插件必须标 builtin，前端据此给受信能力');
+  assert.equal(builtin.version, '1.2.0', '同 id 时必须用内置那一份，不能让安装副本顶掉受信身份');
+  assert.equal(list.plugins.find(p => p.id === 'user.skin').builtin, false);
+
+  const entry = await stub.handlers.get('plugins:read-entry')({}, 'design.protocol');
+  assert.equal(entry.ok, true);
+  assert.match(entry.source, /apply/);
+
+  assert.match((await stub.handlers.get('plugins:uninstall')({}, 'design.protocol')).error, /内置插件不能卸载/);
+  assert.match((await stub.handlers.get('plugins:refresh')({}, 'design.protocol')).error, /内置插件/);
+});
+
+test('内置插件：安装同名插件被拒（否则用户可改的代码会继承受信身份）', async (t) => {
+  const tmp = withTempDir(t, 'lx-builtin-id-');
+  const builtinRoot = path.join(tmp, 'resources', 'plugins');
+  createSamplePluginDir(builtinRoot, 'design.protocol');
+  const pickedDir = createSamplePluginDir(path.join(tmp, 'picked'), 'design.protocol');
+
+  const stub = createStubIpcWithBuiltin(true, tmp, pickedDir, builtinRoot);
+  const res = await stub.handlers.get('plugins:install-from-dir')({});
+  assert.equal(res.ok, false);
+  assert.match(res.error, /由内置插件占用/);
+});
+
+test('resolveBuiltinPluginsRoot：环境变量可指本机根，开发态默认仍为 null', (t) => {
+  const root = path.join(withTempDir(t, 'lx-builtin-env-'), 'plugins');
+  assert.equal(
+    resolveBuiltinPluginsRoot({isPackaged: false, env: {LINGXI_BUILTIN_PLUGINS_ROOT: root}}),
+    path.resolve(root),
+    '本机试跑内置插件需要显式指根，且不能被 isPackaged=false 拦掉',
+  );
+  assert.equal(resolveBuiltinPluginsRoot({isPackaged: false, env: {}}), null, '不设环境变量时开发态不会自动读仓库 plugins/');
 });
 
 test('manifest v3：支持纯声明式插件、拒绝非空 backend、可通过 allowV2:false 拒绝旧协议', (t) => {

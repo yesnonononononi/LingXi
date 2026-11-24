@@ -191,6 +191,8 @@ export interface InstalledPluginManifest {
   readonly description: string;
   readonly author: string;
   readonly publisher?: string;
+  /** 随包分发的内置插件：默认启用、可停用不可卸载，并继承受信能力（写盘 / 监听 / 画布 MCP）。 */
+  readonly builtin?: boolean;
   readonly contributes?: {
     readonly themes?: ReadonlyArray<{
       readonly id: string;

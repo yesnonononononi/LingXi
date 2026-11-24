@@ -151,6 +151,9 @@ function toLazyPlugin(api: ElectronPluginsAPI, manifest: InstalledPluginManifest
 function registerInstalled(api: ElectronPluginsAPI, manifest: InstalledPluginManifest): Promise<void> {
   return registerPlugin(toLazyPlugin(api, manifest), {
     sourceDir: manifest.sourceDir || undefined,
+    // 内置插件随应用签名分发：默认启用，并继承写盘 / 文件监听 / 画布 MCP 这些受信能力
+    trusted: manifest.builtin === true,
+    autoActivate: manifest.builtin === true,
     async resolveAsset(relativePath) {
       const result = await api.readAsset({ id: manifest.id, path: relativePath });
       if (!result.ok || !result.dataUrl) throw new Error(result.error ?? `读取插件资源失败：${relativePath}`);

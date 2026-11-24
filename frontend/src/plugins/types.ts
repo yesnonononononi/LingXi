@@ -287,6 +287,8 @@ export interface RegisterPluginOptions {
    * 让它自称受信等于把写盘权限广播给任何装进来的插件。</p>
    */
   readonly trusted?: boolean;
+  /** 随包分发的内置插件：默认启用，且天然受信（`trusted` 由它派生）。 */
+  readonly builtin?: boolean;
 }
 
 export interface RegisteredPluginInfo {
@@ -298,6 +300,8 @@ export interface RegisteredPluginInfo {
   readonly active: boolean;
   readonly error?: string;
   readonly sourceDir?: string;
+  /** 随包分发的内置插件：默认启用、可停用不可卸载。 */
+  readonly builtin?: boolean;
   readonly commandCount: number;
   readonly rendererCount: number;
   readonly styleCount: number;
