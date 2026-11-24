@@ -18,6 +18,8 @@ import {
 } from '../extensions';
 import {addPluginStyle, clearPluginStyles, countPluginStyles, resetPluginStyles} from './pluginStyles';
 import {buildPluginPreviewTabsApi, closePluginTabs, resetPluginTabs} from './pluginPreviewTabs';
+import {buildPluginWorkspaceApi} from './pluginWorkspace';
+import {buildPluginDesignCanvasContext} from './pluginDesignCanvas';
 import type {
   BeforeSendContext,
   Disposable,
@@ -40,6 +42,7 @@ interface PluginEntry {
   readonly plugin: LingXiPlugin;
   readonly resolveAsset?: (relativePath: string) => Promise<string>;
   readonly sourceDir?: string;
+  readonly trusted: boolean;
   active: boolean;
   activating?: Promise<boolean>;
   error?: string;
@@ -322,6 +325,8 @@ function buildContext(entry: PluginEntry): PluginContext {
     pluginId: entry.plugin.id,
     storage: buildPluginStorage(entry.plugin.id),
     previewTabs: buildPluginPreviewTabsApi(entry.plugin.id),
+    workspace: entry.trusted ? buildPluginWorkspaceApi() : undefined,
+    designCanvas: entry.trusted ? buildPluginDesignCanvasContext(track) : undefined,
     styles: {
       add(css, options) {
         const dispose = addPluginStyle(entry.plugin.id, css, options);
@@ -550,6 +555,7 @@ export async function registerPlugin(plugin: LingXiPlugin, options: RegisterPlug
     plugin,
     resolveAsset: options.resolveAsset,
     sourceDir: options.sourceDir,
+    trusted: options.trusted === true,
     active: false,
     disposables: [],
     commandCount: 0,

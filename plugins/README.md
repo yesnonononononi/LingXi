@@ -152,6 +152,13 @@ export function apply(ctx) {
 | `ctx.previewTabs.open/update/close/closeAll` | 在右侧预览面板开自己的标签页（见下） |
 | `ctx.theme.getTokensCss()` | 令牌表 CSS 原文（与宿主 `theme/tokens.css` 同字节），要整体注入产物时用 |
 | `globalThis.LingXi.components.LxSelect` | 宿主通用下拉（主题/键盘/无障碍与宿主一致），只读白名单 |
+| `ctx.workspace.writeDesignDocument({sessionId, path, content})` | 工作区落盘（主进程白名单：仅 `.lingxi/design/*.html`）。**仅内置受信插件** |
+| `ctx.workspace.watchFile({sessionId, path}, onChange)` | 监听工作区文件，返回 `{content, dispose}`：Agent 改完自动重载靠它。**仅内置受信插件** |
+| `ctx.designCanvas.onRequest(fn)` / `respond(payload)` | 应答主进程 `design_get_state` / `design_resolve_comment`。**仅内置受信插件** |
+
+> **受信插件（内置）才有 `ctx.workspace` 与 `ctx.designCanvas`。** 判定来自宿主登记方（随包内置根），
+> 不读 manifest——插件自称受信就等于自我授权写盘。第三方插件里这两个字段是 `undefined`，
+> 用了要显式判空。停用插件时宿主会摘掉 IPC 订阅，插件不用（也不能）管。
 
 `activate` 返回的函数会在停用/卸载时调用，**所有贡献都要进这个清理函数**。
 宿主另外还会按 pluginId 强制清扫样式节点和槽位条目兜底，但别指望兜底。
