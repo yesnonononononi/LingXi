@@ -498,6 +498,10 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
     }
     const view = new WebContentsView({webPreferences: {
       session: previewSession, nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true,
+      // 关掉后台节流：面板为了露出悬浮菜单/弹窗会把原生视图 setVisible(false)，
+      // 默认设置下页面会被判成 hidden（visibilitychange），抖音这类站点会自行重载或暂停播放，
+      // 用户看到的是「点一下按钮页面重载了」。
+      backgroundThrottling: false,
     }});
     applyViewTheme(view);
     const tab = {id: randomUUID(), view, contents: view.webContents, url: '', title: '', favicon: '', loadState: 'idle',
@@ -799,7 +803,12 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
         // 带 tabId ＝「就在这个标签里跳」（地址栏回车、预览面板指名的标签）；
         // 不带 ＝「打开一个网页」（书签），交给 resolveOpenTarget 决定复用还是新开。
         const tab = request.tabId ? requireTab(state, request.tabId) : resolveOpenTarget(state, url);
-        load(state, tab, url); break;
+        // 「打开一个网页」（书签/外部入口）命中当前这页、且上次是正常加载完的：只激活，不再 loadURL，
+        // 否则点一下当前页的书签就把用户正在看的页面整个刷掉（抖音这类站点还会顺势超时）。
+        // 地址栏回车（带 tabId）仍按浏览器习惯原地重载，那是用户明确要求的。
+        const alreadyThere = !request.tabId && tab.url === url && tab.loadState === 'loaded';
+        if (!alreadyThere) load(state, tab, url);
+        break;
       }
       case 'back': case 'forward': case 'reload': case 'stop': {
         const tab = requireTab(state, request.tabId);

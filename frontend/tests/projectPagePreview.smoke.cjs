@@ -71,8 +71,12 @@ async function assertBounds() {
   }, '原生视图与面板对齐');
 }
 function restrictNetwork(targetSession, localOrigins) {
+  // 回环地址一律放行：demo 服务器是临时的，页面被重新显示时 Chromium 会重取一次 favicon，
+  // 那时端口已经关了 —— 这属于本机自测噪声，不是外泄。要拦的是非回环的外部请求。
+  const isLoopback = origin => /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(origin);
   targetSession.webRequest.onBeforeRequest({urls: ['http://*/*', 'https://*/*']}, (details, callback) => {
-    const allowed = [...localOrigins, remoteOrigin].includes(new URL(details.url).origin);
+    const origin = new URL(details.url).origin;
+    const allowed = [...localOrigins, remoteOrigin].includes(origin) || isLoopback(origin);
     if (!allowed) unexpectedRequests.push(details.url);
     callback({cancel: !allowed});
   });
@@ -122,9 +126,11 @@ import {computed, provide, ref, watch} from 'vue';
 import FilePreviewPanel from '../../../src/components/chat/FilePreviewPanel.vue';
 import LxModal from '../../../src/components/common/LxModal.vue';
 import {useProjectPagePreview} from '../../../src/composables/useProjectPagePreview';
+import {useBrowserBookmarks} from '../../../src/composables/useBrowserBookmarks';
 import {PROJECT_PAGE_PREVIEW_KEY} from '../../../src/types/projectPagePreview';
 import '../../../src/style.css';
 const page = useProjectPagePreview();
+const bk = useBrowserBookmarks();
 provide(PROJECT_PAGE_PREVIEW_KEY, page);
 const activeTabKey = ref('page:init'); const visible = ref(true); const modal = ref(false);
 const pageTabs = computed(() => [
@@ -134,7 +140,7 @@ const pageTabs = computed(() => [
 watch(() => page.activeTabId.value, id => {
   if (id && !activeTabKey.value.startsWith('file:')) activeTabKey.value = 'page:' + id;
 }, {immediate: true});
-window.__demo = {page, activeTabKey, visible, modal};
+window.__demo = {page, activeTabKey, visible, modal, bk};
 </script><template>
 <main style="display:flex;height:100vh;margin:0"><section style="flex:1;min-width:0">LX · 原生网页预览</section>
 <FilePreviewPanel v-if="page.open.value" v-show="visible" :tabs="[]" activeId="" :isDark="false"
@@ -222,10 +228,49 @@ window.__demo = {page, activeTabKey, visible, modal};
   await run('window.__demo.modal.value=false');
   await waitFor(() => getView().getVisible(), '弹窗关闭后恢复');
   assert.equal(getView(), initialView);
+  // 收藏菜单与「点当前页书签」都不许碰页面本身：展开菜单会把原生视图临时隐藏，
+  // 点当前页那条书签是「回到这一页」而不是「刷新掉现场」。
+  const navCount = () => nativeEvents.filter(event => event.id === initialView.webContents.id && event.name === 'did-start-navigation').length;
+  const navBefore = navCount();
+  await run("document.querySelector('[data-testid=page-bookmarks-menu-btn]').click()");
+  await waitFor(() => run("!!document.querySelector('[data-testid=page-bookmarks-popover]')"), '收藏菜单展开');
+  // 菜单是 DOM 浮层，原生视图必须让位（否则盖住菜单）；关掉菜单后必须原样回来，否则用户看到的是白屏。
+  await waitFor(() => !getView().getVisible(), '展开收藏菜单时原生视图让位');
+  assert.equal(navCount(), navBefore, '展开收藏菜单不得触发导航/重载');
+  await run("document.querySelector('[data-testid=page-bookmark-toggle]').click()");
+  await delay(200);
+  assert.equal(navCount(), navBefore, '收藏当前页不得触发导航/重载');
+  await run("document.querySelector('.bookmark-row-open').click()");
+  await waitFor(() => getView().getVisible(), '点书签后原生视图必须恢复可见');
+  await delay(500);
+  assert.equal(navCount(), navBefore, '点当前页那条书签不得把页面重载');
+  assert.equal(getView(), initialView, '点当前页书签不得换视图');
+  assert.equal(await runPage("document.getElementById('name').value"), 'kept', '页面现场必须保留');
+  assert.equal(await runPage("document.getElementById('count').textContent"), '2');
+  // 点「另一页」的书签＝打开一个网页：新标签要落在前台并真的把页面画出来，不能停在菜单让位的隐藏态。
+  await run(`window.__demo.bk.toggleBookmark({url: ${JSON.stringify(origin + '/bookmarked')}, title: 'bookmarked'})`);
+  await run("document.querySelector('[data-testid=page-bookmarks-menu-btn]').click()");
+  await waitFor(() => !getView().getVisible(), '收藏菜单再次让位');
+  await run("document.querySelector('.bookmark-row-open').click()");
+  await waitFor(() => run('window.__demo.page.tabs.value.length === 2'), '书签打开新标签');
+  await waitFor(() => getViews().some(view => view.webContents.getURL() === origin + '/bookmarked'), '书签页面已加载');
+  const bookmarkedView = getViews().find(view => view.webContents.getURL() === origin + '/bookmarked');
+  await waitFor(() => bookmarkedView.getVisible(), '书签新标签必须可见（白屏即失败）');
+  assert.equal(await bookmarkedView.webContents.executeJavaScript("document.getElementById('heading').textContent"), 'native project page');
+  await assertBounds();
+  const bookmarkedTabId = await run('window.__demo.page.activeTabId.value');
+  assert.notEqual(bookmarkedTabId, firstTabId);
+  await run(`document.querySelector('[data-tab-key="page:${bookmarkedTabId}"] .unified-tab-close').click()`);
+  await waitFor(() => initialView.getVisible(), '关闭书签新标签后回到原页');
+  assert.equal(await runPage("document.getElementById('name').value"), 'kept');
+  assert.equal(navCount(), navBefore, '全程都不得碰原页面');
   await run("document.querySelector('button[aria-label=最大化预览]').click()");
   await assertBounds();
   assert.ok(getView().getBounds().width > 1200);
   await run("document.querySelector('button[aria-label=还原面板]').click()");
+  // 还原是异步的（ref → 下一帧重排）：不等到视图真的变窄，assertBounds 会拿「还没还原」的
+  // 两边尺寸自证对齐，接着记下的 widthBefore 就是最大化宽度，拖拽断言必假失败。
+  await waitFor(() => getView().getBounds().width < 1200, '还原面板后视图变窄');
   await assertBounds();
   const widthBefore = getView().getBounds().width;
   await run("document.querySelector('.resize-handle').dispatchEvent(new PointerEvent('pointerdown',{button:0,clientX:1200,bubbles:true}))");
@@ -233,7 +278,7 @@ window.__demo = {page, activeTabKey, visible, modal};
   await run("window.dispatchEvent(new PointerEvent('pointermove',{clientX:1100,bubbles:true}));window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}))");
   await waitFor(() => getView().getVisible(), '拖拽结束恢复');
   await assertBounds();
-  assert.ok(getView().getBounds().width > widthBefore + 50);
+  assert.ok(getView().getBounds().width > widthBefore + 50, `拖拽后视图应变宽: ${widthBefore} -> ${getView().getBounds().width}`);
   window.setSize(1280, 820);
   await assertBounds();
   window.webContents.setZoomFactor(1.25);

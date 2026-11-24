@@ -160,10 +160,13 @@ export function useProjectPagePreview(): ProjectPagePreviewApi {
   const openAddress = (address?: string, options?: {reuseTab?: boolean}): void => {
     open.value = true;
     if (address === undefined) return;
+    addressError.value = '';
     const result = validateProjectPageUrl(address);
     if (!result.ok) { addressError.value = t(REJECT_KEYS[result.reason]); return; }
-    updateAddress(result.url);
     const reuseTab = options?.reuseTab !== false;
+    // 草稿只属于「就地导航的那个标签」：书签可能落到别的标签，写进当前标签会让地址栏
+    // 停在别人的网址上且再也回不来（applyState 只覆盖未编辑的草稿）。
+    if (reuseTab) updateAddress(result.url);
     execute({
       action: 'navigate',
       tabId: reuseTab ? (activeTabId.value || undefined) : undefined,

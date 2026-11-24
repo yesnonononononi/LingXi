@@ -376,6 +376,17 @@ test('前端按权威快照渲染标签，草稿独立，旧版本和旧会话�
   assert.notEqual(preview.activeTabId.value, first);
 });
 
+test('书签打开新页面不往当前标签写草稿，切回原标签地址栏不会被串页', async t => {
+  const h = createHarness(); t.after(() => h.registration.close()); installBridge(t, h.bridge);
+  const preview = useProjectPagePreview(); t.after(() => preview.close());
+  preview.openAddress(ADDRESS); await delay(0);
+  const first = preview.activeTabId.value;
+  preview.openAddress(OTHER_ADDRESS, {reuseTab: false}); await delay(0);
+  assert.notEqual(preview.activeTabId.value, first);
+  preview.activateTab(first); await delay(0);
+  assert.equal(preview.addressInput.value, ADDRESS);
+});
+
 test('收起面板保留主进程会话：不换代、不销毁标签，重开原样恢复', async t => {
   const h = createHarness(); t.after(() => h.registration.close()); installBridge(t, h.bridge);
   const preview = useProjectPagePreview(); t.after(() => preview.close());
