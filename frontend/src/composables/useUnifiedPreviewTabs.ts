@@ -78,30 +78,6 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
     return next;
   };
 
-  /**
-   * 空白页判定：插件的入口卡片要把「当前这一页」顶掉，前提是它还没承载任何内容。
-   *
-   * <p>`new:` 是宿主的空白新标签页；`page:` 只有在 URL 还没输时才算空白 —— 本项目「新建标签页」
-   * 走的是主进程建页（`createNewTab` → `openPageFromNewTab('')`），卡片点下去时当前页就是后者。
-   * 已导航的页面不算空白，不能因为插件要开标签就吞掉用户正在看的页面。</p>
-   */
-  const isBlankTabKey = (key: string): boolean => {
-    if (key.startsWith('new:')) return true;
-    if (!key.startsWith('page:')) return false;
-    const tab = pagePreview.tabs.value.find(item => item.id === key.slice(5));
-    return tab?.url.trim() === '';
-  };
-
-  /** 顶掉空白页要连实体一起删：只从 `tabOrder` 换键会留下一个不可达的空标签。 */
-  const dropBlankTab = (key: string): void => {
-    if (key.startsWith('new:')) {
-      const id = key.slice(4);
-      newTabs.value = newTabs.value.filter(tab => tab.id !== id);
-      return;
-    }
-    if (key.startsWith('page:')) pagePreview.closeTab(key.slice(5));
-  };
-
   // 同步文件标签增删
   watch(
     () => fileTabs.value.map(tab => tab.id),
@@ -303,13 +279,12 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
   // 插件 `previewTabs.open` 的落点：登记表已经加好了，这里只负责替换/激活 + 把面板亮出来
   watch(pluginTabReveal, ({key, replaceKey}) => {
     if (!key || !pluginPanelTabs.some(tab => tab.key === key)) return;
-    // 插件没显式点名要顶掉谁时，当前若停在一张空白页就顶掉它：
-    // 用户看到的是「这一页变身成插件页」，而不是「又开一张、那张空页还赖在标签条上」。
-    // 空白页有两种：真正的 `new:` 标签页，以及本项目实际在用的「URL 还没输的浏览页 `page:`」
-    // ——宿主 `createNewTab` 走的是主进程建页，所以卡片点下去时当前页几乎总是后者。
-    const target = replaceKey || (isBlankTabKey(activeTabKey.value) ? activeTabKey.value : '');
-    if (target) dropBlankTab(target);
-    ensureInOrder(key, target || undefined);
+    if (replaceKey?.startsWith('new:')) {
+      // 顶掉的那张新标签页要连实体一起删：只从 tabOrder 换键会留下一个不可达的空标签
+      const replacedId = replaceKey.slice(4);
+      newTabs.value = newTabs.value.filter(tab => tab.id !== replacedId);
+    }
+    ensureInOrder(key, replaceKey);
     activateTab(key);
   });
 

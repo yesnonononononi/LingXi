@@ -338,17 +338,3 @@ test('目录树接线：卡片/工具栏按钮 -> 面板级 treeVisible -> 树�
   assert.match(tabs, /payload\.type === 'files'[\s\S]{0,80}openFileTree\(\)/, 'newTabAction 必须处理 files');
   assert.match(tabs, /const openFileTree = \(\): void => \{\n    fileTreeOpen\.value = true;/, '打开树只置标记，不新增标签');
 });
-
-test('插件入口卡片顶掉「空白页」：URL 还没输的浏览页也算空白', () => {
-  // 宿主 `createNewTab` 走主进程建页（`openPageFromNewTab('')`），所以卡片点下去时当前页是 `page:`，
-  // 只认 `new:` 的话插件标签会另开一张、空白页赖在标签条上不走。
-  const tabs = read('src/composables/useUnifiedPreviewTabs.ts');
-  assert.match(
-    tabs,
-    /const isBlankTabKey = \(key: string\): boolean => \{[\s\S]{0,420}tab\?\.url\.trim\(\) === ''/,
-    '空白页判定必须覆盖「URL 为空的 page: 标签」',
-  );
-  assert.match(tabs, /const dropBlankTab = \(key: string\): void => \{[\s\S]{0,320}pagePreview\.closeTab\(/, '顶掉空白浏览页要连实体一起关');
-  assert.match(tabs, /replaceKey \|\| \(isBlankTabKey\(activeTabKey\.value\)/, '插件 open 的落点必须先判空白页再决定顶掉谁');
-  assert.doesNotMatch(tabs, /activeTabKey\.value\.startsWith\('new:'\) \? activeTabKey\.value/, '不得退回「只认 new: 标签」的旧写法');
-});
