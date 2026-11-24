@@ -27,6 +27,7 @@ import com.summit.dp.model.domain.ModelNoFoundException;
 import com.summit.dp.personalization.application.convert.PersonalizationConvert;
 import com.summit.dp.personalization.application.vo.PersonalizationVO;
 import com.summit.dp.personalization.domain.repository.PersonalizationRepository;
+import com.summit.dp.session.application.convert.UserImageViewAssembler;
 import com.summit.dp.session.application.port.SessionDraftImageStore;
 import com.summit.dp.session.application.port.SessionDraftStore;
 import com.summit.dp.session.application.service.ConversationTranscriptService;
@@ -351,7 +352,7 @@ public class RequestPreparer {
                 context.pendingUserMessage());
 
         // 首条消息落库＝草稿转正：改名 + 清 draft_key，与轮次同事务。
-        promoteDraftIfNeeded(executionContext.sessionId(), context.pendingUserMessage().text());
+        promoteDraftIfNeeded(executionContext.sessionId(), context.pendingUserMessage());
         // 草稿图片的字节已经进了这条用户消息，事务提交后草稿目录不再有读者。
         if (!context.draftImageIds().isEmpty()) {
             deleteDraftImagesAfterCommit(executionContext.sessionId());
@@ -360,20 +361,21 @@ public class RequestPreparer {
     }
 
     /**
-     * 把草稿会话转正：清掉草稿键，能改名时顺手用首条提问改名，并删掉草稿文件。
+     * 把草稿会话转正：清掉草稿键，能起名时顺手用首条提问起名，并删掉草稿文件。
      *
      * <p><b>为什么在 commitUserMessage 而不是 prepare</b>：prepare 只解析，之后还可能被「同一会话
      * 单飞」的运行资格校验否掉；在 prepare 改名会让一次被拒绝的请求改掉会话名。</p>
      *
      * <p><b>「清标记」与「改名」是两个独立条件</b>：首条消息一落库，会话就必须转正（draft_key 置 NULL），
      * 否则同一工作空间的草稿键被永久占住 —— 用户再点「新会话」会拿回这条已经聊过的会话。
-     * 改名才是要看条件的部分：用户手动改过名（{@code name_auto = FALSE}）、或提问没有正文
-     * （纯图片）时保留现有名字，只清标记。</p>
+     * 改名才是要看条件的部分：用户手动改过名（{@code name_auto = FALSE}）时保留现有名字，只清标记；
+     * 纯图片提问按张数命名（{@link SessionNameRules#toName(String, int)}），否则侧栏会攒出一堆同名的
+     * 「新会话」，用户分不清哪条是哪条。</p>
      *
      * <p><b>为什么天然幂等</b>：判据是库里的 {@code draft_key} 是否为空。首条消息之后它已是 NULL，
      * 重发与后续轮次在第一行就返回。</p>
      */
-    private void promoteDraftIfNeeded(Long sessionId, String userText) {
+    private void promoteDraftIfNeeded(Long sessionId, UserMessageEntity pendingUserMessage) {
         if (sessionId == null) {
             return;
         }
@@ -386,13 +388,14 @@ public class RequestPreparer {
             // 已经转正：重发、后续轮次、以及并发的第二笔受理都在这里跳出。
             return;
         }
-        String text = userText == null ? "" : userText;
-        if (!text.isBlank() && session.isNameAuto()) {
-            // 有正文且名字还归系统所有：改名 + 清标记一条语句完成。
-            sessionRepository.promoteDraft(sessionId, SessionNameRules.toName(text));
+        String text = pendingUserMessage == null || pendingUserMessage.text() == null
+                ? "" : pendingUserMessage.text();
+        int imageCount = UserImageViewAssembler.resolveImages(pendingUserMessage).size();
+        if (session.isNameAuto() && SessionNameRules.canName(text, imageCount)) {
+            // 名字还归系统所有且有内容可用：改名 + 清标记一条语句完成。
+            sessionRepository.promoteDraft(sessionId, SessionNameRules.toName(text, imageCount));
         } else {
-            // 用户改过名，或纯图片提问没有正文可起名：只清标记，名字保持原样
-            // （纯图片保留默认名「新会话」；不再等后续轮次改名，标记已清，后续不再进本方法）。
+            // 用户改过名，或确实没有任何内容：只清标记，名字保持原样。
             sessionRepository.releaseDraftKey(sessionId);
         }
         deleteDraftFileAfterCommit(sessionId);

@@ -1,5 +1,6 @@
 package com.summit.dp.session;
 
+import com.summit.core.agent.Image;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.dp.agent.domain.repository.AgentRepository;
 import com.summit.dp.execution.application.service.ExecutionQueryService;
@@ -29,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.context.ApplicationEventPublisher;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -135,18 +137,26 @@ class SessionDraftPromotionTest {
     }
 
     @Test
-    @DisplayName("纯图片提问（无正文）：保持默认名，draft_key 必须清空（缺陷场景 B）")
+    @DisplayName("纯图片提问（无正文）：按图片张数命名，draft_key 必须清空（缺陷场景 B）")
     void imageOnlyFirstMessageStillReleasesKey() {
-        long sessionId = newDraft();
+        long singleImage = newDraft();
 
-        preparer.commitUserMessage(context(sessionId, ""));
+        preparer.commitUserMessage(context(singleImage, "", 1));
 
-        SessionPO row = sessionMapper.selectById(sessionId);
-        assertEquals(DEFAULT_NAME, row.getName(), "没有正文就保持默认名，不引入新状态位");
+        SessionPO row = sessionMapper.selectById(singleImage);
+        assertEquals("[图片]", row.getName(), "纯图片也要能起名，否则侧栏攒一堆同名「新会话」分不清");
         assertNull(row.getDraftKey(), "纯图片提问同样意味着首条消息已落库，草稿键必须清掉");
 
+        long multiImage = newDraft();
+        assertNotEquals(singleImage, multiImage, "同一工作空间的「新会话」必须是另一条会话");
+
+        preparer.commitUserMessage(context(multiImage, "", 3));
+
+        assertEquals("[图片] x3", sessionMapper.selectById(multiImage).getName(), "多张图要带上张数");
+        assertNull(sessionMapper.selectById(multiImage).getDraftKey());
+
         long nextDraftId = newDraft();
-        assertNotEquals(sessionId, nextDraftId, "同一工作空间的「新会话」必须是另一条会话");
+        assertNotEquals(multiImage, nextDraftId, "同一工作空间的「新会话」必须是另一条会话");
         assertEquals(DRAFT_KEY, sessionMapper.selectById(nextDraftId).getDraftKey());
     }
 
@@ -172,11 +182,20 @@ class SessionDraftPromotionTest {
 
     /** 组装一次受理所需的运行时上下文：只填 commitUserMessage 真正会读的字段。 */
     private RuntimeContext context(long sessionId, String userText) {
+        return context(sessionId, userText, 0);
+    }
+
+    /** 同上，附带 N 张图片（纯图片提问的场景）。 */
+    private RuntimeContext context(long sessionId, String userText, int imageCount) {
+        List<Image> images = new ArrayList<>();
+        for (int index = 0; index < imageCount; index++) {
+            images.add(Image.from("Zm9v"));
+        }
         return new RuntimeContext(
                 ExecutionContext.root(sessionId, EXECUTION_ID, WORKSPACE_ID, null, AgentPermissionMode.DEFAULT),
                 new RuntimeContext.AgentSelection(null, null),
                 RuntimeContext.SessionBinding.beforeAdmission(sessions.findById(sessionId).getData(), null),
                 new RuntimeContext.RunProfile(null, false, AgentPermissionMode.DEFAULT, false),
-                new RuntimeContext.ContextPayload(List.of(), UserMessageEntity.from(userText), null, List.of()));
+                new RuntimeContext.ContextPayload(List.of(), UserMessageEntity.from(userText, images), null, List.of()));
     }
 }
