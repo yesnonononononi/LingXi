@@ -1,10 +1,9 @@
 import xtermCss from '@xterm/xterm/css/xterm.css?inline';
 import {markRaw} from 'vue';
 import type {Disposable, PluginCtx} from './contract';
-import {bindHostContext, releaseHostContext, TERMINAL_ICON} from './host';
+import {bindHostContext, releaseHostContext} from './host';
 import NewTabCard from './NewTabCard.vue';
 import TerminalLayer from './TerminalLayer.vue';
-import TerminalSettings from './TerminalSettings.vue';
 import {openTerminal} from './terminals';
 
 export {openTerminal} from './terminals';
@@ -13,11 +12,11 @@ export {openTerminal} from './terminals';
  * 终端插件入口。
  *
  * <p>终端是**可选插件**：不启用就没有 node 进程、没有原生模块，也不想用就别装。
- * 启用后它做四件事：在预览面板注册一层常驻终端、在新标签页放一张入口卡片（和「设计原型」并排）、
- * 在设置页加一个 shell 选择、注册一条「终端」命令（输入框里 `/终端` 或命令面板都能开）。</p>
+ * 启用后它做三件事：在预览面板注册一层常驻终端、在新标签页放一张入口卡片（和「设计原型」并排）、
+ * 注册一条「终端」命令（输入框里 `/终端` 或命令面板都能开）。</p>
  *
- * <p>这里刻意不在激活时自动开标签：每次启动都弹出一个终端会把预览面板占满，
- * 而用户此刻要看的很可能是文件或画布。</p>
+ * <p>shell 选择在终端面板头部（那颗状态点旁边），不占一个设置页：设置页里只有一个下拉，
+ * 用户要先翻设置才能换 shell，比直接在终端上换更远。</p>
  */
 export function activate(ctx: PluginCtx): Disposable {
   bindHostContext(ctx);
@@ -36,13 +35,6 @@ export function activate(ctx: PluginCtx): Disposable {
       key: 'terminal-card',
       priority: 20,
       component: markRaw(NewTabCard),
-    }),
-    ctx.registerSettingsTab({
-      id: 'terminal',
-      title: '终端',
-      iconPath: TERMINAL_ICON,
-      order: 60,
-      component: markRaw(TerminalSettings),
     }),
     ctx.commands.register({
       key: 'lingxi-terminal.open',

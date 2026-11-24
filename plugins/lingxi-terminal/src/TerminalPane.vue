@@ -2,7 +2,8 @@
 import {FitAddon} from '@xterm/addon-fit';
 import {Terminal} from '@xterm/xterm';
 import {nextTick, onBeforeUnmount, ref, watch} from 'vue';
-import type {PluginRuntimeApi, RuntimeExitInfo, SpawnResult} from './contract';
+import type {PluginRuntimeApi, RuntimeExitInfo, SpawnResult, TerminalShellInfo} from './contract';
+import {SHELL_PREF_KEY, useHostContext} from './host';
 import {resolveTerminalTheme} from './xtermTheme';
 
 /**
@@ -16,7 +17,7 @@ import {resolveTerminalTheme} from './xtermTheme';
  */
 const props = defineProps<{
   readonly runtime: PluginRuntimeApi;
-  /** 设置里选的 shell（空串 = 自动）。只在连接时读，运行中改设置会断线重连。 */
+  /** 打开标签时带的 shell（空串 = 跟着设置里存的那份走）。只在连接时读。 */
   readonly shell: string;
   readonly active: boolean;
   readonly isDark: boolean;
@@ -24,10 +25,14 @@ const props = defineProps<{
 
 type PaneState = 'idle' | 'starting' | 'running' | 'exited' | 'failed';
 
+const ctx = useHostContext();
 const hostEl = ref<HTMLDivElement | null>(null);
 const state = ref<PaneState>('idle');
 const message = ref('');
 const shellLabel = ref('终端');
+/** 头部下拉的候选项：`shells.list` 现查，没装的机器不该看到点了报错的选项。 */
+const shells = ref<TerminalShellInfo[]>([]);
+const selectedShell = ref(props.shell || ctx.storage.get<string>(SHELL_PREF_KEY, ''));
 
 let term: Terminal | null = null;
 let fit: FitAddon | null = null;
@@ -108,16 +113,24 @@ async function connect(): Promise<void> {
   message.value = '';
   try {
     await props.runtime.start();
+    // shell 列表跟着运行时一起拿：进程没起来时这一个调用就会抛，正好当启动失败上报
+    shells.value = await props.runtime.request<TerminalShellInfo[]>('shells.list');
+    // 存下来的偏好可能是已经卸掉的 shell（比如删了 PowerShell 7），不要拿着死偏好去 spawn
+    const usable = shells.value.filter(item => item.available);
+    if (!usable.some(item => item.kind === selectedShell.value)) {
+      selectedShell.value = usable.length > 0 ? usable[0].kind : '';
+    }
     term ??= createTerminal();
     bindRuntimeEvents();
     syncSize();
     const result = await props.runtime.request<SpawnResult>('pty.spawn', {
-      shell: props.shell,
+      shell: selectedShell.value,
       cols: term.cols,
       rows: term.rows,
     });
     sessionId = result.sessionId;
     shellLabel.value = result.shellLabel;
+    selectedShell.value = result.shell;
     state.value = 'running';
     syncSize();
     if (props.active) term.focus();
@@ -126,6 +139,12 @@ async function connect(): Promise<void> {
     state.value = 'failed';
     message.value = toMessage(err);
   }
+}
+
+/** 换 shell 必须换一条 pty：给运行中的会话改 env 是假象，旧 shell 还在跑。 */
+async function onShellChange(): Promise<void> {
+  ctx.storage.set(SHELL_PREF_KEY, selectedShell.value);
+  await reconnect();
 }
 
 async function disconnect(): Promise<void> {
@@ -159,7 +178,7 @@ watch(
   },
 );
 
-/** 设置里换了 shell：断掉旧会话，用新的重连。 */
+/** 换 shell：断掉旧会话，用新的重连（设置页已砍，选择权就在这颗下拉里）。 */
 watch(
   () => props.shell,
   () => {
@@ -194,7 +213,24 @@ void nextTick(() => {
   <section :class="$style.pane">
     <header :class="$style.bar">
       <span :class="$style.dot" :data-state="state"></span>
-      <span :class="$style.title">{{ shellLabel }}</span>
+      <select
+        v-if="shells.length > 0"
+        v-model="selectedShell"
+        :class="$style.picker"
+        :disabled="state === 'starting'"
+        :aria-label="'选择 shell'"
+        @change="onShellChange"
+      >
+        <option
+          v-for="shell in shells"
+          :key="shell.kind"
+          :value="shell.kind"
+          :disabled="!shell.available"
+        >
+          {{ shell.available ? shell.label : `${shell.label}（未安装）` }}
+        </option>
+      </select>
+      <span v-else :class="$style.title">{{ shellLabel }}</span>
       <span :class="$style.badge">本机用户权限执行</span>
       <span :class="$style.spacer"></span>
       <button
@@ -253,6 +289,24 @@ void nextTick(() => {
 .title {
   font-weight: 600;
   color: var(--lx-text-primary, #e4e4e7);
+}
+
+/* 原生 select 够用：终端面板里再套一层自绘下拉，收益为零、坑（焦点/键位/浮层）不少 */
+.picker {
+  max-width: 180px;
+  padding: 1px 4px;
+  border: 1px solid var(--lx-border-subtle, rgba(255, 255, 255, 0.12));
+  border-radius: 6px;
+  background: var(--lx-surface-hover, rgba(255, 255, 255, 0.06));
+  color: var(--lx-text-primary, #e4e4e7);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.picker:disabled {
+  cursor: progress;
+  opacity: 0.6;
 }
 
 .badge {

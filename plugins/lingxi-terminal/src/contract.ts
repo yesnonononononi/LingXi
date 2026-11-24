@@ -102,11 +102,4 @@ export interface PluginCtx {
     readonly close: (id: string) => void;
     readonly closeAll: () => void;
   };
-  readonly registerSettingsTab: (tab: {
-    readonly id: string;
-    readonly title: string;
-    readonly iconPath?: string;
-    readonly order?: number;
-    readonly component: unknown;
-  }) => Disposable;
 }
