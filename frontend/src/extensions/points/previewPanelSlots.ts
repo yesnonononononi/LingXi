@@ -88,6 +88,13 @@ export interface PreviewPanelTabMenuOwner {
   };
 }
 
+/** 新标签页卡片的动作载荷：`design` / `files` / `url` / `page`。 */
+export interface PreviewNewTabAction {
+  readonly type: 'url' | 'page' | 'design' | 'files';
+  readonly tabId: string;
+  readonly url?: string;
+}
+
 declare module '../slots/contract' {
   interface SlotMap {
     /** 预览面板内容区（chain：插件按 `select` 抢占渲染，未命中回落宿主内置视图）。 */
@@ -127,6 +134,18 @@ declare module '../slots/contract' {
 
 import type {Disposable, SlotDeclaration} from '../slots/contract';
 import type {SlotRegistry} from '../slots/registry';
+
+declare module '../events/defineEvent' {
+  interface ExtEvents {
+    /**
+     * 新标签页卡片被点下（`bail`）：插件返回 `true` 表示自己接管。
+     *
+     * <p>给的是「谁去开这个标签」而不是「宿主已经开了」：设计原型这类能力搬进插件后，
+     * 卡片仍由宿主渲染，但开哪个标签只有插件自己知道（它要用 `replaceKey` 顶掉空白页）。</p>
+     */
+    'preview/new-tab': {readonly kind: 'bail'; readonly payload: PreviewNewTabAction};
+  }
+}
 
 /** 声明预览面板扩展槽位（chain / keyed / list 语义各异，不能走 declareSingleSlots 批量）。 */
 export function declarePreviewPanelSlots(registry: SlotRegistry): Disposable[] {

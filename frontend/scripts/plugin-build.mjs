@@ -8,18 +8,22 @@
  * 的一部分。散到每个插件里，迟早有人改 `cssCodeSplit` 或加 `external` 把契约弄坏，
  * 而门禁读的是产物，改配置的人根本不知道自己越界了。</p>
  *
- * <p><b>故意不设 `external`</b>：插件若 `import vue`，这里就该报「解析不到模块」而失败。
- * 设成 external 只会把一条运行时必炸的 import 留进产物，把错误推给用户。
- * Vue 只能经 `globalThis.LingXi.vue` 取。</p>
+ * <p><b>Vue 不打包</b>：插件的 `import ... from 'vue'` 被映射到 `globalThis.LingXi.vue` 的替身模块，
+ * 所有渲染助手都来自宿主同一份运行时；各打包一份 Vue 会让响应式分裂，组件挂进宿主树直接失效。</p>
  *
  * <p>第三方依赖（`moveable` 这类）可以 import：`resolve.modules` 放开到宿主已声明的
  * `frontend/node_modules`，命中的包一律打进单文件产物。</p>
+ *
+ * <p>源码可以写 `.vue` 单文件组件：`@vitejs/plugin-vue` 在这里作为**唯一**编译器配置，
+ * `&lt;style scoped&gt;` 仍走 CSS Modules 哈希类名。SFC 里 `import ... from 'vue'` 照样被拒，
+ * 组件运行期拿的是宿主注入的 Vue。</p>
  */
 import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import {createRequire} from 'node:module';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import vue from '@vitejs/plugin-vue';
 import {build} from 'vite';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -126,6 +130,37 @@ function hostDependencyResolver() {
   };
 }
 
+/**
+ * 宿主 Vue 运行时替身：`import {ref} from 'vue'` 在插件里解析到它。
+ *
+ * <p>为什么不是「解析失败」：`.vue` 单文件组件的编译产物**必然**从 `vue` 导入（`createElementVNode`
+ * 这类渲染助手），一刀切拒绝 Vite 就让插件写不了 SFC。替身不打包 Vue，只把导出映射到
+ * `globalThis.LingXi.vue` —— 响应式依旧是宿主那唯一一份，契约里「不许各打包一份 Vue」仍然成立。</p>
+ *
+ * <p>导出名按宿主 Vue 运行时实际导出生成，别手写清单：手写的迟早漏掉编译器新加的助手。</p>
+ */
+const HOST_VUE_ID = '\0lx-host-vue-shim';
+
+async function hostVueShim() {
+  const vueModule = await import('vue');
+  const names = Object.keys(vueModule).filter(name => name !== 'default' && /^[A-Za-z_$][\w$]*$/.test(name));
+  const body = [
+    "const host = globalThis.LingXi && globalThis.LingXi.vue;",
+    "if (!host) throw new Error('插件需要宿主 Vue 运行时：globalThis.LingXi.vue 不可用');",
+    ...names.map(name => `export const ${name} = host.${name};`),
+    'export default host;',
+  ].join('\n');
+  return {
+    name: 'lx-plugin-host-vue',
+    resolveId(source) {
+      return source === 'vue' ? HOST_VUE_ID : null;
+    },
+    load(id) {
+      return id === HOST_VUE_ID ? body : null;
+    },
+  };
+}
+
 export async function buildPlugin(dir) {
   const name = path.basename(dir);
   const srcDir = path.join(dir, 'src');
@@ -156,7 +191,7 @@ export async function buildPlugin(dir) {
         generateScopedName: 'lx-[name]-[local]-[hash:base64:5]',
       },
     },
-    plugins: [hostDependencyResolver()],
+    plugins: [vue(), hostVueShim(), hostDependencyResolver()],
   });
 
   const entryPath = path.join(distDir, 'index.js');

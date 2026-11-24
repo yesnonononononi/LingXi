@@ -160,6 +160,32 @@ export function apply(ctx) {
 > 不读 manifest——插件自称受信就等于自我授权写盘。第三方插件里这两个字段是 `undefined`，
 > 用了要显式判空。停用插件时宿主会摘掉 IPC 订阅，插件不用（也不能）管。
 
+### 5.1 内置（随包分发）插件
+
+- 打包时 `extraResources` 把仓库 `plugins/<id>/` 的 `manifest.json` + `dist/` 放进 `resources/plugins/`，
+  **不复制到用户数据目录**，也不需要走「从目录安装」的对话框。
+- 内置插件：默认启用（可停用）、不能卸载/刷新快照、占用同名 id（用户装同名插件直接被拒，
+  否则一份用户可改的代码就能继承受信身份）。
+- 开发态默认不加载内置根（避免「改了没 build」的产物混进运行期）；本机试跑用
+  `LINGXI_BUILTIN_PLUGINS_ROOT=<绝对路径>`。
+- 源码可写 `.vue`：构建链内置 `@vitejs/plugin-vue`，`import ... from 'vue'` 映射到宿主运行时替身
+  （不打包 Vue，导出名按宿主实际导出生成）。SFC 样式用 `<style module>`，
+  `<style scoped>` 的类名不带哈希，会被 C-3 拦下。
+
+### 5.2 新标签页卡片接管（`preview/new-tab`）
+
+新标签页的「https / 浏览器 / 设计原型 / 文件」四个卡片由宿主渲染，但**开哪个标签**可以由插件决定：
+
+```ts
+ctx.events.on('preview/new-tab', payload => {
+  if (payload.type !== 'design') return false;   // 返回 false = 不接管，宿主走内置逻辑
+  ctx.previewTabs.open({id: 'canvas', title: '设计原型', replaceKey: `new:${payload.tabId}`});
+  return true;                                    // 返回 true = 已接管，宿主不再处理
+});
+```
+
+`replaceKey` 用卡片自带的 `payload.tabId` 拼 `new:<id>`，那张空白新标签页会被原地顶掉。
+
 `activate` 返回的函数会在停用/卸载时调用，**所有贡献都要进这个清理函数**。
 宿主另外还会按 pluginId 强制清扫样式节点和槽位条目兜底，但别指望兜底。
 
@@ -209,7 +235,8 @@ ctx.slots.contribute('preview.panel.overlay', {
 里找那张 `kind === 'new'` 的标签。
 
 第三方依赖（`moveable` 之类）可以直接 `import`：构建期按宿主 `frontend/package.json` 的解析规则找包，
-命中后打进单文件产物。**`vue` 例外**，它一定解析失败 —— Vue 只能经 `globalThis.LingXi.vue`。
+命中后打进单文件产物。**`vue` 例外**：`import ... from 'vue'` 被映射到宿主运行时替身，
+所有导出都指向 `globalThis.LingXi.vue` —— 不打包 Vue，但 SFC 编译产物照常能跑。
 
 
 

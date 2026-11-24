@@ -9,6 +9,7 @@ import type {
   UnifiedPreviewTab,
 } from '../types/previewPanel';
 import {resolveLivePlanTab} from '../utils/toolCallCard';
+import {globalEventBus} from '../extensions/events/defineEvent';
 import {closePluginTab, pluginPanelTabs, pluginTabReveal} from '../plugins/pluginPreviewTabs';
 
 export interface UseUnifiedPreviewTabsOptions {
@@ -361,6 +362,8 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
   };
 
   const handleNewTabAction = (payload: { type: 'url' | 'page' | 'design' | 'files'; tabId: string; url?: string }): void => {
+    // 插件可接管卡片：搬进插件的画布要自己决定开哪个标签（含 replaceKey 顶掉空白页）
+    if (globalEventBus.bail('preview/new-tab', payload)) return;
     if (payload.type === 'design') {
       openDesignPreview({ replaceKey: payload.tabId ? `new:${payload.tabId}` : undefined });
       return;
