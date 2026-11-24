@@ -68,10 +68,11 @@ lingxi:
   storage:
     h2-compact-on-startup:
       enabled: true
-      min-file-size-mb: 128
-      max-fill-rate-percent: 50
-      # 单次启动压缩时间预算（毫秒），避免大库阻塞启动体验；未一次压完时下次启动继续。
-      max-compact-time-ms: 3000
+      # 超过这个体积就在连接池起来之前压一次：死块无法单独测量，只能按文件大小兜住「无效数据不超过 1 GB」。
+      # 活数据约 40 MB，256 MB 已是 6 倍余量；再大就是明显膨胀，别等它涨到 GB 级才动手。
+      min-file-size-mb: 256
+      # 单次压缩的时间预算；实测 1.5 GB 膨胀库只需约 0.3 秒。未压完时 H2 保留进度，下次启动继续。
+      max-compact-time-ms: 10000
   # Skill 根目录的缺省值：真源在设置页（user_configs.skill_dir），改完立即生效（不需要重启）。
   # 框架递归查找其下的 SKILL.md，把 name/description/入口路径渲染进系统提示词，
   # 模型再用 read_skill 读取正文与引用资源。启动时目录不存在会被自动创建。

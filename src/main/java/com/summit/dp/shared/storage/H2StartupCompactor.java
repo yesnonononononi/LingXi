@@ -7,16 +7,17 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 /**
- * 启动前按需压缩 H2 数据库文件，在限定时间窗口内回收 MVStore 死块造成的体积膨胀。
+ * 启动前按需压缩 H2 数据库文件，回收 MVStore 死块造成的体积膨胀。
  *
- * <p>必须在连接池创建之前执行，且受 {@code MAX_COMPACT_TIME} 限制，避免大库启动长时间卡顿。</p>
+ * <p>必须在连接池创建之前执行：此时没有别的连接钉住 oldestVersionToKeep，死块才收得回来。</p>
+ *
+ * <p>判据只有文件大小。{@code INFORMATION_SCHEMA.SETTINGS} 里的 {@code info.CHUNK_COUNT} /
+ * {@code info.CHUNKS_FILL_RATE} 只统计当前打开的那几个 chunk（实测 1.5 GB 的膨胀库也只报 5 个）、
+ * 拿它当「要不要压」的开关，会在最后写入的 chunk 恰好较满时误判为紧凑，把压缩整段静默跳过。</p>
  */
 @Slf4j
 public class H2StartupCompactor {
@@ -29,7 +30,6 @@ public class H2StartupCompactor {
     private final String password;
     private final boolean enabled;
     private final long minFileSizeBytes;
-    private final int maxFillRatePercent;
     private final int maxCompactTimeMs;
 
     public H2StartupCompactor(
@@ -38,18 +38,16 @@ public class H2StartupCompactor {
             String password,
             boolean enabled,
             long minFileSizeMb,
-            int maxFillRatePercent,
             int maxCompactTimeMs) {
         this.layout = layout;
         this.username = username == null ? "" : username;
         this.password = password == null ? "" : password;
         this.enabled = enabled;
         this.minFileSizeBytes = Math.max(0L, minFileSizeMb) * BYTES_PER_MB;
-        this.maxFillRatePercent = maxFillRatePercent;
         this.maxCompactTimeMs = Math.max(MIN_COMPACT_TIME_MS, maxCompactTimeMs);
     }
 
-    /** 满足开关、体积下限与填充率阈值时执行限时压缩；任何异常均记录后放行启动。 */
+    /** 文件超过阈值时就执行限时压缩；返回是否真的执行了压缩。任何异常均记录后放行启动。 */
     public boolean compactIfNeeded() {
         if (!enabled) {
             return false;
@@ -62,46 +60,24 @@ public class H2StartupCompactor {
         if (beforeBytes < minFileSizeBytes) {
             return false;
         }
-        String base = jdbcBasePath(layout);
+        long startMs = System.currentTimeMillis();
         try {
-            Map<String, Long> metrics = readChunkMetrics(base);
-            long fillRate = metrics.getOrDefault("info.CHUNKS_FILL_RATE", 100L);
-            long chunkCount = metrics.getOrDefault("info.CHUNK_COUNT", 0L);
-            if (fillRate > maxFillRatePercent) {
-                log.info("跳过 H2 启动前压缩: sizeMB={}, fillRate={}%, chunkCount={}",
-                        toMb(beforeBytes), fillRate, chunkCount);
-                return false;
-            }
-            long startMs = System.currentTimeMillis();
-            executeBoundedCompact(base);
-            long elapsedMs = System.currentTimeMillis() - startMs;
-            long afterBytes = readFileSize(dbFile);
-            log.info("完成 H2 启动前压缩: beforeMB={}, afterMB={}, fillRate={}%, chunkCount={}, maxCompactTimeMs={}, costMs={}",
-                    toMb(beforeBytes), toMb(afterBytes), fillRate, chunkCount, maxCompactTimeMs, elapsedMs);
-            return true;
+            executeBoundedCompact(jdbcBasePath(layout));
         } catch (Exception failure) {
             log.warn("H2 启动前压缩失败，已跳过: database={}, reason={}", dbFile, failure.getMessage());
             return false;
         }
-    }
-
-    private Map<String, Long> readChunkMetrics(String base) throws SQLException {
-        String readOnlyUrl = "jdbc:h2:file:" + base + ";ACCESS_MODE_DATA=r;IFEXISTS=TRUE";
-        Map<String, Long> metrics = new LinkedHashMap<>();
-        try (Connection conn = DriverManager.getConnection(readOnlyUrl, username, password);
-             Statement st = conn.createStatement();
-             ResultSet rs = st.executeQuery(
-                     "SELECT SETTING_NAME, SETTING_VALUE FROM INFORMATION_SCHEMA.SETTINGS "
-                             + "WHERE SETTING_NAME IN ('info.CHUNKS_FILL_RATE', 'info.CHUNK_COUNT')")) {
-            while (rs.next()) {
-                String name = rs.getString(1);
-                String value = rs.getString(2);
-                if (value != null) {
-                    metrics.put(name, Long.parseLong(value.trim()));
-                }
-            }
+        long costMs = System.currentTimeMillis() - startMs;
+        long afterBytes = readFileSize(dbFile);
+        if (afterBytes >= beforeBytes) {
+            // 压了却没瘦，说明死块比预算能搬的还多；这条必须可见，否则下次又是「看不出任何变化」。
+            log.warn("H2 启动前压缩未回收空间: sizeMB={}, maxCompactTimeMs={}, costMs={}",
+                    toMb(afterBytes), maxCompactTimeMs, costMs);
+            return true;
         }
-        return metrics;
+        log.info("完成 H2 启动前压缩: beforeMB={}, afterMB={}, maxCompactTimeMs={}, costMs={}",
+                toMb(beforeBytes), toMb(afterBytes), maxCompactTimeMs, costMs);
+        return true;
     }
 
     private void executeBoundedCompact(String base) throws SQLException {

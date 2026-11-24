@@ -33,16 +33,13 @@ class H2StartupCompactorTest {
         long bloatedSize = Files.size(layout.databaseFile());
         assertTrue(bloatedSize > 1024L * 1024L, "预期测试库先产生明显膨胀: " + bloatedSize);
 
-        H2StartupCompactor disabled = new H2StartupCompactor(layout, "", "", false, 1, 80, 3000);
+        H2StartupCompactor disabled = new H2StartupCompactor(layout, "", "", false, 1, 3000);
         assertFalse(disabled.compactIfNeeded());
 
-        H2StartupCompactor highSizeThreshold = new H2StartupCompactor(layout, "", "", true, 1024, 80, 3000);
+        H2StartupCompactor highSizeThreshold = new H2StartupCompactor(layout, "", "", true, 1024, 3000);
         assertFalse(highSizeThreshold.compactIfNeeded());
 
-        H2StartupCompactor strictFillThreshold = new H2StartupCompactor(layout, "", "", true, 1, 0, 3000);
-        assertFalse(strictFillThreshold.compactIfNeeded());
-
-        H2StartupCompactor active = new H2StartupCompactor(layout, "", "", true, 1, 80, 3000);
+        H2StartupCompactor active = new H2StartupCompactor(layout, "", "", true, 1, 3000);
         assertTrue(active.compactIfNeeded());
 
         long compactedSize = Files.size(layout.databaseFile());
@@ -67,7 +64,6 @@ class H2StartupCompactorTest {
                 .withProperty("lingxi.data.dir", tempDir.toString())
                 .withProperty("lingxi.storage.h2-compact-on-startup.enabled", "true")
                 .withProperty("lingxi.storage.h2-compact-on-startup.min-file-size-mb", "1")
-                .withProperty("lingxi.storage.h2-compact-on-startup.max-fill-rate-percent", "80")
                 .withProperty("lingxi.storage.h2-compact-on-startup.max-compact-time-ms", "3000");
 
         new StorageStartupGuardPostProcessor().postProcessEnvironment(env, null);
@@ -105,8 +101,7 @@ class H2StartupCompactorTest {
                 // StorageIsolationGuardTest 的字面量扫描（那条规则管的是「别用内存库冒充文件库」）。
                 .withProperty("spring.datasource.url", "jdbc:h2:" + "mem:test-skip")
                 .withProperty("lingxi.storage.h2-compact-on-startup.enabled", "true")
-                .withProperty("lingxi.storage.h2-compact-on-startup.min-file-size-mb", "1")
-                .withProperty("lingxi.storage.h2-compact-on-startup.max-fill-rate-percent", "80");
+                .withProperty("lingxi.storage.h2-compact-on-startup.min-file-size-mb", "1");
 
         new StorageStartupGuardPostProcessor().postProcessEnvironment(env, null);
 

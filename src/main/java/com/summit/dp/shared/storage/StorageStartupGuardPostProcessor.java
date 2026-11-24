@@ -36,12 +36,11 @@ public class StorageStartupGuardPostProcessor implements EnvironmentPostProcesso
             return;
         }
         boolean enabled = environment.getProperty("lingxi.storage.h2-compact-on-startup.enabled", Boolean.class, true);
-        long minFileSizeMb = environment.getProperty("lingxi.storage.h2-compact-on-startup.min-file-size-mb", Long.class, 128L);
-        int maxFillRatePercent = environment.getProperty("lingxi.storage.h2-compact-on-startup.max-fill-rate-percent", Integer.class, 50);
-        int maxCompactTimeMs = environment.getProperty("lingxi.storage.h2-compact-on-startup.max-compact-time-ms", Integer.class, 3000);
+        long minFileSizeMb = environment.getProperty("lingxi.storage.h2-compact-on-startup.min-file-size-mb", Long.class, 256L);
+        int maxCompactTimeMs = environment.getProperty("lingxi.storage.h2-compact-on-startup.max-compact-time-ms", Integer.class, 10000);
         String username = environment.getProperty("spring.datasource.username", "");
         String password = environment.getProperty("spring.datasource.password", "");
-        new H2StartupCompactor(layout, username, password, enabled, minFileSizeMb, maxFillRatePercent, maxCompactTimeMs)
+        new H2StartupCompactor(layout, username, password, enabled, minFileSizeMb, maxCompactTimeMs)
                 .compactIfNeeded();
     }
 }
