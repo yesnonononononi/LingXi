@@ -66,6 +66,12 @@ jobs:
         working-directory: frontend
         run: npx vue-tsc -b
 
+      # 只跑产物门禁、不重建：C-7 比对 dist 里的源哈希戳与当前 src，
+      # 「改了插件源码忘了 npm run plugins:build」在 CI 直接红（开发态内置根直接读仓库 dist，靠这条兜底）。
+      - name: 校验插件产物与源码一致（C-7）
+        working-directory: frontend
+        run: npm run plugins:check
+
       - name: 扩展内核、结构点与插件安装器测试
         working-directory: frontend
         run: |

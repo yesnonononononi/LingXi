@@ -67,13 +67,19 @@ npx tsx --test tests/designPrototypePlugin.test.ts tests/designCanvasEnhancement
 
 ## 本机试跑
 
-内置插件只在打包态自动加载。开发态要试，指定一个已构建的根目录再启动客户端：
+开发态（`npm run app:dev`）内置根就是仓库 `plugins/`，**构建一次产物后直接启动即可**：
 
 ```bash
-set LINGXI_BUILTIN_PLUGINS_ROOT=D:\Code\LingXi\plugins
+cd frontend
+npm run plugins:build     # 改了 src 必须重建，否则跑的是旧 dist
+npm run app:dev
 ```
 
-（根目录下的 `<id>/manifest.json` + `dist/` 就是完整布局，与已安装快照同构。）
+产物缺失的目录会被 `plugins:list` 跳过（主进程日志：`内置插件跳过: id=…`）。
+「改了源码忘了 build」由 C-7 产物门禁兜（`npm run plugins:check`，CI 已接入），不靠关掉加载来防。
+
+要试别处的内置根（例如另一份打包产物），用 `set LINGXI_BUILTIN_PLUGINS_ROOT=<绝对路径>` 覆盖，
+根目录下的 `<id>/manifest.json` + `dist/` 与已安装快照同构。
 
 ## 手动回归清单
 

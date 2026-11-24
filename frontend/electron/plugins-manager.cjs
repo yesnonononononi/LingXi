@@ -193,12 +193,11 @@ function listInstalledPlugins(pluginsRoot) {
 }
 
 /**
- * 列出随包分发的内置插件。
+ * 扫内置根下每个目录的清单（只读 manifest.json，不判产物）。
  *
- * <p>布局与已安装快照一致（`<id>/manifest.json` + `dist/`），所以能共用同一套清单校验；
- * 区别是**不复制**：内置根在 `resources/` 下，是应用自身只读资源，不需要经过安装对话框那道信任边界。</p>
+ * <p>目录名必须等于清单 id，否则这份目录不受管；单个坏清单跳过，不拦应用启动。</p>
  */
-function listBuiltinPlugins(builtinRoot) {
+function readBuiltinManifests(builtinRoot) {
   if (!builtinRoot || !fs.existsSync(builtinRoot)) return [];
   const result = [];
   for (const dirent of fs.readdirSync(builtinRoot, { withFileTypes: true })) {
@@ -207,10 +206,33 @@ function listBuiltinPlugins(builtinRoot) {
       const dir = path.join(builtinRoot, dirent.name);
       const manifest = readManifestFromDir(dir);
       if (manifest.id !== dirent.name) continue;
-      result.push({ ...manifest, sourceDir: '', builtin: true });
+      result.push({ id: manifest.id, dir, manifest });
     } catch {
       // 内置插件坏掉不该拦住应用启动，交给渲染层少一个能力
     }
+  }
+  return result;
+}
+
+/**
+ * 列出随包分发的内置插件。
+ *
+ * <p>布局与已安装快照一致（`<id>/manifest.json` + `dist/`），所以能共用同一套清单校验；
+ * 区别是**不复制**：内置根在 `resources/` 下，是应用自身只读资源，不需要经过安装对话框那道信任边界。</p>
+ *
+ * <p>产物缺失的目录直接不列：开发态内置根就是仓库 `plugins/`，没 build 的插件进去只会让激活阶段抛错。
+ * 「改了源码忘了 build」不靠这里防，靠产物门禁 C-7 把提交拦下来。</p>
+ */
+function listBuiltinPlugins(builtinRoot) {
+  const result = [];
+  for (const { id, dir, manifest } of readBuiltinManifests(builtinRoot)) {
+    // 清单归一化后入口字段是 `main`（不是原始 frontend.main），指向 dist/index.js
+    const entry = manifest.main;
+    if (!entry || !fs.existsSync(path.join(dir, entry))) {
+      console.warn(`内置插件跳过: id=${id}, reason=产物缺失，先跑 npm run plugins:build`);
+      continue;
+    }
+    result.push({ ...manifest, sourceDir: '', builtin: true });
   }
   return result;
 }
@@ -373,28 +395,32 @@ function toError(err) {
   return { ok: false, error: err instanceof Error ? err.message : String(err) };
 }
 
-/** 内置插件 id 集合（安装/刷新/卸载要挡住这些 id）。 */
+/** 内置插件 id 集合（安装/刷新/卸载要挡住这些 id）。只按清单判，不看产物 —— 产物缺失也占着这个 id。 */
 function listBuiltinIds(builtinRoot) {
-  return new Set(listBuiltinPlugins(builtinRoot).map(item => item.id));
+  return new Set(readBuiltinManifests(builtinRoot).map(item => item.id));
 }
+
+/** 仓库里的 `plugins/<id>`（开发态内置根）：本文件在 `frontend/electron`，向上两级。 */
+const DEV_BUILTIN_PLUGINS_ROOT = path.resolve(__dirname, '../../plugins');
 
 /**
  * 内置插件根目录（随包分发的插件）。
  *
- * <p>打包态 = `<resourcesPath>/plugins`；开发态返回 null —— 仓库里的 `plugins/` 是**源码**，
- * 不是已安装快照，把它当内置根会绕开「安装即复制」的信任边界。</p>
+ * <p>打包态 = `<resourcesPath>/plugins`；开发态 = 仓库 `plugins/`，这样 `npm run app:dev` 开箱就能看到
+ * 内置插件，不必先设环境变量。</p>
  *
  * <p>只解析路径，不读盘、不注册、不复制：打包清单（`extraResources` 的 `../plugins`）会把仓库里的
  * `plugins/<id>/`（`manifest.json` + `dist/`）放到 `resources/plugins/`，与已安装快照同构。</p>
  *
- * <p>开发态默认返回 null —— 仓库 `plugins/` 是源码目录，直接当内置根会让「改了没 build」的产物混进运行期。
- * 需要本机试跑内置插件时用 `LINGXI_BUILTIN_PLUGINS_ROOT=<绝对路径>` 显式指一个根。</p>
+ * <p>开发态直接读仓库产物，风险是「改了源码忘了 build」跑旧 dist。这由产物门禁 C-7
+ * （`npm run plugins:check`，CI 与本地都跑）兜：dist 里戳的源哈希对不上 src 就红，
+ * 不能靠「开发期不加载」来防 —— 那只会让人以为插件丢了。</p>
  */
 function resolveBuiltinPluginsRoot(options = {}) {
   const { isPackaged = false, resourcesPath = '', env } = options;
   const override = typeof env?.LINGXI_BUILTIN_PLUGINS_ROOT === 'string' ? env.LINGXI_BUILTIN_PLUGINS_ROOT.trim() : '';
   if (override) return path.resolve(override);
-  if (!isPackaged) return null;
+  if (!isPackaged) return DEV_BUILTIN_PLUGINS_ROOT;
   const base = typeof resourcesPath === 'string' ? resourcesPath.trim() : '';
   if (!base) return null;
   return path.join(base, 'plugins');

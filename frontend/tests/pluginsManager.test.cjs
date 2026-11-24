@@ -288,12 +288,17 @@ test('模块不依赖 electron，可在普通 Node 下单测', () => {
   assert.doesNotMatch(src, /require\(\s*['"]electron['"]\s*\)/);
 });
 
-test('resolveBuiltinPluginsRoot：只解析不读盘，开发态恒为 null', (t) => {
-  // 开发态：仓库里的 plugins/ 是源码不是已安装快照，任何情况下都必须返回 null
-  assert.equal(resolveBuiltinPluginsRoot(), null);
-  assert.equal(resolveBuiltinPluginsRoot({isPackaged: false, resourcesPath: 'C:\\app\\resources'}), null);
+test('resolveBuiltinPluginsRoot：只解析不读盘，开发态指向仓库 plugins/', (t) => {
+  // 开发态：仓库 plugins/ 就是内置根（命令 npm run app:dev 开箱即见内置插件）
+  const devRoot = resolveBuiltinPluginsRoot();
+  assert.equal(devRoot, path.resolve(__dirname, '../../plugins'), '开发态内置根必须是仓库 plugins/');
+  assert.equal(
+    resolveBuiltinPluginsRoot({isPackaged: false, resourcesPath: 'C:\\app\\resources'}),
+    devRoot,
+    '开发态不看 resourcesPath',
+  );
 
-  // 打包态才给路径，且不去碰磁盘：目录根本不存在也照样返回拼接结果
+  // 打包态才用 resourcesPath，且不去碰磁盘：目录根本不存在也照样返回拼接结果
   const resources = path.join(withTempDir(t, 'lx-builtin-root-'), 'resources');
   assert.equal(resolveBuiltinPluginsRoot({isPackaged: true, resourcesPath: resources}), path.join(resources, 'plugins'));
   assert.equal(fs.existsSync(path.join(resources, 'plugins')), false, '解析路径不得顺手建目录');
@@ -343,14 +348,18 @@ test('内置插件：安装同名插件被拒（否则用户可改的代码会�
   assert.match(res.error, /由内置插件占用/);
 });
 
-test('resolveBuiltinPluginsRoot：环境变量可指本机根，开发态默认仍为 null', (t) => {
+test('resolveBuiltinPluginsRoot：环境变量可覆盖内置根（打包态/开发态都优先）', (t) => {
   const root = path.join(withTempDir(t, 'lx-builtin-env-'), 'plugins');
   assert.equal(
     resolveBuiltinPluginsRoot({isPackaged: false, env: {LINGXI_BUILTIN_PLUGINS_ROOT: root}}),
     path.resolve(root),
-    '本机试跑内置插件需要显式指根，且不能被 isPackaged=false 拦掉',
+    '本机试跑别的内置根要能覆盖开发态默认值',
   );
-  assert.equal(resolveBuiltinPluginsRoot({isPackaged: false, env: {}}), null, '不设环境变量时开发态不会自动读仓库 plugins/');
+  assert.equal(
+    resolveBuiltinPluginsRoot({isPackaged: false, env: {}}),
+    path.resolve(__dirname, '../../plugins'),
+    '不设环境变量时开发态默认读仓库 plugins/',
+  );
 });
 
 test('manifest v3：支持纯声明式插件、拒绝非空 backend、可通过 allowV2:false 拒绝旧协议', (t) => {
