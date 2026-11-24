@@ -12,6 +12,7 @@
 import type {ChatSession} from '../../types/chat';
 import {t} from '../../i18n';
 import {isSessionActive} from '../../utils/session';
+import {PIN_PATH} from '../../utils/sessionPinIcons';
 import SessionStateIndicator from './SessionStateIndicator.vue';
 import SessionPinButton from './SessionPinButton.vue';
 import SidebarSubSessions from './SidebarSubSessions.vue';
@@ -89,6 +90,23 @@ const editingTitle = defineModel<string>('editingTitle', {required: true});
       />
       <span v-else class="block truncate" :title="session.title || t('session.newConversation')">{{ session.title || t('session.newConversation') }}</span>
     </div>
+
+    <!--
+      置顶标识：常驻显示，不 hover 也能一眼看出哪些会话被置顶了（此前只有 hover 出来的行内
+      操作条里那枚橙色图钉，静止态完全看不出置顶状态）。它不参与点击，取消置顶仍走 hover
+      胶囊里的那个按钮；hover 时与状态点一起淡出，把位置让给操作条。
+      位置放在状态点**之前**：这样状态点仍贴行尾，各行的状态点纵向对齐不受置顶与否影响。
+    -->
+    <span
+      v-if="session.isPinned === true"
+      data-testid="session-pin-badge"
+      :title="t('chat.sidebar.pinnedBadge')"
+      class="flex shrink-0 items-center text-lx-warning transition-opacity group-hover/session:opacity-0"
+    >
+      <svg class="w-3 h-3" viewBox="0 0 1024 1024" fill="currentColor" aria-hidden="true">
+        <path :d="PIN_PATH" />
+      </svg>
+    </span>
 
     <SessionStateIndicator :session="session" :active="String(session.id) === activeId"
       class="transition-opacity group-hover/session:opacity-0" />

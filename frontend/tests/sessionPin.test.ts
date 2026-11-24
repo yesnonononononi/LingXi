@@ -7,6 +7,7 @@ import {useSessionGrouping} from '../src/composables/sidebar/useSessionGrouping'
 import {SESSION_VISIBLE_LIMIT, useSessionVisibility} from '../src/composables/sidebar/useSessionVisibility';
 import {applySessionState} from '../src/views/chat/useApplicationSessionState';
 import {PIN_PATH, UNPIN_PATH} from '../src/utils/sessionPinIcons';
+import {messages} from '../src/i18n/messages';
 import type {ChatMessage, ChatSession, SessionVO, WorkspaceVO} from '../src/types/chat';
 
 const session = (id: string, extra: Partial<ChatSession> = {}): ChatSession => ({
@@ -146,6 +147,24 @@ test('SP-7 两套主题都接上了 pin 入口，会话行只剩一份行模板'
   const sidebar = read('../src/components/chat/Sidebar.vue');
   assert.ok(!sidebar.includes('PINNED_GROUP_KEY'), '侧栏不再插置顶分区');
   assert.ok(!sidebar.includes("kind: 'pinned',"), '插槽契约不再产出 pinned 分组');
+});
+
+test('SP-10 置顶标识常驻：不 hover 也能看出置顶，且不在 hover 操作条里', () => {
+  const row = read('../src/components/chat/SidebarSessionRow.vue');
+  const badgeAt = row.indexOf('data-testid="session-pin-badge"');
+  const actionsAt = row.indexOf('data-slot="session-row-actions"');
+
+  assert.ok(badgeAt > 0, '会话行缺常驻置顶标识');
+  assert.ok(actionsAt > badgeAt, '置顶标识被放进了 hover 才出现的操作条里 —— 静止态还是看不出置顶');
+  assert.ok(row.includes('v-if="session.isPinned === true"'), '置顶标识必须按 isPinned 显隐');
+  assert.ok(row.includes("text-lx-warning"), '置顶标识要用警示色（橙黄），否则与普通图标没区别');
+  // 位置在状态点之前：状态点得继续贴行尾，各行状态点的纵向对齐不能被置顶与否左右
+  assert.ok(badgeAt < row.indexOf('<SessionStateIndicator'), '置顶标识要排在状态点之前');
+
+  const zh = messages['zh-CN'] as Record<string, Record<string, Record<string, string>>>;
+  const en = messages['en-US'] as Record<string, Record<string, Record<string, string>>>;
+  assert.ok(zh.chat.sidebar.pinnedBadge, '缺中文「已置顶」文案');
+  assert.ok(en.chat.sidebar.pinnedBadge, '缺英文置顶文案');
 });
 
 test('SP-9 行内操作压在标题上时必须让标题让位，不能靠半透明垫底遮挡', () => {
