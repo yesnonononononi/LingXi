@@ -234,6 +234,7 @@ function toLazyPlugin(api: ElectronPluginsAPI, manifest: InstalledPluginManifest
 function registerInstalled(api: ElectronPluginsAPI, manifest: InstalledPluginManifest): Promise<void> {
   return registerPlugin(toLazyPlugin(api, manifest), {
     sourceDir: manifest.sourceDir || undefined,
+    sourceType: manifest.sourceType ?? '',
     // 内置插件随应用签名分发：默认启用，并继承写盘 / 文件监听 / 画布 MCP 这些受信能力
     trusted: manifest.builtin === true,
     autoActivate: manifest.builtin === true,

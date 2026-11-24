@@ -187,10 +187,17 @@ function satisfiesDeclared(declared, actualVersion) {
   return actual.major === 0 && actual.minor === want.minor && actual.patch >= want.patch;
 }
 
-/** 扫 deps 下是否有原生二进制：带了 `.node` 却没申请 native 权限，必须拒绝加载。 */
-function hasNativeBinary(dir) {
+/**
+ * 扫 deps 下是否有原生二进制。
+ *
+ * <p>扫描上限到了必须**明确报错**，不能当成"没有"：装了 `node-pty` 这种依赖却因为文件多
+ * 没扫到，就会绕过 `native` 权限门槛 —— 静默放行比误报更危险。</p>
+ *
+ * @returns `{found, truncated}`：truncated 表示文件数超限、结论不可信
+ */
+function scanNativeBinary(dir) {
   const depsDir = path.join(dir, 'deps');
-  if (!fs.existsSync(depsDir)) return false;
+  if (!fs.existsSync(depsDir)) return {found: false, truncated: false};
   let visited = 0;
   const stack = [depsDir];
   while (stack.length > 0) {
@@ -203,15 +210,15 @@ function hasNativeBinary(dir) {
     }
     for (const entry of entries) {
       visited += 1;
-      if (visited > MAX_DEP_SCAN_FILES) return false;
+      if (visited > MAX_DEP_SCAN_FILES) return {found: false, truncated: true};
       if (entry.isDirectory()) {
         stack.push(path.join(current, entry.name));
       } else if (entry.name.endsWith('.node')) {
-        return true;
+        return {found: true, truncated: false};
       }
     }
   }
-  return false;
+  return {found: false, truncated: false};
 }
 
 function validateContributes(raw) {
@@ -452,7 +459,14 @@ function inspectPluginAt(dir) {
     }
   }
 
-  const nativeBinary = hasNativeBinary(dir);
+  const nativeScan = scanNativeBinary(dir);
+  const nativeBinary = nativeScan.found;
+  if (nativeScan.truncated) {
+    errors.push({
+      code: 'DEP_SCAN_LIMIT',
+      message: `插件 ${manifest.id} 的 deps 目录文件数超过扫描上限 ${MAX_DEP_SCAN_FILES}，无法确认是否含原生模块（请精简依赖后重试）`,
+    });
+  }
   if ((nativeBinary || runtime) && !manifest.permissions.includes('native')) {
     errors.push({
       code: 'PERMISSION_REQUIRED',

@@ -168,3 +168,18 @@ describe('加载前体检', () => {
     assert.deepEqual(result.errors.map(item => item.code), ['PERMISSION_REQUIRED']);
   });
 });
+
+test('deps 文件数超过扫描上限时明确失败，不当成"没有原生模块"', () => {
+  // 造一个超过上限的 deps 目录：结论不可信时必须报错，否则就能绕过 native 权限门槛
+  const dir = makePluginDir(
+    baseManifest({frontend: {main: 'dist/index.js', module: 'package'}}),
+  );
+  const depsDir = path.join(dir, 'deps', 'node_modules', 'fake');
+  fs.mkdirSync(depsDir, {recursive: true});
+  for (let i = 0; i < 4001; i += 1) {
+    fs.writeFileSync(path.join(depsDir, `f${i}.js`), '');
+  }
+  const result = manager.inspectPluginAt(dir);
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.errors.map(item => item.code), ['DEP_SCAN_LIMIT']);
+});

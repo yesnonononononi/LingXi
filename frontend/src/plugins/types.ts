@@ -280,6 +280,8 @@ export interface RegisterPluginOptions {
   readonly resolveAsset?: (relativePath: string) => Promise<string>;
   /** 安装来源目录（只有从目录安装的插件才有）；管理页用它判断「刷新快照」可不可点。 */
   readonly sourceDir?: string;
+  /** 安装来源类型：`zip` 安装的插件没有源目录，刷新按钮要禁用并说明只能重装。 */
+  readonly sourceType?: 'dir' | 'zip' | '';
   /**
    * 受信插件（随包内置），才装配工作区写盘、文件监听与设计画布 MCP 通道。
    *
@@ -300,6 +302,8 @@ export interface RegisteredPluginInfo {
   readonly active: boolean;
   readonly error?: string;
   readonly sourceDir?: string;
+  /** 安装来源类型：`dir` 可刷新快照，`zip` 只能重装。 */
+  readonly sourceType?: 'dir' | 'zip' | '';
   /** 随包分发的内置插件：默认启用、可停用不可卸载。 */
   readonly builtin?: boolean;
   readonly commandCount: number;

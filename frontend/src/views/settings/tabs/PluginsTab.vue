@@ -4,14 +4,38 @@ import {useConfirm} from '../../../composables/useConfirm';
 import {setSingleSlotSelection, togglePlugin, usePluginHost} from '../../../plugins/pluginHost';
 import {globalCommandRegistry, globalSlotRegistry, type SlotAssemblySnapshot} from '../../../extensions';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
-import {installPluginFromDir, openPluginsDir, refreshPluginSnapshot, reloadInstalledPlugins, uninstallPlugin, useInstalledPlugins} from '../../../plugins/installedPlugins';
+import {
+  installPluginFromDir,
+  installPluginPackage,
+  openPluginsDir,
+  pickPluginPackage,
+  refreshPluginSnapshot,
+  reloadInstalledPlugins,
+  uninstallPlugin,
+  useInstalledPlugins,
+  usePluginLoadFailures,
+} from '../../../plugins/installedPlugins';
 import type {RegisteredPluginInfo, RegisteredSettingsTab} from '../../../plugins/types';
 
 /** 插件管理入口：只认插件本身，不关心插件内部改了哪些界面。 */
 const emit = defineEmits<{ (e: 'openTab', tabKey: string): void }>();
 const { plugins, settingsTabs } = usePluginHost();
 const { supported, loading, error: loadError } = useInstalledPlugins();
+const loadFailures = usePluginLoadFailures();
 const { confirm } = useConfirm();
+
+/**
+ * 需要用户安装前看清的能力说明。
+ *
+ * <p>`native` 意味着插件带原生模块或自带 node 运行时，会以当前登录用户的本机权限执行 ——
+ * 这句话必须写在确认框里，而不是藏在插件文档里。</p>
+ */
+const PERMISSION_LABELS: Readonly<Record<string, string>> = {
+  native: '原生模块 / node 运行时（以本机用户权限执行）',
+  storage: '插件私有存储',
+  slots: '界面槽位',
+  settings: '设置页 Tab',
+};
 
 const actionError = ref<string | null>(null);
 const busyId = ref<string | null>(null);
@@ -44,6 +68,13 @@ function resolvePluginTabs(pluginId: string): RegisteredSettingsTab[] {
   return settingsTabs.filter(tab => tab.pluginId === pluginId);
 }
 
+/** 刷新快照的禁用原因：zip 安装的插件没有源目录，只能重装新版本。 */
+function refreshBlockReason(plugin: RegisteredPluginInfo): string {
+  if (plugin.sourceType === 'zip') return '该插件是安装包安装的，没有源目录可刷新（请重装新版本）';
+  if (plugin.sourceDir) return `重新从 ${plugin.sourceDir} 拷贝快照并重新应用`;
+  return '该插件没有记录安装来源（内置插件或旧版安装），无法刷新快照';
+}
+
 async function runAction(action: () => Promise<unknown>): Promise<void> {
   actionError.value = null;
   try {
@@ -63,6 +94,36 @@ async function handleInstall(): Promise<void> {
   installing.value = true;
   await runAction(installPluginFromDir);
   installing.value = false;
+}
+
+/**
+ * 从 zip 安装包安装：先取摘要，用户确认能力后才真正安装。
+ *
+ * <p>顺序不能反：装完再问「它要 native 权限」等于问晚了 —— 文件已经落盘、原生模块随时能起来。</p>
+ */
+async function handleInstallPackage(): Promise<void> {
+  installing.value = true;
+  actionError.value = null;
+  try {
+    const preview = await pickPluginPackage();
+    if (!preview) return;
+    const permissions = preview.manifest.permissions ?? [];
+    const permissionText = permissions.length
+      ? `\n\n它会用到：${permissions.map(item => PERMISSION_LABELS[item] ?? item).join('、')}`
+      : '';
+    const description = preview.manifest.description ? `\n\n${preview.manifest.description}` : '';
+    const confirmed = await confirm({
+      title: '安装插件',
+      content: `安装「${preview.manifest.name}」v${preview.manifest.version}？${description}${permissionText}`,
+      confirmText: '安装',
+    });
+    if (!confirmed) return;
+    await installPluginPackage(preview);
+  } catch (err) {
+    actionError.value = err instanceof Error ? err.message : String(err);
+  } finally {
+    installing.value = false;
+  }
 }
 
 async function handleRefresh(plugin: RegisteredPluginInfo): Promise<void> {
@@ -97,14 +158,18 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
           插件可以改变任意界面、增加设置页 Tab 或扩展交互能力。应用后立即生效，停用即完整撤销。
         </p>
         <p class="mt-1 text-xs text-lx-tertiary">
-          「重新扫描清单」只重读已安装插件的 manifest；源码改完要用卡片上的「刷新快照」重新拷贝一次。
+          「安装插件包」选 zip 安装包（顶层须是插件目录），安装前会列出它会用到的能力；「从目录安装」选开发中的目录，
+          改完源码可用卡片上的「刷新快照」重新拷贝。「重新扫描清单」只重读已安装插件的 manifest。
         </p>
       </div>
       <div v-if="supported" class="flex shrink-0 gap-2">
         <button type="button" class="plugins-btn" @click="runAction(openPluginsDir)">打开插件目录</button>
         <button type="button" class="plugins-btn" :disabled="loading" @click="runAction(reloadInstalledPlugins)">重新扫描清单</button>
-        <button type="button" class="plugins-btn plugins-btn--primary" :disabled="installing" @click="handleInstall">
+        <button type="button" class="plugins-btn" :disabled="installing" @click="handleInstall">
           {{ installing ? '安装中…' : '从目录安装' }}
+        </button>
+        <button type="button" class="plugins-btn plugins-btn--primary" :disabled="installing" @click="handleInstallPackage">
+          {{ installing ? '安装中…' : '安装插件包' }}
         </button>
       </div>
     </header>
@@ -114,7 +179,7 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
     <section>
       <p v-if="!supported" class="plugins-empty">安装第三方插件仅在桌面端可用。</p>
       <p v-else-if="plugins.length === 0" class="plugins-empty">
-        还没有安装插件。点击右上角「从目录安装」，选择包含 manifest.json 的插件目录（如 plugins/liquid-glass-theme）。
+        还没有安装插件。点右上角「安装插件包」选 zip 安装包，或「从目录安装」选包含 manifest.json 的插件目录（如 plugins/liquid-glass-theme）。
       </p>
       <ul v-else class="space-y-2">
         <li v-for="plugin in plugins" :key="plugin.id" class="plugins-card" :data-plugin-id="plugin.id">
@@ -144,9 +209,7 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
               class="plugins-btn"
               data-testid="plugin-refresh"
               :disabled="busyId === plugin.id || !plugin.sourceDir"
-              :title="plugin.sourceDir
-                ? `重新从 ${plugin.sourceDir} 拷贝快照并重新应用`
-                : '该插件没有记录安装来源（内置插件或旧版安装），无法刷新快照'"
+              :title="refreshBlockReason(plugin)"
               @click="handleRefresh(plugin)"
             >
               {{ busyId === plugin.id ? '刷新中…' : '刷新快照' }}
@@ -168,6 +231,26 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
             >
               {{ plugin.active ? '停用' : '应用' }}
             </button>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- 体检不过的插件不会进入上面的列表（整体跳过注册），原因必须单独显示，否则用户只看到它"消失了" -->
+    <section v-if="loadFailures.length > 0" class="space-y-2 border-t border-lx-border-subtle pt-4">
+      <div>
+        <h3 class="text-sm font-medium text-lx-primary">加载失败（{{ loadFailures.length }}）</h3>
+        <p class="text-xs text-lx-tertiary">这些插件体检没通过，没有被加载。修好后点「重新扫描清单」重试。</p>
+      </div>
+      <ul class="space-y-2">
+        <li v-for="failure in loadFailures" :key="failure.id" class="plugins-card">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="truncate text-sm font-medium text-lx-primary">{{ failure.name }}</span>
+              <span class="text-[11px] font-mono text-lx-tertiary">{{ failure.code }}</span>
+            </div>
+            <p class="mt-0.5 text-xs text-lx-danger">{{ failure.message }}</p>
+            <p class="mt-0.5 text-[11px] text-lx-tertiary">插件 ID：{{ failure.id }}</p>
           </div>
         </li>
       </ul>
