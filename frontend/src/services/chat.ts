@@ -271,8 +271,8 @@ export const chatApi = {
         return {
           ok: true,
           data: records.map((item: SessionVO) => {
-            // 后端 SessionVO 不含消息正文与更新时间：消息按需走 /session/{id}/messages，
-            // 更新时间只能用后端下发的创建时间，不能用 Date.now() 冒充。
+            // 后端 SessionVO 不含消息正文（正文按需走 /session/{id}/messages），但创建与更新时间都有：
+            // 更新时间必须取 item.updateTime，用创建时间顶替会在「最近活动」这类排序上撒谎。
             const createdAt = parseTimestampOr(item.createTime, Date.now());
             return {
               id: String(item.id),
@@ -280,7 +280,7 @@ export const chatApi = {
               workspaceId: item.workspaceId ? String(item.workspaceId) : undefined,
               workDir: item.workDir || undefined,
               createdAt,
-              updatedAt: createdAt,
+              updatedAt: parseTimestampOr(item.updateTime ?? item.createTime, Date.now()),
               modelId: '',
               activeTools: [],
               runStatus: item.runStatus,
