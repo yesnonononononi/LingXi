@@ -6,8 +6,11 @@ import com.summit.dp.shared.storage.H2StartupCompactor;
 import com.summit.dp.shared.storage.StorageDataSourceKeys;
 import com.summit.dp.shared.storage.StorageLayout;
 import com.summit.dp.shared.storage.StorageStartupGuardPostProcessor;
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.boot.logging.DeferredLogFactory;
 import org.springframework.mock.env.MockEnvironment;
 
 import java.nio.file.Files;
@@ -22,6 +25,11 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class H2StartupCompactorTest {
 
+    /** 直接落到 slf4j 的工厂：测试里日志系统已就绪，不需要延迟重放。 */
+    private static final DeferredLogFactory DIRECT_LOGS = supplier -> supplier.get();
+
+    private static final Log LOG = LogFactory.getLog(H2StartupCompactorTest.class);
+
     @TempDir
     Path tempDir;
 
@@ -33,13 +41,13 @@ class H2StartupCompactorTest {
         long bloatedSize = Files.size(layout.databaseFile());
         assertTrue(bloatedSize > 1024L * 1024L, "预期测试库先产生明显膨胀: " + bloatedSize);
 
-        H2StartupCompactor disabled = new H2StartupCompactor(layout, "", "", false, 1, 3000);
+        H2StartupCompactor disabled = new H2StartupCompactor(layout, "", "", false, 1, 3000, LOG);
         assertFalse(disabled.compactIfNeeded());
 
-        H2StartupCompactor highSizeThreshold = new H2StartupCompactor(layout, "", "", true, 1024, 3000);
+        H2StartupCompactor highSizeThreshold = new H2StartupCompactor(layout, "", "", true, 1024, 3000, LOG);
         assertFalse(highSizeThreshold.compactIfNeeded());
 
-        H2StartupCompactor active = new H2StartupCompactor(layout, "", "", true, 1, 3000);
+        H2StartupCompactor active = new H2StartupCompactor(layout, "", "", true, 1, 3000, LOG);
         assertTrue(active.compactIfNeeded());
 
         long compactedSize = Files.size(layout.databaseFile());
@@ -66,7 +74,7 @@ class H2StartupCompactorTest {
                 .withProperty("lingxi.storage.h2-compact-on-startup.min-file-size-mb", "1")
                 .withProperty("lingxi.storage.h2-compact-on-startup.max-compact-time-ms", "3000");
 
-        new StorageStartupGuardPostProcessor().postProcessEnvironment(env, null);
+        new StorageStartupGuardPostProcessor(DIRECT_LOGS).postProcessEnvironment(env, null);
 
         long afterStartupCompactSize = Files.size(layout.databaseFile());
         assertTrue(afterStartupCompactSize < bloatedSize / 2,
@@ -103,7 +111,7 @@ class H2StartupCompactorTest {
                 .withProperty("lingxi.storage.h2-compact-on-startup.enabled", "true")
                 .withProperty("lingxi.storage.h2-compact-on-startup.min-file-size-mb", "1");
 
-        new StorageStartupGuardPostProcessor().postProcessEnvironment(env, null);
+        new StorageStartupGuardPostProcessor(DIRECT_LOGS).postProcessEnvironment(env, null);
 
         assertEquals(bloatedSize, Files.size(layout.databaseFile()));
     }

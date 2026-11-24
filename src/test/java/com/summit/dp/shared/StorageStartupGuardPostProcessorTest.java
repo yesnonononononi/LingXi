@@ -7,6 +7,7 @@ import com.summit.dp.shared.storage.StorageStartupGuardPostProcessor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.boot.logging.DeferredLogFactory;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.mock.env.MockEnvironment;
 
@@ -16,6 +17,10 @@ import java.nio.file.Path;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StorageStartupGuardPostProcessorTest {
+
+    /** 测试里日志系统已就绪，直接落到 slf4j，不延迟重放。 */
+    private static final DeferredLogFactory DIRECT_LOGS = supplier -> supplier.get();
+
     @TempDir Path directory;
 
     @Test
@@ -28,7 +33,7 @@ class StorageStartupGuardPostProcessorTest {
         assertEquals(StorageDataSourceKeys.h2Url(new StorageLayout(directory)),
                 environment.getProperty("spring.datasource.url"));
         assertNull(environment.getProperty("lingxi.storage.engine"));
-        new StorageStartupGuardPostProcessor().postProcessEnvironment(environment, null);
+        new StorageStartupGuardPostProcessor(DIRECT_LOGS).postProcessEnvironment(environment, null);
         assertEquals(StorageDataSourceKeys.SET_TIME_ZONE_UTC,
                 environment.getProperty("spring.datasource.druid.connection-init-sqls"));
         assertEquals("8", environment.getProperty("spring.datasource.druid.max-active"));
@@ -41,7 +46,7 @@ class StorageStartupGuardPostProcessorTest {
                 .withProperty("lingxi.data.dir", directory.toString())
                 .withProperty("lingxi.storage.engine", "sqlite");
         IllegalStateException failure = assertThrows(IllegalStateException.class,
-                () -> new StorageStartupGuardPostProcessor().postProcessEnvironment(environment, null));
+                () -> new StorageStartupGuardPostProcessor(DIRECT_LOGS).postProcessEnvironment(environment, null));
         assertTrue(failure.getMessage().contains("未迁移"));
         assertFalse(Files.exists(directory.resolve(H2Storage.DATABASE_FILE_NAME)));
         assertEquals("old-data", Files.readString(directory.resolve("lingxi.sqlite")));
