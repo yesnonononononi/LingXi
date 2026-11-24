@@ -23,6 +23,7 @@
 | `src/TerminalPane.vue` | xterm + FitAddon + ResizeObserver，管 pty 生命周期、主题令牌与头部的 shell 下拉 |
 | `src/TerminalLayer.vue` | 面板里的承载层，按激活标签 `v-show` |
 | `src/xtermTheme.ts` | 把宿主主题令牌翻译成 xterm 主题 |
+| `src/lxSelect.ts` | 取宿主 `globalThis.LingXi.components.LxSelect`，下拉外观/键盘/aria 与全站一致，插件不重写一份 |
 
 ## 构建与验收
 

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import {FitAddon} from '@xterm/addon-fit';
 import {Terminal} from '@xterm/xterm';
-import {nextTick, onBeforeUnmount, ref, watch} from 'vue';
+import {computed, nextTick, onBeforeUnmount, ref, useCssModule, watch} from 'vue';
 import type {PluginRuntimeApi, RuntimeExitInfo, SpawnResult, TerminalShellInfo} from './contract';
 import {SHELL_PREF_KEY, useHostContext} from './host';
+import LxSelect from './lxSelect';
 import {resolveTerminalTheme} from './xtermTheme';
 
 /**
@@ -26,6 +27,7 @@ const props = defineProps<{
 type PaneState = 'idle' | 'starting' | 'running' | 'exited' | 'failed';
 
 const ctx = useHostContext();
+const cssModule = useCssModule();
 const hostEl = ref<HTMLDivElement | null>(null);
 const state = ref<PaneState>('idle');
 const message = ref('');
@@ -33,6 +35,15 @@ const shellLabel = ref('终端');
 /** 头部下拉的候选项：`shells.list` 现查，没装的机器不该看到点了报错的选项。 */
 const shells = ref<TerminalShellInfo[]>([]);
 const selectedShell = ref(props.shell || ctx.storage.get<string>(SHELL_PREF_KEY, ''));
+
+/** 交给宿主 LxSelect 的选项：未安装的置灰而不是藏掉，用户才知道「本来有这个 shell」。 */
+const shellOptions = computed(() =>
+  shells.value.map(item => ({
+    value: item.kind,
+    label: item.available ? item.label : `${item.label}（未安装）`,
+    disabled: !item.available,
+  })),
+);
 
 let term: Terminal | null = null;
 let fit: FitAddon | null = null;
@@ -120,9 +131,12 @@ async function connect(): Promise<void> {
     if (!usable.some(item => item.kind === selectedShell.value)) {
       selectedShell.value = usable.length > 0 ? usable[0].kind : '';
     }
+    const created = term === null;
     term ??= createTerminal();
     bindRuntimeEvents();
     syncSize();
+    // 重连要先把上一台 shell 的屏幕清掉：旧提示符留着，用户会以为新 shell 没起来
+    if (!created) term.reset();
     const result = await props.runtime.request<SpawnResult>('pty.spawn', {
       shell: selectedShell.value,
       cols: term.cols,
@@ -142,14 +156,18 @@ async function connect(): Promise<void> {
 }
 
 /** 换 shell 必须换一条 pty：给运行中的会话改 env 是假象，旧 shell 还在跑。 */
-async function onShellChange(): Promise<void> {
-  ctx.storage.set(SHELL_PREF_KEY, selectedShell.value);
+async function onShellChange(value: string): Promise<void> {
+  selectedShell.value = value;
+  ctx.storage.set(SHELL_PREF_KEY, value);
   await reconnect();
 }
 
 async function disconnect(): Promise<void> {
   const id = sessionId;
   sessionId = '';
+  // 状态必须落回 idle：connect() 见到 running/starting 会直接早退，
+  // 于是「断开后重连」变成什么也没发生、输入全丢（换 shell 后没反应就是这个坑）
+  state.value = 'idle';
   if (id) await props.runtime.request('pty.kill', {sessionId: id}).catch(() => {});
 }
 
@@ -213,23 +231,19 @@ void nextTick(() => {
   <section :class="$style.pane">
     <header :class="$style.bar">
       <span :class="$style.dot" :data-state="state"></span>
-      <select
-        v-if="shells.length > 0"
-        v-model="selectedShell"
-        :class="$style.picker"
+      <LxSelect
+        v-if="shellOptions.length > 0"
+        :model-value="selectedShell"
+        :options="shellOptions"
+        variant="popup"
+        size="sm"
+        panel-width="content"
+        :trigger-class="cssModule.shellTrigger"
+        label="选择 shell"
         :disabled="state === 'starting'"
-        :aria-label="'选择 shell'"
-        @change="onShellChange"
-      >
-        <option
-          v-for="shell in shells"
-          :key="shell.kind"
-          :value="shell.kind"
-          :disabled="!shell.available"
-        >
-          {{ shell.available ? shell.label : `${shell.label}（未安装）` }}
-        </option>
-      </select>
+        data-testid="terminal-shell-select"
+        @update:model-value="onShellChange"
+      />
       <span v-else :class="$style.title">{{ shellLabel }}</span>
       <span :class="$style.badge">本机用户权限执行</span>
       <span :class="$style.spacer"></span>
@@ -291,22 +305,18 @@ void nextTick(() => {
   color: var(--lx-text-primary, #e4e4e7);
 }
 
-/* 原生 select 够用：终端面板里再套一层自绘下拉，收益为零、坑（焦点/键位/浮层）不少 */
-.picker {
-  max-width: 180px;
-  padding: 1px 4px;
+/* 宿主 LxSelect 的触发器外观：只改壳子尺寸与配色，开合/键盘/aria 全归 LxSelect */
+.shellTrigger {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 200px;
+  padding: 2px 6px;
   border: 1px solid var(--lx-border-subtle, rgba(255, 255, 255, 0.12));
   border-radius: 6px;
   background: var(--lx-surface-hover, rgba(255, 255, 255, 0.06));
   color: var(--lx-text-primary, #e4e4e7);
-  font: inherit;
+  font-size: 12px;
   font-weight: 600;
-  cursor: pointer;
-}
-
-.picker:disabled {
-  cursor: progress;
-  opacity: 0.6;
 }
 
 .badge {
