@@ -30,7 +30,7 @@ export interface ProjectPageState {
   tabs: ProjectPageTab[];
 }
 
-export type ProjectPageAction = 'sync' | 'create' | 'activate' | 'close-tab' | 'navigate' | 'back' | 'forward' | 'reload' | 'stop' | 'close' | 'show-with-agent' | 'dismiss-agent-glow' | 'pause-agent' | 'resume-agent';
+export type ProjectPageAction = 'sync' | 'create' | 'activate' | 'close-tab' | 'navigate' | 'back' | 'forward' | 'reload' | 'stop' | 'close' | 'show-with-agent' | 'dismiss-agent-glow' | 'pause-agent' | 'resume-agent' | 'capture-snapshot';
 /** 原生右键菜单文案。原生 Menu 没有 i18n 运行时，只能由渲染层按当前语言推送。 */
 export interface ProjectPageMenuLabels {
   showWithAgent: string;
@@ -97,6 +97,7 @@ export interface ProjectPagePreviewApi {
   dismissAgentGlow: (tabId?: string) => void;
   pauseAgent: (tabId?: string) => void;
   resumeAgent: (tabId?: string) => void;
+  captureSnapshot?: (tabId?: string) => Promise<string>;
   /**
    * 收起面板：只让原生视图让位，主进程里的标签、登录态与表单仍在，重开即恢复。
    *

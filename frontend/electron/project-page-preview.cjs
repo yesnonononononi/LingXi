@@ -850,6 +850,18 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
         void syncAgentOverlay(tab);
         break;
       }
+      case 'capture-snapshot': {
+        const tab = request.tabId ? state.tabs.get(request.tabId) : state.tabs.get(state.activeTabId);
+        if (!tab || !tab.url || !tab.contents || (typeof tab.contents.isDestroyed === 'function' && tab.contents.isDestroyed())) {
+          return {dataUrl: ''};
+        }
+        return tab.contents.capturePage().then(image => {
+          if (!image || (typeof image.isEmpty === 'function' && image.isEmpty())) {
+            return {dataUrl: ''};
+          }
+          return {dataUrl: typeof image.toDataURL === 'function' ? image.toDataURL() : ''};
+        }).catch(() => ({dataUrl: ''}));
+      }
       case 'close': destroyTabs(state); state.closed = true; state.layout = null; break;
       default: throw new Error('不支持此网页标签操作');
     }

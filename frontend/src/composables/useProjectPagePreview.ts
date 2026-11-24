@@ -2,7 +2,7 @@
 import {computed, getCurrentInstance, onBeforeUnmount, reactive, ref, watch} from 'vue';
 import {t, useI18n} from '../i18n';
 import type {ElectronProjectPageAPI} from '../utils/platform';
-import type {ProjectPageCommandRequest, ProjectPageLayout, ProjectPageLoadState, ProjectPagePreviewApi, ProjectPageRejectReason, ProjectPageState, ProjectPageTab, ProjectPageUrlResult} from '../types/projectPagePreview';
+import type {ProjectPageCommandRequest, ProjectPageIpcResult, ProjectPageLayout, ProjectPageLoadState, ProjectPagePreviewApi, ProjectPageRejectReason, ProjectPageState, ProjectPageTab, ProjectPageUrlResult} from '../types/projectPagePreview';
 
 const REJECT_KEYS: Record<ProjectPageRejectReason, string> = {
   empty: 'projectPagePreview.rejectEmpty', malformed: 'projectPagePreview.rejectMalformed',
@@ -203,6 +203,22 @@ export function useProjectPagePreview(): ProjectPagePreviewApi {
     const targetId = tabId || activeTabId.value;
     if (targetId) execute({action: 'resume-agent', tabId: targetId});
   };
+  const captureSnapshot = async (tabId?: string): Promise<string> => {
+    const bridge = getBridge();
+    const targetId = tabId || activeTabId.value;
+    if (!bridge || !open.value || !targetId) return '';
+    try {
+      const result = await bridge.command({
+        action: 'capture-snapshot',
+        generation: generation.value,
+        tabId: targetId,
+      }) as unknown as ProjectPageIpcResult<{dataUrl?: string}>;
+      if (!result.ok || !result.data || typeof result.data.dataUrl !== 'string') return '';
+      return result.data.dataUrl;
+    } catch {
+      return '';
+    }
+  };
   /**
    * 收起面板：只让原生视图让位，标签、登录态与表单留在主进程，重开按 sync 快照原样恢复。
    *
@@ -248,5 +264,5 @@ export function useProjectPagePreview(): ProjectPagePreviewApi {
   }
   return {open, tabs, activeTabId, activeTab, addressInput, committedUrl, loadState, generation, addressError, statusText, diagnoseText,
     openAddress, updateAddress, createTab, activateTab, closeTab, goBack: () => control('back'), goForward: () => control('forward'),
-    reload: () => control('reload'), stop: () => control('stop'), showWithAgent, dismissAgentGlow, pauseAgent, resumeAgent, hide, close, updateLayout, applyState};
+    reload: () => control('reload'), stop: () => control('stop'), showWithAgent, dismissAgentGlow, pauseAgent, resumeAgent, captureSnapshot, hide, close, updateLayout, applyState};
 }

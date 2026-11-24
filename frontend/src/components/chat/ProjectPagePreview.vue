@@ -28,6 +28,9 @@ const preview = inject(PROJECT_PAGE_PREVIEW_KEY, null) ?? useProjectPagePreview(
 const { bookmarks, isBookmarked, toggleBookmark, removeBookmark } = useBrowserBookmarks();
 const bookmarksOpen = ref(false);
 const bookmarkControlRef = ref<HTMLElement | null>(null);
+const snapshotUrl = ref('');
+let snapshotRequestId = 0;
+let snapshotClearTimer: ReturnType<typeof setTimeout> | undefined;
 const nativeAvailable = typeof window.electronAPI?.projectPage?.command === 'function';
 const frameArea = ref<HTMLElement | null>(null);
 const tabsBar = ref<HTMLElement | null>(null);
@@ -206,6 +209,44 @@ const openBookmarkedUrl = (url: string): void => {
   openAddress(url, {reuseTab: false});
 };
 
+const clearSnapshotTimer = (): void => {
+  if (snapshotClearTimer !== undefined) {
+    clearTimeout(snapshotClearTimer);
+    snapshotClearTimer = undefined;
+  }
+};
+
+const clearSnapshot = (): void => {
+  clearSnapshotTimer();
+  snapshotRequestId += 1;
+  snapshotUrl.value = '';
+};
+
+const toggleBookmarks = async (): Promise<void> => {
+  if (bookmarksOpen.value) {
+    bookmarksOpen.value = false;
+    return;
+  }
+  clearSnapshotTimer();
+  const requestId = ++snapshotRequestId;
+  const shouldCapture = nativeAvailable
+    && preview.open.value
+    && props.active
+    && Boolean(committedUrl.value)
+    && typeof preview.captureSnapshot === 'function';
+  if (shouldCapture) {
+    const captured = await preview.captureSnapshot!(activeTabId.value);
+    if (requestId !== snapshotRequestId || bookmarksOpen.value || !preview.open.value || !props.active) return;
+    if (captured) {
+      snapshotUrl.value = captured;
+      await nextTick();
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      if (requestId !== snapshotRequestId || bookmarksOpen.value || !preview.open.value || !props.active) return;
+    }
+  }
+  bookmarksOpen.value = true;
+};
+
 const handleOutsidePointerDown = (event: PointerEvent): void => {
   if (!bookmarksOpen.value) return;
   const target = event.target as Node | null;
@@ -216,13 +257,30 @@ const handleOutsidePointerDown = (event: PointerEvent): void => {
 watch(bookmarksOpen, (isOpen) => {
   scheduleViewport();
   if (isOpen) {
+    clearSnapshotTimer();
     window.addEventListener('pointerdown', handleOutsidePointerDown);
   } else {
     window.removeEventListener('pointerdown', handleOutsidePointerDown);
+    // 等主进程把原生视图恢复可见盖回上层后再卸掉占位图，避免恢复瞬间闪白。
+    clearSnapshotTimer();
+    snapshotClearTimer = setTimeout(() => {
+      snapshotClearTimer = undefined;
+      if (!bookmarksOpen.value) snapshotUrl.value = '';
+    }, 120);
   }
 });
 
+watch(() => [props.active, preview.open.value, props.sliding, preview.activeTabId.value, preview.committedUrl.value], ([active, isOpen, sliding]) => {
+  if (!active || !isOpen || sliding) {
+    bookmarksOpen.value = false;
+    clearSnapshot();
+    return;
+  }
+  clearSnapshot();
+});
+
 onBeforeUnmount(() => {
+  clearSnapshot();
   window.removeEventListener('pointerdown', handleOutsidePointerDown);
 });
 </script>
@@ -305,7 +363,7 @@ onBeforeUnmount(() => {
           :aria-expanded="bookmarksOpen"
           :aria-label="t('projectPagePreview.bookmarksLabel')"
           :title="t('projectPagePreview.bookmarksLabel')"
-          @click="bookmarksOpen = !bookmarksOpen"
+          @click="toggleBookmarks"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M17.593 3.322c1.1.128 1.907 1.077 1.907 2.185V21L12 17.25 4.5 21V5.507c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0 1 11.186 0Z" />
@@ -401,6 +459,7 @@ onBeforeUnmount(() => {
           @activatePlan="emit('activatePlan', $event)"
         />
       </div>
+      <img v-else-if="snapshotUrl" :src="snapshotUrl" alt="" class="frame-snapshot" draggable="false" />
     </div>
   </div>
 </template>
@@ -475,7 +534,8 @@ onBeforeUnmount(() => {
 .status-text.state-timeout { color: #b45309; }
 .status-text.state-failed { color: #dc2626; }
 .diagnose-text { margin: 0; font-size: var(--lx-font-size-sm); color: #b45309; }
-.frame-area { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; border: 1px solid var(--file-line, #e4e4e7); border-radius: 10px; background: var(--file-bg, #fff); }
+.frame-area { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; border: 1px solid var(--file-line, #e4e4e7); border-radius: 10px; background: var(--file-bg, #fff); }
+.frame-snapshot { display: block; width: 100%; height: 100%; object-fit: fill; pointer-events: none; user-select: none; }
 .frame-launcher { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .frame-placeholder { height: 100%; display: grid; place-items: center; padding: 0 20px; font-size: var(--lx-font-size-md); color: var(--file-muted, #71717a); text-align: center; }
 </style>

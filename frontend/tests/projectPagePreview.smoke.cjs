@@ -251,6 +251,7 @@ window.__demo = {page, activeTabKey, visible, modal, bk};
   await run(`window.__demo.bk.toggleBookmark({url: ${JSON.stringify(origin + '/bookmarked')}, title: 'bookmarked'})`);
   await run("document.querySelector('[data-testid=page-bookmarks-menu-btn]').click()");
   await waitFor(() => !getView().getVisible(), '收藏菜单再次让位');
+  await waitFor(() => run("(() => { const img = document.querySelector('.frame-snapshot'); return Boolean(img && img.getAttribute('src')?.startsWith('data:image/png;base64,') && img.complete && img.naturalWidth > 0); })()"), '收藏菜单打开期间必须保留页面截图占位（避免白屏）');
   await run("document.querySelector('.bookmark-row-open').click()");
   await waitFor(() => run('window.__demo.page.tabs.value.length === 2'), '书签打开新标签');
   await waitFor(() => getViews().some(view => view.webContents.getURL() === origin + '/bookmarked'), '书签页面已加载');

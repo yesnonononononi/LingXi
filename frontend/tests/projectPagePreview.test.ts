@@ -1128,3 +1128,24 @@ test('Agent browser_network 捕获请求/响应头与响应体预览，并支持
     /未找到请求记录/,
   );
 });
+
+test('capture-snapshot 仅对已加载网页返回页面截图 dataUrl，空白页与异常安全降级为空串', async t => {
+  const h = createHarness(); t.after(() => h.registration.close());
+  h.invoke('sync');
+
+  const emptyShot = await h.invoke('capture-snapshot');
+  assert.equal(emptyShot.ok, true);
+  assert.equal(emptyShot.data.dataUrl, '');
+
+  const tabId = h.invoke('navigate', {url: OTHER_ADDRESS}).data.activeTabId;
+  const view = h.views[0]!;
+  view.webContents.capturePage = async () => ({
+    isEmpty: () => false,
+    toPNG: () => Buffer.from('mock-png-snapshot'),
+    toDataURL: () => 'data:image/png;base64,bW9jay1wbmctc25hcHNob3Q=',
+  });
+
+  const shot = await h.invoke('capture-snapshot', {tabId});
+  assert.equal(shot.ok, true);
+  assert.equal(shot.data.dataUrl, 'data:image/png;base64,bW9jay1wbmctc25hcHNob3Q=');
+});
