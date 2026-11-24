@@ -17,6 +17,7 @@ import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 import {t} from '../../i18n';
 import {useContextMenu} from '../../composables/useContextMenu';
 import {clampMenuPosition} from '../../utils/contextMenu';
+import {correctMenuPosition} from './actionMenuPosition';
 
 const {state, openTextMenu, closeTextMenu, runMenuCommand} = useContextMenu();
 
@@ -58,6 +59,31 @@ const syncPosition = (): void => {
   );
 };
 
+/**
+ * 落位后再校一轮。
+ *
+ * <p>和 `ActionMenu` 同一个坑：浮层是 `position: fixed`，祖先一旦带 `backdrop-filter`
+ * （暗色设置弹窗的 `backdrop-blur-2xl`），包含块就变成那个祖先，视口坐标被当局部坐标用，
+ * 菜单整体往右下飘。偏量是常量，实测一次补回去即可。</p>
+ */
+const settlePosition = async (): Promise<void> => {
+  syncPosition();
+  await nextTick();
+  const element = menuRef.value;
+  if (!element) {
+    return;
+  }
+  const painted = element.getBoundingClientRect();
+  // position 在这里是 {x, y} 形状，校正函数统一用 {left, top}，两侧各自显式映射，不共用别名
+  const corrected = correctMenuPosition(
+    {left: position.value.x, top: position.value.y},
+    {left: painted.left, top: painted.top}
+  );
+  if (corrected.left !== position.value.x || corrected.top !== position.value.y) {
+    position.value = {x: corrected.left, y: corrected.top};
+  }
+};
+
 watch(
   () => [state.open, state.x, state.y] as const,
   async ([open]) => {
@@ -67,7 +93,7 @@ watch(
     position.value = {x: state.x, y: state.y};
     activeIndex.value = firstEnabledIndex();
     await nextTick();
-    syncPosition();
+    await settlePosition();
   },
   {immediate: true}
 );

@@ -11,6 +11,7 @@
  */
 import {computed, nextTick, onBeforeUnmount, ref, watch} from 'vue';
 import type {ActionMenuItem} from './actionMenu';
+import {correctMenuPosition, resolveMenuPosition} from './actionMenuPosition';
 
 const props = defineProps<{
   readonly items: readonly ActionMenuItem[];
@@ -46,14 +47,29 @@ function syncPosition(): void {
   if (!trigger || !panel) return;
   const anchor = trigger.getBoundingClientRect();
   const rect = panel.getBoundingClientRect();
-  const margin = 8;
-  const preferred = props.align === 'start' ? anchor.left : anchor.right - rect.width;
-  const left = Math.min(
-    Math.max(margin, preferred),
-    Math.max(margin, window.innerWidth - rect.width - margin),
-  );
-  const top = Math.min(anchor.bottom + 6, Math.max(margin, window.innerHeight - rect.height - margin));
-  position.value = {top, left};
+  position.value = resolveMenuPosition({
+    anchor: {left: anchor.left, right: anchor.right, bottom: anchor.bottom},
+    box: {width: rect.width, height: rect.height},
+    viewport: {width: window.innerWidth, height: window.innerHeight},
+    align: props.align === 'start' ? 'start' : 'end',
+  });
+}
+
+/**
+ * 落位并校正一轮。
+ *
+ * <p>面板 `position: fixed`，但祖先一旦带 `backdrop-filter`（设置弹窗的 `backdrop-blur-2xl`
+ * 只在暗色分支挂），fixed 的包含块就变成那个祖先，算出来的视口坐标被当成局部坐标用，
+ * 菜单整体飘到右边去。偏量是常量，量一次实际位置补回去即可，不必关心祖先是谁。</p>
+ */
+async function settlePosition(): Promise<void> {
+  syncPosition();
+  await nextTick();
+  const panel = panelRef.value;
+  if (!panel) return;
+  const painted = panel.getBoundingClientRect();
+  const corrected = correctMenuPosition(position.value, {left: painted.left, top: painted.top});
+  if (corrected !== position.value) position.value = corrected;
 }
 
 async function openMenu(): Promise<void> {
@@ -64,7 +80,7 @@ async function openMenu(): Promise<void> {
   activeIndex.value = enabled.length > 0 ? enabled[0] : -1;
   open.value = true;
   await nextTick();
-  syncPosition();
+  await settlePosition();
   const target = panelRef.value?.querySelector<HTMLElement>('[data-active="true"]') ?? panelRef.value;
   target?.focus();
 }
@@ -114,19 +130,24 @@ function onDocumentPointerDown(event: PointerEvent): void {
   closeMenu(false);
 }
 
+/** 视口尺寸变了要重新落位；同样要走校正，否则窗口一 resize 又漂回祖先坐标系。 */
+function onViewportResize(): void {
+  void settlePosition();
+}
+
 watch(open, value => {
   if (value) {
     document.addEventListener('pointerdown', onDocumentPointerDown, true);
-    window.addEventListener('resize', syncPosition);
+    window.addEventListener('resize', onViewportResize);
     return;
   }
   document.removeEventListener('pointerdown', onDocumentPointerDown, true);
-  window.removeEventListener('resize', syncPosition);
+  window.removeEventListener('resize', onViewportResize);
 });
 
 onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', onDocumentPointerDown, true);
-  window.removeEventListener('resize', syncPosition);
+  window.removeEventListener('resize', onViewportResize);
 });
 
 const triggerClasses = computed(() => props.triggerClass ?? '');
