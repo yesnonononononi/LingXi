@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import {onMounted, ref} from 'vue';
-import {SHELL_PREF_KEY, TERMINAL_ICON, TERMINAL_TAB_ID, useHostContext} from './host';
 import type {TerminalShellInfo} from './contract';
+import {SHELL_PREF_KEY, TERMINAL_TAB_ID, useHostContext} from './host';
+import {openTerminal as openTerminalTab} from './terminals';
 
 /**
  * 设置页：选 shell、开终端。
@@ -39,12 +40,7 @@ function choose(kind: string, available: boolean): void {
 /** 重开标签而不是改运行中会话的 data：换 shell 必须换一条 pty，旧的留着也没用。 */
 function openTerminal(): void {
   ctx.previewTabs.close(TERMINAL_TAB_ID);
-  ctx.previewTabs.open({
-    id: TERMINAL_TAB_ID,
-    title: '终端',
-    iconPath: TERMINAL_ICON,
-    data: {shell: selected.value},
-  });
+  openTerminalTab(ctx);
 }
 </script>
 

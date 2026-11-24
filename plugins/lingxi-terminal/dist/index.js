@@ -1,5 +1,5 @@
-/* #bundle-source-hash: 6e4034a97af61b1414fca8566c1e6a63944ebe9c */
-const ze = ".xterm{cursor:text;position:relative;user-select:none;-ms-user-select:none;-webkit-user-select:none}.xterm.focus,.xterm:focus{outline:none}.xterm .xterm-helpers{position:absolute;top:0;z-index:5}.xterm .xterm-helper-textarea{padding:0;border:0;margin:0;position:absolute;opacity:0;left:-9999em;top:0;width:0;height:0;z-index:-5;white-space:nowrap;overflow:hidden;resize:none}.xterm .composition-view{background:#000;color:#fff;display:none;position:absolute;white-space:nowrap;z-index:1}.xterm .composition-view.active{display:block}.xterm .xterm-viewport{background-color:#000;overflow-y:scroll;cursor:default;position:absolute;inset:0}.xterm .xterm-screen{position:relative}.xterm .xterm-screen canvas{position:absolute;left:0;top:0}.xterm .xterm-scroll-area{visibility:hidden}.xterm-char-measure-element{display:inline-block;visibility:hidden;position:absolute;top:0;left:-9999em;line-height:normal}.xterm.enable-mouse-events{cursor:default}.xterm.xterm-cursor-pointer,.xterm .xterm-cursor-pointer{cursor:pointer}.xterm.column-select.focus{cursor:crosshair}.xterm .xterm-accessibility:not(.debug),.xterm .xterm-message{position:absolute;inset:0;z-index:10;color:transparent;pointer-events:none}.xterm .xterm-accessibility-tree:not(.debug) *::selection{color:transparent}.xterm .xterm-accessibility-tree{user-select:text;white-space:pre}.xterm .live-region{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}.xterm-dim{opacity:1!important}.xterm-underline-1{text-decoration:underline}.xterm-underline-2{text-decoration:double underline}.xterm-underline-3{text-decoration:wavy underline}.xterm-underline-4{text-decoration:dotted underline}.xterm-underline-5{text-decoration:dashed underline}.xterm-overline{text-decoration:overline}.xterm-overline.xterm-underline-1{text-decoration:overline underline}.xterm-overline.xterm-underline-2{text-decoration:overline double underline}.xterm-overline.xterm-underline-3{text-decoration:overline wavy underline}.xterm-overline.xterm-underline-4{text-decoration:overline dotted underline}.xterm-overline.xterm-underline-5{text-decoration:overline dashed underline}.xterm-strikethrough{text-decoration:line-through}.xterm-screen .xterm-decoration-container .xterm-decoration{z-index:6;position:absolute}.xterm-screen .xterm-decoration-container .xterm-decoration.xterm-decoration-top-layer{z-index:7}.xterm-decoration-overview-ruler{z-index:8;position:absolute;top:0;right:0;pointer-events:none}.xterm-decoration-top{z-index:2;position:relative}", D = globalThis.LingXi && globalThis.LingXi.vue;
+/* #bundle-source-hash: 6d2a2be2dc6d8f4b3aeda9e7f3c6b90055a501c2 */
+const Ke = ".xterm{cursor:text;position:relative;user-select:none;-ms-user-select:none;-webkit-user-select:none}.xterm.focus,.xterm:focus{outline:none}.xterm .xterm-helpers{position:absolute;top:0;z-index:5}.xterm .xterm-helper-textarea{padding:0;border:0;margin:0;position:absolute;opacity:0;left:-9999em;top:0;width:0;height:0;z-index:-5;white-space:nowrap;overflow:hidden;resize:none}.xterm .composition-view{background:#000;color:#fff;display:none;position:absolute;white-space:nowrap;z-index:1}.xterm .composition-view.active{display:block}.xterm .xterm-viewport{background-color:#000;overflow-y:scroll;cursor:default;position:absolute;inset:0}.xterm .xterm-screen{position:relative}.xterm .xterm-screen canvas{position:absolute;left:0;top:0}.xterm .xterm-scroll-area{visibility:hidden}.xterm-char-measure-element{display:inline-block;visibility:hidden;position:absolute;top:0;left:-9999em;line-height:normal}.xterm.enable-mouse-events{cursor:default}.xterm.xterm-cursor-pointer,.xterm .xterm-cursor-pointer{cursor:pointer}.xterm.column-select.focus{cursor:crosshair}.xterm .xterm-accessibility:not(.debug),.xterm .xterm-message{position:absolute;inset:0;z-index:10;color:transparent;pointer-events:none}.xterm .xterm-accessibility-tree:not(.debug) *::selection{color:transparent}.xterm .xterm-accessibility-tree{user-select:text;white-space:pre}.xterm .live-region{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}.xterm-dim{opacity:1!important}.xterm-underline-1{text-decoration:underline}.xterm-underline-2{text-decoration:double underline}.xterm-underline-3{text-decoration:wavy underline}.xterm-underline-4{text-decoration:dotted underline}.xterm-underline-5{text-decoration:dashed underline}.xterm-overline{text-decoration:overline}.xterm-overline.xterm-underline-1{text-decoration:overline underline}.xterm-overline.xterm-underline-2{text-decoration:overline double underline}.xterm-overline.xterm-underline-3{text-decoration:overline wavy underline}.xterm-overline.xterm-underline-4{text-decoration:overline dotted underline}.xterm-overline.xterm-underline-5{text-decoration:overline dashed underline}.xterm-strikethrough{text-decoration:line-through}.xterm-screen .xterm-decoration-container .xterm-decoration{z-index:6;position:absolute}.xterm-screen .xterm-decoration-container .xterm-decoration.xterm-decoration-top-layer{z-index:7}.xterm-decoration-overview-ruler{z-index:8;position:absolute;top:0;right:0;pointer-events:none}.xterm-decoration-top{z-index:2;position:relative}", D = globalThis.LingXi && globalThis.LingXi.vue;
 if (!D) throw new Error("插件需要宿主 Vue 运行时：globalThis.LingXi.vue 不可用");
 D.BaseTransition;
 D.BaseTransitionPropsValidators;
@@ -8,7 +8,7 @@ D.DeprecationTypes;
 D.EffectScope;
 D.ErrorCodes;
 D.ErrorTypeStrings;
-const Fe = D.Fragment;
+const We = D.Fragment;
 D.KeepAlive;
 D.ReactiveEffect;
 D.Static;
@@ -29,9 +29,9 @@ D.capitalize;
 D.cloneVNode;
 D.compatUtils;
 D.compile;
-const Me = D.computed;
+const Pe = D.computed;
 D.createApp;
-const je = D.createBlock, Ke = D.createCommentVNode, ne = D.createElementBlock, oe = D.createElementVNode;
+const qe = D.createBlock, Ve = D.createCommentVNode, ne = D.createElementBlock, ie = D.createElementVNode;
 D.createHydrationRenderer;
 D.createPropsRestProxy;
 D.createRenderer;
@@ -42,7 +42,7 @@ D.createTextVNode;
 D.createVNode;
 D.customRef;
 D.defineAsyncComponent;
-const Ae = D.defineComponent;
+const Ce = D.defineComponent;
 D.defineCustomElement;
 D.defineEmits;
 D.defineExpose;
@@ -78,22 +78,22 @@ D.isRef;
 D.isRuntimeOnly;
 D.isShallow;
 D.isVNode;
-const Oe = D.markRaw;
+const xe = D.markRaw;
 D.mergeDefaults;
 D.mergeModels;
 D.mergeProps;
-const Ee = D.nextTick;
+const De = D.nextTick;
 D.nodeOps;
-const te = D.normalizeClass;
+const J = D.normalizeClass;
 D.normalizeProps;
 D.normalizeStyle;
 D.onActivated;
 D.onBeforeMount;
-const qe = D.onBeforeUnmount;
+const Ge = D.onBeforeUnmount;
 D.onBeforeUpdate;
 D.onDeactivated;
 D.onErrorCaptured;
-const Ve = D.onMounted;
+const Xe = D.onMounted;
 D.onRenderTracked;
 D.onRenderTriggered;
 D.onScopeDispose;
@@ -113,7 +113,7 @@ D.readonly;
 const ce = D.ref;
 D.registerRuntimeCompiler;
 D.render;
-const We = D.renderList;
+const Ne = D.renderList;
 D.renderSlot;
 D.resolveComponent;
 D.resolveDirective;
@@ -138,7 +138,7 @@ D.toRefs;
 D.toValue;
 D.transformVNodeArgs;
 D.triggerRef;
-const Ge = D.unref;
+const Ue = D.unref;
 D.useAttrs;
 D.useCssModule;
 D.useCssVars;
@@ -155,38 +155,138 @@ D.vModelDynamic;
 D.vModelRadio;
 D.vModelSelect;
 D.vModelText;
-const Xe = D.vShow;
+const Je = D.vShow;
 D.version;
 D.warn;
-const ke = D.watch;
+const Le = D.watch;
 D.watchEffect;
 D.watchPostEffect;
 D.watchSyncEffect;
 D.withAsyncContext;
 D.withCtx;
 D.withDefaults;
-const Je = D.withDirectives;
+const Ye = D.withDirectives;
 D.withKeys;
 D.withMemo;
 D.withModifiers;
 D.withScopeId;
-const Ye = "lingxi-terminal", Le = "main", Be = "M4 17l6-5-6-5M12 19h8", Re = "terminal.shell";
+const Ze = "lingxi-terminal", $e = "main", Te = "M4 17l6-5-6-5M12 19h8", Be = "terminal.shell";
 let Se = null;
-function Ze(G) {
-  Se = G;
+function Qe(V) {
+  Se = V;
 }
-function Qe() {
+function et() {
   Se = null;
 }
-function Ne() {
+function Me() {
   if (!Se) throw new Error("终端插件尚未激活，宿主上下文不可用");
   return Se;
 }
-var xe = { exports: {} }, Pe;
-function et() {
-  return Pe || (Pe = 1, (function(G, q) {
+function Oe(V, q = {}) {
+  return V.previewTabs.open({
+    id: $e,
+    title: "终端",
+    iconPath: Te,
+    data: { shell: V.storage.get(Be, "") },
+    replaceKey: q.replaceKey
+  });
+}
+const tt = {
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  "stroke-width": "1.7",
+  "aria-hidden": "true"
+}, it = ["d"], st = /* @__PURE__ */ Ce({
+  __name: "NewTabCard",
+  props: {
+    isDark: { type: Boolean },
+    tabId: {}
+  },
+  setup(V) {
+    const q = V, Z = Me();
+    function X() {
+      Oe(Z, { replaceKey: q.tabId ? `new:${q.tabId}` : void 0 });
+    }
+    return (K, Y) => (se(), ne(
+      "button",
+      {
+        type: "button",
+        class: J(K.$style.card),
+        "data-testid": "new-tab-open-terminal",
+        title: "终端：在右侧预览面板打开本机 shell",
+        onClick: X
+      },
+      [
+        ie(
+          "span",
+          {
+            class: J(K.$style.icon)
+          },
+          [
+            (se(), ne("svg", tt, [
+              ie("path", {
+                "stroke-linecap": "round",
+                "stroke-linejoin": "round",
+                d: Ue(Te)
+              }, null, 8, it)
+            ]))
+          ],
+          2
+          /* CLASS */
+        ),
+        ie(
+          "span",
+          {
+            class: J(K.$style.meta)
+          },
+          [
+            ie(
+              "span",
+              {
+                class: J(K.$style.title)
+              },
+              "终端",
+              2
+              /* CLASS */
+            ),
+            ie(
+              "span",
+              {
+                class: J(K.$style.desc)
+              },
+              "打开本机 PowerShell 或命令提示符，以你的用户权限执行",
+              2
+              /* CLASS */
+            )
+          ],
+          2
+          /* CLASS */
+        )
+      ],
+      2
+      /* CLASS */
+    ));
+  }
+}), rt = "lx-NewTabCard-vue-vue-type-style-index-0-lang-module-card-kwRrC", nt = "lx-NewTabCard-vue-vue-type-style-index-0-lang-module-icon-tLYJ9", ot = "lx-NewTabCard-vue-vue-type-style-index-0-lang-module-meta-muT-i", at = "lx-NewTabCard-vue-vue-type-style-index-0-lang-module-title-pMrhs", ht = "lx-NewTabCard-vue-vue-type-style-index-0-lang-module-desc-UHpQb", lt = {
+  card: rt,
+  icon: nt,
+  meta: ot,
+  title: at,
+  desc: ht
+}, be = (V, q) => {
+  const Z = V.__vccOpts || V;
+  for (const [X, K] of q)
+    Z[X] = K;
+  return Z;
+}, ct = {
+  $style: lt
+}, dt = /* @__PURE__ */ be(st, [["__cssModules", ct]]);
+var Re = { exports: {} }, Ie;
+function ut() {
+  return Ie || (Ie = 1, (function(V, q) {
     (function(Z, X) {
-      G.exports = X();
+      V.exports = X();
     })(self, (() => (() => {
       var Z = {};
       return (() => {
@@ -200,26 +300,26 @@ function et() {
           fit() {
             const K = this.proposeDimensions();
             if (!K || !this._terminal || isNaN(K.cols) || isNaN(K.rows)) return;
-            const J = this._terminal._core;
-            this._terminal.rows === K.rows && this._terminal.cols === K.cols || (J._renderService.clear(), this._terminal.resize(K.cols, K.rows));
+            const Y = this._terminal._core;
+            this._terminal.rows === K.rows && this._terminal.cols === K.cols || (Y._renderService.clear(), this._terminal.resize(K.cols, K.rows));
           }
           proposeDimensions() {
             if (!this._terminal || !this._terminal.element || !this._terminal.element.parentElement) return;
-            const K = this._terminal._core, J = K._renderService.dimensions;
-            if (J.css.cell.width === 0 || J.css.cell.height === 0) return;
+            const K = this._terminal._core, Y = K._renderService.dimensions;
+            if (Y.css.cell.width === 0 || Y.css.cell.height === 0) return;
             const B = this._terminal.options.scrollback === 0 ? 0 : K.viewport.scrollBarWidth, r = window.getComputedStyle(this._terminal.element.parentElement), o = parseInt(r.getPropertyValue("height")), l = Math.max(0, parseInt(r.getPropertyValue("width"))), _ = window.getComputedStyle(this._terminal.element), n = o - (parseInt(_.getPropertyValue("padding-top")) + parseInt(_.getPropertyValue("padding-bottom"))), u = l - (parseInt(_.getPropertyValue("padding-right")) + parseInt(_.getPropertyValue("padding-left"))) - B;
-            return { cols: Math.max(2, Math.floor(u / J.css.cell.width)), rows: Math.max(1, Math.floor(n / J.css.cell.height)) };
+            return { cols: Math.max(2, Math.floor(u / Y.css.cell.width)), rows: Math.max(1, Math.floor(n / Y.css.cell.height)) };
           }
         };
       })(), Z;
     })()));
-  })(xe)), xe.exports;
+  })(Re)), Re.exports;
 }
-var tt = et(), De = { exports: {} }, Ie;
-function it() {
-  return Ie || (Ie = 1, (function(G, q) {
+var _t = ut(), Ae = { exports: {} }, He;
+function ft() {
+  return He || (He = 1, (function(V, q) {
     (function(Z, X) {
-      G.exports = X();
+      V.exports = X();
     })(globalThis, (() => (() => {
       var Z = { 4567: function(B, r, o) {
         var l = this && this.__decorate || function(e, t, a, v) {
@@ -660,7 +760,7 @@ WARNING: This link could potentially be dangerous`)) {
                   if (T === "ansi") this._themeService.modifyColors(((W) => W.ansi[C.index] = k.channels.toColor(...C.color)));
                   else {
                     const W = T;
-                    this._themeService.modifyColors(((V) => V[W] = k.channels.toColor(...C.color)));
+                    this._themeService.modifyColors(((G) => G[W] = k.channels.toColor(...C.color)));
                   }
                   break;
                 case 2:
@@ -693,8 +793,8 @@ WARNING: This link could potentially be dangerous`)) {
             if (!this.textarea || !this.buffer.isCursorInViewport || this._compositionHelper.isComposing || !this._renderService) return;
             const R = this.buffer.ybase + this.buffer.y, C = this.buffer.lines.get(R);
             if (!C) return;
-            const T = Math.min(this.buffer.x, this.cols - 1), P = this._renderService.dimensions.css.cell.height, N = C.getWidth(T), W = this._renderService.dimensions.css.cell.width * N, V = this.buffer.y * this._renderService.dimensions.css.cell.height, Q = T * this._renderService.dimensions.css.cell.width;
-            this.textarea.style.left = Q + "px", this.textarea.style.top = V + "px", this.textarea.style.width = W + "px", this.textarea.style.height = P + "px", this.textarea.style.lineHeight = P + "px", this.textarea.style.zIndex = "-5";
+            const T = Math.min(this.buffer.x, this.cols - 1), P = this._renderService.dimensions.css.cell.height, N = C.getWidth(T), W = this._renderService.dimensions.css.cell.width * N, G = this.buffer.y * this._renderService.dimensions.css.cell.height, ee = T * this._renderService.dimensions.css.cell.width;
+            this.textarea.style.left = ee + "px", this.textarea.style.top = G + "px", this.textarea.style.width = W + "px", this.textarea.style.height = P + "px", this.textarea.style.lineHeight = P + "px", this.textarea.style.zIndex = "-5";
           }
           _initGlobal() {
             this._bindKeys(), this.register((0, _.addDisposableDomListener)(this.element, "copy", ((C) => {
@@ -738,27 +838,27 @@ WARNING: This link could potentially be dangerous`)) {
           bindMouse() {
             const R = this, C = this.element;
             function T(W) {
-              const V = R._mouseService.getMouseReportCoords(W, R.screenElement);
-              if (!V) return !1;
-              let Q, ee;
+              const G = R._mouseService.getMouseReportCoords(W, R.screenElement);
+              if (!G) return !1;
+              let ee, te;
               switch (W.overrideType || W.type) {
                 case "mousemove":
-                  ee = 32, W.buttons === void 0 ? (Q = 3, W.button !== void 0 && (Q = W.button < 3 ? W.button : 3)) : Q = 1 & W.buttons ? 0 : 4 & W.buttons ? 1 : 2 & W.buttons ? 2 : 3;
+                  te = 32, W.buttons === void 0 ? (ee = 3, W.button !== void 0 && (ee = W.button < 3 ? W.button : 3)) : ee = 1 & W.buttons ? 0 : 4 & W.buttons ? 1 : 2 & W.buttons ? 2 : 3;
                   break;
                 case "mouseup":
-                  ee = 0, Q = W.button < 3 ? W.button : 3;
+                  te = 0, ee = W.button < 3 ? W.button : 3;
                   break;
                 case "mousedown":
-                  ee = 1, Q = W.button < 3 ? W.button : 3;
+                  te = 1, ee = W.button < 3 ? W.button : 3;
                   break;
                 case "wheel":
                   if (R._customWheelEventHandler && R._customWheelEventHandler(W) === !1 || R.viewport.getLinesScrolled(W) === 0) return !1;
-                  ee = W.deltaY < 0 ? 0 : 1, Q = 4;
+                  te = W.deltaY < 0 ? 0 : 1, ee = 4;
                   break;
                 default:
                   return !1;
               }
-              return !(ee === void 0 || Q === void 0 || Q > 4) && R.coreMouseService.triggerMouseEvent({ col: V.col, row: V.row, x: V.x, y: V.y, button: Q, action: ee, ctrl: W.ctrlKey, alt: W.altKey, shift: W.shiftKey });
+              return !(te === void 0 || ee === void 0 || ee > 4) && R.coreMouseService.triggerMouseEvent({ col: G.col, row: G.row, x: G.x, y: G.y, button: ee, action: te, ctrl: W.ctrlKey, alt: W.altKey, shift: W.shiftKey });
             }
             const P = { mouseup: null, wheel: null, mousedrag: null, mousemove: null }, N = { mouseup: (W) => (T(W), W.buttons || (this._document.removeEventListener("mouseup", P.mouseup), P.mousedrag && this._document.removeEventListener("mousemove", P.mousedrag)), this.cancel(W)), wheel: (W) => (T(W), this.cancel(W, !0)), mousedrag: (W) => {
               W.buttons && T(W);
@@ -773,12 +873,12 @@ WARNING: This link could potentially be dangerous`)) {
               if (!P.wheel) {
                 if (this._customWheelEventHandler && this._customWheelEventHandler(W) === !1) return !1;
                 if (!this.buffer.hasScrollback) {
-                  const V = this.viewport.getLinesScrolled(W);
-                  if (V === 0) return;
-                  const Q = U.C0.ESC + (this.coreService.decPrivateModes.applicationCursorKeys ? "O" : "[") + (W.deltaY < 0 ? "A" : "B");
-                  let ee = "";
-                  for (let ie = 0; ie < Math.abs(V); ie++) ee += Q;
-                  return this.coreService.triggerDataEvent(ee, !0), this.cancel(W, !0);
+                  const G = this.viewport.getLinesScrolled(W);
+                  if (G === 0) return;
+                  const ee = U.C0.ESC + (this.coreService.decPrivateModes.applicationCursorKeys ? "O" : "[") + (W.deltaY < 0 ? "A" : "B");
+                  let te = "";
+                  for (let re = 0; re < Math.abs(G); re++) te += ee;
+                  return this.coreService.triggerDataEvent(te, !0), this.cancel(W, !0);
                 }
                 return this.viewport.handleWheel(W) ? this.cancel(W) : void 0;
               }
@@ -1529,30 +1629,30 @@ WARNING: This link could potentially be dangerous`)) {
             c && w < k + 1 && (w = k + 1);
             let x = 0, M = "", F = 0, $ = 0, z = 0, R = !1, C = 0, T = !1, P = 0;
             const N = [], W = O !== -1 && H !== -1;
-            for (let V = 0; V < w; V++) {
-              d.loadCell(V, this._workCell);
-              let Q = this._workCell.getWidth();
-              if (Q === 0) continue;
-              let ee = !1, ie = V, j = this._workCell;
-              if (I.length > 0 && V === I[0][0]) {
-                ee = !0;
-                const Y = I.shift();
-                j = new s.JoinedCellData(this._workCell, d.translateToString(!0, Y[0], Y[1]), Y[1] - Y[0]), ie = Y[1] - 1, Q = j.getWidth();
+            for (let G = 0; G < w; G++) {
+              d.loadCell(G, this._workCell);
+              let ee = this._workCell.getWidth();
+              if (ee === 0) continue;
+              let te = !1, re = G, j = this._workCell;
+              if (I.length > 0 && G === I[0][0]) {
+                te = !0;
+                const Q = I.shift();
+                j = new s.JoinedCellData(this._workCell, d.translateToString(!0, Q[0], Q[1]), Q[1] - Q[0]), re = Q[1] - 1, ee = j.getWidth();
               }
-              const de = this._isCellInSelection(V, p), Ce = c && V === k, be = W && V >= O && V <= H;
-              let ye = !1;
-              this._decorationService.forEachDecorationAtCell(V, p, void 0, ((Y) => {
-                ye = !0;
+              const de = this._isCellInSelection(G, p), ye = c && G === k, we = W && G >= O && G <= H;
+              let Ee = !1;
+              this._decorationService.forEachDecorationAtCell(G, p, void 0, ((Q) => {
+                Ee = !0;
               }));
               let ge = j.getChars() || u.WHITESPACE_CELL_CHAR;
-              if (ge === " " && (j.isUnderline() || j.isOverline()) && (ge = " "), P = Q * b - A.get(ge, j.isBold(), j.isItalic()), y) {
-                if (x && (de && T || !de && !T && j.bg === F) && (de && T && S.selectionForeground || j.fg === $) && j.extended.ext === z && be === R && P === C && !Ce && !ee && !ye) {
+              if (ge === " " && (j.isUnderline() || j.isOverline()) && (ge = " "), P = ee * b - A.get(ge, j.isBold(), j.isItalic()), y) {
+                if (x && (de && T || !de && !T && j.bg === F) && (de && T && S.selectionForeground || j.fg === $) && j.extended.ext === z && we === R && P === C && !ye && !te && !Ee) {
                   j.isInvisible() ? M += u.WHITESPACE_CELL_CHAR : M += ge, x++;
                   continue;
                 }
                 x && (y.textContent = M), y = this._document.createElement("span"), x = 0, M = "";
               } else y = this._document.createElement("span");
-              if (F = j.bg, $ = j.fg, z = j.extended.ext, R = be, C = P, T = de, ee && k >= V && k <= ie && (k = V), !this._coreService.isCursorHidden && Ce && this._coreService.isCursorInitialized) {
+              if (F = j.bg, $ = j.fg, z = j.extended.ext, R = we, C = P, T = de, te && k >= G && k <= re && (k = G), !this._coreService.isCursorHidden && ye && this._coreService.isCursorInitialized) {
                 if (N.push("xterm-cursor"), this._coreBrowserService.isFocused) L && N.push("xterm-cursor-blink"), N.push(m === "bar" ? "xterm-cursor-bar" : m === "underline" ? "xterm-cursor-underline" : "xterm-cursor-block");
                 else if (E) switch (E) {
                   case "outline":
@@ -1570,22 +1670,22 @@ WARNING: This link could potentially be dangerous`)) {
               }
               if (j.isBold() && N.push("xterm-bold"), j.isItalic() && N.push("xterm-italic"), j.isDim() && N.push("xterm-dim"), M = j.isInvisible() ? u.WHITESPACE_CELL_CHAR : j.getChars() || u.WHITESPACE_CELL_CHAR, j.isUnderline() && (N.push(`xterm-underline-${j.extended.underlineStyle}`), M === " " && (M = " "), !j.isUnderlineColorDefault())) if (j.isUnderlineColorRGB()) y.style.textDecorationColor = `rgb(${t.AttributeData.toColorRGB(j.getUnderlineColor()).join(",")})`;
               else {
-                let Y = j.getUnderlineColor();
-                this._optionsService.rawOptions.drawBoldTextInBrightColors && j.isBold() && Y < 8 && (Y += 8), y.style.textDecorationColor = S.ansi[Y].css;
+                let Q = j.getUnderlineColor();
+                this._optionsService.rawOptions.drawBoldTextInBrightColors && j.isBold() && Q < 8 && (Q += 8), y.style.textDecorationColor = S.ansi[Q].css;
               }
-              j.isOverline() && (N.push("xterm-overline"), M === " " && (M = " ")), j.isStrikethrough() && N.push("xterm-strikethrough"), be && (y.style.textDecoration = "underline");
-              let re = j.getFgColor(), ue = j.getFgColorMode(), ae = j.getBgColor(), _e = j.getBgColorMode();
-              const we = !!j.isInverse();
-              if (we) {
-                const Y = re;
-                re = ae, ae = Y;
-                const $e = ue;
-                ue = _e, _e = $e;
+              j.isOverline() && (N.push("xterm-overline"), M === " " && (M = " ")), j.isStrikethrough() && N.push("xterm-strikethrough"), we && (y.style.textDecoration = "underline");
+              let oe = j.getFgColor(), ue = j.getFgColorMode(), ae = j.getBgColor(), _e = j.getBgColorMode();
+              const ke = !!j.isInverse();
+              if (ke) {
+                const Q = oe;
+                oe = ae, ae = Q;
+                const je = ue;
+                ue = _e, _e = je;
               }
               let he, me, le, fe = !1;
-              switch (this._decorationService.forEachDecorationAtCell(V, p, void 0, ((Y) => {
-                Y.options.layer !== "top" && fe || (Y.backgroundColorRGB && (_e = 50331648, ae = Y.backgroundColorRGB.rgba >> 8 & 16777215, he = Y.backgroundColorRGB), Y.foregroundColorRGB && (ue = 50331648, re = Y.foregroundColorRGB.rgba >> 8 & 16777215, me = Y.foregroundColorRGB), fe = Y.options.layer === "top");
-              })), !fe && de && (he = this._coreBrowserService.isFocused ? S.selectionBackgroundOpaque : S.selectionInactiveBackgroundOpaque, ae = he.rgba >> 8 & 16777215, _e = 50331648, fe = !0, S.selectionForeground && (ue = 50331648, re = S.selectionForeground.rgba >> 8 & 16777215, me = S.selectionForeground)), fe && N.push("xterm-decoration-top"), _e) {
+              switch (this._decorationService.forEachDecorationAtCell(G, p, void 0, ((Q) => {
+                Q.options.layer !== "top" && fe || (Q.backgroundColorRGB && (_e = 50331648, ae = Q.backgroundColorRGB.rgba >> 8 & 16777215, he = Q.backgroundColorRGB), Q.foregroundColorRGB && (ue = 50331648, oe = Q.foregroundColorRGB.rgba >> 8 & 16777215, me = Q.foregroundColorRGB), fe = Q.options.layer === "top");
+              })), !fe && de && (he = this._coreBrowserService.isFocused ? S.selectionBackgroundOpaque : S.selectionInactiveBackgroundOpaque, ae = he.rgba >> 8 & 16777215, _e = 50331648, fe = !0, S.selectionForeground && (ue = 50331648, oe = S.selectionForeground.rgba >> 8 & 16777215, me = S.selectionForeground)), fe && N.push("xterm-decoration-top"), _e) {
                 case 16777216:
                 case 33554432:
                   le = S.ansi[ae], N.push(`xterm-bg-${ae}`);
@@ -1594,21 +1694,21 @@ WARNING: This link could potentially be dangerous`)) {
                   le = h.channels.toColor(ae >> 16, ae >> 8 & 255, 255 & ae), this._addStyle(y, `background-color:#${v((ae >>> 0).toString(16), "0", 6)}`);
                   break;
                 default:
-                  we ? (le = S.foreground, N.push(`xterm-bg-${n.INVERTED_DEFAULT_COLOR}`)) : le = S.background;
+                  ke ? (le = S.foreground, N.push(`xterm-bg-${n.INVERTED_DEFAULT_COLOR}`)) : le = S.background;
               }
               switch (he || j.isDim() && (he = h.color.multiplyOpacity(le, 0.5)), ue) {
                 case 16777216:
                 case 33554432:
-                  j.isBold() && re < 8 && this._optionsService.rawOptions.drawBoldTextInBrightColors && (re += 8), this._applyMinimumContrast(y, le, S.ansi[re], j, he, void 0) || N.push(`xterm-fg-${re}`);
+                  j.isBold() && oe < 8 && this._optionsService.rawOptions.drawBoldTextInBrightColors && (oe += 8), this._applyMinimumContrast(y, le, S.ansi[oe], j, he, void 0) || N.push(`xterm-fg-${oe}`);
                   break;
                 case 50331648:
-                  const Y = h.channels.toColor(re >> 16 & 255, re >> 8 & 255, 255 & re);
-                  this._applyMinimumContrast(y, le, Y, j, he, me) || this._addStyle(y, `color:#${v(re.toString(16), "0", 6)}`);
+                  const Q = h.channels.toColor(oe >> 16 & 255, oe >> 8 & 255, 255 & oe);
+                  this._applyMinimumContrast(y, le, Q, j, he, me) || this._addStyle(y, `color:#${v(oe.toString(16), "0", 6)}`);
                   break;
                 default:
-                  this._applyMinimumContrast(y, le, S.foreground, j, he, me) || we && N.push(`xterm-fg-${n.INVERTED_DEFAULT_COLOR}`);
+                  this._applyMinimumContrast(y, le, S.foreground, j, he, me) || ke && N.push(`xterm-fg-${n.INVERTED_DEFAULT_COLOR}`);
               }
-              N.length && (y.className = N.join(" "), N.length = 0), Ce || ee || ye ? y.textContent = M : x++, P !== this.defaultSpacing && (y.style.letterSpacing = `${P}px`), U.push(y), V = ie;
+              N.length && (y.className = N.join(" "), N.length = 0), ye || te || Ee ? y.textContent = M : x++, P !== this.defaultSpacing && (y.style.letterSpacing = `${P}px`), U.push(y), G = re;
             }
             return y && x && (y.textContent = M), U;
           }
@@ -1861,7 +1961,7 @@ WARNING: This link could potentially be dangerous`)) {
           }
         }
         r.JoinedCellData = h;
-        let i = r.CharacterJoinerService = class Ue {
+        let i = r.CharacterJoinerService = class ze {
           constructor(e) {
             this._bufferService = e, this._characterJoiners = [], this._nextCharacterJoinerId = 0, this._workCell = new f.CellData();
           }
@@ -1905,7 +2005,7 @@ WARNING: This link could potentially be dangerous`)) {
             }
             for (let m = 1; m < this._characterJoiners.length; m++) try {
               const E = this._characterJoiners[m].handler(p);
-              for (let k = 0; k < E.length; k++) Ue._mergeRanges(c, E[k]);
+              for (let k = 0; k < E.length; k++) ze._mergeRanges(c, E[k]);
             } catch (E) {
               console.error(E);
             }
@@ -2913,24 +3013,24 @@ WARNING: This link could potentially be dangerous`)) {
             let N = this._parser.precedingJoinState;
             for (let W = y; W < w; ++W) {
               if (x = S[W], x < 127 && F) {
-                const ie = F[String.fromCharCode(x)];
-                ie && (x = ie.charCodeAt(0));
+                const re = F[String.fromCharCode(x)];
+                re && (x = re.charCodeAt(0));
               }
-              const V = this._unicodeService.charProperties(x, N);
-              M = d.UnicodeService.extractWidth(V);
-              const Q = d.UnicodeService.extractShouldJoin(V), ee = Q ? d.UnicodeService.extractWidth(N) : 0;
-              if (N = V, $ && this._onA11yChar.fire((0, h.stringFromCodePoint)(x)), this._getCurrentLinkId() && this._oscLinkService.addLineToLink(this._getCurrentLinkId(), this._activeBuffer.ybase + this._activeBuffer.y), this._activeBuffer.x + M - ee > z) {
+              const G = this._unicodeService.charProperties(x, N);
+              M = d.UnicodeService.extractWidth(G);
+              const ee = d.UnicodeService.extractShouldJoin(G), te = ee ? d.UnicodeService.extractWidth(N) : 0;
+              if (N = G, $ && this._onA11yChar.fire((0, h.stringFromCodePoint)(x)), this._getCurrentLinkId() && this._oscLinkService.addLineToLink(this._getCurrentLinkId(), this._activeBuffer.ybase + this._activeBuffer.y), this._activeBuffer.x + M - te > z) {
                 if (R) {
-                  const ie = P;
-                  let j = this._activeBuffer.x - ee;
-                  for (this._activeBuffer.x = ee, this._activeBuffer.y++, this._activeBuffer.y === this._activeBuffer.scrollBottom + 1 ? (this._activeBuffer.y--, this._bufferService.scroll(this._eraseAttrData(), !0)) : (this._activeBuffer.y >= this._bufferService.rows && (this._activeBuffer.y = this._bufferService.rows - 1), this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y).isWrapped = !0), P = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y), ee > 0 && P instanceof i.BufferLine && P.copyCellsFrom(ie, j, 0, ee, !1); j < z; ) ie.setCellFromCodepoint(j++, 0, 1, T);
+                  const re = P;
+                  let j = this._activeBuffer.x - te;
+                  for (this._activeBuffer.x = te, this._activeBuffer.y++, this._activeBuffer.y === this._activeBuffer.scrollBottom + 1 ? (this._activeBuffer.y--, this._bufferService.scroll(this._eraseAttrData(), !0)) : (this._activeBuffer.y >= this._bufferService.rows && (this._activeBuffer.y = this._bufferService.rows - 1), this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y).isWrapped = !0), P = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y), te > 0 && P instanceof i.BufferLine && P.copyCellsFrom(re, j, 0, te, !1); j < z; ) re.setCellFromCodepoint(j++, 0, 1, T);
                 } else if (this._activeBuffer.x = z - 1, M === 2) continue;
               }
-              if (Q && this._activeBuffer.x) {
-                const ie = P.getWidth(this._activeBuffer.x - 1) ? 1 : 2;
-                P.addCodepointToCell(this._activeBuffer.x - ie, x, M);
-                for (let j = M - ee; --j >= 0; ) P.setCellFromCodepoint(this._activeBuffer.x++, 0, 0, T);
-              } else if (C && (P.insertCells(this._activeBuffer.x, M - ee, this._activeBuffer.getNullCell(T)), P.getWidth(z - 1) === 2 && P.setCellFromCodepoint(z - 1, e.NULL_CELL_CODE, e.NULL_CELL_WIDTH, T)), P.setCellFromCodepoint(this._activeBuffer.x++, x, M, T), M > 0) for (; --M; ) P.setCellFromCodepoint(this._activeBuffer.x++, 0, 0, T);
+              if (ee && this._activeBuffer.x) {
+                const re = P.getWidth(this._activeBuffer.x - 1) ? 1 : 2;
+                P.addCodepointToCell(this._activeBuffer.x - re, x, M);
+                for (let j = M - te; --j >= 0; ) P.setCellFromCodepoint(this._activeBuffer.x++, 0, 0, T);
+              } else if (C && (P.insertCells(this._activeBuffer.x, M - te, this._activeBuffer.getNullCell(T)), P.getWidth(z - 1) === 2 && P.setCellFromCodepoint(z - 1, e.NULL_CELL_CODE, e.NULL_CELL_WIDTH, T)), P.setCellFromCodepoint(this._activeBuffer.x++, x, M, T), M > 0) for (; --M; ) P.setCellFromCodepoint(this._activeBuffer.x++, 0, 0, T);
             }
             this._parser.precedingJoinState = N, this._activeBuffer.x < z && w - y > 0 && P.getWidth(this._activeBuffer.x) === 0 && !P.hasContent(this._activeBuffer.x) && P.setCellFromCodepoint(this._activeBuffer.x, 0, 1, T), this._dirtyRowTracker.markDirty(this._activeBuffer.y);
           }
@@ -3337,9 +3437,9 @@ WARNING: This link could potentially be dangerous`)) {
             return !0;
           }
           requestMode(S, y) {
-            const w = this._coreService.decPrivateModes, { activeProtocol: x, activeEncoding: M } = this._coreMouseService, F = this._coreService, { buffers: $, cols: z } = this._bufferService, { active: R, alt: C } = $, T = this._optionsService.rawOptions, P = (Q) => Q ? 1 : 2, N = S.params[0];
-            return W = N, V = y ? N === 2 ? 4 : N === 4 ? P(F.modes.insertMode) : N === 12 ? 3 : N === 20 ? P(T.convertEol) : 0 : N === 1 ? P(w.applicationCursorKeys) : N === 3 ? T.windowOptions.setWinLines ? z === 80 ? 2 : z === 132 ? 1 : 0 : 0 : N === 6 ? P(w.origin) : N === 7 ? P(w.wraparound) : N === 8 ? 3 : N === 9 ? P(x === "X10") : N === 12 ? P(T.cursorBlink) : N === 25 ? P(!F.isCursorHidden) : N === 45 ? P(w.reverseWraparound) : N === 66 ? P(w.applicationKeypad) : N === 67 ? 4 : N === 1e3 ? P(x === "VT200") : N === 1002 ? P(x === "DRAG") : N === 1003 ? P(x === "ANY") : N === 1004 ? P(w.sendFocus) : N === 1005 ? 4 : N === 1006 ? P(M === "SGR") : N === 1015 ? 4 : N === 1016 ? P(M === "SGR_PIXELS") : N === 1048 ? 1 : N === 47 || N === 1047 || N === 1049 ? P(R === C) : N === 2004 ? P(w.bracketedPasteMode) : 0, F.triggerDataEvent(`${n.C0.ESC}[${y ? "" : "?"}${W};${V}$y`), !0;
-            var W, V;
+            const w = this._coreService.decPrivateModes, { activeProtocol: x, activeEncoding: M } = this._coreMouseService, F = this._coreService, { buffers: $, cols: z } = this._bufferService, { active: R, alt: C } = $, T = this._optionsService.rawOptions, P = (ee) => ee ? 1 : 2, N = S.params[0];
+            return W = N, G = y ? N === 2 ? 4 : N === 4 ? P(F.modes.insertMode) : N === 12 ? 3 : N === 20 ? P(T.convertEol) : 0 : N === 1 ? P(w.applicationCursorKeys) : N === 3 ? T.windowOptions.setWinLines ? z === 80 ? 2 : z === 132 ? 1 : 0 : 0 : N === 6 ? P(w.origin) : N === 7 ? P(w.wraparound) : N === 8 ? 3 : N === 9 ? P(x === "X10") : N === 12 ? P(T.cursorBlink) : N === 25 ? P(!F.isCursorHidden) : N === 45 ? P(w.reverseWraparound) : N === 66 ? P(w.applicationKeypad) : N === 67 ? 4 : N === 1e3 ? P(x === "VT200") : N === 1002 ? P(x === "DRAG") : N === 1003 ? P(x === "ANY") : N === 1004 ? P(w.sendFocus) : N === 1005 ? 4 : N === 1006 ? P(M === "SGR") : N === 1015 ? 4 : N === 1016 ? P(M === "SGR_PIXELS") : N === 1048 ? 1 : N === 47 || N === 1047 || N === 1049 ? P(R === C) : N === 2004 ? P(w.bracketedPasteMode) : 0, F.triggerDataEvent(`${n.C0.ESC}[${y ? "" : "?"}${W};${G}$y`), !0;
+            var W, G;
           }
           _updateAttrColor(S, y, w, x, M) {
             return y === 2 ? (S |= 50331648, S &= -16777216, S |= a.AttributeData.fromColorRGB([w, x, M])) : y === 5 && (S &= -50331904, S |= 33554432 | 255 & w), S;
@@ -6026,9 +6126,9 @@ WARNING: This link could potentially be dangerous`)) {
         var o = X[B] = { exports: {} };
         return Z[B].call(o.exports, o, o.exports, K), o.exports;
       }
-      var J = {};
+      var Y = {};
       return (() => {
-        var B = J;
+        var B = Y;
         Object.defineProperty(B, "__esModule", { value: !0 }), B.Terminal = void 0;
         const r = K(9042), o = K(3236), l = K(844), _ = K(5741), n = K(8285), u = K(7975), f = K(7090), g = ["cols", "rows"];
         class h extends l.Disposable {
@@ -6243,25 +6343,25 @@ WARNING: This link could potentially be dangerous`)) {
           }
         }
         B.Terminal = h;
-      })(), J;
+      })(), Y;
     })()));
-  })(De)), De.exports;
+  })(Ae)), Ae.exports;
 }
-var st = it();
-function ve(G, q, Z) {
-  return G.getPropertyValue(`--lx-${q}`).trim() || Z;
+var vt = ft();
+function ve(V, q, Z) {
+  return V.getPropertyValue(`--lx-${q}`).trim() || Z;
 }
-function He() {
-  const G = getComputedStyle(document.documentElement);
+function Fe() {
+  const V = getComputedStyle(document.documentElement);
   return {
-    background: ve(G, "preview-surface", "#0b0b0f"),
-    foreground: ve(G, "text-primary", "#e4e4e7"),
-    cursor: ve(G, "accent", "#60a5fa"),
-    cursorAccent: ve(G, "canvas", "#000000"),
-    selectionBackground: ve(G, "accent-soft", "rgba(96, 165, 250, 0.3)")
+    background: ve(V, "preview-surface", "#0b0b0f"),
+    foreground: ve(V, "text-primary", "#e4e4e7"),
+    cursor: ve(V, "accent", "#60a5fa"),
+    cursorAccent: ve(V, "canvas", "#000000"),
+    selectionBackground: ve(V, "accent-soft", "rgba(96, 165, 250, 0.3)")
   };
 }
-const rt = ["data-state"], nt = /* @__PURE__ */ Ae({
+const pt = ["data-state"], gt = /* @__PURE__ */ Ce({
   __name: "TerminalPane",
   props: {
     runtime: {},
@@ -6269,8 +6369,8 @@ const rt = ["data-state"], nt = /* @__PURE__ */ Ae({
     active: { type: Boolean },
     isDark: { type: Boolean }
   },
-  setup(G) {
-    const q = G, Z = ce(null), X = ce("idle"), K = ce(""), J = ce("终端");
+  setup(V) {
+    const q = V, Z = ce(null), X = ce("idle"), K = ce(""), Y = ce("终端");
     let B = null, r = null, o = "", l, _, n, u = null, f = 0;
     function g(d) {
       return d instanceof Error ? d.message : String(d);
@@ -6292,15 +6392,15 @@ const rt = ["data-state"], nt = /* @__PURE__ */ Ae({
       });
     }
     function s() {
-      const d = new st.Terminal({
+      const d = new vt.Terminal({
         fontFamily: '"Cascadia Mono", Consolas, "Microsoft YaHei Mono", monospace',
         fontSize: 13,
         lineHeight: 1.2,
         cursorBlink: !0,
         scrollback: 5e3,
-        theme: He()
+        theme: Fe()
       });
-      return r = new tt.FitAddon(), d.loadAddon(r), d.open(Z.value), n = d.onData((p) => {
+      return r = new _t.FitAddon(), d.loadAddon(r), d.open(Z.value), n = d.onData((p) => {
         o && q.runtime.request("pty.write", { sessionId: o, data: p }).catch((c) => {
           K.value = g(c);
         });
@@ -6324,7 +6424,7 @@ const rt = ["data-state"], nt = /* @__PURE__ */ Ae({
             cols: B.cols,
             rows: B.rows
           });
-          o = d.sessionId, J.value = d.shellLabel, X.value = "running", h(), q.active && B.focus();
+          o = d.sessionId, Y.value = d.shellLabel, X.value = "running", h(), q.active && B.focus();
         } catch (d) {
           X.value = "failed", K.value = g(d);
         }
@@ -6338,70 +6438,70 @@ const rt = ["data-state"], nt = /* @__PURE__ */ Ae({
     async function v() {
       await a(), await t();
     }
-    return ke(
+    return Le(
       () => q.active,
       (d) => {
-        d && Ee(() => {
+        d && De(() => {
           h(), B?.focus();
         });
       }
-    ), ke(
+    ), Le(
       () => q.isDark,
       () => {
-        Ee(() => {
-          B && (B.options.theme = He());
+        De(() => {
+          B && (B.options.theme = Fe());
         });
       }
-    ), ke(
+    ), Le(
       () => q.shell,
       () => {
         v();
       }
-    ), qe(() => {
+    ), Ge(() => {
       l?.(), _?.(), n?.dispose(), u?.disconnect(), f && cancelAnimationFrame(f);
       const d = o;
       o = "", d && q.runtime.request("pty.kill", { sessionId: d }).catch(() => {
       }), B?.dispose(), B = null, r = null;
-    }), Ee(() => {
+    }), De(() => {
       Z.value && (u = new ResizeObserver(() => i()), u.observe(Z.value), t());
     }), (d, p) => (se(), ne(
       "section",
       {
-        class: te(d.$style.pane)
+        class: J(d.$style.pane)
       },
       [
-        oe(
+        ie(
           "header",
           {
-            class: te(d.$style.bar)
+            class: J(d.$style.bar)
           },
           [
-            oe("span", {
-              class: te(d.$style.dot),
+            ie("span", {
+              class: J(d.$style.dot),
               "data-state": X.value
-            }, null, 10, rt),
-            oe(
+            }, null, 10, pt),
+            ie(
               "span",
               {
-                class: te(d.$style.title)
+                class: J(d.$style.title)
               },
-              pe(J.value),
+              pe(Y.value),
               3
               /* TEXT, CLASS */
             ),
-            oe(
+            ie(
               "span",
               {
-                class: te(d.$style.badge)
+                class: J(d.$style.badge)
               },
               "本机用户权限执行",
               2
               /* CLASS */
             ),
-            oe(
+            ie(
               "span",
               {
-                class: te(d.$style.spacer)
+                class: J(d.$style.spacer)
               },
               null,
               2
@@ -6411,7 +6511,7 @@ const rt = ["data-state"], nt = /* @__PURE__ */ Ae({
               "button",
               {
                 key: 0,
-                class: te(d.$style.action),
+                class: J(d.$style.action),
                 type: "button",
                 onClick: v
               },
@@ -6422,7 +6522,7 @@ const rt = ["data-state"], nt = /* @__PURE__ */ Ae({
               "button",
               {
                 key: 1,
-                class: te(d.$style.action),
+                class: J(d.$style.action),
                 type: "button",
                 onClick: a
               },
@@ -6434,12 +6534,12 @@ const rt = ["data-state"], nt = /* @__PURE__ */ Ae({
           2
           /* CLASS */
         ),
-        oe(
+        ie(
           "div",
           {
             ref_key: "hostEl",
             ref: Z,
-            class: te(d.$style.viewport)
+            class: J(d.$style.viewport)
           },
           null,
           2
@@ -6449,35 +6549,30 @@ const rt = ["data-state"], nt = /* @__PURE__ */ Ae({
           "p",
           {
             key: 0,
-            class: te(d.$style.notice)
+            class: J(d.$style.notice)
           },
           pe(K.value),
           3
           /* TEXT, CLASS */
-        )) : Ke("v-if", !0)
+        )) : Ve("v-if", !0)
       ],
       2
       /* CLASS */
     ));
   }
-}), ot = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-pane-AkBkk", at = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-bar-s-1od", ht = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-dot-1JV4D", lt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-title-3umuN", ct = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-badge-a3btj", dt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-spacer-xbn-j", ut = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-action-R0zkt", _t = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-viewport-tisVg", ft = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-notice-xlLpz", vt = {
-  pane: ot,
-  bar: at,
-  dot: ht,
-  title: lt,
-  badge: ct,
-  spacer: dt,
-  action: ut,
-  viewport: _t,
-  notice: ft
-}, Te = (G, q) => {
-  const Z = G.__vccOpts || G;
-  for (const [X, K] of q)
-    Z[X] = K;
-  return Z;
-}, pt = {
-  $style: vt
-}, gt = /* @__PURE__ */ Te(nt, [["__cssModules", pt]]), mt = /* @__PURE__ */ Ae({
+}), mt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-pane-AkBkk", St = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-bar-s-1od", Ct = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-dot-1JV4D", bt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-title-3umuN", yt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-badge-a3btj", wt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-spacer-xbn-j", Et = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-action-R0zkt", kt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-viewport-tisVg", xt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-notice-xlLpz", Dt = {
+  pane: mt,
+  bar: St,
+  dot: Ct,
+  title: bt,
+  badge: yt,
+  spacer: wt,
+  action: Et,
+  viewport: kt,
+  notice: xt
+}, Lt = {
+  $style: Dt
+}, Rt = /* @__PURE__ */ be(gt, [["__cssModules", Lt]]), At = /* @__PURE__ */ Ce({
   __name: "TerminalLayer",
   props: {
     isDark: { type: Boolean },
@@ -6485,30 +6580,30 @@ const rt = ["data-state"], nt = /* @__PURE__ */ Ae({
     activeTabKey: {},
     tabs: {}
   },
-  setup(G) {
-    const q = G, Z = Ne(), X = Me(
-      () => q.tabs.filter((J) => J.pluginId === Ye && J.kind === "plugin").map((J) => {
-        const B = J.data;
-        return { key: J.key, shell: typeof B?.shell == "string" ? B.shell : "" };
+  setup(V) {
+    const q = V, Z = Me(), X = Pe(
+      () => q.tabs.filter((Y) => Y.pluginId === Ze && Y.kind === "plugin").map((Y) => {
+        const B = Y.data;
+        return { key: Y.key, shell: typeof B?.shell == "string" ? B.shell : "" };
       })
-    ), K = Me(() => q.activeTabKey);
-    return (J, B) => (se(), ne(
+    ), K = Pe(() => q.activeTabKey);
+    return (Y, B) => (se(), ne(
       "div",
       {
-        class: te(J.$style.layer)
+        class: J(Y.$style.layer)
       },
       [
         (se(!0), ne(
-          Fe,
+          We,
           null,
-          We(X.value, (r) => Je((se(), je(gt, {
+          Ne(X.value, (r) => Ye((se(), qe(Rt, {
             key: r.key,
-            runtime: Ge(Z).runtime,
+            runtime: Ue(Z).runtime,
             shell: r.shell,
             active: r.key === K.value,
             "is-dark": q.isDark
           }, null, 8, ["runtime", "shell", "active", "is-dark"])), [
-            [Xe, r.key === K.value]
+            [Je, r.key === K.value]
           ])),
           128
           /* KEYED_FRAGMENT */
@@ -6518,47 +6613,42 @@ const rt = ["data-state"], nt = /* @__PURE__ */ Ae({
       /* CLASS */
     ));
   }
-}), St = "lx-TerminalLayer-vue-vue-type-style-index-0-lang-module-layer-1nnEe", Ct = {
-  layer: St
-}, bt = {
-  $style: Ct
-}, yt = /* @__PURE__ */ Te(mt, [["__cssModules", bt]]), wt = ["data-disabled"], Et = ["checked", "disabled", "onChange"], kt = /* @__PURE__ */ Ae({
+}), Bt = "lx-TerminalLayer-vue-vue-type-style-index-0-lang-module-layer-1nnEe", Tt = {
+  layer: Bt
+}, Mt = {
+  $style: Tt
+}, Ot = /* @__PURE__ */ be(At, [["__cssModules", Mt]]), Pt = ["data-disabled"], It = ["checked", "disabled", "onChange"], Ht = /* @__PURE__ */ Ce({
   __name: "TerminalSettings",
-  setup(G) {
-    const q = Ne(), Z = ce([]), X = ce(q.storage.get(Re, "")), K = ce(!0), J = ce("");
+  setup(V) {
+    const q = Me(), Z = ce([]), X = ce(q.storage.get(Be, "")), K = ce(!0), Y = ce("");
     function B(l) {
       return l instanceof Error ? l.message : String(l);
     }
-    Ve(async () => {
+    Xe(async () => {
       try {
         await q.runtime.start(), Z.value = await q.runtime.request("shells.list");
       } catch (l) {
-        J.value = B(l);
+        Y.value = B(l);
       } finally {
         K.value = !1;
       }
     });
     function r(l, _) {
-      _ && (X.value = l, q.storage.set(Re, l));
+      _ && (X.value = l, q.storage.set(Be, l));
     }
     function o() {
-      q.previewTabs.close(Le), q.previewTabs.open({
-        id: Le,
-        title: "终端",
-        iconPath: Be,
-        data: { shell: X.value }
-      });
+      q.previewTabs.close($e), Oe(q);
     }
     return (l, _) => (se(), ne(
       "div",
       {
-        class: te(l.$style.root)
+        class: J(l.$style.root)
       },
       [
-        oe(
+        ie(
           "h3",
           {
-            class: te(l.$style.heading)
+            class: J(l.$style.heading)
           },
           "终端",
           2
@@ -6568,67 +6658,67 @@ const rt = ["data-state"], nt = /* @__PURE__ */ Ae({
           "p",
           {
             key: 0,
-            class: te(l.$style.hint)
+            class: J(l.$style.hint)
           },
           "正在检测本机 shell…",
           2
           /* CLASS */
-        )) : J.value ? (se(), ne(
+        )) : Y.value ? (se(), ne(
           "p",
           {
             key: 1,
-            class: te(l.$style.error)
+            class: J(l.$style.error)
           },
-          pe(J.value),
+          pe(Y.value),
           3
           /* TEXT, CLASS */
         )) : (se(), ne(
           "ul",
           {
             key: 2,
-            class: te(l.$style.list)
+            class: J(l.$style.list)
           },
           [
             (se(!0), ne(
-              Fe,
+              We,
               null,
-              We(Z.value, (n) => (se(), ne(
+              Ne(Z.value, (n) => (se(), ne(
                 "li",
                 {
                   key: n.kind,
-                  class: te(l.$style.item)
+                  class: J(l.$style.item)
                 },
                 [
-                  oe("label", {
-                    class: te(l.$style.option),
+                  ie("label", {
+                    class: J(l.$style.option),
                     "data-disabled": !n.available
                   }, [
-                    oe("input", {
+                    ie("input", {
                       type: "radio",
                       name: "lx-terminal-shell",
                       checked: X.value === n.kind,
                       disabled: !n.available,
                       onChange: (u) => r(n.kind, n.available)
-                    }, null, 40, Et),
-                    oe(
+                    }, null, 40, It),
+                    ie(
                       "span",
                       {
-                        class: te(l.$style.label)
+                        class: J(l.$style.label)
                       },
                       pe(n.label),
                       3
                       /* TEXT, CLASS */
                     ),
-                    oe(
+                    ie(
                       "span",
                       {
-                        class: te(l.$style.path)
+                        class: J(l.$style.path)
                       },
                       pe(n.available ? n.path : "未安装"),
                       3
                       /* TEXT, CLASS */
                     )
-                  ], 10, wt)
+                  ], 10, Pt)
                 ],
                 2
                 /* CLASS */
@@ -6640,10 +6730,10 @@ const rt = ["data-state"], nt = /* @__PURE__ */ Ae({
           2
           /* CLASS */
         )),
-        oe(
+        ie(
           "button",
           {
-            class: te(l.$style.primary),
+            class: J(l.$style.primary),
             type: "button",
             onClick: o
           },
@@ -6656,63 +6746,61 @@ const rt = ["data-state"], nt = /* @__PURE__ */ Ae({
       /* CLASS */
     ));
   }
-}), xt = "lx-TerminalSettings-vue-vue-type-style-index-0-lang-module-root-2KIyK", Dt = "lx-TerminalSettings-vue-vue-type-style-index-0-lang-module-heading-f50T6", Lt = "lx-TerminalSettings-vue-vue-type-style-index-0-lang-module-hint-tEsFT", Rt = "lx-TerminalSettings-vue-vue-type-style-index-0-lang-module-error-Y2RdL", At = "lx-TerminalSettings-vue-vue-type-style-index-0-lang-module-list-wiDmZ", Bt = "lx-TerminalSettings-vue-vue-type-style-index-0-lang-module-item-70KOZ", Tt = "lx-TerminalSettings-vue-vue-type-style-index-0-lang-module-option-XX-pe", Mt = "lx-TerminalSettings-vue-vue-type-style-index-0-lang-module-label-3xFOm", Ot = "lx-TerminalSettings-vue-vue-type-style-index-0-lang-module-path-gsqIT", Pt = "lx-TerminalSettings-vue-vue-type-style-index-0-lang-module-primary-Tn9W5", It = {
-  root: xt,
-  heading: Dt,
-  hint: Lt,
-  error: Rt,
-  list: At,
-  item: Bt,
-  option: Tt,
-  label: Mt,
-  path: Ot,
-  primary: Pt
-}, Ht = {
-  $style: It
-}, Ft = /* @__PURE__ */ Te(kt, [["__cssModules", Ht]]);
-function Wt(G) {
-  return G.previewTabs.open({
-    id: Le,
-    title: "终端",
-    iconPath: Be,
-    data: { shell: G.storage.get(Re, "") }
-  });
-}
-function Nt(G) {
-  Ze(G);
+}), Ft = "lx-TerminalSettings-vue-vue-type-style-index-0-lang-module-root-2KIyK", Wt = "lx-TerminalSettings-vue-vue-type-style-index-0-lang-module-heading-f50T6", Nt = "lx-TerminalSettings-vue-vue-type-style-index-0-lang-module-hint-tEsFT", Ut = "lx-TerminalSettings-vue-vue-type-style-index-0-lang-module-error-Y2RdL", $t = "lx-TerminalSettings-vue-vue-type-style-index-0-lang-module-list-wiDmZ", zt = "lx-TerminalSettings-vue-vue-type-style-index-0-lang-module-item-70KOZ", jt = "lx-TerminalSettings-vue-vue-type-style-index-0-lang-module-option-XX-pe", Kt = "lx-TerminalSettings-vue-vue-type-style-index-0-lang-module-label-3xFOm", qt = "lx-TerminalSettings-vue-vue-type-style-index-0-lang-module-path-gsqIT", Vt = "lx-TerminalSettings-vue-vue-type-style-index-0-lang-module-primary-Tn9W5", Gt = {
+  root: Ft,
+  heading: Wt,
+  hint: Nt,
+  error: Ut,
+  list: $t,
+  item: zt,
+  option: jt,
+  label: Kt,
+  path: qt,
+  primary: Vt
+}, Xt = {
+  $style: Gt
+}, Jt = /* @__PURE__ */ be(Ht, [["__cssModules", Xt]]);
+function Yt(V) {
+  Qe(V);
   const q = [
     // xterm 的样式表走运行时注入，不进产物样式表：vendored CSS 全是 `.xterm` 这类裸类名，
     // 放进 dist/index.css 会被产物门禁 C-3 判成「CSS Modules 没生效」
-    G.styles.add(ze, { key: "xterm" }),
+    V.styles.add(Ke, { key: "xterm" }),
     // 常驻层而非内容区：内容区切走即卸载，终端会跟着丢屏幕内容（pty 却还在跑）
-    G.slots.contribute("preview.panel.overlay", {
+    V.slots.contribute("preview.panel.overlay", {
       key: "terminal-layer",
       priority: 10,
-      component: Oe(yt)
+      component: xe(Ot)
     }),
-    G.registerSettingsTab({
+    // 排在设计原型（priority 10）之后：卡片按优先级升序排，终端属于「顺手要用」的那类入口
+    V.slots.contribute("preview.newTab.cards", {
+      key: "terminal-card",
+      priority: 20,
+      component: xe(dt)
+    }),
+    V.registerSettingsTab({
       id: "terminal",
       title: "终端",
-      iconPath: Be,
+      iconPath: Te,
       order: 60,
-      component: Oe(Ft)
+      component: xe(Jt)
     }),
-    G.commands.register({
+    V.commands.register({
       key: "lingxi-terminal.open",
       name: "终端",
       desc: "在右侧预览面板打开本机终端",
       run: () => {
-        Wt(G);
+        Oe(V);
       }
     })
   ];
   return () => {
     for (; q.length > 0; ) q.pop()?.();
-    G.previewTabs.closeAll(), Qe();
+    V.previewTabs.closeAll(), et();
   };
 }
 export {
-  Nt as activate,
-  Nt as default,
-  Wt as openTerminal
+  Yt as activate,
+  Yt as default,
+  Oe as openTerminal
 };

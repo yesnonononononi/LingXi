@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {createRequire} from 'node:module';
 import path from 'node:path';
 import {describe, test} from 'node:test';
@@ -38,6 +39,14 @@ describe('清单与依赖', () => {
       actual: '1.1.0',
       path: 'deps/node_modules/node-pty',
     });
+  });
+
+  test('产物里带着新标签页入口卡片（和设计原型并排的那张）', () => {
+    const bundle = fs.readFileSync(path.join(PLUGIN_DIR, 'dist', 'index.js'), 'utf8');
+    // 卡片是插件贡献的：漏掉这条 contribute，用户在新标签页里就找不到终端入口，
+    // 而插件本身还是「装好了」的状态 —— 这种半残最容易漏测。
+    assert.match(bundle, /preview\.newTab\.cards/);
+    assert.match(bundle, /new-tab-open-terminal/);
   });
 });
 

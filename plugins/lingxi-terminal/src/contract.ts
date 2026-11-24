@@ -42,6 +42,12 @@ export interface PreviewPanelOverlayOwner {
   readonly tabs: readonly PluginTabView[];
 }
 
+/** 新标签页卡片的 owner：只告诉插件「是哪一页」和主题，开标签由插件自己发起。 */
+export interface PreviewNewTabCardOwner {
+  readonly isDark: boolean;
+  readonly tabId: string;
+}
+
 export interface TerminalShellInfo {
   readonly kind: string;
   readonly label: string;
@@ -65,10 +71,16 @@ export interface PluginCtx {
     readonly add: (css: string, options?: {readonly key?: string}) => Disposable;
   };
   readonly slots: {
-    readonly contribute: (
-      name: 'preview.panel.overlay',
-      item: {readonly key: string; readonly priority?: number; readonly component: unknown},
-    ) => Disposable;
+    readonly contribute: {
+      (
+        name: 'preview.panel.overlay',
+        item: {readonly key: string; readonly priority?: number; readonly component: unknown},
+      ): Disposable;
+      (
+        name: 'preview.newTab.cards',
+        item: {readonly key: string; readonly priority?: number; readonly component: unknown},
+      ): Disposable;
+    };
   };
   readonly commands: {
     readonly register: (cmd: {
@@ -84,6 +96,8 @@ export interface PluginCtx {
       readonly title: string;
       readonly iconPath?: string;
       readonly data?: unknown;
+      /** 要顶掉的标签键（如 `new:<id>`）：把当前空白新标签页原地变成终端，而不是并排多开。 */
+      readonly replaceKey?: string;
     }) => string;
     readonly close: (id: string) => void;
     readonly closeAll: () => void;
