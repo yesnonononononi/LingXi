@@ -404,3 +404,28 @@ test('Steam 壁纸工坊插件仅挂载 app.background.media、支持批量扫�
   assert.equal(globalSlotRegistry.listEntries('app.background.media').length, 0);
   assert.equal(styleNodes.length, 0);
 });
+
+/**
+ * 引擎资产不得在宿主 window/document 上挂右键拦截。
+ *
+ * <p>全站唯一的右键菜单挂在 document 冒泡阶段，且「已被 preventDefault 就让位」（留给 Monaco 这类
+ * 自带菜单的区域）。引擎脚本一旦在捕获阶段拦掉 contextmenu，菜单全站消失、原生菜单也没有，
+ * 排查时完全不指向壁纸 —— 所以单独钉一条。</p>
+ */
+test('引擎资产与插件源码都不得拦截宿主的右键事件', () => {
+  const asset = readFileSync(resolve(PLUGIN_DIR, 'assets/webwallgl.global.min.js'), 'utf8');
+  const {source} = loadWallpaperPlugin();
+  const cases: Array<[string, string]> = [['引擎资产', asset], ['插件源码', source]];
+  for (const [label, text] of cases) {
+    assert.equal(
+      /window\.addEventListener\(\s*["']contextmenu["']/.test(text),
+      false,
+      `${label}不得在 window 上挂 contextmenu 拦截`,
+    );
+    assert.equal(
+      /document\.addEventListener\(\s*["']contextmenu["']/.test(text),
+      false,
+      `${label}不得在 document 上挂 contextmenu 拦截`,
+    );
+  }
+});
