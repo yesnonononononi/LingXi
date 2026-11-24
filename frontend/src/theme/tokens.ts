@@ -94,7 +94,7 @@ export const THEME_TOKEN_META: readonly ThemeTokenMeta[] = Object.freeze([
   def('diff-add-ink', 'code', 'color', true, 'diff +N 文字色（亮色需更深绿才在白底够对比）'),
   def('diff-del-ink', 'code', 'color', true, 'diff -N 文字色（同上）'),
   def('heat-empty', 'heatmap', 'color', true, '热力图无活动格底色'),
-  def('heat-low', 'heatmap', 'color', true, '热力图第一档（最低频次）'),
+  def('heat-low', 'heatmap', 'color', true, '热力图第一档（最低频次）。热力图是**刻度色阶**，刻意保留蓝色：黑白灰单调没有「温度」的直观读数，与品牌强调色无关'),
   def('heat-mid', 'heatmap', 'color', true, '热力图第二档'),
   def('heat-high', 'heatmap', 'color', true, '热力图第三档'),
   def('heat-max', 'heatmap', 'color', true, '热力图第四档（最高频次）'),
