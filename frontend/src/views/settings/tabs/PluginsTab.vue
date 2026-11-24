@@ -43,6 +43,37 @@ const installing = ref(false);
 const showAssembly = ref(false);
 
 const activeCount = computed(() => plugins.value.filter(p => p.active).length);
+
+/** 内置插件随应用分发、拆不掉；第三方插件是用户自己装的。两类混在一个列表里看不过来。 */
+type PluginGroupKey = 'builtin' | 'thirdParty';
+
+const builtinPlugins = computed(() => plugins.value.filter(p => p.builtin));
+const thirdPartyPlugins = computed(() => plugins.value.filter(p => !p.builtin));
+
+function pluginsInGroup(group: PluginGroupKey): RegisteredPluginInfo[] {
+  return group === 'builtin' ? builtinPlugins.value : thirdPartyPlugins.value;
+}
+
+function otherGroup(group: PluginGroupKey): PluginGroupKey {
+  return group === 'builtin' ? 'thirdParty' : 'builtin';
+}
+
+const selectedGroup = ref<PluginGroupKey | null>(null);
+
+/** 没选过时优先落在有内容的一栏；选中的那栏被清空了也自动让位，不留一个永远空着的 Tab。 */
+const activeGroup = computed<PluginGroupKey>(() => {
+  const preferred = selectedGroup.value ?? (builtinPlugins.value.length > 0 ? 'builtin' : 'thirdParty');
+  const fallback = otherGroup(preferred);
+  if (pluginsInGroup(preferred).length === 0 && pluginsInGroup(fallback).length > 0) return fallback;
+  return preferred;
+});
+
+const pluginGroups = computed<{ key: PluginGroupKey; label: string; count: number }[]>(() => [
+  { key: 'builtin', label: '内置插件', count: builtinPlugins.value.length },
+  { key: 'thirdParty', label: '第三方插件', count: thirdPartyPlugins.value.length },
+]);
+
+const visiblePlugins = computed(() => pluginsInGroup(activeGroup.value));
 const slotAssembly = computed(() => globalSlotRegistry.listAssembly());
 const slotErrors = computed(() => globalSlotRegistry.listErrors());
 const registeredCommands = computed(() => globalCommandRegistry.list());
@@ -155,41 +186,73 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
           <span class="plugins-badge">已启用 {{ activeCount }} 个</span>
         </div>
         <p class="mt-1 text-xs text-lx-secondary">
-          插件可以改变任意界面、增加设置页 Tab 或扩展交互能力。应用后立即生效，停用即完整撤销。
-        </p>
-        <p class="mt-1 text-xs text-lx-tertiary">
-          「安装插件包」选 zip 安装包（顶层须是插件目录），安装前会列出它会用到的能力；「从目录安装」选开发中的目录，
-          改完源码可用卡片上的「刷新快照」重新拷贝。「重新扫描清单」只重读已安装插件的 manifest。
+          插件可改变界面、增加设置页 Tab 或扩展交互能力，停用即完整撤销。
         </p>
       </div>
       <div v-if="supported" class="flex shrink-0 gap-2">
         <button type="button" class="plugins-btn" @click="runAction(openPluginsDir)">打开插件目录</button>
-        <button type="button" class="plugins-btn" :disabled="loading" @click="runAction(reloadInstalledPlugins)">重新扫描清单</button>
-        <button type="button" class="plugins-btn" :disabled="installing" @click="handleInstall">
+        <button
+          type="button"
+          class="plugins-btn"
+          :disabled="loading"
+          title="只重读已安装插件的 manifest，不复制文件"
+          @click="runAction(reloadInstalledPlugins)"
+        >
+          重新扫描清单
+        </button>
+        <button
+          type="button"
+          class="plugins-btn"
+          :disabled="installing"
+          title="选开发中的插件目录，改完源码可用卡片上的「刷新快照」重新拷贝"
+          @click="handleInstall"
+        >
           {{ installing ? '安装中…' : '从目录安装' }}
         </button>
-        <button type="button" class="plugins-btn plugins-btn--primary" :disabled="installing" @click="handleInstallPackage">
+        <button
+          type="button"
+          class="plugins-btn plugins-btn--primary"
+          :disabled="installing"
+          title="选 zip 安装包，顶层须是插件目录；安装前会列出它用到的能力"
+          @click="handleInstallPackage"
+        >
           {{ installing ? '安装中…' : '安装插件包' }}
         </button>
       </div>
     </header>
 
+    <div class="plugins-switch" role="tablist">
+      <button
+        v-for="group in pluginGroups"
+        :key="group.key"
+        type="button"
+        role="tab"
+        :aria-selected="activeGroup === group.key"
+        :class="['plugins-switch__item', activeGroup === group.key ? 'plugins-switch__item--active' : '']"
+        @click="selectedGroup = group.key"
+      >
+        {{ group.label }} {{ group.count }}
+      </button>
+    </div>
+
     <p v-if="actionError || loadError" class="plugins-error">{{ actionError || loadError }}</p>
 
     <section>
       <p v-if="!supported" class="plugins-empty">安装第三方插件仅在桌面端可用。</p>
-      <p v-else-if="plugins.length === 0" class="plugins-empty">
-        还没有安装插件。点右上角「安装插件包」选 zip 安装包，或「从目录安装」选包含 manifest.json 的插件目录（如 plugins/liquid-glass-theme）。
+      <p v-else-if="visiblePlugins.length === 0" class="plugins-empty">
+        <template v-if="activeGroup === 'thirdParty'">
+          还没有安装第三方插件。点右上角「安装插件包」选 zip 安装包，或「从目录安装」选包含 manifest.json 的插件目录。
+        </template>
+        <template v-else>没有内置插件。</template>
       </p>
       <ul v-else class="space-y-2">
-        <li v-for="plugin in plugins" :key="plugin.id" class="plugins-card" :data-plugin-id="plugin.id">
+        <li v-for="plugin in visiblePlugins" :key="plugin.id" class="plugins-card" :data-plugin-id="plugin.id">
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2">
               <span class="truncate text-sm font-medium text-lx-primary">{{ plugin.name }}</span>
               <span class="text-[11px] text-lx-tertiary">v{{ plugin.version }}</span>
               <span v-if="plugin.author" class="text-[11px] text-lx-tertiary">· {{ plugin.author }}</span>
                <span v-if="plugin.active" class="plugins-badge">已应用</span>
-              <span v-if="plugin.builtin" class="plugins-badge">内置</span>
             </div>
             <p v-if="plugin.description" class="mt-0.5 line-clamp-2 text-xs text-lx-secondary">{{ plugin.description }}</p>
             <p v-if="plugin.error" class="mt-1 text-xs text-lx-danger">{{ plugin.error }}</p>
@@ -349,6 +412,30 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
 .plugins-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .plugins-btn--primary { border-color: var(--lx-accent); color: var(--lx-text-on-accent); background: var(--lx-accent); }
 .plugins-btn--primary:hover:not(:disabled) { background: var(--lx-accent-hover); }
+.plugins-switch {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--lx-border-subtle);
+  border-radius: var(--lx-radius-md);
+  background: var(--lx-surface-hover);
+}
+.plugins-switch__item {
+  padding: 0.25rem 0.75rem;
+  border: none;
+  border-radius: calc(var(--lx-radius-md) - 2px);
+  font-size: 12px;
+  color: var(--lx-text-secondary);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.plugins-switch__item:hover { color: var(--lx-text-primary); }
+.plugins-switch__item--active {
+  color: var(--lx-text-primary);
+  background: var(--lx-surface-elevated);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+}
 .plugins-empty {
   padding: 1.25rem;
   border: 1px dashed var(--lx-border-default);
