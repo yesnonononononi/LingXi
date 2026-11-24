@@ -7,7 +7,7 @@ const { registerProjectPagePreview } = require('./project-page-preview.cjs');
 const { registerDesignMcpBridge } = require('./design-mcp-bridge.cjs');
 const { createBrowserMcpServer } = require('./browser-mcp-server.cjs');
 const { registerBackgroundImages } = require('./background-images.cjs');
-const { registerPluginsManager, resolveBuiltinPluginsRoot } = require('./plugins-manager.cjs');
+const { registerPluginsManager, resolveBuiltinPluginsRoot, prepareBuiltinPlugins } = require('./plugins-manager.cjs');
 const pluginProtocol = require('./plugin-protocol.cjs');
 const { registerPluginHostFs } = require('./plugin-host-fs.cjs');
 const { registerImageActions } = require('./image-actions.cjs');
@@ -413,11 +413,21 @@ const backgroundImages = registerBackgroundImages({
   assertTrustedSender,
 });
 
-/** 内置插件根：打包态在 resources/plugins，开发态在仓库 `plugins/`。 */
-const builtinPluginsRoot = resolveBuiltinPluginsRoot({
+/**
+ * 内置插件根。
+ *
+ * <p>打包态是 `resources/plugins/*.zip`，启动时解压到 `userData/plugins-builtin/`
+ * 再交给宿主（安装目录只读、且要与用户安装的插件同构）；开发态就是仓库 `plugins/` 目录。</p>
+ */
+const builtinPluginsSource = resolveBuiltinPluginsRoot({
   isPackaged: app.isPackaged,
   resourcesPath: process.resourcesPath,
   env: process.env,
+});
+
+const builtinPluginsRoot = prepareBuiltinPlugins({
+  zipRoot: builtinPluginsSource,
+  targetRoot: path.join(userDataDir, 'plugins-builtin'),
 });
 
 const pluginsManager = registerPluginsManager({

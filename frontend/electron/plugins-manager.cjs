@@ -26,10 +26,17 @@ const PACKAGE_NAME_PATTERN = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$
 /**
  * 已知能力声明。
  *
- * <p>只列真正有人读的权限：写进来的名字如果没人消费，就是在暗示用户"这个插件被限制了"，
- * 而实际上什么都没挡。新增能力必须同时改这里与消费方。</p>
+ * <p>分两类，别混：`native` 是硬门槛（含原生模块或 node 运行时的插件必须声明，安装时要用户
+ * 明确确认）；`storage` / `slots` / `settings` 是纯声明 —— 插件本来就能用这些宿主能力，
+ * 写出来只是让用户安装前看清它会动什么，不产生额外放行。</p>
+ *
+ * <p>表外的名字一律拒绝：拼错的能力名不会生效，写进来只会让用户误以为"这个插件被限制了"，
+ * 而实际上什么都没挡。新增硬门槛必须同时实现消费方，否则就是假限制。</p>
  */
-const KNOWN_PERMISSIONS = ['native'];
+const KNOWN_PERMISSIONS = ['native', 'storage', 'slots', 'settings'];
+
+/** 需要安装时明确确认的能力（硬门槛）。其余已知能力只是声明。 */
+const CONFIRMABLE_PERMISSIONS = ['native'];
 
 /** 依赖扫描上限：插件 deps 目录不该有更多文件，超了说明装错了东西。 */
 const MAX_DEP_SCAN_FILES = 4000;
@@ -118,9 +125,9 @@ function normalizeRuntime(raw) {
 }
 
 /**
- * 能力声明：未知权限直接拒绝。
+ * 能力声明：表外名字直接拒绝。
  *
- * <p>静默忽略未知权限会让插件作者以为申请生效了，实际宿主什么都没做——这类「看着有权限模型、
+ * <p>静默忽略未知权限会让插件作者以为申请生效了，实际宿主什么都没做 —— 这类「看着有权限模型、
  * 其实没有」的字段比没有字段更坏。</p>
  */
 function normalizePermissions(raw) {
@@ -806,7 +813,10 @@ function installFromZip(pluginsRoot, zipPath, options = {}) {
   const manifest = readZipManifest(plan, root);
   const confirmed = Array.isArray(options.confirmedPermissions) ? options.confirmedPermissions : null;
   if (confirmed) {
-    const missing = manifest.permissions.filter(item => !confirmed.includes(item));
+    // 只对硬门槛校验：storage/slots/settings 是纯声明，用户不必逐个勾
+    const missing = manifest.permissions.filter(
+      item => CONFIRMABLE_PERMISSIONS.includes(item) && !confirmed.includes(item),
+    );
     if (missing.length > 0) {
       throw new Error(`插件 ${manifest.id} 需要未确认的能力：${missing.join('、')}，请重新确认后再安装`);
     }
@@ -941,6 +951,76 @@ function resolveBuiltinPluginsRoot(options = {}) {
   return path.join(base, 'plugins');
 }
 
+/**
+ * 内置插件解压标记：内容没变就不重复解压，避免每次启动都写一遍磁盘。
+ *
+ * <p>点开头所以不会被当成插件目录，也不会被 `lx-plugin://` 读到。</p>
+ */
+const BUILTIN_STAMP_FILE = '.builtin-zip-stamp';
+
+/**
+ * 把内置插件 zip 解到可写目录，返回宿主实际读取的内置插件根。
+ *
+ * <p><b>为什么必须解压而不是直接读 resources：</b>asar/安装目录在多数部署下对普通用户只读，
+ * 而插件运行期要写自己的私有数据；更关键的是「随包内置」与「用户安装」若走两套加载路径，
+ * 校验规则就会慢慢分叉。解压后两者同构：都是 `plugins/<id>/` 目录。
+ *
+ * <p><b>zip 结构与校验复用安装器那一套</b>：顶层单目录且名等于 id、拒绝符号链接与越界条目、
+ * 条目数与解压体积上限。内置包也是构建产物，不该有特权绕过这些。
+ *
+ * <p>任何单个插件解压失败只跳过它自己（记日志），不阻断应用启动 —— 一个内置插件坏掉
+ * 不该让整个应用起不来。没有 zip 时按开发态目录形态直接用。</p>
+ */
+function prepareBuiltinPlugins({zipRoot, targetRoot}) {
+  if (!zipRoot || !fs.existsSync(zipRoot)) return zipRoot ?? null;
+  const zips = fs
+    .readdirSync(zipRoot, {withFileTypes: true})
+    .filter(entry => entry.isFile() && entry.name.toLowerCase().endsWith('.zip'))
+    .map(entry => path.join(zipRoot, entry.name));
+  // 没有 zip ⇒ 开发态目录形态（仓库 plugins/），不复制、不落盘
+  if (zips.length === 0) return zipRoot;
+
+  fs.mkdirSync(targetRoot, {recursive: true});
+  const seen = new Set();
+  for (const zipPath of zips) {
+    const id = sanitizePluginId(path.basename(zipPath, path.extname(zipPath)));
+    if (!id) {
+      console.warn(`内置插件包名非法，已跳过: file=${path.basename(zipPath)}`);
+      continue;
+    }
+    try {
+      const sha = sha256File(zipPath);
+      const stampPath = path.join(targetRoot, id, BUILTIN_STAMP_FILE);
+      if (fs.existsSync(stampPath) && fs.readFileSync(stampPath, 'utf8').trim() === sha) {
+        seen.add(id);
+        continue;
+      }
+      const plan = readZipPlan(zipPath);
+      const root = resolveZipRoot(plan);
+      if (root !== id) throw new Error(`包内顶层目录是 ${root}，与文件名 ${id} 不一致`);
+      readZipManifest(plan, root);
+      const tempDir = path.join(targetRoot, `.tmp-${id}-${Date.now()}`);
+      try {
+        extractZipPlan(plan, root, tempDir);
+        fs.writeFileSync(path.join(tempDir, BUILTIN_STAMP_FILE), `${sha}\n`);
+      } catch (err) {
+        fs.rmSync(tempDir, {recursive: true, force: true});
+        throw err;
+      }
+      swapPluginDir(targetRoot, id, tempDir);
+      seen.add(id);
+    } catch (err) {
+      console.warn(`内置插件解压失败，已跳过: id=${id}, error=${(err && err.message) || err}`);
+    }
+  }
+  // 应用升级后不再随包分发的插件：解压目录留着只会被当成仍在支持的插件
+  for (const entry of fs.readdirSync(targetRoot, {withFileTypes: true})) {
+    if (!entry.isDirectory() || entry.name.startsWith('.') || seen.has(entry.name)) continue;
+    fs.rmSync(path.join(targetRoot, entry.name), {recursive: true, force: true});
+  }
+  return targetRoot;
+}
+
 function registerPluginsManager({ ipcMain, dialog, shell, getWindow, userDataDir, builtinPluginsRoot, assertTrustedSender }) {
   const pluginsRoot = path.resolve(userDataDir, 'plugins');
   const builtinRoot = builtinPluginsRoot ? path.resolve(builtinPluginsRoot) : null;
@@ -1059,5 +1139,6 @@ module.exports = {
   previewZipPackage,
   refreshFromSource,
   resolveBuiltinPluginsRoot,
+  prepareBuiltinPlugins,
   registerPluginsManager,
 };

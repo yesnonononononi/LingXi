@@ -213,4 +213,17 @@ describe('zip 安装', () => {
     assert.deepEqual(installed.permissions, ['native']);
     assert.deepEqual(readSourceMeta(path.join(pluginsRoot, 'demo')).permissions, ['native']);
   });
+
+  test('声明式能力（storage/slots/settings）只是说明，不构成安装门槛', () => {
+    const root = makeTempDir('lx-zip-declarative-');
+    const pluginsRoot = path.join(root, 'plugins');
+    const zipPath = writeZip(root, 'wallpaper.zip', [
+      manifestEntry('demo', {permissions: ['storage', 'slots', 'settings']}),
+      {name: 'demo/index.js', data: Buffer.from('export function activate() {}')},
+    ]);
+    // 一个都没勾也能装：这些能力不需要用户放行
+    const manifest = manager.installFromZip(pluginsRoot, zipPath, {confirmedPermissions: []});
+    assert.deepEqual(manifest.permissions, ['storage', 'slots', 'settings']);
+    assert.deepEqual(readSourceMeta(path.join(pluginsRoot, 'demo')).permissions, ['storage', 'slots', 'settings']);
+  });
 });
