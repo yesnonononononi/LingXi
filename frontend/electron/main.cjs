@@ -493,7 +493,7 @@ function createSplash() {
     show: true,
     alwaysOnTop: true,
     skipTaskbar: true,
-    backgroundColor: '#0f172a',
+    backgroundColor: '#ffffff',
     webPreferences: { contextIsolation: true, nodeIntegration: false },
   });
 
@@ -503,9 +503,9 @@ function createSplash() {
       align-items:center;justify-content:center;flex-direction:column;gap:14px;user-select:none}
     .title{font-size:15px;font-weight:600;letter-spacing:.5px;color:black}
     .tip{font-size:12px;color:black}
-    .bar{width:180px;height:3px;border-radius:2px;background:blue;overflow:hidden}
+    .bar{width:180px;height:3px;border-radius:2px;background:#e4e4e7;overflow:hidden}
     .bar::after{content:"";display:block;width:40%;height:100%;border-radius:2px;
-      background:linear-gradient(90deg,#3b82f6,#6366f1);animation:slide 1.1s ease-in-out infinite}
+      background:linear-gradient(90deg,#52525b,#0a0a0a);animation:slide 1.1s ease-in-out infinite}
     @keyframes slide{0%{transform:translateX(-110%)}100%{transform:translateX(280%)}}
   </style></head><body>
     <div class="title">LX</div>

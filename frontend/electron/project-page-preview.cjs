@@ -18,7 +18,7 @@ const CHANNELS = Object.freeze({
 const PARTITION = 'persist:lingxi-project-pages';
 const PROJECT_PAGE_LOAD_TIMEOUT_MS = 15000;
 /** 原生视图底色与面板 `--file-bg` 对齐，避免暗色模式下重排或重绘瞬间透出默认白底。 */
-const VIEW_BG_COLORS = Object.freeze({dark: '#0c0e13', light: '#ffffff'});
+const VIEW_BG_COLORS = Object.freeze({dark: '#0c0c0c', light: '#ffffff'});
 /** 右键菜单兜底文案：渲染层来不及推送语言时，菜单也只能是单语言，不能中英混排。 */
 const DEFAULT_MENU_LABELS = Object.freeze({
   showWithAgent: '让 Agent 分析此页面',
@@ -197,15 +197,15 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
             @keyframes lingxi-ring-pulse {
               0%, 100% {
                 box-shadow:
-                  inset 0 0 18px 2px rgba(59, 130, 246, 0.28),
-                  inset 0 0 56px 12px rgba(37, 99, 235, 0.20),
-                  inset 0 0 110px 24px rgba(59, 130, 246, 0.10);
+                  inset 0 0 18px 2px rgba(161, 161, 170, 0.28),
+                  inset 0 0 56px 12px rgba(113, 113, 122, 0.20),
+                  inset 0 0 110px 24px rgba(161, 161, 170, 0.10);
               }
               50% {
                 box-shadow:
-                  inset 0 0 24px 4px rgba(96, 165, 250, 0.38),
-                  inset 0 0 72px 18px rgba(59, 130, 246, 0.28),
-                  inset 0 0 130px 32px rgba(37, 99, 235, 0.15);
+                  inset 0 0 24px 4px rgba(212, 212, 216, 0.38),
+                  inset 0 0 72px 18px rgba(161, 161, 170, 0.28),
+                  inset 0 0 130px 32px rgba(113, 113, 122, 0.15);
               }
             }
             @keyframes lingxi-spin {
@@ -227,11 +227,11 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
               gap: 8px;
               padding: 6px 14px;
               border-radius: 9999px;
-              background: rgba(15, 23, 42, 0.86);
-              border: 1px solid rgba(96, 165, 250, 0.55);
-              box-shadow: 0 6px 20px rgba(37, 99, 235, 0.28);
+              background: rgba(10, 10, 10, 0.86);
+              border: 1px solid rgba(255, 255, 255, 0.55);
+              box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
               backdrop-filter: blur(8px);
-              color: #eff6ff;
+              color: #f4f4f5;
               font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
               font-size: 12px;
               font-weight: 500;

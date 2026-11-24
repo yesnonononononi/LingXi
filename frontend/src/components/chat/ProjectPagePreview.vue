@@ -508,9 +508,9 @@ onBeforeUnmount(() => {
 .bookmarks-empty { padding: 18px 12px; text-align: center; font-size: var(--lx-font-size-sm); color: var(--file-muted, #71717a); }
 .address-error { margin: 0; font-size: var(--lx-font-size-md); color: #dc2626; }
 .status-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; font-size: var(--lx-font-size-sm); color: var(--file-muted, #71717a); }
-.agent-glow-dismiss-btn { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 9999px; border: 1px solid rgba(59, 130, 246, .38); background: rgba(59, 130, 246, .1); color: #2563eb; font-size: var(--lx-font-size-xs); font-weight: 500; cursor: pointer; transition: background-color .15s, border-color .15s; }
-.agent-glow-dismiss-btn:hover { background: rgba(59, 130, 246, .18); border-color: rgba(59, 130, 246, .6); }
-.agent-glow-dot { width: 6px; height: 6px; border-radius: 50%; background: #3b82f6; box-shadow: 0 0 6px #3b82f6; }
+.agent-glow-dismiss-btn { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 9999px; border: 1px solid var(--file-ink, #18181b); background: rgba(0, 0, 0, .06); color: var(--file-ink, #18181b); font-size: var(--lx-font-size-xs); font-weight: 500; cursor: pointer; transition: background-color .15s, border-color .15s; }
+.agent-glow-dismiss-btn:hover { background: rgba(0, 0, 0, .12); border-color: var(--file-ink, #18181b); }
+.agent-glow-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--file-ink, #18181b); box-shadow: 0 0 6px var(--file-focus, #a1a1aa); }
 .agent-takeover-btn { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 9999px; border: 1px solid var(--file-line, #e4e4e7); background: var(--file-tab, #f4f4f5); color: var(--file-ink, #18181b); font-size: var(--lx-font-size-xs); font-weight: 500; cursor: pointer; transition: background-color .15s, border-color .15s; }
 .agent-takeover-btn:hover { border-color: var(--file-focus, #a1a1aa); }
 .agent-takeover-btn.is-paused { border-color: rgba(217, 119, 6, .55); background: rgba(245, 158, 11, .14); color: #b45309; }

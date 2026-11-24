@@ -93,18 +93,18 @@ onBeforeUnmount(() => {
         'inline-flex items-center gap-1.5 px-2.5 py-1 text-lx-fs-md font-medium rounded-lg transition-all cursor-pointer outline-none border shadow-2xs select-none',
         isOpen
           ? (isDark
-              ? 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary shadow-xs'
-              : 'bg-lx-surface-sunken border-lx-border-strong text-lx-primary shadow-xs')
+              ? 'bg-lx-surface-elevated border-lx-border-strong text-lx-accent shadow-xs'
+              : 'bg-lx-surface-sunken border-lx-border-strong text-lx-accent shadow-xs')
           : (isDark
-              ? 'bg-lx-surface-elevated/80 border-lx-border-strong/60 text-lx-tertiary hover:bg-lx-surface-elevated hover:text-lx-primary hover:border-lx-border-strong'
-              : 'bg-lx-surface-hover border-lx-border/90 text-lx-secondary hover:bg-lx-canvas-subtle hover:text-lx-primary hover:border-lx-border-strong')
+              ? 'bg-lx-surface-elevated/80 border-lx-border-strong/60 text-lx-accent hover:bg-lx-surface-elevated hover:text-lx-accent-hover hover:border-lx-border-strong'
+              : 'bg-lx-surface-hover border-lx-border/90 text-lx-accent hover:bg-lx-canvas-subtle hover:text-lx-accent-hover hover:border-lx-border-strong')
       ]"
       :title="t('chat.project.selectTip')"
     >
       <!-- Folder Icon -->
       <svg
         v-if="currentWorkspace"
-        class="w-3.5 h-3.5 text-lx-muted shrink-0"
+        class="w-3.5 h-3.5 text-lx-accent shrink-0"
         fill="none"
         stroke="currentColor"
         viewBox="0 0 24 24"
@@ -114,7 +114,7 @@ onBeforeUnmount(() => {
       <!-- No Project Slash Icon -->
       <svg
         v-else
-        class="w-3.5 h-3.5 text-lx-muted shrink-0"
+        class="w-3.5 h-3.5 text-lx-accent shrink-0"
         fill="none"
         stroke="currentColor"
         viewBox="0 0 24 24"
@@ -127,7 +127,7 @@ onBeforeUnmount(() => {
 
       <!-- Chevron Down -->
       <svg
-        :class="['w-3.5 h-3.5 text-lx-muted transition-transform duration-200 shrink-0', isOpen ? 'rotate-180' : '']"
+        :class="['w-3.5 h-3.5 text-lx-accent transition-transform duration-200 shrink-0', isOpen ? 'rotate-180' : '']"
         fill="none"
         stroke="currentColor"
         viewBox="0 0 24 24"
