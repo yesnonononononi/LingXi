@@ -46,6 +46,8 @@ interface PluginEntry {
   readonly sourceType?: 'dir' | 'zip' | '';
   readonly trusted: boolean;
   readonly builtin: boolean;
+  /** 插件目录在用户插件目录里：决定设置页给不给「卸载」。 */
+  readonly removable: boolean;
   active: boolean;
   activating?: Promise<boolean>;
   error?: string;
@@ -566,6 +568,7 @@ export async function registerPlugin(plugin: LingXiPlugin, options: RegisterPlug
     sourceType: options.sourceType,
     trusted: options.trusted === true || options.builtin === true,
     builtin: options.builtin === true,
+    removable: options.removable !== false,
     active: false,
     disposables: [],
     commandCount: 0,
@@ -749,6 +752,7 @@ const pluginList = computed<RegisteredPluginInfo[]>(() =>
     sourceDir: entry.sourceDir,
     sourceType: entry.sourceType,
     builtin: entry.builtin,
+    removable: entry.removable,
     commandCount: entry.commandCount,
     rendererCount: entry.rendererCount,
     styleCount: entry.styleCount,

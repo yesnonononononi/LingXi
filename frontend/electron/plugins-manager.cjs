@@ -281,6 +281,8 @@ function normalizeManifest(raw, options = {}) {
       runtime: normalizeRuntime(raw.runtime),
       engine: {electron: typeof rawEngine.electron === 'string' ? rawEngine.electron.trim() : ''},
       permissions: normalizePermissions(raw.permissions),
+      // 内置身份由清单自己声明：随应用根分发不等于内置（仓库里还躺着本地实验插件）
+      builtin: raw.builtin === true,
       legacyV2: false,
     };
   }
@@ -311,6 +313,7 @@ function normalizeManifest(raw, options = {}) {
     runtime: null,
     engine: {electron: ''},
     permissions: [],
+    builtin: false,
   };
 }
 
@@ -495,7 +498,7 @@ function listInstalledPlugins(pluginsRoot) {
       if (manifest.id !== dirent.name) continue;
       // 来源只给界面判断「能不能刷新快照」并显示出处，不参与插件加载。
       const meta = readSourceMetaIn(dir);
-      result.push({...manifest, sourceDir: meta?.sourceDir ?? '', sourceType: meta?.type ?? '', builtin: false});
+      result.push({...manifest, sourceDir: meta?.sourceDir ?? '', sourceType: meta?.type ?? '', builtin: false, removable: true});
     } catch {
       // 单个坏插件不影响其余插件列出
     }
@@ -543,16 +546,16 @@ function listBuiltinPlugins(builtinRoot) {
       console.warn(`内置插件跳过: id=${id}, reason=产物缺失，先跑 npm run plugins:build`);
       continue;
     }
-    result.push({ ...manifest, sourceDir: '', builtin: true });
+    result.push({ ...manifest, sourceDir: '', builtin: manifest.builtin === true, removable: false });
   }
   return result;
 }
 
-/** 内置 id 由内核占用：用户装同名插件会顶掉受信身份，安装阶段直接拒绝。 */
+/** 预置插件 id 由内核占用：用户装同名插件会顶掉受信身份，安装阶段直接拒绝。 */
 function assertNotBuiltinId(builtinRoot, id) {
   if (!builtinRoot) return;
   const dir = path.join(path.resolve(builtinRoot), id);
-  if (fs.existsSync(dir)) throw new Error(`插件 ID ${id} 由内置插件占用，请改名后再安装`);
+  if (fs.existsSync(dir)) throw new Error(`插件 ID ${id} 已被随应用预置的插件占用，请改名后再安装`);
 }
 
 /**
@@ -1108,14 +1111,14 @@ function registerPluginsManager({
     },
     'plugins:refresh': async (pluginId) => {
       if (listBuiltinIds(builtinRoot).has(sanitizePluginId(pluginId) ?? '')) {
-        return { ok: false, error: '内置插件随应用版本分发，不能刷新快照' };
+        return { ok: false, error: '预置插件随应用版本分发，不能刷新快照' };
       }
       stopPluginRuntime?.(pluginId);
       return { ok: true, manifest: refreshFromSource(pluginsRoot, pluginId) };
     },
     'plugins:uninstall': async (pluginId) => {
       if (listBuiltinIds(builtinRoot).has(sanitizePluginId(pluginId) ?? '')) {
-        return { ok: false, error: '内置插件不能卸载，可以在插件管理里停用' };
+        return { ok: false, error: '预置插件不能卸载，可以在插件管理里停用' };
       }
       stopPluginRuntime?.(pluginId);
       fs.rmSync(resolveInstalledDir(pluginsRoot, pluginId), { recursive: true, force: true });

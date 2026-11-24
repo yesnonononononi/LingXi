@@ -92,6 +92,8 @@ test('normalizeManifest：默认仅接受 v3（默认拒绝 v2 与 v1），显�
     runtime: null,
     engine: {electron: ''},
     permissions: [],
+    // v2 没有内置身份概念，恒为 false
+    builtin: false,
   });
   assert.equal(normalizeManifest({ id: 'neon.ui', name: 'Neon', version: '1.0.0', hostApiVersion: '1' }, { allowV2: true }), null);
   assert.equal(normalizeManifest({ schemaVersion: 3, id: 'neon.ui', name: '', version: '1.0.0' }), null);
@@ -322,7 +324,9 @@ test('内置插件：随包根目录合并进清单、优先于同 id 安装副�
   const tmp = withTempDir(t, 'lx-builtin-life-');
   const builtinRoot = path.join(tmp, 'resources', 'plugins');
   const pluginsRoot = path.join(tmp, 'plugins');
-  createSamplePluginDir(builtinRoot, 'design.protocol');
+  createSamplePluginDir(builtinRoot, 'design.protocol', {builtin: true});
+  // 预置根里没声明 builtin 的目录只是本地实验插件：不进「内置插件」，也不许卸载
+  createSamplePluginDir(builtinRoot, 'lab.experiment', {version: '0.1.0'});
   fs.mkdirSync(pluginsRoot, { recursive: true });
   // 用户装了一个同 id 的副本：清单里只能出现内置那一份，否则前端会拿到两个身份
   createSamplePluginDir(pluginsRoot, 'design.protocol', {version: '0.0.1'});
@@ -331,30 +335,37 @@ test('内置插件：随包根目录合并进清单、优先于同 id 安装副�
   const stub = createStubIpcWithBuiltin(true, tmp, null, builtinRoot);
 
   const list = await stub.handlers.get('plugins:list')({});
-  assert.deepEqual(list.plugins.map(p => p.id).sort(), ['design.protocol', 'user.skin']);
+  assert.deepEqual(list.plugins.map(p => p.id).sort(), ['design.protocol', 'lab.experiment', 'user.skin']);
   const builtin = list.plugins.find(p => p.id === 'design.protocol');
-  assert.equal(builtin.builtin, true, '内置插件必须标 builtin，前端据此给受信能力');
+  assert.equal(builtin.builtin, true, '声明了 builtin 的插件必须标 builtin，前端据此分内置 Tab 并给受信能力');
+  assert.equal(builtin.removable, false);
   assert.equal(builtin.version, '1.2.0', '同 id 时必须用内置那一份，不能让安装副本顶掉受信身份');
+  const lab = list.plugins.find(p => p.id === 'lab.experiment');
+  assert.equal(lab.builtin, false, '没声明 builtin 的预置目录只是本地实验插件');
+  assert.equal(lab.removable, false, '但它不在用户插件目录里，同样不能卸载');
   assert.equal(list.plugins.find(p => p.id === 'user.skin').builtin, false);
+  assert.equal(list.plugins.find(p => p.id === 'user.skin').removable, true);
 
   const entry = await stub.handlers.get('plugins:read-entry')({}, 'design.protocol');
   assert.equal(entry.ok, true);
   assert.match(entry.source, /apply/);
 
-  assert.match((await stub.handlers.get('plugins:uninstall')({}, 'design.protocol')).error, /内置插件不能卸载/);
-  assert.match((await stub.handlers.get('plugins:refresh')({}, 'design.protocol')).error, /内置插件/);
+  assert.match((await stub.handlers.get('plugins:uninstall')({}, 'design.protocol')).error, /预置插件不能卸载/);
+  assert.match((await stub.handlers.get('plugins:refresh')({}, 'design.protocol')).error, /预置插件/);
+  // 本地实验插件同样不允许卸载：它不在用户插件目录里，删不动
+  assert.match((await stub.handlers.get('plugins:uninstall')({}, 'lab.experiment')).error, /预置插件不能卸载/);
 });
 
 test('内置插件：安装同名插件被拒（否则用户可改的代码会继承受信身份）', async (t) => {
   const tmp = withTempDir(t, 'lx-builtin-id-');
   const builtinRoot = path.join(tmp, 'resources', 'plugins');
-  createSamplePluginDir(builtinRoot, 'design.protocol');
+  createSamplePluginDir(builtinRoot, 'design.protocol', {builtin: true});
   const pickedDir = createSamplePluginDir(path.join(tmp, 'picked'), 'design.protocol');
 
   const stub = createStubIpcWithBuiltin(true, tmp, pickedDir, builtinRoot);
   const res = await stub.handlers.get('plugins:install-from-dir')({});
   assert.equal(res.ok, false);
-  assert.match(res.error, /由内置插件占用/);
+  assert.match(res.error, /被随应用预置的插件占用/);
 });
 
 test('resolveBuiltinPluginsRoot：环境变量可覆盖内置根（打包态/开发态都优先）', (t) => {

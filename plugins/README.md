@@ -64,6 +64,9 @@ plugins/<id>/
   不替你装；配合 `frontend.module = "package"` 使用（单文件形态声明依赖会被判非法）。
 - `permissions`：`native` 是**硬门槛**（含原生模块或 node 运行时的插件必须声明，安装时要用户确认）；
   `storage` / `slots` / `settings` 只是给安装对话框看的声明，不产生额外放行。表外的名字直接判非法。
+- `builtin`（可选，默认 `false`）：声明为随应用分发的内置插件。只有它决定设置页是否把插件放进
+  「内置插件」Tab，也决定 `plugins:pack` 是否把它打进 `plugins-dist/`。**仓库里 `plugins/` 下的目录
+  不等于内置**：本地实验用的插件不声明它就只在开发态可见，不进发布包，也不能卸载。
 
 ---
 
@@ -171,12 +174,14 @@ export function apply(ctx) {
 
 ### 5.1 内置（随包分发）插件
 
-- 打包时 `npm run plugins:pack` 把仓库 `plugins/<id>/` 打成 `plugins-dist/<id>.zip`，
+- 打包时 `npm run plugins:pack` 把清单声明 `"builtin": true` 的插件打成 `plugins-dist/<id>.zip`，
   `extraResources` 只搬这些 zip 到 `resources/plugins/`；应用启动时解压到
   `userData/plugins-builtin/<id>/`（按 zip 的 sha256 判重解），与用户安装的插件同构 ——
   安装目录只读，而插件运行期要写自己的数据。
 - 内置插件：默认启用（可停用）、不能卸载/刷新快照、占用同名 id（用户装同名插件直接被拒，
   否则一份用户可改的代码就能继承受信身份）。
+- **仓库里的目录 ≠ 内置插件**：不声明 `builtin` 的目录只是本地实验素材，不进发布包；开发态它们仍会被列出，
+  但落在「第三方插件」栏且没有卸载按钮（目录不在用户插件目录里，删不掉）。
 - 开发态没有 zip 时直接用仓库 `plugins/` 目录，所以要「改完即生效」得先 `npm run plugins:build`；
   想换内置根用 `LINGXI_BUILTIN_PLUGINS_ROOT=<绝对路径>`。
 - 源码可写 `.vue`：构建链内置 `@vitejs/plugin-vue`，`import ... from 'vue'` 映射到宿主运行时替身

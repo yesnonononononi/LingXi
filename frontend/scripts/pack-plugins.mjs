@@ -61,7 +61,13 @@ export function packPlugin(dir, outRoot = OUT_ROOT) {
   return {id: name, target, bytes: fs.statSync(target).size};
 }
 
-/** 列出可打包的插件目录：跳过 `_` 开头的脚手架模板（它只用于验证构建链）。 */
+/**
+ * 列出可打包的插件目录。
+ *
+ * <p>白名单是清单里的 `builtin: true`，不是「目录存在就打」：仓库 `plugins/` 里还躺着本地实验插件
+ * （主题包、壁纸工坊之类），把它们打进包里就会以「随应用预置、不可卸载」的身份出现在用户面前 ——
+ * 那既不是内置插件的语义，用户也没法卸载。`_` 开头的脚手架模板同理跳过。</p>
+ */
 export function listPackablePlugins(root = PLUGINS_ROOT) {
   if (!fs.existsSync(root)) return [];
   return fs
@@ -69,6 +75,10 @@ export function listPackablePlugins(root = PLUGINS_ROOT) {
     .filter(entry => entry.isDirectory() && !entry.name.startsWith('.') && !entry.name.startsWith('_'))
     .map(entry => path.join(root, entry.name))
     .filter(dir => fs.existsSync(path.join(dir, 'manifest.json')))
+    .filter(dir => {
+      const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+      return manifest.builtin === true;
+    })
     .sort();
 }
 

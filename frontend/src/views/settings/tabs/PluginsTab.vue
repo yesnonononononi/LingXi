@@ -286,7 +286,7 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
               {{ busyId === plugin.id ? '刷新中…' : '刷新快照' }}
             </button>
             <button
-              v-if="!plugin.builtin"
+              v-if="plugin.removable"
               type="button"
               class="plugins-btn"
               :disabled="busyId === plugin.id"

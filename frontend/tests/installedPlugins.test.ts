@@ -715,6 +715,7 @@ test('内置插件登记时带上 builtin 身份：默认启用、受信，设�
         description: '随应用分发',
         author: 'LingXi',
         builtin: true,
+        removable: false,
       },
       source: 'export function activate() {}',
       assets: {},
@@ -747,6 +748,9 @@ test('内置插件登记时带上 builtin 身份：默认启用、受信，设�
   // trusted 由 builtin 派生（registerPlugin 里 or），不单独暴露给界面
   // 内置随应用分发即视为用户同意启用，否则新人装完应用一片空白
   assert.equal(builtin?.active, true);
+  // 卸载能力跟分类是两回事：随应用预置的一份删不掉
+  assert.equal(builtin?.removable, false);
   assert.equal(thirdParty?.builtin, false);
   assert.equal(thirdParty?.active, false);
+  assert.equal(thirdParty?.removable, true);
 });

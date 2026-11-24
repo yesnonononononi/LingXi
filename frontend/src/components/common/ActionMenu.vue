@@ -186,13 +186,13 @@ const triggerClasses = computed(() => props.triggerClass ?? '');
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2rem;
-  height: 2rem;
+  width: 1.75rem;
+  height: 1.75rem;
   padding: 0;
-  border: 1px solid var(--lx-border-default);
+  border: 0;
   border-radius: var(--lx-radius-md);
   color: var(--lx-text-secondary);
-  background: var(--lx-surface-elevated);
+  background: transparent;
   cursor: pointer;
   transition: background-color 150ms ease, color 150ms ease;
 }

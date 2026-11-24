@@ -332,8 +332,10 @@ export interface RegisterPluginOptions {
    * 让它自称受信等于把写盘权限广播给任何装进来的插件。</p>
    */
   readonly trusted?: boolean;
-  /** 随包分发的内置插件：默认启用，且天然受信（`trusted` 由它派生）。 */
+  /** 清单声明为内置的身份：默认启用，且天然受信（`trusted` 由它派生）。 */
   readonly builtin?: boolean;
+  /** 插件目录在用户插件目录里，可以卸载；随应用预置的插件为 false（默认 true）。 */
+  readonly removable?: boolean;
 }
 
 export interface RegisteredPluginInfo {
@@ -347,8 +349,10 @@ export interface RegisteredPluginInfo {
   readonly sourceDir?: string;
   /** 安装来源类型：`dir` 可刷新快照，`zip` 只能重装。 */
   readonly sourceType?: 'dir' | 'zip' | '';
-  /** 随包分发的内置插件：默认启用、可停用不可卸载。 */
+  /** 清单声明的内置身份：设置页按它分「内置插件」Tab。 */
   readonly builtin?: boolean;
+  /** 可以卸载：随应用预置的插件为 false，即使它落在第三方栏也不给卸载按钮。 */
+  readonly removable?: boolean;
   readonly commandCount: number;
   readonly rendererCount: number;
   readonly styleCount: number;

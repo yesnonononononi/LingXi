@@ -4,6 +4,7 @@
   "name": "设计原型（插件）",
   "version": "0.2.0",
   "publisher": "LingXi",
+  "builtin": true,
   "frontend": {
     "main": "dist/index.js",
     "styles": "dist/index.css"
