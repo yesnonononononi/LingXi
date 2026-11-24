@@ -17,7 +17,9 @@
 | --- | --- |
 | `runtime/terminal.cjs` | node 侧：node-pty 驱动。方法 `shells.list` / `pty.spawn` / `pty.write` / `pty.resize` / `pty.kill`，事件 `pty.data` / `pty.exit` / `ready` |
 | `deps/` | vendored `node-pty@1.1.0`（已裁剪：只留 `lib/` + win32-x64/darwin prebuilds），随 zip 分发 |
-| `src/index.ts` | 注册 `preview.panel.overlay` 常驻层、设置页、命令 `lingxi-terminal.open`，运行时注入 xterm CSS |
+| `src/index.ts` | 注册 `preview.panel.overlay` 常驻层、新标签页入口卡片、设置页、命令 `lingxi-terminal.open`，运行时注入 xterm CSS |
+| `src/terminals.ts` | 打开终端标签的唯一实现（新标签页卡片 / 命令 / 设置页三处共用，`replaceKey` 用来顶掉空白页） |
+| `src/NewTabCard.vue` | 新标签页工具区的「终端」卡片，与「设计原型」并排 |
 | `src/TerminalPane.vue` | xterm + FitAddon + ResizeObserver，管 pty 生命周期与主题令牌 |
 | `src/TerminalLayer.vue` | 面板里的承载层，按激活标签 `v-show` |
 | `src/xtermTheme.ts` | 把宿主主题令牌翻译成 xterm 主题 |
