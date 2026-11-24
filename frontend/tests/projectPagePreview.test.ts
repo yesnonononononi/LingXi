@@ -1128,3 +1128,46 @@ test('Agent browser_network 捕获请求/响应头与响应体预览，并支持
     /未找到请求记录/,
   );
 });
+
+test('open-bookmarks 创建顶层浮层并响应点击与关闭，不隐藏原生网页视图', async t => {
+  const h = createHarness(); t.after(() => h.registration.close());
+  h.invoke('sync');
+  h.invoke('navigate', {url: OTHER_ADDRESS});
+
+  const opened = h.invoke('open-bookmarks', {
+    anchor: {right: 1200, top: 88},
+    bookmarks: [
+      {url: OTHER_ADDRESS, title: '示例页'},
+      {url: 'https://example.org', title: '第二页'},
+    ],
+    labels: {title: '收藏标签', emptyText: '暂无', removeLabel: '移除 {name}'},
+    isDark: false,
+  });
+  assert.equal(opened.ok, true);
+  assert.equal(h.children.length, 2);
+  const overlay = h.views[1]! as unknown as { visible: boolean; webContents: typeof h.views[0]['webContents'] };
+  assert.equal(overlay.visible, true);
+  assert.ok(overlay.webContents.getURL().startsWith('data:text/html'));
+
+  let prevented = false;
+  overlay.webContents.emit('will-navigate', {preventDefault: () => { prevented = true; }}, 'lingxi-bookmark://open?i=0');
+  assert.equal(prevented, true);
+  assert.equal(h.children.length, 1);
+  assert.deepEqual(h.events.at(-1), {
+    type: 'bookmarks-action',
+    generation: 1,
+    action: 'open',
+    url: OTHER_ADDRESS,
+  });
+
+  h.invoke('open-bookmarks', {
+    anchor: {right: 1200, top: 88},
+    bookmarks: [{url: OTHER_ADDRESS, title: '示例页'}],
+    labels: {title: '收藏标签', emptyText: '暂无', removeLabel: '移除 {name}'},
+    isDark: true,
+  });
+  assert.equal(h.children.length, 2);
+  const closed = h.invoke('close-bookmarks');
+  assert.equal(closed.ok, true);
+  assert.equal(h.children.length, 1);
+});

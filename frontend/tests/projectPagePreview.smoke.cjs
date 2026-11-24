@@ -18,7 +18,12 @@ const remoteOrigin = 'https://preview.lingxi.test';
 const deadline = setTimeout(() => { console.error('原生网页预览验证超时'); app.exit(1); }, 240000);
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const run = expression => window.webContents.executeJavaScript(expression);
-const getViews = () => window.contentView.children.filter(view => view instanceof WebContentsView && view.webContents !== window.webContents);
+const getViews = () => window.contentView.children.filter(
+  view => view instanceof WebContentsView && view.webContents !== window.webContents && !view.webContents.getURL().startsWith('data:text/html'),
+);
+const getBookmarksOverlayView = () => window.contentView.children.find(
+  view => view instanceof WebContentsView && view.webContents !== window.webContents && view.webContents.getURL().startsWith('data:text/html'),
+);
 let activeView;
 const getView = () => {
   const views = getViews();
@@ -228,29 +233,28 @@ window.__demo = {page, activeTabKey, visible, modal, bk};
   await run('window.__demo.modal.value=false');
   await waitFor(() => getView().getVisible(), '弹窗关闭后恢复');
   assert.equal(getView(), initialView);
-  // 收藏列表与「点当前页书签」都不许碰页面本身：列表占真实版面（不能隐藏原生视图，
-  // 隐藏后 .frame-area 只剩纯色底板＝用户看到的白屏），点当前页那条书签是「回到这一页」而不是「刷新掉现场」。
+  // 收藏菜单走独立顶层原生浮层（WebContentsView）：既不压缩网页视口高度，也不隐藏原生网页视图（0 白屏）。
   const navCount = () => nativeEvents.filter(event => event.id === initialView.webContents.id && event.name === 'did-start-navigation').length;
   const navBefore = navCount();
-  const frameTop = () => run("document.querySelector('.frame-area').getBoundingClientRect().top");
-  const frameTopBefore = await frameTop();
-  await run("document.querySelector('[data-testid=page-bookmarks-menu-btn]').click()");
-  await waitFor(() => run("!!document.querySelector('[data-testid=page-bookmarks-popover]')"), '收藏菜单展开');
-  await waitFor(async () => (await frameTop()) > frameTopBefore + 20, '收藏列表占版面把网页区域挤下去');
-  // 关键：展开列表期间原生视图必须一直可见 —— 它一隐藏，页面位置就只剩面板底板色，看起来就是白屏/黑屏。
-  assert.equal(getView().getVisible(), true, '展开收藏列表不得隐藏原生视图');
-  await assertBounds();
-  assert.equal(navCount(), navBefore, '展开收藏列表不得触发导航/重载');
+  const frameRect = () => run("(() => { const r = document.querySelector('.frame-area').getBoundingClientRect(); return {top: r.top, height: r.height}; })()");
+  const frameRectBefore = await frameRect();
   await run("document.querySelector('[data-testid=page-bookmark-toggle]').click()");
-  await delay(200);
+  await delay(100);
   assert.equal(navCount(), navBefore, '收藏当前页不得触发导航/重载');
-  await run("document.querySelector('.bookmark-row-open').click()");
-  await waitFor(() => run("!document.querySelector('[data-testid=page-bookmarks-popover]')"), '点书签后列表收起');
-  // 收起后回到原位（留几像素容差：标签栏滚动条这类次像素差异不是列表残留）。
-  await waitFor(async () => Math.abs((await frameTop()) - frameTopBefore) < 8, '列表收起后网页区域回到原位');
-  await delay(500);
-  assert.equal(getView().getVisible(), true, '点书签后原生视图必须一直可见');
-  await assertBounds();
+  await run("document.querySelector('[data-testid=page-bookmarks-menu-btn]').click()");
+  await waitFor(() => Boolean(getBookmarksOverlayView()?.getVisible()), '收藏浮层视图打开并可见');
+  const frameRectDuring = await frameRect();
+  assert.equal(Math.abs(frameRectDuring.top - frameRectBefore.top) < 2, true, '收藏浮层不得下推网页区域');
+  assert.equal(Math.abs(frameRectDuring.height - frameRectBefore.height) < 2, true, '收藏浮层不得压缩网页高度');
+  assert.equal(getView().getVisible(), true, '展开收藏浮层不得隐藏原生网页视图');
+  const children = window.contentView.children;
+  assert.equal(children.at(-1), getBookmarksOverlayView(), '收藏浮层必须位于原生网页视图上方');
+  await waitFor(() => getBookmarksOverlayView().webContents.executeJavaScript("!!document.querySelector('.open')"), '浮层书签行渲染完成');
+  assert.equal(navCount(), navBefore, '展开收藏菜单不得触发导航/重载');
+  await getBookmarksOverlayView().webContents.executeJavaScript("document.querySelector('.open').click()", true);
+  await waitFor(() => !getBookmarksOverlayView(), '点书签后浮层收起');
+  await delay(300);
+  assert.equal(getView().getVisible(), true, '点书签后原生视图必须保持可见');
   assert.equal(navCount(), navBefore, '点当前页那条书签不得把页面重载');
   assert.equal(getView(), initialView, '点当前页书签不得换视图');
   assert.equal(await runPage("document.getElementById('name').value"), 'kept', '页面现场必须保留');
@@ -258,9 +262,11 @@ window.__demo = {page, activeTabKey, visible, modal, bk};
   // 点「另一页」的书签＝打开一个网页：新标签要落在前台并真的把页面画出来。
   await run(`window.__demo.bk.toggleBookmark({url: ${JSON.stringify(origin + '/bookmarked')}, title: 'bookmarked'})`);
   await run("document.querySelector('[data-testid=page-bookmarks-menu-btn]').click()");
-  await waitFor(() => run("!!document.querySelector('[data-testid=page-bookmarks-popover]')"), '收藏列表再次展开');
-  assert.equal(getView().getVisible(), true, '再次展开收藏列表同样不得隐藏原生视图');
-  await run("document.querySelector('.bookmark-row-open').click()");
+  await waitFor(() => Boolean(getBookmarksOverlayView()?.getVisible()), '收藏浮层再次打开');
+  assert.equal(getView().getVisible(), true, '再次展开收藏浮层同样不得隐藏原生网页视图');
+  await waitFor(() => getBookmarksOverlayView().webContents.executeJavaScript("!!document.querySelector('.open')"), '浮层书签行再次渲染完成');
+  await getBookmarksOverlayView().webContents.executeJavaScript("document.querySelector('.open').click()", true);
+  await waitFor(() => !getBookmarksOverlayView(), '点另一页书签后浮层收起');
   await waitFor(() => run('window.__demo.page.tabs.value.length === 2'), '书签打开新标签');
   await waitFor(() => getViews().some(view => view.webContents.getURL() === origin + '/bookmarked'), '书签页面已加载');
   const bookmarkedView = getViews().find(view => view.webContents.getURL() === origin + '/bookmarked');

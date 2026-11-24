@@ -2,7 +2,7 @@
 import {computed, getCurrentInstance, onBeforeUnmount, reactive, ref, watch} from 'vue';
 import {t, useI18n} from '../i18n';
 import type {ElectronProjectPageAPI} from '../utils/platform';
-import type {ProjectPageCommandRequest, ProjectPageLayout, ProjectPageLoadState, ProjectPagePreviewApi, ProjectPageRejectReason, ProjectPageState, ProjectPageTab, ProjectPageUrlResult} from '../types/projectPagePreview';
+import type {ProjectPageBookmarksActionEvent, ProjectPageBookmarksAnchor, ProjectPageBookmarkItem, ProjectPageBookmarksLabels, ProjectPageCommandRequest, ProjectPageLayout, ProjectPageLoadState, ProjectPagePreviewApi, ProjectPageRejectReason, ProjectPageState, ProjectPageTab, ProjectPageUrlResult} from '../types/projectPagePreview';
 
 const REJECT_KEYS: Record<ProjectPageRejectReason, string> = {
   empty: 'projectPagePreview.rejectEmpty', malformed: 'projectPagePreview.rejectMalformed',
@@ -57,6 +57,7 @@ export function useProjectPagePreview(): ProjectPagePreviewApi {
   let revision = 0;
   let unsubscribe: (() => void) | undefined;
   let unsubscribeEnsureOpen: (() => void) | undefined;
+  const bookmarksActionHandlers = new Set<(event: ProjectPageBookmarksActionEvent) => void>();
   /**
    * 主进程是否仍持有当前代次的会话。
    *
@@ -121,13 +122,23 @@ export function useProjectPagePreview(): ProjectPagePreviewApi {
       if (!result.ok) reportError(attempt, result.error);
     }).catch(error => reportError(attempt, error));
   };
+  const handleEvent = (payload: unknown): void => {
+    if (payload && typeof payload === 'object' && (payload as ProjectPageBookmarksActionEvent).type === 'bookmarks-action') {
+      const event = payload as ProjectPageBookmarksActionEvent;
+      if (event.generation === generation.value) {
+        for (const handler of bookmarksActionHandlers) handler(event);
+      }
+      return;
+    }
+    applyState(payload as ProjectPageState);
+  };
   const execute = (request: Omit<ProjectPageCommandRequest, 'generation'>): void => {
     const bridge = getBridge();
     if (!bridge || !open.value) return;
     const attempt = generation.value;
     addressError.value = '';
     try {
-      unsubscribe ??= bridge.onEvent(applyState);
+      unsubscribe ??= bridge.onEvent(handleEvent);
       void bridge.command({...request, generation: attempt}).then(result => {
         if (!result.ok) reportError(attempt, result.error);
         else {
@@ -203,6 +214,34 @@ export function useProjectPagePreview(): ProjectPagePreviewApi {
     const targetId = tabId || activeTabId.value;
     if (targetId) execute({action: 'resume-agent', tabId: targetId});
   };
+  const openBookmarksOverlay = (payload: {
+    anchor: ProjectPageBookmarksAnchor;
+    bookmarks: ProjectPageBookmarkItem[];
+    labels: ProjectPageBookmarksLabels;
+    isDark: boolean;
+  }): void => {
+    const bridge = getBridge();
+    if (!bridge || !open.value) return;
+    unsubscribe ??= bridge.onEvent(handleEvent);
+    const attempt = generation.value;
+    void bridge.command({
+      action: 'open-bookmarks',
+      generation: attempt,
+      anchor: payload.anchor,
+      bookmarks: payload.bookmarks,
+      labels: payload.labels,
+      isDark: payload.isDark,
+    }).catch(() => undefined);
+  };
+  const closeBookmarksOverlay = (): void => {
+    const bridge = getBridge();
+    if (!bridge || !generation.value) return;
+    void bridge.command({action: 'close-bookmarks', generation: generation.value}).catch(() => undefined);
+  };
+  const onBookmarksAction = (handler: (event: ProjectPageBookmarksActionEvent) => void): () => void => {
+    bookmarksActionHandlers.add(handler);
+    return () => bookmarksActionHandlers.delete(handler);
+  };
   /**
    * 收起面板：只让原生视图让位，标签、登录态与表单留在主进程，重开按 sync 快照原样恢复。
    *
@@ -219,6 +258,7 @@ export function useProjectPagePreview(): ProjectPagePreviewApi {
   };
   const close = (): void => {
     unsubscribe?.(); unsubscribe = undefined;
+    bookmarksActionHandlers.clear();
     sessionAlive = false;
     generation.value += 1;
     const bridge = getBridge();
@@ -248,5 +288,5 @@ export function useProjectPagePreview(): ProjectPagePreviewApi {
   }
   return {open, tabs, activeTabId, activeTab, addressInput, committedUrl, loadState, generation, addressError, statusText, diagnoseText,
     openAddress, updateAddress, createTab, activateTab, closeTab, goBack: () => control('back'), goForward: () => control('forward'),
-    reload: () => control('reload'), stop: () => control('stop'), showWithAgent, dismissAgentGlow, pauseAgent, resumeAgent, hide, close, updateLayout, applyState};
+    reload: () => control('reload'), stop: () => control('stop'), showWithAgent, dismissAgentGlow, pauseAgent, resumeAgent, openBookmarksOverlay, closeBookmarksOverlay, onBookmarksAction, hide, close, updateLayout, applyState};
 }
