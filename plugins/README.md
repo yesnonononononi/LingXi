@@ -191,8 +191,9 @@ export function apply(ctx) {
 - 源码可写 `.vue`：构建链内置 `@vitejs/plugin-vue`，`import ... from 'vue'` 映射到宿主运行时替身
   （不打包 Vue，导出名按宿主实际导出生成）。SFC 样式用 `<style module>`，
   `<style scoped>` 的类名不带哈希，会被 C-3 拦下。
-- 当前内置插件：`claude-code-theme`、`design-prototype`、`lingxi-terminal`、`liquid-glass-theme`、`wallpaper-engine`。
-  `lingxi-terminal` 自带 node-pty，带 `runtime/` 与 `deps/`，看 §5.4。
+- 随仓入库的内置插件：`design-prototype`、`lingxi-terminal`（自带 node-pty，带 `runtime/` 与 `deps/`，看 §5.4）。
+  主题/壁纸这类可外部迭代的插件（`claude-code-theme`、`liquid-glass-theme`、`wallpaper-engine`）**不入库**，
+  在 `.gitignore` 里逐目录排除，按 §5.1 的 zip 机制单独分发与安装；本地若留了目录，开发态照旧能看到。
 
 ### 5.2 新标签页卡片接管（`preview/new-tab`）
 

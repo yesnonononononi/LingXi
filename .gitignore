@@ -87,8 +87,10 @@ AGENTS.md
 /resources/sandbox-helpers/
 # 内置插件打包产物（npm run plugins:pack 生成，随 extraResources 分发，不入库）
 /plugins-dist/
-# 液态玻璃主题包是第三方插件：源码与产物都不入库，本地装好即可（插件列表里按需安装）
+# 第三方插件（主题/壁纸）不进本仓：源码与产物都不入库，按插件机制单独分发安装，本地目录保留
 /plugins/liquid-glass-theme/
+/plugins/claude-code-theme/
+/plugins/wallpaper-engine/
 /frontend/tests/.probe-*.mts
 /frontend/tests/_scan_*.mts
 /frontend/i18n-verification-report.md
