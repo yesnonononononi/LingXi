@@ -9,9 +9,9 @@ import java.time.Instant;
  * 放在基础设施层；应用层只跟 {@link TokenUsageSnapshot} 这个值对象打交道。
  * 这样换编码方式（例如将来加字段）不会波及业务代码。</p>
  *
- * <p><b>乐观锁</b>：{@code version} 计算列由仓储在条件更新时带上 —— 两个并发收口
- * 各自读到 v1、都想写 v2，只有一个能成功，另一个按 {@code TransactionRetryTemplate}
- * 重读重算。这比「整表加锁」便宜，也比「先读后写不管」安全。</p>
+ * <p><b>version 是单调递增的计数列，不是并发锁</b>：仓储用 {@code updateById} 覆盖写，
+ * 并发的两次结算「后写覆盖先写」—— 但两次写的都是账本的完整结果，覆盖掉的只是重复计算，
+ * 不会丢账（权威在账本，下一轮结算还会读出差异）。真串行由结算任务的单飞闸门负责。</p>
  */
 public class TokenUsageSummary {
 
