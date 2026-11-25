@@ -19,6 +19,7 @@
   --color-lx-surface: var(--lx-surface);
   --color-lx-surface-elevated: var(--lx-surface-elevated);
   --color-lx-popover-surface: var(--lx-popover-surface);
+  --color-lx-popover-ink: var(--lx-popover-ink);
   --color-lx-surface-sunken: var(--lx-surface-sunken);
   --color-lx-surface-hover: var(--lx-surface-hover);
   --color-lx-surface-active: var(--lx-surface-active);
@@ -146,6 +147,14 @@
  */
 @utility lx-material-popover {
   background: var(--lx-popover-surface);
+  color: var(--lx-popover-ink);
+  --lx-text-primary: var(--lx-popover-ink);
+  --lx-text-primary-soft: color-mix(in srgb, var(--lx-popover-ink) 92%, transparent);
+  --lx-text-secondary: color-mix(in srgb, var(--lx-popover-ink) 80%, transparent);
+  --lx-text-tertiary: color-mix(in srgb, var(--lx-popover-ink) 66%, transparent);
+  --lx-text-muted: color-mix(in srgb, var(--lx-popover-ink) 52%, transparent);
+  --lx-text-faint: color-mix(in srgb, var(--lx-popover-ink) 38%, transparent);
+  --gs-text: var(--lx-popover-ink);
   -webkit-backdrop-filter: var(--lx-material-popover-backdrop);
   backdrop-filter: var(--lx-material-popover-backdrop);
   box-shadow: var(--lx-material-popover-elevation);
@@ -158,6 +167,14 @@
  */
 @utility lx-material-popover-flat {
   background: var(--lx-popover-surface);
+  color: var(--lx-popover-ink);
+  --lx-text-primary: var(--lx-popover-ink);
+  --lx-text-primary-soft: color-mix(in srgb, var(--lx-popover-ink) 92%, transparent);
+  --lx-text-secondary: color-mix(in srgb, var(--lx-popover-ink) 80%, transparent);
+  --lx-text-tertiary: color-mix(in srgb, var(--lx-popover-ink) 66%, transparent);
+  --lx-text-muted: color-mix(in srgb, var(--lx-popover-ink) 52%, transparent);
+  --lx-text-faint: color-mix(in srgb, var(--lx-popover-ink) 38%, transparent);
+  --gs-text: var(--lx-popover-ink);
   -webkit-backdrop-filter: var(--lx-material-popover-backdrop);
   backdrop-filter: var(--lx-material-popover-backdrop);
 }

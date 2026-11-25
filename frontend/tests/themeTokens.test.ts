@@ -163,9 +163,15 @@ test('T3-1b 登记为「不映射」的令牌，@theme 里确实不得出现其�
   assert.deepEqual(
     declaredUnmapped.sort(),
     [
+      'background-task-ink',
+      'background-task-surface',
       'canvas-glow-from',
       'canvas-glow-via',
       'canvas-scrim',
+      'checklist-ink',
+      'checklist-surface',
+      'material-background-task-backdrop',
+      'material-checklist-backdrop',
       'material-chrome-backdrop',
       'material-chrome-elevation',
       'material-control-backdrop',
