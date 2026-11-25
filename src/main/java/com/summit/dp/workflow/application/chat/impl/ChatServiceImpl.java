@@ -7,6 +7,7 @@ import com.summit.dp.execution.application.service.ExecutionLocator;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.audit.LatencyAudit;
 import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.turn.domain.model.ChatTurn;
 import com.summit.dp.workflow.application.chat.*;
@@ -115,6 +116,7 @@ public class ChatServiceImpl implements ChatService {
         RuntimeContext context;
         if (command.sessionId() == null || command.sessionId() <= 0) {
             // 新会话没有并发竞争者，且根会话标识要解析后才知道，只能先解析再登记。
+            LatencyAudit.point(command.commandId(), "gateOut");
             context = requestPreparer.prepare(command);
             beginRoot(context.executionContext().rootSessionId(), context.executionContext().executionId());
         } else {
@@ -130,8 +132,10 @@ public class ChatServiceImpl implements ChatService {
                 }
                 sessionExecutionRegistry.beginRoot(sessionId, executionId);
             }
+            LatencyAudit.point(command.commandId(), "gateOut");
             context = prepareOccupied(sessionId, command, executionId);
         }
+        LatencyAudit.point(command.commandId(), "prepared", context.executionContext().executionId(), null);
         return Result.success(commitAndSubmit(context, command.commandId()));
     }
 

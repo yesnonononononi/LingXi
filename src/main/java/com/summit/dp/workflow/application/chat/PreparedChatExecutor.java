@@ -3,6 +3,7 @@ package com.summit.dp.workflow.application.chat;
 import com.summit.core.agent.Execution;
 import com.summit.core.runtime.loop.ExecutionControl;
 import com.summit.dp.session.application.service.ModelContextService;
+import com.summit.dp.shared.audit.LatencyAudit;
 import com.summit.dp.workflow.application.input.InputWakeupService;
 import com.summit.dp.workflow.application.lifecycle.ExecutionLaunchGateway;
 import com.summit.dp.workflow.application.lifecycle.ExecutionLaunchRole;
@@ -121,7 +122,9 @@ public class PreparedChatExecutor {
     public RuntimeContext admit(RuntimeContext context, String commandId) {
         Long turnId = requestPreparer.commitUserMessage(context, commandId, commandId);
         RuntimeContext committed = context.withTurnId(turnId);
-        return committed.withExecution(agentWorkflowOrchestrator.createExecution(committed));
+        RuntimeContext admitted = committed.withExecution(agentWorkflowOrchestrator.createExecution(committed));
+        LatencyAudit.point(commandId, "admitted", admitted.executionContext().executionId(), "turn=" + turnId);
+        return admitted;
     }
 
     /**
@@ -182,6 +185,7 @@ public class PreparedChatExecutor {
      * @return 本次执行的框架对象（同步入口要拿它的消息集合作返回值）
      */
     public Execution run(RuntimeContext context) {
+        LatencyAudit.point(context.executionContext().executionId(), "runEnter");
         Execution result;
         try {
             result = runLocked(context);

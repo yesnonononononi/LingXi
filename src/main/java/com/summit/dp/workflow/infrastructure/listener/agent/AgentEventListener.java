@@ -12,6 +12,7 @@ import com.summit.core.runtime.RuntimeListener;
 import com.summit.dp.execution.ExecutionEventMetadata;
 import com.summit.dp.execution.application.service.ExecutionLocator;
 import com.summit.dp.session.application.service.SessionTokenAuditCollector;
+import com.summit.dp.shared.audit.LatencyAudit;
 import com.summit.dp.shared.vo.block.BlockOrder;
 import com.summit.dp.workflow.application.chat.ExecutionErrorText;
 import com.summit.dp.workflow.infrastructure.stream.SseEventPublisher;
@@ -20,6 +21,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 实时事件保留框架偏移，补齐展示位置后按根会话推送，执行终结不关闭会话流。
@@ -44,6 +47,14 @@ public class AgentEventListener implements RuntimeListener, AgentStreamListener,
      */
     private final SessionTokenAuditCollector sessionTokenAuditCollector;
 
+    /**
+     * 已记过首个增量帧的执行：增量帧极密（一个 token 一帧），逐帧打审计点等于淹没数据。
+     *
+     * <p>终态事件里移除；挂起后长期没人管的执行会留一个 key，那是审计用的临时集合，
+     * 数量级是「挂起未收口的执行数」，不做额外清理。</p>
+     */
+    private final Set<String> firstDeltaLogged = ConcurrentHashMap.newKeySet();
+
     @Override
     public int order() {
         return 0;
@@ -51,6 +62,7 @@ public class AgentEventListener implements RuntimeListener, AgentStreamListener,
 
     @Override
     public void onExecutionStart(ExecutionStartEvent event) {
+        LatencyAudit.point(event.executionId(), "frameStart");
         broadcast(event);
     }
 
@@ -76,6 +88,7 @@ public class AgentEventListener implements RuntimeListener, AgentStreamListener,
 
     @Override
     public void onExecutionError(ExecutionErrorEvent event) {
+        firstDeltaLogged.remove(String.valueOf(event.executionId()));
         BroadcastTarget target = resolveTarget(event);
         if (target == null) return;
         ObjectNode payload = objectMapper.valueToTree(event);
@@ -85,11 +98,13 @@ public class AgentEventListener implements RuntimeListener, AgentStreamListener,
 
     @Override
     public void onExecutionCompleted(ExecutionCompleteEvent event) {
+        firstDeltaLogged.remove(String.valueOf(event.executionId()));
         broadcast(event);
     }
 
     @Override
     public void onExecutionCancelled(ExecutionCancelledEvent event) {
+        firstDeltaLogged.remove(String.valueOf(event.executionId()));
         broadcast(event);
     }
 
@@ -105,7 +120,7 @@ public class AgentEventListener implements RuntimeListener, AgentStreamListener,
 
     @Override
     public void onPartialText(AgentPartialTextEvent event) {
-        broadcastRenderEvent(event);
+        broadcastPartial(event);
     }
 
     @Override
@@ -125,7 +140,24 @@ public class AgentEventListener implements RuntimeListener, AgentStreamListener,
 
     @Override
     public void onPartialThinking(AgentPartialThinkingEvent event) {
+        broadcastPartial(event);
+    }
+
+    /**
+     * 增量帧的统一出口：首个帧额外打两个审计点，分别对应「模型给到业务侧」与「写进 SSE」。
+     *
+     * <p>两者必须分开发，中间那一段就是载荷构建 + 写帧的开销；合成一个点会把推送耗时藏进模型耗时里。</p>
+     */
+    private void broadcastPartial(Event event) {
+        String executionId = event.executionId();
+        boolean first = executionId != null && firstDeltaLogged.add(executionId);
+        if (first) {
+            LatencyAudit.point(executionId, "firstDelta");
+        }
         broadcastRenderEvent(event);
+        if (first) {
+            LatencyAudit.point(executionId, "firstPush");
+        }
     }
 
     private void broadcastRenderEvent(Event event) {
