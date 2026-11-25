@@ -10,9 +10,11 @@ import type {
   PreviewPanelTopbarOwner,
 } from '../../extensions';
 import type {FilePreviewTab} from '../../types/filePreview';
+import type {BackgroundTasksState} from '../../views/chat/useBackgroundTasks';
 import type {
   PlanPreviewTab,
   PreviewTabKind,
+  TaskPreviewTab,
   UnifiedPreviewTab,
 } from '../../types/previewPanel';
 import {useCopyFeedback} from '../../composables/useCopyFeedback';
@@ -32,6 +34,7 @@ import ProjectPagePreview from './ProjectPagePreview.vue';
 import PreviewTabContextMenu from './PreviewTabContextMenu.vue';
 import PlanPreviewView from './PlanPreviewView.vue';
 import NewPreviewTabView from './NewPreviewTabView.vue';
+import BackgroundTaskOutputView from './BackgroundTaskOutputView.vue';
 import WorkspaceFileTree from './WorkspaceFileTree.vue';
 import MarkdownRenderer from './MarkdownRenderer.vue';
 
@@ -48,6 +51,10 @@ const props = withDefaults(defineProps<{
   activeTabKey?: string;
   /** 已打开的实现计划标签列表（支持多开）。 */
   planTabs?: PlanPreviewTab[];
+  /** 已打开的后台任务输出标签列表（同一任务永远只有一张）。 */
+  taskTabs?: TaskPreviewTab[];
+  /** 后台任务数据源：任务输出标签直接读它（快照 + 增量），面板不再自己发请求。 */
+  taskFeed?: BackgroundTasksState;
   /** 当前会话 ID，供设计画布落盘与监听工作区原型文件。 */
   sessionId?: string | number | null;
   /** 按需为设计画布创建持久化会话。 */
@@ -61,6 +68,8 @@ const props = withDefaults(defineProps<{
   unifiedTabs: undefined,
   activeTabKey: undefined,
   planTabs: () => [],
+  taskTabs: () => [],
+  taskFeed: undefined,
   sessionId: undefined,
   ensureSession: undefined,
   visible: true,
@@ -108,6 +117,7 @@ const activeTargetId = computed<string>(() => activeUnifiedTab.value?.targetId ?
 const isFileMode = computed<boolean>(() => activeKind.value === 'file');
 const isPageMode = computed<boolean>(() => activeKind.value === 'page');
 const isPlanMode = computed<boolean>(() => activeKind.value === 'plan');
+const isTaskMode = computed<boolean>(() => activeKind.value === 'task');
 const isNewMode = computed<boolean>(() => activeKind.value === 'new' || effectiveTabs.value.length === 0);
 const isPluginMode = computed<boolean>(() => activeKind.value === 'plugin');
 
@@ -126,9 +136,13 @@ const active = computed(() => props.tabs.find(tab => tab.id === activeFileIdReso
 const activePlanTab = computed<PlanPreviewTab | undefined>(() =>
   isPlanMode.value ? props.planTabs.find(tab => tab.id === activeTargetId.value) : undefined
 );
+const activeTaskTab = computed<TaskPreviewTab | undefined>(() =>
+  isTaskMode.value ? props.taskTabs.find(tab => tab.id === activeTargetId.value) : undefined
+);
 
 const panelTitle = computed(() => {
   if (isPlanMode.value) return t('chat.plan.implementPlanTab');
+  if (isTaskMode.value) return activeTaskTab.value?.title ?? t('chat.backgroundTasks.output');
   if (isPageMode.value) return t('projectPagePreview.title');
   if (isPluginMode.value) return activeUnifiedTab.value?.title ?? t('filePreview.title');
   return t('filePreview.title');
@@ -622,6 +636,10 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
             <svg v-else-if="tab.kind === 'plan'" class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5.586a1 1 0 0 1 .707.293l5.414 5.414a1 1 0 0 1 .293.707V19a2 2 0 0 1-2 2Z" />
             </svg>
+            <svg v-else-if="tab.kind === 'task'" class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="4" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="m7 9 3 3-3 3m5 0h4" />
+            </svg>
             <!-- 插件标签自带图标（24x24 描边 path），没给就用下面的通用地球图标 -->
             <svg v-else-if="tab.iconPath" class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" :d="tab.iconPath" />
@@ -816,6 +834,13 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
       class="plan-preview-frame"
       @insertTip="emit('sendToChat', { prompt: $event })"
     />
+    <BackgroundTaskOutputView
+      v-if="isTaskMode && activeTaskTab && taskFeed"
+      :key="activeTaskTab.id"
+      :feed="taskFeed"
+      :taskId="activeTaskTab.id"
+      class="task-output-frame"
+    />
     <NewPreviewTabView
       v-if="isNewMode"
       :fileTabs="tabs"
@@ -933,7 +958,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
 .topbar-icon-btn { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 8px; color: var(--file-muted); }
 .topbar-icon-btn:hover { background: var(--file-tab); color: inherit; }
 /* 页面/设计/计划/新标签页正文根元素：占满面板剩余高度 */
-.page-preview-frame, .plan-preview-frame, .new-tab-frame, .file-browser-frame { flex: 1 1 0%; min-height: 0; min-width: 0; }
+.page-preview-frame, .plan-preview-frame, .task-output-frame, .new-tab-frame, .file-browser-frame { flex: 1 1 0%; min-height: 0; min-width: 0; }
 .topbar-actions, .toolbar-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
 button { cursor: pointer; color: inherit; background: transparent; border: 0; border-radius: 6px; padding: 5px 7px; font-size: var(--lx-font-size-md); }
 button:hover { background: var(--file-tab); }

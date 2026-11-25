@@ -5,6 +5,7 @@ import type {ProjectPagePreviewApi} from '../types/projectPagePreview';
 import type {
   NewPreviewTab,
   PlanPreviewTab,
+  TaskPreviewTab,
   UnifiedPreviewTab,
 } from '../types/previewPanel';
 import {resolveLivePlanTab} from '../utils/toolCallCard';
@@ -37,6 +38,7 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
   const tabOrder = ref<string[]>([]);
   const activeTabKey = ref<string>('');
   const planTabs = ref<PlanPreviewTab[]>([]);
+  const taskTabs = ref<TaskPreviewTab[]>([]);
   const newTabs = ref<NewPreviewTab[]>([]);
   /** 右侧工作区目录树的展开态：面板级状态，不占标签位。 */
   const fileTreeOpen = ref(false);
@@ -217,6 +219,7 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
     const fileMap = new Map(fileTabs.value.map(tab => [`file:${tab.id}`, tab]));
     const pageMap = new Map(pagePreview.tabs.value.map(tab => [`page:${tab.id}`, tab]));
     const planMap = new Map(livePlanTabs.value.map(tab => [`plan:${tab.id}`, tab]));
+    const taskMap = new Map(taskTabs.value.map(tab => [`task:${tab.id}`, tab]));
     const newMap = new Map(newTabs.value.map(tab => [`new:${tab.id}`, tab]));
     const pluginMap = new Map(pluginPanelTabs.map(tab => [tab.key, tab]));
 
@@ -241,6 +244,9 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
       } else if (key.startsWith('plan:')) {
         const tab = planMap.get(key);
         if (tab) result.push({ key, kind: 'plan', targetId: tab.id, title: tab.title });
+      } else if (key.startsWith('task:')) {
+        const tab = taskMap.get(key);
+        if (tab) result.push({ key, kind: 'task', targetId: tab.id, title: tab.title });
       } else if (key.startsWith('new:')) {
         const tab = newMap.get(key);
         if (tab) result.push({ key, kind: 'new', targetId: tab.id, title: tab.title });
@@ -345,6 +351,23 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
     showPreviewPanel();
   };
 
+  /**
+   * 在右侧面板打开（或复用）一条后台任务的输出标签。
+   *
+   * <p>同一个任务永远只有一张标签：重复点同一行只是把它激活，而不是无限开新页。</p>
+   *
+   * @param taskTab 任务标识与标签标题（标题通常取任务用途，缺省回落到命令）
+   */
+  const openTaskPreview = (taskTab: TaskPreviewTab): void => {
+    const existing = taskTabs.value.find(item => item.id === taskTab.id);
+    if (existing) existing.title = taskTab.title;
+    else taskTabs.value.push({ ...taskTab });
+    const key = `task:${taskTab.id}`;
+    ensureInOrder(key);
+    activeTabKey.value = key;
+    showPreviewPanel();
+  };
+
   /** 展开右侧目录树并确保面板可见（新标签页的「文件」卡片走的也是这里）。 */
   const openFileTree = (): void => {
     fileTreeOpen.value = true;
@@ -395,6 +418,8 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
       pagePreview.closeTab(tab.targetId);
     } else if (tab.kind === 'plan') {
       planTabs.value = planTabs.value.filter(item => item.id !== tab.targetId);
+    } else if (tab.kind === 'task') {
+      taskTabs.value = taskTabs.value.filter(item => item.id !== tab.targetId);
     } else if (tab.kind === 'new') {
       newTabs.value = newTabs.value.filter(item => item.id !== tab.targetId);
     } else if (tab.kind === 'plugin') {
@@ -449,6 +474,8 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
     unifiedTabs,
     activeTabKey,
     planTabs: livePlanTabs,
+    taskTabs,
+    openTaskPreview,
     showPreviewPanel,
     togglePreviewPanel,
     closePreviewPanel,

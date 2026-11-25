@@ -2,7 +2,14 @@ import type {AgentEvent} from '../../types/Event';
 import {AgentAPI} from '../../services/agent';
 import {readSseStream} from '../../services/sse';
 import {toAgentEvent} from './agentEventNarrowing';
-import {BACKGROUND_TASK_CHANGED, type BackgroundTaskChanged, isBackgroundTaskChanged} from '../../types/backgroundTask';
+import {
+  BACKGROUND_TASK_CHANGED,
+  BACKGROUND_TASK_OUTPUT,
+  type BackgroundTaskChanged,
+  type BackgroundTaskOutput,
+  isBackgroundTaskChanged,
+  readBackgroundTaskOutput,
+} from '../../types/backgroundTask';
 import {PENDING_QUEUE_CHANGED, type PendingQueueChanged, isPendingQueueChanged} from '../../types/pendingQueue';
 
 /** 掉线后重挂的最大尝试次数（有界，避免无限重连）。 */
@@ -32,6 +39,8 @@ export type StreamHealthState = 'IDLE' | 'CONNECTING' | 'READY' | 'RECONNECTING'
 
 export interface SessionEventStreamOptions {
   onBackgroundTaskChanged?: (event: BackgroundTaskChanged) => void;
+  /** 后台任务输出增量：界面按 offset 拼到快照后面，运行中不必反复回查。 */
+  onBackgroundTaskOutput?: (event: BackgroundTaskOutput) => void;
   /** 待发送队列变了（入队 / 撤销 / 暂停 / 派发消费）：宿主据此回查队列快照。 */
   onPendingQueueChanged?: (event: PendingQueueChanged) => void;
   /** 收窄后的业务事件出口（已排除 READY / HEARTBEAT 等传输层信号）。 */
@@ -340,6 +349,15 @@ export class SessionEventStream {
     if (eventName === BACKGROUND_TASK_CHANGED) {
       if (isBackgroundTaskChanged(data) && data.rootSessionId === connection.rootSessionId) {
         this.options.onBackgroundTaskChanged?.(data);
+      }
+      return;
+    }
+
+    // 输出增量与状态变化同源：同样是命名业务事件，不能掉进 dispatch 被当成未知 AgentEvent。
+    if (eventName === BACKGROUND_TASK_OUTPUT) {
+      const output = readBackgroundTaskOutput(data);
+      if (output && output.rootSessionId === connection.rootSessionId) {
+        this.options.onBackgroundTaskOutput?.(output);
       }
       return;
     }

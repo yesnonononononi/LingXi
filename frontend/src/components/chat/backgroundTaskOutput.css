@@ -1,0 +1,150 @@
+/*
+ * 后台任务输出视图。
+ *
+ * 配色只消费两组令牌：预览面板的 `--file-*`（右侧面板内，暗色由主题令牌自己翻转），
+ * 缺省回落到全局的 `--lx-*`；内嵌在窄容器时同样生效，不在组件里写死颜色。
+ */
+.task-output-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  min-height: 0;
+  min-width: 0;
+  background: var(--file-bg, var(--lx-surface));
+  color: var(--file-ink-hover, var(--lx-text-primary));
+  font-size: var(--lx-font-size-lg);
+}
+
+.task-output-head {
+  display: flex;
+  flex-shrink: 0;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 12px 16px 9px;
+  border-bottom: 1px solid var(--file-line, var(--lx-border-subtle));
+}
+
+.task-output-id {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+
+.task-output-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-output-status,
+.task-output-meta {
+  flex: none;
+  color: var(--file-muted, var(--lx-text-muted));
+  font-size: var(--lx-font-size-sm, 12px);
+}
+
+.task-output-status {
+  padding: 1px 8px;
+  border: 1px solid var(--file-line, var(--lx-border-subtle));
+  border-radius: 999px;
+}
+
+.task-output-status[data-status='RUNNING'],
+.task-output-status[data-status='PENDING'] {
+  border-color: color-mix(in srgb, var(--lx-accent) 38%, transparent);
+  color: var(--lx-accent);
+}
+
+.task-output-status[data-status='FAILED'],
+.task-output-status[data-status='TIMEOUT'],
+.task-output-status[data-status='LOST'] {
+  border-color: color-mix(in srgb, var(--lx-danger) 38%, transparent);
+  color: var(--lx-danger);
+}
+
+.task-output-actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.task-output-button {
+  padding: 2px 9px;
+  border: 1px solid var(--file-line, var(--lx-border-subtle));
+  border-radius: 7px;
+  background: transparent;
+  color: var(--file-muted, var(--lx-text-muted));
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--lx-font-size-md);
+}
+
+.task-output-button:hover:not(:disabled) {
+  background: var(--file-tab, var(--lx-surface-sunken));
+  color: var(--file-ink-hover, var(--lx-text-primary));
+}
+
+.task-output-button:disabled {
+  cursor: wait;
+  opacity: .5;
+}
+
+.task-output-command {
+  flex-shrink: 0;
+  max-height: 6.5em;
+  margin: 0;
+  padding: 9px 16px;
+  overflow: auto;
+  border-bottom: 1px solid var(--file-line, var(--lx-border-subtle));
+  background: var(--file-tab, var(--lx-surface-sunken));
+  color: var(--file-muted, var(--lx-text-muted));
+  font: 500 var(--lx-font-size-md) / 1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* 输出正文是这块空间的全部理由：吃掉剩余高度、自己滚动、等宽、保留折行。 */
+.task-output-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 12px 16px 20px;
+  overflow: auto;
+  color: var(--file-ink-hover, var(--lx-text-primary));
+  font: 500 var(--lx-font-size-sm, 12px) / 1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+}
+
+.task-output-body[data-empty='true'] {
+  color: var(--file-muted, var(--lx-text-muted));
+}
+
+.task-output-note,
+.task-output-error {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 6px 16px;
+  color: var(--file-muted, var(--lx-text-muted));
+  font-size: var(--lx-font-size-sm, 12px);
+}
+
+.task-output-error {
+  color: var(--lx-danger);
+}
+
+/* 内嵌在窄容器（子会话侧栏）里：不抢高度，给一个上限即可。 */
+.task-output-view.embedded {
+  flex: 0 1 auto;
+  border-top: 1px solid var(--file-line, var(--lx-border-subtle));
+}
+
+.task-output-view.embedded .task-output-body {
+  max-height: 220px;
+}

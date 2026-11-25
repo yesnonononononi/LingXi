@@ -389,6 +389,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       backgroundTasks.onTaskChanged(event);
       subTaskProgress.onTaskChanged(event);
     },
+    onBackgroundTaskOutput: (event) => { backgroundTasks.onOutput(event); },
     onPendingQueueChanged: (event) => { pendingQueue.onQueueChanged(event); },
     onEvent: (event) => {
       // 用量审计快照只喂面板存储，不参与聊天状态机：命中即 return，见 takeTokenAuditSnapshot 的说明。

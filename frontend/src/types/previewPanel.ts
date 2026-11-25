@@ -1,7 +1,7 @@
 import type {InjectionKey} from 'vue';
 import type {PromptCardData} from './chat';
 
-export type PreviewTabKind = 'file' | 'page' | 'plan' | 'new' | 'plugin';
+export type PreviewTabKind = 'file' | 'page' | 'plan' | 'task' | 'new' | 'plugin';
 
 export interface UnifiedPreviewTab {
   /** 全局唯一 Tab 键：`<kind>:<targetId>`（plugin 为 `plugin:<pluginId>:<id>`） */
@@ -29,6 +29,18 @@ export interface PlanPreviewTab {
 }
 
 export interface NewPreviewTab {
+  id: string;
+  title: string;
+}
+
+/**
+ * 后台任务输出标签：右侧面板里展示一条后台任务的命令与输出。
+ *
+ * <p>输出的空间归面板所有（宽度可拖、可最大化），任务列表只留一行摘要——窄条里塞 `<pre>`
+ * 正是这次要收掉的东西。</p>
+ */
+export interface TaskPreviewTab {
+  /** 任务标识，同时是标签键 `task:<id>` 的后半段 */
   id: string;
   title: string;
 }

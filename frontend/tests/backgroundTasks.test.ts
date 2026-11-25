@@ -236,3 +236,40 @@ test('空闲 15 秒才兜底回查，有活跃任务回到 5 秒', async context
   context.mock.timers.tick(5_000); await tick();
   assert.equal(calls, 4, '有活跃任务时按 5 秒回查');
 });
+
+test('输出增量按偏移续写：重复段丢弃，部分重叠只补新内容，缺口回快照', async context => {
+  const backend = api(async owner => ok([task('RUNNING', owner, '30')]));
+  const reads: string[] = [];
+  context.mock.method(backend, 'read', async (owner: string, id: string) => {
+    reads.push(id);
+    return ok({...task('RUNNING', owner, id), output: 'abc'});
+  });
+  const f = fixture(backend); context.after(() => f.scope.stop()); await tick();
+  await f.feed.read('30');
+  assert.equal(f.feed.liveOutput.value, 'abc');
+
+  const delta = (offset: number, chunk: string, id = '30'): void =>
+    f.feed.onOutput({rootSessionId: ROOT, sessionId: ROOT, taskId: id, offset, chunk});
+
+  delta(3, 'def');
+  assert.equal(f.feed.liveOutput.value, 'abcdef');
+  delta(0, 'abc');
+  assert.equal(f.feed.liveOutput.value, 'abcdef', '整段已覆盖的增量必须丢掉');
+  delta(2, 'cdef');
+  assert.equal(f.feed.liveOutput.value, 'abcdef', '部分重叠只补新内容，不能重复拼接');
+  delta(6, 'gh');
+  assert.equal(f.feed.liveOutput.value, 'abcdefgh');
+  delta(0, 'other', '31');
+  assert.equal(f.feed.liveOutput.value, 'abcdefgh', '别的任务的输出不能混进来');
+
+  const before = reads.length;
+  delta(20, 'gap');
+  await tick();
+  assert.ok(reads.length > before, '出现缺口必须回快照对齐');
+  assert.equal(f.feed.liveOutput.value, 'abcdefgh', '更短的快照不能把已展示的输出回退掉');
+
+  f.feed.closeOutput();
+  assert.equal(f.feed.liveOutput.value, '');
+  delta(0, 'late');
+  assert.equal(f.feed.liveOutput.value, '', '关掉输出后不再接收增量');
+});

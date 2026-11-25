@@ -3,6 +3,7 @@ import {BackgroundTaskAPI} from '../../services/backgroundTask';
 import {
     type BackgroundTask,
     type BackgroundTaskChanged,
+    type BackgroundTaskOutput,
     isBackgroundTask,
     isTaskActive
 } from '../../types/backgroundTask';
@@ -25,6 +26,9 @@ export function useBackgroundTasks(sessionId: Readonly<Ref<string | null>>, api:
   const selectedId = ref<string | null>(null);
   const detail = ref<BackgroundTask | null>(null);
   const detailError = ref('');
+  /** 正在流式展示的任务及其输出：offset 拼接到这份文本后面，长度即已覆盖的字符数。 */
+  const liveTaskId = ref<string | null>(null);
+  const liveOutput = ref('');
   const reading = ref(false);
   const stoppingId = ref<string | null>(null);
   const stopError = ref('');
@@ -85,6 +89,22 @@ export function useBackgroundTasks(sessionId: Readonly<Ref<string | null>>, api:
     detail.value = null;
     detailError.value = '';
     reading.value = false;
+    liveTaskId.value = null;
+    liveOutput.value = '';
+  }
+
+  /**
+   * 接收一段输出增量。
+   *
+   * <p>规则只有三条：已经覆盖的整段丢掉；与已覆盖文本恰好接上就追加；出现缺口（离线期间丢过事件）
+   * 就回一次快照对齐。缺口必须重取，不能假定事件按顺序到达。</p>
+   */
+  function onOutput(event: BackgroundTaskOutput) {
+    if (event.sessionId !== sessionId.value || event.taskId !== liveTaskId.value) return;
+    const covered = liveOutput.value.length;
+    if (event.offset + event.chunk.length <= covered) return;
+    if (event.offset > covered) { void read(event.taskId); return; }
+    liveOutput.value += event.chunk.slice(covered - event.offset);
   }
 
   async function read(taskId: string) {
@@ -97,6 +117,10 @@ export function useBackgroundTasks(sessionId: Readonly<Ref<string | null>>, api:
     const owner = sessionId.value;
     selectedId.value = taskId;
     if (detail.value?.id !== taskId) detail.value = null;
+    if (liveTaskId.value !== taskId) {
+      liveTaskId.value = taskId;
+      liveOutput.value = '';
+    }
     reading.value = true;
     detailError.value = '';
     try {
@@ -107,6 +131,10 @@ export function useBackgroundTasks(sessionId: Readonly<Ref<string | null>>, api:
         throw new Error(response.errMsg || t('chat.backgroundTasks.invalidData'));
       }
       detail.value = response.data;
+      // 快照与增量来自同一条流，快照一定是已展示文本的前缀：只接受更长的快照，
+      // 否则正在跑的增量会被一份稍旧的快照回退掉。
+      const snapshot = response.data.output ?? '';
+      if (snapshot.length >= liveOutput.value.length) liveOutput.value = snapshot;
     } catch (cause) {
       if (!disposed && currentEpoch === epoch && revision === detailRevision && !signal.aborted) detailError.value = message(cause);
     } finally {
@@ -211,10 +239,10 @@ export function useBackgroundTasks(sessionId: Readonly<Ref<string | null>>, api:
   });
 
   return { sessionId, tasks, error, loading, now, selectedId, detail, detailError, reading, stoppingId, stopError,
-    deletingId, deletingFinished, deleteError,
+    deletingId, deletingFinished, deleteError, liveOutput,
     finishedCount: computed(() => tasks.value.filter(task => !isTaskActive(task)).length),
     runningCount: computed(() => tasks.value.filter(task => task.status === 'RUNNING').length),
     pendingCount: computed(() => tasks.value.filter(task => task.status === 'PENDING').length),
-    refresh, read, closeOutput, stop, removeTask, removeFinished, onTaskChanged };
+    refresh, read, closeOutput, stop, removeTask, removeFinished, onTaskChanged, onOutput };
 }
 export type BackgroundTasksState = ReturnType<typeof useBackgroundTasks>;

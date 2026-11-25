@@ -1,13 +1,22 @@
 <script setup lang="ts">
 import {computed, onMounted, onScopeDispose, ref, watch} from 'vue';
 import type {BackgroundTasksState} from '../../views/chat/useBackgroundTasks';
+import type {BackgroundTask} from '../../types/backgroundTask';
 import type {ChecklistState} from '../../views/chat/useChecklist';
 import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import BackgroundTaskPanel from './BackgroundTaskPanel.vue';
 import ChecklistPanel from './ChecklistPanel.vue';
 import './taskProgress.css';
 
-const props = defineProps<{ background: BackgroundTasksState; checklist: ChecklistState; isDark?: boolean; executing: boolean }>();
+const props = withDefaults(defineProps<{
+  background: BackgroundTasksState;
+  checklist: ChecklistState;
+  isDark?: boolean;
+  executing: boolean;
+  /** 后台任务输出落点：交宿主的右侧预览面板，或留在列表下方。 */
+  backgroundOutput?: 'preview' | 'inline';
+}>(), { backgroundOutput: 'inline' });
+const emit = defineEmits<{ openTask: [task: BackgroundTask] }>();
 type Panel = 'background' | 'checklist';
 const activePanel = ref<Panel | null>(null);
 const dock = ref<HTMLElement>();
@@ -55,10 +64,11 @@ onScopeDispose(() => { document.removeEventListener('pointerdown', onPointer); d
           v-if="panel === 'background'"
           name="taskProgress.backgroundPanel"
           kind="single"
-          :owner="{ feed: background, isDark, embedded: true, expanded: activePanel === 'background' }"
+          :owner="{ feed: background, isDark, embedded: true, expanded: activePanel === 'background', outputTarget: backgroundOutput }"
         >
-          <BackgroundTaskPanel :feed="background" :is-dark="isDark" embedded
-            :expanded="activePanel === 'background'" @update:expanded="setExpanded('background', $event)" />
+          <BackgroundTaskPanel :feed="background" :is-dark="isDark" embedded :output-target="backgroundOutput"
+            :expanded="activePanel === 'background'" @update:expanded="setExpanded('background', $event)"
+            @open-task="emit('openTask', $event)" />
         </SlotOutlet>
         <SlotOutlet
           v-else

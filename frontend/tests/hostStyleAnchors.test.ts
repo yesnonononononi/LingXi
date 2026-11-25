@@ -55,7 +55,10 @@ const ANCHOR_AREAS: ReadonlyArray<readonly [string, readonly string[]]> = [
     'background-tasks-header',
     'background-tasks-list',
     'background-tasks-row',
+  ]],
+  ['src/components/chat/BackgroundTaskOutputView.vue', [
     'background-tasks-output',
+    'background-tasks-command',
   ]],
 ];
 

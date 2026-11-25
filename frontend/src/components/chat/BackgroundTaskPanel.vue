@@ -3,13 +3,31 @@ import {computed, ref, useId, watch} from 'vue';
 import type {BackgroundTasksState} from '../../views/chat/useBackgroundTasks';
 import {type BackgroundTask, isTaskActive} from '../../types/backgroundTask';
 import {t} from '../../i18n';
+import BackgroundTaskOutputView from './BackgroundTaskOutputView.vue';
 import './taskProgress.css';
 
-const props = withDefaults(defineProps<{ feed: BackgroundTasksState; isDark?: boolean; embedded?: boolean; expanded?: boolean }>(), { expanded: undefined });
-const emit = defineEmits<{ 'update:expanded': [value: boolean] }>();
+/**
+ * 后台任务胶囊 + 列表。
+ *
+ * <p>输出不再挤在列表下面：{@code outputTarget='preview'} 时点一行交给宿主，在右侧预览面板里开一张
+ * 「任务输出」标签；只有窄容器（子会话侧栏）还保留内嵌输出，且内嵌用的也是同一个视图组件。</p>
+ */
+const props = withDefaults(defineProps<{
+  feed: BackgroundTasksState;
+  isDark?: boolean;
+  embedded?: boolean;
+  expanded?: boolean;
+  /** 输出落点：右侧预览面板，或列表下方内嵌。 */
+  outputTarget?: 'preview' | 'inline';
+}>(), { expanded: undefined, outputTarget: 'inline' });
+const emit = defineEmits<{
+  'update:expanded': [value: boolean];
+  /** 需要宿主把这条任务的输出放到更大空间时触发（右侧预览面板）。 */
+  openTask: [task: BackgroundTask];
+}>();
 const panelId = useId();
-const { tasks, error, loading, now, runningCount, pendingCount, sessionId, selectedId, detail, detailError,
-  reading, stoppingId, stopError, deletingId, deletingFinished, finishedCount, deleteError,
+const { tasks, error, loading, now, runningCount, pendingCount, sessionId, selectedId,
+  stoppingId, stopError, deletingId, deletingFinished, finishedCount, deleteError,
   refresh, read, stop, removeTask, removeFinished, closeOutput } = props.feed;
 const localExpanded = ref(false);
 const expanded = computed({ get: () => props.expanded ?? localExpanded.value,
@@ -28,7 +46,13 @@ function elapsed(task: BackgroundTask): string {
     : t('chat.backgroundTasks.status.RUNNING');
 }
 watch(sessionId, () => { expanded.value = false; });
-watch(expanded, value => { if (!value) closeOutput(); });
+// 预览模式下输出归右侧面板所有：收起列表不该把面板里的任务也关掉。
+watch(expanded, value => { if (!value && props.outputTarget === 'inline') closeOutput(); });
+function openOutput(task: BackgroundTask): void {
+  // 预览模式下由宿主决定落点：列表这层不再自己读整段输出。
+  if (props.outputTarget === 'preview') emit('openTask', task);
+  else void read(task.id);
+}
 </script>
 
 <template>
@@ -53,14 +77,14 @@ watch(expanded, value => { if (!value) closeOutput(); });
         <button type="button" class="task-icon-button" :title="t('common.refresh')" :disabled="loading"
           :aria-label="t('common.refresh')" @click="refresh()">↻</button>
         <button type="button" class="task-icon-button" data-testid="background-task-collapse" :title="t('common.collapse')"
-          :aria-label="t('common.collapse')" @click="expanded = false; closeOutput()"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M6 14l8-8"/></svg></button>
+          :aria-label="t('common.collapse')" @click="expanded = false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M6 14l8-8"/></svg></button>
       </header>
       <p v-if="error" role="alert" class="task-error">{{ error }}</p>
       <p v-if="stopError" role="alert" class="task-error" data-testid="background-stop-error">{{ stopError }}</p>
       <p v-if="deleteError" role="alert" class="task-error" data-testid="background-delete-error">{{ deleteError }}</p>
       <ul class="task-list" data-slot="background-tasks-list">
         <li v-for="task in ordered" :key="task.id" class="task-row" data-slot="background-tasks-row" :data-status="task.status" :data-task-id="task.id">
-          <button type="button" class="task-open" :title="task.command" @click="read(task.id)">
+          <button type="button" class="task-open" :title="task.command" @click="openOutput(task)">
             <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3" width="15" height="14" rx="4"/><path d="m6 7 3 3-3 3m5 0h3"/></svg>
             <span class="task-name">{{ title(task) }}</span>
             <span class="task-state">{{ task.status === 'RUNNING' ? elapsed(task) : t(`chat.backgroundTasks.status.${task.status}`) }}</span>
@@ -76,18 +100,8 @@ watch(expanded, value => { if (!value) closeOutput(); });
           </button>
         </li>
       </ul>
-      <div v-if="selectedId" class="task-output" data-testid="background-task-output" data-slot="background-tasks-output">
-        <div class="task-output-header">
-          <span>{{ t('chat.backgroundTasks.output') }}</span>
-          <span v-if="detail?.exitCode != null">{{ t('chat.backgroundTasks.exitCode', { code: detail.exitCode }) }}</span>
-          <button type="button" class="task-icon-button" :disabled="reading" :aria-label="t('common.refresh')" @click="read(selectedId)">↻</button>
-          <button type="button" class="task-icon-button" :aria-label="t('common.close')" @click="closeOutput()">×</button>
-        </div>
-        <p v-if="detailError" role="alert" class="task-error">{{ detailError }}</p>
-        <p v-else-if="!detail && reading" class="task-output-note">{{ t('common.loading') }}</p>
-        <pre v-else-if="detail">{{ detail.output || t('chat.backgroundTasks.noOutput') }}</pre>
-        <p v-if="detail?.truncated" class="task-output-note">{{ t('chat.backgroundTasks.truncated') }}</p>
-      </div>
+      <BackgroundTaskOutputView v-if="outputTarget === 'inline' && selectedId" :feed="feed" :task-id="selectedId"
+        embedded closable @close="closeOutput()" />
     </section>
     </Transition>
   </div>
@@ -115,10 +129,5 @@ svg { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; s
 .task-delete:hover:not(:disabled) { color: var(--task-delete-hover); }
 .task-row[data-status='FAILED'] .task-state, .task-row[data-status='TIMEOUT'] .task-state, .task-error, .task-error-indicator { color: var(--task-ink); font-weight: 500; }
 .task-error { margin: 5px 0 9px; font-size: var(--lx-font-size-md); overflow-wrap: anywhere; }
-.task-output { border-top: 1px solid var(--task-border); margin-top: 10px; padding-top: 9px; }
-.task-output-header { display: flex; align-items: center; gap: 10px; color: var(--task-muted); font-size: var(--lx-font-size-md); }
-.task-output-header > span:first-child { flex: 1; }
-.task-output pre { max-height: 180px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0 0; font-size: var(--lx-font-size-md); line-height: 1.6; user-select: text; }
-.task-output-note { margin: 7px 0 0; color: var(--task-muted); font-size: var(--lx-font-size-md); }
 @media (max-width: 480px) { .task-panel { padding: 10px; } .task-open { flex-wrap: wrap; column-gap: 6px; row-gap: 0; } .task-name { max-width: calc(100% - 22px); } .task-state { margin-left: 21px; } }
 </style>

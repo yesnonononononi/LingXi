@@ -315,7 +315,8 @@
             @resume="executionControls.resume"
           />
           <TaskProgressDock :background="backgroundTasks" :checklist="checklist" :isDark="displayIsDark"
-            :executing="currentActiveSession?.runStatus === 'RUNNING'" />
+            :executing="currentActiveSession?.runStatus === 'RUNNING'" background-output="preview"
+            @openTask="handleOpenTaskPreview" />
           <Transition name="pending-queue">
             <div
               v-if="pendingQueue.snapshot.value?.entries.length"
@@ -436,6 +437,8 @@
         :unifiedTabs="unifiedTabs"
         :activeTabKey="activeTabKey"
         :planTabs="planTabs"
+        :taskTabs="taskTabs"
+        :taskFeed="backgroundTasks"
         :sessionId="localActiveId"
         :ensureSession="ensureDesignSession"
         :isDark="displayIsDark"
@@ -607,6 +610,7 @@ import ChatInputArea from '../../components/chat/ChatInputArea.vue';
 // 命令面契约：inputAreaRef 只按这 11 项命令使用，不再用 InstanceType 绑组件内部形状（B-5 阶段 1a）
 import type {ChatInputCommands} from '../../types/chatInputCommands';
 import type {ChatMode, PendingTaskEntry} from '../../types/chat';
+import type {BackgroundTask} from '../../types/backgroundTask';
 import {assertChatInputCommands} from '../../utils/assertChatInputCommands';
 import ChatExecutionControls from '../../components/chat/ChatExecutionControls.vue';
 import TaskProgressDock from '../../components/chat/TaskProgressDock.vue';
@@ -710,6 +714,8 @@ const {
   unifiedTabs,
   activeTabKey,
   planTabs,
+  taskTabs,
+  openTaskPreview,
   togglePreviewPanel,
   closePreviewPanel,
   createNewTab,
@@ -747,6 +753,15 @@ provide(PLAN_PREVIEW_KEY, openPlanPreview);
 /** 关掉一张提示卡：只影响这一张，别的事实不受牵连。 */
 const handleDismissContextFact = (id: string): void => {
   contextFacts.dismiss(id);
+};
+
+/**
+ * 打开一条后台任务的输出：落在右侧预览面板，而不是窄条列表下面。
+ *
+ * <p>标签标题取任务用途，缺省回落到命令本身；同一任务只有一张标签，重复点击只是激活它。</p>
+ */
+const handleOpenTaskPreview = (task: BackgroundTask): void => {
+  openTaskPreview({ id: task.id, title: task.intention?.trim() || task.command });
 };
 
 /** 处理设计原型画布与实现计划向对话发起的协同请求：autoSend 时直接发送给 AI，否则回填输入框。 */
