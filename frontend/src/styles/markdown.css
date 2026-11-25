@@ -333,6 +333,10 @@ html.light .markdown-body a.lx-local-file:hover {
 .markdown-body pre code {
   background-color: transparent !important;
   padding: 0 !important;
+  /* 代码块底色恒深（见 theme/tokens.ts 的 code-block-bg），所以前景色不能继承正文的
+     --lx-text-primary：浅色主题下那是深色字，配上深底整块看不见。shiki 只给识别出的 token
+     上色，纯文本回退与空白片段仍要有个配套的浅色兜底。 */
+  color: var(--lx-code-block-ink, #e6edf3);
 }
 
 /* Mermaid 图形由 mermaid 自己的 light/dark 主题渲染成 SVG，这里的底色必须与那一套主题

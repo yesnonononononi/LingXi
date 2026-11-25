@@ -38,9 +38,12 @@ interface DiagramEnvironment {
  * 变成异步就只能把代码块摘出流式逐字显现。语法包还没就绪时这里先出纯文本，
  * 由 `MarkdownRenderer` 加载完再重渲染一次补色。</p>
  */
-function renderFence(md: Md, code: string, info: string, isDark: boolean): string {
+function renderFence(md: Md, code: string, info: string): string {
   const language = resolveFenceLang(info);
-  const highlighted = highlightCodeSync(code, language, isDark);
+  // 围栏外框恒为深底（见 theme/tokens.ts 的 `code-block-bg`：亮色主题下仍是深底），
+  // 着色主题只能跟着底色走，不能跟应用主题 —— 浅色主题下用 github-light 会在深底上写深字，
+  // 整块代码直接融进背景。纯文本回退的前景色由 markdown.css 的 `pre code` 兜住。
+  const highlighted = highlightCodeSync(code, language, true);
   const displayLang = language || info.trim().split(/\s+/)[0] || 'code';
   const copyTitle = t('markdown.copyCode');
   const copyLabel = t('markdown.copy');
@@ -128,20 +131,21 @@ function rendererOnce(isDark: boolean): Md {
   const cached = renderers.get(isDark);
   if (cached) return cached;
 
+  // 不传 `highlight` 选项：它的返回值只有以 `<pre` 开头才会被原样放行，否则 markdown-it 会
+  // 再包一层 `<pre><code>`，代码块就变成 `pre>code>div.content-block>pre>code` —— 外层 pre 的
+  // 内边距和内层外框叠在一起，整块看着又宽又偏。围栏一律由下面的 fence 规则自己产出完整结构。
   const md = new MarkdownIt({
     html: false,
     linkify: true,
     breaks: true,
-    typographer: true,
-    highlight: (code: string, info: string): string => renderFence(md, code, info, isDark)
+    typographer: true
   });
 
-  const defaultFence = md.renderer.rules.fence!;
-  md.renderer.rules.fence = (tokens, index, options, environment, renderer) => {
+  md.renderer.rules.fence = (tokens, index, _options, environment) => {
     const env = environment as DiagramEnvironment | undefined;
     const token = tokens[index]!;
     if (!env?.diagrams || token.info.trim().split(/\s+/)[0]?.toLowerCase() !== 'mermaid') {
-      return defaultFence(tokens, index, options, env, renderer);
+      return renderFence(md, token.content, token.info);
     }
 
     // Markdown 允许围栏在正文末尾隐式结束，但流式末尾仍可能继续收到图表源码。

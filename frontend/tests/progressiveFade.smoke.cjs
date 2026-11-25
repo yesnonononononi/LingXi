@@ -1,4 +1,4 @@
-const assert = require('node:assert/strict');
+﻿const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { app, BrowserWindow } = require('electron');
@@ -179,7 +179,21 @@ window.copied = ''; Object.defineProperty(navigator, 'clipboard', { value: { wri
     assert.equal(await evaluate(`document.querySelectorAll(${JSON.stringify(selector)}).length`), 1);
   }
   assert.equal(await evaluate('document.querySelector("code.lx-code").textContent'), code);
-  assert.ok(await evaluate('document.querySelectorAll("code.lx-code span[style*=\\"color\\"]").length') > 0);
+  // 语法包是异步加载的：首次遇到 js 围栏时先出纯文本并登记，加载完重渲染才上色，
+  // 所以这里等它，而不是撞运气比速度。
+  await waitFor('document.querySelectorAll("code.lx-code span[style*=color]").length > 0', '语法加载后围栏必须着上色', 3000);
+  // 围栏结构由 fence 规则独占产出：markdown-it 只对「以 <pre 开头」的 highlight 返回值放行，
+  // 否则会再包一层 pre>code，代码块变成 pre>code>div.content-block>pre>code，两层内边距叠加。
+  assert.equal(
+    await evaluate('document.querySelectorAll(".markdown-body pre > code > .content-block").length'),
+    0,
+    '围栏不得被 markdown-it 再包一层 pre>code'
+  );
+  const codeInk = await evaluate(`(() => {
+    const el = document.querySelector('code.lx-code');
+    return {color: getComputedStyle(el).color, bg: getComputedStyle(el.closest('.content-block')).backgroundColor};
+  })()`);
+  assert.notEqual(codeInk.color, codeInk.bg, '代码前景不能与代码块底色相同，否则整段文字融进背景');
   assert.equal(await evaluate('document.querySelectorAll(".block-toolbar .codex-text-arrival").length'), 0);
   await evaluate('document.querySelector(".copy-code-btn").click()');
   await waitFor(`window.copied === ${JSON.stringify(code)}`, '复制内容必须保持原始代码');
@@ -263,3 +277,4 @@ window.copied = ''; Object.defineProperty(navigator, 'clipboard', { value: { wri
   await server?.close();
   app.exit(process.exitCode || 0);
 });
+
