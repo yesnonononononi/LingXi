@@ -1,35 +1,44 @@
 /**
- * 预览面板代码着色（唯一实现）。
+ * 代码着色（全项目唯一真源）。
  *
- * <p>为什么必须整份切片而不是逐行：逐行喂给高亮库时看不见跨行结构（块注释、模板字符串、
+ * <p>为什么整份切片而不是逐行：逐行喂高亮库时看不见跨行结构（块注释、模板字符串、
  * `.vue` 的 `<script>` 段），一行一行独立解析出来的结果本来就不对。历史实现还把 `.vue`
  * 映射成 `xml` 语法，`<script>` 里的 TS 一个 token 都拿不到——整屏黑字就是这么来的。</p>
  *
- * <p>颜色随主题内联下发，明暗两套不再在 CSS 里各写一遍，也不必和主题包抢选择器优先级。
- * shiki 不进主包：第一次渲染差异时才动态加载核心与语法，按语言分包。</p>
+ * <p>为什么是「同步渲染 + 异步注册语法」：Markdown 围栏的 `highlight` 回调只能是同步的，
+ * 变成异步就等于把整块代码从流式逐字显现里摘出去。所以引擎同步、语法包异步：
+ * 语言没注册时先出纯文本并把语言登记下来，注册完重渲染一次就上色。</p>
+ *
+ * <p>颜色随主题内联下发（github-light / github-dark），调用方不再维护手写的 token 配色表，
+ * 也不必和主题包抢选择器优先级。</p>
  */
-import type {HighlighterCore, LanguageRegistration, ThemedToken} from 'shiki/core';
+import {createHighlighterCoreSync} from 'shiki/core';
+import {createJavaScriptRegexEngine} from 'shiki/engine/javascript';
+import type {LanguageRegistration, ThemedToken} from 'shiki/core';
+import githubLight from 'shiki/themes/github-light.mjs';
+import githubDark from 'shiki/themes/github-dark.mjs';
 
 /** shiki 的语法包默认导出的是一组 registration（部分语言拆成多个语法文件）。 */
 type LangLoader = () => Promise<{default: LanguageRegistration[]}>;
 
-/** 扩展名 → shiki 语言 id。只收产品确实会预览的代码类型。 */
-const EXT_LANG: Record<string, string> = {
-  js: 'javascript', mjs: 'javascript', cjs: 'javascript',
-  ts: 'typescript', mts: 'typescript', cts: 'typescript',
+/** 扩展名与围栏语言标识共用一张表：两边写的都是 `ts` / `py` / `sh` 这类短标识。 */
+const LANG_ALIASES: Record<string, string> = {
+  js: 'javascript', mjs: 'javascript', cjs: 'javascript', javascript: 'javascript',
+  ts: 'typescript', mts: 'typescript', cts: 'typescript', typescript: 'typescript',
   jsx: 'jsx', tsx: 'tsx',
   vue: 'vue',
-  java: 'java', kt: 'kotlin', kts: 'kotlin',
-  py: 'python', rb: 'ruby', go: 'go', rs: 'rust',
-  c: 'c', h: 'c', cpp: 'cpp', hpp: 'cpp', cs: 'csharp',
+  java: 'java', kt: 'kotlin', kts: 'kotlin', kotlin: 'kotlin',
+  py: 'python', python: 'python', rb: 'ruby', ruby: 'ruby', go: 'go', rs: 'rust', rust: 'rust',
+  c: 'c', h: 'c', cpp: 'cpp', hpp: 'cpp', cs: 'csharp', csharp: 'csharp',
   html: 'html', xml: 'xml', svg: 'xml',
   css: 'css', scss: 'scss', less: 'less',
   json: 'json', yml: 'yaml', yaml: 'yaml',
-  sh: 'bash', bash: 'bash', zsh: 'bash', ps1: 'powershell',
-  sql: 'sql', md: 'markdown',
+  sh: 'bash', bash: 'bash', zsh: 'bash', shell: 'bash', console: 'bash',
+  ps1: 'powershell', powershell: 'powershell',
+  sql: 'sql', md: 'markdown', markdown: 'markdown',
 };
 
-/** 语言 → 语法包加载器。键与 EXT_LANG 的取值一一对应，多一个就是死代码。 */
+/** 语言 → 语法包加载器。键与 LANG_ALIASES 的取值一一对应，多一个就是死代码。 */
 const LANG_LOADERS: Record<string, LangLoader> = {
   javascript: () => import('shiki/langs/javascript.mjs'),
   typescript: () => import('shiki/langs/typescript.mjs'),
@@ -61,47 +70,117 @@ const LANG_LOADERS: Record<string, LangLoader> = {
 const THEME_LIGHT = 'github-light';
 const THEME_DARK = 'github-dark';
 
-let highlighterPromise: Promise<HighlighterCore> | undefined;
+/**
+ * 唯一的引擎实例。
+ *
+ * <p>同步版是因为 Markdown 围栏必须同步出结果；`createJavaScriptRegexEngine` 免掉 oniguruma wasm，
+ * 桌面端从 file:// 载 wasm 还要额外处理路径与 CSP。主题体积极小，随引擎一起进主包。</p>
+ */
+const highlighter = createHighlighterCoreSync({
+  themes: [githubLight, githubDark],
+  langs: [],
+  engine: createJavaScriptRegexEngine(),
+});
 
-async function ensureHighlighter(): Promise<HighlighterCore> {
-  highlighterPromise ??= (async () => {
-    const [{createHighlighterCore}, {createJavaScriptRegexEngine}] = await Promise.all([
-      import('shiki/core'),
-      import('shiki/engine/javascript'),
-    ]);
-    return createHighlighterCore({
-      // JS 正则引擎免掉 oniguruma wasm：桌面端从 file:// 载 wasm 还要额外处理路径与 CSP。
-      engine: createJavaScriptRegexEngine(),
-      themes: [import('shiki/themes/github-light.mjs'), import('shiki/themes/github-dark.mjs')],
-      langs: [],
-    });
-  })();
-  return highlighterPromise;
+/** 已注册语言；shiki 的语言 id 与别名都记，省掉重复 import。 */
+const registeredLangs = new Set<string>();
+/** 正在加载的语言：同一个语言并发请求只加载一次。 */
+const loadingLangs = new Map<string, Promise<void>>();
+/** 围栏着色结果缓存上限：一个代码块一条，够覆盖一屏对话。 */
+const MAX_FENCE_CACHE = 128;
+const fenceCache = new Map<string, string>();
+
+/** 因语法未就绪而退化成纯文本的语言，等调用方取走后重渲染。 */
+const pendingLangs = new Set<string>();
+
+function syncRegisteredLangs(): void {
+  for (const name of highlighter.getLoadedLanguages()) registeredLangs.add(name);
 }
 
-/** 文件名 → shiki 语言 id；未知返回空串，调用方按纯文本渲染（不装载任何语法）。 */
+/** 异步注册语法。返回的 Promise 只在调用方需要「等它就绪再重渲染」时才用得上。 */
+export async function preloadCodeLang(language: string): Promise<void> {
+  if (!language || registeredLangs.has(language)) return;
+  const loader = LANG_LOADERS[language];
+  if (!loader) return;
+  const running = loadingLangs.get(language);
+  if (running) return running;
+  const task = loader()
+    .then(module => {
+      highlighter.loadLanguageSync(module.default);
+      syncRegisteredLangs();
+    })
+    .finally(() => loadingLangs.delete(language));
+  loadingLangs.set(language, task);
+  return task;
+}
+
+/** 取走本次渲染里「因为语法还没加载而退化成纯文本」的语言；调用方加载完重渲染即可上色。 */
+export function takePendingCodeLangs(): string[] {
+  const langs = [...pendingLangs];
+  pendingLangs.clear();
+  return langs;
+}
+
+/** 文件名 → shiki 语言 id；未知返回空串，调用方按纯文本渲染。 */
 export function resolveCodeLang(fileName: string): string {
   const matched = /\.([a-z0-9_-]+)$/.exec(fileName.toLowerCase());
-  return (matched && EXT_LANG[matched[1]!]) || '';
+  return (matched && LANG_ALIASES[matched[1]!]) || '';
+}
+
+/** 围栏语言标识（`ts`、`sh`、`Python`、`js title="x"`）→ shiki 语言 id；认不出返回空串。 */
+export function resolveFenceLang(info: string): string {
+  const tag = info.trim().split(/\s+/)[0]?.toLowerCase() ?? '';
+  return LANG_ALIASES[tag] ?? '';
 }
 
 /**
- * 整份代码 → 逐行 HTML（带内联颜色的 `<span>`），行数与入参完全一致，可直接给 `v-html`。
+ * 同步着色，供 Markdown 围栏使用。
+ *
+ * <p>语言还没注册时返回转义纯文本，并把语言登记进待加载集合 —— 首帧不闪空白，
+ * 加载完调用方重渲染一次就带上颜色。</p>
+ */
+export function highlightCodeSync(code: string, language: string, isDark: boolean): string {
+  const normalized = code.replace(/\r\n/g, '\n');
+  if (!language || !registeredLangs.has(language)) {
+    if (language && LANG_LOADERS[language]) pendingLangs.add(language);
+    return escapeCodeHtml(normalized);
+  }
+  // 流式渲染每帧都会把整篇文档重渲染一遍，围栏回调自然每帧都进来：没有缓存就等于每个 Token
+  // 重跑一次整块语法分析。缓存按 (主题, 语言, 代码) 命中，超出上限丢最老的。
+  const key = `${isDark ? 'd' : 'l'}|${language}|${normalized}`;
+  const cached = fenceCache.get(key);
+  if (cached !== undefined) {
+    fenceCache.delete(key);
+    fenceCache.set(key, cached);
+    return cached;
+  }
+  const html = renderCode(normalized, language, isDark);
+  if (fenceCache.size >= MAX_FENCE_CACHE) {
+    const oldest = fenceCache.keys().next().value;
+    if (oldest !== undefined) fenceCache.delete(oldest);
+  }
+  fenceCache.set(key, html);
+  return html;
+}
+
+/** 真正执行语法分析的地方；缓存命中时不会走到这里。 */
+function renderCode(code: string, language: string, isDark: boolean): string {
+  return highlighter.codeToTokens(code, {lang: language, theme: pickTheme(isDark)})
+    .tokens.map(tokensToHtml).join('\n');
+}
+
+/**
+ * 整份代码 → 逐行 HTML（带内联颜色的 `<span>`），行数与入参完全一致，可直接逐行 `v-html`。
  *
  * <p>行数一致是调用方的对齐前提：差异视图按行取用，多一行少一行都会把颜色错到别行上。</p>
  */
 export async function highlightCodeLines(code: string, language: string, isDark: boolean): Promise<string[]> {
   const normalized = code.replace(/\r\n/g, '\n');
-  const loader = LANG_LOADERS[language];
-  if (!loader) return plainLines(normalized);
+  await preloadCodeLang(language);
+  if (!language || !registeredLangs.has(language)) return plainLines(normalized);
   const lineCount = countLines(normalized);
-  const highlighter = await ensureHighlighter();
-  await highlighter.loadLanguage(loader);
-  const tokens = highlighter.codeToTokens(normalized, {
-    lang: language,
-    theme: isDark ? THEME_DARK : THEME_LIGHT,
-  }).tokens;
-  const lines = tokens.map(tokensToHtml);
+  const lines = highlighter.codeToTokens(normalized, {lang: language, theme: pickTheme(isDark)})
+    .tokens.map(tokensToHtml);
   // 末尾换行只表示文件结束，不多出一条空行。
   while (lines.length > lineCount) lines.pop();
   return lines;
@@ -122,6 +201,10 @@ export function escapeCodeHtml(text: string): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+function pickTheme(isDark: boolean): string {
+  return isDark ? THEME_DARK : THEME_LIGHT;
 }
 
 function countLines(code: string): number {

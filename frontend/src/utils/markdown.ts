@@ -1,8 +1,8 @@
 import MarkdownIt from 'markdown-it';
 import type {Token} from 'markdown-it';
-import hljs from 'highlight.js';
 import DOMPurify from 'dompurify';
 import {t} from '../i18n';
+import {highlightCodeSync, resolveFenceLang} from './codeHighlight';
 import {
   LOCAL_FILE_LINE_ATTR,
   LOCAL_FILE_LINE_BADGE_ATTR,
@@ -13,62 +13,6 @@ import {
   parseLocalFileLink,
   type LocalFileLinkTarget
 } from './localFileLink';
-
-const MAX_HIGHLIGHT_CACHE = 128;
-const highlightCache = new Map<string, string>();
-
-const md = new MarkdownIt({
-  html: false,
-  linkify: true,
-  breaks: true,
-  typographer: true,
-  highlight: (str: string, lang: string): string => {
-    const copyTitle = t('markdown.copyCode');
-    const copyLabel = t('markdown.copy');
-    const cacheKey = `${lang}\0${copyTitle}\0${copyLabel}\0${str}`;
-    const cached = highlightCache.get(cacheKey);
-    // 流式追加后续段落时复用已完成代码块的高亮结果，避免每个 Token 重复调用 hljs。
-    if (cached !== undefined) {
-      highlightCache.delete(cacheKey);
-      highlightCache.set(cacheKey, cached);
-      return cached;
-    }
-
-    let highlighted = '';
-    const validLang = lang && hljs.getLanguage(lang) ? lang : '';
-    try {
-      if (validLang) {
-        highlighted = hljs.highlight(str, { language: validLang, ignoreIllegals: true }).value;
-      } else {
-        highlighted = hljs.highlightAuto(str).value;
-      }
-    } catch {
-      highlighted = md.utils.escapeHtml(str);
-    }
-
-    const displayLang = validLang || lang || 'code';
-    const encoded = encodeURIComponent(str);
-
-    const html = `<div class="content-block code-block">` +
-      `<div class="block-toolbar block-toolbar--code">` +
-        `<span class="lang-badge">${md.utils.escapeHtml(displayLang)}</span>` +
-        `<button type="button" class="copy-code-btn" data-code="${encoded}" title="${md.utils.escapeHtml(copyTitle)}">` +
-          `<svg class="copy-icon w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">` +
-            `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />` +
-          `</svg>` +
-          `<span class="copy-text">${md.utils.escapeHtml(copyLabel)}</span>` +
-        `</button>` +
-      `</div>` +
-      `<pre><code class="hljs ${md.utils.escapeHtml(validLang)}">${highlighted}</code></pre>` +
-    `</div>`;
-    if (highlightCache.size >= MAX_HIGHLIGHT_CACHE) {
-      const oldestKey = highlightCache.keys().next().value;
-      if (oldestKey !== undefined) highlightCache.delete(oldestKey);
-    }
-    highlightCache.set(cacheKey, html);
-    return html;
-  }
-});
 
 export interface MermaidDiagram {
   source: string;
@@ -87,21 +31,32 @@ interface DiagramEnvironment {
   streaming: boolean;
 }
 
-const defaultFence = md.renderer.rules.fence!;
-md.renderer.rules.fence = (tokens, index, options, environment, renderer) => {
-  const env = environment as DiagramEnvironment | undefined;
-  const token = tokens[index]!;
-  if (!env?.diagrams || token.info.trim().split(/\s+/)[0]?.toLowerCase() !== 'mermaid') {
-    return defaultFence(tokens, index, options, env, renderer);
-  }
-
-  // Markdown 允许围栏在正文末尾隐式结束，但流式末尾仍可能继续收到图表源码。
-  const lastLine = env.lines[(token.map?.[1] ?? 0) - 1] ?? '';
-  const closing = lastLine.trim().replace(/^(?:>\s*)+/, '').trim();
-  const closed = closing.length >= token.markup.length && [...closing].every(char => char === token.markup[0]);
-  const diagramIndex = env.diagrams.push({ source: token.content, complete: closed || !env.streaming }) - 1;
-  return `<div data-mermaid-index="${diagramIndex}"></div>\n`;
-};
+/**
+ * 围栏代码块的 HTML。
+ *
+ * <p>着色是同步的（见 `utils/codeHighlight.ts`）：Markdown 的 highlight 回调不能返回 Promise，
+ * 变成异步就只能把代码块摘出流式逐字显现。语法包还没就绪时这里先出纯文本，
+ * 由 `MarkdownRenderer` 加载完再重渲染一次补色。</p>
+ */
+function renderFence(md: Md, code: string, info: string, isDark: boolean): string {
+  const language = resolveFenceLang(info);
+  const highlighted = highlightCodeSync(code, language, isDark);
+  const displayLang = language || info.trim().split(/\s+/)[0] || 'code';
+  const copyTitle = t('markdown.copyCode');
+  const copyLabel = t('markdown.copy');
+  return `<div class="content-block code-block">` +
+    `<div class="block-toolbar block-toolbar--code">` +
+      `<span class="lang-badge">${md.utils.escapeHtml(displayLang)}</span>` +
+      `<button type="button" class="copy-code-btn" data-code="${encodeURIComponent(code)}" title="${md.utils.escapeHtml(copyTitle)}">` +
+        `<svg class="copy-icon w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">` +
+          `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />` +
+        `</svg>` +
+        `<span class="copy-text">${md.utils.escapeHtml(copyLabel)}</span>` +
+      `</button>` +
+    `</div>` +
+    `<pre><code class="lx-code ${md.utils.escapeHtml(language || 'plaintext')}">${highlighted}</code></pre>` +
+  `</div>`;
+}
 
 /**
  * 本地文件图标：与预览面板标签页同一造型，让「这里能点开」和「面板里那个标签」看起来是同一类东西。
@@ -113,11 +68,6 @@ const LOCAL_FILE_ICON = '<svg class="lx-local-file-icon" viewBox="0 0 24 24" fil
   + '<path stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6" />'
   + '</svg>';
 
-// Configure external links to open in a new tab safely
-const defaultLinkOpen = md.renderer.rules.link_open || function (tokens: any[], idx: number, options: any, _env: any, self: any) {
-  return self.renderToken(tokens, idx, options);
-};
-
 /**
  * 本地文件链接开标签：不写 href 与 target。
  *
@@ -128,7 +78,7 @@ const defaultLinkOpen = md.renderer.rules.link_open || function (tokens: any[], 
  * <p>行号徽标走 CSS `::after` + 属性，而不是塞进标签内容：`link_close` 才是链接文本的收尾，
  * 在这里加节点会跑到文字前面。徽标文案由渲染期决定（见 {@link resolveLineBadge}）。</p>
  */
-function renderLocalFileLinkOpen(target: LocalFileLinkTarget, linkText: string): string {
+function renderLocalFileLinkOpen(md: Md, target: LocalFileLinkTarget, linkText: string): string {
   const line = target.line ? ` ${LOCAL_FILE_LINE_ATTR}="${target.line}"` : '';
   const badge = resolveLineBadge(target, linkText);
   const badgeAttr = badge ? ` ${LOCAL_FILE_LINE_BADGE_ATTR}="${md.utils.escapeHtml(badge)}"` : '';
@@ -163,39 +113,75 @@ function resolveLinkText(tokens: Token[], index: number): string {
   return text;
 }
 
-md.renderer.rules.link_open = function (tokens: any[], idx: number, options: any, env: any, self: any) {
-  const localFile = parseLocalFileLink(tokens[idx].attrGet('href'));
-  if (localFile) return renderLocalFileLinkOpen(localFile, resolveLinkText(tokens, idx));
+/**
+ * 渲染器实例：一个主题一个。
+ *
+ * <p>主题必须进到实例里，因为着色结果内联了颜色，而不是交给 CSS。围栏高亮是热路径（流式每帧重渲染），
+ * 每次现建 MarkdownIt 不划算，所以按主题缓存，最多两个。</p>
+ *
+ * <p>类型只能这样取：markdown-it 的默认导出是构造函数，没有独立的实例类型。</p>
+ */
+type Md = InstanceType<typeof MarkdownIt>;
+const renderers = new Map<boolean, Md>();
 
-  const aIndex = tokens[idx].attrIndex('target');
-  if (aIndex < 0) {
-    tokens[idx].attrPush(['target', '_blank']);
-  } else {
-    tokens[idx].attrs![aIndex][1] = '_blank';
-  }
-  const relIndex = tokens[idx].attrIndex('rel');
-  if (relIndex < 0) {
-    tokens[idx].attrPush(['rel', 'noopener noreferrer']);
-  } else {
-    tokens[idx].attrs![relIndex][1] = 'noopener noreferrer';
-  }
-  return defaultLinkOpen(tokens, idx, options, env, self);
-};
+function rendererOnce(isDark: boolean): Md {
+  const cached = renderers.get(isDark);
+  if (cached) return cached;
 
-export function renderMarkdown(content: string): string {
-  if (!content) return '';
-  const rawHtml = md.render(content);
-  return DOMPurify.sanitize(rawHtml, {
-    ADD_ATTR: ['target', 'rel', 'data-code', LOCAL_FILE_PATH_ATTR, LOCAL_FILE_LINE_ATTR, LOCAL_FILE_LINE_BADGE_ATTR],
-    ADD_TAGS: ['button', 'svg', 'path', 'span']
+  const md = new MarkdownIt({
+    html: false,
+    linkify: true,
+    breaks: true,
+    typographer: true,
+    highlight: (code: string, info: string): string => renderFence(md, code, info, isDark)
   });
+
+  const defaultFence = md.renderer.rules.fence!;
+  md.renderer.rules.fence = (tokens, index, options, environment, renderer) => {
+    const env = environment as DiagramEnvironment | undefined;
+    const token = tokens[index]!;
+    if (!env?.diagrams || token.info.trim().split(/\s+/)[0]?.toLowerCase() !== 'mermaid') {
+      return defaultFence(tokens, index, options, env, renderer);
+    }
+
+    // Markdown 允许围栏在正文末尾隐式结束，但流式末尾仍可能继续收到图表源码。
+    const lastLine = env.lines[(token.map?.[1] ?? 0) - 1] ?? '';
+    const closing = lastLine.trim().replace(/^(?:>\s*)+/, '').trim();
+    const closed = closing.length >= token.markup.length && [...closing].every(char => char === token.markup[0]);
+    const diagramIndex = env.diagrams.push({source: token.content, complete: closed || !env.streaming}) - 1;
+    return `<div data-mermaid-index="${diagramIndex}"></div>\n`;
+  };
+
+  md.renderer.rules.link_open = function (tokens: any[], idx: number, options: any) {
+    const localFile = parseLocalFileLink(tokens[idx].attrGet('href'));
+    if (localFile) return renderLocalFileLinkOpen(md, localFile, resolveLinkText(tokens, idx));
+
+    const aIndex = tokens[idx].attrIndex('target');
+    if (aIndex < 0) {
+      tokens[idx].attrPush(['target', '_blank']);
+    } else {
+      tokens[idx].attrs![aIndex][1] = '_blank';
+    }
+    const relIndex = tokens[idx].attrIndex('rel');
+    if (relIndex < 0) {
+      tokens[idx].attrPush(['rel', 'noopener noreferrer']);
+    } else {
+      tokens[idx].attrs![relIndex][1] = 'noopener noreferrer';
+    }
+    return md.renderer.renderToken(tokens, idx, options);
+  };
+
+  renderers.set(isDark, md);
+  return md;
 }
 
-export function renderMarkdownDocument(content: string, streaming: boolean): MarkdownDocument {
-  const env: DiagramEnvironment = { diagrams: [], lines: content.replace(/\r\n?/g, '\n').split('\n'), streaming };
+/** 渲染整篇文档；`isDark` 决定围栏代码的着色主题。 */
+export function renderMarkdownDocument(content: string, streaming: boolean, isDark: boolean): MarkdownDocument {
+  const md = rendererOnce(isDark);
+  const env: DiagramEnvironment = {diagrams: [], lines: content.replace(/\r\n?/g, '\n').split('\n'), streaming};
   const html = DOMPurify.sanitize(md.render(content, env), {
     ADD_ATTR: ['target', 'rel', 'data-code', 'data-mermaid-index', LOCAL_FILE_PATH_ATTR, LOCAL_FILE_LINE_ATTR, LOCAL_FILE_LINE_BADGE_ATTR],
-    ADD_TAGS: ['button', 'svg', 'path', 'span'],
+    ADD_TAGS: ['button', 'svg', 'path', 'span']
   });
-  return { html, diagrams: env.diagrams };
+  return {html, diagrams: env.diagrams};
 }

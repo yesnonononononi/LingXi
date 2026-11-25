@@ -47,7 +47,7 @@ app.whenReady().then(async () => {
   const base = 'http://127.0.0.1:' + server.address().port;
   const source = `<script setup>
 import { provide } from 'vue';
-import { loader } from '@guolao/vue-monaco-editor';
+
 import FilePreviewPanel from '../../../src/components/chat/FilePreviewPanel.vue';
 import ChatMessageItem from '../../../src/components/chat/ChatMessageItem.vue';
 import { useFilePreview } from '../../../src/composables/useFilePreview';
@@ -64,8 +64,20 @@ const state = useFilePreview();
 const { fileTabs, activeFileId, filePreviewOpen, closeFileTab, refreshFile, runFileAction } = state;
 provide(FILE_PREVIEW_KEY, state.openFilePreview);
 window.previewDemo = { ...state, setDark: value => setTheme(value ? 'dark' : 'light') };
-window.previewMonaco = () => loader.__getMonacoInstance();
-window.previewEditor = () => window.previewMonaco()?.editor.getEditors()[0];
+// 源码视图改成 shiki + DOM 渲染后没有编辑器实例了，探针直接读 DOM。
+window.previewProbe = () => {
+  const container = document.querySelector('.code-text');
+  const lines = [...document.querySelectorAll('.code-text .code-line')];
+  return {
+    text: lines.map(line => line.querySelector('.code-cell').textContent).join('\\n'),
+    scrollTop: container ? container.scrollTop : 0,
+    height: container ? container.clientHeight : 0,
+    lineCount: lines.length,
+    colored: document.querySelectorAll('.code-text .code-cell span[style*="color"]').length,
+    flash: !!document.querySelector('.code-line.is-flash'),
+  };
+};
+window.previewSetScrollTop = value => { const container = document.querySelector('.code-text'); if (container) container.scrollTop = value; };
 const message = { id: 'demo-message', role: 'assistant', content: '', timestamp: Date.now(), isComplete: false, toolCalls: [{ id: 'demo-tool', toolName: AgentToolName.ReadFile, args: { path: 'MybatisPlusConfig.java' }, status: 'success', timestamp: Date.now() }] };
 const linkMessage = { id: 'link-message', role: 'assistant', content: ${JSON.stringify(linkContent)}, timestamp: Date.now(), isComplete: true, toolCalls: [] };
 </script>
@@ -105,33 +117,31 @@ const linkMessage = { id: 'link-message', role: 'assistant', content: ${JSON.str
   await window.webContents.executeJavaScript('document.querySelector(\'[data-testid="process-segment-toggle"]\').click()');
   await waitFor('!!document.querySelector(\'button[title="预览文件"]\')');
   await window.webContents.executeJavaScript('document.querySelector(\'button[title="预览文件"]\').click()');
-  await waitFor('window.previewEditor()?.getValue().includes("MybatisPlusConfig")');
-  await waitFor('!!document.querySelector(".monaco-editor .line-numbers")');
-  const initial = await window.webContents.executeJavaScript('({ tabs: document.querySelectorAll("[role=tab]").length, code: window.previewEditor().getValue(), language: window.previewEditor().getModel().getLanguageId(), readonly: window.previewEditor().getOption(window.previewMonaco().editor.EditorOption.readOnly), gutter: !!document.querySelector(".monaco-editor .line-numbers"), find: !!window.previewEditor().getAction("actions.find"), folding: !!window.previewEditor().getAction("editor.fold") })');
+  await waitFor('window.previewProbe().text.includes("MybatisPlusConfig")');
+  await waitFor('window.previewProbe().lineCount > 10');
+  const initial = await window.webContents.executeJavaScript('({ tabs: document.querySelectorAll("[role=tab]").length, code: window.previewProbe().text, gutter: !!document.querySelector(".code-text .code-no"), colored: window.previewProbe().colored, selectable: getComputedStyle(document.querySelector(".code-text")).userSelect })');
   assert.equal(initial.tabs, 1);
   assert.match(initial.code, /MybatisPlusConfig/);
   assert.equal(initial.gutter, true);
-  assert.equal(initial.language, 'java');
-  assert.equal(initial.readonly, true);
-  assert.equal(initial.find, true);
-  assert.equal(initial.folding, true);
+  // Java 关键字必须拿到颜色：整屏纯黑就是着色没生效。
+  assert.ok(initial.colored > 0);
+  assert.equal(initial.selectable, 'text');
   await window.webContents.executeJavaScript('window.previewDemo.openFilePreview({ sessionId: "101", path: "MybatisPlusConfig.java" })');
   assert.equal(await window.webContents.executeJavaScript('document.querySelectorAll("[role=tab]").length'), 1);
   await window.webContents.executeJavaScript('window.previewDemo.openFilePreview({ sessionId: "101", path: "docker-compose.yml" })');
-  await waitFor('window.previewEditor()?.getValue().includes("services:")');
+  await waitFor('window.previewProbe().text.includes("services:")');
   assert.equal(await window.webContents.executeJavaScript('document.querySelectorAll("[role=tab]").length'), 2);
   await fs.writeFile(path.join(workspace, 'docker-compose.yml'), 'services:\n  refreshed:\n    image: lingxi:updated\n');
-  await waitFor('window.previewEditor()?.getValue().includes("lingxi:updated")');
+  await waitFor('window.previewProbe().text.includes("lingxi:updated")');
   await window.webContents.executeJavaScript('document.querySelector("[role=tab]").click()');
-  await waitFor('window.previewEditor()?.getValue().includes("MybatisPlusConfig")');
+  await waitFor('window.previewProbe().text.includes("MybatisPlusConfig")');
   await new Promise(resolve => setTimeout(resolve, 200));
-  await waitFor('document.querySelector(".monaco-editor .view-lines")?.textContent.includes("MybatisPlusConfig")');
-  assert.equal(await window.webContents.executeJavaScript('window.previewEditor().getLayoutInfo().height > 300'), true);
+  assert.equal(await window.webContents.executeJavaScript('window.previewProbe().height > 300'), true);
   assert.equal(await window.webContents.executeJavaScript('getComputedStyle(document.querySelector(".file-preview-panel")).backgroundColor'), 'rgb(255, 255, 255)');
   await fs.writeFile(path.join(output, 'light.png'), (await window.webContents.capturePage()).toPNG());
   await window.webContents.executeJavaScript('window.previewDemo.setDark(true)');
   await waitFor('!!document.querySelector(".file-preview-panel.is-dark")');
-  await waitFor('!!document.querySelector(".monaco-editor.vs-dark")');
+  await waitFor('window.previewProbe().colored > 0');
   assert.equal(await window.webContents.executeJavaScript('getComputedStyle(document.querySelector(".file-preview-panel")).backgroundColor'), 'rgb(12, 14, 19)');
   await new Promise(resolve => setTimeout(resolve, 200));
   await fs.writeFile(path.join(output, 'dark.png'), (await window.webContents.capturePage()).toPNG());
@@ -139,13 +149,11 @@ const linkMessage = { id: 'link-message', role: 'assistant', content: ${JSON.str
   await waitFor('!!document.querySelector(".file-preview-panel.is-maximized")');
   await window.webContents.executeJavaScript('document.querySelector(\'button[aria-label="关闭 MybatisPlusConfig.java"]\').click()');
   await waitFor('document.querySelectorAll("[role=tab]").length === 1');
-  await waitFor('window.previewMonaco().editor.getModels().length === 1');
   await fs.unlink(path.join(workspace, 'docker-compose.yml'));
   await waitFor('document.querySelector("[role=alert]")?.textContent.includes("文件不存在")');
   await window.webContents.executeJavaScript('document.querySelector(\'button[aria-label="关闭 docker-compose.yml"]\').click()');
-  await waitFor('window.previewMonaco().editor.getModels().length === 0');
   assert.deepEqual(remoteRequests, []);
-  console.log('Monaco 预览验证通过: 离线加载、只读、行号、查找、折叠、多标签、自动刷新、主题、模型释放');
+  console.log('源码视图验证通过: 离线加载、行号、可选中、shiki 着色、多标签、自动刷新、主题');
 
   /* ---------------- 正文里的本地文件链接：样式、点击、行定位 ---------------- */
   await waitFor('!!document.querySelector(".lx-local-file")');
@@ -189,25 +197,24 @@ const linkMessage = { id: 'link-message', role: 'assistant', content: ${JSON.str
   await window.webContents.executeJavaScript('document.querySelector(".lx-local-file").click()');
   // 同一个文件只应有一个标签：链接被点击多次不能越开越多。
   assert.equal(await window.webContents.executeJavaScript('document.querySelectorAll("[role=tab]").length'), 1);
-  await waitFor('window.previewEditor()?.getPosition().lineNumber === 150');
-  // 定位必须真的把视图滚过去，而不是只改光标：150 行在首屏之外。
-  assert.equal(await window.webContents.executeJavaScript('window.previewEditor().getScrollTop() > 0'), true);
-  await waitFor('!!document.querySelector(".lx-preview-line-flash")');
+  await waitFor('document.querySelector(".code-line.is-flash .code-no")?.textContent === "150"');
+  // 定位必须真的把视图滚过去，而不是只标一行：150 行在首屏之外。
+  assert.equal(await window.webContents.executeJavaScript('window.previewProbe().scrollTop > 0'), true);
 
   // 再点一次同一个链接：滚动位置先归零，仍要能回到那一行（行定位请求必须可重入）。
-  await window.webContents.executeJavaScript('window.previewEditor().setScrollTop(0)');
-  await waitFor('window.previewEditor().getScrollTop() === 0');
+  await window.webContents.executeJavaScript('window.previewSetScrollTop(0)');
+  await waitFor('window.previewProbe().scrollTop === 0');
   await window.webContents.executeJavaScript('document.querySelector(".lx-local-file").click()');
-  await waitFor('window.previewEditor().getScrollTop() > 0');
+  await waitFor('window.previewProbe().scrollTop > 0');
 
   // 键盘：链接自身可聚焦，Enter 走同一条通路。
   await window.webContents.executeJavaScript(`(() => {
-    window.previewEditor().setScrollTop(0);
+    window.previewSetScrollTop(0);
     const link = document.querySelector('.lx-local-file');
     link.focus();
     link.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   })()`);
-  await waitFor('window.previewEditor().getScrollTop() > 0');
+  await waitFor('window.previewProbe().scrollTop > 0');
   assert.deepEqual(remoteRequests, []);
   console.log('本地文件链接验证通过: 文件图标、无 href/下划线、tooltip 全路径、点击与键盘唤起预览并定位 150 行、重复点击可重定位');
 
@@ -229,7 +236,7 @@ const linkMessage = { id: 'link-message', role: 'assistant', content: ${JSON.str
 
   await window.webContents.executeJavaScript('document.querySelector(\'[data-testid="file-preview-source-btn"]\').click()');
   await waitFor('!document.querySelector(\'[data-testid="file-markdown-preview"]\')');
-  await waitFor('window.previewEditor()?.getValue().includes("# LingXi 预览")');
+  await waitFor('window.previewProbe().text.includes("# LingXi 预览")');
   assert.equal(
     await window.webContents.executeJavaScript('document.querySelector(\'[data-testid="file-preview-source-btn"]\')?.getAttribute("aria-pressed")'),
     'true'

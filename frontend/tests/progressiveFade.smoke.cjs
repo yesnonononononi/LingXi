@@ -55,10 +55,11 @@ window.copied = ''; Object.defineProperty(navigator, 'clipboard', { value: { wri
       if (mutation === 'cleanup' && id.replaceAll('\\', '/').endsWith('/src/components/chat/MarkdownContent.ts')) {
         return source.replace('reveal.expire(performance.now());', 'void 0;');
       }
-      if (id.replaceAll('\\', '/').endsWith('/src/utils/markdown.ts')) {
+      if (id.replaceAll('\\', '/').endsWith('/src/utils/codeHighlight.ts')) {
+        // 计数挂在「真正执行语法分析」的函数上：缓存命中不算重复高亮。
         return source.replace(
-          'highlighted = hljs.highlight(str, { language: validLang, ignoreIllegals: true }).value;',
-          'window.hljsCalls = (window.hljsCalls || 0) + 1; highlighted = hljs.highlight(str, { language: validLang, ignoreIllegals: true }).value;'
+          'function renderCode(code: string, language: string, isDark: boolean): string {',
+          'function renderCode(code: string, language: string, isDark: boolean): string { window.highlightCalls = (window.highlightCalls || 0) + 1;'
         );
       }
     },
@@ -177,8 +178,8 @@ window.copied = ''; Object.defineProperty(navigator, 'clipboard', { value: { wri
   for (const selector of ['li', 'table', 'p > code']) {
     assert.equal(await evaluate(`document.querySelectorAll(${JSON.stringify(selector)}).length`), 1);
   }
-  assert.equal(await evaluate('document.querySelector("code.hljs").textContent'), code);
-  assert.ok(await evaluate('document.querySelectorAll(".hljs-keyword, .hljs-number").length') > 0);
+  assert.equal(await evaluate('document.querySelector("code.lx-code").textContent'), code);
+  assert.ok(await evaluate('document.querySelectorAll("code.lx-code span[style*=\\"color\\"]").length') > 0);
   assert.equal(await evaluate('document.querySelectorAll(".block-toolbar .codex-text-arrival").length'), 0);
   await evaluate('document.querySelector(".copy-code-btn").click()');
   await waitFor(`window.copied === ${JSON.stringify(code)}`, '复制内容必须保持原始代码');
@@ -189,8 +190,8 @@ window.copied = ''; Object.defineProperty(navigator, 'clipboard', { value: { wri
     await new Promise(resolve => setTimeout(resolve, 550));
     const prevStrong = document.querySelector('strong');
     const prevTable = document.querySelector('table');
-    const prevCode = document.querySelector('code.hljs');
-    const hljsBefore = window.hljsCalls || 0;
+    const prevCode = document.querySelector('code.lx-code');
+    const highlightBefore = window.highlightCalls || 0;
     let current = base;
     for (const chunk of ['，继续', '流式', '追加', '文字']) {
       current += chunk;
@@ -199,15 +200,15 @@ window.copied = ''; Object.defineProperty(navigator, 'clipboard', { value: { wri
     return {
       sameStrong: document.querySelector('strong') === prevStrong,
       sameTable: document.querySelector('table') === prevTable,
-      sameCode: document.querySelector('code.hljs') === prevCode,
-      extraHljsCalls: (window.hljsCalls || 0) - hljsBefore,
+      sameCode: document.querySelector('code.lx-code') === prevCode,
+      extraHighlightCalls: (window.highlightCalls || 0) - highlightBefore,
     };
   })()`);
   assert.deepEqual(blockReuse, {
     sameStrong: true,
     sameTable: true,
     sameCode: true,
-    extraHljsCalls: 0,
+    extraHighlightCalls: 0,
   }, '已定型顶层块与代码块在后续段落流式追加时必须复用节点与高亮结果');
   await fs.writeFile(path.join(output, 'markdown.png'), (await window.webContents.capturePage()).toPNG());
 

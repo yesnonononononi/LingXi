@@ -117,15 +117,15 @@ import {createApp} from 'vue'; import App from './App.vue'; createApp(App).mount
       const sample = () => {
         const button = document.querySelector('#live .copy-code-btn');
         if (!button) { requestAnimationFrame(sample); return; }
-        const shown = document.querySelector('#live code.hljs').textContent;
+        const shown = document.querySelector('#live code.lx-code').textContent;
         button.click(); Promise.resolve().then(() => resolve({shown,copied:window.copied}));
       }; requestAnimationFrame(sample);
     });
   })()`);
   assert.ok(copied.shown.length < code.length, '复制守卫必须在代码仍有积压时执行');
   assert.equal(copied.copied, code, '复制必须取已收到的完整代码');
-  await waitFor(`document.querySelector('#live code.hljs').textContent === ${JSON.stringify(code)}`,'代码最终内容不完整');
-  assert.ok(await evaluate('document.querySelectorAll("#live .hljs-keyword").length') > 0);
+  await waitFor(`document.querySelector('#live code.lx-code').textContent === ${JSON.stringify(code)}`,'代码最终内容不完整');
+  assert.ok(await evaluate('document.querySelectorAll("#live code.lx-code span[style*=color]").length') > 0);
 
   const lines = Array.from({length:45},(_,index)=>`第 ${index} 行连续思考内容`).join('\n');
   await evaluate(`window.remount(${JSON.stringify(lines)}, true, true, true)`);

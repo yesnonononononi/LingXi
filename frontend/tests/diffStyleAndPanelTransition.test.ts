@@ -210,3 +210,35 @@ test('控制栏关闭防漂移与侧边栏防挤压布局契约', () => {
     '面板宽度过渡必须存在，否则 flexbox 会瞬间扣减宽度挤压左侧正文区'
   );
 });
+
+test('代码着色只有一套实现：三处代码渲染共用 utils/codeHighlight', () => {
+  const sourceRoot = path.resolve(__dirname, '../src');
+  const offenders: string[] = [];
+  const walk = (dir: string): void => {
+    for (const entry of fs.readdirSync(dir, {withFileTypes: true})) {
+      if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+        continue;
+      }
+      if (!/\.(vue|ts|css)$/.test(entry.name)) continue;
+      const text = fs.readFileSync(full, 'utf8');
+      for (const needle of ['highlight.js', 'hljs', 'monaco-editor', 'vue-monaco-editor']) {
+        if (text.includes(needle)) offenders.push(`${path.relative(sourceRoot, full)}: ${needle}`);
+      }
+    }
+  };
+  walk(sourceRoot);
+  assert.deepEqual(offenders, [], `不得再引入第二套代码渲染/高亮实现:\n${offenders.join('\n')}`);
+
+  const consumers = [
+    '../src/components/chat/FilePreviewPanel.vue',
+    '../src/components/common/CodePreview.vue',
+    '../src/utils/markdown.ts',
+  ];
+  for (const relative of consumers) {
+    const text = fs.readFileSync(path.resolve(__dirname, relative), 'utf8');
+    assert.match(text, /from '\.{1,2}\/[^']*codeHighlight'/, `${relative} 必须复用 codeHighlight，不得自建着色路径`);
+  }
+});

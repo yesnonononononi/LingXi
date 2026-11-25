@@ -140,9 +140,8 @@ test('流式渲染减负守卫：移除 sync 同步重算风暴、尾迹合并�
     /staticBlockCache/,
     'MarkdownContent 必须缓存已定型顶层块 VNode，避免每个 Token 递归重建已完成段落与代码块'
   );
-  assert.match(
-    markdownSource,
-    /highlightCache/,
-    'markdown.ts 必须缓存已完成代码块的高亮 HTML，避免后续 Token 重复执行 hljs'
-  );
+  assert.match(markdownSource, /highlightCodeSync/,
+    '围栏代码必须走 utils/codeHighlight 的同步着色（异步会把代码块摘出流式显现）');
+  assert.doesNotMatch(markdownSource, /highlight\.js/,
+    '项目内不得再引入第二套高亮库');
 });

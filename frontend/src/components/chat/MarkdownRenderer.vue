@@ -1,6 +1,7 @@
 ﻿<script setup lang="ts">
-import {computed, inject, watch} from 'vue';
+import {computed, inject, ref, watch} from 'vue';
 import {renderMarkdownDocument} from '../../utils/markdown';
+import {preloadCodeLang, takePendingCodeLangs} from '../../utils/codeHighlight';
 import {LOCAL_FILE_LINE_ATTR, LOCAL_FILE_LINK_CLASS, LOCAL_FILE_PATH_ATTR} from '../../utils/localFileLink';
 import {FILE_PREVIEW_KEY} from '../../types/filePreview';
 import {useCopyFeedback} from '../../composables/useCopyFeedback';
@@ -49,8 +50,25 @@ watch(displayedContent, () => {
   if (props.thinkingText || props.smoothStreaming) emit('content-rendered');
 }, { flush: 'post' });
 
-const markdownDocument = computed(() => renderMarkdownDocument(displayedContent.value, streaming.value));
+/** 围栏语法包加载完成后推一格，触发文档重渲染补上颜色。 */
+const highlightRevision = ref(0);
+const markdownDocument = computed(() => {
+  void highlightRevision.value;
+  return renderMarkdownDocument(displayedContent.value, streaming.value, isDark.value);
+});
 const renderedHtml = computed(() => markdownDocument.value.html);
+
+/**
+ * 围栏语法包是异步加载的：首次遇到某种语言时先出纯文本并登记，
+ * 加载完再重渲染一次把颜色补上——着色本身必须同步，否则代码块会被摘出流式显现。
+ */
+watch(markdownDocument, () => {
+  const pending = takePendingCodeLangs();
+  if (!pending.length) return;
+  void Promise.all(pending.map(preloadCodeLang)).then(() => {
+    highlightRevision.value++;
+  });
+});
 
 // 普通代码块由 Markdown 生成，事件委托可以复用同一套复制反馈。
 const { copy: copyRaw } = useCopyFeedback();
@@ -101,7 +119,7 @@ const handleContainerClick = async (event: MouseEvent) => {
     const container = event.currentTarget as HTMLElement;
     const index = [...container.querySelectorAll('.copy-code-btn[data-code]')].indexOf(btn);
     const template = document.createElement('template');
-    template.innerHTML = renderMarkdownDocument(props.content || '', streaming.value).html;
+    template.innerHTML = renderMarkdownDocument(props.content || '', streaming.value, isDark.value).html;
     encoded = template.content.querySelectorAll('.copy-code-btn[data-code]')[index]?.getAttribute('data-code') ?? encoded;
   }
   if (!encoded) return;
