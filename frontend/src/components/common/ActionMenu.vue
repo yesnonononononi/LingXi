@@ -221,7 +221,6 @@ const triggerVariants = computed(() => (props.triggerVariant === 'text' ? 'actio
   height: 1.75rem;
   padding: 0;
   border: 0;
-  border-radius: var(--lx-radius-md);
   color: var(--lx-text-secondary);
   background: transparent;
   cursor: pointer;
