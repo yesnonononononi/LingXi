@@ -233,15 +233,6 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
       </button>
     </div>
 
-    <p class="plugins-group-hint">
-      <template v-if="activeGroup === 'builtin'">
-        随应用一起分发，跟版本更新；不能卸载，只能停用。
-      </template>
-      <template v-else>
-        你自己装的插件，装的是目录快照，改仓库或源目录不会自动生效。
-      </template>
-    </p>
-
     <p v-if="actionError || loadError" class="plugins-error">{{ actionError || loadError }}</p>
 
     <section>
@@ -449,11 +440,6 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
   color: var(--lx-text-primary);
   background: var(--lx-surface-elevated);
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
-}
-.plugins-group-hint {
-  margin: -0.25rem 0 0.25rem;
-  font-size: 12px;
-  color: var(--lx-text-tertiary);
 }
 .plugins-empty {
   padding: 1.25rem;

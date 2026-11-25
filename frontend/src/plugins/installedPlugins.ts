@@ -238,7 +238,8 @@ function registerInstalled(api: ElectronPluginsAPI, manifest: InstalledPluginMan
     // 内置插件随应用签名分发：默认启用，并继承写盘 / 文件监听 / 画布 MCP 这些受信能力
     // builtin 必须显式传：设置页靠它把插件分到「内置插件」Tab，trusted 只是同一来源的派生量
     builtin: manifest.builtin === true,
-    removable: manifest.removable !== false,
+    // 内置插件随应用一起分发，删掉下次启动原样回来：不给卸载入口（主进程同样以「预置插件不能卸载」拒绝）
+    removable: manifest.builtin !== true && manifest.removable !== false,
     trusted: manifest.builtin === true,
     autoActivate: manifest.builtin === true,
     async resolveAsset(relativePath) {
