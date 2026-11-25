@@ -177,30 +177,12 @@ export function useChatScroll(options: ChatScrollOptions) {
     scrollToBottomForce('smooth');
   };
 
-  // 每个被观察目标上一次的高度。宽度变化（侧栏开合、面板拖拽）不改变「是否在底部」，
-  // 却会让下面的回调在动画期间每帧跑一次读 scrollHeight → 写 scrollTop 的往返。
-  const observedHeights = new Map<Element, number>();
-
-  /** 只有高度真的变了才算「布局变化」；首次通知（无历史值）按变化处理，保证挂载当帧吸底。 */
-  const hasHeightChanged = (entries: ResizeObserverEntry[]): boolean => {
-    let changed = false;
-    for (const entry of entries) {
-      const height = Math.round(entry.contentRect.height);
-      if (observedHeights.get(entry.target) !== height) changed = true;
-      observedHeights.set(entry.target, height);
-    }
-    return changed;
-  };
-
   // 折叠动画在下一帧后仍会改高度，必须在绘制前继续吸底；手动上滑后只更新距离。
   const stopWatchingScrollElement = watch(getScrollElement, (el) => {
     resizeObserver?.disconnect();
     resizeObserver = null;
-    observedHeights.clear();
     if (!el || typeof ResizeObserver === 'undefined') return;
-    resizeObserver = new ResizeObserver((entries) => {
-      // 拿不到条目（极简替身）时无从判断宽高，退回旧行为：宁可多吸一次底，也不能丢跟随。
-      if (entries.length > 0 && !hasHeightChanged(entries)) return;
+    resizeObserver = new ResizeObserver(() => {
       if (shouldAutoScroll.value && !isSmoothScrolling) {
         performScrollToBottom('auto');
       } else {

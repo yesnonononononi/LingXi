@@ -34,15 +34,9 @@ export function useSidePanelWidthGuard(hostRef: Ref<HTMLElement | null>, width: 
     measure();
     const row = host?.parentElement;
     if (!row || typeof ResizeObserver === 'undefined') return;
-    // 用通知里的 contentRect，不再 getBoundingClientRect：拖拽与侧栏开合期间这条回调每帧都跑，
-    // 每帧一次强制同步布局足够把动画拖成幻灯片。承载行内边距为 0，content-box 宽度即行宽。
-    observer = new ResizeObserver((entries) => {
-      rowWidth.value = entries[0]
-        ? Math.round(entries[0].contentRect.width)
-        : Math.round(row.getBoundingClientRect().width);
-      const clamped = clampWidth(width.value);
-      // 夹紧结果没变就不写回，避免每帧白跑一次面板重渲染。
-      if (clamped !== width.value) width.value = clamped;
+    observer = new ResizeObserver(() => {
+      measure();
+      width.value = clampWidth(width.value);
     });
     observer.observe(row);
   };
