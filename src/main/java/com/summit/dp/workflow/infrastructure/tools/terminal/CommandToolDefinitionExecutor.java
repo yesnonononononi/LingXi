@@ -3,6 +3,7 @@ package com.summit.dp.workflow.infrastructure.tools.terminal;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.anno.Tool;
 import com.summit.core.anno.type.*;
+import com.summit.core.runtime.workspace.CommandRequest;
 import com.summit.core.runtime.workspace.ShellType;
 import com.summit.core.runtime.workspace.Workspace;
 import com.summit.core.runtime.workspace.WorkspaceCommands;
@@ -29,8 +30,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 
 @Slf4j
 @Getter
@@ -84,11 +85,14 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
     private final TerminalSecurityPolicy security;
     private final BackendProcesser background;
     private final CommandToolProperties properties;
-    public CommandToolDefinitionExecutor(ObjectMapper mapper, TerminalSecurityPolicy security, BackendProcesser background) {
-        this(mapper, security, background, new CommandToolProperties());
+
+    /**
+     * 只装配 JSON 映射：没有安全检查、没有后台服务，用于本地覆盖与 schema 契约测试。
+     * 生产装配走 {@link #CommandToolDefinitionExecutor(ObjectMapper, TerminalSecurityPolicy, BackendProcesser, CommandToolProperties)}。
+     */
+    public CommandToolDefinitionExecutor(ObjectMapper mapper) {
+        this(mapper, null, null, new CommandToolProperties());
     }
-    public CommandToolDefinitionExecutor(ObjectMapper mapper) { this(mapper, null, null); }
-    public CommandToolDefinitionExecutor(ObjectMapper mapper, TerminalSecurityPolicy security) { this(mapper, security, null); }
 
     @Override
     public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {
@@ -124,12 +128,17 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
                 throwIf(turnId == null, "后台任务缺少所属轮次");
                 Long executionId = ExecutionIdentity.numericOrNull(toolExecution.getExecutionId());
                 throwIf(executionId == null || executionId <= 0, "后台任务缺少有效执行标识");
-                Long taskId = background.submit(request.getCommand(), request.getDescription(), sessionId, turnId,
-                        executionId, shellType, workspace, properties.getBackgroundTimeout().toSeconds(), toolExecution.getToolDefinition().maxOutput());
+                throwIf(sessionId == null, "后台任务缺少会话身份");
+                CommandRequest command = commandRequest(request, shellType, workspace,
+                        properties.getBackgroundTimeout(), toolExecution.getToolDefinition().maxOutput());
+                Long taskId = background.submit(new BackendProcesser.Submission(sessionId, turnId, executionId,
+                        request.getDescription(), workspace, command));
                 return ToolExecuteResult.success(objectMapper.writeValueAsString(Map.of("taskId", taskId.toString(),
                         "message", "后台任务已登记；结果不会自动通知，需要时用 manage_command 查询结果或停止任务")), ToolResultType.NORMAL, buildMetadata(request));
             }
-            return process(request, shellType, toolExecution.getWorkspace(), toolExecution.getToolDefinition());
+            return process(commandRequest(request, shellType, workspace,
+                    Duration.ofSeconds(toolExecution.getToolDefinition().timeout()),
+                    toolExecution.getToolDefinition().maxOutput()), request, workspace);
 
         } catch (InterruptedException e) {
             // 打断来自框架的停止执行（或工具超时后的 future.cancel）：进程已由 ProcessCoordinator
@@ -146,18 +155,45 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
         }
     }
 
-    public ToolExecuteResult process(ExecuteCommandRequest request, ShellType shell, Workspace workspace, ToolDefinition<?> toolDefinition) throws IOException, InterruptedException {
+    /**
+     * 把一次调用收敛成框架认的命令请求：命令文本只解析一次 shell，工作目录与字符集取自工作空间，
+     * 时限与输出预算由工具定义（前台）或后台配置（后台）给出。
+     *
+     * @param request   模型下发的参数
+     * @param shell     本次调用解析出的解释器
+     * @param workspace 目标工作空间
+     * @param timeout   本次执行的时限
+     * @param maxOutput 本次保留的输出字符预算
+     * @return 交给 {@link WorkspaceCommands#execute} 的命令请求
+     */
+    private CommandRequest commandRequest(ExecuteCommandRequest request, ShellType shell, Workspace workspace,
+                                          Duration timeout, long maxOutput) {
+        return CommandRequest.builder(request.getCommand())
+                .shell(shell)
+                .workDir(workspace.workDir())
+                .charset(workspace.runtimeEnvironment().charset())
+                .timeout(timeout)
+                .maxOutputChars(maxOutput)
+                .build();
+    }
+
+    /**
+     * 前台执行一条命令并把结果翻译成工具回执。
+     *
+     * <p>超时、截断、非零退出码的文案都在这里定型：模型只需要知道「失败原因」和「还能怎么做」。</p>
+     *
+     * @param command   命令请求
+     * @param request   原始参数，用于回填意图元数据
+     * @param workspace 目标工作空间
+     * @return 工具回执
+     * @throws IOException          命令无法启动或 I/O 失败
+     * @throws InterruptedException 等待过程被中断，进程已由框架回收
+     */
+    private ToolExecuteResult process(CommandRequest command, ExecuteCommandRequest request, Workspace workspace)
+            throws IOException, InterruptedException {
 
         // 原始命令连同本次解析出的 shell 交给框架，shell 的启动参数由 ShellType 构造。
-        WorkspaceCommands.CommandResult result = workspace.bridge().commands().execute(
-                request.getCommand(),
-                shell,
-                workspace.workDir(),
-                workspace.runtimeEnvironment().charset(),
-                toolDefinition.timeout(),
-                TimeUnit.SECONDS,
-                toolDefinition.maxOutput()
-        );
+        WorkspaceCommands.CommandResult result = workspace.bridge().commands().execute(command);
 
         if (result.timedOut()) {
             return ToolExecuteResult.err("process timeout", ToolResultType.NORMAL, buildMetadata(request));
@@ -170,7 +206,7 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
             processResult += String.format("""
                     [OUTPUT_TRUNCATED] 命令输出超过 %s token 的系统预算，已自动截断。
                     请改用更精确的命令；
-                    """, toolDefinition.maxOutput()
+                    """, command.maxOutputChars()
             );
         }
         return result.exitCode() == 0

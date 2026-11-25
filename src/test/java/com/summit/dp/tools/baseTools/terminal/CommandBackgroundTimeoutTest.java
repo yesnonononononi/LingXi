@@ -2,6 +2,7 @@ package com.summit.dp.tools.baseTools.terminal;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.runtime.RuntimeEnvironment;
+import com.summit.core.runtime.workspace.CommandRequest;
 import com.summit.core.runtime.workspace.Workspace;
 import com.summit.core.runtime.workspace.WorkspaceBridge;
 import com.summit.core.runtime.workspace.WorkspaceCommands;
@@ -87,8 +88,8 @@ class CommandBackgroundTimeoutTest {
         when(workspace.workDir()).thenReturn(".");
         when(workspace.bridge()).thenReturn(bridge);
         when(bridge.commands()).thenReturn(commands);
-        when(background.submit("echo test", "验证时限", 10L, 20L, 100L, null, workspace, expectedSeconds, 5000L)).thenReturn(123L);
-        when(commands.execute("echo test", null, ".", StandardCharsets.UTF_8, 240L, TimeUnit.SECONDS, 5000L))
+        when(background.submit(any(BackendProcesser.Submission.class))).thenReturn(123L);
+        when(commands.execute(any(CommandRequest.class)))
                 .thenReturn(new WorkspaceCommands.CommandResult(0, "test", false, false));
         ToolDefinition<CommandToolDefinitionExecutor> definition = AnnotatedToolTestDefinitions.create(CommandToolDefinitionExecutor.class, new CommandToolDefinitionExecutor(new ObjectMapper(), null, background, properties));
         assertEquals(240L, definition.timeout());
@@ -101,12 +102,19 @@ class CommandBackgroundTimeoutTest {
                 .args("{\"command\":\"echo test\",\"intention\":\"验证时限\",\"background\":true}").build();
         ToolExecuteResult result = definition.executor().execute(call);
         assertTrue(result.isSuccess(), result.getToolOutput());
-        verify(background).submit("echo test", "验证时限", 10L, 20L, 100L, null, workspace, expectedSeconds, 5000L);
+        verify(background).submit(argThat(submission -> submission.sessionId() == 10L
+                && submission.turnId() == 20L
+                && submission.executionId() == 100L
+                && "验证时限".equals(submission.intention())
+                && Duration.ofSeconds(expectedSeconds).equals(submission.command().timeout())
+                && submission.command().maxOutputChars() == 5000L));
         verifyNoInteractions(commands);
 
         call.setArgs("{\"command\":\"echo test\",\"intention\":\"验证时限\",\"background\":false}");
         assertTrue(definition.executor().execute(call).isSuccess());
-        verify(commands).execute("echo test", null, ".", StandardCharsets.UTF_8, 240L, TimeUnit.SECONDS, 5000L);
+        verify(commands).execute(argThat(request -> "echo test".equals(request.command())
+                && Duration.ofSeconds(240).equals(request.timeout())
+                && request.maxOutputChars() == 5000L));
         verifyNoMoreInteractions(background);
     }
 

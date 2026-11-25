@@ -25,6 +25,7 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -119,8 +120,12 @@ class FileToolEncodingTest {
     private boolean sandboxRunsCommands(Workspace workspace) {
         try {
             return workspace.bridge().commands()
-                    .execute("echo sandbox-alive", workspace.workDir(),
-                            workspace.runtimeEnvironment().charset(), 10, TimeUnit.SECONDS, 4096)
+                    .execute(CommandRequest.builder("echo sandbox-alive")
+                            .workDir(workspace.workDir())
+                            .charset(workspace.runtimeEnvironment().charset())
+                            .timeout(Duration.ofSeconds(10))
+                            .maxOutputChars(4096)
+                            .build())
                     .output().contains("sandbox-alive");
         } catch (Exception notUsable) {
             return false;

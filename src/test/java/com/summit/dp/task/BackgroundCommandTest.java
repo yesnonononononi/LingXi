@@ -16,6 +16,7 @@ import com.summit.core.runtime.RuntimeEnvironment;
 import com.summit.core.runtime.loop.ExecutionControlSignal;
 import com.summit.core.runtime.loop.LoopContext;
 import com.summit.core.runtime.loop.LoopMessages;
+import com.summit.core.runtime.workspace.CommandRequest;
 import com.summit.core.runtime.workspace.Workspace;
 import com.summit.core.runtime.workspace.WorkspaceBridge;
 import com.summit.core.runtime.workspace.WorkspaceCommands;
@@ -131,7 +132,7 @@ class BackgroundCommandTest {
     @AfterEach void shutdown() { if (manager != null) manager.close(); if (database != null) database.shutdown(); }
 
     @Test void backgroundToolReturnsRealIdAndPersistsFailureOutputWithoutBlocking() throws Exception {
-        CommandToolDefinitionExecutor executor = new CommandToolDefinitionExecutor(json, null, submitter);
+        CommandToolDefinitionExecutor executor = new CommandToolDefinitionExecutor(json, null, submitter, new CommandToolProperties());
         ToolExecution call = call(executor, Map.of("command", command(1200, 7), "background", true, "intention", "验证后台输出"), 15);
         ToolExecuteResult receipt = assertTimeout(Duration.ofSeconds(3), () -> executor.execute(call));
         assertTrue(receipt.isSuccess(), receipt.toString());
@@ -158,7 +159,7 @@ class BackgroundCommandTest {
     }
 
     @Test void stopConfirmsProcessExitAndDoesNotAllowAnotherSessionToControlIt() throws Exception {
-        Long id = submitter.submit(command(60_000, 0), 10L, 20L, 100L, workspace, 80, 4096);
+        Long id = submitter.submit(submission(command(60_000, 0), 10L, 20L, 100L, workspace, 80, 4096));
         await(() -> manager.read(10L, id, false).getOutput().contains("ready:"));
         long pid = Long.parseLong(manager.read(10L, id, false).getOutput().strip().substring("ready:".length()));
         assertThrows(ClientException.class, () -> manager.read(99L, id, false));
@@ -173,7 +174,7 @@ class BackgroundCommandTest {
     }
 
     @Test void timeoutSettlesWithoutPollingOrAwaitingAndCapsRetainedOutput() throws Exception {
-        Long id = submitter.submit(command(60_000, 0), 10L, 20L, 100L, workspace, 2, 5);
+        Long id = submitter.submit(submission(command(60_000, 0), 10L, 20L, 100L, workspace, 2, 5));
         // 不用固定 sleep 等墙钟：后台超时靠自己的调度线程结算，机器被并行构建抢占时
         // 3.5 秒可能还不够（实测并发下会假红成 RUNNING）。改成有界轮询等「结算完成」这个事实，
         // 断言内容不变 —— 仍然是「不轮询、不阻塞等待就能结算」。
@@ -202,10 +203,10 @@ class BackgroundCommandTest {
         when(failing.bridge()).thenReturn(bridge); when(bridge.commands()).thenReturn(commands);
         when(failing.workDir()).thenReturn(temporary.toString());
         when(failing.runtimeEnvironment()).thenReturn(RuntimeEnvironment.builder().charset(StandardCharsets.UTF_8).build());
-        when(commands.startCommand(anyString(), any(), anyString(), any(), anyLong(), any(), anyLong())).thenThrow(new IOException("spawn failed"));
-        assertThrows(ClientException.class, () -> submitter.submit("echo test", 99L, 20L, 100L, failing, 10, 100));
+        when(commands.startCommand(any(CommandRequest.class))).thenThrow(new IOException("spawn failed"));
+        assertThrows(ClientException.class, () -> submitter.submit(submission("echo test", 99L, 20L, 100L, failing, 10, 100)));
         verifyNoInteractions(commands);
-        assertThrows(IOException.class, () -> submitter.submit("echo test", 10L, 20L, 100L, failing, 10, 100));
+        assertThrows(IOException.class, () -> submitter.submit(submission("echo test", 10L, 20L, 100L, failing, 10, 100)));
         List<TaskPO> rows = mapper.selectList(null);
         assertEquals(1, rows.size()); assertEquals("FAILED", rows.getFirst().getStatus());
         assertNotNull(rows.getFirst().getCompleteAt()); assertTrue(rows.getFirst().getOutput().contains("spawn failed"));
@@ -268,7 +269,7 @@ class BackgroundCommandTest {
         TerminalSecurityPolicy security = mock(TerminalSecurityPolicy.class);
         when(security.evaluate(anyString(), any())).thenReturn(new SecurityDecision(SecurityAction.DENY, "policy", "PROGRAM", null));
         BackendProcesser forbidden = mock(BackendProcesser.class);
-        CommandToolDefinitionExecutor executor = new CommandToolDefinitionExecutor(json, security, forbidden);
+        CommandToolDefinitionExecutor executor = new CommandToolDefinitionExecutor(json, security, forbidden, new CommandToolProperties());
         assertFalse(executor.execute(call(executor, Map.of("command", "echo test", "background", true), 10)).isSuccess());
         verifyNoInteractions(forbidden);
     }
@@ -292,16 +293,16 @@ class BackgroundCommandTest {
         when(controlled.runtimeEnvironment()).thenReturn(RuntimeEnvironment.builder().charset(StandardCharsets.UTF_8).build());
         CommandHandler handle = mock(CommandHandler.class);
         when(handle.await()).thenReturn(new CommandResult(8, "already exited", false, false));
-        when(commands.startCommand(anyString(), any(), anyString(), any(), anyLong(), any(), anyLong())).thenAnswer(invocation -> {
+        when(commands.startCommand(any(CommandRequest.class))).thenAnswer(invocation -> {
             List<TaskPO> rows = mapper.selectList(null);
             assertEquals(1, rows.size()); assertEquals("PENDING", rows.getFirst().getStatus());
             assertNotNull(rows.getFirst().getId()); return handle;
         });
-        Long id = submitter.submit("echo test", 10L, 20L, 100L, controlled, 10, 100);
+        Long id = submitter.submit(submission("echo test", 10L, 20L, 100L, controlled, 10, 100));
         await(() -> repository.findById(id).orElseThrow().getStatus().isTerminal());
         assertEquals(8, repository.findById(id).orElseThrow().getExitCode());
         assertEquals("already exited", manager.read(10L, id, false).getOutput());
-        verify(commands, never()).execute(anyString(), any(), anyString(), any(), anyLong(), any(), anyLong());
+        verify(commands, never()).execute(any(CommandRequest.class));
     }
 
     @Test void outputSnapshotFailureDoesNotPreventStoppingTheProcess() throws Exception {
@@ -370,10 +371,10 @@ class BackgroundCommandTest {
         when(controlled.bridge()).thenReturn(bridge); when(bridge.commands()).thenReturn(commands);
         when(controlled.workDir()).thenReturn(temporary.toString());
         when(controlled.runtimeEnvironment()).thenReturn(RuntimeEnvironment.builder().charset(StandardCharsets.UTF_8).build());
-        when(commands.startCommand(anyString(), any(), anyString(), any(), anyLong(), any(), anyLong()))
+        when(commands.startCommand(any(CommandRequest.class)))
                 .thenThrow(new InterruptedException("interrupted startup"));
         try {
-            assertThrows(InterruptedException.class, () -> submitter.submit("echo test", 10L, 20L, 100L, controlled, 10, 100));
+            assertThrows(InterruptedException.class, () -> submitter.submit(submission("echo test", 10L, 20L, 100L, controlled, 10, 100)));
             assertTrue(Thread.interrupted());
             List<TaskPO> tasks = mapper.selectList(null);
             assertEquals(1, tasks.size()); assertEquals("FAILED", tasks.getFirst().getStatus());
@@ -413,6 +414,18 @@ class BackgroundCommandTest {
                 .attributes(Map.of(ExecutionAttributes.SESSION_ID, 10L)).args(json.writeValueAsString(args))
                 .toolDefinition(ToolDefinition.builder().id("terminal-test").name("terminal-test").executor(executor).timeout(timeout).maxOutput(4096).build()).build();
     }
+    /** 后台登记入口：命令文本 + 任务归属身份 + 执行策略。 */
+    private BackendProcesser.Submission submission(String command, long sessionId, long turnId, long executionId,
+                                                   Workspace workspace, long timeoutSeconds, long maxOutputChars) {
+        return new BackendProcesser.Submission(sessionId, turnId, executionId, null, workspace,
+                CommandRequest.builder(command)
+                        .workDir(workspace.workDir())
+                        .charset(StandardCharsets.UTF_8)
+                        .timeout(Duration.ofSeconds(timeoutSeconds))
+                        .maxOutputChars(maxOutputChars)
+                        .build());
+    }
+
     private String command(long millis, int exit) {
         String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
         return "\"" + java + "\" \"" + temporary.resolve("Child.java") + "\" " + millis + " " + exit;

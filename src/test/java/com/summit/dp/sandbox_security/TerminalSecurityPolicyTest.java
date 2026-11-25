@@ -2,6 +2,7 @@ package com.summit.dp.sandbox_security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.runtime.RuntimeEnvironment;
+import com.summit.core.runtime.workspace.CommandRequest;
 import com.summit.core.runtime.workspace.ShellType;
 import com.summit.core.runtime.workspace.Workspace;
 import com.summit.core.runtime.workspace.WorkspaceBridge;
@@ -19,9 +20,11 @@ import com.summit.dp.sandbox_security.domain.model.SecurityRule;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.application.decision.CommandApprovalRegistrar;
 import com.summit.dp.workflow.infrastructure.policy.CommandPolicyConfig;
+import com.summit.dp.workflow.infrastructure.tools.config.properties.CommandToolProperties;
 import com.summit.dp.workflow.infrastructure.tools.terminal.CommandToolDefinitionExecutor;
 import org.junit.jupiter.api.Test;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
@@ -65,7 +68,7 @@ class TerminalSecurityPolicyTest {
     @Test void replayRechecksLatestDenialBeforeStartingAProcess() throws Exception {
         when(rules.rules(SecurityCategory.TERMINAL)).thenReturn(List.of(rule("echo", "PREFIX", SecurityAction.DENY)));
         ToolExecution call = call("echo approved-earlier");
-        ToolExecuteResult result = new CommandToolDefinitionExecutor(mapper, policy).execute(call);
+        ToolExecuteResult result = executor().execute(call);
         assertFalse(result.isSuccess());
         assertTrue(result.getToolOutput().contains("安全规则"));
         verifyNoInteractions(call.getWorkspace().bridge());
@@ -129,18 +132,24 @@ class TerminalSecurityPolicyTest {
         call.setAttributes(AgentPermissionMode.toAttributes(AgentPermissionMode.FULL_ACCESS));
         WorkspaceCommands commands = mock(WorkspaceCommands.class);
         when(call.getWorkspace().bridge().commands()).thenReturn(commands);
-        when(commands.execute(anyString(), any(), any(), any(), anyLong(), any(), anyLong()))
+        when(commands.execute(any(CommandRequest.class)))
                 .thenReturn(new WorkspaceCommands.CommandResult(0, "mocked", false, false));
-        assertTrue(new CommandToolDefinitionExecutor(mapper, policy).execute(call).isSuccess());
-        verify(commands).execute(eq("wsl --status"), any(), any(), any(), anyLong(), any(), anyLong());
+        assertTrue(executor().execute(call).isSuccess());
+        verify(commands).execute(argThat(request -> "wsl --status".equals(request.command())));
     }
+    /** 终端执行器：真实安全策略 + 未装配后台服务的默认配置。 */
+    private CommandToolDefinitionExecutor executor() {
+        return new CommandToolDefinitionExecutor(mapper, policy, null, new CommandToolProperties());
+    }
+
     private ToolExecution call(String command) throws Exception {
         Workspace workspace = mock(Workspace.class);
         WorkspaceBridge bridge = mock(WorkspaceBridge.class);
         when(workspace.bridge()).thenReturn(bridge);
-        when(workspace.runtimeEnvironment()).thenReturn(RuntimeEnvironment.builder().shellType(ShellType.CMD).build());
+        when(workspace.runtimeEnvironment()).thenReturn(RuntimeEnvironment.builder()
+                .shellType(ShellType.CMD).charset(StandardCharsets.UTF_8).build());
         return ToolExecution.builder().workspace(workspace).args(mapper.writeValueAsString(Map.of("command", command)))
                 .toolDefinition(ToolDefinition.builder().name("command-test").id("command-test")
-                        .executor(new CommandToolDefinitionExecutor(mapper, policy)).maxOutput(4096).timeout(10L).build()).build();
+                        .executor(executor()).maxOutput(4096).timeout(10L).build()).build();
     }
 }

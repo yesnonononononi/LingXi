@@ -1,6 +1,7 @@
 package com.summit.dp.workflow.infrastructure.goal;
 
 import com.summit.core.agent.Execution;
+import com.summit.core.runtime.workspace.CommandRequest;
 import com.summit.core.runtime.workspace.Workspace;
 import com.summit.core.runtime.workspace.WorkspaceCommands;
 import com.summit.dp.workflow.application.decision.ApprovalWorkspaceResolver;
@@ -8,7 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
-import java.util.concurrent.TimeUnit;
+import java.time.Duration;
 
 /**
  * 执行目标验收命令。
@@ -44,8 +45,12 @@ public class GoalAcceptanceRunner {
         }
         try {
             WorkspaceCommands.CommandResult result = workspace.bridge().commands().execute(
-                    command, null, workspace.workDir(), workspace.runtimeEnvironment().charset(),
-                    TIMEOUT_SECONDS, TimeUnit.SECONDS, MAX_OUTPUT_CHARS);
+                    CommandRequest.builder(command)
+                            .workDir(workspace.workDir())
+                            .charset(workspace.runtimeEnvironment().charset())
+                            .timeout(Duration.ofSeconds(TIMEOUT_SECONDS))
+                            .maxOutputChars(MAX_OUTPUT_CHARS)
+                            .build());
             if (result.timedOut()) {
                 return new Acceptance(false, "验收命令超过 " + TIMEOUT_SECONDS + " 秒仍未结束，已终止");
             }

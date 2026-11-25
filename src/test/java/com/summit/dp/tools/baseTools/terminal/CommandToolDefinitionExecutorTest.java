@@ -12,8 +12,8 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -40,16 +40,22 @@ class CommandToolDefinitionExecutorTest {
         when(workspace.bridge()).thenReturn(bridge);
         when(bridge.commands()).thenReturn(commands);
         when(workspace.workDir()).thenReturn(".");
-        when(commands.execute(anyString(), any(), eq("."), eq(StandardCharsets.UTF_8), eq(1L), eq(TimeUnit.SECONDS), eq(100L)))
+        when(commands.execute(any(CommandRequest.class)))
                 .thenReturn(new WorkspaceCommands.CommandResult(0, "A B", false, false));
         ToolDefinition<?> definition = ToolDefinition.builder().id("execute_command").name("execute_command")
                 .timeout(1L).maxOutput(100).executor(executor).build();
 
-        ToolExecuteResult result = executor.process(ExecuteCommandRequest.builder().command(command).build(),
-                null, workspace, definition);
+        ToolExecuteResult result = executor.execute(ToolExecution.builder().id("call").executionId("1")
+                .toolDefinition(definition).workspace(workspace).attributes(Map.of()).eventMetaData(Map.of())
+                .args(toJson(ExecuteCommandRequest.builder().command(command).build())).build());
 
         assertTrue(result.isSuccess());
-        verify(commands).execute(command, null, ".", StandardCharsets.UTF_8, 1L, TimeUnit.SECONDS, 100L);
+        verify(commands).execute(CommandRequest.builder(command)
+                .workDir(".")
+                .charset(StandardCharsets.UTF_8)
+                .timeout(Duration.ofSeconds(1))
+                .maxOutputChars(100)
+                .build());
     }
 
     @Test
@@ -58,8 +64,9 @@ class CommandToolDefinitionExecutorTest {
         ToolDefinition<?> definition = ToolDefinition.builder().id("execute_command").name("execute_command")
                 .timeout(1L).maxOutput(100).executor(executor).build();
 
-        ToolExecuteResult result = executor.process(ExecuteCommandRequest.builder().command("echo ok").build(),
-                null, workspace, definition);
+        ToolExecuteResult result = executor.execute(ToolExecution.builder().id("call").executionId("1")
+                .toolDefinition(definition).workspace(workspace).attributes(Map.of()).eventMetaData(Map.of())
+                .args(toJson(ExecuteCommandRequest.builder().command("echo ok").build())).build());
 
         assertEquals(0, result.getExitCode(), "真实进程退出码 0 应原样填入 exitCode");
         assertEquals(1, result.getCode(), "框架 code 语义不变：执行成功仍为 1");
@@ -72,8 +79,9 @@ class CommandToolDefinitionExecutorTest {
         ToolDefinition<?> definition = ToolDefinition.builder().id("execute_command").name("execute_command")
                 .timeout(1L).maxOutput(100).executor(executor).build();
 
-        ToolExecuteResult result = executor.process(ExecuteCommandRequest.builder().command("false").build(),
-                null, workspace, definition);
+        ToolExecuteResult result = executor.execute(ToolExecution.builder().id("call").executionId("1")
+                .toolDefinition(definition).workspace(workspace).attributes(Map.of()).eventMetaData(Map.of())
+                .args(toJson(ExecuteCommandRequest.builder().command("false").build())).build());
 
         assertEquals(1, result.getExitCode(), "真实进程退出码 1 应原样填入 exitCode");
         assertEquals(0, result.getCode(), "框架 code 语义不变：执行失败仍为 0");
@@ -89,7 +97,7 @@ class CommandToolDefinitionExecutorTest {
         when(workspace.bridge()).thenReturn(bridge);
         when(bridge.commands()).thenReturn(commands);
         when(workspace.workDir()).thenReturn(".");
-        when(commands.execute(anyString(), any(), eq("."), eq(StandardCharsets.UTF_8), eq(1L), eq(TimeUnit.SECONDS), eq(100L)))
+        when(commands.execute(any(CommandRequest.class)))
                 .thenReturn(new WorkspaceCommands.CommandResult(exitCode, output, false, false));
         return workspace;
     }
@@ -104,7 +112,7 @@ class CommandToolDefinitionExecutorTest {
         when(workspace.bridge()).thenReturn(bridge);
         when(bridge.commands()).thenReturn(commands);
         when(workspace.workDir()).thenReturn(".");
-        when(commands.execute(anyString(), any(), eq("."), eq(StandardCharsets.UTF_8), eq(1L), eq(TimeUnit.SECONDS), eq(100L)))
+        when(commands.execute(any(CommandRequest.class)))
                 .thenReturn(new WorkspaceCommands.CommandResult(0, "ok", false, false));
         ToolDefinition<?> definition = ToolDefinition.builder().id("execute_command").name("execute_command")
                 .timeout(1L).maxOutput(100).executor(executor).build();
@@ -114,7 +122,13 @@ class CommandToolDefinitionExecutorTest {
                 .args("{\"command\":\"Get-ChildItem\",\"shell\":\"pwsh\"}").build());
 
         assertTrue(result.isSuccess(), result.getToolOutput());
-        verify(commands).execute("Get-ChildItem", ShellType.PWSH, ".", StandardCharsets.UTF_8, 1L, TimeUnit.SECONDS, 100L);
+        verify(commands).execute(CommandRequest.builder("Get-ChildItem")
+                .shell(ShellType.PWSH)
+                .workDir(".")
+                .charset(StandardCharsets.UTF_8)
+                .timeout(Duration.ofSeconds(1))
+                .maxOutputChars(100)
+                .build());
     }
 
     @Test
@@ -144,15 +158,19 @@ class CommandToolDefinitionExecutorTest {
         Workspace workspace = mockedWorkspaceReturning(0, "mocked approval replay");
         when(workspace.runtimeEnvironment()).thenReturn(RuntimeEnvironment.builder()
                 .shellType(ShellType.BASH).charset(StandardCharsets.UTF_8).build());
-        when(workspace.bridge().commands().execute(anyString(), any(), eq("."), eq(StandardCharsets.UTF_8),
-                eq(240L), eq(TimeUnit.SECONDS), eq(100L)))
+        when(workspace.bridge().commands().execute(any(CommandRequest.class)))
                 .thenReturn(new WorkspaceCommands.CommandResult(0, "mocked approval replay", false, false));
         ToolExecuteResult result = executor.execute(execution("rm -rf /", "清空根目录", workspace));
 
         assertTrue(result.isSuccess(), result.getToolOutput());
         assertEquals("清空根目录", result.getToolMetaData().get(ExecuteCommandRequest.META_INTENTION));
-        verify(workspace.bridge().commands()).execute(eq("rm -rf /"), eq(ShellType.BASH), eq("."),
-                eq(StandardCharsets.UTF_8), eq(240L), eq(TimeUnit.SECONDS), eq(100L));
+        verify(workspace.bridge().commands()).execute(CommandRequest.builder("rm -rf /")
+                .shell(ShellType.BASH)
+                .workDir(".")
+                .charset(StandardCharsets.UTF_8)
+                .timeout(Duration.ofSeconds(240))
+                .maxOutputChars(100)
+                .build());
     }
 
     @Test
@@ -173,7 +191,7 @@ class CommandToolDefinitionExecutorTest {
         when(workspace.bridge()).thenReturn(bridge);
         when(bridge.commands()).thenReturn(commands);
         when(workspace.workDir()).thenReturn(".");
-        when(commands.execute(anyString(), any(), eq("."), eq(StandardCharsets.UTF_8), eq(240L), eq(TimeUnit.SECONDS), eq(100L)))
+        when(commands.execute(any(CommandRequest.class)))
                 .thenThrow(new InterruptedException("stop requested"));
 
         ToolExecuteResult result = executor.execute(execution("sleep 600", "长时间等待", workspace));
