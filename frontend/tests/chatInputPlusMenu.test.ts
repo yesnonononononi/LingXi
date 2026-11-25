@@ -51,6 +51,7 @@ function mountMenu(t: unknown, overrides: Record<string, unknown> = {}) {
     mcpStates: [],
     mcpLoading: false,
     mcpError: '',
+    plugins: [],
     initialGroup: null,
     onOpenGroup: (group: string) => { opened.push(group); },
     ...overrides
@@ -421,3 +422,72 @@ function captureBody(source: string, handlerName: string): string {
   assert.ok(matched, `找不到 ${handlerName} 实现`);
   return matched![1];
 }
+
+/**
+ * 「插件」分组：启停即生效，不需要像 MCP 那样判连接态。
+ *
+ * <p>守护两件事：动作必须按插件当前状态给出「启用 / 停用」，点击必须 emit `togglePlugin`
+ * 交给 pluginHost（菜单不自己调启停，否则启停记录与真实状态两处各写一份）。</p>
+ */
+test('插件分组：启用状态的插件给「停用」，点击 emit togglePlugin', async t => {
+  const toggledPlugins: Array<Record<string, unknown>> = [];
+  const settingsOpened: number[] = [];
+  const {root} = mountMenu(t, {
+    plugins: [
+      {id: 'liquid-glass-theme', name: '液态玻璃主题包', version: '1.0.0', active: true},
+      {id: 'design-prototype', name: '设计原型', version: '1.0.0', active: false}
+    ],
+    onTogglePlugin: (plugin: Record<string, unknown>) => { toggledPlugins.push(plugin); },
+    onOpenPluginsSettings: () => { settingsOpened.push(1); }
+  });
+  (groupButton(root, '插件').props.onClick as () => void)();
+  await nextTick();
+
+  const labels = harness.findAll(root, item => item.tag === 'button'
+    && String(item.props['data-testid'] ?? '').startsWith('plus-plugin-action-'))
+    .map(item => text(item).trim());
+  assert.deepEqual(labels, ['停用', '启用'],
+    `插件行必须按 active 给出唯一动作，实际 ${JSON.stringify(labels)}`);
+
+  (actionButton(root, '启用').props.onClick as () => void)();
+  await nextTick();
+  assert.deepEqual(toggledPlugins.map(item => item.id), ['design-prototype'],
+    `点击必须 emit togglePlugin 并带上该插件，实际 ${JSON.stringify(toggledPlugins)}`);
+
+  (actionButton(root, '打开插件设置').props.onClick as () => void)();
+  await nextTick();
+  assert.equal(settingsOpened.length, 1, '「打开插件设置」必须 emit openPluginsSettings');
+});
+
+test('插件分组：没有已安装插件时给占位，不渲染空的滚动框', async t => {
+  const {root} = mountMenu(t);
+  (groupButton(root, '插件').props.onClick as () => void)();
+  await nextTick();
+  assert.match(text(root), /没有已安装的插件/, '空清单必须给占位文案');
+  assert.equal(harness.findAll(root, item => String(item.props['data-testid'] ?? '').startsWith('plus-plugin-row-')).length, 0,
+    '空清单不得渲染插件行');
+});
+
+/**
+ * 宿主接线：插件启停只转交给 pluginHost，不在宿主里另写一套。
+ *
+ * <p>`togglePlugin` 负责写启停记录与回收副作用；宿主若自己调 `activatePlugin`/`deactivatePlugin`，
+ * 下次启动的恢复状态就和用户点的不一致。</p>
+ */
+test('宿主接线：插件启停走 togglePlugin，busy 先早退再置忙且 finally 清掉', () => {
+  const source = harness.readSource('../src/components/chat/ChatInputArea.vue');
+  const matched = /const handlePlusTogglePlugin = async \(plugin: \{ id: string \}\) => \{([\s\S]*?)\n\};/.exec(source);
+  assert.ok(matched, '找不到 handlePlusTogglePlugin 实现');
+  const body = matched![1];
+  assert.match(body, /await togglePlugin\(key\)/, '插件启停必须交给 pluginHost 的 togglePlugin');
+  assert.doesNotMatch(body, /activatePlugin|deactivatePlugin/,
+    '宿主不得自己调 activate/deactivate：启停记录会与用户操作脱节');
+  const guardIndex = body.indexOf('if (pluginBusy.value[key]) return;');
+  const busyOnIndex = body.indexOf('pluginBusy.value = {...pluginBusy.value, [key]: true}');
+  assert.notEqual(guardIndex, -1, '缺少 in-flight 早退守卫：连点会让同一插件被连续激活两次');
+  assert.ok(guardIndex < busyOnIndex, '早退守卫必须在置忙之前');
+  assert.match(body, /finally \{[\s\S]*\[key\]: false/, '清理 busy 必须落在 finally 里');
+  assert.match(source, /@toggle-plugin="handlePlusTogglePlugin"/, 'ChatInputArea 必须监听 toggle-plugin');
+  assert.match(source, /@open-plugins-settings="handleOpenPluginsSettings"/, 'ChatInputArea 必须监听 open-plugins-settings');
+});
+

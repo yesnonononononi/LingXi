@@ -57,7 +57,7 @@ import {
 } from '../../utils/pastedDocument';
 import {t} from '../../i18n';
 import {useShortcuts} from '../../composables/useShortcuts';
-import {runBeforeSendHooks, runInputKeydownHooks, usePluginHost} from '../../plugins/pluginHost';
+import {runBeforeSendHooks, runInputKeydownHooks, togglePlugin, usePluginHost} from '../../plugins/pluginHost';
 import {
   isAccessModeMismatch,
   resolveAccessBadgeKey,
@@ -877,7 +877,7 @@ const activeCommandIndex = ref(0);
 const commandRowRefs: (HTMLButtonElement | null)[] = [];
 const commandGlowRef = ref<HTMLSpanElement | null>(null);
 
-const { commands: pluginCommands } = usePluginHost();
+const { commands: pluginCommands, plugins: registeredPlugins } = usePluginHost();
 
 const buildInputActionContext = (): CommandActionContext => ({
   getText: () => inputText.value,
@@ -1137,6 +1137,7 @@ const loadPlusGroup = async (group: string) => {
   if (group === 'skills') await skillList.load();
   if (group === 'mcp' && !mcpLoading.value) await loadMcpServers();
   if (group === 'teams' && !plusMenuTeams.value.length) await fetchTeams();
+  // 插件分组不用在这取数据：已注册插件清单由 pluginHost 常驻内存，启动时已扫描完成
 };
 
 const handlePlusClick = () => {
@@ -1175,6 +1176,31 @@ const handlePlusSelectSkill = (skill: { name: string; description: string }) => 
 const handleOpenMcpSettings = () => {
   closePlusMenu();
   emit('openSettingsTab', 'mcp');
+};
+
+/**
+ * 「插件」分组：启停是前端本地行为（pluginHost 写启停记录），没有后端请求，所以不需要加载态。
+ *
+ * <p>按插件 id 记进行中标记：`togglePlugin` 激活插件要 `await` 插件自己的 `activate`，
+ * 期间按钮置灰挡连点，否则同一插件会被连续激活两次。</p>
+ */
+const pluginBusy = ref<Record<string, boolean>>({});
+
+const handlePlusTogglePlugin = async (plugin: { id: string }) => {
+  const key = plugin.id;
+  if (pluginBusy.value[key]) return;
+  pluginBusy.value = {...pluginBusy.value, [key]: true};
+  try {
+    await togglePlugin(key);
+  } finally {
+    // 不删键：菜单还开着时行内按钮要稳定存在，只把忙标记翻回去
+    pluginBusy.value = {...pluginBusy.value, [key]: false};
+  }
+};
+
+const handleOpenPluginsSettings = () => {
+  closePlusMenu();
+  emit('openSettingsTab', 'plugins');
 };
 
 /**
@@ -2170,7 +2196,7 @@ defineExpose({
       <!-- 底部工具栏行：允许换行。右侧面板夹紧后对话列最窄 400px（见 utils/chatColumnLayout），
            工具组合计约 450px 放不进一行 —— nowrap 会把整张卡片撑破、按钮被列裁掉 -->
       <div class="flex items-center justify-between pt-1 flex-wrap gap-x-2 gap-y-1.5 min-w-0">
-        <!-- 左侧工具组：+ 分组菜单（添加文件 / 模式 / 协作 / 技能 / MCP）、图片附件、Effort 强度 -->
+        <!-- 左侧工具组：+ 分组菜单（添加文件 / 模式 / 协作 / 技能 / MCP / 插件）、图片附件、Effort 强度 -->
         <div class="flex items-center gap-1 flex-nowrap shrink min-w-0">
           <!-- + 按钮 -->
           <!-- 菜单锚在这个容器上：底边与「+」按钮上沿齐平，而不是贴输入卡片的上沿 -->
@@ -2188,7 +2214,7 @@ defineExpose({
               <HugeiconsIcon :icon="PlusSignIcon as IconArray" :size="16" :stroke-width="2" />
             </button>
 
-            <!-- 「+」分组菜单：添加文件 / 模式 / 协作 / 技能 / MCP；二级浮层由子组件贴合各自分组行 -->
+            <!-- 「+」分组菜单：添加文件 / 模式 / 协作 / 技能 / MCP / 插件；二级浮层由子组件贴合各自分组行 -->
             <SlotOutlet
               v-if="isPlusMenuOpen"
               name="conversation.input.plusMenu"
@@ -2208,6 +2234,8 @@ defineExpose({
                 :mcp-loading="mcpLoading"
                 :mcp-error="mcpError"
                 :mcp-busy="mcpBusy"
+                :plugins="registeredPlugins"
+                :plugin-busy="pluginBusy"
                 :initial-group="plusMenuInitialGroup"
                 @upload-image="triggerUpload"
                 @update-plan-mode="handlePlusUpdatePlanMode"
@@ -2217,6 +2245,8 @@ defineExpose({
                 @open-mcp-settings="handleOpenMcpSettings"
                 @toggle-mcp="handlePlusToggleMcp"
                 @reconnect-mcp="handlePlusReconnectMcp"
+                @toggle-plugin="handlePlusTogglePlugin"
+                @open-plugins-settings="handleOpenPluginsSettings"
                 @open-group="loadPlusGroup"
               />
             </SlotOutlet>

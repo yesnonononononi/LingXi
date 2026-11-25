@@ -14,11 +14,12 @@ import {Tick02Icon} from '@hugeicons/core-free-icons';
 import {HugeiconsIcon, type IconArray} from '@hugeicons/vue';
 import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import type {McpConnectionStateVO, McpVO, SkillVO, TeamVO} from '../../types/chat';
+import type {RegisteredPluginInfo} from '../../plugins/types';
 import {isImageAvatar} from '../../utils/avatar';
 import {MUTED} from '../../utils/promptBarStyles';
 import {t} from '../../i18n';
 
-type PlusGroup = 'files' | 'mode' | 'teams' | 'skills' | 'mcp';
+type PlusGroup = 'files' | 'mode' | 'teams' | 'skills' | 'mcp' | 'plugins';
 
 const GROUPS: {key: PlusGroup; labelKey: string}[] = [
   {key: 'files', labelKey: 'chat.input.plusFiles'},
@@ -26,6 +27,7 @@ const GROUPS: {key: PlusGroup; labelKey: string}[] = [
   {key: 'teams', labelKey: 'chat.input.plusTeams'},
   {key: 'skills', labelKey: 'chat.input.plusSkills'},
   {key: 'mcp', labelKey: 'chat.input.plusMcp'},
+  {key: 'plugins', labelKey: 'chat.input.plusPlugins'},
 ];
 
 const props = defineProps<{
@@ -42,6 +44,10 @@ const props = defineProps<{
   mcpError: string;
   /** 按 `String(server.id)` 标记该行动作进行中；进行中禁用按钮，避免连点发出两次请求。 */
   mcpBusy?: Record<string, boolean>;
+  /** 已注册插件（宿主注入）：前端本地状态，不需要按需加载。 */
+  plugins: RegisteredPluginInfo[];
+  /** 按插件 id 标记启停进行中，激活是异步的，进行中禁用按钮挡连点。 */
+  pluginBusy?: Record<string, boolean>;
   /** 打开时要直接展开的分组（`/team` 之类命令直达协作面板，不必再点一次）。 */
   initialGroup?: string | null;
 }>();
@@ -56,6 +62,9 @@ const emit = defineEmits<{
   /** 行内启停 / 重连同样只报告意图：请求与状态写入都在宿主，菜单不自己发请求。 */
   (e: 'toggleMcp', server: McpVO): void;
   (e: 'reconnectMcp', server: McpVO): void;
+  /** 插件启停同样只报告意图：启停记录与副作用回收都在 pluginHost。 */
+  (e: 'togglePlugin', plugin: RegisteredPluginInfo): void;
+  (e: 'openPluginsSettings'): void;
   /** 某个分组被展开：数据加载在宿主，菜单只报告意图（否则点开的永远是一张空面板）。 */
   (e: 'openGroup', group: PlusGroup): void;
 }>();
@@ -97,7 +106,7 @@ const filteredSkills = computed<SkillVO[]>(() => {
 });
 
 /** 行内动作按钮：浮层只有 280px 宽，按钮固定不换行、不参与 flex 收缩，状态文案先让位。 */
-const MCP_ACTION_BTN = 'shrink-0 px-1.5 py-0.5 rounded-md border-0 outline-none cursor-pointer whitespace-nowrap text-lx-fs-xs leading-[16px] transition-colors bg-lx-primary/10 text-lx-primary hover:bg-lx-primary/16 disabled:opacity-50 disabled:cursor-not-allowed';
+const ACTION_BTN = 'shrink-0 px-1.5 py-0.5 rounded-md border-0 outline-none cursor-pointer whitespace-nowrap text-lx-fs-xs leading-[16px] transition-colors bg-lx-primary/10 text-lx-primary hover:bg-lx-primary/16 disabled:opacity-50 disabled:cursor-not-allowed';
 
 /** MCP 服务可能已配置但从未连过：状态缺失就只说「未连接」，不编造工具数。加载中整块只渲染占位，所以这里不必再判 loading。 */
 const findMcpState = (server: McpVO): McpConnectionStateVO | undefined =>
@@ -183,6 +192,13 @@ const runMcpAction = (server: McpVO): void => {
   }
   emit('toggleMcp', server);
 };
+
+const isPluginBusy = (plugin: RegisteredPluginInfo): boolean => props.pluginBusy?.[plugin.id] === true;
+
+const runPluginToggle = (plugin: RegisteredPluginInfo): void => {
+  if (isPluginBusy(plugin)) return;
+  emit('togglePlugin', plugin);
+};
 </script>
 
 <template>
@@ -220,9 +236,12 @@ const runMcpAction = (server: McpVO): void => {
             <svg v-else-if="group.key === 'skills'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
               <path stroke-linecap="round" stroke-linejoin="round" d="M6 19L18 5M8 5h10v10" />
             </svg>
-            <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+            <svg v-else-if="group.key === 'mcp'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
               <path stroke-linecap="round" d="M10 13a5 5 0 007 0l2-2a5 5 0 00-7-7l-1 1" />
               <path stroke-linecap="round" d="M14 11a5 5 0 00-7 0l-2 2a5 5 0 007 7l1-1" />
+            </svg>
+            <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9.5 4h5v2.2a2 2 0 104 0V4H20v5h-2.2a2 2 0 100 4H20v7h-5.5v-2.2a2 2 0 10-4 0V20H4v-7h2.2a2 2 0 100-4H4V4z" />
             </svg>
           </span>
           <span class="flex-1 min-w-0 truncate">{{ t(group.labelKey) }}</span>
@@ -369,7 +388,7 @@ const runMcpAction = (server: McpVO): void => {
                   <span class="min-w-0 truncate text-xs" :class="MUTED">{{ mcpStatusText(server) }}</span>
                   <button
                     type="button"
-                    :class="MCP_ACTION_BTN"
+                    :class="ACTION_BTN"
                     :disabled="isMcpBusy(server)"
                     :aria-busy="isMcpBusy(server) ? 'true' : undefined"
                     :aria-label="`${mcpActionLabel(server)} ${server.name}`"
@@ -383,6 +402,41 @@ const runMcpAction = (server: McpVO): void => {
           <div class="mt-1 pt-1 border-t border-lx-border-subtle">
             <button type="button" :class="ROW" @click="emit('openMcpSettings')">
               <span class="truncate text-lx-primary">{{ t('chat.input.plusMcpSettings') }}</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 插件：启停即生效，不需要像 MCP 那样等连接，行内只留一个动作按钮 -->
+        <div
+          v-else-if="activeGroup === group.key && group.key === 'plugins'"
+          :class="PANEL_SHELL"
+          data-slot="chat-input-plus-submenu"
+          role="menu"
+        >
+          <div class="max-h-32 overflow-y-auto scrollbar-thin">
+            <p v-if="!plugins.length" class="px-2 py-2 text-xs text-center" :class="MUTED">{{ t('chat.input.plusPluginEmpty') }}</p>
+            <!-- 行容器是 div：HTML 不允许 button 嵌套 button，名字本身不可点，动作是右侧独立按钮 -->
+            <div
+              v-for="plugin in plugins"
+              :key="plugin.id"
+              class="flex items-center justify-between gap-2 w-full px-2 py-1.5 rounded-lg text-lx-fs-lg leading-[18px] transition-colors hover:bg-lx-primary/8"
+              :data-testid="`plus-plugin-row-${plugin.id}`"
+            >
+              <span class="min-w-0 truncate text-lx-primary">{{ plugin.name }}</span>
+              <button
+                type="button"
+                :class="ACTION_BTN"
+                :disabled="isPluginBusy(plugin)"
+                :aria-busy="isPluginBusy(plugin) ? 'true' : undefined"
+                :aria-label="`${plugin.active ? t('chat.input.plusPluginDisable') : t('chat.input.plusPluginEnable')} ${plugin.name}`"
+                :data-testid="`plus-plugin-action-${plugin.id}`"
+                @click="runPluginToggle(plugin)"
+              >{{ plugin.active ? t('chat.input.plusPluginDisable') : t('chat.input.plusPluginEnable') }}</button>
+            </div>
+          </div>
+          <div class="mt-1 pt-1 border-t border-lx-border-subtle">
+            <button type="button" :class="ROW" @click="emit('openPluginsSettings')">
+              <span class="truncate text-lx-primary">{{ t('chat.input.plusPluginSettings') }}</span>
             </button>
           </div>
         </div>
