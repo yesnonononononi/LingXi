@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { highlightCodeLines, resolveCodeLang } from '../src/utils/codeHighlight';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -105,17 +106,20 @@ test('正文文件链接点开后预览面板必须自动展开', () => {
   );
 });
 
-test('diff 预览框文字按照代码风格与语法高亮渲染契约', () => {
+test('diff 预览框文字按照代码风格与语法高亮渲染契约', async () => {
   const panelSrc = fs.readFileSync(path.resolve(__dirname, '../src/components/chat/FilePreviewPanel.vue'), 'utf8');
 
-  // 1. 验证引入了 highlight.js
-  assert.match(panelSrc, /import hljs from 'highlight\.js'/, 'FilePreviewPanel 必须引入 highlight.js');
-
-  // 2. 验证模板中 diff-text 使用了 v-html="highlightLine(line.text)"
+  // 1. 着色只有一份实现：面板自己不再直接持有高亮库（逐行调 hljs 时 `.vue` 整段拿不到 token）
+  assert.doesNotMatch(
+    panelSrc,
+    /from 'highlight\.js'/,
+    '差异视图着色必须走 utils/codeHighlight，不得在面板里另引高亮库'
+  );
+  assert.match(panelSrc, /from '\.\.\/\.\.\/utils\/codeHighlight'/, 'FilePreviewPanel 必须复用统一的代码着色实现');
   assert.match(
     panelSrc,
-    /<span class="diff-text" v-html="highlightLine\(line\.text\)"><\/span>/,
-    'diff-text 必须通过 highlightLine 进行代码风格高亮渲染'
+    /v-html="diffLineHtml\[index\]"/,
+    'diff-text 必须渲染与 mergedLines 同下标的逐行 HTML'
   );
 
   // 3. 验证 diff-preview CSS 样式使用了标准代码等宽字体、tab-size、行号分隔线
@@ -123,10 +127,31 @@ test('diff 预览框文字按照代码风格与语法高亮渲染契约', () => 
   assert.match(panelSrc, /tab-size: 4/, 'diff-preview 必须设置 tab-size: 4 规范代码缩进');
   assert.match(panelSrc, /border-right: 1px solid var\(--file-line\)/, 'diff 行号列必须具有右侧分隔线规范排版');
 
-  // 4. 验证定义了 hljs 语法高亮类选择器（支持明暗双色）
-  assert.match(panelSrc, /\.diff-preview :deep\(\.hljs-keyword\)/, '必须为 diff 代码关键词配置高亮样式');
-  assert.match(panelSrc, /\.diff-preview :deep\(\.hljs-comment\)/, '必须为 diff 注释行配置高亮样式');
-  assert.match(panelSrc, /\.file-preview-panel\.is-dark \.diff-preview :deep\(\.hljs-keyword\)/, '深色模式下必须提供对应的代码高亮');
+  // 4. 语言映射：`.vue` 必须按 vue（含 `<script>` 段）着色；映射成 xml 时 TS 一个 token 都拿不到
+  assert.equal(resolveCodeLang('ChatMessageItem.vue'), 'vue');
+  assert.equal(resolveCodeLang('codeHighlight.ts'), 'typescript');
+  assert.equal(resolveCodeLang('README.md'), 'markdown');
+  assert.equal(resolveCodeLang('notes.unknown'), '', '未知扩展名必须返回空串，按纯文本渲染');
+
+  // 5. 行为：整份切片才对，跨行结构不能被逐行解析切开
+  const sample = [
+    '<script setup lang="ts">',
+    'const label = `',
+    'const notAKeyword',
+    '`;',
+    '</script>',
+  ].join('\n');
+  const lines = await highlightCodeLines(sample, 'vue', true);
+  assert.equal(lines.length, 5, '逐行 HTML 行数必须与入参一致，多一行少一行都会让颜色串行');
+  assert.ok(
+    (lines[1]!.match(/color:#[0-9a-f]{6}/gi) ?? []).length >= 3,
+    '.vue 的 script 段必须按 TS 着色（关键字 / 标识符 / 字符串各有颜色）'
+  );
+  assert.equal(
+    (lines[2]!.match(/<span /g) ?? []).length,
+    1,
+    '模板字符串跨行时中间那行必须是整体字符串 token；逐行着色会把它当成关键字'
+  );
 });
 
 test('控制栏关闭防漂移与侧边栏防挤压布局契约', () => {

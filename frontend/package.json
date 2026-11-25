@@ -207,6 +207,7 @@
   },
   "dependencies": {
     "adm-zip": "^0.5.16",
-    "electron-updater": "^6.8.9"
+    "electron-updater": "^6.8.9",
+    "shiki": "^4.6.0"
   }
 }

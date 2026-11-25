@@ -26,7 +26,7 @@ import {
   resolveDiffEndpoint
 } from '../../utils/filePreviewDiffView';
 import {isMarkdownFile} from '../../utils/filePreviewMarkdown';
-import hljs from 'highlight.js';
+import {escapeCodeHtml, highlightCodeLines, plainLines, resolveCodeLang} from '../../utils/codeHighlight';
 import {t} from '../../i18n';
 import ProjectPagePreview from './ProjectPagePreview.vue';
 import PreviewTabContextMenu from './PreviewTabContextMenu.vue';
@@ -354,47 +354,67 @@ const canUseLatest = computed<boolean>(() => canUseDiffView('latest', diffContex
 const mergedLines = computed<MergedDiffLine[]>(() =>
   active.value?.data ? mergeFullFileDiff(active.value.data.content, currentDiff.value.text) : []);
 
-const codeLanguage = computed(() => {
-  const name = active.value?.name.toLowerCase() ?? '';
-  if (name.endsWith('.vue')) return 'xml';
-  const extMatch = name.match(/\.([a-z0-9_-]+)$/);
-  const ext = extMatch ? extMatch[1] : '';
-  const extMap: Record<string, string> = {
-    js: 'javascript', mjs: 'javascript', cjs: 'javascript',
-    ts: 'typescript', mts: 'typescript', cts: 'typescript',
-    jsx: 'javascript', tsx: 'typescript',
-    java: 'java', kt: 'kotlin', kts: 'kotlin',
-    py: 'python', rb: 'ruby', go: 'go', rs: 'rust',
-    c: 'c', cpp: 'cpp', h: 'c', hpp: 'cpp', cs: 'csharp',
-    html: 'xml', xml: 'xml', svg: 'xml',
-    css: 'css', scss: 'scss', less: 'less',
-    json: 'json', yml: 'yaml', yaml: 'yaml',
-    sh: 'bash', bash: 'bash', zsh: 'bash', ps1: 'powershell',
-    sql: 'sql', md: 'markdown'
-  };
-  return extMap[ext] || (hljs.getLanguage(ext) ? ext : '');
-});
+const codeLanguage = computed<string>(() => resolveCodeLang(active.value?.name ?? ''));
 
-function escapeDiffHtml(str: string): string {
-  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
+/** 差异视图的逐行 HTML：与 `mergedLines` 同下标对齐，着色不参与合并逻辑。 */
+const diffLineHtml = ref<string[]>([]);
+/** 只认最后一次请求的结果：切档 / 换文件 / 换主题都会让前一发算完的结果失效。 */
+let diffHighlightSeq = 0;
 
-function highlightLine(text: string): string {
-  if (!text) return '&nbsp;';
-  const trimmed = text.trimStart();
-  if (trimmed.startsWith('*') || trimmed.startsWith('//') || trimmed.startsWith('/*')) {
-    return `<span class="hljs-comment">${escapeDiffHtml(text)}</span>`;
+/**
+ * 重新着色整份差异视图。
+ *
+ * <p>入参是「整份文件」而不是单行：跨行结构（块注释、模板字符串、`.vue` 的 `<script>` 段）
+ * 只有整份切片才认得出，逐行喂高亮库等于让它猜。</p>
+ *
+ * <p>新旧两侧各切一次：删除行在新文件里已经不存在，只能从差异还原出旧文件再着色；
+ * 上下文行两侧都有，各取各那份，行号才不会串。</p>
+ */
+const refreshDiffHighlight = async (): Promise<void> => {
+  const seq = ++diffHighlightSeq;
+  const lines = mergedLines.value;
+  if (!lines.length) {
+    diffLineHtml.value = [];
+    return;
   }
-  const lang = codeLanguage.value;
+  const language = codeLanguage.value;
+  const isDark = props.isDark;
+  // 先铺纯文本：切档时宁可短暂无色，也不要把上一份文件的着色留在屏幕上。
+  diffLineHtml.value = plainLines(lines.map(line => line.text).join('\n'));
   try {
-    if (lang) {
-      return hljs.highlight(text, { language: lang, ignoreIllegals: true }).value;
+    const [newLines, oldLines] = await Promise.all([
+      highlightCodeLines(active.value?.data?.content ?? '', language, isDark),
+      highlightCodeLines(
+        lines.filter(line => line.kind !== 'add').map(line => line.text).join('\n'),
+        language,
+        isDark,
+      ),
+    ]);
+    if (seq !== diffHighlightSeq) return;
+    const html: string[] = [];
+    let newIndex = 0;
+    let oldIndex = 0;
+    for (const line of lines) {
+      if (line.kind === 'add') {
+        html.push(newLines[newIndex++] ?? escapeCodeHtml(line.text));
+        continue;
+      }
+      if (line.kind === 'del') {
+        html.push(oldLines[oldIndex++] ?? escapeCodeHtml(line.text));
+        continue;
+      }
+      newIndex++;
+      oldIndex++;
+      html.push(newLines[newIndex - 1] ?? escapeCodeHtml(line.text));
     }
-    return hljs.highlightAuto(text).value;
-  } catch {
-    return escapeDiffHtml(text);
+    diffLineHtml.value = html;
+  } catch (error) {
+    // 语法包按需分包加载：某个语言包缺失时保留纯文本，别把整块差异视图一起废掉。
+    console.warn('[preview] 代码着色失败，已退回纯文本', error);
   }
-}
+};
+
+watch([mergedLines, codeLanguage, () => props.isDark], () => void refreshDiffHighlight(), {immediate: true});
 
 const apiBase = (): string => getApiBaseUrl() || window.location.origin;
 
@@ -742,7 +762,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
                 <div v-for="(line, index) in mergedLines" :key="index" class="diff-line" :class="`is-${line.kind}`">
                   <span class="diff-no">{{ line.lineNumber ?? '' }}</span>
                   <span class="diff-sigil">{{ line.kind === 'add' ? '+' : line.kind === 'del' ? '-' : '' }}</span>
-                  <span class="diff-text" v-html="highlightLine(line.text)"></span>
+                  <span class="diff-text" v-html="diffLineHtml[index]"></span>
                 </div>
               </div>
             </template>
@@ -966,38 +986,9 @@ button:disabled { opacity: .4; cursor: default; }
 }
 .diff-text { flex: 1 1 auto; padding-right: 16px; min-width: 0; }
 
-/* 语法高亮（浅色） */
-.diff-preview :deep(.hljs-keyword),
-.diff-preview :deep(.hljs-selector-tag),
-.diff-preview :deep(.hljs-subst) { color: #cf222e; font-weight: 600; }
-.diff-preview :deep(.hljs-string),
-.diff-preview :deep(.hljs-section),
-.diff-preview :deep(.hljs-attribute) { color: #0a3069; }
-.diff-preview :deep(.hljs-title),
-.diff-preview :deep(.hljs-title.function_) { color: #8250df; }
-.diff-preview :deep(.hljs-type),
-.diff-preview :deep(.hljs-title.class_),
-.diff-preview :deep(.hljs-class) { color: #953800; font-weight: 500; }
-.diff-preview :deep(.hljs-comment),
-.diff-preview :deep(.hljs-quote) { color: #6e7781; font-style: italic; }
-.diff-preview :deep(.hljs-number),
-.diff-preview :deep(.hljs-literal) { color: #0550ae; }
-
-/* 语法高亮（深色） */
-.file-preview-panel.is-dark .diff-preview :deep(.hljs-keyword),
-.file-preview-panel.is-dark .diff-preview :deep(.hljs-selector-tag),
-.file-preview-panel.is-dark .diff-preview :deep(.hljs-subst) { color: #ff7b72; font-weight: 600; }
-.file-preview-panel.is-dark .diff-preview :deep(.hljs-string),
-.file-preview-panel.is-dark .diff-preview :deep(.hljs-section),
-.file-preview-panel.is-dark .diff-preview :deep(.hljs-attribute) { color: #a5d6ff; }
-.file-preview-panel.is-dark .diff-preview :deep(.hljs-title),
-.file-preview-panel.is-dark .diff-preview :deep(.hljs-title.function_) { color: #d2a8ff; }
-.file-preview-panel.is-dark .diff-preview :deep(.hljs-type),
-.file-preview-panel.is-dark .diff-preview :deep(.hljs-title.class_),
-.file-preview-panel.is-dark .diff-preview :deep(.hljs-class) { color: #ffa657; font-weight: 500; }
-.file-preview-panel.is-dark .diff-preview :deep(.hljs-comment),
-.file-preview-panel.is-dark .diff-preview :deep(.hljs-quote) { color: #8b949e; font-style: italic; }
-.file-preview-panel.is-dark .diff-preview :deep(.hljs-number),
-.file-preview-panel.is-dark .diff-preview :deep(.hljs-literal) { color: #79c0ff; }
+/*
+ * 语法高亮配色不在这里：差异视图的每一行由 `utils/codeHighlight.ts` 整份切片后内联下发颜色，
+ * 与源码视图（Monaco 主题）同源。CSS 只管版式，明暗两套不必各写一遍选择器。
+ */
 @media (max-width: 900px) { .file-preview-panel { position: absolute; inset: 0; z-index: 40; width: 100% !important; } .panel-canvas { width: 100%; } .resize-handle { display: none; } }
 </style>
