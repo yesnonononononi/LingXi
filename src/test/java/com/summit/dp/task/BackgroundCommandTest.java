@@ -91,6 +91,7 @@ class BackgroundCommandTest {
     private BackendProcessManager manager;
     private BackendProcesser submitter;
     private final List<String> changedStatuses = new CopyOnWriteArrayList<>();
+    private final List<String> streamedOutput = new CopyOnWriteArrayList<>();
     private Workspace workspace;
     private final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
 
@@ -114,6 +115,10 @@ class BackgroundCommandTest {
             changedStatuses.add(task.getStatus().name());
             return null;
         }).when(broadcaster).publishChanged(any(Task.class));
+        doAnswer(invocation -> {
+            streamedOutput.add(invocation.getArgument(2));
+            return null;
+        }).when(broadcaster).publishOutput(any(Task.class), anyLong(), anyString());
         manager = new BackendProcessManager(repository, broadcaster, new BackgroundTaskCompletion(repository), mock(TaskDeletionPolicy.class));
         ChatTurnRepository turns = mock(ChatTurnRepository.class);
         when(turns.findById(20L)).thenReturn(Optional.of(ChatTurn.builder().id(20L).sessionId(10L).build()));
@@ -414,6 +419,17 @@ class BackgroundCommandTest {
                 .attributes(Map.of(ExecutionAttributes.SESSION_ID, 10L)).args(json.writeValueAsString(args))
                 .toolDefinition(ToolDefinition.builder().id("terminal-test").name("terminal-test").executor(executor).timeout(timeout).maxOutput(4096).build()).build();
     }
+    @Test void backgroundTaskStreamsOutputToTheUIWhileTheCommandRuns() throws Exception {
+        Long taskId = submitter.submit(submission(command(1500, 0), 10L, 20L, 100L, workspace, 30, 4096));
+
+        await(() -> String.join("", streamedOutput).contains("ready:"));
+        assertEquals(TaskStatus.RUNNING, repository.findById(taskId).orElseThrow().getStatus(),
+                "界面拿到的必须是运行中的增量，而不是终态快照");
+
+        await(() -> repository.findById(taskId).orElseThrow().getStatus().isTerminal());
+        assertTrue(String.join("", streamedOutput).contains("done"), "streamed=" + streamedOutput);
+    }
+
     /** 后台登记入口：命令文本 + 任务归属身份 + 执行策略。 */
     private BackendProcesser.Submission submission(String command, long sessionId, long turnId, long executionId,
                                                    Workspace workspace, long timeoutSeconds, long maxOutputChars) {

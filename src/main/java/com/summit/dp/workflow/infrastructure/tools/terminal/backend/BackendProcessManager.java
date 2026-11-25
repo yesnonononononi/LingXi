@@ -34,7 +34,36 @@ public class BackendProcessManager implements TaskRuntimeService {
     private final BackgroundTaskCompletion completion;
     private final TaskDeletionPolicy deletionPolicy;
     private final ConcurrentHashMap<Long, BackendProcess> processes = new ConcurrentHashMap<>();
+    /** 每条运行中任务的输出流：命令启动前登记，终态落库时收口。 */
+    private final ConcurrentHashMap<Long, BackgroundTaskOutputSink> outputs = new ConcurrentHashMap<>();
     private volatile boolean closed;
+
+    /**
+     * 为一条后台任务开一条输出流，界面据此增量渲染。
+     *
+     * <p>创建即开始合并推送，所以必须在启动命令之前调用；没被用上（启动失败）时由
+     * {@link #closeOutputStream(long)} 收口。</p>
+     *
+     * @param task 已落库、即将启动命令的任务
+     * @return 交给 {@code CommandRequest.withOutputListener} 的输出流
+     */
+    BackgroundTaskOutputSink openOutputStream(Task task) {
+        BackgroundTaskOutputSink sink = new BackgroundTaskOutputSink(
+                (offset, chunk) -> broadcaster.publishOutput(task, offset, chunk),
+                Task.MAX_OUTPUT, BackgroundTaskOutputSink.FLUSH_MILLIS);
+        outputs.put(task.getId(), sink);
+        return sink;
+    }
+
+    /**
+     * 收口一条任务的输出流：把余量推完，之后不再有增量事件。
+     *
+     * @param taskId 任务标识
+     */
+    void closeOutputStream(long taskId) {
+        BackgroundTaskOutputSink sink = outputs.remove(taskId);
+        if (sink != null) sink.close();
+    }
 
     public synchronized void registerBackendProcess(BackendProcess process) {
         Task task = process.getTask();
@@ -44,7 +73,7 @@ public class BackendProcessManager implements TaskRuntimeService {
             synchronized (process) { task.transferTo(TaskStatus.RUNNING); }
             repository.updateById(task);
             notifyTaskChanged(task);
-        } catch (RuntimeException failure) { processes.remove(task.getId(), process); throw failure; }
+        } catch (RuntimeException failure) { processes.remove(task.getId(), process); closeOutputStream(task.getId()); throw failure; }
         Thread.ofVirtual().start(() -> {
             CommandResult result = null;
             Exception executionFailure = null;
@@ -224,12 +253,16 @@ public class BackendProcessManager implements TaskRuntimeService {
             try { stop(process.getTask().getSessionId(), process.getTask().getId()); }
             catch (RuntimeException failure) { log.warn("关闭后台任务失败: taskId={}, reason={}", process.getTask().getId(), failure.toString()); }
         }
+        // 停不下来的任务也不能把推送线程留在进程里。
+        outputs.keySet().forEach(this::closeOutputStream);
     }
 
     private void persistAndRemove(BackendProcess process) {
         process.getCompletionLock().lock();
         try {
             if (processes.get(process.getTask().getId()) != process) return;
+            // 先收口输出流：终态事件之后不该再有增量，否则界面会把迟到的输出当成新进展。
+            closeOutputStream(process.getTask().getId());
             completion.save(process.getTask());
             processes.remove(process.getTask().getId(), process);
             notifyTaskChanged(process.getTask());

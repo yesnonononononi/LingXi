@@ -70,10 +70,14 @@ public class BackendProcesser {
         manager.notifyTaskChanged(task);
 
         CommandHandler handle = null;
+        BackgroundTaskOutputSink output = manager.openOutputStream(task);
         try {
-            // 后台任务保留输出的上限由任务域定义，命令侧预算只能比它更小。
+            // 后台任务保留输出的上限由任务域定义，命令侧预算只能比它更小；这条命令的输出同时
+            // 以增量形式推给界面，快照仍留给 manage_command。
             handle = submission.workspace().bridge().commands()
-                    .startCommand(command.withMaxOutputChars(Math.min(command.maxOutputChars(), Task.MAX_OUTPUT)));
+                    .startCommand(command
+                            .withMaxOutputChars(Math.min(command.maxOutputChars(), Task.MAX_OUTPUT))
+                            .withOutputListener(output));
             manager.registerBackendProcess(new BackendProcess(task, handle));
             return task.getId();
         } catch (IOException | InterruptedException | RuntimeException failure) {
@@ -86,6 +90,7 @@ public class BackendProcesser {
                     if (cleanup instanceof InterruptedException) Thread.currentThread().interrupt();
                 }
             }
+            manager.closeOutputStream(task.getId());
             task.finish(stopped ? TaskStatus.FAILED : TaskStatus.LOST,
                     "后台任务启动登记失败：" + failure.getMessage(), null, false);
             completion.save(task);
