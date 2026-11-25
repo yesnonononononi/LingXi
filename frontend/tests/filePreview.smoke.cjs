@@ -21,6 +21,20 @@ async function waitFor(expression) {
   throw new Error('界面未达到预期状态: ' + expression);
 }
 
+/** 期望值取 --lx-preview-surface 的解析结果：写死 RGB 在主题调色时会假红。 */
+async function resolvePanelSurface(window) {
+  return window.webContents.executeJavaScript(`(() => {
+    const panel = document.querySelector(".file-preview-panel");
+    const token = getComputedStyle(panel).getPropertyValue("--lx-preview-surface").trim();
+    const probe = document.createElement("span");
+    probe.style.color = token || "#000";
+    document.body.append(probe);
+    const resolved = getComputedStyle(probe).color;
+    probe.remove();
+    return resolved;
+  })()`);
+}
+
 app.whenReady().then(async () => {
   await fs.mkdir(output, { recursive: true });
   const workspace = path.join(output, 'workspace');
@@ -137,12 +151,12 @@ const linkMessage = { id: 'link-message', role: 'assistant', content: ${JSON.str
   await waitFor('window.previewProbe().text.includes("MybatisPlusConfig")');
   await new Promise(resolve => setTimeout(resolve, 200));
   assert.equal(await window.webContents.executeJavaScript('window.previewProbe().height > 300'), true);
-  assert.equal(await window.webContents.executeJavaScript('getComputedStyle(document.querySelector(".file-preview-panel")).backgroundColor'), 'rgb(255, 255, 255)');
+  assert.equal(await window.webContents.executeJavaScript('getComputedStyle(document.querySelector(".file-preview-panel")).backgroundColor'), await resolvePanelSurface(window));
   await fs.writeFile(path.join(output, 'light.png'), (await window.webContents.capturePage()).toPNG());
   await window.webContents.executeJavaScript('window.previewDemo.setDark(true)');
   await waitFor('!!document.querySelector(".file-preview-panel.is-dark")');
   await waitFor('window.previewProbe().colored > 0');
-  assert.equal(await window.webContents.executeJavaScript('getComputedStyle(document.querySelector(".file-preview-panel")).backgroundColor'), 'rgb(12, 14, 19)');
+  assert.equal(await window.webContents.executeJavaScript('getComputedStyle(document.querySelector(".file-preview-panel")).backgroundColor'), await resolvePanelSurface(window));
   await new Promise(resolve => setTimeout(resolve, 200));
   await fs.writeFile(path.join(output, 'dark.png'), (await window.webContents.capturePage()).toPNG());
   await window.webContents.executeJavaScript('document.querySelector(\'button[aria-label="最大化预览"]\').click()');
