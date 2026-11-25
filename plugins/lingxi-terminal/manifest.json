@@ -1,7 +1,7 @@
 {
   "schemaVersion": 3,
   "id": "lingxi-terminal",
-  "name": "终端",
+  "name": "terminal",
   "version": "0.1.0",
   "publisher": "LingXi",
   "builtin": true,

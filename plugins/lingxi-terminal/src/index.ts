@@ -38,7 +38,7 @@ export function activate(ctx: PluginCtx): Disposable {
     }),
     ctx.commands.register({
       key: 'lingxi-terminal.open',
-      name: '终端',
+      name: 'terminal',
       desc: '在右侧预览面板打开本机终端',
       run: () => {
         openTerminal(ctx);
