@@ -186,6 +186,25 @@ class TokenUsageSettlementTest {
         assertEquals(75L * 60L * 1000L, settled.longestTaskMillis(), "最长任务用时取 75 分钟那一轮");
     }
 
+    @Test
+    @DisplayName("会话分叉复制出的轮次不参与结算：账单按真实消耗算，不因复制翻倍")
+    void branchedTurnsAreNotSettled() {
+        insertTurn(1001L, 100L, "2026-03-01T02:00:00Z", "2026-03-01T02:01:00Z");
+        // 分叉复制：同一笔消耗被整行复制到新会话，主键是新的、用量列原样保留。
+        databases.get(0).execute("INSERT INTO chat_turn (id, session_id, status,"
+                + " input_token_count, output_token_count, total_token_count,"
+                + " started_at, completed_at, branch_source_turn_id) VALUES ("
+                + "1002, 2, 'COMPLETED', 100, 50, 100,"
+                + " TIMESTAMP '" + utcWallClock(Instant.parse("2026-03-01T02:00:00Z")) + "',"
+                + " TIMESTAMP '" + utcWallClock(Instant.parse("2026-03-01T02:01:00Z")) + "', 1001)");
+
+        service.settleOnce();
+        TokenUsageSummaryVO settled = service.currentSummary().getData();
+
+        assertEquals(100L, settled.totalTokens(), "复制行不是新消耗，总量不得翻倍");
+        assertEquals(1L, settled.turnCount(), "同一笔消耗只能算一轮");
+    }
+
     // ------------------------------------------------------------------
     // 夹具
     // ------------------------------------------------------------------

@@ -95,6 +95,14 @@ public class ChatTurn {
     private String commandDigest;
 
     /**
+     * 分叉来源轮次；{@code null} = 用户真实发生的轮次，非 {@code null} = 由「分叉自该轮」复制而来。
+     *
+     * <p>不可变：复制关系在创建时确定，之后不会再改。用途有两个 —— 全库用量对账据此跳过复制行
+     * （否则同一笔消耗被算两遍），排查时也能直接看出这一轮是从哪儿分出来的。</p>
+     */
+    private final Long branchSourceTurnId;
+
+    /**
      * 绑定命令受理身份。
      *
      * <p><b>只在受理时调用一次</b>：受理后改绑会让「同 commandId 查回首次结果」指向另一个轮次，

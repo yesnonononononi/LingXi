@@ -117,6 +117,10 @@ public class ChatTurnPO {
     @TableField("command_digest")
     private String commandDigest;
 
+    /** 分叉来源轮次；NULL = 用户真实轮次，非 NULL = 由该轮复制而来（用量对账据此跳过复制行）。 */
+    @TableField("branch_source_turn_id")
+    private Long branchSourceTurnId;
+
     @TableField("created_at")
     private Instant createdAt;
 

@@ -195,6 +195,15 @@ public class ChatTurnRepositoryImpl extends AbstractRepository<ChatTurn, ChatTur
     }
 
     @Override
+    public List<ChatTurn> findUpTo(long sessionId, long turnId) {
+        return findListBy(Wrappers.<ChatTurnPO>lambdaQuery()
+                .eq(ChatTurnPO::getSessionId, sessionId)
+                .le(ChatTurnPO::getId, turnId)
+                .orderByAsc(ChatTurnPO::getId)
+        );
+    }
+
+    @Override
     public ChatTurnTimingStats timingStats(long sessionId) {
         ChatTurnTimingAggregatePO aggregate = chatTurnMapper.aggregateTimingBySessionId(sessionId);
         if (aggregate == null || aggregate.getTimedTurnCount() == null || aggregate.getTimedTurnCount() <= 0) {
@@ -245,6 +254,7 @@ public class ChatTurnRepositoryImpl extends AbstractRepository<ChatTurn, ChatTur
                 .startedAt(turn.getStartedAt())
                 .completedAt(turn.getCompletedAt())
                 .errorReason(turn.getErrorReason())
+                .branchSourceTurnId(turn.getBranchSourceTurnId())
                 .createdAt(turn.getCreatedAt())
                 .updatedAt(turn.getUpdatedAt())
                 .build();
@@ -279,6 +289,7 @@ public class ChatTurnRepositoryImpl extends AbstractRepository<ChatTurn, ChatTur
                 .errorReason(po.getErrorReason())
                 .commandId(po.getCommandId())
                 .commandDigest(po.getCommandDigest())
+                .branchSourceTurnId(po.getBranchSourceTurnId())
                 .createdAt(po.getCreatedAt())
                 .updatedAt(po.getUpdatedAt())
                 .build();

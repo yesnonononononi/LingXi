@@ -26,6 +26,9 @@ public interface TurnUsageReconcileMapper {
      *       但那是结算侧不可避免的一步：只有结算时才知道该轮落在哪个本地日。</li>
      *   <li><b>只取需要结算的行</b>：{@code total_token_count IS NULL} 的轮次是「未采集到」，
      *       不是 0，计入只会凭空造出用量。</li>
+     *   <li><b>跳过会话分叉复制出的轮次</b>（{@code branch_source_turn_id IS NOT NULL}）：
+     *       分叉会整组复制历史轮次并保留各自的用量列（历史要能看），但它们不是新发生的消耗；
+     *       复制行主键是新的、账本里查不到，不加这个谓词就会把同一笔用量再算一遍。</li>
      * </ul>
      *
      * @param tzOffsetMinutes UTC 换算到本地日要加的分钟数（东八区 = 480）
@@ -59,6 +62,7 @@ public interface TurnUsageReconcileMapper {
             + " LEFT JOIN token_usage_ledger l ON l.turn_id = c.id"
             + " WHERE c.total_token_count IS NOT NULL"
             + " AND c.completed_at IS NOT NULL"
+            + " AND c.branch_source_turn_id IS NULL"
             + " AND (l.turn_id IS NULL"
             + " OR l.total_tokens <> COALESCE(c.total_token_count, 0)"
             + " OR l.input_tokens <> COALESCE(c.input_token_count, 0)"

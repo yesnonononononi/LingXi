@@ -197,6 +197,11 @@ public class ChatTurnServiceImpl implements ChatTurnService {
         return removed;
     }
 
+    @Override
+    public List<ChatTurn> findUpTo(long sessionId, long turnId) {
+        return chatTurnRepository.findUpTo(sessionId, turnId);
+    }
+
     /**
      * 按执行 ID 找到轮次并施加一次变更；找不到就跳过。
      *

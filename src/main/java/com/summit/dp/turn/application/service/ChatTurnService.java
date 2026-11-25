@@ -153,4 +153,12 @@ public interface ChatTurnService {
      * 被作废的分支连同它的用量统计一起丢弃，没有哪个终态能表达这个语义。</p>
      */
     List<ChatTurn> rollbackFrom(long sessionId, long fromTurnId);
+
+    /**
+     * 取该会话下「指定轮次及更早」的全部轮次，按主键升序（旧 → 新）。
+     *
+     * <p>会话分叉的取数入口：分叉点即「这一轮及其之前的历史」。必须带会话 id，
+     * 否则 {@code id <= turnId} 会把别的会话里更早的轮次一起捞出来。</p>
+     */
+    List<ChatTurn> findUpTo(long sessionId, long turnId);
 }

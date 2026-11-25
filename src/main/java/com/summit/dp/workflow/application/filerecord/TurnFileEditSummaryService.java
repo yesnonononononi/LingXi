@@ -44,21 +44,34 @@ public class TurnFileEditSummaryService implements TurnFileChangeQuery {
      * 汇总一轮内所有文件的净改动。
      *
      * @param turnId 业务轮次 ID
-     * @return 按文件首次出现顺序排列的净改动；轮次不存在或尚未绑定执行时返回空列表
+     * @return 按文件首次出现顺序排列的净改动；轮次不存在时返回空列表
      */
     @Override
     public List<TurnFileChangeVO> summarize(long turnId) {
         ChatTurn turn = turns.findById(turnId).orElse(null);
-        if (turn == null || turn.getExecutionId() == null) {
+        if (turn == null) {
             return List.of();
         }
-        String executionKey = String.valueOf(turn.getExecutionId());
+        String executionKey = resolveExecutionKey(turn);
         String turnKey = String.valueOf(turnId);
         Map<String, List<FileRecord>> byFile = this.groupByFile(executionKey, turnKey);
         List<TurnFileChangeVO> summary = new ArrayList<>(byFile.size());
         byFile.forEach((path, fileRecords) ->
                 summary.add(this.summarizeFile(executionKey, turnKey, path, fileRecords)));
         return summary;
+    }
+
+    /**
+     * 轮次的文件记录归属键：正常轮次按执行，分叉复制出的轮次按轮次。
+     *
+     * <p>分叉不复制执行（{@code chat_turn.execution_id} 上有唯一索引），副本的轮次没有执行可挂
+     * （见 {@link BranchFileRecordScope}）。若这里沿用「没有执行就返回空」，分叉历史里的
+     * 文件改动清单会整段消失。</p>
+     */
+    private String resolveExecutionKey(ChatTurn turn) {
+        return turn.getExecutionId() == null
+                ? BranchFileRecordScope.executionKey(turn.getId())
+                : String.valueOf(turn.getExecutionId());
     }
 
     /**

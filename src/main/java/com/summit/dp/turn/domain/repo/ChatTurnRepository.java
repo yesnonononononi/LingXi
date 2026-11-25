@@ -118,4 +118,13 @@ public interface ChatTurnRepository extends RepositoryTemplate<ChatTurn, Long> {
      * @return 删除的行数
      */
     int deleteBySessionIds(Collection<Long> sessionIds);
+
+    /**
+     * 取该会话下「指定轮次及更早」的全部轮次，按主键升序（旧 → 新）。
+     *
+     * <p><b>必须带会话 id</b>：轮次主键是雪花，{@code id <= turnId} 只表达「不晚于这一轮」，
+     * 不带 {@code session_id} 会把别的会话里更早的轮次一起捞出来 —— 会话分叉会因此把
+     * 别人的历史复制进新会话。</p>
+     */
+    List<ChatTurn> findUpTo(long sessionId, long turnId);
 }

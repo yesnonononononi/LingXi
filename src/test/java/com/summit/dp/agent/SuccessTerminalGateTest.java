@@ -353,5 +353,10 @@ class SuccessTerminalGateTest {
             delegate.refreshTiming(executionId, modelMillis, firstTokenMillis, generationMillis,
                     roundCount, rootSessionId);
         }
+
+        @Override
+        public List<ChatTurn> findUpTo(long sessionId, long turnId) {
+            return delegate.findUpTo(sessionId, turnId);
+        }
     }
 }
