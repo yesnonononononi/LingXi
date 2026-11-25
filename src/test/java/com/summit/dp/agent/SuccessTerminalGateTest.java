@@ -230,7 +230,7 @@ class SuccessTerminalGateTest {
                 provider(mock(ToolCallService.class)),
                 provider(mock(SubExecutionLifecycle.class)),
                 provider(mock(SessionContextUsageProjector.class)),
-                provider(new ChatTurnLifecycleProjector(turns)),
+                provider(new ChatTurnLifecycleProjector(turns, ExecutionRepositoryTestFactory.noTransactions())),
                 provider(events),
                 provider(mock(InputWakeupService.class)),
                 provider(executions));

@@ -429,8 +429,9 @@ class ModelContextReplaceTransactionTest {
         }
 
         @Bean
-        ModelContextService modelContextService(SessionContextRepository repository, SessionContextStore store) {
-            return new ModelContextService(repository, store);
+        ModelContextService modelContextService(SessionContextRepository repository, SessionContextStore store,
+                                                ObjectProvider<PlatformTransactionManager> transactionManager) {
+            return new ModelContextService(repository, store, transactionManager);
         }
 
         @Bean
@@ -462,10 +463,12 @@ class ModelContextReplaceTransactionTest {
 
         @Bean
         LocalExecutionRepository runtime(ExecutionCheckpointService checkpointService, ObjectMapper objectMapper,
-                                        LocalFileCheckpointStore checkpointStore) {
+                                        LocalFileCheckpointStore checkpointStore,
+                                        ObjectProvider<PlatformTransactionManager> transactionManager) {
 
-            return ExecutionRepositoryTestFactory.create(checkpointService, objectMapper, checkpointStore,
-                    ExecutionRepositoryTestFactory.projectionProvider(), ExecutionRepositoryTestFactory.mailReceipts());
+            return ExecutionRepositoryTestFactory.createWithTransactions(checkpointService, objectMapper, checkpointStore,
+                    ExecutionRepositoryTestFactory.projectionProvider(), ExecutionRepositoryTestFactory.mailReceipts(),
+                    transactionManager);
         }
 
         @SuppressWarnings("unchecked")

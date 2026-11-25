@@ -163,7 +163,7 @@ class CommandTwoPhaseGuardTest {
         contexts = new ModelContextService(
                 new SessionContextRepositoryImpl(session.getMapper(SessionContextMapper.class)),
                 new LocalSessionContextFileStore(
-                        ExecutionRepositoryTestFactory.tempDataDir().toString(), mapper));
+                        ExecutionRepositoryTestFactory.tempDataDir().toString(), mapper), ExecutionRepositoryTestFactory.noTransactions());
         converter = new ToolCallConverter(mapper);
         command = new CountingCommandExecutor(mapper, database, cardId -> slotText(cardId));
         registry = mock(ToolRegistry.class);

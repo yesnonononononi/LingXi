@@ -5,10 +5,8 @@ import com.summit.dp.session.application.port.SessionContextStore;
 import com.summit.dp.session.domain.model.SessionContext;
 import com.summit.dp.session.domain.repo.SessionContextRepository;
 import com.summit.dp.shared.persistence.TransactionRetryTemplate;
-import jakarta.annotation.PostConstruct;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,7 +23,6 @@ import java.util.Optional;
  * <p>与对话记录无关：压缩只重写这份上下文，不动 {@code session_message} 里的一行。</p>
  */
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class ModelContextService {
 
@@ -35,12 +32,8 @@ public class ModelContextService {
     private final SessionContextRepository repository;
     private final SessionContextStore store;
 
-    /** 事务管理器：只用于「自己拥有事务时，整笔替换的每次重试开一个全新事务」。直接 new 的用例可缺省。 */
-    @Autowired
-    private PlatformTransactionManager transactionManager;
-
-    /** 预建的重试器，热路径只做一次 volatile 读；直接 new 的用例为 null，现场造一个降级用。 */
-    private volatile TransactionRetryTemplate replaceRetry;
+    /** 预建重试器：构造期建一次、之后是 final 读；每次重试都是一个全新事务。 */
+    private final TransactionRetryTemplate replaceRetry;
 
     /** 同会话替换锁的固定分桶（按会话标识哈希取模），不随会话数量增长。 */
     private final Object[] replaceLocks = createReplaceLocks();
@@ -53,9 +46,17 @@ public class ModelContextService {
         return locks;
     }
 
-    @PostConstruct
-    void initRetryTemplate() {
-        this.replaceRetry = new TransactionRetryTemplate(transactionManager, RETRY_OPERATION);
+    /**
+     * @param repository   上下文仓储
+     * @param store        正文存储端口
+     * @param transactions 事务管理器；可为 {@code null}（直接 new 的用例没有事务基础设施，只跑一次）
+     */
+    public ModelContextService(SessionContextRepository repository, SessionContextStore store,
+                               ObjectProvider<PlatformTransactionManager> transactions) {
+        this.repository = repository;
+        this.store = store;
+        this.replaceRetry = new TransactionRetryTemplate(transactions == null ? null : transactions.getIfAvailable(),
+                RETRY_OPERATION);
     }
 
     /**
@@ -105,7 +106,7 @@ public class ModelContextService {
             String bodyId = store.write(sessionId, messages);
             String previous;
             try {
-                previous = replaceRetryTemplate().execute(() -> upsert(sessionId, bodyId));
+                previous = replaceRetry.execute(() -> upsert(sessionId, bodyId));
             } catch (RuntimeException failure) {
                 // 库内引用没换成，这份新文件永远不会被读到，当场删掉。
                 store.delete(sessionId, bodyId);
@@ -114,7 +115,6 @@ public class ModelContextService {
             scheduleCleanup(sessionId, bodyId, previous);
         }
     }
-
     /** 按会话标识分桶的替换锁：桶数固定，不会随会话数量增长。 */
     private Object replaceLockFor(Long sessionId) {
         return replaceLocks[(int) Math.floorMod(sessionId.hashCode(), replaceLocks.length)];
@@ -190,13 +190,4 @@ public class ModelContextService {
         });
     }
 
-    /** 取重试器；初始化完成后只有一次 volatile 读，不抢监视器。 */
-    private TransactionRetryTemplate replaceRetryTemplate() {
-        TransactionRetryTemplate prebuilt = replaceRetry;
-        if (prebuilt != null) {
-            return prebuilt;
-        }
-        // 仅直接 new 的用例会走到这里：不写回字段，避免多线程争着发布实例。
-        return new TransactionRetryTemplate(transactionManager, RETRY_OPERATION);
-    }
 }

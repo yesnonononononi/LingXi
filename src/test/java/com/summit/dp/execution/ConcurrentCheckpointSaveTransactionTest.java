@@ -362,10 +362,12 @@ class ConcurrentCheckpointSaveTransactionTest {
 
         @Bean
         LocalExecutionRepository runtime(ExecutionCheckpointService checkpointService, ObjectMapper objectMapper,
-                                         LocalFileCheckpointStore checkpointStore) {
+                                         LocalFileCheckpointStore checkpointStore,
+                                         ObjectProvider<PlatformTransactionManager> transactionManager) {
 
-            return ExecutionRepositoryTestFactory.create(checkpointService, objectMapper, checkpointStore,
-                    ExecutionRepositoryTestFactory.projectionProvider(), ExecutionRepositoryTestFactory.mailReceipts());
+            return ExecutionRepositoryTestFactory.createWithTransactions(checkpointService, objectMapper, checkpointStore,
+                    ExecutionRepositoryTestFactory.projectionProvider(), ExecutionRepositoryTestFactory.mailReceipts(),
+                    transactionManager);
         }
 
         @SuppressWarnings("unchecked")

@@ -119,7 +119,7 @@ class DecisionEngineEquivalenceGuardTest {
         contexts = new ModelContextService(
                 new SessionContextRepositoryImpl(session.getMapper(SessionContextMapper.class)),
                 new LocalSessionContextFileStore(
-                        ExecutionRepositoryTestFactory.tempDataDir().toString(), mapper));
+                        ExecutionRepositoryTestFactory.tempDataDir().toString(), mapper), ExecutionRepositoryTestFactory.noTransactions());
         activity = mock(ExecutionActivity.class);
         resumer = new SuspendedExecutionResumer(new SessionAttributeRestorer(mock(SessionRepository.class)),
                 contexts, provider(executionControl));

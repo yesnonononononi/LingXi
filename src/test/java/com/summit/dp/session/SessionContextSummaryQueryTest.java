@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.UserMessageEntity;
+import com.summit.dp.execution.ExecutionRepositoryTestFactory;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.domain.model.SessionContext;
 import com.summit.dp.session.infrastructure.context.LocalSessionContextFileStore;
@@ -58,7 +59,7 @@ class SessionContextSummaryQueryTest {
         mapper = sql.getMapper(SessionContextMapper.class);
         repository = new SessionContextRepositoryImpl(mapper);
         service = new ModelContextService(repository,
-                new LocalSessionContextFileStore(dataDir.toString(), objectMapper));
+                new LocalSessionContextFileStore(dataDir.toString(), objectMapper), ExecutionRepositoryTestFactory.noTransactions());
     }
 
     @AfterEach

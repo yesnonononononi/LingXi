@@ -22,6 +22,7 @@ import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.dp.workflow.infrastructure.lifecycle.SubExecutionLifecycle;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import java.nio.file.Path;
 
@@ -82,12 +83,8 @@ public final class ExecutionRepositoryTestFactory {
                                                   ExecutionCheckpointStore checkpointStore,
                                                   ChatTurnService chatTurnService,
                                                   MailReceiptFlusher mailReceipts) {
-        return new LocalExecutionRepository(
-                new ExecutionCheckpointService(new ExecutionRepositoryImpl(mapper), mock(ApplicationEventPublisher.class)),
-                objectMapper,
-                checkpointStore,
-                projectionProvider(chatTurnService),
-                participants(mailReceipts, projectionProvider(chatTurnService)));
+        return createWithTransactions(mapper, objectMapper, checkpointStore, chatTurnService, mailReceipts,
+                noTransactions());
     }
 
     /**
@@ -101,8 +98,34 @@ public final class ExecutionRepositoryTestFactory {
                                                   ExecutionCheckpointStore checkpointStore,
                                                   ObjectProvider<ExecutionLifecycleProjection> lifecycle,
                                                   MailReceiptFlusher mailReceipts) {
+        return createWithTransactions(checkpointService, objectMapper, checkpointStore, lifecycle, mailReceipts,
+                noTransactions());
+    }
+
+    /** 需要真实事务管理器（断言重试与事务边界）的用例走这条。 */
+    public static LocalExecutionRepository createWithTransactions(
+            ExecutionCheckpointService checkpointService,
+            ObjectMapper objectMapper,
+            ExecutionCheckpointStore checkpointStore,
+            ObjectProvider<ExecutionLifecycleProjection> lifecycle,
+            MailReceiptFlusher mailReceipts,
+            ObjectProvider<PlatformTransactionManager> transactions) {
         return new LocalExecutionRepository(checkpointService, objectMapper, checkpointStore, lifecycle,
-                participants(mailReceipts, lifecycle));
+                participants(mailReceipts, lifecycle), transactions);
+    }
+
+    /** 同上，但检查点服务与存储按便捷口径装配：需要真实事务、又不在意这两者的用例用。 */
+    public static LocalExecutionRepository createWithTransactions(
+            ExecutionMapper mapper,
+            ObjectMapper objectMapper,
+            ExecutionCheckpointStore checkpointStore,
+            ChatTurnService chatTurnService,
+            MailReceiptFlusher mailReceipts,
+            ObjectProvider<PlatformTransactionManager> transactions) {
+        ObjectProvider<ExecutionLifecycleProjection> lifecycle = projectionProvider(chatTurnService);
+        return new LocalExecutionRepository(
+                new ExecutionCheckpointService(new ExecutionRepositoryImpl(mapper), mock(ApplicationEventPublisher.class)),
+                objectMapper, checkpointStore, lifecycle, participants(mailReceipts, lifecycle), transactions);
     }
 
     /** 检查点提交参与方：事务内回执 flush + 提交后登记与收口，全部走生产实现。 */
@@ -137,7 +160,7 @@ public final class ExecutionRepositoryTestFactory {
                 provider(mock(ToolCallService.class)),
                 provider(mock(SubExecutionLifecycle.class)),
                 provider(mock(SessionContextUsageProjector.class)),
-                provider(new ChatTurnLifecycleProjector(chatTurnService)),
+                provider(new ChatTurnLifecycleProjector(chatTurnService, noTransactions())),
                 provider(mock(RuntimeEventPublisher.class)),
                 provider(mock(InputWakeupService.class)),
                 provider(mock(com.summit.dp.execution.domain.repository.ExecutionRepository.class)));
@@ -147,7 +170,14 @@ public final class ExecutionRepositoryTestFactory {
     public static <T> ObjectProvider<T> provider(T service) {
         ObjectProvider<T> provider = mock(ObjectProvider.class);
         when(provider.getObject()).thenReturn(service);
+        when(provider.getIfAvailable()).thenReturn(service);
         return provider;
+    }
+
+    /** 不关心事务基础设施时的提供者：{@code getIfAvailable()} 为 {@code null}，重试模板只跑一次。 */
+    @SuppressWarnings("unchecked")
+    public static ObjectProvider<PlatformTransactionManager> noTransactions() {
+        return mock(ObjectProvider.class);
     }
 
     /** 系统临时目录下的数据目录；进程退出时尽力清理，绝不在工作区留检查点文件。 */

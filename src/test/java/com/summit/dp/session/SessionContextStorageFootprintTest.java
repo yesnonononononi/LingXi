@@ -15,6 +15,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.mybatis.spring.SqlSessionTemplate;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -148,8 +149,9 @@ class SessionContextStorageFootprintTest {
 
         @Bean
         ModelContextService modelContextService(SessionContextRepositoryImpl repository,
-                                                LocalSessionContextFileStore store) {
-            return new ModelContextService(repository, store);
+                                                LocalSessionContextFileStore store,
+                                                ObjectProvider<PlatformTransactionManager> transactionManager) {
+            return new ModelContextService(repository, store, transactionManager);
         }
 
         @Bean

@@ -205,7 +205,7 @@ class ExecutionClosureUsageTest {
                 provider(mock(ToolCallService.class)),
                 provider(mock(SubExecutionLifecycle.class)),
                 provider(usage),
-                provider(new ChatTurnLifecycleProjector(turns)),
+                provider(new ChatTurnLifecycleProjector(turns, ExecutionRepositoryTestFactory.noTransactions())),
                 provider(runtimeEvents),
                 provider(mock(InputWakeupService.class)),
                 provider(executions));

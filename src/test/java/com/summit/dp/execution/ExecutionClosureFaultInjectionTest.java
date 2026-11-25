@@ -305,7 +305,7 @@ class ExecutionClosureFaultInjectionTest {
                 provider(cards),
                 provider(subExecutionLifecycle),
                 provider(mock(SessionContextUsageProjector.class)),
-                provider(new ChatTurnLifecycleProjector(turns)),
+                provider(new ChatTurnLifecycleProjector(turns, ExecutionRepositoryTestFactory.noTransactions())),
                 provider(events),
                 provider(wakeups),
                 provider(executions));

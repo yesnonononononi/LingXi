@@ -95,7 +95,7 @@ class DecisionConflictHttpContractTest {
         contexts = new ModelContextService(
                 new SessionContextRepositoryImpl(session.getMapper(SessionContextMapper.class)),
                 new LocalSessionContextFileStore(
-                        ExecutionRepositoryTestFactory.tempDataDir().toString(), mapper));
+                        ExecutionRepositoryTestFactory.tempDataDir().toString(), mapper), ExecutionRepositoryTestFactory.noTransactions());
     }
 
     @AfterEach

@@ -161,7 +161,7 @@ public final class LimitedHeapCheckpointHarness {
             // ④ 会话上下文写入：本轮仍有整段 JSON 字符串，必须计入同一个堆压力。
             ModelContextService contextService = new ModelContextService(
                     new SessionContextRepositoryImpl(sql.getMapper(SessionContextMapper.class)),
-                    new LocalSessionContextFileStore(dataDir.toString(), plainMapper));
+                    new LocalSessionContextFileStore(dataDir.toString(), plainMapper), ExecutionRepositoryTestFactory.noTransactions());
             for (int round = 0; round < contextRounds; round++) {
                 contextService.replace(900L + round, body);
             }

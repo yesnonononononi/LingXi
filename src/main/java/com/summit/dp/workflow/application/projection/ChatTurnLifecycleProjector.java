@@ -7,15 +7,12 @@ import com.summit.dp.execution.ExecutionEventMetadata;
 import com.summit.dp.shared.persistence.TransactionRetryTemplate;
 import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.turn.domain.model.ChatTurnStatus;
-import jakarta.annotation.PostConstruct;
-import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 
 /** 投影冲突时重放整笔事务，使读取与状态更新基于同一次尝试。 */
 @Component
-@RequiredArgsConstructor
 public class ChatTurnLifecycleProjector {
 
     /** 重试器动作名，只用于日志与指标区分。 */
@@ -23,33 +20,23 @@ public class ChatTurnLifecycleProjector {
 
     private final ChatTurnService chatTurnService;
 
-    /** 事务管理器：可选注入 —— 直接 {@code new} 出来的用例没有事务基础设施，只跑一次。 */
-    @Autowired
-    private PlatformTransactionManager transactionManager;
+    /** 预建重试器：构造期建一次、之后是 final 读，投影热路径不抢监视器。 */
+    private final TransactionRetryTemplate retry;
 
     /**
-     * 投影重试器：{@link #initRetryTemplate()} 里预建，读路径只做一次 volatile 读。
-     *
-     * <p>直接 {@code new} 出来的用例（含靠反射注入事务管理器的探针用例）没走 Spring 生命周期，
-     * 该字段为 {@code null}，由 {@link #retryTemplate()} 现场造一个降级使用（不持有、不加锁）。</p>
+     * @param chatTurnService 轮次服务，事务边界在它的 {@code @Transactional} 方法上
+     * @param transactions    事务管理器；可为 {@code null}（直接 new 的用例没有事务基础设施，只跑一次）
      */
-    private volatile TransactionRetryTemplate projectionRetry;
-
-    /**
-     * 预建重试器。
-     *
-     * <p>字段注入的 {@link PlatformTransactionManager} 发生在 {@code @PostConstruct} 之前，
-     * 因此这里能拿到事务管理器；放在这里建可以让投影热路径在初始化之后**完全无锁**，
-     * 并且指标在同一实例上累计。</p>
-     */
-    @PostConstruct
-    void initRetryTemplate() {
-        this.projectionRetry = new TransactionRetryTemplate(transactionManager, RETRY_OPERATION);
+    public ChatTurnLifecycleProjector(ChatTurnService chatTurnService,
+                                      ObjectProvider<PlatformTransactionManager> transactions) {
+        this.chatTurnService = chatTurnService;
+        this.retry = new TransactionRetryTemplate(transactions == null ? null : transactions.getIfAvailable(),
+                RETRY_OPERATION);
     }
 
     public void markExecutionWaiting(Execution execution) {
         Long rootSessionId = ExecutionEventMetadata.parseRootSessionId(execution.eventMetaData());
-        retryTemplate().execute(() -> {
+        retry.execute(() -> {
             chatTurnService.markWaiting(execution.getId(), rootSessionId);
             return null;
         });
@@ -66,7 +53,7 @@ public class ChatTurnLifecycleProjector {
         };
         if (terminalStatus == null) return;
         Long rootSessionId = ExecutionEventMetadata.parseRootSessionId(execution.eventMetaData());
-        retryTemplate().execute(() -> {
+        retry.execute(() -> {
             chatTurnService.markTerminal(execution.getId(), terminalStatus, null, null, null,
                     execution.getCompletedAt(), rootSessionId);
             return null;
@@ -93,7 +80,7 @@ public class ChatTurnLifecycleProjector {
             return;
         }
         Long rootSessionId = ExecutionEventMetadata.parseRootSessionId(execution.eventMetaData());
-        retryTemplate().execute(() -> {
+        retry.execute(() -> {
             chatTurnService.refreshUsage(execution.getId(),
                     toLong(usage.inputTokenCount()), toLong(usage.outputTokenCount()),
                     toLong(usage.totalTokenCount()), toLong(usage.cacheTokens()),
@@ -105,22 +92,5 @@ public class ChatTurnLifecycleProjector {
     /** 框架用量是 {@code Integer}，轮次是 BIGINT（{@code Long}）；null 原样透传，不得当成 0。 */
     private static Long toLong(Integer value) {
         return value == null ? null : value.longValue();
-    }
-
-    /**
-     * 取重试器：初始化完成后只有一次 volatile 读，**不抢监视器**（每次投影都会调用）。
-     *
-     * <p>降级路径：直接 {@code new} 出来的用例没有 Spring 生命周期，{@code @PostConstruct}
-     * 不会执行，字段为 {@code null} —— 此时现场造一个用完就丢的实例（不持有、不加锁）。
-     * 这些用例读的是调用时刻的 {@code transactionManager} 字段，因此反射注入后照样能重试；
-     * 生产实例永远来自 {@link #initRetryTemplate()}。</p>
-     */
-    private TransactionRetryTemplate retryTemplate() {
-        TransactionRetryTemplate prebuilt = projectionRetry;
-        if (prebuilt != null) {
-            return prebuilt;
-        }
-        // 仅直接 new 的用例会走到这里：不写回字段，避免多个线程争着发布实例。
-        return new TransactionRetryTemplate(transactionManager, RETRY_OPERATION);
     }
 }

@@ -9,6 +9,7 @@ import com.summit.core.agent.Execution;
 import com.summit.core.compact.ContextUsageMetric;
 import com.summit.core.conversation.message.*;
 import com.summit.dp.execution.ExecutionAttributes;
+import com.summit.dp.execution.ExecutionRepositoryTestFactory;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.domain.model.SessionContext;
 import com.summit.dp.session.domain.repo.SessionContextRepository;
@@ -42,7 +43,7 @@ class ModelContextServiceTest {
     Path dataDir;
 
     private final ModelContextService service() {
-        return new ModelContextService(repository, new LocalSessionContextFileStore(dataDir.toString(), mapper));
+        return new ModelContextService(repository, new LocalSessionContextFileStore(dataDir.toString(), mapper), ExecutionRepositoryTestFactory.noTransactions());
     }
 
     /** 正文文件路径由「会话目录 + 正文标识」唯一确定，与生产实现同一套布局。 */

@@ -21,6 +21,7 @@ import com.summit.dp.execution.infrastructure.checkpoint.LocalFileCheckpointStor
 import com.summit.dp.execution.infrastructure.persistence.mapper.ExecutionMapper;
 import com.summit.dp.execution.infrastructure.repository.ExecutionRepositoryImpl;
 import com.summit.dp.shared.support.H2TestDatabase;
+import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.workflow.application.input.MailReceiptFlusher;
 import com.summit.dp.workflow.application.lifecycle.ExecutionLifecycleProjection;
 import org.apache.ibatis.session.SqlSessionFactory;
@@ -32,10 +33,8 @@ import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.lang.reflect.Field;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -79,11 +78,13 @@ class MailReceiptCheckpointTransactionTest {
         messages = new EmailMessageRepositoryImpl(session.getMapper(EmailMessageMapper.class));
         receipts = new EmailMessageReceiptRepositoryImpl(session.getMapper(EmailMessageReceiptMapper.class), new MailClaimLivenessFake());
         MailReceiptFlusher flusher = new MailReceiptFlusher(receipts, messages);
-        repository = ExecutionRepositoryTestFactory.create(session.getMapper(ExecutionMapper.class), objectMapper,
-                flusher);
         transactions = new TransactionTemplate(new DataSourceTransactionManager(database));
-        // 事务管理器字段注入：保存路径自己开事务时走的就是它，回执要跟它同一个事务。
-        injectTransactionManager(repository, transactions.getTransactionManager());
+        // 事务管理器在构造期给出：保存路径自己开事务时走的就是它，回执要跟它同一个事务。
+        repository = ExecutionRepositoryTestFactory.createWithTransactions(
+                session.getMapper(ExecutionMapper.class), objectMapper,
+                new LocalFileCheckpointStore(ExecutionRepositoryTestFactory.tempDataDir().toString(), objectMapper),
+                mock(ChatTurnService.class), flusher,
+                ExecutionRepositoryTestFactory.provider(transactions.getTransactionManager()));
 
         new EmailRepositoryImpl(session.getMapper(EmailMapper.class)).save(Email.builder()
                 .id(MAILBOX_ID).workflowExecutionId(SESSION_ID).recipientAgentId(AGENT_ID)
@@ -139,9 +140,11 @@ class MailReceiptCheckpointTransactionTest {
                 throw new IllegalStateException("回执写入失败");
             }
         };
-        LocalExecutionRepository failingRepository = ExecutionRepositoryTestFactory.create(
-                session.getMapper(ExecutionMapper.class), objectMapper, failing);
-        injectTransactionManager(failingRepository, transactions.getTransactionManager());
+        LocalExecutionRepository failingRepository = ExecutionRepositoryTestFactory.createWithTransactions(
+                session.getMapper(ExecutionMapper.class), objectMapper,
+                new LocalFileCheckpointStore(ExecutionRepositoryTestFactory.tempDataDir().toString(), objectMapper),
+                mock(ChatTurnService.class), failing,
+                ExecutionRepositoryTestFactory.provider(transactions.getTransactionManager()));
 
         assertThrows(IllegalStateException.class, () -> transactions.execute(status -> {
             failingRepository.save(execution(List.of(MESSAGE_ID)));
@@ -175,18 +178,6 @@ class MailReceiptCheckpointTransactionTest {
     private EmailMessage message(long id, String content) {
         return EmailMessage.builder().id(id).emailId(MAILBOX_ID).senderId(8L).content(content)
                 .status(EmailMessage.EMStatus.PENDING).createAt(Instant.now()).build();
-    }
-
-    /** 事务管理器是私有字段注入：用反射复刻生产装配，让保存路径自己开事务。 */
-    private static void injectTransactionManager(LocalExecutionRepository repository,
-                                                 PlatformTransactionManager transactionManager) {
-        try {
-            Field field = LocalExecutionRepository.class.getDeclaredField("transactionManager");
-            field.setAccessible(true);
-            field.set(repository, transactionManager);
-        } catch (ReflectiveOperationException failure) {
-            throw new IllegalStateException("测试装配事务管理器失败", failure);
-        }
     }
 
     /** 已投递登记用逗号文本：顺带验证属性解析容忍快照往返后的文本形态。 */

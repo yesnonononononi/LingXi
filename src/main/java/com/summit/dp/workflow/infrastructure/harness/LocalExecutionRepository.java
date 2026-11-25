@@ -17,7 +17,6 @@ import com.summit.dp.workflow.application.lifecycle.ExecutionLifecycleProjection
 import com.summit.dp.workflow.application.lifecycle.ExecutionSaveFacts;
 import com.summit.dp.workflow.infrastructure.lifecycle.ExecutionCoordination;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
-import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -74,48 +73,30 @@ public class LocalExecutionRepository implements ExecutionRepository, ExecutionA
      * @param checkpointStore       正文存储端口
      * @param lifecycle             业务投影（延迟取用，断开构造期环）
      * @param checkpointParticipants 检查点提交参与方，不能为空
+     * @param transactions          事务管理器；可为 {@code null}（直接 new 的用例没有事务基础设施，只跑一次）
      */
     public LocalExecutionRepository(ExecutionCheckpointService checkpointService,
                                     ObjectMapper objectMapper,
                                     ExecutionCheckpointStore checkpointStore,
                                     ObjectProvider<ExecutionLifecycleProjection> lifecycle,
-                                    ObjectProvider<CheckpointCommitParticipant> checkpointParticipants) {
+                                    ObjectProvider<CheckpointCommitParticipant> checkpointParticipants,
+                                    ObjectProvider<PlatformTransactionManager> transactions) {
         this.checkpointService = checkpointService;
         this.objectMapper = objectMapper;
         this.checkpointStore = checkpointStore;
         this.lifecycle = lifecycle;
         this.checkpointParticipants = Objects.requireNonNull(checkpointParticipants,
                 "检查点提交参与方不能为空：回执与检查点必须同事务落库");
+        this.retry = new TransactionRetryTemplate(transactions == null ? null : transactions.getIfAvailable(),
+                RETRY_OPERATION);
     }
 
     /**
-     * 事务管理器：仅用于「自己拥有事务时，每次重试开一个全新事务」。
+     * 整笔保存的重试器：构造期建一次、之后是 final 读，保存热路径不抢监视器。
      *
-     * <p>可选注入 —— 直接 {@code new} 出来的用例没有事务基础设施，那就保持一次尝试、
-     * 不做事务包装（与改造前行为一致）。</p>
+     * <p>事务管理器为空时模板只跑一次：直接 {@code new} 出来的用例没有事务基础设施。</p>
      */
-    @Autowired
-    private PlatformTransactionManager transactionManager;
-
-    /**
-     * 整笔保存的重试器：{@link #initRetryTemplate()} 里预建，读路径只做一次 volatile 读。
-     *
-     * <p>直接 {@code new} 出来的用例没走 Spring 生命周期，该字段为 {@code null}，
-     * 由 {@link #checkpointSaveRetryTemplate()} 现场造一个降级使用（不持有、不加锁）。</p>
-     */
-    private volatile TransactionRetryTemplate saveRetry;
-
-    /**
-     * 预建保存重试器。
-     *
-     * <p>字段注入的 {@link PlatformTransactionManager} 发生在 {@code @PostConstruct} 之前，
-     * 因此这里能拿到事务管理器。放在这里建而不是每次保存时 double-check，
-     * 是为了让保存热路径在初始化之后**完全无锁**，同时指标在同一实例上累计。</p>
-     */
-    @PostConstruct
-    void initRetryTemplate() {
-        this.saveRetry = new TransactionRetryTemplate(transactionManager, RETRY_OPERATION);
-    }
+    private final TransactionRetryTemplate retry;
 
     /**
      * 保存执行：正文写文件、元数据写库。
@@ -219,7 +200,7 @@ public class LocalExecutionRepository implements ExecutionRepository, ExecutionA
     /** 保存冲突只重试数据库事务；整笔失败删除新正文，提交后才回收旧正文。 */
     private ExecutionCheckpointService.SaveOutcome commitCheckpoint(Execution execution, long id, Long sessionId,
                                                                     int status, String fileId) {
-        return checkpointSaveRetryTemplate().execute(() -> {
+        return retry.execute(() -> {
             ExecutionCheckpointService.SaveOutcome outcome = checkpointService.save(id, sessionId, status, fileId,
                     execution.getCreateAt(), execution.getStartAt(), execution.getCompletedAt());
             // 参与方的「事务内」动作（邮件回执）必须与检查点同批提交：回执独立落库的话，
@@ -228,23 +209,6 @@ public class LocalExecutionRepository implements ExecutionRepository, ExecutionA
             checkpointParticipants.getObject().inTransaction(execution);
             return outcome;
         });
-    }
-
-    /**
-     * 取保存重试器：初始化完成后只有一次 volatile 读，**不抢监视器**（每次保存都会调用）。
-     *
-     * <p>降级路径：直接 {@code new} 出来的用例没有 Spring 生命周期，{@code @PostConstruct}
-     * 不会执行，字段为 {@code null} —— 此时现场造一个用完就丢的实例（不持有、不加锁）。
-     * 这些用例靠反射注入事务管理器，读的是调用时刻的字段值，因此照样能重试；
-     * 生产实例永远来自 {@link #initRetryTemplate()}，指标在同一实例上累计。</p>
-     */
-    private TransactionRetryTemplate checkpointSaveRetryTemplate() {
-        TransactionRetryTemplate prebuilt = saveRetry;
-        if (prebuilt != null) {
-            return prebuilt;
-        }
-        // 仅直接 new 的用例会走到这里：不写回字段，避免多个线程争着发布实例。
-        return new TransactionRetryTemplate(transactionManager, RETRY_OPERATION);
     }
 
     /**

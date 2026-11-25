@@ -11,6 +11,7 @@ import com.summit.dp.turn.domain.model.TurnAcceptSnapshot;
 import com.summit.dp.turn.domain.model.TurnModelSnapshot;
 import com.summit.dp.turn.domain.repo.ChatTurnRepository;
 import com.summit.dp.workflow.application.projection.ChatTurnLifecycleProjector;
+import com.summit.dp.execution.ExecutionRepositoryTestFactory;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -26,7 +27,8 @@ class ChatTurnExecutionLifecycleTest {
     private final ChatTurnRepository repository = mock(ChatTurnRepository.class);
     private final ChatTurnServiceImpl service = new ChatTurnServiceImpl(repository);
 
-    private final ChatTurnLifecycleProjector projector = new ChatTurnLifecycleProjector(service);
+    private final ChatTurnLifecycleProjector projector =
+            new ChatTurnLifecycleProjector(service, ExecutionRepositoryTestFactory.noTransactions());
 
     @Test
     void mapsAllTerminalStatesAndPreservesKnownUsage() {

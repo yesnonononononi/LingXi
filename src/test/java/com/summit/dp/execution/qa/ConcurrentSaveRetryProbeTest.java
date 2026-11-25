@@ -75,10 +75,10 @@ class ConcurrentSaveRetryProbeTest {
             ExecutionCheckpointService checkpointService = new ExecutionCheckpointService(spiedRepository,
                     mock(ApplicationEventPublisher.class));
             LocalFileCheckpointStore store = new LocalFileCheckpointStore(dataDir.toString(), mapper);
-            LocalExecutionRepository repository = ExecutionRepositoryTestFactory.create(checkpointService, mapper, store,
-                    ExecutionRepositoryTestFactory.projectionProvider(), ExecutionRepositoryTestFactory.mailReceipts());
-            // 与 Spring 注入的是同一个字段：只有它是真实事务管理器时，保存才会「自己拥有事务」并逐次重试。
-            injectTransactionManager(repository, new DataSourceTransactionManager(database));
+            LocalExecutionRepository repository = ExecutionRepositoryTestFactory.createWithTransactions(
+                    checkpointService, mapper, store, ExecutionRepositoryTestFactory.projectionProvider(),
+                    ExecutionRepositoryTestFactory.mailReceipts(),
+                    ExecutionRepositoryTestFactory.provider(new DataSourceTransactionManager(database)));
 
             Execution executionA = execution(EXECUTION_A, "A 的正文");
             Execution executionB = execution(EXECUTION_B, "B 的正文");
@@ -134,11 +134,11 @@ class ConcurrentSaveRetryProbeTest {
                     .getMapper(ExecutionMapper.class);
             ExecutionRepositoryImpl spiedRepository = spy(new ExecutionRepositoryImpl(executions));
             LocalFileCheckpointStore store = new LocalFileCheckpointStore(dataDir.toString(), mapper);
-            LocalExecutionRepository repository = ExecutionRepositoryTestFactory.create(
+            LocalExecutionRepository repository = ExecutionRepositoryTestFactory.createWithTransactions(
                     new ExecutionCheckpointService(spiedRepository, mock(ApplicationEventPublisher.class)),
                     mapper, store,
-                    ExecutionRepositoryTestFactory.projectionProvider(), ExecutionRepositoryTestFactory.mailReceipts());
-            injectTransactionManager(repository, new DataSourceTransactionManager(database));
+                    ExecutionRepositoryTestFactory.projectionProvider(), ExecutionRepositoryTestFactory.mailReceipts(),
+                    ExecutionRepositoryTestFactory.provider(new DataSourceTransactionManager(database)));
 
             assertThrows(RuntimeException.class, () -> repository.save(execution("920009", "没有这一行")));
             long reads = org.mockito.Mockito.mockingDetails(spiedRepository).getInvocations().stream()
@@ -171,11 +171,11 @@ class ConcurrentSaveRetryProbeTest {
             seed(executions, id);
             ExecutionRepositoryImpl spiedRepository = spy(new ExecutionRepositoryImpl(executions));
             LocalFileCheckpointStore store = new LocalFileCheckpointStore(dataDir.toString(), mapper);
-            LocalExecutionRepository repository = ExecutionRepositoryTestFactory.create(
+            LocalExecutionRepository repository = ExecutionRepositoryTestFactory.createWithTransactions(
                     new ExecutionCheckpointService(spiedRepository, mock(ApplicationEventPublisher.class)),
                     mapper, store,
-                    ExecutionRepositoryTestFactory.projectionProvider(), ExecutionRepositoryTestFactory.mailReceipts());
-            injectTransactionManager(repository, new DataSourceTransactionManager(database));
+                    ExecutionRepositoryTestFactory.projectionProvider(), ExecutionRepositoryTestFactory.mailReceipts(),
+                    ExecutionRepositoryTestFactory.provider(new DataSourceTransactionManager(database)));
 
             Execution execution = execution(EXECUTION_A, "受理阶段正文");
             TransactionTemplate caller = new TransactionTemplate(new DataSourceTransactionManager(database));
@@ -199,13 +199,6 @@ class ConcurrentSaveRetryProbeTest {
             database.shutdown();
             deleteQuietly(dataDir);
         }
-    }
-
-    private static void injectTransactionManager(LocalExecutionRepository repository,
-                                                 DataSourceTransactionManager transactionManager) throws Exception {
-        Field field = LocalExecutionRepository.class.getDeclaredField("transactionManager");
-        field.setAccessible(true);
-        field.set(repository, transactionManager);
     }
 
     private static void seed(ExecutionMapper executions, long id) {

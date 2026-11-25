@@ -3,6 +3,7 @@ package com.summit.dp.workflow.application.projection;
 import com.summit.core.agent.ContextSpec;
 import com.summit.core.agent.Execution;
 import com.summit.core.agent.ExecutionState;
+import com.summit.dp.execution.ExecutionRepositoryTestFactory;
 import com.summit.dp.shared.support.H2TestDatabase;
 import com.summit.dp.shared.utils.TestTimeouts;
 import com.summit.dp.turn.application.service.ChatTurnService;
@@ -11,8 +12,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-
-import java.lang.reflect.Field;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -83,14 +82,10 @@ class ChatTurnLifecycleProjectorRetryTest {
         }
     }
 
-    private static ChatTurnLifecycleProjector projector(ChatTurnService chatTurn, H2TestDatabase database)
-            throws Exception {
-        ChatTurnLifecycleProjector projector = new ChatTurnLifecycleProjector(chatTurn);
-        // 与 Spring 注入的是同一个字段：只有它是真实事务管理器时，重试才会逐次开新事务。
-        Field field = ChatTurnLifecycleProjector.class.getDeclaredField("transactionManager");
-        field.setAccessible(true);
-        field.set(projector, new DataSourceTransactionManager(database));
-        return projector;
+    private static ChatTurnLifecycleProjector projector(ChatTurnService chatTurn, H2TestDatabase database) {
+        // 真实事务管理器：只有它能提供，重试才会逐次开新事务。
+        return new ChatTurnLifecycleProjector(chatTurn,
+                ExecutionRepositoryTestFactory.provider(new DataSourceTransactionManager(database)));
     }
 
     private static Execution execution(ExecutionState state) {

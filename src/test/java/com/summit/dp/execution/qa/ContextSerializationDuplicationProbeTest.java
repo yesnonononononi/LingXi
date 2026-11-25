@@ -79,7 +79,7 @@ class ContextSerializationDuplicationProbeTest {
             LocalExecutionRepository repository = ExecutionRepositoryTestFactory.create(executions, mapper, store);
             ModelContextService modelContextService = new ModelContextService(
                     new SessionContextRepositoryImpl(contexts),
-                    new LocalSessionContextFileStore(dataDir.toString(), mapper));
+                    new LocalSessionContextFileStore(dataDir.toString(), mapper), ExecutionRepositoryTestFactory.noTransactions());
 
             ExecutionPO row = new ExecutionPO();
             row.setId(EXECUTION_ID);
