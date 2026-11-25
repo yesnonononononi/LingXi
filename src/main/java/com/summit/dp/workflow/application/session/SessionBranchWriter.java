@@ -1,6 +1,5 @@
 package com.summit.dp.workflow.application.session;
 
-import com.summit.core.conversation.message.Message;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.domain.repo.MessageRepository;
 import com.summit.dp.session.domain.repo.SessionRepository;
@@ -15,17 +14,15 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
-
 /**
- * 分叉副本落库：会话、轮次、消息、工具卡片、文件编辑记录、模型上下文，一个短事务写完。
+ * 分叉副本落库：会话、轮次、消息、工具卡片、文件编辑记录，一个短事务写完。
  *
  * <p><b>为什么必须在一个事务里</b>：新会话一旦可见，历史就必须是完整的 —— 只有会话行落库、
  * 消息没进来，用户看到的就是一个空壳分叉。写入都是插入、没有跨事务依赖，事务长度只与本段历史
  * 的条数有关。</p>
  *
- * <p><b>文件正文的清理跟着事务走</b>：模型上下文与文件编辑基线都由各自的存储在事务回滚时回收，
- * 这里不额外补偿；库是权威，残留文件只是垃圾。</p>
+ * <p><b>事务内不做磁盘 IO</b>：模型上下文正文由调用方在事务外预写好（{@code ModelContextService#stage}），
+ * 这里只换库内引用。写 JSONL + fsync + 原子改名夹在两次插入之间，会把写锁持有时间放大到磁盘 IO 级别。</p>
  */
 @Slf4j
 @Service
@@ -40,11 +37,11 @@ public class SessionBranchWriter {
     private final ModelContextService modelContextService;
 
     /**
-     * @param copies          已重建主键的副本
-     * @param contextMessages 分叉点检查点里的模型上下文；空表示从零上下文起跑
+     * @param copies            已重建主键的副本
+     * @param stagedContextBody 事务外预写好的上下文正文标识；{@code null} 表示新会话从零上下文起跑
      */
     @Transactional
-    public void write(SessionBranchCopies copies, List<Message> contextMessages) {
+    public void write(SessionBranchCopies copies, String stagedContextBody) {
         Long branchSessionId = copies.session().getId();
         sessionRepository.saveAndReturnId(copies.session());
 
@@ -58,11 +55,11 @@ public class SessionBranchWriter {
         for (FileRecord record : copies.fileRecords()) {
             fileRecordStore.put(record);
         }
-        if (!contextMessages.isEmpty()) {
-            modelContextService.replace(branchSessionId, contextMessages);
+        if (stagedContextBody != null) {
+            modelContextService.attachStaged(branchSessionId, stagedContextBody);
         }
-        log.info("分叉副本落库: branchSessionId={}, turns={}, messages={}, toolCalls={}, fileRecords={}",
+        log.info("分叉副本落库: branchSessionId={}, turns={}, messages={}, toolCalls={}, fileRecords={}, contextBound={}",
                 branchSessionId, copies.turns().size(), copies.messages().size(),
-                copies.toolCalls().size(), copies.fileRecords().size());
+                copies.toolCalls().size(), copies.fileRecords().size(), stagedContextBody != null);
     }
 }

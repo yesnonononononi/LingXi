@@ -1,5 +1,7 @@
 package com.summit.dp.workflow.application.filerecord;
 
+import com.summit.dp.turn.domain.model.ChatTurn;
+
 /**
  * 分叉复制出的轮次在 {@code file_record.execution_id} 上使用的归属键。
  *
@@ -23,5 +25,20 @@ public final class BranchFileRecordScope {
      */
     public static String executionKey(long turnId) {
         return PREFIX + turnId;
+    }
+
+    /**
+     * 轮次的文件记录归属键：有执行按执行，没有执行（分叉复制出的轮次）按轮次派生。
+     *
+     * <p><b>只在这里判一次</b>：读侧（历史汇总、二次分叉的整段复制）与写侧（分叉落库）
+     * 若各写一份判断，任一侧漏掉「没有执行」这一支，表现就是文件改动清单整段消失。</p>
+     *
+     * @param turn 轮次
+     * @return 归属键
+     */
+    public static String resolveExecutionKey(ChatTurn turn) {
+        return turn.getExecutionId() == null
+                ? executionKey(turn.getId())
+                : String.valueOf(turn.getExecutionId());
     }
 }

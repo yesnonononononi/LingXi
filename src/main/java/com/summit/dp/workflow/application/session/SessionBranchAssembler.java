@@ -9,6 +9,9 @@ import com.summit.dp.session.domain.model.SessionMessage;
 import com.summit.dp.session.domain.model.SessionMessageType;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.toolcall.domain.model.ToolCall;
+import com.summit.dp.toolcall.domain.model.ToolCallKeys;
+import com.summit.dp.toolcall.domain.model.ToolCallOutcome;
+import com.summit.dp.toolcall.domain.model.ToolCallStatus;
 import com.summit.dp.turn.domain.model.ChatTurn;
 import com.summit.dp.turn.domain.model.ChatTurnStatus;
 import com.summit.dp.workflow.application.filerecord.BranchFileRecordScope;
@@ -241,11 +244,13 @@ public class SessionBranchAssembler {
                     .executionId(null)
                     .toolName(toolCall.getToolName())
                     .type(toolCall.getType())
-                    .status(toolCall.getStatus())
+                    // 副本没有执行，历史里残留的 preparing/pending/in_progress 卡片再也无法推进，
+                    // 原样留下就是永远转圈、点不动的僵尸卡片 —— 与「未终结轮次转已取消」同一口径。
+                    .status(ToolCallStatus.COMPLETED)
                     .title(toolCall.getTitle())
                     .content(toolCall.getContent())
                     .rawInput(toolCall.getRawInput())
-                    .rawOutput(toolCall.getRawOutput())
+                    .rawOutput(this.resolveCopiedOutput(toolCall))
                     .metaData(toolCall.getMetaData())
                     .version(1L)
                     .createdAt(toolCall.getCreatedAt())
@@ -253,6 +258,20 @@ public class SessionBranchAssembler {
                     .build());
         }
         return copies;
+    }
+
+    /**
+     * 被归一化成已取消的卡片补一份结论载荷（结论只认 {@code raw_output.outcome}），
+     * 否则界面上只剩一张没有结论的空卡片。已收尾的卡片原样保留结论。
+     */
+    private String resolveCopiedOutput(ToolCall toolCall) {
+        if (toolCall.getStatus() == ToolCallStatus.COMPLETED) {
+            return toolCall.getRawOutput();
+        }
+        ObjectNode node = json.createObjectNode();
+        node.put(ToolCallKeys.OUTCOME, ToolCallOutcome.CANCELLED.value());
+        node.put(ToolCallKeys.REASON, "会话分叉：原轮次未结束，这张卡片仅保留历史");
+        return node.toString();
     }
 
     /**

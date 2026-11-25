@@ -90,10 +90,12 @@ class SessionBranchTest {
     private static final long TURN_ONE = 1001L;
     private static final long TURN_TWO = 1002L;
     private static final long TURN_AFTER_BRANCH = 1003L;
+    private static final long TURN_LAST = 1004L;
     private static final long OTHER_SESSION_TURN = 1000L;
     private static final long EXECUTION_ONE = 9001L;
     private static final long EXECUTION_TWO = 9002L;
     private static final long EXECUTION_AFTER_BRANCH = 9003L;
+    private static final long EXECUTION_LAST = 9004L;
 
     private final ObjectMapper json = new ObjectMapper();
 
@@ -156,6 +158,7 @@ class SessionBranchTest {
         insertTurn(TURN_ONE, SOURCE_SESSION, EXECUTION_ONE, ChatTurnStatus.COMPLETED, 10L, 20L, 30L);
         insertTurn(TURN_TWO, SOURCE_SESSION, EXECUTION_TWO, ChatTurnStatus.COMPLETED, 40L, 50L, 90L);
         insertTurn(TURN_AFTER_BRANCH, SOURCE_SESSION, EXECUTION_AFTER_BRANCH, ChatTurnStatus.RUNNING, null, null, null);
+        insertTurn(TURN_LAST, SOURCE_SESSION, EXECUTION_LAST, ChatTurnStatus.COMPLETED, 60L, 70L, 130L);
         insertTurn(OTHER_SESSION_TURN, OTHER_SESSION, 9000L, ChatTurnStatus.COMPLETED, 1L, 1L, 2L);
         insertTurnMessages();
         insertToolCall();
@@ -275,9 +278,82 @@ class SessionBranchTest {
         assertNotNull(lastCopied.getCompletedAt());
     }
 
+    @Test
+    @DisplayName("从最后一轮分叉取当前模型上下文，含 /compact 压缩结果")
+    void lastTurnTakesCurrentModelContext() {
+        // /compact 只重写 session_context，不回写旧执行检查点：检查点里的仍是压缩前的旧对话。
+        modelContextService.replace(SOURCE_SESSION, List.of(UserMessageEntity.from("压缩后的对话摘要")));
+        // 检查点先建好再 stub：在 when(...) 的实参里再起一次 when 会触发 Mockito 的未完成 stub 保护。
+        Execution staleCheckpoint = checkpointWith(List.of(
+                UserMessageEntity.from("压缩前的旧提问"),
+                AiMessageEntity.builder().text("压缩前的旧回答").build()));
+        when(executionRepository.findById(String.valueOf(EXECUTION_LAST)))
+                .thenReturn(Optional.of(staleCheckpoint));
+
+        SessionVO branch = branchService.branch(SOURCE_SESSION, TURN_LAST).getData();
+
+        List<Message> copiedContext = modelContextService.find(branch.getId()).orElseThrow();
+        assertEquals(1, copiedContext.size());
+        assertEquals("压缩后的对话摘要", copiedContext.getFirst().text());
+    }
+
+    @Test
+    @DisplayName("分叉点检查点文件已被回收时降级为空上下文，不让整个分叉失败")
+    void missingCheckpointFileDegradesToEmptyContext() {
+        when(executionRepository.findById(String.valueOf(EXECUTION_TWO)))
+                .thenThrow(new IllegalStateException("执行检查点文件不存在: executionId=9002"));
+
+        SessionVO branch = branchService.branch(SOURCE_SESSION, TURN_TWO).getData();
+
+        // 触发过的历史仍然完整，只是新会话从零上下文起跑。
+        assertEquals(2, turnRepository.findUpTo(branch.getId(), Long.MAX_VALUE).size());
+        assertTrue(modelContextService.find(branch.getId()).isEmpty());
+    }
+
+    @Test
+    @DisplayName("二次分叉：继承轮次的文件记录与上下文都不丢")
+    void secondaryBranchKeepsFileRecordsAndContext() {
+        SessionVO first = branchService.branch(SOURCE_SESSION, TURN_TWO).getData();
+        List<ChatTurn> firstTurns = turnRepository.findUpTo(first.getId(), Long.MAX_VALUE);
+        long branchLastTurnId = firstTurns.getLast().getId();
+
+        SessionVO second = branchService.branch(first.getId(), branchLastTurnId).getData();
+
+        // 文件记录：继承来的轮次没有执行，归属键必须走轮次派生，否则这里一条都读不到。
+        List<ChatTurn> secondTurns = turnRepository.findUpTo(second.getId(), Long.MAX_VALUE);
+        ChatTurn copiedFirst = secondTurns.getFirst();
+        List<FileRecord> copiedRecords = fileRecordStore.listByTurn(
+                BranchFileRecordScope.executionKey(copiedFirst.getId()), copiedFirst.getId());
+        assertEquals(1, copiedRecords.size());
+        assertEquals("-old\n+new", copiedRecords.getFirst().diff());
+
+        // 上下文：分叉会话的最后一轮同样没有执行，只能从它自己的 session_context 取。
+        List<Message> copiedContext = modelContextService.find(second.getId()).orElseThrow();
+        assertEquals(2, copiedContext.size());
+        assertEquals("第二轮提问", copiedContext.getFirst().text());
+    }
+
+    @Test
+    @DisplayName("历史里残留的非终态工具卡片在副本里收口为已取消，不留僵尸卡片")
+    void normalizesUnfinishedToolCalls() {
+        SessionVO branch = branchService.branch(SOURCE_SESSION, TURN_LAST).getData();
+
+        List<ToolCall> copiedCalls = toolCallRepository.listByConversationId(branch.getId());
+        ToolCall copiedPending = copiedCalls.stream()
+                .filter(call -> "edit_file".equals(call.getToolName()))
+                .findFirst().orElseThrow();
+        assertEquals(ToolCallStatus.COMPLETED, copiedPending.getStatus());
+        assertTrue(copiedPending.getRawOutput().contains("CANCELLED"), copiedPending.getRawOutput());
+        // 已经收尾的卡片保留原结论，不被改写
+        ToolCall copiedDone = copiedCalls.stream()
+                .filter(call -> "read_file".equals(call.getToolName()))
+                .findFirst().orElseThrow();
+        assertEquals("{\"outcome\":\"ok\"}", copiedDone.getRawOutput());
+    }
+
     private SessionBranchServiceImpl branchService(SessionBranchValidator branchValidator) {
         SessionBranchHistoryReader reader = new SessionBranchHistoryReader(new ChatTurnServiceImpl(turnRepository),
-                messageRepository, toolCallRepository, fileRecordStore, executionRepository,
+                messageRepository, toolCallRepository, fileRecordStore, executionRepository, modelContextService,
                 new TurnViewAssembler(json, mock(ToolBlockStatusResolver.class)));
         SessionBranchAssembler assembler = new SessionBranchAssembler(json);
         SessionBranchWriter writer = new SessionBranchWriter(sessionRepository, turnRepository, messageRepository,
@@ -286,7 +362,8 @@ class SessionBranchTest {
         when(sessionService.findById(anyLong()))
                 .thenAnswer(invocation -> Result.success(SessionVO.builder()
                         .id(invocation.getArgument(0)).build()));
-        return new SessionBranchServiceImpl(branchValidator, reader, assembler, writer, sessionService);
+        return new SessionBranchServiceImpl(branchValidator, reader, assembler, writer, modelContextService,
+                sessionService);
     }
 
     private void insertSession(long id, String name, long workspaceId) {
@@ -326,7 +403,13 @@ class SessionBranchTest {
                         "attributes":{},"images":[],"type":"AI"}"""),
                 message(TURN_ONE, SessionMessageType.TOOL, "call_a"),
                 message(TURN_TWO, SessionMessageType.USER, "第二轮提问"),
-                message(TURN_AFTER_BRANCH, SessionMessageType.USER, "分叉点之后的提问")));
+                message(TURN_AFTER_BRANCH, SessionMessageType.USER, "分叉点之后的提问"),
+                message(TURN_LAST, SessionMessageType.USER, "最后一轮提问"),
+                message(TURN_LAST, SessionMessageType.AI, """
+                        {"text":"我来写文件","thinking":null,"toolCalls":[
+                        {"id":"call_pending","name":"edit_file","requestIndex":0,"arguments":"{}"}],
+                        "attributes":{},"images":[],"type":"AI"}"""),
+                message(TURN_LAST, SessionMessageType.TOOL, "call_pending")));
     }
 
     private SessionMessage message(long turnId, SessionMessageType type, String text) {
@@ -353,6 +436,24 @@ class SessionBranchTest {
                 .type(ToolCallType.EXECUTE)
                 .status(ToolCallStatus.COMPLETED)
                 .rawOutput("{\"outcome\":\"ok\"}")
+                .createdAt(Instant.now())
+                .build());
+        insertUnfinishedToolCall();
+    }
+
+    /** 历史里残留的非终态卡片：正常路径早该收尾，落库却停在中途 —— 分叉必须把它收口。 */
+    private void insertUnfinishedToolCall() {
+        long aiMessageId = messageRepository.findByTurnIds(SOURCE_SESSION, List.of(TURN_LAST)).stream()
+                .filter(message -> message.getType() == SessionMessageType.AI)
+                .findFirst().orElseThrow().getId();
+        toolCallRepository.save(ToolCall.builder()
+                .id("call_pending")
+                .conversationId(SOURCE_SESSION)
+                .sessionMessageId(aiMessageId)
+                .executionId(EXECUTION_LAST)
+                .toolName("edit_file")
+                .type(ToolCallType.EXECUTE)
+                .status(ToolCallStatus.PREPARING)
                 .createdAt(Instant.now())
                 .build());
     }

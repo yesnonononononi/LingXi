@@ -115,6 +115,56 @@ public class ModelContextService {
             scheduleCleanup(sessionId, bodyId, previous);
         }
     }
+    /**
+     * 事务外预写正文，返回待绑定的正文标识，配合 {@link #attachStaged} 使用。
+     *
+     * <p>为什么把落盘单独拆出来：调用方常常已经在一个批量插入的事务里（会话分叉一次写几百行），
+     * 让 JSONL 写盘 + fsync + 原子改名夹在两次插入之间，会把数据库写锁的持有时长放大到磁盘 IO 级别。</p>
+     *
+     * <p>预写出来的文件在没人绑定、或绑定它的 {@link #attachStaged} 失败时，由 {@link #discardStaged}
+     * 或事务回滚回调回收。</p>
+     */
+    public String stage(Long sessionId, List<Message> messages) {
+        if (sessionId == null) {
+            throw new IllegalArgumentException("会话 ID 不能为空");
+        }
+        if (messages == null || messages.isEmpty()) {
+            throw new IllegalArgumentException("模型上下文不能为空: sessionId=" + sessionId);
+        }
+        return store.write(sessionId, messages);
+    }
+
+    /**
+     * 在调用方事务内绑定 {@link #stage} 预写好的正文：只换库内引用，不碰磁盘写。
+     *
+     * <p>回滚时删掉这份没人引用的文件，提交后回收被替换的旧份 —— 与 {@link #replace} 同一口径，
+     * 区别只在于正文已经落盘。</p>
+     */
+    public void attachStaged(Long sessionId, String bodyId) {
+        if (sessionId == null || bodyId == null || bodyId.isBlank()) {
+            throw new IllegalArgumentException("待绑定的上下文正文标识不能为空");
+        }
+        synchronized (replaceLockFor(sessionId)) {
+            String previous;
+            try {
+                previous = replaceRetry.execute(() -> upsert(sessionId, bodyId));
+            } catch (RuntimeException failure) {
+                // 引用没换成，这份预写文件永远不会被读到。
+                store.delete(sessionId, bodyId);
+                throw failure;
+            }
+            scheduleCleanup(sessionId, bodyId, previous);
+        }
+    }
+
+    /** 丢弃预写但没绑定的正文（调用方在事务开始前就失败了）。文件可能已随回滚被删，删除本身幂等。 */
+    public void discardStaged(Long sessionId, String bodyId) {
+        if (sessionId == null || bodyId == null || bodyId.isBlank()) {
+            return;
+        }
+        store.delete(sessionId, bodyId);
+    }
+
     /** 按会话标识分桶的替换锁：桶数固定，不会随会话数量增长。 */
     private Object replaceLockFor(Long sessionId) {
         return replaceLocks[(int) Math.floorMod(sessionId.hashCode(), replaceLocks.length)];
