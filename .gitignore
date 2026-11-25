@@ -75,9 +75,6 @@ deliverables/
 # 放行后 desktop-pet 内的文件不再被任何规则命中，新增批次天然入库。
 # 唯一真源校验：frontend/tests/petAssetTracking.test.cjs（逐个路径判 ignore，接在 test:pet 里）。
 /docs/*
-!/docs/assets/
-/docs/assets/*
-!/docs/assets/desktop-pet/
 # H2 内置库文件（应用启动目录下 ./data/lingxi.mv.db 等），不入库。
 /data/
 AGENTS.md

@@ -14,11 +14,6 @@ const { registerPluginHostFs } = require('./plugin-host-fs.cjs');
 const { registerPluginWindows } = require('./plugin-windows.cjs');
 const { registerImageActions } = require('./image-actions.cjs');
 const { registerNotificationWindow, normalizePayload } = require('./notification-window.cjs');
-const { createDisabledPet, resolvePetExposure } = require('./pet-feature-gate.cjs');
-// M3 T04：偏好与菜单的单一真源（两个都是纯 CJS、零数据文件依赖，随包安全）。
-const petPrefsModule = require('./pet-prefs.cjs');
-const petMenu = require('./pet-menu.cjs');
-const petPrefsWiringModule = require('./pet-prefs-wiring.cjs');
 
 const { createUpdater } = require('./updater.cjs');
 
@@ -124,106 +119,30 @@ const notifications = registerNotificationWindow({
   frontendRoot,
 });
 
-/**
- * 桌宠暴露开关（单一真源：`electron/pet-feature-gate.cjs`）。
- *
- * <p>用户硬约束：桌宠只在开发链（`pet-up.cmd` / `npm run dev:pet`）可见，
- * <b>安装版不得出现桌宠入口</b>。判定口径全部收敛在那个纯函数里
- * （安装版恒关且 env 不得覆盖；开发态默认开、`LX_PET=0` 可关），这里不写第二处判断。</p>
- */
-const petExposure = resolvePetExposure({ isPackaged: app.isPackaged });
-
-/**
- * 偏好端口（**给 S4 的 `registerPetWindow` 用**：右键菜单与 `pet:prefs-set` 都要它）。
- *
- * <p>为什么提前定义（在 `pet` 注册之前）：`registerPetWindow` 的入参里就要把它传下去，
- * 而接线器要到下面（偏好块）才能建起来。方法体内引用 `petPrefsWiring`，**调用时机都在
- * `app.whenReady()` 之后**（IPC / 菜单点击），那时它早已初始化，不存在 TDZ 问题。</p>
- *
- * <p>为什么只暴露这一个对象：菜单点击、右键菜单、将来渲染层的 `pet:prefs-set` 必须走
- * **同一条**落盘路径（`setPrefs`：先落盘 → 广播 → 重建菜单），否则会出现
- * "托盘保存了、右键没保存"这种幽灵 bug。</p>
- *
- * <p><b>S4 接法</b>：`registerPetWindow({ ..., prefs: petPrefsPort, menu: petMenu })`，
- * 然后在 `ipcMain.on('pet:context-menu')` 里把内联模板换成
- * `petMenu.buildContextMenuItems({ prefs: prefs.getPrefs(), isVisible: isVisible(), actions })`。</p>
- */
-const petPrefsPort = {
-  /**
-   * 读当前偏好（渲染层与右键菜单的勾选态来源）。
-   *
-   * @returns {{version: number, follow: boolean, roam: boolean}} 偏好快照
-   */
-  getPrefs: () => petPrefsWiring.getPrefs(),
-  /**
-   * 应用一次偏好变更（先落盘 → 广播 → 重建菜单）。
-   *
-   * @param {{follow?: boolean, roam?: boolean}} patch 只接受布尔
-   * @returns {{prefs: object, ok: boolean, problems: string[], changed: boolean}} 结果
-   */
-  setPrefs: (patch) => petPrefsWiring.setPrefs(patch),
-  /**
-   * 订阅偏好变更（渲染层广播挂这里）。
-   *
-   * @param {(prefs: object) => void} listener 回调
-   * @returns {() => void} 取消订阅函数
-   */
-  onPrefsChange: (listener) => petPrefsWiring.onChange(listener),
-};
-
-/**
- * 桌宠窗口管理器（阶段一：透明置顶 + 点击穿透 + 自定义拖拽 + 位置持久化）。
- *
- * <p>与通知窗口一样在这里注册：它需要 isDev / frontendRoot 解析入口页面，
- * 且装配早于托盘菜单（托盘要按它的可见性渲染勾选项）。</p>
- *
- * <p>门禁关闭时不 require 桌宠模块、不建窗口，用 {@link createDisabledPet} 的空对象兜底——
- * 下游 `pet.show()` / `pet.isVisible()` / `pet.destroy()` 等调用零分叉。</p>
- */
-const pet = petExposure.enabled
-  ? require('./pet-window.cjs').registerPetWindow({ ipcMain, isDev, frontendRoot, prefs: petPrefsPort, menu: petMenu })
-  : createDisabledPet();
-
-/**
- * 桌宠资源协议模块（`lxa://`）。它只服务桌宠资源，主应用零使用 ⇒ 门禁关闭时连 require 都不做
- * （打包态的包里因此不会有"被加载的桌宠代码路径"）。
- */
-const lxProtocol = petExposure.enabled ? require('./lx-protocol.cjs') : null;
-
-/**
- * 桌宠资源的 `lxa://` 协议特权。
- *
- * <p>⚠️ 必须在 ready 之前登记：ready 之后登记会抛异常且不生效，表现就是
- * `lxa://` 被当成未知 scheme，模型永远加载不出来。</p>
- */
-if (lxProtocol) {
-  lxProtocol.registerLxSchemePrivileges(['lx-media', pluginProtocol.SCHEME]);
-} else {
-  protocol.registerSchemesAsPrivileged([
-    {
-      scheme: 'lx-media',
-      privileges: {
-        standard: true,
-        secure: true,
-        supportFetchAPI: true,
-        stream: true,
-        corsEnabled: true,
-      },
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'lx-media',
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      stream: true,
+      corsEnabled: true,
     },
-    {
-      // 插件包资源：标准 scheme 才有 host 结构（host 当插件 id），secure + corsEnabled
-      // 才能被渲染进程跨源 import 与 fetch
-      scheme: pluginProtocol.SCHEME,
-      privileges: {
-        standard: true,
-        secure: true,
-        supportFetchAPI: true,
-        stream: true,
-        corsEnabled: true,
-      },
+  },
+  {
+    // 插件包资源：标准 scheme 才有 host 结构（host 当插件 id），secure + corsEnabled
+    // 才能被渲染进程跨源 import 与 fetch
+    scheme: pluginProtocol.SCHEME,
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      stream: true,
+      corsEnabled: true,
     },
-  ]);
-}
+  },
+]);
 
 
 // 后端日志与工作目录都放 userData：安装到 Program Files 后应用目录不可写
@@ -255,74 +174,6 @@ const logMainFailure = (kind, error) => {
 };
 process.on('uncaughtException', (error) => logMainFailure('uncaughtException', error));
 process.on('unhandledRejection', (reason) => logMainFailure('unhandledRejection', reason));
-
-// ------------------------------------------------------------ 桌宠偏好（M3 T04）
-
-/**
- * 桌宠偏好文件路径（设计 §9.2）。
- *
- * <p><b>为什么与位置文件分开</b>：`pet-window-state.json` 坏掉只影响下次落点，
- * 偏好文件坏掉只影响两个开关的默认值，互不连坐（`pet-prefs.json` 是这个模块独占的文件）。</p>
- */
-const petPrefsFilePath = path.join(userDataDir, 'pet-prefs.json');
-
-/**
- * 偏好仓库（门禁关闭时为 `null`：安装版不读不写偏好文件）。
- *
- * <p>路径在这里算（`app.getPath('userData')` 只有主进程能拿），仓库本身在
- * `electron/pet-prefs.cjs` 里，原子写与逐字段降级都由它保证。</p>
- */
-const petPrefsStore = petExposure.enabled
-  ? petPrefsModule.createPrefsStore({ filePath: petPrefsFilePath })
-  : null;
-
-/**
- * 系统"减少动态效果"探针结果（U-M4）。
- *
- * <p>探针是纯函数（`pet-prefs.cjs` 的 `detectReducedMotion`），这里只负责把 Electron
- * 侧可能存在的两个接口喂进去；<b>接口不可用时它是"不动"</b>（不覆盖默认值），
- * 理由与翻转方法写在那边的文档注释里。</p>
- */
-const reducedMotionProbe = petPrefsModule.detectReducedMotion({ app, systemPreferences });
-
-/**
- * 偏好-菜单接线器（**全部纯逻辑在它里面**，见 `electron/pet-prefs-wiring.cjs`）。
- *
- * <p>`main.cjs` 只提供四个 Electron 侧适配器：偏好仓库、可见性、门禁、菜单重建。
- * 这样"点击开关 → 先落盘 → 广播 → 重建菜单 → 勾选态"这条链在 node 里可以真跑
- * （`tests/petPrefsWiring.test.cjs` 的 W 系列用例就是手摇它）。</p>
- */
-const petPrefsWiring = petPrefsWiringModule.createPrefsWiring({
-  store: petPrefsStore,
-  prefersReducedMotion: reducedMotionProbe.reducedMotion,
-  builder: petMenu,
-  isVisible: () => pet.isVisible(),
-  includePet: petExposure.enabled,
-  warn: (message) => console.warn(message),
-  actions: {
-    /** 显示主窗口（托盘第一项）。 */
-    showMain: () => {
-      if (!mainWindow) return;
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.show();
-      mainWindow.focus();
-    },
-    /** 显示/隐藏桌宠（托盘勾选项 + 右键菜单同一项）。 */
-    toggleVisible: () => {
-      pet.toggle();
-    },
-    /** 彻底退出（托盘最后一项）。 */
-    quitApp: () => {
-      isQuiting = true;
-      app.quit();
-    },
-  },
-  rebuildTray: (spec) => {
-    // tray 可能还没建出来（setupTray 之前不会有 setPrefs 调用，但保持防御）
-    if (!tray) return;
-    tray.setContextMenu(Menu.buildFromTemplate(spec));
-  },
-});
 
 // ---------------------------------------------------------------- 更新器日志
 
@@ -641,9 +492,7 @@ function setupTray() {
   const iconPath = path.join(__dirname, 'resources/icon.ico');
   tray = new Tray(iconPath);
   tray.setToolTip('LX ');
-  // 初始菜单与后续重建走**同一条**路径：模板全部来自 `pet-menu.cjs`，
-  // 本文件不再出现任何 label 字面量（"托盘与右键同源"的唯一实现方式）。
-  petPrefsWiring.rebuildTray();
+  rebuildTrayMenu();
 
   // 鼠标左键点击托盘图标：智能切换 显示 / 隐藏
   tray.on('click', () => {
@@ -673,10 +522,6 @@ function setupTray() {
  * @returns {void}
  */
 function rebuildTrayMenu() {
-  if (petExposure.enabled) {
-    petPrefsWiring.rebuildTray();
-    return;
-  }
   if (!tray) return;
   const template = pluginWindows.trayRegistry.buildTemplate({
     onShowMain: () => {
@@ -702,10 +547,7 @@ function rebuildTrayMenu() {
   tray.setContextMenu(Menu.buildFromTemplate(template));
 }
 
-// 桌宠可见性变化时重建托盘菜单，保证勾选状态与事实一致
-pet.onVisibilityChange(() => {
-  rebuildTrayMenu();
-});
+// 托盘菜单由宿主固定项与插件贡献共同驱动，变更时通过 rebuildTrayMenu 重建。
 
 /** 原生窗口按钮与页面主题同步，避免深色页面顶部仍出现浅色按钮。 */
 function applyTitleBarOverlay(isDark) {
@@ -940,17 +782,6 @@ app.on('second-instance', () => {
 app.whenReady().then(async () => {
   if (!gotSingleInstanceLock) return;
 
-  // 桌宠资源协议：ready 之后才能 handle。失败不影响主应用（模型加载不到而已）
-  if (lxProtocol) {
-    try {
-      // 开发态额外挂上 public/live2d：否则改完素材要先 build 一次才被桌宠看见
-      const extraBases = isDev ? [path.join(frontendRoot, 'public', 'live2d')] : [];
-      lxProtocol.registerLxProtocol({ userDataDir, appRoot: app.getAppPath(), extraBases });
-    } catch (err) {
-      console.warn(`[lxa] 协议注册失败（桌宠模型将加载不出来）: ${(err && err.message) || err}`);
-    }
-  }
-
   try {
     protocol.handle('lx-media', (request) => pluginHostFs.handleMediaRequest(request));
   } catch (err) {
@@ -967,22 +798,6 @@ app.whenReady().then(async () => {
   // 先起后端再建窗口：前端一加载就发请求，后端没就绪会满屏请求失败
   createSplash();
 
-  // 桌宠与托盘先行建立：两者都不依赖后端（桌宠是 pet.html 独立页面 + 自注册 IPC，
-  // 托盘只是本进程的 Tray 对象），所以必须排在 backend.start() 之前。
-  // 早先的写法把它们放在后端成功之后，后端起不来就 return 走了，
-  // 桌宠永远不出现 —— 一个附加功能把唯一的存活 UI 拖下了水。
-  let petReady = false;
-  // 用返回值判成败，不用 pet.isVisible()：showInactive() 之后要等 ready-to-show
-  // 才真正可见，紧接着读 isVisible() 会是 false，把建好的桌宠误判成失败。
-  // 门禁关闭时 pet 是空对象，show() 恒为 false ⇒ petReady 保持 false（没有任何窗口被建出来）。
-  try {
-    petReady = !!pet.show();
-  } catch (err) {
-    console.warn(`[pet] 桌宠窗口创建失败（不影响应用使用）: ${(err && err.message) || err}`);
-  }
-
-  // 托盘必须在 pet.show() 之后：buildTrayMenu() 用 pet.isVisible() 渲染「显示桌宠」
-  // 的勾选状态，先建托盘会把初始勾选定死成 false，与事实矛盾。
   let trayReady = false;
   try {
     setupTray();
@@ -1015,15 +830,6 @@ app.whenReady().then(async () => {
   } catch (err) {
     closeSplash();
     dialog.showErrorBox('LX 启动失败', String((err && err.message) || err));
-    // 桌宠与托盘都已建成时不退出：应用退化成「只有桌宠」的可用状态，
-    // 用户还能从托盘「彻底退出」。这里硬 quit 会把刚建好的桌宠一起带走，
-    // 等于白白丢掉唯一的存活 UI。
-    if (petReady && trayReady) {
-      console.warn('[boot] 后端起不来，保留桌宠与托盘继续驻留；退出请走托盘菜单');
-      return;
-    }
-    // 桌宠或托盘没建成时维持原有退出行为：没有托盘就没有退出入口，
-    // 留下去只是一个关不掉的僵尸进程。
     isQuiting = true;
     app.quit();
     return;

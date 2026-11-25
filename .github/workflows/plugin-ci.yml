@@ -85,3 +85,9 @@ jobs:
       - name: Plugin SDK 校验与打包测试
         working-directory: packages/plugin-sdk
         run: npm test
+
+      - name: Desktop Pet 插件门禁与单测
+        working-directory: plugins/desktop-pet
+        run: |
+          npm run gate
+          npm test

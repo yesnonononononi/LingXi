@@ -136,15 +136,15 @@ test('plugin-cursor-sampler: 多窗口共享一条采样器，全部隐藏即停
 
 test('plugin-tray: 宿主固定项与插件托盘贡献合并、勾选态派生及摘除', () => {
   const registry = new PluginTrayRegistry();
-  registry.setPluginItems('desktop-pet', [
-    { id: 'toggle', label: '显示桌宠', type: 'checkbox', target: 'window:float' },
+  registry.setPluginItems('float-widget', [
+    { id: 'toggle', label: '显示挂件', type: 'checkbox', target: 'window:float' },
     { id: 'roam', label: '自由漫游', type: 'normal', target: 'command:toggle-roam' },
   ]);
 
   let toggled = null;
   let sentCmd = null;
   const tpl = registry.buildTemplate({
-    isWindowVisible: (pid, wid) => pid === 'desktop-pet' && wid === 'float',
+    isWindowVisible: (pid, wid) => pid === 'float-widget' && wid === 'float',
     onToggleWindow: (pid, wid) => {
       toggled = `${pid}:${wid}`;
     },
@@ -155,17 +155,17 @@ test('plugin-tray: 宿主固定项与插件托盘贡献合并、勾选态派生�
 
   assert.equal(tpl[0].label, HOST_TRAY_LABELS.showMain);
   assert.equal(tpl[tpl.length - 1].label, HOST_TRAY_LABELS.quitApp);
-  const toggleItem = tpl.find(item => item.id === 'plugin-tray:desktop-pet:toggle');
+  const toggleItem = tpl.find(item => item.id === 'plugin-tray:float-widget:toggle');
   assert.equal(toggleItem.type, 'checkbox');
   assert.equal(toggleItem.checked, true);
   toggleItem.click();
-  assert.equal(toggled, 'desktop-pet:float');
+  assert.equal(toggled, 'float-widget:float');
 
-  const cmdItem = tpl.find(item => item.id === 'plugin-tray:desktop-pet:roam');
+  const cmdItem = tpl.find(item => item.id === 'plugin-tray:float-widget:roam');
   cmdItem.click();
-  assert.equal(sentCmd, 'desktop-pet:toggle-roam');
+  assert.equal(sentCmd, 'float-widget:toggle-roam');
 
-  registry.removePluginItems('desktop-pet');
+  registry.removePluginItems('float-widget');
   const afterRemove = registry.buildTemplate({});
   assert.equal(afterRemove.some(item => String(item.id || '').startsWith('plugin-tray:')), false);
 });

@@ -66,7 +66,7 @@ const MIME_TYPES = {
  * <p>`pet-v3` / `pet-p1` 暂不列入：它们是既有 Live2D 模型目录语义（用户可自装同名模型），
  * 本切片不改既有行为。若将来也要钉死，登记进这张表即可（一处生效）。</p>
  */
-const SHIPPED_ASSET_HOSTS = Object.freeze(['pet-poses', 'pet-sequences']);
+const SHIPPED_ASSET_HOSTS = Object.freeze([]);
 
 /**
  * 按 host 选出允许的解析根（纯函数，便于单测：不碰磁盘、不碰 electron）。
