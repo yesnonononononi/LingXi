@@ -4,6 +4,7 @@ import {useModelsTab} from './useModelsTab';
 import {useTheme} from '../../../composables/useTheme';
 import {useI18n} from '../../../i18n';
 import ModelAdvancedOptions from '../../../components/model/ModelAdvancedOptions.vue';
+import ModelsAdvancedSettings from './ModelsAdvancedSettings.vue';
 import ProviderIcon from '../../../components/model/ProviderIcon.vue';
 import DropUpSelect from '../../../components/common/DropUpSelect.vue';
 import type {SelectOption} from '../../../types/ui';
@@ -20,19 +21,9 @@ const importCopy = useModelImportCopy();
 const { isDark: globalIsDark } = useTheme();
 const isDark = computed(() => props.isDark ?? globalIsDark.value);
 
-// 流式输出是全局设置（不属于单个模型），走全局配置 store 而非模型表单。
+// 全局配置（流式开关与重试参数）由底部高级设置区消费；这里只负责在进入页签时拉一次，
+// 否则用户直接打开「模型」页签时开关永远 disabled。
 const configStore = useUserConfigStore();
-const streamChatSaving = computed(() => configStore.savingKeys.has('streamChat'));
-const streamChatDisabled = computed(() => !configStore.loaded || streamChatSaving.value);
-const toggleStreamChat = async (next: boolean) => {
-  await configStore.patch('streamChat', next, { streamChat: next });
-};
-const switchClass = computed(() => [
-  'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50',
-  configStore.streamChat ? 'bg-lx-accent' : 'bg-lx-surface-active',
-]);
-
-// 全局配置可能尚未加载（用户直接打开「模型」页签）：主动拉一次，否则开关永远 disabled。
 onMounted(() => {
   configStore.load();
 });
@@ -162,33 +153,6 @@ const addRowClass =
         </div>
       </div>
 
-      <!-- 流式输出：全局开关，控制主对话/子 Agent 请求是否逐字流式返回 -->
-      <section
-        class="rounded-2xl border border-lx-border-subtle px-4 py-3.5 flex items-center justify-between gap-4"
-        data-testid="stream-chat-card"
-      >
-        <div class="min-w-0">
-          <h5 class="text-xs font-medium text-lx-primary-soft">
-            {{ t('settings.models.streamChatTitle') }}
-          </h5>
-          <p class="text-lx-fs-sm leading-relaxed mt-0.5 text-lx-muted">
-            {{ t('settings.models.streamChatDesc') }}
-          </p>
-        </div>
-        <button
-          type="button"
-          role="switch"
-          data-testid="stream-chat-switch"
-          :aria-checked="configStore.streamChat"
-          :aria-label="t('settings.models.streamChatToggleLabel')"
-          :disabled="streamChatDisabled"
-          :class="switchClass"
-          @click="toggleStreamChat(!configStore.streamChat)"
-        >
-          <span :class="['absolute h-4 w-4 rounded-full bg-lx-on-accent shadow transition', configStore.streamChat ? 'translate-x-4' : 'translate-x-1']" />
-        </button>
-      </section>
-
       <div v-if="isModelLoading" class="py-8 text-center text-xs text-lx-faint">
         {{ t('settings.models.loading') }}
       </div>
@@ -276,6 +240,9 @@ const addRowClass =
           </div>
         </section>
       </div>
+
+      <!-- 高级设置：流式输出与重试策略都是「影响所有对话」的低频项，收在列表底部默认折叠 -->
+      <ModelsAdvancedSettings />
     </div>
 
     <!-- ========================== 提供商表单 ========================== -->

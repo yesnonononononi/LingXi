@@ -98,6 +98,11 @@ public class UserConfigRequest {
     private Boolean streamChat;
     private boolean streamChatPresent;
 
+    /** 最大重试次数（0 = 不重试；不传保持原值） */
+    private Integer modelMaxRetries;
+    /** 最大重试间隔毫秒数（不传保持原值） */
+    private Integer modelMaxRetryDelayMs;
+
     /** 插件启停与 single 槽位仲裁偏好 JSON（显式带上才改，不带保持原值） */
     private String pluginPrefsJson;
     private boolean pluginPrefsJsonPresent;

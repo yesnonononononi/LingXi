@@ -4,7 +4,6 @@ import cn.hutool.core.util.IdUtil;
 import com.summit.core.agent.AgentRequest;
 import com.summit.core.agent.AgentRuntimeParameters;
 import com.summit.core.agent.ContextSpec;
-import com.summit.core.conf.ModelRetryConfig;
 import com.summit.core.conf.SkillConfig;
 import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.UserMessageEntity;
@@ -18,6 +17,7 @@ import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.execution.application.service.RuntimeConfigurationService;
 import com.summit.dp.model.application.service.ModelService;
+import com.summit.dp.model.application.vo.ModelRetrySettings;
 import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.model.WorkspaceType;
@@ -98,6 +98,12 @@ public class SubAgentRequestFactory {
 
         String task = argument.getTask();
 
+        // 与主链路同源：重试口径和生图判据取自同一份设置快照，
+        // 否则子执行会悄悄用上另一套退避参数，而用户只配了一次。
+        SettingsView settings = settingsProvider.current().orElse(null);
+        boolean imageGeneration = settings != null && settings.imageModelId() != null
+                && settings.imageGenerationMaxCalls() != null && settings.imageGenerationMaxCalls() > 0;
+
         AgentRequest.AgentRequestBuilder builder = AgentRequest.builder();
 
         if (workspaceSpec != null) {
@@ -118,15 +124,14 @@ public class SubAgentRequestFactory {
                         .memory(MemoryLoader.collect(memoryLoaders, workspaceSpec))
                         .build())
                 .modelConfigSpec(runtimeConfigurations.freezeModel(subAgent.getModelId(), childModel.config()))
-                .retryConfig(ModelRetryConfig.builder().enabled(true).build())
+                .retryConfig(ModelRetrySettings.toRequestConfig(settings))
                 .executionId(String.valueOf(IdUtil.getSnowflakeNextId()))
                 .runtimeParameters(AgentRuntimeParameters.builder()
                         .attributes(childAttributes(subAgent, toolExecution, subSessionId, childModel, resolvedWorkspace.id()))
                         .build())
                 .toolSpec(toolListProcessor.processSpec(subAgent.getToolList(), ToolProcessingContext.builder()
                         .member(true).agentId(subAgent.getId())
-                        .imageGeneration(settingsProvider.current().map(settings -> settings.imageModelId() != null
-                                && settings.imageGenerationMaxCalls() != null && settings.imageGenerationMaxCalls() > 0).orElse(false))
+                        .imageGeneration(imageGeneration)
                         .teamId(ExecutionAttributes.readLong(toolExecution.getAttributes(), ExecutionAttributes.TEAM_ID))
                         .vision(childModel.vision()).permissionMode(permissionMode).skillRoot(skillRoot)
                         .projectMemory(workspaceSpec != null).build()))

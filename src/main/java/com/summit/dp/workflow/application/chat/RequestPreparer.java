@@ -7,7 +7,6 @@ import com.summit.core.agent.ContextSpec;
 import com.summit.core.agent.Image;
 import com.summit.core.conf.McpConfig;
 import com.summit.core.conf.ModelConfig;
-import com.summit.core.conf.ModelRetryConfig;
 import com.summit.core.conf.SkillConfig;
 import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.UserMessageEntity;
@@ -22,6 +21,7 @@ import com.summit.dp.execution.ExecutionEventMetadata;
 import com.summit.dp.execution.application.service.RuntimeConfigurationService;
 import com.summit.dp.mcp.application.service.McpService;
 import com.summit.dp.model.application.service.ModelService;
+import com.summit.dp.model.application.vo.ModelRetrySettings;
 import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.model.domain.ModelNoFoundException;
 import com.summit.dp.personalization.application.convert.PersonalizationConvert;
@@ -570,6 +570,12 @@ public class RequestPreparer {
             memory = MemoryLoader.collect(memoryLoaders, context.workspace());
         }
 
+        // 一次执行只读一次设置：图像判据与重试口径必须来自同一份快照，
+        // 分两次读等于留一个「读之间被改」的窗口，两处口径就对不上了。
+        SettingsView settings = settingsProvider.current().orElse(null);
+        boolean imageGeneration = settings != null && settings.imageModelId() != null
+                && settings.imageGenerationMaxCalls() != null && settings.imageGenerationMaxCalls() > 0;
+
         return AgentRequest
                 .builder()
                 .executionId(executionId)
@@ -586,13 +592,12 @@ public class RequestPreparer {
                         .build())
                 .toolSpec(toolListProcessor.processSpec(toolList, ToolProcessingContext.builder()
                         .defaultAgent(defaultAgent)
-                        .imageGeneration(settingsProvider.current().map(settings -> settings.imageModelId() != null
-                                && settings.imageGenerationMaxCalls() != null && settings.imageGenerationMaxCalls() > 0).orElse(false))
+                        .imageGeneration(imageGeneration)
                         .agentId(context.agentId()).teamId(context.teamId()).vision(context.vision())
                         .permissionMode(context.permissionMode()).requirePlan(context.requirePlan())
                         .mcpConfig(mcpConfig).skillRoot(skillRoot).projectMemory(context.workspace() != null).build()))
                 .modelConfigSpec(runtimeConfigurations.freezeModel(context.executionContext().modelConfigId(), context.modelConfig()))
-                .retryConfig(ModelRetryConfig.builder().enabled(true).build())
+                .retryConfig(ModelRetrySettings.toRequestConfig(settings))
                 .mcpConfigSpec(runtimeConfigurations.freezeMcp(mcpConfig))
                 .skillConfig(skillRoot == null ? null : new SkillConfig(skillRoot))
                 .runtimeParameters(AgentRuntimeParameters.builder()

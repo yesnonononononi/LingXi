@@ -177,6 +177,9 @@ public class UserConfigServiceImpl implements UserConfigService {
         // 流式开关与 agentId 同构：显式带上才改，不传保持原值。
         if (command.streamChatPresent()) model.changeStreamChat(command.streamChat());
         if (command.pluginPrefsJsonPresent()) model.changePluginPrefsJson(command.pluginPrefsJson());
+        // 重试参数不传即保持原值：越界由领域方法抛 ClientException，入口不重复一份区间判断。
+        if (command.modelMaxRetries() != null) model.changeModelMaxRetries(command.modelMaxRetries());
+        if (command.modelMaxRetryDelayMs() != null) model.changeModelMaxRetryDelayMs(command.modelMaxRetryDelayMs());
 
         String workspaceType = command.workspaceType();
         if (workspaceType != null) {
@@ -274,6 +277,8 @@ public class UserConfigServiceImpl implements UserConfigService {
                 .imageModelId(model.getImageModelId())
                 .imageGenerationMaxCalls(model.resolveImageGenerationMaxCalls())
                 .streamChat(model.resolveStreamChat())
+                .modelMaxRetries(model.resolveModelMaxRetries())
+                .modelMaxRetryDelayMs(model.resolveModelMaxRetryDelayMs())
                 .pluginPrefsJson(model.getPluginPrefsJson())
                 .dataDirRestartRequired(isDataDirRestartRequired(dataDir))
                 .build();

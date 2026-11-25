@@ -60,6 +60,10 @@ export const useUserConfigStore = defineStore('userConfig', () => {
   const imageGenerationMaxCalls = ref<number | null>(null);
   /** 普通模型请求是否流式输出；后端在缺省时归一为 true。 */
   const streamChat = ref<boolean>(true);
+  /** 模型调用最大重试次数；后端已归一（未设置为 3），0 表示不重试。 */
+  const modelMaxRetries = ref<number>(3);
+  /** 相邻两次重放的最长等待间隔（毫秒）；后端已归一（未设置为 10000）。 */
+  const modelMaxRetryDelayMs = ref<number>(10000);
   /** 插件启停与 single 槽位仲裁偏好 JSON。 */
   const pluginPrefsJson = ref<string | null>(null);
   /** 数据目录已改但本进程还没重启：为 true 时界面必须提示重启并拦住继续对话。 */
@@ -143,6 +147,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     imageModelId.value = config?.imageModelId ?? null;
     imageGenerationMaxCalls.value = config?.imageGenerationMaxCalls ?? null;
     streamChat.value = config?.streamChat !== false;
+    modelMaxRetries.value = config?.modelMaxRetries ?? 3;
+    modelMaxRetryDelayMs.value = config?.modelMaxRetryDelayMs ?? 10000;
     pluginPrefsJson.value = config?.pluginPrefsJson ?? null;
     dataDirRestartRequired.value = config?.dataDirRestartRequired === true;
     // 非法/缺省一律回落 MEDIUM（后端虽已归一，前端仍要能吃住脏数据而不把界面撑坏）
@@ -220,6 +226,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     | 'imageModelId'
     | 'imageGenerationMaxCalls'
     | 'streamChat'
+    | 'modelMaxRetries'
+    | 'modelMaxRetryDelayMs'
     | 'pluginPrefsJson'
     | 'fontScale';
 
@@ -242,6 +250,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
       case 'imageModelId': return imageModelId.value;
       case 'imageGenerationMaxCalls': return imageGenerationMaxCalls.value;
       case 'streamChat': return streamChat.value;
+      case 'modelMaxRetries': return modelMaxRetries.value;
+      case 'modelMaxRetryDelayMs': return modelMaxRetryDelayMs.value;
       case 'pluginPrefsJson': return pluginPrefsJson.value;
       case 'fontScale': return fontScale.value;
     }
@@ -266,6 +276,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
       case 'imageModelId': imageModelId.value = value as string | number | null; break;
       case 'imageGenerationMaxCalls': imageGenerationMaxCalls.value = value as number | null; break;
       case 'streamChat': streamChat.value = value as boolean; break;
+      case 'modelMaxRetries': modelMaxRetries.value = value as number; break;
+      case 'modelMaxRetryDelayMs': modelMaxRetryDelayMs.value = value as number; break;
       case 'pluginPrefsJson': pluginPrefsJson.value = value as string | null; break;
       case 'fontScale': fontScale.value = value as FontScalePreset; break;
     }
@@ -369,6 +381,40 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     }
   };
 
+  /**
+   * 一次请求保存重试次数与间隔上限。
+   *
+   * <p>两者是同一组配置：分两次提交，中途失败会留下「次数已生效、间隔还是旧值」的半套设置，
+   * 而用户看到的表单是一起改的。所以这里自己做乐观写入与整体回滚，不走单字段 {@link patch}。</p>
+   */
+  const saveModelRetry = async (maxRetries: number, maxRetryDelayMs: number): Promise<boolean> => {
+    const fields: PatchableField[] = ['modelMaxRetries', 'modelMaxRetryDelayMs'];
+    const previous = fields.map(field => readField(field));
+    writeField('modelMaxRetries', maxRetries);
+    writeField('modelMaxRetryDelayMs', maxRetryDelayMs);
+    const keys = new Set(savingKeys.value);
+    fields.forEach(field => keys.add(field));
+    savingKeys.value = keys;
+    try {
+      const result = await UserConfigAPI.updateCurrent({
+        modelMaxRetries: maxRetries,
+        modelMaxRetryDelayMs: maxRetryDelayMs,
+      });
+      if (!isOk(result.code)) throw new Error(t('config.saveFailed'));
+      notifySettingsChanged();
+      return true;
+    } catch (error) {
+      console.error('保存模型重试配置失败:', error);
+      writeField('modelMaxRetries', previous[0]);
+      writeField('modelMaxRetryDelayMs', previous[1]);
+      return false;
+    } finally {
+      const next = new Set(savingKeys.value);
+      fields.forEach(field => next.delete(field));
+      savingKeys.value = next;
+    }
+  };
+
   return {
     // 状态
     loaded,
@@ -390,6 +436,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     imageModelId,
     imageGenerationMaxCalls,
     streamChat,
+    modelMaxRetries,
+    modelMaxRetryDelayMs,
     pluginPrefsJson,
     dataDirRestartRequired,
     fontScale,
@@ -401,6 +449,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     applyConfig,
     reconcile,
     patch,
+    saveModelRetry,
     setReasoningEffort,
   };
 });

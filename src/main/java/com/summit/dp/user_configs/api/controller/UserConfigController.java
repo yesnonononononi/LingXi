@@ -60,7 +60,9 @@ public class UserConfigController {
                 request.getStreamChat(),
                 request.isStreamChatPresent(),
                 request.getPluginPrefsJson(),
-                request.isPluginPrefsJsonPresent()
+                request.isPluginPrefsJsonPresent(),
+                request.getModelMaxRetries(),
+                request.getModelMaxRetryDelayMs()
         );
     }
 }

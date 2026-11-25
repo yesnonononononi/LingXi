@@ -45,6 +45,10 @@ public class UserConfigVO {
     private Integer imageGenerationMaxCalls;
     /** 普通模型请求是否流式输出；未设置已归一为 true（流式）。 */
     private Boolean streamChat;
+    /** 一次模型调用失败后的最大重放次数；未设置已归一为 3，0 表示不重试。 */
+    private Integer modelMaxRetries;
+    /** 相邻两次重放的最长等待间隔（毫秒）；未设置已归一为 10000。 */
+    private Integer modelMaxRetryDelayMs;
     /** 插件启停与 single 槽位仲裁偏好 JSON；空表示尚无已持久化记录。 */
     private String pluginPrefsJson;
 

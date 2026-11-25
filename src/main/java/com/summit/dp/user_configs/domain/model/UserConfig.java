@@ -59,6 +59,16 @@ public class UserConfig {
     public static final int DEFAULT_MAX_TOKENS = 102400;
     /** 未设置时的流式开关：默认流式，与历史行为一致，升级不改变现有观感。 */
     public static final boolean DEFAULT_STREAM_CHAT = true;
+    /** 未设置时的重试次数：与框架 RetryConfig 缺省一致，升级不改变现有重试行为。 */
+    public static final int DEFAULT_MODEL_RETRIES = 3;
+    /** 单次模型调用的重放上限：再多就是对着一条注定失败的请求反复烧钱。 */
+    public static final int MAX_MODEL_RETRIES = 10;
+    /** 未设置时的重试间隔上限：与框架 RetryConfig 的 maxDelay 缺省一致。 */
+    public static final int DEFAULT_MODEL_RETRY_DELAY_MS = 10_000;
+    /** 间隔下限：低于 100ms 的重放等于没有等待，对限流毫无意义。 */
+    public static final int MIN_MODEL_RETRY_DELAY_MS = 100;
+    /** 间隔上限：框架 RetryUtil 的绝对上限就是 60 秒，存更大只会被静默截断。 */
+    public static final int MAX_MODEL_RETRY_DELAY_MS = 60_000;
     /** 目录类字段的最大长度，与 user_configs.data_dir / skill_dir 的列宽一致。 */
     public static final int MAX_DIRECTORY_LENGTH = 500;
     /** 团队规模上限的合法区间：0 人团队没有意义，无上限则等于没设防。 */
@@ -138,6 +148,18 @@ public class UserConfig {
      */
     private Boolean streamChat;
 
+    /**
+     * 一次模型调用失败后的最大重放次数；空值表示未设置，读取时归一到 {@link #DEFAULT_MODEL_RETRIES}。
+     *
+     * <p>0 等价于「不重试」：不再单独存一个开关，避免「开关关了、次数还留着一个数」的两套真源。</p>
+     */
+    private Integer modelMaxRetries;
+    /**
+     * 相邻两次重放的最长等待间隔（毫秒）；空值表示未设置，读取时归一到
+     * {@link #DEFAULT_MODEL_RETRY_DELAY_MS}。它只是退避上限，实际等待由框架在 0~上限之间抖动。
+     */
+    private Integer modelMaxRetryDelayMs;
+
     /** 插件启停与 single 槽位仲裁偏好 JSON。 */
     private String pluginPrefsJson;
 
@@ -162,6 +184,8 @@ public class UserConfig {
                 .reasoningEffort(ReasoningEffort.LOW)
                 .maxTokens(DEFAULT_MAX_TOKENS)
                 .streamChat(DEFAULT_STREAM_CHAT)
+                .modelMaxRetries(DEFAULT_MODEL_RETRIES)
+                .modelMaxRetryDelayMs(DEFAULT_MODEL_RETRY_DELAY_MS)
                 .createAt(Instant.now())
                 .updateAt(Instant.now())
                 .workSpaceConfig(new WorkSpaceConfig(WorkspaceType.SAND_BOX))
@@ -265,6 +289,35 @@ public class UserConfig {
     /** 读取侧归一：未设置按 {@link #DEFAULT_STREAM_CHAT} 输出，前端与运行时都不必各自猜缺省。 */
     public boolean resolveStreamChat() {
         return this.streamChat == null ? DEFAULT_STREAM_CHAT : this.streamChat;
+    }
+
+    /**
+     * 设置模型调用最大重试次数：越界直接抛业务错，不静默夹紧 ——
+     * 夹紧会让用户填的数字和实际生效的数字不一致，出了问题无从对照。
+     */
+    public void changeModelMaxRetries(@NonNull Integer maxRetries) {
+        throwIf(maxRetries < 0 || maxRetries > MAX_MODEL_RETRIES,
+                "最大重试次数必须在 0~" + MAX_MODEL_RETRIES + " 之间");
+        this.modelMaxRetries = maxRetries;
+        update();
+    }
+
+    /** 设置重试间隔上限（毫秒）；语义与 {@link #changeModelMaxRetries} 一致，越界即报错。 */
+    public void changeModelMaxRetryDelayMs(@NonNull Integer delayMs) {
+        throwIf(delayMs < MIN_MODEL_RETRY_DELAY_MS || delayMs > MAX_MODEL_RETRY_DELAY_MS,
+                "最大重试间隔必须在 " + MIN_MODEL_RETRY_DELAY_MS + "~" + MAX_MODEL_RETRY_DELAY_MS + " 毫秒之间");
+        this.modelMaxRetryDelayMs = delayMs;
+        update();
+    }
+
+    /** 读取侧归一：未设置按框架缺省的重试次数输出。 */
+    public int resolveModelMaxRetries() {
+        return this.modelMaxRetries == null ? DEFAULT_MODEL_RETRIES : this.modelMaxRetries;
+    }
+
+    /** 读取侧归一：未设置按框架缺省的重试间隔输出。 */
+    public int resolveModelMaxRetryDelayMs() {
+        return this.modelMaxRetryDelayMs == null ? DEFAULT_MODEL_RETRY_DELAY_MS : this.modelMaxRetryDelayMs;
     }
 
     /** 更新插件启停与 single 槽位仲裁偏好 JSON。 */

@@ -35,7 +35,11 @@ public record SettingsView(
         Long imageModelId,
         Integer imageGenerationMaxCalls,
         /* 普通模型请求是否流式输出；已在投影时归一，不会为 null。 */
-        boolean streamChat
+        boolean streamChat,
+        /* 一次模型调用失败后的最大重放次数；已在投影时归一，不会为 null。0 = 不重试。 */
+        int modelMaxRetries,
+        /* 相邻两次重放的最长等待间隔毫秒数；已在投影时归一，不会为 null。 */
+        int modelMaxRetryDelayMs
 ) {
     /**
      * 兼容既有调用：未配置专用压缩模型（沿用对话模型做摘要）。
@@ -65,6 +69,23 @@ public record SettingsView(
                         Integer teamSize, Long compactModelId, Long imageModelId, Integer imageGenerationMaxCalls) {
         this(workspaceType, permissionMode, planMaxReminders, modelId, agentId, maxTokens,
                 reasoningEffort, skillDir, teamSize, compactModelId, imageModelId, imageGenerationMaxCalls,
-                UserConfig.DEFAULT_STREAM_CHAT);
+                UserConfig.DEFAULT_STREAM_CHAT, UserConfig.DEFAULT_MODEL_RETRIES,
+                UserConfig.DEFAULT_MODEL_RETRY_DELAY_MS);
+    }
+
+    /**
+     * 只关心流式开关的调用方（历史签名）：重试参数取缺省。
+     *
+     * <p>保留这个构造器是为了不改动既有调用点；新增的字段都必须在这里给出显式缺省，
+     * 漏一个就会变成编译错误而不是静默的「跟着框架默认跑」。</p>
+     */
+    public SettingsView(WorkspaceType workspaceType, AgentPermissionMode permissionMode,
+                        Integer planMaxReminders, Long modelId,
+                        Long agentId, Integer maxTokens, String reasoningEffort, String skillDir,
+                        Integer teamSize, Long compactModelId, Long imageModelId, Integer imageGenerationMaxCalls,
+                        boolean streamChat) {
+        this(workspaceType, permissionMode, planMaxReminders, modelId, agentId, maxTokens,
+                reasoningEffort, skillDir, teamSize, compactModelId, imageModelId, imageGenerationMaxCalls,
+                streamChat, UserConfig.DEFAULT_MODEL_RETRIES, UserConfig.DEFAULT_MODEL_RETRY_DELAY_MS);
     }
 }

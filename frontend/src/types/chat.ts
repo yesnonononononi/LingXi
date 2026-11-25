@@ -837,6 +837,10 @@ export interface UserConfigVO {
   imageGenerationMaxCalls?: number | null;
   /** 普通模型请求是否流式输出；未设置已归一为 true（流式）。 */
   streamChat?: boolean;
+  /** 一次模型调用失败后的最大重放次数；未设置已归一为 3，0 表示不重试。 */
+  modelMaxRetries?: number | null;
+  /** 相邻两次重放的最长等待间隔（毫秒）；未设置已归一为 10000。 */
+  modelMaxRetryDelayMs?: number | null;
   /** 插件启停与 single 槽位仲裁偏好 JSON。 */
   pluginPrefsJson?: string | null;
   /**
