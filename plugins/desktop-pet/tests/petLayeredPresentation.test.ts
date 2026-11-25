@@ -334,15 +334,19 @@ test('mountLayerViews：9 层按 renderOrder 挂进 .pet-layers，并写 z / 角
   }
 });
 
-test('applyPlan：写 mode/层数/过渡变量，并把各层 src 指向 lxa://pet-v3', () => {
+test('applyPlan：写 mode/层数/过渡变量，并把各层 src 指向插件资产协议', () => {
   const { root, views } = setup();
   assert.equal(root.dataset.compositeMode, 'layered');
   assert.equal(root.dataset.layers, String(REAL_ORDER.length));
   assert.equal(root.styleProps.get(CROSSFADE_CSS_VARIABLES.duration), `${DEFAULT_CROSSFADE_MS}ms`);
   assert.ok(root.styleProps.get(CROSSFADE_CSS_VARIABLES.easing));
+  // 期望值写死插件协议前缀：清单里的 url 字段是构建期留下的绝对地址（迁移前是 lxa://），
+  // 一旦有人回头信任它，这里立刻红——这正是「8 张分层图整片坏图」的原始缺陷。
+  const expectedPrefix = 'lx-plugin://desktop-pet/assets/live2d/pet-v3/layers/';
   for (const [layerId, view] of views) {
-    assert.equal(view.element.getAttribute('src'), `lxa://pet-v3/layers/${layerId}@2x.webp`);
-    assert.equal(view.element.src, `lxa://pet-v3/layers/${layerId}@2x.webp`);
+    assert.doesNotMatch(view.element.src, /^lxa:\/\//, '分层图不得再用宿主的 lxa:// 协议');
+    assert.equal(view.element.getAttribute('src'), `${expectedPrefix}${layerId}@2x.webp`);
+    assert.equal(view.element.src, `${expectedPrefix}${layerId}@2x.webp`);
     assert.equal(view.element.hidden, false);
     assert.equal(view.element.dataset.visible, '1');
   }

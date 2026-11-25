@@ -1,4 +1,4 @@
-/* #bundle-source-hash: 8b1d50d8e719b347c44fbc2eef37fc695df5723b */
+/* #bundle-source-hash: f319d9631b37fdc9054c4d2e4e25988ffdc208b4 */
 const Fi = { left: 0.01758, top: 0.05208, right: 0.99609, bottom: 0.94727 }, Ri = 208, Ci = 234, Li = 156, qi = { top: 24, right: 56, bottom: 18, left: 56 }, Di = 16, ji = 72, Vi = {
   version: 5,
   canvasWidth: 2048,
@@ -66,11 +66,11 @@ function Ui(s) {
     );
   return r;
 }
-const A = Ui(Vi);
-function Ne(s = A) {
+const T = Ui(Vi);
+function Ne(s = T) {
   return { x: s.effectMargin.left, y: s.effectMargin.top + s.bubbleHeight };
 }
-function zi(s = A) {
+function zi(s = T) {
   const e = Ne(s), t = s.visibleBounds;
   return {
     x: e.x + s.artWidth * t.left,
@@ -87,7 +87,7 @@ function Xi(s, e, t) {
   const i = Ne(s);
   return { x: i.x + s.artWidth * e, y: i.y + s.artHeight * t };
 }
-function Yi(s = A) {
+function Yi(s = T) {
   const e = s.effectMargin;
   return {
     "--pet-art-w": `${s.artWidth}px`,
@@ -109,7 +109,7 @@ class Bs {
    *
    * @param geometry 初始几何（缺省用真源单例）
    */
-  constructor(e = A) {
+  constructor(e = T) {
     this.kind = "rect", this.ready = !0, this.box = null, this.setGeometry(e);
   }
   /**
@@ -171,66 +171,75 @@ function pt(s, e) {
 }
 const Ki = Object.freeze(["sleeping", "drag"]);
 function Ji(s) {
-  const e = new Bs(A), t = /* @__PURE__ */ new Set();
-  let i = null, r = null, n = null, a = !1, o = !1, l = "idle", c = null, p = null, u = null, f = !1;
+  const e = new Bs(T), t = /* @__PURE__ */ new Set();
+  let i = null, r = null, n = null, a = !1, o = !1, l = "idle", c = null, p = null, u = null, f = !1, g = -1;
   s.system.prefersReducedMotion().then((d) => {
     f = d;
   });
-  const b = (d) => {
-    for (const h of [...t])
+  const y = (d) => {
+    for (const b of [...t])
       try {
-        h(d);
+        b(d);
       } catch {
       }
-  }, m = async () => {
+  }, w = async () => {
     const d = await s.window.getBounds();
     return n = d, d;
-  }, x = async (d) => {
+  }, m = async (d) => {
     if (p = d, o) {
-      a || (a = !0, await s.window.setClickThrough(!1), b({ type: "hit-state", hit: !0 }));
+      a || (a = !0, await s.window.setClickThrough(!1), y({ type: "hit-state", hit: !0 }));
       return;
     }
-    const h = n ?? await m(), g = d.x - h.x, S = d.y - h.y, M = e.hitPoint({ x: g, y: S });
-    M !== a && (a = M, await s.window.setClickThrough(!M, { forward: !0 }), b({ type: "hit-state", hit: M }));
-  }, y = () => {
+    const b = n ?? await w(), v = d.x - b.x, M = d.y - b.y, I = e.hitPoint({ x: v, y: M });
+    I !== a && (a = I, await s.window.setClickThrough(!I, { forward: !0 }), y({ type: "hit-state", hit: I }));
+  }, x = () => {
     c !== null && (clearInterval(c), c = null);
-  }, w = () => {
+  }, h = () => {
     c === null && (c = setInterval(() => {
       if (o || f || l === "idle" || !n) return;
       const d = n;
-      let h = d.x, g = d.y;
+      let b = d.x, v = d.y;
       if (l === "follow" && p)
-        h = p.x - d.width / 2, g = p.y - d.height / 2;
+        b = p.x - d.width / 2, v = p.y - d.height / 2;
       else if (l === "roam") {
         if (!u || Math.abs(u.x - d.x) < 6 && Math.abs(u.y - d.y) < 6) {
-          const E = typeof window < "u" && window.screen ? window.screen.availWidth : 1920, v = typeof window < "u" && window.screen ? window.screen.availHeight : 1080;
+          const $ = typeof window < "u" && window.screen ? window.screen.availWidth : 1920, F = typeof window < "u" && window.screen ? window.screen.availHeight : 1080;
           u = {
-            x: Math.round(Math.random() * Math.max(0, E - d.width)),
-            y: Math.round(Math.random() * Math.max(0, v - d.height))
+            x: Math.round(Math.random() * Math.max(0, $ - d.width)),
+            y: Math.round(Math.random() * Math.max(0, F - d.height))
           };
         }
-        h = u.x, g = u.y;
+        b = u.x, v = u.y;
       }
-      const S = h - d.x, M = g - d.y, k = Math.hypot(S, M);
-      if (k < 4) {
-        b({ type: "motion", moving: !1, mode: l, vx: 0, vy: 0 });
+      const M = b - d.x, I = v - d.y, R = Math.hypot(M, I);
+      if (R < 4) {
+        y({
+          type: "motion",
+          phase: "arrived",
+          gait: "none",
+          facing: g,
+          pos: { x: d.x, y: d.y },
+          speedDipPerSec: 0,
+          displayId: 0
+        });
         return;
       }
-      const U = l === "follow" ? 4.5 : 1.8, W = S / k * Math.min(U, k), oe = M / k * Math.min(U, k), te = Math.round(d.x + W), fe = Math.round(d.y + oe);
-      n = { ...d, x: te, y: fe }, s.window.setPosition(te, fe), b({
+      const ee = l === "follow" ? 4.5 : 1.8, te = M / R * Math.min(ee, R), oe = I / R * Math.min(ee, R), le = Math.round(d.x + te), _ = Math.round(d.y + oe);
+      n = { ...d, x: le, y: _ }, s.window.setPosition(le, _), te < -0.2 ? g = -1 : te > 0.2 && (g = 1), y({
         type: "motion",
-        moving: !0,
-        mode: l,
-        vx: W,
-        vy: oe,
-        facing: W < -0.2 ? "left" : W > 0.2 ? "right" : void 0
+        phase: "moving",
+        gait: l === "follow" ? "run" : "walk",
+        facing: g,
+        pos: { x: le, y: _ },
+        speedDipPerSec: 0,
+        displayId: 0
       });
     }, 32));
   };
   return s.window.onCursor((d) => {
-    x(d);
+    m(d);
   }, { intervalMs: 16 }), s.window.onVisibilityChange((d) => {
-    d ? m() : y(), b({ type: "visible", visible: d });
+    d ? w() : x(), y({ type: "visible", visible: d });
   }), s.window.onCommand((d) => {
     if (d === "pet:toggle-visible") {
       s.window.toggle();
@@ -241,61 +250,61 @@ function Ji(s) {
       return;
     }
     if (d === "pet:follow") {
-      const h = he(s.storage), g = pt(s.storage, { follow: !h.follow });
-      b({ type: "prefs", follow: g.follow, roam: g.roam, prefs: g });
+      const b = he(s.storage), v = pt(s.storage, { follow: !b.follow });
+      y({ type: "prefs", follow: v.follow, roam: v.roam, prefs: v });
       return;
     }
     if (d === "pet:roam") {
-      const h = he(s.storage), g = pt(s.storage, { roam: !h.roam });
-      b({ type: "prefs", follow: g.follow, roam: g.roam, prefs: g });
+      const b = he(s.storage), v = pt(s.storage, { roam: !b.roam });
+      y({ type: "prefs", follow: v.follow, roam: v.roam, prefs: v });
     }
   }), {
     async startDrag(d) {
-      return o = !0, i = { x: d.cursorX, y: d.cursorY }, r = await m(), await s.window.beginDrag(), { ok: !0 };
+      return o = !0, i = { x: d.cursorX, y: d.cursorY }, r = await w(), await s.window.beginDrag(), { ok: !0 };
     },
     moveDrag(d) {
       if (!o || !i || !r) return;
-      const h = d.cursorX - i.x, g = d.cursorY - i.y, S = Math.round(r.x + h), M = Math.round(r.y + g);
-      n = { ...r, x: S, y: M }, s.window.setPosition(S, M);
+      const b = d.cursorX - i.x, v = d.cursorY - i.y, M = Math.round(r.x + b), I = Math.round(r.y + v);
+      n = { ...r, x: M, y: I }, s.window.setPosition(M, I);
     },
     async endDrag() {
       return o = !1, i = null, r = null, n = await s.window.endDrag(), { ok: !0 };
     },
     hoverHint(d) {
-      x(d);
+      m(d);
     },
     async close() {
       return await s.window.hide(), { ok: !0 };
     },
     openContextMenu() {
       (async () => {
-        const d = await s.window.isVisible(), h = he(s.storage);
+        const d = await s.window.isVisible(), b = he(s.storage);
         s.window.openContextMenu([
           { id: "pet:toggle-visible", label: d ? "隐藏桌宠" : "显示桌宠", type: "normal" },
           { type: "separator" },
-          { id: "pet:follow", label: "跟随鼠标", type: "checkbox", checked: h.follow },
-          { id: "pet:roam", label: "自由漫游", type: "checkbox", checked: h.roam },
+          { id: "pet:follow", label: "跟随鼠标", type: "checkbox", checked: b.follow },
+          { id: "pet:roam", label: "自由漫游", type: "checkbox", checked: b.roam },
           { type: "separator" },
           { id: "pet:close", label: "关闭桌宠", type: "normal" }
         ]);
       })();
     },
     async motionIntent(d) {
-      const h = he(s.storage);
-      return f || Ki.includes(d.behavior ?? "") ? (l = "idle", y(), { ok: !0 }) : (d.mode === "follow" && h.follow ? (l = "follow", await m(), w()) : d.mode === "roam" && h.roam ? (l = "roam", await m(), w()) : (l = "idle", y()), { ok: !0 });
+      const b = he(s.storage);
+      return f || Ki.includes(d.behavior ?? "") ? (l = "idle", x(), { ok: !0 }) : (d.mode === "follow" && b.follow ? (l = "follow", await w(), h()) : d.mode === "roam" && b.roam ? (l = "roam", await w(), h()) : (l = "idle", x()), { ok: !0 });
     },
     async motionSnapshot() {
       return { mode: l, bounds: n };
     },
     async prefsSet(d) {
-      const h = he(s.storage), g = pt(s.storage, d), S = h.follow !== g.follow || h.roam !== g.roam;
-      return b({ type: "prefs", follow: g.follow, roam: g.roam, prefs: g }), { prefs: g, ok: !0, problems: [], changed: S };
+      const b = he(s.storage), v = pt(s.storage, d), M = b.follow !== v.follow || b.roam !== v.roam;
+      return y({ type: "prefs", follow: v.follow, roam: v.roam, prefs: v }), { prefs: v, ok: !0, problems: [], changed: M };
     },
     onCommand(d) {
       t.add(d);
-      const h = he(s.storage);
+      const b = he(s.storage);
       return queueMicrotask(() => {
-        d({ type: "prefs", follow: h.follow, roam: h.roam, prefs: h }), d({ type: "ready", clickThrough: !0 });
+        d({ type: "prefs", follow: b.follow, roam: b.roam, prefs: b }), d({ type: "ready", clickThrough: !0 });
       }), () => {
         t.delete(d);
       };
@@ -423,21 +432,21 @@ const Kt = ["1x", "2x"], Jt = ["normal", "multiply", "screen"], Qt = ["animatabl
   densities: Object.freeze(["1x", "2x"]),
   layers: Object.freeze([])
 });
-function H(s) {
+function U(s) {
   return typeof s == "number" && Number.isFinite(s);
 }
 function se(s, e, t, i) {
-  return !H(s) || s <= 0 || !Number.isInteger(s) ? (t.push({ path: e, message: `必须是正整数，实际为 ${String(s)}` }), i) : s;
+  return !U(s) || s <= 0 || !Number.isInteger(s) ? (t.push({ path: e, message: `必须是正整数，实际为 ${String(s)}` }), i) : s;
 }
 function dt(s, e, t, i) {
-  return !H(s) || s < 0 || s > 1 ? (t.push({ path: e, message: `必须落在 0..1，实际为 ${String(s)}` }), i) : s;
+  return !U(s) || s < 0 || s > 1 ? (t.push({ path: e, message: `必须落在 0..1，实际为 ${String(s)}` }), i) : s;
 }
 function Us(s) {
   const e = [];
   if (!s || typeof s != "object")
     return e.push({ path: "$", message: "层清单必须是对象" }), e;
   const t = s;
-  (!H(t.version) || t.version !== 1) && e.push({ path: "version", message: `必须为 1，实际为 ${String(t.version)}` }), (typeof t.assetId != "string" || t.assetId.length === 0) && e.push({ path: "assetId", message: "必须是非空字符串" }), typeof t.enabled != "boolean" && e.push({ path: "enabled", message: `必须是布尔值，实际为 ${String(t.enabled)}` }), (typeof t.assetBase != "string" || !ae(t.assetBase).startsWith(kt(""))) && e.push({ path: "assetBase", message: `必须以有效资产前缀开头，实际为 ${String(t.assetBase)}` });
+  (!U(t.version) || t.version !== 1) && e.push({ path: "version", message: `必须为 1，实际为 ${String(t.version)}` }), (typeof t.assetId != "string" || t.assetId.length === 0) && e.push({ path: "assetId", message: "必须是非空字符串" }), typeof t.enabled != "boolean" && e.push({ path: "enabled", message: `必须是布尔值，实际为 ${String(t.enabled)}` }), (typeof t.assetBase != "string" || !ae(t.assetBase).startsWith(kt(""))) && e.push({ path: "assetBase", message: `必须以有效资产前缀开头，实际为 ${String(t.assetBase)}` });
   const i = t.canvas, r = se(i?.width, "canvas.width", e, 0), n = se(i?.height, "canvas.height", e, 0);
   r > 0 && n > 0 && Math.abs(r / n - 2 / 3) > 2e-3 && e.push({
     path: "canvas",
@@ -449,69 +458,69 @@ function Us(s) {
     message: `必须是母版的一半（母版 = 原生最近邻 2× 放大），实际 ${o}×${l}`
   });
   const c = t.anchor, p = c?.x, u = c?.y;
-  !H(p) || !H(u) ? e.push({ path: "anchor", message: "必须含有限数值 x/y（母版像素）" }) : r > 0 && n > 0 && (p < 0 || p > r || u < 0 || u > n) && e.push({ path: "anchor", message: `锚点 (${p}, ${u}) 越出画布 ${r}×${n}` });
+  !U(p) || !U(u) ? e.push({ path: "anchor", message: "必须含有限数值 x/y（母版像素）" }) : r > 0 && n > 0 && (p < 0 || p > r || u < 0 || u > n) && e.push({ path: "anchor", message: `锚点 (${p}, ${u}) 越出画布 ${r}×${n}` });
   const f = t.densities;
   if (!Array.isArray(f) || f.length === 0)
     e.push({ path: "densities", message: "必须是非空数组" });
   else
-    for (const y of f)
-      Kt.includes(y) || e.push({ path: "densities", message: `不支持的密度 ${String(y)}（只允许 1x / 2x）` });
-  const b = t.layers;
-  if (!Array.isArray(b))
+    for (const m of f)
+      Kt.includes(m) || e.push({ path: "densities", message: `不支持的密度 ${String(m)}（只允许 1x / 2x）` });
+  const g = t.layers;
+  if (!Array.isArray(g))
     return e.push({ path: "layers", message: "必须是数组" }), e;
-  const m = /* @__PURE__ */ new Set(), x = /* @__PURE__ */ new Map();
-  return b.forEach((y, w) => {
-    const d = `layers[${w}]`;
-    if (!y || typeof y != "object") {
-      e.push({ path: d, message: "必须是对象" });
+  const y = /* @__PURE__ */ new Set(), w = /* @__PURE__ */ new Map();
+  return g.forEach((m, x) => {
+    const h = `layers[${x}]`;
+    if (!m || typeof m != "object") {
+      e.push({ path: h, message: "必须是对象" });
       return;
     }
-    const h = y, g = h.layerId;
-    typeof g != "string" || g.length === 0 ? e.push({ path: `${d}.layerId`, message: "必须是非空字符串" }) : m.has(g) ? e.push({ path: `${d}.layerId`, message: `重复的 layerId ${g}（layerId 必须全局唯一，改了等于让美术白画）` }) : m.add(g), !H(h.z) || !Number.isInteger(h.z) ? e.push({ path: `${d}.z`, message: `必须是整数，实际为 ${String(h.z)}` }) : x.has(h.z) ? e.push({ path: `${d}.z`, message: `z=${h.z} 与 ${String(x.get(h.z))} 撞车（同 z 不允许）` }) : x.set(h.z, typeof g == "string" ? g : d), typeof h.parent != "string" || h.parent.length === 0 ? e.push({ path: `${d}.parent`, message: "必须是非空字符串（root 或别的层 id）" }) : h.parent === g && e.push({ path: `${d}.parent`, message: "不得指向自己（惯性继承会自激）" });
-    const S = h.pivot;
-    dt(S?.u, `${d}.pivot.u`, e, 0), dt(S?.v, `${d}.pivot.v`, e, 0);
-    const M = h.rect, k = H(M?.x) ? M.x : null, U = H(M?.y) ? M.y : null, W = se(M?.width, `${d}.rect.width`, e, 0), oe = se(M?.height, `${d}.rect.height`, e, 0);
-    H(k) || e.push({ path: `${d}.rect.x`, message: "必须是有限数值" }), H(U) || e.push({ path: `${d}.rect.y`, message: "必须是有限数值" }), k !== null && U !== null && W > 0 && oe > 0 && r > 0 && n > 0 && (k < 0 || U < 0 || k + W > r || U + oe > n) && e.push({
-      path: `${d}.rect`,
-      message: `矩形 (${k}, ${U}, ${W}×${oe}) 越出母版画布 ${r}×${n}（rect 用母版像素）`
+    const d = m, b = d.layerId;
+    typeof b != "string" || b.length === 0 ? e.push({ path: `${h}.layerId`, message: "必须是非空字符串" }) : y.has(b) ? e.push({ path: `${h}.layerId`, message: `重复的 layerId ${b}（layerId 必须全局唯一，改了等于让美术白画）` }) : y.add(b), !U(d.z) || !Number.isInteger(d.z) ? e.push({ path: `${h}.z`, message: `必须是整数，实际为 ${String(d.z)}` }) : w.has(d.z) ? e.push({ path: `${h}.z`, message: `z=${d.z} 与 ${String(w.get(d.z))} 撞车（同 z 不允许）` }) : w.set(d.z, typeof b == "string" ? b : h), typeof d.parent != "string" || d.parent.length === 0 ? e.push({ path: `${h}.parent`, message: "必须是非空字符串（root 或别的层 id）" }) : d.parent === b && e.push({ path: `${h}.parent`, message: "不得指向自己（惯性继承会自激）" });
+    const v = d.pivot;
+    dt(v?.u, `${h}.pivot.u`, e, 0), dt(v?.v, `${h}.pivot.v`, e, 0);
+    const M = d.rect, I = U(M?.x) ? M.x : null, R = U(M?.y) ? M.y : null, ee = se(M?.width, `${h}.rect.width`, e, 0), te = se(M?.height, `${h}.rect.height`, e, 0);
+    U(I) || e.push({ path: `${h}.rect.x`, message: "必须是有限数值" }), U(R) || e.push({ path: `${h}.rect.y`, message: "必须是有限数值" }), I !== null && R !== null && ee > 0 && te > 0 && r > 0 && n > 0 && (I < 0 || R < 0 || I + ee > r || R + te > n) && e.push({
+      path: `${h}.rect`,
+      message: `矩形 (${I}, ${R}, ${ee}×${te}) 越出母版画布 ${r}×${n}（rect 用母版像素）`
     });
-    const te = h.allowedRegion;
-    if (te !== void 0) {
-      const v = te?.x, C = te?.y, N = te?.width, le = te?.height;
-      !(H(v) && H(C) && H(N) && H(le)) || N <= 0 || le <= 0 ? e.push({ path: `${d}.allowedRegion`, message: "必须含有限数值 x/y 与正的 width/height" }) : r > 0 && n > 0 && (v < 0 || C < 0 || v + N > r || C + le > n) && e.push({
-        path: `${d}.allowedRegion`,
-        message: `可动区域 (${String(v)}, ${String(C)}, ${String(N)}×${String(le)}) 越出母版画布`
+    const oe = d.allowedRegion;
+    if (oe !== void 0) {
+      const $ = oe?.x, F = oe?.y, A = oe?.width, ce = oe?.height;
+      !(U($) && U(F) && U(A) && U(ce)) || A <= 0 || ce <= 0 ? e.push({ path: `${h}.allowedRegion`, message: "必须含有限数值 x/y 与正的 width/height" }) : r > 0 && n > 0 && ($ < 0 || F < 0 || $ + A > r || F + ce > n) && e.push({
+        path: `${h}.allowedRegion`,
+        message: `可动区域 (${String($)}, ${String(F)}, ${String(A)}×${String(ce)}) 越出母版画布`
       });
     }
-    (typeof h.role != "string" || !Qt.includes(h.role)) && e.push({ path: `${d}.role`, message: `只允许 ${Qt.join(" / ")}，实际为 ${String(h.role)}` }), (typeof h.source != "string" || h.source.length === 0) && e.push({ path: `${d}.source`, message: "必须是非空字符串（美术源文件名主干，如 01_tail_base）" }), (typeof h.blend != "string" || !Jt.includes(h.blend)) && e.push({ path: `${d}.blend`, message: `只允许 ${Jt.join(" / ")}，实际为 ${String(h.blend)}` }), dt(h.opacity, `${d}.opacity`, e, 1);
-    const fe = h.occludes;
-    if (!Array.isArray(fe))
-      e.push({ path: `${d}.occludes`, message: "必须是数组（可以为空）" });
+    (typeof d.role != "string" || !Qt.includes(d.role)) && e.push({ path: `${h}.role`, message: `只允许 ${Qt.join(" / ")}，实际为 ${String(d.role)}` }), (typeof d.source != "string" || d.source.length === 0) && e.push({ path: `${h}.source`, message: "必须是非空字符串（美术源文件名主干，如 01_tail_base）" }), (typeof d.blend != "string" || !Jt.includes(d.blend)) && e.push({ path: `${h}.blend`, message: `只允许 ${Jt.join(" / ")}，实际为 ${String(d.blend)}` }), dt(d.opacity, `${h}.opacity`, e, 1);
+    const le = d.occludes;
+    if (!Array.isArray(le))
+      e.push({ path: `${h}.occludes`, message: "必须是数组（可以为空）" });
     else
-      for (const v of fe)
-        typeof v != "string" && e.push({ path: `${d}.occludes`, message: `只能引用层 id，实际为 ${String(v)}` });
-    const E = h.files;
-    if (!E || typeof E != "object")
-      e.push({ path: `${d}.files`, message: "必须是对象（由 build-pet-layers.mjs 回填）" });
+      for (const $ of le)
+        typeof $ != "string" && e.push({ path: `${h}.occludes`, message: `只能引用层 id，实际为 ${String($)}` });
+    const _ = d.files;
+    if (!_ || typeof _ != "object")
+      e.push({ path: `${h}.files`, message: "必须是对象（由 build-pet-layers.mjs 回填）" });
     else
-      for (const [v, C] of Object.entries(E)) {
-        if (!Kt.includes(v)) {
-          e.push({ path: `${d}.files.${v}`, message: "不支持的密度（只允许 1x / 2x）" });
+      for (const [$, F] of Object.entries(_)) {
+        if (!Kt.includes($)) {
+          e.push({ path: `${h}.files.${$}`, message: "不支持的密度（只允许 1x / 2x）" });
           continue;
         }
-        if (!C || typeof C != "object") {
-          e.push({ path: `${d}.files.${v}`, message: "必须是对象" });
+        if (!F || typeof F != "object") {
+          e.push({ path: `${h}.files.${$}`, message: "必须是对象" });
           continue;
         }
-        const N = C;
-        (typeof N.file != "string" || N.file.length === 0) && e.push({ path: `${d}.files.${v}.file`, message: "必须是非空字符串" }), (typeof N.url != "string" || !ae(N.url).startsWith(kt(""))) && e.push({ path: `${d}.files.${v}.url`, message: `必须是有效资产 URL，实际为 ${String(N.url)}` }), se(N.width, `${d}.files.${v}.width`, e, 0), se(N.height, `${d}.files.${v}.height`, e, 0), se(N.bytes, `${d}.files.${v}.bytes`, e, 0), (typeof N.sha256 != "string" || !/^[0-9a-f]{64}$/.test(N.sha256)) && e.push({ path: `${d}.files.${v}.sha256`, message: "必须是 64 位小写十六进制 sha256" }), (typeof N.format != "string" || N.format.length === 0) && e.push({ path: `${d}.files.${v}.format`, message: "必须是非空字符串" });
+        const A = F;
+        (typeof A.file != "string" || A.file.length === 0) && e.push({ path: `${h}.files.${$}.file`, message: "必须是非空字符串" }), (typeof A.url != "string" || !ae(A.url).startsWith(kt(""))) && e.push({ path: `${h}.files.${$}.url`, message: `必须是有效资产 URL，实际为 ${String(A.url)}` }), se(A.width, `${h}.files.${$}.width`, e, 0), se(A.height, `${h}.files.${$}.height`, e, 0), se(A.bytes, `${h}.files.${$}.bytes`, e, 0), (typeof A.sha256 != "string" || !/^[0-9a-f]{64}$/.test(A.sha256)) && e.push({ path: `${h}.files.${$}.sha256`, message: "必须是 64 位小写十六进制 sha256" }), (typeof A.format != "string" || A.format.length === 0) && e.push({ path: `${h}.files.${$}.format`, message: "必须是非空字符串" });
       }
-    h.required !== void 0 && typeof h.required != "boolean" && e.push({ path: `${d}.required`, message: `必须是布尔值，实际为 ${String(h.required)}` });
-  }), b.forEach((y, w) => {
-    if (!y || typeof y != "object") return;
-    const d = y, h = Array.isArray(d.occludes) ? d.occludes : [];
-    for (const g of h)
-      typeof g == "string" && (m.has(g) || e.push({ path: `layers[${w}].occludes`, message: `引用了不存在的层 ${g}` }));
+    d.required !== void 0 && typeof d.required != "boolean" && e.push({ path: `${h}.required`, message: `必须是布尔值，实际为 ${String(d.required)}` });
+  }), g.forEach((m, x) => {
+    if (!m || typeof m != "object") return;
+    const h = m, d = Array.isArray(h.occludes) ? h.occludes : [];
+    for (const b of d)
+      typeof b == "string" && (y.has(b) || e.push({ path: `layers[${x}].occludes`, message: `引用了不存在的层 ${b}` }));
   }), e;
 }
 function fr(s) {
@@ -552,27 +561,27 @@ function hr(s, e = () => {
   const t = Us(s);
   return t.length === 0 ? fr(s) : (e(`[pet] 层清单非法，已回落到关闸空清单（分层不生效）: ${t.map((i) => `${i.path}=${i.message}`).join("; ")}`), ur);
 }
-const ee = hr(dr, (s) => console.warn(s));
-function zs(s = ee) {
+const Z = hr(dr, (s) => console.warn(s));
+function zs(s = Z) {
   return [...s.layers].sort((e, t) => e.z - t.z);
 }
-function br(s, e = ee) {
+function br(s, e = Z) {
   return e.layers.find((t) => t.layerId === s) ?? null;
 }
-function gr(s = ee) {
+function gr(s = Z) {
   return br(Ot, s);
 }
-function yr(s = ee) {
+function yr(s = Z) {
   return zs(s).filter((e) => e.required).map((e) => e.layerId);
 }
-function mr(s = ee) {
+function mr(s = Z) {
   return zs(s).filter((e) => e.role === "animatable").map((e) => e.layerId);
 }
-function wr(s = 1, e = ee) {
+function wr(s = 1, e = Z) {
   const t = s >= 2 ? "2x" : "1x";
   return e.densities.includes(t) ? t : e.densities[0] ?? "2x";
 }
-function xr(s, e = ee) {
+function xr(s, e = Z) {
   const t = ae(e.assetBase), i = t.endsWith("/") ? t : `${t}/`, r = s.startsWith("/") ? s.slice(1) : s;
   return `${i}${r}`;
 }
@@ -591,7 +600,7 @@ const Zt = 0.08, es = 0.06;
 function $e(s) {
   return !Number.isFinite(s) || s < 0 ? 0 : s > 1 ? 1 : s;
 }
-function _r(s = ee) {
+function _r(s = Z) {
   const e = gr(s);
   if (!e) return null;
   const t = s.canvas, i = e.rect;
@@ -602,14 +611,14 @@ function _r(s = ee) {
     bottom: $e((i.y + i.height) / t.height)
   };
 }
-function Er(s, e, t = ee) {
+function Er(s, e, t = Z) {
   if (!Number.isFinite(s) || !Number.isFinite(e)) return "body";
   const i = _r(t);
   if (!i) return "body";
   const r = $e(s), n = $e(e), a = r >= i.left - Zt && r <= i.right + Zt, o = n >= i.top - es && n <= i.bottom + es;
   return a && o ? "head" : "body";
 }
-const Mr = 120, Sr = 80, Xs = ["blink", "blinkHalf", "wink"];
+const Sr = 120, Mr = 80, Xs = ["blink", "blinkHalf", "wink"];
 function Ir(s) {
   return typeof s == "string" && Xs.includes(s);
 }
@@ -621,12 +630,12 @@ function Gs(s) {
   const e = s.incoming, t = e.force === !0, i = s.lastApplied, r = `${e.layer}:${e.kind}`;
   if (!t && i && i.slot === r && i.id === String(e.id)) {
     const a = (s.nowMs ?? 0) - i.atMs;
-    if (a >= 0 && a < Sr) return "reject";
+    if (a >= 0 && a < Mr) return "reject";
   }
   if (Ys(s) || s.activeMotion === "drag" && e.layer === "ambient") return "reject";
   if (t) return "apply";
   const n = s.active;
-  return !n || e.priority > n.priority || e.priority === n.priority ? "apply" : n.remainingMs === null || n.remainingMs > Mr ? "reject" : "queue";
+  return !n || e.priority > n.priority || e.priority === n.priority ? "apply" : n.remainingMs === null || n.remainingMs > Sr ? "reject" : "queue";
 }
 function Nr(s) {
   const e = Gs(s);
@@ -1115,7 +1124,7 @@ function Qr(s) {
 function Zr(s) {
   return typeof s == "string" && Js.includes(s);
 }
-function D(s) {
+function j(s) {
   return typeof s == "number" && Number.isFinite(s);
 }
 function en(s, e, t) {
@@ -1130,10 +1139,10 @@ function en(s, e, t) {
       return;
     }
     const o = n;
-    !D(o.at) || o.at < 0 || o.at > 1 ? t.push(`${e}[${a}].at 必须落在 0..1，实际为 ${String(o.at)}`) : (o.at <= i && t.push(`${e}[${a}].at 必须严格递增（实际 ${o.at} ≤ ${i}）`), i = o.at), D(o.value) || t.push(`${e}[${a}].value 必须是有限数值`);
+    !j(o.at) || o.at < 0 || o.at > 1 ? t.push(`${e}[${a}].at 必须落在 0..1，实际为 ${String(o.at)}`) : (o.at <= i && t.push(`${e}[${a}].at 必须严格递增（实际 ${o.at} ≤ ${i}）`), i = o.at), j(o.value) || t.push(`${e}[${a}].value 必须是有限数值`);
   });
   const r = s[0];
-  r && D(r.at) && r.at !== 0 && t.push(`${e} 首帧 at 必须为 0，实际为 ${r.at}`);
+  r && j(r.at) && r.at !== 0 && t.push(`${e} 首帧 at 必须为 0，实际为 ${r.at}`);
 }
 function tn(s, e, t, i) {
   if (!Array.isArray(s)) {
@@ -1153,7 +1162,7 @@ function tn(s, e, t, i) {
     const l = n;
     if ((typeof l.layerId != "string" || l.layerId.length === 0) && i.push(`${o}.layerId 必须是非空字符串`), Zr(l.property) || i.push(`${o}.property 只允许 ${Js.join(" / ")}，实际为 ${String(l.property)}`), l.unit !== void 0 && typeof l.unit != "string" && i.push(`${o}.unit 必须是字符串`), l.ease !== void 0 && typeof l.ease != "string" && i.push(`${o}.ease 必须是字符串`), l.mirror !== void 0 && (typeof l.mirror != "string" ? i.push(`${o}.mirror 必须是层 id 字符串`) : r.has(l.mirror) ? l.mirror === l.layerId && i.push(`${o}.mirror 不得指向自己（会自激）`) : i.push(`${o}.mirror 指向的层 ${l.mirror} 不在同一动作的轨道里`)), l.follow !== void 0 && l.spring !== void 0 && i.push(`${o} 同时出现 follow 与 spring：语义叠加不可预测，只允许二选一`), l.follow !== void 0) {
       const c = l.follow;
-      !c || typeof c != "object" ? i.push(`${o}.follow 必须是对象`) : ((typeof c.source != "string" || c.source.length === 0) && i.push(`${o}.follow.source 必须是非空字符串`), (!D(c.lagMs) || c.lagMs < 0 || c.lagMs > t.maxLagMs) && i.push(`${o}.follow.lagMs 必须落在 0..${t.maxLagMs}`), (!D(c.gain) || c.gain < 0 || c.gain > 2) && i.push(`${o}.follow.gain 必须落在 0..2`));
+      !c || typeof c != "object" ? i.push(`${o}.follow 必须是对象`) : ((typeof c.source != "string" || c.source.length === 0) && i.push(`${o}.follow.source 必须是非空字符串`), (!j(c.lagMs) || c.lagMs < 0 || c.lagMs > t.maxLagMs) && i.push(`${o}.follow.lagMs 必须落在 0..${t.maxLagMs}`), (!j(c.gain) || c.gain < 0 || c.gain > 2) && i.push(`${o}.follow.gain 必须落在 0..2`));
     }
     if (l.spring !== void 0) {
       const c = l.spring;
@@ -1161,8 +1170,8 @@ function tn(s, e, t, i) {
         i.push(`${o}.spring 必须是对象`);
       else
         for (const p of ["stiffness", "damping", "mass"])
-          (!D(c[p]) || c[p] <= 0) && i.push(`${o}.spring.${p} 必须是正数`);
-      l.samples !== void 0 && (!D(l.samples) || l.samples < 3 || l.samples > 64) && i.push(`${o}.samples 必须落在 3..64`);
+          (!j(c[p]) || c[p] <= 0) && i.push(`${o}.spring.${p} 必须是正数`);
+      l.samples !== void 0 && (!j(l.samples) || l.samples < 3 || l.samples > 64) && i.push(`${o}.samples 必须落在 3..64`);
     }
     l.mirror === void 0 && en(l.keyframes, `${o}.keyframes`, i);
   });
@@ -1173,11 +1182,11 @@ function sn(s) {
   const t = s;
   t.version !== 1 && e.push(`version 必须为 1，实际为 ${String(t.version)}`);
   const i = t.defaults, r = {
-    samples: D(i?.samples) ? i?.samples : 12,
-    maxLagMs: D(i?.maxLagMs) ? i?.maxLagMs : 320,
+    samples: j(i?.samples) ? i?.samples : 12,
+    maxLagMs: j(i?.maxLagMs) ? i?.maxLagMs : 320,
     unit: typeof i?.unit == "string" ? i?.unit : "deg"
   };
-  (!D(i?.samples) || r.samples < 3 || r.samples > 64) && e.push("defaults.samples 必须落在 3..64"), (!D(i?.maxLagMs) || r.maxLagMs <= 0) && e.push("defaults.maxLagMs 必须是正数"), (typeof i?.unit != "string" || r.unit.length === 0) && e.push("defaults.unit 必须是非空字符串");
+  (!j(i?.samples) || r.samples < 3 || r.samples > 64) && e.push("defaults.samples 必须落在 3..64"), (!j(i?.maxLagMs) || r.maxLagMs <= 0) && e.push("defaults.maxLagMs 必须是正数"), (typeof i?.unit != "string" || r.unit.length === 0) && e.push("defaults.unit 必须是非空字符串");
   const n = t.motions;
   if (!n || typeof n != "object" || Array.isArray(n))
     return e.push("motions 必须是对象（键 = 动作 id）"), e;
@@ -1190,14 +1199,14 @@ function sn(s) {
     const c = o;
     c.id !== void 0 && c.id !== a && e.push(`${l}.id 与键不一致（actual=${String(c.id)}）`), st(c.priority) || e.push(`${l}.priority 只允许 0 / 1 / 2，实际为 ${String(c.priority)}`), typeof c.loop != "boolean" && e.push(`${l}.loop 必须是布尔值`);
     const p = c.durationMs;
-    p !== null && (!D(p) || p <= 0) && e.push(`${l}.durationMs 必须是正数或 null，实际为 ${String(p)}`), c.loop === !0 && p !== null && e.push(`${l} loop=true 时 durationMs 必须为 null（循环动作没有总时长）`), Qr(c.layer) || e.push(`${l}.layer 只允许 ${Qs.join(" / ")}，实际为 ${String(c.layer)}`);
+    p !== null && (!j(p) || p <= 0) && e.push(`${l}.durationMs 必须是正数或 null，实际为 ${String(p)}`), c.loop === !0 && p !== null && e.push(`${l} loop=true 时 durationMs 必须为 null（循环动作没有总时长）`), Qr(c.layer) || e.push(`${l}.layer 只允许 ${Qs.join(" / ")}，实际为 ${String(c.layer)}`);
     const u = c.expression;
     if (u != null)
       if (typeof u != "object")
         e.push(`${l}.expression 必须是对象或 null`);
       else {
         const f = u;
-        lt(f.id) || e.push(`${l}.expression.id 不是合法表情，实际为 ${String(f.id)}`), (!D(f.durationMs) || f.durationMs <= 0) && e.push(`${l}.expression.durationMs 必须是正数`);
+        lt(f.id) || e.push(`${l}.expression.id 不是合法表情，实际为 ${String(f.id)}`), (!j(f.durationMs) || f.durationMs <= 0) && e.push(`${l}.expression.durationMs 必须是正数`);
       }
     tn(c.tracks, `${l}.tracks`, r, e);
   }
@@ -1214,9 +1223,9 @@ function nn(s) {
   const e = s, t = e.defaults ?? {}, i = e.motions ?? {}, r = {};
   for (const [n, a] of Object.entries(i)) {
     const o = a.expression, l = (Array.isArray(a.tracks) ? a.tracks : []).map((c) => {
-      const p = c, u = p.follow, f = p.spring, b = (Array.isArray(p.keyframes) ? p.keyframes : []).map((m) => {
-        const x = m;
-        return { at: x.at, value: x.value };
+      const p = c, u = p.follow, f = p.spring, g = (Array.isArray(p.keyframes) ? p.keyframes : []).map((y) => {
+        const w = y;
+        return { at: w.at, value: w.value };
       });
       return {
         layerId: p.layerId,
@@ -1228,15 +1237,15 @@ function nn(s) {
           source: u.source,
           lagMs: u.lagMs,
           gain: u.gain,
-          maxLagMs: D(u.maxLagMs) ? u.maxLagMs : t.maxLagMs
+          maxLagMs: j(u.maxLagMs) ? u.maxLagMs : t.maxLagMs
         } : void 0,
         spring: f ? {
           stiffness: f.stiffness,
           damping: f.damping,
           mass: f.mass
         } : void 0,
-        samples: D(p.samples) ? p.samples : void 0,
-        keyframes: b
+        samples: j(p.samples) ? p.samples : void 0,
+        keyframes: g
       };
     });
     r[n] = {
@@ -1472,11 +1481,11 @@ function ri(s, e) {
   if (!Number.isFinite(s))
     throw new TypeError(`[pet-poses] ${e} 必须是有限数值，实际为 ${String(s)}`);
 }
-const ht = ["stand", "sit", "lie", "sleep", "walk", "run", "jump"], En = { batch: ["posture", "assetId", "status", "masterScale", "canvas", "nativeCanvas", "bodyAnchor", "envelopeCss", "clips", "frames", "provenance"], "batch.canvas": ["width", "height"], "batch.nativeCanvas": ["width", "height"], "batch.bodyAnchor": ["byFacing", "byFacingSource", "spreadNative", "maxDeviationNative"], "batch.bodyAnchor.byFacing.*": ["x", "y"], "batch.envelopeCss": ["left", "right", "top", "bottom"], "batch.provenance": ["adapter", "manifestSha256", "consumedKeys", "aliasesResolved"], clip: ["id", "facing", "frames", "loop", "frameMs", "onEnd"], frame: ["id", "facing", "files", "anchorNative", "inkNative", "airborneGapNative", "supportFootX"], "frame.files": ["1x", "2x"], "frame.files.*": ["file", "url", "width", "height", "bytes", "sha256", "format", "contentId"], "frame.anchorNative": ["x", "y"], "frame.inkNative": ["left", "top", "right", "bottom"] }, Mn = {
+const ht = ["stand", "sit", "lie", "sleep", "walk", "run", "jump"], En = { batch: ["posture", "assetId", "status", "masterScale", "canvas", "nativeCanvas", "bodyAnchor", "envelopeCss", "clips", "frames", "provenance"], "batch.canvas": ["width", "height"], "batch.nativeCanvas": ["width", "height"], "batch.bodyAnchor": ["byFacing", "byFacingSource", "spreadNative", "maxDeviationNative"], "batch.bodyAnchor.byFacing.*": ["x", "y"], "batch.envelopeCss": ["left", "right", "top", "bottom"], "batch.provenance": ["adapter", "manifestSha256", "consumedKeys", "aliasesResolved"], clip: ["id", "facing", "frames", "loop", "frameMs", "onEnd"], frame: ["id", "facing", "files", "anchorNative", "inkNative", "airborneGapNative", "supportFootX"], "frame.files": ["1x", "2x"], "frame.files.*": ["file", "url", "width", "height", "bytes", "sha256", "format", "contentId"], "frame.anchorNative": ["x", "y"], "frame.inkNative": ["left", "top", "right", "bottom"] }, Sn = {
   layers: En
-}, Sn = Object.freeze(
+}, Mn = Object.freeze(
   Object.fromEntries(
-    Object.entries(Mn.layers).map(([s, e]) => [
+    Object.entries(Sn.layers).map(([s, e]) => [
       s,
       Object.freeze([...e])
     ])
@@ -1500,27 +1509,27 @@ const ht = ["stand", "sit", "lie", "sleep", "walk", "run", "jump"], En = { batch
   "batch.bodyAnchor.byFacing": "batch.bodyAnchor.byFacing.*"
 });
 function An(s) {
-  return Sn[s] ?? [];
+  return Mn[s] ?? [];
 }
 function Tn(s) {
   return `${s.path} 出现未声明的键「${s.key}」（${s.layer} 层只允许：${s.allowed.join(" / ")}）`;
 }
-function Me(s, e, t, i) {
+function Se(s, e, t, i) {
   if (Array.isArray(s)) {
-    s.forEach((o, l) => Me(o, e, `${t}[${l}]`, i));
+    s.forEach((o, l) => Se(o, e, `${t}[${l}]`, i));
     return;
   }
   if (s === null || typeof s != "object") return;
   const r = s, n = Nn[e];
   if (n !== void 0) {
-    for (const [o, l] of Object.entries(r)) Me(l, n, `${t}.${o}`, i);
+    for (const [o, l] of Object.entries(r)) Se(l, n, `${t}.${o}`, i);
     return;
   }
   const a = An(e);
   for (const o of Object.keys(r))
     a.includes(o) || i.push({ path: `${t}.${o}`, key: o, layer: e, allowed: a });
   for (const [o, l] of Object.entries(In[e] ?? {}))
-    r[o] !== void 0 && Me(r[o], l, `${t}.${o}`, i);
+    r[o] !== void 0 && Se(r[o], l, `${t}.${o}`, i);
 }
 function kn(s) {
   const e = [];
@@ -1529,13 +1538,13 @@ function kn(s) {
   if (t === null || typeof t != "object" || Array.isArray(t)) return e;
   for (const [i, r] of Object.entries(t)) {
     const n = `batches.${i}`;
-    if (Me(r, "batch", n, e), r === null || typeof r != "object") continue;
+    if (Se(r, "batch", n, e), r === null || typeof r != "object") continue;
     const a = r, o = a.clips;
-    Array.isArray(o) && Me(o, "clip", `${n}.clips`, e);
+    Array.isArray(o) && Se(o, "clip", `${n}.clips`, e);
     const l = a.frames;
     if (l !== null && typeof l == "object" && !Array.isArray(l))
       for (const [c, p] of Object.entries(l))
-        Me(p, "frame", `${n}.frames.${c}`, e);
+        Se(p, "frame", `${n}.frames.${c}`, e);
   }
   return e;
 }
@@ -1551,9 +1560,9 @@ function On(s) {
 }
 const bt = 1, gt = 1e-9, Pn = 1e-12, ns = ["1x", "2x"], Fn = ["awaiting-static-review", "approved", "frozen"], Rn = ["legacy-v1", "files-sequences-v2", "frames-nested-v3"], Cn = ["no-face-overlay", "no-blink"], je = 2, as = 2;
 function os(s, e) {
-  return s == null ? null : _(s, e);
+  return s == null ? null : S(s, e);
 }
-function _(s, e) {
+function S(s, e) {
   const t = Number(s);
   if (!Number.isFinite(t))
     throw new TypeError(`[pet-poses] ${e} 必须是有限数值，实际为 ${String(s)}`);
@@ -1571,7 +1580,7 @@ function P(s, e) {
     throw new TypeError(`[pet-poses] ${e} 必须是非空字符串，实际为 ${String(s)}`);
   return s;
 }
-function T(s, e) {
+function k(s, e) {
   if (typeof s != "object" || s === null || Array.isArray(s))
     throw new TypeError(`[pet-poses] ${e} 必须是对象，实际为 ${String(s)}`);
   return s;
@@ -1586,7 +1595,7 @@ function Ln(s, e) {
     throw new TypeError(`[pet-poses] ${e} 必须是数值数组，实际为 ${JSON.stringify(s)}`);
   return s.map((t) => Number(t));
 }
-function qn(s, e = A) {
+function qn(s, e = T) {
   if (!(e.canvasWidth > 0) || !(e.artWidth > 0))
     throw new RangeError("[pet-poses] 几何真源的 artWidth / canvasWidth 必须为正，否则比例等式无意义");
   const t = e.artWidth / e.canvasWidth;
@@ -1615,7 +1624,7 @@ function jn(s, e) {
   return t;
 }
 function ls(s, e) {
-  const t = T(s, e), i = P(t.format, `${e}.format`);
+  const t = k(s, e), i = P(t.format, `${e}.format`);
   if (i !== "webp" && i !== "webp-lossless")
     throw new TypeError(`[pet-poses] ${e}.format 只能是 webp / webp-lossless，实际为 ${i}`);
   const r = P(t.sha256, `${e}.sha256`).toLowerCase();
@@ -1625,23 +1634,23 @@ function ls(s, e) {
   return {
     file: P(t.file, `${e}.file`),
     url: ae(P(t.url, `${e}.url`)),
-    width: _(t.width, `${e}.width`),
-    height: _(t.height, `${e}.height`),
-    bytes: _(t.bytes, `${e}.bytes`),
+    width: S(t.width, `${e}.width`),
+    height: S(t.height, `${e}.height`),
+    bytes: S(t.bytes, `${e}.bytes`),
     sha256: r,
     format: i,
     ...n === void 0 ? {} : { contentId: n }
   };
 }
 function Ft(s, e) {
-  const t = T(s, e);
+  const t = k(s, e);
   return {
-    x: _(t.x, `${e}.x`),
-    y: _(t.y, `${e}.y`)
+    x: S(t.x, `${e}.x`),
+    y: S(t.y, `${e}.y`)
   };
 }
 function Vn(s, e) {
-  const t = T(s, e), i = T(t.byFacing, `${e}.byFacing`), r = i[-1], n = i[1];
+  const t = k(s, e), i = k(t.byFacing, `${e}.byFacing`), r = i[-1], n = i[1];
   if (r === void 0 || n === void 0)
     throw new TypeError(`[pet-poses] ${e}.byFacing 必须同时声明 '-1' 与 '1'（缺朝向 = 该朝向不可播）`);
   const a = P(t.byFacingSource, `${e}.byFacingSource`);
@@ -1670,16 +1679,16 @@ function Vn(s, e) {
   };
 }
 function Bn(s, e) {
-  const t = T(s, e);
+  const t = k(s, e);
   return {
-    left: _(t.left, `${e}.left`),
-    right: _(t.right, `${e}.right`),
-    top: _(t.top, `${e}.top`),
-    bottom: _(t.bottom, `${e}.bottom`)
+    left: S(t.left, `${e}.left`),
+    right: S(t.right, `${e}.right`),
+    top: S(t.top, `${e}.top`),
+    bottom: S(t.bottom, `${e}.bottom`)
   };
 }
 function Hn(s, e, t) {
-  const i = T(s, e), r = ni(i.facing, `${e}.facing`), n = Le(i.frames, `${e}.frames`), a = Ln(i.frameMs, `${e}.frameMs`);
+  const i = k(s, e), r = ni(i.facing, `${e}.facing`), n = Le(i.frames, `${e}.frames`), a = Ln(i.frameMs, `${e}.frameMs`);
   if (n.length === 0)
     throw new TypeError(`[pet-poses] ${e}.frames 不能为空（空片段不是"可播放内容"）`);
   if (a.length !== n.length)
@@ -1709,14 +1718,14 @@ function Hn(s, e, t) {
   };
 }
 function Un(s, e) {
-  const t = T(s, e), i = ni(t.facing, `${e}.facing`), r = T(t.files, `${e}.files`), n = r["1x"], a = r["2x"];
+  const t = k(s, e), i = ni(t.facing, `${e}.facing`), r = k(t.files, `${e}.files`), n = r["1x"], a = r["2x"];
   if (n === void 0 || a === void 0)
     throw new TypeError(`[pet-poses] ${e}.files 必须同时有 '1x' 与 '2x' 两档`);
-  const o = T(t.inkNative, `${e}.inkNative`), l = {
-    left: _(o.left, `${e}.inkNative.left`),
-    top: _(o.top, `${e}.inkNative.top`),
-    right: _(o.right, `${e}.inkNative.right`),
-    bottom: _(o.bottom, `${e}.inkNative.bottom`)
+  const o = k(t.inkNative, `${e}.inkNative`), l = {
+    left: S(o.left, `${e}.inkNative.left`),
+    top: S(o.top, `${e}.inkNative.top`),
+    right: S(o.right, `${e}.inkNative.right`),
+    bottom: S(o.bottom, `${e}.inkNative.bottom`)
   };
   if (!(l.right > l.left) || !(l.bottom > l.top))
     throw new RangeError(`[pet-poses] ${e}.inkNative 右/下必须大于左/上（right>left 且 bottom>top）`);
@@ -1730,12 +1739,12 @@ function Un(s, e) {
     },
     anchorNative: Ft(t.anchorNative, `${e}.anchorNative`),
     inkNative: l,
-    airborneGapNative: c == null ? null : _(c, `${e}.airborneGapNative`),
-    supportFootX: p == null ? null : _(p, `${e}.supportFootX`)
+    airborneGapNative: c == null ? null : S(c, `${e}.airborneGapNative`),
+    supportFootX: p == null ? null : S(p, `${e}.supportFootX`)
   };
 }
 function zn(s, e) {
-  const t = T(s, e), i = P(t.adapter, `${e}.adapter`);
+  const t = k(s, e), i = P(t.adapter, `${e}.adapter`);
   if (!Rn.includes(i))
     throw new TypeError(`[pet-poses] ${e}.adapter 非法：${i}`);
   const r = P(t.manifestSha256, `${e}.manifestSha256`).toLowerCase();
@@ -1749,19 +1758,19 @@ function zn(s, e) {
   };
 }
 function Xn(s, e, t) {
-  const i = T(s, t), r = P(i.posture, `${t}.posture`);
+  const i = k(s, t), r = P(i.posture, `${t}.posture`);
   if (r !== e)
     throw new TypeError(`[pet-poses] ${t}.posture=${r} 与清单键 ${e} 不一致`);
   const n = P(i.status, `${t}.status`);
   if (!Fn.includes(n))
     throw new TypeError(`[pet-poses] ${t}.status 非法：${n}`);
-  const a = T(i.canvas, `${t}.canvas`), o = T(i.nativeCanvas, `${t}.nativeCanvas`), l = {
-    width: _(a.width, `${t}.canvas.width`),
-    height: _(a.height, `${t}.canvas.height`)
+  const a = k(i.canvas, `${t}.canvas`), o = k(i.nativeCanvas, `${t}.nativeCanvas`), l = {
+    width: S(a.width, `${t}.canvas.width`),
+    height: S(a.height, `${t}.canvas.height`)
   }, c = {
-    width: _(o.width, `${t}.nativeCanvas.width`),
-    height: _(o.height, `${t}.nativeCanvas.height`)
-  }, p = Vn(i.bodyAnchor, `${t}.bodyAnchor`), u = _(i.masterScale, `${t}.masterScale`);
+    width: S(o.width, `${t}.nativeCanvas.width`),
+    height: S(o.height, `${t}.nativeCanvas.height`)
+  }, p = Vn(i.bodyAnchor, `${t}.bodyAnchor`), u = S(i.masterScale, `${t}.masterScale`);
   if (!(u > 0))
     throw new RangeError(`[pet-poses] ${t}.masterScale 必须为正，实际为 ${u}`);
   if (Math.abs(Pt(l.width, u) - c.width) > je)
@@ -1772,34 +1781,34 @@ function Xn(s, e, t) {
     throw new RangeError(
       `[pet-poses] ${t}.canvas.height=${l.height} 不是 nativeCanvas.height=${c.height} 的 ${u} 倍（域混用）`
     );
-  for (const y of ["-1", "1"]) {
-    const w = p.byFacing[y];
-    if (!(w.x > 0) || w.x >= c.width)
+  for (const m of ["-1", "1"]) {
+    const x = p.byFacing[m];
+    if (!(x.x > 0) || x.x >= c.width)
       throw new RangeError(
-        `[pet-poses] ${t}.bodyAnchor.byFacing['${y}'].x=${w.x} 越出 native 画布宽 ${c.width}（域混用：母版值不能当 native 用）`
+        `[pet-poses] ${t}.bodyAnchor.byFacing['${m}'].x=${x.x} 越出 native 画布宽 ${c.width}（域混用：母版值不能当 native 用）`
       );
-    if (!(w.y > 0) || w.y > c.height)
+    if (!(x.y > 0) || x.y > c.height)
       throw new RangeError(
-        `[pet-poses] ${t}.bodyAnchor.byFacing['${y}'].y=${w.y} 越出 native 画布高 ${c.height}（域混用：母版值不能当 native 用）`
+        `[pet-poses] ${t}.bodyAnchor.byFacing['${m}'].y=${x.y} 越出 native 画布高 ${c.height}（域混用：母版值不能当 native 用）`
       );
   }
-  const f = T(i.frames, `${t}.frames`), b = {};
-  for (const [y, w] of Object.entries(f))
-    b[y] = Un(w, `${t}.frames.${y}`);
-  if (Object.keys(b).length === 0)
+  const f = k(i.frames, `${t}.frames`), g = {};
+  for (const [m, x] of Object.entries(f))
+    g[m] = Un(x, `${t}.frames.${m}`);
+  if (Object.keys(g).length === 0)
     throw new TypeError(`[pet-poses] ${t}.frames 为空：没有帧的批次不是可播资产`);
-  const m = i.clips;
-  if (!Array.isArray(m) || m.length === 0)
+  const y = i.clips;
+  if (!Array.isArray(y) || y.length === 0)
     throw new TypeError(`[pet-poses] ${t}.clips 必须是非空数组`);
-  const x = [];
-  m.forEach((y, w) => {
-    x.push(Hn(y, `${t}.clips[${w}]`, { frames: b, clips: x }));
+  const w = [];
+  y.forEach((m, x) => {
+    w.push(Hn(m, `${t}.clips[${x}]`, { frames: g, clips: w }));
   });
-  for (const [y, w] of Object.entries(b)) {
-    const d = p.byFacing[w.facing === 1 ? "1" : "-1"];
-    if (d.x < w.inkNative.left - je || d.x > w.inkNative.right + je)
+  for (const [m, x] of Object.entries(g)) {
+    const h = p.byFacing[x.facing === 1 ? "1" : "-1"];
+    if (h.x < x.inkNative.left - je || h.x > x.inkNative.right + je)
       throw new RangeError(
-        `[pet-poses] ${t}.frames.${y} 的朝向锚点 x=${d.x} 落在该帧墨迹 [${w.inkNative.left}, ${w.inkNative.right}] 之外（域混用：母版值不能当 native 用）`
+        `[pet-poses] ${t}.frames.${m} 的朝向锚点 x=${h.x} 落在该帧墨迹 [${x.inkNative.left}, ${x.inkNative.right}] 之外（域混用：母版值不能当 native 用）`
       );
   }
   return {
@@ -1811,30 +1820,30 @@ function Xn(s, e, t) {
     nativeCanvas: c,
     bodyAnchor: p,
     envelopeCss: Bn(i.envelopeCss, `${t}.envelopeCss`),
-    clips: x,
-    frames: b,
+    clips: w,
+    frames: g,
     provenance: zn(i.provenance, `${t}.provenance`)
   };
 }
-function Yn(s, e = A) {
-  const t = T(s, "pet-poses");
+function Yn(s, e = T) {
+  const t = k(s, "pet-poses");
   On(s);
-  const i = _(t.version, "pet-poses.version");
+  const i = S(t.version, "pet-poses.version");
   if (i !== bt)
     throw new RangeError(`[pet-poses] version=${i} 不是本引擎支持的 ${bt}`);
-  const r = T(t.scale, "pet-poses.scale"), n = {
-    masterToCss: _(r.masterToCss, "pet-poses.scale.masterToCss"),
-    nativeToCss: _(r.nativeToCss, "pet-poses.scale.nativeToCss"),
-    artWidth: _(r.artWidth, "pet-poses.scale.artWidth"),
-    canvasWidth: _(r.canvasWidth, "pet-poses.scale.canvasWidth")
+  const r = k(t.scale, "pet-poses.scale"), n = {
+    masterToCss: S(r.masterToCss, "pet-poses.scale.masterToCss"),
+    nativeToCss: S(r.nativeToCss, "pet-poses.scale.nativeToCss"),
+    artWidth: S(r.artWidth, "pet-poses.scale.artWidth"),
+    canvasWidth: S(r.canvasWidth, "pet-poses.scale.canvasWidth")
   };
   qn(n, e);
-  const a = T(t.align, "pet-poses.align"), o = P(a.xSource, "pet-poses.align.xSource");
+  const a = k(t.align, "pet-poses.align"), o = P(a.xSource, "pet-poses.align.xSource");
   if (o !== "measured-blue-skirt-centroid" && o !== "fallback-canvas-center")
     throw new TypeError(`[pet-poses] align.xSource 非法：${o}`);
   const l = {
-    xNative: _(a.xNative, "pet-poses.align.xNative"),
-    yNative: _(a.yNative, "pet-poses.align.yNative"),
+    xNative: S(a.xNative, "pet-poses.align.xNative"),
+    yNative: S(a.yNative, "pet-poses.align.yNative"),
     xSource: o
   }, c = ii(n);
   if (!(l.xNative > 0) || l.xNative >= c)
@@ -1842,38 +1851,38 @@ function Yn(s, e = A) {
       `[pet-poses] align.xNative=${l.xNative} 必须落在站姿原生画布 (0, ${c}) 内`
     );
   const p = Le(t.densities, "pet-poses.densities");
-  if (p.length === 0 || p.some((g) => !ns.includes(g)))
+  if (p.length === 0 || p.some((b) => !ns.includes(b)))
     throw new TypeError(`[pet-poses] densities 只能是 ${ns.join(" / ")} 的子集，实际为 ${p.join(",")}`);
-  const u = T(t.batches, "pet-poses.batches"), f = {};
-  for (const [g, S] of Object.entries(u)) {
-    if (!ht.includes(g))
-      throw new TypeError(`[pet-poses] batches 里出现未知姿态键 ${g}`);
-    f[g] = Xn(S, g, `pet-poses.batches.${g}`);
+  const u = k(t.batches, "pet-poses.batches"), f = {};
+  for (const [b, v] of Object.entries(u)) {
+    if (!ht.includes(b))
+      throw new TypeError(`[pet-poses] batches 里出现未知姿态键 ${b}`);
+    f[b] = Xn(v, b, `pet-poses.batches.${b}`);
   }
-  const b = Le(t.accepted, "pet-poses.accepted");
-  for (const g of b) {
-    if (!ht.includes(g))
-      throw new TypeError(`[pet-poses] accepted 里出现未知姿态 ${g}`);
-    if (f[g] === void 0)
-      throw new TypeError(`[pet-poses] accepted 声明了 ${g} 但 batches 里没有该批（"登记了却没资产"必须硬失败）`);
+  const g = Le(t.accepted, "pet-poses.accepted");
+  for (const b of g) {
+    if (!ht.includes(b))
+      throw new TypeError(`[pet-poses] accepted 里出现未知姿态 ${b}`);
+    if (f[b] === void 0)
+      throw new TypeError(`[pet-poses] accepted 声明了 ${b} 但 batches 里没有该批（"登记了却没资产"必须硬失败）`);
   }
-  const x = (Array.isArray(t.deferred) ? t.deferred : []).map((g, S) => {
-    const M = T(g, `pet-poses.deferred[${S}]`), k = P(M.posture, `pet-poses.deferred[${S}].posture`);
-    if (k === "stand" || !ht.includes(k))
-      throw new TypeError(`[pet-poses] deferred[${S}].posture 非法：${k}`);
+  const w = (Array.isArray(t.deferred) ? t.deferred : []).map((b, v) => {
+    const M = k(b, `pet-poses.deferred[${v}]`), I = P(M.posture, `pet-poses.deferred[${v}].posture`);
+    if (I === "stand" || !ht.includes(I))
+      throw new TypeError(`[pet-poses] deferred[${v}].posture 非法：${I}`);
     return {
-      posture: k,
-      reason: P(M.reason, `pet-poses.deferred[${S}].reason`)
+      posture: I,
+      reason: P(M.reason, `pet-poses.deferred[${v}].reason`)
     };
-  }), w = (Array.isArray(t.degradations) ? t.degradations : []).map((g, S) => {
-    const M = P(g, `pet-poses.degradations[${S}]`);
+  }), x = (Array.isArray(t.degradations) ? t.degradations : []).map((b, v) => {
+    const M = P(b, `pet-poses.degradations[${v}]`);
     if (!Cn.includes(M))
-      throw new TypeError(`[pet-poses] degradations[${S}] 非法：${M}`);
+      throw new TypeError(`[pet-poses] degradations[${v}] 非法：${M}`);
     return M;
-  }), d = T(t.totals, "pet-poses.totals"), h = {
-    frames: _(d.frames, "pet-poses.totals.frames"),
-    bytes1x: _(d.bytes1x, "pet-poses.totals.bytes1x"),
-    bytes2x: _(d.bytes2x, "pet-poses.totals.bytes2x")
+  }), h = k(t.totals, "pet-poses.totals"), d = {
+    frames: S(h.frames, "pet-poses.totals.frames"),
+    bytes1x: S(h.bytes1x, "pet-poses.totals.bytes1x"),
+    bytes2x: S(h.bytes2x, "pet-poses.totals.bytes2x")
   };
   return {
     version: bt,
@@ -1883,16 +1892,16 @@ function Yn(s, e = A) {
     align: l,
     densities: p,
     batches: f,
-    accepted: b,
-    deferred: x,
-    degradations: w,
-    totals: h
+    accepted: g,
+    deferred: w,
+    degradations: x,
+    totals: d
   };
 }
 function Gn() {
   return Yn(_n);
 }
-const de = Gn();
+const ue = Gn();
 function _e(s, e) {
   return s.batches[e] ?? null;
 }
@@ -1938,8 +1947,8 @@ function Jn(s, e) {
 function Qn(s) {
   return (Number.isFinite(s) ? s : 1) >= 1.5 ? "2x" : "1x";
 }
-ii(de.scale);
-si(de.scale);
+ii(ue.scale);
+si(ue.scale);
 const Zn = [
   "idle",
   "tap",
@@ -1988,7 +1997,7 @@ function Ct(s) {
   return typeof s == "string" && s.length > 0 ? s : "idle";
 }
 const gs = 2e4, mt = 6e4, ys = 600, ms = 1500, na = 900, wt = 600, ws = 1200, xt = 900, aa = 600, He = 250, oa = 60, xs = 100;
-function B(s, e, t, i = {}) {
+function H(s, e, t, i = {}) {
   return {
     kind: "motion",
     id: s,
@@ -2000,7 +2009,7 @@ function B(s, e, t, i = {}) {
     reason: t
   };
 }
-function V(s, e, t, i, r = "transient") {
+function B(s, e, t, i, r = "transient") {
   return {
     kind: "expression",
     id: s,
@@ -2014,11 +2023,11 @@ function V(s, e, t, i, r = "transient") {
 function la(s) {
   return { ...s, force: !0 };
 }
-function L(s) {
+function q(s) {
   return s.map(la);
 }
 function vs(s, e, t) {
-  return B(s, e, t, { loop: !0 });
+  return H(s, e, t, { loop: !0 });
 }
 class ca {
   /**
@@ -2296,11 +2305,11 @@ class ca {
    */
   enterSleepy() {
     const e = this.now(), t = Math.max(e + 1, this.lastInteractionAt + Be);
-    return this.enter("sleepy", t), this.log(`[pet] 行为：${mt}ms 无交互，进入困倦（${t - e}ms 后入睡）`), L([
+    return this.enter("sleepy", t), this.log(`[pet] 行为：${mt}ms 无交互，进入困倦（${t - e}ms 后入睡）`), q([
       // 动作走 `loop` + 不带 TTL：困倦会持续到 90s 真睡，而不是 1.6s 后自己停
-      B("sleepy", 0, "behavior:sleepy", { loop: !0 }),
+      H("sleepy", 0, "behavior:sleepy", { loop: !0 }),
       // 表情走 base 槽 + 不带 TTL：它就是这个阶段的"基础表情"（到点由睡眠指令接管）
-      V("sleepy", 0, "behavior:sleepy:expression", void 0, "base")
+      B("sleepy", 0, "behavior:sleepy:expression", void 0, "base")
     ]);
   }
   /**
@@ -2323,7 +2332,7 @@ class ca {
    * @returns 需要下发的指令
    */
   enterSleeping() {
-    return this.enter("sleeping", null), this.sustained = "sleepy", this.log(`[pet] 行为：${Be}ms 无交互，进入睡眠（闭眼）`), L([
+    return this.enter("sleeping", null), this.sustained = "sleepy", this.log(`[pet] 行为：${Be}ms 无交互，进入睡眠（闭眼）`), q([
       // 睡眠优先级维持 0：真正的"抑制眨眼"由总线的 sleeping 判定做，不靠抢占；
       // 醒来的 wake 是优先级 2，一定能打断它（见 priority.ts 的规则表）。
       // 入态指令带 force：即使上一拍的生气记录还没过期，睡眠也必须真的落到画面上。
@@ -2331,7 +2340,7 @@ class ca {
       // 表情同样不带 TTL：睡到被叫醒为止，而不是 1.6 秒后自己变回中性脸。
       // 走 base 槽：它就是这一阶段的"基础表情"（transient 到期回落的目标）。
       // 用 `blink`（闭眼）而不是 `sleepy`（半闭+困倦嘴型）：E08 两档不得同形。
-      V("blink", 0, "behavior:sleep:expression", void 0, "base")
+      B("blink", 0, "behavior:sleep:expression", void 0, "base")
     ]);
   }
   /**
@@ -2346,10 +2355,10 @@ class ca {
    */
   endPet() {
     const e = this.now();
-    return this.petStreak = 0, this.lastPetAt = null, this.enter("idle", null), this.bridgeUntil = e + wt, this.log("[pet] 行为：抚摸结束，回礼 wink"), L([
-      B("idle", 2, "behavior:pet-end:idle", { loop: !0, durationMs: wt }),
+    return this.petStreak = 0, this.lastPetAt = null, this.enter("idle", null), this.bridgeUntil = e + wt, this.log("[pet] 行为：抚摸结束，回礼 wink"), q([
+      H("idle", 2, "behavior:pet-end:idle", { loop: !0, durationMs: wt }),
       // E02：wink 是**交互表情**（单眼闭合），不是生理眨眼——优先级 1、600ms、fade 0
-      V("wink", 1, "behavior:pet-end", wt)
+      B("wink", 1, "behavior:pet-end", wt)
     ]);
   }
   /** 重置到初始 idle（页面重新就绪时用）。 */
@@ -2422,12 +2431,12 @@ class ca {
    * @returns 需要下发的（force）指令
    */
   repairOps() {
-    return this.stateValue === "sleeping" ? (this.sustained = "sleepy", L([
+    return this.stateValue === "sleeping" ? (this.sustained = "sleepy", q([
       vs("sleepy", 0, "behavior:repair:sleep"),
       // 与 enterSleeping 同口径：真睡 = 闭眼（base 槽），不是困倦的 `sleepy`。
       // 修复路径与入态路径必须下发同一张脸，否则"回滚后重对齐"会把 P4 的差异抹掉。
-      V("blink", 0, "behavior:repair:sleep:expression", void 0, "base")
-    ])) : this.stateValue === "sleepy" ? this.enterSleepy() : this.stateValue === "drag" && this.dragging ? L([B("drag", 2, "behavior:repair:drag", { loop: !0 })]) : (this.enter("idle", null), this.bridgeUntil = null, this.idleOps(0, "behavior:repair:idle"));
+      B("blink", 0, "behavior:repair:sleep:expression", void 0, "base")
+    ])) : this.stateValue === "sleepy" ? this.enterSleepy() : this.stateValue === "drag" && this.dragging ? q([H("drag", 2, "behavior:repair:drag", { loop: !0 })]) : (this.enter("idle", null), this.bridgeUntil = null, this.idleOps(0, "behavior:repair:idle"));
   }
   /**
    * 记一次互动：把"无交互 90 秒入睡"的计时起点拉回现在。
@@ -2463,23 +2472,23 @@ class ca {
       case "tap":
         return this.tap(ds);
       case "happy":
-        return this.enter("tap", t + Ve), L([
-          B("happy", 1, "debug:force:happy", { durationMs: Ve }),
-          V("happy", 1, "debug:force:happy:expression", Ve)
+        return this.enter("tap", t + Ve), q([
+          H("happy", 1, "debug:force:happy", { durationMs: Ve }),
+          B("happy", 1, "debug:force:happy:expression", Ve)
         ]);
       case "angry": {
         const i = this.jitter(us, xs);
-        return this.enter("angry", t + i), L([
-          B("angry", 1, "debug:force:angry", { durationMs: i }),
-          V("angry", 1, "debug:force:angry:expression", i)
+        return this.enter("angry", t + i), q([
+          H("angry", 1, "debug:force:angry", { durationMs: i }),
+          B("angry", 1, "debug:force:angry:expression", i)
         ]);
       }
       case "sleeping":
         return this.enterSleeping();
       case "wake":
-        return this.enter("wake", t + we), L([
-          B("wake", 2, "debug:force:wake", { durationMs: we }),
-          V("surprised", 2, "debug:force:wake:expression", we)
+        return this.enter("wake", t + we), q([
+          H("wake", 2, "debug:force:wake", { durationMs: we }),
+          B("surprised", 2, "debug:force:wake:expression", we)
         ]);
       case "drag":
         return this.startDrag();
@@ -2509,17 +2518,17 @@ class ca {
     if (this.dragging) return [];
     const t = this.now();
     if (this.lastInteractionAt = t, this.stateValue === "sleeping")
-      return this.tapStreak = 0, this.lastTapAt = t, this.petStreak = 0, this.lastPetAt = null, this.enter("wake", t + we), this.log("[pet] 行为：睡眠中被点击，惊醒"), L([
-        B("wake", 2, "behavior:wake", { durationMs: we }),
-        V("surprised", 2, "behavior:wake:expression", we)
+      return this.tapStreak = 0, this.lastTapAt = t, this.petStreak = 0, this.lastPetAt = null, this.enter("wake", t + we), this.log("[pet] 行为：睡眠中被点击，惊醒"), q([
+        H("wake", 2, "behavior:wake", { durationMs: we }),
+        B("surprised", 2, "behavior:wake:expression", we)
       ]);
     const i = this.lastTapAt === null ? Number.POSITIVE_INFINITY : t - this.lastTapAt;
     if (this.tapStreak = i < fs ? this.tapStreak + 1 : 1, this.lastTapAt = t, this.tapStreak >= hs) {
       this.tapStreak = 0, this.petStreak = 0, this.lastPetAt = null;
       const r = this.jitter(us, xs);
-      return this.enter("angry", t + r), this.log(`[pet] 行为：相邻间隔 <${fs}ms 连点 ${hs} 次，生气`), L([
-        B("angry", 1, "behavior:angry", { durationMs: r }),
-        V("angry", 1, "behavior:angry:expression", r)
+      return this.enter("angry", t + r), this.log(`[pet] 行为：相邻间隔 <${fs}ms 连点 ${hs} 次，生气`), q([
+        H("angry", 1, "behavior:angry", { durationMs: r }),
+        B("angry", 1, "behavior:angry:expression", r)
       ]);
     }
     return e.profile === "head" ? this.tapHead(e, t) : this.tapBody();
@@ -2531,9 +2540,9 @@ class ca {
    */
   tapBody() {
     const e = this.now(), t = this.jitter(Ve, oa);
-    return this.enter("tap", e + t), L([
-      B("tap", 1, "behavior:tap", { durationMs: t }),
-      V("happy", 1, "behavior:tap:expression", t)
+    return this.enter("tap", e + t), q([
+      H("tap", 1, "behavior:tap", { durationMs: t }),
+      B("happy", 1, "behavior:tap:expression", t)
     ]);
   }
   /**
@@ -2557,10 +2566,10 @@ class ca {
     if (i ? this.petStreak = Math.max(2, this.petStreak + 1) : this.petStreak = r < ms ? this.petStreak + 1 : 1, this.lastPetAt = t, this.petStreak < 2) return this.tapBody();
     this.petStreak = 0, this.lastPetAt = null, this.tapStreak = 0, this.lastTapAt = null;
     const n = na;
-    return this.enter("pet", t + n), this.bridgeUntil = null, this.log(`[pet] 行为：头部被抚摸（${i ? `按住 ≥${ys}ms` : `连点 2 次（间隔 <${ms}ms）`}）`), L([
+    return this.enter("pet", t + n), this.bridgeUntil = null, this.log(`[pet] 行为：头部被抚摸（${i ? `按住 ≥${ys}ms` : `连点 2 次（间隔 <${ms}ms）`}）`), q([
       // E06：shy 表情 + 一次小弹。心形特效是表现层的装饰件（M1 未实现，见设计文档 §6 备注）
-      B("happy", 1, "behavior:pet", { durationMs: n }),
-      V("shy", 1, "behavior:pet:expression", n)
+      H("happy", 1, "behavior:pet", { durationMs: n }),
+      B("shy", 1, "behavior:pet:expression", n)
     ]);
   }
   /**
@@ -2574,9 +2583,9 @@ class ca {
   startDrag() {
     if (this.dragging) return [];
     const e = this.now();
-    return this.dragging = !0, this.dragStartedAt = e, this.lastInteractionAt = e, this.tapStreak = 0, this.lastTapAt = null, this.petStreak = 0, this.lastPetAt = null, this.bridgeUntil = null, this.enter("drag", null), L([
-      B("drag", 2, "behavior:drag", { loop: !0 }),
-      V("surprised", 2, "behavior:drag-start:expression", aa)
+    return this.dragging = !0, this.dragStartedAt = e, this.lastInteractionAt = e, this.tapStreak = 0, this.lastTapAt = null, this.petStreak = 0, this.lastPetAt = null, this.bridgeUntil = null, this.enter("drag", null), q([
+      H("drag", 2, "behavior:drag", { loop: !0 }),
+      B("surprised", 2, "behavior:drag-start:expression", aa)
     ]);
   }
   /**
@@ -2594,9 +2603,9 @@ class ca {
   endDrag() {
     if (!this.dragging) return [];
     const e = this.now(), t = this.dragStartedAt === null ? 0 : e - this.dragStartedAt;
-    return this.dragging = !1, this.dragStartedAt = null, this.lastInteractionAt = e, t >= ws ? (this.enter("idle", null), this.bridgeUntil = e + xt, this.log(`[pet] 行为：拖拽 ${t}ms ≥ ${ws}ms，松手委屈`), L([
-      B("idle", 2, "behavior:drag-end:long:idle", { loop: !0, durationMs: xt }),
-      V("sad", 1, "behavior:drag-end:long", xt)
+    return this.dragging = !1, this.dragStartedAt = null, this.lastInteractionAt = e, t >= ws ? (this.enter("idle", null), this.bridgeUntil = e + xt, this.log(`[pet] 行为：拖拽 ${t}ms ≥ ${ws}ms，松手委屈`), q([
+      H("idle", 2, "behavior:drag-end:long:idle", { loop: !0, durationMs: xt }),
+      B("sad", 1, "behavior:drag-end:long", xt)
     ])) : (this.enterIdleWithBridge(e), this.idleOps(2, "behavior:drag-end:idle", He));
   }
   /**
@@ -2616,12 +2625,12 @@ class ca {
    * @returns 指令列表
    */
   idleOps(e, t, i) {
-    return L([
-      B("idle", e, t, { loop: !0, durationMs: i }),
+    return q([
+      H("idle", e, t, { loop: !0, durationMs: i }),
       // 中性表情走 **base** 槽（E01：`expression neutral base prio0 无TTL`）：
       // 它就是"回落目标"，transient 槽到期时总线回落到这里；放在 transient 会让
       // 一次眨眼/一次点击之后的中性脸与"基础表情"变成两条互不相干的记录。
-      V("neutral", e, `${t}:expression`, i, "base")
+      B("neutral", e, `${t}:expression`, i, "base")
     ]);
   }
   /**
@@ -2830,7 +2839,7 @@ async function Es(s, e, t) {
   })(), a = await Promise.race([n, r]);
   return i && globalThis.clearTimeout(i), a;
 }
-async function Ma(s, e) {
+async function Sa(s, e) {
   if (!s) throw new TypeError("loadArt 需要一个 <img> 元素");
   const t = typeof e?.primaryUrl == "string" ? e.primaryUrl : "";
   if (t.length === 0) throw new TypeError("loadArt 需要 primaryUrl");
@@ -2868,7 +2877,7 @@ async function Ma(s, e) {
     error: l.error
   };
 }
-const Ms = 35, xe = {
+const Ss = 35, xe = {
   /** 总闸关闭（默认态）。 */
   DISABLED: "manifest-disabled",
   /** 没有任何层被请求（清单为空 = P1 未交付）。 */
@@ -2882,7 +2891,7 @@ const Ms = 35, xe = {
   /** 请求里出现了清单中没有的层 id（契约漂移，必须回退现状）。 */
   UNKNOWN_LAYER: "unknown-layer"
 };
-function Sa(s, e, t) {
+function Ma(s, e, t) {
   if (t.has(s.layerId)) return "decode-failed";
   const i = s.files[e] ?? s.files["2x"] ?? s.files["1x"];
   return i ? i.url ? null : "no-url" : "no-file";
@@ -2904,7 +2913,7 @@ function Ia(s, e, t, i) {
       files: {},
       required: !0
     }, ready: !1, missingReason: "unknown-layer" };
-  const n = Sa(r, t, i);
+  const n = Ma(r, t, i);
   return { spec: r, ready: n === null, missingReason: n ?? "" };
 }
 function Na(s) {
@@ -2917,10 +2926,10 @@ function Na(s) {
   if (l.length === 0)
     return { mode: "layered", layers: o, fallbackReason: "", density: e };
   const c = l.filter(
-    (u) => u.spec.z <= Ms || u.spec.role === "support" || u.missingReason === "unknown-layer"
+    (u) => u.spec.z <= Ss || u.spec.role === "support" || u.missingReason === "unknown-layer"
   );
   if (c.length > 0) {
-    const u = c.filter((b) => b.missingReason === "decode-failed"), f = c.filter((b) => b.missingReason === "unknown-layer");
+    const u = c.filter((g) => g.missingReason === "decode-failed"), f = c.filter((g) => g.missingReason === "unknown-layer");
     return {
       mode: "composite",
       layers: [],
@@ -2928,13 +2937,13 @@ function Na(s) {
       density: e
     };
   }
-  const p = o.filter((u) => u.spec.z > Ms && u.spec.role === "animatable");
+  const p = o.filter((u) => u.spec.z > Ss && u.spec.role === "animatable");
   return p.length === 0 ? { mode: "composite", layers: [], fallbackReason: xe.NO_FRONT_LAYER, density: e } : { mode: "partial", layers: p, fallbackReason: "", density: e };
 }
 function Aa(s) {
   return s.mode === "layered" || s.mode === "partial";
 }
-const Ta = 3600, Ss = "ease-out", ka = 3;
+const Ta = 3600, Ms = "ease-out", ka = 3;
 function We(s) {
   if (!Number.isFinite(s)) return "0";
   const e = Math.round(s * 1e4) / 1e4;
@@ -2984,8 +2993,8 @@ function Ca(s, e, t) {
   if (s.length === 0) return [];
   const i = Math.min(64, Math.max(3, Math.round(Number.isFinite(t) ? t : 12))), r = e.stiffness > 0 ? e.stiffness : 0.18, n = e.mass > 0 ? e.mass : 1, a = e.damping >= 0 ? e.damping : 0.12, o = Math.sqrt(r / n) * Math.PI * 2, l = a / (2 * Math.sqrt(r * n)), c = o * Math.sqrt(Math.max(1e-4, 1 - l * l)), p = [];
   for (let u = 0; u < i; u += 1) {
-    const f = u / (i - 1), b = f * ka, x = 1 - Math.exp(-l * o * b) * Math.cos(c * b);
-    p.push({ at: Math.round(f * 1e6) / 1e6, value: Fa(s, x) });
+    const f = u / (i - 1), g = f * ka, w = 1 - Math.exp(-l * o * g) * Math.cos(c * g);
+    p.push({ at: Math.round(f * 1e6) / 1e6, value: Fa(s, w) });
   }
   return p;
 }
@@ -3015,19 +3024,19 @@ function qa(s, e, t) {
   return { id: e, durationMs: n, cssRules: o, unsupportedTracks: l };
 }
 function Da(s, e, t, i, r, n) {
-  let a = e.property, o = e.ease ?? Ss, l = e.keyframes;
+  let a = e.property, o = e.ease ?? Ms, l = e.keyframes;
   if (e.mirror) {
-    const x = s.tracks.find((y) => y.layerId === e.mirror);
-    if (!x || x.mirror) return null;
-    a = x.property, o = e.ease ?? x.ease ?? Ss, l = x.keyframes;
+    const w = s.tracks.find((m) => m.layerId === e.mirror);
+    if (!w || w.mirror) return null;
+    a = w.property, o = e.ease ?? w.ease ?? Ms, l = w.keyframes;
   }
   if (e.follow) {
-    const x = Math.max(0, Math.min(e.follow.lagMs, e.follow.maxLagMs, t));
-    l = Ra(l, x / t, e.follow.gain);
+    const w = Math.max(0, Math.min(e.follow.lagMs, e.follow.maxLagMs, t));
+    l = Ra(l, w / t, e.follow.gain);
   } else e.spring && (l = Ca(l, e.spring, e.samples ?? 12));
   if (l.length < 2) return null;
-  const c = typeof e.unit == "string" && e.unit.length > 0 ? e.unit : Oa(a), p = La(s.id, e.layerId), u = l.map((x) => `${We(x.at * 100)}% { ${Pa(a, x.value, c)} }`).join(" "), f = `@keyframes ${p} { ${u} }`, b = n ? " infinite" : "", m = `${r} [data-layer='${e.layerId}'] { animation: ${p} ${i}ms ${o} both${b}; }`;
-  return { keyframesRule: f, consumerRule: m };
+  const c = typeof e.unit == "string" && e.unit.length > 0 ? e.unit : Oa(a), p = La(s.id, e.layerId), u = l.map((w) => `${We(w.at * 100)}% { ${Pa(a, w.value, c)} }`).join(" "), f = `@keyframes ${p} { ${u} }`, g = n ? " infinite" : "", y = `${r} [data-layer='${e.layerId}'] { animation: ${p} ${i}ms ${o} both${g}; }`;
+  return { keyframesRule: f, consumerRule: y };
 }
 const ze = {
   /** 左边界（容器宽度百分比）。 */
@@ -3112,7 +3121,7 @@ class Xa {
       o && bi(n.element, o);
       const l = n.spec.files[e.density];
       if (l) {
-        const c = l.url || xr(l.file, this.deps.manifest);
+        const c = xr(l.file, this.deps.manifest);
         n.element.getAttribute("src") !== c && (n.element.setAttribute("src", c), n.element.src = c);
       }
     }
@@ -3348,7 +3357,7 @@ class Ga {
       throw new TypeError("SpritePresentation 需要 frames[0] 与 frames[1]（双缓冲）");
     if (!e.layerHosts || !e.layerHosts.root)
       throw new TypeError("SpritePresentation 需要 layerHosts.root");
-    this.frames = e.frames, this.root = e.layerHosts.root, this.geometry = e.geometry ?? A, this.expressionUrls = t.expressionUrls ?? {}, this.log = t.log ?? (() => {
+    this.frames = e.frames, this.root = e.layerHosts.root, this.geometry = e.geometry ?? T, this.expressionUrls = t.expressionUrls ?? {}, this.log = t.log ?? (() => {
     }), this.crossfade = Ut(t.crossfade), this.timer = t.timer ?? ye;
     const i = t.initialExpression ?? "neutral";
     this.current = { ...tt, expression: i }, this.root.dataset.expression = i, this.root.dataset.motion = "idle", this.frames[0].dataset.active = "true", this.frames[1].dataset.active = "false", this.writeCrossfadeVariables(), this.writeDriven(Ee);
@@ -3721,7 +3730,7 @@ class io {
     this.handle !== null && (this.ports.cancel(this.handle), this.handle = null);
   }
 }
-const ce = "stand";
+const pe = "stand";
 class ro {
   /**
    * 构造控制器：建 `.pet-pose` 与其中唯一的 `<img>`，并写入初始站姿。
@@ -3729,7 +3738,7 @@ class ro {
    * @param options 依赖
    */
   constructor(e) {
-    this.postureValue = ce, this.clip = null, this.frameIdValue = null, this.placedFrameId = null, this.sequenceFrameActive = !1, this.resumeAfterSequence = !1, this.pendingStand = !1, this.options = e;
+    this.postureValue = pe, this.clip = null, this.frameIdValue = null, this.placedFrameId = null, this.sequenceFrameActive = !1, this.resumeAfterSequence = !1, this.pendingStand = !1, this.options = e;
     const t = e.facing ?? -1;
     if (t !== -1 && t !== 1)
       throw new TypeError(`[pet-poses] PoseController 的 facing 只能是 -1 或 1，实际为 ${JSON.stringify(t)}`);
@@ -3747,7 +3756,7 @@ class ro {
       onClipEnd: (a) => {
         this.handleClipEnd(a), e.ports.onClipEnd(a);
       }
-    }), this.writePosture(ce);
+    }), this.writePosture(pe);
   }
   /** 当前姿态。 */
   get posture() {
@@ -3803,7 +3812,7 @@ class ro {
    */
   setPosture(e) {
     if (e === this.postureValue) return;
-    if (e === ce) {
+    if (e === pe) {
       this.beginStand("切回站姿");
       return;
     }
@@ -3862,7 +3871,7 @@ class ro {
     if (e !== -1 && e !== 1)
       throw new TypeError(`[pet-poses] PoseController.setFacing 只能是 -1 或 1，实际为 ${JSON.stringify(e)}`);
     if (e === this.facingValue) return;
-    if (this.facingValue = e, this.postureValue === ce) {
+    if (this.facingValue = e, this.postureValue === pe) {
       this.log(`朝向 → ${e}（当前是站姿，无需重播）`);
       return;
     }
@@ -3942,7 +3951,7 @@ class ro {
    * 是两件互不干扰的事，谁也不会替对方收尾。</p>
    */
   clearSequenceFrame() {
-    this.sequenceFrameActive && (this.sequenceFrameActive = !1, this.image.hidden = !0, this.frameIdValue = null, this.placedFrameId = null, this.setLayerDisplayOverride(!1), this.resumeAfterSequence && (this.resumeAfterSequence = !1, this.clip !== null && this.postureValue !== ce && this.player.resume()));
+    this.sequenceFrameActive && (this.sequenceFrameActive = !1, this.image.hidden = !0, this.frameIdValue = null, this.placedFrameId = null, this.setLayerDisplayOverride(!1), this.resumeAfterSequence && (this.resumeAfterSequence = !1, this.clip !== null && this.postureValue !== pe && this.player.resume()));
   }
   /** 序列是否正借用着姿态层（排障与后门断言用）。 */
   get isSequenceFrameActive() {
@@ -4001,7 +4010,7 @@ class ro {
       this.log(`起身已在进行（${e}），不重复触发 exit`);
       return;
     }
-    const t = this.postureValue === ce ? null : _e(this.options.poses, this.postureValue), i = t === null ? null : this.clipFor(t, "exit");
+    const t = this.postureValue === pe ? null : _e(this.options.poses, this.postureValue), i = t === null ? null : this.clipFor(t, "exit");
     if (i === null) {
       this.leavePose(e);
       return;
@@ -4019,7 +4028,7 @@ class ro {
    * @param reason 原因（日志用）
    */
   leavePose(e) {
-    this.player.stop(), this.pendingStand = !1, this.clip = null, this.frameIdValue = null, this.placedFrameId = null, this.image.hidden = !0, this.writePosture(ce), this.postureValue = ce, this.startBlink(), this.log(`离开姿态：${e}`);
+    this.player.stop(), this.pendingStand = !1, this.clip = null, this.frameIdValue = null, this.placedFrameId = null, this.image.hidden = !0, this.writePosture(pe), this.postureValue = pe, this.startBlink(), this.log(`离开姿态：${e}`);
   }
   /**
    * 选片段：按 `hold` / `cycle` / `once` / `enter` 顺序找**当前朝向**的片段。
@@ -4147,7 +4156,7 @@ class ro {
     typeof t == "function" && t(`[pet-pose] ${e}`);
   }
 }
-function no(s, e, t = A) {
+function no(s, e, t = T) {
   const i = Ne(t), r = s.nativeToCss;
   return {
     x: i.x + e.xNative * r,
@@ -4160,7 +4169,7 @@ function ao(s, e) {
     height: s.canvas.height * e.masterToCss
   };
 }
-function oo(s, e, t, i, r = A) {
+function oo(s, e, t, i, r = T) {
   const n = no(t, i, r), a = s.bodyAnchor.byFacing[e.facing === 1 ? "1" : "-1"], o = ao(s, t);
   return {
     left: n.x - a.x * t.nativeToCss,
@@ -4319,27 +4328,27 @@ function $o(s, e, t, i = wo) {
   a.className = "pet-calibrate__output";
   const o = i.map((f) => Lt(f)), l = /* @__PURE__ */ new Map(), c = [], p = () => {
     a.textContent = vo(o);
-  }, u = (f, b) => {
-    const m = Xi(t, f.u, f.v);
-    b.style.left = `${m.x}px`, b.style.top = `${m.y}px`;
+  }, u = (f, g) => {
+    const y = Xi(t, f.u, f.v);
+    g.style.left = `${y.x}px`, g.style.top = `${y.y}px`;
   };
   for (const f of o) {
-    const b = s.createElement("div");
-    b.className = "pet-calibrate__anchor", b.dataset.anchor = f.id, b.title = `${f.id}: u=${f.u}, v=${f.v}`;
-    const m = s.createElement("span");
-    m.className = "pet-calibrate__label", m.textContent = f.id, b.appendChild(m), u(f, b);
-    const x = (y) => {
-      const w = Vs(t, y.clientX, y.clientY), d = o.findIndex((h) => h.id === f.id);
-      d < 0 || (o[d] = Lt({ id: f.id, u: w.u, v: w.v }), u(o[d], b), b.title = `${f.id}: u=${o[d].u}, v=${o[d].v}`, p());
+    const g = s.createElement("div");
+    g.className = "pet-calibrate__anchor", g.dataset.anchor = f.id, g.title = `${f.id}: u=${f.u}, v=${f.v}`;
+    const y = s.createElement("span");
+    y.className = "pet-calibrate__label", y.textContent = f.id, g.appendChild(y), u(f, g);
+    const w = (m) => {
+      const x = Vs(t, m.clientX, m.clientY), h = o.findIndex((d) => d.id === f.id);
+      h < 0 || (o[h] = Lt({ id: f.id, u: x.u, v: x.v }), u(o[h], g), g.title = `${f.id}: u=${o[h].u}, v=${o[h].v}`, p());
     };
-    b.addEventListener("pointerdown", (y) => {
-      if (y.button !== 0) return;
-      y.stopPropagation(), b.setPointerCapture(y.pointerId);
-      const w = () => {
-        b.removeEventListener("pointermove", x), b.removeEventListener("pointerup", w);
+    g.addEventListener("pointerdown", (m) => {
+      if (m.button !== 0) return;
+      m.stopPropagation(), g.setPointerCapture(m.pointerId);
+      const x = () => {
+        g.removeEventListener("pointermove", w), g.removeEventListener("pointerup", x);
       };
-      b.addEventListener("pointermove", x), b.addEventListener("pointerup", w), c.push(w);
-    }), b.addEventListener("pointerdown", (y) => y.stopPropagation()), l.set(f.id, b), r.appendChild(b);
+      g.addEventListener("pointermove", w), g.addEventListener("pointerup", x), c.push(x);
+    }), g.addEventListener("pointerdown", (m) => m.stopPropagation()), l.set(f.id, g), r.appendChild(g);
   }
   return p(), r.append(n, a), e.appendChild(r), e.dataset.calibrate = "1", () => {
     for (const f of c)
@@ -4350,10 +4359,10 @@ function $o(s, e, t, i = wo) {
     c.length = 0, l.clear(), r.remove(), delete e.dataset.calibrate;
   };
 }
-const _o = 0.62, Eo = 14, Mo = 2, So = 0.55;
+const _o = 0.62, Eo = 14, So = 2, Mo = 0.55;
 function Io(s, e) {
   const t = s.style;
-  t.setProperty("--pet-halo-w", `${(_o * 100).toFixed(2)}%`), t.setProperty("--pet-halo-h", `${Eo}px`), t.setProperty("--pet-halo-bottom", `${Mo}px`), t.setProperty("--pet-halo-opacity", String(So)), t.setProperty("--pet-halo-art-w", `${e.artWidth}px`);
+  t.setProperty("--pet-halo-w", `${(_o * 100).toFixed(2)}%`), t.setProperty("--pet-halo-h", `${Eo}px`), t.setProperty("--pet-halo-bottom", `${So}px`), t.setProperty("--pet-halo-opacity", String(Mo)), t.setProperty("--pet-halo-art-w", `${e.artWidth}px`);
 }
 function No(s, e, t) {
   const i = e.querySelector(".pet-halo"), r = i ?? s.createElement("div");
@@ -4493,9 +4502,9 @@ class Co {
     this.handle !== null && (this.timer.clearTimeout(this.handle), this.handle = null);
   }
 }
-const j = mo(window.location.search), Lo = xo(window.location.search), qe = yo(
+const V = mo(window.location.search), Lo = xo(window.location.search), qe = yo(
   typeof window.matchMedia == "function" ? (s) => window.matchMedia(s) : null
-), De = typeof window < "u" && window.devicePixelRatio >= 2 ? "2x" : "1x", Fe = $r(ee, window.location.search), Rs = wr(
+), De = typeof window < "u" && window.devicePixelRatio >= 2 ? "2x" : "1x", Fe = $r(Z, window.location.search), Rs = wr(
   typeof window < "u" && Number.isFinite(window.devicePixelRatio) ? window.devicePixelRatio : 1,
   Fe
 ), mi = di("neutral", De), qo = di("neutral", De === "2x" ? "1x" : "2x"), Do = ga(De), wi = Qn(
@@ -4504,36 +4513,36 @@ const j = mo(window.location.search), Lo = xo(window.location.search), qe = yo(
 function jo() {
   return {
     get isRunning() {
-      return K?.isRunning === !0;
+      return W?.isRunning === !0;
     },
     stop: () => {
-      K?.stop();
+      W?.stop();
     },
     start: () => {
-      qe || (z?.power ?? "idle") !== "off" && K?.start();
+      qe || (z?.power ?? "idle") !== "off" && W?.start();
     }
   };
 }
 const be = new fa();
-let it = null, ve = null, rt = !1, xi = "body", vi = 0, Re = null, qt = null, Se = null, Dt = null, Yt = null, K = null, pe = null, $ = null, me = null, z = null, Q = null, nt = null, Mt = 0, Ce = null, St = 0, It = null, I = null, ge = null, $i = null, J = null, ue = null, at = -1;
+let it = null, ve = null, rt = !1, xi = "body", vi = 0, Re = null, qt = null, Me = null, Dt = null, Yt = null, W = null, de = null, E = null, me = null, z = null, J = null, nt = null, St = 0, Ce = null, Mt = 0, It = null, N = null, ge = null, $i = null, K = null, fe = null, at = -1;
 const _i = "拖动移动 · 点击互动 · 右键菜单";
 let Gt = null;
 function re() {
   return Gt ?? window.petAPI ?? null;
 }
 function jt(s) {
-  tr({ root: Q, art: I, badge: $i }, s);
+  tr({ root: J, art: N, badge: $i }, s);
 }
 function Vo(s = _i) {
-  J && (J.setText(s), J.poke());
+  K && (K.setText(s), K.poke());
 }
 function Ie(s) {
-  return Dt ? (s.kind === "motion" && Q && bo(Q, s.id), Dt.dispatch(s)) : "rejected";
+  return Dt ? (s.kind === "motion" && J && bo(J, s.id), Dt.dispatch(s)) : "rejected";
 }
 function Cs(s) {
   const e = [];
   for (const t of s)
-    Se?.prepare(t), e.push(Ie(t));
+    Me?.prepare(t), e.push(Ie(t));
   return e;
 }
 const Bo = "pet:motion-intent", Ls = 600, Ho = Xo;
@@ -4586,7 +4595,7 @@ class Uo {
    */
   onMotion(e) {
     if (this.hidden || this.dragging) return;
-    const t = $;
+    const t = E;
     if (!t) return;
     this.lastMotionAt = Date.now(), e.phase !== "moving" || e.gait === "none" ? t.handle("move-end", { gait: "none", reason: e.phase }) : t.handle(t.isMoving ? "move-gait" : "move-start", {
       gait: e.gait,
@@ -4619,15 +4628,15 @@ class Uo {
   requestMode(e, t, i) {
     if (e !== "off" && e !== "follow" && e !== "roam") return !1;
     if (this.hidden)
-      return j && console.debug(`[pet] 运动意图 ${e}：窗口隐藏，0 发送`), !1;
+      return V && console.debug(`[pet] 运动意图 ${e}：窗口隐藏，0 发送`), !1;
     if (e !== "off" && qe)
-      return j && console.debug(`[pet] 运动意图 ${e}：prefers-reduced-motion，不下发开启请求`), !1;
+      return V && console.debug(`[pet] 运动意图 ${e}：prefers-reduced-motion，不下发开启请求`), !1;
     if (e === "follow" && !this.followEnabled || e === "roam" && !this.roamEnabled) return !1;
     if (e !== "off" && this.sequencePlaying)
-      return j && console.debug(`[pet] 运动意图 ${e}：序列播放中，不下发开启请求`), !1;
-    if (e !== "off" && !zt($ === null ? null : $.state))
-      return j && console.debug(`[pet] 运动意图 ${e}：行为态「${$ === null ? "null" : $.state}」不许动，拒绝`), !1;
-    const r = typeof i == "string" && i.length > 0 ? i : Ct($?.state ?? null);
+      return V && console.debug(`[pet] 运动意图 ${e}：序列播放中，不下发开启请求`), !1;
+    if (e !== "off" && !zt(E === null ? null : E.state))
+      return V && console.debug(`[pet] 运动意图 ${e}：行为态「${E === null ? "null" : E.state}」不许动，拒绝`), !1;
+    const r = typeof i == "string" && i.length > 0 ? i : Ct(E?.state ?? null);
     if (this.modeValue === e && this.reasonValue === t && this.behaviorValue === r) return !0;
     const n = re(), a = n?.motionIntent;
     if (typeof a != "function")
@@ -4647,7 +4656,7 @@ class Uo {
    * @returns 是否真的写了（姿态不是走/跑时恒为 `false`）
    */
   applyFacingIfMoving(e) {
-    const t = ue;
+    const t = fe;
     return t ? ra(t.posture, e, Ho) : !1;
   }
   /**
@@ -4656,7 +4665,7 @@ class Uo {
    * @param hidden 是否隐藏
    */
   setHidden(e) {
-    this.hidden !== e && (this.hidden = e, e && (this.lastMotionAt = Number.NEGATIVE_INFINITY, $?.handle("move-end", { gait: "none", reason: "hidden" }), ie("motion:hidden")));
+    this.hidden !== e && (this.hidden = e, e && (this.lastMotionAt = Number.NEGATIVE_INFINITY, E?.handle("move-end", { gait: "none", reason: "hidden" }), ie("motion:hidden")));
   }
   /**
    * 拖拽开始/结束（位置写入权交接，§5.1 第 2 级）。
@@ -4664,7 +4673,7 @@ class Uo {
    * @param dragging 是否在拖
    */
   setDragging(e) {
-    this.dragging !== e && (this.dragging = e, e && ($?.handle("move-end", { gait: "none", reason: "drag" }), this.lastMotionAt = Number.NEGATIVE_INFINITY));
+    this.dragging !== e && (this.dragging = e, e && (E?.handle("move-end", { gait: "none", reason: "drag" }), this.lastMotionAt = Number.NEGATIVE_INFINITY));
   }
   /**
    * 偏好变化（`pet:command{type:'prefs'}`）⇒ **重新评估并下发运动意图**。
@@ -4684,9 +4693,9 @@ class Uo {
    * @param roam 漫游开关（同上）
    */
   onPrefs(e, t) {
-    typeof e == "boolean" && (this.followEnabled = e), typeof t == "boolean" && (this.roamEnabled = t), $?.setMotionPrefs(this.followEnabled, this.roamEnabled);
-    const i = $ === null ? null : $.state, r = ci(this.followEnabled, this.roamEnabled, i);
-    r.resumeFromRest && $ !== null && $.resumeFromRest() && ie("prefs:resume"), this.requestMode(r.mode, "prefs");
+    typeof e == "boolean" && (this.followEnabled = e), typeof t == "boolean" && (this.roamEnabled = t), E?.setMotionPrefs(this.followEnabled, this.roamEnabled);
+    const i = E === null ? null : E.state, r = ci(this.followEnabled, this.roamEnabled, i);
+    r.resumeFromRest && E !== null && E.resumeFromRest() && ie("prefs:resume"), this.requestMode(r.mode, "prefs");
   }
   /**
    * 休息态进出双向同步（行为拍驱动，§5：睡着必须停、醒来必须恢复）。
@@ -4702,10 +4711,10 @@ class Uo {
    */
   syncRestMotion() {
     if (this.hidden || this.dragging) return;
-    const e = $;
+    const e = E;
     if (e === null) return;
     const t = e.syncRestMotion(this.followEnabled, this.roamEnabled, this);
-    t !== null && j && console.debug(
+    t !== null && V && console.debug(
       `[pet] 休息态同步：${t.from} → ${t.to} ⇒ ${t.mode}（behavior=${t.behavior}）`
     );
   }
@@ -4728,11 +4737,11 @@ class Uo {
    */
   watchdog(e) {
     if (this.hidden || this.dragging) return;
-    const t = $;
+    const t = E;
     !t || !t.isMoving || Number.isFinite(e) && (e - this.lastMotionAt <= Ls || (console.debug(`[pet] 运动事实超过 ${Ls}ms 未更新，自愈回站姿`), t.handle("move-end", { gait: "none", reason: "stale" }), ie("motion:stale"), this.requestMode("off", "interaction")));
   }
 }
-const R = new Uo();
+const L = new Uo();
 function zo(s) {
   const e = s.phase, t = s.gait, i = s.facing;
   if (e !== "moving" && e !== "arrived" && e !== "aborted")
@@ -4752,17 +4761,17 @@ function zo(s) {
   };
 }
 function ie(s) {
-  const e = ue, t = $;
+  const e = fe, t = E;
   if (!e || !t) return;
-  R.syncMotionPolicy(e.posture);
+  L.syncMotionPolicy(e.posture);
   const i = t.state;
   if (i === "drag") {
     e.pause();
     return;
   }
-  const r = ua(i, de, at);
+  const r = ua(i, ue, at);
   if (r !== e.posture) {
-    j && console.debug(`[pet] 姿态 ${e.posture} → ${r}（${s}: ${i}）`), e.setPosture(r);
+    V && console.debug(`[pet] 姿态 ${e.posture} → ${r}（${s}: ${i}）`), e.setPosture(r);
     return;
   }
   e.resume();
@@ -4770,18 +4779,18 @@ function ie(s) {
 function Xo(s) {
   if (s !== -1 && s !== 1)
     throw new TypeError(`[pet] 朝向只能是 -1 或 1，实际为 ${JSON.stringify(s)}`);
-  return at = s, ue?.setFacing(s), at;
+  return at = s, fe?.setFacing(s), at;
 }
 function ct(s, e) {
   if (s.length === 0) return dn(`${e}: 无指令`);
-  const t = $ ? $.snapshot() : null, i = Cs(s), r = rs(i);
+  const t = E ? E.snapshot() : null, i = Cs(s), r = rs(i);
   if (r.ok)
     return { ...r, outcomes: i, rolledBack: !1, message: `${e}: ${r.applied} 条已生效` };
-  const n = $ ? $.restore(t, `入态指令未落地(${e})`) : !1;
+  const n = E ? E.restore(t, `入态指令未落地(${e})`) : !1;
   if (console.warn(
     `[pet] 入态指令未落地: label=${e} applied=${r.applied} queued=${r.queued} rejected=${r.rejected} 回滚=${n}`
-  ), $) {
-    const a = rs(Cs($.repairOps()));
+  ), E) {
+    const a = rs(Cs(E.repairOps()));
     a.ok || console.error(`[pet] 失败修复也未能落地: applied=${a.applied} rejected=${a.rejected}`);
   }
   return {
@@ -4810,11 +4819,11 @@ function Yo(s) {
   }), !0) : (console.warn(`[pet] 未知表情，已忽略: name=${s}`), !1);
 }
 function Go() {
-  return Se?.state.expression ?? "neutral";
+  return Me?.state.expression ?? "neutral";
 }
 function Wo(s) {
-  Ce = s, !Mt && (Mt = requestAnimationFrame(() => {
-    Mt = 0;
+  Ce = s, !St && (St = requestAnimationFrame(() => {
+    St = 0;
     const e = Ce;
     Ce = null, e && re()?.moveDrag(e);
   }));
@@ -4823,7 +4832,7 @@ function Te(s) {
   for (const e of s) {
     if (e.type === "tap") {
       const t = { profile: xi, holdMs: Math.max(0, Date.now() - vi) };
-      ct($ ? $.handle("tap", t) : Ko(), "gesture:tap"), ie("gesture:tap"), J?.poke();
+      ct(E ? E.handle("tap", t) : Ko(), "gesture:tap"), ie("gesture:tap"), K?.poke();
       continue;
     }
     if (e.type === "drag-start") {
@@ -4846,9 +4855,9 @@ function Ko() {
 function Jo(s) {
   const e = re();
   if (!rt) {
-    rt = !0, z?.update({ dragging: !0 }), I?.classList.add("is-dragging"), $ && ct($.handle("drag-start"), "gesture:drag-start"), R.setDragging(!0), ie("gesture:drag-start");
+    rt = !0, z?.update({ dragging: !0 }), N?.classList.add("is-dragging"), E && ct(E.handle("drag-start"), "gesture:drag-start"), L.setDragging(!0), ie("gesture:drag-start");
     try {
-      I?.setPointerCapture(s);
+      N?.setPointerCapture(s);
     } catch {
     }
     e?.startDrag(ve ?? void 0);
@@ -4856,29 +4865,29 @@ function Jo(s) {
 }
 function Qo(s) {
   if (!rt) return;
-  rt = !1, z?.update({ dragging: !1 }), I?.classList.remove("is-dragging"), $ && ct($.handle("drag-end"), "gesture:drag-end"), R.setDragging(!1), ie("gesture:drag-end");
+  rt = !1, z?.update({ dragging: !1 }), N?.classList.remove("is-dragging"), E && ct(E.handle("drag-end"), "gesture:drag-end"), L.setDragging(!1), ie("gesture:drag-end");
   try {
-    I?.hasPointerCapture(s) && I.releasePointerCapture(s);
+    N?.hasPointerCapture(s) && N.releasePointerCapture(s);
   } catch {
   }
   const e = Ce;
   Ce = null, e && re()?.moveDrag(e), re()?.endDrag();
 }
 function Zo(s) {
-  if (!I) return;
+  if (!N) return;
   const e = document.createElement("div");
-  e.className = "pet-art-error", e.textContent = `立绘加载失败：${s}`, I.append(e), console.warn(`[pet] 立绘加载失败: url=${mi}, density=${De}, detail=${s}`);
+  e.className = "pet-art-error", e.textContent = `立绘加载失败：${s}`, N.append(e), console.warn(`[pet] 立绘加载失败: url=${mi}, density=${De}, detail=${s}`);
 }
 async function el() {
   const s = nt;
   if (!s) return;
-  const e = s[0], t = await Ma(e, {
+  const e = s[0], t = await Sa(e, {
     primaryUrl: mi,
     fallbackUrl: qo,
     markLabel: "pet-art"
   });
   if (t.ok) {
-    e.hidden = !1, j && console.debug(
+    e.hidden = !1, V && console.debug(
       `[pet] 默认帧上屏: url=${t.url} 密度=${De} 耗时=${t.elapsedMs.toFixed(1)}ms${t.usedFallback ? "（已降级到另一档密度）" : ""}`
     );
     return;
@@ -4888,27 +4897,27 @@ async function el() {
 function tl() {
   const s = document.getElementById("pet-root");
   if (!s) return;
-  Q = s, s.dataset.debug = j ? "1" : "0";
+  J = s, s.dataset.debug = V ? "1" : "0";
   const e = document.createElement("div");
   e.className = "pet-stage";
   const t = document.createElement("div");
   t.className = "pet-motion";
   const i = document.createElement("div");
-  i.className = "pet-sway", I = document.createElement("div"), I.className = "pet-art", I.setAttribute("role", "img"), I.setAttribute("aria-label", "LX 桌宠"), No(document, I, A), ge = document.createElement("div"), ge.className = "pet-action";
+  i.className = "pet-sway", N = document.createElement("div"), N.className = "pet-art", N.setAttribute("role", "img"), N.setAttribute("aria-label", "LX 桌宠"), No(document, N, T), ge = document.createElement("div"), ge.className = "pet-action";
   const r = document.createElement("img");
   r.className = "pet-art-frame", r.alt = "", r.decoding = "async", r.draggable = !1, r.hidden = !0;
   const n = document.createElement("img");
-  if (n.className = "pet-art-frame", n.alt = "", n.decoding = "async", n.draggable = !1, n.hidden = !0, nt = [r, n], ge.append(r, n), I.append(ge), j) {
+  if (n.className = "pet-art-frame", n.alt = "", n.decoding = "async", n.draggable = !1, n.hidden = !0, nt = [r, n], ge.append(r, n), N.append(ge), V) {
     const a = document.createElement("span");
     a.className = "pet-badge", a.textContent = "穿透中", a.title = "点击循环切表情（手动验收用）", a.addEventListener("click", (o) => {
       o.stopPropagation();
       const l = Oe.findIndex((p) => p === Go()), c = Oe[(l + 1) % Oe.length];
       Yo(c);
-    }), $i = a, I.append(a);
+    }), $i = a, N.append(a);
   }
-  if (i.appendChild(I), t.appendChild(i), e.appendChild(t), s.replaceChildren(e), j) {
+  if (i.appendChild(N), t.appendChild(i), e.appendChild(t), s.replaceChildren(e), V) {
     const a = document.createElement("span");
-    a.className = "pet-hint", a.textContent = _i, s.append(a), J = new Ao(a, { timer: ye });
+    a.className = "pet-hint", a.textContent = _i, s.append(a), K = new Ao(a, { timer: ye });
   }
   el();
 }
@@ -4921,7 +4930,7 @@ function il(s) {
       ke = window.setTimeout(e, 250);
       return;
     }
-    R.setSequencePlaying(!1);
+    L.setSequencePlaying(!1);
   };
   ke = window.setTimeout(e, 250);
 }
@@ -4930,7 +4939,7 @@ function Nt(s) {
 }
 function rl() {
   if (Ge !== null) return Ge;
-  const s = Q;
+  const s = J;
   return s ? (Ge = Promise.all([Promise.resolve().then(() => Rl), Promise.resolve().then(() => ql)]).then(
     ([e, t]) => {
       const i = e.PET_SEQUENCES, r = {};
@@ -4949,10 +4958,10 @@ function rl() {
         // 主角层的像素只经这条窄接口上屏（单写者纪律）。姿态主状态一个字都不改。
         protagonist: {
           showFrame: (p) => {
-            ue?.showFrame(p);
+            fe?.showFrame(p);
           },
           clear: () => {
-            ue?.clearSequenceFrame();
+            fe?.clearSequenceFrame();
           }
         },
         // 主角/手掌层与坐姿姿态层同一个落点公式 ⇒ 必须用同一份对齐点。
@@ -4961,7 +4970,7 @@ function rl() {
         // 这里**只做字段改名、不做任何数值推导**：`xNative` / `yNative` 就是对齐点本身，
         // 若在此处引入换算（乘 stageToCss、翻半张画布之类）就会与 `.pet-pose` 的落点分叉，
         // 表现是"序列期间角色横跳几个像素"。换算只许留在 `alignedLayerBoxOf` 一处。
-        align: { x: de.align.xNative, y: de.align.yNative },
+        align: { x: ue.align.xNative, y: ue.align.yNative },
         // cloud_react 的步只给 dy，不给绝对坐标；基准取美术 play_cloud 第 0 步的静止位置
         // （`companionCenterX=1080, companionFootY=1454`，gif-v1 manifest 原文），不自己编坐标。
         base: { centerX: 1080, footY: 1454 },
@@ -5005,7 +5014,7 @@ function nl() {
     }
     try {
       const e = s.play(sl);
-      R.setSequencePlaying(!0), R.requestMode("off", "interaction"), il(s), console.debug(`[pet] 双击播放 ${e.sceneId}：${e.steps} 步 / ${e.durationMs} ms`);
+      L.setSequencePlaying(!0), L.requestMode("off", "interaction"), il(s), console.debug(`[pet] 双击播放 ${e.sceneId}：${e.steps} 步 / ${e.durationMs} ms`);
     } catch (e) {
       console.warn(`[pet] 双击播放失败：${e.message}`);
     }
@@ -5022,26 +5031,26 @@ function al() {
   }), Ie({ kind: "motion", id: "idle", layer: "base", priority: 0, loop: !0, reason: "boot:idle" }), Vo();
 }
 function ol() {
-  I && (window.addEventListener(
+  N && (window.addEventListener(
     "mousemove",
     (s) => {
       const e = { x: Math.round(s.screenX), y: Math.round(s.screenY) };
-      if (St !== 0) {
+      if (Mt !== 0) {
         It = e;
         return;
       }
-      re()?.hoverHint(e), St = requestAnimationFrame(() => {
-        St = 0;
+      re()?.hoverHint(e), Mt = requestAnimationFrame(() => {
+        Mt = 0;
         const t = It;
         It = null, t && re()?.hoverHint(t);
       });
     },
     { passive: !0 }
-  ), I.addEventListener("pointerdown", (s) => {
+  ), N.addEventListener("pointerdown", (s) => {
     if (s.button !== 0 || !(Re?.test(s.clientX, s.clientY) ?? !1)) return;
     s.currentTarget instanceof HTMLElement && (ve = { cursorX: Math.round(s.screenX), cursorY: Math.round(s.screenY) }, it = ve);
-    const e = Vs(A, s.clientX, s.clientY);
-    xi = Er(e.u, e.v, Fe), vi = Date.now(), J?.poke(), Te(be.press({ pointerId: s.pointerId, x: s.clientX, y: s.clientY }));
+    const e = Vs(T, s.clientX, s.clientY);
+    xi = Er(e.u, e.v, Fe), vi = Date.now(), K?.poke(), Te(be.press({ pointerId: s.pointerId, x: s.clientX, y: s.clientY }));
   }), window.addEventListener(
     "pointermove",
     (s) => {
@@ -5059,12 +5068,12 @@ function ol() {
     Te(be.release(s.pointerId)), ve = null;
   }), window.addEventListener("pointercancel", (s) => {
     Te(be.cancel(s.pointerId)), ve = null;
-  }), I.addEventListener("lostpointercapture", (s) => {
+  }), N.addEventListener("lostpointercapture", (s) => {
     Te(be.cancel(s.pointerId)), ve = null;
-  }), I.addEventListener("pointerenter", () => J?.poke()), I.addEventListener("dblclick", (s) => {
-    (Re?.test(s.clientX, s.clientY) ?? !1) && (s.preventDefault(), J?.poke(), nl());
-  }), I.addEventListener("contextmenu", (s) => {
-    s.preventDefault(), (Re?.test(s.clientX, s.clientY) ?? !1) && (J?.poke(), re()?.openContextMenu());
+  }), N.addEventListener("pointerenter", () => K?.poke()), N.addEventListener("dblclick", (s) => {
+    (Re?.test(s.clientX, s.clientY) ?? !1) && (s.preventDefault(), K?.poke(), nl());
+  }), N.addEventListener("contextmenu", (s) => {
+    s.preventDefault(), (Re?.test(s.clientX, s.clientY) ?? !1) && (K?.poke(), re()?.openContextMenu());
   }));
 }
 function ll() {
@@ -5075,30 +5084,30 @@ function ll() {
       return;
     }
     if (e.type === "ready") {
-      qt?.reconcileFromMain(e.clickThrough !== !0), jt(e.clickThrough !== !0), z?.update({ visible: e.visible !== !1 }), R.setHidden(e.visible === !1);
+      qt?.reconcileFromMain(e.clickThrough !== !0), jt(e.clickThrough !== !0), z?.update({ visible: e.visible !== !1 }), L.setHidden(e.visible === !1);
       return;
     }
     if (e.type === "visible") {
-      z?.update({ visible: e.visible === !0 }), R.setHidden(e.visible === !1), j && console.debug(`[pet] 可见性变化: visible=${e.visible === !0}`);
+      z?.update({ visible: e.visible === !0 }), L.setHidden(e.visible === !1), V && console.debug(`[pet] 可见性变化: visible=${e.visible === !0}`);
       return;
     }
     if (e.type === "motion") {
       const i = zo(e);
-      i !== null && R.onMotion(i);
+      i !== null && L.onMotion(i);
       return;
     }
     if (e.type === "prefs") {
       const i = e.prefs ?? {}, r = typeof e.follow == "boolean" ? e.follow : i.follow, n = typeof e.roam == "boolean" ? e.roam : i.roam;
-      j && console.debug(`[pet] 偏好广播：follow=${String(r)} roam=${String(n)}`), R.onPrefs(r, n);
+      V && console.debug(`[pet] 偏好广播：follow=${String(r)} roam=${String(n)}`), L.onPrefs(r, n);
       return;
     }
     const t = Yt?.route(e) ?? [];
     for (const i of t)
-      Se?.prepare(i), Ie(i);
+      Me?.prepare(i), Ie(i);
   });
 }
 function cl() {
-  const s = Yi(A), e = document.documentElement.style;
+  const s = Yi(T), e = document.documentElement.style;
   for (const [t, i] of Object.entries(s))
     e.setProperty(t, i);
 }
@@ -5114,9 +5123,9 @@ function pl() {
     root: s,
     // 层栈挂到动作宿主 `.pet-action` 上：它与压平帧同框（同一 2:3 画布、零标定），
     // 且动作位移时层栈与帧一起动——不会出现"帧跳了、层没跳"的错位。
-    layerHost: ge ?? I ?? void 0,
+    layerHost: ge ?? N ?? void 0,
     frames: e,
-    geometry: A,
+    geometry: T,
     catalog: Ht,
     expressionUrls: Do,
     // 脸层贴片（`pet-face-tiles.json` 的生成物视图）：layered 下表情走这里，只换脸不动身体。
@@ -5131,17 +5140,17 @@ function pl() {
     reducedMotion: () => qe,
     log: (a) => console.debug(a)
   }, r = Ka(t, i);
-  Se = r.presentation, r.views, j && console.debug(
+  Me = r.presentation, r.views, V && console.debug(
     `[pet] 合成模式=${t.mode} 层数=${t.layers.length} 理由=${t.fallbackReason || "-"} 密度=${t.density}`
   );
-  const n = () => $?.isSleeping === !0 ? !0 : Se?.state.expression === "yawn";
-  Dt = new Or(Se, {
+  const n = () => E?.isSleeping === !0 ? !0 : Me?.state.expression === "yawn";
+  Dt = new Or(Me, {
     log: (a) => console.debug(a),
     isSleeping: n
-  }), Yt = new on({ log: (a) => console.debug(a) }), $ = new ca(
+  }), Yt = new on({ log: (a) => console.debug(a) }), E = new ca(
     { now: () => Date.now(), rng: () => Math.random() },
     { log: (a) => console.debug(a) }
-  ), (R.prefs.follow || R.prefs.roam) && R.onPrefs(void 0, void 0), K = new zr(
+  ), (L.prefs.follow || L.prefs.roam) && L.onPrefs(void 0, void 0), W = new zr(
     (a) => Ie(a),
     // 随机源显式注入（设计文档 §9.4 纪律 9）：测试里换成固定序列即可断言分布
     () => Math.random(),
@@ -5150,17 +5159,17 @@ function pl() {
     // 半闭帧是否可用：真源是生成的贴片清单（`pet-face-tiles.json` 的 degraded）。
     // 未交付时眨眼退化成两态，绝不回落 `sleepy`（§5.2 第 3 条）。
     () => !$a("blinkHalf")
-  ), qe || (K.start(), pe = new Co(
+  ), qe || (W.start(), de = new Co(
     (a) => {
-      Q && Q.setAttribute(Fo, a ? "1" : "0");
+      J && J.setAttribute(Fo, a ? "1" : "0");
     },
     () => Math.random(),
     ye
-  ), pe.start()), s && I && (ue = new ro({
+  ), de.start()), s && N && (fe = new ro({
     doc: document,
     root: s,
     host: s,
-    poses: de,
+    poses: ue,
     density: wi,
     ports: {
       now: () => Date.now(),
@@ -5172,44 +5181,44 @@ function pl() {
       }
     },
     // 唯一的位置来源：placement 的纯函数（切姿态不改窗口位置，C6）
-    boxOf: (a, o) => oo(a, o, de.scale, de.align, A),
+    boxOf: (a, o) => oo(a, o, ue.scale, ue.align, T),
     blink: jo(),
     // T04：朝向显式传入（之前这里没有这个键 ⇒ 姿态通道被硬编码为 -1）。
     // 生产态 `petFacing` 恒为 -1（漫游未做，D8），与切片 1 逐字节相同。
     facing: at,
     log: (a) => console.debug(a)
   })), ie("boot"), me = window.setInterval(() => {
-    $ && (ct($.tick(), "behavior:tick"), ie("behavior:tick"), R.syncRestMotion(), R.watchdog(Date.now()));
+    E && (ct(E.tick(), "behavior:tick"), ie("behavior:tick"), L.syncRestMotion(), L.watchdog(Date.now()));
   }, 250);
 }
 function dl() {
   z = new co({ visible: !0, hidden: document.hidden === !0 });
   const s = () => {
-    if (!Q || !z) return;
-    const e = ho(Q, z.power);
-    z.power === "off" ? (K?.stop(), pe?.stop()) : qe || (K && !K.isRunning && K.start(), pe && !pe.isRunning && pe.start()), j && console.debug(`[pet] 功耗档位=${z.power} 呼吸=${e.breathMs}ms 播放=${e.playState}`);
+    if (!J || !z) return;
+    const e = ho(J, z.power);
+    z.power === "off" ? (W?.stop(), de?.stop()) : qe || (W && !W.isRunning && W.start(), de && !de.isRunning && de.start()), V && console.debug(`[pet] 功耗档位=${z.power} 呼吸=${e.breathMs}ms 播放=${e.playState}`);
   };
   z.onPower(s), s(), document.addEventListener("visibilitychange", () => {
-    z?.update({ hidden: document.hidden === !0 }), R.setHidden(document.hidden === !0);
+    z?.update({ hidden: document.hidden === !0 }), L.setHidden(document.hidden === !0);
   });
 }
 function ul() {
-  cl(), Re = new Bs(A), j && (qt = new Zi(Re, {
+  cl(), Re = new Bs(T), V && (qt = new Zi(Re, {
     onHitChange: (s) => {
       console.debug(`[pet] 命中诊断（本地视角，不参与决策）: ${s ? "在立绘上" : "离开立绘"}`);
     }
-  })), tl(), pl(), al(), dl(), ol(), ll(), jt(!1), Lo && Q && $o(document, Q, A), window.addEventListener("pagehide", () => {
-    me !== null && (window.clearInterval(me), me = null), K?.stop(), pe?.stop(), ue?.reset(), J?.dispose(), be.reset();
+  })), tl(), pl(), al(), dl(), ol(), ll(), jt(!1), Lo && J && $o(document, J, T), window.addEventListener("pagehide", () => {
+    me !== null && (window.clearInterval(me), me = null), W?.stop(), de?.stop(), fe?.reset(), K?.dispose(), be.reset();
   });
 }
 function fl() {
-  me !== null && (window.clearInterval(me), me = null), K?.stop(), pe?.stop(), ue?.reset(), J?.dispose(), be.reset(), Gt = null;
+  me !== null && (window.clearInterval(me), me = null), W?.stop(), de?.stop(), fe?.reset(), K?.dispose(), be.reset(), Gt = null;
 }
 function jl(s) {
   let e = document.getElementById("pet-root");
   return e || (e = document.createElement("div"), e.id = "pet-root", s.rootElement.appendChild(e)), Gt = Ji(s), ul(), fl;
 }
-const hl = 1, bl = "scripts/build-pet-sequences.mjs", gl = "plugins/desktop-pet/art/supplemental/gif-v1", yl = { stageToCss: 0.15234375 }, ml = { width: 1280, height: 1536 }, wl = [{ id: "protagonist", kind: "sequence-frames", canvas: { width: 1024, height: 1536 }, sourceCanvas: { width: 1024, height: 1536 }, anchor: { x: 474, y: 1454 } }, { id: "companion", kind: "sequence-frames", canvas: { width: 400, height: 400 }, sourceCanvas: { width: 512, height: 512 }, anchor: { x: 256, y: 470 }, grip: { x: 256, y: 333 } }, { id: "hands", kind: "sequence-frames", canvas: { width: 1024, height: 1536 }, sourceCanvas: { width: 1024, height: 1536 }, anchor: { x: 474, y: 1454 } }], xl = { cloud_react: { loop: !0, onEnd: null, steps: [{ ms: 1e3, frames: { companion: "neutral" }, companionDy: 0 }, { ms: 80, frames: { companion: "neutral" }, companionDy: -4 }, { ms: 80, frames: { companion: "neutral" }, companionDy: -9 }, { ms: 160, frames: { companion: "happy" }, companionDy: -14 }, { ms: 80, frames: { companion: "happy" }, companionDy: -9 }, { ms: 80, frames: { companion: "happy" }, companionDy: -4 }, { ms: 700, frames: { companion: "happy" }, companionDy: 0 }, { ms: 1e3, frames: { companion: "neutral" }, companionDy: 0 }] }, play_cloud: { loop: !0, onEnd: null, steps: [{ ms: 700, frames: { protagonist: "sit_neutral", companion: "neutral" }, companionCenterX: 1080, companionFootY: 1454, phase: "approach" }, { ms: 160, frames: { protagonist: "sit_welcome", companion: "neutral" }, companionCenterX: 1010, companionFootY: 1444, phase: "approach" }, { ms: 120, frames: { protagonist: "sit_welcome", companion: "neutral" }, companionCenterX: 930, companionFootY: 1418, phase: "approach" }, { ms: 120, frames: { protagonist: "sit_welcome", companion: "neutral" }, companionCenterX: 850, companionFootY: 1454, phase: "approach" }, { ms: 120, frames: { protagonist: "sit_welcome", companion: "neutral" }, companionCenterX: 770, companionFootY: 1420, phase: "approach" }, { ms: 140, frames: { protagonist: "sit_welcome", companion: "neutral" }, companionCenterX: 690, companionFootY: 1370, phase: "contact" }, { ms: 140, frames: { protagonist: "sit_welcome", companion: "neutral" }, companionCenterX: 600, companionFootY: 1260, phase: "contact" }, { ms: 420, frames: { protagonist: "sit_hug", companion: "neutral", hands: "hug" }, companionCenterX: 475, companionFootY: 1147, phase: "contact" }, { ms: 650, frames: { protagonist: "sit_hug", companion: "happy", hands: "hug" }, companionCenterX: 475, companionFootY: 1147, phase: "response" }, { ms: 160, frames: { protagonist: "sit_hug", companion: "happy", hands: "hug" }, companionCenterX: 475, companionFootY: 1141, phase: "response" }, { ms: 650, frames: { protagonist: "sit_hug", companion: "happy", hands: "hug" }, companionCenterX: 475, companionFootY: 1147, phase: "response" }, { ms: 160, frames: { protagonist: "sit_welcome", companion: "happy" }, companionCenterX: 600, companionFootY: 1260, phase: "end" }, { ms: 160, frames: { protagonist: "sit_welcome", companion: "neutral" }, companionCenterX: 770, companionFootY: 1400, phase: "end" }, { ms: 160, frames: { protagonist: "sit_welcome", companion: "neutral" }, companionCenterX: 930, companionFootY: 1454, phase: "end" }, { ms: 1e3, frames: { protagonist: "sit_neutral", companion: "neutral" }, companionCenterX: 1080, companionFootY: 1454, phase: "end" }] } }, vl = { "cloud_react/neutral@1x.webp": { layer: "companion", slot: "neutral", width: 61, height: 61, bytes: 1522, sha256: "bcfdbc8dde4a4943bcb4c4767de40fbb0438875e56acc3b5a29851ac71450cbe", format: "webp-lossless", url: "lxa://pet-sequences/cloud_react/neutral@1x.webp" }, "cloud_react/neutral@2x.webp": { layer: "companion", slot: "neutral", width: 122, height: 122, bytes: 3860, sha256: "3be9a6c61e90368883e152a21bb19a20815adbe5a4531470a3928bbd9f2072fc", format: "webp-lossless", url: "lxa://pet-sequences/cloud_react/neutral@2x.webp" }, "cloud_react/happy@1x.webp": { layer: "companion", slot: "happy", width: 61, height: 61, bytes: 1544, sha256: "3e1373b9c1c0061f299f4637a1eab6c6fd7724e79001f1eee31abfcb1b390d6f", format: "webp-lossless", url: "lxa://pet-sequences/cloud_react/happy@1x.webp" }, "cloud_react/happy@2x.webp": { layer: "companion", slot: "happy", width: 122, height: 122, bytes: 3906, sha256: "9f5a6c89837788d9659cc6224a6076aae818ff76d1748ca8a99a7920e458c638", format: "webp-lossless", url: "lxa://pet-sequences/cloud_react/happy@2x.webp" }, "play_cloud/sit_neutral@1x.webp": { layer: "protagonist", slot: "sit_neutral", width: 156, height: 234, bytes: 31864, sha256: "4b88baada0cdc66b844a1e9329b06875cad3da935a45d7fde248387e1e188e20", format: "webp-lossless", url: "lxa://pet-sequences/play_cloud/sit_neutral@1x.webp" }, "play_cloud/sit_neutral@2x.webp": { layer: "protagonist", slot: "sit_neutral", width: 312, height: 468, bytes: 101020, sha256: "e2b0bdd8f5594458df9b7e019e010ba1ff2765d99589b3213d48d7a000cb466a", format: "webp-lossless", url: "lxa://pet-sequences/play_cloud/sit_neutral@2x.webp" }, "play_cloud/neutral@1x.webp": { layer: "companion", slot: "neutral", width: 61, height: 61, bytes: 1522, sha256: "bcfdbc8dde4a4943bcb4c4767de40fbb0438875e56acc3b5a29851ac71450cbe", format: "webp-lossless", url: "lxa://pet-sequences/play_cloud/neutral@1x.webp" }, "play_cloud/neutral@2x.webp": { layer: "companion", slot: "neutral", width: 122, height: 122, bytes: 3860, sha256: "3be9a6c61e90368883e152a21bb19a20815adbe5a4531470a3928bbd9f2072fc", format: "webp-lossless", url: "lxa://pet-sequences/play_cloud/neutral@2x.webp" }, "play_cloud/sit_welcome@1x.webp": { layer: "protagonist", slot: "sit_welcome", width: 156, height: 234, bytes: 32420, sha256: "f01bd92e99ba651ad25459c9dfffb6f3c8119cec1fd6574639589431b2fddd77", format: "webp-lossless", url: "lxa://pet-sequences/play_cloud/sit_welcome@1x.webp" }, "play_cloud/sit_welcome@2x.webp": { layer: "protagonist", slot: "sit_welcome", width: 312, height: 468, bytes: 101140, sha256: "c6891194d75a51b71a15922fe59bb56ad1198cbb706cace7ac5185b58d56c431", format: "webp-lossless", url: "lxa://pet-sequences/play_cloud/sit_welcome@2x.webp" }, "play_cloud/sit_hug@1x.webp": { layer: "protagonist", slot: "sit_hug", width: 156, height: 234, bytes: 32188, sha256: "6f3c4df09d468a68a6a47a1d881c792d8e2677b0837b868b966118a40116852c", format: "webp-lossless", url: "lxa://pet-sequences/play_cloud/sit_hug@1x.webp" }, "play_cloud/sit_hug@2x.webp": { layer: "protagonist", slot: "sit_hug", width: 312, height: 468, bytes: 100604, sha256: "45be44f0794eabc4644bcc2d2878a434d7e65a38cbd3b073b560057cd1ec68ec", format: "webp-lossless", url: "lxa://pet-sequences/play_cloud/sit_hug@2x.webp" }, "play_cloud/hug@1x.webp": { layer: "hands", slot: "hug", width: 156, height: 234, bytes: 1502, sha256: "525024d44279471208c4510bc0ab8f9997ebb9f17cb1e4cfad7bcc1dd55b6735", format: "webp-lossless", url: "lxa://pet-sequences/play_cloud/hug@1x.webp" }, "play_cloud/hug@2x.webp": { layer: "hands", slot: "hug", width: 312, height: 468, bytes: 4564, sha256: "07454607e2b6ba83ea2e07700d90a9936e341a29520fda9f5ca48ea4b8e819e6", format: "webp-lossless", url: "lxa://pet-sequences/play_cloud/hug@2x.webp" }, "play_cloud/happy@1x.webp": { layer: "companion", slot: "happy", width: 61, height: 61, bytes: 1544, sha256: "3e1373b9c1c0061f299f4637a1eab6c6fd7724e79001f1eee31abfcb1b390d6f", format: "webp-lossless", url: "lxa://pet-sequences/play_cloud/happy@1x.webp" }, "play_cloud/happy@2x.webp": { layer: "companion", slot: "happy", width: 122, height: 122, bytes: 3906, sha256: "9f5a6c89837788d9659cc6224a6076aae818ff76d1748ca8a99a7920e458c638", format: "webp-lossless", url: "lxa://pet-sequences/play_cloud/happy@2x.webp" } }, $l = { scenes: 2, steps: 23, bytes1x: 104106, bytes2x: 322860, durationMs: 8040 }, _l = { adapter: "gif-v1-steps", manifestSha256: "0f732ee41a83b4c892347c14f8b4980dae03ec82d9bfd712a2c827759f6ab3e5", consumedKeys: ["nativeCanvas", "anchors", "placement", "baseReferences", "clips", "files"] }, El = [], Ml = {
+const hl = 1, bl = "scripts/build-pet-sequences.mjs", gl = "plugins/desktop-pet/art/supplemental/gif-v1", yl = { stageToCss: 0.15234375 }, ml = { width: 1280, height: 1536 }, wl = [{ id: "protagonist", kind: "sequence-frames", canvas: { width: 1024, height: 1536 }, sourceCanvas: { width: 1024, height: 1536 }, anchor: { x: 474, y: 1454 } }, { id: "companion", kind: "sequence-frames", canvas: { width: 400, height: 400 }, sourceCanvas: { width: 512, height: 512 }, anchor: { x: 256, y: 470 }, grip: { x: 256, y: 333 } }, { id: "hands", kind: "sequence-frames", canvas: { width: 1024, height: 1536 }, sourceCanvas: { width: 1024, height: 1536 }, anchor: { x: 474, y: 1454 } }], xl = { cloud_react: { loop: !0, onEnd: null, steps: [{ ms: 1e3, frames: { companion: "neutral" }, companionDy: 0 }, { ms: 80, frames: { companion: "neutral" }, companionDy: -4 }, { ms: 80, frames: { companion: "neutral" }, companionDy: -9 }, { ms: 160, frames: { companion: "happy" }, companionDy: -14 }, { ms: 80, frames: { companion: "happy" }, companionDy: -9 }, { ms: 80, frames: { companion: "happy" }, companionDy: -4 }, { ms: 700, frames: { companion: "happy" }, companionDy: 0 }, { ms: 1e3, frames: { companion: "neutral" }, companionDy: 0 }] }, play_cloud: { loop: !0, onEnd: null, steps: [{ ms: 700, frames: { protagonist: "sit_neutral", companion: "neutral" }, companionCenterX: 1080, companionFootY: 1454, phase: "approach" }, { ms: 160, frames: { protagonist: "sit_welcome", companion: "neutral" }, companionCenterX: 1010, companionFootY: 1444, phase: "approach" }, { ms: 120, frames: { protagonist: "sit_welcome", companion: "neutral" }, companionCenterX: 930, companionFootY: 1418, phase: "approach" }, { ms: 120, frames: { protagonist: "sit_welcome", companion: "neutral" }, companionCenterX: 850, companionFootY: 1454, phase: "approach" }, { ms: 120, frames: { protagonist: "sit_welcome", companion: "neutral" }, companionCenterX: 770, companionFootY: 1420, phase: "approach" }, { ms: 140, frames: { protagonist: "sit_welcome", companion: "neutral" }, companionCenterX: 690, companionFootY: 1370, phase: "contact" }, { ms: 140, frames: { protagonist: "sit_welcome", companion: "neutral" }, companionCenterX: 600, companionFootY: 1260, phase: "contact" }, { ms: 420, frames: { protagonist: "sit_hug", companion: "neutral", hands: "hug" }, companionCenterX: 475, companionFootY: 1147, phase: "contact" }, { ms: 650, frames: { protagonist: "sit_hug", companion: "happy", hands: "hug" }, companionCenterX: 475, companionFootY: 1147, phase: "response" }, { ms: 160, frames: { protagonist: "sit_hug", companion: "happy", hands: "hug" }, companionCenterX: 475, companionFootY: 1141, phase: "response" }, { ms: 650, frames: { protagonist: "sit_hug", companion: "happy", hands: "hug" }, companionCenterX: 475, companionFootY: 1147, phase: "response" }, { ms: 160, frames: { protagonist: "sit_welcome", companion: "happy" }, companionCenterX: 600, companionFootY: 1260, phase: "end" }, { ms: 160, frames: { protagonist: "sit_welcome", companion: "neutral" }, companionCenterX: 770, companionFootY: 1400, phase: "end" }, { ms: 160, frames: { protagonist: "sit_welcome", companion: "neutral" }, companionCenterX: 930, companionFootY: 1454, phase: "end" }, { ms: 1e3, frames: { protagonist: "sit_neutral", companion: "neutral" }, companionCenterX: 1080, companionFootY: 1454, phase: "end" }] } }, vl = { "cloud_react/neutral@1x.webp": { layer: "companion", slot: "neutral", width: 61, height: 61, bytes: 1522, sha256: "bcfdbc8dde4a4943bcb4c4767de40fbb0438875e56acc3b5a29851ac71450cbe", format: "webp-lossless", url: "lxa://pet-sequences/cloud_react/neutral@1x.webp" }, "cloud_react/neutral@2x.webp": { layer: "companion", slot: "neutral", width: 122, height: 122, bytes: 3860, sha256: "3be9a6c61e90368883e152a21bb19a20815adbe5a4531470a3928bbd9f2072fc", format: "webp-lossless", url: "lxa://pet-sequences/cloud_react/neutral@2x.webp" }, "cloud_react/happy@1x.webp": { layer: "companion", slot: "happy", width: 61, height: 61, bytes: 1544, sha256: "3e1373b9c1c0061f299f4637a1eab6c6fd7724e79001f1eee31abfcb1b390d6f", format: "webp-lossless", url: "lxa://pet-sequences/cloud_react/happy@1x.webp" }, "cloud_react/happy@2x.webp": { layer: "companion", slot: "happy", width: 122, height: 122, bytes: 3906, sha256: "9f5a6c89837788d9659cc6224a6076aae818ff76d1748ca8a99a7920e458c638", format: "webp-lossless", url: "lxa://pet-sequences/cloud_react/happy@2x.webp" }, "play_cloud/sit_neutral@1x.webp": { layer: "protagonist", slot: "sit_neutral", width: 156, height: 234, bytes: 31864, sha256: "4b88baada0cdc66b844a1e9329b06875cad3da935a45d7fde248387e1e188e20", format: "webp-lossless", url: "lxa://pet-sequences/play_cloud/sit_neutral@1x.webp" }, "play_cloud/sit_neutral@2x.webp": { layer: "protagonist", slot: "sit_neutral", width: 312, height: 468, bytes: 101020, sha256: "e2b0bdd8f5594458df9b7e019e010ba1ff2765d99589b3213d48d7a000cb466a", format: "webp-lossless", url: "lxa://pet-sequences/play_cloud/sit_neutral@2x.webp" }, "play_cloud/neutral@1x.webp": { layer: "companion", slot: "neutral", width: 61, height: 61, bytes: 1522, sha256: "bcfdbc8dde4a4943bcb4c4767de40fbb0438875e56acc3b5a29851ac71450cbe", format: "webp-lossless", url: "lxa://pet-sequences/play_cloud/neutral@1x.webp" }, "play_cloud/neutral@2x.webp": { layer: "companion", slot: "neutral", width: 122, height: 122, bytes: 3860, sha256: "3be9a6c61e90368883e152a21bb19a20815adbe5a4531470a3928bbd9f2072fc", format: "webp-lossless", url: "lxa://pet-sequences/play_cloud/neutral@2x.webp" }, "play_cloud/sit_welcome@1x.webp": { layer: "protagonist", slot: "sit_welcome", width: 156, height: 234, bytes: 32420, sha256: "f01bd92e99ba651ad25459c9dfffb6f3c8119cec1fd6574639589431b2fddd77", format: "webp-lossless", url: "lxa://pet-sequences/play_cloud/sit_welcome@1x.webp" }, "play_cloud/sit_welcome@2x.webp": { layer: "protagonist", slot: "sit_welcome", width: 312, height: 468, bytes: 101140, sha256: "c6891194d75a51b71a15922fe59bb56ad1198cbb706cace7ac5185b58d56c431", format: "webp-lossless", url: "lxa://pet-sequences/play_cloud/sit_welcome@2x.webp" }, "play_cloud/sit_hug@1x.webp": { layer: "protagonist", slot: "sit_hug", width: 156, height: 234, bytes: 32188, sha256: "6f3c4df09d468a68a6a47a1d881c792d8e2677b0837b868b966118a40116852c", format: "webp-lossless", url: "lxa://pet-sequences/play_cloud/sit_hug@1x.webp" }, "play_cloud/sit_hug@2x.webp": { layer: "protagonist", slot: "sit_hug", width: 312, height: 468, bytes: 100604, sha256: "45be44f0794eabc4644bcc2d2878a434d7e65a38cbd3b073b560057cd1ec68ec", format: "webp-lossless", url: "lxa://pet-sequences/play_cloud/sit_hug@2x.webp" }, "play_cloud/hug@1x.webp": { layer: "hands", slot: "hug", width: 156, height: 234, bytes: 1502, sha256: "525024d44279471208c4510bc0ab8f9997ebb9f17cb1e4cfad7bcc1dd55b6735", format: "webp-lossless", url: "lxa://pet-sequences/play_cloud/hug@1x.webp" }, "play_cloud/hug@2x.webp": { layer: "hands", slot: "hug", width: 312, height: 468, bytes: 4564, sha256: "07454607e2b6ba83ea2e07700d90a9936e341a29520fda9f5ca48ea4b8e819e6", format: "webp-lossless", url: "lxa://pet-sequences/play_cloud/hug@2x.webp" }, "play_cloud/happy@1x.webp": { layer: "companion", slot: "happy", width: 61, height: 61, bytes: 1544, sha256: "3e1373b9c1c0061f299f4637a1eab6c6fd7724e79001f1eee31abfcb1b390d6f", format: "webp-lossless", url: "lxa://pet-sequences/play_cloud/happy@1x.webp" }, "play_cloud/happy@2x.webp": { layer: "companion", slot: "happy", width: 122, height: 122, bytes: 3906, sha256: "9f5a6c89837788d9659cc6224a6076aae818ff76d1748ca8a99a7920e458c638", format: "webp-lossless", url: "lxa://pet-sequences/play_cloud/happy@2x.webp" } }, $l = { scenes: 2, steps: 23, bytes1x: 104106, bytes2x: 322860, durationMs: 8040 }, _l = { adapter: "gif-v1-steps", manifestSha256: "0f732ee41a83b4c892347c14f8b4980dae03ec82d9bfd712a2c827759f6ab3e5", consumedKeys: ["nativeCanvas", "anchors", "placement", "baseReferences", "clips", "files"] }, El = [], Sl = {
   version: hl,
   generatedBy: bl,
   sourceRoot: gl,
@@ -5221,7 +5230,7 @@ const hl = 1, bl = "scripts/build-pet-sequences.mjs", gl = "plugins/desktop-pet/
   totals: $l,
   provenance: _l,
   deferred: El
-}, Vt = ["protagonist", "companion", "hands"], Sl = ["1x", "2x"], Je = 1, Il = "scripts/build-pet-sequences.mjs", Ei = "pet-sequences", qs = ["pose-frames", "sequence-frames"], At = ["return-stand", "hold-last"], Nl = /^([^/]+)\/([^/@]+)@(1x|2x)\.webp$/, X = Object.freeze({
+}, Vt = ["protagonist", "companion", "hands"], Ml = ["1x", "2x"], Je = 1, Il = "scripts/build-pet-sequences.mjs", Ei = "pet-sequences", qs = ["pose-frames", "sequence-frames"], At = ["return-stand", "hold-last"], Nl = /^([^/]+)\/([^/@]+)@(1x|2x)\.webp$/, X = Object.freeze({
   root: Object.freeze([
     "version",
     "generatedBy",
@@ -5247,7 +5256,7 @@ const hl = 1, bl = "scripts/build-pet-sequences.mjs", gl = "plugins/desktop-pet/
   provenance: Object.freeze(["adapter", "manifestSha256", "consumedKeys"]),
   deferred: Object.freeze(["scene", "reason"])
 });
-function q(s, e) {
+function D(s, e) {
   if (typeof s != "object" || s === null || Array.isArray(s))
     throw new TypeError(`[pet-sequences] ${e} 必须是对象，实际为 ${JSON.stringify(s)}`);
   return s;
@@ -5261,7 +5270,7 @@ function ne(s, e) {
   if (t <= 0) throw new TypeError(`[pet-sequences] ${e} 必须 > 0，实际为 ${t}`);
   return t;
 }
-function F(s, e) {
+function C(s, e) {
   if (typeof s != "string" || s.length === 0)
     throw new TypeError(`[pet-sequences] ${e} 必须是非空字符串，实际为 ${JSON.stringify(s)}`);
   return s;
@@ -5274,7 +5283,7 @@ function ot(s, e) {
 function Al(s, e) {
   const t = ot(s, e);
   if (t.length === 0) throw new TypeError(`[pet-sequences] ${e} 不能为空数组`);
-  return t.map((i, r) => F(i, `${e}[${r}]`));
+  return t.map((i, r) => C(i, `${e}[${r}]`));
 }
 function G(s, e, t) {
   const i = Object.keys(s).filter((r) => !e.includes(r));
@@ -5284,23 +5293,23 @@ function G(s, e, t) {
     );
 }
 function Ds(s, e) {
-  const t = q(s, e);
+  const t = D(s, e);
   return G(t, X.size ?? [], e), {
     width: ne(t.width, `${e}.width`),
     height: ne(t.height, `${e}.height`)
   };
 }
 function js(s, e) {
-  const t = q(s, e);
+  const t = D(s, e);
   return G(t, X.point ?? [], e), { x: Y(t.x, `${e}.x`), y: Y(t.y, `${e}.y`) };
 }
 function Tl(s, e) {
-  const t = `pet-sequences.layers[${e}]`, i = q(s, t);
+  const t = `pet-sequences.layers[${e}]`, i = D(s, t);
   G(i, X.layer ?? [], t);
-  const r = F(i.id, `${t}.id`);
+  const r = C(i.id, `${t}.id`);
   if (!Vt.includes(r))
     throw new TypeError(`[pet-sequences] ${t}.id=${JSON.stringify(r)} 不是合法层 id（允许：${Vt.join(" / ")}）`);
-  const n = F(i.kind, `${t}.kind`);
+  const n = C(i.kind, `${t}.kind`);
   if (!qs.includes(n))
     throw new TypeError(`[pet-sequences] ${t}.kind=${JSON.stringify(n)} 不是合法来源（允许：${qs.join(" / ")}）`);
   if (n !== "sequence-frames")
@@ -5318,26 +5327,26 @@ function Tl(s, e) {
   return { id: r, kind: n, canvas: a, sourceCanvas: o, anchor: l, grip: c };
 }
 function kl(s, e) {
-  const t = `pet-sequences.frames.${e}`, i = q(s, t);
+  const t = `pet-sequences.frames.${e}`, i = D(s, t);
   G(i, X.frame ?? [], t);
   const r = Nl.exec(e);
   if (r === null)
     throw new TypeError(`[pet-sequences] ${t} 的键不是 <scene>/<slot>@<density>.webp 形态`);
-  const [, n, a, o] = r, l = F(i.layer, `${t}.layer`);
+  const [, n, a, o] = r, l = C(i.layer, `${t}.layer`);
   if (!Vt.includes(l))
     throw new TypeError(`[pet-sequences] ${t}.layer=${JSON.stringify(l)} 不是合法层 id`);
-  const c = F(i.slot, `${t}.slot`);
+  const c = C(i.slot, `${t}.slot`);
   if (c !== a)
     throw new TypeError(`[pet-sequences] ${t}.slot=${JSON.stringify(c)} 与键里的 slot「${a}」不一致`);
-  const p = F(i.format, `${t}.format`);
+  const p = C(i.format, `${t}.format`);
   if (p !== "webp-lossless" && p !== "webp")
     throw new TypeError(`[pet-sequences] ${t}.format=${JSON.stringify(p)} 只能是 webp-lossless / webp`);
-  const u = F(i.sha256, `${t}.sha256`);
+  const u = C(i.sha256, `${t}.sha256`);
   if (!/^[0-9a-f]{64}$/.test(u))
     throw new TypeError(`[pet-sequences] ${t}.sha256 必须是 64 位小写十六进制`);
-  const f = F(i.url, `${t}.url`), b = ae(`${Ei}/${n}/${a}@${o}.webp`);
-  if (ae(f) !== b)
-    throw new TypeError(`[pet-sequences] ${t}.url=${JSON.stringify(f)} 与键推导出的 ${b} 不一致`);
+  const f = C(i.url, `${t}.url`), g = ae(`${Ei}/${n}/${a}@${o}.webp`);
+  if (ae(f) !== g)
+    throw new TypeError(`[pet-sequences] ${t}.url=${JSON.stringify(f)} 与键推导出的 ${g} 不一致`);
   return {
     layer: l,
     slot: c,
@@ -5350,38 +5359,38 @@ function kl(s, e) {
   };
 }
 function Ol(s, e, t, i, r, n) {
-  const a = q(s, e);
+  const a = D(s, e);
   G(a, X.step ?? [], e);
-  const o = ne(a.ms, `${e}.ms`), l = q(a.frames, `${e}.frames`), c = {}, p = Object.keys(l);
+  const o = ne(a.ms, `${e}.ms`), l = D(a.frames, `${e}.frames`), c = {}, p = Object.keys(l);
   if (p.length === 0)
     throw new TypeError(`[pet-sequences] ${e}.frames 为空：这一步既不显示主角也不显示伙伴，等于黑场`);
   for (const f of p) {
     if (!i.includes(f))
       throw new TypeError(`[pet-sequences] ${e}.frames.${f} 引用了未声明的层（已声明：${i.join(" / ")}）`);
-    const b = l[f];
-    if (b === null) {
+    const g = l[f];
+    if (g === null) {
       c[f] = null;
       continue;
     }
-    const m = F(b, `${e}.frames.${f}`);
+    const y = C(g, `${e}.frames.${f}`);
     if (n.has(f)) {
-      c[f] = m;
+      c[f] = y;
       continue;
     }
-    for (const x of Sl) {
-      const y = `${t}/${m}@${x}.webp`;
-      if (r[y] === void 0)
+    for (const w of Ml) {
+      const m = `${t}/${y}@${w}.webp`;
+      if (r[m] === void 0)
         throw new TypeError(
-          `[pet-sequences] ${e}.frames.${f} 引用了不存在的帧 ${y}（查不到 = 判红，不许跳过）`
+          `[pet-sequences] ${e}.frames.${f} 引用了不存在的帧 ${m}（查不到 = 判红，不许跳过）`
         );
     }
-    c[f] = m;
+    c[f] = y;
   }
   const u = { ms: o, frames: c };
-  return a.companionCenterX !== void 0 && (u.companionCenterX = Y(a.companionCenterX, `${e}.companionCenterX`)), a.companionFootY !== void 0 && (u.companionFootY = Y(a.companionFootY, `${e}.companionFootY`)), a.companionDy !== void 0 && (u.companionDy = Y(a.companionDy, `${e}.companionDy`)), a.phase !== void 0 && (u.phase = F(a.phase, `${e}.phase`)), u;
+  return a.companionCenterX !== void 0 && (u.companionCenterX = Y(a.companionCenterX, `${e}.companionCenterX`)), a.companionFootY !== void 0 && (u.companionFootY = Y(a.companionFootY, `${e}.companionFootY`)), a.companionDy !== void 0 && (u.companionDy = Y(a.companionDy, `${e}.companionDy`)), a.phase !== void 0 && (u.phase = C(a.phase, `${e}.phase`)), u;
 }
 function Pl(s, e, t, i, r) {
-  const n = `pet-sequences.scenes.${e}`, a = q(s, n);
+  const n = `pet-sequences.scenes.${e}`, a = D(s, n);
   if (G(a, X.scene ?? [], n), typeof a.loop != "boolean")
     throw new TypeError(`[pet-sequences] ${n}.loop 必须是布尔值，实际为 ${JSON.stringify(a.loop)}`);
   const o = a.loop, l = a.onEnd === void 0 ? null : a.onEnd;
@@ -5396,25 +5405,25 @@ function Pl(s, e, t, i, r) {
     throw new TypeError(`[pet-sequences] ${n}.steps 为空：空序列不是可播放内容`);
   const p = [];
   let u = 0;
-  for (const [f, b] of c.entries()) {
-    const m = Ol(b, `${n}.steps[${f}]`, e, t, i, r);
-    if (u + m.ms <= u)
-      throw new TypeError(`[pet-sequences] ${n}.steps[${f}] 让累计时长不再递增（${u} → ${u + m.ms}）：时序倒流`);
-    u += m.ms, p.push(m);
+  for (const [f, g] of c.entries()) {
+    const y = Ol(g, `${n}.steps[${f}]`, e, t, i, r);
+    if (u + y.ms <= u)
+      throw new TypeError(`[pet-sequences] ${n}.steps[${f}] 让累计时长不再递增（${u} → ${u + y.ms}）：时序倒流`);
+    u += y.ms, p.push(y);
   }
   return { loop: o, onEnd: l, steps: p };
 }
-function Mi(s, e = A) {
+function Si(s, e = T) {
   if (e == null)
     throw new TypeError("[pet-sequences] 几何真源缺失：换算舞台坐标必须有它");
-  const t = q(s, "pet-sequences");
+  const t = D(s, "pet-sequences");
   G(t, X.root ?? [], "pet-sequences");
   const i = Y(t.version, "pet-sequences.version");
   if (i !== Je)
     throw new RangeError(`[pet-sequences] version=${i} 不是本引擎支持的 ${Je}`);
-  const r = q(t.scale, "pet-sequences.scale");
+  const r = D(t.scale, "pet-sequences.scale");
   G(r, X.scale ?? [], "pet-sequences.scale");
-  const n = { stageToCss: ne(r.stageToCss, "pet-sequences.scale.stageToCss") }, a = q(t.stage, "pet-sequences.stage");
+  const n = { stageToCss: ne(r.stageToCss, "pet-sequences.scale.stageToCss") }, a = D(t.stage, "pet-sequences.stage");
   G(a, X.stage ?? [], "pet-sequences.stage");
   const o = {
     width: ne(a.width, "pet-sequences.stage.width"),
@@ -5422,87 +5431,87 @@ function Mi(s, e = A) {
   }, l = ot(t.layers, "pet-sequences.layers");
   if (l.length === 0)
     throw new TypeError("[pet-sequences] layers 不能为空：叠放序没有真源，运行时无从摆放");
-  const c = l.map((E, v) => Tl(E, v)), p = c.map((E) => E.id);
+  const c = l.map((_, $) => Tl(_, $)), p = c.map((_) => _.id);
   if (new Set(p).size !== p.length)
     throw new TypeError(`[pet-sequences] layers 里出现重复的层 id（${p.join(" / ")}）：同一层不许登记两次`);
-  const u = q(t.frames, "pet-sequences.frames"), f = Object.keys(u);
+  const u = D(t.frames, "pet-sequences.frames"), f = Object.keys(u);
   if (f.length === 0)
     throw new TypeError("[pet-sequences] frames 不能为空：本切片的核心产物就是这些运行帧");
-  const b = new Set(c.filter((E) => E.kind === "pose-frames").map((E) => E.id)), m = {};
-  for (const E of f) {
-    const v = kl(u[E], E);
-    if (!p.includes(v.layer))
-      throw new TypeError(`[pet-sequences] frames.${E}.layer=${JSON.stringify(v.layer)} 不在 layers 里`);
-    m[E] = v;
+  const g = new Set(c.filter((_) => _.kind === "pose-frames").map((_) => _.id)), y = {};
+  for (const _ of f) {
+    const $ = kl(u[_], _);
+    if (!p.includes($.layer))
+      throw new TypeError(`[pet-sequences] frames.${_}.layer=${JSON.stringify($.layer)} 不在 layers 里`);
+    y[_] = $;
   }
-  const x = q(t.scenes, "pet-sequences.scenes"), y = Object.keys(x);
-  if (y.length === 0)
+  const w = D(t.scenes, "pet-sequences.scenes"), m = Object.keys(w);
+  if (m.length === 0)
     throw new TypeError("[pet-sequences] scenes 不能为空：序列资产至少要有 1 个可播场景");
-  const w = {};
-  for (const E of y)
-    w[E] = Pl(x[E], E, p, m, b);
-  const d = q(t.totals, "pet-sequences.totals");
-  G(d, X.totals ?? [], "pet-sequences.totals");
-  const h = {
-    scenes: Y(d.scenes, "pet-sequences.totals.scenes"),
-    steps: Y(d.steps, "pet-sequences.totals.steps"),
-    bytes1x: Y(d.bytes1x, "pet-sequences.totals.bytes1x"),
-    bytes2x: Y(d.bytes2x, "pet-sequences.totals.bytes2x"),
-    durationMs: Y(d.durationMs, "pet-sequences.totals.durationMs")
+  const x = {};
+  for (const _ of m)
+    x[_] = Pl(w[_], _, p, y, g);
+  const h = D(t.totals, "pet-sequences.totals");
+  G(h, X.totals ?? [], "pet-sequences.totals");
+  const d = {
+    scenes: Y(h.scenes, "pet-sequences.totals.scenes"),
+    steps: Y(h.steps, "pet-sequences.totals.steps"),
+    bytes1x: Y(h.bytes1x, "pet-sequences.totals.bytes1x"),
+    bytes2x: Y(h.bytes2x, "pet-sequences.totals.bytes2x"),
+    durationMs: Y(h.durationMs, "pet-sequences.totals.durationMs")
   };
-  let g = 0, S = 0;
-  for (const [E, v] of Object.entries(m))
-    E.endsWith("@1x.webp") ? g += v.bytes : S += v.bytes;
-  if (h.bytes1x !== g)
-    throw new RangeError(`[pet-sequences] totals.bytes1x=${h.bytes1x} 与逐帧累加 ${g} 不一致（totals 不自证）`);
-  if (h.bytes2x !== S)
-    throw new RangeError(`[pet-sequences] totals.bytes2x=${h.bytes2x} 与逐帧累加 ${S} 不一致（totals 不自证）`);
-  if (h.scenes !== y.length)
-    throw new RangeError(`[pet-sequences] totals.scenes=${h.scenes} 与实际场景数 ${y.length} 不一致`);
-  const M = Object.values(w).reduce((E, v) => E + v.steps.length, 0);
-  if (h.steps !== M)
-    throw new RangeError(`[pet-sequences] totals.steps=${h.steps} 与逐步累加 ${M} 不一致（totals 不自证）`);
-  const k = Object.values(w).reduce(
-    (E, v) => E + v.steps.reduce((C, N) => C + N.ms, 0),
+  let b = 0, v = 0;
+  for (const [_, $] of Object.entries(y))
+    _.endsWith("@1x.webp") ? b += $.bytes : v += $.bytes;
+  if (d.bytes1x !== b)
+    throw new RangeError(`[pet-sequences] totals.bytes1x=${d.bytes1x} 与逐帧累加 ${b} 不一致（totals 不自证）`);
+  if (d.bytes2x !== v)
+    throw new RangeError(`[pet-sequences] totals.bytes2x=${d.bytes2x} 与逐帧累加 ${v} 不一致（totals 不自证）`);
+  if (d.scenes !== m.length)
+    throw new RangeError(`[pet-sequences] totals.scenes=${d.scenes} 与实际场景数 ${m.length} 不一致`);
+  const M = Object.values(x).reduce((_, $) => _ + $.steps.length, 0);
+  if (d.steps !== M)
+    throw new RangeError(`[pet-sequences] totals.steps=${d.steps} 与逐步累加 ${M} 不一致（totals 不自证）`);
+  const I = Object.values(x).reduce(
+    (_, $) => _ + $.steps.reduce((F, A) => F + A.ms, 0),
     0
   );
-  if (h.durationMs !== k)
-    throw new RangeError(`[pet-sequences] totals.durationMs=${h.durationMs} 与逐步累加 ${k} 不一致（时长必须可自证）`);
-  const U = q(t.provenance, "pet-sequences.provenance");
-  G(U, X.provenance ?? [], "pet-sequences.provenance");
-  const W = F(U.manifestSha256, "pet-sequences.provenance.manifestSha256");
-  if (!/^[0-9a-f]{64}$/.test(W))
+  if (d.durationMs !== I)
+    throw new RangeError(`[pet-sequences] totals.durationMs=${d.durationMs} 与逐步累加 ${I} 不一致（时长必须可自证）`);
+  const R = D(t.provenance, "pet-sequences.provenance");
+  G(R, X.provenance ?? [], "pet-sequences.provenance");
+  const ee = C(R.manifestSha256, "pet-sequences.provenance.manifestSha256");
+  if (!/^[0-9a-f]{64}$/.test(ee))
     throw new TypeError("[pet-sequences] provenance.manifestSha256 必须是 64 位小写十六进制（漂移检测的锚）");
-  const oe = {
-    adapter: F(U.adapter, "pet-sequences.provenance.adapter"),
-    manifestSha256: W,
-    consumedKeys: Al(U.consumedKeys, "pet-sequences.provenance.consumedKeys")
-  }, fe = (t.deferred === void 0 ? [] : ot(t.deferred, "pet-sequences.deferred")).map((E, v) => {
-    const C = `pet-sequences.deferred[${v}]`, N = q(E, C);
-    G(N, X.deferred ?? [], C);
-    const le = F(N.scene, `${C}.scene`);
-    if (w[le] !== void 0)
-      throw new TypeError(`[pet-sequences] deferred 里的 ${le} 同时出现在 scenes 里（"没做"与"做了"不能同时成立）`);
-    return { scene: le, reason: F(N.reason, `${C}.reason`) };
+  const te = {
+    adapter: C(R.adapter, "pet-sequences.provenance.adapter"),
+    manifestSha256: ee,
+    consumedKeys: Al(R.consumedKeys, "pet-sequences.provenance.consumedKeys")
+  }, le = (t.deferred === void 0 ? [] : ot(t.deferred, "pet-sequences.deferred")).map((_, $) => {
+    const F = `pet-sequences.deferred[${$}]`, A = D(_, F);
+    G(A, X.deferred ?? [], F);
+    const ce = C(A.scene, `${F}.scene`);
+    if (x[ce] !== void 0)
+      throw new TypeError(`[pet-sequences] deferred 里的 ${ce} 同时出现在 scenes 里（"没做"与"做了"不能同时成立）`);
+    return { scene: ce, reason: C(A.reason, `${F}.reason`) };
   });
   return {
     version: Je,
-    generatedBy: F(t.generatedBy, "pet-sequences.generatedBy"),
-    sourceRoot: F(t.sourceRoot, "pet-sequences.sourceRoot"),
+    generatedBy: C(t.generatedBy, "pet-sequences.generatedBy"),
+    sourceRoot: C(t.sourceRoot, "pet-sequences.sourceRoot"),
     scale: n,
     stage: o,
     layers: c,
-    scenes: w,
-    frames: m,
-    totals: h,
-    provenance: oe,
-    deferred: fe
+    scenes: x,
+    frames: y,
+    totals: d,
+    provenance: te,
+    deferred: le
   };
 }
-function Si() {
-  return Mi(Ml);
+function Mi() {
+  return Si(Sl);
 }
-const Fl = Si();
+const Fl = Mi();
 function Ii(s, e) {
   return s.layers.find((t) => t.id === e) ?? null;
 }
@@ -5519,7 +5528,7 @@ function Ti(s, e, t, i, r) {
   const n = s.frames[Ai(e, i, r)];
   return n === void 0 ? null : n.layer === t ? n : null;
 }
-function Z(s, e) {
+function Q(s, e) {
   if (!Number.isFinite(s))
     throw new TypeError(`[pet-sequences] stageToCssOf.value 必须是有限数值，实际为 ${String(s)}`);
   if (!Number.isFinite(e.stageToCss) || e.stageToCss <= 0)
@@ -5529,12 +5538,12 @@ function Z(s, e) {
 function ki(s) {
   const e = s.layer, t = e.canvas, i = e.anchor;
   if (t === void 0 || i === void 0) return null;
-  const r = s.sequences.scale, n = s.geometry ?? A, a = s.origin ?? Ne(n);
+  const r = s.sequences.scale, n = s.geometry ?? T, a = s.origin ?? Ne(n);
   return {
-    left: a.x + Z(s.align.x - i.x, r),
-    top: a.y + Z(s.align.y - i.y, r),
-    width: Z(t.width, r),
-    height: Z(t.height, r)
+    left: a.x + Q(s.align.x - i.x, r),
+    top: a.y + Q(s.align.y - i.y, r),
+    width: Q(t.width, r),
+    height: Q(t.height, r)
   };
 }
 function Oi(s) {
@@ -5542,12 +5551,12 @@ function Oi(s) {
   if (t === void 0) return null;
   const i = s.step.companionCenterX ?? s.base?.centerX, r = s.step.companionFootY ?? s.base?.footY;
   if (i === void 0 || r === void 0 || !Number.isFinite(i) || !Number.isFinite(r)) return null;
-  const n = s.sequences.scale, a = s.geometry ?? A, o = s.origin ?? Ne(a), l = s.step.companionDy ?? 0;
+  const n = s.sequences.scale, a = s.geometry ?? T, o = s.origin ?? Ne(a), l = s.step.companionDy ?? 0;
   return {
-    left: Z(i - t.width / 2, n) + o.x,
-    top: Z(r - t.height, n) + o.y + Z(l, n),
-    width: Z(t.width, n),
-    height: Z(t.height, n)
+    left: Q(i - t.width / 2, n) + o.x,
+    top: Q(r - t.height, n) + o.y + Q(l, n),
+    width: Q(t.width, n),
+    height: Q(t.height, n)
   };
 }
 const Rl = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
@@ -5562,11 +5571,11 @@ const Rl = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
   frameFileOf: Ti,
   frameKeyOf: Ai,
   layerOf: Ii,
-  loadPetSequences: Si,
-  normalizePetSequences: Mi,
+  loadPetSequences: Mi,
+  normalizePetSequences: Si,
   sceneIdsOf: Ni,
   sceneOf: Qe,
-  stageToCssOf: Z
+  stageToCssOf: Q
 }, Symbol.toStringTag, { value: "Module" }));
 function Ze(s) {
   return s.steps.reduce((e, t) => e + t.ms, 0);
@@ -5775,14 +5784,14 @@ class Cl {
         layer: e,
         sequences: this.options.sequences,
         base: this.options.base ?? null,
-        geometry: this.options.geometry ?? A
+        geometry: this.options.geometry ?? T
       });
     const i = this.options.align ?? null;
     return i === null ? (this.log(`层 ${e.id} 需要站姿对齐点才能算盒子，但没接线（该层保持上一帧位置）`), null) : ki({
       layer: e,
       sequences: this.options.sequences,
       align: i,
-      geometry: this.options.geometry ?? A
+      geometry: this.options.geometry ?? T
     });
   }
   /**

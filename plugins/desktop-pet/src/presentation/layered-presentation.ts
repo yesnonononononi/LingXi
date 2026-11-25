@@ -412,7 +412,10 @@ export class LayeredPresentation implements PetPresentation {
       if (placement) applyRectPlacement(view.element, placement);
       const file = view.spec.files[plan.density];
       if (file) {
-        const url = file.url || layerAssetUrl(file.file, this.deps.manifest);
+        // 只用 file.file 现拼 URL：清单里的 url 字段是构建期写下的绝对地址，
+        // 插件迁到 lx-plugin:// 后那些 lxa:// 前缀全部失效（分层图整片坏图），
+        // 而它「看着像已成 URL」最容易骗过 `|| ` 这种短路。
+        const url = layerAssetUrl(file.file, this.deps.manifest);
         if (view.element.getAttribute('src') !== url) {
           view.element.setAttribute('src', url);
           view.element.src = url;

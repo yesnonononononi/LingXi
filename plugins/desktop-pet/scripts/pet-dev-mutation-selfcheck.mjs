@@ -194,6 +194,25 @@ const MUTATIONS = [
     testFile: 'tests/petAssetTracking.test.cjs',
     expect: 'zz-probe-newframe.png',
   },
+  // ---------------------------------------------------------------- 窗口资产协议与运动事实契约
+  {
+    id: 'layer-base-not-normalized',
+    goal: '层 URL 直接用清单 assetBase 原值（迁移后的原始缺陷）：构建期写下的 lxa:// 前缀被原样落地，插件窗口里 8 张分层图全部 404，只剩一张脸贴片',
+    file: 'src/layers/manifest.ts',
+    find: '  const base = resolveAssetUrl(manifest.assetBase);',
+    replace: '  const base = manifest.assetBase;',
+    testFile: 'tests/petLayeredPresentation.test.ts',
+    expect: '分层图不得再用宿主的 lxa:// 协议',
+  },
+  {
+    id: 'bridge-motion-payload-legacy',
+    goal: '运动事实退回迁移前的载荷形状（mov ing/mode/vx）：消费者 asMotionFact 逐条判非法整条丢弃，跟随漫游不切步态且控制台刷屏',
+    file: 'src/bridge.ts',
+    find: "        phase: 'moving',",
+    replace: "        moving: true,",
+    testFile: 'tests/petBridgeMotion.test.ts',
+    expect: 'phase 必须是',
+  },
   // ---------------------------------------------------------------- 启动器收敛（不许绕过单一真源 / 不许写死绝对路径）
   // ---------------------------------------------------------------- 跨平台测试夹具（本地绿、CI 红）
   {

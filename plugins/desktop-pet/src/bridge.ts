@@ -37,6 +37,8 @@ export function createPluginPetBridge(ctx: PluginWindowContext): PetBridge {
   let lastCursor: { x: number; y: number } | null = null;
   let roamTarget: { x: number; y: number } | null = null;
   let reducedMotion = false;
+  /** 最近一次水平位移方向：`-1` 左、`1` 右。运动事实要求每次都给朝向，不能省。 */
+  let travelFacing: -1 | 1 = -1;
 
   void ctx.system.prefersReducedMotion().then((val) => {
     reducedMotion = val;
@@ -112,7 +114,15 @@ export function createPluginPetBridge(ctx: PluginWindowContext): PetBridge {
       const dy = targetY - cur.y;
       const dist = Math.hypot(dx, dy);
       if (dist < 4) {
-        emitCommand({ type: 'motion', moving: false, mode: motionMode, vx: 0, vy: 0 });
+        emitCommand({
+          type: 'motion',
+          phase: 'arrived',
+          gait: 'none',
+          facing: travelFacing,
+          pos: { x: cur.x, y: cur.y },
+          speedDipPerSec: 0,
+          displayId: 0,
+        });
         return;
       }
       const speed = motionMode === 'follow' ? 4.5 : 1.8;
@@ -122,13 +132,19 @@ export function createPluginPetBridge(ctx: PluginWindowContext): PetBridge {
       const nextY = Math.round(cur.y + stepY);
       cachedBounds = { ...cur, x: nextX, y: nextY };
       void ctx.window.setPosition(nextX, nextY);
+      if (stepX < -0.2) travelFacing = -1;
+      else if (stepX > 0.2) travelFacing = 1;
+      // 载荷必须与 window.ts 的 asMotionFact 逐字段对齐（phase/gait/facing 是硬校验）：
+      // 早先这里发的是 moving/mode/vx/vy，跨时间被当成非法指令**整条丢弃**，
+      // 表现为跟随漫游时不切步态、控制台还被 phase 非法刷屏。
       emitCommand({
         type: 'motion',
-        moving: true,
-        mode: motionMode,
-        vx: stepX,
-        vy: stepY,
-        facing: stepX < -0.2 ? 'left' : stepX > 0.2 ? 'right' : undefined,
+        phase: 'moving',
+        gait: motionMode === 'follow' ? 'run' : 'walk',
+        facing: travelFacing,
+        pos: { x: nextX, y: nextY },
+        speedDipPerSec: 0,
+        displayId: 0,
       });
     }, 32);
   };

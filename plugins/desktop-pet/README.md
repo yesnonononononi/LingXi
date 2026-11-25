@@ -50,6 +50,19 @@ npx electron scripts/plugin-window-smoke.cjs
 - `forward` 计数只有在鼠标真在窗口上方移动时才增长，脚本打印计数供人工确认：
   把鼠标移过圆点上方，计数应从 0 变大，同时点击应落到下层应用。
 
+窗口里出现坏图、只有半张脸或底色不透时，用资产探针而不是肉眼猜：
+
+```bash
+npx electron scripts/plugin-window-assets-probe.cjs            # 默认查仓库内 plugins/desktop-pet
+npx electron scripts/plugin-window-assets-probe.cjs "<安装副本目录>"  # 对比 userData 下那份
+```
+
+它按宿主的真实链路加载容器页（`lx-plugin://` 协议 + 同一个 preload + 同样的查询参数），
+逐张打印 `<img>` 的 src / naturalSize / rect、body 与 html 的计算背景色、样式表与失败请求。
+判据是「坏图 0、失败请求 0」。一轮实测发现过的真实缺陷：分层图 URL 直接信任清单里的
+绝对地址，迁移后 `lxa://` 前缀整片 404（8 张 layer 全坏）；运动事实载荷字段名与消费者
+不一致，跟随漫游时每 32ms 被丢弃一条。
+
 ## 安装与卸载
 
 1. 打开桌面端「设置 → 插件」，点击「从 zip 安装」选择 `desktop-pet.zip`（或「从目录安装」选择 `plugins/desktop-pet`）。
