@@ -19,6 +19,7 @@ const PLUGIN_DIR = path.join(REPO_ROOT, 'plugins', 'lingxi-terminal');
 const RUNTIME_ENTRY = path.join(PLUGIN_DIR, 'runtime', 'terminal.cjs');
 
 const manager = require_(path.join(REPO_ROOT, 'frontend', 'electron', 'plugins-manager.cjs'));
+const shellLaunch = require_(path.join(PLUGIN_DIR, 'runtime', 'shellLaunch.cjs'));
 
 interface Reply {
   readonly id: string;
@@ -47,6 +48,39 @@ describe('清单与依赖', () => {
     // 而插件本身还是「装好了」的状态 —— 这种半残最容易漏测。
     assert.match(bundle, /preview\.newTab\.cards/);
     assert.match(bundle, /new-tab-open-terminal/);
+  });
+});
+
+/**
+ * 中文乱码的守卫。
+ *
+ * <p>乱码不在 xterm 侧（pty 管道固定 UTF-8、node-pty 也按 UTF-8 解码），而在子进程按什么
+ * 编码写字节：代码页 936 + locale C 时，Git for Windows 的 `ls` 会把中文文件名吐成
+ * `'VLAN□□'$'\236'...`。这里锁住「两个来源都堵上」这件事，别再退回默认。</p>
+ */
+describe('编码：中文不许乱码', () => {
+  test('环境补 UTF-8 locale，用户自己配的不动', () => {
+    const filled = shellLaunch.buildSpawnEnv({PATH: 'C:\\Windows'});
+    assert.equal(filled.LANG, 'C.UTF-8');
+    assert.equal(filled.PATH, 'C:\\Windows', '原有环境变量必须原样带过去');
+
+    const byUser = shellLaunch.buildSpawnEnv({LANG: 'zh_CN.GBK'});
+    assert.equal(byUser.LANG, 'zh_CN.GBK', '用户指定了 locale 就不能被覆盖');
+
+    const byLcAll = shellLaunch.buildSpawnEnv({LC_ALL: 'zh_CN.GBK'});
+    assert.equal(byLcAll.LANG, undefined, 'LC_ALL 优先级更高，别再补 LANG 去和它打架');
+  });
+
+  test('每个 shell 都把会话切到 UTF-8', () => {
+    assert.deepEqual(shellLaunch.shellArgs('cmd'), ['/K', 'chcp 65001>nul']);
+    for (const kind of ['pwsh', 'powershell']) {
+      const args = shellLaunch.shellArgs(kind) as string[];
+      assert.ok(args.includes('-NoExit'), `${kind} 必须是交互会话，否则命令跑完就退`);
+      const script = args.join(' ');
+      assert.match(script, /\[Console\]::OutputEncoding=\[System\.Text\.Encoding\]::UTF8/);
+      assert.match(script, /chcp 65001/, '只设 OutputEncoding 改不了控制台代码页');
+    }
+    assert.deepEqual(shellLaunch.shellArgs('bash'), []);
   });
 });
 
@@ -171,5 +205,43 @@ describe('node 侧协议', {skip: process.platform !== 'win32'}, () => {
 
     const ended = call('pty.write', {sessionId: session.sessionId, data: 'x'});
     assert.equal(ended.ok, false, '会话结束后再写必须报错');
+  });
+
+  test('真起一条 cmd：代码页、locale 与中文输出都是 UTF-8', async () => {
+    const {call, events, waitFor} = loadRuntime();
+    const spawned = call('pty.spawn', {shell: 'cmd', cols: 120, rows: 30});
+    assert.equal(spawned.ok, true, String(spawned.error));
+    const session = spawned.result as {sessionId: string};
+    const outputOf = (): string =>
+      events
+        .filter(item => item.event === 'pty.data' && item.payload.sessionId === session.sessionId)
+        .map(item => String(item.payload.data))
+        .join('');
+    const write = (data: string): void => {
+      call('pty.write', {sessionId: session.sessionId, data});
+    };
+
+    try {
+      write('chcp\r\n');
+      await waitFor(() => /65001/.test(outputOf()), '代码页切到 65001');
+
+      write('echo %LANG%\r\n');
+      await waitFor(() => outputOf().includes(shellLaunch.UTF8_LOCALE), '子进程拿到 UTF-8 locale');
+
+      // 命令本身只含 ASCII、中文只出现在输出里：这条才证明「输出编码」，而不是命令行回显
+      write('node -e "console.log(String.fromCharCode(20013,25991))"\r\n');
+      await waitFor(() => outputOf().includes('中文'), '中文输出没有被转码');
+
+      assert.doesNotMatch(outputOf(), /□|\uFFFD/, '中文被解成占位符，说明管道两侧编码不一致');
+
+      write('exit\r\n');
+      await waitFor(
+        () => events.some(item => item.event === 'pty.exit' && item.payload.sessionId === session.sessionId),
+        '收到退出事件',
+      );
+    } finally {
+      // 断言失败时 shell 还活着，不收掉这个 conpty 测试进程就退不出去
+      call('pty.kill', {sessionId: session.sessionId});
+    }
   });
 });

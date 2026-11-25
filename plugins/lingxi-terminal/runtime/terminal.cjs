@@ -13,6 +13,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {createRequire} = require('node:module');
+const {buildSpawnEnv, shellArgs} = require('./shellLaunch.cjs');
 
 const depsRoot = process.env.LX_PLUGIN_DEPS || path.join(__dirname, '..', 'deps', 'node_modules');
 const requireFromDeps = createRequire(path.join(depsRoot, 'noop.js'));
@@ -66,12 +67,6 @@ function resolveShell(kind) {
   return wanted;
 }
 
-function shellArgs(kind) {
-  // -NoLogo：PowerShell 每次启动都印一段版权横幅，进终端就是噪声
-  if (kind === 'cmd' || kind === 'bash') return [];
-  return ['-NoLogo'];
-}
-
 function startSession(params) {
   const shell = resolveShell(typeof params.shell === 'string' ? params.shell : '');
   const pty = loadPty();
@@ -81,7 +76,7 @@ function startSession(params) {
     cols: Number(params.cols) > 0 ? Number(params.cols) : 80,
     rows: Number(params.rows) > 0 ? Number(params.rows) : 24,
     cwd: params.cwd || process.env.USERPROFILE || process.cwd(),
-    env: process.env,
+    env: buildSpawnEnv(process.env),
     useConpty: true,
   });
   sessions.set(sessionId, child);
