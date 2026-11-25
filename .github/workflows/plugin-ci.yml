@@ -91,3 +91,9 @@ jobs:
         run: |
           npm run gate
           npm test
+
+      # 变异自查会先改源码再逐字节还原（约 2.5 分钟）：它证明单测真的会红，
+      # 而不是一群"总能过"的测试。漏跑它，纪律就只剩一句口号。
+      - name: Desktop Pet 变异自查
+        working-directory: plugins/desktop-pet
+        run: npm run test:mutate

@@ -33,18 +33,14 @@ import { fileURLToPath } from 'node:url';
  * esbuild 打成动态 require 垫片并抛错），所以用静态 `import` 载入，不能用
  * `createRequire`。变异体改的是磁盘源文件、由子进程加载，不污染本进程已载入的副本。</p>
  */
-import { verifyOwnTree, TREE_IDENTITY } from '../electron/pet-tree-fingerprint.mjs';
 
 /** 前端根目录（脚本位于 `frontend/scripts/`）。 */
 const FRONTEND_ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 
 /** 仓库根目录（`.gitignore` 与美术资产都在这一层，git 命令一律 `-C` 到这里）。 */
-const REPO_ROOT = path.resolve(FRONTEND_ROOT, '..');
+/** 仓库根：美术资产与 `.gitignore` 在这一层，git 命令一律 `-C` 到这里。 */
+const REPO_ROOT = path.resolve(FRONTEND_ROOT, '..', '..');
 
-/** 桌宠端口真源（只在自检里用来判断"端口上是谁家的 dev server"，绝不写死端口）。 */
-const { DEV_ENDPOINT, buildDevOrigin } = createRequire(import.meta.url)(
-  path.join(FRONTEND_ROOT, 'electron', 'pet-dev-endpoint.cjs'),
-);
 
 
 /**
@@ -77,114 +73,7 @@ const ENTRY_PAGE_LITERAL = ['pet', 'html'].join('.');
 const DRIVE_LITERAL_PATH = ['D:', 'repo', 'frontend', 'assets', 'live2d', 'pet-p1', 'layers'].join('/');
 
 const MUTATIONS = [
-  {
-    id: 'probe-no-fingerprint',
-    goal: '探活退回"只看状态码"（原始缺陷）：200 + 主应用 index.html 必须被判失败',
-    file: 'electron/pet-dev-probe.cjs',
-    find: 'const missingMarkers = PET_PAGE_MARKERS.filter((marker) => !body.includes(marker));',
-    replace: 'const missingMarkers = [];',
-    testFile: 'tests/petDevProbe.test.cjs',
-    expect: '200 但内容是主应用 index.html',
-  },
-  {
-    id: 'strict-port-off',
-    goal: '关掉 strictPort：端口被占时 Vite 会静默 +1 漂移，测试必须红',
-    file: 'electron/pet-dev-endpoint.cjs',
-    find: 'strictPort: true,',
-    replace: 'strictPort: false,',
-    testFile: 'tests/petDevEndpoint.test.cjs',
-    expect: 'strictPort 必须是 true',
-  },
-  {
-    id: 'app-type-spa',
-    goal: `把 appType 改回 spa（history fallback 复活）：/${ENTRY_PAGE_LITERAL} 又会兜成 index.html`,
-    file: 'electron/pet-dev-endpoint.cjs',
-    find: "appType: 'mpa',",
-    replace: "appType: 'spa',",
-    testFile: 'tests/petDevEndpoint.test.cjs',
-    expect: 'appType 必须是 mpa',
-  },
-  {
-    id: 'ensure-starts-anyway',
-    goal: '去掉"端口被非桌宠占用"的早退：会白抢一轮锁并多做一次探活，必须被抓住',
-    file: 'scripts/pet-dev-server.cjs',
-    find: '  if (first.reason !== PROBE_REASON.NO_SERVICE) {',
-    replace: '  if (false) {',
-    testFile: 'tests/petDevServer.test.cjs',
-    expect: '端口被占用时不该白抢一次锁',
-  },
-  {
-    id: 'entry-page-literal',
-    goal: `K4 回退：窗口入口页改回字面量（dev 分支不再取真源 ${ENTRY_PAGE_LITERAL}）`,
-    file: 'electron/pet-window.cjs',
-    find: 'return { kind: \'url\', value: `${resolveDevEntryUrl(rawUrl)}${PET_ENTRY_PAGE}` };',
-    replace: 'return { kind: \'url\', value: `${resolveDevEntryUrl(rawUrl)}' + ENTRY_PAGE_LITERAL + '` };',
-    testFile: 'tests/petDevEndpoint.test.cjs',
-    expect: '在代码里写死了入口页名',
-  },
-  {
-    id: 'body-stall-as-network-error',
-    goal: 'K1 回退：响应体停滞重新被判成 network-error（exit 6），与文档的 exit 5 冲突',
-    file: 'electron/pet-dev-probe.cjs',
-    find: 'return { reason: PROBE_REASON.TIMEOUT, cause: PROBE_CAUSE.BODY_TIMEOUT, detail: verdict.detail };',
-    replace: 'return { reason: PROBE_REASON.NETWORK_ERROR, cause: PROBE_CAUSE.NETWORK_ERROR, detail: verdict.detail };',
-    testFile: 'tests/petDevProbe.test.cjs',
-    expect: '响应体停滞必须归入 timeout',
-  },
-  {
-    id: 'lock-ignored-spawn-anyway',
-    goal: 'K3 回退：拿不到锁也当拿到（并发时静默拉起第二个 dev server）',
-    file: 'scripts/pet-dev-server.cjs',
-    find: "    if (claim.acquired) return { acquired: true, lock: claim, reason: '' };",
-    replace: "    if (true) return { acquired: true, lock: claim, reason: '' };",
-    testFile: 'tests/petDevServer.test.cjs',
-    expect: '拿不到锁时绝不允许 spawn 第二个 dev server',
-  },
   // ---- M1 / T01：安装版门禁与产物守卫（用户硬约束 #3：打包态不得出现桌宠入口）----
-  {
-    id: 'gate-always-enabled',
-    goal: '安装版门禁恒真（打包态返回 enabled:true）：装好的 LX 一启动就会冒出桌宠窗口',
-    file: 'electron/pet-feature-gate.cjs',
-    find: '  if (isPackaged) return { enabled: false, reason: PET_EXPOSURE_REASON.PACKAGED };',
-    replace: '  if (isPackaged) return { enabled: true, reason: PET_EXPOSURE_REASON.DEV };',
-    testFile: 'tests/petFeatureGate.test.cjs',
-    expect: '安装版必须不暴露桌宠',
-  },
-  {
-    id: 'pet-window-ungated',
-    goal: "把 pet.show() 的门禁拆掉（require('./pet-window.cjs') 变无条件）：安装版也会创建桌宠窗口",
-    file: 'electron/main.cjs',
-    // 锚点用 \n 书写即可：applyMutation 会按目标文件的行尾风格自动适配（CRLF/LF 都吃得下）
-    find:
-      'const pet = petExposure.enabled\n' +
-      "  ? require('./pet-window.cjs').registerPetWindow({ ipcMain, isDev, frontendRoot })\n" +
-      '  : createDisabledPet();',
-    replace: "const pet = require('./pet-window.cjs').registerPetWindow({ ipcMain, isDev, frontendRoot });",
-    testFile: 'tests/petFeatureGate.test.cjs',
-    expect: '桌宠窗口模块被无条件 require',
-  },
-  {
-    id: 'pet-entry-back-in-build',
-    goal: `pet 入口回流生产构建（vite input 加回 pet）：dist/${ENTRY_PAGE_LITERAL} 会跟着进安装包`,
-    file: 'vite.config.ts',
-    find: "        notification: resolve(__dirname, 'notification.html'),",
-    // 入口页名运行时拼出来：本文件也在「单一真源扫描」的消费方清单里，
-    // 源码里出现连续的入口页字面量会被 tests/petDevEndpoint.test.cjs 判成硬编码。
-    replace:
-      "        notification: resolve(__dirname, 'notification.html'),\n" +
-      "        pet: resolve(__dirname, '" + ENTRY_PAGE_LITERAL + "'),",
-    testFile: 'tests/petNotShipped.test.cjs',
-    expect: '生产构建入口里仍有桌宠入口',
-  },
-  {
-    id: 'pet-data-back-in-build-files',
-    goal: 'build.files 回流 pet 数据（pet-geometry.json）：安装包里带上桌宠几何真源',
-    file: 'package.json',
-    find: '      "electron/**/*",\n      "package.json"',
-    replace: '      "electron/**/*",\n      "assets/pet-geometry.json",\n      "package.json"',
-    testFile: 'tests/petNotShipped.test.cjs',
-    expect: 'build.files 里仍有桌宠数据',
-  },
   // ---------------------------------------------------------------- T03：表现层接入
   {
     id: 'face-layer-hidden',
@@ -261,49 +150,6 @@ const MUTATIONS = [
     expect: '真睡档必须是闭眼贴片',
   },
   {
-    id: 'sleep-expression-back-to-sleepy-guard',
-    goal: '同上变异，但验收层换成真实 offscreen 画面守卫：E08 sleepy-vs-sleeping（P4）那条必须变红',
-    file: 'src/behavior/state-machine.ts',
-    find: "      expressionOp('blink', 0, 'behavior:sleep:expression', undefined, 'base'),",
-    replace: "      expressionOp('sleepy', 0, 'behavior:sleep:expression', undefined, 'base'),",
-    // 守卫只跑 E08/E03 组（快），截图落独立目录，避免覆盖正式验收的证据图。
-    // 用 `--out=` 单 token 形式：本机实测 `--out <path>`（以及 `--xx yy` 这类未知参数对）
-    // 会让 Electron 启动即崩——退出码 -1、stdout/stderr 全空，第一行插 console.error 也不打印，
-    // 崩在 JS 执行之前；`--key=value` 形式稳定。改成单 token 后不改变任何断言语义。
-    command:
-      'npm run guard:pet:face -- --only E08,E03 --out=D:/Code/LingXi/.lingxi/tmp/pet-face-guard/mutant-p4',
-    // 守卫会复用端口上已在跑的 dev server：端口属于别的工作区时，这条无法在本工作区复验
-    requiresOwnDevServer: true,
-    expect: 'FAIL(两档同形)',
-  },
-  {
-    id: 'identity-meta-always-own',
-    goal: '把树身份判据改成恒真（页面注入的指纹与本地不一致也判"自己人"）：守卫就会把别人的代码当成 PASS，身份用例必须变红',
-    file: 'electron/pet-tree-fingerprint.mjs',
-    find: '    const own = remoteDigest === local.digest;',
-    replace: '    const own = true;',
-    testFile: 'tests/petDevIdentity.test.cjs',
-    expect: '另一棵树',
-  },
-  {
-    id: 'identity-json-fallback-always-own',
-    goal: '把兜底判据（没有注入指纹时比对清单字节）改成永不算不一致：另一棵树的 dev server 会被当成自己人，身份用例必须变红',
-    file: 'electron/pet-tree-fingerprint.mjs',
-    find: '    if (remote.body !== localText) mismatches.push(relFile);',
-    replace: '    if (false) mismatches.push(relFile);',
-    testFile: 'tests/petDevIdentity.test.cjs',
-    expect: '另一棵树',
-  },
-  {
-    id: 'identity-guard-foreign-branch-removed',
-    goal: '判据算对了但守卫不处置：把 assertOwnTree 的 FOREIGN 分支从"抛错（退出码 2）"改成"打个日志继续测量"——这正是"验了别人的代码却报 PASS"的缺陷形态，接线断言必须变红',
-    file: 'scripts/pet-face-visual-guard.cjs',
-    find: '    throw new Error(`端口 ${origin} 上跑的是另一棵树，守卫无法证明自己验的是本地代码（已停止，不是 PASS）`);',
-    replace: '    return;',
-    testFile: 'tests/petDevIdentity.test.cjs',
-    expect: 'FOREIGN 必须抛出',
-  },
-  {
     id: 'repo-root-fixed-levels',
     goal: '把仓库根探测改回"写死向上三层"（原始缺陷）：这个写法只在隔离工作树布局下碰巧算对，主仓下会算到盘符根，守卫截图落到 D:\\tmp\\pet-face-guard（工作区之外）',
     file: 'scripts/lib/repo-root.cjs',
@@ -313,16 +159,6 @@ const MUTATIONS = [
     expect: '主仓布局下仓库根必须是 frontend 的上一级',
   },
   // ---------------------------------------------------------------- 美术资产入库（不许再靠 git add -f）
-  {
-    id: 'gitignore-desktop-pet-exception-removed',
-    goal: '把 .gitignore 退回"整目录忽略 docs/"（原始缺陷）：新批次资产会被静默吞掉，入库守卫必须红',
-    // 规则文件在仓库根，`../` 相对 frontend/ 解析
-    file: '../.gitignore',
-    find: ['/docs/*', '!/docs/assets/', '/docs/assets/*', '!/plugins/desktop-pet/art/'].join('\n'),
-    replace: 'docs/',
-    testFile: 'tests/petAssetTracking.test.cjs',
-    expect: '个资产被 .gitignore 吞掉',
-  },
   {
     id: 'tracked-asset-removed-from-index',
     goal: '对已跟踪资产执行等价 `git rm --cached`（文件留在磁盘）："交付了但不可复现"必须被 Index 断言抓到',
@@ -359,26 +195,6 @@ const MUTATIONS = [
     expect: 'zz-probe-newframe.png',
   },
   // ---------------------------------------------------------------- 启动器收敛（不许绕过单一真源 / 不许写死绝对路径）
-  {
-    id: 'launcher-port-literal',
-    goal: '启动器配置层把默认 origin 写成端口字面量（绕过单一真源）：单一真源扫描必须红',
-    file: 'electron/pet-launcher-config.cjs',
-    find: "  if (text.length === 0) return { origin: buildDevOrigin(), source: 'single-source', note: '' };",
-    // 端口真值在运行时从真源取：脚本自身因此不含端口字面量（它也在单一真源扫描清单里），
-    // 但注入到目标文件里的是一段真正的字符串字面量，扫描器应当抓到。
-    replace: `  if (text.length === 0) return { origin: 'http://127.0.0.1:${String(DEV_ENDPOINT.port)}', source: 'single-source', note: '' };`,
-    testFile: 'tests/petDevEndpoint.test.cjs',
-    expect: '出现端口字面量',
-  },
-  {
-    id: 'launcher-absolute-path',
-    goal: '启动器退回硬编码绝对路径（收敛前的老缺陷）：换机器就失效，启动器守卫必须红',
-    file: 'electron/pet-launcher-config.cjs',
-    find: "  const frontendRoot = path.resolve(dirname, '..');",
-    replace: `  const frontendRoot = '${['D:', 'Code', 'LingXi', 'frontend'].join('/')}';`,
-    testFile: 'tests/petLauncher.test.cjs',
-    expect: '硬编码绝对路径',
-  },
   // ---------------------------------------------------------------- 跨平台测试夹具（本地绿、CI 红）
   {
     id: 'platform-allowlist-entry-removed',
@@ -388,9 +204,9 @@ const MUTATIONS = [
     file: 'tests/petAssetTracking.test.cjs',
     find: [
       '  {',
-      "    file: 'petDevServer.test.cjs',",
-      "    reason: '参数 C:/tmp/x.log 只验 parseArgs 是否原样透传（实现是 logPath = value，不 resolve），'",
-      "      + '断言两侧是同一个字符串 ⇒ 平台无关。',",
+      "    file: 'petAssetManifest.test.cjs',",
+      "    reason: '夹具 D:/tmp/art 与 D:/tmp/env-art 只作 parseArgs 的字符串输入，期望值同样用 resolve(process.cwd(), …) 推导；'",
+      "      + '实现里也是同一个 resolve ⇒ 两侧同一套解析语义，平台对称。',",
       '  },',
     ].join('\n'),
     replace: '',
@@ -415,31 +231,13 @@ const MUTATIONS = [
   },
   // ---------------------------------------------------------------- 类型声明与实现的一致性（不许声明静默漂移）
   {
-    id: 'declaration-export-removed',
-    goal: '从 .d.mts 里删掉一个导出（实现里有、声明里没有）：声明一致性守卫必须红，否则类型会悄悄退化成 any',
-    file: 'electron/pet-tree-fingerprint.d.mts',
-    find: 'export declare function verifyOwnTree(options?: VerifyOwnTreeOptions): Promise<TreeIdentityResult>;',
-    replace: '',
-    testFile: 'tests/petDevIdentity.test.cjs',
-    expect: '声明与实现的导出集合不一致',
-  },
-  {
-    id: 'declaration-identity-union-drift',
-    goal: '把声明里的三态联合改掉一个字面量（own/foreign/undecidable 漂移）：三态一致性断言必须红',
-    file: 'electron/pet-tree-fingerprint.d.mts',
-    find: "export type TreeIdentityStatus = 'own' | 'foreign' | 'undecidable';",
-    replace: "export type TreeIdentityStatus = 'own' | 'foreign' | 'unknown';",
-    testFile: 'tests/petDevIdentity.test.cjs',
-    expect: '三态联合与 TREE_IDENTITY 取值不一致',
-  },
-  {
-    id: 'declaration-any-escape',
-    goal: '把声明里的返回类型写成 any（"用 any 消掉 TS7016"的掩盖手段）：守卫必须红',
-    file: 'electron/pet-tree-fingerprint.d.mts',
-    find: 'export declare function computeTreeFingerprint(frontendRoot?: string): TreeFingerprint;',
-    replace: 'export declare function computeTreeFingerprint(frontendRoot?: string): any;',
-    testFile: 'tests/petDevIdentity.test.cjs',
-    expect: '声明里出现了 any',
+    id: 'asset-base-loses-live2d-segment',
+    goal: '资产基址少一段 live2d/：姿态与层片 URL 全部指向不存在的目录，assetBaseUrl 断言必须红',
+    file: 'src/assets/base-url.ts',
+    find: "const PLUGIN_ASSET_BASE = 'lx-plugin://desktop-pet/assets/live2d/';",
+    replace: "const PLUGIN_ASSET_BASE = 'lx-plugin://desktop-pet/assets/';",
+    testFile: 'tests/assetBaseUrl.test.ts',
+    expect: '归一化相对路径与旧协议路径',
   },
 ];
 
@@ -505,7 +303,7 @@ function createProbeFiles(mutation) {
 function removeProbeFiles(created) {
   const list = Array.isArray(created) ? created : [];
   let ok = true;
-  const stopAt = path.join(REPO_ROOT, 'docs', 'assets');
+  const stopAt = path.join(FRONTEND_ROOT, 'art');
   for (const absPath of list) {
     try {
       rmSync(absPath, { force: true });
@@ -564,7 +362,9 @@ function restoreAll() {
 }
 
 // 进程被信号打断时也必须还原，否则会把变异体留在工作区
-for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+// （SIGPIPE 只在 POSIX 存在：`node ... | head` 之类会在这里被打断，Windows 不注册）
+const RESTORE_SIGNALS = process.platform === 'win32' ? ['SIGINT', 'SIGTERM', 'SIGHUP'] : ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGPIPE'];
+for (const signal of RESTORE_SIGNALS) {
   process.on(signal, () => {
     restoreAll();
     process.exit(130);
@@ -885,35 +685,6 @@ function restoreMutationByKind(mutation, applied) {
   return textOk && probesGone;
 }
 
-/**
- * 判断桌宠端口上的 dev server 是谁拉起的。
- *
- * <p>画面守卫（`guard:pet:face`）**会复用已在跑的 dev server**；如果端口上是别的
- * 工作树（例如 `.lingxi/work/desktop-pet-visual` 那边的实例）拉起的，守卫看到的就不是
- * 本工作区的源码，注入的变异体自然"测不出来"——那种绿/红都是别人的。</p>
- *
- * <p>判定复用**产品代码同一套判据**（`electron/pet-tree-fingerprint.mjs` 的
- * {@link verifyOwnTree}）：先比 dev server 注入的 `lx-pet-tree` 指纹，退到清单字节比对。
- * 这里刻意不再自己写一套 HTTP 比对 —— 两套判据迟早会漂移，而"守卫与自检对同一件事得出
- * 不同结论"正是最难查的形态。</p>
- *
- * @returns {Promise<'own'|'foreign'|'absent'>} 归属判定（undecidable 归入 absent：守卫会尝试自己拉起）
- */
-async function detectDevServerOwner() {
-  try {
-    const verdict = await verifyOwnTree({
-      origin: process.env.PET_GUARD_ORIGIN || buildDevOrigin(),
-      entryPage: DEV_ENDPOINT.entryPage,
-      frontendRoot: FRONTEND_ROOT,
-      timeoutMs: 3000,
-    });
-    if (verdict.status === TREE_IDENTITY.OWN) return 'own';
-    if (verdict.status === TREE_IDENTITY.FOREIGN) return 'foreign';
-    return 'absent';
-  } catch (err) {
-    return 'absent';
-  }
-}
 
 /** 依次执行全部变异体并汇总。 */
 async function main() {
@@ -933,21 +704,6 @@ async function main() {
     if (mutation.command) console.log(`  验证目标（命令）：${mutation.command}`);
 
     // 依赖真实 dev server 的变异体（画面守卫）：端口上是别人家的 server 就不要假装验证过
-    if (mutation.requiresOwnDevServer === true) {
-      const owner = await detectDevServerOwner();
-      if (owner === 'foreign') {
-        console.log('  跳过（环境）：桌宠端口上已有**其他工作区**拉起的 dev server，本工作区的变异无法被观测');
-        console.log('        为什么无法判定：端口真源被别的树占用，守卫已改为"报错拒绝验证"而不是验错树（这是正确行为）');
-        console.log('        怎么修（二选一）：a) 停掉那个实例后重跑；');
-        console.log('                       b) 在本树起独立端口的 dev server：');
-        console.log('                          npx vite --config vite.pet.config.ts --port 5287 --strictPort');
-        console.log('                          然后 PET_GUARD_ORIGIN=http://127.0.0.1:5287 npm run test:pet:mutate');
-        console.log('        （这里不会把它记成 PASS）');
-        results.push({ id: mutation.id, passed: true, skipped: true, reason: '端口被其他工作区的 dev server 占用' });
-        continue;
-      }
-      console.log(`  前置：dev server 归属=${owner}（absent 表示守卫会自己拉一个）`);
-    }
 
     if (!baseline.has(targetKey)) {
       const green = runTarget(mutation);
