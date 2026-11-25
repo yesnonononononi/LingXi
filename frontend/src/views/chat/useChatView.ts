@@ -43,7 +43,6 @@ import {useConfirm} from '../../composables/useConfirm';
 import {classifyResult, resolveUserFacingMessage} from '../../services/interceptor';
 
 import {isPersistedSessionId, toServerId, toServerSessionId} from '../../utils/ids';
-import {observeFirstDelta} from '../../utils/latencyAudit';
 import {isOk, toPositiveInt} from '../../utils/api';
 
 import type {ChatInputCommands} from '../../types/chatInputCommands';
@@ -398,10 +397,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       // 上下文事实同理：它不是本轮对话的正文，进 streamRouter 只会被当成未知事件丢掉。
       if (contextFacts.accept(event)) return;
       if (!acceptsChatEvent(currentActiveSession.value, event)) return;
-      // 首个增量帧到达：审计只认第一次，后续高频帧在模块内部直接丢弃。
-      if (event.type === 'PARTIAL_TEXT' || event.type === 'PARTIAL_THINKING') {
-        observeFirstDelta(event.executionId);
-      }
       checklist.onEvent(event);
       subTaskProgress.onEvent(event);
       streamRouter.dispatch(event);

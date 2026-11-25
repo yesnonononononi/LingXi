@@ -4,7 +4,6 @@ import type {ChatCommandReceipt, ChatSession} from '../../types/chat';
 import {isPersistedSessionId} from '../../utils/ids';
 import {isSessionRunning} from '../../utils/session';
 import {isOk} from '../../utils/api';
-import {beginSend, cancelSend, markAccepted, markStreamReady} from '../../utils/latencyAudit';
 import type {ChatCommand} from '../../services/dto/chat_command';
 import {t} from '../../i18n';
 import {useUserConfigStore} from '../../stores/userConfigStore';
@@ -160,9 +159,6 @@ export function useChatSending(options: ChatSendingOptions) {
     if (!command.input.trim()) return null;
 
     const sessionId = command.sessionId != null ? String(command.sessionId) : '';
-    // 幂等键在这里先算一次：审计要按它把前后端两段日志连起来，而它在下面受理调用里是同一个值。
-    const commandId = resolveCommandId(sessionId, command.input);
-    beginSend(commandId);
 
     // 数据目录已改但本进程还没重启：本轮的库文件仍写在旧目录，重启后新目录里没有这一段。
     // 必须拦住并说明原因 —— 让消息发出去再丢失，比当场发不出去糟糕得多。
@@ -189,7 +185,6 @@ export function useChatSending(options: ChatSendingOptions) {
       if (!ready) {
         throw new Error(t('chat.view.channelNotReady'));
       }
-      markStreamReady();
 
       // 用户已在这段本地等待里取消：绝不把命令发出去。发出就有服务端副作用，
       // 再想撤就只能靠「停止」去追一条本不该存在的执行。
@@ -197,14 +192,13 @@ export function useChatSending(options: ChatSendingOptions) {
 
       acceptDispatched = true;
       const result = await AgentAPI.acceptCommand(
-        {...command, commandId},
+        {...command, commandId: resolveCommandId(sessionId, command.input)},
         controller.signal,
       );
       const data = result.data;
       if (!isOk(result.code) || !data?.sessionId) {
         throw new Error(result.errMsg || t('chat.view.sendFailed'));
       }
-      markAccepted();
       if ('stopped' in data && data.stopped) {
         // 服务端按停止意图拒绝了这一轮：库里什么都没有，撤掉乐观消息即可，
         // 也不能再补一次 stop（那一次只是把意图重复记在同一个水位上）。
@@ -250,11 +244,7 @@ export function useChatSending(options: ChatSendingOptions) {
       return acceptance;
     } catch (error) {
       // 用户点「停止生成」导致的 abort 是预期行为，不弹提示。
-      if (isAbortError(error)) {
-        cancelSend();
-        return null;
-      }
-      cancelSend();
+      if (isAbortError(error)) return null;
 
       const message = error instanceof Error ? error.message : t('chat.view.sendFailed');
       sendFailureNotice.value = { sessionId, message };

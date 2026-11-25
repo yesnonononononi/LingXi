@@ -2,7 +2,6 @@ package com.summit.dp.workflow.api.controller;
 
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.session.domain.model.SessionMessage;
-import com.summit.dp.shared.audit.LatencyAudit;
 import com.summit.dp.shared.vo.ContextCompactionVO;
 import com.summit.dp.workflow.api.request.ChatRequest;
 import com.summit.dp.workflow.application.chat.*;
@@ -58,9 +57,7 @@ public class ChatController {
     @PostMapping(value = "/completion/commands", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public Result<ChatAcceptanceVO> acceptCommand(@ModelAttribute ChatRequest chatRequest,
                                                   HttpServletRequest request) {
-        ChatCommand command = command(chatRequest, imageAddresses(request));
-        LatencyAudit.point(command.commandId(), "acceptIn");
-        return chatService.acceptCommand(command);
+        return chatService.acceptCommand(command(chatRequest, imageAddresses(request)));
     }
 
     @GetMapping("/completion/{sessionId}/pending")
