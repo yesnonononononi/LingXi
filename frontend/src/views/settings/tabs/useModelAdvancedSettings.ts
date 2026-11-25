@@ -11,21 +11,24 @@ export const MAX_RETRY_DELAY_SECONDS = 60;
 /**
  * 解析重试次数：只接受 0~{@link MAX_RETRY_COUNT} 的整数。
  *
+ * <p>入参可能是 number：`<input type="number">` 上的 `v-model` 由 Vue 转成数值，
+ * 清空时才是空串。这里统一 stringify 再判，别对 number 调 `.trim()`。</p>
+ *
  * <p>越界返回 null 而不是夹紧：夹紧会让用户填的数字和生效的数字不一致，
  * 而这条配置的调错成本是「以为没重试 / 以为在重试」。</p>
  */
-export function parseRetryCount(raw: string): number | null {
-  const trimmed = raw.trim();
-  if (!/^\d+$/.test(trimmed)) return null;
-  const value = Number(trimmed);
+export function parseRetryCount(raw: string | number): number | null {
+  const text = String(raw).trim();
+  if (!/^\d+$/.test(text)) return null;
+  const value = Number(text);
   return value > MAX_RETRY_COUNT ? null : value;
 }
 
-/** 解析重试间隔（秒）并换算成毫秒；非整数秒或越界返回 null。 */
-export function parseRetryDelayMs(raw: string): number | null {
-  const trimmed = raw.trim();
-  if (!/^\d+$/.test(trimmed)) return null;
-  const seconds = Number(trimmed);
+/** 解析重试间隔（秒）并换算成毫秒；非整数秒或越界返回 null。入参口径同 {@link parseRetryCount}。 */
+export function parseRetryDelayMs(raw: string | number): number | null {
+  const text = String(raw).trim();
+  if (!/^\d+$/.test(text)) return null;
+  const seconds = Number(text);
   if (seconds < MIN_RETRY_DELAY_SECONDS || seconds > MAX_RETRY_DELAY_SECONDS) return null;
   return seconds * 1000;
 }
@@ -44,8 +47,9 @@ export function toDelaySeconds(delayMs: number): number {
 export function useModelAdvancedSettings() {
   const store = useUserConfigStore();
 
-  const retriesDraft = ref(String(store.modelMaxRetries));
-  const delayDraft = ref(String(toDelaySeconds(store.modelMaxRetryDelayMs)));
+  // type="number" 的 v-model 会写回 number（清空时是空串），草稿因此按 string | number 收。
+  const retriesDraft = ref<string | number>(String(store.modelMaxRetries));
+  const delayDraft = ref<string | number>(String(toDelaySeconds(store.modelMaxRetryDelayMs)));
   const error = ref('');
   const saved = ref('');
 

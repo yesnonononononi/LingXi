@@ -33,6 +33,29 @@ test('重试输入只接受区间内的整数，越界返回 null 而不是夹�
   assert.equal(parseRetryDelayMs('0'), null);
   assert.equal(parseRetryDelayMs('61'), null);
   assert.equal(toDelaySeconds(10000), 10);
+
+  // `<input type="number">` 的 v-model 写回 number（清空才是空串），
+  // 曾经按字符串实现对 number 调 trim() 直接抛 TypeError。
+  assert.equal(parseRetryCount(5), 5);
+  assert.equal(parseRetryCount(11), null);
+  assert.equal(parseRetryCount(1.5), null);
+  assert.equal(parseRetryDelayMs(10), 10000);
+});
+
+test('数字输入框回填的 number 草稿照样能保存', async (t) => {
+  const writes: unknown[] = [];
+  t.mock.method(UserConfigAPI, 'updateCurrent', async (payload: unknown) => {
+    writes.push(payload);
+    return {code: 1};
+  });
+  const state = useModelAdvancedSettings();
+  // 模拟用户在 number 输入框里改值：v-model 给到草稿的就是 number。
+  state.retriesDraft.value = 4;
+  state.delayDraft.value = 5;
+
+  assert.equal(await state.saveRetries(), true);
+
+  assert.deepEqual(writes, [{modelMaxRetries: 4, modelMaxRetryDelayMs: 5000}]);
 });
 
 test('保存重试配置只发一次请求，两个字段同批落库', async (t) => {
