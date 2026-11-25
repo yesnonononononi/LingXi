@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import {createRequire} from 'node:module';
 import path from 'node:path';
 import {describe, test} from 'node:test';
+import {resolveTerminalTheme, TERMINAL_MIN_CONTRAST_RATIO} from '../../plugins/lingxi-terminal/src/xtermTheme';
+import {resolveTerminalOptions} from '../../plugins/lingxi-terminal/src/xtermOptions';
 
 /**
  * 终端插件的契约守卫。
@@ -81,6 +83,54 @@ describe('编码：中文不许乱码', () => {
       assert.match(script, /chcp 65001/, '只设 OutputEncoding 改不了控制台代码页');
     }
     assert.deepEqual(shellLaunch.shellArgs('bash'), []);
+  });
+});
+
+/**
+ * 配色守卫：终端的 ANSI 16 色必须落在宿主令牌上。
+ *
+ * <p>线上事故形态：亮色主题下 PowerShell 把输入行写成 `ESC[97m`（亮白），xterm 缺省调色板
+ * 里亮白≈纯白，而预览面板底也是纯白 —— 用户打进去的字直接看不见。这里把「16 个槽位都有
+ * 映射、亮白等于正文墨色」钉死，退回缺省调色板必红。</p>
+ */
+describe('配色：ANSI 调色板必须跟主题走', () => {
+  /** 亮色主题的一撮令牌（真实值取自 theme/tokens.css）。 */
+  const lightTokens: Record<string, string> = {
+    '--lx-preview-surface': '#ffffff',
+    '--lx-text-primary': '#0a0a0a',
+    '--lx-text-secondary': '#3f3f46',
+    '--lx-text-muted': '#71717a',
+    '--lx-text-faint': '#a1a1aa',
+    '--lx-accent': '#0a0a0a',
+    '--lx-canvas': '#ffffff',
+    '--lx-accent-soft': 'rgba(0, 0, 0, 0.05)',
+    '--lx-danger': '#e7000b',
+    '--lx-success': '#16a34a',
+    '--lx-warning': '#d97706',
+    '--lx-info': '#525252',
+  };
+  const read = (name: string): string => lightTokens[name] ?? '';
+  const theme = resolveTerminalTheme({getPropertyValue: read}) as Record<string, unknown>;
+
+  test('16 个槽位一个都不能留给 xterm 缺省值', () => {
+    const slots = [
+      'black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white',
+      'brightBlack', 'brightRed', 'brightGreen', 'brightYellow', 'brightBlue', 'brightMagenta', 'brightCyan', 'brightWhite',
+    ];
+    for (const slot of slots) {
+      assert.equal(typeof theme[slot], 'string', `${slot} 没有映射到主题令牌`);
+    }
+  });
+
+  test('亮白 = 正文墨色：白底上的输入文字不能消失', () => {
+    assert.equal(theme.background, '#ffffff');
+    assert.equal(theme.brightWhite, '#0a0a0a', 'PowerShell 输入行走 ESC[97m');
+    assert.equal(theme.white, '#3f3f46', 'ESC[37m 也要读得清');
+  });
+
+  test('对比度兜底接在 xterm 配置上', () => {
+    assert.equal(resolveTerminalOptions({getPropertyValue: read}).minimumContrastRatio, TERMINAL_MIN_CONTRAST_RATIO);
+    assert.ok(TERMINAL_MIN_CONTRAST_RATIO >= 4.5, '低于 AA 正文阈值就白设了');
   });
 });
 

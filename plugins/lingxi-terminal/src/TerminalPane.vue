@@ -6,6 +6,7 @@ import type {PluginRuntimeApi, RuntimeExitInfo, SpawnResult, TerminalShellInfo} 
 import {SHELL_PREF_KEY, useHostContext} from './host';
 import LxSelect from './lxSelect';
 import {resolveTerminalTheme} from './xtermTheme';
+import {resolveTerminalOptions} from './xtermOptions';
 
 /**
  * 一个终端面板：xterm 负责渲染与键盘，pty 在插件的 node 运行时里。
@@ -80,14 +81,7 @@ function scheduleSync(): void {
 }
 
 function createTerminal(): Terminal {
-  const instance = new Terminal({
-    fontFamily: '"Cascadia Mono", Consolas, "Microsoft YaHei Mono", monospace',
-    fontSize: 13,
-    lineHeight: 1.2,
-    cursorBlink: true,
-    scrollback: 5000,
-    theme: resolveTerminalTheme(),
-  });
+  const instance = new Terminal(resolveTerminalOptions());
   fit = new FitAddon();
   instance.loadAddon(fit);
   instance.open(hostEl.value as HTMLDivElement);
