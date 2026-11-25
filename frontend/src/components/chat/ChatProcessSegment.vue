@@ -79,7 +79,7 @@ const isRunningTurn = computed(() => props.turn
     <!-- 按钮名称描述展开对象，避免摘要让位后仍通过无障碍名称残留旧内容。 -->
     <button type="button" data-testid="process-segment-toggle" :aria-expanded="expanded"
       :aria-label="t('chat.message.process')"
-      class="flex w-full min-w-0 items-center gap-2 py-1 text-left text-xs cursor-pointer group text-lx-muted hover:text-lx-secondary"
+      class="flex w-full min-w-0 items-center gap-2 py-1 text-left text-lx-fs-md cursor-pointer group text-lx-muted hover:text-lx-secondary"
       @click="expanded = !expanded">
       <svg class="h-3.5 w-3.5 shrink-0 transition-transform" :class="expanded ? 'rotate-90' : ''"
         viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">

@@ -27,7 +27,7 @@
           data-testid="user-message-bubble"
           data-slot="user-message-bubble"
           :class="[
-            'min-w-0 max-w-full rounded-[18px] text-sm leading-relaxed whitespace-pre-wrap transition-colors [overflow-wrap:anywhere] overflow-hidden bg-lx-user-bubble-bg text-lx-user-bubble-ink dark:border dark:border-lx-border-subtle dark:shadow-xs',
+            'min-w-0 max-w-full rounded-[18px] text-lx-fs-xl leading-relaxed whitespace-pre-wrap transition-colors [overflow-wrap:anywhere] overflow-hidden bg-lx-user-bubble-bg text-lx-user-bubble-ink dark:border dark:border-lx-border-subtle dark:shadow-xs',
             userImageUrls.length || (parsedUserMessage.documents.length && !parsedUserMessage.text) ? 'p-2' : 'px-4 py-2.5',
           ]"
         >
@@ -87,7 +87,7 @@
       </div>
 
       <!-- 气泡下方时间与复制图标 (完全匹配左图)；受理被拒的气泡额外标「未发送」并给重发入口 -->
-      <div class="flex items-center gap-2 mt-1.5 text-xs text-lx-faint pr-1 select-none">
+      <div class="flex items-center gap-2 mt-1.5 text-lx-fs-md text-lx-faint pr-1 select-none">
         <span>{{ displayTime }}</span>
         <span v-if="props.message.isResumeSupplement">{{ t('chat.controls.supplementLabel') }}</span>
         <!-- 受理被拒：这条消息后端不存在（未进 transcript / 未进模型上下文），绝不呈现成已发送 -->
@@ -154,7 +154,7 @@
       >
       <div class="w-full min-w-0" data-testid="whole-process" data-slot="process-panel">
         <button v-if="showWholeProcessToggle" type="button" data-testid="whole-process-toggle" :aria-expanded="wholeProcessExpanded"
-          class="flex w-full min-w-0 items-center gap-2 py-1 text-left text-xs cursor-pointer"
+          class="flex w-full min-w-0 items-center gap-2 py-1 text-left text-lx-fs-md cursor-pointer"
           @click="processExpansion = !wholeProcessExpanded">
           <svg class="h-3.5 w-3.5 shrink-0 transition-transform" :class="wholeProcessExpanded ? 'rotate-90' : ''"
             viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
@@ -186,7 +186,7 @@
                   @select-sub-session="emit('selectSubSession', $event)" />
               </SlotOutlet>
             </template>
-            <div v-if="!processParts.length && props.message.isExploring" class="text-xs text-lx-muted" role="status">
+            <div v-if="!processParts.length && props.message.isExploring" class="text-lx-fs-md text-lx-muted" role="status">
               {{ t('chat.message.thinking') }}
             </div>
 
@@ -209,7 +209,7 @@
           <!-- 两侧等分剩余空间，保证提示始终居中。 -->
           <div class="flex-1 min-w-0 h-[1px] bg-lx-surface-active dark:bg-lx-surface-active/60"></div>
 
-          <div class="flex items-center gap-1.5 text-xs text-lx-muted font-normal shrink-0">
+          <div class="flex items-center gap-1.5 text-lx-fs-md text-lx-muted font-normal shrink-0">
             <svg class="w-3.5 h-3.5 opacity-80 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
               <polyline points="14 2 14 8 20 8"></polyline>
@@ -232,7 +232,7 @@
       <div
         v-if="bodyVisible"
         data-slot="assistant-body"
-        class="w-full text-sm font-normal my-1"
+        class="w-full text-lx-fs-xl font-normal my-1"
       >
         <slot name="body" v-bind="bodySlotProps">
           <SlotOutlet name="conversation.message.body" kind="single" :owner="bodySlotProps">
@@ -245,7 +245,7 @@
 
       <!-- 底部工具与状态栏 (对应右图：复制、赞、踩、重试、用量、耗时、时间) - 仅在会话生成结束时展示 -->
       <div v-if="inputNotice && isGroupTail !== false" role="status"
-           class="whitespace-pre-wrap text-xs text-lx-faint dark:text-lx-muted">{{ inputNotice }}</div>
+           class="whitespace-pre-wrap text-lx-fs-md text-lx-muted">{{ inputNotice }}</div>
 
       <!-- 本轮改动文件清单：数据随轮次视图同帧到达，卡片本身不发请求 -->
       <SlotOutlet
@@ -263,7 +263,7 @@
 
       <!-- 出现时机契约：活跃期只跟随后端终结/开始事件（isMessageCompleted）；非活跃期按 turnId 回答组 -->
       <!-- 收敛为组尾一次（isGroupTail !== false），避免同一轮次「本地气泡 + 对账行」并存时双工具条 -->
-      <div v-if="isMessageCompleted && isGroupTail !== false" data-slot="message-actions-bar" class="flex flex-wrap items-center gap-4 pt-1 text-xs text-lx-muted select-none">
+      <div v-if="isMessageCompleted && isGroupTail !== false" data-slot="message-actions-bar" class="flex flex-wrap items-center gap-4 pt-1 text-lx-fs-md text-lx-muted select-none">
         <slot name="actions" v-bind="actionsSlotProps">
           <SlotOutlet name="conversation.message.actions" kind="single" :owner="actionsSlotProps">
             <component :is="injectedActions" v-if="injectedActions" v-bind="actionsSlotProps" />

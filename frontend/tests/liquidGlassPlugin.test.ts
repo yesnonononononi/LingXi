@@ -13,11 +13,13 @@ import type {ElectronPluginsAPI} from '../src/utils/platform';
 const require = createRequire(import.meta.url);
 const {
   installFromDir,
+  inspectPluginAt,
   listInstalledPlugins,
   readEntrySource,
   readAssetDataUrl,
 } = require('../electron/plugins-manager.cjs') as {
   installFromDir: (root: string, sourceDir: string) => unknown;
+  inspectPluginAt: (dir: string) => unknown;
   listInstalledPlugins: (root: string) => Array<{
     id: string;
     name: string;
@@ -61,6 +63,9 @@ function setupEnv(pluginsRoot: string) {
   const api: ElectronPluginsAPI = {
     async list() {
       return { ok: true, plugins: listInstalledPlugins(pluginsRoot) };
+    },
+    async inspect(pluginId) {
+      return { ok: true, inspect: inspectPluginAt(join(pluginsRoot, pluginId)) };
     },
     async readEntry(pluginId) {
       const entry = readEntrySource(pluginsRoot, pluginId);
@@ -423,6 +428,20 @@ runWithPlugin('液态玻璃主题包插件可安装、应用注入整套样式/�
   assert.match(translucentOverrides['panel-surface'] ?? '', /^rgba\(/);
   assert.match(translucentOverrides['material-panel-backdrop'] ?? '', /^blur\(32px\)/);
 
+  // 各组件独立字体设置：sidebar / input / bubbles / modal 各自拥有独立的字号与颜色调节，互不强行绑定
+  for (const prefix of ['sidebar', 'input', 'bubbles', 'modal']) {
+    const sizeSlider = findControl(prefix, n => n.props?.[`data-lg-${prefix}-font-range`] === 'size');
+    const colorInput = findControl(prefix, n => n.props?.[`data-lg-${prefix}-font-color`] === 'dark');
+    assert.ok(sizeSlider && colorInput, `组件 ${prefix} 缺少独立字体设置控件`);
+  }
+  const bubblesSize = findControl('bubbles', n => n.props?.['data-lg-bubbles-font-range'] === 'size');
+  const bubblesColor = findControl('bubbles', n => n.props?.['data-lg-bubbles-font-color'] === 'dark');
+  (bubblesSize!.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '16' } });
+  (bubblesColor!.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '#abcdef' } });
+  const bubbleOverrides = globalThemeService.getSnapshot().overrides;
+  assert.equal(bubbleOverrides['user-bubble-ink'], '#abcdef');
+  assert.equal(bubbleOverrides['delegate-ink'], '#abcdef');
+
   // 开启「全局字体颜色覆盖」并设置浅色主文字，自动覆盖 text-primary 与深色半透明承载面
   const primaryColorInput = findControl('font', n => n.props?.['data-lg-color'] === 'primary');
   assert.ok(primaryColorInput);
@@ -503,6 +522,12 @@ test('宿主保留输入外壳与浮层的插件语义锚点', () => {
   const dropdown = readFileSync(resolve(process.cwd(), 'src/components/chat/ProjectDropdown.vue'), 'utf8');
   assert.match(dropdown, /data-slot="project-selector-trigger"/);
   assert.match(dropdown, /data-slot="project-selector-menu"/);
+
+  // 流式与思考文字统一使用 text-lx-primary-soft 与 --lx-font-size-* 令牌，避免过程文字与终态正文颜色/字号割裂
+  const mdRenderer = readFileSync(resolve(process.cwd(), 'src/components/chat/MarkdownRenderer.vue'), 'utf8');
+  assert.equal(mdRenderer.includes('text-lx-faint'), false, 'MarkdownRenderer 思考/过程文字不应使用过弱的 text-lx-faint');
+  assert.match(mdRenderer, /text-lx-primary-soft/);
+  assert.match(mdRenderer, /text-lx-fs-xl/);
 });
 
 /**

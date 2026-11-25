@@ -143,7 +143,7 @@ const handleContainerClick = async (event: MouseEvent) => {
   <div
     class="markdown-container markdown-stream-flow select-text"
     :class="[
-      props.thinkingText ? 'text-lx-faint' : 'text-lx-primary-soft',
+      'text-lx-primary-soft',
       { 'is-streaming': props.isThinking }
     ]"
     @click="handleContainerClick"
@@ -163,7 +163,7 @@ const handleContainerClick = async (event: MouseEvent) => {
       class="flex items-center select-none"
       role="status"
     >
-      <span class="text-sm font-medium tracking-wide lx-sweep-text">{{ t('chat.message.awaitModelResponse') }}</span>
+      <span class="text-lx-fs-xl font-medium tracking-wide lx-sweep-text">{{ t('chat.message.awaitModelResponse') }}</span>
     </div>
   </div>
 </template>

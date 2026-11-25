@@ -17,7 +17,7 @@ defineProps<{
 </script>
 
 <template>
-  <div class="text-xs text-lx-muted font-mono" :data-item-type="item.type">
+  <div class="text-lx-fs-md text-lx-muted font-mono" :data-item-type="item.type">
     {{ t('chat.message.noOutput') }}
   </div>
 </template>

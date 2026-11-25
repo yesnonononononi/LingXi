@@ -125,14 +125,14 @@ const copyResult = (): void => {
             :disabled="!canPreviewFile"
             :title="canPreviewFile ? t('chat.message.previewFile') : undefined"
             @click.stop="previewTarget()"
-            class="border-b border-dotted font-mono text-[12.5px] pb-px transition-colors truncate min-w-0"
+            class="border-b border-dotted font-mono text-lx-fs-lg pb-px transition-colors truncate min-w-0"
             :class="isDark ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-secondary'"
           >
             {{ cleanDisplayPath(meta?.target) }}
           </button>
           <span
             v-if="meta?.lineRange"
-            class="font-mono text-[11.5px] shrink-0 select-none"
+            class="font-mono text-lx-fs-md shrink-0 select-none"
             :class="isDark ? 'text-lx-faint' : 'text-lx-faint'"
           >
             {{ meta?.lineRange }}
@@ -180,7 +180,7 @@ const copyResult = (): void => {
             data-slot="process-tool-detail"
             class="w-full rounded-2xl border overflow-hidden mt-1.5 border-lx-border-subtle bg-lx-surface shadow-xs transition-colors"
           >
-            <div class="px-4 py-2.5 flex items-center justify-between gap-3 text-xs border-b border-lx-border-faint">
+            <div class="px-4 py-2.5 flex items-center justify-between gap-3 text-lx-fs-md border-b border-lx-border-faint">
               <div class="flex items-center gap-2.5 min-w-0 flex-1 overflow-hidden">
                 <span
                   :class="[
@@ -188,10 +188,10 @@ const copyResult = (): void => {
                     toolStatusDotClass(tool.status)
                   ]"
                 ></span>
-                <span class="text-lx-faint font-mono text-xs flex-shrink-0 select-none">
+                <span class="text-lx-faint font-mono text-lx-fs-md flex-shrink-0 select-none">
                   {{ tool.workDir }}
                 </span>
-                <span class="font-mono text-xs text-lx-primary-soft dark:text-lx-secondary truncate select-text">
+                <span class="font-mono text-lx-fs-md text-lx-primary-soft dark:text-lx-secondary truncate select-text">
                   {{ cleanDisplayPath(meta?.detail) }}
                 </span>
                 <!-- 卡片栏中的 diff 状态指示 -->
@@ -227,7 +227,7 @@ const copyResult = (): void => {
                 class="rounded-xl border border-lx-border-subtle bg-lx-surface-sunken overflow-hidden"
               >
                 <div
-                  class="max-h-[19rem] overflow-y-auto py-1.5 font-lx-code text-xs leading-5 select-text scrollbar-thin"
+                  class="max-h-[19rem] overflow-y-auto py-1.5 font-lx-code text-lx-fs-md leading-5 select-text scrollbar-thin"
                   :class="isDark ? 'text-lx-secondary' : 'text-lx-primary-soft'"
                 >
                   <div
@@ -244,16 +244,16 @@ const copyResult = (): void => {
               </div>
               <pre
                 v-else-if="tool.result"
-                :class="['font-mono text-xs leading-relaxed whitespace-pre-wrap overflow-x-auto max-h-[380px] scrollbar-thin select-text', isDark ? 'text-lx-secondary' : 'text-lx-primary-soft']"
+                :class="['font-mono text-lx-fs-md leading-relaxed whitespace-pre-wrap overflow-x-auto max-h-[380px] scrollbar-thin select-text', isDark ? 'text-lx-secondary' : 'text-lx-primary-soft']"
               >{{ unwrapToolResultEnvelope(tool.result) }}</pre>
-              <div v-else-if="tool.status === 'pending'" class="font-mono text-xs text-lx-warning/90 flex items-center gap-2">
+              <div v-else-if="tool.status === 'pending'" class="font-mono text-lx-fs-md text-lx-warning/90 flex items-center gap-2">
                 <span class="w-1.5 h-1.5 rounded-full bg-lx-warning animate-ping"></span>
                 <span>{{ t('chat.message.awaitingDecision') }}</span>
               </div>
-              <div v-else-if="isToolInProgress(tool.status)" class="font-mono text-xs text-lx-muted">{{ t('chat.message.toolInProgress') }}</div>
+              <div v-else-if="isToolInProgress(tool.status)" class="font-mono text-lx-fs-md text-lx-muted">{{ t('chat.message.toolInProgress') }}</div>
               <pre
                 v-else-if="shouldShowToolArguments(tool.toolName) && tool.query"
-                :class="['font-mono text-xs leading-relaxed whitespace-pre-wrap overflow-x-auto select-text', isDark ? 'text-lx-muted' : 'text-lx-tertiary']"
+                :class="['font-mono text-lx-fs-md leading-relaxed whitespace-pre-wrap overflow-x-auto select-text', isDark ? 'text-lx-muted' : 'text-lx-tertiary']"
               >{{ tool.query }}</pre>
               <div v-else class="text-xs text-lx-muted font-mono">
                 {{ t('chat.message.noOutput') }}

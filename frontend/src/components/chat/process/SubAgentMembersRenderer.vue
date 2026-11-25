@@ -57,7 +57,7 @@ const openMember = (tool: ToolCallTrace): void => {
     v-if="members.length"
     data-slot="process-sub-agent"
     :class="[
-      'w-full min-w-0 px-3.5 py-2.5 rounded-2xl border flex items-center justify-between gap-3 text-xs select-none transition-colors overflow-hidden',
+      'w-full min-w-0 px-3.5 py-2.5 rounded-2xl border flex items-center justify-between gap-3 text-lx-fs-md select-none transition-colors overflow-hidden',
       isDark ? 'bg-lx-panel-surface/70 border-lx-panel-border text-lx-secondary' : 'bg-lx-accent-soft/70 border-lx-accent-soft/80 text-lx-accent'
     ]"
   >
@@ -86,7 +86,7 @@ const openMember = (tool: ToolCallTrace): void => {
         :key="tc.id || idx"
         @click="openMember(tc)"
         :class="[
-          'px-2.5 py-1 rounded-xl text-xs font-medium border flex items-center gap-1.5 transition cursor-pointer shrink-0',
+          'px-2.5 py-1 rounded-xl text-lx-fs-md font-medium border flex items-center gap-1.5 transition cursor-pointer shrink-0',
           isDark ? 'border-lx-accent/30 bg-lx-accent/15 hover:bg-lx-accent-hover/25 text-lx-accent' : 'border-lx-accent-soft bg-lx-surface-elevated hover:bg-lx-accent-soft text-lx-accent'
         ]"
         :title="memberTitle(tc, idx)"
