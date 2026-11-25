@@ -1,0 +1,17 @@
+{
+  "name": "@lingxi/desktop-pet",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "gate": "node scripts/check-pet-geometry.mjs && node scripts/check-pet-layers.mjs && node scripts/check-pet-poses.mjs && node scripts/check-pet-sequences.mjs",
+    "build:geometry": "node scripts/build-pet-geometry.mjs",
+    "build:assets": "node scripts/build-pet-assets.mjs",
+    "build:layers": "node scripts/build-pet-layers.mjs",
+    "build:poses": "node scripts/build-pet-poses.mjs",
+    "build:face": "node scripts/build-pet-face-tiles.mjs",
+    "build:sequences": "node scripts/build-pet-sequences.mjs",
+    "test:mutate": "node scripts/pet-dev-mutation-selfcheck.mjs",
+    "test": "node --test tests/petGeometry.test.cjs tests/petRepoRoot.test.cjs tests/petPoseSlice2Export.test.cjs tests/petAssetManifest.test.cjs tests/petAssetTracking.test.cjs tests/petBudget.test.cjs tests/petPoseDedup.test.cjs && npx --prefix ../../frontend tsx --test tests/*.test.ts tests/qa-pose-slice2-*.test.cjs"
+  }
+}

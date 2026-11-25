@@ -123,9 +123,11 @@ export function checkPlugin(dir) {
   // 形态决定超集规则：包形态走 lx-plugin:// 协议，单文件走 Blob/data URL
   const manifestPath = path.join(dir, 'manifest.json');
   let moduleKind = 'single';
+  let manifest = null;
   if (fs.existsSync(manifestPath)) {
     try {
-      moduleKind = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))?.frontend?.module === 'package' ? 'package' : 'single';
+      manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      moduleKind = manifest?.frontend?.module === 'package' ? 'package' : 'single';
     } catch {
       moduleKind = 'single';
     }
@@ -135,10 +137,23 @@ export function checkPlugin(dir) {
     return {name, problems: ['缺少产物 dist/index.js（先跑 npm run plugins:build）']};
   }
 
-  // 产物目录只允许契约里的两个文件：多出来的 chunk 说明 cssCodeSplit 或分包又开了。
+  // 产物目录只允许契约里的入口与已声明窗口产物：多出来的 chunk 说明 cssCodeSplit 或分包又开了。
   const produced = fs.readdirSync(distDir).sort();
-  const expected = fs.existsSync(stylesPath) ? ['index.css', 'index.js'] : ['index.js'];
-  const extra = produced.filter(file => !expected.includes(file));
+  const expectedSet = new Set(['index.js']);
+  if (fs.existsSync(stylesPath)) expectedSet.add('index.css');
+  const windowEntries = [];
+  for (const winSpec of Array.isArray(manifest?.contributes?.windows) ? manifest.contributes.windows : []) {
+    const rel = typeof winSpec?.entry === 'string' ? winSpec.entry.replace(/^\.?\//, '') : '';
+    if (!rel.startsWith('dist/')) continue;
+    const jsName = rel.slice('dist/'.length);
+    expectedSet.add(jsName);
+    windowEntries.push(jsName);
+    const cssName = jsName.replace(/\.m?js$/i, '.css');
+    if (cssName !== jsName && fs.existsSync(path.join(distDir, cssName))) {
+      expectedSet.add(cssName);
+    }
+  }
+  const extra = produced.filter(file => !expectedSet.has(file));
   if (extra.length > 0) {
     problems.push(`C-1 产物含多余文件 ${extra.join(', ')}（必须单 chunk + 单 CSS）`);
   }

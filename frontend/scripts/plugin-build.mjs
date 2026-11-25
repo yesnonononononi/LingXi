@@ -281,6 +281,52 @@ export async function buildPlugin(dir) {
   }
 
   const hash = stampSourceHash(entryPath, srcDir);
+
+  const windows = Array.isArray(manifest.contributes?.windows) ? manifest.contributes.windows : [];
+  const builtWindowEntries = new Set();
+  for (const winSpec of windows) {
+    const winEntryRel = typeof winSpec?.entry === 'string' ? winSpec.entry.replace(/^\.?\//, '') : '';
+    if (!winEntryRel || builtWindowEntries.has(winEntryRel)) continue;
+    builtWindowEntries.add(winEntryRel);
+    const baseName = path.posix.basename(winEntryRel, path.posix.extname(winEntryRel));
+    const winSrc = path.join(srcDir, `${baseName}.ts`);
+    if (!fs.existsSync(winSrc)) {
+      throw new Error(`${name}: contributes.windows[${winSpec.id}] 声明了 ${winEntryRel}，但缺少源码 src/${baseName}.ts`);
+    }
+    await build({
+      root: dir,
+      configFile: false,
+      logLevel: 'warn',
+      build: {
+        outDir: distDir,
+        emptyOutDir: false,
+        cssCodeSplit: false,
+        target: 'chrome120',
+        assetsInlineLimit: 1024 * 1024,
+        lib: {
+          entry: winSrc,
+          formats: ['es'],
+          fileName: () => path.posix.basename(winEntryRel),
+          cssFileName: baseName,
+        },
+        rollupOptions: {output: {inlineDynamicImports: true, sourcemap: false}},
+      },
+      css: {
+        modules: {
+          localsConvention: 'camelCaseOnly',
+          generateScopedName: 'lx-[name]-[local]-[hash:base64:5]',
+        },
+      },
+      plugins: [vue(), hostVueShim(), hostDependencyResolver(name, declaredDeps)],
+    });
+    const outWinPath = path.join(dir, winEntryRel);
+    if (!fs.existsSync(outWinPath)) throw new Error(`${name}: 构建没有产出 ${winEntryRel}`);
+    if (fs.statSync(outWinPath).size > MAX_JS_BYTES) {
+      throw new Error(`${name}: 窗口入口 ${winEntryRel} 超过上限 ${MAX_JS_BYTES}`);
+    }
+    stampSourceHash(outWinPath, srcDir);
+  }
+
   return {name, dir, jsBytes, hasStyles, sourceHash: hash};
 }
 

@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 3,
+  "id": "desktop-pet",
+  "name": "桌面宠物",
+  "version": "1.0.0",
+  "description": "可交互桌面宠物挂件，支持多姿态、跟随、自由漫游与右键菜单。",
+  "author": "LingXi",
+  "builtin": false,
+  "frontend": {
+    "module": "package",
+    "main": "dist/index.js"
+  },
+  "permissions": ["window", "storage", "settings"],
+  "contributes": {
+    "windows": [
+      {
+        "id": "float",
+        "title": "桌宠",
+        "entry": "dist/window.js",
+        "defaultVisible": false,
+        "window": {
+          "width": 360,
+          "height": 540,
+          "transparent": true,
+          "frame": false,
+          "focusable": false,
+          "hasShadow": false,
+          "resizable": false,
+          "movable": false,
+          "skipTaskbar": true,
+          "alwaysOnTop": true,
+          "placement": "bottom-right",
+          "clickThrough": "manual"
+        }
+      }
+    ],
+    "tray": [
+      {
+        "id": "toggle",
+        "label": "显示桌宠",
+        "type": "checkbox",
+        "target": "window:float"
+      }
+    ]
+  }
+}
