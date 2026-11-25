@@ -69,6 +69,11 @@ export interface DeleteSessionResult {
   message: string;
 }
 
+/** 分叉结果：成功必须带回后端建出的会话实体（分支会话 id 只能来自后端）。 */
+export type BranchSessionResult =
+  | { ok: true; data: SessionVO }
+  | { ok: false; message: string };
+
 /** 7. 统一 chatApi 导出，供 UI 层直接调用 */
 export const chatApi = {
   /**
@@ -290,6 +295,8 @@ export const chatApi = {
               // 免得日后草稿进列表时前端把它当普通会话塞进侧栏。
               isDraft: item.isDraft === true,
               renderStatus: item.renderStatus,
+              // 侧栏分叉标识的唯一判据（不认名字后缀）
+              branchSourceSessionId: item.branchSourceSessionId ?? null,
               version: item.version,
               lastOutcome: item.lastOutcome,
               messages: []
@@ -530,6 +537,7 @@ export const chatApi = {
           teamId: meta?.teamId ?? null,
           agentId: meta?.agentId,
           rootSessionId: meta?.rootSessionId,
+          branchSourceSessionId: meta?.branchSourceSessionId ?? null,
           runStatus: meta?.runStatus,
           isRead: meta?.isRead,
           isPinned: meta?.isPinned,
@@ -621,6 +629,27 @@ export const chatApi = {
       return isOk(res.code);
     } catch {
       return false;
+    }
+  },
+
+  /**
+   * 会话分叉：返回新建会话的权威实体，失败给出可直接展示的业务文案。
+   *
+   * <p>不返回布尔：调用方必须拿到新会话 id 才能切过去，凭空造一个 id 属于伪造权威事实。</p>
+   */
+  async branchSession(sessionId: string, turnId: string): Promise<BranchSessionResult> {
+    try {
+      const res = await SessionAPI.branch(sessionId, turnId);
+      if (isOk(res.code) && res.data) {
+        return { ok: true, data: res.data };
+      }
+      if (isOk(res.code)) {
+        return { ok: false, message: t('chat.branch.failed') };
+      }
+      return { ok: false, message: describeFetchFailure(classifyResult(res)) };
+    } catch (err) {
+      console.error(`Failed to branch session ${sessionId} at turn ${turnId}:`, err);
+      return { ok: false, message: describeFetchFailure(err) };
     }
   },
 };

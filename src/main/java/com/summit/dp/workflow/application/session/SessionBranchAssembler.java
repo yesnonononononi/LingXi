@@ -72,6 +72,8 @@ public class SessionBranchAssembler {
                 .nameAuto(false)
                 .workspaceId(source.getWorkspaceId())
                 .teamId(source.getTeamId())
+                // 侧栏分叉标识只认这一位，不靠名字后缀（用户改名后后缀就没了）。
+                .branchSourceSessionId(source.getId())
                 .createTime(Instant.now())
                 .build();
     }

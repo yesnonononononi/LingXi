@@ -564,6 +564,13 @@ export const messages: MessageSchema = {
       noReadableBody: '响应没有可读的 body，无法读取 SSE 流',
     },
     chat: {
+      branch: {
+        action: '从这里分叉：把这轮及之前的历史复制成一个新会话',
+        unavailable: '这一轮还没有可用的轮次信息，暂时不能分叉',
+        waitUntilIdle: '请先等当前回答结束或停止生成',
+        running: '正在复制历史到新会话…',
+        failed: '分叉失败，请重试',
+      },
       contextFact: {
         changedTitle: '上下文被改变',
         rebuiltTitle: '上下文被重建',
@@ -907,6 +914,7 @@ export const messages: MessageSchema = {
         pin: '置顶会话',
         unpin: '取消置顶',
         pinnedBadge: '已置顶',
+        branchBadge: '这个会话是从别的会话分叉出来的',
         pinFailed: '置顶操作失败，请重试',
         systemSettings: '系统设置',
         settings: '设置',
@@ -2363,6 +2371,13 @@ export const messages: MessageSchema = {
       noReadableBody: 'The response has no readable body; cannot read the SSE stream',
     },
     chat: {
+      branch: {
+        action: 'Branch from here: copy this round and everything before it into a new chat',
+        unavailable: 'No turn info for this round yet, cannot branch',
+        waitUntilIdle: 'Wait for the current answer to finish or stop it first',
+        running: 'Copying history into a new chat…',
+        failed: 'Branch failed, please retry',
+      },
       contextFact: {
         changedTitle: 'Context changed',
         rebuiltTitle: 'Context rebuilt',
@@ -2706,6 +2721,7 @@ export const messages: MessageSchema = {
         pin: 'Pin conversation',
         unpin: 'Unpin conversation',
         pinnedBadge: 'Pinned to top',
+        branchBadge: 'This chat was branched from another chat',
         pinFailed: 'Failed to update pin, please retry',
         systemSettings: 'System settings',
         settings: 'Settings',

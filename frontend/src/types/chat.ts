@@ -306,6 +306,8 @@ export interface ChatSession {
   teamId?: string | null;            // 绑定的协作团队 ID（未绑定为 null；后端 JSON 序列化为字符串）
   agentId?: number | string;         // 关联的 Agent ID
   rootSessionId?: number | string;   // 关联的根会话 ID
+  /** 分叉来源会话 id；缺省表示不是分叉会话（侧栏分叉标识的唯一判据）。 */
+  branchSourceSessionId?: number | string | null;
   runStatus?: SessionVO['runStatus'];
   lastOutcome?: SessionVO['lastOutcome'];
   hasMoreMessages?: boolean;         // 游标分页：是否还有更多消息
@@ -723,6 +725,12 @@ export interface SessionVO {
   name?: string;
   agentId?: number | string;
   rootSessionId?: number | string;
+  /**
+   * 分叉来源会话 id；缺省表示不是分叉会话。
+   *
+   * <p>侧栏的分叉标识只认这一位，不认会话名里的「（分叉）」后缀（用户能改名）。</p>
+   */
+  branchSourceSessionId?: number | string | null;
   createTime?: string | number;
   updateTime?: string | number;
   /** 仅树查询返回消息条数；缺失表示未查询。 */

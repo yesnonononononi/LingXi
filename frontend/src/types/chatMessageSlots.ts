@@ -49,6 +49,17 @@ export interface ChatMessageActionsSlotProps {
    * 替换实现不得自己调 navigator.clipboard，否则会出现两条写入路径与两套反馈。
    */
   readonly copyText: (text: string) => void;
+  /**
+   * 从这里分叉：把该组轮次及之前的历史复制成新的独立会话。
+   *
+   * <p>回调由宿主（ChatView → useChatView）提供；替换实现也要照抄 {@link canBranch} 的判定，
+   * 不要自己猜「能不能分叉」。</p>
+   */
+  readonly onBranch: () => void;
+  /** 能否分叉：轮次快照未到或当前正在生成时为 false（后端同样会拒，别让用户白点一次）。 */
+  readonly canBranch: boolean;
+  /** 分叉按钮的 title：禁用时说明为什么不能点。 */
+  readonly branchTitle: string;
 }
 
 /** 用户消息气泡插槽 props。 */

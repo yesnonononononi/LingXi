@@ -13,6 +13,7 @@ import type {ChatSession} from '../../types/chat';
 import {t} from '../../i18n';
 import {isSessionActive} from '../../utils/session';
 import {PIN_PATH} from '../../utils/sessionPinIcons';
+import {BRANCH_PATH} from '../../utils/branchIcon';
 import SessionStateIndicator from './SessionStateIndicator.vue';
 import SessionPinButton from './SessionPinButton.vue';
 import SidebarSubSessions from './SidebarSubSessions.vue';
@@ -90,6 +91,22 @@ const editingTitle = defineModel<string>('editingTitle', {required: true});
       />
       <span v-else class="block truncate" :title="session.title || t('session.newConversation')">{{ session.title || t('session.newConversation') }}</span>
     </div>
+
+    <!--
+      分叉标识：常驻显示（不 hover 也在），位置在标题之后、置顶标识之前。
+      判据只认后端 branchSourceSessionId —— 会话名里的「（分叉）」是文案，用户改名就没了。
+      与置顶标识同样在 hover 时淡出，把位置让给行内操作条。
+    -->
+    <span
+      v-if="session.branchSourceSessionId != null"
+      data-testid="session-branch-badge"
+      :title="t('chat.sidebar.branchBadge')"
+      class="flex shrink-0 items-center text-lx-accent transition-opacity group-hover/session:opacity-0"
+    >
+      <svg class="w-3 h-3" viewBox="0 0 1024 1024" fill="currentColor" aria-hidden="true">
+        <path :d="BRANCH_PATH" />
+      </svg>
+    </span>
 
     <!--
       置顶标识：常驻显示，不 hover 也能一眼看出哪些会话被置顶了（此前只有 hover 出来的行内

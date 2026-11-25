@@ -377,6 +377,7 @@ public class SessionServiceImpl implements SessionService {
                 .agentId(session.getAgentId())
                 .agentName(agentName)
                 .rootSessionId(session.getRootSessionId()).createTime(session.getCreateTime())
+                .branchSourceSessionId(session.getBranchSourceSessionId())
                 .updateTime(session.getUpdateTime())
                 .workspaceId(session.getWorkspaceId())
                 .teamId(session.getTeamId())

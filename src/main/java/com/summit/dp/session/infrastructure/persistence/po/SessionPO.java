@@ -61,6 +61,13 @@ public class SessionPO {
     /** 关联 workspace 表，可空（会话未绑定工作空间） */
     private Long workspaceId;
     /**
+     * 分叉来源会话 id；NULL=不是分叉出来的会话。
+     *
+     * <p><b>必须 NEVER</b>：只在分叉落库那一刻写入，之后任何整行回写（改名、上下文用量）都不该动它。</p>
+     */
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private Long branchSourceSessionId;
+    /**
      * 绑定的协作团队；NULL=非团队会话。
      *
      * <p><b>必须 IGNORED</b>：解绑（把 team_id 写回 NULL）是合法操作，而 MyBatis-Plus 的

@@ -106,6 +106,17 @@ export class SessionAPI {
   }
 
   /**
+   * 会话分叉：把某一轮及之前的历史复制成一个新的独立根会话。
+   *
+   * <p>对应后端 {@code POST /session/branch?sessionId=&turnId=}，返回新建的分叉会话。
+   * 复制是逐行插入（几百行起），超时按普通写操作走默认预算即可。</p>
+   */
+  static async branch(sessionId: number | string, turnId: number | string): Promise<Result<SessionVO>> {
+    const query = `?sessionId=${encodeURIComponent(String(sessionId))}&turnId=${encodeURIComponent(String(turnId))}`;
+    return http.post<any, Result<SessionVO>>(`/session/branch${query}`);
+  }
+
+  /**
    * 删除会话树。
    *
    * <p>超时必须单独给预算，见 {@link TREE_DELETE_TIMEOUT_MS}：默认 10s 会把正常的大树删除

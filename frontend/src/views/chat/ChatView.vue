@@ -205,6 +205,7 @@
             @selectSubSession="handleSelectSubSessionOption"
             @resendUnsent="handleResendUnsent"
             @editResend="executionControls.edit"
+            @branch="handleBranchSession"
           />
 
           <!-- 悬浮“回到底部” / “新内容” 提示按钮 -->
@@ -894,6 +895,7 @@ const {
   envType,
   selectedAgentId,
   handleResendUnsent,
+  handleBranchSession,
   executionControls,
   backgroundTasks,
   checklist,

@@ -287,6 +287,7 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
                         : session.getRootSessionId())
                 .agentId(session.getAgentId())
                 .teamId(session.getTeamId())
+                .branchSourceSessionId(session.getBranchSourceSessionId())
                 .contextTokenCount(session.getContextTokenCount())
                 .contextMaxTokens(session.getContextMaxTokens())
                 .contextRatio(session.getContextRatio() == null ? null
@@ -307,6 +308,7 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
                 .rootSessionId(po.getRootSessionId())
                 .agentId(po.getAgentId())
                 .teamId(po.getTeamId())
+                .branchSourceSessionId(po.getBranchSourceSessionId())
                 .contextTokenCount(po.getContextTokenCount())
                 .contextMaxTokens(po.getContextMaxTokens())
                 .contextRatio(po.getContextRatio() == null ? null : po.getContextRatio().doubleValue())

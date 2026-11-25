@@ -13,6 +13,7 @@ import TokenUsagePopover from './TokenUsagePopover.vue';
 import {computed} from 'vue';
 import {t} from '../../i18n';
 import {resolveMessageTiming} from '../../utils/tokenUsage';
+import {BRANCH_PATH} from '../../utils/branchIcon';
 import type {ChatMessageActionsSlotProps} from '../../types/chatMessageSlots';
 
 defineOptions({ inheritAttrs: false });
@@ -60,6 +61,31 @@ const messageTiming = computed(() => resolveMessageTiming(props.turn, props.mess
       :title="props.execStatusMeta.errorReason"
     >{{ t('common.colon') }}{{ props.execStatusMeta.errorReason }}</span>
   </div>
+
+  <!--
+    分叉入口：放在「执行状态」之后、用量之前（用户指定的位置）。
+    只在组尾操作条上出现一次，点它 = 以该组轮次为界分叉会话。
+    禁用时保持可见（让用户知道有这功能），但不可点并在 title 里说明原因。
+  -->
+  <button
+    type="button"
+    data-testid="message-branch"
+    data-slot="message-action-branch"
+    :disabled="!props.canBranch"
+    :aria-label="props.branchTitle"
+    :title="props.branchTitle"
+    @click="props.onBranch"
+    :class="[
+      'transition p-0.5',
+      props.canBranch
+        ? 'hover:text-lx-accent-hover cursor-pointer'
+        : 'opacity-40 cursor-not-allowed'
+    ]"
+  >
+    <svg class="w-3.5 h-3.5" viewBox="0 0 1024 1024" fill="currentColor" aria-hidden="true">
+      <path :d="BRANCH_PATH" />
+    </svg>
+  </button>
 
   <TokenUsagePopover v-if="props.showExecutionMeta" data-slot="message-action-usage" class="shrink-0"
     :usage="props.tokenUsage" :timing="messageTiming" :model-name="props.turn?.modelName"

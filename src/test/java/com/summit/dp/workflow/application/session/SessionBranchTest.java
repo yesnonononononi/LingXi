@@ -184,6 +184,8 @@ class SessionBranchTest {
         assertFalse(copiedSession.isNameAuto());
         assertEquals(7L, copiedSession.getWorkspaceId());
         assertNull(copiedSession.getDraftKey());
+        // 侧栏分叉标识的判据：写死来源会话，不靠名字后缀
+        assertEquals(SOURCE_SESSION, copiedSession.getBranchSourceSessionId());
 
         // 轮次：只含分叉点及之前，执行不复制，来源轮次记下来
         List<ChatTurn> copiedTurns = turnRepository.findUpTo(branchSessionId, Long.MAX_VALUE);

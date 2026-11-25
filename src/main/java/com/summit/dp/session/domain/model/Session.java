@@ -98,6 +98,14 @@ public class Session {
     private Long workspaceId;
 
     /**
+     * 分叉来源会话 id；{@code null}=不是分叉出来的会话。
+     *
+     * <p>写一次就定：分叉落库时写入源会话，之后不变。侧栏靠它显示分叉标识 ——
+     * 会话名里的「（分叉）」后缀是给人看的文案，用户一改名就没了，不能当判据。</p>
+     */
+    private final Long branchSourceSessionId;
+
+    /**
      * 绑定的协作团队；{@code null}=非团队会话。
      *
      * <p>可变：由前端团队选择同步（见 {@link #changeTeam}）。与 workspaceId 不同 ——

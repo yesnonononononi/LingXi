@@ -431,7 +431,21 @@ const emit = defineEmits<{
   /** 重发一条「未发送」的提问（受理被拒留下的本地气泡）。 */
   (e: 'resendUnsent', messageId: string): void;
   (e: 'editResend', message: ChatMessage): void;
+  /** 以该组轮次为界分叉会话：只带轮次 id，会话 id 由宿主按当前会话补齐。 */
+  (e: 'branch', turnId: string): void;
 }>();
+
+/**
+ * 能否从这里分叉：轮次快照未到（旧数据/未采集）或当前仍在生成时不允许。
+ *
+ * <p>生成中后端会直接拒（会话仍有未结束的执行），前端先拦一道，免得用户点了白等一次失败。</p>
+ */
+const canBranch = computed(() => Boolean(props.turn?.turnId) && !props.isSending);
+const branchTitle = computed(() => {
+  if (!props.turn?.turnId) return t('chat.branch.unavailable');
+  if (props.isSending) return t('chat.branch.waitUntilIdle');
+  return t('chat.branch.action');
+});
 
 // 复制反馈（消息正文按布尔键控；见 composables/useCopyFeedback.ts）
 const { isCopied: copied, copy: copyContentRaw } = useCopyFeedback();
@@ -721,7 +735,13 @@ const actionsSlotProps = computed<ChatMessageActionsSlotProps>(() => ({
   copied: copied.value,
   copyContent,
   // 与 copyContent 共用同一个 useCopyFeedback 实例：反馈状态同源，替换实现不会出现「复制了但提示不亮」。
-  copyText: copyContentRaw
+  copyText: copyContentRaw,
+  onBranch: () => {
+    const turnId = props.turn?.turnId;
+    if (turnId) emit('branch', turnId);
+  },
+  canBranch: canBranch.value,
+  branchTitle: branchTitle.value
 }));
 
 

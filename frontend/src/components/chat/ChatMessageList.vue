@@ -77,6 +77,7 @@
               onSelectSubSession: (id: string | number) => emit('selectSubSession', id),
               onResendUnsent: (id: string) => emit('resendUnsent', id),
               onEditResend: (message: ChatMessage) => emit('editResend', message),
+              onBranch: (turnId: string) => emit('branch', turnId),
             }"
           >
             <component
@@ -96,6 +97,7 @@
               :onSelectSubSession="(id: string | number) => emit('selectSubSession', id)"
               :onResendUnsent="(id: string) => emit('resendUnsent', id)"
               :onEditResend="(message: ChatMessage) => emit('editResend', message)"
+              :onBranch="(turnId: string) => emit('branch', turnId)"
             />
             <ChatMessageItem
               v-else
@@ -113,6 +115,7 @@
               @selectSubSession="(id) => emit('selectSubSession', id)"
               @resendUnsent="(id) => emit('resendUnsent', id)"
               @editResend="message => emit('editResend', message)"
+              @branch="(turnId) => emit('branch', turnId)"
             />
           </SlotOutlet>
         </template>
@@ -163,6 +166,7 @@ const emit = defineEmits<{
   /** 透传「未发送」气泡的重发请求（宿主负责清理本地气泡并重走发送链路）。 */
   (e: 'resendUnsent', messageId: string): void;
   (e: 'editResend', message: ChatMessage): void;
+  (e: 'branch', turnId: string): void;
 }>();
 
 const scrollLoaderRef = ref<InstanceType<typeof ScrollCursorLoader> | null>(null);

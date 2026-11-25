@@ -1349,6 +1349,8 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     handleSelectPrompt,
     /** 重发一条「未发送」的提问（受理被拒留下的幽灵气泡）。 */
     handleResendUnsent,
+    /** 从某一轮分叉会话：新会话由后端建，成功后切过去。 */
+    handleBranchSession: sessionList.handleBranchSession,
     // 历史
     handleLoadMoreHistory,
     handleRetryLoadMoreHistory,

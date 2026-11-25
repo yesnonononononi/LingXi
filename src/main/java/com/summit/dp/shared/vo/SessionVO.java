@@ -69,6 +69,13 @@ public class SessionVO {
     /** 所属根会话 ID；0 表示自身就是根会话（团队模式下的委派发起会话） */
     @JsonSerialize(using = ToStringSerializer.class)
     private Long rootSessionId;
+    /**
+     * 分叉来源会话 id；{@code null} 表示不是分叉出来的会话。
+     *
+     * <p>侧栏的分叉标识只认这一位：会话名里的「（分叉）」是文案，改名就没了。</p>
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long branchSourceSessionId;
     /** 会话创建时间；子会话用它与父消息流按时间归并 */
     private Instant createTime;
     /** 会话最近更新时间。 */

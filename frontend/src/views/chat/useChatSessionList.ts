@@ -202,6 +202,32 @@ export function useChatSessionList(options: ChatSessionListOptions) {
     }
   };
 
+  /**
+   * 从这里分叉：以该轮次为界把历史复制成新的独立会话，成功后切过去。
+   *
+   * <p>新会话的 id 只认后端返回值（分叉是后端建实体），本地不造 id；
+   * 列表也必须重拉 —— 名字、分组位置、分叉标识全在库里。</p>
+   *
+   * <p>整段写入是后端的事务脚本（几百行插入），必须给进行中提示。</p>
+   */
+  const handleBranchSession = async (turnId: string): Promise<void> => {
+    const sessionId = localActiveId.value;
+    if (!sessionId) return;
+    const closeBusy = busy({content: t('chat.branch.running')});
+    let result: Awaited<ReturnType<typeof chatApi.branchSession>>;
+    try {
+      result = await chatApi.branchSession(sessionId, turnId);
+    } finally {
+      closeBusy();
+    }
+    if (!result.ok) {
+      void notice(result.message);
+      return;
+    }
+    await reconcileSessionList();
+    await handleSelectSession(String(result.data.id));
+  };
+
   const handleDeleteSession = async (id: string) => {
     const session = localSessions.value.find(s => s.id === id);
     // 硬性门槛：会话处于活跃状态时禁止删除
@@ -326,6 +352,7 @@ export function useChatSessionList(options: ChatSessionListOptions) {
     handleNewSession,
     handleDeleteSession,
     handleRenameSession,
+    handleBranchSession,
     handleTogglePin,
     handleClearSessions,
     handleClearCurrentSession,
