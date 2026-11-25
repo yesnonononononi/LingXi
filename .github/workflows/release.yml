@@ -145,7 +145,7 @@ jobs:
       - name: 校验安装包内的内置插件清单
         working-directory: frontend
         run: |
-          node -e "const fs=require('fs');const dir=require('path').resolve('../plugins-dist');const zips=fs.existsSync(dir)?fs.readdirSync(dir).filter(f=>f.endsWith('.zip')):[];if(zips.length===0){console.error('::error::plugins-dist 里没有 zip，安装包会缺内置插件');process.exit(1);}console.log('内置插件 zip:',zips.join(', '));"
+          node -e "const fs=require('fs');const dir=require('path').resolve('../plugins-dist/builtin');const zips=fs.existsSync(dir)?fs.readdirSync(dir).filter(f=>f.endsWith('.zip')):[];if(zips.length===0){console.error('::error::plugins-dist/builtin 里没有 zip，安装包会缺内置插件');process.exit(1);}console.log('内置插件 zip:',zips.join(', '));"
 
       - name: 构建并打包（产出 nsis + latest.yml，但不发布）
         working-directory: frontend

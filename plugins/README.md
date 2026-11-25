@@ -420,7 +420,7 @@ npm run plugins:pack        :: 内部先跑 plugins:build:check，再从源码�
 ```
 
 `plugins-dist/` 是 .gitignore 目录，干净 runner 上本来就不存在，而 electron-builder 的
-`extraResources` 从 `../plugins-dist` 取 `*.zip` —— 少一步 plugins:pack，打出来的包一个内置插件都没有，
+`extraResources` 从 `../plugins-dist/builtin` 取 `*.zip`（外部分发包输出到 `../plugins-dist/market`）—— 少一步 plugins:pack，打出来的包一个内置插件都没有，
 而所有闸门照样全绿。`release.yml` 在 electron-builder 之前显式跑它并核对 zip 非空；
 `tests/pluginReleasePipeline.test.cjs` 守着这条链（含每个 `app:build*` 都必须经过 plugins:pack）。
 
@@ -432,3 +432,39 @@ npm run plugins:pack        :: 内部先跑 plugins:build:check，再从源码�
   调试时用设置 → 插件 → 「从目录安装」重装，或把文件覆盖到快照目录后 停用 → 启用。
 - 开发态 `userData` = `%APPDATA%\aether-agent-chat-development`，打包态 `%APPDATA%\LX`。
 - 「重新扫描」只重读 manifest，不复制文件；`refreshFromSource` 需要快照里的 `.source.json`（老快照没有，会拒绝）。
+
+---
+
+## 8. 桌面悬浮窗口与托盘贡献（`contributes.windows` / `contributes.tray`）
+
+需要独立桌面悬浮窗口（桌宠、便签、计时器等）的插件可在 `manifest.json` 声明 `window` 权限与窗口规格，无需自己启动 Electron 进程：
+
+```json
+{
+  "schemaVersion": 3,
+  "id": "my-widget",
+  "permissions": ["window", "storage"],
+  "contributes": {
+    "windows": [{
+      "id": "float",
+      "title": "悬浮挂件",
+      "entry": "dist/window.js",
+      "defaultVisible": false,
+      "window": {
+        "width": 360, "height": 540,
+        "transparent": true, "frame": false, "focusable": false,
+        "hasShadow": false, "resizable": false, "movable": false,
+        "skipTaskbar": true, "alwaysOnTop": true,
+        "placement": "bottom-right", "clickThrough": "manual"
+      }
+    }],
+    "tray": [
+      { "id": "toggle", "label": "显示挂件", "type": "checkbox", "target": "window:float" }
+    ]
+  }
+}
+```
+
+- **窗口入口**：在 `src/window.ts` 导出 `activateWindow(ctx)`，`plugins:build` 会自动编译为 `dist/window.js` 与 `dist/window.css`；窗口页由宿主 `plugin-window.html` 通过 `lx-plugin://` 加载。
+- **窗口能力（`ctx.window`）**：提供 `show` / `hide` / `toggle` / `isVisible`、`setClickThrough(ignore, { forward })`、`setPosition` / `getBounds` / `beginDrag` / `endDrag` / `animateTo`、`onCursor`（多窗口共享采样器，全部隐藏自动停表）、`onCommand`、`onVisibilityChange`、`openContextMenu`。
+- **安全与配额**：`window` 为安装期强确认权限；单插件最多 4 窗、全局最多 8 窗；宽高上限 1200×1200，禁止自定义 `webPreferences` 或全屏；内置插件不得声明 `defaultVisible: true`；`contributes.tray` 引用 `window:<id>` 时必须在 `contributes.windows` 中先声明；停用或卸载时宿主自动销毁全部窗口与托盘项（位置状态保留于 `<userData>/plugin-window-state/`）。

@@ -39,13 +39,13 @@ describe('发布链路：内置插件', () => {
     assert.ok(packAt > 0, 'release.yml 没有 plugins:pack 步骤：runner 上 plugins-dist 不存在');
     assert.ok(builderAt > 0, 'release.yml 没找到 electron-builder 步骤');
     assert.ok(packAt < builderAt, 'plugins:pack 必须在 electron-builder 之前');
-    assert.match(workflow, /plugins-dist 里没有 zip/, '缺少「安装包缺内置插件」的显式拦截');
+    assert.match(workflow, /plugins-dist\/builtin 里没有 zip/, '缺少「安装包缺内置插件」的显式拦截');
   });
 
-  test('extraResources 从 ../plugins-dist 取 zip', () => {
+  test('extraResources 从 ../plugins-dist/builtin 取 zip（不带 market 包）', () => {
     const resource = (packageConfig.build.extraResources ?? []).find(item => item.to === 'plugins');
     assert.ok(resource, 'extraResources 里没有 plugins 条目');
-    assert.equal(resource.from, '../plugins-dist');
+    assert.equal(resource.from, '../plugins-dist/builtin');
     assert.deepEqual(resource.filter, ['*.zip']);
   });
 });

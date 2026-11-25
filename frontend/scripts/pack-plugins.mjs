@@ -20,9 +20,11 @@ const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const FRONTEND_ROOT = path.resolve(SCRIPT_DIR, '..');
 const PLUGINS_ROOT = path.resolve(FRONTEND_ROOT, '..', 'plugins');
 const OUT_ROOT = path.resolve(FRONTEND_ROOT, '..', 'plugins-dist');
+const BUILTIN_OUT_ROOT = path.join(OUT_ROOT, 'builtin');
+const MARKET_OUT_ROOT = path.join(OUT_ROOT, 'market');
 
-/** 只排除插件根的源码与构建期依赖树：`deps/node_modules` 是插件自带的运行时依赖，必须随包走。 */
-const EXCLUDED_ROOT_DIRS = new Set(['src', 'node_modules', '.git']);
+/** 排除插件根的源码、构建期依赖树、美术母版（art）与测试/脚本目录，避免市场包体积失控。 */
+const EXCLUDED_ROOT_DIRS = new Set(['src', 'node_modules', '.git', 'art', 'tests', 'scripts']);
 
 function collectFiles(dir, base = '') {
   const out = [];
@@ -82,16 +84,35 @@ export function listPackablePlugins(root = PLUGINS_ROOT) {
     .sort();
 }
 
+export function listMarketPlugins(root = PLUGINS_ROOT) {
+  if (!fs.existsSync(root)) return [];
+  return fs
+    .readdirSync(root, {withFileTypes: true})
+    .filter(entry => entry.isDirectory() && !entry.name.startsWith('.') && !entry.name.startsWith('_'))
+    .map(entry => path.join(root, entry.name))
+    .filter(dir => fs.existsSync(path.join(dir, 'manifest.json')))
+    .filter(dir => {
+      const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+      return manifest.builtin !== true && Array.isArray(manifest.contributes?.windows) && manifest.contributes.windows.length > 0;
+    })
+    .sort();
+}
+
 function main() {
-  const dirs = listPackablePlugins();
-  if (dirs.length === 0) {
+  const builtinDirs = listPackablePlugins();
+  const marketDirs = listMarketPlugins();
+  if (builtinDirs.length === 0 && marketDirs.length === 0) {
     console.log('[plugin-pack] 没有可打包的插件 —— 跳过');
     return;
   }
   fs.rmSync(OUT_ROOT, {recursive: true, force: true});
-  for (const dir of dirs) {
-    const result = packPlugin(dir);
-    console.log(`[plugin-pack] ✓ ${result.id}  ${(result.bytes / 1024).toFixed(0)}KB`);
+  for (const dir of builtinDirs) {
+    const result = packPlugin(dir, BUILTIN_OUT_ROOT);
+    console.log(`[plugin-pack:builtin] ✓ ${result.id}  ${(result.bytes / 1024).toFixed(0)}KB`);
+  }
+  for (const dir of marketDirs) {
+    const result = packPlugin(dir, MARKET_OUT_ROOT);
+    console.log(`[plugin-pack:market] ✓ ${result.id}  ${(result.bytes / 1024).toFixed(0)}KB`);
   }
   console.log(`[plugin-pack] 输出目录 ${OUT_ROOT}`);
 }

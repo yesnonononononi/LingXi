@@ -152,7 +152,7 @@
         "to": "runtime"
       },
       {
-        "from": "../plugins-dist",
+        "from": "../plugins-dist/builtin",
         "to": "plugins",
         "filter": [
           "*.zip"
