@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdtempSync, readFileSync, rmSync} from 'node:fs';
+import {mkdtempSync, existsSync, readFileSync, rmSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
@@ -155,9 +155,21 @@ afterEach(() => {
   }
 });
 
-test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设置页 Tab、实时调参并完整卸载回收', async () => {
+/**
+ * 液态玻璃是第三方主题包，源码与构建产物不入库。
+ *
+ * <p>别人的克隆里没有这份目录，所以依赖插件本体的用例要跳过而不是变红；
+ * 宿主侧的锚点断言（浮层材质、输入外壳）照常在无插件时跑。</p>
+ */
+const PLUGIN_SOURCE_DIR = resolve(process.cwd(), '../plugins/liquid-glass-theme');
+const runWithPlugin = (name: string, fn: () => unknown) => {
+  const runner = existsSync(PLUGIN_SOURCE_DIR) ? test : test.skip;
+  runner(name, fn);
+};
+
+runWithPlugin('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设置页 Tab、实时调参并完整卸载回收', async () => {
   tempRoot = mkdtempSync(join(tmpdir(), 'lx-liquid-glass-'));
-  const pluginSourceDir = resolve(process.cwd(), '../plugins/liquid-glass-theme');
+  const pluginSourceDir = PLUGIN_SOURCE_DIR;
   installFromDir(tempRoot, pluginSourceDir);
 
   const env = setupEnv(tempRoot);
@@ -266,16 +278,21 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
   const auroraSwatch = findControl('appearance', n => n.props?.['data-lg-palette'] === 'aurora');
   const blurSlider = findControl('appearance', n => n.props?.type === 'range' && n.props?.max === 36);
   const opacitySlider = findControl('appearance', n => n.props?.type === 'range' && n.props?.max === 92);
-  const auroraToggle = findControl('modules', n => n.props?.['data-lg-toggle'] === 'auroraBg');
+  const auroraToggle = findControl('background', n => n.props?.['data-lg-toggle'] === 'auroraBg');
   assert.ok(auroraSwatch && blurSlider && opacitySlider && auroraToggle);
 
-  // 内部 tab 真的分区：没选中的页不渲染控件，别又退回一条长卷轴
+  // 每个覆盖组件都有独立 tab，没选中的页不渲染控件，别又退回一条长卷轴
+  for (const tabId of ['appearance', 'sidebar', 'input', 'bubbles', 'checklist', 'backgroundTasks', 'modal', 'background', 'font', 'popover']) {
+    openTab(tabId);
+    assert.ok(renderPanel().some(n => n.props?.['data-lg-tab'] === tabId), `缺少组件 tab：${tabId}`);
+  }
   openTab('appearance');
   const appearanceNodes = renderPanel();
   assert.ok(appearanceNodes.some(n => n.props?.['data-lg-tab'] === 'appearance'));
-  assert.equal(appearanceNodes.some(n => n.props?.['data-lg-toggle'] !== undefined), false);
+  assert.equal(appearanceNodes.some(n => n.props?.['data-lg-toggle'] === 'auroraBg'), false);
   assert.equal(appearanceNodes.some(n => n.props?.['data-lg-popover-tint'] !== undefined), false);
-  openTab('modules');
+  openTab('sidebar');
+  assert.ok(renderPanel().some(n => n.props?.['data-lg-toggle'] === 'glassSidebar'));
   assert.equal(renderPanel().some(n => n.props?.['data-lg-palette'] !== undefined), false);
 
   (auroraSwatch.props?.onClick as () => void)();
@@ -326,12 +343,48 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
   assert.ok(tintResetButton);
   (tintResetButton.props?.onClick as () => void)();
   assert.equal(globalThemeService.getSnapshot().overrides['popover-surface'], 'rgba(12, 18, 34, 0.75)');
+  // 浮层字体颜色可调：深/浅两套各自独立覆盖 popover-ink，互不串味并支持重置
+  assert.equal(globalThemeService.getSnapshot().overrides['popover-ink'], '#ffffff');
+  const darkTextInput = findControl('popover', n => n.props?.['data-lg-popover-text'] === 'dark');
+  const lightTextInput = findControl('popover', n => n.props?.['data-lg-popover-text'] === 'light');
+  assert.ok(darkTextInput && lightTextInput);
+  (darkTextInput.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '#e0f2fe' } });
+  assert.equal(globalThemeService.getSnapshot().overrides['popover-ink'], '#e0f2fe');
+  globalThemeService.setPreference('light');
+  assert.equal(globalThemeService.getSnapshot().overrides['popover-ink'], '#101828');
+  (lightTextInput.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '#1e293b' } });
+  assert.equal(globalThemeService.getSnapshot().overrides['popover-ink'], '#1e293b');
+  globalThemeService.setPreference('dark');
+  const textResetButton = findControl('popover', n => n.props?.['data-lg-popover-text'] === 'reset');
+  assert.ok(textResetButton);
+  (textResetButton.props?.onClick as () => void)();
+  assert.equal(globalThemeService.getSnapshot().overrides['popover-ink'], '#ffffff');
+
+  // 任务列表与后台任务独立材质与字体设置
+  const checklistOpacity = findControl('checklist', n => n.props?.['data-lg-checklist-range'] === 'opacity');
+  const checklistTextDark = findControl('checklist', n => n.props?.['data-lg-checklist-text'] === 'dark');
+  assert.ok(checklistOpacity && checklistTextDark);
+  (checklistOpacity.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '60' } });
+  (checklistTextDark.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '#7dd3fc' } });
+  assert.equal(globalThemeService.getSnapshot().overrides['checklist-surface'], 'rgba(12, 18, 34, 0.60)');
+  assert.equal(globalThemeService.getSnapshot().overrides['checklist-ink'], '#7dd3fc');
+  assert.match(globalThemeService.getSnapshot().overrides['material-checklist-backdrop'] ?? '', /^blur\(16px\)/);
+
+  const bgTaskTintLight = findControl('backgroundTasks', n => n.props?.['data-lg-bgtask-tint'] === 'light');
+  const bgTaskTextLight = findControl('backgroundTasks', n => n.props?.['data-lg-bgtask-text'] === 'light');
+  assert.ok(bgTaskTintLight && bgTaskTextLight);
+  (bgTaskTintLight.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '#e0f2fe' } });
+  (bgTaskTextLight.props?.onInput as (e: { target: { value: string } }) => void)({ target: { value: '#0f172a' } });
+  globalThemeService.setPreference('light');
+  assert.equal(globalThemeService.getSnapshot().overrides['background-task-surface'], 'rgba(224, 242, 254, 0.84)');
+  assert.equal(globalThemeService.getSnapshot().overrides['background-task-ink'], '#0f172a');
+  globalThemeService.setPreference('dark');
   // 浮层阴影令牌的覆盖必须带镜面内高光（宿主浮层真的在消费它，不再是空转的死令牌）
   assert.match(
     globalThemeService.getSnapshot().overrides['material-popover-elevation'] ?? '',
     /inset 0 1px 0 rgba\(255, 255, 255, 0\.22\)/,
   );
-  const specularToggle = findControl('modules', n => n.props?.['data-lg-toggle'] === 'specular');
+  const specularToggle = findControl('appearance', n => n.props?.['data-lg-toggle'] === 'specular');
   assert.ok(specularToggle);
   (specularToggle.props?.onClick as () => void)();
   assert.doesNotMatch(
@@ -344,7 +397,7 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
 
   // 气泡装饰可单独关掉：关掉后 HOC 装饰槽位立即卸载，而不是留个不可见壳子
   const clickOrnamentToggle = () => {
-    const toggle = findControl('modules', n => n.props?.['data-lg-toggle'] === 'inputOrnament');
+    const toggle = findControl('input', n => n.props?.['data-lg-toggle'] === 'inputOrnament');
     assert.ok(toggle);
     (toggle.props?.onClick as () => void)();
   };
@@ -361,7 +414,7 @@ test('液态玻璃主题包插件可安装、应用注入整套样式/槽位/设
   assert.equal(saved.auroraBg, false);
 
   // 开启「全界面透视玻璃」后，卡片/面板/输入框承载面切换为半透明磨砂色
-  const translucentToggle = findControl('modules', n => n.props?.['data-lg-toggle'] === 'translucentSurfaces');
+  const translucentToggle = findControl('appearance', n => n.props?.['data-lg-toggle'] === 'translucentSurfaces');
   assert.ok(translucentToggle);
   (translucentToggle.props?.onClick as () => void)();
   const translucentOverrides = globalThemeService.getSnapshot().overrides;
@@ -421,6 +474,7 @@ test('宿主保留输入外壳与浮层的插件语义锚点', () => {
     styleCss.indexOf('}', styleCss.indexOf('@utility lx-material-popover {')),
   );
   assert.match(materialBlock, /background:\s*var\(--lx-popover-surface\)/);
+  assert.match(materialBlock, /color:\s*var\(--lx-popover-ink\)/);
   assert.match(materialBlock, /backdrop-filter:\s*var\(--lx-material-popover-backdrop/);
   assert.match(materialBlock, /box-shadow:\s*var\(--lx-material-popover-elevation\)/);
 
