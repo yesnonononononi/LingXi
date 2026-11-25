@@ -20,6 +20,13 @@ export interface SlashCommandInput<Ctx = CommandActionContext> {
   readonly key: string;
   readonly name: string;
   readonly desc: string;
+  /**
+   * 菜单图标：若干段 `path d`（1024 视框），宿主按 currentColor 填充。
+   *
+   * <p>收的是形状数据而不是整段 SVG 标记：命令列表里既排宿主命令也排插件命令，
+   * 用 `v-html` 渲染插件给的标记等于把注入面交出去；尺寸与颜色也必须归宿主统一。</p>
+   */
+  readonly icon?: readonly string[];
   readonly run: (ctx: Ctx) => void | Promise<void>;
 }
 
@@ -29,6 +36,7 @@ export interface RegisteredCommand<Ctx = CommandActionContext> {
   readonly pluginId: string;
   readonly name: string;
   readonly desc: string;
+  readonly icon?: readonly string[];
   readonly run: (ctx: Ctx) => void | Promise<void>;
 }
 
@@ -59,6 +67,7 @@ export class CommandRegistry {
       pluginId,
       name: trimmedName,
       desc: cmd.desc,
+      icon: cmd.icon,
       run: cmd.run as (ctx: CommandActionContext) => void | Promise<void>,
     };
     this.items.push(entry);

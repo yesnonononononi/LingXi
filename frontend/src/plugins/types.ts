@@ -68,6 +68,13 @@ export interface SlashCommandContribution {
   readonly id: string;
   readonly name: string;
   readonly desc: string;
+  /**
+   * 快捷指令菜单里的图标：若干段 `path d`（1024 视框），宿主按 currentColor 填充。
+   *
+   * <p>只收形状数据，不收整段 SVG：宿主菜单会用 `v-html` 之外的方式渲染，
+   * 才不用信任插件给的标记。省略时菜单只显示文字。</p>
+   */
+  readonly icon?: readonly string[];
   readonly run: (ctx: SlashCommandContext) => void | Promise<void>;
 }
 

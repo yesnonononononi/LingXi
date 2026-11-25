@@ -18,6 +18,7 @@ import ProjectDropdown from './ProjectDropdown.vue';
 import ChatInputPlusMenu from './ChatInputPlusMenu.vue';
 import ChatInputAccessMenu from './ChatInputAccessMenu.vue';
 import ChatInputInlineTag from './ChatInputInlineTag.vue';
+import {CHAT_COMMAND_ICONS} from './commandIcons';
 import type {ChatInputPageContext} from '../../types/chatInputCommands';
 import type {CommandActionContext} from '../../extensions/commands/registry';
 import {composePageContextPrompt} from '../../utils/pageContextPrompt';
@@ -859,6 +860,8 @@ interface CommandItem {
   id: string;
   name: string;
   desc: string;
+  /** 菜单图标（1024 视框的 path 段）；缺省时只显示文字，不画半个图标。 */
+  icon?: readonly string[];
   action: () => void;
 }
 
@@ -889,6 +892,7 @@ const allCommands = computed<CommandItem[]>(() => {
     id: 'plan',
     name: 'plan',
     desc: t('chat.command.plan'),
+    icon: CHAT_COMMAND_ICONS.plan,
     action: () => {
       // 只切模式：正文归文本状态所有，清空逻辑统一收敛在 selectCommand 的
       // resolveTextAfterCommandSelect 判据里，菜单项不得各自清空用户已写内容。
@@ -900,6 +904,7 @@ const allCommands = computed<CommandItem[]>(() => {
     id: 'goal',
     name: 'goal',
     desc: t('chat.command.goal'),
+    icon: CHAT_COMMAND_ICONS.goal,
     action: () => {
       if (props.hasActiveSession === false) {
         void notice(t('chat.command.goalNeedsSession'));
@@ -922,6 +927,7 @@ const allCommands = computed<CommandItem[]>(() => {
     id: 'compact',
     name: 'compact',
     desc: t('chat.command.compact'),
+    icon: CHAT_COMMAND_ICONS.compact,
     action: () => {
       // 压缩是一次会话级动作，不需要正文；宿主负责调接口并把用量与审计回填到界面。
       emit('compactContext');
@@ -931,6 +937,7 @@ const allCommands = computed<CommandItem[]>(() => {
     id: 'export',
     name: 'export',
     desc: t('chat.command.export'),
+    icon: CHAT_COMMAND_ICONS.export,
     action: () => {
       emit('exportSession');
     }
@@ -939,6 +946,7 @@ const allCommands = computed<CommandItem[]>(() => {
     id: 'agent',
     name: 'agent',
     desc: t('chat.command.agent'),
+    icon: CHAT_COMMAND_ICONS.agent,
     action: () => {
       openAgentMenu();
     }
@@ -947,6 +955,7 @@ const allCommands = computed<CommandItem[]>(() => {
     id: 'optimize-prompt',
     name: 'optimize-prompt',
     desc: t('chat.command.optimizePrompt'),
+    icon: CHAT_COMMAND_ICONS['optimize-prompt'],
     action: () => { void promptOptimization.optimize(); }
   }
 ];
@@ -960,6 +969,7 @@ const allCommands = computed<CommandItem[]>(() => {
       id: cmd.key,
       name: cmd.name,
       desc: cmd.desc,
+      icon: cmd.icon,
       action: () => {
         void cmd.run(buildInputActionContext());
       },
@@ -973,6 +983,7 @@ const allCommands = computed<CommandItem[]>(() => {
       id: cmd.id,
       name: cmd.name,
       desc: cmd.desc,
+      icon: cmd.icon,
       action: () => {
         void cmd.run(buildInputActionContext());
       },
@@ -1877,6 +1888,16 @@ defineExpose({
             @mouseenter="activeCommandIndex = idx"
             @click="selectCommand(cmd)"
           >
+            <svg
+              v-if="cmd.icon && cmd.icon.length > 0"
+              class="w-3.5 h-3.5 shrink-0"
+              :class="MUTED"
+              viewBox="0 0 1024 1024"
+              fill="currentColor"
+              aria-hidden="true"
+            >
+              <path v-for="(d, pathIdx) in cmd.icon" :key="pathIdx" :d="d" />
+            </svg>
             <span class="font-medium shrink-0 min-w-18 text-lx-primary">
               {{ cmd.name }}
             </span>
