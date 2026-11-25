@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdtempSync, rmSync} from 'node:fs';
+import {mkdtempSync, existsSync, rmSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
@@ -62,6 +62,14 @@ function setupEnv(pluginsRoot: string) {
   const api: ElectronPluginsAPI = {
     async list() {
       return { ok: true, plugins: listInstalledPlugins(pluginsRoot) };
+    },
+    // 宿主注册前先体检（deps / node 运行时 / 权限声明）：这里等价替身，清单合法即通过
+    async inspect(pluginId) {
+      const entry = readEntrySource(pluginsRoot, pluginId);
+      return {
+        ok: true,
+        inspect: { ok: true, manifest: entry.manifest, deps: {}, runtime: null, nativeBinary: false, warnings: [] },
+      };
     },
     async readEntry(pluginId) {
       const entry = readEntrySource(pluginsRoot, pluginId);
@@ -156,10 +164,17 @@ afterEach(() => {
   }
 });
 
-test('Claude Code 主题包插件可安装、注入暖炭黑/米白纸张配色与槽位、实时调参并完整卸载回收', async () => {
+const PLUGIN_SOURCE_DIR = resolve(process.cwd(), '../plugins/claude-code-theme');
+
+/** 第三方插件不入本仓：目录缺失时用例跳过，别人克隆下来不会因此变红。 */
+const runWithPlugin = (name: string, fn: () => unknown) => {
+  const runner = existsSync(PLUGIN_SOURCE_DIR) ? test : test.skip;
+  runner(name, fn);
+};
+
+runWithPlugin('Claude Code 主题包插件可安装、注入暖炭黑/米白纸张配色与槽位、实时调参并完整卸载回收', async () => {
   tempRoot = mkdtempSync(join(tmpdir(), 'lx-claude-code-'));
-  const pluginSourceDir = resolve(process.cwd(), '../plugins/claude-code-theme');
-  installFromDir(tempRoot, pluginSourceDir);
+  installFromDir(tempRoot, PLUGIN_SOURCE_DIR);
 
   const env = setupEnv(tempRoot);
   restoreEnv = env.restore;

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {afterEach, beforeEach, test} from 'node:test';
@@ -9,6 +9,12 @@ import {globalSlotRegistry, globalThemeService} from '../src/extensions';
 import type {ElectronHostFsAPI, ElectronPluginsAPI, InstalledPluginManifest} from '../src/utils/platform';
 
 const PLUGIN_DIR = resolve(process.cwd(), '../plugins/wallpaper-engine');
+
+/** 第三方插件不入本仓：目录缺失时依赖插件本体的用例跳过，别人克隆下来不会因此变红。 */
+const runWithPlugin = (name: string, fn: () => unknown) => {
+  const runner = existsSync(PLUGIN_DIR) ? test : test.skip;
+  runner(name, fn);
+};
 
 function loadWallpaperPlugin(): { manifest: InstalledPluginManifest; source: string; styles: string } {
   const raw = JSON.parse(readFileSync(resolve(PLUGIN_DIR, 'manifest.json'), 'utf8')) as {
@@ -100,7 +106,7 @@ const SCENE_CFG = {
   muted: true,
 };
 
-test('场景壁纸换源必须重建引擎实例：同一实例不重复 load，失败后释放实例', async () => {
+runWithPlugin('场景壁纸换源必须重建引擎实例：同一实例不重复 load，失败后释放实例', async () => {
   const runtimeModule = (await import(pathToFileURL(resolve(PLUGIN_DIR, 'dist/index.js')).href)) as unknown as {
     createSceneRuntime: (options: {
       loadEngine: () => Promise<unknown>;
@@ -172,7 +178,7 @@ afterEach(() => {
   restoreGlobals = null;
 });
 
-test('Steam 壁纸工坊插件仅挂载 app.background.media、支持批量扫描与 grant 直读，停用后完整回收', async () => {
+runWithPlugin('Steam 壁纸工坊插件仅挂载 app.background.media、支持批量扫描与 grant 直读，停用后完整回收', async () => {
   const pkg = loadWallpaperPlugin();
   const storageMap = new Map<string, string>();
   const styleNodes: Array<{ remove: () => void }> = [];
@@ -183,6 +189,13 @@ test('Steam 壁纸工坊插件仅挂载 app.background.media、支持批量扫�
   const pluginsApi: ElectronPluginsAPI = {
     async list() {
       return { ok: true, plugins: [pkg.manifest] };
+    },
+    // 宿主注册前会先体检（deps / node 运行时 / 权限声明）：这里是等价替身，清单本身可用就不用造故障
+    async inspect() {
+      return {
+        ok: true,
+        inspect: { ok: true, manifest: pkg.manifest, deps: {}, runtime: null, nativeBinary: false, warnings: [] },
+      };
     },
     async readEntry() {
       return { ok: true, manifest: pkg.manifest, source: pkg.source, styles: pkg.styles };
@@ -412,7 +425,7 @@ test('Steam 壁纸工坊插件仅挂载 app.background.media、支持批量扫�
  * 自带菜单的区域）。引擎脚本一旦在捕获阶段拦掉 contextmenu，菜单全站消失、原生菜单也没有，
  * 排查时完全不指向壁纸 —— 所以单独钉一条。</p>
  */
-test('引擎资产与插件源码都不得拦截宿主的右键事件', () => {
+runWithPlugin('引擎资产与插件源码都不得拦截宿主的右键事件', () => {
   const asset = readFileSync(resolve(PLUGIN_DIR, 'assets/webwallgl.global.min.js'), 'utf8');
   const {source} = loadWallpaperPlugin();
   const cases: Array<[string, string]> = [['引擎资产', asset], ['插件源码', source]];
