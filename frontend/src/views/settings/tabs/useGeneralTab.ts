@@ -1,5 +1,6 @@
 import {computed, onBeforeUnmount, onMounted, ref} from 'vue';
-import {THEME_STORAGE_KEY, useTheme} from '../../../composables/useTheme';
+import {THEME_STORAGE_KEY, useTheme, type ThemeMode, type ThemePreference} from '../../../composables/useTheme';
+import {toRenderTheme} from '../../../composables/themePreference';
 import {useUserConfigStore} from '../../../stores/userConfigStore';
 import {getApiBaseUrl, resetApiBaseUrl, setApiBaseUrl} from '../../../utils/apiConfig';
 import type {FontScalePreset} from '../../../utils/enum';
@@ -59,9 +60,10 @@ export function useGeneralTab() {
   const userConfig = useUserConfigStore();
   const { t, preference, setPreference } = useI18n();
 
-  // 主题设置：内存态在 useTheme，落库走 userConfigStore
-  const { setTheme, transitionTheme } = useTheme();
-  const themeMode = ref<'light' | 'dark' | 'system'>('system');
+  // 主题设置：偏好（含跟随系统）就是 useTheme 里那一份，本页不再另存镜像；
+  // 落库走 userConfigStore（后端只有 DARK/LIGHT，跟前端偏好不是同一套语义）
+  const {themePreference, isSystemDark, setTheme, transitionTheme} = useTheme();
+  const themeMode = themePreference;
 
   // 语言设置：偏好与持久化在 i18n 单例，此处仅提供下拉所需的响应式选项
   const isLanguageOpen = ref(false);
@@ -105,17 +107,17 @@ export function useGeneralTab() {
     }
   };
 
-  const handleSelectTheme = (mode: 'light' | 'dark' | 'system', event?: MouseEvent) => {
-    themeMode.value = mode;
-    if (mode === 'system') {
-      // 跟随系统：解析出当前系统主题落到内存与库里。
-      // 这样下次打开仍是确定的一个值，不会因为系统主题变了而与库里记录对不上。
-      localStorage.removeItem(THEME_STORAGE_KEY);
-      mode = window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-    }
+  /**
+   * 选择主题偏好。
+   *
+   * <p>「跟随系统」是一份**持续生效**的偏好（缓存里存字符串 `system`），不再当场折算成某个
+   * 明暗值 —— 折算会让它变成「点一次跟随一次」，系统之后切明暗就不跟了。</p>
+   */
+  const handleSelectTheme = (mode: ThemePreference, event?: MouseEvent) => {
     const origin = event ? { x: event.clientX, y: event.clientY } : undefined;
     transitionTheme(mode, origin);
-    const persisted = mode === 'dark' ? 'DARK' : 'LIGHT';
+    // 后端只有 DARK/LIGHT 两档：存「此刻实际生效的那个」，跟随系统不落库成 SYSTEM
+    const persisted = toRenderTheme(mode, isSystemDark.value);
     void userConfig.patch('renderTheme', persisted, { renderTheme: persisted });
   };
 
@@ -154,20 +156,13 @@ export function useGeneralTab() {
   };
 
   onMounted(async () => {
-    const saved = localStorage.getItem(THEME_STORAGE_KEY);
-    if (saved === 'light' || saved === 'dark') {
-      themeMode.value = saved;
-    } else {
-      themeMode.value = 'system';
-    }
-
-    // 配置真值统一由 store 载入；本页只负责把已载入的 renderTheme 同步到运行时主题。
+    // 配置真值统一由 store 载入；本机没表过态才采纳服务端偏好（首屏已经按本地偏好渲染过了）。
+    // 存了 'system' 也算表过态：跟随系统是件持续生效的事，不能被服务端的固定明暗覆盖。
+    const savedLocally = localStorage.getItem(THEME_STORAGE_KEY);
     if (await userConfig.load()) {
-      const remote = userConfig.renderTheme === 'DARK' ? 'dark' : 'light';
-      // 本地显式选过就尊重本地（首屏已经按它渲染过了），否则采纳服务端偏好
-      if (!saved) {
+      const remote: ThemeMode = userConfig.renderTheme === 'DARK' ? 'dark' : 'light';
+      if (!savedLocally) {
         setTheme(remote);
-        themeMode.value = remote;
       }
     }
 

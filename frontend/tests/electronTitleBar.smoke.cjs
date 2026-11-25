@@ -164,6 +164,21 @@ electron.app.whenReady().then(async () => {
     fs.writeFileSync(path.join(outputDir, `${theme}.png`), screenshot.toPNG());
     console.log(`${theme}: 标题栏、系统按钮、边框主题和内容高度验证通过`);
   }
+  // 跟随系统：主进程必须把原生主题交还给系统，并回报权威系统明暗。
+  // 只传布尔值的话，渲染层的 prefers-color-scheme 读到的是我们自己写进去的值，
+  // 「跟随系统」就成了自己跟自己的假动作。
+  const systemResult = await window.webContents.executeJavaScript("window.electronAPI.setTitleBarTheme('system')");
+  assert.equal(electron.nativeTheme.themeSource, 'system');
+  assert.equal(
+    systemResult,
+    electron.nativeTheme.shouldUseDarkColors,
+    '跟随系统时主进程要回报真实系统明暗，渲染层靠它校正缓存',
+  );
+
+  // 非法取值不许改动原生主题（白名单：布尔值或 'system'）
+  await window.webContents.executeJavaScript("window.electronAPI.setTitleBarTheme('bogus')");
+  assert.equal(electron.nativeTheme.themeSource, 'system', '非法取值必须被忽略，不能把原生主题设成别的花样');
+
   window.destroy();
 
   const legacyWindow = new electron.BrowserWindow({

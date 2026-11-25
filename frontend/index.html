@@ -10,7 +10,10 @@
       (function () {
         try {
           const saved = localStorage.getItem('lingxi-theme');
-          const isDark = saved ? saved === 'dark' : (!window.matchMedia || !window.matchMedia('(prefers-color-scheme: light)').matches);
+          // 没存过或存的是 'system' 都跟随系统：主进程默认把 nativeTheme.themeSource 交还系统，
+          // 所以这里的 prefers-color-scheme 是真实系统值，不是我们自己的主题
+          const osDark = !window.matchMedia || !window.matchMedia('(prefers-color-scheme: light)').matches;
+          const isDark = !saved || saved === 'system' ? osDark : saved === 'dark';
           const root = document.documentElement;
           root.classList.toggle('dark', isDark);
           root.classList.toggle('light', !isDark);

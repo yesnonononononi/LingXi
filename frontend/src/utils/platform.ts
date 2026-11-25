@@ -140,7 +140,15 @@ export interface ElectronAPI {
   onNotificationActivate?: (callback: (payload: NotifyActivation) => void) => () => void;
 
   platform: string;
-  setTitleBarTheme?: (isDark: boolean) => Promise<void>;
+  /**
+   * 同步原生标题栏主题。
+   *
+   * <p>`'system'` 表示把原生主题交还给系统（跟随系统必须这么做，否则渲染层的
+   * `prefers-color-scheme` 读回来的是我们自己写进去的值）。resolve 出主进程权威的系统明暗。</p>
+   */
+  setTitleBarTheme?: (value: boolean | 'system') => Promise<boolean | void>;
+  /** 订阅系统明暗变化（主进程 `nativeTheme` 驱动）；返回取消订阅函数。Web 端为 undefined。 */
+  onNativeThemeChange?: (callback: (isDark: boolean) => void) => () => void;
   customTitleBar?: boolean;
   /** 主页背景（选图 / 读图 / 清除）。Web 端为 undefined，调用方需判空。 */
   background?: ElectronBackgroundAPI;

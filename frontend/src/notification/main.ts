@@ -113,8 +113,10 @@ function applyTheme(root: HTMLElement, preferred?: 'dark' | 'light'): void {
   }
   let light = false;
   try {
+    // 主进程跟随系统时，这里的 prefers-color-scheme 就是真实系统值；'system' 与「没存过」同义
     const saved = localStorage.getItem(THEME_STORAGE_KEY);
-    light = saved ? saved === 'light' : false;
+    const osLight = !window.matchMedia || !window.matchMedia('(prefers-color-scheme: dark)').matches;
+    light = saved === 'light' || (saved !== 'dark' && osLight);
   } catch {
     // 存储不可用（隐私模式 / 异常 profile）时按暗色渲染：主应用默认也是暗色
   }

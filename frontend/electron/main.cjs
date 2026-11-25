@@ -527,7 +527,9 @@ function createWindow() {
   const iconPath = process.platform === 'win32'
     ? path.join(__dirname, 'resources/icon.ico')
     : path.join(__dirname, 'resources/icon.png');
-  nativeTheme.themeSource = 'dark';
+  // 原生主题默认交给系统：渲染层的 prefers-color-scheme 只有在这时才反映真实系统值，
+  // 「跟随系统」才读得到东西（用户选过显式明暗后，渲染层会自己改写 themeSource）。
+  nativeTheme.themeSource = 'system';
   const icon = nativeImage.createFromPath(iconPath);
   mainWindow = new BrowserWindow({
     width: 1400,
@@ -661,18 +663,55 @@ pet.onVisibilityChange(() => {
   rebuildTrayMenu();
 });
 
-// 原生按钮与页面主题同步，避免深色页面顶部仍出现浅色背景。
-ipcMain.handle('window:set-titlebar-theme', (event, isDark) => {
-  if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents
-    || typeof isDark !== 'boolean') return;
-  nativeTheme.themeSource = isDark ? 'dark' : 'light';
-  projectPagePreview.setTheme(isDark);
+/** 原生窗口按钮与页面主题同步，避免深色页面顶部仍出现浅色按钮。 */
+function applyTitleBarOverlay(isDark) {
   if (process.platform === 'darwin') return;
+  if (!mainWindow || typeof mainWindow.setTitleBarOverlay !== 'function') return;
   mainWindow.setTitleBarOverlay({
     color: '#00000000',
     symbolColor: isDark ? '#a1a1aa' : '#52525b',
     height: 36,
   });
+}
+
+/**
+ * 把系统明暗推给渲染层。
+ *
+ * <p>`nativeTheme` 是系统主题的唯一真源：渲染层的 `prefers-color-scheme` 会被本进程的
+ * `themeSource` 覆盖，跟随系统时只有这里还知道系统真值。**只在 `themeSource` 交还系统时
+ * 广播** —— 显式明暗时 `shouldUseDarkColors` 是我们自己钉住的值，推过去只会让渲染层
+ * 拿假信息覆盖它那份系统明暗缓存。</p>
+ */
+function broadcastSystemTheme() {
+  if (nativeTheme.themeSource !== 'system') return;
+  const webContents = mainWindow && (typeof mainWindow.isDestroyed !== 'function' || !mainWindow.isDestroyed())
+    ? mainWindow.webContents
+    : null;
+  if (!webContents || typeof webContents.send !== 'function') return;
+  webContents.send('window:native-theme-changed', nativeTheme.shouldUseDarkColors);
+}
+
+// 系统切换明暗时，原生外观与渲染层一起跟上
+nativeTheme.on('updated', () => {
+  projectPagePreview.setTheme(nativeTheme.shouldUseDarkColors);
+  applyTitleBarOverlay(nativeTheme.shouldUseDarkColors);
+  broadcastSystemTheme();
+});
+
+// 原生按钮与页面主题同步：value 是显式明暗的布尔值，或 'system'（把原生主题交还系统）
+ipcMain.handle('window:set-titlebar-theme', (event, value) => {
+  if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) return undefined;
+  const followingSystem = value === 'system';
+  // 只认这三种取值，别的一律当没收到，不让页面把原生主题设成别的花样
+  if (!followingSystem && typeof value !== 'boolean') return undefined;
+  // 跟随系统必须把 themeSource 交还系统：否则下面读到的 shouldUseDarkColors 就是页面刚写进去的值
+  nativeTheme.themeSource = followingSystem ? 'system' : (value ? 'dark' : 'light');
+  const isDark = nativeTheme.shouldUseDarkColors;
+  projectPagePreview.setTheme(isDark);
+  applyTitleBarOverlay(isDark);
+  broadcastSystemTheme();
+  // 回报权威系统明暗：渲染层切到「跟随系统」时靠它校正缓存
+  return isDark;
 });
 
 /**

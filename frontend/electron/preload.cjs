@@ -127,7 +127,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
     return () => ipcRenderer.removeListener('notification:activate', listener);
   },
 
-  setTitleBarTheme: (isDark) => ipcRenderer.invoke('window:set-titlebar-theme', isDark),
+  /**
+   * 同步原生标题栏主题：布尔值=显式明暗，'system'=把原生主题交还系统。
+   * resolve 出主进程权威的系统明暗（跟随系统时渲染层要靠它校正自己那份缓存）。
+   */
+  setTitleBarTheme: value => ipcRenderer.invoke('window:set-titlebar-theme', value),
+  /** 订阅系统明暗变化；返回取消订阅函数。 */
+  onNativeThemeChange: (callback) => {
+    const listener = (_event, isDark) => callback(isDark === true);
+    ipcRenderer.on('window:native-theme-changed', listener);
+    return () => ipcRenderer.removeListener('window:native-theme-changed', listener);
+  },
   /**
    * 文本编辑命令（右键菜单）。渲染层的 execCommand('paste') 被 Chromium 禁用，
    * 剪切/复制/粘贴/全选一律交主进程按白名单派发。
