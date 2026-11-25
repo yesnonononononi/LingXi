@@ -40,6 +40,8 @@ export function activate(ctx: PluginCtx): Disposable {
       key: 'lingxi-terminal.open',
       name: 'terminal',
       desc: '在右侧预览面板打开本机终端',
+      // 菜单图标：终端提示符形状（1024 视框），宿主按 currentColor 填充
+      icon: ['M469.333333 512l-301.696 301.696-60.330666-60.330667L348.672 512 107.306667 270.634667 167.637333 210.346667 469.290667 512z m0 298.666667h426.666667v85.333333H469.333333v-85.333333z'],
       run: () => {
         openTerminal(ctx);
       },
