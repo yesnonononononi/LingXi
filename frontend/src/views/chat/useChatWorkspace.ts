@@ -48,8 +48,9 @@ export function useChatWorkspace(options: ChatWorkspaceOptions) {
   const isWorkspaceModalOpen = ref(false);
   const isSidebarCollapsed = ref(false);
   const isSettingsOpen = ref(false);
-  // 与 SettingsModal 共用同一份 tab 白名单来源，避免两处字面量联合类型各自漂移
-  const settingsInitialTab = ref<SettingsTabKey>('models');
+  // 与 SettingsModal 共用同一份 tab 白名单来源，避免两处字面量联合类型各自漂移。
+  // 默认落在「通用设置」：设置页最常被打开的就是改主题/语言这类外观项。
+  const settingsInitialTab = ref<SettingsTabKey>('general');
   const initLoadError = ref('');
 
   /** 选中的模型：直接读全局配置，模型列表尚未载入时回落第一项。 */
@@ -131,6 +132,8 @@ export function useChatWorkspace(options: ChatWorkspaceOptions) {
   };
 
   const handleOpenSettings = () => {
+    // 普通入口（齿轮/菜单/快捷键）回到默认页：「上次直达过模型页」不该变成下次的默认页
+    settingsInitialTab.value = 'general';
     isSettingsOpen.value = true;
   };
   const handleOpenModels = () => { settingsInitialTab.value = 'models'; isSettingsOpen.value = true; };

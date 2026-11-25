@@ -32,7 +32,7 @@ declare module '../slots/contract' {
       readonly kind: 'single';
       readonly owner: {readonly isDark: boolean};
     };
-    /** 「个性化」设置页。 */
+    /** 「个性设置」设置页。 */
     'settings.tab.personalization': {
       readonly kind: 'single';
       readonly owner: {readonly isDark: boolean};
@@ -77,11 +77,6 @@ declare module '../slots/contract' {
       readonly kind: 'single';
       readonly owner: {readonly isDark: boolean};
     };
-    /** 「条款」设置页。 */
-    'settings.tab.terms': {
-      readonly kind: 'single';
-      readonly owner: {readonly isDark: boolean};
-    };
     /** 「关于」设置页。 */
     'settings.tab.about': {
       readonly kind: 'single';
@@ -115,7 +110,6 @@ export const SETTINGS_AND_MODEL_SLOT_NAMES = [
   'settings.tab.mcp',
   'settings.tab.data',
   'settings.tab.security',
-  'settings.tab.terms',
   'settings.tab.about',
   'model.list.view',
   'model.form.view',

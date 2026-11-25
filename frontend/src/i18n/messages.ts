@@ -1260,15 +1260,14 @@ export const messages: MessageSchema = {
       nav: {
         profile: '用户资料',
         general: '通用设置',
-        plugins: '插件',
-        models: '模型',
+        plugins: '插件管理',
+        models: '模型配置',
         compaction: '其它模型配置',
-        agents: '智能体',
+        agents: '智能体库',
         teams: '团队协同',
         mcp: 'MCP 服务',
         data: '数据管理',
-        terms: '服务协议',
-        about: '关于与更新',
+        about: '关于更新',
       },
       profile: {
         title: '用户资料',
@@ -1792,9 +1791,6 @@ export const messages: MessageSchema = {
         confirmContent: '确定要清空全部会话吗？此操作无法撤销。',
         confirmText: '删除全部',
         action: '删除',
-      },
-      terms: {
-        unavailable: '服务协议功能尚未开放',
       },
       about: {
         versionInfo: '版本信息',
@@ -3086,8 +3082,7 @@ export const messages: MessageSchema = {
         teams: 'Teams',
         mcp: 'MCP Services',
         data: 'Data',
-        terms: 'Terms',
-        about: 'About & Updates',
+        about: 'About',
       },
       profile: {
         title: 'Profile',
@@ -3611,9 +3606,6 @@ export const messages: MessageSchema = {
         confirmContent: 'Are you sure you want to clear all conversations? This cannot be undone.',
         confirmText: 'Delete all',
         action: 'Delete',
-      },
-      terms: {
-        unavailable: 'Terms of service are not available yet',
       },
       about: {
         versionInfo: 'Version info',

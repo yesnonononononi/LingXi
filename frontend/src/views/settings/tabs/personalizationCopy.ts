@@ -3,7 +3,7 @@ import {useI18n} from '../../../i18n';
 
 const messages = {
   'zh-CN': {
-    page: '个性化', title: '灵犀对你的称呼', name: '灵犀的名字', empty: '暂无内容，点击编辑添加',
+    page: '个性设置', title: '灵犀对你的称呼', name: '灵犀的名字', empty: '暂无内容，点击编辑添加',
     style: '回复风格', styleHint: '选择灵犀回复的默认语气。', instruction: '自定义指令',
     instructionHint: '设置你偏好的工作规范与回答方式。', placeholder: '例如：回答先给结论再展开…',
     edit: '编辑', cancel: '取消', save: '保存更改', saving: '正在保存…', saved: '已保存',

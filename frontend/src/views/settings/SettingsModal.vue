@@ -17,7 +17,6 @@ import McpTab from './tabs/McpTab.vue';
 import DataTab from './tabs/DataTab.vue';
 import SecurityTab from './tabs/SecurityTab.vue';
 import {useSecurityCopy} from './tabs/securityCopy';
-import TermsTab from './tabs/TermsTab.vue';
 import AboutTab from './tabs/AboutTab.vue';
 import {useTheme} from '../../composables/useTheme';
 import {useI18n} from '../../i18n';
@@ -330,24 +329,7 @@ const panelClass = computed(() =>
           <span>{{ t('settings.nav.data') }}</span>
         </button>
 
-        <!-- 7. 服务协议 -->
-        <button
-          data-settings-tab="terms"
-          @click="activeTab = 'terms'"
-          :class="[
-            'shrink-0 w-auto sm:w-full whitespace-nowrap flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer text-left',
-            activeTab === 'terms'
-              ? (isDark ? 'text-lx-primary font-medium dark:text-glow-subtle' : 'text-lx-primary font-semibold')
-              : (isDark ? 'text-lx-muted hover:text-lx-secondary hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover')
-          ]"
-        >
-          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-          </svg>
-          <span>{{ t('settings.nav.terms') }}</span>
-        </button>
-
-        <!-- 8. 关于与更新 -->
+        <!-- 7. 关于更新 -->
         <button
           data-settings-tab="about"
           @click="activeTab = 'about'"
@@ -433,9 +415,6 @@ const panelClass = computed(() =>
         </SlotOutlet>
         <SlotOutlet v-else-if="activeTab === 'security'" name="settings.tab.security" kind="single" :owner="{ isDark }">
           <SecurityTab @model-updated="emit('modelUpdated')" />
-        </SlotOutlet>
-        <SlotOutlet v-else-if="activeTab === 'terms'" name="settings.tab.terms" kind="single" :owner="{ isDark }">
-          <TermsTab :is-dark="isDark" />
         </SlotOutlet>
         <SlotOutlet v-else-if="activeTab === 'about'" name="settings.tab.about" kind="single" :owner="{ isDark }">
           <AboutTab :is-dark="isDark" />
