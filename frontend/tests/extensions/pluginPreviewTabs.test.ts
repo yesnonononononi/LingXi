@@ -127,6 +127,44 @@ test('组合函数：插件开标签会进标签条、被激活，并把面板�
   assert.equal(host.panelMounted.value, true, '面板此前没挂载过时必须一并挂载');
 });
 
+test('组合函数：插件不带 replaceKey 开标签时，当前空白新标签页要被顶掉（不是并排多开）', async () => {
+  const host = buildTabsHost();
+  host.createNewTab();
+  await nextTick();
+  const blank = host.unifiedTabs.value.find(item => item.kind === 'new');
+  assert.ok(blank, '先要有宿主自己建的新标签页');
+  assert.equal(host.activeTabKey.value, blank.key);
+
+  // 命令面板/插件内部直接 open，不会带 replaceKey —— 但用户眼前明明是一张空白页
+  openPluginTab('plugin.a', {id: 'canvas-1', title: '设计原型'});
+  await nextTick();
+
+  assert.deepEqual(
+    host.unifiedTabs.value.map(item => item.key),
+    ['plugin:plugin.a:canvas-1'],
+    '空白新标签页必须被顶掉，不能在它旁边再开一张',
+  );
+  assert.equal(host.activeTabKey.value, 'plugin:plugin.a:canvas-1');
+});
+
+test('组合函数：当前不是空白页时不抢别人的标签位（插件照常新开一张）', async () => {
+  const host = buildTabsHost();
+  host.createNewTab();
+  await nextTick();
+  openPluginTab('plugin.a', {id: 'canvas-1', title: '设计原型'});
+  await nextTick();
+
+  // 现在激活的是插件页：第二个插件标签只能新开，不能把前一张顶掉
+  openPluginTab('plugin.a', {id: 'canvas-2', title: '设计原型'});
+  await nextTick();
+  assert.deepEqual(
+    host.unifiedTabs.value.map(item => item.key),
+    ['plugin:plugin.a:canvas-1', 'plugin:plugin.a:canvas-2'],
+    '标签体自己不能被后来者顶掉',
+  );
+  assert.equal(host.activeTabKey.value, 'plugin:plugin.a:canvas-2');
+});
+
 test('组合函数：replaceKey 顶掉指定的新标签页（不是并排多开）', async () => {
   const host = buildTabsHost();
   host.createNewTab();
