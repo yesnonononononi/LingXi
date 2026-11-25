@@ -282,6 +282,73 @@ export interface PluginRuntimeApi {
   readonly status: () => Promise<PluginRuntimeSnapshot>;
 }
 
+export interface PluginWindowHandle {
+  readonly id: string;
+  readonly pluginId: string;
+  readonly visible: boolean;
+  show: () => Promise<boolean>;
+  hide: () => Promise<boolean>;
+  toggle: () => Promise<boolean>;
+  sendCommand: (command: string, payload?: unknown) => Promise<void>;
+}
+
+/** 主窗口侧访问插件声明的悬浮窗口池（需声明 `window` 权限）。 */
+export interface ScopedWindowsApi {
+  open: (id: string) => Promise<PluginWindowHandle>;
+  get: (id: string) => PluginWindowHandle | undefined;
+  list: () => readonly PluginWindowHandle[];
+  close: (id: string) => Promise<void>;
+}
+
+export interface PluginSystemApi {
+  prefersReducedMotion: () => Promise<boolean>;
+}
+
+export interface MenuItemSpec {
+  readonly id?: string;
+  readonly label?: string;
+  readonly type?: 'normal' | 'checkbox' | 'separator';
+  readonly checked?: boolean;
+  readonly enabled?: boolean;
+  readonly payload?: unknown;
+}
+
+/** 窗口页内契约（由宿主 preload 注入）。 */
+export interface PluginWindowApi {
+  readonly id: string;
+  readonly pluginId: string;
+  show: () => Promise<boolean>;
+  hide: () => Promise<boolean>;
+  toggle: () => Promise<boolean>;
+  isVisible: () => Promise<boolean>;
+  setClickThrough: (ignore: boolean, options?: { readonly forward?: boolean }) => Promise<boolean>;
+  setPosition: (x: number, y: number) => Promise<{ x: number; y: number; width: number; height: number }>;
+  getBounds: () => Promise<{ x: number; y: number; width: number; height: number }>;
+  beginDrag: () => Promise<boolean>;
+  endDrag: () => Promise<{ x: number; y: number; width: number; height: number }>;
+  animateTo: (
+    target: { readonly x?: number; readonly y?: number },
+    options: { readonly durationMs: number; readonly easing?: string },
+  ) => Promise<void>;
+  onCursor: (handler: (point: { x: number; y: number }) => void, options?: { readonly intervalMs?: number }) => Disposable;
+  onCommand: (handler: (command: string, payload?: unknown) => void) => Disposable;
+  onVisibilityChange: (handler: (visible: boolean) => void) => Disposable;
+  openContextMenu: (items: readonly MenuItemSpec[]) => void;
+}
+
+/** 窗口页入口 `activateWindow(ctx)` 收到的上下文。 */
+export interface PluginWindowContext {
+  readonly pluginId: string;
+  readonly windowId: string;
+  readonly rootElement: HTMLElement;
+  readonly window: PluginWindowApi;
+  readonly storage: PluginStorage;
+  readonly system: PluginSystemApi;
+  readonly styles: {
+    add: (css: string, key?: string) => Disposable;
+  };
+}
+
 export interface PluginContext {
   readonly pluginId: string;
   readonly storage: PluginStorage;
@@ -293,6 +360,9 @@ export interface PluginContext {
   readonly commands: ScopedCommandsApi;
   readonly theme: ScopedThemeApi;
   readonly previewTabs: ScopedPreviewTabsApi;
+  /** 悬浮窗口池（需声明 `window` 权限）；未声明时为 `undefined`。 */
+  readonly windows?: ScopedWindowsApi;
+  readonly system: PluginSystemApi;
   /** 工作区写盘与文件监听；只有受信（内置）插件拿得到，第三方插件为 `undefined`。 */
   readonly workspace?: PluginWorkspaceApi;
   /** 设计画布 MCP 应答通道；只有受信（内置）插件拿得到。 */
@@ -343,6 +413,8 @@ export interface RegisterPluginOptions {
   readonly builtin?: boolean;
   /** 插件目录在用户插件目录里，可以卸载；随应用预置的插件为 false（默认 true）。 */
   readonly removable?: boolean;
+  /** 已确认权限清单：用于决定是否装配 `windows` 等受控能力。 */
+  readonly permissions?: readonly string[];
 }
 
 export interface RegisteredPluginInfo {

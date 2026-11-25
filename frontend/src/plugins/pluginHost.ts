@@ -29,10 +29,13 @@ import type {
   PluginSlotDomain,
   PluginSlotsState,
   PluginStorage,
+  PluginSystemApi,
+  PluginWindowHandle,
   ProcessRendererContribution,
   RegisteredPluginInfo,
   RegisteredSettingsTab,
   RegisterPluginOptions,
+  ScopedWindowsApi,
   SessionChangeEvent,
   SlashCommandContext,
   SlashCommandContribution,
@@ -48,6 +51,7 @@ interface PluginEntry {
   readonly builtin: boolean;
   /** 插件目录在用户插件目录里：决定设置页给不给「卸载」。 */
   readonly removable: boolean;
+  readonly permissions: readonly string[];
   active: boolean;
   activating?: Promise<boolean>;
   error?: string;
@@ -313,6 +317,78 @@ function buildPluginStorage(pluginId: string): PluginStorage {
   };
 }
 
+function buildPluginSystemApi(): PluginSystemApi {
+  return {
+    async prefersReducedMotion(): Promise<boolean> {
+      const api = typeof window !== 'undefined' ? window.electronAPI?.plugins?.windows : undefined;
+      if (!api) return false;
+      return Boolean(await api.prefersReducedMotion());
+    },
+  };
+}
+
+function buildPluginWindowsApi(pluginId: string): ScopedWindowsApi {
+  const handles = new Map<string, PluginWindowHandle>();
+  const resolveApi = () => {
+    const api = typeof window !== 'undefined' ? window.electronAPI?.plugins?.windows : undefined;
+    if (!api) throw new Error('当前环境不支持插件窗口能力');
+    return api;
+  };
+  const wrapHandle = (raw: { pluginId: string; id: string; visible: boolean }): PluginWindowHandle => {
+    let visible = raw.visible;
+    const handle: PluginWindowHandle = {
+      id: raw.id,
+      pluginId: raw.pluginId,
+      get visible() {
+        return visible;
+      },
+      async show() {
+        const res = await resolveApi().show(pluginId, raw.id);
+        if (!res.ok) throw new Error(res.error ?? '显示插件窗口失败');
+        visible = res.visible ?? true;
+        return visible;
+      },
+      async hide() {
+        const res = await resolveApi().hide(pluginId, raw.id);
+        if (!res.ok) throw new Error(res.error ?? '隐藏插件窗口失败');
+        visible = res.visible ?? false;
+        return visible;
+      },
+      async toggle() {
+        const res = await resolveApi().toggle(pluginId, raw.id);
+        if (!res.ok) throw new Error(res.error ?? '切换插件窗口显隐失败');
+        visible = res.visible ?? !visible;
+        return visible;
+      },
+      async sendCommand(command: string, payload?: unknown) {
+        const res = await resolveApi().sendCommand(pluginId, raw.id, command, payload);
+        if (!res.ok) throw new Error(res.error ?? '向插件窗口发送指令失败');
+      },
+    };
+    handles.set(raw.id, handle);
+    return handle;
+  };
+
+  return {
+    async open(id: string) {
+      const res = await resolveApi().open(pluginId, id);
+      if (!res.ok || !res.handle) throw new Error(res.error ?? `打开插件窗口 ${id} 失败`);
+      return wrapHandle(res.handle);
+    },
+    get(id: string) {
+      return handles.get(id);
+    },
+    list() {
+      return [...handles.values()];
+    },
+    async close(id: string) {
+      const res = await resolveApi().close(pluginId, id);
+      if (!res.ok) throw new Error(res.error ?? `关闭插件窗口 ${id} 失败`);
+      handles.delete(id);
+    },
+  };
+}
+
 function buildContext(entry: PluginEntry): PluginContext {
   const track = (fn: Disposable): Disposable => {
     let disposed = false;
@@ -335,6 +411,8 @@ function buildContext(entry: PluginEntry): PluginContext {
     // 停用即停进程：插件漏了 dispose 也不能把用户级子进程留在后台（进程数还有上限）
     runtime: runtimeApi,
     previewTabs: buildPluginPreviewTabsApi(entry.plugin.id),
+    windows: entry.permissions.includes('window') ? buildPluginWindowsApi(entry.plugin.id) : undefined,
+    system: buildPluginSystemApi(),
     workspace: entry.trusted ? buildPluginWorkspaceApi() : undefined,
     designCanvas: entry.trusted ? buildPluginDesignCanvasContext(track) : undefined,
     styles: {
@@ -569,6 +647,7 @@ export async function registerPlugin(plugin: LingXiPlugin, options: RegisterPlug
     trusted: options.trusted === true || options.builtin === true,
     builtin: options.builtin === true,
     removable: options.removable !== false,
+    permissions: options.permissions ?? [],
     active: false,
     disposables: [],
     commandCount: 0,

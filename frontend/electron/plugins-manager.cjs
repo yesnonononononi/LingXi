@@ -33,10 +33,16 @@ const PACKAGE_NAME_PATTERN = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$
  * <p>表外的名字一律拒绝：拼错的能力名不会生效，写进来只会让用户误以为"这个插件被限制了"，
  * 而实际上什么都没挡。新增硬门槛必须同时实现消费方，否则就是假限制。</p>
  */
-const KNOWN_PERMISSIONS = ['native', 'storage', 'slots', 'settings'];
+const KNOWN_PERMISSIONS = ['native', 'window', 'storage', 'slots', 'settings'];
 
 /** 需要安装时明确确认的能力（硬门槛）。其余已知能力只是声明。 */
-const CONFIRMABLE_PERMISSIONS = ['native'];
+const CONFIRMABLE_PERMISSIONS = ['native', 'window'];
+
+const WINDOW_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+const MAX_PLUGIN_WINDOW_DIMENSION = 1200;
+const VALID_WINDOW_PLACEMENTS = new Set(['bottom-right', 'bottom-left', 'top-right', 'top-left', 'center']);
+const VALID_CLICK_THROUGH = new Set(['manual', 'always', 'never']);
+const VALID_TRAY_TYPES = new Set(['normal', 'checkbox', 'separator']);
 
 /** 依赖扫描上限：插件 deps 目录不该有更多文件，超了说明装错了东西。 */
 const MAX_DEP_SCAN_FILES = 4000;
@@ -221,16 +227,107 @@ function scanNativeBinary(dir) {
   return {found: false, truncated: false};
 }
 
-function validateContributes(raw) {
+function validateWindowSpec(rawSpec, isBuiltin) {
+  if (!rawSpec || typeof rawSpec !== 'object' || Array.isArray(rawSpec)) {
+    throw new Error('manifest.json 的 contributes.windows 元素必须是对象');
+  }
+  const winId = typeof rawSpec.id === 'string' ? rawSpec.id.trim() : '';
+  if (!WINDOW_ID_PATTERN.test(winId)) {
+    throw new Error(`contributes.windows.id 非法：${String(rawSpec.id)}`);
+  }
+  const entry = sanitizeRelativePath(rawSpec.entry);
+  if (!entry) {
+    throw new Error(`contributes.windows[${winId}].entry 路径非法：${String(rawSpec.entry)}`);
+  }
+  const defaultVisible = rawSpec.defaultVisible === true;
+  if (isBuiltin && defaultVisible) {
+    throw new Error(`内置插件不能在 contributes.windows[${winId}] 中声明 defaultVisible: true`);
+  }
+  const rawWin = rawSpec.window && typeof rawSpec.window === 'object' && !Array.isArray(rawSpec.window) ? rawSpec.window : {};
+  if (rawWin.fullscreen !== undefined || rawWin.fullscreenable === true) {
+    throw new Error(`contributes.windows[${winId}] 不允许声明全屏窗口`);
+  }
+  if (rawWin.webPreferences !== undefined) {
+    throw new Error(`contributes.windows[${winId}] 不允许自定义 webPreferences`);
+  }
+  if (rawWin.alwaysOnTop !== undefined && typeof rawWin.alwaysOnTop !== 'boolean') {
+    throw new Error(`contributes.windows[${winId}].window.alwaysOnTop 必须是布尔值`);
+  }
+  for (const dimKey of ['width', 'height']) {
+    if (rawWin[dimKey] !== undefined) {
+      const val = Number(rawWin[dimKey]);
+      if (!Number.isFinite(val) || val <= 0 || val > MAX_PLUGIN_WINDOW_DIMENSION) {
+        throw new Error(`contributes.windows[${winId}].window.${dimKey} 必须在 1..${MAX_PLUGIN_WINDOW_DIMENSION} 之间`);
+      }
+    }
+  }
+  if (rawWin.placement !== undefined && !VALID_WINDOW_PLACEMENTS.has(rawWin.placement)) {
+    throw new Error(`contributes.windows[${winId}].window.placement 非法：${String(rawWin.placement)}`);
+  }
+  if (rawWin.clickThrough !== undefined && !VALID_CLICK_THROUGH.has(rawWin.clickThrough)) {
+    throw new Error(`contributes.windows[${winId}].window.clickThrough 非法：${String(rawWin.clickThrough)}`);
+  }
+  return winId;
+}
+
+function validateTrayItems(rawTray, declaredWindowIds) {
+  const seenIds = new Set();
+  for (const item of rawTray) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      throw new Error('manifest.json 的 contributes.tray 元素必须是对象');
+    }
+    const type = item.type === undefined ? 'normal' : item.type;
+    if (!VALID_TRAY_TYPES.has(type)) {
+      throw new Error(`contributes.tray.type 非法：${String(item.type)}`);
+    }
+    if (type === 'separator') continue;
+    const itemId = typeof item.id === 'string' ? item.id.trim() : '';
+    const label = typeof item.label === 'string' ? item.label.trim() : '';
+    const target = typeof item.target === 'string' ? item.target.trim() : '';
+    if (!itemId || !label || !target) {
+      throw new Error('contributes.tray 非分隔项必须提供 id、label 与 target');
+    }
+    if (seenIds.has(itemId)) {
+      throw new Error(`contributes.tray 存在重复 id：${itemId}`);
+    }
+    seenIds.add(itemId);
+    if (target.startsWith('window:')) {
+      const winId = target.slice('window:'.length);
+      if (!declaredWindowIds.has(winId)) {
+        throw new Error(`contributes.tray[${itemId}] 引用了未声明的窗口 id：${winId}`);
+      }
+    } else if (!target.startsWith('command:') || target.length <= 'command:'.length) {
+      throw new Error(`contributes.tray[${itemId}].target 必须是 window:<id> 或 command:<name>`);
+    }
+  }
+}
+
+function validateContributes(raw, permissions, isBuiltin) {
   if (raw === undefined) return {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new Error('manifest.json 的 contributes 必须是对象');
   }
-  const arrayKeys = ['themes', 'settings.section', 'commands', 'canvasImage'];
+  const arrayKeys = ['themes', 'settings.section', 'commands', 'canvasImage', 'windows', 'tray'];
   for (const key of arrayKeys) {
     if (raw[key] !== undefined && !Array.isArray(raw[key])) {
       throw new Error(`manifest.json 的 contributes.${key} 必须是数组`);
     }
+  }
+  const declaredWindowIds = new Set();
+  if (Array.isArray(raw.windows) && raw.windows.length > 0) {
+    if (!permissions.includes('window')) {
+      throw new Error('声明了 contributes.windows 的插件必须在 permissions 中申请 window 权限');
+    }
+    for (const spec of raw.windows) {
+      const winId = validateWindowSpec(spec, isBuiltin);
+      if (declaredWindowIds.has(winId)) {
+        throw new Error(`contributes.windows 存在重复 id：${winId}`);
+      }
+      declaredWindowIds.add(winId);
+    }
+  }
+  if (Array.isArray(raw.tray) && raw.tray.length > 0) {
+    validateTrayItems(raw.tray, declaredWindowIds);
   }
   return raw;
 }
@@ -261,7 +358,9 @@ function normalizeManifest(raw, options = {}) {
       styles = sanitizeRelativePath(rawStyles);
       if (!styles) return null;
     }
-    const contributes = validateContributes(raw.contributes);
+    const permissions = normalizePermissions(raw.permissions);
+    const isBuiltin = raw.builtin === true;
+    const contributes = validateContributes(raw.contributes, permissions, isBuiltin);
     const rawFrontend = raw.frontend && typeof raw.frontend === 'object' ? raw.frontend : {};
     const rawEngine = raw.engine && typeof raw.engine === 'object' && !Array.isArray(raw.engine) ? raw.engine : {};
     return {
@@ -280,9 +379,9 @@ function normalizeManifest(raw, options = {}) {
       dependencies: normalizeDependencies(raw.dependencies),
       runtime: normalizeRuntime(raw.runtime),
       engine: {electron: typeof rawEngine.electron === 'string' ? rawEngine.electron.trim() : ''},
-      permissions: normalizePermissions(raw.permissions),
+      permissions,
       // 内置身份由清单自己声明：随应用根分发不等于内置（仓库里还躺着本地实验插件）
-      builtin: raw.builtin === true,
+      builtin: isBuiltin,
       legacyV2: false,
     };
   }

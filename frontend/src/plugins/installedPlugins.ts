@@ -188,8 +188,22 @@ function toLazyPlugin(api: ElectronPluginsAPI, manifest: InstalledPluginManifest
           cleanup.push(() => clearPluginCanvasImage(manifest.id));
         }
 
+        const hasWindows = (manifest.contributes?.windows?.length ?? 0) > 0;
+        const hasTray = (manifest.contributes?.tray?.length ?? 0) > 0;
+        if (hasWindows || hasTray) {
+          const regRes = await api.windows?.registerPlugin(manifest);
+          if (regRes && !regRes.ok) {
+            throw new Error(regRes.error ?? `注册插件 ${manifest.name} 的窗口/托盘贡献失败`);
+          }
+          cleanup.push(() => {
+            void api.windows?.unregisterPlugin(manifest.id);
+          });
+        }
+
         // 清单声明的构建产物样式表：在入口模块之前注入，模块自己 add 的样式排在它后面
-        const entry = await api.readEntry(manifest.id);
+        const entry = manifest.main
+          ? await api.readEntry(manifest.id)
+          : {ok: true, styles: null, source: undefined, error: undefined};
         if (!entry.ok) throw new Error(entry.error ?? `读取插件 ${manifest.name} 的入口失败`);
         if (entry.styles) {
           const css =
@@ -197,8 +211,13 @@ function toLazyPlugin(api: ElectronPluginsAPI, manifest: InstalledPluginManifest
           cleanup.push(ctx.styles.add(css, {key: 'bundle'}));
         }
 
+        if (!manifest.main) {
+          return () => {
+            while (cleanup.length > 0) cleanup.pop()?.();
+          };
+        }
+
         if (manifest.module === 'package') {
-          if (!manifest.main) throw new Error(`插件 ${manifest.name} 缺少包形态入口 frontend.main`);
           const mod = await importPluginModuleFromScheme(manifest.id, manifest.main);
           const activate = resolveActivateFn(mod);
           if (typeof activate !== 'function') throw new Error(`插件 ${manifest.name} 没有导出 activate 或 apply 函数`);
@@ -209,11 +228,6 @@ function toLazyPlugin(api: ElectronPluginsAPI, manifest: InstalledPluginManifest
           };
         }
 
-        if (!manifest.main) {
-          return () => {
-            while (cleanup.length > 0) cleanup.pop()?.();
-          };
-        }
         if (entry.source === undefined) throw new Error(entry.error ?? `读取插件 ${manifest.name} 的入口失败`);
         const mod = await importPluginModule(entry.source);
         const activate = resolveActivateFn(mod);
@@ -242,6 +256,7 @@ function registerInstalled(api: ElectronPluginsAPI, manifest: InstalledPluginMan
     removable: manifest.builtin !== true && manifest.removable !== false,
     trusted: manifest.builtin === true,
     autoActivate: manifest.builtin === true,
+    permissions: manifest.permissions ?? [],
     async resolveAsset(relativePath) {
       const result = await api.readAsset({ id: manifest.id, path: relativePath });
       if (!result.ok || !result.dataUrl) throw new Error(result.error ?? `读取插件资源失败：${relativePath}`);

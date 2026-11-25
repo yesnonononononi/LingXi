@@ -225,6 +225,32 @@ export interface InstalledPluginManifest {
       readonly label: string;
       readonly source: string;
     }>;
+    readonly windows?: ReadonlyArray<{
+      readonly id: string;
+      readonly title?: string;
+      readonly entry: string;
+      readonly defaultVisible?: boolean;
+      readonly window?: {
+        readonly width?: number;
+        readonly height?: number;
+        readonly transparent?: boolean;
+        readonly frame?: boolean;
+        readonly focusable?: boolean;
+        readonly hasShadow?: boolean;
+        readonly resizable?: boolean;
+        readonly movable?: boolean;
+        readonly skipTaskbar?: boolean;
+        readonly alwaysOnTop?: boolean;
+        readonly placement?: 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left' | 'center';
+        readonly clickThrough?: 'manual' | 'always' | 'never';
+      };
+    }>;
+    readonly tray?: ReadonlyArray<{
+      readonly id?: string;
+      readonly label?: string;
+      readonly type?: 'normal' | 'checkbox' | 'separator';
+      readonly target?: string;
+    }>;
   };
   readonly permissions?: readonly string[];
   /** 入口形态：`single`（单文件 ESM，历史形态）或 `package`（自带 deps 的包形态）。 */
@@ -418,6 +444,19 @@ export interface ElectronPluginsAPI {
   runtimeStopAll: () => Promise<{ ok: boolean; result?: {readonly stopped: number}; error?: string }>;
   /** 订阅插件运行时事件（退出 / 插件自推事件）；返回取消订阅函数。 */
   onRuntimeEvent: (callback: (event: PluginRuntimeEvent) => void) => () => void;
+  windows?: {
+    registerPlugin: (manifest: InstalledPluginManifest) => Promise<{ ok: boolean; error?: string }>;
+    unregisterPlugin: (pluginId: string) => Promise<{ ok: boolean; error?: string }>;
+    open: (pluginId: string, winId: string) => Promise<{ ok: boolean; handle?: { pluginId: string; id: string; visible: boolean }; error?: string }>;
+    close: (pluginId: string, winId: string) => Promise<{ ok: boolean; error?: string }>;
+    closeAll: (pluginId: string) => Promise<{ ok: boolean; error?: string }>;
+    show: (pluginId: string, winId: string) => Promise<{ ok: boolean; visible?: boolean; error?: string }>;
+    hide: (pluginId: string, winId: string) => Promise<{ ok: boolean; visible?: boolean; error?: string }>;
+    toggle: (pluginId: string, winId: string) => Promise<{ ok: boolean; visible?: boolean; error?: string }>;
+    list: (pluginId: string) => Promise<{ ok: boolean; handles?: Array<{ pluginId: string; id: string; visible: boolean }>; error?: string }>;
+    sendCommand: (pluginId: string, winId: string, command: string, payload?: unknown) => Promise<{ ok: boolean; error?: string }>;
+    prefersReducedMotion: () => Promise<boolean>;
+  };
 }
 
 /**

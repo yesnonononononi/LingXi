@@ -34,6 +34,7 @@ const { confirm } = useConfirm();
  */
 const PERMISSION_LABELS: Readonly<Record<string, string>> = {
   native: '原生模块 / node 运行时（以本机用户权限执行）',
+  window: '可创建置顶悬浮窗口并读取光标位置',
   storage: '插件私有存储',
   slots: '界面槽位',
   settings: '设置页 Tab',

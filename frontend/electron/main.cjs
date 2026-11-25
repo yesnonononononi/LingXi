@@ -1,4 +1,4 @@
-const { app, BrowserWindow, WebContentsView, session, ipcMain, dialog, shell, Tray, Menu, Notification, nativeTheme, nativeImage, clipboard, systemPreferences, protocol, utilityProcess } = require('electron');
+const { app, BrowserWindow, WebContentsView, session, ipcMain, dialog, shell, Tray, Menu, Notification, nativeTheme, nativeImage, clipboard, systemPreferences, protocol, utilityProcess, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const backend = require('./backend.cjs');
@@ -11,6 +11,7 @@ const { registerPluginsManager, resolveBuiltinPluginsRoot, prepareBuiltinPlugins
 const pluginProtocol = require('./plugin-protocol.cjs');
 const { registerPluginRuntime } = require('./plugin-runtime.cjs');
 const { registerPluginHostFs } = require('./plugin-host-fs.cjs');
+const { registerPluginWindows } = require('./plugin-windows.cjs');
 const { registerImageActions } = require('./image-actions.cjs');
 const { registerNotificationWindow, normalizePayload } = require('./notification-window.cjs');
 const { createDisabledPet, resolvePetExposure } = require('./pet-feature-gate.cjs');
@@ -465,6 +466,23 @@ const pluginHostFs = registerPluginHostFs({
   assertTrustedSender,
 });
 
+const pluginWindows = registerPluginWindows({
+  ipcMain,
+  BrowserWindow,
+  screen,
+  Menu,
+  app,
+  systemPreferences,
+  userDataDir,
+  frontendRoot: path.resolve(__dirname, '..'),
+  isDev,
+  devServerUrl: process.env.ELECTRON_URL || 'http://localhost:5174',
+  assertTrustedSender,
+  onTrayChange: () => {
+    if (tray) rebuildTrayMenu();
+  },
+});
+
 /**
  * 图片右键动作（复制图片 / 保存图片）。
  *
@@ -655,7 +673,33 @@ function setupTray() {
  * @returns {void}
  */
 function rebuildTrayMenu() {
-  petPrefsWiring.rebuildTray();
+  if (petExposure.enabled) {
+    petPrefsWiring.rebuildTray();
+    return;
+  }
+  if (!tray) return;
+  const template = pluginWindows.trayRegistry.buildTemplate({
+    onShowMain: () => {
+      if (!mainWindow) return;
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    },
+    onQuitApp: () => {
+      isQuiting = true;
+      app.quit();
+    },
+    isWindowVisible: (pluginId, winId) => pluginWindows.isWindowVisible(pluginId, winId),
+    onToggleWindow: (pluginId, winId) => {
+      try {
+        pluginWindows.toggleWindow(pluginId, winId);
+      } catch (err) {
+        console.warn(`[plugin-windows] 托盘切换窗口失败: plugin=${pluginId}, win=${winId}, error=${(err && err.message) || err}`);
+      }
+    },
+    onSendCommand: (pluginId, command) => pluginWindows.sendCommandToPlugin(pluginId, command),
+  });
+  tray.setContextMenu(Menu.buildFromTemplate(template));
 }
 
 // 桌宠可见性变化时重建托盘菜单，保证勾选状态与事实一致
@@ -1017,6 +1061,7 @@ app.on('before-quit', () => {
   // 背景 IPC 只是注销通道，不删用户图片（图片要跨重启保留）
   backgroundImages.close();
   pluginsManager.close();
+  pluginWindows.close();
   // 插件 node 运行时：进程是用户级权限的子进程，必须显式 kill（窗口关了它也不会自己退）
   pluginRuntime.close();
   pluginHostFs.close();

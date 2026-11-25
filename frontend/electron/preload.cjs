@@ -58,6 +58,20 @@ contextBridge.exposeInMainWorld('electronAPI', {
     runtimeStatus: (pluginId) => ipcRenderer.invoke('plugins:runtime-status', pluginId),
     /** 页面重载不销毁 webContents，卸载时由渲染层主动收自己的进程。 */
     runtimeStopAll: () => ipcRenderer.invoke('plugins:runtime-stop-all'),
+    windows: {
+      registerPlugin: (manifest) => ipcRenderer.invoke('plugin-windows:register-plugin', manifest),
+      unregisterPlugin: (pluginId) => ipcRenderer.invoke('plugin-windows:unregister-plugin', pluginId),
+      open: (pluginId, winId) => ipcRenderer.invoke('plugin-windows:open', { pluginId, winId }),
+      close: (pluginId, winId) => ipcRenderer.invoke('plugin-windows:close', { pluginId, winId }),
+      closeAll: (pluginId) => ipcRenderer.invoke('plugin-windows:close-all', pluginId),
+      show: (pluginId, winId) => ipcRenderer.invoke('plugin-windows:show', { pluginId, winId }),
+      hide: (pluginId, winId) => ipcRenderer.invoke('plugin-windows:hide', { pluginId, winId }),
+      toggle: (pluginId, winId) => ipcRenderer.invoke('plugin-windows:toggle', { pluginId, winId }),
+      list: (pluginId) => ipcRenderer.invoke('plugin-windows:list', pluginId),
+      sendCommand: (pluginId, winId, command, payload) =>
+        ipcRenderer.invoke('plugin-windows:send-command', { pluginId, winId, command, payload }),
+      prefersReducedMotion: () => ipcRenderer.invoke('plugin-windows:prefers-reduced-motion'),
+    },
     onRuntimeEvent: (callback) => {
       const listener = (_event, payload) => callback(payload);
       ipcRenderer.on('plugins:runtime-event', listener);

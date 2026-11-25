@@ -94,6 +94,7 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, 'index.html'),
         notification: resolve(__dirname, 'notification.html'),
+        pluginWindow: resolve(__dirname, 'plugin-window.html'),
       },
     },
   },
