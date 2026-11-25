@@ -292,7 +292,7 @@ import {buildProcessTimeline} from '../../utils/processTimeline';
 import {buildProcessSegments} from '../../utils/processSegments';
 import {deriveProcessSummaries, deriveProcessViews} from '../../utils/processViewModel';
 import {formatProcessStatus} from '../../utils/processHeadline';
-import {isActiveTurnStatus, isFailedTurnStatus, isTerminalTurnStatus, toTurnStatus, turnStatusLabel} from '../../utils/turnStatus';
+import {isActiveTurnStatus, isBranchableTurn, isFailedTurnStatus, isTerminalTurnStatus, toTurnStatus, turnStatusLabel} from '../../utils/turnStatus';
 import {formatDurationOrPlaceholder} from '../../utils/format';
 import {resolveTokenUsage} from '../../utils/tokenUsage';
 import {resolveAwaitModelResponse} from '../../utils/awaitModelResponse';
@@ -435,18 +435,6 @@ const emit = defineEmits<{
   (e: 'branch', turnId: string): void;
 }>();
 
-/**
- * 能否从这里分叉：轮次快照未到（旧数据/未采集）或当前仍在生成时不允许。
- *
- * <p>生成中后端会直接拒（会话仍有未结束的执行），前端先拦一道，免得用户点了白等一次失败。</p>
- */
-const canBranch = computed(() => Boolean(props.turn?.turnId) && !props.isSending);
-const branchTitle = computed(() => {
-  if (!props.turn?.turnId) return t('chat.branch.unavailable');
-  if (props.isSending) return t('chat.branch.waitUntilIdle');
-  return t('chat.branch.action');
-});
-
 // 复制反馈（消息正文按布尔键控；见 composables/useCopyFeedback.ts）
 const { isCopied: copied, copy: copyContentRaw } = useCopyFeedback();
 
@@ -469,6 +457,18 @@ const isTerminalTurn = computed(() => props.message.cancelled === true || props.
  * 别再各自 `String(props.turn?.status ?? '')` 一遍，改一处漏三处的事故已经有过。</p>
  */
 const turnStatus = computed(() => String(props.message.turnStatus ?? props.turn?.status ?? '').toUpperCase());
+
+/**
+ * 能否从这里分叉：这一轮的轮次已终结，且轮次快照到位（判据见 {@link isBranchableTurn}）。
+ *
+ * <p>未终结时按钮置灰：AI 消息与工具卡片还在流式写入，复制到的是半轮历史。</p>
+ */
+const canBranch = computed(() => isBranchableTurn(props.turn?.turnId, turnStatus.value));
+const branchTitle = computed(() => {
+  if (!props.turn?.turnId) return t('chat.branch.unavailable');
+  if (!isTerminalTurnStatus(turnStatus.value)) return t('chat.branch.waitUntilIdle');
+  return t('chat.branch.action');
+});
 
 /** 一切执行终态判定：无论是正常完成（COMPLETED / isComplete 且无在跑动作）、失败还是取消。 */
 const isTerminalExecution = computed(() => {

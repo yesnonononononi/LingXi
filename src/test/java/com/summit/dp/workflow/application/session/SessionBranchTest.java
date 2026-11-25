@@ -10,9 +10,7 @@ import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.ddd.application.vo.Result;
-import com.summit.dp.execution.application.service.ExecutionLocator;
 import com.summit.dp.execution.infrastructure.persistence.mapper.ExecutionMapper;
-import com.summit.dp.execution.infrastructure.repository.ExecutionRepositoryImpl;
 import com.summit.dp.session.application.convert.ToolBlockStatusResolver;
 import com.summit.dp.session.application.convert.TurnViewAssembler;
 import com.summit.dp.session.application.port.SessionDeletionGuard;
@@ -145,12 +143,10 @@ class SessionBranchTest {
         when(executionRepository.findById(String.valueOf(EXECUTION_TWO)))
                 .thenReturn(Optional.of(branchPointCheckpoint));
 
-        ExecutionLocator locator = new ExecutionLocator(new ExecutionRepositoryImpl(sql.getMapper(ExecutionMapper.class)),
-                sessionRepository);
         aggregate = new SessionAggregateService(sessionRepository, messageRepository, turnRepository,
                 mock(SessionDeletionGuard.class), mock(SessionNodeDeletion.class),
                 mock(ApplicationEventPublisher.class));
-        validator = new SessionBranchValidator(aggregate, locator);
+        validator = new SessionBranchValidator(aggregate, new ChatTurnServiceImpl(turnRepository));
         branchService = branchService(validator);
 
         insertSession(SOURCE_SESSION, "原会话", 7L);
@@ -255,29 +251,28 @@ class SessionBranchTest {
     }
 
     @Test
-    @DisplayName("会话仍有未结束的执行时拒绝分叉")
-    void rejectsRunningExecution() {
-        ExecutionLocator running = mock(ExecutionLocator.class);
-        when(running.activeExecutionIds(SOURCE_SESSION)).thenReturn(List.of("e-1"));
-        SessionBranchValidator guarded = new SessionBranchValidator(aggregate, running);
-
+    @DisplayName("分叉点这一轮还没结束时拒绝，不复制半轮历史")
+    void rejectsUnfinishedTurn() {
         ClientException failure = assertThrows(ClientException.class,
-                () -> branchService(guarded).branch(SOURCE_SESSION, TURN_TWO));
-        assertEquals("会话仍有未结束的执行，请先停止或恢复后再分叉", failure.getMessage());
+                () -> branchService.branch(SOURCE_SESSION, TURN_AFTER_BRANCH));
+        assertEquals("这一轮还没有结束，等它完成后才能分叉", failure.getMessage());
         assertEquals(2, sessionRepository.findAllIds().size());
     }
 
     @Test
-    @DisplayName("未终结的轮次在副本里落成已取消，不冒充可恢复")
-    void copiesUnfinishedTurnAsCancelled() {
-        SessionVO branch = branchService.branch(SOURCE_SESSION, TURN_AFTER_BRANCH).getData();
+    @DisplayName("复制范围内残留的未终结轮次落成已取消，不冒充可恢复")
+    void dirtyUnfinishedTurnCopiedAsCancelled() {
+        // 分叉点本身已终结，但更早的一轮停在 RUNNING（异常中断没被投影成终态）：
+        // 这种脏数据不能带进副本，否则新会话里会挂着一个永远补不上的「进行中」。
+        SessionVO branch = branchService.branch(SOURCE_SESSION, TURN_LAST).getData();
 
         List<ChatTurn> copiedTurns = turnRepository.findUpTo(branch.getId(), Long.MAX_VALUE);
-        assertEquals(3, copiedTurns.size());
-        ChatTurn lastCopied = copiedTurns.getLast();
-        assertEquals(TURN_AFTER_BRANCH, lastCopied.getBranchSourceTurnId());
-        assertEquals(ChatTurnStatus.CANCELLED, lastCopied.getStatus());
-        assertNotNull(lastCopied.getCompletedAt());
+        ChatTurn dirty = copiedTurns.stream()
+                .filter(turn -> turn.getBranchSourceTurnId() != null
+                        && turn.getBranchSourceTurnId() == TURN_AFTER_BRANCH)
+                .findFirst().orElseThrow();
+        assertEquals(ChatTurnStatus.CANCELLED, dirty.getStatus());
+        assertNotNull(dirty.getCompletedAt());
     }
 
     @Test

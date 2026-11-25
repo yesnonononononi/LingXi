@@ -49,6 +49,19 @@ export const isCompletedTurnStatus = (status: string): boolean => status === 'CO
 /** 该轮次是否已失败（用于附上失败原因全文）。 */
 export const isFailedTurnStatus = (status: string): boolean => status === 'FAILED';
 
+/**
+ * 这一轮能否作为分叉点：轮次身份到位，且该轮次已终结。
+ *
+ * <p><b>判据只看这一轮，不看会话</b>：分叉复制的是「分叉点及之前」的历史，会话里之后还在跑的
+ * 轮次与它无关。早先这里读的是会话级「是否生成中」，于是同会话任意一轮在跑、或前端本地运行态
+ * 与库不同步时，页面上所有历史轮次的按钮一起变灰 —— 早已完成的那一轮反而无从分叉。</p>
+ *
+ * <p>未终结的轮次不能分叉：消息与工具卡片还在流式写入，复制到的是半轮历史。后端
+ * `SessionBranchValidator` 用同一判据拒绝，两侧不得各写一套。</p>
+ */
+export const isBranchableTurn = (turnId: string | null | undefined, status: string): boolean =>
+  Boolean(turnId) && isTerminalTurnStatus(status);
+
 /** 轮次状态文案；未收录的未知状态原样回显，不臆断。 */
 export const turnStatusLabel = (status: ChatTurn['status']): string => {
   const key = TURN_STATUS_KEYS[status];
