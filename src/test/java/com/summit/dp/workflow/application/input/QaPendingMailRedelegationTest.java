@@ -96,7 +96,7 @@ import com.summit.core.conversation.event.ContextEventPublisher;
 /** 记录截图中的提前结束路径；这些反例通过不代表任务履约缺口已经修复。 */
 class QaPendingMailRedelegationTest {
     private static final String ARTIFACT_TOOL = "test_write_delegation_artifact";
-    private static final String CURRENT_TASK = "立即实现桌宠第三轮迭代，在 behavior/third-round.txt 写入 third-iteration-completed；不要只回复历史纠错邮件。";
+    private static final String CURRENT_TASK = "立即实现便签第三轮迭代，在 behavior/third-round.txt 写入 third-iteration-completed；不要只回复历史纠错邮件。";
     private static final String LEGACY_MAIL = "上一轮纠错：隔离工作树验证必须显式指定 ELECTRON_URL，端口被占先确认占用者归属。";
     private static final String RECEIPT = "教训已记下：隔离工作树验证显式指定 ELECTRON_URL，端口被占先确认占用者归属。";
     private static final String ARTIFACT = "third-iteration-completed";
@@ -321,7 +321,7 @@ class QaPendingMailRedelegationTest {
             AgentVO member = new AgentVO();
             member.setId(6L); member.setName("工程师"); member.setPrompt("执行主理人的开发委派");
             member.setModelId(4L); member.setToolList(List.of(ARTIFACT_TOOL));
-            List<Message> history = List.of(UserMessageEntity.from("上一轮桌宠检查"),
+            List<Message> history = List.of(UserMessageEntity.from("上一轮便签检查"),
                     AiMessageEntity.builder().text("上一轮已结束").toolCalls(List.of()).build());
             SessionRepository sessions = mock(SessionRepository.class);
             ModelContextService contexts = mock(ModelContextService.class);

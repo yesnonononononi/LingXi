@@ -160,34 +160,34 @@ class CommandPolicyConfigTest {
     @ParameterizedTest
     @ValueSource(strings = {
             """
-            cd /d D:\\Code\\LingXi\\frontend && (node --test tests/petAssetTracking.test.cjs > D:\\Code\\LingXi\\.lingxi\\tmp\\final-guard.log 2>&1 && echo GUARD_EXIT=0 || echo GUARD_EXIT=NONZERO) & node -e "const t=require('fs').readFileSync('D:/Code/LingXi/.lingxi/tmp/final-guard.log','utf8').split(/\\r?\\n/);console.log(t.filter(l=>/^ℹ (tests|pass|fail|skipped)|^✔ 索引：git 历史/.test(l)).join('\\n'))" & del /q D:\\Code\\LingXi\\.lingxi\\tmp\\final-guard.log & echo CLEANED & cd /d D:\\Code\\LingXi && git status --porcelain & echo "(空=干净)"
+            cd /d D:\\Code\\LingXi\\frontend && (node --test tests/pluginWindows.test.cjs > D:\\Code\\LingXi\\.lingxi\\tmp\\guard.log 2>&1 && echo GUARD_EXIT=0 || echo GUARD_EXIT=NONZERO) & node -e "const t=require('fs').readFileSync('D:/Code/LingXi/.lingxi/tmp/guard.log','utf8').split(/\\r?\\n/);console.log(t.filter(l=>/^ℹ (tests|pass|fail|skipped)|^✔ 索引：git 历史/.test(l)).join('\\n'))" & del /q D:\\Code\\LingXi\\.lingxi\\tmp\\guard.log & echo CLEANED & cd /d D:\\Code\\LingXi && git status --porcelain & echo "(空=干净)"
             """,
             """
             cd D:\\Code\\LingXi
             "=== git status --porcelain（变异自检后，应只有我改的 2 个文件）"
             & git status --porcelain
-            New-Item -ItemType Directory -Force -Path 'docs/assets/desktop-pet/poses/zz-probe-inflight' | Out-Null
-            Set-Content -Path 'docs/assets/desktop-pet/poses/zz-probe-inflight/a.png' -Value 'probe' -NoNewline
-            Set-Content -Path 'docs/assets/desktop-pet/poses/zz-probe-inflight/b.png' -Value 'probe' -NoNewline
+            New-Item -ItemType Directory -Force -Path '.lingxi/tmp/probe-inflight' | Out-Null
+            Set-Content -Path '.lingxi/tmp/probe-inflight/a.png' -Value 'probe' -NoNewline
+            Set-Content -Path '.lingxi/tmp/probe-inflight/b.png' -Value 'probe' -NoNewline
             cd frontend
-            $out = & node --test tests/petAssetTracking.test.cjs 2>&1
-            $out | Select-String -Pattern 'pet-asset\\]|^✖|^ℹ (tests|pass|fail|skipped)' | ForEach-Object { $_.Line }
+            $out = & node --test tests/pluginWindows.test.cjs 2>&1
+            $out | Select-String -Pattern '^✖|^ℹ (tests|pass|fail|skipped)' | ForEach-Object { $_.Line }
             cd ..
-            Remove-Item -Recurse -Force 'docs/assets/desktop-pet/poses/zz-probe-inflight'
+            Remove-Item -Recurse -Force '.lingxi/tmp/probe-inflight'
             """,
             """
             cd D:\\Code\\LingXi
             '=== git status --porcelain (after mutation selfcheck)'
             & git status --porcelain
-            'git log hit (should be empty) = [' + (& git log -1 --format='%h' -- docs/assets/desktop-pet/poses/zz-probe-inflight) + ']'
+            'git log hit (should be empty) = [' + (& git log -1 --format='%h' -- .lingxi/tmp/probe-inflight) + ']'
             cd frontend
-            $out = & node --test tests/petAssetTracking.test.cjs 2>&1
+            $out = & node --test tests/pluginWindows.test.cjs 2>&1
             '退出码 = ' + $LASTEXITCODE
             cd ..
-            Remove-Item -Recurse -Force 'docs/assets/desktop-pet/poses/zz-probe-inflight'
-            'probe dir removed = ' + (-not (Test-Path 'docs/assets/desktop-pet/poses/zz-probe-inflight'))
+            Remove-Item -Recurse -Force '.lingxi/tmp/probe-inflight'
+            'probe dir removed = ' + (-not (Test-Path '.lingxi/tmp/probe-inflight'))
             """,
-            "cd /d D:\\Code\\LingXi\\frontend && node --test tests/petAssetTracking.test.cjs > final-guard.log 2>&1 & del /q final-guard.log & git status --porcelain",
+            "cd /d D:\\Code\\LingXi\\frontend && node --test tests/pluginWindows.test.cjs > guard.log 2>&1 & del /q guard.log & git status --porcelain",
             "New-Item -ItemType Directory -Force .lingxi/tmp/probe | Out-Null; Remove-Item -Recurse -Force .lingxi/tmp/probe"
     })
     void fullAccessPassesCompoundGuardScriptsWithoutApproval(String script) throws Exception {

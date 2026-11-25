@@ -437,7 +437,7 @@ npm run plugins:pack        :: 内部先跑 plugins:build:check，再从源码�
 
 ## 8. 桌面悬浮窗口与托盘贡献（`contributes.windows` / `contributes.tray`）
 
-需要独立桌面悬浮窗口（桌宠、便签、计时器等）的插件可在 `manifest.json` 声明 `window` 权限与窗口规格，无需自己启动 Electron 进程：
+需要独立桌面悬浮窗口（便签、计时器等）的插件可在 `manifest.json` 声明 `window` 权限与窗口规格，无需自己启动 Electron 进程：
 
 ```json
 {

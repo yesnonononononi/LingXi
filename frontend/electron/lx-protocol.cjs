@@ -1,7 +1,7 @@
 /**
- * 桌宠资源的自定义协议 `lxa://`。
+ * Live2D 资源的自定义协议 `lxa://`。
  *
- * <p><b>为什么必须有它：</b>桌宠页面是 `loadFile` 打开的，origin 是 `file://`，Chromium 会
+ * <p><b>为什么必须有它：</b>插件窗口页面是 `loadFile` 打开的，origin 是 `file://`，Chromium 会
  * **拒绝** `fetch('file://…')`。Live2D 的 `Live2DModel.from('…/model3.json')` 内部走 fetch，
  * 于是模型永远加载不出来，报错还指向网络层 —— 极容易被误判成「模型文件坏了」。自定义
  * 协议把资源变成同源可 fetch 的 URL，是接真模型的硬前提。</p>
@@ -225,7 +225,7 @@ function notFound(reason) {
  * @param options.userDataDir 用户数据目录（用户自装模型放 `live2d/`）
  * @param options.appRoot 应用根目录（内置模型在 `dist/live2d/`）
  * @param options.extraBases 额外解析根（开发态把 `public/live2d` 放进来，否则 dev 下改素材必须
- *        先 build 一次才能被桌宠看到）
+ *        先 build 一次才能被窗口页看到）
  * @returns 解析基准列表（排障用）
  */
 function registerLxProtocol({ userDataDir, appRoot, extraBases }) {
@@ -257,7 +257,7 @@ function registerLxProtocol({ userDataDir, appRoot, extraBases }) {
         status: 200,
         headers: {
           'Content-Type': mimeTypeFor(filePath),
-          // 开发期会反复替换模型文件，缓存会让「换了贴图没变」；桌宠阶段资源量很小，不缓存更省心
+          // 开发期会反复替换模型文件，缓存会让「换了贴图没变」；模型资源量很小，不缓存更省心
           'Cache-Control': 'no-cache',
         },
       });

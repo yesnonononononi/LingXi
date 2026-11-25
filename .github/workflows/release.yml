@@ -68,9 +68,9 @@ jobs:
         working-directory: frontend
         run: npm ci
 
-      - name: 校验宿主无桌宠残留
+      - name: 校验宿主无插件专属残留
         working-directory: frontend
-        run: node scripts/check-host-no-pet.mjs
+        run: node scripts/check-host-residue.mjs
 
       # ---------------------------------------------------------------- 版本一致性闸门
       # 这一步是本次发版流程的核心防线：版本号对不上就直接失败，
@@ -103,9 +103,9 @@ jobs:
         working-directory: frontend
         run: npm run build
 
-      - name: 校验宿主与内置包不含桌宠
+      - name: 校验宿主与内置包不含插件专属残留
         working-directory: frontend
-        run: node scripts/check-host-no-pet.mjs
+        run: node scripts/check-host-residue.mjs
 
       - name: 验证桌面打包依赖
         working-directory: frontend

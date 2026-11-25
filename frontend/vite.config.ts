@@ -23,21 +23,9 @@ export default defineConfig({
        * 连同 pinia、路由、API 拦截器一起启动。而通知窗口只需要渲染一张卡片，
        * 且它跑在 `focusable: false` 的置顶小窗里，任何多余初始化都会拖慢首帧。</p>
        *
-       * <p><b>桌宠入口（pet.html）已从生产构建入口移除</b>（M1/T01）：生产构建只有主应用与
-       * 自绘通知窗口两个入口，桌宠目前只在开发链可见，安装版不得出现桌宠入口。
-       * 它原本还因为"常驻不关、再拖一整套 Vue 会白占几十兆内存"
-       * 而独立成页 —— 那条理由仍然成立，所以 dev 侧仍走独立入口，只是不再进 `dist`：
-       * `npm run dev:pet` 用 `vite.pet.config.ts`（root 相同、端口独立 5275、`appType: 'mpa'`），
-       * 开发时不依赖本文件的 `input`。</p>
-       *
-       * <p>守卫：`node scripts/check-pet-not-shipped.mjs`（进 `npm run test:pet` 与 CI）
-       * 会断言这里没有 `pet` 键、且 `dist` 里没有 `pet.html` 与桌宠指纹。</p>
-       *
-       * <p><b>静态资产也要隔离（M2 线A任务 2）：</b>`public/live2d/` 下全是桌宠资产，
-       * 而 `publicDir` 会被整目录拷进 `dist/` ⇒ 安装版白胖约 9 MiB。所以 plugins 里挂了
-       * {@link petAssetIsolation}，在构建尾巴上裁掉 `dist/live2d/pet-*`。
-       * 它**只作用于 build**（`apply: 'build'`），开发态（5275 dev server、electron 的
-       * `lxa://` extraBases、`pet.html` 的资产加载）一个字节都不变。</p>
+       * <p><b>生产构建入口只有三页：</b>主应用、通知窗口、插件窗口容器页。插件自己的
+       * 页面与资产走 `lx-plugin://` 协议，不参与本构建；`public/` 下不放插件资产，
+       * 因此不需要「先打包再由插件裁掉」的产物隔离。</p>
        */
       input: {
         main: resolve(__dirname, 'index.html'),

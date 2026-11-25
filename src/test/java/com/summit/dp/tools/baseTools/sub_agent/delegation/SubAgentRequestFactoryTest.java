@@ -158,7 +158,7 @@ class SubAgentRequestFactoryTest {
                 .maxOutput(1000).timeout(30L)
                 .executor(new CommandToolDefinitionExecutor(json)).build();
         String cleanup = """
-                cd /d D:\\Code\\LingXi && del /q .lingxi\\tmp\\manifest1.log .lingxi\\tmp\\manifest2.log .lingxi\\tmp\\testpet7.log 2>nul & echo CLEANED & echo === & git status --porcelain -uall & echo "(空=干净)" & echo === & git log --oneline -4 & echo === & powershell -NoProfile -Command "'pet-orphan 现存数 = ' + @(Get-ChildItem $env:TEMP -Directory -Filter 'pet-orphan-*' -ErrorAction SilentlyContinue).Count"
+                cd /d D:\\Code\\LingXi && del /q .lingxi\\tmp\\manifest1.log .lingxi\\tmp\\manifest2.log .lingxi\\tmp\\build.log 2>nul & echo CLEANED & echo === & git status --porcelain -uall & echo "(空=干净)" & echo === & git log --oneline -4 & echo === & powershell -NoProfile -Command "'orphan 现存数 = ' + @(Get-ChildItem $env:TEMP -Directory -Filter 'orphan-*' -ErrorAction SilentlyContinue).Count"
                 """;
         for (String command : List.of(cleanup, "wsl --shutdown", "Clear-Disk -Number 99")) {
             ToolExecution execution = ToolExecution.builder().executionId("901").id("child-command")

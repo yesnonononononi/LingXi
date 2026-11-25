@@ -17,7 +17,7 @@ function loadViteConfig() {
   const source = fs.readFileSync(path.join(__dirname, '../vite.config.ts'), 'utf8');
   const code = transformSync(source, { loader: 'ts', format: 'cjs' }).code;
   const module = { exports: {} };
-  // 配置里的裸相对 require（如 './scripts/pet-asset-isolation.mjs'）必须以 vite.config.ts
+  // 配置里的裸相对 require（如 './scripts/foo.mjs'）必须以 vite.config.ts
   // 所在目录为基准解析；用本文件的 require 会解析成 tests/scripts/*，直接 MODULE_NOT_FOUND。
   const configRequire = createRequire(path.join(__dirname, '../vite.config.ts'));
   vm.runInNewContext(code, { module, exports: module.exports, __dirname,
@@ -647,10 +647,6 @@ const CROSS_PROCESS_TMP_EXEMPTIONS = Object.freeze([
   {
     file: 'frameworkDependencies.test.cjs',
     reason: '已用 fs.realpathSync 直接规范 os.tmpdir 的返回值（同一目录得到同一字符串），未迁到共享模块列入未决项',
-  },
-  {
-    file: 'petDevServer.test.cjs',
-    reason: 'TEST_TMP_DIR 只作隔离用日志/锁目录，涉及 tmpdir 的断言两侧都由本文件拼出，无跨进程比较',
   },
   {
     file: 'sandboxRuntime.test.cjs',

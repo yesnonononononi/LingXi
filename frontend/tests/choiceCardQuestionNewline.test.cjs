@@ -96,9 +96,9 @@ function mount(t, promptCard) {
 }
 
 /** 与截图同构的多行问题：选项说明分段落，后端 question 原样带 \n。 */
-const MULTILINE_QUESTION = '桌宠落地形态选哪个？（决定了改哪个目录、怎么验证）\n\n'
+const MULTILINE_QUESTION = '便签落地形态选哪个？（决定了改哪个目录、怎么验证）\n\n'
   + '补充说明：现在 frontend 是 Vue3 + Electron。\n\n'
-  + 'A) 集成进现有 LingXi Electron 应用\nB) 独立最小 Electron 桌宠工程\nC) 先做浏览器交互原型';
+  + 'A) 集成进现有 LingXi Electron 应用\nB) 独立最小 Electron 便签工程\nC) 先做浏览器交互原型';
 
 function choiceCard(overrides = {}) {
   return reactive({
@@ -121,7 +121,7 @@ test('★ 选择卡片问题正文必须保留换行（多行 question 不能挤
 
   // 金丝雀：先证明查找器确实能命中问题节点，否则类名断言会在「节点找不到」时假绿。
   const heading = find(root, node =>
-    node.tag === 'h3' && text(node).includes('桌宠落地形态选哪个'));
+    node.tag === 'h3' && text(node).includes('便签落地形态选哪个'));
   assert.ok(heading, '未找到问题标题节点，断言不成立');
   assert.ok(text(heading).includes('C) 先做浏览器交互原型'), '问题正文应完整渲染（含多行内容）');
 

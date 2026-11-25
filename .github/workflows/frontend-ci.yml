@@ -19,13 +19,12 @@ concurrency:
 
 jobs:
   build:
-    name: Build (npm ci + 桌宠门禁/测试 + vite build)
+    name: Build (npm ci + 宿主门禁/测试 + vite build)
     runs-on: ubuntu-latest
     # devDependencies 里有 electron（^44.5.1），它的 postinstall 会下载约 100MB 的平台二进制。
-    # 本 job 的四件事都不需要那个二进制：
-    #   gate:pet / test:pet（pet 用例没有一个 require('electron')）/ vite build /
-    #   check-pet-not-shipped。跳过下载只影响二进制，electron 包本体（含 index.d.ts）照常安装，
-    #   所以 vue-tsc 的类型解析不受影响。
+    # 本 job 的四件事都不需要那个二进制：宿主去插件资产门禁 / 插件窗口宿主单测 / vite build /
+    # vue-tsc。跳过下载只影响二进制，electron 包本体（含 index.d.ts）照常安装，
+    # 所以 vue-tsc 的类型解析不受影响。
     # ⚠️ 只在 job 级设：`npm ci` 那一步就要生效（step 级设到别的步骤上等于没设）。
     # ⚠️ release.yml 绝不能加这个变量 —— 那里要 electron-builder 打 win 安装包，跳过下载会直接炸。
     env:
@@ -37,10 +36,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          # ⚠️ 必须是完整历史：tests/petAssetTracking.test.cjs 里有一条断言用
-          #    `git log -1 --format=%H -- <批次路径>` 判断"该批次曾交付过、但索引整批为空"。
-          #    actions/checkout 默认 fetch-depth: 1（浅克隆），历史查不到 ⇒ 那条断言会退化成
-          #    一行 console 警告，守卫"看着在、其实没有"。与 release.yml 保持一致。
+          # ⚠️ 必须是完整历史：部分守卫用 `git log` 判断「文件曾提交过、但索引里没有」。
+          #    actions/checkout 默认 fetch-depth: 1（浅克隆），历史查不到 ⇒ 守卫会退化成
+          #    一行 console 警告，"看着在、其实没有"。与 release.yml 保持一致。
           #    正确性优先于 CI 耗时，不要为了省几秒改回 1 或加条件 fetch。
           fetch-depth: 0
 
@@ -54,8 +52,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: 校验宿主无桌宠残留
-        run: node scripts/check-host-no-pet.mjs
+      - name: 校验宿主无插件专属残留
+        run: node scripts/check-host-residue.mjs
 
       - name: 插件窗口宿主单测
         run: node --test tests/pluginWindows.test.cjs

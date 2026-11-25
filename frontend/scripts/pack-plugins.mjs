@@ -24,7 +24,7 @@ const BUILTIN_OUT_ROOT = path.join(OUT_ROOT, 'builtin');
 const MARKET_OUT_ROOT = path.join(OUT_ROOT, 'market');
 
 /** 排除插件根的源码、构建期依赖树、美术母版（art）与测试/脚本目录，避免市场包体积失控。 */
-const EXCLUDED_ROOT_DIRS = new Set(['src', 'node_modules', '.git', 'art', 'tests', 'scripts']);
+const EXCLUDED_ROOT_DIRS = new Set(['src', 'node_modules', '.git', 'art', 'docs', 'tests', 'scripts']);
 
 function collectFiles(dir, base = '') {
   const out = [];
