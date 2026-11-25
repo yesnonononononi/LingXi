@@ -199,7 +199,7 @@ class PendingTaskRepositoryTest {
         RuntimeContext context = context();
         when(chatExecutor.admit(context)).thenReturn(context.withTurnId(11L));
         PendingTaskAdmission admission = new PendingTaskAdmission(chatExecutor, repository,
-                new SessionExecutionRegistry());
+                new SessionExecutionRegistry(), new PendingTaskTestSupport.RecordingEvents());
 
         transaction.execute(status -> {
             admission.admit(context, taskId);

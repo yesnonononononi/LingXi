@@ -5,6 +5,7 @@ import com.summit.dp.workflow.application.chat.RuntimeContext;
 import com.summit.dp.workflow.domain.pending.repo.PendingTaskRepository;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,6 +25,7 @@ public class PendingTaskAdmission {
     private final PreparedChatExecutor chatExecutor;
     private final PendingTaskRepository pendingTasks;
     private final SessionExecutionRegistry sessionExecutionRegistry;
+    private final ApplicationEventPublisher events;
 
     @Transactional(rollbackFor = Exception.class)
     public RuntimeContext admit(RuntimeContext context, long taskId) {
@@ -36,7 +38,14 @@ public class PendingTaskAdmission {
                     context.executionContext().executionId());
             throw failure;
         }
-        pendingTasks.findById(taskId).ifPresent(pendingTasks::delete);
+        long rootSessionId = context.executionContext().rootSessionId();
+        pendingTasks.findById(taskId).ifPresent(consumed -> {
+            pendingTasks.delete(consumed);
+            // 消费就是删行，必须通知界面回查：认领只翻内存标记、released 也不发事件，
+            // 漏这一条前端就会一直挂着一条库里已经不存在的消息，直到 60s 兜底刷新。
+            // 事件在事务内发、由 SSE 桥的 AFTER_COMMIT 出网 —— 回滚时行还在，界面就不该少一条。
+            events.publishEvent(new PendingQueueChanged(rootSessionId));
+        });
         return committed;
     }
 }

@@ -68,11 +68,11 @@ class ChatAcceptanceEndpointTest {
     private final SessionRepository sessions = mock(SessionRepository.class);
     private final PendingTaskTestSupport.InMemoryRepository pendingRows = new PendingTaskTestSupport.InMemoryRepository();
     private final PendingTaskTestSupport.InMemoryAttachmentStore pendingFiles = new PendingTaskTestSupport.InMemoryAttachmentStore();
+    private final PendingTaskTestSupport.RecordingEvents pendingEvents = new PendingTaskTestSupport.RecordingEvents();
     private final PendingTaskService pendingChats = new PendingTaskService(pendingRows, pendingFiles,
-            new ChatInputRules(200_000), mock(SessionDraftImageStore.class),
-            new PendingTaskTestSupport.RecordingEvents());
+            new ChatInputRules(200_000), mock(SessionDraftImageStore.class), pendingEvents);
     private final PendingTaskDispatcher pendingDispatcher = new PendingTaskDispatcher(pendingChats, pendingFiles,
-            new PendingTaskAdmission(chatExecutor, pendingRows, registry),
+            new PendingTaskAdmission(chatExecutor, pendingRows, registry, pendingEvents),
             requestPreparer, chatExecutor, registry, executionQueryService, sessions,
             new RootAdmission(registry, executionQueryService), chatTurns);
 

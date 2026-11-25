@@ -19,6 +19,7 @@ import com.summit.dp.workflow.application.chat.RuntimeContextTestSupport;
 import com.summit.dp.workflow.application.lifecycle.RootAdmission;
 import com.summit.dp.workflow.application.pending.PendingTaskAdmission;
 import com.summit.dp.workflow.application.pending.PendingTaskBootSweeper;
+import com.summit.dp.workflow.application.pending.PendingQueueChanged;
 import com.summit.dp.workflow.application.pending.PendingTaskDispatcher;
 import com.summit.dp.workflow.application.pending.PendingTaskService;
 import com.summit.dp.workflow.application.pending.PendingTaskSnapshot;
@@ -57,11 +58,12 @@ class PendingTaskDispatcherTest {
     private final InMemorySessionDraftImageStore drafts = new InMemorySessionDraftImageStore();
     private final PendingTaskTestSupport.InMemoryAttachmentStore files =
             new PendingTaskTestSupport.InMemoryAttachmentStore(drafts);
+    /** 队列事件记录器：服务层写点与受理消费共用一份，才能断言「谁改了行、谁通知了界面」。 */
+    private final PendingTaskTestSupport.RecordingEvents events = new PendingTaskTestSupport.RecordingEvents();
     private final PendingTaskService service =
-            new PendingTaskService(rows, files, new ChatInputRules(200_000), drafts,
-                    new PendingTaskTestSupport.RecordingEvents());
+            new PendingTaskService(rows, files, new ChatInputRules(200_000), drafts, events);
     private final PendingTaskDispatcher dispatcher = new PendingTaskDispatcher(service, files,
-            new PendingTaskAdmission(chatExecutor, rows, registry),
+            new PendingTaskAdmission(chatExecutor, rows, registry, events),
             requestPreparer, chatExecutor, registry, executionStates, sessions,
             new RootAdmission(registry, executionStates), turns);
 
@@ -113,6 +115,11 @@ class PendingTaskDispatcherTest {
         verify(chatExecutor).submitAsync(prepared.withTurnId(7L));
         assertFalse(service.hasPending(SESSION), "受理成功后再查，任务行必须已经不在了");
         assertEquals(0, files.fileCount(), "轮次已经落库，排队期间的临时附件必须清掉");
+        // 入队一次 + 消费一次：消费就是删行，前端必须收到通知。
+        // 认领只翻内存里的标记、released 也不发事件，漏这一条面板会一直挂着已经不存在的消息。
+        assertEquals(List.of(SESSION, SESSION),
+                events.queueChanges().stream().map(PendingQueueChanged::sessionId).toList(),
+                "派发消费掉队头后必须通知界面回查");
     }
 
     @Test
@@ -155,5 +162,8 @@ class PendingTaskDispatcherTest {
         assertEquals(1, snapshot.entries().size(), "行没删掉就不能当它已经发过了");
         assertEquals("PAUSED", snapshot.entries().getFirst().status());
         assertTrue(snapshot.paused());
+        assertEquals(List.of(SESSION, SESSION),
+                events.queueChanges().stream().map(PendingQueueChanged::sessionId).toList(),
+                "只有「入队 + 受理失败」两条通知：删行没成功就不该发消费通知，界面也不能少一条");
     }
 }
