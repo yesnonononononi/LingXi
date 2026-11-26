@@ -1,0 +1,160 @@
+# 记忆维护机制
+
+本文件描述 `LingXi` 当前的三层记忆与自动沉淀链路：内容存在哪、什么时候被读进请求、谁能写、超限怎么办。
+所有结论都对应 `src/main/java/com/summit/dp/workflow/infrastructure/memory/` 与
+`src/main/java/com/summit/dp/workflow/infrastructure/tools/memory/` 的现有实现。
+
+## 一、设计边界（先看这三条，否则后面全是误读）
+
+1. **记忆不进系统提示词**。系统提示词必须逐字恒定才能命中前缀缓存，而记忆每轮都可能变；
+   所有记忆正文走 `ContextSpec.memory`（动态上下文块）。
+2. **读不到不算失败**。未绑定工作区、文件缺失、路径非法一律降级为「本轮不参与」，
+   不允许把一次请求受理变成错误。
+3. **写入一律软约束**。超限只提醒 + 最多一次旁路精简，不阻断、不循环重试。
+
+## 二、三层存储
+
+| 层 | 位置（配置键） | 默认值 | 上限 | 写入来源 |
+| --- | --- | --- | --- | --- |
+| 用户级长期记忆（跨项目） | `lingxi.memory.user.location` | `${user.home}/.lingxi/memory/user/memory.md` | `lingxi.memory.user.max-tokens`（3000） | `write_user_memory` 工具、自动沉淀 |
+| 项目 wiki（模块长期知识） | `lingxi.memory.wiki.relative-location` | `.lingxi/memory/wiki/模块名.md` | `lingxi.memory.wiki.max-tokens`（默认取 `${lingxi.memory.user.max-tokens:3000}`） | `write_wiki` 工具、自动沉淀 |
+| 工作记忆（过程记录） | `lingxi.memory.work.relative-location` | `.lingxi/memory/work/yyyy-MM-dd.md` | 无 | **仅**自动沉淀 |
+
+- 备份：用户记忆覆写前存同级 `.backup/memory.md.bak`；项目 wiki 精简前存 `.lingxi/memory/.backup/*.bak`。
+  wiki 备份刻意放在 `wiki/` 目录**外**——放进目录里会被目录指纹当成新篇目，污染索引。
+- 单篇 wiki 上限的取值顺序：`MemorySettings#effectiveWikiMaxTokens()`（`wiki.max-tokens > 0 ? wiki : user`）。
+- 历史留档 `.lingxi/memory/consistent/memory.md` 与 `.lingxi/wikis` 只是迁移来源，不再维护。
+
+## 三、注入链路
+
+```
+MemoryLoader.collect(loaders, workspace)   ← 根会话与子 Agent 共用同一入口
+  ├─ AgentsMdLoader        @Order(10)  项目公约 AGENTS.md
+  ├─ UserMemoryLoader      @Order(15)  用户级长期记忆
+  └─ MemoryWikiIndexLoader @Order(20)  项目 wiki 目录（仅名字，不预载正文）
+        ↓
+   ContextSpec.memory
+```
+
+- `MemoryLoader` 是 `@FunctionalInterface`，返回空列表表示本轮不参与；`collect` 是唯一汇总入口，
+  禁止在别处再写一遍 flatMap（两边各写一遍迟早漂移）。
+- 用户记忆按行截断到 `max-tokens` 以内，截断提示里**不写动态 token 数字**：
+  写进去等于每轮改一个字节，前缀缓存当场作废。
+- wiki 索引只给目录：`### 项目 wiki 索引` + `catalog().wikis()` 的 JSON，最多 30 条、整体不超过 5000 字符。
+- 三层记忆的**规则文字**（何时读、何时写、怎么合并）来自 `lingxi.memory.instructions`，
+  由 `MemoryWikiPromptLoader`（`ProjectMemoryPrompt`）拼进提示词；未绑定项目时只保留规则、跳过项目 wiki。
+
+## 四、工具契约
+
+| 工具 | 关键参数 | 限额 | 回执要点 |
+| --- | --- | --- | --- |
+| `load_memory` | `wikiName`（省略＝列目录）、`startLine`、`endLine` | `maxOutput=5000`；正文超 `SAFE_BODY_CHARS=4500` 或显式给行号时按 `N: 内容` 分行输出并续读 | 目录：`{total, returned, wikis, mergeReminder?}`；正文：原文或带行号片段 |
+| `search_wiki` | 关键词 | 关键词超 256 字符截断后照常检索；结果最多 30 条；输出 ≤12000 字符 | 命中篇名 + 片段；`total > returned` 表示被裁剪 |
+| `write_wiki` | `wikiName`、`content`、`mode` | `timeout=120s`、`maxOutput=2000` | `{wikiName, mode, created, lines, estimatedTokens, maxTokens, totalWikis, warnings}` |
+| `write_user_memory` | `content`、`mode` | `timeout=120s`、`maxOutput=2000` | `{mode, lines, estimatedTokens, maxTokens, compacted, warnings}` |
+
+- **`timeout` 必须 ≥120s**：落盘后可能同步发起一次旁路精简（压缩模型单次超时 60s），
+  30s 会把「已经写成功」误判成超时。
+- 参数统一走 `ToolArgumentReader` + DTO（`LoadMemoryArgument` / `WriteWikiArgument` / `WriteUserMemoryArgument`），
+  字段名只写一次。例外：`load_memory` 遇错只能降级不能抛，因此自己判可用性再用 `treeToValue`。
+- `write_user_memory` 不需要绑定工作区、不走越界审批（它写的是用户目录而非项目目录）；
+  只读档位会把它和 `write_wiki` 一起自动加入禁用工具集。
+- 目录回执的 `mergeReminder` 按**实际被裁剪**触发（条数或字符预算），文案给总篇数与本次列出篇数，
+  并列出至多 3 组疑似重复篇目、引导 `write_wiki` 合并；目录干净时该字段整个不出现。
+  它**只进本次回执**，不进系统提示词索引。
+
+名称相似度的唯一口径是 `MemoryWikiNames`（纯字符串、无 IO）：`normalize` 去掉目录前缀、`.md`、空白/下划线/连字符并转小写；
+`similar` 要求较短一侧 ≥2 字符（否则 `a.md` 与 `ab.md` 会被判成重名）。
+写入口的「重名提示」与目录的「重复分组」共用它，改口径只改一处。
+
+## 五、索引与缓存
+
+- `MemoryWikiIndexCache` 按项目缓存目录索引。每次 `load` 列举目录算一份指纹（`md` 相对路径 + size + mtimeMs 的有序摘要），
+  指纹一致才复用同一 `Index` 实例，否则重建；写工具落盘后调 `invalidate(directory)` 主动失效。
+- 因此**新增 / 修改 / 改名 / 删除都立即可见**，代价只是每次多一轮目录列举（几十个文件量级）。
+- 不要退回 `computeIfAbsent`：指纹是唯一正确性来源。指纹不含内容哈希，同尺寸同时间戳的改写看不出来（概率极低，不值得加）。
+- 目录条数与 `Map` 迭代序：`Index#wikis` 用 `Collections.unmodifiableMap(new LinkedHashMap<>(…))` 保序，
+  `Map.copyOf` 的迭代序每次 JVM 启动随机加盐。
+
+## 六、超限与单次旁路精简
+
+`MemoryCompactionService` 是用户记忆与项目 wiki 共用的一条精简链路：
+
+- 仅当估算 token 超过上限才发起请求；**最多 1 次**，失败或精简后仍超限只 `warn`，不重试。
+- 精简结果合格判据（`isAcceptableCompaction`）：非空、比原文短、且不少于原文的 25%（下限 20 字符），
+  防止小模型只回一句空话把事实压丢。
+- 模型来自**专用压缩模型**（`CompactModelClient`）：未配置直接返回空，**绝不回落到主对话模型**，
+  避免旁路工作吃掉主力预算。调用参数固定 `maxTokens=4096`、`timeout=60s`、关闭 thinking。
+- wiki 精简走 `write_wiki(OVERRIDE)` 覆写，写回前先备份原文。
+
+## 七、执行收口后的自动沉淀
+
+```mermaid
+flowchart TD
+    A[根会话 ExecutionCompleteEvent] --> B[MemoryDistillationListener<br/>单线程 daemon 异步]
+    B --> C{autoMemoryDistill 开关}
+    C -->|关| X[跳过]
+    C -->|开| D{已配置专用压缩模型}
+    D -->|无| X
+    D -->|有| E[MemoryDistillationContextLoader<br/>读检查点快照]
+    E --> F{有文件编辑 或 工具调用 ≥ min-tool-calls 5}
+    F -->|否| X
+    F -->|是| G[MemoryDistillationPrompt<br/>压缩模型吐 JSON]
+    G --> H{payload.skip}
+    H -->|是| X
+    H -->|否| I[MemoryDistillationWriter 分流落盘]
+    I --> J[work 追加 / wiki 追加或新建 / 用户记忆追加]
+    J --> K[各自超限则单次精简]
+```
+
+- 只对**根会话**正常收口触发；子 Agent 委派执行（`rootSessionId != sessionId`）跳过，避免一次任务写多份。
+- 门禁三项缺一不可：开关开启（`user_configs.auto_memory_distill`，个性化设置页底部开关）、
+  专用压缩模型可用、本次有文件编辑或工具调用达阈值。
+  开启开关时若没有可用压缩模型，保存配置会被直接拒绝，不会留下「开了但永远不生效」的状态。
+- 触发来源是**真实证据**：`ExecutionContextExtractor` 从执行检查点取对话切片、工具调用总数，
+  以及 `FileRecordManager` 里真实改动的去重文件列表，不靠模型自述。
+- 分流规则：客观事实 / 用户纠偏 → `work`；模块知识 → `projectWikis`（已存在则 `APPEND`，不存在则 `CREATE`）；
+  跨项目偏好 → `userMemories`。模型可以返回 `skip` 表示本次没有值得沉淀的内容。
+- 失败处理：任何异常都只 `warn`，不影响主会话终态通知与 SSE。队列只有一条线程，
+  长会话连发时沉淀会排队；进程退出时 `@PreDestroy` 会 `shutdownNow` 中断进行中的沉淀。
+
+## 八、配置项一览
+
+```yaml
+lingxi:
+  memory:
+    user:
+      location: ${user.home}/.lingxi/memory/user/memory.md
+      max-tokens: 3000
+    wiki:
+      relative-location: .lingxi/memory/wiki
+      max-tokens: ${lingxi.memory.user.max-tokens:3000}
+    agents:
+      max-tokens: 3000          # 项目公约注入上限
+    work:
+      relative-location: .lingxi/memory/work
+    distill:
+      min-tool-calls: 5          # 无文件编辑时的工具调用触发阈值
+    instructions: |              # 三层记忆的读写规则文字
+      ...
+```
+
+## 九、已知限制
+
+- **3000 token 的单篇上限偏紧**：存量多数模块 wiki 超限，`write_wiki` 回执会持续带超限提醒。
+  这是提醒不是阻断，取决于旁路精简与人工合并是否真的跑起来。
+- 精简与沉淀会在 `.lingxi/memory/.backup/`、`user/.backup/` 留备份文件，长期不清理会累积；
+  它们不影响索引（放在 `wiki/` 外），但会占磁盘。
+- 自动沉淀是单线程串行 + 异步，没有「正在沉淀」的可观测状态；需要排障时只能看日志
+  （`memory-distill-worker`）。
+- 记忆正文与目录都在**每个请求的动态上下文**里，记忆写得多会直接吃上下文预算；
+  写入口的软上限就是为此设的，不要靠「多写点总没错」绕过。
+
+## 十、验证方式
+
+- 后端定向用例：`MemoryWikiToolTest`、`MemoryWikiSearchTest`、`MemoryWikiWriterTest`、
+  `MemoryWikiIndexCacheTest`、`MemoryWikiIndexLoaderTest`、`MemoryWikiPromptTest`、
+  `MemoryMonitorTest`、`MemoryDistillationServiceTest`、`UserMemoryLoaderTest`、`UserMemoryWriterTest`、
+  `UserConfigAutoMemoryDistillTest`。
+- 前端：`frontend/tests/toolDisplayNames.test.ts`（「读取记忆/检索记忆/写入记忆」展示名唯一性）、
+  `frontend/tests/personalizationTabContract.test.cjs`（个性化页开关契约）。

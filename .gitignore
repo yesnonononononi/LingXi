@@ -66,10 +66,9 @@ scratch/
 .workbuddy/
 .workbuddy-ai/
 deliverables/
-# docs/ 整体不入库（设计稿、QA 记录、随手笔记都不该进版本树）；
-# （companion/v1/tools 已经中过一次：磁盘上有文件，git ls-files 与 git status 都看不见）。
-#
-/docs/*
+### 项目文档 ###
+# docs/ 纳入版本控制：这里只放核心链路与机制的说明文档（约定见 AGENTS.md「注释与文档」）。
+# 运行时产物、验证报告、临时脚本、随手笔记依旧不入库，别往这里丢。
 # H2 内置库文件（应用启动目录下 ./data/lingxi.mv.db 等），不入库。
 /data/
 AGENTS.md
