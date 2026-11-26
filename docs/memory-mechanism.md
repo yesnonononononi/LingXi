@@ -28,16 +28,22 @@
 ## 三、注入链路
 
 ```
-MemoryLoader.collect(loaders, workspace)   ← 根会话与子 Agent 共用同一入口
-  ├─ AgentsMdLoader        @Order(10)  项目公约 AGENTS.md
-  ├─ UserMemoryLoader      @Order(15)  用户级长期记忆
-  └─ MemoryWikiIndexLoader @Order(20)  项目 wiki 目录（仅名字，不预载正文）
-        ↓
-   ContextSpec.memory
+MemoryLoader.resolve(loaders, workspace, history)   ← 根会话与子 Agent 共用同一入口
+  ├─ 历史已有非空 MEMORY 动态块 → 原样沿用，不再读盘（会话内冻结）
+  └─ 无（首轮 / 压缩重建后）      → MemoryLoader.collect 现读最新
+        ├─ AgentsMdLoader        @Order(10)  项目公约 AGENTS.md
+        ├─ UserMemoryLoader      @Order(15)  用户级长期记忆
+        └─ MemoryWikiIndexLoader @Order(20)  项目 wiki 目录（仅名字，不预载正文）
+              ↓
+         ContextSpec.memory
 ```
 
 - `MemoryLoader` 是 `@FunctionalInterface`，返回空列表表示本轮不参与；`collect` 是唯一汇总入口，
   禁止在别处再写一遍 flatMap（两边各写一遍迟早漂移）。
+- **会话内冻结**：框架 `ContextChangeDiscover` 按整块 `MEMORY` 字符串逐字 diff，
+  只要 wiki 目录或用户记忆有一点变化，整段记忆就会作为新块重复追加进上下文。
+  所以 `resolve` 在历史里已有非空 `MEMORY` 块时直接原样沿用，只有首轮或上下文压缩把块清空后才重新读盘；
+  会话中新写入的知识通过 `search_wiki` / `load_memory` 实时读取，不靠下一轮重新注入。
 - 用户记忆按行截断到 `max-tokens` 以内，截断提示里**不写动态 token 数字**：
   写进去等于每轮改一个字节，前缀缓存当场作废。
 - wiki 索引只给目录：`### 项目 wiki 索引` + `catalog().wikis()` 的 JSON，最多 30 条、整体不超过 5000 字符。

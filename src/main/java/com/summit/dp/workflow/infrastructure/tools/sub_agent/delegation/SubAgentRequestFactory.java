@@ -122,7 +122,7 @@ public class SubAgentRequestFactory {
                 .contextSpec(ContextSpec.builder()
                         .context(buildContext(priorMessages, task, argument.getPrompt()))
                         .systemPrompt(systemPromptBuilder.buildMemberPrompt(subAgent, team, workspaceSpec))
-                        .memory(MemoryLoader.collect(memoryLoaders, workspaceSpec))
+                        .memory(MemoryLoader.resolve(memoryLoaders, workspaceSpec, priorMessages))
                         .build())
                 .modelConfigSpec(runtimeConfigurations.freezeModel(subAgent.getModelId(), childModel.config()))
                 .retryConfig(ModelRetrySettings.toRequestConfig(settings))

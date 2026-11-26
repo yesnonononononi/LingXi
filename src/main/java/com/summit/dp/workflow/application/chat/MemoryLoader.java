@@ -1,6 +1,9 @@
 package com.summit.dp.workflow.application.chat;
 
+import com.summit.core.conversation.message.ContextSectionKind;
+import com.summit.core.conversation.message.Message;
 import com.summit.core.workspace.WorkspaceSpec;
+import com.summit.runtime.conversation.ContextDynamicAssembler;
 
 import java.util.List;
 
@@ -24,5 +27,25 @@ public interface MemoryLoader {
      */
     static List<String> collect(List<MemoryLoader> loaders, WorkspaceSpec workspace) {
         return loaders.stream().flatMap(loader -> loader.load(workspace).stream()).toList();
+    }
+
+    /**
+     * 解析本轮请求的 {@code ContextSpec.memory}：会话历史中已有动态记忆块时原样沿用，
+     * 仅在首轮或上下文压缩重建后才重新从磁盘加载最新记忆。
+     *
+     * <p>框架 {@code ContextChangeDiscover} 按整块 {@code MEMORY} 字符串做逐字 diff：
+     * 只要 wiki 目录或用户记忆每轮微调，都会触发整段记忆（含 {@code AGENTS.md}、用户记忆、wiki 目录）
+     * 被当成新块重复追加进上下文。会话内冻结即可在零框架改动下避免重复堆叠，
+     * 同会话内的最新知识变更仍可通过 {@code search_wiki}/{@code load_memory} 实时读取。</p>
+     */
+    static List<String> resolve(List<MemoryLoader> loaders, WorkspaceSpec workspace, List<Message> history) {
+        if (history != null && !history.isEmpty()) {
+            String existing = ContextDynamicAssembler.latestSections(history, history.size())
+                    .get(ContextSectionKind.MEMORY);
+            if (existing != null && !existing.isBlank() && !ContextDynamicAssembler.CLEARED_BODY.equals(existing)) {
+                return List.of(existing);
+            }
+        }
+        return collect(loaders, workspace);
     }
 }

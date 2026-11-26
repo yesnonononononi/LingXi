@@ -568,7 +568,7 @@ public class RequestPreparer {
             PersonalizationVO personalization = personalizationRepository.findById(LocalInstance.SETTINGS_ROW_ID)
                     .map(PersonalizationConvert::toVO).orElse(null);
             systemPrompt = systemPromptBuilder.buildRootPrompt(agentPrompt, personalization, context.workspace());
-            memory = MemoryLoader.collect(memoryLoaders, context.workspace());
+            memory = MemoryLoader.resolve(memoryLoaders, context.workspace(), context.messageList());
         }
 
         // 一次执行只读一次设置：图像判据与重试口径必须来自同一份快照，

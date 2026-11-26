@@ -2,6 +2,10 @@ package com.summit.dp.workflow.application.chat;
 
 import com.summit.core.agent.AgentRequest;
 import com.summit.core.conf.ModelConfig;
+import com.summit.core.conversation.message.ContextSectionKind;
+import com.summit.core.conversation.message.Message;
+import com.summit.core.conversation.message.UserMessageEntity;
+import com.summit.core.mcp.McpToolScope;
 import com.summit.core.workspace.WorkspaceSpec;
 import com.summit.dp.mcp.application.service.McpService;
 import com.summit.dp.session.domain.repo.SessionRepository;
@@ -9,6 +13,8 @@ import com.summit.dp.shared.utils.TokenEstimatorTestSupport;
 import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.infrastructure.memory.AgentsMdLoader;
+import com.summit.runtime.conversation.ContextChangeDiscover;
+import com.summit.runtime.conversation.ContextDynamicAssembler;
 import com.summit.sandbox.windows.WindowsWorkspaceSpec;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -20,9 +26,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -98,11 +106,57 @@ class RequestPreparerMemoryTest {
         assertEquals(List.of(), request.getContextSpec().getMemory());
     }
 
+    @Test
+    @DisplayName("同会话历史已有 MEMORY 动态块时冻结沿用，压缩清空后才重新加载最新记忆")
+    void freezesMemoryWithinSessionAndReloadsAfterCompaction(@TempDir Path project) {
+        when(mcpService.currentConfig()).thenReturn(null);
+        WorkspaceSpec workspace = new WindowsWorkspaceSpec(project.toString());
+        AtomicInteger loads = new AtomicInteger();
+        RequestPreparer preparer = RequestPreparerTestSupport.builder()
+                .mcpService(mcpService)
+                .sessionRepository(sessionRepository)
+                .memoryLoaders(List.of(
+                        spec -> List.of("第一段 v" + loads.incrementAndGet()),
+                        spec -> List.of("第二段 wiki 列表")))
+                .build();
+
+        // 首轮：无历史，加载最新记忆并由框架渲染为动态块。
+        List<Message> history = new ArrayList<>();
+        history.add(UserMessageEntity.from("首轮问题"));
+        AgentRequest first = preparer.buildRequest("prompt", context(workspace, history), List.of());
+        UserMessageEntity dynamicBlock = ContextDynamicAssembler.assemble(
+                first.getContextSpec(), McpToolScope.EMPTY, List.of(),
+                first.getWorkspaceOptions(), first.getToolSpec(), List.of());
+        assertEquals(1, loads.get());
+
+        // 第 2 轮：历史已有动态 MEMORY 块，底层记忆即便变更也不重读，框架 diff 不产生新 MEMORY 块。
+        List<Message> turn2History = new ArrayList<>();
+        turn2History.add(dynamicBlock);
+        turn2History.add(UserMessageEntity.from("首轮问题"));
+        turn2History.add(UserMessageEntity.from("第二轮问题"));
+        AgentRequest second = preparer.buildRequest("prompt", context(workspace, turn2History), List.of());
+        assertEquals(1, loads.get(), "会话内已有 MEMORY 块时不得再次触发 loader 读盘");
+        ContextChangeDiscover.Layout layout = ContextChangeDiscover.layout(
+                turn2History, second, McpToolScope.EMPTY, List.of());
+        assertFalse(layout.insert(), "复用历史 MEMORY 后框架不得判定 MEMORY 变更并重插块: " + layout.changedKindByLocation());
+        assertFalse(layout.changedKindByLocation().containsKey(ContextSectionKind.MEMORY));
+
+        // 上下文压缩后（历史中已无动态 MEMORY 块）：下一轮重新加载最新记忆。
+        List<Message> compactedHistory = List.of(UserMessageEntity.from("压缩摘要后的新问题"));
+        AgentRequest afterCompact = preparer.buildRequest("prompt", context(workspace, compactedHistory), List.of());
+        assertEquals(2, loads.get());
+        assertEquals(List.of("第一段 v2", "第二段 wiki 列表"), afterCompact.getContextSpec().getMemory());
+    }
+
     private RuntimeContext context(WorkspaceSpec workspace) {
+        return context(workspace, List.of());
+    }
+
+    private RuntimeContext context(WorkspaceSpec workspace, List<Message> messages) {
         ExecutionContext executionContext = ExecutionContext.root(SESSION_ID, EXECUTION_ID, null, null,
                 AgentPermissionMode.FULL_ACCESS);
         return RuntimeContextTestSupport.beforeAdmission(executionContext, null, null, SessionVO.builder().id(SESSION_ID).build(),
-                List.of(), workspace,
+                messages, workspace,
                 ModelConfig.builder().baseUrl("https://example.invalid").apiKey("k").modelName("m").build(),
                 AgentPermissionMode.FULL_ACCESS, false, null, false);
     }
