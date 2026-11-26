@@ -121,6 +121,13 @@ function normalizeLayout(request) {
 }
 
 const DEFAULT_SCREENSHOT_VIEWPORT = Object.freeze({width: 1280, height: 800});
+/**
+ * 面板收起时给原生视图的离屏视口。
+ *
+ * <p>与可见性无关：标签照常按桌面尺寸排版，只是整块视图不显示。压成 0×0 会让页面
+ * 按零尺寸渲染（懒加载、IntersectionObserver、响应式断点全错）。</p>
+ */
+const HIDDEN_VIEW_SIZE = Object.freeze({width: 1280, height: 800});
 function readPngDimensions(buffer) {
   if (!Buffer.isBuffer(buffer) || buffer.length < 24) return null;
   if (buffer.subarray(12, 16).toString('ascii') !== 'IHDR') return null;
@@ -504,19 +511,30 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
     if (!state.host.isDestroyed()) state.host.send(CHANNELS.event, value);
     return value;
   };
+  /**
+   * 按面板矩形摆放原生视图；面板收起时改给一块离屏视口，而不是压成 0×0。
+   *
+   * <p>0×0 的视图会让页面按零尺寸排版：懒加载图片不触发、`IntersectionObserver`
+   * 与响应式断点全落在最窄档，agent 在后台拿到的 DOM 和截图都不是用户看到的那个页面。
+   * 视口与可见性是两件事——离屏满尺寸 + {@code setVisible(false)} 才是「在跑但不露脸」。</p>
+   */
   const applyLayout = state => {
     const scale = state.host.getZoomFactor();
     const [width, height] = state.window.getContentSize();
     const rect = state.layout?.bounds ?? {x: 0, y: 0, width: 0, height: 0};
+    const panelVisible = Boolean(state.layout?.visible);
     const x = Math.max(0, Math.min(width, Math.round(rect.x * scale)));
     const y = Math.max(0, Math.min(height, Math.round(rect.y * scale)));
     const right = Math.max(x, Math.min(width, Math.round((rect.x + rect.width) * scale)));
     const bottom = Math.max(y, Math.min(height, Math.round((rect.y + rect.height) * scale)));
+    const bounds = panelVisible
+      ? {x, y, width: right - x, height: bottom - y}
+      : {x: 0, y: 0, width: HIDDEN_VIEW_SIZE.width, height: HIDDEN_VIEW_SIZE.height};
     for (const tab of state.tabs.values()) {
-      tab.view.setBounds({x, y, width: right - x, height: bottom - y});
-      tab.view.setVisible(Boolean(state.layout?.visible && tab.id === state.activeTabId && tab.url && right > x && bottom > y));
+      tab.view.setBounds(bounds);
+      tab.view.setVisible(Boolean(panelVisible && tab.id === state.activeTabId && tab.url && right > x && bottom > y));
     }
-    if (state.bookmarksView && !state.layout?.visible) {
+    if (state.bookmarksView && !panelVisible) {
       destroyBookmarksOverlay(state);
       sendBookmarksAction(state, 'close');
     }
@@ -1302,20 +1320,25 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
       const contents = tab.contents;
       if (!contents || contents.isDestroyed()) throw new Error('网页实例不可用');
       await syncAgentOverlay(tab, {forceHide: true, waitForPaint: true});
+      // 面板收起时没有「面板视口」可参照：退回标准桌面视口，并且必须走 CDP——
+      // 隐藏视图的 capturePage 拿不到帧。
+      const viewVisible = typeof tab.view?.getVisible === 'function' ? tab.view.getVisible() : true;
+      const captureWidth = viewportWidth > 0 ? viewportWidth : (viewVisible ? 0 : HIDDEN_VIEW_SIZE.width);
+      const captureHeight = viewportWidth > 0 ? viewportHeight : (viewVisible ? viewportHeight : HIDDEN_VIEW_SIZE.height);
       try {
         let pngBuffer = null;
         let finalSize = null;
-        const canUseCdp = (viewportWidth > 0 || fullPage)
+        const canUseCdp = (captureWidth > 0 || fullPage)
           && Boolean(contents.debugger && typeof contents.debugger.sendCommand === 'function');
         if (canUseCdp) {
           try {
             const cdpResult = await withDebugger(contents, async dbg => {
               let metricsOverridden = false;
               try {
-                if (viewportWidth > 0) {
+                if (captureWidth > 0) {
                   await dbg.sendCommand('Emulation.setDeviceMetricsOverride', {
-                    width: viewportWidth,
-                    height: viewportHeight,
+                    width: captureWidth,
+                    height: captureHeight,
                     deviceScaleFactor: 1,
                     mobile: false,
                   });
@@ -1346,8 +1369,8 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
               }
               if (!finalSize) {
                 finalSize = readPngDimensions(pngBuffer) || {
-                  width: viewportWidth || DEFAULT_SCREENSHOT_VIEWPORT.width,
-                  height: viewportHeight,
+                  width: captureWidth || DEFAULT_SCREENSHOT_VIEWPORT.width,
+                  height: captureHeight,
                 };
               }
             }
