@@ -50,7 +50,9 @@ import static org.mockito.Mockito.when;
  * <p>另一组回归：{@code call_sub_agent} 与 {@code send_mail_to_agent} 只在身份前置条件满足时
  * 才允许出现在模型可见清单里。真实故障背景（本地库 execution 快照已核实）：裸模型会话既没有
  * {@code lingxi.agent_id} 也没有 {@code lingxi.team_id}，却因「未配工具清单 = 不加限制」拿到全部
- * 已注册工具，模型于是调用这两个工具、收到「未确定当前协作团队」/「当前执行未绑定 Agent」。</p>
+ * 已注册工具，模型于是调用这两个工具、收到「未确定当前协作团队」/「当前执行未绑定 Agent」。
+ * 现在的口径：团队会话按团队名单给，非团队会话只在全局委派开关打开时给委派（其中裸模型会话
+ * 同样算非团队会话，只是委派方没有 Agent 身份），邮件与窥探一律不给。</p>
  */
 class CollaborationToolExposureTest {
 
@@ -199,16 +201,27 @@ class CollaborationToolExposureTest {
     // --- 身份剔除：模型看不到它用不了的能力 ----------------------------------------------
 
     @Test
-    @DisplayName("裸模型（无 Agent、无团队）：显式授权两个协作工具也会被剔除")
-    void bareModelGetsNoCollaborationTools() {
+    @DisplayName("裸模型（无 Agent、无团队）+ 委派开关关闭：显式授权两个协作工具也会被剔除")
+    void bareModelWithoutTheSwitchGetsNoCollaborationTools() {
         AgentRequest request = request(null, null,
                 List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.SEND_MAIL_TO_AGENT, "read_file"));
 
         List<String> tools = request.getToolSpec().getToolList();
         assertNotNull(tools);
-        assertFalse(tools.contains(ToolCatalog.CALL_SUB_AGENT), "没有团队就没有可委派对象");
+        assertFalse(tools.contains(ToolCatalog.CALL_SUB_AGENT), "开关关闭时非团队会话没有委派权");
         assertFalse(tools.contains(ToolCatalog.SEND_MAIL_TO_AGENT), "没有 Agent 就没有发件人");
         assertTrue(tools.contains("read_file"), "其余工具不受影响");
+    }
+
+    @Test
+    @DisplayName("裸模型（无 Agent、无团队）+ 委派开关打开：拿到委派，仍不给窥探与邮件")
+    void bareModelWithTheSwitchKeepsOnlyDelegation() {
+        subAgentMode = true;
+        AgentRequest request = request(null, null,
+                List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.PEEK_TEAMMATE_STATE, ToolCatalog.SEND_MAIL_TO_AGENT));
+
+        assertEquals(List.of(ToolCatalog.CALL_SUB_AGENT), request.getToolSpec().getToolList(),
+                "非团队会话不要求委派方绑定 Agent：目标资格由目标的通用标记决定");
     }
 
     @Test

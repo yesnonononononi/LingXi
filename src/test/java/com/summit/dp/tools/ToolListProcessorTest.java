@@ -109,6 +109,20 @@ class ToolListProcessorTest {
     }
 
     @Test
+    void bareModelRootGetsDelegationWithoutAnAgentIdentity() {
+        // 裸模型会话（未绑定 Agent）同样是「非团队会话」：开关打开就授予委派。
+        // 委派方没有 Agent 身份只意味着无从「委派给自己」，不等于没有委派权。
+        ToolProcessingContext enabled = ToolProcessingContext.builder().delegationEnabled(true)
+                .permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
+        assertEquals(List.of(ToolCatalog.CALL_SUB_AGENT), processor.process(
+                List.of(ToolCatalog.PEEK_TEAMMATE_STATE, ToolCatalog.SEND_MAIL_TO_AGENT), enabled));
+
+        ToolProcessingContext disabled = ToolProcessingContext.builder()
+                .permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
+        assertTrue(processor.process(List.of(ToolCatalog.CALL_SUB_AGENT), disabled).isEmpty());
+    }
+
+    @Test
     void delegationSurvivesTheReadOnlyGateBecauseItHasNoWriteSideEffect() {
         when(catalog.readOnlyNames()).thenReturn(Set.of(ToolCatalog.READ_FILE));
         ToolProcessingContext context = ToolProcessingContext.builder().agentId(7L).delegationEnabled(true)

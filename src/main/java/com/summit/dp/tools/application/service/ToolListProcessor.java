@@ -77,6 +77,10 @@ public class ToolListProcessor {
      * <b>根执行 + 非团队</b>只拿委派 —— 没有团队就没有队友名单，窥探没有观察对象，
      * 邮件也没有收件人语义。子代理的档位全空：委派权不下放，邮件通道也不给。</p>
      *
+     * <p>非团队档<b>不要求会话绑定 Agent</b>：裸模型会话（{@code user_configs.agent_id} 为空）
+     * 同样是「非团队会话」，目标资格只由目标的 {@code delegatable} 决定，委派方是否有
+     * Agent 身份不参与判定 —— 委派方没有身份时只是无从「委派给自己」，不是没有委派权。</p>
+     *
      * <p>返回 {@code List} 而不是 {@code Set}：授予顺序即工具清单顺序，工具清单是提示词
      * 稳定前缀的一部分，换成无序集合会让同一份配置在不同进程里排出不同顺序。</p>
      */
@@ -84,7 +88,7 @@ public class ToolListProcessor {
         if (context.role() == OrchestrationRole.MEMBER) {
             return List.of(ToolCatalog.SEND_MAIL_TO_AGENT);
         }
-        if (!OrchestrationRole.isRoot(context.role()) || context.agentId() == null) {
+        if (!OrchestrationRole.isRoot(context.role())) {
             return List.of();
         }
         if (context.teamId() != null) {
