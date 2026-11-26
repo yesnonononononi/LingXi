@@ -201,6 +201,8 @@ test('Browser MCP Server：鉴权、握手、工具清单与调用分派', async
         'browser_network_detail',
         'browser_evaluate',
         'browser_press_key',
+        'browser_type',
+        'browser_batch',
       ],
     );
 
@@ -520,4 +522,96 @@ test('内置浏览器 MCP 断线防护：keepAliveTimeout 放宽且重连/测试
   assert.match(hookCode, /export async function syncBrowserMcpRecord/);
   assert.match(hookCode, /retryDelaysMs/);
   assert.match(tabCode, /syncBrowserMcpRecord\(item\)/);
+});
+
+test('Phase 1 扩展：坐标点击、连续文本输入与 browser_batch 批量执行', async () => {
+  const req = createRequire(import.meta.url);
+  const browserClick = req('../electron/mcp/tools/browser-click.cjs');
+  const browserType = req('../electron/mcp/tools/browser-type.cjs');
+  const browserBatch = req('../electron/mcp/tools/browser-batch.cjs');
+
+  const events: Array<{type: string; payload: unknown}> = [];
+  const fakeTab = {id: 'tab-1', url: 'https://example.com', title: 'Canvas Lab', loadState: 'loaded'};
+  const fakeHost = {
+    defaultClickSelector: 'button',
+    acquireState: async () => ({activeTabId: 'tab-1', tabs: new Map([['tab-1', fakeTab]])}),
+    resolveTab: (_state: unknown, tabId?: string) => (tabId && tabId !== 'tab-1' ? null : fakeTab),
+    withAgentControl: async (_tab: unknown, fn: () => Promise<unknown>) => fn(),
+    beginNavigationWatch: () => ({settle: async () => ({navigated: false, url: fakeTab.url, title: fakeTab.title, loadState: 'loaded'})}),
+    dispatchMouse: async (_tab: unknown, opts: unknown) => {
+      events.push({type: 'mouse', payload: opts});
+      return {ok: true, channel: 'cdp', ...(opts as object)};
+    },
+    focusContents: () => events.push({type: 'focus', payload: null}),
+    canCdpInsert: () => true,
+    cdpInsertText: async (_tab: unknown, text: string) => events.push({type: 'insertText', payload: text}),
+    canInsertText: () => true,
+    insertText: async () => {},
+    canCdpSendKey: () => true,
+    canSendInputEvent: () => false,
+    isViewVisible: () => false,
+    cdpSendKey: async (_tab: unknown, key: string) => events.push({type: 'sendKey', payload: key}),
+    sleep: async (ms: number) => events.push({type: 'sleep', payload: ms}),
+    captureScreenshot: async () => ({buffer: PNG_STUB, width: 800, height: 600}),
+    saveScreenshot: async () => '/tmp/batch-shot.png',
+  };
+
+  // 1. 坐标点击 + 右键/双击/拖拽
+  const clickRes = await browserClick.run(fakeHost, {
+    x: 320,
+    y: 240,
+    button: 'right',
+    clickCount: 2,
+    dragTo: {x: 400, y: 260},
+  });
+  assert.equal(clickRes.ok, true);
+  assert.deepEqual(events[0], {
+    type: 'mouse',
+    payload: {x: 320, y: 240, button: 'right', clickCount: 2, hoverOnly: false, dragTo: {x: 400, y: 260}},
+  });
+
+  // 2. 连续文本输入（含换行与 submit）
+  events.length = 0;
+  const typeRes = await browserType.run(fakeHost, {text: 'echo hi\nls', submit: true});
+  assert.equal(typeRes.ok, true);
+  assert.deepEqual(events, [
+    {type: 'focus', payload: null},
+    {type: 'insertText', payload: 'echo hi'},
+    {type: 'sendKey', payload: 'Enter'},
+    {type: 'insertText', payload: 'ls'},
+    {type: 'sendKey', payload: 'Enter'},
+  ]);
+
+  // 3. browser_batch 顺序执行 + 图片块置顶回传
+  events.length = 0;
+  const batchRes = await browserBatch.run(fakeHost, {
+    defaultDelayMs: 50,
+    actions: [
+      {tool: 'browser_click', args: {x: 100, y: 120}},
+      {tool: 'browser_type', args: {text: 'pwd', submit: true}},
+      {tool: 'browser_screenshot', args: {}},
+    ],
+  });
+  assert.equal(batchRes.ok, true);
+  assert.equal(batchRes.completedSteps, 3);
+  assert.equal(batchRes.images.length, 1);
+  assert.equal(batchRes.results[2].result.filePath, '/tmp/batch-shot.png');
+
+  // 4. 禁止嵌套 browser_batch
+  await assert.rejects(
+    () => browserBatch.run(fakeHost, {actions: [{tool: 'browser_batch', args: {actions: []}}]}),
+    /不允许嵌套调用/,
+  );
+
+  // 5. stopOnError: true 时在失败步中止
+  const failBatch = await browserBatch.run(fakeHost, {
+    stopOnError: true,
+    actions: [
+      {tool: 'browser_click', args: {}},
+      {tool: 'browser_type', args: {text: 'never-reached'}},
+    ],
+  });
+  assert.equal(failBatch.ok, false);
+  assert.equal(failBatch.completedSteps, 0);
+  assert.equal(failBatch.results.length, 1);
 });

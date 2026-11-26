@@ -158,15 +158,15 @@ test('MCP 日志加工：bodyCaptured 必须区分「空响应体」与「没抓
   assert.equal(noHeaders.responseHeaders, undefined);
 });
 
-test('MCP 工具注册表：13 个 browser + 3 个 design，名称唯一且 schema 自洽', () => {
-  assert.equal(listTools(false).length, 13);
-  assert.equal(listTools(true).length, 16);
+test('MCP 工具注册表：15 个 browser + 3 个 design，名称唯一且 schema 自洽', () => {
+  assert.equal(listTools(false).length, 15);
+  assert.equal(listTools(true).length, 18);
   assert.deepEqual(
     listTools(false).map((tool: {name: string}) => tool.name),
     [
       'browser_navigate', 'browser_click', 'browser_fill', 'browser_query', 'browser_screenshot',
       'browser_tabs', 'browser_wait', 'browser_scroll', 'browser_console', 'browser_network',
-      'browser_network_detail', 'browser_evaluate', 'browser_press_key',
+      'browser_network_detail', 'browser_evaluate', 'browser_press_key', 'browser_type', 'browser_batch',
     ],
   );
   assert.deepEqual(

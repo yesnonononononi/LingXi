@@ -18,6 +18,8 @@ const browserNetwork = require('./tools/browser-network.cjs');
 const browserNetworkDetail = require('./tools/browser-network-detail.cjs');
 const browserEvaluate = require('./tools/browser-evaluate.cjs');
 const browserPressKey = require('./tools/browser-press-key.cjs');
+const browserType = require('./tools/browser-type.cjs');
+const browserBatch = require('./tools/browser-batch.cjs');
 
 const designGetState = require('./tools/design-get-state.cjs');
 const designCapture = require('./tools/design-capture.cjs');
@@ -38,6 +40,8 @@ const BROWSER_TOOLS = Object.freeze([
   browserNetworkDetail,
   browserEvaluate,
   browserPressKey,
+  browserType,
+  browserBatch,
 ]);
 
 const DESIGN_TOOLS = Object.freeze([designGetState, designCapture, designResolveComment]);

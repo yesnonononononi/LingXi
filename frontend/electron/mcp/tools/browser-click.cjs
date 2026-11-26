@@ -5,19 +5,34 @@
  * 瞬间的旧 URL，等于对模型撒谎），返回体统一带 loadState。
  */
 
-const {normalizeBoolean, normalizeInt, normalizeText} = require('../args.cjs');
+const {normalizeBoolean, normalizeEnum, normalizeInt, normalizeText} = require('../args.cjs');
 const {TOOL_ERROR, toolError} = require('../errors.cjs');
+
+const MOUSE_BUTTONS = ['left', 'right', 'middle'];
 
 module.exports = {
   name: 'browser_click',
   method: 'click',
-  description: 'Click (or hover over) an element in the built-in browser page by ref (from browser_query), CSS selector (supports .className, #id), and/or visible text.',
+  description: 'Click (or hover/drag) an element in the built-in browser page by ref (from browser_query), CSS selector, visible text, or viewport coordinates (x, y) for canvas/no-DOM targets.',
   inputSchema: {
     type: 'object',
     properties: {
       ref: {type: 'string', description: 'Optional element ref returned by the latest browser_query snapshot (e.g. "e3"). Preferred for reliable targeting.'},
       selector: {type: 'string', description: 'Optional CSS selector (e.g. ".submit-btn", "#login", "button").'},
       text: {type: 'string', description: 'Optional visible text substring to match clickable elements (useful when classes are obfuscated or Tailwind-based).'},
+      x: {type: 'integer', minimum: 0, description: 'Optional viewport X coordinate (pixels) for canvas or coordinate-based clicking.'},
+      y: {type: 'integer', minimum: 0, description: 'Optional viewport Y coordinate (pixels) for canvas or coordinate-based clicking.'},
+      button: {type: 'string', enum: MOUSE_BUTTONS, description: 'Mouse button: left, right, or middle. Defaults to left.'},
+      clickCount: {type: 'integer', minimum: 1, maximum: 3, description: 'Number of clicks (1=single, 2=double, 3=triple). Defaults to 1.'},
+      dragTo: {
+        type: 'object',
+        description: 'Optional destination coordinates {x, y} to drag from the target to.',
+        properties: {
+          x: {type: 'integer', minimum: 0},
+          y: {type: 'integer', minimum: 0},
+        },
+        required: ['x', 'y'],
+      },
       index: {type: 'integer', minimum: 0, description: 'Zero-based index when multiple visible elements match. Defaults to 0.'},
       hoverOnly: {type: 'boolean', description: 'Move mouse over the element without clicking (triggers CSS :hover and mouseenter/mouseover for dropdown menus or tooltips). Defaults to false.'},
       waitForNavigation: {type: 'boolean', description: 'Wait briefly for a navigation started by this click before returning. Defaults to true.'},
@@ -29,29 +44,57 @@ module.exports = {
     const rawRef = normalizeText(args.ref);
     const rawSelector = normalizeText(args.selector);
     const rawText = normalizeText(args.text);
-    if (!rawRef && !rawSelector && !rawText) {
-      throw toolError(TOOL_ERROR.INVALID_ARGUMENT, 'ref、selector 与 text 不能同时为空');
+    const hasCoords = Number.isFinite(args.x) && Number.isFinite(args.y);
+    if (!rawRef && !rawSelector && !rawText && !hasCoords) {
+      throw toolError(TOOL_ERROR.INVALID_ARGUMENT, 'ref、selector、text 与坐标 (x, y) 不能同时为空');
     }
     const shouldHoverOnly = normalizeBoolean(args.hoverOnly, false);
     const shouldWaitNavigation = normalizeBoolean(args.waitForNavigation, true);
-    const scriptArgs = {
-      rawRef,
-      rawSelector,
-      rawText,
-      targetIndex: normalizeInt(args.index, {fallback: 0, min: 0, max: 10000}),
-      hoverOnly: shouldHoverOnly,
-      defaultClickSelector: host.defaultClickSelector,
-    };
+    const button = normalizeEnum(args.button, MOUSE_BUTTONS, 'left');
+    const clickCount = normalizeInt(args.clickCount, {fallback: 1, min: 1, max: 3});
+    const dragTo = args.dragTo && Number.isFinite(args.dragTo.x) && Number.isFinite(args.dragTo.y)
+      ? {x: Math.max(0, Math.round(args.dragTo.x)), y: Math.max(0, Math.round(args.dragTo.y))}
+      : null;
 
     const state = await host.acquireState();
     const tab = host.resolveTab(state, normalizeText(args.tabId));
 
     const navWatch = shouldWaitNavigation && !shouldHoverOnly ? host.beginNavigationWatch(tab) : null;
     const result = await host.withAgentControl(tab, async () => {
+      if (hasCoords && !rawRef && !rawSelector && !rawText) {
+        if (typeof host.dispatchMouse !== 'function') {
+          throw toolError(TOOL_ERROR.UNSUPPORTED_OPERATION || 'UNSUPPORTED_OPERATION', '当前宿主不支持坐标鼠标事件');
+        }
+        return host.dispatchMouse(tab, {
+          x: Math.max(0, Math.round(args.x)),
+          y: Math.max(0, Math.round(args.y)),
+          button,
+          clickCount,
+          hoverOnly: shouldHoverOnly,
+          dragTo,
+        });
+      }
+      const scriptArgs = {
+        rawRef,
+        rawSelector,
+        rawText,
+        targetIndex: normalizeInt(args.index, {fallback: 0, min: 0, max: 10000}),
+        hoverOnly: shouldHoverOnly,
+        defaultClickSelector: host.defaultClickSelector,
+      };
       const res = await host.runScript(tab, 'click', scriptArgs);
       if (res && res.ok && shouldHoverOnly) {
         // 合成 mouseover 骗不过 CSS :hover，补一发原生鼠标移动
         await host.dispatchHover(tab, res.centerX, res.centerY);
+      } else if (res && res.ok && (button !== 'left' || clickCount > 1 || dragTo) && typeof host.dispatchMouse === 'function') {
+        await host.dispatchMouse(tab, {
+          x: res.centerX,
+          y: res.centerY,
+          button,
+          clickCount,
+          hoverOnly: false,
+          dragTo,
+        });
       }
       return res;
     });

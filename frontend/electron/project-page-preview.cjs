@@ -1332,6 +1332,51 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
       tab.contents.sendInputEvent({type: 'mouseMove', x, y});
       await new Promise(resolve => setTimeout(resolve, 80));
     },
+    /** 派发坐标鼠标事件（点击/双击/右键/拖拽），优先走 CDP 以兼容折叠面板与 Canvas。 */
+    dispatchMouse: async (tab, {x, y, button = 'left', clickCount = 1, hoverOnly = false, dragTo = null} = {}) => {
+      const targetX = Math.round(x);
+      const targetY = Math.round(y);
+      const count = Math.max(1, Math.min(3, Math.round(clickCount || 1)));
+      if (tab?.contents?.debugger && typeof tab.contents.debugger.sendCommand === 'function') {
+        await withDebugger(tab.contents, async dbg => {
+          await dbg.sendCommand('Input.dispatchMouseEvent', {type: 'mouseMoved', x: targetX, y: targetY});
+          if (hoverOnly) return;
+          if (dragTo && Number.isFinite(dragTo.x) && Number.isFinite(dragTo.y)) {
+            const endX = Math.round(dragTo.x);
+            const endY = Math.round(dragTo.y);
+            await dbg.sendCommand('Input.dispatchMouseEvent', {type: 'mousePressed', x: targetX, y: targetY, button, clickCount: 1});
+            await dbg.sendCommand('Input.dispatchMouseEvent', {type: 'mouseMoved', x: endX, y: endY, button});
+            await dbg.sendCommand('Input.dispatchMouseEvent', {type: 'mouseReleased', x: endX, y: endY, button, clickCount: 1});
+            return;
+          }
+          for (let i = 1; i <= count; i += 1) {
+            await dbg.sendCommand('Input.dispatchMouseEvent', {type: 'mousePressed', x: targetX, y: targetY, button, clickCount: i});
+            await dbg.sendCommand('Input.dispatchMouseEvent', {type: 'mouseReleased', x: targetX, y: targetY, button, clickCount: i});
+          }
+        });
+        return {ok: true, channel: 'cdp', x: targetX, y: targetY, button, clickCount: count, hoverOnly, dragged: Boolean(dragTo)};
+      }
+      if (typeof tab?.contents?.sendInputEvent === 'function') {
+        tab.contents.focus?.();
+        tab.contents.sendInputEvent({type: 'mouseMove', x: targetX, y: targetY});
+        if (!hoverOnly) {
+          if (dragTo && Number.isFinite(dragTo.x) && Number.isFinite(dragTo.y)) {
+            const endX = Math.round(dragTo.x);
+            const endY = Math.round(dragTo.y);
+            tab.contents.sendInputEvent({type: 'mouseDown', x: targetX, y: targetY, button, clickCount: 1});
+            tab.contents.sendInputEvent({type: 'mouseMove', x: endX, y: endY});
+            tab.contents.sendInputEvent({type: 'mouseUp', x: endX, y: endY, button, clickCount: 1});
+          } else {
+            for (let i = 1; i <= count; i += 1) {
+              tab.contents.sendInputEvent({type: 'mouseDown', x: targetX, y: targetY, button, clickCount: i});
+              tab.contents.sendInputEvent({type: 'mouseUp', x: targetX, y: targetY, button, clickCount: i});
+            }
+          }
+        }
+        return {ok: true, channel: 'native', x: targetX, y: targetY, button, clickCount: count, hoverOnly, dragged: Boolean(dragTo)};
+      }
+      throw new Error('当前标签页不支持鼠标事件派发');
+    },
     /**
      * 观察一次动作是否引发导航。
      *
