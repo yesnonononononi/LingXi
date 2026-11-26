@@ -223,15 +223,15 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
             @keyframes lingxi-ring-pulse {
               0%, 100% {
                 box-shadow:
-                  inset 0 0 18px 2px rgba(161, 161, 170, 0.28),
-                  inset 0 0 56px 12px rgba(113, 113, 122, 0.20),
-                  inset 0 0 110px 24px rgba(161, 161, 170, 0.10);
+                  inset 0 0 18px 2px rgba(59, 130, 246, 0.32),
+                  inset 0 0 56px 12px rgba(37, 99, 235, 0.22),
+                  inset 0 0 110px 24px rgba(59, 130, 246, 0.12);
               }
               50% {
                 box-shadow:
-                  inset 0 0 24px 4px rgba(212, 212, 216, 0.38),
-                  inset 0 0 72px 18px rgba(161, 161, 170, 0.28),
-                  inset 0 0 130px 32px rgba(113, 113, 122, 0.15);
+                  inset 0 0 24px 4px rgba(96, 165, 250, 0.45),
+                  inset 0 0 72px 18px rgba(59, 130, 246, 0.30),
+                  inset 0 0 130px 32px rgba(37, 99, 235, 0.16);
               }
             }
             @keyframes lingxi-spin {
