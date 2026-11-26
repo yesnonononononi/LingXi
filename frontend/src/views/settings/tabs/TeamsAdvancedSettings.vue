@@ -20,8 +20,9 @@ const {
   toggleSubAgentMode,
 } = useTeamsAdvancedSettings();
 
+/** 表单控件底色用 field-bg 令牌：亮色是白底、暗色是近黑半透明，随主题切换而不是写死灰底。 */
 const fieldClass =
-  'w-full h-9 px-3 rounded-xl text-xs border border-lx-border bg-lx-surface-sunken text-lx-primary placeholder:text-lx-faint outline-none focus:border-lx-border-strong focus:ring-2 focus:ring-lx-surface-active transition disabled:opacity-50';
+  'h-9 px-3 rounded-xl text-xs border border-lx-border bg-lx-field-bg text-lx-primary placeholder:text-lx-field-placeholder outline-none focus:border-lx-field-border-focus focus:ring-2 focus:ring-lx-surface-active transition disabled:opacity-50';
 </script>
 
 <template>
@@ -61,7 +62,7 @@ const fieldClass =
             :max="TEAM_SIZE_MAX"
             :disabled="savingTeamSize"
             :aria-label="t('settings.teams.maxMemberSizeLabel')"
-            :class="[fieldClass, 'w-24 text-center']"
+            :class="[fieldClass, 'w-20 text-center tabular-nums']"
             @change="saveTeamSize()"
           />
           <span v-if="savingTeamSize" class="text-lx-fs-sm text-lx-muted">
