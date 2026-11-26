@@ -19,6 +19,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -49,6 +51,7 @@ class MemoryCompactionServiceTest {
         assertTrue(outcome.compacted());
         assertEquals(35, outcome.finalTokens());
         assertEquals("乙".repeat(35), Files.readString(file, StandardCharsets.UTF_8));
+        verify(client, times(1)).chat(anyString(), anyString());
     }
 
     @Test
@@ -96,6 +99,7 @@ class MemoryCompactionServiceTest {
         String backup = Files.readString(temporary.resolve(".lingxi/memory/.backup/记忆系统.md.bak"),
                 StandardCharsets.UTF_8);
         assertEquals(original, backup);
+        verify(client, times(1)).chat(anyString(), anyString());
     }
 
     private MemoryCompactionService service(CompactModelClient client, MemorySettings settings) {

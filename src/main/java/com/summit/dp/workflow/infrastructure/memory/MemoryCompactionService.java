@@ -29,21 +29,31 @@ public class MemoryCompactionService {
     private static final double MIN_RETENTION_RATIO = 0.25d;
 
     private static final String USER_MEMORY_COMPACT_PROMPT = """
-            你负责压缩精简用户的跨项目长期记忆（Markdown）。
-            要求：
-            1. 合并重复或语义相近的条目，清理已明确过时或互相矛盾的旧条款（保留最新约定）。
-            2. 严禁虚构新事实，严禁丢弃关键的用户偏好、纠偏规则与稳定工作约定。
-            3. 控制最终总长度明显小于原文并尽量控制在 %d token 以内。
-            4. 直接输出精简后的 Markdown 正文，不要加任何开场白、解释或代码围栏。
+            你负责把用户的跨项目长期记忆（Markdown）压进 token 预算。
+            当前正文约 %d token，精简后必须不超过 %d token；只做这一次，超出的部分不会被再次压缩。
+
+            取舍顺序（从先砍到后砍）：
+            1. 请求复述、过程叙述、已被后续结论取代的旧条目、重复表述；
+            2. 可合并的同类条目（合并后保留最后生效的约定）；
+            3. 措辞冗余、举例与背景交代。
+
+            必须保留：用户偏好、纠偏规则、稳定的工作约定、明确的环境与工具事实（路径、命令、版本）。
+            严禁虚构新事实，严禁把条目改写成空泛总结。
+            直接输出精简后的 Markdown 正文，不要任何开场白、解释或代码围栏。
             """;
 
     private static final String WIKI_COMPACT_PROMPT = """
-            你负责精简项目模块知识文档（wiki Markdown）。
-            要求：
-            1. 合并重复内容，删除过程性流水账与失效结论，保留模块职责、关键入口、类名/文件路径、架构决策、约束与踩坑。
-            2. 严禁编造未出现的类名、路径或行为。
-            3. 控制最终总长度明显小于原文并尽量控制在 %d token 以内。
-            4. 直接输出精简后的 Markdown 正文，不要加任何开场白、解释或代码围栏。
+            你负责把项目模块知识文档（wiki Markdown）压进 token 预算。
+            当前正文约 %d token，精简后必须不超过 %d token；只做这一次，超出的部分不会被再次压缩。
+
+            取舍顺序（从先砍到后砍）：
+            1. 过程流水账、一次性验收读数、已被后续提交推翻的旧结论、失效的临时路径与计划文档引用；
+            2. 同族或重复段落（合并后保留最新结论）；
+            3. 叙述性铺陈改写为短句列表。
+
+            必须保留：模块职责、关键入口、类名与文件路径、架构决策、约束与踩坑（含事故结论）。
+            严禁编造未出现的类名、路径或行为。
+            直接输出精简后的 Markdown 正文，不要任何开场白、解释或代码围栏。
             """;
 
     private final CompactModelClient compactModelClient;
@@ -64,7 +74,7 @@ public class MemoryCompactionService {
         if (maxTokens <= 0 || beforeTokens <= maxTokens) {
             return CompactionOutcome.withinLimit(beforeTokens);
         }
-        String prompt = USER_MEMORY_COMPACT_PROMPT.formatted(maxTokens);
+        String prompt = USER_MEMORY_COMPACT_PROMPT.formatted(beforeTokens, maxTokens);
         String compacted = compactModelClient.chat(prompt, current).orElse(null);
         if (!isAcceptableCompaction(current, compacted)) {
             log.warn("用户长期记忆超限但未能产出合格精简结果，保留原文: tokens={}, maxTokens={}",
@@ -104,7 +114,7 @@ public class MemoryCompactionService {
         if (maxTokens <= 0 || beforeTokens <= maxTokens) {
             return CompactionOutcome.withinLimit(beforeTokens);
         }
-        String prompt = WIKI_COMPACT_PROMPT.formatted(maxTokens);
+        String prompt = WIKI_COMPACT_PROMPT.formatted(beforeTokens, maxTokens);
         String compacted = compactModelClient.chat(prompt, current).orElse(null);
         if (!isAcceptableCompaction(current, compacted)) {
             log.warn("项目 wiki 超限但未能产出合格精简结果，保留原文: wikiName={}, tokens={}, maxTokens={}",
