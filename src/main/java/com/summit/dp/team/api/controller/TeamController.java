@@ -2,15 +2,13 @@ package com.summit.dp.team.api.controller;
 
 import com.summit.ddd.application.vo.PageResult;
 import com.summit.ddd.application.vo.Result;
-import com.summit.dp.team.api.request.TeamRequest;
 import com.summit.dp.team.application.command.TeamCommand;
 import com.summit.dp.team.application.service.TeamService;
 import com.summit.dp.team.application.vo.TeamVO;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.BeanUtils;
 import org.springframework.web.bind.annotation.*;
 
-/** Team 接口层（生成骨架） */
+/** Team 接口层；保存入参直接用应用层命令，不再维护同形的接口层 DTO。 */
 @RestController
 @RequestMapping("/team")
 @RequiredArgsConstructor
@@ -30,23 +28,17 @@ public class TeamController {
     }
 
     @PostMapping("/add")
-    public Result<Void> add(@RequestBody TeamRequest request) {
-        return service.add(toCommand(request));
+    public Result<Void> add(@RequestBody TeamCommand command) {
+        return service.add(command);
     }
 
     @PostMapping("/update")
-    public Result<Void> update(@RequestBody TeamRequest request) {
-        return service.update(toCommand(request));
+    public Result<Void> update(@RequestBody TeamCommand command) {
+        return service.update(command);
     }
 
     @GetMapping("/del/{id}")
     public Result<Void> delById(@PathVariable Long id) {
         return service.delById(id);
-    }
-
-    private TeamCommand toCommand(TeamRequest request) {
-        TeamCommand command = new TeamCommand();
-        BeanUtils.copyProperties(request, command);
-        return command;
     }
 }

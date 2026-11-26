@@ -4,7 +4,6 @@ import com.summit.core.conf.McpConfig;
 import com.summit.core.conf.McpTransport;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.mcp.api.controller.McpController;
-import com.summit.dp.mcp.api.request.McpRequest;
 import com.summit.dp.mcp.application.command.McpCommand;
 import com.summit.dp.mcp.application.service.McpConfigAssembler;
 import com.summit.dp.mcp.application.service.McpConnectionRegistry;
@@ -475,13 +474,13 @@ class McpServiceTest {
     }
 
     @Test
-    @DisplayName("Controller 平移全部字段到 Command，不漏 headers、command 与超时")
-    void controllerCopiesAllFieldsToCommand() {
+    @DisplayName("保存命令一路落到模型，不漏 headers、command 与超时")
+    void commandFieldsReachModel() {
         McpRepository repository = repository();
         McpServiceImpl impl = service(repository);
         McpController controller = new McpController(impl);
 
-        McpRequest request = new McpRequest();
+        McpCommand request = new McpCommand();
         request.setId(5L);
         request.setName("gh");
         request.setTransport(Mcp.Transport.SSE.toString());
@@ -663,13 +662,13 @@ class McpServiceTest {
     }
 
     @Test
-    @DisplayName("Controller 平移全部字段到 Command，不漏容错参数")
-    void controllerCopiesTuningToCommand() {
+    @DisplayName("容错参数随命令一路落到模型")
+    void commandTuningReachesModel() {
         McpRepository repository = repository();
         McpServiceImpl impl = service(repository);
         McpController controller = new McpController(impl);
 
-        McpRequest request = new McpRequest();
+        McpCommand request = new McpCommand();
         request.setId(5L);
         request.setProtocolVersion("2025-11-25");
         request.setAutoHealthCheck(Boolean.TRUE);

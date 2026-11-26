@@ -2,6 +2,7 @@ package com.summit.dp.personalization.application.command;
 
 import lombok.Builder;
 import lombok.Data;
+import lombok.extern.jackson.Jacksonized;
 
 import java.util.Map;
 
@@ -11,6 +12,7 @@ import java.util.Map;
  */
 @Data
 @Builder
+@Jacksonized
 public class PersonalizationCommand {
     private final Long id;
     private String replyStyle;

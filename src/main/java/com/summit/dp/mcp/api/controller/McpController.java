@@ -2,7 +2,6 @@ package com.summit.dp.mcp.api.controller;
 
 import com.summit.ddd.application.vo.PageResult;
 import com.summit.ddd.application.vo.Result;
-import com.summit.dp.mcp.api.request.McpRequest;
 import com.summit.dp.mcp.application.command.McpCommand;
 import com.summit.dp.mcp.application.service.McpService;
 import com.summit.dp.mcp.application.vo.McpConnectionStateVO;
@@ -10,14 +9,14 @@ import com.summit.dp.mcp.application.vo.McpConnectionVO;
 import com.summit.dp.mcp.application.vo.McpOAuthStateVO;
 import com.summit.dp.mcp.application.vo.McpVO;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.BeanUtils;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
 /**
  * Mcp 接口层。
- * <p>端点风格与 {@code TeamController} 一致；前端 {@code McpAPI} 按此路径对接。</p>
+ * <p>端点风格与 {@code TeamController} 一致；前端 {@code McpAPI} 按此路径对接。
+ * 保存与连接入参直接用应用层命令，不再维护同形的接口层 DTO。</p>
  */
 @RestController
 @RequestMapping("/mcp")
@@ -38,18 +37,18 @@ public class McpController {
     }
 
     @PostMapping("/add")
-    public Result<Void> add(@RequestBody McpRequest request) {
-        return service.add(toCommand(request));
+    public Result<Void> add(@RequestBody McpCommand command) {
+        return service.add(command);
     }
 
     @PostMapping("/connect")
-    public Result<McpConnectionVO> connect(@RequestBody McpRequest request) {
-        return service.connect(toCommand(request));
+    public Result<McpConnectionVO> connect(@RequestBody McpCommand command) {
+        return service.connect(command);
     }
 
     @PostMapping("/update")
-    public Result<Void> update(@RequestBody McpRequest request) {
-        return service.update(toCommand(request));
+    public Result<Void> update(@RequestBody McpCommand command) {
+        return service.update(command);
     }
 
     @GetMapping("/del/{id}")
@@ -74,18 +73,12 @@ public class McpController {
 
     /** 未保存的表单配置也要能先授权：否则「新增服务」必须先落库才能登录 */
     @PostMapping("/oauth/authorize")
-    public Result<String> authorizeDraft(@RequestBody McpRequest request) {
-        return service.authorizeDraft(toCommand(request));
+    public Result<String> authorizeDraft(@RequestBody McpCommand command) {
+        return service.authorizeDraft(command);
     }
 
     @GetMapping("/oauth/state/{id}")
     public Result<McpOAuthStateVO> oauthState(@PathVariable Long id) {
         return service.oauthState(id);
-    }
-
-    private McpCommand toCommand(McpRequest request) {
-        McpCommand command = new McpCommand();
-        BeanUtils.copyProperties(request, command);
-        return command;
     }
 }

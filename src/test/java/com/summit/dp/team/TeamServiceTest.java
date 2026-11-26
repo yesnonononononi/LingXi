@@ -8,7 +8,6 @@ import com.summit.dp.agent.application.service.AgentService;
 import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.agent.domain.model.Agent;
 import com.summit.dp.team.api.controller.TeamController;
-import com.summit.dp.team.api.request.TeamRequest;
 import com.summit.dp.team.application.command.TeamCommand;
 import com.summit.dp.team.application.service.impl.TeamServiceImpl;
 import com.summit.dp.team.application.service.impl.TeamValidator;
@@ -107,14 +106,14 @@ class TeamServiceTest {
     }
 
     @Test
-    @DisplayName("TeamRequest 转 TeamCommand 时 description 字段正常传递并成功添加")
+    @DisplayName("新增团队时描述与成员一路落到模型")
     void testControllerAddWithDescription() {
         when(agentService.queryIn(anyList())).thenReturn(Result.success(List.of(
                 createAgent(1L, "Leader"),
                 createAgent(2L, "Worker")
         )));
 
-        TeamRequest request = new TeamRequest();
+        TeamCommand request = new TeamCommand();
         request.setName("架构组");
         request.setDescription("负责微服务设计与重构");
         request.setCommanderAgentId(1L);
@@ -144,7 +143,7 @@ class TeamServiceTest {
                 .build();
         when(repository.findById(10L)).thenReturn(Optional.of(existing));
 
-        TeamRequest request = new TeamRequest();
+        TeamCommand request = new TeamCommand();
         request.setId(10L);
         request.setName("新团队名");
         request.setDescription("新描述内容");

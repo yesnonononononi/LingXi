@@ -1,7 +1,6 @@
 package com.summit.dp.personalization.api.controller;
 
 import com.summit.ddd.application.vo.Result;
-import com.summit.dp.personalization.api.request.PersonalizationRequest;
 import com.summit.dp.personalization.application.command.PersonalizationCommand;
 import com.summit.dp.personalization.application.service.PersonalizationService;
 import com.summit.dp.personalization.application.vo.PersonalizationVO;
@@ -11,9 +10,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
-/**
- * Personalization 接口层（生成骨架）
- */
+/** Personalization 接口层；更新入参直接用应用层命令，不再维护同形的接口层 DTO。 */
 @RestController
 @RequestMapping("/personalization")
 @RequiredArgsConstructor
@@ -31,24 +28,12 @@ public class PersonalizationController {
     }
 
     @PostMapping("/update")
-    public Result<Void> update(@RequestBody PersonalizationRequest request) {
-        return service.update(toCommand(request));
+    public Result<Void> update(@RequestBody PersonalizationCommand command) {
+        return service.update(command);
     }
 
     @GetMapping("/reply-styles")
     public Result<List<ReplyStyleVO>> listReplyStyles() {
         return service.listReplyStyles();
     }
-
-    private PersonalizationCommand toCommand(PersonalizationRequest request) {
-        return PersonalizationCommand.builder()
-                .id(request.getId())
-                .replyStyle(request.getReplyStyle())
-                .title(request.getTitle())
-                .commonAgentName(request.getCommonAgentName())
-                .customInstruction(request.getCustomInstruction())
-                .shortcuts(request.getShortcuts())
-                .build();
-    }
-
 }

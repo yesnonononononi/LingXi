@@ -2,17 +2,13 @@ package com.summit.dp.task.api.controller;
 
 import com.summit.ddd.application.vo.PageResult;
 import com.summit.ddd.application.vo.Result;
-import com.summit.dp.task.api.request.TaskRequest;
 import com.summit.dp.task.application.command.TaskCommand;
 import com.summit.dp.task.application.service.TaskService;
 import com.summit.dp.task.application.vo.TaskVO;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.BeanUtils;
 import org.springframework.web.bind.annotation.*;
 
-/**
- * Task 接口层（生成骨架）
- */
+/** Task 接口层；保存入参直接用应用层命令，不再维护同形的接口层 DTO。 */
 @RestController
 @RequestMapping("/task")
 @RequiredArgsConstructor
@@ -24,35 +20,27 @@ public class TaskController {
         return service.findById(id);
     }
 
-
-
     @GetMapping("/list")
     public Result<PageResult<TaskVO>> listPage(
             @RequestParam(defaultValue = "1") Integer page,
             @RequestParam(defaultValue = "10") Integer pageSize,
             @RequestParam Long sessionId
     ) {
-        return service.findPage(page, pageSize,sessionId);
+        return service.findPage(page, pageSize, sessionId);
     }
 
     @PostMapping("/add")
-    public Result<Void> add(@RequestBody TaskRequest request) {
-        return service.add(toCommand(request));
+    public Result<Void> add(@RequestBody TaskCommand command) {
+        return service.add(command);
     }
 
     @PostMapping("/update")
-    public Result<Void> update(@RequestBody TaskRequest request) {
-        return service.update(toCommand(request));
+    public Result<Void> update(@RequestBody TaskCommand command) {
+        return service.update(command);
     }
 
     @GetMapping("/del/{id}")
     public Result<Void> delById(@PathVariable Long id) {
         return service.delById(id);
-    }
-
-    private TaskCommand toCommand(TaskRequest request) {
-        TaskCommand command = new TaskCommand();
-        BeanUtils.copyProperties(request, command);
-        return command;
     }
 }
