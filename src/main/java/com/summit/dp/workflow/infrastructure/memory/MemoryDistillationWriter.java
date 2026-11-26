@@ -35,11 +35,37 @@ public class MemoryDistillationWriter {
     private final MemoryCompactionService compactionService;
     private final MemorySettings settings;
 
-    /** 现有用户级记忆的内容与预算刻度，供提示词判断「还剩多少余量」。 */
+    /**
+     * 现有用户级记忆的内容与预算刻度，供提示词判断「还剩多少余量」。
+     *
+     * <p>正文按行截断到 {@code maxTokens} 以内：沉淀只是旁路判重，没必要把超限记忆整篇塞进输入，
+     * 否则输入会随记忆增长无限膨胀。返回的 {@code tokens} 是**真实占用量**，
+     * 让模型知道当前已经超预算，从而自行收敛输出。</p>
+     */
     public MemoryDistillationPrompt.UserMemorySnapshot userMemorySnapshot() {
         String content = userMemoryStore.read();
-        return new MemoryDistillationPrompt.UserMemorySnapshot(
-                content, compactionService.estimateTokens(content), userMemoryStore.maxTokens());
+        int tokens = compactionService.estimateTokens(content);
+        int maxTokens = userMemoryStore.maxTokens();
+        return new MemoryDistillationPrompt.UserMemorySnapshot(bounded(content, tokens, maxTokens), tokens, maxTokens);
+    }
+
+    /** 按行截断到 token 预算以内，并标注被截掉的量，避免模型误以为这就是记忆全文。 */
+    private String bounded(String content, int tokens, int maxTokens) {
+        if (content == null || content.isBlank() || maxTokens <= 0 || tokens <= maxTokens) {
+            return content;
+        }
+        StringBuilder kept = new StringBuilder();
+        int used = 0;
+        for (String line : content.lines().toList()) {
+            int cost = compactionService.estimateTokens(line + "\n");
+            if (used + cost > maxTokens) {
+                break;
+            }
+            kept.append(line).append('\n');
+            used += cost;
+        }
+        log.warn("沉淀输入的用户记忆已截断: totalTokens={}, keptTokens={}, maxTokens={}", tokens, used, maxTokens);
+        return kept + "\n（记忆正文后续约 " + (tokens - used) + " token 已截断，判重只依据以上部分）";
     }
 
     /**

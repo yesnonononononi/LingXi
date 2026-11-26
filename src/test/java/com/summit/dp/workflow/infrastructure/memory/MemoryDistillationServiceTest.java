@@ -178,6 +178,32 @@ class MemoryDistillationServiceTest {
                 Files.readString(userMemoryFile, StandardCharsets.UTF_8));
     }
 
+    @Test
+    void truncatesOverLimitUserMemoryBeforeSendingItToTheModel() throws Exception {
+        Files.writeString(userMemoryFile,
+                "- 规则一：回复中文\n- 规则二：不改他人产物\n- 规则三：提交用 -F\n- 规则四：本条应被截断\n",
+                StandardCharsets.UTF_8);
+        settings.getUser().setMaxTokens(20);
+        when(compactClient.isAutoDistillEnabled()).thenReturn(true);
+        when(compactClient.hasCompactModel()).thenReturn(true);
+        when(sessionRepository.findById(1L)).thenReturn(Optional.of(Session.builder().id(1L).workspaceId(null).build()));
+        when(executionRepository.findById("500")).thenReturn(Optional.of(executionWithCalls(3)));
+        when(fileRecordManager.listRecords("500")).thenReturn(List.of());
+        when(compactClient.chat(anyString(), anyString())).thenReturn(Optional.of("{\"skip\":true}"));
+
+        service().distill("500", 1L);
+
+        ArgumentCaptor<String> userInput = ArgumentCaptor.forClass(String.class);
+        verify(compactClient).chat(anyString(), userInput.capture());
+        String input = userInput.getValue();
+        assertTrue(input.contains("- 规则一：回复中文"), input);
+        assertFalse(input.contains("规则四"), input);
+        assertTrue(input.contains("已截断"), input);
+        // 截断只影响输入体积，占用刻度仍按真实全文汇报，模型据此判断已超预算。
+        assertTrue(input.contains("上限 20"), input);
+        assertTrue(input.contains("剩余 0"), input);
+    }
+
     @SuppressWarnings("unchecked")
     private MemoryDistillationService service() {
         UserMemoryStore userMemoryStore = new UserMemoryStore(settings);
