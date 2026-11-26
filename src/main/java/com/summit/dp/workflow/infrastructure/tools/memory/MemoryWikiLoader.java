@@ -16,6 +16,7 @@ import com.summit.core.tool.ToolExecutor;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.tools.application.port.ToolCatalog;
+import com.summit.dp.workflow.infrastructure.tools.arguments.LoadMemoryArgument;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.ObjectProvider;
@@ -83,8 +84,8 @@ public class MemoryWikiLoader implements ToolExecutor {
      * @throws IOException 目录加载或正文读取失败
      */
     private ToolExecuteResult load(ToolExecution toolExecution) throws IOException {
-        JsonNode argument = argumentOf(toolExecution.getArgs());
-        String wikiName = wikiNameOf(argument);
+        LoadMemoryArgument argument = parseArguments(toolExecution.getArgs());
+        String wikiName = argument == null ? null : argument.getWikiName();
         // 显式传空串与「省略」语义不同，必须继续拒绝，不能一并降级成列目录。
         throwIf(wikiName != null && wikiName.isBlank(), "记忆 wiki 名称不能为空，列目录请省略 wikiName");
 
@@ -98,13 +99,11 @@ public class MemoryWikiLoader implements ToolExecutor {
         if (wikiName == null) {
             return ToolExecuteResult.success(objectMapper.writeValueAsString(manager.catalog()));
         }
-        Integer startLine = lineOf(argument, "startLine");
-        Integer endLine = lineOf(argument, "endLine");
-        validateRange(startLine, endLine);
+        validateRange(argument.getStartLine(), argument.getEndLine());
 
         String detail = manager.findWikiDetail(wikiName.strip());
         throwIf(detail == null, "未找到记忆 wiki，请省略 wikiName 查看当前项目目录");
-        return ToolExecuteResult.success(formatDetail(detail, startLine, endLine));
+        return ToolExecuteResult.success(formatDetail(detail, argument.getStartLine(), argument.getEndLine()));
     }
 
     private void validateRange(Integer startLine, Integer endLine) {
@@ -158,29 +157,29 @@ public class MemoryWikiLoader implements ToolExecutor {
     }
 
     /**
-     * 从参数中取出 wikiName。
+     * 解析参数并绑定 {@link LoadMemoryArgument}。
      *
-     * <p>缺失参数、畸形 JSON、不是 JSON 对象、{@code wikiName} 不是文本一律返回 {@code null}，
-     * 由调用方降级为列目录；只有这样，模型拼错的参数才不会被整轮判为失败。
-     * 显式空串会原样返回，交给调用方拒绝。</p>
+     * <p>为什么不直接用 {@code ToolArgumentReader}：它会为畸形参数抛异常，而读取工具必须做到
+     * 「拼错的参数不判失败回合」。所以这里先按容错口径判定可用性 —— 参数缺失、畸形 JSON、
+     * 不是 JSON 对象、{@code wikiName} 不是文本，一律返回 {@code null}（调用方降级为列目录）；
+     * 可用时再交给 Jackson 绑定 DTO，字段名以 {@link LoadMemoryArgument} 为唯一真源。</p>
      *
-     * @param argument 已解析的参数对象
-     * @return {@code wikiName} 文本；无法取到时为 {@code null}
+     * <p>显式空串不在此拒绝：它是一次有效绑定，交给调用方按「已知但非法」处理。</p>
+     *
+     * @param args 模型传入的原始参数文本
+     * @return 已绑定的参数；参数不可用时为 {@code null}
      */
-    private String wikiNameOf(JsonNode argument) {
+    private LoadMemoryArgument parseArguments(String args) {
+        JsonNode argument = argumentOf(args);
         if (argument == null) return null;
-        JsonNode value = argument.get("wikiName");
-        if (value == null || value.isNull() || !value.isTextual()) return null;
-        return value.asText("");
-    }
-
-    private Integer lineOf(JsonNode argument, String key) {
-        if (argument == null) return null;
-        JsonNode value = argument.get(key);
-        if (value == null || value.isNull() || !value.isIntegralNumber() || !value.canConvertToInt()) {
+        JsonNode wikiName = argument.get("wikiName");
+        if (wikiName != null && !wikiName.isNull() && !wikiName.isTextual()) return null;
+        try {
+            return objectMapper.treeToValue(argument, LoadMemoryArgument.class);
+        } catch (JsonProcessingException unusable) {
+            // 类型不符（如行区间传了对象）同样降级为列目录，不让一次查找变成失败回合。
             return null;
         }
-        return value.asInt();
     }
 
     /**
