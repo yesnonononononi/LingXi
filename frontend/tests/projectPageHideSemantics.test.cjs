@@ -48,6 +48,13 @@ test('重开只在会话已销毁时换代，布局允许收起后透传隐藏�
   assert.match(layoutBody, /const applicable = open\.value \|\| !value\.visible;/, '收起后的隐藏指令必须透传');
 });
 
+test('后台自动化不得把面板弹出来，也不得等面板可见', async () => {
+  const mainProcess = stripComments(await read('electron/project-page-preview.cjs'));
+  const body = section(mainProcess, 'const ensureAutomationState = async () => {', '\n  };');
+  assert.match(body, /state\.generation <= 0 && !state\.ensureOpenSent/, '只有浏览器从未露面时才提示展开，且每个状态只提示一次');
+  assert.doesNotMatch(body, /layout\?\.visible/, '不得等 layout.visible：面板收起时它永远是 false，等满就是每次调用白等');
+});
+
 test('ProjectPagePreview 隐藏或滑动时必须使 lastLayout 失效，且 visible 受 preview.open.value 约束', async () => {
   const pagePreview = stripComments(await read('src/components/chat/ProjectPagePreview.vue'));
   const syncBody = section(pagePreview, 'const syncViewport = (): void => {', '\n};');

@@ -87,6 +87,8 @@ export function useProjectPagePreview(): ProjectPagePreviewApi {
     }).catch(() => undefined);
   };
   watch(locale, syncMenuLabels, {immediate: true});
+  // 主进程只在「浏览器这一代还没露过面」时才推这条：用户收起面板后 agent 在后台跑，
+  // 这里不会被叫醒。别在这里补「总是展开」之类的逻辑，那是视觉打扰。
   unsubscribeEnsureOpen = getBridge()?.onEnsureOpen?.(() => {
     if (!open.value) open.value = true;
   });

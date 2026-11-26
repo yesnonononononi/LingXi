@@ -478,7 +478,7 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
     let state = states.get(window.webContents.id);
     if (!state) {
       const host = window.webContents;
-      state = {key: host.id, window, host, generation: 0, revision: 0, closed: true, tabs: new Map(), activeTabId: '', layout: null};
+      state = {key: host.id, window, host, generation: 0, revision: 0, closed: true, ensureOpenSent: false, tabs: new Map(), activeTabId: '', layout: null};
       state.release = () => release(state);
       state.hostNavigation = (_event, _url, inPlace, mainFrame) => { if (mainFrame && !inPlace) release(state); };
       host.once('destroyed', state.release);
@@ -1064,25 +1064,36 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
     }
   };
 
-  /** 确保主窗口存在且预览面板已就绪（供本地 MCP 等主进程调用方使用）。 */
+  /**
+   * 取自动化用的标签状态，必要时在幕后把标签建起来。
+   *
+   * <p>用户收起预览面板后 agent 仍要用浏览器，所以这里**不主动把面板弹出来**：
+   * 只有浏览器在本代还没露过面（{@code generation} 仍为 0）时才请渲染层展开一次，
+   * 且每个状态只请一次——渲染层没响应时不再反复打扰。</p>
+   *
+   * <p>绝不能等 {@code layout.visible}：面板收起时它永远是 false，等满超时就变成
+   * 每次工具调用白等 2 秒。可见性由渲染层按自己的布局决定，这里只保证标签活着。</p>
+   */
   const ensureAutomationState = async () => {
     const window = getWindow();
     if (!window || window.isDestroyed()) {
       throw new Error('主窗口未就绪或已关闭');
     }
     const state = getState(window);
-    if (!state.host.isDestroyed()) {
-      state.host.send(CHANNELS.ensureOpen, {});
+    if (state.generation <= 0 && !state.ensureOpenSent) {
+      state.ensureOpenSent = true;
+      if (!state.host.isDestroyed()) state.host.send(CHANNELS.ensureOpen, {});
+      // 首次露面的展开是锦上添花：只等一小段让面板铺开，铺不开就按幕后视口继续
+      const deadline = Date.now() + 800;
+      while ((state.closed || state.generation <= 0) && Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 40));
+      }
     }
-    const deadline = Date.now() + 2000;
-    while ((state.closed || state.generation <= 0 || !state.layout?.visible) && Date.now() < deadline) {
-      await new Promise(resolve => setTimeout(resolve, 40));
-    }
-    if (state.closed || state.generation <= 0) {
+    if (state.closed) {
       state.closed = false;
       if (state.generation <= 0) state.generation = 1;
-      if (!state.tabs.size) createTab(state);
     }
+    if (!state.tabs.size) createTab(state);
     applyLayout(state);
     return state;
   };
