@@ -42,6 +42,6 @@ public class MemorySettings {
 
     @Data
     public static class Distill {
-        private int minToolCalls = 5;
+        private int minToolCalls = 20;
     }
 }

@@ -112,7 +112,7 @@ lingxi:
       relative-location: .lingxi/memory/work
     distill:
       # 执行收口后旁路记忆沉淀的工具调用触发阈值（无文件编辑且工具调用数低于该值时跳过）。
-      min-tool-calls: 5
+      min-tool-calls: 20
     instructions: |
       记忆分为三层，目录分开存放：
       1. 用户级记忆：${lingxi.memory.user.location}，保存跨项目的用户偏好、经验及稳定约定（跨项目自动注入上下文；用户明确要求记住跨项目偏好时可使用 write_user_memory 写入）。

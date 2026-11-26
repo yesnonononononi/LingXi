@@ -101,7 +101,7 @@ flowchart TD
     C -->|开| D{已配置专用压缩模型}
     D -->|无| X
     D -->|有| E[MemoryDistillationContextLoader<br/>读检查点快照]
-    E --> F{有文件编辑 或 工具调用 ≥ min-tool-calls 5}
+    E --> F{有文件编辑 或 工具调用 ≥ min-tool-calls 20}
     F -->|否| X
     F -->|是| G[MemoryDistillationPrompt<br/>压缩模型吐 JSON]
     G --> H{payload.skip}
@@ -120,8 +120,6 @@ flowchart TD
 - 输入侧给足判断依据（`MemoryDistillationPrompt#buildUserInput`）：现有用户记忆**全文 + 占用刻度**
   （约 N / 上限 M / 剩余多少）、项目 wiki **大纲**（篇名 + 最多 6 个小节标题，最多 20 篇）、
   本轮真实改动文件清单。只给篇名不给小节，模型没法判断「写过没有」，只能按名字硬凑，这是 wiki 反复膨胀的根因。
-- 输出侧每条结论必须带 `evidence`（文件路径 / 工具名 / 用户原话），`evidence` 为空或裸字符串条目
-  **落盘前直接丢弃**并计数告警 —— 这是唯一能机器拦截「从无用上下文硬凑记忆」的闸门。
 - 分流规则：客观事实 / 用户纠偏 → `work`；模块知识 → `projectWikis`（已存在则 `APPEND`，不存在则 `CREATE`）；
   跨项目偏好 → `userMemories`。模型可以返回 `skip` 表示本次没有值得沉淀的内容。
   提示词另要求每条结论一行、80 字以内、每类最多 5 条、单次最多新建 1 篇 wiki —— 沉淀是追加写，
@@ -145,7 +143,7 @@ lingxi:
     work:
       relative-location: .lingxi/memory/work
     distill:
-      min-tool-calls: 5          # 无文件编辑时的工具调用触发阈值
+      min-tool-calls: 20         # 无文件编辑时的工具调用触发阈值
     instructions: |              # 三层记忆的读写规则文字
       ...
 ```

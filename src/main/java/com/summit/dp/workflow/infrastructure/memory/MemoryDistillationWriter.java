@@ -19,9 +19,6 @@ import java.util.List;
 /**
  * 旁路记忆沉淀落盘器：将结构化 JSON 结果分别写入工作记忆、项目 wiki 与用户长期记忆，
  * 并在用户记忆 / 项目 wiki 写入超限时触发最多 1 次精简。
- *
- * <p>落盘前只认「带来源」的条目：{@code evidence} 为空的结论整条丢弃并计数告警，
- * 挡掉模型从无关上下文里硬凑出来的记忆。</p>
  */
 @Slf4j
 @Component
@@ -61,7 +58,7 @@ public class MemoryDistillationWriter {
             List<String> outline = new ArrayList<>();
             for (String name : manager.getWikis()) {
                 if (outline.size() >= MAX_OUTLINE_WIKIS) {
-                    outline.add("- （其余篇目未列出，可用 search_wiki 检索）");
+                    outline.add("- （其余篇目未列出）");
                     break;
                 }
                 outline.add("- " + name + "：" + headings(manager.findWikiDetail(name)));
@@ -121,7 +118,7 @@ public class MemoryDistillationWriter {
             if (entry == null || entry.wikiName() == null || entry.wikiName().isBlank()) {
                 continue;
             }
-            List<MemoryDistillationPrompt.DistilledItem> items = grounded(entry.entries(), "wiki " + entry.wikiName());
+            List<String> items = cleanItems(entry.entries());
             if (items.isEmpty()) {
                 continue;
             }
@@ -148,8 +145,8 @@ public class MemoryDistillationWriter {
         }
     }
 
-    private void persistUserMemories(List<MemoryDistillationPrompt.DistilledItem> items) {
-        List<MemoryDistillationPrompt.DistilledItem> validItems = grounded(items, "用户长期记忆");
+    private void persistUserMemories(List<String> items) {
+        List<String> validItems = cleanItems(items);
         if (validItems.isEmpty()) {
             return;
         }
@@ -161,25 +158,14 @@ public class MemoryDistillationWriter {
         }
     }
 
-    /** 只保留正文与来源都齐全的条目，被丢掉的按组计数告警，便于发现模型在硬凑。 */
-    private List<MemoryDistillationPrompt.DistilledItem> grounded(List<MemoryDistillationPrompt.DistilledItem> items,
-                                                                 String scope) {
+    private List<String> cleanItems(List<String> items) {
         if (items == null || items.isEmpty()) {
             return List.of();
         }
-        List<MemoryDistillationPrompt.DistilledItem> valid = new ArrayList<>();
-        int dropped = 0;
-        for (MemoryDistillationPrompt.DistilledItem item : items) {
-            if (item != null && item.grounded()) {
-                valid.add(new MemoryDistillationPrompt.DistilledItem(item.text().strip(), item.evidence().strip()));
-            } else if (item != null) {
-                dropped++;
-            }
-        }
-        if (dropped > 0) {
-            log.warn("旁路沉淀丢弃无来源条目: scope={}, dropped={}", scope, dropped);
-        }
-        return List.copyOf(valid);
+        return items.stream()
+                .filter(item -> item != null && !item.isBlank())
+                .map(String::strip)
+                .toList();
     }
 
     private String headings(String body) {
@@ -198,11 +184,11 @@ public class MemoryDistillationWriter {
     }
 
     private boolean hasWorkContent(MemoryDistillationPrompt.WorkEntry work) {
-        return hasGrounded(work.facts()) || hasGrounded(work.corrections()) || hasGrounded(work.pending());
+        return hasContent(work.facts()) || hasContent(work.corrections()) || hasContent(work.pending());
     }
 
-    private boolean hasGrounded(List<MemoryDistillationPrompt.DistilledItem> items) {
-        return items != null && items.stream().anyMatch(item -> item != null && item.grounded());
+    private boolean hasContent(List<String> items) {
+        return items != null && items.stream().anyMatch(item -> item != null && !item.isBlank());
     }
 
     private String formatWorkSection(String executionId, MemoryDistillationPrompt.WorkEntry work) {
@@ -215,21 +201,21 @@ public class MemoryDistillationWriter {
         return sb.toString().stripTrailing() + "\n";
     }
 
-    private void appendSubList(StringBuilder sb, String label, List<MemoryDistillationPrompt.DistilledItem> items) {
-        if (!hasGrounded(items)) return;
+    private void appendSubList(StringBuilder sb, String label, List<String> items) {
+        if (!hasContent(items)) return;
         sb.append("- ").append(label).append("：\n");
-        for (MemoryDistillationPrompt.DistilledItem item : items) {
-            if (item != null && item.grounded()) {
-                sb.append("  - ").append(item.text().strip()).append('\n');
+        for (String item : items) {
+            if (item != null && !item.isBlank()) {
+                sb.append("  - ").append(item.strip()).append('\n');
             }
         }
     }
 
-    private String formatBullets(List<MemoryDistillationPrompt.DistilledItem> items) {
+    private String formatBullets(List<String> items) {
         StringBuilder sb = new StringBuilder();
-        for (MemoryDistillationPrompt.DistilledItem item : items) {
+        for (String item : items) {
             if (!sb.isEmpty()) sb.append('\n');
-            sb.append("- ").append(item.text().strip());
+            sb.append("- ").append(item);
         }
         return sb.toString();
     }
