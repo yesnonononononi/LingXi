@@ -183,7 +183,7 @@ class MemoryMonitorTest {
                     "lingxi.memory.user.location", globalMemory.toString(), "lingxi.memory.user.max-tokens", 2000)));
             context.registerBean(PropertySourcesPlaceholderConfigurer.class);
             context.registerBean(TokenEstimator.class, () -> estimator);
-            context.scan("com.summit.dp.workflow.infrastructure.memory");
+            context.register(MemoryMonitor.class, MemoryMonitorInterceptor.class, AgentsMdLoader.class);
             context.refresh();
             List<SystemMessageEntity> reminders = context.getBean(MemoryMonitor.class).checkMemoryLimits();
             assertEquals(1, reminders.size());

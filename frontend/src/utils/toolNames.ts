@@ -29,6 +29,8 @@ export const AgentToolName = {
   SearchWiki: 'search_wiki',
   /** 写入项目 wiki */
   WriteWiki: 'write_wiki',
+  /** 写入跨项目用户长期记忆 */
+  WriteUserMemory: 'write_user_memory',
   /** 读取工作区图片 */
   ReadImage: 'read_image',
   GenerateImage: 'generate_image',

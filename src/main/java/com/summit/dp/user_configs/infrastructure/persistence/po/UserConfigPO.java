@@ -59,6 +59,8 @@ public class UserConfigPO {
     private Boolean streamChat;
     /** 非团队会话是否允许委派子代理（空表示未设置，读取归一为 false=关闭） */
     private Boolean subAgentMode;
+    /** 执行收口后是否自动旁路沉淀记忆（空表示未设置，读取归一为 false=关闭） */
+    private Boolean autoMemoryDistill;
     /** 一次模型调用失败后的最大重放次数（空表示未设置，读取归一为 3；0 = 不重试） */
     private Integer modelMaxRetries;
     /** 相邻两次重放的最长等待间隔毫秒数（空表示未设置，读取归一为 10 秒） */

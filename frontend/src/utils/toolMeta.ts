@@ -43,6 +43,7 @@ const KNOWN_TOOL_CATEGORY: Partial<Record<AgentToolName, string>> = {
   [AgentToolName.EditFile]: TOOL_CATEGORY.WRITE,
   [AgentToolName.WriteFile]: TOOL_CATEGORY.WRITE,
   [AgentToolName.WriteWiki]: TOOL_CATEGORY.WRITE,
+  [AgentToolName.WriteUserMemory]: TOOL_CATEGORY.WRITE,
   [AgentToolName.DeleteFile]: TOOL_CATEGORY.WRITE,
   [AgentToolName.GenerateImage]: TOOL_CATEGORY.WRITE,
   // 选择 / 人工确认

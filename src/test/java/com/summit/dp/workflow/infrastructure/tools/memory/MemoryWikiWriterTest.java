@@ -12,6 +12,9 @@ import com.summit.core.tool.ToolExecution;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.shared.utils.TokenEstimatorTestSupport;
 import com.summit.dp.tools.application.port.ToolCatalog;
+import com.summit.dp.workflow.infrastructure.memory.CompactModelClient;
+import com.summit.dp.workflow.infrastructure.memory.MemoryCompactionService;
+import com.summit.dp.workflow.infrastructure.memory.MemorySettings;
 import com.summit.dp.workflow.infrastructure.tools.config.AnnotatedToolTestDefinitions;
 import com.summit.runtime.workspace.LocalWorkspace;
 import org.junit.jupiter.api.Test;
@@ -39,7 +42,7 @@ class MemoryWikiWriterTest {
     void supportsCreateOverrideAppendAndRefreshesIndexImmediately() throws Exception {
         MemoryWikiIndexCache indexes = new MemoryWikiIndexCache();
         ObjectProvider<MemoryWikiManager> provider = provider(".lingxi/memory/wiki", indexes, 500);
-        MemoryWikiWriter writer = new MemoryWikiWriter(mapper, provider, TokenEstimatorTestSupport.charCount());
+        MemoryWikiWriter writer = new MemoryWikiWriter(mapper, provider, compactionService(500));
         MemoryWikiLoader loader = new MemoryWikiLoader(mapper, provider);
         MemoryWikiSearchTool search = new MemoryWikiSearchTool(mapper, provider);
         Workspace workspace = new LocalWorkspace("project", project.toString());
@@ -79,7 +82,9 @@ class MemoryWikiWriterTest {
 
         MemoryWikiIndexCache indexes = new MemoryWikiIndexCache();
         ObjectProvider<MemoryWikiManager> provider = provider(".lingxi/memory/wiki", indexes, 20);
-        MemoryWikiWriter writer = new MemoryWikiWriter(mapper, provider, TokenEstimatorTestSupport.charCount());
+        CompactModelClient compactClient = mock(CompactModelClient.class);
+        when(compactClient.chat(anyString(), anyString())).thenReturn(java.util.Optional.empty());
+        MemoryWikiWriter writer = new MemoryWikiWriter(mapper, provider, compactionService(20, compactClient));
         Workspace workspace = new LocalWorkspace("project", project.toString());
 
         String longBody = "超限正文内容，包含很多验证细节".repeat(3);
@@ -98,6 +103,33 @@ class MemoryWikiWriterTest {
         assertTrue(warnings.stream().anyMatch(w -> w.contains("疑似重名 wiki 提醒") && w.contains("Token审计.md")),
                 warnings.toString());
         assertEquals(longBody, Files.readString(wikiDir.resolve("Token 审计面板.md"), StandardCharsets.UTF_8));
+        // 超限最多发起 1 次精简请求，失败不再重试。
+        verify(compactClient, times(1)).chat(anyString(), anyString());
+    }
+
+    @Test
+    void overLimitWikiTriggersAtMostOneCompactionAndAcceptsValidShortenedResult() throws Exception {
+        Path wikiDir = Files.createDirectories(project.resolve(".lingxi/memory/wiki"));
+        MemoryWikiIndexCache indexes = new MemoryWikiIndexCache();
+        ObjectProvider<MemoryWikiManager> provider = provider(".lingxi/memory/wiki", indexes, 30);
+        CompactModelClient compactClient = mock(CompactModelClient.class);
+        // 返回仍超过 30 token 但符合精简护栏（比原文短且 >=25%）的正文：只调 1 次，不再二次精简。
+        String shortened = "精简后依然超过三十字符限制但已合并去重的一段核心模块结论文本内容";
+        when(compactClient.chat(anyString(), anyString())).thenReturn(java.util.Optional.of(shortened));
+        MemoryWikiWriter writer = new MemoryWikiWriter(mapper, provider, compactionService(30, compactClient));
+        Workspace workspace = new LocalWorkspace("project", project.toString());
+
+        String longBody = "这是一段包含重复细节的项目模块说明正文，写得很长以超过三十个字符的限制。".repeat(2);
+        ToolExecuteResult result = execute(writer, workspace, mapper.writeValueAsString(Map.of(
+                "wikiName", "精简模块.md",
+                "mode", "CREATE",
+                "content", longBody)));
+        assertTrue(result.isSuccess(), result.getToolOutput());
+        verify(compactClient, times(1)).chat(anyString(), anyString());
+        assertEquals(shortened,
+                Files.readString(wikiDir.resolve("精简模块.md"), StandardCharsets.UTF_8));
+        assertTrue(Files.isRegularFile(project.resolve(".lingxi/memory/.backup/精简模块.md.bak")));
+        assertTrue(mapper.readTree(result.getToolOutput()).path("warnings").toString().contains("单篇 wiki 超限提醒"));
     }
 
     @Test
@@ -107,7 +139,7 @@ class MemoryWikiWriterTest {
 
         MemoryWikiIndexCache indexes = new MemoryWikiIndexCache();
         ObjectProvider<MemoryWikiManager> provider = provider(".lingxi/memory/wiki", indexes, 500);
-        MemoryWikiWriter writer = new MemoryWikiWriter(mapper, provider, TokenEstimatorTestSupport.charCount());
+        MemoryWikiWriter writer = new MemoryWikiWriter(mapper, provider, compactionService(500));
         Workspace workspace = new LocalWorkspace("project", project.toString());
 
         ToolExecuteResult unbound = writer.execute(ToolExecution.builder().workspace(workspace)
@@ -147,7 +179,7 @@ class MemoryWikiWriterTest {
 
         MemoryWikiIndexCache indexes = new MemoryWikiIndexCache();
         ObjectProvider<MemoryWikiManager> provider = provider(".lingxi/memory/wiki", indexes, 500);
-        MemoryWikiWriter writer = new MemoryWikiWriter(mapper, provider, TokenEstimatorTestSupport.charCount());
+        MemoryWikiWriter writer = new MemoryWikiWriter(mapper, provider, compactionService(500));
         ToolExecuteResult failed = execute(writer, workspace,
                 "{\"wikiName\":\"blocked.md\",\"mode\":\"CREATE\",\"content\":\"待写入\"}");
         assertFalse(failed.isSuccess());
@@ -164,7 +196,7 @@ class MemoryWikiWriterTest {
     @Test
     void toolSchemaRegistersWriterAsSerialMutation() throws Exception {
         ObjectProvider<MemoryWikiManager> provider = provider(".lingxi/memory/wiki", new MemoryWikiIndexCache(), 500);
-        MemoryWikiWriter writer = new MemoryWikiWriter(mapper, provider, TokenEstimatorTestSupport.charCount());
+        MemoryWikiWriter writer = new MemoryWikiWriter(mapper, provider, compactionService(500));
         ToolDefinition<MemoryWikiWriter> definition = AnnotatedToolTestDefinitions.create(MemoryWikiWriter.class, writer);
         assertEquals(ToolCatalog.WRITE_WIKI, definition.name());
         assertEquals(ConcurrentPolicy.SERIAL_MUTATION, definition.concurrentPolicy());
@@ -172,6 +204,19 @@ class MemoryWikiWriterTest {
         assertEquals("string", schema.path("properties").path("wikiName").path("type").asText());
         assertEquals("string", schema.path("properties").path("content").path("type").asText());
         assertEquals("string", schema.path("properties").path("mode").path("type").asText());
+    }
+
+    private MemoryCompactionService compactionService(int maxTokens) {
+        CompactModelClient compactClient = mock(CompactModelClient.class);
+        when(compactClient.chat(anyString(), anyString())).thenReturn(java.util.Optional.empty());
+        return compactionService(maxTokens, compactClient);
+    }
+
+    private MemoryCompactionService compactionService(int maxTokens, CompactModelClient compactClient) {
+        MemorySettings settings = new MemorySettings();
+        settings.getUser().setMaxTokens(maxTokens);
+        settings.getWiki().setMaxTokens(maxTokens);
+        return new MemoryCompactionService(compactClient, TokenEstimatorTestSupport.charCount(), settings);
     }
 
     @SuppressWarnings("unchecked")

@@ -863,6 +863,8 @@ export interface UserConfigVO {
    * 被标记为通用的 Agent。团队会话不受此开关影响（有 teamId 时走团队名单）。
    */
   subAgentMode?: boolean;
+  /** 执行收口后是否旁路自动沉淀记忆（默认 false）。 */
+  autoMemoryDistill?: boolean;
 }
 
 /**

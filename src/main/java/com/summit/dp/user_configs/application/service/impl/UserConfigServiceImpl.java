@@ -88,6 +88,14 @@ public class UserConfigServiceImpl implements UserConfigService {
         // INSERT/UPDATE 按「行是否存在」判断，不能按 id 是否为 null 判断：
         // 默认配置自带主键 1，若按 id 判空会误走 UPDATE，在无行时静默影响 0 行。
         Optional<UserConfig> existing = repository.findSingleton();
+        Long effectiveCompactModelId = command.compactModelIdPresent()
+                ? command.compactModelId()
+                : existing.map(UserConfig::getCompactModelId).orElse(null);
+        if (Boolean.TRUE.equals(command.autoMemoryDistill())) {
+            throwIf(effectiveCompactModelId == null,
+                    "请先在「上下文压缩」设置中配置专用压缩模型，再开启执行后自动沉淀记忆");
+            assertCompactModelUsable(effectiveCompactModelId, true);
+        }
         UserConfig newC = apply(command, existing.orElseGet(UserConfig::defaultConfig));
         if (existing.isPresent()) {
             repository.updateById(newC);
@@ -178,6 +186,7 @@ public class UserConfigServiceImpl implements UserConfigService {
         if (command.streamChatPresent()) model.changeStreamChat(command.streamChat());
         // 委派开关只需要「改/不改」两态：显式传值即改，不传保持原值。
         if (command.subAgentMode() != null) model.changeSubAgentMode(command.subAgentMode());
+        if (command.autoMemoryDistill() != null) model.changeAutoMemoryDistill(command.autoMemoryDistill());
         if (command.pluginPrefsJsonPresent()) model.changePluginPrefsJson(command.pluginPrefsJson());
         // 重试参数不传即保持原值：越界由领域方法抛 ClientException，入口不重复一份区间判断。
         if (command.modelMaxRetries() != null) model.changeModelMaxRetries(command.modelMaxRetries());
@@ -280,6 +289,7 @@ public class UserConfigServiceImpl implements UserConfigService {
                 .imageGenerationMaxCalls(model.resolveImageGenerationMaxCalls())
                 .streamChat(model.resolveStreamChat())
                 .subAgentMode(model.resolveSubAgentMode())
+                .autoMemoryDistill(model.resolveAutoMemoryDistill())
                 .modelMaxRetries(model.resolveModelMaxRetries())
                 .modelMaxRetryDelayMs(model.resolveModelMaxRetryDelayMs())
                 .pluginPrefsJson(model.getPluginPrefsJson())

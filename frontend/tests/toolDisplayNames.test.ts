@@ -30,6 +30,8 @@ test('每个固定工具都有完整名与渲染名', async () => {
   assert.equal(resolveToolCategory(AgentToolName.SearchWiki), TOOL_CATEGORY.READ);
   assert.deepEqual({ ...resolveToolDisplayName(AgentToolName.WriteWiki) }, { fullName: '写入项目记忆', renderName: '写入记忆' });
   assert.equal(resolveToolCategory(AgentToolName.WriteWiki), TOOL_CATEGORY.WRITE);
+  assert.deepEqual({ ...resolveToolDisplayName(AgentToolName.WriteUserMemory) }, { fullName: '写入用户记忆', renderName: '写用户记忆' });
+  assert.equal(resolveToolCategory(AgentToolName.WriteUserMemory), TOOL_CATEGORY.WRITE);
   // 两者必须真实可区分：搜记忆 ≠ 搜工具
   assert.equal(resolveToolRenderName(AgentToolName.SearchWiki), '检索记忆');
   assert.equal(resolveToolRenderName(AgentToolName.SearchTool), '检索工具');
@@ -101,6 +103,7 @@ test('同一映射实体跟随语言变化，未知与空标识不裸显机器�
   assert.equal(resolveToolRenderName(AgentToolName.LoadMemory), 'Read memory');
   assert.equal(resolveToolRenderName(AgentToolName.SearchWiki), 'Search memory');
   assert.equal(resolveToolRenderName(AgentToolName.WriteWiki), 'Write memory');
+  assert.equal(resolveToolRenderName(AgentToolName.WriteUserMemory), 'Write user memory');
   assert.equal(resolveToolRenderName(AgentToolName.ReadImage), 'View image');
   assert.equal(resolveToolRenderName(AgentToolName.SearchTool), 'Search tools');
   // 英文侧新增的两个短名同样独立

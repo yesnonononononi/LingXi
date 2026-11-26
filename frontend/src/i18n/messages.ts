@@ -198,6 +198,8 @@ export const messages: MessageSchema = {
         memoryRead: '读取记忆',
         // 项目记忆写入独立文案：与 write_file 的「写入文件」区分
         memoryWrite: '写入记忆',
+        // 用户级记忆写入独立文案：与 write_wiki 的「写入记忆」区分
+        memoryUserWrite: '写用户记忆',
         // 读图独立文案：与 read_file 的「读取」区分
         imageRead: '查看图片',
         imageGenerate: '生成图片',
@@ -2032,6 +2034,8 @@ export const messages: MessageSchema = {
         memoryRead: 'Read memory',
         // Project-memory write gets its own label so it never reads the same as "Write file".
         memoryWrite: 'Write memory',
+        // User-memory write gets its own label so it never reads the same as "Write memory".
+        memoryUserWrite: 'Write user memory',
         // Image reading gets its own label so it never reads the same as "Read file".
         imageRead: 'View image',
         imageGenerate: 'Generate image',

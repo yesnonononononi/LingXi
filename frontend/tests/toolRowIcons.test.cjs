@@ -87,6 +87,7 @@ test('图标判别：记忆、图片、邮件各归各位', () => {
   assert.equal(expectIcon('load_memory'), ICON.MEMORY_READ, '读记忆不再复用文档图标');
   assert.equal(expectIcon('search_wiki'), ICON.FILE_SEARCH);
   assert.equal(expectIcon('write_wiki'), ICON.FILE_WRITE);
+  assert.equal(expectIcon('write_user_memory'), ICON.FILE_WRITE);
   assert.equal(expectIcon('generate_image'), ICON.IMAGE_GENERATE, '生图是写类动作，不能画成文档');
   assert.equal(expectIcon('read_image'), ICON.IMAGE_READ, '读图不能与读文件同一个文档图标');
   assert.equal(expectIcon('send_mail_to_agent'), ICON.MAIL);

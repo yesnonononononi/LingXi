@@ -22,7 +22,7 @@ import java.util.Map;
 @Component
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class MemoryWikiManager {
-    private static final int DEFAULT_MAX_TOKENS = 15_000;
+    private static final int DEFAULT_MAX_TOKENS = 3_000;
     private static final int MAX_SIMILAR_SUGGESTIONS = 3;
 
     private final String relativeLocation;
@@ -39,7 +39,7 @@ public class MemoryWikiManager {
     @Autowired
     public MemoryWikiManager(@Value("${lingxi.memory.wiki.relative-location:.lingxi/memory/wiki}") String relativeLocation,
                              MemoryWikiIndexCache indexes,
-                             @Value("${lingxi.memory.wiki.max-tokens:15000}") int maxTokens) {
+                             @Value("${lingxi.memory.wiki.max-tokens:${lingxi.memory.user.max-tokens:3000}}") int maxTokens) {
         this.relativeLocation = relativeLocation;
         this.indexes = indexes;
         this.maxTokens = maxTokens;

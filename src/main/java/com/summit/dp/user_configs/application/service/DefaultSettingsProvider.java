@@ -69,7 +69,7 @@ public class DefaultSettingsProvider implements SettingsProvider {
                 config.getTeamSize() == null ? defaultTeamSize : config.getTeamSize(),
                 config.getCompactModelId(), config.getImageModelId(), config.resolveImageGenerationMaxCalls(),
                 config.resolveStreamChat(), config.resolveModelMaxRetries(), config.resolveModelMaxRetryDelayMs(),
-                config.resolveSubAgentMode());
+                config.resolveSubAgentMode(), config.resolveAutoMemoryDistill());
     }
 
     /** 与 {@link UserConfig#defaultConfig()} 同源的缺省值；仅在设置行不存在时使用。 */
