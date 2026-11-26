@@ -27,6 +27,8 @@ export const AgentToolName = {
   LoadMemory: 'load_memory',
   /** 搜索项目 wiki */
   SearchWiki: 'search_wiki',
+  /** 写入项目 wiki */
+  WriteWiki: 'write_wiki',
   /** 读取工作区图片 */
   ReadImage: 'read_image',
   GenerateImage: 'generate_image',

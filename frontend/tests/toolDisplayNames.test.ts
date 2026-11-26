@@ -28,6 +28,8 @@ test('每个固定工具都有完整名与渲染名', async () => {
   // search_wiki 的短渲染名独立成「检索记忆」，不再复用 search_tool 的「检索工具」
   assert.deepEqual({ ...resolveToolDisplayName(AgentToolName.SearchWiki) }, { fullName: '检索项目记忆', renderName: '检索记忆' });
   assert.equal(resolveToolCategory(AgentToolName.SearchWiki), TOOL_CATEGORY.READ);
+  assert.deepEqual({ ...resolveToolDisplayName(AgentToolName.WriteWiki) }, { fullName: '写入项目记忆', renderName: '写入记忆' });
+  assert.equal(resolveToolCategory(AgentToolName.WriteWiki), TOOL_CATEGORY.WRITE);
   // 两者必须真实可区分：搜记忆 ≠ 搜工具
   assert.equal(resolveToolRenderName(AgentToolName.SearchWiki), '检索记忆');
   assert.equal(resolveToolRenderName(AgentToolName.SearchTool), '检索工具');
@@ -98,6 +100,7 @@ test('同一映射实体跟随语言变化，未知与空标识不裸显机器�
   // 英文块也要有独立的记忆读取 / 记忆检索 / 读图文案，且与文件读取、工具检索不同
   assert.equal(resolveToolRenderName(AgentToolName.LoadMemory), 'Read memory');
   assert.equal(resolveToolRenderName(AgentToolName.SearchWiki), 'Search memory');
+  assert.equal(resolveToolRenderName(AgentToolName.WriteWiki), 'Write memory');
   assert.equal(resolveToolRenderName(AgentToolName.ReadImage), 'View image');
   assert.equal(resolveToolRenderName(AgentToolName.SearchTool), 'Search tools');
   // 英文侧新增的两个短名同样独立

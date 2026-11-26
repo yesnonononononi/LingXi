@@ -1,5 +1,10 @@
 package com.summit.dp.workflow.infrastructure.tools.memory;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.summit.core.tool.ToolExecuteResult;
+import com.summit.core.tool.ToolExecution;
+import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.workspace.domain.model.Workspace;
 import com.summit.dp.workspace.domain.repository.WorkspaceRepository;
 import com.summit.runtime.workspace.LocalWorkspace;
@@ -10,6 +15,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.*;
 import java.util.stream.IntStream;
 
@@ -74,8 +80,42 @@ class MemoryWikiIndexCacheTest {
         Files.writeString(second.resolve("late.md"), "启动后新增");
         MemoryWikiManager manager = new MemoryWikiManager("wiki", indexes);
         manager.loadWikis(new LocalWorkspace("first", first.getParent().toString()));
-        assertEquals(List.of("first.md"), manager.getWikis());
+        assertEquals(List.of("first.md", "late.md"), manager.getWikis());
         manager.loadWikis(new LocalWorkspace("second", second.getParent().toString()));
-        assertEquals(List.of("second.md"), manager.getWikis());
+        assertEquals(List.of("late.md", "second.md"), manager.getWikis());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void fingerprintRefreshReflectsCreateModifyRenameDeleteAndSearchImmediately() throws Exception {
+        Path wikiDir = Files.createDirectories(project.resolve("wiki"));
+        Path alpha = Files.writeString(wikiDir.resolve("alpha.md"), "初始内容");
+        MemoryWikiIndexCache indexes = new MemoryWikiIndexCache();
+
+        MemoryWikiIndexCache.Index initial = indexes.load(project, wikiDir);
+        assertSame(initial, indexes.load(project, wikiDir), "目录未变更时应继续复用同一索引实例");
+
+        Files.writeString(alpha, "修改后的更长内容");
+        assertNotSame(initial, indexes.load(project, wikiDir), "文件变更后指纹变化应重建索引");
+
+        Files.writeString(wikiDir.resolve("beta.md"), "待检索关键词 Nebula");
+        assertEquals(List.of("alpha.md", "beta.md"), indexes.load(project, wikiDir).wikis().keySet().stream().toList());
+
+        Files.move(wikiDir.resolve("beta.md"), wikiDir.resolve("gamma.md"));
+        assertEquals(List.of("alpha.md", "gamma.md"), indexes.load(project, wikiDir).wikis().keySet().stream().toList());
+
+        Files.delete(alpha);
+        ObjectProvider<MemoryWikiManager> provider = mock(ObjectProvider.class);
+        when(provider.getObject()).thenAnswer(invocation -> new MemoryWikiManager("wiki", indexes));
+        MemoryWikiSearchTool search = new MemoryWikiSearchTool(new ObjectMapper(), provider);
+        ToolExecuteResult result = search.execute(ToolExecution.builder()
+                .workspace(new LocalWorkspace("project", project.toString()))
+                .args("{\"keyword\":\"Nebula\"}")
+                .attributes(Map.of(ExecutionAttributes.WORKSPACE_ID, "101"))
+                .build());
+        assertTrue(result.isSuccess(), result.getToolOutput());
+        JsonNode found = new ObjectMapper().readTree(result.getToolOutput());
+        assertEquals(1, found.path("total").asInt());
+        assertEquals("gamma.md", found.path("wikis").get(0).path("wikiName").asText());
     }
 }

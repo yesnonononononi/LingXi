@@ -57,6 +57,7 @@ public class ToolListProcessor {
         if (context.projectMemory()) {
             tools.add(ToolCatalog.LOAD_MEMORY);
             tools.add(ToolCatalog.SEARCH_WIKI);
+            tools.add(ToolCatalog.WRITE_WIKI);
         }
         // 默认 Agent 的基础集已含 create_plan，这一行只给自带清单的 Agent 补位。
         // 不许改成恒加：toolList 即授权，没配这件工具的清单不该因为加工层而多出来。

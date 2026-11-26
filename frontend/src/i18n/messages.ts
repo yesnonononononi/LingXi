@@ -196,6 +196,8 @@ export const messages: MessageSchema = {
         memorySearch: '检索记忆',
         // 项目记忆读取独立文案：与 read_file 的「读取」区分
         memoryRead: '读取记忆',
+        // 项目记忆写入独立文案：与 write_file 的「写入文件」区分
+        memoryWrite: '写入记忆',
         // 读图独立文案：与 read_file 的「读取」区分
         imageRead: '查看图片',
         imageGenerate: '生成图片',
@@ -2028,6 +2030,8 @@ export const messages: MessageSchema = {
         memorySearch: 'Search memory',
         // Project-memory read gets its own label so it never reads the same as "Read file".
         memoryRead: 'Read memory',
+        // Project-memory write gets its own label so it never reads the same as "Write file".
+        memoryWrite: 'Write memory',
         // Image reading gets its own label so it never reads the same as "Read file".
         imageRead: 'View image',
         imageGenerate: 'Generate image',

@@ -53,11 +53,17 @@ class ToolListProcessorTest {
     }
 
     @Test
-    void projectAgentsReceiveBothWikiToolsIncludingInReadOnlyMode() {
+    void projectAgentsReceiveWikiToolsAndReadOnlyModeForbidsWriting() {
         when(catalog.readOnlyNames()).thenReturn(Set.of(ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI));
-        ToolProcessingContext context = ToolProcessingContext.builder().projectMemory(true)
+        ToolProcessingContext writable = ToolProcessingContext.builder().projectMemory(true)
+                .permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
+        assertEquals(List.of(ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI, ToolCatalog.WRITE_WIKI),
+                processor.process(null, writable));
+
+        ToolProcessingContext readOnly = ToolProcessingContext.builder().projectMemory(true)
                 .permissionMode(AgentPermissionMode.READ_ONLY_REVIEW).build();
-        assertEquals(List.of(ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI), processor.process(null, context));
+        assertEquals(List.of(ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI), processor.process(null, readOnly));
+        assertEquals(List.of(ToolCatalog.WRITE_WIKI), processor.processSpec(null, readOnly).getForbiddenTools());
     }
 
     @Test

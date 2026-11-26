@@ -64,6 +64,7 @@ const TOOL_ICON_BY_NAME: Partial<Record<AgentToolName, string>> = {
   [AgentToolName.SearchTool]: TOOL_ROW_ICON.FILE_SEARCH,
   [AgentToolName.SearchWiki]: TOOL_ROW_ICON.FILE_SEARCH,
   [AgentToolName.WriteFile]: TOOL_ROW_ICON.FILE_WRITE,
+  [AgentToolName.WriteWiki]: TOOL_ROW_ICON.FILE_WRITE,
   [AgentToolName.EditFile]: TOOL_ROW_ICON.FILE_EDIT,
   [AgentToolName.DeleteFile]: TOOL_ROW_ICON.FILE_DELETE,
   // 读图不再共用文档图标：读文件与读图片在工具行上必须能分辨

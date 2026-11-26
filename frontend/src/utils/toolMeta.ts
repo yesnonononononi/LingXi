@@ -42,6 +42,7 @@ const KNOWN_TOOL_CATEGORY: Partial<Record<AgentToolName, string>> = {
   // 写入
   [AgentToolName.EditFile]: TOOL_CATEGORY.WRITE,
   [AgentToolName.WriteFile]: TOOL_CATEGORY.WRITE,
+  [AgentToolName.WriteWiki]: TOOL_CATEGORY.WRITE,
   [AgentToolName.DeleteFile]: TOOL_CATEGORY.WRITE,
   [AgentToolName.GenerateImage]: TOOL_CATEGORY.WRITE,
   // 选择 / 人工确认
@@ -223,6 +224,17 @@ export function resolveToolMeta(input: ToolMetaInput): ToolMeta {
       target = field('path');
       description = target;
       lineRange = readLineRange(args);
+      break;
+
+    case AgentToolName.LoadMemory:
+      target = field('wikiName');
+      description = target;
+      if (target) lineRange = readLineRange(args);
+      break;
+
+    case AgentToolName.WriteWiki:
+      target = field('wikiName');
+      description = target;
       break;
 
     case AgentToolName.SearchFiles:

@@ -78,7 +78,7 @@ class MemoryWikiToolTest {
         List<MemoryWikiManager> created = new ArrayList<>();
         ObjectProvider<MemoryWikiManager> provider = provider();
         when(provider.getObject()).thenAnswer(invocation -> {
-            MemoryWikiManager manager = new MemoryWikiManager(".lingxi/wikis") {
+            MemoryWikiManager manager = new MemoryWikiManager(".lingxi/wikis", new MemoryWikiIndexCache()) {
                 @Override
                 public void loadWikis(Workspace workspace) throws IOException {
                     super.loadWikis(workspace);
@@ -150,7 +150,7 @@ class MemoryWikiToolTest {
     }
 
     @Test
-    void missingDirectoryStaysEmptyUntilTheProcessIndexIsRebuilt() throws Exception {
+    void missingDirectoryBecomesReadableImmediatelyOnceWikiIsCreated() throws Exception {
         MemoryWikiLoader loader = loader(".lingxi/wikis");
         Workspace workspace = workspace(temporary);
         JsonNode listing = mapper.readTree(execute(loader, workspace, "{}").getToolOutput());
@@ -159,11 +159,10 @@ class MemoryWikiToolTest {
         assertEquals(0, listing.path("wikis").size());
         assertFalse(Files.exists(temporary.resolve(".lingxi")));
         write(temporary, ".lingxi/wikis/new.md", "新 wiki");
-        assertFalse(read(loader, workspace, "new.md").isSuccess());
+        assertEquals("新 wiki", read(loader, workspace, "new.md").getToolOutput());
         JsonNode reloaded = mapper.readTree(execute(loader, workspace, "{}").getToolOutput());
-        assertEquals(0, reloaded.path("total").asInt());
-        assertEquals(0, reloaded.path("wikis").size());
-        assertEquals("新 wiki", read(loader(".lingxi/wikis"), workspace, "new.md").getToolOutput());
+        assertEquals(1, reloaded.path("total").asInt());
+        assertEquals(List.of("new.md"), names(reloaded));
     }
 
     @Test
@@ -244,15 +243,17 @@ class MemoryWikiToolTest {
     @ParameterizedTest
     @ValueSource(strings = {"", " ", ".", "../outside", ".lingxi/../../outside"})
     void invalidDirectoryConfigurationsAreRejected(String directory) {
-        assertThrows(ClientException.class, () -> new MemoryWikiManager(directory).loadWikis(workspace(temporary)));
+        assertThrows(ClientException.class, () -> new MemoryWikiManager(directory, new MemoryWikiIndexCache())
+                .loadWikis(workspace(temporary)));
     }
 
     @Test
     void absoluteDirectoryAndTheOldMemoryFileSettingCannotBeUsedAsAWikiDirectory() throws Exception {
         Path file = write(temporary, ".lingxi/memory/consistent/memory.md", "长期记忆");
-        assertThrows(ClientException.class, () -> new MemoryWikiManager(file.toString()).loadWikis(workspace(temporary)));
-        assertThrows(ClientException.class, () -> new MemoryWikiManager(".lingxi/memory/consistent/memory.md")
+        assertThrows(ClientException.class, () -> new MemoryWikiManager(file.toString(), new MemoryWikiIndexCache())
                 .loadWikis(workspace(temporary)));
+        assertThrows(ClientException.class, () -> new MemoryWikiManager(".lingxi/memory/consistent/memory.md",
+                new MemoryWikiIndexCache()).loadWikis(workspace(temporary)));
     }
 
     @Test
@@ -273,6 +274,68 @@ class MemoryWikiToolTest {
         assertTrue(definition.description().contains("total"), definition.description());
         assertTrue(definition.description().contains("returned"), definition.description());
         assertFalse(definition.description().contains("最多 30 条目录"), definition.description());
+        assertEquals("integer", schema.path("properties").path("startLine").path("type").asText());
+        assertEquals("integer", schema.path("properties").path("endLine").path("type").asText());
+    }
+
+    @Test
+    void lineRangeParametersReadSlicesAndValidateBounds() throws Exception {
+        write(temporary, ".lingxi/wikis/ranged.md", "第一行\n第二行\n第三行\n第四行\n第五行");
+        MemoryWikiLoader loader = loader(".lingxi/wikis");
+        Workspace workspace = workspace(temporary);
+
+        ToolExecuteResult middle = execute(loader, workspace,
+                "{\"wikiName\":\"ranged.md\",\"startLine\":2,\"endLine\":4}");
+        assertTrue(middle.isSuccess(), middle.getToolOutput());
+        assertEquals("2: 第二行\n3: 第三行\n4: 第四行\n\n[共 5 行，当前展示 L2-4；剩余内容可用 startLine=5 继续读取]",
+                middle.getToolOutput());
+
+        ToolExecuteResult tail = execute(loader, workspace,
+                "{\"wikiName\":\"ranged.md\",\"startLine\":4}");
+        assertTrue(tail.isSuccess(), tail.getToolOutput());
+        assertEquals("4: 第四行\n5: 第五行", tail.getToolOutput());
+
+        ToolExecuteResult head = execute(loader, workspace,
+                "{\"wikiName\":\"ranged.md\",\"endLine\":2}");
+        assertTrue(head.isSuccess(), head.getToolOutput());
+        assertEquals("1: 第一行\n2: 第二行\n\n[共 5 行，当前展示 L1-2；剩余内容可用 startLine=3 继续读取]",
+                head.getToolOutput());
+
+        ToolExecuteResult clamped = execute(loader, workspace,
+                "{\"wikiName\":\"ranged.md\",\"startLine\":4,\"endLine\":99}");
+        assertTrue(clamped.isSuccess(), clamped.getToolOutput());
+        assertEquals("4: 第四行\n5: 第五行", clamped.getToolOutput());
+
+        assertFalse(execute(loader, workspace, "{\"wikiName\":\"ranged.md\",\"startLine\":0}").isSuccess());
+        assertFalse(execute(loader, workspace, "{\"wikiName\":\"ranged.md\",\"startLine\":4,\"endLine\":2}").isSuccess());
+        assertFalse(execute(loader, workspace, "{\"wikiName\":\"ranged.md\",\"startLine\":6}").isSuccess());
+    }
+
+    @Test
+    void longWikiWithoutRangeReturnsHeadWithContinuationHintAndCanBeReadThrough() throws Exception {
+        StringBuilder body = new StringBuilder();
+        for (int line = 1; line <= 120; line++) {
+            if (line > 1) body.append('\n');
+            body.append("第").append(line).append("行：").append("内容".repeat(30));
+        }
+        write(temporary, ".lingxi/wikis/long.md", body.toString());
+        MemoryWikiLoader loader = loader(".lingxi/wikis");
+        Workspace workspace = workspace(temporary);
+
+        ToolExecuteResult first = read(loader, workspace, "long.md");
+        assertTrue(first.isSuccess(), first.getToolOutput());
+        assertTrue(first.getToolOutput().startsWith("1: 第1行："));
+        assertTrue(first.getToolOutput().contains("请用 startLine="));
+        assertFalse(first.getToolOutput().contains("第120行："));
+
+        String hint = first.getToolOutput();
+        int marker = hint.indexOf("startLine=");
+        int nextStart = Integer.parseInt(hint.substring(marker + "startLine=".length()).replaceAll("^(\\d+).*", "$1"));
+        ToolExecuteResult second = execute(loader, workspace,
+                "{\"wikiName\":\"long.md\",\"startLine\":" + nextStart + ",\"endLine\":120}");
+        assertTrue(second.isSuccess(), second.getToolOutput());
+        assertTrue(second.getToolOutput().startsWith(nextStart + ": 第" + nextStart + "行："));
+        assertTrue(second.getToolOutput().contains("120: 第120行："));
     }
 
     private List<String> names(JsonNode listing) {

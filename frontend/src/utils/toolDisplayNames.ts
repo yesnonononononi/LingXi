@@ -26,6 +26,8 @@ export const TOOL_DISPLAY_NAMES: ReadonlyMap<AgentToolName, ToolDisplayName> = n
   [AgentToolName.LoadMemory, defineToolName('读取项目记忆', 'Read project memory', 'tool.category.memoryRead')],
   // 项目记忆检索的渲染名独立成「检索记忆」，避免与 search_tool（检索工具）在流式工具行上同文案
   [AgentToolName.SearchWiki, defineToolName('检索项目记忆', 'Search project memory', 'tool.category.memorySearch')],
+  // 项目记忆写入的渲染名独立成「写入记忆」，避免与 write_file（写入文件）在流式工具行上同文案
+  [AgentToolName.WriteWiki, defineToolName('写入项目记忆', 'Write project memory', 'tool.category.memoryWrite')],
   // 读图不再复用 READ 的「读取」（用户看不出是在读图片）
   [AgentToolName.ReadImage, defineToolName('读取图片', 'Read image', 'tool.category.imageRead')],
   [AgentToolName.GenerateImage, defineToolName('生成图片', 'Generate image', 'tool.category.imageGenerate')],
