@@ -48,13 +48,13 @@ public class MemoryDistillationService {
             }
 
             boolean hasWorkspace = context.workspace() != null;
-            List<String> existingWikis = hasWorkspace ? writer.listProjectWikis(context.workspace()) : List.of();
-            String userInput = MemoryDistillationPrompt.buildUserInput(
+            MemoryDistillationPrompt.DistillationInput input = new MemoryDistillationPrompt.DistillationInput(
                     extracted.conversationText(),
                     extracted.editedFiles(),
-                    writer.readUserMemory(),
-                    existingWikis,
+                    writer.userMemorySnapshot(),
+                    hasWorkspace ? writer.wikiOutline(context.workspace()) : List.of(),
                     hasWorkspace);
+            String userInput = MemoryDistillationPrompt.buildUserInput(input);
 
             String rawResponse = compactModelClient.chat(MemoryDistillationPrompt.SYSTEM_PROMPT, userInput).orElse(null);
             MemoryDistillationPrompt.DistillationPayload payload =

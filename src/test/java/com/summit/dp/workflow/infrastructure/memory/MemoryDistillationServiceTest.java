@@ -110,16 +110,33 @@ class MemoryDistillationServiceTest {
                   "skip": false,
                   "work": {
                     "title": "自动记忆沉淀落地",
-                    "facts": ["新增 MemoryDistillationService"],
-                    "corrections": ["wiki 与用户记忆上限保持一致"],
+                    "facts": [
+                      {"text": "新增 MemoryDistillationService", "evidence": "src/MemoryDistillationService.java"}
+                    ],
+                    "corrections": [
+                      {"text": "wiki 与用户记忆上限保持一致", "evidence": "用户原话：两个上限要一致"}
+                    ],
                     "pending": []
                   },
                   "projectWikis": [
-                    { "wikiName": "记忆系统.md", "entries": ["旁路沉淀监听 ExecutionCompleteEvent"] },
-                    { "wikiName": "自动沉淀模块.md", "entries": ["使用 CompactModelClient 调用专用压缩模型"] }
+                    {
+                      "wikiName": "记忆系统.md",
+                      "entries": [
+                        {"text": "旁路沉淀监听 ExecutionCompleteEvent",
+                         "evidence": "src/MemoryDistillationListener.java"}
+                      ]
+                    },
+                    {
+                      "wikiName": "自动沉淀模块.md",
+                      "entries": [
+                        {"text": "使用 CompactModelClient 调用专用压缩模型",
+                         "evidence": "src/CompactModelClient.java"}
+                      ]
+                    }
                   ],
                   "userMemories": [
-                    "开启自动沉淀记忆前须先配置专用压缩模型"
+                    {"text": "开启自动沉淀记忆前须先配置专用压缩模型",
+                     "evidence": "用户原话：没配压缩模型就别开这个开关"}
                   ]
                 }
                 ```
@@ -134,6 +151,8 @@ class MemoryDistillationServiceTest {
         assertTrue(userInput.getValue().contains("src/MemoryDistillationService.java"));
         assertTrue(userInput.getValue().contains("已有偏好：回复使用中文"));
         assertTrue(userInput.getValue().contains("记忆系统.md"));
+        assertTrue(userInput.getValue().contains("占用：约"), userInput.getValue());
+        assertTrue(userInput.getValue().contains("- 记忆系统.md：记忆系统"), userInput.getValue());
 
         Path workFile = projectDir.resolve(".lingxi/memory/work/" + LocalDate.now() + ".md");
         String workBody = Files.readString(workFile, StandardCharsets.UTF_8);
@@ -163,7 +182,8 @@ class MemoryDistillationServiceTest {
 
         when(compactClient.chat(anyString(), anyString()))
                 .thenReturn(Optional.of("""
-                        {"skip":false,"work":null,"projectWikis":[],"userMemories":["%s"]}
+                        {"skip":false,"work":null,"projectWikis":[],"userMemories":[
+                          {"text":"%s","evidence":"用户原话：这条要记住"}]}
                         """.formatted("跨项目用户规范一条超长的新增约束内容".repeat(2))))
                 .thenReturn(Optional.of("精简后仍超三十字符但是确实比原文短得多的规则"));
 
@@ -173,6 +193,27 @@ class MemoryDistillationServiceTest {
         verify(compactClient, times(2)).chat(anyString(), anyString());
         assertEquals("精简后仍超三十字符但是确实比原文短得多的规则",
                 Files.readString(userMemoryFile, StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void dropsItemsWithoutEvidenceInsteadOfSavingHardStitchedMemory() throws Exception {
+        when(compactClient.isAutoDistillEnabled()).thenReturn(true);
+        when(compactClient.hasCompactModel()).thenReturn(true);
+        when(sessionRepository.findById(1L)).thenReturn(Optional.of(Session.builder().id(1L).workspaceId(null).build()));
+        when(executionRepository.findById("400")).thenReturn(Optional.of(executionWithCalls(3)));
+        when(fileRecordManager.listRecords("400")).thenReturn(List.of());
+        when(compactClient.chat(anyString(), anyString())).thenReturn(Optional.of("""
+                {"skip":false,"work":null,"projectWikis":[],"userMemories":[
+                  {"text":"这条有来源","evidence":"用户原话：记住它"},
+                  "这条是裸字符串没有来源"]}
+                """));
+
+        service().distill("400", 1L);
+
+        String body = Files.readString(userMemoryFile, StandardCharsets.UTF_8);
+        assertTrue(body.contains("这条有来源"), body);
+        assertFalse(body.contains("这条是裸字符串没有来源"), body);
+        verify(compactClient, times(1)).chat(anyString(), anyString());
     }
 
     @SuppressWarnings("unchecked")
