@@ -55,11 +55,14 @@ test('后台自动化不得把面板弹出来，也不得等面板可见', async
   assert.doesNotMatch(body, /layout\?\.visible/, '不得等 layout.visible：面板收起时它永远是 false，等满就是每次调用白等');
 });
 
-test('面板收起时原生视图给离屏视口，不压成 0×0', async () => {
+test('面板收起时视图搬到幕后宿主窗口，不在主窗口里当隐形视图', async () => {
   const mainProcess = stripComments(await read('electron/project-page-preview.cjs'));
   const body = section(mainProcess, 'const applyLayout = state => {', '\n  };');
-  assert.match(body, /HIDDEN_VIEW_SIZE\.width/, '收起时必须给幕后视口尺寸，0×0 会让页面按零尺寸排版');
-  assert.doesNotMatch(body, /setBounds\(\{x,\s*y,\s*width:\s*right - x/, '可见与离屏两种情形不能用同一份 bounds');
+  assert.match(body, /offstageHostWindow\(\)/, '收起时必须切到幕后宿主窗口');
+  assert.match(body, /reparentView\(state, tab, host\)/, '视图必须换宿主，留在主窗口里隐藏就是 0×0 视口');
+  assert.match(body, /HIDDEN_VIEW_SIZE\.width/, '幕后视图必须按桌面视口排版');
+  const hostBody = section(mainProcess, 'const offstageHostWindow = () => {', '\n  };');
+  assert.match(hostBody, /createOffstageHost/, '幕后宿主由注入的工厂创建，模块不直接依赖 Electron');
 });
 
 test('ProjectPagePreview 隐藏或滑动时必须使 lastLayout 失效，且 visible 受 preview.open.value 约束', async () => {

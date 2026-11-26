@@ -122,10 +122,10 @@ function normalizeLayout(request) {
 
 const DEFAULT_SCREENSHOT_VIEWPORT = Object.freeze({width: 1280, height: 800});
 /**
- * 面板收起时给原生视图的离屏视口。
+ * 幕后宿主窗口里的视图尺寸：面板收起时网页按这块桌面视口排版。
  *
- * <p>与可见性无关：标签照常按桌面尺寸排版，只是整块视图不显示。压成 0×0 会让页面
- * 按零尺寸渲染（懒加载、IntersectionObserver、响应式断点全错）。</p>
+ * <p>视图必须挂在一个不显示的窗口里才有真实视口——留在主窗口里一旦不可见，
+ * Chromium 就把视口算成 0×0。</p>
  */
 const HIDDEN_VIEW_SIZE = Object.freeze({width: 1280, height: 800});
 function readPngDimensions(buffer) {
@@ -150,13 +150,15 @@ async function withDebugger(contents, fn) {
   }
 }
 
-function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, session, Menu, nativeTheme, nativeImage, designBridge = null, timeoutMs = PROJECT_PAGE_LOAD_TIMEOUT_MS}) {
+function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, session, Menu, nativeTheme, nativeImage, designBridge = null, createOffstageHost = null, timeoutMs = PROJECT_PAGE_LOAD_TIMEOUT_MS}) {
   const states = new Map();
   const tabsByContentsId = new Map();
   const pendingRequests = new Map();
   let networkSeq = 0;
   const nextRequestId = () => `req-${++networkSeq}`;
   let previewSession;
+  /** 面板收起时承载标签视图的隐藏窗口（懒建，随 close 销毁）。 */
+  let offstageHost = null;
   // 菜单文案由渲染层按当前语言推送，主进程不做翻译。
   let menuLabels = DEFAULT_MENU_LABELS;
   let darkTheme = Boolean(nativeTheme?.shouldUseDarkColors);
@@ -307,7 +309,11 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
     }
     clearTimer(tab);
     clearAgentOverlayTimer(tab);
-    if (!state.window.isDestroyed()) state.window.contentView.removeChildView(tab.view);
+    // 视图可能正挂在幕后宿主窗口里：从它真正的父容器上摘，别写死主窗口
+    const parent = tab.parent ?? state.window;
+    if (parent && typeof parent.isDestroyed === 'function' && !parent.isDestroyed()) {
+      parent.contentView.removeChildView(tab.view);
+    }
     if (!tab.contents.isDestroyed()) tab.contents.close({waitForBeforeUnload: false});
   };
   const escapeBookmarkHtml = value => String(value ?? '')
@@ -512,11 +518,36 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
     return value;
   };
   /**
-   * 按面板矩形摆放原生视图；面板收起时改给一块离屏视口，而不是压成 0×0。
+   * 幕后宿主窗口：面板收起后，标签的原生视图搬到这里继续渲染。
    *
-   * <p>0×0 的视图会让页面按零尺寸排版：懒加载图片不触发、`IntersectionObserver`
-   * 与响应式断点全落在最窄档，agent 在后台拿到的 DOM 和截图都不是用户看到的那个页面。
-   * 视口与可见性是两件事——离屏满尺寸 + {@code setVisible(false)} 才是「在跑但不露脸」。</p>
+   * <p>为什么必须换窗口：视图在主窗口里一旦不可见（或被摆到窗口外），Chromium 会把它的视口
+   * 算成 0×0，页面按零尺寸排版——懒加载不触发、`IntersectionObserver` 与响应式断点全错，
+   * 截图也是空的。而用 CDP 的 `Emulation.setDeviceMetricsOverride` / `enableDeviceEmulation`
+   * 去补，实测在隐藏视图上会直接把浏览器进程卡死（Promise 永不返回）。
+   * 挂在隐藏窗口里的视图则一直保持真实视口，窗口本身不显示，用户看不到。</p>
+   */
+  const offstageHostWindow = () => {
+    if (offstageHost && !offstageHost.isDestroyed()) return offstageHost;
+    offstageHost = createOffstageHost ? createOffstageHost(HIDDEN_VIEW_SIZE) : null;
+    return offstageHost;
+  };
+
+  /** 换宿主：先摘再挂，免得同一视图同时挂在两个窗口里。 */
+  const reparentView = (state, tab, parent) => {
+    const current = tab.parent ?? state.window;
+    if (current === parent) return;
+    if (current && typeof current.isDestroyed === 'function' && !current.isDestroyed()) {
+      try { current.contentView.removeChildView(tab.view); } catch {}
+    }
+    try { parent.contentView.addChildView(tab.view); } catch {}
+    tab.parent = parent;
+  };
+
+  /**
+   * 按面板矩形摆放原生视图；面板收起时把视图搬进幕后宿主窗口。
+   *
+   * <p>{@code tab.offstage} 是「对用户不可见」的唯一判据：输入通道据此决定走原生还是 CDP，
+   * 截图据此决定去哪儿量视口。视图的 {@code getVisible()} 不能当依据。</p>
    */
   const applyLayout = state => {
     const scale = state.host.getZoomFactor();
@@ -527,12 +558,28 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
     const y = Math.max(0, Math.min(height, Math.round(rect.y * scale)));
     const right = Math.max(x, Math.min(width, Math.round((rect.x + rect.width) * scale)));
     const bottom = Math.max(y, Math.min(height, Math.round((rect.y + rect.height) * scale)));
-    const bounds = panelVisible
-      ? {x, y, width: right - x, height: bottom - y}
-      : {x: 0, y: 0, width: HIDDEN_VIEW_SIZE.width, height: HIDDEN_VIEW_SIZE.height};
+    const host = panelVisible ? state.window : offstageHostWindow();
+    if (host && host !== state.window) {
+      // 屏幕外真正显示出来才有合成帧（截图靠它）；不抢焦点、不进任务栏，用户看不到
+      if (typeof host.isVisible === 'function' && !host.isVisible()) host.showInactive();
+    } else if (offstageHost && !offstageHost.isDestroyed() && offstageHost.isVisible()) {
+      offstageHost.hide();
+    }
     for (const tab of state.tabs.values()) {
-      tab.view.setBounds(bounds);
-      tab.view.setVisible(Boolean(panelVisible && tab.id === state.activeTabId && tab.url && right > x && bottom > y));
+      tab.offstage = !panelVisible;
+      if (!host) {
+        tab.view.setBounds({x, y, width: right - x, height: bottom - y});
+        tab.view.setVisible(Boolean(panelVisible && tab.id === state.activeTabId && tab.url && right > x && bottom > y));
+        continue;
+      }
+      reparentView(state, tab, host);
+      if (panelVisible) {
+        tab.view.setBounds({x, y, width: right - x, height: bottom - y});
+        tab.view.setVisible(Boolean(tab.id === state.activeTabId && tab.url && right > x && bottom > y));
+      } else {
+        tab.view.setBounds({x: 0, y: 0, width: HIDDEN_VIEW_SIZE.width, height: HIDDEN_VIEW_SIZE.height});
+        tab.view.setVisible(true);
+      }
     }
     if (state.bookmarksView && !panelVisible) {
       destroyBookmarksOverlay(state);
@@ -680,8 +727,8 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
       backgroundThrottling: false,
     }});
     applyViewTheme(view);
-    const tab = {id: randomUUID(), view, contents: view.webContents, url: '', title: '', favicon: '', loadState: 'idle',
-      isLoading: false, committedNavigation: false, errorCode: 0, errorDescription: '', timer: undefined,
+    const tab = {id: randomUUID(), view, contents: view.webContents, parent: state.window, url: '', title: '', favicon: '', loadState: 'idle',
+      isLoading: false, committedNavigation: false, offstage: false, errorCode: 0, errorDescription: '', timer: undefined,
       openedByAgent: false, agentGlowDismissed: false, agentBusy: false, agentPaused: false, agentResumeWaiters: [], agentOverlayTimer: undefined,
       cdpNetworkEnabled: false, consoleLogs: [], networkLogs: []};
     state.tabs.set(tab.id, tab);
@@ -1262,6 +1309,7 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
     canCdpInsert: tab => Boolean(tab.contents?.debugger),
     cdpInsertText: (tab, text) => withDebugger(tab.contents, dbg => dbg.sendCommand('Input.insertText', {text})),
     canSendInputEvent: tab => typeof tab.contents?.sendInputEvent === 'function',
+    isViewVisible: tab => Boolean(tab?.view?.getVisible?.()),
     sendKey: (tab, keyCode, modifiers) => {
       tab.contents.sendInputEvent({type: 'keyDown', keyCode, modifiers});
       if (keyCode.length === 1 || keyCode === 'Return') {
@@ -1319,23 +1367,30 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
     captureScreenshot: async (tab, {maxWidth, viewportWidth, viewportHeight, fullPage}) => {
       const contents = tab.contents;
       if (!contents || contents.isDestroyed()) throw new Error('网页实例不可用');
-      await syncAgentOverlay(tab, {forceHide: true, waitForPaint: true});
-      // 面板收起时没有「面板视口」可参照：退回标准桌面视口，并且必须走 CDP——
-      // 隐藏视图的 capturePage 拿不到帧。
-      const viewVisible = typeof tab.view?.getVisible === 'function' ? tab.view.getVisible() : true;
-      const captureWidth = viewportWidth > 0 ? viewportWidth : (viewVisible ? 0 : HIDDEN_VIEW_SIZE.width);
-      const captureHeight = viewportWidth > 0 ? viewportHeight : (viewVisible ? viewportHeight : HIDDEN_VIEW_SIZE.height);
+      // 幕后（面板收起）时视图在屏幕外的宿主窗口里，没有合成帧可等，rAF 不会来。
+      const offstage = Boolean(tab.offstage);
+      const settleFrame = async () => {
+        if (offstage) {
+          await new Promise(resolve => setTimeout(resolve, 80));
+          return;
+        }
+        await runPageScript(contents, 'raf-wait').catch(() => undefined);
+      };
+      await syncAgentOverlay(tab, {forceHide: true, waitForPaint: !offstage});
+      const captureWidth = viewportWidth > 0 ? viewportWidth : HIDDEN_VIEW_SIZE.width;
+      const captureHeight = viewportWidth > 0 ? viewportHeight : HIDDEN_VIEW_SIZE.height;
+      const needsOverride = viewportWidth > 0;
       try {
         let pngBuffer = null;
         let finalSize = null;
-        const canUseCdp = (captureWidth > 0 || fullPage)
+        const canUseCdp = (needsOverride || fullPage || offstage)
           && Boolean(contents.debugger && typeof contents.debugger.sendCommand === 'function');
         if (canUseCdp) {
           try {
             const cdpResult = await withDebugger(contents, async dbg => {
               let metricsOverridden = false;
               try {
-                if (captureWidth > 0) {
+                if (needsOverride) {
                   await dbg.sendCommand('Emulation.setDeviceMetricsOverride', {
                     width: captureWidth,
                     height: captureHeight,
@@ -1343,7 +1398,7 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
                     mobile: false,
                   });
                   metricsOverridden = true;
-                  await runPageScript(contents, 'raf-wait').catch(() => undefined);
+                  await settleFrame();
                 }
                 return await dbg.sendCommand(
                   'Page.captureScreenshot',
@@ -1427,6 +1482,8 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
     automation,
     close: () => {
       for (const state of [...states.values()]) release(state);
+      if (offstageHost && !offstageHost.isDestroyed()) offstageHost.destroy();
+      offstageHost = null;
       ipcMain.removeHandler(CHANNELS.command);
       ipcMain.removeHandler(CHANNELS.layout);
       ipcMain.removeHandler(CHANNELS.labels);

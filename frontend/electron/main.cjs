@@ -1,4 +1,4 @@
-const { app, BrowserWindow, WebContentsView, session, ipcMain, dialog, shell, Tray, Menu, Notification, nativeTheme, nativeImage, clipboard, systemPreferences, protocol, utilityProcess, screen } = require('electron');
+const { app, BrowserWindow, BaseWindow, WebContentsView, session, ipcMain, dialog, shell, Tray, Menu, Notification, nativeTheme, nativeImage, clipboard, systemPreferences, protocol, utilityProcess, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const backend = require('./backend.cjs');
@@ -64,7 +64,29 @@ const closeFilePreviews = registerFilePreview({ ipcMain, shell, getWindow: () =>
 
 const designMcpBridge = registerDesignMcpBridge({ ipcMain, getWindow: () => mainWindow, BrowserWindow });
 /** 网页独立于主页面，保留主窗口原有外链策略。 */
-const projectPagePreview = registerProjectPagePreview({ ipcMain, getWindow: () => mainWindow, WebContentsView, session, Menu, nativeTheme, nativeImage, designBridge: designMcpBridge });
+const projectPagePreview = registerProjectPagePreview({
+  ipcMain,
+  getWindow: () => mainWindow,
+  WebContentsView,
+  session,
+  Menu,
+  nativeTheme,
+  nativeImage,
+  designBridge: designMcpBridge,
+  // 面板收起时承载网页视图的隐藏窗口：留在主窗口里会让 Chromium 把视口算成 0×0，
+  // 且没有合成帧（截图会被判定「display surface 不可用」）。放到屏幕外显示出来即可，
+  // 不进任务栏、不抢焦点。
+  createOffstageHost: size => new BaseWindow({
+    show: false,
+    width: size.width,
+    height: size.height,
+    x: -20000,
+    y: -20000,
+    frame: false,
+    skipTaskbar: true,
+    focusable: false,
+  }),
+});
 const browserMcpServer = createBrowserMcpServer({ automation: projectPagePreview.automation, designBridge: designMcpBridge });
 
 const assertMainFrameSender = (event) => {
