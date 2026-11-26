@@ -32,6 +32,7 @@
   font-size: var(--lx-font-size-xl); /* 原 14px */
   font-weight: 400;
   line-height: 1.85;
+  color: var(--lx-text-muted);
   overflow-wrap: anywhere;
   text-shadow: none;
 }
