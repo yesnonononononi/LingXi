@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 
 const requireCjs = createRequire(import.meta.url);
-const {KEY_ALIASES, toInputKeyCode, normalizeModifiers} = requireCjs('../electron/mcp/keymap.cjs');
+const {KEY_ALIASES, toInputKeyCode, normalizeModifiers, toCdpKeyEvents} = requireCjs('../electron/mcp/keymap.cjs');
 const {normalizeInt, normalizeText, normalizeBoolean, normalizeEnum} = requireCjs('../electron/mcp/args.cjs');
 const {TOOL_ERROR} = requireCjs('../electron/mcp/errors.cjs');
 const {
@@ -48,6 +48,34 @@ test('MCP 按键词表：方向键必须翻译成 Electron keyCode，非法键�
   assert.deepEqual(normalizeModifiers(['ctrl', 'Shift', 'cmd', 'ctrl']), ['control', 'shift', 'meta']);
   assert.deepEqual(normalizeModifiers(undefined), []);
   assert.equal(codeOf(() => normalizeModifiers(['hyper'])), TOOL_ERROR.UNSUPPORTED_KEY);
+});
+
+test('MCP 按键词表：CDP 事件序列能表达文本键与组合键', () => {
+  const enter = toCdpKeyEvents('Enter', []);
+  assert.deepEqual(enter.map(event => event.type), ['keyDown', 'char', 'keyUp']);
+  assert.equal(enter[0].key, 'Enter');
+  assert.equal(enter[0].code, 'Enter');
+  assert.equal(enter[0].windowsVirtualKeyCode, 13);
+  assert.equal(enter[0].text, '\r', '不填 text 的 Enter 不会提交表单');
+
+  // 方向键不产生文本，只有按下与抬起
+  const down = toCdpKeyEvents('ArrowDown', []);
+  assert.deepEqual(down.map(event => event.type), ['keyDown', 'keyUp']);
+  assert.equal(down[0].windowsVirtualKeyCode, 40);
+  assert.equal(down[0].text, undefined);
+
+  // 单字符给准确的 code；带 control 的组合键按 Chromium 习惯不出文本
+  const letter = toCdpKeyEvents('a', []);
+  assert.deepEqual([letter[0].key, letter[0].code, letter[0].text], ['a', 'KeyA', 'a']);
+  const shortcut = toCdpKeyEvents('a', ['control']);
+  assert.equal(shortcut.length, 2);
+  assert.equal(shortcut[0].modifiers, 2);
+  assert.equal(shortcut[0].text, undefined);
+
+  // 两套词表都收，落到同一个键
+  assert.equal(toCdpKeyEvents('return', [])[0].key, 'Enter');
+  assert.equal(toCdpKeyEvents('up', [])[0].key, 'ArrowUp');
+  assert.equal(codeOf(() => toCdpKeyEvents('ArrowSideways', [])), TOOL_ERROR.UNSUPPORTED_KEY);
 });
 
 test('MCP 参数归一：上下限与 fallback 语义一致', () => {

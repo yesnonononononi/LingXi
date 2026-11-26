@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {buildPageScript, runPageScript} = require('./mcp/page-scripts.cjs');
+const {toCdpKeyEvents} = require('./mcp/keymap.cjs');
 const {resolveOpenTarget: resolveOpenTargetWith} = require('./browser-open-target.cjs');
 const {MAX_LOG_ENTRIES, normalizeConsoleLevel, appendRingBuffer, normalizeHeaders, resolveContentType, MAX_STORED_RESPONSE_BODY_CHARS} = require('./mcp/logs.cjs');
 const {listTools} = require('./mcp/registry.cjs');
@@ -1309,7 +1310,16 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
     canCdpInsert: tab => Boolean(tab.contents?.debugger),
     cdpInsertText: (tab, text) => withDebugger(tab.contents, dbg => dbg.sendCommand('Input.insertText', {text})),
     canSendInputEvent: tab => typeof tab.contents?.sendInputEvent === 'function',
-    isViewVisible: tab => Boolean(tab?.view?.getVisible?.()),
+    /** 原生输入只在视图真的显示给用户时才可靠：幕后（面板收起）Chromium 会吞掉键盘事件。 */
+    isViewVisible: tab => Boolean(tab?.view?.getVisible?.()) && !tab?.offstage,
+    canCdpSendKey: tab => Boolean(tab?.contents?.debugger && typeof tab.contents.debugger.sendCommand === 'function'),
+    /** 走 CDP 派键：与原生通道等价的可信输入，但不需要视图可见。 */
+    cdpSendKey: async (tab, key, modifiers) => {
+      const events = toCdpKeyEvents(key, modifiers);
+      await withDebugger(tab.contents, async dbg => {
+        for (const event of events) await dbg.sendCommand('Input.dispatchKeyEvent', event);
+      });
+    },
     sendKey: (tab, keyCode, modifiers) => {
       tab.contents.sendInputEvent({type: 'keyDown', keyCode, modifiers});
       if (keyCode.length === 1 || keyCode === 'Return') {

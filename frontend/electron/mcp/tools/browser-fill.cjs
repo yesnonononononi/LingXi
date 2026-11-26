@@ -77,7 +77,11 @@ module.exports = {
         throw toolError(TOOL_ERROR.TARGET_NOT_FOUND, (read && read.error) || '填充元素失败');
       }
       if (submit) {
-        if (host.canInsertText(tab)) host.pressEnter(tab);
+        // 原生 Enter 只在视图可见时作数；面板收起时用 CDP 补，别让「填完提交」悄悄变成只填不提交
+        if (host.canInsertText(tab)) {
+          if (host.isViewVisible(tab)) host.pressEnter(tab);
+          else if (host.canCdpSendKey(tab)) await host.cdpSendKey(tab, 'Enter', []);
+        }
         await host.runScript(tab, 'submit', target);
       }
       return read;

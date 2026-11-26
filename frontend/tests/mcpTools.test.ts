@@ -14,6 +14,7 @@ function createHost(overrides: Record<string, unknown> = {}) {
   const tab: FakeTab = {id: 'tab-1', url: 'https://example.com/a', title: 'A', loadState: 'loaded'};
   const calls = {
     sendKey: [] as Array<{key: string; modifiers: string[]}>,
+    cdpKey: [] as Array<{key: string; modifiers: string[]}>,
     scripts: [] as Array<{name: string; args: unknown}>,
     slept: [] as number[],
     navigationWatch: 0,
@@ -48,6 +49,9 @@ function createHost(overrides: Record<string, unknown> = {}) {
       };
     },
     canSendInputEvent: () => true,
+    isViewVisible: () => true,
+    canCdpSendKey: () => false,
+    cdpSendKey: async (_tab: FakeTab, key: string, modifiers: string[]) => { calls.cdpKey.push({key, modifiers}); },
     focusContents: () => {},
     sendKey: (_tab: FakeTab, key: string, modifiers: string[]) => { calls.sendKey.push({key, modifiers}); },
     canCdpInsert: () => false,
@@ -85,6 +89,22 @@ test('browser_press_key：拿不到原生输入通道时退回页面脚本', asy
   assert.equal(calls.sendKey.length, 0);
   assert.deepEqual(calls.scripts.at(-1), {name: 'press-key-fallback', args: {key: 'Escape', modifiers: []}});
   assert.equal(result.ok, true);
+});
+
+test('browser_press_key：面板收起（视图不可见）时改走 CDP，不假装按过', async () => {
+  const {host, calls} = createHost({isViewVisible: () => false, canCdpSendKey: () => true});
+  const result = await pressKey.run(host, {key: 'Tab'});
+  assert.equal(calls.sendKey.length, 0, '不可见的视图发原生事件会被吞掉，一条都不该发');
+  assert.deepEqual(calls.cdpKey, [{key: 'Tab', modifiers: []}]);
+  assert.equal(result.channel, 'cdp');
+  assert.equal(result.ok, true);
+
+  // 连 CDP 都拿不到时才退回页面脚本，语义逐级降级
+  const bare = createHost({isViewVisible: () => false, canCdpSendKey: () => false});
+  await pressKey.run(bare.host, {key: 'Escape'});
+  assert.equal(bare.calls.sendKey.length, 0);
+  assert.equal(bare.calls.cdpKey.length, 0);
+  assert.deepEqual(bare.calls.scripts.at(-1), {name: 'press-key-fallback', args: {key: 'Escape', modifiers: []}});
 });
 
 test('browser_click：点击后等导航并用新 URL 回答，hover 只发原生移动', async () => {

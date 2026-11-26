@@ -3,6 +3,9 @@
  *
  *键名必须先过 keymap：`sendInputEvent` 只认 Electron 词表，DOM 的 ArrowDown
  * 会派发出一个 key 为空、keyCode 为 0 的事件——页面收到但等于没按，还不报错。
+ *
+ * 面板收起后原生视图不可见，`sendInputEvent` 会被 Chromium 吞掉，所以那里改走
+ * CDP `Input.dispatchKeyEvent`（{@link toCdpKeyEvents} 生成事件序列）。
  */
 
 const {normalizeText} = require('../args.cjs');
@@ -43,10 +46,15 @@ module.exports = {
           throw toolError(TOOL_ERROR.TARGET_NOT_FOUND, (focused && focused.error) || '聚焦元素失败');
         }
       }
-      if (host.canSendInputEvent(tab)) {
+      if (host.canSendInputEvent(tab) && host.isViewVisible(tab)) {
         host.focusContents(tab);
         host.sendKey(tab, keyCode, modifiers);
         return {ok: true, key: rawKey, inputKeyCode: keyCode, modifiers, tabId: tab.id, url: tab.url, title: tab.title};
+      }
+      // 面板收起时原生视图不可见，sendInputEvent 会被吞掉：改走 CDP 派键，仍是一次可信输入
+      if (host.canCdpSendKey(tab)) {
+        await host.cdpSendKey(tab, rawKey, modifiers);
+        return {ok: true, key: rawKey, inputKeyCode: keyCode, modifiers, channel: 'cdp', tabId: tab.id, url: tab.url, title: tab.title};
       }
       const fallback = await host.runScript(tab, 'press-key-fallback', {key: rawKey, modifiers});
       return {...fallback, key: rawKey, inputKeyCode: keyCode, modifiers, tabId: tab.id};
