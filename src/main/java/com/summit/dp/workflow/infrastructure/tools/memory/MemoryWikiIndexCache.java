@@ -9,6 +9,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -87,7 +88,9 @@ public class MemoryWikiIndexCache {
     /** 只缓存索引，正文始终经本次工作空间桥接读取，不能共享权限。 */
     public record Index(Path root, Map<String, Path> wikis) {
         public Index {
-            wikis = Map.copyOf(wikis);
+            // 保留扫描时按相对路径排好的顺序：Map.copyOf 的迭代序带每次启动随机的盐，
+            // 同一份目录在不同进程里会排出不同顺序，目录与检索结果跟着抖。
+            wikis = Collections.unmodifiableMap(new LinkedHashMap<>(wikis));
         }
     }
 }
