@@ -81,8 +81,9 @@ MemoryLoader.collect(loaders, workspace)   ← 根会话与子 Agent 共用同�
 `MemoryCompactionService` 是用户记忆与项目 wiki 共用的一条精简链路：
 
 - 仅当估算 token 超过上限才发起请求；**最多 1 次**，失败或精简后仍超限只 `warn`，不重试。
+- **保留语义**：精简成功就写回，即便写回后仍超过上限也**保留这次精简结果**；只有精简产物不合格才放弃改写。
 - 精简结果合格判据（`isAcceptableCompaction`）：非空、比原文短、且不少于原文的 25%（下限 20 字符），
-  防止小模型只回一句空话把事实压丢。
+  防止小模型只回一句空话把事实压丢；不合格则保留原文。
 - 模型来自**专用压缩模型**（`CompactModelClient`）：未配置直接返回空，**绝不回落到主对话模型**，
   避免旁路工作吃掉主力预算。调用参数固定 `maxTokens=4096`、`timeout=60s`、关闭 thinking。
 - wiki 精简走 `write_wiki(OVERRIDE)` 覆写，写回前先备份原文。

@@ -15,8 +15,10 @@ import java.nio.file.Path;
 /**
  * 记忆超限后的单次旁路精简服务：用户级记忆与项目 wiki 统一受 {@code max-tokens} 约束。
  *
- * <p><b>最多发起 1 次精简请求</b>：写入后若检测仍超限或精简失败，仅记录 warn 日志告警，
- * 不再触发第二次请求，避免在循环中消耗额外模型预算。</p>
+ * <p><b>最多发起 1 次精简请求</b>：精简成功即写回，即便写回后仍超过上限也<b>保留这次精简结果</b>
+ * （篇幅不达标也比原样留着更接近目标），仅记录 warn 告警、不再触发第二次请求；
+ * 只有精简产物不合格（为空 / 没有变短 / 短于原文字符数的 25%）才放弃改写、保留原文，
+ * 避免小模型一句话把事实压丢。</p>
  */
 @Slf4j
 @Component
@@ -73,7 +75,7 @@ public class MemoryCompactionService {
             String saved = store.write(compacted, false);
             int afterTokens = estimateTokens(saved);
             if (afterTokens > maxTokens) {
-                log.warn("用户长期记忆单次精简后仍超过上限（不再重试）: beforeTokens={}, afterTokens={}, maxTokens={}",
+                log.warn("用户长期记忆单次精简后仍超过上限，已保留精简结果（不再重试）: beforeTokens={}, afterTokens={}, maxTokens={}",
                         beforeTokens, afterTokens, maxTokens);
             }
             return CompactionOutcome.compacted(afterTokens);
@@ -115,7 +117,7 @@ public class MemoryCompactionService {
                     workspace, wikiName, MemoryWikiManager.WriteMode.OVERRIDE, compacted);
             int afterTokens = estimateTokens(rewritten.finalContent());
             if (afterTokens > maxTokens) {
-                log.warn("项目 wiki 单次精简后仍超过上限（不再重试）: wikiName={}, beforeTokens={}, afterTokens={}, maxTokens={}",
+                log.warn("项目 wiki 单次精简后仍超过上限，已保留精简结果（不再重试）: wikiName={}, beforeTokens={}, afterTokens={}, maxTokens={}",
                         wikiName, beforeTokens, afterTokens, maxTokens);
             }
             return CompactionOutcome.compacted(afterTokens);
