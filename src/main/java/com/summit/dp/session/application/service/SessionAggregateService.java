@@ -91,23 +91,20 @@ public class SessionAggregateService {
     /**
      * 换绑会话的协作团队；{@code teamId} 为 {@code null} 表示解绑。
      *
-     * <p><b>闸门在改字段之前</b>：本轮编排身份（团队 → 指挥者 → 系统提示词与工具清单）已在执行
-     * 快照里固化，运行中换绑会让「本轮按旧队跑、恢复后按新队跑」（见 {@link SessionExecutionGuard}）。
-     * 挂起态放行 —— 挂起的执行没有线程在写，恢复前换绑正是用户改主意的时机。</p>
+     * <p><b>闸门在改字段之前</b>，且拦住的是<b>整轮执行</b>（含挂起）：这一次执行的编排身份
+     * ——团队 → 主理人 → 系统提示词与成员名单——已在快照里固化，恢复不重建提示词。中途换绑会让
+     * 主理人顶着旧队的人设、委派却按新队解析，连之前的队员都不认识了。要换团队就等这一轮结束
+     * （见 {@link SessionExecutionGuard#requireNoUnfinishedExecution}）。</p>
      *
      * <p><b>同值直接返回</b>：前端团队下拉重复选中同一个团队，不该因为会话正在跑而报错。</p>
-     *
-     * <p><b>挂起态的已知边界</b>：放行只改了「去哪委派」（{@code TEAM_ID} 属性由
-     * {@code SessionAttributeRestorer} 按库覆盖），恢复的执行仍用快照里的系统提示词 ——
-     * 那段里的团队人设与成员名单是换绑前的。要两者一致，需在恢复链路重建提示词（代价是整段前缀失效）。</p>
      */
     @Transactional
     public void rebindTeam(Session session, Long teamId) {
         if (Objects.equals(session.getTeamId(), teamId)) {
             return;
         }
-        executionGuard.requireNoRunningExecution(List.of(session.getId()),
-                "会话正在执行中，请等本轮结束后再切换团队");
+        executionGuard.requireNoUnfinishedExecution(List.of(session.getId()),
+                "本轮执行尚未结束（挂起待审批也算），请先结束这一轮再切换团队");
         session.changeTeam(teamId);
         sessionRepository.updateById(session);
     }

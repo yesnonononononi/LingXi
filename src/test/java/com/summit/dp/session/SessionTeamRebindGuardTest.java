@@ -20,9 +20,9 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 /**
- * 换绑协作团队的执行闸门：运行中换绑会让「本轮按旧队跑、恢复后按新队跑」。
+ * 换绑协作团队的执行闸门：一次完整执行生命周期内不允许换团队。
  *
- * <p>判据本身（{@code CREATED}/{@code RUNNING} 拦、{@code SUSPENDED} 放行）由
+ * <p>判据本身（{@code CREATED}/{@code RUNNING}/{@code SUSPENDED} 全拦、终态放行）由
  * {@code RunningExecutionGuardTest} 守着，这里只守护「换绑是否真的问了闸门、
  * 被拒时有没有把绑定改掉」——那正是注释承诺过、实现曾经漏掉的那一步。</p>
  */
@@ -39,11 +39,11 @@ class SessionTeamRebindGuardTest {
             mock(SessionNodeDeletion.class), mock(ApplicationEventPublisher.class));
 
     @Test
-    @DisplayName("执行中换绑：拒绝并保持原绑定（闸门在改字段之前）")
+    @DisplayName("本轮执行未结束（含挂起）时换绑：拒绝并保持原绑定（闸门在改字段之前）")
     void rejectsRebindWhileAnExecutionIsRunning() {
         Session session = boundSession(TEAM_ID);
-        doThrow(new ClientException("会话正在执行中，请等本轮结束后再切换团队"))
-                .when(guard).requireNoRunningExecution(eq(List.of(SESSION_ID)), anyString());
+        doThrow(new ClientException("本轮执行尚未结束（挂起待审批也算），请先结束这一轮再切换团队"))
+                .when(guard).requireNoUnfinishedExecution(eq(List.of(SESSION_ID)), anyString());
 
         assertThrows(ClientException.class, () -> aggregate.rebindTeam(session, OTHER_TEAM_ID));
 
@@ -52,13 +52,13 @@ class SessionTeamRebindGuardTest {
     }
 
     @Test
-    @DisplayName("闸门放行：换绑写入并落库（挂起态由判据放行，service 侧只接线）")
+    @DisplayName("闸门放行：换绑写入并落库（挂起由判据拦，这里只验接线）")
     void writesBindingWhenTheGuardAllows() {
         Session session = boundSession(TEAM_ID);
 
         aggregate.rebindTeam(session, OTHER_TEAM_ID);
 
-        verify(guard).requireNoRunningExecution(eq(List.of(SESSION_ID)), anyString());
+        verify(guard).requireNoUnfinishedExecution(eq(List.of(SESSION_ID)), anyString());
         assertEquals(Long.valueOf(OTHER_TEAM_ID), session.getTeamId());
         verify(sessions).updateById(session);
     }

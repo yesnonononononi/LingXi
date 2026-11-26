@@ -27,11 +27,13 @@ import java.util.Set;
  * 表现为「挂起前能委派、恢复后子 Agent 起不来」。</p>
  *
  * <p><b>权威来源</b>：会话行的 {@code team_id} 是团队绑定的唯一真源（可经
- * {@code /session/{id}/team} 换绑），故以库中记录覆盖快照值 —— 这同时保证「换绑后恢复」
- * 按新团队编排，与 {@code RequestPreparer} 的「已有会话一律以库中记录为准」同一口径。
- * 会话本身没有团队（单 Agent / 裸模型）时<b>必须移除</b>快照里的 {@code TEAM_ID}：
- * 解绑后若沿用旧值，恢复出来的执行仍会按已解绑的团队去委派。补回的属性会随恢复过程的
- * 检查点落库，快照因此自愈。</p>
+ * {@code /session/{id}/team} 换绑），故以库中记录覆盖快照值 —— 与 {@code RequestPreparer} 的
+ * 「已有会话一律以库中记录为准」同一口径。唯一真源与快照不会分叉：换绑被
+ * {@code SessionExecutionGuard#requireNoUnfinishedExecution} 限制在两次执行之间，
+ * 一轮执行（含挂起）走完之前库里的团队变不了，所以这里覆盖的是同一支团队，
+ * 作用只是补齐旧检查点缺失的属性。会话本身没有团队（单 Agent / 裸模型）时<b>必须移除</b>
+ * 快照里的 {@code TEAM_ID}：解绑后若沿用旧值，恢复出来的执行仍会按已解绑的团队去委派。
+ * 补回的属性会随恢复过程的检查点落库，快照因此自愈。</p>
  *
  * <p><b>子会话回落根会话（10-01）</b>：委派落库的子会话行不写 {@code teamId}
  * （{@code SubSessionResolver.createSubSession} 不带该列），它自身不承载团队绑定；
