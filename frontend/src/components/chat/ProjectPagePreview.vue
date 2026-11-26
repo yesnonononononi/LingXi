@@ -286,13 +286,20 @@ onBeforeUnmount(() => {
               <img v-if="tab.favicon" :key="tab.favicon" :src="tab.favicon" alt="" referrerpolicy="no-referrer" @error="($event.target as HTMLImageElement).hidden = true" />
             </span>
             <span class="tab-title">{{ resolveTabTitle(tab) }}</span>
+            <span
+              v-if="tab.agentGlowActive || tab.agentBusy || tab.agentPaused"
+              class="tab-agent-dot"
+              :class="{ 'is-paused': tab.agentPaused }"
+              :title="tab.agentPaused ? '人工接管中' : 'AI 操控中'"
+              aria-hidden="true"
+            ></span>
           </button>
           <button type="button" class="close-page-tab" :aria-label="t('projectPagePreview.closeTab', {name: resolveTabTitle(tab)})" @click="closeTab(tab.id)">×</button>
         </div>
       </div>
       <button type="button" class="new-page-tab" :disabled="!nativeAvailable" :aria-label="t('projectPagePreview.newTab')" :title="t('projectPagePreview.newTab')" @click="createTab">＋</button>
     </div>
-    <form class="address-bar" @submit.prevent="submit">
+    <form class="address-bar" :class="{ 'is-agent-locked': isAgentLocked }" @submit.prevent="submit">
       <button type="button" class="navigation-button" :disabled="isAgentLocked || !activeTab?.canGoBack" :aria-label="t('projectPagePreview.back')" :title="t('projectPagePreview.back')" @click="goBack">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 5-7 7 7 7M5 12h15"/></svg>
       </button>
@@ -317,7 +324,8 @@ onBeforeUnmount(() => {
           :disabled="isAgentLocked"
           :value="addressInput"
           :aria-label="t('projectPagePreview.addressAria')"
-          :placeholder="t('projectPagePreview.addressPlaceholder')"
+          :title="isAgentLocked ? 'AI 操控中，请先点击「人工接管」' : t('projectPagePreview.addressAria')"
+          :placeholder="isAgentLocked ? 'AI 操控中 · 点击「人工接管」后可输入地址' : t('projectPagePreview.addressPlaceholder')"
           :aria-invalid="addressError ? 'true' : 'false'"
           @input="onAddressInput"
         />
@@ -410,25 +418,31 @@ onBeforeUnmount(() => {
 
     <div class="status-row">
       <span class="status-text" :class="stateClass" role="status">{{ statusText }}</span>
-      <button
+      <div
         v-if="activeTab?.agentGlowActive || activeTab?.agentBusy || activeTab?.agentPaused"
-        type="button"
-        class="agent-takeover-btn"
-        :class="{ 'is-paused': activeTab?.agentPaused }"
-        @click="activeTab?.agentPaused ? preview.resumeAgent(activeTab.id) : preview.pauseAgent(activeTab.id)"
+        class="agent-controls"
       >
-        <span>{{ activeTab?.agentPaused ? '人工接管中 · 交还 AI' : '人工接管' }}</span>
-      </button>
-      <button
-        v-if="activeTab?.agentGlowActive"
-        type="button"
-        class="agent-glow-dismiss-btn"
-        @click="preview.dismissAgentGlow(activeTab.id)"
-      >
-        <span class="agent-glow-dot" aria-hidden="true"></span>
-        <span>{{ t('projectPagePreview.agentGlowDismiss') }}</span>
-        <span aria-hidden="true">×</span>
-      </button>
+        <button
+          type="button"
+          class="agent-takeover-btn"
+          :class="{ 'is-paused': activeTab?.agentPaused }"
+          :title="activeTab?.agentPaused ? '点击交还控制权给 AI' : '当前由 AI 操控，点击后可手动操作页面'"
+          @click="activeTab?.agentPaused ? preview.resumeAgent(activeTab.id) : preview.pauseAgent(activeTab.id)"
+        >
+          <span class="takeover-dot" :class="{ 'is-paused': activeTab?.agentPaused }" aria-hidden="true"></span>
+          <span>{{ activeTab?.agentPaused ? '人工接管中 · 交还 AI' : '人工接管' }}</span>
+        </button>
+        <button
+          v-if="activeTab?.agentGlowActive"
+          type="button"
+          class="agent-glow-dismiss-btn"
+          @click="preview.dismissAgentGlow(activeTab.id)"
+        >
+          <span class="agent-glow-dot" aria-hidden="true"></span>
+          <span>{{ t('projectPagePreview.agentGlowDismiss') }}</span>
+          <span aria-hidden="true">×</span>
+        </button>
+      </div>
     </div>
 
     <p v-if="diagnoseText" class="diagnose-text" role="note">{{ diagnoseText }}</p>
@@ -458,6 +472,8 @@ onBeforeUnmount(() => {
 .page-tab.is-active { color: inherit; border-color: var(--file-line, #e4e4e7); background: var(--file-bg, #fff); }
 .tab-label { display: flex; align-items: center; gap: 7px; flex: 1; min-width: 0; padding: 8px; background: none; border: 0; color: inherit; cursor: pointer; font: inherit; font-size: var(--lx-font-size-md); }
 .tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-agent-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; background: #3b82f6; box-shadow: 0 0 6px rgba(59, 130, 246, .75); }
+.tab-agent-dot.is-paused { background: #f59e0b; box-shadow: 0 0 6px rgba(245, 158, 11, .7); }
 .tab-icon, .tab-spinner { position: relative; width: 15px; height: 15px; flex-shrink: 0; }
 .tab-icon svg, .tab-icon img { width: 100%; height: 100%; }
 .tab-icon img { position: absolute; inset: 0; background: var(--file-bg, #fff); object-fit: contain; }
@@ -475,7 +491,9 @@ onBeforeUnmount(() => {
 .address-bar { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 /* 输入框 + 内嵌右箭头：箭头绝对定位在输入框末尾，输入框右侧预留同宽内边距，文字不会压到箭头上 */
 .address-field { position: relative; display: flex; flex: 1; min-width: 0; }
-.address-input { flex: 1; min-width: 0; padding: 6px 32px 6px 10px; font-size: var(--lx-font-size-md); font-family: inherit; color: inherit; background: var(--file-tab, #f4f4f5); border: 1px solid var(--file-line, #e4e4e7); border-radius: 8px; }
+.address-input { flex: 1; min-width: 0; padding: 6px 32px 6px 10px; font-size: var(--lx-font-size-md); font-family: inherit; color: inherit; background: var(--file-tab, #f4f4f5); border: 1px solid var(--file-line, #e4e4e7); border-radius: 8px; transition: opacity .15s; }
+.address-input:disabled { opacity: .62; cursor: not-allowed; }
+.address-bar.is-agent-locked .navigation-button:disabled { cursor: not-allowed; }
 .address-input:focus-visible { outline: 1px solid var(--file-focus, #a1a1aa); outline-offset: -1px; }
 .address-go { position: absolute; top: 50%; right: 3px; transform: translateY(-50%); display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--file-muted, #71717a); cursor: pointer; transition: background-color .12s, color .12s; }
 .address-go svg { width: 16px; height: 16px; }
@@ -510,13 +528,16 @@ onBeforeUnmount(() => {
 .bookmark-row-remove:hover { background: var(--file-line, #e4e4e7); color: inherit; }
 .bookmarks-empty { padding: 18px 12px; text-align: center; font-size: var(--lx-font-size-sm); color: var(--file-muted, #71717a); }
 .address-error { margin: 0; font-size: var(--lx-font-size-md); color: #dc2626; }
-.status-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; font-size: var(--lx-font-size-sm); color: var(--file-muted, #71717a); }
-.agent-glow-dismiss-btn { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 9999px; border: 1px solid var(--file-ink, #18181b); background: rgba(0, 0, 0, .06); color: var(--file-ink, #18181b); font-size: var(--lx-font-size-xs); font-weight: 500; cursor: pointer; transition: background-color .15s, border-color .15s; }
-.agent-glow-dismiss-btn:hover { background: rgba(0, 0, 0, .12); border-color: var(--file-ink, #18181b); }
+.status-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--lx-font-size-sm); color: var(--file-muted, #71717a); }
+.agent-controls { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
+.agent-glow-dismiss-btn { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 9999px; border: 1px solid var(--file-line, #e4e4e7); background: var(--file-tab, #f4f4f5); color: var(--file-ink, #18181b); font-size: var(--lx-font-size-xs); font-weight: 500; cursor: pointer; transition: background-color .15s, border-color .15s; }
+.agent-glow-dismiss-btn:hover { border-color: var(--file-focus, #a1a1aa); background: var(--file-line, #e4e4e7); }
 .agent-glow-dot { width: 6px; height: 6px; border-radius: 50%; background: #3b82f6; box-shadow: 0 0 6px rgba(59, 130, 246, 0.75); }
-.agent-takeover-btn { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 9999px; border: 1px solid var(--file-line, #e4e4e7); background: var(--file-tab, #f4f4f5); color: var(--file-ink, #18181b); font-size: var(--lx-font-size-xs); font-weight: 500; cursor: pointer; transition: background-color .15s, border-color .15s; }
-.agent-takeover-btn:hover { border-color: var(--file-focus, #a1a1aa); }
+.agent-takeover-btn { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 9999px; border: 1px solid rgba(59, 130, 246, .35); background: rgba(59, 130, 246, .08); color: var(--file-ink, #18181b); font-size: var(--lx-font-size-xs); font-weight: 500; cursor: pointer; transition: background-color .15s, border-color .15s; }
+.agent-takeover-btn:hover { border-color: rgba(59, 130, 246, .6); background: rgba(59, 130, 246, .14); }
 .agent-takeover-btn.is-paused { border-color: rgba(217, 119, 6, .55); background: rgba(245, 158, 11, .14); color: #b45309; }
+.takeover-dot { width: 6px; height: 6px; border-radius: 50%; background: #3b82f6; }
+.takeover-dot.is-paused { background: #f59e0b; }
 .status-text.state-timeout { color: #b45309; }
 .status-text.state-failed { color: #dc2626; }
 .diagnose-text { margin: 0; font-size: var(--lx-font-size-sm); color: #b45309; }

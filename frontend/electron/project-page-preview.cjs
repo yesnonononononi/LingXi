@@ -289,8 +289,9 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
           <div class="shield" data-role="shield"></div>
           <div class="ring" data-role="ring"></div>
           <div class="banner" data-role="banner">
-            <span class="spinner"></span>
-            <span>浏览器正在被 LingXi 操控</span>
+            <span class="spinner" data-role="spinner"></span>
+            <span class="idle-dot" data-role="idle-dot" style="display:none;width:7px;height:7px;border-radius:50%;background:#60a5fa;box-shadow:0 0 6px rgba(96,165,250,0.8);flex-shrink:0;"></span>
+            <span data-role="banner-text">浏览器正在被 LingXi 操控</span>
           </div>
         \`;
         host.__lingxiShadow = shadow;
@@ -302,9 +303,16 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
         const shield = shadow.querySelector('[data-role="shield"]');
         const ring = shadow.querySelector('[data-role="ring"]');
         const banner = shadow.querySelector('[data-role="banner"]');
+        const spinner = shadow.querySelector('[data-role="spinner"]');
+        const idleDot = shadow.querySelector('[data-role="idle-dot"]');
+        const bannerText = shadow.querySelector('[data-role="banner-text"]');
+        const showBanner = busyVisible || ${lockedByAgent};
         if (shield) shield.style.display = shieldVisible ? 'block' : 'none';
         if (ring) ring.style.display = glowVisible ? 'block' : 'none';
-        if (banner) banner.style.display = busyVisible ? 'inline-flex' : 'none';
+        if (banner) banner.style.display = showBanner ? 'inline-flex' : 'none';
+        if (spinner) spinner.style.display = busyVisible ? 'inline-block' : 'none';
+        if (idleDot) idleDot.style.display = !busyVisible && ${lockedByAgent} ? 'inline-block' : 'none';
+        if (bannerText) bannerText.textContent = busyVisible ? 'LingXi 正在操作页面' : 'LingXi 接管中 · 点击「人工接管」可操作';
       }
     })()`;
     try {
