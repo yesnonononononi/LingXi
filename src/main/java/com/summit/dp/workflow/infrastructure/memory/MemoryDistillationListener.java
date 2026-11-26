@@ -44,9 +44,12 @@ public class MemoryDistillationListener implements RuntimeListener {
         Long rootSessionId = ExecutionEventMetadata.parseRootSessionId(event.eventMetaData());
         // 只对根会话正常收口触发旁路沉淀，跳过子 Agent 委派执行。
         if (sessionId == null || (rootSessionId != null && !Objects.equals(sessionId, rootSessionId))) {
+            log.debug("记忆沉淀跳过：非根会话收口 executionId={}, sessionId={}, rootSessionId={}",
+                    event.executionId(), sessionId, rootSessionId);
             return;
         }
         String executionId = event.executionId();
+        log.debug("记忆沉淀入队 executionId={}, sessionId={}", executionId, sessionId);
         executor.execute(() -> distillationService.distill(executionId, sessionId));
     }
 

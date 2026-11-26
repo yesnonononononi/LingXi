@@ -129,6 +129,24 @@ flowchart TD
 - 失败处理：任何异常都只 `warn`，不影响主会话终态通知与 SSE。队列只有一条线程，
   长会话连发时沉淀会排队；进程退出时 `@PreDestroy` 会 `shutdownNow` 中断进行中的沉淀。
 
+### 链路日志（审计口径）
+
+沉淀是异步旁路、默认无感知，所以每个阶段打一条带统一归并键的日志，按 `exec=` 即可还原一次沉淀的全过程；
+门禁未通过的跳过只留在 **DEBUG**，开关关着时不会刷屏。
+
+| 位置 | 级别 | 输出 | 用途 |
+| --- | --- | --- | --- |
+| `MemoryDistillationListener` | DEBUG | `记忆沉淀入队` / `记忆沉淀跳过：非根会话收口` | 确认是否被事件触发、是否被子会话规则挡掉 |
+| `MemoryDistillationContextLoader` | DEBUG | `记忆沉淀上下文缺失：<原因>` / `上下文就绪` | 区分「会话不存在 / 子会话 / 无执行快照」 |
+| `MemoryDistillationService` | INFO | `step=start` | 门禁已过：workspace、toolCalls、editedFiles、conversationChars |
+| 同上 | INFO | `step=input` | 喂给模型的规模：userMemoryTokens=当前/上限、outlineWikis、inputChars |
+| 同上 | INFO | `step=done` | result=`persisted`/`skip`/`parse-failed`，modelMs、rawChars、costMs（端到端） |
+| `MemoryDistillationWriter` | INFO | `step=persist` | 实际落了什么：work 各类条数、每篇 wiki 的 `名称:APPEND/CREATE items=N`、user 条数 |
+
+- 精简结果直接挂在落盘行上：`compact→2800token` 表示已精简且写回后的 token 数，`compact-skipped` 表示发起过精简但产物不合格、保留原文。
+- `costMs` 与 `modelMs` 的差是提取 + 判重 + 落盘 + 精简的真实耗时；`input.userMemoryTokens` 超过上限说明该次判重只看到截断后的部分。
+- 排查顺序：没有 `step=start` 就往前翻 DEBUG（入队 / 上下文 / 阈值）；有 `start` 无 `done` 说明卡在模型调用或落盘。
+
 ## 八、配置项一览
 
 ```yaml

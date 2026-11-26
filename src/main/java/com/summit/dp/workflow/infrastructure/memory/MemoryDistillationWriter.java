@@ -102,23 +102,29 @@ public class MemoryDistillationWriter {
         if (payload == null || payload.skip()) {
             return;
         }
+        String work = "none";
+        List<String> wikis = List.of();
         if (context.workspace() != null) {
-            appendWorkMemory(context.workspace(), context.executionId(), payload.work());
-            persistProjectWikis(context.workspace(), payload.projectWikis());
+            work = appendWorkMemory(context.workspace(), context.executionId(), payload.work());
+            wikis = persistProjectWikis(context.workspace(), payload.projectWikis());
         }
-        persistUserMemories(payload.userMemories());
+        String user = persistUserMemories(payload.userMemories());
+        // 一次沉淀一行汇总：谁落了什么、各自精简结果，按 exec= 可与前后阶段串起来。
+        log.info("[记忆沉淀] step=persist exec={} session={} work={} wikis={} user={}",
+                context.executionId(), context.sessionId(), work, wikis, user);
     }
 
-    private void appendWorkMemory(Workspace workspace, String executionId, MemoryDistillationPrompt.WorkEntry work) {
+    /** @return 落盘摘要，未写入时返回 {@code none} */
+    private String appendWorkMemory(Workspace workspace, String executionId, MemoryDistillationPrompt.WorkEntry work) {
         if (work == null || !hasWorkContent(work)) {
-            return;
+            return "none";
         }
         try {
             Path projectRoot = Path.of(workspace.workDir()).toAbsolutePath().normalize();
             Path workDir = projectRoot.resolve(settings.getWork().getRelativeLocation()).normalize();
             if (!workDir.startsWith(projectRoot) || workDir.equals(projectRoot)) {
                 log.warn("工作记忆目录不在项目内，已跳过: workDir={}", workDir);
-                return;
+                return "skipped-dir";
             }
             Files.createDirectories(workDir);
             String dateFile = LocalDate.now(ZoneId.systemDefault()) + ".md";
@@ -130,15 +136,21 @@ public class MemoryDistillationWriter {
                     ? "# " + LocalDate.now(ZoneId.systemDefault()) + "\n\n" + section
                     : existing + (existing.endsWith("\n\n") ? "" : (existing.endsWith("\n") ? "\n" : "\n\n")) + section;
             Files.writeString(target, updated, StandardCharsets.UTF_8);
+            return "facts=" + size(work.facts()) + ",corrections=" + size(work.corrections())
+                    + ",pending=" + size(work.pending());
         } catch (Exception error) {
             log.warn("写入工作记忆失败: executionId={}, reason={}", executionId, error.getMessage());
+            return "failed";
         }
     }
 
-    private void persistProjectWikis(Workspace workspace, List<MemoryDistillationPrompt.ProjectWikiEntry> entries) {
+    /** @return 每篇一条落盘摘要，形如 {@code 记忆系统.md:APPEND items=2 compact→2800token} */
+    private List<String> persistProjectWikis(Workspace workspace,
+                                             List<MemoryDistillationPrompt.ProjectWikiEntry> entries) {
         if (entries == null || entries.isEmpty()) {
-            return;
+            return List.of();
         }
+        List<String> landed = new ArrayList<>();
         int created = 0;
         for (MemoryDistillationPrompt.ProjectWikiEntry entry : entries) {
             if (entry == null || entry.wikiName() == null || entry.wikiName().isBlank()) {
@@ -164,24 +176,43 @@ public class MemoryDistillationWriter {
                 if (outcome.created() && ++created > 1) {
                     log.warn("单次沉淀新建了多篇 wiki，建议下次按域合并: wikiName={}", outcome.wikiName());
                 }
-                compactionService.compactWikiIfOverLimit(workspace, manager, outcome.wikiName());
+                MemoryCompactionService.CompactionOutcome compaction =
+                        compactionService.compactWikiIfOverLimit(workspace, manager, outcome.wikiName());
+                landed.add(outcome.wikiName() + ":" + mode + " items=" + items.size() + compactSuffix(compaction));
             } catch (Exception error) {
                 log.warn("旁路沉淀项目 wiki 失败: wikiName={}, reason={}", entry.wikiName(), error.getMessage());
+                landed.add(entry.wikiName().strip() + ":FAILED");
             }
         }
+        return landed;
     }
 
-    private void persistUserMemories(List<String> items) {
+    /** @return 落盘摘要，未写入时返回 {@code none} */
+    private String persistUserMemories(List<String> items) {
         List<String> validItems = cleanItems(items);
         if (validItems.isEmpty()) {
-            return;
+            return "none";
         }
         try {
             userMemoryStore.write(formatBullets(validItems), true);
-            compactionService.compactUserMemoryIfOverLimit(userMemoryStore);
+            MemoryCompactionService.CompactionOutcome compaction =
+                    compactionService.compactUserMemoryIfOverLimit(userMemoryStore);
+            return "items=" + validItems.size() + compactSuffix(compaction);
         } catch (IOException error) {
             log.warn("旁路沉淀用户长期记忆失败: reason={}", error.getMessage());
+            return "failed";
         }
+    }
+
+    private String compactSuffix(MemoryCompactionService.CompactionOutcome compaction) {
+        if (compaction == null || !compaction.attempted()) {
+            return "";
+        }
+        return compaction.compacted() ? " compact→" + compaction.finalTokens() + "token" : " compact-skipped";
+    }
+
+    private int size(List<String> items) {
+        return cleanItems(items).size();
     }
 
     private List<String> cleanItems(List<String> items) {

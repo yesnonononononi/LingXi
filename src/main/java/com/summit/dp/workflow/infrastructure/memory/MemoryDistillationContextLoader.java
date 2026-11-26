@@ -25,17 +25,22 @@ public class MemoryDistillationContextLoader {
 
     public Optional<DistillationContext> load(String executionId, Long sessionId) {
         if (executionId == null || executionId.isBlank() || sessionId == null) {
+            log.debug("记忆沉淀上下文缺失：执行或会话标识为空 executionId={}, sessionId={}", executionId, sessionId);
             return Optional.empty();
         }
         Session session = sessionRepository.findById(sessionId).orElse(null);
         if (session == null || session.isSubSession()) {
+            log.debug("记忆沉淀上下文缺失：会话不存在或为子会话 executionId={}, sessionId={}", executionId, sessionId);
             return Optional.empty();
         }
         ExecutionContextExtractor.ExtractedExecution extracted = contextExtractor.extract(executionId).orElse(null);
         if (extracted == null) {
+            log.debug("记忆沉淀上下文缺失：无可用执行快照 executionId={}, sessionId={}", executionId, sessionId);
             return Optional.empty();
         }
         Workspace workspace = resolveWorkspace(session.getWorkspaceId());
+        log.debug("记忆沉淀上下文就绪 executionId={}, sessionId={}, workspace={}", executionId, sessionId,
+                workspace == null ? "none" : workspace.workDir());
         return Optional.of(new DistillationContext(executionId, sessionId, workspace, extracted));
     }
 
