@@ -387,6 +387,7 @@
               :workspaces="localWorkspaces"
               :selectedWorkspaceId="localActiveWorkspaceId"
               :selectedTeamId="localSelectedTeamId"
+              :teamSwitchLocked="teamSwitchLocked"
               :selectedAgentId="selectedAgentId"
               :mode="chatMode"
               :prediction="instructionPrediction"
@@ -961,6 +962,7 @@ const {
   handleOpenTeamModal,
   handleTeamCreated,
   handleUpdateTeam,
+  teamSwitchLocked,
   handleOpenModels,
   handleOpenModelEditor,
   handleUpdateModel,

@@ -35,6 +35,13 @@ const props = defineProps<{
   isPlanMode: boolean;
   teams: TeamVO[];
   selectedTeamId?: string | number | null;
+  /**
+   * 本轮执行未结束（含挂起待审批）时锁定团队切换。
+   *
+   * <p>判据在宿主，与后端闸门同口径（`CREATED`/`RUNNING`/`SUSPENDED` 全拦）；
+   * 菜单只负责禁用并说明原因 —— 注定被拒的请求不必真发出去。</p>
+   */
+  teamSwitchLocked?: boolean;
   skills: SkillVO[];
   skillsLoading: boolean;
   skillsError: string;
@@ -71,6 +78,8 @@ const emit = defineEmits<{
 
 /** 菜单行：二级浮层内所有可点项共用一套排版，避免各分支各写一份。 */
 const ROW = 'flex items-center gap-2.5 w-full px-2 py-1.5 rounded-lg text-lx-fs-lg leading-[18px] text-left bg-transparent border-0 outline-none cursor-pointer transition-colors hover:bg-lx-primary/8';
+/** 禁用行：降透明度，光标改成不可用，hover 背景不再响应（`disabled:` 变体特异性高于 ROW 的 `cursor-pointer`）。 */
+const LOCKED_ROW = 'opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent';
 const SEARCH_INPUT = 'w-full px-1.5 py-1 text-xs bg-transparent border-0 outline-none focus:outline-none focus:ring-0 select-text text-lx-primary placeholder:text-lx-primary/45';
 const PANEL_SHELL = 'absolute left-full top-0 ml-2 w-[280px] p-2 rounded-[14px] border border-lx-border-subtle lx-material-popover [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]';
 
@@ -289,8 +298,16 @@ const runPluginToggle = (plugin: RegisteredPluginInfo): void => {
           role="menu"
         >
           <input v-model="teamQuery" type="text" :class="SEARCH_INPUT" :placeholder="t('chat.input.plusTeamSearch')" />
+            <p v-if="teamSwitchLocked" class="px-2 pt-1 text-xs leading-snug" :class="MUTED">
+              {{ t('chat.input.teamLocked') }}
+            </p>
             <div class="max-h-32 overflow-y-auto scrollbar-thin mt-1">
-            <button type="button" :class="ROW" @click="emit('selectTeam', null)">
+            <button
+              type="button"
+              :class="[ROW, teamSwitchLocked ? LOCKED_ROW : '']"
+              :disabled="teamSwitchLocked"
+              @click="emit('selectTeam', null)"
+            >
               <span class="flex-1 min-w-0 truncate text-lx-primary">{{ t('chat.input.teamUnspecified') }}</span>
               <HugeiconsIcon v-if="!selectedTeamId" :icon="Tick02Icon as IconArray" :size="14" :stroke-width="2.5" class="shrink-0 text-lx-primary" />
             </button>
@@ -301,7 +318,8 @@ const runPluginToggle = (plugin: RegisteredPluginInfo): void => {
               v-for="team in filteredTeams"
               :key="team.id"
               type="button"
-              :class="ROW"
+              :class="[ROW, teamSwitchLocked ? LOCKED_ROW : '']"
+              :disabled="teamSwitchLocked"
               @click="emit('selectTeam', team.id)"
             >
               <img

@@ -1023,6 +1023,19 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     }
   };
 
+  /**
+   * 团队切换锁定：一轮执行没走完（受理在途 / 运行中 / 挂起待审批）就不许换团队。
+   *
+   * <p>判据与后端同口径（{@code SessionExecutionGuard#requireNoUnfinishedExecution}：{@code CREATED} /
+   * {@code RUNNING} / {@code SUSPENDED} 全拦），这里只是把注定被拒的请求挡在 UI 层，少一次往返。
+   * 挂起也算 —— 恢复不重建系统提示词，换绑后主理人恢复出来不认识之前的队员。</p>
+   */
+  const teamSwitchLocked = computed(() =>
+    sending.isSubmitting.value
+    || executionControls.resending.value
+    || isSessionRunning(currentActiveSession.value?.runStatus ?? null)
+  );
+
   const handleTeamCreated = async (newTeamId?: number | string) => {
     if (newTeamId != null) {
       localSelectedTeamId.value = newTeamId;
@@ -1267,6 +1280,8 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     localWorkspaces,
     localActiveWorkspaceId,
     localSelectedTeamId,
+    /** 本轮执行未结束（含挂起）：团队下拉锁定，理由与后端闸门一致。 */
+    teamSwitchLocked,
     // 弹窗与面板
     isWorkspaceModalOpen: workspace.isWorkspaceModalOpen,
     isTeamModalOpen,

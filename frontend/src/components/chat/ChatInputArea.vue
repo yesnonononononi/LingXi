@@ -126,6 +126,13 @@ const props = defineProps<{
   reasoningEffortError?: string;
   teams?: TeamVO[];
   selectedTeamId?: string | number | null;
+  /**
+   * 本轮执行未结束（含挂起待审批）时锁定团队下拉。
+   *
+   * <p>判据在宿主（`useChatView#teamSwitchLocked`），与后端闸门同口径；这里只做抑制：
+   * 注定被拒的请求不必真发出去。</p>
+   */
+  teamSwitchLocked?: boolean;
   agents?: AgentVO[];
   selectedAgentId?: string | number | null;
   /**
@@ -2140,12 +2147,14 @@ defineExpose({
         <span
           v-if="currentTeamName"
           data-testid="chat-input-team-badge"
-          class="inline-flex items-center gap-1 px-1.5 rounded bg-lx-accent/15 text-lx-accent font-medium text-xs leading-[22px] shrink-0 select-none cursor-pointer hover:opacity-80 whitespace-nowrap"
-          :title="t('chat.input.switchTeamTip')"
+          class="inline-flex items-center gap-1 px-1.5 rounded bg-lx-accent/15 text-lx-accent font-medium text-xs leading-[22px] shrink-0 select-none whitespace-nowrap"
+          :class="teamSwitchLocked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:opacity-80'"
+          :title="teamSwitchLocked ? t('chat.input.teamLocked') : t('chat.input.switchTeamTip')"
           @click.stop="openPlusMenu('teams')"
         >
           <span class="lx-team-badge-name truncate">👥 {{ currentTeamName }}</span>
           <span
+            v-if="!teamSwitchLocked"
             class="hover:text-lx-danger-hover hover:bg-lx-surface-hover dark:hover:bg-lx-surface-hover rounded-full w-3.5 h-3.5 flex items-center justify-center text-xs leading-none transition"
             :title="t('chat.input.exitTeamTip')"
             @click.stop="clearSelectedTeam"
@@ -2226,6 +2235,7 @@ defineExpose({
                 :is-plan-mode="isPlanMode"
                 :teams="plusMenuTeams"
                 :selected-team-id="localSelectedTeamId"
+                :team-switch-locked="teamSwitchLocked"
                 :skills="skillList.skills.value"
                 :skills-loading="skillList.isLoading.value"
                 :skills-error="skillList.loadError.value"
