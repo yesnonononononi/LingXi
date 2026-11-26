@@ -181,6 +181,8 @@ watch(activeTabId, async () => {
 
 /** 状态行的样式档：超时/失败要显眼，加载中弱化。 */
 const stateClass = computed(() => `state-${loadState.value}`);
+/** 用户未手动点击「人工接管」时，锁定工具栏避免误操作 Agent 正在控制的标签页。 */
+const isAgentLocked = computed(() => Boolean((activeTab.value?.agentGlowActive || activeTab.value?.agentBusy) && !activeTab.value?.agentPaused));
 
 const onAddressInput = (event: Event): void => {
   const target = event.target as HTMLInputElement | null;
@@ -291,16 +293,16 @@ onBeforeUnmount(() => {
       <button type="button" class="new-page-tab" :disabled="!nativeAvailable" :aria-label="t('projectPagePreview.newTab')" :title="t('projectPagePreview.newTab')" @click="createTab">＋</button>
     </div>
     <form class="address-bar" @submit.prevent="submit">
-      <button type="button" class="navigation-button" :disabled="!activeTab?.canGoBack" :aria-label="t('projectPagePreview.back')" :title="t('projectPagePreview.back')" @click="goBack">
+      <button type="button" class="navigation-button" :disabled="isAgentLocked || !activeTab?.canGoBack" :aria-label="t('projectPagePreview.back')" :title="t('projectPagePreview.back')" @click="goBack">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 5-7 7 7 7M5 12h15"/></svg>
       </button>
-      <button type="button" class="navigation-button" :disabled="!activeTab?.canGoForward" :aria-label="t('projectPagePreview.forward')" :title="t('projectPagePreview.forward')" @click="goForward">
+      <button type="button" class="navigation-button" :disabled="isAgentLocked || !activeTab?.canGoForward" :aria-label="t('projectPagePreview.forward')" :title="t('projectPagePreview.forward')" @click="goForward">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 5 7 7-7 7M19 12H4"/></svg>
       </button>
-      <button v-if="activeTab?.isLoading" type="button" class="navigation-button" :aria-label="t('projectPagePreview.stop')" :title="t('projectPagePreview.stop')" @click="stop">
+      <button v-if="activeTab?.isLoading" type="button" class="navigation-button" :disabled="isAgentLocked" :aria-label="t('projectPagePreview.stop')" :title="t('projectPagePreview.stop')" @click="stop">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 6 12 12M6 18 18 6"/></svg>
       </button>
-      <button v-else type="button" class="navigation-button" :disabled="!nativeAvailable || !committedUrl" :aria-label="t('projectPagePreview.reload')" :title="t('projectPagePreview.reload')" @click="reload">
+      <button v-else type="button" class="navigation-button" :disabled="isAgentLocked || !nativeAvailable || !committedUrl" :aria-label="t('projectPagePreview.reload')" :title="t('projectPagePreview.reload')" @click="reload">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 7v5h-5M20 12a8 8 0 1 0-2 5M20 7v5"/></svg>
       </button>
       <!-- 地址输入：右箭头内嵌在输入框末尾（不再是独立「打开」按钮，省一行宽度给窄面板） -->
@@ -312,13 +314,14 @@ onBeforeUnmount(() => {
           name="project-page-address"
           autocomplete="off"
           spellcheck="false"
+          :disabled="isAgentLocked"
           :value="addressInput"
           :aria-label="t('projectPagePreview.addressAria')"
           :placeholder="t('projectPagePreview.addressPlaceholder')"
           :aria-invalid="addressError ? 'true' : 'false'"
           @input="onAddressInput"
         />
-        <button type="submit" class="address-go" :disabled="!nativeAvailable || !activeTabId"
+        <button type="submit" class="address-go" :disabled="isAgentLocked || !nativeAvailable || !activeTabId"
           :aria-label="t('projectPagePreview.openAddress')" :title="t('projectPagePreview.openAddress')">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
         </button>
@@ -329,7 +332,7 @@ onBeforeUnmount(() => {
           class="bookmark-icon-btn"
           :class="{ 'is-bookmarked': currentBookmarked }"
           data-testid="page-bookmark-toggle"
-          :disabled="!committedUrl"
+          :disabled="isAgentLocked || !committedUrl"
           :aria-pressed="currentBookmarked"
           :aria-label="currentBookmarked ? t('projectPagePreview.removeBookmark') : t('projectPagePreview.addBookmark')"
           :title="currentBookmarked ? t('projectPagePreview.removeBookmark') : t('projectPagePreview.addBookmark')"

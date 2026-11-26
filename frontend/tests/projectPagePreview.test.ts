@@ -1171,3 +1171,104 @@ test('open-bookmarks 创建顶层浮层并响应点击与关闭，不隐藏原�
   assert.equal(closed.ok, true);
   assert.equal(h.children.length, 1);
 });
+
+test('会话隔离：agent 开 tab 自动绑定 sessionId，后续 MCP 工具统一校验 sessionId 一致性', async t => {
+  const h = createHarness(15000, true); t.after(() => h.registration.close());
+  h.invoke('sync');
+  h.layout({visible: true, bounds: {x: 0, y: 0, width: 800, height: 600}});
+
+  // 会话 A 导航自动绑定 ownerSessionId='session-A'
+  const navA = await h.registration.automation.navigate({
+    url: 'http://localhost:5173/a',
+    sessionId: 'session-A',
+    waitUntilLoad: false,
+  });
+  assert.ok(navA.tabId);
+
+  // 会话 B 导航（未传 tabId）不会复用会话 A 的标签，而是自动新开绑定到 session-B
+  const navB = await h.registration.automation.navigate({
+    url: 'http://localhost:5173/b',
+    sessionId: 'session-B',
+    waitUntilLoad: false,
+  });
+  assert.ok(navB.tabId);
+  assert.notEqual(navB.tabId, navA.tabId);
+
+  // 会话 B 在 browser_tabs(list) 中看不到会话 A 的标签
+  const listB = await h.registration.automation.listTabs({sessionId: 'session-B'});
+  assert.ok(listB.tabs.some((tab: {id: string}) => tab.id === navB.tabId));
+  assert.ok(!listB.tabs.some((tab: {id: string}) => tab.id === navA.tabId));
+
+  // 会话 B 试图越权截图/点击/关闭会话 A 的 tabId 必须被拒绝
+  await assert.rejects(
+    () => h.registration.automation.screenshot({tabId: navA.tabId, sessionId: 'session-B'}),
+    /会话隔离拒绝/,
+  );
+  await assert.rejects(
+    () => h.registration.automation.click({tabId: navA.tabId, x: 10, y: 10, sessionId: 'session-B'}),
+    /会话隔离拒绝/,
+  );
+  await assert.rejects(
+    () => h.registration.automation.closeTab({tabId: navA.tabId, sessionId: 'session-B'}),
+    /会话隔离拒绝/,
+  );
+
+  // 缺失 sessionId 访问已绑定的标签同样被拒绝
+  await assert.rejects(
+    () => h.registration.automation.screenshot({tabId: navA.tabId}),
+    /会话隔离拒绝/,
+  );
+
+  // 会话 A 携带一致的 sessionId 可正常截图
+  const viewA = h.views[0]! as unknown as {
+    webContents: {
+      capturePage: () => Promise<{getSize: () => {width: number; height: number}; toPNG: () => Buffer}>;
+    };
+  };
+  viewA.webContents.capturePage = async () => ({
+    getSize: () => ({width: 800, height: 600}),
+    toPNG: () => Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  });
+  const shotA = await h.registration.automation.screenshot({tabId: navA.tabId, sessionId: 'session-A'});
+  assert.equal(shotA.tabId, navA.tabId);
+  assert.ok(shotA.images.length === 1);
+});
+
+test('人工接管门禁：未手动点击人工接管时注入遮罩拦截页面交互，点击 pause-agent 后解除', async t => {
+  const h = createHarness(15000, true); t.after(() => h.registration.close());
+  h.invoke('sync');
+  h.layout({visible: true, bounds: {x: 0, y: 0, width: 800, height: 600}});
+
+  const nav = await h.registration.automation.navigate({
+    url: 'http://localhost:5173/agent',
+    sessionId: 'session-lock',
+    waitUntilLoad: false,
+  });
+  const view = h.views[0]! as unknown as {
+    webContents: {
+      executeJavaScript: (code: string) => Promise<unknown>;
+    };
+  };
+  const overlayScripts: string[] = [];
+  view.webContents.executeJavaScript = async (code: string) => {
+    if (code.includes('__lingxi_agent_overlay_host__')) overlayScripts.push(code);
+    return undefined;
+  };
+
+  // Agent 完成一次操作后（未点击人工接管），遮罩应处于激活状态
+  await h.registration.automation.wait({ms: 10, tabId: nav.tabId, sessionId: 'session-lock'});
+  await new Promise(resolve => setTimeout(resolve, 900));
+  assert.ok(
+    overlayScripts.some(s => s.includes('const shieldVisible = true;') && s.includes('__lingxiAgentInputGuardInstalled')),
+    '未点击人工接管时必须启用页面交互拦截遮罩',
+  );
+
+  // 用户手动点击「人工接管」后，遮罩必须关闭放行
+  overlayScripts.length = 0;
+  h.invoke('pause-agent', {tabId: nav.tabId});
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.ok(
+    overlayScripts.some(s => s.includes('const shieldVisible = false;')),
+    '点击人工接管后必须解除页面交互拦截遮罩',
+  );
+});

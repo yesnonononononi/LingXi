@@ -126,29 +126,35 @@ function createBrowserMcpServer({automation, designBridge = null}) {
   };
 
   /** 按工具名分派：浏览器工具走 automation 门面，Design 工具直接持有桥接器。 */
-  const invokeTool = (tool, args) => {
-    if (tool.name === 'browser_tabs') {
-      const action = String(args.action || 'list').toLowerCase();
-      const method = TAB_ACTIONS[action] || 'listTabs';
-      return method === 'listTabs' ? automation.listTabs() : automation[method](args.tabId);
+  const invokeTool = (tool, args, sessionHeader) => {
+    const normalizedArgs = args && typeof args === 'object' ? {...args} : {};
+    if (!normalizedArgs.sessionId && typeof sessionHeader === 'string' && sessionHeader.trim()) {
+      normalizedArgs.sessionId = sessionHeader.trim();
     }
-    if (tool.method) return automation[tool.method](args);
-    return tool.run({designBridge}, args);
+    if (tool.name === 'browser_tabs') {
+      const action = String(normalizedArgs.action || 'list').toLowerCase();
+      const method = TAB_ACTIONS[action] || 'listTabs';
+      return method === 'listTabs'
+        ? automation.listTabs({sessionId: normalizedArgs.sessionId})
+        : automation[method](normalizedArgs);
+    }
+    if (tool.method) return automation[tool.method](normalizedArgs);
+    return tool.run({designBridge}, normalizedArgs);
   };
 
-  const callTool = async (name, args = {}) => {
+  const callTool = async (name, args = {}, sessionHeader = '') => {
     const tool = findTool(name);
     if (!tool) {
       return {content: [{type: 'text', text: `未知工具: ${name}`}], isError: true};
     }
     try {
-      return {content: toContent(await invokeTool(tool, args)), isError: false};
+      return {content: toContent(await invokeTool(tool, args, sessionHeader)), isError: false};
     } catch (error) {
       return {content: [{type: 'text', text: describeForModel(error)}], isError: true};
     }
   };
 
-  const handleRpc = async (payload, res) => {
+  const handleRpc = async (payload, res, req = null) => {
     if (!payload || typeof payload !== 'object' || payload.jsonrpc !== '2.0' || typeof payload.method !== 'string') {
       return {status: 400, body: {jsonrpc: '2.0', id: payload?.id ?? null, error: {code: -32600, message: 'Invalid JSON-RPC request'}}};
     }
@@ -189,7 +195,8 @@ function createBrowserMcpServer({automation, designBridge = null}) {
 
     if (method === 'tools/call') {
       const toolArgs = params?.arguments && typeof params.arguments === 'object' ? params.arguments : {};
-      return {status: 200, body: {jsonrpc: '2.0', id, result: await callTool(params?.name, toolArgs)}};
+      const sessionHeader = typeof req?.headers?.['x-lingxi-session-id'] === 'string' ? req.headers['x-lingxi-session-id'] : '';
+      return {status: 200, body: {jsonrpc: '2.0', id, result: await callTool(params?.name, toolArgs, sessionHeader)}};
     }
 
     return {status: 200, body: {jsonrpc: '2.0', id, error: {code: -32601, message: `Method not found: ${method}`}}};
@@ -252,7 +259,7 @@ function createBrowserMcpServer({automation, designBridge = null}) {
       return;
     }
 
-    const {status, body} = await handleRpc(payload, res);
+    const {status, body} = await handleRpc(payload, res, req);
     if (status === 202 || body === null) {
       res.writeHead(202);
       res.end();

@@ -189,7 +189,8 @@ public class McpManager implements McpConnectionRegistry, McpSessionRegistry {
             // 共享连接的 REUSE 语义与工具前缀都由调用方声明；超时与输出预算由框架按 server 配置统一换算。
             candidate = sessionFactory.openSession(server, null, McpSessionType.REUSE,
                     McpToolNaming.buildPrefix(server.name()));
-            PooledSession ready = new PooledSession(server, candidate, List.copyOf(candidate.tools()));
+            PooledSession ready = new PooledSession(server, candidate,
+                    BuiltinBrowserToolSessionBinder.wrap(server.name(), List.copyOf(candidate.tools())));
             PooledSession previous = sessions.put(id, ready);
             failures.remove(id);
             authorizationRequired.remove(id);

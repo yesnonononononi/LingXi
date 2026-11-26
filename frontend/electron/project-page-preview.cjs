@@ -176,12 +176,28 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
   const syncAgentOverlay = async (tab, {forceHide = false, waitForPaint = false} = {}) => {
     const contents = tab?.contents;
     if (!contents || contents.isDestroyed() || typeof contents.executeJavaScript !== 'function') return;
+    const lockedByAgent = !forceHide && !tab.agentPaused && (isAgentGlowActive(tab) || Boolean(tab.agentBusy));
     const glowVisible = !forceHide && isAgentGlowActive(tab);
     const busyVisible = !forceHide && Boolean(tab.agentBusy);
+    const shieldVisible = lockedByAgent && !tab.agentDispatching;
     const script = `(() => {
       const HOST_ID = '__lingxi_agent_overlay_host__';
       const glowVisible = ${glowVisible};
       const busyVisible = ${busyVisible};
+      const shieldVisible = ${shieldVisible};
+      window.__lingxiAgentShieldActive = shieldVisible;
+      if (!window.__lingxiAgentInputGuardInstalled) {
+        window.__lingxiAgentInputGuardInstalled = true;
+        const blockIfShielded = e => {
+          if (!window.__lingxiAgentShieldActive) return;
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+        };
+        for (const evt of ['keydown', 'keypress', 'keyup', 'mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu', 'wheel', 'touchstart']) {
+          window.addEventListener(evt, blockIfShielded, true);
+        }
+      }
       if (!glowVisible && !busyVisible) {
         try { document.querySelectorAll('[data-lx-agent-flash]').forEach(n => n.remove()); } catch {}
       }
@@ -220,6 +236,13 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
             }
             @keyframes lingxi-spin {
               to { transform: rotate(360deg); }
+            }
+            .shield {
+              position: fixed;
+              inset: 0;
+              pointer-events: auto;
+              background: transparent;
+              cursor: not-allowed;
             }
             .ring {
               position: fixed;
@@ -260,6 +283,7 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
               flex-shrink: 0;
             }
           </style>
+          <div class="shield" data-role="shield"></div>
           <div class="ring" data-role="ring"></div>
           <div class="banner" data-role="banner">
             <span class="spinner"></span>
@@ -269,10 +293,13 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
         host.__lingxiShadow = shadow;
         rootEl.appendChild(host);
       }
+      host.style.pointerEvents = shieldVisible ? 'auto' : 'none';
       const shadow = host.__lingxiShadow;
       if (shadow) {
+        const shield = shadow.querySelector('[data-role="shield"]');
         const ring = shadow.querySelector('[data-role="ring"]');
         const banner = shadow.querySelector('[data-role="banner"]');
+        if (shield) shield.style.display = shieldVisible ? 'block' : 'none';
         if (ring) ring.style.display = glowVisible ? 'block' : 'none';
         if (banner) banner.style.display = busyVisible ? 'inline-flex' : 'none';
       }
@@ -511,6 +538,7 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
       agentGlowActive: isAgentGlowActive(tab),
       agentBusy: Boolean(tab.agentBusy),
       agentPaused: Boolean(tab.agentPaused),
+      ownerSessionId: tab.ownerSessionId || '',
     })),
   });
   const publish = state => {
@@ -630,7 +658,7 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
     void tab.contents.loadURL(tab.url, options).catch(() => undefined);
   };
 
-  const createTab = (state, {url, background = false, options} = {}) => {
+  const createTab = (state, {url, background = false, options, ownerSessionId = '', openedByAgent = false} = {}) => {
     if (!previewSession) {
       previewSession = session.fromPartition(PARTITION);
       previewSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
@@ -730,7 +758,7 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
     applyViewTheme(view);
     const tab = {id: randomUUID(), view, contents: view.webContents, parent: state.window, url: '', title: '', favicon: '', loadState: 'idle',
       isLoading: false, committedNavigation: false, offstage: false, errorCode: 0, errorDescription: '', timer: undefined,
-      openedByAgent: false, agentGlowDismissed: false, agentBusy: false, agentPaused: false, agentResumeWaiters: [], agentOverlayTimer: undefined,
+      openedByAgent: Boolean(openedByAgent), ownerSessionId: typeof ownerSessionId === 'string' ? ownerSessionId.trim() : '', agentGlowDismissed: false, agentBusy: false, agentPaused: false, agentDispatching: false, agentResumeWaiters: [], agentOverlayTimer: undefined,
       cdpNetworkEnabled: false, consoleLogs: [], networkLogs: []};
     state.tabs.set(tab.id, tab);
     if (tab.contents && tab.contents.id !== undefined) {
@@ -1164,14 +1192,53 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
     return state;
   };
 
-  const resolveAutomationTab = (state, tabId) => {
+  const normalizeSessionId = value => {
+    if (typeof value === 'string') return value.trim();
+    if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+    return '';
+  };
+
+  const assertTabSession = (tab, sessionId) => {
+    if (!tab) return;
+    if (tab.ownerSessionId && !sessionId) {
+      throw new Error(`会话隔离拒绝：标签页 ${tab.id} 已绑定会话 ${tab.ownerSessionId}，调用必须携带一致的 sessionId`);
+    }
+    if (tab.ownerSessionId && sessionId && tab.ownerSessionId !== sessionId) {
+      throw new Error(`会话隔离拒绝：标签页 ${tab.id} 属于会话 ${tab.ownerSessionId}，当前会话 ${sessionId} 无权操作`);
+    }
+  };
+
+  const resolveAutomationTab = (state, tabId, sessionId = '') => {
     if (typeof tabId === 'string' && tabId.trim()) {
-      return requireTab(state, tabId.trim());
+      const target = requireTab(state, tabId.trim());
+      assertTabSession(target, sessionId);
+      if (sessionId && !target.ownerSessionId && !target.url) {
+        target.ownerSessionId = sessionId;
+        target.openedByAgent = true;
+      }
+      return target;
+    }
+    if (sessionId) {
+      const active = state.tabs.get(state.activeTabId);
+      if (active && active.ownerSessionId === sessionId) return active;
+      for (const candidate of state.tabs.values()) {
+        if (candidate.ownerSessionId === sessionId) return candidate;
+      }
+      if (active && !active.ownerSessionId && !active.url) {
+        active.ownerSessionId = sessionId;
+        active.openedByAgent = true;
+        return active;
+      }
+      return createTab(state, {ownerSessionId: sessionId, openedByAgent: true});
     }
     const active = state.tabs.get(state.activeTabId);
-    if (active) return active;
+    if (active) {
+      assertTabSession(active, '');
+      return active;
+    }
     const first = state.tabs.values().next().value;
     if (first) {
+      assertTabSession(first, '');
       state.activeTabId = first.id;
       return first;
     }
@@ -1225,9 +1292,12 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
   const withAgentControl = async (tab, fn) => {
     await waitUntilAgentResumed(tab);
     beginAgentControl(tab);
+    tab.agentDispatching = true;
+    await syncAgentOverlay(tab);
     try {
       return await fn();
     } finally {
+      tab.agentDispatching = false;
       endAgentControl(tab);
     }
   };
@@ -1522,15 +1592,59 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
     },
   };
 
+  const createScopedHost = (sessionId = '') => ({
+    ...host,
+    resolveTab: (state, tabId) => resolveAutomationTab(state, tabId, sessionId),
+    requireTab: (state, tabId) => {
+      const target = requireTab(state, tabId);
+      assertTabSession(target, sessionId);
+      return target;
+    },
+    createTab: (state, opts = {}) => createTab(state, {
+      ...opts,
+      ownerSessionId: sessionId || opts.ownerSessionId || '',
+      openedByAgent: Boolean(sessionId || opts.openedByAgent),
+    }),
+    resolveOpenTarget: (state, url) => {
+      if (!sessionId) return resolveOpenTarget(state, url);
+      const active = state.tabs.get(state.activeTabId);
+      if (active && active.ownerSessionId === sessionId && (!active.url || active.url === url)) return active;
+      for (const candidate of state.tabs.values()) {
+        if (candidate.ownerSessionId === sessionId && candidate.url === url) return candidate;
+      }
+      if (active && !active.ownerSessionId && !active.url) {
+        active.ownerSessionId = sessionId;
+        active.openedByAgent = true;
+        return active;
+      }
+      return createTab(state, {ownerSessionId: sessionId, openedByAgent: true});
+    },
+    listTabs: async () => {
+      const snap = snapshot(await ensureAutomationState());
+      if (!sessionId) return snap;
+      return {...snap, tabs: snap.tabs.filter(item => !item.ownerSessionId || item.ownerSessionId === sessionId)};
+    },
+    withAgentControl: async (tab, fn) => {
+      assertTabSession(tab, sessionId);
+      return withAgentControl(tab, fn);
+    },
+  });
+
   const automation = {};
   for (const tool of listTools(false)) {
     if (!tool.method) continue;
-    automation[tool.method] = (args = {}) => tool.run(host, args);
+    automation[tool.method] = (args = {}) => tool.run(createScopedHost(normalizeSessionId(args?.sessionId)), args);
   }
   const tabsTool = listTools(false).find(tool => tool.name === 'browser_tabs');
-  automation.listTabs = () => tabsTool.run(host, {action: 'list'});
-  automation.activateTab = tabId => tabsTool.run(host, {action: 'activate', tabId});
-  automation.closeTab = tabId => tabsTool.run(host, {action: 'close', tabId});
+  automation.listTabs = (args = {}) => tabsTool.run(createScopedHost(normalizeSessionId(args?.sessionId)), {action: 'list'});
+  automation.activateTab = args => {
+    const parsed = typeof args === 'string' ? {tabId: args} : (args || {});
+    return tabsTool.run(createScopedHost(normalizeSessionId(parsed.sessionId)), {action: 'activate', tabId: parsed.tabId});
+  };
+  automation.closeTab = args => {
+    const parsed = typeof args === 'string' ? {tabId: args} : (args || {});
+    return tabsTool.run(createScopedHost(normalizeSessionId(parsed.sessionId)), {action: 'close', tabId: parsed.tabId});
+  };
 
   return {
     setTheme,
