@@ -129,14 +129,22 @@ public final class TeamPromptComposer {
      * 这些在这里一件都不成立。照搬会让模型去发信给不存在的队友，或者自称主理人，
      * 用户看到的是一套跟自己当前档位对不上的说明。</p>
      *
-     * @param defaultPrompt Agent 自身人设
+     * <p>人设为空时（裸模型会话：{@code user_configs.agent_id} 为空，没有自己的提示词）
+     * 只输出委派段：目录与协作规则照样成立，但前面不该留一段空人设撑出来的空行。</p>
+     *
+     * @param defaultPrompt Agent 自身人设；裸模型会话传空串
      * @param targets       可委派的通用子代理目录；为空时明确告知「没有可委派的子代理」
      */
     public static String soloPrompt(String defaultPrompt, List<AgentVO> targets) {
+        String delegation = delegationSection(targets);
+        return defaultPrompt == null || defaultPrompt.isBlank() ? delegation : defaultPrompt + "\n" + delegation;
+    }
+
+    /** 委派段本体的唯一渲染：人设只决定「拼不拼在前面」，不复制一份正文。 */
+    private static String delegationSection(List<AgentVO> targets) {
         String candidates = roster(targets, null,
                 "（当前没有可委派的子代理；请自行完成任务）", "可委派子代理(DELEGATION TARGETS)");
         return String.format("""
-                %s
                 #### **子代理协作(SUB-AGENT DELEGATION)**
                 ### 能力说明
                  - 你不在团队模式下工作，但可以把一段边界清晰的任务交给下面的子代理异步执行。
@@ -150,7 +158,7 @@ public final class TeamPromptComposer {
                  - 委派时明确交付格式：改动文件清单、自检结论（实际执行的命令与结果）、未决项；没有未决项也要写出来。
                  - 子任务结束后你会收到一条系统通知（写入你的上下文），不需要轮询，也不要重复委派仍在执行的任务。
                 %s
-                """, defaultPrompt, candidates);
+                """, candidates);
     }
 
     /**

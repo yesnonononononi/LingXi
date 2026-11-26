@@ -189,6 +189,32 @@ class AgentWorkflowOrchestratorPromptTest {
                 request.getToolSpec().getToolList(), "通用委派模式只补委派工具，不给窥探与邮件");
     }
 
+    @Test
+    void bareModelWithDelegationSwitchGetsCatalogInsteadOfAnEmptyPersona() {
+        AgentVO reviewer = new AgentVO();
+        reviewer.setId(9L);
+        reviewer.setName("安全评审员");
+        reviewer.setDescription("专查注入与越权");
+        reviewer.setDelegatable(true);
+        when(agentService.listDelegatable()).thenReturn(Result.success(List.of(reviewer)));
+        RuntimeContext context = context(null, null, "派个人 review 一下");
+
+        orchestrator(true).createExecution(context);
+
+        ArgumentCaptor<AgentRequest> captor = ArgumentCaptor.forClass(AgentRequest.class);
+        verify(chatAgent).createExecution(captor.capture());
+        AgentRequest request = captor.getValue();
+        String prompt = request.getContextSpec().getSystemPrompt();
+        assertTrue(prompt.startsWith("全局规则\n\n" + PRODUCT_SECTIONS + "\n\n#### **子代理协作(SUB-AGENT DELEGATION)**"),
+                "裸模型没有人设：委派段必须紧跟产品事实段，不能被空人设撑出一段空行: " + prompt);
+        assertTrue(prompt.contains("可委派子代理(DELEGATION TARGETS)") && prompt.contains("- id: 9")
+                        && prompt.contains("安全评审员"),
+                "开关打开时必须把可委派目录写进提示词，模型才认得出该派给谁: " + prompt);
+        assertFalse(prompt.contains("成员名单(TEAM ROSTER)"), "非团队会话不渲染团队名单");
+        assertTrue(request.getToolSpec().getToolList().contains(ToolCatalog.CALL_SUB_AGENT),
+                "话术与工具授予同源：说了能委派就必须真的给到委派工具");
+    }
+
     private RuntimeContext context(Long agentId, Long teamId, String input) {
         ExecutionContext identity = ExecutionContext.root(500L, "prompt-regression", null, 7L,
                 AgentPermissionMode.APPROVAL_REQUIRED);

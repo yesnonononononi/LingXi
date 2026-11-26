@@ -96,8 +96,14 @@ public class AgentWorkflowOrchestratorImpl implements AgentWorkflowOrchestrator 
             if (single == null) throw new ClientException("未找到指定的 Agent: " + context.agentId());
             return requestPreparer.buildRequest(singleAgentPrompt(single), context, single.getToolList());
         }
-        // 用户输入只留在用户消息中，不能提升为系统人设。
-        return requestPreparer.buildRequest("", context, null, true);
+        // 用户输入只留在用户消息中，不能提升为系统人设；委派开关打开时补一段可委派目录，
+        // 否则裸模型拿得到 call_sub_agent 却不知道能派给谁，只能靠用户消息里的 id 猜。
+        return requestPreparer.buildRequest(bareModelDelegationPrompt(), context, null, true);
+    }
+
+    /** 裸模型会话的委派话术：没有人设可拼，只补目录与协作规则；开关关闭时保持原样的空人设。 */
+    private String bareModelDelegationPrompt() {
+        return subAgentModeEnabled() ? TeamPromptComposer.soloPrompt("", delegatableTargets()) : "";
     }
 
     /**
