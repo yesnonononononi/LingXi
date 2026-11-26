@@ -45,14 +45,16 @@ const fieldClass =
 
     <div class="border-t border-lx-border-faint px-4 py-3.5 space-y-4">
       <!-- 团队规模上限：真值在设置行（team_size），改完即时生效，不需要重启 -->
-      <div class="space-y-2">
-        <h5 class="text-xs font-medium text-lx-primary-soft">
-          {{ t('settings.teams.maxMemberSizeLabel') }}
-        </h5>
-        <p class="text-lx-fs-sm leading-relaxed text-lx-muted">
-          {{ t('settings.teams.maxMemberSizeDesc', {min: TEAM_SIZE_MIN, max: TEAM_SIZE_MAX}) }}
-        </p>
-        <div class="flex items-center gap-2">
+      <div class="flex items-center justify-between gap-4">
+        <div class="min-w-0">
+          <h5 class="text-xs font-medium text-lx-primary-soft">
+            {{ t('settings.teams.maxMemberSizeLabel') }}
+          </h5>
+          <p class="text-lx-fs-sm leading-relaxed mt-0.5 text-lx-muted">
+            {{ t('settings.teams.maxMemberSizeDesc', {min: TEAM_SIZE_MIN, max: TEAM_SIZE_MAX}) }}
+          </p>
+        </div>
+        <div class="flex shrink-0 items-center gap-2">
           <input
             id="team-size-input"
             v-model.number="teamSizeDraft"
