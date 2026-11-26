@@ -101,14 +101,75 @@ public final class TeamPromptComposer {
      * @param emptyText      名单为空时的占位文案
      */
     public static String roster(List<AgentVO> team, Long excludeAgentId, String emptyText) {
+        return roster(team, excludeAgentId, emptyText, "成员名单(TEAM ROSTER)");
+    }
+
+    /**
+     * 名单渲染的唯一实现：团队与通用委派共用同一套 `- id / name / description` 格式。
+     *
+     * <p>格式必须共用，否则模型会看到两份长相不同的名单，在一份里学会的填法在另一份里失效。</p>
+     *
+     * @param title 名单标题（团队用「成员名单」，通用委派用「可委派子代理」）
+     */
+    public static String roster(List<AgentVO> team, Long excludeAgentId, String emptyText, String title) {
         List<AgentVO> others = team == null ? Collections.emptyList() : team.stream()
                 .filter(agent -> agent != null && agent.getId() != null && !agent.getId().equals(excludeAgentId))
                 .toList();
         if (others.isEmpty()) return emptyText;
 
         List<String> teamDes = others.stream().map(TeamPromptComposer::describeAgent).toList();
-        return "\n\n ### 成员名单(TEAM ROSTER)" +
+        return "\n\n ### " + title +
                 String.join("\n", teamDes);
+    }
+
+    /**
+     * 根执行的通用委派话术：不在团队模式下，但允许把任务交给被标记为通用的子代理。
+     *
+     * <p><b>为什么不用团队话术</b>：团队话术整段都在讲成员名单、主理人身份与邮件协调 ——
+     * 这些在这里一件都不成立。照搬会让模型去发信给不存在的队友，或者自称主理人，
+     * 用户看到的是一套跟自己当前档位对不上的说明。</p>
+     *
+     * @param defaultPrompt Agent 自身人设
+     * @param targets       可委派的通用子代理目录；为空时明确告知「没有可委派的子代理」
+     */
+    public static String soloPrompt(String defaultPrompt, List<AgentVO> targets) {
+        String candidates = roster(targets, null,
+                "（当前没有可委派的子代理；请自行完成任务）", "可委派子代理(DELEGATION TARGETS)");
+        return String.format("""
+                %s
+                #### **子代理协作(SUB-AGENT DELEGATION)**
+                ### 能力说明
+                 - 你不在团队模式下工作，但可以把一段边界清晰的任务交给下面的子代理异步执行。
+                 - 简单任务自己做，不要为了用工具而拆分；需要并行推进或需要独立上下文时才委派。
+                # 职责 :
+                 - 委派受理后立即拿回控制权：可以继续推进其它主线步骤，也可以结束本轮，等系统通知再收口。
+                 - 交付说明与子代理的自述都不是验收依据：必须核验其工作目录里的实际产物与验证记录，
+                   没有可用成果时自己补做或重新委派。
+                # 注意项 :
+                 - 只能委派下面名单里的 Agent，不要编造 id，也不要调用自己。
+                 - 委派时明确交付格式：改动文件清单、自检结论（实际执行的命令与结果）、未决项；没有未决项也要写出来。
+                 - 子任务结束后你会收到一条系统通知（写入你的上下文），不需要轮询，也不要重复委派仍在执行的任务。
+                %s
+                """, defaultPrompt, candidates);
+    }
+
+    /**
+     * 通用子代理话术：被非团队会话委派出来的执行者。
+     *
+     * <p>刻意不提团队、成员名单、主理人 id 与邮件通道 —— 它没有队友也没有团队，那些话术
+     * 只会让模型去找一个不存在的收件人。交付口径仍与团队成员一致，那是验收的唯一依据。</p>
+     */
+    public static String soloWorkerPrompt(String defaultPrompt) {
+        return String.format("""
+                %s
+                #### **子代理任务(SUB-AGENT TASK)**
+                # 身份 :
+                 - 你是被委派的子代理，只对交给你的这段任务负责。
+                # 交付要求 :
+                 - 最终交付必须包含改动文件清单、自检结论（实际执行的命令与结果）、未决项；没有未决项也要明确写出。
+                 - 产物与验证记录必须落在工作目录里，并在最终结果中列出路径。
+                 - 不要越出任务范围修改其它内容，保持上下文干净。
+                """, defaultPrompt);
     }
 
     private static String describeAgent(AgentVO agent) {

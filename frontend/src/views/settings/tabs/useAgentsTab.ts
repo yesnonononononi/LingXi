@@ -29,6 +29,8 @@ export function useAgentsTab() {
     avatar: '',
     prompt: '',
     toolList: [] as string[],
+    /** 是否可作为通用子代理被委派；只在非团队会话的委派目录里生效 */
+    delegatable: false,
   });
   const agentFormError = ref('');
   const isSubmittingAgent = ref(false);
@@ -197,6 +199,7 @@ export function useAgentsTab() {
       avatar: '',
       prompt: '',
       toolList: [],
+      delegatable: false,
     };
     agentFormError.value = '';
     isEditingOrAddingAgent.value = true;
@@ -211,6 +214,7 @@ export function useAgentsTab() {
       avatar: agent.avatar || '',
       prompt: agent.prompt || '',
       toolList: agent.toolList ? [...agent.toolList] : [],
+      delegatable: agent.delegatable === true,
     };
     agentFormError.value = '';
     isEditingOrAddingAgent.value = true;
@@ -271,6 +275,7 @@ export function useAgentsTab() {
           avatar: agentForm.value.avatar.trim(),
           prompt: agentForm.value.prompt.trim(),
           toolList: [...agentForm.value.toolList],
+          delegatable: agentForm.value.delegatable,
         });
                 if (isOk(res.code)) {
           showAgentToast(t('settings.agents.toastUpdated'));
@@ -287,6 +292,7 @@ export function useAgentsTab() {
           avatar: agentForm.value.avatar.trim() || undefined,
           prompt: agentForm.value.prompt.trim(),
           toolList: agentForm.value.toolList.length > 0 ? [...agentForm.value.toolList] : undefined,
+          delegatable: agentForm.value.delegatable,
         });
                 if (isOk(res.code)) {
           showAgentToast(t('settings.agents.toastCreated'));

@@ -59,6 +59,8 @@ public class UserConfig {
     public static final int DEFAULT_MAX_TOKENS = 102400;
     /** 未设置时的流式开关：默认流式，与历史行为一致，升级不改变现有观感。 */
     public static final boolean DEFAULT_STREAM_CHAT = true;
+    /** 未设置时的通用子代理委派开关：默认关闭，升级后工具清单与提示词逐字不变。 */
+    public static final boolean DEFAULT_SUB_AGENT_MODE = false;
     /** 未设置时的重试次数：与框架 RetryConfig 缺省一致，升级不改变现有重试行为。 */
     public static final int DEFAULT_MODEL_RETRIES = 3;
     /** 单次模型调用的重放上限：再多就是对着一条注定失败的请求反复烧钱。 */
@@ -147,6 +149,15 @@ public class UserConfig {
      * （框架的 returnThinking/sendThinking）是两回事，这里只控制前者。</p>
      */
     private Boolean streamChat;
+
+    /**
+     * 非团队会话是否允许委派子代理。
+     *
+     * <p>空值表示未设置，读取时归一到 {@link #DEFAULT_SUB_AGENT_MODE}（关闭）。它与团队绑定正交：
+     * 团队会话按团队名单委派，不受本开关影响；本开关只决定「没有团队时能不能委派」，
+     * 可委派目标限定在 {@code agent.delegatable} 为真的通用池内。</p>
+     */
+    private Boolean subAgentMode;
 
     /**
      * 一次模型调用失败后的最大重放次数；空值表示未设置，读取时归一到 {@link #DEFAULT_MODEL_RETRIES}。
@@ -289,6 +300,19 @@ public class UserConfig {
     /** 读取侧归一：未设置按 {@link #DEFAULT_STREAM_CHAT} 输出，前端与运行时都不必各自猜缺省。 */
     public boolean resolveStreamChat() {
         return this.streamChat == null ? DEFAULT_STREAM_CHAT : this.streamChat;
+    }
+
+    /**
+     * 切换非团队会话的子代理委派开关；{@code null} 表示回到默认（关闭），由读取侧归一。
+     */
+    public void changeSubAgentMode(Boolean subAgentMode) {
+        this.subAgentMode = subAgentMode;
+        update();
+    }
+
+    /** 读取侧归一：未设置按 {@link #DEFAULT_SUB_AGENT_MODE} 输出。 */
+    public boolean resolveSubAgentMode() {
+        return this.subAgentMode == null ? DEFAULT_SUB_AGENT_MODE : this.subAgentMode;
     }
 
     /**

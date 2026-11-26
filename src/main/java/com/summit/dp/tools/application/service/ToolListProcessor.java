@@ -14,6 +14,11 @@ import java.util.Set;
 @Component
 @RequiredArgsConstructor
 public class ToolListProcessor {
+
+    /** 协作类工具全集：取舍只由 {@link OrchestrationRole} 决定，不依赖 Agent 自己配了什么。 */
+    private static final Set<String> COLLABORATION_TOOLS = Set.of(
+            ToolCatalog.CALL_SUB_AGENT, ToolCatalog.PEEK_TEAMMATE_STATE, ToolCatalog.SEND_MAIL_TO_AGENT);
+
     private final ToolCatalog toolCatalog;
 
     public ToolSpec processSpec(List<String> configured, ToolProcessingContext context) {
@@ -43,14 +48,10 @@ public class ToolListProcessor {
                 || tools.contains(ToolCatalog.MODIFY_CHECKLIST) || tools.contains(ToolCatalog.DELETE_CHECKLIST)) {
             tools.add(ToolCatalog.GET_CURRENT_CHECKLIST);
         }
-        if (context.member()) {
-            tools.add(ToolCatalog.SEND_MAIL_TO_AGENT);
-        } else if (context.teamId() != null && context.agentId() != null) {
-            tools.add(ToolCatalog.CALL_SUB_AGENT);
-            // 指挥者专属、固定下发：不依赖 Agent 配置里写没写它。
-            tools.add(ToolCatalog.PEEK_TEAMMATE_STATE);
-            tools.add(ToolCatalog.SEND_MAIL_TO_AGENT);
-        }
+        // 协作工具一律按角色授予并按角色剔除：名单即授权，Agent 配置里写了也不能绕过身份约束。
+        List<String> collaboration = collaborationTools(context);
+        tools.addAll(collaboration);
+        tools.removeIf(name -> COLLABORATION_TOOLS.contains(name) && !collaboration.contains(name));
         // 内核工具（MCP 三级入口、read_skill、compact_context）由框架默认注册并恒准入，
         // 不再由业务侧往名单里塞；这里只补充业务自己的工具。
         if (context.projectMemory()) {
@@ -64,12 +65,32 @@ public class ToolListProcessor {
         else tools.remove(ToolCatalog.READ_IMAGE);
         if (context.imageGeneration()) tools.add(ToolCatalog.GENERATE_IMAGE);
         else tools.remove(ToolCatalog.GENERATE_IMAGE);
-        if (context.member() || context.teamId() == null) {
-            tools.remove(ToolCatalog.CALL_SUB_AGENT);
-            tools.remove(ToolCatalog.PEEK_TEAMMATE_STATE);
-        }
-        if (!context.member() && context.agentId() == null) tools.remove(ToolCatalog.SEND_MAIL_TO_AGENT);
         return tools;
+    }
+
+    /**
+     * 协作工具的授权集合：授予与剔除共用这一个判据，两处各写一份必然漂移。
+     *
+     * <p>三档语义各有边界：<b>团队成员</b>只有邮件（协调靠邮件，没有委派权）；
+     * <b>根执行 + 团队</b>拿到委派、窥探与邮件（目标来源是团队名单）；
+     * <b>根执行 + 非团队</b>只拿委派 —— 没有团队就没有队友名单，窥探没有观察对象，
+     * 邮件也没有收件人语义。子代理的档位全空：委派权不下放，邮件通道也不给。</p>
+     *
+     * <p>返回 {@code List} 而不是 {@code Set}：授予顺序即工具清单顺序，工具清单是提示词
+     * 稳定前缀的一部分，换成无序集合会让同一份配置在不同进程里排出不同顺序。</p>
+     */
+    private static List<String> collaborationTools(ToolProcessingContext context) {
+        if (context.role() == OrchestrationRole.MEMBER) {
+            return List.of(ToolCatalog.SEND_MAIL_TO_AGENT);
+        }
+        if (!OrchestrationRole.isRoot(context.role()) || context.agentId() == null) {
+            return List.of();
+        }
+        if (context.teamId() != null) {
+            return List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.PEEK_TEAMMATE_STATE,
+                    ToolCatalog.SEND_MAIL_TO_AGENT);
+        }
+        return context.delegationEnabled() ? List.of(ToolCatalog.CALL_SUB_AGENT) : List.of();
     }
 
     private Set<String> collectForbiddenTools(Set<String> tools, ToolProcessingContext context) {
@@ -85,7 +106,7 @@ public class ToolListProcessor {
                     if (!effectiveMode.allowsTerminalTools()) {
                         forbidden.add(name);
                     }
-                } else if (!readOnly.contains(name)) {
+                } else if (!readOnly.contains(name) && !isDelegationExempt(name)) {
                     forbidden.add(name);
                 }
             }
@@ -98,5 +119,14 @@ public class ToolListProcessor {
             }
         }
         return forbidden;
+    }
+
+    /**
+     * 只读档的豁免：委派工具自身没有写副作用 —— 子执行的档位由 {@code SubAgentRequestFactory}
+     * 一并下行继承，只读档委派出去的子代理同样改不了文件。因此放行它不会开出绕过只读闸门的通道，
+     * 而拦掉它只会让「只读审阅 + 委派」这个组合直接失效。
+     */
+    private static boolean isDelegationExempt(String toolName) {
+        return ToolCatalog.CALL_SUB_AGENT.equals(toolName);
     }
 }

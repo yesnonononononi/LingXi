@@ -74,10 +74,43 @@ class CallSubAgentTeamResolutionTest {
     }
 
     @Test
-    void missingTeamIdFailsBeforeTeamLookup() {
+    void missingTeamIdFallsBackToTheGenericPoolInsteadOfFailing() {
+        agentWithModel();
+
         ToolExecuteResult result = tool().execute(execution(new HashMap<>()));
 
-        assertTrue(result.getToolOutput().contains("未确定当前协作团队，无法委派任务"));
-        verifyNoInteractions(agents, teams);
+        // 没有团队不再是硬失败：目标资格改由「通用子代理标记」判定，团队服务根本不该被调用
+        assertTrue(result.getToolOutput().contains("未被标记为通用子代理"));
+        assertFalse(result.getToolOutput().contains("未确定当前协作团队"));
+        verifyNoInteractions(teams);
+    }
+
+    @Test
+    void delegatableAgentPassesTheGenericPoolGateWithoutTeam() {
+        AgentVO agent = new AgentVO();
+        agent.setId(7L);
+        agent.setModelId(3L);
+        agent.setDelegatable(true);
+        when(agents.findById(7L)).thenReturn(Result.success(agent));
+
+        ToolExecuteResult result = tool().execute(execution(new HashMap<>()));
+
+        // 通用池资格已放行（后续编排缺少协作者，这里的断言只守住「不再被入口拒绝」）
+        assertFalse(result.getToolOutput().contains("未确定当前协作团队"));
+        assertFalse(result.getToolOutput().contains("未被标记为通用子代理"));
+        verifyNoInteractions(teams);
+    }
+
+    @Test
+    void delegatingToItselfIsRejected() {
+        AgentVO agent = new AgentVO();
+        agent.setId(7L);
+        agent.setModelId(3L);
+        agent.setDelegatable(true);
+        when(agents.findById(7L)).thenReturn(Result.success(agent));
+
+        ToolExecuteResult result = tool().execute(execution(Map.of(ExecutionAttributes.AGENT_ID, "7")));
+
+        assertTrue(result.getToolOutput().contains("不能委派任务给自己"));
     }
 }

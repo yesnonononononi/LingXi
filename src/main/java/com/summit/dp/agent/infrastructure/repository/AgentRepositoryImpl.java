@@ -1,5 +1,6 @@
 package com.summit.dp.agent.infrastructure.repository;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -42,6 +43,12 @@ public class AgentRepositoryImpl extends AbstractRepository<Agent, AgentPO, Long
     }
 
     @Override
+    public Collection<Agent> findDelegatable() {
+        return mapper.selectList(new LambdaQueryWrapper<AgentPO>().eq(AgentPO::getDelegatable, true))
+                .stream().map(this::toModel).toList();
+    }
+
+    @Override
     protected Agent toModel(AgentPO po) {
         return Agent.builder()
                 .id(po.getId())
@@ -51,6 +58,7 @@ public class AgentRepositoryImpl extends AbstractRepository<Agent, AgentPO, Long
                 .prompt(po.getPrompt())
                 .description(po.getDescription())
                 .avatar(po.getAvatar())
+                .delegatable(Boolean.TRUE.equals(po.getDelegatable()))
                 .status(po.getStatus())
                 .build();
     }
@@ -65,6 +73,7 @@ public class AgentRepositoryImpl extends AbstractRepository<Agent, AgentPO, Long
                .prompt(model.getPrompt())
                .description(model.getDescription())
                .avatar(model.getAvatar())
+               .delegatable(model.isDelegatable())
                .status(model.getStatus())
                .build();
     }

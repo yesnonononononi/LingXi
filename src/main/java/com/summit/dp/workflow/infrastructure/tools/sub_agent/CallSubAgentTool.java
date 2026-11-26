@@ -30,22 +30,24 @@ import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-import java.util.Objects;
-
 /**
- * 委派工具：把一段任务交给团队里的另一个 Agent 并<b>立即受理</b>，让指挥者继续推进本轮其它工作。
+ * 委派工具：把一段任务交给另一个 Agent 并<b>立即受理</b>，让调用者继续推进本轮其它工作。
  *
- * <p>本类只做<b>请求线程内的编排</b>：校验参数与成员资格 → 解析目标子会话 → 组装请求 →
+ * <p>目标来源有且只有两种，互斥且各有权威：<b>团队会话</b>取团队名单（团队成员不必标记通用）；
+ * <b>非团队会话</b>取通用子代理池（{@code agent.delegatable = true}）。判定收在
+ * {@link SubAgentToolScope#validateDelegationTarget} 一处，本类不再写第二份。</p>
+ *
+ * <p>本类只做<b>请求线程内的编排</b>：校验参数与目标资格 → 解析目标子会话 → 组装请求 →
  * <b>提交前登记</b>子执行 → 提交异步任务 → 渲染受理回执。真正的建行 / 落账 / 跑子 loop 由
  * {@link AsyncDelegationSubmitter} 在异步线程内独立完成。各块可独立理解的逻辑都落在协作者上：
  * 请求组装见 {@link SubAgentRequestFactory}，复用与建行见 {@link SubSessionResolver}。</p>
  *
- * <p>只有一种运行模式（协作式异步）：委派是「先受理、后核验」——回执只是受理，交付以成员工作
+ * <p>只有一种运行模式（协作式异步）：委派是「先受理、后核验」——回执只是受理，交付以子代理工作
  * 目录里的实际产物与验证记录为准。编排顺序里有两处不能调换：<b>组装请求必须早于登记</b>
  * （组装失败即返回错误，不产生任何登记残留）；<b>登记必须早于提交</b>（提交失败要能撤销登记，
  * 不留孤儿）。</p>
  *
- * NOTICE: The task dispatched by the commander will be injected into the target context as a {@link UserMessageEntity}
+ * NOTICE: The delegated task will be injected into the target context as a {@link UserMessageEntity}
  */
 @Slf4j
 @AllArgsConstructor
@@ -121,10 +123,6 @@ public class CallSubAgentTool implements ToolExecutor {
         }
 
         String workDir = resolveWorkDir(argument, toolExecution);
-        Long teamId = toolScope.resolveTeamId(toolExecution);
-        if (teamId == null) {
-            return ToolExecuteResult.err("未确定当前协作团队，无法委派任务");
-        }
 
         Long agentId = argument.getAgentId();
         AgentVO agent = agentService.findById(agentId).getData();
@@ -135,13 +133,19 @@ public class CallSubAgentTool implements ToolExecutor {
             return ToolExecuteResult.err("子 Agent 未配置模型，请先为该 Agent 绑定模型");
         }
 
-        TeamVO team = teamService.findById(teamId).getData();
-        if (team == null) {
-            return ToolExecuteResult.err("未找到指定的团队: " + teamId);
+        // 团队模式的目标来源是团队名单，非团队模式是「通用子代理池」：两条来源互斥，
+        // 判定收在 {@link SubAgentToolScope#validateDelegationTarget} 一处，不在本类再写一份。
+        Long teamId = toolScope.resolveTeamId(toolExecution);
+        TeamVO team = null;
+        if (teamId != null) {
+            team = teamService.findById(teamId).getData();
+            if (team == null) {
+                return ToolExecuteResult.err("未找到指定的团队: " + teamId);
+            }
         }
-        ToolExecuteResult membershipError = validateMembership(agentId, team);
-        if (membershipError != null) {
-            return membershipError;
+        ToolExecuteResult targetError = toolScope.validateDelegationTarget(agent, team, toolExecution);
+        if (targetError != null) {
+            return targetError;
         }
 
         return executeChildAsync(toolExecution, argument, agent, team, workDir);
@@ -199,14 +203,6 @@ public class CallSubAgentTool implements ToolExecutor {
             return ToolExecuteResult.err("未说明需要委派的具体任务");
         }
         return null;
-    }
-
-    /** 委派不能发给自己：团队名单里包含自己，所以成员资格之外还要单独挡一次。 */
-    private ToolExecuteResult validateMembership(Long agentId, TeamVO team) {
-        if (Objects.equals(agentId, team.getCommanderAgentId())) {
-            return ToolExecuteResult.err("不能委派任务给自己");
-        }
-        return toolScope.validateMembership(agentId, team);
     }
 
     private static String resolveWorkDir(CallSubAgentToolArgument argument, ToolExecution toolExecution) {

@@ -11,12 +11,16 @@ import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.tools.application.service.ToolListProcessor;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.user_configs.application.service.SettingsProvider;
+import com.summit.dp.user_configs.application.vo.SettingsView;
+import com.summit.dp.user_configs.domain.model.UserConfig;
 import com.summit.dp.workflow.application.chat.ExecutionContext;
 import com.summit.dp.workflow.application.chat.RequestPreparer;
 import com.summit.dp.workflow.application.chat.RequestPreparerTestSupport;
 import com.summit.dp.workflow.application.chat.RuntimeContext;
 import com.summit.dp.workflow.application.chat.RuntimeContextTestSupport;
 import com.summit.dp.workflow.infrastructure.policy.SkillRootResolver;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -24,6 +28,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -48,6 +53,14 @@ import static org.mockito.Mockito.when;
  * 已注册工具，模型于是调用这两个工具、收到「未确定当前协作团队」/「当前执行未绑定 Agent」。</p>
  */
 class CollaborationToolExposureTest {
+
+    /** 委派开关（全局设置投影）：默认关闭，个别用例按需打开；断言前 {@code @BeforeEach} 复位。 */
+    private boolean subAgentMode;
+
+    @BeforeEach
+    void resetSwitches() {
+        subAgentMode = false;
+    }
 
     private static final Set<String> REGISTERED = Set.of(
             ToolCatalog.CALL_SUB_AGENT, ToolCatalog.SEND_MAIL_TO_AGENT, ToolCatalog.CREATE_PLAN,
@@ -199,16 +212,38 @@ class CollaborationToolExposureTest {
     }
 
     @Test
-    @DisplayName("单 Agent 直聊（有 Agent、无团队）：保留发信，剔除委派")
-    void singleAgentKeepsMailButNotDelegation() {
+    @DisplayName("单 Agent 直聊（有 Agent、无团队、委派开关关闭）：协作工具全部剔除")
+    void singleAgentWithoutTeamGetsNoCollaborationTools() {
         AgentRequest request = request(5L, null,
                 List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.SEND_MAIL_TO_AGENT));
 
         List<String> tools = request.getToolSpec().getToolList();
         assertNotNull(tools);
-        assertTrue(tools.contains(ToolCatalog.SEND_MAIL_TO_AGENT),
-                "发件人身份来自当前执行，已绑定 Agent 即可发信");
-        assertFalse(tools.contains(ToolCatalog.CALL_SUB_AGENT), "委派只在团队里成立");
+        assertFalse(tools.contains(ToolCatalog.CALL_SUB_AGENT), "开关关闭时非团队会话没有委派权");
+        assertFalse(tools.contains(ToolCatalog.SEND_MAIL_TO_AGENT), "没有团队就没有队友与收件人");
+    }
+
+    @Test
+    @DisplayName("单 Agent 直聊 + 委派开关打开：只保留委派，仍不给邮件")
+    void singleAgentWithDelegationSwitchKeepsOnlyDelegation() {
+        subAgentMode = true;
+        AgentRequest request = request(5L, null,
+                List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.PEEK_TEAMMATE_STATE, ToolCatalog.SEND_MAIL_TO_AGENT));
+
+        List<String> tools = request.getToolSpec().getToolList();
+        assertEquals(List.of(ToolCatalog.CALL_SUB_AGENT), tools,
+                "通用委派模式只开委派通道：窥探没有观察对象，邮件没有收件人");
+    }
+
+    @Test
+    @DisplayName("团队会话不受委派开关影响：开关关闭时指挥者照旧拿到全部协作工具")
+    void teamCommanderIgnoresTheDelegationSwitch() {
+        subAgentMode = false;
+        AgentRequest request = request(7L, 3L,
+                List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.PEEK_TEAMMATE_STATE, ToolCatalog.SEND_MAIL_TO_AGENT));
+
+        assertEquals(List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.PEEK_TEAMMATE_STATE, ToolCatalog.SEND_MAIL_TO_AGENT),
+                request.getToolSpec().getToolList(), "有 teamId 就以团队名单为准，全局开关不参与判定");
     }
 
     @Test
@@ -303,6 +338,7 @@ class CollaborationToolExposureTest {
                 .mcpService(mcpService)
                 .skillRootResolver(skillRootResolver)
                 .runtimeConfigurations(RuntimeConfigurationTestSupport.create())
+                .settingsProvider(settingsProvider(subAgentMode))
                 .build();
 
         // executionId 必须非空：buildRequest 不再自造身份，缺身份即视为「prepare 没跑」并直接报错。
@@ -314,6 +350,15 @@ class CollaborationToolExposureTest {
                 mode, false, null, vision);
 
         return preparer.buildRequest("prompt", context, configuredTools);
+    }
+
+    /** 设置投影：只关心委派开关，其余字段走缺省（null / 已归一的值）。 */
+    private static SettingsProvider settingsProvider(boolean subAgentMode) {
+        SettingsProvider provider = mock(SettingsProvider.class);
+        when(provider.current()).thenReturn(Optional.of(new SettingsView(null, null, null, null, null, null,
+                null, null, 1, null, null, 1, true,
+                UserConfig.DEFAULT_MODEL_RETRIES, UserConfig.DEFAULT_MODEL_RETRY_DELAY_MS, subAgentMode)));
+        return provider;
     }
 
     private static McpConfig mcpConfig(boolean present) {

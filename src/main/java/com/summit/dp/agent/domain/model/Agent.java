@@ -36,6 +36,13 @@ public class Agent {
     private String description;
     /** 头像（Emoji 或图片 URL），可空 */
     private String avatar;
+    /**
+     * 是否可作为子代理被委派。
+     *
+     * <p>它是「通用子代理池」的准入标记：只有为真的 Agent 才会出现在非团队会话的可委派目录里，
+     * 也是委派入口的严格校验依据。团队模式不走这个标记 —— 团队会话的委派目标来自团队名单。</p>
+     */
+    private boolean delegatable;
     /** 状态: 1正常 0禁用 */
     private Integer status;
     private Instant updateAt;
@@ -112,6 +119,12 @@ public class Agent {
         if (avatar.length() > AVATAR_MAX_LENGTH)
             throw new ClientException("Agent头像长度不能超过" + AVATAR_MAX_LENGTH);
         this.avatar = avatar.isEmpty() ? null : avatar;
+        update();
+    }
+
+    /** 切换「可作为子代理被委派」标记；两个方向都合法，没有需要拒绝的取值。 */
+    public void changeDelegatable(boolean delegatable) {
+        this.delegatable = delegatable;
         update();
     }
 

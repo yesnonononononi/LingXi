@@ -32,6 +32,8 @@ public class AgentPO {
     private String prompt;
     private String description;
     private String avatar;
+    /** 是否可作为子代理被委派（通用子代理池的准入标记） */
+    private Boolean delegatable;
     private Integer status;
     private Instant createTime;
     private Instant updateTime;

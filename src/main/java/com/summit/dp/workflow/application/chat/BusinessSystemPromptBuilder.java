@@ -97,18 +97,18 @@ public class BusinessSystemPromptBuilder {
     /**
      * 成员提示词：职责与名单 → 项目记忆，全部是跨委派恒定的内容。
      *
+     * <p>团队为空表示「通用子代理」：它没有队友也没有主理人，走独任执行者话术，
+     * 否则会收到一份「你是团队成员、主理人 agentId 未提供」的自相矛盾说明。</p>
+     *
      * <p>刻意不带渲染语法段与委派上下文：前者是给用户的正文契约；后者每次委派都不同，
      * 而框架把系统消息当<b>稳定前缀</b>——复用子会话时一旦内容变了就如实替换并宣布前缀失效
      * （{@code SYSTEM_PROMPT_REPLACED}），放进来等于每次委派都把整段前缀打穿。</p>
      */
     public String buildMemberPrompt(AgentVO agent, TeamVO team, WorkspaceSpec workspace) {
-        String rolePrompt = TeamPromptComposer.memberPrompt(
-                agent.getPrompt(),
-                team == null ? null : team.getAgents(),
-                agent.getId(),
-                team == null ? null : team.getCommanderAgentId(),
-                team == null ? null : team.getDescription()
-        );
+        String rolePrompt = team == null
+                ? TeamPromptComposer.soloWorkerPrompt(agent.getPrompt())
+                : TeamPromptComposer.memberPrompt(agent.getPrompt(), team.getAgents(), agent.getId(),
+                        team.getCommanderAgentId(), team.getDescription());
         String memoryPrompt = projectMemoryPrompt.load(workspace);
         return memoryPrompt.isEmpty() ? rolePrompt : rolePrompt + "\n" + memoryPrompt;
     }

@@ -8,11 +8,14 @@ import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.team.application.service.TeamService;
 import com.summit.dp.team.application.vo.TeamVO;
+import com.summit.dp.user_configs.application.service.SettingsProvider;
+import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.summit.dp.workflow.infrastructure.harness.agent.IChatAgent;
 import com.summit.dp.workflow.infrastructure.harness.agent.SubAgent;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -28,6 +31,8 @@ public class AgentWorkflowOrchestratorImpl implements AgentWorkflowOrchestrator 
     private final RequestPreparer requestPreparer;
     private final AgentService agentService;
     private final IChatAgent agent;
+    /** 全局委派开关的唯一读取点：与团队绑定正交，只影响非团队会话。 */
+    private final SettingsProvider settingsProvider;
 
     /** 受理阶段：只登记不运行。 */
     @Override
@@ -89,10 +94,32 @@ public class AgentWorkflowOrchestratorImpl implements AgentWorkflowOrchestrator 
         if (context.agentId() != null) {
             AgentVO single = agentService.findById(context.agentId()).getData();
             if (single == null) throw new ClientException("未找到指定的 Agent: " + context.agentId());
-            return requestPreparer.buildRequest(single.getPrompt(), context, single.getToolList());
+            return requestPreparer.buildRequest(singleAgentPrompt(single), context, single.getToolList());
         }
         // 用户输入只留在用户消息中，不能提升为系统人设。
         return requestPreparer.buildRequest("", context, null, true);
+    }
+
+    /**
+     * 单 Agent 会话的人设：开委派时换成「通用委派」话术，否则原样用它自己的提示词。
+     *
+     * <p>不复用团队话术：团队成员名单、主理人身份与邮件协调在非团队会话里一件都不成立，
+     * 照搬会让模型去发信给不存在的队友、或者自称主理人。</p>
+     */
+    private String singleAgentPrompt(AgentVO single) {
+        return subAgentModeEnabled()
+                ? TeamPromptComposer.soloPrompt(single.getPrompt(), delegatableTargets())
+                : single.getPrompt();
+    }
+
+    /** 全局委派开关：设置行未配置时按关闭处理，与 {@code UserConfig#DEFAULT_SUB_AGENT_MODE} 同源。 */
+    private boolean subAgentModeEnabled() {
+        return settingsProvider.current().map(SettingsView::subAgentMode).orElse(false);
+    }
+
+    /** 可委派目录：只列被标记为通用的 Agent；委派入口按同一标记做严格校验。 */
+    private List<AgentVO> delegatableTargets() {
+        return agentService.listDelegatable().getData();
     }
 
 }

@@ -13,6 +13,8 @@ public class AgentVO {
     private String description;
     /** 头像（Emoji 或图片 URL），可空 */
     private String avatar;
+    /** 是否可作为子代理被委派；非团队会话的可委派目录只列它为真的 Agent */
+    private Boolean delegatable;
     private List<String> toolList;
     private String prompt;
     /** 状态: 1正常 0禁用 */

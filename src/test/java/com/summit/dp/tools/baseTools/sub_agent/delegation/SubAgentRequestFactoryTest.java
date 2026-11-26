@@ -400,6 +400,23 @@ class SubAgentRequestFactoryTest {
     }
 
     @Test
+    @DisplayName("非团队委派（team 为空）：独任执行者话术，没有名单、主理人与邮件通道")
+    void soloChildGetsWorkerPromptWithoutTeamTalk() {
+        stubModel();
+
+        AgentVO worker = agent(6L, "架构师", "你是架构师");
+        worker.setToolList(null);
+
+        AgentRequest request = build(worker, null, parentToolExecution());
+
+        assertEquals(List.of(), request.getToolSpec().getToolList(), "没有团队就没有队友与收件人，邮件通道不给");
+        String prompt = request.getContextSpec().getSystemPrompt();
+        assertFalse(prompt.contains("### 成员名单(TEAM ROSTER)"), "无团队时不该渲染团队名单: " + prompt);
+        assertFalse(prompt.contains("主理人"), "无团队时不该出现主理人说法: " + prompt);
+        assertTrue(prompt.contains("交付要求"), "交付口径必须保留，它是验收的唯一依据");
+    }
+
+    @Test
     @DisplayName("首派：messages 只有本次任务，不带任何历史")
     void freshDelegationCarriesOnlyCurrentTask() {
         stubModel();

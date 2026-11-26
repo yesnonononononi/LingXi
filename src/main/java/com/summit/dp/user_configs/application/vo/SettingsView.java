@@ -39,7 +39,9 @@ public record SettingsView(
         /* 一次模型调用失败后的最大重放次数；已在投影时归一，不会为 null。0 = 不重试。 */
         int modelMaxRetries,
         /* 相邻两次重放的最长等待间隔毫秒数；已在投影时归一，不会为 null。 */
-        int modelMaxRetryDelayMs
+        int modelMaxRetryDelayMs,
+        /* 非团队会话是否允许委派子代理；已在投影时归一，不会为 null。团队会话不受它影响。 */
+        boolean subAgentMode
 ) {
     /**
      * 兼容既有调用：未配置专用压缩模型（沿用对话模型做摘要）。
@@ -70,7 +72,7 @@ public record SettingsView(
         this(workspaceType, permissionMode, planMaxReminders, modelId, agentId, maxTokens,
                 reasoningEffort, skillDir, teamSize, compactModelId, imageModelId, imageGenerationMaxCalls,
                 UserConfig.DEFAULT_STREAM_CHAT, UserConfig.DEFAULT_MODEL_RETRIES,
-                UserConfig.DEFAULT_MODEL_RETRY_DELAY_MS);
+                UserConfig.DEFAULT_MODEL_RETRY_DELAY_MS, UserConfig.DEFAULT_SUB_AGENT_MODE);
     }
 
     /**
@@ -86,6 +88,7 @@ public record SettingsView(
                         boolean streamChat) {
         this(workspaceType, permissionMode, planMaxReminders, modelId, agentId, maxTokens,
                 reasoningEffort, skillDir, teamSize, compactModelId, imageModelId, imageGenerationMaxCalls,
-                streamChat, UserConfig.DEFAULT_MODEL_RETRIES, UserConfig.DEFAULT_MODEL_RETRY_DELAY_MS);
+                streamChat, UserConfig.DEFAULT_MODEL_RETRIES, UserConfig.DEFAULT_MODEL_RETRY_DELAY_MS,
+                UserConfig.DEFAULT_SUB_AGENT_MODE);
     }
 }

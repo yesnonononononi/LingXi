@@ -68,7 +68,8 @@ public class DefaultSettingsProvider implements SettingsProvider {
                 effectiveSkillDir(config.getSkillDir()),
                 config.getTeamSize() == null ? defaultTeamSize : config.getTeamSize(),
                 config.getCompactModelId(), config.getImageModelId(), config.resolveImageGenerationMaxCalls(),
-                config.resolveStreamChat(), config.resolveModelMaxRetries(), config.resolveModelMaxRetryDelayMs());
+                config.resolveStreamChat(), config.resolveModelMaxRetries(), config.resolveModelMaxRetryDelayMs(),
+                config.resolveSubAgentMode());
     }
 
     /** 与 {@link UserConfig#defaultConfig()} 同源的缺省值；仅在设置行不存在时使用。 */

@@ -2,6 +2,7 @@ package com.summit.dp.workflow.infrastructure.tools.sub_agent;
 
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
+import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
@@ -45,6 +46,35 @@ public class SubAgentToolScope {
         boolean memberExists = team.getAgents() != null && team.getAgents().stream()
                 .anyMatch(agent -> agent != null && Objects.equals(agent.getId(), agentId));
         return memberExists ? null : ToolExecuteResult.err("指定的团队中不包含该Agent: " + agentId);
+    }
+
+    /**
+     * 委派目标的资格判定：团队模式看名单，通用模式看「可委派」标记，两种模式都拒绝委派给自己。
+     *
+     * <p>两条来源互斥且各有权威：团队会话以团队名单为准（成员不必标记通用），非团队会话以
+     * {@code agent.delegatable} 为准。目录已经按标记过滤过，入口这一层再校验一次不是冗余 ——
+     * 模型完全可以猜一个未标记的 id，只靠提示词约束等于没约束。</p>
+     */
+    public ToolExecuteResult validateDelegationTarget(AgentVO agent, TeamVO team, ToolExecution toolExecution) {
+        Long agentId = agent == null ? null : agent.getId();
+        if (agentId == null) {
+            return ToolExecuteResult.err("未确定被委派的 Agent");
+        }
+        if (Objects.equals(agentId, resolveCallerAgentId(toolExecution))) {
+            return ToolExecuteResult.err("不能委派任务给自己");
+        }
+        if (team != null) {
+            return validateMembership(agentId, team);
+        }
+        return Boolean.TRUE.equals(agent.getDelegatable())
+                ? null
+                : ToolExecuteResult.err("指定的 Agent 未被标记为通用子代理，无法委派: " + agentId);
+    }
+
+    /** 调用方 Agent 身份：根执行与子执行的 {@code AGENT_ID} 都由请求准备阶段写入。 */
+    public Long resolveCallerAgentId(ToolExecution toolExecution) {
+        Map<String, Object> attributes = toolExecution == null ? null : toolExecution.getAttributes();
+        return ExecutionAttributes.readLong(attributes, ExecutionAttributes.AGENT_ID);
     }
 
     /**

@@ -26,4 +26,7 @@ public interface AgentService {
     Result<Void> delById(Long id);
 
     Result<List<AgentVO>> queryIn(Collection<Long> ids);
+
+    /** 可被委派的通用子代理池（{@code delegatable = true}）；非团队会话的目标目录只取它。 */
+    Result<List<AgentVO>> listDelegatable();
 }

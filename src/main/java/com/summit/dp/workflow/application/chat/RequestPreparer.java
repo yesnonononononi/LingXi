@@ -45,6 +45,7 @@ import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.shared.vo.WorkspaceVO;
 import com.summit.dp.team.application.service.TeamService;
 import com.summit.dp.team.application.vo.TeamVO;
+import com.summit.dp.tools.application.service.OrchestrationRole;
 import com.summit.dp.tools.application.service.ToolListProcessor;
 import com.summit.dp.tools.application.service.ToolProcessingContext;
 import com.summit.dp.turn.application.port.ActiveGoalQuery;
@@ -593,6 +594,9 @@ public class RequestPreparer {
                 .toolSpec(toolListProcessor.processSpec(toolList, ToolProcessingContext.builder()
                         .defaultAgent(defaultAgent)
                         .imageGeneration(imageGeneration)
+                        // 根执行恒为 ROOT：子执行身份只能由委派方显式给出，根执行不会误判成子档。
+                        .role(OrchestrationRole.ROOT)
+                        .delegationEnabled(settings != null && settings.subAgentMode())
                         .agentId(context.agentId()).teamId(context.teamId()).vision(context.vision())
                         .permissionMode(context.permissionMode()).requirePlan(context.requirePlan())
                         .mcpConfig(mcpConfig).skillRoot(skillRoot).projectMemory(context.workspace() != null).build()))

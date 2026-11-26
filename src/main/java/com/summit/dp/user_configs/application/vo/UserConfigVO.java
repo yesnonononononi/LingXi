@@ -45,6 +45,8 @@ public class UserConfigVO {
     private Integer imageGenerationMaxCalls;
     /** 普通模型请求是否流式输出；未设置已归一为 true（流式）。 */
     private Boolean streamChat;
+    /** 非团队会话是否允许委派子代理；未设置已归一为 false（关闭）。 */
+    private Boolean subAgentMode;
     /** 一次模型调用失败后的最大重放次数；未设置已归一为 3，0 表示不重试。 */
     private Integer modelMaxRetries;
     /** 相邻两次重放的最长等待间隔（毫秒）；未设置已归一为 10000。 */

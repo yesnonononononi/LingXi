@@ -109,7 +109,13 @@ public class AgentServiceImpl implements AgentService {
             return Result.success(List.of());
         return Result.success(repository.findList(ids).stream().map(this::toVO).toList());
     }
-        /** 只应用本次传入（非 null）的字段；未传入表示不修改。 */
+
+    @Override
+    public Result<List<AgentVO>> listDelegatable() {
+        return Result.success(repository.findDelegatable().stream().map(this::toVO).toList());
+    }
+
+    /** 只应用本次传入（非 null）的字段；未传入表示不修改。 */
     private Agent applyChanges(AgentCommand command, Agent agent) {
         if (command.getDescription() != null) agent.changeDescription(command.getDescription());
         if (command.getName() != null) agent.changeName(command.getName());
@@ -117,6 +123,7 @@ public class AgentServiceImpl implements AgentService {
         if (command.getToolList() != null) agent.changeTools(command.getToolList());
         if (command.getPrompt() != null) agent.changePrompt(command.getPrompt());
         if (command.getAvatar() != null) agent.changeAvatar(command.getAvatar());
+        if (command.getDelegatable() != null) agent.changeDelegatable(command.getDelegatable());
         return agent;
     }
 
@@ -140,6 +147,7 @@ public class AgentServiceImpl implements AgentService {
                 .prompt(command.getPrompt())
                 .description(command.getDescription())
                 .avatar(command.getAvatar())
+                .delegatable(Boolean.TRUE.equals(command.getDelegatable()))
                 .build();
     }
 }

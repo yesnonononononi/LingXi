@@ -97,6 +97,8 @@ public class UserConfigRequest {
     /** 普通模型请求是否流式输出（空表示保持原值；显式布尔才是设置项） */
     private Boolean streamChat;
     private boolean streamChatPresent;
+    /** 非团队会话是否允许委派子代理（空表示保持原值；显式布尔才是设置项） */
+    private Boolean subAgentMode;
 
     /** 最大重试次数（0 = 不重试；不传保持原值） */
     private Integer modelMaxRetries;

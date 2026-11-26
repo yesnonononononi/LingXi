@@ -23,6 +23,7 @@ import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.model.WorkspaceType;
 import com.summit.dp.shared.vo.WorkspaceVO;
 import com.summit.dp.team.application.vo.TeamVO;
+import com.summit.dp.tools.application.service.OrchestrationRole;
 import com.summit.dp.tools.application.service.ToolListProcessor;
 import com.summit.dp.tools.application.service.ToolProcessingContext;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
@@ -130,7 +131,9 @@ public class SubAgentRequestFactory {
                         .attributes(childAttributes(subAgent, toolExecution, subSessionId, childModel, resolvedWorkspace.id()))
                         .build())
                 .toolSpec(toolListProcessor.processSpec(subAgent.getToolList(), ToolProcessingContext.builder()
-                        .member(true).agentId(subAgent.getId())
+                        // 有团队就是团队成员（可邮件协调），没有团队就是通用子代理（无队友、无邮件通道）。
+                        .role(team == null ? OrchestrationRole.SOLO : OrchestrationRole.MEMBER)
+                        .agentId(subAgent.getId())
                         .imageGeneration(imageGeneration)
                         .teamId(ExecutionAttributes.readLong(toolExecution.getAttributes(), ExecutionAttributes.TEAM_ID))
                         .vision(childModel.vision()).permissionMode(permissionMode).skillRoot(skillRoot)

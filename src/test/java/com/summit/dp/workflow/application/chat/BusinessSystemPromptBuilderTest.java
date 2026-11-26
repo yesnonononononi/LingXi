@@ -91,14 +91,16 @@ class BusinessSystemPromptBuilderTest {
     }
 
     @Test
-    void memberAcceptsMissingTeam() {
+    void missingTeamIsAStandaloneWorkerNotATeamMember() {
         AgentVO member = new AgentVO();
         member.setId(6L);
         member.setPrompt("成员人设");
 
         String prompt = new BusinessSystemPromptBuilder("").buildMemberPrompt(member, null);
-        assertTrue(prompt.contains("主理人的 agentId 是 未提供"));
-        assertTrue(prompt.contains("（暂无其他团队成员）"));
+        // 没有团队就没有主理人与队友名单：走独任执行者话术，交付口径不变
+        assertFalse(prompt.contains("主理人的 agentId 是"), "无团队时不该出现主理人说法: " + prompt);
+        assertFalse(prompt.contains("暂无其他团队成员"));
+        assertTrue(prompt.contains("交付要求"));
         assertFalse(prompt.contains("任务上下文"));
     }
 

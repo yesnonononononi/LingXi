@@ -52,6 +52,13 @@ export const useUserConfigStore = defineStore('userConfig', () => {
   const skillDir = ref<string>('');
   /** 团队最大成员数（同上）。 */
   const teamSize = ref<number | null>(null);
+  /**
+   * 通用子代理委派模式（全局开关，后端 user_configs.sub_agent_mode）。
+   *
+   * <p>开启后非团队会话的根执行可以用 `call_sub_agent` 委派给标记为通用的 Agent；
+   * 团队会话走团队名单，不受这里影响。</p>
+   */
+  const subAgentMode = ref<boolean>(false);
   /** 专用压缩模型（关联 model_config.id）；null 表示沿用对话模型做摘要。 */
   const compactModelId = ref<string | number | null>(null);
   /** 指令预测模型（关联 model_config.id）；null 表示关闭指令预测。与压缩模型独立。 */
@@ -142,6 +149,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     dataDir.value = config?.dataDir ?? '';
     skillDir.value = config?.skillDir ?? '';
     teamSize.value = config?.teamSize ?? null;
+    subAgentMode.value = config?.subAgentMode === true;
     compactModelId.value = config?.compactModelId ?? null;
     predicateModelId.value = config?.predicateModelId ?? null;
     imageModelId.value = config?.imageModelId ?? null;
@@ -221,6 +229,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     | 'dataDir'
     | 'skillDir'
     | 'teamSize'
+    | 'subAgentMode'
     | 'compactModelId'
     | 'predicateModelId'
     | 'imageModelId'
@@ -245,6 +254,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
       case 'dataDir': return dataDir.value;
       case 'skillDir': return skillDir.value;
       case 'teamSize': return teamSize.value;
+      case 'subAgentMode': return subAgentMode.value;
       case 'compactModelId': return compactModelId.value;
       case 'predicateModelId': return predicateModelId.value;
       case 'imageModelId': return imageModelId.value;
@@ -271,6 +281,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
       case 'dataDir': dataDir.value = value as string; break;
       case 'skillDir': skillDir.value = value as string; break;
       case 'teamSize': teamSize.value = value as number | null; break;
+      case 'subAgentMode': subAgentMode.value = value as boolean; break;
       case 'compactModelId': compactModelId.value = value as string | number | null; break;
       case 'predicateModelId': predicateModelId.value = value as string | number | null; break;
       case 'imageModelId': imageModelId.value = value as string | number | null; break;
@@ -431,6 +442,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     dataDir,
     skillDir,
     teamSize,
+    subAgentMode,
     compactModelId,
     predicateModelId,
     imageModelId,

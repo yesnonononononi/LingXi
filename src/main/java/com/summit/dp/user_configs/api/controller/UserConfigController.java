@@ -62,7 +62,8 @@ public class UserConfigController {
                 request.getPluginPrefsJson(),
                 request.isPluginPrefsJsonPresent(),
                 request.getModelMaxRetries(),
-                request.getModelMaxRetryDelayMs()
+                request.getModelMaxRetryDelayMs(),
+                request.getSubAgentMode()
         );
     }
 }

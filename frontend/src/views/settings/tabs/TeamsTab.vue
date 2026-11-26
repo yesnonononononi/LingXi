@@ -2,7 +2,8 @@
 import {computed} from 'vue';
 import LxListCard from '../../../components/common/LxListCard.vue';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
-import {TEAM_SIZE_MAX, TEAM_SIZE_MIN, useTeamsTab} from './useTeamsTab';
+import {useTeamsTab} from './useTeamsTab';
+import TeamsAdvancedSettings from './TeamsAdvancedSettings.vue';
 import {useTheme} from '../../../composables/useTheme';
 import {useI18n} from '../../../i18n';
 import {avatarOptionPrefix, isImageAvatar} from '../../../utils/avatar';
@@ -31,9 +32,6 @@ const {
   teamToast,
   agentsList,
   maxMemberSize,
-  teamSizeInput,
-  isSavingTeamSize,
-  saveTeamSize,
   getAgentName,
   loadTeams,
   startAddTeam,
@@ -74,40 +72,6 @@ const selectCommander = (value: string) => {
 
     <!-- 列表视图 -->
     <div v-if="!isEditingOrAddingTeam" class="space-y-4">
-      <!-- 团队规模上限：真值在设置行（team_size），改完即时生效，不需要重启 -->
-      <div
-        class="flex items-center justify-between pb-3 border-b"
-        :class="isDark ? 'border-lx-border-subtle' : 'border-lx-border-faint'"
-      >
-        <div class="flex flex-col">
-          <span class="text-xs font-medium text-lx-primary-soft dark:text-glow-subtle">
-            {{ t('settings.teams.maxMemberSizeLabel') }}
-          </span>
-          <span class="text-lx-fs-sm text-lx-muted dark:text-lx-muted mt-0.5">
-            {{ t('settings.teams.maxMemberSizeDesc', { min: TEAM_SIZE_MIN, max: TEAM_SIZE_MAX }) }}
-          </span>
-        </div>
-        <div class="flex items-center gap-2 shrink-0">
-          <span
-            v-if="isSavingTeamSize"
-            class="text-lx-fs-sm text-lx-muted dark:text-lx-muted"
-          >{{ t('common.saving') }}</span>
-          <input
-            v-model.number="teamSizeInput"
-            type="number"
-            :min="TEAM_SIZE_MIN"
-            :max="TEAM_SIZE_MAX"
-            :disabled="isSavingTeamSize"
-            :title="t('settings.teams.maxMemberSizeDesc', { min: TEAM_SIZE_MIN, max: TEAM_SIZE_MAX })"
-            @change="saveTeamSize"
-            :class="[
-              'w-16 px-2 py-1 rounded-xl border outline-none text-xs text-center transition [color-scheme:light] dark:[color-scheme:dark]',
-              isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-primary focus:border-lx-info/80' : 'bg-lx-surface border-lx-border-strong text-lx-primary focus:border-lx-accent'
-            ]"
-          />
-        </div>
-      </div>
-
       <div class="flex items-center justify-between">
         <div>
                     <h4 class="text-base font-bold tracking-tight text-lx-primary dark:text-glow-white">
@@ -274,6 +238,8 @@ const selectCommander = (value: string) => {
           </div>
         </LxListCard>
       </div>
+      <!-- 全局高级配置：规模上限与通用子代理委派模式，默认折叠置于页尾 -->
+      <TeamsAdvancedSettings />
     </div>
 
     <!-- 新增 / 编辑团队表单模式 -->

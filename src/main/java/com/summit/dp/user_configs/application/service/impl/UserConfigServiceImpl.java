@@ -176,6 +176,8 @@ public class UserConfigServiceImpl implements UserConfigService {
         if (command.imageGenerationMaxCalls() != null) model.changeImageGenerationMaxCalls(command.imageGenerationMaxCalls());
         // 流式开关与 agentId 同构：显式带上才改，不传保持原值。
         if (command.streamChatPresent()) model.changeStreamChat(command.streamChat());
+        // 委派开关只需要「改/不改」两态：显式传值即改，不传保持原值。
+        if (command.subAgentMode() != null) model.changeSubAgentMode(command.subAgentMode());
         if (command.pluginPrefsJsonPresent()) model.changePluginPrefsJson(command.pluginPrefsJson());
         // 重试参数不传即保持原值：越界由领域方法抛 ClientException，入口不重复一份区间判断。
         if (command.modelMaxRetries() != null) model.changeModelMaxRetries(command.modelMaxRetries());
@@ -277,6 +279,7 @@ public class UserConfigServiceImpl implements UserConfigService {
                 .imageModelId(model.getImageModelId())
                 .imageGenerationMaxCalls(model.resolveImageGenerationMaxCalls())
                 .streamChat(model.resolveStreamChat())
+                .subAgentMode(model.resolveSubAgentMode())
                 .modelMaxRetries(model.resolveModelMaxRetries())
                 .modelMaxRetryDelayMs(model.resolveModelMaxRetryDelayMs())
                 .pluginPrefsJson(model.getPluginPrefsJson())

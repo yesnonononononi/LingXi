@@ -858,6 +858,11 @@ export interface UserConfigVO {
    * `normalizeFontScale` 降级，而不是在类型层强行断言成合法值。</p>
    */
   fontScale?: 'SMALL' | 'MEDIUM' | 'LARGE' | 'X_LARGE' | string;
+  /**
+   * 通用子代理委派模式开关：开启后非团队会话也能用 `call_sub_agent` 委派给
+   * 被标记为通用的 Agent。团队会话不受此开关影响（有 teamId 时走团队名单）。
+   */
+  subAgentMode?: boolean;
 }
 
 /**
@@ -941,6 +946,13 @@ export interface AgentVO {
   /** 头像（Emoji 或图片 URL），可空 */
   avatar?: string;
   status?: number;
+  /**
+   * 是否可作为「通用子代理」被委派。
+   *
+   * <p>只有标记为 true 的 Agent 才会出现在非团队会话的委派目录里；未标记的即使
+   * 全局开关打开也会被后端拒绝，因此列表与表单都要如实展示这一位。</p>
+   */
+  delegatable?: boolean;
 }
 
 /** Team 视图对象 (对应后端 TeamVO) */
@@ -985,6 +997,8 @@ export interface CreateAgentRequest {
   avatar?: string;
   toolList?: string[];
   status?: number;
+  /** 是否可作为通用子代理被委派；缺省 false，仅非团队会话的委派目录使用 */
+  delegatable?: boolean;
 }
 
 /** Agent 批量设置基座模型请求 (对应后端 AgentBatchModelRequest) */

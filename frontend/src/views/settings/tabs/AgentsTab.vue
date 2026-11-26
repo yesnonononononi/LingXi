@@ -240,6 +240,20 @@ const {
                   >
                     {{ getModelName(agent.modelId) }}
                   </span>
+                  <!-- 通用标记：只有标记过的 Agent 才会进入非团队会话的委派目录 -->
+                  <span
+                    v-if="agent.delegatable"
+                    data-testid="agent-delegatable-badge"
+                    class="px-2 py-0.5 rounded-full text-lx-fs-xs font-medium border"
+                    :class="[
+                      isDark
+                        ? 'bg-lx-success/15 border-lx-success/30 text-lx-success'
+                        : 'bg-lx-success/10 border-lx-success/25 text-lx-success'
+                    ]"
+                    :title="t('settings.agents.delegatableHint')"
+                  >
+                    {{ t('settings.agents.delegatableBadge') }}
+                  </span>
                 </div>
                               <p class="text-xs line-clamp-2 text-lx-muted">
                   {{ agent.description || t('settings.agents.noDescription') }}
@@ -396,6 +410,44 @@ const {
               isDark ? 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary-soft placeholder:text-lx-faint focus:border-lx-info' : 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary focus:border-lx-accent'
             ]"
           ></textarea>
+        </div>
+
+        <!-- 通用标记：决定这个 Agent 能否被非团队会话委派 -->
+        <div
+          class="flex items-center justify-between gap-4 rounded-xl border px-3 py-2.5"
+          :class="isDark ? 'border-lx-border-subtle bg-lx-surface-hover' : 'border-lx-border bg-lx-canvas-subtle'"
+        >
+          <div class="min-w-0">
+            <label
+              for="agent-delegatable-switch"
+              class="block font-medium"
+              :class="isDark ? 'text-lx-secondary text-glow-subtle' : 'text-lx-secondary'"
+            >
+              {{ t('settings.agents.delegatableLabel') }}
+            </label>
+            <p class="text-lx-fs-sm mt-0.5 text-lx-muted">{{ t('settings.agents.delegatableDesc') }}</p>
+          </div>
+          <button
+            id="agent-delegatable-switch"
+            type="button"
+            role="switch"
+            data-testid="agent-delegatable-switch"
+            :aria-checked="agentForm.delegatable"
+            :aria-label="t('settings.agents.delegatableLabel')"
+            :title="t('settings.agents.delegatableHint')"
+            :class="[
+              'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition cursor-pointer',
+              agentForm.delegatable ? 'bg-lx-accent' : 'bg-lx-surface-active',
+            ]"
+            @click="agentForm.delegatable = !agentForm.delegatable"
+          >
+            <span
+              :class="[
+                'absolute h-4 w-4 rounded-full bg-lx-on-accent shadow transition',
+                agentForm.delegatable ? 'translate-x-4' : 'translate-x-1',
+              ]"
+            />
+          </button>
         </div>
 
         <!-- 工具分配模块 -->
