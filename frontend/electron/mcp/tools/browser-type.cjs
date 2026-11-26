@@ -34,6 +34,10 @@ async function dispatchSegment(host, tab, segment, delayMs) {
     }
     return;
   }
+  if (host.isViewVisible(tab) && host.canInsertText(tab)) {
+    await host.insertText(tab, segment);
+    return;
+  }
   if (host.canCdpInsert(tab)) {
     await host.cdpInsertText(tab, segment);
     return;
@@ -70,7 +74,7 @@ module.exports = {
     const tab = host.resolveTab(state, normalizeText(args.tabId));
     const navWatch = submit || args.text.includes('\n') ? host.beginNavigationWatch(tab) : null;
 
-    await host.withAgentControl(tab, async () => {
+    const activeElement = await host.withAgentControl(tab, async () => {
       host.focusContents(tab);
       const lines = args.text.replace(/\r\n/g, '\n').split('\n');
       for (let i = 0; i < lines.length; i += 1) {
@@ -82,6 +86,7 @@ module.exports = {
       if (submit) {
         await dispatchEnter(host, tab);
       }
+      return typeof host.readActiveElement === 'function' ? host.readActiveElement(tab) : null;
     });
 
     const navigation = navWatch ? await navWatch.settle() : null;
@@ -89,6 +94,7 @@ module.exports = {
       ok: true,
       length: args.text.length,
       submit,
+      ...(activeElement ? {activeElement} : {}),
       tabId: tab.id,
       url: (navigation && navigation.url) || tab.url,
       title: (navigation && navigation.title) || tab.title,

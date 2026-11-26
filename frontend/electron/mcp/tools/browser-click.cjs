@@ -20,8 +20,8 @@ module.exports = {
       ref: {type: 'string', description: 'Optional element ref returned by the latest browser_query snapshot (e.g. "e3"). Preferred for reliable targeting.'},
       selector: {type: 'string', description: 'Optional CSS selector (e.g. ".submit-btn", "#login", "button").'},
       text: {type: 'string', description: 'Optional visible text substring to match clickable elements (useful when classes are obfuscated or Tailwind-based).'},
-      x: {type: 'integer', minimum: 0, description: 'Optional viewport X coordinate (pixels) for canvas or coordinate-based clicking.'},
-      y: {type: 'integer', minimum: 0, description: 'Optional viewport Y coordinate (pixels) for canvas or coordinate-based clicking.'},
+      x: {type: 'integer', minimum: 0, description: 'Optional viewport X coordinate (pixels) in the actual preview panel CSS viewport (call browser_screenshot with viewportWidth: 0 first to match coordinates).'},
+      y: {type: 'integer', minimum: 0, description: 'Optional viewport Y coordinate (pixels) in the actual preview panel CSS viewport (call browser_screenshot with viewportWidth: 0 first to match coordinates).'},
       button: {type: 'string', enum: MOUSE_BUTTONS, description: 'Mouse button: left, right, or middle. Defaults to left.'},
       clickCount: {type: 'integer', minimum: 1, maximum: 3, description: 'Number of clicks (1=single, 2=double, 3=triple). Defaults to 1.'},
       dragTo: {
@@ -65,7 +65,7 @@ module.exports = {
         if (typeof host.dispatchMouse !== 'function') {
           throw toolError(TOOL_ERROR.UNSUPPORTED_OPERATION || 'UNSUPPORTED_OPERATION', '当前宿主不支持坐标鼠标事件');
         }
-        return host.dispatchMouse(tab, {
+        const mouseRes = await host.dispatchMouse(tab, {
           x: Math.max(0, Math.round(args.x)),
           y: Math.max(0, Math.round(args.y)),
           button,
@@ -73,6 +73,13 @@ module.exports = {
           hoverOnly: shouldHoverOnly,
           dragTo,
         });
+        const activeElement = typeof host.readActiveElement === 'function' ? await host.readActiveElement(tab) : null;
+        const panelViewport = typeof host.getPanelViewport === 'function' ? host.getPanelViewport(tab) : null;
+        return {
+          ...mouseRes,
+          ...(activeElement ? {activeElement} : {}),
+          ...(panelViewport ? {panelViewport} : {}),
+        };
       }
       const scriptArgs = {
         rawRef,

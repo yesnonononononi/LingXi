@@ -1272,3 +1272,38 @@ test('人工接管门禁：未手动点击人工接管时注入遮罩拦截页�
     '点击人工接管后必须解除页面交互拦截遮罩',
   );
 });
+
+test('超时回归：空白新标签页 executeJavaScript 挂起时不阻塞 navigate，且可见坐标点击优先走原生 sendInputEvent', async t => {
+  const h = createHarness(15000, true); t.after(() => h.registration.close());
+  h.invoke('sync');
+  h.layout({visible: true, bounds: {x: 0, y: 0, width: 800, height: 600}});
+
+  const view = h.views[0]! as unknown as {
+    webContents: {
+      executeJavaScript: (code: string) => Promise<unknown>;
+      sendInputEvent?: (ev: Record<string, unknown>) => void;
+    };
+  };
+  // 模拟空白新标签页 executeJavaScript 永不 resolve
+  view.webContents.executeJavaScript = () => new Promise(() => {});
+  const inputEvents: Array<Record<string, unknown>> = [];
+  view.webContents.sendInputEvent = ev => inputEvents.push(ev);
+
+  const navRes = await Promise.race([
+    h.registration.automation.navigate({url: 'http://localhost:5173/ready', sessionId: 's-timeout', waitUntilLoad: false}),
+    new Promise((_, reject) => setTimeout(() => reject(new Error('navigate 超时')), 500)),
+  ]) as {tabId: string; url: string};
+  assert.equal(navRes.url, 'http://localhost:5173/ready');
+
+  // 面板可见时坐标点击优先走原生 sendInputEvent（不触发 CDP debugger）
+  const clickRes = await h.registration.automation.click({
+    tabId: navRes.tabId,
+    x: 150,
+    y: 220,
+    waitForNavigation: false,
+    sessionId: 's-timeout',
+  });
+  assert.equal(clickRes.ok, true);
+  assert.equal(clickRes.channel, 'native');
+  assert.ok(inputEvents.some(ev => ev.type === 'mouseDown' && ev.x === 150 && ev.y === 220));
+});

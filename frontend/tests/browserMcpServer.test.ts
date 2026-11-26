@@ -552,11 +552,13 @@ test('Phase 1 扩展：坐标点击、连续文本输入与 browser_batch 批量
     isViewVisible: () => false,
     cdpSendKey: async (_tab: unknown, key: string) => events.push({type: 'sendKey', payload: key}),
     sleep: async (ms: number) => events.push({type: 'sleep', payload: ms}),
+    getPanelViewport: () => ({width: 506, height: 732}),
+    readActiveElement: async () => ({tag: 'TEXTAREA', id: 'chat-input', isEditable: true, valueLength: 10}),
     captureScreenshot: async () => ({buffer: PNG_STUB, width: 800, height: 600}),
     saveScreenshot: async () => '/tmp/batch-shot.png',
   };
 
-  // 1. 坐标点击 + 右键/双击/拖拽
+  // 1. 坐标点击 + 右键/双击/拖拽 + 焦点与视口回执
   const clickRes = await browserClick.run(fakeHost, {
     x: 320,
     y: 240,
@@ -565,15 +567,18 @@ test('Phase 1 扩展：坐标点击、连续文本输入与 browser_batch 批量
     dragTo: {x: 400, y: 260},
   });
   assert.equal(clickRes.ok, true);
+  assert.deepEqual(clickRes.panelViewport, {width: 506, height: 732});
+  assert.deepEqual(clickRes.activeElement, {tag: 'TEXTAREA', id: 'chat-input', isEditable: true, valueLength: 10});
   assert.deepEqual(events[0], {
     type: 'mouse',
     payload: {x: 320, y: 240, button: 'right', clickCount: 2, hoverOnly: false, dragTo: {x: 400, y: 260}},
   });
 
-  // 2. 连续文本输入（含换行与 submit）
+  // 2. 连续文本输入（含换行与 submit）+ 焦点回执
   events.length = 0;
   const typeRes = await browserType.run(fakeHost, {text: 'echo hi\nls', submit: true});
   assert.equal(typeRes.ok, true);
+  assert.deepEqual(typeRes.activeElement, {tag: 'TEXTAREA', id: 'chat-input', isEditable: true, valueLength: 10});
   assert.deepEqual(events, [
     {type: 'focus', payload: null},
     {type: 'insertText', payload: 'echo hi'},

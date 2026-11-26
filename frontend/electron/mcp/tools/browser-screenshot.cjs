@@ -19,7 +19,7 @@ module.exports = {
     properties: {
       tabId: {type: 'string', description: 'Optional tab ID. Defaults to the active tab.'},
       maxWidth: {type: 'integer', minimum: 1, maximum: MAX_DIMENSION, description: 'Resize width cap in pixels. Defaults to 1280.'},
-      viewportWidth: {type: 'integer', minimum: 0, maximum: MAX_DIMENSION, description: 'Logical viewport width in pixels during capture (defaults to 1280). Pass 0 to use the current preview panel viewport.'},
+      viewportWidth: {type: 'integer', minimum: 0, maximum: MAX_DIMENSION, description: 'Logical viewport width in pixels during capture (defaults to 1280). Pass 0 to use the current preview panel viewport (required when measuring x/y coordinates for browser_click).'},
       viewportHeight: {type: 'integer', minimum: 1, maximum: MAX_DIMENSION, description: 'Logical viewport height in pixels during capture (defaults to 800).'},
       fullPage: {type: 'boolean', description: 'Capture the full scrollable page beyond the viewport. Defaults to false.'},
       savePath: {type: 'string', description: 'Optional absolute PNG file path (e.g. inside the workspace) where the screenshot should be saved. Missing parent directories are created automatically. If omitted, the image is saved to a system temporary directory outside the workspace — pass savePath directly whenever you want to save or deliver the screenshot in the workspace instead of copying it afterward.'},
@@ -39,6 +39,7 @@ module.exports = {
     return host.withAgentControl(tab, async () => {
       const shot = await host.captureScreenshot(tab, captureOptions);
       const filePath = await host.saveScreenshot(shot.buffer, normalizeText(args.savePath));
+      const panelViewport = typeof host.getPanelViewport === 'function' ? host.getPanelViewport(tab) : null;
       return {
         images: [{data: shot.buffer.toString('base64'), mimeType: 'image/png'}],
         tabId: tab.id,
@@ -46,6 +47,7 @@ module.exports = {
         title: tab.title,
         width: shot.width,
         height: shot.height,
+        ...(panelViewport ? {panelViewport} : {}),
         filePath,
       };
     });

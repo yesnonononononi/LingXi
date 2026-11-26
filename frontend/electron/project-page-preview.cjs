@@ -176,6 +176,9 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
   const syncAgentOverlay = async (tab, {forceHide = false, waitForPaint = false} = {}) => {
     const contents = tab?.contents;
     if (!contents || contents.isDestroyed() || typeof contents.executeJavaScript !== 'function') return;
+    // 空白新标签页尚未加载任何文档时 executeJavaScript 可能永不 resolve，直接跳过注入。
+    const currentUrl = tab.url || (typeof contents.getURL === 'function' ? contents.getURL() : '');
+    if (!currentUrl) return;
     const lockedByAgent = !forceHide && !tab.agentPaused && (isAgentGlowActive(tab) || Boolean(tab.agentBusy));
     const glowVisible = !forceHide && isAgentGlowActive(tab);
     const busyVisible = !forceHide && Boolean(tab.agentBusy);
@@ -305,7 +308,10 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
       }
     })()`;
     try {
-      await contents.executeJavaScript(script, true);
+      await Promise.race([
+        contents.executeJavaScript(script, true),
+        new Promise(resolve => setTimeout(resolve, 250)),
+      ]);
     } catch {
       // 忽略页面尚未就绪或已销毁时的注入异常
     }
@@ -1356,6 +1362,32 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
       console: Array.isArray(tab.consoleLogs) ? tab.consoleLogs : [],
       network: Array.isArray(tab.networkLogs) ? tab.networkLogs : [],
     }),
+    getPanelViewport: tab => {
+      const bounds = typeof tab?.view?.getBounds === 'function' ? tab.view.getBounds() : null;
+      return bounds && bounds.width > 0 && bounds.height > 0 ? {width: bounds.width, height: bounds.height} : null;
+    },
+    readActiveElement: async tab => {
+      const contents = tab?.contents;
+      const currentUrl = tab?.url || (typeof contents?.getURL === 'function' ? contents.getURL() : '');
+      if (!currentUrl || !contents || contents.isDestroyed() || typeof contents.executeJavaScript !== 'function') {
+        return null;
+      }
+      try {
+        return await Promise.race([
+          contents.executeJavaScript(`(() => {
+            const el = document.activeElement;
+            if (!el) return null;
+            const tag = el.tagName || '';
+            const isEditable = tag === 'INPUT' || tag === 'TEXTAREA' || Boolean(el.isContentEditable);
+            const valueLength = typeof el.value === 'string' ? el.value.length : (el.isContentEditable ? (el.textContent || '').length : undefined);
+            return {tag, id: el.id || '', isEditable, ...(valueLength !== undefined ? {valueLength} : {})};
+          })()`, true),
+          new Promise(resolve => setTimeout(() => resolve(null), 150)),
+        ]);
+      } catch {
+        return null;
+      }
+    },
     canInsertText: tab => typeof tab.contents?.insertText === 'function',
     focusContents: tab => {
       if (typeof tab.contents?.focus === 'function') tab.contents.focus();
@@ -1402,14 +1434,34 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
       tab.contents.sendInputEvent({type: 'mouseMove', x, y});
       await new Promise(resolve => setTimeout(resolve, 80));
     },
-    /** 派发坐标鼠标事件（点击/双击/右键/拖拽），优先走 CDP 以兼容折叠面板与 Canvas。 */
+    /** 派发坐标鼠标事件（点击/双击/右键/拖拽）：面板可见时优先原生 sendInputEvent，折叠/幕后时走 CDP。 */
     dispatchMouse: async (tab, {x, y, button = 'left', clickCount = 1, hoverOnly = false, dragTo = null} = {}) => {
       const targetX = Math.round(x);
       const targetY = Math.round(y);
       const count = Math.max(1, Math.min(3, Math.round(clickCount || 1)));
+      const viewVisible = Boolean(tab?.view?.getVisible?.()) && !tab?.offstage;
+      if (viewVisible && typeof tab?.contents?.sendInputEvent === 'function') {
+        tab.contents.focus?.();
+        tab.contents.sendInputEvent({type: 'mouseMove', x: targetX, y: targetY});
+        if (!hoverOnly) {
+          if (dragTo && Number.isFinite(dragTo.x) && Number.isFinite(dragTo.y)) {
+            const endX = Math.round(dragTo.x);
+            const endY = Math.round(dragTo.y);
+            tab.contents.sendInputEvent({type: 'mouseDown', x: targetX, y: targetY, button, clickCount: 1});
+            tab.contents.sendInputEvent({type: 'mouseMove', x: endX, y: endY});
+            tab.contents.sendInputEvent({type: 'mouseUp', x: endX, y: endY, button, clickCount: 1});
+          } else {
+            for (let i = 1; i <= count; i += 1) {
+              tab.contents.sendInputEvent({type: 'mouseDown', x: targetX, y: targetY, button, clickCount: i});
+              tab.contents.sendInputEvent({type: 'mouseUp', x: targetX, y: targetY, button, clickCount: i});
+            }
+          }
+        }
+        return {ok: true, channel: 'native', x: targetX, y: targetY, button, clickCount: count, hoverOnly, dragged: Boolean(dragTo)};
+      }
       if (tab?.contents?.debugger && typeof tab.contents.debugger.sendCommand === 'function') {
         await withDebugger(tab.contents, async dbg => {
-          await dbg.sendCommand('Input.dispatchMouseEvent', {type: 'mouseMoved', x: targetX, y: targetY});
+          await dbg.sendCommand('Input.dispatchMouseEvent', {type: 'mouseMoved', x: targetX, y: targetY, button: 'none'});
           if (hoverOnly) return;
           if (dragTo && Number.isFinite(dragTo.x) && Number.isFinite(dragTo.y)) {
             const endX = Math.round(dragTo.x);
@@ -1430,17 +1482,9 @@ function registerProjectPagePreview({ipcMain, getWindow, WebContentsView, sessio
         tab.contents.focus?.();
         tab.contents.sendInputEvent({type: 'mouseMove', x: targetX, y: targetY});
         if (!hoverOnly) {
-          if (dragTo && Number.isFinite(dragTo.x) && Number.isFinite(dragTo.y)) {
-            const endX = Math.round(dragTo.x);
-            const endY = Math.round(dragTo.y);
-            tab.contents.sendInputEvent({type: 'mouseDown', x: targetX, y: targetY, button, clickCount: 1});
-            tab.contents.sendInputEvent({type: 'mouseMove', x: endX, y: endY});
-            tab.contents.sendInputEvent({type: 'mouseUp', x: endX, y: endY, button, clickCount: 1});
-          } else {
-            for (let i = 1; i <= count; i += 1) {
-              tab.contents.sendInputEvent({type: 'mouseDown', x: targetX, y: targetY, button, clickCount: i});
-              tab.contents.sendInputEvent({type: 'mouseUp', x: targetX, y: targetY, button, clickCount: i});
-            }
+          for (let i = 1; i <= count; i += 1) {
+            tab.contents.sendInputEvent({type: 'mouseDown', x: targetX, y: targetY, button, clickCount: i});
+            tab.contents.sendInputEvent({type: 'mouseUp', x: targetX, y: targetY, button, clickCount: i});
           }
         }
         return {ok: true, channel: 'native', x: targetX, y: targetY, button, clickCount: count, hoverOnly, dragged: Boolean(dragTo)};
