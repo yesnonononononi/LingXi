@@ -3,7 +3,7 @@ package com.summit.dp.session.application.service;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.summit.dp.session.application.port.SessionBulkClearPort;
-import com.summit.dp.session.application.port.SessionDeletionGuard;
+import com.summit.dp.session.application.port.SessionExecutionGuard;
 import com.summit.dp.session.domain.exception.SessionNoFoundException;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.model.SessionMessage;
@@ -31,8 +31,8 @@ public class SessionAggregateService {
     private final MessageRepository messageRepository;
     /** 历史分页的游标维度：分页单位是完整轮次，轮次仓储是取数与游标的真源。 */
     private final ChatTurnRepository chatTurnRepository;
-    /** 删除前的执行闸门：还有线程在跑的会话一律拒绝。 */
-    private final SessionDeletionGuard deletionGuard;
+    /** 执行闸门：还有线程在跑的会话一律拒绝删除 / 换绑。 */
+    private final SessionExecutionGuard executionGuard;
     /** 一个会话一个短事务地删：树多大都不会构成一个大事务。 */
     private final SessionNodeDeletion nodeDeletion;
     private final ApplicationEventPublisher events;
@@ -43,14 +43,14 @@ public class SessionAggregateService {
     public SessionAggregateService(SessionRepository sessionRepository,
                                    MessageRepository messageRepository,
                                    ChatTurnRepository chatTurnRepository,
-                                   SessionDeletionGuard deletionGuard,
+                                   SessionExecutionGuard executionGuard,
                                    SessionNodeDeletion nodeDeletion,
                                    ApplicationEventPublisher events,
                                    SessionBulkClearPort bulkClear) {
         this.sessionRepository = sessionRepository;
         this.messageRepository = messageRepository;
         this.chatTurnRepository = chatTurnRepository;
-        this.deletionGuard = deletionGuard;
+        this.executionGuard = executionGuard;
         this.nodeDeletion = nodeDeletion;
         this.events = events;
         this.bulkClear = bulkClear;
@@ -60,10 +60,10 @@ public class SessionAggregateService {
     public SessionAggregateService(SessionRepository sessionRepository,
                                    MessageRepository messageRepository,
                                    ChatTurnRepository chatTurnRepository,
-                                   SessionDeletionGuard deletionGuard,
+                                   SessionExecutionGuard executionGuard,
                                    SessionNodeDeletion nodeDeletion,
                                    ApplicationEventPublisher events) {
-        this(sessionRepository, messageRepository, chatTurnRepository, deletionGuard, nodeDeletion, events, null);
+        this(sessionRepository, messageRepository, chatTurnRepository, executionGuard, nodeDeletion, events, null);
     }
 
 
@@ -85,6 +85,30 @@ public class SessionAggregateService {
     public void saveContextUsage(Long sessionId, Long tokenCount, Integer maxTokens, Double ratio) {
         Session session = sessionRepository.findById(sessionId).orElseThrow(SessionNoFoundException::new);
         session.changeContextUsage(tokenCount, maxTokens, ratio);
+        sessionRepository.updateById(session);
+    }
+
+    /**
+     * 换绑会话的协作团队；{@code teamId} 为 {@code null} 表示解绑。
+     *
+     * <p><b>闸门在改字段之前</b>：本轮编排身份（团队 → 指挥者 → 系统提示词与工具清单）已在执行
+     * 快照里固化，运行中换绑会让「本轮按旧队跑、恢复后按新队跑」（见 {@link SessionExecutionGuard}）。
+     * 挂起态放行 —— 挂起的执行没有线程在写，恢复前换绑正是用户改主意的时机。</p>
+     *
+     * <p><b>同值直接返回</b>：前端团队下拉重复选中同一个团队，不该因为会话正在跑而报错。</p>
+     *
+     * <p><b>挂起态的已知边界</b>：放行只改了「去哪委派」（{@code TEAM_ID} 属性由
+     * {@code SessionAttributeRestorer} 按库覆盖），恢复的执行仍用快照里的系统提示词 ——
+     * 那段里的团队人设与成员名单是换绑前的。要两者一致，需在恢复链路重建提示词（代价是整段前缀失效）。</p>
+     */
+    @Transactional
+    public void rebindTeam(Session session, Long teamId) {
+        if (Objects.equals(session.getTeamId(), teamId)) {
+            return;
+        }
+        executionGuard.requireNoRunningExecution(List.of(session.getId()),
+                "会话正在执行中，请等本轮结束后再切换团队");
+        session.changeTeam(teamId);
         sessionRepository.updateById(session);
     }
 
@@ -140,7 +164,7 @@ public class SessionAggregateService {
             return true;
         }
         // 先问执行再动手：仍在跑的会话一律拒绝，否则线程收尾会写出指向已删会话的孤儿行。
-        deletionGuard.requireNoRunningExecution(ids);
+        executionGuard.requireNoRunningExecution(ids);
         deleteNodesLeafFirst(ids);
         events.publishEvent(new SessionTreeDeleted(ids));
         log.info("删除会话树: rootSessionId={}, sessionCount={}", id, ids.size());
@@ -154,7 +178,7 @@ public class SessionAggregateService {
      * 库表由 {@link SessionBulkClearPort} 按表独立短事务批量截断，避免 N+1 与长事务。</p>
      */
     public int deleteAll() {
-        deletionGuard.requireNoAnyRunningExecution();
+        executionGuard.requireNoAnyRunningExecution();
         List<Long> ids = sessionRepository.findAllIds();
         if (bulkClear != null) {
             bulkClear.clearAllSessionData();

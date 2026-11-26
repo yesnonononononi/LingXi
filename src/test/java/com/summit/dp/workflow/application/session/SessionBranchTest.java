@@ -13,7 +13,7 @@ import com.summit.ddd.application.vo.Result;
 import com.summit.dp.execution.infrastructure.persistence.mapper.ExecutionMapper;
 import com.summit.dp.session.application.convert.ToolBlockStatusResolver;
 import com.summit.dp.session.application.convert.TurnViewAssembler;
-import com.summit.dp.session.application.port.SessionDeletionGuard;
+import com.summit.dp.session.application.port.SessionExecutionGuard;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.application.service.SessionAggregateService;
 import com.summit.dp.session.application.service.SessionNodeDeletion;
@@ -144,7 +144,7 @@ class SessionBranchTest {
                 .thenReturn(Optional.of(branchPointCheckpoint));
 
         aggregate = new SessionAggregateService(sessionRepository, messageRepository, turnRepository,
-                mock(SessionDeletionGuard.class), mock(SessionNodeDeletion.class),
+                mock(SessionExecutionGuard.class), mock(SessionNodeDeletion.class),
                 mock(ApplicationEventPublisher.class));
         validator = new SessionBranchValidator(aggregate, new ChatTurnServiceImpl(turnRepository));
         branchService = branchService(validator);

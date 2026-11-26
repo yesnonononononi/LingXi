@@ -3,7 +3,7 @@ package com.summit.dp.session;
 import com.summit.dp.checklist.domain.repository.ChecklistRepository;
 import com.summit.dp.execution.application.service.ExecutionSessionCleanupService;
 import com.summit.dp.session.application.port.SessionBulkClearPort;
-import com.summit.dp.session.application.port.SessionDeletionGuard;
+import com.summit.dp.session.application.port.SessionExecutionGuard;
 import com.summit.dp.session.application.port.SessionDraftImageStore;
 import com.summit.dp.session.application.port.SessionDraftStore;
 import com.summit.dp.session.application.port.SessionImageCache;
@@ -86,7 +86,7 @@ class SessionDeleteCascadeTest {
     @Test
     void guardRunsBeforeAnyDeletion() {
         SessionRepository sessions = mock(SessionRepository.class);
-        SessionDeletionGuard guard = mock(SessionDeletionGuard.class);
+        SessionExecutionGuard guard = mock(SessionExecutionGuard.class);
         SessionAggregateService aggregate = aggregate(sessions, guard);
         when(sessions.resolveTreeIds(7L)).thenReturn(TREE);
 
@@ -108,7 +108,7 @@ class SessionDeleteCascadeTest {
     @Test
     void deletesEachSessionInItsOwnNodeLeafFirst() {
         SessionRepository sessions = mock(SessionRepository.class);
-        SessionDeletionGuard guard = mock(SessionDeletionGuard.class);
+        SessionExecutionGuard guard = mock(SessionExecutionGuard.class);
         SessionAggregateService aggregate = aggregate(sessions, guard);
         when(sessions.resolveTreeIds(7L)).thenReturn(TREE);
 
@@ -150,7 +150,7 @@ class SessionDeleteCascadeTest {
     @Test
     void deletingAnAlreadyGoneSessionSucceedsWithoutTouchingAnything() {
         SessionRepository sessions = mock(SessionRepository.class);
-        SessionDeletionGuard guard = mock(SessionDeletionGuard.class);
+        SessionExecutionGuard guard = mock(SessionExecutionGuard.class);
         SessionAggregateService aggregate = aggregate(sessions, guard);
         when(sessions.resolveTreeIds(7L)).thenReturn(List.of());
 
@@ -163,7 +163,7 @@ class SessionDeleteCascadeTest {
     @Test
     void rejectedDeletionLeavesEverythingInPlace() {
         SessionRepository sessions = mock(SessionRepository.class);
-        SessionDeletionGuard guard = mock(SessionDeletionGuard.class);
+        SessionExecutionGuard guard = mock(SessionExecutionGuard.class);
         SessionAggregateService aggregate = aggregate(sessions, guard);
         when(sessions.resolveTreeIds(7L)).thenReturn(TREE);
         doThrow(new ClientException("会话仍在执行中，请先停止后再删除"))
@@ -179,7 +179,7 @@ class SessionDeleteCascadeTest {
     @Test
     void deleteAllUsesBulkClearWithoutNPlusOneAndPreservesGuard() {
         SessionRepository sessions = mock(SessionRepository.class);
-        SessionDeletionGuard guard = mock(SessionDeletionGuard.class);
+        SessionExecutionGuard guard = mock(SessionExecutionGuard.class);
         SessionBulkClearPort bulkClear = mock(SessionBulkClearPort.class);
         ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
         SessionAggregateService aggregate = new SessionAggregateService(
@@ -199,7 +199,7 @@ class SessionDeleteCascadeTest {
     @Test
     void deleteAllWithNoSessionsStillClearsOrphanData() {
         SessionRepository sessions = mock(SessionRepository.class);
-        SessionDeletionGuard guard = mock(SessionDeletionGuard.class);
+        SessionExecutionGuard guard = mock(SessionExecutionGuard.class);
         SessionBulkClearPort bulkClear = mock(SessionBulkClearPort.class);
         ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
         SessionAggregateService aggregate = new SessionAggregateService(
@@ -215,7 +215,7 @@ class SessionDeleteCascadeTest {
     @Test
     void deleteAllRejectedWhenAnyExecutionIsRunning() {
         SessionRepository sessions = mock(SessionRepository.class);
-        SessionDeletionGuard guard = mock(SessionDeletionGuard.class);
+        SessionExecutionGuard guard = mock(SessionExecutionGuard.class);
         SessionBulkClearPort bulkClear = mock(SessionBulkClearPort.class);
         SessionAggregateService aggregate = new SessionAggregateService(
                 sessions, messages, turns, guard, new SessionNodeDeletion(sessions, purger),
@@ -227,7 +227,7 @@ class SessionDeleteCascadeTest {
         verifyNoInteractions(bulkClear, executions, messages);
     }
 
-    private SessionAggregateService aggregate(SessionRepository sessions, SessionDeletionGuard guard) {
+    private SessionAggregateService aggregate(SessionRepository sessions, SessionExecutionGuard guard) {
         return new SessionAggregateService(sessions, messages, turns, guard,
                 new SessionNodeDeletion(sessions, purger), mock(ApplicationEventPublisher.class));
     }

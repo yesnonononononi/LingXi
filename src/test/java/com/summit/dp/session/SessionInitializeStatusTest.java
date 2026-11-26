@@ -18,7 +18,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.*;
@@ -63,7 +62,7 @@ class SessionInitializeStatusTest {
     }
 
     @Test
-    @DisplayName("bindTeam 换绑：目标团队存在时写入新绑定并落库（前端下拉框选中的落点）")
+    @DisplayName("bindTeam 换绑：目标团队存在时把换绑交给会话聚合（落库与执行闸门都在那一层）")
     void bindTeamRebindsExistingSession() {
         Session session = boundSession(TEAM_ID);
         when(aggregate.requireOwned(SESSION_ID)).thenReturn(session);
@@ -73,8 +72,7 @@ class SessionInitializeStatusTest {
 
         service().bindTeam(SESSION_ID, OTHER_TEAM_ID);
 
-        assertEquals(OTHER_TEAM_ID, session.getTeamId(), "领域方法 changeTeam 改写了绑定");
-        verify(aggregate).save(session);
+        verify(aggregate).rebindTeam(session, OTHER_TEAM_ID);
     }
 
     @Test
@@ -85,9 +83,8 @@ class SessionInitializeStatusTest {
 
         service().bindTeam(SESSION_ID, null);
 
-        assertNull(session.getTeamId(), "解绑后回到非团队会话");
         verify(teamService, never()).findById(anyLong());
-        verify(aggregate).save(session);
+        verify(aggregate).rebindTeam(session, null);
     }
 
     @Test
@@ -103,7 +100,7 @@ class SessionInitializeStatusTest {
                 () -> service().bindTeam(SESSION_ID, OTHER_TEAM_ID));
 
         assertEquals(TEAM_ID, session.getTeamId(), "校验失败不得改动原绑定");
-        verify(aggregate, never()).save(any(Session.class));
+        verify(aggregate, never()).rebindTeam(any(Session.class), any());
     }
 
     private static Session boundSession(Long teamId) {

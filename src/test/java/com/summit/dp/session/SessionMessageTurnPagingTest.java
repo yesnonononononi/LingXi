@@ -1,6 +1,6 @@
 package com.summit.dp.session;
 
-import com.summit.dp.session.application.port.SessionDeletionGuard;
+import com.summit.dp.session.application.port.SessionExecutionGuard;
 import com.summit.dp.session.application.service.SessionAggregateService;
 import com.summit.dp.session.application.service.SessionNodeDeletion;
 import com.summit.dp.session.domain.model.SessionMessage;
@@ -42,7 +42,7 @@ class SessionMessageTurnPagingTest {
 
     private final SessionAggregateService service = new SessionAggregateService(
             sessionRepository, messageRepository, chatTurnRepository,
-            mock(SessionDeletionGuard.class), mock(SessionNodeDeletion.class),
+            mock(SessionExecutionGuard.class), mock(SessionNodeDeletion.class),
             mock(ApplicationEventPublisher.class));
 
     private static ChatTurn turn(long id) {

@@ -135,17 +135,15 @@ public class SessionServiceImpl implements SessionService {
     /**
      * 换绑协作团队：前端团队下拉框的选中即写入此处。
      *
-     * <p>拒绝运行中换绑——本轮编排身份已在执行快照里固化，中途换绑会造成
-     * 「本轮按旧队跑、恢复后按新队跑」。挂起态允许：挂起的执行尚未固化下一段编排，
-     * 恢复前换绑可让用户改主意（前提是先处理完待审批卡片）。</p>
+     * <p>接口在本类只做存在性校验与幂等短路；「执行中拒绝换绑」的闸门与落库都在
+     * {@link SessionAggregateService#rebindTeam} —— 与删除会话同一层、同一份判据。</p>
      */
     @Override
     public Result<Void> bindTeam(Long sessionId, Long teamId) {
         if (sessionId == null) throw new ClientException("会话ID不能为空");
         Session session = sessionAggregateService.requireOwned(sessionId);
         if (teamId != null) requireTeam(teamId);
-        session.changeTeam(teamId);
-        sessionAggregateService.save(session);
+        sessionAggregateService.rebindTeam(session, teamId);
         return Result.success();
     }
 

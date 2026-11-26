@@ -39,8 +39,10 @@ public interface SessionService {
     /**
      * 换绑会话的协作团队；{@code teamId} 为 null 表示解绑（回到非团队会话）。
      *
-     * <p>执行中（RUNNING）拒绝换绑：本轮的编排身份已在执行快照里固化，中途换绑会让
-     * 「本轮按 A 队跑、恢复后按 B 队跑」，语义不成立。</p>
+     * <p><b>执行中拒绝换绑</b>（{@code CREATED} / {@code RUNNING}）：本轮的编排身份已在执行快照里
+     * 固化，中途换绑会让「本轮按 A 队跑、恢复后按 B 队跑」，语义不成立。挂起态放行 ——
+     * 挂起的执行没有线程在写，恢复前换绑正是用户改主意的时机。判据与删除会话共用
+     * {@code SessionExecutionGuard}，前端下拉被拒时会回滚选中态并提示。</p>
      */
     Result<Void> bindTeam(Long sessionId, Long teamId);
 

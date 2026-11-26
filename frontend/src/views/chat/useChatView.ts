@@ -995,15 +995,31 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
 
   const handleOpenTeamModal = () => { isTeamModalOpen.value = true; };
 
-  const handleUpdateTeam = async (teamId: string | number | null) => {
-    localSelectedTeamId.value = teamId;
+  /**
+   * 团队下拉的落点：选中即写库（会话的 team_id 是团队绑定的唯一真源）。
+   *
+   * <p><b>失败必须回滚本地选中态</b>：后端会拒绝「执行中换绑」（本轮编排身份已在执行快照里固化），
+   * 而团队徽标读的是 {@link localSelectedTeamId} —— 不回滚就是界面说 A 队、实际仍按 B 队跑。</p>
+   *
+   * <p><b>业务拒绝不是异常</b>：后端走 HTTP 200 + {@code Result} 非成功码，必须经
+   * {@code classifyResult} 显式判定；只看 try/catch 会把拒绝当成成功（界面照样显示新团队）。</p>
+   */
+  const handleUpdateTeam = async (teamId: string | number | null): Promise<void> => {
+    const previous = localSelectedTeamId.value;
     const sessionId = currentActiveSession.value?.id;
-    if (sessionId && isPersistedSessionId(sessionId)) {
-      try {
-        await SessionAPI.bindTeam(sessionId, teamId);
-      } catch (err) {
-        console.error('更新会话团队失败:', err);
-      }
+    if (!sessionId || !isPersistedSessionId(sessionId)) {
+      // 还没有落库会话：选中先留在本地，建会话时随 create 带上（草稿态无可换绑的行）。
+      localSelectedTeamId.value = teamId;
+      return;
+    }
+    try {
+      const result = await SessionAPI.bindTeam(sessionId, teamId);
+      const refusal = classifyResult(result);
+      if (refusal) throw refusal;
+      localSelectedTeamId.value = teamId;
+    } catch (err) {
+      localSelectedTeamId.value = previous;
+      void notice(resolveUserFacingMessage(err, t('chat.team.errSwitchTeam')));
     }
   };
 

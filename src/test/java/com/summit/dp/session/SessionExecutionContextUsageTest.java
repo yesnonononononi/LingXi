@@ -5,7 +5,7 @@ import com.summit.core.agent.AgentRuntimeParameters;
 import com.summit.core.agent.Execution;
 import com.summit.core.compact.ContextUsageMetric;
 import com.summit.dp.execution.ExecutionAttributes;
-import com.summit.dp.session.application.port.SessionDeletionGuard;
+import com.summit.dp.session.application.port.SessionExecutionGuard;
 import com.summit.dp.session.application.service.SessionAggregateService;
 import com.summit.dp.session.application.service.SessionNodeDeletion;
 import com.summit.dp.session.domain.model.Session;
@@ -27,7 +27,7 @@ class SessionExecutionContextUsageTest {
     private final SessionRepository repository = mock(SessionRepository.class);
     private final SessionAggregateService service = new SessionAggregateService(repository,
             mock(MessageRepository.class), mock(ChatTurnRepository.class),
-            mock(SessionDeletionGuard.class), mock(SessionNodeDeletion.class), mock(ApplicationEventPublisher.class));
+            mock(SessionExecutionGuard.class), mock(SessionNodeDeletion.class), mock(ApplicationEventPublisher.class));
 
     private final SessionContextUsageProjector projector = new SessionContextUsageProjector(service);
 
