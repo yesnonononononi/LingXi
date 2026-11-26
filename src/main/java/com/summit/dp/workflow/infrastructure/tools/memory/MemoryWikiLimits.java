@@ -10,8 +10,10 @@ public final class MemoryWikiLimits {
     public static final int MAX_SEARCH_CHARS = 12_000;
     /** 关键词上限；超长关键词截断后继续检索，不能因为关键词过长整轮失败。 */
     public static final int MAX_KEYWORD_CHARS = 256;
-    /** 目录 JSON 信封（{@code total}/{@code returned}/{@code wikis} 键名与括号）预留的字符数。 */
-    private static final int CATALOG_ENVELOPE_CHARS = 128;
+    /** 目录合并提醒的最大字符数，确保附带提醒后整体仍不突破目录字符上限。 */
+    public static final int MAX_MERGE_REMINDER_CHARS = 320;
+    /** 目录 JSON 信封（{@code total}/{@code returned}/{@code wikis}/{@code mergeReminder} 键名与括号）预留的字符数。 */
+    private static final int CATALOG_ENVELOPE_CHARS = 128 + MAX_MERGE_REMINDER_CHARS + 64;
 
     private MemoryWikiLimits() { }
 

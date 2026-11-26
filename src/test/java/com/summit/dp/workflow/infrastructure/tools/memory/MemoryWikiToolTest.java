@@ -147,6 +147,31 @@ class MemoryWikiToolTest {
         assertEquals("module-29.md", listing.path("wikis").get(MemoryWikiLimits.MAX_ENTRIES - 1).asText());
         assertFalse(catalog.getToolOutput().contains("module-30.md"));
         assertTrue(catalog.getToolOutput().length() <= MemoryWikiLimits.MAX_CATALOG_CHARS);
+        assertTrue(listing.path("mergeReminder").asText().contains("35"),
+                listing.path("mergeReminder").asText());
+    }
+
+    @Test
+    void catalogDetectsSimilarNamesAndOmitsReminderWhenClean() throws Exception {
+        write(temporary, ".lingxi/wikis/a.md", "单字名称不误报");
+        write(temporary, ".lingxi/wikis/ab.md", "单字前缀不误报");
+        write(temporary, ".lingxi/wikis/独立模块.md", "无重复");
+
+        MemoryWikiLoader loader = loader(".lingxi/wikis");
+        Workspace workspace = workspace(temporary);
+        JsonNode clean = mapper.readTree(execute(loader, workspace, "{}").getToolOutput());
+        assertTrue(clean.path("mergeReminder").isMissingNode(), clean.toString());
+
+        write(temporary, ".lingxi/wikis/会话Token审计.md", "正文一");
+        write(temporary, ".lingxi/wikis/会话 token 审计面板.md", "正文二");
+        ToolExecuteResult dirtyResult = execute(loader, workspace, "{}");
+        assertTrue(dirtyResult.isSuccess());
+        assertTrue(dirtyResult.getToolOutput().length() <= MemoryWikiLimits.MAX_CATALOG_CHARS);
+        JsonNode dirty = mapper.readTree(dirtyResult.getToolOutput());
+        String reminder = dirty.path("mergeReminder").asText();
+        assertTrue(reminder.contains("会话Token审计.md"), reminder);
+        assertTrue(reminder.contains("会话 token 审计面板.md"), reminder);
+        assertTrue(reminder.contains("write_wiki"), reminder);
     }
 
     @Test

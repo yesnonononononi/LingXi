@@ -1,5 +1,6 @@
 package com.summit.dp.workflow.infrastructure.tools.memory;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.summit.core.runtime.workspace.Workspace;
 import com.summit.core.runtime.workspace.WorkspaceFiles;
 import com.summit.dp.shared.exception.ClientException;
@@ -13,7 +14,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -53,10 +53,6 @@ public class MemoryWikiManager {
         return wikis.keySet().stream().sorted().toList();
     }
 
-    public List<String> getLoadedWikis() {
-        return MemoryWikiLimits.limitNames(getWikis());
-    }
-
     /**
      * 目录快照，同时给出全部条数与本次返回条数。
      *
@@ -66,8 +62,9 @@ public class MemoryWikiManager {
      * @return 目录快照，{@code wikis} 已按名称排序并受条数与字符预算约束；永不为 {@code null}
      */
     public Catalog catalog() {
-        List<String> loaded = getLoadedWikis();
-        return new Catalog(wikis.size(), loaded.size(), loaded);
+        List<String> all = getWikis();
+        List<String> listed = MemoryWikiLimits.limitNames(all);
+        return new Catalog(all.size(), listed.size(), listed, buildMergeReminder(all, listed.size()));
     }
 
     public String findWikiDetail(String wiki) throws IOException {
@@ -149,7 +146,9 @@ public class MemoryWikiManager {
         loadWikis(currentWorkspace);
 
         boolean created = !existed;
-        List<String> similarNames = created ? findSimilarNames(normalizedName, existingNames) : List.of();
+        List<String> similarNames = created
+                ? MemoryWikiNames.similarTo(normalizedName, existingNames, MAX_SIMILAR_SUGGESTIONS)
+                : List.of();
         return new WriteOutcome(normalizedName, created, finalContent, wikis.size(), similarNames);
     }
 
@@ -198,32 +197,38 @@ public class MemoryWikiManager {
         }
     }
 
-    private List<String> findSimilarNames(String createdName, List<String> existingNames) {
-        String candidate = normalizeComparableKey(createdName);
-        if (candidate.isEmpty()) return List.of();
-        List<String> matches = new ArrayList<>();
-        for (String existing : existingNames) {
-            if (existing.equals(createdName)) continue;
-            String existingKey = normalizeComparableKey(existing);
-            if (existingKey.isEmpty()) continue;
-            if (existingKey.equals(candidate) || existingKey.contains(candidate) || candidate.contains(existingKey)) {
-                matches.add(existing);
-                if (matches.size() >= MAX_SIMILAR_SUGGESTIONS) break;
+    /**
+     * 目录回执的合并提醒：仅在目录被裁剪或存在疑似重复篇目时给出。
+     *
+     * <p>只进本次回执，不写进系统提示词索引 —— 改写历史消息会打穿前缀缓存。</p>
+     *
+     * @param allNames 全部篇目名称
+     * @param listed   本次实际列出的条数
+     * @return 提醒文案；目录完整且无重复时返回 {@code null}
+     */
+    private String buildMergeReminder(List<String> allNames, int listed) {
+        List<List<String>> similarGroups = MemoryWikiNames.similarGroups(allNames, MAX_SIMILAR_SUGGESTIONS);
+        if (listed >= allNames.size() && similarGroups.isEmpty()) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder();
+        if (listed < allNames.size()) {
+            sb.append("当前项目共有 ").append(allNames.size()).append(" 篇 wiki，本次仅列出 ").append(listed).append(" 篇");
+        }
+        if (!similarGroups.isEmpty()) {
+            if (!sb.isEmpty()) sb.append("，且");
+            sb.append("存在疑似重复/同主题篇目：");
+            for (int i = 0; i < similarGroups.size(); i++) {
+                if (i > 0) sb.append("；");
+                sb.append("[").append(String.join("、", similarGroups.get(i))).append("]");
             }
         }
-        return List.copyOf(matches);
-    }
-
-    private String normalizeComparableKey(String wikiName) {
-        String base = wikiName;
-        int slash = base.lastIndexOf('/');
-        if (slash >= 0) {
-            base = base.substring(slash + 1);
+        sb.append("；建议顺手用 write_wiki 按域合并并精简冗余篇目。");
+        String reminder = sb.toString();
+        if (reminder.length() <= MemoryWikiLimits.MAX_MERGE_REMINDER_CHARS) {
+            return reminder;
         }
-        if (base.endsWith(".md")) {
-            base = base.substring(0, base.length() - 3);
-        }
-        return base.replaceAll("[\\s_\\-]+", "").toLowerCase(Locale.ROOT);
+        return reminder.substring(0, MemoryWikiLimits.MAX_MERGE_REMINDER_CHARS - 1) + "…";
     }
 
     private void throwIf(boolean condition, String err) {
@@ -258,13 +263,16 @@ public class MemoryWikiManager {
     /**
      * 目录快照：{@code total} 为全部 wiki 数，{@code returned} 为本次返回条数，两者不同即表示被裁剪。
      *
-     * @param total    全部 wiki 数
-     * @param returned 本次返回条数
-     * @param wikis    本次返回的 wiki 名称，按名称排序
+     * @param total         全部 wiki 数
+     * @param returned      本次返回条数
+     * @param wikis         本次返回的 wiki 名称，按名称排序
+     * @param mergeReminder 目录超限或存在疑似重复篇目时的轻量合并提醒；无异常时为 {@code null} 且不序列化输出
      */
-    public record Catalog(int total, int returned, List<String> wikis) {
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record Catalog(int total, int returned, List<String> wikis, String mergeReminder) {
         public Catalog {
             wikis = wikis == null ? List.of() : List.copyOf(wikis);
+            mergeReminder = mergeReminder == null || mergeReminder.isBlank() ? null : mergeReminder;
         }
     }
 }
