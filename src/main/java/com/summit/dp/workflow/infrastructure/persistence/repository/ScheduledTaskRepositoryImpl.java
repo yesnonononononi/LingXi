@@ -172,6 +172,32 @@ public class ScheduledTaskRepositoryImpl extends AbstractRepository<ScheduledTas
                 .set(ScheduledTaskPO::getUpdatedAt, startedAt)) == 1;
     }
 
+    @Override
+    public boolean applySettlement(long id, Long expectedExecutionId, ScheduledTaskStatus expectedStatus,
+                                   ScheduledTask settled) {
+        LambdaUpdateWrapper<ScheduledTaskPO> update = new LambdaUpdateWrapper<ScheduledTaskPO>()
+                .eq(ScheduledTaskPO::getId, id)
+                .eq(ScheduledTaskPO::getStatus, expectedStatus.name())
+                .set(ScheduledTaskPO::getStatus, settled.getStatus().name())
+                .set(ScheduledTaskPO::getSuccessCount, settled.getSuccessCount())
+                .set(ScheduledTaskPO::getConsecutiveRetryCount, settled.getConsecutiveRetryCount())
+                .set(ScheduledTaskPO::getCurrentExecutionId, settled.getCurrentExecutionId())
+                .set(ScheduledTaskPO::getCurrentSessionId, settled.getCurrentSessionId())
+                .set(ScheduledTaskPO::getLastRunStatus,
+                        settled.getLastRunStatus() == null ? null : settled.getLastRunStatus().name())
+                .set(ScheduledTaskPO::getLastSessionId, settled.getLastSessionId())
+                .set(ScheduledTaskPO::getLastError, settled.getLastError())
+                .set(ScheduledTaskPO::getNextRunAt, settled.getNextRunAt())
+                .set(ScheduledTaskPO::getLastFinishedAt, settled.getLastFinishedAt())
+                .set(ScheduledTaskPO::getUpdatedAt, settled.getUpdatedAt());
+        if (expectedExecutionId == null) {
+            update.isNull(ScheduledTaskPO::getCurrentExecutionId);
+        } else {
+            update.eq(ScheduledTaskPO::getCurrentExecutionId, expectedExecutionId);
+        }
+        return scheduledTaskMapper.update(null, update) == 1;
+    }
+
     private String writeAttachments(List<ScheduledTaskAttachment> attachments) {
         try {
             return objectMapper.writeValueAsString(attachments == null ? List.of() : attachments);
