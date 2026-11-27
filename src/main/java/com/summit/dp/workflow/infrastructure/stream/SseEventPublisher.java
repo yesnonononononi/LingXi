@@ -3,12 +3,17 @@ package com.summit.dp.workflow.infrastructure.stream;
 import com.summit.core.conversation.event.Event;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * SSE 事件传输：按根会话归档活跃连接，业务事件定向推送给该根会话的全部流。
@@ -44,6 +49,11 @@ public class SseEventPublisher {
 
     /** 订阅注册表：rootSessionId → 该根会话（含其全部子会话）的所有活跃流。 */
     private final Map<Long, Set<SseEmitter>> emittersByRootSession = new ConcurrentHashMap<>();
+    /**
+     * 停机标记：由 {@link #onContextClosed()} 或 {@link #close()} 置位，进程退出期间不再清除；
+     * 置位后拒绝登记新流并立即收尾，防止停机窗口内新连入的 SSE 连接再次卡住 Tomcat 优雅停机。
+     */
+    private final AtomicBoolean shuttingDown = new AtomicBoolean(false);
     private final ExecutorService sender = Executors.newVirtualThreadPerTaskExecutor();
     private final ScheduledExecutorService heartbeatScheduler =
             Executors.newSingleThreadScheduledExecutor(r -> {
@@ -57,10 +67,42 @@ public class SseEventPublisher {
                 HEARTBEAT_INTERVAL_SECONDS, HEARTBEAT_INTERVAL_SECONDS, TimeUnit.SECONDS);
     }
 
+    /** 容器关闭初期（早于 WebServer 优雅停机）主动收尾所有活跃 SSE 连接，释放请求线程与连接。 */
+    @EventListener(ContextClosedEvent.class)
+    public void onContextClosed() {
+        closeActiveStreams();
+    }
+
     @PreDestroy
     public void close() {
+        closeActiveStreams();
         heartbeatScheduler.shutdownNow();
         sender.shutdownNow();
+    }
+
+    private void closeActiveStreams() {
+        shuttingDown.set(true);
+        List<SseEmitter> active = new ArrayList<>();
+        for (Long rootSessionId : List.copyOf(emittersByRootSession.keySet())) {
+            Set<SseEmitter> removed = emittersByRootSession.remove(rootSessionId);
+            if (removed != null) {
+                active.addAll(removed);
+            }
+        }
+        for (SseEmitter emitter : active) {
+            completeQuietly(emitter);
+        }
+    }
+
+    private void completeQuietly(SseEmitter emitter) {
+        if (emitter == null) {
+            return;
+        }
+        try {
+            emitter.complete();
+        } catch (RuntimeException failure) {
+            log.debug("停机关闭 SSE 流失败: error={}", causeSummary(failure));
+        }
     }
 
     /**
@@ -78,6 +120,10 @@ public class SseEventPublisher {
      */
     public SseEmitter connect(long rootSessionId) {
         SseEmitter emitter = newEmitter();
+        if (shuttingDown.get()) {
+            completeQuietly(emitter);
+            return emitter;
+        }
         Set<SseEmitter> bucket = emittersByRootSession.computeIfAbsent(rootSessionId,
                 key -> new CopyOnWriteArraySet<>());
         emitter.onCompletion(() -> {
@@ -96,6 +142,11 @@ public class SseEventPublisher {
         // 注册之后立即发就绪帧：客户端据此判定「可以提交发送」。rootSessionId 是雪花 ID，
         // 转成字符串下发，避免前端 JS 精度截断。
         bucket.add(emitter);
+        if (shuttingDown.get()) {
+            remove(rootSessionId, emitter);
+            completeQuietly(emitter);
+            return emitter;
+        }
         sendSignal(rootSessionId, emitter, SignalEvent.READY, Map.of("rootSessionId", Long.toString(rootSessionId)));
         log.info("建立流连接: rootSessionId={}, total={}", rootSessionId, connectedCount());
         return emitter;

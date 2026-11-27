@@ -215,6 +215,31 @@ class SseEventPublisherTest {
         assertFalse(wire.startsWith(":"), "注释行以冒号开头；心跳若还是注释，这里会命中");
     }
 
+    @Test
+    @DisplayName("停机事件触发时主动关闭所有活跃连接并拒绝停机窗口内新连接")
+    void contextClosedCompletesAllActiveStreamsAndRejectsNewConnections() throws java.io.IOException {
+        publisher.connect(1L);
+        publisher.connect(1L);
+        publisher.connect(2L);
+        SseEmitter failing = created.get(0);
+        SseEmitter sibling = created.get(1);
+        SseEmitter otherSession = created.get(2);
+        doThrow(new IllegalStateException("already completed")).when(failing).complete();
+
+        publisher.onContextClosed();
+
+        verify(failing).complete();
+        verify(sibling).complete();
+        verify(otherSession).complete();
+        assertEquals(0, publisher.connectedCount(), "停机收尾后注册表必须清空");
+
+        publisher.connect(99L);
+        SseEmitter rejected = created.get(3);
+        verify(rejected).complete();
+        verify(rejected, never()).send(any(SseEmitter.SseEventBuilder.class));
+        assertEquals(0, publisher.connectedCount(), "停机窗口内新连接不得留桶");
+    }
+
     /** 把 builder 渲染成接近 SSE 线格式的文本，用于断言事件名与 data 字段（字段名是协议规定的）。 */
     private static String renderWire(SseEmitter.SseEventBuilder builder) {
         StringBuilder text = new StringBuilder();

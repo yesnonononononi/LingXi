@@ -13,7 +13,7 @@ public final class StorageDataSourceKeys {
         }
         String base = layout.dataDir().resolve(H2Storage.JDBC_DATABASE_NAME).toString().replace('\\', '/');
         return "jdbc:h2:file:" + base
-                + ";DB_CLOSE_ON_EXIT=FALSE;FILE_LOCK=FS;AUTO_SERVER=FALSE;TRACE_LEVEL_FILE=0;INIT="
+                + ";DB_CLOSE_ON_EXIT=FALSE;FILE_LOCK=FS;AUTO_SERVER=FALSE;WRITE_DELAY=0;TRACE_LEVEL_FILE=0;INIT="
                 + SET_TIME_ZONE_UTC;
     }
 }

@@ -9,7 +9,7 @@ spring:
       max-request-size: 12MB
   datasource:
     # 库与 checkpoints 必须一起备份；旧 SQLite 数据需要先离线迁移。
-    url: jdbc:h2:file:${lingxi.data.dir}/lingxi-h2;DB_CLOSE_ON_EXIT=FALSE;FILE_LOCK=FS;AUTO_SERVER=FALSE;TRACE_LEVEL_FILE=0;INIT=SET TIME ZONE 'UTC'
+    url: jdbc:h2:file:${lingxi.data.dir}/lingxi-h2;DB_CLOSE_ON_EXIT=FALSE;FILE_LOCK=FS;AUTO_SERVER=FALSE;WRITE_DELAY=0;TRACE_LEVEL_FILE=0;INIT=SET TIME ZONE 'UTC'
     driver-class-name: org.h2.Driver
     druid:
       # 写入竞争由约束和事务重试裁决，避免通过扩大连接池堆积等待。

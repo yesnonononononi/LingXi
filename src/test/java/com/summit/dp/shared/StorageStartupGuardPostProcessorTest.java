@@ -13,6 +13,10 @@ import org.springframework.mock.env.MockEnvironment;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.Statement;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -50,5 +54,20 @@ class StorageStartupGuardPostProcessorTest {
         assertTrue(failure.getMessage().contains("未迁移"));
         assertFalse(Files.exists(directory.resolve(H2Storage.DATABASE_FILE_NAME)));
         assertEquals("old-data", Files.readString(directory.resolve("lingxi.sqlite")));
+    }
+
+    @Test
+    void h2UrlEnforcesImmediateWriteDelayZero() throws Exception {
+        String url = StorageDataSourceKeys.h2Url(new StorageLayout(directory));
+        try (Connection connection = DriverManager.getConnection(url, "", "");
+             Statement statement = connection.createStatement()) {
+            try (ResultSet rs = statement.executeQuery(
+                    "SELECT SETTING_VALUE FROM INFORMATION_SCHEMA.SETTINGS WHERE SETTING_NAME = 'WRITE_DELAY'")) {
+                assertTrue(rs.next(), "H2 必须返回 WRITE_DELAY 设置");
+                assertEquals("0", rs.getString(1), "H2 URL 中的 WRITE_DELAY=0 必须在运行时真正生效");
+            } finally {
+                statement.execute("SHUTDOWN");
+            }
+        }
     }
 }

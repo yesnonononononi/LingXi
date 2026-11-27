@@ -46,6 +46,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 class ApplicationSessionStateTest {
     private AnnotationConfigApplicationContext context;
@@ -204,6 +206,23 @@ class ApplicationSessionStateTest {
         assertState("WAITING", false);
     }
 
+    @Test
+    void closingApplicationContextCompletesActiveStreamsAndRejectsNewConnections() throws Exception {
+        SseEmitter second = stream.connect();
+        assertEquals(2, stream.emitters.size());
+
+        context.close();
+
+        for (SseEmitter emitter : stream.emitters) {
+            verify(emitter).complete();
+        }
+        int framesBefore = stream.frames.size();
+        SseEmitter rejected = stream.connect();
+        verify(rejected).complete();
+        verify(rejected, never()).send(any(SseEmitter.SseEventBuilder.class));
+        assertEquals(framesBefore, stream.frames.size());
+    }
+
     private void save(long id, Long sessionId, int status) {
         checkpoints.save(id, sessionId, status, "{}", Instant.now(), null, null);
     }
@@ -229,10 +248,12 @@ class ApplicationSessionStateTest {
 
     static class RecordingStream extends ApplicationEventStream {
         final List<String> frames = new ArrayList<>();
+        final List<SseEmitter> emitters = new ArrayList<>();
 
         @Override
         protected SseEmitter newEmitter() {
             SseEmitter emitter = mock(SseEmitter.class);
+            emitters.add(emitter);
             try {
                 doAnswer(invocation -> {
                     SseEmitter.SseEventBuilder builder = invocation.getArgument(0);
