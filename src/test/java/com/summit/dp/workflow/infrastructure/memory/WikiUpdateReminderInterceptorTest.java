@@ -13,6 +13,9 @@ import com.summit.core.runtime.loop.InterceptorResult;
 import com.summit.core.runtime.loop.LoopContext;
 import com.summit.core.runtime.loop.LoopMessages;
 import com.summit.dp.execution.ExecutionAttributes;
+import com.summit.dp.execution.ExecutionEventMetadata;
+import com.summit.dp.session.domain.model.Session;
+import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,16 +24,19 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class WikiUpdateReminderInterceptorTest {
 
     private CompactModelClient compactClient;
     private MemorySettings settings;
+    private SessionRepository sessionRepository;
     private WikiUpdateReminderInterceptor interceptor;
 
     @BeforeEach
@@ -39,7 +45,10 @@ class WikiUpdateReminderInterceptorTest {
         when(compactClient.isAutoDistillEnabled()).thenReturn(true);
         settings = new MemorySettings();
         settings.getDistill().setMinToolCalls(20);
-        interceptor = new WikiUpdateReminderInterceptor(compactClient, settings);
+        sessionRepository = mock(SessionRepository.class);
+        when(sessionRepository.findById(1L))
+                .thenReturn(Optional.of(Session.builder().id(1L).rootSessionId(Session.ROOT_SESSION_ID).build()));
+        interceptor = new WikiUpdateReminderInterceptor(compactClient, settings, sessionRepository);
     }
 
     @Test
@@ -110,6 +119,43 @@ class WikiUpdateReminderInterceptorTest {
         Execution disabled = execution(rootAttributes(1L, 2L), List.of(ToolCatalog.WRITE_WIKI), List.of(),
                 toolTurn(21, false));
         assertSame(InterceptorResult.NONE, interceptor.onBeforeComplete(context(disabled, new ArrayList<>(), null)));
+    }
+
+    @Test
+    void skipsAllFormsOfSubSessionsWithoutReminding() {
+        // 1. 携带 ROOT_EXECUTION_ID 的委派子执行（即便未写 ROOT_SESSION_ID），零 IO 直接跳过
+        Map<String, Object> rootExecAttrs = new HashMap<>(rootAttributes(2L, 2L));
+        rootExecAttrs.put(ExecutionAttributes.ROOT_EXECUTION_ID, "8888");
+        Execution byRootExec = execution(rootExecAttrs, List.of(ToolCatalog.WRITE_WIKI), List.of(), toolTurn(21, false));
+        assertSame(InterceptorResult.NONE, interceptor.onBeforeComplete(context(byRootExec, new ArrayList<>(), null)));
+
+        // 2. 属性携带 ROOT_SESSION_ID != SESSION_ID
+        Map<String, Object> rootSessionAttrs = new HashMap<>(rootAttributes(2L, 2L));
+        rootSessionAttrs.put(ExecutionAttributes.ROOT_SESSION_ID, "1");
+        Execution byRootSessionAttr = execution(rootSessionAttrs, List.of(ToolCatalog.WRITE_WIKI), List.of(),
+                toolTurn(21, false));
+        assertSame(InterceptorResult.NONE,
+                interceptor.onBeforeComplete(context(byRootSessionAttr, new ArrayList<>(), null)));
+
+        // 3. eventMetaData 携带 rootSessionId != sessionId
+        AgentRequest metaRequest = AgentRequest.builder()
+                .toolSpec(ToolSpec.builder().toolList(List.of(ToolCatalog.WRITE_WIKI)).build())
+                .runtimeParameters(AgentRuntimeParameters.builder()
+                        .attributes(rootAttributes(2L, 2L))
+                        .eventMetaData(ExecutionEventMetadata.of(1L, 2L, null, null, 1L))
+                        .build())
+                .build();
+        Execution byEventMeta = Execution.builder().id("9002").agentRequest(metaRequest)
+                .messages(new ArrayList<>(toolTurn(21, false))).build();
+        assertSame(InterceptorResult.NONE, interceptor.onBeforeComplete(context(byEventMeta, new ArrayList<>(), null)));
+        verifyNoInteractions(sessionRepository);
+
+        // 4. 属性和元数据都没有根归属（如直连或恢复的子会话），通过 SessionRepository#isSubSession() 兜底拦截
+        when(sessionRepository.findById(2L))
+                .thenReturn(Optional.of(Session.builder().id(2L).rootSessionId(1L).build()));
+        Execution bySessionRepo = execution(rootAttributes(2L, 2L), List.of(ToolCatalog.WRITE_WIKI), List.of(),
+                toolTurn(21, false));
+        assertSame(InterceptorResult.NONE, interceptor.onBeforeComplete(context(bySessionRepo, new ArrayList<>(), null)));
     }
 
     private Map<String, Object> rootAttributes(Long sessionId, Long workspaceId) {

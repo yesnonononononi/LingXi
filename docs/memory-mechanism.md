@@ -141,7 +141,9 @@ flowchart TD
   实测在长调研轮里 5 条写入全是既有正文的同义改写（判重依据是骨架、落盘去重只挡逐字），故整体摘除 wiki 写入职责。
   模型若仍吐出旧版 `projectWikis` 字段，由宽容绑定（`FAIL_ON_UNKNOWN_PROPERTIES=false`）忽略，不落盘。
 - **长任务收尾轻提醒**（`WikiUpdateReminderInterceptor`，`order = -500`）：跟随 `autoMemoryDistill` 开关，
-  仅在根会话绑定工作区、具备 `write_wiki` 权限、本轮尚未调用过 `write_wiki` 且本轮工具调用总数 **达到** `min-tool-calls`（20，与沉淀门禁同口径 `≥`）时，
+  前置拦截所有子会话（依次校验 `ROOT_EXECUTION_ID`、`ROOT_SESSION_ID`、`eventMetaData` 与 `Session#isSubSession()`，
+  防止子会话收尾后再追加新轮次掩盖原本返回的结论），仅在根会话绑定工作区、具备 `write_wiki` 权限、
+  本轮尚未调用过 `write_wiki` 且本轮工具调用总数 **达到** `min-tool-calls`（20，与沉淀门禁同口径 `≥`）时，
   注入一次带 `markPendingCompaction()` 的轻提醒并续轮（每轮至多 1 次，无新长期知识可直接结束回复、禁止凑数）。
 - 分流与去重规则：`work` 只记关键进展/决策（`facts`）与真正未完待办（`pending`），不设容易诱发臆测的纠偏栏，也禁止写入「创建/回读通过」类流水账；
   `userMemories` 落盘前对既有正文做一次行级归一化去重，直接跳过重复条目；模型也可返回 `skip` 表示本次无需沉淀。

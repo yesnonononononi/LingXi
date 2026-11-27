@@ -11,6 +11,9 @@ import com.summit.core.runtime.loop.LoopContext;
 import com.summit.core.runtime.loop.LoopInterceptor;
 import com.summit.core.runtime.loop.LoopResult;
 import com.summit.dp.execution.ExecutionAttributes;
+import com.summit.dp.execution.ExecutionEventMetadata;
+import com.summit.dp.session.domain.model.Session;
+import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -22,9 +25,10 @@ import java.util.Objects;
 
 /**
  * 长任务自然收尾时的项目 wiki 轻提醒：跟随 {@code autoMemoryDistill} 开关，
- * 仅当根会话绑定工作区、本轮工具调用超过阈值且尚未使用过 {@code write_wiki} 时触发一次。
+ * 仅当根会话绑定工作区、本轮工具调用达到阈值且尚未使用过 {@code write_wiki} 时触发一次。
  *
- * <p>明确允许主模型无新知识时直接收口，不强迫凑数，也不改写历史消息前缀。</p>
+ * <p>前置拦截一切子会话（委派执行、邮件唤醒及直连/恢复的子会话）：子会话收尾后再追加 wiki 提醒轮次，
+ * 会把子会话原始结论覆盖成新轮次的汇总回复。同时明确允许主模型无新知识时直接收口，不强迫凑数。</p>
  */
 @Slf4j
 @Component
@@ -41,6 +45,7 @@ public class WikiUpdateReminderInterceptor implements LoopInterceptor {
 
     private final CompactModelClient compactModelClient;
     private final MemorySettings settings;
+    private final SessionRepository sessionRepository;
 
     /** 排在清单提醒（-600）之后、目标验收（-100）之前，仅作为尽力而为的轻提醒。 */
     @Override
@@ -71,8 +76,7 @@ public class WikiUpdateReminderInterceptor implements LoopInterceptor {
         AgentRequest request = execution.getAgentRequest();
         Map<String, Object> attributes = request.runtimeParametersOrDefault().getAttributes();
         Long sessionId = ExecutionAttributes.readLong(attributes, ExecutionAttributes.SESSION_ID);
-        Long rootSessionId = ExecutionAttributes.readLong(attributes, ExecutionAttributes.ROOT_SESSION_ID);
-        if (rootSessionId != null && !Objects.equals(sessionId, rootSessionId)) {
+        if (isNotRootSession(request, attributes, sessionId)) {
             return InterceptorResult.NONE;
         }
         if (ExecutionAttributes.readLong(attributes, ExecutionAttributes.WORKSPACE_ID) == null) {
@@ -112,6 +116,30 @@ public class WikiUpdateReminderInterceptor implements LoopInterceptor {
         log.info("[记忆沉淀] step=wiki-remind exec={} session={} toolCalls={} threshold={}",
                 execution.getId(), sessionId, toolCallCount, threshold);
         return InterceptorResult.of(LoopResult.continueLoop(), false);
+    }
+
+    /**
+     * 判定当前执行是否属于非根会话：先用零 IO 的运行属性与事件元数据快速拦截，
+     * 再查一次会话仓储兜底（防止直连/恢复的子会话未携带 {@code ROOT_EXECUTION_ID}）。
+     */
+    private boolean isNotRootSession(AgentRequest request, Map<String, Object> attributes, Long sessionId) {
+        if (sessionId == null) {
+            return true;
+        }
+        if (ExecutionAttributes.readLong(attributes, ExecutionAttributes.ROOT_EXECUTION_ID) != null) {
+            return true;
+        }
+        Long attrRootSessionId = ExecutionAttributes.readLong(attributes, ExecutionAttributes.ROOT_SESSION_ID);
+        if (attrRootSessionId != null && !Objects.equals(sessionId, attrRootSessionId)) {
+            return true;
+        }
+        Long metaRootSessionId = ExecutionEventMetadata.parseRootSessionId(
+                request.runtimeParametersOrDefault().getEventMetaData());
+        if (metaRootSessionId != null && !Objects.equals(sessionId, metaRootSessionId)) {
+            return true;
+        }
+        Session session = sessionRepository.findById(sessionId).orElse(null);
+        return session == null || session.isSubSession();
     }
 
     private String reminderText() {
