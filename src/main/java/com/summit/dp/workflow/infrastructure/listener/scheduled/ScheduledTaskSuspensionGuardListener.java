@@ -7,6 +7,7 @@ import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.workflow.application.scheduled.ScheduledTaskExecutionTracker;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
@@ -19,7 +20,7 @@ import org.springframework.stereotype.Component;
 public class ScheduledTaskSuspensionGuardListener implements RuntimeListener {
 
     private final ScheduledTaskExecutionTracker tracker;
-    private final ExecutionControl executionControl;
+    private final ObjectProvider<ExecutionControl> executionControls;
 
     @Override
     public int order() {
@@ -34,6 +35,12 @@ public class ScheduledTaskSuspensionGuardListener implements RuntimeListener {
         boolean unattended = ExecutionAttributes.isUnattended(event.eventMetaData())
                 || tracker.isTracked(event.executionId());
         if (!unattended) {
+            return;
+        }
+        ExecutionControl executionControl = executionControls.getIfAvailable();
+        if (executionControl == null) {
+            log.warn("检测到定时任务执行意外挂起，但 ExecutionControl 不可用，跳过自动取消: executionId={}",
+                    event.executionId());
             return;
         }
         log.warn("检测到定时任务执行意外挂起，强制取消收口: executionId={}", event.executionId());
