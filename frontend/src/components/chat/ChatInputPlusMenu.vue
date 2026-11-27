@@ -18,6 +18,7 @@ import type {RegisteredPluginInfo} from '../../plugins/types';
 import {isImageAvatar} from '../../utils/avatar';
 import {MUTED} from '../../utils/promptBarStyles';
 import {t} from '../../i18n';
+import LxSkeleton from '../common/LxSkeleton.vue';
 
 type PlusGroup = 'files' | 'mode' | 'teams' | 'skills' | 'mcp' | 'plugins';
 
@@ -353,7 +354,7 @@ const runPluginToggle = (plugin: RegisteredPluginInfo): void => {
           <input v-model="skillQuery" type="text" :class="SEARCH_INPUT" :placeholder="t('chat.input.searchSkill')" />
             <div class="max-h-32 overflow-y-auto scrollbar-thin mt-1">
             <!-- 加载中只留占位：占位和列表并存过一次，列表渲染后占位消失会把滚动框顶得一跳 -->
-            <p v-if="skillsLoading" class="px-2 py-2 text-xs text-center" :class="MUTED">{{ t('chat.input.skillLoading') }}</p>
+            <LxSkeleton v-if="skillsLoading" variant="list" :rows="3" compact :label="t('chat.input.skillLoading')" />
             <template v-else>
               <p v-if="skillsError" class="px-2 py-2 text-xs text-center text-lx-danger">{{ t('chat.input.skillLoadFailed') }}</p>
               <p v-else-if="!filteredSkills.length" class="px-2 py-2 text-xs text-center" :class="MUTED">
@@ -383,7 +384,7 @@ const runPluginToggle = (plugin: RegisteredPluginInfo): void => {
         >
             <div class="max-h-32 overflow-y-auto scrollbar-thin">
             <!-- 同上：加载中只有占位。每行右侧不再各自复读「正在加载」，那是同一件事说五遍 -->
-            <p v-if="mcpLoading" class="px-2 py-2 text-xs text-center" :class="MUTED">{{ t('chat.input.plusMcpLoading') }}</p>
+            <LxSkeleton v-if="mcpLoading" variant="list" :rows="3" compact :label="t('chat.input.plusMcpLoading')" />
             <template v-else>
               <p v-if="mcpError" class="px-2 py-2 text-xs text-center text-lx-danger break-all">{{ mcpError }}</p>
               <p v-else-if="!mcpServers.length" class="px-2 py-2 text-xs text-center" :class="MUTED">{{ t('chat.input.plusMcpEmpty') }}</p>

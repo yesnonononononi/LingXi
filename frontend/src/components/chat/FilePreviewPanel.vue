@@ -37,6 +37,7 @@ import NewPreviewTabView from './NewPreviewTabView.vue';
 import BackgroundTaskOutputView from './BackgroundTaskOutputView.vue';
 import WorkspaceFileTree from './WorkspaceFileTree.vue';
 import MarkdownRenderer from './MarkdownRenderer.vue';
+import LxSkeleton from '../common/LxSkeleton.vue';
 
 /**
  * 预览面板外壳：统一胶囊 Tab 栏（文件 / 页面 / 设计原型 / 实现计划 / 新标签页）、拖拽调宽、最大化。
@@ -768,7 +769,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
         <template v-if="active">
           <!-- 差异视图：完整文件逐行渲染，本次改动行红绿标注 -->
           <div v-if="hasEdit && isDiffMode" class="diff-preview">
-            <div v-if="currentDiff.loading" class="preview-placeholder" role="status">{{ t('filePreview.diffLoading') }}</div>
+            <LxSkeleton v-if="currentDiff.loading" variant="code" :rows="10" :label="t('filePreview.diffLoading')" class="px-4 py-3" />
             <div v-else-if="currentDiff.error" class="preview-placeholder">{{ currentDiff.error }}</div>
             <div v-else-if="!active.data" class="preview-placeholder">{{ t('filePreview.noContent') }}</div>
             <template v-else>
@@ -800,7 +801,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
             v-show="!!active.data && !(hasEdit && isDiffMode) && !showMarkdownPreview"
             :tabs="tabs" :activeId="activeFileIdResolved" :isDark="isDark"
           />
-          <div v-if="active.loading && !active.data" class="preview-placeholder" role="status">{{ t('filePreview.reading') }}</div>
+          <LxSkeleton v-if="active.loading && !active.data" variant="code" :rows="10" :label="t('filePreview.reading')" class="px-4 py-3" />
           <div v-else-if="!active.data" class="preview-placeholder">{{ t('filePreview.noContent') }}</div>
         </template>
         <div v-else class="preview-placeholder">{{ t('filePreview.noOpenFile') }}</div>

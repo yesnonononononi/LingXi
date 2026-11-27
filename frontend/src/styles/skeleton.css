@@ -1,0 +1,71 @@
+/**
+ * 全局骨架屏样式层 (Skeleton)
+ *
+ * 为什么单独成文件：骨架屏的底色、圆角与扫光节奏属于全站设计系统，不属于业务组件。
+ * 组件只需挂载 `.lx-skeleton` 类或复用 `LxSkeleton.vue`，禁止在业务样式里复制一份
+ * 局部 shimmer 关键帧或硬编码色值。
+ *
+ * 为什么只消费主题令牌而不写死色值：
+ *   --lx-text-primary 在暗色主题为纯白、亮色主题为近黑，配合 color-mix 混合透明度后，
+ *   无需编写暗/亮两套规则即可自适应内置主题与第三方插件主题。
+ *
+ * 动效与无障碍策略：
+ *   1. 使用伪元素 `transform: translateX(...)` 驱动扫光，避免修改 background-position
+ *      触发主线程重绘；周期 1.8s 与 loading-sweep / status-indicator 对齐，避免同屏双频率闪烁。
+ *   2. 仅在 `@media (prefers-reduced-motion: no-preference)` 下启用扫光动画，减少动效偏好下
+ *      直接呈现静止占位块。
+ *   3. 在 `@media (forced-colors: active)` 下退回系统边框色，保证高对比度模式下可见。
+ */
+
+@keyframes lx-skeleton-shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.lx-skeleton {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--lx-radius-sm);
+  background-color: color-mix(in srgb, var(--lx-text-primary) 6%, transparent);
+}
+
+.lx-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--lx-text-primary) 9%, transparent) 50%,
+    transparent 100%
+  );
+  transform: translateX(-100%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lx-skeleton::after {
+    animation: lx-skeleton-shimmer 1.8s ease-in-out infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lx-skeleton::after {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .lx-skeleton {
+    background-color: Canvas;
+    border: 1px solid CanvasText;
+  }
+
+  .lx-skeleton::after {
+    display: none;
+  }
+}

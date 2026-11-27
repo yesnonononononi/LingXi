@@ -5,6 +5,7 @@ import type {ProviderConfigVO} from '../../../types/chat';
 import {isOk} from '../../../utils/api';
 import ModelVisionField from '../../../components/model/ModelVisionField.vue';
 import ProviderIcon from '../../../components/model/ProviderIcon.vue';
+import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 import {useModelImportCopy} from './useModelImportCopy';
 
 const props = defineProps<{ provider: ProviderConfigVO; existingNames: string[]; isDark: boolean }>();
@@ -100,7 +101,7 @@ async function save() {
           <input v-model="search" :placeholder="copy.search" :aria-label="copy.search" :disabled="!remote.length || saving" />
           <button type="button" :disabled="loading || saving || !ready" @click="fetchModels">{{ loading ? copy.fetching : attempted ? copy.retry : copy.fetch }}</button>
         </div>
-        <div v-if="loading" class="import-empty" role="status">{{ copy.fetching }}</div>
+        <LxSkeleton v-if="loading" variant="list" :rows="4" compact :label="copy.fetching" class="rounded-lg border border-lx-border-subtle" />
         <div v-else-if="failed" class="import-empty import-failure" role="alert">
           <strong>{{ copy.failure }}</strong><p>{{ copy.failureHint }}</p>
           <button type="button" class="import-link" @click="source = 'manual'">{{ copy.manual }} →</button>

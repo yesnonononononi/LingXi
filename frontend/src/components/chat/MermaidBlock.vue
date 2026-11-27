@@ -51,7 +51,15 @@ watch(() => [props.source, props.complete, props.isDark] as const, async ([sourc
     <div v-if="svg" class="mermaid-diagram" role="img" :aria-label="t('markdown.diagram')" v-html="svg"></div>
     <template v-else>
       <p v-if="failed" class="mermaid-status" role="status">{{ t('markdown.diagramFailed') }}</p>
-      <p v-else-if="complete" class="mermaid-status" role="status">{{ t('markdown.diagramLoading') }}</p>
+      <div v-else-if="complete" class="mermaid-status space-y-2.5 pb-3" role="status" aria-busy="true">
+        <span class="sr-only">{{ t('markdown.diagramLoading') }}</span>
+        <div class="flex items-center gap-3" aria-hidden="true">
+          <div class="lx-skeleton h-7 w-24" />
+          <div class="lx-skeleton h-0.5 w-8" />
+          <div class="lx-skeleton h-7 w-28" />
+        </div>
+        <div class="lx-skeleton h-7 w-32" aria-hidden="true" />
+      </div>
       <pre><code>{{ source }}</code></pre>
     </template>
 

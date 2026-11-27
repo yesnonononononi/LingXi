@@ -368,7 +368,24 @@ watch(
 
           <template v-else>
             <!-- 首次加载占位（有数据时的刷新走头部转圈，不闪内容） -->
-            <p v-if="loading && !displayed" class="text-lx-fs-sm text-lx-muted">{{ t('chat.tokenAudit.loading') }}</p>
+            <div v-if="loading && !displayed" role="status" aria-busy="true" class="space-y-4">
+              <span class="sr-only">{{ t('chat.tokenAudit.loading') }}</span>
+              <div class="space-y-2" aria-hidden="true">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="lx-skeleton h-3 w-20" />
+                  <div class="lx-skeleton h-3 w-10" />
+                </div>
+                <div class="lx-skeleton h-4 w-32" />
+                <div class="lx-skeleton h-1.5 w-full rounded-lx-full" />
+              </div>
+              <div class="space-y-2" aria-hidden="true">
+                <div class="lx-skeleton h-3 w-16" />
+                <div v-for="row in 3" :key="row" class="flex items-center justify-between gap-2">
+                  <div class="lx-skeleton h-2.5 w-24" />
+                  <div class="lx-skeleton h-2.5 w-14" />
+                </div>
+              </div>
+            </div>
 
             <!-- 1. 当前上下文：任何状态都保留（后端有实时数据才渲染） -->
             <section v-if="showContext" data-testid="token-audit-context" data-slot="token-audit-section-context" class="space-y-1.5">

@@ -165,7 +165,15 @@ onMounted(load);
             </tr>
           </thead>
           <tbody>
-                        <tr v-if='loading'><td :colspan='5' class='px-4 py-8 text-center text-xs opacity-60'>{{ t('common.loading') }}</td></tr>
+                        <template v-if='loading'>
+                          <tr v-for='row in 4' :key='row' :class='rowClass' aria-busy='true'>
+                            <td class='px-4 py-3'><div class='lx-skeleton h-3.5 w-8' aria-hidden='true' /><span v-if='row === 1' class='sr-only'>{{ t('common.loading') }}</span></td>
+                            <td class='px-4 py-3'><div class='lx-skeleton h-3.5 w-32' aria-hidden='true' /></td>
+                            <td class='px-4 py-3'><div class='lx-skeleton h-3.5 w-48' aria-hidden='true' /></td>
+                            <td class='px-4 py-3'><div class='lx-skeleton h-5 w-16 rounded-full' aria-hidden='true' /></td>
+                            <td class='px-4 py-3'><div class='ml-auto lx-skeleton h-6 w-20' aria-hidden='true' /></td>
+                          </tr>
+                        </template>
             <tr v-else-if='!records.length'><td :colspan='5' class='px-4 py-8 text-center text-xs opacity-60'>{{ t('common.noData') }}</td></tr>
             <tr v-for='row in records' :key='row.id' :class='rowClass'>
               <td class='px-4 py-3 opacity-70'>{{ row.id }}</td>

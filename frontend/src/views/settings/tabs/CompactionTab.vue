@@ -131,8 +131,14 @@ const maxTokensFill = computed(() => {
                 <span :class="['absolute h-4 w-4 rounded-full bg-lx-on-accent shadow transition', item.toggle.enabled ? 'translate-x-4' : 'translate-x-1']" />
               </button>
 
-              <div v-if="item.key === 'compaction' && loading" class="text-lx-fs-sm text-lx-faint">
-                {{ t('settings.compaction.loading') }}
+              <div
+                v-if="item.key === 'compaction' && loading"
+                class="w-full sm:w-52 shrink-0"
+                role="status"
+                aria-busy="true"
+              >
+                <div class="lx-skeleton h-8 w-full rounded-xl" aria-hidden="true" />
+                <span class="sr-only">{{ t('settings.compaction.loading') }}</span>
               </div>
               <div v-else-if="item.options.length" class="w-full sm:w-52 shrink-0">
                 <SettingsSelect

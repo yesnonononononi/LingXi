@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** 定时任务列表：一屏一块，只负责展示与选中，不碰请求。 */
 import { t } from '../../../i18n';
+import LxSkeleton from '../../common/LxSkeleton.vue';
 import { displayStatusLabel, formatInterval, permissionLabel } from '../../../utils/scheduledTaskFormat';
 import type { ScheduledTaskVO } from '../../../types/scheduledTask';
 
@@ -17,7 +18,7 @@ const emit = defineEmits<{
 
 <template>
   <div class="col-span-5 overflow-y-auto pr-1 space-y-2 border-r border-lx-border-subtle">
-    <div v-if="loading" class="text-xs text-lx-muted py-6 text-center">{{ t('chat.scheduledTasks.loading') }}</div>
+    <LxSkeleton v-if="loading" variant="cards" :rows="3" compact :label="t('chat.scheduledTasks.loading')" />
     <div v-else-if="!tasks.length" class="text-xs text-lx-muted py-10 text-center">
       {{ t('chat.scheduledTasks.empty') }}
     </div>

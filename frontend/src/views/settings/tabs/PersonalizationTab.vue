@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed, nextTick, ref, watch} from 'vue';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
+import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 import {useUserConfigStore} from '../../../stores/userConfigStore';
 import {usePersonalizationTab} from './usePersonalizationTab';
 import {
@@ -167,7 +168,7 @@ async function toggleAutoMemoryDistill(next: boolean) {
       <p>{{ error }}</p>
       <button v-if="!config" type="button" class="mt-2 underline cursor-pointer" :disabled="loading" @click="load">{{ copy.retry }}</button>
     </div>
-    <div v-if="loading && !config" role="status" class="py-12 text-center text-xs text-lx-muted">{{ copy.loading }}</div>
+    <LxSkeleton v-if="loading && !config" variant="form" :label="copy.loading" />
     <form v-if="config" class="space-y-4" @submit.prevent="submit">
       <fieldset :disabled="saving || loading" class="space-y-4 min-w-0">
         <section class="personalization-card space-y-5">

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed} from 'vue';
 import LxListCard from '../../../components/common/LxListCard.vue';
+import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
 import {useTeamsTab} from './useTeamsTab';
 import TeamsAdvancedSettings from './TeamsAdvancedSettings.vue';
@@ -94,9 +95,7 @@ const selectCommander = (value: string) => {
       </div>
 
       <!-- 加载中 -->
-            <div v-if="isTeamsLoading" class="py-8 text-center text-xs text-lx-muted">
-        {{ t('settings.teams.loading') }}
-      </div>
+      <LxSkeleton v-if="isTeamsLoading" variant="cards" :rows="3" :label="t('settings.teams.loading')" />
 
       <!-- 加载失败 -->
       <div v-else-if="teamsErrorMsg" class="py-6 text-center text-xs text-lx-danger space-y-2">

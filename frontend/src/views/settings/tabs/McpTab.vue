@@ -5,6 +5,7 @@ import {findBrowserMcpRecord, useBrowserMcp} from '../../../composables/useBrows
 import {MCP_AUTH_MODES, MCP_TRANSPORTS} from '../../../types/chat';
 import McpServiceCard from './McpServiceCard.vue';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
+import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 import CollapseTransition from '../../../components/common/CollapseTransition.vue';
 import {useI18n} from '../../../i18n';
 
@@ -177,9 +178,7 @@ watch(isEditingOrAddingMcp, (editing) => {
       </div>
 
       <!-- 加载中 -->
-            <div v-if="isMcpLoading" class="py-8 text-center text-xs text-lx-muted">
-        {{ t('settings.mcp.loading') }}
-      </div>
+      <LxSkeleton v-if="isMcpLoading" variant="cards" :rows="3" :label="t('settings.mcp.loading')" />
 
       <!-- 加载失败 -->
       <div v-else-if="mcpErrorMsg" class="py-6 text-center text-xs text-lx-danger space-y-2">

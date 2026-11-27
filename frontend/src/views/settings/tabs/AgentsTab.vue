@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed} from 'vue';
 import LxListCard from '../../../components/common/LxListCard.vue';
+import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 import {useAgentsTab} from './useAgentsTab';
 import DropUpSelect from '../../../components/common/DropUpSelect.vue';
 import {resolveToolFullName} from '../../../utils/toolDisplayNames';
@@ -89,9 +90,7 @@ const {
       </div>
 
       <!-- 加载中 -->
-            <div v-if="isAgentsLoading" class="py-8 text-center text-xs text-lx-faint">
-        {{ t('settings.agents.loading') }}
-      </div>
+      <LxSkeleton v-if="isAgentsLoading" variant="cards" :rows="3" :label="t('settings.agents.loading')" />
 
       <!-- 加载失败 -->
       <div v-else-if="agentsErrorMsg" class="py-6 text-center text-xs text-lx-danger space-y-2">
@@ -480,12 +479,12 @@ const {
             </div>
           </div>
 
-          <div
+          <LxSkeleton
             v-if="isToolsLoading"
-            class="p-3 text-center border border-dashed rounded-xl border-lx-border-subtle text-lx-faint"
-          >
-                        {{ t('settings.agents.toolsLoading') }}
-          </div>
+            variant="grid"
+            :rows="4"
+            :label="t('settings.agents.toolsLoading')"
+          />
           <div
             v-else-if="toolsErrorMsg"
             class="p-3 text-center border border-dashed rounded-xl flex items-center justify-center gap-2 border-lx-danger-border text-lx-danger"

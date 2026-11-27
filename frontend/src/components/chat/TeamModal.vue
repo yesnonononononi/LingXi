@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed, ref, watch} from 'vue';
 import LxModal from '../common/LxModal.vue';
+import LxSkeleton from '../common/LxSkeleton.vue';
 import SettingsSelect from '../common/SettingsSelect.vue';
 import {isImageAvatar} from '../../utils/avatar';
 import type {AgentVO, ModelConfig, ToolVO} from '../../types/chat';
@@ -600,13 +601,7 @@ const handleSaveTeam = async () => {
             </div>
 
             <!-- 工具列表卡片容器 -->
-            <div
-              v-if="isLoadingTools"
-              class="p-2 text-center text-lx-muted text-xs rounded-lg border border-dashed"
-              :class="isDark ? 'border-lx-border-strong bg-lx-surface/30' : 'border-lx-border-strong bg-lx-canvas-subtle/50'"
-            >
-              {{ t('chat.team.loadingTools') }}
-            </div>
+            <LxSkeleton v-if="isLoadingTools" variant="grid" :rows="4" compact :label="t('chat.team.loadingTools')" />
             <div
               v-else-if="toolsError"
               class="p-2 text-center text-xs rounded-lg border border-dashed flex items-center justify-center gap-2"
@@ -693,9 +688,13 @@ const handleSaveTeam = async () => {
             isDark ? 'border-lx-border-subtle divide-lx-border-subtle bg-lx-surface-hover' : 'border-lx-border divide-lx-border-faint bg-lx-canvas-subtle'
           ]"
         >
-          <div v-if="isLoadingAgents" class="p-4 text-center text-xs text-lx-faint">
-            {{ t('chat.team.loadingAgents') }}
-          </div>
+          <LxSkeleton
+            v-if="isLoadingAgents"
+            variant="list"
+            :rows="3"
+            compact
+            :label="t('chat.team.loadingAgents')"
+          />
           <div v-else-if="availableAgents.length === 0" class="p-4 text-center text-xs text-lx-faint">
             {{ t('chat.team.noAgents') }}
           </div>

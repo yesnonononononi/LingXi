@@ -196,9 +196,10 @@ const handleClearSessions = async () => {
         class="text-lx-fs-sm text-lx-secondary" aria-live="polite">
         {{ cleanup.copy.value.recordsPending(cleanup.expiredRecordCount.value) }}
       </p>
-      <p v-if="cleanup.busy.value && cleanup.count.value === null" class="text-lx-fs-sm text-lx-secondary">
-        {{ cleanup.copy.value.loading }}
-      </p>
+      <div v-if="cleanup.busy.value && cleanup.count.value === null" role="status" aria-busy="true" class="py-0.5">
+        <div class="lx-skeleton h-4 w-44" aria-hidden="true" />
+        <span class="sr-only">{{ cleanup.copy.value.loading }}</span>
+      </div>
       <p v-if="cleanup.deletedCount.value !== null" class="text-lx-fs-sm text-lx-secondary" role="status">
         {{ cleanup.copy.value.success(cleanup.deletedCount.value) }}
       </p>

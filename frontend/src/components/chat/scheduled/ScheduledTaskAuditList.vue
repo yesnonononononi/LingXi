@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** 定时任务审计会话列表：与任务列表长得很像，但数据源与动作（打开/删除会话）完全不同，故独立成件。 */
 import { t } from '../../../i18n';
+import LxSkeleton from '../../common/LxSkeleton.vue';
 import { formatTaskTime, sessionStatusLabel } from '../../../utils/scheduledTaskFormat';
 import type { SessionVO } from '../../../types/chat';
 
@@ -18,7 +19,7 @@ const emit = defineEmits<{
 <template>
   <div class="space-y-2">
     <h4 class="text-xs font-medium text-lx-secondary">{{ t('chat.scheduledTasks.auditSessions') }}</h4>
-    <div v-if="loading" class="text-lx-muted py-4 text-center">{{ t('chat.scheduledTasks.loading') }}</div>
+    <LxSkeleton v-if="loading" variant="list" :rows="3" compact :label="t('chat.scheduledTasks.loading')" />
     <div v-else-if="!sessions.length" class="text-lx-muted py-4 text-center">
       {{ t('chat.scheduledTasks.noAuditSessions') }}
     </div>

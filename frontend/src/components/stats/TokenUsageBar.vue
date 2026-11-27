@@ -88,7 +88,8 @@ const cells = computed<MetricCell[]>(() => {
     <h5 v-if="title" class="mb-2 text-xs font-semibold text-lx-primary">{{ title }}</h5>
     <div
       class="flex items-stretch rounded-xl border border-lx-border-subtle bg-lx-surface py-3"
-      :class="loading ? 'opacity-60' : ''"
+      :class="loading && summary ? 'opacity-60' : ''"
+      :aria-busy="loading || undefined"
     >
       <div
         v-for="(cell, index) in cells"
@@ -97,7 +98,12 @@ const cells = computed<MetricCell[]>(() => {
         :class="index === 0 ? '' : 'border-l border-lx-border-subtle'"
         :data-role="cell.role"
       >
-        <span class="text-sm font-semibold text-lx-primary">{{ cell.value }}</span>
+        <span
+          v-if="loading && !summary"
+          class="lx-skeleton inline-block h-5 w-12 rounded-md"
+          aria-hidden="true"
+        />
+        <span v-else class="text-sm font-semibold text-lx-primary">{{ cell.value }}</span>
         <span class="text-lx-fs-sm text-lx-faint">{{ t(cell.labelKey) }}</span>
       </div>
     </div>

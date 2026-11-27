@@ -37,7 +37,10 @@ const openPreview = () => {
       :title="title" @click="openPreview">
       <img v-if="!failed" :key="attempt" :src="src" :alt="alt || t('chat.message.imageLabel')"
         loading="lazy" decoding="async" @load="loading = false" @error="loading = false; failed = true" />
-      <span v-if="loading" class="message-image-placeholder" role="status">{{ t('chat.message.imageLoading') }}</span>
+      <span v-if="loading" class="message-image-placeholder" role="status">
+        <span class="lx-skeleton block h-full w-full rounded-[inherit]" aria-hidden="true"></span>
+        <span class="sr-only">{{ t('chat.message.imageLoading') }}</span>
+      </span>
       <span v-else-if="failed" class="message-image-placeholder" role="status">{{ t('chat.message.imageUnavailable') }}</span>
     </component>
     <span v-if="alt || failed" class="message-image-caption">

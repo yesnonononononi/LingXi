@@ -8,6 +8,7 @@ import {useConfirm} from '../../composables/useConfirm';
 import type {ModelConfigPayload, OpenAIModelItem, ProviderConfigVO} from '../../types/chat';
 import ModelAdvancedOptions from '../../components/model/ModelAdvancedOptions.vue';
 import SettingsSelect from '../../components/common/SettingsSelect.vue';
+import LxSkeleton from '../../components/common/LxSkeleton.vue';
 import {isOk} from '../../utils/api';
 import {t} from '../../i18n';
 
@@ -301,7 +302,7 @@ onBeforeUnmount(() => {
           <p :class='mutedText'>{{ isEdit ? t('model.modelIdLabel', { id: modelId }) : t('model.addConfigHint') }}</p>
         </div>
 
-        <div v-if='loading' class='px-5 py-10 text-center text-xs opacity-60'>{{ t('common.loading') }}</div>
+        <LxSkeleton v-if='loading' variant='form' :label="t('common.loading')" class='px-5 py-5' />
 
         <div v-else class='px-5 py-5 space-y-4'>
           <div class='space-y-1.5'>

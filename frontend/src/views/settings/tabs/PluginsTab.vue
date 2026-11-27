@@ -4,6 +4,7 @@ import {useConfirm} from '../../../composables/useConfirm';
 import {setSingleSlotSelection, togglePlugin, usePluginHost} from '../../../plugins/pluginHost';
 import {globalCommandRegistry, globalSlotRegistry, type SlotAssemblySnapshot} from '../../../extensions';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
+import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 import ActionMenu from '../../../components/common/ActionMenu.vue';
 import type {ActionMenuItem} from '../../../components/common/actionMenu';
 import {
@@ -238,6 +239,7 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
 
     <section>
       <p v-if="!supported" class="plugins-empty">安装第三方插件仅在桌面端可用。</p>
+      <LxSkeleton v-else-if="loading && visiblePlugins.length === 0" variant="cards" :rows="3" label="正在加载插件列表" />
       <p v-else-if="visiblePlugins.length === 0" class="plugins-empty">
         <template v-if="activeGroup === 'thirdParty'">
           还没有安装第三方插件。点右上角「安装插件包」选 zip 安装包，或「从目录安装」选包含 manifest.json 的插件目录。

@@ -31,13 +31,14 @@
       </div>
 
       <!-- 首次会话消息加载中 -->
-      <div v-if="isLoading" class="flex flex-col items-center justify-center py-20 text-xs text-lx-muted gap-3 select-none">
-        <svg class="animate-spin h-6 w-6 text-lx-accent" viewBox="0 0 24 24" fill="none">
-          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-        </svg>
-        <span class="tracking-wide">{{ loadingText || t('chat.message.loadingConversation') }}</span>
-      </div>
+      <LxSkeleton
+        v-if="isLoading"
+        variant="chat"
+        :rows="compact ? 2 : 3"
+        :compact="compact"
+        :label="loadingText || t('chat.message.loadingConversation')"
+        class="py-4"
+      />
 
       <!-- 首次加载错误 -->
       <div v-else-if="loadError" class="py-8 text-center text-xs text-lx-muted space-y-2">
@@ -132,6 +133,7 @@ import {t} from '../../i18n';
 import type {ChatMessage, ChatTurn, SubSessionVO} from '../../types/chat';
 import {CHAT_MESSAGE_SLOTS_KEY} from '../../types/chatMessageSlots';
 import ScrollCursorLoader from '../common/ScrollCursorLoader.vue';
+import LxSkeleton from '../common/LxSkeleton.vue';
 import ChatMessageItem from './ChatMessageItem.vue';
 
 const slotOverrides = inject(CHAT_MESSAGE_SLOTS_KEY, undefined);

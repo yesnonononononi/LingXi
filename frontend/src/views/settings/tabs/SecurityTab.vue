@@ -227,17 +227,17 @@ void load();
       </div>
 
       <!-- 首屏只铺骨架；已有数据时保留内容不抽空，否则保存失败会把用户的草稿从眼前抹掉 -->
-      <div v-if="busy && !current" class="space-y-3">
-        <div :class="[panel, 'space-y-2.5']">
-          <div class="sec-skeleton h-3 w-24"></div>
-          <div class="sec-skeleton h-2.5 w-full"></div>
-          <div class="sec-skeleton h-2.5 w-4/5"></div>
+      <div v-if="busy && !current" role="status" aria-busy="true" class="space-y-3">
+        <span class="sr-only">{{ copy.loading }}</span>
+        <div :class="[panel, 'space-y-2.5']" aria-hidden="true">
+          <div class="lx-skeleton h-3 w-24"></div>
+          <div class="lx-skeleton h-2.5 w-full"></div>
+          <div class="lx-skeleton h-2.5 w-4/5"></div>
         </div>
-        <div :class="[panel, 'space-y-3']">
-          <div class="sec-skeleton h-8 w-full"></div>
-          <div v-for="row in 3" :key="row" class="sec-skeleton h-6 w-full"></div>
+        <div :class="[panel, 'space-y-3']" aria-hidden="true">
+          <div class="lx-skeleton h-8 w-full"></div>
+          <div v-for="row in 3" :key="row" class="lx-skeleton h-6 w-full"></div>
         </div>
-        <p role="status" class="text-center text-lx-fs-sm text-lx-faint">{{ copy.loading }}</p>
       </div>
 
       <template v-if="current">
@@ -436,18 +436,6 @@ void load();
 .dark .sec-check__input:focus-visible { @apply ring-lx-info/30; }
 
 /* ================= 骨架与状态灯 ================= */
-@keyframes sec-shimmer {
-  from { background-position: 200% 0; }
-  to { background-position: -200% 0; }
-}
-
-.sec-skeleton {
-  border-radius: 0.5rem;
-  background-image: linear-gradient(90deg, color-mix(in srgb, var(--lx-text-primary) 5%, transparent) 25%, color-mix(in srgb, var(--lx-text-primary) 10%, transparent) 37%, color-mix(in srgb, var(--lx-text-primary) 5%, transparent) 63%);
-  background-size: 400% 100%;
-  animation: sec-shimmer 1.4s ease-in-out infinite;
-}
-
 @keyframes sec-ping {
   75%, 100% { transform: scale(2.4); opacity: 0; }
 }
@@ -457,7 +445,6 @@ void load();
 @media (prefers-reduced-motion: reduce) {
   .sec-rise,
   .sec-rise.sec-flash,
-  .sec-skeleton,
   .sec-ping {
     animation: none !important;
   }

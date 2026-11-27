@@ -7,6 +7,7 @@ import ModelAdvancedOptions from '../../../components/model/ModelAdvancedOptions
 import ModelsAdvancedSettings from './ModelsAdvancedSettings.vue';
 import ProviderIcon from '../../../components/model/ProviderIcon.vue';
 import DropUpSelect from '../../../components/common/DropUpSelect.vue';
+import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 import type {SelectOption} from '../../../types/ui';
 import BatchModelsForm from './BatchModelsForm.vue';
 import {useModelImportCopy} from './useModelImportCopy';
@@ -153,9 +154,7 @@ const addRowClass =
         </div>
       </div>
 
-      <div v-if="isModelLoading" class="py-8 text-center text-xs text-lx-faint">
-        {{ t('settings.models.loading') }}
-      </div>
+      <LxSkeleton v-if="isModelLoading" variant="cards" :rows="3" :label="t('settings.models.loading')" />
 
       <div v-else-if="modelErrorMsg" class="py-6 text-center text-xs text-lx-danger space-y-2 rounded-2xl border border-dashed border-lx-border-subtle">
         <p>{{ modelErrorMsg }}</p>

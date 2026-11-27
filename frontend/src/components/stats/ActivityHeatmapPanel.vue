@@ -113,7 +113,11 @@ const summaryText = computed(() => {
           class="min-w-0 truncate text-xs font-medium text-lx-primary"
           data-role="activity-summary"
         >
-          {{ summaryText }}
+          <template v-if="loading && !series">
+            <span class="lx-skeleton inline-block h-3.5 w-36 align-middle" aria-hidden="true" />
+            <span class="sr-only">{{ summaryText }}</span>
+          </template>
+          <template v-else>{{ summaryText }}</template>
         </p>
         <div
           class="ml-auto flex shrink-0 items-center gap-0.5 rounded-lg border border-lx-border-subtle p-0.5"
@@ -138,7 +142,11 @@ const summaryText = computed(() => {
 
       <p v-if="errorMsg" class="mb-2 text-xs text-lx-danger-soft">{{ errorMsg }}</p>
 
-      <div class="overflow-x-auto">
+      <div v-if="loading && !series" role="status" aria-busy="true" class="space-y-2 py-1">
+        <span class="sr-only">{{ t('activity.loading') }}</span>
+        <div class="lx-skeleton h-[108px] w-full rounded-xl" aria-hidden="true" />
+      </div>
+      <div v-else class="overflow-x-auto">
         <HeatmapGrid
           :layout="layout"
           :values="values"

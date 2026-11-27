@@ -3,6 +3,7 @@ import {computed, nextTick, onMounted, onUnmounted, ref, watch} from 'vue';
 import type {BackgroundTasksState} from '../../views/chat/useBackgroundTasks';
 import {type BackgroundTask, isTaskActive} from '../../types/backgroundTask';
 import {t} from '../../i18n';
+import LxSkeleton from '../common/LxSkeleton.vue';
 import './backgroundTaskOutput.css';
 
 /**
@@ -75,7 +76,7 @@ watch(output, () => { void nextTick(followTail); });
     </header>
     <p class="task-output-command" data-slot="background-tasks-command">{{ task?.command }}</p>
     <p v-if="feed.detailError.value" role="alert" class="task-output-error">{{ feed.detailError.value }}</p>
-    <p v-else-if="!detail && feed.reading.value" class="task-output-note">{{ t('common.loading') }}</p>
+    <LxSkeleton v-else-if="!detail && feed.reading.value" variant="code" :rows="5" :label="t('common.loading')" class="px-3 py-2" />
     <pre v-else ref="outputRef" class="task-output-body" data-testid="background-task-output-body"
       :data-empty="output.length === 0" @scroll="onScroll">{{ output || t('chat.backgroundTasks.noOutput') }}</pre>
     <p v-if="detail?.truncated" class="task-output-note">{{ t('chat.backgroundTasks.truncated') }}</p>

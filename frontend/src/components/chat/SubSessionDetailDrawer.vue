@@ -17,6 +17,7 @@ import MarkdownRenderer from './MarkdownRenderer.vue';
 import ModelRetryNotice from './ModelRetryNotice.vue';
 import SessionContextUsage from './SessionContextUsage.vue';
 import {useTheme} from '../../composables/useTheme';
+import LxSkeleton from '../common/LxSkeleton.vue';
 import {useChatScroll} from '../../views/chat/useChatScroll';
 import {useI18n} from '../../i18n';
 
@@ -275,10 +276,14 @@ const getToolDiffStat = (tc: ToolCallTrace): { plusLines?: number; minusLines?: 
             <button v-if="loadError" class="ml-2 underline" @click="loadMessages">{{ t('common.retry') }}</button>
           </div>
           <!-- 加载中骨架屏 -->
-          <div v-if="isLoading && !messages.length" class="py-12 flex flex-col items-center justify-center gap-3 text-lx-muted">
-            <div class="w-6 h-6 border-2 border-lx-accent border-t-transparent rounded-full animate-spin"></div>
-            <span class="text-xs font-medium">{{ t('chat.subSession.loadingTrajectory') }}</span>
-          </div>
+          <LxSkeleton
+            v-if="isLoading && !messages.length"
+            variant="chat"
+            :rows="2"
+            compact
+            :label="t('chat.subSession.loadingTrajectory')"
+            class="py-2"
+          />
 
           <!-- 加载失败状态（区别于「确实为空」，可重试） -->
           <div v-else-if="loadError && !messages.length" class="py-16 text-center text-lx-muted text-xs flex flex-col items-center gap-3">

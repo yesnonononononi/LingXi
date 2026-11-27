@@ -38,7 +38,8 @@ const SKILLS = Array.from({length: 12}, (_, index) => ({
 function mountMenu(t: unknown, overrides: Record<string, unknown> = {}) {
   const opened: string[] = [];
   const component = harness.componentFromSrc('components/chat/ChatInputPlusMenu.vue', {
-    compileId: 'chat-input-plus-menu'
+    compileId: 'chat-input-plus-menu',
+    realLoadDirs: ['components/common'],
   });
   const root = harness.mountComponent(t, component, {
     isDark: false,

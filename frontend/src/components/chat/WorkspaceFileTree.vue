@@ -3,6 +3,7 @@ import {computed, inject} from 'vue';
 import {useWorkspaceFileTree} from '../../composables/useWorkspaceFileTree';
 import {FILE_PREVIEW_KEY} from '../../types/filePreview';
 import {useI18n} from '../../i18n';
+import LxSkeleton from '../common/LxSkeleton.vue';
 
 /**
  * 预览面板右侧的工作区目录树。
@@ -76,7 +77,7 @@ const openFile = (path: string): void => {
 
     <div class="tree-scroll">
       <p v-if="rootError" class="tree-notice is-error" role="alert">{{ rootError }}</p>
-      <p v-else-if="rootLoading" class="tree-notice">{{ t('fileBrowser.loading') }}</p>
+      <LxSkeleton v-else-if="rootLoading" variant="tree" :rows="8" :label="t('fileBrowser.loading')" />
       <p v-else-if="isEmpty" class="tree-notice">{{ t('fileBrowser.emptyWorkspace') }}</p>
       <p v-else-if="treeHint" class="tree-notice">{{ treeHint }}</p>
 
