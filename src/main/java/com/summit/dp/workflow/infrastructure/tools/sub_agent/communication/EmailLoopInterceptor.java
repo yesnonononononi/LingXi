@@ -57,7 +57,7 @@ public class EmailLoopInterceptor implements LoopInterceptor {
         // 一律经 LoopMessages 取执行，再顺着 agentRequest 的 runtimeParameters 取属性。
         Execution execution = context.getLoopMessages().getExecution();
         Map<String, Object> attributes = execution.getAgentRequest().runtimeParametersOrDefault().getAttributes();
-        if (ExecutionAttributes.readLong(attributes, ExecutionAttributes.AGENT_ID) == null
+        if (ExecutionAttributes.mailboxRecipientId(attributes) == null
                 || ExecutionAttributes.mailboxSessionId(attributes) == null) {
             log.debug("跳过邮箱注入: executionId={}, reason=未绑定 Agent 或无法解析协作根会话",
                     execution.getId());

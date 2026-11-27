@@ -57,8 +57,7 @@ public class MailInputChannel implements PendingInputChannel<EmailMessageVO> {
             return List.of();
         }
         Long mailbox = ExecutionAttributes.mailboxSessionId(InputAutomationPolicy.attributes(execution));
-        Long recipient = ExecutionAttributes.readLong(InputAutomationPolicy.attributes(execution),
-                ExecutionAttributes.AGENT_ID);
+        Long recipient = ExecutionAttributes.mailboxRecipientId(InputAutomationPolicy.attributes(execution));
         List<EmailMessageVO> claimed = new ArrayList<>();
         for (EmailMessageVO item : items) {
             if (item.getId() == null) {
@@ -83,8 +82,7 @@ public class MailInputChannel implements PendingInputChannel<EmailMessageVO> {
     /** 本邮箱下没有已交付回执、且不在本轮已注入清单里的邮件（按 create_at, id 稳定排序）。 */
     private List<EmailMessageVO> undelivered(Execution execution) {
         Long mailbox = ExecutionAttributes.mailboxSessionId(InputAutomationPolicy.attributes(execution));
-        Long recipient = ExecutionAttributes.readLong(InputAutomationPolicy.attributes(execution),
-                ExecutionAttributes.AGENT_ID);
+        Long recipient = ExecutionAttributes.mailboxRecipientId(InputAutomationPolicy.attributes(execution));
         if (mailbox == null || recipient == null) {
             return List.of();
         }
@@ -105,7 +103,7 @@ public class MailInputChannel implements PendingInputChannel<EmailMessageVO> {
 
     @Override
     public List<String> formatForModelContext(Execution execution, List<EmailMessageVO> items, InputInjectionStage stage) {
-        Long recipient = ExecutionAttributes.readLong(InputAutomationPolicy.attributes(execution), ExecutionAttributes.AGENT_ID);
+        Long recipient = ExecutionAttributes.mailboxRecipientId(InputAutomationPolicy.attributes(execution));
         return items.stream().map(item -> stage == InputInjectionStage.CONTINUATION
                 ? continuationText(item)
                 : loopText(item, recipient)).toList();
@@ -135,12 +133,15 @@ public class MailInputChannel implements PendingInputChannel<EmailMessageVO> {
 
     /** 循环内话术：与改造前逐字一致，含「收件对象 / 注意事项」。 */
     private String loopText(EmailMessageVO item, Long recipientAgentId) {
+        String recipientLabel = recipientAgentId != null && recipientAgentId == ExecutionAttributes.BARE_ROOT_MAILBOX_RECIPIENT_ID
+                ? "当前主对话"
+                : "@" + recipientAgentId;
         return String.format("""
                 @%s 发来协作消息: \n
                 %s
-                收件对象: @%s \n
+                收件对象: %s \n
                 注意事项: 此邮件仅补充背景，不替代当前执行的委派任务。处理或回复邮件后，请继续完成当前委派；仅回复邮件不代表委派完成。
-                """, item.getSenderId(), item.getContent(), recipientAgentId);
+                """, item.getSenderId(), item.getContent(), recipientLabel);
     }
 
     /** 跨轮次续跑话术：与改造前逐字一致（换行与全角冒号都不能动）。 */

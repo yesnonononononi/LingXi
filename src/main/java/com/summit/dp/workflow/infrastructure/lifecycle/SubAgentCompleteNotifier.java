@@ -49,8 +49,8 @@ public class SubAgentCompleteNotifier {
 
         Execution root = executionRepository.getObject().findById(String.valueOf(rootExecutionId))
                 .orElseThrow(ClientException::new);
-        Long commanderId = ExecutionAttributes.readLong(root.getAgentRequest().runtimeParametersOrDefault()
-                .getAttributes(), ExecutionAttributes.AGENT_ID);
+        Long commanderId = ExecutionAttributes.mailboxRecipientId(root.getAgentRequest().runtimeParametersOrDefault()
+                .getAttributes());
         throwIf(commanderId == null, "协作根执行未绑定主理人");
         String outcome = switch (subExecution.getExecutionState()) {
             case COMPLETED -> "已完成";
@@ -85,7 +85,7 @@ public class SubAgentCompleteNotifier {
         Execution root = executionRepository.getObject().findById(String.valueOf(rootExecutionId))
                 .orElseThrow(ClientException::new);
         Map<String, Object> attributes = root.getAgentRequest().runtimeParametersOrDefault().getAttributes();
-        Long commander = ExecutionAttributes.readLong(attributes, ExecutionAttributes.AGENT_ID);
+        Long commander = ExecutionAttributes.mailboxRecipientId(attributes);
         throwIf(commander == null, "协作根执行未绑定主理人");
         emailService.sendMailOnce(commander, "子会话 " + childSessionId + " 未能建立执行，请检查受理失败原因。",
                 new MailSendContext(ExecutionIdentity.sessionId(root), commander,

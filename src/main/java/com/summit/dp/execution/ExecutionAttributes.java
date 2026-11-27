@@ -8,6 +8,8 @@ public final class ExecutionAttributes {
     /** 协作根会话 id：子执行由委派方下行写入，根执行没有该属性（其 SESSION_ID 即根会话 id）。 */
     public static final String ROOT_SESSION_ID = "lingxi.root_session_id";
     public static final String AGENT_ID = "lingxi.agent_id";
+    /** 裸模型根执行的邮箱收件槽位：与雪花生成的正整数业务 Agent ID 隔离，仅用于无 Agent 绑定的非团队根执行。 */
+    public static final long BARE_ROOT_MAILBOX_RECIPIENT_ID = 0L;
     public static final String MODEL_CONFIG_ID = "lingxi.model_config_id";
     /** 本次模型配置的识图声明，随执行快照固定，工具执行时再次校验。 */
     public static final String MODEL_VISION = "lingxi.model_vision";
@@ -79,6 +81,28 @@ public final class ExecutionAttributes {
     public static Long mailboxSessionId(Map<String, Object> attributes) {
         Long root = readLong(attributes, ROOT_SESSION_ID);
         return root != null ? root : readLong(attributes, SESSION_ID);
+    }
+
+    /**
+     * 邮箱业务键的收件人标识：优先取绑定的 {@link #AGENT_ID}；
+     * 仅当确认是无 Agent 绑定的非团队根执行（{@code ROOT_EXECUTION_ID == null && TEAM_ID == null && SESSION_ID != null}）时，
+     * 回落到 {@link #BARE_ROOT_MAILBOX_RECIPIENT_ID}，避免掩盖团队根执行或子执行缺失身份的异常。
+     *
+     * @param attributes 请求/工具执行携带的不透明属性
+     * @return 收件人槽位 ID；无法解析或不满足裸模型根条件时返回 {@code null}
+     */
+    public static Long mailboxRecipientId(Map<String, Object> attributes) {
+        if (attributes == null) {
+            return null;
+        }
+        Long agentId = readLong(attributes, AGENT_ID);
+        if (agentId != null) {
+            return agentId;
+        }
+        if (readLong(attributes, ROOT_EXECUTION_ID) != null || readLong(attributes, TEAM_ID) != null) {
+            return null;
+        }
+        return readLong(attributes, SESSION_ID) != null ? BARE_ROOT_MAILBOX_RECIPIENT_ID : null;
     }
 
     /**

@@ -19,8 +19,8 @@ public class CommanderMailWakeService {
     public void wakeIfRecipient(Long rootExecutionId, Long recipientAgentId) {
         Execution root = executionRepository.getObject().findById(String.valueOf(rootExecutionId))
                 .orElseThrow(ClientException::new);
-        Long commanderAgentId = ExecutionAttributes.readLong(root.getAgentRequest().runtimeParametersOrDefault()
-                .getAttributes(), ExecutionAttributes.AGENT_ID);
+        Long commanderAgentId = ExecutionAttributes.mailboxRecipientId(root.getAgentRequest().runtimeParametersOrDefault()
+                .getAttributes());
         throwIf(commanderAgentId == null, "协作根执行未绑定主理人，无法确认邮件收件人");
         if (commanderAgentId.equals(recipientAgentId)) {
             wakeups.resumeIfInputPending(rootExecutionId);

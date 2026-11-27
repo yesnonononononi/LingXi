@@ -160,6 +160,50 @@ class EmailCrudServiceTest {
     }
 
     @Test
+    void bareModelSoloChildCompletionReachesRootContextOnceWithoutLeakingSentinel() {
+        Execution root = Execution.builder().id("900").agentId("")
+                .agentRequest(AgentRequest.builder().runtimeParameters(AgentRuntimeParameters.builder()
+                        .attributes(Map.of(ExecutionAttributes.SESSION_ID, "800"))
+                        .build()).build()).build();
+        Execution child = Execution.builder().id("1234").agentId("").executionState(ExecutionState.COMPLETED)
+                .agentRequest(AgentRequest.builder().runtimeParameters(AgentRuntimeParameters.builder()
+                        .attributes(Map.of(ExecutionAttributes.SESSION_ID, "555", ExecutionAttributes.AGENT_ID, "8",
+                                ExecutionAttributes.ROOT_SESSION_ID, "800", ExecutionAttributes.ROOT_EXECUTION_ID, "900"))
+                        .build()).build()).build();
+        ExecutionRepository executions = mock(ExecutionRepository.class);
+        ObjectProvider<ExecutionRepository> provider = mock(ObjectProvider.class);
+        when(provider.getObject()).thenReturn(executions);
+        when(executions.findById("900")).thenReturn(Optional.of(root));
+        SubAgentCompleteNotifier notifier = new SubAgentCompleteNotifier(provider, service);
+        String finalText = "通用子代理交付完成。\n产物：.lingxi/solo-result.md";
+        child.setAiMessage(AiMessageEntity.builder().text(finalText).build());
+
+        notifier.notifyCommander(child);
+        notifier.notifyCommander(child);
+
+        List<Message> appended = new ArrayList<>();
+        LoopContext context = LoopContext.builder()
+                .loopMessages(LoopMessages.builder().execution(root).build())
+                .signal(new ExecutionControlSignal("900"))
+                .consecutiveCompactTurns(() -> 0)
+                .appendMessage(appended::addAll)
+                .build();
+        EmailLoopInterceptor interceptor = new EmailLoopInterceptor(new MailInputChannel(service));
+        interceptor.onBeforeModelInvoke(context);
+
+        assertEquals(1, appended.size());
+        String injected = appended.getFirst().text();
+        assertTrue(injected.contains("成员 @8 的子任务已完成"));
+        assertTrue(injected.contains("收件对象: 当前主对话"));
+        assertTrue(injected.contains(finalText));
+        assertFalse(injected.contains("@0"));
+
+        interceptor.onBeforeModelInvoke(context);
+        assertEquals(1, appended.size());
+        assertEquals(1L, messageMapper.selectCount(null));
+    }
+
+    @Test
     void duplicateNoticeSurvivesConsumptionAndServiceRecreation() {
         MailSendContext context = new MailSendContext(800L, 8L, 2L);
         String key = "sub-agent-finished:1234:7";

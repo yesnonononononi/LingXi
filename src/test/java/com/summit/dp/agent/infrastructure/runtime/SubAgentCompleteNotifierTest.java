@@ -173,10 +173,52 @@ class SubAgentCompleteNotifierTest {
         assertFalse(content.getValue().contains("我先运行验收"));
     }
 
+    @Test
+    void bareModelRootReceivesSoloChildTerminalNotice() {
+        when(provider.getObject()).thenReturn(executions);
+        when(executions.findById("900")).thenReturn(Optional.of(bareRoot()));
+        SubAgentCompleteNotifier notifier = new SubAgentCompleteNotifier(provider, emails);
+
+        notifier.notifyCommander(soloChild("1234", ExecutionState.COMPLETED));
+
+        verify(emails).sendMailOnce(eq(ExecutionAttributes.BARE_ROOT_MAILBOX_RECIPIENT_ID), any(),
+                eq(new MailSendContext(800L, 8L, null)), eq("sub-agent-finished:1234:0"));
+
+        notifier.notifyAbandoned(900L, 555L);
+
+        verify(emails).sendMailOnce(eq(ExecutionAttributes.BARE_ROOT_MAILBOX_RECIPIENT_ID),
+                eq("子会话 555 未能建立执行，请检查受理失败原因。"),
+                eq(new MailSendContext(800L, ExecutionAttributes.BARE_ROOT_MAILBOX_RECIPIENT_ID, null)),
+                eq("sub-agent-abandoned:900:555"));
+    }
+
+    @Test
+    void teamRootWithoutCommanderStillFails() {
+        when(provider.getObject()).thenReturn(executions);
+        Execution brokenTeamRoot = Execution.builder().id("900").agentId("")
+                .agentRequest(AgentRequest.builder().runtimeParameters(AgentRuntimeParameters.builder()
+                        .attributes(Map.of(ExecutionAttributes.SESSION_ID, "800", ExecutionAttributes.TEAM_ID, "2"))
+                        .build()).build()).build();
+        when(executions.findById("900")).thenReturn(Optional.of(brokenTeamRoot));
+        SubAgentCompleteNotifier notifier = new SubAgentCompleteNotifier(provider, emails);
+
+        ClientException error = assertThrows(ClientException.class,
+                () -> notifier.notifyCommander(child("1234", ExecutionState.COMPLETED)));
+        assertTrue(error.getMessage().contains("协作根执行未绑定主理人"));
+        verify(emails, never()).sendMailOnce(any(), any(), any(), any());
+    }
+
     private static Execution root() {
         return Execution.builder().id("900").agentId("")
                 .agentRequest(AgentRequest.builder().runtimeParameters(AgentRuntimeParameters.builder()
                         .attributes(Map.of(ExecutionAttributes.SESSION_ID, "800", ExecutionAttributes.AGENT_ID, "7"))
+                        .build()).build()).build();
+    }
+
+    private static Execution bareRoot() {
+        return Execution.builder().id("900").agentId("")
+                .agentRequest(AgentRequest.builder().runtimeParameters(AgentRuntimeParameters.builder()
+                        .attributes(Map.of(ExecutionAttributes.SESSION_ID, "800"))
                         .build()).build()).build();
     }
 
@@ -186,5 +228,13 @@ class SubAgentCompleteNotifierTest {
                         .attributes(Map.of(ExecutionAttributes.SESSION_ID, "555", ExecutionAttributes.AGENT_ID, "8",
                                 ExecutionAttributes.ROOT_SESSION_ID, "800", ExecutionAttributes.ROOT_EXECUTION_ID, "900",
                                 ExecutionAttributes.TEAM_ID, "2")).build()).build()).build();
+    }
+
+    private static Execution soloChild(String executionId, ExecutionState state) {
+        return Execution.builder().id(executionId).agentId("").executionState(state)
+                .agentRequest(AgentRequest.builder().runtimeParameters(AgentRuntimeParameters.builder()
+                        .attributes(Map.of(ExecutionAttributes.SESSION_ID, "555", ExecutionAttributes.AGENT_ID, "8",
+                                ExecutionAttributes.ROOT_SESSION_ID, "800", ExecutionAttributes.ROOT_EXECUTION_ID, "900"))
+                        .build()).build()).build();
     }
 }

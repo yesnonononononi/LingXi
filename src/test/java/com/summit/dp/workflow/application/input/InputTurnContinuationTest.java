@@ -192,4 +192,25 @@ class InputTurnContinuationTest {
         verify(wakeups).resumeIfInputPending(200L);
         verifyNoInteractions(admission, executor);
     }
+
+    @Test void bareModelCompletionContinuesTurnWithNullAgentId() {
+        Execution previous = Execution.builder().id("100").executionState(ExecutionState.COMPLETED)
+                .messages(new ArrayList<>()).agentRequest(AgentRequest.builder().runtimeParameters(
+                        AgentRuntimeParameters.builder().attributes(Map.of(ExecutionAttributes.SESSION_ID, "10"))
+                                .build()).build()).build();
+        when(emails.pendingItemsUndelivered(10L, ExecutionAttributes.BARE_ROOT_MAILBOX_RECIPIENT_ID))
+                .thenReturn(List.of(EmailMessageVO.builder().id(1L).emailId(2L).senderId(8L)
+                        .content("【系统自动通知】成员 @8 的子任务已完成").build()));
+        when(emails.claimDelivery(anyLong(), any())).thenReturn(true);
+        RuntimeContext context = preparedContext();
+        when(preparer.prepare(any())).thenReturn(context);
+        when(admission.admit(eq(context), eq(previous), anyString(), anyList())).thenReturn(context);
+
+        service.continueTurn(previous);
+
+        verify(preparer).prepare(argThat(command -> command.sessionId().equals(10L)
+                && command.agentId() == null
+                && command.input().contains("子任务已完成")));
+        verify(executor).submitAsync(context);
+    }
 }
