@@ -17,7 +17,7 @@
 | 层 | 位置（配置键） | 默认值 | 上限 | 写入来源 |
 | --- | --- | --- | --- | --- |
 | 用户级长期记忆（跨项目） | `lingxi.memory.user.location` | `${user.home}/.lingxi/memory/user/memory.md` | `lingxi.memory.user.max-tokens`（3000） | `write_user_memory` 工具、自动沉淀 |
-| 项目 wiki（模块长期知识） | `lingxi.memory.wiki.relative-location` | `.lingxi/memory/wiki/模块名.md` | `lingxi.memory.wiki.max-tokens`（默认取 `${lingxi.memory.user.max-tokens:3000}`） | `write_wiki` 工具、自动沉淀 |
+| 项目 wiki（模块长期知识） | `lingxi.memory.wiki.relative-location` | `.lingxi/memory/wiki/模块名.md` | `lingxi.memory.wiki.max-tokens`（默认取 `${lingxi.memory.user.max-tokens:3000}`） | `write_wiki` 工具（主模型） |
 | 工作记忆（过程记录） | `lingxi.memory.work.relative-location` | `.lingxi/memory/work/yyyy-MM-dd.md` | 无 | **仅**自动沉淀 |
 
 - 备份：用户记忆覆写前存同级 `.backup/memory.md.bak`；项目 wiki 精简前存 `.lingxi/memory/.backup/*.bak`。
@@ -113,8 +113,8 @@ flowchart TD
     G --> H{payload.skip}
     H -->|是| X
     H -->|否| I[MemoryDistillationWriter 分流落盘]
-    I --> J[work 追加 / wiki 追加或新建 / 用户记忆追加]
-    J --> K[各自超限则单次精简]
+    I --> J[work 追加 / 用户记忆追加]
+    J --> K[用户记忆超限则单次精简]
 ```
 
 - 只对**根会话**正常收口触发；子 Agent 委派执行（`rootSessionId != sessionId`）跳过，避免一次任务写多份。
@@ -124,17 +124,19 @@ flowchart TD
 - 触发来源是**真实证据**：`ExecutionContextExtractor` 从执行检查点仅截取**最后一条用户消息起**的本轮增量上下文与工具调用数（不把历史轮次的旧结论与旧调用反复送入沉淀池），
   以及 `FileRecordManager` 里真实改动的去重文件列表，不靠模型自述。
 - 输入侧给足判断依据（`MemoryDistillationPrompt#buildUserInput`）：现有用户记忆的正文 + 真实占用刻度
-  （约 N / 上限 M / 剩余多少）、项目 wiki **大纲**（篇名 + 最多 6 个小节标题，最多 20 篇；遇到 `## 自动沉淀` 日期段时展开近期最多 3 条 bullet 首句）、
-  本轮真实改动文件清单。只给篇名不给小节、或 `自动沉淀` 段对模型呈盲区，模型没法判断「写过没有」，只能按名字硬凑或重复追加。
+  （约 N / 上限 M / 剩余多少）、本轮真实改动文件清单。
   用户记忆正文按 `max-tokens` 按行截断后才进输入（截断处写明被截掉的量），
   所以「记忆越写越长 → 沉淀输入跟着膨胀」不会发生；刻度仍报真实总量，模型据此知道已超预算并自行收敛。
+- **职责边界：旁路只写工作记忆与用户长期记忆，项目 wiki 归主模型。**
+  主模型持有完整会话上下文与篇目正文，判重质量远高于只看摘要的旁路；旁路曾按「篇名 + 小节标题」的大纲判重，
+  实测在长调研轮里 5 条写入全是既有正文的同义改写（判重依据是骨架、落盘去重只挡逐字），故整体摘除 wiki 写入职责。
+  模型若仍吐出旧版 `projectWikis` 字段，由宽容绑定（`FAIL_ON_UNKNOWN_PROPERTIES=false`）忽略，不落盘。
 - 分流与去重规则：`work` 只记关键进展/决策（`facts`）与真正未完待办（`pending`），不设容易诱发臆测的纠偏栏，也禁止写入「创建/回读通过」类流水账；
-  `projectWikis`（已存在则 `APPEND`，不存在则 `CREATE`）与 `userMemories` 在落盘前均会对既有正文做一次行级归一化去重，直接跳过重复条目；模型也可返回 `skip` 表示本次无需沉淀。
+  `userMemories` 落盘前对既有正文做一次行级归一化去重，直接跳过重复条目；模型也可返回 `skip` 表示本次无需沉淀。
   **跨库门槛靠提示词**：`userMemories` 只收「换个完全不同的项目/技术栈依然成立」的条目，
-  含具体类名、框架、接口形态、路径或本仓库约定的规则只许进 `projectWikis`，
-  已在 wiki 大纲或本轮 `projectWikis` 里出现过的结论禁止转写进用户记忆。
-  行级去重只在同一目标内生效，跨文件的同义改写（实测「返回值统一用 Result 包装」被同时写进 wiki 与用户记忆）拦不住，只能靠这条判据。
-  提示词另要求每条结论一行、80 字以内、每类最多 5 条、单次最多新建 1 篇 wiki —— 沉淀是追加写，
+  含具体类名、框架、接口形态、路径或本仓库约定的规则由主模型写进 wiki，旁路一律不写。
+  行级去重只挡逐字/近似逐字，同义改写拦不住（实测「返回值统一用 Result 包装」的两种措辞互不可见）。
+  提示词另要求每条结论一行、80 字以内、每类最多 5 条 —— 沉淀是追加写，
   一次啰嗦就是长期超限的源头。
 - 失败处理：任何异常都只 `warn`，不影响主会话终态通知与 SSE。队列只有一条线程，
   长会话连发时沉淀会排队；进程退出时 `@PreDestroy` 会 `shutdownNow` 中断进行中的沉淀。
@@ -151,7 +153,7 @@ flowchart TD
 | `MemoryDistillationService` | INFO | `step=start` | 门禁已过：workspace、toolCalls、editedFiles、conversationChars |
 | 同上 | INFO | `step=input` | 喂给模型的规模：userMemoryTokens=当前/上限、outlineWikis、inputChars |
 | 同上 | INFO | `step=done` | result=`persisted`/`skip`/`parse-failed`，modelMs、rawChars、costMs（端到端） |
-| `MemoryDistillationWriter` | INFO | `step=persist` | 实际落了什么：work 各类条数、每篇 wiki 的 `名称:APPEND/CREATE items=N`、user 条数 |
+| `MemoryDistillationWriter` | INFO | `step=persist` | 实际落了什么：work 的 facts/pending 条数、user 条数与精简结果 |
 
 - 精简结果直接挂在落盘行上：`compact→2800token` 表示已精简且写回后的 token 数，`compact-skipped` 表示发起过精简但产物不合格、保留原文；若与既有条目完全撞车会显示 `DEDUP` / `dedup`。
 - `costMs` 与 `modelMs` 的差是提取 + 判重 + 落盘 + 精简的真实耗时；`input.userMemoryTokens` 超过上限说明该次判重只看到截断后的部分。

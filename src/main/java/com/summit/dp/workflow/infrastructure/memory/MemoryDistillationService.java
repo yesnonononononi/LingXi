@@ -4,13 +4,13 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-import java.util.List;
-
 /**
  * 执行收口后的旁路记忆沉淀编排入口。
  *
  * <p>依次执行：开关与压缩模型门禁 → 提取检查点与文件修改 → 工具/编辑触发阈值门禁 →
- * 专用压缩模型 JSON 抽取 → 落盘工作记忆/项目 wiki/用户长期记忆（超限最多单次精简）。</p>
+ * 专用压缩模型 JSON 抽取 → 落盘工作记忆与用户长期记忆（超限最多单次精简）。</p>
+ *
+ * <p>项目模块 wiki 不在旁路职责内：主模型持有完整会话与篇目正文，由它在对话中维护。</p>
  *
  * <p>链路日志口径：真正进入沉淀后按 {@code step=start/input/model/done} 各打一条 INFO，
  * 统一带 {@code exec=} 与 {@code session=}，配合落盘侧的 {@code step=persist} 可按执行 ID 还原全过程；
@@ -59,16 +59,14 @@ public class MemoryDistillationService {
 
             boolean hasWorkspace = context.workspace() != null;
             MemoryDistillationPrompt.UserMemorySnapshot snapshot = writer.userMemorySnapshot();
-            List<String> wikiOutline = hasWorkspace ? writer.wikiOutline(context.workspace()) : List.of();
             String userInput = MemoryDistillationPrompt.buildUserInput(
                     new MemoryDistillationPrompt.DistillationInput(
                             extracted.conversationText(),
                             extracted.editedFiles(),
                             snapshot,
-                            wikiOutline,
                             hasWorkspace));
-            log.info("[记忆沉淀] step=input exec={} session={} userMemoryTokens={}/{} outlineWikis={} inputChars={}",
-                    executionId, sessionId, snapshot.tokens(), snapshot.maxTokens(), wikiOutline.size(),
+            log.info("[记忆沉淀] step=input exec={} session={} userMemoryTokens={}/{} inputChars={}",
+                    executionId, sessionId, snapshot.tokens(), snapshot.maxTokens(),
                     userInput.length());
 
             long modelNanos = System.nanoTime();

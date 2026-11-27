@@ -13,15 +13,12 @@ import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.utils.TokenEstimatorTestSupport;
 import com.summit.dp.workflow.infrastructure.tools.file.record.FileRecord;
 import com.summit.dp.workflow.infrastructure.tools.file.record.FileRecordManager;
-import com.summit.dp.workflow.infrastructure.tools.memory.MemoryWikiIndexCache;
-import com.summit.dp.workflow.infrastructure.tools.memory.MemoryWikiManager;
 import com.summit.dp.workspace.domain.model.Workspace;
 import com.summit.dp.workspace.domain.repository.WorkspaceRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
-import org.springframework.beans.factory.ObjectProvider;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -93,9 +90,11 @@ class MemoryDistillationServiceTest {
     }
 
     @Test
-    void distillsCheckpointContextIntoWorkNewAndExistingWikiAndUserMemory() throws Exception {
-        Path existingWiki = Files.createDirectories(projectDir.resolve(".lingxi/memory/wiki"));
-        Files.writeString(existingWiki.resolve("记忆系统.md"), "# 记忆系统\n\n- 已有规则", StandardCharsets.UTF_8);
+    void distillsCheckpointContextIntoWorkAndUserMemoryWithoutTouchingWiki() throws Exception {
+        Path wikiDir = Files.createDirectories(projectDir.resolve(".lingxi/memory/wiki"));
+        Path existingWiki = wikiDir.resolve("记忆系统.md");
+        String initialWiki = "# 记忆系统\n\n- 已有规则";
+        Files.writeString(existingWiki, initialWiki, StandardCharsets.UTF_8);
 
         when(compactClient.isAutoDistillEnabled()).thenReturn(true);
         when(compactClient.hasCompactModel()).thenReturn(true);
@@ -114,10 +113,6 @@ class MemoryDistillationServiceTest {
                     "facts": ["新增 MemoryDistillationService"],
                     "pending": []
                   },
-                  "projectWikis": [
-                    { "wikiName": "记忆系统.md", "entries": ["旁路沉淀监听 ExecutionCompleteEvent"] },
-                    { "wikiName": "自动沉淀模块.md", "entries": ["使用 CompactModelClient 调用专用压缩模型"] }
-                  ],
                   "userMemories": [
                     "开启自动沉淀记忆前须先配置专用压缩模型"
                   ]
@@ -131,23 +126,21 @@ class MemoryDistillationServiceTest {
         ArgumentCaptor<String> userInput = ArgumentCaptor.forClass(String.class);
         verify(compactClient).chat(systemPrompt.capture(), userInput.capture());
         assertTrue(systemPrompt.getValue().contains("JSON 输出模板示例"));
+        assertFalse(systemPrompt.getValue().contains("projectWikis"));
         assertTrue(userInput.getValue().contains("src/MemoryDistillationService.java"));
         assertTrue(userInput.getValue().contains("已有偏好：回复使用中文"));
-        assertTrue(userInput.getValue().contains("记忆系统.md"));
         assertTrue(userInput.getValue().contains("占用：约"), userInput.getValue());
-        assertTrue(userInput.getValue().contains("- 记忆系统.md：记忆系统"), userInput.getValue());
+        // 旁路不再接收 wiki 大纲，提示词里也不再有 wiki 分流规则。
+        assertFalse(userInput.getValue().contains("wiki 大纲"), userInput.getValue());
 
         Path workFile = projectDir.resolve(".lingxi/memory/work/" + LocalDate.now() + ".md");
         String workBody = Files.readString(workFile, StandardCharsets.UTF_8);
         assertTrue(workBody.contains("自动记忆沉淀落地（执行 200）"), workBody);
         assertTrue(workBody.contains("新增 MemoryDistillationService"), workBody);
 
-        String updatedWiki = Files.readString(existingWiki.resolve("记忆系统.md"), StandardCharsets.UTF_8);
-        assertTrue(updatedWiki.contains("旁路沉淀监听 ExecutionCompleteEvent"), updatedWiki);
-
-        String createdWiki = Files.readString(existingWiki.resolve("自动沉淀模块.md"), StandardCharsets.UTF_8);
-        assertTrue(createdWiki.contains("# 自动沉淀模块"), createdWiki);
-        assertTrue(createdWiki.contains("使用 CompactModelClient 调用专用压缩模型"), createdWiki);
+        // 项目 wiki 只由主模型的 write_wiki 维护，旁路一个字都不许改。
+        assertEquals(initialWiki, Files.readString(existingWiki, StandardCharsets.UTF_8));
+        assertFalse(Files.exists(wikiDir.resolve("自动沉淀模块.md")));
 
         String userBody = Files.readString(userMemoryFile, StandardCharsets.UTF_8);
         assertTrue(userBody.contains("开启自动沉淀记忆前须先配置专用压缩模型"), userBody);
@@ -246,7 +239,7 @@ class MemoryDistillationServiceTest {
     }
 
     @Test
-    void expandsAutoDistilledBulletsInOutlineAndDeduplicatesExistingEntries() throws Exception {
+    void ignoresLegacyProjectWikisFieldAndKeepsUserMemoryDedup() throws Exception {
         Path wikiDir = Files.createDirectories(projectDir.resolve(".lingxi/memory/wiki"));
         Path specWiki = wikiDir.resolve("后端规范.md");
         String initialWiki = """
@@ -254,9 +247,6 @@ class MemoryDistillationServiceTest {
 
                 ## 分层约定
                 - 应用层不直接依赖 PO
-
-                ## 自动沉淀（2026-11-27）
-                - 禁止在非仓储层硬编码 SQL
                 """;
         Files.writeString(specWiki, initialWiki, StandardCharsets.UTF_8);
         String initialUserMemory = Files.readString(userMemoryFile, StandardCharsets.UTF_8);
@@ -267,12 +257,13 @@ class MemoryDistillationServiceTest {
         when(workspaceRepository.findById(2L)).thenReturn(Optional.of(new Workspace(2L, "proj", projectDir.toString())));
         when(executionRepository.findById("700")).thenReturn(Optional.of(executionWithCalls(3)));
         when(fileRecordManager.listRecords("700")).thenReturn(List.of());
+        // 旧版模型（或缓存里的老提示词）仍可能吐 projectWikis：必须被宽容绑定忽略，绝不落盘。
         when(compactClient.chat(anyString(), anyString())).thenReturn(Optional.of("""
                 {
                   "skip": false,
                   "work": null,
                   "projectWikis": [
-                    { "wikiName": "后端规范.md", "entries": ["禁止在非仓储层硬编码 SQL。"] }
+                    { "wikiName": "后端规范.md", "entries": ["禁止在非仓储层硬编码 SQL"] }
                   ],
                   "userMemories": [
                     "已有偏好：回复使用中文"
@@ -284,27 +275,21 @@ class MemoryDistillationServiceTest {
 
         ArgumentCaptor<String> userInput = ArgumentCaptor.forClass(String.class);
         verify(compactClient).chat(anyString(), userInput.capture());
-        String outlineInput = userInput.getValue();
-        assertTrue(outlineInput.contains("后端规范.md：分层约定 | 近期沉淀：禁止在非仓储层硬编码 SQL"), outlineInput);
-        assertFalse(outlineInput.contains("自动沉淀（2026-11-27）"), outlineInput);
+        assertFalse(userInput.getValue().contains("wiki 大纲"), userInput.getValue());
 
         assertEquals(initialWiki, Files.readString(specWiki, StandardCharsets.UTF_8));
+        // 与既有用户记忆逐字重复的条目在落盘前被去重，文件保持不变。
         assertEquals(initialUserMemory, Files.readString(userMemoryFile, StandardCharsets.UTF_8));
     }
 
-    @SuppressWarnings("unchecked")
     private MemoryDistillationService service() {
         UserMemoryStore userMemoryStore = new UserMemoryStore(settings);
         MemoryCompactionService compaction = new MemoryCompactionService(
                 compactClient, TokenEstimatorTestSupport.charCount(), settings);
-        MemoryWikiIndexCache cache = new MemoryWikiIndexCache();
-        ObjectProvider<MemoryWikiManager> wikiManagers = mock(ObjectProvider.class);
-        when(wikiManagers.getObject()).thenAnswer(inv -> new MemoryWikiManager(
-                settings.getWiki().getRelativeLocation(), cache, settings.effectiveWikiMaxTokens()));
         ExecutionContextExtractor extractor = new ExecutionContextExtractor(executionRepository, fileRecordManager);
         MemoryDistillationContextLoader contextLoader = new MemoryDistillationContextLoader(
                 extractor, sessionRepository, workspaceRepository);
-        MemoryDistillationWriter writer = new MemoryDistillationWriter(userMemoryStore, wikiManagers, compaction, settings);
+        MemoryDistillationWriter writer = new MemoryDistillationWriter(userMemoryStore, compaction, settings);
         return new MemoryDistillationService(compactClient, contextLoader, writer, settings);
     }
 

@@ -1,10 +1,8 @@
 package com.summit.dp.workflow.infrastructure.memory;
 
 import com.summit.core.runtime.workspace.Workspace;
-import com.summit.dp.workflow.infrastructure.tools.memory.MemoryWikiManager;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -20,22 +18,18 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * 旁路记忆沉淀落盘器：将结构化 JSON 结果分别写入工作记忆、项目 wiki 与用户长期记忆，
- * 并在用户记忆 / 项目 wiki 写入超限时触发最多 1 次精简。
+ * 旁路记忆沉淀落盘器：把结构化 JSON 结果写入工作记忆与用户长期记忆，
+ * 并在用户记忆写入超限时触发最多 1 次精简。
+ *
+ * <p>项目模块 wiki 不由这里写：主模型持有完整会话上下文与篇目正文，
+ * 判重质量远高于只看摘要的旁路模型。</p>
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class MemoryDistillationWriter {
 
-    /** 输入侧 wiki 大纲的预算：最多列出 20 篇、每篇 6 个标题、单标题 20 字，最近自动沉淀最多展开 3 条。 */
-    private static final int MAX_OUTLINE_WIKIS = 20;
-    private static final int MAX_OUTLINE_HEADINGS = 6;
-    private static final int MAX_OUTLINE_HEADING_CHARS = 20;
-    private static final int MAX_AUTO_SECTION_BULLETS = 3;
-
     private final UserMemoryStore userMemoryStore;
-    private final ObjectProvider<MemoryWikiManager> wikiManagers;
     private final MemoryCompactionService compactionService;
     private final MemorySettings settings;
 
@@ -72,50 +66,19 @@ public class MemoryDistillationWriter {
         return kept + "\n（记忆正文后续约 " + (tokens - used) + " token 已截断，判重只依据以上部分）";
     }
 
-    /**
-     * 项目 wiki 大纲：篇名 + 各篇小节标题，让模型知道自己写过的知识长什么样，而不是只有一串篇名。
-     *
-     * @param workspace 当前工作区，为空时返回空列表
-     * @return 每篇一行的大纲，形如 {@code - 记忆系统.md：职责 / 工具行为 / 坑}
-     */
-    public List<String> wikiOutline(Workspace workspace) {
-        if (workspace == null) {
-            return List.of();
-        }
-        try {
-            MemoryWikiManager manager = wikiManagers.getObject();
-            manager.loadWikis(workspace);
-            List<String> outline = new ArrayList<>();
-            for (String name : manager.getWikis()) {
-                if (outline.size() >= MAX_OUTLINE_WIKIS) {
-                    outline.add("- （其余篇目未列出）");
-                    break;
-                }
-                outline.add("- " + name + "：" + headings(name, manager.findWikiDetail(name)));
-            }
-            return List.copyOf(outline);
-        } catch (Exception error) {
-            log.warn("加载项目 wiki 大纲失败，按空目录继续: workDir={}, reason={}",
-                    workspace.workDir(), error.getMessage());
-            return List.of();
-        }
-    }
-
     public void persist(MemoryDistillationContextLoader.DistillationContext context,
                         MemoryDistillationPrompt.DistillationPayload payload) {
         if (payload == null || payload.skip()) {
             return;
         }
         String work = "none";
-        List<String> wikis = List.of();
         if (context.workspace() != null) {
             work = appendWorkMemory(context.workspace(), context.executionId(), payload.work());
-            wikis = persistProjectWikis(context.workspace(), payload.projectWikis());
         }
         String user = persistUserMemories(payload.userMemories());
-        // 一次沉淀一行汇总：谁落了什么、各自精简结果，按 exec= 可与前后阶段串起来。
-        log.info("[记忆沉淀] step=persist exec={} session={} work={} wikis={} user={}",
-                context.executionId(), context.sessionId(), work, wikis, user);
+        // 一次沉淀一行汇总：谁落了什么、精简结果，按 exec= 可与前后阶段串起来。
+        log.info("[记忆沉淀] step=persist exec={} session={} work={} user={}",
+                context.executionId(), context.sessionId(), work, user);
     }
 
     /** @return 落盘摘要，未写入时返回 {@code none} */
@@ -145,55 +108,6 @@ public class MemoryDistillationWriter {
             log.warn("写入工作记忆失败: executionId={}, reason={}", executionId, error.getMessage());
             return "failed";
         }
-    }
-
-    /** @return 每篇一条落盘摘要，形如 {@code 记忆系统.md:APPEND items=2 compact→2800token} */
-    private List<String> persistProjectWikis(Workspace workspace,
-                                             List<MemoryDistillationPrompt.ProjectWikiEntry> entries) {
-        if (entries == null || entries.isEmpty()) {
-            return List.of();
-        }
-        List<String> landed = new ArrayList<>();
-        int created = 0;
-        for (MemoryDistillationPrompt.ProjectWikiEntry entry : entries) {
-            if (entry == null || entry.wikiName() == null || entry.wikiName().isBlank()) {
-                continue;
-            }
-            List<String> items = cleanItems(entry.entries());
-            if (items.isEmpty()) {
-                continue;
-            }
-            try {
-                MemoryWikiManager manager = wikiManagers.getObject();
-                manager.loadWikis(workspace);
-                String targetName = entry.wikiName().strip();
-                boolean exists = manager.getWikis().contains(targetName);
-                String existingBody = exists ? manager.findWikiDetail(targetName) : "";
-                items = deduplicateAgainst(items, existingBody);
-                if (items.isEmpty()) {
-                    landed.add(targetName + ":DEDUP");
-                    continue;
-                }
-                String bulletBlock = formatBullets(items);
-                String content = exists
-                        ? "\n\n## 自动沉淀（" + LocalDate.now(ZoneId.systemDefault()) + "）\n" + bulletBlock
-                        : "# " + stripExtension(targetName) + "\n\n" + bulletBlock;
-                MemoryWikiManager.WriteMode mode = exists
-                        ? MemoryWikiManager.WriteMode.APPEND
-                        : MemoryWikiManager.WriteMode.CREATE;
-                MemoryWikiManager.WriteOutcome outcome = manager.writeWiki(workspace, targetName, mode, content);
-                if (outcome.created() && ++created > 1) {
-                    log.warn("单次沉淀新建了多篇 wiki，建议下次按域合并: wikiName={}", outcome.wikiName());
-                }
-                MemoryCompactionService.CompactionOutcome compaction =
-                        compactionService.compactWikiIfOverLimit(workspace, manager, outcome.wikiName());
-                landed.add(outcome.wikiName() + ":" + mode + " items=" + items.size() + compactSuffix(compaction));
-            } catch (Exception error) {
-                log.warn("旁路沉淀项目 wiki 失败: wikiName={}, reason={}", entry.wikiName(), error.getMessage());
-                landed.add(entry.wikiName().strip() + ":FAILED");
-            }
-        }
-        return landed;
     }
 
     /** @return 落盘摘要，未写入时返回 {@code none} 或 {@code dedup} */
@@ -238,67 +152,6 @@ public class MemoryDistillationWriter {
                 .toList();
     }
 
-    /**
-     * 抽取 wiki 大纲摘要：常规小节标题 + 最近「自动沉淀」段的尾部条目首句，
-     * 避免日期标题成为判重盲区，同时跳过与篇名同义的一级标题（仅无任何其它内容时兜底保留）。
-     */
-    private String headings(String wikiName, String body) {
-        if (body == null || body.isBlank()) {
-            return "（空）";
-        }
-        String fileBaseName = stripExtension(wikiName);
-        String h1Fallback = null;
-        boolean inAutoSection = false;
-        List<String> normalHeadings = new ArrayList<>();
-        List<String> autoBullets = new ArrayList<>();
-
-        for (String rawLine : body.lines().toList()) {
-            String trimmed = rawLine.strip();
-            if (trimmed.startsWith("#")) {
-                String head = trimmed.replaceAll("^#+\\s*", "").strip();
-                if (head.isEmpty()) {
-                    continue;
-                }
-                if (head.startsWith("自动沉淀")) {
-                    inAutoSection = true;
-                    continue;
-                }
-                inAutoSection = false;
-                if (trimmed.matches("^#\\s+.*") && head.equals(fileBaseName)) {
-                    h1Fallback = head;
-                    continue;
-                }
-                if (normalHeadings.size() < MAX_OUTLINE_HEADINGS) {
-                    normalHeadings.add(clipHeading(head));
-                }
-            } else if (inAutoSection && (trimmed.startsWith("- ") || trimmed.startsWith("* "))) {
-                String bullet = trimmed.substring(2).strip();
-                if (!bullet.isEmpty()) {
-                    autoBullets.add(clipHeading(bullet));
-                }
-            }
-        }
-
-        List<String> recentAuto = autoBullets.size() <= MAX_AUTO_SECTION_BULLETS
-                ? autoBullets
-                : autoBullets.subList(autoBullets.size() - MAX_AUTO_SECTION_BULLETS, autoBullets.size());
-
-        if (normalHeadings.isEmpty() && recentAuto.isEmpty()) {
-            return h1Fallback != null ? clipHeading(h1Fallback) : "（无小节标题）";
-        }
-        String headingPart = String.join(" / ", normalHeadings);
-        if (recentAuto.isEmpty()) {
-            return headingPart;
-        }
-        String autoPart = "近期沉淀：" + String.join(" / ", recentAuto);
-        return headingPart.isEmpty() ? autoPart : headingPart + " | " + autoPart;
-    }
-
-    private String clipHeading(String text) {
-        return text.length() > MAX_OUTLINE_HEADING_CHARS
-                ? text.substring(0, MAX_OUTLINE_HEADING_CHARS) + "…" : text;
-    }
-
     /** 写入前基于归一化行文本去重，挡掉与既有内容或同批候选中重复的条目。 */
     private List<String> deduplicateAgainst(List<String> candidates, String existingContent) {
         Set<String> seen = new HashSet<>();
@@ -322,13 +175,12 @@ public class MemoryDistillationWriter {
         if (line == null) {
             return "";
         }
-        String normalized = line.strip()
+        return line.strip()
                 .replaceFirst("^[-*•]\\s+", "")
                 .replaceAll("\\s+", " ")
                 .replaceAll("[。；;,.，]+$", "")
                 .strip()
                 .toLowerCase(Locale.ROOT);
-        return normalized;
     }
 
     private boolean hasWorkContent(MemoryDistillationPrompt.WorkEntry work) {
@@ -365,11 +217,5 @@ public class MemoryDistillationWriter {
             sb.append("- ").append(item);
         }
         return sb.toString();
-    }
-
-    private String stripExtension(String wikiName) {
-        int slash = wikiName.lastIndexOf('/');
-        String base = slash >= 0 ? wikiName.substring(slash + 1) : wikiName;
-        return base.endsWith(".md") ? base.substring(0, base.length() - 3) : base;
     }
 }
