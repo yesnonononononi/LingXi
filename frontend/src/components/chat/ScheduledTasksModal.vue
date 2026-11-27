@@ -47,7 +47,7 @@ const pendingFiles = ref<File[]>([]);
 
 const formTitle = ref('');
 const formInputText = ref('');
-const formIntervalMinutes = ref(10);
+const formIntervalSeconds = ref(600);
 const formRetryPercent = ref(10);
 const formTargetSuccess = ref<string>('');
 const formMaxRetries = ref(0);
@@ -132,7 +132,7 @@ function openCreateForm(): void {
   editingId.value = null;
   formTitle.value = '';
   formInputText.value = '';
-  formIntervalMinutes.value = 10;
+  formIntervalSeconds.value = 600;
   formRetryPercent.value = 10;
   formTargetSuccess.value = '';
   formMaxRetries.value = 0;
@@ -150,7 +150,7 @@ function openEditForm(task: ScheduledTaskVO): void {
   editingId.value = task.id;
   formTitle.value = task.title ?? '';
   formInputText.value = task.inputText;
-  formIntervalMinutes.value = Math.max(1, Math.round(task.intervalMs / 60_000));
+  formIntervalSeconds.value = Math.round(task.intervalMs / 1000);
   formRetryPercent.value = task.retryIntervalPercent;
   formTargetSuccess.value = task.targetSuccessCount == null ? '' : String(task.targetSuccessCount);
   formMaxRetries.value = task.maxConsecutiveRetries;
@@ -180,7 +180,14 @@ async function saveForm(): Promise<void> {
     errorMessage.value = t('chat.scheduledTasks.validation.inputRequired');
     return;
   }
-  const intervalMs = Math.max(10_000, Math.round(Number(formIntervalMinutes.value || 1) * 60_000));
+  // 间隔以「秒」为唯一编辑单位：毫秒只能由整秒换算而来，往返无损。
+  // 下限（10 秒）由后端权威校验，前端不复刻该常量，避免两处口径打架。
+  const intervalSeconds = Number(formIntervalSeconds.value);
+  if (!Number.isFinite(intervalSeconds) || intervalSeconds <= 0) {
+    errorMessage.value = t('chat.scheduledTasks.validation.inputRequired');
+    return;
+  }
+  const intervalMs = Math.round(intervalSeconds * 1000);
   const targetRaw = formTargetSuccess.value.trim();
   const targetSuccessCount = targetRaw ? Number(targetRaw) : null;
   if (targetSuccessCount !== null && (!Number.isInteger(targetSuccessCount) || targetSuccessCount < 1)) {
@@ -213,11 +220,19 @@ async function saveForm(): Promise<void> {
       return;
     }
     let saved = res.data;
-    for (const file of pendingFiles.value) {
-      const uploadRes = await ScheduledTaskAPI.uploadAttachment(saved.id, file);
-      if (isOk(uploadRes.code) && uploadRes.data) {
-        saved = uploadRes.data;
+    for (let index = 0; index < pendingFiles.value.length; index += 1) {
+      const uploadRes = await ScheduledTaskAPI.uploadAttachment(saved.id, pendingFiles.value[index]);
+      if (!isOk(uploadRes.code) || !uploadRes.data) {
+        // 任务本身已经写进库了：切到编辑态、把没传成功的文件留在待传列表里，
+        // 直接重试只会补传图片，不会再建一条重复任务。
+        editingId.value = saved.id;
+        pendingFiles.value = pendingFiles.value.slice(index);
+        selectedTaskId.value = saved.id;
+        await loadTasks();
+        errorMessage.value = uploadRes.errMsg || t('chat.scheduledTasks.uploadFailed');
+        return;
       }
+      saved = uploadRes.data;
     }
     selectedTaskId.value = saved.id;
     formOpen.value = false;
@@ -283,6 +298,71 @@ async function handleDeleteAuditSession(sessionId: string): Promise<void> {
 function handleOpenAuditSession(sessionId: string): void {
   emit('openSession', sessionId);
   emit('close');
+}
+
+/** 任务调度状态；值域即后端 {@code ScheduledTaskStatus}。 */
+function statusLabel(status: string): string {
+  switch (status) {
+    case 'ACTIVE':
+      return t('chat.scheduledTasks.status.active');
+    case 'RUNNING':
+      return t('chat.scheduledTasks.status.running');
+    case 'PAUSED':
+      return t('chat.scheduledTasks.status.paused');
+    case 'COMPLETED':
+      return t('chat.scheduledTasks.status.completed');
+    default:
+      return status;
+  }
+}
+
+/** 任务上次运行结果；值域即后端 {@code ScheduledTaskRunStatus}，从未运行是 null。 */
+function taskRunStatusLabel(status: string | null | undefined): string {
+  switch (status) {
+    case 'SUCCEEDED':
+      return t('chat.scheduledTasks.taskRunStatus.succeeded');
+    case 'FAILED':
+      return t('chat.scheduledTasks.taskRunStatus.failed');
+    case 'CANCELLED':
+      return t('chat.scheduledTasks.taskRunStatus.cancelled');
+    default:
+      return t('chat.scheduledTasks.taskRunStatus.none');
+  }
+}
+
+/**
+ * 审计会话的状态组合：后端 {@code SessionVO} 已给出「当前运行态」与「最近终结结果」两列，
+ * 优先显示结果（用户更关心跑成没跑成），回落到运行态。
+ * 这套词表（COMPLETED / IDLE / SUSPENDED…）与任务侧的 SUCCEEDED 不是同一套，不能复用上面的映射。
+ */
+function sessionStatusLabel(session: SessionVO): string {
+  switch (session.lastOutcome) {
+    case 'COMPLETED':
+      return t('chat.scheduledTasks.sessionStatus.completed');
+    case 'FAILED':
+      return t('chat.scheduledTasks.sessionStatus.failed');
+    case 'CANCELLED':
+      return t('chat.scheduledTasks.sessionStatus.cancelled');
+    default:
+      break;
+  }
+  switch (session.runStatus) {
+    case 'RUNNING':
+      return t('chat.scheduledTasks.sessionStatus.running');
+    case 'SUSPENDED':
+      return t('chat.scheduledTasks.sessionStatus.suspended');
+    default:
+      return t('chat.scheduledTasks.sessionStatus.idle');
+  }
+}
+
+/** 间隔展示：整分钟按分钟，其余按秒 —— 90 秒不能被显示成「2m」。 */
+function formatInterval(intervalMs: number): string {
+  const seconds = Math.round(intervalMs / 1000);
+  if (seconds >= 60 && seconds % 60 === 0) {
+    return `${seconds / 60}${t('chat.scheduledTasks.units.minute')}`;
+  }
+  return `${seconds}${t('chat.scheduledTasks.units.second')}`;
 }
 
 function formatTime(raw?: string | null): string {
@@ -377,11 +457,12 @@ function permissionLabel(mode: ScheduledTaskPermissionMode): string {
 
       <div class="grid grid-cols-4 gap-3">
         <label class="flex flex-col gap-1">
-          <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.intervalMinutes') }}</span>
+          <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.intervalSeconds') }}</span>
           <input
-            v-model.number="formIntervalMinutes"
+            v-model.number="formIntervalSeconds"
             type="number"
-            min="1"
+            min="10"
+            step="1"
             class="rounded-lg border border-lx-border bg-lx-surface-elevated px-3 py-1.5 text-lx-primary outline-none focus:border-lx-accent"
           />
         </label>
@@ -522,11 +603,11 @@ function permissionLabel(mode: ScheduledTaskPermissionMode): string {
               {{ task.title || task.inputText }}
             </span>
             <span class="shrink-0 rounded px-1.5 py-0.5 text-[10px] bg-lx-surface-sunken text-lx-secondary">
-              {{ task.status }}
+              {{ statusLabel(task.status) }}
             </span>
           </div>
           <div class="mt-1.5 flex items-center justify-between text-[11px] text-lx-tertiary">
-            <span>{{ Math.round(task.intervalMs / 60000) }}m · {{ permissionLabel(task.permissionMode) }}</span>
+            <span>{{ formatInterval(task.intervalMs) }} · {{ permissionLabel(task.permissionMode) }}</span>
             <span>{{ task.successCount }}/{{ task.targetSuccessCount ?? '∞' }}</span>
           </div>
         </div>
@@ -583,7 +664,7 @@ function permissionLabel(mode: ScheduledTaskPermissionMode): string {
               <div>{{ t('chat.scheduledTasks.nextRun') }}: {{ formatTime(selectedTask.nextRunAt) }}</div>
               <div>{{ t('chat.scheduledTasks.lastFinished') }}: {{ formatTime(selectedTask.lastFinishedAt) }}</div>
               <div>{{ t('chat.scheduledTasks.retries') }}: {{ selectedTask.consecutiveRetryCount }} / {{ selectedTask.maxConsecutiveRetries }}</div>
-              <div>{{ t('chat.scheduledTasks.lastStatus') }}: {{ selectedTask.lastRunStatus ?? '—' }}</div>
+              <div>{{ t('chat.scheduledTasks.lastStatus') }}: {{ taskRunStatusLabel(selectedTask.lastRunStatus) }}</div>
             </div>
 
             <div v-if="selectedTask.lastError" class="text-[11px] text-lx-danger bg-lx-danger/10 rounded-lg px-2.5 py-1.5">
@@ -631,7 +712,7 @@ function permissionLabel(mode: ScheduledTaskPermissionMode): string {
                 >
                   <div class="font-medium text-lx-primary truncate">{{ session.name || session.id }}</div>
                   <div class="text-[11px] text-lx-tertiary mt-0.5">
-                    {{ formatTime(session.createTime ? String(session.createTime) : null) }} · {{ session.lastOutcome ?? session.runStatus ?? 'IDLE' }}
+                    {{ formatTime(session.createTime ? String(session.createTime) : null) }} · {{ sessionStatusLabel(session) }}
                   </div>
                 </button>
                 <button
