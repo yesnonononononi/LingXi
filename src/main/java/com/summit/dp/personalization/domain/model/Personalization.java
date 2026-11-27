@@ -15,8 +15,12 @@ import java.util.Map;
 @Data
 @Builder
 public class Personalization {
+    /** 回复风格正文最大长度。 */
+    public static final int REPLY_STYLE_MAX_LENGTH = 2_000;
+
     private final Long id;
-    private  ReplyStyle replyStyle;
+    /** 回复风格正文（自由文本）；空串表示不设定特定风格。 */
+    private String replyStyle;
     // agent对用户的称呼
     private String title;
     // agent的通用名字
@@ -52,8 +56,10 @@ public class Personalization {
         this.updateAt = Instant.now();
     }
 
-    public void changeReplyStyle(ReplyStyle replyStyle) {
-        throwIf(replyStyle == null, "回复样式不能为空");
+    public void changeReplyStyle(String replyStyle) {
+        throwIf(replyStyle == null, "回复风格不能为 null，清除风格请传空字符串");
+        throwIf(replyStyle.trim().length() > REPLY_STYLE_MAX_LENGTH,
+                "回复风格长度不能超过" + REPLY_STYLE_MAX_LENGTH);
         this.replyStyle = replyStyle;
         this.updateAt = Instant.now();
     }

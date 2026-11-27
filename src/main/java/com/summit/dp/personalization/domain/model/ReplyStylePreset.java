@@ -3,9 +3,16 @@ package com.summit.dp.personalization.domain.model;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 
+/**
+ * 回复风格预设模板。
+ *
+ * <p>真正的配置值是用户可编辑的风格正文，本枚举只提供「一键填充」的现成模板：
+ * 前端选中某项即把 {@link #content} 填进输入框，用户可继续改写。
+ * 因此它不再参与校验，也不是配置的存储形态。</p>
+ */
 @Getter
 @AllArgsConstructor
-public enum ReplyStyle {
+public enum ReplyStylePreset {
     DEFAULT("不设定特定回复风格", ""),
 
     PROFESSIONAL_STRICT("专业严谨",
@@ -46,4 +53,16 @@ public enum ReplyStyle {
 
     private final String description;
     private final String content;
+
+    /**
+     * 存量兼容：旧档案里存的是枚举名（如 {@code DIRECT}），读出来换成对应模板正文；
+     * 已经是自定义正文的值原样返回。只在读取侧使用，写入侧一律按正文存储。
+     */
+    public static String resolveStored(String stored) {
+        if (stored == null) return null;
+        for (ReplyStylePreset preset : values()) {
+            if (preset.name().equals(stored)) return preset.content;
+        }
+        return stored;
+    }
 }

@@ -3,15 +3,12 @@ package com.summit.dp.workflow.application.chat;
 import com.summit.core.workspace.WorkspaceSpec;
 import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.personalization.application.vo.PersonalizationVO;
-import com.summit.dp.personalization.domain.model.ReplyStyle;
-import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.team.application.vo.TeamVO;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Stream;
@@ -75,13 +72,8 @@ public class BusinessSystemPromptBuilder {
         String title = Objects.toString(personalization.getTitle(), "").trim();
         if (!title.isEmpty()) sections.add("## 用户称呼\n称呼用户时，使用以下称呼：\n" + title);
 
-        String styleName = personalization.getReplyStyle();
-        if (styleName != null && !styleName.isBlank()) {
-            ReplyStyle style = Arrays.stream(ReplyStyle.values()).filter(candidate -> candidate.name().equals(styleName))
-                    .findFirst().orElseThrow(() -> new ClientException("个性化配置中的回复风格不在支持列表中"));
-
-            if (!style.getContent().isBlank()) sections.add("## 回复风格\n" + style.getContent());
-        }
+        String style = Objects.toString(personalization.getReplyStyle(), "").trim();
+        if (!style.isEmpty()) sections.add("## 回复风格\n" + style);
 
         String instruction = Objects.toString(personalization.getCustomInstruction(), "").trim();
         if (!instruction.isEmpty()) sections.add("## 用户偏好与自定义指令\n" + instruction);

@@ -3,6 +3,7 @@ package com.summit.dp.personalization;
 import com.summit.dp.personalization.api.controller.PersonalizationController;
 import com.summit.dp.personalization.application.command.PersonalizationCommand;
 import com.summit.dp.personalization.application.service.impl.PersonalizationServiceImpl;
+import com.summit.dp.personalization.domain.model.ReplyStylePreset;
 import com.summit.dp.personalization.infrastructure.repository.PersonalizationRepositoryImpl;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.workflow.infrastructure.config.JsonConfig;
@@ -34,7 +35,7 @@ class PersonalizationApiTest {
         MockMvc mvc = createMvc(service);
         mvc.perform(get("/personalization/current")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.id").value("1"))
-                .andExpect(jsonPath("$.data.replyStyle").value("DEFAULT"))
+                .andExpect(jsonPath("$.data.replyStyle").value(""))
                 .andExpect(jsonPath("$.data.title").value(""))
                 .andExpect(jsonPath("$.data.commonAgentName").value(""))
                 .andExpect(jsonPath("$.data.customInstruction").value(""));
@@ -43,7 +44,7 @@ class PersonalizationApiTest {
         assertEquals(1, reopened.queryByPage(1, 10).getTotal());
         createMvc(new PersonalizationServiceImpl(reopened)).perform(get("/personalization/current"))
                 .andExpect(jsonPath("$.data.id").value("1"))
-                .andExpect(jsonPath("$.data.replyStyle").value("DEFAULT"));
+                .andExpect(jsonPath("$.data.replyStyle").value(""));
         assertEquals(1, reopened.queryByPage(1, 10).getTotal());
         mvc.perform(get("/personalization/reply-styles")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].value").value("DEFAULT"))
@@ -58,13 +59,13 @@ class PersonalizationApiTest {
         service.current();
         MockMvc mvc = createMvc(service);
         mvc.perform(post("/personalization/update").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"id\":\"1\",\"title\":\"小林\",\"commonAgentName\":\"灵犀\",\"replyStyle\":\"DIRECT\",\"customInstruction\":\"先给结论\\n再解释\"}"))
+                .content("{\"id\":\"1\",\"title\":\"小林\",\"commonAgentName\":\"灵犀\",\"replyStyle\":\"用东北话，先结论后理由\",\"customInstruction\":\"先给结论\\n再解释\"}"))
                 .andExpect(jsonPath("$.code").value(1));
         MockMvc reopened = createMvc(new PersonalizationServiceImpl(new PersonalizationRepositoryImpl(path.toString())));
         reopened.perform(get("/personalization/current"))
                 .andExpect(jsonPath("$.data.title").value("小林"))
                 .andExpect(jsonPath("$.data.commonAgentName").value("灵犀"))
-                .andExpect(jsonPath("$.data.replyStyle").value("DIRECT"))
+                .andExpect(jsonPath("$.data.replyStyle").value("用东北话，先结论后理由"))
                 .andExpect(jsonPath("$.data.customInstruction").value("先给结论\n再解释"));
         mvc.perform(post("/personalization/update").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"id\":\"1\",\"title\":\"\",\"commonAgentName\":\"\",\"customInstruction\":\"\"}"))
@@ -73,20 +74,30 @@ class PersonalizationApiTest {
                 .andExpect(jsonPath("$.data.title").value(""))
                 .andExpect(jsonPath("$.data.commonAgentName").value(""))
                 .andExpect(jsonPath("$.data.customInstruction").value(""))
-                .andExpect(jsonPath("$.data.replyStyle").value("DIRECT"));
+                .andExpect(jsonPath("$.data.replyStyle").value("用东北话，先结论后理由"));
     }
 
     @Test
-    void invalidStyleDoesNotPersistOtherChanges() throws Exception {
+    void overlongStyleDoesNotPersistOtherChanges() throws Exception {
         Path path = directory.resolve("personalization.json");
         PersonalizationServiceImpl service = new PersonalizationServiceImpl(new PersonalizationRepositoryImpl(path.toString()));
         service.current();
         String before = Files.readString(path);
-        assertThrows(ClientException.class, () -> service.update(PersonalizationCommand.builder()
-                .id(1L).title("未保存").replyStyle("invalid").build()));
+        ClientException tooLong = assertThrows(ClientException.class, () -> service.update(PersonalizationCommand.builder()
+                .id(1L).title("未保存").replyStyle("风".repeat(2001)).build()));
+        assertTrue(tooLong.getMessage().contains("回复风格长度"));
         assertEquals(before, Files.readString(path));
         assertThrows(ClientException.class, () -> service.update(null));
         assertThrows(ClientException.class, () -> service.findById(null));
+    }
+
+    @Test
+    void legacyPresetNameInStoredJsonIsResolvedToItsContentOnRead() throws Exception {
+        Path path = directory.resolve("personalization.json");
+        Files.writeString(path, "[{\"id\":\"1\",\"replyStyle\":\"DIRECT\"}]");
+        createMvc(new PersonalizationServiceImpl(new PersonalizationRepositoryImpl(path.toString())))
+                .perform(get("/personalization/current"))
+                .andExpect(jsonPath("$.data.replyStyle").value(ReplyStylePreset.DIRECT.getContent()));
     }
 
     @Test

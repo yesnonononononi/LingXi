@@ -4,7 +4,8 @@ import {useI18n} from '../../../i18n';
 const messages = {
   'zh-CN': {
     page: '个性设置', title: '灵犀对你的称呼', name: '灵犀的名字', empty: '暂无内容，点击编辑添加',
-    style: '回复风格', styleHint: '选择灵犀回复的默认语气。', instruction: '自定义指令',
+    style: '回复风格', styleHint: '选择预设模板或直接写一段风格要求，作为系统提示词的一部分生效。', stylePreset: '风格预设', styleCustom: '自定义',
+    stylePlaceholder: '例如：用东北话回答，先给结论再解释…', instruction: '自定义指令',
     instructionHint: '设置你偏好的工作规范与回答方式。', placeholder: '例如：回答先给结论再展开…',
     edit: '编辑', cancel: '取消', save: '保存更改', saving: '正在保存…', saved: '已保存',
     loading: '正在加载个性化设置…', retry: '重新加载', loadError: '无法读取个性化设置',
@@ -31,7 +32,8 @@ const messages = {
   },
   'en-US': {
     page: 'Personalization', title: 'What LingXi calls you', name: 'LingXi’s name', empty: 'Not set. Click to add',
-    style: 'Response style', styleHint: 'Choose the default tone for LingXi’s replies.', instruction: 'Custom instructions',
+    style: 'Response style', styleHint: 'Pick a preset or write your own tone. It becomes part of the system prompt.', stylePreset: 'Style preset', styleCustom: 'Custom',
+    stylePlaceholder: 'For example: answer in plain language, lead with the conclusion…', instruction: 'Custom instructions',
     instructionHint: 'Set your preferred working rules and response style.', placeholder: 'For example: start with the conclusion…',
     edit: 'Edit', cancel: 'Cancel', save: 'Save changes', saving: 'Saving…', saved: 'Saved',
     loading: 'Loading personalization…', retry: 'Reload', loadError: 'Unable to load personalization',

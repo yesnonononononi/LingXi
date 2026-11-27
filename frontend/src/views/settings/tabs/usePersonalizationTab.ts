@@ -48,11 +48,9 @@ export function usePersonalizationTab() {
       if (request !== generation) return;
       if (current.code !== 1) throw new Error(current.errMsg || copy.value.loadError);
       if (options.code !== 1) throw new Error(options.errMsg || copy.value.loadError);
-      if (current.data?.id == null || !options.data?.length || !options.data.some(option => option.value === current.data!.replyStyle)) {
-        throw new Error(copy.value.contractError);
-      }
+      if (current.data?.id == null) throw new Error(copy.value.contractError);
       config.value = current.data;
-      styles.value = options.data;
+      styles.value = options.data ?? [];
       Object.assign(draft, {
         title: current.data.title ?? '', commonAgentName: current.data.commonAgentName ?? '',
         replyStyle: current.data.replyStyle, customInstruction: current.data.customInstruction ?? '',

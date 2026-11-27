@@ -14,7 +14,7 @@ import com.summit.dp.model.Infrastructure.persistence.po.ModelConfigPO;
 import com.summit.dp.model.Infrastructure.repo.ModelConfigRepositoryImpl;
 import com.summit.dp.model.domain.model.ModelConfig;
 import com.summit.dp.personalization.domain.model.Personalization;
-import com.summit.dp.personalization.domain.model.ReplyStyle;
+import com.summit.dp.personalization.domain.model.ReplyStylePreset;
 import com.summit.dp.personalization.infrastructure.repository.PersonalizationRepositoryImpl;
 import com.summit.dp.shared.persistence.MyBatisTypeHandlers;
 import com.summit.dp.shared.support.H2TestDatabase;
@@ -367,7 +367,7 @@ class JsonRepositoriesTest {
         models.save(new ModelConfig(42L, "http://localhost", "secret", "新模型", null, false));
         mcps.save(Mcp.builder().id(8L).name("服务").transport(Mcp.Transport.STDIO).status(1).build());
         users.save(UserConfig.defaultConfig());
-        personalizations.save(Personalization.builder().id(3L).replyStyle(ReplyStyle.FRIENDLY)
+        personalizations.save(Personalization.builder().id(3L).replyStyle(ReplyStylePreset.FRIENDLY.getContent())
                 .title("用户").commonAgentName("灵犀").customInstruction("多行\n中文与\"引号\"").build());
         ObjectMapper strictJson = new ObjectMapper();
         for (String name : List.of("models", "mcp", "users", "personalization")) {
@@ -380,12 +380,12 @@ class JsonRepositoriesTest {
     @Test
     void personalizationCrudReloadRollbackAndConcurrentWrites() throws Exception {
         Instant created = Instant.parse("2026-10-03T01:02:03Z");
-        Personalization original = Personalization.builder().id(3L).replyStyle(ReplyStyle.FRIENDLY)
+        Personalization original = Personalization.builder().id(3L).replyStyle(ReplyStylePreset.FRIENDLY.getContent())
                 .title("用户").commonAgentName("灵犀").customInstruction("指令").createAt(created).build();
         personalizations.save(original);
         PersonalizationRepositoryImpl reopened = new PersonalizationRepositoryImpl( path("personalization").toString());
         Personalization loaded = reopened.findById(3L).orElseThrow();
-        assertEquals(ReplyStyle.FRIENDLY, loaded.getReplyStyle());
+        assertEquals(ReplyStylePreset.FRIENDLY.getContent(), loaded.getReplyStyle());
         assertEquals(created, loaded.getCreateAt());
         loaded.changeTitle("新称呼");
         reopened.updateById(loaded);

@@ -195,7 +195,7 @@ test('窗口级分发：命中即执行并阻断默认行为，输入框动作�
 });
 
 const stubState = (shortcuts: Record<string, string> | null): PersonalizationVO => ({
-  id: '1', title: '', commonAgentName: '', replyStyle: 'DEFAULT', customInstruction: '', shortcuts,
+  id: '1', title: '', commonAgentName: '', replyStyle: '', customInstruction: '', shortcuts,
 });
 
 async function mountTab() {
@@ -210,7 +210,7 @@ async function mountTab() {
 test('设置页：快捷键冲突拦住保存，保存成功后运行时绑定立即生效', async t => {
   let stored: PersonalizationVO = stubState(null);
   t.mock.method(PersonalizationAPI, 'current', async () => ({code: 1, data: {...stored}}));
-  t.mock.method(PersonalizationAPI, 'replyStyles', async () => ({code: 1, data: [{value: 'DEFAULT', label: '默认'}]}));
+  t.mock.method(PersonalizationAPI, 'replyStyles', async () => ({code: 1, data: [{value: 'DEFAULT', label: '默认', content: ''}]}));
   const update = t.mock.method(PersonalizationAPI, 'update', async payload => {
     stored = {...stored, ...payload} as PersonalizationVO;
     return {code: 1};

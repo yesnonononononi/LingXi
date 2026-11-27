@@ -11,7 +11,7 @@ public final class PersonalizationConvert {
     public static PersonalizationVO toVO(Personalization model) {
         PersonalizationVO vo = new PersonalizationVO();
         vo.setId(model.getId());
-        vo.setReplyStyle(model.getReplyStyle() == null ? null : model.getReplyStyle().name());
+        vo.setReplyStyle(model.getReplyStyle());
         vo.setTitle(model.getTitle());
         vo.setCommonAgentName(model.getCommonAgentName());
         vo.setCustomInstruction(model.getCustomInstruction());

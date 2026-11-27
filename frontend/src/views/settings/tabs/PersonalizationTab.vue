@@ -17,7 +17,28 @@ const { copy, config, styles, draft, loading, saving, error, saved, dirty, short
 const userConfigStore = useUserConfigStore();
 const distillError = ref('');
 const distillDisabled = computed(() => !userConfigStore.loaded || userConfigStore.savingKeys.has('autoMemoryDistill'));
-const styleOptions = computed(() => styles.value.map(style => ({ value: style.value, label: copy.value.styles[style.value] || style.label })));
+const CUSTOM_STYLE = '';
+const customStyle = ref(false);
+const styleOptions = computed(() => [
+  ...styles.value.map(style => ({ value: style.value, label: copy.value.styles[style.value] || style.label })),
+  { value: CUSTOM_STYLE, label: copy.value.styleCustom },
+]);
+/** 预设下拉只是「套用模板」：选中即把模板正文填进输入框，之后可随意改写。 */
+const presetValue = computed<string>({
+  get() {
+    if (customStyle.value) return CUSTOM_STYLE;
+    const matched = styles.value.find(style => (style.content ?? '') === draft.replyStyle);
+    return matched ? matched.value : CUSTOM_STYLE;
+  },
+  set(value) {
+    const preset = styles.value.find(style => style.value === value);
+    customStyle.value = !preset;
+    if (preset) draft.replyStyle = preset.content ?? '';
+  },
+});
+watch(() => draft.replyStyle, () => {
+  customStyle.value = !styles.value.some(style => (style.content ?? '') === draft.replyStyle);
+});
 const editing = ref<'title' | 'commonAgentName' | null>(null);
 const identityInput = ref<HTMLInputElement | null>(null);
 const instructionInput = ref<HTMLTextAreaElement | null>(null);
@@ -159,15 +180,16 @@ async function toggleAutoMemoryDistill(next: boolean) {
           </div>
         </section>
 
-        <section class="personalization-card identity-row">
+        <section class="personalization-card space-y-3">
           <div>
             <label for="personalization-style" class="text-xs font-semibold text-lx-primary-soft">{{ copy.style }}</label>
             <p class="mt-1.5 text-xs leading-relaxed text-lx-muted">{{ copy.styleHint }}</p>
           </div>
-          <div class="identity-control">
-            <SettingsSelect id="personalization-style" v-model="draft.replyStyle" :label="copy.style"
-              :options="styleOptions" :disabled="saving || loading" class="w-full" />
-          </div>
+          <SettingsSelect id="personalization-style" v-model="presetValue" :label="copy.stylePreset"
+            :options="styleOptions" :disabled="saving || loading" class="w-full" />
+          <textarea id="personalization-style-text" v-model="draft.replyStyle" :disabled="saving || loading"
+            :aria-label="copy.style" :placeholder="copy.stylePlaceholder"
+            class="personalization-input w-full min-h-32 max-h-80 leading-relaxed overflow-y-auto"></textarea>
         </section>
 
         <section class="personalization-card space-y-2" data-testid="memory-distill-section">

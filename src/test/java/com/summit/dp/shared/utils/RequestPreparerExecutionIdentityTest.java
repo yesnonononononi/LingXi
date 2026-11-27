@@ -6,7 +6,7 @@ import com.summit.ddd.application.vo.Result;
 import com.summit.dp.execution.RuntimeConfigurationTestSupport;
 import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.personalization.domain.model.Personalization;
-import com.summit.dp.personalization.domain.model.ReplyStyle;
+import com.summit.dp.personalization.domain.model.ReplyStylePreset;
 import com.summit.dp.personalization.domain.repository.PersonalizationRepository;
 import com.summit.dp.session.InMemorySessionDraftImageStore;
 import com.summit.dp.session.application.service.ConversationTranscriptService;
@@ -107,15 +107,15 @@ class RequestPreparerExecutionIdentityTest {
     void requestReadsLatestPreferencesAndKeepsThemBeforeTeamPrompt() {
         when(personalizationRepository.findById(LocalInstance.SETTINGS_ROW_ID)).thenReturn(
                 Optional.of(Personalization.builder().id(LocalInstance.SETTINGS_ROW_ID).title("小林")
-                        .commonAgentName("灵犀").replyStyle(ReplyStyle.DIRECT).customInstruction("先给结论").build()),
+                        .commonAgentName("灵犀").replyStyle(ReplyStylePreset.DIRECT.getContent()).customInstruction("先给结论").build()),
                 Optional.of(Personalization.builder().id(LocalInstance.SETTINGS_ROW_ID).title("")
-                        .commonAgentName("").replyStyle(ReplyStyle.DEFAULT).customInstruction("").build()));
+                        .commonAgentName("").replyStyle("").customInstruction("").build()));
         RuntimeContext context = preparer.prepare(command());
         String first = preparer.buildRequest("团队模式", context, List.of()).getContextSpec().getSystemPrompt();
         assertTrue(first.startsWith("全局规则\n\n" + PRODUCT_SECTIONS + "\n\n# 用户个性化偏好"));
         assertTrue(first.contains("\n灵犀\n"));
         assertTrue(first.contains("\n小林\n"));
-        assertTrue(first.contains(ReplyStyle.DIRECT.getContent()));
+        assertTrue(first.contains(ReplyStylePreset.DIRECT.getContent()));
         assertTrue(first.endsWith("先给结论\n\n团队模式"));
         assertEquals("全局规则\n\n" + PRODUCT_SECTIONS + "\n\n团队模式",
                 preparer.buildRequest("团队模式", context, List.of()).getContextSpec().getSystemPrompt());

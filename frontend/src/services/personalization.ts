@@ -15,6 +15,8 @@ export interface PersonalizationVO {
 export interface ReplyStyleOption {
   value: string;
   label: string;
+  /** 选中该预设时填充进风格输入框的正文，用户可继续编辑。 */
+  content: string;
 }
 
 /** 提交时快捷键始终是完整的一份（缺项已由 normalizeShortcutMap 补默认值）。 */

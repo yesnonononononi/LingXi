@@ -2,7 +2,7 @@ package com.summit.dp.workflow.application.chat;
 
 import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.personalization.application.vo.PersonalizationVO;
-import com.summit.dp.personalization.domain.model.ReplyStyle;
+import com.summit.dp.personalization.domain.model.ReplyStylePreset;
 import com.summit.dp.team.application.vo.TeamVO;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -25,14 +25,25 @@ class BusinessSystemPromptBuilderTest {
         PersonalizationVO preferences = new PersonalizationVO();
         preferences.setCommonAgentName(" 灵犀 ");
         preferences.setTitle(" 小林 ");
-        preferences.setReplyStyle("DIRECT");
+        preferences.setReplyStyle(ReplyStylePreset.DIRECT.getContent());
         preferences.setCustomInstruction(" 先给结论\n再说明证据 ");
         String prompt = new BusinessSystemPromptBuilder("默认规则").buildRootPrompt("团队模式", preferences);
         assertEquals("默认规则\n\n" + PRODUCT_SECTIONS + "\n\n# 用户个性化偏好\n\n"
                 + "## 助手名字\n与用户交流时，使用用户指定的助手名字：\n灵犀\n\n"
                 + "## 用户称呼\n称呼用户时，使用以下称呼：\n小林\n\n"
-                + "## 回复风格\n" + ReplyStyle.DIRECT.getContent() + "\n\n"
+                + "## 回复风格\n" + ReplyStylePreset.DIRECT.getContent() + "\n\n"
                 + "## 用户偏好与自定义指令\n先给结论\n再说明证据\n\n团队模式", prompt);
+    }
+
+    @Test
+    void customStyleTextIsUsedVerbatimAndEmptyStyleAddsNoHeading() {
+        PersonalizationVO preferences = new PersonalizationVO();
+        preferences.setReplyStyle("  用东北话回答，先给结论  ");
+        assertEquals(PRODUCT_SECTIONS + "\n\n# 用户个性化偏好\n\n## 回复风格\n用东北话回答，先给结论",
+                new BusinessSystemPromptBuilder("").buildRootPrompt(null, preferences));
+
+        preferences.setReplyStyle("");
+        assertEquals(PRODUCT_SECTIONS, new BusinessSystemPromptBuilder("").buildRootPrompt(null, preferences));
     }
 
     @Test
@@ -40,7 +51,7 @@ class BusinessSystemPromptBuilderTest {
         PersonalizationVO preferences = new PersonalizationVO();
         preferences.setCommonAgentName(" \n ");
         preferences.setTitle("");
-        preferences.setReplyStyle("DEFAULT");
+        preferences.setReplyStyle("");
         BusinessSystemPromptBuilder builder = new BusinessSystemPromptBuilder("默认规则");
         assertEquals("默认规则\n\n" + PRODUCT_SECTIONS + "\n\n团队模式", builder.buildRootPrompt("团队模式", preferences));
         // 渲染语法是产品能力说明，与「全局规则/角色」是否为空无关：没有别的内容时它就是全部内容。

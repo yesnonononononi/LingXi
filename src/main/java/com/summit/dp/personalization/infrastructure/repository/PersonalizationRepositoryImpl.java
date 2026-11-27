@@ -2,7 +2,7 @@ package com.summit.dp.personalization.infrastructure.repository;
 
 import com.summit.ddd.infrastructure.repository.json.AbstractJsonRepository;
 import com.summit.dp.personalization.domain.model.Personalization;
-import com.summit.dp.personalization.domain.model.ReplyStyle;
+import com.summit.dp.personalization.domain.model.ReplyStylePreset;
 import com.summit.dp.personalization.domain.repository.PersonalizationRepository;
 import com.summit.dp.personalization.infrastructure.persistence.po.PersonalizationPO;
 import org.springframework.beans.factory.annotation.Value;
@@ -45,7 +45,7 @@ public class PersonalizationRepositoryImpl extends AbstractJsonRepository<Person
     protected Personalization toModel(PersonalizationPO po) {
          return Personalization.builder()
                  .id(po.getId())
-                 .replyStyle(po.getReplyStyle() == null ? null : ReplyStyle.valueOf(po.getReplyStyle()))
+                 .replyStyle(ReplyStylePreset.resolveStored(po.getReplyStyle()))
                  .title(po.getTitle())
                  .commonAgentName(po.getCommonAgentName())
                  .customInstruction(po.getCustomInstruction())
@@ -59,7 +59,7 @@ public class PersonalizationRepositoryImpl extends AbstractJsonRepository<Person
     protected PersonalizationPO toPO(Personalization model) {
         return PersonalizationPO.builder()
                 .id(model.getId())
-                .replyStyle(model.getReplyStyle() == null ? null : model.getReplyStyle().name())
+                .replyStyle(model.getReplyStyle())
                 .title(model.getTitle())
                 .commonAgentName(model.getCommonAgentName())
                 .customInstruction(model.getCustomInstruction())
