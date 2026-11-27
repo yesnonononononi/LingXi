@@ -16,6 +16,7 @@ import com.summit.dp.shared.model.WorkspaceType;
 import com.summit.dp.shared.vo.WorkspaceVO;
 import com.summit.dp.team.application.vo.TeamVO;
 import com.summit.dp.tools.ToolListProcessorTestSupport;
+import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.workflow.application.chat.BusinessSystemPromptBuilder;
@@ -139,17 +140,45 @@ class SubAgentWorkspaceResolutionTest {
         verify(workspaceService, never()).findById(any());
     }
 
+    @Test
+    void subAgentWithWorkspaceDoesNotAutoReceiveWriteWiki() {
+        WorkspaceSpec spec = mock(WorkspaceSpec.class);
+        when(spec.workDir()).thenReturn("/host/dir");
+        WorkspaceVO matched = WorkspaceVO.builder().id(9L).name("local-ws")
+                .hostDir("/host/dir").workDir("/host/dir").build();
+        Workspace parent = mock(Workspace.class);
+
+        when(workspaceService.findByDir("/host/dir")).thenReturn(Result.success(matched));
+        when(workspaceConverter.resolveType()).thenReturn(WorkspaceType.LOCAL);
+        when(workspaceConverter.toSpec(any(WorkspaceVO.class), any(WorkspaceType.class), any(AgentPermissionMode.class))).thenReturn(spec);
+
+        buildWithWorkDir("/host/dir", parent, 1L, AgentPermissionMode.APPROVAL_REQUIRED, List.of(ToolCatalog.READ_FILE));
+        List<String> withoutWriteWiki = lastRequest.getToolSpec().getToolList();
+        assertTrue(withoutWriteWiki.contains(ToolCatalog.LOAD_MEMORY));
+        assertTrue(withoutWriteWiki.contains(ToolCatalog.SEARCH_WIKI));
+        assertFalse(withoutWriteWiki.contains(ToolCatalog.WRITE_WIKI));
+
+        buildWithWorkDir("/host/dir", parent, 1L, AgentPermissionMode.APPROVAL_REQUIRED,
+                List.of(ToolCatalog.READ_FILE, ToolCatalog.WRITE_WIKI));
+        assertTrue(lastRequest.getToolSpec().getToolList().contains(ToolCatalog.WRITE_WIKI));
+    }
+
     /** 经 build 走完整链路，断言最终落到请求上的 workspaceSpec。 */
     private WorkspaceSpec buildWithWorkDir(String workDir, Workspace parentWorkspace, Long parentWorkspaceId) {
         return buildWithWorkDir(workDir, parentWorkspace, parentWorkspaceId, AgentPermissionMode.APPROVAL_REQUIRED);
     }
 
     private WorkspaceSpec buildWithWorkDir(String workDir, Workspace parentWorkspace, Long parentWorkspaceId, AgentPermissionMode accessMode) {
+        return buildWithWorkDir(workDir, parentWorkspace, parentWorkspaceId, accessMode, List.of("read_file"));
+    }
+
+    private WorkspaceSpec buildWithWorkDir(String workDir, Workspace parentWorkspace, Long parentWorkspaceId,
+                                           AgentPermissionMode accessMode, List<String> toolList) {
         AgentVO member = new AgentVO();
         member.setId(6L);
         member.setName("架构师");
         member.setModelId(4L);
-        member.setToolList(List.of("read_file"));
+        member.setToolList(toolList);
 
         CallSubAgentToolArgument argument = new CallSubAgentToolArgument();
         argument.setAgentId(6L);

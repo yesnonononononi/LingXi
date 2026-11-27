@@ -55,15 +55,30 @@ class ToolListProcessorTest {
     @Test
     void projectAgentsReceiveWikiToolsAndReadOnlyModeForbidsWriting() {
         when(catalog.readOnlyNames()).thenReturn(Set.of(ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI));
-        ToolProcessingContext writable = ToolProcessingContext.builder().projectMemory(true)
+        ToolProcessingContext customWritable = ToolProcessingContext.builder().projectMemory(true)
                 .permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
-        assertEquals(List.of(ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI, ToolCatalog.WRITE_WIKI),
-                processor.process(null, writable));
+        assertEquals(List.of(ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI),
+                processor.process(null, customWritable));
+        assertEquals(List.of(ToolCatalog.WRITE_WIKI, ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI),
+                processor.process(List.of(ToolCatalog.WRITE_WIKI), customWritable));
 
-        ToolProcessingContext readOnly = ToolProcessingContext.builder().projectMemory(true)
+        ToolProcessingContext customReadOnly = ToolProcessingContext.builder().projectMemory(true)
                 .permissionMode(AgentPermissionMode.READ_ONLY_REVIEW).build();
-        assertEquals(List.of(ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI), processor.process(null, readOnly));
-        assertEquals(List.of(ToolCatalog.WRITE_WIKI), processor.processSpec(null, readOnly).getForbiddenTools());
+        assertEquals(List.of(ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI),
+                processor.process(List.of(ToolCatalog.WRITE_WIKI), customReadOnly));
+        assertTrue(processor.processSpec(List.of(ToolCatalog.WRITE_WIKI), customReadOnly).getToolList()
+                .contains(ToolCatalog.WRITE_WIKI));
+        assertEquals(List.of(ToolCatalog.WRITE_WIKI),
+                processor.processSpec(List.of(ToolCatalog.WRITE_WIKI), customReadOnly).getForbiddenTools());
+
+        ToolProcessingContext defaultWritable = ToolProcessingContext.builder().defaultAgent(true).projectMemory(true)
+                .permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
+        assertTrue(processor.process(null, defaultWritable).contains(ToolCatalog.WRITE_WIKI));
+
+        ToolProcessingContext defaultReadOnly = ToolProcessingContext.builder().defaultAgent(true).projectMemory(true)
+                .permissionMode(AgentPermissionMode.READ_ONLY_REVIEW).build();
+        assertFalse(processor.process(null, defaultReadOnly).contains(ToolCatalog.WRITE_WIKI));
+        assertTrue(processor.processSpec(null, defaultReadOnly).getForbiddenTools().contains(ToolCatalog.WRITE_WIKI));
     }
 
     @Test
