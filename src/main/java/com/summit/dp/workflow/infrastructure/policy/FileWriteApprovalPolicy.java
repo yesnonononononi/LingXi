@@ -7,6 +7,7 @@ import com.summit.core.runtime.workspace.Workspace;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
 import com.summit.core.tool.ToolExecutionPolicy;
+import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.toolcall.domain.model.ToolCallKeys;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.application.decision.FileWriteApprovalRegistrar;
@@ -58,6 +59,9 @@ public class FileWriteApprovalPolicy implements ToolExecutionPolicy {
         }
         if (!isOutsideWorkspace(workspace, path)) {
             return null;
+        }
+        if (ExecutionAttributes.isUnattended(execution.getAttributes())) {
+            return ToolExecuteResult.err("定时任务为无人值守模式，不支持越界写入审批，已拒绝修改：" + path);
         }
         approvalRegistrar.register(execution, path);
         return ToolExecuteResult.promise("文件改动尚未执行，正在等待用户批准：" + path);

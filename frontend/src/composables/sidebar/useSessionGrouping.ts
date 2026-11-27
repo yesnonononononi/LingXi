@@ -110,12 +110,16 @@ export function useSessionGrouping(sources: SessionGroupingSources): {
   const { sessions, workspaces, filterQuery, isSortAsc } = sources;
 
   /**
-   * 侧栏可见会话（去掉草稿）。
+   * 侧栏可见会话（去掉草稿与定时任务审计会话）。
    *
-   * <p>两个分区都以它为底，`isWorkspaceActive` 仍读原 `sessions` —— 它要按 activeId 反查到
-   * 当前这条草稿会话所属的工作空间，藏起来不代表「不存在」。</p>
+   * <p>定时任务每次触发都会生成独立审计会话（{@code source === 'SCHEDULED'}），
+   * 生命周期由用户在定时任务入口自行审计和删除，不混入普通交互侧栏。
+   * 两个分区都以它为底，`isWorkspaceActive` 仍读原 `sessions` —— 它要按 activeId 反查到
+   * 当前这条会话所属的工作空间，藏起来不代表「不存在」。</p>
    */
-  const visibleSessions = computed<ChatSession[]>(() => sessions.value.filter(s => !isDraftSession(s)));
+  const visibleSessions = computed<ChatSession[]>(
+    () => sessions.value.filter(s => !isDraftSession(s) && s.source !== 'SCHEDULED')
+  );
 
   // 按照后端 workspace 的 ID（及兼容 workDir）收敛会话；组内置顶会话排最前（见 sortPinnedFirst）。
   const projectGroups = computed<ProjectGroup[]>(() => {

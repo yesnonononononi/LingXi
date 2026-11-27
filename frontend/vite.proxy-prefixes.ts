@@ -24,6 +24,7 @@ export const API_PREFIXES = [
   '/personalization',
   '/provider',
   '/sandbox',
+  '/scheduled-tasks',
   '/session',
   '/settings',
   '/skill',

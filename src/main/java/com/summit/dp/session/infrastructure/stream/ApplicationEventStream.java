@@ -1,6 +1,7 @@
 package com.summit.dp.session.infrastructure.stream;
 
 import com.summit.dp.session.application.service.SessionStateChanged;
+import com.summit.dp.shared.event.ScheduledTaskNotificationEvent;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.ContextClosedEvent;
@@ -55,6 +56,17 @@ public class ApplicationEventStream {
     public void onSessionStateChanged(SessionStateChanged event) {
         for (SseEmitter emitter : connections) {
             send(emitter, "SESSION_STATE", event.session());
+        }
+    }
+
+    /** 推送定时任务生命周期通知给所有活跃应用流，不依赖前端当前停在哪个会话。 */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onScheduledTaskNotification(ScheduledTaskNotificationEvent event) {
+        if (event == null) {
+            return;
+        }
+        for (SseEmitter emitter : connections) {
+            send(emitter, "SCHEDULED_TASK", event);
         }
     }
 

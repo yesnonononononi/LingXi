@@ -1,0 +1,186 @@
+package com.summit.dp.workflow.domain.scheduled.model;
+
+import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import lombok.Builder;
+import lombok.Getter;
+
+import java.time.Instant;
+import java.util.List;
+
+/**
+ * 定时任务聚合根：封装调度配置、完成时间推进与连续重试结算口径。
+ *
+ * <p>核心口径：</p>
+ * <ul>
+ *   <li>下一次正常触发时间严格按<b>上次完成时间</b>顺延：{@code lastFinishedAt + intervalMs}；</li>
+ *   <li>单轮失败后若连续重试次数未达上限，则在 {@code intervalMs * retryIntervalPercent / 100}
+ *       的短窗口后重试（不做退避，受 {@value #MIN_RETRY_DELAY_MS} ms 下限约束）；</li>
+ *   <li>连续重试耗尽仍失败时：<b>归零 {@code consecutiveRetryCount}</b>，任务保持 {@code ACTIVE}
+ *       等待下一正常周期，不因单次或局部失败永久停摆。</li>
+ * </ul>
+ */
+@Getter
+@Builder(toBuilder = true)
+public class ScheduledTask {
+
+    /** 防止定时间隔较短 + 百分比很小时算出过小延迟打爆模型接口。 */
+    public static final long MIN_RETRY_DELAY_MS = 5_000L;
+    public static final long MIN_INTERVAL_MS = 10_000L;
+    private static final int MAX_ERROR_LENGTH = 500;
+
+    private final Long id;
+    private String title;
+    private String inputText;
+    @Builder.Default
+    private List<ScheduledTaskAttachment> attachments = List.of();
+    private Long modelId;
+    private Long agentId;
+    private Long workspaceId;
+    @Builder.Default
+    private AgentPermissionMode permissionMode = AgentPermissionMode.READ_ONLY_REVIEW;
+
+    private long intervalMs;
+    @Builder.Default
+    private int retryIntervalPercent = 10;
+    private Integer targetSuccessCount;
+    private int successCount;
+    private int maxConsecutiveRetries;
+    private int consecutiveRetryCount;
+
+    @Builder.Default
+    private ScheduledTaskStatus status = ScheduledTaskStatus.ACTIVE;
+    private Long currentExecutionId;
+    private Long currentSessionId;
+    private ScheduledTaskRunStatus lastRunStatus;
+    private Long lastSessionId;
+    private String lastError;
+
+    private Instant nextRunAt;
+    private Instant lastStartedAt;
+    private Instant lastFinishedAt;
+    private final Instant createdAt;
+    private Instant updatedAt;
+
+    /** 计算单次失败后的固定比例重试延迟（不做指数退避）。 */
+    public long computeRetryDelayMs() {
+        double scaled = intervalMs * (Math.clamp(retryIntervalPercent, 1, 100) / 100.0);
+        return Math.max(MIN_RETRY_DELAY_MS, Math.round(scaled));
+    }
+
+    /** 成功结算：成功计数 +1、重试计数归零，达标则 COMPLETED，否则按上次完成时间顺延。 */
+    public String settleSuccess(Instant finishedAt) {
+        Instant end = finishedAt == null ? Instant.now() : finishedAt;
+        this.successCount++;
+        this.consecutiveRetryCount = 0;
+        this.lastRunStatus = ScheduledTaskRunStatus.SUCCEEDED;
+        this.lastError = null;
+        if (this.currentSessionId != null) {
+            this.lastSessionId = this.currentSessionId;
+        }
+        this.currentExecutionId = null;
+        this.currentSessionId = null;
+        this.lastFinishedAt = end;
+        this.updatedAt = end;
+
+        if (targetSuccessCount != null && this.successCount >= targetSuccessCount) {
+            this.status = ScheduledTaskStatus.COMPLETED;
+            this.nextRunAt = null;
+        } else if (this.status != ScheduledTaskStatus.PAUSED) {
+            this.status = ScheduledTaskStatus.ACTIVE;
+            this.nextRunAt = end.plusMillis(intervalMs);
+        } else {
+            this.nextRunAt = null;
+        }
+        return "SUCCEEDED";
+    }
+
+    /**
+     * 失败结算（含启动失败与运行中异常/崩溃收口）：
+     * 若未超连续重试上限则进入短窗口重试（返回 {@code RETRY_SCHEDULED}）；
+     * 若已耗尽则归零连续重试计数并等待下一正常周期（返回 {@code FAILED}）。
+     */
+    public String settleFailure(String error, Instant finishedAt) {
+        Instant end = finishedAt == null ? Instant.now() : finishedAt;
+        this.lastRunStatus = ScheduledTaskRunStatus.FAILED;
+        this.lastError = truncateError(error);
+        if (this.currentSessionId != null) {
+            this.lastSessionId = this.currentSessionId;
+        }
+        this.currentExecutionId = null;
+        this.currentSessionId = null;
+        this.lastFinishedAt = end;
+        this.updatedAt = end;
+
+        if (this.status == ScheduledTaskStatus.PAUSED) {
+            this.consecutiveRetryCount = 0;
+            this.nextRunAt = null;
+            return "FAILED";
+        }
+        if (this.consecutiveRetryCount < this.maxConsecutiveRetries) {
+            this.consecutiveRetryCount++;
+            this.status = ScheduledTaskStatus.ACTIVE;
+            this.nextRunAt = end.plusMillis(computeRetryDelayMs());
+            return "RETRY_SCHEDULED";
+        }
+        // 连续重试次数已达上限：归零后保持 ACTIVE 等下一正常周期继续工作。
+        this.consecutiveRetryCount = 0;
+        this.status = ScheduledTaskStatus.ACTIVE;
+        this.nextRunAt = end.plusMillis(intervalMs);
+        return "FAILED";
+    }
+
+    /** 用户主动取消本次运行：归零连续重试计数并按完成时间等下一周期，不触发失败重试。 */
+    public String settleCancelled(Instant finishedAt) {
+        Instant end = finishedAt == null ? Instant.now() : finishedAt;
+        this.consecutiveRetryCount = 0;
+        this.lastRunStatus = ScheduledTaskRunStatus.CANCELLED;
+        this.lastError = null;
+        if (this.currentSessionId != null) {
+            this.lastSessionId = this.currentSessionId;
+        }
+        this.currentExecutionId = null;
+        this.currentSessionId = null;
+        this.lastFinishedAt = end;
+        this.updatedAt = end;
+
+        if (this.status != ScheduledTaskStatus.PAUSED) {
+            this.status = ScheduledTaskStatus.ACTIVE;
+            this.nextRunAt = end.plusMillis(intervalMs);
+        } else {
+            this.nextRunAt = null;
+        }
+        return "CANCELLED";
+    }
+
+    /** 暂停后续调度；若当前正在 RUNNING 则允许本轮跑完，结算时会保留 PAUSED 态。 */
+    public void pause(Instant now) {
+        if (this.status == ScheduledTaskStatus.COMPLETED) {
+            return;
+        }
+        this.status = ScheduledTaskStatus.PAUSED;
+        this.nextRunAt = null;
+        this.updatedAt = now == null ? Instant.now() : now;
+    }
+
+    /** 恢复调度：若已达目标成功次数仍回到 COMPLETED，否则激活并设置下次运行时间。 */
+    public void resume(Instant now, boolean runImmediately) {
+        Instant ts = now == null ? Instant.now() : now;
+        this.updatedAt = ts;
+        if (targetSuccessCount != null && this.successCount >= targetSuccessCount) {
+            this.status = ScheduledTaskStatus.COMPLETED;
+            this.nextRunAt = null;
+            return;
+        }
+        this.consecutiveRetryCount = 0;
+        this.status = ScheduledTaskStatus.ACTIVE;
+        this.nextRunAt = runImmediately ? ts : ts.plusMillis(intervalMs);
+    }
+
+    private static String truncateError(String error) {
+        if (error == null || error.isBlank()) {
+            return null;
+        }
+        String clean = error.strip();
+        return clean.length() <= MAX_ERROR_LENGTH ? clean : clean.substring(0, MAX_ERROR_LENGTH);
+    }
+}

@@ -1,0 +1,87 @@
+# Agent 定时任务机制
+
+本文件描述 `LingXi` 当前 Agent 定时任务的持久化模型、调度与结算链路、无人值守防暂停拦截、无沙箱权限放宽、应用级全局 SSE 通知及审计会话生命周期。
+所有结论均对应 `src/main/resources/db/h2/V38__scheduled_task.sql`、`src/main/java/com/summit/dp/workflow/`、`src/main/java/com/summit/dp/session/` 与 `frontend/src/` 的现有实现。
+
+## 一、设计边界（先看这四条不变量）
+
+1. **进程内单扫调度，不另起 CLI 进程**。`lingxi-h2` 使用 `FILE_LOCK=FS;AUTO_SERVER=FALSE` 单进程独占文件锁，定时调度直接运行在 Spring Boot 主进程内（独立 daemon `ScheduledExecutorService` + 虚拟线程派发），天然复用模型、MCP、Skill、工具集与 `ChatTurn` 状态机。
+2. **无人值守绝不人工审批挂起**。定时任务携带 `lingxi.unattended = true` 属性：源头禁用交互与协作委派工具（`create_plan` / `require_choice` / `call_sub_agent`），命令与越界写文件审批自动降级为直接拒绝（不落审批卡片、不返 `promise`），任何漏网挂起由兜底监听器立即取消。
+3. **默认只读 + 显式放宽 + 无沙箱隔离**。默认权限档位为 `READ_ONLY_REVIEW`（放宽自全局 Plan 限定），支持单任务调整为 `DELEGATED_APPROVAL` 或 `FULL_ACCESS`（不允许 `APPROVAL_REQUIRED`）；工作空间强制使用 `WorkspaceType.LOCAL`（未绑定工作空间时为 `WorkspaceType.NONE`），不触发 Windows 专属沙箱。
+4. **每次触发独立成会话，生命周期完全归用户**。每次执行通过 `SessionService#createScheduledSession` 新建 `source = SCHEDULED`、`draft_key = NULL` 的正式根会话（不碰草稿复用），普通聊天侧栏默认屏蔽它们；删除定时任务仅删任务定义与持久化附件，**绝不级联删除**审计会话。
+
+## 二、持久化结构（V38）
+
+### 1. `scheduled_task`（调度真源）
+
+| 字段分组 | 关键列 | 语义 |
+| --- | --- | --- |
+| 任务载荷 | `id`、`title`、`input_text`（CLOB）、`attachments`（CLOB JSON）、`model_id`、`agent_id`、`workspace_id` | 对应 `ChatCommand` 持久化子集；图片附件持久化在 `${lingxi.data.dir}/scheduled-attachments/<taskId>/` |
+| 权限与间隔 | `permission_mode`、`interval_ms`、`retry_interval_percent` | 权限默认 `READ_ONLY_REVIEW`；`retry_interval_percent`（1~100）决定失败重试延迟 `max(5000ms, round(interval_ms * %))` |
+| 成功与重试预算 | `target_success_count`、`success_count`、`max_consecutive_retries`、`consecutive_retry_count` | `target_success_count` 为空表示无限循环；连续重试达上限后**归零**并等下一正常周期 |
+| 状态与防重入 | `status`、`current_execution_id`、`current_session_id`、`last_run_status`、`last_session_id`、`last_error` | `status` 取值 `ACTIVE` / `RUNNING` / `PAUSED` / `COMPLETED`；单飞抢占索引 `(status, next_run_at)` |
+| 时间线（UTC） | `next_run_at`、`last_started_at`、`last_finished_at`、`created_at`、`updated_at` | `next_run_at` 按**上次完成时间**顺延 |
+
+### 2. `session` 增量列
+
+- `source VARCHAR(16) NOT NULL DEFAULT 'USER'`（`USER` / `SCHEDULED`）。
+- `scheduled_task_id BIGINT NULL` + 索引 `idx_session_scheduled_task (scheduled_task_id, create_time)`。
+- 两者在 `SessionPO` 上均标注 `FieldStrategy.NEVER`，防止旁路 `updateById` 误覆写。
+- `SessionMapper#selectRootPage` 与 `countRoot` 过滤 `source <> 'SCHEDULED'`，普通交互分页与计数不包含定时审计会话。
+
+## 三、调度、结算与启动收口链路
+
+```mermaid
+flowchart TD
+    Boot["ApplicationReadyEvent"] --> R1["ExecutionStartupReaper @Order(100)"]
+    R1 --> R2["ChatTurnStartupReaper @Order(200)"]
+    R2 --> R3["ScheduledTaskStartupReaper @Order(250)<br/>扫描 RUNNING → settleFailure(中断) → 恢复 ACTIVE"]
+    R3 --> Start["ScheduledTaskDispatcher.startScheduler()<br/>每 5s 扫 ACTIVE & next_run_at <= now"]
+    Start --> Claim["createScheduledSession → 预占 executionId<br/>→ claimForRun CAS 置 RUNNING"]
+    Claim -->|抢占失败| Cleanup["删除刚才创建的空会话并返回"]
+    Claim -->|抢占成功| Prep["tracker.register + 推 STARTED 通知<br/>→ prepareForScheduled(LOCAL/NONE) → admit → submitAsync"]
+    Prep -->|受理/提交前异常| FailPre["finishRoot(若已占) + settleFailure"]
+    Prep -->|正常异步执行| End["ScheduledTaskTurnPostEndListener (@Order -850)<br/>在执行锁外按 executionId 幂等结算"]
+    End -->|completed| S1["successCount+1, retry=0<br/>达标置 COMPLETED, 否则 lastFinishedAt + intervalMs"]
+    End -->|cancelled| S2["retry=0, 保持非 PAUSED 则 lastFinishedAt + intervalMs"]
+    End -->|failed| S3{"consecutiveRetryCount < max?"}
+    S3 -->|是| S4["retry+1, next = lastFinishedAt + max(5s, interval*%)<br/>推 RETRY_SCHEDULED"]
+    S3 -->|否| S5["retry 归零, status=ACTIVE, next = lastFinishedAt + intervalMs<br/>推 FAILED"]
+```
+
+- **抢占与空会话清理**：`ScheduledTaskRepositoryImpl#claimForRun` 以 `WHERE id = ? AND status = 'ACTIVE' AND next_run_at <= ?` 原子置为 `RUNNING`；若抢占落空，立即删除刚建出的空会话，不留空壳。
+- **启动顺序硬约束**：`ScheduledTaskDispatcher` 不在 `@PostConstruct` 中启动，由 `ScheduledTaskStartupReaper`（`@Order(250)`）在 `finally` 中拉起，确保崩在 `RUNNING` 的任务先被收口恢复后再开始扫表，且单条收口异常绝不拖停整个调度器。
+- **运行中暂停语义**：用户在任务 `RUNNING` 期间点「暂停」仅将 `status` 置为 `PAUSED` 与 `next_run_at = NULL`，允许本轮跑完；`ScheduledTask#settleSuccess` / `settleFailure` / `settleCancelled` 见当前已是 `PAUSED` 时保留 `PAUSED` 与 `next_run_at = NULL`，不会擅自切回 `ACTIVE`。
+
+## 四、无人值守防暂停与权限放宽落点
+
+| 层次 | 落点 | 作用 |
+| --- | --- | --- |
+| 属性注入 | `ExecutionOverrides` + `RequestPreparer#prepareForScheduled` | 写入 `ExecutionAttributes.UNATTENDED = true` 与 `SCHEDULED_TASK_ID`；绕开全局沙箱设置改为 `LOCAL` / `NONE` |
+| 权限放宽 | `AgentPermissionMode#parseForScheduledTask` | 开放 `READ_ONLY_REVIEW`（默认）/`DELEGATED_APPROVAL`/`FULL_ACCESS`，拒绝 `APPROVAL_REQUIRED` |
+| 工具裁剪 | `ToolProcessingContext.unattended` + `ToolListProcessor` | 禁用 `create_plan`、`require_choice` 及所有协作工具（`call_sub_agent` / `peek_teammate_state` / `send_mail_to_agent`） |
+| 审批降级 | `CommandPolicyConfig`、`FileWriteApprovalPolicy` | 在 `approvalRegistrar.register` 前截断 `UNATTENDED`，直接返回 `ToolExecuteResult.err(...)`，不写 `tool_call` 卡片、不返 `promise` |
+| 工具/Loop 兜底 | `CreatePlanTool`、`RequireChoiceToolExecutor`、`GoalVerifierInterceptor` | `UNATTENDED` 时直接拒绝交互或跳过目标挂起（`InterceptorResult.NONE`） |
+| 外部暂停拦截 | `ExecutionLifecycleOrchestratorImpl#pauseSessionExecution` | 对 `Session#isScheduled()` 拒绝暂停，只允许停止（`cancel`） |
+| 挂起兜底取消 | `ScheduledTaskSuspensionGuardListener`（`order = -500`） | 监听 `ExecutionSuspendedEvent`，命中 `UNATTENDED` 或 `tracker` 即调 `ExecutionControl#cancel` |
+| 旁路隔离 | `MemoryDistillationContextLoader` | 见 `session.isScheduled()` 直接返回空，跳过自动记忆沉淀（防止周期刷写记忆与消耗压缩模型预算） |
+
+## 五、应用级通知与前端审计链路
+
+1. **后端推送**：`ScheduledTaskSettlementService` 发布共享事件 `com.summit.dp.shared.event.ScheduledTaskNotificationEvent`（避免 `session` 模块反向依赖 `workflow`），由 `ApplicationEventStream#onScheduledTaskNotification` 在事务提交后经 `/application/events`（事件名 `SCHEDULED_TASK`）推向所有活跃客户端。
+2. **前端订阅与浮层**：`useApplicationSessionStore` 接收 `SCHEDULED_TASK` 并分发给 `useScheduledTaskNotifications`；纯逻辑队列 `ScheduledTaskNoticeFeed` 按 `eventId` 去重、最多保留 3 条、20 秒自动过期，渲染为左上角 `ScheduledTaskNoticeCard`，点击直达对应 `sessionId` 审计。
+3. **侧栏隔离与入口**：`useSessionGrouping` 过滤 `source === 'SCHEDULED'`，普通交互侧栏不显示定时审计会话；`ChatView` 顶栏提供「定时任务」入口打开 `ScheduledTasksModal`，支持新建/编辑（含持久化图片附件）、启停、立即执行、查看该任务下所有审计会话并跳转查看或手动删除。
+
+## 六、HTTP 接口一览（`/scheduled-tasks`）
+
+- `GET /scheduled-tasks` / `GET /scheduled-tasks/{id}`：列表与详情。
+- `POST /scheduled-tasks` / `PUT /scheduled-tasks/{id}`：创建与编辑（`RUNNING` 态拒绝编辑）。
+- `POST /scheduled-tasks/{id}/pause` / `POST /scheduled-tasks/{id}/resume?runImmediately=`：暂停与恢复。
+- `DELETE /scheduled-tasks/{id}`：删除任务及磁盘附件（`RUNNING` 态拒绝，保留历史审计会话）。
+- `GET /scheduled-tasks/{id}/sessions`：查询该任务关联的全部审计会话。
+- `POST / DELETE / GET /scheduled-tasks/{id}/attachments`：持久化图片附件管理与读取。
+
+## 七、验证方式
+
+- **后端**：`H2SchemaPoConsistencyTest`（表/PO/CLOB/时间列守卫）、`WorkflowDependencyTest`（模块依赖方向守卫）、`ScheduledTaskSettlementTest`（推进/百分比重试/耗尽归零/达标完结/暂停/崩溃恢复）、`ScheduledTaskUnattendedGuardTest`（权限解析/工具禁用/审批降级/交互工具与目标和记忆沉淀隔离）。
+- **前端**：`vue-tsc --noEmit`、`tests/scheduledTaskNotifications.test.ts`（通知卡转换、去重限长过期、侧栏过滤）、`tests/devProxyPrefixes.test.ts`（`/scheduled-tasks` 代理前缀守卫）、`tests/noNativeAlert.test.cjs`。

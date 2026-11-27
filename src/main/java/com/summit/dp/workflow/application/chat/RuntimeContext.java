@@ -69,7 +69,14 @@ public record RuntimeContext(
      * 档位决定禁用的写工具），所以放在同一组里，改一处时另一处不会漏。</p>
      */
     public record RunProfile(ModelConfig modelConfig, boolean vision,
-                             AgentPermissionMode permissionMode, boolean requirePlan) {
+                             AgentPermissionMode permissionMode, boolean requirePlan,
+                             boolean unattended, Long scheduledTaskId) {
+
+        /** 兼容交互入口与存量单测的四参构造：默认非无人值守。 */
+        public RunProfile(ModelConfig modelConfig, boolean vision,
+                          AgentPermissionMode permissionMode, boolean requirePlan) {
+            this(modelConfig, vision, permissionMode, requirePlan, false, null);
+        }
     }
 
     /**
@@ -140,6 +147,14 @@ public record RuntimeContext(
 
     public boolean requirePlan() {
         return profile.requirePlan();
+    }
+
+    public boolean unattended() {
+        return profile.unattended();
+    }
+
+    public Long scheduledTaskId() {
+        return profile.scheduledTaskId();
     }
 
     public List<Message> messageList() {

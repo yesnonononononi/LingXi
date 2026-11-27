@@ -79,4 +79,13 @@ public interface SessionService {
 
     /** 绑定/解绑会话的工作空间。 */
     Result<Void> bindWorkspace(Long sessionId, Long workspaceId);
+
+    /**
+     * 为定时任务创建独立正式会话（{@code source = SCHEDULED}，{@code draft_key = null}），
+     * 绝不走草稿去重逻辑。
+     */
+    Result<SessionVO> createScheduledSession(long scheduledTaskId, String name, Long workspaceId);
+
+    /** 按定时任务 ID 查询该任务派生的全部审计会话（按创建时间倒序）。 */
+    Result<List<SessionVO>> listByScheduledTask(Long scheduledTaskId);
 }

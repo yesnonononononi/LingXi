@@ -5,6 +5,7 @@ import com.summit.core.runtime.loop.InterceptorResult;
 import com.summit.core.runtime.loop.LoopContext;
 import com.summit.core.runtime.loop.LoopInterceptor;
 import com.summit.core.runtime.loop.LoopResult;
+import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.goal.application.GoalService;
 import com.summit.dp.goal.application.GoalVerdict;
 import com.summit.dp.goal.application.GoalVerdictCommand;
@@ -48,7 +49,8 @@ public class GoalVerifierInterceptor implements LoopInterceptor {
     @Override
     public InterceptorResult onBeforeComplete(LoopContext context) {
         Execution execution = context.getLoopMessages().getExecution();
-        if (execution == null) {
+        if (execution == null || (execution.getAgentRequest() != null
+                && ExecutionAttributes.isUnattended(execution.getAgentRequest().runtimeParametersOrDefault().getAttributes()))) {
             return InterceptorResult.NONE;
         }
         Optional<GoalVO> active = goals.findActive(ExecutionIdentity.sessionId(execution));

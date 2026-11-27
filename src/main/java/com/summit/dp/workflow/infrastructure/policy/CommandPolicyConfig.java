@@ -3,6 +3,7 @@ package com.summit.dp.workflow.infrastructure.policy;
 import com.summit.core.runtime.workspace.ShellType;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecutionPolicy;
+import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.sandbox_security.application.CommandRiskClassifier;
 import com.summit.dp.sandbox_security.application.TerminalSecurityPolicy;
 import com.summit.dp.sandbox_security.domain.model.SecurityAction;
@@ -76,6 +77,9 @@ public class CommandPolicyConfig {
                     || (decision == null ? requiresApproval(mode, risk) : decision.action() == SecurityAction.ASK);
             if (!ask) {
                 return null;
+            }
+            if (ExecutionAttributes.isUnattended(execution.getAttributes())) {
+                return ToolExecuteResult.err("定时任务为无人值守模式，不支持命令人工审批，已拒绝执行：" + command);
             }
 
             if (execution.getWorkspace() == null || shell == null) {

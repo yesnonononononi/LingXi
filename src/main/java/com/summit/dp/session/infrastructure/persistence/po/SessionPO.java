@@ -76,6 +76,14 @@ public class SessionPO {
      */
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Long teamId;
+
+    /** 会话来源（USER / SCHEDULED）：创建时确定，不允许旁路 updateById 覆写。 */
+    @TableField(value = "source", updateStrategy = FieldStrategy.NEVER)
+    private String source;
+
+    /** 关联定时任务 ID：创建时确定，不允许旁路 updateById 覆写。 */
+    @TableField(value = "scheduled_task_id", updateStrategy = FieldStrategy.NEVER)
+    private Long scheduledTaskId;
     /**
      * 上下文已用 token：最近一次终结执行由框架 loop 结束填充的 {@code Execution.contextUsageMetric}
      * 上报（见 SessionAggregateService）；NULL=尚未采集（新会话 / 旧数据）。

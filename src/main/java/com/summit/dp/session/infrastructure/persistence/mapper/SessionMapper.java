@@ -27,6 +27,7 @@ public interface SessionMapper extends BaseMapper<SessionPO> {
      * 不能看名字（用户能把草稿改名）也不能看 {@code name_auto}（改名后仍是草稿）。</p>
      */
     @Select("SELECT s.* FROM session s WHERE s.root_session_id = #{root} AND s.draft_key IS NULL"
+            + " AND s.source <> 'SCHEDULED'"
             + " ORDER BY CASE WHEN s.is_pinned THEN 0 ELSE 1 END,"
             + " CASE WHEN (SELECT e.status FROM execution e WHERE e.session_id = s.id"
             + " AND e.status IN (" + ExecutionStatusCodes.CREATED + "," + ExecutionStatusCodes.RUNNING
@@ -40,8 +41,13 @@ public interface SessionMapper extends BaseMapper<SessionPO> {
      * 与 {@link #selectRootPage} 必须保持同一谓词：total 多算草稿会话会让最后一页凭空少一行，
      * 前端按页拉取时表现为「明明有下一页却拿不到」。
      */
-    @Select("SELECT COUNT(*) FROM session WHERE root_session_id = #{root} AND draft_key IS NULL")
+    @Select("SELECT COUNT(*) FROM session WHERE root_session_id = #{root} AND draft_key IS NULL AND source <> 'SCHEDULED'")
     long countRoot(@Param("root") long rootSessionId);
+
+    /** 按定时任务 ID 查询关联的根审计会话（按创建时间倒序）。 */
+    @Select("SELECT * FROM session WHERE scheduled_task_id = #{taskId} AND root_session_id = #{root}"
+            + " ORDER BY create_time DESC, id DESC")
+    List<SessionPO> selectByScheduledTask(@Param("taskId") Long scheduledTaskId, @Param("root") long rootSessionId);
 
     /**
      * 会话树：一次拿到根会话自身 + 其下全部子会话，平铺返回。

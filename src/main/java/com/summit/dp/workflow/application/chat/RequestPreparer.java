@@ -147,7 +147,7 @@ public class RequestPreparer {
      * 后续 {@link #buildRequest} 直接复用，不再另生成。</p>
      */
     public RuntimeContext prepare(ChatCommand command) {
-        return resolve(command, null, null, null, null);
+        return resolve(command, new ResolveSpec(null, null, null, ExecutionOverrides.NONE, null));
     }
 
     /**
@@ -159,7 +159,7 @@ public class RequestPreparer {
      * @param images 已加载的模型图片；null 表示按命令里的文件 / 地址解析
      */
     public RuntimeContext prepare(ChatCommand command, List<Image> images) {
-        return resolve(command, null, images, null, null);
+        return resolve(command, new ResolveSpec(null, images, null, ExecutionOverrides.NONE, null));
     }
 
     /**
@@ -173,33 +173,39 @@ public class RequestPreparer {
      * @param executionId 已预占的执行标识；为空则按原逻辑自行生成
      */
     public RuntimeContext prepare(ChatCommand command, String executionId) {
-        return resolve(command, null, null, null, executionId);
+        return resolve(command, new ResolveSpec(null, null, null, ExecutionOverrides.NONE, executionId));
     }
 
     /**
-     * 重发准备：与 {@link #prepare} 同一条解析链路，只是模型上下文与图片由重发目标给定。
-     *
-     * <p>重发要复现「目标轮次当时看到的上下文」，而会话当前上下文里还带着即将被回滚掉的尾部。
-     * 会话必须已存在 —— 重发是对一条历史提问的重做，不建会话。</p>
-     *
-     * <p><b>图片也来自目标消息</b>：原图随用户消息存在库里，重发不再让客户端把几 MB 的
-     * Data URL 重新传一遍。这里拒绝「没有图片快照」的调用，绝不回落到解析请求体 ——
-     * 回落就意味着一次静默的换图。</p>
-     *
-     * <p><b>系统提示词与记忆段也来自那一刻的快照</b>：这两段逐字进前缀缓存，若按「现在」重建，
-     * 旧历史里的动态上下文块与新的记忆段对不上，缓存从该点整段作废 —— 那正是「重发一次、
-     * 上下文全价重算」的来源。代价是重发期间改过的 Agent 人设不生效，这与「复现当时」一致。</p>
+     * 定时任务专用准备入口：使用任务自己的独立权限档位与无沙箱工作区口径，
+     * 并注入无人值守标记以禁用交互工具与人工审批挂起。
      */
+    public RuntimeContext prepareForScheduled(ChatCommand command, List<Image> images,
+                                              ExecutionOverrides overrides, String executionId) {
+        throwIf(command == null || command.sessionId() == null, "定时任务必须指定独立会话");
+        ExecutionOverrides effective = overrides == null ? ExecutionOverrides.NONE : overrides;
+        return resolve(command, new ResolveSpec(null, images, null, effective, executionId));
+    }
+
     public RuntimeContext prepareForResend(ChatCommand command, ResendTargetResolver.ResendTarget target) {
         throwIf(command == null || command.sessionId() == null, "重发必须指定会话");
         throwIf(target == null, "重发缺少目标轮次");
         throwIf(target.resendSnapshot() == null, "重发缺少目标轮次的上下文快照");
         throwIf(target.images() == null, "重发缺少原提问的图片快照");
-        return resolve(command, target.baseline(), target.images(), target.resendSnapshot(), null);
+        return resolve(command, new ResolveSpec(target.baseline(), target.images(), target.resendSnapshot(),
+                ExecutionOverrides.NONE, null));
     }
 
-    private RuntimeContext resolve(ChatCommand command, List<Message> baseline, List<Image> images,
-                                   ResendSnapshot resendSnapshot, String executionId) {
+    private record ResolveSpec(List<Message> baseline, List<Image> images, ResendSnapshot resendSnapshot,
+                               ExecutionOverrides overrides, String executionId) {
+    }
+
+    private RuntimeContext resolve(ChatCommand command, ResolveSpec specInput) {
+        List<Message> baseline = specInput.baseline();
+        List<Image> images = specInput.images();
+        ResendSnapshot resendSnapshot = specInput.resendSnapshot();
+        ExecutionOverrides overrides = specInput.overrides() == null ? ExecutionOverrides.NONE : specInput.overrides();
+        String executionId = specInput.executionId();
         throwIf(command == null || command.input() == null || command.input().isBlank(), "聊天内容不能为空");
         // 新消息受理与重发都经过这里，长度校验只此一处。
         chatInputRules.check(command.input());
@@ -236,12 +242,13 @@ public class RequestPreparer {
 
         WorkspaceVO workspace = workspaceId == null ? null : requireWorkspace(workspaceId);
 
-        // 运行类型来自单例设置（不落 workspace 行）；会话无工作空间时无可执行目录。
+        // 运行类型优先采用执行覆写（如定时任务绕开沙箱走 LOCAL）；无工作空间时无可执行目录。
         WorkspaceType workspaceType = workspace == null
                 ? WorkspaceType.NONE
-                : workspaceConverter.resolveType();
-        AgentPermissionMode configuredMode = AgentPermissionMode.parse(
-                settings == null ? null : settings.permissionMode());
+                : (overrides.workspaceType() != null ? overrides.workspaceType() : workspaceConverter.resolveType());
+        AgentPermissionMode configuredMode = overrides.permissionMode() != null
+                ? overrides.permissionMode()
+                : AgentPermissionMode.parse(settings == null ? null : settings.permissionMode());
         AgentPermissionMode permissionMode = AgentPermissionMode.resolveEffective(
                 configuredMode, effective.requirePlan());
         WorkspaceSpec spec = workspaceConverter.toSpec(workspace, workspaceType, permissionMode);
@@ -276,7 +283,8 @@ public class RequestPreparer {
                 RuntimeContext.SessionBinding.beforeAdmission(session, spec),
                 // 模型连接与识图声明来自同一份配置快照。
                 new RuntimeContext.RunProfile(runtimeModel.config(), runtimeModel.vision(),
-                        permissionMode, effective.requirePlan()),
+                        permissionMode, effective.requirePlan(),
+                        overrides.unattended(), overrides.scheduledTaskId()),
                 // 用户消息此刻**还没有落库**：调用方先取运行资格，再调 commitUserMessage。
                 new RuntimeContext.ContextPayload(messageList, userMessageEntity, resendSnapshot,
                         draftImageIds(effective))
@@ -596,10 +604,11 @@ public class RequestPreparer {
                         .imageGeneration(imageGeneration)
                         // 根执行恒为 ROOT：子执行身份只能由委派方显式给出，根执行不会误判成子档。
                         .role(OrchestrationRole.ROOT)
-                        .delegationEnabled(settings != null && settings.subAgentMode())
+                        .delegationEnabled(!context.unattended() && settings != null && settings.subAgentMode())
                         .agentId(context.agentId()).teamId(context.teamId()).vision(context.vision())
                         .permissionMode(context.permissionMode()).requirePlan(context.requirePlan())
-                        .mcpConfig(mcpConfig).skillRoot(skillRoot).projectMemory(context.workspace() != null).build()))
+                        .mcpConfig(mcpConfig).skillRoot(skillRoot).projectMemory(context.workspace() != null)
+                        .unattended(context.unattended()).build()))
                 .modelConfigSpec(runtimeConfigurations.freezeModel(context.executionContext().modelConfigId(), context.modelConfig()))
                 .retryConfig(ModelRetrySettings.toRequestConfig(settings))
                 .mcpConfigSpec(runtimeConfigurations.freezeMcp(mcpConfig))
@@ -678,6 +687,12 @@ public class RequestPreparer {
             attributes.put(ExecutionAttributes.TEAM_ID, context.teamId().toString());
         }
         attributes.put(ExecutionAttributes.MODEL_VISION, context.vision());
+        if (context.unattended()) {
+            attributes.put(ExecutionAttributes.UNATTENDED, Boolean.TRUE);
+        }
+        if (context.scheduledTaskId() != null) {
+            attributes.put(ExecutionAttributes.SCHEDULED_TASK_ID, context.scheduledTaskId().toString());
+        }
         return Map.copyOf(attributes);
     }
 

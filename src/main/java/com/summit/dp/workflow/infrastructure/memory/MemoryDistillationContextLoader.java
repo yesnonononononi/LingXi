@@ -29,8 +29,8 @@ public class MemoryDistillationContextLoader {
             return Optional.empty();
         }
         Session session = sessionRepository.findById(sessionId).orElse(null);
-        if (session == null || session.isSubSession()) {
-            log.debug("记忆沉淀上下文缺失：会话不存在或为子会话 executionId={}, sessionId={}", executionId, sessionId);
+        if (session == null || session.isSubSession() || session.isScheduled()) {
+            log.debug("记忆沉淀上下文跳过：会话不存在、为子会话或定时任务会话 executionId={}, sessionId={}", executionId, sessionId);
             return Optional.empty();
         }
         ExecutionContextExtractor.ExtractedExecution extracted = contextExtractor.extract(executionId).orElse(null);

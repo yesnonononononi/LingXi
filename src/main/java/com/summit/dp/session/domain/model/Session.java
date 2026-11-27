@@ -113,6 +113,14 @@ public class Session {
      * 而团队只影响编排身份，不含宿主机路径，因此允许会话中途换绑。</p>
      */
     private Long teamId;
+
+    /** 会话创建来源；默认 USER，定时任务每次触发新建为 SCHEDULED。 */
+    @Builder.Default
+    private final SessionSource source = SessionSource.USER;
+
+    /** 所属定时任务 ID（仅 {@code source == SCHEDULED} 时非空，用于审计反查）。 */
+    private final Long scheduledTaskId;
+
     private final Instant createTime;
     private Instant updateTime ;
 
@@ -136,6 +144,10 @@ public class Session {
 
     public boolean isSubSession() {
         return rootSessionId != null && rootSessionId != ROOT_SESSION_ID;
+    }
+
+    public boolean isScheduled() {
+        return source == SessionSource.SCHEDULED;
     }
 
     /**

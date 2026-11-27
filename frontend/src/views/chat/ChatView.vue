@@ -53,7 +53,7 @@
              容器自身不吃点击（pointer-events-none），只有卡片吃，避免挡住底下的标题与入口。
              绝对定位锚在本列的 padding 盒上（不受 padding-top 影响），所以顶部偏移要自己加上条带高度。 -->
         <div
-          v-if="contextFacts.cards.value.length"
+          v-if="contextFacts.cards.value.length || scheduledNotifications.cards.value.length"
           class="pointer-events-none absolute left-3 top-[calc(var(--lx-titlebar-height,0px)+0.5rem)] z-30 flex flex-col gap-2"
           data-test="context-fact-stack"
         >
@@ -63,6 +63,14 @@
             :card="card"
             class="pointer-events-auto"
             @dismiss="handleDismissContextFact"
+          />
+          <ScheduledTaskNoticeCard
+            v-for="card in scheduledNotifications.cards.value"
+            :key="card.id"
+            :card="card"
+            class="pointer-events-auto"
+            @dismiss="scheduledNotifications.dismiss"
+            @openSession="handleOpenScheduledSession"
           />
         </div>
 
@@ -98,6 +106,21 @@
             @dblclick="startHeaderTitleRename"
           >{{ headerSessionName }}</h1>
           <div class="flex shrink-0 items-center gap-0.5">
+            <!-- 定时任务管理与审计入口：常驻顶栏，独立于普通会话侧栏 -->
+            <button
+              type="button"
+              data-test="scheduled-tasks-entry"
+              :aria-label="t('chat.scheduledTasks.entry')"
+              :title="t('chat.scheduledTasks.entry')"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer text-lx-tertiary hover:text-lx-primary dark:hover:text-lx-primary-soft hover:bg-lx-surface-sunken/90 dark:hover:bg-lx-surface-elevated/90"
+              @click="isScheduledTasksModalOpen = true"
+            >
+              <svg class="w-3.5 h-3.5 opacity-75" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="8.5" stroke-width="1.8" />
+                <polyline points="12 7.5 12 12 15 13.8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span>{{ t('chat.scheduledTasks.entry') }}</span>
+            </button>
             <!-- 用量审计入口：与预览开关并排。面板是绝对定位抽屉，故入口始终留在入口行里，
                  收起后由它重新打开（面板自带的「收起」按钮只负责关）。 -->
             <button
@@ -551,6 +574,17 @@
         @send="handleShowWithAgentSend"
         @insert="handleShowWithAgentInsert"
       />
+
+      <!-- 定时任务管理与会话审计弹窗 -->
+      <ScheduledTasksModal
+        :isOpen="isScheduledTasksModalOpen"
+        :isDark="displayIsDark"
+        :models="localModels"
+        :workspaces="localWorkspaces"
+        :deleteSession="handleDeleteSession"
+        @close="isScheduledTasksModalOpen = false"
+        @openSession="handleOpenScheduledSession"
+      />
     </Teleport>
 
   </div>
@@ -595,6 +629,9 @@ import ChatInputModelSelector from '../../components/chat/ChatInputModelSelector
 import ChatInputSendButton from '../../components/chat/ChatInputSendButton.vue';
 import FilePreviewPanel from '../../components/chat/FilePreviewPanel.vue';
 import ContextEventCard from '../../components/chat/ContextEventCard.vue';
+import ScheduledTaskNoticeCard from '../../components/chat/ScheduledTaskNoticeCard.vue';
+import ScheduledTasksModal from '../../components/chat/ScheduledTasksModal.vue';
+import {useScheduledTaskNotifications} from '../../composables/useScheduledTaskNotifications';
 import {useChatView} from './useChatView';
 import type {DraftImageRef} from '../../services/draft';
 import {useInstructionPredict} from '../../composables/useInstructionPredict';
@@ -754,6 +791,12 @@ provide(PLAN_PREVIEW_KEY, openPlanPreview);
 /** 关掉一张提示卡：只影响这一张，别的事实不受牵连。 */
 const handleDismissContextFact = (id: string): void => {
   contextFacts.dismiss(id);
+};
+
+const isScheduledTasksModalOpen = ref(false);
+const scheduledNotifications = useScheduledTaskNotifications();
+const handleOpenScheduledSession = (sessionId: string): void => {
+  void handleSelectSidebarSession(sessionId);
 };
 
 /**

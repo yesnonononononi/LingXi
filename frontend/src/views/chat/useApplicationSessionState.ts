@@ -15,6 +15,10 @@ export function applySessionState(session: ChatSession | SubSessionVO, state: Se
   session.renderStatus = state.renderStatus;
   session.runStatus = state.runStatus;
   session.lastOutcome = state.lastOutcome;
+  if ('source' in session && state.source !== undefined) session.source = state.source;
+  if ('scheduledTaskId' in session && state.scheduledTaskId !== undefined) {
+    session.scheduledTaskId = state.scheduledTaskId;
+  }
 }
 
 /** 列表重载后也要重放已接收的新版本，避免旧详情覆盖实时已读值。 */
@@ -41,6 +45,8 @@ export function useApplicationSessionState(sessions: Ref<ChatSession[]>, activeI
           workspaceId: state.workspaceId,
           workDir: state.workDir,
           teamId: state.teamId,
+          source: state.source,
+          scheduledTaskId: state.scheduledTaskId ?? null,
           createdAt: parseTimestampOr(state.createTime, 0),
           updatedAt: parseTimestampOr(state.updateTime, 0),
           modelId: '',

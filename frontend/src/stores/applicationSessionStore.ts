@@ -3,6 +3,7 @@ import {ref} from 'vue';
 import {ApplicationEventStream} from '../services/applicationEventStream';
 import {SessionAPI} from '../services/session';
 import type {SessionVO} from '../types/chat';
+import type {ScheduledTaskNotificationEvent} from '../types/scheduledTask';
 import {isOk} from '../utils/api';
 
 export function mergeSessionState(states: Map<string, SessionVO>, session: SessionVO): void {
@@ -20,10 +21,20 @@ export const useApplicationSessionStore = defineStore('applicationSessions', () 
   let generation = 0;
   let active = false;
   const deleted = new Set<string>();
+  const scheduledTaskListeners = new Set<(event: ScheduledTaskNotificationEvent) => void>();
   const stream = new ApplicationEventStream(event => {
     if (event.event === 'APPLICATION_READY') void synchronize();
     if (event.event === 'SESSION_STATE' && event.data) accept(event.data as SessionVO);
+    if (event.event === 'SCHEDULED_TASK' && event.data) {
+      const payload = event.data as ScheduledTaskNotificationEvent;
+      for (const listener of scheduledTaskListeners) listener(payload);
+    }
   });
+
+  function onScheduledTaskEvent(listener: (event: ScheduledTaskNotificationEvent) => void): () => void {
+    scheduledTaskListeners.add(listener);
+    return () => scheduledTaskListeners.delete(listener);
+  }
 
   function accept(session: SessionVO): void {
     if (deleted.has(String(session.id))) return;
@@ -67,5 +78,5 @@ export const useApplicationSessionStore = defineStore('applicationSessions', () 
     stream.close();
   }
 
-  return { states, error, accept, forget, start, close };
+  return { states, error, accept, forget, onScheduledTaskEvent, start, close };
 });

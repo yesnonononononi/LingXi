@@ -8,6 +8,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.summit.ddd.infrastructure.repository.AbstractRepository;
 import com.summit.dp.session.domain.model.Session;
+import com.summit.dp.session.domain.model.SessionSource;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.session.infrastructure.persistence.mapper.SessionMapper;
 import com.summit.dp.session.infrastructure.persistence.po.SessionPO;
@@ -202,6 +203,15 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
         return sessionMapper.selectSessionTree(rootSessionId).stream().map(this::toModel).toList();
     }
 
+    @Override
+    public List<Session> findByScheduledTaskId(Long scheduledTaskId) {
+        if (scheduledTaskId == null) {
+            return List.of();
+        }
+        return sessionMapper.selectByScheduledTask(scheduledTaskId, SessionPO.ROOT_SESSION_ID)
+                .stream().map(this::toModel).toList();
+    }
+
     /**
      * 按「根会话 + Agent」取已存在的子会话，取最新一条。
      *
@@ -287,6 +297,8 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
                         : session.getRootSessionId())
                 .agentId(session.getAgentId())
                 .teamId(session.getTeamId())
+                .source((session.getSource() == null ? SessionSource.USER : session.getSource()).name())
+                .scheduledTaskId(session.getScheduledTaskId())
                 .branchSourceSessionId(session.getBranchSourceSessionId())
                 .contextTokenCount(session.getContextTokenCount())
                 .contextMaxTokens(session.getContextMaxTokens())
@@ -308,6 +320,8 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
                 .rootSessionId(po.getRootSessionId())
                 .agentId(po.getAgentId())
                 .teamId(po.getTeamId())
+                .source(SessionSource.from(po.getSource()))
+                .scheduledTaskId(po.getScheduledTaskId())
                 .branchSourceSessionId(po.getBranchSourceSessionId())
                 .contextTokenCount(po.getContextTokenCount())
                 .contextMaxTokens(po.getContextMaxTokens())

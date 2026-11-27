@@ -297,6 +297,8 @@ export const chatApi = {
               renderStatus: item.renderStatus,
               // 侧栏分叉标识的唯一判据（不认名字后缀）
               branchSourceSessionId: item.branchSourceSessionId ?? null,
+              source: item.source,
+              scheduledTaskId: item.scheduledTaskId ?? null,
               version: item.version,
               lastOutcome: item.lastOutcome,
               messages: []
@@ -537,6 +539,8 @@ export const chatApi = {
           teamId: meta?.teamId ?? null,
           agentId: meta?.agentId,
           rootSessionId: meta?.rootSessionId,
+          source: meta?.source,
+          scheduledTaskId: meta?.scheduledTaskId ?? null,
           branchSourceSessionId: meta?.branchSourceSessionId ?? null,
           runStatus: meta?.runStatus,
           isRead: meta?.isRead,

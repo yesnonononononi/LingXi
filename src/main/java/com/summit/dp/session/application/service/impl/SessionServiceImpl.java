@@ -16,6 +16,7 @@ import com.summit.dp.session.application.service.TurnViewService;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.model.SessionMessage;
 import com.summit.dp.session.domain.model.SessionNameRules;
+import com.summit.dp.session.domain.model.SessionSource;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.model.CursorResult;
@@ -165,28 +166,70 @@ public class SessionServiceImpl implements SessionService {
     }
 
     @Override
+    public Result<SessionVO> createScheduledSession(long scheduledTaskId, String name, Long workspaceId) {
+        if (workspaceId != null) {
+            workspaceService.findById(workspaceId);
+        }
+        String resolvedName = (name == null || name.isBlank()) ? "定时任务" : name.trim();
+        if (resolvedName.length() > Session.MAX_SESSION_NAME_LENGTH) {
+            resolvedName = resolvedName.substring(0, Session.MAX_SESSION_NAME_LENGTH);
+        }
+        Session session = Session.builder()
+                .id(IdUtil.getSnowflakeNextId())
+                .name(resolvedName)
+                .nameAuto(false)
+                .draftKey(null)
+                .isRead(false)
+                .workspaceId(workspaceId)
+                .source(SessionSource.SCHEDULED)
+                .scheduledTaskId(scheduledTaskId)
+                .build();
+        Long sessionId = sessionAggregateService.save(session);
+        return findById(sessionId);
+    }
+
+    @Override
+    public Result<List<SessionVO>> listByScheduledTask(Long scheduledTaskId) {
+        if (scheduledTaskId == null) {
+            return Result.success(List.of());
+        }
+        List<Session> sessions = sessionRepository.findByScheduledTaskId(scheduledTaskId);
+        if (sessions.isEmpty()) {
+            return Result.success(List.of());
+        }
+        return Result.success(toSessionVOs(sessions));
+    }
+
+    @Override
     public Result<PageResult<SessionVO>> list(Integer page, Integer pageSize) {
         int current = page == null || page < 1 ? 1 : page;
         int size = pageSize == null || pageSize < 1 ? 10 : Math.min(pageSize, 100);
         Page<Session> source = sessionAggregateService.page(current, size);
-        // 一次 IN 批量取执行状态列表，逐会话组合展示状态（避免逐条查询）。
-        Map<Long, List<ExecutionStatus>> statesBySession = executionQueryService.latestStatesBySession(
-                source.getRecords().stream().map(Session::getId).toList());
-        List<Long> agentIds = source.getRecords().stream().map(Session::getAgentId).filter(Objects::nonNull).distinct().toList();
-        Map<Long, String> agentNames = agentIds.isEmpty() ? Collections.emptyMap() :
-                agentRepository.findList(agentIds).stream().collect(Collectors.toMap(Agent::getId, Agent::getName, (a, b) -> a));
-        // 列表只建根会话，但沿用同一个解析入口：查询口径一旦分叉，「哪里该继承」就会各写一遍。
-        Map<Long, Boolean> pinned = resolvePinnedBySessionId(source.getRecords());
         PageResult<SessionVO> result = new PageResult<>(
                 source.getCurrent(),
                 source.getSize(),
                 source.getTotal(),
-                source.getRecords().stream()
-                        .map(session -> toVO(session, statesBySession.get(session.getId()), null,
-                                agentNames.get(session.getAgentId()), pinned.getOrDefault(session.getId(), false)))
-                        .toList()
+                toSessionVOs(source.getRecords())
         );
         return Result.success(result);
+    }
+
+    private List<SessionVO> toSessionVOs(List<Session> sessions) {
+        if (sessions == null || sessions.isEmpty()) {
+            return List.of();
+        }
+        // 一次 IN 批量取执行状态列表，逐会话组合展示状态（避免逐条查询）。
+        Map<Long, List<ExecutionStatus>> statesBySession = executionQueryService.latestStatesBySession(
+                sessions.stream().map(Session::getId).toList());
+        List<Long> agentIds = sessions.stream().map(Session::getAgentId).filter(Objects::nonNull).distinct().toList();
+        Map<Long, String> agentNames = agentIds.isEmpty() ? Collections.emptyMap() :
+                agentRepository.findList(agentIds).stream().collect(Collectors.toMap(Agent::getId, Agent::getName, (a, b) -> a));
+        // 列表只建根会话，但沿用同一个解析入口：查询口径一旦分叉，「哪里该继承」就会各写一遍。
+        Map<Long, Boolean> pinned = resolvePinnedBySessionId(sessions);
+        return sessions.stream()
+                .map(session -> toVO(session, statesBySession.get(session.getId()), null,
+                        agentNames.get(session.getAgentId()), pinned.getOrDefault(session.getId(), false)))
+                .toList();
     }
 
     @Override
@@ -379,6 +422,8 @@ public class SessionServiceImpl implements SessionService {
                 .updateTime(session.getUpdateTime())
                 .workspaceId(session.getWorkspaceId())
                 .teamId(session.getTeamId())
+                .source((session.getSource() == null ? SessionSource.USER : session.getSource()).name())
+                .scheduledTaskId(session.getScheduledTaskId())
                 .workDir(workspace == null ? null : workspace.workDir())
                 .messageCount(messageCount)
                 .contextTokenCount(contextTokensOf(session))

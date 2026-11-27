@@ -86,6 +86,9 @@ public class ToolListProcessor {
      * 稳定前缀的一部分，换成无序集合会让同一份配置在不同进程里排出不同顺序。</p>
      */
     private static List<String> collaborationTools(ToolProcessingContext context) {
+        if (context.unattended()) {
+            return List.of();
+        }
         if (context.role() == OrchestrationRole.MEMBER) {
             return List.of(ToolCatalog.SEND_MAIL_TO_AGENT);
         }
@@ -112,7 +115,7 @@ public class ToolListProcessor {
                     if (!effectiveMode.allowsTerminalTools()) {
                         forbidden.add(name);
                     }
-                } else if (!readOnly.contains(name) && !isDelegationExempt(name)) {
+                } else if (!readOnly.contains(name) && !isDelegationExempt(name, context.unattended())) {
                     forbidden.add(name);
                 }
             }
@@ -124,15 +127,22 @@ public class ToolListProcessor {
                 forbidden.add(ToolCatalog.MANAGE_COMMAND);
             }
         }
+        // 无人值守执行严禁进入人工交互或子代理委派等待，源头禁用相关工具。
+        if (context.unattended()) {
+            forbidden.add(ToolCatalog.CREATE_PLAN);
+            forbidden.add(ToolCatalog.REQUIRE_CHOICE);
+            forbidden.add(ToolCatalog.CALL_SUB_AGENT);
+            forbidden.add(ToolCatalog.PEEK_TEAMMATE_STATE);
+            forbidden.add(ToolCatalog.SEND_MAIL_TO_AGENT);
+        }
         return forbidden;
     }
 
     /**
      * 只读档的豁免：委派工具自身没有写副作用 —— 子执行的档位由 {@code SubAgentRequestFactory}
-     * 一并下行继承，只读档委派出去的子代理同样改不了文件。因此放行它不会开出绕过只读闸门的通道，
-     * 而拦掉它只会让「只读审阅 + 委派」这个组合直接失效。
+     * 一并下行继承，只读档委派出去的子代理同样改不了文件。但在无人值守模式下不得豁免。
      */
-    private static boolean isDelegationExempt(String toolName) {
-        return ToolCatalog.CALL_SUB_AGENT.equals(toolName);
+    private static boolean isDelegationExempt(String toolName, boolean unattended) {
+        return !unattended && ToolCatalog.CALL_SUB_AGENT.equals(toolName);
     }
 }

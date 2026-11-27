@@ -203,6 +203,28 @@ public enum AgentPermissionMode {
         return parsed;
     }
 
+    /**
+     * 解析定时任务允许的权限档位：默认 {@link #READ_ONLY_REVIEW}，支持按任务放宽至
+     * {@link #DELEGATED_APPROVAL} 或 {@link #FULL_ACCESS}；不允许 {@link #APPROVAL_REQUIRED}
+     * （无人值守任务不支持每条命令弹窗审批）。
+     */
+    public static AgentPermissionMode parseForScheduledTask(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return READ_ONLY_REVIEW;
+        }
+        String normalized = raw.trim().toUpperCase();
+        AgentPermissionMode parsed;
+        try {
+            parsed = valueOf(normalized);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("不支持的定时任务权限档位: " + raw);
+        }
+        if (parsed == APPROVAL_REQUIRED) {
+            throw new IllegalArgumentException("定时任务为无人值守模式，不支持逐条命令审批档位");
+        }
+        return parsed;
+    }
+
     /** 将旧版双字段（accessMode + commandApprovalPolicy）平滑映射为新版统一总权限档位。 */
     public static AgentPermissionMode fromLegacy(String legacyAccessMode, String legacyCommandPolicy) {
         String access = legacyAccessMode == null ? "" : legacyAccessMode.trim().toUpperCase();

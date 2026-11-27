@@ -82,8 +82,11 @@ public interface SessionRepository extends RepositoryTemplate<Session, Long> {
     /** 应用状态快照必须包含子会话，供重连补齐未读状态。 */
     List<Session> findApplicationSessions();
 
-    /** 根会话分页：过滤掉子代理会话，避免同一次委派在列表里重复出现。 */
+    /** 根会话分页：过滤掉子代理会话与定时任务会话，避免同一次委派或定时审计在普通侧栏出现。 */
     IPage<Session> queryRootPage(int current, int size);
+
+    /** 按定时任务 ID 查询该任务产生的根审计会话（按创建时间倒序）。 */
+    List<Session> findByScheduledTaskId(Long scheduledTaskId);
 
     /** 会话树：根会话自身 + 其下全部子会话，平铺返回（按主键升序）。 */
     List<Session> findSessionTree(Long rootSessionId);

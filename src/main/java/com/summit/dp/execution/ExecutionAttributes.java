@@ -17,6 +17,10 @@ public final class ExecutionAttributes {
     public static final String ROOT_EXECUTION_ID = "lingxi.root_execution_id";
     public static final String TEAM_ID = "lingxi.team_id";
     public static final String LAST_RESUME_SUPPLEMENT_ID = "lingxi.last_resume_supplement_id";
+    /** 无人值守模式标识：定时任务执行全程置为 true，禁止进入人工审批/提问/目标挂起。 */
+    public static final String UNATTENDED = "lingxi.unattended";
+    /** 所属定时任务 ID（仅定时任务执行携带，供监听器/追踪器关联）。 */
+    public static final String SCHEDULED_TASK_ID = "lingxi.scheduled_task_id";
     /**
      * 本轮已投递、但回执还没落库的协作邮件消息 id 集合。
      *
@@ -146,6 +150,18 @@ public final class ExecutionAttributes {
         if (parsed != null) {
             values.add(parsed);
         }
+    }
+
+    /** 判断本次执行是否处于无人值守模式（兼容 Boolean 与字符串序列化形态）。 */
+    public static boolean isUnattended(Map<String, Object> attributes) {
+        if (attributes == null) {
+            return false;
+        }
+        Object raw = attributes.get(UNATTENDED);
+        if (raw instanceof Boolean flag) {
+            return flag;
+        }
+        return raw != null && Boolean.parseBoolean(String.valueOf(raw).trim());
     }
 
     /** 宽松解析：非数字（含 null、空白、雪花 ID 之外的脏值）一律返回 null，不抛异常。 */

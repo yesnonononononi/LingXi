@@ -16,5 +16,6 @@ import java.nio.file.Path;
 public record ToolProcessingContext(Long agentId, Long teamId, boolean defaultAgent, OrchestrationRole role,
                                     boolean delegationEnabled, boolean vision,
                                     AgentPermissionMode permissionMode, boolean requirePlan,
-                                    McpConfig mcpConfig, Path skillRoot, boolean projectMemory, boolean imageGeneration) {
+                                    McpConfig mcpConfig, Path skillRoot, boolean projectMemory, boolean imageGeneration,
+                                    boolean unattended) {
 }
