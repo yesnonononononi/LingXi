@@ -249,6 +249,53 @@ class TurnFileEditSummaryServiceTest {
         assertThrows(ClientException.class, () -> service.diffOf(EXECUTION_KEY, String.valueOf(id)));
     }
 
+    /** 早期历史分叉记录未复制基线：不刷 WARN、不误标新建，点开差异给出明确提示。 */
+    @Test
+    void legacyBranchRecordWithoutBaselineSkipsWarningAndDoesNotMarkCreated() {
+        when(turns.findById(TURN_ID)).thenReturn(
+                Optional.of(ChatTurn.builder().id(TURN_ID).sessionId(SESSION_ID).executionId(null).build()));
+        DiffResult diff = differ.diff("legacy.txt", "beta\n", "beta\ngamma\n");
+        String branchExecutionKey = BranchFileRecordScope.executionKey(TURN_ID);
+        Serializable id = store.put(FileRecord.builder()
+                .executionId((Serializable) branchExecutionKey).turnId(TURN_KEY)
+                .filePath("legacy.txt").baseline(null).baselineMissing(false).segmentStart(true)
+                .diff(diff.unifiedDiff()).plusLines(diff.plusLines()).minusLines(diff.minusLines())
+                .contentDigest(ContentDigest.compute("beta\ngamma\n")).createAt(Instant.now())
+                .build()).id();
+
+        List<String> warns = this.captureWarnings(() -> {
+            TurnFileChangeVO edit = service.summarize(TURN_ID).getFirst();
+            assertFalse(edit.created(), "重建失败不能误标为本轮新建");
+            assertFalse(edit.diffAvailable());
+            assertEquals(0, edit.plusLines());
+            assertEquals(0, edit.minusLines());
+        });
+
+        assertEquals(List.of(), warns, "历史无基线分叉记录不得重复刷 WARN");
+        ClientException error = assertThrows(ClientException.class,
+                () -> service.diffOf(branchExecutionKey, String.valueOf(id)));
+        assertTrue(error.getMessage().contains("缺少基线"), error.getMessage());
+    }
+
+    /** 分叉轮次里真正新建的文件（从空文件重放成功）仍保留新建语义与净改动。 */
+    @Test
+    void newFileCreatedInBranchTurnStillCountsAsCreated() throws FileModificationException {
+        when(turns.findById(TURN_ID)).thenReturn(
+                Optional.of(ChatTurn.builder().id(TURN_ID).sessionId(SESSION_ID).executionId(null).build()));
+        String branchExecutionKey = BranchFileRecordScope.executionKey(TURN_ID);
+        records.record(branchExecutionKey, TURN_KEY, draft("new.txt", null, "one\ntwo\n"));
+
+        List<String> warns = this.captureWarnings(() -> {
+            TurnFileChangeVO edit = service.summarize(TURN_ID).getFirst();
+            assertTrue(edit.created());
+            assertTrue(edit.diffAvailable());
+            assertEquals(2, edit.plusLines());
+            assertEquals(0, edit.minusLines());
+        });
+
+        assertEquals(List.of(), warns);
+    }
+
     /** 捕获汇总服务自身的 WARN 文案：日志是线上排障入口，必须能被断言。 */
     private List<String> captureWarnings(Runnable action) {
         Logger logger = (Logger) LoggerFactory.getLogger(TurnFileEditSummaryService.class);

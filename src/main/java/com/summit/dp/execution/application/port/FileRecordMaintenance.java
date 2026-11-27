@@ -46,4 +46,14 @@ public interface FileRecordMaintenance {
      * @return 删除的记录条数
      */
     int deleteByExecutionIds(Collection<String> executionIds);
+
+    /**
+     * 按分叉轮次批量回收记录与基线目录：分叉轮次没有执行行，归属键由轮次派生。
+     *
+     * @param turnIds 轮次 id 集合；空入参直接返回 {@code 0}
+     * @return 删除的记录条数
+     */
+    default int deleteByBranchTurnIds(Collection<Long> turnIds) {
+        return 0;
+    }
 }

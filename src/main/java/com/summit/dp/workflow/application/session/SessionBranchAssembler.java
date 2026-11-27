@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * 把源历史组装成可以落库的副本。
@@ -277,10 +278,11 @@ public class SessionBranchAssembler {
     }
 
     /**
-     * 文件编辑记录：行与差异照搬，基线正文不复制。
+     * 文件编辑记录：行、差异与分段起点的基线正文一并复制，落入独立的 {@code branch-turn-<turnId>} 空间。
      *
-     * <p>基线是「改写前全文」，只在磁盘上；复制它意味着把整份大文件再存一遍，而副本只用于展示
-     * 历史差异。代价是读侧拿不到基线（按「从空文件开始」解释），但每条记录自带的 diff 仍然完整。</p>
+     * <p>基线是重放统一差异、计算净改动行数与展示文件差异视图的必需起点；丢弃它会导致读侧把存量文件误判为
+     * 「从空文件新建」，重放全部失败。预先分配记录标识后，基线写盘在事务外完成、事务内仅绑定路径，
+     * 且与源会话的基线目录完全隔离。</p>
      */
     private List<FileRecord> copyFileRecords(List<FileRecord> source, Map<Long, Long> turnIds) {
         List<FileRecord> copies = new ArrayList<>(source.size());
@@ -291,12 +293,12 @@ public class SessionBranchAssembler {
                 continue;
             }
             copies.add(FileRecord.builder()
-                    .id(null)
+                    .id(UUID.randomUUID().toString())
                     .executionId(BranchFileRecordScope.executionKey(branchTurnId))
                     .turnId(branchTurnId)
                     .version(null)
                     .filePath(record.filePath())
-                    .baseline(null)
+                    .baseline(record.baseline())
                     .diff(record.diff())
                     .plusLines(record.plusLines())
                     .minusLines(record.minusLines())

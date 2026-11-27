@@ -61,6 +61,8 @@ public class SessionDataPurger {
             return;
         }
         messages.batchDelBySessionIds(sessionIds.stream().toList());
+        // 分叉轮次没有执行行，其文件编辑记录与基线目录只认轮次 id，必须在删轮次之前取出。
+        List<Long> turnIds = turns.findIdsBySessionIds(sessionIds);
         turns.deleteBySessionIds(sessionIds);
         tasks.deleteBySessionIds(sessionIds);
         checklists.deleteBySessionIds(sessionIds);
@@ -68,7 +70,7 @@ public class SessionDataPurger {
         // 卡片按 conversation_id 归属：不删就是无界累积的孤儿卡片。
         toolCalls.deleteByConversationIds(sessionIds);
         // 执行侧自己管检查点目录：删行在这里，删目录在提交后。
-        executions.deleteBySessions(sessionIds);
+        executions.deleteBySessions(sessionIds, turnIds);
         // 上下文正文与引用行由它统一收口：库里删行、提交后删文件。
         contexts.deleteBySessionIds(sessionIds.stream().toList());
         // 图片以会话目录为单位：会话没了，目录里的哈希文件再无任何引用。

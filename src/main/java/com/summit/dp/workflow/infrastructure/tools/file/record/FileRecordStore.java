@@ -30,6 +30,29 @@ public interface FileRecordStore {
      */
     FileRecord put(@NonNull FileRecord record);
 
+    /**
+     * 事务外预写基线正文，返回落盘后的绝对路径；配合 {@link #putStaged} 使用。
+     *
+     * <p>将写盘移出批量插入事务，避免数据库写锁持有时间被放大到磁盘 IO 级别。</p>
+     */
+    default String stageBaseline(@NonNull Serializable executionId, @NonNull Serializable recordId,
+                                 @NonNull String content) {
+        return null;
+    }
+
+    /**
+     * 在事务内登记记录并直接绑定 {@link #stageBaseline} 预写好的基线路径，不做磁盘写。
+     *
+     * @param stagedBaselinePath 预写基线文件的绝对路径；为 {@code null} 表示无基线（如新建文件）
+     */
+    default FileRecord putStaged(@NonNull FileRecord record, String stagedBaselinePath) {
+        return put(record);
+    }
+
+    /** 回收事务外预写但未能提交的基线目录（按归属键幂等删除）。 */
+    default void discardStagedBaselines(@NonNull Collection<String> executionIds) {
+    }
+
     Optional<FileRecord> get(@NonNull Serializable executionId, @NonNull Serializable recordId);
 
     /**

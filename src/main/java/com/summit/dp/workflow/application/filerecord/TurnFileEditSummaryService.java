@@ -96,11 +96,16 @@ public class TurnFileEditSummaryService implements TurnFileChangeQuery {
         if (upToTarget.isEmpty()) {
             throw new ClientException("这条编辑记录不在本轮的重放链上，差异无法重建");
         }
-        if (this.latestSegment(upToTarget).getFirst().baselineMissing()) {
+        List<FileRecord> segment = this.latestSegment(upToTarget);
+        FileRecord head = segment.getFirst();
+        if (head.baselineMissing()) {
             throw new ClientException("这条编辑记录的基线已过期，差异无法重建");
         }
-        Optional<String> rebuilt = this.rebuildDiff(target, upToTarget);
+        Optional<String> rebuilt = this.rebuildDiff(target, segment);
         if (rebuilt.isEmpty()) {
+            if (this.isLegacyBranchWithoutBaseline(String.valueOf(target.executionId()), head)) {
+                throw new ClientException("这条历史分叉记录缺少基线，差异无法重建");
+            }
             throw new ClientException("该文件的编辑链被工具外的修改打断，这条记录的差异无法重建");
         }
         return rebuilt.get();
@@ -155,14 +160,15 @@ public class TurnFileEditSummaryService implements TurnFileChangeQuery {
     private TurnFileChangeVO summarizeFile(String executionKey, String turnKey, String path,
                                            List<FileRecord> fileRecords) {
         FileRecord first = fileRecords.getFirst();
-        String segmentBaseline = this.latestSegment(fileRecords).getFirst().baseline();
-        Optional<String> finalContent = this.replaySegment(executionKey, turnKey, path, fileRecords);
+        List<FileRecord> segment = this.latestSegment(fileRecords);
+        String segmentBaseline = segment.getFirst().baseline();
+        Optional<String> finalContent = this.replaySegment(executionKey, turnKey, path, segment);
         DiffResult combined = finalContent.isEmpty() ? null
                 : differ.diff(path, segmentBaseline == null ? "" : segmentBaseline, finalContent.get());
         int plusLines = combined == null ? 0 : combined.plusLines();
         int minusLines = combined == null ? 0 : combined.minusLines();
         return new TurnFileChangeVO(path, plusLines, minusLines, fileRecords.size(),
-                this.createdInTurn(first), executionKey, String.valueOf(fileRecords.getLast().id()),
+                combined != null && this.createdInTurn(first), executionKey, String.valueOf(fileRecords.getLast().id()),
                 combined != null, this.rolledBack(executionKey, path));
     }
 
@@ -189,13 +195,13 @@ public class TurnFileEditSummaryService implements TurnFileChangeQuery {
     }
 
     /** 重放该文件各次差异并生成「分段基线 → 末态」的统一差异（差异视图专用）。 */
-    private Optional<String> rebuildDiff(FileRecord target, List<FileRecord> upToTarget) {
+    private Optional<String> rebuildDiff(FileRecord target, List<FileRecord> segment) {
         Optional<String> finalContent = this.replaySegment(String.valueOf(target.executionId()),
-                String.valueOf(target.turnId()), target.filePath(), upToTarget);
+                String.valueOf(target.turnId()), target.filePath(), segment);
         if (finalContent.isEmpty()) {
             return Optional.empty();
         }
-        String segmentBaseline = this.latestSegment(upToTarget).getFirst().baseline();
+        String segmentBaseline = segment.getFirst().baseline();
         DiffResult result = differ.diff(target.filePath(), segmentBaseline == null ? "" : segmentBaseline,
                 finalContent.get());
         return result.isSuccess() ? Optional.of(result.unifiedDiff()) : Optional.empty();
@@ -209,8 +215,7 @@ public class TurnFileEditSummaryService implements TurnFileChangeQuery {
      * 永远不会再对上，重试也没有意义。</p>
      */
     private Optional<String> replaySegment(String executionKey, String turnKey, String path,
-                                           List<FileRecord> records) {
-        List<FileRecord> segment = this.latestSegment(records);
+                                           List<FileRecord> segment) {
         FileRecord head = segment.getFirst();
         if (head.baseline() == null && head.baselineMissing()) {
             return Optional.empty();
@@ -220,10 +225,20 @@ public class TurnFileEditSummaryService implements TurnFileChangeQuery {
         // 重放器只知道「对不上」，不知道是哪个文件 —— 定位信息必须在这里补齐，否则
         // 线上只能靠接口把记录全刷一遍才找得到断点。
         if (replayed.isEmpty()) {
-            log.warn("文件差异重建失败: executionId={}, turnId={}, filePath={}, 分段记录数={}",
-                    executionKey, turnKey, path, segment.size());
+            if (this.isLegacyBranchWithoutBaseline(executionKey, head)) {
+                log.debug("历史分叉记录缺少基线，跳过差异重建: executionId={}, turnId={}, filePath={}, 分段记录数={}",
+                        executionKey, turnKey, path, segment.size());
+            } else {
+                log.warn("文件差异重建失败: executionId={}, turnId={}, filePath={}, 分段记录数={}",
+                        executionKey, turnKey, path, segment.size());
+            }
         }
         return replayed;
+    }
+
+    /** 早期分叉未复制基线文件（{@code baseline == null} 但 diff 基于存量文件生成），失败属既成历史缺失，不应重复刷 WARN。 */
+    private boolean isLegacyBranchWithoutBaseline(String executionKey, FileRecord head) {
+        return BranchFileRecordScope.isBranchKey(executionKey) && head.baseline() == null;
     }
 
     /** 最近的分段：分段起点自带基线，链断过就只从断点之后重放。 */

@@ -3,6 +3,7 @@ package com.summit.dp.workflow.infrastructure.tools.file.record;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.summit.dp.execution.application.port.FileRecordMaintenance;
+import com.summit.dp.workflow.application.filerecord.BranchFileRecordScope;
 import com.summit.dp.workflow.infrastructure.tools.file.record.persistence.FileRecordMapper;
 import com.summit.dp.workflow.infrastructure.tools.file.record.persistence.FileRecordPO;
 import lombok.NonNull;
@@ -40,11 +41,39 @@ public class H2FileRecordStore implements FileRecordStore, FileRecordMaintenance
     public FileRecord put(@NonNull FileRecord record) {
         String executionId = String.valueOf(record.executionId());
         String id = record.id() == null ? String.valueOf(this.generateId()) : String.valueOf(record.id());
-        String filePath = record.filePath();
         // 基线先落盘再登记：登记成功却引用不到基线，比重放失败更隐蔽。
         String baselinePath = record.baseline() == null ? null
                 : this.baselines.write(executionId, id, record.baseline());
+        return this.persistRecord(record, executionId, id, baselinePath);
+    }
 
+    @Override
+    public String stageBaseline(@NonNull Serializable executionId, @NonNull Serializable recordId,
+                                @NonNull String content) {
+        return this.baselines.write(String.valueOf(executionId), String.valueOf(recordId), content);
+    }
+
+    @Override
+    public FileRecord putStaged(@NonNull FileRecord record, String stagedBaselinePath) {
+        if (record.baseline() != null && (stagedBaselinePath == null || stagedBaselinePath.isBlank())) {
+            throw new IllegalArgumentException("预写基线路径不能为空: executionId=" + record.executionId()
+                    + ", recordId=" + record.id());
+        }
+        String executionId = String.valueOf(record.executionId());
+        String id = record.id() == null ? String.valueOf(this.generateId()) : String.valueOf(record.id());
+        return this.persistRecord(record, executionId, id, stagedBaselinePath);
+    }
+
+    @Override
+    public void discardStagedBaselines(@NonNull Collection<String> executionIds) {
+        if (executionIds.isEmpty()) {
+            return;
+        }
+        this.baselines.deleteExecutions(executionIds);
+    }
+
+    private FileRecord persistRecord(FileRecord record, String executionId, String id, String baselinePath) {
+        String filePath = record.filePath();
         FileRecordPO po = new FileRecordPO();
         po.setId(id);
         po.setExecutionId(executionId);
@@ -57,6 +86,7 @@ public class H2FileRecordStore implements FileRecordStore, FileRecordMaintenance
         po.setContentDigest(record.contentDigest());
         po.setSegmentStart(record.segmentStart());
         po.setCreateAt(record.createAt() == null ? Instant.now() : record.createAt());
+        po.setRolledBackAt(record.rolledBackAt());
         this.insertWithAllocatedVersion(po);
 
         return FileRecord.builder()
@@ -119,6 +149,18 @@ public class H2FileRecordStore implements FileRecordStore, FileRecordMaintenance
         scheduleBaselineCleanup(keys);
         log.info("回收执行的文件编辑记录: executionCount={}, deletedRecords={}", keys.size(), deleted);
         return deleted;
+    }
+
+    @Override
+    public int deleteByBranchTurnIds(Collection<Long> turnIds) {
+        if (turnIds == null || turnIds.isEmpty()) {
+            return 0;
+        }
+        List<String> keys = turnIds.stream()
+                .filter(Objects::nonNull)
+                .map(BranchFileRecordScope::executionKey)
+                .toList();
+        return this.deleteByExecutionIds(keys);
     }
 
     /**

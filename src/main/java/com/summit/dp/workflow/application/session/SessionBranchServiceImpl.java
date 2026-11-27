@@ -6,20 +6,26 @@ import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.application.service.SessionService;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.shared.vo.SessionVO;
+import com.summit.dp.workflow.infrastructure.tools.file.record.FileRecord;
+import com.summit.dp.workflow.infrastructure.tools.file.record.FileRecordStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
- * 会话分叉入口：校验 → 读历史 → 组装副本 → 事务外写上下文正文 → 短事务落库。
+ * 会话分叉入口：校验 → 读历史 → 组装副本 → 事务外写上下文与基线正文 → 短事务落库。
  *
  * <p><b>顺序不能动</b>：校验必须在读历史之前（否则会为一次注定失败的请求读几百轮数据），
  * 组装必须在落库之前（主键重映射要一次算完，边写边算会留下半成品引用）。</p>
  *
- * <p><b>上下文正文在事务外写</b>：落盘是 JSONL + fsync + 原子改名，放进插入事务里会让写锁
- * 一直等到磁盘落定。事务只做「绑定这份正文标识」。</p>
+ * <p><b>正文写盘在事务外</b>：上下文与文件基线落盘放进插入事务里会把写锁
+ * 一直等到磁盘落定。事务只做「绑定标识与路径」。</p>
  */
 @Slf4j
 @Service
@@ -32,6 +38,7 @@ public class SessionBranchServiceImpl implements SessionBranchService {
     private final SessionBranchWriter writer;
     private final ModelContextService modelContextService;
     private final SessionService sessionService;
+    private final FileRecordStore fileRecordStore;
 
     @Override
     public Result<SessionVO> branch(Long sessionId, Long turnId) {
@@ -43,17 +50,54 @@ public class SessionBranchServiceImpl implements SessionBranchService {
 
         Long branchSessionId = copies.session().getId();
         String stagedContextBody = this.stageContext(branchSessionId, origin.contextMessages());
+        StagedBaselines stagedBaselines = StagedBaselines.EMPTY;
         try {
-            writer.write(copies, stagedContextBody);
+            stagedBaselines = this.stageBaselines(copies.fileRecords());
+            writer.write(copies, stagedContextBody, stagedBaselines.pathsByRecordId());
         } catch (RuntimeException failure) {
             // 落库在绑定正文之前就失败时，事务回滚回调还没登记过，预写文件得在这里回收。
             modelContextService.discardStaged(branchSessionId, stagedContextBody);
+            stagedBaselines.discardWith(fileRecordStore);
             throw failure;
         }
 
         log.info("会话分叉完成: sourceSessionId={}, branchSessionId={}, turnId={}",
                 sessionId, branchSessionId, turnId);
         return sessionService.findById(branchSessionId);
+    }
+
+    /** 事务外预写带基线的文件记录正文；中途写盘失败时立即清理本批已建目录再抛出异常。 */
+    private StagedBaselines stageBaselines(List<FileRecord> fileRecords) {
+        Map<String, String> pathsByRecordId = new HashMap<>();
+        Set<String> executionKeys = new LinkedHashSet<>();
+        try {
+            for (FileRecord record : fileRecords) {
+                if (record.baseline() == null) {
+                    continue;
+                }
+                String executionKey = String.valueOf(record.executionId());
+                executionKeys.add(executionKey);
+                String path = fileRecordStore.stageBaseline(record.executionId(), record.id(), record.baseline());
+                pathsByRecordId.put(String.valueOf(record.id()), path);
+            }
+            return executionKeys.isEmpty()
+                    ? StagedBaselines.EMPTY
+                    : new StagedBaselines(Map.copyOf(pathsByRecordId), Set.copyOf(executionKeys));
+        } catch (RuntimeException failure) {
+            fileRecordStore.discardStagedBaselines(executionKeys);
+            throw failure;
+        }
+    }
+
+    private record StagedBaselines(Map<String, String> pathsByRecordId, Set<String> executionKeys) {
+
+        private static final StagedBaselines EMPTY = new StagedBaselines(Map.of(), Set.of());
+
+        private void discardWith(FileRecordStore store) {
+            if (!executionKeys.isEmpty()) {
+                store.discardStagedBaselines(executionKeys);
+            }
+        }
     }
 
     /**

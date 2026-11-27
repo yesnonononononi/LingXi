@@ -41,4 +41,14 @@ public final class BranchFileRecordScope {
                 ? executionKey(turn.getId())
                 : String.valueOf(turn.getExecutionId());
     }
+
+    /**
+     * 判断归属键是否来自会话分叉（形如 {@code branch-turn-<turnId>}）。
+     *
+     * @param executionKey 文件记录归属键
+     * @return 来自会话分叉时返回 {@code true}
+     */
+    public static boolean isBranchKey(String executionKey) {
+        return executionKey != null && executionKey.startsWith(PREFIX);
+    }
 }

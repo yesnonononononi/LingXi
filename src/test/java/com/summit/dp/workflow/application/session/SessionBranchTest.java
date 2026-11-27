@@ -1,5 +1,9 @@
 package com.summit.dp.workflow.application.session;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import cn.hutool.core.util.IdUtil;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
@@ -32,6 +36,7 @@ import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.support.H2TestDatabase;
 import com.summit.dp.shared.support.ObjectProviderStub;
 import com.summit.dp.shared.vo.SessionVO;
+import com.summit.dp.shared.vo.block.TurnFileChangeVO;
 import com.summit.dp.toolcall.application.service.CardAvailabilityPolicy;
 import com.summit.dp.toolcall.domain.model.ToolCall;
 import com.summit.dp.toolcall.domain.model.ToolCallStatus;
@@ -44,8 +49,14 @@ import com.summit.dp.turn.domain.model.ChatTurnStatus;
 import com.summit.dp.turn.infrastructure.persistence.mapper.ChatTurnMapper;
 import com.summit.dp.turn.infrastructure.persistence.repository.ChatTurnRepositoryImpl;
 import com.summit.dp.workflow.application.filerecord.BranchFileRecordScope;
+import com.summit.dp.workflow.application.filerecord.FileEditSceneScope;
+import com.summit.dp.workflow.application.filerecord.TurnFileEditSummaryService;
 import com.summit.dp.workflow.infrastructure.harness.LocalExecutionRepository;
+import com.summit.dp.workflow.infrastructure.tools.file.edit.EditDiffer;
 import com.summit.dp.workflow.infrastructure.tools.file.record.BaselineFileStore;
+import com.summit.dp.workflow.infrastructure.tools.file.record.ContentDigest;
+import com.summit.dp.workflow.infrastructure.tools.file.record.DefaultFileRecordManager;
+import com.summit.dp.workflow.infrastructure.tools.file.record.DiffResult;
 import com.summit.dp.workflow.infrastructure.tools.file.record.FileRecord;
 import com.summit.dp.workflow.infrastructure.tools.file.record.H2FileRecordStore;
 import com.summit.dp.workflow.infrastructure.tools.file.record.persistence.FileRecordMapper;
@@ -54,6 +65,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mybatis.spring.SqlSessionTemplate;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 
 import java.nio.file.Files;
@@ -224,16 +236,31 @@ class SessionBranchTest {
         assertEquals("read_file", copiedCall.getToolName());
         assertEquals(ToolCallStatus.COMPLETED, copiedCall.getStatus());
 
-        // 文件编辑记录：diff 复制、基线不复制、归属键按轮次
+        // 文件编辑记录：diff 与基线正文一并复制到独立归属目录，清理源执行不影响分叉，按分叉轮次回收可清干净
         ChatTurn copiedTurnOne = copiedTurns.getFirst();
         List<FileRecord> copiedRecords = fileRecordStore.listByTurn(
                 BranchFileRecordScope.executionKey(copiedTurnOne.getId()), copiedTurnOne.getId());
         assertEquals(1, copiedRecords.size());
         FileRecord copiedRecord = copiedRecords.getFirst();
         assertEquals("-old\n+new", copiedRecord.diff());
-        assertNull(copiedRecord.baseline());
+        assertEquals("old", copiedRecord.baseline());
+        assertFalse(copiedRecord.baselineMissing());
         assertEquals("a.txt", copiedRecord.filePath());
         assertTrue(copiedRecord.segmentStart());
+        assertNotNull(copiedRecord.rolledBackAt(), "分叉记录必须保留回滚标记");
+
+        fileRecordStore.clearByExecutionId(String.valueOf(EXECUTION_ONE));
+        List<FileRecord> afterSourceCleared = fileRecordStore.listByTurn(
+                BranchFileRecordScope.executionKey(copiedTurnOne.getId()), copiedTurnOne.getId());
+        assertEquals("old", afterSourceCleared.getFirst().baseline(), "源执行回收不能影响分叉记录的基线");
+
+        // 删除分叉会话时，分叉轮次派生的文件记录与基线目录必须能一起被回收
+        int deletedBranchRecords = fileRecordStore.deleteByBranchTurnIds(copiedTurnIds);
+        assertEquals(1, deletedBranchRecords);
+        assertTrue(fileRecordStore.listByTurn(
+                BranchFileRecordScope.executionKey(copiedTurnOne.getId()), copiedTurnOne.getId()).isEmpty());
+        assertFalse(Files.exists(dataDirectory.resolve("file-records")
+                .resolve(BranchFileRecordScope.executionKey(copiedTurnOne.getId()))));
 
         // 模型上下文：取分叉点检查点里的消息，不是父会话的当前上下文
         List<Message> copiedContext = modelContextService.find(branchSessionId).orElseThrow();
@@ -323,6 +350,7 @@ class SessionBranchTest {
                 BranchFileRecordScope.executionKey(copiedFirst.getId()), copiedFirst.getId());
         assertEquals(1, copiedRecords.size());
         assertEquals("-old\n+new", copiedRecords.getFirst().diff());
+        assertEquals("old", copiedRecords.getFirst().baseline());
 
         // 上下文：分叉会话的最后一轮同样没有执行，只能从它自己的 session_context 取。
         List<Message> copiedContext = modelContextService.find(second.getId()).orElseThrow();
@@ -348,6 +376,82 @@ class SessionBranchTest {
         assertEquals("{\"outcome\":\"ok\"}", copiedDone.getRawOutput());
     }
 
+    @Test
+    @DisplayName("分叉后文件差异可正常重建且零 WARN 告警")
+    void branchedTurnRebuildsNetFileChangesWithoutWarnings() throws Exception {
+        EditDiffer differ = new EditDiffer();
+        String before = "line1\nline2\n";
+        String after = "line1\nline2\nline3\n";
+        DiffResult diff = differ.diff("real.txt", before, after);
+        fileRecordStore.put(FileRecord.builder()
+                .executionId(String.valueOf(EXECUTION_TWO))
+                .turnId(String.valueOf(TURN_TWO))
+                .filePath("real.txt")
+                .baseline(before)
+                .diff(diff.unifiedDiff())
+                .plusLines(diff.plusLines())
+                .minusLines(diff.minusLines())
+                .createAt(Instant.now())
+                .contentDigest(ContentDigest.compute(after))
+                .segmentStart(true)
+                .build());
+
+        SessionVO branch = branchService.branch(SOURCE_SESSION, TURN_TWO).getData();
+        ChatTurn copiedTurnTwo = turnRepository.findUpTo(branch.getId(), Long.MAX_VALUE).getLast();
+        TurnFileEditSummaryService summaryService = new TurnFileEditSummaryService(
+                new DefaultFileRecordManager(fileRecordStore), turnRepository,
+                mock(FileEditSceneScope.class), differ);
+
+        Logger logger = (Logger) LoggerFactory.getLogger(TurnFileEditSummaryService.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        List<TurnFileChangeVO> changes;
+        try {
+            changes = summaryService.summarize(copiedTurnTwo.getId());
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        List<String> warns = appender.list.stream()
+                .filter(event -> event.getLevel() == Level.WARN)
+                .map(ILoggingEvent::getFormattedMessage)
+                .toList();
+        assertEquals(List.of(), warns, "分叉保留基线后不能再触发差异重建失败告警");
+        assertEquals(1, changes.size());
+        TurnFileChangeVO change = changes.getFirst();
+        assertEquals("real.txt", change.filePath());
+        assertEquals(1, change.plusLines());
+        assertEquals(0, change.minusLines());
+        assertFalse(change.created());
+        assertTrue(change.diffAvailable());
+        assertTrue(summaryService.diffOf(change.executionId(), change.recordId()).unifiedDiff().contains("+line3"));
+    }
+
+    @Test
+    @DisplayName("落库失败时回收事务外预写的分叉基线目录，不留孤儿文件")
+    void failedWriteDiscardsStagedBranchBaselines() throws Exception {
+        SessionBranchHistoryReader reader = new SessionBranchHistoryReader(new ChatTurnServiceImpl(turnRepository),
+                messageRepository, toolCallRepository, fileRecordStore, executionRepository, modelContextService,
+                new TurnViewAssembler(json, mock(ToolBlockStatusResolver.class)));
+        SessionBranchWriter failingWriter = mock(SessionBranchWriter.class);
+        org.mockito.Mockito.doThrow(new IllegalStateException("模拟落库失败"))
+                .when(failingWriter).write(org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+        SessionBranchServiceImpl failingService = new SessionBranchServiceImpl(validator, reader,
+                new SessionBranchAssembler(json), failingWriter, modelContextService,
+                mock(SessionService.class), fileRecordStore);
+
+        assertThrows(IllegalStateException.class, () -> failingService.branch(SOURCE_SESSION, TURN_TWO));
+
+        Path fileRecordsRoot = dataDirectory.resolve("file-records");
+        List<Path> branchDirs;
+        try (Stream<Path> entries = Files.list(fileRecordsRoot)) {
+            branchDirs = entries.filter(p -> p.getFileName().toString().startsWith("branch-turn-")).toList();
+        }
+        assertEquals(List.of(), branchDirs, "落库失败后预写的分叉基线目录必须清理干净");
+    }
+
     private SessionBranchServiceImpl branchService(SessionBranchValidator branchValidator) {
         SessionBranchHistoryReader reader = new SessionBranchHistoryReader(new ChatTurnServiceImpl(turnRepository),
                 messageRepository, toolCallRepository, fileRecordStore, executionRepository, modelContextService,
@@ -360,7 +464,7 @@ class SessionBranchTest {
                 .thenAnswer(invocation -> Result.success(SessionVO.builder()
                         .id(invocation.getArgument(0)).build()));
         return new SessionBranchServiceImpl(branchValidator, reader, assembler, writer, modelContextService,
-                sessionService);
+                sessionService, fileRecordStore);
     }
 
     private void insertSession(long id, String name, long workspaceId) {
@@ -467,6 +571,7 @@ class SessionBranchTest {
                 .createAt(Instant.now())
                 .contentDigest("digest-1")
                 .segmentStart(true)
+                .rolledBackAt(Instant.now())
                 .build());
     }
 

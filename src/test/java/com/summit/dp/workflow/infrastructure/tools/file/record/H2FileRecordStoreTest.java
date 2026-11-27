@@ -1,5 +1,9 @@
 package com.summit.dp.workflow.infrastructure.tools.file.record;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.baomidou.mybatisplus.annotation.DbType;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
@@ -10,6 +14,7 @@ import org.apache.ibatis.session.SqlSessionFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 
 import java.io.Serializable;
 import java.nio.file.Files;
@@ -494,6 +499,64 @@ class H2FileRecordStoreTest {
         assertEquals(at, tail.rolledBackAt());
         assertNull(store.findFileTail(EXECUTION, "b.txt").orElseThrow().rolledBackAt(), "别的文件不受影响");
         assertEquals(0, store.markRolledBack(EXECUTION, List.of("never.txt"), at), "没有记录的文件不产生更新");
+    }
+
+    /** 事务外预写基线 + 事务内绑定路径：记录、回滚时间可跨重启读回，未提交时可整目录丢弃，按分叉轮次可整批回收。 */
+    @Test
+    void stageBaselineAndPutStagedPersistRecordAndAllowDiscard() {
+        Instant rolledBackAt = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        String stagedPath = store.stageBaseline("branch-turn-1", "rec-1", "base\n");
+        assertNotNull(stagedPath);
+        assertTrue(Files.isRegularFile(Path.of(stagedPath)));
+
+        FileRecord stored = store.putStaged(FileRecord.builder()
+                .id("rec-1").executionId((Serializable) "branch-turn-1").turnId((Serializable) "1")
+                .filePath("a.txt").baseline("base\n").diff("+x")
+                .plusLines(1).minusLines(0).segmentStart(true).rolledBackAt(rolledBackAt).build(), stagedPath);
+
+        FileRecord reloaded = newStore().get("branch-turn-1", stored.id()).orElseThrow();
+        assertEquals("base\n", reloaded.baseline());
+        assertEquals(rolledBackAt, reloaded.rolledBackAt(), "分叉预写必须保留原记录的回滚标记");
+
+        // 带基线却未传预写路径必须快速失败，绝不静默把存量文件退化成新建文件。
+        assertThrows(IllegalArgumentException.class, () -> store.putStaged(FileRecord.builder()
+                .id("rec-missing").executionId((Serializable) "branch-turn-1").turnId((Serializable) "1")
+                .filePath("a.txt").baseline("base\n").diff("+x")
+                .plusLines(1).minusLines(0).segmentStart(true).build(), null));
+
+        String discardPath = store.stageBaseline("branch-turn-2", "rec-2", "temp\n");
+        Path discardDir = Path.of(discardPath).getParent();
+        assertTrue(Files.exists(discardDir));
+        store.discardStagedBaselines(List.of("branch-turn-2"));
+        assertFalse(Files.exists(discardDir), "丢弃预写基线必须删除整个目录");
+
+        // 按分叉轮次回收：删除分叉记录行及基线目录，不影响其它记录。
+        store.put(draft("keep.txt", "k1\n", "+k2", null));
+        assertEquals(1, store.deleteByBranchTurnIds(List.of(1L)));
+        assertTrue(store.listByExecution("branch-turn-1").isEmpty());
+        assertFalse(Files.exists(Path.of(stagedPath).getParent()), "分叉基线目录必须随轮次回收一并删掉");
+        assertEquals(1, store.listByExecution(EXECUTION).size(), "不能误删正常执行的记录");
+    }
+
+    /** 清理不存在的执行基线目录必须幂等，不触发 NoSuchFileException 告警。 */
+    @Test
+    void baselineDeleteExecutionOnMissingDirectoryEmitsNoWarning() {
+        BaselineFileStore baselineStore = new BaselineFileStore(baselineRoot.toString());
+        Logger logger = (Logger) LoggerFactory.getLogger(BaselineFileStore.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            baselineStore.deleteExecution("non-existent-exec");
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        List<String> warns = appender.list.stream()
+                .filter(event -> event.getLevel() == Level.WARN)
+                .map(ILoggingEvent::getFormattedMessage)
+                .toList();
+        assertEquals(List.of(), warns);
     }
 
     private FileRecord draft(String path, String baseline, String diff, Instant createAt) {

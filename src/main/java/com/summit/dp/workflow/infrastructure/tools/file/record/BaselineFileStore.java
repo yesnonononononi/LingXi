@@ -105,6 +105,9 @@ public class BaselineFileStore {
     public void deleteExecution(String executionId) {
         Path directory = root.resolve(executionId).normalize();
         if (!directory.startsWith(root) || directory.equals(root)) return;
+        if (!Files.exists(directory)) {
+            return;
+        }
         try (Stream<Path> entries = Files.list(directory)) {
             for (Path entry : entries.toList()) {
                 Files.deleteIfExists(entry);

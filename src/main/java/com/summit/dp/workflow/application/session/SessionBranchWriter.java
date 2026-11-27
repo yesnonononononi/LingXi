@@ -14,6 +14,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Map;
+
 /**
  * 分叉副本落库：会话、轮次、消息、工具卡片、文件编辑记录，一个短事务写完。
  *
@@ -21,8 +23,9 @@ import org.springframework.transaction.annotation.Transactional;
  * 消息没进来，用户看到的就是一个空壳分叉。写入都是插入、没有跨事务依赖，事务长度只与本段历史
  * 的条数有关。</p>
  *
- * <p><b>事务内不做磁盘 IO</b>：模型上下文正文由调用方在事务外预写好（{@code ModelContextService#stage}），
- * 这里只换库内引用。写 JSONL + fsync + 原子改名夹在两次插入之间，会把写锁持有时间放大到磁盘 IO 级别。</p>
+ * <p><b>事务内不做磁盘 IO</b>：模型上下文正文与文件编辑基线均由调用方在事务外预写好
+ * （{@code ModelContextService#stage}、{@code FileRecordStore#stageBaseline}），
+ * 这里只换库内引用与绑定路径。写文件 + 原子改名夹在两次插入之间，会把写锁持有时间放大到磁盘 IO 级别。</p>
  */
 @Slf4j
 @Service
@@ -39,9 +42,10 @@ public class SessionBranchWriter {
     /**
      * @param copies            已重建主键的副本
      * @param stagedContextBody 事务外预写好的上下文正文标识；{@code null} 表示新会话从零上下文起跑
+     * @param stagedBaselines   事务外预写好的文件基线路径映射（键为 {@code fileRecord.id}）
      */
     @Transactional
-    public void write(SessionBranchCopies copies, String stagedContextBody) {
+    public void write(SessionBranchCopies copies, String stagedContextBody, Map<String, String> stagedBaselines) {
         Long branchSessionId = copies.session().getId();
         sessionRepository.saveAndReturnId(copies.session());
 
@@ -53,7 +57,9 @@ public class SessionBranchWriter {
             toolCallRepository.save(toolCall);
         }
         for (FileRecord record : copies.fileRecords()) {
-            fileRecordStore.put(record);
+            String baselinePath = stagedBaselines == null || record.id() == null
+                    ? null : stagedBaselines.get(String.valueOf(record.id()));
+            fileRecordStore.putStaged(record, baselinePath);
         }
         if (stagedContextBody != null) {
             modelContextService.attachStaged(branchSessionId, stagedContextBody);

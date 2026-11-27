@@ -28,27 +28,29 @@ class ExecutionSessionCleanupTest {
     private final ExecutionSessionCleanupService service = new ExecutionSessionCleanupService(
             executions, resumeTasks, checkpoints, fileRecords);
 
-    /** 文件编辑记录按执行归属，会话没了必须一起走，否则基线文件永远留在磁盘上。 */
+    /** 文件编辑记录按执行归属，会话没了必须一起走，分叉轮次派生的基线同样必须带走。 */
     @Test
-    void cleansFileRecordsOfEveryExecution() {
+    void cleansFileRecordsOfEveryExecutionAndBranchTurns() {
         when(executions.findIdsBySessions(SESSIONS)).thenReturn(List.of(101L, 102L));
 
-        service.deleteBySessions(SESSIONS);
+        service.deleteBySessions(SESSIONS, List.of(701L, 702L));
 
         verify(fileRecords).deleteByExecutionIds(List.of("101", "102"));
+        verify(fileRecords).deleteByBranchTurnIds(List.of(701L, 702L));
     }
 
-    /** 顺序是契约：恢复请求 → 执行行 → 记录行，最后才是文件。 */
+    /** 顺序是契约：恢复请求 → 执行行 → 记录行（含分叉轮次），最后才是文件。 */
     @Test
     void rowsGoFirstAndFilesFollowTheCommit() {
         when(executions.findIdsBySessions(List.of(11L))).thenReturn(List.of(101L));
 
-        service.deleteBySessions(List.of(11L));
+        service.deleteBySessions(List.of(11L), List.of(701L));
 
         InOrder order = inOrder(resumeTasks, executions, fileRecords, checkpoints);
         order.verify(resumeTasks).deleteByExecutionIds(List.of(101L));
         order.verify(executions).deleteBySessionIds(List.of(11L));
         order.verify(fileRecords).deleteByExecutionIds(List.of("101"));
+        order.verify(fileRecords).deleteByBranchTurnIds(List.of(701L));
         order.verify(checkpoints).deleteExecutionDirectory("101");
     }
 

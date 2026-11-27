@@ -40,6 +40,17 @@ public class ExecutionSessionCleanupService {
      * @return 被清理的执行 id（按 id 升序）
      */
     public List<Long> deleteBySessions(Collection<Long> sessionIds) {
+        return this.deleteBySessions(sessionIds, List.of());
+    }
+
+    /**
+     * 回收这批会话名下的执行行、恢复请求、检查点目录与文件编辑记录（含分叉轮次派生的基线）。
+     *
+     * @param sessionIds 会话 id 集合；空入参直接返回
+     * @param turnIds    这批会话已持有的轮次 id；分叉轮次没有执行行，靠它带走 {@code branch-turn-<turnId>} 记录
+     * @return 被清理的执行 id（按 id 升序）
+     */
+    public List<Long> deleteBySessions(Collection<Long> sessionIds, Collection<Long> turnIds) {
         if (sessionIds == null || sessionIds.isEmpty()) {
             return List.of();
         }
@@ -48,7 +59,8 @@ public class ExecutionSessionCleanupService {
         int purgedTasks = resumeTasks.deleteByExecutionIds(executionIds);
         int deletedRows = executions.deleteBySessionIds(sessionIds);
         // 记录行跟着事务走；基线目录由实现挂在提交后，与检查点目录同理。
-        int purgedRecords = fileRecords.deleteByExecutionIds(executionIds.stream().map(String::valueOf).toList());
+        int purgedRecords = fileRecords.deleteByExecutionIds(executionIds.stream().map(String::valueOf).toList())
+                + fileRecords.deleteByBranchTurnIds(turnIds);
         scheduleDirectoryCleanup(executionIds);
         log.info("清理会话执行数据: sessionCount={}, executionCount={}, deletedExecutions={},"
                         + " deletedResumeTasks={}, deletedFileRecords={}",

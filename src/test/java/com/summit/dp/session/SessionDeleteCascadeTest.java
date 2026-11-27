@@ -60,15 +60,21 @@ class SessionDeleteCascadeTest {
 
     @Test
     void purgesEveryStoreOwnedByTheSessionTree() {
+        List<Long> turnIds = List.of(101L, 102L);
+        when(turns.findIdsBySessionIds(TREE)).thenReturn(turnIds);
+
         purger.purge(TREE);
 
+        InOrder turnOrder = inOrder(turns, executions);
+        turnOrder.verify(turns).findIdsBySessionIds(TREE);
+        turnOrder.verify(turns).deleteBySessionIds(TREE);
+        turnOrder.verify(executions).deleteBySessions(TREE, turnIds);
+
         verify(messages).batchDelBySessionIds(TREE);
-        verify(turns).deleteBySessionIds(TREE);
         verify(tasks).deleteBySessionIds(TREE);
         verify(checklists).deleteBySessionIds(TREE);
         verify(tokenAudits).deleteBySessionIds(TREE);
         verify(toolCalls).deleteByConversationIds(TREE);
-        verify(executions).deleteBySessions(TREE);
         verify(contexts).deleteBySessionIds(TREE);
         verify(images).deleteSessions(TREE);
         verify(drafts).delete(TREE);
@@ -116,9 +122,9 @@ class SessionDeleteCascadeTest {
 
         InOrder order = inOrder(sessions, executions);
         order.verify(sessions).deleteByIds(List.of(12L));
-        order.verify(executions).deleteBySessions(List.of(12L));
+        order.verify(executions).deleteBySessions(List.of(12L), List.of());
         order.verify(sessions).deleteByIds(List.of(11L));
-        order.verify(executions).deleteBySessions(List.of(11L));
+        order.verify(executions).deleteBySessions(List.of(11L), List.of());
         verify(sessions, never()).deleteByIds(TREE);
     }
 
