@@ -7,6 +7,7 @@ import com.summit.core.anno.type.StringValue;
 import com.summit.core.anno.type.ToolProperty;
 import com.summit.core.anno.type.Value;
 import com.summit.core.anno.type.ValueType;
+import com.summit.core.compact.TokenEstimator;
 import com.summit.core.tool.ConcurrentPolicy;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
@@ -14,7 +15,6 @@ import com.summit.core.tool.ToolExecutor;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.tools.application.port.ToolCatalog;
-import com.summit.dp.workflow.infrastructure.memory.MemoryCompactionService;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
 import com.summit.dp.workflow.infrastructure.tools.arguments.WriteWikiArgument;
 import lombok.RequiredArgsConstructor;
@@ -54,13 +54,12 @@ import java.util.List;
                 required = {"wikiName", "content"}),
         concurrentPolicy = ConcurrentPolicy.SERIAL_MUTATION,
         maxOutput = 2_000,
-        // 含落盘后最多 1 次旁路精简（压缩模型单次超时 60s），30s 会在慢模型下把「已写成功」判成超时。
-        timeout = 120L)
+        timeout = 30L)
 public class MemoryWikiWriter implements ToolExecutor {
 
     private final ObjectMapper objectMapper;
     private final ObjectProvider<MemoryWikiManager> managers;
-    private final MemoryCompactionService compactionService;
+    private final TokenEstimator tokenEstimator;
 
     @Override
     public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {
@@ -84,15 +83,12 @@ public class MemoryWikiWriter implements ToolExecutor {
         MemoryWikiManager.WriteOutcome outcome = manager.writeWiki(
                 toolExecution.getWorkspace(), argument.getWikiName(), mode, argument.getContent());
 
-        MemoryCompactionService.CompactionOutcome compaction = compactionService.compactWikiIfOverLimit(
-                toolExecution.getWorkspace(), manager, outcome.wikiName());
-        String finalContent = compaction.compacted()
-                ? manager.findWikiDetail(outcome.wikiName())
-                : outcome.finalContent();
-        int estimatedTokens = compactionService.estimateTokens(finalContent);
+        String finalContent = outcome.finalContent();
+        boolean empty = finalContent == null || finalContent.isEmpty();
+        int estimatedTokens = empty ? 0 : tokenEstimator.estimateText(finalContent);
         int maxTokens = manager.getMaxTokens();
-        int lines = finalContent == null || finalContent.isEmpty() ? 0 : (int) finalContent.lines().count();
-        List<String> warnings = buildWarnings(outcome, estimatedTokens, maxTokens);
+        int lines = empty ? 0 : (int) finalContent.lines().count();
+        List<String> warnings = buildWarnings(outcome, estimatedTokens, maxTokens, manager.getCompactTargetTokens());
 
         WriteResult payload = new WriteResult(
                 outcome.wikiName(),
@@ -106,11 +102,13 @@ public class MemoryWikiWriter implements ToolExecutor {
         return ToolExecuteResult.success(objectMapper.writeValueAsString(payload));
     }
 
-    private List<String> buildWarnings(MemoryWikiManager.WriteOutcome outcome, int estimatedTokens, int maxTokens) {
+    private List<String> buildWarnings(MemoryWikiManager.WriteOutcome outcome, int estimatedTokens,
+                                       int maxTokens, int targetTokens) {
         List<String> warnings = new ArrayList<>();
         if (maxTokens > 0 && estimatedTokens > maxTokens) {
             warnings.add("【单篇 wiki 超限提醒】当前估算 " + estimatedTokens + " token，已超过 " + maxTokens
-                    + " token 软上限；请精简过程细节或按子域拆分成多篇 wiki。");
+                    + " token 高水位上限；请一次精简至 " + targetTokens
+                    + " token 以内（低水位目标）或按子域拆分成多篇 wiki，避免后续每次写入反复超限。");
         }
         if (outcome.created() && outcome.totalWikis() > MemoryWikiLimits.MAX_ENTRIES) {
             warnings.add("【wiki 目录超限提醒】当前项目共有 " + outcome.totalWikis() + " 篇 wiki，超过默认目录上限 "

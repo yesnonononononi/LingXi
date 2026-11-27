@@ -73,16 +73,17 @@ public class UserMemoryWriter implements ToolExecutor {
         String written = store.write(argument.getContent(), append);
         MemoryCompactionService.CompactionOutcome compaction = compactionService.compactUserMemoryIfOverLimit(store);
         String latest = compaction.compacted() ? store.read() : written;
-        int finalTokens = compactionService.estimateTokens(latest);
         int maxTokens = store.maxTokens();
         int lines = latest.isEmpty() ? 0 : (int) latest.lines().count();
 
         List<String> warnings = new ArrayList<>();
-        if (maxTokens > 0 && finalTokens > maxTokens) {
-            warnings.add("【用户长期记忆超限提醒】当前估算 " + finalTokens + " token，上限 " + maxTokens
-                    + " token；请适时合并重复条目或使用 OVERRIDE 精简。");
+        if (maxTokens > 0 && compaction.finalTokens() > maxTokens) {
+            warnings.add("【用户长期记忆超限提醒】当前估算 " + compaction.finalTokens() + " token，已超过 " + maxTokens
+                    + " token 高水位上限；请使用 OVERRIDE 一次合并精简至 " + store.compactTargetTokens()
+                    + " token 以内（低水位目标）。");
         }
-        WriteResult payload = new WriteResult(mode, lines, finalTokens, maxTokens, compaction.compacted(), warnings);
+        WriteResult payload = new WriteResult(mode, lines, compaction.finalTokens(), maxTokens,
+                compaction.compacted(), warnings);
         return ToolExecuteResult.success(objectMapper.writeValueAsString(payload));
     }
 

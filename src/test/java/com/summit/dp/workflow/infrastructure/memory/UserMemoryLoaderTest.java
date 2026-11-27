@@ -58,6 +58,7 @@ class UserMemoryLoaderTest {
         assertTrue(body.contains("第一条规则：保持简洁"), body);
         assertFalse(body.contains("第三条规则"), body);
         assertTrue(body.contains("【已截断】用户长期记忆超过 32 token 上限"), body);
+        assertTrue(body.contains("24 token 以内（低水位目标）"), body);
         assertFalse(body.contains("totalTokens"), body);
     }
 

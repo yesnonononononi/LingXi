@@ -4,8 +4,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.summit.core.runtime.workspace.Workspace;
 import com.summit.core.runtime.workspace.WorkspaceFiles;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.workflow.infrastructure.memory.MemorySettings;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
@@ -22,31 +22,40 @@ import java.util.Map;
 @Component
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class MemoryWikiManager {
-    private static final int DEFAULT_MAX_TOKENS = 3_000;
     private static final int MAX_SIMILAR_SUGGESTIONS = 3;
 
     private final String relativeLocation;
     private final MemoryWikiIndexCache indexes;
+    private final MemorySettings settings;
     private final int maxTokens;
     private Map<String, Path> wikis = Map.of();
     private Workspace workspace;
     private Path wikiRoot;
 
+    /** 仅覆盖 wiki 根目录的局部装配入口，上限与低水位仍取默认记忆配置。 */
     public MemoryWikiManager(String relativeLocation, MemoryWikiIndexCache indexes) {
-        this(relativeLocation, indexes, DEFAULT_MAX_TOKENS);
+        this(relativeLocation, indexes, new MemorySettings());
     }
 
     @Autowired
-    public MemoryWikiManager(@Value("${lingxi.memory.wiki.relative-location:.lingxi/memory/wiki}") String relativeLocation,
-                             MemoryWikiIndexCache indexes,
-                             @Value("${lingxi.memory.wiki.max-tokens:${lingxi.memory.user.max-tokens:3000}}") int maxTokens) {
+    public MemoryWikiManager(MemoryWikiIndexCache indexes, MemorySettings settings) {
+        this(settings.getWiki().getRelativeLocation(), indexes, settings);
+    }
+
+    MemoryWikiManager(String relativeLocation, MemoryWikiIndexCache indexes, MemorySettings settings) {
         this.relativeLocation = relativeLocation;
         this.indexes = indexes;
-        this.maxTokens = maxTokens;
+        this.settings = settings;
+        this.maxTokens = settings.effectiveWikiMaxTokens();
     }
 
     public int getMaxTokens() {
         return maxTokens;
+    }
+
+    /** 单篇 wiki 超限后的低水位目标 token，与用户级记忆共用同一比例配置。 */
+    public int getCompactTargetTokens() {
+        return settings.compactTargetTokens(maxTokens);
     }
 
     public List<String> getWikis() {

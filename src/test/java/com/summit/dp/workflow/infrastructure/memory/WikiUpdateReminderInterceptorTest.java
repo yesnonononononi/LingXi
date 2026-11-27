@@ -61,6 +61,8 @@ class WikiUpdateReminderInterceptorTest {
         UserMessageEntity reminder = assertInstanceOf(UserMessageEntity.class, overAppended.getFirst());
         assertTrue(reminder.hasCompactionMarker());
         assertTrue(reminder.text().contains("write_wiki"));
+        // 低水位目标随配置算出（默认上限 3000 → 2250），文案里不再硬编码比例。
+        assertTrue(reminder.text().contains("2250 token 以内（低水位目标）"), reminder.text());
         assertTrue(reminder.text().contains(WikiUpdateReminderInterceptor.REMINDER_MARKER));
 
         // 同一轮再次收尾时已有提醒标记，不再重复提醒。

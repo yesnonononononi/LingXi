@@ -39,6 +39,11 @@ public class UserMemoryStore {
         return settings.getUser().getMaxTokens();
     }
 
+    /** 单次精简的目标 token：用户级记忆上限的低水位。 */
+    int compactTargetTokens() {
+        return settings.compactTargetTokens(maxTokens());
+    }
+
     /** 读取用户记忆全文；文件不存在或不可读时返回空串，避免阻断对话与旁路沉淀。 */
     public String read() {
         Path path = resolvePath();

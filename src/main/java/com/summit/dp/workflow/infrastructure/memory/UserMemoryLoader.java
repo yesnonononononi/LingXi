@@ -15,7 +15,8 @@ import java.util.List;
  * 把跨项目用户级长期记忆注入请求动态上下文（{@code ContextSpec.memory}）。
  *
  * <p>行为与 {@link AgentsMdLoader} 保持一致：受 {@code maxTokens} 上限按行截断，
- * 提示词末尾不写动态 token 数字，防止改一行记忆就击穿提示词前缀缓存。</p>
+ * 提示词末尾不写内容相关的动态数字（字数、估算 token、行数），只写配置派生的上限与目标，
+ * 防止改一行记忆就击穿提示词前缀缓存。</p>
  */
 @Slf4j
 @Component
@@ -61,6 +62,7 @@ public class UserMemoryLoader implements MemoryLoader {
         }
         log.debug("用户长期记忆已截断: path={}, totalTokens={}, keptTokens={}", file, total, used);
         return kept + "\n【已截断】用户长期记忆超过 " + maxTokens + " token 上限，此处只保留前面部分。"
-                + "请优先精简并合并 " + file.toAbsolutePath() + " 中的重复条目。";
+                + "请使用 write_user_memory(OVERRIDE) 一次精简合并至 " + store.compactTargetTokens()
+                + " token 以内（低水位目标）；文件：" + file.toAbsolutePath() + "。";
     }
 }

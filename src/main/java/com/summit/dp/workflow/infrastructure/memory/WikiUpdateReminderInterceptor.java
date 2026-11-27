@@ -33,9 +33,9 @@ public class WikiUpdateReminderInterceptor implements LoopInterceptor {
 
     static final String REMINDER_MARKER = "<!-- lingxi:wiki-update-reminder -->";
 
-    private static final String REMINDER_TEXT =
+    private static final String REMINDER_TEMPLATE =
             "本轮工具调用较多。如有值得跨会话保留的模块职责、架构约束、关键入口或踩坑结论，"
-                    + "请用 `write_wiki` 精炼补充（增量可直接 `APPEND`，超限会自动精简）；"
+                    + "请用 `write_wiki` 精炼补充（增量可直接 `APPEND`，单篇超限时请一次精简至 %d token 以内（低水位目标）或按子域拆分）；"
                     + "若仅为常规实现或局部调整、无新长期知识，直接结束回复即可，不要凑数。\n"
                     + REMINDER_MARKER;
 
@@ -108,10 +108,14 @@ public class WikiUpdateReminderInterceptor implements LoopInterceptor {
             return InterceptorResult.NONE;
         }
 
-        context.appendMessage(List.of(UserMessageEntity.from(REMINDER_TEXT).markPendingCompaction()));
+        context.appendMessage(List.of(UserMessageEntity.from(reminderText()).markPendingCompaction()));
         log.info("[记忆沉淀] step=wiki-remind exec={} session={} toolCalls={} threshold={}",
                 execution.getId(), sessionId, toolCallCount, threshold);
         return InterceptorResult.of(LoopResult.continueLoop(), false);
+    }
+
+    private String reminderText() {
+        return REMINDER_TEMPLATE.formatted(settings.compactTargetTokens(settings.effectiveWikiMaxTokens()));
     }
 
     private boolean canWriteWiki(AgentRequest request) {

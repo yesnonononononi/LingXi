@@ -10,7 +10,7 @@
    所有记忆正文走 `ContextSpec.memory`（动态上下文块）。
 2. **读不到不算失败**。未绑定工作区、文件缺失、路径非法一律降级为「本轮不参与」，
    不允许把一次请求受理变成错误。
-3. **写入一律软约束**。超限只提醒 + 最多一次旁路精简，不阻断、不循环重试。
+3. **写入一律软约束**。超限只提醒 + 用户级记忆最多一次旁路精简（项目 wiki 只提醒，由主模型精简），不阻断、不循环重试。
 
 ## 二、三层存储
 
@@ -20,8 +20,9 @@
 | 项目 wiki（模块长期知识） | `lingxi.memory.wiki.relative-location` | `.lingxi/memory/wiki/模块名.md` | `lingxi.memory.wiki.max-tokens`（默认取 `${lingxi.memory.user.max-tokens:3000}`） | `write_wiki` 工具（主模型） |
 | 工作记忆（过程记录） | `lingxi.memory.work.relative-location` | `.lingxi/memory/work/yyyy-MM-dd.md` | 无 | **仅**自动沉淀 |
 
-- 备份：用户记忆覆写前存同级 `.backup/memory.md.bak`；项目 wiki 精简前存 `.lingxi/memory/.backup/*.bak`。
-  wiki 备份刻意放在 `wiki/` 目录**外**——放进目录里会被目录指纹当成新篇目，污染索引。
+- 备份：用户记忆覆写 / 精简前存同级 `.backup/memory.md.bak`；项目 wiki 由主模型直接维护，不再由旁路改写或备份。
+- 低水位比例：`lingxi.memory.compact-target-percent`（默认 75），代码侧唯一真源是 `MemorySettings#compactTargetPercent`；
+  `instructions` 用 `${lingxi.memory.compact-target-percent:75}` 插值，别再在文案或常量里复述这个数字。
 - 单篇 wiki 上限的取值顺序：`MemorySettings#effectiveWikiMaxTokens()`（`wiki.max-tokens > 0 ? wiki : user`）。
 - 历史留档 `.lingxi/memory/consistent/memory.md` 与 `.lingxi/wikis` 只是迁移来源，不再维护。
 
@@ -56,11 +57,11 @@ MemoryLoader.resolve(loaders, workspace, history)   ← 根会话与子 Agent �
 | --- | --- | --- | --- |
 | `load_memory` | `wikiName`（省略＝列目录）、`startLine`、`endLine` | `maxOutput=5000`；正文超 `SAFE_BODY_CHARS=4500` 或显式给行号时按 `N: 内容` 分行输出并续读 | 目录：`{total, returned, wikis, mergeReminder?}`；正文：原文或带行号片段 |
 | `search_wiki` | 关键词 | 关键词超 256 字符截断后照常检索；结果最多 30 条；输出 ≤12000 字符 | 命中篇名 + 片段；`total > returned` 表示被裁剪 |
-| `write_wiki` | `wikiName`、`content`、`mode` | `timeout=120s`、`maxOutput=2000` | `{wikiName, mode, created, lines, estimatedTokens, maxTokens, totalWikis, warnings}` |
+| `write_wiki` | `wikiName`、`content`、`mode` | `timeout=30s`、`maxOutput=2000` | `{wikiName, mode, created, lines, estimatedTokens, maxTokens, totalWikis, warnings}` |
 | `write_user_memory` | `content`、`mode` | `timeout=120s`、`maxOutput=2000` | `{mode, lines, estimatedTokens, maxTokens, compacted, warnings}` |
 
-- **`timeout` 必须 ≥120s**：落盘后可能同步发起一次旁路精简（压缩模型单次超时 60s），
-  30s 会把「已经写成功」误判成超时。
+- **`write_user_memory` 的 `timeout` 必须 ≥120s**：落盘后可能同步发起一次旁路精简（压缩模型单次超时 60s），
+  30s 会把「已经写成功」误判成超时；`write_wiki` 不触发旁路精简，保持 `30s`。
 - 参数统一走 `ToolArgumentReader` + DTO（`LoadMemoryArgument` / `WriteWikiArgument` / `WriteUserMemoryArgument`），
   字段名只写一次。例外：`load_memory` 遇错只能降级不能抛，因此自己判可用性再用 `treeToValue`。
 - `write_user_memory` 不需要绑定工作区、不走越界审批（它写的是用户目录而非项目目录）；
@@ -87,18 +88,23 @@ MemoryLoader.resolve(loaders, workspace, history)   ← 根会话与子 Agent �
 
 ## 六、超限与单次旁路精简
 
-`MemoryCompactionService` 是用户记忆与项目 wiki 共用的一条精简链路：
+全模块统一采用**高低水位**口径（真源是配置 `lingxi.memory.compact-target-percent`，默认 75，代码侧读
+`MemorySettings#compactTargetPercent`）：高水位为各自 `max-tokens`（默认 3000），低水位为上限的该比例
+（默认 75%，即 2250）。超过高水位时一次压回低水位，留出增长缓冲，避免刚压到贴线、下一次写入就再次触发压缩。
 
-- 仅当估算 token 超过上限才发起请求；**最多 1 次**，失败或精简后仍超限只 `warn`，不重试。
+`MemoryCompactionService` **仅负责用户级长期记忆**超限后的单次旁路精简；项目 wiki 超限时只会在 `write_wiki`
+回执的 `warnings` 中给出高水位超限与低水位目标提醒（`N token 以内（低水位目标）`，`N` 由配置比例算出），
+由主模型自行精简或按子域拆分，不再触发旁路压缩：
+
+- 仅当估算 token 超过高水位上限才发起请求；**最多 1 次**，失败或精简后仍超限只 `warn`，不重试。
 - **保留语义**：精简成功就写回，即便写回后仍超过上限也**保留这次精简结果**；只有精简产物不合格才放弃改写。
-- **提示词给的是硬预算**：system prompt 里同时给出「当前约 N token」与「精简后必须不超过 M token」，并写明
-  「只做这一次，超出的部分不会被再次压缩」。旧文案是「明显小于原文并尽量控制在 M token 以内」，
-  实际把 4333 压到 3317 就交差——「尽量」等于没预算。
+- **提示词给的是高低水位硬目标**：system prompt 里同时给出「当前约 N token（超过高水位 M token）」与
+  「请一次精简到目标 token 以内（低水位目标）」，并写明「只做这一次，超出的部分不会被再次压缩」，避免只压一点刚过线导致次次压缩。
+  文案只说目标 token 数、不复述比例，比例只在 `instructions` 里通过配置插值出现，改配置不必改代码文案。
 - 精简结果合格判据（`isAcceptableCompaction`）：非空、比原文短、且不少于原文的 25%（下限 20 字符），
   防止小模型只回一句空话把事实压丢；不合格则保留原文。
 - 模型来自**专用压缩模型**（`CompactModelClient`）：未配置直接返回空，**绝不回落到主对话模型**，
   避免旁路工作吃掉主力预算。调用参数固定 `maxTokens=4096`、`timeout=60s`、关闭 thinking。
-- wiki 精简走 `write_wiki(OVERRIDE)` 覆写，写回前先备份原文。
 
 ## 七、执行收口后的自动沉淀
 
@@ -170,6 +176,7 @@ flowchart TD
 ```yaml
 lingxi:
   memory:
+    compact-target-percent: 75    # 高低水位：超过 max-tokens 后一次精简回上限的该比例（%）
     user:
       location: ${user.home}/.lingxi/memory/user/memory.md
       max-tokens: 3000
@@ -189,9 +196,8 @@ lingxi:
 ## 九、已知限制
 
 - **3000 token 的单篇上限偏紧**：存量多数模块 wiki 超限，`write_wiki` 回执会持续带超限提醒。
-  这是提醒不是阻断，取决于旁路精简与人工合并是否真的跑起来。
-- 精简与沉淀会在 `.lingxi/memory/.backup/`、`user/.backup/` 留备份文件，长期不清理会累积；
-  它们不影响索引（放在 `wiki/` 外），但会占磁盘。
+  这是提醒不是阻断，取决于主模型是否按低水位目标精简、以及人工合并是否真的跑起来。
+- 用户记忆的精简与覆写会在 `user/.backup/` 留备份文件，长期不清理会累积；不影响用户记忆正文加载，但会占磁盘。
 - 自动沉淀是单线程串行 + 异步，没有「正在沉淀」的可观测状态；需要排障时只能看日志
   （`memory-distill-worker`）。
 - 记忆正文与目录都在**每个请求的动态上下文**里，记忆写得多会直接吃上下文预算；

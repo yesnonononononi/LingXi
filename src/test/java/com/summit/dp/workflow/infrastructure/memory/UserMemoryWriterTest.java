@@ -64,6 +64,8 @@ class UserMemoryWriterTest {
         assertTrue(json.path("autoCompacted").asBoolean());
         assertTrue(json.path("estimatedTokens").asInt() > 25);
         assertTrue(json.path("warnings").toString().contains("用户长期记忆超限提醒"));
+        assertTrue(json.path("warnings").toString().contains("18 token"));
+        assertTrue(json.path("warnings").toString().contains("低水位目标"));
         verify(compactClient, times(1)).chat(anyString(), anyString());
     }
 

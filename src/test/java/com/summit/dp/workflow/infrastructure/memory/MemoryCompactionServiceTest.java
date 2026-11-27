@@ -1,13 +1,9 @@
 package com.summit.dp.workflow.infrastructure.memory;
 
-import com.summit.core.runtime.workspace.LocalWorkspaceBridge;
-import com.summit.core.runtime.workspace.ShellType;
-import com.summit.core.runtime.workspace.Workspace;
 import com.summit.dp.shared.utils.TokenEstimatorTestSupport;
-import com.summit.dp.workflow.infrastructure.tools.memory.MemoryWikiIndexCache;
-import com.summit.dp.workflow.infrastructure.tools.memory.MemoryWikiManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -34,6 +30,15 @@ class MemoryCompactionServiceTest {
     Path temporary;
 
     @Test
+    void compactTargetIsTheLowWatermarkOfUpperLimit() {
+        MemorySettings settings = new MemorySettings();
+        assertEquals(2250, settings.compactTargetTokens(3000));
+        assertEquals(24, settings.compactTargetTokens(32));
+        assertEquals(15, settings.compactTargetTokens(20));
+        assertEquals(0, settings.compactTargetTokens(0));
+    }
+
+    @Test
     void userMemoryKeepsCompactedResultEvenWhenStillOverLimit() throws IOException {
         MemorySettings settings = settings("memory.md", 30);
         Path file = temporary.resolve("user/memory.md");
@@ -51,7 +56,10 @@ class MemoryCompactionServiceTest {
         assertTrue(outcome.compacted());
         assertEquals(35, outcome.finalTokens());
         assertEquals("乙".repeat(35), Files.readString(file, StandardCharsets.UTF_8));
-        verify(client, times(1)).chat(anyString(), anyString());
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+        verify(client, times(1)).chat(prompt.capture(), anyString());
+        assertTrue(prompt.getValue().contains("高水位上限 30 token"), prompt.getValue());
+        assertTrue(prompt.getValue().contains("22 token 以内（低水位目标）"), prompt.getValue());
     }
 
     @Test
@@ -74,34 +82,6 @@ class MemoryCompactionServiceTest {
         assertEquals(original, Files.readString(file, StandardCharsets.UTF_8));
     }
 
-    @Test
-    void wikiKeepsCompactedResultAndBacksUpOriginalWhenStillOverLimit() throws IOException {
-        MemorySettings settings = settings("memory.md", 30);
-        Workspace workspace = workspace(temporary);
-        MemoryWikiManager manager = new MemoryWikiManager(".lingxi/memory/wiki", new MemoryWikiIndexCache(), 30);
-        Path wiki = temporary.resolve(".lingxi/memory/wiki/记忆系统.md");
-        Files.createDirectories(wiki.getParent());
-        String original = "甲".repeat(48);
-        Files.writeString(wiki, original, StandardCharsets.UTF_8);
-        manager.loadWikis(workspace);
-
-        CompactModelClient client = mock(CompactModelClient.class);
-        when(client.chat(anyString(), anyString())).thenReturn(Optional.of("乙".repeat(35)));
-        MemoryCompactionService service = service(client, settings);
-
-        MemoryCompactionService.CompactionOutcome outcome =
-                service.compactWikiIfOverLimit(workspace, manager, "记忆系统.md");
-
-        assertTrue(outcome.attempted());
-        assertTrue(outcome.compacted());
-        assertEquals(35, outcome.finalTokens());
-        assertEquals("乙".repeat(35), Files.readString(wiki, StandardCharsets.UTF_8));
-        String backup = Files.readString(temporary.resolve(".lingxi/memory/.backup/记忆系统.md.bak"),
-                StandardCharsets.UTF_8);
-        assertEquals(original, backup);
-        verify(client, times(1)).chat(anyString(), anyString());
-    }
-
     private MemoryCompactionService service(CompactModelClient client, MemorySettings settings) {
         return new MemoryCompactionService(client, TokenEstimatorTestSupport.charCount(), settings);
     }
@@ -111,13 +91,5 @@ class MemoryCompactionServiceTest {
         settings.getUser().setLocation(temporary.resolve("user").resolve(fileName).toString());
         settings.getUser().setMaxTokens(maxTokens);
         return settings;
-    }
-
-    private Workspace workspace(Path root) {
-        Workspace workspace = mock(Workspace.class);
-        when(workspace.workDir()).thenReturn(root.toString());
-        when(workspace.resolve(anyString())).thenAnswer(invocation -> root.resolve((String) invocation.getArgument(0)));
-        when(workspace.bridge()).thenReturn(new LocalWorkspaceBridge(ShellType.POWERSHELL));
-        return workspace;
     }
 }

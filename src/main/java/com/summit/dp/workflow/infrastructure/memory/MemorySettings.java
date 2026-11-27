@@ -12,10 +12,23 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "lingxi.memory")
 public class MemorySettings {
 
+    /**
+     * 高低水位压缩目标比例：超过高水位（maxTokens）后一次压回上限的该比例（低水位），给后续写入留增长缓冲。
+     *
+     * <p>唯一真源：提示词文案里的比例由 {@code lingxi.memory.instructions} 用
+     * {@code ${lingxi.memory.compact-target-percent:75}} 插值，代码侧只读本字段，别在别处复述数字。</p>
+     */
+    private int compactTargetPercent = 75;
+
     private User user = new User();
     private Wiki wiki = new Wiki();
     private Work work = new Work();
     private Distill distill = new Distill();
+
+    /** 按高低水位口径计算单次压缩目标 token：高水位上限的 {@code compactTargetPercent}%（3000 → 2250）。 */
+    public int compactTargetTokens(int maxTokens) {
+        return (int) Math.floor(maxTokens * compactTargetPercent / 100.0d);
+    }
 
     /** 统一获取单篇项目 wiki 上限：未单独覆盖时与用户级记忆上限保持一致。 */
     public int effectiveWikiMaxTokens() {

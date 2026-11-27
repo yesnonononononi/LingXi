@@ -94,12 +94,14 @@ lingxi:
     personalization:
       path: ${user.home}/.lingxi/config/personalization.json
   memory:
+    # 高低水位：超过各层 max-tokens 高水位后，一次压缩/精简回上限的该比例（%）；instructions 用同一配置插值，别写死数字。
+    compact-target-percent: 75
     user:
       location: ${user.home}/.lingxi/memory/user/memory.md
       max-tokens: 3000
     wiki:
       relative-location: .lingxi/memory/wiki
-      # 单篇 wiki 软上限与用户级记忆上限保持一致：超出时触发单次旁路精简并在回执提示，精简失败或仍超限仅告警。
+      # 单篇 wiki 软上限与用户级记忆上限保持一致：超过高水位上限时在 write_wiki 回执里提醒主模型一次精简至低水位或按子域拆分，不触发旁路改写。
       max-tokens: ${lingxi.memory.user.max-tokens:3000}
     agents:
       # 项目公约注入上限：超出即按行截断，并在正文末尾告知模型已截断、剩余部分自行读文件。
@@ -119,7 +121,7 @@ lingxi:
       2. 任务依赖相关模块时先读取已有 wiki；模块产生值得长期保留的知识时，优先使用 write_wiki 更新对应模块名.md（自动刷新索引并返回超限/重名提醒），合并、去重、清理失效内容，不把所有模块继续堆在一个 memory.md 中。
       3. 承接项目任务或开启新会话时，先按需查看当天工作记忆（路径见上方目录约定），了解近期进度、临时决策与待办，避免重复排查。
       4. 稳定的项目知识从每日工作记忆提炼到模块 wiki；跨项目的用户偏好提炼到用户级记忆，避免重复记录同一事实。
-      5. 不记录请求复述、无价值输出、未经验证的推测；用户级记忆与单篇模块 wiki 上限均为 ${lingxi.memory.user.max-tokens} token，超出后自动触发单次精简或由后续整理合并去重；详细过程留在工作记忆中。
+      5. 不记录请求复述、无价值输出、未经验证的推测；用户级记忆与单篇模块 wiki 采用高低水位管理（高水位上限均为 ${lingxi.memory.user.max-tokens} token，超出后一次压缩/精简至上限的 ${lingxi.memory.compact-target-percent:75}% 低水位，避免贴线频繁触发：用户级记忆自动触发单次旁路精简，模块 wiki 由主模型精简或按子域拆分）；详细过程留在工作记忆中。
       6. 项目 AGENTS.md 是项目公约，遵循其约束，未经授权不得修改；当前有效指令及已验证事实优先于旧记忆。
       7. 未指定项目时跳过项目 wiki 和工作记忆，仍可继续交流；不得用进程启动目录或 IDE 目录冒充项目目录。
       8. 旧 .lingxi/memory/consistent/memory.md 和 .lingxi/wikis 仅作为迁移来源；遇到相关旧记忆时核实并按模块提炼到新目录，保留来源，不再继续维护旧项目单文件。
