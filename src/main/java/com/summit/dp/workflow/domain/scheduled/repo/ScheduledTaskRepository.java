@@ -25,15 +25,24 @@ public interface ScheduledTaskRepository {
     /** 查询到期的激活任务（{@code status = ACTIVE AND next_run_at <= now}），按到期时间升序。 */
     List<ScheduledTask> findDue(Instant now, int limit);
 
-    /** 查询所有处于 RUNNING 态的任务（供启动收尸用）。 */
-    List<ScheduledTask> findRunning();
+    /** 查询所有有一次运行在途的任务（{@code current_execution_id} 非空，供启动收尸用）。 */
+    List<ScheduledTask> findInFlight();
 
     Optional<ScheduledTask> findByCurrentExecutionId(long executionId);
 
     /**
-     * 原子抢占执行权：仅当 {@code status = ACTIVE AND next_run_at <= now} 时置为 RUNNING 并绑定本次执行与会话。
+     * 原子抢占执行权：仅当 {@code status = ACTIVE AND next_run_at <= now AND current_execution_id IS NULL}
+     * 时绑定本次执行。
+     *
+     * <p>抢占<b>不建会话也不改 {@code status}</b>：执行中与否由 {@code current_execution_id} 表达，
+     * 会话在抢占成功之后才创建并回填（见 {@link #bindClaimedSession}），失败的那一侧没有任何副作用要清理。</p>
      */
-    boolean claimForRun(long id, long executionId, long sessionId, Instant startedAt, Instant now);
+    boolean claimForRun(long id, long executionId, Instant now);
+
+    /**
+     * 回填本次抢占对应的审计会话：仅当 {@code current_execution_id} 仍是抢占时写入的那个才生效。
+     */
+    boolean bindClaimedSession(long id, long executionId, long sessionId);
 
     /**
      * 条件写回结算结果：仅当 {@code current_execution_id}（可为 null 表示未抢占）与 {@code expectedStatus}

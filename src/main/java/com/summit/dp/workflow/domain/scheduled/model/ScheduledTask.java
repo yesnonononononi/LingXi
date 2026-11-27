@@ -61,6 +61,11 @@ public class ScheduledTask {
     private final Instant createdAt;
     private Instant updatedAt;
 
+    /** 本刻是否有一次运行在途：执行态的<b>唯一</b>事实来源，不再借 {@code status} 表达。 */
+    public boolean isRunning() {
+        return currentExecutionId != null;
+    }
+
     /** 计算单次失败后的固定比例重试延迟（不做指数退避）。 */
     public long computeRetryDelayMs() {
         double scaled = intervalMs * (Math.clamp(retryIntervalPercent, 1, 100) / 100.0);
@@ -68,7 +73,7 @@ public class ScheduledTask {
     }
 
     /** 成功结算：成功计数 +1、重试计数归零，达标则 COMPLETED，否则按上次完成时间顺延。 */
-    public String settleSuccess(Instant finishedAt) {
+    public ScheduledTaskSettlementPhase settleSuccess(Instant finishedAt) {
         Instant end = finishedAt == null ? Instant.now() : finishedAt;
         this.successCount++;
         this.consecutiveRetryCount = 0;
@@ -91,7 +96,7 @@ public class ScheduledTask {
         } else {
             this.nextRunAt = null;
         }
-        return "SUCCEEDED";
+        return ScheduledTaskSettlementPhase.SUCCEEDED;
     }
 
     /**
@@ -99,7 +104,7 @@ public class ScheduledTask {
      * 若未超连续重试上限则进入短窗口重试（返回 {@code RETRY_SCHEDULED}）；
      * 若已耗尽则归零连续重试计数并等待下一正常周期（返回 {@code FAILED}）。
      */
-    public String settleFailure(String error, Instant finishedAt) {
+    public ScheduledTaskSettlementPhase settleFailure(String error, Instant finishedAt) {
         Instant end = finishedAt == null ? Instant.now() : finishedAt;
         this.lastRunStatus = ScheduledTaskRunStatus.FAILED;
         this.lastError = truncateError(error);
@@ -114,23 +119,23 @@ public class ScheduledTask {
         if (this.status == ScheduledTaskStatus.PAUSED) {
             this.consecutiveRetryCount = 0;
             this.nextRunAt = null;
-            return "FAILED";
+            return ScheduledTaskSettlementPhase.FAILED;
         }
         if (this.consecutiveRetryCount < this.maxConsecutiveRetries) {
             this.consecutiveRetryCount++;
             this.status = ScheduledTaskStatus.ACTIVE;
             this.nextRunAt = end.plusMillis(computeRetryDelayMs());
-            return "RETRY_SCHEDULED";
+            return ScheduledTaskSettlementPhase.RETRY_SCHEDULED;
         }
         // 连续重试次数已达上限：归零后保持 ACTIVE 等下一正常周期继续工作。
         this.consecutiveRetryCount = 0;
         this.status = ScheduledTaskStatus.ACTIVE;
         this.nextRunAt = end.plusMillis(intervalMs);
-        return "FAILED";
+        return ScheduledTaskSettlementPhase.FAILED;
     }
 
     /** 用户主动取消本次运行：归零连续重试计数并按完成时间等下一周期，不触发失败重试。 */
-    public String settleCancelled(Instant finishedAt) {
+    public ScheduledTaskSettlementPhase settleCancelled(Instant finishedAt) {
         Instant end = finishedAt == null ? Instant.now() : finishedAt;
         this.consecutiveRetryCount = 0;
         this.lastRunStatus = ScheduledTaskRunStatus.CANCELLED;
@@ -149,7 +154,7 @@ public class ScheduledTask {
         } else {
             this.nextRunAt = null;
         }
-        return "CANCELLED";
+        return ScheduledTaskSettlementPhase.CANCELLED;
     }
 
     /** 暂停后续调度；若当前正在 RUNNING 则允许本轮跑完，结算时会保留 PAUSED 态。 */

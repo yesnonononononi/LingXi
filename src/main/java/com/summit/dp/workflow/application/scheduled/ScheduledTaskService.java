@@ -82,7 +82,7 @@ public class ScheduledTaskService {
     @Transactional(rollbackFor = Exception.class)
     public ScheduledTaskVO update(long id, ScheduledTaskCommand command) {
         ScheduledTask existing = requireTask(id);
-        if (existing.getStatus() == ScheduledTaskStatus.RUNNING) {
+        if (existing.isRunning()) {
             throw new ClientException("任务正在执行中，请等待本轮结束或暂停后再修改");
         }
         ValidatedInput input = validate(command);
@@ -125,7 +125,7 @@ public class ScheduledTaskService {
     @Transactional(rollbackFor = Exception.class)
     public ScheduledTaskVO resume(long id, boolean runImmediately) {
         ScheduledTask task = requireTask(id);
-        if (task.getStatus() == ScheduledTaskStatus.RUNNING) {
+        if (task.isRunning()) {
             return ScheduledTaskVO.from(task);
         }
         task.resume(Instant.now(), runImmediately);
@@ -140,7 +140,7 @@ public class ScheduledTaskService {
     @Transactional(rollbackFor = Exception.class)
     public void delete(long id) {
         ScheduledTask task = requireTask(id);
-        if (task.getStatus() == ScheduledTaskStatus.RUNNING) {
+        if (task.isRunning()) {
             throw new ClientException("任务正在执行中，请先停止当前运行后再删除");
         }
         repository.deleteById(id);

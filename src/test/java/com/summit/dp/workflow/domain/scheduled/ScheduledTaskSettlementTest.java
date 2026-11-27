@@ -3,6 +3,7 @@ package com.summit.dp.workflow.domain.scheduled;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.domain.scheduled.model.ScheduledTask;
 import com.summit.dp.workflow.domain.scheduled.model.ScheduledTaskRunStatus;
+import com.summit.dp.workflow.domain.scheduled.model.ScheduledTaskSettlementPhase;
 import com.summit.dp.workflow.domain.scheduled.model.ScheduledTaskStatus;
 import org.junit.jupiter.api.Test;
 
@@ -31,7 +32,7 @@ class ScheduledTaskSettlementTest {
                 .successCount(0)
                 .maxConsecutiveRetries(maxRetries)
                 .consecutiveRetryCount(0)
-                .status(ScheduledTaskStatus.RUNNING)
+                .status(ScheduledTaskStatus.ACTIVE)
                 .currentExecutionId(9001L)
                 .currentSessionId(8001L)
                 .nextRunAt(t0)
@@ -46,9 +47,9 @@ class ScheduledTaskSettlementTest {
         ScheduledTask task = newTask(600_000L, 10, 2, 2);
         Instant firstDone = Instant.parse("2026-11-27T10:02:30Z");
 
-        String phase1 = task.settleSuccess(firstDone);
+        ScheduledTaskSettlementPhase phase1 = task.settleSuccess(firstDone);
 
-        assertEquals("SUCCEEDED", phase1);
+        assertEquals(ScheduledTaskSettlementPhase.SUCCEEDED, phase1);
         assertEquals(ScheduledTaskStatus.ACTIVE, task.getStatus());
         assertEquals(1, task.getSuccessCount());
         assertEquals(0, task.getConsecutiveRetryCount());
@@ -59,15 +60,15 @@ class ScheduledTaskSettlementTest {
         assertEquals(firstDone.plusMillis(600_000L), task.getNextRunAt());
 
         task = task.toBuilder()
-                .status(ScheduledTaskStatus.RUNNING)
+                .status(ScheduledTaskStatus.ACTIVE)
                 .currentExecutionId(9002L)
                 .currentSessionId(8002L)
                 .build();
         Instant secondDone = Instant.parse("2026-11-27T10:15:00Z");
 
-        String phase2 = task.settleSuccess(secondDone);
+        ScheduledTaskSettlementPhase phase2 = task.settleSuccess(secondDone);
 
-        assertEquals("SUCCEEDED", phase2);
+        assertEquals(ScheduledTaskSettlementPhase.SUCCEEDED, phase2);
         assertEquals(ScheduledTaskStatus.COMPLETED, task.getStatus());
         assertEquals(2, task.getSuccessCount());
         assertNull(task.getNextRunAt());
@@ -79,21 +80,21 @@ class ScheduledTaskSettlementTest {
         ScheduledTask task = newTask(600_000L, 10, 2, null);
         Instant fail1 = Instant.parse("2026-11-27T10:01:00Z");
 
-        assertEquals("RETRY_SCHEDULED", task.settleFailure("timeout 1", fail1));
+        assertEquals(ScheduledTaskSettlementPhase.RETRY_SCHEDULED, task.settleFailure("timeout 1", fail1));
         assertEquals(ScheduledTaskStatus.ACTIVE, task.getStatus());
         assertEquals(1, task.getConsecutiveRetryCount());
         assertEquals(fail1.plusMillis(60_000L), task.getNextRunAt());
 
-        task = task.toBuilder().status(ScheduledTaskStatus.RUNNING).currentExecutionId(9002L).build();
+        task = task.toBuilder().status(ScheduledTaskStatus.ACTIVE).currentExecutionId(9002L).build();
         Instant fail2 = Instant.parse("2026-11-27T10:02:30Z");
-        assertEquals("RETRY_SCHEDULED", task.settleFailure("timeout 2", fail2));
+        assertEquals(ScheduledTaskSettlementPhase.RETRY_SCHEDULED, task.settleFailure("timeout 2", fail2));
         assertEquals(2, task.getConsecutiveRetryCount());
         // 不做指数退避：仍然是 +60_000ms
         assertEquals(fail2.plusMillis(60_000L), task.getNextRunAt());
 
-        task = task.toBuilder().status(ScheduledTaskStatus.RUNNING).currentExecutionId(9003L).build();
+        task = task.toBuilder().status(ScheduledTaskStatus.ACTIVE).currentExecutionId(9003L).build();
         Instant fail3 = Instant.parse("2026-11-27T10:04:00Z");
-        assertEquals("FAILED", task.settleFailure("timeout 3", fail3));
+        assertEquals(ScheduledTaskSettlementPhase.FAILED, task.settleFailure("timeout 3", fail3));
         // 连续重试次数耗尽：归零，保持 ACTIVE 等下一正常周期（+600_000ms）
         assertEquals(0, task.getConsecutiveRetryCount());
         assertEquals(ScheduledTaskStatus.ACTIVE, task.getStatus());
@@ -124,9 +125,9 @@ class ScheduledTaskSettlementTest {
         ScheduledTask task = newTask(300_000L, 20, 0, null);
         Instant bootTime = Instant.parse("2026-11-27T10:10:00Z");
 
-        String phase = task.settleFailure("应用异常重启，本次执行已中断", bootTime);
+        ScheduledTaskSettlementPhase phase = task.settleFailure("应用异常重启，本次执行已中断", bootTime);
 
-        assertEquals("FAILED", phase);
+        assertEquals(ScheduledTaskSettlementPhase.FAILED, phase);
         assertEquals(ScheduledTaskStatus.ACTIVE, task.getStatus());
         assertEquals(ScheduledTaskRunStatus.FAILED, task.getLastRunStatus());
         assertEquals(bootTime.plusMillis(300_000L), task.getNextRunAt());

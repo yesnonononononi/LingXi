@@ -145,9 +145,9 @@ public class ScheduledTaskRepositoryImpl extends AbstractRepository<ScheduledTas
     }
 
     @Override
-    public List<ScheduledTask> findRunning() {
+    public List<ScheduledTask> findInFlight() {
         return scheduledTaskMapper.selectList(new LambdaQueryWrapper<ScheduledTaskPO>()
-                        .eq(ScheduledTaskPO::getStatus, ScheduledTaskStatus.RUNNING.name())
+                        .isNotNull(ScheduledTaskPO::getCurrentExecutionId)
                         .orderByAsc(ScheduledTaskPO::getId))
                 .stream().map(this::toModel).toList();
     }
@@ -160,16 +160,23 @@ public class ScheduledTaskRepositoryImpl extends AbstractRepository<ScheduledTas
     }
 
     @Override
-    public boolean claimForRun(long id, long executionId, long sessionId, Instant startedAt, Instant now) {
+    public boolean claimForRun(long id, long executionId, Instant now) {
         return scheduledTaskMapper.update(null, new LambdaUpdateWrapper<ScheduledTaskPO>()
                 .eq(ScheduledTaskPO::getId, id)
                 .eq(ScheduledTaskPO::getStatus, ScheduledTaskStatus.ACTIVE.name())
                 .le(ScheduledTaskPO::getNextRunAt, now)
-                .set(ScheduledTaskPO::getStatus, ScheduledTaskStatus.RUNNING.name())
+                .isNull(ScheduledTaskPO::getCurrentExecutionId)
                 .set(ScheduledTaskPO::getCurrentExecutionId, executionId)
-                .set(ScheduledTaskPO::getCurrentSessionId, sessionId)
-                .set(ScheduledTaskPO::getLastStartedAt, startedAt)
-                .set(ScheduledTaskPO::getUpdatedAt, startedAt)) == 1;
+                .set(ScheduledTaskPO::getLastStartedAt, now)
+                .set(ScheduledTaskPO::getUpdatedAt, now)) == 1;
+    }
+
+    @Override
+    public boolean bindClaimedSession(long id, long executionId, long sessionId) {
+        return scheduledTaskMapper.update(null, new LambdaUpdateWrapper<ScheduledTaskPO>()
+                .eq(ScheduledTaskPO::getId, id)
+                .eq(ScheduledTaskPO::getCurrentExecutionId, executionId)
+                .set(ScheduledTaskPO::getCurrentSessionId, sessionId)) == 1;
     }
 
     @Override

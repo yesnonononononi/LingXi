@@ -75,7 +75,7 @@ class ScheduledTaskSettlementConcurrencyTest {
 
         service.settleSuccess(TASK_ID, EXECUTION_ID, FINISHED_AT);
 
-        assertEquals(ScheduledTaskStatus.RUNNING, repository.stored.getStatus());
+        assertEquals(ScheduledTaskStatus.ACTIVE, repository.stored.getStatus());
         assertEquals(EXECUTION_ID, repository.stored.getCurrentExecutionId());
         assertEquals(3, repository.writeAttempts);
         assertEquals(List.of(), events, "没有写回就不该对外宣称已结算");
@@ -88,7 +88,7 @@ class ScheduledTaskSettlementConcurrencyTest {
         service.settleSuccess(TASK_ID, 777L, FINISHED_AT);
 
         assertEquals(0, repository.writeAttempts);
-        assertEquals(ScheduledTaskStatus.RUNNING, repository.stored.getStatus());
+        assertEquals(ScheduledTaskStatus.ACTIVE, repository.stored.getStatus());
     }
 
     @Test
@@ -113,7 +113,7 @@ class ScheduledTaskSettlementConcurrencyTest {
                 .successCount(0)
                 .maxConsecutiveRetries(2)
                 .consecutiveRetryCount(0)
-                .status(ScheduledTaskStatus.RUNNING)
+                .status(ScheduledTaskStatus.ACTIVE)
                 .currentExecutionId(EXECUTION_ID)
                 .currentSessionId(SESSION_ID)
                 .nextRunAt(STARTED_AT)
@@ -196,7 +196,7 @@ class ScheduledTaskSettlementConcurrencyTest {
         }
 
         @Override
-        public List<ScheduledTask> findRunning() {
+        public List<ScheduledTask> findInFlight() {
             return stored == null ? List.of() : List.of(stored);
         }
 
@@ -208,8 +208,17 @@ class ScheduledTaskSettlementConcurrencyTest {
         }
 
         @Override
-        public boolean claimForRun(long id, long executionId, long sessionId, Instant startedAt, Instant now) {
+        public boolean claimForRun(long id, long executionId, Instant now) {
             return false;
+        }
+
+        @Override
+        public boolean bindClaimedSession(long id, long executionId, long sessionId) {
+            if (!Objects.equals(stored.getCurrentExecutionId(), executionId)) {
+                return false;
+            }
+            stored = stored.toBuilder().currentSessionId(sessionId).build();
+            return true;
         }
     }
 

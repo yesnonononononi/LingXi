@@ -7,7 +7,7 @@ import com.summit.core.tool.ConcurrentPolicy;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
 import com.summit.core.tool.ToolExecutor;
-import com.summit.dp.execution.ExecutionAttributes;
+import com.summit.dp.execution.UnattendedGuard;
 import com.summit.dp.toolcall.application.command.ToolCallRegisterCommand;
 import com.summit.dp.toolcall.application.convert.ToolCallConverter;
 import com.summit.dp.toolcall.application.service.ToolCallRegistrar;
@@ -57,8 +57,9 @@ public class CreatePlanTool implements ToolExecutor {
 
     @Override
     public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {
-        if (ExecutionAttributes.isUnattended(toolExecution.getAttributes())) {
-            return ToolExecuteResult.err("定时任务为无人值守模式，不支持创建人工审批计划");
+        ToolExecuteResult unattended = UnattendedGuard.reject(toolExecution.getAttributes(), "创建人工审批计划");
+        if (unattended != null) {
+            return unattended;
         }
         String args = toolExecution.getArgs();
         try {

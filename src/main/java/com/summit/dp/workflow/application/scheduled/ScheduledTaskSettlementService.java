@@ -2,6 +2,7 @@ package com.summit.dp.workflow.application.scheduled;
 
 import com.summit.dp.shared.event.ScheduledTaskNotificationEvent;
 import com.summit.dp.workflow.domain.scheduled.model.ScheduledTask;
+import com.summit.dp.workflow.domain.scheduled.model.ScheduledTaskSettlementPhase;
 import com.summit.dp.workflow.domain.scheduled.model.ScheduledTaskStatus;
 import com.summit.dp.workflow.domain.scheduled.repo.ScheduledTaskRepository;
 import lombok.RequiredArgsConstructor;
@@ -56,7 +57,7 @@ public class ScheduledTaskSettlementService {
         String summary = task.getStatus() == ScheduledTaskStatus.COMPLETED
                 ? "已达成目标成功次数（" + task.getSuccessCount() + " 次），任务结束"
                 : "执行成功（累计成功 " + task.getSuccessCount() + " 次）";
-        publishPhase(task, outcome.sessionId(), Long.toString(executionId), outcome.phase(), summary,
+        publishPhase(task, outcome.sessionId(), Long.toString(executionId), outcome.phase().name(), summary,
                 task.getLastFinishedAt());
     }
 
@@ -69,7 +70,7 @@ public class ScheduledTaskSettlementService {
             return;
         }
         ScheduledTask task = outcome.task();
-        publishPhase(task, outcome.sessionId(), Long.toString(executionId), outcome.phase(),
+        publishPhase(task, outcome.sessionId(), Long.toString(executionId), outcome.phase().name(),
                 buildFailureSummary(task, outcome.phase(), error), task.getLastFinishedAt());
     }
 
@@ -83,7 +84,7 @@ public class ScheduledTaskSettlementService {
      * @return 成功写回时的结算结果；任务已不属于本次执行或连续冲突时返回 {@code null}
      */
     private SettleOutcome settle(long taskId, long executionId, Instant finishedAt,
-                                 BiFunction<ScheduledTask, Instant, String> transition) {
+                                 BiFunction<ScheduledTask, Instant, ScheduledTaskSettlementPhase> transition) {
         tracker.unregister(Long.toString(executionId));
         for (int attempt = 1; attempt <= SETTLE_MAX_ATTEMPTS; attempt++) {
             ScheduledTask task = repository.findById(taskId).orElse(null);
@@ -92,7 +93,7 @@ public class ScheduledTaskSettlementService {
             }
             Long sessionId = task.getCurrentSessionId();
             ScheduledTaskStatus expectedStatus = task.getStatus();
-            String phase = transition.apply(task, finishedAt);
+            ScheduledTaskSettlementPhase phase = transition.apply(task, finishedAt);
             if (repository.applySettlement(taskId, executionId, expectedStatus, task)) {
                 return new SettleOutcome(task, phase, sessionId);
             }
@@ -102,25 +103,6 @@ public class ScheduledTaskSettlementService {
         return null;
     }
 
-    /** 抢占执行权前就失败（如创建会话阶段工作空间已失效）：推进 {@code nextRunAt} 防止 5s 死循环刷错。 */
-    @Transactional(rollbackFor = Exception.class)
-    public void recordPreClaimFailure(long taskId, String error, Instant finishedAt) {
-        for (int attempt = 1; attempt <= SETTLE_MAX_ATTEMPTS; attempt++) {
-            ScheduledTask task = repository.findById(taskId).orElse(null);
-            if (task == null || task.getStatus() != ScheduledTaskStatus.ACTIVE) {
-                return;
-            }
-            Long expectedExecutionId = task.getCurrentExecutionId();
-            String phase = task.settleFailure(error, finishedAt);
-            if (repository.applySettlement(taskId, expectedExecutionId, ScheduledTaskStatus.ACTIVE, task)) {
-                publishPhase(task, task.getLastSessionId(), "preclaim", phase,
-                        buildFailureSummary(task, phase, error), task.getLastFinishedAt());
-                return;
-            }
-        }
-        log.warn("定时任务抢占前失败结算被并发修改，放弃回写: taskId={}", taskId);
-    }
-
     /** 取消结算：用户手动停止时不触发重试，重置连续重试计数并按完成时间顺延下周期。 */
     @Transactional(rollbackFor = Exception.class)
     public void settleCancelled(long taskId, long executionId, Instant finishedAt) {
@@ -128,7 +110,7 @@ public class ScheduledTaskSettlementService {
         if (outcome == null) {
             return;
         }
-        publishPhase(outcome.task(), outcome.sessionId(), Long.toString(executionId), outcome.phase(),
+        publishPhase(outcome.task(), outcome.sessionId(), Long.toString(executionId), outcome.phase().name(),
                 "定时任务已被手动停止", outcome.task().getLastFinishedAt());
     }
 
@@ -139,15 +121,14 @@ public class ScheduledTaskSettlementService {
     @Transactional(rollbackFor = Exception.class)
     public void recoverCrash(long taskId, Instant now) {
         ScheduledTask task = repository.findById(taskId).orElse(null);
-        if (task == null || task.getStatus() != ScheduledTaskStatus.RUNNING) {
+        if (task == null || !task.isRunning()) {
             return;
         }
         Long expectedExecutionId = task.getCurrentExecutionId();
-        if (expectedExecutionId != null) {
-            tracker.unregister(Long.toString(expectedExecutionId));
-        }
+        ScheduledTaskStatus expectedStatus = task.getStatus();
+        tracker.unregister(Long.toString(expectedExecutionId));
         task.settleFailure("应用异常重启，本次执行已中断", now);
-        if (!repository.applySettlement(taskId, expectedExecutionId, ScheduledTaskStatus.RUNNING, task)) {
+        if (!repository.applySettlement(taskId, expectedExecutionId, expectedStatus, task)) {
             log.warn("定时任务崩溃收口期间被并发修改，跳过本条: taskId={}", taskId);
             return;
         }
@@ -169,9 +150,9 @@ public class ScheduledTaskSettlementService {
         ));
     }
 
-    private static String buildFailureSummary(ScheduledTask task, String phase, String error) {
+    private static String buildFailureSummary(ScheduledTask task, ScheduledTaskSettlementPhase phase, String error) {
         String reason = (error == null || error.isBlank()) ? "执行异常" : error.strip();
-        if ("RETRY_SCHEDULED".equals(phase)) {
+        if (phase == ScheduledTaskSettlementPhase.RETRY_SCHEDULED) {
             return "执行失败，将进行第 " + task.getConsecutiveRetryCount() + "/"
                     + task.getMaxConsecutiveRetries() + " 次重试：" + reason;
         }
@@ -191,6 +172,6 @@ public class ScheduledTaskSettlementService {
     }
 
     /** 一次结算的结果：迁移后的聚合、阶段与结算前捕获的会话（结算已把聚合上的会话清空）。 */
-    private record SettleOutcome(ScheduledTask task, String phase, Long sessionId) {
+    private record SettleOutcome(ScheduledTask task, ScheduledTaskSettlementPhase phase, Long sessionId) {
     }
 }

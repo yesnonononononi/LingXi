@@ -40,6 +40,11 @@ public class ScheduledTaskVO {
     private int consecutiveRetryCount;
 
     private String status;
+    /**
+     * 本刻是否有一次运行在途。执行态的唯一判据 —— {@link #status} 只表达调度生命周期
+     * （ACTIVE / PAUSED / COMPLETED），两者可以同时成立（运行中暂停）。
+     */
+    private boolean running;
     @JsonSerialize(using = ToStringSerializer.class)
     private Long currentExecutionId;
     @JsonSerialize(using = ToStringSerializer.class)
@@ -72,6 +77,7 @@ public class ScheduledTaskVO {
                 .maxConsecutiveRetries(task.getMaxConsecutiveRetries())
                 .consecutiveRetryCount(task.getConsecutiveRetryCount())
                 .status(task.getStatus() == null ? "ACTIVE" : task.getStatus().name())
+                .running(task.isRunning())
                 .currentExecutionId(task.getCurrentExecutionId())
                 .currentSessionId(task.getCurrentSessionId())
                 .lastRunStatus(task.getLastRunStatus() == null ? null : task.getLastRunStatus().name())

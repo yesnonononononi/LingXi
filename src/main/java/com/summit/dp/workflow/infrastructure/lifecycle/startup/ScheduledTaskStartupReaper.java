@@ -34,7 +34,7 @@ public class ScheduledTaskStartupReaper implements ApplicationListener<Applicati
     @Override
     public void onApplicationEvent(@NonNull ApplicationReadyEvent event) {
         try {
-            List<ScheduledTask> running = repository.findRunning();
+            List<ScheduledTask> running = repository.findInFlight();
             Instant now = Instant.now();
             int recovered = 0;
             for (ScheduledTask task : running) {

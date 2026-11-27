@@ -7,7 +7,7 @@ import com.summit.core.tool.ConcurrentPolicy;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
 import com.summit.core.tool.ToolExecutor;
-import com.summit.dp.execution.ExecutionAttributes;
+import com.summit.dp.execution.UnattendedGuard;
 import com.summit.dp.toolcall.application.command.ToolCallRegisterCommand;
 import com.summit.dp.toolcall.application.convert.ToolCallConverter;
 import com.summit.dp.toolcall.application.service.ToolCallRegistrar;
@@ -48,8 +48,9 @@ public class RequireChoiceToolExecutor implements ToolExecutor {
 
     @Override
     public @NonNull ToolExecuteResult execute(ToolExecution execution) {
-        if (ExecutionAttributes.isUnattended(execution.getAttributes())) {
-            return ToolExecuteResult.err("定时任务为无人值守模式，不支持向用户发起交互提问");
+        ToolExecuteResult unattended = UnattendedGuard.reject(execution.getAttributes(), "向用户发起交互提问");
+        if (unattended != null) {
+            return unattended;
         }
         try {
             ChoiceQuestionArgument args = ToolArgumentReader.read(execution.getArgs(), ChoiceQuestionArgument.class);
