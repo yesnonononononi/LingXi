@@ -80,7 +80,8 @@ const { projectGroups, unassignedSessions, isWorkspaceActive: isWorkspaceActiveP
   sessions: computed(() => props.sessions),
   workspaces: computed(() => props.workspaces),
   filterQuery,
-  isSortAsc
+  isSortAsc,
+  activeSessionId: computed(() => props.activeSessionId)
 });
 
 const { expandedWorkspaces, fullyExpandedWorkspaces, toggleWorkspaceExpand } = useWorkspaceExpansion({

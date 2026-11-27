@@ -123,7 +123,7 @@ test('顶部横条接线契约：双击标题进入编辑，提交仍走唯一�
   const chatViewSrc = fs.readFileSync(path.resolve(__dirname, '../src/views/chat/ChatView.vue'), 'utf8');
 
   assert.match(chatViewSrc, /@dblclick="startHeaderTitleRename"/, '标题必须挂双击进入编辑');
-  assert.match(chatViewSrc, /data-test="chat-title-input"/, '编辑态必须有输入框测试钩子');
+  assert.match(chatViewSrc, /data-testid="chat-title-input"/, '编辑态必须有输入框测试钩子');
   assert.match(chatViewSrc, /@blur="commitHeaderTitleRename"/, '失焦必须提交');
   assert.match(chatViewSrc, /@keydown="handleHeaderTitleKeydown"/, 'Enter/Esc 必须走同一个键盘处理器');
   assert.match(

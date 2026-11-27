@@ -80,7 +80,11 @@ export class ScheduledTaskNoticeFeed {
     this.items = [];
   }
 
+  /**
+   * 返回副本：直接交内部数组的话，调用方 `push`/`splice` 会绕过 limit 与去重规则，
+   * 「队列不变式只有这个类知道」这件事就守不住了。
+   */
   list(): ScheduledTaskNoticeCard[] {
-    return this.items;
+    return [...this.items];
   }
 }

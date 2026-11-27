@@ -249,7 +249,7 @@ async function toggleAutoMemoryDistill(next: boolean) {
               <span class="text-xs font-semibold text-lx-primary-soft">{{ copy.shortcuts }}</span>
               <p class="mt-1.5 text-xs leading-relaxed text-lx-muted">{{ copy.shortcutsHint }}</p>
             </div>
-            <button type="button" data-test="shortcut-reset-all" class="personalization-input shrink-0 px-3 cursor-pointer" @click="resetAllShortcuts">{{ copy.shortcutResetAll }}</button>
+            <button type="button" data-testid="shortcut-reset-all" class="personalization-input shrink-0 px-3 cursor-pointer" @click="resetAllShortcuts">{{ copy.shortcutResetAll }}</button>
           </div>
           <div v-for="action in SHORTCUT_ACTIONS" :key="action" class="identity-row">
             <span class="text-xs text-lx-primary-soft">
@@ -259,7 +259,7 @@ async function toggleAutoMemoryDistill(next: boolean) {
             <div class="identity-control flex items-center gap-2">
               <button
                 type="button"
-                :data-test="`shortcut-${action}`"
+                :data-testid="`shortcut-${action}`"
                 :aria-label="copy.shortcutLabels[action]"
                 :aria-pressed="recording === action"
                 :class="[
@@ -274,7 +274,7 @@ async function toggleAutoMemoryDistill(next: boolean) {
             </div>
           </div>
           <p v-if="recorderProblem" role="alert" class="text-xs text-lx-danger dark:text-lx-danger">{{ recorderProblem }}</p>
-          <p v-if="shortcutConflicts.length" role="alert" data-test="shortcut-conflict" class="text-xs text-lx-danger dark:text-lx-danger">{{ copy.shortcutConflict }}：{{ conflictText }}</p>
+          <p v-if="shortcutConflicts.length" role="alert" data-testid="shortcut-conflict" class="text-xs text-lx-danger dark:text-lx-danger">{{ copy.shortcutConflict }}：{{ conflictText }}</p>
         </section>
 
         <div class="flex items-center justify-end gap-3 pt-2">

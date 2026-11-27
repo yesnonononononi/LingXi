@@ -26,6 +26,11 @@ export interface SessionGroupingSources {
   workspaces: Ref<WorkspaceVO[] | undefined>;
   filterQuery: Ref<string>;
   isSortAsc: Ref<boolean>;
+  /**
+   * 当前打开的会话。被默认过滤的会话类型（定时任务审计会话）在它是当前会话时必须露出来：
+   * 否则用户从定时任务入口点进去，侧栏里找不到自己正在看的这条，既没有高亮行也没有退回入口。
+   */
+  activeSessionId?: Ref<string | null | undefined>;
 }
 
 /** 会话行是否有显式 workspaceId（非 null / 非 undefined / 非 activeId 空白）。 */
@@ -107,18 +112,23 @@ export function useSessionGrouping(sources: SessionGroupingSources): {
     activeSessionId: string | null
   ) => boolean;
 } {
-  const { sessions, workspaces, filterQuery, isSortAsc } = sources;
+  const { sessions, workspaces, filterQuery, isSortAsc, activeSessionId } = sources;
 
   /**
    * 侧栏可见会话（去掉草稿与定时任务审计会话）。
    *
    * <p>定时任务每次触发都会生成独立审计会话（{@code source === 'SCHEDULED'}），
    * 生命周期由用户在定时任务入口自行审计和删除，不混入普通交互侧栏。
+   * 正在打开的那一条例外 —— 见 {@link SessionGroupingSources.activeSessionId}。
    * 两个分区都以它为底，`isWorkspaceActive` 仍读原 `sessions` —— 它要按 activeId 反查到
    * 当前这条会话所属的工作空间，藏起来不代表「不存在」。</p>
    */
   const visibleSessions = computed<ChatSession[]>(
-    () => sessions.value.filter(s => !isDraftSession(s) && s.source !== 'SCHEDULED')
+    () => sessions.value.filter(s => {
+      if (isDraftSession(s)) return false;
+      if (s.source !== 'SCHEDULED') return true;
+      return activeSessionId?.value != null && String(activeSessionId.value) === String(s.id);
+    })
   );
 
   // 按照后端 workspace 的 ID（及兼容 workDir）收敛会话；组内置顶会话排最前（见 sortPinnedFirst）。

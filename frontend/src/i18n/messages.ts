@@ -613,6 +613,7 @@ export const messages: MessageSchema = {
         deleteTitle: '删除定时任务',
         deleteConfirm: '仅删除定时任务配置与附件，已产生的审计会话将保留供继续审计。确认删除吗？',
         loadFailed: '加载定时任务失败',
+        auditLoadFailed: '加载审计会话失败，请稍后重试',
         saveFailed: '保存定时任务失败',
         uploadFailed: '图片上传失败，请重试',
         actionFailed: '操作定时任务失败',
@@ -676,6 +677,8 @@ export const messages: MessageSchema = {
           retryScheduled: '待重试',
           cancelled: '已停止',
           openAudit: '查看本次会话',
+          close: '关闭通知',
+          unknown: '状态未知',
         },
       },
       process: {
@@ -2515,7 +2518,7 @@ export const messages: MessageSchema = {
         sectionTask: 'Task progress',
       },
       scheduledTasks: {
-        entry: 'Schedules',
+        entry: 'Scheduled Tasks',
         title: 'Scheduled Tasks',
         subtitle: 'Unattended periodic runs · Read-only by default · Isolated audit sessions',
         create: 'New Schedule',
@@ -2533,6 +2536,7 @@ export const messages: MessageSchema = {
         deleteTitle: 'Delete Schedule',
         deleteConfirm: 'Only the schedule definition and its attachments will be removed; existing audit sessions are kept. Continue?',
         loadFailed: 'Failed to load scheduled tasks',
+        auditLoadFailed: 'Failed to load audit sessions, please retry later',
         saveFailed: 'Failed to save scheduled task',
         uploadFailed: 'Image upload failed, please retry',
         actionFailed: 'Scheduled task action failed',
@@ -2596,6 +2600,8 @@ export const messages: MessageSchema = {
           retryScheduled: 'Retry Scheduled',
           cancelled: 'Stopped',
           openAudit: 'Inspect session',
+          close: 'Dismiss notification',
+          unknown: 'Unknown status',
         },
       },
       process: {

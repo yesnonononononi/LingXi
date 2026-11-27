@@ -1,6 +1,7 @@
 export type ScheduledTaskPermissionMode = 'READ_ONLY_REVIEW' | 'DELEGATED_APPROVAL' | 'FULL_ACCESS';
 
-export type ScheduledTaskStatus = 'ACTIVE' | 'RUNNING' | 'PAUSED' | 'COMPLETED';
+/** 调度生命周期；「此刻是否在跑」由 {@link ScheduledTaskVO.running} 单独表达。 */
+export type ScheduledTaskStatus = 'ACTIVE' | 'PAUSED' | 'COMPLETED';
 
 export type ScheduledTaskRunStatus = 'SUCCEEDED' | 'FAILED' | 'CANCELLED';
 
@@ -23,7 +24,8 @@ export interface ScheduledTaskVO {
   id: string;
   title?: string | null;
   inputText: string;
-  attachments: ScheduledTaskAttachment[];
+  /** 每次触发自动携带的图片；后端可能给出 null，故按可选处理。 */
+  attachments?: ScheduledTaskAttachment[] | null;
   modelId?: string | null;
   agentId?: string | null;
   workspaceId?: string | null;
@@ -35,6 +37,8 @@ export interface ScheduledTaskVO {
   maxConsecutiveRetries: number;
   consecutiveRetryCount: number;
   status: ScheduledTaskStatus;
+  /** 本刻是否有一次运行在途；与 {@link status} 可同时成立（运行中暂停）。 */
+  running: boolean;
   currentExecutionId?: string | null;
   currentSessionId?: string | null;
   lastRunStatus?: ScheduledTaskRunStatus | null;

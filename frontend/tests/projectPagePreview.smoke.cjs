@@ -88,7 +88,7 @@ function restrictNetwork(targetSession, localOrigins) {
 }
 async function assertChatViewWiring() {
   const source = await fs.readFile(path.resolve(__dirname, '../src/views/chat/ChatView.vue'), 'utf8');
-  assert.match(source, /data-test="chat-preview-toggle"/, 'ChatView 的预览入口必须带稳定 data-test');
+  assert.match(source, /data-testid="chat-preview-toggle"/, 'ChatView 的预览入口必须带稳定 data-test');
   assert.match(source, /:aria-label="t\('filePreview\.togglePanel'\)"/, '入口 aria-label 必须走 i18n，不写死中文');
   assert.match(source, /<FilePreviewPanel\s+v-if="panelMounted"[\s\S]{0,120}?:visible="previewPanelVisible"/,
     '面板必须由 :visible 驱动显隐（v-if 只负责挂载）');

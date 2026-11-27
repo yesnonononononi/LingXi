@@ -38,6 +38,31 @@
       ],
       "reason": "主页背景插槽化（L2）：ChatBackground 里的光晕装饰层整块搬进 TokenBackground，类名逐字保留（lx-chat-background__glow + 定位/尺寸/模糊工具类原样），ChatBackground 只留画布根与其底色/背景图样式。两文件类名合计与 HEAD 相等，零真实颜色变化；ImageBackground.vue 是新增的图片表面，不属于本次搬移。",
       "authorizedBy": "寇豆码（L2 背景切片执行人，拆分口径由主理人任务指令给定；请评审复核）"
+    },
+    {
+      "id": "scheduled-tasks-modal-screen-split",
+      "from": [
+        "frontend/src/components/chat/ScheduledTasksModal.vue"
+      ],
+      "to": [
+        "frontend/src/components/chat/scheduled/ScheduledTaskFormPanel.vue",
+        "frontend/src/components/chat/scheduled/ScheduledTaskListPane.vue",
+        "frontend/src/components/chat/scheduled/ScheduledTaskDetailPane.vue",
+        "frontend/src/components/chat/scheduled/ScheduledTaskAuditList.vue"
+      ],
+      "reason": "定时任务弹窗按「一屏一组件」拆分：表单、列表、详情、审计列表各自成件，宿主只留取数与动作编排。模板与类名逐字搬运，四文件类名合计与 HEAD 的弹窗相等。",
+      "authorizedBy": "summit"
+    },
+    {
+      "id": "notice-card-shell-extract",
+      "from": [
+        "frontend/src/components/chat/ScheduledTaskNoticeCard.vue"
+      ],
+      "to": [
+        "frontend/src/components/common/LxNoticeCard.vue"
+      ],
+      "reason": "浮动提示卡外壳抽取：容器尺寸、图标圆底、内容区留白、关闭按钮热区与 220ms 上浮入场整块从定时任务通知卡搬进共享外壳；ContextEventCard 同步改用同一外壳（两份样式本已逐行同构）。",
+      "authorizedBy": "summit"
     }
   ]
 }

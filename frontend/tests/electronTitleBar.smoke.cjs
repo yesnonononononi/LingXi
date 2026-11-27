@@ -107,7 +107,7 @@ electron.app.whenReady().then(async () => {
       const shell = document.querySelector('.lx-chat-shell');
       const sidebar = document.querySelector('[data-slot="sidebar"]');
       const band = sidebar?.querySelector('.lx-titlebar-band') ?? null;
-      const chatHeader = document.querySelector('[data-test="chat-header-bar"]');
+      const chatHeader = document.querySelector('[data-testid="chat-header-bar"]');
       let controls = null;
       try {
         controls = navigator.windowControlsOverlay?.getTitlebarAreaRect?.() ?? null;

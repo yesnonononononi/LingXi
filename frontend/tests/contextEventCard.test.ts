@@ -95,9 +95,9 @@ test('变更卡：标题说「上下文被改变」，正文点名被改写的�
   const root = mount(component, {card: cardOf({changedKinds: ['MEMORY', 'TASK']})});
   await nextTick();
 
-  assert.equal(find(root, node => node.props['data-test'] === 'context-fact-card')?.props['data-kind'], 'changed');
+  assert.equal(find(root, node => node.props['data-testid'] === 'context-fact-card')?.props['data-kind'], 'changed');
   assert.match(text(root), /上下文被改变/);
-  const body = find(root, node => node.props['data-test'] === 'context-fact-body');
+  const body = find(root, node => node.props['data-testid'] === 'context-fact-body');
   assert.ok(body, '正文必须存在：不点名类别，用户只能猜');
   assert.match(text(body as Element), /项目记忆、任务进度/);
   assert.match(text(body as Element), /已改写/);
@@ -109,7 +109,7 @@ test('不再提供「查看差异」入口：明细已舍弃，留着按钮就�
   const component = (await loadComponent('components/chat/ContextEventCard.vue', t)) as DefineComponent;
   const root = mount(component, {card: cardOf({changedKinds: ['MEMORY']})});
   await nextTick();
-  assert.equal(find(root, node => node.props['data-test'] === 'context-fact-open-diff'), undefined);
+  assert.equal(find(root, node => node.props['data-testid'] === 'context-fact-open-diff'), undefined);
   assert.equal(text(root).includes('查看差异'), false);
 });
 
@@ -139,7 +139,7 @@ test('没有段明细时退到「动态片段被改写」，不渲染空正文',
   const component = (await loadComponent('components/chat/ContextEventCard.vue', t)) as DefineComponent;
   const root = mount(component, {card: cardOf({changedKinds: []})});
   await nextTick();
-  assert.match(text(find(root, node => node.props['data-test'] === 'context-fact-body') as Element), /动态片段被改写/);
+  assert.match(text(find(root, node => node.props['data-testid'] === 'context-fact-body') as Element), /动态片段被改写/);
 });
 
 test('关闭按钮只上报自己的卡片 id，不连带别的事实', async (t) => {
@@ -147,6 +147,6 @@ test('关闭按钮只上报自己的卡片 id，不连带别的事实', async (t
   const dismissed: string[] = [];
   const root = mount(component, {card: cardOf(), onDismiss: (id: string) => { dismissed.push(id); }});
   await nextTick();
-  find(root, node => node.props['data-test'] === 'context-fact-close')?.props.onClick({stopPropagation() {}});
+  find(root, node => node.props['data-testid'] === 'notice-card-close')?.props.onClick({stopPropagation() {}});
   assert.deepEqual(dismissed, [cardOf().id]);
 });

@@ -15,7 +15,7 @@ test('右上角控制栏与预览面板过渡动画契约', () => {
   // 1. 顶部横条：justify-between 两端分布，左会话名、右预览切换按钮（不再是盖在消息上的绝对定位胶囊）
   assert.match(
     chatViewSrc,
-    /<header\s+data-test="chat-header-bar"[\s\S]*?justify-between[\s\S]*?headerSessionName[\s\S]*?data-test="chat-preview-toggle"/,
+    /<header\s+data-testid="chat-header-bar"[\s\S]*?justify-between[\s\S]*?headerSessionName[\s\S]*?data-testid="chat-preview-toggle"/,
     '顶部横条必须 justify-between 布局：左侧会话名、右侧预览开关'
   );
   assert.doesNotMatch(
@@ -31,8 +31,8 @@ test('右上角控制栏与预览面板过渡动画契约', () => {
   );
 
   // 2. 验证保留了稳定的测试钩子
-  assert.match(chatViewSrc, /data-test="chat-preview-toggle"/, '必须保留右侧预览开关测试钩子');
-  assert.match(chatViewSrc, /data-test="token-audit-entry"/, '必须保留用量审计测试钩子');
+  assert.match(chatViewSrc, /data-testid="chat-preview-toggle"/, '必须保留右侧预览开关测试钩子');
+  assert.match(chatViewSrc, /data-testid="token-audit-entry"/, '必须保留用量审计测试钩子');
 
   // 3. 面板显隐只有一条链路：宿主不发 Transition、不改 v-if，显隐由 :visible 交给面板自己过渡
   assert.match(

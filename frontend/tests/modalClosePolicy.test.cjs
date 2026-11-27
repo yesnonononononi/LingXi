@@ -22,8 +22,9 @@ const team = stripComments(read('src/components/chat/TeamModal.vue'));
 const confirm = stripComments(read('src/components/common/ConfirmModal.vue'));
 const chatView = stripComments(read('src/views/chat/ChatView.vue'));
 const host = stripComments(read('src/views/chat/useChatWorkspace.ts'));
+const scheduledTasks = stripComments(read('src/components/chat/ScheduledTasksModal.vue'));
 
-const modals = { settings, workspace, team, confirm };
+const modals = { settings, workspace, team, confirm, scheduledTasks };
 
 test('LxModal 是遮罩与关闭策略的唯一实现点', () => {
   assert.match(lxModal, /@click\.self="close\('backdrop'\)"/, '遮罩点击关闭必须由 LxModal 统一实现（且只能是 .self）');

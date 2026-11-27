@@ -55,7 +55,7 @@
         <div
           v-if="contextFacts.cards.value.length || scheduledNotifications.cards.value.length"
           class="pointer-events-none absolute left-3 top-[calc(var(--lx-titlebar-height,0px)+0.5rem)] z-30 flex flex-col gap-2"
-          data-test="context-fact-stack"
+          data-testid="context-fact-stack"
         >
           <ContextEventCard
             v-for="card in contextFacts.cards.value"
@@ -84,7 +84,7 @@
           :owner="{ sessionId: currentActiveSession?.id, title: headerSessionName, isDark: displayIsDark }"
         >
         <header
-          data-test="chat-header-bar"
+          data-testid="chat-header-bar"
           data-slot="chat-header-bar"
           class="shrink-0 flex h-11 items-center justify-between gap-3 px-4"
         >
@@ -93,14 +93,14 @@
             v-if="isHeaderTitleEditing"
             ref="headerTitleInputRef"
             v-model="headerTitleDraft"
-            data-test="chat-title-input"
+            data-testid="chat-title-input"
             class="min-w-0 flex-1 bg-transparent border-b border-lx-accent/70 px-0.5 text-sm font-medium outline-none"
             @blur="commitHeaderTitleRename"
             @keydown="handleHeaderTitleKeydown"
           />
           <h1
             v-else
-            data-test="chat-title"
+            data-testid="chat-title"
             :class="['min-w-0 flex-1 truncate text-sm font-medium', canRenameHeaderTitle ? 'cursor-text' : '']"
             :title="headerTitleTooltip"
             @dblclick="startHeaderTitleRename"
@@ -109,7 +109,7 @@
             <!-- 定时任务管理与审计入口：常驻顶栏，独立于普通会话侧栏 -->
             <button
               type="button"
-              data-test="scheduled-tasks-entry"
+              data-testid="scheduled-tasks-entry"
               :aria-label="t('chat.scheduledTasks.entry')"
               :title="t('chat.scheduledTasks.entry')"
               class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer text-lx-tertiary hover:text-lx-primary dark:hover:text-lx-primary-soft hover:bg-lx-surface-sunken/90 dark:hover:bg-lx-surface-elevated/90"
@@ -126,7 +126,7 @@
             <button
               v-if="currentActiveSession?.id != null"
               type="button"
-              data-test="token-audit-entry"
+              data-testid="token-audit-entry"
               :aria-label="t('chat.tokenAudit.open')"
               :title="t('chat.tokenAudit.open')"
               :aria-expanded="isTokenAuditOpen"
@@ -142,7 +142,7 @@
             </button>
             <button
               type="button"
-              data-test="chat-preview-toggle"
+              data-testid="chat-preview-toggle"
               :aria-label="t('filePreview.togglePanel')"
               :title="togglePreviewPanelTitle"
               :aria-pressed="previewPanelVisible"
