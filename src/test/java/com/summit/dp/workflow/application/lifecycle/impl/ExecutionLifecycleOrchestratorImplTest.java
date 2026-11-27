@@ -6,6 +6,7 @@ import com.summit.core.runtime.loop.ExecutionControl;
 import com.summit.core.runtime.loop.ExecutionRepository;
 import com.summit.dp.execution.application.service.ExecutionLocator;
 import com.summit.dp.execution.application.service.ResumeDisposition;
+import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.workflow.application.input.InputAutomationPolicy;
 import com.summit.dp.workflow.application.lifecycle.*;
 import org.junit.jupiter.api.DisplayName;
@@ -40,10 +41,11 @@ class ExecutionLifecycleOrchestratorImplTest {
     private final ExecutionLocator executionLocator = mock(ExecutionLocator.class);
     private final SuspendedExecutionResumer resumer = mock(SuspendedExecutionResumer.class);
     private final ExecutionResumeCoordinator resumeCoordinator = mock(ExecutionResumeCoordinator.class);
+    private final SessionRepository sessionRepository = mock(SessionRepository.class);
 
     private ExecutionLifecycleOrchestratorImpl orchestrator(List<SuspensionGate> gates) {
         return new ExecutionLifecycleOrchestratorImpl(executionRepository, executionControl, executionLocator,
-                new SuspensionGateChain(gates), resumer, resumeCoordinator);
+                new SuspensionGateChain(gates), resumer, resumeCoordinator, sessionRepository);
     }
 
     private ExecutionLifecycleOrchestratorImpl orchestrator() {

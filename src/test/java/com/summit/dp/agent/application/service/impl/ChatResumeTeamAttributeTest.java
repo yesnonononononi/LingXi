@@ -73,7 +73,7 @@ class ChatResumeTeamAttributeTest {
                 new UnresolvedToolSuspensionGate(toolCallRepository)));
         ExecutionLifecycleOrchestratorImpl lifecycle = new ExecutionLifecycleOrchestratorImpl(
                 executionRepository, executionControl, executionIdentity, gates, resumer,
-                mock(ExecutionResumeCoordinator.class));
+                mock(ExecutionResumeCoordinator.class), sessionRepository);
         PreparedChatExecutor chatExecutor = new PreparedChatExecutor(orchestrator, requestPreparer, modelContextService,
                 sessionExecutionRegistry, executionControl, new StartupFailureCloser(executionControl));
         ExecutionQueryService executionStates = mock(ExecutionQueryService.class);

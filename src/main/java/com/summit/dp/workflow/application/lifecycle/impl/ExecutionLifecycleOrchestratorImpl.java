@@ -13,7 +13,6 @@ import com.summit.dp.workflow.application.lifecycle.*;
 import com.summit.dp.workflow.infrastructure.lifecycle.ExecutionCoordination;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -38,20 +37,21 @@ public class ExecutionLifecycleOrchestratorImpl implements ExecutionLifecycleOrc
     private final SuspensionGateChain gates;
     private final SuspendedExecutionResumer resumer;
     private final ExecutionResumeCoordinator resumeCoordinator;
-    @Autowired(required = false)
-    private SessionRepository sessionRepository;
+    private final SessionRepository sessionRepository;
 
     /**
      * 暂停会话下仍在生命周期内的执行。
      *
      * <p>查询与发信号之间执行可能已结束，{@code IllegalStateException} 是正常竞争，
      * 不能报成服务器故障。会话标识由调用方校验，这里只认已解析好的正数。</p>
+     *
+     * <p><b>定时任务会话不支持交互式暂停</b>：它的执行由调度器独占推进，暂停后没有任何人工
+     * 恢复动作，只会让任务永久卡在挂起态。用户要终止定时任务走「停止本次运行」。</p>
      */
     @Override
     public void pauseSessionExecution(String sessionId) {
         long parsedSessionId = Long.parseLong(sessionId);
-        if (sessionRepository != null
-                && sessionRepository.findById(parsedSessionId).map(Session::isScheduled).orElse(false)) {
+        if (sessionRepository.findById(parsedSessionId).map(Session::isScheduled).orElse(false)) {
             throw new ClientException("定时任务会话不支持暂停，如需终止请直接停止");
         }
         for (String executionId : executionLocator.activeExecutionIds(parsedSessionId)) {
