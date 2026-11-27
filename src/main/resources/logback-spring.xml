@@ -68,13 +68,17 @@
                 <charset>UTF-8</charset>
             </encoder>
         </appender>
+        <root level="INFO">
+            <appender-ref ref="CONSOLE"/>
+            <appender-ref ref="WARN_ERROR_FILE"/>
+            <appender-ref ref="DEV_INFO_FILE"/>
+        </root>
     </springProfile>
 
-    <root level="INFO">
-        <appender-ref ref="CONSOLE"/>
-        <appender-ref ref="WARN_ERROR_FILE"/>
-        <springProfile name="local,dev">
-            <appender-ref ref="DEV_INFO_FILE"/>
-        </springProfile>
-    </root>
+    <springProfile name="!local &amp; !dev">
+        <root level="INFO">
+            <appender-ref ref="CONSOLE"/>
+            <appender-ref ref="WARN_ERROR_FILE"/>
+        </root>
+    </springProfile>
 </configuration>

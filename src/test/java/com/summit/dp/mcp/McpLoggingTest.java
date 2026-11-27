@@ -9,6 +9,7 @@ import ch.qos.logback.classic.spi.LoggingEvent;
 import ch.qos.logback.classic.util.LogbackMDCAdapter;
 import ch.qos.logback.core.OutputStreamAppender;
 import ch.qos.logback.core.read.ListAppender;
+import ch.qos.logback.core.status.Status;
 import com.summit.dp.shared.logging.ExceptionMessageAppender;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -187,25 +188,72 @@ class McpLoggingTest {
         }
     }
 
+    @Test
+    void defaultProfileDoesNotEnableDevInfoFile() {
+        Logger root = context.getLogger(Logger.ROOT_LOGGER_NAME);
+        assertNotNull(root.getAppender("CONSOLE"));
+        assertNotNull(root.getAppender("WARN_ERROR_FILE"));
+        assertNull(root.getAppender("DEV_INFO_FILE"));
+        assertFalse(Files.exists(logDirectory.resolve("backend-dev.log")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"local", "dev"})
+    void devProfilesEnableDevInfoFileWithoutLogbackWarnings(String profile) throws Exception {
+        Path profileDir = logDirectory.resolve(profile);
+        LoggerContext devContext = configureContext(profileDir, profile);
+        try {
+            assertNoLogbackWarnings(devContext);
+            Logger root = devContext.getLogger(Logger.ROOT_LOGGER_NAME);
+            assertNotNull(root.getAppender("CONSOLE"));
+            assertNotNull(root.getAppender("WARN_ERROR_FILE"));
+            assertNotNull(root.getAppender("DEV_INFO_FILE"));
+            assertTrue(root.getAppender("DEV_INFO_FILE").isStarted());
+
+            devContext.getLogger("com.summit.dp.workflow.ChatService").info("dev profile info message");
+
+            assertTrue(Files.readString(profileDir.resolve("backend-dev.log")).contains("dev profile info message"));
+            assertEquals("", Files.readString(profileDir.resolve("warn-error.log")));
+        } finally {
+            devContext.stop();
+        }
+    }
+
     @BeforeEach
     void configureLogging() throws Exception {
-        context = new LoggerContext();
-        context.setMDCAdapter(new LogbackMDCAdapter());
+        context = configureContext(logDirectory);
+        assertNoLogbackWarnings(context);
+        OutputStreamAppender<ILoggingEvent> console = (OutputStreamAppender<ILoggingEvent>)
+                context.getLogger(Logger.ROOT_LOGGER_NAME).getAppender("CONSOLE");
+        assertNotNull(console);
+        assertTrue(console.isStarted());
+        console.setOutputStream(consoleOutput);
+    }
+
+    private LoggerContext configureContext(Path dir, String... activeProfiles) throws Exception {
+        LoggerContext loggerContext = new LoggerContext();
+        loggerContext.setMDCAdapter(new LogbackMDCAdapter());
         MockEnvironment environment = new MockEnvironment()
-                .withProperty("lingxi.log.dir", logDirectory.toString());
+                .withProperty("lingxi.log.dir", dir.toString());
+        if (activeProfiles.length > 0) {
+            environment.setActiveProfiles(activeProfiles);
+        }
         // 通过真实 logger 路由验证，避免只测编码器而漏掉重复传播或文件过滤。
         Class<?> configuratorType = Class.forName("org.springframework.boot.logging.logback.SpringBootJoranConfigurator");
         Constructor<?> constructor = configuratorType.getDeclaredConstructor(LoggingInitializationContext.class);
         constructor.setAccessible(true);
         JoranConfigurator configurator = (JoranConfigurator) constructor.newInstance(
                 new LoggingInitializationContext(environment));
-        configurator.setContext(context);
+        configurator.setContext(loggerContext);
         configurator.doConfigure(getClass().getResource("/logback-spring.xml"));
-        OutputStreamAppender<ILoggingEvent> console = (OutputStreamAppender<ILoggingEvent>)
-                context.getLogger(Logger.ROOT_LOGGER_NAME).getAppender("CONSOLE");
-        assertNotNull(console);
-        assertTrue(console.isStarted());
-        console.setOutputStream(consoleOutput);
+        return loggerContext;
+    }
+
+    private void assertNoLogbackWarnings(LoggerContext loggerContext) {
+        List<Status> warnings = loggerContext.getStatusManager().getCopyOfStatusList().stream()
+                .filter(status -> status.getLevel() >= Status.WARN)
+                .toList();
+        assertTrue(warnings.isEmpty(), () -> "Unexpected logback warnings: " + warnings);
     }
 
     private List<String> readOutputs() throws Exception {
