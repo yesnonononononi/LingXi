@@ -84,7 +84,8 @@ class H2SessionBulkClearIntegrationTest {
                 "checkpoints/500/abc.json",
                 "file-records/500/fr1.baseline",
                 "contexts/10/ctx.json",
-                "images/10/img.png")) {
+                "images/10/img.png",
+                "attachments/10/draft/img.png")) {
             Path file = dataDir.resolve(rel);
             Files.createDirectories(file.getParent());
             Files.writeString(file, "payload");
@@ -103,8 +104,8 @@ class H2SessionBulkClearIntegrationTest {
                     "表应已清空: " + table);
         }
 
-        // 5. 验证 4 个磁盘目录全部清空（根目录保留、内部无残留）
-        for (String dir : List.of("checkpoints", "file-records", "contexts", "images")) {
+        // 5. 验证 5 个磁盘目录全部清空（根目录保留、内部无残留）
+        for (String dir : List.of("checkpoints", "file-records", "contexts", "images", "attachments")) {
             try (Stream<Path> children = Files.list(dataDir.resolve(dir))) {
                 assertTrue(children.findAny().isEmpty(), "目录应已清空: " + dir);
             }

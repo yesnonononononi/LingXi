@@ -30,7 +30,7 @@ import java.util.List;
  *       {@code user_configs}、{@code agent}、{@code team}、{@code email}、{@code email_message}、
  *       {@code email_message_receipt}、{@code runtime_config_revision} 一律不动；</li>
  *   <li>磁盘侧：库表清空后再清理 {@code checkpoints}、{@code file-records}、{@code contexts}、
- *       {@code images} 下的全部子目录，顺带回收历史孤儿目录。</li>
+ *       {@code images}、{@code drafts}、{@code attachments} 下的全部子目录，顺带回收历史孤儿目录。</li>
  * </ul>
  */
 @Component
@@ -61,7 +61,9 @@ public class H2SessionBulkClearAdapter implements SessionBulkClearPort {
             "contexts",
             "images",
             // 草稿文件的库内归属是 session 行，清空会话后它们全是垃圾。
-            "drafts"
+            "drafts",
+            // 草稿图片按会话目录存放：会话行已截断，图再无读者。
+            "attachments"
     );
 
     private final DataSource dataSource;
