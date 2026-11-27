@@ -141,10 +141,10 @@ function submit(): void {
     emit('invalid', t('chat.scheduledTasks.validation.inputRequired'));
     return;
   }
-  // 下限（10 秒）由后端权威校验，前端不复刻该常量，避免两处口径打架。
+  // 下限（10 秒）由后端权威校验，前端不复刻该常量，避免两处口径打架；这里只挡「空/非数字/非正数」。
   const intervalSeconds = Number(form.intervalSeconds);
   if (!Number.isFinite(intervalSeconds) || intervalSeconds <= 0) {
-    emit('invalid', t('chat.scheduledTasks.validation.inputRequired'));
+    emit('invalid', t('chat.scheduledTasks.validation.intervalInvalid'));
     return;
   }
   // 清空即「不限次数」；其余交给整数校验，不再从字符串 parse。

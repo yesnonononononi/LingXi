@@ -619,6 +619,7 @@ export const messages: MessageSchema = {
         actionFailed: '操作定时任务失败',
         validation: {
           inputRequired: '请输入定时任务指令内容',
+          intervalInvalid: '执行间隔必须大于 0 秒',
           targetInvalid: '目标成功次数必须是大于等于 1 的整数',
         },
         status: {
@@ -2542,6 +2543,7 @@ export const messages: MessageSchema = {
         actionFailed: 'Scheduled task action failed',
         validation: {
           inputRequired: 'Please enter the prompt for the scheduled task',
+          intervalInvalid: 'Interval must be greater than 0 seconds',
           targetInvalid: 'Target success count must be an integer >= 1',
         },
         status: {
