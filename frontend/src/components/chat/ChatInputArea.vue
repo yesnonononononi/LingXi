@@ -77,8 +77,10 @@ import ChatInputSendButton from './ChatInputSendButton.vue';
 import {ICON_BTN, MUTED, TOOL_BTN} from '../../utils/promptBarStyles';
 import {
   hasUnexpectedCommandBody,
+  isCommandMenuTrigger,
   resolveChatCommandDraft,
   resolveChatSendDraft,
+  resolveCommandQuery,
   resolveTextAfterCommandSelect,
   toChatMode
 } from '../../utils/chatCommand';
@@ -348,53 +350,46 @@ const processImageFiles = async (files: File[]): Promise<(DraftImageRef | null)[
 /**
  * 程序写入输入框的**唯一**通道。
  *
- * <p>为什么需要这个标记：命令副作用只允许发生在「用户显式选中菜单项」与「submit 解析」两个
- * 时机，所以必须区分「用户真的在打字」与「程序写文本」（宿主 setInputText 回填历史消息、
- * prompt 优化草稿回填、语音听写、清空）。给它命名成函数而不是散落的赋值，是为了让全局的
- * 文本监听只做形态映射，永远不可能被一次回填带去执行命令。</p>
+ * <p>命令副作用只允许发生在「用户显式选中菜单项」与「submit 解析」两个时机。这里只做文本替换，
+ * 不碰任何标记：快捷指令菜单的唤起只认 DOM 输入事件（见 `handleInput`），程序写入不会产生
+ * 输入事件，于是天然不可能被一次回填弹出菜单或执行命令。</p>
  */
-let programmaticWrite = false;
 const writeInputText = (text: string) => {
-  // 判等早返回：ref 写入同值不会触发 watch，此时若先置标记，标记就会残留到用户的
-  // 下一次真实输入，把对方当成程序写入（快捷指令菜单于是不弹）。所以先判等、再置标记。
-  if (inputText.value === text) {
-    return;
-  }
-  programmaticWrite = true;
   inputText.value = text;
-};
-
-/**
- * 粘贴 / 拖入标记：`beforeinput` 早于 v-model 写入，用它把这两种用户操作排除在
- * 「弹出快捷指令菜单」之外（需求要求粘贴不得引发命令副作用）。
- */
-let pasteEditPending = false;
-const handleBeforeInput = (event: Event) => {
-  const inputType = (event as InputEvent).inputType ?? '';
-  pasteEditPending = inputType === 'insertFromPaste' || inputType === 'insertFromDrop';
 };
 
 /** 收起斜杠指令 / Agent / Skill 三层浮层（只动浮层，绝不触碰输入文本）。 */
 const closeCommandLayer = () => {
-  isCommandMenuOpen.value = false;
+  closeCommandMenu();
   isAgentMenuOpen.value = false;
+};
+
+/**
+ * 用户输入事件：快捷指令菜单的**唯一**唤起点。
+ *
+ * <p>判据是「这一次输入敲进了一个 `/`」，不是「整段文本以 / 开头」—— 正文写完再在末尾补个
+ * 斜杠，同样得能唤出菜单。锚点记下斜杠在文本里的下标，筛选与清理都以它为界，
+ * 于是前面的正文一个字都不会被命令带走。</p>
+ *
+ * <p>输入来源由事件自己携带（`inputType` / `isComposing`），不靠跨事件标记传递：
+ * 标记在「设置之后文本没变化」时会残留，把下一次真实输入误判成粘贴，菜单于是莫名不弹。</p>
+ */
+const handleInput = (event: Event) => {
+  const input = event as InputEvent;
+  if (isAgentMenuOpen.value || !isCommandMenuTrigger(input)) return;
+  const target = event.target as HTMLTextAreaElement | null;
+  const text = target?.value ?? inputText.value;
+  const anchor = (target?.selectionStart ?? text.length) - 1;
+  if (text[anchor] !== '/') return;
+  openCommandMenu(anchor);
 };
 
 watch(inputText, () => {
   sparkRef.value?.ping();
-  const typedByUser = !programmaticWrite && !pasteEditPending;
-  programmaticWrite = false;
-  pasteEditPending = false;
-
-  // 快捷指令菜单只是「文本形态 → 菜单可见性」的映射：不改写文本、不执行任何命令。
-  // 只有用户真在打字时才弹菜单，程序回填的 "/plan xxx" 不会凭空顶出一层浮层。
-  if (typedByUser && inputText.value.startsWith('/') && !isAgentMenuOpen.value) {
-    isCommandMenuOpen.value = true;
-    activeCommandIndex.value = 0;
-    return;
-  }
-  if (!inputText.value.startsWith('/') && !isAgentMenuOpen.value) {
-    isCommandMenuOpen.value = false;
+  // 唤起只发生在敲斜杠那一下；这里只负责「锚点失效就收起」：
+  // 用户在斜杠之前插入或删除字符后，锚点位置已经不是 /，再留着菜单会把清理算到错误的区间上。
+  if (isCommandMenuOpen.value && inputText.value[commandAnchor.value] !== '/') {
+    closeCommandMenu();
   }
 });
 
@@ -551,7 +546,7 @@ const effortStyle = computed(
 );
 
 const toggleEffort = () => {
-  isCommandMenuOpen.value = false;
+  closeCommandMenu();
   isAgentMenuOpen.value = false;
   effortOpen.value = !effortOpen.value;
 };
@@ -721,7 +716,7 @@ watch(agentSearchQuery, () => {
 
 const openAgentMenu = () => {
   isAgentMenuOpen.value = true;
-  isCommandMenuOpen.value = false;
+  closeCommandMenu();
   effortOpen.value = false;
   agentSearchQuery.value = '';
   const currentIdx = filteredAgentList.value.findIndex(a => String(a.id) === String(selectedAgent.value));
@@ -873,6 +868,30 @@ interface CommandItem {
 }
 
 const isCommandMenuOpen = ref(false);
+
+/**
+ * 本次唤起快捷指令菜单的斜杠在文本里的下标（-1 = 没有生效的锚点）。
+ *
+ * <p>锚点界定命令 token 的起点：筛选只看锚点之后的文本，选中命令后也只删锚点之后那一段，
+ * 所以「写了一段正文再敲 /」时前面的正文一个字都不会被带走。谁置位：`openCommandMenu`
+ * 在用户敲下斜杠时置位；谁清除：`closeCommandMenu`；清不掉的后果是清理区间错位，
+ * 因此 `watch(inputText)` 里还会校验锚点处仍是 `/`，否则立即收起菜单。</p>
+ */
+const commandAnchor = ref(-1);
+
+/** 按用户敲下斜杠的位置唤起快捷指令菜单。 */
+const openCommandMenu = (anchor: number) => {
+  commandAnchor.value = anchor;
+  isCommandMenuOpen.value = true;
+  activeCommandIndex.value = 0;
+};
+
+/** 收起快捷指令菜单并清掉锚点（所有关闭点都走这里，别单独赋 false）。 */
+const closeCommandMenu = () => {
+  isCommandMenuOpen.value = false;
+  commandAnchor.value = -1;
+};
+
 /**
  * 「正在写目标」态（`/goal` 选中或裸提交后进入）。
  *
@@ -1037,14 +1056,14 @@ const requestSetGoal = (goalText: string): boolean => {
   return true;
 };
 
+/** 菜单筛选关键词：只看斜杠锚点之后的文本（锚点 -1 时菜单本来就没开）。 */
 const commandQuery = computed(() => {
-  if (inputText.value.startsWith('/')) {
-    return inputText.value.slice(1).trim().toLowerCase();
-  }
-  return '';
+  if (commandAnchor.value < 0) return '';
+  return resolveCommandQuery(inputText.value, commandAnchor.value);
 });
 
 const filteredCommands = computed(() => {
+  if (commandAnchor.value < 0) return [];
   const q = commandQuery.value;
   if (!q) return allCommands.value;
   return allCommands.value.filter(c => c.name.toLowerCase().includes(q) || c.desc.toLowerCase().includes(q));
@@ -1125,7 +1144,7 @@ const closePlusMenu = () => {
 };
 
 const openPlusMenu = (group?: string) => {
-  isCommandMenuOpen.value = false;
+  closeCommandMenu();
   isAgentMenuOpen.value = false;
   isAccessMenuOpen.value = false;
   effortOpen.value = false;
@@ -1291,7 +1310,7 @@ const isAccessMenuOpen = ref(false);
 const toggleAccessMenu = () => {
   const willOpen = !isAccessMenuOpen.value;
   closePlusMenu();
-  isCommandMenuOpen.value = false;
+  closeCommandMenu();
   isAgentMenuOpen.value = false;
   effortOpen.value = false;
   isAccessMenuOpen.value = willOpen;
@@ -1312,13 +1331,13 @@ const handleOpenSecurity = () => {
 /**
  * 选中菜单项。
  *
- * <p>清空规则**只有一条**：整段输入就是一个命令 token（如用户只打了 "/plan"）时清空，
- * 其余情况一个字都不动 —— 用户可能正打到一半，替写掉就是毁数据。历史实现里
+ * <p>清理规则**只有一条**：以锚点为界、锚点到末尾只是一个命令 token（如用户只打了 "/plan"）
+ * 时删掉它，其余情况一个字都不动 —— 用户可能正打到一半，替写掉就是毁数据。历史实现里
  * 「只要文本以 / 开头就整段清空」正是缺陷本体（"/帮我修这个bug" 会被整段吞掉）。</p>
  */
 const selectCommand = (cmd: CommandItem) => {
-  writeInputText(resolveTextAfterCommandSelect(inputText.value));
-  isCommandMenuOpen.value = false;
+  writeInputText(resolveTextAfterCommandSelect(inputText.value, commandAnchor.value));
+  closeCommandMenu();
   cmd.action();
   nextTick(() => {
     if (!isAgentMenuOpen.value) {
@@ -1330,7 +1349,7 @@ const selectCommand = (cmd: CommandItem) => {
 const handleClickOutside = (event: MouseEvent) => {
   const target = event.target as Node;
   if (commandContainerRef.value && !commandContainerRef.value.contains(target)) {
-    isCommandMenuOpen.value = false;
+    closeCommandMenu();
     isAgentMenuOpen.value = false;
     effortOpen.value = false;
       closePlusMenu();
@@ -1529,7 +1548,7 @@ const handleKeyDown = (e: KeyboardEvent) => {
     }
     if (e.key === 'Escape') {
       e.preventDefault();
-      isCommandMenuOpen.value = false;
+      closeCommandMenu();
       return;
     }
   }
@@ -1633,7 +1652,7 @@ const submitQueued = (
 const handleSend = () => {
   if (confirmationState.value.isOpen) return;
   if (isPromptOptimizationCommand(inputText.value)) {
-    isCommandMenuOpen.value = false;
+    closeCommandMenu();
     void promptOptimization.optimize();
     return;
   }
@@ -2196,7 +2215,7 @@ defineExpose({
             class="chat-text-input w-full text-lx-fs-xl leading-[22px] text-lx-primary caret-lx-primary cursor-text select-text"
             @focus="effortOpen = false"
             @blur="emit('inputBlur')"
-            @beforeinput="handleBeforeInput"
+            @input="handleInput"
             @keydown="handleKeyDown"
           />
         </div>

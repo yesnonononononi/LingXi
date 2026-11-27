@@ -10,18 +10,19 @@ import {
 } from './support/mutantSource';
 
 /**
- * 程序写入通道的回归用例（QA 复验发现的 L-1 / L-2）。
+ * 输入通道的回归用例（QA 复验发现的 L-1 / L-2，以及快捷指令菜单的唤起口径）。
  *
  * <ul>
- *   <li><b>L-1</b>：`writeInputText` 写入与旧值相同的文本时 Vue 的 ref 判等不会触发 watch，
- *       标记于是残留 —— 用户紧接着敲的第一个 `/` 被当成程序写入，快捷指令菜单不弹。</li>
+ *   <li><b>L-1</b>：早期实现靠 `programmaticWrite` / `pasteEditPending` 两个跨事件标记区分输入来源，
+ *       标记在「设置之后文本没变化」时会残留 —— 用户紧接着敲的 `/` 被当成程序写入，菜单不弹。
+ *       现在唤起只认 DOM 输入事件本身（`inputType` / `data` / `isComposing`），标记已整体删除。</li>
  *   <li><b>L-2</b>：`usePromptOptimization.optimize()` 剥掉 `/optimize-prompt` 前缀时直接写 ref，
- *       绕过了第四个形参 `replaceInput`（组件传入的就是 `writeInputText`）。剩余文本以 `/` 开头时
- *       会被当成用户打字而弹出菜单。</li>
+ *       绕过了第四个形参 `replaceInput`（组件传入的就是 `writeInputText`）。</li>
+ *   <li><b>文中斜杠</b>：正文写完再在末尾补一个 `/`，必须同样唤出菜单（斜杠锚点界定待删区间）。</li>
  * </ul>
  *
- * <p>两条都用**真实组件挂载**验证：内存 renderer 里派发真实的 `beforeinput` + `input`，
- * 走 Vue 的 v-model 指令链路，断言的是「快捷指令菜单到底弹没弹」这个可观察结果。</p>
+ * <p>都用**真实组件挂载**验证：内存 renderer 里派发真实的 `input` 事件，走 Vue 的 v-model 指令链路，
+ * 断言的是「快捷指令菜单到底弹没弹」这个可观察结果。</p>
  */
 
 const requireCjs = createRequire(import.meta.url);
@@ -53,19 +54,6 @@ const INPUT_AREA = 'src/components/chat/ChatInputArea.vue';
 const PROMPT_OPTIMIZATION = 'src/composables/usePromptOptimization.ts';
 
 const MUTATIONS: MutationTable = {
-  // L-1 注回：同值写入也置标记（旧实现），标记残留到下一次真实输入
-  'marker-on-same-value': source => {
-    // 源码是 CRLF：先归一成 LF 再按带换行的锚点做手术（否则锚点永远匹配不上）。
-    const normalized = source.replace(/\r\n/g, '\n');
-    assert.ok(normalized.includes('if (inputText.value === text) {\n    return;\n  }\n'),
-      '补丁锚点失效：找不到 writeInputText 的同值早返回');
-    return normalized.replace('if (inputText.value === text) {\n    return;\n  }\n', '');
-  },
-  // L-1 注回：完全去掉标记（程序写入会被当成用户打字）
-  'no-programmatic-marker': source => {
-    assert.ok(source.includes('programmaticWrite = true;'), '补丁锚点失效：找不到标记赋值');
-    return source.replace('programmaticWrite = true;', 'programmaticWrite = false;');
-  },
   // L-2 注回：剥前缀直接写 ref，绕过 replaceInput 通道
   'bypass-replace-input': source => {
     assert.ok(source.includes('replaceInput(input.value.slice(OPTIMIZE_PROMPT_COMMAND.length)'),
@@ -82,22 +70,25 @@ const MUTATIONS: MutationTable = {
       'const showStop = computed(() => !!props.isSending && !hasQueueableInput.value);',
       'const showStop = computed(() => !!props.isSending);');
   },
-  // 菜单形态判据注回：去掉 startsWith('/')，任何用户输入都弹菜单
-  'menu-ignores-text-shape': source => {
-    // 源码是 CRLF：先归一成 LF 再按带换行的锚点做手术（否则锚点永远匹配不上）。
-    const normalized = source.replace(/\r\n/g, '\n');
-    const anchor = "if (typedByUser && inputText.value.startsWith('/') && !isAgentMenuOpen.value) {";
-    assert.ok(normalized.includes(anchor), '补丁锚点失效：找不到快捷指令菜单的形态判据');
-    return normalized.replace(anchor, 'if (typedByUser && !isAgentMenuOpen.value) {');
+  // 菜单唤起判据注回：去掉「这次输入是不是敲了个斜杠」判定，任何输入都唤起
+  'menu-ignores-input-shape': source => {
+    const anchor = 'if (isAgentMenuOpen.value || !isCommandMenuTrigger(input)) return;';
+    assert.ok(source.includes(anchor), '补丁锚点失效：找不到快捷指令菜单的唤起判据');
+    return source.replace(anchor, 'if (isAgentMenuOpen.value) return;');
+  },
+  // 锚点注回：斜杠一律按行首算，正文写完再补的斜杠唤不出菜单
+  'anchor-always-zero': source => {
+    const anchor = 'const anchor = (target?.selectionStart ?? text.length) - 1;';
+    assert.ok(source.includes(anchor), '补丁锚点失效：找不到斜杠锚点计算');
+    return source.replace(anchor, 'const anchor = 0;');
   },
 };
 
 /** 各文件适用的变异集合（其余变异名按正常源码返回）。 */
 const INPUT_AREA_MUTATIONS: MutationTable = {
-  'marker-on-same-value': MUTATIONS['marker-on-same-value']!,
-  'no-programmatic-marker': MUTATIONS['no-programmatic-marker']!,
   'keep-stop-when-input-present': MUTATIONS['keep-stop-when-input-present']!,
-  'menu-ignores-text-shape': MUTATIONS['menu-ignores-text-shape']!,
+  'menu-ignores-input-shape': MUTATIONS['menu-ignores-input-shape']!,
+  'anchor-always-zero': MUTATIONS['anchor-always-zero']!,
 };
 const OPTIMIZATION_MUTATIONS: MutationTable = {
   'bypass-replace-input': MUTATIONS['bypass-replace-input']!,
@@ -221,18 +212,25 @@ function findTextarea(root: MemoryNode): MemoryNode {
 }
 
 /**
- * 模拟用户在输入框里敲一个字符：`beforeinput` 先行、`input` 交给 v-model 指令。
+ * 模拟用户在输入框里敲字符：只派发 `input` 事件（v-model 指令就在这条链路上）。
+ *
+ * <p>`data` 按「相对上一次的值新增的尾段」推导，于是敲斜杠、删字符、整段替换都能如实复现 ——
+ * 快捷指令菜单的唤起只看这次输入敲进了什么（`InputEvent.data`），靠猜测补不出这个事实。</p>
  *
  * @param textarea 文本输入框节点
  * @param next 敲入后的完整文本
+ * @param inputType 输入类型（粘贴 / 拖入用它区分）
  */
-async function typeInto(textarea: MemoryNode, next: string): Promise<void> {
+async function typeInto(textarea: MemoryNode, next: string, inputType = 'insertText'): Promise<void> {
+  const previous = textarea.value ?? '';
+  const typed = next.startsWith(previous) ? next.slice(previous.length) : next;
   textarea.value = next;
-  const beforeInput = textarea.props.onBeforeinput as ((event: unknown) => void) | undefined;
-  beforeInput?.call(textarea, {inputType: 'insertText'});
-  // v-model 的指令监听读的是 `event.target.composing` 与 `el.value`，派发时两者都要给。
+  const event = {type: 'input', inputType, data: typed, target: textarea, isComposing: false};
+  // 内存渲染器把模板上的 `@input` 收成 `props.onInput`，v-model 指令则走 `listeners.input`：
+  // 真实 DOM 里两者都吃同一个原生事件，这里必须都派发，否则等于矮化了被测链路。
+  (textarea.props.onInput as ((payload: unknown) => void) | undefined)?.call(textarea, event);
   for (const handler of textarea.listeners.input ?? []) {
-    handler.call(textarea, {type: 'input', inputType: 'insertText', target: textarea});
+    handler.call(textarea, event);
   }
   await nextTick();
 }
@@ -324,7 +322,7 @@ test('运行时无独立待发送按钮：输入框有内容时主按钮切换�
   assert.equal(findSendButton().props['data-sending'], 'false', '入队失败保留草稿时主按钮仍应维持可发送态');
 });
 
-// ---------- L-1 ----------
+// ---------- 快捷指令菜单的唤起口径 ----------
 
 test('程序写入同值文本后，用户敲 / 必须弹出快捷指令菜单', async t => {
   const source = readMutantSource(INPUT_AREA, mutation, INPUT_AREA_MUTATIONS);
@@ -341,14 +339,56 @@ test('程序写入同值文本后，用户敲 / 必须弹出快捷指令菜单',
   // 紧接着用户真敲一个 '/'
   await typeInto(findTextarea(root), '/');
   assert.equal(commandMenuOpen(root), true,
-    '程序写入同值文本后，用户敲 / 必须弹出快捷指令菜单（标记不得残留到下一次真实输入）');
+    '程序写入之后，用户敲 / 必须弹出快捷指令菜单（唤起只认 DOM 输入事件，不靠跨事件标记）');
 
   // 再敲一个字符仍应保持展开（不是只有第一次侥幸生效）
   await typeInto(findTextarea(root), '/p');
   assert.equal(commandMenuOpen(root), true, '继续输入时菜单必须仍然是展开的');
 });
 
-test('快捷指令菜单只由文本形态决定：敲 / 弹出，非 / 文本收起', async t => {
+test('正文写完再在末尾补一个 / 同样唤出快捷指令菜单', async t => {
+  const source = readMutantSource(INPUT_AREA, mutation, INPUT_AREA_MUTATIONS);
+  const root = mountInputArea(t, source);
+  await nextTick();
+  const textarea = findTextarea(root);
+
+  await typeInto(textarea, '帮我看看这个');
+  assert.equal(commandMenuOpen(root), false, '普通正文不得弹出快捷指令菜单');
+
+  await typeInto(textarea, '帮我看看这个/');
+  assert.equal(commandMenuOpen(root), true, '正文末尾敲 / 必须唤出菜单（斜杠锚点落在正文之后）');
+
+  await typeInto(textarea, '帮我看看这个/pl');
+  assert.equal(commandMenuOpen(root), true, '锚点之后的命令名继续筛选时菜单保持展开');
+});
+
+test('粘贴落进斜杠不唤起菜单', async t => {
+  const source = readMutantSource(INPUT_AREA, mutation, INPUT_AREA_MUTATIONS);
+  const root = mountInputArea(t, source);
+  await nextTick();
+
+  await typeInto(findTextarea(root), '帮我看看这个/', 'insertFromPaste');
+  assert.equal(commandMenuOpen(root), false, '粘贴不得唤起快捷指令菜单（粘贴不引发命令副作用）');
+});
+
+test('Esc 收起菜单后继续打字不再自动弹出', async t => {
+  const source = readMutantSource(INPUT_AREA, mutation, INPUT_AREA_MUTATIONS);
+  const root = mountInputArea(t, source);
+  await nextTick();
+  const textarea = findTextarea(root);
+
+  await typeInto(textarea, '/');
+  assert.equal(commandMenuOpen(root), true, '敲 / 必须弹出快捷指令菜单');
+
+  (textarea.props.onKeydown as (event: object) => void)({key: 'Escape', preventDefault() {}});
+  await nextTick();
+  assert.equal(commandMenuOpen(root), false, 'Esc 必须收起菜单');
+
+  await typeInto(textarea, '/p');
+  assert.equal(commandMenuOpen(root), false, '用户显式收起后，继续敲筛选字符不得再把菜单顶出来');
+});
+
+test('快捷指令菜单只由敲入斜杠唤起：非 / 文本不弹，删掉斜杠即收起', async t => {
   const source = readMutantSource(INPUT_AREA, mutation, INPUT_AREA_MUTATIONS);
   const root = mountInputArea(t, source);
   await nextTick();
@@ -377,6 +417,10 @@ test('程序写入不同值时不触发命令副作用：回填 /plan 文本不�
   await nextTick();
   assert.equal(commandMenuOpen(root), false,
     '宿主回填以 / 开头的文本不得触发快捷指令菜单（程序写入通道契约）');
+
+  // 回填之后用户继续敲普通字符，也不该凭空顶出菜单
+  await typeInto(findTextarea(root), '/plan 把这段重构成策略模式，谢谢');
+  assert.equal(commandMenuOpen(root), false, '回填文本之后的普通输入同样不得唤起菜单');
 });
 
 // ---------- L-2 ----------

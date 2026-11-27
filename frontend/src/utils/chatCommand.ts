@@ -44,8 +44,70 @@ export interface ChatCommandDraft {
 /** 中文说明：只有「/命令名」后跟空白或直接结束，才算命令；「/plan把这段」这类连写不解释成命令。 */
 const COMMAND_PATTERN = /^\/([A-Za-z][A-Za-z0-9-]*)(\s[\s\S]*)?$/;
 
-/** 整段输入只是一个命令 token（允许是命令名前缀，如 "/pl"）时使用的形态判据。 */
+/** 从命令锚点起到末尾「只是一个命令 token」（允许是命令名前缀，如 "/pl"）时使用的形态判据。 */
 const TOKEN_ONLY_PATTERN = /^\/([A-Za-z][A-Za-z0-9-]*)?\s*$/;
+
+/** 唤起快捷指令菜单的字符。 */
+const COMMAND_TRIGGER = '/';
+
+/**
+ * 把命令锚点夹进 `[0, 文本长度]`。
+ *
+ * <p>锚点是「用户敲下那个斜杠时光标前一位的下标」：光标在行首敲 `/` 时算出 0，
+ * 而调用方（提交路径）没有光标信息，直接给 0 表示从行首算起。</p>
+ *
+ * @param text 输入框全文
+ * @param anchor 命令锚点
+ * @returns 合法锚点
+ */
+function clampAnchor(text: string, anchor: number): number {
+  return Math.min(Math.max(anchor, 0), text.length);
+}
+
+/** 一次输入事件里与「是不是敲了个斜杠」相关的字段。 */
+export interface CommandInputProbe {
+  /** 输入类型（`InputEvent.inputType`）：粘贴 / 拖入不算敲击。 */
+  inputType?: string;
+  /** 本次插入的文本（`InputEvent.data`）。 */
+  data?: string | null;
+  /** 是否处于输入法组合中。 */
+  isComposing?: boolean;
+}
+
+/**
+ * 本次输入是否敲进了一个斜杠（快捷指令菜单的**唯一**唤起条件）。
+ *
+ * <p>判据只落在事件自己身上：粘贴与拖入带的是整段内容、组合输入还没上屏，
+ * 三种情况都不该弹出菜单。用事件判定而不是跨事件的标记，是因为「设置标记后文本没变化」
+ * 时标记会残留，下一次真实输入就被误判成粘贴，菜单于是莫名其妙不弹。</p>
+ *
+ * @param probe 输入事件里与本判据相关的字段
+ * @returns true = 应当在光标处唤出快捷指令菜单
+ */
+export function isCommandMenuTrigger(probe: CommandInputProbe): boolean {
+  if (probe.isComposing) {
+    return false;
+  }
+  const type = probe.inputType ?? '';
+  if (type === 'insertFromPaste' || type === 'insertFromDrop') {
+    return false;
+  }
+  return probe.data === COMMAND_TRIGGER;
+}
+
+/**
+ * 菜单筛选用的关键词：命令锚点之后、去掉首尾空白并小写。
+ *
+ * <p>取「锚点之后全部文本」而不是只取命令名，是为了让「/plan 接着写正文」时过滤落空、
+ * 菜单自动收起，而不是一直挂在输入框上方。</p>
+ *
+ * @param text 输入框全文
+ * @param anchor 命令锚点
+ * @returns 筛选关键词（空串 = 还没开始筛选）
+ */
+export function resolveCommandQuery(text: string, anchor: number): string {
+  return text.slice(clampAnchor(text, anchor) + 1).trim().toLowerCase();
+}
 
 /**
  * 解析整段输入里的斜杠命令。
@@ -80,20 +142,24 @@ export function isChatCommandName(name: string): boolean {
 }
 
 /**
- * 整段输入是否「只是一个命令 token」，没有任何正文。
+ * 从命令锚点起到末尾是否「只是一个命令 token」，没有任何正文。
  *
  * <p>允许命令名前缀（用户还在筛选菜单，如 "/pl"），因为此时清空不损失任何用户内容；
  * 而 "/帮我修这个bug"、"<code>/plan 正文</code>" 这类带正文的输入一律返回 false ——
  * 它们承载用户已经写下的内容，绝不允许被清空。</p>
  *
+ * <p>锚点是「斜杠在文本里的下标」：行首敲斜杠时锚点为 0，判据与「整段输入只是一个命令 token」
+ * 完全等价；正文写完在末尾补斜杠时锚点落在正文之后，判据就只看那一段待删的命令 token。</p>
+ *
  * @param text 输入框全文
- * @returns true = 可以安全清空
+ * @param anchor 命令锚点
+ * @returns true = 可以安全清空这一段
  */
-export function isCommandTokenOnly(text: string): boolean {
+export function isCommandTokenOnly(text: string, anchor = 0): boolean {
   if (typeof text !== 'string') {
     return false;
   }
-  const matched = TOKEN_ONLY_PATTERN.exec(text);
+  const matched = TOKEN_ONLY_PATTERN.exec(text.slice(clampAnchor(text, anchor)));
   if (!matched) {
     return false;
   }
@@ -111,10 +177,14 @@ export function isCommandTokenOnly(text: string): boolean {
  * <p>这是**唯一**的清空判据：所有命令共用它，不允许每个菜单项各写一套清空逻辑。</p>
  *
  * @param text 选中命令前的输入框全文
- * @returns 清空后的文本（整段只是一个命令 token 时为空串，否则原样保留用户正文）
+ * @param anchor 命令锚点（默认 0 = 从行首算起，与提交路径同一口径）
+ * @returns 删掉命令 token 后的文本；token 后面还有正文时原样返回用户内容
  */
-export function resolveTextAfterCommandSelect(text: string): string {
-  return isCommandTokenOnly(text) ? '' : text;
+export function resolveTextAfterCommandSelect(text: string, anchor = 0): string {
+  if (!isCommandTokenOnly(text, anchor)) {
+    return text;
+  }
+  return text.slice(0, clampAnchor(text, anchor)).replace(/\s+$/, '');
 }
 
 /**

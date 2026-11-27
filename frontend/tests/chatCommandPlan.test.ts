@@ -33,8 +33,7 @@ const MUTATIONS: MutationTable = {
   'clear-all': source => replaceExportedFunction(source, 'resolveTextAfterCommandSelect',
     'export function resolveTextAfterCommandSelect(text: string): string {\n'
     + '  return text.startsWith(\'/\') ? \'\' : text;\n'
-    + '}\n'),
-  // 注回原始缺陷：watch(inputText) 看到 /plan 就切模式并改写文本
+    + '}\n'),  // 注回原始缺陷：watch(inputText) 看到 /plan 就切模式并改写文本
   'watch-rewrite': source => {
     const anchor = '/** 收起斜杠指令 / Agent / Skill 三层浮层（只动浮层，绝不触碰输入文本）。 */';
     assert.ok(source.includes(anchor), '补丁锚点失效：找不到收浮层的锚点');
@@ -77,10 +76,12 @@ const CHAT_VIEW_MUTATIONS: MutationTable = {};
 const mutation = readMutationFlag();
 
 interface ChatCommandModule {
-  resolveTextAfterCommandSelect: (text: string) => string;
+  resolveTextAfterCommandSelect: (text: string, anchor?: number) => string;
   resolveChatCommandInvocation: (text: string) => {name: string; body: string} | null;
   resolveChatSendDraft: (text: string, planMode: boolean) => {text: string; requirePlan: boolean; command: string | null};
-  isCommandTokenOnly: (text: string) => boolean;
+  isCommandTokenOnly: (text: string, anchor?: number) => boolean;
+  resolveCommandQuery: (text: string, anchor: number) => string;
+  isCommandMenuTrigger: (probe: {inputType?: string; data?: string | null; isComposing?: boolean}) => boolean;
   toChatMode: (planMode: boolean) => string;
 }
 
@@ -105,7 +106,7 @@ test('变异名必须在变异表内（防止变异静默失效）', () => {
 
 // ---------- 路径 1：命令菜单选中 plan ----------
 
-test('菜单选中命令只在「整段输入就是一个命令 token」时清空', async () => {
+test('菜单选中命令只在「锚点到末尾就是一个命令 token」时清空', async () => {
   const {resolveTextAfterCommandSelect} = await loadParser();
   // 用户只打了命令：清空是安全的
   assert.equal(resolveTextAfterCommandSelect('/plan'), '', '整段就是一个命令 token 时才允许清空');
@@ -121,13 +122,40 @@ test('菜单选中命令只在「整段输入就是一个命令 token」时清�
     '命令不在开头的正文同样不许动');
   assert.equal(resolveTextAfterCommandSelect('/refactor the parser'), '/refactor the parser',
     '未知命令名后面的正文同样要保住');
+  // 正文写完再在末尾补斜杠：锚点界定待删区间，前面的正文一个字都不动
+  assert.equal(resolveTextAfterCommandSelect('帮我看看这个/', 6), '帮我看看这个',
+    '锚点落在正文之后的斜杠，选中命令只删那一段命令 token');
+  assert.equal(resolveTextAfterCommandSelect('帮我看看这个/plan', 6), '帮我看看这个',
+    '锚点之后是完整命令名时同样只删命令 token');
+  assert.equal(resolveTextAfterCommandSelect('帮我看看这个/pl 接着写', 6), '帮我看看这个/pl 接着写',
+    '命令 token 后面还跟着正文时一个字都不许动');
+});
+
+test('敲斜杠才唤起菜单：粘贴 / 拖入 / 组合输入都不算', async () => {
+  const {isCommandMenuTrigger} = await loadParser();
+  assert.equal(isCommandMenuTrigger({inputType: 'insertText', data: '/'}), true, '手敲斜杠必须唤起');
+  assert.equal(isCommandMenuTrigger({inputType: 'insertFromPaste', data: '/'}), false, '粘贴不得唤起');
+  assert.equal(isCommandMenuTrigger({inputType: 'insertFromDrop', data: '/'}), false, '拖入不得唤起');
+  assert.equal(isCommandMenuTrigger({inputType: 'insertCompositionText', data: '/', isComposing: true}), false,
+    '输入法组合中不得唤起');
+  assert.equal(isCommandMenuTrigger({inputType: 'insertText', data: 'a'}), false, '普通字符不得唤起');
+  assert.equal(isCommandMenuTrigger({inputType: 'deleteContentBackward'}), false, '删除不得唤起');
+});
+
+test('筛选关键词以斜杠锚点为界，锚点之前的正文不参与过滤', async () => {
+  const {resolveCommandQuery} = await loadParser();
+  assert.equal(resolveCommandQuery('/plan', 0), 'plan', '行首斜杠的命令名照旧作为关键词');
+  assert.equal(resolveCommandQuery('帮我看看这个/PL', 6), 'pl', '锚点之后的命令名小写化');
+  assert.equal(resolveCommandQuery('帮我看看这个/', 6), '', '只敲了斜杠时关键词为空');
+  assert.equal(resolveCommandQuery('帮我看看这个/plan 接着写', 6), 'plan 接着写',
+    '斜杠之后再写正文时关键词跟着变长，菜单自己收起');
 });
 
 test('selectCommand 的清空逻辑收敛到单一判据，且 plan 菜单项不再自带清空', () => {
   const source = readMutantSource(INPUT_AREA, mutation, INPUT_AREA_MUTATIONS);
   const selectCommand = extractFunctionBody(source, 'const selectCommand = ');
-  assert.ok(selectCommand.includes('resolveTextAfterCommandSelect(inputText.value)'),
-    '菜单选中的清空必须走统一判据');
+  assert.ok(selectCommand.includes('resolveTextAfterCommandSelect(inputText.value, commandAnchor.value)'),
+    '菜单选中的清空必须走统一判据，并以斜杠锚点界定待删区间');
   assert.ok(!/inputText\.value\s*=\s*''/.test(selectCommand), 'selectCommand 不得再写一套无条件清空');
 
   const planAction = extractBlock(source, 'id: \'plan\',');
@@ -155,17 +183,24 @@ test('宿主回填（setInputText）不可能触发命令副作用：watch(input
   // 宿主回填 / 优化草稿 / 听写 / 清空都走同一个程序写入通道，watch 只做形态映射
   const writer = extractFunctionBody(source, 'const writeInputText = ');
   assert.ok(writer.includes('inputText.value = text'), '程序写入通道负责唯一的文本赋值');
-  assert.ok(writer.includes('programmaticWrite = true'), '程序写入必须打上标记，供 watch 区分用户输入');
+  assert.ok(!/programmaticWrite|pasteEditPending/.test(source),
+    '不得再用跨事件标记区分输入来源：标记在「设置之后文本没变化」时会残留，把下一次真实输入误判成程序写入');
 
   // 历史缺陷的形态不得复活
   assert.ok(!/rawText\.startsWith\('\/plan '\)/.test(source), '不得恢复「看到 /plan 就改写文本」的老实现');
 });
 
-test('快捷指令菜单只看文本形态，不执行命令', () => {
+test('快捷指令菜单的唤起收敛在输入事件里，watch 只负责锚点失效时收起', () => {
   const source = readMutantSource(INPUT_AREA, mutation, INPUT_AREA_MUTATIONS);
+  const handleInput = extractFunctionBody(source, 'const handleInput = ');
+  assert.ok(handleInput.includes('isCommandMenuTrigger'),
+    '唤起判据必须来自输入事件本身（粘贴 / 拖入 / 组合输入都要排除）');
+  assert.ok(handleInput.includes('openCommandMenu'), '唤起必须走 openCommandMenu 以记录斜杠锚点');
+
   const watchers = extractBlocks(source, 'watch(inputText');
   const menuWatcher = watchers.find(block => block.includes('isCommandMenuOpen')) ?? '';
-  assert.ok(menuWatcher !== '', '必须保留「输入 / 唤出快捷指令菜单」的形态映射');
+  assert.ok(menuWatcher !== '', '必须保留「锚点失效就收起菜单」的形态映射');
+  assert.ok(menuWatcher.includes('closeCommandMenu'), 'watch 只允许收起菜单，不得负责唤起');
   assert.ok(!/inputText\.value\s*=/.test(menuWatcher), '菜单映射不得改写文本');
 });
 
