@@ -5,12 +5,14 @@
  * 表单状态收在单个 `form` 对象里而不是十几个平铺 ref —— 平铺时「重置」「回填」「提交」
  * 三处都要逐个重列字段，漏一个就是脏值。
  */
-import { reactive, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
+import LxSelect from '../../common/LxSelect.vue';
 import { t } from '../../../i18n';
 import type { AgentVO, ModelConfig, WorkspaceVO } from '../../../types/chat';
 import type { ScheduledTaskCommand, ScheduledTaskPermissionMode, ScheduledTaskVO } from '../../../types/scheduledTask';
+import type { SelectOption } from '../../../types/ui';
 
-defineProps<{
+const props = defineProps<{
   models: ModelConfig[];
   workspaces: WorkspaceVO[];
   agents: AgentVO[];
@@ -58,6 +60,31 @@ function defaultForm(): FormState {
 const form = reactive<FormState>(defaultForm());
 const editingId = ref<string | null>(null);
 const pendingFiles = ref<File[]>([]);
+
+/*
+ * 下拉选项全部用字符串值：LxSelect 的比较契约是按字符串，空串即「不绑定 / 用默认」，
+ * 与表单里 modelId/agentId/workspaceId 的空串语义天然一致。
+ */
+const permissionOptions = computed<SelectOption<ScheduledTaskPermissionMode>[]>(() => [
+  { value: 'READ_ONLY_REVIEW', label: t('chat.scheduledTasks.permissions.readOnly') },
+  { value: 'DELEGATED_APPROVAL', label: t('chat.scheduledTasks.permissions.delegated') },
+  { value: 'FULL_ACCESS', label: t('chat.scheduledTasks.permissions.fullAccess') },
+]);
+
+const workspaceOptions = computed<SelectOption<string>[]>(() => [
+  { value: '', label: t('chat.scheduledTasks.fields.noneOption') },
+  ...props.workspaces.map(ws => ({ value: String(ws.id), label: ws.name || ws.workDir || String(ws.id) })),
+]);
+
+const modelOptions = computed<SelectOption<string>[]>(() => [
+  { value: '', label: t('chat.scheduledTasks.fields.defaultOption') },
+  ...props.models.map(model => ({ value: String(model.id), label: model.name })),
+]);
+
+const agentOptions = computed<SelectOption<string>[]>(() => [
+  { value: '', label: t('chat.scheduledTasks.fields.defaultOption') },
+  ...props.agents.map(agent => ({ value: String(agent.id), label: agent.name })),
+]);
 
 function openCreate(): void {
   editingId.value = null;
@@ -147,20 +174,19 @@ defineExpose({ openCreate, openEdit, markUploadRetry });
         <input
           v-model="form.title"
           type="text"
-          class="rounded-lg border border-lx-border bg-lx-surface-elevated px-3 py-1.5 text-lx-primary outline-none focus:border-lx-accent"
+          class="rounded-lg border border-lx-border bg-lx-surface-elevated px-3 py-2 text-lx-primary outline-none focus:border-lx-accent"
           :placeholder="t('chat.scheduledTasks.fields.titlePlaceholder')"
         />
       </label>
       <label class="flex flex-col gap-1">
         <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.permission') }}</span>
-        <select
+        <LxSelect
+          id="scheduled-task-permission"
           v-model="form.permission"
-          class="rounded-lg border border-lx-border bg-lx-surface-elevated px-3 py-1.5 text-lx-primary outline-none focus:border-lx-accent"
-        >
-          <option value="READ_ONLY_REVIEW">{{ t('chat.scheduledTasks.permissions.readOnly') }}</option>
-          <option value="DELEGATED_APPROVAL">{{ t('chat.scheduledTasks.permissions.delegated') }}</option>
-          <option value="FULL_ACCESS">{{ t('chat.scheduledTasks.permissions.fullAccess') }}</option>
-        </select>
+          data-testid="scheduled-permission-select"
+          :label="t('chat.scheduledTasks.fields.permission')"
+          :options="permissionOptions"
+        />
       </label>
     </div>
 
@@ -219,39 +245,33 @@ defineExpose({ openCreate, openEdit, markUploadRetry });
     <div class="grid grid-cols-3 gap-3">
       <label class="flex flex-col gap-1">
         <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.workspace') }}</span>
-        <select
+        <LxSelect
+          id="scheduled-task-workspace"
           v-model="form.workspaceId"
-          class="rounded-lg border border-lx-border bg-lx-surface-elevated px-3 py-1.5 text-lx-primary outline-none focus:border-lx-accent"
-        >
-          <option value="">{{ t('chat.scheduledTasks.fields.noneOption') }}</option>
-          <option v-for="ws in workspaces" :key="String(ws.id)" :value="String(ws.id)">
-            {{ ws.name || ws.workDir }}
-          </option>
-        </select>
+          data-testid="scheduled-workspace-select"
+          :label="t('chat.scheduledTasks.fields.workspace')"
+          :options="workspaceOptions"
+        />
       </label>
       <label class="flex flex-col gap-1">
         <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.model') }}</span>
-        <select
+        <LxSelect
+          id="scheduled-task-model"
           v-model="form.modelId"
-          class="rounded-lg border border-lx-border bg-lx-surface-elevated px-3 py-1.5 text-lx-primary outline-none focus:border-lx-accent"
-        >
-          <option value="">{{ t('chat.scheduledTasks.fields.defaultOption') }}</option>
-          <option v-for="m in models" :key="String(m.id)" :value="String(m.id)">
-            {{ m.name }}
-          </option>
-        </select>
+          data-testid="scheduled-model-select"
+          :label="t('chat.scheduledTasks.fields.model')"
+          :options="modelOptions"
+        />
       </label>
       <label class="flex flex-col gap-1">
         <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.agent') }}</span>
-        <select
+        <LxSelect
+          id="scheduled-task-agent"
           v-model="form.agentId"
-          class="rounded-lg border border-lx-border bg-lx-surface-elevated px-3 py-1.5 text-lx-primary outline-none focus:border-lx-accent"
-        >
-          <option value="">{{ t('chat.scheduledTasks.fields.defaultOption') }}</option>
-          <option v-for="a in agents" :key="String(a.id)" :value="String(a.id)">
-            {{ a.name }}
-          </option>
-        </select>
+          data-testid="scheduled-agent-select"
+          :label="t('chat.scheduledTasks.fields.agent')"
+          :options="agentOptions"
+        />
       </label>
     </div>
 
