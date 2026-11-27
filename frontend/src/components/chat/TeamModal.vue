@@ -640,7 +640,7 @@ const handleSaveTeam = async () => {
                 :class="[
                   'p-1.5 rounded-md border transition-all cursor-pointer flex flex-col justify-between text-left',
                   agentFormToolList.includes(tool.name)
-                    ? (isDark ? 'bg-lx-info/20 border-lx-info/50 text-lx-on-accent' : 'bg-lx-accent-soft border-lx-accent-soft text-lx-accent')
+                    ? (isDark ? 'bg-lx-info/20 border-lx-info/50 text-lx-primary' : 'bg-lx-accent-soft border-lx-accent-soft text-lx-accent')
                     : (isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-tertiary hover:border-lx-border-strong' : 'bg-lx-canvas-subtle/80 border-lx-border text-lx-secondary hover:border-lx-border-strong')
                 ]"
               >
@@ -885,8 +885,8 @@ const handleSaveTeam = async () => {
           type="button"
           :disabled="isSubmitting"
           @click="handleSaveTeam"
-          class="px-4 py-1.5 text-xs rounded-xl text-lx-primary font-medium shadow-md transition cursor-pointer"
-          :class="isDark ? 'bg-lx-accent hover:bg-lx-accent-hover shadow-[0_0_15px_color-mix(in_srgb,var(--lx-accent)_40%,transparent)]' : 'bg-lx-accent hover:bg-lx-accent-hover disabled:opacity-50'"
+          class="px-4 py-1.5 text-xs rounded-xl bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent font-medium shadow-md transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          :class="isDark ? 'shadow-[0_0_15px_color-mix(in_srgb,var(--lx-accent)_40%,transparent)]' : ''"
         >
           {{ isSubmitting ? t('chat.team.creating') : t('chat.team.createTeam') }}
         </button>

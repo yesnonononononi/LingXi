@@ -444,9 +444,11 @@ const selectCommander = (value: string) => {
             type="button"
             :disabled="isSubmittingTeam"
             @click="handleSaveTeam"
-            class="px-4 py-1.5 rounded-xl text-xs font-medium text-lx-primary cursor-pointer transition shadow-sm"
+            class="px-4 py-1.5 rounded-xl text-xs font-medium text-lx-on-accent transition shadow-sm"
             :class="[
-              isSubmittingTeam ? 'bg-lx-info/50 cursor-not-allowed' : 'bg-lx-info hover:bg-lx-info-hover shadow-lx-glow-accent'
+              isSubmittingTeam
+                ? 'bg-lx-accent opacity-50 cursor-not-allowed'
+                : 'bg-lx-accent hover:bg-lx-accent-hover cursor-pointer shadow-lx-glow-accent'
             ]"
           >
             {{ isSubmittingTeam ? t('common.saving') : t('common.save') }}

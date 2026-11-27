@@ -178,11 +178,11 @@ const {
               type="button"
               :disabled="isApplyingBatchModel || selectedAgentIds.length === 0"
               @click="handleApplyBatchModel"
-              class="px-3 py-1.5 rounded-lg text-xs font-medium text-lx-primary transition shadow-sm"
+              class="px-3 py-1.5 rounded-lg text-xs font-medium text-lx-on-accent transition shadow-sm"
               :class="
                 isApplyingBatchModel || selectedAgentIds.length === 0
-                  ? 'bg-lx-accent cursor-not-allowed'
-                  : (isDark ? 'bg-lx-info hover:bg-lx-info-hover text-glow-white' : 'bg-lx-accent hover:bg-lx-accent-hover')
+                  ? 'bg-lx-accent opacity-50 cursor-not-allowed'
+                  : 'bg-lx-accent hover:bg-lx-accent-hover cursor-pointer'
               "
             >
               {{ t('settings.agents.applyBatch') }}
@@ -516,7 +516,7 @@ const {
               :class="[
                 'p-2.5 rounded-lg border transition-all cursor-pointer flex flex-col justify-between text-left',
                 agentForm.toolList.includes(tool.name)
-                  ? (isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-on-accent text-glow-subtle' : 'bg-lx-accent-soft border-lx-accent-soft text-lx-accent')
+                  ? (isDark ? 'bg-lx-accent-soft border-lx-border-strong text-lx-primary text-glow-subtle' : 'bg-lx-accent-soft border-lx-accent-soft text-lx-accent')
                   : (isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-tertiary hover:border-lx-border-subtle' : 'bg-lx-canvas-subtle/80 border-lx-border-subtle text-lx-secondary hover:border-lx-border-strong')
               ]"
             >
@@ -556,9 +556,11 @@ const {
             type="button"
             :disabled="isSubmittingAgent"
             @click="handleSaveAgent"
-            class="px-4 py-1.5 rounded-xl text-xs font-medium text-lx-primary cursor-pointer transition shadow-sm"
+            class="px-4 py-1.5 rounded-xl text-xs font-medium text-lx-on-accent transition shadow-sm"
             :class="[
-              isSubmittingAgent ? 'bg-lx-accent cursor-not-allowed' : (isDark ? 'bg-lx-info hover:bg-lx-info-hover text-glow-white shadow-lx-glow-accent' : 'bg-lx-accent hover:bg-lx-accent-hover')
+              isSubmittingAgent
+                ? 'bg-lx-accent opacity-50 cursor-not-allowed'
+                : 'bg-lx-accent hover:bg-lx-accent-hover cursor-pointer shadow-lx-glow-accent'
             ]"
           >
             {{ isSubmittingAgent ? t('common.saving') : t('common.save') }}
