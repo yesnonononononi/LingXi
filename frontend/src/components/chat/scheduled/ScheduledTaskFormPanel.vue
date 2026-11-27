@@ -29,11 +29,17 @@ const emit = defineEmits<{
 type FormState = {
   title: string;
   inputText: string;
+  /*
+   * 数字输入框的 v-model 会自动套 .number：输入是 number，清空后是空串。
+   * 所以这四格按 `number | ''` 如实建档 —— 曾把它们声明成 string，运行期拿到 number，
+   * 提交时一句 `.trim()` 就炸在用户脸上。
+   */
   /** 间隔以「秒」为唯一编辑单位：毫秒只能由整秒换算而来，往返无损。 */
-  intervalSeconds: number;
-  retryPercent: number;
-  targetSuccess: string;
-  maxRetries: number;
+  intervalSeconds: number | '';
+  retryPercent: number | '';
+  /** 留空 = 不限次数。 */
+  targetSuccess: number | '';
+  maxRetries: number | '';
   permission: ScheduledTaskPermissionMode;
   modelId: string;
   agentId: string;
@@ -99,7 +105,7 @@ function openEdit(task: ScheduledTaskVO): void {
     inputText: task.inputText,
     intervalSeconds: Math.round(task.intervalMs / 1000),
     retryPercent: task.retryIntervalPercent,
-    targetSuccess: task.targetSuccessCount == null ? '' : String(task.targetSuccessCount),
+    targetSuccess: task.targetSuccessCount ?? '',
     maxRetries: task.maxConsecutiveRetries,
     permission: task.permissionMode,
     modelId: task.modelId ?? '',
@@ -141,8 +147,8 @@ function submit(): void {
     emit('invalid', t('chat.scheduledTasks.validation.inputRequired'));
     return;
   }
-  const targetRaw = form.targetSuccess.trim();
-  const targetSuccessCount = targetRaw ? Number(targetRaw) : null;
+  // 清空即「不限次数」；其余交给整数校验，不再从字符串 parse。
+  const targetSuccessCount = form.targetSuccess === '' ? null : Number(form.targetSuccess);
   if (targetSuccessCount !== null && (!Number.isInteger(targetSuccessCount) || targetSuccessCount < 1)) {
     emit('invalid', t('chat.scheduledTasks.validation.targetInvalid'));
     return;
@@ -233,7 +239,7 @@ defineExpose({ openCreate, openEdit, markUploadRetry });
       <label class="flex flex-col gap-1">
         <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.targetSuccess') }}</span>
         <input
-          v-model="form.targetSuccess"
+          v-model.number="form.targetSuccess"
           type="number"
           min="1"
           :placeholder="t('chat.scheduledTasks.fields.unlimited')"
