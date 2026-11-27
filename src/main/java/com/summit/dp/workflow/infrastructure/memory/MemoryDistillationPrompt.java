@@ -30,11 +30,10 @@ public final class MemoryDistillationPrompt {
             判定规则：
             1. 只记录从工具输出、文件变更或用户明确陈述中确认的客观事实，禁止凭空推测。
             2. 没有值得跨轮保留的新知识（纯闲聊、简单问答、无新约定）就返回 {"skip": true}；宁 skip 不凑数。
-            3. work：记录本次在当前项目下的进度、改动要点、用户纠偏与待办/阻塞（无工作区时可置 null）。
+            3. work：只记录本轮在当前项目下的关键进展、设计决策与真正未完的待办/阻塞（无工作区时可置 null）；禁止记录「已创建/修改/回读某文件、校验通过」等操作流水；本轮已闭环或将自动落盘的事项不得写入 pending。
             4. projectWikis：只写「现有 wiki 大纲」里看不到的稳定知识（模块职责、架构约束、踩坑、关键入口）；
                优先追加到已有 wikiName，别把同一主题拆成多篇；确需新建时本次最多新建 1 篇。
-            5. userMemories：只写跨项目通用的用户习惯、代码/流程偏好或显式纠偏，并对照现有用户记忆判重；
-               现有记忆剩余预算不足时，宁可少写或不写。
+            5. userMemories：只写用户明确表达的跨项目长期习惯、代码/流程偏好或显式纠偏（一次性任务指令不算偏好），并对照现有用户记忆判重；现有记忆剩余预算不足时，宁可少写或不写。
             6. 每条结论一行、80 字以内，单次每类最多 5 条。
 
             JSON 输出模板示例：
@@ -43,7 +42,6 @@ public final class MemoryDistillationPrompt {
               "work": {
                 "title": "修复记忆索引缓存并补充用户记忆写入",
                 "facts": ["MemoryWikiIndexCache 改为对比目录 size+mtime 指纹，变更后无需重启即刻生效"],
-                "corrections": ["wiki 与用户长期记忆的 token 上限必须保持一致（3000）"],
                 "pending": []
               },
               "projectWikis": [
@@ -153,7 +151,6 @@ public final class MemoryDistillationPrompt {
     public record WorkEntry(
             String title,
             List<String> facts,
-            List<String> corrections,
             List<String> pending) {
     }
 

@@ -112,7 +112,6 @@ class MemoryDistillationServiceTest {
                   "work": {
                     "title": "自动记忆沉淀落地",
                     "facts": ["新增 MemoryDistillationService"],
-                    "corrections": ["wiki 与用户记忆上限保持一致"],
                     "pending": []
                   },
                   "projectWikis": [
@@ -142,7 +141,6 @@ class MemoryDistillationServiceTest {
         String workBody = Files.readString(workFile, StandardCharsets.UTF_8);
         assertTrue(workBody.contains("自动记忆沉淀落地（执行 200）"), workBody);
         assertTrue(workBody.contains("新增 MemoryDistillationService"), workBody);
-        assertTrue(workBody.contains("wiki 与用户记忆上限保持一致"), workBody);
 
         String updatedWiki = Files.readString(existingWiki.resolve("记忆系统.md"), StandardCharsets.UTF_8);
         assertTrue(updatedWiki.contains("旁路沉淀监听 ExecutionCompleteEvent"), updatedWiki);
@@ -202,6 +200,96 @@ class MemoryDistillationServiceTest {
         // 截断只影响输入体积，占用刻度仍按真实全文汇报，模型据此判断已超预算。
         assertTrue(input.contains("上限 20"), input);
         assertTrue(input.contains("剩余 0"), input);
+    }
+
+    @Test
+    void slicesToCurrentTurnSoPreviousTurnMessagesAndToolCallsDoNotRetrigger() {
+        when(compactClient.isAutoDistillEnabled()).thenReturn(true);
+        when(compactClient.hasCompactModel()).thenReturn(true);
+        when(sessionRepository.findById(1L)).thenReturn(Optional.of(Session.builder().id(1L).workspaceId(null).build()));
+
+        List<ToolCallRequest> oldCalls = java.util.stream.IntStream.range(0, 5)
+                .mapToObj(i -> new ToolCallRequest("old-" + i, "read_file", i, "{\"path\":\"old.java\"}"))
+                .toList();
+        Execution multiTurn = Execution.builder()
+                .id("exec-multi")
+                .agentRequest(AgentRequest.builder().build())
+                .messages(List.of(
+                        SystemMessageEntity.builder().text("system").build(),
+                        UserMessageEntity.from("前一轮旧问题：不要被重抽"),
+                        AiMessageEntity.builder().text("").toolCalls(oldCalls).build(),
+                        ToolMessageEntity.builder().id("old-0").name("read_file").toolOutput("旧工具输出").build(),
+                        AiMessageEntity.builder().text("前一轮旧回答").toolCalls(List.of()).build(),
+                        UserMessageEntity.from("本轮新问题：只看这一轮"),
+                        AiMessageEntity.builder().text("").toolCalls(List.of(
+                                new ToolCallRequest("new-0", "read_file", 0, "{\"path\":\"new.java\"}"))).build(),
+                        ToolMessageEntity.builder().id("new-0").name("read_file").toolOutput("新工具输出").build(),
+                        AiMessageEntity.builder().text("本轮新回答").toolCalls(List.of()).build()))
+                .build();
+        when(executionRepository.findById("600")).thenReturn(Optional.of(multiTurn));
+        when(fileRecordManager.listRecords("600")).thenReturn(List.of());
+
+        // 前一轮有 5 次工具调用，但本轮仅 1 次，未达到阈值 3 时应跳过。
+        service().distill("600", 1L);
+        verify(compactClient, never()).chat(anyString(), anyString());
+
+        // 有文件编辑放行后，送入模型的对话切片仅包含本轮消息，不含前一轮旧文本。
+        when(fileRecordManager.listRecords("600")).thenReturn(List.of(
+                FileRecord.builder().filePath("src/NewFile.java").build()));
+        when(compactClient.chat(anyString(), anyString())).thenReturn(Optional.of("{\"skip\":true}"));
+        service().distill("600", 1L);
+
+        ArgumentCaptor<String> userInput = ArgumentCaptor.forClass(String.class);
+        verify(compactClient).chat(anyString(), userInput.capture());
+        assertTrue(userInput.getValue().contains("本轮新问题：只看这一轮"), userInput.getValue());
+        assertFalse(userInput.getValue().contains("前一轮旧问题"), userInput.getValue());
+    }
+
+    @Test
+    void expandsAutoDistilledBulletsInOutlineAndDeduplicatesExistingEntries() throws Exception {
+        Path wikiDir = Files.createDirectories(projectDir.resolve(".lingxi/memory/wiki"));
+        Path specWiki = wikiDir.resolve("后端规范.md");
+        String initialWiki = """
+                # 后端规范
+
+                ## 分层约定
+                - 应用层不直接依赖 PO
+
+                ## 自动沉淀（2026-11-27）
+                - 禁止在非仓储层硬编码 SQL
+                """;
+        Files.writeString(specWiki, initialWiki, StandardCharsets.UTF_8);
+        String initialUserMemory = Files.readString(userMemoryFile, StandardCharsets.UTF_8);
+
+        when(compactClient.isAutoDistillEnabled()).thenReturn(true);
+        when(compactClient.hasCompactModel()).thenReturn(true);
+        when(sessionRepository.findById(1L)).thenReturn(Optional.of(Session.builder().id(1L).workspaceId(2L).build()));
+        when(workspaceRepository.findById(2L)).thenReturn(Optional.of(new Workspace(2L, "proj", projectDir.toString())));
+        when(executionRepository.findById("700")).thenReturn(Optional.of(executionWithCalls(3)));
+        when(fileRecordManager.listRecords("700")).thenReturn(List.of());
+        when(compactClient.chat(anyString(), anyString())).thenReturn(Optional.of("""
+                {
+                  "skip": false,
+                  "work": null,
+                  "projectWikis": [
+                    { "wikiName": "后端规范.md", "entries": ["禁止在非仓储层硬编码 SQL。"] }
+                  ],
+                  "userMemories": [
+                    "已有偏好：回复使用中文"
+                  ]
+                }
+                """));
+
+        service().distill("700", 1L);
+
+        ArgumentCaptor<String> userInput = ArgumentCaptor.forClass(String.class);
+        verify(compactClient).chat(anyString(), userInput.capture());
+        String outlineInput = userInput.getValue();
+        assertTrue(outlineInput.contains("后端规范.md：分层约定 | 近期沉淀：禁止在非仓储层硬编码 SQL"), outlineInput);
+        assertFalse(outlineInput.contains("自动沉淀（2026-11-27）"), outlineInput);
+
+        assertEquals(initialWiki, Files.readString(specWiki, StandardCharsets.UTF_8));
+        assertEquals(initialUserMemory, Files.readString(userMemoryFile, StandardCharsets.UTF_8));
     }
 
     @SuppressWarnings("unchecked")

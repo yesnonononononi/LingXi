@@ -21,7 +21,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * 只读检查点上下文提取器：从执行快照还原对话切片，并关联本轮真实修改文件清单。
+ * 只读检查点上下文提取器：从执行快照提取**本轮增量**对话切片（最后一条用户消息之后），并关联本轮真实修改文件清单。
  *
  * <p>独立提取供旁路记忆沉淀只读消费，不触发或修改任何执行状态。</p>
  */
@@ -39,7 +39,7 @@ public class ExecutionContextExtractor {
     private final FileRecordManager fileRecordManager;
 
     /**
-     * 按执行 ID 提取客观上下文：用户提问、工具调用摘要/输出、AI 回复以及真实修改的文件清单。
+     * 按执行 ID 提取本轮客观上下文：最后一条用户消息起的提问、工具调用摘要/输出、AI 回复以及真实修改的文件清单。
      */
     public Optional<ExtractedExecution> extract(String executionId) {
         if (executionId == null || executionId.isBlank()) {
@@ -50,7 +50,7 @@ public class ExecutionContextExtractor {
             log.debug("记忆沉淀跳过：未找到执行快照 executionId={}", executionId);
             return Optional.empty();
         }
-        List<Message> messages = execution.getMessages() == null ? List.of() : execution.getMessages();
+        List<Message> messages = currentTurnMessages(execution.getMessages() == null ? List.of() : execution.getMessages());
 
         List<String> segments = new ArrayList<>();
         int toolCallCount = 0;
@@ -92,6 +92,16 @@ public class ExecutionContextExtractor {
         String conversation = joinTailWithinBudget(segments);
         List<String> editedFiles = collectEditedFiles(executionId);
         return Optional.of(new ExtractedExecution(editedFiles, toolCallCount, conversation));
+    }
+
+    /** 只截取最后一条用户消息及之后的增量，防止同会话前序轮次的旧结论与旧工具调用反复进入沉淀池。 */
+    private List<Message> currentTurnMessages(List<Message> messages) {
+        for (int index = messages.size() - 1; index >= 0; index--) {
+            if (messages.get(index) instanceof UserMessageEntity) {
+                return messages.subList(index, messages.size());
+            }
+        }
+        return messages;
     }
 
     private List<String> collectEditedFiles(String executionId) {

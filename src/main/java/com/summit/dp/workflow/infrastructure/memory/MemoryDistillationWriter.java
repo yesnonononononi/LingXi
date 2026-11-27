@@ -14,7 +14,10 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 /**
  * 旁路记忆沉淀落盘器：将结构化 JSON 结果分别写入工作记忆、项目 wiki 与用户长期记忆，
@@ -25,10 +28,11 @@ import java.util.List;
 @RequiredArgsConstructor
 public class MemoryDistillationWriter {
 
-    /** 输入侧 wiki 大纲的预算：最多列出 20 篇、每篇 6 个标题、单标题 20 字。 */
+    /** 输入侧 wiki 大纲的预算：最多列出 20 篇、每篇 6 个标题、单标题 20 字，最近自动沉淀最多展开 3 条。 */
     private static final int MAX_OUTLINE_WIKIS = 20;
     private static final int MAX_OUTLINE_HEADINGS = 6;
     private static final int MAX_OUTLINE_HEADING_CHARS = 20;
+    private static final int MAX_AUTO_SECTION_BULLETS = 3;
 
     private final UserMemoryStore userMemoryStore;
     private final ObjectProvider<MemoryWikiManager> wikiManagers;
@@ -87,7 +91,7 @@ public class MemoryDistillationWriter {
                     outline.add("- （其余篇目未列出）");
                     break;
                 }
-                outline.add("- " + name + "：" + headings(manager.findWikiDetail(name)));
+                outline.add("- " + name + "：" + headings(name, manager.findWikiDetail(name)));
             }
             return List.copyOf(outline);
         } catch (Exception error) {
@@ -136,8 +140,7 @@ public class MemoryDistillationWriter {
                     ? "# " + LocalDate.now(ZoneId.systemDefault()) + "\n\n" + section
                     : existing + (existing.endsWith("\n\n") ? "" : (existing.endsWith("\n") ? "\n" : "\n\n")) + section;
             Files.writeString(target, updated, StandardCharsets.UTF_8);
-            return "facts=" + size(work.facts()) + ",corrections=" + size(work.corrections())
-                    + ",pending=" + size(work.pending());
+            return "facts=" + size(work.facts()) + ",pending=" + size(work.pending());
         } catch (Exception error) {
             log.warn("写入工作记忆失败: executionId={}, reason={}", executionId, error.getMessage());
             return "failed";
@@ -165,6 +168,12 @@ public class MemoryDistillationWriter {
                 manager.loadWikis(workspace);
                 String targetName = entry.wikiName().strip();
                 boolean exists = manager.getWikis().contains(targetName);
+                String existingBody = exists ? manager.findWikiDetail(targetName) : "";
+                items = deduplicateAgainst(items, existingBody);
+                if (items.isEmpty()) {
+                    landed.add(targetName + ":DEDUP");
+                    continue;
+                }
                 String bulletBlock = formatBullets(items);
                 String content = exists
                         ? "\n\n## 自动沉淀（" + LocalDate.now(ZoneId.systemDefault()) + "）\n" + bulletBlock
@@ -187,11 +196,15 @@ public class MemoryDistillationWriter {
         return landed;
     }
 
-    /** @return 落盘摘要，未写入时返回 {@code none} */
+    /** @return 落盘摘要，未写入时返回 {@code none} 或 {@code dedup} */
     private String persistUserMemories(List<String> items) {
         List<String> validItems = cleanItems(items);
         if (validItems.isEmpty()) {
             return "none";
+        }
+        validItems = deduplicateAgainst(validItems, userMemoryStore.read());
+        if (validItems.isEmpty()) {
+            return "dedup";
         }
         try {
             userMemoryStore.write(formatBullets(validItems), true);
@@ -225,23 +238,101 @@ public class MemoryDistillationWriter {
                 .toList();
     }
 
-    private String headings(String body) {
+    /**
+     * 抽取 wiki 大纲摘要：常规小节标题 + 最近「自动沉淀」段的尾部条目首句，
+     * 避免日期标题成为判重盲区，同时跳过与篇名同义的一级标题（仅无任何其它内容时兜底保留）。
+     */
+    private String headings(String wikiName, String body) {
         if (body == null || body.isBlank()) {
             return "（空）";
         }
-        List<String> heads = body.lines()
-                .filter(line -> line.startsWith("#"))
-                .map(line -> line.replaceAll("^#+\\s*", "").strip())
-                .filter(head -> !head.isEmpty())
-                .limit(MAX_OUTLINE_HEADINGS)
-                .map(head -> head.length() > MAX_OUTLINE_HEADING_CHARS
-                        ? head.substring(0, MAX_OUTLINE_HEADING_CHARS) + "…" : head)
-                .toList();
-        return heads.isEmpty() ? "（无小节标题）" : String.join(" / ", heads);
+        String fileBaseName = stripExtension(wikiName);
+        String h1Fallback = null;
+        boolean inAutoSection = false;
+        List<String> normalHeadings = new ArrayList<>();
+        List<String> autoBullets = new ArrayList<>();
+
+        for (String rawLine : body.lines().toList()) {
+            String trimmed = rawLine.strip();
+            if (trimmed.startsWith("#")) {
+                String head = trimmed.replaceAll("^#+\\s*", "").strip();
+                if (head.isEmpty()) {
+                    continue;
+                }
+                if (head.startsWith("自动沉淀")) {
+                    inAutoSection = true;
+                    continue;
+                }
+                inAutoSection = false;
+                if (trimmed.matches("^#\\s+.*") && head.equals(fileBaseName)) {
+                    h1Fallback = head;
+                    continue;
+                }
+                if (normalHeadings.size() < MAX_OUTLINE_HEADINGS) {
+                    normalHeadings.add(clipHeading(head));
+                }
+            } else if (inAutoSection && (trimmed.startsWith("- ") || trimmed.startsWith("* "))) {
+                String bullet = trimmed.substring(2).strip();
+                if (!bullet.isEmpty()) {
+                    autoBullets.add(clipHeading(bullet));
+                }
+            }
+        }
+
+        List<String> recentAuto = autoBullets.size() <= MAX_AUTO_SECTION_BULLETS
+                ? autoBullets
+                : autoBullets.subList(autoBullets.size() - MAX_AUTO_SECTION_BULLETS, autoBullets.size());
+
+        if (normalHeadings.isEmpty() && recentAuto.isEmpty()) {
+            return h1Fallback != null ? clipHeading(h1Fallback) : "（无小节标题）";
+        }
+        String headingPart = String.join(" / ", normalHeadings);
+        if (recentAuto.isEmpty()) {
+            return headingPart;
+        }
+        String autoPart = "近期沉淀：" + String.join(" / ", recentAuto);
+        return headingPart.isEmpty() ? autoPart : headingPart + " | " + autoPart;
+    }
+
+    private String clipHeading(String text) {
+        return text.length() > MAX_OUTLINE_HEADING_CHARS
+                ? text.substring(0, MAX_OUTLINE_HEADING_CHARS) + "…" : text;
+    }
+
+    /** 写入前基于归一化行文本去重，挡掉与既有内容或同批候选中重复的条目。 */
+    private List<String> deduplicateAgainst(List<String> candidates, String existingContent) {
+        Set<String> seen = new HashSet<>();
+        if (existingContent != null && !existingContent.isBlank()) {
+            existingContent.lines()
+                    .map(this::normalizeForDedup)
+                    .filter(norm -> !norm.isEmpty())
+                    .forEach(seen::add);
+        }
+        List<String> unique = new ArrayList<>(candidates.size());
+        for (String candidate : candidates) {
+            String norm = normalizeForDedup(candidate);
+            if (!norm.isEmpty() && seen.add(norm)) {
+                unique.add(candidate);
+            }
+        }
+        return List.copyOf(unique);
+    }
+
+    private String normalizeForDedup(String line) {
+        if (line == null) {
+            return "";
+        }
+        String normalized = line.strip()
+                .replaceFirst("^[-*•]\\s+", "")
+                .replaceAll("\\s+", " ")
+                .replaceAll("[。；;,.，]+$", "")
+                .strip()
+                .toLowerCase(Locale.ROOT);
+        return normalized;
     }
 
     private boolean hasWorkContent(MemoryDistillationPrompt.WorkEntry work) {
-        return hasContent(work.facts()) || hasContent(work.corrections()) || hasContent(work.pending());
+        return hasContent(work.facts()) || hasContent(work.pending());
     }
 
     private boolean hasContent(List<String> items) {
@@ -253,7 +344,6 @@ public class MemoryDistillationWriter {
         String title = work.title() == null || work.title().isBlank() ? "会话工作记录" : work.title().strip();
         sb.append("## ").append(title).append("（执行 ").append(executionId).append("）\n");
         appendSubList(sb, "客观事实", work.facts());
-        appendSubList(sb, "用户纠偏", work.corrections());
         appendSubList(sb, "待办与阻塞", work.pending());
         return sb.toString().stripTrailing() + "\n";
     }

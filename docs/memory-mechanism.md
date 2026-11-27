@@ -121,15 +121,15 @@ flowchart TD
 - 门禁三项缺一不可：开关开启（`user_configs.auto_memory_distill`，个性化设置页底部开关）、
   专用压缩模型可用、本次有文件编辑或工具调用达阈值。
   开启开关时若没有可用压缩模型，保存配置会被直接拒绝，不会留下「开了但永远不生效」的状态。
-- 触发来源是**真实证据**：`ExecutionContextExtractor` 从执行检查点取对话切片、工具调用总数，
+- 触发来源是**真实证据**：`ExecutionContextExtractor` 从执行检查点仅截取**最后一条用户消息起**的本轮增量上下文与工具调用数（不把历史轮次的旧结论与旧调用反复送入沉淀池），
   以及 `FileRecordManager` 里真实改动的去重文件列表，不靠模型自述。
 - 输入侧给足判断依据（`MemoryDistillationPrompt#buildUserInput`）：现有用户记忆的正文 + 真实占用刻度
-  （约 N / 上限 M / 剩余多少）、项目 wiki **大纲**（篇名 + 最多 6 个小节标题，最多 20 篇）、
-  本轮真实改动文件清单。只给篇名不给小节，模型没法判断「写过没有」，只能按名字硬凑，这是 wiki 反复膨胀的根因。
+  （约 N / 上限 M / 剩余多少）、项目 wiki **大纲**（篇名 + 最多 6 个小节标题，最多 20 篇；遇到 `## 自动沉淀` 日期段时展开近期最多 3 条 bullet 首句）、
+  本轮真实改动文件清单。只给篇名不给小节、或 `自动沉淀` 段对模型呈盲区，模型没法判断「写过没有」，只能按名字硬凑或重复追加。
   用户记忆正文按 `max-tokens` 按行截断后才进输入（截断处写明被截掉的量），
   所以「记忆越写越长 → 沉淀输入跟着膨胀」不会发生；刻度仍报真实总量，模型据此知道已超预算并自行收敛。
-- 分流规则：客观事实 / 用户纠偏 → `work`；模块知识 → `projectWikis`（已存在则 `APPEND`，不存在则 `CREATE`）；
-  跨项目偏好 → `userMemories`。模型可以返回 `skip` 表示本次没有值得沉淀的内容。
+- 分流与去重规则：`work` 只记关键进展/决策（`facts`）与真正未完待办（`pending`），不设容易诱发臆测的纠偏栏，也禁止写入「创建/回读通过」类流水账；
+  `projectWikis`（已存在则 `APPEND`，不存在则 `CREATE`）与 `userMemories` 在落盘前均会对既有正文做一次行级归一化去重，直接跳过重复条目；模型也可返回 `skip` 表示本次无需沉淀。
   提示词另要求每条结论一行、80 字以内、每类最多 5 条、单次最多新建 1 篇 wiki —— 沉淀是追加写，
   一次啰嗦就是长期超限的源头。
 - 失败处理：任何异常都只 `warn`，不影响主会话终态通知与 SSE。队列只有一条线程，
@@ -149,9 +149,9 @@ flowchart TD
 | 同上 | INFO | `step=done` | result=`persisted`/`skip`/`parse-failed`，modelMs、rawChars、costMs（端到端） |
 | `MemoryDistillationWriter` | INFO | `step=persist` | 实际落了什么：work 各类条数、每篇 wiki 的 `名称:APPEND/CREATE items=N`、user 条数 |
 
-- 精简结果直接挂在落盘行上：`compact→2800token` 表示已精简且写回后的 token 数，`compact-skipped` 表示发起过精简但产物不合格、保留原文。
+- 精简结果直接挂在落盘行上：`compact→2800token` 表示已精简且写回后的 token 数，`compact-skipped` 表示发起过精简但产物不合格、保留原文；若与既有条目完全撞车会显示 `DEDUP` / `dedup`。
 - `costMs` 与 `modelMs` 的差是提取 + 判重 + 落盘 + 精简的真实耗时；`input.userMemoryTokens` 超过上限说明该次判重只看到截断后的部分。
-- 排查顺序：没有 `step=start` 就往前翻 DEBUG（入队 / 上下文 / 阈值）；有 `start` 无 `done` 说明卡在模型调用或落盘。
+- 排查顺序：没有 `step=start` 就往前翻 DEBUG（入队 / 上下文 / 阈值）；有 `start` 无 `done` 说明卡在模型调用或落盘。`local` / `dev` 配置下 INFO 及以上全量日志额外滚动写入 `${LOG_DIR}/backend-dev.log`（`warn-error.log` 仍保持 WARN+ 专供错误日志面板）。
 
 ## 八、配置项一览
 
