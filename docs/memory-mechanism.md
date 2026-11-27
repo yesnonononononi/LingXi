@@ -68,6 +68,9 @@ MemoryLoader.resolve(loaders, workspace, history)   ← 根会话与子 Agent �
 - 目录回执的 `mergeReminder` 按**实际被裁剪**触发（条数或字符预算），文案给总篇数与本次列出篇数，
   并列出至多 3 组疑似重复篇目、引导 `write_wiki` 合并；目录干净时该字段整个不出现。
   它**只进本次回执**，不进系统提示词索引。
+- **写入口收口**（`MemoryWriteGuardPolicy`，`order = -830`）：拦截 `write_file`/`edit_file` 对项目
+  `.lingxi/memory/wiki/` 与 `user/memory.md` 的直接写入，在越界审批（`-800`）前明确报错并导流至
+  `write_wiki` / `write_user_memory`；`delete_file` 放行，保留清理废弃 wiki 的出口。
 
 名称相似度的唯一口径是 `MemoryWikiNames`（纯字符串、无 IO）：`normalize` 去掉目录前缀、`.md`、空白/下划线/连字符并转小写；
 `similar` 要求较短一侧 ≥2 字符（否则 `a.md` 与 `ab.md` 会被判成重名）。
@@ -131,6 +134,9 @@ flowchart TD
   主模型持有完整会话上下文与篇目正文，判重质量远高于只看摘要的旁路；旁路曾按「篇名 + 小节标题」的大纲判重，
   实测在长调研轮里 5 条写入全是既有正文的同义改写（判重依据是骨架、落盘去重只挡逐字），故整体摘除 wiki 写入职责。
   模型若仍吐出旧版 `projectWikis` 字段，由宽容绑定（`FAIL_ON_UNKNOWN_PROPERTIES=false`）忽略，不落盘。
+- **长任务收尾轻提醒**（`WikiUpdateReminderInterceptor`，`order = -500`）：跟随 `autoMemoryDistill` 开关，
+  仅在根会话绑定工作区、具备 `write_wiki` 权限、本轮尚未调用过 `write_wiki` 且本轮工具调用总数 **达到** `min-tool-calls`（20，与沉淀门禁同口径 `≥`）时，
+  注入一次带 `markPendingCompaction()` 的轻提醒并续轮（每轮至多 1 次，无新长期知识可直接结束回复、禁止凑数）。
 - 分流与去重规则：`work` 只记关键进展/决策（`facts`）与真正未完待办（`pending`），不设容易诱发臆测的纠偏栏，也禁止写入「创建/回读通过」类流水账；
   `userMemories` 落盘前对既有正文做一次行级归一化去重，直接跳过重复条目；模型也可返回 `skip` 表示本次无需沉淀。
   **跨库门槛靠提示词**：`userMemories` 只收「换个完全不同的项目/技术栈依然成立」的条目，
@@ -195,7 +201,8 @@ lingxi:
 
 - 后端定向用例：`MemoryWikiToolTest`、`MemoryWikiSearchTest`、`MemoryWikiWriterTest`、
   `MemoryWikiIndexCacheTest`、`MemoryWikiIndexLoaderTest`、`MemoryWikiPromptTest`、
-  `MemoryMonitorTest`、`MemoryDistillationServiceTest`、`UserMemoryLoaderTest`、`UserMemoryWriterTest`、
+  `MemoryDistillationServiceTest`、`WikiUpdateReminderInterceptorTest`、
+  `MemoryWriteGuardPolicyTest`、`UserMemoryLoaderTest`、`UserMemoryWriterTest`、
   `UserConfigAutoMemoryDistillTest`。
 - 前端：`frontend/tests/toolDisplayNames.test.ts`（「读取记忆/检索记忆/写入记忆」展示名唯一性）、
   `frontend/tests/personalizationTabContract.test.cjs`（个性化页开关契约）。

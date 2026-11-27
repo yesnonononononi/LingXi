@@ -217,7 +217,8 @@ class MemoryDistillationServiceTest {
                         AiMessageEntity.builder().text("").toolCalls(List.of(
                                 new ToolCallRequest("new-0", "read_file", 0, "{\"path\":\"new.java\"}"))).build(),
                         ToolMessageEntity.builder().id("new-0").name("read_file").toolOutput("新工具输出").build(),
-                        AiMessageEntity.builder().text("本轮新回答").toolCalls(List.of()).build()))
+                        AiMessageEntity.builder().text("本轮新回答").toolCalls(List.of()).build(),
+                        UserMessageEntity.from("系统收尾提醒").markPendingCompaction()))
                 .build();
         when(executionRepository.findById("600")).thenReturn(Optional.of(multiTurn));
         when(fileRecordManager.listRecords("600")).thenReturn(List.of());

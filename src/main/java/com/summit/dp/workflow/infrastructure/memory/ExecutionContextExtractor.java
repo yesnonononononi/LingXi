@@ -50,7 +50,7 @@ public class ExecutionContextExtractor {
             log.debug("记忆沉淀跳过：未找到执行快照 executionId={}", executionId);
             return Optional.empty();
         }
-        List<Message> messages = currentTurnMessages(execution.getMessages() == null ? List.of() : execution.getMessages());
+        List<Message> messages = sliceCurrentTurn(execution.getMessages());
 
         List<String> segments = new ArrayList<>();
         int toolCallCount = 0;
@@ -94,14 +94,28 @@ public class ExecutionContextExtractor {
         return Optional.of(new ExtractedExecution(editedFiles, toolCallCount, conversation));
     }
 
-    /** 只截取最后一条用户消息及之后的增量，防止同会话前序轮次的旧结论与旧工具调用反复进入沉淀池。 */
-    private List<Message> currentTurnMessages(List<Message> messages) {
+    /**
+     * 只截取最后一条真实用户消息及之后的增量，防止同会话前序轮次的旧结论与旧工具调用反复进入沉淀池。
+     *
+     * <p>跳过框架或拦截器注入的合成用户消息（{@code pendingCompaction} / {@code contextContract}），
+     * 避免收尾轻提醒、清单通知等反过来截断本轮消息范围。</p>
+     */
+    static List<Message> sliceCurrentTurn(List<Message> messages) {
+        if (messages == null || messages.isEmpty()) {
+            return List.of();
+        }
+        int fallbackUserIndex = -1;
         for (int index = messages.size() - 1; index >= 0; index--) {
-            if (messages.get(index) instanceof UserMessageEntity) {
-                return messages.subList(index, messages.size());
+            if (messages.get(index) instanceof UserMessageEntity user) {
+                if (!user.hasCompactionMarker() && !user.hasContextContract()) {
+                    return messages.subList(index, messages.size());
+                }
+                if (fallbackUserIndex < 0) {
+                    fallbackUserIndex = index;
+                }
             }
         }
-        return messages;
+        return fallbackUserIndex >= 0 ? messages.subList(fallbackUserIndex, messages.size()) : messages;
     }
 
     private List<String> collectEditedFiles(String executionId) {
