@@ -49,7 +49,8 @@ class QaToolDefinitionAndPromptTest {
         // 主理人 77，成员 88；名单里天然也含 77，正则必须锁到「主理人的 agentId 是 77」整句。
         List<AgentVO> team = List.of(agent(77L, "交付总监", "统筹"), agent(88L, "工程师", "写代码"));
 
-        String prompt = TeamPromptComposer.memberPrompt("人设", team, 88L, 77L, "协作团队");
+        String prompt = TeamPromptComposer.memberPrompt("人设",
+                new TeamPromptComposer.TeamContext(team, 88L, 77L, "协作团队"), true);
 
         assertTrue(Pattern.compile("主理人的 agentId 是 77").matcher(prompt).find(),
                 "必须显式渲染出主理人 agentId 整句，否则成员只能从名单猜 id");
@@ -60,7 +61,8 @@ class QaToolDefinitionAndPromptTest {
     @Test
     @DisplayName("T02 memberPrompt：主理人 id 缺失时用占位文案，不产生 null 字面量")
     void memberPromptHandlesMissingCommander() {
-        String prompt = TeamPromptComposer.memberPrompt("人设", List.of(agent(88L, "工程师", "x")), 88L, null, "团队");
+        String prompt = TeamPromptComposer.memberPrompt("人设",
+                new TeamPromptComposer.TeamContext(List.of(agent(88L, "工程师", "x")), 88L, null, "团队"), true);
         assertTrue(prompt.contains("主理人的 agentId 是 未提供"));
         assertFalse(prompt.contains("null"));
     }

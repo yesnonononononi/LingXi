@@ -88,7 +88,7 @@ class RequestPreparerModelFallbackTest {
             .skillRootResolver(new SkillRootResolver(""))
             .chatImageResolver(new ChatImageResolver(new InMemorySessionDraftImageStore()))
             .systemPromptBuilder(new BusinessSystemPromptBuilder("",
-                    workspace -> workspace == null ? "" : "wiki=" + workspace.workDir()))
+                    (workspace, toolSpec) -> workspace == null ? "" : "wiki=" + workspace.workDir()))
             .runtimeConfigurations(RuntimeConfigurationTestSupport.create())
             .build();
 

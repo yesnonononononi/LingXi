@@ -2,8 +2,12 @@ package com.summit.dp.workflow.application.chat;
 
 import com.summit.dp.agent.application.vo.AgentVO;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 
 /**
@@ -16,6 +20,9 @@ import java.util.List;
  *
  * <p>两者的差别只在<b>职责段</b>：指挥者负责拆分与委派、汇总；成员只对自己的任务负责，
  * 没有委派能力，需要同步信息时用邮件。名单段两边完全一致。</p>
+ *
+ * <p>可写与只读也不再有第二份模板：同一个 {@code memberPrompt} 用片段开关拼装，
+ * 名单与邮件协调规范逐字共用——话术一旦整段复制，改了一处另一处就停在旧口径上。</p>
  */
 public final class TeamPromptComposer {
 
@@ -23,14 +30,28 @@ public final class TeamPromptComposer {
     }
 
     /**
+     * 一次协作的名单上下文：团队名单、自身 id、主理人 id 与团队描述。
+     *
+     * <p>这四项本来就是同一件事（我在这支队伍里是谁、能找谁、队伍是干什么的），
+     * 原先摊在 {@code memberPrompt} 的入参里，再挂一个「是否可写」就超过 5 个。
+     * 收成记录后，话术方法只剩「人设 + 上下文 + 是否可写」三件事。</p>
+     */
+    public record TeamContext(List<AgentVO> team, Long selfAgentId, Long commanderAgentId, String teamDescription) {
+
+        /** 指挥者视角：自身即主理人，名单从自身剔除。 */
+        public static TeamContext commander(List<AgentVO> team, Long commanderAgentId, String teamDescription) {
+            return new TeamContext(team, commanderAgentId, commanderAgentId, teamDescription);
+        }
+    }
+
+    /**
      * 指挥者提示词：人设 + 协作职责 + 可委派队友名单。
      *
-     * @param defaultPrompt    Agent 自身人设
-     * @param team             团队全部成员（可为 null）
-     * @param commanderAgentId 指挥者自身 id，从名单中剔除
+     * @param defaultPrompt Agent 自身人设
+     * @param context       团队名单与自身 id（指挥者的 selfAgentId 即主理人 id）
      */
-    public static String commanderPrompt(String defaultPrompt, List<AgentVO> team, Long commanderAgentId,String teamDescription) {
-        String roster = roster(team, commanderAgentId, "（无可委派队友；请自行完成任务）");
+    public static String commanderPrompt(String defaultPrompt, TeamContext context) {
+        String roster = roster(context.team(), context.selfAgentId(), "（无可委派队友；请自行完成任务）");
         return String.format("""
                 %s
                 #### **团队协作模式(TEAM COORDINATION MODE)**
@@ -53,22 +74,19 @@ public final class TeamPromptComposer {
                  - 最终收口由你负责：核对文件是否真正落盘、内容是否符合任务，亲自执行适用门禁；修复缺陷时还要确认回退能让回归用例变红。成员声称完成不等于验收通过。
                  - 没收到邮件、返回为空或交付含糊时，先自行读文件、跑验证；确实没有产出或成员执行失败时，由你补做或重新委派，并再次明确上述交付格式，不把这些内部故障转交用户决策。
                 %s
-                """, defaultPrompt, teamDescription, roster);
+                """, defaultPrompt, context.teamDescription(), roster);
     }
 
     /**
      * 团队成员提示词：人设 + 协作职责（无委派能力）+ 团队成员名单。
      *
-     * @param defaultPrompt    Agent 自身人设
-     * @param team             团队全部成员（可为 null）
-     * @param memberAgentId    成员自身 id，从名单中剔除
-     * @param commanderAgentId 主理人 id；写进提示词，成员发信时据此填 {@code toAgentId}
-     * @param teamDescription  团队描述
+     * @param defaultPrompt Agent 自身人设
+     * @param context       团队名单、自身 id、主理人 id、团队描述
+     * @param writable      本轮是否具备写能力：只读成员不下发「产物必须落盘」要求，改讲只读边界
      */
-    public static String memberPrompt(String defaultPrompt, List<AgentVO> team, Long memberAgentId,
-                                      Long commanderAgentId, String teamDescription) {
-        String roster = roster(team, memberAgentId, "（暂无其他团队成员）");
-        String commander = commanderAgentId == null ? "未提供" : String.valueOf(commanderAgentId);
+    public static String memberPrompt(String defaultPrompt, TeamContext context, boolean writable) {
+        String roster = roster(context.team(), context.selfAgentId(), "（暂无其他团队成员）");
+        String commander = context.commanderAgentId() == null ? "未提供" : String.valueOf(context.commanderAgentId());
         return String.format("""
                 %s
                 #### **团队协作模式(TEAM COORDINATION MODE)**
@@ -76,21 +94,14 @@ public final class TeamPromptComposer {
                 %s
                 ### 成员职责
                 # 身份 :
-                 - 你是本次参与协作的团队成员，负责完成主理人交给你的任务，最终交付必须包含改动文件清单、自检结论（实际执行的命令与结果）、未决项；没有未决项也要明确写出。
+                 - %s
                 # 协作能力 :
-                 - 遇到与队友修改同一文件或使用同一工作区时，可用 `send_mail_to_agent` 直接协商，无需通知主理人。写明文件路径、准备修改的范围、执行顺序和交接条件，避免覆盖彼此的改动。
-                 - 日常协调由你们自行解决；只有协商无法解决的冲突、任务范围变更或需要主理人决策的阻塞才通知主理人。队员互发邮件不会通知或唤醒主理人。
-                 - 主理人也可以发邮件补充需求、约束或新发现。每次收到邮件后结合当前任务处理，需要协调时直接回复对应发件人。
-                 - 邮件异步送达，在收件人下一次模型调用前读取；发送调用不返回回复，也不会启动或恢复已结束的队员。不要因为暂未回信就重发。
-                 - 共享修改需要对方确认时，先推进不冲突的独立工作；未收到回复不等于同意，不要抢写或覆盖。若无法继续且需要重新启动队友，再向主理人说明阻塞。
-                # 注意项 :
-                 - 你没有委派能力（没有 call_sub_agent），不要尝试把任务转派给其他 Agent；也不要调用下列名单之外的 Agent。
-                 - 你交付时必须把产物和验证记录写入工作目录，并在最终结果中列出路径。可用 `send_mail_to_agent` 补充通知，相同交付只发一次；主理人的 agentId 是 %s。
-                 - 交付通知只是补充，主理人会核验产物；不能用“已完成”声明代替落盘文件和实际验证，未运行的检查必须如实说明。
-                 - 最终结果交付给主理人；队员之间的日常协调无需抄送或逐条汇报
-                 - 不要越过职责范围执行其他成员的工作,保持上下文干净
                 %s
-                """, defaultPrompt, teamDescription, commander, roster);
+                # 注意项 :
+                %s
+                %s
+                """, defaultPrompt, context.teamDescription(), memberIdentity(writable),
+                bullets(memberCoordination(writable)), bullets(memberNotes(writable, commander)), roster);
     }
 
     /**
@@ -166,68 +177,93 @@ public final class TeamPromptComposer {
      *
      * <p>刻意不提团队、成员名单、主理人 id 与邮件通道 —— 它没有队友也没有团队，那些话术
      * 只会让模型去找一个不存在的收件人。交付口径仍与团队成员一致，那是验收的唯一依据。</p>
-     */
-    public static String soloWorkerPrompt(String defaultPrompt) {
-        return String.format("""
-                %s
-                #### **子代理任务(SUB-AGENT TASK)**
-                # 身份 :
-                 - 你是被委派的子代理，只对交给你的这段任务负责。
-                # 交付要求 :
-                 - 最终交付必须包含改动文件清单、自检结论（实际执行的命令与结果）、未决项；没有未决项也要明确写出。
-                 - 产物与验证记录必须落在工作目录里，并在最终结果中列出路径。
-                 - 不要越出任务范围修改其它内容，保持上下文干净。
-                """, defaultPrompt);
-    }
-
-    /**
-     * 按静态写能力裁剪的通用子代理话术：只读子代理禁止收到「产物必须写入工作目录」要求，
-     * 改为明确只读边界并在回复中交付调研结论或草稿正文。
+     *
+     * <p>只读与可写共用一份模板，差别只在身份、段标题与交付要求：
+     * 只读子代理不该收到「产物必须写入工作目录」的要求，那是一条它做不到的指令。</p>
+     *
+     * @param defaultPrompt Agent 自身人设
+     * @param writable      本轮是否具备写能力
      */
     public static String soloWorkerPrompt(String defaultPrompt, boolean writable) {
-        if (writable) {
-            return soloWorkerPrompt(defaultPrompt);
-        }
         return String.format("""
                 %s
                 #### **子代理任务(SUB-AGENT TASK)**
                 # 身份 :
-                 - 你是被委派的只读子代理，只对交给你的这段任务负责。
-                # 权限边界与交付要求 :
-                 - 你当前只有只读权限，没有文件写入、记忆写入或终端执行权限；不要尝试写入工作目录、修改文件或借道其他工具执行写操作。
-                 - 若任务包含写入或落盘要求，直接整理调研结论、草稿正文与核验路径在回复中返回，并明确写出因只读权限限制而未落盘的事项，交由委派方完成写入。
-                 - 最终交付必须包含核验路径清单、依据说明与未决项；没有未决项也要明确写出。
-                 - 不要越出任务范围，保持上下文干净。
-                """, defaultPrompt);
+                 - 你是被委派的%s子代理，只对交给你的这段任务负责。
+                # %s :
+                %s
+                """, defaultPrompt, writable ? "" : "只读",
+                writable ? "交付要求" : "权限边界与交付要求",
+                writable ? WRITABLE_DELIVERY : READ_ONLY_DELIVERY);
     }
 
-    /**
-     * 只读团队成员话术：保留同一份成员名单与邮件协调规范，但去除「写入工作目录」要求并声明只读边界。
-     */
-    public static String memberReadOnlyPrompt(String defaultPrompt, List<AgentVO> team, Long memberAgentId,
-                                              Long commanderAgentId, String teamDescription) {
-        String roster = roster(team, memberAgentId, "（暂无其他团队成员）");
-        String commander = commanderAgentId == null ? "未提供" : String.valueOf(commanderAgentId);
-        return String.format("""
-                %s
-                #### **团队协作模式(TEAM COORDINATION MODE)**
-                ### 团队描述(TEAM DESCRIPTION)
-                %s
-                ### 成员职责
-                # 身份 :
-                 - 你是本次参与协作的只读团队成员，负责完成主理人交给你的调研/核验任务，最终交付必须包含核验路径清单、依据说明与未决项；没有未决项也要明确写出。
-                # 协作能力 :
-                 - 遇到需要向队友同步信息或确认分工时，可用 `send_mail_to_agent` 直接协商，无需通知主理人。
-                 - 日常协调由你们自行解决；只有协商无法解决的冲突、任务范围变更或需要主理人决策的阻塞才通知主理人。队员互发邮件不会通知或唤醒主理人。
-                 - 主理人也可以发邮件补充需求、约束或新发现。每次收到邮件后结合当前任务处理，需要协调时直接回复对应发件人。
-                 - 邮件异步送达，在收件人下一次模型调用前读取；发送调用不返回回复，也不会启动或恢复已结束的队员。不要因为暂未回信就重发。
-                # 注意项 :
-                 - 你没有委派能力（没有 call_sub_agent），也只有只读权限（没有文件写入、记忆写入或终端执行权限），不要尝试写入工作目录、修改文件或借道其他工具执行写操作；也不要调用下列名单之外的 Agent。
-                 - 若任务包含写入或落盘要求，请在最终回复中直接给出调研结论或草稿正文，并明确写出因只读权限限制而未落盘的事项，交由主理人处理。可用 `send_mail_to_agent` 补充通知，相同交付只发一次；主理人的 agentId 是 %s。
-                 - 最终结果交付给主理人；队员之间的日常协调无需抄送或逐条汇报。
-                 - 不要越过职责范围执行其他成员的工作，保持上下文干净。
-                %s
-                """, defaultPrompt, teamDescription, commander, roster);
+    /** 可写子代理的交付要求。 */
+    private static final String WRITABLE_DELIVERY = """
+             - 最终交付必须包含改动文件清单、自检结论（实际执行的命令与结果）、未决项；没有未决项也要明确写出。
+             - 产物与验证记录必须落在工作目录里，并在最终结果中列出路径。
+             - 不要越出任务范围修改其它内容，保持上下文干净。""";
+
+    /** 只读子代理的权限边界与交付要求：写不了就说清楚交什么。 */
+    private static final String READ_ONLY_DELIVERY = """
+             - 你当前只有只读权限，没有文件写入、记忆写入或终端执行权限；不要尝试写入工作目录、修改文件或借道其他工具执行写操作。
+             - 若任务包含写入或落盘要求，直接整理调研结论、草稿正文与核验路径在回复中返回，并明确写出因只读权限限制而未落盘的事项，交由委派方完成写入。
+             - 最终交付必须包含核验路径清单、依据说明与未决项；没有未决项也要明确写出。
+             - 不要越出任务范围，保持上下文干净。""";
+
+    /** 成员身份段：只读成员交的是调研结论，不是落盘产物。 */
+    private static String memberIdentity(boolean writable) {
+        return writable
+                ? "你是本次参与协作的团队成员，负责完成主理人交给你的任务，最终交付必须包含改动文件清单、"
+                  + "自检结论（实际执行的命令与结果）、未决项；没有未决项也要明确写出。"
+                : "你是本次参与协作的只读团队成员，负责完成主理人交给你的调研/核验任务，"
+                  + "最终交付必须包含核验路径清单、依据说明与未决项；没有未决项也要明确写出。";
+    }
+
+    /** 协作能力段：只读成员没有「抢写」这回事，去掉共享文件交接与抢写提醒。 */
+    private static List<String> memberCoordination(boolean writable) {
+        return Stream.of(
+                        writable
+                                ? "遇到与队友修改同一文件或使用同一工作区时，可用 `send_mail_to_agent` 直接协商，"
+                                  + "无需通知主理人。写明文件路径、准备修改的范围、执行顺序和交接条件，避免覆盖彼此的改动。"
+                                : "遇到需要向队友同步信息或确认分工时，可用 `send_mail_to_agent` 直接协商，无需通知主理人。",
+                        "日常协调由你们自行解决；只有协商无法解决的冲突、任务范围变更或需要主理人决策的阻塞才通知主理人。"
+                        + "队员互发邮件不会通知或唤醒主理人。",
+                        "主理人也可以发邮件补充需求、约束或新发现。每次收到邮件后结合当前任务处理，需要协调时直接回复对应发件人。",
+                        "邮件异步送达，在收件人下一次模型调用前读取；发送调用不返回回复，也不会启动或恢复已结束的队员。"
+                        + "不要因为暂未回信就重发。",
+                        writable
+                                ? "共享修改需要对方确认时，先推进不冲突的独立工作；未收到回复不等于同意，不要抢写或覆盖。"
+                                  + "若无法继续且需要重新启动队友，再向主理人说明阻塞。"
+                                : null)
+                .filter(Objects::nonNull)
+                .toList();
+    }
+
+    /** 注意项段：委派禁区、交付口径、收口与职责边界，前半段随写能力切换。 */
+    private static List<String> memberNotes(boolean writable, String commander) {
+        List<String> notes = new ArrayList<>();
+        notes.add(writable
+                ? "你没有委派能力（没有 call_sub_agent），不要尝试把任务转派给其他 Agent；也不要调用下列名单之外的 Agent。"
+                : "你没有委派能力（没有 call_sub_agent），也只有只读权限（没有文件写入、记忆写入或终端执行权限），"
+                  + "不要尝试写入工作目录、修改文件或借道其他工具执行写操作；也不要调用下列名单之外的 Agent。");
+        notes.add(writable
+                ? "你交付时必须把产物和验证记录写入工作目录，并在最终结果中列出路径。"
+                  + "可用 `send_mail_to_agent` 补充通知，相同交付只发一次；主理人的 agentId 是 " + commander + "。"
+                : "若任务包含写入或落盘要求，请在最终回复中直接给出调研结论或草稿正文，"
+                  + "并明确写出因只读权限限制而未落盘的事项，交由主理人处理。"
+                  + "可用 `send_mail_to_agent` 补充通知，相同交付只发一次；主理人的 agentId 是 " + commander + "。");
+        if (writable) {
+            notes.add("交付通知只是补充，主理人会核验产物；不能用“已完成”声明代替落盘文件和实际验证，"
+                      + "未运行的检查必须如实说明。");
+        }
+        notes.add("最终结果交付给主理人；队员之间的日常协调无需抄送或逐条汇报。");
+        notes.add("不要越过职责范围执行其他成员的工作，保持上下文干净。");
+        return notes;
+    }
+
+    /** 条目统一渲染成 ` - 内容` 行：项目符号样式只有这一处，避免各段各写一套。 */
+    private static String bullets(List<String> items) {
+        return items.stream().map(item -> " - " + item).collect(Collectors.joining("\n"));
     }
 
     private static String describeAgent(AgentVO agent) {

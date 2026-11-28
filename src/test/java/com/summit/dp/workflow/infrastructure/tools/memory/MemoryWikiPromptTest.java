@@ -44,7 +44,7 @@ class MemoryWikiPromptTest {
         Files.createDirectories(project.resolve("wiki"));
         Files.writeString(project.resolve("wiki/module.md"), "模块正文");
 
-        String prompt = builder().buildRootPrompt("角色规则", null, spec(project));
+        String prompt = builder().buildRootPrompt("角色规则", null, spec(project), writableSpec());
 
         assertTrue(prompt.startsWith("固定全局规则\n\n" + PRODUCT_SECTIONS + "\n\n角色规则\n\n"), prompt);
         assertTrue(prompt.contains("## 三层记忆与项目 wiki"), prompt);
@@ -56,7 +56,7 @@ class MemoryWikiPromptTest {
     @Test
     @DisplayName("未指定项目时保留「可以继续交流」的出口")
     void unselectedProjectKeepsAnExit() {
-        String prompt = builder().buildRootPrompt("角色规则", null, null);
+        String prompt = builder().buildRootPrompt("角色规则", null, null, writableSpec());
 
         assertTrue(prompt.contains("可以继续交流"), prompt);
         assertFalse(prompt.contains("项目 wiki 目录"), prompt);
@@ -69,7 +69,7 @@ class MemoryWikiPromptTest {
         member.setId(6L);
         member.setPrompt("成员职责");
 
-        String prompt = builder().buildMemberPrompt(member, null, spec(project));
+        String prompt = builder().buildMemberPrompt(member, null, spec(project), writableSpec());
 
         assertTrue(prompt.startsWith("成员职责"), prompt);
         assertTrue(prompt.contains("三层记忆规则"), prompt);
@@ -114,5 +114,12 @@ class MemoryWikiPromptTest {
 
     private WorkspaceSpec spec(Path root) {
         return new LingXiWorkspaceSpec("local", root.toString(), Map.of());
+    }
+
+    /** 可写档：这些用例验证的是记忆段拼装，不是权限裁剪（权限裁剪见下方闸门用例）。 */
+    private ToolSpec writableSpec() {
+        return ToolSpec.builder()
+                .toolList(List.of(ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI, ToolCatalog.WRITE_WIKI))
+                .build();
     }
 }

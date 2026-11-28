@@ -28,22 +28,14 @@ public class MemoryWikiPromptLoader implements ProjectMemoryPrompt {
     }
 
     @Override
-    public String load(WorkspaceSpec workspace) {
-        return formatPrompt("## 三层记忆与项目 wiki\n" + instructions + "\n\n", workspace);
-    }
-
-    @Override
     public String load(WorkspaceSpec workspace, ToolSpec toolSpec) {
-        if (toolSpec == null) {
-            return load(workspace);
-        }
         boolean canRead = grantsAny(toolSpec, READ_TOOLS);
         boolean canWrite = grantsAny(toolSpec, WRITE_TOOLS);
         if (!canRead && !canWrite) {
             return "";
         }
         if (canWrite) {
-            return load(workspace);
+            return formatPrompt("## 三层记忆与项目 wiki\n" + instructions + "\n\n", workspace);
         }
         // 只读代理仅具备检索与查阅能力：禁止下发 write_wiki 写入规范，避免诱导其反复尝试写操作。
         String readOnlyHeader = """

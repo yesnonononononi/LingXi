@@ -21,6 +21,10 @@ class BusinessSystemPromptBuilderTest {
     private static final String PRODUCT_SECTIONS =
             RenderSyntaxPrompt.SECTION + "\n\n" + ProductDocsPrompt.SECTION + "\n\n" + DevEnvironmentPrompt.SECTION;
 
+    /** 可写档：根提示词测试不关心记忆段，用显式可写清单代替「toolSpec 传 null」这种隐式默认。 */
+    private static final ToolSpec WRITABLE_SPEC = ToolSpec.builder()
+            .toolList(List.of(ToolCatalog.WRITE_FILE)).build();
+
 
     @Test
     void preferencesSitBetweenDefaultsAndTeamWithoutLosingMultilineInstructions() {
@@ -29,7 +33,7 @@ class BusinessSystemPromptBuilderTest {
         preferences.setTitle(" 小林 ");
         preferences.setReplyStyle(ReplyStylePreset.DIRECT.getContent());
         preferences.setCustomInstruction(" 先给结论\n再说明证据 ");
-        String prompt = new BusinessSystemPromptBuilder("默认规则").buildRootPrompt("团队模式", preferences);
+        String prompt = new BusinessSystemPromptBuilder("默认规则").buildRootPrompt("团队模式", preferences, null, WRITABLE_SPEC);
         assertEquals("默认规则\n\n" + PRODUCT_SECTIONS + "\n\n# 用户个性化偏好\n\n"
                 + "## 助手名字\n与用户交流时，使用用户指定的助手名字：\n灵犀\n\n"
                 + "## 用户称呼\n称呼用户时，使用以下称呼：\n小林\n\n"
@@ -42,10 +46,10 @@ class BusinessSystemPromptBuilderTest {
         PersonalizationVO preferences = new PersonalizationVO();
         preferences.setReplyStyle("  用东北话回答，先给结论  ");
         assertEquals(PRODUCT_SECTIONS + "\n\n# 用户个性化偏好\n\n## 回复风格\n用东北话回答，先给结论",
-                new BusinessSystemPromptBuilder("").buildRootPrompt(null, preferences));
+                new BusinessSystemPromptBuilder("").buildRootPrompt(null, preferences, null, WRITABLE_SPEC));
 
         preferences.setReplyStyle("");
-        assertEquals(PRODUCT_SECTIONS, new BusinessSystemPromptBuilder("").buildRootPrompt(null, preferences));
+        assertEquals(PRODUCT_SECTIONS, new BusinessSystemPromptBuilder("").buildRootPrompt(null, preferences, null, WRITABLE_SPEC));
     }
 
     @Test
@@ -55,31 +59,31 @@ class BusinessSystemPromptBuilderTest {
         preferences.setTitle("");
         preferences.setReplyStyle("");
         BusinessSystemPromptBuilder builder = new BusinessSystemPromptBuilder("默认规则");
-        assertEquals("默认规则\n\n" + PRODUCT_SECTIONS + "\n\n团队模式", builder.buildRootPrompt("团队模式", preferences));
+        assertEquals("默认规则\n\n" + PRODUCT_SECTIONS + "\n\n团队模式", builder.buildRootPrompt("团队模式", preferences, null, WRITABLE_SPEC));
         // 渲染语法是产品能力说明，与「全局规则/角色」是否为空无关：没有别的内容时它就是全部内容。
-        assertEquals(PRODUCT_SECTIONS, new BusinessSystemPromptBuilder("").buildRootPrompt(null, preferences));
+        assertEquals(PRODUCT_SECTIONS, new BusinessSystemPromptBuilder("").buildRootPrompt(null, preferences, null, WRITABLE_SPEC));
         preferences.setCustomInstruction("只输出必要信息");
         assertEquals(PRODUCT_SECTIONS + "\n\n# 用户个性化偏好\n\n## 用户偏好与自定义指令\n只输出必要信息",
-                new BusinessSystemPromptBuilder("").buildRootPrompt(null, preferences));
+                new BusinessSystemPromptBuilder("").buildRootPrompt(null, preferences, null, WRITABLE_SPEC));
     }
 
     @Test
     void rootKeepsGlobalRulesBeforeRoleAndPreservesInternalNewlines() {
         BusinessSystemPromptBuilder builder = new BusinessSystemPromptBuilder("  全局规则\n第二条  ");
-        assertEquals("全局规则\n第二条\n\n" + PRODUCT_SECTIONS + "\n\n角色提示", builder.buildRootPrompt("  角色提示  "));
-        assertEquals("全局规则\n第二条\n\n" + PRODUCT_SECTIONS + "\n\n另一个角色", builder.buildRootPrompt("另一个角色"));
+        assertEquals("全局规则\n第二条\n\n" + PRODUCT_SECTIONS + "\n\n角色提示", builder.buildRootPrompt("  角色提示  ", null, null, WRITABLE_SPEC));
+        assertEquals("全局规则\n第二条\n\n" + PRODUCT_SECTIONS + "\n\n另一个角色", builder.buildRootPrompt("另一个角色", null, null, WRITABLE_SPEC));
     }
 
     @Test
     void emptySectionsDoNotLeaveSeparators() {
         BusinessSystemPromptBuilder configured = new BusinessSystemPromptBuilder(" 全局规则 ");
-        assertEquals("全局规则\n\n" + PRODUCT_SECTIONS, configured.buildRootPrompt(null));
-        assertEquals("全局规则\n\n" + PRODUCT_SECTIONS, configured.buildRootPrompt(" \n "));
+        assertEquals("全局规则\n\n" + PRODUCT_SECTIONS, configured.buildRootPrompt(null, null, null, WRITABLE_SPEC));
+        assertEquals("全局规则\n\n" + PRODUCT_SECTIONS, configured.buildRootPrompt(" \n ", null, null, WRITABLE_SPEC));
 
         BusinessSystemPromptBuilder empty = new BusinessSystemPromptBuilder(null);
-        assertEquals(PRODUCT_SECTIONS + "\n\n角色提示", empty.buildRootPrompt(" 角色提示 "));
-        assertEquals(PRODUCT_SECTIONS, empty.buildRootPrompt(null));
-        assertEquals(PRODUCT_SECTIONS, new BusinessSystemPromptBuilder(" \n ").buildRootPrompt(" \n "));
+        assertEquals(PRODUCT_SECTIONS + "\n\n角色提示", empty.buildRootPrompt(" 角色提示 ", null, null, WRITABLE_SPEC));
+        assertEquals(PRODUCT_SECTIONS, empty.buildRootPrompt(null, null, null, WRITABLE_SPEC));
+        assertEquals(PRODUCT_SECTIONS, new BusinessSystemPromptBuilder(" \n ").buildRootPrompt(" \n ", null, null, WRITABLE_SPEC));
     }
 
     @Test
@@ -93,7 +97,7 @@ class BusinessSystemPromptBuilderTest {
         TeamVO team = TeamVO.builder().commanderAgentId(5L).description("团队描述")
                 .agents(List.of(member, commander)).build();
 
-        String prompt = new BusinessSystemPromptBuilder("全局规则").buildMemberPrompt(member, team);
+        String prompt = new BusinessSystemPromptBuilder("全局规则").buildMemberPrompt(member, team, null, WRITABLE_SPEC);
 
         assertTrue(prompt.startsWith("成员人设\n"));
         assertTrue(prompt.contains("团队描述"));
@@ -109,7 +113,7 @@ class BusinessSystemPromptBuilderTest {
         member.setId(6L);
         member.setPrompt("成员人设");
 
-        String prompt = new BusinessSystemPromptBuilder("").buildMemberPrompt(member, null);
+        String prompt = new BusinessSystemPromptBuilder("").buildMemberPrompt(member, null, null, WRITABLE_SPEC);
         // 没有团队就没有主理人与队友名单：走独任执行者话术，交付口径不变
         assertFalse(prompt.contains("主理人的 agentId 是"), "无团队时不该出现主理人说法: " + prompt);
         assertFalse(prompt.contains("暂无其他团队成员"));
@@ -170,10 +174,10 @@ class BusinessSystemPromptBuilderTest {
             context.register(RenderSyntaxPrompt.class);
             context.register(ProductDocsPrompt.class);
             context.register(DevEnvironmentPrompt.class);
-            context.registerBean(ProjectMemoryPrompt.class, () -> workspace -> "");
+            context.registerBean(ProjectMemoryPrompt.class, () -> (workspace, toolSpec) -> "");
             context.refresh();
             assertEquals("配置规则\n\n" + PRODUCT_SECTIONS + "\n\n角色提示",
-                    context.getBean(BusinessSystemPromptBuilder.class).buildRootPrompt("角色提示"));
+                    context.getBean(BusinessSystemPromptBuilder.class).buildRootPrompt("角色提示", null, null, WRITABLE_SPEC));
         }
     }
 }

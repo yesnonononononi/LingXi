@@ -36,7 +36,7 @@ public class BusinessSystemPromptBuilder {
     private final ProductPromptSections productPromptSections;
 
     public BusinessSystemPromptBuilder(String globalPrompt) {
-        this(globalPrompt, workspace -> "", ProductPromptSections.defaults());
+        this(globalPrompt, (workspace, toolSpec) -> "", ProductPromptSections.defaults());
     }
 
     /** 记忆段可替换、产品事实段取默认组合：委派链路只关心成员提示词，不需要装配这些段。 */
@@ -53,29 +53,17 @@ public class BusinessSystemPromptBuilder {
         this.productPromptSections = productPromptSections;
     }
 
-    /** 空段不产生分隔符，未配置偏好时保持原有提示词。 */
-    public String buildRootPrompt(String agentPrompt) {
-        return buildRootPrompt(agentPrompt, null);
-    }
-
-    /** 偏好置于默认规则与团队职责之间，最终内容随本次请求定稿。 */
-    public String buildRootPrompt(String agentPrompt, PersonalizationVO personalization) {
-        return buildRootPrompt(agentPrompt, personalization, null);
-    }
-
     /**
      * 根提示词：全局规则 → 产品事实段 → 用户偏好 → 角色职责 → 项目记忆。
      *
      * <p>产品事实段（渲染语法 / 产品文档 / 后端构建环境）紧跟全局规则：它们讲的都是
      * 「平台怎么用、环境什么样」，排在用户偏好之前，用户改自己的偏好时不会碰掉这些说明。</p>
+     *
+     * <p>只保留这一个入口：{@code toolSpec} 决定记忆规则段裁剪成哪一版，多一个「不带限额」的
+     * 重载就等于留一条漏传后静默越权的路。</p>
      */
-    public String buildRootPrompt(String agentPrompt, PersonalizationVO personalization, WorkspaceSpec workspace) {
-        return buildRoot(agentPrompt, personalization, projectMemoryPrompt.load(workspace));
-    }
-
-    /** 按本轮静态工具清单裁剪根提示词中的记忆规则段；不新增同名重载，保持单类重载受控。 */
-    public String buildRootPromptForTools(String agentPrompt, PersonalizationVO personalization,
-                                          WorkspaceSpec workspace, ToolSpec toolSpec) {
+    public String buildRootPrompt(String agentPrompt, PersonalizationVO personalization,
+                                  WorkspaceSpec workspace, ToolSpec toolSpec) {
         return buildRoot(agentPrompt, personalization, projectMemoryPrompt.load(workspace, toolSpec));
     }
 
@@ -104,11 +92,6 @@ public class BusinessSystemPromptBuilder {
         return sections.isEmpty() ? "" : "# 用户个性化偏好\n\n" + String.join("\n\n", sections);
     }
 
-    /** 子委派沿用成员职责，不额外继承根执行的全局规则。 */
-    public String buildMemberPrompt(AgentVO agent, TeamVO team) {
-        return buildMemberPrompt(agent, team, null);
-    }
-
     /**
      * 成员提示词：职责与名单 → 项目记忆，全部是跨委派恒定的内容。
      *
@@ -118,24 +101,20 @@ public class BusinessSystemPromptBuilder {
      * <p>刻意不带渲染语法段与委派上下文：前者是给用户的正文契约；后者每次委派都不同，
      * 而框架把系统消息当<b>稳定前缀</b>——复用子会话时一旦内容变了就如实替换并宣布前缀失效
      * （{@code SYSTEM_PROMPT_REPLACED}），放进来等于每次委派都把整段前缀打穿。</p>
-     */
-    public String buildMemberPrompt(AgentVO agent, TeamVO team, WorkspaceSpec workspace) {
-        return buildMemberPrompt(agent, team, workspace, null);
-    }
-
-    /**
-     * 按静态能力裁剪的成员提示词：只读成员不再收到写工作目录与 {@code write_wiki} 要求，
-     * 保持跨委派静态稳定且不越权诱导。
+     *
+     * <p>只保留这一个入口：{@code toolSpec} 决定成员话术取可写版还是只读版，
+     * 多一个不带它的重载就等于留一条静默按「能力全开」下发话术的路。</p>
      */
     public String buildMemberPrompt(AgentVO agent, TeamVO team, WorkspaceSpec workspace, ToolSpec toolSpec) {
         boolean writable = isWritable(toolSpec);
-        String rolePrompt = team == null
-                ? TeamPromptComposer.soloWorkerPrompt(agent.getPrompt(), writable)
-                : (writable
-                        ? TeamPromptComposer.memberPrompt(agent.getPrompt(), team.getAgents(), agent.getId(),
-                                team.getCommanderAgentId(), team.getDescription())
-                        : TeamPromptComposer.memberReadOnlyPrompt(agent.getPrompt(), team.getAgents(), agent.getId(),
-                                team.getCommanderAgentId(), team.getDescription()));
+        String rolePrompt;
+        if (team == null) {
+            rolePrompt = TeamPromptComposer.soloWorkerPrompt(agent.getPrompt(), writable);
+        } else {
+            rolePrompt = TeamPromptComposer.memberPrompt(agent.getPrompt(),
+                    new TeamPromptComposer.TeamContext(team.getAgents(), agent.getId(),
+                            team.getCommanderAgentId(), team.getDescription()), writable);
+        }
         String memoryPrompt = projectMemoryPrompt.load(workspace, toolSpec);
         return memoryPrompt.isEmpty() ? rolePrompt : rolePrompt + "\n" + memoryPrompt;
     }
@@ -144,11 +123,11 @@ public class BusinessSystemPromptBuilder {
      * 本轮是否具备写能力：判据是「白名单点名 **且** 未被黑名单禁用」，而不是裸查 whiteList ——
      * 只读档（Plan 语义 → READ_ONLY_REVIEW）只把写工具塞进黑名单，静态清单里仍在，
      * 只看清单会把只读会话误判成可写。
+     *
+     * <p>{@code toolSpec} 由 {@code ToolListProcessor#processSpec} 产出，恒非空：
+     * 这里不再把「传入 null」解释成「能力全开」——那正是一条静默越权的后门。</p>
      */
     private static boolean isWritable(ToolSpec toolSpec) {
-        if (toolSpec == null) {
-            return true;
-        }
         return WRITABLE_TOOLS.stream().anyMatch(toolSpec::grants);
     }
 }

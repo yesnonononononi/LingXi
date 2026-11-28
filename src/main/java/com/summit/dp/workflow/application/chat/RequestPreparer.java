@@ -605,7 +605,7 @@ public class RequestPreparer {
             // 每轮读最新偏好；未设置时不创建配置，也不向提示词插入空段。
             PersonalizationVO personalization = personalizationRepository.findById(LocalInstance.SETTINGS_ROW_ID)
                     .map(PersonalizationConvert::toVO).orElse(null);
-            systemPrompt = systemPromptBuilder.buildRootPromptForTools(
+            systemPrompt = systemPromptBuilder.buildRootPrompt(
                     agentPrompt, personalization, context.workspace(), toolSpec);
             memory = MemoryLoader.resolve(memoryLoaders, context.workspace(), context.messageList());
         }
