@@ -11,7 +11,6 @@ import type {
   ChatMessageItemSlotProps,
   ChatMessageSlotOverrides,
   ChatMessageUserBodySlotProps,
-  ProcessSubAgentSlotProps,
   ProcessThoughtSlotProps,
   ProcessToolSlotProps,
 } from '../../types/chatMessageSlots';
@@ -30,6 +29,7 @@ import type {
   ChecklistPanelSlotProps,
   PendingQueuePanelSlotProps,
   TaskProgressSlotOverrides,
+  TeamCollabPanelSlotProps,
 } from '../../types/taskProgressSlots';
 import type {ImageProcessItem} from '../../utils/readImageTools';
 import type {RendererContext} from '../../components/chat/process/processRenderers';
@@ -60,7 +60,6 @@ declare module '../slots/contract' {
     'conversation.message.item': {readonly kind: 'single'; readonly owner: ChatMessageItemSlotProps};
     'conversation.process.thought': {readonly kind: 'single'; readonly owner: ProcessThoughtSlotProps};
     'conversation.process.tool': {readonly kind: 'single'; readonly owner: ProcessToolSlotProps};
-    'conversation.process.subAgent': {readonly kind: 'single'; readonly owner: ProcessSubAgentSlotProps};
 
     'interaction.approvalCard': {readonly kind: 'single'; readonly owner: InteractionCardSlotProps};
     'interaction.planCard': {readonly kind: 'single'; readonly owner: InteractionCardSlotProps};
@@ -71,6 +70,7 @@ declare module '../slots/contract' {
 
     'taskProgress.backgroundPanel': {readonly kind: 'single'; readonly owner: BackgroundPanelSlotProps};
     'taskProgress.checklistPanel': {readonly kind: 'single'; readonly owner: ChecklistPanelSlotProps};
+    'taskProgress.teamCollabPanel': {readonly kind: 'single'; readonly owner: TeamCollabPanelSlotProps};
     'taskProgress.pendingQueuePanel': {readonly kind: 'single'; readonly owner: PendingQueuePanelSlotProps};
 
     'conversation.chat.node': {
@@ -124,7 +124,6 @@ export const LEGACY_SLOT_MAPPINGS: readonly LegacySlotMapping[] = [
   {domain: 'chatMessage', field: 'messageItem' satisfies keyof ChatMessageSlotOverrides, slot: 'conversation.message.item'},
   {domain: 'chatMessage', field: 'processThought' satisfies keyof ChatMessageSlotOverrides, slot: 'conversation.process.thought'},
   {domain: 'chatMessage', field: 'processTool' satisfies keyof ChatMessageSlotOverrides, slot: 'conversation.process.tool'},
-  {domain: 'chatMessage', field: 'processSubAgent' satisfies keyof ChatMessageSlotOverrides, slot: 'conversation.process.subAgent'},
 
   {domain: 'interactionCard', field: 'approvalCard' satisfies keyof InteractionCardSlotOverrides, slot: 'interaction.approvalCard'},
   {domain: 'interactionCard', field: 'planCard' satisfies keyof InteractionCardSlotOverrides, slot: 'interaction.planCard'},
@@ -135,6 +134,7 @@ export const LEGACY_SLOT_MAPPINGS: readonly LegacySlotMapping[] = [
 
   {domain: 'taskProgress', field: 'backgroundPanel' satisfies keyof TaskProgressSlotOverrides, slot: 'taskProgress.backgroundPanel'},
   {domain: 'taskProgress', field: 'checklistPanel' satisfies keyof TaskProgressSlotOverrides, slot: 'taskProgress.checklistPanel'},
+  {domain: 'taskProgress', field: 'teamCollabPanel' satisfies keyof TaskProgressSlotOverrides, slot: 'taskProgress.teamCollabPanel'},
   {domain: 'taskProgress', field: 'pendingQueuePanel' satisfies keyof TaskProgressSlotOverrides, slot: 'taskProgress.pendingQueuePanel'},
 ];
 

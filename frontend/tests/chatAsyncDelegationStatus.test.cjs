@@ -57,34 +57,38 @@ test('asyncDelegation：状态点色与文案映射稳定', () => {
   assert.equal(subItemStatusLabel('cancelled'), '已取消');
 });
 
-test('AC-5 协同条成员色点：协作式委派下由子会话权威态驱动，不被工具 success 误判为完成', async t => {
+test('AC-5 团队胶囊成员色点：协作式委派下由子会话权威态驱动，不被工具 success 误判为完成', async t => {
   const { AgentToolName } = util('utils/toolNames.ts');
+  const { asyncSubSessionStatus } = util('utils/asyncDelegation.ts');
   const subSessions = reactive([{ id: '88', agentId: '5', agentName: '工程师', runStatus: 'RUNNING' }]);
+  const toolCall = {
+    id: 'tc-delegate', toolName: AgentToolName.CallSubAgent, status: 'success',
+    query: JSON.stringify({ agentId: 5, agentName: '工程师', task: '写代码', runtime_mode: 'async' }),
+    subSessionId: '88', order: 0,
+  };
   const message = reactive({
     id: 'a1', role: 'assistant', turnId: '101', timestamp: 0,
     content: '', isComplete: false,
-    toolCalls: [{
-      id: 'tc-delegate', toolName: AgentToolName.CallSubAgent, status: 'success',
-      query: JSON.stringify({ agentId: 5, agentName: '工程师', task: '写代码', runtime_mode: 'async' }),
-      subSessionId: '88', order: 0,
-    }],
+    toolCalls: [toolCall],
   });
-  const root = mountComponent(t, component('components/chat/ChatMessageItem.vue'), { message, isDark: true, subSessions });
+  const chatRoot = mountComponent(t, component('components/chat/ChatMessageItem.vue'), { message, isDark: true, subSessions });
 
-  const segment = find(root, node => node.props?.['data-testid'] === 'process-segment');
+  const segment = find(chatRoot, node => node.props?.['data-testid'] === 'process-segment');
   assert.equal(segment.props['data-process-mode'], 'live');
-  await nextTick();
-  // 新契约：运行态细节默认折叠，成员行在展开后可见（摘要行始终存在）。
-  const toggle = find(segment, node => node.props?.['data-testid'] === 'process-segment-toggle');
-  assert.ok(toggle, '运行态也必须有摘要行');
-  toggle.props.onClick();
-  await nextTick();
-  const member = find(root, node => node.tag === 'button' && String(node.props.title ?? '').startsWith('协作式委派'));
-  assert.ok(member, '协作式委派成员行必须带「结果将以邮件送达」提示');
-  assert.match(String(member.props.title), /邮件/);
-  const resolveDot = () => find(member, node => {
-    const cls = String(node.props.class ?? '');
-    return cls.includes('w-1.5') && cls.includes('rounded-full');
+
+  const members = reactive([{
+    id: '88', agentId: '5', agentName: '工程师', task: '写代码',
+    status: asyncSubSessionStatus(subSessions[0], toolCall),
+    subSession: subSessions[0],
+  }]);
+  const teamPanel = harness.componentFromSrc('components/chat/TeamCollabPanel.vue', {
+    compileId: 'async-delegation-team',
+    moduleStubs: [{ test: /\.css$/, exports: {} }],
+  });
+  const teamRoot = mountComponent(t, teamPanel, { members, expanded: true, isDark: true });
+  const resolveDot = () => find(teamRoot, node => {
+    const cls = String(node.props?.class ?? '');
+    return cls.includes('team-dot');
   });
   const dot = resolveDot();
   assert.ok(dot, '成员行必须有状态色点');
@@ -93,10 +97,12 @@ test('AC-5 协同条成员色点：协作式委派下由子会话权威态驱动
 
   subSessions[0].runStatus = 'IDLE';
   subSessions[0].lastOutcome = 'COMPLETED';
+  members[0].status = asyncSubSessionStatus(subSessions[0], toolCall);
   await nextTick();
   assert.match(resolveDot().props.class, /bg-lx-success/, '子会话完成后色点才可以是完成色');
 
   subSessions[0].lastOutcome = 'FAILED';
+  members[0].status = asyncSubSessionStatus(subSessions[0], toolCall);
   await nextTick();
   assert.match(resolveDot().props.class, /bg-lx-danger/, '子会话失败时色点必须是失败色');
 });
@@ -138,33 +144,37 @@ test('asyncDelegation：协作式子会话未出现 → 进行中（不回落 su
 
 test('AC-5 协作式委派：子会话尚未出现时不得抢先亮「完成」，须为进行中', async t => {
   const { AgentToolName } = util('utils/toolNames.ts');
+  const { asyncSubSessionStatus } = util('utils/asyncDelegation.ts');
+  const toolCall = {
+    id: 'tc-delegate-pending', toolName: AgentToolName.CallSubAgent, status: 'success',
+    query: JSON.stringify({ agentId: 5, agentName: '工程师', task: '写代码', runtime_mode: 'async' }),
+    subSessionId: '99', order: 0,
+  };
   const message = reactive({
     id: 'a-pending', role: 'assistant', turnId: '102', timestamp: 0,
     content: '', isComplete: false,
-    toolCalls: [{
-      id: 'tc-delegate-pending', toolName: AgentToolName.CallSubAgent, status: 'success',
-      query: JSON.stringify({ agentId: 5, agentName: '工程师', task: '写代码', runtime_mode: 'async' }),
-      subSessionId: '99', order: 0,
-    }],
+    toolCalls: [toolCall],
   });
   // 第一条实时事件到达前：props.subSessions 里还没有这个子会话。
   const subSessions = reactive([]);
-  const root = mountComponent(t, component('components/chat/ChatMessageItem.vue'), { message, isDark: true, subSessions });
+  const chatRoot = mountComponent(t, component('components/chat/ChatMessageItem.vue'), { message, isDark: true, subSessions });
 
-  const segment = find(root, node => node.props?.['data-testid'] === 'process-segment');
+  const segment = find(chatRoot, node => node.props?.['data-testid'] === 'process-segment');
   assert.equal(segment.props['data-process-mode'], 'live');
-  await nextTick();
-  // 新契约：细节默认折叠，先展开摘要行再取成员行。
-  const toggle = find(segment, node => node.props?.['data-testid'] === 'process-segment-toggle');
-  assert.ok(toggle, '运行态也必须有摘要行');
-  toggle.props.onClick();
-  await nextTick();
-  const member = find(root, node => node.tag === 'button' && String(node.props.title ?? '').startsWith('协作式委派'));
-  assert.ok(member, '协作式委派成员行必须渲染');
-  const dot = find(member, node => {
-    const cls = String(node.props.class ?? '');
-    return cls.includes('w-1.5') && cls.includes('rounded-full');
+
+  const teamPanel = harness.componentFromSrc('components/chat/TeamCollabPanel.vue', {
+    compileId: 'async-delegation-team',
+    moduleStubs: [{ test: /\.css$/, exports: {} }],
   });
+  const teamRoot = mountComponent(t, teamPanel, {
+    members: [{
+      id: '99', agentId: '5', agentName: '工程师', task: '写代码',
+      status: asyncSubSessionStatus(undefined, toolCall),
+    }],
+    expanded: true,
+    isDark: true,
+  });
+  const dot = find(teamRoot, node => String(node.props?.class ?? '').includes('team-dot'));
   assert.ok(dot, '成员行必须有状态色点');
   assert.match(dot.props.class, /bg-lx-warning/, '子会话未出现时协作式必须显示执行中');
   assert.doesNotMatch(dot.props.class, /bg-lx-success/, '不得抢先亮完成');

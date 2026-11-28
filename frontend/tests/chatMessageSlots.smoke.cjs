@@ -28,7 +28,7 @@ const chatViewPath = path.resolve(frontendRoot, 'src/views/chat/ChatView.vue');
  * <p>少一个就说明某个插槽从生产注册里掉了 —— 那正是这套用例要守的东西，
  * 所以这里是显式清单，而不是「表达式里有几个就认几个」。</p>
  */
-const REQUIRED_MESSAGE_SLOTS = ['actions', 'body', 'messageItem', 'processSubAgent', 'processThought', 'processTool', 'userBody'];
+const REQUIRED_MESSAGE_SLOTS = ['actions', 'body', 'messageItem', 'processThought', 'processTool', 'userBody'];
 
 app.setPath('userData', path.join(output, 'profile'));
 app.on('window-all-closed', () => {});

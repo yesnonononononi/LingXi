@@ -28,12 +28,12 @@ test('相邻 text 是边界，同文案不同身份不会合并，段身份不�
   assert.equal(buildProcessSegments(buildProcessTimeline(message)).at(-1)?.id, 'process:s3');
 });
 
-test('同一子会话在不同文本段内分别展示，段内重复委派合并但不跨边界提前', () => {
+test('委派工具在不同文本段内按原始工具项保留，不跨文本段合并', () => {
   const items = [tool('d1', AgentToolName.CallSubAgent, 0, { subSessionId: '88' }), text('t1', 1),
     tool('d2', AgentToolName.CallSubAgent, 2, { subSessionId: '88' }),
     tool('d3', AgentToolName.CallSubAgent, 3, { subSessionId: '88' })];
   const segments = buildProcessSegments(items).filter(part => part.kind === 'process');
-  assert.deepEqual(segments.map(part => part.detailItems.map(item => item.id)), [['sub-agents:d1'], ['sub-agents:d2']]);
+  assert.deepEqual(segments.map(part => part.detailItems.map(item => item.id)), [['d1'], ['d2', 'd3']]);
   assert.deepEqual(segments.map(part => part.items.length), [1, 2]);
 });
 

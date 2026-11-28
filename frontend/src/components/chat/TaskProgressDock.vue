@@ -3,33 +3,41 @@ import {computed, onMounted, onScopeDispose, ref, watch} from 'vue';
 import type {BackgroundTasksState} from '../../views/chat/useBackgroundTasks';
 import type {BackgroundTask} from '../../types/backgroundTask';
 import type {ChecklistState} from '../../views/chat/useChecklist';
+import type {SubSessionItem} from './SubAgentSidePanel.vue';
 import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import BackgroundTaskPanel from './BackgroundTaskPanel.vue';
 import ChecklistPanel from './ChecklistPanel.vue';
+import TeamCollabPanel from './TeamCollabPanel.vue';
 import './taskProgress.css';
 
 const props = withDefaults(defineProps<{
   background: BackgroundTasksState;
   checklist: ChecklistState;
+  subAgents?: SubSessionItem[];
+  activeSubSessionId?: string | number | null;
   isDark?: boolean;
   executing: boolean;
   /** 后台任务输出落点：交宿主的右侧预览面板，或留在列表下方。 */
   backgroundOutput?: 'preview' | 'inline';
-}>(), { backgroundOutput: 'inline' });
-const emit = defineEmits<{ openTask: [task: BackgroundTask] }>();
-type Panel = 'background' | 'checklist';
+}>(), { backgroundOutput: 'inline', subAgents: undefined, activeSubSessionId: null });
+const emit = defineEmits<{
+  openTask: [task: BackgroundTask];
+  selectSubSession: [id: string | number];
+}>();
+type Panel = 'background' | 'checklist' | 'team';
 const activePanel = ref<Panel | null>(null);
 const dock = ref<HTMLElement>();
 const order = ref<Panel[]>([]);
 const backgroundVisible = computed(() => props.background.tasks.value.length > 0 || !!props.background.error.value);
 const checklistVisible = computed(() => !!props.checklist.snapshot.value || !!props.checklist.error.value);
+const teamVisible = computed(() => (props.subAgents?.length ?? 0) > 0);
 function close() { activePanel.value = null; }
 function setExpanded(panel: Panel, expanded: boolean) { activePanel.value = expanded ? panel : null; }
-watch([backgroundVisible, checklistVisible], ([background, checklist]) => {
-  const visible = (panel: Panel) => panel === 'background' ? background : checklist;
+watch([backgroundVisible, checklistVisible, teamVisible], ([background, checklist, team]) => {
+  const visible = (panel: Panel) => panel === 'background' ? background : panel === 'checklist' ? checklist : team;
   // 新出现的胶囊追加在右侧，已有入口不因异步回查而跳位。
   order.value = order.value.filter(visible);
-  for (const panel of ['background', 'checklist'] as const) {
+  for (const panel of ['background', 'checklist', 'team'] as const) {
     if (visible(panel) && !order.value.includes(panel)) order.value.push(panel);
   }
   if (activePanel.value && !visible(activePanel.value)) close();
@@ -40,9 +48,14 @@ watch(() => props.checklist.snapshot.value?.status, (status, previous) => {
   if (previous === 'ACTIVE' && status !== 'ACTIVE' && activePanel.value === 'checklist') close();
 });
 function onPointer(event: PointerEvent) { if (event.target instanceof Node && !dock.value?.contains(event.target)) close(); }
+const toggleIds: Record<Panel, string> = {
+  background: 'background-task-toggle',
+  checklist: 'checklist-toggle',
+  team: 'team-collab-toggle',
+};
 function onKey(event: KeyboardEvent) {
   if (event.key !== 'Escape' || !activePanel.value) return;
-  const trigger = dock.value?.querySelector<HTMLButtonElement>(`[data-testid="${activePanel.value === 'background' ? 'background-task' : 'checklist'}-toggle"]`);
+  const trigger = dock.value?.querySelector<HTMLButtonElement>(`[data-testid="${toggleIds[activePanel.value]}"]`);
   close(); trigger?.focus();
 }
 onMounted(() => { document.addEventListener('pointerdown', onPointer); document.addEventListener('keydown', onKey); });
@@ -51,12 +64,12 @@ onScopeDispose(() => { document.removeEventListener('pointerdown', onPointer); d
 
 <template>
   <Transition name="task-dock" appear>
-  <div v-if="backgroundVisible || checklistVisible" ref="dock" data-slot="task-progress-dock" class="task-progress-dock task-progress-surface w-full max-w-lx-chat mx-auto px-4"
+  <div v-if="backgroundVisible || checklistVisible || teamVisible" ref="dock" data-slot="task-progress-dock" class="task-progress-dock task-progress-surface w-full max-w-lx-chat mx-auto px-4"
     :data-theme="isDark ? 'dark' : 'light'" data-testid="task-progress-dock">
     <SlotOutlet
       name="taskProgress.dock"
       kind="single"
-      :owner="{ isDark, backgroundVisible, checklistVisible }"
+      :owner="{ isDark, backgroundVisible, checklistVisible, teamVisible }"
     >
     <TransitionGroup name="task-capsule" tag="div" class="task-progress-row" data-slot="task-progress-row" appear>
       <template v-for="panel in order" :key="panel">
@@ -71,13 +84,23 @@ onScopeDispose(() => { document.removeEventListener('pointerdown', onPointer); d
             @open-task="emit('openTask', $event)" />
         </SlotOutlet>
         <SlotOutlet
-          v-else
+          v-else-if="panel === 'checklist'"
           name="taskProgress.checklistPanel"
           kind="single"
           :owner="{ feed: checklist, executing, isDark, expanded: activePanel === 'checklist' }"
         >
           <ChecklistPanel :feed="checklist" :executing="executing" :is-dark="isDark" :expanded="activePanel === 'checklist'"
             @update:expanded="setExpanded('checklist', $event)" />
+        </SlotOutlet>
+        <SlotOutlet
+          v-else
+          name="taskProgress.teamCollabPanel"
+          kind="single"
+          :owner="{ members: subAgents ?? [], activeSubId: activeSubSessionId, expanded: activePanel === 'team', isDark }"
+        >
+          <TeamCollabPanel :members="subAgents ?? []" :active-sub-id="activeSubSessionId"
+            :expanded="activePanel === 'team'" :is-dark="isDark"
+            @update:expanded="setExpanded('team', $event)" @select-member="emit('selectSubSession', $event)" />
         </SlotOutlet>
       </template>
     </TransitionGroup>

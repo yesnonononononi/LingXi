@@ -116,12 +116,11 @@ export interface AiMessageItem extends ResponsePosition {
  */
 export interface ProcessTimelineItem extends ResponsePosition {
   id: string;
-  type: 'thought' | 'intermediate_ai' | 'tool' | 'sub_agent' | 'prompt_card';
+  type: 'thought' | 'intermediate_ai' | 'tool' | 'prompt_card';
   order: number;
   step?: ThoughtStep;
   message?: AiMessageItem;
   tool?: ToolCallTrace;
-  subAgents?: ToolCallTrace[];
   /** 互动卡片载荷（仅 type==='prompt_card' 时有值） */
   card?: ToolCallVO;
 }

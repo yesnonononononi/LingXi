@@ -2,16 +2,15 @@
 /**
  * 过程段详情编排层。
  *
- * <p>职责只剩三件：① 建一个覆盖本段所有思考步骤的贴底 API；② 按注册表把每个过程项分发到对应
- * renderer（`:key="item.id"` 保持实例身份，折叠态与复制反馈都依赖它）；③ 向上透传
- * `selectSubSession`。</p>
+ * <p>职责只剩两件：① 建一个覆盖本段所有思考步骤的贴底 API；② 按注册表把每个过程项分发到对应
+ * renderer（`:key="item.id"` 保持实例身份，折叠态与复制反馈都依赖它）。</p>
  *
  * <p>拆分契约：renderer 的根元素就是原来那一层元素、class 逐字复制，故 `data-testid` 与 DOM
  * 嵌套层级与拆分前等价（由 `tests/processDetailsSplit.test.cjs` 断言）。</p>
  */
 import {type Component, computed, inject} from 'vue';
 import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
-import type {ChatMessage, SubSessionVO} from '../../types/chat';
+import type {ChatMessage} from '../../types/chat';
 import {CHAT_MESSAGE_SLOTS_KEY} from '../../types/chatMessageSlots';
 import type {ImageProcessItem} from '../../utils/readImageTools';
 import {useStreamStickyScroll} from '../../composables/useStreamStickyScroll';
@@ -29,9 +28,7 @@ const props = defineProps<{
   messageIsSuspended: boolean;
   /** 轮次是否仍在运行（`turn.status === 'RUNNING'`，无 turn 时取 `isComplete !== true`）。 */
   isRunningTurn: boolean;
-  subSessions?: SubSessionVO[];
 }>();
-const emit = defineEmits<{ (e: 'selectSubSession', id: string | number): void }>();
 
 // 思考内容展开框的流式贴底：判定规则与实现见 composables/useStreamStickyScroll.ts。
 // 指纹覆盖**全部**思考步骤 —— 只盯「当前 running 的那一段」会漏：上一段没收到完成通知时
@@ -73,14 +70,12 @@ const slotOverrides = inject(CHAT_MESSAGE_SLOTS_KEY, undefined);
 const resolveSlotComponent = (spec: ProcessRendererSpec): Component => {
   if (spec.name === 'thought' && slotOverrides?.processThought) return slotOverrides.processThought;
   if (spec.name === 'tool' && slotOverrides?.processTool) return slotOverrides.processTool;
-  if (spec.name === 'sub_agent' && slotOverrides?.processSubAgent) return slotOverrides.processSubAgent;
   return spec.component;
 };
 
 const resolveSlotName = (specName: ProcessRendererSpec['name']): string | undefined => {
   if (specName === 'thought') return 'conversation.process.thought';
   if (specName === 'tool') return 'conversation.process.tool';
-  if (specName === 'sub_agent') return 'conversation.process.subAgent';
   return undefined;
 };
 
@@ -104,13 +99,6 @@ function buildRowProps(spec: ProcessRendererSpec, item: ImageProcessItem): Recor
         isMessageComplete: props.isMessageComplete,
         messageIsSuspended: props.messageIsSuspended,
         scroll,
-      };
-    case 'sub_agent':
-      return {
-        item,
-        isDark: props.isDark,
-        subSessions: props.subSessions,
-        onSelectSubSession: (id: string | number) => emit('selectSubSession', id),
       };
     case 'image_group':
       return { item, isDark: props.isDark, sessionId: props.sessionId };

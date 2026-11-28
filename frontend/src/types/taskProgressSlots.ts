@@ -3,6 +3,7 @@ import type {PendingTaskEntry} from './chat';
 import type {BackgroundTasksState} from '../views/chat/useBackgroundTasks';
 import type {ChecklistState} from '../views/chat/useChecklist';
 import type {usePendingChatQueue} from '../views/chat/usePendingChatQueue';
+import type {SubSessionItem} from '../components/chat/SubAgentSidePanel.vue';
 
 export type PendingChatQueueState = ReturnType<typeof usePendingChatQueue>;
 
@@ -30,9 +31,18 @@ export interface PendingQueuePanelSlotProps {
   readonly onRestore?: (entry: PendingTaskEntry) => void;
 }
 
+/** 团队协作胶囊与成员浮层插槽统一 props。 */
+export interface TeamCollabPanelSlotProps {
+  readonly members: SubSessionItem[];
+  readonly activeSubId?: string | number | null;
+  readonly expanded?: boolean;
+  readonly isDark?: boolean;
+}
+
 /** 任务进度胶囊与待发送队列可覆盖插槽集合（缺省回落内置实现）。 */
 export interface TaskProgressSlotOverrides {
   readonly backgroundPanel?: Component<BackgroundPanelSlotProps>;
   readonly checklistPanel?: Component<ChecklistPanelSlotProps>;
+  readonly teamCollabPanel?: Component<TeamCollabPanelSlotProps>;
   readonly pendingQueuePanel?: Component<PendingQueuePanelSlotProps>;
 }

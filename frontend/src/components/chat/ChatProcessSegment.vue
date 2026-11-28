@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, onBeforeUnmount, provide, ref, watch} from 'vue';
-import type {ChatMessage, ChatTurn, SubSessionVO} from '../../types/chat';
+import type {ChatMessage, ChatTurn} from '../../types/chat';
 import type {ProcessSegmentView} from '../../utils/processViewModel';
 import {PROCESS_SEGMENT_SCROLL_KEY} from '../../types/processScroll';
 import CollapseTransition from '../common/CollapseTransition.vue';
@@ -23,11 +23,9 @@ const props = withDefaults(defineProps<{
   sweep?: boolean;
   /** 延迟由 CSS 控制，避免短空窗闪烁和异步回调持有旧消息。 */
   awaitModel?: boolean;
-  subSessions?: SubSessionVO[];
   sessionId?: string | number;
   isDark: boolean;
 }>(), { visible: true, sweep: false, awaitModel: false });
-const emit = defineEmits<{ (e: 'selectSubSession', id: string | number): void }>();
 // 组件只剩「解引用 + 本地折叠状态」，不含任何判据。
 const segment = computed(() => props.view.segment);
 const mode = computed(() => props.view.mode);
@@ -122,8 +120,7 @@ const isRunningTurn = computed(() => props.turn
           @scroll.self="streamScroll.handleScroll('details', $event)">
           <ProcessDetails :items="segment.detailItems" :is-dark="isDark" :session-id="sessionId"
             :file-edits="message.fileEdits" :is-message-complete="message.isComplete"
-            :message-is-suspended="Boolean(message.isSuspended)" :is-running-turn="isRunningTurn"
-            :sub-sessions="subSessions" @select-sub-session="emit('selectSubSession', $event)" />
+            :message-is-suspended="Boolean(message.isSuspended)" :is-running-turn="isRunningTurn" />
         </div>
       </div>
     </CollapseTransition>

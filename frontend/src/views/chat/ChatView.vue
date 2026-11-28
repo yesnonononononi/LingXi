@@ -338,8 +338,10 @@
             @resume="executionControls.resume"
           />
           <TaskProgressDock :background="backgroundTasks" :checklist="checklist" :isDark="displayIsDark"
+            :subAgents="availableSubSessionItems"
+            :activeSubSessionId="isSubPanelOpen && !previewPanelVisible ? activeViewingSubSessionId : null"
             :executing="currentActiveSession?.runStatus === 'RUNNING'" background-output="preview"
-            @openTask="handleOpenTaskPreview" />
+            @openTask="handleOpenTaskPreview" @selectSubSession="handleSelectSubSessionFromDock" />
           <Transition name="pending-queue">
             <div
               v-if="pendingQueue.snapshot.value?.entries.length"
@@ -406,6 +408,7 @@
               :reasoningEffortPending="reasoningEffortPending"
               :reasoningEffortError="reasoningEffortError"
               :hasActiveSession="!!localActiveId"
+              :sessionId="localActiveId"
               :canChangeWorkspace="canChangeWorkspace"
               :workspaces="localWorkspaces"
               :selectedWorkspaceId="localActiveWorkspaceId"
@@ -808,6 +811,12 @@ const handleOpenTaskPreview = (task: BackgroundTask): void => {
   openTaskPreview({ id: task.id, title: task.intention?.trim() || task.command });
 };
 
+/** 从底部团队协作胶囊切到右侧子代理轨迹面板时，先收起会遮挡它的文件预览面板。 */
+const handleSelectSubSessionFromDock = (id: string | number): void => {
+  closePreviewPanel();
+  void handleSelectSubSessionOption(id);
+};
+
 /** 处理设计原型画布与实现计划向对话发起的协同请求：autoSend 时直接发送给 AI，否则回填输入框。 */
 const handleDesignSendToChat = async (payload: { prompt: string; files?: File[]; autoSend?: boolean }): Promise<void> => {
   const prompt = payload.prompt?.trim();
@@ -1192,7 +1201,6 @@ const messageSlots = shallowReactive({
   messageItem: pluginSlots.chatMessage.messageItem,
   processThought: pluginSlots.chatMessage.processThought,
   processTool: pluginSlots.chatMessage.processTool,
-  processSubAgent: pluginSlots.chatMessage.processSubAgent,
 });
 watch(
   () => [
@@ -1202,16 +1210,14 @@ watch(
     pluginSlots.chatMessage.messageItem,
     pluginSlots.chatMessage.processThought,
     pluginSlots.chatMessage.processTool,
-    pluginSlots.chatMessage.processSubAgent,
   ] as const,
-  ([body, actions, userBody, messageItem, processThought, processTool, processSubAgent]) => {
+  ([body, actions, userBody, messageItem, processThought, processTool]) => {
     messageSlots.body = body ?? MessageBodyDefault;
     messageSlots.actions = actions ?? MessageActionsBar;
     messageSlots.userBody = userBody;
     messageSlots.messageItem = messageItem;
     messageSlots.processThought = processThought;
     messageSlots.processTool = processTool;
-    messageSlots.processSubAgent = processSubAgent;
   },
   { immediate: true },
 );

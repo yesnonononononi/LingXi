@@ -47,34 +47,39 @@ test('AC-5 对抗：子会话 IDLE 且无 outcome 时也不得显示完成/失�
   assert.doesNotMatch(text(root), /执行失败/, 'IDLE 无结果不得臆断为失败');
 });
 
-test('AC-5 对抗：协同条色点——子会话进行中即便工具 calling 也必须是执行中', async t => {
+test('AC-5 对抗：团队胶囊色点——子会话进行中即便工具 calling 也必须是执行中', async t => {
   const { AgentToolName } = util('utils/toolNames.ts');
+  const { asyncSubSessionStatus } = util('utils/asyncDelegation.ts');
   const subSessions = reactive([{ id: '77', agentId: '5', agentName: '工程师', runStatus: 'RUNNING' }]);
+  const toolCall = {
+    id: 'tc-delegate-2', toolName: AgentToolName.CallSubAgent, status: 'calling',
+    query: JSON.stringify({ agentId: 5, agentName: '工程师', task: '写代码', runtime_mode: 'async' }),
+    subSessionId: '77', order: 0,
+  };
   const message = reactive({
     id: 'a2', role: 'assistant', turnId: '102', timestamp: 0,
     content: '', isComplete: false,
-    toolCalls: [{
-      id: 'tc-delegate-2', toolName: AgentToolName.CallSubAgent, status: 'calling',
-      query: JSON.stringify({ agentId: 5, agentName: '工程师', task: '写代码', runtime_mode: 'async' }),
-      subSessionId: '77', order: 0,
-    }],
+    toolCalls: [toolCall],
   });
-  const root = mountComponent(t, component('components/chat/ChatMessageItem.vue'), { message, isDark: true, subSessions });
+  const chatRoot = mountComponent(t, component('components/chat/ChatMessageItem.vue'), { message, isDark: true, subSessions });
 
-  const segment = find(root, node => node.props?.['data-testid'] === 'process-segment');
+  const segment = find(chatRoot, node => node.props?.['data-testid'] === 'process-segment');
   assert.equal(segment.props['data-process-mode'], 'live');
-  await nextTick();
-  // 新契约：细节默认折叠，先展开摘要行再取成员行。
-  const toggle = find(segment, node => node.props?.['data-testid'] === 'process-segment-toggle');
-  assert.ok(toggle, '运行态也必须有摘要行');
-  toggle.props.onClick();
-  await nextTick();
-  const member = find(root, node => node.tag === 'button' && String(node.props.title ?? '').startsWith('协作式委派'));
-  assert.ok(member, '协作式委派成员行应存在');
-  const dot = find(member, node => {
-    const cls = String(node.props.class ?? '');
-    return cls.includes('w-1.5') && cls.includes('rounded-full');
+
+  const teamPanel = harness.componentFromSrc('components/chat/TeamCollabPanel.vue', {
+    compileId: 'qa-async-delegation-team',
+    moduleStubs: [{ test: /\.css$/, exports: {} }],
   });
+  const teamRoot = mountComponent(t, teamPanel, {
+    members: [{
+      id: '77', agentId: '5', agentName: '工程师', task: '写代码',
+      status: asyncSubSessionStatus(subSessions[0], toolCall),
+      subSession: subSessions[0],
+    }],
+    expanded: true,
+    isDark: true,
+  });
+  const dot = find(teamRoot, node => String(node.props?.class ?? '').includes('team-dot'));
   assert.ok(dot, '应有状态色点');
   assert.match(dot.props.class, /bg-lx-warning/, '子会话进行中 → 琥珀脉冲');
   assert.doesNotMatch(dot.props.class, /bg-lx-success/);

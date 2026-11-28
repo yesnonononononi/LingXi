@@ -1,7 +1,6 @@
 import type {AiMessageItem, ProcessTimelineItem, SubSessionVO, ToolCallTrace} from '../types/chat';
 import type {ImageProcessItem} from './readImageTools';
 import {groupReadImageTools} from './readImageTools';
-import {resolveSubAgentToolCalls} from './processTimeline';
 import {extractSubAgentParams, isSubAgentTool, resolveToolMeta} from './toolMeta';
 import {asyncSubSessionStatus} from './asyncDelegation';
 
@@ -21,9 +20,9 @@ export interface ProcessText {
 
 export type ProcessPart = ProcessSegment | ProcessText;
 
-/** 文本先确定边界，协同成员和读图只在各自段内合并。 */
+/** 文本先确定边界，读图只在各自段内合并。 */
 export function buildProcessSegments(
-  items: ProcessTimelineItem[], subSessions: SubSessionVO[] = [], sessionId?: string | number
+  items: ProcessTimelineItem[], _subSessions: SubSessionVO[] = [], sessionId?: string | number
 ): ProcessPart[] {
   const parts: ProcessPart[] = [];
   let segment: ProcessSegment | undefined;
@@ -43,18 +42,7 @@ export function buildProcessSegments(
   }
   for (const part of parts) {
     if (part.kind !== 'process') continue;
-    const members = resolveSubAgentToolCalls(part.items.flatMap(item => item.tool ? [item.tool] : []), subSessions);
-    let insertedMembers = false;
-    const details: ProcessTimelineItem[] = [];
-    for (const item of part.items) {
-      if (item.tool && isSubAgentTool(item.tool.toolName, item.tool.category)) {
-        if (!insertedMembers) {
-          details.push({ ...item, id: `sub-agents:${item.id}`, type: 'sub_agent', subAgents: members });
-          insertedMembers = true;
-        }
-      } else details.push(item);
-    }
-    part.detailItems = groupReadImageTools(details, sessionId);
+    part.detailItems = groupReadImageTools(part.items, sessionId);
   }
   return parts;
 }

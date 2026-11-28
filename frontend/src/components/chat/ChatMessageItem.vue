@@ -182,8 +182,7 @@
               >
                 <ChatProcessSegment :visible="wholeProcessExpanded" :view="part" :sweep="part.sweep"
                   :await-model="partIndex === awaitModelSegmentIndex" :message="props.message" :turn="props.turn"
-                  :sub-sessions="props.subSessions" :session-id="props.sessionId" :is-dark="isDark"
-                  @select-sub-session="emit('selectSubSession', $event)" />
+                  :session-id="props.sessionId" :is-dark="isDark" />
               </SlotOutlet>
             </template>
             <div v-if="!processParts.length && props.message.isExploring" class="text-lx-fs-md text-lx-muted" role="status">

@@ -131,14 +131,6 @@ export interface ProcessToolSlotProps {
   readonly fileEdits?: ChatMessage['fileEdits'];
 }
 
-/** 过程区子代理协同插槽 props。 */
-export interface ProcessSubAgentSlotProps {
-  readonly item: ImageProcessItem;
-  readonly isDark: boolean;
-  readonly subSessions?: SubSessionVO[];
-  readonly onSelectSubSession: (id: string | number) => void;
-}
-
 /** 宿主可注册的渲染器集合。缺省（undefined / 字段缺省）= 使用内置默认实现。 */
 export interface ChatMessageSlotOverrides {
   readonly body?: Component<ChatMessageBodySlotProps>;
@@ -147,7 +139,6 @@ export interface ChatMessageSlotOverrides {
   readonly messageItem?: Component<ChatMessageItemSlotProps>;
   readonly processThought?: Component<ProcessThoughtSlotProps>;
   readonly processTool?: Component<ProcessToolSlotProps>;
-  readonly processSubAgent?: Component<ProcessSubAgentSlotProps>;
 }
 
 /** 能力注入键：由宿主（ChatView）provide，Item inject。沿用 FILE_PREVIEW_KEY 的既有范式（types/filePreview.ts:30）。 */

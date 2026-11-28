@@ -60,6 +60,14 @@ const ANCHOR_AREAS: ReadonlyArray<readonly [string, readonly string[]]> = [
     'background-tasks-output',
     'background-tasks-command',
   ]],
+  ['src/components/chat/TeamCollabPanel.vue', [
+    'team-collab',
+    'team-collab-toggle',
+    'team-collab-panel',
+    'team-collab-header',
+    'team-collab-list',
+    'team-collab-row',
+  ]],
 ];
 
 const staticAnchors = (): string[] =>

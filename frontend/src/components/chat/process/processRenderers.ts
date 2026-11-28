@@ -2,7 +2,7 @@
  * 过程项 → renderer 的优先级注册表。
  *
  * <p>顺序敏感：`image_group` 必须排在 `tool` 之前（读图项同时带 `type === 'tool'`），否则读图组会被
- * 普通工具行抢走；`sub_agent` 也必须排在 `tool` 之前（协同条取代单个委派工具行）。</p>
+ * 普通工具行抢走。</p>
  *
  * <p>`resolveRenderer` 永远返回一个 renderer —— 未命中落到 `unknown` 兜底，禁止返回 `undefined`
  * （原模板的 v-else-if 链末端没有 else，未知项会静默白屏）。</p>
@@ -13,7 +13,6 @@ import type {ChatMessage} from '../../../types/chat';
 import type {StreamStickyScroll} from '../../../composables/useStreamStickyScroll';
 import {resolvePluginProcessRenderer} from '../../../plugins/pluginHost';
 import ThoughtStepRenderer from './ThoughtStepRenderer.vue';
-import SubAgentMembersRenderer from './SubAgentMembersRenderer.vue';
 import ReadImageGroupRenderer from './ReadImageGroupRenderer.vue';
 import ToolCallRenderer from './ToolCallRenderer.vue';
 import UnknownItemRenderer from './UnknownItemRenderer.vue';
@@ -35,7 +34,7 @@ export interface RendererContext {
   visible?: boolean;
 }
 
-export type ProcessRendererName = 'thought' | 'sub_agent' | 'image_group' | 'tool' | 'unknown';
+export type ProcessRendererName = 'thought' | 'image_group' | 'tool' | 'unknown';
 
 export interface ProcessRendererSpec {
   /** 稳定标识：进单测断言与 dev 排查，不允许按需改名。 */
@@ -56,11 +55,6 @@ export const PROCESS_RENDERERS: readonly ProcessRendererSpec[] = Object.freeze([
     name: 'thought',
     match: item => item.type === 'thought' && !!item.step,
     component: ThoughtStepRenderer,
-  },
-  {
-    name: 'sub_agent',
-    match: item => item.type === 'sub_agent' && !!item.subAgents?.length,
-    component: SubAgentMembersRenderer,
   },
   {
     // 读图组：必须在 tool 之前（读图项同时是 tool，且 images 非空才合并成组）。
