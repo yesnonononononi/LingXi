@@ -8,6 +8,7 @@ import com.summit.core.runtime.workspace.WorkspaceFiles;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
 import com.summit.dp.execution.ExecutionAttributes;
+import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ReadImageRequest;
 import com.summit.runtime.workspace.LocalWorkspace;
 import org.junit.jupiter.api.Test;
@@ -167,6 +168,23 @@ class ReadImageToolExecutorTest {
 
         assertFalse(result.isSuccess());
         assertEquals("OUTSIDE_WORKSPACE", reason(result));
+    }
+
+    @Test
+    void readsOutsideWorkspaceImageInFullAccess(@TempDir Path outside) throws Exception {
+        Path image = outside.resolve("outside.png");
+        Files.write(image, png(12, 9));
+        ToolExecution execution = execution(localWorkspace(), image.toString(), true);
+        // 越界读的能力只由档位决定：同一份路径在默认档被拒，完全访问档必须读得到。
+        assertEquals("OUTSIDE_WORKSPACE", reason(executor().execute(execution)));
+        Map<String, Object> attributes = new HashMap<>(execution.getAttributes());
+        attributes.putAll(AgentPermissionMode.toAttributes(AgentPermissionMode.FULL_ACCESS));
+        execution.setAttributes(attributes);
+
+        ToolExecuteResult result = executor().execute(execution);
+
+        assertTrue(result.isSuccess(), result::getToolOutput);
+        assertEquals(12, mapper.readTree(result.getToolOutput()).at("/images/0/width").asInt());
     }
 
     @Test

@@ -14,6 +14,7 @@ import com.summit.core.runtime.workspace.WorkspaceFiles;
 import com.summit.core.tool.*;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.tools.application.port.ToolCatalog;
+import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ReadImageRequest;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
 import lombok.extern.slf4j.Slf4j;
@@ -28,7 +29,9 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * {@code read_image}：把工作区里的一张图规整、落盘，并把图像元数据交给注入拦截器。
+ * {@code read_image}：把一张图规整、落盘，并把图像元数据交给注入拦截器。
+ *
+ * <p>路径边界跟随会话权限档位：完全访问档可读工作区外图片，其余档位只认工作区内路径。</p>
  *
  * <p>工具本身不返回像素 —— 工具回执是纯文本。图像由 {@code ImageInjectionInterceptor}
  * 在下一轮模型调用前作为一条用户消息注入。</p>
@@ -44,13 +47,13 @@ import java.util.Map;
         The pixels are not inside this result: you get image metadata now, and the image itself
         arrives as a separate user message on your next turn, still within this same task.
         Images consume model input tokens.
-        Only PNG/JPEG/GIF/BMP are accepted; the path must stay inside the workspace.
+        Only PNG/JPEG/GIF/BMP are accepted.
         """,
     parameters = @ObjectValue(
         properties = {
             @ToolProperty(key = "path", value = @Value(
                 type = ValueType.STRING,
-                description = "Image path inside the workspace. Relative paths are resolved against the workspace root."))
+                description = "Image path: a relative path resolves against the workspace root. A path outside the workspace is rejected unless the session runs with full access"))
         },
         required = {"path"}),
     concurrentPolicy = ConcurrentPolicy.READ_ONLY,
@@ -85,8 +88,8 @@ public class ReadImageToolExecutor implements ToolExecutor {
     private ToolExecuteResult read(ToolExecution toolExecution) {
         String displayPath = requestedPath(toolExecution);
         Workspace workspace = requireWorkspace(toolExecution);
-        Path target = resolveInsideWorkspace(workspace, displayPath);
         Map<String, Object> attributes = toolExecution.getAttributes() == null ? Map.of() : toolExecution.getAttributes();
+        Path target = resolveTarget(workspace, attributes, displayPath);
         long sessionId = requireVisionSession(attributes);
         byte[] raw = readBytes(workspace, target, displayPath);
         ImageFormat format = requireSupportedFormat(raw);
@@ -119,15 +122,17 @@ public class ReadImageToolExecutor implements ToolExecutor {
         return workspace;
     }
 
-    /** 只认工作区内路径：读图不需要越界能力，越界读还会绕开沙箱的文件策略。 */
-    private Path resolveInsideWorkspace(Workspace workspace, String displayPath) {
+    /** 完全访问档放行越界读，与其余文件工具同一判据；其余档位靠框架 resolveInside 连链接一起复核。 */
+    private Path resolveTarget(Workspace workspace, Map<String, Object> attributes, String displayPath) {
         try {
-            // 边界与链接复核都由框架完成，这里只把拒绝翻译成读图自己的失败原因。
-            return workspace.resolveInside(displayPath);
+            return AgentPermissionMode.from(attributes).allowsOutsideWorkspace()
+                    ? workspace.resolve(displayPath)
+                    : workspace.resolveInside(displayPath);
         } catch (InvalidPathException invalid) {
             throw new ReadRejected("READ_FAILED", "图片路径格式不正确");
         } catch (OutWorkSpaceException outside) {
-            throw new ReadRejected("OUTSIDE_WORKSPACE", "只能读取工作区内的图片: " + displayPath);
+            throw new ReadRejected("OUTSIDE_WORKSPACE",
+                    "只能读取工作区内的图片，读取工作区外图片请切换到完全访问档位: " + displayPath);
         }
     }
 

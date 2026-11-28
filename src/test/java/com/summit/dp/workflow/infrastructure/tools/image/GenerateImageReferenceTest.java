@@ -18,6 +18,8 @@ import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.model.application.service.ModelService;
+import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.runtime.workspace.LocalWorkspace;
 import com.sun.net.httpserver.HttpServer;
 import openAi.image.DefaultImageModel;
@@ -262,10 +264,28 @@ class GenerateImageReferenceTest {
         when(bridge.files()).thenReturn(files);
         when(files.readBytes(path)).thenReturn(original);
         Image reference = new ReferenceImageLoader()
-                .loadReferences(mapper.valueToTree(Map.of("reference_image_path", "ref.png")), workspace).getFirst();
+                .loadReferences(mapper.valueToTree(Map.of("reference_image_path", "ref.png")), workspace, Map.of()).getFirst();
         assertEquals("image/png", reference.mimeType());
         assertArrayEquals(original, Base64.getDecoder().decode(reference.getBase64Data()));
         verify(files).readBytes(path);
+    }
+
+    @Test
+    void readsReferenceOutsideWorkspaceOnlyInFullAccess(@TempDir Path outside) throws Exception {
+        Path source = outside.resolve("ref.png");
+        byte[] original = image("png", 3);
+        Files.write(source, original);
+        Map<String, Object> args = Map.of("reference_image_path", source.toString());
+        LocalWorkspace workspace = new LocalWorkspace("workspace", root.toString());
+
+        assertThrows(ClientException.class, () -> new ReferenceImageLoader()
+                .loadReferences(mapper.valueToTree(args), workspace, Map.of()));
+
+        Image reference = new ReferenceImageLoader()
+                .loadReferences(mapper.valueToTree(args), workspace,
+                        AgentPermissionMode.toAttributes(AgentPermissionMode.FULL_ACCESS)).getFirst();
+        assertEquals("image/png", reference.mimeType());
+        assertArrayEquals(original, Base64.getDecoder().decode(reference.getBase64Data()));
     }
 
     /** 框架自带的生图实现：对本地 HTTP 端点发真实请求，保证请求体与响应解析都走生产同一份代码。 */
