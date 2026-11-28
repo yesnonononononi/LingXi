@@ -5,6 +5,7 @@ import com.summit.core.agent.AgentRequest;
 import com.summit.core.agent.AgentRuntimeParameters;
 import com.summit.core.agent.ContextSpec;
 import com.summit.core.agent.Image;
+import com.summit.core.agent.ToolSpec;
 import com.summit.core.conf.McpConfig;
 import com.summit.core.conf.ModelConfig;
 import com.summit.core.conf.SkillConfig;
@@ -576,6 +577,22 @@ public class RequestPreparer {
         // 框架据此跳过 Skill 提示词段，read_skill 也不再下发。
         Path skillRoot = skillRootResolver.root();
 
+        // 一次执行只读一次设置：图像判据与重试口径必须来自同一份快照，
+        // 分两次读等于留一个「读之间被改」的窗口，两处口径就对不上了。
+        SettingsView settings = settingsProvider.current().orElse(null);
+        boolean imageGeneration = settings != null && settings.imageModelId() != null
+                && settings.imageGenerationMaxCalls() != null && settings.imageGenerationMaxCalls() > 0;
+        ToolSpec toolSpec = toolListProcessor.processSpec(toolList, ToolProcessingContext.builder()
+                .defaultAgent(defaultAgent)
+                .imageGeneration(imageGeneration)
+                // 根执行恒为 ROOT：子执行身份只能由委派方显式给出，根执行不会误判成子档。
+                .role(OrchestrationRole.ROOT)
+                .delegationEnabled(!context.unattended() && settings != null && settings.subAgentMode())
+                .agentId(context.agentId()).teamId(context.teamId()).vision(context.vision())
+                .permissionMode(context.permissionMode()).requirePlan(context.requirePlan())
+                .mcpConfig(mcpConfig).skillRoot(skillRoot).projectMemory(context.workspace() != null)
+                .unattended(context.unattended()).build());
+
         // 重发：系统提示词与记忆段一律取目标轮次快照（见 prepareForResend），不再读现时偏好与记忆 ——
         // 这两段是前缀缓存的锚点，按「现在」重建会让旧历史里的动态上下文块判定为已改写。
         ResendSnapshot snapshot = context.resendSnapshot();
@@ -588,15 +605,10 @@ public class RequestPreparer {
             // 每轮读最新偏好；未设置时不创建配置，也不向提示词插入空段。
             PersonalizationVO personalization = personalizationRepository.findById(LocalInstance.SETTINGS_ROW_ID)
                     .map(PersonalizationConvert::toVO).orElse(null);
-            systemPrompt = systemPromptBuilder.buildRootPrompt(agentPrompt, personalization, context.workspace());
+            systemPrompt = systemPromptBuilder.buildRootPromptForTools(
+                    agentPrompt, personalization, context.workspace(), toolSpec);
             memory = MemoryLoader.resolve(memoryLoaders, context.workspace(), context.messageList());
         }
-
-        // 一次执行只读一次设置：图像判据与重试口径必须来自同一份快照，
-        // 分两次读等于留一个「读之间被改」的窗口，两处口径就对不上了。
-        SettingsView settings = settingsProvider.current().orElse(null);
-        boolean imageGeneration = settings != null && settings.imageModelId() != null
-                && settings.imageGenerationMaxCalls() != null && settings.imageGenerationMaxCalls() > 0;
 
         return AgentRequest
                 .builder()
@@ -612,16 +624,7 @@ public class RequestPreparer {
                 .workspaceOptions(context.workspace() == null ? null : WorkspaceOptions.builder()
                         .accessMode(context.permissionMode().toWorkspaceAccessMode())
                         .build())
-                .toolSpec(toolListProcessor.processSpec(toolList, ToolProcessingContext.builder()
-                        .defaultAgent(defaultAgent)
-                        .imageGeneration(imageGeneration)
-                        // 根执行恒为 ROOT：子执行身份只能由委派方显式给出，根执行不会误判成子档。
-                        .role(OrchestrationRole.ROOT)
-                        .delegationEnabled(!context.unattended() && settings != null && settings.subAgentMode())
-                        .agentId(context.agentId()).teamId(context.teamId()).vision(context.vision())
-                        .permissionMode(context.permissionMode()).requirePlan(context.requirePlan())
-                        .mcpConfig(mcpConfig).skillRoot(skillRoot).projectMemory(context.workspace() != null)
-                        .unattended(context.unattended()).build()))
+                .toolSpec(toolSpec)
                 .modelConfigSpec(runtimeConfigurations.freezeModel(context.executionContext().modelConfigId(), context.modelConfig()))
                 .retryConfig(ModelRetrySettings.toRequestConfig(settings))
                 .mcpConfigSpec(runtimeConfigurations.freezeMcp(mcpConfig))

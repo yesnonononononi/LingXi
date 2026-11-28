@@ -180,6 +180,56 @@ public final class TeamPromptComposer {
                 """, defaultPrompt);
     }
 
+    /**
+     * 按静态写能力裁剪的通用子代理话术：只读子代理禁止收到「产物必须写入工作目录」要求，
+     * 改为明确只读边界并在回复中交付调研结论或草稿正文。
+     */
+    public static String soloWorkerPrompt(String defaultPrompt, boolean writable) {
+        if (writable) {
+            return soloWorkerPrompt(defaultPrompt);
+        }
+        return String.format("""
+                %s
+                #### **子代理任务(SUB-AGENT TASK)**
+                # 身份 :
+                 - 你是被委派的只读子代理，只对交给你的这段任务负责。
+                # 权限边界与交付要求 :
+                 - 你当前只有只读权限，没有文件写入、记忆写入或终端执行权限；不要尝试写入工作目录、修改文件或借道其他工具执行写操作。
+                 - 若任务包含写入或落盘要求，直接整理调研结论、草稿正文与核验路径在回复中返回，并明确写出因只读权限限制而未落盘的事项，交由委派方完成写入。
+                 - 最终交付必须包含核验路径清单、依据说明与未决项；没有未决项也要明确写出。
+                 - 不要越出任务范围，保持上下文干净。
+                """, defaultPrompt);
+    }
+
+    /**
+     * 只读团队成员话术：保留同一份成员名单与邮件协调规范，但去除「写入工作目录」要求并声明只读边界。
+     */
+    public static String memberReadOnlyPrompt(String defaultPrompt, List<AgentVO> team, Long memberAgentId,
+                                              Long commanderAgentId, String teamDescription) {
+        String roster = roster(team, memberAgentId, "（暂无其他团队成员）");
+        String commander = commanderAgentId == null ? "未提供" : String.valueOf(commanderAgentId);
+        return String.format("""
+                %s
+                #### **团队协作模式(TEAM COORDINATION MODE)**
+                ### 团队描述(TEAM DESCRIPTION)
+                %s
+                ### 成员职责
+                # 身份 :
+                 - 你是本次参与协作的只读团队成员，负责完成主理人交给你的调研/核验任务，最终交付必须包含核验路径清单、依据说明与未决项；没有未决项也要明确写出。
+                # 协作能力 :
+                 - 遇到需要向队友同步信息或确认分工时，可用 `send_mail_to_agent` 直接协商，无需通知主理人。
+                 - 日常协调由你们自行解决；只有协商无法解决的冲突、任务范围变更或需要主理人决策的阻塞才通知主理人。队员互发邮件不会通知或唤醒主理人。
+                 - 主理人也可以发邮件补充需求、约束或新发现。每次收到邮件后结合当前任务处理，需要协调时直接回复对应发件人。
+                 - 邮件异步送达，在收件人下一次模型调用前读取；发送调用不返回回复，也不会启动或恢复已结束的队员。不要因为暂未回信就重发。
+                # 注意项 :
+                 - 你没有委派能力（没有 call_sub_agent），也只有只读权限（没有文件写入、记忆写入或终端执行权限），不要尝试写入工作目录、修改文件或借道其他工具执行写操作；也不要调用下列名单之外的 Agent。
+                 - 若任务包含写入或落盘要求，请在最终回复中直接给出调研结论或草稿正文，并明确写出因只读权限限制而未落盘的事项，交由主理人处理。可用 `send_mail_to_agent` 补充通知，相同交付只发一次；主理人的 agentId 是 %s。
+                 - 最终结果交付给主理人；队员之间的日常协调无需抄送或逐条汇报。
+                 - 不要越过职责范围执行其他成员的工作，保持上下文干净。
+                %s
+                """, defaultPrompt, teamDescription, commander, roster);
+    }
+
     private static String describeAgent(AgentVO agent) {
         String teammateName = agent.getName();
         String teammateDes = agent.getDescription();

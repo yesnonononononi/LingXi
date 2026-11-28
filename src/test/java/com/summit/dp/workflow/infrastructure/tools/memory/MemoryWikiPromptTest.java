@@ -1,7 +1,9 @@
 package com.summit.dp.workflow.infrastructure.tools.memory;
 
+import com.summit.core.agent.ToolSpec;
 import com.summit.core.workspace.WorkspaceSpec;
 import com.summit.dp.agent.application.vo.AgentVO;
+import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.workflow.application.chat.BusinessSystemPromptBuilder;
 import com.summit.dp.workflow.application.chat.DevEnvironmentPrompt;
 import com.summit.dp.workflow.application.chat.ProductDocsPrompt;
@@ -13,8 +15,10 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -70,6 +74,38 @@ class MemoryWikiPromptTest {
         assertTrue(prompt.startsWith("成员职责"), prompt);
         assertTrue(prompt.contains("三层记忆规则"), prompt);
         assertFalse(prompt.contains("\"total\""), prompt);
+    }
+
+    @Test
+    @DisplayName("记忆提示词闸门：只读记忆工具集不注入写 wiki 指导，无记忆工具不注入，含写工具保持原规则")
+    void gatesMemoryInstructionsByToolSpec() {
+        MemoryWikiPromptLoader loader = new MemoryWikiPromptLoader("请优先使用 write_wiki 更新模块.md");
+        WorkspaceSpec workspace = spec(project);
+
+        String readOnly = loader.load(workspace, ToolSpec.builder()
+                .toolList(List.of(ToolCatalog.READ_FILE, ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI))
+                .build());
+        assertTrue(readOnly.contains("只读"), readOnly);
+        assertTrue(readOnly.contains("禁止尝试写入"), readOnly);
+        assertFalse(readOnly.contains("请优先使用 write_wiki 更新"), readOnly);
+
+        String noMemory = loader.load(workspace, ToolSpec.builder()
+                .toolList(List.of(ToolCatalog.READ_FILE))
+                .build());
+        assertEquals("", noMemory);
+
+        String writable = loader.load(workspace, ToolSpec.builder()
+                .toolList(List.of(ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI, ToolCatalog.WRITE_WIKI))
+                .build());
+        assertTrue(writable.contains("请优先使用 write_wiki 更新模块.md"), writable);
+
+        // 只读档（Plan 语义）：写工具仍在静态清单里，只被黑名单点名 —— 不得下发写入规范。
+        String planGated = loader.load(workspace, ToolSpec.builder()
+                .toolList(List.of(ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI, ToolCatalog.WRITE_WIKI))
+                .forbiddenTools(List.of(ToolCatalog.WRITE_WIKI))
+                .build());
+        assertTrue(planGated.contains("只读"), planGated);
+        assertFalse(planGated.contains("请优先使用 write_wiki 更新"), planGated);
     }
 
     private BusinessSystemPromptBuilder builder() {

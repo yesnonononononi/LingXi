@@ -4,6 +4,7 @@ import cn.hutool.core.util.IdUtil;
 import com.summit.core.agent.AgentRequest;
 import com.summit.core.agent.AgentRuntimeParameters;
 import com.summit.core.agent.ContextSpec;
+import com.summit.core.agent.ToolSpec;
 import com.summit.core.conf.SkillConfig;
 import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.UserMessageEntity;
@@ -118,10 +119,19 @@ public class SubAgentRequestFactory {
         Path skillRoot = skillRootResolver.root();
 
         Objects.requireNonNull(toolExecution);
+        ToolSpec toolSpec = toolListProcessor.processSpec(subAgent.getToolList(), ToolProcessingContext.builder()
+                // 有团队就是团队成员（可邮件协调），没有团队就是通用子代理（无队友、无邮件通道）。
+                .role(team == null ? OrchestrationRole.SOLO : OrchestrationRole.MEMBER)
+                .agentId(subAgent.getId())
+                .imageGeneration(imageGeneration)
+                .teamId(ExecutionAttributes.readLong(toolExecution.getAttributes(), ExecutionAttributes.TEAM_ID))
+                .vision(childModel.vision()).permissionMode(permissionMode).skillRoot(skillRoot)
+                .projectMemory(workspaceSpec != null).build());
+
         return builder
                 .contextSpec(ContextSpec.builder()
                         .context(buildContext(priorMessages, task, argument.getPrompt()))
-                        .systemPrompt(systemPromptBuilder.buildMemberPrompt(subAgent, team, workspaceSpec))
+                        .systemPrompt(systemPromptBuilder.buildMemberPrompt(subAgent, team, workspaceSpec, toolSpec))
                         .memory(MemoryLoader.resolve(memoryLoaders, workspaceSpec, priorMessages))
                         .build())
                 .modelConfigSpec(runtimeConfigurations.freezeModel(subAgent.getModelId(), childModel.config()))
@@ -130,14 +140,7 @@ public class SubAgentRequestFactory {
                 .runtimeParameters(AgentRuntimeParameters.builder()
                         .attributes(childAttributes(subAgent, toolExecution, subSessionId, childModel, resolvedWorkspace.id()))
                         .build())
-                .toolSpec(toolListProcessor.processSpec(subAgent.getToolList(), ToolProcessingContext.builder()
-                        // 有团队就是团队成员（可邮件协调），没有团队就是通用子代理（无队友、无邮件通道）。
-                        .role(team == null ? OrchestrationRole.SOLO : OrchestrationRole.MEMBER)
-                        .agentId(subAgent.getId())
-                        .imageGeneration(imageGeneration)
-                        .teamId(ExecutionAttributes.readLong(toolExecution.getAttributes(), ExecutionAttributes.TEAM_ID))
-                        .vision(childModel.vision()).permissionMode(permissionMode).skillRoot(skillRoot)
-                        .projectMemory(workspaceSpec != null).build()))
+                .toolSpec(toolSpec)
                 .skillConfig(skillRoot == null ? null : new SkillConfig(skillRoot))
                 .build();
     }

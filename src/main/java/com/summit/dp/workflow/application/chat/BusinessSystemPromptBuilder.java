@@ -1,9 +1,11 @@
 package com.summit.dp.workflow.application.chat;
 
+import com.summit.core.agent.ToolSpec;
 import com.summit.core.workspace.WorkspaceSpec;
 import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.personalization.application.vo.PersonalizationVO;
 import com.summit.dp.team.application.vo.TeamVO;
+import com.summit.dp.tools.application.port.ToolCatalog;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -11,11 +13,23 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /** 业务提示词在请求创建前定稿，避免执行快照与实际模型请求使用不同内容。 */
 @Component
 public class BusinessSystemPromptBuilder {
+
+    /** 具备工作区写入、记忆写入或终端执行能力的工具集合，用于判定静态只读代理边界。 */
+    private static final Set<String> WRITABLE_TOOLS = Set.of(
+            ToolCatalog.WRITE_FILE,
+            ToolCatalog.EDIT_FILE,
+            ToolCatalog.DELETE_FILE,
+            ToolCatalog.WRITE_WIKI,
+            ToolCatalog.WRITE_USER_MEMORY,
+            ToolCatalog.EXECUTE_COMMAND,
+            ToolCatalog.MANAGE_COMMAND
+    );
 
     private final String globalPrompt;
     private final ProjectMemoryPrompt projectMemoryPrompt;
@@ -56,9 +70,18 @@ public class BusinessSystemPromptBuilder {
      * 「平台怎么用、环境什么样」，排在用户偏好之前，用户改自己的偏好时不会碰掉这些说明。</p>
      */
     public String buildRootPrompt(String agentPrompt, PersonalizationVO personalization, WorkspaceSpec workspace) {
+        return buildRoot(agentPrompt, personalization, projectMemoryPrompt.load(workspace));
+    }
+
+    /** 按本轮静态工具清单裁剪根提示词中的记忆规则段；不新增同名重载，保持单类重载受控。 */
+    public String buildRootPromptForTools(String agentPrompt, PersonalizationVO personalization,
+                                          WorkspaceSpec workspace, ToolSpec toolSpec) {
+        return buildRoot(agentPrompt, personalization, projectMemoryPrompt.load(workspace, toolSpec));
+    }
+
+    private String buildRoot(String agentPrompt, PersonalizationVO personalization, String memorySection) {
         return String.join("\n\n", Stream.of(globalPrompt, productPromptSections.load(),
-                        customPrompt(personalization), Objects.toString(agentPrompt, "").trim(),
-                        projectMemoryPrompt.load(workspace))
+                        customPrompt(personalization), Objects.toString(agentPrompt, "").trim(), memorySection)
                 .filter(section -> !section.isEmpty()).toList());
     }
 
@@ -97,11 +120,35 @@ public class BusinessSystemPromptBuilder {
      * （{@code SYSTEM_PROMPT_REPLACED}），放进来等于每次委派都把整段前缀打穿。</p>
      */
     public String buildMemberPrompt(AgentVO agent, TeamVO team, WorkspaceSpec workspace) {
+        return buildMemberPrompt(agent, team, workspace, null);
+    }
+
+    /**
+     * 按静态能力裁剪的成员提示词：只读成员不再收到写工作目录与 {@code write_wiki} 要求，
+     * 保持跨委派静态稳定且不越权诱导。
+     */
+    public String buildMemberPrompt(AgentVO agent, TeamVO team, WorkspaceSpec workspace, ToolSpec toolSpec) {
+        boolean writable = isWritable(toolSpec);
         String rolePrompt = team == null
-                ? TeamPromptComposer.soloWorkerPrompt(agent.getPrompt())
-                : TeamPromptComposer.memberPrompt(agent.getPrompt(), team.getAgents(), agent.getId(),
-                        team.getCommanderAgentId(), team.getDescription());
-        String memoryPrompt = projectMemoryPrompt.load(workspace);
+                ? TeamPromptComposer.soloWorkerPrompt(agent.getPrompt(), writable)
+                : (writable
+                        ? TeamPromptComposer.memberPrompt(agent.getPrompt(), team.getAgents(), agent.getId(),
+                                team.getCommanderAgentId(), team.getDescription())
+                        : TeamPromptComposer.memberReadOnlyPrompt(agent.getPrompt(), team.getAgents(), agent.getId(),
+                                team.getCommanderAgentId(), team.getDescription()));
+        String memoryPrompt = projectMemoryPrompt.load(workspace, toolSpec);
         return memoryPrompt.isEmpty() ? rolePrompt : rolePrompt + "\n" + memoryPrompt;
+    }
+
+    /**
+     * 本轮是否具备写能力：判据是「白名单点名 **且** 未被黑名单禁用」，而不是裸查 whiteList ——
+     * 只读档（Plan 语义 → READ_ONLY_REVIEW）只把写工具塞进黑名单，静态清单里仍在，
+     * 只看清单会把只读会话误判成可写。
+     */
+    private static boolean isWritable(ToolSpec toolSpec) {
+        if (toolSpec == null) {
+            return true;
+        }
+        return WRITABLE_TOOLS.stream().anyMatch(toolSpec::grants);
     }
 }

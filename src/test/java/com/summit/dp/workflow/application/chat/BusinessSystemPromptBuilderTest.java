@@ -1,9 +1,11 @@
 package com.summit.dp.workflow.application.chat;
 
+import com.summit.core.agent.ToolSpec;
 import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.personalization.application.vo.PersonalizationVO;
 import com.summit.dp.personalization.domain.model.ReplyStylePreset;
 import com.summit.dp.team.application.vo.TeamVO;
+import com.summit.dp.tools.application.port.ToolCatalog;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.env.MapPropertySource;
@@ -113,6 +115,49 @@ class BusinessSystemPromptBuilderTest {
         assertFalse(prompt.contains("暂无其他团队成员"));
         assertTrue(prompt.contains("交付要求"));
         assertFalse(prompt.contains("任务上下文"));
+    }
+
+    @Test
+    void readOnlySubAgentsDropDiskWriteRequirementsAndExplainReadOnlyBoundary() {
+        AgentVO member = new AgentVO();
+        member.setId(6L);
+        member.setPrompt("只读探索员");
+        AgentVO commander = new AgentVO();
+        commander.setId(5L);
+        commander.setName("主理人");
+        TeamVO team = TeamVO.builder().commanderAgentId(5L).description("团队描述")
+                .agents(List.of(member, commander)).build();
+        ToolSpec readOnlySpec = ToolSpec.builder()
+                .toolList(List.of(ToolCatalog.READ_FILE, ToolCatalog.SEARCH_FILES,
+                        ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI))
+                .build();
+        ToolSpec writableSpec = ToolSpec.builder()
+                .toolList(List.of(ToolCatalog.READ_FILE, ToolCatalog.WRITE_FILE))
+                .build();
+
+        BusinessSystemPromptBuilder builder = new BusinessSystemPromptBuilder("");
+        String soloReadOnly = builder.buildMemberPrompt(member, null, null, readOnlySpec);
+        assertTrue(soloReadOnly.contains("只有只读权限"), soloReadOnly);
+        assertFalse(soloReadOnly.contains("产物与验证记录必须落在工作目录里"), soloReadOnly);
+
+        String teamReadOnly = builder.buildMemberPrompt(member, team, null, readOnlySpec);
+        assertTrue(teamReadOnly.contains("只有只读权限"), teamReadOnly);
+        assertFalse(teamReadOnly.contains("把产物和验证记录写入工作目录"), teamReadOnly);
+
+        String writableSolo = builder.buildMemberPrompt(member, null, null, writableSpec);
+        assertTrue(writableSolo.contains("产物与验证记录必须落在工作目录里"), writableSolo);
+
+        // Plan 语义（READ_ONLY_REVIEW）只把写工具塞进黑名单，静态清单里仍然保留：
+        // 判据必须看黑名单，否则只读会话会被误判成可写并继续被要求写盘。
+        ToolSpec planSpec = ToolSpec.builder()
+                .toolList(List.of(ToolCatalog.READ_FILE, ToolCatalog.WRITE_FILE))
+                .forbiddenTools(List.of(ToolCatalog.WRITE_FILE))
+                .build();
+        String planSolo = builder.buildMemberPrompt(member, null, null, planSpec);
+        assertTrue(planSolo.contains("只有只读权限"), planSolo);
+        assertFalse(planSolo.contains("产物与验证记录必须落在工作目录里"), planSolo);
+        String planTeam = builder.buildMemberPrompt(member, team, null, planSpec);
+        assertTrue(planTeam.contains("只有只读权限"), planTeam);
     }
 
     @Test
