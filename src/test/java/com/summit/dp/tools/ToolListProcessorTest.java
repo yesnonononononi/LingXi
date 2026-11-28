@@ -192,6 +192,37 @@ class ToolListProcessorTest {
                 "只读档只按注册表剔除写工具，内核工具本来就不在名单里");
     }
 
+    @Test
+    void unattendedRunsCannotCreateOrListScheduledTasks() {
+        when(catalog.readOnlyNames()).thenReturn(Set.of(ToolCatalog.READ_FILE, ToolCatalog.LIST_SCHEDULED_TASKS));
+        ToolProcessingContext attended = ToolProcessingContext.builder().defaultAgent(true)
+                .permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
+        assertTrue(processor.process(null, attended).contains(ToolCatalog.CREATE_SCHEDULED_TASK),
+                "有人值守的会话要能建定时任务");
+        assertTrue(processor.process(null, attended).contains(ToolCatalog.LIST_SCHEDULED_TASKS));
+
+        // 无人值守会话若能建定时任务，任务会自我繁殖（每轮再建一个）；查询同样剔除，避免模型在
+        // 无人值守轮次里把任务清单当上下文翻。
+        ToolProcessingContext unattended = ToolProcessingContext.builder().defaultAgent(true).unattended(true)
+                .permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
+        List<String> tools = processor.process(null, unattended);
+        assertFalse(tools.contains(ToolCatalog.CREATE_SCHEDULED_TASK), tools.toString());
+        assertFalse(tools.contains(ToolCatalog.LIST_SCHEDULED_TASKS), tools.toString());
+        assertTrue(processor.processSpec(null, unattended).getForbiddenTools()
+                .containsAll(List.of(ToolCatalog.CREATE_SCHEDULED_TASK, ToolCatalog.LIST_SCHEDULED_TASKS)));
+    }
+
+    @Test
+    void readOnlyReviewForbidsCreatingTasksButStillAllowsListing() {
+        when(catalog.readOnlyNames()).thenReturn(Set.of(ToolCatalog.READ_FILE, ToolCatalog.LIST_SCHEDULED_TASKS));
+        ToolProcessingContext context = ToolProcessingContext.builder()
+                .permissionMode(AgentPermissionMode.READ_ONLY_REVIEW).build();
+        List<String> tools = processor.process(
+                List.of(ToolCatalog.LIST_SCHEDULED_TASKS, ToolCatalog.CREATE_SCHEDULED_TASK), context);
+        assertEquals(List.of(ToolCatalog.LIST_SCHEDULED_TASKS), tools,
+                "建任务是写副作用，只读档必须拦掉；查询是只读，按注册表放行");
+    }
+
     private ToolProcessingContext root() {
         return ToolProcessingContext.builder().permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
     }

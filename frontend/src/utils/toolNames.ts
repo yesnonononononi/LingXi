@@ -40,6 +40,10 @@ export const AgentToolName = {
   WriteFile: 'write_file',
   /** 删除单个文件（目录一律拒绝） */
   DeleteFile: 'delete_file',
+  /** 建定时任务：把「每 30 分钟」「每天 9 点」的需求落成无人值守周期任务 */
+  CreateScheduledTask: 'create_scheduled_task',
+  /** 列出已有定时任务（只读，建任务前先看有没有重复） */
+  ListScheduledTasks: 'list_scheduled_tasks',
   /** 终端命令 */
   ExecuteCommand: 'execute_command',
   /** 后台命令的查询与停止 */

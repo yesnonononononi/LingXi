@@ -6,7 +6,7 @@
 ## 一、设计边界（先看这四条不变量）
 
 1. **进程内单扫调度，不另起 CLI 进程**。`lingxi-h2` 使用 `FILE_LOCK=FS;AUTO_SERVER=FALSE` 单进程独占文件锁，定时调度直接运行在 Spring Boot 主进程内（独立 daemon `ScheduledExecutorService` + 虚拟线程派发），天然复用模型、MCP、Skill、工具集与 `ChatTurn` 状态机。
-2. **无人值守绝不人工审批挂起**。定时任务携带 `lingxi.unattended = true` 属性：源头禁用交互与协作委派工具（`create_plan` / `require_choice` / `call_sub_agent`），命令与越界写文件审批自动降级为直接拒绝（不落审批卡片、不返 `promise`），任何漏网挂起由兜底监听器立即取消。
+2. **无人值守绝不人工审批挂起**。定时任务携带 `lingxi.unattended = true` 属性：源头禁用交互、协作委派与定时任务自身工具（`create_plan` / `require_choice` / `call_sub_agent` / `create_scheduled_task` / `list_scheduled_tasks`），命令与越界写文件审批自动降级为直接拒绝（不落审批卡片、不返 `promise`），任何漏网挂起由兜底监听器立即取消。
 3. **默认只读 + 显式放宽 + 无沙箱隔离**。默认权限档位为 `READ_ONLY_REVIEW`（放宽自全局 Plan 限定），支持单任务调整为 `DELEGATED_APPROVAL` 或 `FULL_ACCESS`（不允许 `APPROVAL_REQUIRED`）；工作空间强制使用 `WorkspaceType.LOCAL`（未绑定工作空间时为 `WorkspaceType.NONE`），不触发 Windows 专属沙箱。
 4. **每次触发独立成会话，生命周期完全归用户**。每次执行通过 `SessionService#createScheduledSession` 新建 `source = SCHEDULED`、`draft_key = NULL` 的正式根会话（不碰草稿复用），普通聊天侧栏默认屏蔽它们；删除定时任务仅删任务定义与持久化附件，**绝不级联删除**审计会话。
 
@@ -87,7 +87,16 @@ flowchart TD
 2. **前端订阅与浮层**：`useApplicationSessionStore` 接收 `SCHEDULED_TASK` 并分发给 `useScheduledTaskNotifications`；纯逻辑队列 `ScheduledTaskNoticeFeed` 按 `eventId` 去重、最多保留 3 条、20 秒自动过期，渲染为左上角 `ScheduledTaskNoticeCard`，点击直达对应 `sessionId` 审计。
 3. **侧栏隔离与入口**：`useSessionGrouping` 过滤 `source === 'SCHEDULED'`，普通交互侧栏不显示定时审计会话；`ChatView` 顶栏提供「定时任务」入口打开 `ScheduledTasksModal`，支持新建/编辑（含持久化图片附件）、启停、立即执行、查看该任务下所有审计会话并跳转查看或手动删除。
 
-## 六、HTTP 接口一览（`/scheduled-tasks`）
+## 六、Agent 工具入口（`create_scheduled_task` / `list_scheduled_tasks`）
+
+1. **两个工具同属 `DEFAULT_AGENT_TOOLS`**：`create_scheduled_task`（`ISOLATED_MUTATION`）按用户明确要求建任务，`list_scheduled_tasks`（`READ_ONLY`）先看已有任务避免重复建。名字常量在 `ToolCatalog`，执行器在 `workflow.infrastructure.tools.scheduled`。
+2. **参数只给业务字段**：`scheduleType` 判别码 + `interval {value, unit}`（`MINUTE/HOUR/DAY`）或 `cronExpression` + `timezone`。判别码缺省时按「给了 cron 表达式就是 CRON」推断。权限档位、模型、Agent、工作区<b>一律不进 schema</b> —— 让模型自选无人值守任务的权限等于让它给自己提权。
+3. **身份继承当前会话**：`agentId` / `workspaceId` 取自 `SessionVO`；`modelId` 传 null，沿用全局默认（会话不记录本轮模型）。权限档位取 `AgentPermissionMode.from(attributes)`，若为 `APPROVAL_REQUIRED` 则降级为 `DELEGATED_APPROVAL` 并在回执里要求模型转告用户 —— 逐条命令审批在无人值守下无人应答。
+4. **无人值守下两个工具都被剔除**：`ToolListProcessor.collectForbiddenTools` 的 `unattended` 分支同时禁用它们，否则定时任务能自我繁殖。只读审阅档不额外处理：`create` 是写副作用，按注册表只读标记自动进黑名单。
+5. **业务校验不复制第二份**：指令非空、间隔下限、cron 语法、目标次数仍由 `ScheduledTaskService#validate` 权威判定，工具只做调度参数换算与回执渲染。
+6. **已知边界**：建任务不推前端「任务变更」事件，顶栏定时任务列表不会自动刷新；v1 不支持图片附件、秒级 cron、pause/resume/delete 工具。
+
+## 七、HTTP 接口一览（`/scheduled-tasks`）
 
 - `GET /scheduled-tasks` / `GET /scheduled-tasks/{id}`：列表与详情。
 - `POST /scheduled-tasks` / `PUT /scheduled-tasks/{id}`：创建与编辑（`RUNNING` 态拒绝编辑）。
@@ -96,7 +105,7 @@ flowchart TD
 - `GET /scheduled-tasks/{id}/sessions`：查询该任务关联的全部审计会话。
 - `POST / DELETE / GET /scheduled-tasks/{id}/attachments`：持久化图片附件管理与读取。
 
-## 七、验证方式
+## 八、验证方式
 
-- **后端**：`H2SchemaPoConsistencyTest`（表/PO/CLOB/时间列守卫）、`WorkflowDependencyTest`（模块依赖方向守卫）、`ScheduledTaskSettlementTest`（推进/百分比重试/耗尽归零/达标完结/暂停/崩溃恢复）、`CronScheduleTest`（格点/时区/表达式校验/重试窗口/无后续格点收口/不随时间漂移）、`ScheduledTaskUnattendedGuardTest`（权限解析/工具禁用/审批降级/交互工具与目标和记忆沉淀隔离）。
+- **后端**：`H2SchemaPoConsistencyTest`（表/PO/CLOB/时间列守卫）、`WorkflowDependencyTest`（模块依赖方向守卫）、`ScheduledTaskSettlementTest`（推进/百分比重试/耗尽归零/达标完结/暂停/崩溃恢复）、`CronScheduleTest`（格点/时区/表达式校验/重试窗口/无后续格点收口/不随时间漂移）、`ScheduledTaskUnattendedGuardTest`（权限解析/工具禁用/审批降级/交互工具与目标和记忆沉淀隔离）、`CreateScheduledTaskToolTest`（间隔换算/cron 透传/身份与权限只从会话继承/审批降级/无人值守拒绝）、`ListScheduledTasksToolTest`（状态过滤/上限截断/无人值守拒绝）、`ToolListProcessorTest`（无人值守剔除建与查、只读档只拦建）。
 - **前端**：`vue-tsc --noEmit`、`tests/scheduledTaskNotifications.test.ts`（通知卡转换、去重限长过期、侧栏过滤）、`tests/devProxyPrefixes.test.ts`（`/scheduled-tasks` 代理前缀守卫）、`tests/noNativeAlert.test.cjs`。

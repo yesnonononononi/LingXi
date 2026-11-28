@@ -60,6 +60,7 @@ const SAMPLES = [
   ['send_mail_to_agent', ICON.MAIL],
   ['create_checklist', ICON.CHECKLIST],
   ['create_plan', ICON.PLAN],
+  ['create_scheduled_task', ICON.SCHEDULE],
   ['require_choice', ICON.CHOICE],
   ['call_sub_agent', ICON.SUB_AGENT],
   ['peek_teammate_state', ICON.PEEK],

@@ -24,6 +24,8 @@ export const TOOL_CATEGORY = {
   MCP_LIST: 'MCP_LIST',
   MCP_CALL: 'MCP_CALL',
   SKILL: 'SKILL',
+  /** 定时任务：建任务带副作用，查询只读，共用一个分类（档位判定按只读标记而非分类） */
+  SCHEDULE: 'SCHEDULE',
   DEFAULT: 'DEFAULT',
 } as const;
 
@@ -71,6 +73,9 @@ const KNOWN_TOOL_CATEGORY: Partial<Record<AgentToolName, string>> = {
   [AgentToolName.CallMcpTool]: TOOL_CATEGORY.MCP_CALL,
   // Skill 正文读取
   [AgentToolName.ReadSkill]: TOOL_CATEGORY.SKILL,
+  // 定时任务：建与查同属一类，靠工具行短名区分动作
+  [AgentToolName.CreateScheduledTask]: TOOL_CATEGORY.SCHEDULE,
+  [AgentToolName.ListScheduledTasks]: TOOL_CATEGORY.SCHEDULE,
 };
 
 /** 未登记工具的统一兜底分类码（绝不裸显原生英文名）。 */
@@ -93,6 +98,7 @@ const TOOL_CATEGORY_LABEL_KEY: Record<string, string> = {
   [TOOL_CATEGORY.MCP_LIST]: 'tool.category.mcpList',
   [TOOL_CATEGORY.MCP_CALL]: 'tool.category.mcpCall',
   [TOOL_CATEGORY.SKILL]: 'tool.category.skill',
+  [TOOL_CATEGORY.SCHEDULE]: 'tool.category.schedule',
   [TOOL_CATEGORY.DEFAULT]: 'tool.category.default',
 };
 
@@ -281,9 +287,34 @@ export function resolveToolMeta(input: ToolMetaInput): ToolMeta {
       description = remote;
       break;
     }
+
+    case AgentToolName.CreateScheduledTask:
+      // 行头说清「任务叫什么 + 多久跑一次」，用户不必展开参数就能判断建得对不对。
+      target = field('title') || field('inputText');
+      description = scheduleSummary(args);
+      break;
+
+    case AgentToolName.ListScheduledTasks:
+      description = field('status');
+      break;
   }
   return { category, description, target, command, lineRange };
 }
+
+/**
+ * 建任务参数的调度摘要：cron 原样给表达式，固定间隔拼「值 + 单位」。
+ *
+ * <p>只做展示，不换算、不校验 —— 参数非法时后端会拒绝，界面不该替它猜一个「正确」间隔。</p>
+ */
+const scheduleSummary = (args: Record<string, unknown>): string => {
+  const cron = typeof args.cronExpression === 'string' ? args.cronExpression.trim() : '';
+  if (cron) return `cron ${cron}`;
+  const interval = toObject(args.interval, {});
+  const value = intArg(interval.value);
+  const unit = typeof interval.unit === 'string' ? interval.unit.trim() : '';
+  if (value === null || !unit) return '';
+  return `${value} ${unit}`;
+};
 
 /**
  * 工具执行结果状态（前端四态）。

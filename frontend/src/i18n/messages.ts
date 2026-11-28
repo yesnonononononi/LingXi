@@ -214,6 +214,10 @@ export const messages: MessageSchema = {
         skill: '读取技能',
         // 读技能的短名独立成「加载技能」：skill 是 SKILL 分类标签，且要与「读取文件」靠动词分开
         skillRead: '加载技能',
+        // 定时任务：建与查共用一个分类标签，工具行短名各自带宾语不撞名
+        schedule: '定时任务',
+        scheduleCreate: '创建定时任务',
+        scheduleList: '查看定时任务',
         default: '工具',
       },
       /** 查看队员状态的工具行标题：队员名缺失时用 peekMember 兜底。 */
@@ -2147,6 +2151,10 @@ export const messages: MessageSchema = {
         skill: 'Read skill',
         // Skill reading gets its own label so the verb tells it apart from "Read file".
         skillRead: 'Load skill',
+        // Scheduled tasks: creating and listing share one category label; the row labels carry the object.
+        schedule: 'Scheduled task',
+        scheduleCreate: 'Create scheduled task',
+        scheduleList: 'List scheduled tasks',
         default: 'Tool',
       },
       /** Tool-row title for the teammate-state tool; falls back to peekMember without a name. */
