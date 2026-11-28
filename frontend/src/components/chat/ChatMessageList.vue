@@ -14,6 +14,7 @@
     @load="emit('load')"
     @scroll="handleScroll"
   >
+    <div :class="['w-full', { 'lx-chat-canvas': !compact }]">
     <div :class="['flex-1 w-full space-y-3', compact ? 'px-3.5 py-4' : 'max-w-lx-chat mx-auto pt-6 pb-3 px-4']">
       <!-- 历史消息加载失败：可见失败态 + 重试 -->
       <div
@@ -121,6 +122,7 @@
           </SlotOutlet>
         </template>
       </template>
+    </div>
     </div>
   </ScrollCursorLoader>
 </template>

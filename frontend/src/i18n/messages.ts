@@ -282,6 +282,9 @@ export const messages: MessageSchema = {
       diagramLoading: '正在绘制图表…',
       diagramFailed: '图表渲染失败，请检查 Mermaid 源码。',
       localFileLine: '第 {line} 行',
+      expandTable: '展开表格宽度',
+      collapseTable: '还原表格宽度',
+      tableRegion: '数据表格',
     },
     chatExport: {
       defaultTitle: '灵犀会话记录',
@@ -2220,6 +2223,9 @@ export const messages: MessageSchema = {
       diagramLoading: 'Rendering diagram…',
       diagramFailed: 'Unable to render the diagram. Please check the Mermaid source.',
       localFileLine: 'line {line}',
+      expandTable: 'Expand table width',
+      collapseTable: 'Restore table width',
+      tableRegion: 'Data table',
     },
     chatExport: {
       defaultTitle: 'LingXi Conversation Transcript',

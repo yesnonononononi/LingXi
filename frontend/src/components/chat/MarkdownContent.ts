@@ -4,6 +4,7 @@ import type {MarkdownDocument} from '../../utils/markdown';
 import {TEXT_ARRIVAL_DURATION, ProgressiveFadeState} from '../../utils/progressiveFade';
 import MermaidBlock from './MermaidBlock.vue';
 import MessageImage from './MessageImage.vue';
+import MarkdownTable from './MarkdownTable.vue';
 
 const INLINE_TEXT_BLOCK_TAGS = new Set([
   'p', 'li', 'code', 'pre', 'th', 'td', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
@@ -159,7 +160,11 @@ export default defineComponent({
           })];
         }
         const attributes = Object.fromEntries([...node.attributes].map(attr => [attr.name, attr.value]));
-        return [h(node.localName, { ...attributes, key }, [...node.childNodes].flatMap((child, i) => toNodes(child, `${key}-${i}`)))];
+        const children = [...node.childNodes].flatMap((child, i) => toNodes(child, `${key}-${i}`));
+        if (node.localName === 'table') {
+          return [h(MarkdownTable, { key }, { default: () => [h('table', attributes, children)] })];
+        }
+        return [h(node.localName, { ...attributes, key }, children)];
       };
 
       const topNodes = [...template.content.childNodes];

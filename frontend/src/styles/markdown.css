@@ -135,6 +135,92 @@ html.light .markdown-body :not(pre) > code {
 }
 
 /* Tables */
+.lx-chat-canvas {
+  container: lx-chat-canvas / inline-size;
+}
+
+.markdown-body .lx-md-table {
+  position: relative;
+  margin: 0.85rem 0;
+  width: 100%;
+  margin-inline: 0;
+  transition: width 0.2s ease, margin-inline 0.2s ease;
+}
+
+.markdown-body .lx-md-table__scroll {
+  overflow-x: auto;
+  max-inline-size: 100%;
+}
+
+.markdown-body .lx-md-table__scroll:focus-visible {
+  outline: 2px solid var(--lx-border-focus);
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
+
+.markdown-body .lx-md-table__toggle {
+  display: none;
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  z-index: 2;
+  align-items: center;
+  justify-content: center;
+  width: 1.625rem;
+  height: 1.625rem;
+  padding: 0;
+  border-radius: 0.375rem;
+  border: 1px solid var(--lx-border-subtle);
+  background-color: var(--lx-surface);
+  color: var(--lx-text-muted);
+  box-shadow: var(--lx-shadow-1);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.markdown-body .lx-md-table__toggle svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.markdown-body .lx-md-table__toggle:hover {
+  background-color: var(--lx-surface-hover);
+  color: var(--lx-text-primary);
+  border-color: var(--lx-border-strong);
+}
+
+.markdown-body .lx-md-table__toggle:focus-visible {
+  outline: 2px solid var(--lx-border-focus);
+  outline-offset: 1px;
+}
+
+@container lx-chat-canvas (min-width: 58rem) {
+  .markdown-body:not(.markdown-body--thinking) .lx-md-table__toggle {
+    display: inline-flex;
+  }
+
+  .markdown-body:not(.markdown-body--thinking) .lx-md-table:hover .lx-md-table__toggle,
+  .markdown-body:not(.markdown-body--thinking) .lx-md-table:focus-within .lx-md-table__toggle,
+  .markdown-body:not(.markdown-body--thinking) .lx-md-table.is-expanded .lx-md-table__toggle {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .markdown-body:not(.markdown-body--thinking) .lx-md-table.is-expanded {
+    width: max(100%, calc(100cqi - 3rem));
+    margin-inline: min(0px, calc((100% - (100cqi - 3rem)) / 2));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .markdown-body .lx-md-table,
+  .markdown-body .lx-md-table__toggle {
+    transition: none;
+  }
+}
+
 .markdown-body table {
   width: 100%;
   border-collapse: collapse;
@@ -142,6 +228,12 @@ html.light .markdown-body :not(pre) > code {
   overflow-x: auto;
   display: block;
   font-size: calc(var(--lx-font-size-xl) * 33 / 35); /* 原 0.825rem = 13.2px（33/35 em） */
+}
+
+.markdown-body .lx-md-table table {
+  display: table;
+  margin: 0;
+  overflow-x: visible;
 }
 .markdown-body th,
 .markdown-body td {
