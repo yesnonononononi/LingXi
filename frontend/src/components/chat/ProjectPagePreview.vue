@@ -150,9 +150,7 @@ const {
   stop,
   addressInput,
   committedUrl,
-  loadState,
   addressError,
-  statusText,
   diagnoseText,
   openAddress,
   updateAddress,
@@ -179,8 +177,6 @@ watch(activeTabId, async () => {
   else if (keyboardFocus) button?.focus();
 });
 
-/** 状态行的样式档：超时/失败要显眼，加载中弱化。 */
-const stateClass = computed(() => `state-${loadState.value}`);
 /** 用户未手动点击「人工接管」时，锁定工具栏避免误操作 Agent 正在控制的标签页。 */
 const isAgentLocked = computed(() => Boolean((activeTab.value?.agentGlowActive || activeTab.value?.agentBusy) && !activeTab.value?.agentPaused));
 
@@ -416,12 +412,11 @@ onBeforeUnmount(() => {
 
     <p v-if="addressError" class="address-error" role="alert">{{ addressError }}</p>
 
-    <div class="status-row">
-      <span class="status-text" :class="stateClass" role="status">{{ statusText }}</span>
-      <div
-        v-if="activeTab?.agentGlowActive || activeTab?.agentBusy || activeTab?.agentPaused"
-        class="agent-controls"
-      >
+    <div
+      v-if="activeTab?.agentGlowActive || activeTab?.agentBusy || activeTab?.agentPaused"
+      class="status-row"
+    >
+      <div class="agent-controls">
         <button
           type="button"
           class="agent-takeover-btn"
@@ -538,8 +533,6 @@ onBeforeUnmount(() => {
 .agent-takeover-btn.is-paused { border-color: rgba(217, 119, 6, .55); background: rgba(245, 158, 11, .14); color: #b45309; }
 .takeover-dot { width: 6px; height: 6px; border-radius: 50%; background: #3b82f6; }
 .takeover-dot.is-paused { background: #f59e0b; }
-.status-text.state-timeout { color: #b45309; }
-.status-text.state-failed { color: #dc2626; }
 .diagnose-text { margin: 0; font-size: var(--lx-font-size-sm); color: #b45309; }
 .frame-area { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; border: 1px solid var(--file-line, #e4e4e7); border-radius: 10px; background: var(--file-bg, #fff); }
 .frame-launcher { display: flex; flex-direction: column; flex: 1; min-height: 0; }
