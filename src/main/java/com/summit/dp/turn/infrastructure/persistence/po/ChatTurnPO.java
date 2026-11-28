@@ -109,6 +109,10 @@ public class ChatTurnPO {
     @TableField(value = "error_reason", jdbcType = JdbcType.CLOB, typeHandler = LargeTextTypeHandler.class)
     private String errorReason;
 
+    /** 本轮正文锚定的模型响应身份；NULL = 未锚定（按「数值最大的响应」推断）。 */
+    @TableField("body_anchor_response_id")
+    private String bodyAnchorResponseId;
+
     /** 命令受理身份：发送/重发入口的 commandId；同 ID 重试据此幂等。 */
     @TableField("command_id")
     private String commandId;

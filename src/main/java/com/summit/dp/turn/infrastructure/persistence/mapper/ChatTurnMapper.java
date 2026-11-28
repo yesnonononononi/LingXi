@@ -33,6 +33,21 @@ public interface ChatTurnMapper extends BaseMapper<ChatTurnPO> {
                           @Param("completedAt") Instant completedAt);
 
     /**
+     * 锁定本轮正文锚点：把「哪条模型响应是这一轮的最终正文」写成轮次事实。
+     *
+     * <p>条件更新即幂等：{@code body_anchor_response_id IS NULL} 保证一轮只落一次，后到的调用得 0 行。
+     * 刻意<b>不走乐观版本号</b> —— 锚点只服务展示判定，不该与轮次状态机抢同一行的版本，
+     * 更不该因为一次并发状态更新就抛错、把同一轮里的提醒整条丢掉。</p>
+     *
+     * @return 实际写入的行数（0 = 已锚定或轮次不存在）
+     */
+    @Update("UPDATE chat_turn SET body_anchor_response_id = #{responseId}, updated_at = #{updatedAt} "
+            + "WHERE id = #{turnId} AND body_anchor_response_id IS NULL")
+    int lockBodyAnchor(@Param("turnId") Long turnId,
+                       @Param("responseId") String responseId,
+                       @Param("updatedAt") Instant updatedAt);
+
+    /**
      * 按会话聚合「自身轮次」的时序与用量原值（读时现算，不落库）。
      *
      * <p>只取 {@code model_round_count > 0} 的行：没有跑过模型的轮次不参与任何平均，

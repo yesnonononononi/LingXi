@@ -195,6 +195,14 @@ public class ChatTurnRepositoryImpl extends AbstractRepository<ChatTurn, ChatTur
     }
 
     @Override
+    public int lockBodyAnchor(Long turnId, String responseId) {
+        if (turnId == null || responseId == null || responseId.isBlank()) {
+            return 0;
+        }
+        return chatTurnMapper.lockBodyAnchor(turnId, responseId, Instant.now());
+    }
+
+    @Override
     public List<ChatTurn> findUpTo(long sessionId, long turnId) {
         return findListBy(Wrappers.<ChatTurnPO>lambdaQuery()
                 .eq(ChatTurnPO::getSessionId, sessionId)
@@ -254,6 +262,7 @@ public class ChatTurnRepositoryImpl extends AbstractRepository<ChatTurn, ChatTur
                 .startedAt(turn.getStartedAt())
                 .completedAt(turn.getCompletedAt())
                 .errorReason(turn.getErrorReason())
+                .bodyAnchorResponseId(turn.getBodyAnchorResponseId())
                 .branchSourceTurnId(turn.getBranchSourceTurnId())
                 .createdAt(turn.getCreatedAt())
                 .updatedAt(turn.getUpdatedAt())
@@ -287,6 +296,7 @@ public class ChatTurnRepositoryImpl extends AbstractRepository<ChatTurn, ChatTur
                 .startedAt(po.getStartedAt())
                 .completedAt(po.getCompletedAt())
                 .errorReason(po.getErrorReason())
+                .bodyAnchorResponseId(po.getBodyAnchorResponseId())
                 .commandId(po.getCommandId())
                 .commandDigest(po.getCommandDigest())
                 .branchSourceTurnId(po.getBranchSourceTurnId())

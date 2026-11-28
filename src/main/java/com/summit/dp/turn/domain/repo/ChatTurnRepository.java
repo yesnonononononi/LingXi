@@ -120,6 +120,17 @@ public interface ChatTurnRepository extends RepositoryTemplate<ChatTurn, Long> {
     int deleteBySessionIds(Collection<Long> sessionIds);
 
     /**
+     * 锁定本轮正文锚点（条件更新：{@code body_anchor_response_id IS NULL} 才写，一轮只落一次）。
+     *
+     * <p>锚点事实只服务展示判定：写入失败或已锚定都不该影响主流程，因此返回行数而非抛错。</p>
+     *
+     * @param turnId     业务轮次 ID
+     * @param responseId 本轮正文要锚定的模型响应身份
+     * @return 实际写入的行数（0 = 已锚定、参数缺失或轮次不存在）
+     */
+    int lockBodyAnchor(Long turnId, String responseId);
+
+    /**
      * 取该会话下「指定轮次及更早」的全部轮次，按主键升序（旧 → 新）。
      *
      * <p><b>必须带会话 id</b>：轮次主键是雪花，{@code id <= turnId} 只表达「不晚于这一轮」，

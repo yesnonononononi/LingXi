@@ -78,6 +78,19 @@ public class ChatTurn {
      * {@code type='ERROR'} 的消息塞进时间轴，既污染了消息列表，也让同一个状态存在两处。</p>
      */
     private String errorReason;
+    /**
+     * 本轮正文锚定的模型响应身份；{@code null} = 未锚定，正文按「数值最大的模型响应」推断。
+     *
+     * <p><b>为什么要有这条事实</b>：正文归属靠结构推断（无工具请求 + 收尾响应 + 轮次完成），
+     * 而「内部收尾类注入」（wiki 沉淀轻提醒）会在同一轮次里续跑出一条第 responseId 更大的回复，
+     * 把真正的结论挤出正文位。合成用户消息只活在运行时上下文里，不落库，
+     * 视图层过去无从区分 —— 这一列就是那条边界事实。
+     *
+     * <p>写入只有一条路径：{@code ChatTurnRepository#lockBodyAnchor} 的条件更新（一轮只写一次，
+     * {@code IS NULL} 保证幂等），**不设清除路径**。锚一旦落下，本轮正文就固定，
+     * 其后的内部续跑回复只算过程文本。
+     */
+    private String bodyAnchorResponseId;
     /** 受理时刻。 */
     private final Instant createdAt;
     private Instant updatedAt;

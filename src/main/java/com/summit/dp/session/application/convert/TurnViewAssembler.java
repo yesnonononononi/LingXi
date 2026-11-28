@@ -43,21 +43,34 @@ public class TurnViewAssembler {
     private final ToolBlockStatusResolver toolBlockStatusResolver;
 
     /**
+     * 装配一个轮次的块列表（<b>未锚定</b>口径：正文归属按「数值最大的模型响应」推断）。
+     *
+     * <p>仅用于轮次没有正文锚点的情形（老数据、无内部续跑注入的轮次）；
+     * 读路径必须走带 {@code bodyAnchorResponseId} 的那个入口，否则提醒轮的回复会抢走正文位。</p>
+     */
+    public List<Block> assembleBlocks(Long turnId, List<SessionMessage> messages,
+                                      Map<String, ToolCall> toolCalls, ChatTurnStatus turnStatus) {
+        return assembleBlocks(turnId, messages, toolCalls, turnStatus, null);
+    }
+
+    /**
      * 装配一个轮次的块列表。
      *
      * @param turnId     目标轮次 ID
      * @param messages   该会话的消息（本方法只取 {@code turnId} 匹配的行）
      * @param toolCalls  本批消息涉及的 {@code tool_call} 行，按 {@code toolCallId} 建索引
      * @param turnStatus 本轮业务状态（决定终态；{@code null} 视为未知／未完成）
+     * @param bodyAnchorResponseId 轮次已锁定的正文响应身份；{@code null} = 未锚定
      * @return 按响应身份与响应内位置排序的块列表；无内容返回空列表
      */
     public List<Block> assembleBlocks(Long turnId, List<SessionMessage> messages,
-                                      Map<String, ToolCall> toolCalls, ChatTurnStatus turnStatus) {
+                                      Map<String, ToolCall> toolCalls, ChatTurnStatus turnStatus,
+                                      String bodyAnchorResponseId) {
         if (turnId == null || messages == null || messages.isEmpty()) {
             return List.of();
         }
         // 「是否收尾响应」是本轮所有 AI 行的相对关系：先算出本轮最后一条模型响应的身份。
-        String concludingResponseId = resolveConcludingResponseId(turnId, messages);
+        String concludingResponseId = resolveConcludingResponseId(turnId, messages, bodyAnchorResponseId);
         boolean executionCompleted = turnStatus == ChatTurnStatus.COMPLETED;
         List<Block> blocks = new ArrayList<>();
         for (SessionMessage message : messages) {
@@ -82,10 +95,20 @@ public class TurnViewAssembler {
      * {@code R1(无工具请求, 曾挂起)} 与 {@code R2(无工具请求, 收尾)} 两行，此时轮次已是
      * {@code COMPLETED} —— 只有靠「是否为该轮最后一条模型响应」才能把 {@code R1} 排除。</p>
      *
+     * <p><b>锚点优先</b>：轮次若已锁定正文响应（{@code chat_turn.body_anchor_response_id}，
+     * 由内部收尾类注入方写入，例如 wiki 沉淀轻提醒），就以它为准 —— 那条提醒续跑出的回复
+     * responseId 更大，但它不是回答用户提问，不能再抢正文位；这些回复仍会作为过程文本下发。</p>
+     *
      * <p>不可解析为纯数字的行<b>跳过</b>：非数字身份的拒绝由 {@link #appendAiBlocks} 现有的
      * {@link ClientException} 负责，本方法不越权抛异常。</p>
+     *
+     * @param bodyAnchorResponseId 轮次锁定的正文响应身份；{@code null}／空白表示未锚定
      */
-    private String resolveConcludingResponseId(Long turnId, List<SessionMessage> messages) {
+    private String resolveConcludingResponseId(Long turnId, List<SessionMessage> messages,
+                                               String bodyAnchorResponseId) {
+        if (bodyAnchorResponseId != null && !bodyAnchorResponseId.isBlank()) {
+            return bodyAnchorResponseId;
+        }
         String concluding = null;
         BigInteger concludingValue = null;
         for (SessionMessage message : messages) {

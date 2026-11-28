@@ -17,6 +17,7 @@ import com.summit.dp.execution.ExecutionEventMetadata;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.tools.application.port.ToolCatalog;
+import com.summit.dp.workflow.application.turn.TurnBodyAnchorRecorder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -28,7 +29,9 @@ import java.util.Optional;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -37,6 +40,7 @@ class WikiUpdateReminderInterceptorTest {
     private CompactModelClient compactClient;
     private MemorySettings settings;
     private SessionRepository sessionRepository;
+    private TurnBodyAnchorRecorder bodyAnchorRecorder;
     private WikiUpdateReminderInterceptor interceptor;
 
     @BeforeEach
@@ -48,7 +52,8 @@ class WikiUpdateReminderInterceptorTest {
         sessionRepository = mock(SessionRepository.class);
         when(sessionRepository.findById(1L))
                 .thenReturn(Optional.of(Session.builder().id(1L).rootSessionId(Session.ROOT_SESSION_ID).build()));
-        interceptor = new WikiUpdateReminderInterceptor(compactClient, settings, sessionRepository);
+        bodyAnchorRecorder = mock(TurnBodyAnchorRecorder.class);
+        interceptor = new WikiUpdateReminderInterceptor(compactClient, settings, sessionRepository, bodyAnchorRecorder);
     }
 
     @Test
@@ -78,6 +83,9 @@ class WikiUpdateReminderInterceptorTest {
         List<Message> secondAppended = new ArrayList<>();
         assertSame(InterceptorResult.NONE, interceptor.onBeforeComplete(context(at20, secondAppended, null)));
         assertTrue(secondAppended.isEmpty());
+
+        // 提醒续跑的回复不得抢正文位：注入那一刻必须锁定正文锚点，且重复收尾不再锁第二次。
+        verify(bodyAnchorRecorder).lock(any());
     }
 
     @Test

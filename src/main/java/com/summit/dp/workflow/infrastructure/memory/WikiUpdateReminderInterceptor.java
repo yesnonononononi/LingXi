@@ -15,6 +15,7 @@ import com.summit.dp.execution.ExecutionEventMetadata;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.tools.application.port.ToolCatalog;
+import com.summit.dp.workflow.application.turn.TurnBodyAnchorRecorder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -46,6 +47,7 @@ public class WikiUpdateReminderInterceptor implements LoopInterceptor {
     private final CompactModelClient compactModelClient;
     private final MemorySettings settings;
     private final SessionRepository sessionRepository;
+    private final TurnBodyAnchorRecorder bodyAnchorRecorder;
 
     /** 排在清单提醒（-600）之后、目标验收（-100）之前，仅作为尽力而为的轻提醒。 */
     @Override
@@ -112,6 +114,9 @@ public class WikiUpdateReminderInterceptor implements LoopInterceptor {
             return InterceptorResult.NONE;
         }
 
+        // 提醒续跑出的回复不是回答用户提问：先把本轮正文锚在即将收尾的这条响应上，
+        // 否则它的 responseId 更大，会在终态快照里抢走正文位、把结论挤进过程区。
+        bodyAnchorRecorder.lock(context);
         context.appendMessage(List.of(UserMessageEntity.from(reminderText()).markPendingCompaction()));
         log.info("[记忆沉淀] step=wiki-remind exec={} session={} toolCalls={} threshold={}",
                 execution.getId(), sessionId, toolCallCount, threshold);

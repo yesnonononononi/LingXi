@@ -197,9 +197,10 @@ class QaBodyPlacementIndependentTest {
 
     private String invokeResolveConcluding(List<SessionMessage> rows) throws Exception {
         Method method = TurnViewAssembler.class
-                .getDeclaredMethod("resolveConcludingResponseId", Long.class, List.class);
+                .getDeclaredMethod("resolveConcludingResponseId", Long.class, List.class, String.class);
         method.setAccessible(true);
-        return (String) method.invoke(assembler, TURN_ID, rows);
+        // 未锚定的口径：正文归属仍按「数值最大的模型响应」推断。
+        return (String) method.invoke(assembler, TURN_ID, rows, null);
     }
 
     private static TextBlock textOf(List<Block> blocks, String responseId) {

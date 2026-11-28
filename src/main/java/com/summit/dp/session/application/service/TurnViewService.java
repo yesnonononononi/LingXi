@@ -163,7 +163,7 @@ public class TurnViewService {
     private TurnViewVO buildView(Session session, ChatTurn turn, long viewVersion,
                                  List<SessionMessage> messages, Map<String, ToolCall> toolCalls) {
         List<Block> blocks = turnViewAssembler.assembleBlocks(turn.getId(), messages, toolCalls,
-                turn.getStatus());
+                turn.getStatus(), turn.getBodyAnchorResponseId());
         return buildViewFromBlocks(session, turn, viewVersion, messages, blocks);
     }
 
