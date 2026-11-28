@@ -23,6 +23,21 @@ export interface ScheduledTaskAttachment {
   relPath: string;
 }
 
+/** 任务定义变更动作：界面只需要「刷新列表」，动作码仅用于诊断与将来做局部增量。 */
+export type ScheduledTaskChangedAction = 'CREATED' | 'UPDATED' | 'PAUSED' | 'RESUMED' | 'DELETED';
+
+/**
+ * 任务定义变更事件（SSE `SCHEDULED_TASK_CHANGED`）。
+ *
+ * <p>与执行通知分开：执行进度由 {@link ScheduledTaskNotificationEvent} 推，
+ * 定义变更（含 Agent 用 create_scheduled_task 建出来的任务）走这里。</p>
+ */
+export interface ScheduledTaskChangedEvent {
+  taskId: string;
+  action: ScheduledTaskChangedAction;
+  taskTitle?: string | null;
+}
+
 export interface ScheduledTaskVO {
   id: string;
   title?: string | null;

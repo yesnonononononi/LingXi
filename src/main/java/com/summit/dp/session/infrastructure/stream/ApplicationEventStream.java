@@ -1,6 +1,7 @@
 package com.summit.dp.session.infrastructure.stream;
 
 import com.summit.dp.session.application.service.SessionStateChanged;
+import com.summit.dp.shared.event.ScheduledTaskChangedEvent;
 import com.summit.dp.shared.event.ScheduledTaskNotificationEvent;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
@@ -67,6 +68,17 @@ public class ApplicationEventStream {
         }
         for (SseEmitter emitter : connections) {
             send(emitter, "SCHEDULED_TASK", event);
+        }
+    }
+
+    /** 任务定义被创建/编辑/启停/删除后推送：打开的定时任务面板据此重新取列表。 */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onScheduledTaskChanged(ScheduledTaskChangedEvent event) {
+        if (event == null) {
+            return;
+        }
+        for (SseEmitter emitter : connections) {
+            send(emitter, "SCHEDULED_TASK_CHANGED", event);
         }
     }
 

@@ -5,6 +5,7 @@ import com.summit.dp.agent.application.service.AgentService;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.session.application.service.SessionService;
 import com.summit.dp.session.domain.model.SessionMessage;
+import com.summit.dp.shared.event.ScheduledTaskChangedEvent;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
@@ -20,6 +21,7 @@ import com.summit.dp.workflow.domain.scheduled.repo.ScheduledTaskRepository;
 import com.summit.dp.workspace.application.service.WorkspaceService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -51,6 +53,7 @@ public class ScheduledTaskService {
     private final ModelService modelService;
     private final AgentService agentService;
     private final ChatInputRules chatInputRules;
+    private final ApplicationEventPublisher events;
 
     public List<ScheduledTaskVO> list() {
         return repository.findAll().stream().map(ScheduledTaskVO::from).toList();
@@ -88,6 +91,7 @@ public class ScheduledTaskService {
                 .updatedAt(now)
                 .build();
         repository.save(task);
+        publishChanged(ScheduledTaskChangedEvent.CREATED, task);
         return ScheduledTaskVO.from(task);
     }
 
@@ -123,6 +127,7 @@ public class ScheduledTaskService {
             updated = reschedule(updated, base, runImmediately);
         }
         repository.update(updated);
+        publishChanged(ScheduledTaskChangedEvent.UPDATED, updated);
         return ScheduledTaskVO.from(updated);
     }
 
@@ -147,6 +152,7 @@ public class ScheduledTaskService {
         ScheduledTask task = requireTask(id);
         task.pause(Instant.now());
         repository.update(task);
+        publishChanged(ScheduledTaskChangedEvent.PAUSED, task);
         return ScheduledTaskVO.from(task);
     }
 
@@ -158,6 +164,7 @@ public class ScheduledTaskService {
         }
         task.resume(Instant.now(), runImmediately);
         repository.update(task);
+        publishChanged(ScheduledTaskChangedEvent.RESUMED, task);
         return ScheduledTaskVO.from(task);
     }
 
@@ -173,6 +180,7 @@ public class ScheduledTaskService {
         }
         repository.deleteById(id);
         attachmentStore.deleteTask(id);
+        publishChanged(ScheduledTaskChangedEvent.DELETED, task);
     }
 
     public List<SessionVO> listSessions(long taskId) {
@@ -229,6 +237,14 @@ public class ScheduledTaskService {
 
     private ScheduledTask requireTask(long id) {
         return repository.findById(id).orElseThrow(() -> new ClientException("定时任务不存在: " + id));
+    }
+
+    /**
+     * 推送任务定义变更：由 {@code ApplicationEventStream} 在事务提交后转成 SSE，
+     * 让已经打开的任务面板自己刷新，不用等用户关掉再开。
+     */
+    private void publishChanged(String action, ScheduledTask task) {
+        events.publishEvent(new ScheduledTaskChangedEvent(task.getId(), action, task.getTitle()));
     }
 
     private ValidatedInput validate(ScheduledTaskCommand command) {

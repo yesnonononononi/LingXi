@@ -17,6 +17,7 @@ import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.session.infrastructure.persistence.mapper.SessionMapper;
 import com.summit.dp.session.infrastructure.persistence.repository.SessionRepositoryImpl;
 import com.summit.dp.session.infrastructure.stream.ApplicationEventStream;
+import com.summit.dp.shared.event.ScheduledTaskChangedEvent;
 import com.summit.dp.shared.persistence.MyBatisTypeHandlers;
 import com.summit.dp.shared.support.H2TestDatabase;
 import com.summit.dp.shared.vo.SessionVO;
@@ -112,6 +113,19 @@ class ApplicationSessionStateTest {
         JsonNode json = new ObjectMapper().findAndRegisterModules().valueToTree(view);
         assertTrue(json.has("isRead"));
         assertFalse(json.has("read"));
+    }
+
+    @Test
+    void scheduledTaskChangeIsRelayedToEveryActiveApplicationStream() {
+        int delivered = stream.frames.size();
+
+        context.publishEvent(new ScheduledTaskChangedEvent(99L, ScheduledTaskChangedEvent.CREATED, "巡检"));
+
+        assertEquals(delivered + 1, stream.frames.size(), "任务定义变更必须推到应用事件流");
+        String frame = stream.frames.get(stream.frames.size() - 1);
+        assertTrue(frame.contains("SCHEDULED_TASK_CHANGED"), frame);
+        // 事件名是与前端的契约：改名必须同步改 applicationSessionStore，这里钉住它。
+        assertTrue(frame.contains("99"), frame);
     }
 
     @Test
@@ -330,3 +344,4 @@ class ApplicationSessionStateTest {
         }
     }
 }
+

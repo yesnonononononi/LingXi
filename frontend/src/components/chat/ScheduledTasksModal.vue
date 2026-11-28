@@ -6,7 +6,7 @@
  * 详情与审计（ScheduledTaskDetailPane）。动作准入由详情件从任务自身派生，
  * 这里不再替它算「运行中能不能改」。
  */
-import { computed, ref, watch } from 'vue';
+import { computed, onUnmounted, ref, watch } from 'vue';
 import LxModal from '../common/LxModal.vue';
 import ScheduledTaskFormPanel from './scheduled/ScheduledTaskFormPanel.vue';
 import ScheduledTaskListPane from './scheduled/ScheduledTaskListPane.vue';
@@ -14,6 +14,7 @@ import ScheduledTaskDetailPane from './scheduled/ScheduledTaskDetailPane.vue';
 import { ScheduledTaskAPI } from '../../services/scheduledTask';
 import { AgentAPI } from '../../services/agent';
 import { useConfirm } from '../../composables/useConfirm';
+import { useApplicationSessionStore } from '../../stores/applicationSessionStore';
 import { useTheme } from '../../composables/useTheme';
 import { isOk } from '../../utils/api';
 import { t } from '../../i18n';
@@ -36,6 +37,10 @@ const emit = defineEmits<{
 const { isDark: themeIsDark } = useTheme();
 const isDark = computed(() => props.isDark ?? themeIsDark.value);
 const { confirm, notice } = useConfirm();
+const applicationSessions = useApplicationSessionStore();
+
+/** 打开期间的事件订阅退订句柄；null 表示当前没订阅。 */
+let unfollow: (() => void) | null = null;
 
 const tasks = ref<ScheduledTaskVO[]>([]);
 const agents = ref<AgentVO[]>([]);
@@ -123,11 +128,37 @@ async function loadTasks(preserveSelection = true): Promise<void> {
 }
 
 watch(() => props.isOpen, (open) => {
+  followEvents(open);
   if (!open) return;
   formOpen.value = false;
   void loadTasks();
   void loadAgents();
 });
+
+/**
+ * 面板打开期间跟随应用事件流：任务定义被别处改动（包括 Agent 用 create_scheduled_task 建出来的）
+ * 或某次执行结算后，列表自己重取一次，用户不必关掉再开。
+ *
+ * <p>只在打开时订阅：关掉后没有任何界面要看这份快照，继续收事件只会白发请求。</p>
+ */
+function followEvents(open: boolean): void {
+  if (open && !unfollow) {
+    const reload = (): void => {
+      if (props.isOpen) void loadTasks();
+    };
+    const offChanged = applicationSessions.onScheduledTaskChanged(reload);
+    const offRun = applicationSessions.onScheduledTaskEvent(reload);
+    unfollow = () => {
+      offChanged();
+      offRun();
+    };
+  } else if (!open && unfollow) {
+    unfollow();
+    unfollow = null;
+  }
+}
+
+onUnmounted(() => followEvents(false));
 
 watch(selectedTaskId, (id) => {
   if (!id || !props.isOpen) {
