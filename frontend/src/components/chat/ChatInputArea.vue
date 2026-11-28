@@ -17,6 +17,7 @@ import SparkTrail from '../common/SparkTrail.vue';
 import ProjectDropdown from './ProjectDropdown.vue';
 import ChatInputPlusMenu from './ChatInputPlusMenu.vue';
 import ChatInputAccessMenu from './ChatInputAccessMenu.vue';
+import ChatInputFileMentionMenu from './ChatInputFileMentionMenu.vue';
 import ChatInputInlineTag from './ChatInputInlineTag.vue';
 import {CHAT_COMMAND_ICONS} from './commandIcons';
 import type {ChatInputPageContext} from '../../types/chatInputCommands';
@@ -41,6 +42,9 @@ import {AgentAPI} from '../../services/agent';
 import {isOk} from '../../utils/api';
 import {nextMcpStatus} from '../../utils/mcpStatus';
 import {useChatImageAttachments, type ChatDraftAttachment} from '../../composables/useChatImageAttachments';
+import {useChatFileMentions} from '../../composables/useChatFileMentions';
+import type {WorkspaceDirEntry} from '../../types/filePreview';
+import {isFileMentionTrigger, stripFileMentionTrigger} from '../../utils/fileMention';
 import type {DraftImageRef} from '../../services/draft';
 import {draftImageUrl} from '../../services/draft';
 import {useSkillList} from '../../composables/useSkillList';
@@ -117,6 +121,7 @@ const props = defineProps<{
   models?: ModelConfig[];
   selectedModelId?: string | number;
   hasActiveSession?: boolean;
+  sessionId?: string | number | null;
   canChangeWorkspace?: boolean;
   workspaces?: WorkspaceVO[];
   selectedWorkspaceId?: string | number | null;
@@ -275,15 +280,6 @@ const applyPrediction = () => {
   focusInput();
 };
 
-/**
- * 空态上抛：宿主用它当预测闸门之一（输入框有草稿就不该计时）。
- *
- * <p>只上报「空/非空」这一个事实，不把整段草稿传出去 —— 草稿是输入框的私有状态。</p>
- */
-watch(inputText, () => {
-  emit('updateDraftEmpty', inputText.value.trim() === '');
-}, {immediate: true});
-
 const promptOptimization = usePromptOptimization(inputText, () => props.selectedModelId, focusInput, text => {
   // 草稿回填只是文本替换：不解析命令、不切模式、不改写内容，只收起可能挡视线的浮层。
   closeCommandLayer();
@@ -302,6 +298,27 @@ const { attachments, maxImages, maxInputChars, limitsLoading, limitsError, attac
     ? props.uploadDraftImage(file)
     : Promise.resolve(null),
 });
+
+const fileMention = useChatFileMentions({
+  sessionId: () => props.sessionId,
+  workspaceId: () => props.selectedWorkspaceId,
+  maxInputChars,
+  maxImages,
+  canAttachImages: canAttach,
+  currentImageCount: () => attachments.value.length,
+  uploadDraftImage: file => props.uploadDraftImage
+    ? props.uploadDraftImage(file)
+    : Promise.resolve(null),
+});
+
+/**
+ * 空态上抛：宿主用它当预测闸门之一（输入框有草稿就不该计时）。
+ *
+ * <p>只上报「空/非空」这一个事实，不把整段草稿传出去 —— 草稿是输入框的私有状态。</p>
+ */
+watch([inputText, () => fileMention.mentionedFiles.value.length], () => {
+  emit('updateDraftEmpty', inputText.value.trim() === '' && fileMention.mentionedFiles.value.length === 0);
+}, {immediate: true});
 const fileInputRef = ref<HTMLInputElement | null>(null);
 
 // ====== 附件大图预览 ======
@@ -360,29 +377,53 @@ const writeInputText = (text: string) => {
   inputText.value = text;
 };
 
-/** 收起斜杠指令 / Agent / Skill 三层浮层（只动浮层，绝不触碰输入文本）。 */
+/** 收起斜杠指令 / Agent / Skill / 文件引用四层浮层（只动浮层，绝不触碰输入文本）。 */
 const closeCommandLayer = () => {
   closeCommandMenu();
   isAgentMenuOpen.value = false;
+  fileMention.close();
+};
+
+const selectMentionFile = (entry: WorkspaceDirEntry) => {
+  const caret = inputRef.value?.selectionStart ?? inputText.value.length;
+  const next = stripFileMentionTrigger(inputText.value, fileMention.anchor.value, caret);
+  writeInputText(next.text);
+  fileMention.addFile(entry);
+  fileMention.close();
+  nextTick(() => {
+    if (inputDisposed || !inputRef.value) return;
+    inputRef.value.focus();
+    inputRef.value.setSelectionRange(next.caret, next.caret);
+  });
 };
 
 /**
- * 用户输入事件：快捷指令菜单的**唯一**唤起点。
+ * 用户输入事件：快捷指令菜单与 `@` 文件引用菜单的**唯一**唤起点。
  *
- * <p>判据是「这一次输入敲进了一个 `/`」，不是「整段文本以 / 开头」—— 正文写完再在末尾补个
- * 斜杠，同样得能唤出菜单。锚点记下斜杠在文本里的下标，筛选与清理都以它为界，
- * 于是前面的正文一个字都不会被命令带走。</p>
+ * <p>判据是「这一次输入敲进了一个 `/` 或 `@`」，不是「整段文本以触发符开头」—— 正文写完再在末尾补个
+ * 符号，同样得能唤出菜单。锚点记下触发符在文本里的下标，筛选与清理都以它为界，
+ * 于是前面的正文一个字都不会被带走。</p>
  *
  * <p>输入来源由事件自己携带（`inputType` / `isComposing`），不靠跨事件标记传递：
  * 标记在「设置之后文本没变化」时会残留，把下一次真实输入误判成粘贴，菜单于是莫名不弹。</p>
  */
 const handleInput = (event: Event) => {
   const input = event as InputEvent;
-  if (isAgentMenuOpen.value || !isCommandMenuTrigger(input)) return;
   const target = event.target as HTMLTextAreaElement | null;
   const text = target?.value ?? inputText.value;
+  const caret = target?.selectionStart ?? text.length;
+  if (!isAgentMenuOpen.value && isFileMentionTrigger(input, text, caret - 1)) {
+    closeCommandMenu();
+    fileMention.open(caret - 1);
+    return;
+  }
+  if (fileMention.isOpen.value) {
+    fileMention.syncWithInput(text, caret);
+  }
+  if (isAgentMenuOpen.value || !isCommandMenuTrigger(input)) return;
   const anchor = (target?.selectionStart ?? text.length) - 1;
   if (text[anchor] !== '/') return;
+  fileMention.close();
   openCommandMenu(anchor);
 };
 
@@ -392,6 +433,9 @@ watch(inputText, () => {
   // 用户在斜杠之前插入或删除字符后，锚点位置已经不是 /，再留着菜单会把清理算到错误的区间上。
   if (isCommandMenuOpen.value && inputText.value[commandAnchor.value] !== '/') {
     closeCommandMenu();
+  }
+  if (fileMention.isOpen.value && inputText.value[fileMention.anchor.value] !== '@') {
+    fileMention.close();
   }
 });
 
@@ -1353,6 +1397,7 @@ const handleClickOutside = (event: MouseEvent) => {
   if (commandContainerRef.value && !commandContainerRef.value.contains(target)) {
     closeCommandMenu();
     isAgentMenuOpen.value = false;
+    fileMention.close();
     effortOpen.value = false;
       closePlusMenu();
     isAccessMenuOpen.value = false;
@@ -1430,9 +1475,10 @@ type SpeechRecognitionInstance = {
 const canSend = computed(() => {
   if (props.reasoningEffortPending) return false;
   // 压缩在途时不给发送态：上下文正要被改写，此时发出的一轮读到的可能是压缩前的旧正文。
-  if (props.isCompacting) return false;
+  if (props.isCompacting || fileMention.resolving.value) return false;
   if (attachments.value.length > 0) return true;
   if (pastedDocuments.value.length > 0) return true;
+  if (fileMention.mentionedFiles.value.length > 0) return true;
   if (selectedSkillName.value) return true;
   if (pageContext.value) return true;
   const text = inputText.value.trim();
@@ -1442,7 +1488,8 @@ const queueSubmitting = ref(false);
 // 编辑态同样算「可提交」：它提交到队列里的那一条（PUT），不是发新消息。
 const hasQueueableInput = computed(() => (!!props.queueMessage || !!props.updateQueuedMessage)
   && !props.reasoningEffortPending
-  && (attachments.value.length > 0 || inputText.value.trim().length > 0 || pastedDocuments.value.length > 0 || !!selectedSkillName.value || !!pageContext.value));
+  && !fileMention.resolving.value
+  && (attachments.value.length > 0 || inputText.value.trim().length > 0 || pastedDocuments.value.length > 0 || fileMention.mentionedFiles.value.length > 0 || !!selectedSkillName.value || !!pageContext.value));
 const canQueue = computed(() => hasQueueableInput.value && !queueSubmitting.value);
 // 运行中但输入框已有可入队文本时，按钮切换为「可发送」态，点击即存入待发送队列。
 const showStop = computed(() => !!props.isSending && !hasQueueableInput.value);
@@ -1515,6 +1562,8 @@ onBeforeUnmount(() => {
   dictation += 1;
   clearImageAttachments();
   clearPastedDocuments();
+  fileMention.clearFiles();
+  fileMention.close();
   disposeCommandContext?.();
 });
 
@@ -1528,6 +1577,30 @@ const handleKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
       e.preventDefault();
       closeAgentMenu();
+      return;
+    }
+  }
+
+  if (fileMention.isOpen.value) {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      fileMention.navigate(1);
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      fileMention.navigate(-1);
+      return;
+    }
+    if ((e.key === 'Enter' || e.key === 'Tab') && fileMention.results.value.length > 0) {
+      e.preventDefault();
+      const selected = fileMention.activeEntry.value;
+      if (selected) selectMentionFile(selected);
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      fileMention.close();
       return;
     }
   }
@@ -1585,6 +1658,12 @@ const handleKeyDown = (e: KeyboardEvent) => {
   if (e.key === 'Backspace' && isPlanMode.value && isEmpty) {
     e.preventDefault();
     isPlanMode.value = false;
+    return;
+  }
+
+  if (e.key === 'Backspace' && fileMention.mentionedFiles.value.length > 0 && isEmpty) {
+    e.preventDefault();
+    fileMention.removeFile(fileMention.mentionedFiles.value.length - 1);
     return;
   }
 
@@ -1654,11 +1733,51 @@ const submitQueued = (
     // 图片与文档都随这次提交交出去了：留着会让下一条消息莫名其妙带上上一张图。
     clearImageAttachments();
     clearPastedDocuments();
+    fileMention.clearFiles();
   }).finally(() => { queueSubmitting.value = false; });
 };
 
+const resolveAndSend = async (
+  textWithContext: string,
+  docs: PastedDocument[],
+  requirePlan: boolean,
+  images: DraftImageRef[]
+): Promise<void> => {
+  const resolved = await fileMention.resolveForSend(textWithContext, docs);
+  if (!resolved.ok) {
+    focusInput();
+    return;
+  }
+  const allImages = [...images, ...resolved.uploadedImages];
+  const combinedText = resolved.combinedText;
+  if (props.editingQueued && props.updateQueuedMessage) {
+    submitQueued(props.updateQueuedMessage, combinedText, requirePlan, allImages);
+    return;
+  }
+  if (props.isSending || props.queueMessage) {
+    if (!canQueue.value || !props.queueMessage) return;
+    submitQueued(props.queueMessage, combinedText, requirePlan, allImages);
+    return;
+  }
+  const effectiveText = combinedText || (allImages.length > 0 ? t('chat.input.analyzeImagesPrompt') : '');
+  emit(
+    'sendMessage',
+    effectiveText,
+    requirePlan,
+    localSelectedTeamId.value ? localSelectedTeamId.value : null,
+    localSelectedAgentId.value ? localSelectedAgentId.value : null,
+    allImages
+  );
+  writeInputText('');
+  selectedSkillName.value = null;
+  pageContext.value = null;
+  clearImageAttachments();
+  clearPastedDocuments();
+  fileMention.clearFiles();
+};
+
 const handleSend = () => {
-  if (confirmationState.value.isOpen) return;
+  if (confirmationState.value.isOpen || fileMention.resolving.value) return;
   if (isPromptOptimizationCommand(inputText.value)) {
     closeCommandMenu();
     void promptOptimization.optimize();
@@ -1756,7 +1875,13 @@ const handleSend = () => {
     : bodyWithPage;
   const images = toRefs();
   const docs = pastedDocuments.value;
-  if ((!textWithContext && images.length === 0 && docs.length === 0) || props.reasoningEffortPending || queueSubmitting.value || props.isCompacting) return;
+  const hasMentions = fileMention.mentionedFiles.value.length > 0;
+  if ((!textWithContext && images.length === 0 && docs.length === 0 && !hasMentions) || props.reasoningEffortPending || queueSubmitting.value || props.isCompacting) return;
+
+  if (hasMentions) {
+    void resolveAndSend(textWithContext, docs, draft.requirePlan, images);
+    return;
+  }
 
   const combinedText = composeMessageWithDocuments(textWithContext, docs);
 
@@ -2048,6 +2173,22 @@ defineExpose({
       </div>
       </SlotOutlet>
 
+      <!-- @ 文件引用搜索浮层 -->
+      <SlotOutlet v-if="fileMention.isOpen.value" name="conversation.input.popoverShell" kind="hoc" entry-key="file-mention" :owner="{ kind: 'file-mention' }">
+        <ChatInputFileMentionMenu
+          :results="fileMention.results.value"
+          :active-index="fileMention.activeIndex.value"
+          :loading="fileMention.loading.value"
+          :error="fileMention.searchError.value"
+          :query="fileMention.query.value"
+          :truncated="fileMention.truncated.value"
+          :partial="fileMention.partial.value"
+          :is-dark="isDark !== false"
+          @hover="idx => (fileMention.activeIndex.value = idx)"
+          @select="selectMentionFile"
+        />
+      </SlotOutlet>
+
       <p v-if="reasoningEffortError" role="alert" class="text-xs text-lx-danger">
         {{ reasoningEffortError }}
       </p>
@@ -2066,6 +2207,12 @@ defineExpose({
       </p>
       <p v-if="promptOptimization.error.value" role="alert" class="text-xs text-lx-danger">
         {{ promptOptimization.error.value }}
+      </p>
+      <p v-if="fileMention.resolving.value" role="status" class="text-xs text-lx-muted">
+        {{ t('chat.input.fileMentionResolving') }}
+      </p>
+      <p v-if="fileMention.resolveError.value" role="alert" class="text-xs text-lx-danger">
+        {{ fileMention.resolveError.value }}
       </p>
 
       <!-- 图片与附件 Chips 栏 -->
@@ -2143,7 +2290,7 @@ defineExpose({
       </div>
 
       <!-- 文本输入区 -->
-      <div class="flex items-start gap-1.5 w-full min-w-0">
+      <div class="flex flex-wrap items-start gap-x-1.5 gap-y-1 w-full min-w-0">
         <!-- 模式徽标与协作徽标同一套蓝色底色：两者都是「这一轮带什么意图」的标记，
              用两种颜色反而要用户去记哪块是模式、哪块是团队 -->
         <ChatInputInlineTag
@@ -2212,7 +2359,16 @@ defineExpose({
           @click="clearPageContext"
         />
 
-        <div ref="inputContainerRef" class="relative w-full min-w-0 flex-1">
+        <ChatInputInlineTag
+          v-for="(entry, index) in fileMention.mentionedFiles.value"
+          :key="entry.path"
+          test-id="chat-input-file-mention-badge"
+          :label="`@${entry.name}`"
+          :title="`${entry.path} · ${t('chat.input.fileMentionRemoveNamed', { name: entry.name })}`"
+          @click="fileMention.removeFile(index)"
+        />
+
+        <div ref="inputContainerRef" class="relative min-w-[140px] flex-1">
           <textarea
             ref="inputRef"
             v-model="inputText"

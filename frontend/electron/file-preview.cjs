@@ -5,6 +5,15 @@ const { randomUUID } = require('node:crypto');
 
 const MAX_BYTES = 256 * 1024;
 const MAX_LINES = 3000;
+const MENTION_INLINE_MAX_BYTES = 100 * 1024;
+const MENTION_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
+const MENTION_IMAGE_MIME_BY_EXT = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+};
 
 /** 会话工作目录缓存时长：展开十个目录要打二十次后端，而这个映射在会话存续期间基本不变。 */
 const WORKSPACE_ROOT_TTL_MS = 30 * 1000;
@@ -71,11 +80,25 @@ async function resolveWorkspaceFile(request) {
 
 async function resolveWorkspaceRoot(request) {
   const base = resolveLocalBase(request?.baseUrl);
+  const rawSessionId = request?.sessionId != null ? String(request.sessionId).trim() : '';
+  const rawWorkspaceId = request?.workspaceId != null ? String(request.workspaceId).trim() : '';
+  if (!rawSessionId && rawWorkspaceId !== '') {
+    const workspaceId = resolveWorkspaceId(request.workspaceId);
+    const key = base + '|ws:' + workspaceId;
+    const cached = workspaceRoots.get(key);
+    if (cached && Date.now() - cached.at < WORKSPACE_ROOT_TTL_MS) {
+      return { root: cached.root, base, sessionId: '', workspaceId };
+    }
+    const workspace = await fetchData(base, '/workspace/find/' + workspaceId);
+    if (!workspace.hostDir) throw new Error('会话没有可用的本地工作目录');
+    rememberWorkspaceRoot(key, { root: workspace.hostDir, base, sessionId: '', workspaceId });
+    return { root: workspace.hostDir, base, sessionId: '', workspaceId };
+  }
   const sessionId = resolveId(request?.sessionId);
   const key = base + '|' + sessionId;
   const cached = workspaceRoots.get(key);
   if (cached && Date.now() - cached.at < WORKSPACE_ROOT_TTL_MS) {
-    return { root: cached.root, base, sessionId };
+    return { root: cached.root, base, sessionId, workspaceId: '' };
   }
   // 不按执行环境（local / sandbox）分流：沙箱工作空间的 workDir 就是宿主目录，
   // 预览由主进程用宿主权限直接读盘，沙箱只约束 agent 的子进程。
@@ -85,8 +108,8 @@ async function resolveWorkspaceRoot(request) {
   const workspaceId = resolveWorkspaceId(session.workspaceId);
   const workspace = await fetchData(base, '/workspace/find/' + workspaceId);
   if (!workspace.hostDir) throw new Error('会话没有可用的本地工作目录');
-  rememberWorkspaceRoot(key, { root: workspace.hostDir, base, sessionId });
-  return { root: workspace.hostDir, base, sessionId };
+  rememberWorkspaceRoot(key, { root: workspace.hostDir, base, sessionId, workspaceId });
+  return { root: workspace.hostDir, base, sessionId, workspaceId };
 }
 
 /** 写入缓存并守住条数上限：先清过期项，仍超量就按插入顺序丢最老的。 */
@@ -177,6 +200,28 @@ async function resolveContainedFile(root, requestedPath) {
   return realFile;
 }
 
+function decodeTextBuffer(bytes, { stream = false, binaryMessage = '二进制文件无法按代码预览，请在文件夹中查看' } = {}) {
+  let encoding = 'UTF-8';
+  let content;
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) {
+    encoding = 'UTF-16LE';
+  } else if (bytes[0] === 0xfe && bytes[1] === 0xff) {
+    encoding = 'UTF-16BE';
+  }
+  try {
+    content = new TextDecoder(encoding, { fatal: true }).decode(bytes, { stream });
+  } catch {
+    encoding = 'GB18030';
+    try {
+      content = new TextDecoder('gb18030', { fatal: true }).decode(bytes, { stream });
+    } catch {
+      throw new Error('文件编码无法识别或不是文本文件，请在文件夹中查看');
+    }
+  }
+  if (/[\x00-\x08\x0e-\x1f]/.test(content)) throw new Error(binaryMessage);
+  return { content: content.replace(/\r\n?/g, '\n'), encoding };
+}
+
 async function readTextPreview(filePath) {
   const file = await fsp.open(filePath, 'r');
   try {
@@ -185,32 +230,55 @@ async function readTextPreview(filePath) {
     const buffer = Buffer.alloc(Math.min(stat.size, MAX_BYTES));
     const { bytesRead } = await file.read(buffer, 0, buffer.length, 0);
     const bytes = buffer.subarray(0, bytesRead);
-    let encoding = 'UTF-8';
-    let content;
-    if (bytes[0] === 0xff && bytes[1] === 0xfe) {
-      encoding = 'UTF-16LE';
-    } else if (bytes[0] === 0xfe && bytes[1] === 0xff) {
-      encoding = 'UTF-16BE';
-    }
-    try {
-      content = new TextDecoder(encoding, { fatal: true }).decode(bytes, { stream: stat.size > bytesRead });
-    } catch {
-      encoding = 'GB18030';
-      try {
-        content = new TextDecoder('gb18030', { fatal: true }).decode(bytes, { stream: stat.size > bytesRead });
-      } catch {
-        throw new Error('文件编码无法识别或不是文本文件，请在文件夹中查看');
-      }
-    }
-    if (/[\x00-\x08\x0e-\x1f]/.test(content)) throw new Error('二进制文件无法按代码预览，请在文件夹中查看');
-    content = content.replace(/\r\n?/g, '\n');
+    const decoded = decodeTextBuffer(bytes, { stream: stat.size > bytesRead });
+    let content = decoded.content;
     const lines = content.split('\n');
     const truncated = stat.size > bytesRead || lines.length > MAX_LINES;
     if (lines.length > MAX_LINES) content = lines.slice(0, MAX_LINES).join('\n');
-    return { path: filePath, content, encoding, size: stat.size, truncated };
+    return { path: filePath, content, encoding: decoded.encoding, size: stat.size, truncated };
   } finally {
     await file.close();
   }
+}
+
+/**
+ * 读取 @ 引用文件的发送内容：<= 100 KB 读取全文；> 100 KB 仅返回绝对路径，不做截断。
+ */
+async function readMentionFile(request) {
+  const { filePath } = await resolveWorkspaceFile(request);
+  const stat = await fsp.stat(filePath);
+  if (!stat.isFile()) throw new Error('所选路径不是文件');
+  if (stat.size > MENTION_INLINE_MAX_BYTES) {
+    return { mode: 'path', path: filePath, size: stat.size };
+  }
+  const buffer = await fsp.readFile(filePath);
+  const decoded = decodeTextBuffer(buffer, {
+    stream: false,
+    binaryMessage: '二进制文件无法作为文本内容附带发送',
+  });
+  return { mode: 'inline', path: filePath, content: decoded.content, encoding: decoded.encoding, size: stat.size };
+}
+
+/**
+ * 读取工作区图片文件用于随消息发送：校验受限扩展名与 10 MB 单文件上限。
+ */
+async function readWorkspaceImage(request) {
+  const { filePath } = await resolveWorkspaceFile(request);
+  const ext = path.extname(filePath).toLowerCase();
+  const mime = MENTION_IMAGE_MIME_BY_EXT[ext];
+  if (!mime) throw new Error('暂不支持的图片格式，仅支持 PNG、JPG、WEBP、GIF');
+  const stat = await fsp.stat(filePath);
+  if (!stat.isFile()) throw new Error('所选路径不是文件');
+  if (stat.size === 0) throw new Error('图片文件为空，无法附带发送');
+  if (stat.size > MENTION_IMAGE_MAX_BYTES) throw new Error('图片超过 10 MB 上限，无法附带发送');
+  const buffer = await fsp.readFile(filePath);
+  return {
+    path: filePath,
+    name: path.basename(filePath),
+    mime,
+    size: stat.size,
+    bytes: new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength),
+  };
 }
 
 /* ============================ 工作区目录树 ============================ */
@@ -328,12 +396,13 @@ async function listWorkspaceDirectory(request) {
 async function searchWorkspaceFiles(request) {
   const keyword = String(request?.keyword ?? '').trim().toLowerCase();
   if (!keyword) return { results: [], truncated: false, partial: false };
-  const { root, base, sessionId } = await resolveWorkspaceRoot(request);
+  const { root, base, sessionId, workspaceId } = await resolveWorkspaceRoot(request);
   const realRoot = await fsp.realpath(root);
-  const token = beginSearch(base, sessionId);
+  const scopeId = workspaceId ? `ws:${workspaceId}` : sessionId;
+  const token = beginSearch(base, scopeId);
   return walkWorkspace(realRoot, keyword, {
     budgetMs: SEARCH_BUDGET_MS,
-    isStale: () => token !== searchTokens.get(base + '|' + sessionId)
+    isStale: () => token !== searchTokens.get(base + '|' + scopeId)
   });
 }
 
@@ -417,6 +486,7 @@ function registerFilePreview({ ipcMain, shell, getWindow }) {
   ipcMain.handle('file-preview:read', run(async (event, request) => {
     const resolved = await resolveWorkspaceFile(request);
     const data = await readTextPreview(resolved.filePath);
+    if (request?.watch === false) return data;
     const key = (resolved.base ? resolved.base + '/' + resolved.sessionId : 'direct') + '/' + resolved.filePath + '/' + request.watchKey;
     let watchId = [...watches].find(([, entry]) => entry.key === key && entry.sender === event.sender)?.[0];
     if (!watchId && watches.size < 12) {
@@ -447,6 +517,8 @@ function registerFilePreview({ ipcMain, shell, getWindow }) {
   }));
   ipcMain.handle('file-preview:list-dir', run(async (_event, request) => listWorkspaceDirectory(request)));
   ipcMain.handle('file-preview:search', run(async (_event, request) => searchWorkspaceFiles(request)));
+  ipcMain.handle('file-preview:read-mention', run(async (_event, request) => readMentionFile(request)));
+  ipcMain.handle('file-preview:read-image', run(async (_event, request) => readWorkspaceImage(request)));
   ipcMain.handle('design-doc:write', run(async (_event, request) => writeDesignDocument(request)));
   ipcMain.handle('file-preview:unwatch', run(async (event, id) => {
     if (watches.get(id)?.sender === event.sender) closeWatch(id);
@@ -466,4 +538,4 @@ function registerFilePreview({ ipcMain, shell, getWindow }) {
   return () => [...watches.keys()].forEach(closeWatch);
 }
 
-module.exports = { registerFilePreview, writeDesignDocument, DESIGN_PATH_PATTERN, resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, resolveLocalBase, listWorkspaceDirectory, searchWorkspaceFiles, paginateDirectory, walkWorkspace, clearWorkspaceRootCache, IGNORED_NAMES, MAX_BYTES };
+module.exports = { registerFilePreview, writeDesignDocument, DESIGN_PATH_PATTERN, resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, readMentionFile, readWorkspaceImage, resolveLocalBase, listWorkspaceDirectory, searchWorkspaceFiles, paginateDirectory, walkWorkspace, clearWorkspaceRootCache, IGNORED_NAMES, MAX_BYTES, MENTION_INLINE_MAX_BYTES, MENTION_IMAGE_MAX_BYTES };

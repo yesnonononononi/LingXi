@@ -31,9 +31,11 @@ export interface FilePreviewOpenRequest {
 
 export interface FilePreviewRequest {
   sessionId?: string;
+  workspaceId?: string;
   path: string;
   baseUrl?: string;
   watchKey: string;
+  watch?: boolean;
   /** 由编辑工具行打开时携带；缺失表示「只是看文件」，面板不提供差异与撤销。 */
   edit?: FilePreviewEditRef;
 }
@@ -74,7 +76,8 @@ export interface WorkspaceDirRequest {
 }
 
 export interface WorkspaceSearchRequest {
-  sessionId: string;
+  sessionId?: string;
+  workspaceId?: string;
   baseUrl: string;
   keyword: string;
 }
@@ -85,6 +88,25 @@ export interface WorkspaceSearchResult {
   truncated: boolean;
   /** 时间预算用尽，结果可能不全。 */
   partial: boolean;
+}
+
+export interface MentionFileReadRequest {
+  sessionId?: string;
+  workspaceId?: string;
+  baseUrl: string;
+  path: string;
+}
+
+export type MentionFileReadResult =
+  | { mode: 'inline'; path: string; content: string; encoding: string; size: number }
+  | { mode: 'path'; path: string; size: number };
+
+export interface WorkspaceImageReadResult {
+  path: string;
+  name: string;
+  mime: string;
+  size: number;
+  bytes: Uint8Array;
 }
 
 export interface FilePreviewData {

@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
-const { resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, resolveLocalBase, registerFilePreview, clearWorkspaceRootCache, MAX_BYTES } = require('../electron/file-preview.cjs');
+const { resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, readMentionFile, readWorkspaceImage, resolveLocalBase, registerFilePreview, clearWorkspaceRootCache, MAX_BYTES, MENTION_INLINE_MAX_BYTES, MENTION_IMAGE_MAX_BYTES } = require('../electron/file-preview.cjs');
 
 /** 工作目录有 30s 缓存，用例之间必须清掉，否则前一个用例的宿主目录会漏到下一个。 */
 function freshCache() {
@@ -329,5 +329,172 @@ test('会话未绑定工作空间时设计原型落盘返回明确的工作目�
   assert.equal(res.ok, false);
   assert.match(res.error, /工作目录|工作空间/);
   assert.doesNotMatch(res.error, /请先创建会话/);
+});
+
+test('workspaceId 支持按文件名过滤（空关键词不扫描），且 watch: false 不注册监听', async t => {
+  const { root } = await fixture(t);
+  await fs.mkdir(path.join(root, 'src'));
+  await fs.writeFile(path.join(root, 'src', 'app.ts'), 'export const x = 1;');
+
+  const sender = new EventEmitter();
+  sender.isDestroyed = () => false;
+  sender.send = () => {};
+  const handlers = new Map();
+
+  t.mock.method(global, 'fetch', async url => {
+    const u = String(url);
+    if (u.includes('/session/')) {
+      throw new Error('仅传 workspaceId 时不应查询 /session/');
+    }
+    if (u.endsWith('/workspace/find/7')) {
+      return new Response(JSON.stringify({ code: 1, data: { hostDir: root } }), { status: 200 });
+    }
+    return new Response('not found', { status: 404 });
+  });
+
+  const stop = registerFilePreview({
+    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+    shell: { openPath: async () => '', showItemInFolder: () => {} },
+    getWindow: () => ({ isDestroyed: () => false, webContents: sender }),
+  });
+  t.after(stop);
+
+  const event = { sender };
+  const search = handlers.get('file-preview:search');
+  const read = handlers.get('file-preview:read');
+
+  const empty = await search(event, {
+    workspaceId: '7',
+    baseUrl: 'http://localhost:8088',
+    keyword: '   ',
+  });
+  assert.equal(empty.ok, true);
+  assert.deepEqual(empty.data.results, []);
+
+  const nameMatched = await search(event, {
+    workspaceId: '7',
+    baseUrl: 'http://localhost:8088',
+    keyword: 'app',
+  });
+  assert.equal(nameMatched.ok, true);
+  assert.deepEqual(nameMatched.data.results.map(r => r.path), ['src/app.ts']);
+
+  const readNoWatch = await read(event, {
+    workspaceId: '7',
+    baseUrl: 'http://localhost:8088',
+    path: 'sample.java',
+    watchKey: 'mention',
+    watch: false,
+  });
+  assert.equal(readNoWatch.ok, true);
+  assert.equal(readNoWatch.data.watchId, undefined);
+});
+
+test('readMentionFile 统一方针：<=100KB 全文内联、>100KB 返回绝对路径、二进制与越界拒绝', async t => {
+  const { directory, root } = await fixture(t);
+  const outside = path.join(directory, 'outside');
+  await fs.mkdir(outside);
+  await fs.writeFile(path.join(outside, 'secret.txt'), 'secret');
+
+  await fs.writeFile(path.join(root, 'many-lines.txt'), 'line\n'.repeat(3500));
+  await fs.writeFile(path.join(root, 'huge.log'), 'a'.repeat(MENTION_INLINE_MAX_BYTES + 1));
+  await fs.writeFile(path.join(root, 'bin.dat'), Buffer.from([0, 1, 2, 3]));
+
+  const sender = new EventEmitter();
+  sender.isDestroyed = () => false;
+  sender.send = () => {};
+  const handlers = new Map();
+
+  t.mock.method(global, 'fetch', async url => {
+    if (String(url).endsWith('/workspace/find/7')) {
+      return new Response(JSON.stringify({ code: 1, data: { hostDir: root } }), { status: 200 });
+    }
+    return new Response('not found', { status: 404 });
+  });
+
+  const stop = registerFilePreview({
+    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+    shell: { openPath: async () => '', showItemInFolder: () => {} },
+    getWindow: () => ({ isDestroyed: () => false, webContents: sender }),
+  });
+  t.after(stop);
+
+  const readMention = handlers.get('file-preview:read-mention');
+  const baseReq = { workspaceId: '7', baseUrl: 'http://localhost:8088' };
+
+  const smallRes = await readMention({ sender }, { ...baseReq, path: 'many-lines.txt' });
+  assert.equal(smallRes.ok, true);
+  assert.equal(smallRes.data.mode, 'inline');
+  assert.equal(smallRes.data.content.split('\n').length, 3501);
+
+  const largeRes = await readMention({ sender }, { ...baseReq, path: 'huge.log' });
+  assert.equal(largeRes.ok, true);
+  assert.equal(largeRes.data.mode, 'path');
+  assert.equal(largeRes.data.path, await fs.realpath(path.join(root, 'huge.log')));
+
+  const binRes = await readMention({ sender }, { ...baseReq, path: 'bin.dat' });
+  assert.equal(binRes.ok, false);
+  assert.match(binRes.error, /二进制/);
+
+  const escapeRes = await readMention({ sender }, { ...baseReq, path: '../outside/secret.txt' });
+  assert.equal(escapeRes.ok, false);
+  assert.match(escapeRes.error, /工作目录/);
+});
+
+test('readWorkspaceImage 校验图片白名单、空文件、10MB 上限与工作区边界', async t => {
+  const { directory, root } = await fixture(t);
+  const outside = path.join(directory, 'outside');
+  await fs.mkdir(outside);
+  await fs.writeFile(path.join(outside, 'out.png'), Buffer.from([137, 80, 78, 71]));
+
+  const pngBytes = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  await fs.writeFile(path.join(root, 'shot.png'), pngBytes);
+  await fs.writeFile(path.join(root, 'bad.bmp'), Buffer.from([66, 77, 0, 0]));
+  await fs.writeFile(path.join(root, 'empty.png'), Buffer.alloc(0));
+  await fs.writeFile(path.join(root, 'oversize.jpg'), Buffer.alloc(MENTION_IMAGE_MAX_BYTES + 1));
+
+  const sender = new EventEmitter();
+  sender.isDestroyed = () => false;
+  sender.send = () => {};
+  const handlers = new Map();
+
+  t.mock.method(global, 'fetch', async url => {
+    if (String(url).endsWith('/workspace/find/7')) {
+      return new Response(JSON.stringify({ code: 1, data: { hostDir: root } }), { status: 200 });
+    }
+    return new Response('not found', { status: 404 });
+  });
+
+  const stop = registerFilePreview({
+    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+    shell: { openPath: async () => '', showItemInFolder: () => {} },
+    getWindow: () => ({ isDestroyed: () => false, webContents: sender }),
+  });
+  t.after(stop);
+
+  const readImage = handlers.get('file-preview:read-image');
+  const baseReq = { workspaceId: '7', baseUrl: 'http://localhost:8088' };
+
+  const okRes = await readImage({ sender }, { ...baseReq, path: 'shot.png' });
+  assert.equal(okRes.ok, true);
+  assert.equal(okRes.data.name, 'shot.png');
+  assert.equal(okRes.data.mime, 'image/png');
+  assert.deepEqual(Buffer.from(okRes.data.bytes), pngBytes);
+
+  const badExt = await readImage({ sender }, { ...baseReq, path: 'bad.bmp' });
+  assert.equal(badExt.ok, false);
+  assert.match(badExt.error, /格式/);
+
+  const emptyRes = await readImage({ sender }, { ...baseReq, path: 'empty.png' });
+  assert.equal(emptyRes.ok, false);
+  assert.match(emptyRes.error, /为空/);
+
+  const hugeRes = await readImage({ sender }, { ...baseReq, path: 'oversize.jpg' });
+  assert.equal(hugeRes.ok, false);
+  assert.match(hugeRes.error, /10 MB/);
+
+  const escapeRes = await readImage({ sender }, { ...baseReq, path: '../outside/out.png' });
+  assert.equal(escapeRes.ok, false);
+  assert.match(escapeRes.error, /工作目录/);
 });
 

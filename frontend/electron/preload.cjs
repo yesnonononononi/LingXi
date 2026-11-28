@@ -9,6 +9,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   listPreviewDir: (request) => ipcRenderer.invoke('file-preview:list-dir', request),
   /** 工作区目录树筛选：按文件名递归搜索（忽略规则与目录树一致） */
   searchPreviewFiles: (request) => ipcRenderer.invoke('file-preview:search', request),
+  /** @ 引用发送前按统一方针读盘（<=100KB 内联文本，>100KB 返回绝对路径） */
+  readMentionFile: (request) => ipcRenderer.invoke('file-preview:read-mention', request),
+  /** @ 引用读取工作区图片字节用于草稿图片上传 */
+  readWorkspaceImage: (request) => ipcRenderer.invoke('file-preview:read-image', request),
   /** 设计原型落盘（仅限工作区 .lingxi/design/*.html） */
   writeDesignDocument: (request) => ipcRenderer.invoke('design-doc:write', request),
   onFileChanged: (callback) => {
