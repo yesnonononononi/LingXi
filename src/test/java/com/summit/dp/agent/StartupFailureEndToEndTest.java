@@ -44,6 +44,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -55,8 +56,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 /**
  * 启动失败的端到端链路：服务端收口之后，客户端<b>真的</b>收到 EXECUTION_FAILED。
@@ -100,6 +100,9 @@ class StartupFailureEndToEndTest {
     private ChatTurnMapper chatTurnMapper;
     private RecordingEmitter emitter;
     private SseEventPublisher publisher;
+    private LocalExecutionRepository repository;
+    private AgentWorkflowOrchestrator orchestrator;
+    private SessionExecutionRegistry registry;
     private PreparedChatExecutor executor;
 
     @BeforeEach
@@ -144,17 +147,21 @@ class StartupFailureEndToEndTest {
                 new ChatTurnRuntimeListener(chatTurnService),
                 agentEvents,
                 new NoopRuntimeListener()));
-        LocalExecutionRepository repository = ExecutionRepositoryTestFactory.create(executionMapper,
+        repository = ExecutionRepositoryTestFactory.create(executionMapper,
                 new JsonConfig().objectMapper(), chatTurnService);
 
-        AgentWorkflowOrchestrator orchestrator = mock(AgentWorkflowOrchestrator.class);
+        orchestrator = mock(AgentWorkflowOrchestrator.class);
         when(orchestrator.execute(any(RuntimeContext.class), any(Execution.class)))
                 .thenThrow(new IllegalStateException("模型不可用"));
         ExecutionControl control = new DefaultExecutionController(() -> null, repository, events,
                 new DefaultRuntimeLifeStyleManager(events));
+        registry = new SessionExecutionRegistry();
+        @SuppressWarnings("unchecked")
+        ObjectProvider<com.summit.core.runtime.loop.ExecutionRepository> repositoryProvider = mock(ObjectProvider.class);
+        when(repositoryProvider.getIfAvailable()).thenReturn(repository);
         executor = new PreparedChatExecutor(orchestrator, mock(RequestPreparer.class),
-                mock(ModelContextService.class), new SessionExecutionRegistry(), control,
-                new StartupFailureCloser(control));
+                mock(ModelContextService.class), registry, control,
+                new StartupFailureCloser(control, repositoryProvider));
     }
 
     @AfterEach
@@ -207,8 +214,7 @@ class StartupFailureEndToEndTest {
             turn.setCreatedAt(java.time.Instant.now());
             turn.setUpdatedAt(java.time.Instant.now());
             chatTurnMapper.insert(turn);
-            ExecutionRepositoryTestFactory.create(executionMapper, new JsonConfig().objectMapper())
-                    .save(execution);
+            repository.save(execution);
         });
     }
 
@@ -230,5 +236,34 @@ class StartupFailureEndToEndTest {
 
         ExecutionPO row = executionMapper.selectById(Long.valueOf(EXECUTION_ID));
         assertEquals(4, row.getStatus(), "执行行必须落 FAILED 终态");
+    }
+
+    @Test
+    @DisplayName("内存已改成 SUSPENDED 但挂起检查点回滚时，仍必须以持久化 RUNNING 收口为 FAILED 并通知前端")
+    void rolledBackSuspensionCheckpointStillClosesExecutionAndNotifiesFailure() {
+        Execution execution = execution();
+        persistAccepted(execution);
+        execution.startChecked();
+        repository.save(execution);
+        registry.acquire(EXECUTION_ID);
+        when(orchestrator.execute(any(RuntimeContext.class), any(Execution.class))).thenAnswer(invocation -> {
+            Execution running = invocation.getArgument(1);
+            running.suspendChecked();
+            throw new RuntimeException("模拟挂起检查点落盘回滚");
+        });
+
+        assertThrows(RuntimeException.class, () -> executor.run(context(execution)));
+
+        String all = String.join("\n", emitter.frames);
+        assertTrue(all.contains("EXECUTION_FAILED"),
+                "落盘回滚后真实 emitter 必须收到 EXECUTION_FAILED，否则卡片与停止按钮永久卡死");
+        assertEquals(ExecutionState.FAILED, execution.getExecutionState());
+        assertFalse(registry.isActive(EXECUTION_ID), "泄露的控制槽位必须释放");
+
+        ChatTurnPO turn = chatTurnMapper.selectById(TURN_ID);
+        assertEquals("FAILED", turn.getStatus());
+
+        ExecutionPO row = executionMapper.selectById(Long.valueOf(EXECUTION_ID));
+        assertEquals(4, row.getStatus(), "持久化状态仍为 RUNNING 时必须收成 FAILED");
     }
 }

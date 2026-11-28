@@ -3,12 +3,16 @@ package com.summit.dp.workflow.application.lifecycle;
 import com.summit.core.agent.*;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.core.runtime.loop.ExecutionControl;
+import com.summit.core.runtime.loop.ExecutionRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -99,6 +103,78 @@ class StartupFailureCloserTest {
     void nullExecutionIsSkipped() {
         assertFalse(closer.closeQuietly(null, new IllegalStateException("x"), ExecutionLaunchRole.ROOT));
         verify(executionControl, never()).fail(any(), any());
+    }
+
+    @Test
+    @DisplayName("内存已改写为 SUSPENDED/COMPLETED 但持久化仍为 RUNNING 时，ROOT 必须按持久化态收口并同步内存态")
+    void rootClosesRollbackMutatedExecutionUsingPersistedRunningState() {
+        for (ExecutionState staleInMemoryState : List.of(ExecutionState.SUSPENDED, ExecutionState.COMPLETED)) {
+            ExecutionControl control = mock(ExecutionControl.class);
+            ExecutionRepository repository = mock(ExecutionRepository.class);
+            StartupFailureCloser repositoryBacked = new StartupFailureCloser(control, provider(repository));
+
+            Execution inMemory = execution(staleInMemoryState);
+            Execution persistedRunning = execution(ExecutionState.RUNNING);
+            when(repository.findById(EXECUTION_ID)).thenReturn(Optional.of(persistedRunning));
+            when(control.fail(eq(persistedRunning), any())).thenAnswer(invocation -> {
+                Exception cause = invocation.getArgument(1);
+                persistedRunning.failChecked(cause.getMessage());
+                return (Runnable) () -> { };
+            });
+
+            assertTrue(repositoryBacked.closeQuietly(inMemory, new IllegalStateException("检查点事务回滚"),
+                    ExecutionLaunchRole.ROOT));
+            verify(control).fail(eq(persistedRunning), any(IllegalStateException.class));
+            assertEquals(ExecutionState.FAILED, persistedRunning.getExecutionState());
+            assertEquals(ExecutionState.FAILED, inMemory.getExecutionState(),
+                    "内存对象也应同步修正为 FAILED，避免下游发布到已回滚的旧状态: " + staleInMemoryState);
+        }
+    }
+
+    @Test
+    @DisplayName("持久化确实处于 SUSPENDED/COMPLETED 时，ROOT 不得误收口")
+    void rootSkipsWhenPersistedSnapshotIsGenuinelySuspendedOrCompleted() {
+        for (ExecutionState persistedState : List.of(ExecutionState.SUSPENDED, ExecutionState.COMPLETED)) {
+            ExecutionControl control = mock(ExecutionControl.class);
+            ExecutionRepository repository = mock(ExecutionRepository.class);
+            StartupFailureCloser repositoryBacked = new StartupFailureCloser(control, provider(repository));
+
+            Execution inMemory = execution(persistedState);
+            when(repository.findById(EXECUTION_ID)).thenReturn(Optional.of(execution(persistedState)));
+
+            assertFalse(repositoryBacked.closeQuietly(inMemory, new IllegalStateException("x"),
+                    ExecutionLaunchRole.ROOT));
+            verify(control, never()).fail(any(), any());
+        }
+    }
+
+    @Test
+    @DisplayName("SUB_AGENT 持久化仍停在 RUNNING 时也必须收口为 FAILED")
+    void subAgentClosesPersistedRunningExecutionOnRollback() {
+        ExecutionControl control = mock(ExecutionControl.class);
+        ExecutionRepository repository = mock(ExecutionRepository.class);
+        StartupFailureCloser repositoryBacked = new StartupFailureCloser(control, provider(repository));
+
+        Execution inMemory = execution(ExecutionState.SUSPENDED);
+        Execution persistedRunning = execution(ExecutionState.RUNNING);
+        when(repository.findById(EXECUTION_ID)).thenReturn(Optional.of(persistedRunning));
+        when(control.fail(eq(persistedRunning), any())).thenAnswer(invocation -> {
+            Exception cause = invocation.getArgument(1);
+            persistedRunning.failChecked(cause.getMessage());
+            return (Runnable) () -> { };
+        });
+
+        assertTrue(repositoryBacked.closeQuietly(inMemory, new IllegalStateException("子代理落盘失败"),
+                ExecutionLaunchRole.SUB_AGENT));
+        verify(control).fail(eq(persistedRunning), any(IllegalStateException.class));
+        assertEquals(ExecutionState.FAILED, inMemory.getExecutionState());
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ObjectProvider<ExecutionRepository> provider(ExecutionRepository repository) {
+        ObjectProvider<ExecutionRepository> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(repository);
+        return provider;
     }
 
     private static Execution execution(ExecutionState state) {

@@ -18,6 +18,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import org.slf4j.LoggerFactory;
+
 /**
  * 统一启动入口的行为守卫：准入、提交、没能起步的收口都只写一遍。
  *
@@ -136,6 +142,34 @@ class ExecutionLaunchGatewayTest {
             verify(control, org.mockito.Mockito.times(1)).fail(any(), any());
         } finally {
             noop.shutdownNow();
+        }
+    }
+
+    @Test
+    @DisplayName("异步工作体抛出未捕获异常时必须记录 ERROR 日志，避免 submit 丢弃 Future 导致静默")
+    void uncaughtBodyFailureIsLoggedAsError() throws Exception {
+        Logger logger = (Logger) LoggerFactory.getLogger(ExecutionLaunchGateway.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        ExecutorService single = Executors.newSingleThreadExecutor();
+        try {
+            gateway.submit(spec(ExecutionLaunchRole.ROOT, single, execution("9304"), () -> true,
+                    () -> { }, () -> {
+                        throw new IllegalStateException("模拟未捕获的异步失败");
+                    }));
+            single.shutdown();
+            assertTrue(single.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS));
+
+            assertTrue(appender.list.stream().anyMatch(event ->
+                    event.getLevel() == Level.ERROR
+                            && event.getFormattedMessage().contains("9304")
+                            && event.getThrowableProxy() != null
+                            && event.getThrowableProxy().getMessage().contains("模拟未捕获的异步失败")),
+                    "submit 丢弃了 Future<?>，未捕获异常必须输出带上下文与堆栈的 ERROR 日志");
+        } finally {
+            logger.detachAppender(appender);
+            single.shutdownNow();
         }
     }
 

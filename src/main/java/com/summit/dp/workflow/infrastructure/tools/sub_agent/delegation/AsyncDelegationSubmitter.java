@@ -206,9 +206,11 @@ public class AsyncDelegationSubmitter {
         try {
             return subAgent.execute(created);
         } catch (RuntimeException e) {
+            sessionExecutionRegistry.forceRelease(created.getId());
             closeFailedChildStartup(created, e);
             throw e;
         } catch (Error error) {
+            sessionExecutionRegistry.forceRelease(created.getId());
             closeFailedChildStartup(created, new IllegalStateException("子执行发生严重错误: " + error, error));
             throw error;
         }

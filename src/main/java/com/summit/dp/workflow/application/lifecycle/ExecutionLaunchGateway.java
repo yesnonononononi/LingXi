@@ -78,11 +78,19 @@ public class ExecutionLaunchGateway {
      * 绝不建行、不开跑 —— 否则会留下没人收尾的孤儿行。</p>
      */
     private void start(ExecutionLaunchSpec spec) {
-        if (!spec.admission().getAsBoolean()) {
-            releaseUnstarted(spec, new IllegalStateException("启动准入被拒: role=" + spec.role()));
-            return;
+        try {
+            if (!spec.admission().getAsBoolean()) {
+                releaseUnstarted(spec, new IllegalStateException("启动准入被拒: role=" + spec.role()));
+                return;
+            }
+            spec.body().run();
+        } catch (Throwable failure) {
+            // submit() 丢弃了 Future<?>，不在此兜底记录会导致工作线程的未捕获异常完全静默消失。
+            Execution execution = spec.execution();
+            log.error("异步执行异常退出: role={}, executionId={}",
+                    spec.role(), execution == null ? null : execution.getId(), failure);
+            throw failure;
         }
-        spec.body().run();
     }
 
     /** 入口校验统一走私有 throwIf，避免各调用方各写一份判据。 */

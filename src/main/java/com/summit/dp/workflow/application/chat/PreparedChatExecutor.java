@@ -242,15 +242,20 @@ public class PreparedChatExecutor {
             IllegalStateException failure = new IllegalStateException(
                     "运行依赖版本不兼容，请重新加载 Maven 依赖并重启后端", error);
             log.error("执行依赖加载失败: executionId={}", executionId, error);
+            sessionExecutionRegistry.forceRelease(executionId);
             markStartupFailedQuietly(context, failure);
             throw failure;
         } catch (Error error) {
             // 其余 Error 不走 RuntimeException 兜底，必须在线程退出前落失败终态并记日志。
             IllegalStateException failure = new IllegalStateException("执行发生严重错误: " + error, error);
             log.error("执行发生严重错误: executionId={}", executionId, error);
+            sessionExecutionRegistry.forceRelease(executionId);
             markStartupFailedQuietly(context, failure);
             throw error;
         } catch (RuntimeException e) {
+            log.error("执行异常终止: executionId={}, sessionId={}", executionId, sessionId, e);
+            // 异常若发生在框架 finalizeWithTransaction 注销前，需先释放槽位，否则闭环收口会误判仍在运行。
+            sessionExecutionRegistry.forceRelease(executionId);
             markStartupFailedQuietly(context, e);
             throw e;
         } finally {
