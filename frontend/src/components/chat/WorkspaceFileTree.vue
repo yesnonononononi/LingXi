@@ -47,7 +47,8 @@ const openFile = (path: string): void => {
 
 <template>
   <aside class="workspace-file-tree" :aria-label="t('fileBrowser.treeAria')">
-    <div class="tree-filter">
+    <div class="tree-head">
+      <!-- 收展按钮在筛选框外侧：不占输入框的点击区域，也不会被 pill 圆角视觉上吞掉 -->
       <button
         type="button"
         class="tree-collapse"
@@ -57,22 +58,26 @@ const openFile = (path: string): void => {
         @click="emit('toggleTree')"
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M14 6 8 12l6 6" />
+          <path stroke-linecap="round" d="M4 6v12" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="m9.5 8.5 3.5 3.5-3.5 3.5" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="m14.5 8.5 3.5 3.5-3.5 3.5" />
         </svg>
       </button>
-      <svg class="tree-filter-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-        <circle cx="11" cy="11" r="7" />
-        <path stroke-linecap="round" d="m20 20-3.5-3.5" />
-      </svg>
-      <input
-        v-model="keyword"
-        type="search"
-        data-testid="file-browser-filter"
-        autocomplete="off"
-        spellcheck="false"
-        :placeholder="t('fileBrowser.filterPlaceholder')"
-        :aria-label="t('fileBrowser.filterPlaceholder')"
-      />
+      <div class="tree-filter">
+        <svg class="tree-filter-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <path stroke-linecap="round" d="m20 20-3.5-3.5" />
+        </svg>
+        <input
+          v-model="keyword"
+          type="search"
+          data-testid="file-browser-filter"
+          autocomplete="off"
+          spellcheck="false"
+          :placeholder="t('fileBrowser.filterPlaceholder')"
+          :aria-label="t('fileBrowser.filterPlaceholder')"
+        />
+      </div>
     </div>
 
     <div class="tree-scroll">
@@ -128,17 +133,24 @@ const openFile = (path: string): void => {
   border-left: 1px solid var(--file-line, var(--lx-border-subtle));
   background: var(--file-bg, var(--lx-surface));
 }
-.tree-filter {
+.tree-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   margin: 10px 10px 6px;
-  padding: 4px 10px 4px 4px;
+}
+.tree-filter {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 10px;
   border-radius: 9999px;
   border: 1px solid var(--file-line, var(--lx-border-subtle));
   background: var(--file-tab, var(--lx-surface-sunken));
 }
-/* 收展按钮放在树自己的顶部最左侧：任何标签页下都能一键收起，不必先点开某个文件 */
+/* 收展按钮在筛选框外侧：任何标签页下都能一键收起，不必先点开某个文件 */
 .tree-collapse {
   display: grid;
   place-items: center;
@@ -147,18 +159,18 @@ const openFile = (path: string): void => {
   flex-shrink: 0;
   padding: 0;
   border: 0;
-  border-radius: 9999px;
+  border-radius: 6px;
   background: transparent;
   color: var(--file-muted, var(--lx-text-muted));
   cursor: pointer;
 }
 .tree-collapse:hover {
-  background: var(--file-line, var(--lx-border-subtle));
+  background: var(--file-tab, var(--lx-surface-sunken));
   color: var(--file-ink, var(--lx-text-primary));
 }
 .tree-collapse svg {
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
 }
 .tree-filter:focus-within {
   border-color: var(--file-focus, var(--lx-text-faint));
