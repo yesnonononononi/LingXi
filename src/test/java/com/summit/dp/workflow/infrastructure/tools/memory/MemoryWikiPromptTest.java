@@ -108,6 +108,28 @@ class MemoryWikiPromptTest {
         assertFalse(planGated.contains("请优先使用 write_wiki 更新"), planGated);
     }
 
+    @Test
+    @DisplayName("记忆段是提示词尾部唯一随能力档变化的部分，前缀逐字稳定")
+    void memorySectionIsTheOnlyTierDependentTail() {
+        String prefix = "固定全局规则\n\n" + PRODUCT_SECTIONS + "\n\n角色规则\n\n";
+        ToolSpec readOnlySpec = ToolSpec.builder()
+                .toolList(List.of(ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI, ToolCatalog.WRITE_WIKI))
+                .forbiddenTools(List.of(ToolCatalog.WRITE_WIKI))
+                .build();
+
+        String writable = builder().buildRootPrompt("角色规则", null, spec(project), writableSpec());
+        String readOnly = builder().buildRootPrompt("角色规则", null, spec(project), readOnlySpec);
+
+        // 前缀是前缀缓存的锚点：无论本轮能不能写，它都必须逐字相同，只允许尾部记忆段换内容。
+        assertTrue(writable.startsWith(prefix), writable);
+        assertTrue(readOnly.startsWith(prefix), readOnly);
+        assertTrue(readOnly.substring(prefix.length()).startsWith("## 三层记忆与项目 wiki（只读）"), readOnly);
+
+        // 同一档位重复构建必须逐字相等：记忆段里放进任何「当时」的东西（时间戳、目录、文件列表），
+        // 同一会话的下一轮就会整体换掉系统提示词，前缀缓存白建。
+        assertEquals(writable, builder().buildRootPrompt("角色规则", null, spec(project), writableSpec()));
+    }
+
     private BusinessSystemPromptBuilder builder() {
         return new BusinessSystemPromptBuilder("固定全局规则", new MemoryWikiPromptLoader("三层记忆规则"));
     }
