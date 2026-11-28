@@ -1,9 +1,9 @@
-/* #bundle-source-hash: f8872205a02d1baa89263a1d5633da81459fff84 */
-const a = "lx-template-module-card-jrCD0", i = "lx-template-module-title-8j0Mb", r = "lx-template-module-hint-0MTyS", n = {
-  card: a,
+/* #bundle-source-hash: 4ea85191cc27ddf25a4d68eb227b6b2112d447f4 */
+const o = "lx-template-module-card-jrCD0", i = "lx-template-module-title-8j0Mb", a = "lx-template-module-hint-0MTyS", n = {
+  card: o,
   title: i,
-  hint: r
-};
+  hint: a
+}, r = "M4 6h16M4 12h16M4 18h10";
 function c() {
   const t = globalThis.LingXi;
   if (!t?.vue) throw new Error("插件模板: 宿主没有暴露 globalThis.LingXi.vue");
@@ -18,12 +18,14 @@ function d(t) {
         e("span", { class: n.hint }, "样式由 manifest.frontend.styles 声明，宿主注入 dist/index.css")
       ]);
     }
-  }), o = t.registerSettingsTab?.({
-    key: "lx-plugin-template",
-    label: "插件模板",
+  });
+  return t.registerSettingsTab({
+    id: "template",
+    title: "插件模板",
+    iconPath: r,
+    order: 100,
     component: l
   });
-  return () => o?.();
 }
 export {
   d as apply,

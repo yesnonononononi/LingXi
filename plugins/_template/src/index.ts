@@ -1,5 +1,5 @@
 /**
- * 插件模板入口：演示「构建期样式 + 槽位贡献」的最小形态。
+ * 插件模板入口：演示「构建期样式 + 设置页 Tab」的最小形态。
  *
  * <p>四条硬约束（宿主用 Blob/data URL 执行本文件，越界就是白屏）：</p>
  * <ol>
@@ -18,16 +18,26 @@ interface HostVue {
   h(tag: string, props?: Record<string, unknown> | null, children?: unknown): unknown;
 }
 
+/**
+ * 设置页 Tab 的贡献形态（= 宿主的 `SettingsTabContribution`）。
+ *
+ * <p>`id` 只在本插件内唯一，宿主拼成 `<插件 id>/<id>` 当 Tab 键；导航条显示的是 `title`，
+ * 图标画 `iconPath`（24x24 描边 path），`order` 决定排在内置 Tab 之后的先后。</p>
+ */
 interface SettingsTabContribution {
-  readonly key: string;
-  readonly label: string;
+  readonly id: string;
+  readonly title: string;
   readonly component: unknown;
+  readonly iconPath?: string;
+  readonly order?: number;
 }
 
 /** 插件上下文：只声明本模板真正用到的能力，其余按需增补。 */
 interface PluginContext {
-  registerSettingsTab?(tab: SettingsTabContribution): () => void;
+  registerSettingsTab(tab: SettingsTabContribution): () => void;
 }
+
+const TAB_ICON_PATH = 'M4 6h16M4 12h16M4 18h10';
 
 function resolveHostVue(): HostVue {
   const host = (globalThis as unknown as {LingXi?: {vue?: HostVue}}).LingXi;
@@ -49,13 +59,13 @@ export function apply(ctx: PluginContext): () => void {
     },
   });
 
-  const dispose = ctx.registerSettingsTab?.({
-    key: 'lx-plugin-template',
-    label: '插件模板',
+  return ctx.registerSettingsTab({
+    id: 'template',
+    title: '插件模板',
+    iconPath: TAB_ICON_PATH,
+    order: 100,
     component: TemplateCard,
   });
-
-  return () => dispose?.();
 }
 
 export default apply;
