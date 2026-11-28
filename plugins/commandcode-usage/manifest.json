@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 3,
+  "id": "commandcode-usage",
+  "name": "CommandCode 用量",
+  "version": "1.0.0",
+  "description": "在设置页查看本机 CommandCode（cmdc）账号的套餐、5 小时窗口、周窗口与本月额度用量。数据取自 CLI 自己的账号接口，密钥来自 ~/.commandcode/auth.json。",
+  "author": "LingXi",
+  "publisher": "LingXi",
+  "frontend": {
+    "main": "dist/index.js",
+    "styles": "dist/index.css"
+  },
+  "backend": null,
+  "permissions": ["settings", "slots"]
+}
