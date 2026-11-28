@@ -11,6 +11,7 @@ import {useProjectPagePreview} from './composables/useProjectPagePreview'
 import {syncBrowserMcpOnStartup} from './composables/useBrowserMcp'
 import {PROJECT_PAGE_PREVIEW_KEY} from './types/projectPagePreview'
 import {runGlobalShortcutHooks} from './plugins/pluginHost'
+import {installShortcutDispatcher, setShortcutFallbackHandler, uninstallShortcutDispatcher} from './composables/useShortcuts'
 
 const hasDesktopTitleBar = isElectron() && window.electronAPI?.customTitleBar === true
 const applicationSessions = useApplicationSessionStore()
@@ -20,20 +21,18 @@ useSettingsSync()
 const pagePreview = useProjectPagePreview()
 provide(PROJECT_PAGE_PREVIEW_KEY, pagePreview)
 
-const handleGlobalPluginKeydown = (event: KeyboardEvent) => {
-  if (runGlobalShortcutHooks(event)) {
-    event.preventDefault()
-  }
-}
-
+// 快捷键分发器只有一个：注册表里的动作（内置 + 插件）先分发，没命中才降级给插件的原始按键钩子。
+// 之前在 App 里另挂一条 window 监听，preventDefault 拦不住同元素上的后一个监听，同键会双触发。
 onMounted(() => {
   applicationSessions.start()
   void syncBrowserMcpOnStartup()
-  window.addEventListener('keydown', handleGlobalPluginKeydown)
+  setShortcutFallbackHandler(event => runGlobalShortcutHooks(event))
+  installShortcutDispatcher()
 })
 onBeforeUnmount(() => {
   applicationSessions.close()
-  window.removeEventListener('keydown', handleGlobalPluginKeydown)
+  setShortcutFallbackHandler(null)
+  uninstallShortcutDispatcher()
 })
 </script>
 

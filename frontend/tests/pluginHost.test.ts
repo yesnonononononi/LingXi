@@ -20,6 +20,8 @@ import {
 } from '../src/plugins/pluginHost';
 import {globalSlotRegistry, globalThemeService} from '../src/extensions';
 import type {ImageProcessItem} from '../src/utils/readImageTools';
+import {listShortcuts, pluginShortcutId} from '../src/shortcuts/actionRegistry';
+import {applyShortcutBindings, resetShortcutRuntime, useShortcuts} from '../src/composables/useShortcuts';
 
 const DummyComp = defineComponent({ template: '<div />' });
 const HighPriorityComp = defineComponent({ template: '<span />' });
@@ -538,3 +540,42 @@ test('D1 bindPluginPrefsStore：通过装配层绑定 store，不反向耦合 us
     stop();
   }
 });
+
+test('ctx.registerShortcut 声明即进入动作注册表，停用后动作与绑定一起回落', async () => {
+  const actionId = pluginShortcutId('test.keys', 'reload');
+  const fired: string[] = [];
+
+  await registerPlugin({
+    id: 'test.keys',
+    name: 'Keys',
+    version: '1.0.0',
+    activate(ctx) {
+      ctx.registerShortcut({
+        id: 'reload',
+        label: '重新加载',
+        keys: 'Mod+Shift+R',
+        run: () => fired.push('reload'),
+      });
+    },
+  }, { autoActivate: true });
+
+  const descriptor = listShortcuts().find(item => item.id === actionId);
+  assert.equal(descriptor?.owner, 'test.keys');
+  assert.equal(descriptor?.ownerLabel, 'Keys');
+  assert.equal(descriptor?.defaultKeys, 'Mod+Shift+R');
+  // 插件动作和内置动作吃同一份绑定真源
+  applyShortcutBindings(null);
+  assert.equal(useShortcuts().bindings.value[actionId], 'Mod+Shift+R');
+
+  await togglePlugin('test.keys');
+  assert.equal(listShortcuts().some(item => item.id === actionId), false);
+  assert.equal(useShortcuts().bindings.value[actionId], undefined);
+  assert.deepEqual(fired, []);
+
+  await togglePlugin('test.keys');
+  assert.equal(listShortcuts().some(item => item.id === actionId), true);
+
+  applyShortcutBindings(null);
+  resetShortcutRuntime();
+});
+

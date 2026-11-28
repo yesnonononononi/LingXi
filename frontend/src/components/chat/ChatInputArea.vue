@@ -56,8 +56,8 @@ import {
   type PastedDocument
 } from '../../utils/pastedDocument';
 import {t} from '../../i18n';
-import {useShortcuts} from '../../composables/useShortcuts';
-import {runBeforeSendHooks, runInputKeydownHooks, togglePlugin, usePluginHost} from '../../plugins/pluginHost';
+import {runInputShortcut, useShortcuts} from '../../composables/useShortcuts';
+import {runBeforeSendHooks, provideInputCommandContext, runInputKeydownHooks, togglePlugin, usePluginHost} from '../../plugins/pluginHost';
 import {
   isAccessModeMismatch,
   resolveAccessBadgeKey,
@@ -170,6 +170,8 @@ const props = defineProps<{
 
 /** 发送键来自个性化配置（默认 Enter），与设置页共用同一份运行时绑定。 */
 const shortcutRuntime = useShortcuts();
+/** 输入区命令上下文提供者的回收句柄（声明式快捷键执行命令时要用）。 */
+let disposeCommandContext: (() => void) | null = null;
 
 const emit = defineEmits<{
   (e: 'openModelEditor'): void;
@@ -1503,6 +1505,8 @@ onMounted(() => {
   document.addEventListener('mousedown', handleClickOutside);
   fetchTeams(1);
   fetchAgents(1);
+  // 声明式快捷键触发的命令要读当前输入框，上下文由这里提供
+  disposeCommandContext = provideInputCommandContext(buildInputActionContext);
 });
 
 onBeforeUnmount(() => {
@@ -1511,6 +1515,7 @@ onBeforeUnmount(() => {
   dictation += 1;
   clearImageAttachments();
   clearPastedDocuments();
+  disposeCommandContext?.();
 });
 
 const handleKeyDown = (e: KeyboardEvent) => {
@@ -1552,6 +1557,9 @@ const handleKeyDown = (e: KeyboardEvent) => {
       return;
     }
   }
+
+  // 插件在输入框范围声明的快捷键：与内置发送键共用同一张绑定表，命中即交给插件处理器
+  if (runInputShortcut(e)) return;
 
   if (runInputKeydownHooks(e, buildInputActionContext())) {
     e.preventDefault();

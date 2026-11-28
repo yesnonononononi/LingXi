@@ -15,7 +15,9 @@ import {
   shortcutFromEvent,
   validateShortcutText,
 } from '../src/utils/shortcuts';
-import {applyShortcutBindings, useGlobalShortcuts, useShortcuts} from '../src/composables/useShortcuts';
+import {applyShortcutBindings, registerShortcutHandler, resetShortcutRuntime, runInputShortcut, setShortcutFallbackHandler, useGlobalShortcuts, useShortcuts} from '../src/composables/useShortcuts';
+import {declareShortcut, listShortcuts, pluginShortcutId, resetShortcutRegistry} from '../src/shortcuts/actionRegistry';
+import {toElectronAccelerator} from '../src/shortcuts/systemShortcuts';
 import type {PersonalizationVO} from '../src/services/personalization';
 import {PersonalizationAPI} from '../src/services/personalization';
 import {usePersonalizationTab} from '../src/views/settings/tabs/usePersonalizationTab';
@@ -252,4 +254,214 @@ test('ChatView 用统一分发器挂/摘窗口监听，按钮提示展示配置�
   assert.match(source, /:title="togglePreviewPanelTitle"/);
   // 旧的单键专用监听必须彻底下线，否则 Ctrl+\ 会被两条路径各处理一次
   assert.doesNotMatch(source, /handlePreviewShortcutKeydown/);
+});
+
+test('插件动作进入同一张注册表，与内置动作共用冲突检测', () => {
+  resetShortcutRegistry();
+  const actionId = pluginShortcutId('demo', 'reload');
+  const dispose = declareShortcut({
+    id: actionId, label: '重新加载', owner: 'demo', ownerLabel: 'Demo 插件', defaultKeys: 'Mod+R',
+  });
+  const declared = listShortcuts().find(descriptor => descriptor.id === actionId);
+  assert.equal(declared?.label, '重新加载');
+  assert.equal(declared?.ownerLabel, 'Demo 插件');
+  assert.equal(declared?.system, false);
+
+  // 插件键撞上宿主的 Mod+B：同一个检测函数一次就能抓到，不靠插件侧自查
+  const conflicts = findShortcutConflicts({...DEFAULT_SHORTCUTS, [actionId]: 'ctrl+b'}, listShortcuts());
+  assert.equal(conflicts.length, 1);
+  assert.deepEqual([...conflicts[0].actions].sort(), [actionId, 'toggleSidebar'].sort());
+
+  dispose();
+  assert.equal(listShortcuts().some(descriptor => descriptor.id === actionId), false);
+});
+
+test('插件停用期间的绑定原样透传，重新启用即复原用户改过的键', () => {
+  resetShortcutRegistry();
+  const actionId = pluginShortcutId('demo', 'reload');
+  const raw = {...DEFAULT_SHORTCUTS, [actionId]: 'Mod+Shift+R'};
+
+  // 动作未声明：键原样保留（不参与冲突检测与展示，但绝不能丢）
+  assert.equal(normalizeShortcutMap(raw, listShortcuts())[actionId], 'Mod+Shift+R');
+
+  const dispose = declareShortcut({id: actionId, label: '重新加载', owner: 'demo', defaultKeys: 'Mod+R'});
+  // 声明回来时用户改过的键优先于插件默认值
+  assert.equal(normalizeShortcutMap(raw, listShortcuts())[actionId], 'Mod+Shift+R');
+  dispose();
+  assert.equal(normalizeShortcutMap(raw, listShortcuts())[actionId], 'Mod+Shift+R');
+});
+
+test('插件动作走同一个分发器：命中即阻断默认行为，未命中才降级给原始钩子', () => {
+  resetShortcutRegistry();
+  resetShortcutRuntime();
+  withWindow(listeners => {
+    const calls: string[] = [];
+    const actionId = pluginShortcutId('demo', 'reload');
+    const app = mountDispatcher({});
+    const disposeDeclaration = declareShortcut({id: actionId, label: '重新加载', owner: 'demo', defaultKeys: 'Mod+R'});
+    const disposeHandler = registerShortcutHandler(actionId, () => calls.push('plugin'));
+    const hooked: string[] = [];
+    setShortcutFallbackHandler(() => {
+      hooked.push('hook');
+      return true;
+    });
+    applyShortcutBindings(null);
+
+    const dispatch = [...listeners][0];
+    const prevented: number[] = [];
+    const send = (event: Record<string, unknown>) => dispatch({
+      repeat: false, isComposing: false, defaultPrevented: false,
+      preventDefault: () => prevented.push(1), ...event,
+    });
+
+    send(press({key: 'r', ctrlKey: true}));
+    assert.deepEqual(calls, ['plugin']);
+    assert.deepEqual(prevented, [1]);
+    // 命中注册表动作后不再惊动插件原始钩子，同一次按键只有一个赢家
+    assert.deepEqual(hooked, []);
+
+    // 注册表里没有的键才交给原始钩子
+    send(press({key: 'j', ctrlKey: true}));
+    assert.deepEqual(hooked, ['hook']);
+
+    disposeHandler();
+    disposeDeclaration();
+    applyShortcutBindings(null);
+    setShortcutFallbackHandler(null);
+    app.unmount();
+  });
+  resetShortcutRuntime();
+});
+
+test('输入框范围的插件动作由 runInputShortcut 分发给插件处理器，内置发送键不受影响', () => {
+  resetShortcutRegistry();
+  resetShortcutRuntime();
+  const actionId = pluginShortcutId('demo', 'insert');
+  const disposeDeclaration = declareShortcut({
+    id: actionId, label: '插入片段', owner: 'demo', scope: 'input', defaultKeys: 'Mod+Shift+V',
+  });
+  const calls: string[] = [];
+  const disposeHandler = registerShortcutHandler(actionId, () => calls.push('plugin'));
+  applyShortcutBindings(null);
+
+  const prevented: number[] = [];
+  const event = {
+    ...press({key: 'v', ctrlKey: true, shiftKey: true}),
+    preventDefault: () => prevented.push(1),
+  } as unknown as KeyboardEvent;
+  assert.equal(runInputShortcut(event), true);
+  assert.deepEqual(calls, ['plugin']);
+  assert.deepEqual(prevented, [1]);
+
+  // 内置发送键的处理器在输入框自己手里，这里不能抢
+  assert.equal(runInputShortcut({...press({key: 'Enter'}), preventDefault() {}} as unknown as KeyboardEvent), false);
+
+  disposeHandler();
+  disposeDeclaration();
+  applyShortcutBindings(null);
+  resetShortcutRuntime();
+});
+
+test('插件动作的默认组合非法时在声明期抛错，不把问题推给用户', () => {
+  resetShortcutRegistry();
+  assert.throws(() => declareShortcut({id: pluginShortcutId('x', 'bad'), label: 'Bad', owner: 'x', defaultKeys: 'K'}));
+  assert.throws(() => declareShortcut({id: pluginShortcutId('x', 'hyper'), label: 'H', owner: 'x', defaultKeys: 'Hyper+K'}));
+  assert.throws(() => declareShortcut({id: '   ', label: 'Empty', defaultKeys: 'Mod+K'}));
+  // system 只对窗口级动作有意义：输入框范围的动作声明 system 是设计错误，直接拒绝
+  assert.throws(() => declareShortcut({
+    id: pluginShortcutId('x', 'sys'), label: 'S', owner: 'x', defaultKeys: 'Mod+K', scope: 'input', system: true,
+  }));
+});
+
+test('系统级热键：规范文本翻成 Electron accelerator', () => {
+  assert.equal(toElectronAccelerator('Mod+Shift+K'), 'CommandOrControl+Shift+K');
+  assert.equal(toElectronAccelerator('Alt+Enter'), 'Alt+Return');
+  assert.equal(toElectronAccelerator('Mod+ArrowDown'), 'CommandOrControl+Down');
+  assert.equal(toElectronAccelerator('Mod+\\'), 'CommandOrControl+\\');
+  assert.equal(toElectronAccelerator('Hyper+K'), null);
+});
+
+test('manifest 声明式快捷键接到命令执行入口，不另造一套执行逻辑', () => {
+  const source = readFileSync(new URL('../src/plugins/installedPlugins.ts', import.meta.url), 'utf8');
+  assert.match(source, /manifest\.contributes\?\.keybindings/);
+  assert.match(source, /runRegisteredCommand\(commandKey\)/);
+  // 键与动作分离：keybinding 只引用 command，不复制 insertText 之类的执行语义
+  assert.doesNotMatch(source, /keybindings[\s\S]{0,400}insertText/);
+});
+
+test('系统级热键：accelerator 同步给主进程，回调驱动同一处理器，窗口内不重复分发', async () => {
+  resetShortcutRegistry();
+  resetShortcutRuntime();
+  const globalScope = globalThis as unknown as { window?: unknown };
+  const previousWindow = globalScope.window;
+  const listeners = new Set<(event: unknown) => void>();
+  const synced: { id: string; accelerator: string }[][] = [];
+  let trigger: ((actionId: string) => void) | null = null;
+  globalScope.window = {
+    addEventListener: (type: string, handler: (event: unknown) => void) => {
+      if (type === 'keydown') listeners.add(handler);
+    },
+    removeEventListener: (type: string, handler: (event: unknown) => void) => {
+      if (type === 'keydown') listeners.delete(handler);
+    },
+    electronAPI: {
+      shortcuts: {
+        syncSystem: async (entries: { id: string; accelerator: string }[]) => {
+          synced.push(entries);
+          return { ok: true };
+        },
+        onTriggered: (callback: (actionId: string) => void) => {
+          trigger = callback;
+          return () => { trigger = null; };
+        },
+      },
+    },
+  };
+  try {
+    const calls: string[] = [];
+    const actionId = pluginShortcutId('demo', 'global');
+    const app = mountDispatcher({});
+    const disposeDeclaration = declareShortcut({
+      id: actionId, label: '全局动作', owner: 'demo', defaultKeys: 'Mod+Alt+G', system: true,
+    });
+    const disposeHandler = registerShortcutHandler(actionId, () => calls.push('system'));
+    applyShortcutBindings(null);
+    await new Promise(resolve => setImmediate(resolve));
+
+    assert.deepEqual(synced.at(-1)?.find(entry => entry.id === actionId),
+      { id: actionId, accelerator: 'CommandOrControl+Alt+G' });
+
+    // 窗口内不分发：同一次按键不能既走 keydown 又被主进程回调再执行一遍
+    const dispatch = [...listeners][0];
+    dispatch({
+      repeat: false, isComposing: false, defaultPrevented: false, preventDefault() {},
+      ...press({ key: 'g', ctrlKey: true, altKey: true }),
+    });
+    assert.deepEqual(calls, []);
+
+    const fire = trigger as unknown as (id: string) => void;
+    fire(actionId);
+    assert.deepEqual(calls, ['system']);
+
+    disposeHandler();
+    disposeDeclaration();
+    applyShortcutBindings(null);
+    app.unmount();
+  } finally {
+    globalScope.window = previousWindow;
+    resetShortcutRuntime();
+  }
+});
+
+test('已停用插件留下的绑定也算占位，冲突在保存前就能看见', async t => {
+  let stored: PersonalizationVO = stubState(null);
+  t.mock.method(PersonalizationAPI, 'current', async () => ({ code: 1, data: { ...stored } }));
+  t.mock.method(PersonalizationAPI, 'replyStyles', async () => ({ code: 1, data: [{ value: 'DEFAULT', label: '默认', content: '' }] }));
+  const { state, app } = await mountTab();
+  t.after(() => app.unmount());
+
+  // 插件动作已经不在注册表里（停用/卸载），但它的绑定仍在提交载荷中
+  state.draft.shortcuts['plugin:gone:act'] = 'Mod+B';
+  assert.equal(state.shortcutsBlocked.value, true);
+  assert.deepEqual(state.shortcutConflicts.value[0]?.actions.sort(), ['plugin:gone:act', 'toggleSidebar'].sort());
 });

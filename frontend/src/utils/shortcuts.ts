@@ -30,7 +30,13 @@ export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
  */
 export type ShortcutScope = 'global' | 'input';
 
-export type ShortcutMap = Record<ShortcutAction, string>;
+/**
+ * 绑定表：动作 id → 组合键文本。
+ *
+ * <p>键集合不限于内置动作 —— 插件动作（`plugin:<插件 id>:<动作 id>`）与内置动作共用同一张表，
+ * 所以这里是开放字典而不是联合类型；未知键（插件停用期间）原样透传，重新启用即复原。</p>
+ */
+export type ShortcutMap = Record<string, string>;
 
 /** 需要窗口级监听分发的动作：与 {@link SHORTCUT_SCOPES} 中的 `global` 一一对应。 */
 export type GlobalShortcutAction = 'toggleSidebar' | 'togglePreview' | 'toggleSettings' | 'newSession';
@@ -57,6 +63,49 @@ export const DEFAULT_SHORTCUTS: ShortcutMap = {
   sendMessage: 'Enter',
   insertNewline: 'Shift+Enter',
 };
+
+/** 内置动作的展示名（设置页优先用 i18n 文案，这里只是无文案时的兜底）。 */
+const HOST_SHORTCUT_LABELS: Record<ShortcutAction, string> = {
+  toggleSidebar: '收起/展开会话侧边栏',
+  togglePreview: '显示/隐藏右侧预览框',
+  toggleSettings: '打开/关闭设置页',
+  newSession: '新建会话',
+  sendMessage: '发送消息',
+  insertNewline: '输入框换行',
+};
+
+/** 动作归属：`host` 表示宿主内置，其余值一律是插件 id。 */
+export const HOST_SHORTCUT_OWNER = 'host';
+
+/**
+ * 动作描述符：快捷键系统的唯一动作真源。
+ *
+ * <p>没人"拥有"这张表的写入权 —— 内置动作与插件动作走同一个注册表
+ * （{@link file://./../shortcuts/actionRegistry.ts}），设置页、冲突检测、
+ * 窗口分发都只读它，因此新增动作（无论谁提的）都不需要改这三处的任何一处。</p>
+ */
+export interface ShortcutDescriptor {
+  /** 动作 id：内置动作用固定名，插件动作用 `plugin:<插件 id>:<动作 id>`。 */
+  readonly id: string;
+  /** 展示名；设置页对内置动作会优先取 i18n 文案。 */
+  readonly label: string;
+  readonly owner: string;
+  /** 归属展示名（插件名称），内置动作为空。 */
+  readonly ownerLabel?: string;
+  readonly scope: ShortcutScope;
+  readonly defaultKeys: string;
+  /** 应用失焦时也触发（仅 global 范围、仅桌面端）。 */
+  readonly system?: boolean;
+}
+
+/** 内置动作描述符：与 {@link SHORTCUT_ACTIONS} / {@link SHORTCUT_SCOPES} / {@link DEFAULT_SHORTCUTS} 对齐。 */
+export const HOST_SHORTCUT_DESCRIPTORS: readonly ShortcutDescriptor[] = SHORTCUT_ACTIONS.map(action => ({
+  id: action,
+  label: HOST_SHORTCUT_LABELS[action],
+  owner: HOST_SHORTCUT_OWNER,
+  scope: SHORTCUT_SCOPES[action],
+  defaultKeys: DEFAULT_SHORTCUTS[action],
+}));
 
 const MODIFIER_TOKENS = new Set(['mod', 'ctrl', 'control', 'cmd', 'command', 'meta', '⌘', '⌃']);
 const ALT_TOKENS = new Set(['alt', 'option', '⌥']);
@@ -107,7 +156,8 @@ export type ShortcutProblem = 'empty' | 'unparsable' | 'needs-modifier';
 export interface ShortcutConflict {
   /** 冲突的规范文本（展示用）。 */
   text: string;
-  actions: ShortcutAction[];
+  /** 抢同一个组合的动作 id（内置动作 id 与插件动作 id 同表比较）。 */
+  actions: string[];
 }
 
 /** 归一化单个键名：字母统一大写，空格转 Space，具名键按规范名返回。 */
@@ -212,14 +262,17 @@ export function matchesShortcut(event: ShortcutKeyEvent, text: string | null | u
  * <p>先归一化再比：`Mod+Shift+K` 与 `shift+mod+k` 是同一个键，不归一的话用户在界面上
  * 两次输入看起来不同、实际互相覆盖，设置页会给出「没问题」的假绿灯。</p>
  */
-export function findShortcutConflicts(map: Partial<Record<string, string>> | null | undefined): ShortcutConflict[] {
-  const byText = new Map<string, ShortcutAction[]>();
-  for (const action of SHORTCUT_ACTIONS) {
-    const text = canonicalShortcutText(map?.[action]);
+export function findShortcutConflicts(
+  map: Partial<Record<string, string>> | null | undefined,
+  descriptors: readonly ShortcutDescriptor[] = HOST_SHORTCUT_DESCRIPTORS,
+): ShortcutConflict[] {
+  const byText = new Map<string, string[]>();
+  for (const descriptor of descriptors) {
+    const text = canonicalShortcutText(map?.[descriptor.id]);
     if (!text) continue;
     const actions = byText.get(text);
-    if (actions) actions.push(action);
-    else byText.set(text, [action]);
+    if (actions) actions.push(descriptor.id);
+    else byText.set(text, [descriptor.id]);
   }
   const conflicts: ShortcutConflict[] = [];
   byText.forEach((actions, text) => {
@@ -231,16 +284,26 @@ export function findShortcutConflicts(map: Partial<Record<string, string>> | nul
 /**
  * 把后端下发的原始映射收敛成一份完整绑定表。
  *
- * <p>缺项、非法项、未知动作一律回落默认值：老档没有这个字段、或键名拼错时，
- * 界面与运行时都必须还能用，而不是「快捷键集体失灵」。</p>
+ * <p>已声明动作的缺项、非法项一律回落其默认值：老档没有这个字段、或键名拼错时，
+ * 界面与运行时都必须还能用，而不是「快捷键集体失灵」。**未声明的键原样保留** ——
+ * 那是已停用插件的绑定，透传才能让插件重新启用时立刻复原用户改过的键。</p>
  */
-export function normalizeShortcutMap(raw: Partial<Record<string, string>> | null | undefined): ShortcutMap {
-  const normalized = { ...DEFAULT_SHORTCUTS };
-  for (const action of SHORTCUT_ACTIONS) {
-    const text = canonicalShortcutText(raw?.[action]);
-    if (text && !validateShortcutText(text, SHORTCUT_SCOPES[action])) {
-      normalized[action] = text;
-    }
+export function normalizeShortcutMap(
+  raw: Partial<Record<string, string>> | null | undefined,
+  descriptors: readonly ShortcutDescriptor[] = HOST_SHORTCUT_DESCRIPTORS,
+): ShortcutMap {
+  const normalized: ShortcutMap = {};
+  const declared = new Set(descriptors.map(descriptor => descriptor.id));
+  for (const [id, text] of Object.entries(raw ?? {})) {
+    if (declared.has(id)) continue;
+    const canonical = canonicalShortcutText(text);
+    if (canonical) normalized[id] = canonical;
+  }
+  for (const descriptor of descriptors) {
+    const text = canonicalShortcutText(raw?.[descriptor.id]);
+    normalized[descriptor.id] = text && !validateShortcutText(text, descriptor.scope)
+      ? text
+      : descriptor.defaultKeys;
   }
   return normalized;
 }

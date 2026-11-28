@@ -1,4 +1,4 @@
-const { app, BrowserWindow, BaseWindow, WebContentsView, session, ipcMain, dialog, shell, Tray, Menu, Notification, nativeTheme, nativeImage, clipboard, systemPreferences, protocol, utilityProcess, screen } = require('electron');
+const { app, BrowserWindow, BaseWindow, WebContentsView, session, ipcMain, dialog, shell, Tray, Menu, Notification, nativeTheme, nativeImage, clipboard, systemPreferences, protocol, utilityProcess, screen, globalShortcut } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const backend = require('./backend.cjs');
@@ -13,6 +13,7 @@ const { registerPluginRuntime } = require('./plugin-runtime.cjs');
 const { registerPluginHostFs } = require('./plugin-host-fs.cjs');
 const { registerPluginWindows } = require('./plugin-windows.cjs');
 const { registerImageActions } = require('./image-actions.cjs');
+const { registerPluginShortcuts } = require('./plugin-shortcuts.cjs');
 const { registerNotificationWindow, normalizePayload } = require('./notification-window.cjs');
 
 const { createUpdater } = require('./updater.cjs');
@@ -61,6 +62,8 @@ let backendStopped = false;
  */
 let relaunching = false;
 const closeFilePreviews = registerFilePreview({ ipcMain, shell, getWindow: () => mainWindow });
+/** 插件系统级快捷键：应用失焦时也要能触发插件动作。 */
+registerPluginShortcuts({ ipcMain, app, globalShortcut, getWindow: () => mainWindow });
 
 const designMcpBridge = registerDesignMcpBridge({ ipcMain, getWindow: () => mainWindow, BrowserWindow });
 /** 网页独立于主页面，保留主窗口原有外链策略。 */

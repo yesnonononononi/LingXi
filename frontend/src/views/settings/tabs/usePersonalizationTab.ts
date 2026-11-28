@@ -3,9 +3,17 @@ import type {PersonalizationDraft, PersonalizationVO, ReplyStyleOption} from '..
 import {PersonalizationAPI} from '../../../services/personalization';
 import {extractErrorMessage} from '../../../utils/error';
 import {setGreetingUserName} from '../../../composables/useGreeting';
-import {applyShortcutBindings} from '../../../composables/useShortcuts';
-import {findShortcutConflicts, normalizeShortcutMap, type ShortcutConflict} from '../../../utils/shortcuts';
+import {applyShortcutBindings, systemShortcutFailures} from '../../../composables/useShortcuts';
+import {findShortcutConflicts, normalizeShortcutMap, type ShortcutConflict, type ShortcutDescriptor} from '../../../utils/shortcuts';
+import {findShortcutDescriptor, listShortcuts} from '../../../shortcuts/actionRegistry';
 import {usePersonalizationCopy} from './personalizationCopy';
+
+/** 设置页的快捷键分组：内置一组，每个插件一组。 */
+export interface ShortcutGroup {
+  readonly owner: string;
+  readonly label: string;
+  readonly items: readonly ShortcutDescriptor[];
+}
 
 export function usePersonalizationTab() {
   const copy = usePersonalizationCopy();
@@ -24,10 +32,51 @@ export function usePersonalizationTab() {
    * 快捷键冲突：同一组合绑到两个动作时必须拦住保存。
    *
    * <p>不能只靠「后者覆盖前者」的运行时行为兜底 —— 用户会以为两个动作都能用，
-   * 结果其中一个永远不触发。这里在保存前把冲突原文（动作名）报出来。</p>
+   * 结果其中一个永远不触发。比较范围是**整张动作注册表**（内置 + 已启用插件），
+   * 插件键撞上宿主的 Mod+B 一样会被拦下。</p>
+   *
+   * <p>已停用插件留下的绑定也算占位：它们在保存时会被原样提交，撞上内置键后端同样会拒 ——
+   * 在这里先报出来，用户至少知道是哪条残留占着这个组合。</p>
    */
-  const shortcutConflicts = computed<ShortcutConflict[]>(() => findShortcutConflicts(draft.shortcuts));
+  const shortcutDescriptors = computed<ShortcutDescriptor[]>(() => {
+    const declared = listShortcuts();
+    const stale = Object.keys(draft.shortcuts)
+      .filter(actionId => !declared.some(descriptor => descriptor.id === actionId))
+      .map(actionId => ({
+        id: actionId,
+        label: actionId,
+        owner: 'stale',
+        scope: 'global' as const,
+        defaultKeys: '',
+      }));
+    return [...declared, ...stale];
+  });
+  const shortcutConflicts = computed<ShortcutConflict[]>(() => findShortcutConflicts(draft.shortcuts, shortcutDescriptors.value));
   const shortcutsBlocked = computed(() => shortcutConflicts.value.length > 0);
+
+  /** 按归属分组：内置动作在前，插件按启用顺序追加。 */
+  const shortcutGroups = computed<ShortcutGroup[]>(() => {
+    const groups: { owner: string; label: string; items: ShortcutDescriptor[] }[] = [];
+    for (const descriptor of listShortcuts()) {
+      const existing = groups.find(group => group.owner === descriptor.owner);
+      if (existing) {
+        existing.items.push(descriptor);
+        continue;
+      }
+      const label = descriptor.owner === 'host'
+        ? copy.value.shortcutBuiltinGroup
+        : (descriptor.ownerLabel ?? descriptor.owner);
+      groups.push({ owner: descriptor.owner, label, items: [descriptor] });
+    }
+    return groups;
+  });
+
+  /** 展示名：内置动作走 i18n 文案，插件动作用插件自己声明的那份。 */
+  const shortcutLabel = (actionId: string): string =>
+    copy.value.shortcutLabels[actionId] ?? findShortcutDescriptor(actionId)?.label ?? actionId;
+
+  /** 该动作的默认组合（恢复默认按描述符走，不再查内置默认表）。 */
+  const shortcutDefaultKeys = (actionId: string): string => findShortcutDescriptor(actionId)?.defaultKeys ?? '';
 
   const dirty = computed(() => {
     const saved = config.value;
@@ -36,7 +85,7 @@ export function usePersonalizationTab() {
     if (draft.commonAgentName !== (saved.commonAgentName ?? '')) return true;
     if (draft.replyStyle !== saved.replyStyle) return true;
     if (draft.customInstruction !== (saved.customInstruction ?? '')) return true;
-    return JSON.stringify(draft.shortcuts) !== JSON.stringify(normalizeShortcutMap(saved.shortcuts));
+    return JSON.stringify(draft.shortcuts) !== JSON.stringify(normalizeShortcutMap(saved.shortcuts, listShortcuts()));
   });
 
   async function load() {
@@ -54,7 +103,7 @@ export function usePersonalizationTab() {
       Object.assign(draft, {
         title: current.data.title ?? '', commonAgentName: current.data.commonAgentName ?? '',
         replyStyle: current.data.replyStyle, customInstruction: current.data.customInstruction ?? '',
-        shortcuts: normalizeShortcutMap(current.data.shortcuts),
+        shortcuts: normalizeShortcutMap(current.data.shortcuts, listShortcuts()),
       });
     } catch (cause) {
       if (request === generation) error.value = extractErrorMessage(cause);
@@ -91,5 +140,9 @@ export function usePersonalizationTab() {
 
   onMounted(load);
   onBeforeUnmount(() => { generation++; });
-  return { copy, config, styles, draft, loading, saving, error, saved, dirty, shortcutConflicts, shortcutsBlocked, load, save };
+  return {
+    copy, config, styles, draft, loading, saving, error, saved, dirty,
+    shortcutConflicts, shortcutsBlocked, shortcutGroups, shortcutLabel, shortcutDefaultKeys,
+    systemShortcutFailures, load, save,
+  };
 }

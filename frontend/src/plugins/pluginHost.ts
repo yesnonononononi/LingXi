@@ -17,6 +17,8 @@ import {
   resolveLegacySlotName,
 } from '../extensions';
 import {addPluginStyle, clearPluginStyles, countPluginStyles, resetPluginStyles} from './pluginStyles';
+import {declareShortcut, pluginShortcutId, revokeShortcutsOfOwner} from '../shortcuts/actionRegistry';
+import {registerShortcutHandler} from '../composables/useShortcuts';
 import {buildPluginPreviewTabsApi, closePluginTabs, resetPluginTabs} from './pluginPreviewTabs';
 import {buildPluginWorkspaceApi} from './pluginWorkspace';
 import {buildPluginRuntimeApi} from './pluginRuntime';
@@ -61,6 +63,7 @@ interface PluginEntry {
   styleCount: number;
   slotCount: number;
   settingsTabCount: number;
+  shortcutCount: number;
 }
 
 /** 用户显式选择的启停状态；没有记录时默认不启用，等用户手动应用。 */
@@ -284,6 +287,7 @@ function resetEntryCounts(entry: PluginEntry): void {
   entry.styleCount = 0;
   entry.slotCount = 0;
   entry.settingsTabCount = 0;
+  entry.shortcutCount = 0;
 }
 
 function buildPluginStorage(pluginId: string): PluginStorage {
@@ -612,6 +616,26 @@ function buildContext(entry: PluginEntry): PluginContext {
           }
         }),
       ),
+    registerShortcut: contribution => {
+      const actionId = pluginShortcutId(entry.plugin.id, contribution.id);
+      // 默认组合非法时 declareShortcut 直接抛错：插件开发期就暴露，不要等用户按键没反应
+      const disposeDeclaration = declareShortcut({
+        id: actionId,
+        label: contribution.label,
+        owner: entry.plugin.id,
+        ownerLabel: entry.plugin.name,
+        scope: contribution.scope ?? 'global',
+        defaultKeys: contribution.keys,
+        system: contribution.system === true,
+      });
+      const disposeHandler = registerShortcutHandler(actionId, contribution.run);
+      entry.shortcutCount += 1;
+      return track(() => {
+        disposeHandler();
+        disposeDeclaration();
+        entry.shortcutCount = Math.max(0, entry.shortcutCount - 1);
+      });
+    },
     registerGlobalShortcut: handler =>
       track(
         globalEventBus.on('app/shortcut', event => {
@@ -655,6 +679,7 @@ export async function registerPlugin(plugin: LingXiPlugin, options: RegisterPlug
     styleCount: 0,
     slotCount: 0,
     settingsTabCount: 0,
+    shortcutCount: 0,
   });
   entries.set(plugin.id, entry);
   const pref = readActivationPrefs()[plugin.id];
@@ -708,6 +733,8 @@ export function deactivatePlugin(id: string): void {
   clearPluginStyles(id);
   // 同理：插件没关的预览标签一并回收，否则标签条留着点开一片空白
   closePluginTabs(id);
+  // 快捷键动作按归属兜底回收：漏一个就会在设置页留一条永远点不动的死动作
+  revokeShortcutsOfOwner(id);
   resetEntryCounts(entry);
   entry.active = false;
 }
@@ -766,6 +793,33 @@ export function runInputKeydownHooks(event: KeyboardEvent, ctx: SlashCommandCont
 
 export function runGlobalShortcutHooks(event: KeyboardEvent): boolean {
   return globalEventBus.bail('app/shortcut', event);
+}
+
+/**
+ * 输入区命令上下文提供者。
+ *
+ * <p>声明式快捷键（`contributes.keybindings`）触发的是命令，而命令要读当前输入框文本 ——
+ * 这个上下文只有输入区组件知道。由 ChatInputArea 挂载时提供，卸载即摘。</p>
+ */
+let inputCommandContextProvider: (() => SlashCommandContext) | null = null;
+
+export function provideInputCommandContext(provider: (() => SlashCommandContext) | null): Disposable {
+  inputCommandContextProvider = provider;
+  let disposed = false;
+  return () => {
+    if (disposed) return;
+    disposed = true;
+    if (inputCommandContextProvider === provider) inputCommandContextProvider = null;
+  };
+}
+
+/** 执行一条已注册命令（key 为注册表里的归一 key）；没有活动输入区或命令不存在时返回 false。 */
+export function runRegisteredCommand(commandKey: string): boolean {
+  const command = globalCommandRegistry.list().find(item => item.key === commandKey);
+  const context = inputCommandContextProvider?.();
+  if (!command || !context) return false;
+  void command.run(context);
+  return true;
 }
 
 export function runTurnFinishedHooks(event: TurnFinishedEvent): void {
@@ -837,6 +891,7 @@ const pluginList = computed<RegisteredPluginInfo[]>(() =>
     styleCount: entry.styleCount,
     slotCount: entry.slotCount,
     settingsTabCount: entry.settingsTabCount,
+    shortcutCount: entry.shortcutCount,
   })),
 );
 

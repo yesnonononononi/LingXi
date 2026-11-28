@@ -78,6 +78,29 @@ export interface SlashCommandContribution {
   readonly run: (ctx: SlashCommandContext) => void | Promise<void>;
 }
 
+/** 快捷键范围：`global` 走窗口级分发，`input` 只在输入框内判定。 */
+export type PluginShortcutScope = 'global' | 'input';
+
+/**
+ * 插件声明的快捷键动作。
+ *
+ * <p>声明即进入宿主的动作注册表：设置页会自动列出、参与冲突检测、跟着绑定表分发 ——
+ * 插件拿到的不是一条"旁路监听"，而是和内置动作同等的动作位。</p>
+ */
+export interface ShortcutContribution {
+  /** 插件内唯一的动作 id；落到绑定时会加 `plugin:<插件 id>:` 前缀。 */
+  readonly id: string;
+  /** 设置页展示名。 */
+  readonly label: string;
+  /** 默认组合键，写法与宿主一致（`Mod+Shift+K`）；非法会在声明期直接抛错。 */
+  readonly keys: string;
+  /** 缺省 `global`。 */
+  readonly scope?: PluginShortcutScope;
+  /** 应用失焦时也触发（仅 `global`，桌面端）；被别的应用占用时设置页会提示。 */
+  readonly system?: boolean;
+  readonly run: () => void;
+}
+
 export interface ProcessRendererContribution {
   readonly id: string;
   /** 优先级越高越先匹配；默认 100，高于内置 PROCESS_RENDERERS 兜底链。 */
@@ -377,6 +400,8 @@ export interface PluginContext {
   registerSettingsTab: (tab: SettingsTabContribution) => Disposable;
   registerInputKeydown: (handler: InputKeydownHook) => Disposable;
   onBeforeSend: (handler: BeforeSendHook) => Disposable;
+  /** 声明快捷键动作：进入宿主动作注册表，设置页可改键、参与冲突检测。 */
+  registerShortcut: (contribution: ShortcutContribution) => Disposable;
   registerGlobalShortcut: (handler: GlobalShortcutHook) => Disposable;
   onTurnFinished: (handler: TurnFinishedHook) => Disposable;
   onSessionChange: (handler: SessionChangeHook) => Disposable;
@@ -437,4 +462,5 @@ export interface RegisteredPluginInfo {
   readonly styleCount: number;
   readonly slotCount: number;
   readonly settingsTabCount: number;
+  readonly shortcutCount: number;
 }

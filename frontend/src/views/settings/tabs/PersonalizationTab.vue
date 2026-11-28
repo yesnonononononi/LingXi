@@ -5,16 +5,18 @@ import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 import {useUserConfigStore} from '../../../stores/userConfigStore';
 import {usePersonalizationTab} from './usePersonalizationTab';
 import {
-  DEFAULT_SHORTCUTS,
-  SHORTCUT_ACTIONS,
-  SHORTCUT_SCOPES,
   formatShortcutLabel,
   shortcutFromEvent,
   validateShortcutText,
-  type ShortcutAction,
+  type ShortcutScope,
 } from '../../../utils/shortcuts';
+import {listShortcuts} from '../../../shortcuts/actionRegistry';
 
-const { copy, config, styles, draft, loading, saving, error, saved, dirty, shortcutConflicts, shortcutsBlocked, load, save } = usePersonalizationTab();
+const {
+  copy, config, styles, draft, loading, saving, error, saved, dirty,
+  shortcutConflicts, shortcutsBlocked, shortcutGroups, shortcutLabel, shortcutDefaultKeys,
+  systemShortcutFailures, load, save,
+} = usePersonalizationTab();
 const userConfigStore = useUserConfigStore();
 const distillError = ref('');
 const distillDisabled = computed(() => !userConfigStore.loaded || userConfigStore.savingKeys.has('autoMemoryDistill'));
@@ -48,13 +50,18 @@ let instructionBeforeEdit = '';
 /** 展示用的平台名：macOS 走符号，其它平台走 Ctrl/Alt 全称。 */
 const platform = typeof window === 'undefined' ? undefined : window.electronAPI?.platform;
 /** 正在录制的动作；null 表示没有在录制。 */
-const recording = ref<ShortcutAction | null>(null);
+const recording = ref<string | null>(null);
 /** 录制过程中按下的键不被接受时的提示（就地显示，不打断其它行的编辑）。 */
 const recorderProblem = ref('');
 
 const conflictText = computed<string>(() => shortcutConflicts.value
-  .map(conflict => `${conflict.actions.map(action => copy.value.shortcutLabels[action]).join(' / ')} → ${formatShortcutLabel(conflict.text, platform)}`)
+  .map(conflict => `${conflict.actions.map(action => shortcutLabel(action)).join(' / ')} → ${formatShortcutLabel(conflict.text, platform)}`)
   .join('；'));
+
+/** 系统级热键被占用的动作名（Electron 注册失败，只在应用失焦场景失效）。 */
+const systemFailureText = computed<string>(() => systemShortcutFailures.value
+  .map(action => shortcutLabel(action))
+  .join(' / '));
 
 function syncInstructionHeight() {
   const element = instructionInput.value;
@@ -90,11 +97,11 @@ function cancelInstruction() {
   nextTick(syncInstructionHeight);
 }
 
-function displayShortcut(action: ShortcutAction): string {
+function displayShortcut(action: string): string {
   return formatShortcutLabel(draft.shortcuts[action], platform);
 }
 
-function startRecording(action: ShortcutAction) {
+function startRecording(action: string) {
   recorderProblem.value = '';
   recording.value = action;
 }
@@ -104,13 +111,18 @@ function cancelRecording() {
   recorderProblem.value = '';
 }
 
+/** 该动作的范围：内置动作查描述符，插件动作同样来自描述符（不存在第三处真源）。 */
+function scopeOf(action: string): ShortcutScope {
+  return listShortcuts().find(descriptor => descriptor.id === action)?.scope ?? 'global';
+}
+
 /**
  * 录制按键。
  *
  * <p>必须 `stopPropagation`：窗口级监听着同一份绑定，不拦住的话录制 Mod+B 会顺手把侧边栏收起来。
  * 只按下修饰键时返回 null，不当成一个组合键（否则第一次按 Ctrl 就被记成 Ctrl）。</p>
  */
-function onRecorderKeydown(action: ShortcutAction, event: KeyboardEvent) {
+function onRecorderKeydown(action: string, event: KeyboardEvent) {
   if (recording.value !== action) return;
   event.preventDefault();
   event.stopPropagation();
@@ -121,7 +133,7 @@ function onRecorderKeydown(action: ShortcutAction, event: KeyboardEvent) {
   }
   const text = shortcutFromEvent(event);
   if (!text) return;
-  const problem = validateShortcutText(text, SHORTCUT_SCOPES[action]);
+  const problem = validateShortcutText(text, scopeOf(action));
   if (problem) {
     recorderProblem.value = copy.value.shortcutProblems[problem];
     return;
@@ -130,13 +142,15 @@ function onRecorderKeydown(action: ShortcutAction, event: KeyboardEvent) {
   cancelRecording();
 }
 
-function resetShortcut(action: ShortcutAction) {
-  draft.shortcuts[action] = DEFAULT_SHORTCUTS[action];
+function resetShortcut(action: string) {
+  draft.shortcuts[action] = shortcutDefaultKeys(action);
   cancelRecording();
 }
 
 function resetAllShortcuts() {
-  for (const action of SHORTCUT_ACTIONS) draft.shortcuts[action] = DEFAULT_SHORTCUTS[action];
+  for (const descriptor of listShortcuts()) {
+    draft.shortcuts[descriptor.id] = descriptor.defaultKeys;
+  }
   cancelRecording();
 }
 
@@ -252,28 +266,33 @@ async function toggleAutoMemoryDistill(next: boolean) {
             </div>
             <button type="button" data-testid="shortcut-reset-all" class="personalization-input shrink-0 px-3 cursor-pointer" @click="resetAllShortcuts">{{ copy.shortcutResetAll }}</button>
           </div>
-          <div v-for="action in SHORTCUT_ACTIONS" :key="action" class="identity-row">
-            <span class="text-xs text-lx-primary-soft">
-              {{ copy.shortcutLabels[action] }}
-              <em class="ml-1.5 not-italic text-lx-faint">{{ copy.shortcutScopes[SHORTCUT_SCOPES[action]] }}</em>
-            </span>
-            <div class="identity-control flex items-center gap-2">
-              <button
-                type="button"
-                :data-testid="`shortcut-${action}`"
-                :aria-label="copy.shortcutLabels[action]"
-                :aria-pressed="recording === action"
-                :class="[
-                  'personalization-input flex-1 min-w-0 cursor-pointer text-center tabular-nums',
-                  recording === action ? 'border-lx-accent ring-2 ring-lx-accent-soft/60 dark:border-lx-accent/70 dark:ring-lx-accent/20' : ''
-                ]"
-                @click="recording === action ? cancelRecording() : startRecording(action)"
-                @blur="recording === action && cancelRecording()"
-                @keydown="onRecorderKeydown(action, $event)"
-              >{{ recording === action ? copy.shortcutRecording : displayShortcut(action) }}</button>
-              <button type="button" :aria-label="`${copy.shortcutReset} ${copy.shortcutLabels[action]}`" class="shrink-0 text-xs text-lx-muted underline cursor-pointer" @click="resetShortcut(action)">{{ copy.shortcutReset }}</button>
+          <div v-for="group in shortcutGroups" :key="group.owner" class="space-y-2">
+            <p class="text-xs font-semibold text-lx-faint">{{ group.label }}</p>
+            <div v-for="descriptor in group.items" :key="descriptor.id" class="identity-row">
+              <span class="text-xs text-lx-primary-soft">
+                {{ shortcutLabel(descriptor.id) }}
+                <em class="ml-1.5 not-italic text-lx-faint">{{ copy.shortcutScopes[descriptor.scope] }}</em>
+                <em v-if="descriptor.system" class="ml-1.5 not-italic text-lx-faint">{{ copy.shortcutSystem }}</em>
+              </span>
+              <div class="identity-control flex items-center gap-2">
+                <button
+                  type="button"
+                  :data-testid="`shortcut-${descriptor.id}`"
+                  :aria-label="shortcutLabel(descriptor.id)"
+                  :aria-pressed="recording === descriptor.id"
+                  :class="[
+                    'personalization-input flex-1 min-w-0 cursor-pointer text-center tabular-nums',
+                    recording === descriptor.id ? 'border-lx-accent ring-2 ring-lx-accent-soft/60 dark:border-lx-accent/70 dark:ring-lx-accent/20' : ''
+                  ]"
+                  @click="recording === descriptor.id ? cancelRecording() : startRecording(descriptor.id)"
+                  @blur="recording === descriptor.id && cancelRecording()"
+                  @keydown="onRecorderKeydown(descriptor.id, $event)"
+                >{{ recording === descriptor.id ? copy.shortcutRecording : displayShortcut(descriptor.id) }}</button>
+                <button type="button" :aria-label="`${copy.shortcutReset} ${shortcutLabel(descriptor.id)}`" class="shrink-0 text-xs text-lx-muted underline cursor-pointer" @click="resetShortcut(descriptor.id)">{{ copy.shortcutReset }}</button>
+              </div>
             </div>
           </div>
+          <p v-if="systemFailureText" role="alert" class="text-xs text-lx-danger dark:text-lx-danger">{{ copy.shortcutSystemOccupied }}：{{ systemFailureText }}</p>
           <p v-if="recorderProblem" role="alert" class="text-xs text-lx-danger dark:text-lx-danger">{{ recorderProblem }}</p>
           <p v-if="shortcutConflicts.length" role="alert" data-testid="shortcut-conflict" class="text-xs text-lx-danger dark:text-lx-danger">{{ copy.shortcutConflict }}：{{ conflictText }}</p>
         </section>

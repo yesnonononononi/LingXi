@@ -5,7 +5,7 @@ import {freezeHostComponents} from './hostComponents';
 import {t} from '../i18n';
 
 import type {ElectronPluginsAPI, InstalledPluginManifest, PluginPackagePreview} from '../utils/platform';
-import {forgetPluginActivation, registerPlugin, unregisterPlugin, usePluginHost} from './pluginHost';
+import {forgetPluginActivation, registerPlugin, runRegisteredCommand, unregisterPlugin, usePluginHost} from './pluginHost';
 import type {Disposable, LingXiPlugin, PluginContext} from './types';
 
 type PluginActivateFn = (ctx: PluginContext) => void | Disposable | Promise<void | Disposable>;
@@ -175,8 +175,27 @@ function toLazyPlugin(api: ElectronPluginsAPI, manifest: InstalledPluginManifest
           );
         }
 
-        const declarativeImages = manifest.contributes?.canvasImage ?? [];
-        if (declarativeImages.length > 0) {
+        // 声明式快捷键：只做「按键 → 执行已声明的命令」，键与动作分开声明，
+        // 同一条命令既能从菜单点也能从键按，不存在第二套执行逻辑
+        for (const binding of manifest.contributes?.keybindings ?? []) {
+          if (!binding.id || !binding.label || !binding.keys || !binding.command) continue;
+          const commandKey = binding.command.includes('/')
+            ? binding.command
+            : `${manifest.id}/${binding.command}`;
+          cleanup.push(
+            ctx.registerShortcut({
+              id: binding.id,
+              label: binding.label,
+              keys: binding.keys,
+              system: binding.system === true,
+              run: () => {
+                runRegisteredCommand(commandKey);
+              },
+            }),
+          );
+        }
+
+        const declarativeImages = manifest.contributes?.canvasImage ?? [];        if (declarativeImages.length > 0) {
           const primary = declarativeImages[0];
           const resolvedUrl =
             primary.source.startsWith('data:') ||

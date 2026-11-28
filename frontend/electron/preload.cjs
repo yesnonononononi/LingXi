@@ -90,6 +90,20 @@ contextBridge.exposeInMainWorld('electronAPI', {
     listDataFiles: (request) => ipcRenderer.invoke('host-fs:list-data-files', request),
     deleteDataFile: (request) => ipcRenderer.invoke('host-fs:delete-data-file', request),
   },
+  /**
+   * 系统级快捷键通道：只有渲染层做不到的「应用失焦也触发」才走主进程。
+   *
+   * <p>`syncSystem` 是整表覆盖：送完整清单，主进程先撤再按表注册；
+   * 被其它应用占用而注册失败的动作 id 会回来，由设置页提示。</p>
+   */
+  shortcuts: {
+    syncSystem: (entries) => ipcRenderer.invoke('plugin-shortcuts:sync', entries),
+    onTriggered: (callback) => {
+      const listener = (_event, actionId) => callback(actionId);
+      ipcRenderer.on('plugin-shortcuts:triggered', listener);
+      return () => ipcRenderer.removeListener('plugin-shortcuts:triggered', listener);
+    },
+  },
   relaunchApp: () => ipcRenderer.invoke('app:relaunch'),
   /** 退出应用（标题栏菜单条）；主进程仍走 before-quit / will-quit 的收尾链路。 */
   quitApp: () => ipcRenderer.invoke('app:quit'),

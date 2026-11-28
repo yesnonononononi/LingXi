@@ -116,6 +116,24 @@ export interface ElectronBrowserMcpAPI {
   stop: () => Promise<ProjectPageIpcResult<BrowserMcpServerStatus>>;
 }
 
+/** 系统级快捷键条目：id 是动作 id，accelerator 是 Electron 词表的组合键。 */
+export interface SystemShortcutRegistration {
+  readonly id: string;
+  readonly accelerator: string;
+}
+
+/**
+ * 系统级快捷键通道。
+ *
+ * <p>整表覆盖式同步：主进程先注销自己登记过的热键再按这张表重注册，
+ * 所以改键、停插件、卸载都不需要单独的注销接口。`failed` 里是被其它应用占用注册失败的动作。</p>
+ */
+export interface ElectronShortcutsAPI {
+  syncSystem: (entries: SystemShortcutRegistration[]) => Promise<{ok: boolean; failed?: string[]}>;
+  /** 订阅热键触发；返回取消订阅函数。 */
+  onTriggered: (callback: (actionId: string) => void) => () => void;
+}
+
 export interface ElectronAPI {
 
   previewFile?: (request: FilePreviewIpcRequest) => Promise<NativeFileResult<FilePreviewData>>;
@@ -154,6 +172,8 @@ export interface ElectronAPI {
   background?: ElectronBackgroundAPI;
   plugins?: ElectronPluginsAPI;
   hostFs?: ElectronHostFsAPI;
+  /** 插件系统级快捷键通道（应用失焦也生效）。Web 端为 undefined，调用方需判空。 */
+  shortcuts?: ElectronShortcutsAPI;
   /** 项目页面原生视图通道。Web 端为 undefined，调用方需判空。 */
   projectPage?: ElectronProjectPageAPI;
   /** 内置浏览器本地 MCP 服务通道。Web 端为 undefined，调用方需判空。 */
@@ -250,6 +270,20 @@ export interface InstalledPluginManifest {
       readonly label?: string;
       readonly type?: 'normal' | 'checkbox' | 'separator';
       readonly target?: string;
+    }>;
+    /**
+     * 声明式快捷键：按键触发已声明的命令，插件不写一行 JS。
+     *
+     * <p>`command` 写 `contributes.commands[].id`；这条契约把"键"和"做什么"分开，
+     * 同一份命令可以被菜单点、也可以被键按，不存在第二套执行逻辑。</p>
+     */
+    readonly keybindings?: ReadonlyArray<{
+      readonly id: string;
+      readonly label: string;
+      readonly keys: string;
+      readonly command: string;
+      /** 应用失焦时也触发（桌面端）。 */
+      readonly system?: boolean;
     }>;
   };
   readonly permissions?: readonly string[];

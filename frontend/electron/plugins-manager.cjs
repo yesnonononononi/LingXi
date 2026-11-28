@@ -307,7 +307,7 @@ function validateContributes(raw, permissions, isBuiltin) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new Error('manifest.json 的 contributes 必须是对象');
   }
-  const arrayKeys = ['themes', 'settings.section', 'commands', 'canvasImage', 'windows', 'tray'];
+  const arrayKeys = ['themes', 'settings.section', 'commands', 'canvasImage', 'keybindings', 'windows', 'tray'];
   for (const key of arrayKeys) {
     if (raw[key] !== undefined && !Array.isArray(raw[key])) {
       throw new Error(`manifest.json 的 contributes.${key} 必须是数组`);
