@@ -1,8 +1,8 @@
 /**
  * 设计原型插件入口（P2：整块画布已搬进插件）。
  *
- * <p>装配三件事：①内容区认领自己的标签（真正的画布挂常驻层，切标签不卸载）；
- * ②常驻层里按 `activeTabKey` 显隐多张画布；③提供打开命令与新标签页入口卡片。</p>
+ * <p>装配两件事：①内容区认领自己的标签（真正的画布挂常驻层，切标签不卸载）；
+ * ②常驻层里按 `activeTabKey` 显隐多张画布；入口只剩新标签页卡片，不再占用斜杠命令。</p>
  *
  * <p>认领判定只认 `owner.tab.pluginId === 自己`：`preview.panel.content` 是 chain 槽，
  * 抢错了别的插件的标签就是白屏。</p>
@@ -78,14 +78,6 @@ export function activate(ctx: PluginCtx): Disposable {
       key: CARD_SLOT_KEY,
       priority: 10,
       component: markRaw(NewTabCard),
-    }),
-    ctx.commands.register({
-      key: 'design-prototype.open',
-      name: '设计原型（插件）',
-      desc: '在右侧预览面板打开设计原型画布',
-      run: () => {
-        openCanvas(ctx);
-      },
     }),
   ];
 

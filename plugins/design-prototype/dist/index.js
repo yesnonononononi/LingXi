@@ -1,4 +1,4 @@
-/* #bundle-source-hash: 570d4b321a5689f4d8112570961078ca1b30b407 */
+/* #bundle-source-hash: 7f3fa39170f86f1f21836c1d389437d942fad629 */
 const z = globalThis.LingXi && globalThis.LingXi.vue;
 if (!z) throw new Error("插件需要宿主 Vue 运行时：globalThis.LingXi.vue 不可用");
 z.BaseTransition;
@@ -15243,14 +15243,6 @@ function ax(t) {
       key: Rb,
       priority: 10,
       component: Oa(Qb)
-    }),
-    t.commands.register({
-      key: "design-prototype.open",
-      name: "设计原型（插件）",
-      desc: "在右侧预览面板打开设计原型画布",
-      run: () => {
-        nx(t);
-      }
     })
   ];
   return () => {
