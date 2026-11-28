@@ -491,14 +491,14 @@ defineExpose({ open, close });
           :aria-label="label"
           :style="[glideTokens, panelStyle]"
           :class="isSettings
-            ? ['settings-select-menu lx-material-popover', { 'opens-up': opensUp }]
+            ? ['settings-select-menu lx-material-popover', { 'opens-up': opensUp, 'is-searchable': isSearchable }]
             : [
               'lx-select-popup-menu lx-material-popover fixed flex flex-col overflow-hidden p-1 z-[1000] min-w-[10.5rem] max-w-[14rem] max-h-96',
               isDark ? 'dark border border-lx-border-subtle' : 'light border border-lx-border/80',
             ]"
           @pointerdown.prevent
         >
-          <div v-if="isSearchable" class="px-0.5 pt-0.5 pb-1.5 shrink-0">
+          <div v-if="isSearchable" class="px-0.5 pt-0.5 pb-1.5 shrink-0" @pointerdown.stop>
             <input
               ref="searchInputRef"
               v-model="searchQuery"
@@ -523,7 +523,7 @@ defineExpose({ open, close });
           <div
             ref="listRef"
             class="group/list relative min-h-0 overflow-y-auto grid gap-px"
-            :class="isSettings ? '' : 'scrollbar-thin max-h-80'"
+            :class="isSettings ? (isSearchable ? 'flex-1 scrollbar-thin' : '') : 'scrollbar-thin max-h-80'"
             :data-live="pillLive ? '' : undefined"
             @pointerleave="onListLeave"
           >
@@ -673,6 +673,9 @@ defineExpose({ open, close });
   transform-origin: var(--gs-origin, top left);
 }
 .settings-select-menu.opens-up { transform-origin: var(--gs-origin, bottom left); }
+.settings-select-menu.is-searchable {
+  @apply flex flex-col overflow-hidden;
+}
 .settings-select-option {
   @apply relative z-[1] flex min-h-9 items-center justify-between gap-3 px-3 py-2 cursor-pointer select-none;
   border-radius: var(--gs-inner-radius);

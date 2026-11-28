@@ -94,10 +94,18 @@ const workspaceOptions = computed<SelectOption<string>[]>(() => [
   ...props.workspaces.map(ws => ({ value: String(ws.id), label: ws.name || ws.workDir || String(ws.id) })),
 ]);
 
-const modelOptions = computed<SelectOption<string>[]>(() => [
-  { value: '', label: t('chat.scheduledTasks.fields.defaultOption') },
-  ...props.models.map(model => ({ value: String(model.id), label: model.name })),
-]);
+const modelOptions = computed<SelectOption<string>[]>(() => {
+  const ungroupedLabel = t('chat.input.ungroupedProvider');
+  return [
+    { value: '', label: t('chat.scheduledTasks.fields.defaultOption') },
+    ...props.models.map(model => ({
+      value: String(model.id),
+      label: model.name || model.modelName || t('session.modelFallback', { id: model.id }),
+      group: model.providerName || ungroupedLabel,
+      groupIcon: model.providerIcon ?? undefined,
+    })),
+  ];
+});
 
 const agentOptions = computed<SelectOption<string>[]>(() => [
   { value: '', label: t('chat.scheduledTasks.fields.defaultOption') },
@@ -319,6 +327,7 @@ defineExpose({ openCreate, openEdit, markUploadRetry });
           id="scheduled-task-model"
           v-model="form.modelId"
           data-testid="scheduled-model-select"
+          searchable
           :label="t('chat.scheduledTasks.fields.model')"
           :options="modelOptions"
         />

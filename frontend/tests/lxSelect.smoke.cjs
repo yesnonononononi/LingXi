@@ -72,6 +72,13 @@ const groupedOptions = [
   { value: 'm2', label: 'claude-4', group: 'Anthropic' },
   { value: 'm3', label: 'o3-mini', group: 'OpenAI' },
 ];
+const groupedSettingsValue = ref('');
+const groupedSettingsOptions = [
+  { value: '', label: '使用默认配置' },
+  { value: 'd1', label: 'deepseek-flash', group: 'DeepSeek' },
+  { value: 'd2', label: 'deepseek-v4-pro', group: 'DeepSeek' },
+  { value: 'a1', label: 'claude-haiku-5-5', group: 'Anthropic' },
+];
 const setPicked = value => { picked.value = value; events.push(['basic', value]); };
 const setNumeric = value => { numeric.value = value; events.push(['numeric', value]); };
 const setPopup = value => { popupValue.value = value; events.push(['popup', value]); };
@@ -145,6 +152,16 @@ window.events = events;
     :model-value="scrollablePicked"
     :options="scrollableOptions"
     @update:model-value="value => { scrollablePicked = value; }"
+  />
+
+  <LxSelect
+    id="grouped-settings"
+    data-testid="grouped-settings"
+    label="分组设置下拉"
+    searchable
+    :model-value="groupedSettingsValue"
+    :options="groupedSettingsOptions"
+    @update:model-value="value => { groupedSettingsValue = value; events.push(['grouped-settings', value]); }"
   />
 </main></template>`);
   await fs.writeFile(path.join(output, 'entry.js'), `import {createApp} from 'vue';import {createPinia} from 'pinia';import App from './App.vue';
@@ -487,6 +504,55 @@ createApp(App).use(createPinia()).mount('#app');`);
     `暗色模式下未传 isDark 的面板应同步为深色背景，实际 ${darkColors.panelBg}`);
   assert.ok(luminance(darkColors.panelColor) > 180,
     `暗色模式下未传 isDark 的面板应同步为浅色文字，实际 ${darkColors.panelColor}`);
+
+  // ---- 12. settings 预设：顶部默认项 + 提供商分组折叠 + 搜索 ----
+  await key('[data-testid=basic]', 'Escape');
+  await evaluate('window.flush(200)');
+  await evaluate(`document.querySelector('[data-testid=grouped-settings]').scrollIntoView({ block: 'center' })`);
+  await click('[data-testid=grouped-settings]');
+  await evaluate('window.flush(200)');
+  const groupedSettingsOpened = await evaluate(`(() => {
+    const panel = document.querySelector('#grouped-settings-menu');
+    return {
+      hasSearch: !!panel?.querySelector('input[type=text]'),
+      groups: Array.from(panel?.querySelectorAll('button[aria-expanded]') ?? []).map(node => (node.textContent || '').trim()),
+      options: Array.from(panel?.querySelectorAll('[role=option]') ?? []).map(node => ({
+        value: node.getAttribute('data-value'),
+        text: (node.textContent || '').trim(),
+      })),
+    };
+  })()`);
+  assert.equal(groupedSettingsOpened.hasSearch, true, 'settings 预设开启 searchable 后应渲染搜索框');
+  assert.equal(groupedSettingsOpened.groups.length, 2, '应按提供商渲染 2 个分组标题');
+  assert.match(groupedSettingsOpened.groups[0], /DeepSeek.*2/);
+  assert.match(groupedSettingsOpened.groups[1], /Anthropic.*1/);
+  assert.deepEqual(groupedSettingsOpened.options.map(item => item.value), [''], '折叠态下仅顶部默认项直接可见');
+
+  // 点击 DeepSeek 分组标题展开
+  await evaluate(`document.querySelectorAll('#grouped-settings-menu button[aria-expanded]')[0].click()`);
+  await evaluate('window.flush(120)');
+  assert.deepEqual(
+    await evaluate(`Array.from(document.querySelectorAll('#grouped-settings-menu [role=option]')).map(node => node.getAttribute('data-value'))`),
+    ['', 'd1', 'd2'],
+    '展开 DeepSeek 分组后应展示默认项与该组模型',
+  );
+
+  // 搜索过滤并选中，应自动展开匹配分组并写回值
+  await evaluate(`(() => {
+    const input = document.querySelector('#grouped-settings-menu input[type=text]');
+    input.value = 'haiku';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await evaluate('window.flush(80)');
+  assert.deepEqual(
+    await evaluate(`Array.from(document.querySelectorAll('#grouped-settings-menu [role=option]')).map(node => node.getAttribute('data-value'))`),
+    ['a1'],
+    '搜索 haiku 应自动展开 Anthropic 分组并只保留匹配模型',
+  );
+  await click('#grouped-settings-menu [role=option][data-value="a1"]');
+  await evaluate('window.flush(220)');
+  assert.deepEqual(await evaluate('window.events.filter(item => item[0] === "grouped-settings")'), [['grouped-settings', 'a1']]);
+  assert.match(await evaluate('(document.querySelector("[data-testid=grouped-settings]").textContent || "")'), /claude-haiku-5-5/);
 
   assert.deepEqual(await evaluate('window.runtimeErrors'), []);
   clearTimeout(deadline);
