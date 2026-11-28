@@ -55,6 +55,21 @@ export interface TerminalShellInfo {
   readonly available: boolean;
 }
 
+/**
+ * 快捷键动作声明（与宿主 `ShortcutContribution` 对齐）。
+ *
+ * <p>插件只声明「做什么」和默认键，**改键权归用户**：宿主设置页会把它和内置动作
+ * 排在同一张表里，冲突检测、持久化都走宿主那一套。</p>
+ */
+export interface ShortcutContribution {
+  readonly id: string;
+  readonly label: string;
+  readonly keys: string;
+  readonly scope?: 'global' | 'input';
+  readonly system?: boolean;
+  readonly run: () => void;
+}
+
 export interface SpawnResult {
   readonly sessionId: string;
   readonly shell: string;
@@ -90,6 +105,8 @@ export interface PluginCtx {
       readonly run: () => void;
     }) => Disposable;
   };
+  /** 声明快捷键动作：进宿主动作注册表，用户可在设置页改键。 */
+  readonly registerShortcut: (contribution: ShortcutContribution) => Disposable;
   readonly previewTabs: {
     readonly open: (spec: {
       readonly id: string;

@@ -5,6 +5,7 @@ import path from 'node:path';
 import {describe, test} from 'node:test';
 import {resolveTerminalTheme, TERMINAL_MIN_CONTRAST_RATIO} from '../../plugins/lingxi-terminal/src/xtermTheme';
 import {resolveTerminalOptions} from '../../plugins/lingxi-terminal/src/xtermOptions';
+import {validateShortcutText} from '../src/utils/shortcuts';
 
 /**
  * 终端插件的契约守卫。
@@ -50,6 +51,20 @@ describe('清单与依赖', () => {
     // 而插件本身还是「装好了」的状态 —— 这种半残最容易漏测。
     assert.match(bundle, /preview\.newTab\.cards/);
     assert.match(bundle, /new-tab-open-terminal/);
+  });
+
+  test('「打开/切换终端」是可改键动作，默认键在宿主规则下必须合法', () => {
+    const source = fs.readFileSync(path.join(PLUGIN_DIR, 'src', 'index.ts'), 'utf8');
+    const declaration = /registerShortcut\(\{([\s\S]*?)\}\)/.exec(source)?.[1] ?? '';
+    assert.match(declaration, /id:\s*'open'/);
+    const keys = /keys:\s*'([^']+)'/.exec(declaration)?.[1] ?? '';
+    assert.equal(keys, 'Mod+`');
+    // 宿主 declareShortcut 会按同一套规则校验插件默认键：这里不合法 = 插件一启用就加载失败，
+    // 而失败现场只有一个「插件激活失败」，用户根本猜不到是键位写错
+    assert.equal(validateShortcutText(keys, 'global'), null);
+
+    const bundle = fs.readFileSync(path.join(PLUGIN_DIR, 'dist', 'index.js'), 'utf8');
+    assert.match(bundle, /registerShortcut\(\{\s*id: "open"/);
   });
 });
 

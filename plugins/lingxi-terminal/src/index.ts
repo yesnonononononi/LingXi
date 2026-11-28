@@ -46,6 +46,17 @@ export function activate(ctx: PluginCtx): Disposable {
         openTerminal(ctx);
       },
     }),
+    // 打开/切换终端：键位只是默认值，改键权在用户（设置 → 个性设置 → 快捷键 → terminal 分组）。
+    // 走 openTerminal 而不是自己开新标签：同一 id 的标签已存在时宿主只做激活，
+    // 重复按不会叠出第二个 pty。
+    ctx.registerShortcut({
+      id: 'open',
+      label: '打开/切换终端',
+      keys: 'Mod+`',
+      run: () => {
+        openTerminal(ctx);
+      },
+    }),
   ];
 
   return () => {
