@@ -64,6 +64,7 @@ const SAMPLES = [
   ['require_choice', ICON.CHOICE],
   ['call_sub_agent', ICON.SUB_AGENT],
   ['peek_teammate_state', ICON.PEEK],
+  ['terminate_sub_agent', ICON.TERMINATE],
   ['compact_context', ICON.COMPACT],
   ['execute_command', ICON.COMMAND],
   ['manage_command', ICON.MANAGE_COMMAND],

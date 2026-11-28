@@ -17,7 +17,8 @@ public class ToolListProcessor {
 
     /** 协作类工具全集：取舍只由 {@link OrchestrationRole} 决定，不依赖 Agent 自己配了什么。 */
     private static final Set<String> COLLABORATION_TOOLS = Set.of(
-            ToolCatalog.CALL_SUB_AGENT, ToolCatalog.PEEK_TEAMMATE_STATE, ToolCatalog.SEND_MAIL_TO_AGENT);
+            ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT,
+            ToolCatalog.PEEK_TEAMMATE_STATE, ToolCatalog.SEND_MAIL_TO_AGENT);
 
     private final ToolCatalog toolCatalog;
 
@@ -73,10 +74,13 @@ public class ToolListProcessor {
     /**
      * 协作工具的授权集合：授予与剔除共用这一个判据，两处各写一份必然漂移。
      *
-     * <p>三档语义各有边界：<b>团队成员</b>只有邮件（协调靠邮件，没有委派权）；
-     * <b>根执行 + 团队</b>拿到委派、窥探与邮件（目标来源是团队名单）；
-     * <b>根执行 + 非团队</b>只拿委派 —— 没有团队就没有队友名单，窥探没有观察对象，
+     * <p>三档语义各有边界：<b>团队成员</b>只有邮件（协调靠邮件，没有委派权，也没有终止权）；
+     * <b>根执行 + 团队</b>拿到委派、终止、窥探与邮件（目标来源是团队名单）；
+     * <b>根执行 + 非团队</b>只拿委派与终止 —— 没有团队就没有队友名单，窥探没有观察对象，
      * 邮件也没有收件人语义。子代理的档位全空：委派权不下放，邮件通道也不给。</p>
+     *
+     * <p>终止与委派同档授予：能派出去的才需要叫得回来。只给委派不给终止等于「发出去就等着」，
+     * 模型只能靠邮件求子代理自己停，而失控的子代理恰恰读不到邮件。</p>
      *
      * <p>非团队档<b>不要求会话绑定 Agent</b>：裸模型会话（{@code user_configs.agent_id} 为空）
      * 同样是「非团队会话」，目标资格只由目标的 {@code delegatable} 决定，委派方是否有
@@ -96,10 +100,12 @@ public class ToolListProcessor {
             return List.of();
         }
         if (context.teamId() != null) {
-            return List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.PEEK_TEAMMATE_STATE,
-                    ToolCatalog.SEND_MAIL_TO_AGENT);
+            return List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT,
+                    ToolCatalog.PEEK_TEAMMATE_STATE, ToolCatalog.SEND_MAIL_TO_AGENT);
         }
-        return context.delegationEnabled() ? List.of(ToolCatalog.CALL_SUB_AGENT) : List.of();
+        return context.delegationEnabled()
+                ? List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT)
+                : List.of();
     }
 
     private Set<String> collectForbiddenTools(Set<String> tools, ToolProcessingContext context) {
@@ -115,7 +121,7 @@ public class ToolListProcessor {
                     if (!effectiveMode.allowsTerminalTools()) {
                         forbidden.add(name);
                     }
-                } else if (!readOnly.contains(name) && !isDelegationExempt(name, context.unattended())) {
+                } else if (!readOnly.contains(name) && !isCommanderExempt(name, context.unattended())) {
                     forbidden.add(name);
                 }
             }
@@ -133,6 +139,7 @@ public class ToolListProcessor {
             forbidden.add(ToolCatalog.CREATE_PLAN);
             forbidden.add(ToolCatalog.REQUIRE_CHOICE);
             forbidden.add(ToolCatalog.CALL_SUB_AGENT);
+            forbidden.add(ToolCatalog.TERMINATE_SUB_AGENT);
             forbidden.add(ToolCatalog.PEEK_TEAMMATE_STATE);
             forbidden.add(ToolCatalog.SEND_MAIL_TO_AGENT);
             forbidden.add(ToolCatalog.CREATE_SCHEDULED_TASK);
@@ -142,10 +149,11 @@ public class ToolListProcessor {
     }
 
     /**
-     * 只读档的豁免：委派工具自身没有写副作用 —— 子执行的档位由 {@code SubAgentRequestFactory}
-     * 一并下行继承，只读档委派出去的子代理同样改不了文件。但在无人值守模式下不得豁免。
+     * 只读档的豁免：指挥者专属协作工具（委派、终止）自身没有写副作用 —— 子执行的档位由
+     * {@code SubAgentRequestFactory} 一并下行继承，只读档委派出去的子代理同样改不了文件；
+     * 终止只是取消已有执行，更不改文件。但在无人值守模式下不得豁免。
      */
-    private static boolean isDelegationExempt(String toolName, boolean unattended) {
-        return !unattended && ToolCatalog.CALL_SUB_AGENT.equals(toolName);
+    private static boolean isCommanderExempt(String toolName, boolean unattended) {
+        return !unattended && ToolCatalog.COMMANDER_TOOLS.contains(toolName);
     }
 }

@@ -43,6 +43,8 @@ export const TOOL_ROW_ICON = {
   SUB_AGENT: 'SUB_AGENT',
   /** 查看队员状态：眼睛（只读观测） */
   PEEK: 'PEEK',
+  /** 终止子代理：停止圈（取消执行，与委派、查看一眼可分） */
+  TERMINATE: 'TERMINATE',
   /** 上下文压缩 */
   COMPACT: 'COMPACT',
   /** 终端：前台命令 */
@@ -96,6 +98,7 @@ const TOOL_ICON_BY_CATEGORY: Record<string, string> = {
   [TOOL_CATEGORY.CHOICE]: TOOL_ROW_ICON.CHOICE,
   [TOOL_CATEGORY.SUB_AGENT]: TOOL_ROW_ICON.SUB_AGENT,
   [TOOL_CATEGORY.PEEK]: TOOL_ROW_ICON.PEEK,
+  [TOOL_CATEGORY.TERMINATE]: TOOL_ROW_ICON.TERMINATE,
   [TOOL_CATEGORY.COMPACT]: TOOL_ROW_ICON.COMPACT,
 };
 

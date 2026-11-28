@@ -25,7 +25,7 @@ public class HarnessToolDefinitionQuery implements ToolDefinitionQuery {
         List<ToolVO> result = new ArrayList<>();
         if (toolRegistry != null && toolRegistry.getTools() != null) {
             for (ToolDefinition<? extends ToolExecutor> definition : toolRegistry.getTools().values()) {
-                if (toolCatalog != null && toolCatalog.isDelegationTool(definition.name())) continue;
+                if (toolCatalog != null && toolCatalog.isCommanderTool(definition.name())) continue;
                 result.add(new ToolVO(definition.name(), definition.description(), definition.readOnly()));
             }
         }

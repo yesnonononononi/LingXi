@@ -135,6 +135,32 @@ public class SessionExecutionRegistry {
     }
 
     /**
+     * 取消指定子会话的登记槽位，返回仍登记的执行标识。
+     *
+     * <p>与 {@link #cancelRoot} 同一套纪律（锁内先标记、落库在锁外），只是把范围收窄到一个子会话：
+     * 返回集合包含「已受理但尚未建行」的待启动窗口，调用方据此在落库前就把它们一并标记，
+     * 排队任务随后 {@code tryStartChild} 时会看到取消标记而不再开跑。</p>
+     *
+     * <p>不设根级 {@code cancelled} 与停止水位：终止一个子代理不代表用户要停掉根会话，
+     * 根还得继续推进其它子代理。</p>
+     */
+    public List<String> cancelChildren(Long rootSessionId, Long childSessionId) {
+        if (rootSessionId == null || childSessionId == null) return List.of();
+        synchronized (ExecutionCoordination.monitor("control:" + rootSessionId)) {
+            RootExecution root = roots.get(rootSessionId);
+            if (root == null) return List.of();
+            List<String> executionIds = root.controls.values().stream()
+                    .filter(slot -> childSessionId.equals(slot.sessionId()) && !slot.isFinished())
+                    .map(ExecutionControlSlot::executionId)
+                    .toList();
+            root.controls.values().stream()
+                    .filter(slot -> childSessionId.equals(slot.sessionId()))
+                    .forEach(ExecutionControlSlot::requireCancel);
+            return executionIds;
+        }
+    }
+
+    /**
      * 该次受理是否已被停止意图覆盖。
      *
      * <p>判据是<b>受理序号</b>而不是 {@code cancelled} 标记：后者会被下一轮 {@code beginRoot} 清掉

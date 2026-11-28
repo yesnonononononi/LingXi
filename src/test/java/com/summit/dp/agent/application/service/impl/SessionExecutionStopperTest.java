@@ -38,6 +38,26 @@ class SessionExecutionStopperTest {
     private final SessionExecutionStopper stopper = new SessionExecutionStopper(sessions, executions, registry, control, pending);
 
     @Test
+    void stoppingOneChildLeavesSiblingsAndTheRootIntentUntouched() {
+        registry.beginRoot(800L, "100");
+        registry.registerPendingChild(800L, 555L, "101", "100");
+        registry.registerPendingChild(800L, 556L, "102", "100");
+        // 子会话里还有一条只存在于数据库的未结束执行：一次批量查询同样要把它补进取消范围
+        when(executions.findUnfinishedBySessions(List.of(555L))).thenReturn(List.of(
+                Execution.restoreCheckpointSummary(103L, 1L, ExecutionStatusCodes.SUSPENDED, 1L, 555L, null)));
+
+        assertEquals(2, stopper.stopChild(800L, 555L));
+
+        verify(control).cancel("101");
+        verify(control).cancel("103");
+        verify(control, never()).cancel("100");
+        verify(control, never()).cancel("102");
+        assertFalse(registry.isCancelled(800L), "终止一个子代理不代表用户要停掉根会话");
+        assertFalse(registry.isExecutionCancelled("102"), "兄弟子执行的取消状态不能被连坐");
+        assertTrue(registry.isRegistered("103"), "库里读到、内存无槽位的执行必须补登记，否则落库取消看不到它的归属");
+    }
+
+    @Test
     void oneBatchReadCompletesTheRegisteredTreeBeforeCancellingOutsideTheRootLock() {
         String pendingId = pending.enqueue(800L, new ChatCommand("待发送", 800L, null, null, null, null, false, List.of(), List.of()));
         registry.beginRoot(800L, "100");

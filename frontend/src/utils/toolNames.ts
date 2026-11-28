@@ -70,6 +70,8 @@ export const AgentToolName = {
   SendMailToAgent: 'send_mail_to_agent',
   /** 查看队员运行状态（只读观测，不唤醒） */
   PeekTeammateState: 'peek_teammate_state',
+  /** 终止子代理执行（复用用户取消链路，范围收到一个子会话） */
+  TerminateSubAgent: 'terminate_sub_agent',
   /** 上下文压缩 */
   CompactContext: 'compact_context',
   /** 工具检索（渐进披露第二级） */

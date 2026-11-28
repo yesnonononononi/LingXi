@@ -176,6 +176,7 @@ export const messages: MessageSchema = {
         choiceRequest: '请求选择',
         subAgent: '子代理',
         peek: '查看队员状态',
+        terminate: '终止子代理',
         think: '思考',
         plan: '计划',
         // 同上：PLAN 分类标签只有「计划」，工具行另取「创建计划」
@@ -2117,6 +2118,7 @@ export const messages: MessageSchema = {
         choiceRequest: 'Request choice',
         subAgent: 'Sub-agent',
         peek: 'View teammate state',
+        terminate: 'Terminate sub-agent',
         think: 'Thinking',
         plan: 'Plan',
         // Same reason: the PLAN category label is just "Plan".

@@ -216,14 +216,15 @@ class CollaborationToolExposureTest {
     }
 
     @Test
-    @DisplayName("裸模型（无 Agent、无团队）+ 委派开关打开：拿到委派，仍不给窥探与邮件")
+    @DisplayName("裸模型（无 Agent、无团队）+ 委派开关打开：拿到委派与终止，仍不给窥探与邮件")
     void bareModelWithTheSwitchKeepsOnlyDelegation() {
         subAgentMode = true;
         AgentRequest request = request(null, null,
                 List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.PEEK_TEAMMATE_STATE, ToolCatalog.SEND_MAIL_TO_AGENT));
 
-        assertEquals(List.of(ToolCatalog.CALL_SUB_AGENT), request.getToolSpec().getToolList(),
-                "非团队会话不要求委派方绑定 Agent：目标资格由目标的通用标记决定");
+        assertEquals(List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT),
+                request.getToolSpec().getToolList(),
+                "非团队会话不要求委派方绑定 Agent：目标资格由目标的通用标记决定；能派出去就要能叫回来");
     }
 
     @Test
@@ -246,8 +247,8 @@ class CollaborationToolExposureTest {
                 List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.PEEK_TEAMMATE_STATE, ToolCatalog.SEND_MAIL_TO_AGENT));
 
         List<String> tools = request.getToolSpec().getToolList();
-        assertEquals(List.of(ToolCatalog.CALL_SUB_AGENT), tools,
-                "通用委派模式只开委派通道：窥探没有观察对象，邮件没有收件人");
+        assertEquals(List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT), tools,
+                "通用委派模式只开委派与终止通道：窥探没有观察对象，邮件没有收件人");
     }
 
     @Test
@@ -257,7 +258,8 @@ class CollaborationToolExposureTest {
         AgentRequest request = request(7L, 3L,
                 List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.PEEK_TEAMMATE_STATE, ToolCatalog.SEND_MAIL_TO_AGENT));
 
-        assertEquals(List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.PEEK_TEAMMATE_STATE, ToolCatalog.SEND_MAIL_TO_AGENT),
+        assertEquals(List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.PEEK_TEAMMATE_STATE,
+                        ToolCatalog.SEND_MAIL_TO_AGENT, ToolCatalog.TERMINATE_SUB_AGENT),
                 request.getToolSpec().getToolList(), "有 teamId 就以团队名单为准，全局开关不参与判定");
     }
 

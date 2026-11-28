@@ -22,6 +22,9 @@ public interface ToolCatalog {
     /** 查看队员运行状态：只读，不唤醒任何执行 */
     String PEEK_TEAMMATE_STATE = "peek_teammate_state";
 
+    /** 终止子代理执行：与用户点「停止」走同一条取消链路，只把范围收到一个子会话 */
+    String TERMINATE_SUB_AGENT = "terminate_sub_agent";
+
     /** 终端命令工具名 */
     String EXECUTE_COMMAND = "execute_command";
     String MANAGE_COMMAND = "manage_command";
@@ -133,8 +136,16 @@ public interface ToolCatalog {
         return toolName != null && names().contains(toolName.trim());
     }
 
-    /** 是否为指挥者专属的委派工具 */
-    default boolean isDelegationTool(String toolName) {
-        return CALL_SUB_AGENT.equals(toolName == null ? null : toolName.trim());
+    /**
+     * 指挥者专属的协作工具集合：委派与终止子代理。
+     *
+     * <p>两者都不是「写工作区」的工具，而是协作控制面：只能在运行期按角色授予，Agent 自己配不了，
+     * 工具目录里也不暴露 —— 判据只写在这一处，配置校验、目录列举、只读档豁免共用它。</p>
+     */
+    Set<String> COMMANDER_TOOLS = Set.of(CALL_SUB_AGENT, TERMINATE_SUB_AGENT);
+
+    /** 是否为指挥者专属协作工具（见 {@link #COMMANDER_TOOLS}）。 */
+    default boolean isCommanderTool(String toolName) {
+        return toolName != null && COMMANDER_TOOLS.contains(toolName.trim());
     }
 }

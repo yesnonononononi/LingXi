@@ -140,8 +140,8 @@ public class AgentValidator {
             if (tool == null || tool.isBlank()) return "工具名称不能为空";
             String name = tool.trim();
             if (!seen.add(name)) return "工具不允许重复: " + name;
-            if (toolCatalog.isDelegationTool(name))
-                return "工具 " + name + " 是指挥者专属的委派工具，不允许配置在 Agent 上，团队协作开始时会自动授予指挥者";
+            if (toolCatalog.isCommanderTool(name))
+                return "工具 " + name + " 是指挥者专属的协作工具，不允许配置在 Agent 上，团队协作开始时会自动授予指挥者";
             if (!registered.contains(name)) return "工具不存在: " + name;
         }
         return null;

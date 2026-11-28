@@ -101,12 +101,14 @@ class ToolListProcessorTest {
     void commandersAndMembersReceiveDifferentCollaborationTools() {
         ToolProcessingContext commander = ToolProcessingContext.builder().agentId(7L).teamId(9L)
                 .permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
-        assertEquals(List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.PEEK_TEAMMATE_STATE, ToolCatalog.SEND_MAIL_TO_AGENT),
+        assertEquals(List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT,
+                        ToolCatalog.PEEK_TEAMMATE_STATE, ToolCatalog.SEND_MAIL_TO_AGENT),
                 processor.process(null, commander));
         ToolProcessingContext member = ToolProcessingContext.builder().role(OrchestrationRole.MEMBER).agentId(8L).teamId(9L)
                 .permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
         assertEquals(List.of(ToolCatalog.SEND_MAIL_TO_AGENT), processor.process(
-                List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.PEEK_TEAMMATE_STATE), member));
+                List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT,
+                        ToolCatalog.PEEK_TEAMMATE_STATE), member));
         assertTrue(processor.process(List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.SEND_MAIL_TO_AGENT), root()).isEmpty());
     }
 
@@ -114,8 +116,8 @@ class ToolListProcessorTest {
     void soloRootGetsOnlyDelegationWhenTheGlobalSwitchIsOn() {
         ToolProcessingContext enabled = ToolProcessingContext.builder().agentId(7L).delegationEnabled(true)
                 .permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
-        // 没有团队就没有队友名单与收件人：只授予委派，窥探与邮件一律不给
-        assertEquals(List.of(ToolCatalog.CALL_SUB_AGENT), processor.process(
+        // 没有团队就没有队友名单与收件人：只授予委派与终止，窥探与邮件一律不给
+        assertEquals(List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT), processor.process(
                 List.of(ToolCatalog.PEEK_TEAMMATE_STATE, ToolCatalog.SEND_MAIL_TO_AGENT), enabled));
 
         ToolProcessingContext disabled = ToolProcessingContext.builder().agentId(7L)
@@ -129,7 +131,7 @@ class ToolListProcessorTest {
         // 委派方没有 Agent 身份只意味着无从「委派给自己」，不等于没有委派权。
         ToolProcessingContext enabled = ToolProcessingContext.builder().delegationEnabled(true)
                 .permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
-        assertEquals(List.of(ToolCatalog.CALL_SUB_AGENT), processor.process(
+        assertEquals(List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT), processor.process(
                 List.of(ToolCatalog.PEEK_TEAMMATE_STATE, ToolCatalog.SEND_MAIL_TO_AGENT), enabled));
 
         ToolProcessingContext disabled = ToolProcessingContext.builder()
@@ -138,14 +140,17 @@ class ToolListProcessorTest {
     }
 
     @Test
-    void delegationSurvivesTheReadOnlyGateBecauseItHasNoWriteSideEffect() {
+    void commanderToolsSurviveTheReadOnlyGateBecauseTheyHaveNoWriteSideEffect() {
         when(catalog.readOnlyNames()).thenReturn(Set.of(ToolCatalog.READ_FILE));
         ToolProcessingContext context = ToolProcessingContext.builder().agentId(7L).delegationEnabled(true)
                 .permissionMode(AgentPermissionMode.READ_ONLY_REVIEW).build();
-        assertEquals(List.of(ToolCatalog.CALL_SUB_AGENT), processor.process(null, context));
-        assertEquals(List.of(ToolCatalog.CALL_SUB_AGENT), processor.processSpec(null, context).getToolList(),
-                "只读档下委派工具必须留在准入名单里，同时不得进入 forbidden 名单");
+        assertEquals(List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT),
+                processor.process(null, context));
+        assertEquals(List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT),
+                processor.processSpec(null, context).getToolList(),
+                "只读档下委派与终止都必须留在准入名单里，同时不得进入 forbidden 名单");
         assertFalse(processor.processSpec(null, context).getForbiddenTools().contains(ToolCatalog.CALL_SUB_AGENT));
+        assertFalse(processor.processSpec(null, context).getForbiddenTools().contains(ToolCatalog.TERMINATE_SUB_AGENT));
     }
 
     @Test
@@ -155,8 +160,8 @@ class ToolListProcessorTest {
                 .skillRoot(Path.of("skills")).permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
         List<String> tools = processor.process(List.of(ToolCatalog.READ_FILE, ToolCatalog.EDIT_FILE,
                 ToolCatalog.EXECUTE_COMMAND, ToolCatalog.MANAGE_COMMAND), context);
-        // 委派工具自身没有写副作用（子执行继承档位），只读档下保留它，其余写工具与终端工具一律拦掉
-        assertEquals(List.of(ToolCatalog.READ_FILE, ToolCatalog.CALL_SUB_AGENT), tools);
+        // 委派与终止自身没有写副作用（子执行继承档位），只读档下保留它们，其余写工具与终端工具一律拦掉
+        assertEquals(List.of(ToolCatalog.READ_FILE, ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT), tools);
         assertFalse(tools.contains(ToolCatalog.EXECUTE_COMMAND));
         assertFalse(tools.contains(ToolCatalog.MANAGE_COMMAND));
         assertFalse(tools.contains(ToolCatalog.READ_IMAGE));

@@ -15,6 +15,8 @@ export const TOOL_CATEGORY = {
   CHOICE: 'CHOICE',
   SUB_AGENT: 'SUB_AGENT',
   PEEK: 'PEEK',
+  /** 终止子代理：与委派、查看同属协作面，但动作相反（取消执行），单独成类 */
+  TERMINATE: 'TERMINATE',
   THINK: 'THINK',
   PLAN: 'PLAN',
   CHECKLIST: 'CHECKLIST',
@@ -63,6 +65,8 @@ const KNOWN_TOOL_CATEGORY: Partial<Record<AgentToolName, string>> = {
   [AgentToolName.CallSubAgent]: TOOL_CATEGORY.SUB_AGENT,
   // 查看队员状态（只读观测，与委派分属两类）
   [AgentToolName.PeekTeammateState]: TOOL_CATEGORY.PEEK,
+  // 终止子代理：取消执行，与委派、查看都不是同一档语义
+  [AgentToolName.TerminateSubAgent]: TOOL_CATEGORY.TERMINATE,
   // Agent 间邮件
   [AgentToolName.SendMailToAgent]: TOOL_CATEGORY.MAIL,
   // 上下文压缩
@@ -89,6 +93,7 @@ const TOOL_CATEGORY_LABEL_KEY: Record<string, string> = {
   [TOOL_CATEGORY.CHOICE]: 'tool.category.choice',
   [TOOL_CATEGORY.SUB_AGENT]: 'tool.category.subAgent',
   [TOOL_CATEGORY.PEEK]: 'tool.category.peek',
+  [TOOL_CATEGORY.TERMINATE]: 'tool.category.terminate',
   [TOOL_CATEGORY.THINK]: 'tool.category.think',
   [TOOL_CATEGORY.PLAN]: 'tool.category.plan',
   [TOOL_CATEGORY.CHECKLIST]: 'tool.category.checklist',
