@@ -57,7 +57,8 @@ plugins/<id>/
 
 - `id` 必须匹配 `^[a-z0-9](?:[a-z0-9.-]{0,61}[a-z0-9])?$`，且**等于目录名**，否则安装后不会出现在列表里。
 - `frontend.styles` 可以省略（没有样式时）。声明了就必须是 `dist/index.css`。
-- `contributes` 里的声明式贡献（`themes` / `settings.section` / `commands` 等）与运行时 `ctx.*` 二选一，别两边重复注册。
+- `contributes` 里的声明式贡献（`themes` / `canvasImage` / `commands` / `keybindings`）与运行时 `ctx.*` 二选一，别两边重复注册。
+  设置页 Tab **不在** `contributes` 里，只能走运行时的 `ctx.registerSettingsTab`。
 - `runtime.node`（可选）：插件自己的 node 入口，相对插件目录。声明了宿主才会在 `utilityProcess` 里起进程
   （见 §5.3），并且**必须在 `permissions` 里声明 `native`**，否则安装后调 `ctx.runtime.*` 一律报错。
 - `dependencies`（可选）：插件自带的运行时依赖，实际文件要装在 `deps/node_modules/` 下，宿主只校验声明与版本，
@@ -157,6 +158,7 @@ export function apply(ctx) {
 | 能力 | 用途 |
 | --- | --- |
 | `ctx.slots.contribute(name, {key, component, order?})` | 往槽位挂组件，返回 dispose |
+| `ctx.registerSettingsTab({id, title, component, iconPath?, order?})` | 设置页加一个自己的 Tab（**设置页不走槽位**，只有这一条入口） |
 | `ctx.theme.overrideTokens(tokens, layerKey)` | 覆盖语义令牌（明暗两值一起给） |
 | `ctx.theme.getSnapshot()` / `subscribe(fn)` | 读主题快照（`scheme`）并跟随切换 |
 | `ctx.styles.add(css, {key, scoped})` | 手写插件的样式注入入口 |

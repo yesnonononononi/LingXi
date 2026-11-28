@@ -53,7 +53,6 @@ export const BUILTIN_BUNDLE: readonly BuiltinBundleEntry[] = Object.freeze([
       for (const mapping of LEGACY_SLOT_MAPPINGS) {
         disposers.push(services.slots.declareSlot(mapping.slot, {kind: 'single'} as never));
       }
-      disposers.push(services.slots.declareSlot('settings.section', {kind: 'list'} as never));
       // 壁纸背景层是 SlotOutlet 直连槽位（`ChatBackground.vue` 里 kind="single"），
       // 没有对应旧 6 域字段，所以不走 LEGACY_SLOT_MAPPINGS 投影，必须在这里单独声明。
       disposers.push(services.slots.declareSlot('app.background.media', {kind: 'single'} as never));

@@ -246,7 +246,7 @@ test('安装插件在应用前不执行代码，应用后注入样式/槽位/设
           const Footer = defineComponent({ render: () => h('div', bg) });
           const Panel = defineComponent({ render: () => h('div', 'beauty-panel') });
           ctx.slots.contribute('sidebar.footer', { key: 'footer', component: Footer });
-          ctx.slots.contribute('settings.section', { key: 'beauty', label: '界面美化', component: Panel });
+          ctx.registerSettingsTab({ id: 'beauty', title: '界面美化', component: Panel });
           return () => { globalThis.__lxTestDisposedCount += 1; };
         }
       `,

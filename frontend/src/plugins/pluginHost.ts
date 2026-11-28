@@ -433,35 +433,8 @@ function buildContext(entry: PluginEntry): PluginContext {
       contribute(name, item) {
         const dispose = globalSlotRegistry.contribute(name, item, entry.plugin.id);
         entry.slotCount += 1;
-        if (name === 'settings.section') {
-          const rawItem = item as unknown as {
-            readonly key: string;
-            readonly label?: string;
-            readonly iconPath?: string;
-            readonly order?: number;
-            readonly component: Component;
-          };
-          const tabKey = `plugin:${entry.plugin.id}:${rawItem.key}`;
-          removeWhere(settingsTabs, t => t.key === tabKey);
-          settingsTabs.push({
-            id: rawItem.key,
-            title: rawItem.label ?? rawItem.key,
-            iconPath: rawItem.iconPath,
-            order: rawItem.order ?? 0,
-            component: markRaw(rawItem.component),
-            key: tabKey,
-            pluginId: entry.plugin.id,
-          });
-          settingsTabs.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-          entry.settingsTabCount += 1;
-          return track(() => {
-            dispose();
-            removeWhere(settingsTabs, t => t.key === tabKey);
-            entry.slotCount = Math.max(0, entry.slotCount - 1);
-            entry.settingsTabCount = Math.max(0, entry.settingsTabCount - 1);
-          });
-        }
         rebuildPluginSlots();
+
         return track(() => {
           dispose();
           rebuildPluginSlots();
@@ -565,21 +538,11 @@ function buildContext(entry: PluginEntry): PluginContext {
     },
     registerSettingsTab(tab) {
       const key = `plugin:${entry.plugin.id}:${tab.id}`;
-      const disposeSlot = globalSlotRegistry.contribute(
-        'settings.section',
-        {
-          key: tab.id,
-          order: tab.order ?? 0,
-          component: markRaw(tab.component) as Component,
-        },
-        entry.plugin.id,
-      );
       removeWhere(settingsTabs, t => t.key === key);
       settingsTabs.push({ ...tab, component: markRaw(tab.component), key, pluginId: entry.plugin.id });
       settingsTabs.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
       entry.settingsTabCount += 1;
       return track(() => {
-        disposeSlot();
         removeWhere(settingsTabs, t => t.key === key);
         entry.settingsTabCount = Math.max(0, entry.settingsTabCount - 1);
       });

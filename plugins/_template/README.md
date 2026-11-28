@@ -47,7 +47,8 @@ npm run plugins:build:check           :: 校验产物符合契约 + 与源码哈
 `ctx.registerSettingsTab({id, title, component, iconPath?, order?})`：`id` 在插件内唯一（宿主拼成 `plugin:<插件 id>:<id>` 当 Tab 键），
 导航条显示 `title`，图标画 `iconPath`（24x24 描边 path），`order` 决定排在内置 Tab 之后的先后。
 
-别写成 `{key, label}`：那是槽位 `settings.section` 的字段名，注册表这条 API 不认，会注册出 `id`/`title` 为 `undefined` 的 Tab。
+别写成 `{key, label}`：那是槽位条目的字段名，注册表这条 API 只认 `{id, title}`，串了会注册出 `id`/`title` 为 `undefined` 的 Tab。
+设置页**没有**槽位入口（`settings.section` 已下线），`registerSettingsTab` 是唯一的 Tab 贡献方式。
 
 ## 两条约定（完整说明见 `plugins/README.md`）
 

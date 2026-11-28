@@ -73,7 +73,6 @@ declare module '../slots/contract' {
     'taskProgress.checklistPanel': {readonly kind: 'single'; readonly owner: ChecklistPanelSlotProps};
     'taskProgress.pendingQueuePanel': {readonly kind: 'single'; readonly owner: PendingQueuePanelSlotProps};
 
-    'settings.section': {readonly kind: 'list'; readonly owner: Record<string, unknown>};
     'conversation.chat.node': {
       readonly kind: 'chain';
       readonly owner: {readonly item: ImageProcessItem; readonly ctx: RendererContext};

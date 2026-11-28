@@ -68,18 +68,16 @@ function windowFoot(window: WindowUsage | null): string {
   return reset ? `${reset} 重置` : '';
 }
 
-interface SettingsSectionItem {
-  key: string;
-  label?: string;
+interface SettingsTabContribution {
+  id: string;
+  title: string;
+  component: unknown;
   iconPath?: string;
   order?: number;
-  component: unknown;
 }
 
 interface PluginContext {
-  readonly slots: {
-    contribute(name: string, item: SettingsSectionItem): () => void;
-  };
+  registerSettingsTab(tab: SettingsTabContribution): () => void;
 }
 
 export function activate(ctx: PluginContext): () => void {
@@ -207,9 +205,9 @@ export function activate(ctx: PluginContext): () => void {
     },
   });
 
-  return ctx.slots.contribute('settings.section', {
-    key: PLUGIN_ID,
-    label: 'CommandCode 用量',
+  return ctx.registerSettingsTab({
+    id: 'usage',
+    title: 'CommandCode 用量',
     iconPath: TAB_ICON_PATH,
     order: 40,
     component: UsageTab,

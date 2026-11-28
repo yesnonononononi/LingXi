@@ -1,4 +1,4 @@
-/* #bundle-source-hash: b59a61e84edf601d6efc70e848b9bda790c2121f */
+/* #bundle-source-hash: 9cce581736ace6f1e381eb2fda94cc1e79595de0 */
 const e = globalThis.LingXi && globalThis.LingXi.vue;
 if (!e) throw new Error("插件需要宿主 Vue 运行时：globalThis.LingXi.vue 不可用");
 e.BaseTransition;
@@ -198,7 +198,7 @@ const P = "lx-usage-module-panel-hDqHc", L = "lx-usage-module-toolbar-KwH4f", M 
   stat: Q,
   statLabel: J,
   statValue: Z
-}, v = "commandcode-usage", Y = "https://api.commandcode.ai", ee = ".commandcode", te = {
+}, b = "commandcode-usage", Y = "https://api.commandcode.ai", ee = ".commandcode", te = {
   "individual-go": "Go",
   "individual-go-v1": "Go",
   "individual-goat": "GOAT",
@@ -214,33 +214,33 @@ const P = "lx-usage-module-panel-hDqHc", L = "lx-usage-module-toolbar-KwH4f", M 
   past_due: "待续费",
   canceled: "已取消"
 };
-function S() {
+function x() {
   return globalThis.LingXi?.hostFs ?? null;
 }
 function re(t) {
   return String(t ?? "").replace(/[\\/]+$/, "").toLowerCase();
 }
 async function oe() {
-  const t = S();
+  const t = x();
   if (!t)
     return {
       apiKey: null,
       error: "宿主没有暴露本地文件能力（globalThis.LingXi.hostFs），读不到 auth.json",
       needsGrant: !1
     };
-  const r = await t.listGrants({ pluginId: v }), s = (r.ok ? r.items ?? [] : []).find((c) => re(c.dir).endsWith(ee));
+  const r = await t.listGrants({ pluginId: b }), s = (r.ok ? r.items ?? [] : []).find((u) => re(u.dir).endsWith(ee));
   if (!s?.grantId) return { apiKey: null, error: null, needsGrant: !0 };
-  const l = await t.readText({ pluginId: v, grantId: s.grantId, relPath: "auth.json" });
+  const l = await t.readText({ pluginId: b, grantId: s.grantId, relPath: "auth.json" });
   if (!l.ok || typeof l.content != "string")
     return { apiKey: null, error: `读取 auth.json 失败：${l.error ?? "内容为空"}`, needsGrant: !1 };
   try {
-    const c = JSON.parse(l.content), u = typeof c.apiKey == "string" ? c.apiKey.trim() : "";
-    return u ? { apiKey: u, error: null, needsGrant: !1 } : { apiKey: null, error: "auth.json 里没有 apiKey，先用 cmdc 登录一次", needsGrant: !1 };
+    const u = JSON.parse(l.content), c = typeof u.apiKey == "string" ? u.apiKey.trim() : "";
+    return c ? { apiKey: c, error: null, needsGrant: !1 } : { apiKey: null, error: "auth.json 里没有 apiKey，先用 cmdc 登录一次", needsGrant: !1 };
   } catch {
     return { apiKey: null, error: "auth.json 不是合法 JSON，可能已损坏", needsGrant: !1 };
   }
 }
-function b(t) {
+function v(t) {
   const r = new URLSearchParams();
   for (const [s, l] of Object.entries(t))
     l && r.set(s, l);
@@ -261,40 +261,40 @@ function se(t) {
 }
 async function ie(t) {
   const r = await p(t, "/alpha/whoami?limits=1"), i = r.org?.id ?? null, [s, l] = await Promise.all([
-    p(t, `/alpha/billing/credits${b({ orgId: i })}`),
-    p(t, `/alpha/billing/subscriptions${b({ orgId: i })}`)
-  ]), c = l.data ?? null, u = await p(
+    p(t, `/alpha/billing/credits${v({ orgId: i })}`),
+    p(t, `/alpha/billing/subscriptions${v({ orgId: i })}`)
+  ]), u = l.data ?? null, c = await p(
     t,
-    `/alpha/usage/summary${b({ orgId: i, since: c?.currentPeriodStart ?? null })}`
+    `/alpha/usage/summary${v({ orgId: i, since: u?.currentPeriodStart ?? null })}`
   );
   return {
     owner: r.user?.name || r.user?.userName || "未知账号",
     email: r.user?.email ?? "",
-    planLabel: ae(c?.planId),
-    status: se(c?.status),
-    periodEnd: c?.currentPeriodEnd ?? null,
-    cancelAtPeriodEnd: !!c?.cancelAtPeriodEnd,
-    usedCredits: u.totalCredits ?? 0,
+    planLabel: ae(u?.planId),
+    status: se(u?.status),
+    periodEnd: u?.currentPeriodEnd ?? null,
+    cancelAtPeriodEnd: !!u?.cancelAtPeriodEnd,
+    usedCredits: c.totalCredits ?? 0,
     remainingCredits: (s.credits?.monthlyCredits ?? 0) + (s.credits?.purchasedCredits ?? 0) + (s.credits?.freeCredits ?? 0),
     fiveHour: s.windowLimits?.fiveHour ?? null,
     weekly: s.windowLimits?.weekly ?? null,
     sandboxUsed: s.sandboxMinutes?.usedMinutes ?? 0,
     sandboxLimit: s.sandboxMinutes?.limitMinutes ?? 0,
-    requestCount: u.totalCount ?? 0,
-    tokensIn: u.totalTokensIn ?? 0,
-    tokensOut: u.totalTokensOut ?? 0,
-    successRate: u.successRate ?? 0
+    requestCount: c.totalCount ?? 0,
+    tokensIn: c.totalTokensIn ?? 0,
+    tokensOut: c.totalTokensOut ?? 0,
+    successRate: c.successRate ?? 0
   };
 }
 const le = "M4 19V5m0 14h16M8 15V9m4 6V7m4 8v-4";
 function g(t, r, i, s) {
-  const l = i > 0 ? Math.min(100, Math.round(r / i * 100)) : 0, c = l >= 95 ? a.barFillDanger : l >= 80 ? a.barFillWarn : a.barFill;
+  const l = i > 0 ? Math.min(100, Math.round(r / i * 100)) : 0, u = l >= 95 ? a.barFillDanger : l >= 80 ? a.barFillWarn : a.barFill;
   return o("div", { class: a.meter }, [
     o("div", { class: a.meterHead }, [
       o("span", { class: a.meterLabel }, t),
       o("span", { class: a.meterValue }, `${y(r)} / ${y(i)}`)
     ]),
-    o("div", { class: a.bar }, [o("div", { class: c, style: { width: `${l}%` } })]),
+    o("div", { class: a.bar }, [o("div", { class: u, style: { width: `${l}%` } })]),
     o("div", { class: a.meterFoot }, [o("span", null, `已用 ${l}%`), s ? o("span", null, s) : null])
   ]);
 }
@@ -313,7 +313,7 @@ function w(t) {
 function d(t) {
   return String(t).padStart(2, "0");
 }
-function ce(t) {
+function ue(t) {
   if (!t) return "";
   const r = new Date(t);
   return Number.isNaN(r.getTime()) ? "" : `${d(r.getMonth() + 1)}-${d(r.getDate())} ${d(r.getHours())}:${d(r.getMinutes())}`;
@@ -323,24 +323,24 @@ function C(t) {
   const r = new Date(t);
   return Number.isNaN(r.getTime()) ? "" : `${r.getFullYear()}-${d(r.getMonth() + 1)}-${d(r.getDate())}`;
 }
-function x(t) {
-  const r = ce(t?.resetAt);
+function S(t) {
+  const r = ue(t?.resetAt);
   return r ? `${r} 重置` : "";
 }
-function ue(t) {
+function ce(t) {
   const r = R({
     name: "CommandCodeUsageTab",
     setup() {
-      const i = f(!1), s = f(""), l = f(!1), c = f(null), u = async () => {
+      const i = f(!1), s = f(""), l = f(!1), u = f(null), c = async () => {
         if (!i.value) {
           i.value = !0, s.value = "";
           try {
             const n = await oe();
             if (l.value = n.needsGrant, !n.apiKey) {
-              c.value = null, s.value = n.error ?? "";
+              u.value = null, s.value = n.error ?? "";
               return;
             }
-            c.value = await ie(n.apiKey);
+            u.value = await ie(n.apiKey);
           } catch (n) {
             s.value = n instanceof Error ? n.message : String(n);
           } finally {
@@ -348,32 +348,32 @@ function ue(t) {
           }
         }
       }, T = async () => {
-        const n = S();
+        const n = x();
         if (!n) {
           s.value = "宿主没有暴露本地文件能力，无法授权目录";
           return;
         }
         const m = await n.pickDirectory({
-          pluginId: v,
+          pluginId: b,
           title: "选择 CommandCode 配置目录（通常是用户目录下的 .commandcode）"
         });
         if (!m.ok) {
           m.canceled || (s.value = m.error ?? "目录授权失败");
           return;
         }
-        await u();
+        await c();
       };
       F(() => {
-        u();
+        c();
       });
       const k = E(() => {
-        const n = c.value;
+        const n = u.value;
         if (!n) return "读取 ~/.commandcode/auth.json 里的账号，只读展示";
         const m = n.cancelAtPeriodEnd ? "本期末取消" : C(n.periodEnd) ? `续费日 ${C(n.periodEnd)}` : "";
         return [n.owner, n.email, `${n.planLabel} · ${n.status}`, m].filter(Boolean).join(" · ");
       });
       return () => {
-        const n = c.value;
+        const n = u.value;
         return o("div", { class: a.panel }, [
           o("div", { class: a.toolbar }, [
             o("div", { class: a.titleBlock }, [
@@ -383,7 +383,7 @@ function ue(t) {
             o(
               "button",
               { class: a.refreshBtn, type: "button", disabled: i.value, onClick: () => {
-                u();
+                c();
               } },
               i.value ? "刷新中…" : "刷新"
             )
@@ -408,8 +408,8 @@ function ue(t) {
               n.usedCredits + n.remainingCredits,
               n.usedCredits + n.remainingCredits > 0 ? "" : "接口没给额度上限"
             ),
-            n.fiveHour ? g("5 小时窗口", n.fiveHour.used ?? 0, n.fiveHour.cap ?? 0, x(n.fiveHour)) : null,
-            n.weekly ? g("每周窗口", n.weekly.used ?? 0, n.weekly.cap ?? 0, x(n.weekly)) : null,
+            n.fiveHour ? g("5 小时窗口", n.fiveHour.used ?? 0, n.fiveHour.cap ?? 0, S(n.fiveHour)) : null,
+            n.weekly ? g("每周窗口", n.weekly.used ?? 0, n.weekly.cap ?? 0, S(n.weekly)) : null,
             n.sandboxLimit > 0 ? g("沙盒分钟", n.sandboxUsed, n.sandboxLimit, "") : null
           ]) : null,
           n ? o("div", { class: a.card }, [
@@ -425,15 +425,15 @@ function ue(t) {
       };
     }
   });
-  return t.slots.contribute("settings.section", {
-    key: v,
-    label: "CommandCode 用量",
+  return t.registerSettingsTab({
+    id: "usage",
+    title: "CommandCode 用量",
     iconPath: le,
     order: 40,
     component: r
   });
 }
 export {
-  ue as activate,
-  ue as default
+  ce as activate,
+  ce as default
 };
