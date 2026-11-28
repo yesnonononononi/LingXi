@@ -186,7 +186,7 @@ lingxi:
       conf:
         chat:
           timeout: 120s
-          max-iterations: 1000
+          max-iterations: 256
           max-tokens: 258000
           reasoning-effort: medium
           # Anthropic 提示前缀缓存：开启后 system prompt 与工具定义会带上 cache_control，
