@@ -33,6 +33,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -156,6 +157,19 @@ public class ChatServiceImpl implements ChatService {
             pendingTasks.resume(sessionId);
         }
         pendingDispatcher.relay(sessionId);
+    }
+
+    /**
+     * 重排队列：只改顺序，不触发派发。
+     *
+     * <p>与 {@link #resumePendingCommands} 的分界：恢复改变了「队头可不可派发」，
+     * 所以要在锁内改完立刻试一次接力；重排只换位置，可派发这件事没有变化，
+     * 在途的派发由轮次结束事件与兜底扫描各自接管。</p>
+     */
+    @Override
+    public void reorderPendingCommands(long sessionId, List<String> orderedIds) {
+        requireQueueSession(sessionId);
+        pendingTasks.reorder(sessionId, orderedIds);
     }
 
     /**

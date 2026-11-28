@@ -9,6 +9,7 @@ import jakarta.servlet.ServletException;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -27,6 +28,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -115,5 +117,16 @@ class ChatPendingEndpointTest {
                 .andExpect(content().bytes(new byte[]{1, 2, 3}));
 
         verify(service).readPendingAttachment(42L, "777", "a1");
+    }
+
+    /** 重排走 PUT + JSON 全量顺序：路径或方法写错前端只会看到 404，所以这里钉死。 */
+    @Test
+    void reorderCarriesTheWholeIdList() throws Exception {
+        mvc.perform(put("/a/completion/42/pending/order")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ids\":[\"9\",\"7\",\"8\"]}"))
+                .andExpect(status().isOk());
+
+        verify(service).reorderPendingCommands(42L, List.of("9", "7", "8"));
     }
 }

@@ -1,5 +1,6 @@
 package com.summit.dp.workflow.infrastructure.persistence.po;
 
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
@@ -29,12 +30,22 @@ import java.time.Instant;
 @TableName("pending_task")
 public class PendingTaskPO {
 
-    /** 雪花 id：既作主键也作同会话内的派发顺序。 */
+    /** 雪花 id：主键，也是幂等键的兜底值（不承担排序职责）。 */
     @TableId(type = IdType.INPUT)
     private Long id;
 
     @TableField("session_id")
     private Long sessionId;
+
+    /**
+     * 同会话内的派发顺序：入队取雪花 id（落在队尾），重排后是 0..n-1 的连续序号。
+     *
+     * <p>{@code updateStrategy = NEVER} 是关键：{@code updateById} 会把整份 PO 回写一遍，
+     * 若它也写这一列，用户重排后随便一次「暂停 / 继续 / 失败」落库就会把顺序按 id 还原回去。
+     * 顺序只能由 {@code renumber} 的显式 set 改写。</p>
+     */
+    @TableField(value = "sort_order", updateStrategy = FieldStrategy.NEVER)
+    private Long sortOrder;
 
     @TableField(value = "input_text", jdbcType = JdbcType.CLOB, typeHandler = LargeTextTypeHandler.class)
     private String inputText;

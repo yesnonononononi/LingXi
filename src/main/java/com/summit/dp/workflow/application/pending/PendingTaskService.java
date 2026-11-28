@@ -52,6 +52,8 @@ public class PendingTaskService implements PendingInputProbe {
     private final ChatInputRules chatInputRules;
     /** 草稿图片：入队只取元数据，文件由附件存储搬进队列目录。 */
     private final SessionDraftImageStore draftImages;
+    /** 重排的事务边界：整批重编号必须在同一事务里，本类只负责校验与事件。 */
+    private final PendingTaskOrdering ordering;
     /**
      * 队列变化的发布口：只发进程内事件，界面怎么收到（SSE）由 `PendingQueueSseBroadcaster` 决定。
      *
@@ -214,6 +216,37 @@ public class PendingTaskService implements PendingInputProbe {
         notifyChanged(sessionId);
     }
 
+    /**
+     * 重排：入参是本会话队列的<b>全量 id 顺序</b>，不是「插到某条之前」。
+     *
+     * <p>全量列表的校验（缺 id / 多 id / 重复 id / 拿别会话的 id 凑数，一律拒绝）比相对位置好守：
+     * 相对位置要算偏移，还要处理「目标那条刚好被派发掉了」的空档，最后仍然要回落到一次全量写入。
+     * 客户端列表过期就报「队列已变化」，前端会立刻回查真实顺序，用户再拖一次即可。</p>
+     *
+     * <p>存在待确认 / 暂停的行时直接拒绝：队头门禁的语义是「用户没处理这条之前，后面的消息不许发」，
+     * 允许把暂停项挪到后面就等于给这条门禁开后门。此刻界面该做的是继续或撤销。</p>
+     */
+    public synchronized void reorder(long sessionId, List<String> orderedIds) {
+        List<PendingTask> tasks = pendingTasks.findBySession(sessionId);
+        throwIf(tasks.isEmpty(), "待发送队列为空");
+        List<Long> ids = orderedIds == null ? List.of() : orderedIds.stream().map(this::parseTaskId).toList();
+        boolean sameQueue = ids.size() == tasks.size()
+                && new HashSet<>(ids).size() == ids.size()
+                && tasks.stream().allMatch(task -> ids.contains(task.getId()));
+        throwIf(!sameQueue, "队列已变化，请重新调整顺序");
+        throwIf(tasks.stream().anyMatch(task -> !task.dispatchable()),
+                "队列里有待确认或已暂停的消息，请先继续或撤销后再调整顺序");
+        throwIf(tasks.stream().anyMatch(task -> claiming.contains(task.getId())),
+                "有消息正在发送，请稍后再调整顺序");
+
+        List<Long> current = tasks.stream().map(PendingTask::getId).toList();
+        if (current.equals(ids)) {
+            return;
+        }
+        ordering.apply(sessionId, ids);
+        notifyChanged(sessionId);
+    }
+
     /** 会话被停止：队头暂停，整队随之停摆（派发只认队头，见 {@link PendingTaskRepository#findDispatchableHead}）。 */
     public synchronized void pauseForStop(long sessionId) {
         pauseHead(sessionId, PAUSED_BY_STOP);
@@ -315,7 +348,7 @@ public class PendingTaskService implements PendingInputProbe {
         return task;
     }
 
-    /** 队列真正意义上的队头（id 最小的一条），不管它是什么状态。 */
+    /** 队列真正意义上的队头（顺序最前的一条），不管它是什么状态。 */
     private PendingTask head(long sessionId) {
         return pendingTasks.findBySession(sessionId).stream().findFirst().orElse(null);
     }

@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import {onBeforeUnmount, onMounted, ref, watch} from 'vue';
+import Sortable from 'sortablejs';
 import type {PendingTaskEntry} from '../../types/chat';
 import type {PendingChatQueueState} from '../../types/taskProgressSlots';
 import {t} from '../../i18n';
+import {moveInOrder} from '../../utils/pendingOrder';
 
-defineProps<{
+const props = defineProps<{
   pendingQueue: PendingChatQueueState;
   isDark?: boolean;
 }>();
@@ -12,6 +15,55 @@ const emit = defineEmits<{
   (e: 'edit', entry: PendingTaskEntry): void;
   (e: 'restore', entry: PendingTaskEntry): void;
 }>();
+
+/** 模板 ref 拿到的是 TransitionGroup 的组件实例，拖拽要的是它渲染出来的 <ol>。 */
+const list = ref<{$el: HTMLElement} | null>(null);
+let sortable: Sortable | null = null;
+
+/** 当前快照里的 id 顺序：拖动结算与提交都以它为准，不从 DOM 上读。 */
+function orderedIds(): string[] {
+  return (props.pendingQueue.snapshot.value?.entries ?? []).map(entry => entry.id);
+}
+
+/**
+ * 拖动结算：先把 DOM 还原，再把新顺序交给队列。
+ *
+ * <p>还原 DOM 不是洁癖：列表由 Vue 按 :key 渲染，Sortable 事后挪过的节点会让 Vue 的
+ * patch 位置算错，表现成「拖着拖着整行内容串位」。所以顺序的唯一出口是快照数据，
+ * DOM 只负责在拖的过程中给用户看。</p>
+ *
+ * <p>这里也不做乐观重排：顺序的权威在库里，队列写完会回查一次，
+ * 另造一份本地顺序等于给自己留一份注定过期的真相。</p>
+ */
+function settle(event: Sortable.SortableEvent) {
+  const {item, from, oldIndex, newIndex} = event;
+  if (oldIndex === undefined || newIndex === undefined || oldIndex === newIndex) return;
+  from.removeChild(item);
+  from.insertBefore(item, from.children[oldIndex] ?? null);
+
+  void props.pendingQueue.reorder(moveInOrder(orderedIds(), oldIndex, newIndex));
+}
+
+onMounted(() => {
+  const element = list.value?.$el;
+  if (!element) return;
+  sortable = Sortable.create(element, {
+    // 只有把手能起拖：整行可拖会让「点编辑 / 撤销」变成一次误拖。
+    handle: '[data-testid="pending-drag-handle"]',
+    animation: 0,
+    ghostClass: 'pending-item-ghost',
+    disabled: props.pendingQueue.changing.value,
+    onEnd: settle,
+  });
+});
+
+// 请求在途时禁拖：连发两次全量顺序只会互相覆盖，用户看不出哪次生效。
+watch(() => props.pendingQueue.changing.value, changing => sortable?.option('disabled', changing));
+
+onBeforeUnmount(() => {
+  sortable?.destroy();
+  sortable = null;
+});
 </script>
 
 <template>
@@ -60,7 +112,12 @@ const emit = defineEmits<{
     >
       {{ pendingQueue.error.value || pendingQueue.snapshot.value.failure }}
     </p>
-    <TransitionGroup tag="ol" name="pending-item" class="mt-2 max-h-32 space-y-1 overflow-y-auto pr-0.5 scrollbar-thin">
+    <TransitionGroup
+      ref="list"
+      tag="ol"
+      name="pending-item"
+      class="mt-2 max-h-32 space-y-1 overflow-y-auto pr-0.5 scrollbar-thin"
+    >
       <li
         v-for="(entry, index) in pendingQueue.snapshot.value.entries"
         :key="entry.id"
@@ -69,6 +126,20 @@ const emit = defineEmits<{
           ? 'bg-lx-surface hover:bg-lx-surface-hover text-lx-secondary'
           : 'bg-lx-surface-sunken/75 hover:bg-lx-surface-sunken text-lx-secondary'"
       >
+        <button
+          type="button"
+          data-testid="pending-drag-handle"
+          class="inline-flex h-5 w-3 shrink-0 cursor-grab items-center justify-center rounded-md opacity-0 transition-opacity duration-150 group-hover/item:opacity-100 focus-visible:opacity-100 active:cursor-grabbing"
+          :class="isDark ? 'text-lx-muted hover:text-lx-primary-soft' : 'text-lx-faint hover:text-lx-primary-soft'"
+          :title="t('chat.pending.dragHandle')"
+          :aria-label="t('chat.pending.dragHandleNamed', {input: entry.input})"
+        >
+          <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <circle cx="6" cy="4" r="1.15" /><circle cx="10" cy="4" r="1.15" />
+            <circle cx="6" cy="8" r="1.15" /><circle cx="10" cy="8" r="1.15" />
+            <circle cx="6" cy="12" r="1.15" /><circle cx="10" cy="12" r="1.15" />
+          </svg>
+        </button>
         <span
           class="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-md px-1 text-lx-fs-2xs font-semibold tabular-nums select-none"
           :class="isDark ? 'bg-lx-surface-hover text-lx-tertiary' : 'bg-lx-surface-active/85 text-lx-tertiary'"
@@ -82,6 +153,7 @@ const emit = defineEmits<{
             :title="attachment.name"
             loading="lazy"
             decoding="async"
+            draggable="false"
             data-testid="pending-attachment-thumb"
             class="h-6 w-6 shrink-0 rounded-md object-cover ring-1"
             :class="isDark ? 'ring-lx-border-subtle' : 'ring-lx-border'"
@@ -159,6 +231,9 @@ const emit = defineEmits<{
 }
 .pending-item-move {
   transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pending-item-ghost {
+  opacity: 0.4;
 }
 .pending-item-enter-from,
 .pending-item-leave-to {

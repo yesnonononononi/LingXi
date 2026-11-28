@@ -20,6 +20,7 @@ import com.summit.dp.workflow.application.lifecycle.RootAdmission;
 import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.workflow.application.pending.PendingTaskAdmission;
 import com.summit.dp.workflow.application.pending.PendingTaskDispatcher;
+import com.summit.dp.workflow.application.pending.PendingTaskOrdering;
 import com.summit.dp.workflow.application.pending.PendingTaskService;
 import com.summit.dp.workflow.application.pending.PendingTaskSnapshot;
 import com.summit.dp.workflow.infrastructure.lifecycle.ExecutionCoordination;
@@ -70,7 +71,7 @@ class ChatAcceptanceEndpointTest {
     private final PendingTaskTestSupport.InMemoryAttachmentStore pendingFiles = new PendingTaskTestSupport.InMemoryAttachmentStore();
     private final PendingTaskTestSupport.RecordingEvents pendingEvents = new PendingTaskTestSupport.RecordingEvents();
     private final PendingTaskService pendingChats = new PendingTaskService(pendingRows, pendingFiles,
-            new ChatInputRules(200_000), mock(SessionDraftImageStore.class), pendingEvents);
+            new ChatInputRules(200_000), mock(SessionDraftImageStore.class), new PendingTaskOrdering(pendingRows), pendingEvents);
     private final PendingTaskDispatcher pendingDispatcher = new PendingTaskDispatcher(pendingChats, pendingFiles,
             new PendingTaskAdmission(chatExecutor, pendingRows, registry, pendingEvents),
             requestPreparer, chatExecutor, registry, executionQueryService, sessions,

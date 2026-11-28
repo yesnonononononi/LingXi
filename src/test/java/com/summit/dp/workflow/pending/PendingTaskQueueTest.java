@@ -6,6 +6,7 @@ import com.summit.dp.workflow.application.chat.ChatCommand;
 import com.summit.dp.workflow.application.chat.ChatInputRules;
 import com.summit.dp.workflow.application.pending.PendingAttachmentContent;
 import com.summit.dp.workflow.application.pending.PendingQueueChanged;
+import com.summit.dp.workflow.application.pending.PendingTaskOrdering;
 import com.summit.dp.workflow.application.pending.PendingTaskService;
 import com.summit.dp.workflow.application.pending.PendingTaskSnapshot;
 import com.summit.dp.workflow.application.pending.PendingTaskUpdate;
@@ -36,7 +37,7 @@ class PendingTaskQueueTest {
             new PendingTaskTestSupport.InMemoryAttachmentStore(drafts);
     private final PendingTaskTestSupport.RecordingEvents events = new PendingTaskTestSupport.RecordingEvents();
     private final PendingTaskService service =
-            new PendingTaskService(rows, files, new ChatInputRules(200_000), drafts, events);
+            new PendingTaskService(rows, files, new ChatInputRules(200_000), drafts, new PendingTaskOrdering(rows), events);
 
     private static ChatCommand command(String input, String... draftImageIds) {
         return new ChatCommand(input, SESSION, 7L, 3L, null, 9L, false,
@@ -274,6 +275,56 @@ class PendingTaskQueueTest {
     void rejectedWritesDoNotNotify() {
         assertThrows(ClientException.class, () -> service.enqueue(SESSION, command("超".repeat(300_000))));
         assertTrue(events.queueChanges().isEmpty());
+    }
+
+    /** 重排把指定那条顶到队头：派发立刻跟着换人，且必须通知界面回查。 */
+    @Test
+    void reorderPromotesTheGivenHeadAndNotifies() {
+        service.enqueue(SESSION, command("第一条"));
+        service.enqueue(SESSION, command("第二条"));
+        List<String> current = ids();
+        service.reorder(SESSION, List.of(current.get(1), current.get(0)));
+
+        assertEquals(List.of(current.get(1), current.get(0)), ids());
+        assertEquals(current.get(1), String.valueOf(service.claim(SESSION).orElseThrow().getId()),
+                "队头换了人，派发必须跟着换");
+        assertEquals(SESSION, changedSessions().getLast(), "重排也是队列变更，必须让面板回查");
+    }
+
+    /** 客户端列表过期（少一条 / 多一条 / 重复 id）一律拒绝，且一行都不许写。 */
+    @Test
+    void reorderRejectsStaleOrDuplicateIdLists() {
+        String firstId = service.enqueue(SESSION, command("第一条"));
+        String secondId = service.enqueue(SESSION, command("第二条"));
+        List<String> before = ids();
+
+        ClientException missing = assertThrows(ClientException.class,
+                () -> service.reorder(SESSION, List.of(firstId)));
+        assertTrue(missing.getMessage().contains("队列已变化"));
+        ClientException duplicated = assertThrows(ClientException.class,
+                () -> service.reorder(SESSION, List.of(firstId, firstId)));
+        assertTrue(duplicated.getMessage().contains("队列已变化"));
+        ClientException foreign = assertThrows(ClientException.class,
+                () -> service.reorder(SESSION, List.of(firstId, "2107000000000009999")));
+        assertTrue(foreign.getMessage().contains("队列已变化"));
+        assertEquals(before, ids(), "被拒绝的重排不能改库");
+        assertTrue(secondId.compareTo(firstId) > 0);
+    }
+
+    /** 暂停项挡着整队时不许靠重排把它挪到后面：那等于给队头门禁开后门。 */
+    @Test
+    void reorderRejectedWhileTheQueueHasAPausedRow() {
+        String firstId = service.enqueue(SESSION, command("第一条"));
+        String secondId = service.enqueue(SESSION, command("第二条"));
+        service.pauseForStop(SESSION);
+
+        ClientException rejected = assertThrows(ClientException.class,
+                () -> service.reorder(SESSION, List.of(secondId, firstId)));
+        assertTrue(rejected.getMessage().contains("请先继续或撤销"));
+    }
+
+    private List<String> ids() {
+        return rows.findBySession(SESSION).stream().map(task -> String.valueOf(task.getId())).toList();
     }
 
     private List<Long> changedSessions() {

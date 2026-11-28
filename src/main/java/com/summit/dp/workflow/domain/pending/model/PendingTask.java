@@ -125,7 +125,7 @@ public class PendingTask {
         this.updatedAt = now;
     }
 
-    /** 会话被停止：队头任务暂停，整队随之停摆（派发严格按 id 升序）。 */
+    /** 会话被停止：队头任务暂停，整队随之停摆（派发只认队头，见 {@link com.summit.dp.workflow.domain.pending.repo.PendingTaskRepository#findDispatchableHead}）。 */
     public void pause(String reason, Instant now) {
         if (status != PendingTaskStatus.PENDING) {
             return;

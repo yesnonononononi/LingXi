@@ -4,6 +4,7 @@ import com.summit.ddd.application.vo.Result;
 import com.summit.dp.session.domain.model.SessionMessage;
 import com.summit.dp.shared.vo.ContextCompactionVO;
 import com.summit.dp.workflow.api.request.ChatRequest;
+import com.summit.dp.workflow.api.request.PendingOrderRequest;
 import com.summit.dp.workflow.application.chat.*;
 import com.summit.dp.workflow.application.compact.ContextCompactionService;
 import com.summit.dp.workflow.application.input.ResumeSupplementCommand;
@@ -74,6 +75,20 @@ public class ChatController {
     @PostMapping("/completion/{sessionId}/pending/resume")
     public Result<Void> resumePendingCommands(@PathVariable long sessionId) {
         chatService.resumePendingCommands(sessionId);
+        return Result.success();
+    }
+
+    /**
+     * 重排队列：请求体是这条会话队列的全量 id 顺序。
+     *
+     * <p>客户端列表过期（期间有人撤销或被派发）会得到业务错误提示，
+     * 前端随即回查真实顺序，用户再拖一次即可 —— 拒绝必须留有重试路径。</p>
+     */
+    @Operation(summary = "调整待发送队列顺序")
+    @PutMapping("/completion/{sessionId}/pending/order")
+    public Result<Void> reorderPendingCommands(@PathVariable long sessionId,
+                                               @RequestBody PendingOrderRequest request) {
+        chatService.reorderPendingCommands(sessionId, request.ids());
         return Result.success();
     }
 

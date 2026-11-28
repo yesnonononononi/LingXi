@@ -16,6 +16,7 @@ import {fileURLToPath} from 'node:url';
 import {effectScope, ref} from 'vue';
 import {AgentAPI} from '../src/services/agent';
 import {usePendingChatQueue} from '../src/views/chat/usePendingChatQueue';
+import {moveInOrder} from '../src/utils/pendingOrder';
 
 const ls = new Map<string, string>();
 (globalThis as any).window ??= {
@@ -101,4 +102,48 @@ test('ChatView 待发送队列在撤销左侧提供 SVG 编辑图标；编辑走
   const editBody = chatView.slice(chatView.indexOf('const handlePendingEdit'));
   assert.doesNotMatch(editBody.slice(0, editBody.indexOf('\n};')),
     /pendingQueue\.cancel\(/, '编辑不能撤销这条待发送消息');
+});
+
+test('moveInOrder 的边界：队首、队尾、原地、越界都不能丢项或串位', () => {
+  const ids = ['a', 'b', 'c', 'd'];
+  assert.deepEqual(moveInOrder(ids, 0, 2), ['b', 'c', 'a', 'd']);
+  assert.deepEqual(moveInOrder(ids, 3, 0), ['d', 'a', 'b', 'c']);
+  assert.deepEqual(moveInOrder(ids, 1, 1), ids);
+  assert.deepEqual(moveInOrder(ids, 0, 9), ids, '越界下标不许动数据');
+  assert.deepEqual(ids, ['a', 'b', 'c', 'd'], '不能就地改入参：快照是权威，不能顺手被改');
+});
+
+test('usePendingChatQueue.reorder 提交全量顺序并回查真实快照', async t => {
+  const sessionId = ref<string | null>('s1');
+  let entries = [
+    {id: 'p1', input: 'A', dispatching: false, attachments: [], status: 'PENDING' as const},
+    {id: 'p2', input: 'B', dispatching: false, attachments: [], status: 'PENDING' as const},
+  ];
+  t.mock.method(AgentAPI, 'pendingCommands', async () => ({
+    code: 1, data: {paused: false, failure: null, entries},
+  }));
+  let submitted: string[] = [];
+  let shouldFail = false;
+  t.mock.method(AgentAPI, 'reorderPendingCommands', async (_sessionId: string, ids: string[]) => {
+    submitted = ids;
+    if (shouldFail) return {code: 0, errMsg: '队列已变化，请重新调整顺序', data: undefined};
+    entries = [entries[1], entries[0]];
+    return {code: 1, data: undefined};
+  });
+
+  const scope = effectScope();
+  const queue = scope.run(() => usePendingChatQueue(sessionId))!;
+  try {
+    await settle();
+    assert.equal(await queue.reorder(['p2', 'p1']), true);
+    assert.deepEqual(submitted, ['p2', 'p1'], '提交的是整条队列的顺序，不是「插到某条之前」');
+    assert.deepEqual(queue.snapshot.value?.entries.map(entry => entry.id), ['p2', 'p1'],
+      '重排后必须回查快照：名次不在本地自己算');
+
+    shouldFail = true;
+    assert.equal(await queue.reorder(['p1', 'p2']), false);
+    assert.match(queue.error.value, /队列已变化/);
+  } finally {
+    scope.stop();
+  }
 });

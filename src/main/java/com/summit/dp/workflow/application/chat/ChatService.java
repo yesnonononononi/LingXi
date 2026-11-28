@@ -6,6 +6,8 @@ import com.summit.dp.workflow.application.pending.PendingTaskSnapshot;
 import com.summit.dp.workflow.application.pending.PendingTaskUpdate;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.util.List;
+
 public interface ChatService {
     Result<String> chat(ChatCommand command);
 
@@ -30,6 +32,14 @@ public interface ChatService {
     PendingAttachmentContent readPendingAttachment(long sessionId, String pendingId, String attachmentId);
 
     void resumePendingCommands(long sessionId);
+
+    /**
+     * 重排队列：入参是本会话队列的全量 id 顺序。
+     *
+     * <p>只改顺序，不触发派发 —— 它不改变「队头可不可派发」这个事实，需要派发的场合
+     * 由轮次结束事件与兜底扫描各自接管。</p>
+     */
+    void reorderPendingCommands(long sessionId, List<String> orderedIds);
 
     /**
      * 重发：按 checkpoint（{@code messageId} 指明的历史提问）编辑当时输入后重跑，该轮及其之后的历史作废。

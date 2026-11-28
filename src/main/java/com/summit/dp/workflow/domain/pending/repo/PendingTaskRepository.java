@@ -13,7 +13,7 @@ import java.util.Optional;
  */
 public interface PendingTaskRepository extends RepositoryTemplate<PendingTask, Long> {
 
-    /** 该会话按入队顺序排列的全部任务（快照展示用）。 */
+    /** 该会话按排队顺序排列的全部任务（快照展示用）。 */
     List<PendingTask> findBySession(long sessionId);
 
     /**
@@ -23,6 +23,15 @@ public interface PendingTaskRepository extends RepositoryTemplate<PendingTask, L
      * 也会让「暂停」形同虚设 —— 用户还没点继续，后面的消息已经自己发出去了。</p>
      */
     Optional<PendingTask> findDispatchableHead(long sessionId);
+
+    /**
+     * 按给定顺序把该会话的顺序列重编号为 {@code 0..n-1}。
+     *
+     * <p>只写顺序列，不动任务本身的任何字段；整批改写必须在调用方的事务里完成
+     * （见 {@code PendingTaskOrdering}），否则派发扫描可能读到「改了一半」的顺序，
+     * 把用户正在往下挪的那条当成队头发出去。</p>
+     */
+    void renumber(long sessionId, List<Long> orderedIds);
 
     /** 该会话是否有待发送任务（{@code PendingInputProbe} 的判据）。 */
     boolean existsBySession(long sessionId);

@@ -11,6 +11,7 @@ import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.workflow.application.chat.ChatCommand;
 import com.summit.dp.workflow.application.chat.ChatInputRules;
 import com.summit.dp.workflow.application.chat.SessionExecutionStopper;
+import com.summit.dp.workflow.application.pending.PendingTaskOrdering;
 import com.summit.dp.workflow.application.pending.PendingTaskService;
 import com.summit.dp.workflow.infrastructure.lifecycle.ExecutionCoordination;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
@@ -32,7 +33,8 @@ class SessionExecutionStopperTest {
     private final PendingTaskTestSupport.InMemoryRepository pendingRows = new PendingTaskTestSupport.InMemoryRepository();
     private final PendingTaskService pending = new PendingTaskService(pendingRows,
             new PendingTaskTestSupport.InMemoryAttachmentStore(), new ChatInputRules(200_000),
-            mock(SessionDraftImageStore.class), new PendingTaskTestSupport.RecordingEvents());
+            mock(SessionDraftImageStore.class), new PendingTaskOrdering(pendingRows),
+            new PendingTaskTestSupport.RecordingEvents());
     private final SessionExecutionStopper stopper = new SessionExecutionStopper(sessions, executions, registry, control, pending);
 
     @Test

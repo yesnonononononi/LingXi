@@ -136,6 +136,16 @@ export class AgentAPI {
     return http.post<unknown, Result<void>>(`/a/completion/${sessionId}/pending/resume`);
   }
 
+  /**
+   * 重排队列：请求体是这条会话队列的**全量 id 顺序**。
+   *
+   * <p>客户端顺序过期（期间被撤销或被派发）会被服务端拒掉，调用方随后回查真实顺序即可 ——
+   * 所以这里不做「插到某条之前」的相对位移，省掉一次「目标行刚好没了」的对账。</p>
+   */
+  static reorderPendingCommands(sessionId: string, ids: string[]): Promise<Result<void>> {
+    return http.put<unknown, Result<void>>(`/a/completion/${sessionId}/pending/order`, {ids});
+  }
+
   /** 单条「继续」：只放行这一条，不会顺带放行队列里其它失败任务。 */
   static confirmPendingCommand(sessionId: string, pendingId: string): Promise<Result<void>> {
     return http.post<unknown, Result<void>>(

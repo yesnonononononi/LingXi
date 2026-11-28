@@ -48,6 +48,8 @@ public class PendingTaskRepositoryImpl extends AbstractRepository<PendingTask, P
         return PendingTaskPO.builder()
                 .id(entity.getId())
                 .sessionId(entity.getSessionId())
+                // 新任务的顺序初值取雪花 id：它单调递增，于是新行天然排在队尾。
+                .sortOrder(entity.getId())
                 .inputText(entity.getInput())
                 .attachments(writeAttachments(entity.getAttachments()))
                 .modelId(entity.getModelId())
@@ -76,19 +78,30 @@ public class PendingTaskRepositoryImpl extends AbstractRepository<PendingTask, P
     public List<PendingTask> findBySession(long sessionId) {
         return findListBy(new LambdaQueryWrapper<PendingTaskPO>()
                 .eq(PendingTaskPO::getSessionId, sessionId)
-                .orderByAsc(PendingTaskPO::getId));
+                .orderByAsc(PendingTaskPO::getSortOrder));
     }
 
     @Override
     public Optional<PendingTask> findDispatchableHead(long sessionId) {
-        // 只取 id 最小的一行，再判它能不能发：不能就给空，绝不继续捞第二条。
+        // 只取顺序最前的一行，再判它能不能发：不能就给空，绝不继续捞第二条。
         PendingTaskPO head = pendingTaskMapper.selectOne(new LambdaQueryWrapper<PendingTaskPO>()
                 .eq(PendingTaskPO::getSessionId, sessionId)
-                .orderByAsc(PendingTaskPO::getId)
+                .orderByAsc(PendingTaskPO::getSortOrder)
                 .last("LIMIT 1"));
         return Optional.ofNullable(head)
                 .filter(row -> PendingTaskStatus.PENDING.name().equals(row.getStatus()))
                 .map(this::toModel);
+    }
+
+    @Override
+    public void renumber(long sessionId, List<Long> orderedIds) {
+        for (int position = 0; position < orderedIds.size(); position++) {
+            // 显式 set 才能绕过 sort_order 上的 updateStrategy = NEVER（那一列只允许这样写）。
+            pendingTaskMapper.update(null, new LambdaUpdateWrapper<PendingTaskPO>()
+                    .eq(PendingTaskPO::getSessionId, sessionId)
+                    .eq(PendingTaskPO::getId, orderedIds.get(position))
+                    .set(PendingTaskPO::getSortOrder, (long) position));
+        }
     }
 
     @Override

@@ -21,6 +21,7 @@ import com.summit.dp.workflow.application.pending.PendingTaskAdmission;
 import com.summit.dp.workflow.application.pending.PendingTaskBootSweeper;
 import com.summit.dp.workflow.application.pending.PendingQueueChanged;
 import com.summit.dp.workflow.application.pending.PendingTaskDispatcher;
+import com.summit.dp.workflow.application.pending.PendingTaskOrdering;
 import com.summit.dp.workflow.application.pending.PendingTaskService;
 import com.summit.dp.workflow.application.pending.PendingTaskSnapshot;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
@@ -61,7 +62,7 @@ class PendingTaskDispatcherTest {
     /** 队列事件记录器：服务层写点与受理消费共用一份，才能断言「谁改了行、谁通知了界面」。 */
     private final PendingTaskTestSupport.RecordingEvents events = new PendingTaskTestSupport.RecordingEvents();
     private final PendingTaskService service =
-            new PendingTaskService(rows, files, new ChatInputRules(200_000), drafts, events);
+            new PendingTaskService(rows, files, new ChatInputRules(200_000), drafts, new PendingTaskOrdering(rows), events);
     private final PendingTaskDispatcher dispatcher = new PendingTaskDispatcher(service, files,
             new PendingTaskAdmission(chatExecutor, rows, registry, events),
             requestPreparer, chatExecutor, registry, executionStates, sessions,

@@ -16,6 +16,7 @@ import com.summit.dp.shared.support.InputTestSupport;
 import com.summit.dp.turn.domain.model.ChatTurn;
 import com.summit.dp.turn.domain.repo.ChatTurnRepository;
 import com.summit.dp.workflow.application.chat.*;
+import com.summit.dp.workflow.application.pending.PendingTaskOrdering;
 import com.summit.dp.workflow.application.pending.PendingTaskService;
 import com.summit.dp.workflow.pending.PendingTaskTestSupport;
 import com.summit.dp.workflow.application.lifecycle.SuspendedExecutionResumer;
@@ -50,7 +51,8 @@ class InputTurnContinuationTest {
     private final PendingTaskTestSupport.InMemoryRepository pendingRows = new PendingTaskTestSupport.InMemoryRepository();
     private final PendingTaskService pendingChats = new PendingTaskService(pendingRows,
             new PendingTaskTestSupport.InMemoryAttachmentStore(), new ChatInputRules(200_000),
-            mock(SessionDraftImageStore.class), new PendingTaskTestSupport.RecordingEvents());
+            mock(SessionDraftImageStore.class), new PendingTaskOrdering(pendingRows),
+            new PendingTaskTestSupport.RecordingEvents());
     private final InputTurnContinuation service = new InputTurnContinuation(executions, turns, registry, mail,
             admission, preparer, executor,
             new StaticListableBeanFactory(Map.of("wakeups", wakeups)).getBeanProvider(InputWakeupService.class), pendingChats);

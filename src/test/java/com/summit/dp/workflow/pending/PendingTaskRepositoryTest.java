@@ -211,4 +211,33 @@ class PendingTaskRepositoryTest {
         assertTrue(repository.findById(taskId).isPresent(),
                 "回滚后行必须回来：删行若跑到受理事务之外，这里就永久补不回来了");
     }
+
+    /**
+     * 重排必须真的改派发顺序，并且**不能被后续的普通更新还原**。
+     *
+     * <p>后半句是这次改动的关键赌注：{@code updateById} 会把整份 PO 回写一遍，
+     * 顺序列若跟着写，「暂停 / 继续 / 失败」任意一次落库都会把顺序按 id 还原回去 ——
+     * 用户看到的是「刚拖完就自己跳回原位」，而且只有真库能验出来。</p>
+     */
+    @Test
+    void reorderChangesDispatchOrderAndSurvivesOrdinaryUpdates() {
+        long first = savePending();
+        long second = savePending();
+        long third = savePending();
+
+        repository.renumber(SESSION, List.of(third, first, second));
+
+        List<Long> reordered = repository.findBySession(SESSION).stream().map(PendingTask::getId).toList();
+        assertEquals(List.of(third, first, second), reordered, "快照顺序必须跟着重排走");
+        assertEquals(third, repository.findDispatchableHead(SESSION).orElseThrow().getId(),
+                "派发只认队头，队头必须换成重排后的第一条");
+
+        PendingTask head = repository.findById(third).orElseThrow();
+        head.fail("模型调用失败", Instant.now());
+        repository.updateById(head);
+
+        assertEquals(List.of(third, first, second),
+                repository.findBySession(SESSION).stream().map(PendingTask::getId).toList(),
+                "普通更新不能把顺序按 id 还原：顺序列必须排除在 updateById 之外");
+    }
 }

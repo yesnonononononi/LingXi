@@ -158,6 +158,14 @@ export function usePendingChatQueue(sessionId: Readonly<Ref<string | null>>) {
      */
     update: (id: string, request: PendingTaskUpdate) =>
       change(owner => AgentAPI.updatePendingCommand(owner, id, request)),
+    /**
+     * 重排：把整条队列按新顺序提交。
+     *
+     * <p>这里不先改本地快照：顺序的权威在库里，写完 `change` 必然回查一次。
+     * 乐观重排一旦被拒（比如期间某条已被派发掉），界面就得自己回滚，
+     * 等于多造一份注定过期的真相。</p>
+     */
+    reorder: (ids: string[]) => change(owner => AgentAPI.reorderPendingCommands(owner, ids)),
     resume: () => change(owner => AgentAPI.resumePendingCommands(owner)),
   };
 }

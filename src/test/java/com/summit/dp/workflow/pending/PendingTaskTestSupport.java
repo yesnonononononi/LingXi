@@ -36,9 +36,11 @@ public final class PendingTaskTestSupport {
     private PendingTaskTestSupport() {
     }
 
-    /** 内存仓储：按 id 升序返回，与 {@code order by id} 对齐。 */
+    /** 内存仓储：按 sort_order 升序返回，与磁盘实现的 {@code order by sort_order} 对齐。 */
     public static final class InMemoryRepository implements PendingTaskRepository {
         private final Map<Long, PendingTask> rows = new LinkedHashMap<>();
+        /** 顺序列只存在于库里（领域模型不带位置），替身自己留一份，重排才有意义。 */
+        private final Map<Long, Long> positions = new LinkedHashMap<>();
         private boolean failOnDelete;
 
         /** 让删除动作失败，用来验证「删任务行必须在新轮次落库同一事务里」。 */
@@ -53,6 +55,8 @@ public final class PendingTaskTestSupport {
         @Override
         public void save(PendingTask entity) {
             rows.put(entity.getId(), entity);
+            // 与磁盘实现同口径：新行的顺序初值取 id（排在队尾）；已有行不会被 save 挪位。
+            positions.putIfAbsent(entity.getId(), entity.getId());
         }
 
         @Override
@@ -61,6 +65,7 @@ public final class PendingTaskTestSupport {
                 throw new ClientException("删除待发送任务失败");
             }
             rows.remove(entity.getId());
+            positions.remove(entity.getId());
         }
 
         @Override
@@ -96,8 +101,15 @@ public final class PendingTaskTestSupport {
         public List<PendingTask> findBySession(long sessionId) {
             return rows.values().stream()
                     .filter(task -> task.getSessionId() == sessionId)
-                    .sorted(Comparator.comparingLong(PendingTask::getId))
+                    .sorted(Comparator.comparingLong(task -> positions.getOrDefault(task.getId(), task.getId())))
                     .toList();
+        }
+
+        @Override
+        public void renumber(long sessionId, List<Long> orderedIds) {
+            for (int position = 0; position < orderedIds.size(); position++) {
+                positions.put(orderedIds.get(position), (long) position);
+            }
         }
 
         @Override
@@ -146,7 +158,10 @@ public final class PendingTaskTestSupport {
             List<Long> doomed = rows.values().stream()
                     .filter(task -> task.getSessionId() == sessionId)
                     .map(PendingTask::getId).toList();
-            doomed.forEach(rows::remove);
+            doomed.forEach(id -> {
+                rows.remove(id);
+                positions.remove(id);
+            });
             return doomed.size();
         }
     }
