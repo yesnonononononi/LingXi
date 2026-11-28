@@ -75,6 +75,33 @@ class H2SchemaMigrationTest {
         assertTrue(rejected.getMessage().contains("V20__file_record_rollback.sql"));
     }
 
+    @Test
+    @DisplayName("V40 在 V39 旧库上升级：既有固定间隔任务的间隔与状态一字不动，新列按缺省值补齐")
+    void scheduledTaskCronColumnsUpgradeOnLegacyDatabase() {
+        H2TestDatabase database = newDatabase("v40-legacy");
+        H2SchemaInitializer initializer = new H2SchemaInitializer();
+        List<SchemaScript> all = loader.load(H2Storage.SCHEMA_LOCATION);
+        List<SchemaScript> upTo39 = all.stream().filter(script -> script.version() < 40).toList();
+        assertEquals(upTo39.size(), initializer.initialize(database, upTo39));
+
+        database.execute("INSERT INTO scheduled_task (id, input_text, permission_mode, interval_ms,"
+                + " retry_interval_percent, success_count, max_consecutive_retries, consecutive_retry_count, status,"
+                + " next_run_at, created_at, updated_at)"
+                + " VALUES (1, '巡检', 'READ_ONLY_REVIEW', 600000, 10, 0, 0, 0, 'ACTIVE',"
+                + " TIMESTAMP '2026-11-01 00:00:00', TIMESTAMP '2026-11-01 00:00:00', TIMESTAMP '2026-11-01 00:00:00')");
+
+        assertEquals(all.size() - upTo39.size(), initializer.initialize(database), "V40 必须能在旧库上执行");
+
+        assertEquals("FIXED_INTERVAL", database.queryString("SELECT schedule_type FROM scheduled_task WHERE id = 1"),
+                "历史行按缺省判别码补齐，语义与升级前一致");
+        assertEquals("600000", database.queryString("SELECT interval_ms FROM scheduled_task WHERE id = 1"),
+                "历史间隔不能被升级改写");
+        assertEquals("YES", database.queryString("SELECT IS_NULLABLE FROM INFORMATION_SCHEMA.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = 'PUBLIC' AND TABLE_NAME = 'SCHEDULED_TASK'"
+                        + " AND COLUMN_NAME = 'INTERVAL_MS'"),
+                "cron 任务没有固定间隔，这一列必须允许为空");
+    }
+
     @AfterEach
     void cleanUp() {
         for (H2TestDatabase database : databases) {

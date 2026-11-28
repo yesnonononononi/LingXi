@@ -10,17 +10,32 @@
 3. **默认只读 + 显式放宽 + 无沙箱隔离**。默认权限档位为 `READ_ONLY_REVIEW`（放宽自全局 Plan 限定），支持单任务调整为 `DELEGATED_APPROVAL` 或 `FULL_ACCESS`（不允许 `APPROVAL_REQUIRED`）；工作空间强制使用 `WorkspaceType.LOCAL`（未绑定工作空间时为 `WorkspaceType.NONE`），不触发 Windows 专属沙箱。
 4. **每次触发独立成会话，生命周期完全归用户**。每次执行通过 `SessionService#createScheduledSession` 新建 `source = SCHEDULED`、`draft_key = NULL` 的正式根会话（不碰草稿复用），普通聊天侧栏默认屏蔽它们；删除定时任务仅删任务定义与持久化附件，**绝不级联删除**审计会话。
 
-## 二、持久化结构（V38）
+## 二、持久化结构（V38 + V40）
 
 ### 1. `scheduled_task`（调度真源）
 
 | 字段分组 | 关键列 | 语义 |
 | --- | --- | --- |
 | 任务载荷 | `id`、`title`、`input_text`（CLOB）、`attachments`（CLOB JSON）、`model_id`、`agent_id`、`workspace_id` | 对应 `ChatCommand` 持久化子集；图片附件持久化在 `${lingxi.data.dir}/scheduled-attachments/<taskId>/` |
-| 权限与间隔 | `permission_mode`、`interval_ms`、`retry_interval_percent` | 权限默认 `READ_ONLY_REVIEW`；`retry_interval_percent`（1~100）决定失败重试延迟 `max(5000ms, round(interval_ms * %))` |
+| 权限与调度 | `permission_mode`、`schedule_type`、`interval_ms`、`cron_expression`、`timezone`、`retry_interval_percent` | 权限默认 `READ_ONLY_REVIEW`；`schedule_type` 为 `FIXED_INTERVAL`（看 `interval_ms`）或 `CRON`（看 `cron_expression` + `timezone`，此时 `interval_ms` 为空） |
 | 成功与重试预算 | `target_success_count`、`success_count`、`max_consecutive_retries`、`consecutive_retry_count` | `target_success_count` 为空表示无限循环；连续重试达上限后**归零**并等下一正常周期 |
 | 状态与防重入 | `status`、`current_execution_id`、`current_session_id`、`last_run_status`、`last_session_id`、`last_error` | `status` 取值 `ACTIVE` / `RUNNING` / `PAUSED` / `COMPLETED`；单飞抢占索引 `(status, next_run_at)` |
-| 时间线（UTC） | `next_run_at`、`last_started_at`、`last_finished_at`、`created_at`、`updated_at` | `next_run_at` 按**上次完成时间**顺延 |
+| 时间线（UTC） | `next_run_at`、`last_started_at`、`last_finished_at`、`created_at`、`updated_at` | `next_run_at` 一律由调度规范 `ScheduleSpec#nextAfter(reference)` 给出 |
+
+### 1.1 调度规范（`ScheduleSpec`）
+
+聚合根不认 `interval_ms`，只认两个实现（`com.summit.dp.workflow.domain.scheduled.model`）：
+
+| 实现 | 下次触发点 | 失败重试延迟 |
+| --- | --- | --- |
+| `FixedIntervalSchedule(intervalMs)` | 参考时刻 `+ intervalMs`（最小 10s） | `max(5000ms, round(intervalMs * retry_interval_percent%))` |
+| `CronSchedule(expression, zone)` | 参考时刻之后的第一个日历格点（5 段：分 时 日 月 周） | 固定 60s，且不越过下一个格点（下限 5s） |
+
+- **只收 5 段**：调度器 5 秒一轮扫表，含秒位的 6 段表达式会稳定漂移甚至跳点；解析交给 Spring `CronExpression`（内部补秒位 `0`），不引第三方库。
+- **时区随表达式落库**：时间列按 UTC 存，`timezone` 记业务时区，创建时固化；用户之后改系统时区不会让「每天 9 点」漂到别的时刻。
+- **无后续格点即收口**：`nextAfter` 返回 `null`（如 `0 0 30 2 *`）时任务直接置 `COMPLETED`，不留「等待中但永不触发」的 `ACTIVE` 任务。
+- **停机期间错过的格点最多补跑一次**：`findDue` 用 `next_run_at <= now`，应用重启后立刻触发一次，结算后重算下一格，不做批量追补。
+- **历史行无需迁移**：V40 之前写入的行没有 `schedule_type`，判别码缺省即 `FIXED_INTERVAL`，与这些行的实际语义一致。
 
 ### 2. `session` 增量列
 
@@ -42,11 +57,11 @@ flowchart TD
     Claim -->|抢占成功| Prep["tracker.register + 推 STARTED 通知<br/>→ prepareForScheduled(LOCAL/NONE) → admit → submitAsync"]
     Prep -->|受理/提交前异常| FailPre["finishRoot(若已占) + settleFailure"]
     Prep -->|正常异步执行| End["ScheduledTaskTurnPostEndListener (@Order -850)<br/>在执行锁外按 executionId 幂等结算"]
-    End -->|completed| S1["successCount+1, retry=0<br/>达标置 COMPLETED, 否则 lastFinishedAt + intervalMs"]
-    End -->|cancelled| S2["retry=0, 保持非 PAUSED 则 lastFinishedAt + intervalMs"]
+    End -->|completed| S1["successCount+1, retry=0<br/>达标置 COMPLETED, 否则 ScheduleSpec.nextAfter(lastFinishedAt)"]
+    End -->|cancelled| S2["retry=0, 保持非 PAUSED 则 ScheduleSpec.nextAfter(lastFinishedAt)"]
     End -->|failed| S3{"consecutiveRetryCount < max?"}
-    S3 -->|是| S4["retry+1, next = lastFinishedAt + max(5s, interval*%)<br/>推 RETRY_SCHEDULED"]
-    S3 -->|否| S5["retry 归零, status=ACTIVE, next = lastFinishedAt + intervalMs<br/>推 FAILED"]
+    S3 -->|是| S4["retry+1, next = lastFinishedAt + ScheduleSpec.retryDelayMs<br/>推 RETRY_SCHEDULED"]
+    S3 -->|否| S5["retry 归零, status=ACTIVE<br/>next = ScheduleSpec.nextAfter(lastFinishedAt)，推 FAILED"]
 ```
 
 - **抢占与空会话清理**：`ScheduledTaskRepositoryImpl#claimForRun` 以 `WHERE id = ? AND status = 'ACTIVE' AND next_run_at <= ?` 原子置为 `RUNNING`；若抢占落空，立即删除刚建出的空会话，不留空壳。
@@ -83,5 +98,5 @@ flowchart TD
 
 ## 七、验证方式
 
-- **后端**：`H2SchemaPoConsistencyTest`（表/PO/CLOB/时间列守卫）、`WorkflowDependencyTest`（模块依赖方向守卫）、`ScheduledTaskSettlementTest`（推进/百分比重试/耗尽归零/达标完结/暂停/崩溃恢复）、`ScheduledTaskUnattendedGuardTest`（权限解析/工具禁用/审批降级/交互工具与目标和记忆沉淀隔离）。
+- **后端**：`H2SchemaPoConsistencyTest`（表/PO/CLOB/时间列守卫）、`WorkflowDependencyTest`（模块依赖方向守卫）、`ScheduledTaskSettlementTest`（推进/百分比重试/耗尽归零/达标完结/暂停/崩溃恢复）、`CronScheduleTest`（格点/时区/表达式校验/重试窗口/无后续格点收口/不随时间漂移）、`ScheduledTaskUnattendedGuardTest`（权限解析/工具禁用/审批降级/交互工具与目标和记忆沉淀隔离）。
 - **前端**：`vue-tsc --noEmit`、`tests/scheduledTaskNotifications.test.ts`（通知卡转换、去重限长过期、侧栏过滤）、`tests/devProxyPrefixes.test.ts`（`/scheduled-tasks` 代理前缀守卫）、`tests/noNativeAlert.test.cjs`。

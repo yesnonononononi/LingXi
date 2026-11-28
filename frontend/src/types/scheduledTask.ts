@@ -1,3 +1,6 @@
+/** 调度类型：固定间隔（跑完歇 N 毫秒）/ cron 日历表达式（5 段：分 时 日 月 周）。 */
+export type ScheduledTaskScheduleType = 'FIXED_INTERVAL' | 'CRON';
+
 export type ScheduledTaskPermissionMode = 'READ_ONLY_REVIEW' | 'DELEGATED_APPROVAL' | 'FULL_ACCESS';
 
 /** 调度生命周期；「此刻是否在跑」由 {@link ScheduledTaskVO.running} 单独表达。 */
@@ -30,7 +33,13 @@ export interface ScheduledTaskVO {
   agentId?: string | null;
   workspaceId?: string | null;
   permissionMode: ScheduledTaskPermissionMode;
-  intervalMs: number;
+  scheduleType: ScheduledTaskScheduleType;
+  /** 固定间隔毫秒；cron 任务为 null。 */
+  intervalMs: number | null;
+  /** 5 段 cron 表达式；固定间隔任务为 null。 */
+  cronExpression?: string | null;
+  /** cron 的业务时区标识；固定间隔任务为 null。 */
+  timezone?: string | null;
   retryIntervalPercent: number;
   targetSuccessCount?: number | null;
   successCount: number;
@@ -58,7 +67,13 @@ export interface ScheduledTaskCommand {
   agentId?: string | null;
   workspaceId?: string | null;
   permissionMode: ScheduledTaskPermissionMode;
-  intervalMs: number;
+  scheduleType: ScheduledTaskScheduleType;
+  /** 固定间隔毫秒，仅固定间隔调度使用。 */
+  intervalMs?: number | null;
+  /** 5 段 cron 表达式，仅 cron 调度使用。 */
+  cronExpression?: string | null;
+  /** cron 的业务时区标识，留空由后端取运行环境时区。 */
+  timezone?: string | null;
   retryIntervalPercent: number;
   targetSuccessCount?: number | null;
   maxConsecutiveRetries: number;

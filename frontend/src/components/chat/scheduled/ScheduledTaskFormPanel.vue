@@ -9,7 +9,7 @@ import { computed, reactive, ref } from 'vue';
 import LxSelect from '../../common/LxSelect.vue';
 import { t } from '../../../i18n';
 import type { AgentVO, ModelConfig, WorkspaceVO } from '../../../types/chat';
-import type { ScheduledTaskCommand, ScheduledTaskPermissionMode, ScheduledTaskVO } from '../../../types/scheduledTask';
+import type { ScheduledTaskCommand, ScheduledTaskPermissionMode, ScheduledTaskScheduleType, ScheduledTaskVO } from '../../../types/scheduledTask';
 import type { SelectOption } from '../../../types/ui';
 
 const props = defineProps<{
@@ -36,6 +36,10 @@ type FormState = {
    */
   /** 间隔以「秒」为唯一编辑单位：毫秒只能由整秒换算而来，往返无损。 */
   intervalSeconds: number | '';
+  /** 调度类型：固定间隔或 cron，决定提交哪一组调度参数。 */
+  scheduleType: ScheduledTaskScheduleType;
+  /** 5 段 cron 表达式（分 时 日 月 周）；语法对错由后端权威判定。 */
+  cronExpression: string;
   retryPercent: number | '';
   /** 留空 = 不限次数。 */
   targetSuccess: number | '';
@@ -52,6 +56,8 @@ function defaultForm(): FormState {
     title: '',
     inputText: '',
     intervalSeconds: 600,
+    scheduleType: 'FIXED_INTERVAL',
+    cronExpression: '',
     retryPercent: 10,
     targetSuccess: '',
     maxRetries: 0,
@@ -71,6 +77,12 @@ const pendingFiles = ref<File[]>([]);
  * 下拉选项全部用字符串值：LxSelect 的比较契约是按字符串，空串即「不绑定 / 用默认」，
  * 与表单里 modelId/agentId/workspaceId 的空串语义天然一致。
  */
+/** 调度方式：两选项互斥，选中哪一方就只提交哪一方的参数。 */
+const scheduleTypeOptions = computed<SelectOption<ScheduledTaskScheduleType>[]>(() => [
+  { value: 'FIXED_INTERVAL', label: t('chat.scheduledTasks.scheduleType.fixedInterval') },
+  { value: 'CRON', label: t('chat.scheduledTasks.scheduleType.cron') },
+]);
+
 const permissionOptions = computed<SelectOption<ScheduledTaskPermissionMode>[]>(() => [
   { value: 'READ_ONLY_REVIEW', label: t('chat.scheduledTasks.permissions.readOnly') },
   { value: 'DELEGATED_APPROVAL', label: t('chat.scheduledTasks.permissions.delegated') },
@@ -103,7 +115,9 @@ function openEdit(task: ScheduledTaskVO): void {
   Object.assign(form, {
     title: task.title ?? '',
     inputText: task.inputText,
-    intervalSeconds: Math.round(task.intervalMs / 1000),
+    intervalSeconds: Math.round((task.intervalMs ?? 600_000) / 1000),
+    scheduleType: task.scheduleType ?? 'FIXED_INTERVAL',
+    cronExpression: task.cronExpression ?? '',
     retryPercent: task.retryIntervalPercent,
     targetSuccess: task.targetSuccessCount ?? '',
     maxRetries: task.maxConsecutiveRetries,
@@ -136,14 +150,29 @@ function removePendingFile(index: number): void {
   pendingFiles.value.splice(index, 1);
 }
 
+/**
+ * cron 的业务时区：由浏览器报它当前所在时区，后端只在留空时才回落到运行环境时区。
+ * 落库后固定，之后改系统时区也不会让「每天 9 点」漂到别的时刻。
+ */
+function browserTimeZone(): string | null {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
+}
+
 function submit(): void {
   if (!form.inputText.trim()) {
     emit('invalid', t('chat.scheduledTasks.validation.inputRequired'));
     return;
   }
-  // 下限（10 秒）由后端权威校验，前端不复刻该常量，避免两处口径打架；这里只挡「空/非数字/非正数」。
+  // 前端只挡「空 / 非数字 / 非正数」与「cron 表达式为空」；间隔下限（10 秒）与 cron 语法
+  // 都由后端权威校验 —— 两处各写一份必然漂移。
+  const isCron = form.scheduleType === 'CRON';
   const intervalSeconds = Number(form.intervalSeconds);
-  if (!Number.isFinite(intervalSeconds) || intervalSeconds <= 0) {
+  if (isCron) {
+    if (!form.cronExpression.trim()) {
+      emit('invalid', t('chat.scheduledTasks.validation.cronRequired'));
+      return;
+    }
+  } else if (!Number.isFinite(intervalSeconds) || intervalSeconds <= 0) {
     emit('invalid', t('chat.scheduledTasks.validation.intervalInvalid'));
     return;
   }
@@ -161,7 +190,10 @@ function submit(): void {
     agentId: form.agentId || null,
     workspaceId: form.workspaceId || null,
     permissionMode: form.permission,
-    intervalMs: Math.round(intervalSeconds * 1000),
+    scheduleType: form.scheduleType,
+    intervalMs: isCron ? null : Math.round(intervalSeconds * 1000),
+    cronExpression: isCron ? form.cronExpression.trim() : null,
+    timezone: isCron ? browserTimeZone() : null,
     retryIntervalPercent: Math.min(100, Math.max(1, Math.round(Number(form.retryPercent || 10)))),
     targetSuccessCount,
     maxConsecutiveRetries: Math.max(0, Math.round(Number(form.maxRetries || 0))),
@@ -206,8 +238,30 @@ defineExpose({ openCreate, openEdit, markUploadRetry });
       />
     </label>
 
-    <div class="grid grid-cols-4 gap-3">
+    <div class="grid grid-cols-2 gap-3">
       <label class="flex flex-col gap-1">
+        <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.scheduleType') }}</span>
+        <LxSelect
+          id="scheduled-task-schedule-type"
+          v-model="form.scheduleType"
+          data-testid="scheduled-schedule-type-select"
+          :label="t('chat.scheduledTasks.fields.scheduleType')"
+          :options="scheduleTypeOptions"
+        />
+      </label>
+      <label v-if="form.scheduleType === 'CRON'" class="flex flex-col gap-1">
+        <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.cronExpression') }}</span>
+        <input
+          v-model="form.cronExpression"
+          type="text"
+          class="rounded-lg border border-lx-border bg-lx-surface-elevated px-3 py-1.5 text-lx-primary outline-none focus:border-lx-accent"
+          :placeholder="t('chat.scheduledTasks.fields.cronPlaceholder')"
+        />
+      </label>
+    </div>
+
+    <div class="grid grid-cols-4 gap-3">
+      <label v-if="form.scheduleType === 'FIXED_INTERVAL'" class="flex flex-col gap-1">
         <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.intervalSeconds') }}</span>
         <input
           v-model.number="form.intervalSeconds"

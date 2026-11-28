@@ -12,11 +12,14 @@ import java.util.List;
  *
  * <p>核心口径：</p>
  * <ul>
- *   <li>下一次正常触发时间严格按<b>上次完成时间</b>顺延：{@code lastFinishedAt + intervalMs}；</li>
- *   <li>单轮失败后若连续重试次数未达上限，则在 {@code intervalMs * retryIntervalPercent / 100}
- *       的短窗口后重试（不做退避，受 {@value #MIN_RETRY_DELAY_MS} ms 下限约束）；</li>
+ *   <li>下一次正常触发时间一律由 {@link ScheduleSpec#nextAfter(Instant)} 给出：固定间隔是
+ *       {@code lastFinishedAt + intervalMs}，cron 是「参考时刻之后的第一个日历格点」；</li>
+ *   <li>单轮失败后若连续重试次数未达上限，则在 {@link ScheduleSpec#retryDelayMs(int, Instant)}
+ *       给出的短窗口后重试（不做退避，受 {@value ScheduleSpec#MIN_RETRY_DELAY_MS} ms 下限约束）；</li>
  *   <li>连续重试耗尽仍失败时：<b>归零 {@code consecutiveRetryCount}</b>，任务保持 {@code ACTIVE}
- *       等待下一正常周期，不因单次或局部失败永久停摆。</li>
+ *       等待下一正常周期，不因单次或局部失败永久停摆；</li>
+ *   <li>调度规范宣称「没有下一次」时（cron 表达式已无后续格点）任务收为 {@code COMPLETED}，
+ *       不留永不触发的 {@code ACTIVE} 任务。</li>
  * </ul>
  */
 @Getter
@@ -24,8 +27,8 @@ import java.util.List;
 public class ScheduledTask {
 
     /** 防止定时间隔较短 + 百分比很小时算出过小延迟打爆模型接口。 */
-    public static final long MIN_RETRY_DELAY_MS = 5_000L;
-    public static final long MIN_INTERVAL_MS = 10_000L;
+    public static final long MIN_RETRY_DELAY_MS = ScheduleSpec.MIN_RETRY_DELAY_MS;
+    public static final long MIN_INTERVAL_MS = FixedIntervalSchedule.MIN_INTERVAL_MS;
     private static final int MAX_ERROR_LENGTH = 500;
 
     private final Long id;
@@ -39,7 +42,8 @@ public class ScheduledTask {
     @Builder.Default
     private AgentPermissionMode permissionMode = AgentPermissionMode.READ_ONLY_REVIEW;
 
-    private long intervalMs;
+    /** 调度规范：固定间隔或 cron，所有触发时间与重试窗口都由它计算。 */
+    private final ScheduleSpec schedule;
     @Builder.Default
     private int retryIntervalPercent = 10;
     private Integer targetSuccessCount;
@@ -66,13 +70,12 @@ public class ScheduledTask {
         return currentExecutionId != null;
     }
 
-    /** 计算单次失败后的固定比例重试延迟（不做指数退避）。 */
-    public long computeRetryDelayMs() {
-        double scaled = intervalMs * (Math.clamp(retryIntervalPercent, 1, 100) / 100.0);
-        return Math.max(MIN_RETRY_DELAY_MS, Math.round(scaled));
+    /** 计算单次失败后的重试延迟（不做指数退避）；口径由调度规范决定。 */
+    public long computeRetryDelayMs(Instant reference) {
+        return schedule.retryDelayMs(retryIntervalPercent, reference);
     }
 
-    /** 成功结算：成功计数 +1、重试计数归零，达标则 COMPLETED，否则按上次完成时间顺延。 */
+    /** 成功结算：成功计数 +1、重试计数归零，达标则 COMPLETED，否则按调度规范推进。 */
     public ScheduledTaskSettlementPhase settleSuccess(Instant finishedAt) {
         Instant end = finishedAt == null ? Instant.now() : finishedAt;
         this.successCount++;
@@ -92,7 +95,7 @@ public class ScheduledTask {
             this.nextRunAt = null;
         } else if (this.status != ScheduledTaskStatus.PAUSED) {
             this.status = ScheduledTaskStatus.ACTIVE;
-            this.nextRunAt = end.plusMillis(intervalMs);
+            advanceOrComplete(end);
         } else {
             this.nextRunAt = null;
         }
@@ -124,17 +127,17 @@ public class ScheduledTask {
         if (this.consecutiveRetryCount < this.maxConsecutiveRetries) {
             this.consecutiveRetryCount++;
             this.status = ScheduledTaskStatus.ACTIVE;
-            this.nextRunAt = end.plusMillis(computeRetryDelayMs());
+            this.nextRunAt = end.plusMillis(computeRetryDelayMs(end));
             return ScheduledTaskSettlementPhase.RETRY_SCHEDULED;
         }
         // 连续重试次数已达上限：归零后保持 ACTIVE 等下一正常周期继续工作。
         this.consecutiveRetryCount = 0;
         this.status = ScheduledTaskStatus.ACTIVE;
-        this.nextRunAt = end.plusMillis(intervalMs);
+        advanceOrComplete(end);
         return ScheduledTaskSettlementPhase.FAILED;
     }
 
-    /** 用户主动取消本次运行：归零连续重试计数并按完成时间等下一周期，不触发失败重试。 */
+    /** 用户主动取消本次运行：归零连续重试计数并按调度规范等下一周期，不触发失败重试。 */
     public ScheduledTaskSettlementPhase settleCancelled(Instant finishedAt) {
         Instant end = finishedAt == null ? Instant.now() : finishedAt;
         this.consecutiveRetryCount = 0;
@@ -150,7 +153,7 @@ public class ScheduledTask {
 
         if (this.status != ScheduledTaskStatus.PAUSED) {
             this.status = ScheduledTaskStatus.ACTIVE;
-            this.nextRunAt = end.plusMillis(intervalMs);
+            advanceOrComplete(end);
         } else {
             this.nextRunAt = null;
         }
@@ -178,7 +181,26 @@ public class ScheduledTask {
         }
         this.consecutiveRetryCount = 0;
         this.status = ScheduledTaskStatus.ACTIVE;
-        this.nextRunAt = runImmediately ? ts : ts.plusMillis(intervalMs);
+        if (runImmediately) {
+            this.nextRunAt = ts;
+        } else {
+            advanceOrComplete(ts);
+        }
+    }
+
+    /**
+     * 推进到参考时刻之后的下一个触发点。
+     *
+     * <p>调度规范返回 {@code null} 表示「表达式已无后续触发点」，此时任务直接收为
+     * {@code COMPLETED}：留着 {@code ACTIVE} + {@code nextRunAt=null} 会让任务永远不被扫到，
+     * 用户面对一个「等待中但永不运行」的任务无从判断。
+     */
+    private void advanceOrComplete(Instant reference) {
+        Instant next = schedule.nextAfter(reference);
+        this.nextRunAt = next;
+        if (next == null) {
+            this.status = ScheduledTaskStatus.COMPLETED;
+        }
     }
 
     private static String truncateError(String error) {

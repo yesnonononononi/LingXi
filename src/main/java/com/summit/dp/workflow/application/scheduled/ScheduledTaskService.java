@@ -9,8 +9,12 @@ import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.application.chat.ChatInputRules;
+import com.summit.dp.workflow.domain.scheduled.model.CronSchedule;
+import com.summit.dp.workflow.domain.scheduled.model.FixedIntervalSchedule;
+import com.summit.dp.workflow.domain.scheduled.model.ScheduleSpec;
 import com.summit.dp.workflow.domain.scheduled.model.ScheduledTask;
 import com.summit.dp.workflow.domain.scheduled.model.ScheduledTaskAttachment;
+import com.summit.dp.workflow.domain.scheduled.model.ScheduledTaskScheduleType;
 import com.summit.dp.workflow.domain.scheduled.model.ScheduledTaskStatus;
 import com.summit.dp.workflow.domain.scheduled.repo.ScheduledTaskRepository;
 import com.summit.dp.workspace.application.service.WorkspaceService;
@@ -21,8 +25,11 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.time.DateTimeException;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
@@ -33,6 +40,9 @@ import java.util.Objects;
 @Service
 @RequiredArgsConstructor
 public class ScheduledTaskService {
+
+    /** 未指定间隔时的缺省值：10 分钟。 */
+    private static final long DEFAULT_INTERVAL_MS = 600_000L;
 
     private final ScheduledTaskRepository repository;
     private final ScheduledTaskAttachmentStore attachmentStore;
@@ -55,6 +65,7 @@ public class ScheduledTaskService {
         ValidatedInput input = validate(command);
         Instant now = Instant.now();
         boolean runImmediately = Boolean.TRUE.equals(command.runImmediately());
+        Instant nextRunAt = runImmediately ? now : input.schedule().nextAfter(now);
         ScheduledTask task = ScheduledTask.builder()
                 .id(IdUtil.getSnowflakeNextId())
                 .title(input.title())
@@ -64,14 +75,15 @@ public class ScheduledTaskService {
                 .agentId(input.agentId())
                 .workspaceId(input.workspaceId())
                 .permissionMode(input.permissionMode())
-                .intervalMs(input.intervalMs())
+                .schedule(input.schedule())
                 .retryIntervalPercent(input.retryIntervalPercent())
                 .targetSuccessCount(input.targetSuccessCount())
                 .successCount(0)
                 .maxConsecutiveRetries(input.maxConsecutiveRetries())
                 .consecutiveRetryCount(0)
-                .status(ScheduledTaskStatus.ACTIVE)
-                .nextRunAt(runImmediately ? now : now.plusMillis(input.intervalMs()))
+                // 表达式已无后续触发点时直接收为 COMPLETED，不留永不触发的 ACTIVE 任务。
+                .status(nextRunAt == null ? ScheduledTaskStatus.COMPLETED : ScheduledTaskStatus.ACTIVE)
+                .nextRunAt(nextRunAt)
                 .createdAt(now)
                 .updatedAt(now)
                 .build();
@@ -87,7 +99,8 @@ public class ScheduledTaskService {
         }
         ValidatedInput input = validate(command);
         Instant now = Instant.now();
-        boolean intervalChanged = existing.getIntervalMs() != input.intervalMs();
+        boolean runImmediately = Boolean.TRUE.equals(command.runImmediately());
+        boolean scheduleChanged = !existing.getSchedule().equals(input.schedule());
         ScheduledTask updated = existing.toBuilder()
                 .title(input.title())
                 .inputText(input.inputText())
@@ -95,7 +108,7 @@ public class ScheduledTaskService {
                 .agentId(input.agentId())
                 .workspaceId(input.workspaceId())
                 .permissionMode(input.permissionMode())
-                .intervalMs(input.intervalMs())
+                .schedule(input.schedule())
                 .retryIntervalPercent(input.retryIntervalPercent())
                 .targetSuccessCount(input.targetSuccessCount())
                 .maxConsecutiveRetries(input.maxConsecutiveRetries())
@@ -104,14 +117,29 @@ public class ScheduledTaskService {
         if (updated.getTargetSuccessCount() != null && updated.getSuccessCount() >= updated.getTargetSuccessCount()) {
             updated = updated.toBuilder().status(ScheduledTaskStatus.COMPLETED).nextRunAt(null).build();
         } else if (updated.getStatus() == ScheduledTaskStatus.COMPLETED) {
-            updated.resume(now, Boolean.TRUE.equals(command.runImmediately()));
-        } else if (updated.getStatus() == ScheduledTaskStatus.ACTIVE && (intervalChanged || Boolean.TRUE.equals(command.runImmediately()))) {
+            updated.resume(now, runImmediately);
+        } else if (updated.getStatus() == ScheduledTaskStatus.ACTIVE && (scheduleChanged || runImmediately)) {
             Instant base = updated.getLastFinishedAt() != null ? updated.getLastFinishedAt() : now;
-            Instant next = Boolean.TRUE.equals(command.runImmediately()) ? now : base.plusMillis(input.intervalMs());
-            updated = updated.toBuilder().nextRunAt(next).build();
+            updated = reschedule(updated, base, runImmediately);
         }
         repository.update(updated);
         return ScheduledTaskVO.from(updated);
+    }
+
+    /**
+     * 按新的调度规范重排下次触发时间。
+     *
+     * <p>cron 表达式可能已无后续格点：此时直接收为 COMPLETED，与聚合根结算时的口径保持一致，
+     * 不让「等待中但永不触发」的状态从更新入口溜进库。</p>
+     */
+    private static ScheduledTask reschedule(ScheduledTask task, Instant base, boolean runImmediately) {
+        if (runImmediately) {
+            return task.toBuilder().nextRunAt(base).build();
+        }
+        Instant next = task.getSchedule().nextAfter(base);
+        return next == null
+                ? task.toBuilder().status(ScheduledTaskStatus.COMPLETED).nextRunAt(null).build()
+                : task.toBuilder().nextRunAt(next).build();
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -214,10 +242,7 @@ public class ScheduledTaskService {
         if (title != null && title.length() > 128) {
             title = title.substring(0, 128);
         }
-        long intervalMs = command.intervalMs() == null ? 600_000L : command.intervalMs();
-        if (intervalMs < ScheduledTask.MIN_INTERVAL_MS) {
-            throw new ClientException("定时间隔不能小于 " + (ScheduledTask.MIN_INTERVAL_MS / 1000) + " 秒");
-        }
+        ScheduleSpec schedule = resolveSchedule(command);
         int retryPercent = command.retryIntervalPercent() == null ? 10 : command.retryIntervalPercent();
         if (retryPercent < 1 || retryPercent > 100) {
             throw new ClientException("重试间隔百分比必须在 1 到 100 之间");
@@ -246,14 +271,59 @@ public class ScheduledTaskService {
             throw new ClientException("指定的 Agent 不存在: " + command.agentId());
         }
         return new ValidatedInput(title, inputText, command.modelId(), command.agentId(), command.workspaceId(),
-                permissionMode, intervalMs, retryPercent, targetSuccess, maxRetries);
+                permissionMode, schedule, retryPercent, targetSuccess, maxRetries);
+    }
+
+    /**
+     * 解析调度规范：判别码决定看哪一组参数，非法值直接给用户可执行的提示。
+     *
+     * <p>判别码缺省时按「给了 cron 表达式就是 cron」推断，兼容还没带 {@code scheduleType} 的老客户端；
+     * 一旦显式给了判别码就只认它，不替用户猜。</p>
+     */
+    private ScheduleSpec resolveSchedule(ScheduledTaskCommand command) {
+        try {
+            if (resolveScheduleType(command) == ScheduledTaskScheduleType.CRON) {
+                return new CronSchedule(command.cronExpression(), resolveZone(command.timezone()));
+            }
+            long intervalMs = command.intervalMs() == null ? DEFAULT_INTERVAL_MS : command.intervalMs();
+            return new FixedIntervalSchedule(intervalMs);
+        } catch (IllegalArgumentException invalid) {
+            throw new ClientException(invalid.getMessage());
+        }
+    }
+
+    private static ScheduledTaskScheduleType resolveScheduleType(ScheduledTaskCommand command) {
+        if (command.scheduleType() != null && !command.scheduleType().isBlank()) {
+            try {
+                return ScheduledTaskScheduleType.valueOf(command.scheduleType().strip().toUpperCase());
+            } catch (IllegalArgumentException unknown) {
+                throw new IllegalArgumentException("不支持的调度类型: " + command.scheduleType()
+                        + "，可选 " + Arrays.toString(ScheduledTaskScheduleType.values()));
+            }
+        }
+        return command.cronExpression() == null || command.cronExpression().isBlank()
+                ? ScheduledTaskScheduleType.FIXED_INTERVAL
+                : ScheduledTaskScheduleType.CRON;
+    }
+
+    /** 时区留空取运行环境时区：桌面应用单机，用户没表态时按他当前所在的时钟走。 */
+    private static ZoneId resolveZone(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return ZoneId.systemDefault();
+        }
+        try {
+            return ZoneId.of(raw.strip());
+        } catch (DateTimeException invalid) {
+            throw new IllegalArgumentException("时区非法: " + raw);
+        }
     }
 
     public record AttachmentBytes(String mime, byte[] data) {
     }
 
     private record ValidatedInput(String title, String inputText, Long modelId, Long agentId, Long workspaceId,
-                                 AgentPermissionMode permissionMode, long intervalMs, int retryIntervalPercent,
-                                 Integer targetSuccessCount, int maxConsecutiveRetries) {
+                                  AgentPermissionMode permissionMode, ScheduleSpec schedule,
+                                  int retryIntervalPercent,
+                                  Integer targetSuccessCount, int maxConsecutiveRetries) {
     }
 }

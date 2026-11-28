@@ -9,9 +9,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.ddd.infrastructure.repository.AbstractRepository;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.workflow.domain.scheduled.model.CronSchedule;
+import com.summit.dp.workflow.domain.scheduled.model.FixedIntervalSchedule;
+import com.summit.dp.workflow.domain.scheduled.model.ScheduleSpec;
 import com.summit.dp.workflow.domain.scheduled.model.ScheduledTask;
 import com.summit.dp.workflow.domain.scheduled.model.ScheduledTaskAttachment;
 import com.summit.dp.workflow.domain.scheduled.model.ScheduledTaskRunStatus;
+import com.summit.dp.workflow.domain.scheduled.model.ScheduledTaskScheduleType;
 import com.summit.dp.workflow.domain.scheduled.model.ScheduledTaskStatus;
 import com.summit.dp.workflow.domain.scheduled.repo.ScheduledTaskRepository;
 import com.summit.dp.workflow.infrastructure.persistence.mapper.ScheduledTaskMapper;
@@ -20,6 +24,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
@@ -44,6 +49,9 @@ public class ScheduledTaskRepositoryImpl extends AbstractRepository<ScheduledTas
 
     @Override
     protected ScheduledTaskPO toPO(ScheduledTask entity) {
+        ScheduleSpec schedule = entity.getSchedule();
+        FixedIntervalSchedule interval = schedule instanceof FixedIntervalSchedule fixed ? fixed : null;
+        CronSchedule cron = schedule instanceof CronSchedule calendar ? calendar : null;
         return ScheduledTaskPO.builder()
                 .id(entity.getId())
                 .title(entity.getTitle())
@@ -55,7 +63,10 @@ public class ScheduledTaskRepositoryImpl extends AbstractRepository<ScheduledTas
                 .permissionMode((entity.getPermissionMode() == null
                         ? AgentPermissionMode.READ_ONLY_REVIEW
                         : entity.getPermissionMode()).name())
-                .intervalMs(entity.getIntervalMs())
+                .scheduleType(schedule.type().name())
+                .intervalMs(interval == null ? null : interval.intervalMs())
+                .cronExpression(cron == null ? null : cron.expression())
+                .timezone(cron == null ? null : cron.zone().getId())
                 .retryIntervalPercent(entity.getRetryIntervalPercent())
                 .targetSuccessCount(entity.getTargetSuccessCount())
                 .successCount(entity.getSuccessCount())
@@ -86,7 +97,7 @@ public class ScheduledTaskRepositoryImpl extends AbstractRepository<ScheduledTas
                 .agentId(po.getAgentId())
                 .workspaceId(po.getWorkspaceId())
                 .permissionMode(AgentPermissionMode.parseForScheduledTask(po.getPermissionMode()))
-                .intervalMs(po.getIntervalMs() == null ? ScheduledTask.MIN_INTERVAL_MS : po.getIntervalMs())
+                .schedule(toSchedule(po))
                 .retryIntervalPercent(po.getRetryIntervalPercent() == null ? 10 : po.getRetryIntervalPercent())
                 .targetSuccessCount(po.getTargetSuccessCount())
                 .successCount(po.getSuccessCount() == null ? 0 : po.getSuccessCount())
@@ -203,6 +214,24 @@ public class ScheduledTaskRepositoryImpl extends AbstractRepository<ScheduledTas
             update.eq(ScheduledTaskPO::getCurrentExecutionId, expectedExecutionId);
         }
         return scheduledTaskMapper.update(null, update) == 1;
+    }
+
+    /**
+     * 按判别码还原调度规范。
+     *
+     * <p>历史行没有 {@code schedule_type} 列（V40 之前），判别码缺省即 {@code FIXED_INTERVAL}，
+     * 与这些行的实际语义一致；因此老任务无需数据迁移。</p>
+     */
+    private ScheduleSpec toSchedule(ScheduledTaskPO po) {
+        ScheduledTaskScheduleType type = ScheduledTaskScheduleType.fromName(po.getScheduleType());
+        if (type == ScheduledTaskScheduleType.CRON) {
+            ZoneId zone = po.getTimezone() == null || po.getTimezone().isBlank()
+                    ? ZoneId.systemDefault()
+                    : ZoneId.of(po.getTimezone());
+            return new CronSchedule(po.getCronExpression(), zone);
+        }
+        long intervalMs = po.getIntervalMs() == null ? ScheduledTask.MIN_INTERVAL_MS : po.getIntervalMs();
+        return new FixedIntervalSchedule(intervalMs);
     }
 
     private String writeAttachments(List<ScheduledTaskAttachment> attachments) {

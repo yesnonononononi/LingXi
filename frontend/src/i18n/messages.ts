@@ -620,7 +620,12 @@ export const messages: MessageSchema = {
         validation: {
           inputRequired: '请输入定时任务指令内容',
           intervalInvalid: '执行间隔必须大于 0 秒',
+          cronRequired: '请填写 cron 表达式（分 时 日 月 周）',
           targetInvalid: '目标成功次数必须是大于等于 1 的整数',
+        },
+        scheduleType: {
+          fixedInterval: '固定间隔',
+          cron: 'cron 表达式',
         },
         status: {
           active: '等待执行',
@@ -645,6 +650,7 @@ export const messages: MessageSchema = {
         units: {
           minute: '分',
           second: '秒',
+          cron: 'cron：{expression}',
         },
         permissions: {
           readOnly: '只读模式',
@@ -657,6 +663,9 @@ export const messages: MessageSchema = {
           permission: '权限档位',
           inputText: '执行指令（Prompt）',
           inputPlaceholder: '每次定时触发时交给 Agent 的任务指令…',
+          scheduleType: '调度方式',
+          cronExpression: 'cron 表达式',
+          cronPlaceholder: '分 时 日 月 周，如 0 9 * * * 即每天 09:00',
           intervalSeconds: '执行间隔（秒，最小 10）',
           retryPercent: '重试间隔（%）',
           maxRetries: '最大连续重试次数',
@@ -2544,7 +2553,12 @@ export const messages: MessageSchema = {
         validation: {
           inputRequired: 'Please enter the prompt for the scheduled task',
           intervalInvalid: 'Interval must be greater than 0 seconds',
+          cronRequired: 'Please enter a cron expression (minute hour day month weekday)',
           targetInvalid: 'Target success count must be an integer >= 1',
+        },
+        scheduleType: {
+          fixedInterval: 'Fixed interval',
+          cron: 'Cron expression',
         },
         status: {
           active: 'Waiting',
@@ -2569,6 +2583,7 @@ export const messages: MessageSchema = {
         units: {
           minute: 'min',
           second: 's',
+          cron: 'cron: {expression}',
         },
         permissions: {
           readOnly: 'Read-only',
@@ -2581,6 +2596,9 @@ export const messages: MessageSchema = {
           permission: 'Permission Mode',
           inputText: 'Prompt',
           inputPlaceholder: 'Instruction sent to the agent on each trigger…',
+          scheduleType: 'Schedule',
+          cronExpression: 'Cron expression',
+          cronPlaceholder: 'minute hour day month weekday, e.g. 0 9 * * * means daily 09:00',
           intervalSeconds: 'Interval (seconds, min 10)',
           retryPercent: 'Retry Window (%)',
           maxRetries: 'Max Consecutive Retries',

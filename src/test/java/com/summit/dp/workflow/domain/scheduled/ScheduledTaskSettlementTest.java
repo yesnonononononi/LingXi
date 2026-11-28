@@ -1,6 +1,7 @@
 package com.summit.dp.workflow.domain.scheduled;
 
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.workflow.domain.scheduled.model.FixedIntervalSchedule;
 import com.summit.dp.workflow.domain.scheduled.model.ScheduledTask;
 import com.summit.dp.workflow.domain.scheduled.model.ScheduledTaskRunStatus;
 import com.summit.dp.workflow.domain.scheduled.model.ScheduledTaskSettlementPhase;
@@ -26,7 +27,7 @@ class ScheduledTaskSettlementTest {
                 .inputText("检查日报")
                 .attachments(List.of())
                 .permissionMode(AgentPermissionMode.READ_ONLY_REVIEW)
-                .intervalMs(intervalMs)
+                .schedule(new FixedIntervalSchedule(intervalMs))
                 .retryIntervalPercent(retryPercent)
                 .targetSuccessCount(targetSuccess)
                 .successCount(0)
@@ -104,7 +105,7 @@ class ScheduledTaskSettlementTest {
     @Test
     void retryDelayRespectsLowerBoundOfFiveSeconds() {
         ScheduledTask task = newTask(10_000L, 1, 1, null);
-        assertEquals(ScheduledTask.MIN_RETRY_DELAY_MS, task.computeRetryDelayMs());
+        assertEquals(ScheduledTask.MIN_RETRY_DELAY_MS, task.computeRetryDelayMs(Instant.parse("2026-11-27T10:00:00Z")));
     }
 
     @Test

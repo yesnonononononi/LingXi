@@ -2,7 +2,7 @@
 /** 定时任务列表：一屏一块，只负责展示与选中，不碰请求。 */
 import { t } from '../../../i18n';
 import LxSkeleton from '../../common/LxSkeleton.vue';
-import { displayStatusLabel, formatInterval, permissionLabel } from '../../../utils/scheduledTaskFormat';
+import { displayStatusLabel, formatSchedule, permissionLabel } from '../../../utils/scheduledTaskFormat';
 import type { ScheduledTaskVO } from '../../../types/scheduledTask';
 
 defineProps<{
@@ -42,7 +42,7 @@ const emit = defineEmits<{
         </span>
       </div>
       <div class="mt-1.5 flex items-center justify-between text-[11px] text-lx-tertiary">
-        <span>{{ formatInterval(task.intervalMs) }} · {{ permissionLabel(task.permissionMode) }}</span>
+        <span>{{ formatSchedule(task) }} · {{ permissionLabel(task.permissionMode) }}</span>
         <span>{{ task.successCount }}/{{ task.targetSuccessCount ?? '∞' }}</span>
       </div>
     </div>

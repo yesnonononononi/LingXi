@@ -2,6 +2,7 @@ package com.summit.dp.workflow.application.scheduled;
 
 import com.summit.dp.shared.event.ScheduledTaskNotificationEvent;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.workflow.domain.scheduled.model.FixedIntervalSchedule;
 import com.summit.dp.workflow.domain.scheduled.model.ScheduledTask;
 import com.summit.dp.workflow.domain.scheduled.model.ScheduledTaskStatus;
 import com.summit.dp.workflow.domain.scheduled.repo.ScheduledTaskRepository;
@@ -108,7 +109,7 @@ class ScheduledTaskSettlementConcurrencyTest {
                 .title("巡检")
                 .inputText("检查日报")
                 .permissionMode(AgentPermissionMode.READ_ONLY_REVIEW)
-                .intervalMs(600_000L)
+                .schedule(new FixedIntervalSchedule(600_000L))
                 .retryIntervalPercent(10)
                 .successCount(0)
                 .maxConsecutiveRetries(2)

@@ -7,7 +7,7 @@
 import { t } from '../i18n';
 import { parseTimestamp } from './time';
 import type { SessionVO } from '../types/chat';
-import type { ScheduledTaskPermissionMode, ScheduledTaskRunStatus, ScheduledTaskStatus, ScheduledTaskVO } from '../types/scheduledTask';
+import type { ScheduledTaskPermissionMode, ScheduledTaskRunStatus, ScheduledTaskScheduleType, ScheduledTaskStatus, ScheduledTaskVO } from '../types/scheduledTask';
 
 /** 调度生命周期文案；值域即后端 `ScheduledTaskStatus`（不含执行态）。 */
 export function statusLabel(status: ScheduledTaskStatus): string {
@@ -75,6 +75,23 @@ export function formatInterval(intervalMs: number): string {
     return `${seconds / 60}${t('chat.scheduledTasks.units.minute')}`;
   }
   return `${seconds}${t('chat.scheduledTasks.units.second')}`;
+}
+
+/**
+ * 调度展示：固定间隔走间隔文案，cron 直接展示表达式原文。
+ *
+ * 不把 cron 翻译成「每天 9 点」这类自然语言：翻译一旦出错，用户看到的节奏与实际触发不一致，
+ * 比看到一段陌生表达式更糟。要改就改表达式，别改解读。
+ */
+export function formatSchedule(task: {
+  scheduleType?: ScheduledTaskScheduleType | null;
+  intervalMs?: number | null;
+  cronExpression?: string | null;
+}): string {
+  if (task.scheduleType === 'CRON' && task.cronExpression) {
+    return t('chat.scheduledTasks.units.cron', { expression: task.cronExpression });
+  }
+  return formatInterval(task.intervalMs ?? 0);
 }
 
 /** 时间展示；解析走全局唯一实现，非法值统一显示破折号而不是「Invalid Date」。 */

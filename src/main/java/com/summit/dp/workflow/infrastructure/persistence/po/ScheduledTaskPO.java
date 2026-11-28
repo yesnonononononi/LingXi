@@ -48,8 +48,21 @@ public class ScheduledTaskPO {
     @TableField("permission_mode")
     private String permissionMode;
 
-    @TableField("interval_ms")
+    /** 调度类型判别码；cron 任务没有固定间隔，{@link #intervalMs} 为空。 */
+    @TableField(value = "schedule_type", updateStrategy = FieldStrategy.ALWAYS)
+    private String scheduleType;
+
+    /** 仅 {@code FIXED_INTERVAL} 有值。允许空：cron 任务改回固定间隔时才不会残留旧间隔。 */
+    @TableField(value = "interval_ms", updateStrategy = FieldStrategy.ALWAYS)
     private Long intervalMs;
+
+    /** 仅 {@code CRON} 有值。 */
+    @TableField(value = "cron_expression", updateStrategy = FieldStrategy.ALWAYS)
+    private String cronExpression;
+
+    /** cron 的业务时区标识（如 {@code Asia/Shanghai}）；创建时固化，之后不随系统时区漂移。 */
+    @TableField(value = "timezone", updateStrategy = FieldStrategy.ALWAYS)
+    private String timezone;
 
     @TableField("retry_interval_percent")
     private Integer retryIntervalPercent;
