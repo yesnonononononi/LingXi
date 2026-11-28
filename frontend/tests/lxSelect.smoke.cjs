@@ -399,7 +399,7 @@ createApp(App).use(createPinia()).mount('#app');`);
     '搜索框里按 Enter 应选中首个匹配项');
   assert.equal(await evaluate('document.querySelectorAll("[role=listbox]").length'), 0, '选中后应收起');
 
-  // ---- 10. 真实鼠标按压展开 + 滚动：不能受 :active scale(0.97) 影响而缩窄，也不得在面板滚动时突然变宽 ----
+  // ---- 10. 真实鼠标按压展开 + 滚动：触发器按下态无 scale 缩放，且面板滚动后宽度不变 ----
   const point = await evaluate(`(() => {
     const trigger = document.querySelector('[data-testid=scrollable]');
     trigger.scrollIntoView({ block: 'center' });
@@ -409,6 +409,8 @@ createApp(App).use(createPinia()).mount('#app');`);
   window.webContents.sendInputEvent({ type: 'mouseMove', x: point.x, y: point.y });
   window.webContents.sendInputEvent({ type: 'mouseDown', x: point.x, y: point.y, button: 'left', clickCount: 1 });
   await evaluate('window.flush(120)');
+  const activeTransform = await evaluate(`getComputedStyle(document.querySelector('[data-testid=scrollable]')).transform`);
+  assert.equal(activeTransform, 'none', '触发器按下态不应产生 scale 缩放');
   window.webContents.sendInputEvent({ type: 'mouseUp', x: point.x, y: point.y, button: 'left', clickCount: 1 });
   await evaluate('window.flush(260)');
 

@@ -192,51 +192,9 @@ const panelMaxHeight = computed(() => (isSettings.value ? 300 : 384));
 const PANEL_MAX_WIDTH = 224;
 const PANEL_MIN_WIDTH = 168;
 
-/**
- * 测量触发器未受自身 `:active` 缩放变换影响时的布局矩形。
- * 点击展开瞬间触发器仍处于 `scale(0.97)` 回弹过渡中，直接用 `getBoundingClientRect()`
- * 会量到偏窄约 3% 的瞬态尺寸，导致面板初始偏窄且后续滚动重算时突然变宽。
- */
-function measureTriggerRect(trigger: HTMLElement): {
-  top: number;
-  bottom: number;
-  left: number;
-  right: number;
-  width: number;
-  height: number;
-} {
-  const rect = trigger.getBoundingClientRect();
-  const transform = getComputedStyle(trigger).transform;
-  if (!transform || transform === 'none') {
-    return {
-      top: rect.top,
-      bottom: rect.bottom,
-      left: rect.left,
-      right: rect.right,
-      width: rect.width,
-      height: rect.height,
-    };
-  }
-  const matrix = new DOMMatrixReadOnly(transform);
-  const scaleX = Math.hypot(matrix.a, matrix.b);
-  const scaleY = Math.hypot(matrix.c, matrix.d);
-  const width = scaleX > 0 ? rect.width / scaleX : rect.width;
-  const height = scaleY > 0 ? rect.height / scaleY : rect.height;
-  const centerX = rect.left + rect.width / 2;
-  const centerY = rect.top + rect.height / 2;
-  return {
-    top: centerY - height / 2,
-    bottom: centerY + height / 2,
-    left: centerX - width / 2,
-    right: centerX + width / 2,
-    width,
-    height,
-  };
-}
-
 function updatePosition(): void {
   if (!isOpen.value || !triggerRef.value) return;
-  const rect = measureTriggerRect(triggerRef.value);
+  const rect = triggerRef.value.getBoundingClientRect();
   const margin = 8;
   const gap = isSettings.value ? 6 : 10;
   const available = window.innerWidth - margin * 2;
@@ -496,7 +454,7 @@ defineExpose({ open, close });
       :class="[
         isSettings ? 'settings-select-trigger' : 'lx-select-popup-trigger',
         isSettings ? { 'is-open': isOpen } : '',
-        !isSettings ? 'flex items-center justify-between gap-1.5 outline-none select-none touch-manipulation enabled:active:scale-[0.97] motion-reduce:enabled:active:scale-100' : '',
+        !isSettings ? 'flex items-center justify-between gap-1.5 outline-none select-none touch-manipulation' : '',
         !isSettings && !triggerClass ? (isSmall ? 'h-8 px-2.5 py-1.5' : 'h-9 px-3 py-2') : '',
         !isSettings ? (disabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer') : '',
         triggerClass,
@@ -690,11 +648,7 @@ defineExpose({ open, close });
   transition:
     background-color 100ms ease,
     border-color 160ms ease,
-    box-shadow 160ms ease,
-    transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
-}
-.settings-select-trigger:not(:disabled):active {
-  transform: scale(0.97);
+    box-shadow 160ms ease;
 }
 .settings-select-trigger:hover {
   @apply border-lx-border-strong dark:border-lx-border-subtle;
@@ -756,7 +710,7 @@ defineExpose({ open, close });
 .lx-select-popup-trigger {
   border-radius: var(--gs-inner-radius);
   color: var(--gs-text);
-  transition: background-color 100ms ease, transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  transition: background-color 100ms ease;
 }
 .lx-select-popup-trigger:not(:disabled):hover,
 .lx-select-popup-trigger[aria-expanded="true"] {
@@ -801,9 +755,6 @@ defineExpose({ open, close });
   .lx-select-popup-enter-active,
   .lx-select-popup-leave-active {
     transition: none;
-  }
-  .settings-select-trigger:not(:disabled):active {
-    transform: none;
   }
 }
 </style>
