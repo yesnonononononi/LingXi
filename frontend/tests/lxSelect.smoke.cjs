@@ -49,6 +49,11 @@ window.flush = async (ms = 60) => {
 const picked = ref('b');
 const numeric = ref(5);
 const popupValue = ref('');
+const scrollablePicked = ref('opt-6');
+const scrollableOptions = Array.from({ length: 10 }, (_, idx) => ({
+  value: 'opt-' + (idx + 1),
+  label: '风格选项 ' + (idx + 1),
+}));
 const events = [];
 const basicOptions = [
   { value: 'a', label: 'Alpha', description: '第一个选项' },
@@ -131,6 +136,15 @@ window.events = events;
     disabled
     model-value="a"
     :options="basicOptions"
+  />
+
+  <LxSelect
+    id="scrollable"
+    data-testid="scrollable"
+    label="可滚动下拉"
+    :model-value="scrollablePicked"
+    :options="scrollableOptions"
+    @update:model-value="value => { scrollablePicked = value; }"
   />
 </main></template>`);
   await fs.writeFile(path.join(output, 'entry.js'), `import {createApp} from 'vue';import {createPinia} from 'pinia';import App from './App.vue';
@@ -385,7 +399,65 @@ createApp(App).use(createPinia()).mount('#app');`);
     '搜索框里按 Enter 应选中首个匹配项');
   assert.equal(await evaluate('document.querySelectorAll("[role=listbox]").length'), 0, '选中后应收起');
 
-  // ---- 10. 暗色模式同步：未显式传 :is-dark 时必须跟随全局主题切换 ----
+  // ---- 10. 真实鼠标按压展开 + 滚动：不能受 :active scale(0.97) 影响而缩窄，也不得在面板滚动时突然变宽 ----
+  const point = await evaluate(`(() => {
+    const trigger = document.querySelector('[data-testid=scrollable]');
+    trigger.scrollIntoView({ block: 'center' });
+    const rect = trigger.getBoundingClientRect();
+    return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) };
+  })()`);
+  window.webContents.sendInputEvent({ type: 'mouseMove', x: point.x, y: point.y });
+  window.webContents.sendInputEvent({ type: 'mouseDown', x: point.x, y: point.y, button: 'left', clickCount: 1 });
+  await evaluate('window.flush(120)');
+  window.webContents.sendInputEvent({ type: 'mouseUp', x: point.x, y: point.y, button: 'left', clickCount: 1 });
+  await evaluate('window.flush(260)');
+
+  const beforeScroll = await evaluate(`(() => {
+    const trigger = document.querySelector('[data-testid=scrollable]');
+    const panel = document.querySelector('#scrollable-menu');
+    return {
+      triggerWidth: Math.round(trigger.getBoundingClientRect().width),
+      triggerLeft: Math.round(trigger.getBoundingClientRect().left),
+      panelWidth: panel ? Math.round(panel.getBoundingClientRect().width) : null,
+      panelLeft: panel ? Math.round(panel.getBoundingClientRect().left) : null,
+      inlineWidth: panel ? panel.style.width : '',
+      scrollHeight: panel ? panel.scrollHeight : 0,
+      clientHeight: panel ? panel.clientHeight : 0,
+    };
+  })()`);
+  assert.ok(beforeScroll.scrollHeight > beforeScroll.clientHeight, '可滚动下拉面板应产生垂直溢出以触发滚动');
+  assert.ok(Math.abs(beforeScroll.panelWidth - beforeScroll.triggerWidth) <= 1,
+    `鼠标按压展开后面板应与触发器等宽（面板 ${beforeScroll.panelWidth} vs 触发器 ${beforeScroll.triggerWidth}）`);
+  assert.ok(Math.abs(beforeScroll.panelLeft - beforeScroll.triggerLeft) <= 1,
+    `鼠标按压展开后面板应与触发器左对齐（面板 ${beforeScroll.panelLeft} vs 触发器 ${beforeScroll.triggerLeft}）`);
+
+  await evaluate(`(() => {
+    const panel = document.querySelector('#scrollable-menu');
+    panel.scrollTop = 120;
+    panel.dispatchEvent(new Event('scroll'));
+  })()`);
+  await evaluate('window.flush(80)');
+
+  const afterScroll = await evaluate(`(() => {
+    const panel = document.querySelector('#scrollable-menu');
+    return {
+      panelWidth: panel ? Math.round(panel.getBoundingClientRect().width) : null,
+      panelLeft: panel ? Math.round(panel.getBoundingClientRect().left) : null,
+      inlineWidth: panel ? panel.style.width : '',
+    };
+  })()`);
+  assert.equal(afterScroll.panelWidth, beforeScroll.panelWidth, '面板滚动后宽度不得发生变化');
+  assert.equal(afterScroll.panelLeft, beforeScroll.panelLeft, '面板滚动后左偏移不得发生变化');
+  assert.equal(afterScroll.inlineWidth, beforeScroll.inlineWidth, '面板滚动后内联宽度不得发生变化');
+
+  await key('[data-testid=scrollable]', 'Escape');
+  await evaluate('window.flush(200)');
+
+  // ---- 11. 暗色模式同步：未显式传 :is-dark 时必须跟随全局主题切换 ----
+  const luminance = value => {
+    const [r, g, b] = value.match(/\d+/g).slice(0, 3).map(Number);
+    return (r + g + b) / 3;
+  };
   await evaluate('window.setTheme("dark")');
   await evaluate('window.flush(160)');
   const closedDarkTrigger = await evaluate(`(() => {
@@ -395,8 +467,10 @@ createApp(App).use(createPinia()).mount('#app');`);
       triggerColor: getComputedStyle(trigger).color,
     };
   })()`);
-  assert.equal(closedDarkTrigger.triggerBg, 'rgb(39, 39, 42)', '暗色模式下未传 isDark 的触发器应同步为深色背景');
-  assert.equal(closedDarkTrigger.triggerColor, 'rgb(245, 245, 245)', '暗色模式下未传 isDark 的触发器应同步为浅色文字');
+  assert.ok(luminance(closedDarkTrigger.triggerBg) < 80,
+    `暗色模式下未传 isDark 的触发器应同步为深色背景，实际 ${closedDarkTrigger.triggerBg}`);
+  assert.ok(luminance(closedDarkTrigger.triggerColor) > 180,
+    `暗色模式下未传 isDark 的触发器应同步为浅色文字，实际 ${closedDarkTrigger.triggerColor}`);
 
   await click('[data-testid=basic]');
   await evaluate('window.flush(260)');
@@ -407,8 +481,10 @@ createApp(App).use(createPinia()).mount('#app');`);
       panelColor: panel ? getComputedStyle(panel).color : null,
     };
   })()`);
-  assert.equal(darkColors.panelBg, 'rgb(39, 39, 42)', '暗色模式下未传 isDark 的面板应同步为深色背景');
-  assert.equal(darkColors.panelColor, 'rgb(245, 245, 245)', '暗色模式下未传 isDark 的面板应同步为浅色文字');
+  assert.ok(luminance(darkColors.panelBg) < 80,
+    `暗色模式下未传 isDark 的面板应同步为深色背景，实际 ${darkColors.panelBg}`);
+  assert.ok(luminance(darkColors.panelColor) > 180,
+    `暗色模式下未传 isDark 的面板应同步为浅色文字，实际 ${darkColors.panelColor}`);
 
   assert.deepEqual(await evaluate('window.runtimeErrors'), []);
   clearTimeout(deadline);

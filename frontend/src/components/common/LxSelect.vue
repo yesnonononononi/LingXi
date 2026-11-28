@@ -192,9 +192,51 @@ const panelMaxHeight = computed(() => (isSettings.value ? 300 : 384));
 const PANEL_MAX_WIDTH = 224;
 const PANEL_MIN_WIDTH = 168;
 
+/**
+ * 测量触发器未受自身 `:active` 缩放变换影响时的布局矩形。
+ * 点击展开瞬间触发器仍处于 `scale(0.97)` 回弹过渡中，直接用 `getBoundingClientRect()`
+ * 会量到偏窄约 3% 的瞬态尺寸，导致面板初始偏窄且后续滚动重算时突然变宽。
+ */
+function measureTriggerRect(trigger: HTMLElement): {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+  width: number;
+  height: number;
+} {
+  const rect = trigger.getBoundingClientRect();
+  const transform = getComputedStyle(trigger).transform;
+  if (!transform || transform === 'none') {
+    return {
+      top: rect.top,
+      bottom: rect.bottom,
+      left: rect.left,
+      right: rect.right,
+      width: rect.width,
+      height: rect.height,
+    };
+  }
+  const matrix = new DOMMatrixReadOnly(transform);
+  const scaleX = Math.hypot(matrix.a, matrix.b);
+  const scaleY = Math.hypot(matrix.c, matrix.d);
+  const width = scaleX > 0 ? rect.width / scaleX : rect.width;
+  const height = scaleY > 0 ? rect.height / scaleY : rect.height;
+  const centerX = rect.left + rect.width / 2;
+  const centerY = rect.top + rect.height / 2;
+  return {
+    top: centerY - height / 2,
+    bottom: centerY + height / 2,
+    left: centerX - width / 2,
+    right: centerX + width / 2,
+    width,
+    height,
+  };
+}
+
 function updatePosition(): void {
   if (!isOpen.value || !triggerRef.value) return;
-  const rect = triggerRef.value.getBoundingClientRect();
+  const rect = measureTriggerRect(triggerRef.value);
   const margin = 8;
   const gap = isSettings.value ? 6 : 10;
   const available = window.innerWidth - margin * 2;
@@ -401,20 +443,32 @@ watch(searchQuery, async () => {
   updatePill(true);
 });
 
+function onScroll(event: Event): void {
+  if (!isOpen.value || !triggerRef.value) return;
+  const target = event.target;
+  if (
+    target === window
+    || target === document
+    || (target instanceof Node && target.contains(triggerRef.value))
+  ) {
+    updatePosition();
+  }
+}
+
 onMounted(() => {
   document.addEventListener('pointerdown', onPointerDown);
   // popup 预设历史上用 mousedown 关面板（输入区 mousedown 被 preventDefault 时 pointerdown 不一定来）。
   document.addEventListener('mousedown', onMouseDown);
   document.addEventListener('keydown', onDocumentKeydown);
   window.addEventListener('resize', updatePosition);
-  window.addEventListener('scroll', updatePosition, true);
+  window.addEventListener('scroll', onScroll, true);
 });
 onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', onPointerDown);
   document.removeEventListener('mousedown', onMouseDown);
   document.removeEventListener('keydown', onDocumentKeydown);
   window.removeEventListener('resize', updatePosition);
-  window.removeEventListener('scroll', updatePosition, true);
+  window.removeEventListener('scroll', onScroll, true);
 });
 
 defineExpose({ open, close });
