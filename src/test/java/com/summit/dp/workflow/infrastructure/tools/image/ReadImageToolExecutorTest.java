@@ -249,7 +249,7 @@ class ReadImageToolExecutorTest {
         when(workspace.encloses(any())).thenReturn(true);
         doReturn(bridge).when(workspace).bridge();
         when(bridge.files()).thenReturn(files);
-        when(files.readBytes(image)).thenThrow(new IOException("MXC file operation failed"));
+        when(files.readBytes(image)).thenThrow(new IOException("沙箱文件操作失败"));
 
         ToolExecuteResult result = executor().execute(execution(workspace, "remote.png", true));
 

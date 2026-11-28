@@ -115,8 +115,8 @@ jobs:
       # ⚠️ frontend/vendor/runtime/ 不入 Git（见 frontend/.gitignore），干净 runner 上不存在。
       #    而 backend:runtime → build-sandbox-runtime.mjs 会校验这棵目录，
       #    缺了就直接报「缺少运行资源目录」并中断发版 —— 这是本地成功推不出 runner 成功的又一例。
-      #    随包组件只有 Node（SRT / MXC SDK / PortableGit 已随旧沙箱方案删除），
-      #    版本号固定在 frontend/vendor/runtime.lock.json，来源是 nodejs.org 的固定 URL。
+      #    随包组件只有 Node，版本号固定在 frontend/vendor/runtime.lock.json，
+      #    来源是 nodejs.org 的固定 URL。
       - name: 缓存随包沙箱运行资源
         uses: actions/cache@v4
         with:

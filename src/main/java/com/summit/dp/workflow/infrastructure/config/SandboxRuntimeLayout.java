@@ -17,7 +17,7 @@ public record SandboxRuntimeLayout(Path directory, boolean windows) {
 
     public Path nodeExecutable() { return directory.resolve(windows ? "node/node.exe" : "node/node"); }
 
-    /** 随包组件只有 Node（旧沙箱方案的 SRT / MXC SDK / PortableGit 已删除），其余命令走宿主 PATH。 */
+    /** 随包组件只有 Node，其余命令走宿主 PATH。 */
     public Map<String, String> commandEnvironment(Map<String, String> overrides) {
         Map<String, String> result = new LinkedHashMap<>(overrides);
         boolean configuredPath = result.keySet().stream().anyMatch(key -> windows ? key.equalsIgnoreCase("PATH") : key.equals("PATH"));
