@@ -207,7 +207,7 @@ test('parseMessageDocuments 只按 [文档: 标题] 标记解析文档块', () =
   assert.equal(shortParsed.documents.length, 0);
 
   // 2. 没有 [文档: ...] 标记的大文本按原文展示：长度不是折叠依据。
-  //    机器生成的提示词（行评论送审等）一律超过阈值，折成卡片用户就没法读了。
+  //    需要收敛展示的提示词由生成端显式加标记，未加标记的长文本（如定时任务派发）不被强折。
   const rawStackTrace = Array.from(
     { length: 20 },
     (_, i) => `at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:${100 + i})`
@@ -297,7 +297,37 @@ test('ChatMessageItem 将用户大文本消息渲染为逻辑文档卡片并支�
   assert.ok(rawTextNode && harness.text(rawTextNode).includes('2026-11-13T23:52:01.481+08'),
     '无标记的大文本必须原样展示正文');
 
-  // 3. 短消息保持原样渲染，不出现文档卡片
+  // 3. 行评论送审同形文本：顶部指令句 + [文档: 文件:区间] 栅格块 → 气泡收敛成只读文档占位卡
+  const lineReviewPrompt = [
+    '请处理下面这些代码行评论：评论就是要求，逐条给出结论。',
+    '',
+    '[文档: docker-compose.yml:3-22]',
+    '```',
+    '- [docker-compose.yml:3-22](D:/Code/LingXi/docker-compose.yml:3) 当前内容：',
+    '    3 | # milvus:',
+    '    4 | #   image: milvusdb/milvus:v2.4.6',
+    '  评论：这两行删掉',
+    '```',
+  ].join('\n');
+  const lineReviewRoot = harness.mountComponent(t, ChatMessageItem, {
+    message: {
+      id: 'u_review',
+      role: 'user',
+      content: lineReviewPrompt,
+      timestamp: Date.now(),
+    },
+    isDark: false,
+  });
+  const reviewDocs = harness.find(lineReviewRoot, n => n.props['data-testid'] === 'user-message-documents');
+  assert.ok(reviewDocs, '行评论送审消息必须渲染文档占位卡容器');
+  const reviewCards = harness.findAll(reviewDocs, n => n.props['data-testid'] === 'pasted-document-card');
+  assert.equal(reviewCards.length, 1, '行评论送审明细必须收敛为 1 张文档卡');
+  assert.ok(harness.text(reviewCards[0]!).includes('docker-compose.yml:3-22'), '文档卡标题必须显示文件与行区间');
+  const reviewText = harness.find(lineReviewRoot, n => n.props['data-testid'] === 'user-message-text');
+  assert.ok(reviewText && harness.text(reviewText).includes('请处理下面这些代码行评论'), '顶部指令句必须留在气泡正文');
+  assert.equal(harness.text(reviewText).includes('# milvus:'), false, '代码原文不得直接摊在气泡正文中');
+
+  // 4. 短消息保持原样渲染，不出现文档卡片
   const shortRoot = harness.mountComponent(t, ChatMessageItem, {
     message: {
       id: 'u3',
