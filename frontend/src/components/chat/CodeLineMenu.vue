@@ -12,6 +12,7 @@
 import {computed, nextTick, onBeforeUnmount, onMounted, ref} from 'vue';
 import {t} from '../../i18n';
 import {clampMenuPosition} from '../../utils/contextMenu';
+import type {LineCommentRange} from '../../types/lineReview';
 
 const props = defineProps<{
   /** 右键落点（屏幕坐标）。 */
@@ -20,13 +21,15 @@ const props = defineProps<{
   isDark: boolean;
   /** 被右键的行号（1 起）。 */
   line: number;
-  /** 该行是否已有评论：决定第一项的文案是「添加」还是「修改」。 */
+  /** 本次右键命中的行区间（无选区时为单行）。 */
+  range: LineCommentRange;
+  /** 该行或该区间是否已有评论：决定第一项的文案是「评论」还是「修改评论」。 */
   hasComment: boolean;
 }>();
 
 const emit = defineEmits<{
   (e: 'close'): void;
-  (e: 'editComment', line: number): void;
+  (e: 'editComment', payload: { line: number; range: LineCommentRange }): void;
   (e: 'copyLine', line: number): void;
   (e: 'copyLink', line: number): void;
 }>();
@@ -59,7 +62,10 @@ const handleKeydown = (event: KeyboardEvent): void => {
   }
 };
 
-const editLabel = computed(() => (props.hasComment ? t('filePreview.lineMenuEdit') : t('filePreview.lineMenuAdd')));
+const editLabel = computed(() => {
+  const base = props.hasComment ? t('filePreview.lineMenuEdit') : t('filePreview.lineMenuAdd');
+  return props.range.start === props.range.end ? base : `${base} (${props.range.start}-${props.range.end})`;
+});
 
 onMounted(async () => {
   await nextTick();
@@ -87,7 +93,7 @@ onBeforeUnmount(() => {
       role="menu"
       :aria-label="t('filePreview.lineMenuAria', { line })"
     >
-      <button type="button" role="menuitem" class="code-line-menu-item" @click="emit('editComment', line)">
+      <button type="button" role="menuitem" class="code-line-menu-item" @click="emit('editComment', {line, range})">
         {{ editLabel }}
       </button>
       <button type="button" role="menuitem" class="code-line-menu-item" @click="emit('copyLine', line)">

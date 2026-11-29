@@ -42,7 +42,6 @@ import LxSkeleton from '../common/LxSkeleton.vue';
 import LxSelect from '../common/LxSelect.vue';
 import type {SelectOption} from '../../types/ui';
 import CodeLineMenu from './CodeLineMenu.vue';
-import LineCommentDialog from './LineCommentDialog.vue';
 import type {LineCommentDraft, LineCommentRange, LineReviewSessionOption} from '../../types/lineReview';
 import {submitLineReview} from '../../services/lineReview';
 
@@ -656,9 +655,9 @@ const closeAllTabs = (): void => {
  * 也不落本地草稿，避免「以为发过了」的幽灵状态。
  */
 const lineComments = ref<Record<string, LineCommentDraft[]>>({});
-/** 行右键菜单的落点与行号；菜单自己管定位与关闭时机。 */
-const lineMenu = ref<{ line: number; x: number; y: number } | null>(null);
-/** 正在写的那条评论锚定的区间；null 表示输入框未打开。 */
+/** 行右键菜单的落点、锚定行与检测到的行区间；菜单自己管定位与关闭时机。 */
+const lineMenu = ref<{ line: number; range: LineCommentRange; x: number; y: number } | null>(null);
+/** 正在写的那条评论锚定的区间；null 表示内联输入框未打开。 */
 const editingRange = ref<LineCommentRange | null>(null);
 /** 送审目标会话：默认跟随当前会话。 */
 const reviewSessionId = ref<string | number | null>(null);
@@ -667,16 +666,15 @@ const reviewNotice = ref('');
 const reviewFailed = ref(false);
 
 const activeFilePath = computed<string>(() => active.value?.request.path ?? '');
-const activeFileName = computed<string>(() => active.value?.name ?? '');
 const activeLineComments = computed<LineCommentDraft[]>(() => lineComments.value[activeFilePath.value] ?? []);
 /** 已评论的区间：起始行出图标，覆盖到的行点亮行号。 */
 const commentedRanges = computed<LineCommentRange[]>(() =>
   activeLineComments.value.map(item => ({start: item.start, end: item.end}))
 );
-/** 整个文件的各行原文：对话框的区间预览与上下界校验都按它算，不重新读盘。 */
+/** 整个文件的各行原文：供「复制该行」直接按预览文本取行。 */
 const activeLines = computed<string[]>(() => (activeText.value?.content ?? '').split('\n'));
 
-/** 每一行原文都从面板已有的预览内容里取：用户评论的就是他眼前这一行。 */
+/** 每一行原文都从面板已有的预览内容里取。 */
 const lineTextAt = (line: number): string => activeLines.value[line - 1] ?? '';
 /** 区间在草稿里的身份：同一段再写一条就是覆盖，不新增。 */
 const rangeKey = (range: LineCommentRange): string => `${range.start}-${range.end}`;
@@ -685,31 +683,49 @@ const commentAtRange = computed<string>(() => {
   if (!range) return '';
   return activeLineComments.value.find(item => rangeKey(item) === rangeKey(range))?.comment ?? '';
 });
-/** 该行是否落在某条已评论区间内（右键菜单据此把「添加」写成「修改」）。 */
+const editingComment = computed<{ range: LineCommentRange; initial: string } | null>(() => (
+  editingRange.value ? {range: editingRange.value, initial: commentAtRange.value} : null
+));
+/** 该行是否落在某条已评论区间内（单行右键菜单据此把「评论」写成「修改评论」）。 */
 const commentCovering = (line: number): LineCommentDraft | undefined =>
   activeLineComments.value.find(item => line >= item.start && line <= item.end);
+const existingCommentForMenu = (menu: { line: number; range: LineCommentRange }): LineCommentDraft | undefined => (
+  menu.range.start !== menu.range.end
+    ? activeLineComments.value.find(item => rangeKey(item) === rangeKey(menu.range))
+    : commentCovering(menu.line)
+);
 
 // 换会话就换投递目标：留在上一个会话会让人以为发错了地方，而这恰恰是最难事后发现的一类错。
 watch(() => props.sessionId, (id) => {
   reviewSessionId.value = id ?? null;
 }, {immediate: true});
 
-const openLineMenu = (payload: { line: number; x: number; y: number }): void => {
+watch(activeFilePath, () => {
+  editingRange.value = null;
+  lineMenu.value = null;
+});
+
+const openLineMenu = (payload: { line: number; range: LineCommentRange; x: number; y: number }): void => {
   lineMenu.value = payload;
 };
 
 /**
- * 打开某条评论：右键菜单按行锚定，已评论的行定位到覆盖它的那段，否则从这一行的单行区间起稿。
- *
- * <p>图标点击直接把整段传进来（{@link editRangeComment}），不必再从行号反推。</p>
+ * 打开某条评论：
+ * - 右键命中多行选区时直接锚定该选区；
+ * - 单行右键若落在已评论区间内，定位到覆盖它的那段，否则从这一行的单行区间起稿。
  */
-const editLineComment = (line: number): void => {
+const editLineComment = (payload: { line: number; range: LineCommentRange }): void => {
   lineMenu.value = null;
-  const covering = commentCovering(line);
-  editingRange.value = covering ? {start: covering.start, end: covering.end} : {start: line, end: line};
+  if (payload.range.start !== payload.range.end) {
+    editingRange.value = {start: payload.range.start, end: payload.range.end};
+    return;
+  }
+  const covering = commentCovering(payload.line);
+  editingRange.value = covering ? {start: covering.start, end: covering.end} : {start: payload.line, end: payload.line};
 };
 
 const editRangeComment = (range: LineCommentRange): void => {
+  lineMenu.value = null;
   editingRange.value = {start: range.start, end: range.end};
 };
 
@@ -1036,8 +1052,12 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
             v-show="!!activeText && !(hasEdit && isDiffMode) && !showMarkdownPreview"
             :tabs="tabs" :activeId="activeFileIdResolved" :isDark="isDark"
             :commentedRanges="commentedRanges"
+            :editingComment="editingComment"
             @line-menu="openLineMenu"
             @line-comment="editRangeComment"
+            @save-comment="saveLineComment"
+            @remove-comment="removeLineComment"
+            @cancel-comment="editingRange = null"
           />
           <LxSkeleton v-if="active.loading && !active.data" variant="code" :rows="10" :label="t('filePreview.reading')" class="px-4 py-3" />
           <div v-else-if="!active.data" class="preview-placeholder">{{ t('filePreview.noContent') }}</div>
@@ -1163,27 +1183,17 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
   />
   <CodeLineMenu
     v-if="lineMenu"
-    :key="`line@${lineMenu.line}@${lineMenu.x},${lineMenu.y}`"
+    :key="`line@${lineMenu.line}:${lineMenu.range.start}-${lineMenu.range.end}@${lineMenu.x},${lineMenu.y}`"
     :x="lineMenu.x"
     :y="lineMenu.y"
     :is-dark="isDark"
     :line="lineMenu.line"
-    :has-comment="!!commentCovering(lineMenu.line)"
+    :range="lineMenu.range"
+    :has-comment="!!existingCommentForMenu(lineMenu)"
     @close="lineMenu = null"
     @edit-comment="editLineComment"
     @copy-line="copyLineText"
     @copy-link="copyLineLocation"
-  />
-  <LineCommentDialog
-    :open="editingRange !== null"
-    :name="activeFileName"
-    :range="editingRange ?? {start: 1, end: 1}"
-    :lines="activeLines"
-    :initial="commentAtRange"
-    :is-dark="isDark"
-    @close="editingRange = null"
-    @save="saveLineComment"
-    @remove="removeLineComment"
   />
   </aside>
 </template>

@@ -1,7 +1,7 @@
 # 文件预览行评论送审 Agent
 
 本文件描述 `LingXi` 文件预览面板「对某一行写评论 → 交给指定会话的 agent 评审/解释/修改」这条链路的接口契约、校验口径、投递方式与前端状态机。
-所有结论均对应 `src/main/java/com/summit/dp/workflow/`（`api/request/LineReviewRequest`、`api/controller/LineReviewController`、`application/linereview/`）、`frontend/src/components/chat/FilePreviewPanel.vue`、`CodeLineMenu.vue`、`LineCommentDialog.vue` 与 `frontend/electron/file-preview.cjs` 的现有实现。
+所有结论均对应 `src/main/java/com/summit/dp/workflow/`（`api/request/LineReviewRequest`、`api/controller/LineReviewController`、`application/linereview/`）、`frontend/src/components/chat/FilePreviewPanel.vue`、`CodeLineMenu.vue`、`frontend/src/components/common/CodePreview.vue`、`InlineLineCommentEditor.vue`、`frontend/src/utils/codeSelectionRange.ts` 与 `frontend/electron/file-preview.cjs` 的现有实现。
 
 ## 一、设计边界（先看这五条不变量）
 
@@ -98,8 +98,8 @@ record ResolvedComment(int start, int end, List<String> code, String comment)
 
 ```mermaid
 flowchart TD
-    A["预览面板行右键"] --> B["CodeLineMenu：添加/修改评论"]
-    B --> C["LineCommentDialog：行原文取自面板已载入内容"]
+    A["划选行后右键 / 点行首 + / 点已评论气泡"] --> B["CodePreview + resolveSelectedLineRange 解析区间"]
+    B --> C["InlineLineCommentEditor：嵌在区间末行下方（无行号微调输入框）"]
     C --> D["面板内存草稿 Record&lt;path, LineCommentDraft[]&gt;"]
     D --> E["选中目标会话 → 发送 POST /a/line-review"]
     E --> F["LineReviewValidator：会话→工作目录→路径→行号→评论"]
@@ -120,12 +120,11 @@ flowchart TD
 
 | 环节 | 实现 | 关键约束 |
 | --- | --- | --- |
-| 行右键 | `CodePreview` 的 `.code-line` 抛 `line-menu {line, x, y}` | 只抛坐标与行号，行组件不持有评论状态 |
-| 行菜单 | `CodeLineMenu.vue`（Teleport + 实测夹取 + 捕获阶段 outside-close） | `prevent.stop` 吞掉 contextmenu，与全站 `ContextMenu.vue` 互斥——那套是「落点探测 + 文本/图片命令」，硬塞行菜单会让它多一条与文本无关的分支 |
-| 输入框 | `LineCommentDialog.vue`（`LxModal`） | 回显该行原文；已有评论时给出「删除评论」；空内容不可保存 |
-| 草稿 | 面板内 `Record<path, LineCommentDraft[]>` | 切标签不丢；面板关闭即丢；按起始行升序；**身份是 `start-end` 这段区间**，同段再写就是覆盖 |
-| 行标记 | `.code-line.is-commented` 点亮区间内每一行 + 区间起始行渲染气泡图标 | 评论不是代码状态，不把整行染成告警色；图标点击抛 `line-comment {start, end}`，面板直接打开那条评论（区间与原文回填，可改可删） |
-| 区间 | 对话框内两个行号输入（起 / 止），并实时预览该区间原文 | 默认是右键的那一行；越界或反序当场给提示且禁用保存，不让用户拿一个注定被拒的请求去试 |
+| 划选检测与触发 | `CodePreview` 的 `.code-line` + `resolveSelectedLineRange`（右键菜单「评论」/ 行首 hover `+`） | 读取 `window.getSelection()` 解析起止行并做首尾 0 字符边界修正；仅当右键/点击落在选区内时采纳该区间，否则回落单行；行组件不持有草稿状态 |
+| 行菜单 | `CodeLineMenu.vue`（Teleport + 实测夹取 + 捕获阶段 outside-close） | `prevent.stop` 吞掉 contextmenu，与全站 `ContextMenu.vue` 互斥；多行选区时第一项显示 `评论 (start-end)` / `修改评论 (start-end)`，「复制该行」与「复制位置」保持单行口径 |
+| 内联输入框 | `InlineLineCommentEditor.vue`（嵌在目标区间末行正下方） | 无标题栏与手动起止行输入框；自适应高度文本域，支持 IME 安全 Enter 提交与 Esc 取消（阻止冒泡以免误关面板）；已有评论时左下给出「删除评论」，主按钮为「添加」/「保存」 |
+| 草稿 | 面板内 `Record<path, LineCommentDraft[]>` | 切标签不丢；面板关闭即丢；切换标签收起内联框；按起始行升序；**身份是 `start-end` 这段区间**，同段再写就是覆盖 |
+| 行标记 | `.code-line.is-commented` 点亮区间内每一行 + 区间起始行渲染气泡图标 + 其余行 hover `+` | 评论不是代码状态，不把整行染成告警色；图标点击抛 `line-comment {start, end}`，面板直接在区间末行下方展开内联框（原评论回填，可改可删）；编辑态行带 `.is-editing` 淡底提示 |
 | 送审栏 | 有草稿才出现：条数 + 目标会话下拉 + 发送 | 发送成功清掉该文件草稿并提示目标会话名；失败保留草稿并显示原因 |
 
 两条容易被改回去的细节：
