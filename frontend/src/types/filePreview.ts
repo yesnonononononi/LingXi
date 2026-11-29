@@ -49,6 +49,13 @@ export interface FilePreviewRequest {
  * {@code An object could not be cloned.}。所以跨界一律走白名单，不做整对象透传。</p>
  */
 export type FilePreviewIpcRequest = Omit<FilePreviewRequest, 'edit'>;
+/**
+ * 「在系统文件管理器中定位」的入参。
+ *
+ * <p>这条通道只解析物理路径再把所在目录交给系统：既不读文件内容，也不订阅变更，
+ * 所以没有 `watchKey` —— 硬塞一个空串只会让人以为它有用。</p>
+ */
+export type RevealFileRequest = Pick<FilePreviewRequest, 'path' | 'sessionId' | 'baseUrl'>;
 
 /** 工作区目录树的一个子项：路径一律是相对工作区根的正斜杠形式。 */
 export interface WorkspaceDirEntry {

@@ -12,6 +12,7 @@ import type {
   MentionFileReadRequest,
   MentionFileReadResult,
   NativeFileResult,
+  RevealFileRequest,
   WorkspaceDirListing,
   WorkspaceDirRequest,
   WorkspaceImageReadResult,
@@ -141,7 +142,7 @@ export interface ElectronAPI {
 
   previewFile?: (request: FilePreviewIpcRequest) => Promise<NativeFileResult<FilePreviewData>>;
   openFile?: (request: FilePreviewIpcRequest) => Promise<NativeFileResult<void>>;
-  revealFile?: (request: FilePreviewIpcRequest) => Promise<NativeFileResult<void>>;
+  revealFile?: (request: RevealFileRequest) => Promise<NativeFileResult<void>>;
   unwatchFile?: (watchId: string) => Promise<NativeFileResult<void>>;
   /** 工作区目录树：列一个目录的直接子项；只接受工作区内相对路径。 */
   listPreviewDir?: (request: WorkspaceDirRequest) => Promise<NativeFileResult<WorkspaceDirListing>>;
@@ -745,6 +746,33 @@ export async function saveImageFile(src: string, suggestedName: string): Promise
   } catch (err) {
     console.error('保存图片失败:', err);
     return 'failed';
+  }
+}
+
+/**
+ * 在系统文件管理器中定位一个文件（右键本地文件链接的命令）。
+ *
+ * <p>主进程会先 `realpath` 再 `showItemInFolder`，路径不存在就是明确失败；
+ * Web 端没有文件管理器，直接视为不可用。</p>
+ *
+ * @param path 文件绝对路径
+ * @returns 定位成功为 true；失败已打日志，调用方无需再提示
+ */
+export async function revealFileInFolder(path: string): Promise<boolean> {
+  const bridge = isElectron() ? window.electronAPI?.revealFile : undefined;
+  if (!bridge) {
+    console.error('当前环境不支持在文件管理器中定位文件');
+    return false;
+  }
+  try {
+    const result = await bridge({path});
+    if (!result.ok) {
+      console.error('在文件管理器中定位失败:', result.error);
+    }
+    return result.ok;
+  } catch (err) {
+    console.error('在文件管理器中定位失败:', err);
+    return false;
   }
 }
 

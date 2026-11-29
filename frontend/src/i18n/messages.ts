@@ -138,6 +138,7 @@ export const messages: MessageSchema = {
       selectAll: '全选',
       copyImage: '复制图片',
       saveImage: '保存图片',
+      revealLocalFile: '在文件管理器中打开',
     },
     format: {
       oneSecond: '1秒',
@@ -2096,6 +2097,7 @@ export const messages: MessageSchema = {
       selectAll: 'Select all',
       copyImage: 'Copy image',
       saveImage: 'Save image',
+      revealLocalFile: 'Show in File Explorer',
     },
     format: {
       oneSecond: '1s',

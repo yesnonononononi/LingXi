@@ -14,7 +14,7 @@ import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {nextTick} from 'vue';
-import type {ContextMenuContext, ContextMenuCommand, ImageMenuCommand, TextEditCommand} from '../src/utils/contextMenu';
+import type {ContextMenuContext, ContextMenuCommand, ImageMenuCommand, LocalFileMenuCommand, TextEditCommand} from '../src/utils/contextMenu';
 import {
   clampMenuPosition,
   IMAGE_MENU_NAME_ATTR,
@@ -23,12 +23,14 @@ import {
   isMenuEnabled,
   isTextEditCommand,
   resolveImageMenuItems,
+  resolveLocalFileMenuItems,
   resolveTextMenuItems,
 } from '../src/utils/contextMenu';
 import {messages} from '../src/i18n/messages';
 
 const COMMANDS: readonly TextEditCommand[] = ['cut', 'copy', 'paste', 'selectAll'];
 const IMAGE_COMMANDS: readonly ImageMenuCommand[] = ['copyImage', 'saveImage'];
+const LOCAL_FILE_COMMANDS: readonly LocalFileMenuCommand[] = ['revealLocalFile'];
 
 /** 读一个源文件并先做金丝雀校验，避免「路径写错 → 到处都找不到 → 静默变绿」。 */
 function readSource(relativeUrl: string, canary: string): string {
@@ -251,5 +253,53 @@ test('IM-6 浮层挂载目标是动态的，且命令派发走统一的 runMenuC
     (source.match(/runMenuCommand\(/g) ?? []).length >= 2,
     true,
     '点击与回车两条路径都必须走 runMenuCommand'
+  );
+});
+
+// ───────────────────────── 本地文件链接菜单（在文件管理器中打开） ─────────────────────────
+
+test('LF-1 本地文件链接恒出「在文件管理器中打开」一项，且不预先灰掉', () => {
+  const items = resolveLocalFileMenuItems();
+  assert.deepEqual(
+    items.map(item => item.command),
+    [...LOCAL_FILE_COMMANDS],
+    '本地文件链接的右键菜单必须恒为一项且顺序固定'
+  );
+  assert.equal(items[0]?.disabled, false, '真实失败（路径已不存在）只有执行时才知道，不得预先禁用');
+  assert.equal(isMenuEnabled(items), true, '链接上的右键必须能弹出菜单');
+});
+
+test('LF-2 本地文件命令不走文本编辑白名单', () => {
+  for (const command of LOCAL_FILE_COMMANDS) {
+    assert.equal(isTextEditCommand(command), false, `${command} 绝不能走主进程 edit:command`);
+  }
+});
+
+test('LF-3 中英文都有「在文件管理器中打开」文案，且与图片/文本文案不重复', () => {
+  const zh = messages['zh-CN'].contextMenu as unknown as Record<string, string>;
+  const en = messages['en-US'].contextMenu as unknown as Record<string, string>;
+  for (const [locale, dict] of [['zh-CN', zh], ['en-US', en]] as const) {
+    const label = dict.revealLocalFile;
+    assert.equal(typeof label, 'string', `${locale} 缺少 contextMenu.revealLocalFile`);
+    assert.ok(label.trim().length > 0, `${locale} 的 contextMenu.revealLocalFile 不能是空串`);
+  }
+  assert.notEqual(zh.revealLocalFile, en.revealLocalFile, '中英文必须真的翻译过');
+  assert.notEqual(zh.revealLocalFile, zh.copyImage, '本地文件命令不能借用图片文案');
+});
+
+test('LF-4 链接落点在图片之后、文本之前分流，动作交给 revealFileInFolder', () => {
+  const source = readSource('../src/composables/useContextMenu.ts', 'export const useContextMenu');
+  const textProbe = source.indexOf('const openTextMenu');
+  const imageCall = source.indexOf('if (openImageMenu(event))', textProbe);
+  const fileCall = source.indexOf('if (openLocalFileMenu(event))', textProbe);
+  assert.ok(imageCall > textProbe, '图片落点必须在文本探测之前分流');
+  assert.ok(fileCall > imageCall, '文件链接落点要在图片之后、文本之前分流');
+  assert.ok(
+    source.includes('revealFileInFolder(path)'),
+    '「在文件管理器中打开」必须走平台层的 revealFileInFolder，不能在组合式函数里直接拼 IPC'
+  );
+  assert.ok(
+    source.includes('LOCAL_FILE_PATH_ATTR'),
+    '路径属性必须来自 utils/localFileLink 的常量，不许在探测处重写字面量'
   );
 });

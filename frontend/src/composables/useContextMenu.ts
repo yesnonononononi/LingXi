@@ -8,7 +8,8 @@
  * 出现「菜单说能复制、点了没东西」的错位。</p>
  *
  * <p>两组命令共用同一个浮层：落点带 {@link IMAGE_MENU_TARGET_ATTR} 时是图片两项，
- * 其余按文本编辑四项。加命令就在这里加一条分支，别在别处另挂一套监听。</p>
+ * 落在本地文件链接上时是在文件管理器中打开，其余按文本编辑四项。加命令就在这里加一条分支，
+ * 别在别处另挂一套监听。</p>
  */
 import {reactive} from 'vue';
 import type {
@@ -16,6 +17,7 @@ import type {
   ContextMenuCommand,
   ContextMenuContext,
   ImageMenuCommand,
+  LocalFileMenuCommand,
 } from '../utils/contextMenu';
 import {
   IMAGE_MENU_NAME_ATTR,
@@ -24,9 +26,11 @@ import {
   isMenuEnabled,
   isTextEditCommand,
   resolveImageMenuItems,
+  resolveLocalFileMenuItems,
   resolveTextMenuItems,
 } from '../utils/contextMenu';
-import {copyImageToClipboard, runTextEditCommand, saveImageFile} from '../utils/platform';
+import {LOCAL_FILE_PATH_ATTR} from '../utils/localFileLink';
+import {copyImageToClipboard, revealFileInFolder, runTextEditCommand, saveImageFile} from '../utils/platform';
 
 /** 菜单项的执行动作：图片命令自己带动作，文本命令走主进程白名单。 */
 export type ContextMenuAction = () => void | Promise<void>;
@@ -153,6 +157,44 @@ const openImageMenu = (event: MouseEvent): boolean => {
 };
 
 /**
+ * 本地文件链接命令的执行动作表：交给主进程在系统文件管理器里定位。
+ *
+ * @param path 链接声明的本机绝对路径
+ */
+const localFileActions = (path: string): Partial<Record<LocalFileMenuCommand, ContextMenuAction>> => ({
+  revealLocalFile: () => void revealFileInFolder(path),
+});
+
+/**
+ * 探测本地文件链接落点并打开文件菜单。
+ *
+ * <p>能被正文渲染成链接的只有绝对路径（见 utils/localFileLink.ts 的判定），
+ * 所以这里不需要会话与工作区上下文，直接读盘定位。</p>
+ *
+ * @param event 触发菜单的鼠标事件
+ * @returns 真的弹出时为 true
+ */
+const openLocalFileMenu = (event: MouseEvent): boolean => {
+  const element = event.target instanceof Element
+    ? event.target.closest(`[${LOCAL_FILE_PATH_ATTR}]`)
+    : null;
+  if (!(element instanceof HTMLElement)) {
+    return false;
+  }
+  const path = element.getAttribute(LOCAL_FILE_PATH_ATTR) ?? '';
+  if (!path) {
+    return false;
+  }
+  state.items = resolveLocalFileMenuItems();
+  state.actions = localFileActions(path);
+  state.mountTarget = element.closest('dialog');
+  state.x = event.clientX;
+  state.y = event.clientY;
+  state.open = true;
+  return true;
+};
+
+/**
  * 尝试在落点处打开菜单。
  *
  * @param event 触发菜单的鼠标事件
@@ -160,6 +202,9 @@ const openImageMenu = (event: MouseEvent): boolean => {
  */
 const openTextMenu = (event: MouseEvent): boolean => {
   if (openImageMenu(event)) {
+    return true;
+  }
+  if (openLocalFileMenu(event)) {
     return true;
   }
   const items = resolveTextMenuItems(probeContext(event.target));

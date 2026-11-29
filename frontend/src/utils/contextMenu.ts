@@ -4,8 +4,8 @@
  * <p>这里刻意不碰 DOM：落点是否可编辑、有没有选区，由 {@link ../composables/useContextMenu}
  * 探测后当参数喂进来，规则本身在 node 里就能测。</p>
  *
- * <p>同一个浮层承载两组命令：文本编辑（剪切/复制/粘贴/全选）与图片（复制图片/保存图片）。
- * 分组口径见 {@link isTextEditCommand} —— 组件不自己判断命令属于哪一组。</p>
+ * <p>同一个浮层承载三组命令：文本编辑（剪切/复制/粘贴/全选）、图片（复制图片/保存图片）、
+ * 本地文件链接（在文件管理器中打开）。分组口径见 {@link isTextEditCommand} —— 组件不自己判断命令属于哪一组。</p>
  */
 
 /** 右键菜单能派发的文本命令（与主进程 `edit:command` 的白名单一一对应）。 */
@@ -14,8 +14,11 @@ export type TextEditCommand = 'cut' | 'copy' | 'paste' | 'selectAll';
 /** 图片预览上的命令：复制到系统剪贴板、另存到用户选定的位置。 */
 export type ImageMenuCommand = 'copyImage' | 'saveImage';
 
+/** 正文本地文件链接上的命令：把文件所在目录交给系统文件管理器。 */
+export type LocalFileMenuCommand = 'revealLocalFile';
+
 /** 同一个浮层承载的全部命令。 */
-export type ContextMenuCommand = TextEditCommand | ImageMenuCommand;
+export type ContextMenuCommand = TextEditCommand | ImageMenuCommand | LocalFileMenuCommand;
 
 /**
  * 一个菜单项：命令 id + 是否禁用。文案由组件按 `contextMenu.<command>` 取 i18n。
@@ -69,6 +72,9 @@ const MENU_ORDER: readonly TextEditCommand[] = ['cut', 'copy', 'paste', 'selectA
 /** 图片菜单项顺序固定（复制 → 另存为）。 */
 const IMAGE_MENU_ORDER: readonly ImageMenuCommand[] = ['copyImage', 'saveImage'];
 
+/** 本地文件链接菜单项顺序固定（当前只有一项）。 */
+const LOCAL_FILE_MENU_ORDER: readonly LocalFileMenuCommand[] = ['revealLocalFile'];
+
 /**
  * 按落点上下文算出四个菜单项的禁用态。
  *
@@ -100,6 +106,18 @@ export function resolveTextMenuItems(context: ContextMenuContext): Array<Context
  */
 export function resolveImageMenuItems(): Array<ContextMenuItem<ImageMenuCommand>> {
   return IMAGE_MENU_ORDER.map(command => ({command, disabled: false}));
+}
+
+/**
+ * 本地文件链接的右键项：在文件管理器中打开，恒可用。
+ *
+ * <p>不做「路径不存在就禁用」：链接是否还指向存在的文件要读盘才知道，右键那一刻拿不到，
+ * 预先灰掉只会变成「明明有路径却点不了」。真失败由 `revealFileInFolder` 打日志。</p>
+ *
+ * @returns 恒为一项的菜单项
+ */
+export function resolveLocalFileMenuItems(): Array<ContextMenuItem<LocalFileMenuCommand>> {
+  return LOCAL_FILE_MENU_ORDER.map(command => ({command, disabled: false}));
 }
 
 /**

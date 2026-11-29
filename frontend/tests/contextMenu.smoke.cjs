@@ -34,6 +34,8 @@ const onKeydown = event => { window.typed.push(event.key); };
     <textarea id="editor" @keydown="onKeydown">hello world</textarea>
     <input id="reader" readonly value="readonly text">
     <p id="prose">可选中正文</p>
+    <a id="file-link" class="lx-local-file" role="link" tabindex="0"
+       data-local-file-path="D:/repo/ToolCatalog.java" data-local-file-line="145">ToolCatalog.java</a>
     <div id="blank" style="height:80px">空白区域</div>
     <ContextMenu />
   </div>
@@ -43,7 +45,12 @@ const onKeydown = event => { window.typed.push(event.key); };
 import App from './App.vue';
 // 主进程桥接的替身：只记录派发了哪条命令，不碰真实剪贴板
 window.commands = [];
-window.electronAPI = { edit: command => { window.commands.push(command); return Promise.resolve(true); } };
+window.reveals = [];
+window.electronAPI = {
+  edit: command => { window.commands.push(command); return Promise.resolve(true); },
+  // 「在文件管理器中打开」：只记录请求里的路径，不真的弹系统窗口
+  revealFile: request => { window.reveals.push(request.path); return Promise.resolve({ ok: true }); },
+};
 createApp(App).mount('#app');
 window.flush = async () => { await nextTick(); await new Promise(r => setTimeout(r, 60)); };
 window.rightClick = selector => {
@@ -161,6 +168,20 @@ window.ready = true;`);
   // 6. 空白处右键：不弹菜单
   await run(`window.rightClick('#blank')`);
   assert(await evaluate('window.menuOpen()') === false, '空白处不该弹出全禁用的空壳菜单');
+
+  // 6b. 本地文件链接：只弹「在文件管理器中打开」一项，点了真的把路径交给主进程
+  await run(`window.rightClick('#file-link')`);
+  assert(await evaluate('window.menuOpen()'), '右键本地文件链接后菜单未渲染');
+  menu = await items();
+  assert(menu.length === 1, '文件链接菜单必须只有一项，实际 ' + menu.length);
+  assert(menu[0].command === 'revealLocalFile', '文件链接菜单项命令不对: ' + menu[0].command);
+  assert(menu[0].text === '在文件管理器中打开', '文案未走中文 i18n: ' + menu[0].text);
+  await run(`window.clickItem('revealLocalFile')`);
+  assert(
+    await evaluate('window.reveals.join(",")') === 'D:/repo/ToolCatalog.java',
+    '「在文件管理器中打开」未把链接路径交给主进程: ' + await evaluate('window.reveals.join(",")')
+  );
+  assert(await evaluate('window.menuOpen()') === false, '点文件菜单项后菜单未关闭');
 
   // 7. 切英文：文案跟着变
   await run(`window.setLocale('en-US')`);
