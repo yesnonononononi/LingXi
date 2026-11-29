@@ -100,6 +100,7 @@ const emit = defineEmits<{
   (e: 'open'): void;
   (e: 'reveal'): void;
   (e: 'sendToChat', payload: { prompt: string; files?: File[]; autoSend?: boolean }): void;
+  (e: 'lineReviewAccepted', sessionId: string | number): void;
 }>();
 
 const effectiveTabs = computed<UnifiedPreviewTab[]>(() => {
@@ -762,6 +763,9 @@ const sendLineComments = async (): Promise<void> => {
   delete rest[path];
   lineComments.value = rest;
   reviewNotice.value = t('filePreview.lineCommentSent', {name: reviewTargetName.value});
+  // 投递没走输入区那条链路，会话的转正/改名/列表位置都得由宿主持有者对齐 ——
+  // 面板只管「发给谁」，不碰会话列表。
+  emit('lineReviewAccepted', sessionId);
 };
 
 const copyTabPath = (tab: UnifiedPreviewTab): void => {

@@ -472,6 +472,7 @@
         @open="runFileAction('open')"
         @reveal="runFileAction('reveal')"
         @sendToChat="handleDesignSendToChat"
+        @lineReviewAccepted="handleLineReviewAccepted"
       />
 
       <!-- 右侧：侧栏聊天（独立根的旁路对话，自带事件流与输入区；与主会话并行不互相打断） -->
@@ -860,6 +861,10 @@ const lineReviewSessions = computed<LineReviewSessionOption[]>(() => {
     }));
 });
 
+const handleLineReviewAccepted = (sessionId: string | number): void => {
+  handleExternalAcceptance(sessionId);
+};
+
 provide(FILE_PREVIEW_KEY, openFilePreviewInPanel);
 provide(PLAN_PREVIEW_KEY, openPlanPreview);
 
@@ -883,8 +888,7 @@ const handleOpenTaskPreview = (task: BackgroundTask): void => {
   openTaskPreview({ id: task.id, title: task.intention?.trim() || task.command });
 };
 
-/** 从底部团队协作胶囊切到右侧子代理轨迹面板时，先收起会遮挡它的文件预览面板。 */
-const handleSelectSubSessionFromDock = (id: string | number): void => {
+/** 从底部团队协作胶囊切到右侧子代理轨迹面板时，先收起会遮挡它的文件预览面板。 */const handleSelectSubSessionFromDock = (id: string | number): void => {
   closePreviewPanel();
   void handleSelectSubSessionOption(id);
 };
@@ -1100,6 +1104,7 @@ const {
   handleModelUpdated,
   handleToggleTheme,
   handleSendMessage,
+  handleExternalAcceptance,
   handleCompactContext,
   activeGoal,
   handleSetGoal,

@@ -75,13 +75,25 @@ test('转正后重拉列表：会话名取库、行回到组内可见区，不�
   assert.deepEqual(visibleOf(merged).slice(0, 2), ['old-0', 'promoted'], '重拉后它必须落在组内可见的 5 条里');
 });
 
-test('发送链路：首条消息受理成功（转正）时必须重拉一次会话列表', () => {
+test('受理链路：转正必须重拉一次会话列表，发送与旁路投递共用同一份对齐', () => {
   const source = read('../src/views/chat/useChatView.ts');
-  const promoteIndex = source.indexOf('const promoted = session.isDraft === true;');
-  assert.ok(promoteIndex >= 0, '转正判据必须留在发送链路上（先判再置 false，置早了就永远判不到）');
 
-  const block = source.slice(promoteIndex, promoteIndex + 800);
-  assert.match(block, /session\.isDraft = false;/, '转正后仍要本地摘掉草稿标识');
-  assert.match(block, /if \(promoted\) (void )?sessionList\.reconcileSessionList\(\);/,
+  // 转正对齐只有一份实现：两条受理路径（输入区发送 / 行评论送审这类旁路投递）都调它。
+  // 各写一份的话，总有一条路径留「消息已进库、列表还挂着草稿位」的状态。
+  const helperIndex = source.indexOf('const applyAcceptedSession = ');
+  assert.ok(helperIndex >= 0, '转正对齐必须收敛成一个函数，不许在每条受理路径各写一遍');
+  const block = source.slice(helperIndex, helperIndex + 800);
+  assert.match(block, /isDraft === true;/, '转正判据必须先判再置 false，置早了就永远判不到');
+  assert.match(block, /isDraft = false;/, '转正后仍要本地摘掉草稿标识');
+  assert.match(block, /void sessionList\.reconcileSessionList\(\);/,
     '转正必须重拉权威列表：删掉这行，名字停在「新会话」、行退回「展开显示」的老 bug 立刻复活');
+
+  assert.ok(source.includes('applyAcceptedSession(acceptance.sessionId);'),
+    '输入区发送受理成功后必须走这份对齐');
+  const externalIndex = source.indexOf('const handleExternalAcceptance = ');
+  assert.ok(externalIndex >= 0, '旁路投递必须有独立入口：它没有乐观气泡与输入区草稿，不能硬塞进 handleSendMessage');
+  const externalBlock = source.slice(externalIndex, externalIndex + 900);
+  assert.match(externalBlock, /applyAcceptedSession\(target\);/, '旁路投递受理后同样要摘草稿标识并重拉列表');
+  assert.match(externalBlock, /reconcileSessionAfterStream\(target\)/,
+    '目标就是当前会话时必须回查正文，否则「消息发出去了、界面上没有」还是要刷新才看得到');
 });

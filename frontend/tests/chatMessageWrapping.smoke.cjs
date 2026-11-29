@@ -48,8 +48,8 @@ window.ready = true;`);
   await window.loadFile(path.join(output, 'dist/index.html'));
   const evaluate = source => window.webContents.executeJavaScript(source);
   assert.equal(await evaluate('window.ready'), true);
-  // 都要压在 500 字符以下：达到大文本阈值的内容会变成「粘贴文档」卡片（pastedDocument.isLargePastedText），
-  // 那时气泡里渲染的是卡片而不是可换行的正文，本用例量的换行就无从谈起。
+  // 内容都短于 500 字符不是硬性要求（只有带 [文档: 标题] 标记的正文才会渲染成文档卡片），
+  // 但保持短文本能让本用例量的就是「纯正文气泡」这一种形态，几何断言不必考虑卡片高度。
   const cases = [
     ['url', '这是一个很长的链接：https://example.test/work?' + 'courseId=1234567890&enc=' + 'a1b2c3d4'.repeat(50)],
     ['token', 'abcdefghijklmnopqrstuvwxyz0123456789'.repeat(13)],

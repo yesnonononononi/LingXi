@@ -674,6 +674,45 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     if (index >= 0) session.messages.splice(index, 1);
   };
 
+  /**
+   * 一条消息被服务端受理后，会话自身的对齐：摘掉草稿标识 + 列表以库为准。
+   *
+   * <p>两条受理路径共用这一份 —— 输入区发送，以及本端没有参与发送的旁路投递（行评论送审）。
+   * 差异只在「有没有乐观气泡、输入区草稿要不要清」，会话本身的对齐动作必须同一份。</p>
+   *
+   * <p>首条消息受理后后端已清 {@code draft_key}：本地要跟着摘掉 {@code isDraft}，
+   * 这条会话才会进侧栏树。**不能提前乐观置位** —— 受理被拒时草稿仍在，置了就等于
+   * 凭空造出一条「已转正」的假会话。转正这一刻后端已经按首条提问改过名、按 update_time
+   * 重排过：名字与组内位置都只认库，前端不自己起名、不自己排序。</p>
+   *
+   * @param sessionId 受理落到的会话
+   */
+  const applyAcceptedSession = (sessionId: string): void => {
+    const target = localSessions.value.find(item => item.id === sessionId);
+    if (!target) return;
+    const promoted = target.isDraft === true;
+    target.isDraft = false;
+    if (promoted) void sessionList.reconcileSessionList();
+  };
+
+  /**
+   * 旁路投递（行评论送审）被受理后对齐本地状态。
+   *
+   * <p>这类投递不经过 {@link handleSendMessage}：本端没有乐观气泡、没有输入区草稿要清，
+   * 也不订阅目标会话的事件流。少了这一步，用户看到的就是「消息确实发出去了，
+   * 但新会话要刷新才出现」—— 草稿标识还挂着，侧栏树把它当草稿继续藏着，
+   * 正文也没有回查入口。回查本身是幂等的，切过去照样能对齐，这里只是不再让用户手动切一趟。</p>
+   *
+   * @param sessionId 受理落到的会话
+   */
+  const handleExternalAcceptance = (sessionId: string | number): void => {
+    const target = String(sessionId);
+    applyAcceptedSession(target);
+    if (String(currentActiveSession.value?.id ?? '') === target) {
+      void reconcileSessionAfterStream(target);
+    }
+  };
+
   const handleSendMessage = async (
     text: string,
     requirePlan: boolean,
@@ -737,14 +776,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       // 受理成功（不论直达还是入队）＝这条草稿已经交出去：清空服务端草稿的正文与图片引用，
       // 否则下次进会话会把刚发出去的内容又灌回输入框。
       draft.clearAfterSend();
-      // 同一次受理里后端已清 draft_key（首条消息转正）：本地摘掉草稿标识，它会话才进侧栏树。
-      // 不能提前乐观置位 —— 受理被拒时草稿仍在，置了就等于凭空造出一条「已转正」的假会话。
-      const promoted = session.isDraft === true;
-      session.isDraft = false;
-      // 转正这一刻后端已经按首条提问改过名、按 update_time 重排过：名字与组内位置都只认库。
-      // 不重拉就一直挂着占位名「新会话」，而且本地那条还停在创建时的旧位置（落在组尾，
-      // 被「展开显示」折叠掉）。前端不自己起名、不自己排序，只重新对齐一次权威列表。
-      if (promoted) void sessionList.reconcileSessionList();
+      applyAcceptedSession(acceptance.sessionId);
       return true;
     } catch (err) {
       console.error('发送消息失败:', err);
@@ -1369,6 +1401,8 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     handleToggleTheme,
     // 发送与生命周期控制
     handleSendMessage,
+    /** 旁路投递（行评论送审）受理后的本地对齐：转正、列表重排、当前会话回查正文。 */
+    handleExternalAcceptance,
     handleCompactContext,
     /** 目标：输入区徽标只读它，写操作全部经会话级接口。 */
     activeGoal,

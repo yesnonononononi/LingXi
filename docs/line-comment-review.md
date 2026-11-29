@@ -123,6 +123,22 @@ flowchart TD
 - **图标槽位对每一行都占同样宽度**（`.code-mark`）：只有被评论的行才长出按钮，加/删一条评论时正文不会左右跳一下。图标走 `currentColor`，深浅色不用另配。
 - **目标会话下拉必须用 `LxSelect`**，不用原生 `<select>`：原生控件的浮层由系统绘制，配色、圆角、层级全都脱离主题（选出来就是一坨白底蓝条的浏览器菜单）。面板贴着窗口底部，`LxSelect` 会自己往上翻，宽度再由面板 `max-width` 收口。
 
+### 受理之后由谁对齐本地状态
+
+送审请求的 `POST` 只回「受理回执」。面板**不碰会话列表**（它只拿到 id 与名字的投影），受理成功后抛 `lineReviewAccepted(sessionId)`，由宿主的 `useChatView#handleExternalAcceptance` 做三步对齐：
+
+1. 摘掉目标会话的 `isDraft` —— 首条消息受理后后端已清 `draft_key`，本地不摘，侧栏树会继续把它当草稿藏着（表现为「会话要刷新才出现」）；
+2. 若确实由草稿转正，重拉一次权威列表 —— 会话名与组内位置都由后端算（首条提问改名 + `update_time` 重排）；
+3. 目标就是当前会话时回查一次正文（`reconcileSessionAfterStream`）—— 这条链路没有乐观气泡，不查就只剩「消息进库了，界面上没有」。
+
+这三步与输入区发送共用同一份实现（`applyAcceptedSession`），差别只有「有没有乐观气泡、输入区草稿要不要清」。**别再各写一遍**：凡是有第二条投递路径（行评论、将来的旁路入口），漏掉任何一步就是一类「要刷新才正常」的 bug。
+
+### 提示词不能被折成「粘贴文档」卡片
+
+送审 prompt 是十几行、几百字符的正文，早期版本发出去后会被渲染成一块 `[文档: …]` 占位卡片，用户看不到自己发了什么。根因是渲染层按**长度**猜「这是不是用户粘贴的大文本」（`isLargePastedText` ≥500 字符即折叠），而机器生成的提示词必然超过阈值。
+
+现在判据只剩显式标记：卡片折叠是**输入时刻**的决定（`ChatInputArea#handlePaste` 判定后包成 `[文档: 标题]` 代码栅格），`parseMessageDocuments` 只认这个标记，不再按长度反推。顺带修好同一类问题：用户在输入区点「转为纯文本」把文档摊平后，发出去不会被又折回卡片。
+
 ### 候选会话的文件夹边界
 
 送审目标只列**当前文件夹（工作空间）里的会话**，判据复用侧栏分区的 `sessionBelongsToWorkspace`（`frontend/src/composables/sidebar/useSessionGrouping.ts`），不另写一份路径比较：
@@ -144,4 +160,5 @@ flowchart TD
 - **没有意图分类**：模型对「评审/解释/改代码」的判别靠评论语义，会比显式 `mode` 飘一些。补救方向是让用户在评论里带动词，而不是回头加协议字段。
 - **草稿不持久化**：关面板即丢是有意的；若将来要求「关掉再打开还在」，先在 `session_draft` 旁边加一张评论草稿表，别把它塞进现有 draft JSON。
 - **一次一个文件**：多文件评审目前是多次发送，各自计入目标会话队列。
-- **回归口径**：改动这条链路先跑 `npm run test:file-preview`（`frontend/tests/filePreview.smoke.cjs` 内含「行右键 → 写评论 → 行号标出 + 图标 → 点图标回看评论 → 送审栏与目标会话下拉」断言，并在 `node_modules/.tmp/file-preview-smoke/line-comment.png` 留送审栏截图）与 `LineReviewValidatorTest`。
+- **投到别的会话时列表顺序不跟着变**：目标会话的 `update_time` 变了，但本地列表要等下一次重拉才重排。不为它加「每次投递都重拉列表」是有意的——重拉会用后端快照重建会话对象，正跑着的那条一旦被替换，流式写入就落到旧对象上（本仓库踩过同类坑）。真正的权威顺序在下次进入会话/切工作空间时自然对齐。
+- **回归口径**：改动这条链路先跑 `npm run test:file-preview`（`frontend/tests/filePreview.smoke.cjs` 内含「行右键 → 写评论 → 行号标出 + 图标 → 点图标回看评论 → 送审栏与目标会话下拉」断言，并在 `node_modules/.tmp/file-preview-smoke/line-comment.png` 留送审栏截图）、`npx tsx --test tests/pastedDocument.test.ts tests/sessionPromotionRefresh.test.ts` 与 `LineReviewValidatorTest`。

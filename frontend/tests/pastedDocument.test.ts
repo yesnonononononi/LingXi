@@ -200,23 +200,22 @@ test('PastedDocumentPreviewModal 弹窗渲染与事件触发', t => {
   assert.equal(emitted.expand?.length, 1, '点击转为纯文本按钮必须触发 expand 事件');
 });
 
-test('parseMessageDocuments 解析用户消息中的文档块与纯大文本', () => {
+test('parseMessageDocuments 只按 [文档: 标题] 标记解析文档块', () => {
   // 1. 短消息不收敛
   const shortParsed = parseMessageDocuments('请帮我看下这个问题');
   assert.equal(shortParsed.text, '请帮我看下这个问题');
   assert.equal(shortParsed.documents.length, 0);
 
-  // 2. 纯大文本（未经过 [文档: ...] 封装）按 isLargePastedText 同一口径收敛成单个逻辑文档卡片
+  // 2. 没有 [文档: ...] 标记的大文本按原文展示：长度不是折叠依据。
+  //    机器生成的提示词（行评论送审等）一律超过阈值，折成卡片用户就没法读了。
   const rawStackTrace = Array.from(
     { length: 20 },
     (_, i) => `at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:${100 + i})`
   ).join('\n');
   assert.equal(isLargePastedText(rawStackTrace), true);
   const rawParsed = parseMessageDocuments(rawStackTrace);
-  assert.equal(rawParsed.text, '');
-  assert.equal(rawParsed.documents.length, 1);
-  assert.equal(rawParsed.documents[0]?.content, rawStackTrace);
-  assert.equal(rawParsed.documents[0]?.lineCount, 20);
+  assert.equal(rawParsed.text, rawStackTrace);
+  assert.equal(rawParsed.documents.length, 0);
 
   // 3. composeMessageWithDocuments 往返解析（附带提示词 + 多文档 + 升档四反引号）
   const doc1 = createPastedDocument('const a = 1;\nconst b = 2;', { title: 'a.ts', id: 'd1' });
@@ -279,7 +278,7 @@ test('ChatMessageItem 将用户大文本消息渲染为逻辑文档卡片并支�
   const textNode = harness.find(withPromptRoot, n => n.props['data-testid'] === 'user-message-text');
   assert.ok(textNode && harness.text(textNode).includes('请分析这段日志'), '附带提示词必须保留展示');
 
-  // 2. 纯大文本消息：收敛为文档卡片，不再直接铺开全文
+  // 2. 没有 [文档: ...] 标记的大文本：按原文渲染，不再折成卡片
   const rawLargeRoot = harness.mountComponent(t, ChatMessageItem, {
     message: {
       id: 'u2',
@@ -289,13 +288,14 @@ test('ChatMessageItem 将用户大文本消息渲染为逻辑文档卡片并支�
     },
     isDark: false,
   });
-  const rawDocsContainer = harness.find(rawLargeRoot, n => n.props['data-testid'] === 'user-message-documents');
-  assert.ok(rawDocsContainer, '纯大文本消息必须渲染 user-message-documents 容器');
   assert.equal(
-    harness.find(rawLargeRoot, n => n.props['data-testid'] === 'user-message-text'),
+    harness.find(rawLargeRoot, n => n.props['data-testid'] === 'user-message-documents'),
     undefined,
-    '纯大文本收敛为文档卡片后不应再渲染 user-message-text'
+    '无标记的大文本不得折成文档卡片（长度不是折叠依据）'
   );
+  const rawTextNode = harness.find(rawLargeRoot, n => n.props['data-testid'] === 'user-message-text');
+  assert.ok(rawTextNode && harness.text(rawTextNode).includes('2026-11-13T23:52:01.481+08'),
+    '无标记的大文本必须原样展示正文');
 
   // 3. 短消息保持原样渲染，不出现文档卡片
   const shortRoot = harness.mountComponent(t, ChatMessageItem, {

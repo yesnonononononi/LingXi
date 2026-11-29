@@ -120,9 +120,14 @@ const DOCUMENT_BLOCK_PATTERN = /(?:^|\r?\n)\[文档: ([^\r\n]+)\]\r?\n(`{3,})\r?
 /**
  * 将用户消息正文按与输入框相同的口径解析为「附带文本 + 逻辑文档卡片」集合。
  *
- * <p>同时兼容两类来源：
- * 1. 由 `composeMessageWithDocuments` 拼装的 `[文档: 标题]` 代码栅格块；
- * 2. 未经封装但整体达到 `isLargePastedText` 阈值的纯大文本消息。</p>
+ * <p><b>只认显式标记，不按长度猜</b>：文档卡片是**输入时刻**的一个决定 —— 输入区判定
+ * `isLargePastedText` 后把它包成 `[文档: 标题]` 代码栅格，标记就是那次决定的留痕。
+ * 渲染时再按长度反推，会把根本没经过输入区的正文也折成卡片：机器生成的提示词
+ * （行评论送审、定时任务派发）一律 500 字符以上，用户明明要读的内容被折成一块占位卡片；
+ * 用户在输入区点「转为纯文本」把文档摊平后，发出去又被折回去。</p>
+ *
+ * <p>长度阈值仍然只在输入区使用（`ChatInputArea#handlePaste` → 是否转成卡片），
+ * 因此「要不要折」只有一个决策点，渲染层只负责读标记。</p>
  */
 export function parseMessageDocuments(content: string): ParsedMessageDocuments {
   if (!content) {
@@ -153,12 +158,6 @@ export function parseMessageDocuments(content: string): ParsedMessageDocuments {
   }
 
   if (documents.length === 0) {
-    if (isLargePastedText(content)) {
-      return {
-        text: '',
-        documents: [createPastedDocument(content, { id: 'msg_doc_0' })]
-      };
-    }
     return { text: content, documents: [] };
   }
 
@@ -167,16 +166,8 @@ export function parseMessageDocuments(content: string): ParsedMessageDocuments {
     textParts.push(trailingText);
   }
 
-  const remainingText = textParts.join('\n\n');
-  if (remainingText && isLargePastedText(remainingText)) {
-    return {
-      text: '',
-      documents: [createPastedDocument(remainingText, { id: 'msg_doc_text' }), ...documents]
-    };
-  }
-
   return {
-    text: remainingText,
+    text: textParts.join('\n\n'),
     documents
   };
 }
