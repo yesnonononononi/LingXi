@@ -921,7 +921,7 @@ export const messages: MessageSchema = {
         failed: '提示词优化失败，请检查模型配置和连接后重试，原文已保留。',
       },
       controls: {
-        paused: '当前执行已暂停，可继续恢复', waitingApproval: '请先处理待审批或待回答的卡片',
+        paused: '当前执行已暂停，等待流程继续', waitingApproval: '请先处理待审批或待回答的卡片',
         resume: '恢复执行', resuming: '正在恢复…',
         supplementLabel: '补充要求', supplementResume: '补充并恢复',
         supplementUnsent: '查看未提交的补充要求',
@@ -2884,7 +2884,7 @@ export const messages: MessageSchema = {
         failed: 'Prompt optimization failed. Check your model configuration and connection, then retry. Your draft was kept.',
       },
       controls: {
-        paused: 'Execution paused. You can resume it.', waitingApproval: 'Resolve pending approval or question cards first',
+        paused: 'Execution paused, waiting for the workflow to continue.', waitingApproval: 'Resolve pending approval or question cards first',
         resume: 'Resume', resuming: 'Resuming…',
         supplementLabel: 'Additional requirements', supplementResume: 'Add and resume',
         supplementUnsent: 'View unsent requirements',
