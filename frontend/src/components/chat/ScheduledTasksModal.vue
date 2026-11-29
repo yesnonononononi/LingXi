@@ -247,7 +247,8 @@ async function handleDeleteTask(task: ScheduledTaskVO): Promise<void> {
     return;
   }
   // 删除是级联的：后端把该任务的审计会话一并删了，本地要跟着忘掉它们。
-  emit('sessionsRemoved', auditSessions.value.map(item => item.id));
+  // id 统一转字符串：消费方（handleSessionsRemoved）按 string[] 处理，且雪花 id 不能用 number 传。
+  emit('sessionsRemoved', auditSessions.value.map(item => String(item.id)));
   await loadTasks(false);
 }
 
