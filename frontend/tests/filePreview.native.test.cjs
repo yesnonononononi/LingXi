@@ -436,6 +436,14 @@ test('readMentionFile 统一方针：<=100KB 全文内联、>100KB 返回绝对�
   await fs.writeFile(path.join(root, 'many-lines.txt'), 'line\n'.repeat(3500));
   await fs.writeFile(path.join(root, 'huge.log'), 'a'.repeat(MENTION_INLINE_MAX_BYTES + 1));
   await fs.writeFile(path.join(root, 'bin.dat'), Buffer.from([0, 1, 2, 3]));
+  // 真实构建日志的形态：彩色终端输出，正文可读，唯一「异常字节」是 ESC 着色序列
+  await fs.writeFile(
+    path.join(root, 'build.log'),
+    '\u001b[36mvite v7.3.6 \u001b[32mbuilding client environment for production...\u001b[36m\u001b[39m\n'
+      + 'transforming...\n\u001b[33msome deprecation comment\u001b[0m\n',
+  );
+  // 剥不掉的 ESC（`\x1bc` 终端复位不属于 CSI/OSC）：ESC 本身不是二进制证据
+  await fs.writeFile(path.join(root, 'esc-reset.log'), 'before\u001bc after\n');
 
   const sender = new EventEmitter();
   sender.isDestroyed = () => false;
@@ -472,6 +480,16 @@ test('readMentionFile 统一方针：<=100KB 全文内联、>100KB 返回绝对�
   const binRes = await readMention({ sender }, { ...baseReq, path: 'bin.dat' });
   assert.equal(binRes.ok, false);
   assert.match(binRes.error, /二进制/);
+
+  // 反向守一条：带 ANSI 彩色的构建日志是文本，必须内联成功且 ESC 序列被剥掉
+  const logRes = await readMention({ sender }, { ...baseReq, path: 'build.log' });
+  assert.equal(logRes.ok, true, '彩色构建日志不能被判成二进制');
+  assert.equal(logRes.data.mode, 'inline');
+  assert.ok(!logRes.data.content.includes('\u001b'), 'ANSI 转义序列必须剥离，不能进上下文');
+  assert.match(logRes.data.content, /vite v7\.3\.6 building client environment/);
+
+  const resetRes = await readMention({ sender }, { ...baseReq, path: 'esc-reset.log' });
+  assert.equal(resetRes.ok, true, 'ESC 本身不是二进制证据，即使剥不干净也要按文本内联');
 
   const escapeRes = await readMention({ sender }, { ...baseReq, path: '../outside/secret.txt' });
   assert.equal(escapeRes.ok, false);

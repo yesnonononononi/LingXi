@@ -237,6 +237,23 @@ async function resolveContainedFile(root, requestedPath) {
   return realFile;
 }
 
+/**
+ * 二进制判据：NUL 与 C0 控制符。
+ *
+ * <p>ESC(0x1B) 刻意不在禁集里：构建日志、彩色终端输出靠它着色，`npm run build > build.log`
+ * 这类文件带成百上千个，把它们判成二进制等于让所有日志都附带不进来、预览打不开。
+ * 真正的二进制有 NUL 和各路控件垫底，去掉一个 ESC 不会漏判。</p>
+ */
+const BINARY_CONTROL_PATTERN = /[\x00-\x08\x0e-\x1a\x1c-\x1f]/;
+
+/**
+ * 终端控制序列（CSI 彩色 / OSC 标题 / 单字符 ESC 序列），只用于剥色。
+ *
+ * <p>剥掉的理由不是洁癖：留着 {@code \x1b[36m} 会作为普通字符进模型上下文白烧 token，
+ * 而且 `[36m` 会散落在代码中间，读起来比原文更糊。</p>
+ */
+const ANSI_ESCAPE_PATTERN = /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][\s\S]*?(?:\x07|\x1b\\)|[@-_])/g;
+
 function decodeTextBuffer(bytes, { stream = false, binaryMessage = '二进制文件无法按代码预览，请在文件夹中查看' } = {}) {
   let encoding = 'UTF-8';
   let content;
@@ -255,8 +272,10 @@ function decodeTextBuffer(bytes, { stream = false, binaryMessage = '二进制文
       throw new Error('文件编码无法识别或不是文本文件，请在文件夹中查看');
     }
   }
-  if (/[\x00-\x08\x0e-\x1f]/.test(content)) throw new Error(binaryMessage);
-  return { content: content.replace(/\r\n?/g, '\n'), encoding };
+  // 先剥终端控制序列再判二进制：彩色日志剥完就是正常文本，剩下不可解释的控件才算二进制。
+  const text = content.replace(ANSI_ESCAPE_PATTERN, '');
+  if (BINARY_CONTROL_PATTERN.test(text)) throw new Error(binaryMessage);
+  return { content: text.replace(/\r\n?/g, '\n'), encoding };
 }
 
 async function readTextPreview(filePath) {
