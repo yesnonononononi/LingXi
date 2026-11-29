@@ -50,6 +50,13 @@ app.whenReady().then(async () => {
   const longFileHref = '/' + longFile.replace(/\\/g, '/');
   const linkContent = `代码在 [预览长文件](${longFileHref}:150)，也已经提过 [改到第 150 行](${longFileHref}:150)，`
     + `外链 [示例站点](https://example.com/demo)。`;
+  // 正文里的本地图片：语序与提示词里给模型的示例一致（`![说明](/绝对路径)`）。
+  const shotFile = path.join(workspace, 'shot.png');
+  await fs.writeFile(shotFile, Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64'));
+  const shotHref = '/' + shotFile.replace(/\\/g, '/');
+  const imageContent = `截图如下 ![首页截图](${shotHref}) 仅此一张。`;
   server = http.createServer((request, response) => {
     const data = request.url === '/config/current' ? { type: 'LOCAL' }
       : request.url.startsWith('/session/') ? { workspaceId: '100' }
@@ -94,6 +101,7 @@ window.previewProbe = () => {
 window.previewSetScrollTop = value => { const container = document.querySelector('.code-text'); if (container) container.scrollTop = value; };
 const message = { id: 'demo-message', role: 'assistant', content: '', timestamp: Date.now(), isComplete: false, toolCalls: [{ id: 'demo-tool', toolName: AgentToolName.ReadFile, args: { path: 'MybatisPlusConfig.java' }, status: 'success', timestamp: Date.now() }] };
 const linkMessage = { id: 'link-message', role: 'assistant', content: ${JSON.stringify(linkContent)}, timestamp: Date.now(), isComplete: true, toolCalls: [] };
+const imageMessage = { id: 'image-message', role: 'assistant', content: ${JSON.stringify(imageContent)}, timestamp: Date.now(), isComplete: true, toolCalls: [] };
 </script>
 <template>
   <main :class="{ dark }" style="display:flex;height:100vh;background:#f7f7f9">
@@ -101,6 +109,7 @@ const linkMessage = { id: 'link-message', role: 'assistant', content: ${JSON.str
       <h1 style="font-size:22px;margin-bottom:28px;color:#6366f1">LX · 文件预览</h1>
       <ChatMessageItem :message="message" sessionId="101" :isDark="dark" />
       <ChatMessageItem :message="linkMessage" sessionId="101" :isDark="dark" />
+      <ChatMessageItem :message="imageMessage" sessionId="101" :isDark="dark" />
     </section>
     <FilePreviewPanel v-if="fileTabs.length" v-show="filePreviewOpen" :tabs="fileTabs" :activeId="activeFileId" :isDark="dark"
       @activate="activeFileId = $event" @closeTab="closeFileTab" @close="filePreviewOpen = false"
@@ -231,6 +240,47 @@ const linkMessage = { id: 'link-message', role: 'assistant', content: ${JSON.str
   await waitFor('window.previewProbe().scrollTop > 0');
   assert.deepEqual(remoteRequests, []);
   console.log('本地文件链接验证通过: 文件图标、无 href/下划线、tooltip 全路径、点击与键盘唤起预览并定位 150 行、重复点击可重定位');
+
+  /* ---------------- 正文里的本地图片：渲染成可点击图框，点击开预览面板 ---------------- */
+  await waitFor('!!document.querySelector(".lx-local-image-frame")');
+  // 图片字节要过主进程读盘后回填 src：等 blob 出现在 DOM 上，才说明 hydration 真的跑通了
+  await waitFor('!!document.querySelector(".lx-local-image-frame img[src^=\\"blob:\\"]")');
+  const localImage = await window.webContents.executeJavaScript(`(() => {
+    const frame = document.querySelector('.lx-local-image-frame');
+    const image = frame.querySelector('img');
+    return {
+      role: frame.getAttribute('role'),
+      tabindex: frame.getAttribute('tabindex'),
+      path: frame.getAttribute('data-local-file-path'),
+      menuTarget: frame.hasAttribute('data-lx-image-menu'),
+      menuName: frame.getAttribute('data-lx-image-name'),
+      caption: frame.querySelector('.lx-local-image-caption')?.textContent?.trim(),
+      src: image.getAttribute('src'),
+      naturalWidth: image.naturalWidth,
+    };
+  })()`);
+  assert.equal(localImage.role, 'link', '图片框要能被键盘选中，和无 href 的本地文件链接同一套语义');
+  assert.equal(localImage.tabindex, '0');
+  assert.equal(localImage.path, shotFile.replace(/\\/g, '/'));
+  assert.equal(localImage.menuTarget, true, '右键菜单靠这个属性认出「落在可操作的图片上」');
+  assert.equal(localImage.menuName, 'shot.png');
+  assert.equal(localImage.caption, 'shot.png');
+  assert.match(localImage.src, /^blob:/);
+  assert.equal(localImage.naturalWidth, 1, 'src 必须是真图片字节，不是占位');
+
+  // 点击 → 右侧预览面板打开同一张图（与本地文件链接同一个入口）
+  await window.webContents.executeJavaScript('document.querySelector(".lx-local-image-frame").click()');
+  await waitFor('!!document.querySelector(\'[data-testid="file-image-preview"] img[src^="blob:"]\')');
+  const imageTab = await window.webContents.executeJavaScript(`(() => ({
+    tabs: document.querySelectorAll('[role=tab]').length,
+    footer: document.querySelector('.preview-status')?.textContent ?? '',
+    bodyHasSourceButton: !!document.querySelector('[data-testid="file-preview-source-btn"]'),
+  }))()`);
+  assert.equal(imageTab.tabs, 2, '图片标签与先前打开的文件标签并存，不会互相顶掉');
+  assert.match(imageTab.footer, /image\/png/, '图片标签的状态栏应当报 mime 而不是字符编码');
+  assert.equal(imageTab.bodyHasSourceButton, false, '图片不能出现源码/差异档位开关');
+  console.log('本地图片验证通过: 图框、blob 回填、点击打开预览面板图片标签');
+  assert.deepEqual(remoteRequests, []);
 
   /* ---------------- Markdown 文件：默认渲染预览，支持与源码互相切换 ---------------- */
   await window.webContents.executeJavaScript('window.previewDemo.openFilePreview({ sessionId: "101", path: "README.md" })');

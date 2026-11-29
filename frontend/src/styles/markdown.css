@@ -330,8 +330,51 @@ html.light .markdown-body a.lx-local-file:hover {
   opacity: 0.75;
 }
 
-/* Content Block：内容块通用容器（代码块、图表共用外观，不再靠"借用别人的类"） */
-.markdown-body .content-block {
+/*
+ * 本地图片：模型给的是本机绝对路径，图片字节由主进程读盘后回填 src。
+ * 未回填 / 回填失败时框体展示文件名占位，不出现破图图标；点击交给预览面板。
+ */
+.markdown-body .lx-local-image-frame {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  max-width: min(100%, 720px);
+  padding: 0.5rem;
+  border: 1px solid var(--lx-border-subtle);
+  border-radius: 0.75rem;
+  background-color: var(--lx-surface-sunken, rgba(127, 127, 127, 0.06));
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.markdown-body .lx-local-image-frame:hover {
+  border-color: var(--lx-accent);
+}
+.markdown-body .lx-local-image-frame:focus-visible {
+  outline: 2px solid var(--lx-border-focus);
+  outline-offset: 1px;
+}
+.markdown-body .lx-local-image {
+  display: block;
+  max-width: 100%;
+  max-height: 420px;
+  object-fit: contain;
+  border-radius: 0.5rem;
+}
+/* 还没回填 src 时收紧高度，占位就是一行文件名，不撑出一大块空白 */
+.markdown-body .lx-local-image:not([src]) {
+  display: none;
+}
+.markdown-body .lx-local-image-caption {
+  font-size: 0.85em;
+  color: var(--lx-text-muted, rgba(127, 127, 127, 1));
+  user-select: none;
+}
+/* 回填失败：只做视觉区分（虚线框），文案一律走 i18n，不写在 CSS 里 */
+.markdown-body .lx-local-image-frame.is-failed {
+  border-style: dashed;
+}
+
+/* Content Block：内容块通用容器（代码块、图表共用外观，不再靠"借用别人的类"） */.markdown-body .content-block {
   margin: 0.75rem 0;
   border-radius: 0.75rem;
   overflow: hidden;

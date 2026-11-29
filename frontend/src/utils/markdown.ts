@@ -8,11 +8,13 @@ import {
   LOCAL_FILE_LINE_BADGE_ATTR,
   LOCAL_FILE_LINK_CLASS,
   LOCAL_FILE_PATH_ATTR,
+  LOCAL_IMAGE_FRAME_CLASS,
   formatLocalFileLocation,
   mentionsLine,
   parseLocalFileLink,
   type LocalFileLinkTarget
 } from './localFileLink';
+import {IMAGE_MENU_NAME_ATTR, IMAGE_MENU_TARGET_ATTR} from './contextMenu';
 
 export interface MermaidDiagram {
   source: string;
@@ -117,6 +119,28 @@ function resolveLinkText(tokens: Token[], index: number): string {
 }
 
 /**
+ * 本地图片框：`![说明](/D:/x/shot.png)` 渲染成一个可点击的图框。
+ *
+ * <p>`src` 故意留空：字节只有主进程读得到，渲染期同步塞 `file://` 在 http 源下必失败。
+ * 由 `MarkdownRenderer` 在流式结束后按 {@link LOCAL_FILE_PATH_ATTR} 拉一次缩略地址回填，
+ * 拉不到时框体自己显示文件名占位。</p>
+ *
+ * <p>框上同时带图片菜单与本地文件路径两组属性：右键走全站唯一的菜单，复制/另存为来自图片那组，
+ * 「在文件管理器中打开」来自路径那组，不为本地图片另造一套菜单。</p>
+ */
+function renderLocalImageFrame(md: Md, target: LocalFileLinkTarget, alt: string, title: string | null): string {
+  const name = target.path.split('/').pop() || target.path;
+  const tooltip = title || formatLocalFileLocation(target);
+  return `<span class="${LOCAL_IMAGE_FRAME_CLASS}" role="link" tabindex="0"`
+    + ` ${LOCAL_FILE_PATH_ATTR}="${md.utils.escapeHtml(target.path)}"`
+    + ` ${IMAGE_MENU_TARGET_ATTR} ${IMAGE_MENU_NAME_ATTR}="${md.utils.escapeHtml(name)}"`
+    + ` title="${md.utils.escapeHtml(tooltip)}">`
+    + `<img class="lx-local-image" alt="${md.utils.escapeHtml(alt)}">`
+    + `<span class="lx-local-image-caption">${md.utils.escapeHtml(name)}</span>`
+    + `</span>`;
+}
+
+/**
  * 渲染器实例：一个主题一个。
  *
  * <p>主题必须进到实例里，因为着色结果内联了颜色，而不是交给 CSS。围栏高亮是热路径（流式每帧重渲染），
@@ -175,6 +199,23 @@ function rendererOnce(isDark: boolean): Md {
     return md.renderer.renderToken(tokens, idx, options);
   };
 
+  /**
+   * 图片：本地绝对路径才接管，其余原样交回默认行为（外链图片行为完全不变）。
+   *
+   * <p>判定复用 {@link parseLocalFileLink}：`![x](D:/a.png)` 与 `[x](D:/a.png)` 走同一套
+   * 绝对路径口径，不给图片另写一条正则。</p>
+   */
+  md.renderer.rules.image = function (tokens: any[], idx: number, options: any, environment: any, self: any) {
+    const token = tokens[idx];
+    const localImage = parseLocalFileLink(token.attrGet('src'));
+    const alt = self.renderInlineAsText(token.children ?? [], options, environment);
+    if (localImage) return renderLocalImageFrame(md, localImage, alt, token.attrGet('title'));
+
+    const altIndex = token.attrIndex('alt');
+    if (altIndex >= 0) token.attrs[altIndex][1] = alt;
+    return self.renderToken(tokens, idx, options);
+  };
+
   renderers.set(isDark, md);
   return md;
 }
@@ -184,7 +225,11 @@ export function renderMarkdownDocument(content: string, streaming: boolean, isDa
   const md = rendererOnce(isDark);
   const env: DiagramEnvironment = {diagrams: [], lines: content.replace(/\r\n?/g, '\n').split('\n'), streaming};
   const html = DOMPurify.sanitize(md.render(content, env), {
-    ADD_ATTR: ['target', 'rel', 'data-code', 'data-mermaid-index', LOCAL_FILE_PATH_ATTR, LOCAL_FILE_LINE_ATTR, LOCAL_FILE_LINE_BADGE_ATTR],
+    ADD_ATTR: [
+      'target', 'rel', 'data-code', 'data-mermaid-index',
+      LOCAL_FILE_PATH_ATTR, LOCAL_FILE_LINE_ATTR, LOCAL_FILE_LINE_BADGE_ATTR,
+      IMAGE_MENU_TARGET_ATTR, IMAGE_MENU_NAME_ATTR,
+    ],
     ADD_TAGS: ['button', 'svg', 'path', 'span']
   });
   return {html, diagrams: env.diagrams};

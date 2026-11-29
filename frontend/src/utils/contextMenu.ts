@@ -97,15 +97,25 @@ export function resolveTextMenuItems(context: ContextMenuContext): Array<Context
 }
 
 /**
- * 图片预览的右键项：复制 / 另存为，两项恒可用。
+ * 图片预览的右键项：复制 / 另存为，来源是本机文件时再补一条「在文件管理器中打开」。
  *
- * <p>没做「图还没加载完就禁用」：落点存在就说明大图已经在 DOM 里，真正的失败（跨域取不到字节、
- * 剪贴板被占用）只有执行时才知道，预先灰掉只会变成「明明有图却点不了」。</p>
+ * <p>「来源是本机文件」= 落点带本地文件路径（正文里的本地图片就是这种）；图还没加载出来、
+ * src 为空的情况由探测方退回到纯文件菜单，不在这里预先禁用任何一项。</p>
  *
- * @returns 恒为两项、顺序固定的菜单项
+ * @param hasLocalPath 是否知道图片来源的本机路径
+ * @returns 顺序固定的菜单项（复制 → 另存为 → 可选定位）
  */
-export function resolveImageMenuItems(): Array<ContextMenuItem<ImageMenuCommand>> {
-  return IMAGE_MENU_ORDER.map(command => ({command, disabled: false}));
+export function resolveImageMenuItems(
+  hasLocalPath = false
+): Array<ContextMenuItem<ImageMenuCommand | LocalFileMenuCommand>> {
+  const items: Array<ContextMenuItem<ImageMenuCommand | LocalFileMenuCommand>> =
+    IMAGE_MENU_ORDER.map(command => ({command, disabled: false}));
+  if (hasLocalPath) {
+    for (const command of LOCAL_FILE_MENU_ORDER) {
+      items.push({command, disabled: false});
+    }
+  }
+  return items;
 }
 
 /**

@@ -13,6 +13,14 @@ export const LOCAL_FILE_LINE_ATTR = 'data-local-file-line';
 /** 行号徽标文案：有值才渲染（链接文本里已经写了行号时留空，避免同一件事显示两遍）。 */
 export const LOCAL_FILE_LINE_BADGE_ATTR = 'data-local-file-line-badge';
 
+/**
+ * 本地图片框的类名。
+ *
+ * <p>框上挂 {@link LOCAL_FILE_PATH_ATTR}，所以点击（`MarkdownRenderer`）与右键菜单
+ * （`useContextMenu`）用的仍是同一份「这是本机文件」的判据，不需要为图片再造一套属性。</p>
+ */
+export const LOCAL_IMAGE_FRAME_CLASS = 'lx-local-image-frame';
+
 const WINDOWS_ABSOLUTE = /^[a-zA-Z]:[\\/]/;
 const TRAILING_LINE = /:(\d+)$/;
 

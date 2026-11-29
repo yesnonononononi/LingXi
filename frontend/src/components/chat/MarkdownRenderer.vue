@@ -1,8 +1,14 @@
 ﻿<script setup lang="ts">
-import {computed, inject, ref, watch} from 'vue';
+import {computed, inject, onMounted, ref, watch} from 'vue';
 import {renderMarkdownDocument} from '../../utils/markdown';
 import {preloadCodeLang, takePendingCodeLangs} from '../../utils/codeHighlight';
-import {LOCAL_FILE_LINE_ATTR, LOCAL_FILE_LINK_CLASS, LOCAL_FILE_PATH_ATTR} from '../../utils/localFileLink';
+import {
+  LOCAL_FILE_LINE_ATTR,
+  LOCAL_FILE_LINK_CLASS,
+  LOCAL_FILE_PATH_ATTR,
+  LOCAL_IMAGE_FRAME_CLASS,
+} from '../../utils/localFileLink';
+import {resolveLocalImageUrl} from '../../utils/localImageThumb';
 import {FILE_PREVIEW_KEY} from '../../types/filePreview';
 import {useCopyFeedback} from '../../composables/useCopyFeedback';
 import {useTheme} from '../../composables/useTheme';
@@ -76,6 +82,40 @@ const { copy: copyRaw } = useCopyFeedback();
 /** 预览通道由宿主（ChatView）provide；独立挂载（组件单测、导出预览）时没有，点击就只是无操作。 */
 const openFilePreview = inject(FILE_PREVIEW_KEY, null);
 const localFileLinkSelector = `.${LOCAL_FILE_LINK_CLASS}`;
+const localImageSelector = `.${LOCAL_IMAGE_FRAME_CLASS}`;
+
+/* ============================ 本地图片 ============================ */
+
+const bodyRef = ref<HTMLElement>();
+
+/**
+ * 给正文里的本地图片补上缩略地址。
+ *
+ * <p>只在**非流式**时做：流式期间每帧都会换一份 HTML，逐帧读盘既拖慢渲染也毫无意义，
+ * 收到完整正文后再一次性补即可。地址由 `localImageThumb` 缓存，重渲染不会重复读盘。</p>
+ */
+const hydrateLocalImages = async (): Promise<void> => {
+  const root = bodyRef.value;
+  if (!root || streaming.value) return;
+  const targets = [...root.querySelectorAll<HTMLImageElement>(`${localImageSelector} img:not([src])`)];
+  for (const image of targets) {
+    const frame = image.closest<HTMLElement>(localImageSelector);
+    const path = frame?.getAttribute(LOCAL_FILE_PATH_ATTR);
+    if (!frame || !path) continue;
+    const url = await resolveLocalImageUrl(path);
+    if (url) {
+      image.src = url;
+    } else {
+      // 读不到（路径失效或非图片）：留文件名占位，别显示一个破图标
+      frame.classList.add('is-failed');
+    }
+  }
+};
+
+// 首次挂载的正文不会再触发 watch（内容没变），静态消息必须靠挂载时补一次
+onMounted(() => void hydrateLocalImages());
+// document 变化后补图；流式结束那一帧也要补（html 不再变化，不会再触发上一次 watch）
+watch([renderedHtml, streaming], () => void hydrateLocalImages(), {flush: 'post'});
 
 /**
  * 本地文件链接：唤起右侧预览面板并定位到行。
@@ -90,10 +130,12 @@ const openLocalFileLink = (element: Element): void => {
   openFilePreview({ path, line: Number.isFinite(line) && line >= 1 ? line : undefined });
 };
 
-/** 没有 href 的链接浏览器不会自己激活，键盘 Enter/空格得自己补上。 */
+/** 没有 href 的链接浏览器不会自己激活，键盘 Enter/空格得自己补上；图片框同理。 */
 const handleContainerKeydown = (event: KeyboardEvent): void => {
   if (event.key !== 'Enter' && event.key !== ' ') return;
-  const target = event.target instanceof Element ? event.target.closest(localFileLinkSelector) : null;
+  const target = event.target instanceof Element
+    ? (event.target.closest(localFileLinkSelector) ?? event.target.closest(localImageSelector))
+    : null;
   if (!target) return;
   event.preventDefault();
   openLocalFileLink(target);
@@ -101,6 +143,14 @@ const handleContainerKeydown = (event: KeyboardEvent): void => {
 
 const handleContainerClick = async (event: MouseEvent) => {
   const target = event.target as HTMLElement;
+  // 本地图片框：点击打开预览面板里的图片，不放大图灯箱
+  const localImage = target.closest(localImageSelector);
+  if (localImage) {
+    event.preventDefault();
+    event.stopPropagation();
+    openLocalFileLink(localImage);
+    return;
+  }
   const localFile = target.closest(localFileLinkSelector);
   if (localFile) {
     // 拦下来交给预览面板，别让外层再按「打开链接」处理一次。
@@ -151,6 +201,7 @@ const handleContainerClick = async (event: MouseEvent) => {
   >
     <div
       v-if="renderedHtml"
+      ref="bodyRef"
       class="markdown-body"
       :class="{ 'markdown-body--process': props.processText, 'markdown-body--thinking': props.thinkingText }"
     >

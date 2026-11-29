@@ -38,8 +38,8 @@ const PREVIEW_IMAGE_MIME_BY_EXT = {
   '.apng': 'image/apng',
 };
 
-/** 图片预览体积上限：只在本机渲染，比随消息发送宽得多；再大就超出一次 IPC 的合理成本。 */
-const PREVIEW_IMAGE_MAX_BYTES = 64 * 1024 * 1024;
+/** 图片预览体积上限：只在本机渲染，比随消息发送宽；一次 IPC 传整块字节，再大就不值得了。 */
+const PREVIEW_IMAGE_MAX_BYTES = 16 * 1024 * 1024;
 
 /**
  * 「用系统默认程序打开」允许的扩展名。
@@ -293,7 +293,7 @@ async function readImagePreview(filePath, mime) {
   const stat = await fsp.stat(filePath);
   if (!stat.isFile()) throw new Error('所选路径不是文件');
   if (stat.size === 0) throw new Error('图片文件为空，无法预览');
-  if (stat.size > PREVIEW_IMAGE_MAX_BYTES) throw new Error('图片超过 64 MB，无法在预览框中打开');
+  if (stat.size > PREVIEW_IMAGE_MAX_BYTES) throw new Error('图片超过 16 MB，无法在预览框中打开');
   const buffer = await fsp.readFile(filePath);
   return {
     kind: 'image',

@@ -7,9 +7,9 @@
  * <p>落点探测只在事件发生那一刻做一次：菜单项与动作算好就冻结，避免用户先右键再改选区
  * 出现「菜单说能复制、点了没东西」的错位。</p>
  *
- * <p>两组命令共用同一个浮层：落点带 {@link IMAGE_MENU_TARGET_ATTR} 时是图片两项，
- * 落在本地文件链接上时是在文件管理器中打开，其余按文本编辑四项。加命令就在这里加一条分支，
- * 别在别处另挂一套监听。</p>
+ * <p>两组命令共用同一个浮层：落点带 {@link IMAGE_MENU_TARGET_ATTR} 时是图片命令（复制/另存为，
+ * 知道本机路径时再加「在文件管理器中打开」），落在本地文件链接上时是在文件管理器中打开，
+ * 其余按文本编辑四项。加命令就在这里加一条分支，别在别处另挂一套监听。</p>
  */
 import {reactive} from 'vue';
 import type {
@@ -122,14 +122,28 @@ const probeContext = (target: EventTarget | null): ContextMenuContext => {
   return {editable: true, readOnly, hasSelection};
 };
 
-/** 图片命令的执行动作表：复制指到剪贴板，保存指到系统对话框。 */
-const imageActions = (src: string, name: string): Partial<Record<ImageMenuCommand, ContextMenuAction>> => ({
+/**
+ * 图片命令的执行动作表：复制指到剪贴板，保存指到系统对话框，知道本机路径时再加定位。
+ *
+ * @param src 可复制的图片地址（blob:/data:/http(s)）
+ * @param name 另存为的默认文件名
+ * @param localPath 本机绝对路径；空串表示不是本机文件
+ */
+const imageActions = (
+  src: string,
+  name: string,
+  localPath: string
+): Partial<Record<ImageMenuCommand | LocalFileMenuCommand, ContextMenuAction>> => ({
   copyImage: () => void copyImageToClipboard(src),
   saveImage: () => void saveImageFile(src, name),
+  ...(localPath ? {revealLocalFile: () => void revealFileInFolder(localPath)} : {}),
 });
 
 /**
  * 探测图片落点并打开图片菜单。
+ *
+ * <p>src 优先读显式属性（`ImageLightbox` 的大图会写），否则回落到落点里的 `<img>`：
+ * 正文里的本地图片是「字节后到」的，渲染期拿不到地址，属性上就没有可写的值。</p>
  *
  * @param event 触发菜单的鼠标事件
  * @returns 真的弹出时为 true
@@ -141,13 +155,19 @@ const openImageMenu = (event: MouseEvent): boolean => {
   if (!(element instanceof HTMLElement)) {
     return false;
   }
-  const src = element.getAttribute(IMAGE_MENU_SRC_ATTR) ?? '';
+  const image = element instanceof HTMLImageElement ? element : element.querySelector('img');
+  const src = element.getAttribute(IMAGE_MENU_SRC_ATTR)
+    || image?.currentSrc
+    || image?.getAttribute('src')
+    || '';
   if (!src) {
+    // 图还没落到 DOM 上：交给下面的文件菜单，至少还能定位原文件
     return false;
   }
   const name = element.getAttribute(IMAGE_MENU_NAME_ATTR) ?? '';
-  state.items = resolveImageMenuItems();
-  state.actions = imageActions(src, name);
+  const localPath = element.getAttribute(LOCAL_FILE_PATH_ATTR) ?? '';
+  state.items = resolveImageMenuItems(!!localPath);
+  state.actions = imageActions(src, name, localPath);
   // 落在模态 dialog 里就必须挂进 dialog：body 层的浮层会被 top layer 盖住
   state.mountTarget = element.closest('dialog');
   state.x = event.clientX;

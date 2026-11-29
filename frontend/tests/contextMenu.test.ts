@@ -183,8 +183,24 @@ test('IM-1 图片落点恒出两项，顺序固定且都可用', () => {
   }
 });
 
-test('IM-2 命令分组只有一组能走主进程文本白名单', () => {
-  const members: ContextMenuCommand[] = [...COMMANDS, ...IMAGE_COMMANDS];
+test('IM-1b 本机图片在图片菜单后追加一条「在文件管理器中打开」', () => {
+  const items = resolveImageMenuItems(true);
+  assert.deepEqual(
+    items.map(item => item.command),
+    [...IMAGE_COMMANDS, ...LOCAL_FILE_COMMANDS],
+    '本机图片必须继承文件路径那条右键命令，顺序固定在两项图片命令之后'
+  );
+  for (const item of items) {
+    assert.equal(item.disabled, false);
+  }
+  assert.deepEqual(
+    resolveImageMenuItems(false).map(item => item.command),
+    [...IMAGE_COMMANDS],
+    '不知道本机路径的图片（服务端地址）不得凭空多出一条定位项'
+  );
+});
+
+test('IM-2 命令分组只有一组能走主进程文本白名单', () => {  const members: ContextMenuCommand[] = [...COMMANDS, ...IMAGE_COMMANDS];
   for (const command of members) {
     assert.equal(
       isTextEditCommand(command),
