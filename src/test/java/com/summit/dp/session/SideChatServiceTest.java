@@ -5,6 +5,7 @@ import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.ToolMessageEntity;
 import com.summit.ddd.application.vo.Result;
+import com.summit.dp.session.application.service.ActiveLoopContextRegistry;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.application.service.SessionAggregateService;
 import com.summit.dp.session.application.service.SessionService;
@@ -43,9 +44,10 @@ class SideChatServiceTest {
     private final SessionAggregateService sessionAggregateService = mock(SessionAggregateService.class);
     private final SessionService sessionService = mock(SessionService.class);
     private final ModelContextService modelContextService = mock(ModelContextService.class);
+    private final ActiveLoopContextRegistry activeContexts = mock(ActiveLoopContextRegistry.class);
 
     private final SideChatServiceImpl service = new SideChatServiceImpl(
-            sessionAggregateService, sessionService, modelContextService);
+            sessionAggregateService, sessionService, modelContextService, activeContexts);
 
     private static Session sourceSession(long id, SessionSource source, long rootSessionId) {
         return Session.builder().id(id).name("主会话").source(source).rootSessionId(rootSessionId)
@@ -111,6 +113,44 @@ class SideChatServiceTest {
         ArgumentCaptor<List<Message>> captor = ArgumentCaptor.forClass(List.class);
         verify(modelContextService).replace(anyLong(), captor.capture());
         assertEquals(context, captor.getValue(), "配对齐全就必须整份原样继承");
+    }
+
+    @Test
+    void runningSourceIsInheritedFromItsLatestLiveRound() {
+        List<Message> live = List.of(
+                AiMessageEntity.builder().text("第 7 轮的工具工作").build(),
+                AiMessageEntity.builder().text("调工具")
+                        .toolCalls(List.of(new ToolCallRequest("call_1", "grep", 0, "{}"))).build(),
+                ToolMessageEntity.builder().id("call_1").name("grep").toolOutput("ok").build());
+        when(sessionAggregateService.requireOwned(11L)).thenReturn(sourceSession(11L, SessionSource.USER, 0L));
+        when(activeContexts.find(11L))
+                .thenReturn(Optional.of(new ActiveLoopContextRegistry.Snapshot("9001", 7, live)));
+        stubCreateResult();
+
+        service.create(11L);
+
+        ArgumentCaptor<List<Message>> captor = ArgumentCaptor.forClass(List.class);
+        verify(modelContextService).replace(anyLong(), captor.capture());
+        assertEquals(live, captor.getValue(), "来源正在跑时必须继承它最新的轮末上下文，而不是上一轮");
+        verify(modelContextService, never()).find(11L);
+    }
+
+    @Test
+    void liveSnapshotIsStillJudgedByPairingCompleteness() {
+        List<Message> live = List.of(
+                AiMessageEntity.builder().text("先看看").build(),
+                AiMessageEntity.builder().text("工具还在跑")
+                        .toolCalls(List.of(new ToolCallRequest("call_1", "grep", 0, "{}"))).build());
+        when(sessionAggregateService.requireOwned(11L)).thenReturn(sourceSession(11L, SessionSource.USER, 0L));
+        when(activeContexts.find(11L))
+                .thenReturn(Optional.of(new ActiveLoopContextRegistry.Snapshot("9001", 7, live)));
+        stubCreateResult();
+
+        service.create(11L);
+
+        ArgumentCaptor<List<Message>> captor = ArgumentCaptor.forClass(List.class);
+        verify(modelContextService).replace(anyLong(), captor.capture());
+        assertEquals(1, captor.getValue().size(), "活跃快照与已提交上下文走同一份配对判据");
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.summit.dp.session.application.service.impl;
 import cn.hutool.core.util.IdUtil;
 import com.summit.core.conversation.message.Message;
 import com.summit.ddd.application.vo.Result;
+import com.summit.dp.session.application.service.ActiveLoopContextRegistry;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.application.service.SessionAggregateService;
 import com.summit.dp.session.application.service.SessionService;
@@ -18,6 +19,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 侧栏聊天会话创建：校验来源 → 继承上下文 → 落一条独立根的 SIDE 会话。
@@ -37,6 +39,7 @@ public class SideChatServiceImpl implements SideChatService {
     private final SessionAggregateService sessionAggregateService;
     private final SessionService sessionService;
     private final ModelContextService modelContextService;
+    private final ActiveLoopContextRegistry activeContexts;
 
     @Override
     public Result<SessionVO> create(Long sourceSessionId) {
@@ -87,15 +90,25 @@ public class SideChatServiceImpl implements SideChatService {
     /**
      * 继承来源会话的模型上下文快照，并按 tool_call 配对完备性处理。
      *
+     * <p><b>优先取运行中的最新轮末视图</b>：来源会话正在跑时，{@code session_context} 还停在上一轮，
+     * 只能从 {@link ActiveLoopContextRegistry} 读内存里的当前上下文；没有活跃快照（未运行、已挂起、
+     * 已收尾）才回落到已提交的 {@code session_context}。两条来源都走同一份配对判据。</p>
+     *
      * <p>配对齐全就整份原样用；残缺（典型情形：来源会话正挂在等审批）就从残缺的那条 AI 消息起
      * 整段丢弃。丢弃后可能为空 —— 此时不写上下文，侧栏从零上下文起步，而不是拒绝对话。</p>
      */
     private void inheritContext(long sideSessionId, Long sourceSessionId) {
-        List<Message> snapshot = modelContextService.find(sourceSessionId).orElse(List.of());
+        Optional<ActiveLoopContextRegistry.Snapshot> live = activeContexts.find(sourceSessionId);
+        List<Message> snapshot = live.map(ActiveLoopContextRegistry.Snapshot::messages)
+                .orElseGet(() -> modelContextService.find(sourceSessionId).orElse(List.of()));
         List<Message> usable = ToolCallPairing.trimmedToPairing(snapshot);
         if (usable.isEmpty()) {
             return;
         }
         modelContextService.replace(sideSessionId, usable);
+        // 继承基准与轮次必须留痕：出「侧栏怎么没跟上主会话」这类问题时，先看它继承的是哪一份。
+        log.info("侧栏继承上下文: sourceSessionId={}, sideSessionId={}, basis={}, round={}, messages={}",
+                sourceSessionId, sideSessionId, live.isPresent() ? "ACTIVE_LOOP" : "COMMITTED",
+                live.map(ActiveLoopContextRegistry.Snapshot::round).orElse(null), usable.size());
     }
 }
