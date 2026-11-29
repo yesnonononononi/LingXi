@@ -173,7 +173,7 @@ const imageMessage = { id: 'image-message', role: 'assistant', content: ${JSON.s
   await new Promise(resolve => setTimeout(resolve, 200));
   await fs.writeFile(path.join(output, 'dark.png'), (await window.webContents.capturePage()).toPNG());
 
-  /* ---------------- 行评论：右键一行 → 写评论 → 行号标出、送审栏出现 ---------------- */
+  /* ---------------- 行评论：右键一行 → 改成行区间 → 写评论 → 区间标出、送审栏出现 ---------------- */
   const lineComment = await window.webContents.executeJavaScript(`(async () => {
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     document.querySelectorAll('.code-line')[2]
@@ -182,36 +182,48 @@ const imageMessage = { id: 'image-message', role: 'assistant', content: ${JSON.s
     const menuItems = [...document.querySelectorAll('.code-line-menu-item')].map(node => node.textContent.trim());
     document.querySelector('.code-line-menu-item').click();
     await wait(150);
+    const singleCode = document.querySelector('[data-testid=line-comment-code]')?.textContent.trim() ?? '';
+    // 把默认的单行区间改成 3-5 行：区间必须以块为单位交给模型，「这块删掉」才不会被执行成「删这一行」
+    const endInput = document.querySelector('[data-testid=line-comment-end]');
+    endInput.value = '5';
+    endInput.dispatchEvent(new Event('input', {bubbles: true}));
+    endInput.dispatchEvent(new Event('change', {bubbles: true}));
+    await wait(150);
+    const rangeCode = document.querySelector('[data-testid=line-comment-code]')?.textContent.trim() ?? '';
     const input = document.querySelector('[data-testid=line-comment-input]');
-    const code = document.querySelector('[data-testid=line-comment-code]')?.textContent.trim() ?? '';
-    input.value = '这里要判空';
+    input.value = '这三行整块删掉';
     input.dispatchEvent(new Event('input', {bubbles: true}));
     await wait(80);
     document.querySelector('[data-testid=line-comment-save]').click();
     await wait(150);
-    // 已评论的行长出图标：点它必须回到那条评论（内容回显），而不是新开一条空评论
+    // 已评论的区间在第一行长出图标：点它必须回到那条评论（区间与内容都回显）
     const marks = document.querySelectorAll('[data-testid=code-comment-mark]');
     marks[0]?.click();
     await wait(150);
     const reopened = document.querySelector('[data-testid=line-comment-input]')?.value ?? '';
+    const reopenedEnd = document.querySelector('[data-testid=line-comment-end]')?.value ?? '';
     document.querySelector('[data-testid=line-comment-save]').click();
     await wait(150);
     return {
       menuItems,
-      code,
+      singleLines: singleCode.split('\\n').length,
+      rangeLines: rangeCode.split('\\n').length,
       bar: document.querySelector('[data-testid=line-review-bar]')?.textContent ?? '',
       commented: document.querySelectorAll('.code-line.is-commented').length,
       markCount: marks.length,
       reopened,
+      reopenedEnd,
     };
   })()`);
   assert.deepEqual(lineComment.menuItems, ['添加行评论', '复制该行', '复制位置']);
-  // 输入框里必须回显被右键那一行的原文，否则用户不知道自己在评论哪一行。
-  assert.ok(lineComment.code.length > 0);
-  assert.equal(lineComment.commented, 1);
+  // 对话框里的代码预览必须回显被圈的这几行，否则用户不知道自己在评论哪一段。
+  assert.equal(lineComment.singleLines, 1, '默认区间就是右键的那一行');
+  assert.equal(lineComment.rangeLines, 3, '把结束行改成 5 之后预览必须变成 3 行');
+  assert.equal(lineComment.commented, 3, '区间内每一行都要点亮');
+  assert.equal(lineComment.markCount, 1, '图标只长在区间第一行');
+  assert.equal(lineComment.reopened, '这三行整块删掉');
+  assert.equal(lineComment.reopenedEnd, '5');
   assert.ok(lineComment.bar.includes('1 条行评论'));
-  assert.equal(lineComment.markCount, 1);
-  assert.equal(lineComment.reopened, '这里要判空');
   /* 送审目标下拉：换成全站下拉外壳后，浮层必须是 listbox 且能选中另一条会话 */
   const sessionPicker = await window.webContents.executeJavaScript(`(async () => {
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));

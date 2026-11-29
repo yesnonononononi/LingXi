@@ -49,32 +49,63 @@ class LineReviewValidatorTest {
     }
 
     @Test
-    void resolvesLinesFromDiskAndKeepsOneCommentPerLine() {
+    void resolvesLineRangesFromDiskAndKeepsOneCommentPerRange() {
         ValidatedLineReview review = this.validator.validate(new LineReviewRequest(SESSION_ID, this.fileName,
-                List.of(new LineReviewRequest.LineComment(3, "  收尾不对  "),
-                        new LineReviewRequest.LineComment(1, "类名要改"),
-                        new LineReviewRequest.LineComment(1, "类名要改，改成 Sample"))));
+                List.of(new LineReviewRequest.LineComment(2, 3, "  这两行收尾不对  "),
+                        new LineReviewRequest.LineComment(1, null, "类名要改"),
+                        new LineReviewRequest.LineComment(1, 1, "类名要改，改成 Sample"))));
 
-        assertEquals(2, review.comments().size(), "同一行的两条评论必须合成一条");
-        assertEquals(1, review.comments().get(0).line());
-        assertEquals("类名要改，改成 Sample", review.comments().get(0).comment(), "后写的评论覆盖先写的");
-        assertEquals("class Demo {", review.comments().get(0).code(), "行内容取磁盘真值");
-        assertEquals("}", review.comments().get(1).code());
-        assertEquals("收尾不对", review.comments().get(1).comment(), "评论两端空白必须裁掉");
+        assertEquals(2, review.comments().size(), "同一区间的两条评论必须合成一条");
+        ValidatedLineReview.ResolvedComment single = review.comments().get(0);
+        assertEquals(1, single.start());
+        assertEquals(1, single.end(), "只给起始行时结束行取同一行");
+        assertEquals("类名要改，改成 Sample", single.comment(), "后写的评论覆盖先写的");
+        assertEquals(List.of("class Demo {"), single.code(), "行内容取磁盘真值");
+
+        ValidatedLineReview.ResolvedComment range = review.comments().get(1);
+        assertEquals(2, range.start());
+        assertEquals(3, range.end());
+        assertEquals(List.of("    void run() {}", "}"), range.code(), "区间内逐行原文必须完整");
+        assertEquals("这两行收尾不对", range.comment(), "评论两端空白必须裁掉");
         assertTrue(Path.of(review.absolutePath()).isAbsolute());
     }
 
     @Test
     void rejectsLineBeyondEndOfFile() {
         ClientException failure = assertThrows(ClientException.class, () -> this.validator.validate(
-                new LineReviewRequest(SESSION_ID, this.fileName, List.of(new LineReviewRequest.LineComment(9, "越界")))));
+                new LineReviewRequest(SESSION_ID, this.fileName,
+                        List.of(new LineReviewRequest.LineComment(9, 9, "越界")))));
         assertTrue(failure.getMessage().contains("超出文件范围"), failure.getMessage());
+    }
+
+    @Test
+    void rejectsRangeEndingBeyondEndOfFile() {
+        ClientException failure = assertThrows(ClientException.class, () -> this.validator.validate(
+                new LineReviewRequest(SESSION_ID, this.fileName,
+                        List.of(new LineReviewRequest.LineComment(2, 9, "越界")))));
+        assertTrue(failure.getMessage().contains("第 9 行超出文件范围"), failure.getMessage());
+    }
+
+    @Test
+    void rejectsReversedAndOversizedRanges() throws IOException {
+        ClientException reversed = assertThrows(ClientException.class, () -> this.validator.validate(
+                new LineReviewRequest(SESSION_ID, this.fileName,
+                        List.of(new LineReviewRequest.LineComment(3, 1, "顺序反了")))));
+        assertTrue(reversed.getMessage().contains("不能小于起始行"), reversed.getMessage());
+
+        // 上限判定要在文件范围内量才有意义：拿 3 行的夹具测 201 行，先撞的是「超出文件范围」。
+        Path longFile = Files.writeString(this.workspaceDir.resolve("Long.java"),
+                "x\n".repeat(300));
+        ClientException tooLong = assertThrows(ClientException.class, () -> this.validator.validate(
+                new LineReviewRequest(SESSION_ID, longFile.getFileName().toString(),
+                        List.of(new LineReviewRequest.LineComment(1, 201, "太长")))));
+        assertTrue(tooLong.getMessage().contains("最多覆盖 200 行"), tooLong.getMessage());
     }
 
     @Test
     void rejectsRelativePathEscapingWorkspace() {
         ClientException failure = assertThrows(ClientException.class, () -> this.validator.validate(
-                new LineReviewRequest(SESSION_ID, "../outside.txt", List.of(new LineReviewRequest.LineComment(1, "越界")))));
+                new LineReviewRequest(SESSION_ID, "../outside.txt", List.of(new LineReviewRequest.LineComment(1, 1, "越界")))));
         assertTrue(failure.getMessage().contains("工作目录内的文件"), failure.getMessage());
     }
 
@@ -85,7 +116,7 @@ class LineReviewValidatorTest {
 
         List<LineReviewRequest.LineComment> tooMany = new ArrayList<>();
         for (int line = 1; line <= 51; line++) {
-            tooMany.add(new LineReviewRequest.LineComment(1, "第 " + line + " 条"));
+            tooMany.add(new LineReviewRequest.LineComment(1, 1, "第 " + line + " 条"));
         }
         ClientException failure = assertThrows(ClientException.class, () -> this.validator.validate(
                 new LineReviewRequest(SESSION_ID, this.fileName, tooMany)));
@@ -96,7 +127,7 @@ class LineReviewValidatorTest {
     void rejectsSessionWithoutWorkspace() {
         this.boundSession(31L, null);
         ClientException failure = assertThrows(ClientException.class, () -> this.validator.validate(
-                new LineReviewRequest(31L, this.fileName, List.of(new LineReviewRequest.LineComment(1, "评论")))));
+                new LineReviewRequest(31L, this.fileName, List.of(new LineReviewRequest.LineComment(1, 1, "评论")))));
         assertTrue(failure.getMessage().contains("没有绑定工作目录"), failure.getMessage());
     }
 
@@ -104,7 +135,7 @@ class LineReviewValidatorTest {
     void rejectsMissingSession() {
         when(this.sessions.findById(99L)).thenReturn(Result.success(null));
         assertThrows(AccessDeniedException.class, () -> this.validator.validate(
-                new LineReviewRequest(99L, this.fileName, List.of(new LineReviewRequest.LineComment(1, "评论")))));
+                new LineReviewRequest(99L, this.fileName, List.of(new LineReviewRequest.LineComment(1, 1, "评论")))));
     }
 
     private void boundSession(long sessionId, Long workspaceId) {

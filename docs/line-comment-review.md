@@ -6,10 +6,11 @@
 ## 一、设计边界（先看这五条不变量）
 
 1. **评论就是要求，不预设意图**。请求里没有 `mode`（REVIEW / EXPLAIN / MODIFY 一律不存在）：「这里该判空」是要评审，「这行为什么这么写」是要解释，「帮我改成 Optional」是要动手。由模型读评论文本自行判断，服务端不替用户分类，也不为三种意图各开一个端点。
-2. **代码内容只从磁盘取**。请求只带 `path + line`，**不带行内容**。界面快照可能已经过期（文件刚被 agent 改过），也可能被伪造；写进 prompt 会让模型读到不存在的代码。
-3. **一次请求只锚定一个文件**。`path` 在请求顶层，行评论是它的数组；把 `path` 塞进每条评论里只是重复同一个前缀，徒增校验分支。多文件评审 = 多次请求。
-4. **不新建执行链**。校验完的评论被渲染成一条普通用户消息，交给既有的 `ChatService#acceptCommand`：排队、停止、暂停、事件流、幂等键、上下文装配、token 审计全部继承，不在旁边另起一条并行通道。
-5. **评论草稿不落库**。前端只存在面板内存里（按文件路径分组），面板关闭即丢；发送成功后立刻清掉该文件的草稿。没有草稿表、没有迁移、没有「以为发过了」的幽灵状态。
+2. **代码内容只从磁盘取**。请求只带 `path + [start, end]`，**不带行内容**。界面快照可能已经过期（文件刚被 agent 改过），也可能被伪造；写进 prompt 会让模型读到不存在的代码。
+3. **评论对象是一段行区间，不是一行**。「这块删掉」「这几行抽成方法」这类要求天然以块为单位；只给一个行号时模型只看得见一行，于是把「删掉这一块」执行成「删掉这一行」——**参数形状直接决定了它能在什么粒度上思考**。单行评论就是 `start == end`。
+4. **一次请求只锚定一个文件**。`path` 在请求顶层，行评论是它的数组；把 `path` 塞进每条评论里只是重复同一个前缀，徒增校验分支。多文件评审 = 多次请求。
+5. **不新建执行链**。校验完的评论被渲染成一条普通用户消息，交给既有的 `ChatService#acceptCommand`：排队、停止、暂停、事件流、幂等键、上下文装配、token 审计全部继承，不在旁边另起一条并行通道。
+6. **评论草稿不落库**。前端只存在面板内存里（按文件路径分组），面板关闭即丢；发送成功后立刻清掉该文件的草稿。没有草稿表、没有迁移、没有「以为发过了」的幽灵状态。
 
 ## 二、接口契约
 
@@ -20,28 +21,30 @@
 ```json
 {
   "sessionId": 1721,
-  "path": "frontend/src/App.vue",
+  "path": "docker-compose.yml",
   "comments": [
-    { "line": 42, "comment": "这里定时器没清" },
-    { "line": 57, "comment": "为什么不用 ref" }
+    { "start": 7, "end": 9, "comment": "这三行整块删掉" },
+    { "start": 57, "end": 57, "comment": "为什么不用 ref" }
   ]
 }
 ```
 
-对应 `com.summit.dp.workflow.api.request.LineReviewRequest(Long sessionId, String path, List<LineComment> comments)`，`LineComment(Integer line, String comment)`。
+对应 `com.summit.dp.workflow.api.request.LineReviewRequest(Long sessionId, String path, List<LineComment> comments)`，`LineComment(Integer start, Integer end, String comment)`。
 
 - `path`：本机绝对路径，或相对会话工作目录的路径（解析规则见第三节）。
-- `line`：1 起。同一行写多条评论时后者覆盖前者——行评论的粒度就是一行一条。
+- `start` / `end`：1 起、**两端都含在内**；`end` 省略视为单行（`end = start`）。同一 `[start, end]` 写多条评论时后者覆盖前者——粒度是一段一条。
 - 响应：`Result<ChatAcceptanceVO>`，与 `/a/completion/commands` 同形态：**同步受理、异步执行、不建请求级流**。回执只说明「已进该会话的执行队列」，内容走目标会话的事件流与历史接口。
 
 ### 2. 落定后的产物（`ValidatedLineReview`）
 
-校验通过后，客户端原文里只剩两样东西：**评论文本**与**服务端读到的行内容**。
+校验通过后，客户端原文里只剩两样东西：**评论文本**与**服务端读到的区间原文**。
 
 ```java
 record ValidatedLineReview(long sessionId, String absolutePath, List<ResolvedComment> comments)
-record ResolvedComment(int line, String code, String comment)
+record ResolvedComment(int start, int end, List<String> code, String comment)
 ```
+
+`code` 逐行对齐，行数恒等于 `end - start + 1`：区间在校验阶段已经落定，prompt 渲染不必再判一次。
 
 ## 三、前置校验流水线（`LineReviewValidator` + `SourceLineReader`）
 
@@ -53,9 +56,12 @@ record ResolvedComment(int line, String code, String comment)
 | 2 | 会话 → `workspaceId` → `WorkspaceVO.workDir` 可解析 | 该会话没有绑定工作目录，无法定位代码 |
 | 3 | `path` 非空、无 `\0`、是**文件**不是目录 | 文件路径不合法 / 所选路径不是文件 |
 | 4 | `comments` 非空且 ≤ **50** 条 | 至少要有一条行评论 / 一次最多提交 50 条 |
-| 5 | 每条 `line ≥ 1`、`comment` 去空白后非空且 ≤ **2000 codePoint** | 评论内容不能为空 / 单条评论不能超过 2000 个字符 |
-| 6 | 行号 ≤ 实际行数（超界直接拒，不静默夹取） | 第 N 行超出文件范围（共 M 行） |
-| 7 | 渲染后的 prompt 过 `ChatInputRules#check` | 复用 `lingxi.chat.input-max-chars`（默认 200000） |
+| 5 | `start ≥ 1`、`end ≥ start`、`end ≤ 实际行数`（超界直接拒，不静默夹取） | 起始行必须从 1 开始 / 结束行不能小于起始行 / 第 N 行超出文件范围（共 M 行） |
+| 6 | 单条覆盖行数 ≤ **200** | 单条评论最多覆盖 200 行 |
+| 7 | `comment` 去空白后非空且 ≤ **2000 codePoint** | 评论内容不能为空 / 单条评论不能超过 2000 个字符 |
+| 8 | 渲染后的 prompt 过 `ChatInputRules#check` | 复用 `lingxi.chat.input-max-chars`（默认 200000） |
+
+`end < start` **不做静默交换**：前端只可能在边界算错时送出这种值，纠正它等于替调用方掩盖一个它自己看不见的 bug。`end` 为 `null` 时取 `start`（单行），这是唯一的宽松处理——它是「单行评论」的自然表达，不是容错。
 
 ### 路径与编码口径：与 Electron 预览器同源
 
@@ -72,18 +78,21 @@ record ResolvedComment(int line, String code, String comment)
 
 ## 四、prompt 渲染（`LineReviewPrompt`）
 
-头部是**中性祈使句**，不预设「请评审」——否则「帮我把这行改掉」会被当成只读请求：
+头部是**中性祈使句**，不预设「请评审」——否则「帮我把这段改掉」会被当成只读请求：
 
 ```text
 请处理下面这些代码行评论：评论就是要求，逐条给出结论。
 
-- [App.vue:42](/D:/Code/LingXi/frontend/src/App.vue:42) 当前内容：「onMounted(() => {…})」
-  评论：这里定时器没清
+- [docker-compose.yml:7-9](/D:/Code/LingXi/docker-compose.yml:7) 当前内容：
+    7 | - "19530:19530"
+    8 | - "9091:9091"
+    9 | restart: always
+  评论：这三行整块删掉
 ```
 
-- 链接用产品自己的本地文件链接语法（见 `RenderSyntaxPrompt`），用户点开会打开右侧预览并定位到该行；路径里的空格转 `%20`。
-- 行内容去首尾空白后**截断 200 字符**：压缩过的单行 js 能有几万字符，不截断一条评论就能把 prompt 撑爆。
-- 用「」包住代码而不是反引号：代码自身可能带反引号，围栏会被提前闭合。
+- 链接用产品自己的本地文件链接语法（见 `RenderSyntaxPrompt`），用户点开会打开右侧预览并定位到该行；路径里的空格转 `%20`。链接语法只认单个行号，**落点取区间起始行**，区间信息写在方括号里的文字上。
+- 区间**逐行带行号列出**，不只贴一行：模型要能自己数清这段有几行、边界在哪。只贴一行时它只知道一行，「把这块删掉」就只能理解成「删这一行」——这正是加区间参数的起因。单行评论也走同一个块格式，渲染只有一条路径。
+- 每行去首尾空白后**截断 200 字符**：压缩过的单行 js 能有几万字符，不截断一条评论就能把 prompt 撑爆。
 
 ## 五、投递链路
 
@@ -114,8 +123,9 @@ flowchart TD
 | 行右键 | `CodePreview` 的 `.code-line` 抛 `line-menu {line, x, y}` | 只抛坐标与行号，行组件不持有评论状态 |
 | 行菜单 | `CodeLineMenu.vue`（Teleport + 实测夹取 + 捕获阶段 outside-close） | `prevent.stop` 吞掉 contextmenu，与全站 `ContextMenu.vue` 互斥——那套是「落点探测 + 文本/图片命令」，硬塞行菜单会让它多一条与文本无关的分支 |
 | 输入框 | `LineCommentDialog.vue`（`LxModal`） | 回显该行原文；已有评论时给出「删除评论」；空内容不可保存 |
-| 草稿 | 面板内 `Record<path, LineCommentDraft[]>` | 切标签不丢；面板关闭即丢；按行号升序 |
-| 行标记 | `.code-line.is-commented` 点亮行号列 + 行号与正文之间渲染气泡图标 | 评论不是代码状态，不把整行染成告警色；图标点击抛 `line-comment {line}`，面板直接打开那条评论（回填原文，可改可删） |
+| 草稿 | 面板内 `Record<path, LineCommentDraft[]>` | 切标签不丢；面板关闭即丢；按起始行升序；**身份是 `start-end` 这段区间**，同段再写就是覆盖 |
+| 行标记 | `.code-line.is-commented` 点亮区间内每一行 + 区间起始行渲染气泡图标 | 评论不是代码状态，不把整行染成告警色；图标点击抛 `line-comment {start, end}`，面板直接打开那条评论（区间与原文回填，可改可删） |
+| 区间 | 对话框内两个行号输入（起 / 止），并实时预览该区间原文 | 默认是右键的那一行；越界或反序当场给提示且禁用保存，不让用户拿一个注定被拒的请求去试 |
 | 送审栏 | 有草稿才出现：条数 + 目标会话下拉 + 发送 | 发送成功清掉该文件草稿并提示目标会话名；失败保留草稿并显示原因 |
 
 两条容易被改回去的细节：

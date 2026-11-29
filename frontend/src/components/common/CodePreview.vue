@@ -3,6 +3,7 @@ import {computed, nextTick, onUnmounted, ref, watch} from 'vue';
 import {t} from '../../i18n';
 import {highlightCodeLines, plainLines, resolveCodeLang} from '../../utils/codeHighlight';
 import type {FilePreviewTab} from '../../types/filePreview';
+import type {LineCommentRange} from '../../types/lineReview';
 
 /**
  * 代码文本视图：预览面板「源码」档。
@@ -21,13 +22,13 @@ const props = withDefaults(defineProps<{
   tabs: FilePreviewTab[];
   activeId: string;
   isDark: boolean;
-  /** 有评论的行号（1 起）：只把行号标出来，正文着色不受影响。 */
-  commentedLines?: readonly number[];
-}>(), {commentedLines: () => []});
+  /** 已评论的行区间（两端含）：起始行出图标，区间内所有行点亮行号。 */
+  commentedRanges?: readonly LineCommentRange[];
+}>(), {commentedRanges: () => []});
 
 const emit = defineEmits<{
   (e: 'line-menu', payload: { line: number; x: number; y: number }): void;
-  (e: 'line-comment', line: number): void;
+  (e: 'line-comment', range: LineCommentRange): void;
 }>();
 
 const active = computed(() => props.tabs.find(tab => tab.id === props.activeId));
@@ -36,8 +37,24 @@ const content = computed(() => {
   return data?.kind === 'text' ? data.content : '';
 });
 const language = computed(() => resolveCodeLang(active.value?.name ?? ''));
-/** 行号集合：模板里按行二分/查找都走它，不在渲染循环里线性扫数组。 */
-const commentedLines = computed(() => new Set(props.commentedLines));
+/**
+ * 行号集合：被任何区间覆盖到的行（点亮行号）。
+ *
+ * <p>模板里按行查找都走 Set，不在渲染循环里线性扫数组。</p>
+ */
+const highlightedLines = computed(() => {
+  const lines = new Set<number>();
+  for (const range of props.commentedRanges) {
+    for (let line = range.start; line <= range.end; line++) lines.add(line);
+  }
+  return lines;
+});
+/** 起始行 → 该段评论：图标只长在区间第一行，点它回到那一条评论。 */
+const rangeByStart = computed(() => {
+  const byStart = new Map<number, LineCommentRange>();
+  for (const range of props.commentedRanges) byStart.set(range.start, range);
+  return byStart;
+});
 
 /** 逐行着色结果，与行号一一对应。 */
 const lineHtml = ref<string[]>([]);
@@ -118,19 +135,19 @@ onUnmounted(() => {
       v-for="(html, index) in lineHtml"
       :key="index"
       class="code-line"
-      :class="{'is-flash': flashLine === index + 1, 'is-commented': commentedLines.has(index + 1)}"
+      :class="{'is-flash': flashLine === index + 1, 'is-commented': highlightedLines.has(index + 1)}"
       @contextmenu.prevent.stop="emit('line-menu', {line: index + 1, x: $event.clientX, y: $event.clientY})"
     >
       <span class="code-no">{{ index + 1 }}</span>
       <span class="code-mark">
         <button
-          v-if="commentedLines.has(index + 1)"
+          v-if="rangeByStart.get(index + 1)"
           type="button"
           class="code-comment-mark"
           data-testid="code-comment-mark"
           :title="t('filePreview.lineCommentOpen')"
           :aria-label="t('filePreview.lineCommentOpen')"
-          @click.stop="emit('line-comment', index + 1)"
+          @click.stop="emit('line-comment', rangeByStart.get(index + 1)!)"
         >
           <svg viewBox="0 0 1024 1024" aria-hidden="true" focusable="false">
             <path d="M511.402 962.766c-29.68 0-57.568-11.561-78.549-32.543L327.52 824.889H142.769C98.238 824.889 62 788.65 62 744.119V144.12c0-44.531 36.238-80.769 80.769-80.769H881.23c44.531 0 80.77 36.238 80.77 80.769v599.999c0 44.531-36.238 80.77-80.77 80.77H695.285L589.952 930.223c-20.981 20.982-48.869 32.543-78.55 32.543zM142.769 132.582c-6.366 0-11.538 5.172-11.538 11.538v599.999c0 6.367 5.172 11.539 11.538 11.539h217.304l13.736 17.623 107.993 107.994c15.82 15.797 43.382 15.797 59.202 0l111.34-112.32 10.389-13.297H881.23c6.367 0 11.539-5.172 11.539-11.539V144.12c0-6.366-5.172-11.538-11.539-11.538H142.769z" fill="currentColor" />
