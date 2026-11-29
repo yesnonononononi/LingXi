@@ -114,6 +114,8 @@ const imageMessage = { id: 'image-message', role: 'assistant', content: ${JSON.s
       <ChatMessageItem :message="imageMessage" sessionId="101" :isDark="dark" />
     </section>
     <FilePreviewPanel v-if="fileTabs.length" v-show="filePreviewOpen" :tabs="fileTabs" :activeId="activeFileId" :isDark="dark"
+      :sessionId="'101'"
+      :sessionOptions="[{id: '101', name: '当前对话'}, {id: '102', name: '另一个对话'}]"
       @activate="activeFileId = $event" @closeTab="closeFileTab" @close="filePreviewOpen = false"
       @refresh="refreshFile" @open="runFileAction('open')" @reveal="runFileAction('reveal')" />
   </main>
@@ -187,11 +189,20 @@ const imageMessage = { id: 'image-message', role: 'assistant', content: ${JSON.s
     await wait(80);
     document.querySelector('[data-testid=line-comment-save]').click();
     await wait(150);
+    // 已评论的行长出图标：点它必须回到那条评论（内容回显），而不是新开一条空评论
+    const marks = document.querySelectorAll('[data-testid=code-comment-mark]');
+    marks[0]?.click();
+    await wait(150);
+    const reopened = document.querySelector('[data-testid=line-comment-input]')?.value ?? '';
+    document.querySelector('[data-testid=line-comment-save]').click();
+    await wait(150);
     return {
       menuItems,
       code,
       bar: document.querySelector('[data-testid=line-review-bar]')?.textContent ?? '',
       commented: document.querySelectorAll('.code-line.is-commented').length,
+      markCount: marks.length,
+      reopened,
     };
   })()`);
   assert.deepEqual(lineComment.menuItems, ['添加行评论', '复制该行', '复制位置']);
@@ -199,7 +210,33 @@ const imageMessage = { id: 'image-message', role: 'assistant', content: ${JSON.s
   assert.ok(lineComment.code.length > 0);
   assert.equal(lineComment.commented, 1);
   assert.ok(lineComment.bar.includes('1 条行评论'));
-  console.log('行评论验证通过: 行右键菜单、行原文回显、写评论后行号标出、送审栏出现');
+  assert.equal(lineComment.markCount, 1);
+  assert.equal(lineComment.reopened, '这里要判空');
+  /* 送审目标下拉：换成全站下拉外壳后，浮层必须是 listbox 且能选中另一条会话 */
+  const sessionPicker = await window.webContents.executeJavaScript(`(async () => {
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const trigger = document.querySelector('[data-testid=line-review-session]');
+    const role = trigger?.getAttribute('role') ?? '';
+    const before = trigger?.textContent.trim() ?? '';
+    trigger.click();
+    await wait(200);
+    const options = [...document.querySelectorAll('[role=listbox] [role=option]')].map(node => node.textContent.trim());
+    document.querySelector('[role=listbox] [role=option][data-value="102"]')?.click();
+    await wait(200);
+    return {role, before, options, after: trigger.textContent.trim()};
+  })()`);
+  assert.equal(sessionPicker.role, 'combobox');
+  assert.equal(sessionPicker.before, '当前对话');
+  assert.deepEqual(sessionPicker.options, ['当前对话', '另一个对话']);
+  assert.equal(sessionPicker.after, '另一个对话');
+  // 截图留档：送审栏与弹出的目标会话浮层长什么样，肉眼看一眼就知道有没有回退成系统下拉
+  await window.webContents.executeJavaScript(`(async () => {
+    document.querySelector('[data-testid=line-review-session]').click();
+    await new Promise(resolve => setTimeout(resolve, 250));
+  })()`);
+  await fs.writeFile(path.join(output, 'line-comment.png'), (await window.webContents.capturePage()).toPNG());
+  await window.webContents.executeJavaScript(`document.querySelector('[data-testid=line-review-session]').click()`);
+  console.log('行评论验证通过: 行右键菜单、行原文回显、行图标回看评论、送审栏与目标会话下拉');
   await window.webContents.executeJavaScript('document.querySelector(\'button[aria-label="最大化预览"]\').click()');
   await waitFor('!!document.querySelector(".file-preview-panel.is-maximized")');
   await window.webContents.executeJavaScript('document.querySelector(\'button[aria-label="关闭 MybatisPlusConfig.java"]\').click()');

@@ -13,6 +13,9 @@ import type {FilePreviewTab} from '../../types/filePreview';
  *
  * <p>行菜单只对外抛坐标与行号：菜单本身归面板，行组件不持有任何评论状态 ——
  * 这样同一份代码在「只是看」和「要评论」两种场景下渲染完全一致。</p>
+ *
+ * <p>已评论的行在行号与正文之间多一个常驻槽位：有评论才渲染图标按钮，点击直接进那条评论。
+ * 槽位对每一行都占同样宽度，加/删评论时正文不会左右跳动。</p>
  */
 const props = withDefaults(defineProps<{
   tabs: FilePreviewTab[];
@@ -24,6 +27,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   (e: 'line-menu', payload: { line: number; x: number; y: number }): void;
+  (e: 'line-comment', line: number): void;
 }>();
 
 const active = computed(() => props.tabs.find(tab => tab.id === props.activeId));
@@ -118,6 +122,22 @@ onUnmounted(() => {
       @contextmenu.prevent.stop="emit('line-menu', {line: index + 1, x: $event.clientX, y: $event.clientY})"
     >
       <span class="code-no">{{ index + 1 }}</span>
+      <span class="code-mark">
+        <button
+          v-if="commentedLines.has(index + 1)"
+          type="button"
+          class="code-comment-mark"
+          data-testid="code-comment-mark"
+          :title="t('filePreview.lineCommentOpen')"
+          :aria-label="t('filePreview.lineCommentOpen')"
+          @click.stop="emit('line-comment', index + 1)"
+        >
+          <svg viewBox="0 0 1024 1024" aria-hidden="true" focusable="false">
+            <path d="M511.402 962.766c-29.68 0-57.568-11.561-78.549-32.543L327.52 824.889H142.769C98.238 824.889 62 788.65 62 744.119V144.12c0-44.531 36.238-80.769 80.769-80.769H881.23c44.531 0 80.77 36.238 80.77 80.769v599.999c0 44.531-36.238 80.77-80.77 80.77H695.285L589.952 930.223c-20.981 20.982-48.869 32.543-78.55 32.543zM142.769 132.582c-6.366 0-11.538 5.172-11.538 11.538v599.999c0 6.367 5.172 11.539 11.538 11.539h217.304l13.736 17.623 107.993 107.994c15.82 15.797 43.382 15.797 59.202 0l111.34-112.32 10.389-13.297H881.23c6.367 0 11.539-5.172 11.539-11.539V144.12c0-6.366-5.172-11.538-11.539-11.538H142.769z" fill="currentColor" />
+            <path d="M696.615 378.45H304.308c-19.122 0-34.615-15.494-34.615-34.615 0-19.122 15.494-34.616 34.615-34.616h392.308c19.122 0 34.615 15.494 34.615 34.616-0.001 19.122-15.494 34.615-34.616 34.615zM558.154 571.043H304.308c-19.122 0-34.615-15.494-34.615-34.615s15.494-34.615 34.615-34.615h253.847c19.121 0 34.615 15.494 34.615 34.615s-15.495 34.615-34.616 34.615z" fill="currentColor" />
+          </svg>
+        </button>
+      </span>
       <span class="code-cell" v-html="html"></span>
     </div>
     <div v-if="!lineHtml.length" class="code-empty" role="status">{{ t('filePreview.noContent') }}</div>
@@ -152,6 +172,31 @@ onUnmounted(() => {
   user-select: none;
 }
 .code-cell { flex: 1 1 auto; padding-right: 16px; min-width: 0; }
+/*
+ * 评论标记槽：每行都占同样宽度，只有被评论的行才长出按钮 ——
+ * 加一条评论不该让该行正文左右跳一下。
+ */
+.code-mark {
+  flex: none;
+  width: 18px;
+  display: flex;
+  justify-content: flex-start;
+  user-select: none;
+}
+.code-comment-mark {
+  display: inline-flex;
+  margin-top: .25em;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--lx-info);
+  line-height: 0;
+  cursor: pointer;
+  transition: opacity 150ms;
+}
+.code-comment-mark:hover { opacity: .72; }
+.code-comment-mark:focus-visible { outline: 2px solid var(--lx-info); outline-offset: 1px; border-radius: 3px; }
+.code-comment-mark svg { width: 13px; height: 13px; }
 /* 行定位提示：背景走主题令牌，深色浅色都不用另配。 */
 .code-line.is-flash {
   background-color: color-mix(in srgb, var(--lx-info) 18%, transparent);

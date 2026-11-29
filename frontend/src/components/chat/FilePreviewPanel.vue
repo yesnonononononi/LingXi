@@ -39,6 +39,8 @@ import BackgroundTaskOutputView from './BackgroundTaskOutputView.vue';
 import WorkspaceFileTree from './WorkspaceFileTree.vue';
 import MarkdownRenderer from './MarkdownRenderer.vue';
 import LxSkeleton from '../common/LxSkeleton.vue';
+import LxSelect from '../common/LxSelect.vue';
+import type {SelectOption} from '../../types/ui';
 import CodeLineMenu from './CodeLineMenu.vue';
 import LineCommentDialog from './LineCommentDialog.vue';
 import type {LineCommentDraft, LineReviewSessionOption} from '../../types/lineReview';
@@ -731,6 +733,15 @@ const reviewTargetName = computed<string>(() => {
   return target?.name || t('filePreview.lineCommentCurrentSession');
 });
 
+/** 送审目标下拉的选项投影：{@code LxSelect} 只认 label/value，面板不额外传整条会话。 */
+const reviewSessionChoices = computed<SelectOption<string | number>[]>(() =>
+  props.sessionOptions.map(option => ({label: option.name, value: option.id}))
+);
+
+const handleReviewSessionChange = (value: string | number): void => {
+  reviewSessionId.value = value;
+};
+
 const sendLineComments = async (): Promise<void> => {
   const path = activeFilePath.value;
   const comments = [...activeLineComments.value];
@@ -1000,6 +1011,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
             :tabs="tabs" :activeId="activeFileIdResolved" :isDark="isDark"
             :commentedLines="commentedLines"
             @line-menu="openLineMenu"
+            @line-comment="editLineComment"
           />
           <LxSkeleton v-if="active.loading && !active.data" variant="code" :rows="10" :label="t('filePreview.reading')" class="px-4 py-3" />
           <div v-else-if="!active.data" class="preview-placeholder">{{ t('filePreview.noContent') }}</div>
@@ -1010,15 +1022,21 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
       <!-- 行评论送审栏：只有真的要发的时候才占位，平时不挤压代码区 -->
       <div v-if="activeLineComments.length" class="line-review-bar" data-testid="line-review-bar">
         <span class="line-review-summary">{{ t('filePreview.lineCommentCount', {count: activeLineComments.length}) }}</span>
-        <select
-          v-if="sessionOptions.length > 1"
-          v-model="reviewSessionId"
-          class="line-review-select"
-          data-testid="line-review-session"
-          :aria-label="t('filePreview.lineCommentTarget')"
-        >
-          <option v-for="option in sessionOptions" :key="option.id" :value="option.id">{{ option.name }}</option>
-        </select>
+        <!-- 目标会话用全站唯一下拉外壳；面板贴底，浮层由 LxSelect 自己往上翻 -->
+        <div v-if="sessionOptions.length > 1" class="line-review-target-slot">
+          <LxSelect
+            id="line-review-session"
+            data-testid="line-review-session"
+            variant="popup"
+            align="right"
+            triggerClass="line-review-trigger"
+            :modelValue="reviewSessionId ?? ''"
+            :options="reviewSessionChoices"
+            :label="t('filePreview.lineCommentTarget')"
+            :isDark="isDark"
+            @change="handleReviewSessionChange"
+          />
+        </div>
         <span v-else class="line-review-target">{{ reviewTargetName }}</span>
         <button
           type="button"
@@ -1185,7 +1203,16 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
 .line-review-bar { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-top: 1px solid var(--file-line); font-size: var(--lx-font-size-sm, 12.5px); }
 .line-review-summary { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--file-ink); }
 .line-review-target { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--file-muted); }
-.line-review-select { flex: none; max-width: 42%; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--file-line); background: var(--file-bg); color: inherit; font: inherit; }
+.line-review-target-slot { flex: 0 1 auto; min-width: 0; max-width: 42%; }
+/* LxSelect 的触发器尺寸由面板收口：条形高度比默认 h-8 更紧，标题超长必须省略而不是撑破 */
+.line-review-target-slot :deep(.line-review-trigger) {
+  height: 26px;
+  max-width: 100%;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: var(--lx-font-size-sm, 12.5px);
+}
+.line-review-target-slot :deep(.line-review-trigger > span) { min-width: 0; }
 .line-review-send { flex: none; padding: 5px 12px; border-radius: 8px; background: var(--file-ink); color: var(--file-ink-contrast); font-size: var(--lx-font-size-sm, 12.5px); }
 .line-review-send:disabled { opacity: .5; cursor: default; }
 .preview-truncated.is-failed { color: var(--lx-danger, #e5484d); }

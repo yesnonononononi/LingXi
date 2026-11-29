@@ -115,8 +115,21 @@ flowchart TD
 | 行菜单 | `CodeLineMenu.vue`（Teleport + 实测夹取 + 捕获阶段 outside-close） | `prevent.stop` 吞掉 contextmenu，与全站 `ContextMenu.vue` 互斥——那套是「落点探测 + 文本/图片命令」，硬塞行菜单会让它多一条与文本无关的分支 |
 | 输入框 | `LineCommentDialog.vue`（`LxModal`） | 回显该行原文；已有评论时给出「删除评论」；空内容不可保存 |
 | 草稿 | 面板内 `Record<path, LineCommentDraft[]>` | 切标签不丢；面板关闭即丢；按行号升序 |
-| 行标记 | `.code-line.is-commented` 只点亮行号列 | 评论不是代码状态，不把整行染成告警色 |
-| 送审栏 | 有草稿才出现：条数 + 会话下拉 + 发送 | 发送成功清掉该文件草稿并提示目标会话名；失败保留草稿并显示原因 |
+| 行标记 | `.code-line.is-commented` 点亮行号列 + 行号与正文之间渲染气泡图标 | 评论不是代码状态，不把整行染成告警色；图标点击抛 `line-comment {line}`，面板直接打开那条评论（回填原文，可改可删） |
+| 送审栏 | 有草稿才出现：条数 + 目标会话下拉 + 发送 | 发送成功清掉该文件草稿并提示目标会话名；失败保留草稿并显示原因 |
+
+两条容易被改回去的细节：
+
+- **图标槽位对每一行都占同样宽度**（`.code-mark`）：只有被评论的行才长出按钮，加/删一条评论时正文不会左右跳一下。图标走 `currentColor`，深浅色不用另配。
+- **目标会话下拉必须用 `LxSelect`**，不用原生 `<select>`：原生控件的浮层由系统绘制，配色、圆角、层级全都脱离主题（选出来就是一坨白底蓝条的浏览器菜单）。面板贴着窗口底部，`LxSelect` 会自己往上翻，宽度再由面板 `max-width` 收口。
+
+### 候选会话的文件夹边界
+
+送审目标只列**当前文件夹（工作空间）里的会话**，判据复用侧栏分区的 `sessionBelongsToWorkspace`（`frontend/src/composables/sidebar/useSessionGrouping.ts`），不另写一份路径比较：
+
+- 为什么必须筛：后端按**目标会话**的工作目录解析相对路径。A 目录的行评论投到 B 目录的会话，`path` 会被解析成另一个文件，甚至解析失败 —— 这是那种「发出去了、结果答非所问」的错，事后极难发现。
+- 工作空间尚未加载出来时候选为空，此时只剩「当前会话」这一个默认目标，发送依然可用（`reviewSessionId` 始终跟 `props.sessionId` 走）。
+- 草稿会话（还没发过首条消息）不进候选，唯一例外是当前会话自己 —— 它是默认目标，也是面板正看着的那条对话。
 
 ### 跨会话发送的副作用（必须知道）
 
@@ -131,4 +144,4 @@ flowchart TD
 - **没有意图分类**：模型对「评审/解释/改代码」的判别靠评论语义，会比显式 `mode` 飘一些。补救方向是让用户在评论里带动词，而不是回头加协议字段。
 - **草稿不持久化**：关面板即丢是有意的；若将来要求「关掉再打开还在」，先在 `session_draft` 旁边加一张评论草稿表，别把它塞进现有 draft JSON。
 - **一次一个文件**：多文件评审目前是多次发送，各自计入目标会话队列。
-- **回归口径**：改动这条链路先跑 `npm run test:file-preview`（`frontend/tests/filePreview.smoke.cjs` 内含「行右键 → 写评论 → 行号标出 → 送审栏出现」断言）与 `LineReviewValidatorTest`。
+- **回归口径**：改动这条链路先跑 `npm run test:file-preview`（`frontend/tests/filePreview.smoke.cjs` 内含「行右键 → 写评论 → 行号标出 + 图标 → 点图标回看评论 → 送审栏与目标会话下拉」断言，并在 `node_modules/.tmp/file-preview-smoke/line-comment.png` 留送审栏截图）与 `LineReviewValidatorTest`。
