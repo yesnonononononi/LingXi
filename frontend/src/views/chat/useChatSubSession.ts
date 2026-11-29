@@ -114,8 +114,13 @@ export function useChatSubSession(options: ChatSubSessionOptions) {
     isSubSessionDetailOpen.value = true;
   };
 
-  /** 选中子会话时补齐历史，实时消息本身不代表历史已经加载。 */
-  const handleSelectSubSessionOption = async (subId: string | number | null, refresh = false) => {
+  /**
+   * 补齐指定子会话的历史（选中、终态回查、重连对账共用）。
+   *
+   * <p><b>只搬数据，不动面板开合</b>：内部刷新也走这条链路，若在这里展开面板，
+   * 子会话一进终态右侧栏就会自己弹出来。</p>
+   */
+  const loadSubSessionMessages = async (subId: string | number | null, refresh = false) => {
     const requestVersion = ++messagesRequestVersion;
     moreRequestVersion += 1;
     isLoadingSubMessages.value = false;
@@ -124,8 +129,6 @@ export function useChatSubSession(options: ChatSubSessionOptions) {
     subHistoryLoadError.value = '';
     activeViewingSubSessionId.value = subId;
     if (subId === null) return;
-    // 选中即展开侧边面板：从主会话协同条点击时面板默认是收起的，不展开就等于「点了没反应」。
-    isSubPanelOpen.value = true;
     const key = String(subId);
 
     const ownerId = currentActiveSession.value?.id;
@@ -169,6 +172,17 @@ export function useChatSubSession(options: ChatSubSessionOptions) {
     }
   };
 
+  /**
+   * 用户点选子会话（消息区卡片、侧栏二级分支、任务栏团队胶囊）。
+   *
+   * <p>选中即展开右侧面板：这些入口点击时面板通常是收起的，不展开就等于「点了没反应」。
+   * 展开是用户意图，所以只长在这里 —— 内部刷新走 {@link loadSubSessionMessages}。</p>
+   */
+  const handleSelectSubSessionOption = async (subId: string | number | null, refresh = false) => {
+    if (subId !== null) isSubPanelOpen.value = true;
+    await loadSubSessionMessages(subId, refresh);
+  };
+
   const handleLoadMoreSubSessionHistory = async () => {
     const subId = activeViewingSubSessionId.value;
     if (subId === null || isLoadingMoreSubMessages.value) return;
@@ -178,7 +192,7 @@ export function useChatSubSession(options: ChatSubSessionOptions) {
     const ownerId = currentActiveSession.value?.id;
     const historyRevision = currentActiveSession.value?.historyRevision;
     if (page.messages !== activeViewingSubSessionVO.value?.messages || page.historyRevision !== historyRevision) {
-      await handleSelectSubSessionOption(subId, true);
+      await loadSubSessionMessages(subId, true);
       return;
     }
     const requestVersion = ++moreRequestVersion;
@@ -216,14 +230,14 @@ export function useChatSubSession(options: ChatSubSessionOptions) {
     const subId = activeViewingSubSessionId.value;
     if (subId === null) return;
     subMessagesError.value = '';
-    void handleSelectSubSessionOption(subId, true);
+    void loadSubSessionMessages(subId, true);
   };
 
   /** 重连和终态回查必须绕过点击缓存，否则断线期间的历史缺口会一直留着。 */
   const refreshViewedSubSessionHistory = async (ownerSessionId: string) => {
     if (String(currentActiveSession.value?.id) !== ownerSessionId) return;
     const subId = activeViewingSubSessionId.value;
-    if (subId !== null) await handleSelectSubSessionOption(subId, true);
+    if (subId !== null) await loadSubSessionMessages(subId, true);
   };
 
   /**
@@ -236,12 +250,15 @@ export function useChatSubSession(options: ChatSubSessionOptions) {
    *
    * <p>正在查看的那一个立即回查权威历史（不等下次点击）；其余只作废缓存，
    * 避免终态瞬间为所有子会话各发一次请求。</p>
+   *
+   * <p>回查走 {@link loadSubSessionMessages}：终态是后台事件，不是用户点选，
+   * 不能借道选中入口把右侧面板展开（否则每轮结束面板都会自己弹出来）。</p>
    */
   const handleSubSessionTerminated = async (subId: string) => {
     const key = String(subId);
     delete subSessionPaginationMap.value[key];
     if (String(activeViewingSubSessionId.value) !== key) return;
-    await handleSelectSubSessionOption(subId, true);
+    await loadSubSessionMessages(subId, true);
   };
 
   /** 切走会话时重置子会话查看态。 */

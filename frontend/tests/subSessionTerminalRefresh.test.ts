@@ -108,3 +108,28 @@ test('契约：未查看的子会话终态作废缓存，下次点开重拉权�
   await sub.handleSelectSubSessionOption('sub-1');
   assert.equal(fetch.mock.callCount(), 2, '终态作废的缓存不能让过期轮次摘要继续生效');
 });
+
+/**
+ * 缺陷：每轮结束时右侧子会话面板都会自己弹出来。
+ *
+ * <p>根因：终态回查与重连对账复用了「用户点选」入口，而该入口顺带把面板展开
+ * （面板收起时正在查看的子会话仍保留 id，于是它一进终态就被弹回来）。</p>
+ *
+ * <p>守两条：①用户点选必须展开面板（否则点了没反应）；②后台刷新不得改变面板开合。</p>
+ */
+test('契约：面板只在用户点选时展开，终态回查与重连对账不得把它弹回来', async t => {
+  t.mock.method(chatApi, 'fetchSessionMessages', async () => completedPage('COMPLETED'));
+  const {sub} = harness();
+  assert.equal(sub.isSubPanelOpen.value, false, '进会话时面板默认收起');
+
+  await sub.handleSelectSubSessionOption('sub-1');
+  assert.equal(sub.isSubPanelOpen.value, true, '用户点选子会话必须展开面板');
+
+  sub.isSubPanelOpen.value = false;
+
+  await sub.handleSubSessionTerminated('sub-1');
+  assert.equal(sub.isSubPanelOpen.value, false, '子会话终态是后台事件，不得展开面板');
+
+  await sub.refreshViewedSubSessionHistory('root-1');
+  assert.equal(sub.isSubPanelOpen.value, false, '重连对账同样不得展开面板');
+});
