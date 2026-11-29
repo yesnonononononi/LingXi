@@ -5,7 +5,7 @@ import {isCardToolName, isIntrinsicCardToolName, upsertPromptCard} from '../../u
 import {upsertBlockIntoBubble, upsertTurnViewIntoMessages} from './blockProjection';
 import {consumeResponseText} from './responseText';
 import {consumeToolEvent} from './toolStream';
-import {getTurnState, renderTurnState} from './turnRenderState';
+import {getTurnState, renderTurnState, settleTurnLiveItems} from './turnRenderState';
 
 /** 卡片就绪重试上限（次）。 */
 const CARD_RETRY_MAX = 5;
@@ -523,6 +523,9 @@ export class TurnStreamReducer {
     bubble.isSuspended = false;
     bubble.tokenInfo = tokenInfo ?? undefined;
 
+    // 执行终结：仍在「进行中」的残留条目在这里统一结算，否则折叠行会一直挂着「N 项进行中」。
+    settleTurnLiveItems(bubble);
+
     // 执行终结：卡片不会再有就绪机会，取消全部待重试定时器
     this.clearAllCardRetries();
 
@@ -543,6 +546,8 @@ export class TurnStreamReducer {
     // 失败也是轮次属性：空失败轮（没有任何输出）由渲染层按此标记出「已失败」行。
     bubble.failed = true;
     bubble.cancelled = false;
+    // 执行终结：仍在「进行中」的残留条目在这里统一结算。
+    settleTurnLiveItems(bubble);
     // 执行终结：卡片不会再有就绪机会，取消全部待重试定时器
     this.clearAllCardRetries();
     // 有原因就照旧写进正文（该轮不会再有正文块）；为空时由渲染层用 failed 标记兜底。
@@ -572,6 +577,9 @@ export class TurnStreamReducer {
       bubble.failed = false;
     }
     bubble.tokenInfo = tokenInfo ?? undefined;
+
+    // 执行终结：仍在「进行中」的残留条目在这里统一结算，否则折叠行会一直挂着「N 项进行中」。
+    settleTurnLiveItems(bubble);
 
     // 执行终结：卡片不会再有就绪机会，取消全部待重试定时器
     this.clearAllCardRetries();

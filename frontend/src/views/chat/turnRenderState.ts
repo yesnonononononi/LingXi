@@ -143,17 +143,51 @@ function reconcileRenderItems<T extends ResponsePosition & { id?: string }>(prev
   return current.length === next.length && current.every((item, index) => item === next[index]) ? current : next;
 }
 
+/**
+ * 轮次是否已收尾（＝不会再有结论落下）。
+ *
+ * <p>只认 {@code isComplete} 这一枚信号：完成 / 失败 / 取消三个终态事件与历史投影都会写它，
+ * 恢复会把它清回 {@code false}，因此不必再 OR 一遍 {@code cancelled} / {@code failed} / {@code turnStatus}。</p>
+ */
+function isSettledTurn(bubble: ChatMessage): boolean {
+  return bubble.isComplete === true;
+}
+
+/**
+ * 轮次终态收尾：把仍声称「进行中」的残留条目结算成「无结论」。
+ *
+ * <p><b>为什么必须有这条入口</b>：{@code calling} 只在拿到工具结论时才会被改写，而被取消 / 失败的
+ * 轮次永远等不到那一帧结论 —— 残留的 {@code calling} 会被 {@code summarizeProcess} 计入
+ * {@code runningCount}，于是已经收尾的轮次上还挂着「N 项进行中」，工具行也一直转圈。</p>
+ *
+ * <p><b>为什么结算成 {@code unknown} 而不是 {@code failed}</b>：前端确实没拿到结论，
+ * 契约里 {@code unknown} 正是「无结论」这一态（不得显示为成功或失败）；改判失败等于编造结论。</p>
+ *
+ * <p>思考条目的状态由 {@link renderTurnState} 按 {@code isComplete} 派生，这里只负责触发一次重算。</p>
+ *
+ * @param bubble 已经打上终态标记的助手气泡
+ */
+export function settleTurnLiveItems(bubble: ChatMessage): void {
+  for (const trace of Object.values(getTurnState(bubble).tools)) {
+    if (trace.status === 'calling') trace.status = 'unknown';
+  }
+  renderTurnState(bubble);
+}
+
 /** 内容变化只更新原条目，避免每个文本分片使工具区与完整过程列表失效。 */
 export function renderTurnState(bubble: ChatMessage): void {
   const state = getTurnState(bubble);
   const thoughts: ThoughtStep[] = [];
   const messages: AiMessageItem[] = [];
   let body: ResponseTextBuffer | undefined;
+  // 轮次已收尾 ⇒ 思考不可能仍在生成：被取消 / 失败的那次响应永远等不到
+  // 「与已流式文本等长的 COMPLETE 帧」，不收尾就会一直计进 runningCount。
+  const settled = isSettledTurn(bubble);
   for (const [id, buffer] of Object.entries(state.texts)) {
     if (!buffer.text && !buffer.imageUrls?.length) continue;
     if (buffer.kind === 'THINKING') {
       const step = { id, title: t('tool.category.think'), content: buffer.text,
-        status: buffer.complete ? 'success' as const : 'running' as const, order: buffer.order, responseId: buffer.responseId };
+        status: buffer.complete || settled ? 'success' as const : 'running' as const, order: buffer.order, responseId: buffer.responseId };
       thoughts.push(step);
     } else if (buffer.isBody !== true) {
       buffer.renderedInProcess = true;
