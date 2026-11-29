@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {parseUserMessageParts} from '../src/utils/userMessageParts.js';
+import {useLineReviewPopover} from '../src/composables/useLineReviewPopover.js';
 
 const requireCjs = createRequire(import.meta.url);
 const harness = requireCjs('./support/chatProcessHarness.cjs') as {
@@ -96,6 +97,25 @@ test('parseUserMessageParts 按顺序分派文本、文档标记与长文本', (
   const longParts = parseUserMessageParts(longText);
   assert.deepEqual(longParts.map(part => part.kind), ['longText']);
   assert.equal((longParts[0] as {document: {lineCount: number}}).document.lineCount, 20);
+});
+
+test('行评论浮层同一时刻只有一个', () => {
+  const popover = useLineReviewPopover();
+
+  popover.activate('a');
+  assert.equal(popover.isActive('a'), true);
+
+  // 抢占：B 打开时 A 必须当帧关掉，否则相邻标签的浮层会叠成一摞
+  popover.activate('b');
+  assert.equal(popover.isActive('a'), false);
+  assert.equal(popover.isActive('b'), true);
+
+  // 非持有者的延迟关闭不能误关别人的浮层
+  popover.deactivate('a');
+  assert.equal(popover.isActive('b'), true);
+
+  popover.deactivate('b');
+  assert.equal(popover.isActive('b'), false);
 });
 
 test('ChatMessageItem 把行评论渲染成占位标签而不是几十行原文', t => {
