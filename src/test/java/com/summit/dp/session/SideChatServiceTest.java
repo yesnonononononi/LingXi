@@ -1,0 +1,176 @@
+package com.summit.dp.session;
+
+import com.summit.core.conversation.api.ToolCallRequest;
+import com.summit.core.conversation.message.AiMessageEntity;
+import com.summit.core.conversation.message.Message;
+import com.summit.core.conversation.message.ToolMessageEntity;
+import com.summit.ddd.application.vo.Result;
+import com.summit.dp.session.application.service.ModelContextService;
+import com.summit.dp.session.application.service.SessionAggregateService;
+import com.summit.dp.session.application.service.SessionService;
+import com.summit.dp.session.application.service.impl.SideChatServiceImpl;
+import com.summit.dp.session.domain.model.Session;
+import com.summit.dp.session.domain.model.SessionSource;
+import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.vo.SessionVO;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import java.util.List;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * 侧栏会话创建：身份继承正确、根归属独立、上下文按配对完备性继承。
+ *
+ * <p>三个字段被钉死：{@code root_session_id = 0}（独立根才能与来源会话并行）、
+ * {@code source = SIDE}（不进主列表）、{@code side_source_session_id}（删除级联的唯一依据）。</p>
+ */
+class SideChatServiceTest {
+
+    private final SessionAggregateService sessionAggregateService = mock(SessionAggregateService.class);
+    private final SessionService sessionService = mock(SessionService.class);
+    private final ModelContextService modelContextService = mock(ModelContextService.class);
+
+    private final SideChatServiceImpl service = new SideChatServiceImpl(
+            sessionAggregateService, sessionService, modelContextService);
+
+    private static Session sourceSession(long id, SessionSource source, long rootSessionId) {
+        return Session.builder().id(id).name("主会话").source(source).rootSessionId(rootSessionId)
+                .workspaceId(31L).agentId(41L).teamId(51L).build();
+    }
+
+    private Session captureSaved() {
+        ArgumentCaptor<Session> captor = ArgumentCaptor.forClass(Session.class);
+        verify(sessionAggregateService).save(captor.capture());
+        return captor.getValue();
+    }
+
+    private void stubCreateResult() {
+        when(sessionService.findById(anyLong())).thenReturn(Result.success(SessionVO.builder().build()));
+    }
+
+    @Test
+    void sideSessionIsAnIndependentRootThatInheritsIdentityAndWorkspace() {
+        when(sessionAggregateService.requireOwned(11L)).thenReturn(sourceSession(11L, SessionSource.USER, 0L));
+        when(modelContextService.find(11L)).thenReturn(Optional.empty());
+        stubCreateResult();
+
+        service.create(11L);
+
+        Session saved = captureSaved();
+        assertEquals(Session.ROOT_SESSION_ID, saved.getRootSessionId(), "侧栏必须是独立根，否则会被当成子代理会话");
+        assertEquals(SessionSource.SIDE, saved.getSource());
+        assertEquals(11L, saved.getSideSourceSessionId());
+        assertEquals(31L, saved.getWorkspaceId());
+        assertEquals(41L, saved.getAgentId());
+        assertEquals(51L, saved.getTeamId());
+        assertNull(saved.getDraftKey(), "侧栏不是草稿：它是正式会话，重启后要还在");
+        assertFalse(saved.isNameAuto(), "侧栏名固定为「来源名 · 旁路」，不参与首条消息改名");
+        assertTrue(saved.getName().endsWith(" · 旁路"), "名字必须带类型后缀: " + saved.getName());
+    }
+
+    @Test
+    void sourceSubSessionCanOpenSideChatButTheSideSessionStaysRoot() {
+        when(sessionAggregateService.requireOwned(12L)).thenReturn(sourceSession(12L, SessionSource.USER, 11L));
+        when(modelContextService.find(12L)).thenReturn(Optional.empty());
+        stubCreateResult();
+
+        service.create(12L);
+
+        Session saved = captureSaved();
+        assertEquals(Session.ROOT_SESSION_ID, saved.getRootSessionId(), "挂在子会话上只是内容来源，不引入父子语义");
+        assertEquals(12L, saved.getSideSourceSessionId());
+    }
+
+    @Test
+    void completeContextIsInheritedAsIs() {
+        List<Message> context = List.of(
+                AiMessageEntity.builder().text("先看看").build(),
+                AiMessageEntity.builder().text("调工具")
+                        .toolCalls(List.of(new ToolCallRequest("call_1", "grep", 0, "{}"))).build(),
+                ToolMessageEntity.builder().id("call_1").name("grep").toolOutput("ok").build());
+        when(sessionAggregateService.requireOwned(11L)).thenReturn(sourceSession(11L, SessionSource.USER, 0L));
+        when(modelContextService.find(11L)).thenReturn(Optional.of(context));
+        stubCreateResult();
+
+        service.create(11L);
+
+        ArgumentCaptor<List<Message>> captor = ArgumentCaptor.forClass(List.class);
+        verify(modelContextService).replace(anyLong(), captor.capture());
+        assertEquals(context, captor.getValue(), "配对齐全就必须整份原样继承");
+    }
+
+    @Test
+    void unpairedTailIsTrimmedBeforeInheritance() {
+        List<Message> context = List.of(
+                AiMessageEntity.builder().text("先看看").build(),
+                AiMessageEntity.builder().text("调工具")
+                        .toolCalls(List.of(new ToolCallRequest("call_1", "grep", 0, "{}"))).build());
+        when(sessionAggregateService.requireOwned(11L)).thenReturn(sourceSession(11L, SessionSource.USER, 0L));
+        when(modelContextService.find(11L)).thenReturn(Optional.of(context));
+        stubCreateResult();
+
+        service.create(11L);
+
+        ArgumentCaptor<List<Message>> captor = ArgumentCaptor.forClass(List.class);
+        verify(modelContextService).replace(anyLong(), captor.capture());
+        assertEquals(1, captor.getValue().size(), "残缺的那条 AI 消息及其之后都要丢掉");
+    }
+
+    @Test
+    void fullyTrimmedContextMeansStartingFromScratchNotFailing() {
+        List<Message> context = List.of(
+                AiMessageEntity.builder().text("调工具")
+                        .toolCalls(List.of(new ToolCallRequest("call_1", "grep", 0, "{}"))).build());
+        when(sessionAggregateService.requireOwned(11L)).thenReturn(sourceSession(11L, SessionSource.USER, 0L));
+        when(modelContextService.find(11L)).thenReturn(Optional.of(context));
+        stubCreateResult();
+
+        service.create(11L);
+
+        verify(modelContextService, never()).replace(anyLong(), any());
+        verify(sessionAggregateService).save(any(Session.class));
+    }
+
+    @Test
+    void sideChatOfSideChatIsRejectedWithoutWritingAnything() {
+        when(sessionAggregateService.requireOwned(13L)).thenReturn(sourceSession(13L, SessionSource.SIDE, 0L));
+
+        assertThrows(ClientException.class, () -> service.create(13L));
+
+        verify(sessionAggregateService, never()).save(any(Session.class));
+        verify(modelContextService, never()).replace(anyLong(), any());
+    }
+
+    @Test
+    void contextIsDiscardedWhenTheSessionRowFailsToSave() {
+        when(sessionAggregateService.requireOwned(11L)).thenReturn(sourceSession(11L, SessionSource.USER, 0L));
+        when(modelContextService.find(11L)).thenReturn(Optional.of(
+                List.of(AiMessageEntity.builder().text("先看看").build())));
+        when(sessionAggregateService.save(any(Session.class))).thenThrow(new IllegalStateException("写库失败"));
+
+        assertThrows(IllegalStateException.class, () -> service.create(11L));
+
+        // 会话行没落成，写进去的上下文正文就没有读者 —— 必须当场清掉，否则留下孤儿文件。
+        verify(modelContextService).deleteBySessionIds(any());
+        verify(sessionService, never()).findById(eq(11L));
+    }
+
+    @Test
+    void nullSourceSessionIdIsRejected() {
+        assertThrows(ClientException.class, () -> service.create(null));
+    }
+}

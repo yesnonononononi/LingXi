@@ -17,6 +17,9 @@ public final class SessionNameRules {
     /** 纯图片提问的会话名标签：没有正文可截断，就按「是张图」起名。 */
     public static final String IMAGE_LABEL = "[图片]";
 
+    /** 侧栏聊天会话名后缀，由后端拼接，前端不造。 */
+    public static final String SIDE_SUFFIX = " · 旁路";
+
     private SessionNameRules() {
     }
 
@@ -44,6 +47,24 @@ public final class SessionNameRules {
     }
 
     /**
+     * 侧栏聊天会话名：来源会话名 + 固定后缀，总长按 code point 截断到 {@code maxLength} 以内。
+     *
+     * <p><b>为什么在后缀之前先截名</b>：直接「先拼后截」会把后缀切掉一半，出现「主会话 · 旁」。
+     * 后缀是给人看的类型标识，必须完整保留。</p>
+     *
+     * @param sourceName 来源会话名；空白时用默认名
+     * @param maxLength  会话名总长上限（code point），须大于后缀长度
+     */
+    public static String toSideName(String sourceName, int maxLength) {
+        String base = normalize(sourceName);
+        if (base.isEmpty()) {
+            base = DEFAULT_NAME;
+        }
+        int budget = Math.max(1, maxLength - SIDE_SUFFIX.codePointCount(0, SIDE_SUFFIX.length()));
+        return truncateTo(base, budget) + SIDE_SUFFIX;
+    }
+
+    /**
      * 这条提问够不够格给会话起名。
      *
      * <p>与 {@link #toName(String, int)} 必须同口径：拆成两处判断，迟早出现
@@ -63,8 +84,13 @@ public final class SessionNameRules {
 
     /** 按 code point 截断，不切断代理对。 */
     private static String truncate(String normalized) {
+        return truncateTo(normalized, NAME_MAX_CODE_POINTS);
+    }
+
+    /** 按 code point 截断到指定上限，不切断代理对。 */
+    private static String truncateTo(String normalized, int maxCodePoints) {
         int totalCodePoints = normalized.codePointCount(0, normalized.length());
-        int end = normalized.offsetByCodePoints(0, Math.min(totalCodePoints, NAME_MAX_CODE_POINTS));
+        int end = normalized.offsetByCodePoints(0, Math.min(totalCodePoints, maxCodePoints));
         return normalized.substring(0, end);
     }
 }

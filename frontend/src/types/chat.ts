@@ -311,6 +311,8 @@ export interface ChatSession {
   scheduledTaskId?: string | null;
   /** 分叉来源会话 id；缺省表示不是分叉会话（侧栏分叉标识的唯一判据）。 */
   branchSourceSessionId?: number | string | null;
+  /** 侧栏聊天依附的来源会话 id；缺省表示不是侧栏会话（侧栏只能从来源会话的入口找回）。 */
+  sideSourceSessionId?: number | string | null;
   runStatus?: SessionVO['runStatus'];
   lastOutcome?: SessionVO['lastOutcome'];
   hasMoreMessages?: boolean;         // 游标分页：是否还有更多消息
@@ -735,6 +737,8 @@ export interface SessionVO {
    * <p>侧栏的分叉标识只认这一位，不认会话名里的「（分叉）」后缀（用户能改名）。</p>
    */
   branchSourceSessionId?: number | string | null;
+  /** 侧栏聊天依附的来源会话 id；缺省表示不是侧栏会话。 */
+  sideSourceSessionId?: number | string | null;
   createTime?: string | number;
   updateTime?: string | number;
   /** 仅树查询返回消息条数；缺失表示未查询。 */

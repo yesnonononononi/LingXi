@@ -18,6 +18,7 @@ import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -250,7 +251,16 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
         Long rootId = rootSessionId == null || rootSessionId == SessionPO.ROOT_SESSION_ID
                 ? owned.get().getId()
                 : rootSessionId;
-        return sessionMapper.selectSessionTree(rootId).stream().map(SessionPO::getId).toList();
+        List<Long> treeIds = sessionMapper.selectSessionTree(rootId).stream().map(SessionPO::getId).toList();
+        // 侧栏聊天会话 root_session_id = 0，不在任何会话树里：按依附列并入，否则删掉来源会话后它
+        // 既进不了列表也没有入口，变成永远打不开的孤儿。来源可以是树里的子会话，所以按整棵树反查。
+        List<Long> sideIds = sessionMapper.selectSideIdsBySourceIds(treeIds);
+        if (sideIds.isEmpty()) {
+            return treeIds;
+        }
+        List<Long> merged = new ArrayList<>(treeIds);
+        merged.addAll(sideIds);
+        return merged;
     }
 
     @Override

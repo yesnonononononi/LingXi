@@ -76,6 +76,13 @@ public class SessionVO {
      */
     @JsonSerialize(using = ToStringSerializer.class)
     private Long branchSourceSessionId;
+    /**
+     * 侧栏聊天依附的来源会话 id；{@code null} 表示不是侧栏会话。
+     *
+     * <p>侧栏会话不进主列表，只能从来源会话的入口找回 —— 这个字段就是那条链路的钥匙。</p>
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long sideSourceSessionId;
     /** 会话创建时间；子会话用它与父消息流按时间归并 */
     private Instant createTime;
     /** 会话最近更新时间。 */

@@ -1,0 +1,101 @@
+package com.summit.dp.session.application.service.impl;
+
+import cn.hutool.core.util.IdUtil;
+import com.summit.core.conversation.message.Message;
+import com.summit.ddd.application.vo.Result;
+import com.summit.dp.session.application.service.ModelContextService;
+import com.summit.dp.session.application.service.SessionAggregateService;
+import com.summit.dp.session.application.service.SessionService;
+import com.summit.dp.session.application.service.SideChatService;
+import com.summit.dp.session.application.service.ToolCallPairing;
+import com.summit.dp.session.domain.model.Session;
+import com.summit.dp.session.domain.model.SessionNameRules;
+import com.summit.dp.session.domain.model.SessionSource;
+import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.vo.SessionVO;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+
+/**
+ * 侧栏聊天会话创建：校验来源 → 继承上下文 → 落一条独立根的 SIDE 会话。
+ *
+ * <p><b>顺序不能反</b>：上下文必须在会话行落库之前写入 —— 写库失败时只需清掉上下文，
+ * 不会留下一条「列表看不见、用户又删不掉」的幽灵会话行。反过来先落库再写上下文，
+ * 中途失败就必然留下这种半成品。</p>
+ *
+ * <p><b>不加事务</b>：上下文写入包含正文落盘（预写 + 原子改名），塞进事务会让写锁等磁盘；
+ * 两次写入之间的失败窗口由上面的顺序处理，不需要分布式补偿。</p>
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class SideChatServiceImpl implements SideChatService {
+
+    private final SessionAggregateService sessionAggregateService;
+    private final SessionService sessionService;
+    private final ModelContextService modelContextService;
+
+    @Override
+    public Result<SessionVO> create(Long sourceSessionId) {
+        if (sourceSessionId == null) {
+            throw new ClientException("来源会话ID不能为空");
+        }
+        Session source = sessionAggregateService.requireOwned(sourceSessionId);
+        // 限一层：侧栏会话本身不再提供侧栏入口，省掉递归关系与递归清理，没有任何收益损失。
+        if (source.getSource() == SessionSource.SIDE) {
+            throw new ClientException("侧栏会话不支持再开侧栏");
+        }
+
+        long sideSessionId = IdUtil.getSnowflakeNextId();
+        this.inheritContext(sideSessionId, sourceSessionId);
+        try {
+            sessionAggregateService.save(buildSideSession(source, sideSessionId));
+        } catch (RuntimeException failure) {
+            // 会话行没落成，写进去的上下文正文就没有读者：当场清掉，别等孤儿清扫。
+            modelContextService.deleteBySessionIds(List.of(sideSessionId));
+            throw failure;
+        }
+        log.info("创建侧栏会话: sourceSessionId={}, sideSessionId={}", sourceSessionId, sideSessionId);
+        return sessionService.findById(sideSessionId);
+    }
+
+    /**
+     * 侧栏会话行：身份与工作区继承来源会话，执行归属独立。
+     *
+     * <p>{@code root_session_id} 恒为 {@link Session#ROOT_SESSION_ID}：侧栏要能并行执行，
+     * 一旦填来源会话 id 就会被当成子代理会话，进入根视图槽位与主会话唤醒链。</p>
+     */
+    private Session buildSideSession(Session source, long sideSessionId) {
+        return Session.builder()
+                .id(sideSessionId)
+                .name(SessionNameRules.toSideName(source.getName(), Session.MAX_SESSION_NAME_LENGTH))
+                // 侧栏名是「来源名 + 类型后缀」，不参与首条消息改名。
+                .nameAuto(false)
+                .rootSessionId(Session.ROOT_SESSION_ID)
+                .workspaceId(source.getWorkspaceId())
+                .agentId(source.getAgentId())
+                .teamId(source.getTeamId())
+                .source(SessionSource.SIDE)
+                .sideSourceSessionId(source.getId())
+                .isRead(true)
+                .build();
+    }
+
+    /**
+     * 继承来源会话的模型上下文快照，并按 tool_call 配对完备性处理。
+     *
+     * <p>配对齐全就整份原样用；残缺（典型情形：来源会话正挂在等审批）就从残缺的那条 AI 消息起
+     * 整段丢弃。丢弃后可能为空 —— 此时不写上下文，侧栏从零上下文起步，而不是拒绝对话。</p>
+     */
+    private void inheritContext(long sideSessionId, Long sourceSessionId) {
+        List<Message> snapshot = modelContextService.find(sourceSessionId).orElse(List.of());
+        List<Message> usable = ToolCallPairing.trimmedToPairing(snapshot);
+        if (usable.isEmpty()) {
+            return;
+        }
+        modelContextService.replace(sideSessionId, usable);
+    }
+}

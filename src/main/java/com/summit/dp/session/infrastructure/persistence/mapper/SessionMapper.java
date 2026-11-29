@@ -7,6 +7,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
+import java.util.Collection;
 import java.util.List;
 
 @Mapper
@@ -76,4 +77,17 @@ public interface SessionMapper extends BaseMapper<SessionPO> {
      */
     @Select("SELECT * FROM session WHERE root_session_id = #{root} AND agent_id = #{agentId} ORDER BY id DESC LIMIT 1")
     SessionPO selectLatestByRootAndAgent(@Param("root") Long rootSessionId, @Param("agentId") Long agentId);
+
+    /**
+     * 依附在这批会话上的侧栏聊天会话 id。
+     *
+     * <p>删除级联专用：侧栏会话 {@code root_session_id = 0}，不在任何会话树里，只能按
+     * {@code side_source_session_id} 反查。只取 id，不读正文 —— 删除路径不需要会话内容。</p>
+     *
+     * @param sourceIds 会话树内的全部会话 id（含子会话，侧栏可以挂在子会话上）
+     */
+    @Select("<script>SELECT id FROM session WHERE side_source_session_id IN "
+            + "<foreach collection='sourceIds' item='sourceId' open='(' separator=',' close=')'>#{sourceId}</foreach>"
+            + "</script>")
+    List<Long> selectSideIdsBySourceIds(@Param("sourceIds") Collection<Long> sourceIds);
 }
