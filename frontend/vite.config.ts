@@ -1,4 +1,4 @@
-import {defineConfig} from 'vite'
+import {defineConfig, normalizePath, type ModuleNode, type Plugin} from 'vite'
 import vue from '@vitejs/plugin-vue'
 import {resolve} from 'node:path'
 // dev 代理前缀的唯一真源（含「按路径段锚定」的匹配规则，见文件注释里的 /activity 事故）。
@@ -10,10 +10,72 @@ const url = 'http://localhost:8089'
 /** dev server 代理表：前缀清单与匹配规则的唯一真源在 `vite.proxy-prefixes.ts`。 */
 const proxy = buildProxyMap(url)
 
+/**
+ * 在 `server.hmr: false` 模式下同步失效 `@vue/compiler-sfc` 的类型 AST 缓存与脚本缓存。
+ *
+ * <p>`@vitejs/plugin-vue` 仅在 `handleHotUpdate` 与文件删除时调用 `compiler.invalidateTypeCache`
+ * 并通过 `handleTypeDepChange` 清理 `clientCache`，而关闭 HMR 后 Vite 在文件变更时不会触发
+ * `handleHotUpdate`；若外部 `.ts` 类型文件新增或修改了 `defineProps<T>()` 引用的类型，
+ * 下次手动刷新编译 `.vue` 时就会命中陈旧类型缓存或旧脚本缓存。</p>
+ */
+function vueNoHmrTypeCachePlugin(targetVuePlugin: Plugin): Plugin {
+  return {
+    name: 'lingxi:vue-no-hmr-type-cache',
+    apply: 'serve',
+    configureServer(server) {
+      if (server.config.server.hmr !== false) return
+
+      const rawHook = targetVuePlugin.handleHotUpdate
+      const handleHotUpdateHook = typeof rawHook === 'function' ? rawHook : rawHook?.handler
+
+      const invalidateAffected = (affected: unknown) => {
+        if (!Array.isArray(affected)) return
+        for (const mod of affected as ModuleNode[]) {
+          if (mod) server.moduleGraph.invalidateModule(mod)
+        }
+      }
+
+      const invalidateForFile = (rawFile: string) => {
+        const file = normalizePath(rawFile)
+        if (!file.endsWith('.vue') && handleHotUpdateHook) {
+          const result = handleHotUpdateHook.call({} as never, {
+            file,
+            modules: [],
+            timestamp: Date.now(),
+            read: async () => '',
+            server: {
+              moduleGraph: server.moduleGraph,
+              ws: {send() {}},
+            },
+          } as never)
+          if (Array.isArray(result)) {
+            invalidateAffected(result)
+          } else if (result && typeof (result as Promise<unknown>).then === 'function') {
+            void (result as Promise<unknown>).then(invalidateAffected)
+          }
+          return
+        }
+
+        const compiler = (
+          targetVuePlugin.api as
+            | {options?: {compiler?: {invalidateTypeCache?: (filename: string) => void}}}
+            | undefined
+        )?.options?.compiler
+        compiler?.invalidateTypeCache?.(file)
+      }
+
+      server.watcher.on('change', invalidateForFile)
+      server.watcher.on('add', invalidateForFile)
+    },
+  }
+}
+
+const vuePlugin = vue()
+
 // https://vite.dev/config/
 export default defineConfig({
   base: './',
-  plugins: [vue()],
+  plugins: [vuePlugin, vueNoHmrTypeCachePlugin(vuePlugin)],
   build: {
     rollupOptions: {
       /**
