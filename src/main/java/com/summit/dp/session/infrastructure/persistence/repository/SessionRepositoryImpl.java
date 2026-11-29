@@ -213,6 +213,14 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
                 .stream().map(this::toModel).toList();
     }
 
+    @Override
+    public List<Session> findBySideSourceId(Long sourceSessionId) {
+        if (sourceSessionId == null) {
+            return List.of();
+        }
+        return sessionMapper.selectSideSessionsBySourceId(sourceSessionId).stream().map(this::toModel).toList();
+    }
+
     /**
      * 按「根会话 + Agent」取已存在的子会话，取最新一条。
      *

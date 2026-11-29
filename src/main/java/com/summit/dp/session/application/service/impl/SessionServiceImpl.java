@@ -208,6 +208,18 @@ public class SessionServiceImpl implements SessionService {
     }
 
     @Override
+    public Result<List<SessionVO>> listSideChats(Long sourceSessionId) {
+        if (sourceSessionId == null) {
+            return Result.success(List.of());
+        }
+        List<Session> sessions = sessionRepository.findBySideSourceId(sourceSessionId);
+        if (sessions.isEmpty()) {
+            return Result.success(List.of());
+        }
+        return Result.success(toSessionVOs(sessions));
+    }
+
+    @Override
     public Result<PageResult<SessionVO>> list(Integer page, Integer pageSize) {
         int current = page == null || page < 1 ? 1 : page;
         int size = pageSize == null || pageSize < 1 ? 10 : Math.min(pageSize, 100);

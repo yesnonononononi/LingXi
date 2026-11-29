@@ -90,4 +90,12 @@ public interface SessionMapper extends BaseMapper<SessionPO> {
             + "<foreach collection='sourceIds' item='sourceId' open='(' separator=',' close=')'>#{sourceId}</foreach>"
             + "</script>")
     List<Long> selectSideIdsBySourceIds(@Param("sourceIds") Collection<Long> sourceIds);
+
+    /**
+     * 某个会话名下挂着的侧栏聊天会话（按 id 倒序 = 最新在前）。
+     *
+     * <p>侧栏不进主列表，这是它唯一的找回入口：从来源会话点开侧栏时才查。</p>
+     */
+    @Select("SELECT * FROM session WHERE side_source_session_id = #{sourceSessionId} ORDER BY id DESC")
+    List<SessionPO> selectSideSessionsBySourceId(@Param("sourceSessionId") Long sourceSessionId);
 }

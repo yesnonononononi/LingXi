@@ -90,6 +90,14 @@ public interface SessionService {
     Result<List<SessionVO>> listByScheduledTask(Long scheduledTaskId);
 
     /**
+     * 某个会话名下挂着的侧栏聊天会话（按创建时间倒序 = 最新在前）。
+     *
+     * <p><b>侧栏唯一的找回入口</b>：侧栏不进主列表，只能在来源会话里查出来 ——
+     * 没有这个方法，侧栏会话重启后虽然在库里，但界面上没有任何路径能打开它。</p>
+     */
+    Result<List<SessionVO>> listSideChats(Long sourceSessionId);
+
+    /**
      * 删除某个定时任务派生出的全部审计会话（每个根会话连同其分叉子会话一起走会话删除主链路）。
      *
      * <p>审计会话只挂在任务上：会话列表按 {@code source} 过滤掉 {@code SCHEDULED}，

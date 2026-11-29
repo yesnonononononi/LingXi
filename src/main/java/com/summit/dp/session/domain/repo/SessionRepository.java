@@ -88,6 +88,13 @@ public interface SessionRepository extends RepositoryTemplate<Session, Long> {
     /** 按定时任务 ID 查询该任务产生的根审计会话（按创建时间倒序）。 */
     List<Session> findByScheduledTaskId(Long scheduledTaskId);
 
+    /**
+     * 查询依附在某个会话名下的侧栏聊天会话（按 id 倒序）。
+     *
+     * <p>侧栏不进主列表，这是它唯一的找回入口。</p>
+     */
+    List<Session> findBySideSourceId(Long sourceSessionId);
+
     /** 会话树：根会话自身 + 其下全部子会话，平铺返回（按主键升序）。 */
     List<Session> findSessionTree(Long rootSessionId);
 
