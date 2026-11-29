@@ -7,7 +7,8 @@
  * 消息堆满重复的文件名与行号。</p>
  *
  * <p>浮层开关走 {@link useLineReviewPopover} 的全局单例：同一条消息里的多个集合、以及相邻消息
- * 之间的浮层不允许同时存在。点击卡片里的文件名或代码块走全站唯一的文件预览通道。</p>
+ * 之间的浮层不允许同时存在。点卡片里的**文件名**走全站唯一的文件预览通道定位到该条评论的起始行；
+ * 代码块只负责看，点了不跳转（它要能滚，误触就跳走太吵）。</p>
  */
 import {computed, getCurrentInstance, inject, nextTick, onBeforeUnmount, ref, watch} from 'vue';
 import {FILE_PREVIEW_KEY} from '../../types/filePreview';
@@ -79,7 +80,13 @@ const handleKeydown = (event: KeyboardEvent): void => {
   if (event.key === 'Escape') close();
 };
 /** 列表一滚锚点就失效：收起浮层，别让它飘在无关的行上。 */
-const handleScroll = (): void => close();
+const handleScroll = (event: Event): void => {
+  const target = event.target as Node | null;
+  // 卡片自己的代码块要能滚（scroll 不冒泡，但捕获阶段会从 window 一路派发下来）：
+  // 滚动源在浮层内部时不算锚点失效，否则鼠标一滚卡片就自己消失了。
+  if (target && shellRef.value?.contains(target)) return;
+  close();
+};
 
 watch(active, isActive => {
   if (isActive) {

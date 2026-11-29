@@ -169,7 +169,8 @@ test('评论集卡片按文件分组摊平每条评论：文件名不重复、�
   const comments = harness.findAll(root, node => node.props['data-testid'] === 'user-line-review-comment');
   assert.deepEqual(comments.map(node => harness.text(node as MemoryNode).trim()), ['这三行先别删', '删了', '类名要改']);
 
-  // 点代码块 = 打开该条评论所在文件的起始行（全站唯一预览通道）
-  (codes[2] as MemoryNode).props.onClick?.();
-  assert.deepEqual(opened, [12]);
+  // 只有文件名可点：代码块是只读可滚区，点它不许跳预览（会抢走滚动手势）
+  assert.equal(codes[2]?.props.onClick, undefined, '代码块不接受点击跳转');
+  (fileNames[1] as MemoryNode).props.onClick?.();
+  assert.deepEqual(opened, [12], '点文件名定位到该条评论的起始行');
 });

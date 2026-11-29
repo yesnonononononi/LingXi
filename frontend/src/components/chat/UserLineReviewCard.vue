@@ -6,6 +6,8 @@
  * 那些是 {@link UserLineReviewSet} 的活。卡片独立成组件的收益是能单独挂载验证内容，
  * 不必连带浮层几何一起造。</p>
  *
+ * <p>只有文件名可点（跳预览）：代码块是可滚动的只读区，点它跳走等于抢走滚动手势。</p>
+ *
  * <p>文件名只在文件切换时出现一次：一次送审锚定同一个文件，逐条重复文件名纯属噪音；
  * 消息里若混了不同文件（多条请求拼在一起），每换一个文件重新标一次。</p>
  */
@@ -75,10 +77,8 @@ const closeTitle = computed(() => t('chat.message.lineReviewSetClose'));
       <pre
         v-if="item.code.length"
         data-testid="user-line-review-code"
-        class="max-h-40 cursor-pointer overflow-auto rounded-lg p-2 font-mono text-[11px] whitespace-pre-wrap break-all"
+        class="max-h-40 overflow-auto rounded-lg p-2 font-mono text-[11px] whitespace-pre-wrap break-all"
         :class="isDark ? 'bg-lx-canvas/70 text-lx-secondary' : 'bg-lx-canvas-subtle text-lx-primary-soft'"
-        :title="openFileTitle(item)"
-        @click="emit('openFile', item)"
       >{{ codeText(item) }}</pre>
 
       <p
