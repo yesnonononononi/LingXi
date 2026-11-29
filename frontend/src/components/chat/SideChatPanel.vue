@@ -215,25 +215,27 @@ const handleInputSend = (
         />
       </div>
 
-      <!-- 头部：标题 + 来源 + 会话切换器 + 新建 / 关闭 -->
-      <div :class="['px-3 py-2.5 border-b shrink-0', isDark ? 'border-lx-border-subtle bg-lx-panel-surface-strong/80' : 'border-lx-border/80 bg-lx-surface-hover']">
-        <div class="flex items-start gap-2">
-          <div class="min-w-0 flex-1">
-            <div class="flex min-w-0 items-center gap-1.5">
-              <h3 class="min-w-0 truncate text-xs font-semibold">{{ t('chat.sideChat.title') }}</h3>
-              <SessionContextUsage :session="current" :isDark="isDark" />
-            </div>
-            <p class="mt-0.5 truncate text-lx-fs-sm text-lx-faint" :title="sourceLabel">{{ sourceLabel }}</p>
-          </div>
+      <!-- 头部：标题 + 操作 / 会话切换器 / 一行元信息（来源、共享工作区、继承基准） -->
+      <div :class="['px-3 py-2 border-b shrink-0', isDark ? 'border-lx-border-subtle bg-lx-panel-surface-strong/80' : 'border-lx-border/80 bg-lx-surface-hover']">
+        <div class="flex items-center gap-1.5">
+          <h3 class="shrink-0 text-xs font-semibold">{{ t('chat.sideChat.title') }}</h3>
+          <SessionContextUsage :session="current" :isDark="isDark" />
+          <div class="min-w-0 flex-1" />
           <div class="flex shrink-0 items-center gap-1">
             <button
               type="button"
               data-testid="side-chat-new"
-              class="cursor-pointer rounded-lg border px-2 py-1 text-lx-fs-sm transition disabled:opacity-50"
-              :class="isDark ? 'border-lx-border-subtle text-lx-tertiary hover:bg-lx-surface-hover' : 'border-lx-border text-lx-muted hover:bg-lx-surface-sunken'"
+              class="cursor-pointer rounded-lg border p-1.5 transition disabled:opacity-50 text-lx-muted hover:text-lx-accent"
+              :class="isDark ? 'border-lx-border-subtle hover:bg-lx-surface-hover' : 'border-lx-border hover:bg-lx-surface-sunken'"
+              :title="t('chat.sideChat.newSession')"
+              :aria-label="t('chat.sideChat.newSession')"
               :disabled="creating"
               @click="startNewSession()"
-            >{{ t('chat.sideChat.newSession') }}</button>
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v14M5 12h14" />
+              </svg>
+            </button>
             <button
               type="button"
               data-testid="side-chat-delete"
@@ -262,39 +264,47 @@ const handleInputSend = (
           </div>
         </div>
 
-        <!-- 找回入口：来源会话名下的全部侧栏会话（重启后靠它把历史侧栏列出来） -->
-        <div class="mt-2 flex items-center gap-1.5 text-lx-fs-sm text-lx-faint">
-          <span class="shrink-0">{{ t('chat.sideChat.listLabel') }}</span>
-          <!-- 宽度由外层收口：LxSelect 触发器是 w-full，flex 行里不给定宽会塌成内容宽 -->
-          <div class="min-w-0 flex-1">
-            <LxSelect
-              id="side-chat-switcher"
-              data-testid="side-chat-switcher"
-              :modelValue="activeSummaryId"
-              :options="summaryOptions"
-              :label="t('chat.sideChat.listLabel')"
-              :placeholder="loading ? t('chat.sideChat.loading') : t('chat.sideChat.noSession')"
-              :emptyText="t('chat.sideChat.noSession')"
-              :isDark="isDark"
-              :disabled="!summaries.length"
-              @change="handleSwitch"
-            />
-          </div>
+        <!-- 会话切换器：标签只作 aria-label，视觉上靠下拉框自身语义就够 -->
+        <div class="mt-1.5">
+          <LxSelect
+            id="side-chat-switcher"
+            data-testid="side-chat-switcher"
+            :modelValue="activeSummaryId"
+            :options="summaryOptions"
+            :label="t('chat.sideChat.listLabel')"
+            :placeholder="loading ? t('chat.sideChat.loading') : t('chat.sideChat.noSession')"
+            :emptyText="t('chat.sideChat.noSession')"
+            :isDark="isDark"
+            :disabled="!summaries.length"
+            @change="handleSwitch"
+          />
+        </div>
+
+        <!--
+          元信息压成一行：来源 / 共享工作区 / 继承基准。
+          完整解释放 title，面板里只留关键词，避免三行提示抢掉正文的注意力。
+        -->
+        <div
+          class="mt-1 flex min-w-0 items-center gap-1 text-lx-fs-sm"
+          :class="isDark ? 'text-lx-tertiary' : 'text-lx-muted'"
+        >
+          <span class="min-w-0 truncate" :title="sourceLabel">{{ sourceLabel }}</span>
+          <span aria-hidden="true" class="shrink-0 opacity-40">·</span>
+          <span
+            data-testid="side-chat-shared-workspace"
+            class="shrink-0 cursor-default text-lx-warning"
+            :title="t('chat.sideChat.sharedWorkspace')"
+          >{{ t('chat.sideChat.sharedWorkspaceShort') }}</span>
+          <template v-if="inheritRound !== null">
+            <span aria-hidden="true" class="shrink-0 opacity-40">·</span>
+            <span
+              data-testid="side-chat-inherit-round"
+              class="shrink-0 cursor-default"
+              :title="t('chat.sideChat.inheritLiveRound', {round: inheritRound})"
+            >{{ t('chat.sideChat.inheritLiveRoundShort', {round: inheritRound}) }}</span>
+          </template>
         </div>
       </div>
-
-      <!-- 共享工作区提示：不打断只保证执行 / 上下文隔离，副作用落在同一份工作区上（常驻，不可关闭） -->
-      <p
-        data-testid="side-chat-shared-workspace"
-        :class="['shrink-0 border-b px-3 py-1.5 text-lx-fs-sm leading-relaxed', isDark ? 'border-lx-border-subtle bg-lx-warning/10 text-lx-warning' : 'border-lx-border-faint bg-lx-warning-soft text-lx-warning']"
-      >{{ t('chat.sideChat.sharedWorkspace') }}</p>
-
-      <!-- 继承基准：来源会话当时正在运行时才有轮次可讲（不落库，重开面板后不再显示） -->
-      <p
-        v-if="inheritRound !== null"
-        data-testid="side-chat-inherit-round"
-        :class="['shrink-0 border-b px-3 py-1.5 text-lx-fs-sm leading-relaxed', isDark ? 'border-lx-border-subtle text-lx-tertiary' : 'border-lx-border-faint text-lx-muted']"
-      >{{ t('chat.sideChat.inheritLiveRound', {round: inheritRound}) }}</p>
 
       <SessionConnectionNotice :state="streamHealthState" @reconnect="reconnectStream" />
 
