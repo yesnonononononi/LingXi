@@ -12,6 +12,9 @@ export const reasoningEffortOptions = [
   { label: 'Max', value: 'max' },
 ] as const;
 
+/** 单个档位的类型（思考强度槽位契约按它下发整张档位表）。 */
+export type ReasoningEffortOption = (typeof reasoningEffortOptions)[number];
+
 /**
  * 思考强度的组件侧出口。
  *

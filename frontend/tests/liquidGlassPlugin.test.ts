@@ -467,9 +467,16 @@ test('宿主保留输入外壳与浮层的插件语义锚点', () => {
   // 外壳底色必须是可被主题包覆盖的令牌（原断言盯的是从未定义过的 --lx-input-surface 幽灵令牌）
   assert.match(inputArea, /:background-color="'var\(--lx-canvas\)'"/);
   // 插件的玻璃只作用在点名锚点上：菜单类浮层不在其列，靠这些锚点才能确认「没有误伤」
-  for (const slot of ['chat-input-command-menu', 'chat-input-agent-menu', 'chat-input-effort-menu']) {
+  for (const slot of ['chat-input-command-menu', 'chat-input-agent-menu']) {
     assert.match(inputArea, new RegExp(`data-slot="${slot}"`), `ChatInputArea 缺浮层锚点：${slot}`);
   }
+  // 思考强度整块已抽成槽位 conversation.input.effort 的默认实现，浮层锚点跟着控件走
+  const effortControl = readFileSync(
+    resolve(process.cwd(), 'src/components/chat/ChatInputEffortControl.vue'),
+    'utf8',
+  );
+  assert.match(effortControl, /data-slot="chat-input-effort-menu"/, '思考强度控件缺浮层锚点');
+  assert.match(effortControl, /data-slot="chat-input-effort-trigger"/, '思考强度控件缺触发器锚点');
 
   const accessMenu = readFileSync(resolve(process.cwd(), 'src/components/chat/ChatInputAccessMenu.vue'), 'utf8');
   assert.match(accessMenu, /data-slot="chat-input-access-menu"/);

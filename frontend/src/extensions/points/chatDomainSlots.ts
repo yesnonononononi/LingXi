@@ -43,6 +43,11 @@ declare module '../slots/contract' {
         readonly envType: string;
       };
     };
+    /** 输入舱思考强度控件（按钮 + 档位浮层 + 滑块），受控：档位与开合都由宿主裁决。 */
+    'conversation.input.effort': {
+      readonly kind: 'single';
+      readonly owner: ChatInputEffortSlotProps;
+    };
     /** 过程面板内的单段过程视图。 */
     'conversation.process.segment': {
       readonly kind: 'single';
@@ -86,6 +91,7 @@ export const CHAT_DOMAIN_SLOT_NAMES = [
   'conversation.input.attachmentRail',
   'conversation.input.plusMenu',
   'conversation.input.accessMenu',
+  'conversation.input.effort',
   'conversation.process.segment',
   'conversation.turn.fileChangeCard',
   'conversation.workspace.fileTree',
@@ -94,6 +100,7 @@ export const CHAT_DOMAIN_SLOT_NAMES = [
 
 import type {Disposable} from '../slots/contract';
 import type {SlotRegistry} from '../slots/registry';
+import type {ChatInputEffortSlotProps} from '../../types/chatInputSlots';
 
 /** 声明对话主链路扩展槽位。 */
 export function declareChatDomainSlots(registry: SlotRegistry): Disposable[] {

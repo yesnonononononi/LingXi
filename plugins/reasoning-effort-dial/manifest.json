@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 3,
+  "id": "reasoning-effort-dial",
+  "name": "思考强度刻度盘",
+  "version": "1.0.0",
+  "description": "把输入区「思考强度」滑块换成可点击的档位刻度盘：六档一字排开，点哪档就是哪档，弹层开合与落库仍由宿主裁决。示例插件，演示 conversation.input.effort 槽位的受控契约。",
+  "author": "LingXi",
+  "publisher": "LingXi",
+  "frontend": {
+    "main": "dist/index.js",
+    "styles": "dist/index.css"
+  },
+  "backend": null,
+  "permissions": ["slots"],
+  "contributes": {}
+}

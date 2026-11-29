@@ -1,13 +1,11 @@
 ﻿<script setup lang="ts">
-import {computed, type CSSProperties, inject, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
+import {computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import {globalCommandRegistry} from '../../extensions';
 import {
   Cancel01Icon,
-  HelpCircleIcon,
   Mic01Icon,
   PlusSignIcon,
-  SparklesIcon,
   Tick02Icon
 } from '@hugeicons/core-free-icons';
 import {HugeiconsIcon, type IconArray} from '@hugeicons/vue';
@@ -17,10 +15,12 @@ import SparkTrail from '../common/SparkTrail.vue';
 import ProjectDropdown from './ProjectDropdown.vue';
 import ChatInputPlusMenu from './ChatInputPlusMenu.vue';
 import ChatInputAccessMenu from './ChatInputAccessMenu.vue';
+import ChatInputEffortControl from './ChatInputEffortControl.vue';
 import ChatInputFileMentionMenu from './ChatInputFileMentionMenu.vue';
 import ChatInputInlineTag from './ChatInputInlineTag.vue';
 import {CHAT_COMMAND_ICONS} from './commandIcons';
 import type {ChatInputPageContext} from '../../types/chatInputCommands';
+import type {ChatInputEffortSlotProps} from '../../types/chatInputSlots';
 import type {CommandActionContext} from '../../extensions/commands/registry';
 import {composePageContextPrompt} from '../../utils/pageContextPrompt';
 import type {
@@ -78,7 +78,7 @@ import ChatInputContextUsage from './ChatInputContextUsage.vue';
 import {resolveContextRingDash, resolveContextUsageText, resolveContextUsageTip} from '../../views/chat/contextUsagePresentation';
 import ChatInputModelSelector from './ChatInputModelSelector.vue';
 import ChatInputSendButton from './ChatInputSendButton.vue';
-import {ICON_BTN, MUTED, TOOL_BTN} from '../../utils/promptBarStyles';
+import {ICON_BTN, MUTED} from '../../utils/promptBarStyles';
 import {
   hasUnexpectedCommandBody,
   isCommandMenuTrigger,
@@ -222,9 +222,6 @@ defineSlots<{
 }>();
 
 // PromptBar 样式常量已抽到 utils/promptBarStyles.ts（供留在本组件的按钮与默认实现组件共用）
-/** 拖拽缩放手柄的命中区边距（px）。 */
-const EDGE = 11;
-
 const commandContainerRef = ref<HTMLDivElement | null>(null);
 const inputContainerRef = ref<HTMLDivElement | null>(null);
 const sparkRef = ref<InstanceType<typeof SparkTrail> | null>(null);
@@ -527,75 +524,39 @@ const isProjectDropdownOpen = ref(false);
 // plan 模式变更的对外通知已经收进 `isPlanMode` 的 setter：一处写入、一处派发，
 // 不再靠 watch 二次转发（watch 转发会在「宿主未监听」时与受控 props 打架）。
 
-const effortList = reasoningEffortOptions.map(option => option.label);
-const effortIndex = ref(1);
 const effortOpen = ref(false);
-const level = computed(() => effortList[effortIndex.value] ?? 'Low');
-const maxed = computed(() => effortIndex.value === effortList.length - 1);
+/** 已拉到最强档：驱动输入舱微光粒子与 `data-max` 样式。 */
+const maxed = computed(() => props.reasoningEffort === 'max');
 
-watch(() => [props.reasoningEffort, props.reasoningEffortPending] as const, ([value]) => {
-  const index = reasoningEffortOptions.findIndex(option => option.value === value);
-  effortIndex.value = index < 0 ? 1 : index;
-}, { immediate: true });
-
-const setEffort = (i: number) => {
-  const next = Math.max(0, Math.min(effortList.length - 1, i));
-  if (next === effortIndex.value) return;
-  effortIndex.value = next;
-  emit('updateReasoningEffort', reasoningEffortOptions[next]!.value);
-};
-const effortFromPointer = (e: PointerEvent) => {
-  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-  const k = (e.clientX - rect.left - EDGE) / Math.max(1, rect.width - 2 * EDGE);
-  setEffort(Math.round(k * (effortList.length - 1)));
-};
-const onEffortDown = (e: PointerEvent) => {
-  if (e.button !== 0) return;
-  const el = e.currentTarget as HTMLElement;
-  try {
-    el.setPointerCapture(e.pointerId);
-  } catch {
-    // ignore
+/**
+ * 思考强度的宿主侧编排：档位写入只 emit，落 store 由父级负责；
+ * 浮层开合留在宿主 —— 发送、切会话、聚焦等时机都要强制收起，
+ * 状态放进子组件或插件里就没法被这些时机关掉。
+ */
+const handleEffortChange = (value: ReasoningEffort) => emit('updateReasoningEffort', value);
+const handleEffortOpenChange = (open: boolean) => {
+  if (open) {
+    closeCommandMenu();
+    isAgentMenuOpen.value = false;
   }
-  el.focus({ preventScroll: true });
-  effortFromPointer(e);
+  effortOpen.value = open;
 };
-const onEffortMove = (e: PointerEvent) => {
-  if (e.buttons & 1) effortFromPointer(e);
+const handleEffortCloseFocus = () => {
+  effortOpen.value = false;
+  focusInput();
 };
-const onEffortKey = (e: KeyboardEvent) => {
-  const step =
-    e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 0;
-  if (step) {
-    e.preventDefault();
-    setEffort(effortIndex.value + step);
-  } else if (e.key === 'Home') {
-    e.preventDefault();
-    setEffort(0);
-  } else if (e.key === 'End') {
-    e.preventDefault();
-    setEffort(effortList.length - 1);
-  } else if (e.key === 'Escape') {
-    effortOpen.value = false;
-    focusInput();
-  }
-};
-const stepAt = (i: number) =>
-  `calc(${EDGE}px + (100% - ${EDGE * 2}px) * ${i / Math.max(1, effortList.length - 1)})`;
-const fillAt = (i: number) => (i === effortList.length - 1 ? '100%' : `calc(${stepAt(i)} + 7px)`);
-const effortStyle = computed(
-  () =>
-    ({
-      '--lx-effort-x': stepAt(effortIndex.value),
-      '--lx-effort-fill': fillAt(effortIndex.value)
-    }) as CSSProperties
-);
-
-const toggleEffort = () => {
-  closeCommandMenu();
-  isAgentMenuOpen.value = false;
-  effortOpen.value = !effortOpen.value;
-};
+/** 槽位 `conversation.input.effort` 的完整受控契约，默认实现与插件消费同一份。 */
+const effortSlotProps = computed<ChatInputEffortSlotProps>(() => ({
+  isDark: props.isDark !== false,
+  effort: props.reasoningEffort ?? 'low',
+  options: reasoningEffortOptions,
+  pending: props.reasoningEffortPending === true,
+  open: effortOpen.value,
+  maxed: maxed.value,
+  onChange: handleEffortChange,
+  onOpenChange: handleEffortOpenChange,
+  onCloseFocus: handleEffortCloseFocus,
+}));
 
 // ====== Team 团队列表（数据源在 + 菜单的「协作」分组里消费） ======
 const localTeams = ref<TeamVO[]>([]);
@@ -2457,74 +2418,10 @@ defineExpose({
 
           <!-- 团队选择已收进 + 菜单的「协作」分组：输入区不再常驻一个下拉，给写作留出宽度 -->
 
-          <!-- Effort 思考强度：弹层锚在这个 wrapper 上（bottom-full 紧贴按钮上沿），
-               配色/圆角与「+」分组菜单同一套，不再挂在卡片容器上偏移 8px -->
-          <span class="relative inline-flex shrink-0">
-            <button
-              type="button"
-              :class="TOOL_BTN"
-              :aria-label="t('chat.input.selectEffort')"
-              :aria-expanded="effortOpen"
-              :data-on="effortOpen ? '' : undefined"
-              :data-max="maxed ? '' : undefined"
-              :title="t('chat.input.selectEffortTip')"
-              @mousedown.prevent
-              @click="toggleEffort"
-            >
-              <HugeiconsIcon :icon="SparklesIcon as IconArray" :size="13" :stroke-width="2" />
-              <span>{{ level }}</span>
-            </button>
-
-            <SlotOutlet v-if="effortOpen" name="conversation.input.popoverShell" kind="hoc" entry-key="effort" :owner="{ kind: 'effort' }">
-            <div
-              data-slot="chat-input-effort-menu"
-              class="bottom-full z-50 absolute left-0 w-[236px] p-3 origin-bottom-left rounded-[14px] border lx-material-popover [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
-              :class="isDark !== false ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
-              role="dialog"
-              aria-label="Effort"
-            >
-              <div class="flex items-center gap-2 text-lx-fs-lg leading-[18px]">
-                <span :class="MUTED">{{ t('chat.input.reasoningEffort') }}</span>
-                <span class="font-medium">{{ level }}</span>
-                <span v-if="reasoningEffortPending" role="status" class="text-xs" :class="MUTED">{{ t('chat.input.syncing') }}</span>
-                <span class="inline-flex ml-auto cursor-help" :class="MUTED" :title="t('chat.input.effortTip')">
-                  <HugeiconsIcon :icon="HelpCircleIcon as IconArray" :size="14" :stroke-width="1.8" />
-                </span>
-              </div>
-              <div class="flex justify-between mt-3 text-lx-fs-md leading-4" :class="MUTED">
-                <span>Faster</span>
-                <span>Smarter</span>
-              </div>
-              <div
-                class="relative mt-2 bg-lx-primary/8 rounded-[11px] outline-none h-[22px] touch-none cursor-pointer select-none"
-                role="slider"
-                tabindex="0"
-                aria-label="Effort"
-                :aria-valuemin="0"
-                :aria-valuemax="effortList.length - 1"
-                :aria-valuenow="effortIndex"
-                :aria-valuetext="level"
-                :style="effortStyle"
-                @pointerdown="onEffortDown"
-                @pointermove="onEffortMove"
-                @keydown="onEffortKey"
-              >
-                <span
-                  class="left-0 absolute inset-y-0 bg-lx-primary/18 [width:var(--lx-effort-fill)] group-data-[max]:bg-lx-accent-spark/35 rounded-[11px] motion-reduce:[transition:background-color_300ms_ease] [transition:width_220ms_cubic-bezier(0.23,1,0.32,1),background-color_300ms_ease]"
-                />
-                <i
-                  v-for="(name, i) in effortList"
-                  :key="name"
-                  class="top-1/2 absolute -mt-0.5 -ml-0.5 bg-lx-primary/30 rounded-full w-1 h-1"
-                  :style="{ left: stepAt(i) }"
-                />
-                <span
-                  class="-top-[3px] absolute shadow-lx-1 -ml-[7px] bg-lx-primary [left:var(--lx-effort-x)] group-data-[max]:bg-lx-accent-spark rounded-[7px] w-3.5 h-7 motion-reduce:[transition:background-color_300ms_ease] [transition:left_220ms_cubic-bezier(0.23,1,0.32,1),background-color_300ms_ease]"
-                />
-              </div>
-            </div>
-            </SlotOutlet>
-          </span>
+          <!-- 思考强度：整个控件由槽位承载（默认实现 ChatInputEffortControl），插件可整块替换 -->
+          <SlotOutlet name="conversation.input.effort" kind="single" :owner="effortSlotProps">
+            <ChatInputEffortControl v-bind="effortSlotProps" />
+          </SlotOutlet>
 
           <!-- 当前访问档位：边界必须常驻可见，不能只藏在安全中心里；
                本地+只读是唯一会让人误以为「已被保护」的组合，单独染色警示。
