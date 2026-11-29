@@ -121,6 +121,7 @@ const {
   deleting,
   loadError,
   contextUsage,
+  inheritRound,
   models,
   streamHealthState,
   isSending,
@@ -287,6 +288,13 @@ const handleInputSend = (
         data-testid="side-chat-shared-workspace"
         :class="['shrink-0 border-b px-3 py-1.5 text-lx-fs-sm leading-relaxed', isDark ? 'border-lx-border-subtle bg-lx-warning/10 text-lx-warning' : 'border-lx-border-faint bg-lx-warning-soft text-lx-warning']"
       >{{ t('chat.sideChat.sharedWorkspace') }}</p>
+
+      <!-- 继承基准：来源会话当时正在运行时才有轮次可讲（不落库，重开面板后不再显示） -->
+      <p
+        v-if="inheritRound !== null"
+        data-testid="side-chat-inherit-round"
+        :class="['shrink-0 border-b px-3 py-1.5 text-lx-fs-sm leading-relaxed', isDark ? 'border-lx-border-subtle text-lx-tertiary' : 'border-lx-border-faint text-lx-muted']"
+      >{{ t('chat.sideChat.inheritLiveRound', {round: inheritRound}) }}</p>
 
       <SessionConnectionNotice :state="streamHealthState" @reconnect="reconnectStream" />
 

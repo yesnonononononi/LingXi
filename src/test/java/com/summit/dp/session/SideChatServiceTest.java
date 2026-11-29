@@ -136,6 +136,33 @@ class SideChatServiceTest {
     }
 
     @Test
+    void liveInheritanceCarriesTheRoundSoThePanelCanExplainTheBaseline() {
+        List<Message> live = List.of(
+                AiMessageEntity.builder().text("第 7 轮的工具工作").build(),
+                AiMessageEntity.builder().text("调工具")
+                        .toolCalls(List.of(new ToolCallRequest("call_1", "grep", 0, "{}"))).build(),
+                ToolMessageEntity.builder().id("call_1").name("grep").toolOutput("ok").build());
+        when(sessionAggregateService.requireOwned(11L)).thenReturn(sourceSession(11L, SessionSource.USER, 0L));
+        when(activeContexts.find(11L))
+                .thenReturn(Optional.of(new ActiveLoopContextRegistry.Snapshot("9001", 7, live)));
+        stubCreateResult();
+
+        assertEquals(7, service.create(11L).getData().inheritRound(),
+                "活跃来源的继承必须带回轮次，界面才能说明「这份背景是第几轮的」");
+    }
+
+    @Test
+    void committedInheritanceCarriesNoRound() {
+        when(sessionAggregateService.requireOwned(11L)).thenReturn(sourceSession(11L, SessionSource.USER, 0L));
+        when(modelContextService.find(11L)).thenReturn(Optional.of(
+                List.of(AiMessageEntity.builder().text("上一轮收尾的样子").build())));
+        stubCreateResult();
+
+        assertNull(service.create(11L).getData().inheritRound(),
+                "已提交上下文没有「进行中第几轮」可言，不能给轮次提示");
+    }
+
+    @Test
     void liveSnapshotIsStillJudgedByPairingCompleteness() {
         List<Message> live = List.of(
                 AiMessageEntity.builder().text("先看看").build(),

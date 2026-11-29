@@ -1,7 +1,7 @@
 package com.summit.dp.session.application.service;
 
 import com.summit.ddd.application.vo.Result;
-import com.summit.dp.shared.vo.SessionVO;
+import com.summit.dp.shared.vo.SideChatVO;
 
 /**
  * 侧栏聊天会话入口：以某个会话（根或子）的已提交上下文为基架，开一条独立执行的旁路对话。
@@ -25,7 +25,7 @@ public interface SideChatService {
      * ③{@code side_source_session_id = 来源会话 id}（写一次即定，删除时按它连带清理）。</p>
      *
      * @param sourceSessionId 来源会话 id，可以是根会话也可以是子代理会话
-     * @return 新建的侧栏会话视图
+     * @return 新建的侧栏会话视图，附带「继承自来源会话进行中第几轮」的信息
      */
-    Result<SessionVO> create(Long sourceSessionId);
+    Result<SideChatVO> create(Long sourceSessionId);
 }

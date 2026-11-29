@@ -13,7 +13,7 @@ import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.model.SessionNameRules;
 import com.summit.dp.session.domain.model.SessionSource;
 import com.summit.dp.shared.exception.ClientException;
-import com.summit.dp.shared.vo.SessionVO;
+import com.summit.dp.shared.vo.SideChatVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -42,7 +42,7 @@ public class SideChatServiceImpl implements SideChatService {
     private final ActiveLoopContextRegistry activeContexts;
 
     @Override
-    public Result<SessionVO> create(Long sourceSessionId) {
+    public Result<SideChatVO> create(Long sourceSessionId) {
         if (sourceSessionId == null) {
             throw new ClientException("来源会话ID不能为空");
         }
@@ -53,7 +53,7 @@ public class SideChatServiceImpl implements SideChatService {
         }
 
         long sideSessionId = IdUtil.getSnowflakeNextId();
-        this.inheritContext(sideSessionId, sourceSessionId);
+        Integer inheritRound = this.inheritContext(sideSessionId, sourceSessionId);
         try {
             sessionAggregateService.save(buildSideSession(source, sideSessionId));
         } catch (RuntimeException failure) {
@@ -62,7 +62,7 @@ public class SideChatServiceImpl implements SideChatService {
             throw failure;
         }
         log.info("创建侧栏会话: sourceSessionId={}, sideSessionId={}", sourceSessionId, sideSessionId);
-        return sessionService.findById(sideSessionId);
+        return Result.success(new SideChatVO(sessionService.findById(sideSessionId).getData(), inheritRound));
     }
 
     /**
@@ -96,19 +96,23 @@ public class SideChatServiceImpl implements SideChatService {
      *
      * <p>配对齐全就整份原样用；残缺（典型情形：来源会话正挂在等审批）就从残缺的那条 AI 消息起
      * 整段丢弃。丢弃后可能为空 —— 此时不写上下文，侧栏从零上下文起步，而不是拒绝对话。</p>
+     *
+     * @return 继承自活跃快照时的轮次；无活跃快照或继承内容为空时为 {@code null}
      */
-    private void inheritContext(long sideSessionId, Long sourceSessionId) {
+    private Integer inheritContext(long sideSessionId, Long sourceSessionId) {
         Optional<ActiveLoopContextRegistry.Snapshot> live = activeContexts.find(sourceSessionId);
         List<Message> snapshot = live.map(ActiveLoopContextRegistry.Snapshot::messages)
                 .orElseGet(() -> modelContextService.find(sourceSessionId).orElse(List.of()));
         List<Message> usable = ToolCallPairing.trimmedToPairing(snapshot);
         if (usable.isEmpty()) {
-            return;
+            return null;
         }
         modelContextService.replace(sideSessionId, usable);
         // 继承基准与轮次必须留痕：出「侧栏怎么没跟上主会话」这类问题时，先看它继承的是哪一份。
         log.info("侧栏继承上下文: sourceSessionId={}, sideSessionId={}, basis={}, round={}, messages={}",
                 sourceSessionId, sideSessionId, live.isPresent() ? "ACTIVE_LOOP" : "COMMITTED",
                 live.map(ActiveLoopContextRegistry.Snapshot::round).orElse(null), usable.size());
+        // 只有活跃快照才有「第几轮」可言；已提交上下文是上一轮的结果，不给轮次。
+        return live.map(ActiveLoopContextRegistry.Snapshot::round).orElse(null);
     }
 }

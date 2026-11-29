@@ -114,6 +114,12 @@ export function useSideChat(options: SideChatOptions) {
   const deleting = ref(false);
   const loadError = ref('');
   const models = ref<ModelConfig[]>([]);
+  /** 创建时继承自来源会话「进行中第几轮」，按侧栏会话 id 记账；重开面板后自然为空。 */
+  const inheritRounds = ref<Record<string, number>>({});
+  const inheritRound = computed(() => {
+    const id = current.value?.id;
+    return id ? inheritRounds.value[id] ?? null : null;
+  });
 
   /**
    * 草稿正文与图片：与主视图同一实现。
@@ -383,12 +389,16 @@ export function useSideChat(options: SideChatOptions) {
     const task = (async (): Promise<string | null> => {
       try {
         const result = await SessionAPI.createSideChat(source);
-        if (!isOk(result.code) || result.data?.id == null) {
+        const created = result.data?.session;
+        if (!isOk(result.code) || created?.id == null) {
           loadError.value = result.errMsg || t('chat.sideChat.createFailed');
           return null;
         }
+        // 继承轮次只在创建这一刻成立：来源会话当时正在跑，继承的是内存里最新的轮末上下文。
+        // 不落库、不做二次查询 —— 其余入口（切换、重开面板）本来就没有这个事实可讲。
+        if (result.data?.inheritRound != null) inheritRounds.value[String(created.id)] = result.data.inheritRound;
         await refreshSummaries(source);
-        return String(result.data.id);
+        return String(created.id);
       } catch (error) {
         loadError.value = error instanceof Error ? error.message : t('chat.sideChat.createFailed');
         return null;
@@ -536,6 +546,7 @@ export function useSideChat(options: SideChatOptions) {
     deleting,
     loadError,
     contextUsage,
+    inheritRound,
     models,
     // 事件流
     streamHealthState,

@@ -1,6 +1,6 @@
 import http from './interceptor';
 import type {Result} from './types';
-import type {SessionBootstrapVO, SessionMessagePageVO, SessionTreeVO, SessionVO} from '../types/chat';
+import type {SessionBootstrapVO, SessionMessagePageVO, SessionTreeVO, SessionVO, SideChatVO} from '../types/chat';
 
 /**
  * 整树删除的超时预算：一次请求要删掉根会话及其全部子会话，耗时与子会话/消息量成正比，
@@ -176,8 +176,8 @@ export class SessionAPI {
    *
    * @param sourceSessionId 来源会话 id（传子会话 id 即以该子会话的上下文为基架）
    */
-  static async createSideChat(sourceSessionId: number | string): Promise<Result<SessionVO>> {
-    return http.post<any, Result<SessionVO>>(
+  static async createSideChat(sourceSessionId: number | string): Promise<Result<SideChatVO>> {
+    return http.post<any, Result<SideChatVO>>(
       `/session/side?sourceSessionId=${encodeURIComponent(String(sourceSessionId))}`
     );
   }

@@ -4,6 +4,7 @@ import com.summit.ddd.application.vo.Result;
 import com.summit.dp.session.application.service.SessionService;
 import com.summit.dp.session.application.service.SideChatService;
 import com.summit.dp.shared.vo.SessionVO;
+import com.summit.dp.shared.vo.SideChatVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -32,7 +33,7 @@ public class SideChatController {
      * @param sourceSessionId 来源会话 id
      */
     @PostMapping("/side")
-    public Result<SessionVO> create(Long sourceSessionId) {
+    public Result<SideChatVO> create(Long sourceSessionId) {
         return sideChatService.create(sourceSessionId);
     }
 

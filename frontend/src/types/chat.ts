@@ -763,6 +763,17 @@ export interface SessionVO {
 }
 
 /**
+ * 侧栏会话创建结果（对应后端 SideChatVO）。
+ *
+ * <p>`inheritRound` 只有来源会话**正在运行**时才有值：那一轮还没落库，侧栏继承的是内存里
+ * 最新的轮末上下文；来源未运行时继承已提交上下文，没有「进行中第几轮」可言，故为 null。</p>
+ */
+export interface SideChatVO {
+  session: SessionVO;
+  inheritRound?: number | null;
+}
+
+/**
  * 工作空间视图对象 (对应后端 WorkspaceVO)。
  *
  * 契约来源：docs/frontend-backend-contract.md §5 —— 后端 `WorkspaceVO` **不含 `type`**
