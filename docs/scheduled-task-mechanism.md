@@ -8,7 +8,7 @@
 1. **进程内单扫调度，不另起 CLI 进程**。`lingxi-h2` 使用 `FILE_LOCK=FS;AUTO_SERVER=FALSE` 单进程独占文件锁，定时调度直接运行在 Spring Boot 主进程内（独立 daemon `ScheduledExecutorService` + 虚拟线程派发），天然复用模型、MCP、Skill、工具集与 `ChatTurn` 状态机。
 2. **无人值守绝不人工审批挂起**。定时任务携带 `lingxi.unattended = true` 属性：源头禁用交互、协作委派与定时任务自身工具（`create_plan` / `require_choice` / `call_sub_agent` / `create_scheduled_task` / `list_scheduled_tasks`），命令与越界写文件审批自动降级为直接拒绝（不落审批卡片、不返 `promise`），任何漏网挂起由兜底监听器立即取消。
 3. **默认只读 + 显式放宽 + 无沙箱隔离**。默认权限档位为 `READ_ONLY_REVIEW`（放宽自全局 Plan 限定），支持单任务调整为 `DELEGATED_APPROVAL` 或 `FULL_ACCESS`（不允许 `APPROVAL_REQUIRED`）；工作空间强制使用 `WorkspaceType.LOCAL`（未绑定工作空间时为 `WorkspaceType.NONE`），不触发 Windows 专属沙箱。
-4. **每次触发独立成会话，生命周期完全归用户**。每次执行通过 `SessionService#createScheduledSession` 新建 `source = SCHEDULED`、`draft_key = NULL` 的正式根会话（不碰草稿复用），普通聊天侧栏默认屏蔽它们；删除定时任务仅删任务定义与持久化附件，**绝不级联删除**审计会话。
+4. **每次触发独立成会话，任务删除即连带清理**。每次执行通过 `SessionService#createScheduledSession` 新建 `source = SCHEDULED`、`draft_key = NULL` 的正式根会话（不碰草稿复用），普通聊天侧栏默认屏蔽它们；删除定时任务时先经 `SessionService#deleteByScheduledTask` 删掉该任务派生的全部审计会话（连同分叉子会话走会话删除主链路），再删任务定义与持久化附件 —— 审计会话只挂在这个任务上，任务一消失就再没有入口能打开它们，留着只会变成孤儿行。
 
 ## 二、持久化结构（V38 + V40）
 
@@ -102,11 +102,11 @@ flowchart TD
 - `GET /scheduled-tasks` / `GET /scheduled-tasks/{id}`：列表与详情。
 - `POST /scheduled-tasks` / `PUT /scheduled-tasks/{id}`：创建与编辑（`RUNNING` 态拒绝编辑）。
 - `POST /scheduled-tasks/{id}/pause` / `POST /scheduled-tasks/{id}/resume?runImmediately=`：暂停与恢复。
-- `DELETE /scheduled-tasks/{id}`：删除任务及磁盘附件（`RUNNING` 态拒绝，保留历史审计会话）。
+- `DELETE /scheduled-tasks/{id}`：删除任务、磁盘附件及该任务派生的全部审计会话（`RUNNING` 态拒绝）。
 - `GET /scheduled-tasks/{id}/sessions`：查询该任务关联的全部审计会话。
 - `POST / DELETE / GET /scheduled-tasks/{id}/attachments`：持久化图片附件管理与读取。
 
 ## 八、验证方式
 
-- **后端**：`H2SchemaPoConsistencyTest`（表/PO/CLOB/时间列守卫）、`WorkflowDependencyTest`（模块依赖方向守卫）、`ScheduledTaskSettlementTest`（推进/百分比重试/耗尽归零/达标完结/暂停/崩溃恢复）、`CronScheduleTest`（格点/时区/表达式校验/重试窗口/无后续格点收口/不随时间漂移）、`ScheduledTaskUnattendedGuardTest`（权限解析/工具禁用/审批降级/交互工具与目标和记忆沉淀隔离）、`CreateScheduledTaskToolTest`（间隔换算/cron 透传/身份与权限只从会话继承/审批降级/无人值守拒绝）、`ListScheduledTasksToolTest`（状态过滤/上限截断/无人值守拒绝）、`ToolListProcessorTest`（无人值守剔除建与查、只读档只拦建）、`ScheduledTaskChangeEventTest`（create/update/pause/resume/delete 五个入口各推一次变更事件）、`ApplicationSessionStateTest`（`SCHEDULED_TASK_CHANGED` 经应用事件流到达线路，事件名即前端契约）。
+- **后端**：`H2SchemaPoConsistencyTest`（表/PO/CLOB/时间列守卫）、`WorkflowDependencyTest`（模块依赖方向守卫）、`ScheduledTaskSettlementTest`（推进/百分比重试/耗尽归零/达标完结/暂停/崩溃恢复）、`CronScheduleTest`（格点/时区/表达式校验/重试窗口/无后续格点收口/不随时间漂移）、`ScheduledTaskUnattendedGuardTest`（权限解析/工具禁用/审批降级/交互工具与目标和记忆沉淀隔离）、`CreateScheduledTaskToolTest`（间隔换算/cron 透传/身份与权限只从会话继承/审批降级/无人值守拒绝）、`ListScheduledTasksToolTest`（状态过滤/上限截断/无人值守拒绝）、`ToolListProcessorTest`（无人值守剔除建与查、只读档只拦建）、`ScheduledTaskChangeEventTest`（create/update/pause/resume/delete 五个入口各推一次变更事件）、`ScheduledTaskDeletionCascadeTest`（删除先级联清理审计会话再删任务行、执行中拒绝删除）、`SessionScheduledTaskCleanupTest`（按任务删除该任务派生的每条根会话）、`ApplicationSessionStateTest`（`SCHEDULED_TASK_CHANGED` 经应用事件流到达线路，事件名即前端契约）。
 - **前端**：`vue-tsc --noEmit`、`tests/scheduledTaskNotifications.test.ts`（通知卡转换、去重限长过期、侧栏过滤）、`tests/devProxyPrefixes.test.ts`（`/scheduled-tasks` 代理前缀守卫）、`tests/noNativeAlert.test.cjs`。

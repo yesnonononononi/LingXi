@@ -32,6 +32,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'close'): void;
   (e: 'openSession', sessionId: string): void;
+  /** 任务被删除时，后端连带删掉它派生的审计会话；把 id 交给外壳收口本地会话状态。 */
+  (e: 'sessionsRemoved', sessionIds: string[]): void;
 }>();
 
 const { isDark: themeIsDark } = useTheme();
@@ -244,6 +246,8 @@ async function handleDeleteTask(task: ScheduledTaskVO): Promise<void> {
     await notice(res.errMsg || t('chat.scheduledTasks.actionFailed'));
     return;
   }
+  // 删除是级联的：后端把该任务的审计会话一并删了，本地要跟着忘掉它们。
+  emit('sessionsRemoved', auditSessions.value.map(item => item.id));
   await loadTasks(false);
 }
 

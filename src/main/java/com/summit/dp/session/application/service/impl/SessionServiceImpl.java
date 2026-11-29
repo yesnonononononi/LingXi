@@ -201,6 +201,13 @@ public class SessionServiceImpl implements SessionService {
     }
 
     @Override
+    public void deleteByScheduledTask(long scheduledTaskId) {
+        for (Session session : sessionRepository.findByScheduledTaskId(scheduledTaskId)) {
+            sessionAggregateService.deleteById(session.getId());
+        }
+    }
+
+    @Override
     public Result<PageResult<SessionVO>> list(Integer page, Integer pageSize) {
         int current = page == null || page < 1 ? 1 : page;
         int size = pageSize == null || pageSize < 1 ? 10 : Math.min(pageSize, 100);

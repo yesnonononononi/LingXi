@@ -88,4 +88,12 @@ public interface SessionService {
 
     /** 按定时任务 ID 查询该任务派生的全部审计会话（按创建时间倒序）。 */
     Result<List<SessionVO>> listByScheduledTask(Long scheduledTaskId);
+
+    /**
+     * 删除某个定时任务派生出的全部审计会话（每个根会话连同其分叉子会话一起走会话删除主链路）。
+     *
+     * <p>审计会话只挂在任务上：会话列表按 {@code source} 过滤掉 {@code SCHEDULED}，
+     * 任务一旦删除就再没有任何入口能打开它们，留着只会变成指向已删任务的孤儿行。</p>
+     */
+    void deleteByScheduledTask(long scheduledTaskId);
 }

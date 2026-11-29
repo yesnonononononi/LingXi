@@ -169,8 +169,14 @@ public class ScheduledTaskService {
     }
 
     /**
-     * 删除定时任务定义与持久化附件；关联的历史审计会话（{@code session.source = SCHEDULED}）
-     * 不做级联删除，生命周期由用户自行审计与删除。
+     * 删除定时任务定义、持久化附件，以及它派生出的全部审计会话。
+     *
+     * <p><b>会话必须跟着走</b>：审计会话只挂在这个任务上 —— 普通侧栏按 {@code source} 过滤掉
+     * {@code SCHEDULED}，任务行一消失，这些会话就再没有入口能打开，只剩一堆指向已删任务的孤儿行
+     * 占着库和磁盘。</p>
+     *
+     * <p><b>先删会话再删任务行</b>：会话删除链路上的执行闸门可能拒绝（树里还有线程在跑），
+     * 拒绝时任务行还在，用户看到报错后任务依然完整可重试；反过来先删任务行，失败就只剩半截状态。</p>
      */
     @Transactional(rollbackFor = Exception.class)
     public void delete(long id) {
@@ -178,9 +184,11 @@ public class ScheduledTaskService {
         if (task.isRunning()) {
             throw new ClientException("任务正在执行中，请先停止当前运行后再删除");
         }
+        sessionService.deleteByScheduledTask(id);
         repository.deleteById(id);
         attachmentStore.deleteTask(id);
         publishChanged(ScheduledTaskChangedEvent.DELETED, task);
+        log.info("删除定时任务及其审计会话: taskId={}", id);
     }
 
     public List<SessionVO> listSessions(long taskId) {

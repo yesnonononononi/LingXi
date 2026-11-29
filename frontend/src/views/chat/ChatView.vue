@@ -587,6 +587,7 @@
         :deleteSession="handleDeleteSession"
         @close="isScheduledTasksModalOpen = false"
         @openSession="handleOpenScheduledSession"
+        @sessionsRemoved="handleSessionsRemoved"
       />
     </Teleport>
 
@@ -1002,6 +1003,7 @@ const {
   handleSelectSidebarSession,
   handleNewSession,
   handleDeleteSession,
+  handleSessionsRemoved,
   handleRenameSession,
   handleTogglePin,
   handleExportSession,

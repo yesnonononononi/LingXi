@@ -228,6 +228,19 @@ export function useChatSessionList(options: ChatSessionListOptions) {
     await handleSelectSession(String(result.data.id));
   };
 
+  /**
+   * 会话在别处被删掉了（例如删除定时任务时连带删掉它派生的审计会话）：只收口本地状态，
+   * 不再发删除请求 —— 服务端已经删完了。当前正在看的那条也要退出，
+   * 否则界面会停在一个已经不存在、下一次发言必然报错的会话上。
+   */
+  const handleSessionsRemoved = (ids: string[]) => {
+    if (ids.length === 0) return;
+    const removed = new Set(ids);
+    ids.forEach(id => applicationSessions.forget(id));
+    localSessions.value = localSessions.value.filter(s => !removed.has(s.id));
+    if (localActiveId.value && removed.has(localActiveId.value)) localActiveId.value = null;
+  };
+
   const handleDeleteSession = async (id: string) => {
     const session = localSessions.value.find(s => s.id === id);
     // 硬性门槛：会话处于活跃状态时禁止删除
@@ -260,9 +273,7 @@ export function useChatSessionList(options: ChatSessionListOptions) {
       closeBusy();
     }
     if (result.ok) {
-      applicationSessions.forget(id);
-      localSessions.value = localSessions.value.filter(s => s.id !== id);
-      if (localActiveId.value === id) localActiveId.value = null;
+      handleSessionsRemoved([id]);
       return;
     }
     // 失败原因由后端/分类给出，不再统一糊成一句「请重试」
@@ -351,6 +362,7 @@ export function useChatSessionList(options: ChatSessionListOptions) {
     handleRetrySessionLoad,
     handleNewSession,
     handleDeleteSession,
+    handleSessionsRemoved,
     handleRenameSession,
     handleBranchSession,
     handleTogglePin,
