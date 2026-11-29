@@ -10,14 +10,30 @@ import type {FilePreviewTab} from '../../types/filePreview';
  * <p>渲染载体是普通 DOM，不是编辑器——着色真源与差异视图、Markdown 围栏同一个
  * （`utils/codeHighlight.ts`，shiki），换来三处配色与语法完全一致，也省掉整个编辑器内核。
  * 读盘上限 3000 行（`electron/file-preview.cjs`），全量 DOM 没有性能问题。</p>
+ *
+ * <p>行菜单只对外抛坐标与行号：菜单本身归面板，行组件不持有任何评论状态 ——
+ * 这样同一份代码在「只是看」和「要评论」两种场景下渲染完全一致。</p>
  */
-const props = defineProps<{ tabs: FilePreviewTab[]; activeId: string; isDark: boolean }>();
+const props = withDefaults(defineProps<{
+  tabs: FilePreviewTab[];
+  activeId: string;
+  isDark: boolean;
+  /** 有评论的行号（1 起）：只把行号标出来，正文着色不受影响。 */
+  commentedLines?: readonly number[];
+}>(), {commentedLines: () => []});
+
+const emit = defineEmits<{
+  (e: 'line-menu', payload: { line: number; x: number; y: number }): void;
+}>();
+
 const active = computed(() => props.tabs.find(tab => tab.id === props.activeId));
 const content = computed(() => {
   const data = active.value?.data;
   return data?.kind === 'text' ? data.content : '';
 });
 const language = computed(() => resolveCodeLang(active.value?.name ?? ''));
+/** 行号集合：模板里按行二分/查找都走它，不在渲染循环里线性扫数组。 */
+const commentedLines = computed(() => new Set(props.commentedLines));
 
 /** 逐行着色结果，与行号一一对应。 */
 const lineHtml = ref<string[]>([]);
@@ -98,7 +114,8 @@ onUnmounted(() => {
       v-for="(html, index) in lineHtml"
       :key="index"
       class="code-line"
-      :class="{'is-flash': flashLine === index + 1}"
+      :class="{'is-flash': flashLine === index + 1, 'is-commented': commentedLines.has(index + 1)}"
+      @contextmenu.prevent.stop="emit('line-menu', {line: index + 1, x: $event.clientX, y: $event.clientY})"
     >
       <span class="code-no">{{ index + 1 }}</span>
       <span class="code-cell" v-html="html"></span>
@@ -138,6 +155,12 @@ onUnmounted(() => {
 /* 行定位提示：背景走主题令牌，深色浅色都不用另配。 */
 .code-line.is-flash {
   background-color: color-mix(in srgb, var(--lx-info) 18%, transparent);
+}
+/* 有评论的行只把行号点亮：评论不是代码状态，别把整行染成告警色。 */
+.code-line.is-commented .code-no {
+  color: var(--lx-info);
+  opacity: 1;
+  font-weight: 600;
 }
 .code-empty {
   padding: 16px;

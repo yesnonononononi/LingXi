@@ -456,6 +456,7 @@
         :taskTabs="taskTabs"
         :taskFeed="backgroundTasks"
         :sessionId="localActiveId"
+        :sessionOptions="lineReviewSessions"
         :ensureSession="ensureDesignSession"
         :isDark="displayIsDark"
         :treeVisible="fileTreeOpen"
@@ -827,6 +828,18 @@ const togglePreviewPanelTitle = computed<string>(() => {
 });
 /** 顶部横条左侧展示的会话名：空态（未建会话 / 待首次发送）给占位文案，不留一段空白。 */
 const headerSessionName = computed<string>(() => currentActiveSession.value?.title?.trim() || t('chat.sidebar.newSession'));
+
+/**
+ * 行评论送审可选的会话：侧栏列表的结构投影，面板只认 id 与显示名。
+ *
+ * <p>直接投整条 {@code ChatSession} 会让预览面板与侧栏列表的形状绑死 —— 列表加一个字段，
+ * 面板就得跟着改一次，而它其实只用得上这两项。</p>
+ */
+const lineReviewSessions = computed<{ id: string | number; name: string }[]>(() =>
+  localSessions.value.map(session => ({
+    id: session.id,
+    name: session.title?.trim() || t('chat.sidebar.newSession'),
+  })));
 
 provide(FILE_PREVIEW_KEY, openFilePreviewInPanel);
 provide(PLAN_PREVIEW_KEY, openPlanPreview);

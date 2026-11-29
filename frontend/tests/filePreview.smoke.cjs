@@ -170,6 +170,36 @@ const imageMessage = { id: 'image-message', role: 'assistant', content: ${JSON.s
   assert.equal(await window.webContents.executeJavaScript('getComputedStyle(document.querySelector(".file-preview-panel")).backgroundColor'), await resolvePanelSurface(window));
   await new Promise(resolve => setTimeout(resolve, 200));
   await fs.writeFile(path.join(output, 'dark.png'), (await window.webContents.capturePage()).toPNG());
+
+  /* ---------------- 行评论：右键一行 → 写评论 → 行号标出、送审栏出现 ---------------- */
+  const lineComment = await window.webContents.executeJavaScript(`(async () => {
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    document.querySelectorAll('.code-line')[2]
+      .dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: 120, clientY: 120}));
+    await wait(100);
+    const menuItems = [...document.querySelectorAll('.code-line-menu-item')].map(node => node.textContent.trim());
+    document.querySelector('.code-line-menu-item').click();
+    await wait(150);
+    const input = document.querySelector('[data-testid=line-comment-input]');
+    const code = document.querySelector('[data-testid=line-comment-code]')?.textContent.trim() ?? '';
+    input.value = '这里要判空';
+    input.dispatchEvent(new Event('input', {bubbles: true}));
+    await wait(80);
+    document.querySelector('[data-testid=line-comment-save]').click();
+    await wait(150);
+    return {
+      menuItems,
+      code,
+      bar: document.querySelector('[data-testid=line-review-bar]')?.textContent ?? '',
+      commented: document.querySelectorAll('.code-line.is-commented').length,
+    };
+  })()`);
+  assert.deepEqual(lineComment.menuItems, ['添加行评论', '复制该行', '复制位置']);
+  // 输入框里必须回显被右键那一行的原文，否则用户不知道自己在评论哪一行。
+  assert.ok(lineComment.code.length > 0);
+  assert.equal(lineComment.commented, 1);
+  assert.ok(lineComment.bar.includes('1 条行评论'));
+  console.log('行评论验证通过: 行右键菜单、行原文回显、写评论后行号标出、送审栏出现');
   await window.webContents.executeJavaScript('document.querySelector(\'button[aria-label="最大化预览"]\').click()');
   await waitFor('!!document.querySelector(".file-preview-panel.is-maximized")');
   await window.webContents.executeJavaScript('document.querySelector(\'button[aria-label="关闭 MybatisPlusConfig.java"]\').click()');

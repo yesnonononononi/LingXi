@@ -39,6 +39,10 @@ import BackgroundTaskOutputView from './BackgroundTaskOutputView.vue';
 import WorkspaceFileTree from './WorkspaceFileTree.vue';
 import MarkdownRenderer from './MarkdownRenderer.vue';
 import LxSkeleton from '../common/LxSkeleton.vue';
+import CodeLineMenu from './CodeLineMenu.vue';
+import LineCommentDialog from './LineCommentDialog.vue';
+import type {LineCommentDraft, LineReviewSessionOption} from '../../types/lineReview';
+import {submitLineReview} from '../../services/lineReview';
 
 /**
  * 预览面板外壳：统一胶囊 Tab 栏（文件 / 页面 / 设计原型 / 实现计划 / 新标签页）、拖拽调宽、最大化。
@@ -66,6 +70,8 @@ const props = withDefaults(defineProps<{
   defaultMaximized?: boolean;
   /** 右侧工作区目录树是否展开（状态由宿主持有，面板只渲染）。 */
   treeVisible?: boolean;
+  /** 行评论送审可选的会话（侧栏列表投影）：默认当前会话，用户可改投别的会话。 */
+  sessionOptions?: LineReviewSessionOption[];
 }>(), {
   unifiedTabs: undefined,
   activeTabKey: undefined,
@@ -77,6 +83,7 @@ const props = withDefaults(defineProps<{
   visible: true,
   defaultMaximized: false,
   treeVisible: false,
+  sessionOptions: () => [],
 });
 const emit = defineEmits<{
   (e: 'activate', id: string): void;
@@ -641,6 +648,111 @@ const closeAllTabs = (): void => {
   }
 };
 
+/**
+ * 行评论草稿：按文件路径存，切标签不丢；面板关闭即丢 —— 未发送的评论不进库，
+ * 也不落本地草稿，避免「以为发过了」的幽灵状态。
+ */
+const lineComments = ref<Record<string, LineCommentDraft[]>>({});
+/** 行右键菜单的落点与行号；菜单自己管定位与关闭时机。 */
+const lineMenu = ref<{ line: number; x: number; y: number } | null>(null);
+/** 正在写评论的那一行；null 表示输入框未打开。 */
+const editingLine = ref<number | null>(null);
+/** 送审目标会话：默认跟随当前会话。 */
+const reviewSessionId = ref<string | number | null>(null);
+const reviewSending = ref(false);
+const reviewNotice = ref('');
+const reviewFailed = ref(false);
+
+const activeFilePath = computed<string>(() => active.value?.request.path ?? '');
+const activeFileName = computed<string>(() => active.value?.name ?? '');
+const activeLineComments = computed<LineCommentDraft[]>(() => lineComments.value[activeFilePath.value] ?? []);
+const commentedLines = computed<number[]>(() => activeLineComments.value.map(item => item.line));
+
+/** 每一行原文都从面板已有的预览内容里取：用户评论的就是他眼前这一行。 */
+const lineTextAt = (line: number): string => (activeText.value?.content ?? '').split('\n')[line - 1] ?? '';
+const commentAtLine = computed<string>(() =>
+  editingLine.value == null
+    ? ''
+    : activeLineComments.value.find(item => item.line === editingLine.value)?.comment ?? '',
+);
+
+// 换会话就换投递目标：留在上一个会话会让人以为发错了地方，而这恰恰是最难事后发现的一类错。
+watch(() => props.sessionId, (id) => {
+  reviewSessionId.value = id ?? null;
+}, {immediate: true});
+
+const openLineMenu = (payload: { line: number; x: number; y: number }): void => {
+  lineMenu.value = payload;
+};
+
+const editLineComment = (line: number): void => {
+  lineMenu.value = null;
+  editingLine.value = line;
+};
+
+const saveLineComment = (text: string): void => {
+  const line = editingLine.value;
+  const path = activeFilePath.value;
+  if (line == null || !path) return;
+  const others = (lineComments.value[path] ?? []).filter(item => item.line !== line);
+  lineComments.value = {
+    ...lineComments.value,
+    [path]: [...others, {line, comment: text}].sort((left, right) => left.line - right.line),
+  };
+  editingLine.value = null;
+  reviewNotice.value = '';
+};
+
+const removeLineComment = (): void => {
+  const line = editingLine.value;
+  const path = activeFilePath.value;
+  if (line == null || !path) return;
+  lineComments.value = {
+    ...lineComments.value,
+    [path]: (lineComments.value[path] ?? []).filter(item => item.line !== line),
+  };
+  editingLine.value = null;
+  reviewNotice.value = '';
+};
+
+/** 复制位置写成 `相对路径:行号`：贴进对话就是可解析的行定位，比绝对路径短得多。 */
+const copyLineLocation = (line: number): void => {
+  lineMenu.value = null;
+  void copy(`${activeFilePath.value}:${line}`);
+};
+
+const copyLineText = (line: number): void => {
+  lineMenu.value = null;
+  void copy(lineTextAt(line));
+};
+
+const reviewTargetName = computed<string>(() => {
+  const target = props.sessionOptions.find(option => String(option.id) === String(reviewSessionId.value));
+  return target?.name || t('filePreview.lineCommentCurrentSession');
+});
+
+const sendLineComments = async (): Promise<void> => {
+  const path = activeFilePath.value;
+  const comments = [...activeLineComments.value];
+  const sessionId = reviewSessionId.value;
+  if (!path || !comments.length || sessionId == null || reviewSending.value) return;
+  reviewSending.value = true;
+  reviewFailed.value = false;
+  reviewNotice.value = '';
+  const result = await submitLineReview({sessionId, path, comments});
+  reviewSending.value = false;
+  reviewFailed.value = !result.ok;
+  if (!result.ok) {
+    reviewNotice.value = result.message;
+    return;
+  }
+  // 已受理的评论从草稿里撤掉：留在面板上会让人重复发送同一批。
+  const rest = {...lineComments.value};
+  delete rest[path];
+  lineComments.value = rest;
+  reviewNotice.value = t('filePreview.lineCommentSent', {name: reviewTargetName.value});
+};
+
 const copyTabPath = (tab: UnifiedPreviewTab): void => {
   tabMenu.value = null;
   void copy(tab.url ?? tab.targetId);
@@ -886,6 +998,8 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
           <CodePreview
             v-show="!!activeText && !(hasEdit && isDiffMode) && !showMarkdownPreview"
             :tabs="tabs" :activeId="activeFileIdResolved" :isDark="isDark"
+            :commentedLines="commentedLines"
+            @line-menu="openLineMenu"
           />
           <LxSkeleton v-if="active.loading && !active.data" variant="code" :rows="10" :label="t('filePreview.reading')" class="px-4 py-3" />
           <div v-else-if="!active.data" class="preview-placeholder">{{ t('filePreview.noContent') }}</div>
@@ -893,6 +1007,30 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
         <div v-else class="preview-placeholder">{{ t('filePreview.noOpenFile') }}</div>
       </div>
       <div v-if="hasEdit && currentDiff.truncated && isDiffMode" class="preview-truncated">{{ t('filePreview.diffTruncated') }}</div>
+      <!-- 行评论送审栏：只有真的要发的时候才占位，平时不挤压代码区 -->
+      <div v-if="activeLineComments.length" class="line-review-bar" data-testid="line-review-bar">
+        <span class="line-review-summary">{{ t('filePreview.lineCommentCount', {count: activeLineComments.length}) }}</span>
+        <select
+          v-if="sessionOptions.length > 1"
+          v-model="reviewSessionId"
+          class="line-review-select"
+          data-testid="line-review-session"
+          :aria-label="t('filePreview.lineCommentTarget')"
+        >
+          <option v-for="option in sessionOptions" :key="option.id" :value="option.id">{{ option.name }}</option>
+        </select>
+        <span v-else class="line-review-target">{{ reviewTargetName }}</span>
+        <button
+          type="button"
+          class="line-review-send"
+          data-testid="line-review-send"
+          :disabled="reviewSending || reviewSessionId === null"
+          @click="sendLineComments"
+        >{{ reviewSending ? t('filePreview.lineCommentSending') : t('filePreview.lineCommentSend') }}</button>
+      </div>
+      <div v-if="reviewNotice" class="preview-truncated" :class="{ 'is-failed': reviewFailed }" data-testid="line-review-notice">
+        {{ reviewNotice }}
+      </div>
       <footer v-if="active" class="preview-status">
         <span>{{ active.loading ? t('filePreview.refreshing') : active.error && active.data ? t('filePreview.showLastContent') : active.data?.watchId ? t('filePreview.autoRefresh') : t('filePreview.readOnly') }}</span>
         <!-- 图片没有字符编码，报 mime 才有意义 -->
@@ -979,6 +1117,30 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
     @close-all="closeAllTabs"
     @copy-path="copyTabPath"
   />
+  <CodeLineMenu
+    v-if="lineMenu"
+    :key="`line@${lineMenu.line}@${lineMenu.x},${lineMenu.y}`"
+    :x="lineMenu.x"
+    :y="lineMenu.y"
+    :is-dark="isDark"
+    :line="lineMenu.line"
+    :has-comment="commentedLines.includes(lineMenu.line)"
+    @close="lineMenu = null"
+    @edit-comment="editLineComment"
+    @copy-line="copyLineText"
+    @copy-link="copyLineLocation"
+  />
+  <LineCommentDialog
+    :open="editingLine !== null"
+    :name="activeFileName"
+    :line="editingLine ?? 1"
+    :code="editingLine === null ? '' : lineTextAt(editingLine)"
+    :initial="commentAtLine"
+    :is-dark="isDark"
+    @close="editingLine = null"
+    @save="saveLineComment"
+    @remove="removeLineComment"
+  />
   </aside>
 </template>
 
@@ -1019,6 +1181,14 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
 /* 允许换行：目录树展开后内容列变窄，标题与一排按钮挤一行会把文件名压成省略号 */
 .preview-toolbar { flex-wrap: wrap; row-gap: 8px; }
 .preview-toolbar, .preview-status { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; }
+/* 行评论送审栏：与状态栏同一层留白语言，但有评论时自己是一整行 */
+.line-review-bar { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-top: 1px solid var(--file-line); font-size: var(--lx-font-size-sm, 12.5px); }
+.line-review-summary { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--file-ink); }
+.line-review-target { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--file-muted); }
+.line-review-select { flex: none; max-width: 42%; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--file-line); background: var(--file-bg); color: inherit; font: inherit; }
+.line-review-send { flex: none; padding: 5px 12px; border-radius: 8px; background: var(--file-ink); color: var(--file-ink-contrast); font-size: var(--lx-font-size-sm, 12.5px); }
+.line-review-send:disabled { opacity: .5; cursor: default; }
+.preview-truncated.is-failed { color: var(--lx-danger, #e5484d); }
 /* 内容列 + 右侧目录树：树只改自己的列宽，不动面板宽度，也不参与收起动画 */
 .panel-body { display: flex; flex: 1 1 0%; min-height: 0; min-width: 0; }
 .panel-main { display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0; min-width: 0; position: relative; }
