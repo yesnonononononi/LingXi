@@ -724,7 +724,8 @@ export interface SessionVO {
    */
   isDraft?: boolean;
   version: string;
-  id: number | string;
+  /** 后端 SessionVO.id 走 ToStringSerializer，线上恒为字符串。 */
+  id: string;
   name?: string;
   agentId?: number | string;
   rootSessionId?: number | string;
