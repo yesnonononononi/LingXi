@@ -4,7 +4,6 @@
 #    image: milvusdb/milvus:v2.4.6
 #    container_name: LingXi-milvus
 #    ports:
-#      - "19530:19530"
 #      - "9091:9091"
 #    restart: always
 #    command: ["milvus", "run", "standalone"]
@@ -14,7 +13,6 @@
 #    container_name: LingXi-etcd
 #    image: quay.io/coreos/etcd:v3.5.5
 #    environment:
-#      - ETCD_AUTO_COMPACTION_MODE=revision
 #      - ETCD_AUTO_COMPACTION_RETENTION=1000
 #      - ETCD_QUOTA_BACKEND_BYTES=4294967296
 #      - ETCD_SNAPSHOT_COUNT=50000
@@ -31,7 +29,6 @@
 #      MINIO_ROOT_PASSWORD: minioadmin
 #    volumes:
 #      - minio-data:/minio_data
-#    command: minio server /minio_data --console-address ":9090"
 #    ports:
 #      - "9000:9000"
 #      - "9090:9090"
@@ -39,7 +36,7 @@
 #    networks:
 #      - LingXi
 # app:
-#   build: . #构建镜像，当前目录
+#   build: . #构建上下文为项目根目录，使用根目录 Dockerfile
 #   container_name: LingXi-app #容器名称
 #   environment:
 #     REDIS_HOST: redis
@@ -54,7 +51,6 @@
 
 # agent-service:
 #   build: ./agent-service
-#   container_name: LingXi-agent-service
 #   ports:
 #     - "8000:8000"
 #   restart: always
