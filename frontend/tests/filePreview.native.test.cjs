@@ -427,7 +427,7 @@ test('workspaceId 支持按文件名过滤（空关键词不扫描），且 watc
   assert.equal(readNoWatch.data.watchId, undefined);
 });
 
-test('readMentionFile 统一方针：<=100KB 全文内联、>100KB 返回绝对路径、二进制与越界拒绝', async t => {
+test('readMentionFile 统一方针：<=100KB 全文内联、>100KB 返回绝对路径、空文件/二进制与越界拒绝', async t => {
   const { directory, root } = await fixture(t);
   const outside = path.join(directory, 'outside');
   await fs.mkdir(outside);
@@ -436,6 +436,8 @@ test('readMentionFile 统一方针：<=100KB 全文内联、>100KB 返回绝对�
   await fs.writeFile(path.join(root, 'many-lines.txt'), 'line\n'.repeat(3500));
   await fs.writeFile(path.join(root, 'huge.log'), 'a'.repeat(MENTION_INLINE_MAX_BYTES + 1));
   await fs.writeFile(path.join(root, 'bin.dat'), Buffer.from([0, 1, 2, 3]));
+  // 0 字节：内联出去就是「0 字符 · 1 行」空壳卡片，等于让一条没有正文的消息过审
+  await fs.writeFile(path.join(root, 'empty.log'), Buffer.alloc(0));
   // 真实构建日志的形态：彩色终端输出，正文可读，唯一「异常字节」是 ESC 着色序列
   await fs.writeFile(
     path.join(root, 'build.log'),
@@ -480,6 +482,12 @@ test('readMentionFile 统一方针：<=100KB 全文内联、>100KB 返回绝对�
   const binRes = await readMention({ sender }, { ...baseReq, path: 'bin.dat' });
   assert.equal(binRes.ok, false);
   assert.match(binRes.error, /二进制/);
+
+  // 0 字节必须拒绝：否则前端拿到 content:'' 会造出「0 字符 · 1 行」的空壳文档，
+  // 拼成非空正文让后端「聊天内容不能为空」失效。变异：删掉 stat.size === 0 那条判据 → 这里会红。
+  const emptyRes = await readMention({ sender }, { ...baseReq, path: 'empty.log' });
+  assert.equal(emptyRes.ok, false, '空文件不能以内联正文形式附带发送');
+  assert.match(emptyRes.error, /为空/);
 
   // 反向守一条：带 ANSI 彩色的构建日志是文本，必须内联成功且 ESC 序列被剥掉
   const logRes = await readMention({ sender }, { ...baseReq, path: 'build.log' });

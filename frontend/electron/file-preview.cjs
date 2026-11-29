@@ -325,11 +325,16 @@ async function readImagePreview(filePath, mime) {
 
 /**
  * 读取 @ 引用文件的发送内容：<= 100 KB 读取全文；> 100 KB 仅返回绝对路径，不做截断。
+ *
+ * <p>0 字节直接拒绝：空文件内联出去就是一张「0 字符 · 1 行」的空壳卡片，
+ * 前端会把它拼成 `[文档: 路径]` + 空围栏的非空正文，后端的「聊天内容不能为空」也就拦不住了。
+ * 判据放在这里而不是前端的 canSend：产物只有一个生成点，消费方不必各自猜。</p>
  */
 async function readMentionFile(request) {
   const { filePath } = await resolveWorkspaceFile(request);
   const stat = await fsp.stat(filePath);
   if (!stat.isFile()) throw new Error('所选路径不是文件');
+  if (stat.size === 0) throw new Error('文件为空（0 字节），没有可附带的内容');
   if (stat.size > MENTION_INLINE_MAX_BYTES) {
     return { mode: 'path', path: filePath, size: stat.size };
   }
