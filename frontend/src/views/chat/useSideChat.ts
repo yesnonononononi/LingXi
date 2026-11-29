@@ -1,0 +1,508 @@
+import {computed, nextTick, onBeforeUnmount, ref, watch, type Ref} from 'vue';
+import {chatApi} from '../../services/chat';
+import {SessionAPI} from '../../services/session';
+import type {ChatMessage, ChatSession, ModelConfig, ToolCallDecisionReceipt} from '../../types/chat';
+import type {AgentEvent} from '../../types/Event';
+import type {ChoiceAnswersHandler, ToolDecisionHandler} from '../../types/toolDecision';
+import type {ChatCommand} from '../../services/dto/chat_command';
+import {draftImageUrl, uploadDraftImage, type DraftImageRef} from '../../services/draft';
+import {buildMessageTurnMap, isSessionRunning} from '../../utils/session';
+import {isPersistedSessionId, toServerSessionId} from '../../utils/ids';
+import {isOk} from '../../utils/api';
+import {useChatHistory} from './useChatHistory';
+import {useChatScroll} from './useChatScroll';
+import {useChatSending} from './useChatSending';
+import {StreamSessionRouter} from './streamSessionRouter';
+import {SessionEventStream, type StreamHealthState} from './sessionEventStream';
+import {acceptsChatEvent} from './chatExecutionState';
+import {useChatSessionStore} from '../../stores/chatSessionStore';
+import {useUserConfigStore} from '../../stores/userConfigStore';
+import {t} from '../../i18n';
+
+/** 发送前等待 READY 的上限（毫秒），与主会话同口径。 */
+const SUBSCRIBE_READY_TIMEOUT_MS = 5000;
+
+/** 侧栏会话切换器条目：只承载「能选出来」所需的最小事实。 */
+export interface SideChatSummary {
+  id: string;
+  title: string;
+  runStatus?: string;
+}
+
+export interface SideChatOptions {
+  /**
+   * 来源会话 id（根或子）。
+   *
+   * <p>它只作内容来源：侧栏会话自己的 {@code root_session_id} 恒为 0，与来源会话没有父子语义。</p>
+   */
+  sourceSessionId: Ref<string | null>;
+  /** 消息容器引用（滚动跟随与分页补偿都要它）。 */
+  messagesContainerRef: Ref<any>;
+}
+
+/**
+ * 侧栏聊天的会话面板（单个面板一份完整作用域）。
+ *
+ * <p><b>为什么不复用 {@link useChatView}</b>：那是一整页（会话列表、工作空间、草稿、设置、子会话抽屉…）
+ * 的编排层，复用它会把 `fetchSessions()` 的全量列表、草稿会话和主视图的单根流一起拖进来。
+ * 侧栏需要的只是「一条会话 + 一条自己的事件流 + 一个输入区」。</p>
+ *
+ * <p><b>为什么流与路由器必须各建一份</b>：{@link SessionEventStream} 是「根会话 id → 连接」的管理器，
+ * 侧栏是独立根（键＝自身 id），与主会话桶互不相干；而 {@link StreamSessionRouter} 只绑一条根会话，
+ * 共用会让两个面板抢同一个 reducer。{@code reconnect()} 会重连本实例的全部连接，也不能共用。</p>
+ *
+ * <p><b>为什么只放一条会话在 {@code localSessions}</b>：{@link useChatHistory} 的入参契约是
+ * 「会话数组 + 当前会话」，它的回查按 id 找目标、找不到才新建。只放当前侧栏那一条，
+ * 历史分页、轮次视图 upsert、失败轮补气泡这些规则就与主会话完全同一份实现，不必抄第二遍。</p>
+ */
+export function useSideChat(options: SideChatOptions) {
+  const {sourceSessionId, messagesContainerRef} = options;
+  const userConfig = useUserConfigStore();
+  const chatSessionStore = useChatSessionStore();
+
+  let disposed = false;
+  const pendingTimers = new Set<number>();
+  const scheduleTimeout = (handler: () => void, delayMs: number): number => {
+    const id = window.setTimeout(() => {
+      pendingTimers.delete(id);
+      handler();
+    }, delayMs);
+    pendingTimers.add(id);
+    return id;
+  };
+  const cancelScheduledTimeout = (timerId: number): void => {
+    window.clearTimeout(timerId);
+    pendingTimers.delete(timerId);
+  };
+
+  // ---------- 会话状态（当前侧栏会话只放一条） ----------
+  const localSessions = ref<ChatSession[]>([]);
+  const activeId = ref<string | null>(null);
+  const current = computed<ChatSession | null>(
+    () => localSessions.value.find(session => session.id === activeId.value) ?? null,
+  );
+  const messages = computed<ChatMessage[]>(() => current.value?.messages ?? []);
+  const messageTurnMap = computed(() => buildMessageTurnMap(messages.value, current.value?.turns));
+  const lastAssistantIndex = computed(() => {
+    const list = messages.value;
+    for (let index = list.length - 1; index >= 0; index--) {
+      if (list[index].role === 'assistant') return index;
+    }
+    return -1;
+  });
+  /** 上下文用量指示器：与主视图同口径（存储层优先，回落会话快照）。 */
+  const contextUsage = computed(() => {
+    const session = current.value;
+    if (!session) return null;
+    const usage = chatSessionStore.getContextUsage(session.id);
+    const usedTokens = usage?.tokenCount ?? session.contextTokenCount ?? 0;
+    const maxTokens = usage?.maxTokens ?? session.contextMaxTokens ?? null;
+    const ratio = usage?.ratio ?? (maxTokens && maxTokens > 0 ? usedTokens / maxTokens : (session.contextRatio ?? null));
+    return {usedTokens, maxTokens, ratio, phase: usage?.phase, band: usage?.band};
+  });
+
+  const summaries = ref<SideChatSummary[]>([]);
+  const loading = ref(false);
+  const creating = ref(false);
+  const loadError = ref('');
+  const models = ref<ModelConfig[]>([]);
+
+  // ---------- 滚动 ----------
+  const {
+    isNearBottom,
+    handleMessagesScroll,
+    handleMessagesWheel,
+    handleTouchStart,
+    handleTouchMove,
+    scrollToBottomForce,
+    scrollToBottomIfAuto,
+    handleScrollToBottomClick,
+  } = useChatScroll({messagesContainerRef});
+
+  // ---------- 历史分页与回查 ----------
+  const {
+    isLoadingMoreHistory,
+    historyLoadError,
+    handleLoadMoreHistory,
+    handleRetryLoadMoreHistory,
+    reconcileSessionAfterStream,
+    invalidateReconcile,
+  } = useChatHistory({
+    currentActiveSession: current,
+    localSessions,
+    messagesContainerRef,
+    scheduleTimeout,
+  });
+
+  // ---------- 事件路由与流 ----------
+  const streamHealthState = ref<StreamHealthState>('IDLE');
+  const streamRouter = new StreamSessionRouter({
+    onScrollFollow: () => scrollToBottomIfAuto(),
+    onContextUsageUpdate: (sessionId, usage) => chatSessionStore.setContextUsage(sessionId, usage),
+    onResolveCard: toolCallId => chatApi.fetchToolCall(toolCallId),
+    scheduleCardRetry: (handler, delayMs) => scheduleTimeout(handler, delayMs),
+    cancelCardRetry: timerId => cancelScheduledTimeout(timerId),
+  });
+
+  watch(current, session => streamRouter.bindRootSession(session ?? null), {immediate: true});
+
+  const isTerminalEvent = (type: string): boolean =>
+    type === 'EXECUTION_COMPLETED' || type === 'EXECUTION_FAILED' || type === 'EXECUTION_CANCELLED';
+  const isRunStatusEvent = (type: string): boolean =>
+    type === 'EXECUTION_STARTED' || type === 'EXECUTION_RESUME' || type === 'EXECUTION_SUSPENDED';
+
+  /**
+   * 执行状态写回。
+   *
+   * <p>侧栏是独立根，事件体的 {@code sessionId} 只可能是它自己：仍然按 id 比对，
+   * 是为了不把「属于别的会话的帧」误记成本面板的运行态（共用流时这是唯一的防线）。</p>
+   */
+  const applyRunStatusFromEvent = (event: AgentEvent): void => {
+    const session = current.value;
+    if (!session) return;
+    const eventSessionId = event.metaData?.sessionId ? String(event.metaData.sessionId) : null;
+    if (eventSessionId && eventSessionId !== String(session.id)) return;
+    if (event.type === 'EXECUTION_STARTED' || event.type === 'EXECUTION_RESUME') {
+      session.runStatus = 'RUNNING';
+      return;
+    }
+    if (event.type === 'EXECUTION_SUSPENDED') {
+      session.runStatus = 'SUSPENDED';
+      return;
+    }
+    if (isTerminalEvent(event.type)) {
+      session.runStatus = 'IDLE';
+    }
+  };
+
+  const sessionEventStream = new SessionEventStream({
+    onEvent: (event) => {
+      if (!acceptsChatEvent(current.value, event)) return;
+      streamRouter.dispatch(event);
+      if (isRunStatusEvent(event.type)) applyRunStatusFromEvent(event);
+      // 终态 / 挂起是本轮不再追加的权威信号：回查一次把落库结果对齐回来。
+      if (isTerminalEvent(event.type) || event.type === 'EXECUTION_SUSPENDED') {
+        const owner = current.value?.id ?? null;
+        if (owner) {
+          void nextTick(() => {
+            if (!disposed && current.value?.id === owner) void reconcileSessionAfterStream(String(owner));
+          });
+        }
+      }
+    },
+    onConnectionClosed: (sessionId) => { void reconcileSessionAfterStream(sessionId); },
+    onResubscribed: (sessionId) => {
+      // 断线期间后端不补发事件：重连成功是唯一能对齐缺口的时机。
+      void reconcileSessionAfterStream(sessionId);
+    },
+    onHealthChange: (_sessionId, state) => { streamHealthState.value = state; },
+    scheduleRetry: (handler, delayMs) => scheduleTimeout(handler, delayMs),
+    cancelRetry: timerId => cancelScheduledTimeout(timerId),
+  });
+
+  /** 发送前的硬前置：连接在且收到 READY。 */
+  const ensureSubscribed = async (sessionId: string): Promise<boolean> => {
+    if (!isPersistedSessionId(sessionId)) return false;
+    sessionEventStream.ensure(sessionId);
+    return sessionEventStream.waitUntilReady(sessionId, SUBSCRIBE_READY_TIMEOUT_MS);
+  };
+
+  const reconnectStream = (): void => { sessionEventStream.reconnect(); };
+
+  /** 订阅生命周期：换会话时释放旧连接（计数归零才真正 abort）。 */
+  watch(
+    () => current.value?.id ?? null,
+    (id, previous) => {
+      if (previous && previous !== id) sessionEventStream.release(previous);
+      if (!id || !isPersistedSessionId(id)) return;
+      sessionEventStream.acquire(id);
+      invalidateReconcile();
+      // 进入会话无条件回查：面板打开前跑完的那一轮没有观众，这是唯一的对齐入口。
+      void reconcileSessionAfterStream(id);
+    },
+    {immediate: true},
+  );
+
+  // ---------- 发送 ----------
+  let hasOptimisticSend = false;
+
+  const resolveModelId = (): string => {
+    // 与主会话同一口径：选了 Agent 就由该 Agent 的预设驱动，不再下发模型 id。
+    if (userConfig.agentId) return '';
+    return userConfig.modelId == null ? '' : String(userConfig.modelId);
+  };
+
+  const dropOptimisticMessage = (session: ChatSession, message: ChatMessage): void => {
+    const index = session.messages.findIndex(item => item.id === message.id);
+    if (index >= 0) session.messages.splice(index, 1);
+  };
+
+  const sending = useChatSending({
+    currentActiveSession: current,
+    ensureSubscribed,
+    reconnectStream,
+    reconcileSessionAfterStream: sessionId => reconcileSessionAfterStream(sessionId),
+    scrollToBottomForce,
+    onSendFailure: (sessionId) => {
+      if (hasOptimisticSend && String(current.value?.id) === sessionId) {
+        streamRouter.markUserMessageUnsent();
+      }
+      if (isPersistedSessionId(sessionId)) void reconcileSessionAfterStream(sessionId);
+    },
+  });
+
+  /**
+   * 发送一条侧栏消息。
+   *
+   * <p>与主会话的差别只有一处：侧栏不渲染待发送队列，入队（说明此刻本会话还有一轮在跑）
+   * 时不保留乐观气泡，交给回查把权威状态拉回来。</p>
+   */
+  const handleSendMessage = async (
+    text: string,
+    requirePlan: boolean,
+    images: DraftImageRef[] = [],
+  ): Promise<boolean> => {
+    const session = current.value;
+    if (!session || sending.isSubmitting.value) return false;
+    const imageUrls = images.map(image => draftImageUrl(session.id, image.id));
+    const optimistic = isSessionRunning(session.runStatus)
+      ? undefined
+      : streamRouter.pushUserMessage(text, imageUrls);
+    hasOptimisticSend = !!optimistic;
+    if (optimistic) scrollToBottomForce();
+    try {
+      const command: ChatCommand = {
+        input: text,
+        sessionId: toServerSessionId(session.id),
+        workDir: '',
+        modelId: resolveModelId(),
+        workspaceId: Number(session.workspaceId ?? 0),
+        agentId: Number(userConfig.agentId ?? 0),
+        requirePlan,
+        draftImageIds: images.map(image => image.id),
+      };
+      const acceptance = await sending.handleSendMessage(command);
+      if (!acceptance || 'stopped' in acceptance) {
+        if (optimistic) dropOptimisticMessage(session, optimistic);
+        return false;
+      }
+      if ('pendingId' in acceptance) {
+        if (optimistic) dropOptimisticMessage(session, optimistic);
+        void reconcileSessionAfterStream(String(session.id));
+        return false;
+      }
+      if (optimistic) optimistic.turnId = acceptance.turnId;
+      return true;
+    } finally {
+      hasOptimisticSend = false;
+    }
+  };
+
+  /** 上传草稿图片：字节落在侧栏自己的会话草稿里（与主输入区同一接口）。 */
+  const uploadImage = async (file: File): Promise<DraftImageRef | null> => {
+    const session = current.value;
+    if (!session) return null;
+    const result = await uploadDraftImage(session.id, file);
+    return isOk(result.code) && result.data ? result.data : null;
+  };
+
+  // ---------- 卡片决策（人工在环：审批 / 多选） ----------
+  const applyCardReceipt = (receipt: ToolCallDecisionReceipt): void => {
+    const updated = receipt?.toolCall;
+    if (!updated || updated.id == null) return;
+    const updatedId = String(updated.id);
+    for (const message of current.value?.messages ?? []) {
+      if (!message.promptCards?.length) continue;
+      const index = message.promptCards.findIndex(card => String(card.id) === updatedId);
+      if (index >= 0) message.promptCards[index] = updated;
+    }
+  };
+
+  const decideToolCall: ToolDecisionHandler = async (payload) => {
+    const receipt = await chatApi.decideToolCall(
+      payload.conversationId,
+      payload.toolCallId,
+      payload.action,
+      payload.text ?? '',
+      payload.expectedVersion ?? null,
+    );
+    applyCardReceipt(receipt);
+    return receipt;
+  };
+
+  const answerChoices: ChoiceAnswersHandler = async (payload) => {
+    const receipt = await chatApi.answerChoices(payload);
+    for (const toolCall of receipt.toolCalls) {
+      applyCardReceipt({...receipt, decision: 'ANSWERED', toolCall});
+    }
+    return receipt;
+  };
+
+  // ---------- 侧栏会话的建 / 查 / 切换 ----------
+  /** 刷新切换器条目（来源会话名下全部侧栏会话，最新在前）。 */
+  const refreshSummaries = async (source: string): Promise<SideChatSummary[]> => {
+    const result = await SessionAPI.listSideChats(source);
+    if (!isOk(result.code)) {
+      loadError.value = result.errMsg || t('chat.sideChat.loadFailed');
+      return summaries.value;
+    }
+    summaries.value = (result.data ?? []).map(vo => ({
+      id: String(vo.id),
+      title: vo.name || t('chat.sideChat.untitled'),
+      runStatus: vo.runStatus,
+    }));
+    return summaries.value;
+  };
+
+  /** 建侧栏会话的请求单飞：连点只落一条会话行（后端不做同源唯一约束，防连点在前端）。 */
+  let creatingPromise: Promise<string | null> | null = null;
+
+  const createSession = async (source: string): Promise<string | null> => {
+    if (creatingPromise) return creatingPromise;
+    creating.value = true;
+    const task = (async (): Promise<string | null> => {
+      try {
+        const result = await SessionAPI.createSideChat(source);
+        if (!isOk(result.code) || result.data?.id == null) {
+          loadError.value = result.errMsg || t('chat.sideChat.createFailed');
+          return null;
+        }
+        await refreshSummaries(source);
+        return String(result.data.id);
+      } catch (error) {
+        loadError.value = error instanceof Error ? error.message : t('chat.sideChat.createFailed');
+        return null;
+      } finally {
+        creating.value = false;
+      }
+    })();
+    creatingPromise = task;
+    try {
+      return await task;
+    } finally {
+      if (creatingPromise === task) creatingPromise = null;
+    }
+  };
+
+  /** 载入一条侧栏会话（详情含消息首屏、轮次摘要与块视图，全部来自既有会话接口）。 */
+  const loadSession = async (id: string): Promise<void> => {
+    loading.value = true;
+    loadError.value = '';
+    try {
+      const result = await chatApi.fetchSessionDetail(id);
+      if (disposed) return;
+      if (!result.ok) {
+        loadError.value = result.error;
+        return;
+      }
+      const index = localSessions.value.findIndex(session => session.id === result.data.id);
+      if (index >= 0) localSessions.value.splice(index, 1, result.data);
+      else localSessions.value = [result.data];
+      activeId.value = result.data.id;
+    } catch (error) {
+      loadError.value = error instanceof Error ? error.message : t('chat.sideChat.loadFailed');
+    } finally {
+      loading.value = false;
+    }
+  };
+
+  /** 打开面板：优先找回最新一条既有侧栏会话，没有才新建（C2 的找回语义）。 */
+  const open = async (): Promise<void> => {
+    const source = sourceSessionId.value;
+    if (!source) return;
+    loading.value = true;
+    loadError.value = '';
+    try {
+      const existing = await refreshSummaries(source);
+      const target = existing[0]?.id ?? await createSession(source);
+      if (target) await loadSession(target);
+    } finally {
+      loading.value = false;
+    }
+  };
+
+  /** 新建一条侧栏会话并切过去（每次「新侧栏」＝一条新会话行）。 */
+  const startNewSession = async (): Promise<void> => {
+    const source = sourceSessionId.value;
+    if (!source) return;
+    const created = await createSession(source);
+    if (created) await loadSession(created);
+  };
+
+  /** 切换到另一条既有侧栏会话。 */
+  const switchTo = async (id: string): Promise<void> => {
+    if (!id || id === activeId.value) return;
+    await loadSession(id);
+  };
+
+  /** 重新加载当前侧栏会话（失败态的重试入口）。 */
+  const retryLoad = async (): Promise<void> => {
+    if (activeId.value) await loadSession(activeId.value);
+    else await open();
+  };
+
+  const loadModels = async (): Promise<void> => {
+    const result = await chatApi.fetchModels();
+    if (result.ok) models.value = result.data;
+  };
+
+  // 面板挂载即打开：来源会话为空时什么都不做（面板本身也不该被挂出来）。
+  watch(sourceSessionId, () => { void open(); }, {immediate: true});
+  void loadModels();
+
+  onBeforeUnmount(() => {
+    disposed = true;
+    pendingTimers.forEach(id => window.clearTimeout(id));
+    pendingTimers.clear();
+    sending.abortInFlight();
+    const id = current.value?.id ?? null;
+    if (id) sessionEventStream.release(id);
+    streamRouter.bindRootSession(null);
+  });
+
+  return {
+    // 会话
+    current,
+    sessions: localSessions,
+    activeId,
+    summaries,
+    messages,
+    messageTurnMap,
+    lastAssistantIndex,
+    loading,
+    creating,
+    loadError,
+    contextUsage,
+    models,
+    // 事件流
+    streamHealthState,
+    // 发送
+    isSending: sending.isSending,
+    sendFailureNotice: sending.sendFailureNotice,
+    dismissSendFailure: sending.dismissSendFailure,
+    handleSendMessage,
+    handleStopGeneration: sending.handleStopGeneration,
+    uploadImage,
+    // 卡片决策
+    decideToolCall,
+    answerChoices,
+    // 历史与滚动
+    isLoadingMoreHistory,
+    historyLoadError,
+    handleLoadMoreHistory,
+    handleRetryLoadMoreHistory,
+    isNearBottom,
+    handleMessagesScroll,
+    handleMessagesWheel,
+    handleTouchStart,
+    handleTouchMove,
+    handleScrollToBottomClick,
+    scrollToBottomForce,
+    // 会话切换
+    open,
+    startNewSession,
+    switchTo,
+    retryLoad,
+    reconnectStream,
+  };
+}

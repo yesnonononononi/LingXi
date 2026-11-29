@@ -167,4 +167,29 @@ export class SessionAPI {
       `/session/${encodeURIComponent(String(rootSessionId))}/bootstrap`
     );
   }
+
+  /**
+   * 以来源会话（根或子）的已提交上下文为基架，开一个侧栏聊天会话。
+   *
+   * <p>对应后端 {@code POST /session/side}。侧栏会话是正式会话行（{@code source=SIDE}、
+   * {@code root_session_id=0}），后续轮次 / 历史 / 导出全部走既有会话接口。</p>
+   *
+   * @param sourceSessionId 来源会话 id（传子会话 id 即以该子会话的上下文为基架）
+   */
+  static async createSideChat(sourceSessionId: number | string): Promise<Result<SessionVO>> {
+    return http.post<any, Result<SessionVO>>(
+      `/session/side?sourceSessionId=${encodeURIComponent(String(sourceSessionId))}`
+    );
+  }
+
+  /**
+   * 列出某会话名下挂着的侧栏会话（最新在前）。
+   *
+   * <p>对应后端 {@code GET /session/side}。侧栏不进主列表，这是它唯一的找回入口。</p>
+   */
+  static async listSideChats(sourceSessionId: number | string): Promise<Result<SessionVO[]>> {
+    return http.get<any, Result<SessionVO[]>>(
+      `/session/side?sourceSessionId=${encodeURIComponent(String(sourceSessionId))}`
+    );
+  }
 }

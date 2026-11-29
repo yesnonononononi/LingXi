@@ -1,0 +1,358 @@
+<script setup lang="ts">
+import {computed, onUnmounted, provide, ref} from 'vue';
+import ChatMessageList from './ChatMessageList.vue';
+import ChatInputArea from './ChatInputArea.vue';
+import SessionConnectionNotice from './SessionConnectionNotice.vue';
+import SessionContextUsage from './SessionContextUsage.vue';
+import {useSideChat} from '../../views/chat/useSideChat';
+import {useSidePanelWidthGuard} from '../../composables/useSidePanelWidthGuard';
+import {useReasoningEffort} from '../../composables/useReasoningEffort';
+import {useUserConfigStore} from '../../stores/userConfigStore';
+import {ANSWER_CHOICES_KEY, DECIDE_TOOL_CALL_KEY} from '../../types/toolDecision';
+import type {DraftImageRef} from '../../services/draft';
+import {t} from '../../i18n';
+
+/** 默认及最小宽度：侧栏是旁路对话，宽到能读正文即可，别把主会话挤成一条缝。 */
+const DEFAULT_PANEL_WIDTH = 420;
+const MIN_PANEL_WIDTH = 320;
+const WIDTH_STORAGE_KEY = 'lingxi-side-chat-width';
+
+const props = defineProps<{
+  /** 来源会话 id（根或子）：侧栏以它的已提交上下文为基架。 */
+  sourceSessionId: string;
+  /** 来源会话显示名（只用来说明「这份上下文从哪来」）。 */
+  sourceTitle?: string;
+  /** 来源是否为子会话：仅影响文案，不引入任何父子语义。 */
+  sourceIsSubSession?: boolean;
+  isDark?: boolean;
+}>();
+
+const emit = defineEmits<{(e: 'close'): void}>();
+
+const resolveStoredWidth = (): number => {
+  try {
+    const raw = localStorage.getItem(WIDTH_STORAGE_KEY);
+    const parsed = raw ? parseInt(raw, 10) : NaN;
+    if (!Number.isNaN(parsed) && parsed >= MIN_PANEL_WIDTH) return parsed;
+  } catch {
+    // 存储不可用时按默认宽度，不影响功能
+  }
+  return DEFAULT_PANEL_WIDTH;
+};
+
+const panelWidth = ref(resolveStoredWidth());
+const isDragging = ref(false);
+const shellRef = ref<HTMLElement | null>(null);
+const {clampWidth} = useSidePanelWidthGuard(shellRef, panelWidth, MIN_PANEL_WIDTH);
+
+let startX = 0;
+let startWidth = 0;
+
+const onMouseMove = (event: MouseEvent) => {
+  if (!isDragging.value) return;
+  panelWidth.value = clampWidth(startWidth + (startX - event.clientX));
+};
+
+const onMouseUp = () => {
+  if (!isDragging.value) return;
+  isDragging.value = false;
+  document.body.style.cursor = '';
+  document.body.style.userSelect = '';
+  window.removeEventListener('mousemove', onMouseMove);
+  window.removeEventListener('mouseup', onMouseUp);
+  try {
+    localStorage.setItem(WIDTH_STORAGE_KEY, String(panelWidth.value));
+  } catch {
+    // 同上：宽度写不进去不影响功能
+  }
+};
+
+const startResize = (event: MouseEvent) => {
+  event.preventDefault();
+  isDragging.value = true;
+  startX = event.clientX;
+  startWidth = panelWidth.value;
+  document.body.style.cursor = 'col-resize';
+  document.body.style.userSelect = 'none';
+  window.addEventListener('mousemove', onMouseMove);
+  window.addEventListener('mouseup', onMouseUp);
+};
+
+const resetWidth = () => {
+  panelWidth.value = DEFAULT_PANEL_WIDTH;
+  try {
+    localStorage.setItem(WIDTH_STORAGE_KEY, String(DEFAULT_PANEL_WIDTH));
+  } catch {
+    // 同上
+  }
+};
+
+onUnmounted(() => {
+  window.removeEventListener('mousemove', onMouseMove);
+  window.removeEventListener('mouseup', onMouseUp);
+  document.body.style.cursor = '';
+  document.body.style.userSelect = '';
+});
+
+/** 消息容器：滚动跟随与分页补偿都由它驱动（与主视图同一个组合式）。 */
+const messagesContainerRef = ref<InstanceType<typeof ChatMessageList> | null>(null);
+
+const userConfig = useUserConfigStore();
+const {
+  reasoningEffort,
+  reasoningEffortPending,
+  reasoningEffortError,
+  handleUpdateReasoningEffort,
+} = useReasoningEffort();
+
+const {
+  current,
+  summaries,
+  messages,
+  messageTurnMap,
+  lastAssistantIndex,
+  loading,
+  creating,
+  loadError,
+  contextUsage,
+  models,
+  streamHealthState,
+  isSending,
+  sendFailureNotice,
+  dismissSendFailure,
+  handleSendMessage,
+  handleStopGeneration,
+  uploadImage,
+  decideToolCall,
+  answerChoices,
+  isLoadingMoreHistory,
+  historyLoadError,
+  handleLoadMoreHistory,
+  handleRetryLoadMoreHistory,
+  isNearBottom,
+  handleMessagesScroll,
+  handleMessagesWheel,
+  handleTouchStart,
+  handleTouchMove,
+  handleScrollToBottomClick,
+  startNewSession,
+  switchTo,
+  retryLoad,
+  reconnectStream,
+} = useSideChat({
+  sourceSessionId: computed(() => props.sourceSessionId),
+  messagesContainerRef,
+});
+
+// 卡片决策能力注入给深层卡片组件（与主视图同一套 key，卡片不必知道自己在哪个面板）。
+provide(DECIDE_TOOL_CALL_KEY, decideToolCall);
+provide(ANSWER_CHOICES_KEY, answerChoices);
+
+const sourceLabel = computed(() => props.sourceIsSubSession
+  ? t('chat.sideChat.subSessionSource', {name: props.sourceTitle || props.sourceSessionId})
+  : t('chat.sideChat.subtitle', {name: props.sourceTitle || props.sourceSessionId}));
+
+/** 切换器当前值：还没有会话时给空串，显示占位项。 */
+const activeSummaryId = computed(() => current.value?.id ?? '');
+
+const handleSwitch = (event: Event) => {
+  const value = (event.target as HTMLSelectElement).value;
+  if (value) void switchTo(value);
+};
+
+const handleUpdateModel = (modelId: string | number) => {
+  // 与主视图同一口径：模型是全局配置（user_configs），侧栏改它等于改「本实例选中的模型」。
+  if (modelId === null || modelId === undefined || modelId === '') return;
+  const id = String(modelId);
+  void userConfig.patch('modelId', id, {modelId: id});
+};
+
+const handleInputSend = (
+  text: string,
+  requirePlan: boolean,
+  _teamId?: string | number | null,
+  _agentId?: string | number | null,
+  images?: DraftImageRef[],
+) => {
+  void handleSendMessage(text, requirePlan, images ?? []);
+};
+</script>
+
+<template>
+  <div ref="shellRef" class="relative shrink-0 h-full">
+    <aside
+      data-testid="side-chat-panel"
+      :style="{width: `${panelWidth}px`}"
+      :class="[
+        'relative shrink-0 border-l flex flex-col h-full z-20 backdrop-blur-md lx-titlebar-inset',
+        isDark ? 'bg-lx-panel-surface-strong/95 border-lx-border-subtle text-lx-secondary' : 'bg-lx-canvas-subtle/90 border-lx-border text-lx-primary-soft'
+      ]"
+    >
+      <!-- 左边缘拖拽条：与子代理面板同一种交互（拖动调整、双击复位） -->
+      <div
+        class="absolute -left-1.5 top-0 bottom-0 w-3 cursor-col-resize z-40 group flex items-center justify-center"
+        :title="t('chat.sideChat.resizeTip')"
+        @mousedown="startResize"
+        @dblclick="resetWidth"
+      >
+        <div
+          class="w-[2px] h-full transition-colors duration-150"
+          :class="isDragging ? 'bg-lx-accent shadow-lx-glow-accent' : 'bg-transparent group-hover:bg-lx-accent-hover/80'"
+        />
+      </div>
+
+      <!-- 头部：标题 + 来源 + 会话切换器 + 新建 / 关闭 -->
+      <div :class="['px-3 py-2.5 border-b shrink-0', isDark ? 'border-lx-border-subtle bg-lx-panel-surface-strong/80' : 'border-lx-border/80 bg-lx-surface-hover']">
+        <div class="flex items-start gap-2">
+          <div class="min-w-0 flex-1">
+            <div class="flex min-w-0 items-center gap-1.5">
+              <h3 class="min-w-0 truncate text-xs font-semibold">{{ t('chat.sideChat.title') }}</h3>
+              <SessionContextUsage :session="current" :isDark="isDark" />
+            </div>
+            <p class="mt-0.5 truncate text-lx-fs-sm text-lx-faint" :title="sourceLabel">{{ sourceLabel }}</p>
+          </div>
+          <div class="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              data-testid="side-chat-new"
+              class="cursor-pointer rounded-lg border px-2 py-1 text-lx-fs-sm transition disabled:opacity-50"
+              :class="isDark ? 'border-lx-border-subtle text-lx-tertiary hover:bg-lx-surface-hover' : 'border-lx-border text-lx-muted hover:bg-lx-surface-sunken'"
+              :disabled="creating"
+              @click="startNewSession()"
+            >{{ t('chat.sideChat.newSession') }}</button>
+            <button
+              type="button"
+              data-testid="side-chat-close"
+              class="cursor-pointer rounded-lg border p-1.5 transition text-lx-muted hover:text-lx-accent"
+              :class="isDark ? 'border-lx-border-subtle hover:bg-lx-surface-hover' : 'border-lx-border hover:bg-lx-surface-sunken'"
+              :title="t('chat.sideChat.close')"
+              @click="emit('close')"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- 找回入口：来源会话名下的全部侧栏会话（重启后靠它把历史侧栏列出来） -->
+        <label class="mt-2 flex items-center gap-1.5 text-lx-fs-sm text-lx-faint">
+          <span class="shrink-0">{{ t('chat.sideChat.listLabel') }}</span>
+          <select
+            data-testid="side-chat-switcher"
+            class="min-w-0 flex-1 cursor-pointer rounded-md border bg-transparent px-1.5 py-1 text-lx-fs-sm outline-none"
+            :class="isDark ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
+            :value="activeSummaryId"
+            @change="handleSwitch"
+          >
+            <option v-if="!activeSummaryId" value="">{{ t('chat.sideChat.loading') }}</option>
+            <option v-for="item in summaries" :key="item.id" :value="item.id">{{ item.title }}</option>
+          </select>
+        </label>
+      </div>
+
+      <!-- 共享工作区提示：不打断只保证执行 / 上下文隔离，副作用落在同一份工作区上（常驻，不可关闭） -->
+      <p
+        data-testid="side-chat-shared-workspace"
+        :class="['shrink-0 border-b px-3 py-1.5 text-lx-fs-sm leading-relaxed', isDark ? 'border-lx-border-subtle bg-lx-warning/10 text-lx-warning' : 'border-lx-border-faint bg-lx-warning-soft text-lx-warning']"
+      >{{ t('chat.sideChat.sharedWorkspace') }}</p>
+
+      <SessionConnectionNotice :state="streamHealthState" @reconnect="reconnectStream" />
+
+      <!-- 失败态：可见失败 + 重试（区别于「确实为空」） -->
+      <div
+        v-if="loadError"
+        :class="['shrink-0 border-b px-3 py-1.5 text-lx-fs-sm', isDark ? 'border-lx-border-subtle bg-lx-danger/30 text-lx-danger' : 'border-lx-border-faint bg-lx-danger-soft text-lx-danger']"
+        role="alert"
+      >
+        <span>{{ loadError }}</span>
+        <button class="ml-2 cursor-pointer underline" @click="retryLoad()">{{ t('common.retry') }}</button>
+      </div>
+
+      <!-- 正文：与主会话共用同一个消息渲染组件 -->
+      <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+        <ChatMessageList
+          ref="messagesContainerRef"
+          data-testid="side-chat-messages"
+          :messages="messages"
+          :turnMap="messageTurnMap"
+          :sessionId="current?.id"
+          :isDark="isDark"
+          :isSending="isSending"
+          :isLoading="loading && !messages.length"
+          :loadingText="t('chat.sideChat.loading')"
+          :historyLoadError="historyLoadError"
+          :hasMore="!!current?.hasMoreMessages"
+          :isLoadingMore="isLoadingMoreHistory"
+          :lastAssistantIndex="lastAssistantIndex"
+          @load="handleLoadMoreHistory"
+          @retryHistoryLoad="handleRetryLoadMoreHistory"
+          @scroll="handleMessagesScroll"
+          @wheel.passive="handleMessagesWheel"
+          @touchstart.passive="handleTouchStart"
+          @touchmove.passive="handleTouchMove"
+        />
+
+        <div
+          v-if="!loading && !loadError && !messages.length"
+          class="pointer-events-none absolute inset-x-0 top-1/3 px-6 text-center text-lx-fs-sm text-lx-faint"
+        >
+          <p>{{ t('chat.sideChat.empty') }}</p>
+          <p class="mt-1 opacity-80">{{ t('chat.sideChat.contextNote') }}</p>
+        </div>
+
+        <transition
+          enter-active-class="transition-all duration-200 ease-out"
+          enter-from-class="opacity-0 translate-y-3"
+          enter-to-class="opacity-100 translate-y-0"
+          leave-active-class="transition-all duration-150 ease-in"
+          leave-from-class="opacity-100 translate-y-0"
+          leave-to-class="opacity-0 translate-y-3"
+        >
+          <div v-if="!isNearBottom && messages.length" class="absolute bottom-2 right-3 z-20">
+            <button
+              type="button"
+              class="flex cursor-pointer items-center gap-1 rounded-full border px-2 py-1 text-lx-fs-sm shadow-lx-1 transition hover:scale-105"
+              :class="isDark ? 'border-lx-border-subtle bg-lx-surface/90 text-lx-secondary' : 'border-lx-accent-soft/80 bg-lx-surface-hover text-lx-accent'"
+              @click="handleScrollToBottomClick"
+            >{{ t('chat.message.backToBottom') }}</button>
+          </div>
+        </transition>
+      </div>
+
+      <!-- 发送失败提示：受理被拒时的唯一可见出口（侧栏没有队列面板兜底） -->
+      <div
+        v-if="sendFailureNotice"
+        :class="['shrink-0 flex items-start gap-2 px-3 py-1.5 text-lx-fs-sm', isDark ? 'bg-lx-danger/30 text-lx-danger' : 'bg-lx-danger-soft text-lx-danger']"
+        role="alert"
+      >
+        <span class="flex-1">{{ sendFailureNotice.message }}</span>
+        <button type="button" class="shrink-0 cursor-pointer underline" @click="dismissSendFailure()">{{ t('common.close') }}</button>
+      </div>
+
+      <!-- 输入区：独立实例（草稿与附件绑本侧栏会话 id，不能与主输入区共用） -->
+      <div class="shrink-0 px-3 pb-3 pt-1">
+        <ChatInputArea
+          :isSending="isSending"
+          :uploadDraftImage="uploadImage"
+          :isDark="isDark"
+          :contextUsage="contextUsage"
+          :models="models"
+          :selectedModelId="userConfig.modelId ?? undefined"
+          :accessMode="userConfig.permissionMode"
+          :envType="userConfig.envType"
+          :reasoningEffort="reasoningEffort"
+          :reasoningEffortPending="reasoningEffortPending"
+          :reasoningEffortError="reasoningEffortError"
+          :hasActiveSession="!!current?.id"
+          :sessionId="current?.id"
+          :canChangeWorkspace="false"
+          @sendMessage="handleInputSend"
+          @stopGeneration="handleStopGeneration"
+          @updateModel="handleUpdateModel"
+          @updateReasoningEffort="handleUpdateReasoningEffort"
+        />
+      </div>
+    </aside>
+  </div>
+</template>

@@ -137,6 +137,8 @@ const emit = defineEmits<{
   (e: 'toggleOpen'): void;
   (e: 'retryMessages'): void;
   (e: 'loadMoreMessages'): void;
+  /** 以当前查看的子会话上下文开侧栏聊天（来源是子会话，侧栏自身仍是独立根）。 */
+  (e: 'openSideChat'): void;
 }>();
 
 const subScrollLoaderRef = ref<InstanceType<typeof ChatMessageList> | null>(null);
@@ -258,6 +260,17 @@ defineExpose({
         </div>
 
         <div class="flex items-center gap-1 shrink-0">
+          <!-- 侧栏聊天：以该子会话已提交的上下文开旁路对话（子会话同样支持，见侧栏契约 C1） -->
+          <button
+            data-testid="sub-session-side-chat"
+            @click="emit('openSideChat')"
+            :class="['p-1.5 rounded-lg border transition cursor-pointer text-lx-faint hover:text-lx-accent-hover', isDark ? 'border-lx-border-subtle hover:bg-lx-surface-hover' : 'border-lx-border hover:bg-lx-accent-soft']"
+            :title="t('chat.sideChat.entryTip')"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H12l-4.5 3.5V16H6.5A2.5 2.5 0 0 1 4 13.5v-7Z" />
+            </svg>
+          </button>
           <!-- 返回成员列表：清空选中子会话，面板回到成员概览（此前只能收起整个面板，回不去列表） -->
           <button
             @click="emit('selectOption', null)"

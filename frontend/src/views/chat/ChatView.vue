@@ -106,6 +106,25 @@
             @dblclick="startHeaderTitleRename"
           >{{ headerSessionName }}</h1>
           <div class="flex shrink-0 items-center gap-0.5">
+            <!-- 侧栏聊天入口：以当前会话已提交的上下文开一条不打断主会话的旁路对话 -->
+            <button
+              v-if="currentActiveSession?.id != null"
+              type="button"
+              data-testid="side-chat-entry"
+              :aria-label="t('chat.sideChat.entry')"
+              :title="t('chat.sideChat.entryTip')"
+              :aria-pressed="sideChatSourceId === String(currentActiveSession.id)"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer"
+              :class="sideChatSourceId === String(currentActiveSession.id)
+                ? 'bg-lx-surface-active/80 dark:bg-lx-surface-elevated text-lx-primary'
+                : 'text-lx-tertiary hover:text-lx-primary dark:hover:text-lx-primary-soft hover:bg-lx-surface-sunken/90 dark:hover:bg-lx-surface-elevated/90'"
+              @click="handleToggleSideChatFromHeader"
+            >
+              <svg class="w-3.5 h-3.5 opacity-75" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H12l-4.5 3.5V16H6.5A2.5 2.5 0 0 1 4 13.5v-7Z" />
+              </svg>
+              <span>{{ t('chat.sideChat.entry') }}</span>
+            </button>
             <!-- 定时任务管理与审计入口：常驻顶栏，独立于普通会话侧栏 -->
             <button
               type="button"
@@ -484,6 +503,16 @@
         @sendToChat="handleDesignSendToChat"
       />
 
+      <!-- 右侧：侧栏聊天（独立根的旁路对话，自带事件流与输入区；与主会话并行不互相打断） -->
+      <SideChatPanel
+        v-if="sideChatSourceId"
+        :sourceSessionId="sideChatSourceId"
+        :sourceTitle="sideChatSourceTitle"
+        :sourceIsSubSession="sideChatSourceIsSubSession"
+        :isDark="displayIsDark"
+        @close="sideChatSourceId = null"
+      />
+
       <!-- 右侧：子 Agent 会话轨迹和标签面板 -->
       <SubAgentSidePanel
         v-if="availableSubSessionItems.length > 0 && !previewPanelVisible"
@@ -505,6 +534,7 @@
         @toggleOpen="isSubPanelOpen = !isSubPanelOpen"
         @retryMessages="handleRetrySubSessionMessages"
         @loadMoreMessages="handleLoadMoreSubSessionHistory"
+        @openSideChat="handleToggleSideChatFromSubSession"
       />
 
     </div>
@@ -668,6 +698,7 @@ import SubSessionsOverviewDrawer from '../../components/chat/SubSessionsOverview
 import SubSessionDetailDrawer from '../../components/chat/SubSessionDetailDrawer.vue';
 import SessionConnectionNotice from '../../components/chat/SessionConnectionNotice.vue';
 import SubAgentSidePanel from '../../components/chat/SubAgentSidePanel.vue';
+import SideChatPanel from '../../components/chat/SideChatPanel.vue';
 import TokenAuditPanel from '../../components/chat/TokenAuditPanel.vue';
 
 const inputAreaRef = ref<ChatInputCommands | null>(null);
@@ -681,6 +712,44 @@ const inputAreaRef = ref<ChatInputCommands | null>(null);
 const chatMode = ref<ChatMode>('auto');
 const handleUpdateMode = (mode: ChatMode) => {
   chatMode.value = mode === 'plan' ? 'plan' : 'auto';
+};
+
+/**
+ * 侧栏聊天的来源会话（null = 面板关闭）。
+ *
+ * <p>侧栏是独立根的旁路对话，面板自带一份事件流与输入区；这里只记「它是从哪个会话开的」，
+ * 面板的建/查/切换全部由它自己的组合式完成（见 {@code useSideChat}）。</p>
+ */
+const sideChatSourceId = ref<string | null>(null);
+/** 来源是否为子会话：只影响面板文案，不引入父子语义（侧栏 root_session_id 恒为 0）。 */
+const sideChatSourceIsSubSession = ref(false);
+/** 来源会话显示名：打开那一刻锁定，来源会话事后改名不该改这里的历史语义。 */
+const sideChatSourceTitle = ref('');
+
+const openSideChat = (sourceId: string | null | undefined, name: string, isSubSession: boolean): void => {
+  if (sourceId == null || sourceId === '') return;
+  // 同一个来源再点一次＝收起面板（入口是切换语义，不需要额外关按钮才能关）。
+  if (sideChatSourceId.value === String(sourceId)) {
+    sideChatSourceId.value = null;
+    return;
+  }
+  sideChatSourceTitle.value = name;
+  sideChatSourceIsSubSession.value = isSubSession;
+  sideChatSourceId.value = String(sourceId);
+};
+
+/** 顶栏入口：来源＝当前根会话。 */
+const handleToggleSideChatFromHeader = (): void => {
+  const session = currentActiveSession.value;
+  if (!session || session.id == null) return;
+  openSideChat(String(session.id), session.title || '', false);
+};
+
+/** 子代理面板入口：来源＝正在查看的子会话（C1：子会话同样支持侧栏）。 */
+const handleToggleSideChatFromSubSession = (): void => {
+  const sub = activeViewingSubSessionVO.value;
+  if (!sub || sub.id == null) return;
+  openSideChat(String(sub.id), sub.name || sub.agentName || '', true);
 };
 /**
  * 「去聊天里说」能力注入：PlanCard 等深层卡片消费 CHAT_INPUT_FOCUS_KEY 取用本回调。
