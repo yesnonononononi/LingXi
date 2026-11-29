@@ -49,6 +49,11 @@ const showAssembly = ref(false);
 /** 内置插件随应用分发、拆不掉；第三方插件是用户自己装的。两类混在一个列表里看不过来。 */
 type PluginGroupKey = 'builtin' | 'thirdParty';
 
+const GROUP_LABELS: Readonly<Record<PluginGroupKey, string>> = {
+  builtin: '内置插件',
+  thirdParty: '第三方插件',
+};
+
 const builtinPlugins = computed(() => plugins.value.filter(p => p.builtin));
 const thirdPartyPlugins = computed(() => plugins.value.filter(p => !p.builtin));
 
@@ -71,11 +76,42 @@ const activeGroup = computed<PluginGroupKey>(() => {
 });
 
 const pluginGroups = computed<{ key: PluginGroupKey; label: string; count: number }[]>(() => [
-  { key: 'builtin', label: '内置插件', count: builtinPlugins.value.length },
-  { key: 'thirdParty', label: '第三方插件', count: thirdPartyPlugins.value.length },
+  { key: 'builtin', label: GROUP_LABELS.builtin, count: builtinPlugins.value.length },
+  { key: 'thirdParty', label: GROUP_LABELS.thirdParty, count: thirdPartyPlugins.value.length },
 ]);
 
-const visiblePlugins = computed(() => pluginsInGroup(activeGroup.value));
+/**
+ * 列表搜索词。
+ *
+ * <p>只过滤展示，不改动插件状态；Tab 上的计数仍是分组总数，不受搜索影响 ——
+ * 那是「装了多少个」，不是「搜出几个」。</p>
+ */
+const searchQuery = ref('');
+const searchKeyword = computed(() => searchQuery.value.trim().toLowerCase());
+
+/** 命中「名称 / ID / 作者 / 描述」：插件名重复时用户常靠 ID 或作者认人。 */
+function matchesKeyword(plugin: RegisteredPluginInfo, keyword: string): boolean {
+  return [plugin.name, plugin.id, plugin.author, plugin.description]
+    .some(field => (field ?? '').toLowerCase().includes(keyword));
+}
+
+/** 当前分组里通过搜索的插件；无搜索词时就是整组。 */
+const visiblePlugins = computed(() => {
+  const list = pluginsInGroup(activeGroup.value);
+  const keyword = searchKeyword.value;
+  return keyword ? list.filter(plugin => matchesKeyword(plugin, keyword)) : list;
+});
+
+/** 另一个分组里的命中数：搜索不分栏，坑的是用户以为「没装」，所以给一条切过去的入口。 */
+const otherGroupMatchCount = computed(() => {
+  const keyword = searchKeyword.value;
+  if (!keyword) return 0;
+  return pluginsInGroup(otherGroup(activeGroup.value)).filter(plugin => matchesKeyword(plugin, keyword)).length;
+});
+
+function switchToOtherGroup(): void {
+  selectedGroup.value = otherGroup(activeGroup.value);
+}
 
 /** 头部「更多操作」：四个入口原来各占一个按钮，全部收进同一个菜单，避免头部被按钮挤爆。 */
 const pluginActions = computed<ActionMenuItem[]>(() => [
@@ -221,18 +257,44 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
       </div>
     </header>
 
-    <div class="plugins-switch" role="tablist">
-      <button
-        v-for="group in pluginGroups"
-        :key="group.key"
-        type="button"
-        role="tab"
-        :aria-selected="activeGroup === group.key"
-        :class="['plugins-switch__item', activeGroup === group.key ? 'plugins-switch__item--active' : '']"
-        @click="selectedGroup = group.key"
-      >
-        {{ group.label }} {{ group.count }}
-      </button>
+    <div class="plugins-toolbar">
+      <div class="plugins-switch" role="tablist">
+        <button
+          v-for="group in pluginGroups"
+          :key="group.key"
+          type="button"
+          role="tab"
+          :aria-selected="activeGroup === group.key"
+          :class="['plugins-switch__item', activeGroup === group.key ? 'plugins-switch__item--active' : '']"
+          @click="selectedGroup = group.key"
+        >
+          {{ group.label }} {{ group.count }}
+        </button>
+      </div>
+
+      <div v-if="supported" class="plugins-search">
+        <svg class="plugins-search__icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
+        </svg>
+        <input
+          v-model="searchQuery"
+          type="text"
+          class="plugins-search__input"
+          placeholder="搜索名称、ID 或描述"
+          aria-label="搜索插件"
+        />
+        <button
+          v-if="searchQuery"
+          type="button"
+          class="plugins-search__clear"
+          title="清空搜索"
+          @click="searchQuery = ''"
+        >
+          <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+      </div>
     </div>
 
     <p v-if="actionError || loadError" class="plugins-error">{{ actionError || loadError }}</p>
@@ -241,7 +303,18 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
       <p v-if="!supported" class="plugins-empty">安装第三方插件仅在桌面端可用。</p>
       <LxSkeleton v-else-if="loading && visiblePlugins.length === 0" variant="cards" :rows="3" label="正在加载插件列表" />
       <p v-else-if="visiblePlugins.length === 0" class="plugins-empty">
-        <template v-if="activeGroup === 'thirdParty'">
+        <template v-if="searchKeyword">
+          {{ activeGroup === 'builtin' ? '内置插件' : '第三方插件' }}里没有匹配「{{ searchQuery.trim() }}」的插件。
+          <button
+            v-if="otherGroupMatchCount > 0"
+            type="button"
+            class="plugins-link"
+            @click="switchToOtherGroup"
+          >
+            在{{ GROUP_LABELS[otherGroup(activeGroup)] }}中查看 {{ otherGroupMatchCount }} 个匹配
+          </button>
+        </template>
+        <template v-else-if="activeGroup === 'thirdParty'">
           还没有安装第三方插件。点右上角「安装插件包」选 zip 安装包，或「从目录安装」选包含 manifest.json 的插件目录。
         </template>
         <template v-else>没有内置插件。</template>
@@ -420,6 +493,66 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
 .plugins-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .plugins-btn--primary { border-color: var(--lx-accent); color: var(--lx-text-on-accent); background: var(--lx-accent); }
 .plugins-btn--primary:hover:not(:disabled) { background: var(--lx-accent-hover); }
+.plugins-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.plugins-search {
+  position: relative;
+  width: 13rem;
+  max-width: 100%;
+}
+.plugins-search__icon {
+  position: absolute;
+  left: 0.625rem;
+  top: 50%;
+  width: 0.875rem;
+  height: 0.875rem;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--lx-text-tertiary);
+}
+.plugins-search__input {
+  width: 100%;
+  height: 30px;
+  padding: 0 1.75rem 0 2rem;
+  border: 1px solid var(--lx-border-default);
+  border-radius: var(--lx-radius-md);
+  font-size: 12px;
+  color: var(--lx-text-primary);
+  background: var(--lx-surface-elevated);
+  outline: none;
+  transition: border-color 150ms ease;
+}
+.plugins-search__input::placeholder { color: var(--lx-text-tertiary); }
+.plugins-search__input:focus { border-color: var(--lx-accent); }
+.plugins-search__clear {
+  position: absolute;
+  right: 0.375rem;
+  top: 50%;
+  padding: 2px;
+  border: none;
+  border-radius: 999px;
+  transform: translateY(-50%);
+  color: var(--lx-text-tertiary);
+  background: transparent;
+  cursor: pointer;
+}
+.plugins-search__clear:hover { color: var(--lx-text-primary); }
+.plugins-link {
+  display: block;
+  margin: 0.5rem auto 0;
+  padding: 0;
+  border: none;
+  font-size: 12px;
+  color: var(--lx-accent);
+  background: transparent;
+  text-decoration: underline;
+  cursor: pointer;
+}
 .plugins-switch {
   display: inline-flex;
   gap: 2px;
