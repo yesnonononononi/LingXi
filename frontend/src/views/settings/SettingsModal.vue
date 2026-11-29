@@ -4,6 +4,7 @@ import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import LxModal from '../../components/common/LxModal.vue';
 import {normalizeSettingsTab} from '../../utils/enum';
 import {usePluginHost} from '../../plugins/pluginHost';
+import PluginErrorBoundary from '../../plugins/PluginErrorBoundary.vue';
 import GeneralTab from './tabs/GeneralTab.vue';
 import ProfileTab from './tabs/ProfileTab.vue';
 import PersonalizationTab from './tabs/PersonalizationTab.vue';
@@ -419,12 +420,18 @@ const panelClass = computed(() =>
         <SlotOutlet v-else-if="activeTab === 'about'" name="settings.tab.about" kind="single" :owner="{ isDark }">
           <AboutTab :is-dark="isDark" />
         </SlotOutlet>
-        <component
+        <PluginErrorBoundary
           v-else-if="activePluginTab"
-          :is="activePluginTab.component"
-          :is-dark="isDark"
+          :reset-key="activePluginTab.key"
           :plugin-id="activePluginTab.pluginId"
-        />
+          :label="activePluginTab.title"
+        >
+          <component
+            :is="activePluginTab.component"
+            :is-dark="isDark"
+            :plugin-id="activePluginTab.pluginId"
+          />
+        </PluginErrorBoundary>
         </div>
         </Transition>
       </div>

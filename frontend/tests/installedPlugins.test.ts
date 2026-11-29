@@ -8,6 +8,7 @@ import {
   initInstalledPlugins,
   installPluginFromDir,
   installPluginPackage,
+  loadPlugins,
   pickPluginPackage,
   refreshPluginSnapshot,
   reloadInstalledPlugins,
@@ -400,7 +401,7 @@ test('支持默认函数导出、目录安装、磁盘删除后重扫移除与�
 test('SettingsModal 已接入插件动态设置 Tab 与停用回落，PluginsTab 已接通跳转', () => {
   const modal = readFileSync(resolve(process.cwd(), 'src/views/settings/SettingsModal.vue'), 'utf8');
   assert.match(modal, /v-for="tab in pluginSettingsTabs"/);
-  assert.match(modal, /<component\s+v-else-if="activePluginTab"\s+:is="activePluginTab\.component"/);
+  assert.match(modal, /<PluginErrorBoundary\s+v-else-if="activePluginTab"[\s\S]*?<component[\s\S]*?:is="activePluginTab\.component"/);
   assert.match(modal, /activeTab\.value = 'plugins'/);
   assert.match(modal, /<PluginsTab @open-tab="activeTab = \$event" \/>/);
 
@@ -753,4 +754,61 @@ test('内置插件登记时带上 builtin 身份：默认启用、受信，设�
   assert.equal(thirdParty?.builtin, false);
   assert.equal(thirdParty?.active, false);
   assert.equal(thirdParty?.removable, true);
+});
+
+test('loadPlugins 单个插件 inspect 异常时仅记录失败，不中断后续插件加载', async () => {
+  const bridge = createFakePluginsBridge([
+    {
+      manifest: {
+        id: 'ok.plugin',
+        name: '正常插件',
+        version: '1.0.0',
+        main: 'index.js',
+        hostApiVersion: '3',
+        description: '正常',
+        author: 'LingXi',
+        builtin: true,
+      },
+      source: 'export function activate() {}',
+      assets: {},
+    },
+  ]);
+  const flakyApi: ElectronPluginsAPI = {
+    ...bridge.api,
+    async inspect(pluginId) {
+      if (pluginId === 'broken.inspect') {
+        throw new Error('IPC 体检通道异常');
+      }
+      return bridge.api.inspect(pluginId);
+    },
+  };
+  const env = installTestGlobals(flakyApi);
+  restoreGlobals = env.restore;
+
+  const brokenManifest: InstalledPluginManifest = {
+    id: 'broken.inspect',
+    name: '坏掉的插件',
+    version: '1.0.0',
+    main: 'index.js',
+    hostApiVersion: '3',
+    description: '会抛错',
+    author: 'bad',
+  };
+  const okManifest: InstalledPluginManifest = {
+    id: 'ok.plugin',
+    name: '正常插件',
+    version: '1.0.0',
+    main: 'index.js',
+    hostApiVersion: '3',
+    description: '正常',
+    author: 'LingXi',
+    builtin: true,
+  };
+
+  const failures = await loadPlugins([brokenManifest, okManifest]);
+  assert.equal(failures.length, 1);
+  assert.equal(failures[0]?.id, 'broken.inspect');
+  assert.equal(failures[0]?.code, 'LOAD_FAILED');
+  assert.match(failures[0]?.message ?? '', /IPC 体检通道异常/);
+  assert.equal(usePluginHost().plugins.value.some(item => item.id === 'ok.plugin' && item.active), true);
 });

@@ -50,7 +50,13 @@ function ensureSubscribed(): void {
   runtimeUnsubscribe = api.onRuntimeEvent(event => {
     const callbacks = subscribers.get(event?.pluginId);
     if (!callbacks) return;
-    for (const callback of [...callbacks]) callback(event);
+    for (const callback of [...callbacks]) {
+      try {
+        callback(event);
+      } catch (err) {
+        console.error(`[pluginRuntime] 插件 ${event?.pluginId ?? 'unknown'} 运行时事件监听异常:`, err);
+      }
+    }
   });
 }
 

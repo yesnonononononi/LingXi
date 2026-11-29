@@ -429,3 +429,48 @@ test('CommandRegistry 同 key 或同 name 冲突装载即抛，dispose 后释放
   dispose();
   assert.equal(commands.list().length, 0);
 });
+
+test('SlotOutlet chain 的 select 抛错时自动退位并回落下一候选或内置默认', async (t) => {
+  const SlotOutlet = (await loadComponent('extensions/slots/SlotOutlet.vue', t)) as Component;
+  const {root, render, collectText} = createMemoryRenderer();
+  const localRegistry = new SlotRegistry();
+  localRegistry.declareSlot('test.chain', {kind: 'chain'} as never);
+
+  const BadChain = defineComponent({render: () => h('span', 'BAD')});
+  const GoodChain = defineComponent({render: () => h('span', 'GOOD')});
+
+  localRegistry.contribute(
+    'test.chain',
+    {
+      key: 'bad',
+      priority: 10,
+      select: () => {
+        throw new Error('chain select boom');
+      },
+      component: BadChain,
+    },
+    'bad-plugin',
+  );
+  localRegistry.contribute(
+    'test.chain',
+    {
+      key: 'good',
+      priority: 20,
+      select: owner => ((owner as {count?: number}).count === 1 ? {doubled: 2} : null),
+      component: GoodChain,
+    },
+    'good-plugin',
+  );
+
+  render(
+    h(SlotOutlet, {name: 'test.chain', kind: 'chain', owner: {count: 1}, registry: localRegistry}, {default: () => 'DEFAULT'}),
+    root,
+  );
+  await nextTick();
+  assert.equal(collectText(), 'GOOD');
+  assert.equal(localRegistry.listEntries('test.chain')[0].abdicated, true);
+  assert.equal(localRegistry.listErrors().length, 1);
+  assert.equal(localRegistry.listErrors()[0].key, 'bad-plugin/bad');
+
+  render(null, root);
+});

@@ -1,16 +1,20 @@
 import assert from 'node:assert/strict';
 import {beforeEach, test} from 'node:test';
-import {defineComponent, reactive} from 'vue';
+import {createRenderer, defineComponent, h, nextTick, reactive, ref, type Component} from 'vue';
+import {loadComponent} from './helpers/sfcModule';
 import {
   bindPluginPrefsStore,
   flushPluginPrefsNow,
   forgetPluginActivation,
+  pluginSlots,
+  provideInputCommandContext,
   registerPlugin,
   resetPluginHost,
   resolvePluginProcessRenderer,
   runBeforeSendHooks,
   runGlobalShortcutHooks,
   runInputKeydownHooks,
+  runRegisteredCommand,
   runSessionChangeHooks,
   runTurnFinishedHooks,
   setSingleSlotSelection,
@@ -21,7 +25,7 @@ import {
 import {globalSlotRegistry, globalThemeService} from '../src/extensions';
 import type {ImageProcessItem} from '../src/utils/readImageTools';
 import {listShortcuts, pluginShortcutId} from '../src/shortcuts/actionRegistry';
-import {applyShortcutBindings, resetShortcutRuntime, useShortcuts} from '../src/composables/useShortcuts';
+import {applyShortcutBindings, resetShortcutRuntime, runInputShortcut, useShortcuts} from '../src/composables/useShortcuts';
 
 const DummyComp = defineComponent({ template: '<div />' });
 const HighPriorityComp = defineComponent({ template: '<span />' });
@@ -577,5 +581,255 @@ test('ctx.registerShortcut 声明即进入动作注册表，停用后动作与�
 
   applyShortcutBindings(null);
   resetShortcutRuntime();
+});
+
+test('legacy 投影槽位条目崩溃退位后同步清除 pluginSlots，不再回落挂载崩溃组件', async () => {
+  await registerPlugin({
+    id: 'test.sendbtn',
+    name: 'SendBtn',
+    version: '1.0.0',
+    activate(ctx) {
+      ctx.slots.contribute('conversation.input.sendButton', {
+        key: 'broken-send',
+        component: DummyComp,
+      });
+    },
+  }, { autoActivate: true });
+
+  assert.equal(pluginSlots.chatInput.sendButton, DummyComp);
+  globalSlotRegistry.reportEntryError('conversation.input.sendButton', 'test.sendbtn/broken-send', new Error('boom'), true);
+  assert.equal(pluginSlots.chatInput.sendButton, undefined);
+});
+
+test('ctx.events.on 在 bail 与 waterfall 中抛错被隔离，不阻断输入按键、发送链路与快捷键', async () => {
+  const beforeSendTrace: string[] = [];
+
+  await registerPlugin({
+    id: 'test.bad-events',
+    name: 'BadEvents',
+    version: '1.0.0',
+    activate(ctx) {
+      ctx.events.on('composer/keydown', () => {
+        throw new Error('keydown boom');
+      });
+      ctx.events.on('app/shortcut', () => {
+        throw new Error('shortcut boom');
+      });
+      ctx.events.on('composer/before-send', () => {
+        throw new Error('before-send boom');
+      });
+    },
+  }, { autoActivate: true });
+
+  await registerPlugin({
+    id: 'test.good-events',
+    name: 'GoodEvents',
+    version: '1.0.0',
+    activate(ctx) {
+      ctx.events.on('composer/before-send', (ctxArg, next) => {
+        beforeSendTrace.push(ctxArg.text);
+        ctxArg.setText(`${ctxArg.text}!`);
+        return next();
+      });
+    },
+  }, { autoActivate: true });
+
+  const origError = console.error;
+  console.error = () => {};
+  try {
+    const keyRes = runInputKeydownHooks({key: 'Enter'} as KeyboardEvent, {
+      getText: () => '',
+      setText: () => {},
+      appendText: () => {},
+      focusInput: () => {},
+    });
+    assert.equal(keyRes, false);
+
+    const shortcutRes = runGlobalShortcutHooks({key: 'k'} as KeyboardEvent);
+    assert.equal(shortcutRes, false);
+
+    const sendRes = runBeforeSendHooks('hello');
+    assert.equal(sendRes.cancelled, false);
+    assert.equal(sendRes.text, 'hello!');
+    assert.deepEqual(beforeSendTrace, ['hello']);
+  } finally {
+    console.error = origError;
+  }
+});
+
+test('ctx.theme.subscribe、registerShortcut 与 runRegisteredCommand 抛错不阻断宿主与其它订阅', async () => {
+  const seenSchemes: string[] = [];
+
+  await registerPlugin({
+    id: 'test.bad-callbacks',
+    name: 'BadCallbacks',
+    version: '1.0.0',
+    activate(ctx) {
+      ctx.theme.subscribe(() => {
+        throw new Error('theme listener boom');
+      });
+      ctx.registerShortcut({
+        id: 'explode',
+        label: '爆炸快捷键',
+        scope: 'input',
+        keys: 'Ctrl+K',
+        run() {
+          throw new Error('shortcut run boom');
+        },
+      });
+      ctx.commands.register({
+        key: 'explode-cmd',
+        name: 'explode-cmd',
+        desc: 'boom command',
+        run() {
+          throw new Error('command run boom');
+        },
+      });
+    },
+  }, { autoActivate: true });
+
+  await registerPlugin({
+    id: 'test.good-theme',
+    name: 'GoodTheme',
+    version: '1.0.0',
+    activate(ctx) {
+      ctx.theme.subscribe(snap => seenSchemes.push(snap.scheme));
+    },
+  }, { autoActivate: true });
+
+  applyShortcutBindings(null);
+  const disposeInputCtx = provideInputCommandContext(() => ({
+    getText: () => '',
+    setText: () => {},
+    appendText: () => {},
+    focusInput: () => {},
+  }));
+
+  const origError = console.error;
+  console.error = () => {};
+  try {
+    globalThemeService.setPreference('light');
+    assert.deepEqual(seenSchemes, ['light']);
+
+    let prevented = false;
+    const handled = runInputShortcut({
+      key: 'k',
+      ctrlKey: true,
+      metaKey: false,
+      altKey: false,
+      shiftKey: false,
+      preventDefault: () => {
+        prevented = true;
+      },
+    } as unknown as KeyboardEvent);
+    assert.equal(handled, true);
+    assert.equal(prevented, true);
+
+    assert.equal(runRegisteredCommand('test.bad-callbacks/explode-cmd'), true);
+  } finally {
+    console.error = origError;
+    disposeInputCtx();
+    applyShortcutBindings(null);
+    resetShortcutRuntime();
+  }
+});
+
+test('PluginErrorBoundary 捕获崩溃插件组件并在 resetKey 变更后重置恢复', async (t) => {
+  const PluginErrorBoundary = (await loadComponent('plugins/PluginErrorBoundary.vue', t)) as Component;
+
+  interface TestNode {
+    tag: string;
+    text?: string;
+    children: TestNode[];
+  }
+  const root: TestNode = {tag: 'root', children: []};
+  const {render} = createRenderer<TestNode, TestNode>({
+    createElement: tag => ({tag, children: []}),
+    createText: text => ({tag: '#text', text, children: []}),
+    createComment: text => ({tag: '#comment', text, children: []}),
+    setElementText(el, text) {
+      el.children = text ? [{tag: '#text', text, children: []}] : [];
+    },
+    setText(node, text) {
+      node.text = text;
+    },
+    insert(child, parent, anchor) {
+      const prevParent = (child as unknown as {parent?: TestNode}).parent;
+      if (prevParent) {
+        const oldIdx = prevParent.children.indexOf(child);
+        if (oldIdx >= 0) prevParent.children.splice(oldIdx, 1);
+      }
+      (child as unknown as {parent?: TestNode}).parent = parent;
+      if (anchor) {
+        const idx = parent.children.indexOf(anchor);
+        if (idx >= 0) {
+          parent.children.splice(idx, 0, child);
+          return;
+        }
+      }
+      parent.children.push(child);
+    },
+    remove(child) {
+      const parent = (child as unknown as {parent?: TestNode}).parent;
+      if (!parent) return;
+      const idx = parent.children.indexOf(child);
+      if (idx >= 0) parent.children.splice(idx, 1);
+    },
+    parentNode: node => (node as unknown as {parent?: TestNode}).parent ?? null,
+    nextSibling(node) {
+      const parent = (node as unknown as {parent?: TestNode}).parent;
+      if (!parent) return null;
+      const idx = parent.children.indexOf(node);
+      return idx >= 0 && idx + 1 < parent.children.length ? parent.children[idx + 1] : null;
+    },
+    patchProp() {},
+  });
+  const collectText = (node: TestNode = root): string => {
+    if (node.tag === '#text') return node.text ?? '';
+    if (node.tag === '#comment') return '';
+    return node.children.map(collectText).join('');
+  };
+
+  const BrokenTab = defineComponent({
+    setup() {
+      throw new Error('tab setup crashed');
+    },
+  });
+  const HealthyTab = defineComponent({
+    render: () => h('span', 'HEALTHY-TAB'),
+  });
+
+  const currentKey = ref('tab-bad');
+  const currentComp = ref<Component>(BrokenTab);
+
+  const Host = defineComponent({
+    setup() {
+      return () =>
+        h(
+          PluginErrorBoundary,
+          {pluginId: 'bad.plugin', resetKey: currentKey.value, label: '问题页签'},
+          {default: () => h(currentComp.value)},
+        );
+    },
+  });
+
+  const origError = console.error;
+  console.error = () => {};
+  try {
+    render(h(Host), root);
+    await nextTick();
+    await nextTick();
+    assert.match(collectText(), /问题页签 渲染失败/);
+    assert.match(collectText(), /tab setup crashed/);
+
+    currentComp.value = HealthyTab;
+    currentKey.value = 'tab-good';
+    await nextTick();
+    await nextTick();
+    assert.equal(collectText(), 'HEALTHY-TAB');
+  } finally {
+    console.error = origError;
+    render(null, root);
+  }
 });
 

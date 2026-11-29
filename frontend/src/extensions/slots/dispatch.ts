@@ -86,6 +86,7 @@ export function resolveKeyedEntry(
 export function resolveChainMatch<Owner extends object>(
   entries: readonly StoredSlotEntry[],
   owner: Owner,
+  onSelectError?: (entry: StoredSlotEntry, error: unknown) => void,
 ): ChainMatchResult | undefined {
   const ordered = [...entries]
     .filter(entry => !entry.abdicated)
@@ -93,9 +94,17 @@ export function resolveChainMatch<Owner extends object>(
 
   for (const entry of ordered) {
     if (!entry.select) continue;
-    const matched = entry.select(owner as never);
-    if (matched !== null && matched !== undefined) {
-      return { entry, matched };
+    try {
+      const matched = entry.select(owner as never);
+      if (matched !== null && matched !== undefined) {
+        return { entry, matched };
+      }
+    } catch (err) {
+      if (onSelectError) {
+        onSelectError(entry, err);
+      } else {
+        console.error(`[slots] chain 选择器异常: slot=${entry.slot}, key=${entry.key}`, err);
+      }
     }
   }
   return undefined;

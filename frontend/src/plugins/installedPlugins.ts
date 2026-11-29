@@ -319,20 +319,30 @@ export async function loadPlugins(manifests: InstalledPluginManifest[]): Promise
   if (!api) return [];
   const failures: PluginLoadFailure[] = [];
   for (const manifest of manifests) {
-    const inspected = await api.inspect(manifest.id);
-    const detail = inspected.ok ? inspected.inspect : undefined;
-    if (!detail || !detail.ok || !detail.manifest) {
-      const first = detail?.errors?.[0];
+    try {
+      const inspected = await api.inspect(manifest.id);
+      const detail = inspected.ok ? inspected.inspect : undefined;
+      if (!detail || !detail.ok || !detail.manifest) {
+        const first = detail?.errors?.[0];
+        failures.push({
+          id: manifest.id,
+          name: manifest.name,
+          code: first?.code ?? 'INSPECT_FAILED',
+          message: first?.message ?? inspected.error ?? '插件体检失败',
+        });
+        unregisterPlugin(manifest.id);
+        continue;
+      }
+      await registerInstalled(api, detail.manifest);
+    } catch (err) {
       failures.push({
         id: manifest.id,
         name: manifest.name,
-        code: first?.code ?? 'INSPECT_FAILED',
-        message: first?.message ?? inspected.error ?? '插件体检失败',
+        code: 'LOAD_FAILED',
+        message: err instanceof Error ? err.message : String(err),
       });
       unregisterPlugin(manifest.id);
-      continue;
     }
-    await registerInstalled(api, detail.manifest);
   }
   return failures;
 }

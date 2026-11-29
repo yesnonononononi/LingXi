@@ -159,7 +159,9 @@ export default defineComponent({
       }
 
       if (kind === 'chain') {
-        const matched = resolveChainMatch(entries, ownerProps);
+        const matched = resolveChainMatch(entries, ownerProps, (entry, err) => {
+          props.registry.reportEntryError(props.name, entry.key, err, true);
+        });
         if (!matched) return fallback();
         return h(
           EntryBoundary,

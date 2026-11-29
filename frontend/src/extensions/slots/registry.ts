@@ -52,6 +52,7 @@ export class SlotRegistry {
   private readonly injectors = new Map<string, InjectorRecord[]>();
   private readonly singleSelections = new Map<string, string>();
   private readonly errorRecords = new Map<string, SlotErrorRecord>();
+  private readonly errorListeners = new Set<(record: SlotErrorRecord, abdicated: boolean) => void>();
   /** 正在执行 `inject` 回调的槽位集合，用于拦截同一槽位上的重入声明/移除。 */
   private readonly activeInjectSlots = new Set<string>();
   private readonly versionCounter = ref(0);
@@ -229,15 +230,34 @@ export class SlotRegistry {
     return this.entries.get(name) ?? [];
   }
 
+  /** 订阅槽位条目渲染/选择器错误通知（用于宿主同步投影状态）。 */
+  onEntryError(listener: (record: SlotErrorRecord, abdicated: boolean) => void): Disposable {
+    this.errorListeners.add(listener);
+    let disposed = false;
+    return () => {
+      if (disposed) return;
+      disposed = true;
+      this.errorListeners.delete(listener);
+    };
+  }
+
   /** 标记崩溃条目退位（`abdicate`）并记录诊断信息；未退位种类仅记录错误。 */
   reportEntryError(slot: string, key: string, error: unknown, abdicate: boolean): void {
     const message = error instanceof Error ? error.message : String(error);
-    this.errorRecords.set(`${slot}::${key}`, { slot, key, message });
+    const record: SlotErrorRecord = { slot, key, message };
+    this.errorRecords.set(`${slot}::${key}`, record);
     if (abdicate) {
       const list = this.entries.get(slot);
       const target = list?.find(entry => entry.key === key);
       if (target && !target.abdicated) {
         target.abdicated = true;
+      }
+    }
+    for (const listener of [...this.errorListeners]) {
+      try {
+        listener(record, abdicate);
+      } catch (listenerErr) {
+        console.error('[SlotRegistry] errorListener 执行异常:', listenerErr);
       }
     }
     this.bumpVersion();

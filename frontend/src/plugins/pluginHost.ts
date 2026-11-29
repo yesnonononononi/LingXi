@@ -107,6 +107,11 @@ function rebuildPluginSlots(): void {
   }
 }
 
+// 槽位条目在渲染期崩溃退位后同步重算旧 6 域投影，避免 SlotOutlet fallback 再次挂载已崩溃组件
+globalSlotRegistry.onEntryError((_record, abdicated) => {
+  if (abdicated) rebuildPluginSlots();
+});
+
 function runDisposables(disposables: Disposable[]): void {
   while (disposables.length > 0) {
     const fn = disposables.pop();
@@ -447,7 +452,28 @@ function buildContext(entry: PluginEntry): PluginContext {
     },
     events: {
       on(event, listener, options) {
-        return track(globalEventBus.on(event, listener, options));
+        const wrapped = (payload: unknown, next?: () => unknown) => {
+          if (typeof next === 'function') {
+            let nextCalled = false;
+            const wrappedNext = () => {
+              nextCalled = true;
+              return next();
+            };
+            try {
+              return (listener as (p: unknown, n: () => unknown) => unknown)(payload, wrappedNext);
+            } catch (err) {
+              console.error(`[pluginHost] 插件 ${entry.plugin.id} 事件监听异常: event=${event}`, err);
+              return nextCalled ? undefined : wrappedNext();
+            }
+          }
+          try {
+            return (listener as (p: unknown) => unknown)(payload);
+          } catch (err) {
+            console.error(`[pluginHost] 插件 ${entry.plugin.id} 事件监听异常: event=${event}`, err);
+            return false;
+          }
+        };
+        return track(globalEventBus.on(event, wrapped as typeof listener, options));
       },
     },
     commands: {
@@ -471,7 +497,14 @@ function buildContext(entry: PluginEntry): PluginContext {
         return track(globalThemeService.overrideTokens(source, tokens));
       },
       subscribe(listener) {
-        return track(globalThemeService.subscribe(listener));
+        const wrapped: typeof listener = snapshot => {
+          try {
+            listener(snapshot);
+          } catch (err) {
+            console.error(`[pluginHost] 插件 ${entry.plugin.id} 主题监听异常:`, err);
+          }
+        };
+        return track(globalThemeService.subscribe(wrapped));
       },
       getTokensCss: () => globalThemeService.getTokensCss(),
     },
@@ -591,7 +624,15 @@ function buildContext(entry: PluginEntry): PluginContext {
         defaultKeys: contribution.keys,
         system: contribution.system === true,
       });
-      const disposeHandler = registerShortcutHandler(actionId, contribution.run);
+      const disposeHandler = registerShortcutHandler(actionId, () => {
+        try {
+          Promise.resolve(contribution.run()).catch(err => {
+            console.error(`[pluginHost] 插件 ${entry.plugin.id} 快捷键执行异常: id=${contribution.id}`, err);
+          });
+        } catch (err) {
+          console.error(`[pluginHost] 插件 ${entry.plugin.id} 快捷键执行异常: id=${contribution.id}`, err);
+        }
+      });
       entry.shortcutCount += 1;
       return track(() => {
         disposeHandler();
@@ -747,7 +788,14 @@ export function resolvePluginProcessRenderer(
       console.error('[pluginHost] conversation.chat.node 链式分发失败:', err);
     }
   }
-  return processRenderers.find(spec => spec.match(item, ctx));
+  for (const spec of processRenderers) {
+    try {
+      if (spec.match(item, ctx)) return spec;
+    } catch (err) {
+      console.error(`[pluginHost] 过程渲染器匹配异常: id=${spec.id}`, err);
+    }
+  }
+  return undefined;
 }
 
 export function runInputKeydownHooks(event: KeyboardEvent, ctx: SlashCommandContext): boolean {
@@ -781,7 +829,13 @@ export function runRegisteredCommand(commandKey: string): boolean {
   const command = globalCommandRegistry.list().find(item => item.key === commandKey);
   const context = inputCommandContextProvider?.();
   if (!command || !context) return false;
-  void command.run(context);
+  try {
+    Promise.resolve(command.run(context)).catch(err => {
+      console.error(`[pluginHost] 命令执行异常: key=${commandKey}`, err);
+    });
+  } catch (err) {
+    console.error(`[pluginHost] 命令执行异常: key=${commandKey}`, err);
+  }
   return true;
 }
 
