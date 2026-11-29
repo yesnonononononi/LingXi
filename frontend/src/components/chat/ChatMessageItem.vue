@@ -72,12 +72,13 @@
                   :title="tag.tip"
                 />{{ part.text }}
               </div>
+              <!-- 一次送审的多个评论块合成一个评论集，不为每条评论各发一个标签 -->
               <div
                 v-else-if="part.kind === 'lineReview'"
                 class="flex flex-wrap gap-1.5 whitespace-normal"
                 data-testid="user-message-line-review"
               >
-                <UserLineReviewChip v-for="item in part.items" :key="item.id" :item="item" />
+                <UserLineReviewSet :items="part.items" />
               </div>
               <div
                 v-else
@@ -324,7 +325,7 @@ import ImageLightbox from '../common/ImageLightbox.vue';
 import ChatProcessSegment from './ChatProcessSegment.vue';
 import PastedDocumentCard from './PastedDocumentCard.vue';
 import PastedDocumentPreviewModal from './PastedDocumentPreviewModal.vue';
-import UserLineReviewChip from './UserLineReviewChip.vue';
+import UserLineReviewSet from './UserLineReviewSet.vue';
 import type {PastedDocument} from '../../utils/pastedDocument';
 import {parseUserMessageParts} from '../../utils/userMessageParts';
 

@@ -93,7 +93,7 @@ record ResolvedComment(int start, int end, List<String> code, String comment)
 - 链接用产品自己的本地文件链接语法（见 `RenderSyntaxPrompt`），用户点开会打开右侧预览并定位到该行；路径里的空格转 `%20`。链接语法只认单个行号，**落点取区间起始行**，区间信息写在方括号里的文字上。
 - 区间**逐行带行号列出**，不只贴一行：模型要能自己数清这段有几行、边界在哪。只贴一行时它只知道一行，「把这块删掉」就只能理解成「删这一行」——这正是加区间参数的起因。单行评论也走同一个块格式，渲染只有一条路径。
 - 每行去首尾空白后**截断 200 字符**：压缩过的单行 js 能有几万字符，不截断一条评论就能把 prompt 撑爆。
-- **气泡展示由前端按块折叠**：`frontend/src/utils/userMessageParts.ts` 逐行识别块头（`- [文件:起-止](路径:起始行) 当前内容：`）与「代码行 / 评论」两段，每条评论渲染成 `[文件:起-止]` 占位标签，hover 先给评论、代码行按需展开，点击走全站文件预览通道定位到起始行。改上面的块格式必须同步改这里，格式是跨语言契约；守卫是 `LineReviewPromptTest` 与 `frontend/tests/userMessageParts.test.ts`。
+- **气泡展示由前端折叠成一个评论集**：`frontend/src/utils/userMessageParts.ts` 逐行识别块头（`- [文件:起-止](路径:起始行) 当前内容：`）与「代码行 / 评论」两段，同一条消息里的**多条块合并成一个入口**——药丸按钮「评论于：N 条评论」（`UserLineReviewSet.vue`），点开是卡片 `UserLineReviewCard.vue`：卡内**文件名只出现一次**（换文件才重标），每条评论各给一段代码与评论正文，点文件名/代码块走全站文件预览通道定位到该条评论的起始行。改上面的块格式必须同步改这里，格式是跨语言契约；守卫是 `LineReviewPromptTest` 与 `frontend/tests/userMessageParts.test.ts`。
 
 ## 五、投递链路
 

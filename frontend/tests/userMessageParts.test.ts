@@ -118,7 +118,7 @@ test('行评论浮层同一时刻只有一个', () => {
   assert.equal(popover.isActive('b'), false);
 });
 
-test('ChatMessageItem 把行评论渲染成占位标签而不是几十行原文', t => {
+test('ChatMessageItem 把一条消息的多条行评论合并成一个评论集入口', async t => {
   const ChatMessageItem = harness.componentFromSrc('components/chat/ChatMessageItem.vue');
   const root = harness.mountComponent(t, ChatMessageItem, {
     message: {id: 'u_lr', role: 'user', content: LINE_REVIEW_PROMPT, timestamp: Date.now()},
@@ -128,10 +128,11 @@ test('ChatMessageItem 把行评论渲染成占位标签而不是几十行原文'
   const group = harness.find(root, node => node.props['data-testid'] === 'user-message-line-review');
   assert.ok(group, '必须渲染行评论占位区');
 
-  const chips = harness.findAll(root, node => node.props['data-testid'] === 'user-line-review-chip');
-  assert.equal(chips.length, 2, '每条评论一个占位标签');
-  assert.equal(harness.text(chips[0] as MemoryNode).trim(), '[docker-compose.yml:3-5]');
-  assert.equal(harness.text(chips[1] as MemoryNode).trim(), '[App.java:12]');
+  const sets = harness.findAll(root, node => node.props['data-testid'] === 'user-line-review-set');
+  assert.equal(sets.length, 1, '一条消息的两条评论只出一个评论集入口，不再逐条铺标签');
+  // 文案跟当前语言走，断言只钉「条数被渲染出来」，不钉具体措辞
+  assert.match(harness.text(sets[0] as MemoryNode), /2\s*(条|Comments)/);
+  assert.equal((sets[0] as MemoryNode).props['aria-expanded'], false, '默认收起');
 
   const textNode = harness.find(root, node => node.props['data-testid'] === 'user-message-text');
   assert.ok(textNode && harness.text(textNode).includes('请处理下面这些代码行评论'), '头部说明保留为正文');
@@ -141,4 +142,34 @@ test('ChatMessageItem 把行评论渲染成占位标签而不是几十行原文'
     undefined,
     '行评论消息不得折成文档卡片'
   );
+});
+
+test('评论集卡片按文件分组摊平每条评论：文件名不重复、代码与评论逐条对齐', async t => {
+  const Card = harness.componentFromSrc('components/chat/UserLineReviewCard.vue');
+  const opened: number[] = [];
+  const root = harness.mountComponent(t, Card, {
+    items: [
+      {id: 'a', fileName: 'docker-compose.yml', filePath: 'D:/Code/LingXi/docker-compose.yml', start: 3, end: 5, code: ['# milvus:', 'image: x'], comment: '这三行先别删'},
+      {id: 'b', fileName: 'docker-compose.yml', filePath: 'D:/Code/LingXi/docker-compose.yml', start: 52, end: 52, code: ['agent-service:'], comment: '删了'},
+      // 换文件必须重新标一次文件名，否则读的人不知道后两条评论落在哪
+      {id: 'c', fileName: 'App.java', filePath: 'D:/Code/LingXi/src/App.java', start: 12, end: 12, code: ['public class App {}'], comment: '类名要改'}
+    ],
+    onOpenFile: (item: {start: number}) => opened.push(item.start)
+  });
+
+  const fileNames = harness.findAll(root, node => node.props['data-testid'] === 'user-line-review-file');
+  assert.deepEqual(fileNames.map(node => harness.text(node as MemoryNode).trim()), ['docker-compose.yml', 'App.java'],
+    '同文件的两条评论共用一次文件名，换文件时重新标注');
+
+  const codes = harness.findAll(root, node => node.props['data-testid'] === 'user-line-review-code');
+  assert.deepEqual(codes.map(node => harness.text(node as MemoryNode).trim()),
+    ['# milvus:\nimage: x', 'agent-service:', 'public class App {}'],
+    '每条评论各一段代码，按原顺序');
+
+  const comments = harness.findAll(root, node => node.props['data-testid'] === 'user-line-review-comment');
+  assert.deepEqual(comments.map(node => harness.text(node as MemoryNode).trim()), ['这三行先别删', '删了', '类名要改']);
+
+  // 点代码块 = 打开该条评论所在文件的起始行（全站唯一预览通道）
+  (codes[2] as MemoryNode).props.onClick?.();
+  assert.deepEqual(opened, [12]);
 });
