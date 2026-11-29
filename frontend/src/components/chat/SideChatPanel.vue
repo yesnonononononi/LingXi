@@ -2,6 +2,7 @@
 import {computed, onUnmounted, provide, ref} from 'vue';
 import ChatMessageList from './ChatMessageList.vue';
 import ChatInputArea from './ChatInputArea.vue';
+import LxSelect from '../common/LxSelect.vue';
 import SessionConnectionNotice from './SessionConnectionNotice.vue';
 import SessionContextUsage from './SessionContextUsage.vue';
 import {useSideChat} from '../../views/chat/useSideChat';
@@ -9,6 +10,8 @@ import {useSidePanelWidthGuard} from '../../composables/useSidePanelWidthGuard';
 import {useReasoningEffort} from '../../composables/useReasoningEffort';
 import {useUserConfigStore} from '../../stores/userConfigStore';
 import {ANSWER_CHOICES_KEY, DECIDE_TOOL_CALL_KEY} from '../../types/toolDecision';
+import type {ChatInputCommands} from '../../types/chatInputCommands';
+import type {SelectOption} from '../../types/ui';
 import type {DraftImageRef} from '../../services/draft';
 import {t} from '../../i18n';
 
@@ -96,6 +99,8 @@ onUnmounted(() => {
 
 /** 消息容器：滚动跟随与分页补偿都由它驱动（与主视图同一个组合式）。 */
 const messagesContainerRef = ref<InstanceType<typeof ChatMessageList> | null>(null);
+/** 输入区命令面：草稿的正文与附件只经它读写（面板不另存第二份）。 */
+const inputAreaRef = ref<ChatInputCommands | null>(null);
 
 const userConfig = useUserConfigStore();
 const {
@@ -113,6 +118,7 @@ const {
   lastAssistantIndex,
   loading,
   creating,
+  deleting,
   loadError,
   contextUsage,
   models,
@@ -138,10 +144,13 @@ const {
   startNewSession,
   switchTo,
   retryLoad,
+  deleteCurrent,
   reconnectStream,
+  saveDraftNow,
 } = useSideChat({
   sourceSessionId: computed(() => props.sourceSessionId),
   messagesContainerRef,
+  inputCommands: () => inputAreaRef.value,
 });
 
 // 卡片决策能力注入给深层卡片组件（与主视图同一套 key，卡片不必知道自己在哪个面板）。
@@ -155,8 +164,12 @@ const sourceLabel = computed(() => props.sourceIsSubSession
 /** 切换器当前值：还没有会话时给空串，显示占位项。 */
 const activeSummaryId = computed(() => current.value?.id ?? '');
 
-const handleSwitch = (event: Event) => {
-  const value = (event.target as HTMLSelectElement).value;
+/** 切换器选项：全部侧栏会话（最新在前）。空值不在选项里 —— 由 placeholder 呈现。 */
+const summaryOptions = computed<SelectOption<string>[]>(() =>
+  summaries.value.map(item => ({label: item.title, value: item.id})),
+);
+
+const handleSwitch = (value: string) => {
   if (value) void switchTo(value);
 };
 
@@ -222,6 +235,19 @@ const handleInputSend = (
             >{{ t('chat.sideChat.newSession') }}</button>
             <button
               type="button"
+              data-testid="side-chat-delete"
+              class="cursor-pointer rounded-lg border p-1.5 transition text-lx-muted hover:text-lx-danger disabled:opacity-50"
+              :class="isDark ? 'border-lx-border-subtle hover:bg-lx-surface-hover' : 'border-lx-border hover:bg-lx-surface-sunken'"
+              :title="t('chat.sideChat.delete')"
+              :disabled="!current || deleting"
+              @click="deleteCurrent()"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12M10 11v5M14 11v5" />
+              </svg>
+            </button>
+            <button
+              type="button"
               data-testid="side-chat-close"
               class="cursor-pointer rounded-lg border p-1.5 transition text-lx-muted hover:text-lx-accent"
               :class="isDark ? 'border-lx-border-subtle hover:bg-lx-surface-hover' : 'border-lx-border hover:bg-lx-surface-sunken'"
@@ -236,19 +262,24 @@ const handleInputSend = (
         </div>
 
         <!-- 找回入口：来源会话名下的全部侧栏会话（重启后靠它把历史侧栏列出来） -->
-        <label class="mt-2 flex items-center gap-1.5 text-lx-fs-sm text-lx-faint">
+        <div class="mt-2 flex items-center gap-1.5 text-lx-fs-sm text-lx-faint">
           <span class="shrink-0">{{ t('chat.sideChat.listLabel') }}</span>
-          <select
-            data-testid="side-chat-switcher"
-            class="min-w-0 flex-1 cursor-pointer rounded-md border bg-transparent px-1.5 py-1 text-lx-fs-sm outline-none"
-            :class="isDark ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
-            :value="activeSummaryId"
-            @change="handleSwitch"
-          >
-            <option v-if="!activeSummaryId" value="">{{ t('chat.sideChat.loading') }}</option>
-            <option v-for="item in summaries" :key="item.id" :value="item.id">{{ item.title }}</option>
-          </select>
-        </label>
+          <!-- 宽度由外层收口：LxSelect 触发器是 w-full，flex 行里不给定宽会塌成内容宽 -->
+          <div class="min-w-0 flex-1">
+            <LxSelect
+              id="side-chat-switcher"
+              data-testid="side-chat-switcher"
+              :modelValue="activeSummaryId"
+              :options="summaryOptions"
+              :label="t('chat.sideChat.listLabel')"
+              :placeholder="loading ? t('chat.sideChat.loading') : t('chat.sideChat.noSession')"
+              :emptyText="t('chat.sideChat.noSession')"
+              :isDark="isDark"
+              :disabled="!summaries.length"
+              @change="handleSwitch"
+            />
+          </div>
+        </div>
       </div>
 
       <!-- 共享工作区提示：不打断只保证执行 / 上下文隔离，副作用落在同一份工作区上（常驻，不可关闭） -->
@@ -297,8 +328,21 @@ const handleInputSend = (
           v-if="!loading && !loadError && !messages.length"
           class="pointer-events-none absolute inset-x-0 top-1/3 px-6 text-center text-lx-fs-sm text-lx-faint"
         >
-          <p>{{ t('chat.sideChat.empty') }}</p>
-          <p class="mt-1 opacity-80">{{ t('chat.sideChat.contextNote') }}</p>
+          <template v-if="!current">
+            <p>{{ t('chat.sideChat.noSession') }}</p>
+            <button
+              type="button"
+              data-testid="side-chat-create"
+              class="pointer-events-auto mt-2 cursor-pointer rounded-md border px-2.5 py-1 text-lx-fs-sm transition"
+              :class="isDark ? 'border-lx-border-subtle text-lx-secondary hover:bg-lx-surface-hover' : 'border-lx-border text-lx-primary-soft hover:bg-lx-surface-sunken'"
+              :disabled="creating"
+              @click="startNewSession()"
+            >{{ t('chat.sideChat.newSession') }}</button>
+          </template>
+          <template v-else>
+            <p>{{ t('chat.sideChat.empty') }}</p>
+            <p class="mt-1 opacity-80">{{ t('chat.sideChat.contextNote') }}</p>
+          </template>
         </div>
 
         <transition
@@ -333,6 +377,7 @@ const handleInputSend = (
       <!-- 输入区：独立实例（草稿与附件绑本侧栏会话 id，不能与主输入区共用） -->
       <div class="shrink-0 px-3 pb-3 pt-1">
         <ChatInputArea
+          ref="inputAreaRef"
           :isSending="isSending"
           :uploadDraftImage="uploadImage"
           :isDark="isDark"
@@ -351,6 +396,7 @@ const handleInputSend = (
           @stopGeneration="handleStopGeneration"
           @updateModel="handleUpdateModel"
           @updateReasoningEffort="handleUpdateReasoningEffort"
+          @inputBlur="saveDraftNow"
         />
       </div>
     </aside>

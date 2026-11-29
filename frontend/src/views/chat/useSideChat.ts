@@ -5,10 +5,14 @@ import type {ChatMessage, ChatSession, ModelConfig, ToolCallDecisionReceipt} fro
 import type {AgentEvent} from '../../types/Event';
 import type {ChoiceAnswersHandler, ToolDecisionHandler} from '../../types/toolDecision';
 import type {ChatCommand} from '../../services/dto/chat_command';
-import {draftImageUrl, uploadDraftImage, type DraftImageRef} from '../../services/draft';
+import type {DraftImageRef} from '../../services/draft';
+import {draftImageUrl} from '../../services/draft';
+import type {ChatInputCommands} from '../../types/chatInputCommands';
 import {buildMessageTurnMap, isSessionRunning} from '../../utils/session';
 import {isPersistedSessionId, toServerSessionId} from '../../utils/ids';
 import {isOk} from '../../utils/api';
+import {useChatDraft} from '../../composables/useChatDraft';
+import {useConfirm} from '../../composables/useConfirm';
 import {useChatHistory} from './useChatHistory';
 import {useChatScroll} from './useChatScroll';
 import {useChatSending} from './useChatSending';
@@ -38,6 +42,8 @@ export interface SideChatOptions {
   sourceSessionId: Ref<string | null>;
   /** 消息容器引用（滚动跟随与分页补偿都要它）。 */
   messagesContainerRef: Ref<any>;
+  /** 输入区命令面（草稿的正文与附件只经它读写，不另存第二份）。 */
+  inputCommands: () => ChatInputCommands | null;
 }
 
 /**
@@ -56,9 +62,10 @@ export interface SideChatOptions {
  * 历史分页、轮次视图 upsert、失败轮补气泡这些规则就与主会话完全同一份实现，不必抄第二遍。</p>
  */
 export function useSideChat(options: SideChatOptions) {
-  const {sourceSessionId, messagesContainerRef} = options;
+  const {sourceSessionId, messagesContainerRef, inputCommands} = options;
   const userConfig = useUserConfigStore();
   const chatSessionStore = useChatSessionStore();
+  const {confirm, notice, busy} = useConfirm();
 
   let disposed = false;
   const pendingTimers = new Set<number>();
@@ -104,8 +111,23 @@ export function useSideChat(options: SideChatOptions) {
   const summaries = ref<SideChatSummary[]>([]);
   const loading = ref(false);
   const creating = ref(false);
+  const deleting = ref(false);
   const loadError = ref('');
   const models = ref<ModelConfig[]>([]);
+
+  /**
+   * 草稿正文与图片：与主视图同一实现。
+   *
+   * <p>侧栏会话是正式会话，草稿就存在它自己的 session 草稿里；四个保存时机（切会话前、失焦、
+   * 窗口关闭前、发送受理后清空）全部由这个组合式负责，面板只提供读写桥。</p>
+   */
+  const draft = useChatDraft({
+    sessionId: () => current.value?.id ?? null,
+    readText: () => inputCommands()?.getInputText() ?? '',
+    writeText: text => inputCommands()?.setInputText(text),
+    readImages: () => inputCommands()?.getDraftImageRefs() ?? [],
+    applyImages: (sessionId, images) => inputCommands()?.applyDraftImages(sessionId, images),
+  });
 
   // ---------- 滚动 ----------
   const {
@@ -292,6 +314,9 @@ export function useSideChat(options: SideChatOptions) {
         return false;
       }
       if (optimistic) optimistic.turnId = acceptance.turnId;
+      // 受理成功＝这条草稿已经交出去：清空服务端草稿的正文与图片引用，
+      // 否则下次进这个侧栏会话会把刚发出去的内容又灌回输入框。
+      draft.clearAfterSend();
       return true;
     } finally {
       hasOptimisticSend = false;
@@ -299,12 +324,7 @@ export function useSideChat(options: SideChatOptions) {
   };
 
   /** 上传草稿图片：字节落在侧栏自己的会话草稿里（与主输入区同一接口）。 */
-  const uploadImage = async (file: File): Promise<DraftImageRef | null> => {
-    const session = current.value;
-    if (!session) return null;
-    const result = await uploadDraftImage(session.id, file);
-    return isOk(result.code) && result.data ? result.data : null;
-  };
+  const uploadImage = (file: File): Promise<DraftImageRef | null> => draft.uploadImage(file);
 
   // ---------- 卡片决策（人工在环：审批 / 多选） ----------
   const applyCardReceipt = (receipt: ToolCallDecisionReceipt): void => {
@@ -441,6 +461,48 @@ export function useSideChat(options: SideChatOptions) {
     else await open();
   };
 
+  /**
+   * 删除当前侧栏会话。
+   *
+   * <p>走与主列表同一个删除接口（整树删除，侧栏自己的树就是它一条）：执行中的会话由后端拒绝，
+   * 前端先用 runStatus 挡一次，省掉一个注定被拒的往返。删掉后若还有别的侧栏会话就切到最新那条，
+   * 一条都不剩时把面板留在「还没有侧栏会话」态 —— 不自动新建，那等于删了又立刻塞一条回去。</p>
+   */
+  const deleteCurrent = async (): Promise<void> => {
+    const session = current.value;
+    if (!session) return;
+    if (isSessionRunning(session.runStatus)) {
+      void notice(t('chat.sidebar.deleteSessionActiveBlocked'));
+      return;
+    }
+    const ok = await confirm({
+      title: t('chat.sidebar.deleteSession'),
+      content: t('chat.sidebar.deleteSessionConfirm', {name: session.title || t('chat.sideChat.untitled')}),
+      type: 'danger',
+      confirmText: t('common.remove'),
+    });
+    if (!ok) return;
+
+    deleting.value = true;
+    const closeBusy = busy({content: t('chat.view.deletingSession')});
+    try {
+      const result = await chatApi.deleteSession(session.id);
+      if (!result.ok) {
+        void notice(result.message);
+        return;
+      }
+      const source = sourceSessionId.value;
+      const remaining = source ? await refreshSummaries(source) : [];
+      localSessions.value = [];
+      activeId.value = null;
+      const next = remaining.find(item => item.id !== session.id);
+      if (next) await loadSession(next.id);
+    } finally {
+      closeBusy();
+      deleting.value = false;
+    }
+  };
+
   const loadModels = async (): Promise<void> => {
     const result = await chatApi.fetchModels();
     if (result.ok) models.value = result.data;
@@ -471,6 +533,7 @@ export function useSideChat(options: SideChatOptions) {
     lastAssistantIndex,
     loading,
     creating,
+    deleting,
     loadError,
     contextUsage,
     models,
@@ -503,6 +566,9 @@ export function useSideChat(options: SideChatOptions) {
     startNewSession,
     switchTo,
     retryLoad,
+    deleteCurrent,
     reconnectStream,
+    // 草稿
+    saveDraftNow: draft.saveNow,
   };
 }
