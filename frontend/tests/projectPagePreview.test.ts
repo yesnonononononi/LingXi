@@ -5,7 +5,8 @@ import {EventEmitter} from 'node:events';
 import {useProjectPagePreview, validateProjectPageUrl} from '../src/composables/useProjectPagePreview';
 import {t as translate} from '../src/i18n';
 import type {ProjectPageState, ProjectPageTab} from '../src/types/projectPagePreview';
-const {normalizeTargetOrigin, normalizeTargetUrl, normalizeLayout, registerProjectPagePreview, DEFAULT_INTERACTIVE_SELECTOR, DEFAULT_CLICK_SELECTOR, buildQueryScript, CHANNELS, PROJECT_PAGE_LOAD_TIMEOUT_MS, VIEW_BG_COLORS} = createRequire(import.meta.url)('../electron/project-page-preview.cjs');
+const {normalizeTargetOrigin, normalizeTargetUrl, normalizeLayout, DEFAULT_INTERACTIVE_SELECTOR, DEFAULT_CLICK_SELECTOR, buildQueryScript, CHANNELS, PROJECT_PAGE_LOAD_TIMEOUT_MS, VIEW_BG_COLORS} = createRequire(import.meta.url)('../electron/project-page/contract.cjs');
+const {registerProjectPagePreview} = createRequire(import.meta.url)('../electron/project-page/index.cjs');
 const ADDRESS = 'http://localhost:5173/';
 const OTHER_ADDRESS = 'https://example.com/other';
 const delay = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
@@ -148,6 +149,7 @@ function createHarness(timeoutMs = 15000, shouldUseDarkColors = false) {
     bounds: any;
     constructor(readonly options: any) { views.push(this); }
     setVisible(value: boolean) { this.visible = value; }
+    getVisible() { return this.visible; }
     setBounds(value: unknown) { this.bounds = value; }
     setBackgroundColor(value: string) { this.backgroundColor = value; }
   }
@@ -624,7 +626,7 @@ test('Agent 仅在自己打开的标签产生持久蓝色光晕，用户可手�
 
   await h.registration.automation.click({selector: '.btn'});
   assert.ok(
-    executedScripts.some(s => s.includes('glowVisible = false') && s.includes('busyVisible = true') && s.includes('spinner')),
+    executedScripts.some(s => s.includes('"glowVisible":false') && s.includes('"busyVisible":true') && s.includes('spinner')),
     '用户自己的标签被操作时不应显示持久光晕，仅显示带 loading 的操控提示',
   );
   const stateAfterUserClick = await h.registration.automation.listTabs();
@@ -646,10 +648,10 @@ test('Agent 仅在自己打开的标签产生持久蓝色光晕，用户可手�
   await h.registration.automation.screenshot({tabId: navRes.tabId, saveToTemp: false});
   const overlayCalls = executedScripts.filter(s => s.includes('__lingxi_agent_overlay_host__'));
   assert.ok(
-    overlayCalls.some(s => s.includes('glowVisible = false') && s.includes('busyVisible = false') && s.includes('true && typeof requestAnimationFrame')),
+    overlayCalls.some(s => s.includes('"glowVisible":false') && s.includes('"busyVisible":false') && s.includes('"waitForPaint":true') && s.includes('requestAnimationFrame')),
     '截屏前应瞬时隐藏浮层并等待 requestAnimationFrame 提交新帧',
   );
-  assert.ok(overlayCalls.some(s => s.includes('glowVisible = true')), '截屏后应恢复持久光晕');
+  assert.ok(overlayCalls.some(s => s.includes('"glowVisible":true')), '截屏后应恢复持久光晕');
 
   // 4. 用户手动关闭光晕
   const dismissed = h.invoke('dismiss-agent-glow', {tabId: navRes.tabId});
@@ -662,6 +664,8 @@ test('Agent browser_fill 优先走原生 insertText 与 sendInputEvent，失焦�
   const h = createHarness(15000, true); t.after(() => h.registration.close());
   h.invoke('sync');
   h.layout({visible: true, bounds: {x: 0, y: 0, width: 400, height: 300}});
+  // 有地址的标签才会被摆成可见：原生 Enter 只在视图可见时派发，空白页永远走 CDP 分支
+  h.invoke('navigate', {url: 'http://localhost:5173/form'});
   const view = h.views[0] as unknown as {
     webContents: {
       executeJavaScript: (script: string, userGesture?: boolean) => Promise<unknown>;
@@ -1259,7 +1263,7 @@ test('人工接管门禁：未手动点击人工接管时注入遮罩拦截页�
   await h.registration.automation.wait({ms: 10, tabId: nav.tabId, sessionId: 'session-lock'});
   await new Promise(resolve => setTimeout(resolve, 900));
   assert.ok(
-    overlayScripts.some(s => s.includes('const shieldVisible = true;') && s.includes('__lingxiAgentInputGuardInstalled')),
+    overlayScripts.some(s => s.includes('"shieldVisible":true') && s.includes('__lingxiAgentInputGuardInstalled')),
     '未点击人工接管时必须启用页面交互拦截遮罩',
   );
 
@@ -1268,7 +1272,7 @@ test('人工接管门禁：未手动点击人工接管时注入遮罩拦截页�
   h.invoke('pause-agent', {tabId: nav.tabId});
   await new Promise(resolve => setTimeout(resolve, 30));
   assert.ok(
-    overlayScripts.some(s => s.includes('const shieldVisible = false;')),
+    overlayScripts.some(s => s.includes('"shieldVisible":false')),
     '点击人工接管后必须解除页面交互拦截遮罩',
   );
 });

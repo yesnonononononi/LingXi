@@ -103,7 +103,7 @@ function toContent(result) {
 /**
  * 建一个本地 MCP 服务实例。
  *
- * @param automation 由 project-page-preview 暴露的自动化门面（方法名与工具 method 对应）
+ * @param automation 由 project-page 组合根暴露的自动化门面（方法名与工具 method 对应）
  * @param designBridge Design 画布桥接器，未接线时为 null
  */
 function createBrowserMcpServer({automation, designBridge = null}) {

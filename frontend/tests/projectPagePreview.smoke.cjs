@@ -5,7 +5,7 @@ const path = require('node:path');
 const http = require('node:http');
 const net = require('node:net');
 const {app, BrowserWindow, WebContentsView, ipcMain, session} = require('electron');
-const {registerProjectPagePreview} = require('../electron/project-page-preview.cjs');
+const {registerProjectPagePreview} = require('../electron/project-page/index.cjs');
 const output = path.resolve(__dirname, '../node_modules/.tmp/project-page-preview-smoke');
 app.setPath('userData', path.join(output, 'native-profile'));
 app.on('window-all-closed', () => {});

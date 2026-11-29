@@ -1,7 +1,7 @@
 /**
  * 控制台/网络日志的数据加工：级别归一、环形缓冲、条目摘要。
  *
- *纯函数，不碰 Electron API，因此可以直接单测。采集端（project-page-preview）
+ *纯函数，不碰 Electron API，因此可以直接单测。采集端（project-page/page-tab）
  * 与读取端（console/network 工具）共用这一份，避免字段口径两边各写一遍。
  */
 
