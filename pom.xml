@@ -35,7 +35,7 @@
         <!-- 固定 H2 版本，保证 DDL、锁和大文本语义可复现。 -->
         <h2.version>2.5.252</h2.version>
         <lingxi-starter>1.1.8-SNAPSHOT</lingxi-starter>
-        <ddd-starter>1.0.7</ddd-starter>
+        <ddd-starter>1.1.0</ddd-starter>
         <!-- 变异测试（Pitest）：用法与结果解读见 docs/mutation-testing.md -->
         <pitest.version>1.21.1</pitest.version>
         <!-- 覆盖率（JaCoCo）：`mvn -o test` 结束即出报告，报告目录 target/jacoco-report -->
