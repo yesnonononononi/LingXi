@@ -66,14 +66,17 @@ export function buildPluginWorkspaceApi(): PluginWorkspaceApi {
       const read = async (): Promise<string> => {
         const result = await readFile({sessionId, path: request.path, baseUrl: baseUrl(), watchKey});
         if (!result.ok) throw new Error(result.error);
-        if (result.data.truncated) throw new Error('文件过大，无法完整加载');
-        if (result.data.watchId && result.data.watchId !== watchId) {
+        const data = result.data;
+        // 插件工作区读的是文本；图片走预览面板，不在这条契约里，明确报错而不是把字节塞进字符串。
+        if (data.kind === 'image') throw new Error('图片文件不能按文本读取');
+        if (data.truncated) throw new Error('文件过大，无法完整加载');
+        if (data.watchId && data.watchId !== watchId) {
           handlers.delete(watchId);
-          watchId = result.data.watchId;
+          watchId = data.watchId;
           handlers.set(watchId, resync);
           ensureSubscribed();
         }
-        return result.data.content;
+        return data.content;
       };
 
       const content = await read();

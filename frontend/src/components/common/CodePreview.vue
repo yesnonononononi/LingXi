@@ -13,7 +13,10 @@ import type {FilePreviewTab} from '../../types/filePreview';
  */
 const props = defineProps<{ tabs: FilePreviewTab[]; activeId: string; isDark: boolean }>();
 const active = computed(() => props.tabs.find(tab => tab.id === props.activeId));
-const content = computed(() => active.value?.data?.content ?? '');
+const content = computed(() => {
+  const data = active.value?.data;
+  return data?.kind === 'text' ? data.content : '';
+});
 const language = computed(() => resolveCodeLang(active.value?.name ?? ''));
 
 /** 逐行着色结果，与行号一一对应。 */

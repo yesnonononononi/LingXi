@@ -134,6 +134,19 @@ const activeFileIdResolved = computed<string>(() =>
   isFileMode.value ? activeTargetId.value : props.activeId
 );
 const active = computed(() => props.tabs.find(tab => tab.id === activeFileIdResolved.value));
+/** 文本结果：源码 / 差异 / Markdown 三档都要求它，图片标签下为 undefined。 */
+const activeText = computed(() => {
+  const data = active.value?.data;
+  return data?.kind === 'text' ? data : undefined;
+});
+/** 图片结果：面板只负责把它交给 `<img>`，不参与行定位、差异与着色。 */
+const activeImage = computed(() => {
+  const data = active.value?.data;
+  return data?.kind === 'image' ? data : undefined;
+});
+/** 图片解码失败（扩展名是图、内容不是图）：给一次明确说法，别留一片空白。 */
+const imageUnreadable = ref(false);
+watch(activeImage, () => { imageUnreadable.value = false; });
 const activePlanTab = computed<PlanPreviewTab | undefined>(() =>
   isPlanMode.value ? props.planTabs.find(tab => tab.id === activeTargetId.value) : undefined
 );
@@ -367,7 +380,7 @@ const canUseLatest = computed<boolean>(() => canUseDiffView('latest', diffContex
 
 /** 全文与差异合并后的逐行结果；没有全文时不渲染，避免出现「只有 diff 没有文件」的错位视图。 */
 const mergedLines = computed<MergedDiffLine[]>(() =>
-  active.value?.data ? mergeFullFileDiff(active.value.data.content, currentDiff.value.text) : []);
+  activeText.value ? mergeFullFileDiff(activeText.value.content, currentDiff.value.text) : []);
 
 const codeLanguage = computed<string>(() => resolveCodeLang(active.value?.name ?? ''));
 
@@ -398,7 +411,7 @@ const refreshDiffHighlight = async (): Promise<void> => {
   diffLineHtml.value = plainLines(lines.map(line => line.text).join('\n'));
   try {
     const [newLines, oldLines] = await Promise.all([
-      highlightCodeLines(active.value?.data?.content ?? '', language, isDark),
+      highlightCodeLines(activeText.value?.content ?? '', language, isDark),
       highlightCodeLines(
         lines.filter(line => line.kind !== 'add').map(line => line.text).join('\n'),
         language,
@@ -754,7 +767,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
               @click="hasEdit ? setDiffView('source') : selectMarkdownView('source')"
             >{{ t('filePreview.viewSource') }}</button>
           </div>
-          <button type="button" :disabled="!active.data" @click="copy(active.data?.content ?? '')">{{ isCopied ? t('common.copied') : t('common.copy') }}</button>
+          <button v-if="activeText" type="button" :disabled="!activeText" @click="copy(activeText.content)">{{ isCopied ? t('common.copied') : t('common.copy') }}</button>
           <button type="button" :disabled="active.loading" @click="emit('refresh', active)">{{ t('common.refresh') }}</button>
           <button type="button" :title="t('filePreview.openWithSystem')" @click="emit('open')">{{ t('common.open') }}</button>
           <button type="button" :title="t('filePreview.revealInFolder')" @click="emit('reveal')">{{ t('filePreview.reveal') }}</button>
@@ -787,18 +800,28 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
             </template>
           </div>
           <div
-            v-if="!!active.data && showMarkdownPreview"
+            v-if="activeText && showMarkdownPreview"
             class="markdown-preview"
             data-testid="file-markdown-preview"
           >
             <MarkdownRenderer
-              :content="active.data.content"
+              :content="activeText.content"
               :is-dark="isDark"
               :reveal-initial="false"
             />
           </div>
+          <!-- 图片标签：只渲染一张 <img>，源码/差异/行定位一律不参与 -->
+          <div v-if="activeImage" class="image-preview" data-testid="file-image-preview">
+            <img
+              v-if="!imageUnreadable"
+              :src="activeImage.objectUrl"
+              :alt="active?.name ?? ''"
+              @error="imageUnreadable = true"
+            />
+            <div v-else class="preview-placeholder">{{ t('filePreview.imageUnreadable') }}</div>
+          </div>
           <CodePreview
-            v-show="!!active.data && !(hasEdit && isDiffMode) && !showMarkdownPreview"
+            v-show="!!activeText && !(hasEdit && isDiffMode) && !showMarkdownPreview"
             :tabs="tabs" :activeId="activeFileIdResolved" :isDark="isDark"
           />
           <LxSkeleton v-if="active.loading && !active.data" variant="code" :rows="10" :label="t('filePreview.reading')" class="px-4 py-3" />
@@ -809,9 +832,10 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
       <div v-if="hasEdit && currentDiff.truncated && isDiffMode" class="preview-truncated">{{ t('filePreview.diffTruncated') }}</div>
       <footer v-if="active" class="preview-status">
         <span>{{ active.loading ? t('filePreview.refreshing') : active.error && active.data ? t('filePreview.showLastContent') : active.data?.watchId ? t('filePreview.autoRefresh') : t('filePreview.readOnly') }}</span>
-        <span v-if="active.data">{{ active.data.encoding }} · {{ Math.ceil(active.data.size / 1024) }} KB</span>
+        <!-- 图片没有字符编码，报 mime 才有意义 -->
+        <span v-if="active.data">{{ (activeText?.encoding ?? activeImage?.mime) }} · {{ Math.ceil(active.data.size / 1024) }} KB</span>
       </footer>
-      <div v-if="active?.data?.truncated" class="preview-truncated">{{ t('filePreview.truncated') }}</div>
+      <div v-if="activeText?.truncated" class="preview-truncated">{{ t('filePreview.truncated') }}</div>
     </template>
     <!-- 隐藏只暂停显示，页面状态由主进程保留；拖拽时让指针事件留在主页面。滑动期间由 panel 停更原生视图。 -->
     <ProjectPagePreview
@@ -970,6 +994,26 @@ button:disabled { opacity: .4; cursor: default; }
 .file-heading strong { font-size: var(--lx-font-size-xl); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-heading > span { font-size: var(--lx-font-size-sm); color: var(--file-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .code-preview { flex: 1; min-height: 0; overflow: hidden; }
+/*
+ * 图片视图：撑满内容列、居中、不放大到失真。
+ * 棋盘底走中性令牌，透明 PNG 与深色主题下都能看出边界，不需要额外描边。
+ */
+.image-preview {
+  height: 100%;
+  overflow: auto;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  box-sizing: border-box;
+  background-color: color-mix(in srgb, var(--file-line) 20%, transparent);
+}
+.image-preview img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  /* 大图缩小后不要被浏览器再插值糊一层，缩略看清即可，原图用「打开」 */
+  image-rendering: auto;
+}
 .markdown-preview { height: 100%; overflow: auto; padding: 16px 20px; box-sizing: border-box; }
 .preview-placeholder { height: 100%; display: grid; place-items: center; font-size: var(--lx-font-size-lg); color: var(--file-muted); }
 .preview-error { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 16px; font-size: var(--lx-font-size-md); color: #dc2626; background: #ef444410; }

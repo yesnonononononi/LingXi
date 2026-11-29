@@ -15,6 +15,43 @@ const MENTION_IMAGE_MIME_BY_EXT = {
   '.gif': 'image/gif',
 };
 
+/**
+ * 预览框可渲染的图片扩展名 → MIME。
+ *
+ * <p>只登记 Chromium 自己解得出的格式：多收一种解不了的扩展名，用户看到的是「点开一片空白」，
+ * 比明说不支持更糟，所以 tiff / heic 不在表内。</p>
+ *
+ * <p>与 {@link MENTION_IMAGE_MIME_BY_EXT} 刻意不合并：那一份是「随消息发送」的口径，要穿过后端
+ * {@code ImageUploadRules}（只收 png/jpeg/webp/gif），格式比预览窄是硬约束，不是漏改。</p>
+ */
+const PREVIEW_IMAGE_MIME_BY_EXT = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.jfif': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.bmp': 'image/bmp',
+  '.ico': 'image/x-icon',
+  '.svg': 'image/svg+xml',
+  '.avif': 'image/avif',
+  '.apng': 'image/apng',
+};
+
+/** 图片预览体积上限：只在本机渲染，比随消息发送宽得多；再大就超出一次 IPC 的合理成本。 */
+const PREVIEW_IMAGE_MAX_BYTES = 64 * 1024 * 1024;
+
+/**
+ * 「用系统默认程序打开」允许的扩展名。
+ *
+ * <p>Windows 会把部分脚本当程序执行，所以这里只放行文本与图片；其余一律走「定位」让用户自己选编辑器。</p>
+ */
+const OPEN_SAFE_EXTENSIONS = new Set([
+  '.txt', '.md', '.java', '.json', '.yaml', '.yml', '.xml', '.vue', '.ts', '.tsx', '.css', '.scss',
+  '.sql', '.csv', '.log', '.properties', '.kt', '.go', '.rs', '.c', '.h', '.cpp',
+  ...Object.keys(PREVIEW_IMAGE_MIME_BY_EXT),
+]);
+
 /** 会话工作目录缓存时长：展开十个目录要打二十次后端，而这个映射在会话存续期间基本不变。 */
 const WORKSPACE_ROOT_TTL_MS = 30 * 1000;
 /** 缓存条数上限：长期运行不能只进不出。 */
@@ -235,10 +272,36 @@ async function readTextPreview(filePath) {
     const lines = content.split('\n');
     const truncated = stat.size > bytesRead || lines.length > MAX_LINES;
     if (lines.length > MAX_LINES) content = lines.slice(0, MAX_LINES).join('\n');
-    return { path: filePath, content, encoding: decoded.encoding, size: stat.size, truncated };
+    return { kind: 'text', path: filePath, content, encoding: decoded.encoding, size: stat.size, truncated };
   } finally {
     await file.close();
   }
+}
+
+/** 命中预览图片白名单就返回 MIME，否则 null —— 「这份文件按图片读」的唯一判据。 */
+function imageMimeForPreview(filePath) {
+  return PREVIEW_IMAGE_MIME_BY_EXT[path.extname(String(filePath)).toLowerCase()] || null;
+}
+
+/**
+ * 读取图片供预览框渲染。
+ *
+ * <p>返回原始字节而不是 base64：渲染进程转成 blob URL 交给 {@code <img>}，图片既不进模型上下文，
+ * 也不占 DOM 文本；用完由渲染侧 revoke，不留常驻 URL 面。</p>
+ */
+async function readImagePreview(filePath, mime) {
+  const stat = await fsp.stat(filePath);
+  if (!stat.isFile()) throw new Error('所选路径不是文件');
+  if (stat.size === 0) throw new Error('图片文件为空，无法预览');
+  if (stat.size > PREVIEW_IMAGE_MAX_BYTES) throw new Error('图片超过 64 MB，无法在预览框中打开');
+  const buffer = await fsp.readFile(filePath);
+  return {
+    kind: 'image',
+    path: filePath,
+    mime,
+    size: stat.size,
+    bytes: new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength),
+  };
 }
 
 /**
@@ -485,7 +548,10 @@ function registerFilePreview({ ipcMain, shell, getWindow }) {
   };
   ipcMain.handle('file-preview:read', run(async (event, request) => {
     const resolved = await resolveWorkspaceFile(request);
-    const data = await readTextPreview(resolved.filePath);
+    const imageMime = imageMimeForPreview(resolved.filePath);
+    const data = imageMime
+      ? await readImagePreview(resolved.filePath, imageMime)
+      : await readTextPreview(resolved.filePath);
     if (request?.watch === false) return data;
     const key = (resolved.base ? resolved.base + '/' + resolved.sessionId : 'direct') + '/' + resolved.filePath + '/' + request.watchKey;
     let watchId = [...watches].find(([, entry]) => entry.key === key && entry.sender === event.sender)?.[0];
@@ -525,9 +591,7 @@ function registerFilePreview({ ipcMain, shell, getWindow }) {
   }));
   ipcMain.handle('file-preview:open', run(async (_event, request) => {
     const { filePath } = await resolveWorkspaceFile(request);
-    // Windows 会把部分脚本当作程序执行，这些文件只允许定位后自行选择编辑器。
-    const safeExtensions = new Set(['.txt', '.md', '.java', '.json', '.yaml', '.yml', '.xml', '.vue', '.ts', '.tsx', '.css', '.scss', '.sql', '.csv', '.log', '.properties', '.kt', '.go', '.rs', '.c', '.h', '.cpp']);
-    if (!safeExtensions.has(path.extname(filePath).toLowerCase())) throw new Error('该文件请通过“定位”选择编辑器打开');
+    if (!OPEN_SAFE_EXTENSIONS.has(path.extname(filePath).toLowerCase())) throw new Error('该文件请通过“定位”选择编辑器打开');
     const error = await shell.openPath(filePath);
     if (error) throw new Error('没有可用的默认程序，请在文件夹中选择编辑器');
   }));
@@ -538,4 +602,4 @@ function registerFilePreview({ ipcMain, shell, getWindow }) {
   return () => [...watches.keys()].forEach(closeWatch);
 }
 
-module.exports = { registerFilePreview, writeDesignDocument, DESIGN_PATH_PATTERN, resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, readMentionFile, readWorkspaceImage, resolveLocalBase, listWorkspaceDirectory, searchWorkspaceFiles, paginateDirectory, walkWorkspace, clearWorkspaceRootCache, IGNORED_NAMES, MAX_BYTES, MENTION_INLINE_MAX_BYTES, MENTION_IMAGE_MAX_BYTES };
+module.exports = { registerFilePreview, writeDesignDocument, DESIGN_PATH_PATTERN, resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, readImagePreview, imageMimeForPreview, readMentionFile, readWorkspaceImage, resolveLocalBase, listWorkspaceDirectory, searchWorkspaceFiles, paginateDirectory, walkWorkspace, clearWorkspaceRootCache, IGNORED_NAMES, MAX_BYTES, MENTION_INLINE_MAX_BYTES, MENTION_IMAGE_MAX_BYTES, PREVIEW_IMAGE_MIME_BY_EXT, PREVIEW_IMAGE_MAX_BYTES, OPEN_SAFE_EXTENSIONS };

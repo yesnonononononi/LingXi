@@ -116,7 +116,14 @@ export interface WorkspaceImageReadResult {
   bytes: Uint8Array;
 }
 
-export interface FilePreviewData {
+/**
+ * 文本预览结果：源码、差异、Markdown 三档消费的都是这一段。
+ *
+ * <p>`kind` 是判别位而不是可有可无的标记：面板、`CodePreview`、插件工作区读取都按它分派，
+ * 加一种新的文件形态（PDF/音视频）只需扩这个联合，不用在模板里再堆 `v-if`。</p>
+ */
+export interface FileTextPreviewData {
+  kind: 'text';
   path: string;
   content: string;
   encoding: string;
@@ -124,6 +131,37 @@ export interface FilePreviewData {
   truncated: boolean;
   watchId?: string;
 }
+
+/** 主进程读出来的图片：跨进程带的是原始字节，渲染侧转 blob URL 后即丢弃。 */
+export interface FileImagePreviewPayload {
+  kind: 'image';
+  path: string;
+  mime: string;
+  size: number;
+  bytes: Uint8Array;
+  watchId?: string;
+}
+
+/**
+ * 面板持有的图片预览：字节已换成 blob URL。
+ *
+ * <p>URL 由 `useFilePreview` 创建，也必须由它 revoke（关闭标签、重读、卸载三处），
+ * 否则每开一张图就漏一块内存。</p>
+ */
+export interface FileImagePreviewData {
+  kind: 'image';
+  path: string;
+  mime: string;
+  size: number;
+  objectUrl: string;
+  watchId?: string;
+}
+
+/** 跨进程原样返回的读文件结果。 */
+export type FilePreviewPayload = FileTextPreviewData | FileImagePreviewPayload;
+
+/** 面板里持有的读文件结果。 */
+export type FilePreviewData = FileTextPreviewData | FileImagePreviewData;
 
 export type NativeFileResult<T> = { ok: true; data: T } | { ok: false; error: string };
 

@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
-const { resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, readMentionFile, readWorkspaceImage, resolveLocalBase, registerFilePreview, clearWorkspaceRootCache, MAX_BYTES, MENTION_INLINE_MAX_BYTES, MENTION_IMAGE_MAX_BYTES } = require('../electron/file-preview.cjs');
+const { resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, readImagePreview, imageMimeForPreview, readMentionFile, readWorkspaceImage, resolveLocalBase, registerFilePreview, clearWorkspaceRootCache, MAX_BYTES, MENTION_INLINE_MAX_BYTES, MENTION_IMAGE_MAX_BYTES } = require('../electron/file-preview.cjs');
 
 /** 工作目录有 30s 缓存，用例之间必须清掉，否则前一个用例的宿主目录会漏到下一个。 */
 function freshCache() {
@@ -42,6 +42,43 @@ test('读取中文源码和 UTF-16，超出大小或行数时截断，二进制�
   assert.equal(lines.content.split('\n').length, 3000);
   await fs.writeFile(path.join(root, 'binary.bin'), Buffer.from([0, 1, 2, 3]));
   await assert.rejects(readTextPreview(path.join(root, 'binary.bin')), /二进制/);
+});
+
+test('图片按扩展名分流成字节预览，空文件明确拒绝，open 放行图片', async t => {
+  const { root } = await fixture(t);
+  const pngPath = path.join(root, 'shot.PNG');
+  const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x2a, 0x2a]);
+  await fs.writeFile(pngPath, pngBytes);
+  assert.equal(imageMimeForPreview(pngPath), 'image/png', '扩展名大小写不敏感');
+  assert.equal(imageMimeForPreview(path.join(root, 'note.bin')), null, '未命中白名单仍走文本读取');
+  assert.equal((await readTextPreview(path.join(root, 'sample.java'))).kind, 'text');
+  await fs.writeFile(path.join(root, 'empty.png'), '');
+  await assert.rejects(readImagePreview(path.join(root, 'empty.png'), 'image/png'), /为空/);
+
+  const handlers = new Map();
+  const opened = [];
+  const sender = new EventEmitter();
+  sender.isDestroyed = () => false;
+  sender.send = () => {};
+  const stop = registerFilePreview({
+    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+    shell: { openPath: async file => { opened.push(file); return ''; }, showItemInFolder: () => {} },
+    getWindow: () => ({ isDestroyed: () => false, webContents: sender }),
+  });
+  t.after(stop);
+  const event = { sender };
+  // 绝对路径直读，不触达会话与本地服务
+  const image = await handlers.get('file-preview:read')(event, { path: pngPath, watchKey: 'img-tab', watch: false });
+  assert.equal(image.ok, true);
+  assert.equal(image.data.kind, 'image');
+  assert.equal(image.data.mime, 'image/png');
+  assert.deepEqual([...image.data.bytes], [...pngBytes]);
+  const text = await handlers.get('file-preview:read')(event, { path: path.join(root, 'sample.java'), watchKey: 'text-tab', watch: false });
+  assert.equal(text.data.kind, 'text');
+
+  const openImage = await handlers.get('file-preview:open')(event, { path: pngPath });
+  assert.equal(openImage.ok, true, '图片要能交给系统看图工具');
+  assert.equal(opened.length, 1);
 });
 
 test('相对路径仍被工作区约束：拒绝目录穿越与目录联接', async t => {

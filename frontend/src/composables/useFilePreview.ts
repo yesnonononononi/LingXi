@@ -3,7 +3,34 @@ import {getApiBaseUrl} from '../utils/apiConfig';
 import {createLocalId} from '../utils/ids';
 import {t} from '../i18n';
 import {toFilePreviewIpcRequest} from '../types/filePreview';
-import type {FilePreviewOpenRequest, FilePreviewTab} from '../types/filePreview';
+import type {FilePreviewData, FilePreviewOpenRequest, FilePreviewPayload, FilePreviewTab} from '../types/filePreview';
+
+/**
+ * 把主进程返回的读取结果转成面板持有的形态。
+ *
+ * <p>图片在这里变成 blob URL：字节只在本次调用里活一次，之后既不留内存也不进 DOM 文本。
+ * URL 的创建权归本 composable，撤销权也归它（见 `releaseTabData` 的三处调用）。</p>
+ */
+const toTabData = (payload: FilePreviewPayload): FilePreviewData => {
+  if (payload.kind !== 'image') return payload;
+  const bytes = payload.bytes instanceof Uint8Array
+    ? payload.bytes
+    : new Uint8Array(payload.bytes as unknown as ArrayLike<number>);
+  return {
+    kind: 'image',
+    path: payload.path,
+    mime: payload.mime,
+    size: payload.size,
+    // slice() 复制一份：既脱开 IPC 传来的可共享 buffer，也是 Blob 唯一稳妥的入参形态
+    objectUrl: URL.createObjectURL(new Blob([bytes.slice()], {type: payload.mime})),
+    watchId: payload.watchId,
+  };
+};
+
+/** 释放标签持有的图片 URL；文本结果没有可释放的东西。 */
+const releaseTabData = (data?: FilePreviewData): void => {
+  if (data?.kind === 'image' && data.objectUrl) URL.revokeObjectURL(data.objectUrl);
+};
 
 export function useFilePreview() {
   const fileTabs = ref<FilePreviewTab[]>([]);
@@ -33,7 +60,8 @@ export function useFilePreview() {
         return;
       }
       if (tab.data?.watchId && tab.data.watchId !== result.data.watchId) void api.unwatchFile?.(tab.data.watchId);
-      tab.data = result.data;
+      releaseTabData(tab.data);
+      tab.data = toTabData(result.data);
     } catch (error) {
       tab.error = error instanceof Error ? error.message : t('filePreview.readFailed');
     } finally {
@@ -84,6 +112,7 @@ export function useFilePreview() {
     const tab = fileTabs.value[index];
     if (!tab) return;
     if (tab.data?.watchId) void window.electronAPI?.unwatchFile?.(tab.data.watchId);
+    releaseTabData(tab.data);
     fileTabs.value.splice(index, 1);
     if (activeFileId.value === id) activeFileId.value = fileTabs.value[Math.min(index, fileTabs.value.length - 1)]?.id ?? '';
     if (!fileTabs.value.length) filePreviewOpen.value = false;
@@ -107,6 +136,7 @@ export function useFilePreview() {
     unsubscribe?.();
     for (const tab of fileTabs.value) {
       if (tab.data?.watchId) void window.electronAPI?.unwatchFile?.(tab.data.watchId);
+      releaseTabData(tab.data);
     }
     fileTabs.value = [];
   });

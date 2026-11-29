@@ -7,8 +7,8 @@
 
 import type {
   DesignDocumentWriteRequest,
-  FilePreviewData,
   FilePreviewIpcRequest,
+  FilePreviewPayload,
   MentionFileReadRequest,
   MentionFileReadResult,
   NativeFileResult,
@@ -140,7 +140,7 @@ export interface ElectronShortcutsAPI {
 
 export interface ElectronAPI {
 
-  previewFile?: (request: FilePreviewIpcRequest) => Promise<NativeFileResult<FilePreviewData>>;
+  previewFile?: (request: FilePreviewIpcRequest) => Promise<NativeFileResult<FilePreviewPayload>>;
   openFile?: (request: FilePreviewIpcRequest) => Promise<NativeFileResult<void>>;
   revealFile?: (request: RevealFileRequest) => Promise<NativeFileResult<void>>;
   unwatchFile?: (watchId: string) => Promise<NativeFileResult<void>>;
