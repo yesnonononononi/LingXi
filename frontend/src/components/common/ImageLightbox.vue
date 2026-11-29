@@ -20,7 +20,7 @@ const props = withDefaults(defineProps<{
   open: boolean;
   /** 大图地址；关闭后宿主可继续保留，dialog 元素因此不重建（焦点回收要靠它）。 */
   src: string;
-  /** 可读名称（文件名或图片说明），用于对话框 `aria-label` 与标题行。 */
+  /** 可读名称（文件名或图片说明）：只用于对话框 `aria-label` 与右键菜单的默认文件名，界面上不展示。 */
   name: string;
   /** 追加在 dialog 元素上的类名，供既有样式钩子沿用时使用。 */
   dialogClass?: string;
@@ -107,7 +107,6 @@ const handleKeydown = (event: KeyboardEvent): void => {
       @keydown="handleKeydown"
     >
       <div class="lx-image-lightbox__toolbar">
-        <span class="lx-image-lightbox__name text-lx-fs-lg">{{ name }}</span>
         <button
           type="button"
           autofocus
@@ -151,14 +150,10 @@ const handleKeydown = (event: KeyboardEvent): void => {
 .lx-image-lightbox__toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  /* 只剩关闭按钮：靠右对齐，别让 justify-content: space-between 把它顶到左边。 */
+  justify-content: flex-end;
   gap: 1rem;
   margin-bottom: 0.75rem;
-}
-
-.lx-image-lightbox__name {
-  min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 .lx-image-lightbox__close {

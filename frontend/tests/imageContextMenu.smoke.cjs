@@ -130,6 +130,25 @@ window.ready = true;`);
   assert(items[0].text === '复制图片', '文案未走中文 i18n: ' + items[0].text);
   assert(items[1].text === '保存图片', '文案未走中文 i18n: ' + items[1].text);
 
+  // 1b. 浮层必须真的在 top layer：小对话框装不下时也不许被它的 overflow 裁掉、盖住
+  const menuShape = await evaluate(`(() => {
+    const menu = window.menu();
+    const rect = menu.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    return {
+      popover: menu.matches(':popover-open'),
+      hitInsideMenu: !!hit && (hit === menu || menu.contains(hit)),
+      right: rect.right, bottom: rect.bottom,
+      viewportWidth: window.innerWidth, viewportHeight: window.innerHeight,
+    };
+  })()`);
+  assert(menuShape.popover === true, '菜单必须是 top layer 的 popover，否则会被 dialog 的 overflow 裁成半截');
+  assert(menuShape.hitInsideMenu === true, '菜单中心点被别的东西挡住了：说明它没进 top layer 或被祖先裁切');
+  assert(
+    menuShape.right <= menuShape.viewportWidth && menuShape.bottom <= menuShape.viewportHeight,
+    '菜单不得溢出视口: ' + JSON.stringify(menuShape)
+  );
+
   // 2. 浮层必须挂进那个模态 dialog，否则会被 top layer 盖住（看得见也点不到）
   const inDialog = 'window.menu().closest("dialog") === document.querySelector("dialog[data-testid=smoke-lightbox]")';
   assert(await evaluate(inDialog) === true, '菜单必须挂在模态 dialog 内部（top layer 契约）');
@@ -162,7 +181,7 @@ window.ready = true;`);
 
   // 6. 右键对话框里的非图片区域：不弹图片菜单（落点判定不能按「对话框开着」猜）
   await run(`window.setOpen(true)`);
-  await run(`window.rightClick('dialog[data-testid=smoke-lightbox] .lx-image-lightbox__name')`);
+  await run(`window.rightClick('dialog[data-testid=smoke-lightbox] .lx-image-lightbox__toolbar')`);
   const strayItems = await evaluate('window.menu() ? window.menuItems() : []');
   assert(strayItems.every(item => item.command !== 'copyImage'), '非图片落点不该出现图片菜单');
 

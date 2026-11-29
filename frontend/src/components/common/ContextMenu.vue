@@ -6,7 +6,13 @@
  * 因为这两件事必须成对存在：少一个监听就少一个菜单，多一份监听就会弹出两份。
  * 规则与状态见 {@link ../../utils/contextMenu} 与 {@link ../../composables/useContextMenu}。</p>
  *
- * <p>浮层默认挂到 body；落点在模态 dialog 内时改挂进那个 dialog（见 {@link mountTarget}）。</p>
+ * <p>浮层默认挂到 body；落点在模态 dialog 内时改挂进那个 dialog（见 {@link mountTarget}），
+ * 否则 body 里的节点随文档一起被 `showModal()` 判定为 inert —— 看得见也点不到。</p>
+ *
+ * <p>但它**同时必须是 top layer 的 popover**（`popover="manual"` + `showPopover()`）。只挂进 dialog
+ * 不够：dialog 自己带了 `overflow: auto` / `transform`，`position: fixed` 的子节点会被当成它的局部坐标
+ * 并被它的边界裁掉 —— 图片预览那种小对话框上右键，菜单只露一半就是这个原因。进了 top layer 之后
+ * 坐标重新按视口解释，也就不会再被任何祖先裁切。</p>
  *
  * <p>三个不能动的细节：① 菜单本身用 `pointerdown.prevent` 吞掉按下，否则输入框失焦、
  * 粘贴会落空；② 只有真的弹出才 `preventDefault`，让 Monaco 等自带菜单的区域先声明主权
@@ -60,6 +66,20 @@ const syncPosition = (): void => {
 };
 
 /**
+ * 把浮层送进 top layer。
+ *
+ * <p>必须早于测量：还没 `showPopover()` 的 popover 元素是 `display: none`，量出来的宽高全是 0，
+ * 夹取坐标就会按 0 尺寸算，菜单反而贴到屏幕边上。</p>
+ */
+const showMenuPopover = (): void => {
+  const element = menuRef.value;
+  if (!element || element.matches(':popover-open')) {
+    return;
+  }
+  element.showPopover();
+};
+
+/**
  * 落位后再校一轮。
  *
  * <p>和 `ActionMenu` 同一个坑：浮层是 `position: fixed`，祖先一旦带 `backdrop-filter`
@@ -93,6 +113,7 @@ watch(
     position.value = {x: state.x, y: state.y};
     activeIndex.value = firstEnabledIndex();
     await nextTick();
+    showMenuPopover();
     await settlePosition();
   },
   {immediate: true}
@@ -214,7 +235,8 @@ const itemClass = (index: number, disabled: boolean): string[] => [
       role="menu"
       aria-orientation="vertical"
       data-slot="context-menu"
-      class="fixed z-[1000] flex flex-col gap-0.5 min-w-[8.5rem] rounded-lx-md border p-1 lx-material-popover border-lx-border-strong"
+      popover="manual"
+      class="lx-context-menu fixed z-[1000] flex flex-col gap-0.5 min-w-[8.5rem] rounded-lx-md border p-1 lx-material-popover border-lx-border-strong"
       :style="{left: position.x + 'px', top: position.y + 'px'}"
       @pointerdown.prevent
       @contextmenu.prevent
@@ -233,3 +255,14 @@ const itemClass = (index: number, disabled: boolean): string[] => [
     </div>
   </Teleport>
 </template>
+
+<style scoped>
+/*
+ * popover 的 UA 默认样式是「inset: 0 + margin: auto」——那是把浮层居中用的，
+ * 会把下面 left/top 的内联坐标顶掉。这里让位，位置只由 left/top 决定。
+ */
+.lx-context-menu {
+  inset: auto;
+  margin: 0;
+}
+</style>

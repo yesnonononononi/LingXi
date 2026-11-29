@@ -256,6 +256,23 @@ test('IM-6 浮层挂载目标是动态的，且命令派发走统一的 runMenuC
   );
 });
 
+test('IM-7 浮层必须是 top layer 的 popover，且先进 top layer 再测量', () => {
+  const source = readSource('../src/components/common/ContextMenu.vue', 'role="menu"');
+  assert.ok(
+    source.includes('popover="manual"'),
+    '菜单必须声明 popover="manual"：进了 top layer 才不会被模态 dialog 的 overflow 裁成半截'
+  );
+  assert.ok(source.includes('showPopover()'), '菜单必须在挂载后调用 showPopover() 把它送进 top layer');
+  // 未 showPopover 的 popover 是 display:none，此时测出来的宽高全是 0，夹取坐标会算错
+  const shown = source.indexOf('showMenuPopover();');
+  const measured = source.indexOf('await settlePosition();');
+  assert.ok(shown > 0 && measured > shown, '必须 showMenuPopover() 之后再 settlePosition()，顺序反了就按 0 尺寸夹取');
+  assert.ok(
+    source.includes('inset: auto'),
+    '必须覆盖 popover 的 UA 默认 inset:0 —— 否则内联 left/top 会被居中样式顶掉'
+  );
+});
+
 // ───────────────────────── 本地文件链接菜单（在文件管理器中打开） ─────────────────────────
 
 test('LF-1 本地文件链接恒出「在文件管理器中打开」一项，且不预先灰掉', () => {
