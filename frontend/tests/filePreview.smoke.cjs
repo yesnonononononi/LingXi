@@ -308,6 +308,30 @@ const imageMessage = { id: 'image-message', role: 'assistant', content: ${JSON.s
   }))()`);
   assert.match(zoomedState.label, /%$/, '放大后标签要显示当前百分比');
   assert.ok(zoomedState.width > fitState.width, '放大必须真的变宽');
+
+  // 缩小到远小于容器：必须围绕中心等比缩小（居中），不是贴在左上角
+  await window.webContents.executeJavaScript(`(() => {
+    const out = document.querySelector('[data-testid="file-preview-zoom-out"]');
+    for (let i = 0; i < 8; i++) out.click();
+  })()`);
+  const shrunkState = await window.webContents.executeJavaScript(`(() => {
+    const box = document.querySelector('[data-testid="file-image-preview"]').getBoundingClientRect();
+    const image = document.querySelector('[data-testid="file-image-preview"] img').getBoundingClientRect();
+    return {
+      label: document.querySelector('[data-testid="file-preview-zoom-label"]').textContent.trim(),
+      leftGap: Math.round(image.left - box.left),
+      rightGap: Math.round(box.right - image.right),
+      topGap: Math.round(image.top - box.top),
+      bottomGap: Math.round(box.bottom - image.bottom),
+      width: Math.round(image.width),
+    };
+  })()`);
+  assert.ok(shrunkState.width < fitState.width, '缩到最后必须比适应窗口更小');
+  assert.ok(Math.abs(shrunkState.leftGap - shrunkState.rightGap) <= 2,
+    `水平方向要居中：左 ${shrunkState.leftGap} / 右 ${shrunkState.rightGap}`);
+  assert.ok(Math.abs(shrunkState.topGap - shrunkState.bottomGap) <= 2,
+    `垂直方向要居中：上 ${shrunkState.topGap} / 下 ${shrunkState.bottomGap}`);
+
   await window.webContents.executeJavaScript('document.querySelector(\'[data-testid="file-preview-zoom-label"]\').click()');
   await waitFor('!document.querySelector(\'[data-testid="file-image-preview"]\').classList.contains("is-zoomed")');
   assert.equal(

@@ -1078,13 +1078,18 @@ button:disabled { opacity: .4; cursor: default; }
   max-height: 100%;
   object-fit: contain;
 }
-/* 放大档：容器改成可滚动，居中会吃掉左上角，改从左上起排 */
+/*
+ * 放大档：容器可滚动，但**不能用 align-items/justify-content 居中** —— 内容超出容器时
+ * 居中对齐会把左上角推到滚动区之外，永远滚不到。所以交给 img 的 `margin:auto`：
+ * 小于容器时自动外边距吸收剩余空间（居中），大于容器时 auto 归零，从左上起排且能滚到四角。
+ */
 .image-preview.is-zoomed {
-  display: block;
   overflow: auto;
+  align-items: flex-start;
+  justify-content: flex-start;
 }
 .image-preview.is-zoomed img {
-  margin: 0;
+  margin: auto;
 }
 .image-zoom {
   display: inline-flex;
