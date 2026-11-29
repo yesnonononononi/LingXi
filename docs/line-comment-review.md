@@ -1,0 +1,134 @@
+# 文件预览行评论送审 Agent
+
+本文件描述 `LingXi` 文件预览面板「对某一行写评论 → 交给指定会话的 agent 评审/解释/修改」这条链路的接口契约、校验口径、投递方式与前端状态机。
+所有结论均对应 `src/main/java/com/summit/dp/workflow/`（`api/request/LineReviewRequest`、`api/controller/LineReviewController`、`application/linereview/`）、`frontend/src/components/chat/FilePreviewPanel.vue`、`CodeLineMenu.vue`、`LineCommentDialog.vue` 与 `frontend/electron/file-preview.cjs` 的现有实现。
+
+## 一、设计边界（先看这五条不变量）
+
+1. **评论就是要求，不预设意图**。请求里没有 `mode`（REVIEW / EXPLAIN / MODIFY 一律不存在）：「这里该判空」是要评审，「这行为什么这么写」是要解释，「帮我改成 Optional」是要动手。由模型读评论文本自行判断，服务端不替用户分类，也不为三种意图各开一个端点。
+2. **代码内容只从磁盘取**。请求只带 `path + line`，**不带行内容**。界面快照可能已经过期（文件刚被 agent 改过），也可能被伪造；写进 prompt 会让模型读到不存在的代码。
+3. **一次请求只锚定一个文件**。`path` 在请求顶层，行评论是它的数组；把 `path` 塞进每条评论里只是重复同一个前缀，徒增校验分支。多文件评审 = 多次请求。
+4. **不新建执行链**。校验完的评论被渲染成一条普通用户消息，交给既有的 `ChatService#acceptCommand`：排队、停止、暂停、事件流、幂等键、上下文装配、token 审计全部继承，不在旁边另起一条并行通道。
+5. **评论草稿不落库**。前端只存在面板内存里（按文件路径分组），面板关闭即丢；发送成功后立刻清掉该文件的草稿。没有草稿表、没有迁移、没有「以为发过了」的幽灵状态。
+
+## 二、接口契约
+
+### 1. 请求
+
+`POST /a/line-review`（JSON body，与 `/a/file-edits/rollback/*` 同形；不用 multipart，因为没有字节）
+
+```json
+{
+  "sessionId": 1721,
+  "path": "frontend/src/App.vue",
+  "comments": [
+    { "line": 42, "comment": "这里定时器没清" },
+    { "line": 57, "comment": "为什么不用 ref" }
+  ]
+}
+```
+
+对应 `com.summit.dp.workflow.api.request.LineReviewRequest(Long sessionId, String path, List<LineComment> comments)`，`LineComment(Integer line, String comment)`。
+
+- `path`：本机绝对路径，或相对会话工作目录的路径（解析规则见第三节）。
+- `line`：1 起。同一行写多条评论时后者覆盖前者——行评论的粒度就是一行一条。
+- 响应：`Result<ChatAcceptanceVO>`，与 `/a/completion/commands` 同形态：**同步受理、异步执行、不建请求级流**。回执只说明「已进该会话的执行队列」，内容走目标会话的事件流与历史接口。
+
+### 2. 落定后的产物（`ValidatedLineReview`）
+
+校验通过后，客户端原文里只剩两样东西：**评论文本**与**服务端读到的行内容**。
+
+```java
+record ValidatedLineReview(long sessionId, String absolutePath, List<ResolvedComment> comments)
+record ResolvedComment(int line, String code, String comment)
+```
+
+## 三、前置校验流水线（`LineReviewValidator` + `SourceLineReader`）
+
+校验只有一个入口，全部抛 `ClientException`（会话不存在为 `AccessDeniedException`，与 `RequestPreparer#requireSession` 同口径），顺序不能调换：**先解析目录，再解析文件**，顺序反了会把「没有工作目录」误报成「文件不存在」。
+
+| # | 校验 | 失败文案基调 |
+| --- | --- | --- |
+| 1 | `sessionId` 非空，且会话存在 | 缺少会话标识 / 会话不存在 |
+| 2 | 会话 → `workspaceId` → `WorkspaceVO.workDir` 可解析 | 该会话没有绑定工作目录，无法定位代码 |
+| 3 | `path` 非空、无 `\0`、是**文件**不是目录 | 文件路径不合法 / 所选路径不是文件 |
+| 4 | `comments` 非空且 ≤ **50** 条 | 至少要有一条行评论 / 一次最多提交 50 条 |
+| 5 | 每条 `line ≥ 1`、`comment` 去空白后非空且 ≤ **2000 codePoint** | 评论内容不能为空 / 单条评论不能超过 2000 个字符 |
+| 6 | 行号 ≤ 实际行数（超界直接拒，不静默夹取） | 第 N 行超出文件范围（共 M 行） |
+| 7 | 渲染后的 prompt 过 `ChatInputRules#check` | 复用 `lingxi.chat.input-max-chars`（默认 200000） |
+
+### 路径与编码口径：与 Electron 预览器同源
+
+跑评审批次的代码不在渲染进程，而是后端自己读盘（后端与预览器同机）。两条边必须一字不差，否则会出现「预览能看、评审被拒」：
+
+| 场景 | 规则 | 对应实现 |
+| --- | --- | --- |
+| 绝对路径 | 整机只读放行，只要求是真实文件 | `SourceLineReader#resolve` ↔ `resolveAbsoluteFile` |
+| 相对路径 | 锚定会话工作目录；先按字面判 `../` 越界，再按 `realpath` 判一次（防符号链接/目录联接逃逸） | `resolve` 两段判断 ↔ `resolveContainedFile` |
+| 编码 | UTF-8 严格解码，失败回落 GB18030，仍失败即拒 | `decode` ↔ `decodeTextBuffer` |
+| 二进制 | 出现除 `\n \r \t` 之外的控制字符即拒 | 同上 |
+| 体积 | 单文件 > **5 MB** 拒绝（预览只显示前 3000 行，读整个大日志没有意义） | `MAX_FILE_BYTES` |
+| 行尾 | `\r\n` / `\r` 归一成 `\n`；末尾换行不多算一行 | `splitLines` |
+
+## 四、prompt 渲染（`LineReviewPrompt`）
+
+头部是**中性祈使句**，不预设「请评审」——否则「帮我把这行改掉」会被当成只读请求：
+
+```text
+请处理下面这些代码行评论：评论就是要求，逐条给出结论。
+
+- [App.vue:42](/D:/Code/LingXi/frontend/src/App.vue:42) 当前内容：「onMounted(() => {…})」
+  评论：这里定时器没清
+```
+
+- 链接用产品自己的本地文件链接语法（见 `RenderSyntaxPrompt`），用户点开会打开右侧预览并定位到该行；路径里的空格转 `%20`。
+- 行内容去首尾空白后**截断 200 字符**：压缩过的单行 js 能有几万字符，不截断一条评论就能把 prompt 撑爆。
+- 用「」包住代码而不是反引号：代码自身可能带反引号，围栏会被提前闭合。
+
+## 五、投递链路
+
+```mermaid
+flowchart TD
+    A["预览面板行右键"] --> B["CodeLineMenu：添加/修改评论"]
+    B --> C["LineCommentDialog：行原文取自面板已载入内容"]
+    C --> D["面板内存草稿 Record&lt;path, LineCommentDraft[]&gt;"]
+    D --> E["选中目标会话 → 发送 POST /a/line-review"]
+    E --> F["LineReviewValidator：会话→工作目录→路径→行号→评论"]
+    F -->|拒绝| G["ClientException → 面板红字提示，草稿保留"]
+    F -->|通过| H["SourceLineReader 读盘取行真值"]
+    H --> I["LineReviewPrompt 渲染用户消息"]
+    I --> J["ChatInputRules.check(长度)"]
+    J --> K["ChatService#acceptCommand（复用受理链）"]
+    K -->|空闲| L["同步受理 → 轮次落库 → 异步执行"]
+    K -->|繁忙| M["进待发送队列，按既有调度派发"]
+    L --> N["目标会话事件流 + 历史接口呈现结果"]
+    M --> N
+```
+
+`commandId` 由后端用雪花 ID 生成：这个入口没有「用户手抖点两次」的语义，不需要像输入框那样做前端判重。
+
+## 六、前端交互与状态
+
+| 环节 | 实现 | 关键约束 |
+| --- | --- | --- |
+| 行右键 | `CodePreview` 的 `.code-line` 抛 `line-menu {line, x, y}` | 只抛坐标与行号，行组件不持有评论状态 |
+| 行菜单 | `CodeLineMenu.vue`（Teleport + 实测夹取 + 捕获阶段 outside-close） | `prevent.stop` 吞掉 contextmenu，与全站 `ContextMenu.vue` 互斥——那套是「落点探测 + 文本/图片命令」，硬塞行菜单会让它多一条与文本无关的分支 |
+| 输入框 | `LineCommentDialog.vue`（`LxModal`） | 回显该行原文；已有评论时给出「删除评论」；空内容不可保存 |
+| 草稿 | 面板内 `Record<path, LineCommentDraft[]>` | 切标签不丢；面板关闭即丢；按行号升序 |
+| 行标记 | `.code-line.is-commented` 只点亮行号列 | 评论不是代码状态，不把整行染成告警色 |
+| 送审栏 | 有草稿才出现：条数 + 会话下拉 + 发送 | 发送成功清掉该文件草稿并提示目标会话名；失败保留草稿并显示原因 |
+
+### 跨会话发送的副作用（必须知道）
+
+目标会话默认跟随当前会话，也可在下拉里改投别的会话。此时**本端没有订阅那个会话的事件流**（`useChatSending` 的 `ensureSubscribed` 只管当前会话）：
+
+- 结果不会丢：轮次已落库，切过去后按历史回查对齐（`subscribe` 明确只投递挂上之后的事件）；
+- 所以提示语只能写「已发送到「会话名」，切到该会话查看结果」，**不能**暗示当前页面会有实时流；
+- 切换聊天会话会重置送审目标（`watch(props.sessionId)`）——留在上一个会话才是最难事后发现的错。
+
+## 七、已知取舍与后续可做的事
+
+- **没有意图分类**：模型对「评审/解释/改代码」的判别靠评论语义，会比显式 `mode` 飘一些。补救方向是让用户在评论里带动词，而不是回头加协议字段。
+- **草稿不持久化**：关面板即丢是有意的；若将来要求「关掉再打开还在」，先在 `session_draft` 旁边加一张评论草稿表，别把它塞进现有 draft JSON。
+- **一次一个文件**：多文件评审目前是多次发送，各自计入目标会话队列。
+- **回归口径**：改动这条链路先跑 `npm run test:file-preview`（`frontend/tests/filePreview.smoke.cjs` 内含「行右键 → 写评论 → 行号标出 → 送审栏出现」断言）与 `LineReviewValidatorTest`。
