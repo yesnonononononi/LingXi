@@ -210,6 +210,10 @@ const emit = defineEmits<{
   (e: 'clearGoal'): void;
   /** 输入框失焦：宿主据此把当前内容写回会话草稿（草稿不做定时保存）。 */
   (e: 'inputBlur'): void;
+  /** 打开/收起侧栏对话（/side-chat）：宿主决定来源会话与面板开合 */
+  (e: 'openSideChat'): void;
+  /** 打开定时任务面板（/scheduled-tasks）：宿主负责弹窗开合 */
+  (e: 'openScheduledTasks'): void;
 }>();
 
 defineSlots<{
@@ -990,6 +994,30 @@ const allCommands = computed<CommandItem[]>(() => {
     desc: t('chat.command.optimizePrompt'),
     icon: CHAT_COMMAND_ICONS['optimize-prompt'],
     action: () => { void promptOptimization.optimize(); }
+  },
+  {
+    id: 'side-chat',
+    name: 'side-chat',
+    desc: t('chat.command.sideChat'),
+    icon: CHAT_COMMAND_ICONS['side-chat'],
+    action: () => {
+      // 侧栏对话挂在来源会话的上下文上：没有会话就没有可挂的基架，先挡住再让宿主开面板。
+      if (props.hasActiveSession === false) {
+        void notice(t('chat.command.sideChatNeedsSession'));
+        return;
+      }
+      emit('openSideChat');
+    }
+  },
+  {
+    id: 'scheduled-tasks',
+    name: 'scheduled-tasks',
+    desc: t('chat.command.scheduledTasks'),
+    icon: CHAT_COMMAND_ICONS['scheduled-tasks'],
+    action: () => {
+      // 定时任务是全局管理面（不依赖当前会话），所以这里不做会话闸门。
+      emit('openScheduledTasks');
+    }
   }
 ];
   const mappedPluginCommands: CommandItem[] = [];
@@ -1802,7 +1830,7 @@ const handleSend = () => {
     // 「不接受正文」的命令被塞了正文：拒绝执行并保留原文。吞掉正文发一次压缩，
     // 用户看到的会是「我写的要求没了，上下文却莫名其妙被压了」。
     if (hasUnexpectedCommandBody({ name: draft.command, body: draft.text })) {
-      void notice(t('chat.command.compactRejectsBody'));
+      void notice(t('chat.command.noBodyRejects', {name: draft.command}));
       focusInput();
       return;
     }

@@ -106,40 +106,8 @@
             @dblclick="startHeaderTitleRename"
           >{{ headerSessionName }}</h1>
           <div class="flex shrink-0 items-center gap-0.5">
-            <!-- 侧栏聊天入口：以当前会话已提交的上下文开一条不打断主会话的旁路对话 -->
-            <button
-              v-if="currentActiveSession?.id != null"
-              type="button"
-              data-testid="side-chat-entry"
-              :aria-label="t('chat.sideChat.entry')"
-              :title="t('chat.sideChat.entryTip')"
-              :aria-pressed="sideChatSourceId === String(currentActiveSession.id)"
-              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer"
-              :class="sideChatSourceId === String(currentActiveSession.id)
-                ? 'bg-lx-surface-active/80 dark:bg-lx-surface-elevated text-lx-primary'
-                : 'text-lx-tertiary hover:text-lx-primary dark:hover:text-lx-primary-soft hover:bg-lx-surface-sunken/90 dark:hover:bg-lx-surface-elevated/90'"
-              @click="handleToggleSideChatFromHeader"
-            >
-              <svg class="w-3.5 h-3.5 opacity-75" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H12l-4.5 3.5V16H6.5A2.5 2.5 0 0 1 4 13.5v-7Z" />
-              </svg>
-              <span>{{ t('chat.sideChat.entry') }}</span>
-            </button>
-            <!-- 定时任务管理与审计入口：常驻顶栏，独立于普通会话侧栏 -->
-            <button
-              type="button"
-              data-testid="scheduled-tasks-entry"
-              :aria-label="t('chat.scheduledTasks.entry')"
-              :title="t('chat.scheduledTasks.entry')"
-              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer text-lx-tertiary hover:text-lx-primary dark:hover:text-lx-primary-soft hover:bg-lx-surface-sunken/90 dark:hover:bg-lx-surface-elevated/90"
-              @click="isScheduledTasksModalOpen = true"
-            >
-              <svg class="w-3.5 h-3.5 opacity-75" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <circle cx="12" cy="12" r="8.5" stroke-width="1.8" />
-                <polyline points="12 7.5 12 12 15 13.8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
-              <span>{{ t('chat.scheduledTasks.entry') }}</span>
-            </button>
+            <!-- 侧栏对话与定时任务没有顶栏按钮：两者都是「打开一个面板」的一次性动作，
+                 统一收进输入栏的快捷指令（/side-chat、/scheduled-tasks），顶栏只留常驻的用量审计与预览开关。 -->
             <!-- 用量审计入口：与预览开关并排。面板是绝对定位抽屉，故入口始终留在入口行里，
                  收起后由它重新打开（面板自带的「收起」按钮只负责关）。 -->
             <button
@@ -460,6 +428,8 @@
               @openSettings="handleOpenSettings"
               @openSettingsTab="handleOpenSettingsTab"
               @updateAccessMode="handleUpdateAccessMode"
+              @openSideChat="handleToggleSideChatFromInput"
+              @openScheduledTasks="isScheduledTasksModalOpen = true"
             />
           </div>
         </div>
@@ -738,8 +708,8 @@ const openSideChat = (sourceId: string | null | undefined, name: string, isSubSe
   sideChatSourceId.value = String(sourceId);
 };
 
-/** 顶栏入口：来源＝当前根会话。 */
-const handleToggleSideChatFromHeader = (): void => {
+/** 快捷指令 `/side-chat` 的入口：来源＝当前根会话（再触发一次即收起，panel 里也可自行关闭）。 */
+const handleToggleSideChatFromInput = (): void => {
   const session = currentActiveSession.value;
   if (!session || session.id == null) return;
   openSideChat(String(session.id), session.title || '', false);

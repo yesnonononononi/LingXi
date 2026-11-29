@@ -86,7 +86,7 @@ flowchart TD
 1. **后端推送**：`ScheduledTaskSettlementService` 发布共享事件 `com.summit.dp.shared.event.ScheduledTaskNotificationEvent`（避免 `session` 模块反向依赖 `workflow`），由 `ApplicationEventStream#onScheduledTaskNotification` 在事务提交后经 `/application/events`（事件名 `SCHEDULED_TASK`）推向所有活跃客户端。
    **定义变更另走一条**：`ScheduledTaskService` 的 create / update / pause / resume / delete 都发布 `ScheduledTaskChangedEvent`（动作 `CREATED` / `UPDATED` / `PAUSED` / `RESUMED` / `DELETED`），由 `ApplicationEventStream#onScheduledTaskChanged` 以事件名 `SCHEDULED_TASK_CHANGED` 推送。两者分开：执行进度由通知事件负责，定义变更不会被 5 秒扫表刷成噪音。
 2. **前端订阅与浮层**：`useApplicationSessionStore` 接收 `SCHEDULED_TASK` 并分发给 `useScheduledTaskNotifications`；纯逻辑队列 `ScheduledTaskNoticeFeed` 按 `eventId` 去重、最多保留 3 条、20 秒自动过期，渲染为左上角 `ScheduledTaskNoticeCard`，点击直达对应 `sessionId` 审计。同一个 store 另分发 `SCHEDULED_TASK_CHANGED`，`ScheduledTasksModal` 只在打开期间订阅「定义变更 + 执行通知」两类事件并重取列表 —— 于是 Agent 用 `create_scheduled_task` 建出来的任务会在已打开的面板里自己出现，执行结算后的状态与进度也会跟上。
-3. **侧栏隔离与入口**：`useSessionGrouping` 过滤 `source === 'SCHEDULED'`，普通交互侧栏不显示定时审计会话；`ChatView` 顶栏提供「定时任务」入口打开 `ScheduledTasksModal`，支持新建/编辑（含持久化图片附件）、启停、立即执行、查看该任务下所有审计会话并跳转查看或手动删除。
+3. **侧栏隔离与入口**：`useSessionGrouping` 过滤 `source === 'SCHEDULED'`，普通交互侧栏不显示定时审计会话；`ChatView` 的输入栏快捷指令 `/scheduled-tasks` 打开 `ScheduledTasksModal`（组件只派发 `openScheduledTasks`，弹窗开合归宿主），支持新建/编辑（含持久化图片附件）、启停、立即执行、查看该任务下所有审计会话并跳转查看或手动删除。
 
 ## 六、Agent 工具入口（`create_scheduled_task` / `list_scheduled_tasks`）
 
@@ -95,7 +95,7 @@ flowchart TD
 3. **身份继承当前会话**：`agentId` / `workspaceId` 取自 `SessionVO`；`modelId` 传 null，沿用全局默认（会话不记录本轮模型）。权限档位取 `AgentPermissionMode.from(attributes)`，若为 `APPROVAL_REQUIRED` 则降级为 `DELEGATED_APPROVAL` 并在回执里要求模型转告用户 —— 逐条命令审批在无人值守下无人应答。
 4. **无人值守下两个工具都被剔除**：`ToolListProcessor.collectForbiddenTools` 的 `unattended` 分支同时禁用它们，否则定时任务能自我繁殖。只读审阅档不额外处理：`create` 是写副作用，按注册表只读标记自动进黑名单。
 5. **业务校验不复制第二份**：指令非空、间隔下限、cron 语法、目标次数仍由 `ScheduledTaskService#validate` 权威判定，工具只做调度参数换算与回执渲染。
-6. **已知边界**：v1 不支持图片附件、秒级 cron、pause/resume/delete 工具；建任务通过 `SCHEDULED_TASK_CHANGED` 让已打开的面板自动刷新，但顶栏入口本身没有任务数角标。
+6. **已知边界**：v1 不支持图片附件、秒级 cron、pause/resume/delete 工具；建任务通过 `SCHEDULED_TASK_CHANGED` 让已打开的面板自动刷新，但快捷指令入口本身没有任务数角标。
 
 ## 七、HTTP 接口一览（`/scheduled-tasks`）
 

@@ -22,6 +22,8 @@ export const CHAT_COMMAND_NAMES: readonly string[] = [
   'export',
   'agent',
   'optimize-prompt',
+  'side-chat',
+  'scheduled-tasks',
 ];
 
 /**
@@ -31,7 +33,7 @@ export const CHAT_COMMAND_NAMES: readonly string[] = [
  * 带着正文发它，说明用户以为能「按这段要求压缩」—— 静默丢弃正文就是吞掉他写的内容，
  * 安静压缩又等于答非所问。所以一律拒绝并保留正文，让他自己决定怎么处理。</p>
  */
-export const CHAT_COMMAND_NO_BODY: readonly string[] = ['compact'];
+export const CHAT_COMMAND_NO_BODY: readonly string[] = ['compact', 'side-chat', 'scheduled-tasks'];
 
 /** 斜杠命令的解析结果：命令名 + 命令之后的正文。 */
 export interface ChatCommandDraft {
