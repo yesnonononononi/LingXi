@@ -78,26 +78,22 @@ record ResolvedComment(int start, int end, List<String> code, String comment)
 
 ## 四、prompt 渲染（`LineReviewPrompt`）
 
-头部是**中性祈使句**，不预设「请评审」——否则「帮我把这段改掉」会被当成只读请求；评审明细主动包裹在 `[文档: 标题]` 代码栅格中：
+头部是**中性祈使句**，不预设「请评审」——否则「帮我把这段改掉」会被当成只读请求：
 
 ```text
 请处理下面这些代码行评论：评论就是要求，逐条给出结论。
 
-[文档: docker-compose.yml:7-9]
-```
 - [docker-compose.yml:7-9](/D:/Code/LingXi/docker-compose.yml:7) 当前内容：
     7 | - "19530:19530"
     8 | - "9091:9091"
     9 | restart: always
   评论：这三行整块删掉
 ```
-```
 
 - 链接用产品自己的本地文件链接语法（见 `RenderSyntaxPrompt`），用户点开会打开右侧预览并定位到该行；路径里的空格转 `%20`。链接语法只认单个行号，**落点取区间起始行**，区间信息写在方括号里的文字上。
 - 区间**逐行带行号列出**，不只贴一行：模型要能自己数清这段有几行、边界在哪。只贴一行时它只知道一行，「把这块删掉」就只能理解成「删这一行」——这正是加区间参数的起因。单行评论也走同一个块格式，渲染只有一条路径。
-- 卡片标题规则：单条评论写成 `文件名:行或起-止`（如 `docker-compose.yml:7-9` 或 `Demo.java:7`）；多条评论写成 `文件名 (N 条行评论)`。
-- 动态反引号围栏：扫描正文中连续反引号的最大长度 `maxRun`，外层围栏取 `max(3, maxRun + 1)` 个反引号，避免评审含 ```` ``` ```` 的 Markdown 文件时截断文档块。
 - 每行去首尾空白后**截断 200 字符**：压缩过的单行 js 能有几万字符，不截断一条评论就能把 prompt 撑爆。
+- **气泡展示由前端按块折叠**：`frontend/src/utils/userMessageParts.ts` 逐行识别块头（`- [文件:起-止](路径:起始行) 当前内容：`）与「代码行 / 评论」两段，每条评论渲染成 `[文件:起-止]` 占位标签，hover 先给评论、代码行按需展开，点击走全站文件预览通道定位到起始行。改上面的块格式必须同步改这里，格式是跨语言契约；守卫是 `LineReviewPromptTest` 与 `frontend/tests/userMessageParts.test.ts`。
 
 ## 五、投递链路
 
@@ -147,11 +143,11 @@ flowchart TD
 
 这三步与输入区发送共用同一份实现（`applyAcceptedSession`），差别只有「有没有乐观气泡、输入区草稿要不要清」。**别再各写一遍**：凡是有第二条投递路径（行评论、将来的旁路入口），漏掉任何一步就是一类「要刷新才正常」的 bug。
 
-### 提示词如何收敛成「占位文档卡」
+### 提示词不能被折成「粘贴文档」卡片
 
-渲染层（`parseMessageDocuments`）依然坚持**只认显式 `[文档: 标题]` 标记、不按长度猜**，避免未加标记的长消息（如定时任务派发）或用户「转为纯文本」后的正文被强行折叠。
+送审 prompt 是十几行、几百字符的正文，早期版本发出去后会被渲染成一块 `[文档: …]` 占位卡片，用户看不到自己发了什么。根因是渲染层按**长度**猜「这是不是用户粘贴的大文本」（`isLargePastedText` ≥500 字符即折叠），而机器生成的提示词必然超过阈值。
 
-而行评论送审明细通常有几十行代码，直接摊在聊天气泡里过长，因此改为由 `LineReviewPrompt` 在生成端主动把明细包裹进 `[文档: 标题]` 代码栅格：前端气泡仅展示顶部指令句 + 一张只读的 `PastedDocumentCard`（点击即可弹窗查阅或复制完整带行号评审明细），而后端交给模型上下文的依然是包含代码与评论的完整内容。
+现在判据只剩显式标记：卡片折叠是**输入时刻**的决定（`ChatInputArea#handlePaste` 判定后包成 `[文档: 标题]` 代码栅格），`parseMessageDocuments` 只认这个标记，不再按长度反推。顺带修好同一类问题：用户在输入区点「转为纯文本」把文档摊平后，发出去不会被又折回卡片。
 
 ### 候选会话的文件夹边界
 
@@ -175,4 +171,4 @@ flowchart TD
 - **草稿不持久化**：关面板即丢是有意的；若将来要求「关掉再打开还在」，先在 `session_draft` 旁边加一张评论草稿表，别把它塞进现有 draft JSON。
 - **一次一个文件**：多文件评审目前是多次发送，各自计入目标会话队列。
 - **投到别的会话时列表顺序不跟着变**：目标会话的 `update_time` 变了，但本地列表要等下一次重拉才重排。不为它加「每次投递都重拉列表」是有意的——重拉会用后端快照重建会话对象，正跑着的那条一旦被替换，流式写入就落到旧对象上（本仓库踩过同类坑）。真正的权威顺序在下次进入会话/切工作空间时自然对齐。
-- **回归口径**：改动这条链路先跑 `npm run test:file-preview`（`frontend/tests/filePreview.smoke.cjs` 内含「行右键 / 行首 + → 划选区间检测 → 写评论 → 行号标出 + 图标 → 点图标回看评论 → 送审栏与目标会话下拉」断言，并在 `node_modules/.tmp/file-preview-smoke/line-comment.png` 留送审栏截图）、`npx tsx --test tests/pastedDocument.test.ts tests/sessionPromotionRefresh.test.ts` 与 `LineReviewPromptTest` / `LineReviewValidatorTest`。
+- **回归口径**：改动这条链路先跑 `npm run test:file-preview`（`frontend/tests/filePreview.smoke.cjs` 内含「行右键 → 写评论 → 行号标出 + 图标 → 点图标回看评论 → 送审栏与目标会话下拉」断言，并在 `node_modules/.tmp/file-preview-smoke/line-comment.png` 留送审栏截图）、`npx tsx --test tests/pastedDocument.test.ts tests/sessionPromotionRefresh.test.ts` 与 `LineReviewValidatorTest`。

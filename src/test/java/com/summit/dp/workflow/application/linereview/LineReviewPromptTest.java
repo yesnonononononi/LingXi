@@ -7,11 +7,14 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** 行评论 prompt 渲染：明细封装为显式 [文档: ...] 块并按正文反引号动态升档围栏。 */
+/**
+ * prompt 格式守卫：前端 {@code utils/userMessageParts.ts} 按这套格式把每条评论折成
+ * `[文件:起-止]` 占位标签，改渲染格式必须同步改前端解析。
+ */
 class LineReviewPromptTest {
 
     @Test
-    void rendersRangeReviewInsideDocumentBlock() {
+    void rendersRangeCommentAsPlainBlock() {
         ValidatedLineReview review = new ValidatedLineReview(
                 10L,
                 "D:\\Code\\LingXi\\docker-compose.yml",
@@ -22,39 +25,31 @@ class LineReviewPromptTest {
                 ))
         );
 
-        String rendered = LineReviewPrompt.render(review);
-
         assertEquals("""
                 请处理下面这些代码行评论：评论就是要求，逐条给出结论。
 
-                [文档: docker-compose.yml:3-4]
-                ```
                 - [docker-compose.yml:3-4](D:/Code/LingXi/docker-compose.yml:3) 当前内容：
                     3 | # milvus:
                     4 | #   image: milvusdb/milvus:v2.4.6
                   评论：这两行删掉
-                ```""", rendered);
+                """, LineReviewPrompt.render(review));
     }
 
     @Test
-    void rendersSingleLineTitleWithoutHyphen() {
+    void rendersSingleLineSpanWithoutHyphen() {
         ValidatedLineReview review = new ValidatedLineReview(
                 10L,
                 "/repo/Demo.java",
-                List.of(new ValidatedLineReview.ResolvedComment(
-                        7, 7,
-                        List.of("class Demo {}"),
-                        "改个名"
-                ))
+                List.of(new ValidatedLineReview.ResolvedComment(7, 7, List.of("class Demo {}"), "改个名"))
         );
 
         String rendered = LineReviewPrompt.render(review);
-        assertTrue(rendered.contains("\n\n[文档: Demo.java:7]\n```\n"));
         assertTrue(rendered.contains("- [Demo.java:7](/repo/Demo.java:7) 当前内容：\n"));
+        assertTrue(rendered.contains("    7 | class Demo {}\n"));
     }
 
     @Test
-    void rendersMultiCommentSummaryTitleInOrder() {
+    void keepsMultipleCommentsInOrder() {
         ValidatedLineReview review = new ValidatedLineReview(
                 10L,
                 "/repo/Demo.java",
@@ -65,26 +60,10 @@ class LineReviewPromptTest {
         );
 
         String rendered = LineReviewPrompt.render(review);
-        assertTrue(rendered.contains("\n\n[文档: Demo.java (2 条行评论)]\n```\n"));
         int first = rendered.indexOf("第一条");
         int second = rendered.indexOf("第二条");
-        assertTrue(first > 0 && second > first, "多条评论必须按顺序收进同一文档块");
-    }
-
-    @Test
-    void upgradesFenceWhenCodeContainsTripleBackticks() {
-        ValidatedLineReview review = new ValidatedLineReview(
-                10L,
-                "/repo/README.md",
-                List.of(new ValidatedLineReview.ResolvedComment(
-                        1, 3,
-                        List.of("```ts", "const x = 1;", "```"),
-                        "补个类型"
-                ))
-        );
-
-        String rendered = LineReviewPrompt.render(review);
-        assertTrue(rendered.contains("\n\n[文档: README.md:1-3]\n````\n"));
-        assertTrue(rendered.endsWith("\n````"), "外层围栏必须升档为四个反引号避免被内部三反引号截断");
+        assertTrue(first > 0 && second > first, "多条评论必须按顺序列出");
+        assertTrue(rendered.contains("- [Demo.java:1-2](/repo/Demo.java:1) 当前内容：\n"));
+        assertTrue(rendered.contains("- [Demo.java:5](/repo/Demo.java:5) 当前内容：\n"));
     }
 }

@@ -27,8 +27,8 @@
           data-testid="user-message-bubble"
           data-slot="user-message-bubble"
           :class="[
-            'min-w-0 max-w-full rounded-[18px] text-lx-fs-xl leading-relaxed whitespace-pre-wrap transition-colors [overflow-wrap:anywhere] overflow-hidden bg-lx-user-bubble-bg text-lx-user-bubble-ink dark:border dark:border-lx-border-subtle dark:shadow-xs',
-            userImageUrls.length || (parsedUserMessage.documents.length && !parsedUserMessage.text) ? 'p-2' : 'px-4 py-2.5',
+            'min-w-0 max-w-full rounded-[18px] text-lx-fs-xl leading-relaxed transition-colors [overflow-wrap:anywhere] overflow-hidden bg-lx-user-bubble-bg text-lx-user-bubble-ink dark:border dark:border-lx-border-subtle dark:shadow-xs',
+            userBubbleCompact ? 'p-2' : 'px-4 py-2.5',
           ]"
         >
           <div v-if="userImageUrls.length" class="mb-2 max-w-sm flex flex-wrap gap-2" data-testid="user-images">
@@ -42,28 +42,10 @@
               @click="openImagePreview(imageUrl, index)"
             />
           </div>
-          <div
-            v-if="parsedUserMessage.documents.length"
-            :class="[
-              'flex flex-wrap gap-1.5 whitespace-normal',
-              parsedUserMessage.text ? 'mb-2' : '',
-              userImageUrls.length && !parsedUserMessage.text ? 'px-1 pb-1' : ''
-            ]"
-            data-testid="user-message-documents"
-          >
-            <PastedDocumentCard
-              v-for="doc in parsedUserMessage.documents"
-              :key="doc.id"
-              :document="doc"
-              :is-dark="isDark"
-              readonly
-              @preview="openUserDocumentPreview(doc)"
-            />
-          </div>
           <!-- 发送意图标签：只有「计划模式发出」与「挂在目标下」才标，AUTO 不标 —— 每条都标等于没标。
                标签进气泡内、与正文同一行（`/plan 1111`）：放在气泡外看着像两条消息，
-               而它本来就属于这条提问。 -->
-          <div v-if="originTagViews.length && !parsedUserMessage.text" class="mb-2 flex flex-wrap items-center gap-1">
+               而它本来就属于这条提问。有正文时并到第一个文本片段前面，没有正文时单独一行。 -->
+          <div v-if="originTagViews.length && !userHasTextPart" class="mb-2 flex flex-wrap items-center gap-1">
             <MessageOriginTag
               v-for="tag in originTagViews"
               :key="tag.testId"
@@ -72,15 +54,44 @@
               :title="tag.tip"
             />
           </div>
-          <div v-if="parsedUserMessage.text" :class="userImageUrls.length ? 'px-2 pb-1' : ''" data-testid="user-message-text">
-            <MessageOriginTag
-              v-for="tag in originTagViews"
-              :key="tag.testId"
-              class="mr-1"
-              :test-id="tag.testId"
-              :label="tag.label"
-              :title="tag.tip"
-            />{{ parsedUserMessage.text }}
+          <!-- 正文按类型分派：纯文本 / 代码行评论占位标签 / 长文本与文档卡片 -->
+          <div class="flex min-w-0 flex-col gap-2">
+            <template v-for="(part, index) in userMessageParts" :key="part.id">
+              <div
+                v-if="part.kind === 'text'"
+                class="whitespace-pre-wrap"
+                :class="userImageUrls.length ? 'px-2 pb-1' : ''"
+                data-testid="user-message-text"
+              >
+                <MessageOriginTag
+                  v-for="tag in (index === firstTextPartIndex ? originTagViews : [])"
+                  :key="tag.testId"
+                  class="mr-1"
+                  :test-id="tag.testId"
+                  :label="tag.label"
+                  :title="tag.tip"
+                />{{ part.text }}
+              </div>
+              <div
+                v-else-if="part.kind === 'lineReview'"
+                class="flex flex-wrap gap-1.5 whitespace-normal"
+                data-testid="user-message-line-review"
+              >
+                <UserLineReviewChip v-for="item in part.items" :key="item.id" :item="item" />
+              </div>
+              <div
+                v-else
+                class="flex flex-wrap gap-1.5 whitespace-normal"
+                data-testid="user-message-documents"
+              >
+                <PastedDocumentCard
+                  :document="part.document"
+                  :is-dark="isDark"
+                  readonly
+                  @preview="openUserDocumentPreview(part.document)"
+                />
+              </div>
+            </template>
           </div>
         </div>
         </SlotOutlet>
@@ -313,7 +324,9 @@ import ImageLightbox from '../common/ImageLightbox.vue';
 import ChatProcessSegment from './ChatProcessSegment.vue';
 import PastedDocumentCard from './PastedDocumentCard.vue';
 import PastedDocumentPreviewModal from './PastedDocumentPreviewModal.vue';
-import {parseMessageDocuments, type PastedDocument} from '../../utils/pastedDocument';
+import UserLineReviewChip from './UserLineReviewChip.vue';
+import type {PastedDocument} from '../../utils/pastedDocument';
+import {parseUserMessageParts} from '../../utils/userMessageParts';
 
 const props = defineProps<{
   message: ChatMessage;
@@ -358,11 +371,31 @@ const originTagViews = computed(() => {
   return views;
 });
 const userImageUrls = computed(() => props.message.imageUrls ?? (props.message.imageUrl ? [props.message.imageUrl] : []));
-const parsedUserMessage = computed(() =>
+/**
+ * 用户消息正文的片段集合：按来源格式分派渲染器（见 `utils/userMessageParts.ts`）。
+ *
+ * <p>委派任务消息走另一路（`DelegatedTaskMessage`），不进这里。</p>
+ */
+const userMessageParts = computed(() =>
   props.message.role === 'user' && !isDelegatedTask.value
-    ? parseMessageDocuments(props.message.content)
-    : { text: props.message.content, documents: [] }
+    ? parseUserMessageParts(props.message.content)
+    : []
 );
+const userHasTextPart = computed(() => userMessageParts.value.some(part => part.kind === 'text'));
+/** 插槽契约里的纯文本投影：多段文本按空行拼回，插件消费者不需要知道内部是分片渲染的。 */
+const userMessageText = computed(() =>
+  userMessageParts.value
+    .flatMap(part => (part.kind === 'text' ? [part.text] : []))
+    .join('\n\n')
+);
+/** 插槽契约里的文档投影：显式标记与长文本收敛出来的卡片同属「文档」。 */
+const userMessageDocuments = computed(() =>
+  userMessageParts.value.flatMap(part => (part.kind === 'document' || part.kind === 'longText' ? [part.document] : []))
+);
+/** 意图标签跟随第一个文本片段；没有文本时在顶部单独一行。 */
+const firstTextPartIndex = computed(() => userMessageParts.value.findIndex(part => part.kind === 'text'));
+/** 没有正文文本时整块都是卡片/标签，内边距收窄一圈。 */
+const userBubbleCompact = computed(() => !userHasTextPart.value);
 const previewingUserDocument = ref<PastedDocument | null>(null);
 const isUserDocumentPreviewOpen = ref(false);
 const openUserDocumentPreview = (doc: PastedDocument) => {
@@ -681,8 +714,8 @@ const bodyVisible = computed(() => !!props.message.content || !!props.message.re
 const userBodySlotProps = computed<ChatMessageUserBodySlotProps>(() => ({
   message: props.message,
   isDark: isDark.value,
-  parsedText: parsedUserMessage.value.text,
-  documents: parsedUserMessage.value.documents,
+  parsedText: userMessageText.value,
+  documents: userMessageDocuments.value,
   imageUrls: userImageUrls.value,
   displayTime: displayTime.value,
   copied: copied.value,
@@ -705,8 +738,8 @@ const userBubbleSlotProps = computed<ChatMessageUserBubbleSlotProps>(() => ({
   message: props.message,
   isDark: isDark.value,
   hasImages: userImageUrls.value.length > 0,
-  hasDocuments: parsedUserMessage.value.documents.length > 0,
-  hasText: Boolean(parsedUserMessage.value.text),
+  hasDocuments: userMessageDocuments.value.length > 0,
+  hasText: userHasTextPart.value,
 }));
 
 const bodySlotProps = computed<ChatMessageBodySlotProps>(() => ({
