@@ -1,5 +1,6 @@
 import {computed, type ComputedRef, type Ref} from 'vue';
 import type {ChatSession, WorkspaceVO} from '../../types/chat';
+import {isMainListSession} from '../../utils/sessionVisibility';
 
 /**
  * 侧边栏会话分组逻辑（纯计算，不依赖 emit / 生命周期）。
@@ -125,9 +126,11 @@ export function useSessionGrouping(sources: SessionGroupingSources): {
    */
   const visibleSessions = computed<ChatSession[]>(
     () => sessions.value.filter(s => {
+      // 草稿会话任何情况下都不进分区，包括正在打开的那条（既有行为，勿合并进下面的判据）。
       if (isDraftSession(s)) return false;
-      if (s.source !== 'SCHEDULED') return true;
-      return activeSessionId?.value != null && String(activeSessionId.value) === String(s.id);
+      // 正在打开的那一条即便来源本应隐藏也要显示，否则「当前看的会话不在列表里」无从理解。
+      if (activeSessionId?.value != null && String(activeSessionId.value) === String(s.id)) return true;
+      return isMainListSession(s);
     })
   );
 

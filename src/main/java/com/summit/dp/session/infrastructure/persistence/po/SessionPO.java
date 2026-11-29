@@ -68,6 +68,15 @@ public class SessionPO {
     @TableField(updateStrategy = FieldStrategy.NEVER)
     private Long branchSourceSessionId;
     /**
+     * 侧栏聊天依附的来源会话 id；NULL=不是侧栏会话。
+     *
+     * <p><b>必须 NEVER</b>：只在建侧栏那一刻写入，之后任何整行回写（改名、上下文用量）都不该动它。
+     * 与 {@code branchSourceSessionId} 分开两列：分叉是平等副本（删原会话不删它），
+     * 侧栏是依附关系（删来源会话必须连带删），生命周期不同。</p>
+     */
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private Long sideSourceSessionId;
+    /**
      * 绑定的协作团队；NULL=非团队会话。
      *
      * <p><b>必须 IGNORED</b>：解绑（把 team_id 写回 NULL）是合法操作，而 MyBatis-Plus 的

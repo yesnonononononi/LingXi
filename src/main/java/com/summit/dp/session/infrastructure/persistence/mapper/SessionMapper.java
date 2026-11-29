@@ -11,6 +11,16 @@ import java.util.List;
 
 @Mapper
 public interface SessionMapper extends BaseMapper<SessionPO> {
+
+    /**
+     * 不进主会话列表的会话来源：定时任务审计会话（{@code SCHEDULED}）与侧栏聊天会话（{@code SIDE}）。
+     *
+     * <p>注解里只能放编译期常量，无法引用 {@code SessionSource#name()}，故此处与
+     * {@link com.summit.dp.session.domain.model.SessionSource} 必须同步维护。
+     * 新增「默认不进列表」的来源时改这一处即可，分页与计数同源。</p>
+     */
+    String HIDDEN_SOURCES = "'SCHEDULED', 'SIDE'";
+
     /**
      * 排序必须先于分页；最新进行态与展示口径一致，避免历史运行记录把挂起会话置顶。
      *
@@ -27,7 +37,7 @@ public interface SessionMapper extends BaseMapper<SessionPO> {
      * 不能看名字（用户能把草稿改名）也不能看 {@code name_auto}（改名后仍是草稿）。</p>
      */
     @Select("SELECT s.* FROM session s WHERE s.root_session_id = #{root} AND s.draft_key IS NULL"
-            + " AND s.source <> 'SCHEDULED'"
+            + " AND s.source NOT IN (" + HIDDEN_SOURCES + ")"
             + " ORDER BY CASE WHEN s.is_pinned THEN 0 ELSE 1 END,"
             + " CASE WHEN (SELECT e.status FROM execution e WHERE e.session_id = s.id"
             + " AND e.status IN (" + ExecutionStatusCodes.CREATED + "," + ExecutionStatusCodes.RUNNING
@@ -41,7 +51,8 @@ public interface SessionMapper extends BaseMapper<SessionPO> {
      * 与 {@link #selectRootPage} 必须保持同一谓词：total 多算草稿会话会让最后一页凭空少一行，
      * 前端按页拉取时表现为「明明有下一页却拿不到」。
      */
-    @Select("SELECT COUNT(*) FROM session WHERE root_session_id = #{root} AND draft_key IS NULL AND source <> 'SCHEDULED'")
+    @Select("SELECT COUNT(*) FROM session WHERE root_session_id = #{root} AND draft_key IS NULL"
+            + " AND source NOT IN (" + HIDDEN_SOURCES + ")")
     long countRoot(@Param("root") long rootSessionId);
 
     /** 按定时任务 ID 查询关联的根审计会话（按创建时间倒序）。 */

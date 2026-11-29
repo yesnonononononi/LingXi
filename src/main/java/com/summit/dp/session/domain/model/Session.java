@@ -106,6 +106,14 @@ public class Session {
     private final Long branchSourceSessionId;
 
     /**
+     * 侧栏聊天依附的来源会话 id；{@code null}=不是侧栏会话。
+     *
+     * <p>写一次就定。与 {@link #branchSourceSessionId} 分开：分叉是平等副本，侧栏是依附关系
+     * —— 删来源会话时必须连带删除侧栏（会话树解析要额外按本列反查）。</p>
+     */
+    private final Long sideSourceSessionId;
+
+    /**
      * 绑定的协作团队；{@code null}=非团队会话。
      *
      * <p>可变：由前端团队选择同步（见 {@link #changeTeam}）。与 workspaceId 不同 ——

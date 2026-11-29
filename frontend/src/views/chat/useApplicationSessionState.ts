@@ -4,6 +4,7 @@ import {SessionAPI} from '../../services/session';
 import {isOk} from '../../utils/api';
 import type {ChatSession, SessionVO, SubSessionVO} from '../../types/chat';
 import {parseTimestampOr} from '../../utils/time';
+import {isMainListSession} from '../../utils/sessionVisibility';
 
 export function applySessionState(session: ChatSession | SubSessionVO, state: SessionVO): void {
   if (session.version !== undefined && BigInt(session.version) > BigInt(state.version)) return;
@@ -38,7 +39,7 @@ export function useApplicationSessionState(sessions: Ref<ChatSession[]>, activeI
       const session = sessions.value.find(item => item.id === id);
       if (session) {
         applySessionState(session, state);
-      } else if (String(state.rootSessionId) === '0') {
+      } else if (String(state.rootSessionId) === '0' && isMainListSession(state)) {
         sessions.value.push({
           id,
           title: state.name || '',

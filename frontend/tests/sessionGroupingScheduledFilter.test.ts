@@ -67,3 +67,25 @@ test('正在打开的审计会话必须留在侧栏，否则用户点进去就�
 
   assert.deepEqual(unassignedSessions.value.map(s => s.id), ['1', '2']);
 });
+
+test('侧栏聊天会话不进主列表：它只能从来源会话的入口找回', () => {
+  const sessions = ref<ChatSession[]>([
+    {
+      id: '1', title: '主会话', createdAt: 1, updatedAt: 1, modelId: '', activeTools: [], messages: [],
+      source: 'USER',
+    },
+    {
+      id: '2', title: '主会话 · 旁路', createdAt: 2, updatedAt: 2, modelId: '', activeTools: [], messages: [],
+      source: 'SIDE',
+    },
+  ]);
+
+  const {unassignedSessions} = useSessionGrouping({
+    sessions,
+    workspaces: ref([]),
+    filterQuery: ref(''),
+    isSortAsc: ref(false),
+  });
+
+  assert.deepEqual(unassignedSessions.value.map(s => s.id), ['1']);
+});

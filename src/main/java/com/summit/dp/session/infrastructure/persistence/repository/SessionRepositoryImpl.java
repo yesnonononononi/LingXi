@@ -300,6 +300,7 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
                 .source((session.getSource() == null ? SessionSource.USER : session.getSource()).name())
                 .scheduledTaskId(session.getScheduledTaskId())
                 .branchSourceSessionId(session.getBranchSourceSessionId())
+                .sideSourceSessionId(session.getSideSourceSessionId())
                 .contextTokenCount(session.getContextTokenCount())
                 .contextMaxTokens(session.getContextMaxTokens())
                 .contextRatio(session.getContextRatio() == null ? null
@@ -323,6 +324,7 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
                 .source(SessionSource.from(po.getSource()))
                 .scheduledTaskId(po.getScheduledTaskId())
                 .branchSourceSessionId(po.getBranchSourceSessionId())
+                .sideSourceSessionId(po.getSideSourceSessionId())
                 .contextTokenCount(po.getContextTokenCount())
                 .contextMaxTokens(po.getContextMaxTokens())
                 .contextRatio(po.getContextRatio() == null ? null : po.getContextRatio().doubleValue())
