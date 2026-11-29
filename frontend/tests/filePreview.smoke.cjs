@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const http = require('node:http');
-const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, nativeImage, shell } = require('electron');
 const { registerFilePreview } = require('../electron/file-preview.cjs');
 
 const output = path.resolve(__dirname, '../node_modules/.tmp/file-preview-smoke');
@@ -51,10 +51,12 @@ app.whenReady().then(async () => {
   const linkContent = `代码在 [预览长文件](${longFileHref}:150)，也已经提过 [改到第 150 行](${longFileHref}:150)，`
     + `外链 [示例站点](https://example.com/demo)。`;
   // 正文里的本地图片：语序与提示词里给模型的示例一致（`![说明](/绝对路径)`）。
+  // 尺寸要够大，缩放断言才有意义：1x1 的图放大 125% 仍是 1px，测了等于没测。
   const shotFile = path.join(workspace, 'shot.png');
-  await fs.writeFile(shotFile, Buffer.from(
+  const shotSeed = nativeImage.createFromBuffer(Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
     'base64'));
+  await fs.writeFile(shotFile, shotSeed.resize({width: 64, height: 64}).toPNG());
   const shotHref = '/' + shotFile.replace(/\\/g, '/');
   const imageContent = `截图如下 ![首页截图](${shotHref}) 仅此一张。`;
   server = http.createServer((request, response) => {
@@ -266,7 +268,7 @@ const imageMessage = { id: 'image-message', role: 'assistant', content: ${JSON.s
   assert.equal(localImage.menuName, 'shot.png');
   assert.equal(localImage.caption, 'shot.png');
   assert.match(localImage.src, /^blob:/);
-  assert.equal(localImage.naturalWidth, 1, 'src 必须是真图片字节，不是占位');
+  assert.equal(localImage.naturalWidth, 64, 'src 必须是真图片字节，不是占位');
 
   // 点击 → 右侧预览面板打开同一张图（与本地文件链接同一个入口）
   await window.webContents.executeJavaScript('document.querySelector(".lx-local-image-frame").click()');
@@ -279,7 +281,40 @@ const imageMessage = { id: 'image-message', role: 'assistant', content: ${JSON.s
   assert.equal(imageTab.tabs, 2, '图片标签与先前打开的文件标签并存，不会互相顶掉');
   assert.match(imageTab.footer, /image\/png/, '图片标签的状态栏应当报 mime 而不是字符编码');
   assert.equal(imageTab.bodyHasSourceButton, false, '图片不能出现源码/差异档位开关');
-  console.log('本地图片验证通过: 图框、blob 回填、点击打开预览面板图片标签');
+
+  // 默认「适应窗口」：整张图必须落在内容区里，不许被裁掉半边（grid + 百分比 max-height 的老坑）
+  const fitState = await window.webContents.executeJavaScript(`(() => {
+    const box = document.querySelector('[data-testid="file-image-preview"]').getBoundingClientRect();
+    const image = document.querySelector('[data-testid="file-image-preview"] img').getBoundingClientRect();
+    return {
+      label: document.querySelector('[data-testid="file-preview-zoom-label"]').textContent.trim(),
+      zoomed: document.querySelector('[data-testid="file-image-preview"]').classList.contains('is-zoomed'),
+      fitsHeight: image.height <= box.height + 1,
+      fitsWidth: image.width <= box.width + 1,
+      width: Math.round(image.width),
+    };
+  })()`);
+  assert.equal(fitState.label, '适应窗口');
+  assert.equal(fitState.zoomed, false);
+  assert.equal(fitState.fitsHeight, true, '适应窗口下图片高度不得超过内容区');
+  assert.equal(fitState.fitsWidth, true);
+
+  // 放大：切到像素档、宽度变大，标签变成百分比；点标签回到适应窗口
+  await window.webContents.executeJavaScript('document.querySelector(\'[data-testid="file-preview-zoom-in"]\').click()');
+  await waitFor('document.querySelector(\'[data-testid="file-image-preview"]\').classList.contains("is-zoomed")');
+  const zoomedState = await window.webContents.executeJavaScript(`(() => ({
+    label: document.querySelector('[data-testid="file-preview-zoom-label"]').textContent.trim(),
+    width: Math.round(document.querySelector('[data-testid="file-image-preview"] img').getBoundingClientRect().width),
+  }))()`);
+  assert.match(zoomedState.label, /%$/, '放大后标签要显示当前百分比');
+  assert.ok(zoomedState.width > fitState.width, '放大必须真的变宽');
+  await window.webContents.executeJavaScript('document.querySelector(\'[data-testid="file-preview-zoom-label"]\').click()');
+  await waitFor('!document.querySelector(\'[data-testid="file-image-preview"]\').classList.contains("is-zoomed")');
+  assert.equal(
+    await window.webContents.executeJavaScript('document.querySelector(\'[data-testid="file-preview-zoom-label"]\').textContent.trim()'),
+    '适应窗口'
+  );
+  console.log('本地图片验证通过: 图框、blob 回填、点击打开预览面板图片标签、适应窗口与缩放');
   assert.deepEqual(remoteRequests, []);
 
   /* ---------------- Markdown 文件：默认渲染预览，支持与源码互相切换 ---------------- */

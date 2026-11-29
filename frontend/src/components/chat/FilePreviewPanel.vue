@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed, defineAsyncComponent, nextTick, onBeforeUnmount, ref, watch} from 'vue';
+import type {CSSProperties} from 'vue';
 import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import type {
   PreviewPanelActions,
@@ -146,7 +147,55 @@ const activeImage = computed(() => {
 });
 /** 图片解码失败（扩展名是图、内容不是图）：给一次明确说法，别留一片空白。 */
 const imageUnreadable = ref(false);
-watch(activeImage, () => { imageUnreadable.value = false; });
+
+/* ---------------- 图片缩放 ---------------- */
+
+/** 图片原始像素宽度：读不到时按 1 算，缩放只影响显示宽度。 */
+const imageNaturalWidth = ref(0);
+/** `true` 表示「适应窗口」，此时按容器约束显示；滚动、缩放都会切到像素宽模式。 */
+const imageFit = ref(true);
+const imageZoom = ref(1);
+const IMAGE_MIN_ZOOM = 0.1;
+const IMAGE_MAX_ZOOM = 8;
+
+const resetImageZoom = (): void => {
+  imageFit.value = true;
+  imageZoom.value = 1;
+};
+
+/** 缩到/放到指定倍数：越界一律夹住，别让用户滚出 0.0001 倍那种没法收拾的状态。 */
+const applyImageZoom = (next: number): void => {
+  imageZoom.value = Math.min(IMAGE_MAX_ZOOM, Math.max(IMAGE_MIN_ZOOM, next));
+  imageFit.value = false;
+};
+
+const zoomImageBy = (factor: number): void => applyImageZoom(imageZoom.value * factor);
+
+/** Ctrl/⌘ + 滚轮才缩放：普通滚轮留给滚动条，否则大图根本滚不动。 */
+const handleImageWheel = (event: WheelEvent): void => {
+  if (!event.ctrlKey && !event.metaKey) return;
+  event.preventDefault();
+  zoomImageBy(event.deltaY < 0 ? 1.15 : 1 / 1.15);
+};
+
+const imageStyle = computed<CSSProperties>(() => {
+  if (imageFit.value) return {};
+  return {
+    width: `${Math.max(1, Math.round((imageNaturalWidth.value || 1) * imageZoom.value))}px`,
+    height: 'auto',
+    maxWidth: 'none',
+    maxHeight: 'none',
+  };
+});
+
+const imageZoomLabel = computed<string>(() =>
+  imageFit.value ? t('filePreview.zoomFit') : `${Math.round(imageZoom.value * 100)}%`);
+
+watch(activeImage, () => {
+  imageUnreadable.value = false;
+  imageNaturalWidth.value = 0;
+  resetImageZoom();
+});
 const activePlanTab = computed<PlanPreviewTab | undefined>(() =>
   isPlanMode.value ? props.planTabs.find(tab => tab.id === activeTargetId.value) : undefined
 );
@@ -767,6 +816,11 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
               @click="hasEdit ? setDiffView('source') : selectMarkdownView('source')"
             >{{ t('filePreview.viewSource') }}</button>
           </div>
+          <div v-if="activeImage" class="image-zoom" role="group" :aria-label="t('filePreview.imageZoom')">
+            <button type="button" data-testid="file-preview-zoom-out" :title="t('filePreview.zoomOut')" @click="zoomImageBy(1 / 1.25)">−</button>
+            <button type="button" data-testid="file-preview-zoom-label" :title="t('filePreview.zoomFitHint')" @click="resetImageZoom">{{ imageZoomLabel }}</button>
+            <button type="button" data-testid="file-preview-zoom-in" :title="t('filePreview.zoomIn')" @click="zoomImageBy(1.25)">+</button>
+          </div>
           <button v-if="activeText" type="button" :disabled="!activeText" @click="copy(activeText.content)">{{ isCopied ? t('common.copied') : t('common.copy') }}</button>
           <button type="button" :disabled="active.loading" @click="emit('refresh', active)">{{ t('common.refresh') }}</button>
           <button type="button" :title="t('filePreview.openWithSystem')" @click="emit('open')">{{ t('common.open') }}</button>
@@ -810,12 +864,21 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
               :reveal-initial="false"
             />
           </div>
-          <!-- 图片标签：只渲染一张 <img>，源码/差异/行定位一律不参与 -->
-          <div v-if="activeImage" class="image-preview" data-testid="file-image-preview">
+          <!-- 图片标签：只渲染一张 <img>，源码/差异/行定位一律不参与；Ctrl/⌘+滚轮或双击缩放 -->
+          <div
+            v-if="activeImage"
+            class="image-preview"
+            :class="{ 'is-zoomed': !imageFit }"
+            data-testid="file-image-preview"
+            @wheel="handleImageWheel"
+            @dblclick="imageFit ? applyImageZoom(1) : resetImageZoom()"
+          >
             <img
               v-if="!imageUnreadable"
               :src="activeImage.objectUrl"
               :alt="active?.name ?? ''"
+              :style="imageStyle"
+              @load="imageNaturalWidth = ($event.target as HTMLImageElement).naturalWidth"
               @error="imageUnreadable = true"
             />
             <div v-else class="preview-placeholder">{{ t('filePreview.imageUnreadable') }}</div>
@@ -995,24 +1058,47 @@ button:disabled { opacity: .4; cursor: default; }
 .file-heading > span { font-size: var(--lx-font-size-sm); color: var(--file-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .code-preview { flex: 1; min-height: 0; overflow: hidden; }
 /*
- * 图片视图：撑满内容列、居中、不放大到失真。
- * 棋盘底走中性令牌，透明 PNG 与深色主题下都能看出边界，不需要额外描边。
+ * 图片视图：默认「适应窗口」。
+ * 用 flex 而不是 grid —— 百分比 max-height 要相对**有确定高度**的容器解析，grid 的自动轨道
+ * 会让它退化成 none，图直接被裁掉一半（2026-11-29 实际踩到）。
  */
 .image-preview {
   height: 100%;
-  overflow: auto;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
   padding: 12px;
   box-sizing: border-box;
   background-color: color-mix(in srgb, var(--file-line) 20%, transparent);
 }
 .image-preview img {
+  display: block;
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
-  /* 大图缩小后不要被浏览器再插值糊一层，缩略看清即可，原图用「打开」 */
-  image-rendering: auto;
+}
+/* 放大档：容器改成可滚动，居中会吃掉左上角，改从左上起排 */
+.image-preview.is-zoomed {
+  display: block;
+  overflow: auto;
+}
+.image-preview.is-zoomed img {
+  margin: 0;
+}
+.image-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.image-zoom button {
+  min-width: 26px;
+  padding: 2px 6px;
+  line-height: 1.2;
+}
+.image-zoom button[data-testid='file-preview-zoom-label'] {
+  min-width: 52px;
+  font-variant-numeric: tabular-nums;
 }
 .markdown-preview { height: 100%; overflow: auto; padding: 16px 20px; box-sizing: border-box; }
 .preview-placeholder { height: 100%; display: grid; place-items: center; font-size: var(--lx-font-size-lg); color: var(--file-muted); }

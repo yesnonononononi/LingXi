@@ -333,15 +333,16 @@ html.light .markdown-body a.lx-local-file:hover {
 /*
  * 本地图片：模型给的是本机绝对路径，图片字节由主进程读盘后回填 src。
  * 未回填 / 回填失败时框体展示文件名占位，不出现破图图标；点击交给预览面板。
+ * 尺寸按缩略图给（180px 高）：正文里它是「有个图，点开看」，不是把整张图糊在对话里。
  */
 .markdown-body .lx-local-image-frame {
   display: inline-flex;
   flex-direction: column;
-  gap: 0.35rem;
-  max-width: min(100%, 720px);
-  padding: 0.5rem;
+  gap: 0.25rem;
+  max-width: min(100%, 320px);
+  padding: 0.375rem;
   border: 1px solid var(--lx-border-subtle);
-  border-radius: 0.75rem;
+  border-radius: 0.625rem;
   background-color: var(--lx-surface-sunken, rgba(127, 127, 127, 0.06));
   cursor: pointer;
   transition: border-color 0.15s ease, background-color 0.15s ease;
@@ -356,16 +357,16 @@ html.light .markdown-body a.lx-local-file:hover {
 .markdown-body .lx-local-image {
   display: block;
   max-width: 100%;
-  max-height: 420px;
+  max-height: 180px;
   object-fit: contain;
-  border-radius: 0.5rem;
+  border-radius: 0.375rem;
 }
 /* 还没回填 src 时收紧高度，占位就是一行文件名，不撑出一大块空白 */
 .markdown-body .lx-local-image:not([src]) {
   display: none;
 }
 .markdown-body .lx-local-image-caption {
-  font-size: 0.85em;
+  font-size: 0.8em;
   color: var(--lx-text-muted, rgba(127, 127, 127, 1));
   user-select: none;
 }
