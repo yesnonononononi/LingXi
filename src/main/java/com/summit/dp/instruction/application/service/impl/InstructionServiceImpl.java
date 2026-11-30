@@ -7,6 +7,7 @@ import com.summit.ddd.application.vo.Result;
 import com.summit.dp.instruction.api.vo.InstructionVO;
 import com.summit.dp.instruction.application.service.InstructionService;
 import com.summit.dp.instruction.application.support.InstructionTextReader;
+import com.summit.dp.instruction.application.support.PredictionContextAssembler;
 import com.summit.dp.instruction.domain.model.Instruction;
 import com.summit.dp.instruction.domain.repository.InstructionRepository;
 import com.summit.dp.model.application.service.ModelChatGateway;
@@ -31,10 +32,13 @@ import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 /**
  * 指令预测：拿已终态轮次的「用户提问 + Agent 终态正文」让模型猜用户下一句会说什么。
@@ -42,6 +46,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>对外只有两个入口：{@code next} 取（或生成）该轮的预测，{@code accept} 记一次采纳。
  * 同一轮只有一个请求能拿到生成权，锁内要复检「库里已生成」和「会话是否已经开跑新一轮」；
  * 跨进程与重启由 {@code (session_id, turn_id)} 唯一索引兜底。</p>
+ * <p>喂给模型的内容由 {@link PredictionContextAssembler} 统一装配（本轮问答 + 最近几轮历史 + 涉及文件），
+ * 本类只负责取数、闸门与落库。</p>
  * <p>不生成的情况（功能未开启、轮次未正常完成、队列里还有接力消息、子会话）统一返回空，不当成错误。</p>
  */
 @Service
@@ -52,32 +58,6 @@ public class InstructionServiceImpl implements InstructionService {
     /** 预测只输出一句话，输出预算与压缩模型的 32768 区分开。 */
     private static final int PREDICT_MAX_TOKENS = 512;
     private static final Duration PREDICT_TIMEOUT = Duration.ofSeconds(30);
-    /** Agent 正文可能几万字，超出部分对预测没有价值，只取开头。 */
-    private static final int MAX_CONTEXT_CHARS = 8_000;
-    /**
-     * 当前提示词与上下文的版本。
-     *
-     * <p>度量按它分桶：改了提示词或投喂的上下文就必须加一，否则新旧口径的样本混在一起算，
-     * 数字看着变好了其实什么都没变。存量行由 V43 补成 {@code 1}（无上下文的基线口径）。</p>
-     */
-    private static final int PROMPT_VERSION = 1;
-    /**
-     * 预测的落点必须是「用户向 Agent 提的要求」，不是「用户拿不准的问题」。
-     *
-     * <p>模型很容易写成「要不要给脚本加个提醒？」这种替 Agent 征求意见的句子 —— 那是把用户的话
-     * 写成了提问，Tab 补全之后用户还得自己再改一遍，等于没补。所以这里明确要求祈使式需求，
-     * 并逐条列出禁止的征询句式。</p>
-     */
-    private static final String SYSTEM_PROMPT = """
-            你负责预测用户下一步会对 Agent 说什么。用户消息是上一轮的提问，Agent 回复是上一轮的回答。
-            结合这两段内容判断对话接下来最可能的走向，直接写出用户紧接着要下达的下一条指令。
-
-            写法要求：
-            1. 用用户的口吻直接下要求，像提需求一样动宾开头，例如「给脚本加一个版本升级前先跑 compact 的提醒」。
-            2. 不要征询同意或征求意见：「要不要……」「是否需要……」「可不可以……」「你觉得……」「要不……」这类句式一律不要。
-            3. 不要替 Agent 表态，不要解释理由，不要编号、引号或代码围栏。
-            4. 保持用户原本的语言和称呼习惯，只输出这一句指令正文；无法判断时输出空字符串。
-            """;
 
     private final InstructionRepository instructionRepository;
     private final SessionRepository sessionRepository;
@@ -135,7 +115,13 @@ public class InstructionServiceImpl implements InstructionService {
             return Result.success(null);
         }
 
-        Optional<Instruction> generated = generateOnce(sessionId, turnId, predicateModelId, userText, agentText);
+        PredictionContextAssembler.PredictionContext context = PredictionContextAssembler.assemble(
+                new PredictionContextAssembler.PredictionContextInput(userText, agentText,
+                        priorTurns(sessionId, turnId)));
+        log.info("指令预测装配: sessionId={}, turnId={}, version={}, segments={}", sessionId, turnId,
+                PredictionContextAssembler.CURRENT_PROMPT_VERSION, context.segments());
+
+        Optional<Instruction> generated = generateOnce(sessionId, turnId, predicateModelId, context);
         return Result.success(generated.map(this::toVO).orElse(null));
     }
 
@@ -158,7 +144,7 @@ public class InstructionServiceImpl implements InstructionService {
      * 后者尤其容易被忽略，取锁到调模型之间用户完全可能已经发出了下一条。</p>
      */
     private Optional<Instruction> generateOnce(Long sessionId, Long turnId, Long modelId,
-                                               String userText, String agentText) {
+                                               PredictionContextAssembler.PredictionContext context) {
         String key = sessionId + ":" + turnId;
         if (!generating.add(key)) {
             log.info("指令预测跳过: reason=该轮已在生成, sessionId={}, turnId={}", sessionId, turnId);
@@ -173,11 +159,44 @@ public class InstructionServiceImpl implements InstructionService {
                 log.info("指令预测跳过: reason=会话已经开始新一轮, sessionId={}, turnId={}", sessionId, turnId);
                 return Optional.empty();
             }
-            return Optional.of(saveOnce(sessionId, turnId, modelId, userText, agentText));
+            return Optional.of(saveOnce(sessionId, turnId, modelId, context));
         } finally {
             // 必须无条件释放：留着就是随轮次增长的内存泄漏，也会让这一轮再也生成不出来。
             generating.remove(key);
         }
+    }
+
+    /**
+     * 取最近几轮的历史问答（新 → 旧），只保留正常完成的轮次。
+     *
+     * <p>失败的轮次不进历史：它的正文是错误现场，拿它当语境会把模型引到跑歪的那条线上。
+     * 一次 IN 查询取回全部历史消息，不按轮逐次查。</p>
+     */
+    private List<PredictionContextAssembler.PriorTurn> priorTurns(Long sessionId, Long turnId) {
+        List<ChatTurn> turns = chatTurnRepository.findLatest(sessionId, turnId,
+                PredictionContextAssembler.historyTurns());
+        List<Long> completedIds = turns.stream()
+                .filter(turn -> turn.getStatus() == ChatTurnStatus.COMPLETED && turn.getId() != null)
+                .map(ChatTurn::getId)
+                .toList();
+        if (completedIds.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, List<SessionMessage>> messagesByTurn = messageRepository.findByTurnIds(sessionId, completedIds)
+                .stream()
+                .filter(message -> message.getTurnId() != null)
+                .collect(Collectors.groupingBy(SessionMessage::getTurnId));
+
+        List<PredictionContextAssembler.PriorTurn> history = new ArrayList<>(completedIds.size());
+        for (Long completedId : completedIds) {
+            List<SessionMessage> historyMessages = messagesByTurn.getOrDefault(completedId, List.of());
+            String historyUser = textReader.lastUserText(historyMessages);
+            String historyAgent = textReader.finalAgentText(historyMessages);
+            if (historyUser != null && historyAgent != null) {
+                history.add(new PredictionContextAssembler.PriorTurn(historyUser, historyAgent));
+            }
+        }
+        return history;
     }
 
     /**
@@ -193,14 +212,15 @@ public class InstructionServiceImpl implements InstructionService {
                 .anyMatch(turn -> turn.getId() != null && turn.getId() > turnId);
     }
 
-    private Instruction saveOnce(Long sessionId, Long turnId, Long modelId, String userText, String agentText) {
-        String prediction = predict(modelId, userText, agentText);
+    private Instruction saveOnce(Long sessionId, Long turnId, Long modelId,
+                                 PredictionContextAssembler.PredictionContext context) {
+        String prediction = predict(modelId, context);
         Instruction instruction = Instruction.builder()
                 .sessionId(sessionId)
                 .turnId(turnId)
                 .modelId(modelId)
                 .nextInstruction(prediction)
-                .promptVersion(PROMPT_VERSION)
+                .promptVersion(PredictionContextAssembler.CURRENT_PROMPT_VERSION)
                 .createAt(Instant.now())
                 .updateAt(Instant.now())
                 .build();
@@ -213,7 +233,7 @@ public class InstructionServiceImpl implements InstructionService {
         return instruction;
     }
 
-    private String predict(Long modelId, String userText, String agentText) {
+    private String predict(Long modelId, PredictionContextAssembler.PredictionContext context) {
         SettingsView settings = settingsProvider.current().orElse(null);
         // 预测不是对话：不回传思考、只给一句话的预算，超时也按短请求收敛。
         ModelConfig config = modelService.runtimeConfig(modelId, settings).toBuilder()
@@ -222,10 +242,9 @@ public class InstructionServiceImpl implements InstructionService {
                 .maxTokens(PREDICT_MAX_TOKENS)
                 .timeout(PREDICT_TIMEOUT)
                 .build();
-        String content = "用户消息：\n" + truncate(userText) + "\n\nAgent 回复正文：\n" + truncate(agentText);
         ChatResponseEntity response;
         try {
-            response = chatGateway.chat(config, SYSTEM_PROMPT, content);
+            response = chatGateway.chat(config, context.systemPrompt(), context.content());
         } catch (Exception error) {
             log.warn("指令预测失败: modelId={}", modelId, error);
             throw new ClientException("指令预测失败，请检查预测模型连接后重试");
@@ -237,10 +256,6 @@ public class InstructionServiceImpl implements InstructionService {
                 "预测结果超过模型输出限制，请调大预测模型的输出上限后重试");
         throwIf(message.text() == null || message.text().isBlank(), "预测模型未返回可用的指令，请重试");
         return message.text().strip();
-    }
-
-    private String truncate(String text) {
-        return text.length() <= MAX_CONTEXT_CHARS ? text : text.substring(0, MAX_CONTEXT_CHARS);
     }
 
     private InstructionVO toVO(Instruction instruction) {

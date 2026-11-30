@@ -11,6 +11,7 @@ import com.summit.ddd.application.vo.Result;
 import com.summit.dp.instruction.api.vo.InstructionVO;
 import com.summit.dp.instruction.application.service.impl.InstructionServiceImpl;
 import com.summit.dp.instruction.application.support.InstructionTextReader;
+import com.summit.dp.instruction.application.support.PredictionContextAssembler;
 import com.summit.dp.instruction.domain.model.Instruction;
 import com.summit.dp.instruction.domain.repository.InstructionRepository;
 import com.summit.dp.model.application.service.ModelChatGateway;
@@ -424,6 +425,27 @@ class InstructionPredictTest {
         verify(instructionRepository, never()).markAccepted(any(), any());
     }
 
+    @Test
+    @DisplayName("历史轮次进上下文：只取正常完成的前几轮，失败轮次不进")
+    void priorTurnsAreFedIntoContext() {
+        when(messageRepository.findByTurnIds(SESSION_ID, List.of(TURN_ID)))
+                .thenReturn(completedTurnMessages("把指令预测接上", "已经接好了"));
+        when(chatTurnRepository.findLatest(SESSION_ID, TURN_ID, PredictionContextAssembler.historyTurns()))
+                .thenReturn(List.of(
+                        ChatTurn.builder().id(10L).sessionId(SESSION_ID).status(ChatTurnStatus.COMPLETED).build(),
+                        ChatTurn.builder().id(9L).sessionId(SESSION_ID).status(ChatTurnStatus.FAILED).build()));
+        when(messageRepository.findByTurnIds(SESSION_ID, List.of(10L)))
+                .thenReturn(turnMessages(10L, "上一轮的问题", "上一轮的回答"));
+
+        service.next(SESSION_ID, TURN_ID);
+
+        ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
+        verify(chatGateway).chat(any(), any(), content.capture());
+        assertTrue(content.getValue().contains("上一轮的问题"), "上一轮的提问必须进上下文，否则模型看不出对话走向");
+        assertTrue(content.getValue().contains("【历史对话】"));
+        verify(messageRepository, never()).findByTurnIds(SESSION_ID, List.of(9L));
+    }
+
     /**
      * 换成「真能存住、能读回」的假仓储。
      *
@@ -471,6 +493,18 @@ class InstructionPredictTest {
 
     private static SessionMessage message(SessionMessageType type, String payload) {
         return SessionMessage.builder().type(type).text(payload).build();
+    }
+
+    /** 带轮次归属的消息行：历史装配按 turnId 分组，缺了归属会被当成孤儿行丢掉。 */
+    private static List<SessionMessage> turnMessages(long turnId, String userText, String agentText) {
+        try {
+            return List.of(
+                    SessionMessage.builder().turnId(turnId).type(SessionMessageType.USER).text(userJson(userText)).build(),
+                    SessionMessage.builder().turnId(turnId).type(SessionMessageType.AI)
+                            .text(aiJson(AiMessageEntity.builder().text(agentText).build())).build());
+        } catch (JsonProcessingException error) {
+            throw new IllegalStateException("测试载荷序列化失败", error);
+        }
     }
 
     private static String userJson(String text) throws JsonProcessingException {
