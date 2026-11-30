@@ -156,8 +156,8 @@ for (const mode of ['settings', 'team'] as const) {
     const update = prepare(context);
     const root = await mount(context, mode === 'settings' ? 'views/settings/tabs/AgentsTab.vue' : 'components/chat/TeamModal.vue',
       { isDark: true, isOpen: true, models: [{ id: '7', modelName: '测试模型' }] });
-    if (mode === 'settings') assert.ok(text(root).includes('执行命令'));
-    else assert.ok(find(root, item => item.props.title === '执行命令、读取文件'), '工具数量悬浮提示也必须映射完整名');
+    // 卡片不再展示已分配工具，工具名映射的断言统一由下方编辑面板的分配网格承担
+    if (mode === 'team') assert.ok(find(root, item => item.props.title === '执行命令、读取文件'), '工具数量悬浮提示也必须映射完整名');
     const edit = find(root, item => item.tag === 'button' && item.props.title === translate(mode === 'settings' ? 'settings.agents.editAction' : 'chat.team.editAgentTip'));
     assert.ok(edit); await edit.props.onClick({ stopPropagation() {} }); await settle();
     if (mode === 'settings') {

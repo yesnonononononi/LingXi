@@ -5,7 +5,6 @@ import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 import ToolAssignGrid from '../../../components/common/ToolAssignGrid.vue';
 import {useAgentsTab} from './useAgentsTab';
 import DropUpSelect from '../../../components/common/DropUpSelect.vue';
-import {resolveToolFullName} from '../../../utils/toolDisplayNames';
 import {useTheme} from '../../../composables/useTheme';
 import {useI18n} from '../../../i18n';
 import {isImageAvatar} from '../../../utils/avatar';
@@ -254,30 +253,6 @@ const {
                               <p class="text-xs line-clamp-2 text-lx-muted">
                   {{ agent.description || t('settings.agents.noDescription') }}
                 </p>
-                <!-- 已分配工具展示 -->
-                <div class="pt-1">
-                  <div class="text-lx-fs-sm font-medium mb-1 flex items-center gap-1.5 text-lx-tertiary">
-                    <span>{{ t('settings.agents.assignedTools') }}</span>
-                    <span class="text-xs font-normal text-lx-faint">
-                      ({{ agent.toolList?.length || 0 }})
-                    </span>
-                  </div>
-                  <div v-if="agent.toolList && agent.toolList.length > 0" class="flex flex-wrap gap-1.5">
-                    <span
-                      v-for="toolName in agent.toolList"
-                      :key="toolName"
-                      class="px-2 py-0.5 rounded-md text-lx-fs-xs border"
-                      :class="[
-                        isDark
-                          ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-success'
-                          : 'bg-lx-surface border-lx-border text-lx-success shadow-2xs'
-                      ]"
-                    >
-                      {{ resolveToolFullName(toolName) }}
-                    </span>
-                  </div>
-                  <span v-else class="text-lx-fs-sm italic text-lx-faint">{{ t('settings.agents.noTools') }}</span>
-                </div>
               </div>
 
               <!-- 操作按键 -->
