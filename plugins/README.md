@@ -1,8 +1,13 @@
 # 插件编写指南（前端）
 
-本文是**前端插件**的作者文档：怎么把一份插件写成宿主能加载、样式不外溢、能被门禁守住的样子。
-后端插件（`backend` 段）不在本文范围。放在 `plugins/` 下是因为 `docs/` 整体不入库（`.gitignore` 明确忽略），
-而这份文档必须跟代码一起走版本。
+本文是**前端插件**的作者文档，也是全仓唯一的插件指南：怎么把一份插件写成宿主能加载、样式不外溢、能被门禁守住的样子。
+放在 `plugins/` 下是因为 `docs/` 整体不入库（`.gitignore` 明确忽略），而这份文档必须跟代码一起走版本。
+
+三条读前须知：
+
+- **不支持后端插件**：`manifest.backend` 只要不是 `null`，安装期直接抛「本版本暂不支持后端插件」。插件的一切能力都在渲染进程与 node 运行时里。
+- **最小骨架**：`plugins/_template/`（`manifest.json` + `src/index.ts` + `css-modules.d.ts` + `*.module.css`），先抄它，再回来看本文。
+- **先判断可行性再写代码**：能挂哪儿看 §6，能监听什么看 §7，能做什么动效看 §10。本文顺序是「上手 → 扩展面 → 发布」，不是阅读顺序。
 
 一句话结论：
 
@@ -19,7 +24,7 @@
 | 样式 | `manifest.frontend.styles = "dist/index.css"`，宿主注入并回收 | 自己在 `activate` 里 `ctx.styles.add(css, {scoped: true})` |
 | 类名 | 构建期 CSS Modules 哈希（`lx-panel-tabActive-a1b2c`） | 自己起名，必须挂在 `[data-slot]` / `[data-lx-region]` 锚点下 |
 | 资源 | `import url from '../assets/x.svg?inline'`，构建期内联成 data URL | `ctx.resolveAsset('assets/x.svg')` 运行时取 data URL |
-| 门禁 | `npm run plugins:build:check`（C-1…C-7） | 只有运行时严格模式校验 |
+| 门禁 | `npm run plugins:build:check`（C-1…C-8） | 只有运行时严格模式校验 |
 | 适用 | 一切新插件 | 存量、或单条几十行的极小插件 |
 
 两条路共用同一套宿主加载机制：入口源码被读成字符串 → Blob URL → `import()`（失败回落 `data:` URL）。
@@ -38,8 +43,8 @@ plugins/<id>/
     css-modules.d.ts     *.module.css / *?inline 的类型声明
   dist/                  index.js + index.css（不要手改，会被下次构建覆盖）
   assets/                需要运行时按需加载的资源（走 ctx.resolveAsset）
-  runtime/               可选：插件自己的 node 入口（见 §5.3 / §5.4）
-  deps/                  可选：插件自带的 node 依赖（见 §5.4，随 zip 分发）
+  runtime/               可选：插件自己的 node 入口（见 §12 / §13）
+  deps/                  可选：插件自带的 node 依赖（见 §13，随 zip 分发）
 ```
 
 `manifest.json` 关键字段：
@@ -60,7 +65,7 @@ plugins/<id>/
 - `contributes` 里的声明式贡献（`themes` / `canvasImage` / `commands` / `keybindings`）与运行时 `ctx.*` 二选一，别两边重复注册。
   设置页 Tab **不在** `contributes` 里，只能走运行时的 `ctx.registerSettingsTab`。
 - `runtime.node`（可选）：插件自己的 node 入口，相对插件目录。声明了宿主才会在 `utilityProcess` 里起进程
-  （见 §5.3），并且**必须在 `permissions` 里声明 `native`**，否则安装后调 `ctx.runtime.*` 一律报错。
+  （见 §12），并且**必须在 `permissions` 里声明 `native`**，否则安装后调 `ctx.runtime.*` 一律报错。
 - `dependencies`（可选）：插件自带的运行时依赖，实际文件要装在 `deps/node_modules/` 下，宿主只校验声明与版本，
   不替你装；配合 `frontend.module = "package"` 使用（单文件形态声明依赖会被判非法）。**原生模块（node-pty 这类）只能走这条路**。
 - **纯 JS 依赖反过来别塞进宿主 `dependencies`**：插件在源码里 `import 'moveable'` 时，构建期从宿主 `node_modules`
@@ -73,9 +78,46 @@ plugins/<id>/
   「内置插件」Tab，也决定 `plugins:pack` 是否把它打进 `plugins-dist/`。**仓库里 `plugins/` 下的目录
   不等于内置**：本地实验用的插件不声明它就只在开发态可见，不进发布包，也不能卸载。
 
+### 2.1 字段全表
+
+| 字段 | 必填 | 说明 |
+| --- | --- | --- |
+| `schemaVersion` | ✅ | 只接受 `3`（显式 `allowV2` 时才兼容 2，别用） |
+| `id` | ✅ | 见上方正则；**必须等于安装目录名** |
+| `name` | ✅ | 设置页显示名 |
+| `version` | ✅ | 语义化版本字符串，参与覆盖安装判定 |
+| `description` | — | 设置页插件列表直接显示。**含 node 运行时或原生依赖的插件应在这里写清「以你的用户权限执行」**（见 §12） |
+| `author` / `publisher` | — | 列表里的归属信息，也参与搜索命中 |
+| `frontend.main` | — | 入口，相对插件目录；省略等于纯声明式插件（只有主题/命令也能用） |
+| `frontend.styles` | — | 只能是 `dist/index.css`；省略时不注入样式表 |
+| `frontend.module` | — | 设 `"package"` 才能保留相对 `import` 与 `deps`（见 §11） |
+| `runtime.node` | — | node 入口（相对路径），必须同时声明 `permissions: ["native"]` |
+| `dependencies` | — | 运行时依赖声明，文件必须真实存在 `deps/node_modules/`，宿主只校验不安装 |
+| `permissions` | — | 见下 |
+| `contributes` | — | 七个合法键：`themes` / `settings.section` / `commands` / `canvasImage` / `keybindings` / `windows` / `tray`，表外键判非法 |
+| `builtin` | — | 随包分发身份（默认 `false`） |
+| `engine.electron` | — | Electron 版本要求字符串，当前仅解析不使用；**别指望它拦住跨版本 API** |
+
+### 2.2 权限矩阵
+
+`permissions` 只在安装时给用户看、并决定受控能力是否装配，**不是沙箱**：
+
+| 值 | 实际效果 |
+| --- | --- |
+| `native` | **硬门槛**：含原生模块或 node 运行时的插件必须声明，否则 `ctx.runtime.*` 全报错。安装时强确认 |
+| `window` | 装配 `ctx.windows`（主窗口侧访问自己的悬浮窗口池）。未声明时该字段为 `undefined` |
+| `storage` / `slots` / `settings` | 纯声明，不产生任何放行或拦截 |
+
+渲染进程里的插件代码与宿主同源执行：**没声明的能力不等于拿不到**（比如直接 `document.body.appendChild`）。真正的边界是「宿主有没有开这个 API」，不是这张表。所以安装对话框的确认文案要照实写，别把声明当成承诺。
+
+
 ---
 
 ## 3. 样式规则
+
+> 先说清一件事：本节的约束是**构建期契约**。运行时 `ctx.styles.add(css)` 不传 `scoped: true` 时，
+> 裸类名、`!important`、`--lx-*` 声明统统放行 —— 门禁拦的是 `dist/` 产物，不是你的代码在跑起来之后干了什么。
+> 手写单文件插件、或者跑起来才注入的样式，靠的是自觉。
 
 ### 3.1 随包编译
 
@@ -131,7 +173,7 @@ export function apply(ctx) {
 
 ---
 
-## 4. 产物契约（C-1…C-7）
+## 4. 产物契约（C-1…C-8）
 
 `npm run plugins:check` 逐条校验，读的是 `dist/` 产物而不是源码：
 
@@ -144,6 +186,10 @@ export function apply(ctx) {
 | C-5 | CSS 不得出现 `!important` | 禁止用层叠战争改宿主外观，改用槽位 |
 | C-6 | `url()` 只许 `data:` 或 `#fragment` | data URL 承载下相对路径必裂 |
 | C-7 | 产物首行源哈希 == `src/` 内容哈希 | 防「改了源码忘了 build」 |
+| C-8 | 插件构建期依赖（源码里 `import` 的纯 JS 包）不得同时出现在宿主 `dependencies` | 那类包已内联进产物，再进宿主 `dependencies` 会被 electron-builder 打进安装包，等于给用户多送一份重复的代码 |
+
+门禁**只读 `dist/`**，不读运行时行为：`ctx.styles.add(css)` 不带 `scoped: true` 时 `!important`、
+裸类名、全局选择器全部放行（§3.3）。也就是说「不外溢」靠的是构建期契约 + 自觉，不是沙箱。
 
 构建配置**只**在 `frontend/scripts/plugin-build.mjs`（Vite build API，配置内联）。
 插件目录刻意没有 `vite.config.ts`、没有 `node_modules`、没有 `package.json`：配置就是产物契约，
@@ -153,33 +199,261 @@ export function apply(ctx) {
 
 ## 5. 运行时能力速查
 
-`activate(ctx)` / `apply(ctx)` 拿到的 `ctx`（按需增补，别假设全都存在）：
+`activate(ctx)` / `apply(ctx)` 拿到的 `ctx`。**这是全表**（真源 `frontend/src/plugins/types.ts` 的 `PluginContext`）；
+「门槛」列的 `权限`/`受信` 意思见 §2.2 与下方说明，第三列空 = 任何插件都能用。
 
-| 能力 | 用途 |
-| --- | --- |
-| `ctx.slots.contribute(name, {key, component, order?})` | 往槽位挂组件，返回 dispose |
-| `ctx.registerSettingsTab({id, title, component, iconPath?, order?})` | 设置页加一个自己的 Tab（**设置页不走槽位**，只有这一条入口） |
-| `ctx.theme.overrideTokens(tokens, layerKey)` | 覆盖语义令牌（明暗两值一起给） |
-| `ctx.theme.getSnapshot()` / `subscribe(fn)` | 读主题快照（`scheme`）并跟随切换 |
-| `ctx.styles.add(css, {key, scoped})` | 手写插件的样式注入入口 |
-| `ctx.storage.get/set` | 插件私有配置（落 `plugin-data`） |
-| `ctx.resolveAsset(rel)` | 取包内资源 data URL |
-| `globalThis.LingXi.vue` | 唯一的 Vue 来源（`defineComponent` / `h` / `ref` / `computed` / `watch`） |
-| `globalThis.LingXi.hostFs` | 受控本地文件能力（需目录授权 grant） |
-| `ctx.previewTabs.open/update/close/closeAll` | 在右侧预览面板开自己的标签页（见下） |
-| `ctx.theme.getTokensCss()` | 令牌表 CSS 原文（与宿主 `theme/tokens.css` 同字节），要整体注入产物时用 |
-| `globalThis.LingXi.components.LxSelect` | 宿主通用下拉（主题/键盘/无障碍与宿主一致），只读白名单 |
-| `globalThis.LingXi.components.LxInput` | 宿主通用输入框（无边框无焦点环的单一外观契约，`variant`/`size`/`multiline` 三个开关），只读白名单 |
-| `ctx.workspace.writeDesignDocument({sessionId, path, content})` | 工作区落盘（主进程白名单：仅 `.lingxi/design/*.html`）。**仅内置受信插件** |
-| `ctx.workspace.watchFile({sessionId, path}, onChange)` | 监听工作区文件，返回 `{content, dispose}`：Agent 改完自动重载靠它。**仅内置受信插件** |
-| `ctx.designCanvas.onRequest(fn)` / `respond(payload)` | 应答主进程 `design_get_state` / `design_resolve_comment`。**仅内置受信插件** |
-| `ctx.runtime.start/stop/request/on/onExit/status` | 插件自己的 node 进程（`utilityProcess`，**本机用户权限，不是沙箱**），见 §5.3 |
+| 能力 | 用途 | 门槛 |
+| --- | --- | --- |
+| `ctx.slots.contribute(name, item)` | 往槽位挂组件（五种 kind 的 item 形态不同，见 §6） | |
+| `ctx.slots.inject(name, apply)` | 只跑副作用、不挂组件的槽位注入，返回 dispose | |
+| `ctx.styles.add(css, {key, scoped})` | 手写插件的样式注入入口（`scoped` 行为见 §3.3） | |
+| `ctx.events.on(event, listener, {prepend?})` | 订阅宿主事件（六个事件见 §7） | |
+| `ctx.commands.register(cmd)` | 注册输入区 `/` 快捷指令 | |
+| `ctx.registerCommand(cmd)` | 同上，老签名（返回 dispose，新代码统一用 `ctx.commands.register`） | |
+| `ctx.registerSlot(domain, overrides, priority?)` | 六个 legacy 域的整体覆盖（`background` / `chatInput` / `chatMessage` / `interactionCard` / `sidebar` / `taskProgress`） | |
+| `ctx.registerProcessRenderer({id, match, component, priority?})` | 过程区自定义渲染器，抢在宿主内置渲染链之前 | |
+| `ctx.registerSettingsTab({id, title, component, iconPath?, order?})` | 设置页加自己的 Tab（**设置页不走槽位**，这是唯一入口） | |
+| `ctx.registerInputKeydown(handler)` | 输入框内按键钩子，返回 `true` 表示已消费 | |
+| `ctx.onBeforeSend(ctx)` | 发送前拦截，可 `setText` 或 `cancel()` | |
+| `ctx.registerShortcut({id, label, keys, scope?, system?, run})` | 可改键的快捷键动作，进宿主动作注册表、参与冲突检测 | |
+| `ctx.registerGlobalShortcut(handler)` | 原始按键事件钩子（分发器未命中动作时才调）；**别用它做可改键的快捷键** | |
+| `ctx.onTurnFinished(handler)` | 一轮结束回调（`{sessionId}`） | |
+| `ctx.onSessionChange(handler)` | 会话切换回调（`{sessionId, previousSessionId}`） | |
+| `ctx.theme.register(def)` | 运行时注册主题（与 `contributes.themes` 二选一，见 §9） | |
+| `ctx.theme.overrideTokens(tokens, layerKey?)` | 覆盖语义令牌，**必须明暗成对给** | |
+| `ctx.theme.getSnapshot()` / `subscribe(fn)` | 读主题快照（`scheme` / `activeThemeId` / `overrides`）并跟随切换 | |
+| `ctx.theme.selectTheme(id \| null)` | 替用户切主题（慎用，属于抢占用户选择） | |
+| `ctx.theme.getTokensCss()` | 令牌表 CSS 原文（与宿主 `theme/tokens.css` 同字节），要整体注入产物时用 | |
+| `ctx.storage.get/set/remove` | 插件私有配置（落 `plugin-data`，按插件 id 隔离） | |
+| `ctx.previewTabs.open/update/close/closeAll` | 在右侧预览面板开自己的标签页（见 §11.2） | |
+| `ctx.windows.open/get/list/close` | 访问**自己**的悬浮窗口池 | 权限 `window` |
+| `ctx.system.prefersReducedMotion()` | 用户是否要求减少动效（做动画必须尊重，见 §10） | |
+| `globalThis.LingXi.vue` | 唯一的 Vue 来源（`defineComponent` / `h` / `ref` / `computed` / `watch`） | |
+| `globalThis.LingXi.components` | 宿主通用组件只读白名单（`LxSelect` / `LxInput`） | |
+| `globalThis.LingXi.i18n.t` | 复用宿主字典（搬运功能时只许用稳定 key） | |
+| `globalThis.LingXi.hostFs` | 受控本地文件能力（需目录授权 grant） | |
+| `globalThis.LingXi.hostApiVersion` | 宿主兼容版本号，当前 `'3'`。**目前只是暴露，没有任何校验消费**：别指望它帮你挡不兼容 | |
+| `ctx.resolveAsset(rel)` | 取包内资源 data URL（内置插件没有目录，调用即报错） | |
+| `ctx.runtime.start/stop/request/on/onExit/status` | 插件自己的 node 进程（`utilityProcess`，**本机用户权限，不是沙箱**），见 §12 | 权限 `native` |
+| `ctx.workspace.writeDesignDocument` / `watchFile` | 工作区落盘（白名单：仅 `.lingxi/design/*.html`）与文件监听 | 受信 |
+| `ctx.designCanvas.onRequest` / `respond` | 应答主进程 `design_get_state` / `design_resolve_comment` | 受信 |
+| `ctx.onDispose(fn)` | 登记额外清理函数（等价于把 fn 收进 activate 返回值） | |
+
 
 > **受信插件（内置）才有 `ctx.workspace` 与 `ctx.designCanvas`。** 判定来自宿主登记方（随包内置根），
 > 不读 manifest——插件自称受信就等于自我授权写盘。第三方插件里这两个字段是 `undefined`，
 > 用了要显式判空。停用插件时宿主会摘掉 IPC 订阅，插件不用（也不能）管。
 
-### 5.1 内置（随包分发）插件
+## 6. 槽位体系（能挂哪儿）
+
+槽位是插件改 UI 的主通道：宿主在既有组件上留了 68 个挂载点，插件贡献 Vue 组件替换/包裹/追加。
+**真源**是 `frontend/src/extensions/points/*.ts`（六个文件，按域拆分），本节的表是它的投影 ——
+两边不一致以代码为准，加槽位要动代码，不是写文档。
+
+### 6.1 五种 kind
+
+| kind | 语义 | 贡献项要求 |
+| --- | --- | --- |
+| `single` | 唯一实现，整块替换默认组件 | `{key, component, order?}`，`component` 收 owner props |
+| `list` | 追加多份，宿主按 `order` 排序渲染 | 同上，多插件共存 |
+| `keyed` | 按分派键取一份（如标签图标按标签类型） | 额外 `entryKey`，同一键一份 |
+| `chain` | 按 `priority` 依次 `select`，第一个命中的接管 | `{key, priority, select, component}`；**`select` 必须是纯函数并返回稳定值**（`null` 或常量对象），每次新建对象会让组件反复重挂 |
+| `hoc` | 包裹默认实现（装饰），而非替换 | `{key, component}`，`component` 里自己渲染默认内容 |
+
+宿主自带的模板配置值（圆角、透明度）**进不了 CSS Modules**（§3.1），`single`/`hoc` 组件拿到的是**只读 props**：
+宿主传什么你渲染什么，想改数量/状态得走 `ctx.*` 的正式入口，别指望从 props 反写。
+
+### 6.2 冲突与优先级
+
+- `single` 槽位多插件同时贡献时**不是后装覆盖先装**：注册表保存一份权威选择键（`singleSelections`，
+  `registry.resolveSingleEntry`），通常来自用户在插件管理页的单选。插件不要试图用 `order` 抢位。
+- `list` 用 `order` 排；`chain` 用 `priority`（越大越先问，宿主内置渲染器是兜底尾巴）。
+- 槽位组件对象统一 `markRaw`；宿主回填槽位的 watch 带 `immediate: true`，首帧前覆盖即生效。
+
+### 6.3 总表（68）
+
+**对话主链路**（`chatDomainSlots.ts`，全 `single`）
+
+| 槽位 | owner props |
+| --- | --- |
+| `conversation.header.bar` | `{sessionId, title, isDark}` |
+| `conversation.welcome.view` | `{isDark}` |
+| `conversation.input.attachmentRail` | `{count, maxImages}` |
+| `conversation.input.plusMenu` | `{isDark, isPlanMode}` |
+| `conversation.input.accessMenu` | `{isDark, accessMode, envType}` |
+| `conversation.input.effort` | `ChatInputEffortSlotProps`（`types/chatInputSlots.ts`），受控：档位与开合归宿主 |
+| `conversation.process.segment` | `{visible, isDark, sessionId}` |
+| `conversation.turn.fileChangeCard` | `{sessionId, isDark, count}` |
+| `conversation.workspace.fileTree` | `{sessionId, activePath}` |
+| `conversation.workspace.modal` | `{isOpen, isDark}` |
+
+**结构点**（`structureSlots.ts`）
+
+| 槽位 | kind | owner props |
+| --- | --- | --- |
+| `conversation.input.shell` | single | `{isDark, isSending, maxed}` 输入舱外壳（默认 `BorderGlow`） |
+| `conversation.input.ornament` | hoc | 同上，包裹输入舱 |
+| `conversation.input.popoverShell` | hoc | `{kind: 'command'\|'agent'\|'effort'\|'access'\|'plus'\|'usageTip'}` |
+| `conversation.message.bubble` | hoc | `ChatMessageUserBubbleSlotProps`，包一层做玻璃/光晕/角标 |
+| `conversation.sidebar.surface` | single | `{isCollapsed, isDark}` 整个侧栏表面 |
+| `shell.titlebar` | single | `{}` 桌面端标题栏 |
+| `conversation.process.panel` | single | `{messageId, isExploring}` |
+| `settings.general.item` | list | `{isDark}`，设置「常规」页里追加单行偏好 |
+| `shell.overlay` | list | `{}` 应用顶层浮层（外层 `pointer-events: none`，交互元素自己开 `auto`） |
+
+**消息与任务**（`legacySlots.ts`，除末行全 `single`，owner 类型都在 `frontend/src/types/*Slots.ts`）
+
+| 槽位 | owner 类型 |
+| --- | --- |
+| `app.background.surface` / `app.background.media` | `{}`（壁纸只走 §11 的偏好通道，别在这里抢） |
+| `conversation.input.contextUsage` / `.modelSelector` / `.sendButton` | `ChatInput*SlotProps` |
+| `conversation.message.body` / `.actions` / `.userBody` / `.item` | `ChatMessage*SlotProps` |
+| `conversation.process.thought` / `.tool` | `ProcessThoughtSlotProps` / `ProcessToolSlotProps` |
+| `interaction.approvalCard` / `.planCard` / `.choiceGroup` | `InteractionCardSlotProps` / `ChoiceGroupSlotProps` |
+| `sidebar.workspaceTree` / `sidebar.footer` | `SidebarTreeSlotProps` / `SidebarFooterSlotProps` |
+| `taskProgress.backgroundPanel` / `.checklistPanel` / `.teamCollabPanel` / `.pendingQueuePanel` | `*PanelSlotProps` |
+| `conversation.chat.node`（**chain**） | `{item, ctx}` + `matched`，过程区渲染器链 |
+
+> 侧栏的**会话行**没有组件槽位：只有 `data-slot="session-row"` 锚点可挂样式（§11.3）。要换整行组件得提需求加槽位。
+
+**预览面板**（`previewPanelSlots.ts`，kind 各不同，不能用 `declareSingleSlots` 批量）
+
+| 槽位 | kind | 用途 |
+| --- | --- | --- |
+| `preview.panel.content` | chain | 内容区抢渲染，未命中回落宿主内置视图 |
+| `preview.tab.icon` | keyed | 按标签类型换图标（`entryKey` = 标签 kind） |
+| `preview.panel.topbarActions` | list | 面板顶栏动作 |
+| `preview.panel.fileActions` | list | 文件工具栏动作 |
+| `preview.tab.contextMenu` | list | 标签右键菜单（排在宿主内置四项之后） |
+| `preview.panel.overlay` | list | 常驻层：跨标签保住编辑态（内容区只渲染激活标签） |
+| `preview.newTab.cards` | list | 新标签页入口卡片 |
+
+**设置与模型**（`settingsAndModelSlots.ts`，全 `single`）
+
+| 槽位 | owner props |
+| --- | --- |
+| `settings.modal.shell` | `{isDark, activeTab, panelClass}` 整个设置弹窗容器 |
+| `settings.modal.header` / `.nav` | `{activeTab, isDark}` |
+| `settings.tab.profile` / `.general` / `.personalization` / `.plugins` / `.models` / `.compaction` / `.agents` / `.teams` / `.mcp` / `.data` / `.security` / `.about` | `{isDark}`（12 个内置 Tab 逐页可替） |
+| `model.list.view` / `model.form.view` | `{isDark, total}` / `{isDark, isEdit}` |
+
+**统计与停靠**（`statsAndShellSlots.ts`，全 `single`）
+
+| 槽位 | owner props |
+| --- | --- |
+| `stats.activity.heatmap` | `{compact, showSummary}` |
+| `stats.token.usageBar` | `{loading, title}` |
+| `chat.tokenAudit.panel` | `{open, sessionId}` |
+| `taskProgress.dock` | `{isDark, backgroundVisible, checklistVisible, teamVisible?}` |
+
+### 6.4 三条铁律
+
+1. **没有「整个应用布局」槽位**：三栏骨架、路由、窗口 chrome 归宿主。`app.*` 只有 `background.surface` / `background.media`。
+2. **插件不能自造挂载点**：只能往已 `declareSlot` 的位置挂。想加新区域 = 改宿主 `extensions/points/*.ts` + 同步 `check-slot-coverage.mjs`。
+3. **加槽位要过门禁**：`frontend/scripts/check-slot-coverage.mjs` 三参齐全（`pointsFiles` / `sourceFiles` / `bundleContent`），漏 `bundleContent` 那条腿等于没验。
+
+---
+
+## 7. 事件与钩子（能监听什么）
+
+真源 `frontend/src/extensions/defineEvent.ts` 的 `ExtEvents`，当前 6 个：
+
+| 事件 | kind | 载荷 | 语义 |
+| --- | --- | --- | --- |
+| `composer/keydown` | bail | `{event: KeyboardEvent, ctx: SlashCommandContext}` | 输入框按键；返回 `true` 表示已消费，宿主不再处理 |
+| `app/shortcut` | bail | `KeyboardEvent` | 全局按键，分发器未命中注册表动作时才走这里 |
+| `composer/before-send` | waterfall | `BeforeSendContext`（`text`/`setText`/`cancel`） | 发送前改写或取消；**必须调 `next()` 放行**，忘了就等于静默吞消息 |
+| `preview/new-tab` | bail | `{type: 'url'\|'page'\|'design'\|'files', tabId, url?}` | 卡片被点下；返回 `true` 表示自己接管开哪个标签 |
+| `turn/finished` | emit | `{sessionId}` | 一轮刚结束 |
+| `session/changed` | emit | `{sessionId, previousSessionId}` | 会话切换完成 |
+
+- 三种 kind 的返回值语义不同：`bail` 返回真值即中断链，`waterfall` 必须显式放行，`emit` 返回值无意义。
+- 监听器抛异常会被宿主捕获并降级（不炸主流程），所以写错不会报错——**调试时自己 `console.error`**。
+- 常被误当成事件的「钩子」其实是 `ctx` 方法：发送前 = `ctx.onBeforeSend`，输入按键 = `ctx.registerInputKeydown`，
+  一轮结束/会话切换另有 `ctx.onTurnFinished` / `ctx.onSessionChange`。两套并存，别重复订阅同一件事。
+
+---
+
+## 8. 命令、快捷键与设置页入口
+
+三条声明路径，别混：
+
+| 目的 | 声明式（manifest） | 运行时 |
+| --- | --- | --- |
+| 输入区 `/` 快捷指令 | `contributes.commands[]`，**只有 `insertText`**：跑起来就是把文本写进输入区并聚焦 | `ctx.commands.register({key, name, desc, icon?, run})`，`run` 里拿 `getText/setText/appendText/focusInput` |
+| 快捷键 | `contributes.keybindings[]`，`command` 引用 `commands[].id`（没有 `/` 时自动补 `<插件 id>/`） | `ctx.registerShortcut({id, label, keys, scope?, system?, run})` |
+| 设置页 Tab | **不支持** | `ctx.registerSettingsTab({id, title, component, iconPath?, order?})` |
+
+- 命令 key 归一到 `<插件 id>/<命令 id>`；「同一条命令既能菜单点、也能键按」靠的就是快捷键引用命令，而不是写两套逻辑。
+- `ctx.registerShortcut` 进的是宿主动作注册表：设置页能改键、参与冲突检测、`plugin:<id>:<动作id>` 命名；插件停用时宿主兜底回收。
+- `ctx.registerGlobalShortcut` 只是原始钩子，**不要用它实现可改键快捷键**。
+- `contributes['settings.section']` 目前**清单允许但宿主不消费**（`grep settings.section` 全仓零命中）——
+  想要设置页入口只有 `ctx.registerSettingsTab`。
+- 图标只收形状数据（SVG `path d` 数组，24×24 描边或 1024 视框按字段），不收整段 SVG 字符串：宿主不 `v-html` 插件给的标记。
+
+---
+
+## 9. 主题包（整站换肤）
+
+两条路，**可以叠加**：
+
+1. **清单声明**（推荐，能自动出现在设置页主题选择器）：
+
+```json
+{ "contributes": { "themes": [
+  { "id": "glacier", "label": "冰川蓝",
+    "variants": { "light": { "--lx-accent": "#3b82f6" }, "dark": { "--lx-accent": "#60a5fa" } } }
+] } }
+```
+
+宿主在 `activate` 时把它注册成 `<插件 id>/<主题 id>`，**若当前没有选中任何主题，还会自动选中第一个**。
+
+2. **运行时注册**：`ctx.theme.register({id, label, variants: {light?, dark?}, icons?})`，
+   配合 `ctx.theme.overrideTokens(tokens, layerKey?)` 做局部叠层。
+
+令牌规则（写错会**抛错**，不是静默忽略，真源 `extensions/theme/service.ts`）：
+
+- `ThemeTokenOverrides` 的值必须是 `{light, dark}` **成对**给，单值会被拒；变体的 `variants` 才允许只给一态（另一态回落内置默认）。
+- 值里**禁止 `url()`**；`var()` 只允许引用 `--lx-blur-panel` / `--lx-shadow-1..3` / `--lx-radius-lg` 五个白名单变量。
+- 令牌名必须是宿主已有的语义令牌（`frontend/src/theme/tokens.ts`），**不能自造 `--lx-*`**（C-4 也拦）。
+- 折叠顺序：内置默认 → 单选主题 → `overrideTokens` 叠层 → 用户偏好。
+- 想读现成令牌原文做产物注入：`ctx.theme.getTokensCss()`。
+
+样板：`plugins/claude-code-theme`、`plugins/liquid-glass-theme`（后者还带 HOC 气泡 + 设置页面板，是「主题包 + 槽位」的组合范例）。
+
+---
+
+## 10. 动效与重渲染（能做什么效果）
+
+插件跑在渲染进程、与宿主同源，**宿主没有 CSP**，所以这一层的上限基本只受包体与功耗约束：
+
+| 手段 | 支持 | 备注 |
+| --- | --- | --- |
+| CSS `@keyframes` / `transition` | ✅ | 门禁不管动画；`@keyframes` 这类无选择器块也不被 `scoped` 校验拦 |
+| Web Animations API / `requestAnimationFrame` | ✅ | 与普通网页完全一致 |
+| canvas 2D | ✅ | 设计画布就是这么画选中框的 |
+| **WebGL** | ✅ | 壁纸工坊运行时 `createElement('script')` 载引擎 + 场景挂 DOM |
+| `<video>` / `<audio>` | ✅ | 视频壁纸走这条 |
+| **wasm** | ✅ | `lx-plugin://` 资源白名单含 `.wasm`（还有字体/图片），包形态可发布重渲染内核 |
+| 悬浮窗口级动画 | ✅ | `ctx.window.animateTo({x,y}, {durationMs, easing})`，配合 `setClickThrough` / `onCursor` 做桌面挂件 |
+
+三条代价，写方案时先算：
+
+1. **包体**：JS ≤ 5MB / CSS ≤ 1MB，单文件形态还不能外部 `import`。three.js / GSAP / Lottie 必须构建期内联；
+   再重的引擎走包形态（§11.1）+ `wasm`/资源白名单。
+2. **功耗**：主窗口与插件窗口的 `backgroundThrottling` 都关着，常驻 WebGL/canvas 会吃满 GPU。
+   现有经验：**把关键帧编译成 CSS 段**（`plugins/desktop-pet/src/layers/motion-compiler.ts` 的做法），
+   比每帧 JS 便宜一个数量级；别在引导层再塞一个动画库。
+3. **降级**：`ctx.system.prefersReducedMotion()` 必须尊重，CSS 侧也要自己写
+   `@media (prefers-reduced-motion: reduce)` 分支（液态玻璃、思考强度刻度盘、桌宠都这么做了）。
+
+> 主进程没有 `requestAnimationFrame`：别把渲染循环搬到主进程/`utilityProcess` 里，那里只能用定时器，功耗和抢占都更糟。
+
+---
+
+## 11. 内置（随包分发）插件
+
+### 11.1 内置与包形态
 
 - 打包时 `npm run plugins:pack` 把清单声明 `"builtin": true` 的插件打成 `plugins-dist/<id>.zip`，
   `extraResources` 只搬这些 zip 到 `resources/plugins/`；应用启动时解压到
@@ -194,11 +468,11 @@ export function apply(ctx) {
 - 源码可写 `.vue`：构建链内置 `@vitejs/plugin-vue`，`import ... from 'vue'` 映射到宿主运行时替身
   （不打包 Vue，导出名按宿主实际导出生成）。SFC 样式用 `<style module>`，
   `<style scoped>` 的类名不带哈希，会被 C-3 拦下。
-- 随仓入库的内置插件：`design-prototype`、`lingxi-terminal`（自带 node-pty，带 `runtime/` 与 `deps/`，看 §5.4）。
+- 随仓入库的内置插件：`design-prototype`、`lingxi-terminal`（自带 node-pty，带 `runtime/` 与 `deps/`，看 §13）。
   主题/壁纸这类可外部迭代的插件（`claude-code-theme`、`liquid-glass-theme`、`wallpaper-engine`）**不入库**，
-  在 `.gitignore` 里逐目录排除，按 §5.1 的 zip 机制单独分发与安装；本地若留了目录，开发态照旧能看到。
+  在 `.gitignore` 里逐目录排除，按 §11 的 zip 机制单独分发与安装；本地若留了目录，开发态照旧能看到。
 
-### 5.2 新标签页卡片接管（`preview/new-tab`）
+### 11.2 新标签页卡片接管（`preview/new-tab`）
 
 新标签页的「https / 浏览器 / 设计原型 / 文件」四个卡片由宿主渲染，但**开哪个标签**可以由插件决定：
 
@@ -215,7 +489,7 @@ ctx.events.on('preview/new-tab', payload => {
 `activate` 返回的函数会在停用/卸载时调用，**所有贡献都要进这个清理函数**。
 宿主另外还会按 pluginId 强制清扫样式节点和槽位条目兜底，但别指望兜底。
 
-#### 在右侧预览面板开自己的标签页
+#### 11.2.1 在右侧预览面板开自己的标签页
 
 ```ts
 activate(ctx) {
@@ -243,7 +517,6 @@ ctx.slots.contribute('preview.panel.content', {
 ```
 
 标签在标签条里的顺序、激活、关闭、面板宽度与动画都归宿主：你只管增改关。
-插件停用/卸载时宿主会回收你留下的标签（漏写 `closeAll` 也不会留孤儿），但别指望兜底。标签在标签条里的顺序、激活、关闭、面板宽度与动画都归宿主：你只管增改关。
 插件停用/卸载时宿主会回收你留下的标签（漏写 `closeAll` 也不会留孤儿），但别指望兜底。
 
 **要跨标签保住编辑态（未保存草稿、撤销栈）就挂常驻层**：内容区只渲染当前激活标签，切走即卸载。
@@ -267,7 +540,7 @@ ctx.slots.contribute('preview.panel.overlay', {
 
 
 
-### 覆盖宿主组件外观的前提：宿主要有锚点
+### 11.3 宿主样式锚点（`data-slot`）
 
 插件 CSS 想命中宿主组件，宿主必须先留 `data-slot` 锚点（`data-lx-region` 是历史名字，严格模式仍接受，
 但宿主现在只写 `data-slot`，别在新代码里用它）。宁可提需求让宿主补锚点，也不要靠 `.bg-zinc-200`
@@ -298,7 +571,7 @@ ctx.slots.contribute('preview.panel.overlay', {
 
 ---
 
-### 5.3 node 运行时（`runtime.node` + `ctx.runtime`）
+## 12. node 运行时（`runtime.node` + `ctx.runtime`）
 
 带原生依赖的插件（终端要 `node-pty`）在渲染进程里没有入口：`nodeIntegration` 关着，拿不到 `child_process`。
 声明 `runtime.node` 后，宿主会在**你自己的插件目录里** fork 一个 `utilityProcess`：
@@ -352,7 +625,7 @@ ctx.runtime.onExit(info => { /* info.code / info.stderrTail */ });
 - `start()` 之前会跑一遍安装器那套体检（清单、`deps` 依赖版本、`runtime.node` 文件、`native` 权限），
   任何一项不过就不起进程。
 
-### 5.4 参考实现：`lingxi-terminal`（自带原生依赖 + 面板常驻层）
+## 13. 参考实现：`lingxi-terminal`（自带原生依赖 + 面板常驻层）
 
 `plugins/lingxi-terminal` 是「插件自己带原生模块」的完整样板，抄它比读规范快：
 
@@ -394,7 +667,7 @@ deps/
 
 ---
 
-## 6. 命令与验收
+## 14. 命令与验收
 
 ```bat
 cd /d D:\Code\LingXi\frontend
@@ -415,6 +688,13 @@ node --test tests/lingxiTerminalPlugin.test.ts
 node-pty 是 N-API + 自带 prebuilds，Node 与 Electron 加载同一份二进制），真起一条 cmd 验输出与退出码。
 
 新增插件记得把测试文件手动加进 `frontend/package.json` 的 `test` 枚举 —— 那是显式清单，漏了等于没写。
+现状是**部分插件单测还没接进枚举**（如 `liquidGlassPlugin.test.ts`），所以「`npm test` 全绿」不等于插件都被验过；
+接新插件时顺手把已有遗漏一起补齐，别继续加债。
+
+插件验收要覆盖四件事，缺一项就等于没验：**能被装上**（构造成立）、**贡献真的生效**（槽位/命令/主题各自一条）、
+**停用后完全回收**（样式节点、槽位条目、设置页 Tab、窗口、进程）、**产物与源码一致**（C-1…C-8）。
+动效类插件再加一条：`prefers-reduced-motion` 生效时不得有常驻动画。
+
 
 发布链路：内置插件必须**在 CI 里从源码重建**。
 
@@ -429,16 +709,34 @@ npm run plugins:pack        :: 内部先跑 plugins:build:check，再从源码�
 
 ---
 
-## 7. 安装与调试
+## 15. 安装与调试
 
 - 安装是**目录快照复制**到 `<userData>/plugins/<id>/`，不是软链。改仓库里的插件**不会**进入正在运行的应用。
   调试时用设置 → 插件 → 「从目录安装」重装，或把文件覆盖到快照目录后 停用 → 启用。
 - 开发态 `userData` = `%APPDATA%\aether-agent-chat-development`，打包态 `%APPDATA%\LX`。
 - 「重新扫描」只重读 manifest，不复制文件；`refreshFromSource` 需要快照里的 `.source.json`（老快照没有，会拒绝）。
 
+### 15.1 「我改了代码但没生效」的排查顺序
+
+1. `npm run plugins:build:check` 过了吗？C-7 就是专门拦「忘了 build」的。
+2. 生效的是**快照**不是仓库目录：要么走「从目录安装」，要么直接覆盖 `<userData>/plugins/<id>/`。
+3. 内置插件是 zip 解压到 `userData/plugins-builtin/<id>/`（按 sha256 判重解），改源码同样要重新 pack/装。
+4. 改动若涉及**页面级副作用**（捕获监听、全局样式、注入的第三方脚本），停用插件不会解绑，**必须重启窗口/应用**。
+
+### 15.2 插件出错时去哪儿看
+
+- 渲染层异常被 `PluginErrorBoundary` 兜住，**不会白屏但也不会弹窗**：插件管理页会显示 `error`，
+  同时 `ctx.events` 监听器抛错被降级成 `console.error('[pluginHost] 插件 <id> 事件监听异常: …')`。
+- 加载失败（入口解析不到、语法错）落进 `installedPlugins` 的 `loadFailures`，管理页能看到失败原因；
+  打开 DevTools 时注意插件模块是 Blob / `lx-plugin://` 来源，堆栈里的文件名不可点。
+- 启停偏好落库在 `user_configs.plugin_prefs_json`（`{active, singleSelections}`），前端去抖 350ms 落盘；
+  单槽位被谁占着看 `singleSelections`，不是看安装顺序。
+- `globalThis.LingXi.hostApiVersion` 当前是 `'3'`，**只是暴露、没有校验**：别指望它兜兼容，破坏性改动只能靠插件自己适配。
+
+
 ---
 
-## 8. 桌面悬浮窗口与托盘贡献（`contributes.windows` / `contributes.tray`）
+## 16. 桌面悬浮窗口与托盘贡献（`contributes.windows` / `contributes.tray`）
 
 需要独立桌面悬浮窗口（便签、计时器等）的插件可在 `manifest.json` 声明 `window` 权限与窗口规格，无需自己启动 Electron 进程：
 
