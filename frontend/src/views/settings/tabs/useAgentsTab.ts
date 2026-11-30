@@ -226,15 +226,6 @@ export function useAgentsTab() {
     agentFormError.value = '';
   };
 
-  const toggleAgentTool = (toolName: string) => {
-    const index = agentForm.value.toolList.indexOf(toolName);
-    if (index >= 0) {
-      agentForm.value.toolList.splice(index, 1);
-    } else {
-      agentForm.value.toolList.push(toolName);
-    }
-  };
-
   const selectAllAgentTools = () => {
     agentForm.value.toolList = availableTools.value.map(t => t.name);
   };
@@ -410,7 +401,6 @@ export function useAgentsTab() {
     startAddAgent,
     startEditAgent,
     cancelAgentForm,
-    toggleAgentTool,
     selectAllAgentTools,
     clearAgentTools,
     handleSaveAgent,

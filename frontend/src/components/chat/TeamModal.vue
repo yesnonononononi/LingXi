@@ -2,6 +2,7 @@
 import {computed, ref, watch} from 'vue';
 import LxModal from '../common/LxModal.vue';
 import LxSkeleton from '../common/LxSkeleton.vue';
+import ToolAssignGrid from '../common/ToolAssignGrid.vue';
 import SettingsSelect from '../common/SettingsSelect.vue';
 import {isImageAvatar} from '../../utils/avatar';
 import type {AgentVO, ModelConfig, ToolVO} from '../../types/chat';
@@ -240,16 +241,7 @@ watch(
   { immediate: true }
 );
 
-// 工具选择辅助逻辑
-const toggleTool = (toolName: string) => {
-  const index = agentFormToolList.value.indexOf(toolName);
-  if (index >= 0) {
-    agentFormToolList.value.splice(index, 1);
-  } else {
-    agentFormToolList.value.push(toolName);
-  }
-};
-
+// 工具选择辅助逻辑：逐项勾选归 ToolAssignGrid，这里只保留全局全选 / 清空
 const selectAllTools = () => {
   agentFormToolList.value = availableTools.value.map(t => t.name);
 };
@@ -623,43 +615,13 @@ const handleSaveTeam = async () => {
             >
               {{ t('chat.team.noTools') }}
             </div>
-            <div
+            <ToolAssignGrid
               v-else
-              class="max-h-36 overflow-y-auto rounded-lg border p-1.5 grid grid-cols-1 sm:grid-cols-2 gap-1.5"
-              :class="isDark ? 'border-lx-border-subtle bg-lx-surface-hover' : 'border-lx-border bg-lx-surface'"
-            >
-              <div
-                v-for="tool in availableTools"
-                :key="tool.name"
-                @click="toggleTool(tool.name)"
-                :class="[
-                  'p-1.5 rounded-md border transition-all cursor-pointer flex flex-col justify-between text-left',
-                  agentFormToolList.includes(tool.name)
-                    ? (isDark ? 'bg-lx-info/20 border-lx-info/50 text-lx-primary' : 'bg-lx-accent-soft border-lx-accent-soft text-lx-accent')
-                    : (isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-tertiary hover:border-lx-border-strong' : 'bg-lx-canvas-subtle/80 border-lx-border text-lx-secondary hover:border-lx-border-strong')
-                ]"
-              >
-                <div class="flex items-center justify-between gap-1">
-                  <div class="flex items-center gap-1.5 min-w-0">
-                    <input
-                      type="checkbox"
-                      :checked="agentFormToolList.includes(tool.name)"
-                      class="rounded text-lx-accent focus:ring-lx-accent h-3 w-3 pointer-events-none accent-lx-info"
-                    />
-                    <span class="font-medium truncate text-lx-fs-sm">{{ resolveToolFullName(tool.name) }}</span>
-                  </div>
-                  <span
-                    class="text-lx-fs-2xs px-1 py-0.2 rounded font-normal shrink-0 border"
-                    :class="tool.readOnly ? (isDark ? 'bg-lx-success/20 border-lx-success/30 text-lx-success' : 'bg-lx-success-soft border-lx-success-soft text-lx-success') : (isDark ? 'bg-lx-warning/20 border-lx-warning/30 text-lx-warning' : 'bg-lx-warning-soft border-lx-warning-soft text-lx-warning')"
-                  >
-                    {{ tool.readOnly ? t('chat.team.readOnly') : t('chat.team.readWrite') }}
-                  </span>
-                </div>
-                <div v-if="tool.description" class="text-lx-fs-xs text-lx-faint truncate mt-0.5" :title="tool.description">
-                  {{ tool.description }}
-                </div>
-              </div>
-            </div>
+              v-model="agentFormToolList"
+              :tools="availableTools"
+              :is-dark="isDark"
+              compact
+            />
           </div>
 
           <div class="flex justify-end items-center gap-2 pt-1">

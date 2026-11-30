@@ -1037,6 +1037,8 @@ export interface ToolVO {
   name: string;
   description?: string;
   readOnly?: boolean;
+  /** 配置分组判别码 (对应后端 ToolCategory#code)：配工具界面按它分段 */
+  category?: string;
 }
 
 /**

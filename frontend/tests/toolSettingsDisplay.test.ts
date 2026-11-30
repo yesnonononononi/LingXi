@@ -8,6 +8,7 @@ import {AgentAPI} from '../src/services/agent';
 import {ToolAPI} from '../src/services/tool';
 import {ModelAPI} from '../src/services/model';
 import {AgentToolName} from '../src/utils/toolNames';
+import {resolveToolGroups, toggleGroupSelection} from '../src/utils/toolGroups';
 import {setPreference, t as translate} from '../src/i18n';
 import {frontendRoot, compileVueModule} from './helpers/sfcModule';
 
@@ -63,6 +64,16 @@ async function mount(context: test.TestContext, path: string, props: Record<stri
     // 否则 Vue 会告警 "Current renderer does not support string target for Teleports"
     // 并丢弃浮层内容（对被测断言无影响，但告警会淹没真实失败）。
     querySelector: () => root,
+    // 模板里全静态的子树会被编译器提升成 static vnode（如工具分组内的纯样式容器），
+    // 挂载时走 hostInsertStaticContent。桩缺它会以
+    // "hostInsertStaticContent is not a function" 抛在异步阶段，表现为测试结束后才报错。
+    insertStaticContent: (content: string, parent: Node, anchor: Node | null) => {
+      const first = node('#static', content);
+      first.parent = parent;
+      const index = anchor ? parent.children.indexOf(anchor) : -1;
+      if (index < 0) parent.children.push(first); else parent.children.splice(index, 0, first);
+      return [first, first];
+    },
   });
   const component = (await import(pathToFileURL(temporary).href)).default;
   const state = reactive({ ...props, isOpen: false });
@@ -132,8 +143,10 @@ function prepare(context: test.TestContext) {
   context.mock.method(AgentAPI, 'findById', async () => ({ code: 1, data: agent }));
   context.mock.method(ModelAPI, 'list', async () => ({ code: 1, data: { records: [{ id: '7', modelName: '测试模型' }] } }));
   context.mock.method(ToolAPI, 'list', async () => ({ code: 1, data: [
-    { name: AgentToolName.ExecuteCommand, readOnly: false }, { name: AgentToolName.ReadSkill, readOnly: true },
-    { name: AgentToolName.ReadFile, readOnly: true }, { name: AgentToolName.SearchWiki, readOnly: true },
+    { name: AgentToolName.ExecuteCommand, readOnly: false, category: 'command' },
+    { name: AgentToolName.ReadSkill, readOnly: true, category: 'skill' },
+    { name: AgentToolName.ReadFile, readOnly: true, category: 'file-system' },
+    { name: AgentToolName.SearchWiki, readOnly: true, category: 'memory-wiki' },
   ] }));
   return context.mock.method(AgentAPI, 'update', async () => ({ code: 1 }));
 }
@@ -154,6 +167,10 @@ for (const mode of ['settings', 'team'] as const) {
     }
     assert.ok(text(root).includes('执行命令')); assert.ok(text(root).includes('读取技能'));
     assert.ok(text(root).includes('读取文件')); assert.ok(text(root).includes('检索项目记忆'));
+    // 分组标题按后端下发的判别码分段，工具不再平铺成一个列表
+    assert.ok(text(root).includes(translate('toolCategory.command')), '应有「终端命令」分组标题');
+    assert.ok(text(root).includes(translate('toolCategory.fileSystem')), '应有「文件系统」分组标题');
+    assert.ok(text(root).includes(translate('toolCategory.selectGroup')), '组标题应有组级全选按钮');
     for (const name of [AgentToolName.ExecuteCommand, AgentToolName.ReadSkill]) assert.ok(!text(root).includes(name));
     const option = find(root, item => item.tag === 'div' && typeof item.props.onClick === 'function' && text(item).includes('读取技能') && !text(item).includes('执行命令') && find(item, child => child.tag === 'input' && child.props.type === 'checkbox') !== undefined);
     assert.ok(option); option.props.onClick(); await nextTick();
@@ -165,3 +182,22 @@ for (const mode of ['settings', 'team'] as const) {
     assert.deepEqual(update.mock.calls[0]?.arguments[0].toolList, [AgentToolName.ExecuteCommand, AgentToolName.ReadFile, AgentToolName.ReadSkill]);
   });
 }
+
+test('工具分组：未知判别码并入「其它」组，组级勾选只影响本组', () => {
+  setPreference('zh-CN');
+  const groups = resolveToolGroups([
+    { name: AgentToolName.ReadFile, category: 'file-system' },
+    { name: AgentToolName.EditFile, category: 'file-system' },
+    { name: AgentToolName.ExecuteCommand, category: 'command' },
+    { name: 'mcp_browser_click' },
+  ]);
+  assert.deepEqual(groups.map(group => group.code), ['file-system', 'command', 'other']);
+  assert.deepEqual(groups[0]?.tools.map(tool => tool.name), [AgentToolName.ReadFile, AgentToolName.EditFile]);
+  assert.equal(groups[2]?.label, translate('toolCategory.other'));
+
+  const files = groups[0]!;
+  assert.deepEqual(toggleGroupSelection(files, [AgentToolName.ReadFile]),
+    [AgentToolName.ReadFile, AgentToolName.EditFile], '补齐本组缺失项');
+  assert.deepEqual(toggleGroupSelection(files, [AgentToolName.ReadFile, AgentToolName.EditFile, AgentToolName.ReadSkill]),
+    [AgentToolName.ReadSkill], '已全选则整组取消，不动其它组');
+});

@@ -2,6 +2,7 @@
 import {computed} from 'vue';
 import LxListCard from '../../../components/common/LxListCard.vue';
 import LxSkeleton from '../../../components/common/LxSkeleton.vue';
+import ToolAssignGrid from '../../../components/common/ToolAssignGrid.vue';
 import {useAgentsTab} from './useAgentsTab';
 import DropUpSelect from '../../../components/common/DropUpSelect.vue';
 import {resolveToolFullName} from '../../../utils/toolDisplayNames';
@@ -48,7 +49,6 @@ const {
   startAddAgent,
   startEditAgent,
   cancelAgentForm,
-  toggleAgentTool,
   selectAllAgentTools,
   clearAgentTools,
   handleSaveAgent,
@@ -504,42 +504,12 @@ const {
           >
             {{ t('settings.agents.noToolsRegistered') }}
           </div>
-          <div
+          <ToolAssignGrid
             v-else
-            class="max-h-48 overflow-y-auto rounded-xl border p-2 grid grid-cols-1 sm:grid-cols-2 gap-2 border-lx-border bg-lx-surface-elevated"
-          >
-            <div
-              v-for="tool in availableTools"
-              :key="tool.name"
-              @click="toggleAgentTool(tool.name)"
-              :class="[
-                'p-2.5 rounded-lg border transition-all cursor-pointer flex flex-col justify-between text-left',
-                agentForm.toolList.includes(tool.name)
-                  ? (isDark ? 'bg-lx-accent-soft border-lx-border-strong text-lx-primary text-glow-subtle' : 'bg-lx-accent-soft border-lx-accent-soft text-lx-accent')
-                  : (isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-tertiary hover:border-lx-border-subtle' : 'bg-lx-canvas-subtle/80 border-lx-border-subtle text-lx-secondary hover:border-lx-border-strong')
-              ]"
-            >
-              <div class="flex items-center justify-between gap-1">
-                <div class="flex items-center gap-2 min-w-0">
-                  <input
-                    type="checkbox"
-                    :checked="agentForm.toolList.includes(tool.name)"
-                    class="rounded text-lx-accent focus:ring-lx-accent h-3.5 w-3.5 pointer-events-none"
-                  />
-                  <span class="font-medium truncate">{{ resolveToolFullName(tool.name) }}</span>
-                </div>
-                <span
-                  class="text-lx-fs-2xs px-1.5 py-0.5 rounded font-normal shrink-0"
-                  :class="tool.readOnly ? (isDark ? 'bg-lx-success/20 text-lx-success' : 'bg-lx-success-soft text-lx-success') : (isDark ? 'bg-lx-warning/20 text-lx-warning' : 'bg-lx-warning-soft text-lx-warning')"
-                >
-                  {{ tool.readOnly ? t('settings.agents.readOnly') : t('settings.agents.readWrite') }}
-                </span>
-              </div>
-              <div v-if="tool.description" class="text-lx-fs-sm truncate mt-1" :class="isDark ? 'text-lx-muted' : 'text-lx-muted'" :title="tool.description">
-                {{ tool.description }}
-              </div>
-            </div>
-          </div>
+            v-model="agentForm.toolList"
+            :tools="availableTools"
+            :is-dark="isDark"
+          />
         </div>
 
         <div class="flex items-center justify-end gap-2 pt-2 border-t border-lx-border-subtle">

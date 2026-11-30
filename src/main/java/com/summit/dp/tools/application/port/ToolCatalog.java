@@ -1,12 +1,14 @@
 package com.summit.dp.tools.application.port;
 
 
+import com.summit.dp.tools.application.vo.ToolCategory;
 import com.summit.kernel.tools.mcp.CallMcpToolExecutor;
 import com.summit.kernel.tools.mcp.ListMcpToolsExecutor;
 import com.summit.kernel.tools.search.SearchToolExecutor;
 import com.summit.kernel.tools.skill.ReadSkillTool;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** 工具目录：Agent 可配置工具的唯一合法来源。 */
@@ -121,6 +123,77 @@ public interface ToolCatalog {
      * 与上面三个同属内核工具：请求里只下发 {@code skillConfig}，名单里不写它。
      */
     String READ_SKILL = ReadSkillTool.NAME;
+
+    /**
+     * 上下文压缩工具名。实现归框架侧（{@code harness-kernel-tools} 的上下文压缩自动装配），
+     * 框架侧只有字面量没有常量类，这里补一份登记，配置目录按名字能查到分组。
+     */
+    String COMPACT_CONTEXT = "compact_context";
+
+    /**
+     * 工具名 → 配置分组：配工具界面的分段唯一判据。
+     *
+     * <p>新增工具必须在这里登记，否则会静默落到 {@link ToolCategory#OTHER}（工具不会消失，
+     * 只是排到最后）；{@code ToolCategoryMappingTest} 反射遍历本接口全部工具名常量，漏登记即红。</p>
+     */
+    Map<String, ToolCategory> CATEGORY_BY_TOOL = Map.ofEntries(
+            // 文件系统
+            Map.entry(READ_FILE, ToolCategory.FILE_SYSTEM),
+            Map.entry(SEARCH_FILES, ToolCategory.FILE_SYSTEM),
+            Map.entry(EDIT_FILE, ToolCategory.FILE_SYSTEM),
+            Map.entry(WRITE_FILE, ToolCategory.FILE_SYSTEM),
+            Map.entry(DELETE_FILE, ToolCategory.FILE_SYSTEM),
+            // 图片
+            Map.entry(READ_IMAGE, ToolCategory.IMAGE),
+            Map.entry(GENERATE_IMAGE, ToolCategory.IMAGE),
+            // 终端命令
+            Map.entry(EXECUTE_COMMAND, ToolCategory.COMMAND),
+            Map.entry(MANAGE_COMMAND, ToolCategory.COMMAND),
+            // 记忆与 wiki
+            Map.entry(LOAD_MEMORY, ToolCategory.MEMORY_WIKI),
+            Map.entry(SEARCH_WIKI, ToolCategory.MEMORY_WIKI),
+            Map.entry(WRITE_WIKI, ToolCategory.MEMORY_WIKI),
+            Map.entry(EDIT_WIKI, ToolCategory.MEMORY_WIKI),
+            Map.entry(WRITE_USER_MEMORY, ToolCategory.MEMORY_WIKI),
+            // 执行清单
+            Map.entry(CREATE_CHECKLIST, ToolCategory.CHECKLIST),
+            Map.entry(GET_CURRENT_CHECKLIST, ToolCategory.CHECKLIST),
+            Map.entry(GET_CHECKLIST, ToolCategory.CHECKLIST),
+            Map.entry(UPDATE_CHECKLIST_STEP, ToolCategory.CHECKLIST),
+            Map.entry(MODIFY_CHECKLIST, ToolCategory.CHECKLIST),
+            Map.entry(DELETE_CHECKLIST, ToolCategory.CHECKLIST),
+            // 计划与交互
+            Map.entry(CREATE_PLAN, ToolCategory.PLAN),
+            Map.entry(REQUIRE_CHOICE, ToolCategory.PLAN),
+            // 子代理协作（委派与终止不在配置目录，但分类表仍登记，避免兜底口径分叉）
+            Map.entry(CALL_SUB_AGENT, ToolCategory.COLLABORATION),
+            Map.entry(TERMINATE_SUB_AGENT, ToolCategory.COLLABORATION),
+            Map.entry(PEEK_TEAMMATE_STATE, ToolCategory.COLLABORATION),
+            Map.entry(SEND_MAIL_TO_AGENT, ToolCategory.COLLABORATION),
+            // MCP 与工具检索
+            Map.entry(SEARCH_TOOL, ToolCategory.MCP),
+            Map.entry(LIST_MCP_TOOLS, ToolCategory.MCP),
+            Map.entry(CALL_MCP_TOOL, ToolCategory.MCP),
+            // 技能
+            Map.entry(READ_SKILL, ToolCategory.SKILL),
+            // 定时任务
+            Map.entry(CREATE_SCHEDULED_TASK, ToolCategory.SCHEDULE),
+            Map.entry(LIST_SCHEDULED_TASKS, ToolCategory.SCHEDULE),
+            // 上下文
+            Map.entry(COMPACT_CONTEXT, ToolCategory.CONTEXT)
+    );
+
+    /**
+     * 工具所属配置分组。未登记的工具（MCP 动态下发、框架新增）落到 {@link ToolCategory#OTHER}，
+     * 工具仍在列表里，只是排最后 —— 兜底不隐藏任何能力。
+     *
+     * @param toolName 工具机器名，允许为空
+     * @return 分组，永不为 {@code null}
+     */
+    default ToolCategory categoryOf(String toolName) {
+        if (toolName == null) return ToolCategory.OTHER;
+        return CATEGORY_BY_TOOL.getOrDefault(toolName.trim(), ToolCategory.OTHER);
+    }
 
     /** 当前已注册的全部工具名 */
     Set<String> names();

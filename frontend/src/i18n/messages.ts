@@ -232,6 +232,32 @@ export const messages: MessageSchema = {
         end: '末尾',
       },
     },
+    /**
+     * 工具配置分组名：智能体 / 团队配工具时按后端下发的类别判别码分段展示。
+     * 判别码归后端（ToolCategory），文案归这里；新增类别时中英两段都要补。
+     */
+    toolCategory: {
+      fileSystem: '文件系统',
+      image: '图片',
+      command: '终端命令',
+      memoryWiki: '记忆与 Wiki',
+      checklist: '执行清单',
+      plan: '计划与交互',
+      collaboration: '子代理协作',
+      mcp: 'MCP 与工具检索',
+      skill: '技能',
+      schedule: '定时任务',
+      context: '上下文',
+      other: '其它',
+      /** 只读 / 读写标记：配工具卡片共用一套文案 */
+      readOnly: '只读',
+      readWrite: '读写',
+      /** 组标题右侧的已选计数 */
+      groupCount: '{selected}/{total}',
+      /** 组标题右侧的组级勾选按钮 */
+      selectGroup: '全选本组',
+      clearGroup: '取消本组',
+    },
     card: {
       kind: {
         plan: '计划',
@@ -1285,8 +1311,6 @@ export const messages: MessageSchema = {
         clear: '清空',
         loadingTools: '加载工具列表中...',
         noTools: '暂无可分配工具',
-        readOnly: '只读',
-        readWrite: '读写',
         saveAndJoin: '保存并加入',
         loadingAgents: '加载 Agent 列表中...',
         noAgents: '暂无可用 Agent，请点击上方“新建 Agent”添加。',
@@ -1724,8 +1748,6 @@ export const messages: MessageSchema = {
         clear: '清空',
         toolsLoading: '正在加载工具列表...',
         noToolsRegistered: '后端未注册任何可用工具',
-        readOnly: '只读',
-        readWrite: '读写',
         unboundModel: '未绑定模型',
         toastUpdated: '智能体已成功更新',
         toastCreated: '智能体已成功创建',
@@ -2248,6 +2270,33 @@ export const messages: MessageSchema = {
         all: 'Full text',
         end: 'end',
       },
+    },
+    /**
+     * Tool configuration group names: the agent / team tool pickers segment by the category code
+     * the backend sends. Codes belong to the backend (ToolCategory); labels live here, so add both
+     * languages whenever a category is introduced.
+     */
+    toolCategory: {
+      fileSystem: 'File system',
+      image: 'Images',
+      command: 'Terminal',
+      memoryWiki: 'Memory & wiki',
+      checklist: 'Execution checklist',
+      plan: 'Plan & choices',
+      collaboration: 'Sub-agent collaboration',
+      mcp: 'MCP & tool search',
+      skill: 'Skills',
+      schedule: 'Scheduled tasks',
+      context: 'Context',
+      other: 'Other',
+      /** Read-only / read-write badge shared by the tool cards */
+      readOnly: 'Read-only',
+      readWrite: 'Read/write',
+      /** Selected counter on a group header */
+      groupCount: '{selected}/{total}',
+      /** Group-level toggle shown on the right of a group header */
+      selectGroup: 'Select group',
+      clearGroup: 'Clear group',
     },
     card: {
       kind: {
@@ -3302,8 +3351,6 @@ export const messages: MessageSchema = {
         clear: 'Clear',
         loadingTools: 'Loading tools...',
         noTools: 'No tools available',
-        readOnly: 'Read-only',
-        readWrite: 'Read/write',
         saveAndJoin: 'Save & add',
         loadingAgents: 'Loading agents...',
         noAgents: 'No agents available yet. Click “New agent” above to add one.',
@@ -3741,8 +3788,6 @@ export const messages: MessageSchema = {
         clear: 'Clear',
         toolsLoading: 'Loading tools...',
         noToolsRegistered: 'No tools are registered on the backend',
-        readOnly: 'Read-only',
-        readWrite: 'Read/Write',
         unboundModel: 'No model bound',
         toastUpdated: 'Agent updated successfully',
         toastCreated: 'Agent created successfully',

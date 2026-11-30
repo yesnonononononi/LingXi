@@ -6,6 +6,8 @@ import lombok.Builder;
 public record ToolVO(
         String name,
         String description,
-        boolean readOnly
+        boolean readOnly,
+        /** 配置分组，由 {@code ToolCatalog#categoryOf} 唯一判定 */
+        ToolCategory category
 ) {
 }
