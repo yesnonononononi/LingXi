@@ -152,20 +152,29 @@ export function useChatWorkspace(options: ChatWorkspaceOptions) {
   /**
    * 初始化数据加载（仅页面挂载时调用一次）：
    * 每个 fetch* 返回判别结构，失败时置可见失败态，**不再静默显示为空**（与「确实为空」区分）。
+   *
+   * <p>三份列表并行取回、到齐后**同一同步段内一次写入**，写入序列中间不许插 `await`：
+   * 会话列表与工作区列表是侧栏分区的两个输入（见 `useSessionGrouping`），工作区为空时
+   * 所有带 `workspaceId` 的会话都会被判成游离。先落会话再取工作区，中间那段窗口就会被
+   * 渲染成「工作区全空、会话整批挤进历史对话」——挂载首页时表现为会话项闪一下再归位。</p>
    */
   const loadInitialData = async () => {
     initLoadError.value = '';
     try {
-      const sessionsRes = await chatApi.fetchSessions();
+      const [sessionsRes, workspacesRes, modelsRes] = await Promise.all([
+        chatApi.fetchSessions(),
+        chatApi.fetchWorkspaces(),
+        chatApi.fetchModels(),
+      ]);
+      // 原子提交：三个 ref 连续同步赋值，Vue 只渲染一次，不存在半截状态。
       if (sessionsRes.ok) localSessions.value = sessionsRes.data;
-      const workspacesRes = await chatApi.fetchWorkspaces();
       if (workspacesRes.ok) localWorkspaces.value = workspacesRes.data;
-      const modelsRes = await chatApi.fetchModels();
       if (modelsRes.ok) localModels.value = modelsRes.data;
       // 配置真值统一由 store 载入（会话/模型/工作空间列表仍属视图自有状态）。
       const configOk = await userConfig.load();
 
-      if (!sessionsRes.ok || !modelsRes.ok || !configOk) {
+      // 工作区列表同样是分区输入：拉不到就只剩「会话全留在历史对话」这一种表现，必须如实报错。
+      if (!sessionsRes.ok || !workspacesRes.ok || !modelsRes.ok || !configOk) {
         initLoadError.value = t('chat.view.sessionDataLoadFailed');
       }
 
