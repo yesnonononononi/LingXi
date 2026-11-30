@@ -13,6 +13,7 @@ import {
 import {composeMessageWithDocuments, createPastedDocument, type PastedDocument} from '../../utils/pastedDocument';
 import type {ChatInputPageContext} from '../../types/chatInputCommands';
 import {composePageContextPrompt} from '../../utils/pageContextPrompt';
+import LxInput from '../common/LxInput.vue';
 
 export interface ShowWithAgentSubmitData {
   text: string;
@@ -34,7 +35,7 @@ const emit = defineEmits<{
 }>();
 
 const requirement = ref('');
-const textareaRef = ref<HTMLTextAreaElement | null>(null);
+const textareaRef = ref<{ focus: () => void } | null>(null);
 const imageSrc = ref('');
 const includeImage = ref(true);
 const includeHtml = ref(false);
@@ -255,14 +256,16 @@ const handleKeydown = (event: KeyboardEvent) => {
       <label for="show-with-agent-requirement" class="block text-xs font-medium text-lx-secondary dark:text-lx-tertiary">
         {{ t('projectPagePreview.showWithAgentRequirementLabel') }}
       </label>
-      <textarea
+      <LxInput
         id="show-with-agent-requirement"
         ref="textareaRef"
         v-model="requirement"
-        class="w-full h-24 p-2.5 text-xs rounded-xl bg-lx-canvas-subtle dark:bg-lx-surface border border-lx-border-strong dark:border-lx-border-strong focus:outline-none resize-none placeholder:text-lx-muted dark:placeholder:text-lx-faint text-lx-primary dark:text-lx-primary-soft"
+        multiline
+        rows="5"
+        class="w-full h-24 resize-none"
         :placeholder="t('projectPagePreview.showWithAgentPromptPlaceholder')"
         @keydown="handleKeydown"
-      ></textarea>
+      ></LxInput>
       <div class="text-[11px] text-lx-muted dark:text-lx-faint text-right">
         {{ t('projectPagePreview.showWithAgentShortcutHint') }}
       </div>

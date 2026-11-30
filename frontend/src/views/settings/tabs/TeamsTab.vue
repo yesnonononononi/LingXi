@@ -285,15 +285,13 @@ const selectCommander = (value: string) => {
           <label class="block text-lx-secondary dark:text-lx-tertiary font-medium mb-1">
                         {{ t('settings.teams.descriptionLabel') }}
           </label>
-          <textarea
+          <LxInput
             v-model="teamForm.description"
+            multiline
             rows="2"
             :placeholder="t('settings.teams.descriptionPlaceholder')"
-            :class="[
-              'w-full px-3 py-2 rounded-xl border outline-none text-xs resize-none transition',
-              isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-primary placeholder:text-lx-faint focus:border-lx-info/80' : 'bg-lx-surface border-lx-border-strong text-lx-primary focus:border-lx-accent'
-            ]"
-          ></textarea>
+            class="w-full resize-none"
+          ></LxInput>
         </div>
 
         <!-- 团队头像 -->

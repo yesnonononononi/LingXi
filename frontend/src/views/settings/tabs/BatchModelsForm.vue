@@ -122,7 +122,7 @@ async function save() {
       <div v-else class="import-manual">
         <label for="batch-model-names">{{ copy.names }}</label>
         <p class="import-help">{{ copy.namesHelp }}</p>
-        <textarea id="batch-model-names" v-model="manual" :placeholder="copy.placeholder" :disabled="saving" spellcheck="false" />
+        <LxInput id="batch-model-names" v-model="manual" multiline :placeholder="copy.placeholder" :disabled="saving" spellcheck="false" class="w-full" />
         <span class="import-help">{{ copy.selected }} {{ newNames.length }} {{ copy.unit }}<span v-if="names.length > newNames.length"> · {{ copy.existing }} {{ names.length - newNames.length }}</span></span>
       </div>
       <p class="import-help">{{ copy.limit }}</p>
@@ -156,8 +156,6 @@ button:disabled { opacity:.45; cursor:not-allowed; }
 .import-tabs button[aria-selected=true] { color:var(--im-accent); border-bottom-color:var(--im-accent); }
 .import-toolbar { display:flex; gap:8px; }
 .import-toolbar button,.import-actions button { padding:8px 12px; border:1px solid var(--im-line); border-radius:9px; font-weight:550; white-space:nowrap; }
-textarea { border:1px solid var(--im-line); border-radius:9px; padding:9px 11px; outline:none; color:var(--im-text); background:var(--im-bg); }
-textarea:focus { border-color:var(--im-accent); }
 button:focus-visible { outline:2px solid var(--im-accent); outline-offset:3px; }
 .import-empty { padding:32px 12px; text-align:center; color:var(--im-muted); line-height:1.7; }
 .import-empty strong { font-weight:550; color:var(--im-text); }

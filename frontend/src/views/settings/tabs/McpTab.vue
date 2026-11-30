@@ -307,15 +307,13 @@ watch(isEditingOrAddingMcp, (editing) => {
           {{ t('settings.mcp.commandLabel') }}
           <span class="text-lx-faint font-normal">{{ t('settings.mcp.commandHint') }}</span>
         </label>
-        <textarea
+        <LxInput
           v-model="mcpForm.commandLines"
+          multiline
           rows="3"
           :placeholder="t('settings.mcp.commandPlaceholder')"
-          :class="[
-            'w-full px-3 py-2 rounded-xl border text-xs outline-none transition', 'resize-none font-mono',
-            'bg-lx-field-bg border-lx-border text-lx-primary placeholder:text-lx-field-placeholder focus:border-lx-field-border-focus'
-          ]"
-        ></textarea>
+          class="w-full resize-none font-mono"
+        ></LxInput>
       </div>
 
       <!-- stdio 环境变量 -->
@@ -324,16 +322,14 @@ watch(isEditingOrAddingMcp, (editing) => {
           {{ t('settings.mcp.envLabel') }}
           <span class="text-lx-faint font-normal">{{ t('settings.mcp.envHint') }}</span>
         </label>
-        <textarea
+        <LxInput
           v-model="mcpForm.envLines"
           @input="mcpEnvPristine = false"
+          multiline
           rows="3"
           :placeholder="t('settings.mcp.envPlaceholder')"
-          :class="[
-            'w-full px-3 py-2 rounded-xl border text-xs outline-none transition', 'resize-none font-mono',
-            'bg-lx-field-bg border-lx-border text-lx-primary placeholder:text-lx-field-placeholder focus:border-lx-field-border-focus'
-          ]"
-        ></textarea>
+          class="w-full resize-none font-mono"
+        ></LxInput>
         <p
           v-if="mcpEnvPristine && mcpForm.envLines"
           class="text-lx-fs-sm text-lx-faint"

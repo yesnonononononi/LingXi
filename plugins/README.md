@@ -169,6 +169,7 @@ export function apply(ctx) {
 | `ctx.previewTabs.open/update/close/closeAll` | 在右侧预览面板开自己的标签页（见下） |
 | `ctx.theme.getTokensCss()` | 令牌表 CSS 原文（与宿主 `theme/tokens.css` 同字节），要整体注入产物时用 |
 | `globalThis.LingXi.components.LxSelect` | 宿主通用下拉（主题/键盘/无障碍与宿主一致），只读白名单 |
+| `globalThis.LingXi.components.LxInput` | 宿主通用输入框（无边框无焦点环的单一外观契约，`variant`/`size`/`multiline` 三个开关），只读白名单 |
 | `ctx.workspace.writeDesignDocument({sessionId, path, content})` | 工作区落盘（主进程白名单：仅 `.lingxi/design/*.html`）。**仅内置受信插件** |
 | `ctx.workspace.watchFile({sessionId, path}, onChange)` | 监听工作区文件，返回 `{content, dispose}`：Agent 改完自动重载靠它。**仅内置受信插件** |
 | `ctx.designCanvas.onRequest(fn)` / `respond(payload)` | 应答主进程 `design_get_state` / `design_resolve_comment`。**仅内置受信插件** |

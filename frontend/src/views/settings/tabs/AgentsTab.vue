@@ -388,15 +388,13 @@ const {
           <label class="block font-medium mb-1" :class="isDark ? 'text-lx-secondary text-glow-subtle' : 'text-lx-secondary'">
                         {{ t('settings.agents.promptLabel') }} <span class="text-lx-danger">*</span>
           </label>
-          <textarea
+          <LxInput
             v-model="agentForm.prompt"
+            multiline
             rows="3"
             :placeholder="t('settings.agents.promptPlaceholder')"
-            :class="[
-              'w-full min-h-16 px-3 py-2 rounded-xl border outline-none text-xs resize-y transition',
-              isDark ? 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary-soft placeholder:text-lx-faint focus:border-lx-info' : 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary focus:border-lx-accent'
-            ]"
-          ></textarea>
+            class="w-full min-h-16 resize-y"
+          ></LxInput>
         </div>
 
         <!-- 通用标记：决定这个 Agent 能否被非团队会话委派 -->

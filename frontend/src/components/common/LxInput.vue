@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * LxInput：全站「单行输入框」的唯一外壳。
+ * LxInput：全站「输入框」的唯一外壳（单行 `<input>` 与多行 `<textarea>` 同一套外观）。
  *
  * <p><b>为什么存在</b>：此前一堆 `<input>` 各写各的样式，光"输入框长什么样"就有好几套说法
  * （`rounded-xl border` / `border-b` / `border-none` / 只靠外层容器描边）。本组件把**外观契约**
@@ -11,6 +11,10 @@
  * `min` / `maxlength` / `@keydown` / `@blur` 等全部直达输入元素。视觉只由 {@code variant} +
  * {@code size} + {@code align} 决定，调用方只传布局类（`w-full` / `flex-1` / `min-w-0` / `font-mono`）。</p>
  *
+ * <p><b>焦点底色走专用令牌</b>：`--lx-field-bg-focus`（暗 `#1b1b1d` / 亮 `#ffffff`）。
+ * 不能拿 `surface-hover` / `surface-active` 这类叠加层来当输入框自己的底色——它们要和父容器合成，
+ * 结果随主题反向（暗色越叠越亮、亮色越叠越暗），表现为「聚焦之后反而更暗」。</p>
+ *
  * <p><b>输入法</b>：组词期间的 `input` 不写回 model，渲染值同时锁在组词中的 DOM 文本上，
  * 避免父组件重渲染把拼音打回上一次的值（中文场景下就是肉眼可见的输错字）。</p>
  */
@@ -19,8 +23,10 @@ import { computed, ref } from 'vue';
 const [model, modifiers] = defineModel<string | number | null | undefined>({ default: '' });
 
 const props = withDefaults(defineProps<{
-  /** 原生 input type；密码框这类动态类型直接传表达式 */
+  /** 原生 input type；密码框这类动态类型直接传表达式（multiline 时忽略） */
   type?: string;
+  /** 多行：渲染 `<textarea>`，`rows` / `resize-*` 照常经属性转发 */
+  multiline?: boolean;
   /** field = 下沉底色的常规输入框；plain = 透明底，用于行内重命名 / 地址栏 / 菜单内搜索 */
   variant?: 'field' | 'plain';
   size?: 'sm' | 'md' | 'lg';
@@ -33,6 +39,7 @@ const props = withDefaults(defineProps<{
   readonly?: boolean;
 }>(), {
   type: 'text',
+  multiline: false,
   variant: 'field',
   size: 'md',
   align: 'left',
@@ -53,12 +60,12 @@ const skinClass = computed(() => {
     sm: 'rounded-lg px-2.5 py-1.5 text-xs',
     md: 'rounded-xl px-3 py-2 text-xs',
     lg: 'rounded-xl px-3 py-2 text-sm',
-  }[size] + ' bg-lx-surface-sunken text-lx-primary placeholder:text-lx-field-placeholder hover:bg-lx-surface-hover focus:bg-lx-surface-active';
+  }[size] + ' bg-lx-surface-sunken text-lx-primary placeholder:text-lx-field-placeholder focus:bg-lx-field-bg-focus';
 });
 
 const alignClass = computed(() => (props.align === 'right' ? 'text-right' : ''));
 
-const inputEl = ref<HTMLInputElement | null>(null);
+const inputEl = ref<HTMLInputElement | HTMLTextAreaElement | null>(null);
 
 /** 调用方需要 focus / select 时走这里：组件实例本身不是 DOM 元素。 */
 defineExpose({
@@ -99,7 +106,22 @@ const onCompositionEnd = (event: CompositionEvent): void => {
 </script>
 
 <template>
+  <textarea
+    v-if="multiline"
+    ref="inputEl"
+    v-bind="$attrs"
+    :value="renderValue"
+    :placeholder="placeholder"
+    :disabled="disabled"
+    :readonly="readonly"
+    :aria-label="label"
+    :class="['outline-none transition-colors disabled:opacity-60 disabled:cursor-not-allowed', skinClass, alignClass]"
+    @input="onInput"
+    @compositionstart="onCompositionStart"
+    @compositionend="onCompositionEnd"
+  ></textarea>
   <input
+    v-else
     ref="inputEl"
     v-bind="$attrs"
     :type="type"

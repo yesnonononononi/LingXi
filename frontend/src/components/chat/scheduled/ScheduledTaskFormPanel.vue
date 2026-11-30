@@ -239,10 +239,11 @@ defineExpose({ openCreate, openEdit, markUploadRetry });
 
     <label class="flex flex-col gap-1">
       <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.inputText') }}</span>
-      <textarea
+      <LxInput
         v-model="form.inputText"
+        multiline
         rows="4"
-        class="rounded-lg border border-lx-border bg-lx-surface-elevated px-3 py-2 text-lx-primary outline-none focus:border-lx-accent"
+        class="w-full"
         :placeholder="t('chat.scheduledTasks.fields.inputPlaceholder')"
       />
     </label>

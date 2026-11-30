@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {t} from '../../i18n';
+import LxInput from '../common/LxInput.vue';
 
 withDefaults(defineProps<{ status?: string; canResume: boolean; resuming: boolean;
   hasUnresolved: boolean; error: string; supplementDraft?: string; supplementOpen?: boolean }>(),
@@ -32,10 +33,11 @@ const emit = defineEmits<{ (event: 'resume'): void;
       {{ t('chat.controls.supplementUnsent') }}
     </button>
     <div v-if="supplementOpen" class="mt-2 space-y-1.5">
-      <textarea :value="supplementDraft" :disabled="resuming" rows="3" maxlength="20000"
-        data-testid="resume-supplement-input" :aria-label="t('chat.controls.supplementLabel')"
+      <LxInput :model-value="supplementDraft" :disabled="resuming" multiline rows="3" maxlength="20000"
+        data-testid="resume-supplement-input" :label="t('chat.controls.supplementLabel')"
         :placeholder="t('chat.controls.supplementPlaceholder')"
-        class="w-full resize-y rounded-xl border border-lx-border bg-lx-surface px-3 py-2 text-sm text-lx-primary outline-none focus:border-lx-accent disabled:opacity-60"
+        size="lg"
+        class="w-full resize-y"
         @input="emit('update:supplementDraft', ($event.target as HTMLTextAreaElement).value)" />
       <p class="text-lx-muted" role="status">{{ status === 'SUSPENDED' ? t('chat.controls.supplementHint') : t('chat.controls.supplementStale') }}</p>
     </div>

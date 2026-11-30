@@ -445,17 +445,14 @@ const handleSaveTeam = async () => {
         <label class="block text-xs font-medium text-lx-secondary dark:text-lx-tertiary mb-1">
           {{ t('chat.team.descLabel') }}
         </label>
-        <textarea
+        <LxInput
           v-model="teamDescription"
+          multiline
           rows="2"
+          size="lg"
           :placeholder="t('chat.team.descPlaceholder')"
-          :class="[
-            'w-full px-3 py-2 rounded-xl border text-sm outline-none resize-none transition',
-            isDark
-              ? 'bg-lx-surface-hover border-lx-border-subtle focus:border-lx-info/80 text-lx-primary placeholder:text-lx-faint'
-              : 'bg-lx-canvas-subtle border-lx-border-strong focus:border-lx-accent text-lx-primary placeholder:text-lx-faint'
-          ]"
-        ></textarea>
+          class="w-full resize-none"
+        ></LxInput>
       </div>
 
       <!-- 团队成员 Agent 列表 -->
@@ -544,15 +541,13 @@ const handleSaveTeam = async () => {
 
           <div>
             <label class="block text-lx-tertiary dark:text-lx-muted mb-0.5">{{ t('chat.team.agentPromptLabel') }}</label>
-            <textarea
+            <LxInput
               v-model="agentFormPrompt"
+              multiline
               rows="2"
               :placeholder="t('chat.team.agentPromptPlaceholder')"
-              :class="[
-                'w-full px-2.5 py-1.5 rounded-lg border outline-none resize-none',
-                isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-primary focus:border-lx-info/80' : 'bg-lx-surface border-lx-border-strong text-lx-primary'
-              ]"
-            ></textarea>
+              class="w-full resize-none"
+            ></LxInput>
           </div>
 
           <!-- 工具分配 -->

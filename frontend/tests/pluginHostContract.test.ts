@@ -66,12 +66,14 @@ test('宿主 i18n 桥：插件拿得到宿主的 t()，文案不复制一份', (
   assert.match(installed, /i18n: \{t\}/, 'LingXi.i18n 要暴露 t，供搬进插件的旧功能复用宿主文案');
 });
 
-test('宿主接线：main.ts 在加载插件之前登记 LxSelect，installedPlugins 交冻结快照', () => {
+test('宿主接线：main.ts 在加载插件之前登记 LxSelect 与 LxInput，installedPlugins 交冻结快照', () => {
   const main = read('src/main.ts');
   const registerIdx = main.indexOf("registerHostComponent('LxSelect', LxSelect)");
+  const inputIdx = main.indexOf("registerHostComponent('LxInput', LxInput)");
   const initIdx = main.indexOf('initInstalledPlugins()');
   assert.ok(registerIdx > 0, 'main.ts 必须在启动装配阶段登记 LxSelect');
-  assert.ok(initIdx > registerIdx, '登记必须在 initInstalledPlugins() 之前，否则插件拿到的快照是空的');
+  assert.ok(inputIdx > 0, 'main.ts 必须在启动装配阶段登记 LxInput');
+  assert.ok(initIdx > registerIdx && initIdx > inputIdx, '登记必须在 initInstalledPlugins() 之前，否则插件拿到的快照是空的');
 
   const installed = read('src/plugins/installedPlugins.ts');
   assert.match(installed, /const components = freezeHostComponents\(\);/, 'LingXi.components 必须来自冻结快照');

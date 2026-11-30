@@ -45,7 +45,7 @@ watch(() => draft.replyStyle, () => {
 });
 const editing = ref<'title' | 'commonAgentName' | null>(null);
 const identityInput = ref<HTMLInputElement | null>(null);
-const instructionInput = ref<HTMLTextAreaElement | null>(null);
+const instructionInput = ref<{ inputEl: HTMLInputElement | HTMLTextAreaElement | null; focus: () => void } | null>(null);
 const editingInstruction = ref(false);
 let instructionBeforeEdit = '';
 /** 展示用的平台名：macOS 走符号，其它平台走 Ctrl/Alt 全称。 */
@@ -65,7 +65,8 @@ const systemFailureText = computed<string>(() => systemShortcutFailures.value
   .join(' / '));
 
 function syncInstructionHeight() {
-  const element = instructionInput.value;
+  // 这里绑的是 multiline 版 LxInput，原生元素必定是 textarea。
+  const element = instructionInput.value?.inputEl as HTMLTextAreaElement | null | undefined;
   if (!element) return;
   element.style.height = 'auto';
   const target = Math.min(Math.max(element.scrollHeight, 128), 320);
@@ -203,9 +204,9 @@ async function toggleAutoMemoryDistill(next: boolean) {
           </div>
           <SettingsSelect id="personalization-style" v-model="presetValue" :label="copy.stylePreset"
             :options="styleOptions" :disabled="saving || loading" class="w-full" />
-          <textarea id="personalization-style-text" v-model="draft.replyStyle" :disabled="saving || loading"
-            :aria-label="copy.style" :placeholder="copy.stylePlaceholder"
-            class="personalization-input w-full min-h-32 max-h-80 leading-relaxed overflow-y-auto"></textarea>
+          <LxInput id="personalization-style-text" v-model="draft.replyStyle" multiline :disabled="saving || loading"
+            :label="copy.style" :placeholder="copy.stylePlaceholder"
+            class="w-full min-h-32 max-h-80 leading-relaxed overflow-y-auto"></LxInput>
         </section>
 
         <section class="personalization-card space-y-2" data-testid="memory-distill-section">
@@ -246,14 +247,15 @@ async function toggleAutoMemoryDistill(next: boolean) {
             </div>
             <button type="button" class="personalization-input shrink-0 px-3 cursor-pointer" @click="editingInstruction ? cancelInstruction() : editInstruction()">{{ editingInstruction ? copy.cancel : copy.edit }}</button>
           </div>
-          <textarea
+          <LxInput
             id="personalization-instruction"
             ref="instructionInput"
             v-model="draft.customInstruction"
+            multiline
             :readonly="!editingInstruction"
             :placeholder="copy.placeholder"
             :class="[
-              'personalization-input mt-4 w-full min-h-32 max-h-80 leading-relaxed overflow-y-auto',
+              'mt-4 w-full min-h-32 max-h-80 leading-relaxed overflow-y-auto',
               editingInstruction ? 'resize-y' : 'resize-none'
             ]"
           />
@@ -312,7 +314,7 @@ async function toggleAutoMemoryDistill(next: boolean) {
 .personalization-card { @apply rounded-2xl border border-lx-border-faint bg-lx-canvas-subtle/60 p-4 dark:border-lx-border-subtle dark:bg-lx-surface-hover; }
 .identity-row { @apply flex items-center justify-between gap-4; }
 .identity-control { @apply w-52 min-w-0 shrink-0; }
-.personalization-input { @apply rounded-xl bg-lx-surface-sunken px-3 py-2 text-xs text-lx-primary-soft outline-none transition hover:bg-lx-surface-hover focus:bg-lx-surface-active; }
+.personalization-input { @apply rounded-xl bg-lx-surface-sunken px-3 py-2 text-xs text-lx-primary-soft outline-none transition focus:bg-lx-field-bg-focus; }
 @media (max-width: 640px) {
   .identity-row { @apply flex-col items-stretch gap-2.5; }
   .identity-control { @apply w-full; }
