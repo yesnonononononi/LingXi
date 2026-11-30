@@ -154,6 +154,7 @@ import type {TurnFileChangeVO} from '../../types/block';
 import {useFileRollback} from '../../composables/useFileRollback';
 import {
   buildTurnFileChangeRows,
+  toReviewFiles,
   turnFileChangeTotals,
   type TurnFileChangeRow
 } from '../../utils/turnFileChanges';
@@ -180,6 +181,8 @@ const {
 
 const rows = computed<TurnFileChangeRow[]>(() => buildTurnFileChangeRows(props.items));
 const totals = computed(() => turnFileChangeTotals(rows.value));
+/** 同轮可切换的文件清单：点开任意一行后，预览面板右侧据此列出本轮其余改动。 */
+const reviewFiles = computed(() => toReviewFiles(rows.value));
 /** 回滚按执行生效：只有整张卡的所有行同属一个执行时才给入口（多于一个说明数据异常）。 */
 const rollbackExecutionId = computed(() =>
   resolveRollbackExecutionId((props.items ?? []).map(item => item.executionId)));
@@ -209,7 +212,13 @@ const confirmRollback = async (): Promise<void> => {
 /** 点行打开差异；历史轮次没有差异正文、或正处在勾选态时，行本身不可点开。 */
 const openDiff = (row: TurnFileChangeRow): void => {
   if (rollbackSelecting.value || !row.edit) return;
-  openFilePreview?.({ sessionId: props.sessionId, path: row.filePath, edit: row.edit });
+  // 连同本轮清单一起带过去：面板右侧据此列出其余改动文件，点行即可在本轮内左右切换。
+  openFilePreview?.({
+    sessionId: props.sessionId,
+    path: row.filePath,
+    edit: row.edit,
+    review: {files: reviewFiles.value}
+  });
 };
 
 /** 行内小标签配色：只区分「新建」和「多次修改」两种语义，不承载交互。 */

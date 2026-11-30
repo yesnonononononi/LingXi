@@ -10,7 +10,7 @@ import type {
   PreviewPanelTabIconOwner,
   PreviewPanelTopbarOwner,
 } from '../../extensions';
-import type {FilePreviewTab} from '../../types/filePreview';
+import type {FilePreviewOpenRequest, FilePreviewReviewFile, FilePreviewTab} from '../../types/filePreview';
 import type {BackgroundTasksState} from '../../views/chat/useBackgroundTasks';
 import type {
   PlanPreviewTab,
@@ -96,6 +96,8 @@ const emit = defineEmits<{
   (e: 'toggleTree'): void;
   (e: 'close'): void;
   (e: 'refresh', tab: FilePreviewTab): void;
+  /** 点同轮 review 列表的某一行：换到那个文件的本次改动，由宿主重新走一遍打开入口。 */
+  (e: 'openEdit', request: FilePreviewOpenRequest): void;
   (e: 'open'): void;
   (e: 'reveal'): void;
   (e: 'sendToChat', payload: { prompt: string; files?: File[]; autoSend?: boolean }): void;
@@ -435,6 +437,51 @@ const diffContext = (): FileDiffContext => ({
   path: active.value?.request.path ?? ''
 });
 const canUseLatest = computed<boolean>(() => canUseDiffView('latest', diffContext()));
+
+/* ---------------- 同轮文件 review 列表 ---------------- */
+
+/**
+ * 差异视图右侧的「本轮改动」列表：从对话里的改动清单点进来时才有。
+ *
+ * <p>没有清单就是单栏差异，面板其它行为一律不变 —— 单纯读文件、Markdown 链接进来的都不带。</p>
+ */
+const reviewFiles = computed<FilePreviewReviewFile[]>(() => active.value?.request.review?.files ?? []);
+/** 只剩一个文件时列表没有导航价值，直接不占宽度。 */
+const reviewAvailable = computed<boolean>(() =>
+  isFileMode.value && hasEdit.value && isDiffMode.value && reviewFiles.value.length > 1);
+/** 用户收起过就记住：面板窄的时候有人只想看差异。 */
+const reviewCollapsed = ref(false);
+const reviewVisible = computed<boolean>(() => reviewAvailable.value && !reviewCollapsed.value);
+const reviewTotals = computed<{plusLines: number; minusLines: number}>(() =>
+  reviewFiles.value.reduce(
+    (total, file) => ({
+      plusLines: total.plusLines + file.plusLines,
+      minusLines: total.minusLines + file.minusLines
+    }),
+    {plusLines: 0, minusLines: 0}
+  ));
+
+/** 路径比较只抹平分隔符差异：清单与打开请求的路径本来就同源，不做大小写猜测。 */
+const normalizeReviewPath = (path: string): string => path.replace(/\\/g, '/');
+const activeReviewPath = computed<string>(() => normalizeReviewPath(active.value?.request.path ?? ''));
+const isActiveReviewFile = (file: FilePreviewReviewFile): boolean =>
+  normalizeReviewPath(file.path) === activeReviewPath.value;
+
+/**
+ * 点清单行：换到那个文件的本次改动。
+ *
+ * <p>清单本身要一起带过去，否则切一次列表就消失；打开动作交给宿主，
+ * 面板只发意图（标签与面板展开态都归宿主持有）。</p>
+ */
+const openReviewFile = (file: FilePreviewReviewFile): void => {
+  if (!file.edit || isActiveReviewFile(file)) return;
+  emit('openEdit', {
+    sessionId: active.value?.request.sessionId || props.sessionId || undefined,
+    path: file.path,
+    edit: file.edit,
+    review: active.value?.request.review
+  });
+};
 
 /** 全文与差异合并后的逐行结果；没有全文时不渲染，避免出现「只有 diff 没有文件」的错位视图。 */
 const mergedLines = computed<MergedDiffLine[]>(() =>
@@ -898,6 +945,21 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
       <div class="topbar-actions">
         <!-- 插件动作排在宿主图标按钮之前，关闭按钮保持在最右 -->
         <SlotOutlet name="preview.panel.topbarActions" kind="list" :owner="topbarSlotProps" />
+        <!-- 同轮改动列表的开关：和目录树开关同一位置，收起后差异区独占宽度 -->
+        <button
+          v-if="reviewAvailable"
+          type="button"
+          class="topbar-icon-btn"
+          data-testid="file-preview-review-toggle"
+          :title="reviewCollapsed ? t('filePreview.reviewShow') : t('filePreview.reviewHide')"
+          :aria-label="reviewCollapsed ? t('filePreview.reviewShow') : t('filePreview.reviewHide')"
+          :aria-pressed="!reviewCollapsed"
+          @click="reviewCollapsed = !reviewCollapsed"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h10M4 18h7" />
+          </svg>
+        </button>
         <!-- 树的展开入口放在面板顶栏：页面/设计/计划模式没有文件工具栏，只有这里在任何标签下都能找到 -->
         <button
           v-if="!treeVisible"
@@ -1000,23 +1062,56 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
       <div class="code-preview" :role="active ? 'tabpanel' : undefined" :aria-label="t('filePreview.codeAria')">
         <template v-if="active">
           <!-- 差异视图：完整文件逐行渲染，本次改动行红绿标注 -->
-          <div v-if="hasEdit && isDiffMode" class="diff-preview">
-            <LxSkeleton v-if="currentDiff.loading" variant="code" :rows="10" :label="t('filePreview.diffLoading')" class="px-4 py-3" />
-            <div v-else-if="currentDiff.error" class="preview-placeholder">{{ currentDiff.error }}</div>
-            <div v-else-if="!active.data" class="preview-placeholder">{{ t('filePreview.noContent') }}</div>
-            <template v-else>
-              <!-- 「最新改动」可能属于别的轮次：不说明就会出现「数字是哪一轮」的误会 -->
-              <div v-if="diffView === 'latest'" class="diff-note" role="status">
-                {{ latestIsCurrent ? t('filePreview.latestIsCurrent') : t('filePreview.latestFromOtherTurn') }}
-              </div>
-              <div class="diff-lines">
-                <div v-for="(line, index) in mergedLines" :key="index" class="diff-line" :class="`is-${line.kind}`">
-                  <span class="diff-no">{{ line.lineNumber ?? '' }}</span>
-                  <span class="diff-sigil">{{ line.kind === 'add' ? '+' : line.kind === 'del' ? '-' : '' }}</span>
-                  <span class="diff-text" v-html="diffLineHtml[index]"></span>
+          <!-- 差异视图：左侧完整文件逐行渲染（本次改动行红绿标注），右侧同轮改动文件列表 -->
+          <div v-if="hasEdit && isDiffMode" class="diff-workbench">
+            <div class="diff-preview">
+              <LxSkeleton v-if="currentDiff.loading" variant="code" :rows="10" :label="t('filePreview.diffLoading')" class="px-4 py-3" />
+              <div v-else-if="currentDiff.error" class="preview-placeholder">{{ currentDiff.error }}</div>
+              <div v-else-if="!active.data" class="preview-placeholder">{{ t('filePreview.noContent') }}</div>
+              <template v-else>
+                <!-- 「最新改动」可能属于别的轮次：不说明就会出现「数字是哪一轮」的误会 -->
+                <div v-if="diffView === 'latest'" class="diff-note" role="status">
+                  {{ latestIsCurrent ? t('filePreview.latestIsCurrent') : t('filePreview.latestFromOtherTurn') }}
                 </div>
+                <div class="diff-lines">
+                  <div v-for="(line, index) in mergedLines" :key="index" class="diff-line" :class="`is-${line.kind}`">
+                    <span class="diff-no">{{ line.lineNumber ?? '' }}</span>
+                    <span class="diff-sigil">{{ line.kind === 'add' ? '+' : line.kind === 'del' ? '-' : '' }}</span>
+                    <span class="diff-text" v-html="diffLineHtml[index]"></span>
+                  </div>
+                </div>
+              </template>
+            </div>
+            <!-- 同轮改动列表：一份清单里点进来的，就在同一份清单里横向切换，不必回对话再点一次 -->
+            <aside v-if="reviewVisible" class="diff-review" data-testid="file-preview-review">
+              <header class="diff-review-head">
+                <span class="diff-review-title">{{ t('turnFileChanges.title') }}</span>
+                <span class="diff-review-count">{{ t('turnFileChanges.fileCount', {count: String(reviewFiles.length)}) }}</span>
+                <span class="diff-review-total">
+                  <span class="is-add">+{{ reviewTotals.plusLines }}</span>
+                  <span class="is-del">-{{ reviewTotals.minusLines }}</span>
+                </span>
+              </header>
+              <div class="diff-review-list">
+                <button
+                  v-for="file in reviewFiles"
+                  :key="file.path"
+                  type="button"
+                  class="diff-review-file"
+                  :class="{'is-active': isActiveReviewFile(file)}"
+                  :title="file.path"
+                  data-testid="file-preview-review-row"
+                  @click="openReviewFile(file)"
+                >
+                  <span class="diff-review-name">{{ file.name }}</span>
+                  <span class="diff-review-file-stat">
+                    <span class="is-add">+{{ file.plusLines }}</span>
+                    <span class="is-del">-{{ file.minusLines }}</span>
+                  </span>
+                  <span v-if="file.dir" class="diff-review-dir">{{ file.dir }}</span>
+                </button>
               </div>
-            </template>
+            </aside>
           </div>
           <div
             v-if="activeText && showMarkdownPreview"
@@ -1354,6 +1449,64 @@ button:disabled { opacity: .4; cursor: default; }
   line-height: 1.6;
   tab-size: 4;
   -moz-tab-size: 4;
+}/*
+ * 差异工作台：左列差异正文，右列同轮改动文件列表。
+ * 两列各自滚动 —— 差异区可横向滚，列表只纵向滚，谁都别拖着对方动。
+ */
+.diff-workbench { display: flex; height: 100%; min-height: 0; }
+.diff-workbench > .diff-preview { flex: 1 1 auto; min-width: 0; }
+/* 右列按比例给宽：面板拉到最宽时不浪费，缩到最小还留得住文件名 */
+.diff-review {
+  flex: none;
+  width: clamp(180px, 32%, 260px);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--file-line);
+  font-family: inherit;
+  font-size: var(--lx-font-size-sm, 12.5px);
+}
+.diff-review-head {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 8px 12px 6px;
+  border-bottom: 1px solid var(--file-line);
+  color: var(--file-muted);
+}
+.diff-review-title { font-weight: 600; color: var(--file-ink-hover); }
+.diff-review-count { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.diff-review-total, .diff-review-file-stat { flex: none; display: inline-flex; gap: 6px; font-variant-numeric: tabular-nums; }
+.diff-review .is-add { color: var(--lx-diff-add-ink, #22c55e); }
+.diff-review .is-del { color: var(--lx-diff-del-ink, #ef4444); }
+.diff-review-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 6px 8px 10px; }
+/*
+ * 一行一个文件：上行「文件名 …… 增删」，下行目录。
+ * 目录常常比文件名长得多，独占一行才不会把文件名挤成省略号。
+ */
+.diff-review-file {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'name stat' 'dir dir';
+  gap: 0 8px;
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 6px;
+  text-align: left;
+  color: var(--file-ink);
+}
+.diff-review-file:hover { background: var(--file-tab); }
+.diff-review-file.is-active { background: var(--file-line); color: var(--file-ink-hover); font-weight: 600; }
+.diff-review-name { grid-area: name; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.diff-review-file-stat { grid-area: stat; font-size: var(--lx-font-size-xs, 11.5px); }
+.diff-review-dir {
+  grid-area: dir;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--lx-font-size-xs, 11.5px);
+  color: var(--file-muted);
 }
 .diff-lines { min-width: max-content; }
 .diff-line { display: flex; align-items: flex-start; white-space: pre; }

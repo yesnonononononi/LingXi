@@ -471,6 +471,7 @@
         @toggleTree="toggleFileTree"
         @close="closePreviewPanel"
         @refresh="refreshFile"
+        @openEdit="openFilePreviewInPanel"
         @open="runFileAction('open')"
         @reveal="runFileAction('reveal')"
         @sendToChat="handleDesignSendToChat"

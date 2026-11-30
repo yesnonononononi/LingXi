@@ -9,7 +9,7 @@
  * 现在清单随视图下发，有没有改动由数据本身回答。</p>
  */
 import type {TurnFileChangeVO} from '../types/block';
-import type {FilePreviewEditRef} from '../types/filePreview';
+import type {FilePreviewEditRef, FilePreviewReviewFile} from '../types/filePreview';
 
 export type TurnFileChangeItem = TurnFileChangeVO;
 
@@ -67,4 +67,25 @@ export function turnFileChangeTotals(rows: TurnFileChangeRow[]): { plusLines: nu
     }),
     {plusLines: 0, minusLines: 0}
   );
+}
+
+/**
+ * 投影成差异侧栏的 review 列表：只留能切换的行。
+ *
+ * <p>{@code diffAvailable=false} 的行后端重放不出差异，点过去只是一个空面板，
+ * 所以它留在对话里的卡片上（那里能显示净改动），但不进侧栏。</p>
+ */
+export function toReviewFiles(rows: TurnFileChangeRow[]): FilePreviewReviewFile[] {
+  return rows
+    .filter(row => !!row.edit)
+    .map(row => ({
+      path: row.filePath,
+      name: row.name,
+      dir: row.dir,
+      plusLines: row.plusLines,
+      minusLines: row.minusLines,
+      edits: row.edits,
+      created: row.created,
+      edit: row.edit
+    }));
 }

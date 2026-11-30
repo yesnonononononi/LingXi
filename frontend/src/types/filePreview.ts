@@ -7,6 +7,35 @@ export interface FilePreviewEditRef {
 }
 
 /** 打开预览后要定位到的行：`line` 是目标行号（1 起），`seq` 是请求序号。 */
+/**
+ * diff 侧栏「文件 review 列表」的一行。
+ *
+ * <p>由轮次改动清单投影而来（见 `utils/turnFileChanges.toReviewFiles`）。面板只负责展示与切换，
+ * 不在这里重算增删：净改动的口径在后端。</p>
+ */
+export interface FilePreviewReviewFile {
+  /** 文件路径，与打开预览时的 `path` 同源，用来判「哪一行是当前这栏」。 */
+  path: string;
+  /** 文件名（路径末段），列表主文案。 */
+  name: string;
+  /** 所在目录，副文案；根级文件为空串。 */
+  dir: string;
+  plusLines: number;
+  minusLines: number;
+  edits: number;
+  created: boolean;
+  /** 切到该文件差异所需的记录定位；缺失表示这一行不可切换。 */
+  edit: FilePreviewEditRef | null;
+}
+
+/**
+ * 「同轮改动」上下文：这份差异是从哪一份清单点进来的。
+ *
+ * <p>只带清单本身、不带轮次标识 —— 面板不按轮次发请求，切换文件用的仍是每一行自己的记录定位。</p>
+ */
+export interface FilePreviewReview {
+  files: FilePreviewReviewFile[];
+}
 export interface FilePreviewLineAnchor {
   line: number;
   seq: number;
@@ -25,6 +54,8 @@ export interface FilePreviewOpenRequest {
   path: string;
   /** 由编辑工具行打开时携带；缺失表示「只是看文件」，面板不提供差异与撤销。 */
   edit?: FilePreviewEditRef;
+  /** 同轮改动清单；携带时差异视图右侧列出本轮所有改动文件，点行直接切换。 */
+  review?: FilePreviewReview;
   /** 打开后定位到的行号（1 起）；缺省只打开文件不定位。 */
   line?: number;
 }
@@ -38,17 +69,19 @@ export interface FilePreviewRequest {
   watch?: boolean;
   /** 由编辑工具行打开时携带；缺失表示「只是看文件」，面板不提供差异与撤销。 */
   edit?: FilePreviewEditRef;
+  /** 同轮改动清单（渲染态）；不参与任何跨进程调用。 */
+  review?: FilePreviewReview;
 }
 
 /**
  * 交给主进程的读文件入参：<b>只含主进程真正用得上的字段</b>。
  *
- * <p>{@code edit} 是渲染进程的展示状态，主进程根本不读它。它留在这里有两个害处：
+ * <p>{@code edit} 与 {@code review} 是渲染进程的展示状态，主进程根本不读。它们留在这里有两个害处：
  * 一来是跨界载荷里的无用数据，二来——这才是真踩过的坑——Vue 的 {@code ref} 会把嵌套对象
  * 变成响应式 Proxy，而 V8 结构化克隆<b>拒收 Proxy</b>，IPC 直接报
  * {@code An object could not be cloned.}。所以跨界一律走白名单，不做整对象透传。</p>
  */
-export type FilePreviewIpcRequest = Omit<FilePreviewRequest, 'edit'>;
+export type FilePreviewIpcRequest = Omit<FilePreviewRequest, 'edit' | 'review'>;
 /**
  * 「在系统文件管理器中定位」的入参。
  *

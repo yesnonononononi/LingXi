@@ -71,7 +71,7 @@ export function useFilePreview() {
   };
 
   const openFilePreview = (target: FilePreviewOpenRequest) => {
-    const {sessionId, path, edit, line} = target;
+    const {sessionId, path, edit, review, line} = target;
     // 主进程需要完整地址，才能和开发页面走同一个 Vite 代理。
     const baseUrl = getApiBaseUrl() || window.location.origin;
     const normalizedPath = path.replace(/\\/g, '/');
@@ -84,13 +84,18 @@ export function useFilePreview() {
       if (fileTabs.value.length >= 12) closeFileTab(fileTabs.value[0]!.id);
       fileTabs.value.push({
         id, name: normalizedPath.split('/').pop() || path,
-        request: { sessionId: sessionId != null ? String(sessionId) : '', path, baseUrl, watchKey: createLocalId('file-watch'), edit },
+        request: {
+          sessionId: sessionId != null ? String(sessionId) : '',
+          path, baseUrl, watchKey: createLocalId('file-watch'), edit, review
+        },
         loading: false, error: '',
       });
       tab = fileTabs.value[fileTabs.value.length - 1]!;
     } else {
       // 同一文件可能被多次编辑：以最后一次打开的编辑上下文为准，传空即回到「只看文件」。
       tab.request.edit = edit;
+      // 同轮清单同理：从另一轮的同名文件点进来，右侧列表必须换成那一轮的，不能还挂着旧轮次。
+      tab.request.review = review;
     }
     if (line && line >= 1) {
       // 序号自增：同一个链接连点两次也要重新滚回那一行，不能因为「值没变」被 watch 忽略。
