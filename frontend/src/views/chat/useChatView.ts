@@ -119,6 +119,12 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
   const localModels = ref<ModelConfig[]>([]);
   const localWorkspaces = ref<WorkspaceVO[]>([]);
   const localActiveWorkspaceId = ref<string | number | null>(null);
+  /**
+   * 会话列表快照是否已落地（初始化请求结束即置位，之后不再复位）。
+   *
+   * <p>两处消费：初始化加载器据以允许状态流补行；状态流本身据此判断「找不到」是不是权威结论。</p>
+   */
+  const sessionListSettled = ref(false);
   const localSelectedTeamId = ref<string | number | null>(null);
 
   // ---------- 草稿会话与工作空间切换（唯一入口，见两个 composable 的注释） ----------
@@ -199,7 +205,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     return subSession.isSubPanelOpen.value && templateRefs?.subSessionPanelVisible?.value !== false
       && !subSession.isLoadingSubMessages.value && !subSession.subMessagesError.value
       ? subSession.activeViewingSubSessionId.value : null;
-  }));
+  }), { listSettled: sessionListSettled });
   const subTaskProgress = useSubSessionTaskProgress(subSession.activeViewingSubSessionVO, subSession.isSubPanelOpen);
 
   // ---------- 历史分页 ----------
@@ -253,6 +259,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     localModels,
     localWorkspaces,
     localActiveWorkspaceId,
+    sessionListSettled,
     switchWorkspaceTo,
     syncWorkspaceId,
     // 初始化后回到「未选中会话」态：会话列表归会话模块管，故以钩子回填。

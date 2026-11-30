@@ -63,6 +63,7 @@ test('工作区列表未到齐时，会话列表不许先落库', async () => {
       localModels: ref([]),
       localWorkspaces,
       localActiveWorkspaceId: ref<string | number | null>(null),
+      sessionListSettled: ref(false),
       switchWorkspaceTo: async () => ({ok: true} as never),
       syncWorkspaceId: () => undefined,
     });
@@ -99,6 +100,7 @@ test('工作区列表加载失败必须可见报错，不能静默把会话留�
       localModels: ref([]),
       localWorkspaces: ref<WorkspaceVO[]>([]),
       localActiveWorkspaceId: ref<string | number | null>(null),
+      sessionListSettled: ref(false),
       switchWorkspaceTo: async () => ({ok: true} as never),
       syncWorkspaceId: () => undefined,
     });

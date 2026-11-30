@@ -22,9 +22,29 @@ export function applySessionState(session: ChatSession | SubSessionVO, state: Se
   }
 }
 
+export interface ApplicationSessionStateOptions {
+  /**
+   * 会话列表快照是否已落地（请求结束即可，成败都算）。
+   *
+   * <p>状态流只表达「会话元数据的最新值」，不是列表来源；它给列表补行只在一种前提下成立：
+   * 该会话确实不在列表里（例如别处新建的会话）。列表还没拿到时「找不到」只代表「不知道」，
+   * 此时补行会先渲染出一批会话、而分区所需的另一份输入（工作区列表）还没到，
+   * 结果就是会话整批闪进「历史对话」再搬走。故未落地前只缓存状态，不建行。</p>
+   */
+  listSettled?: Readonly<Ref<boolean>>;
+}
+
 /** 列表重载后也要重放已接收的新版本，避免旧详情覆盖实时已读值。 */
-export function useApplicationSessionState(sessions: Ref<ChatSession[]>, activeId: Ref<string | null>, visibleSubId?: Readonly<Ref<string | number | null>>) {
+export function useApplicationSessionState(
+  sessions: Ref<ChatSession[]>,
+  activeId: Ref<string | null>,
+  visibleSubId?: Readonly<Ref<string | number | null>>,
+  options: ApplicationSessionStateOptions = {}
+) {
   const application = useApplicationSessionStore();
+  const { listSettled } = options;
+  /** 没有传入落地信号时保持既有行为（调用方不在乎分区时序）。 */
+  const canSynthesizeRows = (): boolean => listSettled === undefined || listSettled.value;
   const pendingReads = new Set<string>();
   const pageDocument = globalThis.document;
   let disposed = false;
@@ -33,6 +53,7 @@ export function useApplicationSessionState(sessions: Ref<ChatSession[]>, activeI
     Array.from(application.states.values()),
     sessions.value.map(session => [session.id, session.version, session.isRead,
       session.subSessions?.map(sub => [sub.id, sub.version, sub.isRead])]),
+    canSynthesizeRows(),
   ] as const, () => {
     for (const state of application.states.values()) {
       const id = String(state.id);
@@ -40,6 +61,8 @@ export function useApplicationSessionState(sessions: Ref<ChatSession[]>, activeI
       if (session) {
         applySessionState(session, state);
       } else if (String(state.rootSessionId) === '0' && isMainListSession(state)) {
+        // 列表未落地前「找不到」不等于「不存在」，只缓存状态、不建行（见 listSettled 注释）。
+        if (!canSynthesizeRows()) continue;
         sessions.value.push({
           id,
           title: state.name || '',
