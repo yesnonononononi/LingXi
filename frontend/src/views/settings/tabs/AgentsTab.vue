@@ -167,7 +167,7 @@ const {
               :isDark="isDark"
               :searchable="true"
               :placeholder="t('settings.agents.batchModelPlaceholder')"
-              trigger-class="h-[30px] px-2.5 rounded-lg text-xs border flex items-center justify-between gap-2 cursor-pointer min-w-[8rem]"
+              trigger-class="h-[30px] px-2.5 rounded-lg text-xs flex items-center justify-between gap-2 cursor-pointer min-w-[8rem]"
             />
             <button
               type="button"
@@ -332,7 +332,7 @@ const {
               :searchable="true"
               :placeholder="t('settings.agents.modelPlaceholder')"
               class="w-full"
-              trigger-class="w-full h-[34px] px-3 rounded-xl text-xs border flex items-center justify-between gap-2 cursor-pointer"
+              trigger-class="w-full h-[34px] px-3 rounded-xl text-xs bg-lx-field-bg flex items-center justify-between gap-2 cursor-pointer"
             />
           </div>
         </div>

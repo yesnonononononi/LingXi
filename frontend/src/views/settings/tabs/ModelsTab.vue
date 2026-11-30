@@ -384,7 +384,7 @@ const addRowClass =
             :isDark="isDark"
             :searchable="false"
             align="left"
-            trigger-class="w-full h-9 px-3 rounded-xl text-xs border flex items-center justify-between gap-2 cursor-pointer"
+            trigger-class="w-full h-9 px-3 rounded-xl text-xs bg-lx-field-bg flex items-center justify-between gap-2 cursor-pointer"
           >
             <template #trigger="{ selected }">
               <ProviderIcon v-if="selected?.avatar" :icon="selected.avatar" :name="selected.label" :size="14" />
