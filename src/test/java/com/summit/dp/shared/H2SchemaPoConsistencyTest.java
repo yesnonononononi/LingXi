@@ -181,8 +181,7 @@ class H2SchemaPoConsistencyTest {
                         + " AND COLUMN_ON_UPDATE IS NULL ORDER BY TABLE_NAME, COLUMN_NAME");
         assertEquals(List.of("CHECKLIST.UPDATE_AT", "CHECKLIST_STEP.UPDATE_AT", "INSTRUCTION_PREDICT.UPDATE_TIME"), missing,
                 "只有 checklist/checklist_step 的 update_at 由仓储显式写（SQLite 侧也没有触发器），"
-                        + "以及 instruction_predict.update_time（行以插入为主，唯一的更新是 V43 的采纳上报，"
-                        + "由 markAccepted 显式写当前时间），其余必须带 ON UPDATE");
+                        + "以及 instruction_predict.update_time（行只插入不更新、没有 touch 语义），其余必须带 ON UPDATE");
 
         // 22 = 原 SQLite 侧 17 张 touch 表 + pending_task（V23）+ token_usage_ledger / token_usage_summary（V25）
         // + session_goal（V26）+ scheduled_task（V38）。

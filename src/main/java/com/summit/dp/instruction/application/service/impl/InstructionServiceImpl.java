@@ -5,8 +5,10 @@ import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.instruction.api.vo.InstructionVO;
+import com.summit.dp.instruction.application.port.UserMemoryProbe;
 import com.summit.dp.instruction.application.service.InstructionService;
 import com.summit.dp.instruction.application.support.InstructionTextReader;
+import com.summit.dp.instruction.application.support.PreferenceBrief;
 import com.summit.dp.instruction.application.support.PredictionContextAssembler;
 import com.summit.dp.instruction.domain.model.Instruction;
 import com.summit.dp.instruction.domain.repository.InstructionRepository;
@@ -43,7 +45,7 @@ import java.util.stream.Collectors;
 /**
  * 指令预测：拿已终态轮次的「用户提问 + Agent 终态正文」让模型猜用户下一句会说什么。
  *
- * <p>对外只有两个入口：{@code next} 取（或生成）该轮的预测，{@code accept} 记一次采纳。
+ * <p>对外只有一个入口 {@code next}：取该轮的预测，没有且条件满足时生成一条。
  * 同一轮只有一个请求能拿到生成权，锁内要复检「库里已生成」和「会话是否已经开跑新一轮」；
  * 跨进程与重启由 {@code (session_id, turn_id)} 唯一索引兜底。</p>
  * <p>喂给模型的内容由 {@link PredictionContextAssembler} 统一装配（本轮问答 + 最近几轮历史 + 涉及文件），
@@ -69,6 +71,7 @@ public class InstructionServiceImpl implements InstructionService {
     private final SettingsProvider settingsProvider;
     private final ModelChatGateway chatGateway;
     private final InstructionTextReader textReader;
+    private final UserMemoryProbe userMemoryProbe;
     /** 正在生成预测的轮次（{@code sessionId:turnId}）：占位成功才算拿到这一轮的生成权，释放必须无条件。 */
     private final Set<String> generating = ConcurrentHashMap.newKeySet();
 
@@ -117,21 +120,11 @@ public class InstructionServiceImpl implements InstructionService {
 
         PredictionContextAssembler.PredictionContext context = PredictionContextAssembler.assemble(
                 new PredictionContextAssembler.PredictionContextInput(userText, agentText,
-                        priorTurns(sessionId, turnId)));
-        log.info("指令预测装配: sessionId={}, turnId={}, version={}, segments={}", sessionId, turnId,
-                PredictionContextAssembler.CURRENT_PROMPT_VERSION, context.segments());
+                        priorTurns(sessionId, turnId), PreferenceBrief.extract(userMemoryProbe.read())));
+        log.info("指令预测装配: sessionId={}, turnId={}, segments={}", sessionId, turnId, context.segments());
 
         Optional<Instruction> generated = generateOnce(sessionId, turnId, predicateModelId, context);
         return Result.success(generated.map(this::toVO).orElse(null));
-    }
-
-    @Override
-    public Result<Void> accept(Long sessionId, Long turnId) {
-        throwIf(sessionId == null || turnId == null, "会话或轮次标识不能为空");
-        // 采纳上报是弱信号：命中 0 行（已采纳过 / 该轮没有预测行 / 轮次已过期）都不报错，
-        // 用户已经切到输入框，这里抛错只会弹一个他完全看不懂的提示。
-        instructionRepository.markAccepted(sessionId, turnId);
-        return Result.success(null);
     }
 
     /**
@@ -220,7 +213,6 @@ public class InstructionServiceImpl implements InstructionService {
                 .turnId(turnId)
                 .modelId(modelId)
                 .nextInstruction(prediction)
-                .promptVersion(PredictionContextAssembler.CURRENT_PROMPT_VERSION)
                 .createAt(Instant.now())
                 .updateAt(Instant.now())
                 .build();

@@ -10,7 +10,6 @@ import com.summit.ddd.application.vo.Result;
 import com.summit.dp.instruction.application.service.impl.InstructionServiceImpl;
 import com.summit.dp.instruction.application.support.InstructionTextReader;
 import com.summit.dp.instruction.domain.model.Instruction;
-import com.summit.dp.instruction.domain.model.InstructionSample;
 import com.summit.dp.instruction.domain.repository.InstructionRepository;
 import com.summit.dp.instruction.infrastructure.persistence.mapper.InstructionMapper;
 import com.summit.dp.instruction.infrastructure.repository.InstructionRepositoryImpl;
@@ -106,66 +105,6 @@ class InstructionPredictPersistenceTest {
         assertEquals(1, rowCount(), "重启后不得再写一行");
     }
 
-    @Test
-    @DisplayName("采纳上报：写入 accepted_at，重复上报幂等且不改时间")
-    void acceptIsRecordedOnce() {
-        database = H2TestDatabase.create("instruction-predict-accept");
-        InstructionRepository repository = repository(database);
-        repository.save(instruction("给脚本加个提醒"));
-
-        assertNull(repository.findBySessionAndTurn(SESSION_ID, TURN_ID).orElseThrow().getAcceptedAt(),
-                "新生成的预测默认未采纳");
-        repository.markAccepted(SESSION_ID, TURN_ID);
-        Instant acceptedAt = repository.findBySessionAndTurn(SESSION_ID, TURN_ID).orElseThrow().getAcceptedAt();
-        assertNotNull(acceptedAt, "第一次上报必须落库");
-
-        // 重复上报命中 accepted_at IS NULL 之外的 0 行：不得刷新时间，也不得抛错。
-        // 强制间隔几毫秒：H2 时间列精度是毫秒，同一毫秒内的两次写入断言不出差异（变异会假绿）。
-        try {
-            Thread.sleep(20);
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-        }
-        repository.markAccepted(SESSION_ID, TURN_ID);
-        assertEquals(acceptedAt, repository.findBySessionAndTurn(SESSION_ID, TURN_ID).orElseThrow().getAcceptedAt(),
-                "第二次上报不许改写首次采纳时间");
-    }
-
-    @Test
-    @DisplayName("度量取数：样本带出该会话下一轮首条用户消息；没有下文的样本保留但载荷为空")
-    void recentSamplesCarryNextUserText() {
-        database = H2TestDatabase.create("instruction-predict-samples");
-        InstructionRepository repository = repository(database);
-        repository.save(instruction("给脚本加个提醒"));
-        // 下一轮（turn+1）的用户行：对齐口径只认「紧接其后的第一条 USER 行」。
-        database.execute("INSERT INTO session_message (id, session_id, turn_id, type, content) VALUES (1001, "
-                + SESSION_ID + ", " + (TURN_ID + 1) + ", 'USER', '" + escape(userPayload("给脚本加个提醒。")) + "')");
-        // 同一轮（turn）也放一条更早的 USER 行：对齐口径若写成 turn_id >=，
-        // 就会把这句「本轮的提问」当成「用户的下一句」，度量直接失真。
-        database.execute("INSERT INTO session_message (id, session_id, turn_id, type, content) VALUES (1000, "
-                + SESSION_ID + ", " + TURN_ID + ", 'USER', '" + escape(userPayload("本轮的提问")) + "')");
-
-        List<InstructionSample> samples = repository.recentSamples(10);
-
-        assertEquals(1, samples.size());
-        assertEquals(1, samples.get(0).promptVersion(), "版本必须随行读回，度量靠它分桶");
-        assertEquals("给脚本加个提醒。", new InstructionTextReader(JSON).userTextOf(samples.get(0).actualPayload()),
-                "取到的必须是下一轮首条用户消息的正文");
-    }
-
-    @Test
-    @DisplayName("度量取数：还没人接的那一轮，样本照样返回，只是没有下文")
-    void sampleWithoutNextTurnKeepsNullPayload() {
-        database = H2TestDatabase.create("instruction-predict-no-next");
-        InstructionRepository repository = repository(database);
-        repository.save(instruction("给脚本加个提醒"));
-
-        List<InstructionSample> samples = repository.recentSamples(10);
-
-        assertEquals(1, samples.size(), "没有下文不是错误，样本仍要计入分母");
-        assertNull(samples.get(0).actualPayload());
-    }
-
     private static InstructionRepository repository(H2TestDatabase database) {
         SqlSessionFactory factory = database.sessionFactory(InstructionMapper.class);
         return new InstructionRepositoryImpl(H2TestDatabase.sqlSession(factory).getMapper(InstructionMapper.class));
@@ -191,7 +130,7 @@ class InstructionPredictPersistenceTest {
         when(models.runtimeConfig(any(), any())).thenReturn(ModelConfig.builder()
                 .baseUrl("https://example.invalid/v1").apiKey("key").modelName("predict-model").build());
         return new InstructionServiceImpl(repository, sessions, messages, turns, pendingChats, userConfigs, models,
-                settings, gateway, new InstructionTextReader(JSON));
+                settings, gateway, new InstructionTextReader(JSON), () -> "");
     }
 
     private static List<SessionMessage> completedTurnMessages() {
@@ -207,27 +146,12 @@ class InstructionPredictPersistenceTest {
         }
     }
 
-    /** 用户消息载荷：带句号的那条用来同时验证正文取回与度量侧的标点归一化。 */
-    private static String userPayload(String text) {
-        try {
-            return JSON.writeValueAsString(UserMessageEntity.from(text));
-        } catch (JsonProcessingException error) {
-            throw new IllegalStateException("测试载荷序列化失败", error);
-        }
-    }
-
-    /** SQL 字面量转义：载荷是 JSON，只需处理单引号。 */
-    private static String escape(String text) {
-        return text.replace("'", "''");
-    }
-
     private static Instruction instruction(String text) {
         return Instruction.builder()
                 .sessionId(SESSION_ID)
                 .turnId(TURN_ID)
                 .modelId(MODEL_ID)
                 .nextInstruction(text)
-                .promptVersion(1)
                 .createAt(Instant.now())
                 .updateAt(Instant.now())
                 .build();

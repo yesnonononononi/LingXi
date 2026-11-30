@@ -24,10 +24,6 @@ public class InstructionPredictPO {
     /** 生成本条预测的模型；仅用于排查，不参与业务判断。 */
     private Long modelId;
     private String nextInstruction;
-    /** 生成时所用提示词与上下文的版本（V43）；度量必须按它分桶，不同版本不可混算。 */
-    private Integer promptVersion;
-    /** 用户采纳该建议的时刻；为空表示未采纳。 */
-    private Instant acceptedAt;
     private Instant createTime;
     private Instant updateTime;
 }
