@@ -314,7 +314,7 @@ async function toggleAutoMemoryDistill(next: boolean) {
 .personalization-card { @apply rounded-2xl border border-lx-border-faint bg-lx-canvas-subtle/60 p-4 dark:border-lx-border-subtle dark:bg-lx-surface-hover; }
 .identity-row { @apply flex items-center justify-between gap-4; }
 .identity-control { @apply w-52 min-w-0 shrink-0; }
-.personalization-input { @apply rounded-xl bg-lx-surface-sunken px-3 py-2 text-xs text-lx-primary-soft outline-none transition focus:bg-lx-field-bg-focus; }
+.personalization-input { @apply rounded-xl bg-lx-field-bg px-3 py-2 text-xs text-lx-primary-soft outline-none; }
 @media (max-width: 640px) {
   .identity-row { @apply flex-col items-stretch gap-2.5; }
   .identity-control { @apply w-full; }

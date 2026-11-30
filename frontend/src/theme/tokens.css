@@ -30,8 +30,7 @@
   --lx-delegate-surface: #171717;
   --lx-delegate-ink: #e4e4e7;
   --lx-surface-sidebar: rgba(0, 0, 0, 0.38);
-  --lx-field-bg: rgba(0, 0, 0, 0.90);
-  --lx-field-bg-focus: #1b1b1d;
+  --lx-field-bg: #1b1b1d;
   --lx-field-placeholder: #71717a;
   --lx-field-border-focus: rgba(255, 255, 255, 0.65);
   --lx-text-primary: #ffffff;
@@ -159,8 +158,7 @@ html[data-theme="light"] {
   --lx-delegate-surface: #f5f5f5;
   --lx-delegate-ink: #27272a;
   --lx-surface-sidebar: rgba(250, 250, 250, 0.42);
-  --lx-field-bg: #ffffff;
-  --lx-field-bg-focus: #ffffff;
+  --lx-field-bg: #fafafa;
   --lx-field-placeholder: #a1a1aa;
   --lx-field-border-focus: #0a0a0a;
   --lx-text-primary: #0a0a0a;

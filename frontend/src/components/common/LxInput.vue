@@ -4,16 +4,17 @@
  *
  * <p><b>为什么存在</b>：此前一堆 `<input>` 各写各的样式，光"输入框长什么样"就有好几套说法
  * （`rounded-xl border` / `border-b` / `border-none` / 只靠外层容器描边）。本组件把**外观契约**
- * 收成一份：<b>无 border、无 ring、无 focus ring</b>——输入框是一块"下沉底色"，焦点态只把底色
- * 加深一档，既不画线也不发光。</p>
+ * 收成一份：<b>无 border、无 ring、无 focus ring</b>——输入框是一块"下沉底色"，<b>聚焦前后底色不变</b>，
+ * 焦点只由光标和文字表现，既不画线也不发光。</p>
  *
  * <p><b>契约</b>：根元素就是原生 `input`，没有包装层——`id` / `aria-*` / `data-testid` / `name` /
  * `min` / `maxlength` / `@keydown` / `@blur` 等全部直达输入元素。视觉只由 {@code variant} +
  * {@code size} + {@code align} 决定，调用方只传布局类（`w-full` / `flex-1` / `min-w-0` / `font-mono`）。</p>
  *
- * <p><b>焦点底色走专用令牌</b>：`--lx-field-bg-focus`（暗 `#1b1b1d` / 亮 `#ffffff`）。
- * 不能拿 `surface-hover` / `surface-active` 这类叠加层来当输入框自己的底色——它们要和父容器合成，
- * 结果随主题反向（暗色越叠越亮、亮色越叠越暗），表现为「聚焦之后反而更暗」。</p>
+ * <p><b>底色走专属令牌</b>：`--lx-field-bg`（暗 `#1b1b1d` / 亮 `#fafafa`，两套主题都是不透明色）。
+ * 亮色不能用纯白：`--lx-canvas` / `--lx-surface` 亮色就是 `#ffffff`，无边框输入框在白底上会直接隐形。
+ * 不要拿 `surface-sunken` / `surface-hover` / `surface-active` 这类**通用面板/叠加层**令牌当输入框底色：
+ * 那些被全站卡片、hover 态共用，动一处等于换整站皮；叠加层还要和父容器合成，结果随主题反向。</p>
  *
  * <p><b>输入法</b>：组词期间的 `input` 不写回 model，渲染值同时锁在组词中的 DOM 文本上，
  * 避免父组件重渲染把拼音打回上一次的值（中文场景下就是肉眼可见的输错字）。</p>
@@ -54,13 +55,13 @@ const skinClass = computed(() => {
   const size = props.size;
   if (props.variant === 'plain') {
     // 行内编辑 / 地址栏 / 菜单内搜索：内边距由调用方或外层容器决定，组件不掺和
-    return `rounded-md bg-transparent text-inherit placeholder:text-lx-muted focus:bg-lx-surface-hover ${size === 'lg' ? 'text-sm' : 'text-xs'}`;
+    return `rounded-md bg-transparent text-inherit placeholder:text-lx-muted ${size === 'lg' ? 'text-sm' : 'text-xs'}`;
   }
   return {
     sm: 'rounded-lg px-2.5 py-1.5 text-xs',
     md: 'rounded-xl px-3 py-2 text-xs',
     lg: 'rounded-xl px-3 py-2 text-sm',
-  }[size] + ' bg-lx-surface-sunken text-lx-primary placeholder:text-lx-field-placeholder focus:bg-lx-field-bg-focus';
+  }[size] + ' bg-lx-field-bg text-lx-primary placeholder:text-lx-field-placeholder';
 });
 
 const alignClass = computed(() => (props.align === 'right' ? 'text-right' : ''));
@@ -115,7 +116,7 @@ const onCompositionEnd = (event: CompositionEvent): void => {
     :disabled="disabled"
     :readonly="readonly"
     :aria-label="label"
-    :class="['outline-none transition-colors disabled:opacity-60 disabled:cursor-not-allowed', skinClass, alignClass]"
+    :class="['outline-none disabled:opacity-60 disabled:cursor-not-allowed', skinClass, alignClass]"
     @input="onInput"
     @compositionstart="onCompositionStart"
     @compositionend="onCompositionEnd"
@@ -130,7 +131,7 @@ const onCompositionEnd = (event: CompositionEvent): void => {
     :disabled="disabled"
     :readonly="readonly"
     :aria-label="label"
-    :class="['outline-none transition-colors disabled:opacity-60 disabled:cursor-not-allowed', skinClass, alignClass]"
+    :class="['outline-none disabled:opacity-60 disabled:cursor-not-allowed', skinClass, alignClass]"
     @input="onInput"
     @compositionstart="onCompositionStart"
     @compositionend="onCompositionEnd"

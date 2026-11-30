@@ -523,12 +523,10 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
   border-radius: var(--lx-radius-md);
   font-size: 12px;
   color: var(--lx-text-primary);
-  background: var(--lx-surface-sunken);
+  background: var(--lx-field-bg);
   outline: none;
-  transition: background-color 150ms ease;
 }
 .plugins-search__input::placeholder { color: var(--lx-text-tertiary); }
-.plugins-search__input:focus { background: var(--lx-field-bg-focus); }
 .plugins-search__clear {
   position: absolute;
   right: 0.375rem;
