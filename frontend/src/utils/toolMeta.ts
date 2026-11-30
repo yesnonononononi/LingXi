@@ -47,6 +47,7 @@ const KNOWN_TOOL_CATEGORY: Partial<Record<AgentToolName, string>> = {
   [AgentToolName.EditFile]: TOOL_CATEGORY.WRITE,
   [AgentToolName.WriteFile]: TOOL_CATEGORY.WRITE,
   [AgentToolName.WriteWiki]: TOOL_CATEGORY.WRITE,
+  [AgentToolName.EditWiki]: TOOL_CATEGORY.WRITE,
   [AgentToolName.WriteUserMemory]: TOOL_CATEGORY.WRITE,
   [AgentToolName.DeleteFile]: TOOL_CATEGORY.WRITE,
   [AgentToolName.GenerateImage]: TOOL_CATEGORY.WRITE,
@@ -245,6 +246,12 @@ export function resolveToolMeta(input: ToolMetaInput): ToolMeta {
       break;
 
     case AgentToolName.WriteWiki:
+      target = field('wikiName');
+      description = target;
+      break;
+
+    case AgentToolName.EditWiki:
+      // 局部修改同样以篇名为展示目标：用户关心改了哪一篇，而不是改了哪一段。
       target = field('wikiName');
       description = target;
       break;

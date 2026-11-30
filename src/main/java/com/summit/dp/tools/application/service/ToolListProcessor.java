@@ -55,7 +55,7 @@ public class ToolListProcessor {
         tools.removeIf(name -> COLLABORATION_TOOLS.contains(name) && !collaboration.contains(name));
         // 内核工具（MCP 三级入口、read_skill、compact_context）由框架默认注册并恒准入，
         // 不再由业务侧往名单里塞；这里只补充业务自己的工具。
-        // 工作区仅补齐项目记忆只读查阅工具；write_wiki 属写权限，不再对自定义 Agent 自动补齐，
+        // 工作区仅补齐项目记忆只读查阅工具；write_wiki / edit_wiki 属写权限，不再对自定义 Agent 自动补齐，
         // 仅由默认 Agent 基础集或 Agent 显式工具清单授予。
         if (context.projectMemory()) {
             tools.add(ToolCatalog.LOAD_MEMORY);

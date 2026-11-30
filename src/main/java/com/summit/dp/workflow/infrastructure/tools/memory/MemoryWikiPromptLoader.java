@@ -19,7 +19,8 @@ import java.util.Set;
 public class MemoryWikiPromptLoader implements ProjectMemoryPrompt {
 
     private static final Set<String> READ_TOOLS = Set.of(ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI);
-    private static final Set<String> WRITE_TOOLS = Set.of(ToolCatalog.WRITE_WIKI, ToolCatalog.WRITE_USER_MEMORY);
+    private static final Set<String> WRITE_TOOLS = Set.of(
+            ToolCatalog.WRITE_WIKI, ToolCatalog.EDIT_WIKI, ToolCatalog.WRITE_USER_MEMORY);
 
     private final String instructions;
 
@@ -41,7 +42,7 @@ public class MemoryWikiPromptLoader implements ProjectMemoryPrompt {
         String readOnlyHeader = """
                 ## 三层记忆与项目 wiki（只读）
                 1. 你当前仅具备项目 wiki 只读查阅权限（可使用 `search_wiki` 按关键词检索模块，`load_memory` 按 `wikiName` 及 `startLine`/`endLine` 分段读取正文）。
-                2. 你当前不具备 `write_wiki` 或 `write_user_memory` 写入权限，禁止尝试写入、修改记忆或项目 wiki。
+                2. 你当前不具备 `write_wiki` / `edit_wiki` / `write_user_memory` 写入权限，禁止尝试写入、修改记忆或项目 wiki。
                 3. 若任务要求更新或合并 wiki，请在最终回复中整理结构化正文或合并稿，交由主理人写入。
 
                 """;

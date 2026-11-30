@@ -28,8 +28,11 @@ import java.util.Map;
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class MemoryWikiManager {
     private static final int MAX_SIMILAR_SUGGESTIONS = 3;
+    /** 局部修改回执里的模式标识：它不属于整篇写入模式，只用于让模型分清是哪种写入。 */
+    private static final String EDIT_RECEIPT_MODE = "EDIT";
     /** 局部修改失败时回给模型的重叠命中上下文行数，与 edit_file 保持一致。 */
     private static final int LOCAL_EDIT_AROUND_LINES = 3;
+
 
     private final String relativeLocation;
     private final MemoryWikiIndexCache indexes;
@@ -104,23 +107,67 @@ public class MemoryWikiManager {
     }
 
     /**
-     * 写入或更新项目记忆 wiki，并在落盘后立即刷新目录缓存。
+     * 整篇写入项目记忆 wiki（新建 / 全文覆盖 / 末尾追加），落盘后立即刷新目录缓存。
      *
-     * <p>正文计算复用文件工具的纯内核：整篇写入走 {@link FileWriter}，局部修改走 {@link FileEditor}——
-     * 两者都不碰文件系统，于是定位失败、片段不合法这类校验全部发生在落盘之前，磁盘零副作用。
-     * wiki 侧只保留路径归属、命名规范与存在性这类领域校验。</p>
+     * <p>正文计算复用文件工具的纯内核 {@link FileWriter}：它不碰文件系统，于是参数不合法
+     * 这类判断全部发生在落盘之前。局部修改走 {@link #editWiki}，两者共享同一条落盘链路。</p>
      *
      * @param currentWorkspace 当前工作空间
-     * @param command          写入意图（名称、模式、整篇内容或局部定位片段）
+     * @param wikiName         相对 wiki 根目录的文件名（含 {@code .md}）
+     * @param mode             写入模式（CREATE / OVERRIDE / APPEND）
+     * @param content          写入内容
      * @return 落盘结果、更新后总数及疑似重名提示
      * @throws IOException 读写失败或沙箱拒绝时抛出
      */
-    public WriteOutcome writeWiki(Workspace currentWorkspace, WriteCommand command) throws IOException {
-        throwIf(command == null || command.mode() == null, "写入模式不能为空");
-        WriteMode mode = command.mode();
+    public WriteOutcome writeWiki(Workspace currentWorkspace, String wikiName, WriteMode mode, String content)
+            throws IOException {
+        throwIf(mode == null, "写入模式不能为空");
+        throwIf(content == null, "写入记忆 wiki 时必须提供 content");
 
+        Prepared prepared = prepare(currentWorkspace, wikiName);
+        throwIf(mode == WriteMode.CREATE && prepared.existed(),
+                "记忆 wiki 已存在，全文更新请使用 OVERRIDE，末尾追加请使用 APPEND，局部修改请使用 edit_wiki");
+        throwIf(mode != WriteMode.CREATE && !prepared.existed(),
+                "记忆 wiki 不存在，新建请使用 CREATE 或 OVERRIDE");
+
+        FileEditorResult computed = FileWriter.write(mode.writeType(), content, prepared.oldContent());
+        throwIf(!computed.isSuccess(), computed.getErrMsg());
+        return complete(currentWorkspace, prepared, computed.getData(), mode.name());
+    }
+
+    /**
+     * 局部修改已有 wiki 的一小段。
+     *
+     * <p>定位与替换复用 {@link FileEditor}：替换、前后插入、删除与 {@code edit_file} 完全同构。
+     * 匹配失败只报错、不落盘 —— 内容计算是纯函数，校验天然发生在写入之前。</p>
+     *
+     * @param currentWorkspace 当前工作空间
+     * @param wikiName         相对 wiki 根目录的文件名（含 {@code .md}）
+     * @param localEdit        局部改动意图（type / anchor / oldText / newText）
+     * @return 落盘结果，回执里的 {@code mode} 为 {@code EDIT}
+     * @throws IOException 读写失败或沙箱拒绝时抛出
+     */
+    public WriteOutcome editWiki(Workspace currentWorkspace, String wikiName, EditFileRequest localEdit)
+            throws IOException {
+        throwIf(localEdit == null, "局部修改参数不能为空");
+
+        Prepared prepared = prepare(currentWorkspace, wikiName);
+        throwIf(!prepared.existed(), "记忆 wiki 不存在，局部修改只能作用于已有篇目；新建请使用 write_wiki");
+
+        FileEditorResult computed = FileEditor.edit(localEdit, prepared.oldContent(),
+                StandardCharsets.UTF_8, LOCAL_EDIT_AROUND_LINES);
+        throwIf(!computed.isSuccess(), computed.getErrMsg());
+        return complete(currentWorkspace, prepared, computed.getData(), EDIT_RECEIPT_MODE);
+    }
+
+    /**
+     * 写入前置校验与既有内容读取：路径归属、命名规范、目录边界、符号链接、存在性与目录快照。
+     *
+     * <p>目录快照必须在落盘前取，否则新建篇目的重名检测会把自己算进去。</p>
+     */
+    private Prepared prepare(Workspace currentWorkspace, String wikiName) throws IOException {
         WikiLocation location = resolveWikiDirectory(currentWorkspace);
-        String normalizedName = normalizeWikiName(command.wikiName(), location.relativeLocation());
+        String normalizedName = normalizeWikiName(wikiName, location.relativeLocation());
         Path wikiDirectory = location.directory();
         Path target = wikiDirectory.resolve(normalizedName).normalize();
         throwIf(!target.startsWith(wikiDirectory) || target.equals(wikiDirectory),
@@ -133,47 +180,45 @@ public class MemoryWikiManager {
             verifyExistingAncestorsInside(target, realRoot);
         }
 
-        // 先读取既有目录用于新建重名检测（失败不应掩盖写入本身的校验）。
         List<String> existingNames = indexes.load(location.projectRoot(), wikiDirectory).wikis().keySet().stream()
                 .sorted().toList();
 
         WorkspaceFiles files = currentWorkspace.bridge().files();
         boolean existed = files.exists(target);
-        throwIf(mode == WriteMode.CREATE && existed,
-                "记忆 wiki 已存在，全文更新请使用 OVERRIDE，末尾追加请使用 APPEND，局部修改请使用 EDIT");
-        throwIf(mode != WriteMode.CREATE && !existed,
-                mode.localEdit() ? "记忆 wiki 不存在，局部修改只能作用于已有篇目"
-                        : "记忆 wiki 不存在，新建请使用 CREATE 或 OVERRIDE");
+        return new Prepared(normalizedName, wikiDirectory, target, files, existed,
+                existed ? files.readString(target, StandardCharsets.UTF_8) : "", existingNames);
+    }
 
-        String oldContent = existed ? files.readString(target, StandardCharsets.UTF_8) : "";
-        FileEditorResult computed = mode.localEdit()
-                ? FileEditor.edit(command.localEdit(), oldContent, StandardCharsets.UTF_8, LOCAL_EDIT_AROUND_LINES)
-                : FileWriter.write(mode.wholeType(), command.content(), oldContent);
-        throwIf(!computed.isSuccess(), computed.getErrMsg());
-
-        // 行号区间由内核给出；旧侧正文统一校正为「落盘前全文」：整篇内核用空串表示插入语义，
-        // 原样拿去登记会让差异基线少掉原文。
-        FileEditorResult.ContentInfo raw = computed.getData();
-        FileEditorResult.ContentInfo content = new FileEditorResult.ContentInfo(
-                existed ? oldContent : null,
-                raw.newContent(), raw.oldStartLine(), raw.oldEndLine(), raw.newStartLine(), raw.newEndLine());
-
-        Path parent = target.getParent();
-        if (parent != null && !files.exists(parent)) {
-            files.createDirectories(parent);
+    /** 落盘与索引刷新：先写文件再失效缓存，写入失败时不污染现有索引。 */
+    private void persist(Workspace currentWorkspace, Prepared prepared, String newContent) throws IOException {
+        Path parent = prepared.target().getParent();
+        if (parent != null && !prepared.files().exists(parent)) {
+            prepared.files().createDirectories(parent);
         }
-        files.writeString(target, content.newContent(), StandardCharsets.UTF_8);
-
-        // 落盘成功后再失效缓存并重载索引，保证写入失败时不污染现有缓存状态。
-        indexes.invalidate(wikiDirectory);
+        prepared.files().writeString(prepared.target(), newContent, StandardCharsets.UTF_8);
+        indexes.invalidate(prepared.directory());
         loadWikis(currentWorkspace);
+    }
 
-        boolean created = !existed;
+    /**
+     * 落盘并组装结果。
+     *
+     * <p>行号区间由内核给出；旧侧正文统一校正为「写入前全文」，{@code null} 表示本次新建 ——
+     * 整篇内核用空串表示插入语义，原样拿去登记会让差异基线少掉原文。</p>
+     */
+    private WriteOutcome complete(Workspace currentWorkspace, Prepared prepared,
+                                  FileEditorResult.ContentInfo raw, String receiptMode) throws IOException {
+        FileEditorResult.ContentInfo content = new FileEditorResult.ContentInfo(
+                prepared.existed() ? prepared.oldContent() : null,
+                raw.newContent(), raw.oldStartLine(), raw.oldEndLine(), raw.newStartLine(), raw.newEndLine());
+        persist(currentWorkspace, prepared, content.newContent());
+
+        boolean created = !prepared.existed();
         List<String> similarNames = created
-                ? MemoryWikiNames.similarTo(normalizedName, existingNames, MAX_SIMILAR_SUGGESTIONS)
+                ? MemoryWikiNames.similarTo(prepared.normalizedName(), prepared.existingNames(), MAX_SIMILAR_SUGGESTIONS)
                 : List.of();
-        return new WriteOutcome(normalizedName, target.toAbsolutePath().normalize(), mode, created,
-                content, wikis.size(), similarNames);
+        return new WriteOutcome(prepared.normalizedName(), prepared.target().toAbsolutePath().normalize(),
+                receiptMode, created, content, wikis.size(), similarNames);
     }
 
     private WikiLocation resolveWikiDirectory(Workspace currentWorkspace) {
@@ -263,25 +308,13 @@ public class MemoryWikiManager {
     }
 
     public enum WriteMode {
-        CREATE(WriteType.CREATE),
-        OVERRIDE(WriteType.OVERRIDE),
-        APPEND(WriteType.APPEND),
-        /** 局部修改：正文在既有全文上计算，没有对应的整篇写入类型。 */
-        EDIT(null);
+        CREATE,
+        OVERRIDE,
+        APPEND;
 
-        private final WriteType wholeType;
-
-        WriteMode(WriteType wholeType) {
-            this.wholeType = wholeType;
-        }
-
-        /** 整篇写入类型；仅 {@link #EDIT} 返回 {@code null}，调用前先按 {@link #localEdit()} 分支。 */
-        public WriteType wholeType() {
-            return wholeType;
-        }
-
-        public boolean localEdit() {
-            return wholeType == null;
+        /** 与 {@link WriteType} 同名一一对应：wiki 不做头插，因此不直接暴露文件工具的枚举。 */
+        public WriteType writeType() {
+            return WriteType.valueOf(name());
         }
 
         public static WriteMode parse(String raw) {
@@ -289,27 +322,24 @@ public class MemoryWikiManager {
             try {
                 return WriteMode.valueOf(raw.strip().toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException error) {
-                throw new ClientException("不支持的写入模式: " + raw + "，仅支持 CREATE / OVERRIDE / APPEND / EDIT");
+                throw new ClientException("不支持的写入模式: " + raw + "，仅支持 CREATE / OVERRIDE / APPEND");
             }
         }
     }
 
-    /**
-     * 一次 wiki 写入意图：整篇模式用 {@code content}，局部模式用 {@code localEdit}。
-     *
-     * <p>{@code localEdit} 承载的是文件工具的纯数据 DTO，不是执行器：wiki 侧只复用「编辑内核」，
-     * 不继承 {@code edit_file} 的参数校验、回执格式与异常文案。</p>
-     */
-    public record WriteCommand(String wikiName, WriteMode mode, String content, EditFileRequest localEdit) {
+    /** 写入前置结果：目标、既有正文与写入前的目录快照。 */
+    private record Prepared(String normalizedName, Path directory, Path target, WorkspaceFiles files,
+                            boolean existed, String oldContent, List<String> existingNames) {
     }
 
     /**
      * 落盘结果。
      *
      * @param path    目标文件绝对路径，供差异登记与前端定位复用
+     * @param mode    回执用的模式标识：整篇写入取 {@link WriteMode} 名，局部修改为 {@code EDIT}
      * @param content 落盘前后的正文与行号区间；{@code oldContent} 为 {@code null} 表示本次新建
      */
-    public record WriteOutcome(String wikiName, Path path, WriteMode mode, boolean created,
+    public record WriteOutcome(String wikiName, Path path, String mode, boolean created,
                                FileEditorResult.ContentInfo content, int totalWikis, List<String> similarNames) {
         public WriteOutcome {
             similarNames = similarNames == null ? List.of() : List.copyOf(similarNames);

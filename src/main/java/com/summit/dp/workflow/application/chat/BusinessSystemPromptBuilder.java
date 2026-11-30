@@ -26,6 +26,7 @@ public class BusinessSystemPromptBuilder {
             ToolCatalog.EDIT_FILE,
             ToolCatalog.DELETE_FILE,
             ToolCatalog.WRITE_WIKI,
+            ToolCatalog.EDIT_WIKI,
             ToolCatalog.WRITE_USER_MEMORY,
             ToolCatalog.EXECUTE_COMMAND,
             ToolCatalog.MANAGE_COMMAND

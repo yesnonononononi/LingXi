@@ -16,7 +16,8 @@ import java.util.Set;
 
 /**
  * 记忆写入口收口策略：禁止通用文件写工具（{@code write_file}/{@code edit_file}）直接改动项目 wiki
- * 或用户级长期记忆文件，统一导流至 {@code write_wiki} / {@code write_user_memory}。
+ * 或用户级长期记忆文件，统一导流至 {@code write_wiki}（整篇）/ {@code edit_wiki}（局部）/
+ * {@code write_user_memory}。
  *
  * <p>显式放行 {@code delete_file} 与只读工具，保留废弃 wiki 的清理出口，不把删除能力锁死。</p>
  */
@@ -67,8 +68,9 @@ public class MemoryWriteGuardPolicy implements ToolExecutionPolicy {
                     ? wikiRoot.relativize(target).toString().replace('\\', '/')
                     : "模块名.md";
             return ToolExecuteResult.err("项目记忆 wiki 目录（" + settings.getWiki().getRelativeLocation()
-                    + "）禁止使用 write_file/edit_file 直接修改，请改用 write_wiki 工具（wikiName 传相对路径如 "
-                    + suggestedName + "，支持 CREATE/OVERRIDE/APPEND），以便自动刷新索引并触发容量与重名检查。");
+                    + "）禁止使用 write_file/edit_file 直接修改，请改用 write_wiki（整篇 CREATE/OVERRIDE/APPEND）"
+                    + "或 edit_wiki（局部 REPLACE/INSERT/DELETE）工具（wikiName 传相对路径如 "
+                    + suggestedName + "），以便自动刷新索引并触发容量与重名检查。");
         }
         return null;
     }

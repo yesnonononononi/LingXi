@@ -27,8 +27,10 @@ export const AgentToolName = {
   LoadMemory: 'load_memory',
   /** 搜索项目 wiki */
   SearchWiki: 'search_wiki',
-  /** 写入项目 wiki */
+  /** 写入项目 wiki（整篇：新建 / 全文覆盖 / 末尾追加） */
   WriteWiki: 'write_wiki',
+  /** 局部修改项目 wiki（按锚点或原文片段改动一小段） */
+  EditWiki: 'edit_wiki',
   /** 写入跨项目用户长期记忆 */
   WriteUserMemory: 'write_user_memory',
   /** 读取工作区图片 */

@@ -28,6 +28,8 @@ export const TOOL_DISPLAY_NAMES: ReadonlyMap<AgentToolName, ToolDisplayName> = n
   [AgentToolName.SearchWiki, defineToolName('检索项目记忆', 'Search project memory', 'tool.category.memorySearch')],
   // 项目记忆写入的渲染名独立成「写入记忆」，避免与 write_file（写入文件）在流式工具行上同文案
   [AgentToolName.WriteWiki, defineToolName('写入项目记忆', 'Write project memory', 'tool.category.memoryWrite')],
+  // 项目记忆的局部修改独立成「编辑记忆」：与 edit_file（编辑文件）区分，也不与「写入记忆」撞名
+  [AgentToolName.EditWiki, defineToolName('编辑项目记忆', 'Edit project memory', 'tool.category.memoryEdit')],
   // 用户级长期记忆写入的渲染名独立成「写用户记忆」，避免与 write_wiki 撞名
   [AgentToolName.WriteUserMemory, defineToolName('写入用户记忆', 'Write user memory', 'tool.category.memoryUserWrite')],
   // 读图不再复用 READ 的「读取」（用户看不出是在读图片）

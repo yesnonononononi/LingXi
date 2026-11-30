@@ -17,7 +17,7 @@
 | 层 | 位置（配置键） | 默认值 | 上限 | 写入来源 |
 | --- | --- | --- | --- | --- |
 | 用户级长期记忆（跨项目） | `lingxi.memory.user.location` | `${user.home}/.lingxi/memory/user/memory.md` | `lingxi.memory.user.max-tokens`（3000） | `write_user_memory` 工具、自动沉淀 |
-| 项目 wiki（模块长期知识） | `lingxi.memory.wiki.relative-location` | `.lingxi/memory/wiki/模块名.md` | `lingxi.memory.wiki.max-tokens`（默认取 `${lingxi.memory.user.max-tokens:3000}`） | `write_wiki` 工具（主模型） |
+| 项目 wiki（模块长期知识） | `lingxi.memory.wiki.relative-location` | `.lingxi/memory/wiki/模块名.md` | `lingxi.memory.wiki.max-tokens`（默认取 `${lingxi.memory.user.max-tokens:3000}`） | `write_wiki`（整篇）/ `edit_wiki`（局部）工具（主模型） |
 | 工作记忆（过程记录） | `lingxi.memory.work.relative-location` | `.lingxi/memory/work/yyyy-MM-dd.md` | 无 | **仅**自动沉淀 |
 
 - 备份：用户记忆覆写 / 精简前存同级 `.backup/memory.md.bak`；项目 wiki 由主模型直接维护，不再由旁路改写或备份。
@@ -57,26 +57,29 @@ MemoryLoader.resolve(loaders, workspace, history)   ← 根会话与子 Agent �
 | --- | --- | --- | --- |
 | `load_memory` | `wikiName`（省略＝列目录）、`startLine`、`endLine` | `maxOutput=5000`；正文超 `SAFE_BODY_CHARS=4500` 或显式给行号时按 `N: 内容` 分行输出并续读 | 目录：`{total, returned, wikis, mergeReminder?}`；正文：原文或带行号片段 |
 | `search_wiki` | 关键词 | 关键词超 256 字符截断后照常检索；结果最多 30 条；输出 ≤12000 字符 | 命中篇名 + 片段；`total > returned` 表示被裁剪 |
-| `write_wiki` | `wikiName`；整篇写入用 `content` + `mode`（CREATE/OVERRIDE/APPEND）；局部修改用 `mode=EDIT` + `type`/`anchor`/`oldText`/`newText`（与 `edit_file` 同名同义） | `timeout=30s`、`maxOutput=2000` | `{wikiName, mode, created, lines, estimatedTokens, maxTokens, totalWikis, plusLines, minusLines, warnings}`，`toolMetaData.fileEdit` 供前端定位差异 |
+| `write_wiki` | `wikiName`、`content`、`mode`（CREATE/OVERRIDE/APPEND） | `timeout=30s`、`maxOutput=2000` | `{wikiName, mode, created, lines, estimatedTokens, maxTokens, totalWikis, plusLines, minusLines, warnings}`，`toolMetaData.fileEdit` 供前端定位差异 |
+| `edit_wiki` | `wikiName`、`type`/`anchor`/`oldText`/`newText`（与 `edit_file` 同名同义） | `timeout=30s`、`maxOutput=2000` | 同上，`mode` 固定为 `EDIT` |
 | `write_user_memory` | `content`、`mode` | `timeout=120s`、`maxOutput=2000` | `{mode, lines, estimatedTokens, maxTokens, compacted, warnings}` |
 
 - **`write_user_memory` 的 `timeout` 必须 ≥120s**：落盘后可能同步发起一次旁路精简（压缩模型单次超时 60s），
   30s 会把「已经写成功」误判成超时；`write_wiki` 不触发旁路精简，保持 `30s`。
-- **局部修改复用文件工具的编辑内核**（`write_wiki` 的 `mode=EDIT`）：`MemoryWikiManager` 只管路径归属、命名规范与
-  存在性，正文计算分别交给 `FileEditor`（`REPLACE`/`INSERT_*`/`DELETE`，与 `edit_file` 同一套定位与唯一性校验）
-  或 `FileWriter`（整篇模式）；两者都是纯计算，于是定位失败、片段不合法全部发生在落盘之前，磁盘零副作用。
-  落盘后的容量估算、超限/目录/重名提醒与差异登记由 `WikiWriteReportAssembler` 拼成回执，
-  wiki 侧因此不依赖 `edit_file` 的执行器，两套工具的参数校验与错误文案互不污染。
-- 参数统一走 `ToolArgumentReader` + DTO（`LoadMemoryArgument` / `WriteWikiArgument` / `WriteUserMemoryArgument`），
-  字段名只写一次。例外：`load_memory` 遇错只能降级不能抛，因此自己判可用性再用 `treeToValue`。
+- **局部修改拆成独立工具 `edit_wiki`**：与 `write_wiki` 的分工是「一段 vs 整篇」，与 `edit_file` 的关系是
+  「同一套编辑内核、不同的落盘与提醒」。`MemoryWikiManager#editWiki` 只管路径归属、命名规范与存在性，
+  正文计算交给 `FileEditor`（`REPLACE`/`INSERT_*`/`DELETE`，与 `edit_file` 同一套定位与唯一性校验），
+  整篇写入走 `FileWriter`；两者都是纯计算，于是定位失败、片段不合法全部发生在落盘之前，磁盘零副作用。
+  落盘后的容量估算、超限/目录/重名提醒与差异登记由 `WikiWriteReportAssembler` 拼成回执。
+  wiki 侧因此不依赖 `edit_file` 的执行器，两个工具的参数校验与错误文案互不污染；
+  拆开后 `write_wiki` 的 schema 不再暴露 `type`/`anchor`/`oldText`/`newText`，`edit_wiki` 也不带 `content`。
+- 参数统一走 `ToolArgumentReader` + DTO（`LoadMemoryArgument` / `WriteWikiArgument` / `EditWikiArgument` /
+  `WriteUserMemoryArgument`），字段名只写一次。例外：`load_memory` 遇错只能降级不能抛，因此自己判可用性再用 `treeToValue`。
 - `write_user_memory` 不需要绑定工作区、不走越界审批（它写的是用户目录而非项目目录）；
-  只读档位会把它和 `write_wiki` 一起自动加入禁用工具集。
+  只读档位会把它和 `write_wiki` / `edit_wiki` 一起自动加入禁用工具集。
 - 目录回执的 `mergeReminder` 按**实际被裁剪**触发（条数或字符预算），文案给总篇数与本次列出篇数，
   并列出至多 3 组疑似重复篇目、引导 `write_wiki` 合并；目录干净时该字段整个不出现。
   它**只进本次回执**，不进系统提示词索引。
 - **写入口收口**（`MemoryWriteGuardPolicy`，`order = -830`）：拦截 `write_file`/`edit_file` 对项目
   `.lingxi/memory/wiki/` 与 `user/memory.md` 的直接写入，在越界审批（`-800`）前明确报错并导流至
-  `write_wiki` / `write_user_memory`；`delete_file` 放行，保留清理废弃 wiki 的出口。
+  `write_wiki`（整篇）/ `edit_wiki`（局部）/ `write_user_memory`；`delete_file` 放行，保留清理废弃 wiki 的出口。
 
 名称相似度的唯一口径是 `MemoryWikiNames`（纯字符串、无 IO）：`normalize` 去掉目录前缀、`.md`、空白/下划线/连字符并转小写；
 `similar` 要求较短一侧 ≥2 字符（否则 `a.md` 与 `ab.md` 会被判成重名）。
@@ -147,8 +150,8 @@ flowchart TD
   模型若仍吐出旧版 `projectWikis` 字段，由宽容绑定（`FAIL_ON_UNKNOWN_PROPERTIES=false`）忽略，不落盘。
 - **长任务收尾轻提醒**（`WikiUpdateReminderInterceptor`，`order = -500`）：跟随 `autoMemoryDistill` 开关，
   前置拦截所有子会话（依次校验 `ROOT_EXECUTION_ID`、`ROOT_SESSION_ID`、`eventMetaData` 与 `Session#isSubSession()`，
-  防止子会话收尾后再追加新轮次掩盖原本返回的结论），仅在根会话绑定工作区、具备 `write_wiki` 权限、
-  本轮尚未调用过 `write_wiki` 且本轮工具调用总数 **达到** `min-tool-calls`（20，与沉淀门禁同口径 `≥`）时，
+  防止子会话收尾后再追加新轮次掩盖原本返回的结论），仅在根会话绑定工作区、具备 `write_wiki` 或 `edit_wiki` 权限、
+  本轮尚未调用过任一 wiki 写工具且本轮工具调用总数 **达到** `min-tool-calls`（20，与沉淀门禁同口径 `≥`）时，
   注入一次带 `markPendingCompaction()` 的轻提醒并续轮（每轮至多 1 次，无新长期知识可直接结束回复、禁止凑数）。
 - 分流与去重规则：`work` 只记关键进展/决策（`facts`）与真正未完待办（`pending`），不设容易诱发臆测的纠偏栏，也禁止写入「创建/回读通过」类流水账；
   `userMemories` 落盘前对既有正文做一次行级归一化去重，直接跳过重复条目；模型也可返回 `skip` 表示本次无需沉淀。

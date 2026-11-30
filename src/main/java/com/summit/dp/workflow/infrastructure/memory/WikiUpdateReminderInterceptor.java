@@ -40,7 +40,7 @@ public class WikiUpdateReminderInterceptor implements LoopInterceptor {
 
     private static final String REMINDER_TEMPLATE =
             "本轮工具调用较多。如有值得跨会话保留的模块职责、架构约束、关键入口或踩坑结论，"
-                    + "请用 `write_wiki` 精炼补充（增量可直接 `APPEND`，单篇超限时请一次精简至 %d token 以内（低水位目标）或按子域拆分）；"
+                    + "请用 `write_wiki` 精炼补充或 `edit_wiki` 就地改一段（单篇超限时请一次精简至 %d token 以内（低水位目标）或按子域拆分）；"
                     + "若仅为常规实现或局部调整、无新长期知识，直接结束回复即可，不要凑数。\n"
                     + REMINDER_MARKER;
 
@@ -100,7 +100,7 @@ public class WikiUpdateReminderInterceptor implements LoopInterceptor {
                     if (call == null) {
                         continue;
                     }
-                    if (ToolCatalog.WRITE_WIKI.equals(call.name())) {
+                    if (isWikiWriteTool(call.name())) {
                         return InterceptorResult.NONE;
                     }
                     toolCallCount++;
@@ -151,11 +151,21 @@ public class WikiUpdateReminderInterceptor implements LoopInterceptor {
         return REMINDER_TEMPLATE.formatted(settings.compactTargetTokens(settings.effectiveWikiMaxTokens()));
     }
 
+    /** 具备任一 wiki 写入能力即可提醒：整篇用 {@code write_wiki}，局部用 {@code edit_wiki}。 */
     private boolean canWriteWiki(AgentRequest request) {
         var spec = request.toolSpecOrDefault();
         List<String> tools = spec.getToolList();
         List<String> forbidden = spec.getForbiddenTools();
-        return tools != null && tools.contains(ToolCatalog.WRITE_WIKI)
-                && (forbidden == null || !forbidden.contains(ToolCatalog.WRITE_WIKI));
+        for (String tool : List.of(ToolCatalog.WRITE_WIKI, ToolCatalog.EDIT_WIKI)) {
+            if (tools != null && tools.contains(tool) && (forbidden == null || !forbidden.contains(tool))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 两个 wiki 写工具任一用过即算「本轮已写过」：改完一段还被劝一次，比不提醒更烦。 */
+    private boolean isWikiWriteTool(String toolName) {
+        return ToolCatalog.WRITE_WIKI.equals(toolName) || ToolCatalog.EDIT_WIKI.equals(toolName);
     }
 }

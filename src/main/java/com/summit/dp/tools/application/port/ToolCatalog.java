@@ -46,7 +46,10 @@ public interface ToolCatalog {
 
     String LOAD_MEMORY = "load_memory";
     String SEARCH_WIKI = "search_wiki";
+    /** 整篇写入项目 wiki：新建 / 全文覆盖 / 末尾追加 */
     String WRITE_WIKI = "write_wiki";
+    /** 局部修改项目 wiki 的一小段：与 edit_file 同一套编辑语义，落盘与提醒归记忆域 */
+    String EDIT_WIKI = "edit_wiki";
     String WRITE_USER_MEMORY = "write_user_memory";
 
     /** 读图片工具名：把工作区里的一张图送入模型上下文 */
@@ -92,7 +95,7 @@ public interface ToolCatalog {
      */
     List<String> DEFAULT_AGENT_TOOLS =
             List.of(EXECUTE_COMMAND, MANAGE_COMMAND, READ_FILE, SEARCH_FILES, LOAD_MEMORY, SEARCH_WIKI, WRITE_WIKI,
-                    WRITE_USER_MEMORY, EDIT_FILE, WRITE_FILE, DELETE_FILE, REQUIRE_CHOICE, CREATE_PLAN,
+                    EDIT_WIKI, WRITE_USER_MEMORY, EDIT_FILE, WRITE_FILE, DELETE_FILE, REQUIRE_CHOICE, CREATE_PLAN,
                     CREATE_CHECKLIST, GET_CURRENT_CHECKLIST, GET_CHECKLIST, UPDATE_CHECKLIST_STEP, MODIFY_CHECKLIST,
                     DELETE_CHECKLIST, CREATE_SCHEDULED_TASK, LIST_SCHEDULED_TASKS);
 

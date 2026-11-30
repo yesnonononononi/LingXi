@@ -57,7 +57,7 @@ public class WikiWriteReportAssembler {
                 content.newStartLine(),
                 content.newEndLine()));
 
-        Receipt receipt = new Receipt(outcome.wikiName(), outcome.mode().name(), outcome.created(), lines,
+        Receipt receipt = new Receipt(outcome.wikiName(), outcome.mode(), outcome.created(), lines,
                 estimatedTokens, maxTokens, outcome.totalWikis(), report.plusLines(), report.minusLines(), warnings);
         return ToolExecuteResult.success(objectMapper.writeValueAsString(receipt),
                 ToolResultType.NORMAL, report.metadata());

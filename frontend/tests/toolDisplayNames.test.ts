@@ -30,6 +30,11 @@ test('每个固定工具都有完整名与渲染名', async () => {
   assert.equal(resolveToolCategory(AgentToolName.SearchWiki), TOOL_CATEGORY.READ);
   assert.deepEqual({ ...resolveToolDisplayName(AgentToolName.WriteWiki) }, { fullName: '写入项目记忆', renderName: '写入记忆' });
   assert.equal(resolveToolCategory(AgentToolName.WriteWiki), TOOL_CATEGORY.WRITE);
+  // 局部修改独立成「编辑记忆」：既不与 edit_file 的「编辑文件」同文案，也不与「写入记忆」撞名
+  assert.deepEqual({ ...resolveToolDisplayName(AgentToolName.EditWiki) }, { fullName: '编辑项目记忆', renderName: '编辑记忆' });
+  assert.equal(resolveToolCategory(AgentToolName.EditWiki), TOOL_CATEGORY.WRITE);
+  assert.notEqual(resolveToolRenderName(AgentToolName.EditWiki), resolveToolRenderName(AgentToolName.WriteWiki));
+  assert.notEqual(resolveToolRenderName(AgentToolName.EditWiki), resolveToolRenderName(AgentToolName.EditFile));
   assert.deepEqual({ ...resolveToolDisplayName(AgentToolName.WriteUserMemory) }, { fullName: '写入用户记忆', renderName: '写用户记忆' });
   assert.equal(resolveToolCategory(AgentToolName.WriteUserMemory), TOOL_CATEGORY.WRITE);
   // 两者必须真实可区分：搜记忆 ≠ 搜工具

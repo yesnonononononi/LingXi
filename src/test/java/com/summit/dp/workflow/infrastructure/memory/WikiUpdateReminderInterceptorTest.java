@@ -90,10 +90,24 @@ class WikiUpdateReminderInterceptorTest {
 
     @Test
     void skipsWhenDisabledOrSubSessionOrMissingWorkspaceOrPermissionOrCancelledOrAlreadyWroteWiki() {
-        // 已调用过 write_wiki
+        // 已调用过 write_wiki / edit_wiki
         Execution wroteWiki = execution(rootAttributes(1L, 2L), List.of(ToolCatalog.WRITE_WIKI), List.of(),
                 toolTurn(21, true));
         assertSame(InterceptorResult.NONE, interceptor.onBeforeComplete(context(wroteWiki, new ArrayList<>(), null)));
+
+        // 只有 edit_wiki 权限时同样要提醒，本轮用过它也视为已写
+        Execution onlyEditTool = execution(rootAttributes(1L, 2L), List.of(ToolCatalog.EDIT_WIKI), List.of(),
+                toolTurn(20, false));
+        List<Message> editPermissionAppended = new ArrayList<>();
+        InterceptorResult editTriggered = interceptor.onBeforeComplete(
+                context(onlyEditTool, editPermissionAppended, null));
+        assertFalse(editTriggered.next());
+        assertTrue(editTriggered.loopResult().shouldContinue());
+        assertEquals(1, editPermissionAppended.size());
+
+        Execution alreadyEdited = execution(rootAttributes(1L, 2L), List.of(ToolCatalog.EDIT_WIKI), List.of(),
+                toolTurn(21, true));
+        assertSame(InterceptorResult.NONE, interceptor.onBeforeComplete(context(alreadyEdited, new ArrayList<>(), null)));
 
         // 子会话（rootSessionId != sessionId）
         Map<String, Object> subAttrs = new HashMap<>(rootAttributes(2L, 2L));
