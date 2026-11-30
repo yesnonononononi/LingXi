@@ -11,7 +11,6 @@ import {AgentAPI} from '../../services/agent';
 import {ToolAPI} from '../../services/tool';
 import {resolveToolFullName} from '../../utils/toolDisplayNames';
 import {isOk} from '../../utils/api';
-import {toUserFacingError} from '../../utils/error';
 import {useTheme} from '../../composables/useTheme';
 import {t} from '../../i18n';
 import LxInput from '../common/LxInput.vue';
@@ -288,7 +287,7 @@ const handleSaveAgent = async () => {
         await loadAgents();
         closeAgentForm();
       } else {
-        errorMsg.value = toUserFacingError(res.errMsg, t('chat.team.errUpdateAgent'));
+        errorMsg.value = res.errMsg || t('chat.team.errUpdateAgent');
       }
     } else {
       // 新建 Agent
@@ -313,7 +312,7 @@ const handleSaveAgent = async () => {
         }
         closeAgentForm();
       } else {
-        errorMsg.value = toUserFacingError(res.errMsg, t('chat.team.errCreateAgent'));
+        errorMsg.value = res.errMsg || t('chat.team.errCreateAgent');
       }
     }
   } catch (err: any) {
@@ -381,7 +380,7 @@ const handleSaveTeam = async () => {
       emit('created');
       emit('close');
     } else {
-      errorMsg.value = toUserFacingError(res.errMsg, t('chat.team.errCreateTeam'));
+      errorMsg.value = res.errMsg || t('chat.team.errCreateTeam');
     }
   } catch (err: any) {
     errorMsg.value = err?.message || t('chat.team.errCreateTeamException');

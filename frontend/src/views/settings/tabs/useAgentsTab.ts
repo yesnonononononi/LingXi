@@ -273,7 +273,8 @@ export function useAgentsTab() {
           isEditingOrAddingAgent.value = false;
           await loadAgents();
         } else {
-          agentFormError.value = t('settings.agents.errUpdate');
+          // 业务失败是 HTTP 200 + code 非成功：后端 errMsg 是唯一线索，必须上屏
+          agentFormError.value = res.errMsg || t('settings.agents.errUpdate');
         }
       } else {
         const res = await AgentAPI.add({
@@ -290,7 +291,7 @@ export function useAgentsTab() {
           isEditingOrAddingAgent.value = false;
           await loadAgents();
         } else {
-          agentFormError.value = t('settings.agents.errCreate');
+          agentFormError.value = res.errMsg || t('settings.agents.errCreate');
         }
       }
     } catch {
@@ -318,7 +319,7 @@ export function useAgentsTab() {
         showAgentToast(t('settings.agents.toastDeleted'));
         await loadAgents();
       } else {
-        showAgentToast(t('settings.agents.errDelete'));
+        showAgentToast(res.errMsg || t('settings.agents.errDelete'));
       }
     } catch {
       showAgentToast(t('settings.agents.errDeleteException'));

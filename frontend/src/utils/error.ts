@@ -78,20 +78,3 @@ export function extractErrorMessage(rawError: any): string {
     return text.trim() || fallbackMessage();
 }
 
-const DEFAULT_USER_FACING_ERROR_KEY = 'error.defaultUserFacing';
-
-/**
- * 把后端原始错误文案（`Result.errMsg` 等）转换为产品化文案。
- *
- * 契约来源：docs/frontend-backend-contract.md §7 —— 禁止把后端 `errMsg` 原样渲染给用户
- * （可能是英文、内部错误码或堆栈片段），统一产品化文案；原始文案仅写入诊断日志，不进入 UI。
- *
- * 说明：本函数**不**解析原始文案内容，只做「吞掉原文 + 返回兜底」。错误分类应由调用方依据
- * 真实 HTTP 状态码 / `Result.code` 决定（§7），并在 `fallback` 中给出对应文案。
- */
-export function toUserFacingError(rawError: unknown, fallback: string = t(DEFAULT_USER_FACING_ERROR_KEY)): string {
-  if (rawError !== null && rawError !== undefined && String(rawError).trim() !== '') {
-    console.warn('[后端错误] 原始错误文案不直接展示给用户，仅记录用于诊断:', rawError);
-  }
-  return fallback;
-}
