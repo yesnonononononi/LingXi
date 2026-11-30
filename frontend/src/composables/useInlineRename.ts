@@ -16,13 +16,19 @@ export interface InlineRenameOptions<T> {
   /** 是否允许进入编辑；省略即恒可编辑。 */
   canEdit?: () => boolean;
   /** 输入框元素引用：模板用字符串 ref 绑定时由调用方注入，省略则内部自建。 */
-  inputRef?: Ref<HTMLInputElement | null>;
+  inputRef?: Ref<TextEditable | null>;
+}
+
+/** 只要求聚焦与全选：原生 `<input>` 与 LxInput 这类外壳（暴露同名方法）都满足。 */
+export interface TextEditable {
+  focus: () => void;
+  select: () => void;
 }
 
 export interface InlineRename {
   editing: Ref<boolean>;
   draft: Ref<string>;
-  inputRef: Ref<HTMLInputElement | null>;
+  inputRef: Ref<TextEditable | null>;
   start: () => void;
   commitEdit: () => void;
   cancel: () => void;
@@ -34,7 +40,7 @@ export function useInlineRename<T>(options: InlineRenameOptions<T>): InlineRenam
 
   const editing = ref(false);
   const draft = ref('');
-  const inputRef = options.inputRef ?? ref<HTMLInputElement | null>(null);
+  const inputRef = options.inputRef ?? ref<TextEditable | null>(null);
 
   /** 进入编辑时的目标与初值快照，提交只认它们。 */
   let target: T | null = null;

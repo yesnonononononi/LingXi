@@ -11,6 +11,7 @@ import { t } from '../../../i18n';
 import type { AgentVO, ModelConfig, WorkspaceVO } from '../../../types/chat';
 import type { ScheduledTaskCommand, ScheduledTaskPermissionMode, ScheduledTaskScheduleType, ScheduledTaskVO } from '../../../types/scheduledTask';
 import type { SelectOption } from '../../../types/ui';
+import LxInput from '../../common/LxInput.vue';
 
 const props = defineProps<{
   models: ModelConfig[];
@@ -217,10 +218,10 @@ defineExpose({ openCreate, openEdit, markUploadRetry });
     <div class="grid grid-cols-2 gap-3">
       <label class="flex flex-col gap-1">
         <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.title') }}</span>
-        <input
+        <LxInput
           v-model="form.title"
           type="text"
-          class="rounded-lg border border-lx-border bg-lx-surface-elevated px-3 py-2 text-lx-primary outline-none focus:border-lx-accent"
+          class="w-full"
           :placeholder="t('chat.scheduledTasks.fields.titlePlaceholder')"
         />
       </label>
@@ -259,10 +260,10 @@ defineExpose({ openCreate, openEdit, markUploadRetry });
       </label>
       <label v-if="form.scheduleType === 'CRON'" class="flex flex-col gap-1">
         <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.cronExpression') }}</span>
-        <input
+        <LxInput
           v-model="form.cronExpression"
           type="text"
-          class="rounded-lg border border-lx-border bg-lx-surface-elevated px-3 py-1.5 text-lx-primary outline-none focus:border-lx-accent"
+          class="w-full"
           :placeholder="t('chat.scheduledTasks.fields.cronPlaceholder')"
         />
       </label>
@@ -271,41 +272,41 @@ defineExpose({ openCreate, openEdit, markUploadRetry });
     <div class="grid grid-cols-4 gap-3">
       <label v-if="form.scheduleType === 'FIXED_INTERVAL'" class="flex flex-col gap-1">
         <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.intervalSeconds') }}</span>
-        <input
+        <LxInput
           v-model.number="form.intervalSeconds"
           type="number"
           min="10"
           step="1"
-          class="rounded-lg border border-lx-border bg-lx-surface-elevated px-3 py-1.5 text-lx-primary outline-none focus:border-lx-accent"
+          class="w-full"
         />
       </label>
       <label class="flex flex-col gap-1">
         <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.retryPercent') }}</span>
-        <input
+        <LxInput
           v-model.number="form.retryPercent"
           type="number"
           min="1"
           max="100"
-          class="rounded-lg border border-lx-border bg-lx-surface-elevated px-3 py-1.5 text-lx-primary outline-none focus:border-lx-accent"
+          class="w-full"
         />
       </label>
       <label class="flex flex-col gap-1">
         <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.maxRetries') }}</span>
-        <input
+        <LxInput
           v-model.number="form.maxRetries"
           type="number"
           min="0"
-          class="rounded-lg border border-lx-border bg-lx-surface-elevated px-3 py-1.5 text-lx-primary outline-none focus:border-lx-accent"
+          class="w-full"
         />
       </label>
       <label class="flex flex-col gap-1">
         <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.targetSuccess') }}</span>
-        <input
+        <LxInput
           v-model.number="form.targetSuccess"
           type="number"
           min="1"
           :placeholder="t('chat.scheduledTasks.fields.unlimited')"
-          class="rounded-lg border border-lx-border bg-lx-surface-elevated px-3 py-1.5 text-lx-primary outline-none focus:border-lx-accent"
+          class="w-full"
         />
       </label>
     </div>

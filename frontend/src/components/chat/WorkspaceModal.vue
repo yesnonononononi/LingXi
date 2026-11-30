@@ -6,6 +6,7 @@ import {extractDirName} from '../../utils/path';
 import {isElectron, openDirectoryPicker} from '../../utils/platform';
 import {useTheme} from '../../composables/useTheme';
 import {t} from '../../i18n';
+import LxInput from '../common/LxInput.vue';
 
 const props = defineProps<{
   isOpen: boolean;
@@ -241,16 +242,11 @@ const handleSave = () => {
           </svg>
         </button>
         <div v-if="showManualInput" class="mt-2 space-y-1">
-          <input
+          <LxInput
             v-model="pathInput"
             @keyup.enter="handleSave"
             :placeholder="t('chat.workspace.pathPlaceholder')"
-            :class="[
-              'w-full px-3 py-2 rounded-xl border text-xs font-mono outline-none transition',
-              isDark
-                ? 'bg-lx-surface-hover border-lx-border-subtle focus:border-lx-border-subtle text-lx-primary placeholder:text-lx-faint'
-                : 'bg-lx-canvas-subtle border-lx-border-strong focus:border-lx-border-strong text-lx-primary placeholder:text-lx-faint'
-            ]"
+            class="w-full font-mono"
           />
         </div>
       </div>

@@ -88,6 +88,7 @@ import {
   resolveTextAfterCommandSelect,
   toChatMode
 } from '../../utils/chatCommand';
+import LxInput from '../common/LxInput.vue';
 
 const props = defineProps<{
   isSending?: boolean;
@@ -684,7 +685,7 @@ const clearSelectedTeam = () => {
 // ====== /agent 触发的上拉浮层菜单 ======
 const isAgentMenuOpen = ref(false);
 const agentMenuRef = ref<HTMLElement | null>(null);
-const agentSearchInputRef = ref<HTMLInputElement | null>(null);
+const agentSearchInputRef = ref<{ focus: () => void } | null>(null);
 const agentSearchQuery = ref('');
 const activeAgentIndex = ref(0);
 const agentRowRefs: (HTMLButtonElement | null)[] = [];
@@ -2092,12 +2093,14 @@ defineExpose({
         :class="isDark !== false ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
       >
         <div class="px-2.5 pt-1.5 pb-1.5 shrink-0 border-b border-lx-border-subtle">
-          <input
+          <LxInput
             ref="agentSearchInputRef"
             v-model="agentSearchQuery"
             type="text"
+            variant="plain"
+            size="sm"
             :placeholder="t('chat.input.searchAgent')"
-            class="w-full px-1 py-0.5 text-xs bg-transparent border-none outline-none focus:outline-none focus:ring-0 select-text text-lx-primary placeholder:text-lx-primary/45"
+            class="w-full px-1 py-0.5 select-text"
             @keydown.down.prevent="navigateAgent(1)"
             @keydown.up.prevent="navigateAgent(-1)"
             @keydown.enter.prevent="handleAgentEnter"

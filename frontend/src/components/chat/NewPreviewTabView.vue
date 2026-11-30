@@ -5,6 +5,7 @@ import type {PlanPreviewTab} from '../../types/previewPanel';
 import type {PreviewNewTabCardOwner} from '../../extensions/points/previewPanelSlots';
 import {useI18n} from '../../i18n';
 import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
+import LxInput from '../common/LxInput.vue';
 
 const props = defineProps<{
   fileTabs: FilePreviewTab[];
@@ -70,11 +71,13 @@ const submitUrl = () => {
             </button>
 
             <form class="new-tab-address-field" @submit.prevent="submitUrl">
-              <input
+              <LxInput
                 v-model="urlDraft"
                 type="text"
                 autocomplete="off"
                 spellcheck="false"
+                variant="plain"
+                size="md"
                 :placeholder="t('filePreview.urlPlaceholder')"
                 class="new-tab-address-input"
               />
@@ -175,20 +178,15 @@ const submitUrl = () => {
   padding: 5px 8px 5px 12px;
   border-radius: 9999px;
   background: var(--file-tab, #f4f4f5);
-  border: 1px solid var(--file-line, #e4e4e7);
-  transition: border-color 150ms ease;
+  transition: background-color 150ms ease;
 }
 .new-tab-address-field:focus-within {
-  border-color: var(--file-focus, #a1a1aa);
+  background: var(--file-hover, #e4e4e7);
 }
 .new-tab-address-input {
   flex: 1;
   min-width: 0;
-  border: 0;
-  background: transparent;
   color: inherit;
-  font-size: var(--lx-font-size-md, 13px);
-  outline: none;
 }
 .new-tab-address-input::placeholder {
   color: var(--file-muted, #71717a);

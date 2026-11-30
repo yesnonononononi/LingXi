@@ -11,6 +11,7 @@ import SettingsSelect from '../../components/common/SettingsSelect.vue';
 import LxSkeleton from '../../components/common/LxSkeleton.vue';
 import {isOk} from '../../utils/api';
 import {t} from '../../i18n';
+import LxInput from '../../components/common/LxInput.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -201,10 +202,6 @@ const btnClass = computed(() => [
 const cardClass = computed(() => ['rounded-2xl border overflow-hidden', isDark.value ? 'border-lx-panel-border bg-lx-panel-surface-strong' : 'border-lx-border bg-lx-surface']);
 const dividerClass = computed(() => (isDark.value ? 'border-lx-panel-border' : 'border-lx-border'));
 const labelClass = computed(() => (isDark.value ? 'text-xs text-lx-muted' : 'text-xs text-lx-tertiary'));
-const inputClass = computed(() => [
-  'w-full px-3 py-2 rounded-lg text-xs outline-none border transition',
-  isDark.value ? 'bg-lx-panel-surface border-lx-panel-border text-lx-primary-soft placeholder:text-lx-faint focus:border-lx-accent/60' : 'bg-lx-surface border-lx-border text-lx-primary-soft placeholder:text-lx-faint focus:border-lx-accent',
-]);
 const toastClass = computed(() => [
   'fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl text-xs shadow-lg',
   toastType.value === 'success' ? 'bg-lx-success text-lx-on-accent' : 'bg-lx-danger text-lx-on-accent',
@@ -319,7 +316,7 @@ onBeforeUnmount(() => {
           <div class='model-dropdown-container relative space-y-1.5' @click.stop>
             <label :class='labelClass'>{{ t('model.nameLabel') }} <span class='text-lx-danger'>*</span></label>
             <div class='flex items-center gap-2'>
-              <input v-model='form.modelName' :class='[inputClass, "flex-1 min-w-0"]' />
+              <LxInput v-model='form.modelName' size="md" class='flex-1 min-w-0' />
               <button
                 type='button'
                 :disabled='isFetchingRemoteModels'
@@ -346,10 +343,11 @@ onBeforeUnmount(() => {
               :class="['absolute left-0 right-0 mt-1 max-h-60 overflow-hidden rounded-xl border shadow-xl py-1 z-30 flex flex-col text-xs', isDark ? 'bg-lx-panel-surface border-lx-panel-border' : 'bg-lx-surface border-lx-border']"
             >
               <div v-if='remoteModelList.length > 5' class='p-2 border-b' :class='dividerClass'>
-                <input
+                <LxInput
                   v-model='remoteModelSearch'
                   :placeholder='t("model.searchModels")'
-                  :class='[inputClass, "w-full py-1 text-xs"]'
+                  size="sm"
+                  class='w-full'
                   @click.stop
                 />
               </div>
@@ -398,7 +396,7 @@ onBeforeUnmount(() => {
           </div>
           <div class='space-y-1.5'>
             <label :class='labelClass'>Base URL <span class='text-lx-danger'>*</span></label>
-            <input v-model='form.baseUrl' :class='inputClass' :placeholder='t("model.baseUrlPlaceholder")' />
+            <LxInput v-model='form.baseUrl' class='w-full' :placeholder='t("model.baseUrlPlaceholder")' />
           </div>
           <div class='space-y-1.5'>
             <div class='flex items-center justify-between gap-2'>
@@ -418,10 +416,10 @@ onBeforeUnmount(() => {
                 <span class='block mt-1 opacity-60'>{{ t('settings.models.useProviderApiKeyHelp') }}</span>
               </span>
             </label>
-            <input
+            <LxInput
               v-model='form.apiKey'
               :disabled='form.useProvider'
-              :class='inputClass'
+              class='w-full'
               :placeholder='form.useProvider ? t("settings.models.useProviderApiKeyPlaceholder") : isEdit
                 ? (credentialConfigured ? t("model.keyHintConfigured") : t("model.keyHintEmpty"))
                 : "API Key"'

@@ -3,6 +3,7 @@ import {computed, useId} from 'vue';
 import {useI18n} from '../../../i18n';
 import {useCompactionTab} from './useCompactionTab';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
+import LxInput from '../../../components/common/LxInput.vue';
 
 /**
  * 其它模型配置页：统一以分组卡片承载多用途专用模型指定（生图 / 指令预测 / 上下文压缩，
@@ -163,7 +164,7 @@ const maxTokensFill = computed(() => {
               <label :for="`${id}-image-limit`" class="block text-xs font-medium text-lx-secondary">{{ t('settings.compaction.imageLimit') }}</label>
               <p :class="[hintClass, 'mt-0.5']">{{ t('settings.compaction.imageLimitHelp') }}</p>
             </div>
-            <input
+            <LxInput
               :id="`${id}-image-limit`"
               v-model="imageLimitDraft"
               type="number"
@@ -172,7 +173,8 @@ const maxTokensFill = computed(() => {
               step="1"
               :disabled="imageDisabled"
               data-testid="image-generation-limit"
-              class="h-9 w-24 shrink-0 rounded-xl border border-lx-border bg-lx-surface px-3 text-xs text-lx-primary text-right tabular-nums focus:outline-none focus:border-lx-border-strong focus:ring-2 focus:ring-lx-surface-active disabled:opacity-50 transition"
+              align="right"
+              class="h-9 w-24 shrink-0 tabular-nums"
               @change="saveImageLimit"
             />
           </div>

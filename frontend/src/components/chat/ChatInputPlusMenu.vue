@@ -19,6 +19,7 @@ import {isImageAvatar} from '../../utils/avatar';
 import {MUTED} from '../../utils/promptBarStyles';
 import {t} from '../../i18n';
 import LxSkeleton from '../common/LxSkeleton.vue';
+import LxInput from '../common/LxInput.vue';
 
 type PlusGroup = 'files' | 'mode' | 'teams' | 'skills' | 'mcp' | 'plugins';
 
@@ -81,7 +82,6 @@ const emit = defineEmits<{
 const ROW = 'flex items-center gap-2.5 w-full px-2 py-1.5 rounded-lg text-lx-fs-lg leading-[18px] text-left bg-transparent border-0 outline-none cursor-pointer transition-colors hover:bg-lx-primary/8';
 /** 禁用行：降透明度，光标改成不可用，hover 背景不再响应（`disabled:` 变体特异性高于 ROW 的 `cursor-pointer`）。 */
 const LOCKED_ROW = 'opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent';
-const SEARCH_INPUT = 'w-full px-1.5 py-1 text-xs bg-transparent border-0 outline-none focus:outline-none focus:ring-0 select-text text-lx-primary placeholder:text-lx-primary/45';
 const PANEL_SHELL = 'absolute left-full top-0 ml-2 w-[280px] p-2 rounded-[14px] border border-lx-border-subtle lx-material-popover [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]';
 
 const activeGroup = ref<PlusGroup | null>(null);
@@ -298,7 +298,7 @@ const runPluginToggle = (plugin: RegisteredPluginInfo): void => {
           data-slot="chat-input-plus-submenu"
           role="menu"
         >
-          <input v-model="teamQuery" type="text" :class="SEARCH_INPUT" :placeholder="t('chat.input.plusTeamSearch')" />
+          <LxInput v-model="teamQuery" type="text" variant="plain" size="sm" class="w-full px-1.5 py-1 select-text" :placeholder="t('chat.input.plusTeamSearch')" />
             <p v-if="teamSwitchLocked" class="px-2 pt-1 text-xs leading-snug" :class="MUTED">
               {{ t('chat.input.teamLocked') }}
             </p>
@@ -351,7 +351,7 @@ const runPluginToggle = (plugin: RegisteredPluginInfo): void => {
           data-slot="chat-input-plus-submenu"
           role="menu"
         >
-          <input v-model="skillQuery" type="text" :class="SEARCH_INPUT" :placeholder="t('chat.input.searchSkill')" />
+          <LxInput v-model="skillQuery" type="text" variant="plain" size="sm" class="w-full px-1.5 py-1 select-text" :placeholder="t('chat.input.searchSkill')" />
             <div class="max-h-32 overflow-y-auto scrollbar-thin mt-1">
             <!-- 加载中只留占位：占位和列表并存过一次，列表渲染后占位消失会把滚动框顶得一跳 -->
             <LxSkeleton v-if="skillsLoading" variant="list" :rows="3" compact :label="t('chat.input.skillLoading')" />

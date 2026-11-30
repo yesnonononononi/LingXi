@@ -23,6 +23,7 @@ import { HugeiconsIcon, type IconArray } from '@hugeicons/vue';
 import type { SelectOption } from '../../types/ui';
 import { useTheme } from '../../composables/useTheme';
 import { t } from '../../i18n';
+import LxInput from './LxInput.vue';
 
 const props = withDefaults(defineProps<{
   modelValue: T;
@@ -93,7 +94,7 @@ const triggerRef = ref<HTMLButtonElement | null>(null);
 const panelRef = ref<HTMLElement | null>(null);
 const listRef = ref<HTMLElement | null>(null);
 const pillRef = ref<HTMLSpanElement | null>(null);
-const searchInputRef = ref<HTMLInputElement | null>(null);
+const searchInputRef = ref<{ focus: () => void } | null>(null);
 const panelStyle = ref<Record<string, string>>({});
 
 /** GlideSelect 视觉令牌：随主题明暗切换，同时挂到根节点与 Teleport 面板确保变量作用域完整 */
@@ -499,16 +500,14 @@ defineExpose({ open, close });
           @pointerdown.prevent
         >
           <div v-if="isSearchable" class="px-0.5 pt-0.5 pb-1.5 shrink-0" @pointerdown.stop>
-            <input
+            <LxInput
               ref="searchInputRef"
               v-model="searchQuery"
               type="text"
+              size="sm"
               :placeholder="searchPlaceholder ?? t('common.searchPlaceholder')"
-              class="w-full px-2.5 py-1.5 text-xs border outline-none select-text transition"
+              class="w-full select-text"
               style="border-radius: var(--gs-inner-radius)"
-              :class="isDark
-                ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-primary placeholder-lx-faint focus:border-lx-border-subtle'
-                : 'bg-lx-canvas-subtle border-lx-border text-lx-primary-soft placeholder-lx-faint focus:border-lx-border'"
               @keydown.stop
               @keydown.esc="close"
               @keydown.enter="handleSearchEnter"

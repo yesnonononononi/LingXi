@@ -12,6 +12,7 @@ import type {SelectOption} from '../../../types/ui';
 import BatchModelsForm from './BatchModelsForm.vue';
 import {useModelImportCopy} from './useModelImportCopy';
 import {useUserConfigStore} from '../../../stores/userConfigStore';
+import LxInput from '../../../components/common/LxInput.vue';
 
 const props = defineProps<{
   isDark?: boolean;
@@ -100,8 +101,6 @@ const editProviderOfGroup = (providerConfigId?: string | number | null) => {
   if (provider) startEditProvider(provider);
 };
 
-const fieldClass =
-  'w-full h-9 px-3 rounded-xl text-xs border border-lx-border bg-lx-surface-sunken text-lx-primary placeholder:text-lx-faint outline-none focus:border-lx-border-strong focus:ring-2 focus:ring-lx-surface-active transition';
 const labelClass = 'block text-xs font-medium text-lx-primary-soft mb-1.5';
 const cardClass = 'rounded-2xl border border-lx-border-subtle overflow-hidden transition-colors';
 const ghostBtnClass =
@@ -271,22 +270,22 @@ const addRowClass =
         </div>
         <div>
           <label :class="labelClass">{{ t('settings.models.providerNameLabel') }} <span class="text-lx-danger">*</span></label>
-          <input v-model="providerForm.name" data-testid="provider-name" :placeholder="t('settings.models.providerNamePlaceholder')" :class="fieldClass" />
+          <LxInput v-model="providerForm.name" data-testid="provider-name" :placeholder="t('settings.models.providerNamePlaceholder')" class="w-full h-9" />
         </div>
 
         <div>
           <label for="provider-base-url" :class="labelClass">{{ t('settings.models.baseUrlLabel') }} <span class="text-lx-danger">*</span></label>
-          <input id="provider-base-url" v-model="providerForm.baseUrl" :placeholder="t('settings.models.baseUrlPlaceholder')" :class="fieldClass" />
+          <LxInput id="provider-base-url" v-model="providerForm.baseUrl" :placeholder="t('settings.models.baseUrlPlaceholder')" class="w-full h-9" />
           <p class="mt-1 text-lx-fs-sm text-lx-faint">{{ importCopy.urlHelp }}</p>
         </div>
 
         <div>
           <label :class="labelClass">{{ t('settings.models.providerIconLabel') }}</label>
           <div class="flex items-center gap-2">
-            <input
+            <LxInput
               v-model="providerForm.icon"
               :placeholder="t('settings.models.providerIconPlaceholder')"
-              :class="[fieldClass, 'flex-1 min-w-0']"
+              class="flex-1 min-w-0 h-9"
             />
             <ProviderIcon
               v-if="providerForm.icon.trim()"
@@ -303,12 +302,12 @@ const addRowClass =
         <div>
           <label :class="labelClass">{{ t('settings.models.providerApiKeyLabel') }}</label>
           <div class="relative">
-            <input
+            <LxInput
               v-model="providerForm.apiKey"
               data-testid="provider-api-key"
               :type="showApiKey ? 'text' : 'password'"
               :placeholder="providerForm.id !== null ? t('settings.models.apiKeyEditPlaceholder') : t('settings.models.providerApiKeyPlaceholder')"
-              :class="[fieldClass, 'pr-10']"
+              class="w-full h-9 pr-10"
             />
             <button
               type="button"
@@ -403,7 +402,7 @@ const addRowClass =
         <div class="model-dropdown-container relative" @click.stop>
           <label :class="labelClass">{{ t('settings.models.modelNameLabel') }} <span class="text-lx-danger">*</span></label>
           <div class="flex items-center gap-2">
-            <input v-model="modelForm.modelName" :placeholder="t('settings.models.modelNamePlaceholder')" :class="[fieldClass, 'flex-1 min-w-0']" />
+            <LxInput v-model="modelForm.modelName" :placeholder="t('settings.models.modelNamePlaceholder')" class="flex-1 min-w-0 h-9" />
             <button
               type="button"
               :disabled="isFetchingRemoteModels"
@@ -429,10 +428,11 @@ const addRowClass =
               class="absolute left-0 right-0 mt-1 max-h-60 overflow-hidden rounded-xl border border-lx-border lx-material-popover text-lx-primary py-1 z-30 flex flex-col text-xs origin-top"
             >
               <div class="p-2 border-b border-lx-border-faint">
-                <input
+                <LxInput
                   v-model="remoteModelSearch"
                   :placeholder="t('settings.models.searchModels')"
-                  class="w-full px-2.5 py-1.5 rounded-lg text-xs outline-none bg-lx-surface-sunken border border-lx-border-subtle text-lx-primary placeholder:text-lx-faint"
+                  size="sm"
+                  class="w-full"
                   @click.stop
                 />
               </div>
@@ -468,7 +468,7 @@ const addRowClass =
 
         <div>
           <label :class="labelClass">{{ t('settings.models.baseUrlLabel') }} <span class="text-lx-danger">*</span></label>
-          <input v-model="modelForm.baseUrl" :placeholder="t('settings.models.baseUrlPlaceholder')" :class="fieldClass" />
+          <LxInput v-model="modelForm.baseUrl" :placeholder="t('settings.models.baseUrlPlaceholder')" class="w-full h-9" />
         </div>
 
         <div>
@@ -489,14 +489,14 @@ const addRowClass =
           </label>
 
           <div class="relative">
-            <input
+            <LxInput
               v-model="modelForm.apiKey"
               :type="showApiKey ? 'text' : 'password'"
               :disabled="modelForm.useProvider"
               :placeholder="modelForm.useProvider
                 ? t('settings.models.useProviderApiKeyPlaceholder')
                 : (modelForm.id !== null ? t('settings.models.apiKeyEditPlaceholder') : t('settings.models.apiKeyAddPlaceholder'))"
-              :class="[fieldClass, 'pr-10', modelForm.useProvider ? 'opacity-60 cursor-not-allowed' : '']"
+              class="w-full h-9 pr-10"
             />
             <button
               type="button"

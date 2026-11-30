@@ -8,6 +8,7 @@ import TeamsAdvancedSettings from './TeamsAdvancedSettings.vue';
 import {useTheme} from '../../../composables/useTheme';
 import {useI18n} from '../../../i18n';
 import {avatarOptionPrefix, isImageAvatar} from '../../../utils/avatar';
+import LxInput from '../../../components/common/LxInput.vue';
 
 const props = defineProps<{
   isDark?: boolean;
@@ -272,13 +273,10 @@ const selectCommander = (value: string) => {
           <label class="block text-lx-secondary dark:text-lx-tertiary font-medium mb-1">
                         {{ t('settings.teams.nameLabel') }} <span class="text-lx-danger">*</span>
           </label>
-          <input
+          <LxInput
             v-model="teamForm.name"
             :placeholder="t('settings.teams.namePlaceholder')"
-            :class="[
-              'w-full px-3 py-2 rounded-xl border outline-none text-xs transition',
-              isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-primary placeholder:text-lx-faint focus:border-lx-info/80' : 'bg-lx-surface border-lx-border-strong text-lx-primary focus:border-lx-accent'
-            ]"
+            class="w-full"
           />
         </div>
 
@@ -303,13 +301,10 @@ const selectCommander = (value: string) => {
           <label class="block text-lx-secondary dark:text-lx-tertiary font-medium mb-1">
             {{ t('settings.teams.avatarLabel') }}
           </label>
-          <input
+          <LxInput
             v-model="teamForm.avatar"
             :placeholder="t('settings.teams.avatarPlaceholder')"
-            :class="[
-              'w-full px-3 py-2 rounded-xl border outline-none text-xs transition',
-              isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-primary placeholder:text-lx-faint focus:border-lx-info/80' : 'bg-lx-surface border-lx-border-strong text-lx-primary focus:border-lx-accent'
-            ]"
+            class="w-full"
           />
         </div>
 

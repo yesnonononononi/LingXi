@@ -89,12 +89,14 @@
           class="shrink-0 flex h-11 items-center justify-between gap-3 px-4"
         >
           <!-- 会话标题：双击就地重命名（Enter / 失焦提交，Esc 取消），只有已入库会话可改 -->
-          <input
+          <LxInput
             v-if="isHeaderTitleEditing"
             ref="headerTitleInputRef"
             v-model="headerTitleDraft"
             data-testid="chat-title-input"
-            class="min-w-0 flex-1 bg-transparent border-b border-lx-accent/70 px-0.5 text-sm font-medium outline-none"
+            variant="plain"
+            size="lg"
+            class="min-w-0 flex-1 px-0.5 font-medium"
             @blur="commitHeaderTitleRename"
             @keydown="handleHeaderTitleKeydown"
           />
@@ -605,7 +607,7 @@ import {LogAPI} from '../../services/log';
 import {useFilePreview} from '../../composables/useFilePreview';
 import {useProjectPagePreview} from '../../composables/useProjectPagePreview';
 import {useUnifiedPreviewTabs} from '../../composables/useUnifiedPreviewTabs';
-import {useInlineRename} from '../../composables/useInlineRename';
+import {useInlineRename, type TextEditable} from '../../composables/useInlineRename';
 import {DEFAULT_WINDOW_TITLE, resolveWindowTitle} from '../../utils/windowTitle';
 import {loadShortcutBindings, useGlobalShortcuts, useShortcuts} from '../../composables/useShortcuts';
 import {pluginSlots, runSessionChangeHooks, runTurnFinishedHooks} from '../../plugins/pluginHost';
@@ -675,6 +677,7 @@ import SessionConnectionNotice from '../../components/chat/SessionConnectionNoti
 import SubAgentSidePanel from '../../components/chat/SubAgentSidePanel.vue';
 import SideChatPanel from '../../components/chat/SideChatPanel.vue';
 import TokenAuditPanel from '../../components/chat/TokenAuditPanel.vue';
+import LxInput from '../../components/common/LxInput.vue';
 
 const inputAreaRef = ref<ChatInputCommands | null>(null);
 /**
@@ -1185,7 +1188,7 @@ const headerTitleTooltip = computed<string>(() =>
 );
 
 /** 标题输入框元素：模板用字符串 ref 绑定，交给 useInlineRename 聚焦并全选。 */
-const headerTitleInputRef = ref<HTMLInputElement | null>(null);
+const headerTitleInputRef = ref<TextEditable | null>(null);
 
 /**
  * 顶部横条标题的就地重命名。

@@ -7,6 +7,7 @@ import ModelVisionField from '../../../components/model/ModelVisionField.vue';
 import ProviderIcon from '../../../components/model/ProviderIcon.vue';
 import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 import {useModelImportCopy} from './useModelImportCopy';
+import LxInput from '../../../components/common/LxInput.vue';
 
 const props = defineProps<{ provider: ProviderConfigVO; existingNames: string[]; isDark: boolean }>();
 const emit = defineEmits<{ back: []; edit: []; updated: [] }>();
@@ -98,7 +99,7 @@ async function save() {
       </div>
       <div v-if="source === 'remote'" class="import-remote">
         <div class="import-toolbar">
-          <input v-model="search" :placeholder="copy.search" :aria-label="copy.search" :disabled="!remote.length || saving" />
+          <LxInput v-model="search" :placeholder="copy.search" :aria-label="copy.search" :disabled="!remote.length || saving" size="sm" class="flex-1 min-w-0" />
           <button type="button" :disabled="loading || saving || !ready" @click="fetchModels">{{ loading ? copy.fetching : attempted ? copy.retry : copy.fetch }}</button>
         </div>
         <LxSkeleton v-if="loading" variant="list" :rows="4" compact :label="copy.fetching" class="rounded-lg border border-lx-border-subtle" />
@@ -154,10 +155,9 @@ button:disabled { opacity:.45; cursor:not-allowed; }
 .import-tabs button { padding:8px 0 10px; color:var(--im-muted); border-bottom:2px solid transparent; font-weight:550; }
 .import-tabs button[aria-selected=true] { color:var(--im-accent); border-bottom-color:var(--im-accent); }
 .import-toolbar { display:flex; gap:8px; }
-.import-toolbar input { flex:1; min-width:0; }
 .import-toolbar button,.import-actions button { padding:8px 12px; border:1px solid var(--im-line); border-radius:9px; font-weight:550; white-space:nowrap; }
-.import-toolbar input,textarea { border:1px solid var(--im-line); border-radius:9px; padding:9px 11px; outline:none; color:var(--im-text); background:var(--im-bg); }
-input:focus,textarea:focus { border-color:var(--im-accent); }
+textarea { border:1px solid var(--im-line); border-radius:9px; padding:9px 11px; outline:none; color:var(--im-text); background:var(--im-bg); }
+textarea:focus { border-color:var(--im-accent); }
 button:focus-visible { outline:2px solid var(--im-accent); outline-offset:3px; }
 .import-empty { padding:32px 12px; text-align:center; color:var(--im-muted); line-height:1.7; }
 .import-empty strong { font-weight:550; color:var(--im-text); }

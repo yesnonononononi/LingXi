@@ -9,6 +9,7 @@ import {resolveToolFullName} from '../../../utils/toolDisplayNames';
 import {useTheme} from '../../../composables/useTheme';
 import {useI18n} from '../../../i18n';
 import {isImageAvatar} from '../../../utils/avatar';
+import LxInput from '../../../components/common/LxInput.vue';
 
 const props = defineProps<{
   isDark?: boolean;
@@ -125,16 +126,12 @@ const {
             >
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
             </svg>
-            <input
+            <LxInput
               v-model="agentSearchQuery"
               type="text"
               :placeholder="t('settings.agents.searchPlaceholder')"
-              :class="[
-                'w-full h-[30px] pl-8 pr-7 rounded-lg border outline-none text-xs transition',
-                isDark
-                  ? 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary-soft placeholder-lx-faint focus:border-lx-info'
-                  : 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary placeholder-lx-faint focus:border-lx-accent'
-              ]"
+              size="sm"
+              class="w-full h-[30px] pl-8 pr-7"
             />
             <button
               v-if="agentSearchQuery"
@@ -342,13 +339,10 @@ const {
                         <label class="block font-medium mb-1" :class="isDark ? 'text-lx-secondary text-glow-subtle' : 'text-lx-secondary'">
               {{ t('settings.agents.nameLabel') }} <span class="text-lx-danger">*</span>
             </label>
-            <input
+            <LxInput
               v-model="agentForm.name"
-                            :placeholder="t('settings.agents.namePlaceholder')"
-              :class="[
-                'w-full px-3 py-2 rounded-xl border outline-none text-xs transition',
-                isDark ? 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary-soft placeholder:text-lx-faint focus:border-lx-info' : 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary focus:border-lx-accent'
-              ]"
+              :placeholder="t('settings.agents.namePlaceholder')"
+              class="w-full"
             />
           </div>
           <div>
@@ -372,13 +366,10 @@ const {
           <label class="block font-medium mb-1" :class="isDark ? 'text-lx-secondary text-glow-subtle' : 'text-lx-secondary'">
             {{ t('settings.agents.descriptionLabel') }}
           </label>
-          <input
+          <LxInput
             v-model="agentForm.description"
             :placeholder="t('settings.agents.descriptionPlaceholder')"
-            :class="[
-              'w-full px-3 py-2 rounded-xl border outline-none text-xs transition',
-              isDark ? 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary-soft placeholder:text-lx-faint focus:border-lx-info' : 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary focus:border-lx-accent'
-            ]"
+            class="w-full"
           />
         </div>
 
@@ -386,13 +377,10 @@ const {
           <label class="block font-medium mb-1" :class="isDark ? 'text-lx-secondary text-glow-subtle' : 'text-lx-secondary'">
             {{ t('settings.agents.avatarLabel') }}
           </label>
-          <input
+          <LxInput
             v-model="agentForm.avatar"
             :placeholder="t('settings.agents.avatarPlaceholder')"
-            :class="[
-              'w-full px-3 py-2 rounded-xl border outline-none text-xs transition',
-              isDark ? 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary-soft placeholder:text-lx-faint focus:border-lx-info' : 'bg-lx-surface-elevated border-lx-border-strong text-lx-primary focus:border-lx-accent'
-            ]"
+            class="w-full"
           />
         </div>
 

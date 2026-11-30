@@ -4,6 +4,7 @@ import {useWorkspaceFileTree} from '../../composables/useWorkspaceFileTree';
 import {FILE_PREVIEW_KEY} from '../../types/filePreview';
 import {useI18n} from '../../i18n';
 import LxSkeleton from '../common/LxSkeleton.vue';
+import LxInput from '../common/LxInput.vue';
 
 /**
  * 预览面板右侧的工作区目录树。
@@ -68,14 +69,15 @@ const openFile = (path: string): void => {
           <circle cx="11" cy="11" r="7" />
           <path stroke-linecap="round" d="m20 20-3.5-3.5" />
         </svg>
-        <input
+        <LxInput
           v-model="keyword"
           type="search"
           data-testid="file-browser-filter"
           autocomplete="off"
           spellcheck="false"
+          variant="plain"
           :placeholder="t('fileBrowser.filterPlaceholder')"
-          :aria-label="t('fileBrowser.filterPlaceholder')"
+          :label="t('fileBrowser.filterPlaceholder')"
         />
       </div>
     </div>
@@ -184,6 +186,7 @@ const openFile = (path: string): void => {
 .tree-filter input {
   flex: 1;
   min-width: 0;
+  padding: 0;
   border: 0;
   background: transparent;
   color: inherit;

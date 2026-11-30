@@ -9,6 +9,7 @@ import type {ProjectPageTab} from '../../types/projectPagePreview';
 import type {FilePreviewTab} from '../../types/filePreview';
 import type {PlanPreviewTab} from '../../types/previewPanel';
 import NewPreviewTabView from './NewPreviewTabView.vue';
+import LxInput from '../common/LxInput.vue';
 
 const props = withDefaults(defineProps<{
   active?: boolean;
@@ -32,7 +33,7 @@ const nativeAvailable = typeof window.electronAPI?.projectPage?.command === 'fun
 const useNativeBookmarksOverlay = nativeAvailable && typeof preview.openBookmarksOverlay === 'function';
 const frameArea = ref<HTMLElement | null>(null);
 const tabsBar = ref<HTMLElement | null>(null);
-const addressField = ref<HTMLInputElement | null>(null);
+const addressField = ref<{ focus: () => void } | null>(null);
 let animationFrame = 0;
 let resizeObserver: ResizeObserver | undefined;
 let mutationObserver: MutationObserver | undefined;
@@ -310,16 +311,18 @@ onBeforeUnmount(() => {
       </button>
       <!-- 地址输入：右箭头内嵌在输入框末尾（不再是独立「打开」按钮，省一行宽度给窄面板） -->
       <div class="address-field">
-        <input
+        <LxInput
           ref="addressField"
           class="address-input"
           type="text"
           name="project-page-address"
           autocomplete="off"
           spellcheck="false"
+          variant="plain"
+          size="md"
           :disabled="isAgentLocked"
-          :value="addressInput"
-          :aria-label="t('projectPagePreview.addressAria')"
+          :model-value="addressInput"
+          :label="t('projectPagePreview.addressAria')"
           :title="isAgentLocked ? 'AI 操控中，请先点击「人工接管」' : t('projectPagePreview.addressAria')"
           :placeholder="isAgentLocked ? 'AI 操控中 · 点击「人工接管」后可输入地址' : t('projectPagePreview.addressPlaceholder')"
           :aria-invalid="addressError ? 'true' : 'false'"
@@ -486,10 +489,10 @@ onBeforeUnmount(() => {
 .address-bar { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 /* 输入框 + 内嵌右箭头：箭头绝对定位在输入框末尾，输入框右侧预留同宽内边距，文字不会压到箭头上 */
 .address-field { position: relative; display: flex; flex: 1; min-width: 0; }
-.address-input { flex: 1; min-width: 0; padding: 6px 32px 6px 10px; font-size: var(--lx-font-size-md); font-family: inherit; color: inherit; background: var(--file-tab, #f4f4f5); border: 1px solid var(--file-line, #e4e4e7); border-radius: 8px; transition: opacity .15s; }
+.address-input { flex: 1; min-width: 0; padding: 6px 32px 6px 10px; font-family: inherit; color: inherit; background: var(--file-tab, #f4f4f5); border-radius: 8px; transition: background-color .15s; }
 .address-input:disabled { opacity: .62; cursor: not-allowed; }
 .address-bar.is-agent-locked .navigation-button:disabled { cursor: not-allowed; }
-.address-input:focus-visible { outline: 1px solid var(--file-focus, #a1a1aa); outline-offset: -1px; }
+.address-input:focus { background: var(--file-hover, #e4e4e7); }
 .address-go { position: absolute; top: 50%; right: 3px; transform: translateY(-50%); display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--file-muted, #71717a); cursor: pointer; transition: background-color .12s, color .12s; }
 .address-go svg { width: 16px; height: 16px; }
 .address-go:hover:not(:disabled) { background: var(--file-line, #e4e4e7); color: var(--file-ink, #18181b); }

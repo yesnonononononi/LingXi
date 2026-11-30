@@ -6,6 +6,7 @@ import SettingsSelect from '../../../components/common/SettingsSelect.vue';
 import type {LocalePreference} from '../../../i18n';
 import type {FontScalePreset} from '../../../utils/enum';
 import type {SoundId} from '../../../notification/sound';
+import LxInput from '../../../components/common/LxInput.vue';
 
 defineProps<{
   isDark?: boolean;
@@ -289,12 +290,12 @@ const {
         </button>
       </div>
       <div class="flex items-center gap-2">
-        <input
+        <LxInput
           id="general-api-base-url"
           v-model="apiBaseUrl"
           type="text"
           placeholder="http://localhost:8088"
-          class="flex-1 min-w-0 h-9 px-3 text-xs rounded-xl border border-lx-border bg-lx-surface-sunken text-lx-primary focus:outline-none focus:border-lx-border-strong focus:ring-2 focus:ring-lx-surface-active transition"
+          class="flex-1 min-w-0 h-9"
         />
         <button
           type="button"

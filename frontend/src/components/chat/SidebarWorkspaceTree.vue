@@ -39,6 +39,7 @@ import {useSessionBranchExpansion} from '../../composables/sidebar/useSessionBra
 import type {ProjectGroup} from '../../composables/sidebar/useSessionGrouping';
 import type {ChatSession, WorkspaceVO} from '../../types/chat';
 import type {SidebarTreeActions} from '../../types/sidebarSlots';
+import LxInput from '../common/LxInput.vue';
 
 defineOptions({ inheritAttrs: false });
 
@@ -316,13 +317,15 @@ const emit = emitShim as TreeEmitShim;
             <!-- Item Label: 会话标题或行内编辑器 -->
             <template #item-label="{ item }">
               <div class="flex-1 truncate min-w-0 pr-1">
-                <input
+                <LxInput
                   v-if="!item.ownerSessionId && editingSessionId === item.value"
                   v-model="editingTitle"
                   @blur="saveEdit(item.raw, $event)"
                   @keyup.enter="saveEdit(item.raw, $event)"
                   @click.stop
-                  class="w-full bg-transparent border-b border-lx-border-subtle outline-none text-xs px-0.5 text-inherit"
+                  variant="plain"
+                  size="sm"
+                  class="w-full px-0.5"
                   autoFocus
                 />
                 <span v-else class="block truncate" :title="item.label">{{ item.label }}</span>

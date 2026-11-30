@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {t} from '../../../i18n';
 import {useModelAdvancedSettings} from './useModelAdvancedSettings';
+import LxInput from '../../../components/common/LxInput.vue';
 
 /**
  * 模型页底部的高级设置区：流式输出与重试策略。
@@ -20,8 +21,6 @@ const {
   saveRetries,
 } = useModelAdvancedSettings();
 
-const fieldClass =
-  'w-full h-9 px-3 rounded-xl text-xs border border-lx-border bg-lx-surface-sunken text-lx-primary placeholder:text-lx-faint outline-none focus:border-lx-border-strong focus:ring-2 focus:ring-lx-surface-active transition disabled:opacity-50';
 const labelClass = 'block text-xs font-medium text-lx-primary-soft mb-1.5';
 const saveBtnClass =
   'inline-flex items-center justify-center h-8 px-3.5 rounded-xl text-xs font-medium bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent transition cursor-pointer shrink-0 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60';
@@ -91,7 +90,7 @@ const saveBtnClass =
             <label for="model-retry-count" :class="labelClass">
               {{ t('settings.models.retryCountLabel') }}
             </label>
-            <input
+            <LxInput
               id="model-retry-count"
               v-model="retriesDraft"
               data-testid="model-retry-count"
@@ -100,7 +99,7 @@ const saveBtnClass =
               max="10"
               step="1"
               :disabled="saving"
-              :class="fieldClass"
+              class="w-full h-9"
             />
             <p class="mt-1 text-lx-fs-sm text-lx-faint">{{ t('settings.models.retryCountHelp') }}</p>
           </div>
@@ -108,7 +107,7 @@ const saveBtnClass =
             <label for="model-retry-delay" :class="labelClass">
               {{ t('settings.models.retryDelayLabel') }}
             </label>
-            <input
+            <LxInput
               id="model-retry-delay"
               v-model="delayDraft"
               data-testid="model-retry-delay-seconds"
@@ -117,7 +116,7 @@ const saveBtnClass =
               max="60"
               step="1"
               :disabled="saving"
-              :class="fieldClass"
+              class="w-full h-9"
             />
             <p class="mt-1 text-lx-fs-sm text-lx-faint">{{ t('settings.models.retryDelayHelp') }}</p>
           </div>

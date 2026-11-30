@@ -2,6 +2,7 @@
 import {t} from '../../../i18n';
 import {TEAM_SIZE_MAX, TEAM_SIZE_MIN} from './useTeamsTab';
 import {useTeamsAdvancedSettings} from './useTeamsAdvancedSettings';
+import LxInput from '../../../components/common/LxInput.vue';
 
 /**
  * 团队页底部的高级设置区：团队规模上限与通用子代理委派模式。
@@ -19,10 +20,6 @@ const {
   saveTeamSize,
   toggleSubAgentMode,
 } = useTeamsAdvancedSettings();
-
-/** 表单控件底色用 field-bg 令牌：亮色是白底、暗色是近黑半透明，随主题切换而不是写死灰底。 */
-const fieldClass =
-  'h-9 px-3 rounded-xl text-xs border border-lx-border bg-lx-field-bg text-lx-primary placeholder:text-lx-field-placeholder outline-none focus:border-lx-field-border-focus focus:ring-2 focus:ring-lx-surface-active transition disabled:opacity-50';
 </script>
 
 <template>
@@ -55,7 +52,7 @@ const fieldClass =
           </p>
         </div>
         <div class="flex shrink-0 items-center gap-2">
-          <input
+          <LxInput
             id="team-size-input"
             v-model.number="teamSizeDraft"
             data-testid="team-size-input"
@@ -63,8 +60,9 @@ const fieldClass =
             :min="TEAM_SIZE_MIN"
             :max="TEAM_SIZE_MAX"
             :disabled="savingTeamSize"
-            :aria-label="t('settings.teams.maxMemberSizeLabel')"
-            :class="[fieldClass, 'w-20 text-center tabular-nums']"
+            :label="t('settings.teams.maxMemberSizeLabel')"
+            align="right"
+            class="h-9 w-20 text-center tabular-nums"
             @change="saveTeamSize()"
           />
           <span v-if="savingTeamSize" class="text-lx-fs-sm text-lx-muted">

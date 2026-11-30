@@ -14,6 +14,7 @@ import CardHeader from './CardHeader.vue';
 import CardActionButton from './CardActionButton.vue';
 import CollapseTransition from '../common/CollapseTransition.vue';
 import {useI18n} from '../../i18n';
+import LxInput from '../common/LxInput.vue';
 
 const props = defineProps<{
   /** 统一卡片数据（CHOICE 澄清提问） */
@@ -42,7 +43,7 @@ const customInput = ref('');
 const isCustomSelected = ref(false);
 const isSubmitting = ref(false);
 const errorMsg = ref('');
-const inputRef = ref<HTMLInputElement | null>(null);
+const inputRef = ref<{ focus: () => void } | null>(null);
 
 const questionText = computed(() => props.promptCard.content || props.promptCard.title || t('chat.choice.defaultQuestion'));
 
@@ -281,17 +282,16 @@ const handleSubmit = () => {
                   </svg>
                 </div>
 
-                <input
+                <LxInput
                   ref="inputRef"
                   v-model="customInput"
                   @focus="onCustomFocus"
                   @keydown.enter.prevent="handleSubmit"
                   type="text"
+                  variant="plain"
+                  size="lg"
                   :placeholder="t('chat.choice.customAnswerPlaceholder')"
-                  :class="[
-                    'w-full text-lx-fs-lg bg-transparent outline-none placeholder:text-lx-muted',
-                    'text-lx-primary-soft'
-                  ]"
+                  class="w-full text-lx-primary-soft"
                 />
               </div>
             </div>

@@ -8,6 +8,7 @@ import type {AgentPermissionMode} from '../../../types/chat';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
 import {useSecurityCopy} from './securityCopy';
 import {useSandboxSettings} from './useSandboxSettings';
+import LxInput from '../../../components/common/LxInput.vue';
 
 const emit = defineEmits<{ (e: 'modelUpdated'): void }>();
 const copy = useSecurityCopy();
@@ -57,7 +58,6 @@ function resolveRuleKey(rule: SecurityRule): number {
 
 /* 卡片 / 控件 / 按钮：与设置页其它 tab 同一套圆角与配色（卡片 2xl、控件 xl、图标按钮 lg） */
 const panel = 'rounded-2xl border border-lx-border-faint dark:border-lx-border-subtle bg-lx-canvas-subtle/60 dark:bg-lx-surface-hover p-4';
-const control = 'rounded-xl border border-lx-border dark:border-lx-border-subtle bg-lx-surface dark:bg-lx-surface-hover text-lx-secondary px-3 py-1.5 text-xs outline-none transition focus:border-lx-border focus:ring-2 focus:ring-lx-border/60 dark:focus:border-lx-border-subtle dark:focus:ring-lx-border-subtle';
 const button = 'rounded-xl border border-lx-border dark:border-lx-border-subtle px-3 py-1.5 text-xs font-medium transition cursor-pointer hover:bg-lx-surface-hover active:scale-[0.97] dark:hover:bg-lx-surface-hover disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100';
 const primary = 'rounded-xl bg-lx-accent px-4 py-1.5 text-xs font-medium text-lx-on-accent shadow-sm transition cursor-pointer hover:bg-lx-accent-hover active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none disabled:active:scale-100';
 const iconButton = 'grid h-6 w-6 shrink-0 place-items-center rounded-lg border border-lx-border text-lx-muted transition cursor-pointer dark:border-lx-border-subtle hover:border-lx-border-strong hover:bg-lx-surface-hover hover:text-lx-primary dark:hover:border-lx-border-subtle dark:hover:bg-lx-surface-hover dark:hover:text-lx-primary disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent';
@@ -265,7 +265,7 @@ void load();
                 :options="[{ value: 'PREFIX', label: copy.prefix }, { value: 'PROGRAM', label: copy.program }]"
                 @update:model-value="selectMatchType" />
             </div>
-            <input v-model="pattern" :class="[control, 'min-w-0 flex-1 w-full']" :placeholder="copy[category === 'files' ? 'filePlaceholder' : 'terminalPlaceholder']" :aria-label="copy.add" data-testid="security-pattern" />
+            <LxInput v-model="pattern" class="min-w-0 flex-1 w-full" :placeholder="copy[category === 'files' ? 'filePlaceholder' : 'terminalPlaceholder']" :label="copy.add" data-testid="security-pattern" />
             <button type="submit" :class="[primary, 'flex shrink-0 items-center gap-1']" data-testid="security-add">
               <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 4.5v15m7.5-7.5h-15" /></svg>{{ copy.add }}
             </button>

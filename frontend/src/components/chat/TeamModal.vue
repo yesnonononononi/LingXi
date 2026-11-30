@@ -14,6 +14,7 @@ import {isOk} from '../../utils/api';
 import {toUserFacingError} from '../../utils/error';
 import {useTheme} from '../../composables/useTheme';
 import {t} from '../../i18n';
+import LxInput from '../common/LxInput.vue';
 
 const props = withDefaults(defineProps<{
   isOpen: boolean;
@@ -429,17 +430,13 @@ const handleSaveTeam = async () => {
         <label class="block text-xs font-medium text-lx-secondary dark:text-lx-tertiary mb-1">
           {{ t('chat.team.nameLabel') }} <span class="text-lx-danger">*</span>
         </label>
-        <input
+        <LxInput
           v-model="teamName"
           data-testid="team-name-input"
           autoFocus
+          size="lg"
           :placeholder="t('chat.team.namePlaceholder')"
-          :class="[
-            'w-full px-3 py-2 rounded-xl border text-sm outline-none transition',
-            isDark
-              ? 'bg-lx-surface-hover border-lx-border-subtle focus:border-lx-info/80 text-lx-primary placeholder:text-lx-faint'
-              : 'bg-lx-canvas-subtle border-lx-border-strong focus:border-lx-accent text-lx-primary placeholder:text-lx-faint'
-          ]"
+          class="w-full"
         />
       </div>
 
@@ -517,13 +514,10 @@ const handleSaveTeam = async () => {
           <div class="grid grid-cols-2 gap-2">
             <div>
               <label class="block text-lx-tertiary dark:text-lx-muted mb-0.5">{{ t('chat.team.agentNameLabel') }}</label>
-              <input
+              <LxInput
                 v-model="agentFormName"
                 :placeholder="t('chat.team.agentNamePlaceholder')"
-                :class="[
-                  'w-full px-2.5 py-1.5 rounded-lg border outline-none',
-                  isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-primary focus:border-lx-info/80' : 'bg-lx-surface border-lx-border-strong text-lx-primary'
-                ]"
+                class="w-full"
               />
             </div>
             <div>
@@ -541,13 +535,10 @@ const handleSaveTeam = async () => {
 
           <div>
             <label class="block text-lx-tertiary dark:text-lx-muted mb-0.5">{{ t('chat.team.agentDescLabel') }}</label>
-            <input
+            <LxInput
               v-model="agentFormDesc"
               :placeholder="t('chat.team.agentDescPlaceholder')"
-              :class="[
-                'w-full px-2.5 py-1.5 rounded-lg border outline-none',
-                isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-primary focus:border-lx-info/80' : 'bg-lx-surface border-lx-border-strong text-lx-primary'
-              ]"
+              class="w-full"
             />
           </div>
 

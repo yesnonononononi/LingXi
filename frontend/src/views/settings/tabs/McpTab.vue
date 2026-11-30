@@ -8,6 +8,7 @@ import SettingsSelect from '../../../components/common/SettingsSelect.vue';
 import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 import CollapseTransition from '../../../components/common/CollapseTransition.vue';
 import {useI18n} from '../../../i18n';
+import LxInput from '../../../components/common/LxInput.vue';
 
 const props = defineProps<{
 }>();
@@ -236,14 +237,11 @@ watch(isEditingOrAddingMcp, (editing) => {
       <!-- 服务名称 -->
       <div class="space-y-1.5">
         <label class="text-xs font-medium text-lx-secondary">{{ t('settings.mcp.nameLabel') }}</label>
-        <input
+        <LxInput
           v-model="mcpForm.name"
           type="text"
           :placeholder="t('settings.mcp.namePlaceholder')"
-          :class="[
-            'w-full px-3 py-2 rounded-xl border text-xs outline-none transition',
-            'bg-lx-field-bg border-lx-border text-lx-primary placeholder:text-lx-field-placeholder focus:border-lx-field-border-focus'
-          ]"
+          class="w-full"
         />
       </div>
 
@@ -295,14 +293,11 @@ watch(isEditingOrAddingMcp, (editing) => {
       <!-- 服务地址（http 系传输） -->
       <div v-if="mcpForm.transport !== 'stdio'" class="space-y-1.5">
         <label class="text-xs font-medium text-lx-secondary">{{ t('settings.mcp.urlLabel') }}</label>
-        <input
+        <LxInput
           v-model="mcpForm.url"
           type="text"
           :placeholder="t('settings.mcp.urlPlaceholder')"
-          :class="[
-            'w-full px-3 py-2 rounded-xl border text-xs outline-none transition', 'font-mono',
-            'bg-lx-field-bg border-lx-border text-lx-primary placeholder:text-lx-field-placeholder focus:border-lx-field-border-focus'
-          ]"
+          class="w-full font-mono"
         />
       </div>
 
@@ -379,26 +374,20 @@ watch(isEditingOrAddingMcp, (editing) => {
             :key="index"
             class="flex items-center gap-2"
           >
-            <input
+            <LxInput
               v-model="header.key"
               @input="markMcpHeadersDirty"
               type="text"
               :placeholder="t('settings.mcp.headerKeyPlaceholder')"
-              :class="[
-                'px-3 py-2 rounded-xl border text-xs outline-none transition', 'flex-1 min-w-0 font-mono',
-                'bg-lx-field-bg border-lx-border text-lx-primary placeholder:text-lx-field-placeholder focus:border-lx-field-border-focus'
-              ]"
+              class="flex-1 min-w-0 font-mono"
             />
             <span class="text-xs font-mono text-lx-faint shrink-0 select-none">:</span>
-            <input
+            <LxInput
               v-model="header.value"
               @input="markMcpHeadersDirty"
               type="text"
               :placeholder="t('settings.mcp.headerValuePlaceholder')"
-              :class="[
-                'px-3 py-2 rounded-xl border text-xs outline-none transition', 'flex-[1.4] min-w-0 font-mono',
-                'bg-lx-field-bg border-lx-border text-lx-primary placeholder:text-lx-field-placeholder focus:border-lx-field-border-focus'
-              ]"
+              class="flex-[1.4] min-w-0 font-mono"
             />
             <button
               type="button"
@@ -453,15 +442,12 @@ watch(isEditingOrAddingMcp, (editing) => {
           {{ t('settings.mcp.descriptionLabel') }}
           <span class="text-lx-faint font-normal">{{ t('settings.mcp.descriptionHint') }}</span>
         </label>
-        <input
+        <LxInput
           v-model="mcpForm.description"
           type="text"
           maxlength="200"
           :placeholder="t('settings.mcp.descriptionPlaceholder')"
-          :class="[
-            'w-full px-3 py-2 rounded-xl border text-xs outline-none transition',
-            'bg-lx-field-bg border-lx-border text-lx-primary placeholder:text-lx-field-placeholder focus:border-lx-field-border-focus'
-          ]"
+          class="w-full"
         />
       </div>
 
@@ -505,38 +491,29 @@ watch(isEditingOrAddingMcp, (editing) => {
               <div v-if="mcpForm.transport !== 'stdio' && mcpForm.authMode === 'oauth'" class="grid grid-cols-2 gap-3">
                 <div class="space-y-1.5">
                   <label class="text-xs font-medium text-lx-secondary">{{ t('settings.mcp.authClientIdLabel') }}</label>
-                  <input
+                  <LxInput
                     v-model="mcpForm.authClientId"
                     type="text"
                     :placeholder="t('settings.mcp.authClientIdPlaceholder')"
-                    :class="[
-                      'w-full px-3 py-2 rounded-xl border text-xs outline-none transition', 'font-mono',
-                      'bg-lx-field-bg border-lx-border text-lx-primary placeholder:text-lx-field-placeholder focus:border-lx-field-border-focus'
-                    ]"
+                    class="w-full font-mono"
                   />
                 </div>
                 <div class="space-y-1.5">
                   <label class="text-xs font-medium text-lx-secondary">{{ t('settings.mcp.authScopesLabel') }}</label>
-                  <input
+                  <LxInput
                     v-model="mcpForm.authScopes"
                     type="text"
                     :placeholder="t('settings.mcp.authScopesPlaceholder')"
-                    :class="[
-                      'w-full px-3 py-2 rounded-xl border text-xs outline-none transition', 'font-mono',
-                      'bg-lx-field-bg border-lx-border text-lx-primary placeholder:text-lx-field-placeholder focus:border-lx-field-border-focus'
-                    ]"
+                    class="w-full font-mono"
                   />
                 </div>
                 <div class="col-span-2 space-y-1.5">
                   <label class="text-xs font-medium text-lx-secondary">{{ t('settings.mcp.authServerLabel') }}</label>
-                  <input
+                  <LxInput
                     v-model="mcpForm.authServer"
                     type="text"
                     :placeholder="t('settings.mcp.authServerPlaceholder')"
-                    :class="[
-                      'w-full px-3 py-2 rounded-xl border text-xs outline-none transition', 'font-mono',
-                      'bg-lx-field-bg border-lx-border text-lx-primary placeholder:text-lx-field-placeholder focus:border-lx-field-border-focus'
-                    ]"
+                    class="w-full font-mono"
                   />
                 </div>
               </div>
@@ -545,38 +522,29 @@ watch(isEditingOrAddingMcp, (editing) => {
               <div class="grid grid-cols-3 gap-3">
                 <div class="space-y-1.5">
                   <label class="text-xs font-medium text-lx-secondary">{{ t('settings.mcp.initTimeoutLabel') }}</label>
-                  <input
+                  <LxInput
                     v-model.number="mcpForm.initializationTimeout"
                     type="number"
                     min="1"
-                    :class="[
-                      'w-full px-3 py-2 rounded-xl border text-xs outline-none transition',
-                      'bg-lx-field-bg border-lx-border text-lx-primary placeholder:text-lx-field-placeholder focus:border-lx-field-border-focus'
-                    ]"
+                    class="w-full"
                   />
                 </div>
                 <div class="space-y-1.5">
                   <label class="text-xs font-medium text-lx-secondary">{{ t('settings.mcp.execTimeoutLabel') }}</label>
-                  <input
+                  <LxInput
                     v-model.number="mcpForm.executionTimeout"
                     type="number"
                     min="1"
-                    :class="[
-                      'w-full px-3 py-2 rounded-xl border text-xs outline-none transition',
-                      'bg-lx-field-bg border-lx-border text-lx-primary placeholder:text-lx-field-placeholder focus:border-lx-field-border-focus'
-                    ]"
+                    class="w-full"
                   />
                 </div>
                 <div class="space-y-1.5">
                   <label class="text-xs font-medium text-lx-secondary">{{ t('settings.mcp.maxOutputLabel') }}</label>
-                  <input
+                  <LxInput
                     v-model.number="mcpForm.maxOutput"
                     type="number"
                     min="1"
-                    :class="[
-                      'w-full px-3 py-2 rounded-xl border text-xs outline-none transition',
-                      'bg-lx-field-bg border-lx-border text-lx-primary placeholder:text-lx-field-placeholder focus:border-lx-field-border-focus'
-                    ]"
+                    class="w-full"
                   />
                 </div>
               </div>
@@ -598,16 +566,13 @@ watch(isEditingOrAddingMcp, (editing) => {
                     {{ t('settings.mcp.protocolVersionLabel') }}
                     <span class="text-lx-faint font-normal">{{ t('settings.mcp.protocolVersionHint') }}</span>
                   </label>
-                  <input
+                  <LxInput
                     v-model="mcpForm.protocolVersion"
                     type="text"
                     maxlength="32"
                     :placeholder="t('settings.mcp.protocolVersionPlaceholder')"
                     :title="t('settings.mcp.protocolVersionTooltip')"
-                    :class="[
-                      'w-full px-3 py-2 rounded-xl border text-xs outline-none transition', 'font-mono',
-                      'bg-lx-field-bg border-lx-border text-lx-primary placeholder:text-lx-field-placeholder focus:border-lx-field-border-focus'
-                    ]"
+                    class="w-full font-mono"
                   />
                 </div>
 
@@ -633,17 +598,14 @@ watch(isEditingOrAddingMcp, (editing) => {
                     <label class="text-xs font-medium text-lx-secondary">
                       {{ t('settings.mcp.healthCheckIntervalLabel') }}
                     </label>
-                    <input
+                    <LxInput
                       v-model.number="mcpForm.healthCheckInterval"
                       type="number"
                       min="1"
                       step="1"
                       :placeholder="t('settings.mcp.healthCheckIntervalPlaceholder')"
                       :title="t('settings.mcp.healthCheckIntervalTooltip')"
-                      :class="[
-                        'w-full px-3 py-2 rounded-xl border text-xs outline-none transition',
-                        'bg-lx-field-bg border-lx-border text-lx-primary placeholder:text-lx-field-placeholder focus:border-lx-field-border-focus'
-                      ]"
+                      class="w-full"
                     />
                   </div>
 
@@ -652,17 +614,14 @@ watch(isEditingOrAddingMcp, (editing) => {
                     <label class="text-xs font-medium text-lx-secondary">
                       {{ t('settings.mcp.reconnectIntervalLabel') }}
                     </label>
-                    <input
+                    <LxInput
                       v-model.number="mcpForm.reconnectInterval"
                       type="number"
                       min="1"
                       step="1"
                       :placeholder="t('settings.mcp.reconnectIntervalPlaceholder')"
                       :title="t('settings.mcp.reconnectIntervalTooltip')"
-                      :class="[
-                        'w-full px-3 py-2 rounded-xl border text-xs outline-none transition',
-                        'bg-lx-field-bg border-lx-border text-lx-primary placeholder:text-lx-field-placeholder focus:border-lx-field-border-focus'
-                      ]"
+                      class="w-full"
                     />
                   </div>
                 </div>

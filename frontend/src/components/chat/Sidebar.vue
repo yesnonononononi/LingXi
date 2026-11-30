@@ -25,6 +25,7 @@ import {useSessionGrouping} from '../../composables/sidebar/useSessionGrouping';
 import {SESSION_VISIBLE_LIMIT, useSessionVisibility} from '../../composables/sidebar/useSessionVisibility';
 import {useWorkspaceExpansion} from '../../composables/sidebar/useWorkspaceExpansion';
 import {useSidebarActions} from '../../composables/sidebar/useSidebarActions';
+import LxInput from '../common/LxInput.vue';
 
 
 const props = defineProps<{
@@ -452,11 +453,12 @@ onBeforeUnmount(() => {
     <!-- Filter Search Input Box -->
     <CollapseTransition>
       <div v-if="!isCollapsed && isFilterOpen" class="px-3 pb-1.5 shrink-0">
-        <input
+        <LxInput
           v-model="filterQuery"
           data-slot="sidebar-filter-input"
+          size="sm"
           :placeholder="t('chat.sidebar.searchWorkspacePlaceholder')"
-          class="w-full px-2.5 py-1 text-xs rounded-lg border outline-none bg-lx-surface border-lx-border focus:border-lx-accent text-lx-primary-soft placeholder:text-lx-faint"
+          class="w-full"
           autoFocus
         />
       </div>

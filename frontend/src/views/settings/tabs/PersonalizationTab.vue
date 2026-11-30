@@ -11,6 +11,7 @@ import {
   type ShortcutScope,
 } from '../../../utils/shortcuts';
 import {listShortcuts} from '../../../shortcuts/actionRegistry';
+import LxInput from '../../../components/common/LxInput.vue';
 
 const {
   copy, config, styles, draft, loading, saving, error, saved, dirty,
@@ -188,7 +189,7 @@ async function toggleAutoMemoryDistill(next: boolean) {
         <section class="personalization-card space-y-5">
           <div v-for="field in (['title', 'commonAgentName'] as const)" :key="field" class="identity-row">
             <label :for="`personalization-${field}`" class="text-xs font-semibold text-lx-primary-soft">{{ field === 'title' ? copy.title : copy.name }}</label>
-            <input v-if="editing === field" :id="`personalization-${field}`" :ref="element => { identityInput = element as HTMLInputElement | null; }" v-model="draft[field]" class="personalization-input identity-control" :aria-label="field === 'title' ? copy.title : copy.name" @blur="editing = null" @keydown.enter.prevent="editing = null" />
+            <LxInput v-if="editing === field" :id="`personalization-${field}`" :ref="inst => { identityInput = (inst as { inputEl?: HTMLInputElement | null } | null)?.inputEl ?? null; }" v-model="draft[field]" class="identity-control" :label="field === 'title' ? copy.title : copy.name" @blur="editing = null" @keydown.enter.prevent="editing = null" />
             <button v-else :id="`personalization-${field}`" type="button" class="identity-control personalization-input text-right cursor-pointer" @click="editIdentity(field)">
               <span :class="draft[field] ? 'text-lx-primary-soft' : 'text-lx-faint'">{{ draft[field] || copy.empty }}</span>
             </button>
@@ -311,7 +312,7 @@ async function toggleAutoMemoryDistill(next: boolean) {
 .personalization-card { @apply rounded-2xl border border-lx-border-faint bg-lx-canvas-subtle/60 p-4 dark:border-lx-border-subtle dark:bg-lx-surface-hover; }
 .identity-row { @apply flex items-center justify-between gap-4; }
 .identity-control { @apply w-52 min-w-0 shrink-0; }
-.personalization-input { @apply rounded-xl border border-lx-border bg-lx-surface px-3 py-2 text-xs text-lx-primary-soft outline-none transition focus:border-lx-border focus:ring-2 focus:ring-lx-border/60 dark:border-lx-border-subtle dark:bg-lx-surface-hover dark:focus:border-lx-border-subtle dark:focus:ring-lx-border-subtle; }
+.personalization-input { @apply rounded-xl bg-lx-surface-sunken px-3 py-2 text-xs text-lx-primary-soft outline-none transition hover:bg-lx-surface-hover focus:bg-lx-surface-active; }
 @media (max-width: 640px) {
   .identity-row { @apply flex-col items-stretch gap-2.5; }
   .identity-control { @apply w-full; }

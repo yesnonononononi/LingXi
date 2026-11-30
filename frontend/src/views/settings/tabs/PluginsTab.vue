@@ -19,6 +19,7 @@ import {
   usePluginLoadFailures,
 } from '../../../plugins/installedPlugins';
 import type {RegisteredPluginInfo, RegisteredSettingsTab} from '../../../plugins/types';
+import LxInput from '../../../components/common/LxInput.vue';
 
 /** 插件管理入口：只认插件本身，不关心插件内部改了哪些界面。 */
 const emit = defineEmits<{ (e: 'openTab', tabKey: string): void }>();
@@ -276,12 +277,12 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
         <svg class="plugins-search__icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
         </svg>
-        <input
+        <LxInput
           v-model="searchQuery"
           type="text"
           class="plugins-search__input"
           placeholder="搜索名称、ID 或描述"
-          aria-label="搜索插件"
+          label="搜索插件"
         />
         <button
           v-if="searchQuery"
@@ -519,16 +520,15 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
   width: 100%;
   height: 30px;
   padding: 0 1.75rem 0 2rem;
-  border: 1px solid var(--lx-border-default);
   border-radius: var(--lx-radius-md);
   font-size: 12px;
   color: var(--lx-text-primary);
-  background: var(--lx-surface-elevated);
+  background: var(--lx-surface-sunken);
   outline: none;
-  transition: border-color 150ms ease;
+  transition: background-color 150ms ease;
 }
 .plugins-search__input::placeholder { color: var(--lx-text-tertiary); }
-.plugins-search__input:focus { border-color: var(--lx-accent); }
+.plugins-search__input:focus { background: var(--lx-surface-active); }
 .plugins-search__clear {
   position: absolute;
   right: 0.375rem;

@@ -18,6 +18,7 @@ import SessionStateIndicator from './SessionStateIndicator.vue';
 import SessionPinButton from './SessionPinButton.vue';
 import SidebarSubSessions from './SidebarSubSessions.vue';
 import CollapseTransition from '../common/CollapseTransition.vue';
+import LxInput from '../common/LxInput.vue';
 
 defineProps<{
   session: ChatSession;
@@ -81,12 +82,14 @@ const editingTitle = defineModel<string>('editingTitle', {required: true});
         editingSessionId === session.id ? '' : 'group-hover/session:pr-[4.5rem]'
       ]"
     >
-      <input
+      <LxInput
         v-if="editingSessionId === session.id"
         v-model="editingTitle"
         @blur="onSaveEdit(session, $event)"
         @keyup.enter="onSaveEdit(session, $event)"
-        class="w-full bg-transparent border-b border-lx-accent outline-none text-xs px-0.5 text-inherit"
+        variant="plain"
+        size="sm"
+        class="w-full px-0.5"
         autoFocus
       />
       <span v-else class="block truncate" :title="session.title || t('session.newConversation')">{{ session.title || t('session.newConversation') }}</span>
