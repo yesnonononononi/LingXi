@@ -16,8 +16,8 @@ export interface ChatWorkspaceOptions {
   localModels: Ref<ModelConfig[]>;
   localWorkspaces: Ref<WorkspaceVO[]>;
   localActiveWorkspaceId: Ref<string | number | null>;
-  /** 会话列表快照是否已落地：初始化提交后置位，供状态流判断能否补行（见 `useApplicationSessionState`）。 */
-  sessionListSettled: Ref<boolean>;
+  /** 初始化列表（会话/工作区/模型）是否已落地：三份数据提交后置位，供状态流补行判据与侧栏骨架屏共用。 */
+  initialListsSettled: Ref<boolean>;
   /** 用户主动切换工作空间（切工作区 + 切到该工作空间的草稿会话）。 */
   switchWorkspaceTo: (workspaceId: string | number | null) => Promise<DraftSessionResult>;
   /** 内部回填工作区 id：只同步显示，不建会话。 */
@@ -39,7 +39,7 @@ export function useChatWorkspace(options: ChatWorkspaceOptions) {
     localModels,
     localWorkspaces,
     localActiveWorkspaceId,
-    sessionListSettled,
+    initialListsSettled,
     switchWorkspaceTo,
     syncWorkspaceId,
     onInitialized,
@@ -173,8 +173,9 @@ export function useChatWorkspace(options: ChatWorkspaceOptions) {
       if (sessionsRes.ok) localSessions.value = sessionsRes.data;
       if (workspacesRes.ok) localWorkspaces.value = workspacesRes.data;
       if (modelsRes.ok) localModels.value = modelsRes.data;
-      // 列表请求已结束（成败都算）：此后「状态流里的会话找不到」才真等于「列表里没有」。
-      sessionListSettled.value = true;
+      // 列表请求已结束（成败都算）：此后「状态流里的会话找不到」才真等于「列表里没有」，
+      // 侧栏也据此把骨架屏换成真实内容（含「确实没有工作区」的空态）。
+      initialListsSettled.value = true;
       // 配置真值统一由 store 载入（会话/模型/工作空间列表仍属视图自有状态）。
       const configOk = await userConfig.load();
 

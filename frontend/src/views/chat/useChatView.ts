@@ -120,11 +120,13 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
   const localWorkspaces = ref<WorkspaceVO[]>([]);
   const localActiveWorkspaceId = ref<string | number | null>(null);
   /**
-   * 会话列表快照是否已落地（初始化请求结束即置位，之后不再复位）。
+   * 初始化列表（会话 / 工作区 / 模型）是否已落地：三份数据在同一次提交里写完后置位，页面级不复位。
    *
-   * <p>两处消费：初始化加载器据以允许状态流补行；状态流本身据此判断「找不到」是不是权威结论。</p>
+   * <p>三处消费：①状态流据此判断「列表里找不到」是不是权威结论（未落地时只缓存状态、不建行）；
+   * ②侧栏工作区区域据此渲染骨架屏，区分「还在加载」与「确实一个工作区都没有」；
+   * ③失败提示同样以它为前提。两份输入同时提交，故一个信号足够，不要再拆出第二个布尔。</p>
    */
-  const sessionListSettled = ref(false);
+  const initialListsSettled = ref(false);
   const localSelectedTeamId = ref<string | number | null>(null);
 
   // ---------- 草稿会话与工作空间切换（唯一入口，见两个 composable 的注释） ----------
@@ -205,7 +207,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     return subSession.isSubPanelOpen.value && templateRefs?.subSessionPanelVisible?.value !== false
       && !subSession.isLoadingSubMessages.value && !subSession.subMessagesError.value
       ? subSession.activeViewingSubSessionId.value : null;
-  }), { listSettled: sessionListSettled });
+  }), { listSettled: initialListsSettled });
   const subTaskProgress = useSubSessionTaskProgress(subSession.activeViewingSubSessionVO, subSession.isSubPanelOpen);
 
   // ---------- 历史分页 ----------
@@ -259,7 +261,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     localModels,
     localWorkspaces,
     localActiveWorkspaceId,
-    sessionListSettled,
+    initialListsSettled,
     switchWorkspaceTo,
     syncWorkspaceId,
     // 初始化后回到「未选中会话」态：会话列表归会话模块管，故以钩子回填。
@@ -1319,6 +1321,8 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     localWorkspaces,
     localActiveWorkspaceId,
     localSelectedTeamId,
+    /** 初始化列表（会话/工作区/模型）是否已落地：侧栏骨架屏与空态的判据。 */
+    initialListsSettled,
     /** 本轮执行未结束（含挂起）：团队下拉锁定，理由与后端闸门一致。 */
     teamSwitchLocked,
     // 弹窗与面板

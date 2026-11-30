@@ -33,6 +33,8 @@ const props = defineProps<{
   activeSessionId: string | null;
   activeSubSessionId?: string | number | null;
   workspaces?: WorkspaceVO[];
+  /** 工作区列表是否仍在加载：为真时工作区区域渲染骨架屏（区分「还没到」与「确实没有」）。 */
+  workspacesLoading?: boolean;
   activeWorkspaceId?: string | number | null;
   isCollapsed: boolean;
   isDark?: boolean;
@@ -269,6 +271,7 @@ const treeDefaultProps = computed<SidebarWorkspaceTreeInternalProps>(() => ({
   activeSubSessionId: props.activeSubSessionId == null ? null : String(props.activeSubSessionId),
   isCollapsed: props.isCollapsed,
   isDark: isDark.value,
+  workspacesLoading: props.workspacesLoading === true,
   limitSessions,
   isFullyExpanded,
   toggleFullyExpanded,

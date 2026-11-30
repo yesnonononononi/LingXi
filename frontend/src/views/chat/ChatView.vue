@@ -24,6 +24,7 @@
       :activeSessionId="localActiveId"
       :activeSubSessionId="isSubPanelOpen && !previewPanelVisible ? activeViewingSubSessionId : null"
       :workspaces="localWorkspaces"
+      :workspacesLoading="!initialListsSettled"
       :activeWorkspaceId="localActiveWorkspaceId"
       :isCollapsed="isSidebarCollapsed"
       :isDark="displayIsDark"
@@ -1057,6 +1058,7 @@ const {
   localModels,
   localWorkspaces,
   localActiveWorkspaceId,
+  initialListsSettled,
   selectedModelId,
   accessMode,
   envType,

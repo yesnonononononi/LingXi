@@ -40,6 +40,7 @@ import type {ProjectGroup} from '../../composables/sidebar/useSessionGrouping';
 import type {ChatSession, WorkspaceVO} from '../../types/chat';
 import type {SidebarTreeActions} from '../../types/sidebarSlots';
 import LxInput from '../common/LxInput.vue';
+import LxSkeleton from '../common/LxSkeleton.vue';
 
 defineOptions({ inheritAttrs: false });
 
@@ -70,6 +71,8 @@ export interface SidebarWorkspaceTreeInternalProps {
   readonly activeSubSessionId?: string | null;
   readonly isCollapsed: boolean;
   readonly isDark: boolean;
+  /** 工作区列表是否仍在加载：为真时渲染骨架屏，不渲染分区与空态。 */
+  readonly workspacesLoading: boolean;
   /** `useSessionVisibility.limitSessions`：按上限截断（供 v-for 直接使用）。 */
   readonly limitSessions: (key: string, sessions: ChatSession[]) => ChatSession[];
   readonly isFullyExpanded: (key: string) => boolean;
@@ -194,6 +197,19 @@ const emit = emitShim as TreeEmitShim;
 <template>
       <!-- Collapsed view for icons -->
       <div v-if="isCollapsed" class="space-y-1 py-1" data-slot="workspace-tree">
+        <!-- 收起态：工作区列表还在路上时给三枚方形占位，避免「一片空白」被读成没有项目 -->
+        <template v-if="workspacesLoading">
+          <div
+            v-for="index in 3"
+            :key="`ws-skeleton-${index}`"
+            data-slot="workspace-skeleton"
+            class="p-2 flex items-center justify-center"
+            aria-hidden="true"
+          >
+            <span class="lx-skeleton block h-4 w-4 rounded-md" />
+          </div>
+        </template>
+        <template v-else>
         <div
           v-for="group in projectGroups"
           :key="group.workspace.id"
@@ -212,12 +228,18 @@ const emit = emitShim as TreeEmitShim;
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
           </svg>
         </div>
+        </template>
       </div>
 
       <!-- Expanded Workspace Tree View -->
       <div v-else class="space-y-0.5" data-slot="workspace-tree">
+        <!-- 加载中：两个分区都还没有权威内容，用骨架占位，不把「还没到」渲染成「分区是空的」 -->
+        <div v-if="workspacesLoading" data-slot="workspace-skeleton" class="pt-1">
+          <LxSkeleton variant="tree" :rows="4" :label="t('chat.sidebar.workspaceLoading')" />
+        </div>
+
         <!-- Empty State if no workspaces and no unassigned sessions -->
-        <div v-if="projectGroups.length === 0 && unassignedSessions.length === 0" class="px-2 py-6 text-center text-xs text-lx-faint select-none">
+        <div v-else-if="projectGroups.length === 0 && unassignedSessions.length === 0" class="px-2 py-6 text-center text-xs text-lx-faint select-none">
                     {{ t('chat.sidebar.noWorkspace') }}
         </div>
 
