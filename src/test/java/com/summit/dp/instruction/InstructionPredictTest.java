@@ -71,7 +71,7 @@ class InstructionPredictTest {
     private final AtomicInteger saveCount = new AtomicInteger();
     private final InstructionServiceImpl service = new InstructionServiceImpl(instructionRepository, sessionRepository,
             messageRepository, chatTurnRepository, pendingChats, userConfigService, modelService, settingsProvider,
-            chatGateway, new InstructionTextReader(JSON), () -> "## 语言偏好\n- 称呼用户为科比\n");
+            chatGateway, new InstructionTextReader(JSON));
 
     @BeforeEach
     void setUp() {
@@ -428,20 +428,6 @@ class InstructionPredictTest {
         assertTrue(content.getValue().contains("上一轮的问题"), "上一轮的提问必须进上下文，否则模型看不出对话走向");
         assertTrue(content.getValue().contains("【历史对话】"));
         verify(messageRepository, never()).findByTurnIds(SESSION_ID, List.of(9L));
-    }
-
-    @Test
-    @DisplayName("用户偏好进上下文：从用户级记忆里抽出短条目，随本轮问答一起喂给模型")
-    void userPreferenceIsFedIntoContext() {
-        when(messageRepository.findByTurnIds(SESSION_ID, List.of(TURN_ID)))
-                .thenReturn(completedTurnMessages("把指令预测接上", "已经接好了"));
-
-        service.next(SESSION_ID, TURN_ID);
-
-        ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
-        verify(chatGateway).chat(any(), any(), content.capture());
-        assertTrue(content.getValue().contains("【用户偏好】"), "偏好段必须真的被装配进上下文，否则读文件也是白读");
-        assertTrue(content.getValue().contains("- 称呼用户为科比"), "条目要带进正文，且已被抽成短条目");
     }
 
     /**

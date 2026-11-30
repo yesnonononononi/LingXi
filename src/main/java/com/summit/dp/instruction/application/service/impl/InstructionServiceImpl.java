@@ -5,10 +5,8 @@ import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.instruction.api.vo.InstructionVO;
-import com.summit.dp.instruction.application.port.UserMemoryProbe;
 import com.summit.dp.instruction.application.service.InstructionService;
 import com.summit.dp.instruction.application.support.InstructionTextReader;
-import com.summit.dp.instruction.application.support.PreferenceBrief;
 import com.summit.dp.instruction.application.support.PredictionContextAssembler;
 import com.summit.dp.instruction.domain.model.Instruction;
 import com.summit.dp.instruction.domain.repository.InstructionRepository;
@@ -71,7 +69,6 @@ public class InstructionServiceImpl implements InstructionService {
     private final SettingsProvider settingsProvider;
     private final ModelChatGateway chatGateway;
     private final InstructionTextReader textReader;
-    private final UserMemoryProbe userMemoryProbe;
     /** 正在生成预测的轮次（{@code sessionId:turnId}）：占位成功才算拿到这一轮的生成权，释放必须无条件。 */
     private final Set<String> generating = ConcurrentHashMap.newKeySet();
 
@@ -120,7 +117,7 @@ public class InstructionServiceImpl implements InstructionService {
 
         PredictionContextAssembler.PredictionContext context = PredictionContextAssembler.assemble(
                 new PredictionContextAssembler.PredictionContextInput(userText, agentText,
-                        priorTurns(sessionId, turnId), PreferenceBrief.extract(userMemoryProbe.read())));
+                        priorTurns(sessionId, turnId)));
         log.info("指令预测装配: sessionId={}, turnId={}, segments={}", sessionId, turnId, context.segments());
 
         Optional<Instruction> generated = generateOnce(sessionId, turnId, predicateModelId, context);

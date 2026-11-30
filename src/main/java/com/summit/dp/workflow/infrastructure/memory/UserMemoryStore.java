@@ -1,6 +1,5 @@
 package com.summit.dp.workflow.infrastructure.memory;
 
-import com.summit.dp.instruction.application.port.UserMemoryProbe;
 import com.summit.dp.shared.exception.ClientException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -18,7 +17,7 @@ import java.nio.file.Path;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class UserMemoryStore implements UserMemoryProbe {
+public class UserMemoryStore {
 
     private final MemorySettings settings;
 
@@ -46,7 +45,6 @@ public class UserMemoryStore implements UserMemoryProbe {
     }
 
     /** 读取用户记忆全文；文件不存在或不可读时返回空串，避免阻断对话与旁路沉淀。 */
-    @Override
     public String read() {
         Path path = resolvePath();
         if (path == null || !Files.isRegularFile(path)) {

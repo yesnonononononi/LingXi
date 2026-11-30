@@ -8,7 +8,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * 把「本轮问答 + 最近几轮历史 + 本轮涉及的文件 + 用户偏好短条目」装配成预测提示词与正文。
+ * 把「本轮问答 + 最近几轮历史 + 本轮涉及的文件」装配成预测提示词与正文。
  *
  * <p><b>为什么不能只喂本轮两条消息</b>：用户下一句九成是对这条线的延续，
  * 「改吧」「继续」「那就用 B 方案」脱离历史就是天书；而 Agent 正文最有信息量的部分在结尾
@@ -16,8 +16,7 @@ import java.util.regex.Pattern;
  *
  * <p><b>为什么要有预算</b>：预测是空闲 5 秒后的一次同步短请求，塞满上下文只会变慢变贵还更糊涂。
  * 因此每段都有独立上限，总长超预算时按「先丢文件清单 → 再从最老的一轮开始丢历史 → 最后收缩本轮正文」
- * 的顺序降级，绝不把超长正文硬塞给模型。用户偏好段只有几百字符，不在降级链里，
- * 预算兜底由本轮正文收缩承担。</p>
+ * 的顺序降级，绝不把超长正文硬塞给模型。</p>
  *
  * <p>纯函数、无 Spring 依赖：装配口径是这套功能最容易出错也最需要演进的地方，
  * 必须能单独测、单独变异。</p>
@@ -37,8 +36,6 @@ public final class PredictionContextAssembler {
     private static final int HISTORY_AGENT_TAIL_CHARS = 300;
     /** 涉及文件最多列几个：只取去重后的前若干个，它是辅助线索不是清单正文。 */
     private static final int MAX_FILES = 8;
-    /** 用户偏好段上限：只用来对齐口吻与称呼，超过这个长度的「偏好」已经是规范正文了。 */
-    private static final int PREFERENCE_MAX_CHARS = 300;
     /** 建议正文长度上限（写进提示词）：这条建议显示在输入框占位符里，太长会被截断。 */
     private static final int MAX_INSTRUCTION_CHARS = 40;
 
@@ -51,13 +48,8 @@ public final class PredictionContextAssembler {
     private PredictionContextAssembler() {
     }
 
-    /**
-     * 装配所需的事实：本轮问答 + 用户偏好短条目 + 更早的几轮（新 → 旧）。
-     *
-     * @param preferenceText 用户长期偏好的短条目（{@link PreferenceBrief} 抽出来的），允许为空
-     */
-    public record PredictionContextInput(String userText, String agentText, List<PriorTurn> priorTurns,
-                                         String preferenceText) {
+    /** 装配所需的事实：本轮问答 + 更早的几轮（新 → 旧）。 */
+    public record PredictionContextInput(String userText, String agentText, List<PriorTurn> priorTurns) {
     }
 
     /** 历史里的一轮：用户原话 + Agent 正文（由调用方从消息行解析出来）。 */
@@ -92,17 +84,11 @@ public final class PredictionContextAssembler {
         segments.add(new Segment("本轮 Agent 回复", agent));
         Segment filesSegment = files.isEmpty() ? null : new Segment("本轮涉及的文件", files);
         Segment historySegment = historyBlock(history, historyCount);
-        Segment preferenceSegment = isBlank(input.preferenceText())
-                ? null : new Segment("用户偏好", clipHead(input.preferenceText(), PREFERENCE_MAX_CHARS));
         if (filesSegment != null) {
             segments.add(filesSegment);
         }
         if (historySegment != null) {
             segments.add(historySegment);
-        }
-        // 偏好段放最后：它是「怎么写这句话」的约束，紧贴输出指令比夹在问答中间更有效。
-        if (preferenceSegment != null) {
-            segments.add(preferenceSegment);
         }
 
         // 降级顺序即优先级倒序：文件清单是辅助线索，历史轮次次之，本轮正文不可丢。
@@ -134,8 +120,7 @@ public final class PredictionContextAssembler {
     private static String systemPrompt() {
         return """
                 你负责预测用户下一步会对 Agent 说什么。用户消息是上一轮的提问，Agent 回复是上一轮的回答；
-                若给了历史对话，那是同一会话里更早的几轮，用来看清这件事要往哪里走；
-                若给了用户偏好，那是这位用户长期的习惯（怎么称呼、说什么语言、什么口气），写这一句时必须照着来。
+                若给了历史对话，那是同一会话里更早的几轮，用来看清这件事要往哪里走。
 
                 写法要求：
                 1. 用用户的口吻直接下要求，像提需求一样动宾开头，例如「给脚本加一个版本升级前先跑 compact 的提醒」。

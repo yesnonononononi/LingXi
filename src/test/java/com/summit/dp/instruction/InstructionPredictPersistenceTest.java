@@ -130,7 +130,7 @@ class InstructionPredictPersistenceTest {
         when(models.runtimeConfig(any(), any())).thenReturn(ModelConfig.builder()
                 .baseUrl("https://example.invalid/v1").apiKey("key").modelName("predict-model").build());
         return new InstructionServiceImpl(repository, sessions, messages, turns, pendingChats, userConfigs, models,
-                settings, gateway, new InstructionTextReader(JSON), () -> "");
+                settings, gateway, new InstructionTextReader(JSON));
     }
 
     private static List<SessionMessage> completedTurnMessages() {
