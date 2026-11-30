@@ -1557,6 +1557,54 @@ onBeforeUnmount(() => {
   disposeCommandContext?.();
 });
 
+/**
+ * 「打断当前执行并发送」（Ctrl/⌘+Enter）的等待态。
+ *
+ * <p><b>为什么必须先停止、等运行态落下再发</b>：会话还在跑时受理会把这句塞进待发送队列，
+ * 而停止入口会把队头暂停成「待确认」—— 用户按下这个键的意思明明是「别管刚才那轮，改按我说的做」，
+ * 结果却要先点一次「继续」。等运行态落下再发，这一轮走空闲直投，队列里不留任何残留。</p>
+ *
+ * <p>等待不能没有尽头：取消是协作式的（工具执行、MCP 调用等长阻塞点未必有检查点），
+ * 停不下来时必须明确告知，不能按了键什么也不发生。</p>
+ */
+const interruptSendPending = ref(false);
+let interruptSendTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** 等待上限：超过就放弃这次发送并告知原因，正文留在输入框里。 */
+const INTERRUPT_SEND_WAIT_MS = 30_000;
+
+/** 收起等待态（发送、超时、卸载三处共用），别让标志与定时器漏到下一条指令。 */
+const clearInterruptSend = (): void => {
+  interruptSendPending.value = false;
+  if (interruptSendTimer !== null) {
+    clearTimeout(interruptSendTimer);
+    interruptSendTimer = null;
+  }
+};
+
+const handleInterruptAndSend = (): void => {
+  if (!props.isSending) {
+    handleSend();
+    return;
+  }
+  // 已在等待中：连按不该重复发停止请求，也不该排队第二条发送。
+  if (interruptSendPending.value) return;
+  interruptSendPending.value = true;
+  interruptSendTimer = setTimeout(() => {
+    clearInterruptSend();
+    void notice(t('chat.input.interruptSendTimeout'));
+  }, INTERRUPT_SEND_WAIT_MS);
+  emit('stopGeneration');
+};
+
+watch(() => props.isSending, sending => {
+  if (sending || !interruptSendPending.value) return;
+  clearInterruptSend();
+  handleSend();
+});
+
+onBeforeUnmount(clearInterruptSend);
+
 const handleKeyDown = (e: KeyboardEvent) => {
   if (confirmationState.value.isOpen) {
     if (e.key === 'Enter') e.preventDefault();
@@ -1672,6 +1720,14 @@ const handleKeyDown = (e: KeyboardEvent) => {
   if (e.key === 'Backspace' && localSelectedAgentId.value && isEmpty) {
     e.preventDefault();
     clearSelectedAgent();
+    return;
+  }
+
+  // 打断并发送：与发送键共用一张绑定表，判定顺序必须在发送之前 ——
+  // 它是「发送 + 先停止」的超集，被发送分支吃掉就退化成普通入队。
+  if (!e.isComposing && shortcutRuntime.matches('interruptAndSend', e)) {
+    e.preventDefault();
+    handleInterruptAndSend();
     return;
   }
 

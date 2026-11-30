@@ -18,6 +18,7 @@ export const SHORTCUT_ACTIONS = [
   'newSession',
   'sendMessage',
   'insertNewline',
+  'interruptAndSend',
 ] as const;
 
 export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
@@ -48,6 +49,7 @@ export const SHORTCUT_SCOPES: Record<ShortcutAction, ShortcutScope> = {
   newSession: 'global',
   sendMessage: 'input',
   insertNewline: 'input',
+  interruptAndSend: 'input',
 };
 
 /** 全局分发只走这几个动作；新增动作时若漏了这里，它会被静默当成输入框专用。 */
@@ -62,6 +64,7 @@ export const DEFAULT_SHORTCUTS: ShortcutMap = {
   newSession: 'Mod+N',
   sendMessage: 'Enter',
   insertNewline: 'Shift+Enter',
+  interruptAndSend: 'Mod+Enter',
 };
 
 /** 内置动作的展示名（设置页优先用 i18n 文案，这里只是无文案时的兜底）。 */
@@ -72,6 +75,7 @@ const HOST_SHORTCUT_LABELS: Record<ShortcutAction, string> = {
   newSession: '新建会话',
   sendMessage: '发送消息',
   insertNewline: '输入框换行',
+  interruptAndSend: '打断当前执行并发送',
 };
 
 /** 动作归属：`host` 表示宿主内置，其余值一律是插件 id。 */
