@@ -380,7 +380,7 @@ test('初始化把 SQLite 迁移成 H2 开发库：产出 H2 库 + 迁移清单 
     fs.writeFileSync(path.join(source, 'config', 'models.json'), '[{"id":"123","name":"same-model"}]');
     const originalSettings = JSON.stringify([{ id: '1', dataDir: path.join(source, 'data'),
       skillDir: path.join(source, 'skill'), modelId: '123', accessMode: 'IN_WORKSPACE' }]);
-    fs.writeFileSync(path.join(source, 'config', 'user-configs.json'), originalSettings);
+    fs.writeFileSync(path.join(source, 'config', 'settings.json'), originalSettings);
     // 列名用 marker 而不是 value：VALUE 是 H2 2.x 的保留字，写成 value 会直接语法错误。
     // 迁移工具强制「源库每张表都必须在目标库存在」（SqliteToH2Migration.buildTablePlans），
     // 所以目标结构必须认识 canary。夹具 = 生产基线 DDL + canary 哨兵表；业务基线本身不动。
@@ -457,9 +457,9 @@ test('初始化把 SQLite 迁移成 H2 开发库：产出 H2 库 + 迁移清单 
     assert.equal(manifest.databaseSha256, manifest.h2MigrationSourceSha256,
       '库快照指纹必须与迁移清单里的源指纹一致（两者指向同一份 VACUUM INTO 快照）');
     assert.deepEqual(manifest.checkpointFiles.map(file => file.split(path.sep).join('/')), ['123/abc.json']);
-    assert.ok(manifest.configFiles.some(file => file.name === 'user-configs.json'));
-    assert.equal(fs.readFileSync(path.join(source, 'config', 'user-configs.json'), 'utf8'), originalSettings);
-    const copiedSettings = JSON.parse(fs.readFileSync(path.join(destination, 'config', 'user-configs.json'), 'utf8'));
+    assert.ok(manifest.configFiles.some(file => file.name === 'settings.json'));
+    assert.equal(fs.readFileSync(path.join(source, 'config', 'settings.json'), 'utf8'), originalSettings);
+    const copiedSettings = JSON.parse(fs.readFileSync(path.join(destination, 'config', 'settings.json'), 'utf8'));
     // 严格相等，只是比较前先规范成长名：PowerShell 改了副本里的 dataDir/skillDir 后回报的是
     // 长名（runneradmin），而 JS 侧的 destination 可能带 8.3 短名成分（RUNNER~1），
     // 直接比字符串就会假不等 —— 这是 CI 上红过的那条断言。

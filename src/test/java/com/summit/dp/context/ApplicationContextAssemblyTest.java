@@ -60,7 +60,7 @@ import static org.mockito.Mockito.mockingDetails;
         "lingxi.data.dir=D:/Code/LingXi/.run/tmp/ctx-verify/data",
         "lingxi.skill.dir=",
         "lingxi.config.sandbox-security.directory=.run/tmp/ctx-verify/security",
-        "lingxi.config.user-configs.path=D:/Code/LingXi/.run/tmp/ctx-verify/user-configs.json",
+        "lingxi.config.settings.path=D:/Code/LingXi/.run/tmp/ctx-verify/settings.json",
         "lingxi.config.mcp.path=D:/Code/LingXi/.run/tmp/ctx-verify/mcp.json",
         "lingxi.config.model.path=D:/Code/LingXi/.run/tmp/ctx-verify/models.json",
         "lingxi.config.personalization.path=D:/Code/LingXi/.run/tmp/ctx-verify/personalization.json",

@@ -36,7 +36,7 @@ class LocalDevelopmentLauncherTest {
     void sourceStartupUsesIsolatedDataAndConfigEvenWhenInstalledSettingsPointElsewhere() throws Exception {
         Path installedConfig = temporary.resolve("home/.lingxi/config");
         Files.createDirectories(installedConfig);
-        Files.writeString(installedConfig.resolve("user-configs.json"),
+        Files.writeString(installedConfig.resolve("settings.json"),
                 "[{\"id\":1,\"dataDir\":\"installed-data-must-not-be-used\"}]");
         SpringApplication application = new SpringApplication(EmptyConfiguration.class);
         application.setListeners(application.getListeners().stream()
@@ -53,7 +53,7 @@ class LocalDevelopmentLauncherTest {
             assertEquals(root + "/sandbox", environment.getProperty("lingxi.sandbox.state-directory"));
             assertEquals(root + "/logs", environment.getProperty("lingxi.log.dir"));
             assertEquals("8089", environment.getProperty("server.port"));
-            for (String key : new String[]{"user-configs", "mcp", "model", "provider", "personalization"}) {
+            for (String key : new String[]{"settings", "mcp", "model", "provider", "personalization"}) {
                 assertTrue(environment.getProperty("lingxi.config." + key + ".path").startsWith(root + "/config/"));
             }
             assertEquals(root + "/config", environment.getProperty("lingxi.config.sandbox-security.directory"));

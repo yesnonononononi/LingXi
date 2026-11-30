@@ -1,34 +1,26 @@
 package com.summit.dp.shared;
 
-import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.ddd.infrastructure.repository.json.JsonListCodec;
 import com.summit.dp.mcp.domain.model.Mcp;
 import com.summit.dp.mcp.domain.model.McpAuth;
-import com.summit.dp.mcp.infrastructure.persistence.mapper.McpMapper;
 import com.summit.dp.mcp.infrastructure.persistence.po.McpPO;
 import com.summit.dp.mcp.infrastructure.repository.McpRepositoryImpl;
-import com.summit.dp.model.Infrastructure.persistence.mapper.ModelConfigMapper;
 import com.summit.dp.model.Infrastructure.persistence.po.ModelConfigPO;
 import com.summit.dp.model.Infrastructure.repo.ModelConfigRepositoryImpl;
 import com.summit.dp.model.domain.model.ModelConfig;
 import com.summit.dp.personalization.domain.model.Personalization;
 import com.summit.dp.personalization.domain.model.ReplyStylePreset;
 import com.summit.dp.personalization.infrastructure.repository.PersonalizationRepositoryImpl;
-import com.summit.dp.shared.persistence.MyBatisTypeHandlers;
 import com.summit.dp.shared.support.H2TestDatabase;
 import com.summit.dp.user_configs.domain.model.UserConfig;
-import com.summit.dp.user_configs.infrastructure.persistence.mapper.UserConfigMapper;
 import com.summit.dp.user_configs.infrastructure.persistence.po.UserConfigPO;
 import com.summit.dp.user_configs.infrastructure.repository.UserConfigRepositoryImpl;
 import com.summit.dp.workflow.infrastructure.config.JsonConfig;
-import org.apache.ibatis.session.SqlSessionFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -51,9 +43,6 @@ import static org.junit.jupiter.api.Assertions.*;
 class JsonRepositoriesTest {
     @TempDir Path directory;
     private H2TestDatabase database;
-    private McpMapper mcpMapper;
-    private ModelConfigMapper modelMapper;
-    private UserConfigMapper userMapper;
     private McpRepositoryImpl mcps;
     private ModelConfigRepositoryImpl models;
     private UserConfigRepositoryImpl users;
@@ -61,27 +50,18 @@ class JsonRepositoriesTest {
     private PersonalizationRepositoryImpl personalizations;
 
     @BeforeEach
-    void setup() throws Exception {
+    void setup() {
         database = H2TestDatabase.create("JsonRepositoriesTest");
-        MybatisConfiguration configuration = new MybatisConfiguration();
-        configuration.setMapUnderscoreToCamelCase(true);
-        MyBatisTypeHandlers.registerAll(configuration);
-        configuration.addMapper(McpMapper.class);
-        configuration.addMapper(ModelConfigMapper.class);
-        configuration.addMapper(UserConfigMapper.class);
-        MybatisSqlSessionFactoryBean factory = new MybatisSqlSessionFactoryBean();
-        factory.setConfiguration(configuration);
-        factory.setDataSource(database);
-        SqlSessionFactory sessionFactory = factory.getObject();
-        SqlSessionTemplate session = H2TestDatabase.sqlSession(sessionFactory);
-        mcpMapper = session.getMapper(McpMapper.class);
-        modelMapper = session.getMapper(ModelConfigMapper.class);
-        userMapper = session.getMapper(UserConfigMapper.class);
         personalizations = new PersonalizationRepositoryImpl( path("personalization").toString());
-        mcps = new McpRepositoryImpl(mcpMapper, new ObjectMapper(), path("mcp").toString());
-        models = new ModelConfigRepositoryImpl(modelMapper, path("models").toString());
-        users = new UserConfigRepositoryImpl(userMapper, path("users").toString());
+        mcps = new McpRepositoryImpl(new ObjectMapper(), path("mcp").toString());
+        models = new ModelConfigRepositoryImpl(path("models").toString());
+        users = new UserConfigRepositoryImpl(path("users").toString());
         transaction = new TransactionTemplate(new DataSourceTransactionManager(database));
+    }
+
+    /** 造一份「升级前就存在」的文件：JSON 是唯一真源，历史记录只能从文件里来。 */
+    private static <P> void seed(Path file, Class<P> type, List<P> records) {
+        new JsonListCodec<>(type).write(file, records);
     }
 
     @AfterEach
@@ -112,20 +92,20 @@ class JsonRepositoriesTest {
 
     @Test
     void mcpOAuthConfigSurvivesLegacyJsonAndReopen() {
-        mcpMapper.insert(McpPO.builder()
+        seed(path("mcp"), McpPO.class, List.of(McpPO.builder()
                 .id(77L)
                 .name("oauth-legacy")
                 .transport("streamable-http")
                 .url("https://mcp.example.test")
                 .auth("{\"mode\":\"oauth\",\"clientId\":null,\"scopes\":[],\"authorizationServer\":null,\"oauth\":true}")
-                .build());
+                .build()));
         Mcp imported = mcps.findById(77L).orElseThrow();
         assertTrue(imported.resolveAuth().isOauth());
 
         imported.changeAuth(new McpAuth(McpAuth.MODE_OAUTH, "cid-1", List.of("read"), "https://auth.example.test"));
         mcps.updateById(imported);
 
-        McpRepositoryImpl reopened = new McpRepositoryImpl(mcpMapper, new ObjectMapper(), path("mcp").toString());
+        McpRepositoryImpl reopened = new McpRepositoryImpl(new ObjectMapper(), path("mcp").toString());
         Mcp reloaded = reopened.findById(77L).orElseThrow();
         assertTrue(reloaded.resolveAuth().isOauth());
         assertEquals("cid-1", reloaded.resolveAuth().clientId());
@@ -135,12 +115,12 @@ class JsonRepositoriesTest {
 
     @Test
     void providerSourceSurvivesImportReopenRollbackAndExplicitDisable() {
-        modelMapper.insert(ModelConfigPO.builder().id(44L).modelName("provider-model").baseUrl("http://localhost")
-                .providerConfigId(7L).useProvider(true).build());
+        seed(path("models"), ModelConfigPO.class, List.of(ModelConfigPO.builder().id(44L).modelName("provider-model").baseUrl("http://localhost")
+                .providerConfigId(7L).useProvider(true).build()));
         ModelConfig imported = models.findById(44L).orElseThrow();
         assertTrue(imported.isUseProvider());
         assertNull(imported.getApiKey());
-        ModelConfigRepositoryImpl reopened = new ModelConfigRepositoryImpl(modelMapper, path("models").toString());
+        ModelConfigRepositoryImpl reopened = new ModelConfigRepositoryImpl(path("models").toString());
         assertTrue(reopened.findById(44L).orElseThrow().isUseProvider());
         transaction.executeWithoutResult(status -> {
             ModelConfig pending = models.findById(44L).orElseThrow();
@@ -168,11 +148,11 @@ class JsonRepositoriesTest {
 
     @Test
     void visionSurvivesImportReopenAndTransactionRollback() {
-        modelMapper.insert(ModelConfigPO.builder().id(43L).modelName("custom-name").baseUrl("http://localhost")
-                .apiKey("key").vision(true).build());
+        seed(path("models"), ModelConfigPO.class, List.of(ModelConfigPO.builder().id(43L).modelName("custom-name").baseUrl("http://localhost")
+                .apiKey("key").vision(true).build()));
         ModelConfig imported = models.findById(43L).orElseThrow();
         assertTrue(imported.isVision());
-        ModelConfigRepositoryImpl reopened = new ModelConfigRepositoryImpl(modelMapper, path("models").toString());
+        ModelConfigRepositoryImpl reopened = new ModelConfigRepositoryImpl(path("models").toString());
         assertTrue(reopened.findById(43L).orElseThrow().isVision());
         transaction.executeWithoutResult(status -> {
             ModelConfig pending = models.findById(43L).orElseThrow();
@@ -189,20 +169,18 @@ class JsonRepositoriesTest {
     @Test
     void migratePreservesIdsCredentialsAndTimestamps() {
         Instant now = Instant.parse("2026-10-03T01:02:03Z");
-        modelMapper.insert(ModelConfigPO.builder().id(42L).modelName("模型甲").baseUrl("http://localhost")
-                .apiKey("secret").createTime(now).build());
-        mcpMapper.insert(McpPO.builder().id(8L).name("服务甲").transport("stdio").status(1)
-                .command("[\"node\",\"server.js\"]").env("{\"TOKEN\":\"secret\"}").createTime(now).build());
-        userMapper.insert(UserConfigPO.builder().id(1L).agentId(7L).modelId(42L).workspaceType("local")
-                .reasoningEffort("high").renderTheme("DARK").createTime(now).build());
+        seed(path("models"), ModelConfigPO.class, List.of(ModelConfigPO.builder().id(42L).modelName("模型甲").baseUrl("http://localhost")
+                .apiKey("secret").createTime(now).build()));
+        seed(path("mcp"), McpPO.class, List.of(McpPO.builder().id(8L).name("服务甲").transport("stdio").status(1)
+                .command("[\"node\",\"server.js\"]").env("{\"TOKEN\":\"secret\"}").createTime(now).build()));
+        seed(path("users"), UserConfigPO.class, List.of(UserConfigPO.builder().id(1L).agentId(7L).modelId(42L).workspaceType("local")
+                .reasoningEffort("high").renderTheme("DARK").createTime(now).build()));
         assertEquals("secret", models.findById(42L).orElseThrow().getApiKey());
         assertEquals(List.of("node", "server.js"), mcps.findById(8L).orElseThrow().getCommand());
         assertEquals(Map.of("TOKEN", "secret"), mcps.findByName(" 服务甲 ").orElseThrow().getEnv());
         assertEquals(7L, users.findSingleton().orElseThrow().getAgentId());
         assertEquals(now, new JsonListCodec<>(McpPO.class).read(path("mcp")).getFirst().getCreateTime());
-        modelMapper.deleteById(42L);
-        assertTrue(models.findById(42L).isPresent());
-        ModelConfigRepositoryImpl reopened = new ModelConfigRepositoryImpl(modelMapper, path("models").toString());
+        ModelConfigRepositoryImpl reopened = new ModelConfigRepositoryImpl(path("models").toString());
         assertEquals("模型甲", reopened.findById(42L).orElseThrow().getModelName());
     }
 

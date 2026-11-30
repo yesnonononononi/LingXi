@@ -1,10 +1,5 @@
 package com.summit.dp.user_configs.infrastructure.persistence.po;
 
-import com.baomidou.mybatisplus.annotation.FieldStrategy;
-import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableField;
-import com.baomidou.mybatisplus.annotation.TableId;
-import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -12,15 +7,18 @@ import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 
-/** UserConfig 持久化对象（单例行：主键固定为 1，表上无自增，见 chk_user_configs_singleton） */
+/**
+ * UserConfig 的 JSON 记录类型（settings.json 里的单条记录）。
+ *
+ * <p>库里已不再有 {@code user_configs} 表（V43 退休）：本类只承担 JSON 序列化，
+ * 主键固定为 {@code LocalInstance.SETTINGS_ROW_ID}，单例约束由仓储的插入校验保证。</p>
+ */
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@TableName("user_configs")
 public class UserConfigPO {
-    /** 单例行主键恒为 {@code LocalInstance.SETTINGS_ROW_ID}；表列非自增，必须显式赋值（INPUT）。 */
-    @TableId(type = IdType.INPUT)
+    /** 单例记录主键恒为 {@code LocalInstance.SETTINGS_ROW_ID}，插入时必须显式赋值。 */
     private Long id;
     private String workspaceType;
     /** 统一总权限档位（空值时兼容读取历史 commandApprovalPolicy / accessMode） */
@@ -66,7 +64,6 @@ public class UserConfigPO {
     /** 相邻两次重放的最长等待间隔毫秒数（空表示未设置，读取归一为 10 秒） */
     private Integer modelMaxRetryDelayMs;
     /** 插件启停与 single 槽位仲裁偏好 JSON */
-    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String pluginPrefsJson;
 
     private Integer status;

@@ -14,8 +14,8 @@ lingxi:
   sandbox:
     state-directory: ${lingxi.development.directory}/sandbox
   config:
-    user-configs:
-      path: ${lingxi.development.directory}/config/user-configs.json
+    settings:
+      path: ${lingxi.development.directory}/config/settings.json
     mcp:
       path: ${lingxi.development.directory}/config/mcp.json
     model:

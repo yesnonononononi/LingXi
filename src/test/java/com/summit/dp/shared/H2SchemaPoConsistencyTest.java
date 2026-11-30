@@ -44,10 +44,7 @@ class H2SchemaPoConsistencyTest {
             SessionPO.class,
             com.summit.dp.session.infrastructure.persistence.po.SessionMessagePO.class,
             com.summit.dp.session.infrastructure.persistence.po.SessionContextPO.class,
-            com.summit.dp.user_configs.infrastructure.persistence.po.UserConfigPO.class,
             com.summit.dp.toolcall.infrastructure.persistence.po.ToolCallPO.class,
-            com.summit.dp.model.Infrastructure.persistence.po.ModelConfigPO.class,
-            com.summit.dp.provider.infrastructure.persistence.po.ProviderConfigPO.class,
             com.summit.dp.workspace.infrastructure.persistence.po.WorkspacePO.class,
             com.summit.dp.agent.infrastructure.persistence.po.AgentPO.class,
             com.summit.dp.team.infrastructure.persistence.po.TeamPO.class,
@@ -58,7 +55,6 @@ class H2SchemaPoConsistencyTest {
             com.summit.dp.email.infrastructure.persistence.po.EmailPO.class,
             com.summit.dp.email.infrastructure.persistence.po.EmailMessagePO.class,
             com.summit.dp.email.infrastructure.persistence.po.EmailMessageReceiptPO.class,
-            com.summit.dp.mcp.infrastructure.persistence.po.McpPO.class,
             com.summit.dp.task.infrastructure.persistence.po.TaskPO.class,
             com.summit.dp.checklist.infrastructure.persistence.po.ChecklistPO.class,
             com.summit.dp.checklist.infrastructure.persistence.po.ChecklistStepPO.class,
@@ -101,9 +97,9 @@ class H2SchemaPoConsistencyTest {
             "scheduled_task.input_text",
             "scheduled_task.attachments");
 
-    /** 自增主键表（PO 侧 {@code IdType.AUTO}）；其余表主键由应用生成。 */
+    /** 自增主键表（PO 侧 {@code IdType.AUTO}）；其余表主键由应用生成。转 JSON 的四张表已随 V43 退休。 */
     private static final Set<String> IDENTITY_TABLES = Set.of(
-            "mcp", "provider_config", "model_config", "workspace", "session", "agent", "team", "execution",
+            "workspace", "session", "agent", "team", "execution",
             "execution_resume_task", "session_token_audit_item",
             // 指令预测（V15）：一轮一条，行只插入不更新。
             "instruction_predict");
@@ -134,8 +130,11 @@ class H2SchemaPoConsistencyTest {
     @DisplayName("PO 字段 ⊆ H2 基线列；基线声明的表集合 = 初始化器期望清单")
     void everyPoFieldExistsInH2Schema() throws IOException {
         Map<String, Set<String>> ddl = loadSchema();
-        assertEquals(new LinkedHashSet<>(H2SchemaInitializer.expectedTables()), new LinkedHashSet<>(ddl.keySet()),
-                "初始化器的期望表清单必须与基线脚本一致");
+        // 退休表在基线里仍有建表声明（历史 ALTER 依赖），但最终不该存在，口径上必须先剔除。
+        Set<String> surviving = new LinkedHashSet<>(ddl.keySet());
+        surviving.removeAll(H2SchemaInitializer.retiredTables());
+        assertEquals(new LinkedHashSet<>(H2SchemaInitializer.expectedTables()), surviving,
+                "初始化器的期望表清单必须与基线脚本一致（扣除已退休的表）");
 
         List<String> violations = new ArrayList<>();
         for (Class<?> po : PO_CLASSES) {
@@ -184,8 +183,8 @@ class H2SchemaPoConsistencyTest {
                         + "以及 instruction_predict.update_time（行只插入不更新、没有 touch 语义），其余必须带 ON UPDATE");
 
         // 22 = 原 SQLite 侧 17 张 touch 表 + pending_task（V23）+ token_usage_ledger / token_usage_summary（V25）
-        // + session_goal（V26）+ scheduled_task（V38）。
-        assertEquals("22", database.queryString(
+        // + session_goal（V26）+ scheduled_task（V38）；再减 4 张转 JSON 后退休的表（V43）。
+        assertEquals("18", database.queryString(
                         "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = 'PUBLIC'"
                                 + " AND COLUMN_NAME IN ('UPDATE_TIME', 'UPDATED_AT', 'UPDATE_AT')"
                                 + " AND CAST(COLUMN_ON_UPDATE AS VARCHAR) = 'CURRENT_TIMESTAMP'"),
@@ -337,11 +336,14 @@ class H2SchemaPoConsistencyTest {
         return database;
     }
 
-    /** 从脚本里解析唯一索引 → 列序（去掉 DESC 之类的排序修饰）。 */
+    /** 从脚本里解析唯一索引 → 列序（去掉 DESC 之类的排序修饰）；已退休的表不再产生索引期望。 */
     private Map<String, List<String>> uniqueIndexesOfScript() throws IOException {
         Map<String, List<String>> indexes = new LinkedHashMap<>();
         Matcher matcher = UNIQUE_INDEX.matcher(Files.readString(locateScript(), StandardCharsets.UTF_8));
         while (matcher.find()) {
+            if (H2SchemaInitializer.retiredTables().contains(matcher.group(2).toLowerCase(Locale.ROOT))) {
+                continue;
+            }
             List<String> columns = new ArrayList<>();
             for (String raw : matcher.group(3).split(",")) {
                 columns.add(raw.strip().split("\\s+")[0].toUpperCase(Locale.ROOT));

@@ -31,18 +31,26 @@ class H2SchemaMigrationTest {
     private final List<H2TestDatabase> databases = new ArrayList<>();
 
     @Test
-    void existingBaselineAddsImageSettingsWithoutRewritingItsChecksum() {
-        H2TestDatabase database = newDatabase("image-settings-upgrade");
+    void existingBaselineAddsIncrementalColumnsWithoutRewritingItsChecksum() {
+        H2TestDatabase database = newDatabase("incremental-upgrade");
         H2SchemaInitializer initializer = new H2SchemaInitializer();
         assertEquals(1, initializer.initialize(database, List.of(baselineScript())));
         assertEquals(loader.load(H2Storage.SCHEMA_LOCATION).size() - 1, initializer.initialize(database));
-        assertEquals("2", database.queryString("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS"
-                + " WHERE TABLE_SCHEMA='PUBLIC' AND TABLE_NAME='USER_CONFIGS'"
-                + " AND COLUMN_NAME IN ('IMAGE_MODEL_ID','IMAGE_GENERATION_MAX_CALLS')"));
-        assertEquals("10", database.queryString("SELECT COLUMN_DEFAULT FROM INFORMATION_SCHEMA.COLUMNS"
-                + " WHERE TABLE_SCHEMA='PUBLIC' AND TABLE_NAME='USER_CONFIGS'"
-                + " AND COLUMN_NAME='IMAGE_GENERATION_MAX_CALLS'"));
+        // V22 追加的会话置顶列：只验「增量脚本真的生效且列约束没走样」，不绑定易变的默认值文本。
+        assertEquals("1", database.queryString("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS"
+                + " WHERE TABLE_SCHEMA='PUBLIC' AND TABLE_NAME='SESSION' AND COLUMN_NAME='IS_PINNED'"),
+                "增量脚本追加的列必须存在");
+        assertEquals("NO", database.queryString("SELECT IS_NULLABLE FROM INFORMATION_SCHEMA.COLUMNS"
+                + " WHERE TABLE_SCHEMA='PUBLIC' AND TABLE_NAME='SESSION' AND COLUMN_NAME='IS_PINNED'"),
+                "置顶列必须 NOT NULL（可空会让排序出现两种语义）");
         assertEquals(0, initializer.initialize(database));
+        // 老库升级路径：V43 在已建好的库上也要把这四张空壳表删掉（不是只有全新库才干净）。
+        for (String table : H2SchemaInitializer.retiredTables()) {
+            assertEquals("0", database.queryString("SELECT COUNT(1) FROM INFORMATION_SCHEMA.TABLES"
+                            + " WHERE TABLE_SCHEMA = 'PUBLIC' AND UPPER(TABLE_NAME) = '"
+                            + table.toUpperCase(Locale.ROOT) + "'"),
+                    "老库升级后退休表也必须消失: " + table);
+        }
     }
 
     @Test
@@ -287,11 +295,11 @@ class H2SchemaMigrationTest {
     void partialSchemaIsCompletedOnRerun() {
         H2TestDatabase database = newDatabase("partial");
         SchemaScript baseline = baselineScript();
-        String mcpTable = loader.splitStatements(baseline).stream()
-                .filter(statement -> statement.contains("CREATE TABLE IF NOT EXISTS mcp "))
+        String teamTable = loader.splitStatements(baseline).stream()
+                .filter(statement -> statement.contains("CREATE TABLE IF NOT EXISTS team "))
                 .findFirst()
-                .orElseThrow(() -> new IllegalStateException("基线里找不到 mcp 建表语句"));
-        database.execute(mcpTable);
+                .orElseThrow(() -> new IllegalStateException("基线里找不到 team 建表语句"));
+        database.execute(teamTable);
 
         assertEquals(loader.load(H2Storage.SCHEMA_LOCATION).size(), new H2SchemaInitializer().initialize(database),
                 "已有部分表时仍必须执行脚本（幂等）");
@@ -336,6 +344,23 @@ class H2SchemaMigrationTest {
     }
 
     @Test
+    @DisplayName("退休脚本：JSON 化的四张配置表在基线建完后被删除，其余表照旧")
+    void retiredConfigTablesAreGoneAfterInitialization() {
+        H2TestDatabase database = newDatabase("retired");
+        new H2SchemaInitializer().initialize(database);
+
+        for (String table : H2SchemaInitializer.retiredTables()) {
+            assertEquals("0", database.queryString("SELECT COUNT(1) FROM INFORMATION_SCHEMA.TABLES"
+                            + " WHERE TABLE_SCHEMA = 'PUBLIC' AND UPPER(TABLE_NAME) = '"
+                            + table.toUpperCase(Locale.ROOT) + "'"),
+                    "配置已转 JSON 文件存储，表必须退场: " + table);
+        }
+        assertEquals("1", database.queryString("SELECT COUNT(1) FROM INFORMATION_SCHEMA.TABLES"
+                        + " WHERE TABLE_SCHEMA = 'PUBLIC' AND TABLE_NAME = 'WORKSPACE'"),
+                "未退休的表必须照旧存在");
+    }
+
+    @Test
     @DisplayName("初始化器内置的期望表清单与全部脚本声明的表集合完全一致（防两处漂移）")
     void expectedTablesMatchTheScript() {
         Pattern createTable = Pattern.compile(
@@ -347,8 +372,10 @@ class H2SchemaMigrationTest {
                 declared.add(matcher.group(1).toLowerCase(Locale.ROOT));
             }
         }
+        // 退休表在基线里仍有建表声明，但它们最终不该存在，所以口径要扣掉。
+        declared.removeAll(H2SchemaInitializer.retiredTables());
         assertEquals(declared, new LinkedHashSet<>(H2SchemaInitializer.expectedTables()),
-                "期望表清单必须与 db/h2 全部版本脚本声明的表集合一致");
+                "期望表清单必须与 db/h2 全部版本脚本声明的表集合一致（扣除已退休的表）");
     }
 
     @Test

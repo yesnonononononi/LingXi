@@ -1,8 +1,5 @@
 package com.summit.dp.mcp.infrastructure.persistence.po;
 
-import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableId;
-import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.extern.jackson.Jacksonized;
@@ -10,7 +7,7 @@ import lombok.extern.jackson.Jacksonized;
 import java.time.Instant;
 
 /**
- * Mcp 持久化对象。
+ * Mcp 的 JSON 记录类型（{@code mcp.json} 里的单条记录；库内的 {@code mcp} 表已由 V43 退休）。
  *
  * <p><b>存储决策：</b></p>
  * <ul>
@@ -27,9 +24,7 @@ import java.time.Instant;
 @Builder(toBuilder = true)
 @Jacksonized
 @Getter
-@TableName("mcp")
 public class McpPO {
-    @TableId(type = IdType.AUTO)
     private Long id;
     private String name;
     private String transport;

@@ -1,8 +1,5 @@
 package com.summit.dp.model.Infrastructure.persistence.po;
 
-import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableId;
-import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -10,13 +7,12 @@ import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 
+/** 模型配置的 JSON 记录类型（{@code models.json}）；库内的 {@code model_config} 表已由 V43 退休。 */
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@TableName("model_config")
 public class ModelConfigPO {
-    @TableId(type = IdType.AUTO)
     private Long id;
     private String baseUrl;
     private String apiKey;

@@ -21,6 +21,10 @@ public class SchemaScriptLoader {
     private static final Pattern DESTRUCTIVE = Pattern.compile(
             "(?im)^\\s*(?:DROP\\s+TABLE|TRUNCATE\\s+TABLE)\\b");
 
+    /** 退休脚本里唯一允许的语句形状：{@code DROP TABLE IF EXISTS a, b, c;}。 */
+    private static final Pattern RETIRE_DROP = Pattern.compile(
+            "^\\s*DROP\\s+TABLE\\s+IF\\s+EXISTS\\s+([\\w\\s,]+?)\\s*;\\s*$", Pattern.CASE_INSENSITIVE);
+
     /**
      * 读 classpath 上的全部版本脚本，按版本号升序。
      *
@@ -169,15 +173,41 @@ public class SchemaScriptLoader {
     /**
      * 拒绝破坏性脚本（{@code DROP TABLE} / {@code TRUNCATE TABLE}）。
      *
-     * @param script 待执行的脚本
-     * @throws IllegalStateException 命中破坏性语句
+     * <p>唯一的例外是登记过的退休脚本：只有它、且只能删清单内的表，才允许执行删表语句，
+     * 见 {@link SchemaRetirement}。</p>
+     *
+     * @param script     待执行的脚本
+     * @param retirement 退休契约；{@code null} 表示没有登记任何退休脚本
+     * @throws IllegalStateException 命中破坏性语句，或退休脚本越界
      */
-    public void requireNonDestructive(SchemaScript script) {
+    public void requireNonDestructive(SchemaScript script, SchemaRetirement retirement) {
         if (script == null) {
             throw new IllegalArgumentException("脚本不能为空");
         }
+        if (retirement != null && retirement.appliesTo(script)) {
+            requireRetirableDrops(script, retirement);
+            return;
+        }
         if (DESTRUCTIVE.matcher(script.content()).find()) {
             throw new IllegalStateException("建库脚本包含破坏性语句，已拒绝执行: " + script.filename());
+        }
+    }
+
+    /** 退休脚本只准删登记过的表：语句形状必须是 {@code DROP TABLE IF EXISTS}，表名必须落在清单内。 */
+    private void requireRetirableDrops(SchemaScript script, SchemaRetirement retirement) {
+        for (String statement : splitStatements(script)) {
+            Matcher matcher = RETIRE_DROP.matcher(statement);
+            if (!matcher.matches()) {
+                throw new IllegalStateException("退休脚本只允许 DROP TABLE IF EXISTS，已拒绝执行: "
+                        + script.filename() + "，语句=" + statement.strip());
+            }
+            for (String table : matcher.group(1).split(",")) {
+                String name = table.strip();
+                if (!retirement.isRetirable(name)) {
+                    throw new IllegalStateException("退休脚本试图删除未登记的表: " + name
+                            + "，脚本=" + script.filename());
+                }
+            }
         }
     }
 

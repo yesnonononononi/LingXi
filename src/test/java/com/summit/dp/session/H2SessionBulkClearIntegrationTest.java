@@ -54,13 +54,9 @@ class H2SessionBulkClearIntegrationTest {
 
     @Test
     void clearsAllSessionAndExecutionTablesAndDirectoriesWhilePreservingConfigs() throws Exception {
-        // 1. 插入重要配置与敏感信息表
-        database.execute("INSERT INTO provider_config (id, name, api_key) VALUES (1, 'openai', 'sk-secret')");
-        database.execute("INSERT INTO model_config (id, model_name, base_url, api_key) VALUES (1, 'gpt-4o', 'https://api.openai.com', 'sk-secret')");
+        // 1. 插入重要配置与敏感信息表（配置类表已转 JSON，库内只剩 agent / team / workspace）
         database.execute("INSERT INTO agent (id, name, prompt) VALUES (1, 'coder', 'You are a coder')");
         database.execute("INSERT INTO team (id, name) VALUES (1, 'core-team')");
-        database.execute("INSERT INTO user_configs (id, render_theme) VALUES (1, 'DARK')");
-        database.execute("INSERT INTO mcp (id, name) VALUES (1, 'github')");
         database.execute("INSERT INTO workspace (id, name, host_dir) VALUES (1, 'repo', '/ws')");
 
         // 2. 插入会话、执行、检查点、文件记录、上下文、审计、预测等衍生表
@@ -112,8 +108,7 @@ class H2SessionBulkClearIntegrationTest {
         }
 
         // 6. 验证重要配置与敏感信息表完整保留
-        for (String configTable : List.of(
-                "provider_config", "model_config", "agent", "team", "user_configs", "mcp", "workspace")) {
+        for (String configTable : List.of("agent", "team", "workspace")) {
             assertEquals("1", database.queryString("SELECT COUNT(1) FROM " + configTable),
                     "配置表不得被清空: " + configTable);
         }

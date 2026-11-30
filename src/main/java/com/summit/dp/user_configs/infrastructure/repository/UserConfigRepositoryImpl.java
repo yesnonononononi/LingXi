@@ -7,7 +7,6 @@ import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.user_configs.domain.model.ReasoningEffort;
 import com.summit.dp.user_configs.domain.model.UserConfig;
 import com.summit.dp.user_configs.domain.repository.UserConfigRepository;
-import com.summit.dp.user_configs.infrastructure.persistence.mapper.UserConfigMapper;
 import com.summit.dp.user_configs.infrastructure.persistence.po.UserConfigPO;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -23,9 +22,9 @@ import java.util.Optional;
 public class UserConfigRepositoryImpl extends AbstractJsonRepository<UserConfig, UserConfigPO>
         implements UserConfigRepository {
 
-    public UserConfigRepositoryImpl(UserConfigMapper mapper,
-                                    @Value("${lingxi.config.user-configs.path:${user.home}/.lingxi/config/user-configs.json}") String path) {
-        super(Path.of(path), UserConfigPO.class, () -> mapper.selectList(null));
+    public UserConfigRepositoryImpl(
+            @Value("${lingxi.config.settings.path:${user.home}/.lingxi/config/settings.json}") String path) {
+        super(Path.of(path), UserConfigPO.class);
     }
 
     @Override

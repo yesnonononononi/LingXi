@@ -70,7 +70,7 @@ class UserConfigDataDirPostProcessorTest {
     @DisplayName("配置文件不存在：保持 yaml 的值，不报错")
     void missingConfigFileKeepsConfiguredDataDir() {
         MockEnvironment environment = new MockEnvironment();
-        environment.setProperty("lingxi.config.user-configs.path", tempDir.resolve("absent.json").toString());
+        environment.setProperty("lingxi.config.settings.path", tempDir.resolve("absent.json").toString());
         environment.setProperty("lingxi.data.dir", tempDir.resolve("default-data").toString());
 
         postProcessor.postProcessEnvironment(environment, new SpringApplication(Object.class));
@@ -81,10 +81,10 @@ class UserConfigDataDirPostProcessorTest {
     @Test
     @DisplayName("设置行没写 dataDir：保持 yaml 的值")
     void settingsRowWithoutDataDirKeepsConfiguredOne() throws IOException {
-        Path configPath = tempDir.resolve("user-configs.json");
+        Path configPath = tempDir.resolve("settings.json");
         Files.writeString(configPath, "[ { \"id\": 1, \"renderTheme\": \"LIGHT\" } ]");
         MockEnvironment environment = new MockEnvironment();
-        environment.setProperty("lingxi.config.user-configs.path", configPath.toString());
+        environment.setProperty("lingxi.config.settings.path", configPath.toString());
         environment.setProperty("lingxi.data.dir", tempDir.resolve("default-data").toString());
 
         postProcessor.postProcessEnvironment(environment, new SpringApplication(Object.class));
@@ -95,10 +95,10 @@ class UserConfigDataDirPostProcessorTest {
     @Test
     @DisplayName("配置文件读坏了：回落 yaml 而不是让应用起不来")
     void brokenConfigFileFallsBackToConfiguredValue() throws IOException {
-        Path configPath = tempDir.resolve("user-configs.json");
+        Path configPath = tempDir.resolve("settings.json");
         Files.writeString(configPath, "{ 这不是数组 }");
         MockEnvironment environment = new MockEnvironment();
-        environment.setProperty("lingxi.config.user-configs.path", configPath.toString());
+        environment.setProperty("lingxi.config.settings.path", configPath.toString());
         environment.setProperty("lingxi.data.dir", tempDir.resolve("default-data").toString());
 
         postProcessor.postProcessEnvironment(environment, new SpringApplication(Object.class));
@@ -107,12 +107,12 @@ class UserConfigDataDirPostProcessorTest {
     }
 
     private MockEnvironment environmentWithSettingsRow(Path dataDir) throws IOException {
-        Path configPath = tempDir.resolve("user-configs.json");
+        Path configPath = tempDir.resolve("settings.json");
         // Windows 路径含反斜杠，写进 JSON 前必须转义，否则读到的是控制字符。
         String jsonPath = dataDir.toString().replace("\\", "\\\\");
         Files.writeString(configPath, "[ { \"id\": 1, \"dataDir\": \"" + jsonPath + "\" } ]");
         MockEnvironment environment = new MockEnvironment();
-        environment.setProperty("lingxi.config.user-configs.path", configPath.toString());
+        environment.setProperty("lingxi.config.settings.path", configPath.toString());
         environment.setProperty("lingxi.data.dir", tempDir.resolve("default-data").toString());
         return environment;
     }
@@ -120,12 +120,12 @@ class UserConfigDataDirPostProcessorTest {
     @Test
     @DisplayName("设置行里是非法路径：忽略它并回落 yaml，启动不能因此失败")
     void illegalDataDirInSettingsRowIsIgnored() throws IOException {
-        Path configPath = tempDir.resolve("user-configs.json");
+        Path configPath = tempDir.resolve("settings.json");
         // Windows 下 '<' 是非法路径字符：Path.of 会抛 InvalidPathException，
         // 若不在这一层吞掉，EnvironmentPostProcessor 失败会直接让应用起不来。
         Files.writeString(configPath, "[ { \"id\": 1, \"dataDir\": \"D:/bad<dir>/data\" } ]");
         MockEnvironment environment = new MockEnvironment();
-        environment.setProperty("lingxi.config.user-configs.path", configPath.toString());
+        environment.setProperty("lingxi.config.settings.path", configPath.toString());
         environment.setProperty("lingxi.data.dir", tempDir.resolve("default-data").toString());
 
         postProcessor.postProcessEnvironment(environment, new SpringApplication(Object.class));

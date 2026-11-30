@@ -55,7 +55,7 @@ class ImageGenerationFlowTest {
         registry.add("spring.datasource.driver-class-name",()->"org.h2.Driver");
         registry.add("lingxi.data.dir",()->ROOT.resolve("data").toString());
         registry.add("lingxi.skill.dir",()->"");
-        for(String setting:List.of("model","provider","user-configs","mcp","personalization"))
+        for(String setting:List.of("model","provider","settings","mcp","personalization"))
             registry.add("lingxi.config."+setting+".path",()->ROOT.resolve(setting+".json").toString());
         registry.add("lingxi.config.sandbox-security.directory",()->ROOT.resolve("security").toString());
     }
@@ -120,7 +120,7 @@ class ImageGenerationFlowTest {
             JsonNode settings=mapper.readTree(mvc.perform(get("/config/current")).andReturn().getResponse().getContentAsString()).path("data");
             assertEquals(image,settings.path("imageModelId").asLong());
             assertEquals(1,settings.path("imageGenerationMaxCalls").asInt());
-            assertEquals(image,mapper.readTree(ROOT.resolve("user-configs.json").toFile()).get(0).path("imageModelId").asLong());
+            assertEquals(image,mapper.readTree(ROOT.resolve("settings.json").toFile()).get(0).path("imageModelId").asLong());
             long workspace=postJson("/workspace/add",Map.of("name","生图工具验证","hostDir",work.toString())).path("data").asLong();
             Long sessionId=sessions.ensureDraft("生成帆船插画",workspace,null).getData().getId();
             JsonNode accepted=mapper.readTree(mvc.perform(multipart("/a/completion/commands").param("sessionId",sessionId.toString())

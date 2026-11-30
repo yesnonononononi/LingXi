@@ -2,7 +2,6 @@ package com.summit.dp.model.Infrastructure.repo;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.summit.ddd.infrastructure.repository.json.AbstractJsonRepository;
-import com.summit.dp.model.Infrastructure.persistence.mapper.ModelConfigMapper;
 import com.summit.dp.model.Infrastructure.persistence.po.ModelConfigPO;
 import com.summit.dp.model.domain.model.ModelConfig;
 import com.summit.dp.model.domain.repo.ModelConfigRepository;
@@ -21,9 +20,9 @@ import java.util.Optional;
 @Repository
 @Slf4j
 public class ModelConfigRepositoryImpl extends AbstractJsonRepository<ModelConfig, ModelConfigPO> implements ModelConfigRepository {
-    public ModelConfigRepositoryImpl(ModelConfigMapper mapper,
-                                     @Value("${lingxi.config.model.path:${user.home}/.lingxi/config/models.json}") String path) {
-        super(Path.of(path), ModelConfigPO.class, () -> mapper.selectList(null));
+    public ModelConfigRepositoryImpl(
+            @Value("${lingxi.config.model.path:${user.home}/.lingxi/config/models.json}") String path) {
+        super(Path.of(path), ModelConfigPO.class);
     }
 
     @Override

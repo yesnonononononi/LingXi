@@ -6,7 +6,6 @@ import com.summit.ddd.infrastructure.repository.json.AbstractJsonRepository;
 import com.summit.dp.mcp.domain.model.Mcp;
 import com.summit.dp.mcp.domain.model.McpAuth;
 import com.summit.dp.mcp.domain.repository.McpRepository;
-import com.summit.dp.mcp.infrastructure.persistence.mapper.McpMapper;
 import com.summit.dp.mcp.infrastructure.persistence.po.McpPO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -25,9 +24,9 @@ public class McpRepositoryImpl extends AbstractJsonRepository<Mcp, McpPO>
 
     private final ObjectMapper objectMapper;
 
-    public McpRepositoryImpl(McpMapper mapper, ObjectMapper objectMapper,
+    public McpRepositoryImpl(ObjectMapper objectMapper,
                              @Value("${lingxi.config.mcp.path:${user.home}/.lingxi/config/mcp.json}") String path) {
-        super(Path.of(path), McpPO.class, () -> mapper.selectList(null));
+        super(Path.of(path), McpPO.class);
         this.objectMapper = objectMapper;
     }
 

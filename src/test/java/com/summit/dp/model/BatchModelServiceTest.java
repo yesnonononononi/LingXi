@@ -1,6 +1,5 @@
 package com.summit.dp.model;
 
-import com.summit.dp.model.Infrastructure.persistence.mapper.ModelConfigMapper;
 import com.summit.dp.model.Infrastructure.repo.ModelConfigRepositoryImpl;
 import com.summit.dp.model.application.command.BatchModelCommand;
 import com.summit.dp.model.application.service.BatchModelService;
@@ -77,9 +76,7 @@ class BatchModelServiceTest {
     }
 
     private ModelConfigRepositoryImpl repository() {
-        ModelConfigMapper mapper = mock(ModelConfigMapper.class);
-        when(mapper.selectList(any())).thenReturn(List.of());
-        return new ModelConfigRepositoryImpl(mapper, directory.resolve("models.json").toString());
+        return new ModelConfigRepositoryImpl(directory.resolve("models.json").toString());
     }
 
     private ProviderConfigService providers() {

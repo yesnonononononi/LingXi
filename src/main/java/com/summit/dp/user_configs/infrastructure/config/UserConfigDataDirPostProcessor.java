@@ -28,11 +28,11 @@ import java.util.Map;
 @Slf4j
 public class UserConfigDataDirPostProcessor implements EnvironmentPostProcessor, Ordered {
 
-    private static final String CONFIG_PATH_KEY = "lingxi.config.user-configs.path";
+    private static final String CONFIG_PATH_KEY = "lingxi.config.settings.path";
     /** 设置行数据目录键：优先级最高。 */
     private static final String DATA_DIR_KEY = "lingxi.data.dir";
 
-    private static final String DEFAULT_CONFIG_PATH = "${user.home}/.lingxi/config/user-configs.json";
+    private static final String DEFAULT_CONFIG_PATH = "${user.home}/.lingxi/config/settings.json";
     private static final String DEFAULT_DATA_DIR = "${user.home}/.lingxi/data";
 
     @Override

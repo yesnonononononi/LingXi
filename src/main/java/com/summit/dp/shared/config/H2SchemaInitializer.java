@@ -1,6 +1,7 @@
 package com.summit.dp.shared.config;
 
 import com.summit.dp.shared.persistence.schema.SchemaInitializer;
+import com.summit.dp.shared.persistence.schema.SchemaRetirement;
 import com.summit.dp.shared.persistence.schema.SchemaScript;
 import com.summit.dp.shared.persistence.schema.SchemaScriptLoader;
 import com.summit.dp.shared.storage.H2Storage;
@@ -44,8 +45,8 @@ public class H2SchemaInitializer implements SchemaInitializer {
      * {@code H2SchemaPoConsistencyTest} 守着。</p>
      */
     private static final List<String> EXPECTED_TABLES = List.of(
-            "mcp", "provider_config", "model_config", "workspace", "session", "session_message",
-            "session_context", "user_configs", "agent", "team", "execution", "chat_turn", "tool_call",
+            "workspace", "session", "session_message",
+            "session_context", "agent", "team", "execution", "chat_turn", "tool_call",
             "execution_resume_task", "email", "email_message", "email_message_receipt",
             "runtime_config_revision", "task",
             "checklist", "checklist_step", "session_token_audit", "session_token_audit_item",
@@ -63,8 +64,22 @@ public class H2SchemaInitializer implements SchemaInitializer {
             // Agent 定时任务（V38）：调度配置、计数与运行快照。
             "scheduled_task");
 
-    /** 从 SQLite 抄过来的写法一律拒绝：自增、SQL 触发器体、切模式、虚拟列在 H2 都不成立。 */
-    private static final Pattern FORBIDDEN_IN_H2 = Pattern.compile(
+    /**
+     * 已转 JSON 文件存储、从库中退休的配置表。
+     *
+     * <p>基线脚本仍然声明它们（V2~V37 的 ALTER 依赖这些表存在），由退休脚本 {@code V43} 在最后统一删除。
+     * 期望表清单与一致性测试的口径都从这里剔除，否则会拿「脚本声明过、但已经退场」的表当缺失。</p>
+     */
+    private static final SchemaRetirement RETIREMENT = new SchemaRetirement(
+            "V43__retire_json_backed_config_tables.sql",
+            Set.of("mcp", "provider_config", "model_config", "user_configs"));
+
+    /** 已退休的表名（供一致性测试核对口径）。 */
+    public static Set<String> retiredTables() {
+        return RETIREMENT.retirableTables();
+    }
+
+    /** 从 SQLite 抄过来的写法一律拒绝：自增、SQL 触发器体、切模式、虚拟列在 H2 都不成立。 */    private static final Pattern FORBIDDEN_IN_H2 = Pattern.compile(
             "(?i)(?:\\bAUTOINCREMENT\\b|^\\s*CREATE\\s+TRIGGER\\b|\\bMODE\\s*=|\\bVIRTUAL\\b)");
 
     private static final Pattern CREATE_TABLE_NAME = Pattern.compile(
@@ -150,6 +165,8 @@ public class H2SchemaInitializer implements SchemaInitializer {
             Set<String> expected = new LinkedHashSet<>();
             for (SchemaScript script : ordered) {
                 expected.addAll(authoritative.getOrDefault(script.version(), declaredTables(script)));
+                // 退休脚本删掉的表不能算「期望存在」，否则删完立刻被判缺失。
+                expected.removeAll(RETIREMENT.retirableTables());
                 String appliedChecksum = applied.get(script.version());
                 if (appliedChecksum != null) {
                     // 口径无关比对：换行符差异（CRLF/LF）、历史直算口径与已登记的历史兼容指纹都算「同一脚本」，
@@ -201,7 +218,7 @@ public class H2SchemaInitializer implements SchemaInitializer {
 
     /** 逐条执行脚本语句；每条都做「非破坏性 + H2 兼容」检查，失败时指出第几条与语句开头。 */
     private void executeIdempotent(Connection connection, SchemaScript script) {
-        loader.requireNonDestructive(script);
+        loader.requireNonDestructive(script, RETIREMENT);
         List<String> statements = loader.splitStatements(script);
         if (statements.isEmpty()) {
             throw new IllegalStateException("H2 建库脚本里没有任何可执行语句: " + script.filename());

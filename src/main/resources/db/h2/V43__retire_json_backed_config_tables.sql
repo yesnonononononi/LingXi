@@ -1,0 +1,12 @@
+-- 配置类表退休（V43）
+--
+-- mcp / provider_config / model_config / user_configs 四张表已全部转为 JSON 文件存储，
+-- 库内只剩历史空壳，没有任何读写路径。数据位置：
+--   config/mcp.json、config/models.json、config/providers.json、config/settings.json
+--
+-- 为什么 V1 仍保留建表：V2~V37 里有 11 个脚本对这几张表做 ALTER，删掉建表会让全新库
+-- 在那些历史脚本上「表不存在」而建库失败。历史脚本一个字都不动，由本脚本在最后统一删除。
+--
+-- 为什么这里允许 DROP：本文件名登记在 H2SchemaInitializer 的退休契约里，只能删清单内的表；
+-- 其它脚本中的 DROP / TRUNCATE 仍然一律拒绝（见 SchemaScriptLoader#requireNonDestructive）。
+DROP TABLE IF EXISTS mcp, provider_config, model_config, user_configs;

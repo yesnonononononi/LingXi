@@ -23,7 +23,7 @@ public class SettingsDirectoryMigrator {
         Path to = normalize(toDir, "新的数据目录");
         throwIf(!from.equals(to), "H2 不支持运行期数据目录搬迁。请先停止应用，备份并复制整个数据目录（"
                 + H2Storage.DATABASE_FILE_NAME + "、checkpoints 与迁移凭据），再离线修改"
-                + " config/user-configs.json 中的 dataDir。目标目录=" + to);
+                + " config/settings.json 中的 dataDir。目标目录=" + to);
     }
 
     public void migrateSkillDir(String fromDir, String toDir) {

@@ -75,7 +75,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {
         "lingxi.data.dir=D:/Code/LingXi/.run/chat-controls/data", "lingxi.skill.dir=",
         "lingxi.config.sandbox-security.directory=.run/chat-controls/security",
-        "lingxi.config.user-configs.path=D:/Code/LingXi/.run/chat-controls/user-configs.json",
+        "lingxi.config.settings.path=D:/Code/LingXi/.run/chat-controls/settings.json",
         "lingxi.config.mcp.path=D:/Code/LingXi/.run/chat-controls/mcp.json",
         "lingxi.config.model.path=D:/Code/LingXi/.run/chat-controls/models.json",
         "lingxi.config.personalization.path=D:/Code/LingXi/.run/chat-controls/personalization.json",
