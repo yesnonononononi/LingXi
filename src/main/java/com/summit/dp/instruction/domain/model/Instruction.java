@@ -9,12 +9,20 @@ import java.time.Instant;
 @Getter
 @Builder
 public class Instruction {
+
+    /** 没有上下文投喂的基线口径（V43 之前的存量行）；度量分桶时它就是「旧口径」那桶。 */
+    public static final int BASELINE_PROMPT_VERSION = 1;
+
     private final Long id;
     private final Long sessionId;
     private final Long turnId;
     /** 生成这条预测的模型；换模型重测时同步更新，便于排查旧结果。 */
     private Long modelId;
     private String nextInstruction;
+    /** 生成时所用提示词与上下文的版本；度量按它分桶，不同版本不可混算。 */
+    private final int promptVersion;
+    /** 用户采纳该建议的时刻；为空表示未采纳。 */
+    private Instant acceptedAt;
     private final Instant createAt;
     private Instant updateAt;
 

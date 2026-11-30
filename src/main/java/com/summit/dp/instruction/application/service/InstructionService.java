@@ -12,4 +12,12 @@ public interface InstructionService {
      * 这些是「此刻不该预测」而不是错误。</p>
      */
     Result<InstructionVO> next(Long sessionId, Long turnId);
+
+    /**
+     * 记一次采纳（用户按 Tab 补全了这条建议）。
+     *
+     * <p>这是度量的正样本来源。上报本身是弱信号：同一轮重复上报幂等，预测行不存在时静默跳过，
+     * 绝不因此打断用户已经开始的输入。</p>
+     */
+    Result<Void> accept(Long sessionId, Long turnId);
 }

@@ -1,14 +1,12 @@
 package com.summit.dp.instruction.application.service.impl;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.conf.ModelConfig;
 import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.message.AiMessageEntity;
-import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.instruction.api.vo.InstructionVO;
 import com.summit.dp.instruction.application.service.InstructionService;
+import com.summit.dp.instruction.application.support.InstructionTextReader;
 import com.summit.dp.instruction.domain.model.Instruction;
 import com.summit.dp.instruction.domain.repository.InstructionRepository;
 import com.summit.dp.model.application.service.ModelChatGateway;
@@ -16,7 +14,6 @@ import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.session.application.port.PendingInputProbe;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.model.SessionMessage;
-import com.summit.dp.session.domain.model.SessionMessageType;
 import com.summit.dp.session.domain.repo.MessageRepository;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.exception.ClientException;
@@ -42,7 +39,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * 指令预测：拿已终态轮次的「用户提问 + Agent 终态正文」让模型猜用户下一句会说什么。
  *
- * <p>对外只有一个入口 {@code next}：有旧的就返回旧的，没有才生成 —— 每个轮次只产出一条预测。
+ * <p>对外只有两个入口：{@code next} 取（或生成）该轮的预测，{@code accept} 记一次采纳。
  * 同一轮只有一个请求能拿到生成权，锁内要复检「库里已生成」和「会话是否已经开跑新一轮」；
  * 跨进程与重启由 {@code (session_id, turn_id)} 唯一索引兜底。</p>
  * <p>不生成的情况（功能未开启、轮次未正常完成、队列里还有接力消息、子会话）统一返回空，不当成错误。</p>
@@ -57,6 +54,13 @@ public class InstructionServiceImpl implements InstructionService {
     private static final Duration PREDICT_TIMEOUT = Duration.ofSeconds(30);
     /** Agent 正文可能几万字，超出部分对预测没有价值，只取开头。 */
     private static final int MAX_CONTEXT_CHARS = 8_000;
+    /**
+     * 当前提示词与上下文的版本。
+     *
+     * <p>度量按它分桶：改了提示词或投喂的上下文就必须加一，否则新旧口径的样本混在一起算，
+     * 数字看着变好了其实什么都没变。存量行由 V43 补成 {@code 1}（无上下文的基线口径）。</p>
+     */
+    private static final int PROMPT_VERSION = 1;
     /**
      * 预测的落点必须是「用户向 Agent 提的要求」，不是「用户拿不准的问题」。
      *
@@ -84,7 +88,7 @@ public class InstructionServiceImpl implements InstructionService {
     private final ModelService modelService;
     private final SettingsProvider settingsProvider;
     private final ModelChatGateway chatGateway;
-    private final ObjectMapper json;
+    private final InstructionTextReader textReader;
     /** 正在生成预测的轮次（{@code sessionId:turnId}）：占位成功才算拿到这一轮的生成权，释放必须无条件。 */
     private final Set<String> generating = ConcurrentHashMap.newKeySet();
 
@@ -124,8 +128,8 @@ public class InstructionServiceImpl implements InstructionService {
         }
 
         List<SessionMessage> messages = messageRepository.findByTurnIds(sessionId, List.of(turnId));
-        String userText = lastUserText(messages);
-        String agentText = finalAgentText(messages);
+        String userText = textReader.lastUserText(messages);
+        String agentText = textReader.finalAgentText(messages);
         if (userText == null || agentText == null) {
             log.warn("指令预测跳过: reason=缺少用户消息或 Agent 终态正文, sessionId={}, turnId={}", sessionId, turnId);
             return Result.success(null);
@@ -133,6 +137,15 @@ public class InstructionServiceImpl implements InstructionService {
 
         Optional<Instruction> generated = generateOnce(sessionId, turnId, predicateModelId, userText, agentText);
         return Result.success(generated.map(this::toVO).orElse(null));
+    }
+
+    @Override
+    public Result<Void> accept(Long sessionId, Long turnId) {
+        throwIf(sessionId == null || turnId == null, "会话或轮次标识不能为空");
+        // 采纳上报是弱信号：命中 0 行（已采纳过 / 该轮没有预测行 / 轮次已过期）都不报错，
+        // 用户已经切到输入框，这里抛错只会弹一个他完全看不懂的提示。
+        instructionRepository.markAccepted(sessionId, turnId);
+        return Result.success(null);
     }
 
     /**
@@ -187,6 +200,7 @@ public class InstructionServiceImpl implements InstructionService {
                 .turnId(turnId)
                 .modelId(modelId)
                 .nextInstruction(prediction)
+                .promptVersion(PROMPT_VERSION)
                 .createAt(Instant.now())
                 .updateAt(Instant.now())
                 .build();
@@ -225,57 +239,6 @@ public class InstructionServiceImpl implements InstructionService {
         return message.text().strip();
     }
 
-    /** USER 行载荷是序列化后的 UserMessageEntity，取该轮最后一条非空文本。 */
-    private String lastUserText(List<SessionMessage> messages) {
-        for (int index = messages.size() - 1; index >= 0; index--) {
-            SessionMessage message = messages.get(index);
-            if (message.getType() != SessionMessageType.USER) {
-                continue;
-            }
-            UserMessageEntity user = parse(message.getText(), UserMessageEntity.class);
-            if (user != null && user.text() != null && !user.text().isBlank()) {
-                return user.text();
-            }
-        }
-        return null;
-    }
-
-    /**
-     * Agent 正文：该轮最后一条「无工具调用」的 AI 行文本。
-     *
-     * <p>工具循环里每次模型响应都会落一行 AI，带 toolCalls 的那些是中间态，
-     * 拿它们当正文会把工具调用参数喂给预测模型。</p>
-     */
-    private String finalAgentText(List<SessionMessage> messages) {
-        for (int index = messages.size() - 1; index >= 0; index--) {
-            SessionMessage message = messages.get(index);
-            if (message.getType() != SessionMessageType.AI) {
-                continue;
-            }
-            AiMessageEntity ai = parse(message.getText(), AiMessageEntity.class);
-            if (ai == null || ai.getToolCalls() != null && !ai.getToolCalls().isEmpty()) {
-                continue;
-            }
-            if (ai.text() != null && !ai.text().isBlank()) {
-                return ai.text();
-            }
-        }
-        return null;
-    }
-
-    /** 历史行可能是脏载荷；解析失败只跳过该行，不让整次预测失败。 */
-    private <T> T parse(String content, Class<T> type) {
-        if (content == null || content.isBlank()) {
-            return null;
-        }
-        try {
-            return json.readValue(content, type);
-        } catch (JsonProcessingException error) {
-            log.warn("指令预测跳过无法解析的消息行: type={}", type.getSimpleName());
-            return null;
-        }
-    }
-
     private String truncate(String text) {
         return text.length() <= MAX_CONTEXT_CHARS ? text : text.substring(0, MAX_CONTEXT_CHARS);
     }
@@ -288,9 +251,10 @@ public class InstructionServiceImpl implements InstructionService {
                 .build();
     }
 
-    private void throwIf(boolean condition, String err) {
+    /** 参数非法直接拒绝；其余「不该预测」的情形返回空数据。 */
+    private static void throwIf(boolean condition, String message) {
         if (condition) {
-            throw new ClientException(err);
+            throw new ClientException(message);
         }
     }
 }

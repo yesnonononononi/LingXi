@@ -10,6 +10,7 @@ import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.instruction.api.vo.InstructionVO;
 import com.summit.dp.instruction.application.service.impl.InstructionServiceImpl;
+import com.summit.dp.instruction.application.support.InstructionTextReader;
 import com.summit.dp.instruction.domain.model.Instruction;
 import com.summit.dp.instruction.domain.repository.InstructionRepository;
 import com.summit.dp.model.application.service.ModelChatGateway;
@@ -69,7 +70,7 @@ class InstructionPredictTest {
     private final AtomicInteger saveCount = new AtomicInteger();
     private final InstructionServiceImpl service = new InstructionServiceImpl(instructionRepository, sessionRepository,
             messageRepository, chatTurnRepository, pendingChats, userConfigService, modelService, settingsProvider,
-            chatGateway, JSON);
+            chatGateway, new InstructionTextReader(JSON));
 
     @BeforeEach
     void setUp() {
@@ -405,6 +406,22 @@ class InstructionPredictTest {
         assertThrows(ClientException.class, () -> service.next(SESSION_ID, TURN_ID));
 
         verify(instructionRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("采纳上报：委托仓储打标记，不做业务拦截")
+    void acceptIsDelegatedToRepository() {
+        service.accept(SESSION_ID, TURN_ID);
+
+        verify(instructionRepository).markAccepted(SESSION_ID, TURN_ID);
+    }
+
+    @Test
+    @DisplayName("采纳上报：缺少标识直接拒绝（弱信号也不接受脏参数）")
+    void acceptRequiresIdentifiers() {
+        assertThrows(ClientException.class, () -> service.accept(null, TURN_ID));
+        assertThrows(ClientException.class, () -> service.accept(SESSION_ID, null));
+        verify(instructionRepository, never()).markAccepted(any(), any());
     }
 
     /**

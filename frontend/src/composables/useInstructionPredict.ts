@@ -76,6 +76,13 @@ export function useInstructionPredict(facts: InstructionPredictFacts, idleMs = P
   let timer: ReturnType<typeof setTimeout> | null = null;
   /** 请求序号：迟到的响应不得覆盖后发目标的结果（切会话时最容易踩）。 */
   let sequence = 0;
+  /**
+   * 当前展示的建议属于哪一轮。
+   *
+   * <p>采纳上报必须带上它：只有「真的展示过建议」的采纳才是正样本，
+   * 用户手敲一句话不能算在预测头上。</p>
+   */
+  let suggestionTarget: {sessionId: string; turnId: string} | null = null;
 
   const target = computed(() => resolvePredictTarget({
     sessionId: facts.sessionId.value,
@@ -103,6 +110,21 @@ export function useInstructionPredict(facts: InstructionPredictFacts, idleMs = P
   const clear = (): void => {
     invalidate();
     suggestion.value = '';
+    suggestionTarget = null;
+  };
+
+  /**
+   * 用户按 Tab 采纳了建议：先清建议（内容已经进输入框了），再异步上报正样本。
+   *
+   * <p>顺序不能反：上报失败或慢都不该让占位文本多留一秒。</p>
+   */
+  const accept = (): void => {
+    const hadSuggestion = suggestion.value.trim() !== '';
+    const target = suggestionTarget;
+    clear();
+    if (hadSuggestion && target) {
+      void InstructionAPI.accept(target.sessionId, target.turnId).catch(() => undefined);
+    }
   };
 
   const request = async (sessionId: string, turnId: string, seq: number): Promise<void> => {
@@ -112,10 +134,12 @@ export function useInstructionPredict(facts: InstructionPredictFacts, idleMs = P
       const text = isOk(result.code) ? (result.data?.nextInstruction ?? '').trim() : '';
       // 换会话/换轮次的守卫已在 seq 上做过；这里只写非空结果，空表示「后端认为不值得预测」。
       suggestion.value = text;
+      suggestionTarget = text ? {sessionId, turnId} : null;
     } catch (error) {
       // 预测是锦上添花：失败静默，绝不打扰正在打字的用户。
       console.error('获取指令预测失败:', error);
       if (seq === sequence) suggestion.value = '';
+      suggestionTarget = null;
     }
   };
 
@@ -134,5 +158,5 @@ export function useInstructionPredict(facts: InstructionPredictFacts, idleMs = P
   // 只有挂在组件里才存在卸载钩子；纯函数式调用（单元测试 / 无宿主场景）不需要清理。
   if (getCurrentInstance()) onBeforeUnmount(invalidate);
 
-  return {suggestion, clear};
+  return {suggestion, clear, accept};
 }

@@ -417,7 +417,7 @@
               @updateTeam="handleUpdateTeam"
               @updateAgent="handleUpdateAgent"
               @updateMode="handleUpdateMode"
-              @applyPrediction="clearInstructionPrediction"
+              @applyPrediction="instructionAccept"
               @updateDraftEmpty="draftEmpty = $event"
               @inputBlur="saveDraftNow"
               @openModelEditor="handleOpenModelEditor"
@@ -1265,7 +1265,7 @@ const dockedPendingInteractions = computed(() => collectDockedPendingInteraction
 /** 输入框是否为空的镜像：预测闸门之一（有草稿就不该计时）。由 ChatInputArea 上抛。 */
 const draftEmpty = ref(true);
 
-const { suggestion: instructionPrediction, clear: clearInstructionPrediction } = useInstructionPredict({
+const { suggestion: instructionPrediction, accept: instructionAccept } = useInstructionPredict({
   sessionId: computed(() => localActiveId.value),
   rootSessionId: computed(() => currentActiveSession.value?.rootSessionId ?? null),
   turnId: lastTurnId,
