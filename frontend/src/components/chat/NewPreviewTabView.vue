@@ -177,11 +177,7 @@ const submitUrl = () => {
   gap: 8px;
   padding: 5px 8px 5px 12px;
   border-radius: 9999px;
-  background: var(--file-tab, #f4f4f5);
-  transition: background-color 150ms ease;
-}
-.new-tab-address-field:focus-within {
-  background: var(--file-hover, #e4e4e7);
+  background: var(--lx-field-bg);
 }
 .new-tab-address-input {
   flex: 1;
@@ -189,7 +185,7 @@ const submitUrl = () => {
   color: inherit;
 }
 .new-tab-address-input::placeholder {
-  color: var(--file-muted, #71717a);
+  color: var(--lx-field-placeholder);
 }
 .new-tab-address-go {
   display: grid;

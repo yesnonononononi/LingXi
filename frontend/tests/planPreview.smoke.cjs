@@ -159,7 +159,7 @@ const {default:App}=await import('./App.vue');createApp(App).mount('#app');windo
   assert.equal(await evaluate('document.querySelector("[data-testid=plan-preview-content]").textContent.includes("计划末尾校验标记")'), true, '右侧 Tab 长文不能截断');
 
   // 3. Tips 插入按钮测试
-  await run('(() => { const el = document.querySelector(".plan-tip-input"); el.value = "请先补充单元测试"; el.dispatchEvent(new Event("input", {bubbles: true})); })()');
+  await run('(() => { const el = document.querySelector(".plan-tip-row textarea"); el.value = "请先补充单元测试"; el.dispatchEvent(new Event("input", {bubbles: true})); })()');
   await click('[data-testid=plan-insert-tip]');
   assert.deepEqual(await evaluate('window.insertedTips'), ['请先补充单元测试'], '点击插入 Tip 应触发 sendToChat');
 

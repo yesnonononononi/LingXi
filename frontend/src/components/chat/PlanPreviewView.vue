@@ -5,6 +5,7 @@ import {DECIDE_TOOL_CALL_KEY} from '../../types/toolDecision';
 import {type CardTone, cardToneClass, CARD_ERROR_TEXT_CLASS} from '../../utils/cardUi';
 import {canDecideCard} from '../../utils/toolCallCard';
 import MarkdownRenderer from './MarkdownRenderer.vue';
+import LxInput from '../common/LxInput.vue';
 import {useI18n} from '../../i18n';
 
 const props = defineProps<{
@@ -109,12 +110,13 @@ const decide = async (approved: boolean) => {
         <span>{{ t('chat.plan.tipHeader') }}</span>
       </div>
       <div class="plan-tip-row">
-        <textarea
+        <LxInput
           v-model="tipText"
+          multiline
           rows="2"
           :placeholder="t('chat.plan.tipPlaceholder')"
-          class="plan-tip-input"
-        ></textarea>
+          class="w-full resize-none"
+        ></LxInput>
         <div class="plan-tip-actions">
           <button
             type="button"
@@ -229,21 +231,6 @@ const decide = async (approved: boolean) => {
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-.plan-tip-input {
-  width: 100%;
-  resize: none;
-  border-radius: 10px;
-  border: 1px solid var(--file-line, var(--lx-border-subtle));
-  background: var(--file-tab, var(--lx-surface-sunken));
-  color: inherit;
-  padding: 8px 12px;
-  font-size: var(--lx-font-size-md, 13px);
-  outline: none;
-  box-sizing: border-box;
-}
-.plan-tip-input:focus {
-  border-color: var(--lx-accent);
 }
 .plan-tip-actions {
   display: flex;

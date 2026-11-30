@@ -77,7 +77,7 @@ test('P4 面板强调面（CTA / 选中胶囊 / 属性栏 / 焦点环）必须�
   }
   const page = read(FILES.page);
   assert.match(ruleBody(page, '.address-go:hover:not(:disabled) {'), /var\(--file-/, '箭头 hover 高亮必须走令牌');
-  assert.match(ruleBody(page, '.address-input:focus-visible {'), /var\(--file-focus/, '输入框焦点环必须走 --file-focus');
+  assert.match(ruleBody(page, '.address-input {'), /var\(--lx-field-bg/, '地址栏底色必须与表单控件同一令牌（无边框控件不能自造底色）');
 });
 
 test('P5 打开地址的提交按钮内嵌在输入框末尾，而不是独立按钮', () => {
