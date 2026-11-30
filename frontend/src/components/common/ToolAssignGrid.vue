@@ -49,9 +49,10 @@ const toggleGroup = (group: ToolGroup): void => {
 </script>
 
 <template>
+  <!-- 高度随内容自由伸展：外层表单/弹窗本来就有自己的滚动区，这里再套一层限高会变成滚动里套滚动 -->
   <div
-    class="overflow-y-auto rounded-xl border border-lx-border bg-lx-surface-elevated"
-    :class="compact ? 'max-h-36 p-1.5' : 'max-h-48 p-2'"
+    class="rounded-xl border border-lx-border bg-lx-surface-elevated"
+    :class="compact ? 'p-1.5' : 'p-2'"
   >
     <section v-for="group in groups" :key="group.code" class="mb-2 last:mb-0">
       <header class="flex items-center justify-between gap-2 px-1 pb-1">
