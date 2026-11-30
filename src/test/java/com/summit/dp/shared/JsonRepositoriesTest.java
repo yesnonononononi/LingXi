@@ -2,6 +2,8 @@ package com.summit.dp.shared;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.ddd.infrastructure.repository.json.JsonListCodec;
+import com.summit.dp.agent.domain.model.Agent;
+import com.summit.dp.agent.infrastructure.repository.AgentRepositoryImpl;
 import com.summit.dp.mcp.domain.model.Mcp;
 import com.summit.dp.mcp.domain.model.McpAuth;
 import com.summit.dp.mcp.infrastructure.persistence.po.McpPO;
@@ -13,10 +15,14 @@ import com.summit.dp.personalization.domain.model.Personalization;
 import com.summit.dp.personalization.domain.model.ReplyStylePreset;
 import com.summit.dp.personalization.infrastructure.repository.PersonalizationRepositoryImpl;
 import com.summit.dp.shared.support.H2TestDatabase;
+import com.summit.dp.team.domain.model.Team;
+import com.summit.dp.team.infrastructure.repository.TeamRepositoryImpl;
 import com.summit.dp.user_configs.domain.model.UserConfig;
 import com.summit.dp.user_configs.infrastructure.persistence.po.UserConfigPO;
 import com.summit.dp.user_configs.infrastructure.repository.UserConfigRepositoryImpl;
 import com.summit.dp.workflow.infrastructure.config.JsonConfig;
+import com.summit.dp.workspace.domain.model.Workspace;
+import com.summit.dp.workspace.infrastructure.repository.WorkspaceRepositoryImpl;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -400,6 +406,49 @@ class JsonRepositoriesTest {
             assertThrows(IllegalStateException.class, () -> models.page(1, 10));
             assertEquals(invalid, Files.readString(path("models")));
         }
+    }
+
+    @Test
+    void workspacePagesNewestFirstAndReturnsLatestPerHostDir() {
+        WorkspaceRepositoryImpl workspaces = new WorkspaceRepositoryImpl(path("workspaces").toString());
+        Long first = workspaces.saveAndReturnId(new Workspace(null, "旧", "/repo"));
+        Long second = workspaces.saveAndReturnId(new Workspace(null, "新", "/repo"));
+        assertEquals(List.of(second, first),
+                workspaces.queryByPage(1, 10).getRecords().stream().map(Workspace::getId).toList(),
+                "列表口径必须是最近登记在前（退休前是 ORDER BY id DESC）");
+        assertEquals(List.of(first), workspaces.queryByPage(2, 1).getRecords().stream()
+                .map(Workspace::getId).toList());
+        assertEquals(2, workspaces.queryByPage(1, 10).getTotal());
+        assertEquals("新", workspaces.findByHostDir("/repo").getName(), "同目录多条取最新");
+        assertNull(workspaces.findByHostDir("/nowhere"));
+        assertEquals(2, workspaces.findAll().size());
+        assertEquals(2, workspaces.findByIds(List.of(first, second)).size());
+    }
+
+    @Test
+    void agentDelegatableFilterAndLargeTextSurviveReload() {
+        AgentRepositoryImpl agents = new AgentRepositoryImpl(new ObjectMapper(), path("agents").toString());
+        agents.save(Agent.builder().name("可委派").toolList(List.of("read_file", "write_file"))
+                .prompt("你是子代理").delegatable(true).status(1).build());
+        agents.save(Agent.builder().name("不可委派").toolList(List.of()).prompt("普通人设").delegatable(false).build());
+        assertEquals(List.of("可委派"), agents.findDelegatable().stream().map(Agent::getName).toList());
+        AgentRepositoryImpl reopened = new AgentRepositoryImpl(new ObjectMapper(), path("agents").toString());
+        Agent reloaded = reopened.findById(agents.findDelegatable().iterator().next().getId()).orElseThrow();
+        assertEquals(List.of("read_file", "write_file"), reloaded.getToolList());
+        assertEquals("你是子代理", reloaded.getPrompt());
+        assertTrue(reloaded.isDelegatable());
+    }
+
+    @Test
+    void teamMembersAndTimestampsSurviveReload() {
+        TeamRepositoryImpl teams = new TeamRepositoryImpl(path("teams").toString());
+        teams.save(Team.builder().name("核心团队").commanderAgentId(1L).agentIds(List.of(1L, 2L, 3L))
+                .description("desc").build());
+        TeamRepositoryImpl reopened = new TeamRepositoryImpl(path("teams").toString());
+        Team reloaded = reopened.findById(teams.queryByPage(1, 10).getRecords().getFirst().getId()).orElseThrow();
+        assertEquals(List.of(1L, 2L, 3L), reloaded.getAgentIds());
+        assertEquals(1L, reloaded.getCommanderAgentId());
+        assertNotNull(reloaded.getCreateAt());
     }
 
     @Test

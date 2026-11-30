@@ -1,40 +1,65 @@
 package com.summit.dp.agent.infrastructure.repository;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.summit.ddd.infrastructure.repository.AbstractRepository;
+import com.summit.ddd.infrastructure.repository.json.AbstractJsonRepository;
 import com.summit.dp.agent.domain.model.Agent;
 import com.summit.dp.agent.domain.repository.AgentRepository;
-import com.summit.dp.agent.infrastructure.persistence.mapper.AgentMapper;
 import com.summit.dp.agent.infrastructure.persistence.po.AgentPO;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Repository;
 
+import java.nio.file.Path;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 
-/** Agent 仓储实现 */
+/**
+ * Agent 仓储：JSON 文件存储（{@code agents.json}），库内 {@code agent} 表已由 V45 退休。
+ *
+ * <p>{@code toolList} 在记录里存 JSON 数组字符串，兼容历史数据的逗号分隔写法。</p>
+ */
 @Repository
 @Slf4j
-public class AgentRepositoryImpl extends AbstractRepository<Agent, AgentPO, Long>
+public class AgentRepositoryImpl extends AbstractJsonRepository<Agent, AgentPO>
         implements AgentRepository {
 
     private static final String SEPARATOR = ",";
 
-    private final AgentMapper mapper;
     private final ObjectMapper objectMapper;
 
-    public AgentRepositoryImpl(AgentMapper mapper, ObjectMapper objectMapper) {
-        this.mapper = mapper;
+    public AgentRepositoryImpl(ObjectMapper objectMapper,
+                               @Value("${lingxi.config.agent.path:${user.home}/.lingxi/config/agents.json}") String path) {
+        super(Path.of(path), AgentPO.class);
         this.objectMapper = objectMapper;
     }
 
     @Override
-    protected BaseMapper<AgentPO> mapper() {
-        return this.mapper;
+    protected Long resolveId(AgentPO po) {
+        return po.getId();
+    }
+
+    @Override
+    protected AgentPO prepareInsert(AgentPO po, long id) {
+        Instant now = Instant.now();
+        return po.toBuilder()
+                .id(id)
+                .createTime(po.getCreateTime() == null ? now : po.getCreateTime())
+                .updateTime(now)
+                .build();
+    }
+
+    @Override
+    protected AgentPO prepareUpdate(AgentPO previous, AgentPO replacement) {
+        return replacement.toBuilder()
+                .createTime(previous.getCreateTime())
+                .updateTime(Instant.now())
+                .build();
     }
 
     @Override
@@ -44,8 +69,10 @@ public class AgentRepositoryImpl extends AbstractRepository<Agent, AgentPO, Long
 
     @Override
     public Collection<Agent> findDelegatable() {
-        return mapper.selectList(new LambdaQueryWrapper<AgentPO>().eq(AgentPO::getDelegatable, true))
-                .stream().map(this::toModel).toList();
+        return store.access(false, records -> records.stream()
+                .filter(po -> Boolean.TRUE.equals(po.getDelegatable()))
+                .sorted(Comparator.comparing(AgentPO::getId))
+                .map(this::toModel).toList());
     }
 
     @Override
@@ -60,6 +87,8 @@ public class AgentRepositoryImpl extends AbstractRepository<Agent, AgentPO, Long
                 .avatar(po.getAvatar())
                 .delegatable(Boolean.TRUE.equals(po.getDelegatable()))
                 .status(po.getStatus())
+                .createAt(po.getCreateTime())
+                .updateAt(po.getUpdateTime())
                 .build();
     }
 
@@ -75,6 +104,8 @@ public class AgentRepositoryImpl extends AbstractRepository<Agent, AgentPO, Long
                .avatar(model.getAvatar())
                .delegatable(model.isDelegatable())
                .status(model.getStatus())
+               .createTime(model.getCreateAt())
+               .updateTime(model.getUpdateAt())
                .build();
     }
 
@@ -83,8 +114,9 @@ public class AgentRepositoryImpl extends AbstractRepository<Agent, AgentPO, Long
         String trimmed = raw.trim();
         if (trimmed.startsWith("[")) {
             try {
-                return objectMapper.readValue(trimmed, new TypeReference<List<String>>() {
+                List<String> tools = objectMapper.readValue(trimmed, new TypeReference<List<String>>() {
                 });
+                return tools == null ? List.of() : tools;
             } catch (Exception e) {
                 log.warn("工具列表不是合法 JSON，回退为逗号分隔解析: {}", trimmed);
             }

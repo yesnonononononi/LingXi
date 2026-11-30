@@ -45,9 +45,6 @@ class H2SchemaPoConsistencyTest {
             com.summit.dp.session.infrastructure.persistence.po.SessionMessagePO.class,
             com.summit.dp.session.infrastructure.persistence.po.SessionContextPO.class,
             com.summit.dp.toolcall.infrastructure.persistence.po.ToolCallPO.class,
-            com.summit.dp.workspace.infrastructure.persistence.po.WorkspacePO.class,
-            com.summit.dp.agent.infrastructure.persistence.po.AgentPO.class,
-            com.summit.dp.team.infrastructure.persistence.po.TeamPO.class,
             com.summit.dp.execution.infrastructure.persistence.po.ExecutionPO.class,
             com.summit.dp.execution.infrastructure.persistence.po.ExecutionResumeTaskPO.class,
             com.summit.dp.execution.infrastructure.persistence.po.RuntimeConfigRevisionPO.class,
@@ -79,8 +76,6 @@ class H2SchemaPoConsistencyTest {
             "task.command_text",
             "task.intention",
             "task.output",
-            "agent.prompt",
-            "agent.tool_list",
             "email_message.content",
             "checklist_step.content",
             "execution_resume_task.error_reason",
@@ -97,9 +92,9 @@ class H2SchemaPoConsistencyTest {
             "scheduled_task.input_text",
             "scheduled_task.attachments");
 
-    /** 自增主键表（PO 侧 {@code IdType.AUTO}）；其余表主键由应用生成。转 JSON 的四张表已随 V44 退休。 */
+    /** 自增主键表（PO 侧 {@code IdType.AUTO}）；其余表主键由应用生成。转 JSON 的配置表已随 V44、V45 退休。 */
     private static final Set<String> IDENTITY_TABLES = Set.of(
-            "workspace", "session", "agent", "team", "execution",
+            "session", "execution",
             "execution_resume_task", "session_token_audit_item",
             // 指令预测（V15）：一轮一条，行只插入不更新。
             "instruction_predict");
@@ -183,8 +178,8 @@ class H2SchemaPoConsistencyTest {
                         + "以及 instruction_predict.update_time（行只插入不更新、没有 touch 语义），其余必须带 ON UPDATE");
 
         // 22 = 原 SQLite 侧 17 张 touch 表 + pending_task（V23）+ token_usage_ledger / token_usage_summary（V25）
-        // + session_goal（V26）+ scheduled_task（V38）；再减 4 张转 JSON 后退休的表（V44）。
-        assertEquals("18", database.queryString(
+        // + session_goal（V26）+ scheduled_task（V38）；再减去转 JSON 后退休的表（V44 四张 + V45 三张）。
+        assertEquals("15", database.queryString(
                         "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = 'PUBLIC'"
                                 + " AND COLUMN_NAME IN ('UPDATE_TIME', 'UPDATED_AT', 'UPDATE_AT')"
                                 + " AND CAST(COLUMN_ON_UPDATE AS VARCHAR) = 'CURRENT_TIMESTAMP'"),

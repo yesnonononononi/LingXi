@@ -93,6 +93,12 @@ lingxi:
       path: ${user.home}/.lingxi/config/providers.json
     personalization:
       path: ${user.home}/.lingxi/config/personalization.json
+    agent:
+      path: ${user.home}/.lingxi/config/agents.json
+    workspace:
+      path: ${user.home}/.lingxi/config/workspaces.json
+    team:
+      path: ${user.home}/.lingxi/config/teams.json
   memory:
     # 高低水位：超过各层 max-tokens 高水位后，一次压缩/精简回上限的该比例（%）；instructions 用同一配置插值，别写死数字。
     compact-target-percent: 75

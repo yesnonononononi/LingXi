@@ -203,7 +203,7 @@ public class SchemaScriptLoader {
             }
             for (String table : matcher.group(1).split(",")) {
                 String name = table.strip();
-                if (!retirement.isRetirable(name)) {
+                if (!retirement.isRetirable(script.filename(), name)) {
                     throw new IllegalStateException("退休脚本试图删除未登记的表: " + name
                             + "，脚本=" + script.filename());
                 }

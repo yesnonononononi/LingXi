@@ -1,34 +1,56 @@
 package com.summit.dp.team.infrastructure.repository;
 
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.summit.ddd.infrastructure.repository.AbstractRepository;
+import com.summit.ddd.infrastructure.repository.json.AbstractJsonRepository;
 import com.summit.dp.team.domain.model.Team;
 import com.summit.dp.team.domain.repository.TeamRepository;
-import com.summit.dp.team.infrastructure.persistence.mapper.TeamMapper;
 import com.summit.dp.team.infrastructure.persistence.po.TeamPO;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Repository;
 
+import java.nio.file.Path;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 
-/** Team 仓储实现 */
+/**
+ * Team 仓储：JSON 文件存储（{@code teams.json}），库内 {@code team} 表已由 V45 退休。
+ *
+ * <p>成员名单存逗号分隔 id 串；{@code status} 是历史列，迁移前就没进领域模型，这里继续不映射。</p>
+ */
 @Repository
-public class TeamRepositoryImpl extends AbstractRepository<Team, TeamPO, Long>
+public class TeamRepositoryImpl extends AbstractJsonRepository<Team, TeamPO>
         implements TeamRepository {
 
     private static final String SEPARATOR = ",";
 
-    private final TeamMapper mapper;
-
-    public TeamRepositoryImpl(TeamMapper mapper) {
-        this.mapper = mapper;
+    public TeamRepositoryImpl(
+            @Value("${lingxi.config.team.path:${user.home}/.lingxi/config/teams.json}") String path) {
+        super(Path.of(path), TeamPO.class);
     }
 
     @Override
-    protected BaseMapper<TeamPO> mapper() {
-        return this.mapper;
+    protected Long resolveId(TeamPO po) {
+        return po.getId();
+    }
+
+    @Override
+    protected TeamPO prepareInsert(TeamPO po, long id) {
+        Instant now = Instant.now();
+        return po.toBuilder()
+                .id(id)
+                .createTime(po.getCreateTime() == null ? now : po.getCreateTime())
+                .updateTime(now)
+                .build();
+    }
+
+    @Override
+    protected TeamPO prepareUpdate(TeamPO previous, TeamPO replacement) {
+        return replacement.toBuilder()
+                .createTime(previous.getCreateTime())
+                .updateTime(Instant.now())
+                .build();
     }
 
     @Override

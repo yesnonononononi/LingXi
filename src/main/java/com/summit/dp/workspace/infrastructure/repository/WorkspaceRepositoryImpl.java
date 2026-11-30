@@ -1,34 +1,57 @@
 package com.summit.dp.workspace.infrastructure.repository;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.summit.ddd.infrastructure.repository.AbstractRepository;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.summit.ddd.infrastructure.repository.json.AbstractJsonRepository;
 import com.summit.dp.workspace.domain.model.Workspace;
 import com.summit.dp.workspace.domain.repository.WorkspaceRepository;
-import com.summit.dp.workspace.infrastructure.persistence.mapper.WorkspaceMapper;
 import com.summit.dp.workspace.infrastructure.persistence.po.WorkspacePO;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Repository;
 
+import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 
-/** 工作空间仓储实现：业务实体（枚举判别）与 PO（字符串落库）的双向映射 + MyBatis-Plus 读写。 */
+/**
+ * 工作空间仓储：JSON 文件存储（{@code workspaces.json}），库内 {@code workspace} 表已由 V45 退休。
+ *
+ * <p>列表口径是<b>最近登记在前</b>（{@code id} 倒序），与退休前的 {@code ORDER BY id DESC} 一致。
+ * 基类分页按 id 升序，故这里自己实现倒序分页——改口径会让侧栏项目顺序整体翻转。</p>
+ */
 @Repository
-public class WorkspaceRepositoryImpl extends AbstractRepository<Workspace, WorkspacePO, Long>
+public class WorkspaceRepositoryImpl extends AbstractJsonRepository<Workspace, WorkspacePO>
         implements WorkspaceRepository {
 
-    private final WorkspaceMapper mapper;
-
-    public WorkspaceRepositoryImpl(WorkspaceMapper mapper) {
-        this.mapper = mapper;
+    public WorkspaceRepositoryImpl(
+            @Value("${lingxi.config.workspace.path:${user.home}/.lingxi/config/workspaces.json}") String path) {
+        super(Path.of(path), WorkspacePO.class);
     }
 
     @Override
-    protected BaseMapper<WorkspacePO> mapper() {
-        return this.mapper;
+    protected Long resolveId(WorkspacePO po) {
+        return po.getId();
+    }
+
+    @Override
+    protected WorkspacePO prepareInsert(WorkspacePO po, long id) {
+        Instant now = Instant.now();
+        return po.toBuilder()
+                .id(id)
+                .createTime(po.getCreateTime() == null ? now : po.getCreateTime())
+                .updateTime(now)
+                .build();
+    }
+
+    @Override
+    protected WorkspacePO prepareUpdate(WorkspacePO previous, WorkspacePO replacement) {
+        return replacement.toBuilder()
+                .createTime(previous.getCreateTime())
+                .updateTime(Instant.now())
+                .build();
     }
 
     @Override
@@ -45,20 +68,31 @@ public class WorkspaceRepositoryImpl extends AbstractRepository<Workspace, Works
 
     @Override
     public Workspace findByHostDir(String hostDir) {
-        List<WorkspacePO> list = mapper.selectList(new QueryWrapper<WorkspacePO>()
-                .eq("host_dir", hostDir)
-                .orderByDesc("id"));
-        return list.isEmpty() ? null : toModel(list.get(0));
+        if (hostDir == null) return null;
+        return store.access(false, records -> records.stream()
+                        .filter(po -> hostDir.equals(po.getHostDir()))
+                        .max(Comparator.comparing(WorkspacePO::getId))
+                        .map(this::toModel)
+                        .orElse(null));
     }
 
     @Override
     public List<Workspace> findAll() {
-        return mapper.selectList(new QueryWrapper<>()).stream().map(this::toModel).toList();
+        return store.access(false, records -> records.stream()
+                .sorted(Comparator.comparing(WorkspacePO::getId))
+                .map(this::toModel).toList());
     }
 
     @Override
     public IPage<Workspace> queryByPage(int current, int size) {
-        return queryByPage(current, size, new LambdaQueryWrapper<WorkspacePO>().orderByDesc(WorkspacePO::getId));
+        return store.access(false, records -> {
+            Page<Workspace> page = new Page<>(Math.max(current, 1), Math.max(size, 1), records.size());
+            long offset = (page.getCurrent() - 1) * page.getSize();
+            page.setRecords(records.stream()
+                    .sorted(Comparator.comparing(WorkspacePO::getId).reversed())
+                    .skip(offset).limit(page.getSize()).map(this::toModel).toList());
+            return page;
+        });
     }
 
     @Override

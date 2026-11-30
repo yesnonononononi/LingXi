@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 真 H2 + 真磁盘目录验证：全量清空只清会话与执行衍生数据，保留团队/智能体/用户/模型/MCP/工作空间等配置表。
+ * 真 H2 + 真磁盘目录验证：全量清空只清会话与执行衍生数据，配置类数据（已在 JSON 文件里）不受影响。
  */
 class H2SessionBulkClearIntegrationTest {
 
@@ -53,13 +53,8 @@ class H2SessionBulkClearIntegrationTest {
     }
 
     @Test
-    void clearsAllSessionAndExecutionTablesAndDirectoriesWhilePreservingConfigs() throws Exception {
-        // 1. 插入重要配置与敏感信息表（配置类表已转 JSON，库内只剩 agent / team / workspace）
-        database.execute("INSERT INTO agent (id, name, prompt) VALUES (1, 'coder', 'You are a coder')");
-        database.execute("INSERT INTO team (id, name) VALUES (1, 'core-team')");
-        database.execute("INSERT INTO workspace (id, name, host_dir) VALUES (1, 'repo', '/ws')");
-
-        // 2. 插入会话、执行、检查点、文件记录、上下文、审计、预测等衍生表
+    void clearsAllSessionAndExecutionTablesAndDirectories() throws Exception {
+        // 1. 插入会话、执行、检查点、文件记录、上下文、审计、预测等衍生表
         database.execute("INSERT INTO session (id, name) VALUES (10, 's1')");
         database.execute("INSERT INTO session_message (id, session_id, type, content) VALUES (100, 10, 'USER', 'hi')");
         database.execute("INSERT INTO session_context (session_id, content) VALUES (10, 'ctx')");
@@ -75,7 +70,7 @@ class H2SessionBulkClearIntegrationTest {
         database.execute("INSERT INTO file_record (id, execution_id, version, file_path, diff, create_at) VALUES ('fr1', '500', 1, 'a.txt', 'diff', CURRENT_TIMESTAMP)");
         database.execute("INSERT INTO instruction_predict (session_id, turn_id, next_instruction) VALUES (10, 300, 'next')");
 
-        // 3. 创建对应的磁盘目录与文件
+        // 2. 创建对应的磁盘目录与文件
         for (String rel : List.of(
                 "checkpoints/500/abc.json",
                 "file-records/500/fr1.baseline",
@@ -90,7 +85,7 @@ class H2SessionBulkClearIntegrationTest {
         // 执行全量清空
         adapter.clearAllSessionData();
 
-        // 4. 验证 14 张会话/执行/衍生表全部清空
+        // 3. 验证 14 张会话/执行/衍生表全部清空
         for (String table : List.of(
                 "session", "session_message", "session_context",
                 "session_token_audit", "session_token_audit_item",
@@ -100,17 +95,11 @@ class H2SessionBulkClearIntegrationTest {
                     "表应已清空: " + table);
         }
 
-        // 5. 验证 5 个磁盘目录全部清空（根目录保留、内部无残留）
+        // 4. 验证 5 个磁盘目录全部清空（根目录保留、内部无残留）
         for (String dir : List.of("checkpoints", "file-records", "contexts", "images", "attachments")) {
             try (Stream<Path> children = Files.list(dataDir.resolve(dir))) {
                 assertTrue(children.findAny().isEmpty(), "目录应已清空: " + dir);
             }
-        }
-
-        // 6. 验证重要配置与敏感信息表完整保留
-        for (String configTable : List.of("agent", "team", "workspace")) {
-            assertEquals("1", database.queryString("SELECT COUNT(1) FROM " + configTable),
-                    "配置表不得被清空: " + configTable);
         }
     }
 }

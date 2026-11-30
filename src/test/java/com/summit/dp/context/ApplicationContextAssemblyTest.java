@@ -106,6 +106,7 @@ class ApplicationContextAssemblyTest {
     void allConfigurationRepositoriesUseJsonStorage() {
         assertEquals(Set.of("modelConfigRepositoryImpl", "providerConfigRepositoryImpl",
                 "personalizationRepositoryImpl", "mcpRepositoryImpl", "userConfigRepositoryImpl",
+                "agentRepositoryImpl", "workspaceRepositoryImpl", "teamRepositoryImpl",
                 "securityFilesRepository", "securityTerminalRepository", "securityNetRepository"),
                 context.getBeansOfType(AbstractJsonRepository.class).keySet());
         assertTrue(context.getBean("securityFilesRepository") instanceof AbstractJsonRepository);

@@ -35,7 +35,7 @@ const args = ['-Dfile.encoding=UTF-8', `-Duser.home=${state}`, '-jar', jar, `--s
   `--lingxi.sandbox.application-directory=${path.dirname(frontend)}`,
   `--lingxi.sandbox.state-directory=${path.join(state, 'sandbox')}`,
   `--lingxi.log.dir=${path.join(state, 'logs')}`];
-for (const config of ['settings', 'mcp', 'model', 'provider', 'personalization']) {
+for (const config of ['settings', 'mcp', 'model', 'provider', 'personalization', 'agent', 'workspace', 'team']) {
   args.push(`--lingxi.config.${config}.path=${path.join(state, `${config}.json`)}`);
 }
 args.push(`--lingxi.config.sandbox-security.directory=${path.join(state, 'security')}`);

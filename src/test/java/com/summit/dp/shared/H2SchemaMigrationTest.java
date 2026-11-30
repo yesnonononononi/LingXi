@@ -44,7 +44,7 @@ class H2SchemaMigrationTest {
                 + " WHERE TABLE_SCHEMA='PUBLIC' AND TABLE_NAME='SESSION' AND COLUMN_NAME='IS_PINNED'"),
                 "置顶列必须 NOT NULL（可空会让排序出现两种语义）");
         assertEquals(0, initializer.initialize(database));
-        // 老库升级路径：V44 在已建好的库上也要把这四张空壳表删掉（不是只有全新库才干净）。
+        // 老库升级路径：退休脚本在已建好的库上也要把配置表删掉（不是只有全新库才干净）。
         for (String table : H2SchemaInitializer.retiredTables()) {
             assertEquals("0", database.queryString("SELECT COUNT(1) FROM INFORMATION_SCHEMA.TABLES"
                             + " WHERE TABLE_SCHEMA = 'PUBLIC' AND UPPER(TABLE_NAME) = '"
@@ -125,16 +125,18 @@ class H2SchemaMigrationTest {
                 legacyV43Sql, loader.checksum(legacyV43Sql)));
         assertEquals(withLegacyV43.size(), initializer.initialize(database, withLegacyV43));
 
-        assertEquals(1, initializer.initialize(database),
-                "已撤回的 V43 不应阻断启动，生产脚本只应补执行 V44");
+        assertEquals(2, initializer.initialize(database),
+                "已撤回的 V43 不应阻断启动，生产脚本只应补执行 V44 与 V45");
         for (String table : H2SchemaInitializer.retiredTables()) {
             assertEquals("0", database.queryString("SELECT COUNT(1) FROM INFORMATION_SCHEMA.TABLES"
                             + " WHERE TABLE_SCHEMA = 'PUBLIC' AND UPPER(TABLE_NAME) = '"
                             + table.toUpperCase(Locale.ROOT) + "'"),
-                    "升级到 V44 后退休表必须消失: " + table);
+                    "升级到最新版后退休表必须消失: " + table);
         }
         assertEquals("V44__retire_json_backed_config_tables.sql",
                 database.queryString("SELECT script FROM schema_version WHERE version = 44"));
+        assertEquals("V45__retire_agent_workspace_team_tables.sql",
+                database.queryString("SELECT script FROM schema_version WHERE version = 45"));
         assertEquals(0, initializer.initialize(database));
     }
 
@@ -300,13 +302,13 @@ class H2SchemaMigrationTest {
         H2TestDatabase database = newDatabase("missing");
         SchemaScript baseline = baselineScript();
         String broken = baseline.content().replaceAll(
-                "(?s)CREATE TABLE IF NOT EXISTS team \\(.*?\\n\\);", "");
+                "(?s)CREATE TABLE IF NOT EXISTS chat_turn \\(.*?\\n\\);", "");
         assertTrue(broken.length() < baseline.content().length(), "变异必须真的删掉了一段");
 
         IllegalStateException failure = assertThrows(IllegalStateException.class,
                 () -> new H2SchemaInitializer().initialize(database,
                         List.of(new SchemaScript(1, baseline.filename(), broken, loader.checksum(broken)))));
-        assertTrue(failure.getMessage().contains("team"),
+        assertTrue(failure.getMessage().contains("chat_turn"),
                 "必须点名缺失的表，实际=" + failure.getMessage());
         assertEquals("0", database.queryString("SELECT COUNT(*) FROM schema_version"),
                 "期望表清单没过就绝不能登记版本");
@@ -315,7 +317,7 @@ class H2SchemaMigrationTest {
         assertEquals(loader.load(H2Storage.SCHEMA_LOCATION).size(), new H2SchemaInitializer().initialize(database),
                 "半建状态必须能靠重跑幂等脚本补齐");
         assertEquals("1", database.queryString(
-                "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'TEAM'"));
+                "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'CHAT_TURN'"));
     }
 
     @Test
@@ -323,11 +325,11 @@ class H2SchemaMigrationTest {
     void partialSchemaIsCompletedOnRerun() {
         H2TestDatabase database = newDatabase("partial");
         SchemaScript baseline = baselineScript();
-        String teamTable = loader.splitStatements(baseline).stream()
-                .filter(statement -> statement.contains("CREATE TABLE IF NOT EXISTS team "))
+        String chatTurnTable = loader.splitStatements(baseline).stream()
+                .filter(statement -> statement.contains("CREATE TABLE IF NOT EXISTS chat_turn "))
                 .findFirst()
-                .orElseThrow(() -> new IllegalStateException("基线里找不到 team 建表语句"));
-        database.execute(teamTable);
+                .orElseThrow(() -> new IllegalStateException("基线里找不到 chat_turn 建表语句"));
+        database.execute(chatTurnTable);
 
         assertEquals(loader.load(H2Storage.SCHEMA_LOCATION).size(), new H2SchemaInitializer().initialize(database),
                 "已有部分表时仍必须执行脚本（幂等）");
@@ -372,7 +374,7 @@ class H2SchemaMigrationTest {
     }
 
     @Test
-    @DisplayName("退休脚本：JSON 化的四张配置表在基线建完后被删除，其余表照旧")
+    @DisplayName("退休脚本：JSON 化的配置表在基线建完后被删除，其余表照旧")
     void retiredConfigTablesAreGoneAfterInitialization() {
         H2TestDatabase database = newDatabase("retired");
         new H2SchemaInitializer().initialize(database);
@@ -384,7 +386,7 @@ class H2SchemaMigrationTest {
                     "配置已转 JSON 文件存储，表必须退场: " + table);
         }
         assertEquals("1", database.queryString("SELECT COUNT(1) FROM INFORMATION_SCHEMA.TABLES"
-                        + " WHERE TABLE_SCHEMA = 'PUBLIC' AND TABLE_NAME = 'WORKSPACE'"),
+                        + " WHERE TABLE_SCHEMA = 'PUBLIC' AND TABLE_NAME = 'TASK'"),
                 "未退休的表必须照旧存在");
     }
 

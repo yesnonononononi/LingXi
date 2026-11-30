@@ -1,34 +1,29 @@
 package com.summit.dp.agent.infrastructure.persistence.po;
 
-import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableField;
-import com.baomidou.mybatisplus.annotation.TableId;
-import com.baomidou.mybatisplus.annotation.TableName;
-import com.summit.dp.shared.persistence.handler.LargeTextTypeHandler;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import org.apache.ibatis.type.JdbcType;
 
 import java.time.Instant;
 
-/** Agent 持久化对象 */
+/**
+ * Agent 的 JSON 记录类型（{@code agents.json} 里的单条记录；库内的 {@code agent} 表已由 V44 退休）。
+ *
+ * <p>{@code prompt} / {@code toolList} 在这里是普通字符串字段：JSON 存储不需要 CLOB 类型处理器，
+ * 大文本随整条记录一起落文件。</p>
+ */
 @Data
-@Builder
+@Builder(toBuilder = true)
 @NoArgsConstructor
 @AllArgsConstructor
-@TableName("agent")
 public class AgentPO {
-    @TableId(type = IdType.AUTO)
     private Long id;
     private String name;
     private Long modelId;
-    /** 工具清单 JSON：H2 侧 CLOB。 */
-    @TableField(jdbcType = JdbcType.CLOB, typeHandler = LargeTextTypeHandler.class)
+    /** 工具清单 JSON 字符串，如 ["read_file","write_file"] */
     private String toolList;
-    /** 系统提示词全文：H2 侧 CLOB。 */
-    @TableField(jdbcType = JdbcType.CLOB, typeHandler = LargeTextTypeHandler.class)
+    /** 系统提示词全文 */
     private String prompt;
     private String description;
     private String avatar;
