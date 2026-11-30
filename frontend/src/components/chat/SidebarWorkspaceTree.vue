@@ -40,7 +40,6 @@ import type {ProjectGroup} from '../../composables/sidebar/useSessionGrouping';
 import type {ChatSession, WorkspaceVO} from '../../types/chat';
 import type {SidebarTreeActions} from '../../types/sidebarSlots';
 import LxInput from '../common/LxInput.vue';
-import LxSkeleton from '../common/LxSkeleton.vue';
 
 defineOptions({ inheritAttrs: false });
 
@@ -144,6 +143,20 @@ const handleBranchedSelect = props.handleBranchedSelect;
 const handleBranchedToggle = props.handleBranchedToggle;
 
 /**
+ * 加载骨架的行宽（占行内容宽百分比）：只要错落感，不追求逐行复刻。
+ *
+ * <p>骨架行的外壳照抄**真实行**的类名，两套渲染路径各按各的实测尺寸走：
+ * 暗色是 `BranchedMenu` 头部行（行 x=22 / 高 28.8 / 14×14 图标在 x=28 / 文字 50 起），
+ * 亮色是分组行（行 x=8 / 高 31 / 12px 折叠箭头 + 16×16 文件夹图标 / 文字 58 起）。
+ * 不这么做的话，骨架切到内容时横竖各跳一下。</p>
+ */
+const SKELETON_WIDTHS = ['56%', '44%', '52%', '38%'] as const;
+/** 骨架行数：整屏工作区常见 3~4 个，多了反而像加载失败在刷屏。 */
+const SKELETON_ROWS = [1, 2, 3, 4] as const;
+/** 第 row 行的骨架条宽度：按行序循环取值，避免四行一样宽。 */
+const skeletonWidth = (row: number): string => SKELETON_WIDTHS[(row - 1) % SKELETON_WIDTHS.length];
+
+/**
  * 分组行（folder 项）点击：**只切换展开态**。
  *
  * <p>不能接 `handleSelectWorkspace`：那是「用户主动切项目」语义，会走
@@ -233,9 +246,25 @@ const emit = emitShim as TreeEmitShim;
 
       <!-- Expanded Workspace Tree View -->
       <div v-else class="space-y-0.5" data-slot="workspace-tree">
-        <!-- 加载中：两个分区都还没有权威内容，用骨架占位，不把「还没到」渲染成「分区是空的」 -->
-        <div v-if="workspacesLoading" data-slot="workspace-skeleton" class="pt-1">
-          <LxSkeleton variant="tree" :rows="4" :label="t('chat.sidebar.workspaceLoading')" />
+        <!-- 加载中：两个分区都还没有权威内容，用骨架占位，不把「还没到」渲染成「分区是空的」。
+             骨架行照抄真实行的外壳类名，两套主题各对齐各的实测尺寸（见 SKELETON_WIDTHS 注释）。 -->
+        <div v-if="workspacesLoading" data-slot="workspace-skeleton" role="status" aria-busy="true">
+          <span class="sr-only">{{ t('chat.sidebar.workspaceLoading') }}</span>
+          <div v-if="isDark" class="py-1 pl-3.5" aria-hidden="true">
+            <div v-for="row in SKELETON_ROWS" :key="`ws-skeleton-${row}`" class="flex items-center gap-2 h-[29px] px-1.5">
+              <span class="lx-skeleton h-3.5 w-3.5 shrink-0 rounded-md" />
+              <span class="lx-skeleton h-3 rounded-md" :style="{ width: skeletonWidth(row) }" />
+            </div>
+          </div>
+          <div v-else class="space-y-0.5" aria-hidden="true">
+            <div v-for="row in SKELETON_ROWS" :key="`ws-skeleton-${row}`" class="rounded-lg">
+              <div class="flex items-center gap-1.5 px-2.5 h-[31px]">
+                <span class="lx-skeleton h-3 w-3 shrink-0 rounded" />
+                <span class="lx-skeleton h-4 w-4 shrink-0 rounded-md" />
+                <span class="lx-skeleton h-4 rounded-md" :style="{ width: skeletonWidth(row) }" />
+              </div>
+            </div>
+          </div>
         </div>
 
         <!-- Empty State if no workspaces and no unassigned sessions -->
