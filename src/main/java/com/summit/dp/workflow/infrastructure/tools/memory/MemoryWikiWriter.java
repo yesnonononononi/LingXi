@@ -1,13 +1,11 @@
 package com.summit.dp.workflow.infrastructure.tools.memory;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.anno.Tool;
 import com.summit.core.anno.type.ObjectValue;
 import com.summit.core.anno.type.StringValue;
 import com.summit.core.anno.type.ToolProperty;
 import com.summit.core.anno.type.Value;
 import com.summit.core.anno.type.ValueType;
-import com.summit.core.compact.TokenEstimator;
 import com.summit.core.tool.ConcurrentPolicy;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
@@ -15,51 +13,67 @@ import com.summit.core.tool.ToolExecutor;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.tools.application.port.ToolCatalog;
+import com.summit.dp.workflow.infrastructure.tools.arguments.EditFileRequest;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
 import com.summit.dp.workflow.infrastructure.tools.arguments.WriteWikiArgument;
+import com.summit.dp.workflow.infrastructure.tools.file.edit.EditType;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.List;
 
 /**
- * 写入项目模块记忆 wiki 的专用工具：收口写后索引刷新与容量/重名提醒。
+ * 写入项目模块记忆 wiki 的专用工具：整篇写入与局部修改共用一条落盘链路。
  *
- * <p>超限与重名提醒直接附在本次工具回执里，既能当场反馈给模型整理或拆分，
- * 又不会改写既有对话历史去打穿提示词前缀缓存。</p>
+ * <p>职责切成两段：这里只做<b>前置校验</b>（参数结构与局部片段的定位参数），
+ * 落盘交给 {@link MemoryWikiManager}，<b>后置拼接</b>（容量估算、提醒、差异登记、回执）
+ * 交给 {@link WikiWriteReportAssembler}。局部修改复用 {@code edit_file} 的编辑内核，
+ * 但不复用它的执行器与回执，避免两套工具的校验文案互相污染。</p>
  */
 @Component
 @RequiredArgsConstructor
 @Tool(
         id = ToolCatalog.WRITE_WIKI,
         name = ToolCatalog.WRITE_WIKI,
-        description = "创建、覆盖或追加当前项目的记忆 wiki（自动刷新项目 wiki 索引）。"
-                + "返回写入摘要与 warnings 提醒（单篇超限、目录超 30 篇、疑似重名等）。",
+        description = "创建、覆盖、追加或局部修改当前项目的记忆 wiki（自动刷新项目 wiki 索引）。"
+                + "整篇写入用 CREATE/OVERRIDE/APPEND；只改既有正文的一小段时用 mode=EDIT，"
+                + "按 type/anchor/oldText/newText 定位，语义与 edit_file 一致。"
+                + "返回写入摘要、增删行数与 warnings 提醒（单篇超限、目录超 30 篇、疑似重名等）。",
         executor = MemoryWikiWriter.class,
         parameters = @ObjectValue(
                 properties = {
                         @ToolProperty(key = "wikiName", value = @Value(type = ValueType.STRING,
                                 description = "wiki 名称，相对 wiki 根目录、含 .md 扩展名，如 记忆系统.md 或 子目录/模块.md；"
                                         + "不要带 .lingxi/memory/wiki 前缀。")),
-                        @ToolProperty(key = "content", value = @Value(type = ValueType.STRING,
-                                description = "写入的 Markdown 正文或追加片段；APPEND 模式下不会自动补换行。")),
                         @ToolProperty(key = "mode", value = @Value(type = ValueType.STRING,
-                                description = "写入模式：CREATE 仅新建（存在则报错），OVERRIDE 新建或覆盖全文（默认），APPEND 末尾追加。",
-                                stringValue = @StringValue(enums = {"CREATE", "OVERRIDE", "APPEND"})))
+                                description = "写入模式：CREATE 仅新建（存在则报错），OVERRIDE 新建或覆盖全文（默认），"
+                                        + "APPEND 末尾追加，EDIT 在既有正文上局部修改。",
+                                stringValue = @StringValue(enums = {"CREATE", "OVERRIDE", "APPEND", "EDIT"}))),
+                        @ToolProperty(key = "content", value = @Value(type = ValueType.STRING,
+                                description = "整篇正文或追加片段；CREATE/OVERRIDE 必填（可为空串），APPEND 必填且不自动补换行，"
+                                        + "EDIT 模式忽略此字段。")),
+                        @ToolProperty(key = "type", value = @Value(type = ValueType.STRING,
+                                description = "仅 mode=EDIT 时必填的局部修改类型：REPLACE 用 newText 替换 oldText；"
+                                        + "INSERT_BEFORE/INSERT_AFTER 在 anchor 前后插入 newText（不自动补换行）；DELETE 删除 oldText。",
+                                stringValue = @StringValue(enums = {"REPLACE", "INSERT_BEFORE", "INSERT_AFTER", "DELETE"}))),
+                        @ToolProperty(key = "anchor", value = @Value(type = ValueType.STRING,
+                                description = "仅 INSERT_BEFORE / INSERT_AFTER 使用：插入位置的锚点片段，必须全文唯一；"
+                                        + "与 oldText 一样是文本片段而非整行，需要独占一行时把换行写进 newText。")),
+                        @ToolProperty(key = "oldText", value = @Value(type = ValueType.STRING,
+                                description = "仅 REPLACE / DELETE 使用：被替换或删除的原文片段，必须全文唯一。")),
+                        @ToolProperty(key = "newText", value = @Value(type = ValueType.STRING,
+                                description = "仅 REPLACE / INSERT_* 使用：替换或插入的新文本；DELETE 忽略此字段。"))
                 },
-                required = {"wikiName", "content"}),
+                required = {"wikiName"}),
         concurrentPolicy = ConcurrentPolicy.SERIAL_MUTATION,
         maxOutput = 2_000,
         timeout = 30L)
 public class MemoryWikiWriter implements ToolExecutor {
 
-    private final ObjectMapper objectMapper;
     private final ObjectProvider<MemoryWikiManager> managers;
-    private final TokenEstimator tokenEstimator;
+    private final WikiWriteReportAssembler reportAssembler;
 
     @Override
     public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {
@@ -76,56 +90,47 @@ public class MemoryWikiWriter implements ToolExecutor {
 
         WriteWikiArgument argument = ToolArgumentReader.read(toolExecution.getArgs(), WriteWikiArgument.class);
         throwIf(argument.getWikiName() == null || argument.getWikiName().isBlank(), "记忆 wiki 名称不能为空");
-        throwIf(argument.getContent() == null, "写入记忆 wiki 时必须提供 content");
+
         MemoryWikiManager.WriteMode mode = MemoryWikiManager.WriteMode.parse(argument.getMode());
+        EditFileRequest localEdit = null;
+        if (mode.localEdit()) {
+            localEdit = localEditOf(argument);
+        } else {
+            throwIf(argument.getContent() == null, "写入记忆 wiki 时必须提供 content；只想改一小段请使用 mode=EDIT");
+        }
 
         MemoryWikiManager manager = managers.getObject();
-        MemoryWikiManager.WriteOutcome outcome = manager.writeWiki(
-                toolExecution.getWorkspace(), argument.getWikiName(), mode, argument.getContent());
-
-        String finalContent = outcome.finalContent();
-        boolean empty = finalContent == null || finalContent.isEmpty();
-        int estimatedTokens = empty ? 0 : tokenEstimator.estimateText(finalContent);
-        int maxTokens = manager.getMaxTokens();
-        int lines = empty ? 0 : (int) finalContent.lines().count();
-        List<String> warnings = buildWarnings(outcome, estimatedTokens, maxTokens, manager.getCompactTargetTokens());
-
-        WriteResult payload = new WriteResult(
-                outcome.wikiName(),
-                mode.name(),
-                outcome.created(),
-                lines,
-                estimatedTokens,
-                maxTokens,
-                outcome.totalWikis(),
-                warnings);
-        return ToolExecuteResult.success(objectMapper.writeValueAsString(payload));
+        MemoryWikiManager.WriteOutcome outcome = manager.writeWiki(toolExecution.getWorkspace(),
+                new MemoryWikiManager.WriteCommand(argument.getWikiName(), mode, argument.getContent(), localEdit));
+        return reportAssembler.assemble(toolExecution, manager, outcome);
     }
 
-    private List<String> buildWarnings(MemoryWikiManager.WriteOutcome outcome, int estimatedTokens,
-                                       int maxTokens, int targetTokens) {
-        List<String> warnings = new ArrayList<>();
-        if (maxTokens > 0 && estimatedTokens > maxTokens) {
-            warnings.add("【单篇 wiki 超限提醒】当前估算 " + estimatedTokens + " token，已超过 " + maxTokens
-                    + " token 高水位上限；请一次精简至 " + targetTokens
-                    + " token 以内（低水位目标）或按子域拆分成多篇 wiki，避免后续每次写入反复超限。");
+    /**
+     * 局部修改的入口校验：字段与 {@code edit_file} 同名同义，文案却指向 wiki 写入，
+     * 否则模型定位失败时容易切去改文件工具。
+     *
+     * <p>这里只管「类型是否认得」，片段能不能唯一定位交给编辑内核 —— 它同样在落盘之前，
+     * 失败不会留下半截文件。</p>
+     */
+    private EditFileRequest localEditOf(WriteWikiArgument argument) {
+        String type = argument.getType();
+        throwIf(type == null || type.isBlank(),
+                "局部修改必须提供 type：REPLACE / INSERT_BEFORE / INSERT_AFTER / DELETE");
+        try {
+            EditType.fromString(type);
+        } catch (IllegalArgumentException unsupported) {
+            throw new ClientException("不支持的局部修改类型: " + type
+                    + "，仅支持 REPLACE / INSERT_BEFORE / INSERT_AFTER / DELETE");
         }
-        if (outcome.created() && outcome.totalWikis() > MemoryWikiLimits.MAX_ENTRIES) {
-            warnings.add("【wiki 目录超限提醒】当前项目共有 " + outcome.totalWikis() + " 篇 wiki，超过默认目录上限 "
-                    + MemoryWikiLimits.MAX_ENTRIES + " 篇；新增篇目不会出现在默认目录中，建议合并同域模块 wiki。");
-        }
-        if (outcome.created() && !outcome.similarNames().isEmpty()) {
-            warnings.add("【疑似重名 wiki 提醒】目录中已存在相近篇目："
-                    + String.join("、", outcome.similarNames()) + "；若属同一模块请考虑合并，避免知识分裂。");
-        }
-        return List.copyOf(warnings);
+        return EditFileRequest.builder()
+                .type(type)
+                .anchor(argument.getAnchor())
+                .oldText(argument.getOldText())
+                .newText(argument.getNewText())
+                .build();
     }
 
     private void throwIf(boolean condition, String err) {
         if (condition) throw new ClientException(err);
-    }
-
-    public record WriteResult(String wikiName, String mode, boolean created, int lines,
-                              int estimatedTokens, int maxTokens, int totalWikis, List<String> warnings) {
     }
 }

@@ -57,11 +57,16 @@ MemoryLoader.resolve(loaders, workspace, history)   ← 根会话与子 Agent �
 | --- | --- | --- | --- |
 | `load_memory` | `wikiName`（省略＝列目录）、`startLine`、`endLine` | `maxOutput=5000`；正文超 `SAFE_BODY_CHARS=4500` 或显式给行号时按 `N: 内容` 分行输出并续读 | 目录：`{total, returned, wikis, mergeReminder?}`；正文：原文或带行号片段 |
 | `search_wiki` | 关键词 | 关键词超 256 字符截断后照常检索；结果最多 30 条；输出 ≤12000 字符 | 命中篇名 + 片段；`total > returned` 表示被裁剪 |
-| `write_wiki` | `wikiName`、`content`、`mode` | `timeout=30s`、`maxOutput=2000` | `{wikiName, mode, created, lines, estimatedTokens, maxTokens, totalWikis, warnings}` |
+| `write_wiki` | `wikiName`；整篇写入用 `content` + `mode`（CREATE/OVERRIDE/APPEND）；局部修改用 `mode=EDIT` + `type`/`anchor`/`oldText`/`newText`（与 `edit_file` 同名同义） | `timeout=30s`、`maxOutput=2000` | `{wikiName, mode, created, lines, estimatedTokens, maxTokens, totalWikis, plusLines, minusLines, warnings}`，`toolMetaData.fileEdit` 供前端定位差异 |
 | `write_user_memory` | `content`、`mode` | `timeout=120s`、`maxOutput=2000` | `{mode, lines, estimatedTokens, maxTokens, compacted, warnings}` |
 
 - **`write_user_memory` 的 `timeout` 必须 ≥120s**：落盘后可能同步发起一次旁路精简（压缩模型单次超时 60s），
   30s 会把「已经写成功」误判成超时；`write_wiki` 不触发旁路精简，保持 `30s`。
+- **局部修改复用文件工具的编辑内核**（`write_wiki` 的 `mode=EDIT`）：`MemoryWikiManager` 只管路径归属、命名规范与
+  存在性，正文计算分别交给 `FileEditor`（`REPLACE`/`INSERT_*`/`DELETE`，与 `edit_file` 同一套定位与唯一性校验）
+  或 `FileWriter`（整篇模式）；两者都是纯计算，于是定位失败、片段不合法全部发生在落盘之前，磁盘零副作用。
+  落盘后的容量估算、超限/目录/重名提醒与差异登记由 `WikiWriteReportAssembler` 拼成回执，
+  wiki 侧因此不依赖 `edit_file` 的执行器，两套工具的参数校验与错误文案互不污染。
 - 参数统一走 `ToolArgumentReader` + DTO（`LoadMemoryArgument` / `WriteWikiArgument` / `WriteUserMemoryArgument`），
   字段名只写一次。例外：`load_memory` 遇错只能降级不能抛，因此自己判可用性再用 `treeToValue`。
 - `write_user_memory` 不需要绑定工作区、不走越界审批（它写的是用户目录而非项目目录）；

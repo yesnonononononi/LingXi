@@ -14,6 +14,8 @@ import com.summit.dp.shared.utils.TokenEstimatorTestSupport;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.workflow.infrastructure.memory.MemorySettings;
 import com.summit.dp.workflow.infrastructure.tools.config.AnnotatedToolTestDefinitions;
+import com.summit.dp.workflow.infrastructure.tools.file.FileEditRecorder;
+import com.summit.dp.workflow.infrastructure.tools.file.FileEditReport;
 import com.summit.runtime.workspace.LocalWorkspace;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -39,7 +41,7 @@ class MemoryWikiWriterTest {
     void supportsCreateOverrideAppendAndRefreshesIndexImmediately() throws Exception {
         MemoryWikiIndexCache indexes = new MemoryWikiIndexCache();
         ObjectProvider<MemoryWikiManager> provider = provider(".lingxi/memory/wiki", indexes, 500);
-        MemoryWikiWriter writer = new MemoryWikiWriter(mapper, provider, TokenEstimatorTestSupport.charCount());
+        MemoryWikiWriter writer = writer(provider);
         MemoryWikiLoader loader = new MemoryWikiLoader(mapper, provider);
         MemoryWikiSearchTool search = new MemoryWikiSearchTool(mapper, provider);
         Workspace workspace = new LocalWorkspace("project", project.toString());
@@ -49,6 +51,7 @@ class MemoryWikiWriterTest {
         assertTrue(created.isSuccess(), created.getToolOutput());
         JsonNode createdJson = mapper.readTree(created.getToolOutput());
         assertEquals("子域/新模块.md", createdJson.path("wikiName").asText());
+        assertEquals("CREATE", createdJson.path("mode").asText());
         assertTrue(createdJson.path("created").asBoolean());
         assertEquals(0, createdJson.path("warnings").size());
 
@@ -70,6 +73,66 @@ class MemoryWikiWriterTest {
     }
 
     @Test
+    void localEditReplacesInsertsAndDeletesInsideExistingWiki() throws Exception {
+        Path wikiDir = Files.createDirectories(project.resolve(".lingxi/memory/wiki"));
+        Files.writeString(wikiDir.resolve("模块.md"), "# 模块\n旧结论\n尾巴\n", StandardCharsets.UTF_8);
+
+        ObjectProvider<MemoryWikiManager> provider = provider(".lingxi/memory/wiki", new MemoryWikiIndexCache(), 500);
+        MemoryWikiWriter writer = writer(provider);
+        MemoryWikiLoader loader = new MemoryWikiLoader(mapper, provider);
+        Workspace workspace = new LocalWorkspace("project", project.toString());
+
+        ToolExecuteResult replaced = execute(writer, workspace, mapper.writeValueAsString(Map.of(
+                "wikiName", "模块.md", "mode", "EDIT", "type", "REPLACE",
+                "oldText", "旧结论", "newText", "新结论")));
+        assertTrue(replaced.isSuccess(), replaced.getToolOutput());
+        JsonNode receipt = mapper.readTree(replaced.getToolOutput());
+        assertEquals("EDIT", receipt.path("mode").asText());
+        assertFalse(receipt.path("created").asBoolean());
+        // 局部修改同样登记差异，前端按 metadata 里的 fileEdit 定位，回执不带正文。
+        assertTrue(replaced.getToolMetaData().containsKey("fileEdit"), replaced.getToolMetaData().toString());
+        assertEquals("# 模块\n新结论\n尾巴\n", wiki(loader, workspace));
+
+        ToolExecuteResult inserted = execute(writer, workspace, mapper.writeValueAsString(Map.of(
+                "wikiName", "模块.md", "mode", "EDIT", "type", "INSERT_AFTER",
+                "anchor", "新结论", "newText", "\n补充一行")));
+        assertTrue(inserted.isSuccess(), inserted.getToolOutput());
+        assertEquals("# 模块\n新结论\n补充一行\n尾巴\n", wiki(loader, workspace));
+
+        ToolExecuteResult deleted = execute(writer, workspace, mapper.writeValueAsString(Map.of(
+                "wikiName", "模块.md", "mode", "EDIT", "type", "DELETE",
+                "oldText", "补充一行\n")));
+        assertTrue(deleted.isSuccess(), deleted.getToolOutput());
+        assertEquals("# 模块\n新结论\n尾巴\n", wiki(loader, workspace));
+    }
+
+    @Test
+    void localEditRejectsAmbiguousOrMissingFragmentWithoutTouchingTheFile() throws Exception {
+        Path wikiDir = Files.createDirectories(project.resolve(".lingxi/memory/wiki"));
+        String original = "# 模块\n重复片段\n重复片段\n";
+        Files.writeString(wikiDir.resolve("模块.md"), original, StandardCharsets.UTF_8);
+
+        ObjectProvider<MemoryWikiManager> provider = provider(".lingxi/memory/wiki", new MemoryWikiIndexCache(), 500);
+        MemoryWikiWriter writer = writer(provider);
+        Workspace workspace = new LocalWorkspace("project", project.toString());
+
+        for (String badArgs : List.of(
+                mapper.writeValueAsString(Map.of("wikiName", "模块.md", "mode", "EDIT", "type", "REPLACE",
+                        "oldText", "重复片段", "newText", "改一次")),
+                mapper.writeValueAsString(Map.of("wikiName", "模块.md", "mode", "EDIT", "type", "REPLACE",
+                        "oldText", "不存在的片段", "newText", "改一次")),
+                mapper.writeValueAsString(Map.of("wikiName", "模块.md", "mode", "EDIT",
+                        "oldText", "重复片段", "newText", "改一次")),
+                mapper.writeValueAsString(Map.of("wikiName", "模块.md", "mode", "EDIT", "type", "跳转")),
+                mapper.writeValueAsString(Map.of("wikiName", "缺失.md", "mode", "EDIT", "type", "DELETE",
+                        "oldText", "重复片段")))) {
+            ToolExecuteResult rejected = execute(writer, workspace, badArgs);
+            assertFalse(rejected.isSuccess(), badArgs);
+            assertEquals(original, Files.readString(wikiDir.resolve("模块.md"), StandardCharsets.UTF_8));
+        }
+    }
+
+    @Test
     void returnsOverLimitCatalogAndSimilarNameWarningsWithoutBlockingWrite() throws Exception {
         Path wikiDir = Files.createDirectories(project.resolve(".lingxi/memory/wiki"));
         for (int i = 0; i < MemoryWikiLimits.MAX_ENTRIES; i++) {
@@ -79,7 +142,7 @@ class MemoryWikiWriterTest {
 
         MemoryWikiIndexCache indexes = new MemoryWikiIndexCache();
         ObjectProvider<MemoryWikiManager> provider = provider(".lingxi/memory/wiki", indexes, 20);
-        MemoryWikiWriter writer = new MemoryWikiWriter(mapper, provider, TokenEstimatorTestSupport.charCount());
+        MemoryWikiWriter writer = writer(provider);
         Workspace workspace = new LocalWorkspace("project", project.toString());
 
         String longBody = "超限正文内容，包含很多验证细节".repeat(3);
@@ -110,7 +173,7 @@ class MemoryWikiWriterTest {
 
         MemoryWikiIndexCache indexes = new MemoryWikiIndexCache();
         ObjectProvider<MemoryWikiManager> provider = provider(".lingxi/memory/wiki", indexes, 500);
-        MemoryWikiWriter writer = new MemoryWikiWriter(mapper, provider, TokenEstimatorTestSupport.charCount());
+        MemoryWikiWriter writer = writer(provider);
         Workspace workspace = new LocalWorkspace("project", project.toString());
 
         ToolExecuteResult unbound = writer.execute(ToolExecution.builder().workspace(workspace)
@@ -126,7 +189,8 @@ class MemoryWikiWriterTest {
                 "{\"wikiName\":\"existing.md\",\"mode\":\"CREATE\",\"content\":\"x\"}",
                 "{\"wikiName\":\"missing.md\",\"mode\":\"APPEND\",\"content\":\"x\"}",
                 "{\"wikiName\":\"existing.md\",\"mode\":\"APPEND\",\"content\":\"\"}",
-                "{\"wikiName\":\"existing.md\",\"mode\":\"DELETE\",\"content\":\"x\"}")) {
+                "{\"wikiName\":\"existing.md\",\"mode\":\"DELETE\",\"content\":\"x\"}",
+                "{\"wikiName\":\"existing.md\",\"mode\":\"EDIT\",\"type\":\"REPLACE\",\"oldText\":\"已有\"}")) {
             ToolExecuteResult rejected = execute(writer, workspace, badArgs);
             assertFalse(rejected.isSuccess(), badArgs);
         }
@@ -150,7 +214,7 @@ class MemoryWikiWriterTest {
 
         MemoryWikiIndexCache indexes = new MemoryWikiIndexCache();
         ObjectProvider<MemoryWikiManager> provider = provider(".lingxi/memory/wiki", indexes, 500);
-        MemoryWikiWriter writer = new MemoryWikiWriter(mapper, provider, TokenEstimatorTestSupport.charCount());
+        MemoryWikiWriter writer = writer(provider);
         ToolExecuteResult failed = execute(writer, workspace,
                 "{\"wikiName\":\"blocked.md\",\"mode\":\"CREATE\",\"content\":\"待写入\"}");
         assertFalse(failed.isSuccess());
@@ -167,7 +231,7 @@ class MemoryWikiWriterTest {
     @Test
     void toolSchemaRegistersWriterAsSerialMutation() throws Exception {
         ObjectProvider<MemoryWikiManager> provider = provider(".lingxi/memory/wiki", new MemoryWikiIndexCache(), 500);
-        MemoryWikiWriter writer = new MemoryWikiWriter(mapper, provider, TokenEstimatorTestSupport.charCount());
+        MemoryWikiWriter writer = writer(provider);
         ToolDefinition<MemoryWikiWriter> definition = AnnotatedToolTestDefinitions.create(MemoryWikiWriter.class, writer);
         assertEquals(ToolCatalog.WRITE_WIKI, definition.name());
         assertEquals(ConcurrentPolicy.SERIAL_MUTATION, definition.concurrentPolicy());
@@ -175,6 +239,23 @@ class MemoryWikiWriterTest {
         assertEquals("string", schema.path("properties").path("wikiName").path("type").asText());
         assertEquals("string", schema.path("properties").path("content").path("type").asText());
         assertEquals("string", schema.path("properties").path("mode").path("type").asText());
+        // 局部修改的参数与 edit_file 同名，模型无需为 wiki 另学一套字段。
+        for (String localField : List.of("type", "anchor", "oldText", "newText")) {
+            assertEquals("string", schema.path("properties").path(localField).path("type").asText(), localField);
+        }
+        assertEquals(List.of("wikiName"), mapper.convertValue(schema.path("required"), List.class));
+    }
+
+    private String wiki(MemoryWikiLoader loader, Workspace workspace) {
+        return execute(loader, workspace, "{\"wikiName\":\"模块.md\"}").getToolOutput();
+    }
+
+    private MemoryWikiWriter writer(ObjectProvider<MemoryWikiManager> provider) {
+        FileEditRecorder recorder = mock(FileEditRecorder.class);
+        when(recorder.record(any(), any())).thenAnswer(invocation ->
+                new FileEditReport(invocation.getArgument(1), null, null));
+        return new MemoryWikiWriter(provider,
+                new WikiWriteReportAssembler(mapper, TokenEstimatorTestSupport.charCount(), recorder));
     }
 
     @SuppressWarnings("unchecked")
