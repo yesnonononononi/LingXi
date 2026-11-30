@@ -25,6 +25,7 @@ import {
   IMAGE_MENU_TARGET_ATTR,
   isMenuEnabled,
   isTextEditCommand,
+  mergePageMenuItems,
   resolveImageMenuItems,
   resolveLocalFileMenuItems,
   resolveTextMenuItems,
@@ -71,6 +72,44 @@ const state = reactive<ContextMenuState>({
   mountTarget: null,
   actions: {},
 });
+
+/**
+ * 页面贡献的菜单命令。
+ *
+ * <p>为什么让页面自己登记，而不是在探测层里判「当前是不是聊天页」：探测层只知道鼠标落点，
+ * 不知道哪个路由在用；页面知道自己的命令该怎么执行（聊天页的「侧栏对话」要动它自己的面板状态）。
+ * 登记是挂载时的那一次动作，卸载时撤销，所以没登记它的页面上菜单行为完全不变。</p>
+ */
+export interface PageMenuContribution {
+  /**
+   * 右键那一刻算一次菜单项（禁用态可能随页面状态变，例如「没有会话就不能开侧栏对话」）。
+   *
+   * @returns 本页贡献的菜单项，顺序即展示顺序
+   */
+  items(): readonly ContextMenuItem[];
+  /** 命令 id 到执行动作的映射，与 {@link items} 声明的 id 一一对应。 */
+  readonly actions: Partial<Record<ContextMenuCommand, ContextMenuAction>>;
+}
+
+/** 当前页面的贡献；null 表示这一页没有任何页面级命令。 */
+let pageMenu: PageMenuContribution | null = null;
+
+/**
+ * 登记当前页面的右键命令，返回撤销函数。
+ *
+ * <p>后登记的覆盖先登记的：一个浮层只服务一屏，同时只该有一页说了算。</p>
+ *
+ * @param contribution 页面贡献
+ * @returns 撤销登记的函数（页面卸载时调用，且只撤销自己那一份）
+ */
+export const registerPageMenu = (contribution: PageMenuContribution): (() => void) => {
+  pageMenu = contribution;
+  return () => {
+    if (pageMenu === contribution) {
+      pageMenu = null;
+    }
+  };
+};
 
 /**
  * 判断一个 input 是否承载文本编辑。
@@ -217,6 +256,8 @@ const openLocalFileMenu = (event: MouseEvent): boolean => {
 /**
  * 尝试在落点处打开菜单。
  *
+ * <p>顺序即优先级：图片 → 本地文件链接 → 文本命令（并入页面登记的常驻项）。</p>
+ *
  * @param event 触发菜单的鼠标事件
  * @returns 真的弹出时为 true（调用方据此 preventDefault）；落点无任何可用命令时为 false
  */
@@ -227,12 +268,13 @@ const openTextMenu = (event: MouseEvent): boolean => {
   if (openLocalFileMenu(event)) {
     return true;
   }
-  const items = resolveTextMenuItems(probeContext(event.target));
+  const pageItems = pageMenu?.items() ?? [];
+  const items = mergePageMenuItems(resolveTextMenuItems(probeContext(event.target)), pageItems);
   if (!isMenuEnabled(items)) {
     return false;
   }
   state.items = items;
-  state.actions = {};
+  state.actions = {...pageMenu?.actions};
   state.mountTarget = null;
   state.x = event.clientX;
   state.y = event.clientY;

@@ -17,8 +17,17 @@ export type ImageMenuCommand = 'copyImage' | 'saveImage';
 /** 正文本地文件链接上的命令：把文件所在目录交给系统文件管理器。 */
 export type LocalFileMenuCommand = 'revealLocalFile';
 
+/**
+ * 页面贡献的命令：只有某一页有意义的动作（当前只有聊天页的「侧栏对话」）。
+ *
+ * <p>它跟文本/图片命令的区别是**谁决定有没有**：这三组由落点探测决定，
+ * 页面命令由页面挂载时登记（见 {@link ../composables/useContextMenu} 的 `registerPageMenu`），
+ * 所以没登记它的页面上，右键菜单与改动前逐字节一致。</p>
+ */
+export type PageMenuCommand = 'openSideChat';
+
 /** 同一个浮层承载的全部命令。 */
-export type ContextMenuCommand = TextEditCommand | ImageMenuCommand | LocalFileMenuCommand;
+export type ContextMenuCommand = TextEditCommand | ImageMenuCommand | LocalFileMenuCommand | PageMenuCommand;
 
 /**
  * 一个菜单项：命令 id + 是否禁用。文案由组件按 `contextMenu.<command>` 取 i18n。
@@ -140,6 +149,25 @@ export function resolveLocalFileMenuItems(): Array<ContextMenuItem<LocalFileMenu
  */
 export function isMenuEnabled(items: readonly ContextMenuItem[]): boolean {
   return items.some(item => !item.disabled);
+}
+
+/**
+ * 把落点算出的文本命令与页面贡献的命令合成一份菜单。
+ *
+ * <p>两个口径：**落点还有可用文本命令**时页面命令增量追加在后面（禁用项照旧不删，菜单高度不跳）；
+ * **落点一个可用的都没有**（空白处、只读正文且没选区）时只留页面命令 —— 弹一个四项全灰的菜单
+ * 等于噪音，而页面命令是常驻的，照样有得点。两者都空时返回空数组，调用方据
+ * {@link isMenuEnabled} 退回浏览器默认行为。</p>
+ *
+ * @param textItems 落点算出的文本命令（四项，含禁用态）
+ * @param pageItems 页面登记的命令
+ * @returns 供浮层渲染的最终菜单项
+ */
+export function mergePageMenuItems(
+  textItems: readonly ContextMenuItem[],
+  pageItems: readonly ContextMenuItem[]
+): Array<ContextMenuItem> {
+  return isMenuEnabled(textItems) ? [...textItems, ...pageItems] : [...pageItems];
 }
 
 /** 浮层尺寸。 */

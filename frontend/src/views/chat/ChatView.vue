@@ -606,6 +606,7 @@ import {t} from '../../i18n';
 import {isOk} from '../../utils/api';
 import {LogAPI} from '../../services/log';
 import {useFilePreview} from '../../composables/useFilePreview';
+import {registerPageMenu} from '../../composables/useContextMenu';
 import {useProjectPagePreview} from '../../composables/useProjectPagePreview';
 import {useUnifiedPreviewTabs} from '../../composables/useUnifiedPreviewTabs';
 import {useInlineRename, type TextEditable} from '../../composables/useInlineRename';
@@ -730,6 +731,24 @@ const handleToggleSideChatFromSubSession = (): void => {
   if (!sub || sub.id == null) return;
   openSideChat(String(sub.id), sub.name || sub.agentName || '', true);
 };
+
+/**
+ * 会话页常驻右键菜单项：把「侧栏对话」登记进全站唯一的右键菜单（{@code common/ContextMenu.vue}）。
+ *
+ * <p>动作与输入栏 `/side-chat` 是同一个入口（{@link handleToggleSideChatFromInput}），再点一次即收起，
+ * 不另开一条打开链路。行为口径由 {@code utils/contextMenu.ts} 的 {@code mergePageMenuItems} 定：
+ * 空白处只出这一项，编辑区在剪切/复制/粘贴/全选之后增量追加，图片与本地文件链接的菜单不动。
+ * 没有当前会话时该项置灰 —— 常驻可见，但点了也没有来源会话可继承。</p>
+ *
+ * <p>登记随本页挂载生效、卸载撤销，其它页面（如 /models）的右键菜单完全不受影响。</p>
+ */
+const unregisterPageMenu = registerPageMenu({
+  items: () => [
+    {command: 'openSideChat', disabled: currentActiveSession.value?.id == null},
+  ],
+  actions: {openSideChat: handleToggleSideChatFromInput},
+});
+onBeforeUnmount(unregisterPageMenu);
 /**
  * 「去聊天里说」能力注入：PlanCard 等深层卡片消费 CHAT_INPUT_FOCUS_KEY 取用本回调。
  *

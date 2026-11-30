@@ -14,7 +14,7 @@ import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {nextTick} from 'vue';
-import type {ContextMenuContext, ContextMenuCommand, ImageMenuCommand, LocalFileMenuCommand, TextEditCommand} from '../src/utils/contextMenu';
+import type {ContextMenuContext, ContextMenuCommand, ImageMenuCommand, LocalFileMenuCommand, PageMenuCommand, TextEditCommand} from '../src/utils/contextMenu';
 import {
   clampMenuPosition,
   IMAGE_MENU_NAME_ATTR,
@@ -22,6 +22,7 @@ import {
   IMAGE_MENU_TARGET_ATTR,
   isMenuEnabled,
   isTextEditCommand,
+  mergePageMenuItems,
   resolveImageMenuItems,
   resolveLocalFileMenuItems,
   resolveTextMenuItems,
@@ -335,4 +336,45 @@ test('LF-4 链接落点在图片之后、文本之前分流，动作交给 revea
     source.includes('LOCAL_FILE_PATH_ATTR'),
     '路径属性必须来自 utils/localFileLink 的常量，不许在探测处重写字面量'
   );
+});
+
+// ───────────────────────── 页面常驻命令（侧栏对话） ─────────────────────────
+
+const PAGE_COMMAND: PageMenuCommand = 'openSideChat';
+
+test('PC-1 空白处只留页面命令：弹一项「侧栏对话」，不甩四项全灰', () => {
+  const items = mergePageMenuItems(
+    resolveTextMenuItems({editable: false, readOnly: true, hasSelection: false}),
+    [{command: PAGE_COMMAND, disabled: false}]
+  );
+  assert.deepEqual(items.map(item => item.command), [PAGE_COMMAND], '空白处只该有页面命令这一项');
+  assert.equal(isMenuEnabled(items), true, '空白处右键必须能弹出常驻菜单');
+});
+
+test('PC-2 编辑区增量追加：原四项顺序不变，页面命令排在其后并原样透传禁用态', () => {
+  const items = mergePageMenuItems(
+    resolveTextMenuItems({editable: true, readOnly: false, hasSelection: true}),
+    [{command: PAGE_COMMAND, disabled: true}]
+  );
+  assert.deepEqual(items.map(item => item.command), [...COMMANDS, PAGE_COMMAND]);
+  assert.equal(items[items.length - 1]?.disabled, true, '没有当前会话时该项置灰，而不是删项');
+});
+
+test('PC-3 页面没登记时菜单口径不变：编辑区仍是原四项，空白处仍不弹', () => {
+  const editable = resolveTextMenuItems({editable: true, readOnly: false, hasSelection: true});
+  assert.deepEqual(mergePageMenuItems(editable, []), editable, '有可用文本命令时结果必须与改动前逐项一致');
+  const blank = mergePageMenuItems(resolveTextMenuItems({editable: false, readOnly: true, hasSelection: false}), []);
+  assert.equal(isMenuEnabled(blank), false, '页面没登记、落点又没有可用文本命令时，依旧不弹菜单');
+  assert.equal(isTextEditCommand(PAGE_COMMAND), false, '「侧栏对话」必须在渲染层执行，不能落到主进程命令白名单');
+});
+
+test('PC-4 中英文都有「侧栏对话」文案', () => {
+  const zh = messages['zh-CN'].contextMenu as unknown as Record<string, string>;
+  const en = messages['en-US'].contextMenu as unknown as Record<string, string>;
+  for (const [locale, dict] of [['zh-CN', zh], ['en-US', en]] as const) {
+    const label = dict.openSideChat;
+    assert.equal(typeof label, 'string', `${locale} 缺少 contextMenu.openSideChat`);
+    assert.ok((label ?? '').trim().length > 0, `${locale} 的 contextMenu.openSideChat 不能是空串`);
+  }
+  assert.notEqual(zh.openSideChat, en.openSideChat, '中英文必须真的翻译过');
 });

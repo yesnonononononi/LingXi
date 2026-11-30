@@ -139,6 +139,7 @@ export const messages: MessageSchema = {
       copyImage: '复制图片',
       saveImage: '保存图片',
       revealLocalFile: '在文件管理器中打开',
+      openSideChat: '侧栏对话',
     },
     format: {
       oneSecond: '1秒',
@@ -2179,6 +2180,7 @@ export const messages: MessageSchema = {
       copyImage: 'Copy image',
       saveImage: 'Save image',
       revealLocalFile: 'Show in File Explorer',
+      openSideChat: 'Side chat',
     },
     format: {
       oneSecond: '1s',
