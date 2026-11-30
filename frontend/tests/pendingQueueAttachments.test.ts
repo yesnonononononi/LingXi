@@ -252,6 +252,11 @@ test('ChatView 面板：缩略图懒加载 + 仅非 PENDING 给「继续」按�
   assert.match(thumbSnippet, /loading="lazy"/, '缩略图必须懒加载：面板每秒轮询，图不能预先全拉');
   assert.match(thumbSnippet, /pendingQueue\.attachmentUrl\(entry\.id, attachment\.id\)/,
     '缩略图必须走按需接口，不能把字节塞进快照');
+  // 裸 <img> 点不动：缩略图必须包在按钮里，且复用全站唯一的 ImageLightbox。
+  assert.match(queuePanel, /<button[\s\S]{0,900}data-testid="pending-attachment-thumb"/,
+    '缩略图必须可点击（包在 button 里），否则无法放大预览');
+  assert.match(queuePanel, /<ImageLightbox[\s\S]{0,300}:open="previewOpen"/,
+    '面板必须复用唯一的大图预览实现，且由 previewOpen 受控');
 
   const confirmPos = queuePanel.indexOf('data-testid="pending-confirm-btn"');
   assert.ok(confirmPos > 0, '缺少单条「继续」按钮');

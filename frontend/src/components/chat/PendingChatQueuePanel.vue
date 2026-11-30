@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import {onBeforeUnmount, onMounted, ref, watch} from 'vue';
 import Sortable from 'sortablejs';
-import type {PendingTaskEntry} from '../../types/chat';
+import type {PendingAttachmentView, PendingTaskEntry} from '../../types/chat';
 import type {PendingChatQueueState} from '../../types/taskProgressSlots';
 import {t} from '../../i18n';
 import {moveInOrder} from '../../utils/pendingOrder';
+import ImageLightbox from '../common/ImageLightbox.vue';
 
 const props = defineProps<{
   pendingQueue: PendingChatQueueState;
@@ -15,6 +16,23 @@ const emit = defineEmits<{
   (e: 'edit', entry: PendingTaskEntry): void;
   (e: 'restore', entry: PendingTaskEntry): void;
 }>();
+
+/**
+ * 附件大图预览。
+ *
+ * <p>全站只走 `ImageLightbox` 这一套（原生 dialog 自带焦点陷阱与 Esc 关闭），
+ * 面板里不另造遮罩。地址在点击时取一次就够：字节走按需接口，
+ * 队列每秒轮询只换快照对象，不会影响这里已经取到的地址。</p>
+ */
+const previewOpen = ref(false);
+const previewSrc = ref('');
+const previewName = ref('');
+
+function openAttachmentPreview(entryId: string, attachment: PendingAttachmentView): void {
+  previewSrc.value = props.pendingQueue.attachmentUrl(entryId, attachment.id);
+  previewName.value = attachment.name;
+  previewOpen.value = true;
+}
 
 /** 模板 ref 拿到的是 TransitionGroup 的组件实例，拖拽要的是它渲染出来的 <ol>。 */
 const list = ref<{$el: HTMLElement} | null>(null);
@@ -145,19 +163,27 @@ onBeforeUnmount(() => {
           :class="isDark ? 'bg-lx-surface-hover text-lx-tertiary' : 'bg-lx-surface-active/85 text-lx-tertiary'"
         >{{ index + 1 }}</span>
         <span v-if="entry.attachments.length" class="flex shrink-0 items-center gap-1">
-          <img
+          <button
             v-for="attachment in entry.attachments.slice(0, 2)"
             :key="attachment.id"
-            :src="pendingQueue.attachmentUrl(entry.id, attachment.id)"
-            :alt="attachment.name"
+            type="button"
+            data-testid="pending-attachment-preview"
+            class="h-6 w-6 shrink-0 cursor-zoom-in rounded-md"
             :title="attachment.name"
-            loading="lazy"
-            decoding="async"
-            draggable="false"
-            data-testid="pending-attachment-thumb"
-            class="h-6 w-6 shrink-0 rounded-md object-cover ring-1"
-            :class="isDark ? 'ring-lx-border-subtle' : 'ring-lx-border'"
-          />
+            :aria-label="t('chat.message.previewImage', {path: attachment.name})"
+            @click="openAttachmentPreview(entry.id, attachment)"
+          >
+            <img
+              :src="pendingQueue.attachmentUrl(entry.id, attachment.id)"
+              :alt="attachment.name"
+              loading="lazy"
+              decoding="async"
+              draggable="false"
+              data-testid="pending-attachment-thumb"
+              class="h-6 w-6 shrink-0 rounded-md object-cover ring-1"
+              :class="isDark ? 'ring-lx-border-subtle' : 'ring-lx-border'"
+            />
+          </button>
           <span
             v-if="entry.attachments.length > 2"
             class="text-lx-fs-2xs font-semibold tabular-nums"
@@ -221,6 +247,13 @@ onBeforeUnmount(() => {
         </div>
       </li>
     </TransitionGroup>
+    <ImageLightbox
+      :open="previewOpen"
+      :src="previewSrc"
+      :name="previewName"
+      test-id="pending-attachment-lightbox"
+      @close="previewOpen = false"
+    />
   </section>
 </template>
 
