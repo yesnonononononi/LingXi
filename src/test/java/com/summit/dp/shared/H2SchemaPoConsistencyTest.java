@@ -97,7 +97,7 @@ class H2SchemaPoConsistencyTest {
             "scheduled_task.input_text",
             "scheduled_task.attachments");
 
-    /** 自增主键表（PO 侧 {@code IdType.AUTO}）；其余表主键由应用生成。转 JSON 的四张表已随 V43 退休。 */
+    /** 自增主键表（PO 侧 {@code IdType.AUTO}）；其余表主键由应用生成。转 JSON 的四张表已随 V44 退休。 */
     private static final Set<String> IDENTITY_TABLES = Set.of(
             "workspace", "session", "agent", "team", "execution",
             "execution_resume_task", "session_token_audit_item",
@@ -183,7 +183,7 @@ class H2SchemaPoConsistencyTest {
                         + "以及 instruction_predict.update_time（行只插入不更新、没有 touch 语义），其余必须带 ON UPDATE");
 
         // 22 = 原 SQLite 侧 17 张 touch 表 + pending_task（V23）+ token_usage_ledger / token_usage_summary（V25）
-        // + session_goal（V26）+ scheduled_task（V38）；再减 4 张转 JSON 后退休的表（V43）。
+        // + session_goal（V26）+ scheduled_task（V38）；再减 4 张转 JSON 后退休的表（V44）。
         assertEquals("18", database.queryString(
                         "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = 'PUBLIC'"
                                 + " AND COLUMN_NAME IN ('UPDATE_TIME', 'UPDATED_AT', 'UPDATE_AT')"

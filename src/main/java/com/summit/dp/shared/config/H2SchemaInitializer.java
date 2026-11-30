@@ -67,11 +67,11 @@ public class H2SchemaInitializer implements SchemaInitializer {
     /**
      * 已转 JSON 文件存储、从库中退休的配置表。
      *
-     * <p>基线脚本仍然声明它们（V2~V37 的 ALTER 依赖这些表存在），由退休脚本 {@code V43} 在最后统一删除。
+     * <p>基线脚本仍然声明它们（V2~V37 的 ALTER 依赖这些表存在），由退休脚本 {@code V44} 在最后统一删除。
      * 期望表清单与一致性测试的口径都从这里剔除，否则会拿「脚本声明过、但已经退场」的表当缺失。</p>
      */
     private static final SchemaRetirement RETIREMENT = new SchemaRetirement(
-            "V43__retire_json_backed_config_tables.sql",
+            "V44__retire_json_backed_config_tables.sql",
             Set.of("mcp", "provider_config", "model_config", "user_configs"));
 
     /** 已退休的表名（供一致性测试核对口径）。 */

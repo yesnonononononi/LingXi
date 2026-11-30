@@ -7,7 +7,7 @@ import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 
-/** 模型配置的 JSON 记录类型（{@code models.json}）；库内的 {@code model_config} 表已由 V43 退休。 */
+/** 模型配置的 JSON 记录类型（{@code models.json}）；库内的 {@code model_config} 表已由 V44 退休。 */
 @Data
 @Builder
 @NoArgsConstructor

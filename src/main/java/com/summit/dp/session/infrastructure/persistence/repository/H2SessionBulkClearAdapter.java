@@ -28,7 +28,7 @@ import java.util.List;
  *       彻底避免 N+1 查询与单一大事务持锁；</li>
  *   <li>配置保留：{@code workspace}、{@code agent}、{@code team}、{@code email}、{@code email_message}、
  *       {@code email_message_receipt}、{@code runtime_config_revision} 一律不动；
- *       模型 / 提供商 / MCP / 用户设置已全部转为 JSON 文件存储，库内没有对应表（V43 退休）；</li>
+ *       模型 / 提供商 / MCP / 用户设置已全部转为 JSON 文件存储，库内没有对应表（V44 退休）；</li>
  *   <li>磁盘侧：库表清空后再清理 {@code checkpoints}、{@code file-records}、{@code contexts}、
  *       {@code images}、{@code drafts}、{@code attachments} 下的全部子目录，顺带回收历史孤儿目录。</li>
  * </ul>

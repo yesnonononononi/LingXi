@@ -7,7 +7,7 @@ import lombok.extern.jackson.Jacksonized;
 import java.time.Instant;
 
 /**
- * Mcp 的 JSON 记录类型（{@code mcp.json} 里的单条记录；库内的 {@code mcp} 表已由 V43 退休）。
+ * Mcp 的 JSON 记录类型（{@code mcp.json} 里的单条记录；库内的 {@code mcp} 表已由 V44 退休）。
  *
  * <p><b>存储决策：</b></p>
  * <ul>

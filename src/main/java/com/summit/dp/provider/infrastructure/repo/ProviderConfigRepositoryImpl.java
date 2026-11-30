@@ -17,7 +17,7 @@ import java.util.Objects;
  * 提供商配置仓储：providers.json 是唯一真源。
  *
  * <p>与模型配置同构（{@link AbstractJsonRepository}）：配置全部走 JSON 文件，
- * 库里不再有对应表（V43 已退休）。</p>
+ * 库里不再有对应表（V44 已退休）。</p>
  */
 @Repository
 public class ProviderConfigRepositoryImpl

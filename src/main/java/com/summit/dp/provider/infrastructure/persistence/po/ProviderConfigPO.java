@@ -7,7 +7,7 @@ import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 
-/** 提供商配置的 JSON 记录类型（{@code providers.json}）；库内的 {@code provider_config} 表已由 V43 退休。 */
+/** 提供商配置的 JSON 记录类型（{@code providers.json}）；库内的 {@code provider_config} 表已由 V44 退休。 */
 @Data
 @Builder
 @NoArgsConstructor

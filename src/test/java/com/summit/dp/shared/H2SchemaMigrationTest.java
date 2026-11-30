@@ -44,7 +44,7 @@ class H2SchemaMigrationTest {
                 + " WHERE TABLE_SCHEMA='PUBLIC' AND TABLE_NAME='SESSION' AND COLUMN_NAME='IS_PINNED'"),
                 "置顶列必须 NOT NULL（可空会让排序出现两种语义）");
         assertEquals(0, initializer.initialize(database));
-        // 老库升级路径：V43 在已建好的库上也要把这四张空壳表删掉（不是只有全新库才干净）。
+        // 老库升级路径：V44 在已建好的库上也要把这四张空壳表删掉（不是只有全新库才干净）。
         for (String table : H2SchemaInitializer.retiredTables()) {
             assertEquals("0", database.queryString("SELECT COUNT(1) FROM INFORMATION_SCHEMA.TABLES"
                             + " WHERE TABLE_SCHEMA = 'PUBLIC' AND UPPER(TABLE_NAME) = '"
@@ -108,6 +108,34 @@ class H2SchemaMigrationTest {
                         + " WHERE TABLE_SCHEMA = 'PUBLIC' AND TABLE_NAME = 'SCHEDULED_TASK'"
                         + " AND COLUMN_NAME = 'INTERVAL_MS'"),
                 "cron 任务没有固定间隔，这一列必须允许为空");
+    }
+
+    @Test
+    @DisplayName("历史库已登记过撤回的 V43（指令预测度量）→ 升级到 V44 正常放行，退休表删净")
+    void legacyWithdrawnV43DatabaseUpgradesCleanlyToV44() {
+        H2TestDatabase database = newDatabase("v43-withdrawn-legacy");
+        H2SchemaInitializer initializer = new H2SchemaInitializer();
+        List<SchemaScript> all = loader.load(H2Storage.SCHEMA_LOCATION);
+        List<SchemaScript> upTo42 = all.stream().filter(script -> script.version() < 43).toList();
+        String legacyV43Sql = "-- 历史上曾发布又撤回的 V43：指令预测度量\n"
+                + "ALTER TABLE instruction_predict ADD COLUMN IF NOT EXISTS prompt_version INT DEFAULT 1;\n"
+                + "ALTER TABLE instruction_predict ADD COLUMN IF NOT EXISTS accepted_at TIMESTAMP(3) DEFAULT NULL;\n";
+        List<SchemaScript> withLegacyV43 = new ArrayList<>(upTo42);
+        withLegacyV43.add(new SchemaScript(43, "V43__instruction_predict_metrics.sql",
+                legacyV43Sql, loader.checksum(legacyV43Sql)));
+        assertEquals(withLegacyV43.size(), initializer.initialize(database, withLegacyV43));
+
+        assertEquals(1, initializer.initialize(database),
+                "已撤回的 V43 不应阻断启动，生产脚本只应补执行 V44");
+        for (String table : H2SchemaInitializer.retiredTables()) {
+            assertEquals("0", database.queryString("SELECT COUNT(1) FROM INFORMATION_SCHEMA.TABLES"
+                            + " WHERE TABLE_SCHEMA = 'PUBLIC' AND UPPER(TABLE_NAME) = '"
+                            + table.toUpperCase(Locale.ROOT) + "'"),
+                    "升级到 V44 后退休表必须消失: " + table);
+        }
+        assertEquals("V44__retire_json_backed_config_tables.sql",
+                database.queryString("SELECT script FROM schema_version WHERE version = 44"));
+        assertEquals(0, initializer.initialize(database));
     }
 
     @AfterEach

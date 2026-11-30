@@ -10,7 +10,7 @@ import java.time.Instant;
 /**
  * UserConfig 的 JSON 记录类型（settings.json 里的单条记录）。
  *
- * <p>库里已不再有 {@code user_configs} 表（V43 退休）：本类只承担 JSON 序列化，
+ * <p>库里已不再有 {@code user_configs} 表（V44 退休）：本类只承担 JSON 序列化，
  * 主键固定为 {@code LocalInstance.SETTINGS_ROW_ID}，单例约束由仓储的插入校验保证。</p>
  */
 @Data
