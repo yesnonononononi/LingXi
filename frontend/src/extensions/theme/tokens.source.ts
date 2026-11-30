@@ -45,6 +45,7 @@ export const THEME_TOKEN_SOURCE: readonly ThemeTokenSourceEntry[] = Object.freez
   { name: 'delegate-ink', group: 'text', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-delegate-ink', dark: '#e4e4e7', light: '#27272a', comment: '委托任务块正文色（与 delegate-surface 成对使用）' },
   { name: 'surface-sidebar', group: 'surface', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-surface-sidebar', dark: 'rgba(0, 0, 0, 0.38)', light: 'rgba(250, 250, 250, 0.42)', comment: '侧栏表面（带 alpha，让主页背景层透过来；配背景虚化使用）' },
   { name: 'field-bg', group: 'surface', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-field-bg', dark: 'rgba(0, 0, 0, 0.90)', light: '#ffffff', comment: '表单控件（输入框/文本域/下拉）底色' },
+  { name: 'field-bg-focus', group: 'surface', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-field-bg-focus', dark: '#1b1b1d', light: '#ffffff', comment: '表单控件聚焦底色：必须是不透明色且两套主题都朝「更亮」走，叠加层令牌（surface-hover/-active）当底色用会随主题反向' },
   { name: 'field-placeholder', group: 'text', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-field-placeholder', dark: '#71717a', light: '#a1a1aa', comment: '表单控件占位符文字色' },
   { name: 'field-border-focus', group: 'border', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-field-border-focus', dark: 'rgba(255, 255, 255, 0.65)', light: '#0a0a0a', comment: '表单控件聚焦描边色' },
   { name: 'text-primary', group: 'text', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-primary', dark: '#ffffff', light: '#0a0a0a', comment: '正文主色' },

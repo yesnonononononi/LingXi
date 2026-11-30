@@ -528,7 +528,7 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
   transition: background-color 150ms ease;
 }
 .plugins-search__input::placeholder { color: var(--lx-text-tertiary); }
-.plugins-search__input:focus { background: var(--lx-surface-active); }
+.plugins-search__input:focus { background: var(--lx-field-bg-focus); }
 .plugins-search__clear {
   position: absolute;
   right: 0.375rem;
