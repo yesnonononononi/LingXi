@@ -173,7 +173,7 @@ createApp(App).use(createPinia()).mount('#app');`);
   assert.match(trigger.text, /寇豆码/, '触发器应显示当前管理者');
   assert.match(trigger.borderRadius, /12px/, '触发器应沿用统一圆角');
   assert.match(trigger.transitionDuration, /\d/, '触发器应有过渡（不是系统裸控件）');
-  assert.match(trigger.transitionProperty, /border-color/, '触发器应过渡边框颜色');
+  assert.match(trigger.transitionProperty, /background-color/, '触发器应靠底色过渡表达悬停/展开（已无边框可过渡）');
   assert.match(trigger.transform, /none/i, '收起时箭头不应旋转');
   assert.equal(await evaluate('document.querySelector("[role=listbox]")'), null, '初始不应渲染面板');
 

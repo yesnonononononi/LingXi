@@ -495,7 +495,7 @@ defineExpose({ open, close });
             ? ['settings-select-menu lx-material-popover', { 'opens-up': opensUp, 'is-searchable': isSearchable }]
             : [
               'lx-select-popup-menu lx-material-popover fixed flex flex-col overflow-hidden p-1 z-[1000] min-w-[10.5rem] max-w-[14rem] max-h-96',
-              isDark ? 'dark border border-lx-border-subtle' : 'light border border-lx-border/80',
+              isDark ? 'dark' : 'light',
             ]"
           @pointerdown.prevent
         >
@@ -640,23 +640,16 @@ defineExpose({ open, close });
 
 /* ---- settings 预设：与触发器同宽、描述两行、勾选对钩 ---- */
 .settings-select-trigger {
-  @apply flex w-full items-center justify-between gap-3 border border-lx-border px-3 py-2 text-left text-xs outline-none cursor-pointer select-none touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed dark:border-lx-border-subtle;
+  @apply flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-xs outline-none cursor-pointer select-none touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed;
   border-radius: var(--gs-inner-radius);
-  background: var(--gs-surface);
+  background: var(--lx-field-bg);
   color: var(--gs-text);
-  transition:
-    background-color 100ms ease,
-    border-color 160ms ease,
-    box-shadow 160ms ease;
+  transition: background-color 100ms ease;
 }
-.settings-select-trigger:hover {
-  @apply border-lx-border-strong dark:border-lx-border-subtle;
-  background: color-mix(in srgb, var(--gs-highlight) 60%, var(--gs-surface));
-}
+.settings-select-trigger:hover,
 .settings-select-trigger:focus-visible,
 .settings-select-trigger.is-open {
-  @apply border-lx-border ring-2 ring-lx-border/60 dark:border-lx-border-subtle dark:ring-lx-border-subtle;
-  background: color-mix(in srgb, var(--gs-highlight) 60%, var(--gs-surface));
+  background: color-mix(in srgb, var(--gs-highlight) 60%, var(--lx-field-bg));
 }
 .lx-select-chevron {
   @apply shrink-0;
@@ -666,7 +659,7 @@ defineExpose({ open, close });
 .lx-select-chevron.is-open { transform: rotate(180deg); }
 
 .settings-select-menu {
-  @apply fixed z-[1000] overflow-y-auto border border-lx-border p-1 text-xs dark:border-lx-border-subtle;
+  @apply fixed z-[1000] overflow-y-auto p-1 text-xs;
   border-radius: var(--gs-radius);
   color: var(--gs-text);
   transform-origin: var(--gs-origin, top left);
