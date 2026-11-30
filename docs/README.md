@@ -21,10 +21,18 @@
 | 为什么有的工具要弹审批、点同意之后怎么继续 | [工具调用与审批决策](tool-approval-mechanism.md) |
 | 模型到底看到了什么、上下文什么时候被压缩 | [上下文装配与压缩](context-assembly-mechanism.md) |
 | 记忆和项目 wiki 什么时候进请求 | [记忆维护机制](memory-mechanism.md) |
+| 技能是怎么被找到并加载的 | [技能与指令注入](skill-mechanism.md) |
 | 外部工具（MCP）怎么接进来、授权怎么走 | [MCP 接入与授权](mcp-mechanism.md) |
 | 执行卡住了/断线了/重启了会怎样 | [执行受理、停止与恢复](execution-lifecycle-mechanism.md) |
+| 模型怎么自己反复推进直到达成目标 | [目标循环](goal-loop-mechanism.md) |
+| 多步任务的进度在哪看、为什么它不阻塞 | [执行清单](checklist-mechanism.md) |
+| 怎么把活派给其它 Agent、凭什么算交付 | [子代理委派与团队协作](subagent-delegation-mechanism.md) |
+| 想从某一轮另开一条路 / 改写重来 | [会话分叉、重发与回滚](session-branch-mechanism.md) |
+| 这一轮花了多少、花在哪 | [用量归因与审计](token-audit-mechanism.md) |
+| 权限档位到底限制住了什么 | [权限档位与安全边界](security-policy-mechanism.md) |
+| 数据存在哪、为什么会长胖 | [本地数据与存储演进](storage-mechanism.md) |
 | 主任务旁边开个对话为什么不会打架 | [侧栏聊天机制](side-chat-mechanism.md) |
-| 让它自己定时跑起来需要注意什么 | [定时任务机制](scheduled-task-mechanism.md) |
+| 让它自己定时跑起来要注意什么 | [定时任务机制](scheduled-task-mechanism.md) |
 | 在文件里对某几行提意见怎么变成一次请求 | [行评论送审机制](line-comment-review.md) |
 
 ## 篇目
@@ -35,11 +43,23 @@
 - [上下文装配与压缩](context-assembly-mechanism.md) — 请求里装了什么、压缩何时发生、压缩后什么被保住。
 - [执行受理、停止与恢复](execution-lifecycle-mechanism.md) — 谁有资格开始、怎么停、断线重启后怎么接上。
 
+**推进与协作**
+- [目标循环](goal-loop-mechanism.md) — 自动推进的验收、预算与停滞检测。
+- [执行清单](checklist-mechanism.md) — 多步任务的进度记录，以及它为什么不是审批。
+- [子代理委派与团队协作](subagent-delegation-mechanism.md) — 谁能派活给谁、派出去怎么跟、凭什么算交付。
+- [会话分叉、重发与回滚](session-branch-mechanism.md) — 以某一轮为界重开对话的两条路径。
+
 **知识与上下文**
 - [记忆维护机制](memory-mechanism.md) — 三层记忆的存放、注入、写入与超限处理。
+- [技能与指令注入](skill-mechanism.md) — 行为偏好每轮注入，工作流程按需加载。
 
 **能力集成**
 - [MCP 接入与授权](mcp-mechanism.md) — 外部工具服务的连接、命名、授权与失败处理。
+
+**运行与治理**
+- [权限档位与安全边界](security-policy-mechanism.md) — 三档权限、两个执行环境、以及哪些约束其实不存在。
+- [用量归因与审计](token-audit-mechanism.md) — 用量怎么拆、凭什么保证「加得起来」。
+- [本地数据与存储演进](storage-mechanism.md) — 数据放在哪、为什么会长胖、清理怎么不删错。
 
 **交互形态**
 - [侧栏聊天机制](side-chat-mechanism.md) — 主任务旁的旁路对话，继承什么、隔离什么。
