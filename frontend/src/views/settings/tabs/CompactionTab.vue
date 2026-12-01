@@ -201,7 +201,7 @@ const maxTokensFill = computed(() => {
             </div>
           </div>
 
-          <div class="flex items-center justify-between gap-4 rounded-xl border border-lx-border-faint bg-lx-surface-sunken px-3.5 py-2.5">
+          <div class="flex items-center justify-between gap-4 rounded-xl border border-lx-border-faint bg-lx-field-bg dark:bg-lx-surface-sunken px-3.5 py-2.5">
             <div class="min-w-0">
               <label :for="`${id}-image-limit`" class="block text-xs font-medium text-lx-secondary">{{ t('settings.compaction.imageLimit') }}</label>
               <p :class="[hintClass, 'mt-0.5']">{{ t('settings.compaction.imageLimitHelp') }}</p>

@@ -166,7 +166,7 @@ const renderedNotes = computed(() => renderUpdateNotes(releaseNotes.value));
               busy || !supported
                 ? isDark
                   ? 'bg-lx-surface-hover text-lx-faint cursor-not-allowed'
-                  : 'bg-lx-surface-sunken text-lx-faint cursor-not-allowed'
+                  : 'bg-lx-field-bg text-lx-faint cursor-not-allowed'
                 : mandatory
                   ? 'bg-lx-danger text-lx-on-accent hover:bg-lx-danger-hover shadow-sm cursor-pointer'
                   : 'bg-lx-accent text-lx-on-accent hover:bg-lx-accent-hover shadow-sm cursor-pointer',

@@ -410,7 +410,7 @@ const addRowClass =
               :class="[
                 'h-9 px-3 rounded-xl text-xs font-medium shrink-0 flex items-center gap-1.5 transition border border-lx-border cursor-pointer select-none',
                 isFetchingRemoteModels
-                  ? 'opacity-60 cursor-not-allowed bg-lx-surface-sunken text-lx-muted'
+                  ? 'opacity-60 cursor-not-allowed bg-lx-field-bg dark:bg-lx-surface-sunken text-lx-muted'
                   : 'bg-lx-accent-soft text-lx-accent hover:bg-lx-surface-hover'
               ]"
             >

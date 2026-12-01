@@ -61,7 +61,7 @@ const {
           :class="[
             'px-3 py-3 rounded-2xl border flex flex-col items-center justify-center gap-1.5 transition cursor-pointer',
             themeMode === 'light'
-              ? 'border-lx-border-strong bg-lx-surface-active text-lx-primary font-semibold shadow-sm'
+              ? 'border-lx-border-strong bg-lx-field-bg dark:bg-lx-surface-active text-lx-primary font-semibold shadow-sm'
               : 'border-lx-border-subtle text-lx-secondary hover:border-lx-border hover:bg-lx-surface-hover'
           ]"
         >
@@ -78,7 +78,7 @@ const {
           :class="[
             'px-3 py-3 rounded-2xl border flex flex-col items-center justify-center gap-1.5 transition cursor-pointer',
             themeMode === 'dark'
-              ? 'border-lx-border-strong bg-lx-surface-active text-lx-primary font-semibold shadow-sm'
+              ? 'border-lx-border-strong bg-lx-field-bg dark:bg-lx-surface-active text-lx-primary font-semibold shadow-sm'
               : 'border-lx-border-subtle text-lx-secondary hover:border-lx-border hover:bg-lx-surface-hover'
           ]"
         >
@@ -95,7 +95,7 @@ const {
           :class="[
             'px-3 py-3 rounded-2xl border flex flex-col items-center justify-center gap-1.5 transition cursor-pointer',
             themeMode === 'system'
-              ? 'border-lx-border-strong bg-lx-surface-active text-lx-primary font-semibold shadow-sm'
+              ? 'border-lx-border-strong bg-lx-field-bg dark:bg-lx-surface-active text-lx-primary font-semibold shadow-sm'
               : 'border-lx-border-subtle text-lx-secondary hover:border-lx-border hover:bg-lx-surface-hover'
           ]"
         >
@@ -122,10 +122,10 @@ const {
             type="button"
             data-testid="background-picker"
             @click="toggleBackgroundDropdown"
-            class="flex items-center gap-2.5 h-9 pl-1.5 pr-2.5 rounded-xl border border-lx-border-subtle bg-lx-surface-sunken hover:bg-lx-surface-hover transition cursor-pointer w-full min-w-0"
+            class="flex items-center gap-2.5 h-9 pl-1.5 pr-2.5 rounded-xl border border-lx-border-subtle bg-lx-field-bg dark:bg-lx-surface-sunken hover:bg-lx-surface-hover transition cursor-pointer w-full min-w-0"
           >
             <!-- 缩略图：有背景显示真实图，无背景显示令牌色块占位，避免选择器看起来是空的 -->
-            <span class="w-9 h-6 rounded-lg overflow-hidden shrink-0 border border-lx-border-faint bg-lx-surface-active">
+            <span class="w-9 h-6 rounded-lg overflow-hidden shrink-0 border border-lx-border-faint bg-lx-field-bg dark:bg-lx-surface-active">
               <img v-if="backgroundImageUrl" :src="backgroundImageUrl" class="w-full h-full object-cover" alt="" />
             </span>
             <span class="text-xs text-lx-primary truncate flex-1 text-left">{{ backgroundCurrentLabel }}</span>
@@ -337,6 +337,11 @@ const {
   border-radius: var(--lx-radius-md);
   background: var(--lx-surface-sunken);
   transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+/* 亮色下静态面块与全部输入框同口径（--lx-field-bg 亮色 = #fafafa）；暗色仍用 sunken 深底 */
+html.light .background-scrim-control,
+html[data-theme="light"] .background-scrim-control {
+  background: var(--lx-field-bg);
 }
 .background-scrim-control:focus-within {
   border-color: var(--lx-border-strong);
