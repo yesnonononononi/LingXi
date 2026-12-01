@@ -15,9 +15,10 @@ export interface ChatSendingOptions {
   /**
    * 确保该根会话已订阅且就绪（收到 READY）。
    *
-   * <p>返回 false 表示没能就绪；调用方需重挂后重试，或显式报失败。</p>
+   * <p>返回 false 表示没能就绪；调用方需重挂后重试，或显式报失败。
+   * {@code timeoutMs} 省略时由宿主用默认（发送前硬前置的长超时）。</p>
    */
-  ensureSubscribed: (sessionId: string) => Promise<boolean>;
+  ensureSubscribed: (sessionId: string, timeoutMs?: number) => Promise<boolean>;
 
   /** 显式重挂会话级流（就绪等待超时后的重试手段）。 */
   reconnectStream: () => void;
@@ -38,6 +39,15 @@ export interface ChatSendingOptions {
   /** 发送失败提示文案出口。 */
   onSendFailure?: (sessionId: string, message: string) => void;
 }
+
+/**
+ * 「预期入队」时给事件流就绪的等待上限。
+ *
+ * <p>入队不依赖事件流：回执自带 {@code pendingId}，队列渲染靠随后的 {@code GET /pending}，
+ * 事件流只是「别人改了队列」的通知。所以这里只等一小会儿（连接通常已经 READY，实际 0 成本），
+ * 超时也照发 —— 绝不把最长 5s×2 的空等挂在入队路径上。</p>
+ */
+const QUEUE_READY_TIMEOUT_MS = 300;
 
 /** 会话级流负责正文，发送回执只区分已落库的轮次与待发送消息。 */
 export function useChatSending(options: ChatSendingOptions) {
@@ -155,7 +165,8 @@ export function useChatSending(options: ChatSendingOptions) {
   };
 
   /** 待发送回执不能改变当前轮次的运行状态。 */
-  const submitCommand = async (command: ChatCommand): Promise<ChatCommandReceipt | null> => {
+  const submitCommand = async (command: ChatCommand,
+                               submitOptions?: {expectQueued?: boolean}): Promise<ChatCommandReceipt | null> => {
     if (!command.input.trim()) return null;
 
     const sessionId = command.sessionId != null ? String(command.sessionId) : '';
@@ -177,13 +188,16 @@ export function useChatSending(options: ChatSendingOptions) {
 
     try {
       // 先确保已订阅且就绪：受理与事件投递之间没有先后保证，未就绪就提交会丢首帧。
-      let ready = await ensureSubscribed(sessionId);
-      if (!ready) {
+      // 预期入队时只做一次短等待：入队回执不依赖事件流，长等待只会白耗用户在点击后的时间。
+      const expectQueued = submitOptions?.expectQueued === true;
+      let ready = await ensureSubscribed(
+        sessionId, expectQueued ? QUEUE_READY_TIMEOUT_MS : undefined);
+      if (!ready && !expectQueued) {
         reconnectStream();
         ready = await ensureSubscribed(sessionId);
-      }
-      if (!ready) {
-        throw new Error(t('chat.view.channelNotReady'));
+        if (!ready) {
+          throw new Error(t('chat.view.channelNotReady'));
+        }
       }
 
       // 用户已在这段本地等待里取消：绝不把命令发出去。发出就有服务端副作用，
@@ -266,10 +280,11 @@ export function useChatSending(options: ChatSendingOptions) {
   };
 
   /** 每次只提交一个请求，由后端决定立即受理还是入队。 */
-  const handleSendMessage = async (command: ChatCommand): Promise<ChatCommandReceipt | null> => {
+  const handleSendMessage = async (command: ChatCommand,
+                                   submitOptions?: {expectQueued?: boolean}): Promise<ChatCommandReceipt | null> => {
     if (isSubmitting.value) return null;
     if (!command.input.trim()) return null;
-    return submitCommand(command);
+    return submitCommand(command, submitOptions);
   };
 
   /**

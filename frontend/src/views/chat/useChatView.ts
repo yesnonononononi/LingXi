@@ -458,7 +458,10 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
   });
 
   /** 确保该根会话已订阅且就绪（收到 READY）：发送前的硬前置。 */
-  const ensureSubscribed = async (sessionId: string): Promise<boolean> => {
+  const ensureSubscribed = async (
+    sessionId: string,
+    timeoutMs = SUBSCRIBE_READY_TIMEOUT_MS,
+  ): Promise<boolean> => {
     if (!isPersistedSessionId(sessionId)) return false;
     // 连接键必须是根会话 id：看子会话时若按子会话 id 另开一条，同一事件会被双投。
     // rootSessionId 为 0/null 表示自身即根（后端契约），必须解析成会话自身 id，不能把 '0' 当连接键。
@@ -470,7 +473,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     // 这里若用 acquire，引用计数会随发送次数单调增长，切走会话时归不了零 → 连接永远释放不掉。
     sessionEventStream.ensure(rootId);
     // 就绪等待必须带上根会话 id：多会话并存时没有「当前连接」，按最近插入的那条解析会等错连接。
-    return sessionEventStream.waitUntilReady(rootId, SUBSCRIBE_READY_TIMEOUT_MS);
+    return sessionEventStream.waitUntilReady(rootId, timeoutMs);
   };
 
   /** 连接失败时的重挂入口（界面显式按钮）。 */
@@ -751,7 +754,19 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
         return false;
       }
       streamRouter.bindRootSession(session);
-      const showOptimistic = !fromActiveQueue && !isSessionRunning(session.runStatus)
+      // 「这一条会不会进队列」在点击这一刻就能判：会话在跑，或队列里已经压着消息
+      // （后端入队判据是「准入被拒 或 hasPending」，队列非空是硬保证）。
+      // 判成入队就不必把「事件流就绪」当成硬前置 —— 入队回执自带 pendingId，
+      // 队列渲染靠随后的 GET，事件流只是后续变化的通知。
+      const expectQueued = !fromActiveQueue && (
+        sending.isSending.value
+        || isSessionRunning(session.runStatus)
+        || (pendingQueue.snapshot.value?.entries.length ?? 0) > 0);
+      // 点击即占位：从这一刻到快照回来之间，面板必须有一条「正在加入队列」的实物，
+      // 否则用户面对的是空面板，纯靠 RTT 喂等待感。
+      if (expectQueued) pendingQueue.beginLocalEnqueue(text);
+      const showOptimistic = !expectQueued
+        && !isSessionRunning(session.runStatus)
         && !pendingQueue.snapshot.value?.entries.length;
       // 乐观气泡的预览用服务端草稿图片地址：本地 objectURL 会随输入区清空被 revoke，
       // 气泡随即裂图；而草稿地址跨对账一直有效。
@@ -765,9 +780,10 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
 
       // 2. 同步受理：先等该根会话订阅就绪（READY），再 POST /a/completion/commands。
       //    受理返回的 sessionId / turnId 是权威值，后续事件与历史都按 turnId 对齐。
+      //    预期入队时这一步只做短等待（见 useChatSending.QUEUE_READY_TIMEOUT_MS）。
       const command = buildCommand(text, mode, draftImages.map(image => image.id));
       command.sessionId = session.id;
-      const acceptance = await sending.handleSendMessage(command);
+      const acceptance = await sending.handleSendMessage(command, {expectQueued});
       if (!acceptance) {
         // 用户在这些本地等待里点了取消：命令从未发出，服务端没有这条消息。
         // 乐观气泡必须撤掉，否则会留一条「永远等不到回答」的幽灵提问。
@@ -784,11 +800,16 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
         // 空闲状态可能在请求途中变化，待发送项只由后端队列展示。
         if (optimistic) dropOptimisticMessage(session, optimistic);
         void pendingQueue.refresh(acceptance.sessionId);
-      } else if (optimistic) {
-        const displayed = session.messages.find(message => message.id === optimistic.id);
-        if (displayed) displayed.turnId = acceptance.turnId;
-      } else if (String(currentActiveSession.value?.id) === acceptance.sessionId) {
-        void reconcileSessionAfterStream(acceptance.sessionId);
+      } else {
+        // 走到这里说明这一条其实被直投执行了：预判入队时我们跳过了就绪等待，
+        // 必须补一次（这次用正常超时），否则首帧事件会推给空桶。只在误判窗口发生。
+        if (expectQueued) await ensureSubscribed(acceptance.sessionId);
+        if (optimistic) {
+          const displayed = session.messages.find(message => message.id === optimistic.id);
+          if (displayed) displayed.turnId = acceptance.turnId;
+        } else if (String(currentActiveSession.value?.id) === acceptance.sessionId) {
+          void reconcileSessionAfterStream(acceptance.sessionId);
+        }
       }
       // 受理成功（不论直达还是入队）＝这条草稿已经交出去：清空服务端草稿的正文与图片引用，
       // 否则下次进会话会把刚发出去的内容又灌回输入框。
@@ -800,6 +821,8 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       void notice(resolveUserFacingMessage(err, t('chat.view.createSessionFailedRetry')));
       return false;
     } finally {
+      // 占位必须在任何出口撤掉：成功时快照已接管，失败/取消时它是唯一的残留物。
+      pendingQueue.endLocalEnqueue();
       hasOptimisticSend = false;
       preparingSend.value = false;
     }

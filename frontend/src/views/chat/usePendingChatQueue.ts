@@ -25,6 +25,16 @@ export function usePendingChatQueue(sessionId: Readonly<Ref<string | null>>) {
   const snapshot = shallowRef<PendingTaskSnapshot | null>(null);
   const error = ref('');
   const changing = ref(false);
+  /**
+   * 入队占位：点击发出的那一瞬间后端还没有快照，先渲染一条本地幽灵行。
+   *
+   * <p>没有它，用户从点击到快照回查之间看到的是一块空面板 —— 后端入队在毫秒级，
+   * 但"点了没反应"的观感与耗时无关，只与有没有即时反馈有关。</p>
+   *
+   * <p>它<strong>不是</strong>队列数据的第二份真相：不可拖、不可编辑、不可撤销，
+   * 快照一到就撤（见 {@link refresh}），拿不到回执时由发送链路在 finally 撤。</p>
+   */
+  const placeholder = shallowRef<string | null>(null);
   let revision = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -41,7 +51,11 @@ export function usePendingChatQueue(sessionId: Readonly<Ref<string | null>>) {
     try {
       const result = await AgentAPI.pendingCommands(owner);
       if (request !== revision || owner !== sessionId.value) return;
-      if (isOk(result.code) && Array.isArray(result.data?.entries)) snapshot.value = result.data;
+      if (isOk(result.code) && Array.isArray(result.data?.entries)) {
+        snapshot.value = result.data;
+        // 快照里已经有内容 ⇒ 后端那条已经落库，占位使命结束，不必等调用方收尾。
+        if (result.data.entries.length > 0) placeholder.value = null;
+      }
     } catch (cause) {
       if (request === revision && owner === sessionId.value) console.warn('读取待发送队列失败:', cause);
     }
@@ -76,6 +90,7 @@ export function usePendingChatQueue(sessionId: Readonly<Ref<string | null>>) {
 
   watch(sessionId, (owner, _previous, onCleanup) => {
     snapshot.value = null;
+    placeholder.value = null;
     error.value = '';
     if (!owner) {
       stopPolling();
@@ -148,7 +163,10 @@ export function usePendingChatQueue(sessionId: Readonly<Ref<string | null>>) {
   }
 
   return {
-    snapshot, error, changing, refresh, attachmentUrl, attachmentFiles, onQueueChanged,
+    snapshot, placeholder, error, changing, refresh, attachmentUrl, attachmentFiles, onQueueChanged,
+    /** 入队占位：点击即显示，快照到达或调用方收尾时清（两者任一即可，见 placeholder 注释）。 */
+    beginLocalEnqueue: (input: string) => { placeholder.value = input; },
+    endLocalEnqueue: () => { placeholder.value = null; },
     cancel: (id: string) => change(owner => AgentAPI.cancelPendingCommand(owner, id)),
     confirm: (id: string) => change(owner => AgentAPI.confirmPendingCommand(owner, id)),
     /**

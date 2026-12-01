@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {onBeforeUnmount, onMounted, ref, watch} from 'vue';
+import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 import Sortable from 'sortablejs';
 import type {PendingAttachmentView, PendingTaskEntry} from '../../types/chat';
 import type {PendingChatQueueState} from '../../types/taskProgressSlots';
@@ -16,6 +16,16 @@ const emit = defineEmits<{
   (e: 'edit', entry: PendingTaskEntry): void;
   (e: 'restore', entry: PendingTaskEntry): void;
 }>();
+
+/**
+ * 队列快照的读口：入队占位存在时快照可能还是 `null`，模板里到处写 `snapshot.value.paused`
+ * 会在那一瞬崩掉，所以统一从这里取。
+ */
+const entries = computed(() => props.pendingQueue.snapshot.value?.entries ?? []);
+const paused = computed(() => props.pendingQueue.snapshot.value?.paused ?? false);
+const failure = computed(() => props.pendingQueue.snapshot.value?.failure ?? '');
+/** 正在入队的本地占位文本；`null` 表示没有在途入队。 */
+const queuing = computed(() => props.pendingQueue.placeholder.value);
 
 /**
  * 附件大图预览。
@@ -86,7 +96,7 @@ onBeforeUnmount(() => {
 
 <template>
   <section
-    v-if="pendingQueue.snapshot.value?.entries.length"
+    v-if="entries.length || queuing"
     class="w-full rounded-2xl border px-3.5 py-2.5 text-sm backdrop-blur-md transition-colors duration-200"
     :class="isDark
       ? 'border-lx-border-subtle bg-lx-canvas/90 text-lx-primary-soft shadow-lx-2'
@@ -97,7 +107,7 @@ onBeforeUnmount(() => {
       <div class="flex items-center gap-2 min-w-0">
         <span
           class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-lg"
-          :class="pendingQueue.snapshot.value.paused
+          :class="paused
             ? (isDark ? 'bg-lx-warning/15 text-lx-warning' : 'bg-lx-warning/10 text-lx-warning')
             : (isDark ? 'bg-lx-surface-hover text-lx-tertiary' : 'bg-lx-surface-sunken text-lx-tertiary')"
           aria-hidden="true"
@@ -110,10 +120,10 @@ onBeforeUnmount(() => {
         <h3
           class="text-xs font-medium tracking-tight"
           :class="isDark ? 'text-lx-tertiary' : 'text-lx-tertiary'"
-        >{{ t('chat.pending.count', {count: pendingQueue.snapshot.value.entries.length}) }}</h3>
+        >{{ t('chat.pending.count', {count: entries.length + (queuing ? 1 : 0)}) }}</h3>
       </div>
       <button
-        v-if="pendingQueue.snapshot.value.paused"
+        v-if="paused"
         type="button"
         class="shrink-0 inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition-all duration-150 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
         :class="isDark
@@ -124,11 +134,11 @@ onBeforeUnmount(() => {
       >{{ t('chat.pending.resume') }}</button>
     </div>
     <p
-      v-if="pendingQueue.snapshot.value.failure || pendingQueue.error.value"
+      v-if="failure || pendingQueue.error.value"
       class="mt-1.5 rounded-lg bg-lx-danger/10 px-2.5 py-1.5 text-xs text-lx-danger dark:text-lx-danger"
       role="alert"
     >
-      {{ pendingQueue.error.value || pendingQueue.snapshot.value.failure }}
+      {{ pendingQueue.error.value || failure }}
     </p>
     <TransitionGroup
       ref="list"
@@ -137,7 +147,7 @@ onBeforeUnmount(() => {
       class="mt-2 max-h-32 space-y-1 overflow-y-auto pr-0.5 scrollbar-thin"
     >
       <li
-        v-for="(entry, index) in pendingQueue.snapshot.value.entries"
+        v-for="(entry, index) in entries"
         :key="entry.id"
         class="group/item flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-xs transition-colors duration-150"
         :class="isDark
@@ -266,6 +276,28 @@ onBeforeUnmount(() => {
             @click="emit('restore', entry)"
           >{{ t('chat.pending.cancel') }}</button>
         </div>
+      </li>
+      <!--
+        入队占位：点击即出现，快照到达后由 usePendingChatQueue 撤掉。
+        刻意不可拖、不可编辑、不可撤销 —— 它还没有后端身份（没有 pendingId），
+        给它任何操作入口都等于让用户对一个可能失败的动作下指令。
+      -->
+      <li
+        v-if="queuing"
+        key="__local_enqueue__"
+        data-testid="pending-placeholder"
+        class="flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-xs"
+        :class="isDark ? 'bg-lx-surface text-lx-tertiary' : 'bg-lx-surface-sunken/60 text-lx-tertiary'"
+        aria-live="polite"
+      >
+        <span class="inline-flex h-5 w-3 shrink-0 items-center justify-center" aria-hidden="true">
+          <span
+            class="h-1.5 w-1.5 rounded-full bg-current lx-live-dot"
+            :class="isDark ? 'text-lx-tertiary' : 'text-lx-muted'"
+          />
+        </span>
+        <span class="min-w-0 flex-1 truncate leading-5" :title="queuing">{{ queuing }}</span>
+        <span class="shrink-0 text-lx-fs-sm">{{ t('chat.pending.queuing') }}</span>
       </li>
     </TransitionGroup>
     <ImageLightbox

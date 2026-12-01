@@ -335,7 +335,7 @@
             @openTask="handleOpenTaskPreview" @selectSubSession="handleSelectSubSessionFromDock" />
           <Transition name="pending-queue">
             <div
-              v-if="pendingQueue.snapshot.value?.entries.length"
+              v-if="pendingQueue.snapshot.value?.entries.length || pendingQueue.placeholder.value"
               class="pending-queue-dock w-full max-w-lx-chat mx-auto px-4 mb-2.5"
               data-testid="pending-chat-queue"
             >

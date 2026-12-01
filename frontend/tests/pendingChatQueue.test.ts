@@ -13,10 +13,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {effectScope, ref} from 'vue';
+import {computed, effectScope, ref} from 'vue';
+import {createPinia, setActivePinia} from 'pinia';
 import {AgentAPI} from '../src/services/agent';
 import {usePendingChatQueue} from '../src/views/chat/usePendingChatQueue';
+import {useChatSending} from '../src/views/chat/useChatSending';
 import {moveInOrder} from '../src/utils/pendingOrder';
+import type {ChatSession} from '../src/types/chat';
+import type {ChatCommand} from '../src/services/dto/chat_command';
 
 const ls = new Map<string, string>();
 (globalThis as any).window ??= {
@@ -149,6 +153,93 @@ test('立即发送按钮只挂在队头且仅对可派发（PENDING）的行渲�
   assert.match(snippet, /entry\.status === 'PENDING'/, '待确认 / 暂停的行不显示立即发送');
   assert.match(snippet, /@click="pendingQueue\.sendNow\(\)"/);
   assert.match(snippet, /<svg\b/, '箭头用 svg 渲染，不用文字字符');
+});
+
+test('入队占位：点击即出现，快照到达或调用方收尾才撤', async t => {
+  const sessionId = ref<string | null>('s1');
+  let entries: unknown[] = [];
+  t.mock.method(AgentAPI, 'pendingCommands', async () => ({
+    code: 1, data: {paused: false, failure: null, entries},
+  }));
+
+  const scope = effectScope();
+  const queue = scope.run(() => usePendingChatQueue(sessionId))!;
+  try {
+    await settle();
+    queue.beginLocalEnqueue('排队中的文本');
+    assert.equal(queue.placeholder.value, '排队中的文本', '点击那一刻就必须有实物可看');
+
+    // 快照还是空的（后端尚未落库）：占位必须留着，否则界面会闪回空白。
+    await queue.refresh();
+    assert.equal(queue.placeholder.value, '排队中的文本');
+
+    // 落库后的快照到了：占位让位给真条目。
+    entries = [{id: 'p1', input: '排队中的文本', dispatching: false, attachments: [], status: 'PENDING'}];
+    await queue.refresh();
+    assert.equal(queue.placeholder.value, null);
+  } finally {
+    // 失败出口同样要能收干净：这是 finally 里调用的那个入口。
+    queue.beginLocalEnqueue('失败的一条');
+    queue.endLocalEnqueue();
+    assert.equal(queue.placeholder.value, null);
+    scope.stop();
+  }
+});
+
+/**
+ * 「只动入队分支，别拆安全网」的边界契约。
+ *
+ * <p>入队不依赖事件流（回执自带 pendingId，渲染靠随后的 GET），所以预期入队时只做一次
+ * 300ms 的短等待；而直投**必须**保留长等待 + 重挂重试 —— 未就绪就直投会丢首帧事件。</p>
+ */
+test('预期入队只做短等待；直投仍用宿主默认超时与重挂重试', async t => {
+  setActivePinia(createPinia());
+  const session = ref<ChatSession>({id: 's1', runStatus: 'RUNNING'} as ChatSession);
+  const timeouts: (number | undefined)[] = [];
+  let reconnects = 0;
+  const sending = useChatSending({
+    currentActiveSession: computed(() => session.value),
+    ensureSubscribed: async (_sessionId: string, timeoutMs?: number) => {
+      timeouts.push(timeoutMs);
+      return true;
+    },
+    reconnectStream: () => { reconnects += 1; },
+    reconcileSessionAfterStream: async () => {},
+    scrollToBottomForce: () => {},
+  });
+  t.mock.method(AgentAPI, 'acceptCommand', async () => ({
+    code: 1, data: {sessionId: 's1', pendingId: 'p1'}, errMsg: null,
+  }));
+  const command = {input: '在跑的会话再发一条', sessionId: 's1'} as unknown as ChatCommand;
+
+  await sending.handleSendMessage(command, {expectQueued: true});
+  await sending.handleSendMessage(command);
+
+  assert.equal(timeouts[0], 300, '预期入队：只等 300ms，超时也照发');
+  assert.equal(timeouts[1], undefined, '直投：仍走宿主默认的 5s 就绪等待');
+  assert.equal(reconnects, 0, '就绪了就不该重挂');
+});
+
+test('预期入队但未就绪：照发受理、不重挂、不抛「通道未就绪」', async t => {
+  setActivePinia(createPinia());
+  const session = ref<ChatSession>({id: 's1', runStatus: 'RUNNING'} as ChatSession);
+  let reconnects = 0;
+  const sending = useChatSending({
+    currentActiveSession: computed(() => session.value),
+    ensureSubscribed: async () => false,
+    reconnectStream: () => { reconnects += 1; },
+    reconcileSessionAfterStream: async () => {},
+    scrollToBottomForce: () => {},
+  });
+  t.mock.method(AgentAPI, 'acceptCommand', async () => ({
+    code: 1, data: {sessionId: 's1', pendingId: 'p1'}, errMsg: null,
+  }));
+
+  const receipt = await sending.handleSendMessage(
+    {input: '入队', sessionId: 's1'} as unknown as ChatCommand, {expectQueued: true});
+
+  assert.deepEqual(receipt, {sessionId: 's1', pendingId: 'p1'});
+  assert.equal(reconnects, 0, '入队路径不该为了事件流去重挂连接');
 });
 
 test('usePendingChatQueue.reorder 提交全量顺序并回查真实快照', async t => {

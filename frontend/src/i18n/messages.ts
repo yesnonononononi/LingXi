@@ -961,6 +961,7 @@ export const messages: MessageSchema = {
         dragHandle: '拖动调整发送顺序', dragHandleNamed: '拖动调整待发送消息的顺序：{input}',
         cancel: '撤销', cancelNamed: '撤销待发送消息：{input}',
         sendNow: '立即发送（取消当前这一轮，接着发这条）', sendNowNamed: '立即发送这条待发送消息：{input}',
+        queuing: '正在加入队列…',
         operationFailed: '待发送队列操作失败，请重试',
       },
       command: {
@@ -3052,6 +3053,7 @@ export const messages: MessageSchema = {
         cancel: 'Remove', cancelNamed: 'Remove queued message: {input}',
         sendNow: 'Send now (cancels the running turn, then sends this one)',
         sendNowNamed: 'Send this queued message now: {input}',
+        queuing: 'Adding to the queue…',
         operationFailed: 'Could not update the queue. Try again.',
       },
       command: {
