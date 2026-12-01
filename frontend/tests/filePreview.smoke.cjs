@@ -51,12 +51,13 @@ app.whenReady().then(async () => {
   const linkContent = `代码在 [预览长文件](${longFileHref}:150)，也已经提过 [改到第 150 行](${longFileHref}:150)，`
     + `外链 [示例站点](https://example.com/demo)。`;
   // 正文里的本地图片：语序与提示词里给模型的示例一致（`![说明](/绝对路径)`）。
-  // 尺寸要够大，缩放断言才有意义：1x1 的图放大 125% 仍是 1px，测了等于没测。
+  // 尺寸必须**大于预览面板内容区**：原图小于容器时，放大档只会在容器内变大，
+  // flex 布局把 width 压回容器宽的老坑（放大被吞掉）就测不出来。
   const shotFile = path.join(workspace, 'shot.png');
   const shotSeed = nativeImage.createFromBuffer(Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
     'base64'));
-  await fs.writeFile(shotFile, shotSeed.resize({width: 64, height: 64}).toPNG());
+  await fs.writeFile(shotFile, shotSeed.resize({width: 1600, height: 1000}).toPNG());
   const shotHref = '/' + shotFile.replace(/\\/g, '/');
   const imageContent = `截图如下 ![首页截图](${shotHref}) 仅此一张。`;
   server = http.createServer((request, response) => {
@@ -418,7 +419,7 @@ const imageMessage = { id: 'image-message', role: 'assistant', content: ${JSON.s
   assert.equal(localImage.menuName, 'shot.png');
   assert.equal(localImage.caption, 'shot.png');
   assert.match(localImage.src, /^blob:/);
-  assert.equal(localImage.naturalWidth, 64, 'src 必须是真图片字节，不是占位');
+  assert.equal(localImage.naturalWidth, 1600, 'src 必须是真图片字节，不是占位');
 
   // 点击 → 右侧预览面板打开同一张图（与本地文件链接同一个入口）
   await window.webContents.executeJavaScript('document.querySelector(".lx-local-image-frame").click()');
@@ -449,15 +450,24 @@ const imageMessage = { id: 'image-message', role: 'assistant', content: ${JSON.s
   assert.equal(fitState.fitsHeight, true, '适应窗口下图片高度不得超过内容区');
   assert.equal(fitState.fitsWidth, true);
 
-  // 放大：切到像素档、宽度变大，标签变成百分比；点标签回到适应窗口
+  // 放大：切到像素档、宽度变大并真的溢出容器，标签变成百分比；点标签回到适应窗口
   await window.webContents.executeJavaScript('document.querySelector(\'[data-testid="file-preview-zoom-in"]\').click()');
   await waitFor('document.querySelector(\'[data-testid="file-image-preview"]\').classList.contains("is-zoomed")');
-  const zoomedState = await window.webContents.executeJavaScript(`(() => ({
-    label: document.querySelector('[data-testid="file-preview-zoom-label"]').textContent.trim(),
-    width: Math.round(document.querySelector('[data-testid="file-image-preview"] img').getBoundingClientRect().width),
-  }))()`);
+  const zoomedState = await window.webContents.executeJavaScript(`(() => {
+    const container = document.querySelector('[data-testid="file-image-preview"]');
+    const box = container.getBoundingClientRect();
+    const image = container.querySelector('img').getBoundingClientRect();
+    return {
+      label: document.querySelector('[data-testid="file-preview-zoom-label"]').textContent.trim(),
+      width: Math.round(image.width),
+      boxWidth: Math.round(box.width),
+      scrollWidth: Math.round(container.scrollWidth),
+    };
+  })()`);
   assert.match(zoomedState.label, /%$/, '放大后标签要显示当前百分比');
   assert.ok(zoomedState.width > fitState.width, '放大必须真的变宽');
+  assert.ok(zoomedState.width > zoomedState.boxWidth, '放大超过容器时图片必须真的溢出（flex-shrink 会把它压回容器宽）');
+  assert.ok(zoomedState.scrollWidth > zoomedState.boxWidth, '溢出后容器要能横向滚到边角');
 
   // 缩小到远小于容器：必须围绕中心等比缩小（居中），不是贴在左上角
   await window.webContents.executeJavaScript(`(() => {

@@ -1402,6 +1402,12 @@ button:disabled { opacity: .4; cursor: default; }
 }
 .image-preview img {
   display: block;
+  /*
+   * 必须是 flex:none。img 是 flex item，默认 `flex-shrink:1` 且 `min-width:auto` 按固有宽度解析：
+   * 内联 width 一旦大于容器就被压回容器宽、小于原图又被固有宽度顶住 —— 放大/缩小两端都被吞掉，
+   * 只剩标签上的百分比在变（2026-12 用户实际踩到）。
+   */
+  flex: none;
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
