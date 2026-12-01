@@ -11,9 +11,6 @@ import {
   type CardTone,
   cardToneClass
 } from '../../utils/cardUi';
-import CardHeader from './CardHeader.vue';
-import CardActionButton from './CardActionButton.vue';
-import CollapseTransition from '../common/CollapseTransition.vue';
 import {useI18n} from '../../i18n';
 
 const props = defineProps<{
@@ -32,8 +29,6 @@ const { t } = useI18n();
  */
 const decideToolCall = inject(DECIDE_TOOL_CALL_KEY, null);
 
-const isCollapsed = ref(false);
-const isDismissed = ref(false);
 const isSubmitting = ref(false);
 const submittingAction = ref<'approve' | 'reject' | null>(null);
 const errorMsg = ref('');
@@ -43,21 +38,14 @@ const { isCopied: copied, copy: copyRaw } = useCopyFeedback();
 /**
  * 本组件同时承载两种审批形态：命令审批（正文是命令行）与文件改动审批（正文是目标路径）。
  *
- * <p>两者的批准/拒绝语义完全一致，只有类型标签、正文来源与已决文案不同 —— 不为此拆成两个组件，
- * 否则提交、按钮门控、折叠、错误提示这几段会各写一份，迟早漂移。</p>
+ * <p>两者的批准/拒绝语义完全一致，只有正文来源与已决文案不同 —— 不为此拆成两个组件，
+ * 否则提交、按钮门控、错误提示这几段会各写一份，迟早漂移。</p>
  */
 const isFileWrite = computed(() => props.promptCard.kind === 'FILE_WRITE');
 /** 正文：命令审批取命令行，文件改动审批取目标路径；都缺时回落到卡片正文 */
 const primaryText = computed(() => props.promptCard.command || props.promptCard.path || props.promptCard.content || '');
 /** 模型声明的意图（content.intention）；缺失时整行不渲染 */
 const targetIntention = computed(() => props.promptCard.intention || '');
-/**
- * 停靠态的内容块自己承担卡面（纯白 / 纯黑 + 阴影、无边框）；非停靠态卡面由外层外壳承担，
- * 内容块不再叠第二层底色 —— 否则白底套白底，视觉中心反而糊成一片。
- */
-const surfaceBlockClass = computed(() => props.docked ? 'rounded-2xl bg-lx-canvas shadow-lx-2 px-3.5 py-3' : '');
-/** header 类型标签随形态变 */
-const typeLabel = computed(() => isFileWrite.value ? t('chat.approval.fileTypeLabel') : t('chat.approval.typeLabel'));
 /** 复制按钮文案随形态变 */
 const copyActionLabel = computed(() => isFileWrite.value ? t('chat.approval.copyPath') : t('chat.approval.copyCommand'));
 /** 已决态文案随形态变，避免「已批准执行该命令」出现在文件改动卡上 */
@@ -84,7 +72,7 @@ const resolvedStatus = computed(() => {
   return resolveApprovalState(outcome.value, isPending.value);
 });
 
-/** header 状态点语义色 */
+/** 已决态提示横幅语义色 */
 const headerTone = computed<CardTone>(() => {
   if (!isResolved.value) return 'pending';
   if (resolvedStatus.value === 'approved') return 'approved';
@@ -135,140 +123,88 @@ const handleReject = () => submit(false);
 
 <template>
   <div
-    v-if="!isDismissed"
-    :class="docked ? 'w-full overflow-hidden' : CARD_SURFACE_SHELL_CLASS"
+    :class="[
+      docked ? 'w-full rounded-2xl bg-lx-canvas shadow-lx-2 transition-colors' : CARD_SURFACE_SHELL_CLASS,
+      'border',
+      isDark ? 'border-lx-border-subtle' : 'border-lx-border/90'
+    ]"
   >
-    <div :class="docked ? 'py-1 space-y-2' : 'p-4 space-y-2.5'">
-      <!-- 1. 统一 header：状态点 + 类型标签；右侧折叠/关闭（关闭仅在已决态出现） -->
-      <CardHeader :tone="headerTone" :type-label="typeLabel" :is-dark="isDark">
-        <template #actions>
-          <!-- ★ 待决策态不得移除操作入口：折叠 / 关闭均只在已决态出现 -->
-          <button
-            v-if="isResolved"
-            type="button"
-            @click="isCollapsed = !isCollapsed"
-            class="p-1 text-lx-muted hover:text-lx-tertiary dark:hover:text-lx-secondary rounded transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lx-border/50"
-                        :title="isCollapsed ? t('common.expand') : t('common.collapse')"
-                        :aria-label="isCollapsed ? t('chat.approval.expandCard') : t('chat.approval.collapseCard')"
-          >
-            <svg :class="['w-3.5 h-3.5 transition-transform duration-200', isCollapsed ? '-rotate-90' : '']" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-            </svg>
-          </button>
-          <!-- ★ 待决策态不得移除操作入口：只有已决态才允许关闭整卡 -->
-          <button
-            v-if="isResolved"
-            type="button"
-            @click="isDismissed = true"
-            class="p-1 text-lx-muted hover:text-lx-tertiary dark:hover:text-lx-secondary rounded transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lx-border/50"
-                        :title="t('common.close')"
-            :aria-label="t('chat.approval.closeCard')"
-          >
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </template>
-      </CardHeader>
+    <div class="px-4 py-3.5">
+      <!-- 1. 命令 / 目标路径（视觉焦点，稍微加粗；右上角提供文字复制按钮） -->
+      <div v-if="primaryText" class="group relative pr-14">
+        <div class="scrollbar-thin max-h-36 overflow-y-auto break-all font-mono text-lx-fs-lg font-semibold leading-snug text-lx-primary select-text">{{ primaryText }}</div>
 
-      <!-- 2. 内容主体 (可折叠) -->
-      <CollapseTransition>
-        <div v-if="!isCollapsed">
-          <div class="space-y-2.5">
-            <!-- 命令展示区：只留「命令本体 + 意图」两件东西，命令加粗等宽当视觉中心，意图作旁边小字 -->
-            <div
-              v-if="primaryText"
-              :class="[
-                'group relative flex flex-wrap items-baseline gap-x-2.5 gap-y-1 pr-12',
-                surfaceBlockClass
-              ]"
-            >
-              <span class="min-w-0 break-all font-mono text-lx-fs-md font-semibold leading-relaxed text-lx-primary select-text">
-                <span v-if="!isFileWrite" class="mr-1.5 font-normal text-lx-muted select-none">$</span>{{ primaryText }}
-              </span>
-              <span v-if="targetIntention" class="min-w-0 break-all text-xs leading-relaxed text-lx-muted">
-                <span class="font-medium">{{ t('chat.approval.intention') }}</span>{{ targetIntention }}
-              </span>
+        <button
+          type="button"
+          @click="copyText"
+          :aria-label="copyActionLabel"
+          :title="copyActionLabel"
+          :class="[
+            'absolute right-0 top-0 cursor-pointer rounded-md px-1.5 py-0.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lx-border/50',
+            copied ? 'text-lx-success' : 'text-lx-muted hover:bg-lx-surface-hover hover:text-lx-primary'
+          ]"
+        >
+          {{ copied ? t('common.copied') : t('common.copy') }}
+        </button>
+      </div>
 
-              <!-- 复制：默认隐形，悬停/聚焦才出现，不与命令本体抢视觉权重 -->
-              <button
-                type="button"
-                @click="copyText"
-                :aria-label="copyActionLabel"
-                :title="copyActionLabel"
-                :class="[
-                  'absolute right-1 top-1 cursor-pointer rounded-md p-1 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lx-border/50',
-                  copied ? 'text-lx-success opacity-100' : 'text-lx-faint hover:text-lx-primary'
-                ]"
-              >
-                <svg v-if="copied" class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-                </svg>
-                <svg v-else class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2-4H10m0 0l3-3m-3 3l3 3" />
-                </svg>
-              </button>
-            </div>
+      <!-- 2. 意图说明（独立成行，小字浅灰） -->
+      <p v-if="targetIntention" :class="['break-words text-xs leading-relaxed text-lx-muted', primaryText ? 'mt-1' : '']">
+        {{ targetIntention }}
+      </p>
 
-            <!-- 已决断状态提示（二级信息，统一对比度） -->
-            <div
-              v-if="isResolved"
-              :class="['flex items-center gap-2 py-2 px-3 rounded-xl text-xs font-medium select-none', cardToneClass(headerTone, isDark)]"
-            >
-              <svg v-if="resolvedStatus === 'approved'" class="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-              </svg>
-              <svg v-else-if="resolvedStatus === 'rejected'" class="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-              </svg>
-              <svg v-else class="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              <span>{{ isUnavailable ? t('chat.approval.resolvedUnavailable') : resolvedStatus === 'approved' ? approvedLabel : resolvedStatus === 'rejected' ? rejectedLabel : promptCard.status === 'preparing' ? t('chat.approval.preparing') : promptCard.unavailableReason || t('chat.approval.statusUnknown') }}</span>
-            </div>
+      <!-- 已决断状态提示（历史或审批完成后的最小状态回显） -->
+      <div
+        v-if="isResolved"
+        :class="['mt-2.5 flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium select-none', cardToneClass(headerTone, isDark)]"
+      >
+        <svg v-if="resolvedStatus === 'approved'" class="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+        </svg>
+        <svg v-else-if="resolvedStatus === 'rejected'" class="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+        <svg v-else class="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <span>{{ isUnavailable ? t('chat.approval.resolvedUnavailable') : resolvedStatus === 'approved' ? approvedLabel : resolvedStatus === 'rejected' ? rejectedLabel : promptCard.status === 'preparing' ? t('chat.approval.preparing') : promptCard.unavailableReason || t('chat.approval.statusUnknown') }}</span>
+      </div>
 
-            <!-- 错误提示 -->
-            <div v-if="errorMsg" :class="['text-xs font-medium', CARD_ERROR_TEXT_CLASS]">
-              {{ errorMsg }}
-            </div>
+      <!-- 错误提示 -->
+      <div v-if="errorMsg" role="alert" :class="['mt-2 text-xs font-medium', CARD_ERROR_TEXT_CLASS]">
+        {{ errorMsg }}
+      </div>
 
-            <!-- 3. 底部操作栏 (未决断时展示；卡面已无描边，这里只用留白分隔) -->
-            <div v-if="!isResolved" class="flex select-none items-center justify-end gap-2.5 pt-1">
-              <CardActionButton
-                tone="danger"
-                variant="outline"
-                :loading="submittingAction === 'reject'"
-                :disabled="isSubmitting"
-                :is-dark="isDark"
-                @click="handleReject"
-              >
-                <template #icon>
-                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                </template>
-                                {{ t('chat.approval.rejectAction') }}
-              </CardActionButton>
+      <!-- 3. 操作行：右对齐 拒绝 / 批准 -->
+      <div v-if="!isResolved" class="mt-3 flex select-none items-center justify-end gap-2">
+        <button
+          type="button"
+          :disabled="isSubmitting"
+          data-testid="approval-reject"
+          class="inline-flex min-h-7 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium text-lx-tertiary transition hover:bg-lx-danger-soft/70 hover:text-lx-danger cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lx-border/50 disabled:cursor-not-allowed disabled:opacity-50"
+          @click="handleReject"
+        >
+          <svg v-if="submittingAction === 'reject'" class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+          </svg>
+          <span>{{ t('chat.approval.rejectAction') }}</span>
+        </button>
 
-              <CardActionButton
-                tone="neutral"
-                emphasis="accent"
-                :loading="submittingAction === 'approve'"
-                :disabled="isSubmitting"
-                :is-dark="isDark"
-                @click="handleApprove"
-              >
-                <template #icon>
-                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M5 13l4 4L19 7" />
-                  </svg>
-                </template>
-                                {{ t('chat.approval.approveAction') }}
-              </CardActionButton>
-            </div>
-          </div>
-        </div>
-      </CollapseTransition>
+        <button
+          type="button"
+          :disabled="isSubmitting"
+          data-testid="approval-approve"
+          class="inline-flex min-h-7 items-center justify-center gap-1.5 rounded-lg bg-lx-accent px-3.5 py-1 text-xs font-medium text-lx-on-accent transition hover:bg-lx-accent-hover cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lx-border/50 disabled:cursor-not-allowed disabled:opacity-50"
+          @click="handleApprove"
+        >
+          <svg v-if="submittingAction === 'approve'" class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+          </svg>
+          <span>{{ t('chat.approval.approveAction') }}</span>
+        </button>
+      </div>
     </div>
   </div>
 </template>

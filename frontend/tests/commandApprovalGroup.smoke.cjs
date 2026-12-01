@@ -35,7 +35,8 @@ window.showResolvedOverview = () => { message.value={...message.value,content:''
   promptCards:[0,1].map(index=>({id:'choice-'+index,conversationId:'42',type:'PROMISE',status:'completed',version:'3',allowedActions:[],
     content:{kind:'CHOICE',question:index===0?'功能范围确认：本轮计划清单需要哪些工具？':'计划清单需要落库还是只活在当前会话？'},
     rawOutput:{outcome:'ANSWERED',answer:index===0?'创建、更新、删除、修改计划。':'先按当前会话设计。'}})).concat([createPlan('plan-0'),createPlan('plan-1')])}; mountKey.value++; };
-window.setDark = value=>{dark.value=value;document.documentElement.classList.toggle('dark',value);document.body.style.background=value?'#18181b':'white';};
+window.setDark = value=>{dark.value=value;document.documentElement.classList.toggle('dark',value);document.documentElement.classList.toggle('light',!value);document.body.style.background=value?'#18181b':'white';};
+window.setDark(false);
 </script><template><main style="max-width:720px;margin:24px auto;padding:0 12px"><ChatMessageItem :key="mountKey" :message="message" session-id="42" :is-dark="dark" /></main></template>`);
   await fs.writeFile(path.join(output, 'entry.js'), `import {createApp,nextTick} from 'vue';
 localStorage.setItem('lingxi-locale','zh-CN');window.runtimeErrors=[];
@@ -78,7 +79,9 @@ const {default:App}=await import('./App.vue');createApp(App).mount('#app');windo
   assert.equal(await evaluate('document.querySelector("[data-approval-id]").dataset.approvalId'),'command-60');
   assert.equal(await evaluate('document.querySelector("[data-testid=command-approval-toggle]").textContent.includes("1 条待处理")'),true);
   const clickAction = async label => evaluate(`[...document.querySelectorAll('[data-approval-id="command-60"] button')].find(button=>button.textContent.includes(${JSON.stringify(label)})).click();window.flush()`);
-  await clickAction('批准并执行');
+  const lightApproveColors = await evaluate(`(() => {const btn=document.querySelector('[data-approval-id="command-60"] [data-testid="approval-approve"]');const s=getComputedStyle(btn);return {color:s.color,bg:s.backgroundColor};})()`);
+  assert.notEqual(lightApproveColors.color, lightApproveColors.bg, '亮色下批准按钮文字色与背景色不能相同');
+  await clickAction('批准');
   assert.deepEqual(await evaluate('window.decisions'),[{conversationId:'42',toolCallId:'command-60',action:'APPROVE',expectedVersion:'7'}]);
   await evaluate('document.querySelector("[data-testid=command-approval-toggle]").click();document.querySelector("[data-testid=command-approval-toggle]").click();window.flush()');
   assert.equal(await evaluate('[...document.querySelectorAll(\'[data-approval-id="command-60"] button\')].filter(button=>button.textContent.includes("批准")).every(button=>button.disabled)'),true);
@@ -88,7 +91,9 @@ const {default:App}=await import('./App.vue');createApp(App).mount('#app');windo
   assert.equal(await evaluate('document.querySelector("[data-testid=command-approval-toggle]").textContent.includes("待处理")'),false);
   assert.equal(await evaluate('document.querySelector("[data-testid=command-approval-toggle]").getAttribute("aria-expanded")'),'false');
   await fs.writeFile(path.join(output, 'approved-running.png'), (await window.webContents.capturePage()).toPNG());
-  await evaluate('window.addPending("command-61");window.flush()');
+  await evaluate('window.addPending("command-61");window.setDark(true);window.flush()');
+  const darkApproveColors = await evaluate(`(() => {const btn=document.querySelector('[data-approval-id="command-61"] [data-testid="approval-approve"]');const s=getComputedStyle(btn);return {color:s.color,bg:s.backgroundColor};})()`);
+  assert.notEqual(darkApproveColors.color, darkApproveColors.bg, '暗色下批准按钮文字色与背景色不能相同');
   await evaluate('[...document.querySelectorAll(\'[data-approval-id="command-61"] button\')].find(button=>button.textContent.includes("拒绝")).click();window.flush()');
   assert.deepEqual(await evaluate('window.decisions[1]'),{conversationId:'42',toolCallId:'command-61',action:'REJECT',expectedVersion:'7'});
   await evaluate('window.finishDecision();window.setDark(true);window.flush()');

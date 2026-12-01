@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
+import {nextTick, reactive} from 'vue';
 import type {ChatMessage} from '../src/types/chat';
 import {collectDockedPendingInteractions} from '../src/utils/promptCardGroups';
 
@@ -133,4 +134,151 @@ test('未启用 dockPendingInteractionCards（如子会话）时，消息流保�
     node => node.props['data-testid'] === 'command-approval-entry-toggle',
   );
   assert.equal(messageCommands.length, 2, '默认模式应继续在消息流渲染全部命令审批');
+});
+
+test('多条待审批进入 PendingInteractionDock 时折叠为单卡翻页，不堆叠多张展开卡', async t => {
+  const PendingDock = harness.componentFromSrc('components/chat/PendingInteractionDock.vue', { realPlanCards: true });
+  const message: ChatMessage = {
+    id: 'assistant-multi-cmd',
+    turnId: 'turn-2',
+    role: 'assistant',
+    timestamp: 2000,
+    content: '',
+    isComplete: false,
+    isSuspended: true,
+    toolCalls: [
+      { id: 'cmd-1', toolName: 'execute_command', status: 'pending', order: 1, responseId: 'r1' },
+      { id: 'cmd-2', toolName: 'execute_command', status: 'pending', order: 2, responseId: 'r1' },
+    ],
+    promptCards: [
+      {
+        id: 'cmd-1',
+        conversationId: '42',
+        type: 'PROMISE',
+        status: 'pending',
+        allowedActions: ['APPROVE', 'REJECT'],
+        content: { kind: 'COMMAND', command: 'ls -a', intention: '列出目录' },
+      },
+      {
+        id: 'cmd-2',
+        conversationId: '42',
+        type: 'PROMISE',
+        status: 'pending',
+        allowedActions: ['APPROVE', 'REJECT'],
+        content: { kind: 'COMMAND', command: 'pwd', intention: '查看当前目录' },
+      },
+    ],
+  };
+
+  const entries = reactive(collectDockedPendingInteractions([message]).entries);
+  const dockRoot = harness.mountComponent(t, PendingDock, {
+    entries,
+    toolCalls: message.toolCalls,
+    sessionId: '42',
+    isDark: false,
+  });
+
+  assert.ok(harness.find(dockRoot, node => node.props['data-testid'] === 'command-approval-deck'));
+  assert.equal(
+    harness.findAll(dockRoot, node => node.props['data-testid'] === 'command-approval-entry-toggle').length,
+    0,
+    '折叠叠卡模式下不得平铺 entry-toggle',
+  );
+  const progress = () => harness.find(dockRoot, node => node.props['data-testid'] === 'approval-progress');
+  assert.equal(collectText(progress()!).trim(), '1 / 2');
+
+  const dockText1 = collectText(dockRoot);
+  assert.equal(dockText1.includes('互动卡片'), false, 'Dock 不应再包一层「互动卡片」外壳');
+  assert.equal(dockText1.includes('命令审批'), false, 'Dock 不应再渲染「命令审批」分组头');
+  assert.ok(dockText1.includes('ls -a'));
+  assert.ok(dockText1.includes('列出目录'));
+  assert.equal(dockText1.includes('意图：'), false, '极简卡片不应渲染「意图：」前缀');
+  assert.ok(dockText1.includes('拒绝'));
+  assert.ok(dockText1.includes('批准'));
+  assert.equal(dockText1.includes('pwd'), false, '第二条命令不应同时渲染');
+
+  const nextBtn = harness.find(dockRoot, node => node.props['data-testid'] === 'approval-next')!;
+  (nextBtn.props.onClick as () => void)();
+  await nextTick();
+
+  assert.equal(collectText(progress()!).trim(), '2 / 2');
+  const dockText2 = collectText(dockRoot);
+  assert.ok(dockText2.includes('pwd'));
+  assert.ok(dockText2.includes('查看当前目录'));
+  assert.equal(dockText2.includes('ls -a'), false, '切到第二条后第一条应隐藏');
+
+  const prevBtn = harness.find(dockRoot, node => node.props['data-testid'] === 'approval-previous')!;
+  (prevBtn.props.onClick as () => void)();
+  await nextTick();
+  assert.equal(collectText(progress()!).trim(), '1 / 2');
+  assert.ok(collectText(dockRoot).includes('ls -a'));
+
+  // 第一条离开待决后，自动对齐到剩余一条并隐藏翻页控件
+  entries.splice(0, 1);
+  await nextTick();
+  assert.ok(collectText(dockRoot).includes('pwd'));
+  assert.equal(progress(), undefined);
+  assert.equal(harness.find(dockRoot, node => node.props['data-testid'] === 'approval-next'), undefined);
+});
+
+test('未启用 dockPendingInteractionCards 且存在多条待审批时，待审批折叠为翻页叠卡，已决仍保留条目', t => {
+  const MessageItem = harness.componentFromSrc('components/chat/ChatMessageItem.vue', { realPlanCards: true });
+  const message: ChatMessage = {
+    id: 'assistant-inline-multi',
+    turnId: 'turn-3',
+    role: 'assistant',
+    timestamp: 3000,
+    content: '',
+    isComplete: false,
+    isSuspended: true,
+    toolCalls: [
+      { id: 'cmd-p1', toolName: 'execute_command', status: 'pending', order: 1, responseId: 'r1' },
+      { id: 'cmd-p2', toolName: 'execute_command', status: 'pending', order: 2, responseId: 'r1' },
+      { id: 'cmd-done', toolName: 'execute_command', status: 'success', order: 3, responseId: 'r1' },
+    ],
+    promptCards: [
+      {
+        id: 'cmd-p1',
+        conversationId: '42',
+        type: 'PROMISE',
+        status: 'pending',
+        allowedActions: ['APPROVE', 'REJECT'],
+        content: { kind: 'COMMAND', command: 'ls -a', intention: '列出目录' },
+      },
+      {
+        id: 'cmd-p2',
+        conversationId: '42',
+        type: 'PROMISE',
+        status: 'pending',
+        allowedActions: ['APPROVE', 'REJECT'],
+        content: { kind: 'COMMAND', command: 'git status', intention: '查看状态' },
+      },
+      {
+        id: 'cmd-done',
+        conversationId: '42',
+        type: 'PROMISE',
+        status: 'completed',
+        allowedActions: [],
+        content: { kind: 'COMMAND', command: 'echo ok', intention: '已完成命令' },
+        rawOutput: { outcome: 'APPROVED' },
+      },
+    ],
+  };
+
+  const messageRoot = harness.mountComponent(t, MessageItem, {
+    message,
+    sessionId: '42',
+    isDark: false,
+    dockPendingInteractionCards: false,
+  });
+
+  assert.ok(harness.find(messageRoot, node => node.props['data-testid'] === 'command-approval-deck'));
+  const progress = harness.find(messageRoot, node => node.props['data-testid'] === 'approval-progress');
+  assert.equal(collectText(progress!).trim(), '1 / 2');
+  const resolvedToggles = harness.findAll(
+    messageRoot,
+    node => node.props['data-testid'] === 'command-approval-entry-toggle',
+  );
+  assert.equal(resolvedToggles.length, 1);
+  assert.ok(collectText(resolvedToggles[0]!).includes('已完成命令'));
 });

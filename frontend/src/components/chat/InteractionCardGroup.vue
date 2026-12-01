@@ -9,6 +9,7 @@ import {resolveCardStatusLabel} from '../../utils/toolCallCard';
 import {t} from '../../i18n';
 import PromptCard from './PromptCard.vue';
 import ChoiceQuestionGroup from './ChoiceQuestionGroup.vue';
+import ApprovalCardGroup from './ApprovalCardGroup.vue';
 import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import {AgentToolName} from '../../utils/toolNames';
 
@@ -25,6 +26,11 @@ const GROUP_LABELS = {
 const testPrefix = computed(() => GROUP_LABELS[props.kind].prefix);
 /** 审批类卡片（命令 / 文件改动）：摘要行优先展示「模型声明的意图或目标」。 */
 const isApprovalKind = computed(() => props.kind === 'COMMAND' || props.kind === 'FILE_WRITE');
+const pendingApprovalEntries = computed(() => isApprovalKind.value ? props.entries.filter(isPendingCardEntry) : []);
+const resolvedApprovalEntries = computed(() => isApprovalKind.value ? props.entries.filter(entry => !isPendingCardEntry(entry)) : []);
+const foldPendingApprovals = computed(() => isApprovalKind.value && (Boolean(props.docked) || pendingApprovalEntries.value.length > 1));
+const approvalDeckKind = computed<'COMMAND' | 'FILE_WRITE'>(() => props.kind === 'FILE_WRITE' ? 'FILE_WRITE' : 'COMMAND');
+const dockedApprovalEntries = computed(() => pendingApprovalEntries.value.length ? pendingApprovalEntries.value : props.entries);
 const groupTitle = computed(() => t(GROUP_LABELS[props.kind].title));
 const listId = useId();
 const expanded = ref(false);
@@ -74,16 +80,6 @@ const expectedChoiceCounts = computed(() => {
       </span>
     </button>
     <div
-      v-else
-      class="flex items-center gap-2 pb-2 text-xs"
-      :class="isDark ? 'text-lx-muted' : 'text-lx-faint'"
-      :data-testid="`${testPrefix}-toggle`"
-    >
-      <svg class="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" :d="cardKindIconPath(kind)" /></svg>
-      <span class="font-medium" :class="isDark ? 'text-lx-secondary' : 'text-lx-primary-soft'">{{ groupTitle }}</span>
-      <span class="tabular-nums opacity-75">{{ entries.length }}</span>
-    </div>
-    <div
       v-show="docked || expanded"
       :id="listId"
       role="region"
@@ -94,7 +90,41 @@ const expectedChoiceCounts = computed(() => {
         : ['overflow-y-auto overscroll-contain rounded-xl border px-3 py-1', kind === 'CHOICE' ? 'max-h-[min(36rem,75vh)]' : 'max-h-80', isDark ? 'border-lx-border-subtle bg-lx-canvas/20' : 'border-lx-border/80 bg-lx-canvas-subtle/40']"
       :data-testid="`${testPrefix}-list`"
     >
-      <template v-for="entry in orderedEntries" :key="entry.id">
+      <template v-if="foldPendingApprovals">
+        <ApprovalCardGroup
+          :kind="approvalDeckKind"
+          :entries="docked ? dockedApprovalEntries : pendingApprovalEntries"
+          :session-id="sessionId"
+          :is-dark="isDark"
+          :docked="docked"
+        />
+        <template v-if="!docked">
+          <div v-for="entry in resolvedApprovalEntries" :key="entry.id" class="min-w-0" :data-approval-id="entry.card.toolCallId">
+            <button
+              type="button"
+              class="flex w-full min-w-0 items-center gap-2 py-2 text-left text-xs text-lx-tertiary disabled:cursor-default cursor-pointer"
+              :disabled="entry.card.pending"
+              :aria-expanded="entry.card.pending || !!expandedEntries[entry.id]"
+              :title="entry.card.title || entry.card.command || entry.card.path"
+              :data-testid="`${testPrefix}-entry-toggle`"
+              @click="expandedEntries[entry.id] = !expandedEntries[entry.id]"
+            >
+              <svg class="h-3 w-3 shrink-0 transition-transform" :class="entry.card.pending || expandedEntries[entry.id] ? 'rotate-90' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 5 7 7-7 7" /></svg>
+              <span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="cardDotClass(resolveCardTone(entry.card))"></span>
+              <span class="min-w-0 flex-1 truncate">{{ entry.card.intention || entry.card.command || entry.card.path || entry.card.title || groupTitle }}</span>
+              <span class="shrink-0 text-lx-fs-sm">{{ resolveCardStatusLabel(entry.card) }}</span>
+            </button>
+            <PromptCard
+              v-if="entry.card.pending || expandedEntries[entry.id]"
+              :prompt-card="entry.card"
+              :session-id="sessionId"
+              :is-dark="isDark"
+              :docked="false"
+            />
+          </div>
+        </template>
+      </template>
+      <template v-else v-for="entry in orderedEntries" :key="entry.id">
         <SlotOutlet
           v-if="entry.choices"
           name="interaction.choiceGroup"
