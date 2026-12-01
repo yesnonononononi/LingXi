@@ -14,9 +14,9 @@ const { test } = require('node:test');
 
 const { registerImageActions, sanitizeSuggestedName, MAX_BYTES } = require('../electron/image-actions.cjs');
 
-/** 1x1 透明 PNG，用来喂 nativeImage 假实现。 */
+/** 1x1 PNG，用来喂 nativeImage 假实现。 */
 const PNG_BYTES = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNkAAAABgADNjd8qAAAAABJRU5ErkJggg==',
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
   'base64'
 );
 
@@ -27,10 +27,11 @@ const PNG_BYTES = Buffer.from(
  * @param {boolean} [options.trusted] 来源校验结果
  * @param {object} [options.saveResult] showSaveDialog 的返回
  * @param {boolean} [options.decodable] nativeImage 能否解出图
+ * @param {boolean} [options.clipboardFails] clipboard.write 是否抛错
  * @returns {{handlers: Map<string, Function>, clipboardWrites: any[], dialogCalls: any[]}}
  */
 function createHarness(options = {}) {
-  const { trusted = true, saveResult = { canceled: true }, decodable = true } = options;
+  const { trusted = true, saveResult = { canceled: true }, decodable = true, clipboardFails = false } = options;
   const handlers = new Map();
   const clipboardWrites = [];
   const dialogCalls = [];
@@ -46,10 +47,16 @@ function createHarness(options = {}) {
       },
     },
     clipboard: {
-      writeImage: (image) => clipboardWrites.push(image),
+      write: async (items) => {
+        if (clipboardFails) throw new Error('clipboard down');
+        clipboardWrites.push(...items.map((item) => item.entries));
+      },
+    },
+    ClipboardItem: function FakeClipboardItem(entries) {
+      this.entries = entries;
     },
     nativeImage: {
-      createFromBuffer: () => ({ isEmpty: () => !decodable }),
+      createFromBuffer: () => ({ isEmpty: () => !decodable, toPNG: () => PNG_BYTES }),
     },
     downloadsDir: path.join(os.tmpdir(), 'lx-image-actions-test'),
     getWindow: () => null,
@@ -66,11 +73,23 @@ function handler(harness, channel) {
   return found;
 }
 
-test('IA-1 复制：字节写进系统剪贴板', async () => {
+test('IA-1 复制：PNG 以 image/png 条目写进系统剪贴板', async () => {
   const harness = createHarness();
   const result = await handler(harness, 'image:copy')({}, new Uint8Array(PNG_BYTES));
   assert.deepEqual(result, { ok: true });
   assert.equal(harness.clipboardWrites.length, 1, '剪贴板必须被写入一次');
+  const [entries] = harness.clipboardWrites;
+  const png = entries['image/png'];
+  assert.ok(png instanceof Blob, '图片必须以 Blob 形式挂在 image/png 上');
+  assert.equal(png.type, 'image/png');
+  assert.deepEqual(Buffer.from(await png.arrayBuffer()), PNG_BYTES, '写进剪贴板的字节必须与解码出的 PNG 一致');
+});
+
+test('IA-1b 复制：剪贴板写入失败时如实返回失败，不谎报成功', async () => {
+  const harness = createHarness({ clipboardFails: true });
+  const result = await handler(harness, 'image:copy')({}, new Uint8Array(PNG_BYTES));
+  assert.equal(result.ok, false);
+  assert.match(result.error, /写入剪贴板失败/);
 });
 
 test('IA-2 复制：来源未授权直接拒绝，不碰剪贴板', async () => {

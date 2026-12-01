@@ -1,4 +1,4 @@
-const { app, BrowserWindow, BaseWindow, WebContentsView, session, ipcMain, dialog, shell, Tray, Menu, Notification, nativeTheme, nativeImage, clipboard, systemPreferences, protocol, utilityProcess, screen, globalShortcut } = require('electron');
+const { app, BrowserWindow, BaseWindow, WebContentsView, session, ipcMain, dialog, shell, Tray, Menu, Notification, nativeTheme, nativeImage, clipboard, ClipboardItem, systemPreferences, protocol, utilityProcess, screen, globalShortcut } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const backend = require('./backend.cjs');
@@ -370,6 +370,7 @@ const imageActions = registerImageActions({
   ipcMain,
   dialog,
   clipboard,
+  ClipboardItem,
   nativeImage,
   downloadsDir: app.getPath('downloads'),
   getWindow: () => mainWindow,

@@ -15,6 +15,11 @@
  *   <li>字节上限与渲染层同源（{@link MAX_BYTES}），并且必须能被 `nativeImage` 解码 ——
  *       扩展名与内容对不上时宁可报错，也不往剪贴板塞一张空图。</li>
  * </ol>
+ *
+ * <p><b>剪贴板 API 口径：</b>Electron 44 起 `clipboard` 只剩 W3C 风格的异步接口
+ * （`write(ClipboardItem[])` / `read()`），旧的同步 `writeImage` / `readImage` 已移除。
+ * 图片必须以 `image/png` 的 `Blob` 形式放进 `ClipboardItem` 才能落地，
+ * 所以本模块的依赖里多了 `ClipboardItem` 构造器。</p>
  */
 
 const fs = require('node:fs');
@@ -115,6 +120,7 @@ function resolveFilters(fileName) {
  * @param {import('electron').IpcMain} deps.ipcMain 主进程 IPC 总线
  * @param {import('electron').Dialog} deps.dialog 原生对话框
  * @param {import('electron').Clipboard} deps.clipboard 系统剪贴板
+ * @param {typeof import('electron').ClipboardItem} deps.ClipboardItem 剪贴板条目构造器
  * @param {import('electron').NativeImage} deps.nativeImage 原生图片工具
  * @param {(event: any) => boolean} deps.assertTrustedSender 来源校验
  * @param {string} deps.downloadsDir 保存对话框的默认目录
@@ -122,12 +128,17 @@ function resolveFilters(fileName) {
  * @returns {{channels: string[], close: () => void}} 通道名与注销函数
  */
 function registerImageActions(deps) {
-  const { ipcMain, dialog, clipboard, nativeImage, assertTrustedSender, downloadsDir, getWindow } = deps;
+  const { ipcMain, dialog, clipboard, ClipboardItem, nativeImage, assertTrustedSender, downloadsDir, getWindow } = deps;
   /** IPC 通道名集中在此，preload 侧必须一一对应。 */
   const channels = ['image:copy', 'image:save'];
 
-  /** 复制：字节 → nativeImage → 系统剪贴板。 */
-  ipcMain.handle('image:copy', (event, payload) => {
+  /**
+   * 复制：字节 → 解码校验 → 按 PNG 写进系统剪贴板。
+   *
+   * <p>写进去的是 `toPNG()` 的字节而不是入参原样字节：渲染层在环境无法转码时会退回原始内容
+   * （可能是 webp / gif），把它们按 `image/png` 声明就是让剪贴板拿着一张假图。</p>
+   */
+  ipcMain.handle('image:copy', async (event, payload) => {
     if (!assertTrustedSender(event)) return { ok: false, error: '来源未授权' };
     const resolved = resolvePayload(payload);
     if (!resolved.ok) return resolved;
@@ -138,7 +149,12 @@ function registerImageActions(deps) {
       return { ok: false, error: '无法解码该图片' };
     }
     if (!image || image.isEmpty()) return { ok: false, error: '无法解码该图片（文件可能已损坏或格式不受支持）' };
-    clipboard.writeImage(image);
+    try {
+      const png = image.toPNG();
+      await clipboard.write([new ClipboardItem({ 'image/png': new Blob([png], { type: 'image/png' }) })]);
+    } catch (err) {
+      return { ok: false, error: `写入剪贴板失败：${err && err.message ? err.message : '未知错误'}` };
+    }
     return { ok: true };
   });
 
