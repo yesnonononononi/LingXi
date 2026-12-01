@@ -367,6 +367,12 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
    */
   let navigateToSession: ((sessionId: string) => void) | null = null;
 
+  /**
+   * 系统自动改名的落地委托：同样是「{@link useChatSessionList} 建好才回填」的时序，
+   * 命名事件可能在列表创建之前到达（首条消息受理与回填几乎是同时发生的）。
+   */
+  let applyAutoSessionName: ((id: string, name: string) => void) | null = null;
+
   /** 任务结果通知（只在窗口不在前台时真正弹出，闸门由 composable 内部管）。 */
   const desktopNotify = useDesktopNotification({
     onActivate: (payload) => {
@@ -400,6 +406,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     },
     onBackgroundTaskOutput: (event) => { backgroundTasks.onOutput(event); },
     onPendingQueueChanged: (event) => { pendingQueue.onQueueChanged(event); },
+    onSessionRenamed: (event) => { applyAutoSessionName?.(event.sessionId, event.name); },
     onEvent: (event) => {
       // 用量审计快照只喂面板存储，不参与聊天状态机：命中即 return，见 takeTokenAuditSnapshot 的说明。
       if (takeTokenAuditSnapshot(event)) return;
@@ -928,6 +935,8 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
 
   // 会话列表就绪后回填通知跳转入口：用户点通知 → 切到产生该通知的会话
   navigateToSession = (sessionId: string) => { void sessionList.handleSelectSession(sessionId); };
+  // 自动改名同理：事件流先于列表创建，回填后即可把模型起好的名字落到本地那一条。
+  applyAutoSessionName = (id: string, name: string) => { sessionList.applySessionRenamed(id, name); };
 
   const handleSelectSidebarSession = useSidebarSessionSelection({
     sessions: localSessions,

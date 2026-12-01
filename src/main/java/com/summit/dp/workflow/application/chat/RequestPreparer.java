@@ -119,6 +119,8 @@ public class RequestPreparer {
     private final SessionDraftStore sessionDraftStore;
     /** 草稿图片：图片字节已经随用户消息落库，提交后整目录删。 */
     private final SessionDraftImageStore sessionDraftImages;
+    /** 首条消息受理后的模型命名：异步、失败降级，与受理事务无关。 */
+    private final SessionAutoNamer sessionAutoNamer;
 
     /**
      * 解析本轮生效的模型：显式 modelId → 单例设置 {@code user_configs.model_id} → 无则报错。
@@ -375,7 +377,7 @@ public class RequestPreparer {
                 context.pendingUserMessage());
 
         // 首条消息落库＝草稿转正：改名 + 清 draft_key，与轮次同事务。
-        promoteDraftIfNeeded(executionContext.sessionId(), context.pendingUserMessage());
+        promoteDraftIfNeeded(executionContext.sessionId(), context.pendingUserMessage(), modelConfig);
         // 草稿图片的字节已经进了这条用户消息，事务提交后草稿目录不再有读者。
         if (!context.draftImageIds().isEmpty()) {
             deleteDraftImagesAfterCommit(executionContext.sessionId());
@@ -395,10 +397,14 @@ public class RequestPreparer {
      * 纯图片提问按张数命名（{@link SessionNameRules#toName(String, int)}），否则侧栏会攒出一堆同名的
      * 「新会话」，用户分不清哪条是哪条。</p>
      *
+     * <p><b>这里写的是兜底名</b>：先在事务内写下立即可读的截断名，模型命名在提交后异步覆盖
+     * （见 {@link SessionAutoNamer}），失败就继续用它。</p>
+     *
      * <p><b>为什么天然幂等</b>：判据是库里的 {@code draft_key} 是否为空。首条消息之后它已是 NULL，
      * 重发与后续轮次在第一行就返回。</p>
      */
-    private void promoteDraftIfNeeded(Long sessionId, UserMessageEntity pendingUserMessage) {
+    private void promoteDraftIfNeeded(Long sessionId, UserMessageEntity pendingUserMessage,
+                                      ModelConfig modelConfig) {
         if (sessionId == null) {
             return;
         }
@@ -417,11 +423,34 @@ public class RequestPreparer {
         if (session.isNameAuto() && SessionNameRules.canName(text, imageCount)) {
             // 名字还归系统所有且有内容可用：改名 + 清标记一条语句完成。
             sessionRepository.promoteDraft(sessionId, SessionNameRules.toName(text, imageCount));
+            // 截断名先落库（侧栏立刻可读），模型命名在事务提交后异步覆盖它。
+            scheduleAutoNaming(sessionId, text, modelConfig);
         } else {
             // 用户改过名，或确实没有任何内容：只清标记，名字保持原样。
             sessionRepository.releaseDraftKey(sessionId);
         }
         deleteDraftFileAfterCommit(sessionId);
+    }
+
+    /**
+     * 自动命名挂在事务提交之后：受理被否（事务回滚）时不该为一次没有落库的提问消耗模型请求。
+     *
+     * <p>模型调用本身在 {@link SessionAutoNamer} 的虚拟线程上跑，这里只做提交排队，不阻塞受理。</p>
+     */
+    private void scheduleAutoNaming(Long sessionId, String text, ModelConfig modelConfig) {
+        if (sessionId == null || modelConfig == null || text == null || text.isBlank()) {
+            return;
+        }
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            sessionAutoNamer.schedule(sessionId, text, modelConfig);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                sessionAutoNamer.schedule(sessionId, text, modelConfig);
+            }
+        });
     }
 
     /** 草稿文件跟着事务结果收尾：事务回滚时它还该留着（用户那口输入并没有被受理）。 */

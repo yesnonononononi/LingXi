@@ -281,14 +281,22 @@ export function useChatSessionList(options: ChatSessionListOptions) {
     await reconcileSessionList();
   };
 
+  /**
+   * 系统自动改名的落地：只改本地那一条的标题。
+   *
+   * <p>名字的权威仍在库里 —— 这里不排序、不重拉，位置由后端 {@code update_time} 决定，
+   * 下一次列表对齐自然会跟上。</p>
+   */
+  const applySessionRenamed = (id: string, name: string) => {
+    const idx = localSessions.value.findIndex(s => s.id === id);
+    if (idx !== -1) localSessions.value[idx] = {...localSessions.value[idx], title: name};
+  };
+
   const handleRenameSession = async (id: string, name: string) => {
     const trimmed = name.trim();
     if (!trimmed) return;
     const ok = await chatApi.renameSession(id, trimmed);
-    if (ok) {
-      const idx = localSessions.value.findIndex(s => s.id === id);
-      if (idx !== -1) localSessions.value[idx] = { ...localSessions.value[idx], title: trimmed };
-    }
+    if (ok) applySessionRenamed(id, trimmed);
   };
 
   /**
@@ -364,6 +372,7 @@ export function useChatSessionList(options: ChatSessionListOptions) {
     handleDeleteSession,
     handleSessionsRemoved,
     handleRenameSession,
+    applySessionRenamed,
     handleBranchSession,
     handleTogglePin,
     handleClearSessions,

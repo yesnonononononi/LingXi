@@ -88,6 +88,27 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
                 .setSql("version = version + 1"));
     }
 
+    /**
+     * 自动改名：一条条件语句，命中 0 行即「本次改名被忽略」，不抛异常。
+     *
+     * <p>{@code update_time = update_time} 是故意的：改名不改变会话在列表中的位置，
+     * 不这么写 H2 的 ON UPDATE 会顺手刷新时间，把一条老会话顶到最前。</p>
+     */
+    @Override
+    public boolean renameAuto(Long sessionId, String name) {
+        if (sessionId == null || name == null || name.isBlank()) {
+            return false;
+        }
+        return sessionMapper.update(null, Wrappers.<SessionPO>lambdaUpdate()
+                .eq(SessionPO::getId, sessionId)
+                // 已转正：草稿期间改名的权威入口是 promoteDraft。
+                .isNull(SessionPO::getDraftKey)
+                // 名字仍归系统所有：用户改过名就不再覆盖。
+                .eq(SessionPO::getNameAuto, true)
+                .set(SessionPO::getName, name)
+                .setSql("version = version + 1, update_time = update_time")) == 1;
+    }
+
     @Override
     public List<Session> findRootSessions() {
         return sessionMapper.selectList(Wrappers.<SessionPO>lambdaQuery()

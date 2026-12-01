@@ -3,8 +3,8 @@ package com.summit.dp.session.domain.model;
 /**
  * 会话名生成规则：唯一实现，禁止在应用层再写一份。
  *
- * <p>两个调用方：预建草稿会话时取默认名、首条消息受理时按提问内容改名。
- * 两处规则一旦分叉，会话列表里同一段提问会显示成两种名字。</p>
+ * <p>三个调用方：预建草稿会话时取默认名、首条消息受理时按提问内容改名、
+ * 模型命名结果回填时清洗输出。三处规则一旦分叉，会话列表里同一段提问会显示成两种名字。</p>
  */
 public final class SessionNameRules {
 
@@ -44,6 +44,30 @@ public final class SessionNameRules {
     /** 没有图片可数的场景（预建草稿、纯文本重命名）。 */
     public static String toName(String input) {
         return toName(input, 0);
+    }
+
+    /**
+     * 从模型输出得出会话名：只取第一行，剥掉包裹符号与「标题：」这类前缀，再按同一上限截断。
+     *
+     * <p>模型输出不可控（引号、井号、书名号、解释段都可能出现），清洗后为空就返回 {@code null}，
+     * 由调用方降级保留受理时写下的截断名 —— 命名失败不是错误，不能让会话变成空名。</p>
+     *
+     * @param output 模型返回的正文；可为 null
+     * @return 可用的会话名；没有可用内容时为 {@code null}
+     */
+    public static String fromModelOutput(String output) {
+        if (output == null || output.isBlank()) {
+            return null;
+        }
+        String firstLine = output.strip().lines().findFirst().orElse("");
+        String withoutLabel = firstLine.replaceFirst("^(会话名|标题|名称|title|Title)\\s*[:：]\\s*", "");
+        String cleaned = normalize(stripDecoration(withoutLabel));
+        return cleaned.isEmpty() ? null : truncate(cleaned);
+    }
+
+    /** 去掉模型爱加的包裹符号（引号、井号、星号、反引号、书名号）。 */
+    private static String stripDecoration(String line) {
+        return line.replaceAll("^[\\s#*`\"'“”‘’《]+|[\\s#*`\"'“”‘’》]+$", "");
     }
 
     /**

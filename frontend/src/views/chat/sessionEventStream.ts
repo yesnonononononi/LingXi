@@ -11,6 +11,7 @@ import {
   readBackgroundTaskOutput,
 } from '../../types/backgroundTask';
 import {PENDING_QUEUE_CHANGED, type PendingQueueChanged, isPendingQueueChanged} from '../../types/pendingQueue';
+import {SESSION_RENAMED, type SessionRenamed, isSessionRenamed} from '../../types/sessionName';
 
 /** 掉线后重挂的最大尝试次数（有界，避免无限重连）。 */
 const MAX_RECONNECT_ATTEMPTS = 5;
@@ -43,6 +44,8 @@ export interface SessionEventStreamOptions {
   onBackgroundTaskOutput?: (event: BackgroundTaskOutput) => void;
   /** 待发送队列变了（入队 / 撤销 / 暂停 / 派发消费）：宿主据此回查队列快照。 */
   onPendingQueueChanged?: (event: PendingQueueChanged) => void;
+  /** 会话名被系统自动更新（模型命名回填）：宿主按 id 改本地标题，不重拉列表。 */
+  onSessionRenamed?: (event: SessionRenamed) => void;
   /** 收窄后的业务事件出口（已排除 READY / HEARTBEAT 等传输层信号）。 */
   onEvent: (event: AgentEvent) => void;
   /** 连接结束（正常关闭 / 掉线）后回读会话权威状态：用于终结对账与「仍挂起则重挂」。 */
@@ -367,6 +370,12 @@ export class SessionEventStream {
       if (isPendingQueueChanged(data) && data.sessionId === connection.rootSessionId) {
         this.options.onPendingQueueChanged?.(data);
       }
+      return;
+    }
+
+    // 自动命名同理：命名业务事件，流进 dispatch 会被当成未知 AgentEvent 丢掉。
+    if (eventName === SESSION_RENAMED) {
+      if (isSessionRenamed(data)) this.options.onSessionRenamed?.(data);
       return;
     }
 

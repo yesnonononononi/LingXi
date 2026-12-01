@@ -77,6 +77,22 @@ public interface SessionRepository extends RepositoryTemplate<Session, Long> {
      */
     void releaseDraftKey(Long sessionId);
 
+    /**
+     * 系统自动改名：模型命名结果回填，只在「会话已转正且名字仍归系统所有」时生效。
+     *
+     * <p>两个谓词各挡一类真实的竞态：{@code draft_key IS NULL} 挡掉草稿期间的回填
+     * （转正时 {@link #promoteDraft} 才是改名的权威入口），{@code name_auto = TRUE} 挡掉
+     * 「用户在命名回来之前手动改了名」——名字一旦归用户所有，任何自动写入都必须落空。</p>
+     *
+     * <p>{@code update_time} 显式赋成自己：改名不该改变会话在列表中的位置。</p>
+     *
+     * @param sessionId 会话 id
+     * @param name      新名字（已由 {@code SessionNameRules} 清洗截断）
+     * @return 是否命中该行（未命中即本次改名被忽略，不是失败）
+     */
+    boolean renameAuto(Long sessionId, String name);
+
+
     List<Session> findRootSessions();
 
     /** 应用状态快照必须包含子会话，供重连补齐未读状态。 */
