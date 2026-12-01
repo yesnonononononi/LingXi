@@ -2,7 +2,7 @@ import MarkdownIt from 'markdown-it';
 import type {Token} from 'markdown-it';
 import DOMPurify from 'dompurify';
 import {t} from '../i18n';
-import {highlightCodeSync, resolveFenceLang} from './codeHighlight';
+import {capturePendingCodeLangs, highlightCodeSync, resolveFenceLang} from './codeHighlight';
 import {
   LOCAL_FILE_LINE_ATTR,
   LOCAL_FILE_LINE_BADGE_ATTR,
@@ -24,6 +24,8 @@ export interface MermaidDiagram {
 export interface MarkdownDocument {
   html: string;
   diagrams: MermaidDiagram[];
+  /** 本次渲染里因为语法包还没就绪而退化成纯文本的语言；调用方加载完把这些语言补上色即可。 */
+  pendingLangs: string[];
 }
 
 interface DiagramEnvironment {
@@ -225,13 +227,15 @@ function rendererOnce(isDark: boolean): Md {
 export function renderMarkdownDocument(content: string, streaming: boolean, isDark: boolean): MarkdownDocument {
   const md = rendererOnce(isDark);
   const env: DiagramEnvironment = {diagrams: [], lines: content.replace(/\r\n?/g, '\n').split('\n'), streaming};
-  const html = DOMPurify.sanitize(md.render(content, env), {
+  // 待加载语言跟着「这一次渲染」走：多个渲染器（聊天气泡、过程段、导出预览）各自渲染同一段正文时，
+  // 谁也不会把别人的待加载语言抢走，各自按自己那份结果决定要不要补色。
+  const {result: html, pending: pendingLangs} = capturePendingCodeLangs(() => DOMPurify.sanitize(md.render(content, env), {
     ADD_ATTR: [
       'target', 'rel', 'data-code', 'data-mermaid-index',
       LOCAL_FILE_PATH_ATTR, LOCAL_FILE_LINE_ATTR, LOCAL_FILE_LINE_BADGE_ATTR,
       IMAGE_MENU_TARGET_ATTR, IMAGE_MENU_NAME_ATTR,
     ],
     ADD_TAGS: ['button', 'svg', 'path', 'span']
-  });
-  return {html, diagrams: env.diagrams};
+  }));
+  return {html, diagrams: env.diagrams, pendingLangs};
 }

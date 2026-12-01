@@ -90,8 +90,28 @@ const loadingLangs = new Map<string, Promise<void>>();
 const MAX_FENCE_CACHE = 128;
 const fenceCache = new Map<string, string>();
 
-/** 因语法未就绪而退化成纯文本的语言，等调用方取走后重渲染。 */
-const pendingLangs = new Set<string>();
+/** 因语法未就绪而退化成纯文本的语言：只在一次渲染的捕获作用域内收集（见 capturePendingCodeLangs）。 */
+let pendingSink: Set<string> | null = null;
+
+/**
+ * 在一次渲染外面开一个「待加载语言」捕获作用域。
+ *
+ * <p>为什么不是全局集合 + take 走：那样多个渲染器会互相抢。谁先把集合取空谁才拿到补渲染的机会，
+ * 另一个渲染器在语法注册完成前渲染出的纯文本就永远不会更新（表现为代码块永久没有颜色）。
+ * 捕获作用域把「本次渲染需要哪些语言」和渲染结果绑在一起，调用方各管各的。</p>
+ *
+ * <p>渲染本身是同步的，作用域内不会交叉执行；嵌套调用靠 previous 还原，不会串到外层。</p>
+ */
+export function capturePendingCodeLangs<T>(run: () => T): {result: T; pending: string[]} {
+  const previous = pendingSink;
+  const sink = new Set<string>();
+  pendingSink = sink;
+  try {
+    return {result: run(), pending: [...sink]};
+  } finally {
+    pendingSink = previous;
+  }
+}
 
 function syncRegisteredLangs(): void {
   for (const name of highlighter.getLoadedLanguages()) registeredLangs.add(name);
@@ -112,13 +132,6 @@ export async function preloadCodeLang(language: string): Promise<void> {
     .finally(() => loadingLangs.delete(language));
   loadingLangs.set(language, task);
   return task;
-}
-
-/** 取走本次渲染里「因为语法还没加载而退化成纯文本」的语言；调用方加载完重渲染即可上色。 */
-export function takePendingCodeLangs(): string[] {
-  const langs = [...pendingLangs];
-  pendingLangs.clear();
-  return langs;
 }
 
 /** 文件名 → shiki 语言 id；未知返回空串，调用方按纯文本渲染。 */
@@ -142,7 +155,7 @@ export function resolveFenceLang(info: string): string {
 export function highlightCodeSync(code: string, language: string, isDark: boolean): string {
   const normalized = code.replace(/\r\n/g, '\n');
   if (!language || !registeredLangs.has(language)) {
-    if (language && LANG_LOADERS[language]) pendingLangs.add(language);
+    if (language && LANG_LOADERS[language]) pendingSink?.add(language);
     return escapeCodeHtml(normalized);
   }
   // 流式渲染每帧都会把整篇文档重渲染一遍，围栏回调自然每帧都进来：没有缓存就等于每个 Token

@@ -40,6 +40,19 @@ test('围栏代码块的着色主题必须与应用主题同源', () => {
   );
 });
 
+test('待加载语言跟着单次渲染走，不能被别的渲染器抢走', () => {
+  const highlightSrc = fs.readFileSync(path.resolve(__dirname, '../src/utils/codeHighlight.ts'), 'utf8');
+  const markdownSrc = fs.readFileSync(path.resolve(__dirname, '../src/utils/markdown.ts'), 'utf8');
+  const rendererSrc = fs.readFileSync(path.resolve(__dirname, '../src/components/chat/MarkdownRenderer.vue'), 'utf8');
+
+  // 全局集合 + take 走的写法会让多个渲染器互相抢：谁先把集合取空谁才补渲染，
+  // 另一个在语法注册完成前渲染出的纯文本永久停在灰色上（实机表现：代码块没有语法配色）。
+  assert.match(highlightSrc, /export function capturePendingCodeLangs/, '待加载语言必须按渲染作用域捕获');
+  assert.doesNotMatch(highlightSrc, /export function takePendingCodeLangs/, '全局掠夺式出口不得复活');
+  assert.match(markdownSrc, /capturePendingCodeLangs\(/, '渲染入口必须用捕获作用域包住 md.render');
+  assert.match(rendererSrc, /document\.pendingLangs/, '补渲染的触发条件必须取自本次渲染结果');
+});
+
 test('围栏结构由 fence 规则独占，不能被 markdown-it 再包一层', () => {
   const markdownSrc = fs.readFileSync(path.resolve(__dirname, '../src/utils/markdown.ts'), 'utf8');
 

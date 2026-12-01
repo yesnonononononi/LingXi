@@ -1,7 +1,7 @@
 ﻿<script setup lang="ts">
 import {computed, inject, onMounted, ref, watch} from 'vue';
 import {renderMarkdownDocument} from '../../utils/markdown';
-import {preloadCodeLang, takePendingCodeLangs} from '../../utils/codeHighlight';
+import {preloadCodeLang} from '../../utils/codeHighlight';
 import {
   LOCAL_FILE_LINE_ATTR,
   LOCAL_FILE_LINK_CLASS,
@@ -65,13 +65,15 @@ const markdownDocument = computed(() => {
 const renderedHtml = computed(() => markdownDocument.value.html);
 
 /**
- * 围栏语法包是异步加载的：首次遇到某种语言时先出纯文本并登记，
- * 加载完再重渲染一次把颜色补上——着色本身必须同步，否则代码块会被摘出流式显现。
+ * 围栏语法包是异步加载的：首次遇到某种语言时先出纯文本，加载完再重渲染一次把颜色补上——
+ * 着色本身必须同步，否则代码块会被摘出流式显现。
+ *
+ * <p>待加载语言跟着**本次渲染结果**走（`document.pendingLangs`），不用全局集合：多个渲染器
+ * 渲染同一段正文时，谁都不能把别人的待加载语言抢走，否则被抢的那个会永久停在纯文本上。</p>
  */
-watch(markdownDocument, () => {
-  const pending = takePendingCodeLangs();
-  if (!pending.length) return;
-  void Promise.all(pending.map(preloadCodeLang)).then(() => {
+watch(markdownDocument, (document) => {
+  if (!document.pendingLangs.length) return;
+  void Promise.all(document.pendingLangs.map(preloadCodeLang)).then(() => {
     highlightRevision.value++;
   });
 });
