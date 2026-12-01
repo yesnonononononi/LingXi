@@ -119,19 +119,12 @@ const handleViewportResize = (): void => {
   }
 };
 
-/** 点浮层外关闭：聊天正文里点一下就是在退出这次问询。 */
-const handlePointerDown = (event: PointerEvent): void => {
-  if (!state.open) {
-    return;
-  }
-  const element = panelRef.value;
-  if (element && event.target instanceof Node && element.contains(event.target)) {
-    return;
-  }
-  closeAskAi();
-};
-
-/** Esc 关闭：捕获阶段拦下，避免同一次按键顺带触发别的快捷键。 */
+/**
+ * Esc 关闭：捕获阶段拦下，避免同一次按键顺带触发别的快捷键。
+ *
+ * <p>浮层**只有两个销毁入口**：Esc 与右上角的关闭按钮。点空白处不关 ——
+ * 用户正在读释义，手滑点一下正文就整块消失，比关不掉更烦人。</p>
+ */
 const handleKeydown = (event: KeyboardEvent): void => {
   if (!state.open || event.key !== 'Escape') {
     return;
@@ -142,17 +135,16 @@ const handleKeydown = (event: KeyboardEvent): void => {
 };
 
 onMounted(() => {
-  document.addEventListener('pointerdown', handlePointerDown, true);
   document.addEventListener('keydown', handleKeydown, true);
   window.addEventListener('resize', handleViewportResize);
 });
 
 onBeforeUnmount(() => {
-  document.removeEventListener('pointerdown', handlePointerDown, true);
   document.removeEventListener('keydown', handleKeydown, true);
   window.removeEventListener('resize', handleViewportResize);
   resizeObserver?.disconnect();
   resizeObserver = null;
+  // 组件随页面卸载，浮层状态跟着收掉；否则它挂在 body 上会飘到别的页面去
   closeAskAi();
 });
 </script>

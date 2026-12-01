@@ -456,3 +456,11 @@ test('AA-6 浮层视口取「窗口」与「系统可用区」的较小值，贴
     globals.window = previous;
   }
 });
+
+test('AA-7 浮层只认 Esc 与关闭按钮两个销毁入口，点空白处不许销毁', () => {
+  const source = readSource('../src/components/chat/AskAiPopover.vue', 'handleKeydown');
+  assert.ok(source.includes("'Escape'"), 'Esc 必须是销毁入口');
+  assert.ok(source.includes('data-testid="ask-ai-close"'), '右上角的关闭按钮必须在');
+  assert.equal(source.includes('handlePointerDown'), false, '点空白处不许销毁浮层：用户还在读释义');
+  assert.equal(source.includes("addEventListener('pointerdown'"), false, '不许挂 pointerdown 销毁监听');
+});
