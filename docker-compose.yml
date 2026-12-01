@@ -1,9 +1,0 @@
-services:
-  app:
-    build: . # 构建上下文为项目根目录，使用根目录 Dockerfile
-    container_name: LingXi-app # 容器名称
-    restart: always
-    ports:
-      - "8088:8088"
-    volumes:
-      - ./logs:/app/logs # 日志持久化
