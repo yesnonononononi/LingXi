@@ -16,7 +16,7 @@
 /* Markdown Body Base */
 .markdown-body {
   font-size: var(--lx-font-size-xl); /* 正文基准 14px（原 0.875rem） */
-  line-height: 1.65;
+  line-height: 1.72;
   word-break: break-word;
 }
 
@@ -24,7 +24,7 @@
 .markdown-body--process {
   font-size: var(--lx-font-size-xl);
   font-weight: 400;
-  line-height: 1.65;
+  line-height: 1.72;
 }
 
 .markdown-body--thinking {
@@ -37,39 +37,35 @@
   text-shadow: none;
 }
 
-/* Headings */
+/* Headings：标题靠字号与上边距分层，不画下边框（边框是 GitHub 文档风，不是排版风） */
 .markdown-body h1,
 .markdown-body h2,
 .markdown-body h3,
 .markdown-body h4,
 .markdown-body h5,
 .markdown-body h6 {
-  margin-top: 1.25rem;
-  margin-bottom: 0.5rem;
+  margin-top: 1.5rem;
+  margin-bottom: 0.65rem;
   font-weight: 600;
   line-height: 1.35;
 }
 .markdown-body h1 {
-  font-size: calc(var(--lx-font-size-xl) * 52 / 35); /* 原 1.3rem = 20.8px */
-  border-bottom: 1px solid var(--lx-border-subtle);
-  padding-bottom: 0.3rem;
+  font-size: calc(var(--lx-font-size-xl) * 12 / 7); /* 24px */
 }
 .markdown-body h2 {
-  font-size: calc(var(--lx-font-size-xl) * 46 / 35); /* 原 1.15rem = 18.4px */
-  border-bottom: 1px solid var(--lx-border-faint);
-  padding-bottom: 0.25rem;
+  font-size: calc(var(--lx-font-size-xl) * 10 / 7); /* 20px */
 }
 .markdown-body h3 {
-  font-size: calc(var(--lx-font-size-xl) * 1.2); /* 原 1.05rem = 16.8px */
+  font-size: calc(var(--lx-font-size-xl) * 1.2); /* 16.8px */
 }
 .markdown-body h4 {
-  font-size: calc(var(--lx-font-size-xl) * 38 / 35); /* 原 0.95rem = 15.2px */
+  font-size: calc(var(--lx-font-size-xl) * 38 / 35); /* 15.2px */
 }
 
 /* Paragraphs */
 .markdown-body p {
-  margin-top: 0.5rem;
-  margin-bottom: 0.5rem;
+  margin-top: 0.75rem;
+  margin-bottom: 0.75rem;
 }
 .markdown-body p:first-child {
   margin-top: 0;
@@ -101,36 +97,22 @@
   margin-bottom: 0.15rem;
 }
 
-/* Blockquotes */
+/* Blockquotes：只留一条竖线，不做色块（色块会把引用压成一坨卡片） */
 .markdown-body blockquote {
-  margin: 0.75rem 0;
-  padding: 0.5rem 0.85rem;
+  margin: 1rem 0;
+  padding: 0 1rem;
   border-left: 3px solid var(--lx-border-strong);
-  background-color: var(--lx-surface-hover);
-  border-radius: 0 8px 8px 0;
-  color: var(--lx-text-secondary);
-}
-html.light .markdown-body blockquote {
-  border-left-color: var(--lx-accent);
-  background-color: var(--lx-accent-soft);
   color: var(--lx-text-secondary);
 }
 
-/* Inline Code (matches Vue Bits pills) */
+/* Inline Code：只给浅底，不加描边与外边距 */
 .markdown-body :not(pre) > code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-  font-size: 0.825em;
-  padding: 0.15rem 0.4rem;
-  margin: 0 0.2rem;
+  font-size: 0.875em;
+  padding: 0.12rem 0.36rem;
   border-radius: 0.35rem;
   white-space: break-spaces;
   background-color: var(--lx-inline-code-bg);
-  border: 1px solid var(--lx-border-subtle);
-  color: var(--lx-text-primary-soft);
-}
-html.light .markdown-body :not(pre) > code {
-  background-color: var(--lx-inline-code-bg);
-  border-color: var(--lx-border-subtle);
   color: var(--lx-text-primary-soft);
 }
 
@@ -238,7 +220,7 @@ html.light .markdown-body :not(pre) > code {
 .markdown-body th,
 .markdown-body td {
   border: 1px solid var(--lx-border-subtle);
-  padding: 0.45rem 0.75rem;
+  padding: 0.5rem 0.85rem;
   text-align: left;
 }
 .markdown-body th {
@@ -246,31 +228,13 @@ html.light .markdown-body :not(pre) > code {
   background-color: var(--lx-surface-sunken);
   color: var(--lx-text-secondary);
 }
-.markdown-body tr:nth-child(even) {
-  background-color: var(--lx-surface-hover);
-}
-
-html.light .markdown-body th,
-html.light .markdown-body td {
-  border-color: var(--lx-border-subtle);
-}
-html.light .markdown-body th {
-  background-color: var(--lx-surface-sunken);
-  color: var(--lx-text-secondary);
-}
-html.light .markdown-body tr:nth-child(even) {
-  background-color: var(--lx-surface-hover);
-}
 
 /* Horizontal Rule */
 .markdown-body hr {
   height: 1px;
   border: none;
   background-color: var(--lx-border-subtle);
-  margin: 1rem 0;
-}
-html.light .markdown-body hr {
-  background-color: var(--lx-border-subtle);
+  margin: 1.5rem 0;
 }
 
 /* Links */
@@ -375,13 +339,15 @@ html.light .markdown-body a.lx-local-file:hover {
   border-style: dashed;
 }
 
-/* Content Block：内容块通用容器（代码块、图表共用外观，不再靠"借用别人的类"） */.markdown-body .content-block {
-  margin: 0.75rem 0;
+/* Content Block：内容块通用容器（代码块、图表共用外观，不再靠"借用别人的类"）
+   不投影：浅色主题下浅底块上贴一层阴影只会显脏，分界靠描边与底色。 */
+.markdown-body .content-block {
+  position: relative;
+  margin: 1rem 0;
   border-radius: 0.75rem;
   overflow: hidden;
   border: 1px solid var(--lx-code-block-border);
   background-color: var(--lx-code-block-bg);
-  box-shadow: var(--lx-shadow-2);
 }
 
 /* Block Toolbar：块顶部的操作区。布局归中性基类，配色归各自的变体类 */
@@ -405,11 +371,27 @@ html.light .markdown-body a.lx-local-file:hover {
   font-size: 1em; /* 原 0.75rem = 12px，父级工具栏已是 12px，故 1em 精确等价 */
 }
 
-/* 代码块工具栏：深色条，与代码区连成一体 */
+/* 代码块工具条：不是常驻横杠，而是悬停在代码块上才浮现的一枚胶囊
+   （常驻横杠会把代码块压成「带标题栏的面板」，与文档的排版观感相反）。
+   隐藏态 pointer-events: none，避免看不见却能点；键盘 Tab 进来靠 :focus-within 恢复可见。 */
 .markdown-body .block-toolbar--code {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.5rem;
+  z-index: 1;
+  gap: 0.4rem;
+  padding: 0.15rem 0.3rem;
+  border-radius: 0.5rem;
   background-color: var(--lx-code-toolbar-bg);
-  border-bottom: 1px solid var(--lx-code-block-border);
   color: var(--lx-code-toolbar-ink);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+.markdown-body .code-block:hover .block-toolbar--code,
+.markdown-body .code-block:focus-within .block-toolbar--code {
+  opacity: 1;
+  pointer-events: auto;
 }
 .markdown-body .block-toolbar--code .lang-badge {
   font-family: ui-monospace, SFMono-Regular, monospace;
@@ -470,10 +452,10 @@ html.light .markdown-body a.lx-local-file:hover {
 .markdown-body pre code {
   background-color: transparent !important;
   padding: 0 !important;
-  /* 代码块底色恒深（见 theme/tokens.ts 的 code-block-bg），所以前景色不能继承正文的
-     --lx-text-primary：浅色主题下那是深色字，配上深底整块看不见。shiki 只给识别出的 token
-     上色，纯文本回退与空白片段仍要有个配套的浅色兜底。 */
-  color: var(--lx-code-block-ink, #e6edf3);
+  /* 代码块底色与着色主题一起随主题分叉（见 theme/tokens.ts 的 code-block-bg / code-text 与
+     utils/markdown.ts 的 isDark），所以兜底前景色必须取同一个令牌：shiki 只给识别出的 token
+     上色，纯文本回退与空白片段仍要有个配套的颜色。 */
+  color: var(--lx-code-text);
 }
 
 /* Mermaid 图形由 mermaid 自己的 light/dark 主题渲染成 SVG，这里的底色必须与那一套主题

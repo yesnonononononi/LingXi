@@ -39,13 +39,14 @@ interface DiagramEnvironment {
  * <p>着色是同步的（见 `utils/codeHighlight.ts`）：Markdown 的 highlight 回调不能返回 Promise，
  * 变成异步就只能把代码块摘出流式逐字显现。语法包还没就绪时这里先出纯文本，
  * 由 `MarkdownRenderer` 加载完再重渲染一次补色。</p>
+ *
+ * <p>着色主题跟着 `isDark` 走，与外框底色 `--lx-code-block-bg` 同一套明暗 —— 亮色主题下是
+ * 浅底 + github-light，暗色主题下是深底 + github-dark。纯文本回退的前景色由 markdown.css
+ * 的 `pre code` 取 `--lx-code-text` 兜住，那条注释也随主题分叉。</p>
  */
-function renderFence(md: Md, code: string, info: string): string {
+function renderFence(md: Md, code: string, info: string, isDark: boolean): string {
   const language = resolveFenceLang(info);
-  // 围栏外框恒为深底（见 theme/tokens.ts 的 `code-block-bg`：亮色主题下仍是深底），
-  // 着色主题只能跟着底色走，不能跟应用主题 —— 浅色主题下用 github-light 会在深底上写深字，
-  // 整块代码直接融进背景。纯文本回退的前景色由 markdown.css 的 `pre code` 兜住。
-  const highlighted = highlightCodeSync(code, language, true);
+  const highlighted = highlightCodeSync(code, language, isDark);
   const displayLang = language || info.trim().split(/\s+/)[0] || 'code';
   const copyTitle = t('markdown.copyCode');
   const copyLabel = t('markdown.copy');
@@ -169,7 +170,7 @@ function rendererOnce(isDark: boolean): Md {
     const env = environment as DiagramEnvironment | undefined;
     const token = tokens[index]!;
     if (!env?.diagrams || token.info.trim().split(/\s+/)[0]?.toLowerCase() !== 'mermaid') {
-      return renderFence(md, token.content, token.info);
+      return renderFence(md, token.content, token.info, isDark);
     }
 
     // Markdown 允许围栏在正文末尾隐式结束，但流式末尾仍可能继续收到图表源码。

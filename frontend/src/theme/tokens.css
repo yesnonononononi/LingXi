@@ -158,7 +158,7 @@ html[data-theme="light"] {
   --lx-delegate-surface: #f5f5f5;
   --lx-delegate-ink: #27272a;
   --lx-surface-sidebar: rgba(250, 250, 250, 0.42);
-  --lx-field-bg: #fafafa;
+  --lx-field-bg: #ffffff;
   --lx-field-placeholder: #a1a1aa;
   --lx-field-border-focus: #0a0a0a;
   --lx-text-primary: #0a0a0a;
@@ -197,12 +197,12 @@ html[data-theme="light"] {
   --lx-danger-soft: rgba(220, 38, 38, 0.08);
   --lx-danger-border: #ffc9c9;
   --lx-code-bg: #f4f4f5;
-  --lx-code-block-bg: #18181b;
+  --lx-code-block-bg: #fafafa;
   --lx-code-block-border: #e4e4e7;
-  --lx-code-toolbar-bg: #121212;
-  --lx-code-toolbar-ink: #a1a1aa;
-  --lx-code-toolbar-hover-bg: rgba(255, 255, 255, 0.10);
-  --lx-code-lang-ink: #a1a1aa;
+  --lx-code-toolbar-bg: #f4f4f5;
+  --lx-code-toolbar-ink: #52525b;
+  --lx-code-toolbar-hover-bg: rgba(0, 0, 0, 0.06);
+  --lx-code-lang-ink: #71717a;
   --lx-code-text: #27272a;
   --lx-inline-code-bg: rgba(0, 0, 0, 0.06);
   --lx-diff-add-bg: rgba(34, 197, 94, 0.22);
