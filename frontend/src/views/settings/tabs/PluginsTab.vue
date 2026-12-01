@@ -103,6 +103,37 @@ const visiblePlugins = computed(() => {
   return keyword ? list.filter(plugin => matchesKeyword(plugin, keyword)) : list;
 });
 
+/** 没有声明作者的插件归到这一段，永远排在最后。 */
+const UNKNOWN_AUTHOR = '未署名创作者';
+
+interface PluginAuthorSection {
+  author: string;
+  plugins: RegisteredPluginInfo[];
+}
+
+/**
+ * 按创作者分段：插件一多，作者就是最自然的归类维度，比一长串平铺卡片好找。
+ *
+ * <p>段序规则：插件数降序（装得多说明用得多），同数量保持登记顺序（`sort` 稳定），
+ * 未署名的一段垫底 —— 它不是「一个创作者」，不该混在真名之间。</p>
+ */
+const pluginSections = computed<PluginAuthorSection[]>(() => {
+  const buckets = new Map<string, RegisteredPluginInfo[]>();
+  for (const plugin of visiblePlugins.value) {
+    const author = plugin.author?.trim() || UNKNOWN_AUTHOR;
+    const bucket = buckets.get(author);
+    if (bucket) bucket.push(plugin);
+    else buckets.set(author, [plugin]);
+  }
+  return [...buckets]
+    .map(([author, list]) => ({ author, plugins: list }))
+    .sort((a, b) => {
+      const unknownDelta = Number(a.author === UNKNOWN_AUTHOR) - Number(b.author === UNKNOWN_AUTHOR);
+      if (unknownDelta !== 0) return unknownDelta;
+      return b.plugins.length - a.plugins.length;
+    });
+});
+
 /** 另一个分组里的命中数：搜索不分栏，坑的是用户以为「没装」，所以给一条切过去的入口。 */
 const otherGroupMatchCount = computed(() => {
   const keyword = searchKeyword.value;
@@ -281,7 +312,7 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
           v-model="searchQuery"
           type="text"
           class="plugins-search__input"
-          placeholder="搜索名称、ID 或描述"
+          placeholder="搜索名称、ID、作者或描述"
           label="搜索插件"
         />
         <button
@@ -320,59 +351,66 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
         </template>
         <template v-else>没有内置插件。</template>
       </p>
-      <ul v-else class="space-y-2">
-        <li v-for="plugin in visiblePlugins" :key="plugin.id" class="plugins-card" :data-plugin-id="plugin.id">
-          <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-2">
-              <span class="truncate text-sm font-medium text-lx-primary">{{ plugin.name }}</span>
-              <span class="text-[11px] text-lx-tertiary">v{{ plugin.version }}</span>
-              <span v-if="plugin.author" class="text-[11px] text-lx-tertiary">· {{ plugin.author }}</span>
-              <span v-if="plugin.builtin" class="plugins-badge plugins-badge--builtin">内置</span>
-              <span v-if="plugin.active" class="plugins-badge">已应用</span>
-            </div>
-            <p v-if="plugin.description" class="mt-0.5 line-clamp-2 text-xs text-lx-secondary">{{ plugin.description }}</p>
-            <p v-if="plugin.error" class="mt-1 text-xs text-lx-danger">{{ plugin.error }}</p>
+      <div v-else class="space-y-4">
+        <div v-for="section in pluginSections" :key="section.author" class="plugins-group" :data-plugin-author="section.author">
+          <div class="plugins-group__head">
+            <h3 class="plugins-group__author">{{ section.author }}</h3>
+            <span class="plugins-group__count">{{ section.plugins.length }}</span>
           </div>
-          <div class="flex shrink-0 gap-2">
-            <button
-              v-for="tab in resolvePluginTabs(plugin.id)"
-              :key="tab.key"
-              type="button"
-              class="plugins-btn"
-              @click="emit('openTab', tab.key)"
-            >
-              {{ tab.title }}
-            </button>
-            <button
-              type="button"
-              class="plugins-btn"
-              data-testid="plugin-refresh"
-              :disabled="busyId === plugin.id || !plugin.sourceDir"
-              :title="refreshBlockReason(plugin)"
-              @click="handleRefresh(plugin)"
-            >
-              {{ busyId === plugin.id ? '刷新中…' : '刷新快照' }}
-            </button>
-            <button
-              v-if="plugin.removable"
-              type="button"
-              class="plugins-btn"
-              :disabled="busyId === plugin.id"
-              @click="handleUninstall(plugin)"
-            >
-              卸载
-            </button>
-            <button
-              type="button"
-              :class="['plugins-btn', plugin.active ? '' : 'plugins-btn--primary']"
-              :disabled="busyId === plugin.id"
-              @click="handleToggle(plugin)"
-            >
-              {{ plugin.active ? '停用' : '应用' }}
-            </button>
-          </div>
-        </li>
-      </ul>
+          <ul class="space-y-2">
+            <li v-for="plugin in section.plugins" :key="plugin.id" class="plugins-card" :data-plugin-id="plugin.id">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-2">
+                  <span class="truncate text-sm font-medium text-lx-primary">{{ plugin.name }}</span>
+                  <span class="text-[11px] text-lx-tertiary">v{{ plugin.version }}</span>
+                  <span v-if="plugin.builtin" class="plugins-badge plugins-badge--builtin">内置</span>
+                  <span v-if="plugin.active" class="plugins-badge">已应用</span>
+                </div>
+                <p v-if="plugin.description" class="mt-0.5 line-clamp-2 text-xs text-lx-secondary">{{ plugin.description }}</p>
+                <p v-if="plugin.error" class="mt-1 text-xs text-lx-danger">{{ plugin.error }}</p>
+              </div>
+              <div class="flex shrink-0 gap-2">
+                <button
+                  v-for="tab in resolvePluginTabs(plugin.id)"
+                  :key="tab.key"
+                  type="button"
+                  class="plugins-btn"
+                  @click="emit('openTab', tab.key)"
+                >
+                  {{ tab.title }}
+                </button>
+                <button
+                  type="button"
+                  class="plugins-btn"
+                  data-testid="plugin-refresh"
+                  :disabled="busyId === plugin.id || !plugin.sourceDir"
+                  :title="refreshBlockReason(plugin)"
+                  @click="handleRefresh(plugin)"
+                >
+                  {{ busyId === plugin.id ? '刷新中…' : '刷新快照' }}
+                </button>
+                <button
+                  v-if="plugin.removable"
+                  type="button"
+                  class="plugins-btn"
+                  :disabled="busyId === plugin.id"
+                  @click="handleUninstall(plugin)"
+                >
+                  卸载
+                </button>
+                <button
+                  type="button"
+                  :class="['plugins-btn', plugin.active ? '' : 'plugins-btn--primary']"
+                  :disabled="busyId === plugin.id"
+                  @click="handleToggle(plugin)"
+                >
+                  {{ plugin.active ? '停用' : '应用' }}
+                </button>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </div>
     </section>
 
     <!-- 体检不过的插件不会进入上面的列表（整体跳过注册），原因必须单独显示，否则用户只看到它"消失了" -->
@@ -466,6 +504,24 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
   border: 1px solid var(--lx-border-subtle);
   border-radius: var(--lx-radius-md);
   background: var(--lx-surface-elevated);
+}
+.plugins-group__head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+.plugins-group__author {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--lx-text-secondary);
+}
+.plugins-group__count {
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--lx-text-tertiary);
+  background: var(--lx-surface-hover);
 }
 .plugins-badge {
   padding: 1px 8px;
