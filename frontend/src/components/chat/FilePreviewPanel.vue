@@ -161,6 +161,8 @@ const imageUnreadable = ref(false);
 
 /* ---------------- 图片缩放 ---------------- */
 
+/** 图片舞台：缩放要把滚动量按视口中心回填，所以必须拿到真实元素。 */
+const imageStage = ref<HTMLElement | null>(null);
 /** 图片原始像素宽度：读不到时按 1 算，缩放只影响显示宽度。 */
 const imageNaturalWidth = ref(0);
 /** `true` 表示「适应窗口」，此时按容器约束显示；滚动、缩放都会切到像素宽模式。 */
@@ -174,10 +176,33 @@ const resetImageZoom = (): void => {
   imageZoom.value = 1;
 };
 
-/** 缩到/放到指定倍数：越界一律夹住，别让用户滚出 0.0001 倍那种没法收拾的状态。 */
+/**
+ * 缩放锚点：视口中心正压着图片的哪个相对位置（0~1）。
+ * 从「适应窗口」进来时锚点天然是 0.5（整图居中），像素档里则按当前滚动量换算。
+ */
+const zoomAnchor = (): { x: number; y: number } => {
+  const stage = imageStage.value;
+  if (!stage || imageFit.value) return { x: 0.5, y: 0.5 };
+  return {
+    x: (stage.scrollLeft + stage.clientWidth / 2) / stage.scrollWidth,
+    y: (stage.scrollTop + stage.clientHeight / 2) / stage.scrollHeight,
+  };
+};
+
+/**
+ * 缩到/放到指定倍数：越界一律夹住，别让用户滚出 0.0001 倍那种没法收拾的状态。
+ * 缩放后把锚点比例还原成滚动量 —— 否则图片永远从左上角往外长，看着像「在角落放大」。
+ */
 const applyImageZoom = (next: number): void => {
+  const anchor = zoomAnchor();
   imageZoom.value = Math.min(IMAGE_MAX_ZOOM, Math.max(IMAGE_MIN_ZOOM, next));
   imageFit.value = false;
+  void nextTick(() => {
+    const stage = imageStage.value;
+    if (!stage) return;
+    stage.scrollLeft = anchor.x * stage.scrollWidth - stage.clientWidth / 2;
+    stage.scrollTop = anchor.y * stage.scrollHeight - stage.clientHeight / 2;
+  });
 };
 
 const zoomImageBy = (factor: number): void => applyImageZoom(imageZoom.value * factor);
@@ -1127,6 +1152,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
           <!-- 图片标签：只渲染一张 <img>，源码/差异/行定位一律不参与；Ctrl/⌘+滚轮或双击缩放 -->
           <div
             v-if="activeImage"
+            ref="imageStage"
             class="image-preview"
             :class="{ 'is-zoomed': !imageFit }"
             data-testid="file-image-preview"

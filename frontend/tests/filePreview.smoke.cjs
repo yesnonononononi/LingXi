@@ -453,6 +453,7 @@ const imageMessage = { id: 'image-message', role: 'assistant', content: ${JSON.s
   // 放大：切到像素档、宽度变大并真的溢出容器，标签变成百分比；点标签回到适应窗口
   await window.webContents.executeJavaScript('document.querySelector(\'[data-testid="file-preview-zoom-in"]\').click()');
   await waitFor('document.querySelector(\'[data-testid="file-image-preview"]\').classList.contains("is-zoomed")');
+  await new Promise(resolve => setTimeout(resolve, 120));
   const zoomedState = await window.webContents.executeJavaScript(`(() => {
     const container = document.querySelector('[data-testid="file-image-preview"]');
     const box = container.getBoundingClientRect();
@@ -462,12 +463,17 @@ const imageMessage = { id: 'image-message', role: 'assistant', content: ${JSON.s
       width: Math.round(image.width),
       boxWidth: Math.round(box.width),
       scrollWidth: Math.round(container.scrollWidth),
+      centerX: Math.round((image.left + image.width / 2) - (box.left + container.clientWidth / 2)),
+      centerY: Math.round((image.top + image.height / 2) - (box.top + container.clientHeight / 2)),
     };
   })()`);
   assert.match(zoomedState.label, /%$/, '放大后标签要显示当前百分比');
   assert.ok(zoomedState.width > fitState.width, '放大必须真的变宽');
   assert.ok(zoomedState.width > zoomedState.boxWidth, '放大超过容器时图片必须真的溢出（flex-shrink 会把它压回容器宽）');
   assert.ok(zoomedState.scrollWidth > zoomedState.boxWidth, '溢出后容器要能横向滚到边角');
+  // 放大后视口中心必须仍压在图片中心：否则图从左上角长出来，越放越偏
+  assert.ok(Math.abs(zoomedState.centerX) <= 2, `放大要以视口中心为锚点：横向偏心 ${zoomedState.centerX}px`);
+  assert.ok(Math.abs(zoomedState.centerY) <= 2, `放大要以视口中心为锚点：纵向偏心 ${zoomedState.centerY}px`);
 
   // 缩小到远小于容器：必须围绕中心等比缩小（居中），不是贴在左上角
   await window.webContents.executeJavaScript(`(() => {
