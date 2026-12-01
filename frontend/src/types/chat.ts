@@ -63,6 +63,10 @@ export interface ToolCallTrace extends ResponsePosition, EditLineRange {
   /** 产生该次编辑的执行标识；预览面板撤销要按它定位记录分区。 */
   executionId?: string;
   recordId?: string;             // 文件记录标识，差异与撤销都按它取
+  /** 命令退出码（后端 `_meta.commandOutput` 权威下发）；缺省 = 无此信息，不等于 0。 */
+  exitCode?: number;
+  /** 命令输出是否被预算截断（权威下发）；文本标记只作历史数据的兜底。 */
+  outputTruncated?: boolean;
   displayIndex?: number;         // 团队协同成员显示序号 (1-indexed)
   order?: number;                // 执行时间线顺序
   timestamp?: number;

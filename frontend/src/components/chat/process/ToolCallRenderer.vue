@@ -14,15 +14,12 @@ import type {ChatMessage} from '../../../types/chat';
 import {
   isFileMutationTool,
   isReadFileTool,
-  shouldShowToolArguments,
   unwrapToolResultEnvelope
 } from '../../../utils/toolMeta';
 import {resolveToolRenderName} from '../../../utils/toolDisplayNames';
 import {
-  buildEditDiffLines,
   canExpandToolRow,
   cleanDisplayPath,
-  isToolInProgress,
   resolveToolRowDiff,
   resolveToolRowMeta,
   toolRowHeaderClass,
@@ -35,6 +32,7 @@ import {t} from '../../../i18n';
 import CollapseTransition from '../../common/CollapseTransition.vue';
 import McpServerHint from './McpServerHint.vue';
 import ToolRowIcon from './ToolRowIcon.vue';
+import ToolResultView from './toolResult/ToolResultView.vue';
 
 const props = defineProps<{
   item: ImageProcessItem;
@@ -49,11 +47,6 @@ const tool = computed(() => props.item.tool);
 const meta = computed(() => (tool.value ? resolveToolRowMeta(tool.value) : null));
 const diff = computed(() => (tool.value ? resolveToolRowDiff(tool.value, props.fileEdits) : null));
 const expandable = computed(() => !!tool.value && canExpandToolRow(tool.value.toolName));
-const diffLines = computed(() => (tool.value ? buildEditDiffLines({
-  query: tool.value.query,
-  oldStartLine: tool.value.oldStartLine,
-  newStartLine: tool.value.newStartLine,
-}) : null));
 
 /** 工具行的折叠状态（`:key="item.id"` 保证同 id 实例不被销毁，语义与原来的 Record 等价）。 */
 const expanded = ref(false);
@@ -219,45 +212,8 @@ const copyResult = (): void => {
             </div>
 
             <div class="p-4">
-              <!-- 文件写入行级 diff：单滚动框，行号列垂直对齐。
-                   文字统一走中性前景色，增删只靠淡色底纹区分 —— 整行染红绿会让代码难读，
-                   也让色弱用户分不出增删。 -->
-              <div
-                v-if="isFileMutationTool(tool.toolName) && diffLines"
-                class="rounded-xl border border-lx-border-subtle bg-lx-surface-sunken overflow-hidden"
-              >
-                <div
-                  class="max-h-[19rem] overflow-y-auto py-1.5 font-lx-code text-lx-fs-md leading-5 select-text scrollbar-thin"
-                  :class="isDark ? 'text-lx-secondary' : 'text-lx-primary-soft'"
-                >
-                  <div
-                    v-for="(line, index) in diffLines"
-                    :key="index"
-                    class="flex items-start"
-                    :class="line.kind === 'add' ? 'bg-lx-diff-add-bg' : 'bg-lx-diff-del-bg'"
-                  >
-                    <span class="w-12 shrink-0 select-none pr-2 text-right opacity-45">{{ line.lineNumber ?? '' }}</span>
-                    <span class="w-4 shrink-0 select-none opacity-55">{{ line.kind === 'add' ? '+' : '-' }}</span>
-                    <span class="min-w-0 flex-1 whitespace-pre-wrap break-all pr-3">{{ line.text }}</span>
-                  </div>
-                </div>
-              </div>
-              <pre
-                v-else-if="tool.result"
-                :class="['font-mono text-lx-fs-md leading-relaxed whitespace-pre-wrap overflow-x-auto max-h-[380px] scrollbar-thin select-text', isDark ? 'text-lx-secondary' : 'text-lx-primary-soft']"
-              >{{ unwrapToolResultEnvelope(tool.result) }}</pre>
-              <div v-else-if="tool.status === 'pending'" class="font-mono text-lx-fs-md text-lx-warning/90 flex items-center gap-2">
-                <span class="w-1.5 h-1.5 rounded-full bg-lx-warning animate-ping"></span>
-                <span>{{ t('chat.message.awaitingDecision') }}</span>
-              </div>
-              <div v-else-if="isToolInProgress(tool.status)" class="font-mono text-lx-fs-md text-lx-muted">{{ t('chat.message.toolInProgress') }}</div>
-              <pre
-                v-else-if="shouldShowToolArguments(tool.toolName) && tool.query"
-                :class="['font-mono text-lx-fs-md leading-relaxed whitespace-pre-wrap overflow-x-auto select-text', isDark ? 'text-lx-muted' : 'text-lx-tertiary']"
-              >{{ tool.query }}</pre>
-              <div v-else class="text-xs text-lx-muted font-mono">
-                {{ t('chat.message.noOutput') }}
-              </div>
+              <!-- 结果区：载荷解析 + 形态判别 + 渲染都在桥接层，这里只给上下文 -->
+              <ToolResultView :tool="tool" :meta="meta" :is-dark="isDark" :session-id="sessionId" />
             </div>
           </div>
         </div>

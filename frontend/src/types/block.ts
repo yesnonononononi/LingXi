@@ -119,6 +119,15 @@ export interface ToolBlock extends BlockBase {
    * {@code /a/file-edits/{executionId}/{recordId}}，缺了它历史消息里的编辑行连「差异」入口都没有。
    */
   executionId?: string | null;
+  /**
+   * 命令进程退出码，来自 {@code _meta.commandOutput.exitCode}。
+   *
+   * <p>{@code null} = 没有这个信息（非命令工具、命令超时没跑完），与 {@code 0} 语义完全不同；
+   * 渲染时不得把 null 当 0。</p>
+   */
+  exitCode?: number | null;
+  /** 命令输出是否因预算被截断；非命令工具为空。 */
+  truncated?: boolean | null;
 }
 
 /** 判别联合：拿到 {@code type} 即可安全收窄。 */

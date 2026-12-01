@@ -1,0 +1,61 @@
+<script setup lang="ts">
+/**
+ * 工具结果区的桥接壳：解析载荷 → 取结果形态 → 交给对应渲染器。
+ *
+ * <p>「没结果」的四种状态（挂起待决断 / 执行中 / 只展示入参 / 暂无输出）集中在这里，
+ * 形态渲染器只负责「有结果时怎么画」，不重复判状态。</p>
+ *
+ * <p>形态由 `resolveToolResultKind(toolName)` 决定，未登记一律落文本兜底 ——
+ * 永不返回 undefined，与 `resolveRenderer` 同一条铁律。</p>
+ */
+import {computed} from 'vue';
+import type {ToolCallTrace} from '../../../../types/chat';
+import type {ToolRowMeta} from '../../../../utils/toolRowUi';
+import {isToolInProgress} from '../../../../utils/toolRowUi';
+import {shouldShowToolArguments} from '../../../../utils/toolMeta';
+import {resolveToolResultPayload} from '../../../../utils/toolResultPayload';
+import {t} from '../../../../i18n';
+import {
+  canRenderWithoutResult,
+  resolveToolResultKind,
+  TOOL_RESULT_COMPONENTS,
+  type ToolResultRenderContext,
+} from './toolResultRenderers';
+
+const props = defineProps<{
+  tool: ToolCallTrace;
+  meta?: ToolRowMeta | null;
+  isDark: boolean;
+  sessionId?: string | number;
+}>();
+
+const payload = computed(() => resolveToolResultPayload(props.tool));
+const kind = computed(() => resolveToolResultKind(props.tool.toolName));
+const renderer = computed(() => TOOL_RESULT_COMPONENTS[kind.value]);
+/** 编辑类形态只吃入参，流式期间 result 未到也要画（沿用改造前行为）。 */
+const hasRenderableResult = computed(() => !!props.tool.result || canRenderWithoutResult(kind.value));
+const context = computed<ToolResultRenderContext>(() => ({
+  tool: props.tool,
+  payload: payload.value,
+  meta: props.meta ?? null,
+  isDark: props.isDark,
+  sessionId: props.sessionId,
+}));
+const showArguments = computed(() => shouldShowToolArguments(props.tool.toolName) && !!props.tool.query);
+</script>
+
+<template>
+  <component :is="renderer" v-if="hasRenderableResult" v-bind="context" />
+  <div v-else-if="props.tool.status === 'pending'" class="font-mono text-lx-fs-md text-lx-warning/90 flex items-center gap-2">
+    <span class="w-1.5 h-1.5 rounded-full bg-lx-warning animate-ping"></span>
+    <span>{{ t('chat.message.awaitingDecision') }}</span>
+  </div>
+  <div v-else-if="isToolInProgress(props.tool.status)" class="font-mono text-lx-fs-md text-lx-muted">{{ t('chat.message.toolInProgress') }}</div>
+  <pre
+    v-else-if="showArguments"
+    :class="['font-mono text-lx-fs-md leading-relaxed whitespace-pre-wrap overflow-x-auto select-text', props.isDark ? 'text-lx-muted' : 'text-lx-tertiary']"
+  >{{ props.tool.query }}</pre>
+  <div v-else class="text-xs text-lx-muted font-mono">
+    {{ t('chat.message.noOutput') }}
+  </div>
+</template>

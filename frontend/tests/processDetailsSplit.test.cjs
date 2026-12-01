@@ -160,6 +160,41 @@ test('未命中类型穿过真实注册表：空串 / 未知 / 缺 type 都落�
   }
 });
 
+test('编辑工具行：diff 迁到结果桥接层后行数、行号、底纹类都不变', async t => {
+  const message = messageWithRows({
+    thoughtSteps: [],
+    toolCalls: [{
+      id: 'edit-1', toolName: 'edit_file', order: 0, status: 'success',
+      query: JSON.stringify({
+        type: 'REPLACE', path: 'a.ts',
+        oldText: 'const a = 1;',
+        newText: 'const a = 2;\nconst b = 3;',
+      }),
+      oldStartLine: 10, newStartLine: 10,
+    }],
+  });
+  const root = await mountExpanded(t, message);
+
+  // 先展开工具行详情（箭头列按钮挂在工具行内，段摘要也有同属性按钮，不能从 root 乱找）。
+  const toolRow = find(root, node => node.props?.['data-slot'] === 'process-tool');
+  assert.ok(toolRow, '必须有工具行');
+  const expandButton = find(toolRow, node => node.tag === 'button' && node.props?.['aria-expanded'] !== undefined);
+  assert.ok(expandButton, '可展开的工具行必须有箭头按钮');
+  if (!expandButton.props['aria-expanded']) expandButton.props.onClick({ stopPropagation() {} });
+  await nextTick();
+
+  // 编辑工具行仍可展开，详情卡片容器契约不变。
+  const detail = find(root, node => node.props?.['data-slot'] === 'process-tool-detail');
+  assert.ok(detail, '编辑工具行必须仍能展开出详情卡片');
+
+  const rowsWithClass = (needle) => findAll(root, node => String(node.props?.class ?? '').includes(needle));
+  assert.equal(rowsWithClass('bg-lx-diff-del-bg').length, 1, '删除侧 1 行');
+  assert.equal(rowsWithClass('bg-lx-diff-add-bg').length, 2, '新增侧 2 行');
+  assert.match(text(root), /const a = 1;/, '旧文本原样渲染');
+  assert.match(text(root), /const b = 3;/, '新文本原样渲染');
+  assert.match(text(root), /10/, '行号来自后端下发的区间，不在前端编造');
+});
+
 test('段内插入新工具：renderer 实例与折叠态按 item.id 保持', async t => {
   const processDetails = harness.componentFromSrc('components/chat/ProcessDetails.vue',
     { compileId: 'process-details-split' });

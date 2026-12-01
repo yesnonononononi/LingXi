@@ -1,0 +1,55 @@
+/**
+ * 工具结果载荷解析（渲染桥接层的「载荷层」）。
+ *
+ * <p>职责只有一个：把 {@link ToolCallTrace.result} 那串原始文本解成
+ * 「可读正文 + 解析出的对象 + 是否被截断」，让渲染器只关心怎么画。</p>
+ *
+ * <p>三条硬约束（来自后端逐工具实测，见 `.lingxi/design/tool-result-inventory.md`）：</p>
+ * <ol>
+ *   <li>成功 / 失败**不看形状**：`read_image` 失败也是 JSON，`edit_file` 失败却是纯文本，
+ *       状态一律由 `tool.status` 判定，本模块不参与；</li>
+ *   <li>每个工具都有 `maxOutput`，框架只保头部并追加 `[OUTPUT_TRUNCATED]` 标记，
+ *       JSON 会被截在半个对象上 —— 这是预期降级，**不能**当成畸形 JSON 刷告警；</li>
+ *   <li>非 JSON 文本原样保留，绝不臆断成对象。</li>
+ * </ol>
+ */
+import type {ToolCallTrace} from '../types/chat';
+import {parseJsonSafe} from './json';
+import {unwrapToolResultEnvelope} from './toolMeta';
+
+/** 框架截断标记：`...[OUTPUT_TRUNCATED]...` 或命令输出里的 `[OUTPUT_TRUNCATED] 命令输出超过…`。 */
+const TRUNCATION_MARK = /\[OUTPUT_TRUNCATED\]/;
+
+export interface ToolResultPayload {
+  /** 信封解包后的可读正文：兜底渲染与「复制」共用同一份，避免两处口径。 */
+  text: string;
+  /** 解析成功的结果对象；纯文本、畸形 JSON、被截断的 JSON 一律为 null。 */
+  json: Record<string, unknown> | null;
+  /** 输出是否被框架按 `maxOutput` 截断：界面要显式告知，且此场景不算畸形。 */
+  truncated: boolean;
+}
+
+/**
+ * 解析一次工具结果。
+ *
+ * @param tool 工具调用轨迹（只读 `result`）
+ * @returns 载荷；`result` 为空时给空正文与 null 对象
+ */
+export function resolveToolResultPayload(tool: Pick<ToolCallTrace, 'result'>): ToolResultPayload {
+  const text = unwrapToolResultEnvelope(tool.result);
+  const truncated = TRUNCATION_MARK.test(text);
+  return {text, json: parseResultObject(text, truncated), truncated};
+}
+
+/** 解析结果对象：只有以 `{` 开头的文本才值得尝试，截断场景失败即静默降级。 */
+function parseResultObject(text: string, truncated: boolean): Record<string, unknown> | null {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith('{')) return null;
+  if (truncated) return null;
+  const parsed = parseJsonSafe<unknown>(trimmed, null, 'toolResult');
+  return isPlainObject(parsed) ? parsed : null;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
