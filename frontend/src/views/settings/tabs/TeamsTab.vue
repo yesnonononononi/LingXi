@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed} from 'vue';
+import {computed, ref} from 'vue';
 import LxListCard from '../../../components/common/LxListCard.vue';
 import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
@@ -45,6 +45,20 @@ const {
   handleSaveTeam,
   handleDeleteTeam,
 } = useTeamsTab(() => emit('modelUpdated'));
+
+/**
+ * 成员搜索关键词：只过滤候选列表的展示，不改动 `teamForm.agentIds`，
+ * 已勾选成员不会因为被筛掉而丢失。
+ */
+const memberKeyword = ref('');
+
+const filteredAgents = computed(() => {
+  const keyword = memberKeyword.value.trim().toLowerCase();
+  if (!keyword) return agentsList.value;
+  return agentsList.value.filter(agent =>
+    agent.name?.toLowerCase().includes(keyword)
+    || agent.description?.toLowerCase().includes(keyword));
+});
 
 /**
  * 管理者下拉的选项模型：`SettingsSelect` 只认字符串 value，
@@ -333,6 +347,21 @@ const {
             </label>
           </div>
 
+          <!-- 成员搜索：只筛候选列表，已勾选但被筛掉的成员仍然保留在 teamForm.agentIds 里 -->
+          <div class="mb-1.5">
+            <LxInput
+              v-model="memberKeyword"
+              type="search"
+              size="sm"
+              autocomplete="off"
+              spellcheck="false"
+              data-testid="team-member-search"
+              class="w-full"
+              :placeholder="t('settings.teams.memberSearchPlaceholder')"
+              :label="t('settings.teams.memberSearchPlaceholder')"
+            />
+          </div>
+
           <div
             class="rounded-xl border divide-y overflow-y-auto"
             :class="[
@@ -340,12 +369,14 @@ const {
             ]"
             :style="{ height: `${memberBoxHeight}px` }"
           >
-                        <div v-if="agentsList.length === 0" class="p-4 text-center text-xs text-lx-muted">
+            <div v-if="agentsList.length === 0" class="p-4 text-center text-xs text-lx-muted">
               {{ t('settings.teams.noAgents') }}
             </div>
+            <div v-else-if="filteredAgents.length === 0" class="p-4 text-center text-xs text-lx-muted">
+              {{ t('settings.teams.memberSearchEmpty', { keyword: memberKeyword.trim() }) }}
+            </div>
             <div
-              v-else
-              v-for="agent in agentsList"
+              v-for="agent in filteredAgents"
               :key="agent.id"
               @click="toggleTeamMember(agent.id)"
               :class="[
