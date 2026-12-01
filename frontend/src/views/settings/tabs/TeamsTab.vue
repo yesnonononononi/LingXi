@@ -336,7 +336,7 @@ const {
           <div
             class="rounded-xl border divide-y overflow-y-auto"
             :class="[
-              isDark ? 'border-lx-border-subtle divide-lx-border-subtle bg-lx-surface-hover' : 'border-lx-border divide-lx-border-faint bg-lx-canvas-subtle'
+              isDark ? 'border-lx-border-subtle divide-lx-border-subtle bg-lx-surface-hover' : 'border-lx-border divide-lx-border-faint bg-lx-canvas'
             ]"
             :style="{ height: `${memberBoxHeight}px` }"
           >
@@ -351,8 +351,8 @@ const {
               :class="[
                 'p-2.5 flex items-center justify-between cursor-pointer transition-colors text-xs',
                 teamForm.agentIds.includes(agent.id)
-                  ? (isDark ? 'bg-lx-info/15' : 'bg-lx-accent-soft')
-                  : (isDark ? 'hover:bg-lx-surface-hover' : 'hover:bg-lx-surface-sunken/80')
+                  ? (isDark ? 'bg-lx-info/15' : 'bg-lx-canvas')
+                  : (isDark ? 'hover:bg-lx-surface-hover' : 'hover:bg-lx-surface-sunken')
               ]"
             >
               <div class="flex items-center gap-2.5 min-w-0 flex-1 mr-2">
