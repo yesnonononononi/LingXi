@@ -15,6 +15,7 @@
 import {computed} from 'vue';
 import type {ToolResultRenderContext} from './toolResultRenderers';
 import {resolveWikiShape} from '../../../../utils/toolResultShapes';
+import {AgentToolName} from '../../../../utils/toolNames';
 import {
   fieldArray,
   fieldBool,
@@ -23,6 +24,7 @@ import {
   fieldTextList,
 } from '../../../../utils/toolResultFields';
 import {t} from '../../../../i18n';
+import MarkdownRenderer from '../../MarkdownRenderer.vue';
 import TextResult from './TextResult.vue';
 
 const props = defineProps<ToolResultRenderContext>();
@@ -108,10 +110,47 @@ function tokenLine(used: number | null, max: number | null): string | null {
 function overLimit(used: number | null, max: number | null): boolean {
   return used != null && max != null && used > max;
 }
+
+/** 带行号分段的行文法：后端给**每一行**都加 `N: ` 前缀（`MemoryWikiLoader.formatDetail`）。 */
+const NUMBERED_LINE = /^\d+: /;
+
+/** 分段被裁掉尾巴时的续读提示，独占一行、方括号包裹（同样来自 `formatDetail`）。 */
+const EXCERPT_NOTE = /^\[[^\]]*\]$/;
+
+/**
+ * 可直接按 markdown 渲染的正文。
+ *
+ * <p>只有「完整原文」这一支能这么做：后端此时原样返回 `.md` 文件内容。
+ * 另一支（传了行区间，或正文超过 4500 字符）逐行加 `N: ` 前缀后，标题/列表/代码围栏全被行号打断，
+ * 硬套 markdown 只会渲染出一堆普通段落，所以它继续走等宽 `pre`。</p>
+ *
+ * <p>判据必须看**所有非空行**：只判首行的话，正文第一行恰好是 `2024: 年度总结` 就会误判。
+ * 同时要放行续读提示行 —— 它是唯一不带行号前缀的一行，漏了它，被裁剪的分段会被当成原文渲染。</p>
+ */
+const markdownBody = computed(() => {
+  if (props.tool.toolName !== AgentToolName.LoadMemory) return null;
+  // 目录分支是 JSON；正文分支解析不出对象。
+  if (props.payload.json) return null;
+  const lines = props.payload.text.split('\n').filter(line => line.trim() !== '');
+  if (!lines.length) return null;
+  const numbered = lines.every(line => NUMBERED_LINE.test(line) || EXCERPT_NOTE.test(line));
+  return numbered ? null : props.payload.text;
+});
 </script>
 
 <template>
-  <div class="font-mono text-lx-fs-md leading-relaxed select-text">
+  <!-- 完整原文按 markdown 渲染：字号档覆盖到工具区的 12px 基准（markdown.css 的标题字号全是
+       calc(var(--lx-font-size-xl) × 比例)，局部重设变量即整篇等比缩放，不动公共样式）。
+       注意不能挂在 font-mono 容器里，否则正文会被等宽字体传染。 -->
+  <div
+    v-if="markdownBody"
+    data-testid="wiki-markdown"
+    class="wiki-markdown"
+    :style="{'--lx-font-size-xl': 'var(--lx-font-size-md)'}"
+  >
+    <MarkdownRenderer :content="markdownBody" :is-dark="props.isDark" />
+  </div>
+  <div v-else class="font-mono text-lx-fs-md leading-relaxed select-text">
     <!-- 写入回执（write_wiki / edit_wiki） -->
     <template v-if="writeReceipt">
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
