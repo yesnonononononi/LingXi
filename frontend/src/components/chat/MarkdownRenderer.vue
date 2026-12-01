@@ -1,6 +1,7 @@
 ﻿<script setup lang="ts">
 import {computed, inject, onMounted, ref, watch} from 'vue';
 import {renderMarkdownDocument} from '../../utils/markdown';
+import type {MarkdownDocument} from '../../utils/markdown';
 import {preloadCodeLang} from '../../utils/codeHighlight';
 import {
   LOCAL_FILE_LINE_ATTR,
@@ -71,12 +72,23 @@ const renderedHtml = computed(() => markdownDocument.value.html);
  * <p>待加载语言跟着**本次渲染结果**走（`document.pendingLangs`），不用全局集合：多个渲染器
  * 渲染同一段正文时，谁都不能把别人的待加载语言抢走，否则被抢的那个会永久停在纯文本上。</p>
  */
-watch(markdownDocument, (document) => {
+const ensureCodeLangs = (document: MarkdownDocument): void => {
   if (!document.pendingLangs.length) return;
   void Promise.all(document.pendingLangs.map(preloadCodeLang)).then(() => {
     highlightRevision.value++;
   });
-});
+};
+watch(markdownDocument, ensureCodeLangs);
+
+/**
+ * 挂载时必须主动消费一次。
+ *
+ * <p>`watch` 不是 immediate：注册时它会先求值一次 computed，那次就已经产出了带 `pendingLangs` 的文档
+ * 并被缓存；模板随后读的是同一份缓存，computed 不再变化，watch 也就永远不会触发 ——
+ * 历史消息（挂载即完整、后续没有内容变化）因此永久停在纯文本上，只有流式消息因为每帧内容都变
+ * 才被顺带修好。这一行就是「重启客户端后旧消息仍然全灰」的根因。</p>
+ */
+onMounted(() => ensureCodeLangs(markdownDocument.value));
 
 // 普通代码块由 Markdown 生成，事件委托可以复用同一套复制反馈。
 const { copy: copyRaw } = useCopyFeedback();

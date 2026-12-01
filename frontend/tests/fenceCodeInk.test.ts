@@ -53,6 +53,20 @@ test('待加载语言跟着单次渲染走，不能被别的渲染器抢走', ()
   assert.match(rendererSrc, /document\.pendingLangs/, '补渲染的触发条件必须取自本次渲染结果');
 });
 
+test('历史消息挂载即完整时也必须主动消费一次待加载语言', () => {
+  const rendererSrc = fs.readFileSync(path.resolve(__dirname, '../src/components/chat/MarkdownRenderer.vue'), 'utf8');
+
+  // watch 不是 immediate：注册时那次求值就产出了带 pendingLangs 的缓存文档，模板随后读同一份缓存，
+  // computed 不再变化 → watch 永不触发。非流式历史消息因此永久停在纯文本（实机表现就是「代码块全灰」）。
+  assert.match(
+    rendererSrc,
+    /onMounted\(\(\) => ensureCodeLangs\(markdownDocument\.value\)\)/,
+    '挂载时必须主动消费一次待加载语言，不能只依赖 watch'
+  );
+  assert.match(rendererSrc, /watch\(markdownDocument, ensureCodeLangs\)/, '流式变化仍要触发补色');
+  assert.doesNotMatch(rendererSrc, /takePendingCodeLangs/, '全局掠夺式出口不得复活');
+});
+
 test('围栏结构由 fence 规则独占，不能被 markdown-it 再包一层', () => {
   const markdownSrc = fs.readFileSync(path.resolve(__dirname, '../src/utils/markdown.ts'), 'utf8');
 
