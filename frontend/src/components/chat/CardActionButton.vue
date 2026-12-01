@@ -17,6 +17,12 @@ const props = withDefaults(defineProps<{
   disabled?: boolean;
   loading?: boolean;
   isDark?: boolean;
+  /**
+   * 实心按钮的强调级别：`surface` 用当前表面色（默认，与卡面同色靠阴影浮起）；
+   * `accent` 用反色实心（light 黑底白字 / dark 白底黑字），给「卡面本身就是纯白/纯黑」的卡片用 ——
+   * 否则同色实心按钮落在同色卡面上等于隐身。
+   */
+  emphasis?: 'surface' | 'accent';
   /** 原生 button type */
   nativeType?: 'button' | 'submit';
 }>(), {
@@ -25,6 +31,7 @@ const props = withDefaults(defineProps<{
   disabled: false,
   loading: false,
   isDark: false,
+  emphasis: 'surface',
   nativeType: 'button'
 });
 
@@ -52,9 +59,11 @@ const classes = computed(() => {
     return [base, outline, ring];
   }
 
-  const monochromeSolid = props.isDark
-    ? 'bg-lx-surface hover:bg-lx-surface-active text-lx-primary shadow-xs'
-    : 'bg-lx-surface hover:bg-lx-surface-elevated text-lx-primary shadow-xs';
+  const monochromeSolid = props.emphasis === 'accent'
+    ? 'bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent shadow-xs'
+    : props.isDark
+      ? 'bg-lx-surface hover:bg-lx-surface-active text-lx-primary shadow-xs'
+      : 'bg-lx-surface hover:bg-lx-surface-elevated text-lx-primary shadow-xs';
   const solid = {
     emerald: monochromeSolid,
     blue: monochromeSolid,

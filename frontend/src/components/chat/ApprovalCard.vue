@@ -6,9 +6,8 @@ import {useCopyFeedback} from '../../composables/useCopyFeedback';
 import {APPROVE_ACTION, normalizeOutcome, resolveApprovalState} from '../../utils/approvalOutcome';
 import {canDecideCard} from '../../utils/toolCallCard';
 import {
-  CARD_BODY_CLASS,
   CARD_ERROR_TEXT_CLASS,
-  CARD_SHELL_CLASS,
+  CARD_SURFACE_SHELL_CLASS,
   type CardTone,
   cardToneClass
 } from '../../utils/cardUi';
@@ -50,9 +49,13 @@ const { isCopied: copied, copy: copyRaw } = useCopyFeedback();
 const isFileWrite = computed(() => props.promptCard.kind === 'FILE_WRITE');
 /** 正文：命令审批取命令行，文件改动审批取目标路径；都缺时回落到卡片正文 */
 const primaryText = computed(() => props.promptCard.command || props.promptCard.path || props.promptCard.content || '');
-const targetWorkDir = computed(() => props.promptCard.workDir || '');
 /** 模型声明的意图（content.intention）；缺失时整行不渲染 */
 const targetIntention = computed(() => props.promptCard.intention || '');
+/**
+ * 停靠态的内容块自己承担卡面（纯白 / 纯黑 + 阴影、无边框）；非停靠态卡面由外层外壳承担，
+ * 内容块不再叠第二层底色 —— 否则白底套白底，视觉中心反而糊成一片。
+ */
+const surfaceBlockClass = computed(() => props.docked ? 'rounded-2xl bg-lx-canvas shadow-lx-2 px-3.5 py-3' : '');
 /** header 类型标签随形态变 */
 const typeLabel = computed(() => isFileWrite.value ? t('chat.approval.fileTypeLabel') : t('chat.approval.typeLabel'));
 /** 复制按钮文案随形态变 */
@@ -133,11 +136,9 @@ const handleReject = () => submit(false);
 <template>
   <div
     v-if="!isDismissed"
-    :class="docked
-      ? 'w-full overflow-hidden'
-      : [CARD_SHELL_CLASS, 'overflow-hidden', isDark ? 'bg-lx-canvas border-lx-border-subtle' : 'bg-lx-surface border-lx-border/90']"
+    :class="docked ? 'w-full overflow-hidden' : CARD_SURFACE_SHELL_CLASS"
   >
-    <div :class="docked ? 'py-1 space-y-2.5' : CARD_BODY_CLASS">
+    <div :class="docked ? 'py-1 space-y-2' : 'p-4 space-y-2.5'">
       <!-- 1. 统一 header：状态点 + 类型标签；右侧折叠/关闭（关闭仅在已决态出现） -->
       <CardHeader :tone="headerTone" :type-label="typeLabel" :is-dark="isDark">
         <template #actions>
@@ -174,54 +175,39 @@ const handleReject = () => submit(false);
       <CollapseTransition>
         <div v-if="!isCollapsed">
           <div class="space-y-2.5">
-            <!-- 命令展示区 -->
+            <!-- 命令展示区：只留「命令本体 + 意图」两件东西，命令加粗等宽当视觉中心，意图作旁边小字 -->
             <div
               v-if="primaryText"
               :class="[
-                'rounded-xl border relative group overflow-hidden',
-                isDark ? 'bg-lx-surface/70 border-lx-border-subtle' : 'bg-lx-canvas-subtle/90 border-lx-border/80'
+                'group relative flex flex-wrap items-baseline gap-x-2.5 gap-y-1 pr-12',
+                surfaceBlockClass
               ]"
             >
-              <!-- 复制按钮 (右上角悬浮)；意图/目录行右侧预留安全区，避免遮挡 -->
-              <div class="absolute right-2 top-2 z-10">
-                <button
-                  type="button"
-                  @click="copyText"
-                  :aria-label="copyActionLabel"
-                  :class="[
-                    'text-lx-fs-sm px-2 py-0.5 rounded-md transition flex items-center gap-1 cursor-pointer select-none border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lx-border/50',
-                    isDark
-                      ? 'bg-lx-surface-elevated/80 hover:bg-lx-surface-active text-lx-muted hover:text-lx-secondary border-lx-border-strong/60'
-                      : 'bg-lx-surface hover:bg-lx-canvas-subtle text-lx-muted hover:text-lx-primary-soft border-lx-border shadow-2xs'
-                  ]"
-                >
-                  <template v-if="copied">
-                    <svg class="w-3 h-3 text-lx-success" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-                    </svg>
-                    <span class="text-lx-success dark:text-lx-success font-medium">{{ t('common.copied') }}</span>
-                  </template>
-                  <template v-else>
-                    <svg class="w-3 h-3 text-lx-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
-                    </svg>
-                    <span>{{ t('common.copy') }}</span>
-                  </template>
-                </button>
-              </div>
+              <span class="min-w-0 break-all font-mono text-lx-fs-md font-semibold leading-relaxed text-lx-primary select-text">
+                <span v-if="!isFileWrite" class="mr-1.5 font-normal text-lx-muted select-none">$</span>{{ primaryText }}
+              </span>
+              <span v-if="targetIntention" class="min-w-0 break-all text-xs leading-relaxed text-lx-muted">
+                <span class="font-medium">{{ t('chat.approval.intention') }}</span>{{ targetIntention }}
+              </span>
 
-              <div v-if="targetIntention" class="px-3 pt-2 pr-16 text-xs break-all text-lx-tertiary">
-                                <span class="font-medium">{{ t('chat.approval.intention') }}</span>{{ targetIntention }}
-              </div>
-              <div v-if="targetWorkDir" class="px-3 pt-2 pr-16 text-xs text-lx-faint break-all">{{ t('chat.approval.workDir') }}{{ targetWorkDir }}</div>
-              <!-- 正文：命令审批带 $ 提示符，文件改动审批用落笔图标，不假装自己是命令 -->
-              <div class="p-3 pr-16 font-mono text-lx-fs-md leading-relaxed break-all select-text flex items-start gap-2">
-                <span v-if="!isFileWrite" class="text-lx-muted dark:text-lx-faint font-semibold select-none">$</span>
-                <svg v-else class="w-3.5 h-3.5 mt-1 shrink-0 text-lx-muted dark:text-lx-faint" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+              <!-- 复制：默认隐形，悬停/聚焦才出现，不与命令本体抢视觉权重 -->
+              <button
+                type="button"
+                @click="copyText"
+                :aria-label="copyActionLabel"
+                :title="copyActionLabel"
+                :class="[
+                  'absolute right-1 top-1 cursor-pointer rounded-md p-1 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lx-border/50',
+                  copied ? 'text-lx-success opacity-100' : 'text-lx-faint hover:text-lx-primary'
+                ]"
+              >
+                <svg v-if="copied" class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
                 </svg>
-                <span :class="isDark ? 'text-lx-secondary' : 'text-lx-primary-soft'">{{ primaryText }}</span>
-              </div>
+                <svg v-else class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2-4H10m0 0l3-3m-3 3l3 3" />
+                </svg>
+              </button>
             </div>
 
             <!-- 已决断状态提示（二级信息，统一对比度） -->
@@ -246,8 +232,8 @@ const handleReject = () => submit(false);
               {{ errorMsg }}
             </div>
 
-            <!-- 3. 底部操作栏 (未决断时展示) -->
-            <div v-if="!isResolved" class="pt-2 flex items-center justify-end gap-2.5 select-none border-t border-lx-border-faint dark:border-lx-border-strong/80">
+            <!-- 3. 底部操作栏 (未决断时展示；卡面已无描边，这里只用留白分隔) -->
+            <div v-if="!isResolved" class="flex select-none items-center justify-end gap-2.5 pt-1">
               <CardActionButton
                 tone="danger"
                 variant="outline"
@@ -266,6 +252,7 @@ const handleReject = () => submit(false);
 
               <CardActionButton
                 tone="neutral"
+                emphasis="accent"
                 :loading="submittingAction === 'approve'"
                 :disabled="isSubmitting"
                 :is-dark="isDark"

@@ -83,5 +83,14 @@ export function cardKindIconPath(kind: string): string {
 /** 卡片容器统一样式（消除 p-6 / p-3.5 / px-5 与任意阴影值漂移）。 */
 export const CARD_SHELL_CLASS = 'w-full rounded-2xl border my-2.5 shadow-xs transition-colors';
 
+/**
+ * 「浮起卡面」外壳：light 纯白 / dark 纯黑，**无描边**，只靠阴影分层。
+ *
+ * <p>审批卡专用（{@link CARD_SHELL_CLASS} 仍带描边，供计划 / 提问卡使用）：
+ * 命令本体要当唯一视觉中心，卡面自己不能再用边框和底色抢注意力。
+ * `bg-lx-canvas` 一个令牌即可同时满足 light 纯白（#ffffff）与 dark 纯黑（#000000）。</p>
+ */
+export const CARD_SURFACE_SHELL_CLASS = 'w-full rounded-2xl my-2.5 bg-lx-canvas shadow-lx-2 transition-colors';
+
 /** 卡片内边距（统一 4/8 基数）。 */
 export const CARD_BODY_CLASS = 'p-4 space-y-3';
