@@ -168,6 +168,52 @@ class TurnViewAssemblerTest {
     }
 
     /**
+     * 命令退出码走 {@code _meta.commandOutput}：历史路径从落库字符串读、实时路径从事件 Map 读。
+     * 两条路都必须给出，否则「刷新后有、实时没有」——前端只能靠缓存猜。
+     */
+    @Test
+    void toolBlockCarriesCommandOutputFromPersistedMetaData() {
+        SessionMessage ai = aiRow(0, null, null, request("call_cmd"));
+        ToolCall call = ToolCall.builder()
+                .id("call_cmd").conversationId(SESSION_ID).executionId(900L)
+                .toolName("execute_command").type(ToolCallType.EXECUTE).status(ToolCallStatus.COMPLETED)
+                .rawOutput("{\"outcome\":\"FAILED\"}")
+                .metaData("{\"_meta\":{\"commandOutput\":{\"exitCode\":127,\"truncated\":true}}}")
+                .createdAt(Instant.now()).updatedAt(Instant.now())
+                .build();
+
+        ToolBlock tool = (ToolBlock) assembler.assembleBlocks(TURN_ID, List.of(ai), Map.of("call_cmd", call),
+                        ChatTurnStatus.COMPLETED).stream()
+                .filter(block -> block instanceof ToolBlock).findFirst().orElseThrow();
+
+        assertEquals(127, tool.exitCode().intValue());
+        assertTrue(tool.truncated(), "截断标记必须原样保留");
+    }
+
+    /** 退出码 0 是有效值：不能被「缺失判定」吃掉（缺失只发生在字段真的不存在时）。 */
+    @Test
+    void singleBlockCarriesCommandOutputFromEventMetaData() {
+        ToolBlockEventFacts facts = new ToolBlockEventFacts("call_cmd", RESPONSE_ID, 0, "execute_command", "{}",
+                Map.of("commandOutput", Map.of("exitCode", 0, "truncated", false)));
+
+        ToolBlock tool = (ToolBlock) assembler.buildSingleToolBlock(facts, blockView()).orElseThrow();
+
+        assertEquals(0, tool.exitCode().intValue(), "退出码 0 有语义，不能当成缺失");
+        assertFalse(tool.truncated());
+    }
+
+    /** 非命令工具（事件里没有 commandOutput）时两个字段为空，块照常产出。 */
+    @Test
+    void singleBlockWithoutCommandOutputHasNoExitCode() {
+        ToolBlockEventFacts facts = new ToolBlockEventFacts("call_cmd", RESPONSE_ID, 0, "read_file", "{}");
+
+        ToolBlock tool = (ToolBlock) assembler.buildSingleToolBlock(facts, blockView()).orElseThrow();
+
+        assertNull(tool.exitCode());
+        assertNull(tool.truncated());
+    }
+
+    /**
      * 区间降级规则要逐个分支验证：四个行号与记录标识「全空」才算没有区间，
      * 只带其中任何一个就必须保留（行号 0 也是有效值）。
      *

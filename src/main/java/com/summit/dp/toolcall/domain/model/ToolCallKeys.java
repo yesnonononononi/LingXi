@@ -96,4 +96,32 @@ public final class ToolCallKeys {
     /** {@link #FILE_EDIT} 允许的字段，写读两侧共用；多出来的键不写。 */
     public static final java.util.List<String> FILE_EDIT_KEYS = java.util.List.of(
             "oldStartLine", "oldEndLine", "newStartLine", "newEndLine", "recordId");
+
+    /**
+     * 命令执行摘要：{@code {exitCode, truncated}}。
+     *
+     * <p>退出码只到框架层（{@code ToolExecuteResult.exitCode}），前端拿不到；工具本身也没把退出码
+     * 写进 {@code toolOutput} 的机器可读位置（那段文本是给模型读的，不能改成 JSON）。所以要落库。</p>
+     *
+     * <p>超时分支刻意<b>不</b>写本键：超时不是「跑完了」，给前端一个缺失的退出码会被误读成 0。</p>
+     */
+    public static final String COMMAND_OUTPUT = "commandOutput";
+
+    /** {@link #COMMAND_OUTPUT} 允许的字段，写读两侧共用。 */
+    public static final java.util.List<String> COMMAND_OUTPUT_KEYS = java.util.List.of("exitCode", "truncated");
+
+    /**
+     * 工具自报结构化摘要的落库白名单：{@code _meta} 下允许出现的工具键。
+     *
+     * <p><b>为什么要有这份名单：</b>事件元数据里混着 {@code sessionId} / {@code turnId} 等归属键，
+     * 整体落库会把执行归属写进展示载荷；只有这里列出的键才是「工具自报、可展示」的。</p>
+     *
+     * <p><b>加第三个键的成本：</b>本常量加一项 + {@link #TOOL_META_FIELDS} 加一项 + 工具侧往
+     * {@code toolMetaData} 里塞一个 Map，读写两侧都不必再改。</p>
+     */
+    public static final java.util.List<String> TOOL_META_KEYS = java.util.List.of(FILE_EDIT, COMMAND_OUTPUT);
+
+    /** 每个工具自报键允许写入的字段；白名单外的字段不落库（正文类字段一律挡住）。 */
+    public static final java.util.Map<String, java.util.List<String>> TOOL_META_FIELDS =
+            java.util.Map.of(FILE_EDIT, FILE_EDIT_KEYS, COMMAND_OUTPUT, COMMAND_OUTPUT_KEYS);
 }

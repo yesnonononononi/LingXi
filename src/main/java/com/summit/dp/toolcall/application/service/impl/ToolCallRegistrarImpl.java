@@ -100,12 +100,12 @@ public class ToolCallRegistrarImpl implements ToolCallRegistrar {
     @Override
     @Transactional
     public void completeExecute(String toolCallId, long executionId, String toolName, String argsJson,
-                                String output, ToolCallOutcome outcome, Map<String, Object> fileEdit) {
+                                String output, ToolCallOutcome outcome, Map<String, Object> toolMetaData) {
         if (toolCallId == null || toolCallId.isBlank()) {
             return;
         }
         String rawOutput = converter.executeOutcome(outcome, output);
-        String metaData = converter.executionMeta(executionId, toolName, fileEdit);
+        String metaData = converter.executionMeta(executionId, toolName, toolMetaData);
         ToolCall existing = toolCallRepository.findById(toolCallId).orElse(null);
         if (existing == null) {
             // 兜底：无占位行（如框架 REJECTED/超时且未发 START）时补一条 completed。

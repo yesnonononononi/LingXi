@@ -14,6 +14,7 @@ import com.summit.dp.sandbox_security.application.TerminalSecurityPolicy;
 import com.summit.dp.sandbox_security.domain.model.SecurityAction;
 import com.summit.dp.sandbox_security.domain.model.SecurityDecision;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.toolcall.domain.model.ToolCallKeys;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.infrastructure.harness.ExecutionIdentity;
@@ -31,6 +32,7 @@ import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 @Slf4j
@@ -196,6 +198,7 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
         WorkspaceCommands.CommandResult result = workspace.bridge().commands().execute(command);
 
         if (result.timedOut()) {
+            // 超时不是「跑完了」：不给 commandOutput，前端不会把缺失的退出码误读成 0。
             return ToolExecuteResult.err("process timeout", ToolResultType.NORMAL, buildMetadata(request));
         }
 
@@ -209,20 +212,23 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
                     """, command.maxOutputChars()
             );
         }
+        // 退出码与截断标记只走工具元数据通道：输出文本是给模型读的，改成 JSON 会让换行变成转义序
+        // 列，反而更难读；而退出码到不了前端（ToolExecuteResult.exitCode 只停在框架层）。
+        Map<String, Object> metadata = buildMetadata(request, result.exitCode(), result.truncated());
         return result.exitCode() == 0
                 ? ToolExecuteResult.builder()
                         .code(1)
                         .exitCode(result.exitCode())
                         .toolResultType(ToolResultType.NORMAL)
                         .toolOutput(processResult)
-                        .toolMetaData(buildMetadata(request))
+                        .toolMetaData(metadata)
                         .build()
                 : ToolExecuteResult.builder()
                         .code(0)
                         .exitCode(result.exitCode())
                         .toolResultType(ToolResultType.NORMAL)
                         .toolOutput(processResult)
-                        .toolMetaData(buildMetadata(request))
+                        .toolMetaData(metadata)
                         .build();
     }
 
@@ -231,10 +237,36 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
      * 供监听器与前端结构化读取；模型未填时省略键，不放 null 值。
      */
     private Map<String, Object> buildMetadata(ExecuteCommandRequest request) {
-        if (request == null || request.getDescription() == null || request.getDescription().isBlank()) {
-            return Map.of();
+        return buildMetadata(request, null, null);
+    }
+
+    /**
+     * 工具自声明元数据（含命令执行摘要）。
+     *
+     * <p>两个顺序参数都可为 {@code null}：{@code exitCode} / {@code truncated} 全为 {@code null} 时
+     * 不建 {@code commandOutput} 节点，元数据里不会出现半截摘要。</p>
+     *
+     * @param request   原始参数，用于回填意图元数据
+     * @param exitCode  进程退出码；超时等「没跑完」的路径传 {@code null}
+     * @param truncated 输出是否被预算截断；同上
+     * @return 工具元数据；没有任何可写项时返回空 Map（不是 null）
+     */
+    private Map<String, Object> buildMetadata(ExecuteCommandRequest request, Integer exitCode, Boolean truncated) {
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        if (request != null && request.getDescription() != null && !request.getDescription().isBlank()) {
+            metadata.put(ExecuteCommandRequest.META_INTENTION, request.getDescription());
         }
-        return Map.of(ExecuteCommandRequest.META_INTENTION, request.getDescription());
+        if (exitCode != null || truncated != null) {
+            Map<String, Object> commandOutput = new LinkedHashMap<>();
+            if (exitCode != null) {
+                commandOutput.put("exitCode", exitCode);
+            }
+            if (truncated != null) {
+                commandOutput.put("truncated", false);
+            }
+            metadata.put(ToolCallKeys.COMMAND_OUTPUT, commandOutput);
+        }
+        return metadata.isEmpty() ? Map.of() : metadata;
     }
 
     private ExecuteCommandRequest resolveArgs(ToolExecution toolExecution) {

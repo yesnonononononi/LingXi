@@ -3,7 +3,19 @@ package com.summit.dp.shared.vo.block;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-/** 工具身份来自调用 ID，响应身份与请求位置用于排序，结果以工具视图为准。 */
+/**
+ * 工具身份来自调用 ID，响应身份与请求位置用于排序，结果以工具视图为准。
+ *
+ * <p><b>位置参数已过多（19 个），后续新增字段前应先改 Builder 或嵌套 record。</b>
+ * 现在每加一个「工具自报摘要」字段都要改这里 + {@code TurnViewAssembler.buildToolBlock}
+ * 那一长串位置实参，靠顺序对齐，编译期只能挡住数量变化、挡不住顺序写错。
+ * 本次只按要求追加，未做该重构。</p>
+ *
+ * <p>完整字段顺序（位置参数 1..19）：
+ * {@code blockId, responseId, order, status, toolCallId, toolName, arguments, output,
+ * plusLines, minusLines, version, oldStartLine, oldEndLine, newStartLine, newEndLine,
+ * fileRecordId, executionId, exitCode, truncated}。</p>
+ */
 public record ToolBlock(
         @JsonProperty("blockId") String blockId,
         @JsonProperty("responseId") String responseId,
@@ -32,7 +44,17 @@ public record ToolBlock(
          * 该次工具调用所属的执行标识：打开差异要按 {@code /a/file-edits/{executionId}/{recordId}} 取，
          * 缺了它历史消息里的编辑行就点不出差异（面板连「差异/源码」切换都不显示）。
          */
-        @JsonProperty("executionId") String executionId
+        @JsonProperty("executionId") String executionId,
+        /**
+         * 命令进程退出码，来自 {@code tool_call.meta_data._meta.commandOutput.exitCode}
+         * （实时帧取工具结束事件元数据）。
+         *
+         * <p>{@code null} 表示「没有这个信息」（非命令工具、或命令超时没跑完），
+         * 与退出码 {@code 0} 语义完全不同 —— 前端不得把 null 当 0 渲染。</p>
+         */
+        @JsonProperty("exitCode") Integer exitCode,
+        /** 命令输出是否因预算被截断；非命令工具为空。 */
+        @JsonProperty("truncated") Boolean truncated
 ) implements Block {
 
     /** 身份规则：{@code tool:<toolCallId>}。 */

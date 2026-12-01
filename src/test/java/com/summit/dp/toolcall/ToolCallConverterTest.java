@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.dp.shared.vo.ToolCallVO;
 import com.summit.dp.toolcall.application.convert.ToolCallConverter;
 import com.summit.dp.toolcall.domain.model.ToolCall;
+import com.summit.dp.toolcall.domain.model.ToolCallKeys;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import org.junit.jupiter.api.Test;
 
@@ -53,11 +54,15 @@ class ToolCallConverterTest {
     /**
      * 编辑区间必须真的写进 {@code _meta.fileEdit}：行号只在执行那一刻有，不落库就永久丢失。
      * 行号写整数（前端参与计算），记录标识写字符串（前端拼 URL）。
+     *
+     * <p>入参模拟的是**工具结束事件元数据**的形状（{@code {"fileEdit": {...}}}，由
+     * {@code FileEditReport.metadata()} 产出），不是摊平后的字段表。</p>
      */
     @Test
     void executionMetaPersistsFileEditRange() throws Exception {
         String meta = converter.executionMeta(7L, ToolCatalog.EDIT_FILE, Map.of(
-                "oldStartLine", 3, "oldEndLine", 4, "newStartLine", 3, "newEndLine", 6, "recordId", "r-1"));
+                ToolCallKeys.FILE_EDIT, Map.of(
+                        "oldStartLine", 3, "oldEndLine", 4, "newStartLine", 3, "newEndLine", 6, "recordId", "r-1")));
 
         JsonNode fileEdit = new ObjectMapper().readTree(meta).path("_meta").path("fileEdit");
         assertEquals(3, fileEdit.path("oldStartLine").asInt());
@@ -76,6 +81,38 @@ class ToolCallConverterTest {
                 converter.executionMeta(7L, ToolCatalog.READ_FILE, Map.of()))) {
             assertFalse(new ObjectMapper().readTree(meta).path("_meta").has("fileEdit"), meta);
         }
+    }
+
+    /**
+     * 命令执行摘要必须真的落库，且类型保真：退出码写整数（前端直接显示/比较），
+     * 截断写布尔（前端直接判真假）——写成字符串会让前端拿到 "true" 这种需要二次解析的值。
+     */
+    @Test
+    void executionMetaPersistsCommandOutputWithTypedValues() throws Exception {
+        String meta = converter.executionMeta(7L, ToolCatalog.EXECUTE_COMMAND, Map.of(
+                ToolCallKeys.COMMAND_OUTPUT, Map.of("exitCode", 127, "truncated", true)));
+
+        JsonNode commandOutput = new ObjectMapper().readTree(meta).path("_meta").path("commandOutput");
+        assertTrue(commandOutput.path("exitCode").isIntegralNumber(), "退出码必须是整数");
+        assertEquals(127, commandOutput.path("exitCode").asInt());
+        assertTrue(commandOutput.path("truncated").isBoolean(), "截断标记必须是布尔: " + commandOutput);
+        assertTrue(commandOutput.path("truncated").asBoolean());
+    }
+
+    /**
+     * 白名单是唯一防线：事件元数据里的归属键（sessionId/turnId…）与工具多报的字段都不得落库。
+     * 整体落库会把执行归属写进展示载荷，多报字段则让 {@code meta_data} 变成第二个内容仓库。
+     */
+    @Test
+    void executionMetaDropsKeysOutsideTheToolMetaWhitelist() throws Exception {
+        String meta = converter.executionMeta(7L, ToolCatalog.EXECUTE_COMMAND, Map.of(
+                "sessionId", "42",
+                ToolCallKeys.COMMAND_OUTPUT, Map.of("exitCode", 0, "truncated", false, "stdout", "秘密正文")));
+
+        JsonNode metaNode = new ObjectMapper().readTree(meta).path("_meta");
+        assertFalse(metaNode.has("sessionId"), "归属键不得落库: " + metaNode);
+        assertEquals(0, metaNode.path("commandOutput").path("exitCode").asInt(), "退出码 0 是有效值，不能被丢掉");
+        assertFalse(metaNode.path("commandOutput").has("stdout"), "白名单外字段不写: " + metaNode.path("commandOutput"));
     }
 
     private static ToolCall toolCall(String toolName, String rawOutput) {

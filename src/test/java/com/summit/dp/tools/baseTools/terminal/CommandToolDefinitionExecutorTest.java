@@ -6,6 +6,7 @@ import com.summit.core.runtime.workspace.*;
 import com.summit.core.tool.ToolDefinition;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
+import com.summit.dp.toolcall.domain.model.ToolCallKeys;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ExecuteCommandRequest;
 import com.summit.dp.workflow.infrastructure.tools.terminal.CommandToolDefinitionExecutor;
 import org.junit.jupiter.api.Test;
@@ -89,6 +90,70 @@ class CommandToolDefinitionExecutorTest {
     }
 
     private Workspace mockedWorkspaceReturning(int exitCode, String output) throws Exception {
+        return mockedWorkspaceReturning(exitCode, output, false, false);
+    }
+
+    /**
+     * 前台跑完的命令必须自报 {@code commandOutput}：退出码只到框架层、输出文本是给模型读的，
+     * 前端要显示退出码只能靠这份元数据。截断分支同理，且两者都不是 null。
+     */
+    @Test
+    void completedProcessCarriesExitCodeAndTruncationInToolMetaData() throws Exception {
+        ToolExecuteResult ok = runForeground(mockedWorkspaceReturning(0, "ok", false, false));
+
+        Map<String, Object> okOutput = commandOutputOf(ok);
+        assertEquals(0, okOutput.get("exitCode"), "退出码 0 是有效值，不能被当成缺失");
+        assertEquals(false, okOutput.get("truncated"));
+        assertEquals(0, ok.getExitCode());
+
+        ToolExecuteResult failed = runForeground(mockedWorkspaceReturning(2, "boom", false, false));
+
+        Map<String, Object> failedOutput = commandOutputOf(failed);
+        assertEquals(2, failedOutput.get("exitCode"), "非零退出码必须原样自报");
+        assertFalse(failed.isSuccess(), "框架 code 语义不变：非零退出码仍算失败");
+    }
+
+    @Test
+    void truncatedOutputIsMarkedInToolMetaDataWithoutChangingTheModelFacingText() throws Exception {
+        ToolExecuteResult result = runForeground(mockedWorkspaceReturning(0, "partial", true, false));
+
+        assertEquals(true, commandOutputOf(result).get("truncated"));
+        // 输出文本形态不变：截断只追加中文提示，不改成 JSON（模型靠它读输出）。
+        assertFalse(result.getToolOutput().contains("Exiting code"), result.getToolOutput());
+        assertTrue(result.getToolOutput().contains("[OUTPUT_TRUNCATED]"), result.getToolOutput());
+    }
+
+    /**
+     * 超时不是「跑完了」：不给 {@code commandOutput}。给了就意味着前端拿一个空退出码，
+     * 要么画成 0 要么留白，两种都是假信息。
+     */
+    @Test
+    void timedOutProcessCarriesNoCommandOutput() throws Exception {
+        ToolExecuteResult result = runForeground(mockedWorkspaceReturning(-1, "partial", false, true));
+
+        assertFalse(result.isSuccess());
+        assertTrue(result.getToolMetaData() == null
+                || !result.getToolMetaData().containsKey(ToolCallKeys.COMMAND_OUTPUT), "超时不得自报退出码");
+    }
+
+    private ToolExecuteResult runForeground(Workspace workspace) throws Exception {
+        ToolDefinition<?> definition = ToolDefinition.builder().id("execute_command").name("execute_command")
+                .timeout(1L).maxOutput(100).executor(executor).build();
+        return executor.execute(ToolExecution.builder().id("call").executionId("1")
+                .toolDefinition(definition).workspace(workspace).attributes(Map.of()).eventMetaData(Map.of())
+                .args("{\"command\":\"echo ok\",\"description\":\"验证\"}").build());
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> commandOutputOf(ToolExecuteResult result) {
+        assertNotNull(result.getToolMetaData(), "工具元数据不得为 null");
+        Object commandOutput = result.getToolMetaData().get(ToolCallKeys.COMMAND_OUTPUT);
+        assertInstanceOf(Map.class, commandOutput, "命令执行摘要必须挂在 commandOutput 下");
+        return (Map<String, Object>) commandOutput;
+    }
+
+    private Workspace mockedWorkspaceReturning(int exitCode, String output, boolean truncated, boolean timedOut)
+            throws Exception {
         Workspace workspace = mock(Workspace.class);
         WorkspaceBridge bridge = mock(WorkspaceBridge.class);
         WorkspaceCommands commands = mock(WorkspaceCommands.class);
@@ -98,7 +163,7 @@ class CommandToolDefinitionExecutorTest {
         when(bridge.commands()).thenReturn(commands);
         when(workspace.workDir()).thenReturn(".");
         when(commands.execute(any(CommandRequest.class)))
-                .thenReturn(new WorkspaceCommands.CommandResult(exitCode, output, false, false));
+                .thenReturn(new WorkspaceCommands.CommandResult(exitCode, output, truncated, timedOut));
         return workspace;
     }
 

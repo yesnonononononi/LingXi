@@ -194,9 +194,10 @@ public class TurnViewAssembler {
         String responseId = requireResponseId(facts.responseId());
         ToolCallRequest request = new ToolCallRequest(facts.toolCallId(), facts.toolName(),
                 facts.requestIndex(), facts.args());
-        // 行号取自事件元数据（不是回查 meta_data CLOB）：这一帧若不带，前端会把已拿到的行号覆盖成空。
+        // 行号与退出码取自事件元数据（不是回查 meta_data CLOB）：这一帧若不带，前端会把已拿到的值覆盖成空。
         return Optional.of(buildToolBlock(responseId, BlockOrder.tool(facts.requestIndex()), request,
-                ToolFacts.toFacts(toolCall, FileEditRange.fromEventMetaData(facts.metaData()))));
+                ToolFacts.toFacts(toolCall, FileEditRange.fromEventMetaData(facts.metaData()),
+                        CommandOutput.fromEventMetaData(facts.metaData()))));
     }
 
     /**
@@ -224,9 +225,10 @@ public class TurnViewAssembler {
         if (facts == null) {
             return new ToolBlock(ToolBlock.identity(toolCallId), responseId, order,
                     BlockStatus.TOOL_STARTED, toolCallId, request.name(), request.arguments(),
-                    null, null, null, null, null, null, null, null, null, null);
+                    null, null, null, null, null, null, null, null, null, null, null, null);
         }
         FileEditRange fileEdit = facts.fileEdit();
+        CommandOutput commandOutput = facts.commandOutput();
         return new ToolBlock(ToolBlock.identity(toolCallId), responseId, order,
                 toolBlockStatusResolver.resolve(facts.status(), facts.rawOutput()), toolCallId,
                 facts.toolName() == null ? request.name() : facts.toolName(),
@@ -236,7 +238,9 @@ public class TurnViewAssembler {
                 fileEdit == null ? null : fileEdit.newStartLine(),
                 fileEdit == null ? null : fileEdit.newEndLine(),
                 fileEdit == null ? null : fileEdit.recordId(),
-                facts.executionId());
+                facts.executionId(),
+                commandOutput == null ? null : commandOutput.exitCode(),
+                commandOutput == null ? null : commandOutput.truncated());
     }
 
     /**
@@ -304,11 +308,87 @@ public class TurnViewAssembler {
         private static Integer toLineNumber(Object value) {
             return value instanceof Number number ? number.intValue() : null;
         }
+    }
 
-        private static Integer intOrNull(JsonNode node, String field) {
-            JsonNode value = node.path(field);
-            return value.isNumber() ? value.asInt() : null;
+    /**
+     * 命令执行摘要：从 {@code _meta.commandOutput} 解析出来的退出码与截断标记。
+     *
+     * <p><b>为什么退出码必须落库</b>：{@code ToolExecuteResult.exitCode} 只停在框架层，工具输出文本
+     * 又是给模型读的自然语言，两处都到不了界面；前端要显示「命令以 127 退出」只能靠这份元数据。</p>
+     *
+     * <p>{@code exitCode} 为 {@code null} 表示「没有这个信息」（非命令工具、或命令超时没跑完），
+     * 与退出码 {@code 0} 语义不同，所以不能把 null 归一成 0。</p>
+     */
+    private record CommandOutput(Integer exitCode, Boolean truncated) {
+
+        /** 历史路径：从落库的 {@code meta_data} 字符串读 {@code _meta.commandOutput}。 */
+        static CommandOutput parse(String metaDataJson, ObjectMapper objectMapper) {
+            if (metaDataJson == null || metaDataJson.isBlank()) {
+                return null;
+            }
+            try {
+                JsonNode node = objectMapper.readTree(metaDataJson)
+                        .path(ToolCallKeys.META).path(ToolCallKeys.COMMAND_OUTPUT);
+                if (node.isMissingNode() || !node.isObject()) {
+                    return null;
+                }
+                return of(intOrNull(node, "exitCode"), booleanOrNull(node, "truncated"));
+            } catch (Exception e) {
+                // 元数据坏了不该拖垮整轮历史装配：少一个退出码而已。
+                return null;
+            }
         }
+
+        /**
+         * 实时路径：从框架事件元数据读同一份摘要。
+         *
+         * <p>与 {@link #parse(String, ObjectMapper)} 同形不同源：那边读落库后的字符串（历史装配），
+         * 这边读事件里的 {@code Map}（实时推送）。只改一侧的结果是「刷新后有、实时没有」。</p>
+         */
+        static CommandOutput fromEventMetaData(Map<String, Object> metaData) {
+            if (metaData == null || metaData.isEmpty()) {
+                return null;
+            }
+            if (!(metaData.get(ToolCallKeys.COMMAND_OUTPUT) instanceof Map<?, ?> commandOutput)) {
+                return null;
+            }
+            try {
+                return of(toExitCode(commandOutput.get("exitCode")), toFlag(commandOutput.get("truncated")));
+            } catch (RuntimeException e) {
+                return null;
+            }
+        }
+
+        /** 两个字段都没有才算「没有摘要」；只有一个也照实下发（退出码 0 是有效值）。 */
+        private static CommandOutput of(Integer exitCode, Boolean truncated) {
+            return exitCode == null && truncated == null ? null : new CommandOutput(exitCode, truncated);
+        }
+
+        /** 事件里的退出码是数值对象；只有真的数值才当退出码。 */
+        private static Integer toExitCode(Object value) {
+            return value instanceof Number number ? number.intValue() : null;
+        }
+
+        /** 截断标记只认布尔；字符串 "true" 不当真。 */
+        private static Boolean toFlag(Object value) {
+            return value instanceof Boolean flag ? flag : null;
+        }
+
+        private static Boolean booleanOrNull(JsonNode node, String field) {
+            JsonNode value = node.path(field);
+            return value.isBoolean() ? value.asBoolean() : null;
+        }
+    }
+
+    /**
+     * 读一个「只有真是数值才算数」的整数字段。
+     *
+     * <p>放在外层类：{@link FileEditRange} 与 {@link CommandOutput} 都要用它，
+     * 各自复制一份迟早出现「一边认字符串、一边不认」的漂移。</p>
+     */
+    private static Integer intOrNull(JsonNode node, String field) {
+        JsonNode value = node.path(field);
+        return value.isNumber() ? value.asInt() : null;
     }
 
     /**
@@ -317,7 +397,7 @@ public class TurnViewAssembler {
      * <p>两条路径共用 {@link #buildToolBlock} 的同一份字段映射，避免「历史一套、增量一套」。</p>
      */
     private record ToolFacts(String toolName, ToolCallStatus status, String rawOutput, Long version,
-                             FileEditRange fileEdit, String executionId) {
+                             FileEditRange fileEdit, CommandOutput commandOutput, String executionId) {
 
         /** 领域实体 → 事实；{@code null} 表示行尚未落库。 */
         static ToolFacts toFacts(ToolCall toolCall, ObjectMapper objectMapper) {
@@ -327,6 +407,7 @@ public class TurnViewAssembler {
             return new ToolFacts(toolCall.getToolName(), toolCall.getStatus(),
                     toolCall.getRawOutput(), toolCall.getVersion(),
                     FileEditRange.parse(toolCall.getMetaData(), objectMapper),
+                    CommandOutput.parse(toolCall.getMetaData(), objectMapper),
                     // 执行标识按字符串下发：前端要拿它拼 URL 的路径段。
                     toolCall.getExecutionId() == null ? null : String.valueOf(toolCall.getExecutionId()));
         }
@@ -334,16 +415,16 @@ public class TurnViewAssembler {
         /**
          * 只读投影 → 事实；{@code null} 表示行尚未落库。
          *
-         * <p>这条路径刻意不读 {@code meta_data}（CLOB，单块推送读它是纯写放大），编辑区间改由
-         * 调用方从<b>事件元数据</b>传入（见 {@code FileEditRange.fromEventMetaData}）——
-         * 实时帧的行号必须自带，不能指望前端缓存。</p>
+         * <p>这条路径刻意不读 {@code meta_data}（CLOB，单块推送读它是纯写放大），编辑区间与命令摘要
+         * 改由调用方从<b>事件元数据</b>传入（见 {@code FileEditRange.fromEventMetaData} /
+         * {@code CommandOutput.fromEventMetaData}）—— 实时帧必须自带，不能指望前端缓存。</p>
          */
-        static ToolFacts toFacts(ToolCallBlockView toolCall, FileEditRange fileEdit) {
+        static ToolFacts toFacts(ToolCallBlockView toolCall, FileEditRange fileEdit, CommandOutput commandOutput) {
             if (toolCall == null) {
                 return null;
             }
             return new ToolFacts(toolCall.toolName(), toolCall.status(),
-                    toolCall.rawOutput(), toolCall.version(), fileEdit,
+                    toolCall.rawOutput(), toolCall.version(), fileEdit, commandOutput,
                     toolCall.executionId() == null ? null : String.valueOf(toolCall.executionId()));
         }
     }

@@ -10,6 +10,7 @@ import com.summit.dp.toolcall.domain.model.ToolCallOutcome;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -51,22 +52,31 @@ public class ToolCallExecutionListener implements RuntimeListener {
         ToolCallOutcome outcome = ToolCallOutcome.fromFrameworkStatus(event.resultStatus());
         registrar.completeExecute(event.getRequestId(), numericId(event.getExecutionId()),
                 event.getToolName(), event.getArgs(), event.getOutput(), outcome,
-                resolveFileEdit(event.getMetaData()));
+                resolveToolMeta(event.getMetaData()));
     }
 
     /**
-     * 从工具结束事件元数据里取出编辑区间。
+     * 从工具结束事件元数据里挑出「工具自报的结构化摘要」：{@link ToolCallKeys#TOOL_META_KEYS}
+     * 中值为 {@code Map} 的键（目前是 {@code fileEdit} 与 {@code commandOutput}）。
      *
-     * <p>只在 {@code edit_file} / {@code write_file} 这类会带来 {@code fileEdit} 的工具上出现；其余工具返回 {@code null}，
-     * 登记器据此不改动元数据。</p>
+     * <p><b>不能整体落库</b>：同一份元数据里还夹着 {@code sessionId} / {@code turnId} /
+     * {@code historyRevision} 等执行归属键，整体写进 {@code meta_data} 等于把归属信息塞进展示载荷。</p>
+     *
+     * @param metaData 工具结束事件元数据；可为 {@code null}
+     * @return 工具自报摘要子集；没有任何一项时返回 {@code null}（登记器据此沿用原元数据）
      */
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> resolveFileEdit(Map<String, Object> metaData) {
-        if (metaData == null) {
+    private static Map<String, Object> resolveToolMeta(Map<String, Object> metaData) {
+        if (metaData == null || metaData.isEmpty()) {
             return null;
         }
-        Object fileEdit = metaData.get(ToolCallKeys.FILE_EDIT);
-        return fileEdit instanceof Map<?, ?> map ? (Map<String, Object>) map : null;
+        Map<String, Object> toolMeta = new LinkedHashMap<>();
+        for (String key : ToolCallKeys.TOOL_META_KEYS) {
+            Object value = metaData.get(key);
+            if (value instanceof Map<?, ?>) {
+                toolMeta.put(key, value);
+            }
+        }
+        return toolMeta.isEmpty() ? null : toolMeta;
     }
 
     /** 执行 id 解析失败返回 {@code -1}（登记器据此降级跳过，不抛异常拖垮主流程）。 */

@@ -188,23 +188,25 @@ public class ToolCallConverter {
     }
 
     /**
-     * {@code meta_data}，可附带编辑区间：
-     * {@code _meta.fileEdit = {oldStartLine, oldEndLine, newStartLine, newEndLine, recordId}}。
+     * {@code meta_data}，可附带工具自报结构化摘要（{@code _meta.<key>}，键集合见
+     * {@link ToolCallKeys#TOOL_META_KEYS}）：目前是编辑区间 {@code fileEdit}
+     * （{@code {oldStartLine, oldEndLine, newStartLine, newEndLine, recordId}}）与命令执行摘要
+     * {@code commandOutput}（{@code {exitCode, truncated}}）。
      *
-     * <p><b>为什么必须落库</b>：行号只在工具执行完那一刻存在于事件元数据里，历史消息重建工具块时
-     * 再也拿不到 —— 结果是刷新后 diff 的行号列永远空白。这不是渲染缺陷，是数据没存。</p>
+     * <p><b>为什么必须落库</b>：这些值只在工具执行完那一刻存在于事件元数据里，历史消息重建工具块时
+     * 再也拿不到 —— 结果是刷新后 diff 的行号列、命令的退出码永远是空的。这不是渲染缺陷，是数据没存。</p>
      *
-     * <p>只存四个整数与记录标识，不存任何正文：{@code meta_data} 是展示用的小载荷，不是内容仓库。</p>
+     * <p><b>这是摘要通道，不是内容仓库</b>：只写白名单里的短字段（行号、标识、退出码、布尔），
+     * 正文一律不进 {@code meta_data} —— 它是展示用的小载荷，塞正文会击穿 SSE 单帧预算。</p>
      */
-    public String executionMeta(long executionId, String toolName, Map<String, Object> fileEdit) {
+    public String executionMeta(long executionId, String toolName, Map<String, Object> toolMetaData) {
         ObjectNode meta = objectMapper.createObjectNode();
         meta.put(ToolCallKeys.SCHEMA_VERSION, 1);
         // 手工拼 JSON 树的 ID 必须写字符串：JsonConfig 的 Long→String 不作用于数值节点。
         meta.put(ToolCallKeys.EXECUTION_ID, String.valueOf(executionId));
         meta.put(ToolCallKeys.TOOL_NAME, toolName);
-        ObjectNode edit = this.fileEditNode(meta, fileEdit);
-        if (edit == null) {
-            meta.remove(ToolCallKeys.FILE_EDIT);
+        for (String key : ToolCallKeys.TOOL_META_KEYS) {
+            writeToolMeta(meta, key, toolMetaData);
         }
         ObjectNode root = objectMapper.createObjectNode();
         root.set(ToolCallKeys.META, meta);
@@ -212,27 +214,39 @@ public class ToolCallConverter {
     }
 
     /**
-     * 写入 {@code _meta.fileEdit}，返回该节点；没有可写字段时返回 {@code null}。
+     * 写入 {@code _meta.<key>}：只写该键白名单内的字段，没有可写字段时不建节点。
      *
-     * <p>行号按整数写、记录标识按字符串写：前端要拿行号参与数值计算，标识要参与 URL 拼接。</p>
+     * <p>类型按字段值本身决定：布尔写布尔（前端直接判真假）、数值写整数（行号/退出码要参与计算）、
+     * 其余写字符串（记录标识要参与 URL 拼接）。</p>
+     *
+     * @param meta         正在装配的 {@code _meta} 节点
+     * @param key          {@link ToolCallKeys#TOOL_META_KEYS} 中的一个键
+     * @param toolMetaData 工具自报元数据（来自工具结束事件）；{@code null} 表示该工具什么都没报
      */
-    private ObjectNode fileEditNode(ObjectNode meta, Map<String, Object> fileEdit) {
-        if (fileEdit == null || fileEdit.isEmpty()) {
-            return null;
+    private void writeToolMeta(ObjectNode meta, String key, Map<String, Object> toolMetaData) {
+        if (toolMetaData == null) {
+            return;
         }
-        ObjectNode edit = meta.putObject(ToolCallKeys.FILE_EDIT);
-        for (String key : ToolCallKeys.FILE_EDIT_KEYS) {
-            Object value = fileEdit.get(key);
+        if (!(toolMetaData.get(key) instanceof Map<?, ?> section) || section.isEmpty()) {
+            return;
+        }
+        ObjectNode node = meta.putObject(key);
+        for (String field : ToolCallKeys.TOOL_META_FIELDS.getOrDefault(key, List.of())) {
+            Object value = section.get(field);
             if (value == null) {
                 continue;
             }
             if (value instanceof Number number) {
-                edit.put(key, number.intValue());
+                node.put(field, number.intValue());
+            } else if (value instanceof Boolean flag) {
+                node.put(field, flag.booleanValue());
             } else {
-                edit.put(key, String.valueOf(value));
+                node.put(field, String.valueOf(value));
             }
         }
-        return edit.isEmpty() ? null : edit;
+        if (node.isEmpty()) {
+            meta.remove(key);
+        }
     }
 
     /** {@code content.kind=PLAN}：{@code {kind,title,text}}。 */
