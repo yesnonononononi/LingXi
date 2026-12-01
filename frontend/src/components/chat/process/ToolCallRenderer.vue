@@ -31,6 +31,7 @@ import {PROCESS_SEGMENT_SCROLL_KEY} from '../../../types/processScroll';
 import {t} from '../../../i18n';
 import CollapseTransition from '../../common/CollapseTransition.vue';
 import McpServerHint from './McpServerHint.vue';
+import ToolDiffLabel from './ToolDiffLabel.vue';
 import ToolRowIcon from './ToolRowIcon.vue';
 import ToolResultView from './toolResult/ToolResultView.vue';
 
@@ -151,19 +152,7 @@ const copyResult = (): void => {
         </template>
 
         <!-- edit_file 差异行指示（完全还原图片风格：绿+N 红-M） -->
-        <span
-          v-if="diff"
-          class="inline-flex items-center gap-1 font-mono text-lx-fs-md font-medium leading-none shrink-0 select-none ml-1"
-        >
-          <span
-            v-if="diff.plusLines !== undefined"
-            class="text-lx-diff-add-ink"
-          >+{{ diff.plusLines }}</span>
-          <span
-            v-if="diff.minusLines !== undefined"
-            class="text-lx-diff-del-ink"
-          >-{{ diff.minusLines }}</span>
-        </span>
+        <ToolDiffLabel :stat="diff" />
       </div>
 
       <!-- 展开的工具详情卡片 (带平滑折叠动画)；读文件没有详情，见 canExpandToolRow -->
@@ -188,19 +177,7 @@ const copyResult = (): void => {
                   {{ cleanDisplayPath(meta?.detail) }}
                 </span>
                 <!-- 卡片栏中的 diff 状态指示 -->
-                <span
-                  v-if="diff"
-                  class="inline-flex items-center gap-1 font-mono text-lx-fs-md font-medium leading-none shrink-0 select-none ml-1"
-                >
-                  <span
-                    v-if="diff.plusLines !== undefined"
-                    class="text-lx-diff-add-ink"
-                  >+{{ diff.plusLines }}</span>
-                  <span
-                    v-if="diff.minusLines !== undefined"
-                    class="text-lx-diff-del-ink"
-                  >-{{ diff.minusLines }}</span>
-                </span>
+                <ToolDiffLabel :stat="diff" />
               </div>
               <button
                 type="button"

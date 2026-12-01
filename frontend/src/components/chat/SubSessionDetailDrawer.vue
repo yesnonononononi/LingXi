@@ -10,6 +10,7 @@ import {parseToolDiff} from '../../utils/toolDiff';
 import {shouldShowToolArguments, unwrapToolResultEnvelope} from '../../utils/toolMeta';
 import {resolveToolRenderName} from '../../utils/toolDisplayNames';
 import McpServerHint from './process/McpServerHint.vue';
+import ToolDiffLabel from './process/ToolDiffLabel.vue';
 import {toSubItemStatus} from '../../utils/subSessionStatus';
 import {subItemStatusDotClass, subItemStatusLabel} from '../../utils/asyncDelegation';
 import {useCopyFeedback} from '../../composables/useCopyFeedback';
@@ -392,19 +393,8 @@ const getToolDiffStat = (tc: ToolCallTrace): { plusLines?: number; minusLines?: 
                         :tool-name="tc.toolName"
                         class="text-lx-muted hover:text-lx-secondary transition-colors"
                       />
-                      <span
-                        v-if="getToolDiffStat(tc)"
-                        class="inline-flex items-center gap-1 font-mono text-lx-fs-sm font-medium leading-none shrink-0 select-none ml-1"
-                      >
-                        <span
-                          v-if="getToolDiffStat(tc)!.plusLines !== undefined && (getToolDiffStat(tc)!.plusLines! > 0 || (getToolDiffStat(tc)!.plusLines === 0 && getToolDiffStat(tc)!.minusLines === 0))"
-                          class="text-lx-diff-add-ink"
-                        >+{{ getToolDiffStat(tc)!.plusLines }}</span>
-                        <span
-                          v-if="getToolDiffStat(tc)!.minusLines !== undefined && (getToolDiffStat(tc)!.minusLines! > 0 || (getToolDiffStat(tc)!.plusLines === 0 && getToolDiffStat(tc)!.minusLines === 0))"
-                          class="text-lx-diff-del-ink"
-                        >-{{ getToolDiffStat(tc)!.minusLines }}</span>
-                      </span>
+                      <!-- diff 口径与主过程行同源，见 ToolDiffLabel -->
+                      <ToolDiffLabel :stat="getToolDiffStat(tc)" size="sm" />
                     </div>
                     <span class="text-lx-fs-sm shrink-0">{{ tc.status || 'done' }}</span>
                   </button>

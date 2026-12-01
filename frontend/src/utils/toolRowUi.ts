@@ -28,6 +28,26 @@ export interface ToolRowDiffStat {
   minusLines?: number;
 }
 
+/**
+ * 头部 diff 的展示口径：0 侧不单独出现，两侧都为 0 就整块不显示。
+ *
+ * <p>唯一实现：主过程行（`ToolCallRenderer`）与子会话抽屉（`SubSessionDetailDrawer`）都用它 ——
+ * 同一份数据两处长成两个样子，用户只会以为是两套统计。</p>
+ *
+ * <p>口径：`+0 -3` 里那个 0 是噪音，只留真实的一侧；两侧都是 0 说明这次编辑没有改到行，
+ * 用 `+0 −0` 表达「什么都没发生」不如不显示。</p>
+ *
+ * @param stat 已解析出的增删行数（`null` 表示不是编辑工具或没有可用数据）
+ */
+export function visibleDiffSides(stat: ToolRowDiffStat | null): ToolRowDiffStat | null {
+  if (!stat) return null;
+  if (stat.plusLines === 0 && stat.minusLines === 0) return null;
+  return {
+    plusLines: stat.plusLines === 0 ? undefined : stat.plusLines,
+    minusLines: stat.minusLines === 0 ? undefined : stat.minusLines,
+  };
+}
+
 /** diff 中的一行；行号未知（历史消息没有区间下发）时为 null，绝不编造。 */
 export interface EditDiffLine {
   kind: 'add' | 'del';

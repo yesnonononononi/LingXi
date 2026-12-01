@@ -20,6 +20,7 @@ import {
     resolveToolRowMeta,
     toolRowHeaderClass,
     toolStatusDotClass,
+    visibleDiffSides,
 } from '../src/utils/toolRowUi';
 
 setPreference('zh-CN');
@@ -186,4 +187,13 @@ test('parseToolDiffFromResult：纯文本错误提示不误报 JSON 解析告警
   } finally {
     console.warn = origWarn;
   }
+});
+
+test('visibleDiffSides：0 侧不单独出现，两侧都为 0 整块不显示', () => {
+  // 主过程行与子会话抽屉共用这一处口径：同一份数据不能两处长成两个样子
+  assert.deepEqual(visibleDiffSides({plusLines: 5, minusLines: 2}), {plusLines: 5, minusLines: 2});
+  assert.deepEqual(visibleDiffSides({plusLines: 0, minusLines: 3}), {plusLines: undefined, minusLines: 3});
+  assert.deepEqual(visibleDiffSides({plusLines: 4, minusLines: 0}), {plusLines: 4, minusLines: undefined});
+  assert.equal(visibleDiffSides({plusLines: 0, minusLines: 0}), null, '没有改动就不显示 +0 −0');
+  assert.equal(visibleDiffSides(null), null);
 });
