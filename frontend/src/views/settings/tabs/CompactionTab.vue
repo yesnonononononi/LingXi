@@ -4,6 +4,7 @@ import {useI18n} from '../../../i18n';
 import {useCompactionTab} from './useCompactionTab';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
 import LxInput from '../../../components/common/LxInput.vue';
+import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 
 /**
  * 其它模型配置页：统一以分组卡片承载多用途专用模型指定（生图 / 指令预测 / 上下文压缩，
@@ -89,6 +90,11 @@ const maxTokensFill = computed(() => {
       </button>
     </div>
 
+    <!-- 首次与重试加载：整页骨架占位，避免把「模型目录还没到」误画成「一个可用模型都没有」 -->
+    <div v-else-if="loading" data-testid="compaction-skeleton">
+      <LxSkeleton variant="form" :rows="2" :label="t('settings.compaction.loading')" />
+    </div>
+
     <template v-else>
       <!-- 专用模型指定：统一分组卡片 + 细分割线，新增用途（如命令审批模型）只需追加 purposeItems -->
       <section :class="cardClass" data-testid="model-purposes-card">
@@ -132,16 +138,7 @@ const maxTokensFill = computed(() => {
                 <span :class="['absolute h-4 w-4 rounded-full bg-lx-on-accent shadow transition', item.toggle.enabled ? 'translate-x-4' : 'translate-x-1']" />
               </button>
 
-              <div
-                v-if="item.key === 'compaction' && loading"
-                class="w-full sm:w-52 shrink-0"
-                role="status"
-                aria-busy="true"
-              >
-                <div class="lx-skeleton h-8 w-full rounded-xl" aria-hidden="true" />
-                <span class="sr-only">{{ t('settings.compaction.loading') }}</span>
-              </div>
-              <div v-else-if="item.options.length" class="w-full sm:w-52 shrink-0">
+              <div v-if="item.options.length" class="w-full sm:w-52 shrink-0">
                 <SettingsSelect
                   :id="`${id}-${item.key}-model`"
                   :label="item.chooseLabel"
