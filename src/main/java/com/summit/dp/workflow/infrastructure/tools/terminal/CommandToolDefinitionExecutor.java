@@ -262,7 +262,7 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
                 commandOutput.put("exitCode", exitCode);
             }
             if (truncated != null) {
-                commandOutput.put("truncated", false);
+                commandOutput.put("truncated", truncated);
             }
             metadata.put(ToolCallKeys.COMMAND_OUTPUT, commandOutput);
         }
