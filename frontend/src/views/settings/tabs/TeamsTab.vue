@@ -9,6 +9,7 @@ import {useTheme} from '../../../composables/useTheme';
 import {useI18n} from '../../../i18n';
 import {avatarOptionPrefix, isImageAvatar} from '../../../utils/avatar';
 import LxInput from '../../../components/common/LxInput.vue';
+import {useVerticalResize} from '../../../composables/useVerticalResize';
 
 const props = defineProps<{
   isDark?: boolean;
@@ -60,6 +61,21 @@ const selectCommander = (value: string) => {
   const agent = selectedTeamAgents.value.find(item => String(item.id) === value);
   teamForm.value.commanderAgentId = agent ? agent.id : '';
 };
+
+/**
+ * 成员选择框高度：默认 288px（原来固定 176px，成员一多就得在小窗口里翻），
+ * 右下角可拖拽微调，高度按 localStorage 记住。
+ */
+const {
+  height: memberBoxHeight,
+  resizing: memberBoxResizing,
+  startResize: startMemberBoxResize,
+} = useVerticalResize({
+  storageKey: 'lingxi-teams-member-box-height',
+  defaultHeight: 288,
+  minHeight: 144,
+  maxHeight: 512,
+});
 </script>
 
 <template>
@@ -306,8 +322,8 @@ const selectCommander = (value: string) => {
           />
         </div>
 
-        <!-- 团队成员选择 -->
-        <div>
+        <!-- 团队成员选择：列表高度可拖拽（右下角手柄），拖过的值会被记住 -->
+        <div class="relative">
           <div class="flex items-center justify-between mb-1.5">
             <label class="block text-lx-secondary dark:text-lx-tertiary font-medium">
                             {{ t('settings.teams.membersSelectLabel') }} <span class="text-lx-danger">*</span>
@@ -318,10 +334,11 @@ const selectCommander = (value: string) => {
           </div>
 
           <div
-            class="rounded-xl border divide-y overflow-y-auto max-h-44"
+            class="rounded-xl border divide-y overflow-y-auto"
             :class="[
               isDark ? 'border-lx-border-subtle divide-lx-border-subtle bg-lx-surface-hover' : 'border-lx-border divide-lx-border-faint bg-lx-canvas-subtle'
             ]"
+            :style="{ height: `${memberBoxHeight}px` }"
           >
                         <div v-if="agentsList.length === 0" class="p-4 text-center text-xs text-lx-muted">
               {{ t('settings.teams.noAgents') }}
@@ -391,6 +408,21 @@ const selectCommander = (value: string) => {
               </div>
             </div>
           </div>
+
+          <!-- 拖拽手柄：贴在选择框右下角，只改高度，不参与列表滚动 -->
+          <span
+            role="separator"
+            aria-orientation="horizontal"
+            :aria-label="t('settings.teams.membersResizeHint')"
+            :title="t('settings.teams.membersResizeHint')"
+            class="absolute bottom-0 right-0 z-10 flex h-4 w-4 cursor-ns-resize touch-none items-end justify-end p-0.5 text-lx-faint transition-colors hover:text-lx-tertiary"
+            :class="memberBoxResizing ? 'text-lx-tertiary' : ''"
+            @pointerdown="startMemberBoxResize"
+          >
+            <svg class="h-2.5 w-2.5" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">
+              <path stroke-linecap="round" d="M9 3L3 9M9 6.5L6.5 9" />
+            </svg>
+          </span>
         </div>
 
         <!-- 团队管理者选择 -->
