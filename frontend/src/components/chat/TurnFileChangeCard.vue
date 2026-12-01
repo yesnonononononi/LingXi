@@ -22,14 +22,24 @@
             :class="['shrink-0 text-lx-fs-xs', isDark ? 'text-lx-muted' : 'text-lx-faint']">
         {{ t('turnFileChanges.rollbackLoading') }}
       </span>
-      <button
-        v-else-if="rollbackExecutionId && rollbackPhase === 'idle'"
-        type="button"
-        data-testid="turn-file-changes-rollback"
-        :class="['shrink-0 rounded-lg px-2 py-1 text-lx-fs-xs',
-                 isDark ? 'text-lx-tertiary hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:bg-lx-surface-hover']"
-        @click="beginRollback"
-      >{{ t('turnFileChanges.rollbackAction') }}</button>
+      <span v-else class="flex shrink-0 items-center gap-1">
+        <button
+          v-if="reviewAnchor"
+          type="button"
+          data-testid="turn-file-changes-review"
+          :class="['rounded-lg px-2 py-1 text-lx-fs-xs',
+                   isDark ? 'text-lx-tertiary hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:bg-lx-surface-hover']"
+          @click="openReview"
+        >{{ t('turnFileChanges.reviewAction') }}</button>
+        <button
+          v-if="rollbackExecutionId && rollbackPhase === 'idle'"
+          type="button"
+          data-testid="turn-file-changes-rollback"
+          :class="['rounded-lg px-2 py-1 text-lx-fs-xs',
+                   isDark ? 'text-lx-tertiary hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:bg-lx-surface-hover']"
+          @click="beginRollback"
+        >{{ t('turnFileChanges.rollbackAction') }}</button>
+      </span>
     </div>
 
     <p v-if="rollbackSelecting" data-testid="turn-file-changes-rollback-hint"
@@ -209,6 +219,9 @@ const confirmRollback = async (): Promise<void> => {
   await rollback.confirm(executionId);
 };
 
+/** 审查入口的锚点行：本轮清单里第一个带差异正文的行。 */
+const reviewAnchor = computed<TurnFileChangeRow | null>(() => rows.value.find(row => row.edit) ?? null);
+
 /** 点行打开差异；历史轮次没有差异正文、或正处在勾选态时，行本身不可点开。 */
 const openDiff = (row: TurnFileChangeRow): void => {
   if (rollbackSelecting.value || !row.edit) return;
@@ -219,6 +232,12 @@ const openDiff = (row: TurnFileChangeRow): void => {
     edit: row.edit,
     review: {files: reviewFiles.value}
   });
+};
+
+/** 「审查」直接打开右侧预览面板看整轮差异：等同点首个可看的行，不另造取数链路。 */
+const openReview = (): void => {
+  const anchor = reviewAnchor.value;
+  if (anchor) openDiff(anchor);
 };
 
 /** 行内小标签配色：只区分「新建」和「多次修改」两种语义，不承载交互。 */

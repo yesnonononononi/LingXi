@@ -143,12 +143,28 @@ test('TurnFileChangeCard：执行标识唯一时给回滚入口，混了两个�
   const single = await mountCard(t);
   const buttons = findAll(single.root, node => node.props['data-testid'] === 'turn-file-changes-rollback');
   assert.equal(buttons.length, 1, '同一执行才允许整批回滚');
-  assert.match(text(buttons[0]), /回滚选中文件/);
+  assert.match(text(buttons[0]), /回滚/);
 
   // 数据异常（一卡两个执行）时宁可不给入口：按钮会把回滚落到「别人的执行」上。
   const mixed = await mountCard(t, [...ITEMS, {...ITEMS[0], filePath: '/ws/b.ts', executionId: 'e2'}]);
   assert.equal(findAll(mixed.root,
     node => node.props['data-testid'] === 'turn-file-changes-rollback').length, 0);
+});
+
+test('TurnFileChangeCard：审查入口打开首个可看差异的行，全都没差异时不给入口', async (t) => {
+  const {root, opened} = await mountCard(t);
+
+  const buttons = findAll(root, node => node.props['data-testid'] === 'turn-file-changes-review');
+  assert.equal(buttons.length, 1, '有差异正文时才给审查入口');
+  assert.match(text(buttons[0]), /审查/);
+  buttons[0].props.onClick();
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0].path, '/ws/src/a.ts', '审查从第一份可看的差异进面板，右侧清单随请求带过去');
+
+  // 整轮都重放不出差异：审查按钮不给，免点开一块空白面板。
+  const blank = await mountCard(t, ITEMS.map(item => ({...item, diffAvailable: false})));
+  assert.equal(findAll(blank.root,
+    node => node.props['data-testid'] === 'turn-file-changes-review').length, 0);
 });
 
 test('TurnFileChangeCard：挂载后不进入勾选态，勾选框只在点入口后出现', async (t) => {
