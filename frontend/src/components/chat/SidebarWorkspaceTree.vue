@@ -31,6 +31,7 @@ import BranchedMenu from '../common/BranchedMenu.vue';
 import SessionStateIndicator from './SessionStateIndicator.vue';
 import SidebarSessionRow from './SidebarSessionRow.vue';
 import SessionPinButton from './SessionPinButton.vue';
+import BatchCheckbox from './BatchCheckbox.vue';
 import CollapseTransition from '../common/CollapseTransition.vue';
 import {t} from '../../i18n';
 import {SESSION_VISIBLE_LIMIT} from '../../composables/sidebar/useSessionVisibility';
@@ -183,16 +184,6 @@ const showsBatchCheckbox = (item: BranchedMenuChild, sectionValue?: string): boo
 const isRowBatchDisabled = (item: BranchedMenuChild): boolean =>
   Boolean(item.raw) && isSessionActive(item.raw as ChatSession, {activeSessionId: props.activeSessionId});
 
-/**
- * 会话行的行点击语义分流：批量模式下点整行 = 勾选（不管是点 checkbox 还是点标题）。
- *
- * <p>这比只让 checkbox 可点更好用 —— 行本身是 34px 高的目标，checkbox 只有 14px。</p>
- */
-const selectRowInBatchMode = (value: string, disabled: boolean): void => {
-  if (disabled) return;
-  toggleBatchSelect(value);
-};
-
 const handleDeleteProject = props.handleDeleteProject;
 const startEdit = props.startEdit;
 const saveEdit = props.saveEdit;
@@ -201,6 +192,20 @@ const handleBranchedToggle = props.handleBranchedToggle;
 
 // 批量操作（内部实现专有）：全部走函数透传 + computed 读取，props 变化后模板能跟着重算。
 const isBatchMode = computed(() => props.isBatchMode);
+/** 当前批量作用域的工作区 id（模板里给退出按钮用，null = 未进入批量模式）。 */
+const batchWorkspaceId = computed(() => props.batchWorkspaceId);
+/**
+ * 批量操作条上要显示的作用域名。
+ *
+ * <p>操作条 sticky 在侧栏底部、脱离了分组，条上不写作用域名的话，
+ * 用户划走列表后就只剩「已选 N 项 删除」，删的是哪个工作区的会话全靠记忆 —— 这正是要避免的。</p>
+ */
+const batchScopeName = computed<string>(() => {
+  const id = props.batchWorkspaceId;
+  if (id === null) return '';
+  const group = props.projectGroups.find(item => String(item.workspace.id) === id);
+  return group?.workspace.name || group?.workspace.workDir || '';
+});
 const toggleBatchMode = props.toggleBatchMode;
 const toggleBatchSelect = props.toggleBatchSelect;
 const toggleBatchSelectAll = props.toggleBatchSelectAll;
@@ -216,11 +221,25 @@ const isBatchSelectable = (session: ChatSession): boolean =>
 const selectableBatchIds = (sessions: ChatSession[]): string[] =>
   sessions.filter(isBatchSelectable).map(session => String(session.id));
 
-/** 该组是否已全选（决定按钮显示「全选」还是「取消全选」）。 */
-const allSelectableSelected = (sessions: ChatSession[]): boolean => {
+/**
+ * 组头勾选的三态。
+ *
+ * <p>判据基于该组**全部**会话（不是当前渲染出来的那几条）：组头勾选框代表「这个工作区的全选」，
+ * 用户点它就该把整个工作区纳入/移出选择集，而不是只覆盖眼前看到的 5 条。</p>
+ */
+const groupSelectState = (sessions: ChatSession[]): {checked: boolean; indeterminate: boolean} => {
   const ids = selectableBatchIds(sessions);
-  return ids.length > 0 && ids.every(id => isBatchSelected(id));
+  if (ids.length === 0) return {checked: false, indeterminate: false};
+  const selectedCount = ids.filter(id => isBatchSelected(id)).length;
+  return {
+    checked: selectedCount === ids.length,
+    indeterminate: selectedCount > 0 && selectedCount < ids.length
+  };
 };
+
+/** 按工作区 id 取该组的全部会话（暗色组头的 item 只带 WorkspaceVO，拿不到 sessions）。 */
+const sessionsOfWorkspace = (workspaceId: string): ChatSession[] =>
+  props.projectGroups.find(group => String(group.workspace.id) === workspaceId)?.sessions ?? [];
 
 /**
  * 暗色分支的行点击：批量模式下点作用域内的会话行 = 勾选，不切会话。
@@ -349,7 +368,7 @@ const emit = emitShim as TreeEmitShim;
       </div>
 
       <!-- Expanded Workspace Tree View -->
-      <div v-else class="space-y-0.5" data-slot="workspace-tree">
+      <div v-else class="space-y-0.5 flex flex-col flex-1 min-h-full" data-slot="workspace-tree">
         <!-- 加载中：两个分区都还没有权威内容，用骨架占位，不把「还没到」渲染成「分区是空的」。
              骨架行照抄真实行的外壳类名，两套主题各对齐各的实测尺寸（见 SKELETON_WIDTHS 注释）。 -->
         <div v-if="workspacesLoading" data-slot="workspace-skeleton" role="status" aria-busy="true">
@@ -393,8 +412,17 @@ const emit = emitShim as TreeEmitShim;
             @toggle="handleBranchedToggle"
             @toggleChild="setBranchExpanded"
           >
-            <!-- Header Prefix: 文件夹图标 -->
+            <!-- Header Prefix: 批量组头勾选（作用域内）+ 文件夹图标 -->
             <template #header-prefix="{ item }">
+              <!-- 组头勾选：放在文件夹图标之前，对应「工作区行的最左边」。点它是全选/取消全选，
+                   不会冒泡到 header 的折叠切换。 -->
+              <BatchCheckbox
+                v-if="item.raw && item.raw.id != null && isBatchMode && isBatchInScope(item.raw.id)"
+                data-slot="group-batch-checkbox"
+                v-bind="groupSelectState(sessionsOfWorkspace(String(item.raw.id)))"
+                :title="t('chat.sidebar.batchSelectGroup')"
+                @toggle="toggleBatchSelectAll(selectableBatchIds(sessionsOfWorkspace(String(item.raw.id))))"
+              />
               <svg
                 class="w-3.5 h-3.5 shrink-0 transition-colors"
                 :class="item.raw && isWorkspaceActive(item.raw) ? 'text-lx-primary-soft' : 'text-lx-faint'"
@@ -445,7 +473,7 @@ const emit = emitShim as TreeEmitShim;
                       class="absolute right-0 top-6 w-32 py-1 rounded-xl border border-lx-border-subtle lx-material-popover text-lx-secondary z-50 text-xs"
                     >
                       <button
-                        @click="toggleBatchMode(item.raw.id!)"
+                        @click.stop="toggleBatchMode(item.raw.id!)"
                         data-slot="batch-operation"
                         class="w-full text-left px-3 py-1.5 hover:bg-lx-surface-hover text-lx-secondary transition-colors flex items-center gap-1.5 cursor-pointer"
                       >
@@ -486,29 +514,15 @@ const emit = emitShim as TreeEmitShim;
                 里面再嵌 button 是非法 HTML，浏览器会把嵌套标签拆散导致点击串到别的行。
                 图标位已在 branchedMenuItems 里腾空，这里正好落在「会话项左边」的位置。
               -->
-              <span
+              <BatchCheckbox
                 v-if="showsBatchCheckbox(item, section.value)"
                 data-slot="session-batch-checkbox"
-                role="checkbox"
-                :aria-checked="isBatchSelected(item.value) ? 'true' : 'false'"
-                :aria-disabled="isRowBatchDisabled(item) ? 'true' : undefined"
-                :tabindex="isRowBatchDisabled(item) ? -1 : 0"
+                class="mr-1.5"
+                :checked="isBatchSelected(item.value)"
+                :disabled="isRowBatchDisabled(item)"
                 :title="isRowBatchDisabled(item) ? t('chat.sidebar.batchSelectActiveBlocked') : t('chat.sidebar.batchSelectHint')"
-                :class="[
-                  'mr-1.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors no-underline',
-                  isRowBatchDisabled(item)
-                    ? 'border-lx-border-subtle text-lx-faint opacity-40 cursor-not-allowed'
-                    : isBatchSelected(item.value)
-                      ? 'border-lx-accent bg-lx-accent text-white cursor-pointer'
-                      : 'border-lx-border text-transparent hover:border-lx-accent cursor-pointer'
-                ]"
-                @click.stop="selectRowInBatchMode(item.value, isRowBatchDisabled(item))"
-                @keydown.space.prevent.stop="selectRowInBatchMode(item.value, isRowBatchDisabled(item))"
-              >
-                <svg v-if="isBatchSelected(item.value)" class="h-2.5 w-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" aria-hidden="true">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                </svg>
-              </span>
+                @toggle="toggleBatchSelect(item.value)"
+              />
               <div class="flex-1 truncate min-w-0 pr-1">
                 <LxInput
                   v-if="!item.ownerSessionId && editingSessionId === item.value"
@@ -591,7 +605,17 @@ const emit = emitShim as TreeEmitShim;
             >
               <!-- Left: Chevron Indicator + Folder Icon + Workspace Name（点击冒泡到整行，不另挂处理器） -->
               <div class="flex items-center gap-1.5 truncate min-w-0 pr-1">
+                <!-- 批量作用域内：折叠箭头位让给组头勾选（对应截图里工作区最左边的三态框）。
+                     箭头消失不丢能力——点这一行的任意其他位置仍然是展开/折叠。 -->
+                <BatchCheckbox
+                  v-if="isBatchMode && isBatchInScope(group.workspace.id)"
+                  data-slot="group-batch-checkbox"
+                  v-bind="groupSelectState(group.sessions)"
+                  :title="t('chat.sidebar.batchSelectGroup')"
+                  @toggle="toggleBatchSelectAll(selectableBatchIds(group.sessions))"
+                />
                 <svg
+                  v-else
                   class="w-3 h-3 shrink-0 transition-transform duration-200 text-lx-muted group-hover:text-lx-tertiary"
                   :class="expandedWorkspaces[String(group.workspace.id)] ? 'rotate-90' : 'rotate-0'"
                   fill="none"
@@ -644,7 +668,7 @@ const emit = emitShim as TreeEmitShim;
                       class="absolute right-0 top-6 w-32 py-1 rounded-xl border lx-material-popover border-lx-border text-lx-secondary z-50 text-xs"
                     >
                       <button
-                        @click="toggleBatchMode(group.workspace.id!)"
+                        @click.stop="toggleBatchMode(group.workspace.id!)"
                         data-slot="batch-operation"
                         class="w-full text-left px-3 py-1.5 hover:bg-lx-surface-hover text-lx-secondary transition-colors flex items-center gap-1.5 cursor-pointer"
                       >
@@ -688,52 +712,6 @@ const emit = emitShim as TreeEmitShim;
               <div v-if="expandedWorkspaces[String(group.workspace.id)] && group.sessions.length > 0">
                 <div class="pl-4 pr-1 py-0.5 space-y-0.5">
                   <!--
-                    批量操作条：只出现在当前作用域那一组，贴着它的会话列表。
-                    不放到侧栏底部固定条：批量作用域是「这个工作区」，操作条跟着组走，
-                    「在删谁的东西」才不需要靠记忆维持。
-                  -->
-                  <div
-                    v-if="isBatchMode && isBatchInScope(group.workspace.id)"
-                    data-slot="batch-operation-bar"
-                    class="mb-1 flex items-center justify-between gap-1 rounded-lg bg-lx-surface-active/70 px-2 py-1 text-xs"
-                  >
-                    <span class="shrink-0 text-lx-secondary">
-                      {{ t('chat.sidebar.batchSelectedCount', { count: batchSelectedIds.length }) }}
-                    </span>
-                    <div class="flex items-center gap-0.5">
-                      <button
-                        @click.stop="toggleBatchSelectAll(selectableBatchIds(group.sessions))"
-                        class="px-1.5 py-0.5 rounded transition-colors cursor-pointer text-lx-secondary hover:text-lx-primary hover:bg-lx-surface-hover"
-                      >
-                        {{ allSelectableSelected(group.sessions) ? t('chat.sidebar.batchSelectNone') : t('chat.sidebar.batchSelectAll') }}
-                      </button>
-                      <button
-                        @click.stop="batchSelectedIds.length > 0 ? submitBatchDelete() : undefined"
-                        :disabled="batchSelectedIds.length === 0"
-                        :title="batchSelectedIds.length === 0 ? t('chat.sidebar.batchSelectEmpty') : undefined"
-                        :class="[
-                          'px-1.5 py-0.5 rounded transition-colors',
-                          batchSelectedIds.length === 0
-                            ? 'text-lx-faint opacity-40 cursor-not-allowed'
-                            : 'text-lx-danger hover:bg-lx-danger/10 cursor-pointer'
-                        ]"
-                      >
-                        {{ t('chat.sidebar.batchDeleteSubmit') }}
-                      </button>
-                      <button
-                        @click.stop="toggleBatchMode(group.workspace.id!)"
-                        data-slot="batch-operation-exit"
-                        :title="t('chat.sidebar.batchExit')"
-                        class="p-0.5 rounded transition-colors cursor-pointer text-lx-faint hover:text-lx-secondary hover:bg-lx-surface-hover"
-                      >
-                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                        </svg>
-                      </button>
-                    </div>
-                  </div>
-
-                  <!--
                     TransitionGroup 承担「pin 之后置顶会话滑到组首」的位移动画（FLIP move）。
                     每行多包一层 div：SidebarSessionRow 的根有两个（行 + 分支子会话折叠容器），
                     移动类只能落在一个元素上，否则 move 动画加不上去。
@@ -756,9 +734,10 @@ const emit = emitShim as TreeEmitShim;
                     </div>
                   </TransitionGroup>
 
-                  <!-- 展开显示 / 收起：批量模式下该组已全量渲染，这个按钮没有意义 -->
+                  <!-- 展开显示 / 收起：批量模式下同样可用——「不需要把全部会话都渲染出来」，
+                       想看更多仍由用户自己点这个按钮（勾选范围与是否渲染无关，组头勾选覆盖全组）。 -->
                   <button
-                    v-if="group.sessions.length > SESSION_VISIBLE_LIMIT && !(isBatchMode && isBatchInScope(group.workspace.id))"
+                    v-if="group.sessions.length > SESSION_VISIBLE_LIMIT"
                     @click.stop="toggleFullyExpanded(String(group.workspace.id))"
                     class="w-full text-left px-2 py-1.5 rounded-lg text-xs transition-colors cursor-pointer text-lx-faint hover:text-lx-tertiary"
                   >
@@ -799,6 +778,50 @@ const emit = emitShim as TreeEmitShim;
             </div>
           </div>
         </div>
+
+          <!--
+            批量操作条：sticky 在侧栏滚动区底部，**不**嵌进会话列表。
+            嵌在组内会长在列表中间、跟着内容滚走，用户划到别处就找不到「删除」按钮；
+            贴在底部则随时可点，退出入口也在同一个位置。
+
+            作用域名必须写在条上：条脱离了分组，「在删哪个工作区的会话」不能靠记忆维持。
+            全选不在这里 —— 它归组头那个三态勾选框，同屏两个全选入口只会互相打架。
+          -->
+          <div
+            v-if="isBatchMode"
+            data-slot="batch-operation-bar"
+            class="sticky bottom-0 z-20 -mx-2 mt-auto flex items-center justify-between gap-2 border-t border-lx-panel-border bg-lx-panel-surface px-3 py-2 text-xs"
+          >
+            <span class="truncate text-lx-secondary">
+              {{ t('chat.sidebar.batchSelectedCount', { count: batchSelectedIds.length }) }}
+              <span v-if="batchScopeName" class="text-lx-faint"> · {{ batchScopeName }}</span>
+            </span>
+            <div class="flex items-center gap-1 shrink-0">
+              <button
+                @click.stop="batchSelectedIds.length > 0 ? submitBatchDelete() : undefined"
+                :disabled="batchSelectedIds.length === 0"
+                :title="batchSelectedIds.length === 0 ? t('chat.sidebar.batchSelectEmpty') : undefined"
+                :class="[
+                  'px-2 py-0.5 rounded transition-colors',
+                  batchSelectedIds.length === 0
+                    ? 'text-lx-faint opacity-40 cursor-not-allowed'
+                    : 'text-lx-danger hover:bg-lx-danger/10 cursor-pointer'
+                ]"
+              >
+                {{ t('chat.sidebar.batchDeleteSubmit') }}
+              </button>
+              <button
+                @click.stop="batchWorkspaceId !== null ? toggleBatchMode(batchWorkspaceId) : undefined"
+                data-slot="batch-operation-exit"
+                :title="t('chat.sidebar.batchExit')"
+                class="p-0.5 rounded transition-colors cursor-pointer text-lx-faint hover:text-lx-secondary hover:bg-lx-surface-hover"
+              >
+                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+          </div>
       </div>
 </template>
 

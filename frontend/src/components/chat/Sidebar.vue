@@ -98,19 +98,9 @@ const { expandedWorkspaces, fullyExpandedWorkspaces, toggleWorkspaceExpand } = u
   sessionVisibleLimit: SESSION_VISIBLE_LIMIT
 });
 
-// 批量选择态：必须在 useSessionVisibility 之前创建（它的 forceFullKeys 是可见性的输入）。
+// 批量选择态：必须在 useSessionVisibility 之前创建（操作条与组头 checkbox 都读它）。
 const batchSelection = useSessionBatchSelection();
 const { batchWorkspaceId, selectedIds, isBatchMode, toggleBatchMode, exit: exitBatchMode, isInScope, isSelected, toggle: toggleBatchSelect, toggleAll: toggleBatchSelectAll } = batchSelection;
-
-/**
- * 批量模式下的全量渲染键：只放作用域那一个工作区。
- *
- * <p>不写 `['ws-...']` 这种语义键：可见性层用的是**工作区 id 字符串**（与
- * `fullyExpandedWorkspaces` 同口径），转换只在这里做一次。</p>
- */
-const batchForceFullKeys = computed<readonly string[]>(() =>
-  batchWorkspaceId.value === null ? [] : [batchWorkspaceId.value]
-);
 
 const {
   isFullyExpanded,
@@ -120,13 +110,7 @@ const {
   toggleSection,
   branchedMenuItems,
   branchedOpenIndices
-} = useSessionVisibility({
-  projectGroups,
-  unassignedSessions,
-  expandedWorkspaces,
-  fullyExpandedWorkspaces,
-  forceFullKeys: batchForceFullKeys
-});
+} = useSessionVisibility({ projectGroups, unassignedSessions, expandedWorkspaces, fullyExpandedWorkspaces });
 
 
 // 按照后端 workspace 的 ID（及兼容 workDir）收敛会话。纯计算逻辑已下沉至
@@ -143,6 +127,7 @@ const {
   handleSelectWorkspace,
   handleNewSessionInProject,
   toggleProjectMenu,
+  closeProjectMenu,
   handleDeleteProject,
   startEdit,
   saveEdit,
@@ -267,15 +252,17 @@ const treeGroups = computed<SidebarGroupNode[]>(() => {
 const { confirm } = useConfirm();
 
 /**
- * 切换批量模式，并在**进入**时确保该工作区已展开。
+ * 切换批量模式。
  *
- * <p>折叠状态下进批量，屏幕上一条会话都看不到，用户只会以为按钮点坏了。
- * 退出（同一工作区再点一次）不去动展开态：那是用户自己的折叠选择。</p>
+ * <p><b>不动展开态</b>：进入批量模式不替用户展开/折叠任何分组。用户点的是「对这个工作区的会话
+ * 做批量操作」，不是「把这个分组打开」—— 折叠态进去就是折叠态，展开态进去就保持展开，
+ * 想看更多自己点组头或「查看更多」。</p>
  */
 const handleToggleBatchMode = (workspaceId: string | number): void => {
-  const willEnter = !isInScope(workspaceId);
+  // 菜单项自己 stopPropagation，全局 click-outside 收不到这次点击，必须显式关菜单：
+  // 否则那个浮层会一直压在操作条上。
+  closeProjectMenu();
   toggleBatchMode(workspaceId);
-  if (willEnter) expandedWorkspaces.value[String(workspaceId)] = true;
 };
 
 /**
@@ -539,7 +526,9 @@ onBeforeUnmount(() => {
     </CollapseTransition>
 
     <!-- Workspaces List (Scrollable Area) -->
-    <div class="flex-1 overflow-y-auto px-2 py-1 space-y-0.5 scrollbar-thin">
+    <!-- `flex flex-col`：让工作区树能撑满可视高度，批量操作条靠 `mt-auto` 真正停在底部；
+         不这么做的话内容不足时 sticky 元素只能停在内容末尾，离底栏还差一截。 -->
+    <div class="flex-1 overflow-y-auto px-2 py-1 space-y-0.5 scrollbar-thin flex flex-col">
       <slot name="workspaceTree" v-bind="treeSlotProps">
         <SlotOutlet name="sidebar.workspaceTree" kind="single" :owner="treeSlotProps">
           <component :is="injectedTree" v-if="injectedTree && !isDefaultTree" v-bind="treeSlotProps" />

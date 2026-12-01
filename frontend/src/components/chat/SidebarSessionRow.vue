@@ -18,6 +18,7 @@ import {BRANCH_PATH} from '../../utils/branchIcon';
 import SessionStateIndicator from './SessionStateIndicator.vue';
 import SessionPinButton from './SessionPinButton.vue';
 import SidebarSubSessions from './SidebarSubSessions.vue';
+import BatchCheckbox from './BatchCheckbox.vue';
 import CollapseTransition from '../common/CollapseTransition.vue';
 import LxInput from '../common/LxInput.vue';
 
@@ -88,29 +89,14 @@ const onRowClick = (): void => {
       有子会话的行在这一态下不渲染折叠箭头 —— 子会话不参与勾选（删子会话会连整棵根会话树
       一起走），留着箭头只会让人以为能勾到子会话。
     -->
-    <span
+    <BatchCheckbox
       v-if="batch"
       data-slot="session-batch-checkbox"
-      role="checkbox"
-      :aria-checked="batch.selected ? 'true' : 'false'"
-      :aria-disabled="batchDisabled ? 'true' : undefined"
-      :tabindex="batchDisabled ? -1 : 0"
+      :checked="batch.selected"
+      :disabled="batchDisabled"
       :title="batchDisabled ? t('chat.sidebar.batchSelectActiveBlocked') : t('chat.sidebar.batchSelectHint')"
-      :class="[
-        'flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors',
-        batchDisabled
-          ? 'border-lx-border-subtle text-lx-faint opacity-40 cursor-not-allowed'
-          : batch.selected
-            ? 'border-lx-accent bg-lx-accent text-white cursor-pointer'
-            : 'border-lx-border text-transparent hover:border-lx-accent cursor-pointer'
-      ]"
-      @click.stop="batchDisabled ? undefined : batch.onToggle()"
-      @keydown.space.prevent.stop="batchDisabled ? undefined : batch.onToggle()"
-    >
-      <svg v-if="batch.selected" class="h-2.5 w-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" aria-hidden="true">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-      </svg>
-    </span>
+      @toggle="batch.onToggle()"
+    />
 
     <button
       v-else-if="session.subSessions?.length"

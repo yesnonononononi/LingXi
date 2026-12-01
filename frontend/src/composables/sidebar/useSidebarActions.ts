@@ -43,6 +43,8 @@ export interface SidebarActions {
   handleBranchedSelect: (value: string, item: BranchedMenuChild | BranchedMenuItem) => void;
   handleBranchedToggle: (index: number, isOpen: boolean) => void;
   handleClickOutside: () => void;
+  /** 显式关闭工作区菜单（菜单项 stopPropagation 后 click-outside 收不到，必须自己关）。 */
+  closeProjectMenu: () => void;
   installClickOutside: () => void;
   disposeClickOutside: () => void;
 }
@@ -75,9 +77,20 @@ export function useSidebarActions(options: SidebarActionsOptions): SidebarAction
     activeMenuWorkspaceId.value = activeMenuWorkspaceId.value === key ? null : key;
   };
 
+  /**
+   * 关掉当前打开的工作区菜单。
+   *
+   * <p>菜单项自己 `stopPropagation`（否则点击会冒泡到工作区行的展开/折叠），
+   * 于是 document 上的 click-outside 收不到这次点击 —— 菜单项的 handler 必须**自己**关菜单，
+   * 不能指望那个全局监听。</p>
+   */
+  const closeProjectMenu = () => {
+    activeMenuWorkspaceId.value = null;
+  };
+
   const handleDeleteProject = async (ws: WorkspaceVO, event: Event) => {
     event.stopPropagation();
-    activeMenuWorkspaceId.value = null;
+    closeProjectMenu();
     if (!ws.id) return;
     const ok = await confirm({
       title: t('chat.sidebar.deleteWorkspace'),
@@ -141,9 +154,7 @@ export function useSidebarActions(options: SidebarActionsOptions): SidebarAction
   };
 
   const handleClickOutside = () => {
-    if (activeMenuWorkspaceId.value) {
-      activeMenuWorkspaceId.value = null;
-    }
+    closeProjectMenu();
   };
 
   // 幂等：重复 install 不会重复绑定（先 remove 再 add，保证监听数量恒为 1）
@@ -169,6 +180,7 @@ export function useSidebarActions(options: SidebarActionsOptions): SidebarAction
     handleBranchedSelect,
     handleBranchedToggle,
     handleClickOutside,
+    closeProjectMenu,
     installClickOutside,
     disposeClickOutside
   };
