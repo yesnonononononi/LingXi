@@ -2,7 +2,7 @@ import type {ToolCallEndEvent, ToolCallPrepareEvent, ToolCallStartEvent} from '.
 import type {ChatMessage, ToolCallTrace} from '../../types/chat';
 import {toObject} from '../../utils/json';
 import {hasStreamingLineStat, resolveToolCategory, resolveToolExecutionStatus} from '../../utils/toolMeta';
-import {applyArgChunk, blockDiffStat, extractEditTexts} from '../../utils/partialToolArgs';
+import {applyArgChunk, blockDiffStat, scanEditArgs, streamEditLineStat} from '../../utils/partialToolArgs';
 import {parseToolDiff} from '../../utils/toolDiff';
 import {applyTextPlacement, getTurnState, renderTurnState, writeResponseText, writeToolTrace} from './turnRenderState';
 
@@ -31,12 +31,13 @@ export function consumeToolEvent(
     const streamArgs = applyArgChunk(previous?.streamArgs ?? '', event.partialArgsOffset, event.partialArguments);
     if (streamArgs) {
       trace.streamArgs = streamArgs;
-      writeStreamLineStat(trace, streamArgs);
+      // 偏移对不上被丢掉的分片不会改变参数原文，重算一遍只是白烧主线程。
+      if (streamArgs !== previous?.streamArgs) writeStreamLineStat(trace, streamArgs);
     }
   }
   // 完整入参到达后重算一次：分片丢了任何一帧，这里都会把数字收敛到真实值。
   if (event.type === 'TOOL_CALL' && hasStreamingLineStat(toolName) && event.args) {
-    writeStreamLineStat(trace, event.args);
+    writeExactLineStat(trace, event.args);
   }
   if (event.type === 'TOOL_COMPLETED') {
     trace.result = event.output;
@@ -65,12 +66,21 @@ export function consumeToolEvent(
 }
 
 /**
- * 用参数里的 `oldText` / `newText` 算出块内增删行数并写进轨迹。
+ * 流式帧：用参数里的 `oldText` / `newText` 算块内增删行数并写进轨迹。
  *
- * <p>两侧都还没有内容时不写：`+0 −0` 与「还没有可展示的改动」是两件事，前者会先闪一个 0 出来。</p>
+ * <p>只写算得出的可信数字 —— 另一侧还没出现、或当前行只吐了一半时什么都不写。
+ * 「还没到」和「确实是 0」是两件事，后者会先闪一个假的 `+0 −N`。</p>
  */
 function writeStreamLineStat(trace: ToolCallTrace, rawArgs: string): void {
-  const {oldText, newText} = extractEditTexts(rawArgs);
+  const stat = streamEditLineStat(scanEditArgs(rawArgs));
+  if (!stat) return;
+  trace.plusLines = stat.plus;
+  trace.minusLines = stat.minus;
+}
+
+/** 完整入参到达后的精确口径；两侧都没有内容时不写，避免先闪一个 `+0 −0`。 */
+function writeExactLineStat(trace: ToolCallTrace, rawArgs: string): void {
+  const {oldText, newText} = scanEditArgs(rawArgs);
   if (!oldText && !newText) return;
   const stat = blockDiffStat(oldText, newText);
   trace.plusLines = stat.plus;

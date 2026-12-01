@@ -99,6 +99,11 @@ export function writeToolTrace(bubble: ChatMessage, incoming: ToolCallTrace): vo
   // 较新持久化版本已证明状态推进，不能把批准后的执行中仍锁在待审批。
   const retainResult = (terminal && incoming.status !== 'success' && incoming.status !== 'failed') ||
     (incoming.version === undefined && previous.status === 'pending' && incoming.status === 'calling');
+  // 增删行数在结论为「失败 / 无结论」时由这一帧说了算：没有数字就是真的没有 —— 必须能把流式阶段
+  // 算出来的假数字清掉，否则编辑失败的行尾会一直挂着 `+N −M`，直到刷新页面。
+  // 成功态反过来：后端落盘成功的编辑一定带着自己算的行数，某帧缺这一格只说明该帧没带，
+  // 不能据此认定「真的没有」—— 所以成功态仍按「缺字段不抹已有值」处理。
+  const noNumberConclusion = incoming.status === 'failed' || incoming.status === 'unknown';
   // 编辑定位（行号区间 / 记录标识 / 执行标识）一旦获得就不会再「没有」：来源只有更晚的那条链，
   // 而任何一帧缺字段都不代表信息失效。`{...incoming}` 里这些键的值是 undefined 也照样存在，
   // Object.assign 会把它赋进去 —— 少写一条回退就等于允许后到的帧把行号抹成空（踩过）。
@@ -110,8 +115,8 @@ export function writeToolTrace(bubble: ChatMessage, incoming: ToolCallTrace): vo
     args: incoming.query === undefined ? previous.args : incoming.args,
     result: retainResult ? previous.result : incoming.result ?? previous.result,
     status: retainResult ? previous.status : incoming.status,
-    plusLines: incoming.plusLines ?? previous.plusLines,
-    minusLines: incoming.minusLines ?? previous.minusLines,
+    plusLines: noNumberConclusion ? incoming.plusLines : incoming.plusLines ?? previous.plusLines,
+    minusLines: noNumberConclusion ? incoming.minusLines : incoming.minusLines ?? previous.minusLines,
     streamArgs: incoming.streamArgs ?? previous.streamArgs,
     oldStartLine: incoming.oldStartLine ?? previous.oldStartLine,
     oldEndLine: incoming.oldEndLine ?? previous.oldEndLine,
@@ -170,7 +175,12 @@ function isSettledTurn(bubble: ChatMessage): boolean {
  */
 export function settleTurnLiveItems(bubble: ChatMessage): void {
   for (const trace of Object.values(getTurnState(bubble).tools)) {
-    if (trace.status === 'calling') trace.status = 'unknown';
+    if (trace.status !== 'calling') continue;
+    trace.status = 'unknown';
+    // 结论没拿到，流式阶段算出的增删行数也就没人确认过：编辑被取消 / 轮次失败时，
+    // 行尾不能继续挂着那对假数字。
+    trace.plusLines = undefined;
+    trace.minusLines = undefined;
   }
   renderTurnState(bubble);
 }

@@ -18,6 +18,25 @@ export interface EditLineStat {
   degraded: boolean;
 }
 
+/**
+ * 参数扫描结果。
+ *
+ * <p>`Seen` 与 `Closed` 是流式口径的判据，缺了它们就没法区分「这一侧真的是空的」和
+ * 「这一侧还没开始吐」：前者该算数字，后者算出来是假的整段删除。</p>
+ */
+export interface EditArgScan {
+  oldText: string;
+  newText: string;
+  /** 该侧是否已经出现过（出现 ≠ 有内容：`""` 也是出现过） */
+  oldTextSeen: boolean;
+  newTextSeen: boolean;
+  /** 该侧字符串字面量是否已闭合；未闭合时末行随时会被续写 */
+  oldTextClosed: boolean;
+  newTextClosed: boolean;
+  /** 顶层 `type`；未到达或不完整时为 null（此时按 REPLACE 两侧都需要的严格口径处理） */
+  editType: string | null;
+}
+
 /** 超过该行数不再做真实 diff：逐帧重算会把主线程拖住。 */
 export const MAX_DIFF_LINES = 2000;
 
@@ -26,7 +45,10 @@ const SIMPLE_ESCAPES: Record<string, string> = {
   n: '\n', t: '\t', r: '\r', b: '\b', f: '\f', '"': '"', '\\': '\\', '/': '/'
 };
 
-const EDIT_TEXT_KEYS = ['oldText', 'newText'];
+/** 顶层感兴趣的字面量键：两个文本块 + 决定「哪一侧本来就该有内容」的编辑类型。 */
+const SCANNED_KEYS = ['oldText', 'newText', 'type'];
+
+const INSERT_TYPES = ['INSERT_BEFORE', 'INSERT_AFTER'];
 
 /**
  * 把一帧参数分片拼到已收到的内容上。
@@ -45,14 +67,18 @@ export function applyArgChunk(previous: string, offset: number | undefined, chun
 }
 
 /**
- * 从**可能不完整**的工具参数里抽出 `oldText` / `newText`。
+ * 从**可能不完整**的工具参数里抽出 `oldText` / `newText` 与流式口径需要的状态。
  *
  * <p>流式参数随时可能停在任意位置（字符串未闭合、转义符被劈成两半、`\uXXXX` 只到了一半），
  * 所以不能交给严格 JSON 解析，这里按字符扫描：只认顶层键，未闭合的字符串按「当前已到达的部分」算。</p>
+ *
+ * <p>另一侧「本来就该有」由顶层 `type` 决定，与后端执行语义一致：`DELETE` 忽略 `newText`，
+ * `INSERT_*` 不需要 `oldText`。这样 DELETE 里模型多传的 `newText` 不会被算成新增行，
+ * INSERT 也不会因为等不到 `oldText` 而一直不出数字。</p>
  */
-export function extractEditTexts(rawArgs: string): {oldText: string; newText: string} {
+export function scanEditArgs(rawArgs: string): EditArgScan {
   const source = rawArgs ?? '';
-  const found: Record<string, string> = {};
+  const found: Record<string, {value: string; closed: boolean}> = {};
   let depth = 0;
   let pendingKey: string | null = null;
   let index = 0;
@@ -67,8 +93,8 @@ export function extractEditTexts(rawArgs: string): {oldText: string; newText: st
         pendingKey = literal.value;
         continue;
       }
-      if (depth === 1 && pendingKey !== null && EDIT_TEXT_KEYS.includes(pendingKey)) {
-        found[pendingKey] = literal.value;
+      if (depth === 1 && pendingKey !== null && SCANNED_KEYS.includes(pendingKey)) {
+        found[pendingKey] = literal;
       }
       pendingKey = null;
       continue;
@@ -92,7 +118,45 @@ export function extractEditTexts(rawArgs: string): {oldText: string; newText: st
     index++;
   }
 
-  return {oldText: found.oldText ?? '', newText: found.newText ?? ''};
+  // 类型本身没闭合时不敢断言运行语义（"DEL" 可能是 DELETE，也可能是别的前缀），退回严格口径。
+  const editType = found.type?.closed ? found.type.value : null;
+  const oldTextExpected = !INSERT_TYPES.includes(editType ?? '');
+  const newTextExpected = editType !== 'DELETE';
+  const oldLiteral = found.oldText;
+  const newLiteral = found.newText;
+
+  return {
+    oldText: oldTextExpected ? oldLiteral?.value ?? '' : '',
+    newText: newTextExpected ? newLiteral?.value ?? '' : '',
+    oldTextSeen: !oldTextExpected || oldLiteral !== undefined,
+    newTextSeen: !newTextExpected || newLiteral !== undefined,
+    oldTextClosed: !oldTextExpected || Boolean(oldLiteral?.closed),
+    newTextClosed: !newTextExpected || Boolean(newLiteral?.closed),
+    editType,
+  };
+}
+
+/**
+ * 流式口径的增删行数。
+ *
+ * <p>参数还在生成时有两件事不能当真：该有内容的那一侧可能还没开始吐（此刻算出来是「整段删除」，
+ * 下一帧又一路回退），以及两侧文本都还没收尾。所以这里只要求「该出现的一侧已经出现且确实有内容」，
+ * 数字才成立。</p>
+ *
+ * <p><b>为什么不去掉未闭合的末行</b>：把最后半行截掉看似能消掉「半行先算 +1/−1、吐完又消失」的抖动，
+ * 但它会让旧侧那一整段变成「删除」——错得更离谱（实测 `old="a\nb\nc"`、`new` 刚吐到 `"a"` 时，
+ * 截断口径报 −3，真实只有 −2 且仍在收敛）。半行抖动是流式 diff 的固有收敛过程，
+ * 由生产端节流（框架 120ms 一帧）弱化，不在统计口径上做手脚。</p>
+ *
+ * @return null 表示此刻还没有可信数字；调用方应当什么都不写，而不是写 0
+ */
+export function streamEditLineStat(scan: EditArgScan): EditLineStat | null {
+  if (!scan.oldTextSeen || !scan.newTextSeen) return null;
+  // 该侧出现过但一个字都还没到（未闭合的空串）：差异是「参数没写完」造成的，不是编辑的形状。
+  if (!scan.oldTextClosed && !scan.oldText) return null;
+  if (!scan.newTextClosed && !scan.newText) return null;
+  if (!scan.oldText && !scan.newText) return null;
+  return blockDiffStat(scan.oldText, scan.newText);
 }
 
 /**
@@ -143,13 +207,13 @@ function withTrailingNewline(text: string): string {
   return text && !text.endsWith('\n') ? text + '\n' : text;
 }
 
-/** 从 `start` 处的引号读一个字符串字面量；未闭合时读到结尾。 */
-function readStringLiteral(source: string, start: number): {value: string; end: number} {
+/** 从 `start` 处的引号读一个字符串字面量；未闭合时读到结尾并标记 `closed: false`。 */
+function readStringLiteral(source: string, start: number): {value: string; end: number; closed: boolean} {
   let value = '';
   let index = start + 1;
   while (index < source.length) {
     const char = source[index]!;
-    if (char === '"') return {value, end: index + 1};
+    if (char === '"') return {value, end: index + 1, closed: true};
     if (char !== '\\') {
       value += char;
       index++;
@@ -167,7 +231,7 @@ function readStringLiteral(source: string, start: number): {value: string; end: 
     value += SIMPLE_ESCAPES[escape] ?? escape;
     index += 2;
   }
-  return {value, end: source.length};
+  return {value, end: source.length, closed: false};
 }
 
 function nextMeaningfulChar(source: string, start: number): string | undefined {
