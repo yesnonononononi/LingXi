@@ -12,7 +12,7 @@ import type {ChatMessage, ToolCallTrace} from '../types/chat';
 import {t} from '../i18n';
 import {AgentToolName} from './toolNames';
 import type {ToolMeta} from './toolMeta';
-import {isReadFileTool, resolveToolMeta} from './toolMeta';
+import {isFileMutationTool, isReadFileTool, resolveToolMeta} from './toolMeta';
 import {parseToolDiff} from './toolDiff';
 import {toObject} from './json';
 
@@ -109,9 +109,14 @@ export function isToolInProgress(status?: string): boolean {
  *
  * <p>读文件没有：头部一行已给全（读了哪个文件），展开拿不到头部没有的信息，
  * 只会把「路径 + 状态」重复一遍。其余工具（命令、编辑、检索等）保留详情。</p>
+ *
+ * <p>编辑类工具在**未终结**时也不给展开：它的详情是「按参数渲染出来的 diff」，参数还在流式
+ * 生成时展开看到的是半截内容 —— 那份改动还没发生，展示出来就是假信息。</p>
  */
-export function canExpandToolRow(toolName?: string): boolean {
-  return !!toolName && !isReadFileTool(toolName);
+export function canExpandToolRow(toolName?: string, status?: string): boolean {
+  if (!toolName) return false;
+  if (isFileMutationTool(toolName) && isToolInProgress(status)) return false;
+  return !isReadFileTool(toolName);
 }
 
 /**
@@ -124,7 +129,7 @@ export function toolRowHeaderClass(tool: ToolCallTrace, dark: boolean): string[]
   // `truncate` 子元素上，被其自身 overflow:hidden 裁成矩形灰盒。发光只留给行内不可裁剪的
   // 分类名（标题强调），守卫见 tests/processRowGlowClipping.test.cjs。
   const base = dark ? 'text-lx-secondary' : 'text-lx-tertiary';
-  if (!canExpandToolRow(tool.toolName)) return [base, 'cursor-default'];
+  if (!canExpandToolRow(tool.toolName, tool.status)) return [base, 'cursor-default'];
   return [base, 'cursor-pointer hover:text-lx-primary'];
 }
 

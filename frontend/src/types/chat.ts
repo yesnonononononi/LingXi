@@ -60,6 +60,13 @@ export interface ToolCallTrace extends ResponsePosition, EditLineRange {
   subPrompt?: string;            // Commander 提供的补充提示词
   plusLines?: number;            // 文件变更添加行数 (+N)
   minusLines?: number;           // 文件变更删除行数 (-N)
+  /**
+   * 流式累积的工具参数原文（仅 PREPARE 阶段用）。
+   *
+   * <p>用于在参数还没生成完时算实时 `+N/−M`：`query` 只放完整入参，不能拿来当累积缓冲，
+   * 否则半截参数会被当成完整参数展示。完整入参到达后它只作历史，不再参与渲染。</p>
+   */
+  streamArgs?: string;
   /** 产生该次编辑的执行标识；预览面板撤销要按它定位记录分区。 */
   executionId?: string;
   recordId?: string;             // 文件记录标识，差异与撤销都按它取

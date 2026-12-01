@@ -76,6 +76,16 @@ test('canExpandToolRow：读文件没有详情，其余工具保留详情', () =
   assert.equal(canExpandToolRow(undefined), false);
 });
 
+test('canExpandToolRow：编辑类工具未终结前不给展开（详情是按半截参数渲染的 diff）', () => {
+  assert.equal(canExpandToolRow(AgentToolName.EditFile, 'calling'), false);
+  assert.equal(canExpandToolRow(AgentToolName.EditFile, 'pending'), false);
+  assert.equal(canExpandToolRow(AgentToolName.EditFile, 'success'), true);
+  assert.equal(canExpandToolRow(AgentToolName.WriteFile, 'calling'), false);
+  assert.equal(canExpandToolRow(AgentToolName.WriteFile, 'failed'), true);
+  // 非编辑类工具不受这条规则影响
+  assert.equal(canExpandToolRow(AgentToolName.ExecuteCommand, 'calling'), true);
+});
+
 test('toolRowHeaderClass：不可展开的行没有「可点」的视觉暗示', () => {
   // dark 基底不含 text-glow-*：光晕会继承进 truncate 子元素并被裁成矩形灰盒，
   // 契约由 tests/processRowGlowClipping.test.cjs 守卫。

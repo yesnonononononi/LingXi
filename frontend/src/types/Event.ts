@@ -246,8 +246,10 @@ export interface ToolCallPrepareEvent extends EventInterface {
   /** 调用 id，与后续 TOOL_CALL / TOOL_COMPLETED 的 requestId 对齐 */
   toolCallId: string;
   toolName: string;
-  /** 首个参数分片，可能是不完整 JSON */
+  /** 本帧参数分片（增量），按 offset 顺序拼接即为完整参数；不是快照 */
   partialArguments?: string;
+  /** 本帧分片在整体参数中的起始偏移（UTF-16），从 0 起连续；缺省 = 生产者未跟踪 */
+  partialArgsOffset?: number;
 }
 
 /** TOOL_CALL —— 工具即将被调用（对应 {@code ToolCallStartEvent}）。 */

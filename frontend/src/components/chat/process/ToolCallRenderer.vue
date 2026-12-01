@@ -46,7 +46,7 @@ const props = defineProps<{
 const tool = computed(() => props.item.tool);
 const meta = computed(() => (tool.value ? resolveToolRowMeta(tool.value) : null));
 const diff = computed(() => (tool.value ? resolveToolRowDiff(tool.value, props.fileEdits) : null));
-const expandable = computed(() => !!tool.value && canExpandToolRow(tool.value.toolName));
+const expandable = computed(() => !!tool.value && canExpandToolRow(tool.value.toolName, tool.value.status));
 
 /** 工具行的折叠状态（`:key="item.id"` 保证同 id 实例不被销毁，语义与原来的 Record 等价）。 */
 const expanded = ref(false);

@@ -1,7 +1,8 @@
 import type {ToolCallEndEvent, ToolCallPrepareEvent, ToolCallStartEvent} from '../../types/Event';
 import type {ChatMessage, ToolCallTrace} from '../../types/chat';
 import {toObject} from '../../utils/json';
-import {resolveToolCategory, resolveToolExecutionStatus} from '../../utils/toolMeta';
+import {hasStreamingLineStat, resolveToolCategory, resolveToolExecutionStatus} from '../../utils/toolMeta';
+import {applyArgChunk, blockDiffStat, extractEditTexts} from '../../utils/partialToolArgs';
 import {parseToolDiff} from '../../utils/toolDiff';
 import {applyTextPlacement, getTurnState, renderTurnState, writeResponseText, writeToolTrace} from './turnRenderState';
 
@@ -24,6 +25,18 @@ export function consumeToolEvent(
   if (event.type !== 'TOOL_CALL_PREPARE' && event.args !== undefined) {
     trace.query = event.args;
     trace.args = toObject(event.args, {});
+  }
+  // 参数流式生成期间的实时增删行数：此刻后端还没有文件差异可给，只有前端能算。
+  if (event.type === 'TOOL_CALL_PREPARE' && hasStreamingLineStat(toolName)) {
+    const streamArgs = applyArgChunk(previous?.streamArgs ?? '', event.partialArgsOffset, event.partialArguments);
+    if (streamArgs) {
+      trace.streamArgs = streamArgs;
+      writeStreamLineStat(trace, streamArgs);
+    }
+  }
+  // 完整入参到达后重算一次：分片丢了任何一帧，这里都会把数字收敛到真实值。
+  if (event.type === 'TOOL_CALL' && hasStreamingLineStat(toolName) && event.args) {
+    writeStreamLineStat(trace, event.args);
   }
   if (event.type === 'TOOL_COMPLETED') {
     trace.result = event.output;
@@ -50,3 +63,18 @@ export function consumeToolEvent(
   renderTurnState(bubble);
   return true;
 }
+
+/**
+ * 用参数里的 `oldText` / `newText` 算出块内增删行数并写进轨迹。
+ *
+ * <p>两侧都还没有内容时不写：`+0 −0` 与「还没有可展示的改动」是两件事，前者会先闪一个 0 出来。</p>
+ */
+function writeStreamLineStat(trace: ToolCallTrace, rawArgs: string): void {
+  const {oldText, newText} = extractEditTexts(rawArgs);
+  if (!oldText && !newText) return;
+  const stat = blockDiffStat(oldText, newText);
+  trace.plusLines = stat.plus;
+  trace.minusLines = stat.minus;
+}
+
+/** 编辑类工具在参数未生成完时的展开判定见 `toolRowUi.canExpandToolRow`，与计数同属展示层口径。 */

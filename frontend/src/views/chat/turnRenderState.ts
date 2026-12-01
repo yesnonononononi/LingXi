@@ -112,6 +112,7 @@ export function writeToolTrace(bubble: ChatMessage, incoming: ToolCallTrace): vo
     status: retainResult ? previous.status : incoming.status,
     plusLines: incoming.plusLines ?? previous.plusLines,
     minusLines: incoming.minusLines ?? previous.minusLines,
+    streamArgs: incoming.streamArgs ?? previous.streamArgs,
     oldStartLine: incoming.oldStartLine ?? previous.oldStartLine,
     oldEndLine: incoming.oldEndLine ?? previous.oldEndLine,
     newStartLine: incoming.newStartLine ?? previous.newStartLine,

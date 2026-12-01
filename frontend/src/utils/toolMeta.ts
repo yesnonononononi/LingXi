@@ -175,6 +175,16 @@ export function isReadFileTool(toolName?: string | null): boolean {
   return normalizeToolName(toolName) === AgentToolName.ReadFile;
 }
 
+/**
+ * 是否按流式参数实时统计增删行数。
+ *
+ * <p>只认 {@code edit_file}：它天然有 `oldText` / `newText` 两侧，块内差异与落盘后的口径基本一致。
+ * {@code write_file} 只有整份内容，实时算出来的是「文件有多大」而不是「改了多少」，会被当成假改动。</p>
+ */
+export function hasStreamingLineStat(toolName?: string | null): boolean {
+  return normalizeToolName(toolName) === AgentToolName.EditFile;
+}
+
 /** 仅命令和文件写入工具展示原始参数，其他工具保留摘要与执行结果。 */
 export function shouldShowToolArguments(toolName?: string | null): boolean {
   return normalizeToolName(toolName) === AgentToolName.ExecuteCommand || isFileMutationTool(toolName);
