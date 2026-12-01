@@ -14,8 +14,12 @@ import type {ToolRowMeta} from '../../../../utils/toolRowUi';
 import type {ToolResultPayload} from '../../../../utils/toolResultPayload';
 import {AgentToolName} from '../../../../utils/toolNames';
 import CommandOutputResult from './CommandOutputResult.vue';
+import ChecklistResult from './ChecklistResult.vue';
 import EditDiffResult from './EditDiffResult.vue';
+import FileDeleteResult from './FileDeleteResult.vue';
+import ImageResult from './ImageResult.vue';
 import TextResult from './TextResult.vue';
+import WikiResult from './WikiResult.vue';
 
 /** 结果形态：一个形态对应一个渲染器组件。 */
 export type ToolResultKind =
@@ -74,12 +78,7 @@ const TOOL_RESULT_KIND: Partial<Record<AgentToolName, ToolResultKind>> = {
  * <p>显式列出来的唯一目的：让「还欠哪几个渲染器」可见。实现某个形态时把它从这里删掉、
  * 换成真组件 —— 守卫测试会校验这份清单与组件表一致，防止「看起来实现了」。</p>
  */
-export const PENDING_RENDERER_KINDS: readonly ToolResultKind[] = [
-  'file-delete',
-  'image',
-  'wiki',
-  'checklist',
-];
+export const PENDING_RENDERER_KINDS: readonly ToolResultKind[] = [];
 
 /** 兜底渲染器：纯文本 `pre`，与改造前的行为逐字一致。 */
 export const FALLBACK_TEXT_RENDERER: Component = TextResult;
@@ -105,11 +104,11 @@ export function canRenderWithoutResult(kind: ToolResultKind): boolean {
 /** 形态 → 组件（每个形态都必须有值，未实现的先指向兜底）。 */
 export const TOOL_RESULT_COMPONENTS: Record<ToolResultKind, Component> = {
   'file-edit': EditDiffResult,
-  'file-delete': FALLBACK_TEXT_RENDERER,
+  'file-delete': FileDeleteResult,
   command: CommandOutputResult,
-  image: FALLBACK_TEXT_RENDERER,
-  wiki: FALLBACK_TEXT_RENDERER,
-  checklist: FALLBACK_TEXT_RENDERER,
+  image: ImageResult,
+  wiki: WikiResult,
+  checklist: ChecklistResult,
   text: FALLBACK_TEXT_RENDERER,
 };
 
