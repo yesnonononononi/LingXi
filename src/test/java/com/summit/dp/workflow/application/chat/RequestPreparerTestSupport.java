@@ -97,7 +97,8 @@ public final class RequestPreparerTestSupport {
         this.transcriptService = mock(ConversationTranscriptService.class);
         this.modelContextService = mock(ModelContextService.class);
         this.chatTurnService = mock(ChatTurnService.class);
-        this.activeGoalQuery = mock(ActiveGoalQuery.class);
+        // 端口契约：没有进行中的目标返回 null。mock 对 Long 返回 0，那会被受理当成「目标 ID = 0」。
+        this.activeGoalQuery = sessionId -> null;
         this.agentService = mock(AgentService.class);
         this.teamService = mock(TeamService.class);
         this.mcpService = mock(McpService.class);
@@ -263,6 +264,7 @@ public final class RequestPreparerTestSupport {
                 runtimeConfigurations,      // 20 runtimeConfigurations
                 memoryLoaders,               // 21 memoryLoaders
                 sessionDraftStore,           // 22 sessionDraftStore
-                mock(SessionDraftImageStore.class));  // 23 sessionDraftImageStore
+                mock(SessionDraftImageStore.class),   // 23 sessionDraftImageStore
+                mock(SessionAutoNamer.class));        // 24 sessionAutoNamer
     }
 }
