@@ -7,10 +7,14 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
- * 待发送队列的轮次后置处理：正常结束就接力，失败就先把队头停下来。
+ * 待发送队列的轮次后置处理：失败的轮次先把队头停下来，其余一律交给派发器判定。
  *
  * <p><b>order 最小</b>：用户的显式输入优先于邮件这类自动续跑，
  * 后面的监听器看到「还有待发送任务」会自己让位（{@code PendingTaskService#deferAutomatic}）。</p>
+ *
+ * <p><b>为什么只拦失败</b>：「能不能接着发」的判据只有一条 —— 队头可不可派发。
+ * 正常结束、用户手停（{@code pauseForStop} 已暂停队头）、立即发送（取消但不暂停）
+ * 三种收尾在派发器里各自落到同一个判据上，不需要在这里再造一套分支。</p>
  *
  * <p><b>失败为什么是暂停而不是照常派发</b>：用户还没看到失败原因，排在下一条的输入
  * 不该自己发出去。暂停后由他决定「继续」还是「撤销」，与停止、崩溃遗留使用同一个状态与按钮。</p>
@@ -42,10 +46,9 @@ public class PendingTurnPostEndListener implements TurnPostEndListener {
             pendingTasks.pauseForFailedTurn(context.rootSessionId());
             return;
         }
-        // 被停止、被挂起时上一轮并没有成为「可以往下走」的事实；停止那条由停止入口自己暂停队列。
-        if (!context.completed()) {
-            return;
-        }
+        // 被停止、被挂起时上一轮并没有成为「可以往下走」的事实，但「立即发送」正是要在这时候接着发：
+        // 手停已经把队头暂停（{@code pauseForStop}），队头不可派发时 relay 自己会空转退出；
+        // 挂起与仍在跑的会话由 RootAdmission 挡住。所以这里不需要额外标记，判据只有「队头可不可派发」。
         PendingTaskDispatcher dispatcher = dispatchers.getIfAvailable();
         if (dispatcher == null) {
             return;

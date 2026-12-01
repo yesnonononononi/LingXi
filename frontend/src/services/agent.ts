@@ -133,6 +133,15 @@ export class AgentAPI {
     return http.delete<unknown, Result<void>>(`/a/completion/${sessionId}/pending/${encodeURIComponent(pendingId)}`);
   }
 
+  /**
+   * 立即发送队头：服务端取消本轮执行但**不**暂停队列，队头随后由派发链路发出去。
+   *
+   * <p>与 {@code stop} 的分界就是「队列要不要跟着停」：手停会暂停队头，队列停摆等用户处理。</p>
+   */
+  static dispatchPendingCommandNow(sessionId: string): Promise<Result<void>> {
+    return http.post<unknown, Result<void>>(`/a/completion/${sessionId}/pending/dispatch`);
+  }
+
   static resumePendingCommands(sessionId: string): Promise<Result<void>> {
     return http.post<unknown, Result<void>>(`/a/completion/${sessionId}/pending/resume`);
   }

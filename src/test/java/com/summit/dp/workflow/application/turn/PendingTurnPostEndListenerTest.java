@@ -19,7 +19,7 @@ import static org.mockito.Mockito.*;
 import com.summit.dp.turn.domain.model.SubmitMode;
 
 /**
- * 轮次后置处理里「待发送队列」的那一半：正常结束才接力，失败先把队头停下来。
+ * 轮次后置处理里「待发送队列」的那一半：失败先把队头停下来，其余交给派发器判定。
  *
  * <p>两条路都不能只看注释 —— 失败后照常派发、成功后不派发都不会抛异常，
  * 只会表现成「用户还没看失败原因，下一条已经发出去了」或「排队消息永远不发」。</p>
@@ -83,15 +83,27 @@ class PendingTurnPostEndListenerTest {
     }
 
     @Test
-    void cancelledOrSuspendedTurnNeitherRelaysNorPauses() {
+    void cancelledTurnHandsTheDecisionToTheDispatcher() {
         enqueue("排队的一条");
 
         listener.onTurnEnded(context(ROOT, ExecutionState.CANCELLED, null));
-        listener.onTurnEnded(context(ROOT, ExecutionState.SUSPENDED, null));
 
-        verifyNoInteractions(dispatcher);
-        PendingTask head = rows.findBySession(ROOT).getFirst();
-        assertEquals("PENDING", head.getStatus().name(), "停止由停止入口自己暂停队列，这里不重复决定");
+        verify(dispatcher).relay(ROOT);
+        assertEquals("PENDING", rows.findBySession(ROOT).getFirst().getStatus().name(),
+                "被取消的一轮不改队头状态：「立即发送」要靠它可派发才能接着发");
+    }
+
+    /** 用户手停：停止入口已把队头暂停，于是接力「有队头可认领」这件事自然不成立。 */
+    @Test
+    void stoppedTurnHasNothingToRelayBecauseTheHeadIsPaused() {
+        enqueue("第一条");
+        enqueue("第二条");
+        pendingTasks.pauseForStop(ROOT);
+
+        listener.onTurnEnded(context(ROOT, ExecutionState.CANCELLED, null));
+
+        assertTrue(pendingTasks.claim(ROOT).isEmpty(), "手停后整队停摆，第二条不能自己发出去");
+        assertEquals("PAUSED", pendingTasks.snapshot(ROOT).entries().getFirst().status());
     }
 
     /** 子执行结束不是「根的这一轮结束」：不能拿子会话的身份去动根的队列。 */

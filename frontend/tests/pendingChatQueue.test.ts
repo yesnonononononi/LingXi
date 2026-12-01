@@ -113,6 +113,44 @@ test('moveInOrder 的边界：队首、队尾、原地、越界都不能丢项�
   assert.deepEqual(ids, ['a', 'b', 'c', 'd'], '不能就地改入参：快照是权威，不能顺手被改');
 });
 
+test('usePendingChatQueue.sendNow 只报一次「立即发送」：提交 dispatch 后回查快照', async t => {
+  const sessionId = ref<string | null>('s1');
+  let dispatched = 0;
+  t.mock.method(AgentAPI, 'pendingCommands', async () => ({
+    code: 1,
+    data: {
+      paused: false, failure: null,
+      entries: [{id: 'p1', input: 'hello', dispatching: false, attachments: [], status: 'PENDING' as const}],
+    },
+  }));
+  t.mock.method(AgentAPI, 'dispatchPendingCommandNow', async () => {
+    dispatched += 1;
+    return {code: 1, data: undefined};
+  });
+
+  const scope = effectScope();
+  const queue = scope.run(() => usePendingChatQueue(sessionId))!;
+  try {
+    await settle();
+    assert.equal(await queue.sendNow(), true);
+    assert.equal(dispatched, 1, '立即发送不传 pendingId：队头由后端判定');
+  } finally {
+    scope.stop();
+  }
+});
+
+test('立即发送按钮只挂在队头且仅对可派发（PENDING）的行渲染', () => {
+  const panelPath = fileURLToPath(new URL('../src/components/chat/PendingChatQueuePanel.vue', import.meta.url));
+  const panel = readFileSync(panelPath, 'utf8');
+  const sendNowPos = panel.indexOf('data-testid="pending-send-now-btn"');
+  assert.ok(sendNowPos > 0, '缺少 pending-send-now-btn');
+  const snippet = panel.slice(panel.lastIndexOf('<button', sendNowPos), panel.indexOf('pending-confirm-btn'));
+  assert.match(snippet, /index === 0/, '只允许队头一条显示立即发送');
+  assert.match(snippet, /entry\.status === 'PENDING'/, '待确认 / 暂停的行不显示立即发送');
+  assert.match(snippet, /@click="pendingQueue\.sendNow\(\)"/);
+  assert.match(snippet, /<svg\b/, '箭头用 svg 渲染，不用文字字符');
+});
+
 test('usePendingChatQueue.reorder 提交全量顺序并回查真实快照', async t => {
   const sessionId = ref<string | null>('s1');
   let entries = [

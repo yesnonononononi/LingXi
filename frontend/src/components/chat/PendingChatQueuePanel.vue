@@ -205,6 +205,27 @@ onBeforeUnmount(() => {
           {{ t('chat.pending.sending') }}
         </span>
         <div v-else class="flex shrink-0 items-center gap-1">
+          <!--
+            「立即发送」只给队头一条：派发本来就只认队头，给后面的行开按钮等于暗示可以插队。
+            本轮还在跑时点它 = 取消当前执行 + 接着发这一条，由后端同一条取消链路完成。
+          -->
+          <button
+            v-if="index === 0 && entry.status === 'PENDING'"
+            type="button"
+            data-testid="pending-send-now-btn"
+            class="inline-flex h-6 w-6 items-center justify-center rounded-lg transition-all duration-150 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            :class="isDark
+              ? 'text-lx-muted hover:bg-lx-surface-hover hover:text-lx-primary-soft'
+              : 'text-lx-muted hover:bg-lx-surface-active/75 hover:text-lx-primary-soft'"
+            :title="t('chat.pending.sendNow')"
+            :aria-label="t('chat.pending.sendNowNamed', {input: entry.input})"
+            :disabled="pendingQueue.changing.value"
+            @click="pendingQueue.sendNow()"
+          >
+            <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2.5 8h10.5M9.5 4l4 4-4 4" />
+            </svg>
+          </button>
           <button
             v-if="entry.status !== 'PENDING'"
             type="button"

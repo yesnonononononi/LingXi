@@ -166,6 +166,13 @@ export function usePendingChatQueue(sessionId: Readonly<Ref<string | null>>) {
      * 等于多造一份注定过期的真相。</p>
      */
     reorder: (ids: string[]) => change(owner => AgentAPI.reorderPendingCommands(owner, ids)),
+    /**
+     * 立即发送队头：后端取消本轮执行（不暂停队列），队头随后被派发出去。
+     *
+     * <p>不传 pendingId：能点的只有队头一条，谁来当队头由后端按顺序判定 ——
+     * 前端手里的序号可能已经过期，把 id 传上去只会多一处「传的与真正发的不是同一条」的错位。</p>
+     */
+    sendNow: () => change(owner => AgentAPI.dispatchPendingCommandNow(owner)),
     resume: () => change(owner => AgentAPI.resumePendingCommands(owner)),
   };
 }

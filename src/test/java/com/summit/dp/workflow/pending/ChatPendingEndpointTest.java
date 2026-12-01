@@ -107,6 +107,15 @@ class ChatPendingEndpointTest {
                 .param("mode", "AUTO")));
     }
 
+    /** 立即发送走 POST + 路径里的会话：路径写错前端只会看到 404，所以这里钉死。 */
+    @Test
+    void dispatchNowHitsTheQueueDispatchEndpoint() throws Exception {
+        mvc.perform(post("/a/completion/42/pending/dispatch"))
+                .andExpect(status().isOk());
+
+        verify(service).dispatchPendingCommandNow(42L);
+    }
+
     @Test
     void attachmentIsServedWithItsOwnMime() throws Exception {
         when(service.readPendingAttachment(42L, "777", "a1"))

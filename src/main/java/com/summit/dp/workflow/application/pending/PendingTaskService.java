@@ -284,6 +284,17 @@ public class PendingTaskService implements PendingInputProbe {
         notifyChanged(sessionId);
     }
 
+    /**
+     * 立即发送的前置判据：队头存在且可派发。
+     *
+     * <p>调用方要据此决定「要不要取消正在跑的那一轮」—— 队头若已被派发掉或停在待确认，
+     * 取消只会白白打断一轮，什么都接不上。这里不认领（不动 {@code claiming}），
+     * 真正的认领仍由派发器在 {@code control:} 锁内完成。</p>
+     */
+    public synchronized boolean hasDispatchableHead(long sessionId) {
+        return pendingTasks.findDispatchableHead(sessionId).isPresent();
+    }
+
     /** 认领队头任务；队头不可派发就返回空（整队等用户处理）。认领只影响快照展示，不落库。 */
     public synchronized Optional<PendingTask> claim(long sessionId) {
         Optional<PendingTask> task = pendingTasks.findDispatchableHead(sessionId);

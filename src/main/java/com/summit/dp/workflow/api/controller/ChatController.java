@@ -71,6 +71,11 @@ public class ChatController {
         chatService.cancelPendingCommand(sessionId, pendingId);
         return Result.success();
     }
+    @PostMapping("/completion/{sessionId}/pending/dispatch")
+    public Result<Void> dispatchPendingCommandNow(@PathVariable long sessionId) {
+        chatService.dispatchPendingCommandNow(sessionId);
+        return Result.success();
+    }
 
     @PostMapping("/completion/{sessionId}/pending/resume")
     public Result<Void> resumePendingCommands(@PathVariable long sessionId) {

@@ -18,6 +18,14 @@ public interface ChatService {
 
     void cancelPendingCommand(long sessionId, String pendingId);
 
+    /**
+     * 立即发送队头：取消本轮正在跑的执行（不暂停队列），队头随后由派发链路发出去。
+     *
+     * <p>与 {@link #stop(Long)} 的分界就是「队列要不要跟着停」：手停会把队头暂停，
+     * 队列停摆等用户处理；立即发送保留可派发的队头，取消收尾时接力派发。</p>
+     */
+    void dispatchPendingCommandNow(long sessionId);
+
     /** 用户点「继续」：把待确认 / 失败暂停的那条放回可派发状态，并立刻试一次接力。 */
     void confirmPendingCommand(long sessionId, String pendingId);
 

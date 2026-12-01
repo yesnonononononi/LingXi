@@ -32,17 +32,41 @@ public class SessionExecutionStopper {
         Set<String> executionIds;
         synchronized (ExecutionCoordination.monitor("control:" + rootSessionId)) {
             pendingTasks.pauseForStop(rootSessionId);
-            executionIds = new LinkedHashSet<>(registry.cancelRoot(rootSessionId));
-            Set<Long> sessionIds = new LinkedHashSet<>();
-            sessionIds.add(rootSessionId);
-            sessions.findSessionTree(rootSessionId).stream().map(Session::getId).forEach(sessionIds::add);
-            for (Execution execution : executions.findUnfinishedBySessions(sessionIds)) {
-                String executionId = String.valueOf(execution.getId());
-                registry.restoreExecution(rootSessionId, execution.getSessionId(), executionId);
-                executionIds.add(executionId);
-            }
+            executionIds = collectRunning(rootSessionId);
         }
         cancelAll(rootSessionId, executionIds);
+    }
+
+    /**
+     * 取消当前运行，但<b>不</b>暂停待发送队列：立即发送用的就是这条链路。
+     *
+     * <p>与 {@link #stop(long)} 的唯一差别是少了 {@code pauseForStop}。这个差别正好构成
+     * 两者的语义分界：用户手停把队头暂停，接力时无队头可派发，队列自然停摆；立即发送保留
+     * 可派发的队头，于是轮次收尾的接力（{@code PendingTurnPostEndListener}）会把这一条发出去。</p>
+     *
+     * <p>登记与取消仍在同一把 {@code control:} 锁内取值、锁外取消，与停止一样避开
+     * 「运行线程按执行锁提交检查点」的死等。</p>
+     */
+    public void interrupt(long rootSessionId) {
+        Set<String> executionIds;
+        synchronized (ExecutionCoordination.monitor("control:" + rootSessionId)) {
+            executionIds = collectRunning(rootSessionId);
+        }
+        cancelAll(rootSessionId, executionIds);
+    }
+
+    /** 锁内收集「本会话树上所有可能还在跑的执行」：进程内登记 + 库里的未终结行。 */
+    private Set<String> collectRunning(long rootSessionId) {
+        Set<String> executionIds = new LinkedHashSet<>(registry.cancelRoot(rootSessionId));
+        Set<Long> sessionIds = new LinkedHashSet<>();
+        sessionIds.add(rootSessionId);
+        sessions.findSessionTree(rootSessionId).stream().map(Session::getId).forEach(sessionIds::add);
+        for (Execution execution : executions.findUnfinishedBySessions(sessionIds)) {
+            String executionId = String.valueOf(execution.getId());
+            registry.restoreExecution(rootSessionId, execution.getSessionId(), executionId);
+            executionIds.add(executionId);
+        }
+        return executionIds;
     }
 
     /**

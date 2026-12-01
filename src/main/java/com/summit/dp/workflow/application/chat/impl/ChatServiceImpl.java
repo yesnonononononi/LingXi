@@ -149,6 +149,23 @@ public class ChatServiceImpl implements ChatService {
         if (deferredExecutionId != null) inputWakeups.resumeIfInputPending(deferredExecutionId);
     }
 
+    /**
+     * 立即发送队头：复用停止的取消链路，但<b>不</b>暂停队列。
+     *
+     * <p>前置判据先行：队头不可派发（已被派发 / 待确认 / 已暂停）就直接拒绝，
+     * 绝不能先打断正在跑的一轮、再发现没有能接上的消息。</p>
+     *
+     * <p>取消是异步的：这里的 {@code relay} 只在会话已经空闲时真的派发；
+     * 执行还活着时准入会拒绝，接续由轮次收尾的接力完成（{@code PendingTurnPostEndListener}）。</p>
+     */
+    @Override
+    public void dispatchPendingCommandNow(long sessionId) {
+        requireQueueSession(sessionId);
+        throwIf(!pendingTasks.hasDispatchableHead(sessionId), "当前没有可以立即发送的排队消息");
+        executionStopper.interrupt(sessionId);
+        pendingDispatcher.relay(sessionId);
+    }
+
     /** 用户点「继续」：待确认 / 失败暂停的那条回到队列，并立刻试一次派发（不等兜底扫描）。 */
     @Override
     public void resumePendingCommands(long sessionId) {
