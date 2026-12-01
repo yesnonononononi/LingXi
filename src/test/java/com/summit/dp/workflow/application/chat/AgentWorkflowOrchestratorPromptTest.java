@@ -103,12 +103,7 @@ class AgentWorkflowOrchestratorPromptTest {
         assertSame(context.pendingUserMessage(), request.getContextSpec().getContext().getLast());
         assertEquals(input, request.getContextSpec().getContext().getLast().text());
         assertEquals(1L, request.getContextSpec().getContext().stream().filter(message -> input.equals(message.text())).count());
-        assertEquals(List.of(ToolCatalog.EXECUTE_COMMAND, ToolCatalog.MANAGE_COMMAND, ToolCatalog.READ_FILE,
-                ToolCatalog.SEARCH_FILES, ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI,
-                ToolCatalog.EDIT_FILE, ToolCatalog.WRITE_FILE, ToolCatalog.DELETE_FILE,
-                ToolCatalog.REQUIRE_CHOICE, ToolCatalog.CREATE_PLAN,
-                ToolCatalog.CREATE_CHECKLIST, ToolCatalog.GET_CURRENT_CHECKLIST, ToolCatalog.GET_CHECKLIST,
-                ToolCatalog.UPDATE_CHECKLIST_STEP, ToolCatalog.MODIFY_CHECKLIST, ToolCatalog.DELETE_CHECKLIST), request.getToolSpec().getToolList());
+        assertEquals(ToolCatalog.DEFAULT_AGENT_TOOLS, request.getToolSpec().getToolList());
         verifyNoInteractions(subAgent, agentService, teamService);
     }
 
@@ -159,7 +154,7 @@ class AgentWorkflowOrchestratorPromptTest {
         assertTrue(request.getContextSpec().getSystemPrompt().contains("- id: 6"));
         assertTrue(request.getContextSpec().getSystemPrompt().contains("验证回归用例"));
         assertEquals(context.messageList(), request.getContextSpec().getContext());
-        assertEquals(List.of(ToolCatalog.READ_FILE, ToolCatalog.CALL_SUB_AGENT,
+        assertEquals(List.of(ToolCatalog.READ_FILE, ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT,
                         ToolCatalog.PEEK_TEAMMATE_STATE, ToolCatalog.SEND_MAIL_TO_AGENT),
                 request.getToolSpec().getToolList());
         verifyNoInteractions(chatAgent);
@@ -190,7 +185,7 @@ class AgentWorkflowOrchestratorPromptTest {
         assertTrue(prompt.contains("可委派子代理(DELEGATION TARGETS)"), "开关打开时必须给出可委派目录");
         assertTrue(prompt.contains("- id: 9") && prompt.contains("安全评审员"));
         assertFalse(prompt.contains("成员名单(TEAM ROSTER)"), "非团队会话不渲染团队名单");
-        assertEquals(List.of(ToolCatalog.READ_FILE, ToolCatalog.CALL_SUB_AGENT),
+        assertEquals(List.of(ToolCatalog.READ_FILE, ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT),
                 request.getToolSpec().getToolList(), "通用委派模式只补委派工具，不给窥探与邮件");
     }
 
