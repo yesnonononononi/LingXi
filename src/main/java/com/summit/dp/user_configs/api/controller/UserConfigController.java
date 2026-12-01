@@ -33,38 +33,38 @@ public class UserConfigController {
     }
 
     private UserConfigCommand toCommand(UserConfigRequest request) {
-
-        return new UserConfigCommand(
-                request.getId(),
-                request.getPermissionMode(),
-                request.getPlanMaxReminders(),
-                request.getModelId(),
-                request.getAgentId(),
-                request.isAgentIdPresent(),
-                request.getType(),
-                request.getMaxTokens(),
-                request.getReasoningEffort(),
-                request.getRenderTheme(),
-                request.getDataDir(),
-                request.getSkillDir(),
-                request.getTeamSize(),
-                request.getCompactModelId(),
-                request.isCompactModelIdPresent(),
-                request.getPredicateModelId(),
-                request.isPredicateModelIdPresent(),
-                request.getFontScale(),
-                request.isFontScalePresent(),
-                request.getImageModelId(),
-                request.isImageModelIdPresent(),
-                request.getImageGenerationMaxCalls(),
-                request.getStreamChat(),
-                request.isStreamChatPresent(),
-                request.getPluginPrefsJson(),
-                request.isPluginPrefsJsonPresent(),
-                request.getModelMaxRetries(),
-                request.getModelMaxRetryDelayMs(),
-                request.getSubAgentMode(),
-                request.getAutoMemoryDistill()
-        );
+        return UserConfigCommand.builder()
+                .id(request.getId())
+                .permissionMode(request.getPermissionMode())
+                .planMaxReminders(request.getPlanMaxReminders())
+                .modelId(request.getModelId())
+                .agentId(request.getAgentId())
+                .agentIdPresent(request.isAgentIdPresent())
+                .workspaceType(request.getType())
+                .maxTokens(request.getMaxTokens())
+                .reasoningEffort(request.getReasoningEffort())
+                .renderTheme(request.getRenderTheme())
+                .dataDir(request.getDataDir())
+                .skillDir(request.getSkillDir())
+                .teamSize(request.getTeamSize())
+                .bypassModelId(request.getBypassModelId())
+                .bypassModelIdPresent(request.isBypassModelIdPresent())
+                .bypassCompaction(request.getBypassCompaction())
+                .bypassPrediction(request.getBypassPrediction())
+                .bypassSessionNaming(request.getBypassSessionNaming())
+                .fontScale(request.getFontScale())
+                .fontScalePresent(request.isFontScalePresent())
+                .imageModelId(request.getImageModelId())
+                .imageModelIdPresent(request.isImageModelIdPresent())
+                .imageGenerationMaxCalls(request.getImageGenerationMaxCalls())
+                .streamChat(request.getStreamChat())
+                .streamChatPresent(request.isStreamChatPresent())
+                .pluginPrefsJson(request.getPluginPrefsJson())
+                .pluginPrefsJsonPresent(request.isPluginPrefsJsonPresent())
+                .modelMaxRetries(request.getModelMaxRetries())
+                .modelMaxRetryDelayMs(request.getModelMaxRetryDelayMs())
+                .subAgentMode(request.getSubAgentMode())
+                .autoMemoryDistill(request.getAutoMemoryDistill())
+                .build();
     }
 }

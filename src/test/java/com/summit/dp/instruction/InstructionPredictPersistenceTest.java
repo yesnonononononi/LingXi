@@ -123,7 +123,7 @@ class InstructionPredictPersistenceTest {
         when(pendingChats.hasPending(SESSION_ID)).thenReturn(false);
         UserConfigService userConfigs = mock(UserConfigService.class);
         when(userConfigs.current()).thenReturn(Result.success(
-                UserConfigVO.builder().predicateModelId(MODEL_ID).build()));
+                UserConfigVO.builder().bypassModelId(MODEL_ID).bypassPrediction(true).build()));
         SettingsProvider settings = mock(SettingsProvider.class);
         when(settings.current()).thenReturn(Optional.empty());
         ModelService models = mock(ModelService.class);

@@ -6,6 +6,7 @@ import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.dp.model.application.vo.AskAiQuery;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
+import com.summit.dp.user_configs.application.vo.BypassSettings;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -51,6 +52,9 @@ public class AskAiService {
     /**
      * 解释一段选中的文本。
      *
+     * <p>模型一律走设置里的<b>旁路模型</b>：这是用户主动发起的一次性解释请求，但不该占用主力预算。
+     * 旁路模型未配置时直接给中文终态提示，不回落对话模型。</p>
+     *
      * @param query 选区与来源上下文
      * @return 模型给出的释义正文（已 strip）
      */
@@ -59,12 +63,11 @@ public class AskAiService {
         throwIf(selection == null || selection.isBlank(), "请先选中需要解释的文本");
         String trimmed = selection.strip();
         throwIf(trimmed.length() > MAX_SELECTION_LENGTH, "选中的文本过长（上限 4000 字符），请缩短后重试");
-        throwIf(query.modelId() != null && query.modelId() <= 0, "所选模型标识不合法");
 
         SettingsView settings = settingsProvider.current().orElse(null);
-        Long modelId = query.modelId() != null ? query.modelId()
-                : settings == null ? null : settings.modelId();
-        throwIf(modelId == null, "请先选择用于问 AI 的模型");
+        BypassSettings bypass = settings == null ? BypassSettings.disabled() : settings.bypass();
+        Long modelId = bypass.modelId();
+        throwIf(modelId == null, "请先在「其它模型配置」中指定旁路模型，再使用问 AI");
 
         ModelConfig config = modelService.runtimeConfig(modelId, settings).toBuilder()
                 .returnThinking(false).sendThinking(false)

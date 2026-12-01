@@ -18,6 +18,7 @@ import com.summit.dp.model.application.service.PromptOptimizationService;
 import com.summit.dp.shared.config.GlobalExceptionHandler;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
+import com.summit.dp.user_configs.application.vo.BypassSettings;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.sun.net.httpserver.HttpServer;
 import openAi.*;
@@ -52,7 +53,15 @@ class PromptOptimizationTest {
     private final SettingsProvider settings = mock(SettingsProvider.class);
     private final ModelChatGateway gateway = mock(ModelChatGateway.class);
     private final PromptOptimizationService service = new PromptOptimizationService(models, settings, gateway);
-    private final SettingsView current = new SettingsView(null, null, null, 7L, 99L, 258000, "medium", null, 10);
+    /** 对话模型 9007199254740993、旁路模型 7：优化必须走旁路模型。 */
+    private final SettingsView current = SettingsView.builder()
+            .modelId(7L)
+            .agentId(99L)
+            .maxTokens(258000)
+            .reasoningEffort("medium")
+            .teamSize(10)
+            .bypass(new BypassSettings(7L, false, false, false, false))
+            .build();
 
     @BeforeEach
     void configureModel() throws Exception {
@@ -63,10 +72,10 @@ class PromptOptimizationTest {
     }
 
     @Test
-    void usesExplicitModelAndPassesOriginalPromptWithNoThinkingBudget() throws Exception {
+    void usesBypassModelAndPassesOriginalPromptWithNoThinkingBudget() throws Exception {
         String original = "  先修复问题，再设计方案；Agent=123，team=456，禁止修改 D:/private。\n保留这些约束  ";
-        assertEquals("优化后的提示词", service.optimize(original, 9007199254740993L));
-        verify(models).runtimeConfig(9007199254740993L, current);
+        assertEquals("优化后的提示词", service.optimize(original));
+        verify(models).runtimeConfig(7L, current);
         ArgumentCaptor<ModelConfig> config = ArgumentCaptor.forClass(ModelConfig.class);
         ArgumentCaptor<String> systemPrompt = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
@@ -81,24 +90,25 @@ class PromptOptimizationTest {
     }
 
     @Test
-    void fallsBackToConfiguredModelWithoutUsingTheDefaultAgent() {
-        service.optimize("请优化原文", null);
-        verify(models).runtimeConfig(7L, current);
+    void rejectsWhenBypassModelIsMissing() {
+        when(settings.current()).thenReturn(Optional.of(SettingsView.builder().modelId(7L).build()));
+        ClientException error = assertThrows(ClientException.class, () -> service.optimize("请优化原文"));
+        assertTrue(error.getMessage().contains("旁路模型"));
+        verifyNoInteractions(gateway);
     }
 
     @Test
     void invalidInputDoesNotInvokeAModel() {
-        assertThrows(ClientException.class, () -> service.optimize(null, 7L));
-        assertThrows(ClientException.class, () -> service.optimize(" \n ", 7L));
-        assertThrows(ClientException.class, () -> service.optimize("x".repeat(20001), 7L));
-        assertThrows(ClientException.class, () -> service.optimize("原文", 0L));
+        assertThrows(ClientException.class, () -> service.optimize(null));
+        assertThrows(ClientException.class, () -> service.optimize(" \n "));
+        assertThrows(ClientException.class, () -> service.optimize("x".repeat(20001)));
         verifyNoInteractions(models, gateway);
     }
 
     @Test
     void missingModelIsRejectedWithoutTouchingTheGateway() {
         when(settings.current()).thenReturn(Optional.empty());
-        assertThrows(ClientException.class, () -> service.optimize("原文", null));
+        assertThrows(ClientException.class, () -> service.optimize("原文"));
         verifyNoInteractions(gateway);
     }
 
@@ -106,7 +116,7 @@ class PromptOptimizationTest {
     @MethodSource("unusableResponses")
     void emptyToolCallingAndTruncatedResponsesAreRejected(ChatResponseEntity result) throws Exception {
         when(gateway.chat(any(), any(), any())).thenReturn(result);
-        assertThrows(ClientException.class, () -> service.optimize("原文", 7L));
+        assertThrows(ClientException.class, () -> service.optimize("原文"));
         verify(gateway, times(1)).chat(any(), any(), any());
     }
 
@@ -119,14 +129,16 @@ class PromptOptimizationTest {
     }
 
     @Test
-    void endpointReturnsTextPreservesSnowflakeModelIdAndSanitizesProviderFailures() throws Exception {
+    void endpointReturnsTextAndIgnoresClientModelId() throws Exception {
         MockMvc mvc = MockMvcBuilders.standaloneSetup(new PromptOptimizationController(service))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
+        // 请求里夹带 modelId 不再采信：模型只有设置里的旁路模型一个来源。
         mvc.perform(post("/model/optimize-prompt").contentType(APPLICATION_JSON)
                         .content("{\"prompt\":\"优化原文\",\"modelId\":\"9007199254740993\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(1))
                 .andExpect(jsonPath("$.data").value("优化后的提示词"));
-        verify(models).runtimeConfig(9007199254740993L, current);
+        verify(models).runtimeConfig(7L, current);
+        verify(models, never()).runtimeConfig(eq(9007199254740993L), any());
         when(gateway.chat(any(), any(), any())).thenThrow(new IllegalStateException("provider-secret"));
         mvc.perform(post("/model/optimize-prompt").contentType(APPLICATION_JSON).content("{\"prompt\":\"原文\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0))
@@ -156,7 +168,7 @@ class PromptOptimizationTest {
             chats.register(openAiChatProvider());
             PromptOptimizationService wired = new PromptOptimizationService(models, settings,
                     new RegistryModelChatGateway(chats));
-            assertEquals("优化后的提示词", wired.optimize("原始输入", 7L));
+            assertEquals("优化后的提示词", wired.optimize("原始输入"));
             JsonNode body = captured.get();
             assertNotNull(body);
             assertEquals(2, body.path("messages").size());

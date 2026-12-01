@@ -87,9 +87,9 @@ public class InstructionServiceImpl implements InstructionService {
         }
 
         UserConfigVO userConfig = userConfigService.current().getData();
-        Long predicateModelId = userConfig == null ? null : userConfig.getPredicateModelId();
-        // 功能没开（或模型没选）：前端只是问一句，返回空即可。
-        if (predicateModelId == null) {
+        // 功能没开（旁路开关关闭或旁路模型没配）：前端只是问一句，返回空即可。
+        Long bypassModelId = userConfig == null ? null : userConfig.getBypassModelId();
+        if (bypassModelId == null || !Boolean.TRUE.equals(userConfig.getBypassPrediction())) {
             return Result.success(null);
         }
 
@@ -120,7 +120,7 @@ public class InstructionServiceImpl implements InstructionService {
                         priorTurns(sessionId, turnId)));
         log.info("指令预测装配: sessionId={}, turnId={}, segments={}", sessionId, turnId, context.segments());
 
-        Optional<Instruction> generated = generateOnce(sessionId, turnId, predicateModelId, context);
+        Optional<Instruction> generated = generateOnce(sessionId, turnId, bypassModelId, context);
         return Result.success(generated.map(this::toVO).orElse(null));
     }
 

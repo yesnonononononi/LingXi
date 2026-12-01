@@ -6,6 +6,7 @@ import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.model.domain.model.ModelConfig;
 import com.summit.dp.model.domain.repo.ModelConfigRepository;
 import com.summit.dp.provider.application.service.ProviderConfigService;
+import com.summit.dp.user_configs.application.vo.BypassSettings;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.summit.harness.springbootautoconfigure.properties.agent.AgentChatProperties;
 import org.junit.jupiter.api.BeforeEach;
@@ -99,8 +100,13 @@ class CompactionModelRoutingTest {
         });
     }
 
-    private static SettingsView settings(Long compactModelId) {
-        return new SettingsView(null, null, null, CHAT_MODEL_ID, null, 1234, null, null, 10, compactModelId);
+    private static SettingsView settings(Long bypassModelId) {
+        return SettingsView.builder()
+                .modelId(CHAT_MODEL_ID)
+                .maxTokens(1234)
+                .teamSize(10)
+                .bypass(new BypassSettings(bypassModelId, true, false, false, false))
+                .build();
     }
 
     @Configuration(proxyBeanMethods = false)

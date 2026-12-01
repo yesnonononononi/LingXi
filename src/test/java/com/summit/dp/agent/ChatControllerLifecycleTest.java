@@ -194,7 +194,8 @@ class ChatControllerLifecycleTest {
             try { return invocation.callRealMethod(); }
             finally { finishedRuns.add(context.executionContext().executionId()); }
         }).when(executor).run(any());
-        SettingsView view = new SettingsView(null, null, null, 7L, null, 64000, "low", null, 10);
+        SettingsView view = SettingsView.builder()
+                .modelId(7L).maxTokens(64000).reasoningEffort("low").teamSize(10).build();
         when(settings.current()).thenReturn(Optional.of(view));
         when(models.resolveRuntimeConfig(any(), any())).thenReturn(new RuntimeModel(ModelConfig.builder().modelName("controlled-model")
                 .baseUrl("https://example.invalid").apiKey("controlled-key").provider("default").build(), false));

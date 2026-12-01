@@ -1,7 +1,14 @@
 package com.summit.dp.user_configs.application.command;
 
-/** UserConfig 应用层命令（生成骨架） */
+import lombok.Builder;
 
+/**
+ * UserConfig 应用层命令：全字段可选，{@code null} 或 present 标记为假一律表示「保持原值」。
+ *
+ * <p>字段多且各调用点只关心其中几项，构造统一走 {@link #builder()}：手写位置参数重载会让
+ * 「加一个设置项」变成「改一串构造调用」，还极易把布尔位错配。</p>
+ */
+@Builder
 public record UserConfigCommand(
         Long id,
         String permissionMode,
@@ -16,10 +23,13 @@ public record UserConfigCommand(
         String dataDir,
         String skillDir,
         Integer teamSize,
-        Long compactModelId,
-        boolean compactModelIdPresent,
-        Long predicateModelId,
-        boolean predicateModelIdPresent,
+        /** 文本旁路模型；显式传 null 才清除，靠 {@link #bypassModelIdPresent} 区分「没传」。 */
+        Long bypassModelId,
+        boolean bypassModelIdPresent,
+        /** 旁路开关：上下文压缩 / 指令预测 / 会话命名；null 表示保持原值。 */
+        Boolean bypassCompaction,
+        Boolean bypassPrediction,
+        Boolean bypassSessionNaming,
         String fontScale,
         boolean fontScalePresent,
         Long imageModelId,
@@ -33,41 +43,5 @@ public record UserConfigCommand(
         Integer modelMaxRetryDelayMs,
         Boolean subAgentMode,
         Boolean autoMemoryDistill
-)  {
-    public UserConfigCommand(Long id, String permissionMode, Integer planMaxReminders,
-                             Long modelId, Long agentId, boolean agentIdPresent, String workspaceType,
-                             Integer maxTokens, String reasoningEffort, String renderTheme, String dataDir,
-                             String skillDir, Integer teamSize, Long compactModelId, boolean compactModelIdPresent,
-                             Long predicateModelId, boolean predicateModelIdPresent, String fontScale, boolean fontScalePresent,
-                             Long imageModelId, boolean imageModelIdPresent, Integer imageGenerationMaxCalls,
-                             Boolean streamChat, boolean streamChatPresent) {
-        this(id, permissionMode, planMaxReminders, modelId, agentId, agentIdPresent,
-                workspaceType, maxTokens, reasoningEffort, renderTheme, dataDir, skillDir, teamSize,
-                compactModelId, compactModelIdPresent, predicateModelId, predicateModelIdPresent, fontScale, fontScalePresent,
-                imageModelId, imageModelIdPresent, imageGenerationMaxCalls, streamChat, streamChatPresent, null, false, null, null,
-                null, null);
-    }
-
-    public UserConfigCommand(Long id, String permissionMode, Integer planMaxReminders,
-                             Long modelId, Long agentId, boolean agentIdPresent, String workspaceType,
-                             Integer maxTokens, String reasoningEffort, String renderTheme, String dataDir,
-                             String skillDir, Integer teamSize, Long compactModelId, boolean compactModelIdPresent,
-                             String fontScale, boolean fontScalePresent) {
-        this(id, permissionMode, planMaxReminders, modelId, agentId, agentIdPresent,
-                workspaceType, maxTokens, reasoningEffort, renderTheme, dataDir, skillDir, teamSize,
-                compactModelId, compactModelIdPresent, null, false, fontScale, fontScalePresent, null, false,
-                null, null, false, null, false, null, null, null, null);
-    }
-
-    public UserConfigCommand(Long id, String permissionMode, Integer planMaxReminders,
-                             Long modelId, Long agentId, boolean agentIdPresent, String workspaceType,
-                             Integer maxTokens, String reasoningEffort, String renderTheme, String dataDir,
-                             String skillDir, Integer teamSize, Long compactModelId, boolean compactModelIdPresent,
-                             String fontScale, boolean fontScalePresent, Long imageModelId,
-                             boolean imageModelIdPresent, Integer imageGenerationMaxCalls) {
-        this(id, permissionMode, planMaxReminders, modelId, agentId, agentIdPresent,
-                workspaceType, maxTokens, reasoningEffort, renderTheme, dataDir, skillDir, teamSize,
-                compactModelId, compactModelIdPresent, null, false, fontScale, fontScalePresent, imageModelId,
-                imageModelIdPresent, imageGenerationMaxCalls, null, false, null, false, null, null, null, null);
-    }
+) {
 }

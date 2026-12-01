@@ -5,6 +5,7 @@ import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
+import com.summit.dp.user_configs.application.vo.BypassSettings;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,13 +33,13 @@ public class PromptOptimizationService {
     private final SettingsProvider settingsProvider;
     private final ModelChatGateway chatGateway;
 
-    public String optimize(String prompt, Long modelId) {
+    public String optimize(String prompt) {
         throwIf(prompt == null || prompt.isBlank(), "请输入需要优化的提示词");
         throwIf(prompt.length() > MAX_PROMPT_LENGTH, "提示词不能超过 20000 个字符，请缩短后重试");
-        throwIf(modelId != null && modelId <= 0, "所选模型标识不合法");
         SettingsView settings = settingsProvider.current().orElse(null);
-        Long selectedModelId = modelId != null ? modelId : settings == null ? null : settings.modelId();
-        throwIf(selectedModelId == null, "请先选择用于优化提示词的模型");
+        BypassSettings bypass = settings == null ? BypassSettings.disabled() : settings.bypass();
+        Long selectedModelId = bypass.modelId();
+        throwIf(selectedModelId == null, "请先在「其它模型配置」中指定旁路模型，再使用提示词优化");
 
         ModelConfig config = modelService.runtimeConfig(selectedModelId, settings).toBuilder()
                 .returnThinking(false).sendThinking(false).maxTokens(8192).timeout(Duration.ofSeconds(60)).build();

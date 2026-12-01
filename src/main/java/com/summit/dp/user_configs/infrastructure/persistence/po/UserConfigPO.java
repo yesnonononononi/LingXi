@@ -45,10 +45,14 @@ public class UserConfigPO {
     private String skillDir;
     /** 团队最大成员数（空则由配置项 lingxi.team.max-member-size 兜底） */
     private Integer teamSize;
-    /** 专用压缩模型（关联 model_config.id；空表示沿用对话模型做摘要） */
-    private Long compactModelId;
-    /** 指令预测模型（关联 model_config.id；空表示未启用指令预测） */
-    private Long predicateModelId;
+    /** 文本旁路模型（关联 model_config.id；空表示未配置，所有旁路功能静默跳过） */
+    private Long bypassModelId;
+    /** 旁路开关：上下文压缩（空表示未设置，读取归一为 false=关闭） */
+    private Boolean bypassCompaction;
+    /** 旁路开关：指令预测（空表示未设置，读取归一为 false=关闭） */
+    private Boolean bypassPrediction;
+    /** 旁路开关：会话命名（空表示未设置，读取归一为 false=关闭） */
+    private Boolean bypassSessionNaming;
     private Long imageModelId;
     private Integer imageGenerationMaxCalls;
     /** 界面全局字号档位（SMALL/MEDIUM/LARGE/X_LARGE；空表示未设置，读取归一为 MEDIUM） */

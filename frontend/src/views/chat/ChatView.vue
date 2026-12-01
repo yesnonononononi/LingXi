@@ -760,8 +760,6 @@ const {askAi} = useAskAi();
 const handleAskAi = (target: ContextMenuTarget): void => {
   void askAi(target, {
     sessionTitle: currentActiveSession.value?.title ?? '',
-    // 跟随聊天窗口当前选中模型：与提示词优化同一口径，别让用户以为问的是 A 模型、其实用的是设置里的 B
-    modelId: selectedModelId.value,
   });
 };
 
@@ -1299,8 +1297,8 @@ const { suggestion: instructionPrediction, clear: clearInstructionPrediction } =
   rootSessionId: computed(() => currentActiveSession.value?.rootSessionId ?? null),
   turnId: lastTurnId,
   turnCompleted: lastTurnCompleted,
-  // 后端以「预测模型为空」表示功能关闭：前端据此免发必然返回空的请求。
-  enabled: computed(() => userConfig.predicateModelId != null),
+  // 后端以「旁路模型 + 指令预测开关」共同表示功能开启：前端据此免发必然返回空的请求。
+  enabled: computed(() => userConfig.bypassModelId != null && userConfig.bypassPrediction === true),
   inputEmpty: computed(() => draftEmpty.value),
 });
 

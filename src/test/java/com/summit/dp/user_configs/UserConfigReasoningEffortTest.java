@@ -72,7 +72,6 @@ class UserConfigReasoningEffortTest {
     }
 
     private static UserConfigCommand command(String reasoningEffort) {
-        return new UserConfigCommand(null, null, null, null, null, false, null, null,
-                reasoningEffort, null, null, null, null, null, false, null, false);
+        return UserConfigCommand.builder().reasoningEffort(reasoningEffort).build();
     }
 }

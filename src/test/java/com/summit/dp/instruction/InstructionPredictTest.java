@@ -78,7 +78,7 @@ class InstructionPredictTest {
         when(sessionRepository.findById(SESSION_ID)).thenReturn(Optional.of(rootSession()));
         when(instructionRepository.findBySessionAndTurn(SESSION_ID, TURN_ID)).thenReturn(Optional.empty());
         when(userConfigService.current()).thenReturn(Result.success(
-                UserConfigVO.builder().predicateModelId(PREDICATE_MODEL_ID).build()));
+                UserConfigVO.builder().bypassModelId(PREDICATE_MODEL_ID).bypassPrediction(true).build()));
         when(pendingChats.hasPending(SESSION_ID)).thenReturn(false);
         when(chatTurnRepository.findById(TURN_ID)).thenReturn(Optional.of(turn(ChatTurnStatus.COMPLETED)));
         when(settingsProvider.current()).thenReturn(Optional.empty());

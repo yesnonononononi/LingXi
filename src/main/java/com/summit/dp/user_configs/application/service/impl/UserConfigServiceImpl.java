@@ -13,6 +13,7 @@ import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.service.UserConfigService;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.summit.dp.user_configs.application.vo.UserConfigVO;
+import com.summit.dp.user_configs.domain.model.BypassFeature;
 import com.summit.dp.user_configs.domain.model.ReasoningEffort;
 import com.summit.dp.user_configs.domain.model.UserConfig;
 import com.summit.dp.user_configs.domain.repository.UserConfigRepository;
@@ -71,11 +72,9 @@ public class UserConfigServiceImpl implements UserConfigService {
         // 设置模型前先校验存在性：否则可以把 model_id 指向不存在的模型，
         // 后续聊天链路会拿着无效的模型配置发起调用。
         assertModelAccessible(command.modelId());
-        // 专用压缩模型同样只能在「模型存在且凭据齐备」时才落库：
-        // 否则每次压缩都在运行时抛错，而错误出现在一轮对话的中途，用户根本无从定位。
-        assertCompactModelUsable(command.compactModelId(), command.compactModelIdPresent());
-        // 指令预测模型与压缩模型同口径：存在且凭据齐备才允许落库，避免预测调用时才炸。
-        assertPredicateModelUsable(command.predicateModelId(), command.predicateModelIdPresent());
+        // 旁路模型同样只能在「模型存在且凭据齐备」时才落库：
+        // 否则每次压缩/预测都在运行时抛错，而错误出现在一轮对话的中途，用户根本无从定位。
+        assertBypassModelUsable(command.bypassModelId(), command.bypassModelIdPresent());
         if (command.imageModelIdPresent() && command.imageModelId() != null) {
             ModelConfigVO image = modelService.findById(command.imageModelId()).getData();
             throwIf(image == null || !DefaultModelProviderNames.DEFAULT_IMAGE.equals(image.getProvider()),
@@ -88,14 +87,8 @@ public class UserConfigServiceImpl implements UserConfigService {
         // INSERT/UPDATE 按「行是否存在」判断，不能按 id 是否为 null 判断：
         // 默认配置自带主键 1，若按 id 判空会误走 UPDATE，在无行时静默影响 0 行。
         Optional<UserConfig> existing = repository.findSingleton();
-        Long effectiveCompactModelId = command.compactModelIdPresent()
-                ? command.compactModelId()
-                : existing.map(UserConfig::getCompactModelId).orElse(null);
-        if (Boolean.TRUE.equals(command.autoMemoryDistill())) {
-            throwIf(effectiveCompactModelId == null,
-                    "请先在「上下文压缩」设置中配置专用压缩模型，再开启执行后自动沉淀记忆");
-            assertCompactModelUsable(effectiveCompactModelId, true);
-        }
+        // 开关与模型配置解耦：开关开着但旁路模型没配不拦截保存，只由前端给出警告 ——
+        // 运行时会因为旁路不 active 而跳过，用户随时补配模型即可生效，不必再走一遍保存。
         UserConfig newC = apply(command, existing.orElseGet(UserConfig::defaultConfig));
         if (existing.isPresent()) {
             repository.updateById(newC);
@@ -125,30 +118,19 @@ public class UserConfigServiceImpl implements UserConfigService {
     }
 
     /**
-     * 校验专用压缩模型可用：存在（findById 自带断言）且凭据齐备。
+     * 校验旁路模型可用：存在（findById 自带断言）、凭据齐备、且是文本模型。
      *
-     * <p>不传该字段的请求不校验；显式传 {@code null} 是「取消专用压缩模型」，
+     * <p>不传该字段的请求不校验；显式传 {@code null} 是「取消旁路模型」，
      * 也不能因为「没有模型可查」而报错。</p>
      */
-    private void assertCompactModelUsable(Long compactModelId, boolean present) {
-        if (!present || compactModelId == null) {
+    private void assertBypassModelUsable(Long bypassModelId, boolean present) {
+        if (!present || bypassModelId == null) {
             return;
         }
-        ModelConfigVO compact = modelService.findById(compactModelId).getData();
-        throwIf(compact == null || !compact.isCredentialConfigured(),
-                "专用压缩模型缺少可用的 API 凭据，请先在模型页补全密钥");
-        throwIf(DefaultModelProviderNames.DEFAULT_IMAGE.equals(compact.getProvider()), "压缩模型必须选择文本模型");
-    }
-
-    /** 校验指令预测模型可用：存在且凭据齐备；不传该字段或显式取消时跳过。 */
-    private void assertPredicateModelUsable(Long predicateModelId, boolean present) {
-        if (!present || predicateModelId == null) {
-            return;
-        }
-        ModelConfigVO predicate = modelService.findById(predicateModelId).getData();
-        throwIf(predicate == null || !predicate.isCredentialConfigured(),
-                "指令预测模型缺少可用的 API 凭据，请先在模型页补全密钥");
-        throwIf(DefaultModelProviderNames.DEFAULT_IMAGE.equals(predicate.getProvider()), "指令预测模型必须选择文本模型");
+        ModelConfigVO bypass = modelService.findById(bypassModelId).getData();
+        throwIf(bypass == null || !bypass.isCredentialConfigured(),
+                "旁路模型缺少可用的 API 凭据，请先在模型页补全密钥");
+        throwIf(DefaultModelProviderNames.DEFAULT_IMAGE.equals(bypass.getProvider()), "旁路模型必须选择文本模型");
     }
 
 
@@ -176,17 +158,19 @@ public class UserConfigServiceImpl implements UserConfigService {
         // 必须按 command 上的出现标记判断，光判值会把「解绑」当成「没传」。
         if (command.agentIdPresent()) model.changeAgent(command.agentId());
 
-        // 压缩模型与 agentId 同构：显式 null = 回到「沿用对话模型」，不传 = 保持原值。
-        if (command.compactModelIdPresent()) model.changeCompactModel(command.compactModelId());
-        // 指令预测模型同样是「显式 null 才关闭」，不传保持原值。
-        if (command.predicateModelIdPresent()) model.changePredicateModel(command.predicateModelId());
+        // 旁路模型与 agentId 同构：显式 null = 取消旁路模型（全部旁路功能停用），不传 = 保持原值。
+        if (command.bypassModelIdPresent()) model.changeBypassModel(command.bypassModelId());
+        // 旁路开关：显式布尔才改，不传保持原值。
+        if (command.bypassCompaction() != null) model.changeBypassFeature(BypassFeature.COMPACTION, command.bypassCompaction());
+        if (command.bypassPrediction() != null) model.changeBypassFeature(BypassFeature.PREDICTION, command.bypassPrediction());
+        if (command.bypassSessionNaming() != null) model.changeBypassFeature(BypassFeature.SESSION_NAMING, command.bypassSessionNaming());
         if (command.imageModelIdPresent()) model.changeImageModel(command.imageModelId());
         if (command.imageGenerationMaxCalls() != null) model.changeImageGenerationMaxCalls(command.imageGenerationMaxCalls());
         // 流式开关与 agentId 同构：显式带上才改，不传保持原值。
         if (command.streamChatPresent()) model.changeStreamChat(command.streamChat());
         // 委派开关只需要「改/不改」两态：显式传值即改，不传保持原值。
         if (command.subAgentMode() != null) model.changeSubAgentMode(command.subAgentMode());
-        if (command.autoMemoryDistill() != null) model.changeAutoMemoryDistill(command.autoMemoryDistill());
+        if (command.autoMemoryDistill() != null) model.changeBypassFeature(BypassFeature.MEMORY_DISTILL, command.autoMemoryDistill());
         if (command.pluginPrefsJsonPresent()) model.changePluginPrefsJson(command.pluginPrefsJson());
         // 重试参数不传即保持原值：越界由领域方法抛 ClientException，入口不重复一份区间判断。
         if (command.modelMaxRetries() != null) model.changeModelMaxRetries(command.modelMaxRetries());
@@ -283,13 +267,15 @@ public class UserConfigServiceImpl implements UserConfigService {
                 .dataDir(dataDir)
                 .skillDir(settings == null ? null : settings.skillDir())
                 .teamSize(settings == null ? null : settings.teamSize())
-                .compactModelId(model.getCompactModelId())
-                .predicateModelId(model.getPredicateModelId())
+                .bypassModelId(model.getBypassModelId())
+                .bypassCompaction(model.resolveBypassEnabled(BypassFeature.COMPACTION))
+                .bypassPrediction(model.resolveBypassEnabled(BypassFeature.PREDICTION))
+                .bypassSessionNaming(model.resolveBypassEnabled(BypassFeature.SESSION_NAMING))
                 .imageModelId(model.getImageModelId())
                 .imageGenerationMaxCalls(model.resolveImageGenerationMaxCalls())
                 .streamChat(model.resolveStreamChat())
                 .subAgentMode(model.resolveSubAgentMode())
-                .autoMemoryDistill(model.resolveAutoMemoryDistill())
+                .autoMemoryDistill(model.resolveBypassEnabled(BypassFeature.MEMORY_DISTILL))
                 .modelMaxRetries(model.resolveModelMaxRetries())
                 .modelMaxRetryDelayMs(model.resolveModelMaxRetryDelayMs())
                 .pluginPrefsJson(model.getPluginPrefsJson())

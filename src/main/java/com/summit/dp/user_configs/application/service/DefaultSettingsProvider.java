@@ -3,7 +3,9 @@ package com.summit.dp.user_configs.application.service;
 import com.summit.dp.shared.local.LocalInstance;
 import com.summit.dp.shared.model.WorkspaceType;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.user_configs.application.vo.BypassSettings;
 import com.summit.dp.user_configs.application.vo.SettingsView;
+import com.summit.dp.user_configs.domain.model.BypassFeature;
 import com.summit.dp.user_configs.domain.model.ReasoningEffort;
 import com.summit.dp.user_configs.domain.model.UserConfig;
 import com.summit.dp.user_configs.domain.repository.UserConfigRepository;
@@ -57,34 +59,53 @@ public class DefaultSettingsProvider implements SettingsProvider {
         WorkspaceType workspaceType = workSpaceConfig == null ? null : workSpaceConfig.type();
         AgentPermissionMode permissionMode = config.getPermissionMode();
         ReasoningEffort effort = config.getReasoningEffort();
-        return new SettingsView(
-                workspaceType,
-                permissionMode,
-                config.getPlanMaxReminders(),
-                config.getModelId(),
-                config.getAgentId(),
-                config.getMaxTokens(),
-                effort == null ? null : effort.getValue(),
-                effectiveSkillDir(config.getSkillDir()),
-                config.getTeamSize() == null ? defaultTeamSize : config.getTeamSize(),
-                config.getCompactModelId(), config.getImageModelId(), config.resolveImageGenerationMaxCalls(),
-                config.resolveStreamChat(), config.resolveModelMaxRetries(), config.resolveModelMaxRetryDelayMs(),
-                config.resolveSubAgentMode(), config.resolveAutoMemoryDistill());
+        return SettingsView.builder()
+                .workspaceType(workspaceType)
+                .permissionMode(permissionMode)
+                .planMaxReminders(config.getPlanMaxReminders())
+                .modelId(config.getModelId())
+                .agentId(config.getAgentId())
+                .maxTokens(config.getMaxTokens())
+                .reasoningEffort(effort == null ? null : effort.getValue())
+                .skillDir(effectiveSkillDir(config.getSkillDir()))
+                .teamSize(config.getTeamSize() == null ? defaultTeamSize : config.getTeamSize())
+                .bypass(toBypass(config))
+                .imageModelId(config.getImageModelId())
+                .imageGenerationMaxCalls(config.resolveImageGenerationMaxCalls())
+                .streamChat(config.resolveStreamChat())
+                .modelMaxRetries(config.resolveModelMaxRetries())
+                .modelMaxRetryDelayMs(config.resolveModelMaxRetryDelayMs())
+                .subAgentMode(config.resolveSubAgentMode())
+                .build();
+    }
+
+    /** 旁路配置投影：模型原样透出，开关一律走读取侧归一，缺省即关闭。 */
+    private static BypassSettings toBypass(UserConfig config) {
+        return new BypassSettings(
+                config.getBypassModelId(),
+                config.resolveBypassEnabled(BypassFeature.COMPACTION),
+                config.resolveBypassEnabled(BypassFeature.PREDICTION),
+                config.resolveBypassEnabled(BypassFeature.SESSION_NAMING),
+                config.resolveBypassEnabled(BypassFeature.MEMORY_DISTILL));
     }
 
     /** 与 {@link UserConfig#defaultConfig()} 同源的缺省值；仅在设置行不存在时使用。 */
     SettingsView defaultView() {
-        return new SettingsView(
-                WorkspaceType.SAND_BOX,
-                AgentPermissionMode.DEFAULT,
-                UserConfig.DEFAULT_PLAN_MAX_REMINDERS,
-                null,
-                null,
-                UserConfig.DEFAULT_MAX_TOKENS,
-                ReasoningEffort.LOW.getValue(),
-                effectiveSkillDir(null),
-                defaultTeamSize,
-                null);
+        return SettingsView.builder()
+                .workspaceType(WorkspaceType.SAND_BOX)
+                .permissionMode(AgentPermissionMode.DEFAULT)
+                .planMaxReminders(UserConfig.DEFAULT_PLAN_MAX_REMINDERS)
+                .maxTokens(UserConfig.DEFAULT_MAX_TOKENS)
+                .reasoningEffort(ReasoningEffort.LOW.getValue())
+                .skillDir(effectiveSkillDir(null))
+                .teamSize(defaultTeamSize)
+                .bypass(BypassSettings.disabled())
+                .imageGenerationMaxCalls(UserConfig.DEFAULT_IMAGE_GENERATION_MAX_CALLS)
+                .streamChat(UserConfig.DEFAULT_STREAM_CHAT)
+                .modelMaxRetries(UserConfig.DEFAULT_MODEL_RETRIES)
+                .modelMaxRetryDelayMs(UserConfig.DEFAULT_MODEL_RETRY_DELAY_MS)
+                .subAgentMode(UserConfig.DEFAULT_SUB_AGENT_MODE)
+                .build();
     }
 
     /** 设置行未指定时用 yaml 缺省；缺省为空串即「不提供 Skill」，投影成 null 交给使用方判断。 */

@@ -96,7 +96,7 @@ class RequestPreparerModelFallbackTest {
     void stubCommonPath() {
         // 单例设置绑定模型 7：没选 Agent 时它必须生效，即便别处还绑着别的模型
         when(settingsProvider.current()).thenReturn(Optional.of(
-                new SettingsView(null, null, null, SETTINGS_MODEL_ID, null, null, null, null, 10)));
+                SettingsView.builder().modelId(SETTINGS_MODEL_ID).teamSize(10).build()));
         when(sessionService.findById(SESSION_ID))
                 .thenReturn(Result.success(SessionVO.builder().id(SESSION_ID).build()));
         when(sessionRepository.findById(SESSION_ID)).thenReturn(Optional.of(
@@ -208,8 +208,8 @@ class RequestPreparerModelFallbackTest {
     @Test
     @DisplayName("没选 Agent + 单例绑了默认 Agent：模型仍用 user_configs 绑定值，不吃默认 Agent 预设")
     void defaultAgentPresetDoesNotHijackSettingsModel() {
-        when(settingsProvider.current()).thenReturn(Optional.of(new SettingsView(
-                null, null, null, SETTINGS_MODEL_ID, AGENT_ID, null, null, null, 10)));
+        when(settingsProvider.current()).thenReturn(Optional.of(SettingsView.builder()
+                .modelId(SETTINGS_MODEL_ID).agentId(AGENT_ID).teamSize(10).build()));
         stubAgent(AGENT_ID, AGENT_MODEL_ID);
 
         RuntimeContext context = preparer.prepare(command(null, null));

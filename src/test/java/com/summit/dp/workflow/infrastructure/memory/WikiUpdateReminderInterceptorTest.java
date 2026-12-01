@@ -17,6 +17,7 @@ import com.summit.dp.execution.ExecutionEventMetadata;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.tools.application.port.ToolCatalog;
+import com.summit.dp.user_configs.domain.model.BypassFeature;
 import com.summit.dp.workflow.application.turn.TurnBodyAnchorRecorder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -46,7 +47,7 @@ class WikiUpdateReminderInterceptorTest {
     @BeforeEach
     void setUp() {
         compactClient = mock(CompactModelClient.class);
-        when(compactClient.isAutoDistillEnabled()).thenReturn(true);
+        when(compactClient.isActive(BypassFeature.MEMORY_DISTILL)).thenReturn(true);
         settings = new MemorySettings();
         settings.getDistill().setMinToolCalls(20);
         sessionRepository = mock(SessionRepository.class);
@@ -137,7 +138,7 @@ class WikiUpdateReminderInterceptorTest {
         assertSame(InterceptorResult.NONE, interceptor.onBeforeComplete(context(cancelled, new ArrayList<>(), cancel)));
 
         // autoMemoryDistill 关闭
-        when(compactClient.isAutoDistillEnabled()).thenReturn(false);
+        when(compactClient.isActive(BypassFeature.MEMORY_DISTILL)).thenReturn(false);
         Execution disabled = execution(rootAttributes(1L, 2L), List.of(ToolCatalog.WRITE_WIKI), List.of(),
                 toolTurn(21, false));
         assertSame(InterceptorResult.NONE, interceptor.onBeforeComplete(context(disabled, new ArrayList<>(), null)));

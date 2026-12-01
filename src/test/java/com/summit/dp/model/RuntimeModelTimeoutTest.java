@@ -7,6 +7,7 @@ import com.summit.dp.model.domain.model.ModelConfig;
 import com.summit.dp.model.domain.repo.ModelConfigRepository;
 import com.summit.dp.provider.application.service.ProviderConfigService;
 import com.summit.dp.user_configs.application.vo.SettingsView;
+import com.summit.dp.user_configs.domain.model.UserConfig;
 import com.summit.harness.springbootautoconfigure.properties.agent.AgentChatProperties;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -38,7 +39,10 @@ class RuntimeModelTimeoutTest {
                 new ModelConfig(7L, "https://example.invalid/v1", "test-key", "test-model", null, true)));
         contextRunner.withPropertyValues("lingxi.agent.model.conf.chat.timeout=" + timeout).run(context -> {
             ModelServiceImpl service = context.getBean(ModelServiceImpl.class);
-            SettingsView settings = new SettingsView(null, null, null, 7L, null, 1234, "high", null, 10);
+            SettingsView settings = SettingsView.builder()
+                    .modelId(7L).maxTokens(1234).reasoningEffort("high").teamSize(10)
+                    .streamChat(UserConfig.DEFAULT_STREAM_CHAT)
+                    .build();
 
             RuntimeModel withSettings = service.resolveRuntimeConfig(7L, settings);
             assertEquals(Duration.ofMillis(expectedMillis), withSettings.config().getTimeout());
@@ -52,7 +56,7 @@ class RuntimeModelTimeoutTest {
             assertTrue(withSettings.config().isReturnThinking());
             assertTrue(withSettings.config().isSendThinking());
             assertTrue(withSettings.config().isReuseModelForCompaction());
-            // 设置默认 streamChat=true（10 参构造器走 DEFAULT_STREAM_CHAT），连接必须体现流式。
+            // 设置默认 streamChat=true（未配置时按 DEFAULT_STREAM_CHAT 归一），连接必须体现流式。
             assertTrue(withSettings.config().isStream());
             assertTrue(service.runtimeConfig(7L, null).isReuseModelForCompaction());
         });
@@ -68,18 +72,16 @@ class RuntimeModelTimeoutTest {
 
     @Test
     void directCreateWithoutCompactModelHonoursStreamSetting() {
-        // 覆盖 7 参 create 重载（无 compactModel）：返回非空且流式跟随设置，
-        // 防止该重载被 NullReturnVals 类变异悄悄改成返回 null。
-        SettingsView streamOff = new SettingsView(null, null, null, null, null, null, null, null, 10,
-                null, null, null, false);
+        // 覆盖「设置里没有压缩模型」的直建路径：返回非空且流式跟随设置，
+        // 防止该类变异悄悄改成返回 null。
+        SettingsView streamOff = SettingsView.builder().teamSize(10).streamChat(false).build();
         RuntimeModel off = RuntimeModel.create("https://example.invalid/v1", "k", "m", null, false,
                 streamOff, Duration.ofSeconds(30));
         assertFalse(off.config().isStream());
         assertTrue(off.config().isReturnThinking());
         assertNull(off.config().getCompactModel());
 
-        SettingsView streamOn = new SettingsView(null, null, null, null, null, null, null, null, 10,
-                null, null, null, true);
+        SettingsView streamOn = SettingsView.builder().teamSize(10).streamChat(true).build();
         assertTrue(RuntimeModel.create("https://example.invalid/v1", "k", "m", null, false,
                 streamOn, Duration.ofSeconds(30)).config().isStream());
     }
@@ -121,16 +123,14 @@ class RuntimeModelTimeoutTest {
         contextRunner.run(context -> {
             ModelServiceImpl service = context.getBean(ModelServiceImpl.class);
             // streamChat=false → 连接必须关掉流式；returnThinking/sendThinking 仍恒为 true（与流式无关）。
-            SettingsView streamOff = new SettingsView(null, null, null, 7L, null, null, null, null, 10,
-                    null, null, null, false);
+            SettingsView streamOff = SettingsView.builder().modelId(7L).teamSize(10).streamChat(false).build();
             RuntimeModel off = service.resolveRuntimeConfig(7L, streamOff);
             assertFalse(off.config().isStream());
             assertTrue(off.config().isReturnThinking());
             assertTrue(off.config().isSendThinking());
 
             // streamChat=true → 流式打开。
-            SettingsView streamOn = new SettingsView(null, null, null, 7L, null, null, null, null, 10,
-                    null, null, null, true);
+            SettingsView streamOn = SettingsView.builder().modelId(7L).teamSize(10).streamChat(true).build();
             assertTrue(service.resolveRuntimeConfig(7L, streamOn).config().isStream());
         });
     }

@@ -12,18 +12,18 @@ function fixture(initial = '保留原文\n不增加任务') {
   const input = ref(initial);
   const scope = effectScope();
   let focusCount = 0;
-  const optimizer = scope.run(() => usePromptOptimization(input, () => '9007199254740993', () => { focusCount += 1; }))!;
+  const optimizer = scope.run(() => usePromptOptimization(input, () => { focusCount += 1; }))!;
   return { input, optimizer, scope, get focusCount() { return focusCount; } };
 }
 
 async function flush() { await Promise.resolve(); await Promise.resolve(); }
 
-test('API 保留模型雪花 ID，使用独立超时并传递取消信号', async t => {
+test('API 不再传模型标识，使用独立超时并传递取消信号', async t => {
   const post = t.mock.method(http, 'post', async () => ({ code: 1, data: '优化结果' }));
   const controller = new AbortController();
-  await PromptOptimizationAPI.optimize('原文', '9007199254740993', controller.signal);
+  await PromptOptimizationAPI.optimize('原文', controller.signal);
   assert.equal(post.mock.calls[0]!.arguments[0], '/model/optimize-prompt');
-  assert.deepEqual(post.mock.calls[0]!.arguments[1], { prompt: '原文', modelId: '9007199254740993' });
+  assert.deepEqual(post.mock.calls[0]!.arguments[1], { prompt: '原文' });
   assert.deepEqual(post.mock.calls[0]!.arguments[2], { timeout: 70_000, signal: controller.signal });
 });
 
@@ -141,7 +141,7 @@ test('卸载时取消请求，迟到的结果不弹框', async t => {
   const call = t.mock.method(PromptOptimizationAPI, 'optimize', async () => gate);
   const f = fixture();
   const pending = f.optimizer.optimize();
-  const signal = call.mock.calls[0]!.arguments[2]!;
+  const signal = call.mock.calls[0]!.arguments[1]!;
   f.scope.stop();
   assert.equal(signal.aborted, true);
   finish({ code: 1, data: '迟到结果' });

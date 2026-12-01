@@ -16,6 +16,7 @@ import com.summit.dp.provider.application.service.ProviderConfigService;
 import com.summit.dp.provider.application.vo.ProviderConfigVO;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.user_configs.application.vo.SettingsView;
+import com.summit.dp.user_configs.domain.model.BypassFeature;
 import com.summit.harness.springbootautoconfigure.properties.agent.AgentChatProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -192,20 +193,20 @@ public class ModelServiceImpl implements ModelService {
                 chatProperties.isPromptCacheConversation());
     }
 
-    /** 专用模型被删除时沿用对话模型；指定提供方的密钥失效必须报错。 */
+    /** 未配置旁路模型、或压缩开关关闭时沿用对话模型；框架的 compactModel 只承担压缩用途。 */
     private RuntimeModel.CompactModel resolveCompactModel(SettingsView settings) {
-        Long compactModelId = settings == null ? null : settings.compactModelId();
-        if (compactModelId == null) {
+        if (settings == null || !settings.bypass().active(BypassFeature.COMPACTION)) {
             return null;
         }
-        ModelConfig compact = modelConfigRepository.findById(compactModelId).orElse(null);
+        Long bypassModelId = settings.bypass().modelId();
+        ModelConfig compact = modelConfigRepository.findById(bypassModelId).orElse(null);
         if (compact == null) {
-            log.warn("专用压缩模型不存在，已回落到对话模型: compactModelId={}", compactModelId);
+            log.warn("旁路模型不存在，已回落到对话模型: bypassModelId={}", bypassModelId);
             return null;
         }
         String apiKey = resolveApiKey(compact);
         if (isBlank(compact.getBaseUrl()) || isBlank(apiKey) || isBlank(compact.getModelName())) {
-            log.warn("专用压缩模型连接配置不完整，已回落到对话模型: compactModelId={}", compactModelId);
+            log.warn("旁路模型连接配置不完整，已回落到对话模型: bypassModelId={}", bypassModelId);
             return null;
         }
         return new RuntimeModel.CompactModel(compact.getBaseUrl(), apiKey, compact.getModelName());

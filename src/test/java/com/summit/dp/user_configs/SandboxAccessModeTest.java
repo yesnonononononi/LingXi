@@ -27,8 +27,7 @@ class SandboxAccessModeTest {
         DefaultSettingsProvider settingsProvider = new DefaultSettingsProvider(repository, "", 10);
         UserConfigServiceImpl service = new UserConfigServiceImpl(
                 repository, mock(ModelService.class), settingsProvider, mock(SettingsDirectoryMigrator.class));
-        service.update(new UserConfigCommand(null, "FULL_ACCESS", null, null, null,
-                false, null, null, null, null, null, null, null, null, false, null, false));
+        service.update(UserConfigCommand.builder().permissionMode("FULL_ACCESS").build());
         verify(repository).updateById(config);
         assertEquals(AgentPermissionMode.FULL_ACCESS, config.getPermissionMode());
         assertEquals(WorkspaceType.SAND_BOX, config.getWorkSpaceConfig().type());
@@ -56,8 +55,7 @@ class SandboxAccessModeTest {
         DefaultSettingsProvider settingsProvider = new DefaultSettingsProvider(repository, "", 10);
         UserConfigServiceImpl service = new UserConfigServiceImpl(
                 repository, mock(ModelService.class), settingsProvider, mock(SettingsDirectoryMigrator.class));
-        assertThrows(ClientException.class, () -> service.update(new UserConfigCommand(
-                null, "READ_ONLY_REVIEW", null, null, null,
-                false, null, null, null, null, null, null, null, null, false, null, false)));
+        assertThrows(ClientException.class, () -> service.update(
+                UserConfigCommand.builder().permissionMode("READ_ONLY_REVIEW").build()));
     }
 }

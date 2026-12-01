@@ -151,8 +151,8 @@ class ResendImageReuseTest {
         ModelContextService modelContext = mock(ModelContextService.class);
         when(modelContext.find(SESSION_ID)).thenReturn(Optional.empty());
         SettingsProvider settings = mock(SettingsProvider.class);
-        when(settings.current()).thenReturn(Optional.of(new SettingsView(null, AgentPermissionMode.FULL_ACCESS,
-                null, MODEL_ID, null, null, null, null, 1)));
+        when(settings.current()).thenReturn(Optional.of(SettingsView.builder()
+                .permissionMode(AgentPermissionMode.FULL_ACCESS).modelId(MODEL_ID).teamSize(1).build()));
         ModelService models = mock(ModelService.class);
         when(models.resolveRuntimeConfig(eq(MODEL_ID), any())).thenReturn(new RuntimeModel(
                 ModelConfig.builder().baseUrl("https://example.invalid").apiKey("k").modelName("m").build(), false));

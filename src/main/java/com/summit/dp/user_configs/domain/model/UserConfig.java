@@ -63,6 +63,8 @@ public class UserConfig {
     public static final boolean DEFAULT_SUB_AGENT_MODE = false;
     /** 未设置时的执行后自动沉淀记忆开关：默认关闭，避免未配专用压缩模型时静默发起旁路请求。 */
     public static final boolean DEFAULT_AUTO_MEMORY_DISTILL = false;
+    /** 未设置时的旁路功能开关：默认关闭，与「配好了才生效」的既有观感一致。 */
+    public static final boolean DEFAULT_BYPASS_SWITCH = false;
     /** 未设置时的重试次数：与框架 RetryConfig 缺省一致，升级不改变现有重试行为。 */
     public static final int DEFAULT_MODEL_RETRIES = 3;
     /** 单次模型调用的重放上限：再多就是对着一条注定失败的请求反复烧钱。 */
@@ -122,20 +124,21 @@ public class UserConfig {
     private String skillDir;
 
     /**
-     * 专用压缩模型（关联 model_config.id）。
+     * 文本旁路模型（关联 model_config.id）：上下文压缩、指令预测、会话命名、记忆沉淀共用同一个。
      *
-     * <p>空值表示「沿用对话模型做摘要」—— 框架侧的既有缺省；有值则本轮聊天请求
-     * 会带上独立的 compactModel，上下文压缩不再借用对话模型。</p>
+     * <p>空值表示未配置 —— 所有旁路功能一律静默跳过，不回落对话模型。生图模型不在此列：
+     * 图片能力与文本模型互斥，它仍是独立的能力选择（{@link #imageModelId}）。</p>
      */
-    private Long compactModelId;
-    /**
-     * 指令预测模型（关联 model_config.id）；空表示未启用指令预测。
-     *
-     * <p>与压缩模型同样是「用户可选的专用模型」，但两者独立：改压缩模型不能影响预测结果。</p>
-     */
-    private Long predicateModelId;
-    /** 生图工具使用的独立模型；空表示未启用。 */
-    private Long imageModelId;    /** 每次执行的生图工具调用上限，失败调用也占用次数。 */
+    private Long bypassModelId;
+    /** 旁路开关：上下文压缩；空值表示未设置，读取时归一到 {@link #DEFAULT_BYPASS_SWITCH}。 */
+    private Boolean bypassCompaction;
+    /** 旁路开关：指令预测；空值表示未设置，读取时归一到 {@link #DEFAULT_BYPASS_SWITCH}。 */
+    private Boolean bypassPrediction;
+    /** 旁路开关：会话命名；空值表示未设置，读取时归一到 {@link #DEFAULT_BYPASS_SWITCH}。 */
+    private Boolean bypassSessionNaming;
+    /** 生图模型（关联 model_config.id）：独立的能力选择，不并入文本旁路。 */
+    private Long imageModelId;
+    /** 每次执行的生图工具调用上限，失败调用也占用次数。 */
     private Integer imageGenerationMaxCalls;
 
     /**
@@ -273,17 +276,44 @@ public class UserConfig {
     }
 
     /**
-     * 切换专用压缩模型；{@code compactModelId} 允许为空，表示回到「沿用对话模型」。
+     * 切换旁路模型；{@code bypassModelId} 允许为空，表示「关闭全部旁路调用」。
      */
-    public void changeCompactModel(Long compactModelId) {
-        this.compactModelId = compactModelId;
+    public void changeBypassModel(Long bypassModelId) {
+        this.bypassModelId = bypassModelId;
         update();
     }
 
-    /** 切换指令预测模型；{@code predicateModelId} 允许为空，表示关闭指令预测。 */
-    public void changePredicateModel(Long predicateModelId) {
-        this.predicateModelId = predicateModelId;
+    /**
+     * 切换单个旁路功能的开关；{@code null} 表示回到默认（关闭），由读取侧归一。
+     *
+     * <p>记忆沉淀复用历史字段 {@code autoMemoryDistill}：它本来就是这个语义，
+     * 再开一列只会出现「两个开关谁说了算」的第二真源。</p>
+     */
+    public void changeBypassFeature(BypassFeature feature, Boolean enabled) {
+        if (feature == null) {
+            return;
+        }
+        switch (feature) {
+            case COMPACTION -> this.bypassCompaction = enabled;
+            case PREDICTION -> this.bypassPrediction = enabled;
+            case SESSION_NAMING -> this.bypassSessionNaming = enabled;
+            case MEMORY_DISTILL -> this.autoMemoryDistill = enabled;
+        }
         update();
+    }
+
+    /** 读取侧归一：单个旁路功能的开关状态，未设置按 {@link #DEFAULT_BYPASS_SWITCH} 输出。 */
+    public boolean resolveBypassEnabled(BypassFeature feature) {
+        Boolean raw = switch (feature) {
+            case COMPACTION -> this.bypassCompaction;
+            case PREDICTION -> this.bypassPrediction;
+            case SESSION_NAMING -> this.bypassSessionNaming;
+            case MEMORY_DISTILL -> this.autoMemoryDistill;
+        };
+        if (raw != null) {
+            return raw;
+        }
+        return feature == BypassFeature.MEMORY_DISTILL ? DEFAULT_AUTO_MEMORY_DISTILL : DEFAULT_BYPASS_SWITCH;
     }
 
     public void changeImageModel(Long imageModelId) {

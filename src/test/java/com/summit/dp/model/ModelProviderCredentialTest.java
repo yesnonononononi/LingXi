@@ -9,6 +9,7 @@ import com.summit.dp.model.domain.repo.ModelConfigRepository;
 import com.summit.dp.provider.application.service.ProviderConfigService;
 import com.summit.dp.provider.application.vo.ProviderConfigVO;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.user_configs.application.vo.BypassSettings;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.summit.harness.springbootautoconfigure.properties.agent.AgentChatProperties;
 import org.junit.jupiter.api.Test;
@@ -123,7 +124,10 @@ class ModelProviderCredentialTest {
         when(repository.findById(1L)).thenReturn(Optional.of(chat));
         when(repository.findById(2L)).thenReturn(Optional.of(compact));
         when(providers.findApiKey(20L)).thenReturn(Optional.of("compact-provider-key"));
-        SettingsView settings = new SettingsView(null, null, null, 1L, null, null, null, null, null, 2L);
+        SettingsView settings = SettingsView.builder()
+                .modelId(1L)
+                .bypass(new BypassSettings(2L, true, false, false, false))
+                .build();
         assertEquals("compact-provider-key", service.runtimeConfig(1L, settings).getCompactModel().apiKey());
         when(providers.findApiKey(20L)).thenReturn(Optional.empty());
         assertThrows(ClientException.class, () -> service.runtimeConfig(1L, settings));

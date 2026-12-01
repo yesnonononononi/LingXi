@@ -3,10 +3,10 @@ package com.summit.dp.user_configs;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.ModelConfigVO;
-import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.user_configs.application.command.UserConfigCommand;
 import com.summit.dp.user_configs.application.service.DefaultSettingsProvider;
 import com.summit.dp.user_configs.application.service.impl.UserConfigServiceImpl;
+import com.summit.dp.user_configs.domain.model.BypassFeature;
 import com.summit.dp.user_configs.domain.model.UserConfig;
 import com.summit.dp.user_configs.domain.repository.UserConfigRepository;
 import com.summit.dp.user_configs.infrastructure.fs.SettingsDirectoryMigrator;
@@ -18,12 +18,17 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
+/**
+ * 记忆沉淀开关的落库与生效判据。
+ *
+ * <p>开关与模型配置解耦：先开开关不拦截保存，但旁路模型没配时运行时不 active ——
+ * 「配置未完成」由前端给警告，而不是把用户的保存拦在门外。</p>
+ */
 class UserConfigAutoMemoryDistillTest {
 
-    private static final long COMPACT_MODEL_ID = 9L;
+    private static final long BYPASS_MODEL_ID = 9L;
 
     private UserConfigRepository repository;
     private ModelService modelService;
@@ -44,43 +49,34 @@ class UserConfigAutoMemoryDistillTest {
     }
 
     @Test
-    @DisplayName("未配置专用压缩模型时开启自动记忆沉淀直接拒绝落库")
-    void enablingWithoutCompactModelIsRejected() {
-        assertThrows(ClientException.class, () -> service.update(command(true, null, false)));
-        verify(repository, never()).updateById(any());
-        assertFalse(config.resolveAutoMemoryDistill());
-    }
-
-    @Test
-    @DisplayName("已配置可用压缩模型时允许开启自动沉淀并同步投影到 SettingsView")
-    void enablingWithValidCompactModelPersistsAndProjects() {
-        config.changeCompactModel(COMPACT_MODEL_ID);
-        when(modelService.findById(COMPACT_MODEL_ID))
-                .thenReturn(Result.success(ModelConfigVO.builder().credentialConfigured(true).build()));
-
+    @DisplayName("未配旁路模型时开启自动沉淀：照常落库，但不 active")
+    void enablingWithoutBypassModelPersistsButIsNotActive() {
         service.update(command(true, null, false));
 
-        assertTrue(config.resolveAutoMemoryDistill());
+        assertTrue(config.resolveBypassEnabled(BypassFeature.MEMORY_DISTILL));
         assertTrue(service.current().getData().getAutoMemoryDistill());
-        assertTrue(settingsProvider.current().orElseThrow().autoMemoryDistill());
+        assertFalse(settingsProvider.current().orElseThrow().bypass().active(BypassFeature.MEMORY_DISTILL));
         verify(repository).updateById(config);
     }
 
     @Test
-    @DisplayName("同一次请求同时传入有效压缩模型与开启开关允许通过")
-    void enablingInSameRequestWithValidCompactModelSucceeds() {
-        when(modelService.findById(COMPACT_MODEL_ID))
+    @DisplayName("同一次请求里带上可用的旁路模型并开启开关：立即 active")
+    void enablingWithBypassModelInSameRequestIsActive() {
+        when(modelService.findById(BYPASS_MODEL_ID))
                 .thenReturn(Result.success(ModelConfigVO.builder().credentialConfigured(true).build()));
 
-        service.update(command(true, COMPACT_MODEL_ID, true));
+        service.update(command(true, BYPASS_MODEL_ID, true));
 
-        assertEquals(COMPACT_MODEL_ID, config.getCompactModelId());
-        assertTrue(config.resolveAutoMemoryDistill());
+        assertEquals(BYPASS_MODEL_ID, config.getBypassModelId());
+        assertTrue(config.resolveBypassEnabled(BypassFeature.MEMORY_DISTILL));
+        assertTrue(settingsProvider.current().orElseThrow().bypass().active(BypassFeature.MEMORY_DISTILL));
     }
 
-    private static UserConfigCommand command(Boolean autoMemoryDistill, Long compactModelId, boolean compactPresent) {
-        return new UserConfigCommand(null, null, null, null, null, false, null, null, null, null,
-                null, null, null, compactModelId, compactPresent, null, false, null, false, null, false,
-                null, null, false, null, false, null, null, null, autoMemoryDistill);
+    private static UserConfigCommand command(Boolean autoMemoryDistill, Long bypassModelId, boolean bypassPresent) {
+        return UserConfigCommand.builder()
+                .autoMemoryDistill(autoMemoryDistill)
+                .bypassModelId(bypassModelId)
+                .bypassModelIdPresent(bypassPresent)
+                .build();
     }
 }

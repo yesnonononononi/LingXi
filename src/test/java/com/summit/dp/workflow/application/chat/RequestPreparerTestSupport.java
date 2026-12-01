@@ -54,8 +54,7 @@ public final class RequestPreparerTestSupport {
      * （empty 只留给读取异常），所以这里给一个各字段全 null 的视图：调用方各自走缺省。
      * {@code teamSize} 按契约不会为 null，且本类不读取它，取值只需非空。</p>
      */
-    private static final SettingsView DEFAULT_SETTINGS =
-            new SettingsView(null, null, null, null, null, null, null, null, 1);
+    private static final SettingsView DEFAULT_SETTINGS = SettingsView.builder().teamSize(1).build();
 
     /** 与 application.yaml 的 {@code lingxi.chat.input-max-chars} 默认值一致，避免用例里出现第二套口径。 */
     private static final int DEFAULT_INPUT_MAX_CHARS = 200_000;

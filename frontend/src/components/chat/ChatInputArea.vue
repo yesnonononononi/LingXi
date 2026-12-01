@@ -282,7 +282,7 @@ const applyPrediction = () => {
   focusInput();
 };
 
-const promptOptimization = usePromptOptimization(inputText, () => props.selectedModelId, focusInput, text => {
+const promptOptimization = usePromptOptimization(inputText, focusInput, (text: string) => {
   // 草稿回填只是文本替换：不解析命令、不切模式、不改写内容，只收起可能挡视线的浮层。
   closeCommandLayer();
   writeInputText(text);

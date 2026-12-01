@@ -147,8 +147,9 @@ class RequestPreparerExecutionIdentityTest {
 
     @Test
     void readOnlyReviewModeStripsTerminalAndEditTools() {
-        when(settingsProvider.current()).thenReturn(Optional.of(new SettingsView(WorkspaceType.LOCAL,
-                AgentPermissionMode.READ_ONLY_REVIEW, null, null, null, null, null, null, 10)));
+        when(settingsProvider.current()).thenReturn(Optional.of(SettingsView.builder()
+                .workspaceType(WorkspaceType.LOCAL).permissionMode(AgentPermissionMode.READ_ONLY_REVIEW)
+                .teamSize(10).build()));
         RuntimeContext context = preparer.prepare(command());
         var spec = preparer.buildRequest("prompt", context, ToolCatalog.DEFAULT_AGENT_TOOLS).getToolSpec();
         assertTrue(spec.getToolList().contains(ToolCatalog.EDIT_FILE));
@@ -160,8 +161,9 @@ class RequestPreparerExecutionIdentityTest {
     @Test
     void sandboxFullAccessSurvivesPreparationAndRequestAttributes() {
         WorkspaceVO workspace = WorkspaceVO.builder().id(9L).name("project").hostDir("/project").workDir("/project").build();
-        when(settingsProvider.current()).thenReturn(Optional.of(new SettingsView(WorkspaceType.SAND_BOX,
-                AgentPermissionMode.FULL_ACCESS, null, null, null, null, null, null, 10)));
+        when(settingsProvider.current()).thenReturn(Optional.of(SettingsView.builder()
+                .workspaceType(WorkspaceType.SAND_BOX).permissionMode(AgentPermissionMode.FULL_ACCESS)
+                .teamSize(10).build()));
         when(sessionService.findById(SESSION_ID)).thenReturn(Result.success(SessionVO.builder().id(SESSION_ID).workspaceId(9L).build()));
         when(workspaceService.findById(9L)).thenReturn(Result.success(workspace));
         when(workspaceConverter.resolveType()).thenReturn(WorkspaceType.SAND_BOX);

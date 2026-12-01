@@ -10,8 +10,8 @@ export function isPromptOptimizationCommand(text: string): boolean {
   return /^\/optimize-prompt(?:\s|$)/.test(text);
 }
 
-export function usePromptOptimization(input: Ref<string>, getModelId: () => string | number | undefined,
-  focusInput: () => void, replaceInput: (text: string) => void = text => { input.value = text; }) {
+export function usePromptOptimization(input: Ref<string>, focusInput: () => void,
+  replaceInput: (text: string) => void = text => { input.value = text; }) {
   const isOptimizing = ref(false);
   const error = ref('');
   const { confirm, state, handleCancel } = useConfirm();
@@ -39,12 +39,11 @@ export function usePromptOptimization(input: Ref<string>, getModelId: () => stri
       return;
     }
     const originalRevision = revision;
-    const modelId = getModelId();
     isOptimizing.value = true;
     error.value = '';
     controller = new AbortController();
     try {
-      const result = await PromptOptimizationAPI.optimize(original, modelId, controller.signal);
+      const result = await PromptOptimizationAPI.optimize(original, controller.signal);
       if (disposed) return;
       if (revision !== originalRevision) {
         error.value = t('chat.optimizePrompt.changed');

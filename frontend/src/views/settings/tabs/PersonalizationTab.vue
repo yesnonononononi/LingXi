@@ -2,7 +2,6 @@
 import {computed, nextTick, ref, watch} from 'vue';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
 import LxSkeleton from '../../../components/common/LxSkeleton.vue';
-import {useUserConfigStore} from '../../../stores/userConfigStore';
 import {usePersonalizationTab} from './usePersonalizationTab';
 import {
   formatShortcutLabel,
@@ -18,9 +17,6 @@ const {
   shortcutConflicts, shortcutsBlocked, shortcutGroups, shortcutLabel, shortcutDefaultKeys,
   systemShortcutFailures, load, save,
 } = usePersonalizationTab();
-const userConfigStore = useUserConfigStore();
-const distillError = ref('');
-const distillDisabled = computed(() => !userConfigStore.loaded || userConfigStore.savingKeys.has('autoMemoryDistill'));
 const CUSTOM_STYLE = '';
 const customStyle = ref(false);
 const styleOptions = computed(() => [
@@ -164,18 +160,6 @@ async function submit() {
     nextTick(syncInstructionHeight);
   }
 }
-
-async function toggleAutoMemoryDistill(next: boolean) {
-  distillError.value = '';
-  if (next && !userConfigStore.compactModelId) {
-    distillError.value = copy.value.memoryDistillNeedCompactModel;
-    return;
-  }
-  const ok = await userConfigStore.patch('autoMemoryDistill', next, { autoMemoryDistill: next });
-  if (!ok) {
-    distillError.value = copy.value.memoryDistillSaveError;
-  }
-}
 </script>
 
 <template>
@@ -207,36 +191,6 @@ async function toggleAutoMemoryDistill(next: boolean) {
           <LxInput id="personalization-style-text" v-model="draft.replyStyle" multiline :disabled="saving || loading"
             :label="copy.style" :placeholder="copy.stylePlaceholder"
             class="w-full min-h-32 max-h-80 leading-relaxed overflow-y-auto"></LxInput>
-        </section>
-
-        <section class="personalization-card space-y-2" data-testid="memory-distill-section">
-          <div class="flex items-center justify-between gap-4">
-            <div class="min-w-0">
-              <h5 class="text-xs font-semibold text-lx-primary-soft">{{ copy.memoryDistillTitle }}</h5>
-              <p class="mt-1.5 text-xs leading-relaxed text-lx-muted">{{ copy.memoryDistillDesc }}</p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              data-testid="auto-memory-distill-switch"
-              :aria-checked="userConfigStore.autoMemoryDistill"
-              :aria-label="copy.memoryDistillToggleLabel"
-              :disabled="distillDisabled"
-              :class="[
-                'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50',
-                userConfigStore.autoMemoryDistill ? 'bg-lx-accent' : 'bg-lx-surface-active',
-              ]"
-              @click="toggleAutoMemoryDistill(!userConfigStore.autoMemoryDistill)"
-            >
-              <span
-                :class="[
-                  'absolute h-4 w-4 rounded-full bg-lx-on-accent shadow transition',
-                  userConfigStore.autoMemoryDistill ? 'translate-x-4' : 'translate-x-1',
-                ]"
-              />
-            </button>
-          </div>
-          <p v-if="distillError" role="alert" class="text-xs text-lx-danger dark:text-lx-danger">{{ distillError }}</p>
         </section>
 
         <section class="personalization-card">

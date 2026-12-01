@@ -72,9 +72,14 @@ class AgentWorkflowOrchestratorPromptTest {
 
     private static SettingsProvider settingsProvider(boolean subAgentMode) {
         SettingsProvider provider = mock(SettingsProvider.class);
-        when(provider.current()).thenReturn(Optional.of(new SettingsView(null, null, null, null, null, null,
-                null, null, 1, null, null, 1, true,
-                UserConfig.DEFAULT_MODEL_RETRIES, UserConfig.DEFAULT_MODEL_RETRY_DELAY_MS, subAgentMode)));
+        when(provider.current()).thenReturn(Optional.of(SettingsView.builder()
+                .teamSize(1)
+                .imageGenerationMaxCalls(1)
+                .streamChat(true)
+                .modelMaxRetries(UserConfig.DEFAULT_MODEL_RETRIES)
+                .modelMaxRetryDelayMs(UserConfig.DEFAULT_MODEL_RETRY_DELAY_MS)
+                .subAgentMode(subAgentMode)
+                .build()));
         return provider;
     }
 

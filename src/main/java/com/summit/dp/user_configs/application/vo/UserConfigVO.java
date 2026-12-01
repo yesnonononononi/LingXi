@@ -35,11 +35,16 @@ public class UserConfigVO {
     private String skillDir;
     /** 团队最大成员数；空值表示沿用配置项缺省。 */
     private Integer teamSize;
-    /** 专用压缩模型（关联 model_config.id）；空表示沿用对话模型做摘要。 */
+    /** 文本旁路模型（关联 model_config.id）；空表示未配置，所有旁路功能跳过。 */
     @JsonSerialize(using = ToStringSerializer.class)
-    private Long compactModelId;
-    @JsonSerialize(using = ToStringSerializer.class)
-    private Long predicateModelId;
+    private Long bypassModelId;
+    /** 旁路开关：上下文压缩；未设置已归一为 false（关闭）。 */
+    private Boolean bypassCompaction;
+    /** 旁路开关：指令预测；未设置已归一为 false（关闭）。 */
+    private Boolean bypassPrediction;
+    /** 旁路开关：会话命名；未设置已归一为 false（关闭）。 */
+    private Boolean bypassSessionNaming;
+    /** 生图模型（关联 model_config.id）；空表示未启用。 */
     @JsonSerialize(using = ToStringSerializer.class)
     private Long imageModelId;
     private Integer imageGenerationMaxCalls;

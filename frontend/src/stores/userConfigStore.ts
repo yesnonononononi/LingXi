@@ -61,10 +61,14 @@ export const useUserConfigStore = defineStore('userConfig', () => {
   const subAgentMode = ref<boolean>(false);
   /** 执行收口后是否旁路自动沉淀记忆（后端 user_configs.auto_memory_distill）。 */
   const autoMemoryDistill = ref<boolean>(false);
-  /** 专用压缩模型（关联 model_config.id）；null 表示沿用对话模型做摘要。 */
-  const compactModelId = ref<string | number | null>(null);
-  /** 指令预测模型（关联 model_config.id）；null 表示关闭指令预测。与压缩模型独立。 */
-  const predicateModelId = ref<string | number | null>(null);
+  /** 文本旁路模型（关联 model_config.id）；null 表示未配置，所有旁路功能一律跳过。 */
+  const bypassModelId = ref<string | number | null>(null);
+  /** 旁路开关：上下文压缩。 */
+  const bypassCompaction = ref<boolean>(false);
+  /** 旁路开关：指令预测。 */
+  const bypassPrediction = ref<boolean>(false);
+  /** 旁路开关：会话命名。 */
+  const bypassSessionNaming = ref<boolean>(false);
   const imageModelId = ref<string | number | null>(null);
   const imageGenerationMaxCalls = ref<number | null>(null);
   /** 普通模型请求是否流式输出；后端在缺省时归一为 true。 */
@@ -153,8 +157,10 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     teamSize.value = config?.teamSize ?? null;
     subAgentMode.value = config?.subAgentMode === true;
     autoMemoryDistill.value = config?.autoMemoryDistill === true;
-    compactModelId.value = config?.compactModelId ?? null;
-    predicateModelId.value = config?.predicateModelId ?? null;
+    bypassModelId.value = config?.bypassModelId ?? null;
+    bypassCompaction.value = config?.bypassCompaction === true;
+    bypassPrediction.value = config?.bypassPrediction === true;
+    bypassSessionNaming.value = config?.bypassSessionNaming === true;
     imageModelId.value = config?.imageModelId ?? null;
     imageGenerationMaxCalls.value = config?.imageGenerationMaxCalls ?? null;
     streamChat.value = config?.streamChat !== false;
@@ -234,8 +240,10 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     | 'teamSize'
     | 'subAgentMode'
     | 'autoMemoryDistill'
-    | 'compactModelId'
-    | 'predicateModelId'
+    | 'bypassModelId'
+    | 'bypassCompaction'
+    | 'bypassPrediction'
+    | 'bypassSessionNaming'
     | 'imageModelId'
     | 'imageGenerationMaxCalls'
     | 'streamChat'
@@ -260,8 +268,10 @@ export const useUserConfigStore = defineStore('userConfig', () => {
       case 'teamSize': return teamSize.value;
       case 'subAgentMode': return subAgentMode.value;
       case 'autoMemoryDistill': return autoMemoryDistill.value;
-      case 'compactModelId': return compactModelId.value;
-      case 'predicateModelId': return predicateModelId.value;
+      case 'bypassModelId': return bypassModelId.value;
+      case 'bypassCompaction': return bypassCompaction.value;
+      case 'bypassPrediction': return bypassPrediction.value;
+      case 'bypassSessionNaming': return bypassSessionNaming.value;
       case 'imageModelId': return imageModelId.value;
       case 'imageGenerationMaxCalls': return imageGenerationMaxCalls.value;
       case 'streamChat': return streamChat.value;
@@ -288,8 +298,10 @@ export const useUserConfigStore = defineStore('userConfig', () => {
       case 'teamSize': teamSize.value = value as number | null; break;
       case 'subAgentMode': subAgentMode.value = value as boolean; break;
       case 'autoMemoryDistill': autoMemoryDistill.value = value as boolean; break;
-      case 'compactModelId': compactModelId.value = value as string | number | null; break;
-      case 'predicateModelId': predicateModelId.value = value as string | number | null; break;
+      case 'bypassModelId': bypassModelId.value = value as string | number | null; break;
+      case 'bypassCompaction': bypassCompaction.value = value as boolean; break;
+      case 'bypassPrediction': bypassPrediction.value = value as boolean; break;
+      case 'bypassSessionNaming': bypassSessionNaming.value = value as boolean; break;
       case 'imageModelId': imageModelId.value = value as string | number | null; break;
       case 'imageGenerationMaxCalls': imageGenerationMaxCalls.value = value as number | null; break;
       case 'streamChat': streamChat.value = value as boolean; break;
@@ -450,8 +462,10 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     teamSize,
     subAgentMode,
     autoMemoryDistill,
-    compactModelId,
-    predicateModelId,
+    bypassModelId,
+    bypassCompaction,
+    bypassPrediction,
+    bypassSessionNaming,
     imageModelId,
     imageGenerationMaxCalls,
     streamChat,

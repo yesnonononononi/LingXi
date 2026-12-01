@@ -15,6 +15,7 @@ import com.summit.dp.execution.ExecutionEventMetadata;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.tools.application.port.ToolCatalog;
+import com.summit.dp.user_configs.domain.model.BypassFeature;
 import com.summit.dp.workflow.application.turn.TurnBodyAnchorRecorder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -72,7 +73,7 @@ public class WikiUpdateReminderInterceptor implements LoopInterceptor {
         if (context.getSignal() != null && context.getSignal().isCancelRequired()) {
             return InterceptorResult.NONE;
         }
-        if (!compactModelClient.isAutoDistillEnabled()) {
+        if (!compactModelClient.isActive(BypassFeature.MEMORY_DISTILL)) {
             return InterceptorResult.NONE;
         }
         AgentRequest request = execution.getAgentRequest();

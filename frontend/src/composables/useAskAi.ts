@@ -31,8 +31,6 @@ export interface AskAiState {
 export interface AskAiContext {
   /** 来源会话标题，仅用于让解释贴合话题 */
   readonly sessionTitle: string;
-  /** 指定模型；null 表示沿用设置里选中的模型 */
-  readonly modelId?: string | number | null;
 }
 
 /** 单例状态：整屏共用一份。 */
@@ -78,7 +76,6 @@ const askAi = async (target: ContextMenuTarget, context: AskAiContext): Promise<
       sourceRole: target.sourceRole,
       sessionTitle: context.sessionTitle,
       nearbyText: target.nearbyText,
-      modelId: context.modelId ?? null,
     }, controller.signal);
     if (current !== generation) {
       return;

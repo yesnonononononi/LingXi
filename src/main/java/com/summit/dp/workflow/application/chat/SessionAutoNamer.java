@@ -4,8 +4,13 @@ import com.summit.core.conf.ModelConfig;
 import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.dp.model.application.service.ModelChatGateway;
+import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.session.domain.model.SessionNameRules;
 import com.summit.dp.session.domain.repo.SessionRepository;
+import com.summit.dp.user_configs.application.service.SettingsProvider;
+import com.summit.dp.user_configs.application.vo.BypassSettings;
+import com.summit.dp.user_configs.application.vo.SettingsView;
+import com.summit.dp.user_configs.domain.model.BypassFeature;
 import com.summit.dp.workflow.infrastructure.stream.SseEventPublisher;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
@@ -19,9 +24,12 @@ import java.util.concurrent.Executors;
 /**
  * 首条消息后的自动命名：发一次极短的模型请求，把会话名从「提问前 20 字」换成模型概括。
  *
- * <p><b>为什么异步</b>：名字只是展示层便利，不能占用受理事务、也不该让用户多等一个模型往返。
- * 受理时 {@link SessionNameRules#toName} 已写下立即可见的截断名，这里只负责在拿到更好的名字时
- * 覆盖它；请求失败、超时、返回垃圾都静默保留原名字 —— 命名失败没有任何用户可见后果。</p>
+ * <p><b>为什么走旁路模型</b>：命名只是给侧栏起个标题，没有理由消耗主力模型的预算。
+ * 旁路开关关闭或旁路模型未配置时整件事直接跳过，兜底的截断名继续用 ——
+ * 名字只是展示层便利，不值得为它回落到对话模型。</p>
+ *
+ * <p><b>为什么异步</b>：不能占用受理事务，也不该让用户多等一个模型往返。
+ * 请求失败、超时、返回垃圾都静默保留原名字：命名失败没有任何用户可见后果。</p>
  *
  * <p><b>为什么条件更新</b>：名字是用户的财产。用户在回填之前手动改过名、会话已被删除、
  * 或这是晚到的第二次回填，写入都必须落空（见 {@link SessionRepository#renameAuto}）。</p>
@@ -48,6 +56,8 @@ public class SessionAutoNamer {
             """;
 
     private final ModelChatGateway chatGateway;
+    private final ModelService modelService;
+    private final SettingsProvider settingsProvider;
     private final SessionRepository sessionRepository;
     private final SseEventPublisher sseEventPublisher;
 
@@ -64,21 +74,25 @@ public class SessionAutoNamer {
      *
      * @param sessionId 根会话 id
      * @param input     首条提问正文；空白直接跳过（纯图片提问保留 [图片] 名）
-     * @param config    这条会话生效的模型配置；{@code null} 表示拿不到连接，直接跳过
      */
-    public void schedule(long sessionId, String input, ModelConfig config) {
-        if (config == null || input == null || input.isBlank()) {
+    public void schedule(long sessionId, String input) {
+        if (input == null || input.isBlank()) {
             return;
         }
-        workers.execute(() -> run(sessionId, input, config));
+        workers.execute(() -> run(sessionId, input));
     }
 
     /** 后台单次命名：拿不到结果就什么都不做，兜底名留在库里继续用。 */
-    private void run(long sessionId, String input, ModelConfig config) {
+    private void run(long sessionId, String input) {
         String name;
         try {
+            SettingsView settings = settingsProvider.current().orElse(null);
+            BypassSettings bypass = settings == null ? BypassSettings.disabled() : settings.bypass();
+            if (!bypass.active(BypassFeature.SESSION_NAMING)) {
+                return;
+            }
             // 命名不需要思考内容，也不给工具：理由同一条，它只是起个标题。
-            ModelConfig request = config.toBuilder()
+            ModelConfig request = modelService.runtimeConfig(bypass.modelId(), settings).toBuilder()
                     .returnThinking(false)
                     .sendThinking(false)
                     .maxTokens(MAX_TOKENS)

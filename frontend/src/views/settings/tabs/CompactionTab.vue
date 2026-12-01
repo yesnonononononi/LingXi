@@ -7,8 +7,8 @@ import LxInput from '../../../components/common/LxInput.vue';
 import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 
 /**
- * 其它模型配置页：统一以分组卡片承载多用途专用模型指定（生图 / 指令预测 / 上下文压缩，
- * 以及后续可扩展的命令审批等用途），配色与间距对齐 GeneralTab 的 lx-* 令牌规范。
+ * 其它模型配置页：文本旁路模型一处配置（压缩 / 指令预测 / 会话命名 / 记忆沉淀），生图模型独立成卡，
+ * 末尾保留压缩参数只读视图。配色与间距对齐 GeneralTab 的 lx-* 令牌规范。
  */
 defineProps<{
   isDark?: boolean;
@@ -22,15 +22,30 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const id = useId();
 const {
-  purposeItems,
+  bypassSelectedId,
+  bypassOptions,
+  bypassDisabled,
+  bypassUnavailable,
+  bypassMissingKey,
+  bypassSaveError,
+  chooseBypass,
+  bypassSwitches,
+  bypassNotConfigured,
+  switchError,
+  readyModelsEmpty,
+  imageSelectedId,
+  imageOptions,
+  imageUnavailable,
+  imageDisabled,
+  imageSaveError,
+  imageLimitDraft,
+  chooseImage,
+  saveImageLimit,
   params,
   loading,
   loadError,
   paramsError,
-  imageDisabled,
-  imageLimitDraft,
   load,
-  saveImageLimit,
 } = useCompactionTab();
 
 const cardClass = 'rounded-2xl border border-lx-border-subtle';
@@ -96,67 +111,97 @@ const maxTokensFill = computed(() => {
     </div>
 
     <template v-else>
-      <!-- 专用模型指定：统一分组卡片 + 细分割线，新增用途（如命令审批模型）只需追加 purposeItems -->
-      <section :class="cardClass" data-testid="model-purposes-card">
-        <div
-          v-for="(item, index) in purposeItems"
-          :key="item.key"
-          :data-testid="item.testIdCard"
-          :class="['px-4 py-3.5 space-y-2.5', index > 0 ? 'border-t border-lx-border-faint' : '']"
-        >
-          <!-- 主行：左标题/状态/说明，右统一控件（开关 + 定宽下拉） -->
+      <!-- 旁路模型：一个模型顶掉全部文本旁路用途，下面一排开关决定哪些功能真的会跑 -->
+      <section :class="cardClass" data-testid="bypass-model-card">
+        <div class="px-4 py-3.5 space-y-2.5">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-2 min-w-0">
-                <h5 class="text-xs font-medium text-lx-primary-soft truncate">{{ item.title }}</h5>
-                <span
-                  v-if="item.toggle"
-                  class="text-lx-fs-xs px-1.5 py-0.5 rounded-full border tracking-tight shrink-0"
-                  :class="item.toggle.enabled ? 'border-lx-success text-lx-success bg-lx-success-soft' : 'border-lx-border text-lx-muted'"
-                >
-                  {{ item.toggle.badgeText }}
-                </span>
-              </div>
-              <p :class="[hintClass, 'mt-0.5']">{{ item.description }}</p>
+              <h5 class="text-xs font-medium text-lx-primary-soft truncate">{{ t('settings.compaction.bypassTitle') }}</h5>
+              <p :class="[hintClass, 'mt-0.5']">{{ t('settings.compaction.bypassHelp') }}</p>
             </div>
-
-            <div class="flex items-center gap-2.5 shrink-0">
-              <button
-                v-if="item.toggle"
-                type="button"
-                role="switch"
-                :data-testid="item.toggle.testId"
-                :aria-checked="item.toggle.enabled"
-                :aria-label="item.toggle.ariaLabel"
-                :disabled="item.toggle.disabled"
-                :class="[
-                  'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50',
-                  item.toggle.enabled ? 'bg-lx-accent' : 'bg-lx-surface-active',
-                ]"
-                @click="item.toggle.onToggle(!item.toggle.enabled)"
-              >
-                <span :class="['absolute h-4 w-4 rounded-full bg-lx-on-accent shadow transition', item.toggle.enabled ? 'translate-x-4' : 'translate-x-1']" />
-              </button>
-
-              <div v-if="item.options.length" class="w-full sm:w-52 shrink-0">
-                <SettingsSelect
-                  :id="`${id}-${item.key}-model`"
-                  :label="item.chooseLabel"
-                  :model-value="item.selectedId"
-                  :options="item.options"
-                  :disabled="item.disabled"
-                  :data-testid="item.testIdSelect"
-                  @update:model-value="item.onSelect"
-                />
-              </div>
+            <div v-if="bypassOptions.length" class="w-full sm:w-52 shrink-0">
+              <SettingsSelect
+                :id="`${id}-bypass-model`"
+                :label="t('settings.compaction.bypassChoose')"
+                :model-value="bypassSelectedId"
+                :options="bypassOptions"
+                :disabled="bypassDisabled"
+                data-testid="bypass-model-select"
+                @update:model-value="chooseBypass"
+              />
             </div>
           </div>
 
-          <!-- 专属附属配置扩展槽：生图每日/单轮调用上限（用缩进子容器明确归属于生图模型，避免误解为全局限制） -->
-          <div
-            v-if="item.key === 'image'"
-            class="flex items-center justify-between gap-4 rounded-xl border border-lx-border-faint bg-lx-surface-sunken px-3.5 py-2.5"
-          >
+          <p v-if="bypassNotConfigured" class="text-lx-fs-sm text-lx-warning" data-testid="bypass-missing-model-warning">
+            {{ t('settings.compaction.bypassNotConfigured') }}
+          </p>
+          <p v-if="bypassUnavailable" class="text-lx-fs-sm text-lx-warning">{{ t('settings.compaction.bypassUnavailable') }}</p>
+          <p v-if="bypassMissingKey" class="text-lx-fs-sm text-lx-warning">{{ t('settings.compaction.bypassMissingKey') }}</p>
+          <p v-if="bypassSaveError || switchError" class="text-lx-fs-sm text-lx-danger" role="alert">
+            {{ bypassSaveError || switchError }}
+          </p>
+          <div v-if="readyModelsEmpty">
+            <div class="text-xs text-lx-secondary">{{ t('settings.compaction.empty') }}</div>
+            <p :class="[hintClass, 'mt-1']">{{ t('settings.compaction.emptyHelp') }}</p>
+            <button type="button" :class="[ghostBtnClass, 'mt-2']" @click="emit('openModels')">
+              {{ t('settings.compaction.addModel') }}
+            </button>
+          </div>
+
+          <!-- 功能开关：开关只表示「要不要跑」，模型配置另算，未配好时上方的警告说明后果 -->
+          <div class="pt-2 border-t border-lx-border-faint">
+            <div
+              v-for="(item, index) in bypassSwitches"
+              :key="item.key"
+              :class="['flex items-center justify-between gap-4 py-2', index > 0 ? 'border-t border-lx-border-faint' : '']"
+              :data-testid="`${item.testId}-row`"
+            >
+              <div class="min-w-0">
+                <h5 class="text-xs font-medium text-lx-primary-soft">{{ item.title }}</h5>
+                <p :class="[hintClass, 'mt-0.5']">{{ item.description }}</p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                :data-testid="item.testId"
+                :aria-checked="item.enabled"
+                :aria-label="item.title"
+                :disabled="item.disabled"
+                :class="[
+                  'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50',
+                  item.enabled ? 'bg-lx-accent' : 'bg-lx-surface-active',
+                ]"
+                @click="item.onToggle(!item.enabled)"
+              >
+                <span :class="['absolute h-4 w-4 rounded-full bg-lx-on-accent shadow transition', item.enabled ? 'translate-x-4' : 'translate-x-1']" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 生图模型：图片能力与文本模型互斥，独立成卡，模型非空即启用 -->
+      <section :class="cardClass" data-testid="image-model-card">
+        <div class="px-4 py-3.5 space-y-2.5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <h5 class="text-xs font-medium text-lx-primary-soft truncate">{{ t('settings.compaction.imageTitle') }}</h5>
+              <p :class="[hintClass, 'mt-0.5']">{{ t('settings.compaction.imageHelp') }}</p>
+            </div>
+            <div v-if="imageOptions.length" class="w-full sm:w-52 shrink-0">
+              <SettingsSelect
+                :id="`${id}-image-model`"
+                :label="t('settings.compaction.imageChoose')"
+                :model-value="imageSelectedId"
+                :options="imageOptions"
+                :disabled="imageDisabled"
+                data-testid="image-model-select"
+                @update:model-value="chooseImage"
+              />
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between gap-4 rounded-xl border border-lx-border-faint bg-lx-surface-sunken px-3.5 py-2.5">
             <div class="min-w-0">
               <label :for="`${id}-image-limit`" class="block text-xs font-medium text-lx-secondary">{{ t('settings.compaction.imageLimit') }}</label>
               <p :class="[hintClass, 'mt-0.5']">{{ t('settings.compaction.imageLimitHelp') }}</p>
@@ -176,14 +221,9 @@ const maxTokensFill = computed(() => {
             />
           </div>
 
-          <!-- 无可用模型时的引导与行内警告/错误 -->
-          <div v-if="item.emptyText && item.showAddModelGuide" class="text-xs space-y-1">
-            <div class="text-lx-secondary">{{ item.emptyText }}</div>
-            <p v-if="item.emptyHelp" :class="hintClass">{{ item.emptyHelp }}</p>
-          </div>
-          <p v-for="warning in item.warnings" :key="warning" class="text-lx-fs-sm text-lx-warning">{{ warning }}</p>
-          <p v-if="item.error" class="text-lx-fs-sm text-lx-danger" role="alert">{{ item.error }}</p>
-          <div v-if="item.showAddModelGuide">
+          <p v-if="imageUnavailable" class="text-lx-fs-sm text-lx-warning">{{ t('settings.compaction.imageUnavailable') }}</p>
+          <p v-if="imageSaveError" class="text-lx-fs-sm text-lx-danger" role="alert">{{ imageSaveError }}</p>
+          <div v-if="imageOptions.length === 1">
             <button type="button" :class="ghostBtnClass" @click="emit('openModels')">{{ t('settings.compaction.addModel') }}</button>
           </div>
         </div>

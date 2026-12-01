@@ -11,6 +11,7 @@ import com.summit.core.runtime.loop.ExecutionRepository;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.utils.TokenEstimatorTestSupport;
+import com.summit.dp.user_configs.domain.model.BypassFeature;
 import com.summit.dp.workflow.infrastructure.tools.file.record.FileRecord;
 import com.summit.dp.workflow.infrastructure.tools.file.record.FileRecordManager;
 import com.summit.dp.workspace.domain.model.Workspace;
@@ -66,20 +67,16 @@ class MemoryDistillationServiceTest {
     }
 
     @Test
-    void skipsWhenDisabledOrCompactModelMissingOrThresholdNotMet() {
+    void skipsWhenBypassInactiveOrThresholdNotMet() {
         assertEquals(20, new MemorySettings().getDistill().getMinToolCalls());
         MemoryDistillationService service = service();
 
-        when(compactClient.isAutoDistillEnabled()).thenReturn(false);
+        // 旁路开关关闭与旁路模型未配置由同一个判据覆盖：不发起任何沉淀。
+        when(compactClient.isActive(BypassFeature.MEMORY_DISTILL)).thenReturn(false);
         service.distill("100", 1L);
         verifyNoInteractions(executionRepository);
 
-        when(compactClient.isAutoDistillEnabled()).thenReturn(true);
-        when(compactClient.hasCompactModel()).thenReturn(false);
-        service.distill("100", 1L);
-        verifyNoInteractions(executionRepository);
-
-        when(compactClient.hasCompactModel()).thenReturn(true);
+        when(compactClient.isActive(BypassFeature.MEMORY_DISTILL)).thenReturn(true);
         when(sessionRepository.findById(1L)).thenReturn(Optional.of(Session.builder().id(1L).workspaceId(2L).build()));
         when(workspaceRepository.findById(2L)).thenReturn(Optional.of(new Workspace(2L, "proj", projectDir.toString())));
         when(executionRepository.findById("100")).thenReturn(Optional.of(executionWithCalls(1)));
@@ -96,8 +93,7 @@ class MemoryDistillationServiceTest {
         String initialWiki = "# 记忆系统\n\n- 已有规则";
         Files.writeString(existingWiki, initialWiki, StandardCharsets.UTF_8);
 
-        when(compactClient.isAutoDistillEnabled()).thenReturn(true);
-        when(compactClient.hasCompactModel()).thenReturn(true);
+        when(compactClient.isActive(BypassFeature.MEMORY_DISTILL)).thenReturn(true);
         when(sessionRepository.findById(1L)).thenReturn(Optional.of(Session.builder().id(1L).workspaceId(2L).build()));
         when(workspaceRepository.findById(2L)).thenReturn(Optional.of(new Workspace(2L, "proj", projectDir.toString())));
         when(executionRepository.findById("200")).thenReturn(Optional.of(executionWithCalls(1)));
@@ -149,8 +145,7 @@ class MemoryDistillationServiceTest {
     @Test
     void overLimitDistilledUserMemoryTriggersCompactionOnceAndGivesUpIfStillOverLimit() throws Exception {
         settings.getUser().setMaxTokens(30);
-        when(compactClient.isAutoDistillEnabled()).thenReturn(true);
-        when(compactClient.hasCompactModel()).thenReturn(true);
+        when(compactClient.isActive(BypassFeature.MEMORY_DISTILL)).thenReturn(true);
         when(sessionRepository.findById(1L)).thenReturn(Optional.of(Session.builder().id(1L).workspaceId(null).build()));
         when(executionRepository.findById("300")).thenReturn(Optional.of(executionWithCalls(3)));
         when(fileRecordManager.listRecords("300")).thenReturn(List.of());
@@ -175,8 +170,7 @@ class MemoryDistillationServiceTest {
                 "- 规则一：回复中文\n- 规则二：不改他人产物\n- 规则三：提交用 -F\n- 规则四：本条应被截断\n",
                 StandardCharsets.UTF_8);
         settings.getUser().setMaxTokens(20);
-        when(compactClient.isAutoDistillEnabled()).thenReturn(true);
-        when(compactClient.hasCompactModel()).thenReturn(true);
+        when(compactClient.isActive(BypassFeature.MEMORY_DISTILL)).thenReturn(true);
         when(sessionRepository.findById(1L)).thenReturn(Optional.of(Session.builder().id(1L).workspaceId(null).build()));
         when(executionRepository.findById("500")).thenReturn(Optional.of(executionWithCalls(3)));
         when(fileRecordManager.listRecords("500")).thenReturn(List.of());
@@ -197,8 +191,7 @@ class MemoryDistillationServiceTest {
 
     @Test
     void slicesToCurrentTurnSoPreviousTurnMessagesAndToolCallsDoNotRetrigger() {
-        when(compactClient.isAutoDistillEnabled()).thenReturn(true);
-        when(compactClient.hasCompactModel()).thenReturn(true);
+        when(compactClient.isActive(BypassFeature.MEMORY_DISTILL)).thenReturn(true);
         when(sessionRepository.findById(1L)).thenReturn(Optional.of(Session.builder().id(1L).workspaceId(null).build()));
 
         List<ToolCallRequest> oldCalls = java.util.stream.IntStream.range(0, 5)
@@ -252,8 +245,7 @@ class MemoryDistillationServiceTest {
         Files.writeString(specWiki, initialWiki, StandardCharsets.UTF_8);
         String initialUserMemory = Files.readString(userMemoryFile, StandardCharsets.UTF_8);
 
-        when(compactClient.isAutoDistillEnabled()).thenReturn(true);
-        when(compactClient.hasCompactModel()).thenReturn(true);
+        when(compactClient.isActive(BypassFeature.MEMORY_DISTILL)).thenReturn(true);
         when(sessionRepository.findById(1L)).thenReturn(Optional.of(Session.builder().id(1L).workspaceId(2L).build()));
         when(workspaceRepository.findById(2L)).thenReturn(Optional.of(new Workspace(2L, "proj", projectDir.toString())));
         when(executionRepository.findById("700")).thenReturn(Optional.of(executionWithCalls(3)));

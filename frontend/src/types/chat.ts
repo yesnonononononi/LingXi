@@ -852,19 +852,18 @@ export interface UserConfigVO {
   /** 团队最大成员数（同上，已是生效值） */
   teamSize?: number;
   /**
-   * 专用压缩模型（关联 model_config.id）；空表示沿用对话模型做摘要。
+   * 文本旁路模型（关联 model_config.id）：压缩、指令预测、会话命名、记忆沉淀共用。
    *
-   * <p>与 agentId 同构：显式传 null 才是「取消专用压缩模型」，
+   * <p>空表示未配置，所有旁路功能一律跳过；与 agentId 同构，显式传 null 才是「取消」，
    * 不带这个键表示保持原值 —— 因此类型必须允许 null。</p>
    */
-  compactModelId?: number | string | null;
-  /**
-   * 指令预测模型（关联 model_config.id）；空表示「指令预测」功能关闭。
-   *
-   * <p>与 compactModelId 独立：用户改压缩模型不该影响预测结果。显式传 null 才是关闭，
-   * 不带这个键表示保持原值。</p>
-   */
-  predicateModelId?: number | string | null;
+  bypassModelId?: number | string | null;
+  /** 旁路开关：上下文压缩；未设置时后端已归一为 false（关闭）。 */
+  bypassCompaction?: boolean;
+  /** 旁路开关：指令预测；未设置时后端已归一为 false（关闭）。 */
+  bypassPrediction?: boolean;
+  /** 旁路开关：会话命名；未设置时后端已归一为 false（关闭）。 */
+  bypassSessionNaming?: boolean;
   imageModelId?: number | string | null;
   imageGenerationMaxCalls?: number | null;
   /** 普通模型请求是否流式输出；未设置已归一为 true（流式）。 */

@@ -59,36 +59,27 @@ public class UserConfigRequest {
     private Integer teamSize;
 
     /**
-     * 本次请求是否显式带了 {@code compactModelId} 键。
+     * 本次请求是否显式带了 {@code bypassModelId} 键。
      *
-     * <p>与 {@code agentId} 同理：显式传 {@code null} 表示「取消专用压缩模型、回到沿用对话模型」，
+     * <p>与 {@code agentId} 同理：显式传 {@code null} 表示「取消旁路模型、所有旁路功能停用」，
      * 不传表示「保持原值」。两者反序列化后都是 null，只能靠 setter 有没有被调用区分。</p>
      */
-    @JsonSetter("compactModelId")
-    public void markCompactModelIdPresent(Long compactModelId) {
-        this.compactModelId = compactModelId;
-        this.compactModelIdPresent = true;
+    @JsonSetter("bypassModelId")
+    public void markBypassModelIdPresent(Long bypassModelId) {
+        this.bypassModelId = bypassModelId;
+        this.bypassModelIdPresent = true;
     }
 
-    /** 专用压缩模型ID（关联 model_config.id；空表示沿用对话模型做摘要） */
-    private Long compactModelId;
-    private boolean compactModelIdPresent;
+    /** 文本旁路模型ID（关联 model_config.id；空表示未配置，旁路功能一律跳过） */
+    private Long bypassModelId;
+    private boolean bypassModelIdPresent;
 
-    /**
-     * 本次请求是否显式带了 {@code predicateModelId} 键。
-     *
-     * <p>与 {@code compactModelId} 同理：显式传 {@code null} 表示「关闭指令预测」，
-     * 不传表示「保持原值」。</p>
-     */
-    @JsonSetter("predicateModelId")
-    public void markPredicateModelIdPresent(Long predicateModelId) {
-        this.predicateModelId = predicateModelId;
-        this.predicateModelIdPresent = true;
-    }
-
-    /** 指令预测模型ID（关联 model_config.id；空表示未启用指令预测） */
-    private Long predicateModelId;
-    private boolean predicateModelIdPresent;
+    /** 旁路开关：上下文压缩（空表示保持原值；显式布尔才是设置项） */
+    private Boolean bypassCompaction;
+    /** 旁路开关：指令预测（空表示保持原值；显式布尔才是设置项） */
+    private Boolean bypassPrediction;
+    /** 旁路开关：会话命名（空表示保持原值；显式布尔才是设置项） */
+    private Boolean bypassSessionNaming;
 
     private Long imageModelId;
     private boolean imageModelIdPresent;
@@ -101,7 +92,6 @@ public class UserConfigRequest {
     private Boolean subAgentMode;
     /** 执行收口后是否旁路自动沉淀记忆（空表示保持原值；显式布尔才是设置项） */
     private Boolean autoMemoryDistill;
-
     /** 最大重试次数（0 = 不重试；不传保持原值） */
     private Integer modelMaxRetries;
     /** 最大重试间隔毫秒数（不传保持原值） */

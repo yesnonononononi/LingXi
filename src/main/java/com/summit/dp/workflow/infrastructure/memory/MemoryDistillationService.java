@@ -1,5 +1,6 @@
 package com.summit.dp.workflow.infrastructure.memory;
 
+import com.summit.dp.user_configs.domain.model.BypassFeature;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -7,8 +8,8 @@ import org.springframework.stereotype.Component;
 /**
  * 执行收口后的旁路记忆沉淀编排入口。
  *
- * <p>依次执行：开关与压缩模型门禁 → 提取检查点与文件修改 → 工具/编辑触发阈值门禁 →
- * 专用压缩模型 JSON 抽取 → 落盘工作记忆与用户长期记忆（超限最多单次精简）。</p>
+ * <p>依次执行：旁路开关与模型门禁 → 提取检查点与文件修改 → 工具/编辑触发阈值门禁 →
+ * 旁路模型 JSON 抽取 → 落盘工作记忆与用户长期记忆（超限最多单次精简）。</p>
  *
  * <p>项目模块 wiki 不在旁路职责内：主模型持有完整会话与篇目正文，由它在对话中维护。</p>
  *
@@ -28,11 +29,8 @@ public class MemoryDistillationService {
 
     public void distill(String executionId, Long sessionId) {
         try {
-            if (!compactModelClient.isAutoDistillEnabled()) {
-                return;
-            }
-            if (!compactModelClient.hasCompactModel()) {
-                log.debug("自动记忆沉淀跳过：未配置专用压缩模型 executionId={}", executionId);
+            if (!compactModelClient.isActive(BypassFeature.MEMORY_DISTILL)) {
+                log.debug("自动记忆沉淀跳过：旁路开关关闭或旁路模型未配置 executionId={}", executionId);
                 return;
             }
             MemoryDistillationContextLoader.DistillationContext context =
