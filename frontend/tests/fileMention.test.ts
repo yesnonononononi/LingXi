@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {computed, nextTick, ref} from 'vue';
 import {
+  classifyLocalFile,
   composeMentionPathBlocks,
   isFileMentionTrigger,
   isSupportedMentionImage,
@@ -33,17 +34,72 @@ test('resolveFileMentionQuery 与 stripFileMentionTrigger：选中后移除 @关
   assert.equal(end.caret, 0);
 });
 
-test('isSupportedMentionImage 与 composeMentionPathBlocks 格式校验', () => {
+test('isSupportedMentionImage / classifyLocalFile 与 composeMentionPathBlocks 格式校验', () => {
   assert.equal(isSupportedMentionImage('assets/a.PNG'), true);
   assert.equal(isSupportedMentionImage('assets/a.webp'), true);
   assert.equal(isSupportedMentionImage('src/main.ts'), false);
   assert.equal(isSupportedMentionImage('assets/icon.svg'), false);
+  // 上传入口的唯一分流判据：图片扩展名之外一律按文本引用
+  assert.equal(classifyLocalFile('截图.PNG'), 'image');
+  assert.equal(classifyLocalFile('运行日志.log'), 'file');
+  assert.equal(classifyLocalFile('没有扩展名'), 'file');
 
   const block = composeMentionPathBlocks([
-    { relativePath: 'logs/big.log', absolutePath: 'D:\\repo\\logs\\big.log', size: 120_000 },
+    { displayPath: 'logs/big.log', absolutePath: 'D:\\repo\\logs\\big.log', size: 120_000 },
   ]);
   assert.match(block, /\[文件引用: logs\/big\.log\]/);
   assert.match(block, /绝对路径: D:\\repo\\logs\\big\.log/);
+});
+
+test('addLocalFiles：按扩展名分流，文本按绝对路径进引用列表、图片原样退回草稿上传', async t => {
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const asked: string[] = [];
+  const mountWindow = (withPathForFile: boolean) => {
+    (globalThis as { window: unknown }).window = {
+      location: { origin: 'http://localhost:8088' },
+      localStorage: { getItem: () => null },
+      electronAPI: withPathForFile
+        ? {
+          pathForFile: (file: File) => {
+            asked.push(file.name);
+            return `D:\\downloads\\${file.name}`;
+          },
+        }
+        : {},
+    };
+  };
+  mountWindow(true);
+  t.after(() => {
+    if (prevWindow === undefined) delete (globalThis as { window?: unknown }).window;
+    else (globalThis as { window?: unknown }).window = prevWindow;
+  });
+
+  const mention = useChatFileMentions({
+    sessionId: () => '1',
+    workspaceId: () => '7',
+    maxInputChars: ref(500),
+    maxImages: ref(5),
+    canAttachImages: computed(() => true),
+    currentImageCount: () => 0,
+    uploadDraftImage: async file => ({id: 'img-1', name: file.name}),
+  });
+
+  const images = mention.addLocalFiles([
+    new File(['x'], 'shot.PNG', {type: 'image/png'}),
+    new File(['log'], 'run.log', {type: 'text/plain'}),
+  ]);
+  assert.equal(images.length, 1, '图片要交回调用方走草稿上传');
+  assert.equal(images[0]?.name, 'shot.PNG');
+  assert.deepEqual(mention.mentionedFiles.value,
+    [{path: 'D:\\downloads\\run.log', name: 'run.log', kind: 'file'}], '文本文件按绝对路径进引用列表');
+  assert.deepEqual(asked, ['run.log'], '走图片链路的文件不该白问一次路径');
+
+  // 浏览器端没有 pathForFile：文本文件明确报桌面端限制，而不是静默丢掉用户选的文件。
+  mountWindow(false);
+  assert.deepEqual(mention.addLocalFiles([new File(['a'], 'notes.md')]), []);
+  assert.match(mention.resolveError.value, /桌面端/);
+  // 但图片不需要路径，浏览器端照旧走草稿上传。
+  assert.equal(mention.addLocalFiles([new File(['p'], 'pic.png')]).length, 1);
 });
 
 test('useChatFileMentions：发送时内联 <=100KB、大文件附绝对路径、图片走草稿上传，且超限零上传拒绝', async t => {

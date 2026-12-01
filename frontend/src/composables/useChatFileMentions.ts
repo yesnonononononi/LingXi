@@ -5,7 +5,9 @@ import {getApiBaseUrl} from '../utils/apiConfig';
 import {t} from '../i18n';
 import {composeMessageWithDocuments, createPastedDocument, type PastedDocument} from '../utils/pastedDocument';
 import {
+  classifyLocalFile,
   composeMentionPathBlocks,
+  isAbsoluteLocalPath,
   isSupportedMentionImage,
   resolveFileMentionQuery,
   type MentionedWorkspaceFile,
@@ -27,6 +29,13 @@ export type ResolveMentionsResult =
   | { ok: false; error: string };
 
 const SEARCH_DEBOUNCE_MS = 260;
+
+/** 展示用路径：工作区引用保持相对路径，本机绝对路径只留文件名（整条 `C:\...` 塞进提示词/卡片没法读）。 */
+function displayPathOf(path: string): string {
+  if (!isAbsoluteLocalPath(path)) return path;
+  const segments = path.split(/[\\/]/).filter(Boolean);
+  return segments[segments.length - 1] ?? path;
+}
 
 /**
  * 管理输入区 `@` 文件搜索菜单、已选文件列表及发送前统一读盘/校验链路。
@@ -173,7 +182,7 @@ export function useChatFileMentions(options: UseChatFileMentionsOptions) {
     activeIndex.value = (activeIndex.value + delta + len) % len;
   };
 
-  const addFile = (entry: WorkspaceDirEntry): void => {
+  const addFile = (entry: {path: string; name: string}): void => {
     resolveError.value = '';
     if (mentionedFiles.value.some(item => item.path === entry.path)) return;
     mentionedFiles.value.push({
@@ -181,6 +190,35 @@ export function useChatFileMentions(options: UseChatFileMentionsOptions) {
       name: entry.name,
       kind: isSupportedMentionImage(entry.path) ? 'image' : 'file',
     });
+  };
+
+  /**
+   * 系统文件选择器/拖拽拿到的本机文件：取绝对路径后并入引用列表。
+   *
+   * <p>与 `@` 搜索共用同一份 `mentionedFiles`，发送时走同一条 `resolveForSend` —— 文本文件内联成文档块、
+   * 超过 100 KB 给绝对路径、图片仍走草稿上传。路径只能由 preload 的 `pathForFile` 取（渲染层没有 `File.path`），
+   * 取不到就是浏览器环境，直接给桌面端提示。</p>
+   */
+  const addLocalFiles = (files: File[]): File[] => {
+    resolveError.value = '';
+    // 先按扩展名分流：图片回给调用方走草稿上传，根本不需要路径。
+    const images = files.filter(file => classifyLocalFile(file.name) === 'image');
+    const texts = files.filter(file => classifyLocalFile(file.name) === 'file');
+    if (texts.length === 0) return images;
+    const pathForFile = typeof window !== 'undefined' ? window.electronAPI?.pathForFile : undefined;
+    if (!pathForFile) {
+      resolveError.value = t('chat.input.fileMentionDesktopRequired');
+      return images;
+    }
+    for (const file of texts) {
+      const path = pathForFile(file);
+      if (!path) {
+        resolveError.value = t('chat.input.fileMentionDesktopRequired');
+        continue;
+      }
+      addFile({path, name: file.name || displayPathOf(path)});
+    }
+    return images;
   };
 
   const removeFile = (index: number): void => {
@@ -257,10 +295,10 @@ export function useChatFileMentions(options: UseChatFileMentionsOptions) {
           return { ok: false, error: err };
         }
         if (res.data.mode === 'inline') {
-          inlineDocs.push(createPastedDocument(res.data.content, { title: entry.path }));
+          inlineDocs.push(createPastedDocument(res.data.content, { title: displayPathOf(entry.path) }));
         } else {
           pathRefs.push({
-            relativePath: entry.path,
+            displayPath: displayPathOf(entry.path),
             absolutePath: res.data.path,
             size: res.data.size,
           });
@@ -359,6 +397,7 @@ export function useChatFileMentions(options: UseChatFileMentionsOptions) {
     syncWithInput,
     navigate,
     addFile,
+    addLocalFiles,
     removeFile,
     clearFiles,
     resolveForSend,

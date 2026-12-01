@@ -1,6 +1,13 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('electronAPI', {
+  /**
+   * 选中的本地文件 → 磁盘绝对路径。
+   *
+   * <p>Electron 32 起渲染层的 `File.path` 已删除，路径只能由 preload 用 `webUtils.getPathForFile` 取；
+   * 拿不到绝对路径就无法走「按路径读盘」的引用链路（文本文件附件的唯一入口）。</p>
+   */
+  pathForFile: (file) => webUtils.getPathForFile(file),
   previewFile: (request) => ipcRenderer.invoke('file-preview:read', request),
   openFile: (request) => ipcRenderer.invoke('file-preview:open', request),
   revealFile: (request) => ipcRenderer.invoke('file-preview:reveal', request),

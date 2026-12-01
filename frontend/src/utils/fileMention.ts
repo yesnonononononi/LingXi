@@ -18,7 +18,8 @@ export interface MentionedWorkspaceFile {
 }
 
 export interface MentionPathReference {
-  relativePath: string;
+  /** 提示词里展示用的路径：工作区引用给相对路径，上传进来的本地文件给文件名。 */
+  displayPath: string;
   absolutePath: string;
   size: number;
 }
@@ -91,6 +92,21 @@ export function stripFileMentionTrigger(
 /** 为超过 100 KB 的文件生成绝对路径引用块。 */
 export function composeMentionPathBlocks(refs: MentionPathReference[]): string {
   return refs
-    .map(ref => `[文件引用: ${ref.relativePath}]\n绝对路径: ${ref.absolutePath}（超过 100 KB，请按绝对路径按需读取）`)
+    .map(ref => `[文件引用: ${ref.displayPath}]\n绝对路径: ${ref.absolutePath}（超过 100 KB，请按绝对路径按需读取）`)
     .join('\n\n');
+}
+
+/** 本机绝对路径判据：Windows 盘符或 POSIX 开头斜杠（上传进来的路径只可能是这两种）。 */
+export function isAbsoluteLocalPath(path: string): boolean {
+  return /^[A-Za-z]:[\\/]/.test(path) || path.startsWith('/');
+}
+
+/**
+ * 从系统文件选择器拿到的文件属于哪一类：图片走草稿上传，其余一律按文本引用。
+ *
+ * <p>只有一个判据（扩展名）。二进制文件由主进程 `readMentionFile` 在发送时拒绝，
+ * 前端不维护 MIME 白名单 —— 两套判据必然会分叉。</p>
+ */
+export function classifyLocalFile(name: string): MentionFileKind {
+  return isSupportedMentionImage(name) ? 'image' : 'file';
 }

@@ -140,6 +140,8 @@ export interface ElectronShortcutsAPI {
 
 export interface ElectronAPI {
 
+  /** 选中的本地文件 → 磁盘绝对路径（Electron 32+ 已无 `File.path`）。 */
+  pathForFile?: (file: File) => string;
   previewFile?: (request: FilePreviewIpcRequest) => Promise<NativeFileResult<FilePreviewPayload>>;
   openFile?: (request: FilePreviewIpcRequest) => Promise<NativeFileResult<void>>;
   revealFile?: (request: RevealFileRequest) => Promise<NativeFileResult<void>>;

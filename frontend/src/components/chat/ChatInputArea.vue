@@ -511,15 +511,23 @@ const handlePaste = (e: ClipboardEvent) => {
   }
 };
 
+/**
+ * 系统文件选择器结果：图片进草稿上传，其余按文本文件走引用链路。
+ *
+ * <p>只保留一个入口（菜单「上传文件」）与一个判据（`addLocalFiles` 里的扩展名分类）——
+ * 图片的草稿上传、文本的内联文档、>100 KB 的路径引用都由各自既有链路处理，这里不做二次校验。</p>
+ */
 const handleFileChange = (e: Event) => {
   const target = e.target as HTMLInputElement;
-  processImageFiles(Array.from(target.files ?? []));
+  const files = Array.from(target.files ?? []);
   target.value = '';
+  if (!files.length) return;
+  const images = fileMention.addLocalFiles(files);
+  if (images.length) void processImageFiles(images);
+  focusInput();
 };
 
-const triggerUpload = () => {
-  if (canAttach.value) fileInputRef.value?.click();
-};
+const triggerUpload = () => fileInputRef.value?.click();
 
 // 仅在没有任何消息记录的新会话中允许切换项目目录
 const allowWorkspaceChange = computed(() => {
@@ -2481,7 +2489,7 @@ defineExpose({
                 :plugins="registeredPlugins"
                 :plugin-busy="pluginBusy"
                 :initial-group="plusMenuInitialGroup"
-                @upload-image="triggerUpload"
+                @upload-file="triggerUpload"
                 @update-mode="handlePlusUpdateMode"
                 @select-team="handlePlusSelectTeam"
                 @create-team="handlePlusCreateTeam"
@@ -2496,11 +2504,12 @@ defineExpose({
             </SlotOutlet>
           </div>
 
-          <!-- 隐藏的文件输入：入口只剩「+」菜单的「添加文件」，工具栏不再挂第二个上传按钮 -->
+          <!-- 隐藏的文件输入：入口只剩「+」菜单的「上传文件」，工具栏不再挂第二个上传按钮。
+               不写 accept：文本文件类型太多（.md/.log/.json/各种源码），白名单只会漏；
+               选进来的图片与文本按扩展名在 handleFileChange 里分流，二进制由主进程拒绝。 -->
           <input
             ref="fileInputRef"
             type="file"
-            accept="image/*"
             multiple
             class="hidden"
             @change="handleFileChange"

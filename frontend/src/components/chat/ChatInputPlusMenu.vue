@@ -63,7 +63,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  (e: 'uploadImage'): void;
+  (e: 'uploadFile'): void;
   (e: 'updateMode', mode: ChatMode): void;
   (e: 'selectTeam', teamId: string | number | null): void;
   (e: 'createTeam'): void;
@@ -268,8 +268,8 @@ const runPluginToggle = (plugin: RegisteredPluginInfo): void => {
           data-slot="chat-input-plus-submenu"
           role="menu"
         >
-          <button type="button" :class="ROW" @click="emit('uploadImage')">
-            <span class="truncate text-lx-primary">{{ t('chat.input.plusUploadImage') }}</span>
+          <button type="button" :class="ROW" @click="emit('uploadFile')">
+            <span class="truncate text-lx-primary">{{ t('chat.input.plusUploadFile') }}</span>
           </button>
           <p class="px-2 py-1 text-xs leading-relaxed" :class="MUTED">{{ t('chat.input.plusPasteHint') }}</p>
         </div>
