@@ -6,15 +6,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * 工具身份来自调用 ID，响应身份与请求位置用于排序，结果以工具视图为准。
  *
- * <p><b>位置参数已过多（19 个），后续新增字段前应先改 Builder 或嵌套 record。</b>
- * 现在每加一个「工具自报摘要」字段都要改这里 + {@code TurnViewAssembler.buildToolBlock}
- * 那一长串位置实参，靠顺序对齐，编译期只能挡住数量变化、挡不住顺序写错。
- * 本次只按要求追加，未做该重构。</p>
- *
- * <p>完整字段顺序（位置参数 1..19）：
- * {@code blockId, responseId, order, status, toolCallId, toolName, arguments, output,
- * plusLines, minusLines, version, oldStartLine, oldEndLine, newStartLine, newEndLine,
- * fileRecordId, executionId, exitCode, truncated}。</p>
+ * <p>字段多达 19 个，全部具名装配，统一走 {@link #builder()}：位置参数的顺序错位
+ * 编译期抓不到，Builder 让「哪个值给哪个字段」在调用点就写明。</p>
  */
 public record ToolBlock(
         @JsonProperty("blockId") String blockId,
@@ -62,6 +55,11 @@ public record ToolBlock(
         return "tool:" + toolCallId;
     }
 
+    /** 具名装配入口。 */
+    public static Builder builder() {
+        return new Builder();
+    }
+
     @Override
     public String getBlockId() {
         return blockId;
@@ -86,5 +84,138 @@ public record ToolBlock(
     @Override
     public String getStatus() {
         return status;
+    }
+
+    /**
+     * 字段具名装配器。
+     *
+     * <p>只负责摆放：不填默认值、不校验、不兜底 —— 没赋值的引用字段就该是 {@code null}，
+     * 语义由调用方（{@code TurnViewAssembler}）决定。</p>
+     */
+    public static final class Builder {
+
+        private String blockId;
+        private String responseId;
+        private int order;
+        private String status;
+        private String toolCallId;
+        private String toolName;
+        private String arguments;
+        private String output;
+        private Integer plusLines;
+        private Integer minusLines;
+        private Long version;
+        private Integer oldStartLine;
+        private Integer oldEndLine;
+        private Integer newStartLine;
+        private Integer newEndLine;
+        private String fileRecordId;
+        private String executionId;
+        private Integer exitCode;
+        private Boolean truncated;
+
+        private Builder() {
+        }
+
+        public Builder blockId(String blockId) {
+            this.blockId = blockId;
+            return this;
+        }
+
+        public Builder responseId(String responseId) {
+            this.responseId = responseId;
+            return this;
+        }
+
+        public Builder order(int order) {
+            this.order = order;
+            return this;
+        }
+
+        public Builder status(String status) {
+            this.status = status;
+            return this;
+        }
+
+        public Builder toolCallId(String toolCallId) {
+            this.toolCallId = toolCallId;
+            return this;
+        }
+
+        public Builder toolName(String toolName) {
+            this.toolName = toolName;
+            return this;
+        }
+
+        public Builder arguments(String arguments) {
+            this.arguments = arguments;
+            return this;
+        }
+
+        public Builder output(String output) {
+            this.output = output;
+            return this;
+        }
+
+        public Builder plusLines(Integer plusLines) {
+            this.plusLines = plusLines;
+            return this;
+        }
+
+        public Builder minusLines(Integer minusLines) {
+            this.minusLines = minusLines;
+            return this;
+        }
+
+        public Builder version(Long version) {
+            this.version = version;
+            return this;
+        }
+
+        public Builder oldStartLine(Integer oldStartLine) {
+            this.oldStartLine = oldStartLine;
+            return this;
+        }
+
+        public Builder oldEndLine(Integer oldEndLine) {
+            this.oldEndLine = oldEndLine;
+            return this;
+        }
+
+        public Builder newStartLine(Integer newStartLine) {
+            this.newStartLine = newStartLine;
+            return this;
+        }
+
+        public Builder newEndLine(Integer newEndLine) {
+            this.newEndLine = newEndLine;
+            return this;
+        }
+
+        public Builder fileRecordId(String fileRecordId) {
+            this.fileRecordId = fileRecordId;
+            return this;
+        }
+
+        public Builder executionId(String executionId) {
+            this.executionId = executionId;
+            return this;
+        }
+
+        public Builder exitCode(Integer exitCode) {
+            this.exitCode = exitCode;
+            return this;
+        }
+
+        public Builder truncated(Boolean truncated) {
+            this.truncated = truncated;
+            return this;
+        }
+
+        public ToolBlock build() {
+            return new ToolBlock(blockId, responseId, order, status, toolCallId, toolName, arguments,
+                    output, plusLines, minusLines, version, oldStartLine, oldEndLine, newStartLine,
+                    newEndLine, fileRecordId, executionId, exitCode, truncated);
+        }
     }
 }

@@ -29,10 +29,23 @@ class BlockSerializationTest {
                 ThinkingBlock.identity("9007199254740993"), "9007199254740993", 0, BlockStatus.COMPLETE, "思考内容");
         TextBlock body = new TextBlock(
                 TextBlock.identity("9007199254740993"), "9007199254740993", 1, BlockStatus.COMPLETE, true, "正文");
-        ToolBlock tool = new ToolBlock(
-                ToolBlock.identity("call_1"), null, 2, BlockStatus.TOOL_COMPLETED,
-                "call_1", "read_file", "{\"path\":\"a\"}", "文件内容", 3, 0, 7L,
-                0, 0, 0, 0, null, "900", null, null);
+        ToolBlock tool = ToolBlock.builder()
+                .blockId(ToolBlock.identity("call_1"))
+                .order(2)
+                .status(BlockStatus.TOOL_COMPLETED)
+                .toolCallId("call_1")
+                .toolName("read_file")
+                .arguments("{\"path\":\"a\"}")
+                .output("文件内容")
+                .plusLines(3)
+                .minusLines(0)
+                .version(7L)
+                .oldStartLine(0)
+                .oldEndLine(0)
+                .newStartLine(0)
+                .newEndLine(0)
+                .executionId("900")
+                .build();
         return new TurnViewVO(700L, 800L, BlockStatus.TURN_COMPLETED, 5L, "用户提问",
                 List.of(),
                 List.of(thinking, body, tool), null, 9007199254740993L);

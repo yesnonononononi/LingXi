@@ -223,24 +223,37 @@ public class TurnViewAssembler {
     private ToolBlock buildToolBlock(String responseId, int order, ToolCallRequest request, ToolFacts facts) {
         String toolCallId = request.id();
         if (facts == null) {
-            return new ToolBlock(ToolBlock.identity(toolCallId), responseId, order,
-                    BlockStatus.TOOL_STARTED, toolCallId, request.name(), request.arguments(),
-                    null, null, null, null, null, null, null, null, null, null, null, null);
+            return ToolBlock.builder()
+                    .blockId(ToolBlock.identity(toolCallId))
+                    .responseId(responseId)
+                    .order(order)
+                    .status(BlockStatus.TOOL_STARTED)
+                    .toolCallId(toolCallId)
+                    .toolName(request.name())
+                    .arguments(request.arguments())
+                    .build();
         }
         FileEditRange fileEdit = facts.fileEdit();
         CommandOutput commandOutput = facts.commandOutput();
-        return new ToolBlock(ToolBlock.identity(toolCallId), responseId, order,
-                toolBlockStatusResolver.resolve(facts.status(), facts.rawOutput()), toolCallId,
-                facts.toolName() == null ? request.name() : facts.toolName(),
-                request.arguments(), facts.rawOutput(), null, null, facts.version(),
-                fileEdit == null ? null : fileEdit.oldStartLine(),
-                fileEdit == null ? null : fileEdit.oldEndLine(),
-                fileEdit == null ? null : fileEdit.newStartLine(),
-                fileEdit == null ? null : fileEdit.newEndLine(),
-                fileEdit == null ? null : fileEdit.recordId(),
-                facts.executionId(),
-                commandOutput == null ? null : commandOutput.exitCode(),
-                commandOutput == null ? null : commandOutput.truncated());
+        return ToolBlock.builder()
+                .blockId(ToolBlock.identity(toolCallId))
+                .responseId(responseId)
+                .order(order)
+                .status(toolBlockStatusResolver.resolve(facts.status(), facts.rawOutput()))
+                .toolCallId(toolCallId)
+                .toolName(facts.toolName() == null ? request.name() : facts.toolName())
+                .arguments(request.arguments())
+                .output(facts.rawOutput())
+                .version(facts.version())
+                .oldStartLine(fileEdit == null ? null : fileEdit.oldStartLine())
+                .oldEndLine(fileEdit == null ? null : fileEdit.oldEndLine())
+                .newStartLine(fileEdit == null ? null : fileEdit.newStartLine())
+                .newEndLine(fileEdit == null ? null : fileEdit.newEndLine())
+                .fileRecordId(fileEdit == null ? null : fileEdit.recordId())
+                .executionId(facts.executionId())
+                .exitCode(commandOutput == null ? null : commandOutput.exitCode())
+                .truncated(commandOutput == null ? null : commandOutput.truncated())
+                .build();
     }
 
     /**
