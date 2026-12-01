@@ -13,8 +13,12 @@ import org.springframework.core.env.Environment;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.Statement;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 
@@ -57,6 +61,25 @@ class LocalDevelopmentLauncherTest {
                 assertTrue(environment.getProperty("lingxi.config." + key + ".path").startsWith(root + "/config/"));
             }
             assertEquals(root + "/config", environment.getProperty("lingxi.config.sandbox-security.directory"));
+            String devUrl = environment.getProperty("spring.datasource.url");
+            assertTrue(devUrl != null && devUrl.contains("AUTO_SERVER=TRUE"),
+                    "开发配置必须开启 AUTO_SERVER=TRUE，实际=" + devUrl);
+            assertFalse(devUrl.contains("FILE_LOCK=FS"),
+                    "AUTO_SERVER=TRUE 不能与 FILE_LOCK=FS 共存，实际=" + devUrl);
+            assertFalse(devUrl.contains("DB_CLOSE_ON_EXIT=FALSE"),
+                    "AUTO_SERVER=TRUE 不能与 DB_CLOSE_ON_EXIT=FALSE 共存，实际=" + devUrl);
+            assertTrue(devUrl.startsWith("jdbc:h2:file:" + root + "/data/lingxi-h2;"),
+                    "开发库 URL 必须指向隔离开发目录，实际=" + devUrl);
+            try (Connection first = DriverManager.getConnection(devUrl, "", "")) {
+                try (Connection second = DriverManager.getConnection(devUrl, "", "");
+                     Statement query = second.createStatement()) {
+                    assertTrue(query.executeQuery("SELECT 1").next(), "混合模式下第二连接必须可查询");
+                } finally {
+                    try (Statement shutdown = first.createStatement()) {
+                        shutdown.execute("SHUTDOWN");
+                    }
+                }
+            }
         }
     }
 
@@ -73,6 +96,11 @@ class LocalDevelopmentLauncherTest {
             assertEquals("8088", context.getEnvironment().getProperty("server.port"));
             assertEquals(temporary.resolve("packaged-home") + "/.lingxi/data",
                     context.getEnvironment().getProperty("lingxi.data.dir"));
+            String packagedUrl = context.getEnvironment().getProperty("spring.datasource.url");
+            assertTrue(packagedUrl != null && packagedUrl.contains("AUTO_SERVER=FALSE"),
+                    "安装包配置必须保持 AUTO_SERVER=FALSE，实际=" + packagedUrl);
+            assertTrue(packagedUrl.contains("FILE_LOCK=FS"),
+                    "安装包配置必须保持 FILE_LOCK=FS，实际=" + packagedUrl);
         }
     }
 

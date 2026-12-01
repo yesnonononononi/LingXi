@@ -2,6 +2,12 @@
 server:
   port: 8089
 
+spring:
+  datasource:
+    # 开发模式启用 H2 混合模式，允许后端运行时由 IDEA / CLI 等外部工具并发查库；
+    # H2 要求 AUTO_SERVER=TRUE 使用默认文件锁且不能与 FILE_LOCK=FS、DB_CLOSE_ON_EXIT=FALSE 共存；安装包仍走 application.yaml 的单实例配置。
+    url: jdbc:h2:file:${lingxi.data.dir}/lingxi-h2;AUTO_SERVER=TRUE;WRITE_DELAY=0;TRACE_LEVEL_FILE=0;INIT=SET TIME ZONE 'UTC'
+
 lingxi:
   development:
     directory: ${user.dir}/.lingxi/development
