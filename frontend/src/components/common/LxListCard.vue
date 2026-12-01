@@ -26,15 +26,17 @@ const props = withDefaults(
   {highlight: false}
 );
 
+// 普通态卡片与弹窗底色同源（亮白 / 暗黑），靠 1px 描边 + 投影拉开层次：
+// 旧写法用 canvas-subtle/surface-hover 压在弹窗底上，整列卡片发灰、像被蒙了一层。
 const surfaceClass = computed(() =>
   props.highlight
     ? 'bg-lx-accent-soft/60 border-lx-accent shadow-lx-1 dark:bg-lx-info/[0.08] dark:border-lx-info/50 dark:shadow-lx-glow-accent'
-    : 'bg-lx-canvas-subtle/70 border-lx-border hover:border-lx-border-strong shadow-none dark:bg-lx-surface-hover dark:border-lx-border-subtle dark:hover:border-lx-border-subtle dark:shadow-lx-2'
+    : 'bg-lx-surface border-lx-border shadow-lx-1 hover:border-lx-border-strong hover:shadow-lx-2 dark:bg-lx-canvas dark:border-lx-border-subtle dark:hover:border-lx-border-strong dark:shadow-lx-2'
 );
 </script>
 
 <template>
-  <div class="rounded-2xl border px-4 py-3.5 transition-colors" :class="surfaceClass">
+  <div class="rounded-2xl border px-4 py-3.5 transition-all" :class="surfaceClass">
     <slot name="header" />
     <slot />
     <div

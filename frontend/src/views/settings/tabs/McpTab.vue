@@ -137,7 +137,7 @@ watch(isEditingOrAddingMcp, (editing) => {
       <!-- 内置浏览器可选本地 MCP 能力开关（仅 Electron 桌面端） -->
       <div
         v-if="browserMcpSupported"
-        class="p-3.5 rounded-2xl border transition-all space-y-2 bg-lx-surface-hover border-lx-border-subtle"
+        class="p-3.5 rounded-2xl border transition-all space-y-2 bg-lx-surface border-lx-border shadow-lx-1 dark:bg-lx-canvas dark:border-lx-border-subtle dark:shadow-lx-2"
       >
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
