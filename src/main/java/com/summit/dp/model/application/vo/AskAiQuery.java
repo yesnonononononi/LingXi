@@ -11,12 +11,14 @@ package com.summit.dp.model.application.vo;
  * @param sourceRole   来源消息的角色：{@code user} / {@code assistant}；仅 {@code message} 时有意义
  * @param sessionTitle 来源会话标题，仅用于让解释贴合话题
  * @param nearbyText   选区前后的邻近文本，帮助消除指代
+ * @param fileName     来源文件名（带扩展名，不含目录）；仅代码来源有意义
  */
 public record AskAiQuery(
         String selection,
         String sourceKind,
         String sourceRole,
         String sessionTitle,
-        String nearbyText
+        String nearbyText,
+        String fileName
 ) {
 }

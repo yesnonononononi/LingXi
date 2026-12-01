@@ -29,6 +29,8 @@ public class AskAiService {
     private static final int MAX_SELECTION_LENGTH = 4000;
     /** 邻近文本上限：辅助信息，超出截断而不是报错。 */
     private static final int MAX_NEARBY_LENGTH = 800;
+    /** 文件名只做标识用，超长截断而不是整条请求失败。 */
+    private static final int MAX_FILE_NAME_LENGTH = 120;
     /** 会话标题上限：只用于贴合话题，超出截断。 */
     private static final int MAX_TITLE_LENGTH = 200;
     private static final int MAX_ANSWER_TOKENS = 2048;
@@ -104,7 +106,9 @@ public class AskAiService {
         StringBuilder content = new StringBuilder("【选中文本】\n").append(selection).append('\n');
         String origin = describeOrigin(query.sourceKind(), query.sourceRole());
         if (origin != null) {
-            content.append("\n【来源】").append(origin).append('\n');
+            // 文件名让模型认出语言与用途：同样是代码，Java 与 YAML 的解释口径完全不同
+            String fileName = clip(query.fileName(), MAX_FILE_NAME_LENGTH);
+            content.append("\n【来源】").append(fileName.isBlank() ? origin : origin + "（" + fileName + "）").append('\n');
         }
         String title = clip(query.sessionTitle(), MAX_TITLE_LENGTH);
         if (!title.isBlank()) {

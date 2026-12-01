@@ -10,13 +10,15 @@ import com.summit.dp.model.application.vo.AskAiQuery;
  * @param sourceRole   来源消息角色（user / assistant）
  * @param sessionTitle 来源会话标题
  * @param nearbyText   选区前后的邻近文本
+ * @param fileName     来源文件名（带扩展名，不含目录）
  */
 public record AskAiRequest(
         String selection,
         String sourceKind,
         String sourceRole,
         String sessionTitle,
-        String nearbyText
+        String nearbyText,
+        String fileName
 ) {
     /**
      * 转成应用层入参。
@@ -24,6 +26,6 @@ public record AskAiRequest(
      * @return 不修改任何字段的问询对象
      */
     public AskAiQuery toQuery() {
-        return new AskAiQuery(selection, sourceKind, sourceRole, sessionTitle, nearbyText);
+        return new AskAiQuery(selection, sourceKind, sourceRole, sessionTitle, nearbyText, fileName);
     }
 }

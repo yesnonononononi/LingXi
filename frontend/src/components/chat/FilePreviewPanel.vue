@@ -23,6 +23,7 @@ import {askAi} from '../../composables/useAskAi';
 import {useSidePanelWidthGuard} from '../../composables/useSidePanelWidthGuard';
 import {getApiBaseUrl} from '../../utils/apiConfig';
 import {mergeFullFileDiff, type MergedDiffLine} from '../../utils/fileDiff';
+import {buildNearbyContext} from '../../utils/codeContext';
 import type {FileDiffContext, FileDiffView} from '../../utils/filePreviewDiffView';
 import {
   canUseDiffView,
@@ -788,17 +789,19 @@ const NEARBY_LINE_RADIUS = 12;
 const NEARBY_TEXT_LIMIT = 800;
 
 /**
- * 取区间前后若干行拼成语境文本。
+ * 取区间前后若干行拼成带行号的语境文本。
+ *
+ * <p>超长时优先保选区下方的行（见 {@link buildNearbyContext}）：代码的收尾、后续链式调用
+ * 往往比前面几行更要紧，从头砍等于砍在最关键的位置。</p>
  *
  * @param range 命中区间
  * @returns 该区间的上下文原文，已按上限截断
  */
-const nearbyLinesFor = (range: LineCommentRange): string => {
-  const lines = activeLines.value;
-  const start = Math.max(0, range.start - 1 - NEARBY_LINE_RADIUS);
-  const end = Math.min(lines.length, range.end + NEARBY_LINE_RADIUS);
-  return lines.slice(start, end).join('\n').slice(0, NEARBY_TEXT_LIMIT);
-};
+const nearbyLinesFor = (range: LineCommentRange): string => buildNearbyContext(activeLines.value, {
+  range,
+  radius: NEARBY_LINE_RADIUS,
+  limit: NEARBY_TEXT_LIMIT,
+});
 
 /**
  * 行菜单「问 AI」：解释选中的那一段代码；没有选区就解释右键的那一行。
@@ -818,6 +821,8 @@ const askAiFromLineMenu = (payload: { line: number; range: LineCommentRange; sel
   void askAi({
     selectionText: selection,
     nearbyText: nearbyLinesFor(payload.range),
+    // 文件名进上下文：光说「这是代码」分不出 Java 还是 YAML，模型只能靠猜语法
+    fileName: active.value?.name ?? null,
     sourceKind: 'code',
     sourceRole: null,
     messageId: null,

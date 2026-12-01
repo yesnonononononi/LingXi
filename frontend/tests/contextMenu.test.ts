@@ -494,6 +494,10 @@ test('AA-8 文件预览的行菜单带「问 AI」，并把右键时的选区一
   const panel = readSource('../src/components/chat/FilePreviewPanel.vue', 'askAiFromLineMenu');
   assert.ok(panel.includes("sourceKind: 'code'"), '代码来源标成 code，后端据此措辞');
   assert.ok(panel.includes('nearbyLinesFor'), '必须带上文件内的邻近行作语境：解释代码离不开上下文');
+  assert.ok(
+    panel.includes('fileName: active.value?.name'),
+    '必须把文件名交给模型：光说「这是代码」分不出 Java 还是 YAML，语法只能靠猜'
+  );
 });
 
 test('AA-9 问 AI 浮层全站唯一：挂在 App，页面里不许再挂一份', () => {

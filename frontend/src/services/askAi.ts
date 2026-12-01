@@ -12,6 +12,7 @@ export interface AskAiQuery {
   readonly sourceRole?: string | null;
   readonly sessionTitle?: string | null;
   readonly nearbyText?: string | null;
+  readonly fileName?: string | null;
 }
 
 export class AskAiAPI {

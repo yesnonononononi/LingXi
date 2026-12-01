@@ -64,7 +64,7 @@ class AskAiServiceTest {
 
     @Test
     void sendsSelectionWithOriginContextAndOnlyInterprets() {
-        AskAiQuery query = new AskAiQuery("  batching  ", "message", "assistant", "上下文压缩排查", "关于请求合并");
+        AskAiQuery query = new AskAiQuery("  batching  ", "message", "assistant", "上下文压缩排查", "关于请求合并", null);
         assertEquals("这段指的是把请求合并发送。", service.interpret(query));
         verify(models).runtimeConfig(BYPASS_MODEL_ID, current);
 
@@ -87,7 +87,7 @@ class AskAiServiceTest {
 
     @Test
     void unknownOriginOmitsOriginLineAndClipsOverlongContext() {
-        AskAiQuery query = new AskAiQuery("term", null, null, null, "x".repeat(2000));
+        AskAiQuery query = new AskAiQuery("term", null, null, null, "x".repeat(2000), null);
         service.interpret(query);
         ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
         verify(gateway).chat(any(), any(), content.capture());
@@ -98,11 +98,29 @@ class AskAiServiceTest {
     }
 
     @Test
+    void originLineCarriesFileNameSoTheModelCanTellTheLanguage() {
+        // 同样是代码，Java 与 YAML 的解释口径不同：文件名必须进来源行
+        service.interpret(new AskAiQuery("@Bean", "code", null, null, "12 | public MybatisPlusInterceptor bean() {", "MybatisPlusConfig.java"));
+        ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
+        verify(gateway).chat(any(), any(), content.capture());
+        assertTrue(content.getValue().contains("【来源】代码（MybatisPlusConfig.java）"));
+    }
+
+    @Test
+    void overlongFileNameIsClippedInsteadOfFailingTheRequest() {
+        service.interpret(new AskAiQuery("@Bean", "code", null, null, null, "x".repeat(200)));
+        ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
+        verify(gateway).chat(any(), any(), content.capture());
+        assertTrue(content.getValue().contains("【来源】代码（" + "x".repeat(120) + "）"));
+        assertFalse(content.getValue().contains("x".repeat(121)));
+    }
+
+    @Test
     void invalidInputNeverTouchesTheModel() {
         assertThrows(ClientException.class, () -> service.interpret(null));
-        assertThrows(ClientException.class, () -> service.interpret(new AskAiQuery(" \n ", null, null, null, null)));
+        assertThrows(ClientException.class, () -> service.interpret(new AskAiQuery(" \n ", null, null, null, null, null)));
         assertThrows(ClientException.class,
-                () -> service.interpret(new AskAiQuery("x".repeat(4001), null, null, null, null)));
+                () -> service.interpret(new AskAiQuery("x".repeat(4001), null, null, null, null, null)));
         verifyNoInteractions(models, gateway);
     }
 
@@ -111,7 +129,7 @@ class AskAiServiceTest {
         // 旁路模型未配置：明确让用户去配，而不是悄悄借用对话模型。
         when(settings.current()).thenReturn(Optional.of(SettingsView.builder().modelId(CHAT_MODEL_ID).build()));
         ClientException error = assertThrows(ClientException.class,
-                () -> service.interpret(new AskAiQuery("term", null, null, null, null)));
+                () -> service.interpret(new AskAiQuery("term", null, null, null, null, null)));
         assertTrue(error.getMessage().contains("旁路模型"));
         verifyNoInteractions(gateway);
     }
@@ -120,7 +138,7 @@ class AskAiServiceTest {
     @MethodSource("unusableResponses")
     void emptyToolCallingTruncatedAndFilteredResponsesAreRejected(ChatResponseEntity result) {
         when(gateway.chat(any(), any(), any())).thenReturn(result);
-        assertThrows(ClientException.class, () -> service.interpret(new AskAiQuery("term", null, null, null, null)));
+        assertThrows(ClientException.class, () -> service.interpret(new AskAiQuery("term", null, null, null, null, null)));
         verify(gateway, times(1)).chat(any(), any(), any());
     }
 

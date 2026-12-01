@@ -120,6 +120,7 @@ export const askAi = async (target: ContextMenuTarget, override?: Partial<AskAiC
       sourceRole: target.sourceRole,
       sessionTitle: context.sessionTitle,
       nearbyText: target.nearbyText,
+      fileName: target.fileName ?? null,
     }, controller.signal);
     if (current !== generation) {
       return;

@@ -92,6 +92,8 @@ export interface ContextMenuTarget {
   readonly sourceRole: string | null;
   /** 来源消息标识；非消息来源时为 null */
   readonly messageId: string | null;
+  /** 来源文件名（带扩展名，不含目录）；取不到时为 null，仅用于让解释认出语言与用途 */
+  readonly fileName?: string | null;
   /** 右键落点（视口坐标），浮层据此出现在鼠标附近 */
   readonly x: number;
   readonly y: number;
