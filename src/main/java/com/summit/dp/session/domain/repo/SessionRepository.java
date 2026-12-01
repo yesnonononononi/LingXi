@@ -146,6 +146,21 @@ public interface SessionRepository extends RepositoryTemplate<Session, Long> {
 
     /** 查询全部会话 id（含子会话），用于整库清空。 */
     List<Long> findAllIds();
+    /**
+     * 查某个工作空间下的全部<b>根会话</b> id（按主键升序）。
+     *
+     * <p>删除工作空间前用它定位要级联清掉的会话树：只要根 id，剩下的整棵树（含子会话、挂在树上的
+     * 侧栏会话）由 {@link #resolveTreeIds} 解析，避免「查的是这批、删的是另一批」。</p>
+     *
+     * <p><b>不按来源与草稿过滤</b>：工作空间一旦删除，其下任何根会话都失去归属 —— 普通会话、
+     * 定时任务审计会话、草稿会话、侧栏会话都一样。这里不建来源特例，否则每新增一种「默认不进列表」
+     * 的来源就会多一批孤儿行。</p>
+     *
+     * @param workspaceId 工作空间 id；{@code null} 返回空列表
+     * @return 该工作空间下的根会话 id，按主键升序
+     */
+    List<Long> findRootSessionIdsByWorkspace(Long workspaceId);
+
 
     /**
      * 从候选里挑出**仍然存在**的会话 id（一次 {@code IN} 查询）。

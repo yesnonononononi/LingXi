@@ -7,6 +7,7 @@ import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.vo.WorkspaceVO;
 import com.summit.dp.workspace.application.command.WorkspaceCommand;
 import com.summit.dp.workspace.application.convert.WorkspaceConverter;
+import com.summit.dp.workspace.application.port.WorkspaceSessionPurgePort;
 import com.summit.dp.workspace.application.service.WorkspaceService;
 import com.summit.dp.workspace.domain.exception.WorkspaceNoFoundException;
 import com.summit.dp.workspace.domain.model.Workspace;
@@ -25,6 +26,12 @@ public class WorkspaceServiceImpl implements WorkspaceService {
     private final WorkspaceRepository repository;
     /** 运行目录按类型派生，类型来自单例设置，故目录推导也归转换器所有。 */
     private final WorkspaceConverter workspaceConverter;
+    /**
+     * 会话侧级联清理端口（端口反转）：workspace 不能直接依赖 session 的应用服务，
+     * 否则与 {@code SessionServiceImpl → WorkspaceService} 构成构造器循环依赖。
+     */
+    private final WorkspaceSessionPurgePort sessionPurgePort;
+
 
     @Override
     public Result<Long> add(WorkspaceCommand command) {
@@ -50,7 +57,12 @@ public class WorkspaceServiceImpl implements WorkspaceService {
             throw new ClientException("workspace id 不能为空");
         }
         Workspace model = requireOwned(id);
+        // 先删该工作空间下的全部会话树，最后删工作区记录。顺序不能反过来：工作区行一消失，
+        // 中途失败留下的会话就全是「workspaceId 指向已删工作区」的孤儿。
+        // 会话侧的清理口径（整树解析 / 执行闸门 / 逐会话短事务 / 删文件事件）由端口实现复用，本类不碰会话表。
+        int purgedRootCount = sessionPurgePort.purgeByWorkspace(id);
         repository.delete(model);
+        log.info("删除工作空间: id={}, 级联删除根会话数={}", id, purgedRootCount);
         return Result.success();
     }
 

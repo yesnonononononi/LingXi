@@ -303,6 +303,26 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
                 .stream().map(SessionPO::getId).toList();
     }
 
+    /**
+     * 某个工作空间下的根会话 id：一次 {@code (workspace_id, root_session_id)} 等值查询。
+     *
+     * <p>只取根（{@code root_session_id = 0}）：子会话的 {@code workspace_id} 可能为 {@code null}
+     * （归属由根会话表达），按 workspace_id 批量删行会漏掉它们；整棵树由调用方交给
+     * {@link #resolveTreeIds} 解析。</p>
+     */
+    @Override
+    public List<Long> findRootSessionIdsByWorkspace(Long workspaceId) {
+        if (workspaceId == null) {
+            return List.of();
+        }
+        return sessionMapper.selectList(new LambdaQueryWrapper<SessionPO>()
+                        .select(SessionPO::getId)
+                        .eq(SessionPO::getWorkspaceId, workspaceId)
+                        .eq(SessionPO::getRootSessionId, SessionPO.ROOT_SESSION_ID)
+                        .orderByAsc(SessionPO::getId))
+                .stream().map(SessionPO::getId).toList();
+    }
+
     @Override
     public List<Long> findAllIds() {
         return sessionMapper.selectList(new LambdaQueryWrapper<SessionPO>()
