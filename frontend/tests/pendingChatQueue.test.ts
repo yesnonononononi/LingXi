@@ -155,7 +155,16 @@ test('立即发送按钮只挂在队头且仅对可派发（PENDING）的行渲�
   assert.match(snippet, /<svg\b/, '箭头用 svg 渲染，不用文字字符');
 });
 
-test('入队占位：点击即出现，快照到达或调用方收尾才撤', async t => {
+const queuedEntry = (id: string, input: string) =>
+  ({id, input, dispatching: false, attachments: [], status: 'PENDING' as const});
+
+/**
+ * 占位的撤销判据：只认「受理成功之后发出的那次回查」。
+ *
+ * <p>实测故障：发送后占位先消失、几百毫秒后队列条目才补上。成因是受理回执一到就撤占位，
+ * 而补齐条目的那次 GET 还在路上。契约因此收紧成三条，缺一条界面就会空一帧。</p>
+ */
+test('入队占位：点击即出现，只有交接之后的那次回查才撤', async t => {
   const sessionId = ref<string | null>('s1');
   let entries: unknown[] = [];
   t.mock.method(AgentAPI, 'pendingCommands', async () => ({
@@ -169,21 +178,78 @@ test('入队占位：点击即出现，快照到达或调用方收尾才撤', as
     queue.beginLocalEnqueue('排队中的文本');
     assert.equal(queue.placeholder.value, '排队中的文本', '点击那一刻就必须有实物可看');
 
-    // 快照还是空的（后端尚未落库）：占位必须留着，否则界面会闪回空白。
+    // 回执未到：此刻的快照是旧队列，撤占位就会「先清后补」。
+    entries = [queuedEntry('old', '上一条')];
     await queue.refresh();
-    assert.equal(queue.placeholder.value, '排队中的文本');
+    assert.equal(queue.placeholder.value, '排队中的文本', '交接前的快照不许撤占位');
 
-    // 落库后的快照到了：占位让位给真条目。
-    entries = [{id: 'p1', input: '排队中的文本', dispatching: false, attachments: [], status: 'PENDING'}];
-    await queue.refresh();
-    assert.equal(queue.placeholder.value, null);
-  } finally {
-    // 失败出口同样要能收干净：这是 finally 里调用的那个入口。
-    queue.beginLocalEnqueue('失败的一条');
+    // 受理成功：交接出去，占位活到下一个快照回来为止。
+    queue.confirmLocalEnqueue();
+    entries = [queuedEntry('old', '上一条'), queuedEntry('p1', '排队中的文本')];
+    const inFlight = queue.refresh();
+    assert.equal(queue.placeholder.value, '排队中的文本', '快照没回来之前不许撤');
+    await inFlight;
+    assert.equal(queue.placeholder.value, null, '快照带上真条目即换手');
+
+    // 失败出口（finally 里那个入口）照样收得干净。
+    queue.beginLocalEnqueue('取消的一条');
     queue.endLocalEnqueue();
     assert.equal(queue.placeholder.value, null);
+  } finally {
     scope.stop();
   }
+});
+
+test('入队占位：已交接的占位不被发送出口撤掉 —— 否则成功路径又空一帧', async t => {
+  const sessionId = ref<string | null>('s1');
+  t.mock.method(AgentAPI, 'pendingCommands', async () => ({
+    code: 1, data: {paused: false, failure: null, entries: []},
+  }));
+
+  const scope = effectScope();
+  const queue = scope.run(() => usePendingChatQueue(sessionId))!;
+  try {
+    await settle();
+    queue.beginLocalEnqueue('排队中的文本');
+    queue.confirmLocalEnqueue();
+    queue.endLocalEnqueue();
+    assert.equal(queue.placeholder.value, '排队中的文本', '交接之后由快照撤，发送收尾不能插手');
+  } finally {
+    scope.stop();
+  }
+});
+
+test('入队占位：交接前发出的在途回查不算交接凭据', async t => {
+  const sessionId = ref<string | null>('s1');
+  let release!: () => void;
+  let entries: unknown[] = [];
+  t.mock.method(AgentAPI, 'pendingCommands', async () => {
+    await new Promise<void>(r => { release = r; });
+    return {code: 1, data: {paused: false, failure: null, entries}};
+  });
+
+  const scope = effectScope();
+  const queue = scope.run(() => usePendingChatQueue(sessionId))!;
+  try {
+    // 首个回查（watch 触发）在途，此时才交接：它带回的旧队列不能当换手点。
+    await settle();
+    queue.beginLocalEnqueue('排队中的文本');
+    queue.confirmLocalEnqueue();
+    release();
+    await settle();
+    assert.equal(queue.placeholder.value, '排队中的文本', '交接前发出的请求拿到的是旧快照');
+  } finally {
+    scope.stop();
+  }
+});
+
+test('发送链路：先交接占位再回查，收尾只兜底未交接的出口', () => {
+  const chatViewPath = fileURLToPath(new URL('../src/views/chat/useChatView.ts', import.meta.url));
+  const source = readFileSync(chatViewPath, 'utf8');
+  const branch = source.slice(source.indexOf("if ('pendingId' in acceptance)"));
+  const confirmPos = branch.indexOf('confirmLocalEnqueue()');
+  const refreshPos = branch.indexOf('pendingQueue.refresh(');
+  assert.ok(confirmPos > 0 && refreshPos > confirmPos, '交接必须排在回查之前：先交接，回查才有资格撤占位');
 });
 
 /**

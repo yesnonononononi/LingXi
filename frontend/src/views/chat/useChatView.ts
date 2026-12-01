@@ -799,6 +799,8 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       if ('pendingId' in acceptance) {
         // 空闲状态可能在请求途中变化，待发送项只由后端队列展示。
         if (optimistic) dropOptimisticMessage(session, optimistic);
+        // 先交接再回查：占位要活着撑到这份快照回来，正式行与它同一帧换手。
+        pendingQueue.confirmLocalEnqueue();
         void pendingQueue.refresh(acceptance.sessionId);
       } else {
         // 走到这里说明这一条其实被直投执行了：预判入队时我们跳过了就绪等待，
@@ -821,7 +823,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       void notice(resolveUserFacingMessage(err, t('chat.view.createSessionFailedRetry')));
       return false;
     } finally {
-      // 占位必须在任何出口撤掉：成功时快照已接管，失败/取消时它是唯一的残留物。
+      // 占位只在「没交接出去」的出口撤（失败 / 取消 / 停止）；已交接的由快照撤。
       pendingQueue.endLocalEnqueue();
       hasOptimisticSend = false;
       preparingSend.value = false;

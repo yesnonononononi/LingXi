@@ -31,11 +31,22 @@ export function usePendingChatQueue(sessionId: Readonly<Ref<string | null>>) {
    * <p>没有它，用户从点击到快照回查之间看到的是一块空面板 —— 后端入队在毫秒级，
    * 但"点了没反应"的观感与耗时无关，只与有没有即时反馈有关。</p>
    *
-   * <p>它<strong>不是</strong>队列数据的第二份真相：不可拖、不可编辑、不可撤销，
-   * 快照一到就撤（见 {@link refresh}），拿不到回执时由发送链路在 finally 撤。</p>
+   * <p>它<strong>不是</strong>队列数据的第二份真相：不可拖、不可编辑、不可撤销。
+   * 撤销时机只有一个判据 —— <strong>交接之后发出的那次回查</strong>（见 {@link confirmLocalEnqueue}）：
+   * 入队回执先回来、快照后回来，两者之间的空档如果提前撤掉占位，界面就会先空一帧再补一行，
+   * 观感上就是"发出去了、消息不见了、过一会儿才排队"。回执没到（失败 / 取消 / 停止）时
+   * 由发送链路直接撤。</p>
    */
   const placeholder = shallowRef<string | null>(null);
   let revision = 0;
+  /**
+   * 交接凭据：受理成功那一刻的请求代次，`null` 表示还没交接。
+   *
+   * <p>置位：发送链路拿到 `pendingId` 回执；清除：交接之后发出的回查带回快照（快照即真相）；
+   * 清不掉会怎样：只有断网或后端真丢了这条才会一直留着一行不可交互的占位，
+   * 下一次兜底轮询/事件回查仍会把它收掉。</p>
+   */
+  let handoffRevision: number | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
 
   function stopPolling() {
@@ -53,8 +64,12 @@ export function usePendingChatQueue(sessionId: Readonly<Ref<string | null>>) {
       if (request !== revision || owner !== sessionId.value) return;
       if (isOk(result.code) && Array.isArray(result.data?.entries)) {
         snapshot.value = result.data;
-        // 快照里已经有内容 ⇒ 后端那条已经落库，占位使命结束，不必等调用方收尾。
-        if (result.data.entries.length > 0) placeholder.value = null;
+        // 只有交接之后发出的回查才算数：交接前在途的那次拿到的可能是入队落库前的旧队列，
+        // 用它撤占位就会「先清后补」，闪一下。
+        if (handoffRevision !== null && request > handoffRevision) {
+          placeholder.value = null;
+          handoffRevision = null;
+        }
       }
     } catch (cause) {
       if (request === revision && owner === sessionId.value) console.warn('读取待发送队列失败:', cause);
@@ -91,6 +106,7 @@ export function usePendingChatQueue(sessionId: Readonly<Ref<string | null>>) {
   watch(sessionId, (owner, _previous, onCleanup) => {
     snapshot.value = null;
     placeholder.value = null;
+    handoffRevision = null;
     error.value = '';
     if (!owner) {
       stopPolling();
@@ -164,9 +180,26 @@ export function usePendingChatQueue(sessionId: Readonly<Ref<string | null>>) {
 
   return {
     snapshot, placeholder, error, changing, refresh, attachmentUrl, attachmentFiles, onQueueChanged,
-    /** 入队占位：点击即显示，快照到达或调用方收尾时清（两者任一即可，见 placeholder 注释）。 */
-    beginLocalEnqueue: (input: string) => { placeholder.value = input; },
-    endLocalEnqueue: () => { placeholder.value = null; },
+    /** 入队占位：点击即显示，见 {@link placeholder} 的撤销判据。 */
+    beginLocalEnqueue: (input: string) => {
+      placeholder.value = input;
+      handoffRevision = null;
+    },
+    /**
+     * 受理成功：把占位交接给快照。
+     *
+     * <p>交接之后发出的回查带回快照的那一刻，正式条目与占位在同一次渲染里换手，
+     * 中间不留空帧。</p>
+     */
+    confirmLocalEnqueue: () => { handoffRevision = revision; },
+    /**
+     * 发送出口撤占位：只对「还没交接」的出口生效。
+     *
+     * <p>已交接的占位由快照撤 —— 在这里无差别清掉，正是"先空一帧再补一行"的成因。</p>
+     */
+    endLocalEnqueue: () => {
+      if (handoffRevision === null) placeholder.value = null;
+    },
     cancel: (id: string) => change(owner => AgentAPI.cancelPendingCommand(owner, id)),
     confirm: (id: string) => change(owner => AgentAPI.confirmPendingCommand(owner, id)),
     /**
