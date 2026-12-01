@@ -53,3 +53,19 @@ function parseResultObject(text: string, truncated: boolean): Record<string, unk
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
+
+/** 命令回执尾部的框架后缀：`Exiting code :N`（N 可为负，前后空白与换行一并吃掉）。 */
+const EXIT_CODE_SUFFIX = /\s*Exiting code\s*:\s*(-?\d+)\s*$/;
+
+/**
+ * 剥掉命令回执尾部的 {@code Exiting code :N}。
+ *
+ * <p>退出码改为结构化字段（{@code tool.exitCode}）后，正文里再留这行就是重复噪音；
+ * 但它**只可能出现在末尾**，正文中间出现的同名文本属于命令自己的输出，必须原样保留。</p>
+ *
+ * @param text 命令回执正文
+ * @returns 去掉尾部后缀的正文
+ */
+export function stripExitCodeSuffix(text: string): string {
+  return text.replace(EXIT_CODE_SUFFIX, '');
+}

@@ -13,6 +13,7 @@ import type {ToolCallTrace} from '../../../../types/chat';
 import type {ToolRowMeta} from '../../../../utils/toolRowUi';
 import type {ToolResultPayload} from '../../../../utils/toolResultPayload';
 import {AgentToolName} from '../../../../utils/toolNames';
+import CommandOutputResult from './CommandOutputResult.vue';
 import EditDiffResult from './EditDiffResult.vue';
 import TextResult from './TextResult.vue';
 
@@ -75,7 +76,6 @@ const TOOL_RESULT_KIND: Partial<Record<AgentToolName, ToolResultKind>> = {
  */
 export const PENDING_RENDERER_KINDS: readonly ToolResultKind[] = [
   'file-delete',
-  'command',
   'image',
   'wiki',
   'checklist',
@@ -106,7 +106,7 @@ export function canRenderWithoutResult(kind: ToolResultKind): boolean {
 export const TOOL_RESULT_COMPONENTS: Record<ToolResultKind, Component> = {
   'file-edit': EditDiffResult,
   'file-delete': FALLBACK_TEXT_RENDERER,
-  command: FALLBACK_TEXT_RENDERER,
+  command: CommandOutputResult,
   image: FALLBACK_TEXT_RENDERER,
   wiki: FALLBACK_TEXT_RENDERER,
   checklist: FALLBACK_TEXT_RENDERER,
