@@ -111,7 +111,7 @@ const maxTokensFill = computed(() => {
     </div>
 
     <template v-else>
-      <!-- 旁路模型：一个模型顶掉全部文本旁路用途，下面一排开关决定哪些功能真的会跑 -->
+      <!-- 旁路模型：文本旁路用途共用一个模型，下方开关决定各功能是否执行 -->
       <section :class="cardClass" data-testid="bypass-model-card">
         <div class="px-4 py-3.5 space-y-2.5">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
