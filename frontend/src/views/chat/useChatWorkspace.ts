@@ -107,13 +107,17 @@ export function useChatWorkspace(options: ChatWorkspaceOptions) {
   };
 
   const handleDeleteWorkspace = async (id: string | number) => {
-    const ok = await chatApi.deleteWorkspace(id);
-    if (ok) {
-      localWorkspaces.value = localWorkspaces.value.filter(w => String(w.id) !== String(id));
-      if (String(localActiveWorkspaceId.value) === String(id)) {
-        // 兜底回填：只是把下拉框落到剩下的第一个项目，不替用户建草稿会话。
-        syncWorkspaceId(localWorkspaces.value[0]?.id ?? null);
-      }
+    const result = await chatApi.deleteWorkspace(id);
+    if (!result.ok) {
+      // 被拒（会话仍在执行 / 挂起待审批）与真失败都要说话：级联删除引入后，
+      // 「点了没反应」会被用户当成按钮坏了，而不是「有会话正忙」。
+      void notice(result.message);
+      return;
+    }
+    localWorkspaces.value = localWorkspaces.value.filter(w => String(w.id) !== String(id));
+    if (String(localActiveWorkspaceId.value) === String(id)) {
+      // 兜底回填：只是把下拉框落到剩下的第一个项目，不替用户建草稿会话。
+      syncWorkspaceId(localWorkspaces.value[0]?.id ?? null);
     }
   };
 

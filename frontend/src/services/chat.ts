@@ -69,6 +69,23 @@ export interface DeleteSessionResult {
   message: string;
 }
 
+/**
+ * 批量删除会话的结果。
+ *
+ * <p>比单条多两样东西：删掉的条数、以及**没删掉的 id**。批量里「部分成功」是正常结果
+ * （选中集合里有正在执行的会话），调用方必须能按 id 精确收口本地列表 ——
+ * 只给一个布尔的话，要么留下已删的幽灵行，要么把没删掉的行凭空抹掉。</p>
+ */
+export interface BatchDeleteSessionsResult {
+  ok: boolean;
+  /** 成功删除的根会话条数。 */
+  deleted: number;
+  /** 未删掉的根会话 id（业务拒绝：仍在执行中）；`ok=false` 时为整个入参。 */
+  failedIds: string[];
+  /** `ok=false` 时是面向用户的文案；成功时为空串。 */
+  message: string;
+}
+
 /** 分叉结果：成功必须带回后端建出的会话实体（分支会话 id 只能来自后端）。 */
 export type BranchSessionResult =
   | { ok: true; data: SessionVO }
@@ -257,14 +274,27 @@ export const chatApi = {
     }
   },
 
-  async deleteWorkspace(id: number | string): Promise<boolean> {
+  /**
+   * 删除工作区。
+   *
+   * <p><b>失败必须带回原因</b>：后端会级联删除该工作区下的全部会话，其间可能被业务规则拒绝
+   * （例如会话仍在执行 / 挂起待审批）。只返回 false 的话，前端调用方除了把列表原样留着什么也做不了，
+   * 用户看到的就是「点了删除，毫无反应」—— 分不清是没点中、后端挂了，还是被拦下了。</p>
+   */
+  async deleteWorkspace(id: number | string): Promise<{ ok: boolean; message: string }> {
     try {
       const res = await WorkspaceAPI.del(id);
-      return isOk(res.code);
+      if (isOk(res.code)) return { ok: true, message: '' };
+      const failure = classifyResult(res);
+      return {
+        ok: false,
+        message: failure
+          ? resolveUserFacingMessage(failure, t('chat.view.deleteWorkspaceFailed'))
+          : t('chat.view.deleteWorkspaceFailed')
+      };
     } catch (err) {
-      // 删除失败必须如实上报，不能为了让列表"看起来已删除"而返回 true
       console.error('Failed to delete workspace:', err);
-      return false;
+      return { ok: false, message: resolveUserFacingMessage(err, t('chat.view.deleteWorkspaceFailed')) };
     }
   },
 
@@ -590,6 +620,35 @@ export const chatApi = {
     } catch (err) {
       console.error(`删除会话失败: id=${id}`, err);
       return { ok: false, message: resolveUserFacingMessage(err, t('chat.view.deleteSessionFailed')) };
+    }
+  },
+
+  /**
+   * 批量删除会话树（侧栏「批量操作」）。
+   *
+   * <p>与单条删除共用同一份后端口径（逐条整树删除 + 执行闸门），差别只在「部分失败」：
+   * 没删掉的那些 id 原样带回来，由调用方决定界面怎么收口。</p>
+   *
+   * @returns `ok=true` 时 `failedIds` 可能仍非空（那几条被业务拒绝）
+   */
+  async batchDeleteSessions(ids: string[]): Promise<BatchDeleteSessionsResult> {
+    if (ids.length === 0) return { ok: true, deleted: 0, failedIds: [], message: '' };
+    try {
+      const res = await SessionAPI.batchDelete(ids);
+      const failure = classifyResult(res);
+      if (!failure) {
+        return {
+          ok: true,
+          deleted: typeof res.data?.deleted === 'number' ? res.data.deleted : 0,
+          failedIds: res.data?.failedIds ?? [],
+          message: ''
+        };
+      }
+      // 整批都没落地（超时/服务不可达/参数错误）：一个都别从界面拿掉
+      return { ok: false, deleted: 0, failedIds: [...ids], message: resolveUserFacingMessage(failure, t('chat.view.deleteSessionFailed')) };
+    } catch (err) {
+      console.error('批量删除会话失败', err);
+      return { ok: false, deleted: 0, failedIds: [...ids], message: resolveUserFacingMessage(err, t('chat.view.deleteSessionFailed')) };
     }
   },
 

@@ -25,6 +25,8 @@ import {useSessionGrouping} from '../../composables/sidebar/useSessionGrouping';
 import {SESSION_VISIBLE_LIMIT, useSessionVisibility} from '../../composables/sidebar/useSessionVisibility';
 import {useWorkspaceExpansion} from '../../composables/sidebar/useWorkspaceExpansion';
 import {useSidebarActions} from '../../composables/sidebar/useSidebarActions';
+import {useSessionBatchSelection} from '../../composables/sidebar/useSessionBatchSelection';
+import {useConfirm} from '../../composables/useConfirm';
 import LxInput from '../common/LxInput.vue';
 
 
@@ -44,6 +46,8 @@ const emit = defineEmits<{
   (e: 'selectSession', id: string): void;
   (e: 'newSession', workspaceId?: string | number | null): void;
   (e: 'deleteSession', id: string): void;
+  /** 批量删除选中的会话（侧栏「批量操作」的提交出口，失败明细由 ChatView 负责收口）。 */
+  (e: 'deleteSessions', ids: string[]): void;
   (e: 'renameSession', id: string, name: string): void;
   (e: 'togglePin', id: string): void;
   (e: 'selectWorkspace', workspace: WorkspaceVO | null): void;
@@ -94,6 +98,20 @@ const { expandedWorkspaces, fullyExpandedWorkspaces, toggleWorkspaceExpand } = u
   sessionVisibleLimit: SESSION_VISIBLE_LIMIT
 });
 
+// 批量选择态：必须在 useSessionVisibility 之前创建（它的 forceFullKeys 是可见性的输入）。
+const batchSelection = useSessionBatchSelection();
+const { batchWorkspaceId, selectedIds, isBatchMode, toggleBatchMode, exit: exitBatchMode, isInScope, isSelected, toggle: toggleBatchSelect, toggleAll: toggleBatchSelectAll } = batchSelection;
+
+/**
+ * 批量模式下的全量渲染键：只放作用域那一个工作区。
+ *
+ * <p>不写 `['ws-...']` 这种语义键：可见性层用的是**工作区 id 字符串**（与
+ * `fullyExpandedWorkspaces` 同口径），转换只在这里做一次。</p>
+ */
+const batchForceFullKeys = computed<readonly string[]>(() =>
+  batchWorkspaceId.value === null ? [] : [batchWorkspaceId.value]
+);
+
 const {
   isFullyExpanded,
   toggleFullyExpanded,
@@ -102,7 +120,13 @@ const {
   toggleSection,
   branchedMenuItems,
   branchedOpenIndices
-} = useSessionVisibility({ projectGroups, unassignedSessions, expandedWorkspaces, fullyExpandedWorkspaces });
+} = useSessionVisibility({
+  projectGroups,
+  unassignedSessions,
+  expandedWorkspaces,
+  fullyExpandedWorkspaces,
+  forceFullKeys: batchForceFullKeys
+});
 
 
 // 按照后端 workspace 的 ID（及兼容 workDir）收敛会话。纯计算逻辑已下沉至
@@ -240,6 +264,43 @@ const treeGroups = computed<SidebarGroupNode[]>(() => {
   return nodes;
 });
 
+const { confirm } = useConfirm();
+
+/**
+ * 切换批量模式，并在**进入**时确保该工作区已展开。
+ *
+ * <p>折叠状态下进批量，屏幕上一条会话都看不到，用户只会以为按钮点坏了。
+ * 退出（同一工作区再点一次）不去动展开态：那是用户自己的折叠选择。</p>
+ */
+const handleToggleBatchMode = (workspaceId: string | number): void => {
+  const willEnter = !isInScope(workspaceId);
+  toggleBatchMode(workspaceId);
+  if (willEnter) expandedWorkspaces.value[String(workspaceId)] = true;
+};
+
+/**
+ * 提交批量删除：确认后**先退出批量模式**，再上报给宿主。
+ *
+ * <p>退出必须先行：删除是异步的（后端逐棵树删，可能几十秒），选择态留着会让用户
+ * 对着正在消失的行继续勾选，也让「已选 3 项」这类文案在请求飞行期间持续说谎。</p>
+ *
+ * <p>活跃会话在前端由 checkbox 置灰挡掉（与单条删除同一判据），后端闸门是第二道；
+ * 这里不再自己过滤一遍 —— 能勾到的就是可删的。</p>
+ */
+const handleBatchDelete = async (): Promise<void> => {
+  const ids = [...selectedIds.value];
+  if (ids.length === 0) return;
+  const ok = await confirm({
+    title: t('chat.sidebar.batchDeleteTitle'),
+    content: t('chat.sidebar.batchDeleteConfirm', { count: ids.length }),
+    type: 'danger',
+    confirmText: t('common.remove')
+  });
+  if (!ok) return;
+  exitBatchMode();
+  emit('deleteSessions', ids);
+};
+
 /** `workspaceTree` 插槽 props（对外契约，7 项）。 */
 const treeSlotProps = computed<SidebarTreeSlotProps>(() => ({
   groups: treeGroups.value,
@@ -285,6 +346,16 @@ const treeDefaultProps = computed<SidebarWorkspaceTreeInternalProps>(() => ({
   saveEdit,
   handleBranchedSelect,
   handleBranchedToggle,
+  // 批量操作（内部实现专有能力，不进对外插槽契约：替换实现可以完全不提供批量模式）
+  isBatchMode: isBatchMode.value,
+  batchWorkspaceId: batchWorkspaceId.value,
+  batchSelectedIds: selectedIds.value,
+  isBatchInScope: isInScope,
+  isBatchSelected: isSelected,
+  toggleBatchMode: handleToggleBatchMode,
+  toggleBatchSelect,
+  toggleBatchSelectAll,
+  submitBatchDelete: handleBatchDelete,
   actions: treeActions
 }));
 

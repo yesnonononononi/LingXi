@@ -2,6 +2,7 @@ package com.summit.dp.session.api.controller;
 
 import com.summit.ddd.application.vo.PageResult;
 import com.summit.ddd.application.vo.Result;
+import com.summit.dp.session.api.dto.SessionBatchDeleteRequest;
 import com.summit.dp.session.api.dto.SessionDraftRequest;
 import com.summit.dp.session.api.dto.SessionRequest;
 import com.summit.dp.session.application.command.SessionCommand;
@@ -9,12 +10,15 @@ import com.summit.dp.session.application.service.SessionBootstrapService;
 import com.summit.dp.session.application.service.SessionDraftService;
 import com.summit.dp.session.application.service.SessionService;
 import com.summit.dp.session.domain.model.SessionDraftImage;
+import com.summit.dp.shared.vo.SessionBatchDeleteVO;
 import com.summit.dp.shared.vo.SessionBootstrapVO;
 import com.summit.dp.shared.vo.SessionDraftImageVO;
 import com.summit.dp.shared.vo.SessionDraftVO;
 import com.summit.dp.shared.vo.SessionMessagePageVO;
 import com.summit.dp.shared.vo.SessionTreeVO;
 import com.summit.dp.shared.vo.SessionVO;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -150,6 +154,20 @@ public class SessionController {
     @GetMapping("/del")
     public Result<Void> del(Long id) {
         return sessionService.del(id);
+    }
+
+    /**
+     * 批量删除会话树（侧栏「批量操作」的落点）。
+     *
+     * <p>用 POST + body 而不是 {@code GET /session/del?a=1&b=2}：勾选数量不设上限，
+     * URL 长度会成为硬约束，且 GET 带删除语义本身就不该出现在日志/代理缓存里。</p>
+     *
+     * @param request 待删会话 id 列表（字符串形态，避免雪花 id 经 JSON 数字丢精度）
+     */
+    @Operation(summary = "批量删除会话")
+    @PostMapping("/batch-del")
+    public Result<SessionBatchDeleteVO> batchDel(@RequestBody SessionBatchDeleteRequest request) {
+        return sessionService.batchDel(request == null ? null : request.ids());
     }
 
     @PostMapping("/clear")

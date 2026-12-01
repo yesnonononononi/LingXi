@@ -21,6 +21,15 @@ export interface SessionVisibilitySources {
   expandedWorkspaces: Ref<Record<string, boolean>>;
   /** 由 {@link useWorkspaceExpansion} 提供（activeSessionId watch 也会写它，故不由本 composable 创建） */
   fullyExpandedWorkspaces: Ref<Record<string, boolean>>;
+  /**
+   * 强制按全量渲染的分组键（工作区 id 字符串）。
+   *
+   * <p>存在的理由只有一个：批量操作要勾「这个工作区下的所有会话」，而被截断的那些
+   * 根本不在 DOM 里，用户无从勾选。这是**可见性层面的一个判据**（`limitSessions` /
+   * `buildBranchedChildren` 共用同一处判断），不是在某个渲染分支里开特例 ——
+   * 亮色列表与暗色 BranchedMenu 因此自动同步，不会各留一个「批量时漏截断」的口子。</p>
+   */
+  forceFullKeys?: ComputedRef<readonly string[]>;
 }
 
 /** 历史对话分区的分组键：没有 workspace.id 可键控展开态。 */
@@ -37,7 +46,7 @@ export function useSessionVisibility(sources: SessionVisibilitySources): {
   branchedMenuItems: ComputedRef<BranchedMenuItem[]>;
   branchedOpenIndices: ComputedRef<number[]>;
 } {
-  const { projectGroups, unassignedSessions, expandedWorkspaces, fullyExpandedWorkspaces } = sources;
+  const { projectGroups, unassignedSessions, expandedWorkspaces, fullyExpandedWorkspaces, forceFullKeys } = sources;
 
   const isFullyExpanded = (key: string) => fullyExpandedWorkspaces.value[key] === true;
 
@@ -45,10 +54,13 @@ export function useSessionVisibility(sources: SessionVisibilitySources): {
     fullyExpandedWorkspaces.value[key] = !fullyExpandedWorkspaces.value[key];
   };
 
+  /** 该分组是否被要求全量渲染（批量操作作用域）。 */
+  const isForceFull = (key: string): boolean => forceFullKeys?.value.includes(key) === true;
+
   // 按限制截断会话列表；超出时返回前 5 条，由「展开显示」控制全量。
   // 置顶会话排在自己组的最前面（见 useSessionGrouping 的 sortPinnedFirst），因此不会被截掉。
   const limitSessions = (key: string, sessions: ChatSession[]): ChatSession[] => {
-    if (sessions.length <= SESSION_VISIBLE_LIMIT || isFullyExpanded(key)) return sessions;
+    if (sessions.length <= SESSION_VISIBLE_LIMIT || isFullyExpanded(key) || isForceFull(key)) return sessions;
     return sessions.slice(0, SESSION_VISIBLE_LIMIT);
   };
 
@@ -99,7 +111,7 @@ export function useSessionVisibility(sources: SessionVisibilitySources): {
         ownerSessionId: String(s.id),
       }))
     }));
-    if (sessions.length > SESSION_VISIBLE_LIMIT) {
+    if (sessions.length > SESSION_VISIBLE_LIMIT && !isForceFull(key)) {
       children.push({
         value: `more-${key}`,
         label: isFullyExpanded(key)

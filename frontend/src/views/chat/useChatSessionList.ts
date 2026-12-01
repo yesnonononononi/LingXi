@@ -282,6 +282,39 @@ export function useChatSessionList(options: ChatSessionListOptions) {
   };
 
   /**
+   * 批量删除（侧栏「批量操作」的落点）。
+   *
+   * <p><b>与单条删除共用一套口径</b>：后端逐棵树删，前端只负责收口。部分成功是正常结果 ——
+   * 选中集合里可能有正在执行的会话被闸门拒绝，那几条必须留在列表里。</p>
+   *
+   * <p>成功的先本地收口（服务端已删，界面立刻响应），失败的靠一次对账恢复：
+   * 与其在这里推演哪几条被拒、拒完还该不该显示，不如让列表以服务端事实为准。</p>
+   */
+  const handleDeleteSessions = async (ids: string[]) => {
+    if (ids.length === 0) return;
+    // 批量是逐棵树删的，耗时随条数线性增长：必须给进行中提示，
+    // 否则用户面对的是一个看起来卡死的界面（与单条删除同理）。
+    const closeBusy = busy({ content: t('chat.view.deletingSessions', { count: ids.length }) });
+    let result: Awaited<ReturnType<typeof chatApi.batchDeleteSessions>>;
+    try {
+      result = await chatApi.batchDeleteSessions(ids);
+    } finally {
+      closeBusy();
+    }
+    if (!result.ok) {
+      void notice(result.message);
+      await reconcileSessionList();
+      return;
+    }
+    const failed = new Set(result.failedIds);
+    handleSessionsRemoved(ids.filter(id => !failed.has(id)));
+    if (failed.size > 0) {
+      void notice(t('chat.sidebar.batchDeletePartial', { count: failed.size }));
+      await reconcileSessionList();
+    }
+  };
+
+  /**
    * 系统自动改名的落地：只改本地那一条的标题。
    *
    * <p>名字的权威仍在库里 —— 这里不排序、不重拉，位置由后端 {@code update_time} 决定，
@@ -370,6 +403,7 @@ export function useChatSessionList(options: ChatSessionListOptions) {
     handleRetrySessionLoad,
     handleNewSession,
     handleDeleteSession,
+    handleDeleteSessions,
     handleSessionsRemoved,
     handleRenameSession,
     applySessionRenamed,

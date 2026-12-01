@@ -10,6 +10,7 @@
  * 见 {@code SidebarTreeActions.onTogglePin}。</p>
  */
 import type {ChatSession} from '../../types/chat';
+import {computed} from 'vue';
 import {t} from '../../i18n';
 import {isSessionActive} from '../../utils/session';
 import {PIN_PATH} from '../../utils/sessionPinIcons';
@@ -20,7 +21,7 @@ import SidebarSubSessions from './SidebarSubSessions.vue';
 import CollapseTransition from '../common/CollapseTransition.vue';
 import LxInput from '../common/LxInput.vue';
 
-defineProps<{
+const props = defineProps<{
   session: ChatSession;
   activeId: string | null;
   activeSubSessionId?: string | null;
@@ -32,16 +33,47 @@ defineProps<{
   onSaveEdit: (session: ChatSession, event: Event) => void;
   onDelete: (id: string) => void;
   onTogglePin: (id: string) => void;
+  /**
+   * 批量操作：该行是否参与勾选，缺省 `undefined` = 不参与（不渲染 checkbox）。
+   *
+   * <p>「是否禁用」不在这里传：活跃会话的判据在本组件已有（`isSessionActive` + `activeId`），
+   * 传进来会让父层与行层各写一份判据，日后各改各的变成两个真源。</p>
+   */
+  batch?: { selected: boolean; onToggle: () => void };
 }>();
 
 // 重命名输入框的绑定值是父组件的 Ref：模板里 ref 会被自动解包，所以只能走 v-model 传值与回写，
 // 直接把 Ref 当 prop 传会变成一个字符串快照 —— 输入框能显示，但改不动（线上表现为重命名失效）。
 const editingTitle = defineModel<string>('editingTitle', {required: true});
+
+/**
+ * 批量模式下「当前打开的那条」不可勾选。
+ *
+ * <p>判据与行内删除按钮完全同源（`isSessionActive` + `activeId`）：同一个界面里
+ * 一个按钮说「活跃会话不能删」、checkbox 却能勾上，是最容易被用户当成 bug 的不一致。</p>
+ */
+const batchDisabled = computed(() =>
+  props.batch !== undefined && isSessionActive(props.session, {activeSessionId: props.activeId})
+);
+
+/**
+ * 行点击语义分流：批量模式下点整行 = 勾选，不再切会话。
+ *
+ * <p>不拦截的话，用户点一下 checkbox 会先跳到那条会话，输入框、草稿、选中态全被抢走。</p>
+ */
+const onRowClick = (): void => {
+  if (!props.batch) {
+    props.onSelect(props.session.id);
+    return;
+  }
+  if (batchDisabled.value) return;
+  props.batch.onToggle();
+};
 </script>
 
 <template>
   <div
-    @click="onSelect(session.id)"
+    @click="onRowClick"
     data-slot="session-row"
     :data-active="activeId === session.id ? 'true' : undefined"
     :class="[
@@ -51,8 +83,37 @@ const editingTitle = defineModel<string>('editingTitle', {required: true});
         : 'hover:bg-lx-surface-hover text-lx-tertiary hover:text-lx-primary'
     ]"
   >
+    <!--
+      批量操作：左侧图标位让给 checkbox（就是「会话项左边的 svg 变成 checkbox」）。
+      有子会话的行在这一态下不渲染折叠箭头 —— 子会话不参与勾选（删子会话会连整棵根会话树
+      一起走），留着箭头只会让人以为能勾到子会话。
+    -->
+    <span
+      v-if="batch"
+      data-slot="session-batch-checkbox"
+      role="checkbox"
+      :aria-checked="batch.selected ? 'true' : 'false'"
+      :aria-disabled="batchDisabled ? 'true' : undefined"
+      :tabindex="batchDisabled ? -1 : 0"
+      :title="batchDisabled ? t('chat.sidebar.batchSelectActiveBlocked') : t('chat.sidebar.batchSelectHint')"
+      :class="[
+        'flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors',
+        batchDisabled
+          ? 'border-lx-border-subtle text-lx-faint opacity-40 cursor-not-allowed'
+          : batch.selected
+            ? 'border-lx-accent bg-lx-accent text-white cursor-pointer'
+            : 'border-lx-border text-transparent hover:border-lx-accent cursor-pointer'
+      ]"
+      @click.stop="batchDisabled ? undefined : batch.onToggle()"
+      @keydown.space.prevent.stop="batchDisabled ? undefined : batch.onToggle()"
+    >
+      <svg v-if="batch.selected" class="h-2.5 w-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" aria-hidden="true">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+      </svg>
+    </span>
+
     <button
-      v-if="session.subSessions?.length"
+      v-else-if="session.subSessions?.length"
       type="button"
       data-testid="toggle-sub-sessions"
       :aria-label="session.title"
@@ -136,7 +197,9 @@ const editingTitle = defineModel<string>('editingTitle', {required: true});
       覆盖式渲染让每行的「气泡 + 标题 + 指示器」位置恒定。
       标题已在 hover 时让位，这里垫底只做视觉分组，不承担遮挡职责。
     -->
-    <div v-if="editingSessionId !== session.id"
+    <!-- 批量模式下不渲染行内操作条：这一态里点行是勾选，留着置顶/重命名/删除三个按钮
+         会让「点哪里都是全选」的预期不断被打破。 -->
+    <div v-if="editingSessionId !== session.id && !batch"
       data-slot="session-row-actions"
       :class="[
         'absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-1 rounded-md px-1 py-0.5 bg-lx-surface-active',
@@ -168,8 +231,9 @@ const editingTitle = defineModel<string>('editingTitle', {required: true});
   </div>
 
   <CollapseTransition>
+    <!-- 批量模式下不展开子会话：它不参与勾选（删子会话会连整棵根会话树一起走）。 -->
     <SidebarSubSessions
-      v-if="isBranchExpanded(session.id)"
+      v-if="isBranchExpanded(session.id) && !batch"
       :sessions="session.subSessions"
       :activeId="activeSubSessionId"
       @select="onSelect"

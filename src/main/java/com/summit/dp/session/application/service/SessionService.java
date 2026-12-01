@@ -3,6 +3,7 @@ package com.summit.dp.session.application.service;
 import com.summit.ddd.application.vo.PageResult;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.session.application.command.SessionCommand;
+import com.summit.dp.shared.vo.SessionBatchDeleteVO;
 import com.summit.dp.shared.vo.SessionMessagePageVO;
 import com.summit.dp.shared.vo.SessionTreeVO;
 import com.summit.dp.shared.vo.SessionVO;
@@ -48,6 +49,22 @@ public interface SessionService {
     Result<Void> bindTeam(Long sessionId, Long teamId);
 
     Result<Void> del(Long id);
+
+    /**
+     * 批量删除会话树（侧栏「批量操作」的落点）。
+     *
+     * <p><b>逐条复用 {@link #del} 的口径</b>：每条都走整树解析 + 执行闸门 + 叶序短事务，
+     * 不新写一条批量 DELETE —— 那样会绕过闸门、漏掉 {@code SessionTreeDeleted} 事件，
+     * 留下孤儿文件与指向已删会话的执行行。</p>
+     *
+     * <p><b>单条失败不中止整批</b>：业务拒绝（仍在执行）计入 {@code failedIds} 后继续下一条。
+     * 但这只对**可预期的业务拒绝**成立；数据库异常这类不可恢复的失败直接抛出，
+     * 不伪装成「这几条没删掉」。</p>
+     *
+     * @param ids 会话 id（字符串形态，雪花 id 不经 JSON 数字以免丢精度）
+     * @return 成功条数与失败 id 列表
+     */
+    Result<SessionBatchDeleteVO> batchDel(List<String> ids);
 
     /** 清空全部会话及其附属数据（含执行、检查点与文件编辑记录）。 */
     Result<Integer> clearAll();

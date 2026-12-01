@@ -161,6 +161,39 @@ public class SessionServiceImpl implements SessionService {
     }
 
     @Override
+    public Result<SessionBatchDeleteVO> batchDel(List<String> ids) {
+        if (ids == null || ids.isEmpty()) {
+            throw new ClientException("请选择要删除的会话");
+        }
+        int deleted = 0;
+        List<String> failedIds = new ArrayList<>();
+        for (String rawId : ids) {
+            Long sessionId = parseSessionId(rawId);
+            try {
+                sessionAggregateService.deleteById(sessionId);
+                deleted++;
+            } catch (ClientException rejected) {
+                // 只吞「业务拒绝」这一种：会话仍有线程在写（执行闸门），删它会让收尾线程
+                // 写出指向已删会话的孤儿行。这一条记下来继续下一条 —— 整批回滚等于替用户
+                // 把本来能删的会话也一起保住了。
+                log.info("批量删除会话: 单条被拒绝, sessionId={}, reason={}", rawId, rejected.getMessage());
+                failedIds.add(rawId);
+            }
+        }
+        log.info("批量删除会话: 请求 {} 条, 成功 {}, 失败 {}", ids.size(), deleted, failedIds.size());
+        return Result.success(SessionBatchDeleteVO.builder().deleted(deleted).failedIds(failedIds).build());
+    }
+
+    /** 解析前端下发的会话 id；非法值属于请求错误，明确拒绝而不是静默跳过。 */
+    private static Long parseSessionId(String rawId) {
+        try {
+            return Long.valueOf(rawId);
+        } catch (NumberFormatException e) {
+            throw new ClientException("会话 id 格式不正确: " + rawId);
+        }
+    }
+
+    @Override
     public Result<Integer> clearAll() {
         return Result.success(sessionAggregateService.deleteAll());
     }

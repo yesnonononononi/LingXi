@@ -31,6 +31,7 @@
       @selectSession="handleSidebarSessionSelect"
       @newSession="handleNewSession"
       @deleteSession="handleDeleteSession"
+      @deleteSessions="handleDeleteSessions"
       @renameSession="handleRenameSession"
       @togglePin="handleTogglePin"
       @selectWorkspace="handleSelectWorkspace"
@@ -1120,6 +1121,7 @@ const {
   handleSelectSidebarSession,
   handleNewSession,
   handleDeleteSession,
+  handleDeleteSessions,
   handleSessionsRemoved,
   handleRenameSession,
   handleTogglePin,

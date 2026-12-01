@@ -1394,6 +1394,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     handleSelectSidebarSession,
     handleNewSession: sessionList.handleNewSession,
     handleDeleteSession: sessionList.handleDeleteSession,
+    handleDeleteSessions: sessionList.handleDeleteSessions,
     handleSessionsRemoved: sessionList.handleSessionsRemoved,
     handleRenameSession: sessionList.handleRenameSession,
     handleTogglePin: sessionList.handleTogglePin,

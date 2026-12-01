@@ -21,6 +21,24 @@ const TREE_DELETE_TIMEOUT_MS = 60_000;
  */
 const CLEAR_ALL_TIMEOUT_MS = 180_000;
 
+/**
+ * 批量删除会话的超时预算：一次请求里每条会话都走「整树解析 + 执行闸门 + 叶序短事务删」，
+ * 成本随**勾选条数与各自的子会话/消息量**线性增长，与单条整树删除是同一个量级叠加。
+ *
+ * <p>按 {@link TREE_DELETE_TIMEOUT_MS} 的量级外推：单棵树 60s 覆盖万级节点，
+ * 批量给 180s（与整库清空同档）能覆盖「几十条会话各自带子会话」这种正常规模，
+ * 同时保留上限 —— 后端真卡死时用户不至于无限等待。</p>
+ */
+const BATCH_DELETE_TIMEOUT_MS = 180_000;
+
+/** 批量删除会话的应答体（与后端 `SessionBatchDeleteVO` 对齐）。 */
+export interface SessionBatchDeleteVO {
+  /** 成功删除的根会话条数（每棵树的子会话随根一起走，不单独计数）。 */
+  deleted: number;
+  /** 删除失败的根会话 id（业务拒绝：仍在执行中）。 */
+  failedIds: string[];
+}
+
 export interface SessionCreateRequest {
   name: string;
   workspaceId?: number | string | null;
@@ -124,6 +142,22 @@ export class SessionAPI {
    */
   static async del(id: number | string): Promise<Result<void>> {
     return http.get<any, Result<void>>(`/session/del?id=${id}`, { timeout: TREE_DELETE_TIMEOUT_MS });
+  }
+
+  /**
+   * 批量删除会话树（侧栏「批量操作」的落点）。
+   *
+   * <p>批量里单条失败（仍在执行）不算整批失败：后端回 {@code failedIds}，前端据此保留那几行。
+   * 超时必须单独给预算，见 {@link BATCH_DELETE_TIMEOUT_MS}。</p>
+   *
+   * <p>id 按字符串下发：雪花 id 超出 JS 安全整数范围，走 JSON 数字会被抹掉精度。</p>
+   */
+  static async batchDelete(ids: readonly string[]): Promise<Result<SessionBatchDeleteVO>> {
+    return http.post<any, Result<SessionBatchDeleteVO>>(
+      '/session/batch-del',
+      { ids },
+      { timeout: BATCH_DELETE_TIMEOUT_MS }
+    );
   }
 
   /**
