@@ -67,6 +67,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import com.summit.dp.turn.domain.model.SubmitMode;
 
 class RuntimeConfigurationIntegrationTest {
     private final ObjectMapper json = new JsonConfig().objectMapper();
@@ -244,7 +245,7 @@ class RuntimeConfigurationIntegrationTest {
         RuntimeContext context = RuntimeContextTestSupport.beforeAdmission(ExecutionContext.root(201L, "101", null, 31L,
                 AgentPermissionMode.APPROVAL_REQUIRED), null, null,
                 SessionVO.builder().id(201L).build(), List.of(), null, model, AgentPermissionMode.APPROVAL_REQUIRED,
-                false, null);
+                SubmitMode.AUTO, null);
         AgentRequest request = preparer.buildRequest("prompt", context, List.of());
         assertNotNull(request.getModelConfigSpec());
         assertEquals(31L, request.getModelConfigSpec().getId().longValue());

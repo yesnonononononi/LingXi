@@ -33,6 +33,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import com.summit.dp.turn.domain.model.SubmitMode;
 
 /**
  * 聊天入口的顺序与失败收口契约。
@@ -96,7 +97,7 @@ class ChatAdmissionOrderTest {
     }
 
     private static ChatCommand command() {
-        return new ChatCommand("你好", ROOT_SESSION_ID, 7L, null, null, null, false, null, null);
+        return new ChatCommand("你好", ROOT_SESSION_ID, 7L, null, null, null, SubmitMode.AUTO, null, null);
     }
 
     /** 受理前的上下文：用户消息已解析但未落库，执行对象还没有。 */
@@ -105,7 +106,7 @@ class ChatAdmissionOrderTest {
                 null, 7L, AgentPermissionMode.FULL_ACCESS);
         return RuntimeContextTestSupport.beforeAdmission(executionContext, null, null,
                 SessionVO.builder().id(ROOT_SESSION_ID).build(), List.of(), null, null,
-                AgentPermissionMode.FULL_ACCESS, false,
+                AgentPermissionMode.FULL_ACCESS, SubmitMode.AUTO,
                 UserMessageEntity.from("你好"));
     }
 

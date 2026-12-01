@@ -3,6 +3,7 @@ package com.summit.dp.workflow.api.controller;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.session.domain.model.SessionMessage;
 import com.summit.dp.shared.vo.ContextCompactionVO;
+import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.workflow.api.request.ChatRequest;
 import com.summit.dp.workflow.api.request.PendingOrderRequest;
 import com.summit.dp.workflow.application.chat.*;
@@ -23,7 +24,6 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
-import java.util.Objects;
 
 @RestController
 @RequestMapping("/a")
@@ -107,7 +107,7 @@ public class ChatController {
      * 用「缺省」而不是「空列表」表达「不动」，是因为表单里漏传字段与传空值在
      * 客户端几乎无法可靠区分，而误判成「全丢」会直接删掉用户刚传的图。</p>
      *
-     * <p>{@code modelId} / {@code agentId} / {@code requirePlan} 反过来是**必填的整笔覆盖**：
+     * <p>{@code modelId} / {@code agentId} / {@code mode} 反过来是**必填的整笔覆盖**：
      * 编辑面板总能算出当前界面的选择，把它们做成可选只会让「没传」与「清空」混为一谈，
      * 于是界面上显示的模型与真正派发的模型悄悄不一致。空串表示不指定（用预设/会话默认）。</p>
      */
@@ -119,9 +119,9 @@ public class ChatController {
                                              @RequestParam(name = "image", required = false) List<MultipartFile> images,
                                              @RequestParam String modelId,
                                              @RequestParam String agentId,
-                                             @RequestParam boolean requirePlan) {
+                                             @RequestParam(defaultValue = "AUTO") String mode) {
         chatService.updatePendingCommand(sessionId, pendingId, new PendingTaskUpdate(
-                input, keepAttachmentIds, images, requirePlan,
+                input, keepAttachmentIds, images, SubmitMode.parseStrict(mode),
                 parseOptionalId(modelId, "模型标识不合法"), parseOptionalId(agentId, "执行体标识不合法")));
         return Result.success();
     }
@@ -211,14 +211,14 @@ public class ChatController {
                 : Result.success(resumeSupplementService.accept(sessionId, supplement));
     }
 
-    /** 请求 → 命令：计划能力是否下发由请求显式声明，后端不再按会话状态推断。团队按会话绑定取值。 */
+    /** 请求 → 命令：发送意图由请求显式声明，后端不再按会话状态推断。团队按会话绑定取值。 */
     private static ChatCommand command(ChatRequest request, List<String> imageUrls) {
         return new ChatCommand(request.input(), request.sessionId(),
                 request.modelId(),
                 request.workspaceId(),
                 request.messageId(),
                 request.agentId(),
-                Objects.requireNonNullElse(request.requirePlan(), false),
+                SubmitMode.parseStrict(request.mode()),
                 request.draftImageIds(), imageUrls,
                 request.commandId()
         );

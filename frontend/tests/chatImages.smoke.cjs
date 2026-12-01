@@ -34,7 +34,7 @@ async function send(text, plan, team, agent, images) {
   window.sent = { text, plan, ids: refs.map(image => image.id) };
   messages.value = [{id:'42', role:'user', content:text, timestamp:0,
     imageUrls: refs.map(image => draftImageUrl('42', image.id))}];
-  await AgentAPI.acceptCommand({ input:text, sessionId:'42', modelId:1, workspaceId:1, agentId:1, workDir:'', requirePlan:plan,
+  await AgentAPI.acceptCommand({ input:text, sessionId:'42', modelId:1, workspaceId:1, agentId:1, workDir:'', mode: plan ? 'PLAN' : 'AUTO',
     draftImageIds: refs.map(image => image.id) });
 }
 </script><template><main style="max-width:720px;margin:auto;padding:24px">

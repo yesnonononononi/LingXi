@@ -5,6 +5,7 @@ import com.summit.ddd.application.vo.Result;
 import com.summit.dp.workflow.api.request.LineReviewRequest;
 import com.summit.dp.workflow.application.chat.ChatAcceptanceVO;
 import com.summit.dp.workflow.application.chat.ChatCommand;
+import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.workflow.application.chat.ChatInputRules;
 import com.summit.dp.workflow.application.chat.ChatService;
 import org.springframework.stereotype.Service;
@@ -38,7 +39,7 @@ public class LineReviewService {
         // 渲染后的正文才是真正下发给模型的输入，长度上限只能在这里判。
         chatInputRules.check(prompt);
         return chatService.acceptCommand(new ChatCommand(prompt, review.sessionId(),
-                null, null, null, null, false, List.of(), List.of(),
+                null, null, null, null, SubmitMode.AUTO, List.of(), List.of(),
                 String.valueOf(IdUtil.getSnowflakeNextId())));
     }
 }

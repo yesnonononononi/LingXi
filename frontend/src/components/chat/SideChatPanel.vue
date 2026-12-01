@@ -11,6 +11,7 @@ import {useReasoningEffort} from '../../composables/useReasoningEffort';
 import {useUserConfigStore} from '../../stores/userConfigStore';
 import {ANSWER_CHOICES_KEY, DECIDE_TOOL_CALL_KEY} from '../../types/toolDecision';
 import type {ChatInputCommands} from '../../types/chatInputCommands';
+import type {ChatMode} from '../../types/chat';
 import type {SelectOption} from '../../types/ui';
 import type {DraftImageRef} from '../../services/draft';
 import {t} from '../../i18n';
@@ -183,12 +184,12 @@ const handleUpdateModel = (modelId: string | number) => {
 
 const handleInputSend = (
   text: string,
-  requirePlan: boolean,
+  mode: ChatMode,
   _teamId?: string | number | null,
   _agentId?: string | number | null,
   images?: DraftImageRef[],
 ) => {
-  void handleSendMessage(text, requirePlan, images ?? []);
+  void handleSendMessage(text, mode, images ?? []);
 };
 </script>
 

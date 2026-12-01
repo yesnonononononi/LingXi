@@ -84,7 +84,7 @@ public class PendingTaskService implements PendingInputProbe {
         long taskId = IdUtil.getSnowflakeNextId();
         List<PendingAttachment> stored = attachments.adopt(sessionId, taskId, drafts);
         PendingTask task = PendingTask.enqueue(taskId, sessionId, command.input(), stored,
-                command.modelId(), command.agentId(), command.workspaceId(), command.requirePlan(),
+                command.modelId(), command.agentId(), command.workspaceId(), command.submitMode(),
                 // 幂等键随行落库：派发时原样用作轮次受理键，避免「入过队又落了轮次」的重复消息。
                 command.commandId(), Instant.now());
         try {
@@ -192,7 +192,7 @@ public class PendingTaskService implements PendingInputProbe {
         Instant now = Instant.now();
         task.changeInput(nextInput, now);
         task.changeAttachments(merged, now);
-        task.changeRequirePlan(update.requirePlan(), now);
+        task.changeMode(update.mode(), now);
         task.changeModel(update.modelId(), now);
         task.changeAgent(update.agentId(), now);
         try {

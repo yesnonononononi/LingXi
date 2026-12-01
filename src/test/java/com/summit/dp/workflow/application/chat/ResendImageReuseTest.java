@@ -36,6 +36,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import com.summit.dp.turn.domain.model.SubmitMode;
 
 /**
  * 重发沿用原提问的图片，图片字节不再随请求回传。
@@ -165,6 +166,6 @@ class ResendImageReuseTest {
     }
 
     private static ChatCommand command(List<String> draftImageIds, List<String> urls) {
-        return new ChatCommand("改写后的提问", SESSION_ID, null, null, MESSAGE_ID, null, false, draftImageIds, urls);
+        return new ChatCommand("改写后的提问", SESSION_ID, null, null, MESSAGE_ID, null, SubmitMode.AUTO, draftImageIds, urls);
     }
 }

@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
+import com.summit.dp.turn.domain.model.SubmitMode;
 
 /**
  * 待发送队列的入队 / 修改 / 门禁契约。
@@ -40,7 +41,7 @@ class PendingTaskQueueTest {
             new PendingTaskService(rows, files, new ChatInputRules(200_000), drafts, new PendingTaskOrdering(rows), events);
 
     private static ChatCommand command(String input, String... draftImageIds) {
-        return new ChatCommand(input, SESSION, 7L, 3L, null, 9L, false,
+        return new ChatCommand(input, SESSION, 7L, 3L, null, 9L, SubmitMode.AUTO,
                 List.of(draftImageIds), List.of());
     }
 
@@ -56,7 +57,7 @@ class PendingTaskQueueTest {
 
     /** 只改内容、不动模型与执行体的编辑提交（与 {@link #command} 的取值保持同一组）。 */
     private static PendingTaskUpdate edit(String input, List<String> keepIds, MultipartFile... images) {
-        return new PendingTaskUpdate(input, keepIds, List.of(images), false, 7L, 3L);
+        return new PendingTaskUpdate(input, keepIds, List.of(images), SubmitMode.AUTO, 7L, 3L);
     }
 
     @Test
@@ -145,11 +146,11 @@ class PendingTaskQueueTest {
 
         // 编辑面板总能算出当前界面的选择，所以这三项是整笔覆盖：清成「不指定」也得落库。
         service.update(SESSION, String.valueOf(rows.findBySession(SESSION).getFirst().getId()),
-                new PendingTaskUpdate("换了执行体", null, List.of(), true, 11L, null));
+                new PendingTaskUpdate("换了执行体", null, List.of(), SubmitMode.PLAN, 11L, null));
 
         PendingTask updated = rows.findBySession(SESSION).getFirst();
         assertEquals("换了执行体", updated.getInput());
-        assertTrue(updated.isRequirePlan(), "计划模式必须跟着这次编辑落库");
+        assertEquals(SubmitMode.PLAN, updated.getMode(), "发送意图必须跟着这次编辑落库");
         assertEquals(11L, updated.getModelId());
         assertNull(updated.getAgentId(), "清回「不指定」必须真的变成 null，不能被当成「不改」");
     }
@@ -160,7 +161,7 @@ class PendingTaskQueueTest {
         String pendingId = String.valueOf(rows.findBySession(SESSION).getFirst().getId());
 
         ClientException rejected = assertThrows(ClientException.class, () -> service.update(SESSION, pendingId,
-                new PendingTaskUpdate("文本", null, List.of(), false, 7L, 0L)));
+                new PendingTaskUpdate("文本", null, List.of(), SubmitMode.AUTO, 7L, 0L)));
         assertTrue(rejected.getMessage().contains("执行体标识不合法"));
     }
 

@@ -142,7 +142,7 @@ class RequestPreparerExecutionIdentityTest {
     }
 
     private static ChatCommand command() {
-        return new ChatCommand("你好", SESSION_ID, MODEL_ID, null, null, null, false, null, null);
+        return new ChatCommand("你好", SESSION_ID, MODEL_ID, null, null, null, SubmitMode.AUTO, null, null);
     }
 
     @Test
@@ -240,7 +240,7 @@ class RequestPreparerExecutionIdentityTest {
                 AgentPermissionMode.FULL_ACCESS);
         RuntimeContext context = RuntimeContextTestSupport.beforeAdmission(identity, null, null,
                 SessionVO.builder().id(SESSION_ID).build(), List.of(), null, null,
-                AgentPermissionMode.FULL_ACCESS, false, null);
+                AgentPermissionMode.FULL_ACCESS, SubmitMode.AUTO, null);
 
         assertThrows(IllegalStateException.class, () -> preparer.buildRequest("prompt", context, List.of()));
     }
@@ -252,7 +252,7 @@ class RequestPreparerExecutionIdentityTest {
         RuntimeContext withoutPending = RuntimeContextTestSupport.beforeAdmission(context.executionContext(), context.agentId(),
                 context.teamId(), context.session(), context.messageList(), context.workspace(),
                 context.modelConfig(), context.permissionMode(),
-                context.requirePlan(), null);
+        context.mode(), null);
 
         preparer.commitUserMessage(withoutPending);
 

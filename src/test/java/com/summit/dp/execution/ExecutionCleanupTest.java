@@ -78,6 +78,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import com.summit.dp.turn.domain.model.SubmitMode;
 
 /** 使用真实 Mapper 验证清理边界、并发重查与独立回收事务。 */
 @SpringJUnitConfig(ExecutionCleanupTest.Config.class)
@@ -459,7 +460,7 @@ class ExecutionCleanupTest {
 
         assertEquals(1L, service.cleanup().deletedCount());
         ResendTargetResolver.ResendTarget target = resolver.resolve(
-                new ChatCommand("修改提问", 10L, null, null, 30L, null, false, List.of(), List.of()));
+                new ChatCommand("修改提问", 10L, null, null, 30L, null, SubmitMode.AUTO, List.of(), List.of()));
         assertEquals(mapper.writeValueAsString(history.subList(0, 1)), mapper.writeValueAsString(target.baseline()));
         assertEquals(fileId, executions.selectById(100L).getSnapshotFile());
     }

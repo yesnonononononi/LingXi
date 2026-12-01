@@ -6,6 +6,7 @@ import {toServerSessionId} from '../utils/ids';
 import {getApiBaseUrl, resolveApiUrl} from '../utils/apiConfig';
 import {t} from '../i18n';
 import type {ChatCommand} from './dto/chat_command';
+import {toSubmitMode} from '../utils/chatCommand';
 import type {ContextCompactionResult} from '../types/contextCompaction';
 
 const appendFormValue = (form: FormData, key: string, value: string | number | boolean | null | undefined) => {
@@ -42,7 +43,7 @@ const toChatForm = (command: ChatCommand): FormData => {
   appendFormValue(form, 'workspaceId', command.workspaceId);
   appendFormValue(form, 'modelId', command.modelId);
   appendFormValue(form, 'agentId', toPositiveInt(command.agentId, 0) || null);
-  appendFormValue(form, 'requirePlan', command.requirePlan === true);
+  appendFormValue(form, 'mode', command.mode);
   appendFormValue(form, 'commandId', command.commandId);
   for (const imageId of command.draftImageIds ?? []) appendFormValue(form, 'draftImageIds', imageId);
   for (const url of command.imageUrl ?? []) appendFormValue(form, 'imageUrl', url);
@@ -158,7 +159,7 @@ export class AgentAPI {
    * <p>{@code keepAttachmentIds} 传 `undefined` 表示「附件不动」；传数组表示只保留列出的那些。
    * 这个区分不能省：把「不动」当成「全丢」会直接删掉用户刚传的图。</p>
    *
-   * <p>模型 / 执行体 / 计划模式反过来是必填：空串表示「不指定」，缺字段会被服务端拒绝 ——
+   * <p>模型 / 执行体 / 发送模式反过来是必填：空串表示「不指定」，缺字段会被服务端拒绝 ——
    * 静默当成「不改」会让界面上显示的模型与真正派发出去的模型不一致。</p>
    */
   static updatePendingCommand(sessionId: string, pendingId: string,
@@ -169,7 +170,7 @@ export class AgentAPI {
     for (const image of change.images) form.append('image', image, image.name);
     form.append('modelId', change.modelId === null ? '' : String(change.modelId));
     form.append('agentId', change.agentId === null ? '' : String(change.agentId));
-    form.append('requirePlan', String(change.requirePlan === true));
+    form.append('mode', toSubmitMode(change.mode));
     return http.put<unknown, Result<void>>(
       `/a/completion/${sessionId}/pending/${encodeURIComponent(pendingId)}`, form);
   }

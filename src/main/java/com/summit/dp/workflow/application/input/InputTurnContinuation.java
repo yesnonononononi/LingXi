@@ -5,6 +5,7 @@ import com.summit.core.agent.Execution;
 import com.summit.dp.email.application.vo.EmailMessageVO;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.execution.domain.repository.ExecutionRepository;
+import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.turn.domain.repo.ChatTurnRepository;
 import com.summit.dp.workflow.application.chat.*;
 import com.summit.dp.workflow.application.pending.PendingTaskService;
@@ -65,7 +66,7 @@ public class InputTurnContinuation {
                     .forEach(text::append);
             ChatCommand command = new ChatCommand(text.toString(), sessionId, null, null, null,
                     ExecutionAttributes.readLong(InputAutomationPolicy.attributes(previous), ExecutionAttributes.AGENT_ID),
-                    false, List.of(), List.of(), commandId);
+                    SubmitMode.AUTO, List.of(), List.of(), commandId);
             RuntimeContext context = preparer.prepare(command);
             context.pendingUserMessage().markPendingCompaction();
             synchronized (ExecutionCoordination.monitor("control:" + sessionId)) {

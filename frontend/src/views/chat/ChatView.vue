@@ -693,7 +693,7 @@ const inputAreaRef = ref<ChatInputCommands | null>(null);
  */
 const chatMode = ref<ChatMode>('auto');
 const handleUpdateMode = (mode: ChatMode) => {
-  chatMode.value = mode === 'plan' ? 'plan' : 'auto';
+  chatMode.value = mode;
 };
 
 /**
@@ -795,7 +795,7 @@ const handleShowWithAgentSend = async (data: ShowWithAgentSubmitData) => {
     const ref = await uploadDraftImage(file);
     if (ref) images.push(ref);
   }
-  void handleSendMessage(finalText, chatMode.value === 'plan', null, null, images);
+  void handleSendMessage(finalText, chatMode.value, null, null, images);
 };
 
 const handleShowWithAgentInsert = (data: ShowWithAgentSubmitData) => {
@@ -945,7 +945,7 @@ const handleDesignSendToChat = async (payload: { prompt: string; files?: File[];
       const ref = await uploadDraftImage(file);
       if (ref) images.push(ref);
     }
-    void handleSendMessage(prompt, chatMode.value === 'plan', null, null, images);
+    void handleSendMessage(prompt, chatMode.value, null, null, images);
     return;
   }
   if (files.length > 0) {
@@ -1007,12 +1007,12 @@ const cancelQueuedEdit = (): void => {
 };
 
 /**
- * 编辑态提交：只改正文、被保留的图片与新增图片，外加模型 / 执行体 / 计划模式。
+ * 编辑态提交：只改正文、被保留的图片与新增图片，外加模型 / 执行体 / 发送模式。
  *
  * <p>保留判定用**草稿图片 id**（`pairs` 里记下的那个）：回填进输入区的图一上传就换成了新的
  * 草稿 id，但对应表把「队列附件 id」和它绑在一起，用户删掉的那张就不在列表里。</p>
  */
-const handleUpdateQueuedMessage = async (text: string, requirePlan: boolean,
+const handleUpdateQueuedMessage = async (text: string, mode: ChatMode,
                                           _agentId: string | number | null | undefined,
                                           images: DraftImageRef[]): Promise<boolean> => {
   const editing = editingPending.value;
@@ -1022,7 +1022,7 @@ const handleUpdateQueuedMessage = async (text: string, requirePlan: boolean,
     .map(pair => pair.queueId);
   const known = new Set(editing.pairs.map(pair => pair.draftId));
   const added = images.filter(image => !known.has(image.id));
-  const updated = await submitPendingEdit(editing.id, text, requirePlan, keptIds, added);
+  const updated = await submitPendingEdit(editing.id, text, mode, keptIds, added);
   if (updated) editingPending.value = null;
   return updated;
 };

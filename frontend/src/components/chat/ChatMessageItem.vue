@@ -378,6 +378,9 @@ const originTagViews = computed(() => {
   if (props.message.submitMode === 'PLAN') {
     views.push({ testId: 'user-message-plan-tag', label: '/plan', tip: t('chat.message.planSubmittedTip') });
   }
+  if (props.message.submitMode === 'ASK') {
+    views.push({ testId: 'user-message-ask-tag', label: '/ask', tip: t('chat.message.askSubmittedTip') });
+  }
   if (props.message.goalId) {
     views.push({ testId: 'user-message-goal-tag', label: '🎯', tip: t('chat.message.goalSubmittedTip') });
   }

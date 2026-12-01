@@ -1,6 +1,7 @@
 package com.summit.dp.workflow.domain.pending.model;
 
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.turn.domain.model.SubmitMode;
 
 import java.time.Instant;
 import java.util.List;
@@ -21,7 +22,7 @@ public class PendingTask {
     private Long modelId;
     private Long agentId;
     private final Long workspaceId;
-    private boolean requirePlan;
+    private SubmitMode mode;
     /**
      * 这次发送的幂等键：由入队请求带入，派发时原样用作轮次受理键。
      *
@@ -35,7 +36,7 @@ public class PendingTask {
     private Instant updatedAt;
 
     private PendingTask(Long id, long sessionId, String input, List<PendingAttachment> attachments,
-                        Long modelId, Long agentId, Long workspaceId, boolean requirePlan, String commandId,
+                        Long modelId, Long agentId, Long workspaceId, SubmitMode mode, String commandId,
                         PendingTaskStatus status, String failure, Instant createdAt, Instant updatedAt) {
         this.id = id;
         this.sessionId = sessionId;
@@ -44,7 +45,7 @@ public class PendingTask {
         this.modelId = modelId;
         this.agentId = agentId;
         this.workspaceId = workspaceId;
-        this.requirePlan = requirePlan;
+        this.mode = mode == null ? SubmitMode.AUTO : mode;
         this.commandId = commandId;
         this.status = status;
         this.failure = failure;
@@ -54,20 +55,20 @@ public class PendingTask {
 
     /** 入队：本进程受理的新任务，立即可派发。 */
     public static PendingTask enqueue(long id, long sessionId, String input, List<PendingAttachment> attachments,
-                                      Long modelId, Long agentId, Long workspaceId, boolean requirePlan,
+                                      Long modelId, Long agentId, Long workspaceId, SubmitMode mode,
                                       String commandId, Instant now) {
         requireEditableInput(input);
         return new PendingTask(id, sessionId, input, attachments, modelId, agentId, workspaceId,
-                requirePlan, commandId, PendingTaskStatus.PENDING, null, now, now);
+                mode, commandId, PendingTaskStatus.PENDING, null, now, now);
     }
 
     /** 仓储装配：库里的行原样还原，不做二次校验（历史行可能来自更早的规则）。 */
     public static PendingTask restore(Long id, long sessionId, String input, List<PendingAttachment> attachments,
-                                      Long modelId, Long agentId, Long workspaceId, boolean requirePlan,
+                                      Long modelId, Long agentId, Long workspaceId, SubmitMode mode,
                                       String commandId, PendingTaskStatus status, String failure,
                                       Instant createdAt, Instant updatedAt) {
         return new PendingTask(id, sessionId, input, attachments, modelId, agentId, workspaceId,
-                requirePlan, commandId, status, failure, createdAt, updatedAt);
+                mode, commandId, status, failure, createdAt, updatedAt);
     }
 
     /** 原地修改文本；附件替换由 {@link #changeAttachments} 负责，两步各自可独立调用。 */
@@ -84,10 +85,10 @@ public class PendingTask {
     }
 
     /**
-     * 编辑时改「是否先出计划」：与文本、附件同一次提交，派发时照此构造命令。
+     * 编辑时改发送意图：与文本、附件同一次提交，派发时照此构造命令。
      */
-    public void changeRequirePlan(boolean requirePlan, Instant now) {
-        this.requirePlan = requirePlan;
+    public void changeMode(SubmitMode mode, Instant now) {
+        this.mode = mode == null ? SubmitMode.AUTO : mode;
         this.updatedAt = now;
     }
 
@@ -182,8 +183,9 @@ public class PendingTask {
         return workspaceId;
     }
 
-    public boolean isRequirePlan() {
-        return requirePlan;
+    /** 本次发送意图；历史行缺值时为普通提问。 */
+    public SubmitMode getMode() {
+        return mode;
     }
 
     /** 这次发送的幂等键；历史行可能为空（早于本字段落库）。 */

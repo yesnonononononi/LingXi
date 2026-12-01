@@ -16,6 +16,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import com.summit.dp.turn.domain.model.SubmitMode;
 
 /**
  * 轮次后置处理里「待发送队列」的那一半：正常结束才接力，失败先把队头停下来。
@@ -39,7 +40,7 @@ class PendingTurnPostEndListenerTest {
             new PendingTurnPostEndListener(ObjectProviderStub.<PendingTaskDispatcher>of(List.of(dispatcher)), pendingTasks);
 
     private void enqueue(String input) {
-        pendingTasks.enqueue(ROOT, new ChatCommand(input, ROOT, 7L, 3L, null, 9L, false, List.of(), List.of()));
+        pendingTasks.enqueue(ROOT, new ChatCommand(input, ROOT, 7L, 3L, null, 9L, SubmitMode.AUTO, List.of(), List.of()));
     }
 
     private static TurnPostEndContext context(long sessionId, ExecutionState state, String failure) {

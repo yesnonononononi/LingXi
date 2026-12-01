@@ -34,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import com.summit.dp.turn.domain.model.SubmitMode;
 
 /**
  * 「记忆正文要真正进 ContextSpec.memory」的装配契约。
@@ -158,6 +159,6 @@ class RequestPreparerMemoryTest {
         return RuntimeContextTestSupport.beforeAdmission(executionContext, null, null, SessionVO.builder().id(SESSION_ID).build(),
                 messages, workspace,
                 ModelConfig.builder().baseUrl("https://example.invalid").apiKey("k").modelName("m").build(),
-                AgentPermissionMode.FULL_ACCESS, false, null, false);
+                AgentPermissionMode.FULL_ACCESS, SubmitMode.AUTO, null, false);
     }
 }

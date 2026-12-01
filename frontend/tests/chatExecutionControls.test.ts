@@ -39,7 +39,7 @@ function fixture() {
   const controls = scope.run(() => useChatExecutionControls({
     session: computed(() => current.value), isSubmitting: computed(() => false),
     ensureSubscribed: id => ready(id), reconcile: async id => { reconciled.push(id); },
-    buildCommand: input => ({ input, sessionId: current.value.id, modelId: '7', workspaceId: 0, agentId: 0, workDir: '', requirePlan: false }),
+    buildCommand: input => ({ input, sessionId: current.value.id, modelId: '7', workspaceId: 0, agentId: 0, workDir: '', mode: 'AUTO' }),
     onResendAccepted: () => {},
   }))!;
   return { current, scope, controls, reconciled, setReady: (fn: typeof ready) => { ready = fn; } };
@@ -59,7 +59,7 @@ test('暂停识别业务失败，恢复长请求显式关闭默认超时', async
 test('历史重发表单带服务端消息 ID，且不再回传图片字节', async t => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ code: 1, data: receipt() }));
   await AgentAPI.resendCommand({ input: '改写问题', messageId: original.serverMessageId!, sessionId: '500',
-    modelId: '9007199254740995', workspaceId: 0, agentId: 0, workDir: '', requirePlan: false });
+    modelId: '9007199254740995', workspaceId: 0, agentId: 0, workDir: '', mode: 'AUTO' });
   assert.match(String(fetch.mock.calls[0]!.arguments[0]), /\/a\/completion\/resend$/);
   const body = fetch.mock.calls[0]!.arguments[1]!.body as FormData;
   assert.equal(body.get('messageId'), '9007199254740993');

@@ -46,6 +46,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import com.summit.dp.turn.domain.model.SubmitMode;
 
 /**
  * 空会话预建（草稿会话）的**唯一性**回归：同一工作空间永远只有一条草稿。
@@ -228,7 +229,7 @@ class SessionDraftUniquenessTest {
                 ExecutionContext.root(sessionId, EXECUTION_ID, WORKSPACE_A, null, AgentPermissionMode.DEFAULT),
                 new RuntimeContext.AgentSelection(null, null),
                 RuntimeContext.SessionBinding.beforeAdmission(sessions.findById(sessionId).getData(), null),
-                new RuntimeContext.RunProfile(null, false, AgentPermissionMode.DEFAULT, false),
+                new RuntimeContext.RunProfile(null, false, AgentPermissionMode.DEFAULT, SubmitMode.AUTO),
                 new RuntimeContext.ContextPayload(List.of(), UserMessageEntity.from(userText), null, List.of()));
     }
 }

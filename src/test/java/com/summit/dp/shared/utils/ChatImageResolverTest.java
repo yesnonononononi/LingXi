@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.*;
+import com.summit.dp.turn.domain.model.SubmitMode;
 
 class ChatImageResolverTest {
 
@@ -82,7 +83,7 @@ class ChatImageResolverTest {
                 .chatImageResolver(resolver)
                 .runtimeConfigurations(RuntimeConfigurationTestSupport.create())
                 .build();
-        ChatCommand command = new ChatCommand("比较两张图片", SESSION, null, null, null, null, false,
+        ChatCommand command = new ChatCommand("比较两张图片", SESSION, null, null, null, null, SubmitMode.AUTO,
                 List.of(first, second), null);
         UserMessageEntity message = preparer.buildUserMessage(command, SESSION);
         assertEquals(3, message.getContent().size());

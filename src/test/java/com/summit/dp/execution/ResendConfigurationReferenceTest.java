@@ -29,6 +29,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import com.summit.dp.turn.domain.model.SubmitMode;
 
 /**
  * 重发基线只认目标轮次自己的检查点文件。
@@ -57,7 +58,7 @@ class ResendConfigurationReferenceTest {
         ExecutionMapper rows = rowPointingAt(publish(store, execution));
 
         ResendTargetResolver.ResendTarget target = resolverOver(rows, dataDir).resolve(
-                new ChatCommand("修改提问", 10L, null, null, 30L, null, false, List.of(), List.of()));
+                new ChatCommand("修改提问", 10L, null, null, 30L, null, SubmitMode.AUTO, List.of(), List.of()));
 
         assertEquals(1, target.baseline().size());
         assertEquals("压缩后的历史", target.baseline().getFirst().text());

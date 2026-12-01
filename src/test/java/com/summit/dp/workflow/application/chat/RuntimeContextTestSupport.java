@@ -6,6 +6,7 @@ import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.core.workspace.WorkspaceSpec;
 import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.turn.domain.model.SubmitMode;
 
 import java.util.List;
 
@@ -28,13 +29,13 @@ public final class RuntimeContextTestSupport {
     public static RuntimeContext beforeAdmission(ExecutionContext identity, Long agentId, Long teamId,
                                                  SessionVO session, List<Message> messageList,
                                                  WorkspaceSpec workspace, ModelConfig modelConfig,
-                                                 AgentPermissionMode permissionMode, boolean requirePlan,
+                                                 AgentPermissionMode permissionMode, SubmitMode mode,
                                                  UserMessageEntity pendingUserMessage, boolean vision) {
         return new RuntimeContext(
                 identity,
                 new RuntimeContext.AgentSelection(agentId, teamId),
                 RuntimeContext.SessionBinding.beforeAdmission(session, workspace),
-                new RuntimeContext.RunProfile(modelConfig, vision, permissionMode, requirePlan),
+                new RuntimeContext.RunProfile(modelConfig, vision, permissionMode, mode),
                 new RuntimeContext.ContextPayload(messageList, pendingUserMessage, null, List.of()));
     }
 
@@ -42,15 +43,15 @@ public final class RuntimeContextTestSupport {
     public static RuntimeContext beforeAdmission(ExecutionContext identity, Long agentId, Long teamId,
                                                  SessionVO session, List<Message> messageList,
                                                  WorkspaceSpec workspace, ModelConfig modelConfig,
-                                                 AgentPermissionMode permissionMode, boolean requirePlan,
+                                                 AgentPermissionMode permissionMode, SubmitMode mode,
                                                  UserMessageEntity pendingUserMessage) {
         return beforeAdmission(identity, agentId, teamId, session, messageList, workspace, modelConfig,
-                permissionMode, requirePlan, pendingUserMessage, false);
+                permissionMode, mode, pendingUserMessage, false);
     }
 
     /** 裸模型、无会话、无工作区的上下文：只验证「拿不到就按最小形态跑」的分支。 */
     public static RuntimeContext bare(ExecutionContext identity) {
         return beforeAdmission(identity, null, null, null, List.of(), null, null,
-                AgentPermissionMode.FULL_ACCESS, false, null, false);
+                AgentPermissionMode.FULL_ACCESS, SubmitMode.AUTO, null, false);
     }
 }

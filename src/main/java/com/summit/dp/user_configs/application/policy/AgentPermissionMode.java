@@ -134,11 +134,17 @@ public enum AgentPermissionMode {
     }
 
     /**
-     * 根据 Plan 语义解析本次执行真正生效的总权限档位：
-     * 开启 Plan 时强制收口为 {@link #READ_ONLY_REVIEW}；否则沿用用户配置档位。
+     * 根据只读意图解析本次执行真正生效的总权限档位：只读意图一律收口为
+     * {@link #READ_ONLY_REVIEW}，否则沿用用户配置档位。
+     *
+     * <p>判据只有一个：{@code SubmitMode#isReadOnly()}（计划模式与问答模式共用）。本类不认识
+     * 「发送模式」这个概念，只认「这次是不是只读」—— 权限策略不该反过来依赖轮次域。</p>
+     *
+     * @param configured     用户配置的档位；{@code null} 取默认档
+     * @param readOnlyIntent 本次是否只读（{@code PLAN} / {@code ASK}）
      */
-    public static AgentPermissionMode resolveEffective(AgentPermissionMode configured, boolean requirePlan) {
-        if (requirePlan) {
+    public static AgentPermissionMode resolveEffective(AgentPermissionMode configured, boolean readOnlyIntent) {
+        if (readOnlyIntent) {
             return READ_ONLY_REVIEW;
         }
         return configured == null ? DEFAULT : configured;

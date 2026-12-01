@@ -19,6 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import com.summit.dp.turn.domain.model.SubmitMode;
 
 /**
  * 「上一轮结束」事件的发布时机：**必须在释放运行资格、退出会话锁之后**。
@@ -42,7 +43,7 @@ class PreparedChatExecutorTurnPostEndTest {
                 null, 7L, AgentPermissionMode.FULL_ACCESS);
         return RuntimeContextTestSupport.beforeAdmission(executionContext, null, null,
                 SessionVO.builder().id(SESSION).build(), List.of(), null, null,
-                AgentPermissionMode.FULL_ACCESS, false, null);
+                AgentPermissionMode.FULL_ACCESS, SubmitMode.AUTO, null);
     }
 
     private void installTurnPostEnds(TurnPostEndListener listener) throws ReflectiveOperationException {

@@ -592,7 +592,7 @@ test('4. isSubmitting 在受理 POST 未返回期间为 true（禁重复点击�
     scrollToBottomForce: () => {},
   });
 
-  const command = { input: '你好', sessionId: ROOT, workDir: '', modelId: 1, workspaceId: 1, agentId: 1, requirePlan: false };
+  const command = { input: '你好', sessionId: ROOT, workDir: '', modelId: 1, workspaceId: 1, agentId: 1, mode: 'AUTO' };
 
   const pending = sending.handleSendMessage(command);
   for (let i = 0; i < 20; i++) await tick();
@@ -641,7 +641,7 @@ test('4b. 订阅不就绪时先重挂再重试；仍不就绪则显式失败（�
     scrollToBottomForce: () => {},
   });
 
-  const result = await sending.handleSendMessage({ input: '你好', sessionId: ROOT, workDir: '', modelId: 1, workspaceId: 1, agentId: 1, requirePlan: false });
+  const result = await sending.handleSendMessage({ input: '你好', sessionId: ROOT, workDir: '', modelId: 1, workspaceId: 1, agentId: 1, mode: 'AUTO' });
 
   assert.equal(result, null, '订阅不就绪时不得视为发送成功');
   assert.equal(ensureCalls, 2, '第一次不就绪必须重挂后再试一次');
@@ -669,7 +669,7 @@ test('活跃会话接受待发送回执且保持原运行状态', async t => {
   });
 
   const receipt = await sending.handleSendMessage({
-    input: '下一轮需求', sessionId: ROOT, workDir: '', modelId: 1, workspaceId: 1, agentId: 1, requirePlan: false,
+    input: '下一轮需求', sessionId: ROOT, workDir: '', modelId: 1, workspaceId: 1, agentId: 1, mode: 'AUTO',
   });
 
   assert.deepEqual(receipt, {sessionId: ROOT, pendingId: 'server-queue-id'});

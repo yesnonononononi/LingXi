@@ -4,6 +4,7 @@ import cn.hutool.core.codec.Base64;
 import com.summit.core.agent.Image;
 import com.summit.dp.shared.model.WorkspaceType;
 import com.summit.dp.workflow.application.chat.ChatCommand;
+import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.workflow.application.chat.ExecutionOverrides;
 import com.summit.dp.workflow.application.chat.RequestPreparer;
 import com.summit.dp.workflow.application.chat.RuntimeContext;
@@ -39,7 +40,7 @@ public class ScheduledTaskRunPreparer {
                 task.getWorkspaceId(),
                 null,
                 task.getAgentId(),
-                false,
+                SubmitMode.AUTO,
                 List.of(),
                 List.of(),
                 "sched:" + task.getId() + ":" + executionId

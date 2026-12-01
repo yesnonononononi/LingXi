@@ -77,7 +77,7 @@ test('实际发送 API 只带草稿图片 id，不重传字节', async (t) => {
     return Response.json({ code: 1, data: { sessionId: '42', turnId: '43' } });
   });
   await AgentAPI.acceptCommand({ input: '比较图片', sessionId: '42', modelId: 1, workspaceId: 1,
-    agentId: 1, workDir: '', requirePlan: false, draftImageIds: ['11', '12'],
+    agentId: 1, workDir: '', mode: 'AUTO', draftImageIds: ['11', '12'],
     imageUrl: ['https://example.com/a.png', 'https://example.com/b.png'] });
   assert.deepEqual(body!.getAll('draftImageIds'), ['11', '12'],
     '图片已在会话草稿里，发送只带 id 且顺序不乱');

@@ -44,6 +44,7 @@ import java.util.concurrent.RejectedExecutionException;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
+import com.summit.dp.turn.domain.model.SubmitMode;
 
 /**
  * 提交被线程池拒绝后的收口与解锁。
@@ -127,7 +128,7 @@ class SubmitRejectionReleasesSessionTest {
         return RuntimeContextTestSupport.beforeAdmission(executionContext, null, null,
                 SessionVO.builder().id(ROOT_SESSION_ID).historyRevision(3L).build(),
                 List.of(), null, null, AgentPermissionMode.FULL_ACCESS,
-                false, UserMessageEntity.from("你好")).withTurnId(TURN_ID);
+                SubmitMode.AUTO, UserMessageEntity.from("你好")).withTurnId(TURN_ID);
     }
 
     private void persistAccepted(Execution execution, long turnId) {

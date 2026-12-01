@@ -6,6 +6,7 @@ import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.core.workspace.WorkspaceSpec;
 import com.summit.dp.shared.vo.SessionVO;
+import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 
 import java.util.List;
@@ -65,17 +66,20 @@ public record RuntimeContext(
     /**
      * 运行档位：模型连接、能力声明与放行档位。
      *
-     * <p>这几项一起决定工具清单怎么组装（识图给视觉工具、计划模式补 create_plan、
-     * 档位决定禁用的写工具），所以放在同一组里，改一处时另一处不会漏。</p>
+     * <p>这几项一起决定工具清单怎么组装（识图给视觉工具、意图决定只读收口与交互工具取舍），
+     * 所以放在同一组里，改一处时另一处不会漏。</p>
+     *
+     * <p>{@code permissionMode} 此处已是**生效档位**（只读意图已在上游收口），
+     * 下游不再回看 {@code mode} 重算权限。</p>
      */
     public record RunProfile(ModelConfig modelConfig, boolean vision,
-                             AgentPermissionMode permissionMode, boolean requirePlan,
+                             AgentPermissionMode permissionMode, SubmitMode mode,
                              boolean unattended, Long scheduledTaskId) {
 
         /** 兼容交互入口与存量单测的四参构造：默认非无人值守。 */
         public RunProfile(ModelConfig modelConfig, boolean vision,
-                          AgentPermissionMode permissionMode, boolean requirePlan) {
-            this(modelConfig, vision, permissionMode, requirePlan, false, null);
+                          AgentPermissionMode permissionMode, SubmitMode mode) {
+            this(modelConfig, vision, permissionMode, mode, false, null);
         }
     }
 
@@ -145,8 +149,9 @@ public record RuntimeContext(
         return profile.permissionMode();
     }
 
-    public boolean requirePlan() {
-        return profile.requirePlan();
+    /** 本次发送意图：决定交互类工具的取舍，权限收口已在上游完成。 */
+    public SubmitMode mode() {
+        return profile.mode();
     }
 
     public boolean unattended() {

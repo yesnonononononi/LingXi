@@ -22,6 +22,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import com.summit.dp.turn.domain.model.SubmitMode;
 
 /**
  * 重发必须复现目标轮次「当时看到的」系统提示词与记忆段。
@@ -87,6 +88,6 @@ class RequestPreparerResendTest {
         return RuntimeContextTestSupport.beforeAdmission(executionContext, null, null, SessionVO.builder().id(SESSION_ID).build(),
                 List.of(), workspace,
                 ModelConfig.builder().baseUrl("https://example.invalid").apiKey("k").modelName("m").build(),
-                AgentPermissionMode.FULL_ACCESS, false, null, false);
+                AgentPermissionMode.FULL_ACCESS, SubmitMode.AUTO, null, false);
     }
 }

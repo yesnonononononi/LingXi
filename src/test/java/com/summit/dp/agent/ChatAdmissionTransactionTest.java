@@ -53,6 +53,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import com.summit.dp.turn.domain.model.SubmitMode;
 
 /**
  * 受理事务的原子性：轮次、用户消息与执行行必须共同提交 / 共同回滚。
@@ -148,7 +149,7 @@ class ChatAdmissionTransactionTest {
                 null, MODEL_ID, AgentPermissionMode.FULL_ACCESS);
         return RuntimeContextTestSupport.beforeAdmission(executionContext, null, null,
                 SessionVO.builder().id(SESSION_ID).build(), List.of(UserMessageEntity.from("你好")),
-                null, null, AgentPermissionMode.FULL_ACCESS, false,
+                null, null, AgentPermissionMode.FULL_ACCESS, SubmitMode.AUTO,
                 UserMessageEntity.from("你好"));
     }
 

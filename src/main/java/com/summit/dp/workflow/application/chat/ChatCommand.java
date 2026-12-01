@@ -1,5 +1,6 @@
 package com.summit.dp.workflow.application.chat;
 
+import com.summit.dp.turn.domain.model.SubmitMode;
 import lombok.Builder;
 
 import java.util.List;
@@ -22,7 +23,8 @@ public record ChatCommand(
         Long workspaceId,
         Long messageId,
         Long agentId,
-        boolean requirePlan,
+        /* 本次发送意图；null 按普通提问处理。 */
+        SubmitMode mode,
         List<String> draftImageIds,
         List<String> imageUrl,
         /**
@@ -40,8 +42,13 @@ public record ChatCommand(
      * <p>生产入口一律显式传 {@code commandId}，别在这里省事 —— 省了就等于放弃重试判重。</p>
      */
     public ChatCommand(String input, Long sessionId, Long modelId, Long workspaceId, Long messageId,
-                       Long agentId, boolean requirePlan, List<String> draftImageIds, List<String> imageUrl) {
-        this(input, sessionId, modelId, workspaceId, messageId, agentId, requirePlan,
+                       Long agentId, SubmitMode mode, List<String> draftImageIds, List<String> imageUrl) {
+        this(input, sessionId, modelId, workspaceId, messageId, agentId, mode,
                 draftImageIds, imageUrl, null);
+    }
+
+    /** 本次发送意图，永不为 {@code null}。 */
+    public SubmitMode submitMode() {
+        return mode == null ? SubmitMode.AUTO : mode;
     }
 }

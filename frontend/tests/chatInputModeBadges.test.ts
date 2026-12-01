@@ -1,4 +1,4 @@
-﻿import test from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {h, nextTick} from 'vue';
@@ -186,10 +186,10 @@ async function pickSkillFromPlusMenu(root: MemoryNode, skillName: string): Promi
 }
 
 test('选中 Skill 后展示技能名称占位标签（蓝色字体、无背景和框），发送时拼接模板并清空标签', async t => {
-  const sent: Array<{text: string; requirePlan: boolean}> = [];
+  const sent: Array<{text: string; mode: string}> = [];
   const root = mountInputArea(t, {
-    onSendMessage: (msg: string, requirePlan: boolean) => {
-      sent.push({text: msg, requirePlan});
+    onSendMessage: (msg: string, mode: string) => {
+      sent.push({text: msg, mode});
     },
   });
   await nextTick();

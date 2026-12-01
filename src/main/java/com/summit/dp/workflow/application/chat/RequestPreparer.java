@@ -266,7 +266,7 @@ public class RequestPreparer {
                 ? overrides.permissionMode()
                 : AgentPermissionMode.parse(settings == null ? null : settings.permissionMode());
         AgentPermissionMode permissionMode = AgentPermissionMode.resolveEffective(
-                configuredMode, effective.requirePlan());
+                configuredMode, effective.submitMode().isReadOnly());
         WorkspaceSpec spec = workspaceConverter.toSpec(workspace, workspaceType, permissionMode);
 
         // 模型上下文是可变的、也可能已被压缩；查不到上下文即视为新会话。
@@ -299,7 +299,7 @@ public class RequestPreparer {
                 RuntimeContext.SessionBinding.beforeAdmission(session, spec),
                 // 模型连接与识图声明来自同一份配置快照。
                 new RuntimeContext.RunProfile(runtimeModel.config(), runtimeModel.vision(),
-                        permissionMode, effective.requirePlan(),
+                        permissionMode, effective.submitMode(),
                         overrides.unattended(), overrides.scheduledTaskId()),
                 // 用户消息此刻**还没有落库**：调用方先取运行资格，再调 commitUserMessage。
                 new RuntimeContext.ContextPayload(messageList, userMessageEntity, resendSnapshot,
@@ -368,7 +368,7 @@ public class RequestPreparer {
         long rootSessionId = executionContext.sessionId();
         // 发送意图与目标在受理这一刻定死：之后界面切模式、目标被重设，都不影响这条消息的历史归属。
         TurnAcceptSnapshot snapshot = new TurnAcceptSnapshot(model,
-                SubmitMode.resolve(context.requirePlan()),
+                context.mode(),
                 activeGoalQuery.findActiveGoalId(rootSessionId));
         long turnId = chatTurnService.acceptTurn(rootSessionId, rootSessionId, null, executionId,
                 snapshot, commandId, commandDigest);
@@ -527,7 +527,7 @@ public class RequestPreparer {
                 // messageId 必须原样带过去：重发要靠它定位被改写的那条提问，
                 // 漏掉它这一路回落到「重发但不知道该重发哪条」，报错却是「消息标识不能为空」。
                 command.messageId(),
-                agentId, command.requirePlan(), command.draftImageIds(), command.imageUrl(),
+                agentId, command.submitMode(), command.draftImageIds(), command.imageUrl(),
                 // 幂等键必须原样带过去：兜底改写档位后仍属于同一次发送，换掉它等于放行重复受理。
                 command.commandId());
     }
@@ -617,7 +617,7 @@ public class RequestPreparer {
                 .role(OrchestrationRole.ROOT)
                 .delegationEnabled(!context.unattended() && settings != null && settings.subAgentMode())
                 .agentId(context.agentId()).teamId(context.teamId()).vision(context.vision())
-                .permissionMode(context.permissionMode()).requirePlan(context.requirePlan())
+                .permissionMode(context.permissionMode()).mode(context.mode())
                 .mcpConfig(mcpConfig).skillRoot(skillRoot).projectMemory(context.workspace() != null)
                 .unattended(context.unattended()).build());
 

@@ -62,8 +62,9 @@ public class PendingTaskPO {
     @TableField("workspace_id")
     private Long workspaceId;
 
-    @TableField("require_plan")
-    private Boolean requirePlan;
+    /** AUTO / PLAN / ASK：派发时原样作为本轮发送意图。 */
+    @TableField("submit_mode")
+    private String submitMode;
 
     /** 这次发送的幂等键：派发时原样用作轮次受理键，历史行可能为空。 */
     @TableField("command_id")

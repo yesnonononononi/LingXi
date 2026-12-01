@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import type {ChatMode} from '../src/types/chat';
 import {
   cleanupMutantTemp,
   importMutantModule,
@@ -29,6 +30,9 @@ const INPUT_AREA = 'src/components/chat/ChatInputArea.vue';
 const AGENT_API = 'src/services/agent.ts';
 const CHAT_VIEW = 'src/views/chat/useChatView.ts';
 
+/** 发送闸门的唯一形态：压缩在途与文件提及解析中都会改写正文，两者共用一个判定。 */
+const SEND_GATE = 'if (props.isCompacting || fileMention.resolving.value) return false;';
+
 const MUTATIONS: MutationTable = {
   // 注回缺陷：带正文也照常执行（正文被静默丢弃）
   'body-allowed': source => replaceExportedFunction(source, 'hasUnexpectedCommandBody',
@@ -52,8 +56,8 @@ const MUTATIONS: MutationTable = {
   },
   // 注回缺陷：压缩在途照样允许发送（与写回上下文的操作抢同一份正文）
   'no-compact-gate': source => {
-    assert.ok(source.includes('if (props.isCompacting) return false;'), '补丁锚点失效：找不到发送闸门');
-    return source.replace('if (props.isCompacting) return false;', 'void 0;');
+    assert.ok(source.includes(SEND_GATE), '补丁锚点失效：找不到发送闸门');
+    return source.replace(SEND_GATE, 'void 0;');
   },
   // 注回缺陷：把后端拒绝文案包成普通 Error（历史缺陷：界面只剩「压缩失败」）
   'compact-swallow-errmsg': source => {
@@ -98,7 +102,7 @@ interface ChatCommandModule {
   isBodylessChatCommand: (name: string) => boolean;
   hasUnexpectedCommandBody: (draft: {name: string; body: string} | null) => boolean;
   isCommandTokenOnly: (text: string) => boolean;
-  resolveChatSendDraft: (text: string, planMode: boolean) => {text: string; requirePlan: boolean; command: string | null};
+  resolveChatSendDraft: (text: string, mode: ChatMode) => {text: string; mode: ChatMode; command: string | null};
 }
 
 let cachedParser: ChatCommandModule | null = null;
@@ -125,10 +129,10 @@ test('/compact 是已知命令：不带正文的提交被识别为 compact', asy
   assert.equal(isChatCommandName('compact'), true, '/compact 必须是已知命令，否则会被当普通文本发给模型');
   assert.equal(isChatCommandName('Compact'), true, '命令名判定大小写不敏感');
 
-  const draft = resolveChatSendDraft('/compact', false);
+  const draft = resolveChatSendDraft('/compact', 'auto');
   assert.equal(draft.command, 'compact', '必须识别出 compact 命令');
   assert.equal(draft.text, '', '纯命令没有正文');
-  assert.equal(draft.requirePlan, false, '/compact 不得顺带切 plan 模式');
+  assert.equal(draft.mode, 'auto', '/compact 不得顺带切模式');
 });
 
 test('/compact 带正文必须被拒绝（前端与后端各校验一次）', async () => {
@@ -146,7 +150,7 @@ test('/compact 带正文必须被拒绝（前端与后端各校验一次）', as
   assert.equal(hasUnexpectedCommandBody({name: 'agent', body: '用这个'}), false, '其它命令不受影响');
 
   // 提交层解析出的正文也要能被判定（真实调用路径：draft.text 就是命令之后的正文）
-  const withBody = resolveChatSendDraft('/compact 保留部署相关的部分', false);
+  const withBody = resolveChatSendDraft('/compact 保留部署相关的部分', 'auto');
   assert.equal(withBody.command, 'compact', '带正文时仍能识别出命令名，判定才可能生效');
   assert.equal(withBody.text, '保留部署相关的部分', '正文原样解析出来，交给校验层判定');
 });
@@ -187,7 +191,7 @@ test('压缩在途：有可见 loading，且发送被挡住', () => {
   const source = readMutantSource(INPUT_AREA, mutation, INPUT_AREA_MUTATIONS);
   assert.ok(source.includes('data-testid="chat-compact-loading"'), '压缩在途必须有可见状态行');
   assert.ok(source.includes("t('chat.compact.loading')"), 'loading 文案必须走 i18n');
-  assert.ok(source.includes('if (props.isCompacting) return false;'),
+  assert.ok(source.includes(SEND_GATE),
     '压缩在途不得进入可发送态：此时上下文正在被改写');
   assert.ok(source.includes('props.isCompacting) return;'), 'Enter 提交路径同样要被闸门挡住');
 });

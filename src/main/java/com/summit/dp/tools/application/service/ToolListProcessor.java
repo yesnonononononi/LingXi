@@ -20,6 +20,20 @@ public class ToolListProcessor {
             ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT,
             ToolCatalog.PEEK_TEAMMATE_STATE, ToolCatalog.SEND_MAIL_TO_AGENT);
 
+    /**
+     * 只读问答（{@code ASK}）不需要的能力：出方案、弹交互卡、记执行清单、派人干活。
+     *
+     * <p>这些工具本身<b>没有文件写副作用</b>，所以只读档的「剔写工具」规则会放过它们；
+     * 但问答的语义是「直接回答」，让模型在这里排计划、等确认或派子代理都是答非所问。
+     * 判据只落在这个集合上，别在各处再写一遍模式判断。</p>
+     */
+    private static final Set<String> ASK_EXCLUDED_TOOLS = Set.of(
+            ToolCatalog.CREATE_PLAN, ToolCatalog.REQUIRE_CHOICE,
+            ToolCatalog.CREATE_CHECKLIST, ToolCatalog.GET_CURRENT_CHECKLIST, ToolCatalog.GET_CHECKLIST,
+            ToolCatalog.UPDATE_CHECKLIST_STEP, ToolCatalog.MODIFY_CHECKLIST, ToolCatalog.DELETE_CHECKLIST,
+            ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT,
+            ToolCatalog.PEEK_TEAMMATE_STATE, ToolCatalog.SEND_MAIL_TO_AGENT);
+
     private final ToolCatalog toolCatalog;
 
     public ToolSpec processSpec(List<String> configured, ToolProcessingContext context) {
@@ -63,7 +77,7 @@ public class ToolListProcessor {
         }
         // 默认 Agent 的基础集已含 create_plan，这一行只给自带清单的 Agent 补位。
         // 不许改成恒加：toolList 即授权，没配这件工具的清单不该因为加工层而多出来。
-        if (context.requirePlan()) tools.add(ToolCatalog.CREATE_PLAN);
+        if (context.submitMode().isPlan()) tools.add(ToolCatalog.CREATE_PLAN);
         if (context.vision()) tools.add(ToolCatalog.READ_IMAGE);
         else tools.remove(ToolCatalog.READ_IMAGE);
         if (context.imageGeneration()) tools.add(ToolCatalog.GENERATE_IMAGE);
@@ -110,11 +124,14 @@ public class ToolListProcessor {
 
     private Set<String> collectForbiddenTools(Set<String> tools, ToolProcessingContext context) {
         Set<String> forbidden = new LinkedHashSet<>();
+        // 只读意图在这里再收口一次：上游通常已传入生效档位，但子执行等调用点传的是继承来的档位，
+        // 一旦哪条路径漏做收口，「沙箱只读、工具却放行」就是静默越权。判据仍只有
+        // {@code SubmitMode#isReadOnly()} 一处，重复调用是幂等的，不构成两套口径。
         AgentPermissionMode effectiveMode = AgentPermissionMode.resolveEffective(
-                context.permissionMode(), context.requirePlan());
+                context.permissionMode(), context.submitMode().isReadOnly());
         if (!effectiveMode.allowsWriteTools()) {
             Set<String> readOnly = toolCatalog.readOnlyNames();
-            // 只读审阅（Plan 语义）下禁用文件写工具与终端工具，经黑名单拦截而非改写静态 toolList。
+            // 只读审阅（计划 / 问答语义）下禁用文件写工具与终端工具，经黑名单拦截而非改写静态 toolList。
             for (String name : tools) {
                 boolean isTerminal = ToolCatalog.EXECUTE_COMMAND.equals(name) || ToolCatalog.MANAGE_COMMAND.equals(name);
                 if (isTerminal) {
@@ -131,6 +148,14 @@ public class ToolListProcessor {
             }
             if (tools.contains(ToolCatalog.MANAGE_COMMAND)) {
                 forbidden.add(ToolCatalog.MANAGE_COMMAND);
+            }
+        }
+        // 只读问答只要「回答」：计划卡、选择卡、执行清单、子代理协作一律不进本次执行。
+        if (context.submitMode().isAsk()) {
+            for (String name : tools) {
+                if (ASK_EXCLUDED_TOOLS.contains(name)) {
+                    forbidden.add(name);
+                }
             }
         }
         // 无人值守执行严禁进入人工交互或子代理委派等待，源头禁用相关工具。

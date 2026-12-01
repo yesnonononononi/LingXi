@@ -57,6 +57,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
+import com.summit.dp.turn.domain.model.SubmitMode;
 
 /**
  * 启动失败的端到端链路：服务端收口之后，客户端<b>真的</b>收到 EXECUTION_FAILED。
@@ -198,7 +199,7 @@ class StartupFailureEndToEndTest {
         RuntimeContext context = RuntimeContextTestSupport.beforeAdmission(executionContext, null, null,
                 SessionVO.builder().id(ROOT_SESSION_ID).historyRevision(3L).build(),
                 List.of(), null, null, AgentPermissionMode.FULL_ACCESS,
-                false, UserMessageEntity.from("你好")).withTurnId(TURN_ID);
+                SubmitMode.AUTO, UserMessageEntity.from("你好")).withTurnId(TURN_ID);
         return context.withExecution(execution);
     }
 

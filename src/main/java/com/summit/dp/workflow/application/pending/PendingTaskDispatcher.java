@@ -200,7 +200,7 @@ public class PendingTaskDispatcher {
 
     private ChatCommand toCommand(PendingTask task) {
         return new ChatCommand(task.getInput(), task.getSessionId(), task.getModelId(), task.getWorkspaceId(),
-                null, task.getAgentId(), task.isRequirePlan(), List.of(), List.of(),
+                null, task.getAgentId(), task.getMode(), List.of(), List.of(),
                 taskCommandId(task));
     }
 

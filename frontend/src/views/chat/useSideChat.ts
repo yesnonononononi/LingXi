@@ -1,7 +1,7 @@
 import {computed, nextTick, onBeforeUnmount, ref, watch, type Ref} from 'vue';
 import {chatApi} from '../../services/chat';
 import {SessionAPI} from '../../services/session';
-import type {ChatMessage, ChatSession, ModelConfig, ToolCallDecisionReceipt} from '../../types/chat';
+import type {ChatMessage, ChatMode, ChatSession, ModelConfig, ToolCallDecisionReceipt} from '../../types/chat';
 import type {AgentEvent} from '../../types/Event';
 import type {ChoiceAnswersHandler, ToolDecisionHandler} from '../../types/toolDecision';
 import type {ChatCommand} from '../../services/dto/chat_command';
@@ -9,6 +9,7 @@ import type {DraftImageRef} from '../../services/draft';
 import {draftImageUrl} from '../../services/draft';
 import type {ChatInputCommands} from '../../types/chatInputCommands';
 import {buildMessageTurnMap, isSessionRunning} from '../../utils/session';
+import {toSubmitMode} from '../../utils/chatCommand';
 import {isPersistedSessionId, toServerSessionId} from '../../utils/ids';
 import {isOk} from '../../utils/api';
 import {useChatDraft} from '../../composables/useChatDraft';
@@ -287,7 +288,7 @@ export function useSideChat(options: SideChatOptions) {
    */
   const handleSendMessage = async (
     text: string,
-    requirePlan: boolean,
+    mode: ChatMode,
     images: DraftImageRef[] = [],
   ): Promise<boolean> => {
     const session = current.value;
@@ -306,7 +307,7 @@ export function useSideChat(options: SideChatOptions) {
         modelId: resolveModelId(),
         workspaceId: Number(session.workspaceId ?? 0),
         agentId: Number(userConfig.agentId ?? 0),
-        requirePlan,
+        mode: toSubmitMode(mode),
         draftImageIds: images.map(image => image.id),
       };
       const acceptance = await sending.handleSendMessage(command);

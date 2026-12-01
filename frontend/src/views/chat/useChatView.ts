@@ -4,7 +4,8 @@ import {useApplicationSessionState} from './useApplicationSessionState';
 import {chatApi} from '../../services/chat';
 import {AgentAPI} from '../../services/agent';
 import {GoalAPI, type SessionGoalVO} from '../../services/goal';
-import type {AgentPermissionMode, ChatMessage, ChatSession, ModelConfig, ToolCallDecisionReceipt, WorkspaceVO} from '../../types/chat';
+import {toSubmitMode} from '../../utils/chatCommand';
+import type {AgentPermissionMode, ChatMessage, ChatMode, ChatSession, ModelConfig, ToolCallDecisionReceipt, WorkspaceVO} from '../../types/chat';
 import type {AgentEvent} from '../../types/Event';
 import type {ChoiceAnswersHandler, ToolDecisionHandler} from '../../types/toolDecision';
 import {buildMessageTurnMap, isSessionRunning, resolveRootSessionId} from '../../utils/session';
@@ -569,7 +570,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
    */
   const buildCommand = (
     input: string,
-    requirePlan: boolean,
+    mode: ChatMode,
     draftImageIds: string[],
   ): ChatCommand => {
     return {
@@ -579,7 +580,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       modelId: resolveModelId(),
       workspaceId: Number(localActiveWorkspaceId.value ?? 0),
       agentId: Number(userConfig.agentId ?? 0),
-      requirePlan: requirePlan === true,
+      mode: toSubmitMode(mode),
       draftImageIds,
     };
   };
@@ -589,7 +590,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     isSubmitting: computed(() => sending.isSubmitting.value),
     ensureSubscribed,
     reconcile: reconcileSessionAfterStream,
-    buildCommand: text => buildCommand(text, false, []),
+    buildCommand: text => buildCommand(text, 'auto', []),
     onResendAccepted: session => {
       if (currentActiveSession.value?.id !== session.id) return;
       invalidateReconcile();
@@ -731,7 +732,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
 
   const handleSendMessage = async (
     text: string,
-    requirePlan: boolean,
+    mode: ChatMode,
     _teamId?: string | number | null,
     agentId?: string | number | null,
     images: DraftImageRef[] | null = [],
@@ -764,7 +765,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
 
       // 2. 同步受理：先等该根会话订阅就绪（READY），再 POST /a/completion/commands。
       //    受理返回的 sessionId / turnId 是权威值，后续事件与历史都按 turnId 对齐。
-      const command = buildCommand(text, requirePlan, draftImages.map(image => image.id));
+      const command = buildCommand(text, mode, draftImages.map(image => image.id));
       command.sessionId = session.id;
       const acceptance = await sending.handleSendMessage(command);
       if (!acceptance) {
@@ -810,9 +811,9 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
    * <p>图片只交草稿图片 id（{@code draftImageIds}）：字节已经落在会话草稿里，
    * 后端入队时按 id 取，前端不再重传一遍。</p>
    */
-  const handleQueueMessage = (text: string, requirePlan: boolean,
+  const handleQueueMessage = (text: string, mode: ChatMode,
                               agentId: string | number | null | undefined, images: DraftImageRef[]) =>
-    handleSendMessage(text, requirePlan, null, agentId, images ?? [], true);
+    handleSendMessage(text, mode, null, agentId, images ?? [], true);
 
   /**
    * 编辑态提交：把输入框内容原位写回队列里的那一条（`PUT`）。
@@ -823,7 +824,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
    * <p>新增图片仍要按文件下发（队列接口收 multipart 文件），所以这里把草稿图片的字节取回来
    * 再交出去：草稿是这批图的权威来源，不另存本地 File。</p>
    */
-  const submitPendingEdit = async (pendingId: string, text: string, requirePlan: boolean,
+  const submitPendingEdit = async (pendingId: string, text: string, mode: ChatMode,
                                    keepAttachmentIds: string[] | undefined,
                                    images: DraftImageRef[]): Promise<boolean> => {
     const sessionId = localActiveId.value;
@@ -838,7 +839,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       input: text,
       keepAttachmentIds,
       images: addedFiles,
-      requirePlan: requirePlan === true,
+      mode,
       modelId: resolveModelId() || null,
       agentId: toPositiveInt(userConfig.agentId, 0) || null,
     });
@@ -857,7 +858,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     if (!target || target.unsent !== true) return;
     const text = target.content;
     streamRouter.removeUnsentUserMessage(messageId);
-    await handleSendMessage(text, false);
+    await handleSendMessage(text, 'auto');
   };
 
   /**

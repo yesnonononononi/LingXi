@@ -37,6 +37,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.*;
+import com.summit.dp.turn.domain.model.SubmitMode;
 
 /**
  * 接力派发：什么时候发、发什么、以及「行没删掉就不许当它发过了」。
@@ -77,7 +78,7 @@ class PendingTaskDispatcherTest {
     }
 
     private static ChatCommand command(String input, String... draftImageIds) {
-        return new ChatCommand(input, SESSION, 7L, 3L, null, 9L, false,
+        return new ChatCommand(input, SESSION, 7L, 3L, null, 9L, SubmitMode.AUTO,
                 List.of(draftImageIds), List.of());
     }
 
@@ -91,7 +92,7 @@ class PendingTaskDispatcherTest {
                 null, 7L, AgentPermissionMode.FULL_ACCESS);
         return RuntimeContextTestSupport.beforeAdmission(executionContext, null, null,
                 SessionVO.builder().id(SESSION).build(), List.of(), null, null,
-                AgentPermissionMode.FULL_ACCESS, false, null);
+                AgentPermissionMode.FULL_ACCESS, SubmitMode.AUTO, null);
     }
 
     @Test

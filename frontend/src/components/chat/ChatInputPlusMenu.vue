@@ -13,7 +13,7 @@ import {computed, ref, watch} from 'vue';
 import {Tick02Icon} from '@hugeicons/core-free-icons';
 import {HugeiconsIcon, type IconArray} from '@hugeicons/vue';
 import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
-import type {McpConnectionStateVO, McpVO, SkillVO, TeamVO} from '../../types/chat';
+import type {ChatMode, McpConnectionStateVO, McpVO, SkillVO, TeamVO} from '../../types/chat';
 import type {RegisteredPluginInfo} from '../../plugins/types';
 import {isImageAvatar} from '../../utils/avatar';
 import {MUTED} from '../../utils/promptBarStyles';
@@ -34,7 +34,8 @@ const GROUPS: {key: PlusGroup; labelKey: string}[] = [
 
 const props = defineProps<{
   isDark?: boolean;
-  isPlanMode: boolean;
+  /** 当前发送模式：三个选项共用一份受控值，勾选判据是「值相等」。 */
+  mode: ChatMode;
   teams: TeamVO[];
   selectedTeamId?: string | number | null;
   /**
@@ -63,7 +64,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'uploadImage'): void;
-  (e: 'updatePlanMode', planMode: boolean): void;
+  (e: 'updateMode', mode: ChatMode): void;
   (e: 'selectTeam', teamId: string | number | null): void;
   (e: 'createTeam'): void;
   (e: 'selectSkill', skill: SkillVO): void;
@@ -280,13 +281,17 @@ const runPluginToggle = (plugin: RegisteredPluginInfo): void => {
           data-slot="chat-input-plus-submenu"
           role="menu"
         >
-          <button type="button" :class="ROW" @click="emit('updatePlanMode', true)">
+          <button type="button" :class="ROW" @click="emit('updateMode', 'plan')">
             <span class="flex-1 min-w-0 truncate text-lx-primary">{{ t('chat.input.plusModePlan') }}</span>
-            <HugeiconsIcon v-if="isPlanMode" :icon="Tick02Icon as IconArray" :size="14" :stroke-width="2.5" class="shrink-0 text-lx-primary" />
+            <HugeiconsIcon v-if="mode === 'plan'" :icon="Tick02Icon as IconArray" :size="14" :stroke-width="2.5" class="shrink-0 text-lx-primary" />
           </button>
-          <button type="button" :class="ROW" @click="emit('updatePlanMode', false)">
+          <button type="button" :class="ROW" @click="emit('updateMode', 'ask')">
+            <span class="flex-1 min-w-0 truncate text-lx-primary">{{ t('chat.input.plusModeAsk') }}</span>
+            <HugeiconsIcon v-if="mode === 'ask'" :icon="Tick02Icon as IconArray" :size="14" :stroke-width="2.5" class="shrink-0 text-lx-primary" />
+          </button>
+          <button type="button" :class="ROW" @click="emit('updateMode', 'auto')">
             <span class="flex-1 min-w-0 truncate text-lx-primary">{{ t('chat.input.plusModeAuto') }}</span>
-            <HugeiconsIcon v-if="!isPlanMode" :icon="Tick02Icon as IconArray" :size="14" :stroke-width="2.5" class="shrink-0 text-lx-primary" />
+            <HugeiconsIcon v-if="mode === 'auto'" :icon="Tick02Icon as IconArray" :size="14" :stroke-width="2.5" class="shrink-0 text-lx-primary" />
           </button>
           <p class="px-2 py-1 text-xs leading-relaxed" :class="MUTED">{{ t('chat.input.plusModeHint') }}</p>
         </div>

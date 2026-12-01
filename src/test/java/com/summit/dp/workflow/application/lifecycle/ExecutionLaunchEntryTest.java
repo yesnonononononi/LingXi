@@ -21,6 +21,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
+import com.summit.dp.turn.domain.model.SubmitMode;
 
 /**
  * 两个真实启动入口必须真的经过统一启动入口。
@@ -49,7 +50,7 @@ class ExecutionLaunchEntryTest {
                 new StartupFailureCloser(mock(ExecutionControl.class)), gateway);
 
         executor.submitAsync(RuntimeContextTestSupport.beforeAdmission(executionContext, null, null, null, null, null, null, null,
-                false, null).withExecution(Execution.builder().id(EXECUTION_ID_TEXT).agentId("chatAgent")
+                SubmitMode.AUTO, null).withExecution(Execution.builder().id(EXECUTION_ID_TEXT).agentId("chatAgent")
                 .executionState(ExecutionState.RUNNING)
                 .agentRequest(AgentRequest.builder().executionId(EXECUTION_ID_TEXT).build())
                 .build()));

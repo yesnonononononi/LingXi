@@ -6,7 +6,16 @@ import type {TurnFileChangeVO, TurnViewVO} from './block';
 export type MessageRole = 'user' | 'assistant' | 'system';
 
 /** 对话执行模式 - plan: 先规划再执行 - auto: 自动选择最优策略 */
-export type ChatMode = 'plan' | 'auto';
+/**
+ * 输入区的发送模式：`auto` 直接动手，`plan` 先出方案等确认，`ask` 只读问答。
+ *
+ * <p>三态而不是布尔：只读收口只有「计划 / 问答」两种命中，但两者需要的工具集相反，
+ * 用两个布尔会让「计划且问答」成为无法解释的状态。</p>
+ */
+export type ChatMode = 'plan' | 'ask' | 'auto';
+
+/** 发送意图在后端契约里的取值（与 Java `SubmitMode` 同名，服务端按它做只读收口）。 */
+export type SubmitMode = 'AUTO' | 'PLAN' | 'ASK';
 
 /** 思维链步骤接口 */
 export interface ThoughtStep extends ResponsePosition {
@@ -1116,14 +1125,14 @@ export interface PendingTaskSnapshot {
  * 编辑一条待发送消息时提交的内容（`PUT /pending/{id}`）。
  *
  * <p>文本与附件是补丁：`input` 留空表示只改别的，`keepAttachmentIds` 缺省表示附件不动。
- * 而 `requirePlan` / `modelId` / `agentId` 是**整笔覆盖**：编辑面板总能算出当前界面的选择，
+ * 而 `mode` / `modelId` / `agentId` 是**整笔覆盖**：编辑面板总能算出当前界面的选择，
  * 做成可选只会让「没传」与「清空」混为一谈。空串/null 表示不指定（用预设或会话默认）。</p>
  */
 export interface PendingTaskUpdate {
   input: string;
   keepAttachmentIds?: string[];
   images: File[];
-  requirePlan: boolean;
+  mode: ChatMode;
   modelId: string | number | null;
   agentId: string | number | null;
 }

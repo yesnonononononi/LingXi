@@ -41,6 +41,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import com.summit.dp.turn.domain.model.SubmitMode;
 
 /**
  * 模型选择规则的回落口径（2026-10-15 四轮对齐后的最终契约）：
@@ -119,7 +120,7 @@ class RequestPreparerModelFallbackTest {
                 AgentPermissionMode.FULL_ACCESS), AGENT_ID, null,
                 SessionVO.builder().id(SESSION_ID).build(), List.of(),
                 new LingXiWorkspaceSpec("local", System.getProperty("user.dir"), Map.of()), modelConfig(SETTINGS_MODEL_ID),
-                AgentPermissionMode.FULL_ACCESS, false, UserMessageEntity.from("任务"));
+                AgentPermissionMode.FULL_ACCESS, SubmitMode.AUTO, UserMessageEntity.from("任务"));
         AgentRequest request = preparer.buildRequest("", context, List.of(ToolCatalog.READ_FILE));
         assertTrue(request.getToolSpec().getToolList().contains(ToolCatalog.LOAD_MEMORY));
         assertTrue(request.getToolSpec().getToolList().contains(ToolCatalog.SEARCH_WIKI));
@@ -127,7 +128,7 @@ class RequestPreparerModelFallbackTest {
     }
 
     private static ChatCommand command(Long modelId, Long agentId) {
-        return new ChatCommand("你好", SESSION_ID, modelId, null, null, agentId, false, null, null);
+        return new ChatCommand("你好", SESSION_ID, modelId, null, null, agentId, SubmitMode.AUTO, null, null);
     }
 
     @Test

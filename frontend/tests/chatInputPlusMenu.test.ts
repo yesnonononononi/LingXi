@@ -43,7 +43,7 @@ function mountMenu(t: unknown, overrides: Record<string, unknown> = {}) {
   });
   const root = harness.mountComponent(t, component, {
     isDark: false,
-    isPlanMode: false,
+    mode: 'auto',
     teams: [],
     skills: SKILLS,
     skillsLoading: false,

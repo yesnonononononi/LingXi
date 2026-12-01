@@ -34,6 +34,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import com.summit.dp.turn.domain.model.SubmitMode;
 
 /**
  * 请求级工具清单的授权边界回归。
@@ -364,7 +365,7 @@ class CollaborationToolExposureTest {
         RuntimeContext context = RuntimeContextTestSupport.beforeAdmission(executionContext, agentId, teamId,
                 SessionVO.builder().id(500L).build(), List.of(), null,
                 ModelConfig.builder().baseUrl("https://example.invalid").apiKey("k").modelName(modelName).build(),
-                mode, false, null, vision);
+                mode, SubmitMode.AUTO, null, vision);
 
         return preparer.buildRequest("prompt", context, configuredTools);
     }

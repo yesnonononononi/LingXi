@@ -31,6 +31,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import com.summit.dp.turn.domain.model.SubmitMode;
 
 /**
  * pending_task 的真实库往返，以及**删行必须和新轮次落库同一事务**这条赌注。
@@ -73,7 +74,7 @@ class PendingTaskRepositoryTest {
     private long saveTask(String input, List<PendingAttachment> attachments) {
         long taskId = nextTaskId++;
         repository.save(PendingTask.enqueue(taskId, SESSION, input, attachments,
-                7L, 9L, 3L, true, null, Instant.now()));
+                7L, 9L, 3L, SubmitMode.PLAN, null, Instant.now()));
         return taskId;
     }
 
@@ -86,7 +87,7 @@ class PendingTaskRepositoryTest {
                 null, 7L, AgentPermissionMode.FULL_ACCESS);
         return RuntimeContextTestSupport.beforeAdmission(executionContext, null, null,
                 SessionVO.builder().id(SESSION).build(), List.of(), null, null,
-                AgentPermissionMode.FULL_ACCESS, false, null);
+                AgentPermissionMode.FULL_ACCESS, SubmitMode.AUTO, null);
     }
 
     @Test
@@ -106,7 +107,7 @@ class PendingTaskRepositoryTest {
         assertEquals(7L, loaded.getModelId(), "恢复时配置不能丢，否则重启后接力会换模型");
         assertEquals(9L, loaded.getAgentId());
         assertEquals(3L, loaded.getWorkspaceId());
-        assertTrue(loaded.isRequirePlan());
+        assertEquals(SubmitMode.PLAN, loaded.getMode());
         assertEquals(PendingTaskStatus.PENDING, loaded.getStatus());
     }
 
@@ -122,13 +123,13 @@ class PendingTaskRepositoryTest {
         PendingTask task = repository.findById(taskId).orElseThrow();
 
         Instant now = Instant.now();
-        task.changeRequirePlan(false, now);
+        task.changeMode(SubmitMode.ASK, now);
         task.changeModel(null, now);
         task.changeAgent(11L, now);
         repository.updateEditable(task);
 
         PendingTask reloaded = repository.findById(taskId).orElseThrow();
-        assertFalse(reloaded.isRequirePlan(), "计划模式必须真的被写回");
+        assertEquals(SubmitMode.ASK, reloaded.getMode(), "发送意图必须真的被写回");
         assertNull(reloaded.getModelId(), "清回「不指定」必须落成 NULL，不能被非 null 策略跳过");
         assertEquals(11L, reloaded.getAgentId());
         assertEquals("待编辑", reloaded.getInput(), "整笔覆盖不能把正文弄丢");
@@ -137,7 +138,7 @@ class PendingTaskRepositoryTest {
     @Test
     void updateEditableRejectsMissingRow() {
         PendingTask ghost = PendingTask.enqueue(2107000000000000999L, SESSION, "不存在的行",
-                List.of(), 7L, 9L, 3L, false, null, Instant.now());
+                List.of(), 7L, 9L, 3L, SubmitMode.AUTO, null, Instant.now());
         assertThrows(RuntimeException.class, () -> repository.updateEditable(ghost));
     }
 

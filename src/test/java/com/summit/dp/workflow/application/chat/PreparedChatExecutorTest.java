@@ -51,6 +51,7 @@ import java.util.concurrent.RejectedExecutionException;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import com.summit.dp.turn.domain.model.SubmitMode;
 
 /**
  * 受理后执行失败的收尾契约（会话级单流改造 v1）。
@@ -135,7 +136,7 @@ class PreparedChatExecutorTest {
         RuntimeContext context = RuntimeContextTestSupport.beforeAdmission(executionContext, null, null,
                 SessionVO.builder().id(ROOT_SESSION_ID).historyRevision(3L).build(),
                 List.of(), null, null, AgentPermissionMode.FULL_ACCESS,
-                false, UserMessageEntity.from("你好")).withTurnId(TURN_ID);
+                SubmitMode.AUTO, UserMessageEntity.from("你好")).withTurnId(TURN_ID);
         return execution == null ? context : context.withExecution(execution);
     }
 

@@ -25,8 +25,8 @@ public record ChatRequest(
         Long workspaceId,
         /* 直接指定单个 Agent 聊天时的 Agent ID；团队模式无需传（由编排器取指挥者）。 */
         Long agentId,
-        /* 本次请求是否要计划能力：true 才把计划工具随请求下发给模型。 */
-        Boolean requirePlan,
+        /* 本次发送意图：AUTO / PLAN / ASK，决定只读收口与工具裁剪；空白按 AUTO。 */
+        String mode,
         /* 本次消息引用的草稿图片标识（可重复的 draftImageIds 表单字段）。 */
         List<String> draftImageIds,
         /* 本次发送的幂等键：前端重试必须复用同一个，受理按它判重。 */

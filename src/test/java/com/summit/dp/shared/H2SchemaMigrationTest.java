@@ -125,8 +125,11 @@ class H2SchemaMigrationTest {
                 legacyV43Sql, loader.checksum(legacyV43Sql)));
         assertEquals(withLegacyV43.size(), initializer.initialize(database, withLegacyV43));
 
-        assertEquals(2, initializer.initialize(database),
-                "已撤回的 V43 不应阻断启动，生产脚本只应补执行 V44 与 V45");
+        // 计数器按「已撤回版本之后还有几个生产脚本」动态取：这个数字随每次新增迁移变化，
+        // 写死成 2 只会让每加一个脚本都要回来改断言，而它真正要守的只是「不重跑历史脚本」。
+        int scriptsNewerThanWithdrawn = (int) all.stream().filter(script -> script.version() > 43).count();
+        assertEquals(scriptsNewerThanWithdrawn, initializer.initialize(database),
+                "已撤回的 V43 不应阻断启动，生产脚本只应补执行 43 之后的新版本");
         for (String table : H2SchemaInitializer.retiredTables()) {
             assertEquals("0", database.queryString("SELECT COUNT(1) FROM INFORMATION_SCHEMA.TABLES"
                             + " WHERE TABLE_SCHEMA = 'PUBLIC' AND UPPER(TABLE_NAME) = '"

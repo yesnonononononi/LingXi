@@ -5,6 +5,7 @@ import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.tools.application.service.OrchestrationRole;
 import com.summit.dp.tools.application.service.ToolListProcessor;
 import com.summit.dp.tools.application.service.ToolProcessingContext;
+import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import org.junit.jupiter.api.Test;
 
@@ -156,7 +157,7 @@ class ToolListProcessorTest {
     @Test
     void readOnlyReviewAndPlanModeStripMutationAndTerminalTools() {
         when(catalog.readOnlyNames()).thenReturn(Set.of(ToolCatalog.READ_FILE));
-        ToolProcessingContext context = ToolProcessingContext.builder().agentId(7L).teamId(9L).vision(true).requirePlan(true)
+        ToolProcessingContext context = ToolProcessingContext.builder().agentId(7L).teamId(9L).vision(true).mode(SubmitMode.PLAN)
                 .skillRoot(Path.of("skills")).permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
         List<String> tools = processor.process(List.of(ToolCatalog.READ_FILE, ToolCatalog.EDIT_FILE,
                 ToolCatalog.EXECUTE_COMMAND, ToolCatalog.MANAGE_COMMAND), context);
@@ -168,9 +169,21 @@ class ToolListProcessorTest {
     }
 
     @Test
+    void askModeStripsEveryInteractiveAndDelegationToolEvenUnderReadOnly() {
+        when(catalog.readOnlyNames()).thenReturn(Set.of(ToolCatalog.READ_FILE, ToolCatalog.CREATE_PLAN,
+                ToolCatalog.REQUIRE_CHOICE, ToolCatalog.CREATE_CHECKLIST));
+        // teamId 会让协作工具进入候选名单，正好验证问答模式下它们被剔掉，而不是靠「没授予」蒙过去。
+        ToolProcessingContext context = ToolProcessingContext.builder().agentId(7L).teamId(9L)
+                .mode(SubmitMode.ASK).permissionMode(AgentPermissionMode.READ_ONLY_REVIEW).build();
+        List<String> tools = processor.process(List.of(ToolCatalog.READ_FILE), context);
+        assertEquals(List.of(ToolCatalog.READ_FILE), tools,
+                "问答模式只留只读查阅：计划卡、选择卡、执行清单与子代理协作都不得进入名单");
+    }
+
+    @Test
     void registeredReadOnlyAdditionsSurviveTheSameFilter() {
         when(catalog.readOnlyNames()).thenReturn(Set.of(ToolCatalog.READ_IMAGE, ToolCatalog.CREATE_PLAN));
-        ToolProcessingContext context = ToolProcessingContext.builder().vision(true).requirePlan(true).skillRoot(Path.of("skills"))
+        ToolProcessingContext context = ToolProcessingContext.builder().vision(true).mode(SubmitMode.PLAN).skillRoot(Path.of("skills"))
                 .permissionMode(AgentPermissionMode.READ_ONLY_REVIEW).build();
         assertEquals(Set.of(ToolCatalog.READ_IMAGE, ToolCatalog.CREATE_PLAN),
                 Set.copyOf(processor.process(List.of(ToolCatalog.EDIT_FILE), context)),

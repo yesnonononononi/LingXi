@@ -37,6 +37,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import com.summit.dp.turn.domain.model.SubmitMode;
 
 class InputTurnContinuationTest {
     private final EmailService emails = mock(EmailService.class);
@@ -97,7 +98,7 @@ class InputTurnContinuationTest {
 
     @Test void automaticInputYieldsToQueuedUserInputAndCanBeRecheckedAfterCancellation() {
         String pendingId = pendingChats.enqueue(10L,
-                new ChatCommand("用户后续需求", 10L, null, null, null, null, false, List.of(), List.of()));
+                new ChatCommand("用户后续需求", 10L, null, null, null, null, SubmitMode.AUTO, List.of(), List.of()));
 
         service.continueTurn(previous());
 

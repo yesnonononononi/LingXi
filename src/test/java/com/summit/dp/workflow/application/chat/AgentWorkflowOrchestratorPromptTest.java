@@ -34,6 +34,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import com.summit.dp.turn.domain.model.SubmitMode;
 
 class AgentWorkflowOrchestratorPromptTest {
 
@@ -222,6 +223,6 @@ class AgentWorkflowOrchestratorPromptTest {
         List<Message> messages = List.of(UserMessageEntity.from("上一轮提问"),
                 AiMessageEntity.builder().text("上一轮回复").build(), current);
         return RuntimeContextTestSupport.beforeAdmission(identity, agentId, teamId, SessionVO.builder().id(500L).build(),
-                messages, null, null, AgentPermissionMode.APPROVAL_REQUIRED, false, current);
+                messages, null, null, AgentPermissionMode.APPROVAL_REQUIRED, SubmitMode.AUTO, current);
     }
 }

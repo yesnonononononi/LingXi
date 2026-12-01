@@ -32,7 +32,7 @@ async function reconcile(id) {
 }
 window.refreshSession=()=>reconcile('500');
 const controls=useChatExecutionControls({session:computed(()=>session.value),isSubmitting:computed(()=>false),
-  ensureSubscribed:async()=>true,reconcile,buildCommand:input=>({input,modelId:'7',workspaceId:0,agentId:0,workDir:'',requirePlan:false}),
+  ensureSubscribed:async()=>true,reconcile,buildCommand:input=>({input,modelId:'7',workspaceId:0,agentId:0,workDir:'',mode:'AUTO'}),
   onResendAccepted:()=>{} });
 window.visibleMessages=()=>session.value.messages;
 const router=new StreamSessionRouter();router.bindRootSession(session.value);

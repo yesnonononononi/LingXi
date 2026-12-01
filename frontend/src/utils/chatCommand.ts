@@ -1,4 +1,4 @@
-import type {ChatMode} from '../types/chat';
+import type {ChatMode, SubmitMode} from '../types/chat';
 
 /**
  * 输入栏斜杠命令的**纯解析层**。
@@ -234,40 +234,43 @@ export function hasUnexpectedCommandBody(draft: ChatCommandDraft | null): boolea
 export interface ChatSendDraft {
   /** 真正发给模型的正文（已剥离命令 token，正文一个字都不丢）。 */
   text: string;
-  /** sendMessage 第 2 参：本轮是否以 plan 模式发送。 */
-  requirePlan: boolean;
+  /** 本轮的发送模式：`/plan` 前缀会把这一条切到 plan，其余沿用受控模式的当前值。 */
+  mode: ChatMode;
   /** 提交时识别出的命令名；null = 普通文本。 */
   command: string | null;
 }
 
 /**
- * 计算本次发送的正文与 plan 语义。
+ * 计算本次发送的正文与发送模式。
  *
  * <p>`/plan 把这段重构成策略模式` 在第 0 帧之前就被解析：模式切到 plan，正文原样保留进消息；
- * 而没有命令前缀的普通文本一律原样发送，plan 语义沿用受控模式当前值。</p>
+ * 而没有命令前缀的普通文本一律原样发送，模式沿用受控模式当前值。</p>
  *
  * @param text 输入框全文
- * @param planMode 受控 plan 模式的当前值
+ * @param mode 受控模式的当前值
  * @returns 发送草稿
  */
-export function resolveChatSendDraft(text: string, planMode: boolean): ChatSendDraft {
+export function resolveChatSendDraft(text: string, mode: ChatMode): ChatSendDraft {
   const invocation = resolveChatCommandInvocation(text);
   if (!invocation) {
-    return { text, requirePlan: planMode === true, command: null };
+    return { text, mode, command: null };
   }
   return {
     text: invocation.body,
-    requirePlan: invocation.name === 'plan' ? true : planMode === true,
+    mode: invocation.name === 'plan' ? 'plan' : mode,
     command: invocation.name,
   };
 }
 
 /**
- * 布尔开关到受控模式值的映射。
+ * 界面模式到后端发送意图的映射。
  *
- * @param planMode 是否开启 plan 模式
- * @returns ChatMode 契约值
+ * <p>前端用小写字面量，后端 `SubmitMode` 是枚举名：转换只在这里发生，
+ * 请求层不再各自 `toUpperCase()`。</p>
+ *
+ * @param mode 界面模式
+ * @returns 后端契约值
  */
-export function toChatMode(planMode: boolean): ChatMode {
-  return planMode ? 'plan' : 'auto';
+export function toSubmitMode(mode: ChatMode): SubmitMode {
+  return mode === 'plan' ? 'PLAN' : mode === 'ask' ? 'ASK' : 'AUTO';
 }

@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import com.summit.dp.turn.domain.model.SubmitMode;
 
 /**
  * 「设置行 → 本轮请求」的传递契约。
@@ -87,7 +88,7 @@ class RequestPreparerSettingsPropagationTest {
                     "model-" + invocation.getArgument(0), null, false, settings, Duration.ofSeconds(60));
         });
 
-        RuntimeContext context = preparer.prepare(new ChatCommand("你好", SESSION_ID, null, null, null, null, false, null, null));
+        RuntimeContext context = preparer.prepare(new ChatCommand("你好", SESSION_ID, null, null, null, null, SubmitMode.AUTO, null, null));
 
         assertEquals("high", handed.get() == null ? null : handed.get().reasoningEffort());
         assertEquals("high", context.modelConfig().getReasoningEffort());

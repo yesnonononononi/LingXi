@@ -1,3 +1,5 @@
+import type {SubmitMode} from '../../types/chat';
+
 export interface ChatCommand {
   input: string;
   messageId?: string;
@@ -7,7 +9,8 @@ export interface ChatCommand {
   workspaceId: number,
   /* 直接指定单个 Agent 聊天时的 Agent ID；团队模式无需传（由编排器取指挥者）。 */
   agentId: number,
-  requirePlan: boolean,
+  /* 本次发送意图：AUTO / PLAN / ASK，决定只读收口与工具裁剪。 */
+  mode: SubmitMode,
   /**
    * 会话草稿里已上传图片的 id。
    *

@@ -1,5 +1,6 @@
 package com.summit.dp.workflow.pending;
 
+import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.workflow.api.controller.ChatController;
 import com.summit.dp.workflow.application.chat.ChatInputRules;
 import com.summit.dp.workflow.application.chat.ChatService;
@@ -60,7 +61,7 @@ class ChatPendingEndpointTest {
                         .param("keepAttachmentIds", "a1", "a2")
                         .param("modelId", "31")
                         .param("agentId", "7")
-                        .param("requirePlan", "true"))
+                        .param("mode", "PLAN"))
                 .andExpect(status().isOk());
 
         ArgumentCaptor<PendingTaskUpdate> update = ArgumentCaptor.forClass(PendingTaskUpdate.class);
@@ -70,7 +71,7 @@ class ChatPendingEndpointTest {
         assertEquals(List.of("a1", "a2"), captured.keepAttachmentIds());
         assertEquals(1, captured.images().size());
         assertEquals("new.png", captured.images().getFirst().getOriginalFilename());
-        assertTrue(captured.requirePlan());
+        assertTrue(captured.mode().isPlan());
         assertEquals(31L, captured.modelId());
         assertEquals(7L, captured.agentId());
     }
@@ -82,7 +83,7 @@ class ChatPendingEndpointTest {
                         .param("input", "只改文字")
                         .param("modelId", "")
                         .param("agentId", "")
-                        .param("requirePlan", "false"))
+                        .param("mode", "AUTO"))
                 .andExpect(status().isOk());
 
         ArgumentCaptor<PendingTaskUpdate> update = ArgumentCaptor.forClass(PendingTaskUpdate.class);
@@ -94,7 +95,7 @@ class ChatPendingEndpointTest {
         // 空串 = 「不指定」，与「没传」不是一回事：这两个字段是整笔覆盖，必须能表达清空。
         assertNull(captured.modelId());
         assertNull(captured.agentId());
-        assertFalse(captured.requirePlan());
+        assertEquals(SubmitMode.AUTO, captured.mode());
     }
 
     @Test
@@ -103,7 +104,7 @@ class ChatPendingEndpointTest {
                 .param("input", "文本")
                 .param("modelId", "abc")
                 .param("agentId", "7")
-                .param("requirePlan", "false")));
+                .param("mode", "AUTO")));
     }
 
     @Test
