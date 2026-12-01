@@ -12,6 +12,7 @@
 import {computed, nextTick, onBeforeUnmount, ref, watch} from 'vue';
 import type {ActionMenuItem} from './actionMenu';
 import {correctMenuPosition, resolveMenuPosition} from './actionMenuPosition';
+import {resolveViewportSize} from '../../utils/viewport';
 
 const props = defineProps<{
   readonly items: readonly ActionMenuItem[];
@@ -50,7 +51,7 @@ function syncPosition(): void {
   position.value = resolveMenuPosition({
     anchor: {left: anchor.left, right: anchor.right, bottom: anchor.bottom},
     box: {width: rect.width, height: rect.height},
-    viewport: {width: window.innerWidth, height: window.innerHeight},
+    viewport: resolveViewportSize(),
     align: props.align === 'start' ? 'start' : 'end',
   });
 }

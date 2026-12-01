@@ -23,6 +23,7 @@ import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 import {t} from '../../i18n';
 import {useContextMenu} from '../../composables/useContextMenu';
 import {clampMenuPosition} from '../../utils/contextMenu';
+import {resolveViewportSize} from '../../utils/viewport';
 import {correctMenuPosition} from './actionMenuPosition';
 
 const {state, openTextMenu, closeTextMenu, runMenuCommand} = useContextMenu();
@@ -61,7 +62,7 @@ const syncPosition = (): void => {
   position.value = clampMenuPosition(
     {x: state.x, y: state.y},
     {width: rect.width, height: rect.height},
-    {width: window.innerWidth, height: window.innerHeight}
+    resolveViewportSize()
   );
 };
 

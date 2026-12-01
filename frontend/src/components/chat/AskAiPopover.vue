@@ -15,6 +15,7 @@ import {useAskAi} from '../../composables/useAskAi';
 import {useCopyFeedback} from '../../composables/useCopyFeedback';
 import {useTheme} from '../../composables/useTheme';
 import {clampMenuPosition} from '../../utils/contextMenu';
+import {resolveViewportSize} from '../../utils/viewport';
 import {correctMenuPosition} from '../common/actionMenuPosition';
 import MarkdownRenderer from './MarkdownRenderer.vue';
 
@@ -42,7 +43,7 @@ const syncPosition = (): void => {
   position.value = clampMenuPosition(
     {x: state.x, y: state.y},
     {width: rect.width, height: rect.height},
-    {width: window.innerWidth, height: window.innerHeight}
+    resolveViewportSize()
   );
 };
 
@@ -73,19 +74,50 @@ const settlePosition = async (): Promise<void> => {
   }
 };
 
+/**
+ * 内容长高后重新夹取。
+ *
+ * <p>落位那一刻还是 loading 态，浮层只有一行字；答案渲染完会撑到 `max-h` 上限。
+ * 不再算一次的话，长出来的部分直接溢出视口 —— 被任务栏切掉的就是这一截。</p>
+ */
+let resizeObserver: ResizeObserver | null = null;
+
+/** 盯住浮层自身尺寸：内容一次到位、二次渲染、字体加载都会触发。 */
+const observePanelSize = (): void => {
+  resizeObserver?.disconnect();
+  const element = panelRef.value;
+  if (!element || typeof ResizeObserver === 'undefined') {
+    return;
+  }
+  resizeObserver = new ResizeObserver(() => {
+    void settlePosition();
+  });
+  resizeObserver.observe(element);
+};
+
 watch(
   () => [state.open, state.x, state.y] as const,
   async ([open]) => {
     if (!open) {
+      resizeObserver?.disconnect();
+      resizeObserver = null;
       return;
     }
     position.value = {x: state.x, y: state.y};
     await nextTick();
     showPopover();
     await settlePosition();
+    observePanelSize();
   },
   {immediate: true}
 );
+
+/** 窗口尺寸变了，夹取依据也得跟着变（浮层比窗口还高时尤其明显）。 */
+const handleViewportResize = (): void => {
+  if (state.open) {
+    void settlePosition();
+  }
+};
 
 /** 点浮层外关闭：聊天正文里点一下就是在退出这次问询。 */
 const handlePointerDown = (event: PointerEvent): void => {
@@ -112,11 +144,15 @@ const handleKeydown = (event: KeyboardEvent): void => {
 onMounted(() => {
   document.addEventListener('pointerdown', handlePointerDown, true);
   document.addEventListener('keydown', handleKeydown, true);
+  window.addEventListener('resize', handleViewportResize);
 });
 
 onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', handlePointerDown, true);
   document.removeEventListener('keydown', handleKeydown, true);
+  window.removeEventListener('resize', handleViewportResize);
+  resizeObserver?.disconnect();
+  resizeObserver = null;
   closeAskAi();
 });
 </script>

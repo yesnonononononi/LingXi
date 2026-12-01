@@ -758,7 +758,11 @@ const {askAi} = useAskAi();
  * @param target 右键那一刻冻结的落点快照
  */
 const handleAskAi = (target: ContextMenuTarget): void => {
-  void askAi(target, {sessionTitle: currentActiveSession.value?.title ?? ''});
+  void askAi(target, {
+    sessionTitle: currentActiveSession.value?.title ?? '',
+    // 跟随聊天窗口当前选中模型：与提示词优化同一口径，别让用户以为问的是 A 模型、其实用的是设置里的 B
+    modelId: selectedModelId.value,
+  });
 };
 
 /** 右键那一刻算页内命令：没选中任何文本就不出「问 AI」，不留点了没反应的灰项。 */

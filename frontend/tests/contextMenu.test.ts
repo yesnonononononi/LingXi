@@ -29,6 +29,7 @@ import {
   resolveTextMenuItems,
 } from '../src/utils/contextMenu';
 import {messages} from '../src/i18n/messages';
+import {resolveViewportSize} from '../src/utils/viewport';
 
 const COMMANDS: readonly TextEditCommand[] = ['cut', 'copy', 'paste', 'selectAll'];
 const IMAGE_COMMANDS: readonly ImageMenuCommand[] = ['copyImage', 'saveImage'];
@@ -419,4 +420,39 @@ test('AA-5 聊天页只在真有选区时才出「问 AI」', () => {
     '没选中文本时不出「问 AI」：菜单里不留点了没反应的灰项'
   );
   assert.ok(source.includes('askAi: handleAskAi'), '页面必须为 askAi 登记动作');
+});
+
+// ───────────────────────── 浮层视口口径（任务栏安全区） ─────────────────────────
+
+test('AA-6 浮层视口取「窗口」与「系统可用区」的较小值，贴边最大化不为负偏移放宽', () => {
+  const globals = globalThis as unknown as {window?: unknown};
+  const previous = globals.window;
+  const stubWindow = (
+    inner: {w: number; h: number},
+    screen: {aw: number; ah: number},
+    offset: {x: number; y: number}
+  ): void => {
+    globals.window = {
+      innerWidth: inner.w,
+      innerHeight: inner.h,
+      screenX: offset.x,
+      screenY: offset.y,
+      screen: {availWidth: screen.aw, availHeight: screen.ah},
+    };
+  };
+  try {
+    // 最大化 1080p：任务栏占掉 48px，innerHeight 仍是 1080，浮层必须按 1032 夹取
+    stubWindow({w: 1920, h: 1080}, {aw: 1920, ah: 1032}, {x: 0, y: 0});
+    assert.deepEqual(resolveViewportSize(), {width: 1920, height: 1032}, '任务栏那段高度不许算进可用高度');
+
+    // 非最大化的小窗口：窗口比可用区小，取窗口自身，否则浮层会跑到窗口外
+    stubWindow({w: 800, h: 600}, {aw: 1920, ah: 1032}, {x: 100, y: 50});
+    assert.deepEqual(resolveViewportSize(), {width: 800, height: 600});
+
+    // 贴边最大化时 Windows 可能给出负的边框补偿：按 0 起步，不许把可用高度算大
+    stubWindow({w: 1920, h: 1080}, {aw: 1920, ah: 1032}, {x: 0, y: -8});
+    assert.deepEqual(resolveViewportSize(), {width: 1920, height: 1032});
+  } finally {
+    globals.window = previous;
+  }
 });
