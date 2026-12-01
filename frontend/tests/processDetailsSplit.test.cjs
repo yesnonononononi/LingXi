@@ -154,7 +154,7 @@ test('未命中类型穿过真实注册表：空串 / 未知 / 缺 type 都落�
   assert.deepEqual(rows.map(row => row.props['data-item-type']), ['', 'mystery_block', undefined],
     '兜底行回显原始 type，便于 dev 排查');
   for (const row of rows) {
-    assert.equal(row.props.class, 'text-xs text-lx-muted font-mono', '兜底行沿用既有单行灰字样式');
+    assert.equal(row.props.class, 'text-lx-fs-md text-lx-muted font-mono', '兜底行沿用既有单行灰字样式');
     assert.doesNotMatch(String(row.props.class), /\b(w-full|flex-1|min-w-\S+)\b/, '兜底行不得撑宽');
     assert.match(text(row), /\(暂无输出\)/, '不得出现未翻译的 key 字面量');
   }
