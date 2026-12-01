@@ -597,9 +597,6 @@
       />
     </Teleport>
 
-    <!-- 右键「问 AI」浮层：状态在 useAskAi，视觉自带 Teleport 到 body -->
-    <AskAiPopover />
-
   </div>
 </template>
 
@@ -611,9 +608,7 @@ import {isOk} from '../../utils/api';
 import {LogAPI} from '../../services/log';
 import {useFilePreview} from '../../composables/useFilePreview';
 import {registerPageMenu} from '../../composables/useContextMenu';
-import {useAskAi} from '../../composables/useAskAi';
-import type {ContextMenuTarget} from '../../utils/contextMenu';
-import AskAiPopover from '../../components/chat/AskAiPopover.vue';
+import {configureAskAiContext} from '../../composables/useAskAi';
 import {useProjectPagePreview} from '../../composables/useProjectPagePreview';
 import {useUnifiedPreviewTabs} from '../../composables/useUnifiedPreviewTabs';
 import {useInlineRename, type TextEditable} from '../../composables/useInlineRename';
@@ -748,33 +743,30 @@ const handleToggleSideChatFromSubSession = (): void => {
  * 没有当前会话时这一项干脆不出 —— 菜单里不留点了也没反应的灰项。</p>
  *
  * <p>登记随本页挂载生效、卸载撤销，其它页面（如 /models）的右键菜单完全不受影响。</p>
- */
-const {askAi} = useAskAi();
-
-/**
- * 右键「问 AI」：选区与来源由落点快照给出（{@link ContextMenuTarget}），
- * 会话标题由本页补 —— 探测层不该知道路由，页内状态也不该穿过菜单。
  *
- * @param target 右键那一刻冻结的落点快照
+ * <p>「问 AI」不在这里登记：它是选区命令，由探测层按「落点有没有选区」统一注入，
+ * 本页只通过 {@link configureAskAiContext} 补会话标题 —— 探测层不知道路由，页内状态也不该穿过菜单。
+ * 模型同样不在这里选：问 AI 走「其它模型配置」里的旁路模型，与聊天窗口当前模型无关。</p>
  */
-const handleAskAi = (target: ContextMenuTarget): void => {
-  void askAi(target, {
-    sessionTitle: currentActiveSession.value?.title ?? '',
-  });
-};
+const releaseAskAiContext = configureAskAiContext(() => ({
+  sessionTitle: currentActiveSession.value?.title ?? '',
+}));
 
-/** 右键那一刻算页内命令：没选中任何文本就不出「问 AI」，不留点了没反应的灰项。 */
-const pageMenuItems = (): readonly {command: 'openSideChat' | 'askAi'}[] => {
-  if (currentActiveSession.value?.id == null) return [];
-  const hasSelection = (window.getSelection()?.toString() ?? '').trim().length > 0;
-  return hasSelection ? [{command: 'openSideChat'}, {command: 'askAi'}] : [{command: 'openSideChat'}];
-};
+/** 右键那一刻算页内命令：没有当前会话就不出这一项，菜单里不留灰项。 */
+const pageMenuItems = (): readonly {command: 'openSideChat'}[] => (
+  currentActiveSession.value?.id == null ? [] : [{command: 'openSideChat'}]
+);
 
 const unregisterPageMenu = registerPageMenu({
   items: pageMenuItems,
-  actions: {openSideChat: handleToggleSideChatFromInput, askAi: handleAskAi},
+  actions: {openSideChat: handleToggleSideChatFromInput},
 });
-onBeforeUnmount(unregisterPageMenu);
+onBeforeUnmount(() => {
+  unregisterPageMenu();
+  // 页面走了还留着会话名，会让别处的问 AI 顶着上一个会话的标题
+  releaseAskAiContext();
+});
+
 /**
  * 「去聊天里说」能力注入：PlanCard 等深层卡片消费 CHAT_INPUT_FOCUS_KEY 取用本回调。
  *

@@ -3,6 +3,7 @@ import {computed, nextTick, onUnmounted, ref, watch} from 'vue';
 import {t} from '../../i18n';
 import {highlightCodeLines, plainLines, resolveCodeLang} from '../../utils/codeHighlight';
 import {resolveSelectedLineRange} from '../../utils/codeSelectionRange';
+import {readSelectionTextWithin} from '../../utils/contextMenu';
 import InlineLineCommentEditor from './InlineLineCommentEditor.vue';
 import type {FilePreviewTab} from '../../types/filePreview';
 import type {LineCommentRange} from '../../types/lineReview';
@@ -34,7 +35,7 @@ const props = withDefaults(defineProps<{
 });
 
 const emit = defineEmits<{
-  (e: 'line-menu', payload: { line: number; range: LineCommentRange; x: number; y: number }): void;
+  (e: 'line-menu', payload: { line: number; range: LineCommentRange; x: number; y: number; selectionText: string }): void;
   (e: 'line-comment', range: LineCommentRange): void;
   (e: 'save-comment', payload: { range: LineCommentRange; comment: string }): void;
   (e: 'remove-comment'): void;
@@ -145,7 +146,15 @@ const resolveRangeForLine = (line: number): LineCommentRange => (
 );
 
 const handleLineContextMenu = (line: number, event: MouseEvent): void => {
-  emit('line-menu', {line, range: resolveRangeForLine(line), x: event.clientX, y: event.clientY});
+  // 选区原文一并抛出：行菜单的「问 AI」要解释选中的那一段，而不是整行。
+  // 只认落在这一行里的选区，别处留下的旧选区不算（否则解释的是别处的文字）。
+  emit('line-menu', {
+    line,
+    range: resolveRangeForLine(line),
+    x: event.clientX,
+    y: event.clientY,
+    selectionText: readSelectionTextWithin(event.currentTarget),
+  });
 };
 
 const openCommentAtLine = (line: number): void => {

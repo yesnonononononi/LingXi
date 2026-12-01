@@ -164,7 +164,7 @@ onBeforeUnmount(() => {
       <div class="flex items-start gap-2 border-b border-lx-border-subtle px-3 py-2">
         <div class="min-w-0 flex-1">
           <div class="text-lx-fs-sm text-lx-faint">{{ t('chat.askAi.title') }}</div>
-          <div class="truncate text-lx-fs-md text-lx-primary" :title="state.selection">{{ headline }}</div>
+          <div class="truncate text-lx-fs-md text-lx-primary" data-testid="ask-ai-selection" :title="state.selection">{{ headline }}</div>
         </div>
         <button
           type="button"

@@ -20,16 +20,18 @@ export type ImageMenuCommand = 'copyImage' | 'saveImage';
 export type LocalFileMenuCommand = 'revealLocalFile';
 
 /**
- * 页面贡献的命令：只有某一页有意义的动作（聊天页的「侧栏对话」与「问 AI」）。
+ * 页面贡献的命令：只有某一页有意义的动作（当前只有聊天页的「侧栏对话」）。
  *
  * <p>它跟文本/图片命令的区别是**谁决定有没有**：这三组由落点探测决定，
  * 页面命令由页面挂载时登记（见 {@link ../composables/useContextMenu} 的 `registerPageMenu`），
  * 所以没登记它的页面上，右键菜单与改动前逐字节一致。页面不出这一项时返回空数组。</p>
  */
-export type PageMenuCommand = 'openSideChat' | 'askAi';
+export type SelectionMenuCommand = 'askAi';
+
+export type PageMenuCommand = 'openSideChat';
 
 /** 同一个浮层承载的全部命令。 */
-export type ContextMenuCommand = TextEditCommand | ImageMenuCommand | LocalFileMenuCommand | PageMenuCommand;
+export type ContextMenuCommand = TextEditCommand | ImageMenuCommand | LocalFileMenuCommand | SelectionMenuCommand | PageMenuCommand;
 
 /**
  * 一个菜单项：只有命令 id。文案由组件按 `contextMenu.<command>` 取 i18n。
@@ -183,20 +185,54 @@ export function resolveLocalFileMenuItems(): Array<ContextMenuItem<LocalFileMenu
 }
 
 /**
- * 把落点算出的文本命令与页面贡献的命令合成一份菜单。
+ * 选区命令：有非空选区就给一项「问 AI」，没有就一项都不给。
  *
- * <p>两个来源都只交「此刻可用」的命令，所以这里只是拼接：落点没有可用文本命令（空白处、
- * 只读正文无选区）时自然只剩页面命令。拼接结果为空时调用方不弹菜单，退回浏览器默认行为。</p>
+ * <p>与文本命令同属「落点决定有没有」那一组，区别只在判据是选区原文而不是可编辑性：
+ * 只读正文、代码预览里选中一段话，同样能问 AI。</p>
+ *
+ * @param target 触发那一刻冻结的落点快照
+ * @returns 有选区时恒为一项，否则为空
+ */
+export function resolveSelectionMenuItems(
+  target: ContextMenuTarget
+): Array<ContextMenuItem<SelectionMenuCommand>> {
+  return target.selectionText.trim() ? [{command: 'askAi'}] : [];
+}
+/**
+ * 读取**落在指定落点内**的文档选区文本。
+ *
+ * <p>为什么必须判归属：文档选区是全局的，右键落在别处时它还留在原地。照单全收的话，
+ * 点一下只读面板也会冒出「问 AI」，解释的却是刚才在别处选中的文字 —— 说得通，但完全不是用户的意思。
+ * 判据是 `Range.intersectsNode`：跨行选区里右键任意一行都算命中，选中 A 再右键 B 则不算。</p>
+ *
+ * @param target 右键落点
+ * @returns 去掉首尾空白的选区文本；选区不在落点内（或无选区）时为空串
+ */
+export function readSelectionTextWithin(target: EventTarget | null): string {
+  const selection = typeof window === 'undefined' || typeof window.getSelection !== 'function'
+    ? null
+    : window.getSelection();
+  if (!selection || selection.rangeCount === 0 || !(target instanceof Node)) {
+    return '';
+  }
+  return selection.getRangeAt(0).intersectsNode(target) ? selection.toString().trim() : '';
+}
+
+/**
+ * 把落点算出的文本命令与其余常驻命令（选区命令、页面命令）合成一份菜单。
+ *
+ * <p>各来源都只交「此刻可用」的命令，所以这里只是拼接：落点没有可用文本命令（空白处、
+ * 只读正文无选区）时自然只剩常驻项。拼接结果为空时调用方不弹菜单，退回浏览器默认行为。</p>
  *
  * @param textItems 落点算出的文本命令（只含可用项）
- * @param pageItems 页面登记的命令（只含可用项）
+ * @param nextItems 选区命令与页面登记的命令（只含可用项）
  * @returns 供浮层渲染的最终菜单项
  */
 export function mergePageMenuItems(
   textItems: readonly ContextMenuItem[],
-  pageItems: readonly ContextMenuItem[]
+  nextItems: readonly ContextMenuItem[]
 ): Array<ContextMenuItem> {
-  return [...textItems, ...pageItems];
+  return [...textItems, ...nextItems];
 }
 
 /** 浮层尺寸。 */

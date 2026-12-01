@@ -19,6 +19,7 @@ import type {
   UnifiedPreviewTab,
 } from '../../types/previewPanel';
 import {useCopyFeedback} from '../../composables/useCopyFeedback';
+import {askAi} from '../../composables/useAskAi';
 import {useSidePanelWidthGuard} from '../../composables/useSidePanelWidthGuard';
 import {getApiBaseUrl} from '../../utils/apiConfig';
 import {mergeFullFileDiff, type MergedDiffLine} from '../../utils/fileDiff';
@@ -728,7 +729,7 @@ const closeAllTabs = (): void => {
  */
 const lineComments = ref<Record<string, LineCommentDraft[]>>({});
 /** 行右键菜单的落点、锚定行与检测到的行区间；菜单自己管定位与关闭时机。 */
-const lineMenu = ref<{ line: number; range: LineCommentRange; x: number; y: number } | null>(null);
+const lineMenu = ref<{ line: number; range: LineCommentRange; x: number; y: number; selectionText: string } | null>(null);
 /** 正在写的那条评论锚定的区间；null 表示内联输入框未打开。 */
 const editingRange = ref<LineCommentRange | null>(null);
 /** 送审目标会话：默认跟随当前会话。 */
@@ -777,8 +778,52 @@ watch(activeFilePath, () => {
   lineMenu.value = null;
 });
 
-const openLineMenu = (payload: { line: number; range: LineCommentRange; x: number; y: number }): void => {
+const openLineMenu = (payload: { line: number; range: LineCommentRange; x: number; y: number; selectionText: string }): void => {
   lineMenu.value = payload;
+};
+
+/** 解释一段代码离不开它周围的实现：前后各取这么多行作为语境。 */
+const NEARBY_LINE_RADIUS = 12;
+/** 邻近文本上限，与后端截断口径对齐，少发没用的字节。 */
+const NEARBY_TEXT_LIMIT = 800;
+
+/**
+ * 取区间前后若干行拼成语境文本。
+ *
+ * @param range 命中区间
+ * @returns 该区间的上下文原文，已按上限截断
+ */
+const nearbyLinesFor = (range: LineCommentRange): string => {
+  const lines = activeLines.value;
+  const start = Math.max(0, range.start - 1 - NEARBY_LINE_RADIUS);
+  const end = Math.min(lines.length, range.end + NEARBY_LINE_RADIUS);
+  return lines.slice(start, end).join('\n').slice(0, NEARBY_TEXT_LIMIT);
+};
+
+/**
+ * 行菜单「问 AI」：解释选中的那一段代码；没有选区就解释右键的那一行。
+ *
+ * <p>走全站同一个问 AI 浮层（`App.vue`），与聊天正文的入口共用一份状态，
+ * 区别只在来源类别是 {@code code}、语境取自文件本身。</p>
+ *
+ * @param payload 行、区间与右键时的选区原文
+ */
+const askAiFromLineMenu = (payload: { line: number; range: LineCommentRange; selectionText: string }): void => {
+  const menu = lineMenu.value;
+  const selection = (payload.selectionText || '').trim() || lineTextAt(payload.range.start).trim();
+  lineMenu.value = null;
+  if (!selection) {
+    return;
+  }
+  void askAi({
+    selectionText: selection,
+    nearbyText: nearbyLinesFor(payload.range),
+    sourceKind: 'code',
+    sourceRole: null,
+    messageId: null,
+    x: menu?.x ?? 0,
+    y: menu?.y ?? 0,
+  });
 };
 
 /**
@@ -1311,7 +1356,9 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
     :line="lineMenu.line"
     :range="lineMenu.range"
     :has-comment="!!existingCommentForMenu(lineMenu)"
+    :selection-text="lineMenu.selectionText"
     @close="lineMenu = null"
+    @ask-ai="askAiFromLineMenu"
     @edit-comment="editLineComment"
     @copy-line="copyLineText"
     @copy-link="copyLineLocation"

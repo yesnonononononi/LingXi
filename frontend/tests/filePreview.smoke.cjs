@@ -73,6 +73,7 @@ app.whenReady().then(async () => {
 import { provide } from 'vue';
 
 import FilePreviewPanel from '../../../src/components/chat/FilePreviewPanel.vue';
+import AskAiPopover from '../../../src/components/chat/AskAiPopover.vue';
 import ChatMessageItem from '../../../src/components/chat/ChatMessageItem.vue';
 import { useFilePreview } from '../../../src/composables/useFilePreview';
 import { useTheme } from '../../../src/composables/useTheme';
@@ -119,10 +120,18 @@ const imageMessage = { id: 'image-message', role: 'assistant', content: ${JSON.s
       :sessionOptions="[{id: '101', name: '当前对话'}, {id: '102', name: '另一个对话'}]"
       @activate="activeFileId = $event" @closeTab="closeFileTab" @close="filePreviewOpen = false"
       @refresh="refreshFile" @open="runFileAction('open')" @reveal="runFileAction('reveal')" />
+    <!-- 全站唯一的问 AI 浮层：真实 App 里挂在 App.vue，夹具照抄这条挂载关系 -->
+    <AskAiPopover />
   </main>
 </template>`;
   await fs.writeFile(path.join(output, 'App.vue'), source);
-  await fs.writeFile(path.join(output, 'entry.js'), "import { createApp } from 'vue'; import App from './App.vue'; createApp(App).mount('#app');");
+  await fs.writeFile(path.join(output, 'entry.js'), `import { createApp } from 'vue';
+import App from './App.vue';
+import { AskAiAPI } from '../../../src/services/askAi';
+// 问 AI 的后端替身：记录请求并回一句话，证明带出去的是选中的那段代码（成功码是 1）
+window.askAiRequests = [];
+AskAiAPI.ask = query => { window.askAiRequests.push(query); return Promise.resolve({ code: 1, data: '这段是分页插件' }); };
+createApp(App).mount('#app');`);
   // 语言偏好必须在模块求值前落到 localStorage：i18n 在 import 期就读它，写在 App.vue 里已经太晚。
   // 不钉住的话断言用的中文 title 取决于这台机器的 navigator.language，测试会随机器红绿。
   await fs.writeFile(path.join(output, 'index.html'), '<!doctype html><html><head><meta charset="utf-8"><script>localStorage.setItem("lingxi-locale","zh-CN");localStorage.setItem("lingxi-theme","light");</script></head><body style="margin:0"><div id="app"></div><script type="module" src="./entry.js"></script></body></html>');
@@ -260,9 +269,9 @@ const imageMessage = { id: 'image-message', role: 'assistant', content: ${JSON.s
       afterLine5,
     };
   })()`);
-  assert.deepEqual(lineComment.singleMenuItems, ['评论', '复制该行', '复制位置']);
-  assert.deepEqual(lineComment.outsideMenuItems, ['评论', '复制该行', '复制位置']);
-  assert.deepEqual(lineComment.rangeMenuItems, ['评论 (3-5)', '复制该行', '复制位置']);
+  assert.deepEqual(lineComment.singleMenuItems, ['评论', '复制该行', '复制位置', '问 AI']);
+  assert.deepEqual(lineComment.outsideMenuItems, ['评论', '复制该行', '复制位置', '问 AI']);
+  assert.deepEqual(lineComment.rangeMenuItems, ['评论 (3-5)', '复制该行', '复制位置', '问 AI']);
   assert.equal(lineComment.editingCount, 3, '3-5 区间内正在编辑的每一行都要高亮');
   assert.equal(lineComment.afterLine5, true, '多行评论的内联框必须嵌在区间末行（第 5 行）正下方');
   await fs.writeFile(path.join(output, 'inline-comment-editor.png'), (await window.webContents.capturePage()).toPNG());
@@ -296,6 +305,45 @@ const imageMessage = { id: 'image-message', role: 'assistant', content: ${JSON.s
   assert.equal(lineCommentResult.hasRemove, true, '编辑已有评论时必须提供删除按钮');
   assert.equal(lineCommentResult.editSaveText, '保存');
   assert.ok(lineCommentResult.bar.includes('1 条行评论'));
+  /* 行菜单「问 AI」：选中一段代码再右键，浮层必须解释选中的那段，并带上文件内上下文 */
+  const lineAskAi = await window.webContents.executeJavaScript(`(async () => {
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    window.getSelection()?.removeAllRanges();
+    const lines = [...document.querySelectorAll('.code-line')];
+    const cell = lines[9].querySelector('.code-cell');
+    const text = cell.firstChild;
+    const range = document.createRange();
+    range.setStart(text, 0);
+    range.setEnd(text, Math.min(20, text.textContent.length));
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    const selected = sel.toString().trim();
+    lines[9].dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: 200, clientY: 240}));
+    await wait(100);
+    const askItem = document.querySelector('[data-testid=line-menu-ask-ai]');
+    const hasItem = Boolean(askItem);
+    askItem?.click();
+    await wait(200);
+    return {
+      selected,
+      hasItem,
+      menuClosed: document.querySelectorAll('.code-line-menu').length === 0,
+      request: window.askAiRequests[0] ?? null,
+      title: document.querySelector('[data-testid=ask-ai-selection]')?.getAttribute('title') ?? null,
+      body: document.querySelector('[data-testid=ask-ai-body]')?.textContent ?? '',
+      error: document.querySelector('[data-testid=ask-ai-error]')?.textContent ?? '',
+    };
+  })()`);
+  assert.equal(lineAskAi.hasItem, true, '行菜单必须有「问 AI」入口');
+  assert.equal(lineAskAi.menuClosed, true, '点「问 AI」后行菜单必须收起');
+  assert.equal(lineAskAi.request?.selection, lineAskAi.selected, '问 AI 请求必须是选中的那段代码: ' + JSON.stringify(lineAskAi.request));
+  assert.equal(lineAskAi.request?.sourceKind, 'code', '来源必须是 code，后端据此调整措辞');
+  assert.ok((lineAskAi.request?.nearbyText ?? '').includes('PaginationInnerInterceptor'), '必须带文件内邻近行作语境');
+  assert.equal(lineAskAi.title, lineAskAi.selected, '浮层标题必须是被选中的原文');
+  assert.ok(lineAskAi.body.includes('分页插件'), '浮层必须显示模型回复，实际: ' + JSON.stringify(lineAskAi.body) + ' error=' + JSON.stringify(lineAskAi.error));
+  await window.webContents.executeJavaScript(`document.querySelector('[data-testid=ask-ai-close]')?.click()`);
+
   /* 送审目标下拉：换成全站下拉外壳后，浮层必须是 listbox 且能选中另一条会话 */
   const sessionPicker = await window.webContents.executeJavaScript(`(async () => {
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));

@@ -26,6 +26,7 @@ import {
   mergePageMenuItems,
   resolveImageMenuItems,
   resolveLocalFileMenuItems,
+  resolveSelectionMenuItems,
   resolveTextMenuItems,
 } from '../src/utils/contextMenu';
 import {messages} from '../src/i18n/messages';
@@ -413,13 +414,33 @@ test('AA-4 中英文都有「问 AI」菜单文案与浮层文案', () => {
   assert.notEqual(zhMenu.askAi, enMenu.askAi, '中英文必须真的翻译过');
 });
 
-test('AA-5 聊天页只在真有选区时才出「问 AI」', () => {
-  const source = readSource('../src/views/chat/ChatView.vue', 'handleAskAi');
-  assert.ok(
-    source.includes("hasSelection ? [{command: 'openSideChat'}, {command: 'askAi'}]"),
-    '没选中文本时不出「问 AI」：菜单里不留点了没反应的灰项'
+test('AA-5 「问 AI」跟着选区走，不再由页面登记', () => {
+  const target = {
+    selectionText: 'batching',
+    nearbyText: '',
+    sourceKind: 'message' as const,
+    sourceRole: 'assistant',
+    messageId: '1',
+    x: 0,
+    y: 0,
+  };
+  assert.deepEqual(
+    resolveSelectionMenuItems(target).map(item => item.command),
+    ['askAi'],
+    '有选区就该有「问 AI」'
   );
-  assert.ok(source.includes('askAi: handleAskAi'), '页面必须为 askAi 登记动作');
+  assert.deepEqual(
+    resolveSelectionMenuItems({...target, selectionText: '  '}),
+    [],
+    '没选区一项都不给，菜单里不留点了没反应的灰项'
+  );
+  const chat = readSource('../src/views/chat/ChatView.vue', 'registerPageMenu');
+  assert.equal(
+    chat.includes("command: 'askAi'"),
+    false,
+    '聊天页不再登记「问 AI」：否则菜单里会出现两条同命令项'
+  );
+  assert.ok(chat.includes('configureAskAiContext'), '聊天页只提供场景上下文（会话标题），不提供菜单项');
 });
 
 // ───────────────────────── 浮层视口口径（任务栏安全区） ─────────────────────────
@@ -463,4 +484,21 @@ test('AA-7 浮层只认 Esc 与关闭按钮两个销毁入口，点空白处不�
   assert.ok(source.includes('data-testid="ask-ai-close"'), '右上角的关闭按钮必须在');
   assert.equal(source.includes('handlePointerDown'), false, '点空白处不许销毁浮层：用户还在读释义');
   assert.equal(source.includes("addEventListener('pointerdown'"), false, '不许挂 pointerdown 销毁监听');
+});
+
+test('AA-8 文件预览的行菜单带「问 AI」，并把右键时的选区一起抛出', () => {
+  const preview = readSource('../src/components/common/CodePreview.vue', 'handleLineContextMenu');
+  assert.ok(preview.includes('selectionText'), '代码预览要随 line-menu 抛出选区原文，否则只能解释整行');
+  const menu = readSource('../src/components/chat/CodeLineMenu.vue', 'line-menu-ask-ai');
+  assert.ok(menu.includes("emit('askAi'"), '行菜单要有「问 AI」项并派发命令');
+  const panel = readSource('../src/components/chat/FilePreviewPanel.vue', 'askAiFromLineMenu');
+  assert.ok(panel.includes("sourceKind: 'code'"), '代码来源标成 code，后端据此措辞');
+  assert.ok(panel.includes('nearbyLinesFor'), '必须带上文件内的邻近行作语境：解释代码离不开上下文');
+});
+
+test('AA-9 问 AI 浮层全站唯一：挂在 App，页面里不许再挂一份', () => {
+  const app = readSource('../src/App.vue', 'AskAiPopover');
+  assert.ok(app.includes('<AskAiPopover />'), '浮层必须挂在 App.vue，文件预览等页面才用得上');
+  const chat = readSource('../src/views/chat/ChatView.vue', 'registerPageMenu');
+  assert.equal(chat.includes('<AskAiPopover'), false, '页面里不许再挂一份：两处渲染会互相打架');
 });

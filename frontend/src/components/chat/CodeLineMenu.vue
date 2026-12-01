@@ -23,6 +23,8 @@ const props = defineProps<{
   line: number;
   /** 本次右键命中的行区间（无选区时为单行）。 */
   range: LineCommentRange;
+  /** 右键时选中的原文；空串表示只右键了某一行。 */
+  selectionText: string;
   /** 该行或该区间是否已有评论：决定第一项的文案是「评论」还是「修改评论」。 */
   hasComment: boolean;
 }>();
@@ -32,6 +34,7 @@ const emit = defineEmits<{
   (e: 'editComment', payload: { line: number; range: LineCommentRange }): void;
   (e: 'copyLine', line: number): void;
   (e: 'copyLink', line: number): void;
+  (e: 'askAi', payload: { line: number; range: LineCommentRange; selectionText: string }): void;
 }>();
 
 const menuRef = ref<HTMLElement | null>(null);
@@ -101,6 +104,16 @@ onBeforeUnmount(() => {
       </button>
       <button type="button" role="menuitem" class="code-line-menu-item" @click="emit('copyLink', line)">
         {{ t('filePreview.lineMenuCopyLink') }}
+      </button>
+      <!-- 放最后：前三项的用户习惯不动，新入口不抢位置 -->
+      <button
+        type="button"
+        role="menuitem"
+        class="code-line-menu-item"
+        data-testid="line-menu-ask-ai"
+        @click="emit('askAi', {line, range, selectionText})"
+      >
+        {{ t('filePreview.lineMenuAskAi') }}
       </button>
     </div>
   </Teleport>

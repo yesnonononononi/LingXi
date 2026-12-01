@@ -23,6 +23,7 @@ app.whenReady().then(async () => {
   await fs.mkdir(fixture, { recursive: true });
   await fs.writeFile(path.join(fixture, 'App.vue'), `<script setup>
 import ContextMenu from '../../../src/components/common/ContextMenu.vue';
+import AskAiPopover from '../../../src/components/chat/AskAiPopover.vue';
 import { useI18n } from '../../../src/i18n/index';
 window.setLocale = value => useI18n().setPreference(value);
 // 输入框自己的 keydown 记录：用来证明菜单打开时 Enter 不会漏到输入框（不会误发送）
@@ -38,11 +39,16 @@ const onKeydown = event => { window.typed.push(event.key); };
        data-local-file-path="D:/repo/ToolCatalog.java" data-local-file-line="145">ToolCatalog.java</a>
     <div id="blank" style="height:80px">空白区域</div>
     <ContextMenu />
+    <AskAiPopover />
   </div>
 </template>`);
 
   await fs.writeFile(path.join(fixture, 'entry.js'), `import { createApp, nextTick } from 'vue';
 import App from './App.vue';
+import { AskAiAPI } from '../../../src/services/askAi';
+// 问 AI 的后端替身：记录请求原文并回一句话，证明选中内容确实发出去了（成功码是 1）
+window.askAiRequests = [];
+AskAiAPI.ask = query => { window.askAiRequests.push(query.selection); return Promise.resolve({ code: 1, data: '这是解释' }); };
 // 主进程桥接的替身：只记录派发了哪条命令，不碰真实剪贴板
 window.commands = [];
 window.reveals = [];
@@ -67,6 +73,18 @@ window.selectText = (selector, start, end) => {
   el.setSelectionRange(start, end);
 };
 window.menuOpen = () => !!document.querySelector('[role="menu"]');
+// 只读正文的选区：真实文档选区，跟输入框的 setSelectionRange 不是一回事
+window.selectProse = (start, end) => {
+  const node = document.querySelector('#prose').firstChild;
+  const range = document.createRange();
+  range.setStart(node, start);
+  range.setEnd(node, end);
+  const selection = window.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+};
+window.askAiText = () => document.querySelector('[data-testid="ask-ai-selection"]')?.getAttribute('title') ?? null;
+window.closeAskAi = () => document.querySelector('[data-testid="ask-ai-close"]')?.click();
 window.menuItems = () => Array.from(document.querySelectorAll('[role="menuitem"]'))
   .map(button => ({ command: button.dataset.command, text: button.textContent.trim() }));
 window.clickItem = command => {
@@ -125,11 +143,28 @@ window.ready = true;`);
   assert(pasteItem && pasteItem.text === '粘贴', '文案未走中文 i18n: ' + JSON.stringify(menu));
 
   // 1. 单选区内右键：四项全出（剪切/复制不再灰，直接出现）
+  // 输入框选区不属于文档选区，「问 AI」在这里不出：解释草稿不是它的用途
   await run(`window.rightClick('#editor'); window.selectText('#editor', 0, 5); window.rightClick('#editor')`);
   menu = await items();
   assert(menu.map(item => item.command).join(',') === 'cut,copy,paste,selectAll', '选中文本后菜单项不对: ' + menu.map(item => item.command));
 
-  // 2. 点菜单项：派发命令 + 菜单关闭
+  // 1b. 只读正文里选中一段话：末尾多一项「问 AI」，点了真的把这段字送出去并弹出浮层
+  await run(`window.selectProse(0, 3); window.rightClick('#prose')`);
+  menu = await items();
+  assert(menu.map(item => item.command).join(',') === 'copy,askAi', '正文选区菜单项不对: ' + menu.map(item => item.command));
+  assert(menu[1].text === '问 AI', '「问 AI」文案未走中文 i18n: ' + menu[1].text);
+  await run(`window.clickItem('askAi')`);
+  assert(await evaluate('window.askAiRequests.join(",") === "可选中"'), '「问 AI」未把选中原文交给后端: ' + await evaluate('window.askAiRequests.join(",")'));
+  assert(await evaluate('window.askAiText() === "可选中"'), '浮层标题不是被选中的原文: ' + await evaluate('window.askAiText()'));
+  await run('window.closeAskAi()');
+  assert(await evaluate('window.askAiText()') === null, '点 X 后浮层未关闭');
+
+  // 1c. 选区留在别处、右键落在空白处：不许冒出菜单（否则解释的是上一处的字）
+  await run(`window.selectProse(0, 3); window.rightClick('#blank')`);
+  assert(await evaluate('window.menuOpen()') === false, '旧选区不该让空白处弹出菜单');
+
+  // 2. 点菜单项：派发命令 + 菜单关闭（先重新打开带选区的输入框菜单）
+  await run(`window.selectProse(0, 0); window.rightClick('#editor'); window.selectText('#editor', 0, 5); window.rightClick('#editor')`);
   await run(`window.clickItem('copy')`);
   assert(await evaluate('window.commands.join(",") === "copy"'), '点复制未派发 copy 命令: ' + await evaluate('window.commands.join(",")'));
   assert(await evaluate('window.menuOpen()') === false, '点菜单项后菜单未关闭');

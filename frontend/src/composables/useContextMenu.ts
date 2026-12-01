@@ -31,8 +31,11 @@ import {
   mergePageMenuItems,
   resolveImageMenuItems,
   resolveLocalFileMenuItems,
+  resolveSelectionMenuItems,
   resolveTextMenuItems,
+  readSelectionTextWithin,
 } from '../utils/contextMenu';
+import {askAi} from './useAskAi';
 import {LOCAL_FILE_PATH_ATTR} from '../utils/localFileLink';
 import {copyImageToClipboard, revealFileInFolder, runTextEditCommand, saveImageFile} from '../utils/platform';
 
@@ -152,19 +155,6 @@ const hasInputSelection = (element: HTMLInputElement | HTMLTextAreaElement): boo
  * @param target 事件目标节点
  * @returns 供 {@link resolveTextMenuItems} 使用的上下文
  */
-/**
- * 读取文档选区文本。
- *
- * <p>只对正文选区有效：输入框的选区不属于文档选区，读出来永远是空串
- * （可编辑落点要看 `selectionStart/End`，见 {@link hasInputSelection}）。</p>
- *
- * @returns 去掉首尾空白的选区文本
- */
-const readDocumentSelection = (): string => {
-  const selection = typeof window.getSelection === 'function' ? window.getSelection() : null;
-  return (selection?.toString() ?? '').trim();
-};
-
 /** 邻近文本的单侧字符数：够模型认出指代对象，又不至于把整条消息塞进请求体。 */
 const NEARBY_RADIUS = 200;
 
@@ -242,20 +232,25 @@ const readSelectionTarget = (event: MouseEvent, selectionText: string): ContextM
   };
 };
 
-const probeContext = (target: EventTarget | null): ContextMenuContext => {
+/**
+ * 采集落点上下文。
+ *
+ * @param target 右键落点
+ * @param documentSelection 落在落点内的文档选区文本（见 {@link readSelectionTextWithin}）
+ * @returns 文本命令需要的落点上下文
+ */
+const probeContext = (target: EventTarget | null, documentSelection: string): ContextMenuContext => {
   const element = target instanceof Element ? target.closest(EDITABLE_SELECTOR) : null;
   const editable = element instanceof HTMLElement
     && !(element instanceof HTMLInputElement && !isTextInput(element));
 
-  const documentSelection = typeof window.getSelection === 'function'
-    ? (window.getSelection()?.toString() ?? '')
-    : '';
   if (!editable) {
     return {editable: false, readOnly: true, hasSelection: documentSelection.length > 0};
   }
 
   const typed = element as HTMLInputElement | HTMLTextAreaElement;
   const readOnly = typed.readOnly === true || typed.disabled === true;
+  // 输入框的选区不属于文档选区，要单独读 selectionStart/End
   const hasSelection = element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement
     ? hasInputSelection(typed)
     : documentSelection.length > 0;
@@ -373,14 +368,22 @@ const openTextMenu = (event: MouseEvent): boolean => {
     return true;
   }
   const pageItems = pageMenu?.items() ?? [];
-  const items = mergePageMenuItems(resolveTextMenuItems(probeContext(event.target)), pageItems);
+  // 快照在打开这一刻冻结：菜单动作执行前会先关闭菜单，届时 state 已清空。
+  // 选区只认落在落点内的那一份，文本命令与「问 AI」共用同一判据。
+  const selectionText = readSelectionTextWithin(event.target);
+  const target = readSelectionTarget(event, selectionText);
+  // 顺序固定：文本命令 → 选区命令（问 AI）→ 页面命令
+  const items = mergePageMenuItems(resolveTextMenuItems(probeContext(event.target, selectionText)), [
+    ...resolveSelectionMenuItems(target),
+    ...pageItems,
+  ]);
   if (!items.length) {
     return false;
   }
   state.items = items;
-  // 快照在打开这一刻冻结：菜单动作执行前会先关闭菜单，届时 state 已清空
-  state.target = readSelectionTarget(event, readDocumentSelection());
-  state.actions = {...pageMenu?.actions};
+  state.target = target;
+  // 「问 AI」是内置动作，写在页面动作之后：页面不许劫持它
+  state.actions = {...pageMenu?.actions, askAi: snapshot => void askAi(snapshot)};
   state.mountTarget = null;
   state.x = event.clientX;
   state.y = event.clientY;
