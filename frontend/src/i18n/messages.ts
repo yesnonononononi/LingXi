@@ -140,6 +140,7 @@ export const messages: MessageSchema = {
       saveImage: '保存图片',
       revealLocalFile: '在文件管理器中打开',
       openSideChat: '侧栏对话',
+      askAi: '问 AI',
     },
     format: {
       oneSecond: '1秒',
@@ -986,6 +987,13 @@ export const messages: MessageSchema = {
         loading: '正在压缩上下文，请稍候…',
         failed: '压缩上下文失败',
         skipped: '上下文未压缩',
+      },
+      askAi: {
+        title: '问 AI',
+        loading: '正在解释，请稍候…',
+        copy: '复制释义',
+        close: '关闭问 AI',
+        failed: '问 AI 失败，请检查模型配置和连接后重试',
       },
       optimizePrompt: {
         empty: '请先输入需要优化的提示词，或使用 /optimize-prompt 提示词',
@@ -2196,6 +2204,7 @@ export const messages: MessageSchema = {
       saveImage: 'Save image',
       revealLocalFile: 'Show in File Explorer',
       openSideChat: 'Side chat',
+      askAi: 'Ask AI',
     },
     format: {
       oneSecond: '1s',
@@ -3042,6 +3051,13 @@ export const messages: MessageSchema = {
         loading: 'Compacting the conversation context…',
         failed: 'Failed to compact the conversation context',
         skipped: 'Context was not compacted',
+      },
+      askAi: {
+        title: 'Ask AI',
+        loading: 'Explaining…',
+        copy: 'Copy explanation',
+        close: 'Close Ask AI',
+        failed: 'Ask AI failed. Check your model configuration and connection, then retry.',
       },
       optimizePrompt: {
         empty: 'Enter a prompt first, or use /optimize-prompt followed by your prompt',

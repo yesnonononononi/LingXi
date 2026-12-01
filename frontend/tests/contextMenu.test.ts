@@ -1,9 +1,9 @@
 /**
  * 右键菜单回归守卫（纯规则 + i18n 接线）。
  *
- * <p><b>钉住的用户可见契约：</b>右键落点决定四项命令哪些可用 —— 正文里选中一段文字要有「复制」，
- * 输入框里没有选区时「剪切/复制」是灰的、「粘贴/全选」可用，右键点在空白处不弹菜单（不弹一个
- * 四条全灰的空壳）。另一个契约是文案必须走 i18n：中英文各有一份，组件里不许写死中文。</p>
+ * <p><b>钉住的用户可见契约：</b>右键落点决定菜单里出现哪几条命令 —— 正文里选中一段文字要有「复制」，
+ * 输入框里没有选区时只出「粘贴/全选」（剪切/复制不出现，不留灰项），右键点在空白处不弹菜单。
+ * 另一个契约是文案必须走 i18n：中英文各有一份，组件里不许写死中文。</p>
  *
  * <p>样式与坐标夹取只在组件里用，这里测的是「算出来的项」与「夹取后的坐标」。曲面渲染由
  * Electron 冒烟用例覆盖，本文件跑在 node 里，不碰 DOM。</p>
@@ -20,7 +20,8 @@ import {
   IMAGE_MENU_NAME_ATTR,
   IMAGE_MENU_SRC_ATTR,
   IMAGE_MENU_TARGET_ATTR,
-  isMenuEnabled,
+  MESSAGE_ID_ATTR,
+  MESSAGE_ROLE_ATTR,
   isTextEditCommand,
   mergePageMenuItems,
   resolveImageMenuItems,
@@ -40,61 +41,41 @@ function readSource(relativeUrl: string, canary: string): string {
   return source;
 }
 
-/** 取某条命令的禁用态；顺便断言四项恒在且顺序固定。 */
-function disabledState(context: ContextMenuContext): Record<TextEditCommand, boolean> {
+/** 取落点算出的命令序列；顺便断言只含可用命令、没有禁用占位项。 */
+function commands(context: ContextMenuContext): TextEditCommand[] {
   const items = resolveTextMenuItems(context);
-  assert.deepEqual(
-    items.map(item => item.command),
-    [...COMMANDS],
-    '菜单项必须恒为四项且顺序固定，否则位置会随右键落点跳动'
-  );
-  return items.reduce((acc, item) => {
-    acc[item.command] = item.disabled;
-    return acc;
-  }, {} as Record<TextEditCommand, boolean>);
+  return items.map(item => item.command);
 }
 
 // ───────────────────────── 命令可用性 ─────────────────────────
 
-test('CM-1 可编辑 + 有选区：四项全部可用', () => {
-  const state = disabledState({editable: true, readOnly: false, hasSelection: true});
-  for (const command of COMMANDS) {
-    assert.equal(state[command], false, `${command} 应当可用`);
-  }
+test('CM-1 可编辑 + 有选区：剪切/复制/粘贴/全选四条全出，顺序固定', () => {
+  assert.deepEqual(
+    commands({editable: true, readOnly: false, hasSelection: true}),
+    [...COMMANDS],
+    '顺序必须固定为剪切 → 复制 → 粘贴 → 全选'
+  );
 });
 
-test('CM-2 可编辑 + 无选区：剪切/复制禁用，粘贴/全选可用', () => {
-  const state = disabledState({editable: true, readOnly: false, hasSelection: false});
-  assert.equal(state.cut, true);
-  assert.equal(state.copy, true);
-  assert.equal(state.paste, false);
-  assert.equal(state.selectAll, false);
+test('CM-2 可编辑 + 无选区：只出粘贴/全选，剪切与复制不占位', () => {
+  assert.deepEqual(commands({editable: true, readOnly: false, hasSelection: false}), ['paste', 'selectAll']);
 });
 
-test('CM-3 只读输入框：只剩复制（有选区时）与全选，剪切/粘贴禁用', () => {
-  const state = disabledState({editable: true, readOnly: true, hasSelection: true});
-  assert.equal(state.copy, false, '只读框里选区照样能复制');
-  assert.equal(state.cut, true);
-  assert.equal(state.paste, true);
-  assert.equal(state.selectAll, false, '只读框仍可全选，和系统原生菜单一致');
+test('CM-3 只读输入框：只出复制（有选区时）与全选', () => {
+  assert.deepEqual(
+    commands({editable: true, readOnly: true, hasSelection: true}),
+    ['copy', 'selectAll'],
+    '只读框里选区照样能复制，也仍可全选（和系统原生菜单一致），剪切/粘贴不出'
+  );
 });
 
-test('CM-4 非可编辑 + 有选区：只有复制可用（正文选中就该能复制）', () => {
-  const state = disabledState({editable: false, readOnly: true, hasSelection: true});
-  assert.equal(state.copy, false);
-  assert.equal(state.cut, true);
-  assert.equal(state.paste, true);
-  assert.equal(state.selectAll, true);
-  assert.equal(isMenuEnabled(resolveTextMenuItems({editable: false, readOnly: true, hasSelection: true})), true);
+test('CM-4 非可编辑 + 有选区：只出复制（正文选中就该能复制）', () => {
+  assert.deepEqual(commands({editable: false, readOnly: true, hasSelection: true}), ['copy']);
 });
 
-test('CM-5 非可编辑 + 无选区：一条都不可用，菜单不弹', () => {
-  const context: ContextMenuContext = {editable: false, readOnly: true, hasSelection: false};
-  const items = resolveTextMenuItems(context);
-  for (const item of items) {
-    assert.equal(item.disabled, true, `${item.command} 应当禁用`);
-  }
-  assert.equal(isMenuEnabled(items), false, '全禁用时不得弹菜单');
+test('CM-5 非可编辑 + 无选区：一条都没有，菜单不弹', () => {
+  const items = resolveTextMenuItems({editable: false, readOnly: true, hasSelection: false});
+  assert.deepEqual(items, [], '没有可用命令时必须返回空菜单（弹一个全灰的空壳等于噪音）');
 });
 
 // ───────────────────────── 坐标夹取 ─────────────────────────
@@ -172,28 +153,21 @@ test('CM-11 组件里不许写死菜单文案（必须走 t()）', () => {
 
 // ───────────────────────── 图片菜单（复制图片 / 保存图片） ─────────────────────────
 
-test('IM-1 图片落点恒出两项，顺序固定且都可用', () => {
+test('IM-1 图片落点恒出两项，顺序固定', () => {
   const items = resolveImageMenuItems();
   assert.deepEqual(
     items.map(item => item.command),
     [...IMAGE_COMMANDS],
     '图片菜单必须恒为「复制图片 → 保存图片」两项，顺序固定'
   );
-  for (const item of items) {
-    assert.equal(item.disabled, false, `${item.command} 不得预先灰掉：失败只有执行时才知道`);
-  }
 });
 
 test('IM-1b 本机图片在图片菜单后追加一条「在文件管理器中打开」', () => {
-  const items = resolveImageMenuItems(true);
   assert.deepEqual(
-    items.map(item => item.command),
+    resolveImageMenuItems(true).map(item => item.command),
     [...IMAGE_COMMANDS, ...LOCAL_FILE_COMMANDS],
     '本机图片必须继承文件路径那条右键命令，顺序固定在两项图片命令之后'
   );
-  for (const item of items) {
-    assert.equal(item.disabled, false);
-  }
   assert.deepEqual(
     resolveImageMenuItems(false).map(item => item.command),
     [...IMAGE_COMMANDS],
@@ -292,15 +266,12 @@ test('IM-7 浮层必须是 top layer 的 popover，且先进 top layer 再测量
 
 // ───────────────────────── 本地文件链接菜单（在文件管理器中打开） ─────────────────────────
 
-test('LF-1 本地文件链接恒出「在文件管理器中打开」一项，且不预先灰掉', () => {
-  const items = resolveLocalFileMenuItems();
+test('LF-1 本地文件链接恒出「在文件管理器中打开」一项', () => {
   assert.deepEqual(
-    items.map(item => item.command),
+    resolveLocalFileMenuItems().map(item => item.command),
     [...LOCAL_FILE_COMMANDS],
     '本地文件链接的右键菜单必须恒为一项且顺序固定'
   );
-  assert.equal(items[0]?.disabled, false, '真实失败（路径已不存在）只有执行时才知道，不得预先禁用');
-  assert.equal(isMenuEnabled(items), true, '链接上的右键必须能弹出菜单');
 });
 
 test('LF-2 本地文件命令不走文本编辑白名单', () => {
@@ -342,29 +313,39 @@ test('LF-4 链接落点在图片之后、文本之前分流，动作交给 revea
 
 const PAGE_COMMAND: PageMenuCommand = 'openSideChat';
 
-test('PC-1 空白处只留页面命令：弹一项「侧栏对话」，不甩四项全灰', () => {
+test('PC-1 空白处只留页面命令：弹一项「侧栏对话」，不出文本命令', () => {
   const items = mergePageMenuItems(
     resolveTextMenuItems({editable: false, readOnly: true, hasSelection: false}),
-    [{command: PAGE_COMMAND, disabled: false}]
+    [{command: PAGE_COMMAND}]
   );
   assert.deepEqual(items.map(item => item.command), [PAGE_COMMAND], '空白处只该有页面命令这一项');
-  assert.equal(isMenuEnabled(items), true, '空白处右键必须能弹出常驻菜单');
 });
 
-test('PC-2 编辑区增量追加：原四项顺序不变，页面命令排在其后并原样透传禁用态', () => {
+test('PC-2 编辑区增量追加：文本命令顺序不变，页面命令排在其后', () => {
   const items = mergePageMenuItems(
     resolveTextMenuItems({editable: true, readOnly: false, hasSelection: true}),
-    [{command: PAGE_COMMAND, disabled: true}]
+    [{command: PAGE_COMMAND}]
   );
   assert.deepEqual(items.map(item => item.command), [...COMMANDS, PAGE_COMMAND]);
-  assert.equal(items[items.length - 1]?.disabled, true, '没有当前会话时该项置灰，而不是删项');
 });
 
-test('PC-3 页面没登记时菜单口径不变：编辑区仍是原四项，空白处仍不弹', () => {
+test('PC-2b 页面没有可用命令时不占位：只剩落点的文本命令', () => {
+  const textItems = resolveTextMenuItems({editable: true, readOnly: false, hasSelection: false});
+  assert.deepEqual(
+    mergePageMenuItems(textItems, []).map(item => item.command),
+    ['paste', 'selectAll'],
+    '没有当前会话时「侧栏对话」干脆不出，菜单里不留灰项'
+  );
+});
+
+test('PC-3 页面没登记时菜单口径不变：编辑区只出可用文本命令，空白处仍不弹', () => {
   const editable = resolveTextMenuItems({editable: true, readOnly: false, hasSelection: true});
-  assert.deepEqual(mergePageMenuItems(editable, []), editable, '有可用文本命令时结果必须与改动前逐项一致');
-  const blank = mergePageMenuItems(resolveTextMenuItems({editable: false, readOnly: true, hasSelection: false}), []);
-  assert.equal(isMenuEnabled(blank), false, '页面没登记、落点又没有可用文本命令时，依旧不弹菜单');
+  assert.deepEqual(mergePageMenuItems(editable, []), editable, '没有页面命令时结果必须与改动前逐项一致');
+  assert.deepEqual(
+    mergePageMenuItems(resolveTextMenuItems({editable: false, readOnly: true, hasSelection: false}), []),
+    [],
+    '页面没登记、落点又没有可用文本命令时，没有菜单可弹'
+  );
   assert.equal(isTextEditCommand(PAGE_COMMAND), false, '「侧栏对话」必须在渲染层执行，不能落到主进程命令白名单');
 });
 
@@ -377,4 +358,65 @@ test('PC-4 中英文都有「侧栏对话」文案', () => {
     assert.ok((label ?? '').trim().length > 0, `${locale} 的 contextMenu.openSideChat 不能是空串`);
   }
   assert.notEqual(zh.openSideChat, en.openSideChat, '中英文必须真的翻译过');
+});
+
+// ───────────────────────── 问 AI（选区快照 + 页面命令） ─────────────────────────
+
+const ASK_AI: PageMenuCommand = 'askAi';
+
+test('AA-1 「问 AI」在渲染层执行，不落到主进程文本白名单', () => {
+  assert.equal(isTextEditCommand(ASK_AI), false, '「问 AI」若被当作文本命令，会被派发给 IPC edit:command');
+  const items = mergePageMenuItems(
+    resolveTextMenuItems({editable: false, readOnly: true, hasSelection: true}),
+    [{command: ASK_AI}]
+  );
+  assert.deepEqual(items.map(item => item.command), ['copy', ASK_AI], '正文选区：复制在前，「问 AI」追加在后');
+});
+
+test('AA-2 落点快照必须在关闭菜单之前取出，动作靠参数拿选区', () => {
+  const source = readSource('../src/composables/useContextMenu.ts', 'const runMenuCommand');
+  const runStart = source.indexOf('const runMenuCommand');
+  const snapshot = source.indexOf('const target = state.target;', runStart);
+  const close = source.indexOf('closeTextMenu();', runStart);
+  assert.ok(snapshot > runStart, 'runMenuCommand 必须先取出落点快照');
+  assert.ok(close > snapshot, '快照必须在 closeTextMenu 之前取：关闭会清空 state，事后读永远是空');
+  assert.ok(source.includes('void action(target);'), '动作必须收到快照参数，不能自己去读 state');
+});
+
+test('AA-3 消息落点属性由常量驱动，渲染方与探测方共用同一份', () => {
+  const probe = readSource('../src/composables/useContextMenu.ts', 'const readSelectionTarget');
+  assert.ok(
+    probe.includes('closest(`[${MESSAGE_ROLE_ATTR}]`)'),
+    '消息来源要靠角色属性判定：未同步的消息还没有消息 id'
+  );
+  assert.ok(probe.includes('getAttribute(MESSAGE_ID_ATTR)'), '消息 id 从落点属性读，不许用列表下标反推');
+  const item = readSource('../src/components/chat/ChatMessageItem.vue', 'messageTargetAttrs');
+  assert.ok(item.includes('v-bind="messageTargetAttrs"'), '消息项必须真的把落点属性挂到 DOM 上');
+  assert.ok(
+    item.includes('MESSAGE_ROLE_ATTR') && item.includes('MESSAGE_ID_ATTR'),
+    '渲染方必须引用同一组常量，不许写字面量'
+  );
+});
+
+test('AA-4 中英文都有「问 AI」菜单文案与浮层文案', () => {
+  for (const locale of ['zh-CN', 'en-US'] as const) {
+    const menu = messages[locale].contextMenu as unknown as Record<string, string>;
+    assert.ok((menu.askAi ?? '').trim().length > 0, `${locale} 缺少 contextMenu.askAi`);
+    const ask = (messages[locale].chat as unknown as Record<string, Record<string, string>>).askAi;
+    for (const key of ['title', 'loading', 'copy', 'close', 'failed']) {
+      assert.ok((ask?.[key] ?? '').trim().length > 0, `${locale} 缺少 chat.askAi.${key}`);
+    }
+  }
+  const zhMenu = messages['zh-CN'].contextMenu as unknown as Record<string, string>;
+  const enMenu = messages['en-US'].contextMenu as unknown as Record<string, string>;
+  assert.notEqual(zhMenu.askAi, enMenu.askAi, '中英文必须真的翻译过');
+});
+
+test('AA-5 聊天页只在真有选区时才出「问 AI」', () => {
+  const source = readSource('../src/views/chat/ChatView.vue', 'handleAskAi');
+  assert.ok(
+    source.includes("hasSelection ? [{command: 'openSideChat'}, {command: 'askAi'}]"),
+    '没选中文本时不出「问 AI」：菜单里不留点了没反应的灰项'
+  );
+  assert.ok(source.includes('askAi: handleAskAi'), '页面必须为 askAi 登记动作');
 });

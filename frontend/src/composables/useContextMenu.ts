@@ -16,14 +16,17 @@ import type {
   ContextMenuItem,
   ContextMenuCommand,
   ContextMenuContext,
+  ContextMenuTarget,
   ImageMenuCommand,
   LocalFileMenuCommand,
+  SelectionSourceKind,
 } from '../utils/contextMenu';
 import {
   IMAGE_MENU_NAME_ATTR,
   IMAGE_MENU_SRC_ATTR,
   IMAGE_MENU_TARGET_ATTR,
-  isMenuEnabled,
+  MESSAGE_ID_ATTR,
+  MESSAGE_ROLE_ATTR,
   isTextEditCommand,
   mergePageMenuItems,
   resolveImageMenuItems,
@@ -34,7 +37,7 @@ import {LOCAL_FILE_PATH_ATTR} from '../utils/localFileLink';
 import {copyImageToClipboard, revealFileInFolder, runTextEditCommand, saveImageFile} from '../utils/platform';
 
 /** 菜单项的执行动作：图片命令自己带动作，文本命令走主进程白名单。 */
-export type ContextMenuAction = () => void | Promise<void>;
+export type ContextMenuAction = (target: ContextMenuTarget) => void | Promise<void>;
 
 /** 右键菜单的可见状态。 */
 export interface ContextMenuState {
@@ -53,6 +56,13 @@ export interface ContextMenuState {
   mountTarget: HTMLElement | null;
   /** 非文本命令的执行动作，按命令 id 取；缺失时该命令走文本命令通路。 */
   actions: Partial<Record<ContextMenuCommand, ContextMenuAction>>;
+  /**
+   * 右键那一刻冻结的落点快照。
+   *
+   * <p>必须随菜单一起冻结：`runMenuCommand` 会先关闭菜单（粘贴要求焦点回到原输入框）再执行动作，
+   * 关闭时 `state` 被清空，动作只能靠这个字段拿到选中的原文与来源。</p>
+   */
+  target: ContextMenuTarget | null;
 }
 
 /** 文本可编辑元素的候选选择器。 */
@@ -71,6 +81,7 @@ const state = reactive<ContextMenuState>({
   items: [],
   mountTarget: null,
   actions: {},
+  target: null,
 });
 
 /**
@@ -82,9 +93,9 @@ const state = reactive<ContextMenuState>({
  */
 export interface PageMenuContribution {
   /**
-   * 右键那一刻算一次菜单项（禁用态可能随页面状态变，例如「没有会话就不能开侧栏对话」）。
+   * 右键那一刻算一次菜单项：**只返回此刻可用的命令**，不可用的干脆不出（菜单里不留灰项）。
    *
-   * @returns 本页贡献的菜单项，顺序即展示顺序
+   * @returns 本页贡献的菜单项，顺序即展示顺序；没有可用命令时返回空数组
    */
   items(): readonly ContextMenuItem[];
   /** 命令 id 到执行动作的映射，与 {@link items} 声明的 id 一一对应。 */
@@ -141,6 +152,96 @@ const hasInputSelection = (element: HTMLInputElement | HTMLTextAreaElement): boo
  * @param target 事件目标节点
  * @returns 供 {@link resolveTextMenuItems} 使用的上下文
  */
+/**
+ * 读取文档选区文本。
+ *
+ * <p>只对正文选区有效：输入框的选区不属于文档选区，读出来永远是空串
+ * （可编辑落点要看 `selectionStart/End`，见 {@link hasInputSelection}）。</p>
+ *
+ * @returns 去掉首尾空白的选区文本
+ */
+const readDocumentSelection = (): string => {
+  const selection = typeof window.getSelection === 'function' ? window.getSelection() : null;
+  return (selection?.toString() ?? '').trim();
+};
+
+/** 邻近文本的单侧字符数：够模型认出指代对象，又不至于把整条消息塞进请求体。 */
+const NEARBY_RADIUS = 200;
+
+/**
+ * 取选区周围的一段正文，帮模型消除指代。
+ *
+ * <p>用 `textContent` 而不是 DOM 结构：模型只需要字面上下文，标签与注释反而是噪音。
+ * 空白统一压成单空格，否则跨段落的选区在原文里匹配不到位置。</p>
+ *
+ * @param container 选区所在的消息容器
+ * @param selectionText 已 trim 的选区文本
+ * @returns 邻近文本；容器为空或定位不到选区时返回空串
+ */
+const readNearbyText = (container: Element | null, selectionText: string): string => {
+  const text = (container?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const target = selectionText.replace(/\s+/g, ' ').trim();
+  if (!text || !target) {
+    return '';
+  }
+  const index = text.indexOf(target);
+  if (index < 0) {
+    return '';
+  }
+  const start = Math.max(0, index - NEARBY_RADIUS);
+  const end = Math.min(text.length, index + target.length + NEARBY_RADIUS);
+  return text.slice(start, end);
+};
+
+/**
+ * 判定选区来源类别。
+ *
+ * <p>P0 只消费 {@code message}；{@code code} / {@code input} 由探测层统一给出，
+ * 后续页面（文件预览代码行、输入框草稿）登记自己的命令时直接复用，不必再改这里。</p>
+ *
+ * @param element 落点元素
+ * @param editable 落点是否在文本可编辑元素内
+ * @returns 来源类别；三类都不沾时返回 null
+ */
+const resolveSourceKind = (element: Element | null, editable: boolean): SelectionSourceKind | null => {
+  if (element?.closest(`[${MESSAGE_ROLE_ATTR}]`)) {
+    return 'message';
+  }
+  if (editable) {
+    return 'input';
+  }
+  if (element?.closest('pre, code')) {
+    return 'code';
+  }
+  return null;
+};
+
+/**
+ * 采集右键那一刻的落点快照。
+ *
+ * <p>菜单动作只能从这里拿选中内容：`runMenuCommand` 会先关菜单再执行，关闭会清空 `state`。</p>
+ *
+ * @param event 触发菜单的鼠标事件
+ * @param selectionText 已 trim 的选区文本
+ * @returns 冻结的落点快照
+ */
+const readSelectionTarget = (event: MouseEvent, selectionText: string): ContextMenuTarget => {
+  const element = event.target instanceof Element ? event.target : null;
+  const editableElement = element?.closest(EDITABLE_SELECTOR) ?? null;
+  const editable = editableElement instanceof HTMLElement
+    && !(editableElement instanceof HTMLInputElement && !isTextInput(editableElement));
+  const messageElement = element?.closest(`[${MESSAGE_ROLE_ATTR}]`) ?? null;
+  return {
+    selectionText,
+    nearbyText: readNearbyText(messageElement, selectionText),
+    sourceKind: resolveSourceKind(element, editable),
+    sourceRole: messageElement?.getAttribute(MESSAGE_ROLE_ATTR) || null,
+    messageId: messageElement?.getAttribute(MESSAGE_ID_ATTR) || null,
+    x: event.clientX,
+    y: event.clientY,
+  };
+};
+
 const probeContext = (target: EventTarget | null): ContextMenuContext => {
   const element = target instanceof Element ? target.closest(EDITABLE_SELECTOR) : null;
   const editable = element instanceof HTMLElement
@@ -205,6 +306,8 @@ const openImageMenu = (event: MouseEvent): boolean => {
   }
   const name = element.getAttribute(IMAGE_MENU_NAME_ATTR) ?? '';
   const localPath = element.getAttribute(LOCAL_FILE_PATH_ATTR) ?? '';
+  // 图片菜单不需要选区，但快照仍然冻结：菜单动作统一从它取落点
+  state.target = readSelectionTarget(event, '');
   state.items = resolveImageMenuItems(!!localPath);
   state.actions = imageActions(src, name, localPath);
   // 落在模态 dialog 里就必须挂进 dialog：body 层的浮层会被 top layer 盖住
@@ -244,6 +347,7 @@ const openLocalFileMenu = (event: MouseEvent): boolean => {
   if (!path) {
     return false;
   }
+  state.target = readSelectionTarget(event, '');
   state.items = resolveLocalFileMenuItems();
   state.actions = localFileActions(path);
   state.mountTarget = element.closest('dialog');
@@ -259,7 +363,7 @@ const openLocalFileMenu = (event: MouseEvent): boolean => {
  * <p>顺序即优先级：图片 → 本地文件链接 → 文本命令（并入页面登记的常驻项）。</p>
  *
  * @param event 触发菜单的鼠标事件
- * @returns 真的弹出时为 true（调用方据此 preventDefault）；落点无任何可用命令时为 false
+ * @returns 真的弹出时为 true（调用方据此 preventDefault）；一条可用命令都没有时为 false
  */
 const openTextMenu = (event: MouseEvent): boolean => {
   if (openImageMenu(event)) {
@@ -270,10 +374,12 @@ const openTextMenu = (event: MouseEvent): boolean => {
   }
   const pageItems = pageMenu?.items() ?? [];
   const items = mergePageMenuItems(resolveTextMenuItems(probeContext(event.target)), pageItems);
-  if (!isMenuEnabled(items)) {
+  if (!items.length) {
     return false;
   }
   state.items = items;
+  // 快照在打开这一刻冻结：菜单动作执行前会先关闭菜单，届时 state 已清空
+  state.target = readSelectionTarget(event, readDocumentSelection());
   state.actions = {...pageMenu?.actions};
   state.mountTarget = null;
   state.x = event.clientX;
@@ -288,6 +394,7 @@ const closeTextMenu = (): void => {
   state.items = [];
   state.actions = {};
   state.mountTarget = null;
+  state.target = null;
 };
 
 /**
@@ -301,9 +408,16 @@ const closeTextMenu = (): void => {
  */
 const runMenuCommand = (command: ContextMenuCommand): void => {
   const action = state.actions[command];
+  // 快照必须先取出：下面 closeTextMenu 会把 state 清空（见 ContextMenuTarget）
+  const target = state.target;
   closeTextMenu();
   if (action) {
-    void action();
+    if (target) {
+      void action(target);
+    } else {
+      // 动作依赖落点快照却没冻结成功：留一条 warn，不猜一个空快照往下执行
+      console.warn(`菜单命令缺少落点快照: ${command}`);
+    }
     return;
   }
   if (isTextEditCommand(command)) {

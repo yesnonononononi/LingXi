@@ -597,6 +597,9 @@
       />
     </Teleport>
 
+    <!-- 右键「问 AI」浮层：状态在 useAskAi，视觉自带 Teleport 到 body -->
+    <AskAiPopover />
+
   </div>
 </template>
 
@@ -608,6 +611,9 @@ import {isOk} from '../../utils/api';
 import {LogAPI} from '../../services/log';
 import {useFilePreview} from '../../composables/useFilePreview';
 import {registerPageMenu} from '../../composables/useContextMenu';
+import {useAskAi} from '../../composables/useAskAi';
+import type {ContextMenuTarget} from '../../utils/contextMenu';
+import AskAiPopover from '../../components/chat/AskAiPopover.vue';
 import {useProjectPagePreview} from '../../composables/useProjectPagePreview';
 import {useUnifiedPreviewTabs} from '../../composables/useUnifiedPreviewTabs';
 import {useInlineRename, type TextEditable} from '../../composables/useInlineRename';
@@ -737,17 +743,34 @@ const handleToggleSideChatFromSubSession = (): void => {
  * 会话页常驻右键菜单项：把「侧栏对话」登记进全站唯一的右键菜单（{@code common/ContextMenu.vue}）。
  *
  * <p>动作与输入栏 `/side-chat` 是同一个入口（{@link handleToggleSideChatFromInput}），再点一次即收起，
- * 不另开一条打开链路。行为口径由 {@code utils/contextMenu.ts} 的 {@code mergePageMenuItems} 定：
- * 空白处只出这一项，编辑区在剪切/复制/粘贴/全选之后增量追加，图片与本地文件链接的菜单不动。
- * 没有当前会话时该项置灰 —— 常驻可见，但点了也没有来源会话可继承。</p>
+ * 不另开一条打开链路。合成口径由 {@code utils/contextMenu.ts} 的 {@code mergePageMenuItems} 定：
+ * 空白处只出这一项，编辑区在可用的文本命令之后增量追加，图片与本地文件链接的菜单不动。
+ * 没有当前会话时这一项干脆不出 —— 菜单里不留点了也没反应的灰项。</p>
  *
  * <p>登记随本页挂载生效、卸载撤销，其它页面（如 /models）的右键菜单完全不受影响。</p>
  */
+const {askAi} = useAskAi();
+
+/**
+ * 右键「问 AI」：选区与来源由落点快照给出（{@link ContextMenuTarget}），
+ * 会话标题由本页补 —— 探测层不该知道路由，页内状态也不该穿过菜单。
+ *
+ * @param target 右键那一刻冻结的落点快照
+ */
+const handleAskAi = (target: ContextMenuTarget): void => {
+  void askAi(target, {sessionTitle: currentActiveSession.value?.title ?? ''});
+};
+
+/** 右键那一刻算页内命令：没选中任何文本就不出「问 AI」，不留点了没反应的灰项。 */
+const pageMenuItems = (): readonly {command: 'openSideChat' | 'askAi'}[] => {
+  if (currentActiveSession.value?.id == null) return [];
+  const hasSelection = (window.getSelection()?.toString() ?? '').trim().length > 0;
+  return hasSelection ? [{command: 'openSideChat'}, {command: 'askAi'}] : [{command: 'openSideChat'}];
+};
+
 const unregisterPageMenu = registerPageMenu({
-  items: () => [
-    {command: 'openSideChat', disabled: currentActiveSession.value?.id == null},
-  ],
-  actions: {openSideChat: handleToggleSideChatFromInput},
+  items: pageMenuItems,
+  actions: {openSideChat: handleToggleSideChatFromInput, askAi: handleAskAi},
 });
 onBeforeUnmount(unregisterPageMenu);
 /**

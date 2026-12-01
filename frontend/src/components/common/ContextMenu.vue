@@ -30,7 +30,7 @@ const {state, openTextMenu, closeTextMenu, runMenuCommand} = useContextMenu();
 const menuRef = ref<HTMLElement | null>(null);
 /** 实测尺寸后夹取到的落点；未测量前先用右键坐标顶上，避免闪到左上角。 */
 const position = ref({x: 0, y: 0});
-/** 键盘导航的高亮项（-1 表示没有高亮）。 */
+/** 菜单打开时的高亮项下标（-1 表示没有高亮）。 */
 const activeIndex = ref(-1);
 
 const items = computed(() => state.items);
@@ -43,13 +43,13 @@ const items = computed(() => state.items);
  */
 const mountTarget = computed<string | HTMLElement>(() => state.mountTarget ?? 'body');
 
-/** 第一个可用项的下标；全禁用时返回 -1。 */
-const firstEnabledIndex = (): number => items.value.findIndex(item => !item.disabled);
+/** 菜单打开时高亮第一项；菜单里只有可用命令，所以恒为 0（空菜单不会打开）。 */
+const initialActiveIndex = (): number => (items.value.length ? 0 : -1);
 
 /**
  * 按实测尺寸把浮层夹进视口。
  *
- * <p>必须在渲染后测：菜单高度取决于语言（中英文行高不同）与禁用项数量，
+ * <p>必须在渲染后测：菜单高度取决于语言（中英文行高不同）与菜单项数量，
  * 靠估算会在边界处露头。</p>
  */
 const syncPosition = (): void => {
@@ -111,7 +111,7 @@ watch(
       return;
     }
     position.value = {x: state.x, y: state.y};
-    activeIndex.value = firstEnabledIndex();
+    activeIndex.value = initialActiveIndex();
     await nextTick();
     showMenuPopover();
     await settlePosition();
@@ -153,14 +153,7 @@ const moveActive = (step: number): void => {
   if (!count) {
     return;
   }
-  let next = activeIndex.value;
-  for (let moved = 0; moved < count; moved += 1) {
-    next = (next + step + count) % count;
-    if (!items.value[next]?.disabled) {
-      activeIndex.value = next;
-      return;
-    }
-  }
+  activeIndex.value = (activeIndex.value + step + count) % count;
 };
 
 /**
@@ -187,7 +180,7 @@ const handleKeydown = (event: KeyboardEvent): void => {
   }
   if (event.key === 'Enter') {
     const item = items.value[activeIndex.value];
-    if (!item || item.disabled) {
+    if (!item) {
       return;
     }
     event.preventDefault();
@@ -220,10 +213,9 @@ onBeforeUnmount(() => {
  * <p>一律用语义令牌（`lx-*`），不写死 zinc/black —— 换主题包时菜单跟着走，
  * 也不用在中英文之外再维护一套明暗分支。</p>
  */
-const itemClass = (index: number, disabled: boolean): string[] => [
-  'w-full px-3 py-1.5 rounded-lx-sm text-left text-xs leading-[18px] transition-colors select-none border-0',
-  disabled ? 'text-lx-faint cursor-default bg-transparent' : 'text-lx-secondary cursor-pointer',
-  !disabled && index === activeIndex.value ? 'bg-lx-surface-selected' : 'bg-transparent',
+const itemClass = (index: number): string[] => [
+  'w-full px-3 py-1.5 rounded-lx-sm text-left text-xs leading-[18px] transition-colors select-none border-0 cursor-pointer text-lx-secondary',
+  index === activeIndex.value ? 'bg-lx-surface-selected' : 'bg-transparent',
 ];
 </script>
 
@@ -247,9 +239,8 @@ const itemClass = (index: number, disabled: boolean): string[] => [
         type="button"
         role="menuitem"
         :data-command="item.command"
-        :disabled="item.disabled"
-        :class="itemClass(index, item.disabled)"
-        @mouseenter="activeIndex = item.disabled ? activeIndex : index"
+        :class="itemClass(index)"
+        @mouseenter="activeIndex = index"
         @click="runMenuCommand(item.command)"
       >{{ t(`contextMenu.${item.command}`) }}</button>
     </div>

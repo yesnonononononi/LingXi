@@ -1,6 +1,6 @@
 
 <template>
-  <div data-slot="message-item" :class="['w-full py-3 px-2 sm:px-4 transition-colors', props.message.role === 'user' && !isDelegatedTask ? 'flex justify-end' : 'flex justify-start']">
+  <div v-bind="messageTargetAttrs" data-slot="message-item" :class="['w-full py-3 px-2 sm:px-4 transition-colors', props.message.role === 'user' && !isDelegatedTask ? 'flex justify-end' : 'flex justify-start']">
     <DelegatedTaskMessage
       v-if="isDelegatedTask"
       :content="props.message.content"
@@ -328,6 +328,7 @@ import PastedDocumentPreviewModal from './PastedDocumentPreviewModal.vue';
 import UserLineReviewSet from './UserLineReviewSet.vue';
 import type {PastedDocument} from '../../utils/pastedDocument';
 import {parseUserMessageParts} from '../../utils/userMessageParts';
+import {MESSAGE_ID_ATTR, MESSAGE_ROLE_ATTR} from '../../utils/contextMenu';
 
 const props = defineProps<{
   message: ChatMessage;
@@ -352,6 +353,17 @@ const props = defineProps<{
   /** 主会话启用底部未决卡片停靠时，消息流只保留 PLAN 与已决卡片 */
   dockPendingInteractionCards?: boolean;
 }>();
+
+/**
+ * 消息落点属性：让右键菜单认出「选中的是哪条消息的正文」。
+ *
+ * <p>属性名来自 `utils/contextMenu` 的常量，探测方读同一份 —— 组件里不写死字面量。
+ * 角色恒在（未同步的消息也有角色），消息 id 可能还没有，此时菜单仍能定位到这条消息。</p>
+ */
+const messageTargetAttrs = computed(() => ({
+  [MESSAGE_ROLE_ATTR]: props.message.role,
+  [MESSAGE_ID_ATTR]: props.message.serverMessageId ?? undefined,
+}));
 
 const { isDark: globalIsDark } = useTheme();
 /**

@@ -1,11 +1,11 @@
 /**
  * 右键菜单的**行为**冒烟测试（offscreen Electron + 真实 DOM 事件）。
  *
- * 为什么不是只跑单测：单测只证明「算出来的禁用态」对，证明不了「右键真的弹出菜单」——
+ * 为什么不是只跑单测：单测只证明「算出来的菜单项」对，证明不了「右键真的弹出菜单」——
  * 监听器没挂、Teleport 没渲染、文案没走 i18n、点了菜单项没派发命令，这些全都只在真 DOM 里暴露。
  *
- * 覆盖：右键输入框弹出四项且禁用态正确、正文选区只有复制、空白处不弹、点菜单项派发命令并关闭、
- * Esc / 方向键 + 回车、中英文文案切换、只读输入框禁用粘贴、控制台无错误。
+ * 覆盖：右键输入框只弹可用命令（不出现灰项）、正文选区只有复制、空白处不弹、点菜单项派发命令并关闭、
+ * Esc / 方向键 + 回车、中英文文案切换、只读输入框只出全选、控制台无错误。
  */
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -68,7 +68,7 @@ window.selectText = (selector, start, end) => {
 };
 window.menuOpen = () => !!document.querySelector('[role="menu"]');
 window.menuItems = () => Array.from(document.querySelectorAll('[role="menuitem"]'))
-  .map(button => ({ command: button.dataset.command, disabled: button.disabled, text: button.textContent.trim() }));
+  .map(button => ({ command: button.dataset.command, text: button.textContent.trim() }));
 window.clickItem = command => {
   const el = document.querySelector('[role="menuitem"][data-command="' + command + '"]');
   if (!el) throw new Error('菜单项缺失: ' + command);
@@ -116,42 +116,34 @@ window.ready = true;`);
 
   const items = () => evaluate('window.menuItems()');
 
-  // 0. 右键输入框（无选区）：弹出四项，剪切/复制灰、粘贴/全选可用
+  // 0. 右键输入框（无选区）：只出粘贴/全选，剪切与复制干脆不出现
   await run(`window.rightClick('#editor')`);
   assert(await evaluate('window.menuOpen()'), '右键输入框后菜单未渲染');
   let menu = await items();
-  assert(menu.length === 4, '菜单必须恒为四项，实际 ' + menu.length);
-  assert(menu.map(item => item.command).join(',') === 'cut,copy,paste,selectAll', '菜单项顺序不对: ' + menu.map(item => item.command));
-  assert(menu.find(item => item.command === 'cut').disabled === true, '无选区时剪切应为禁用');
-  assert(menu.find(item => item.command === 'copy').disabled === true, '无选区时复制应为禁用');
-  assert(menu.find(item => item.command === 'paste').disabled === false, '输入框里粘贴应可用');
-  assert(menu.find(item => item.command === 'selectAll').disabled === false, '输入框里全选应可用');
-  assert(menu.find(item => item.command === 'paste').text === '粘贴', '文案未走中文 i18n: ' + menu.find(item => item.command === 'paste').text);
+  assert(menu.map(item => item.command).join(',') === 'paste,selectAll', '无选区时菜单项不对: ' + menu.map(item => item.command));
+  const pasteItem = menu.find(item => item.command === 'paste');
+  assert(pasteItem && pasteItem.text === '粘贴', '文案未走中文 i18n: ' + JSON.stringify(menu));
 
-  // 1. 单选区内右键：剪切/复制变为可用
+  // 1. 单选区内右键：四项全出（剪切/复制不再灰，直接出现）
   await run(`window.rightClick('#editor'); window.selectText('#editor', 0, 5); window.rightClick('#editor')`);
   menu = await items();
-  assert(menu.find(item => item.command === 'cut').disabled === false, '选中文本后剪切应可用');
-  assert(menu.find(item => item.command === 'copy').disabled === false, '选中文本后复制应可用');
+  assert(menu.map(item => item.command).join(',') === 'cut,copy,paste,selectAll', '选中文本后菜单项不对: ' + menu.map(item => item.command));
 
   // 2. 点菜单项：派发命令 + 菜单关闭
   await run(`window.clickItem('copy')`);
   assert(await evaluate('window.commands.join(",") === "copy"'), '点复制未派发 copy 命令: ' + await evaluate('window.commands.join(",")'));
   assert(await evaluate('window.menuOpen()') === false, '点菜单项后菜单未关闭');
 
-  // 3. 只读输入框：粘贴/剪切禁用，全选仍可用
+  // 3. 只读输入框（无选区）：只剩全选，剪切/粘贴/复制都不出现
   await run(`window.rightClick('#reader')`);
   menu = await items();
-  assert(menu.length === 4, '只读输入框也应有四项菜单');
-  assert(menu.find(item => item.command === 'paste').disabled === true, '只读输入框里粘贴应禁用');
-  assert(menu.find(item => item.command === 'cut').disabled === true, '只读输入框里剪切应禁用');
-  assert(menu.find(item => item.command === 'selectAll').disabled === false, '只读输入框仍应能全选');
+  assert(menu.map(item => item.command).join(',') === 'selectAll', '只读输入框里应只剩全选: ' + menu.map(item => item.command));
 
   // 4. Esc 关闭
   await run(`window.pressKey('Escape')`);
   assert(await evaluate('window.menuOpen()') === false, 'Esc 未关闭菜单');
 
-  // 5. 方向键 + 回车：先把选区清空，首项可用项是粘贴，下移一格到全选
+  // 5. 方向键 + 回车：先把选区清空，菜单只剩粘贴/全选，首项高亮是粘贴，下移一格到全选
   await run(`window.selectText('#editor', 0, 0); window.rightClick('#editor')`);
   await run(`window.pressKey('ArrowDown')`);
   await run(`window.pressKey('Enter')`);
@@ -165,7 +157,7 @@ window.ready = true;`);
   await run(`window.pressKeyIn('#editor', 'Enter')`);
   assert(await evaluate('window.typed.join(",") === "Enter"'), '菜单关闭后按键未到达输入框（拦截失效）: ' + await evaluate('window.typed.join(",")'));
 
-  // 6. 空白处右键：不弹菜单
+  // 6. 空白处右键：一条可用命令都没有，不弹菜单
   await run(`window.rightClick('#blank')`);
   assert(await evaluate('window.menuOpen()') === false, '空白处不该弹出全禁用的空壳菜单');
 
@@ -183,12 +175,14 @@ window.ready = true;`);
   );
   assert(await evaluate('window.menuOpen()') === false, '点文件菜单项后菜单未关闭');
 
-  // 7. 切英文：文案跟着变
+  // 7. 切英文：文案跟着变（先选区让四项全出，一次核完四条文案）
   await run(`window.setLocale('en-US')`);
-  await run(`window.rightClick('#editor')`);
+  await run(`window.rightClick('#editor'); window.selectText('#editor', 0, 5); window.rightClick('#editor')`);
   menu = await items();
-  assert(menu.find(item => item.command === 'selectAll').text === 'Select all', '英文文案未生效: ' + menu.find(item => item.command === 'selectAll').text);
-  assert(menu.find(item => item.command === 'cut').text === 'Cut', '英文文案未生效: ' + menu.find(item => item.command === 'cut').text);
+  assert(
+    menu.map(item => item.text).join('|') === 'Cut|Copy|Paste|Select all',
+    '英文文案未生效: ' + JSON.stringify(menu)
+  );
   await run(`window.pressKey('Escape')`);
 
   const realErrors = consoleErrors.filter(message => !message.startsWith('[Vue warn]'));

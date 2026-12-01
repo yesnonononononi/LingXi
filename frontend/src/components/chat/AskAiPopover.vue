@@ -1,0 +1,184 @@
+<script setup lang="ts">
+/**
+ * 「问 AI」浮层：展示选区释义，鼠标附近就地弹出。
+ *
+ * <p>三个必须做对的地方（与全站右键菜单同源）：① 用 `popover="manual"` 进 top layer，
+ * 否则任何带 `filter` / `transform` 的祖先既会拖走 `fixed` 坐标又会裁掉它；② 必须先进 top layer
+ * 再测量 —— 没 `showPopover()` 的 popover 是 `display: none`，量出来是 0 尺寸；③ 落位后实测一轮包围盒
+ * 纠偏，别自己算视口坐标。</p>
+ *
+ * <p>状态在 {@link ../../composables/useAskAi}，这里只负责视觉与关闭交互。</p>
+ */
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
+import {t} from '../../i18n';
+import {useAskAi} from '../../composables/useAskAi';
+import {useCopyFeedback} from '../../composables/useCopyFeedback';
+import {useTheme} from '../../composables/useTheme';
+import {clampMenuPosition} from '../../utils/contextMenu';
+import {correctMenuPosition} from '../common/actionMenuPosition';
+import MarkdownRenderer from './MarkdownRenderer.vue';
+
+const {state, closeAskAi} = useAskAi();
+const {isDark} = useTheme();
+const {isCopied, copy} = useCopyFeedback();
+
+const panelRef = ref<HTMLElement | null>(null);
+/** 实测尺寸后夹取到的落点；未测量前先用右键坐标顶上，避免闪一帧。 */
+const position = ref({x: 0, y: 0});
+
+/** 标题只展示一小段选区：完整原文已在请求体里，浮层不需要再铺一遍。 */
+const headline = computed(() => {
+  const text = state.selection.replace(/\s+/g, ' ').trim();
+  return text.length > 40 ? `${text.slice(0, 40)}…` : text;
+});
+
+/** 按实测尺寸把浮层夹进视口（贴右/下边缘时往回收，绝不露到视口外）。 */
+const syncPosition = (): void => {
+  const element = panelRef.value;
+  if (!element) {
+    return;
+  }
+  const rect = element.getBoundingClientRect();
+  position.value = clampMenuPosition(
+    {x: state.x, y: state.y},
+    {width: rect.width, height: rect.height},
+    {width: window.innerWidth, height: window.innerHeight}
+  );
+};
+
+/** 进 top layer：必须早于测量，否则量到的是隐藏状态下的 0 尺寸。 */
+const showPopover = (): void => {
+  const element = panelRef.value;
+  if (!element || element.matches(':popover-open')) {
+    return;
+  }
+  element.showPopover();
+};
+
+/** 落位后再校一轮：带滤镜的祖先会给 fixed 造包含块，偏量实测一次补回去。 */
+const settlePosition = async (): Promise<void> => {
+  syncPosition();
+  await nextTick();
+  const element = panelRef.value;
+  if (!element) {
+    return;
+  }
+  const painted = element.getBoundingClientRect();
+  const corrected = correctMenuPosition(
+    {left: position.value.x, top: position.value.y},
+    {left: painted.left, top: painted.top}
+  );
+  if (corrected.left !== position.value.x || corrected.top !== position.value.y) {
+    position.value = {x: corrected.left, y: corrected.top};
+  }
+};
+
+watch(
+  () => [state.open, state.x, state.y] as const,
+  async ([open]) => {
+    if (!open) {
+      return;
+    }
+    position.value = {x: state.x, y: state.y};
+    await nextTick();
+    showPopover();
+    await settlePosition();
+  },
+  {immediate: true}
+);
+
+/** 点浮层外关闭：聊天正文里点一下就是在退出这次问询。 */
+const handlePointerDown = (event: PointerEvent): void => {
+  if (!state.open) {
+    return;
+  }
+  const element = panelRef.value;
+  if (element && event.target instanceof Node && element.contains(event.target)) {
+    return;
+  }
+  closeAskAi();
+};
+
+/** Esc 关闭：捕获阶段拦下，避免同一次按键顺带触发别的快捷键。 */
+const handleKeydown = (event: KeyboardEvent): void => {
+  if (!state.open || event.key !== 'Escape') {
+    return;
+  }
+  event.preventDefault();
+  event.stopPropagation();
+  closeAskAi();
+};
+
+onMounted(() => {
+  document.addEventListener('pointerdown', handlePointerDown, true);
+  document.addEventListener('keydown', handleKeydown, true);
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', handlePointerDown, true);
+  document.removeEventListener('keydown', handleKeydown, true);
+  closeAskAi();
+});
+</script>
+
+<template>
+  <Teleport to="body">
+    <div
+      v-if="state.open"
+      ref="panelRef"
+      role="dialog"
+      aria-live="polite"
+      data-slot="ask-ai-popover"
+      popover="manual"
+      class="lx-ask-ai fixed z-[1000] flex w-[22rem] max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-lx-md border lx-material-popover border-lx-border-strong"
+      :style="{left: position.x + 'px', top: position.y + 'px'}"
+    >
+      <div class="flex items-start gap-2 border-b border-lx-border-subtle px-3 py-2">
+        <div class="min-w-0 flex-1">
+          <div class="text-lx-fs-sm text-lx-faint">{{ t('chat.askAi.title') }}</div>
+          <div class="truncate text-lx-fs-md text-lx-primary" :title="state.selection">{{ headline }}</div>
+        </div>
+        <button
+          type="button"
+          data-testid="ask-ai-close"
+          class="shrink-0 rounded-lx-sm p-1 text-lx-muted transition-colors hover:bg-lx-surface-selected hover:text-lx-primary"
+          :aria-label="t('chat.askAi.close')"
+          @click="closeAskAi"
+        >
+          <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="max-h-[50vh] overflow-y-auto px-3 py-2 text-lx-fs-md text-lx-secondary" data-testid="ask-ai-body">
+        <div v-if="state.loading" class="flex items-center gap-2 text-lx-muted" role="status">
+          <span class="h-3 w-3 animate-spin rounded-full border border-lx-border-strong border-t-lx-accent"></span>
+          {{ t('chat.askAi.loading') }}
+        </div>
+        <div v-else-if="state.error" class="text-lx-warning" data-testid="ask-ai-error">{{ state.error }}</div>
+        <MarkdownRenderer v-else :content="state.answer" :is-dark="isDark"/>
+      </div>
+
+      <div v-if="!state.loading && !state.error" class="flex items-center justify-end border-t border-lx-border-subtle px-3 py-1.5">
+        <button
+          type="button"
+          data-testid="ask-ai-copy"
+          class="rounded-lx-sm px-2 py-1 text-lx-fs-sm text-lx-muted transition-colors hover:bg-lx-surface-selected hover:text-lx-primary"
+          @click="copy(state.answer)"
+        >{{ isCopied ? t('common.copied') : t('chat.askAi.copy') }}</button>
+      </div>
+    </div>
+  </Teleport>
+</template>
+
+<style scoped>
+/*
+ * popover 的 UA 默认样式是「inset: 0 + margin: auto」，会把内联的 left/top 顶掉；
+ * 位置只由 left/top 决定。
+ */
+.lx-ask-ai {
+  inset: auto;
+  margin: 0;
+}
+</style>
