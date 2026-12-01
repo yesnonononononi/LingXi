@@ -199,6 +199,40 @@ function extractArrowBody(source: string, name: string): string {
   assert.ok(end > start, `${name} 的结束锚点失效（函数被改写后请同步本用例）`);
   return source.slice(start, end);
 }
+test('拖拽文件进输入卡片：与选择器同一入口，图片仍进草稿预览', async t => {
+  const root = mountInputArea(t);
+  await flush();
+
+  const card = harness.find(root, node => node.props['data-slot'] === 'chat-input-card');
+  assert.ok(card, '找不到输入卡片（结构变了）');
+
+  // 拖文本选区不点亮、也不拦默认行为；只有拖「文件」才算文件入口。
+  let prevented = 0;
+  (card!.props.onDragover as (event: unknown) => void)({
+    dataTransfer: {types: ['text/plain']},
+    preventDefault() { prevented += 1; },
+  });
+  assert.equal(prevented, 0, '文本拖拽不该被文件入口接管');
+  assert.equal(card!.props['data-drop-active'], undefined, '非文件拖拽不该点亮');
+
+  (card!.props.onDragover as (event: unknown) => void)({
+    dataTransfer: {types: ['Files']},
+    preventDefault() { prevented += 1; },
+  });
+  assert.equal(prevented, 1, '文件拖拽必须 preventDefault，否则 Chromium 会导航到该文件');
+  await flush();
+  assert.equal(card!.props['data-drop-active'], '', '拖拽中卡片要有可感知的落点反馈');
+
+  const files = [new File(['img'], 'drop.png', {type: 'image/png'})];
+  (card!.props.onDrop as (event: unknown) => void)({dataTransfer: {files}, preventDefault() {}});
+  await flush();
+
+  assert.equal(card!.props['data-drop-active'], undefined, '放下后高亮必须清掉');
+  const buttons = previewButtons(root);
+  assert.equal(buttons.length, 1, '拖入的图片要进草稿附件列表');
+  assert.match(String(buttons[0]!.props['aria-label']), /drop\.png/);
+});
+
 test('点击 chip 缩略图：预览对话框以 open 状态出现，大图就是该附件的预览地址', async t => {
   revokedUrls.length = 0;
   const root = mountInputArea(t);

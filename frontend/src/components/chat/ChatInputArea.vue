@@ -517,14 +517,40 @@ const handlePaste = (e: ClipboardEvent) => {
  * <p>只保留一个入口（菜单「上传文件」）与一个判据（`addLocalFiles` 里的扩展名分类）——
  * 图片的草稿上传、文本的内联文档、>100 KB 的路径引用都由各自既有链路处理，这里不做二次校验。</p>
  */
-const handleFileChange = (e: Event) => {
-  const target = e.target as HTMLInputElement;
-  const files = Array.from(target.files ?? []);
-  target.value = '';
+/** 选择器与拖拽共用的入口：图片进草稿上传，其余按文本引用（判据在 addLocalFiles 里）。 */
+const acceptFiles = (files: File[]): void => {
   if (!files.length) return;
   const images = fileMention.addLocalFiles(files);
   if (images.length) void processImageFiles(images);
   focusInput();
+};
+
+/** 拖拽中：只认「拖的是文件」，文本选区拖拽不点亮、也不吞掉默认行为。 */
+const isFileDragOver = ref(false);
+
+const handleFileDragOver = (e: DragEvent): void => {
+  if (!e.dataTransfer?.types.includes('Files')) return;
+  e.preventDefault();
+  isFileDragOver.value = true;
+};
+
+const handleFileDragLeave = (e: DragEvent): void => {
+  // 指针在卡片内部子元素之间移动也会触发 dragleave，只有真的离开才清状态
+  const next = e.relatedTarget as Node | null;
+  if (next && (e.currentTarget as HTMLElement).contains(next)) return;
+  isFileDragOver.value = false;
+};
+
+const handleFileDrop = (e: DragEvent): void => {
+  isFileDragOver.value = false;
+  acceptFiles(Array.from(e.dataTransfer?.files ?? []));
+};
+
+const handleFileChange = (e: Event) => {
+  const target = e.target as HTMLInputElement;
+  const files = Array.from(target.files ?? []);
+  target.value = '';
+  acceptFiles(files);
 };
 
 const triggerUpload = () => fileInputRef.value?.click();
@@ -2091,9 +2117,14 @@ defineExpose({
         ref="commandContainerRef"
         data-slot="chat-input-card"
         class="group relative z-10 text-lx-fs-xl leading-[22px] text-lx-primary rounded-lx-lg transition-all isolate before:-z-10 before:absolute before:inset-0 before:rounded-[inherit] before:content-[''] before:pointer-events-none before:[transition:opacity_500ms_ease] data-[max]:before:opacity-100 before:opacity-0 before:[background:radial-gradient(140%_120%_at_0%_100%,color-mix(in_srgb,var(--lx-accent-spark)_26%,transparent),transparent_62%)] p-3 flex flex-col gap-2 bg-transparent border-0"
+        :class="isFileDragOver ? 'ring-2 ring-inset ring-lx-primary/25' : ''"
         :data-busy="isSending ? '' : undefined"
         :data-max="maxed ? '' : undefined"
+        :data-drop-active="isFileDragOver ? '' : undefined"
         @paste="handlePaste"
+        @dragover="handleFileDragOver"
+        @dragleave="handleFileDragLeave"
+        @drop.prevent="handleFileDrop"
       >
       <!-- 背景飘浮微光粒子（思考强度拉满时点亮；打字时由 onInput 提亮） -->
       <SparkTrail

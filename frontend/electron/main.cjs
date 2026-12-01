@@ -484,6 +484,12 @@ function createWindow() {
     return { action: 'allow' };
   });
 
+  // 应用是单页：任何顶层导航都是事故 —— 把文件拖到输入卡片以外的区域，Chromium 默认会直接打开那个 file:// 目标，
+  // 整个界面被换成文件内容（拖 Word/图片进来最常踩）。路由走内存态，不依赖顶层导航，拦掉不影响正常使用。
+  mainWindow.webContents.on('will-navigate', (event) => {
+    event.preventDefault();
+  });
+
   // 拦截点击窗口右上角 "X" 关闭按钮：改为隐藏至系统托盘常驻
   mainWindow.on('close', (event) => {
     if (!isQuiting) {

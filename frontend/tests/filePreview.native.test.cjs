@@ -483,6 +483,16 @@ test('readMentionFile 统一方针：<=100KB 全文内联、>100KB 返回绝对�
   assert.equal(binRes.ok, false);
   assert.match(binRes.error, /二进制/);
 
+  // Word / PPT 的真实形态：几百 KB、zip 容器、头部带 NUL。>100KB 也不能退化成「给你个绝对路径，模型读了再说」——
+  // 模型 read_file 一读同样是二进制报错，用户白等一轮。变异：删掉 smellsBinary 那条判据 → 这里拿到 mode:'path' 变红。
+  await fs.writeFile(
+    path.join(root, '报告.docx'),
+    Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00, 0x00]), Buffer.alloc(MENTION_INLINE_MAX_BYTES + 1024, 0x41)]),
+  );
+  const bigBinRes = await readMention({ sender }, { ...baseReq, path: '报告.docx' });
+  assert.equal(bigBinRes.ok, false, '大体积二进制文件不得降级成路径引用');
+  assert.match(bigBinRes.error, /二进制/);
+
   // 0 字节必须拒绝：否则前端拿到 content:'' 会造出「0 字符 · 1 行」的空壳文档，
   // 拼成非空正文让后端「聊天内容不能为空」失效。变异：删掉 stat.size === 0 那条判据 → 这里会红。
   const emptyRes = await readMention({ sender }, { ...baseReq, path: 'empty.log' });

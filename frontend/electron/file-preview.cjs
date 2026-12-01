@@ -323,18 +323,37 @@ async function readImagePreview(filePath, mime) {
   };
 }
 
+/** 二进制嗅探只看开头这一段：与后端 `ReadFileToolExecutor#isBinary` 同口径（NUL 即二进制），不为判定扫全文件。 */
+const BINARY_SNIFF_BYTES = 8 * 1024;
+
+/** 头部是否含 NUL。 */
+async function smellsBinary(filePath) {
+  const handle = await fsp.open(filePath, 'r');
+  try {
+    const buffer = Buffer.alloc(BINARY_SNIFF_BYTES);
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+    return buffer.subarray(0, bytesRead).includes(0);
+  } finally {
+    await handle.close();
+  }
+}
+
 /**
  * 读取 @ 引用文件的发送内容：<= 100 KB 读取全文；> 100 KB 仅返回绝对路径，不做截断。
  *
  * <p>0 字节直接拒绝：空文件内联出去就是一张「0 字符 · 1 行」的空壳卡片，
  * 前端会把它拼成 `[文档: 路径]` + 空围栏的非空正文，后端的「聊天内容不能为空」也就拦不住了。
  * 判据放在这里而不是前端的 canSend：产物只有一个生成点，消费方不必各自猜。</p>
+ *
+ * <p>二进制（Word / PPT / PDF / 压缩包这类）在**任何大小**都当场拒绝：> 100 KB 的原本只给绝对路径，
+ * 模型拿 `read_file` 一读照样是「这是二进制文件」，用户白等一轮才发现传了个没用的东西。</p>
  */
 async function readMentionFile(request) {
   const { filePath } = await resolveWorkspaceFile(request);
   const stat = await fsp.stat(filePath);
   if (!stat.isFile()) throw new Error('所选路径不是文件');
   if (stat.size === 0) throw new Error('文件为空（0 字节），没有可附带的内容');
+  if (await smellsBinary(filePath)) throw new Error('二进制文件无法作为文本内容附带发送');
   if (stat.size > MENTION_INLINE_MAX_BYTES) {
     return { mode: 'path', path: filePath, size: stat.size };
   }
