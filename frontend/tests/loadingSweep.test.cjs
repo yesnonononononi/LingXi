@@ -12,6 +12,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const read = rel => fs.readFileSync(path.resolve(__dirname, '..', rel), 'utf8');
+const pkgScripts = JSON.parse(read('package.json')).scripts;
 const css = read('src/styles/loading-sweep.css');
 const styleEntry = read('src/style.css');
 const tokens = read('src/theme/tokens.css');
@@ -88,17 +89,10 @@ test('样式不落进业务脚本：script setup 里不出现扫光类名', () =
   assert.doesNotMatch(script[1], /lx-sweep/, '样式类名只应出现在模板里，不该在脚本里拼');
 });
 
-test('等待占位通过真实组件验证延迟、取消、身份隔离与无障碍显隐', {timeout:120000}, async () => {
-  const {spawn} = require('node:child_process');
-  const result = await new Promise((resolve,reject) => {
-    const env = {...process.env};
-    delete env.ELECTRON_RUN_AS_NODE;
-    const child = spawn(require('electron'),[path.join(__dirname,'awaitModelResponse.smoke.cjs')],{env,windowsHide:true});
-    let output = '';
-    child.stdout.on('data',data => {output+=data;});
-    child.stderr.on('data',data => {output+=data;});
-    child.on('error',reject);
-    child.on('exit',code => resolve({code,output}));
-  });
-  assert.equal(result.code,0,result.output);
+test('等待占位真实组件验证延迟、取消、身份隔离与无障碍显隐', {timeout:120000}, async () => {
+  // 像素级验证单独跑：它自己就是一条 npm test 批次（见 package.json 的 `npx electron tests/awaitModelResponse.smoke.cjs`）。
+  // 塞在这个 node --test 批次里会和几十个并行文件抢 CPU，离屏合成的截图差分随机抖动，
+  // 结果是「同一份代码时红时绿」——那种门禁比没有还糟。
+  assert.match(pkgScripts['test:ui'], /npx electron tests\/awaitModelResponse\.smoke\.cjs/,
+    '像素级等待占位验证必须作为独立批次登记，不能在并行批次里 spawn');
 });

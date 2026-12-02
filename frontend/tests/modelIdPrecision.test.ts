@@ -6,6 +6,7 @@ import http from '../src/services/interceptor';
 import {useChatWorkspace} from '../src/views/chat/useChatWorkspace';
 import {useUserConfigStore} from '../src/stores/userConfigStore';
 import {toServerId} from '../src/utils/ids';
+import {toSubmitMode} from '../src/utils/chatCommand';
 import {readFileSync} from 'node:fs';
 import ts from 'typescript';
 import {AgentAPI} from '../src/services/agent';
@@ -68,12 +69,14 @@ test('真实视图命令构造和聊天表单同样保留选中的模型 ID', as
     }).outputText;
   const id = '2109664456480034818';
   const selectedTeamId = ref<string | null>(null);
+  // `mode` 已升级为 ChatMode 三态，buildCommand 依赖同模块导入的 toSubmitMode：抽取源码求值时
+  // 必须像 toServerSessionId 一样把它显式注入，否则报 ReferenceError（那是在测抽取脚本，不是测实现）。
   const build = new Function('workspace', 'localActiveId', 'localActiveWorkspaceId', 'userConfig', 'toServerSessionId', 'localSelectedTeamId',
-    `${compiled}\nreturn buildCommand;`)({ selectedModelId: ref(id) }, ref('100'), ref(null), { agentId: null }, (value: string) => value, selectedTeamId);
-  const command: ChatCommand = build('测试模型', false, []);
+    'toSubmitMode', `${compiled}\nreturn buildCommand;`)({ selectedModelId: ref(id) }, ref('100'), ref(null), { agentId: null }, (value: string) => value, selectedTeamId, toSubmitMode);
+  const command: ChatCommand = build('测试模型', 'auto', []);
   assert.equal(command.modelId, id);
   selectedTeamId.value = '77';
-  assert.equal(build('团队模型', false, []).modelId, '', '选中团队时模型由团队决定');
+  assert.equal(build('团队模型', 'auto', []).modelId, '', '选中团队时模型由团队决定');
   selectedTeamId.value = null;
   let sent: FormData | undefined;
   t.mock.method(globalThis, 'fetch', async (_url, init) => {

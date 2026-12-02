@@ -144,8 +144,9 @@ const {default:App}=await import('./App.vue');createApp(App).mount('#app');await
   assert.equal(await evaluate('document.querySelectorAll("[data-testid=checklist-panel]").length'),0);
   assert.equal(await evaluate('document.querySelectorAll("[data-testid=background-task-panel]").length'),1);
   await evaluate('document.querySelector(".task-open").click();window.flush()');
-  await until('document.querySelector(".task-output pre")');
-  assert.match(await evaluate('document.querySelector(".task-output pre").textContent'),/<script>/);
+  // 后台任务输出已是独立渲染器（.task-output-view + .task-output-body），不再是 .task-output pre。
+  await until('document.querySelector(".task-output-body")');
+  assert.match(await evaluate('document.querySelector(".task-output-body").textContent'),/<script>/);
   assert.equal(await evaluate('window.injected'),undefined);
   await click('checklist-toggle');
   assert.equal(await evaluate('document.querySelectorAll("[data-testid=background-task-panel]").length'),0);

@@ -10,8 +10,8 @@ const {test, describe, beforeEach, afterEach} = require('node:test');
 const assert = require('node:assert/strict');
 const {EventEmitter} = require('node:events');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
+const {TMP_ROOT} = require('./support/tmp-paths.cjs');
 
 const {
   createPluginRuntimeHost,
@@ -64,7 +64,7 @@ let children;
 let events;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lx-plugin-runtime-'));
+  root = fs.mkdtempSync(path.join(TMP_ROOT, 'lx-plugin-runtime-'));
   children = [];
   events = [];
 });

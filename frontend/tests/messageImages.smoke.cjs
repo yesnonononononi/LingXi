@@ -114,8 +114,10 @@ const {default:App}=await import('./App.vue');createApp(App).mount('#app');windo
   await evaluate('window.savedImage=document.querySelector(".message-image-surface img")');
   await render(content+'\n\n追加文字',true);
   assert.equal(await evaluate('window.savedImage===document.querySelector(".message-image-surface img")'),true);
+  // 主题已改为设计令牌驱动，容器不再挂 --dark 修饰类；以实际计算样式变化作为暗色生效判据。
+  const lightSurface = await evaluate('getComputedStyle(document.querySelector(".message-image-surface")).backgroundColor');
   await evaluate('window.setDark(true);window.flush()');
-  assert.equal(await evaluate('document.querySelector(".message-image").classList.contains("message-image--dark")'),true);
+  assert.notEqual(await evaluate('getComputedStyle(document.querySelector(".message-image-surface")).backgroundColor'),lightSurface,'暗色主题必须改变图片容器配色');
   await fs.writeFile(path.join(output,'dark.png'),(await window.webContents.capturePage()).toPNG());
   window.setSize(360,820);
   await evaluate('window.flush()');

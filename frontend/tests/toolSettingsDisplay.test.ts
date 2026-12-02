@@ -17,6 +17,11 @@ interface Node {
   addEventListener: (...args: any[]) => void;
   classList: { add: (...names: string[]) => void; remove: (...names: string[]) => void; contains: (name: string) => boolean };
   options: Node[];
+  /** `<Transition>` 的折叠钩子会读写 dataset / style / scrollHeight，缺一项就在挂载期抛错。 */
+  dataset: Record<string, string | undefined>;
+  style: Record<string, string | undefined>;
+  scrollHeight: number;
+  offsetHeight: number;
 }
 /**
  * 合成节点的 classList。
@@ -35,13 +40,27 @@ const makeClassList = () => {
     contains: (name: string) => names.has(name),
   };
 };
+/**
+ * 合成节点。
+ *
+ * <p>{@code dataset} / {@code style} / {@code scrollHeight} 是 `CollapseTransition` 折叠钩子的最小依赖：
+ * 组标题展开时会走 beforeEnter/enter，钩子读 `elem.dataset.oldPaddingTop` 与 `elem.scrollHeight`。
+ * 缺这几项时钩子抛 TypeError，Vue 只打一条 "Unhandled error during execution of transition hook"，
+ * 子树根本没挂上 —— 表现为「点了展开但内容不出现」，看起来像组件把内容吃掉，实则桩不足。</p>
+ */
 const node = (tag: string, text = ''): Node => ({ tag, text, props: {}, children: [], parent: null, addEventListener() {},
-  classList: makeClassList(),
+  classList: makeClassList(), dataset: {}, style: {}, scrollHeight: 0, offsetHeight: 0,
   get options() { return this.children.filter(child => child.tag === 'option'); } });
 const text = (value: Node): string => value.tag === '#comment' ? '' : value.text + value.children.map(text).join('');
 function find(value: Node, predicate: (item: Node) => boolean): Node | undefined {
   if (predicate(value)) return value;
   for (const child of value.children) { const result = find(child, predicate); if (result) return result; }
+}
+/** 深度优先收集全部命中节点：分组下拉条有多个，`find` 只取第一个。 */
+function findAll(value: Node, predicate: (item: Node) => boolean, found: Node[] = []): Node[] {
+  if (predicate(value)) found.push(value);
+  for (const child of value.children) findAll(child, predicate, found);
+  return found;
 }
 async function settle() { await new Promise(resolve => setImmediate(resolve)); await nextTick(); }
 let activeApp: App | null = null;
@@ -131,8 +150,12 @@ function prepare(context: test.TestContext) {
     previousGlobals.set(key, previous);
     Object.defineProperty(globalThis, key, { value, configurable: true });
   }
-  context.after(() => {
+  context.after(async () => {
     activeApp?.unmount(); activeApp = null;
+    // 折叠过渡的 rAF / 结束计时器由 window.requestAnimationFrame → setTimeout 驱动，卸载后仍在队列里。
+    // 必须等它们跑完再还原全局，否则钩子在测试结束后访问 window 会抛 "window is not defined"，
+    // 表现得像整份用例文件失败（实际断言早已通过）。
+    await new Promise(resolve => setTimeout(resolve, 350));
     for (const [key, previous] of previousGlobals) {
       if (previous) Object.defineProperty(globalThis, key, previous); else Reflect.deleteProperty(globalThis, key);
     }
@@ -165,6 +188,17 @@ for (const mode of ['settings', 'team'] as const) {
       assert.ok(prompt, '编辑智能体时应显示提示词输入框');
       assert.match(String(prompt.props.class), /(?:^|\s)resize-y(?:\s|$)/, '提示词输入框应允许用户纵向拖拽调节高度');
     }
+    // 工具分配面板的分组默认全部收起（见 ToolAssignGrid 的 openCodes 初值），
+    // 先逐个展开组标题，工具行才在 DOM 里 —— 收起态只显示组名与已选计数。
+    // 判据：组标题是 ToolAssignGrid 里 `<section>` 的第一行下拉条 —— 别把弹窗里其它 role=button 的块算进来。
+    const groupHeaders = findAll(root, item => item.tag === 'div' && item.props.role === 'button'
+      && item.parent?.tag === 'section');
+    assert.ok(groupHeaders.length > 0, '编辑面板应渲染工具分组下拉条');
+    for (const header of groupHeaders) {
+      header.props.onClick();
+    }
+    await settle();
+    // 展开是否生效由下面的工具名断言承担：收起态 DOM 里没有任何工具行。
     assert.ok(text(root).includes('执行命令')); assert.ok(text(root).includes('读取技能'));
     assert.ok(text(root).includes('读取文件')); assert.ok(text(root).includes('检索项目记忆'));
     // 分组标题按后端下发的判别码分段，工具不再平铺成一个列表

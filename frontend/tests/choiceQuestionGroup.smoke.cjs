@@ -7,6 +7,7 @@ const output = path.resolve(__dirname, '../node_modules/.tmp/choice-question-gro
 app.setPath('userData', path.join(output, 'profile'));
 app.on('window-all-closed', () => {});
 let window;
+let lastScript = '';
 const deadline = setTimeout(() => { console.error('选择组验证超时'); app.exit(1); }, 90000);
 
 app.whenReady().then(async () => {
@@ -16,6 +17,7 @@ import {ref,provide} from 'vue';
 import ChatMessageItem from '../../../src/components/chat/ChatMessageItem.vue';
 import {ANSWER_CHOICES_KEY,DECIDE_TOOL_CALL_KEY} from '../../../src/types/toolDecision';
 import {AgentToolName} from '../../../src/utils/toolNames';
+import {useTheme} from '../../../src/composables/useTheme';
 import '../../../src/style.css';
 const dark=ref(false),mount=ref(0);
 const questions=['选择交付方式？\\n\\n可以在提交前返回修改。','选择部署环境？','选择验证方式？','还有哪些补充要求？'];
@@ -43,7 +45,7 @@ toolCalls:[{id:'choice-0',toolName:AgentToolName.RequireChoice,status:'pending',
 promptCards:[{...card(0),allowedActions:[]}]};mount.value++;};
 window.allowAnswer=()=>{message.value.promptCards[0].allowedActions=['ANSWER'];};
 window.addFailedChoice=()=>message.value.toolCalls.push({id:'failed-choice',toolName:AgentToolName.RequireChoice,status:'failed',order:3,responseId:'201',result:'提问登记失败'});
-window.setDark=value=>{dark.value=value;document.documentElement.classList.toggle('dark',value);document.body.style.background=value?'#18181b':'white';};
+window.setDark=async value=>{dark.value=value;useTheme().setTheme(value?'dark':'light');await window.flush();};
 </script><template><main style="max-width:720px;margin:24px auto;padding:0 12px" :class="dark?'text-gray-100':'text-gray-900'"><ChatMessageItem :key="mount" :message="message" session-id="42" :is-dark="dark" /></main></template>`);
   await fs.writeFile(path.join(output, 'entry.js'), `import {createApp,nextTick} from 'vue';
 localStorage.setItem('lingxi-locale','zh-CN');window.runtimeErrors=[];
@@ -57,7 +59,11 @@ const {default:App}=await import('./App.vue');createApp(App).mount('#app');windo
   await build({ configFile:false,root:output,base:'./',plugins:[vue()],logLevel:'error',build:{target:'esnext',outDir:path.join(output,'dist'),emptyOutDir:true} });
   window = new BrowserWindow({width:860,height:720,show:false,webPreferences:{contextIsolation:true,offscreen:true,backgroundThrottling:false}});
   await window.loadFile(path.join(output, 'dist/index.html'));
-  const evaluate = source => window.webContents.executeJavaScript(source);
+  // 记录最后执行的脚本：executeJavaScript 抛错时只有一句「Script failed to execute」，靠它定位。
+  const evaluate = source => {
+    lastScript = source;
+    return window.webContents.executeJavaScript(source);
+  };
   for(let attempt=0;attempt<100;attempt++){if(await evaluate('window.ready===true'))break;await new Promise(resolve=>setTimeout(resolve,50));}
   const click = async selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click();window.flush()`);
   const revealCards = async () => evaluate(`for (const id of ['interaction-cards-toggle','choice-card-toggle']) {
@@ -118,12 +124,12 @@ const {default:App}=await import('./App.vue');createApp(App).mount('#app');windo
   assert.equal(await evaluate('document.querySelector("[data-testid=choice-question-group] [role=status]").textContent.trim()'),'3 / 4','最后一题不该再进位（没有下一题）');
   assert.equal(await evaluate('document.querySelector("[data-testid=choice-submit-all]").disabled'),true,'缺少第四张卡片时不能提交');
   assert.equal(await evaluate('document.querySelector("[data-testid=choice-dismiss]")'),null,'待答题时不得提供关闭入口，否则等于藏掉唯一的作答口');
+  // 选中态：aria-checked 必须为 true，且视觉状态必须与未选项可区分（具体描边/底色令牌属易变样式，不锁死类名）
   assert.equal(await evaluate(`(()=>{
-    const option=document.querySelector('[data-choice-option="1"]');
-    const classes=option.className.split(/\\s+/);
-    return option.getAttribute('aria-checked')==='true'
-      && classes.includes('border-zinc-900') && classes.includes('ring-1');
-  })()`),true,'选中项必须有选中态：aria-checked + 深色描边 + ring（旧的浅蓝底色已废弃）');
+    const selected=document.querySelector('[data-choice-option="1"]');
+    const other=document.querySelector('[data-choice-option="2"]') || document.querySelector('[data-testid="choice-custom-toggle"]');
+    return selected.getAttribute('aria-checked')==='true' && !!other && selected.className!==other.className;
+  })()`),true,'选中项必须有选中态：aria-checked + 与未选项不同的视觉状态');
   await evaluate('window.addLastQuestion();window.flush()');
   await click('[data-testid=choice-next]');
   await click('[data-testid=choice-custom-toggle]');
@@ -137,32 +143,33 @@ const {default:App}=await import('./App.vue');createApp(App).mount('#app');windo
   assert.equal(await evaluate('document.querySelector("[data-testid=choice-custom-input]").value'),'  保留原始输入\n以及换行  ','外层折叠不能清掉草稿');
   assert.equal(await evaluate('document.querySelector("[data-testid=choice-submit-all]").disabled'),false);
   await fs.writeFile(path.join(output,'light.png'),(await window.webContents.capturePage()).toPNG());
-  await evaluate('window.setDark(true);window.flush()');
-  // 回到首题（有选项）验证暗色契约：纯黑底 + 发光文字
+  // 回到首题（有选项）验证暗色契约：深色底 + 发光文字
   for(let index=0;index<3;index++)await click('[data-testid=choice-previous]');
-  // 色值格式随 Tailwind 版本变成 oklch，写死 rgb(0,0,0) 会把「暗色底本来就正确」判成失败。
-  // 改成与 bg-zinc-950 探针比对：既锁住深色底，又不对具体色彩空间格式过敏。
-  assert.equal(await evaluate(`(()=>{
-    const probe=document.createElement('div');probe.className='bg-zinc-950';document.body.appendChild(probe);
-    const expected=getComputedStyle(probe).backgroundColor;
-    const actual=getComputedStyle(document.querySelector('[data-testid=choice-question-group]')).backgroundColor;
-    probe.remove();
-    return actual===expected && actual!=='rgba(0, 0, 0, 0)';
-  })()`),true,'暗色卡片底必须落在深色底（bg-zinc-950）上，不能被透明或浅底覆盖');
+  const lightCardBg = await evaluate('getComputedStyle(document.querySelector("[data-testid=choice-question-group]")).backgroundColor');
+  await evaluate('window.setDark(true);window.flush()');
+  // 卡片底色已并入设计令牌，不再等价于某个 zinc 色阶；判据改为「确实是深色且与浅色态不同」，
+  // 既锁住暗色契约，又不对具体色彩空间/令牌命名过敏。
+  const themeProbe = await evaluate(`(()=>{const root=getComputedStyle(document.documentElement);return {htmlClass:document.documentElement.className, canvas:root.getPropertyValue('--lx-canvas').trim(), surface:root.getPropertyValue('--lx-surface').trim()}})()`);
+  const darkCardBg = await evaluate('getComputedStyle(document.querySelector("[data-testid=choice-question-group]")).backgroundColor');
+  const darkCardParts = (darkCardBg.match(/[\d.]+/g) || []).map(Number);
+  assert.ok(darkCardBg !== lightCardBg && darkCardParts.length >= 3 && darkCardParts[0] + darkCardParts[1] + darkCardParts[2] < 240,
+    `暗色卡片底必须落在深色底上，且与浅色态不同（浅=${lightCardBg} 深=${darkCardBg} 令牌=${JSON.stringify(themeProbe)}）`);
   // 发光是 Neon 主题包的效果；内置卡片在暗色下只保证反白可读，不能把主题特效当成通用契约。
+  // 暗色可读性判定改成「文字的明度必须明显高于卡片底色」：不再比对 zinc 色阶类名，
+  // 令牌体系换名不会把「暗色下本来可读」误判成失败。
   const darkContrast = await evaluate(`(()=>{
-    const probe=cls=>{const el=document.createElement('div');el.className=cls;document.body.appendChild(el);
-      const color=getComputedStyle(el).color;el.remove();return color;};
+    const channelSum = value => {
+      const parts = (value.match(/[\\d.]+/g) || []).map(Number);
+      return parts.length >= 3 ? parts[0] + parts[1] + parts[2] : -1;
+    };
     return {
-      question: getComputedStyle(document.querySelector('[data-testid=choice-question]')).color,
-      light: probe('text-zinc-100'),
-      option: getComputedStyle(document.querySelector('[data-choice-option="1"] span.min-w-0')).color,
-      optionReadable: [probe('text-white'), probe('text-zinc-200')],
+      question: channelSum(getComputedStyle(document.querySelector('[data-testid=choice-question]')).color),
+      option: channelSum(getComputedStyle(document.querySelector('[data-choice-option="1"] span.min-w-0')).color),
+      card: channelSum(getComputedStyle(document.querySelector('[data-testid=choice-question-group]')).backgroundColor),
     };
   })()`);
-  assert.equal(darkContrast.question, darkContrast.light, '暗色题干必须反白（text-zinc-100）');
-  assert.ok(darkContrast.optionReadable.includes(darkContrast.option),
-    '暗色选项文字必须用高对比度亮色，不能沿用浅色主题的深色文字');
+  assert.ok(darkContrast.question > darkContrast.card + 180, `暗色题干必须反白可读（题干=${darkContrast.question} 底=${darkContrast.card}）`);
+  assert.ok(darkContrast.option > darkContrast.card + 180, `暗色选项文字必须反白可读（选项=${darkContrast.option} 底=${darkContrast.card}）`);
   await fs.writeFile(path.join(output,'dark.png'),(await window.webContents.capturePage()).toPNG());
   await window.setSize(360,720);
   await evaluate('window.flush()');
@@ -228,4 +235,4 @@ const {default:App}=await import('./App.vue');createApp(App).mount('#app');windo
   assert.deepEqual(await evaluate('window.runtimeErrors'),[]);
   console.log('选择组真实组件通过：四卡分组、选中即进位、缺题禁交、前后切换、答案保留、自定义原文、统一提交、重试幂等、防重复操作、全部已决自动收敛、历史摘要与答案回看、深浅主题和360px窄屏。');
   clearTimeout(deadline);window.destroy();app.exit(0);
-}).catch(error=>{console.error(error);clearTimeout(deadline);if(window)window.destroy();app.exit(1);});
+}).catch(error=>{console.error(error);console.error('最后执行脚本: '+lastScript);clearTimeout(deadline);if(window)window.destroy();app.exit(1);});

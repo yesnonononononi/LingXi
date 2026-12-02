@@ -41,7 +41,7 @@ test('保存进行中不回读，避免把用户刚选的档位打回去', async
   const reads: number[] = [];
   t.mock.method(UserConfigAPI, 'current', async () => {
     reads.push(1);
-    return {code: 1, data: {reasoningEffort: 'none'} as UserConfigVO};
+    return {code: 1, data: {reasoningEffort: 'off'} as UserConfigVO};
   });
 
   const saving = store.setReasoningEffort('xhigh');
@@ -52,7 +52,7 @@ test('保存进行中不回读，避免把用户刚选的档位打回去', async
   finishSave({code: 1});
   await saving;
   await store.reconcile();
-  assert.equal(store.reasoningEffort, 'none', '保存结束后才允许对齐');
+  assert.equal(store.reasoningEffort, 'off', '保存结束后才允许对齐');
 });
 
 test('未载入完成时不回读', async (t) => {

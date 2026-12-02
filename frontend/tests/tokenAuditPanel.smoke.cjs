@@ -276,10 +276,27 @@ window.ready = true;`);
   assert(!!framing.title && /分词/.test(framing.title),
     '「其它」旁应有感叹号提示，hover 说明是分词偏差，实际: ' + JSON.stringify(framing.title));
 
-  // ④'' 占比分母口径必须写出来：框架 ratio 一律除上下文上限，不标就永远「加不起来」
-  const ratioScope = await evaluate(`document.querySelector('[data-testid="token-audit-ratio-scope"]')?.innerText || ''`);
-  assert(/占上下文上限/.test(ratioScope),
-    '「消息构成」旁应标明占比分母是上下文上限，实际: ' + JSON.stringify(ratioScope));
+  // ④'' 占比分母必须明示且可切换：默认「占上限」，切到另一种口径后同一行占比按新分母重算
+  const denominator = await evaluate(`(() => {
+    const group = document.querySelector('[data-testid="token-audit-denominator"]');
+    const buttons = group ? Array.from(group.querySelectorAll('button')) : [];
+    return {
+      label: group ? group.getAttribute('aria-label') : null,
+      options: buttons.map(button => button.textContent.trim()),
+      pressed: buttons.filter(button => button.getAttribute('aria-pressed') === 'true').map(button => button.textContent.trim()),
+    };
+  })()`);
+  assert(!!denominator.label && /分母/.test(denominator.label),
+    '「消息构成」旁必须有占比分母说明，实际: ' + JSON.stringify(denominator));
+  assert(denominator.options.length === 2 && denominator.pressed.length === 1,
+    '占比分母必须是二选一切换且默认选中一项，实际: ' + JSON.stringify(denominator));
+  const otherDenominator = denominator.options.find(text => text !== denominator.pressed[0]);
+  await run(`window.clickSelector('[data-testid="token-audit-denominator"] button:not([aria-pressed="true"])')`);
+  assert(await evaluate(`document.querySelector('[data-testid="token-audit-denominator"] button[aria-pressed="true"]').textContent.trim()`) === otherDenominator,
+    '切换后必须落到另一档分母');
+  assert(await evaluate(`document.querySelector('[data-testid="token-audit-overhead-total"]')?.innerText || ''`) !== overheadTotal,
+    '换分母必须真正改变显示占比');
+  await run(`window.clickSelector('[data-testid="token-audit-denominator"] button:not([aria-pressed="true"])')`);
 
   // ④'' 默认必须是收起：面板一打开就摊开记忆明细，会把下面几行整体推走
   const initial = await evaluate(`(() => {

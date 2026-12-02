@@ -130,9 +130,14 @@ test('实际新增 MCP 组件：按钮可点击，连接中禁用保存，成功
   const url = find(root, node => node.tag === 'input' && node.props.placeholder?.startsWith('https://'))!;
   assert.ok(name);
   assert.ok(url);
-  name.props['onUpdate:modelValue']('draft');
-  url.props['onUpdate:modelValue']('http://localhost:9000/mcp');
-  await nextTick();
+  // 表单字段已统一收敛到 LxInput 外壳：真实 `<input>` 只认 @input 通道（v-model 在组件内部解析），
+  // 所以写入要触发 onInput 而不是找 onUpdate:modelValue。
+  const typeInto = async (field: Element, value: string): Promise<void> => {
+    (field.props.onInput as (event: { target: { value: string } }) => void)({ target: { value } });
+    await nextTick();
+  };
+  await typeInto(name, 'draft');
+  await typeInto(url, 'http://localhost:9000/mcp');
   const button = find(root, node => node.tag === 'button' && text(node).includes('测试连接'))!;
   assert.ok(button, '新增页面必须渲染测试连接按钮');
   const pending = button.props.onClick();
@@ -146,8 +151,7 @@ test('实际新增 MCP 组件：按钮可点击，连接中禁用保存，成功
   assert.match(text(find(root, node => node.props.role === 'status')!), /连接成功，发现 1 个工具/);
   assert.match(text(root), /echo/);
   assert.equal(button.props.disabled, false);
-  url.props['onUpdate:modelValue']('http://changed/mcp');
-  await nextTick();
+  await typeInto(url, 'http://changed/mcp');
   assert.equal(find(root, node => node.props.role === 'status'), undefined);
   connect.mock.mockImplementation(async () => ({ code: 0, errMsg: 'MCP 连接测试失败' }));
   await button.props.onClick();

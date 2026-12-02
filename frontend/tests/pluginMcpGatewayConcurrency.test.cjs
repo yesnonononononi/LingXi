@@ -45,10 +45,10 @@ test('并发 sync 同一插件：复用同一条服务，不丢端口', async ()
   try {
     // 插件在 activate() 里连着 publish 两个工具，第一发还没落地就发第二发
     const [first, second] = await Promise.all([
-      gateway.sync('desktop-pet', [{name: 'pet_wave', description: 'wave', inputSchema: {type: 'object'}}]),
-      gateway.sync('desktop-pet', [
-        {name: 'pet_wave', description: 'wave', inputSchema: {type: 'object'}},
-        {name: 'pet_jump', description: 'jump', inputSchema: {type: 'object'}},
+      gateway.sync('demo-plugin', [{name: 'demo_wave', description: 'wave', inputSchema: {type: 'object'}}]),
+      gateway.sync('demo-plugin', [
+        {name: 'demo_wave', description: 'wave', inputSchema: {type: 'object'}},
+        {name: 'demo_jump', description: 'jump', inputSchema: {type: 'object'}},
       ]),
     ]);
 
@@ -60,9 +60,9 @@ test('并发 sync 同一插件：复用同一条服务，不丢端口', async ()
     const sessionId = init.headers['mcp-session-id'];
     const listed = await rpc(first.port, first.token, {jsonrpc: '2.0', id: 2, method: 'tools/list', params: {}}, sessionId);
     const names = JSON.parse(listed.body).result.tools.map(tool => tool.name);
-    assert.deepEqual(names, ['pet_wave', 'pet_jump'], '工具表是最新快照');
+    assert.deepEqual(names, ['demo_wave', 'demo_jump'], '工具表是最新快照');
 
-    await gateway.clear('desktop-pet');
+    await gateway.clear('demo-plugin');
     // Windows 上连接刚关闭的监听端口可能回 RESET 而不是 REFUSED，两种都算「端口已不可用」
     await assert.rejects(
       () => rpc(first.port, first.token, {jsonrpc: '2.0', id: 3, method: 'initialize', params: {}}),
@@ -95,5 +95,5 @@ test('插件 id 超过服务名上限时压缩成稳定短名', async () => {
 });
 
 test('短 id 不做任何压缩：记录名就是前缀 + id', () => {
-  assert.equal(pluginMcpServerName('desktop-pet'), 'lx-plugin-desktop-pet');
+  assert.equal(pluginMcpServerName('demo-plugin'), 'lx-plugin-demo-plugin');
 });

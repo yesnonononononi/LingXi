@@ -30,10 +30,10 @@ let selected = '9';
 let imageSelected = null;
 let imageLimit = 3;
 window.writes = [];
-UserConfigAPI.current = async () => ({ code: 1, data: { compactModelId: selected, imageModelId:imageSelected, imageGenerationMaxCalls:imageLimit } });
+UserConfigAPI.current = async () => ({ code: 1, data: { bypassModelId: selected, bypassCompaction: true, imageModelId:imageSelected, imageGenerationMaxCalls:imageLimit } });
 UserConfigAPI.updateCurrent = async payload => {
   window.writes.push(payload);
-  if ('compactModelId' in payload) selected = payload.compactModelId;
+  if ('bypassModelId' in payload) selected = payload.bypassModelId;
   if ('imageModelId' in payload) imageSelected = payload.imageModelId;
   if ('imageGenerationMaxCalls' in payload) imageLimit = payload.imageGenerationMaxCalls;
   return { code: 1 };
@@ -67,28 +67,26 @@ createApp(App).use(createPinia()).mount('#app');`);
   await window.loadFile(path.join(output, 'dist/index.html'));
   const evaluate = code => window.webContents.executeJavaScript(code);
   await evaluate('window.flush()');
-  const switchSelector = '[data-testid=compaction-switch]';
-  for (const scenario of ['deleted', 'no-key']) {
-    await evaluate(`window.showScenario('${scenario}')`);
-    assert.equal(await evaluate(`document.querySelector('${switchSelector}').disabled`), false,
-      `${scenario}：已启用时必须允许关闭`);
-    await evaluate(`document.querySelector('${switchSelector}').click(); window.flush()`);
-    assert.deepEqual(await evaluate('window.writes'), [{ compactModelId: null }]);
-    assert.equal(await evaluate(`document.querySelector('${switchSelector}').getAttribute('aria-checked')`), 'false');
-    assert.equal(await evaluate(`document.querySelector('${switchSelector}').disabled`), true,
-      `${scenario}：关闭后不能重新启用不可用的模型`);
-  }
+  const switchSelector = '[data-testid=bypass-compaction-switch]';
+  // 模型目录为空：开关仍可切换（是否执行与有没有模型解耦），下拉只剩「不使用」并由引导卡片提示去添加。
+  await evaluate("window.showScenario('deleted')");
+  assert.equal(await evaluate(`document.querySelector('${switchSelector}').disabled`), false,
+    '开关不依赖模型可用性');
+  await evaluate(`document.querySelector('${switchSelector}').click(); window.flush()`);
+  assert.deepEqual(await evaluate('window.writes'), [{bypassCompaction: false}]);
+  assert.equal(await evaluate(`document.querySelector('${switchSelector}').getAttribute('aria-checked')`), 'false');
+  assert.match(await evaluate('document.querySelector("[data-testid=bypass-model-card]").textContent'), /没有可用模型|添加模型/);
+
   await evaluate("window.showScenario('params-error')");
-  assert.equal(await evaluate('document.querySelectorAll("[data-testid=compaction-model-select]").length'), 1);
   assert.match(await evaluate('document.querySelector("[data-testid=compaction-advanced-card]").textContent'), /压缩参数读取失败/);
-  await evaluate(`document.querySelector('${switchSelector}').click(); window.flush()`);
-  assert.deepEqual(await evaluate('window.writes'), [{ compactModelId: null }]);
-  await evaluate(`document.querySelector('${switchSelector}').click(); window.flush()`);
-  assert.deepEqual(await evaluate('window.writes'), [{ compactModelId: null }, { compactModelId: '9' }]);
 
   await evaluate("window.showScenario('ready')");
   assert.match(await evaluate('document.querySelector("[data-testid=compaction-advanced-card]").textContent'), /4096/);
-  assert.match(await evaluate('document.querySelector("h4").textContent'), /其它模型配置/);
+  assert.equal(await evaluate('document.querySelectorAll("[data-testid=bypass-model-card]").length'), 1);
+  await evaluate('document.querySelector("[data-testid=bypass-model-select]").click();window.flush()');
+  await evaluate('document.querySelector(\'[role=option][data-value=""]\').click();window.flush()');
+  assert.deepEqual(await evaluate('window.writes'), [{bypassModelId: null}], '旁路模型保存走 bypassModelId');
+  await evaluate('window.writes = []');
   await evaluate('document.querySelector("[data-testid=image-model-select]").click();window.flush()');
   await evaluate('document.querySelector(\'[role=option][data-value="21"]\').click();window.flush()');
   assert.deepEqual(await evaluate('window.writes'),[{imageModelId:'21'}]);

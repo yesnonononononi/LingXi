@@ -436,9 +436,9 @@ test('剥 /optimize-prompt 前缀必须走 replaceInput 通道，不得直接写
     }],
     sourceOverrides: [{test: /usePromptOptimization\.ts$/, source}],
   }) as {
+    // 提示词优化改读旁路模型设置，前端不再传模型 id，签名收敛为 (input, focusInput, replaceInput?)。
     usePromptOptimization: (
       input: {value: string},
-      getModelId: () => string | number | undefined,
       focusInput: () => void,
       replaceInput?: (text: string) => void,
     ) => {optimize: () => Promise<void>};
@@ -447,7 +447,7 @@ test('剥 /optimize-prompt 前缀必须走 replaceInput 通道，不得直接写
 
   const input = ref('/optimize-prompt /plan 写测试');
   const writes: string[] = [];
-  const optimized = loaded.usePromptOptimization(input, () => 1, () => {}, text => {
+  const optimized = loaded.usePromptOptimization(input, () => {}, text => {
     writes.push(text);
     input.value = text;
   });

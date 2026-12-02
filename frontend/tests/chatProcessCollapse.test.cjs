@@ -1312,7 +1312,8 @@ test('实时编辑摘要：从元数据读取统计，未展开也显示 +N -0�
   reducer.consume(event({ ...call, type: 'TOOL_COMPLETED', resultStatus: 'COMPLETED', output: '',
     metaData: { sessionId: '7', turnId: '900', fileEdit: { filePath: 'memory.md', plusLines: 7, minusLines: 0 } } }));
   await nextTick();
-  assert.match(text(root), /memory\.md\s*\+7-0/);
+  // 展示口径见 utils/toolRowUi#visibleDiffSides：0 侧不单独出现，7/0 只显示 +7。
+  assert.match(text(root), /memory\.md\s*\+7(?!-\d)/);
   reducer.consume({ type: 'TURN_SNAPSHOT', sessionId: '7', turnId: '900', viewVersion: '1', view: {
     sessionId: '7', turnId: '900', viewVersion: '1', status: 'RUNNING', blocks: [
       { blockId: 'tool:edit-1', type: 'TOOL', order: 2, status: 'STARTED', toolCallId: 'edit-1',
@@ -1320,7 +1321,7 @@ test('实时编辑摘要：从元数据读取统计，未展开也显示 +N -0�
     ],
   } });
   await nextTick();
-  assert.match(text(root), /memory\.md\s*\+7-0/);
+  assert.match(text(root), /memory\.md\s*\+7(?!-\d)/);
 });
 
 test('历史编辑摘要：解析持久化结果的 output，工具收起时显示增删行', async t => {
@@ -1337,7 +1338,8 @@ test('历史编辑摘要：解析持久化结果的 output，工具收起时显�
   } });
   const root = await mountExpanded(t, answer);
   assert.match(text(root), /history\.md\s*\+3-2/);
-  assert.match(text(root), /created\.md\s*\+5-0/);
+  // created.md 是 5 增 0 删：按展示口径只留 +5（0 侧不单独出现）。
+  assert.match(text(root), /created\.md\s*\+5(?!-\d)/);
   // 详情按钮的 aria-label 是动态模板「查看{category}详情」。断言改为与渲染名精确拼接，
   // 既能跟着工具分类文案演进，也不会因为模式太松而漏掉「文案被写成别的东西」这类回归。
   const load = filename => loadChatModule(path.resolve(__dirname, filename), true);

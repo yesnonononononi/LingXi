@@ -245,6 +245,9 @@ test('实际侧栏的亮暗主题、工作区与历史列表均隐藏当前会�
         isFullyExpanded: () => true, toggleFullyExpanded() {}, toggleWorkspaceExpand() {}, isWorkspaceActive: () => false,
         handleSelectWorkspace() {}, handleNewSessionInProject() {}, toggleProjectMenu() {}, handleDeleteProject() {},
         startEdit() {}, saveEdit() {}, handleBranchedSelect() {}, handleBranchedToggle() {}, actions: {},
+        workspacesLoading: false, isBatchMode: false, batchWorkspaceId: null, batchSelectedIds: [],
+        isBatchInScope: () => false, isBatchSelected: () => false, toggleBatchMode() {}, toggleBatchSelect() {},
+        toggleBatchSelectAll() {}, submitBatchDelete() {},
       }));
       for (const state of ['WAITING', 'COMPLETED', 'FAILED', 'RUNNING']) {
         const activeState = sessions.find(session => session.id === activeSessionId)?.renderStatus;
@@ -284,6 +287,9 @@ test('实际侧栏在子会话重跑时显示根会话运行图标，亮暗主�
                 isFullyExpanded: () => true, toggleFullyExpanded() {}, toggleWorkspaceExpand() {}, isWorkspaceActive: () => false,
                 handleSelectWorkspace() {}, handleNewSessionInProject() {}, toggleProjectMenu() {}, handleDeleteProject() {},
                 startEdit() {}, saveEdit() {}, handleBranchedSelect() {}, handleBranchedToggle() {}, actions: {},
+                workspacesLoading: false, isBatchMode: false, batchWorkspaceId: null, batchSelectedIds: [],
+                isBatchInScope: () => false, isBatchSelected: () => false, toggleBatchMode() {}, toggleBatchSelect() {},
+                toggleBatchSelectAll() {}, submitBatchDelete() {},
               }));
               // 子会话行只在**它所属分支展开时**才在 DOM 里：分支展开态由「激活会话 / 激活子会话的所属根会话」
               // 自动推导（见 useSessionBranchExpansion）。两边都没激活时整条分支折叠，DOM 里只有根会话那一行。

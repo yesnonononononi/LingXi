@@ -96,7 +96,14 @@ export function compileVueModule(sourcePath: string, context: test.TestContext):
   compiledModules.set(sourcePath, temporary);
 
   const descriptor = parse(readFileSync(sourcePath, 'utf8'), { filename: sourcePath }).descriptor;
-  const script = compileScript(descriptor, { id: sourcePath, inlineTemplate: true });
+  // 进程内渲染器（`createRenderer` 的测试替身）没有 `insertStaticContent`：模板一大，编译器会把静态
+  // 子树提升成 HTML 字符串，挂载阶段直接抛 `hostInsertStaticContent is not a function`。
+  // 关掉静态提升即可（不影响运行时行为，只少一层编译期优化）。
+  const script = compileScript(descriptor, {
+    id: sourcePath,
+    inlineTemplate: true,
+    templateOptions: {compilerOptions: {hoistStatic: false}},
+  });
   const source = rewriteRelativeImports(script.content, sourcePath, context);
   mkdirSync(dirname(temporary), { recursive: true });
   writeFileSync(

@@ -123,7 +123,8 @@ test('browser_click：点击后等导航并用新 URL 回答，hover 只发原�
   assert.equal(calls.hover.length, 1);
   assert.equal(hovered.navigated, false);
 
-  await assert.rejects(() => clickTool.run(host, {}), /ref、selector 与 text 不能同时为空/);
+  // 坐标点击（x/y）也是一条合法定位通道，空定位的报错文案已把坐标算进来。
+  await assert.rejects(() => clickTool.run(host, {}), /ref、selector、text 与坐标 \(x, y\) 不能同时为空/);
 });
 
 test('browser_wait：超时上限按 schema 裁剪，超时抛 WAIT_TIMEOUT', async () => {

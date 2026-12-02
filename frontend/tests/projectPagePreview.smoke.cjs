@@ -209,6 +209,8 @@ window.__demo = {page, activeTabKey, visible, modal, bk};
   await runPage("document.getElementById('nav').click()");
   await waitFor(() => run(`window.__demo.page.committedUrl.value === ${JSON.stringify(origin + '/next')}`), '页内路由同步地址');
   await waitFor(() => run('window.__demo.page.activeTab.value.canGoBack'), '后退可用');
+  // 自动化调用刚结束时工具栏仍在 Agent 接管锁里（AGENT_BUSY_HOLD_MS），锁定期点工具条不该有任何反应。
+  await waitFor(() => run("!document.querySelector('.address-bar button[aria-label=后退]').disabled"), 'Agent 接管结束后工具栏必须解锁');
   await run("document.querySelector('.address-bar button[aria-label=后退]').click()");
   await waitFor(() => run(`window.__demo.page.committedUrl.value === ${JSON.stringify(origin + '/initial?q=1#section')}`), '后退保留当前视图');
   assert.equal(getView(), initialView);

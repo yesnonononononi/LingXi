@@ -25,7 +25,7 @@ test('恢复后端档位不触发保存，未加载前禁止发送', async (t) =
   const state = useReasoningEffort();
   assert.equal(state.reasoningEffortPending.value, true);
   await state.handleUpdateReasoningEffort('max');
-  for (const value of ['none', 'low', 'medium', 'high', 'xhigh', 'max'] as const) {
+  for (const value of ['off', 'low', 'medium', 'high', 'xhigh', 'max'] as const) {
     restoreEffort(value);
     assert.equal(state.reasoningEffort.value, value);
     assert.equal(state.reasoningEffortPending.value, false);
@@ -81,9 +81,9 @@ test('网络异常恢复已保存的档位并解除发送禁用', async (t) => {
   t.mock.method(UserConfigAPI, 'updateCurrent', async () => { throw new Error('连接失败'); });
   t.mock.method(console, 'error', () => {});
   const state = useReasoningEffort();
-  restoreEffort('none');
+  restoreEffort('off');
   await state.handleUpdateReasoningEffort('high');
-  assert.equal(state.reasoningEffort.value, 'none');
+  assert.equal(state.reasoningEffort.value, 'off');
   assert.equal(state.reasoningEffortPending.value, false);
   assert.equal(state.reasoningEffortError.value, translate('reasoning.saveFailed'));
 });

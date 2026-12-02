@@ -199,8 +199,9 @@ createApp(App).use(createPinia()).mount('#app');window.ready=true;`);
   assert.match(await evaluate('document.querySelector("aside .task-list").textContent'),/子会话后台测试/);
   assert.doesNotMatch(await evaluate('document.querySelector("aside .task-list").textContent'),/主会话任务/);
   await step('document.querySelector("aside .task-open").click()');
-  await until('document.querySelector("aside .task-output pre")');
-  assert.match(await evaluate('document.querySelector("aside .task-output pre").textContent'),/子会话测试输出/);
+  // 后台任务输出是独立渲染器（.task-output-view + .task-output-body），不再是 .task-output pre。
+  await until('document.querySelector("aside .task-output-body")');
+  assert.match(await evaluate('document.querySelector("aside .task-output-body").textContent'),/子会话测试输出/);
   await click('background-task-toggle','main');
   assert.equal(await evaluate('new Set([...document.querySelectorAll(".task-panel")].map(panel=>panel.id)).size'),2,'两个面板各自有唯一 ID');
   assert.equal(await evaluate('[...document.querySelectorAll("[aria-expanded=true][aria-controls]")].every(button=>button.closest(".task-progress-dock").contains(document.getElementById(button.getAttribute("aria-controls"))))'),true);

@@ -31,5 +31,7 @@ test('FilePreviewPanel 接入 MarkdownRenderer 与预览/源码切换契约', ()
   assert.match(panelSrc, /data-testid="file-markdown-preview"/);
   assert.match(panelSrc, /data-testid="file-preview-markdown-btn"/);
   assert.match(panelSrc, /data-testid="file-preview-source-btn"/);
-  assert.match(panelSrc, /<MarkdownRenderer[\s\S]*?:content="active\.data\.content"[\s\S]*?:is-dark="isDark"/);
+  // Markdown 预览的数据源是 `activeText`（文本结果）而非裸 `active.data`：图片标签下 `active.data` 不是文本，
+  // 面板统一用 `activeText` 收敛「只对文本数据渲染 Markdown」这条判据。
+  assert.match(panelSrc, /<MarkdownRenderer[\s\S]*?:content="activeText\.content"[\s\S]*?:is-dark="isDark"/);
 });

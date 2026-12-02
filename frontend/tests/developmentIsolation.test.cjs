@@ -82,10 +82,22 @@ test('绝对路径预览在开发版走页面代理，安装版使用后端地�
   }
 });
 
+/** 代理前缀真源（含锚定正则编译规则），供代理表断言按实现口径取键。 */
+function loadProxyPrefixHelpers() {
+  const source = fs.readFileSync(path.join(__dirname, '../vite.proxy-prefixes.ts'), 'utf8');
+  const code = transformSync(source, { loader: 'ts', format: 'cjs' }).code;
+  const module = { exports: {} };
+  vm.runInNewContext(code, { module, exports: module.exports });
+  return module.exports;
+}
+
 test('Vite 的实际代理表将业务请求送到开发端口', () => {
+  const { API_PREFIXES, toProxyPattern } = loadProxyPrefixHelpers();
   const proxy = loadViteConfig().server.proxy;
   for (const prefix of ['/a', '/config', '/execution', '/session', '/mcp', '/personalization', '/provider', '/skill', '/log']) {
-    assert.equal(proxy[prefix]?.target, 'http://localhost:8089', prefix);
+    assert.ok(API_PREFIXES.includes(prefix), `${prefix} 必须登记在 API_PREFIXES 里`);
+    // 键是「按路径段锚定」的正则串，不是裸前缀：裸 /a 会连 /activity 一起吞掉。
+    assert.equal(proxy[toProxyPattern(prefix)]?.target, 'http://localhost:8089', prefix);
   }
 });
 

@@ -518,7 +518,8 @@ test('宿主保留输入外壳与浮层的插件语义锚点', () => {
   assert.match(select, /'--gs-surface': 'var\(--lx-surface\)'/);
 
   const sidebar = readFileSync(resolve(process.cwd(), 'src/components/chat/Sidebar.vue'), 'utf8');
-  assert.equal((sidebar.match(/data-slot="sidebar-new-session"/g) ?? []).length, 2);
+  // 独立的「新会话」按钮已撤销，入口收到 Logo 行（唯一一处），折叠态复用同一个按钮。
+  assert.equal((sidebar.match(/data-slot="sidebar-new-session"/g) ?? []).length, 1);
   assert.match(sidebar, /data-slot="sidebar-filter-input"/);
 
   const workspaceTree = readFileSync(resolve(process.cwd(), 'src/components/chat/SidebarWorkspaceTree.vue'), 'utf8');

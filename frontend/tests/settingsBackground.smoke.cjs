@@ -10,6 +10,7 @@ const source = file => path.relative(output, path.join(root, file)).split(path.s
 app.setPath('userData', path.join(output, 'profile'));
 app.on('window-all-closed', () => {});
 const checkpoint = value => fs.appendFile(path.join(output, 'progress.log'), `${value}\n`);
+const rendererErrors = [];let lastScript = '';
 const deadline = setTimeout(() => {
   fs.writeFile(path.join(output, 'error.log'), '背景设置验证超时').finally(() => app.exit(1));
 }, 120000);
@@ -100,7 +101,7 @@ createApp({render:()=>h(Suspense,null,{default:()=>h(App)})}).use(createPinia())
   await checkpoint('页面构建完成');
   const window = new BrowserWindow({ width: 900, height: 740, show: false,
     webPreferences: { preload: path.join(output, 'preload.cjs'), contextIsolation: true, offscreen: true, backgroundThrottling: false } });
-  const rendererErrors = [];
+  rendererErrors.length = 0;
   window.webContents.on('console-message', event => { if (event.level >= 3) rendererErrors.push(event.message); });
   await window.webContents.session.clearStorageData({ storages: ['localstorage'] });
   let pickIndex = 0;
@@ -114,7 +115,12 @@ createApp({render:()=>h(Suspense,null,{default:()=>h(App)})}).use(createPinia())
   window.webContents.debugger.attach('1.3');
   await media('no-preference');
   await checkpoint('动画媒体设置完成');
-  const evaluate = code => window.webContents.executeJavaScript(code);
+  // 记录最后执行的脚本片段：executeJavaScript 抛错时它只会给一句「Script failed to execute」，
+  // 定位全靠这里拼出的原始脚本。
+  const evaluate = code => {
+    lastScript = code;
+    return window.webContents.executeJavaScript(code);
+  };
   await evaluate('window.flush()');
   await checkpoint('页面初始化完成');
   const click = async selector => {
@@ -183,11 +189,11 @@ createApp({render:()=>h(Suspense,null,{default:()=>h(App)})}).use(createPinia())
   await evaluate('window.setModal(false)');
   assert.ok((await pixel(450, 370)).slice(0, 3).some(value => value > 20), '重载后大图必须仍然绘出');
   await evaluate('window.setModal(true)');
-  await evaluate(`document.querySelector('[data-settings-tab=terms]').click();new Promise(resolve=>setTimeout(resolve,30))`);
+  await evaluate(`document.querySelector('[data-settings-tab=about]').click();new Promise(resolve=>setTimeout(resolve,30))`);
   assert.ok(await evaluate('document.querySelector("[data-testid=settings-nav-indicator]").getAnimations().length > 0'), '选中背景必须有移动过渡');
   await evaluate('window.flush()');
   assert.equal(await evaluate('document.querySelectorAll("[data-settings-content]").length'), 1);
-  assert.equal(await evaluate('document.querySelector("[data-settings-content]").dataset.settingsContent'), 'terms');
+  assert.equal(await evaluate('document.querySelector("[data-settings-content]").dataset.settingsContent'), 'about');
   await click('[data-settings-tab=general]');
   assert.equal(await evaluate('document.querySelector("#background-scrim").value'), '80');
   for (const width of [390, 900]) {
@@ -221,6 +227,6 @@ createApp({render:()=>h(Suspense,null,{default:()=>h(App)})}).use(createPinia())
   console.log('PASS 背景设置：真实 IPC 与画布像素、填充/遮罩、重载、标签动画、明暗与窄屏、清除');
   app.exit(0);
 }).catch(async error => {
-  await fs.writeFile(path.join(output, 'error.log'), String(error.stack));
+  await fs.writeFile(path.join(output, 'error.log'), `${error.stack}\n\n最后执行脚本：\n${lastScript}\n\n渲染进程错误：\n${rendererErrors.join('\n')}`);
   console.error(error); clearTimeout(deadline); app.exit(1);
 });

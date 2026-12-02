@@ -319,7 +319,9 @@ test('目录树接线：卡片/工具栏按钮 -> 面板级 treeVisible -> 树�
     /<SlotOutlet\s+v-if="showTree"[\s\S]{0,320}<WorkspaceFileTree[\s\S]{0,320}:sessionId="props\.sessionId"/,
     '面板必须把树渲染成自己的右侧列（槽位默认内容也要带 showTree 闸门）',
   );
-  assert.match(panel, /class="topbar-actions">[\s\S]{0,600}v-if="!treeVisible"[\s\S]{0,260}data-testid="file-preview-tree-toggle"[\s\S]{0,420}emit\('toggleTree'\)/, '树关着时面板顶栏必须留一个展开入口（页面/设计/计划模式没有文件工具栏）');
+  // 插件动作槽（`SlotOutlet`）与「同轮改动」开关都排在目录树开关之前，宿主按钮位置留在同一容器内即可；
+  // 字符窗口只用于界定「在 topbar-actions 里」，不用于锁定前面有几个兄弟节点。
+  assert.match(panel, /class="topbar-actions">[\s\S]{0,1400}v-if="!treeVisible"[\s\S]{0,260}data-testid="file-preview-tree-toggle"[\s\S]{0,420}emit\('toggleTree'\)/, '树关着时面板顶栏必须留一个展开入口（页面/设计/计划模式没有文件工具栏）');
   assert.doesNotMatch(panel, /class="tree-toggle is-active"/, '收展按钮不再常驻工具栏（已挪进树顶部）');
   assert.match(panel, /const showTree = computed<boolean>\(\(\) => props\.treeVisible\)/, '树对所有模式可用（页面原生视图靠 ResizeObserver 跟着缩，不靠屏蔽）');
   assert.match(panel, /@openFiles="emit\('newTabAction', \{ type: 'files', tabId: activeTargetId \}\)"/, '卡片动作必须交给宿主');

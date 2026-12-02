@@ -6,7 +6,7 @@ import http, {ApiError} from '../src/services/interceptor';
 import {useMcpTab} from '../src/views/settings/tabs/useMcpTab';
 import {t as translate} from '../src/i18n';
 import type {Result} from '../src/services/types';
-import type {McpConnectionVO, McpRequest} from '../src/types/chat';
+import type {McpConnectionStateVO, McpConnectionVO, McpRequest, McpVO} from '../src/types/chat';
 
 const connected: Result<McpConnectionVO> = {
   code: 1, data: { toolCount: 1, toolNames: ['echo'], elapsedMillis: 25 },
@@ -58,6 +58,26 @@ test('已保存和编辑中的服务均可测试，凭据由后端还原且不�
     await stale;
     assert.equal(value.mcpRowConnections.value['42'], undefined, '列表刷新后不能恢复旧配置的连接结果');
   } finally { scope.stop(); }
+});
+
+test('重连接口收到后端字符串形态超时字段时仍算出数值超时，避免定时器溢出', async (t) => {
+  let request: unknown[] = [];
+  const stateResult: Result<McpConnectionStateVO> = {
+    code: 1,
+    data: { id: '42', state: 'CONNECTED', toolCount: 2, error: null },
+  };
+  t.mock.method(http, 'post', async (...args: unknown[]) => { request = args; return stateResult; });
+
+  // 后端 Jackson 将 Long 序列化成字符串，运行时字段值可能是 "30000" / "60000"
+  const serverRecord = {
+    id: '42',
+    name: 'lx-plugin-demo',
+    initializationTimeout: '30000',
+    executionTimeout: '60000',
+  } as unknown as McpVO;
+
+  assert.deepEqual(await McpAPI.reconnect(serverRecord), stateResult);
+  assert.deepEqual(request, ['/mcp/reconnect/42', undefined, { timeout: 130_000 }]);
 });
 
 test('连接接口使用当前配置和足够的超时，不调用保存接口', async (t) => {
