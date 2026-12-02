@@ -156,7 +156,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   /** 插件 MCP 网关：宿主服务写用，插件代码拿不到（插件只通过 ctx.mcp.publish 声明工具） */
   pluginMcp: {
     sync: (pluginId, tools) => ipcRenderer.invoke('plugin-mcp:sync', {pluginId, tools}),
-    clear: (pluginId) => ipcRenderer.invoke('plugin-mcp:clear', {pluginId}),
     onRequest: (callback) => {
       const listener = (_event, payload) => callback(payload);
       ipcRenderer.on('plugin-mcp:request', listener);

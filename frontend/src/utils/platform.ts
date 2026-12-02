@@ -127,14 +127,19 @@ export interface ElectronPluginMcpToolDefinition {
   inputSchema: Record<string, unknown>;
 }
 
+/** 插件网关端点：服务地址随工具集变化重发，serverName 由主进程统一命名（后端服务名上限 64）。 */
+export interface ElectronPluginMcpEndpoint extends BrowserMcpServerStatus {
+  serverName: string;
+}
+
 /**
  * 插件 MCP 网关通道（宿主服务使用，插件代码拿不到）。
  *
- * <p>插件只声明工具；起服务、写后端记录、清记录都由宿主完成，工具执行再回到渲染层。</p>
+ * <p>插件只声明工具；起服务、写后端记录、清记录都由宿主完成，工具执行再回到渲染层。
+ * 空工具表也走 `sync`：主进程据此关闭该插件的服务并回报记录名，避免两个入口维护同一状态。</p>
  */
 export interface ElectronPluginMcpAPI {
-  sync: (pluginId: string, tools: readonly ElectronPluginMcpToolDefinition[]) => Promise<ProjectPageIpcResult<BrowserMcpServerStatus>>;
-  clear: (pluginId: string) => Promise<ProjectPageIpcResult<void>>;
+  sync: (pluginId: string, tools: readonly ElectronPluginMcpToolDefinition[]) => Promise<ProjectPageIpcResult<ElectronPluginMcpEndpoint>>;
   onRequest: (callback: (payload: { requestId: string; pluginId: string; name: string; args: Record<string, unknown> }) => void) => () => void;
   respond: (payload: { requestId: string; ok: boolean; result?: unknown; error?: string }) => void;
 }

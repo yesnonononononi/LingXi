@@ -10,8 +10,34 @@
  */
 const {createLoopbackMcpServer} = require('./mcp/loopback-server.cjs');
 
-/** 记录名前缀：后端据此生成工具前缀（`lx-plugin-desktop-pet` → `mcp_lx_plugin_desktop_pet_*`）。 */
+/** 记录名前缀：后端据此生成工具前缀（`lx-plugin-desktop-pet` → `mcp_lx-plugin-desktop-pet_*`）。 */
 const SERVER_NAME_PREFIX = 'lx-plugin-';
+/** 后端服务名上限（`Mcp.NAME_MAX_LENGTH`），超了保存会被校验拒绝。 */
+const MAX_SERVER_NAME = 64;
+
+/** 32 位 FNV-1a：只用来给超长插件 id 生成稳定短后缀，不是安全用途。 */
+function shortHash(value) {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, '0');
+}
+
+/**
+ * 记录名 = 前缀 + 插件 id。
+ *
+ * <p>插件 id 上限 63 字符，加前缀会越过后端 64 字符的服务名上限：超长时截断并补稳定短哈希，
+ * 保证同一个插件每次算出的名字一致（记录是按名字找的，名字抖动等于每次启动都新建一条记录）。</p>
+ */
+function serverNameOf(pluginId) {
+  const raw = `${SERVER_NAME_PREFIX}${pluginId}`;
+  if (raw.length <= MAX_SERVER_NAME) return raw;
+  const tail = `-${shortHash(pluginId)}`;
+  const head = pluginId.slice(0, MAX_SERVER_NAME - SERVER_NAME_PREFIX.length - tail.length);
+  return `${SERVER_NAME_PREFIX}${head}${tail}`;
+}
 
 /** 归一工具定义：空名与重名在这里就拒绝，不要留到模型看到一个重复的工具目录。 */
 function normalizeTools(tools) {
@@ -41,21 +67,20 @@ function createPluginMcpGateway({dispatch}) {
   /** pluginId → {server, holder}；holder.tools 是 tools/list 每次重读的当前工具表 */
   const entries = new Map();
 
-  const serverName = pluginId => `${SERVER_NAME_PREFIX}${pluginId}`;
-  const emptyStatus = {running: false, port: 0, url: '', token: ''};
+  const emptyStatus = pluginId => ({running: false, port: 0, url: '', token: '', serverName: serverNameOf(pluginId)});
 
   const sync = async (pluginId, tools) => {
     if (!pluginId || typeof pluginId !== 'string') throw new Error('插件标识不能为空');
     const definitions = normalizeTools(tools);
     if (definitions.length === 0) {
       await clear(pluginId);
-      return emptyStatus;
+      return emptyStatus(pluginId);
     }
     let entry = entries.get(pluginId);
     if (!entry) {
       const holder = {tools: definitions};
       const server = createLoopbackMcpServer({
-        serverName: serverName(pluginId),
+        serverName: serverNameOf(pluginId),
         tools: () => holder.tools,
         invoke: (name, args) => dispatch(pluginId, name, args),
       });
@@ -63,7 +88,7 @@ function createPluginMcpGateway({dispatch}) {
       entries.set(pluginId, entry);
     }
     entry.holder.tools = definitions;
-    return entry.server.start();
+    return {...await entry.server.start(), serverName: serverNameOf(pluginId)};
   };
 
   const clear = async pluginId => {
@@ -77,9 +102,16 @@ function createPluginMcpGateway({dispatch}) {
     await Promise.all([...entries.keys()].map(pluginId => clear(pluginId)));
   };
 
-  const status = pluginId => entries.get(pluginId)?.server.getStatus() ?? emptyStatus;
+  const status = pluginId => entries.has(pluginId)
+    ? {...entries.get(pluginId).server.getStatus(), serverName: serverNameOf(pluginId)}
+    : emptyStatus(pluginId);
 
-  return {sync, clear, stopAll, status, serverName};
+  return {sync, clear, stopAll, status, serverNameOf};
 }
 
-module.exports = {createPluginMcpGateway, PLUGIN_MCP_SERVER_PREFIX: SERVER_NAME_PREFIX};
+module.exports = {
+  createPluginMcpGateway,
+  PLUGIN_MCP_SERVER_PREFIX: SERVER_NAME_PREFIX,
+  MAX_SERVER_NAME,
+  pluginMcpServerName: serverNameOf,
+};

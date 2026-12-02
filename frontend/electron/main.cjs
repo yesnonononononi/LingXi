@@ -189,16 +189,6 @@ ipcMain.handle('plugin-mcp:sync', async (event, payload) => {
   }
 });
 
-ipcMain.handle('plugin-mcp:clear', async (event, payload) => {
-  try {
-    assertMainFrameSender(event);
-    await pluginMcpGateway.clear(payload?.pluginId);
-    return { ok: true };
-  } catch (error) {
-    return { ok: false, error: error.message };
-  }
-});
-
 // 开发态判定（与 createWindow 内保持一致）：开发态允许缺后端产物，由开发者在 IDE 里起后端
 const isDev = !app.isPackaged || process.env.NODE_ENV === 'development' || process.argv.includes('--dev');
 
