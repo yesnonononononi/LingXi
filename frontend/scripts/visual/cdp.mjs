@@ -281,11 +281,13 @@ export class PageSession {
    * 截取当前视口并写入 PNG。
    *
    * @param {string} filePath 输出路径。
+   * @param {{x: number, y: number, width: number, height: number}} [clip] 只截这块矩形（CSS 像素）。
    * @returns {string} 输出路径。
    */
-  async screenshot(filePath) {
+  async screenshot(filePath, clip) {
     const result = await this.send('Page.captureScreenshot', {
       format: 'png', fromSurface: true, captureBeyondViewport: false,
+      ...(clip ? { clip: { ...clip, scale: 1 } } : {}),
     });
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
     fs.writeFileSync(filePath, Buffer.from(result.data, 'base64'));

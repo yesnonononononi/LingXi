@@ -49,27 +49,27 @@ const SCENES = [
     name: 'settings-modal',
     description: '设置弹窗整体（显式停在「通用设置」页签：源码默认页签是 models，必须显式点）',
     marker: '后端服务地址',
-    open: async page => { await clickTab(page, '通用设置'); },
+    open: async page => { await clickTab(page, 'general'); },
   },
   {
     name: 'settings-models',
     description: '设置 · 模型页签（ModelsTab；也是弹窗的默认页签）',
     marker: '添加提供方',
-    open: async page => { await clickTab(page, '模型'); },
+    open: async page => { await clickTab(page, 'models'); },
   },
   {
     name: 'settings-agents',
     description: '设置 · 智能体页签（AgentsTab）',
-    marker: '已分配工具',
-    open: async page => { await clickTab(page, '智能体'); },
+    marker: '新建智能体',
+    open: async page => { await clickTab(page, 'agents'); },
   },
   {
     name: 'settings-compaction',
-    description: '设置 · 压缩模型配置子页（模型 → 压缩模型配置；无后端时只到骨架与说明）',
-    marker: '高级设置',
+    description: '设置 · 其它模型配置页（模型配置 → 「其它模型配置」；CompactionTab）',
+    marker: '旁路模型',
     open: async page => {
-      await clickTab(page, '模型');
-      await clickTab(page, '压缩模型配置');
+      await clickTab(page, 'models');
+      await click(page, '[data-testid="open-compaction"]', '「其它模型配置」入口');
     },
   },
 ];
@@ -105,22 +105,36 @@ async function openSettings(page) {
 }
 
 /**
- * 按可见文案点击设置弹窗的页签。
+ * 切到设置弹窗的某个页签。
+ *
+ * <p>按 {@code data-settings-tab} 点，不按文案匹配：页签文案换过一次
+ * （「模型」→「模型配置」、「智能体」→「智能体库」），按文案找按钮就整批 prep-failed，
+ * 拍出来的是假基线。属性是页签的身份，文案只是展示。</p>
  *
  * @param {import('./cdp.mjs').PageSession} page 页面会话。
- * @param {string} label 页签文案。
+ * @param {string} tab 页签键（general / models / agents / …）。
  */
-async function clickTab(page, label) {
+async function clickTab(page, tab) {
+  await click(page, `[data-settings-tab="${tab}"]`, `设置页签「${tab}」`);
+  await sleep(900);
+}
+
+/**
+ * 点一个选择器命中的元素，命中不了就抛带人话的错。
+ *
+ * @param {import('./cdp.mjs').PageSession} page 页面会话。
+ * @param {string} selector CSS 选择器。
+ * @param {string} what 人话描述（拼进报错）。
+ */
+async function click(page, selector, what) {
   const clicked = await page.evaluate(`(() => {
-    const target = ${JSON.stringify(label)};
-    const el = Array.from(document.querySelectorAll('button'))
-      .find(node => (node.innerText || '').trim() === target);
+    const el = document.querySelector(${JSON.stringify(selector)});
     if (!el) return false;
     el.click();
     return true;
   })()`);
-  if (!clicked) throw new Error(`未找到设置页签「${label}」`);
-  await sleep(900);
+  if (!clicked) throw new Error(`未找到${what}（${selector}）`);
+  await sleep(600);
 }
 
 /**
@@ -151,6 +165,12 @@ const READY_TIMEOUT_MS = (() => {
   }
   return value;
 })();
+
+/** 等图片/字体落定的上限（毫秒）：等不到也继续拍，只是一张图缺图标。 */
+const MEDIA_SETTLE_TIMEOUT_MS = 8000;
+
+/** 等页面文本停止变化的上限（毫秒）：异步数据落定判据。 */
+const TEXT_STABLE_TIMEOUT_MS = 6000;
 
 /**
  * 等应用真正渲染完（冷启动 + 首批接口失败都算稳定态，只要 #app 有足够内容）。
@@ -185,6 +205,101 @@ async function waitForReady(page, timeoutMs = READY_TIMEOUT_MS) {
     + `\n  #app 长度：${appLength}`
     + `\n  控制台错误数：${errors.length}${errors.length ? `\n  - ${detail}` : ''}`
     + `\n  提示：冷启动较慢的机器可设 LX_VISUAL_READY_TIMEOUT_MS（例如 60000）后重跑。`);
+}
+
+/**
+ * 等页面文本停止变化再截图。
+ *
+ * <p>设置页的数据是异步来的（模型列表、智能体列表），打开弹窗那一刻拍到的可能还是骨架屏，
+ * 慢半秒就是整列表落位后的样子 —— 两次采集差出整块内容，门禁随机红（实测 light/settings-agents
+ * 面积差 14.2%）。这里用「文本连续两次一致」当作内容落定，纯通用判据，不针对某个场景写死。
+ * </p>
+ *
+ * @param {import('./cdp.mjs').PageSession} page 页面会话。
+ */
+async function waitForStableText(page) {
+  let previous = null;
+  let stableRounds = 0;
+  const deadline = Date.now() + TEXT_STABLE_TIMEOUT_MS;
+  while (Date.now() < deadline && stableRounds < 2) {
+    const current = await page.evaluate('document.body.innerText.length + ":" + document.body.innerText.slice(-200)');
+    stableRounds = current === previous ? stableRounds + 1 : 0;
+    previous = current;
+    await sleep(300);
+  }
+}
+
+/**
+ * 等字体与图片真正就位再截图。
+ *
+ * <p>模型提供方的图标是远程 favicon，<b>加载完成与没加载完是两张不同的图</b>：
+ * 采集时机差几百毫秒，弹窗里就少/多出几个图标，像素比对立刻报红（实测 dark/settings-models
+ * 强差异像素 108 个，全都落在图标位置）。判据要的是「布局与配色有没有被改坏」，
+ * 不是「这次网络快不快」，所以先等图与字体落定；等不到也继续拍，只是把原因留在报告里。</p>
+ *
+ * @param {import('./cdp.mjs').PageSession} page 页面会话。
+ */
+async function settleMedia(page) {
+  const deadline = Date.now() + MEDIA_SETTLE_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    const settled = await page.evaluate(`(() => {
+      const pending = Array.from(document.images).filter(img => !img.complete);
+      return pending.length === 0;
+    })()`);
+    if (settled) break;
+    await sleep(200);
+  }
+  try {
+    await page.evaluate('document.fonts && document.fonts.ready ? document.fonts.ready.then(() => true) : true');
+  } catch {
+    /* 字体 API 不可用就算了：不是所有内核都暴露 document.fonts */
+  }
+  await sleep(200);
+}
+
+/**
+ * 场景要截的区域：设置类场景只截弹窗本身，其它场景截整屏。
+ *
+ * <p><b>为什么不能截整屏：</b>设置弹窗背后是真实的聊天页，会话内容、消息头像、滚动位置
+ * 都随数据加载变化，同一份源码两次采集也能在背景上差出上千个像素（实测 light/settings-compaction
+ * 面积差 1.65%、强差异像素 2200）。这些像素与「设置页有没有被改坏」无关，却足以把门禁逼成
+ * 随机红——冻结动效也救不回异步加载的内容。截弹窗范围，判据才对得上场景。</p>
+ *
+ * @param {import('./cdp.mjs').PageSession} page 页面会话。
+ * @param {{name: string}} scene 场景定义。
+ * @returns {Promise<{x: number, y: number, width: number, height: number}|undefined>} 裁剪矩形。
+ */
+async function clipOf(page, scene) {
+  if (!scene.name.startsWith('settings-')) return undefined;
+  const rect = await page.evaluate(`(() => {
+    const dialog = document.querySelector('[role="dialog"]') || document.querySelector('[data-slot="settings-modal-shell"]');
+    if (!dialog) return null;
+    const box = dialog.getBoundingClientRect();
+    return { x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height) };
+  })()`);
+  if (!rect || rect.width < 100 || rect.height < 100) {
+    throw new Error('设置弹窗未渲染出可截区域');
+  }
+  return rect;
+}
+
+/**
+ * 停掉动画与过渡，让截图落在确定的一帧上。
+ *
+ * <p><b>为什么必须做：</b>设置弹窗打开时，背后的聊天页还有呼吸/飘动效果与骨架屏微光。
+ * 不冻结的话同一份代码两次采集也会在背景上差出上百个强差异像素 —— 门禁就会对「源码没变」
+ * 报红（实测 dark/settings-models 强差异像素 157 个、light/settings-compaction 面积 1.06%）。
+ * 冻结的是动效，不是内容：所有元素仍按静态样式渲染。</p>
+ *
+ * @param {import('./cdp.mjs').PageSession} page 页面会话。
+ */
+async function freezeMotion(page) {
+  await page.evaluate(`(() => {
+    const style = document.createElement('style');
+    style.setAttribute('data-visual-freeze', '');
+    style.textContent = '*, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }';
+    document.head.appendChild(style);
+  })()`);
 }
 
 /**
@@ -245,6 +360,8 @@ async function runCapture(options) {
         await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
         await page.navigate(options.url);
         await waitForReady(page);
+        await freezeMotion(page);
+        await settleMedia(page);
         await sleep(600);
 
         let status = 'ok';
@@ -255,11 +372,12 @@ async function runCapture(options) {
           markerHit = scene.verify
             ? await scene.verify(page)
             : await page.evaluate(`(() => {
-              const dialog = document.querySelector('[role="dialog"], .fixed.inset-0');
-              const text = dialog ? dialog.innerText : document.body.innerText;
-              return text.includes(${JSON.stringify(scene.marker)});
+              // 整页文本：之前取「第一个 [role=dialog] / .fixed.inset-0」，命中的常是外层遮罩，
+              // 弹窗内容根本不在它的 innerText 里 —— 页面明明拍对了却报 scene-not-verified。
+              return document.body.innerText.includes(${JSON.stringify(scene.marker)});
             })()`);
           if (!markerHit) status = 'scene-not-verified';
+          await waitForStableText(page);
         } catch (error) {
           status = `prep-failed: ${error.message}`;
         }
@@ -272,7 +390,7 @@ async function runCapture(options) {
         report.theme[theme] = themeState;
 
         const file = path.join(options.outDir, theme, `${scene.name}.png`);
-        await page.screenshot(file);
+        await page.screenshot(file, await clipOf(page, scene));
         report.scenes.push({
           theme, scene: scene.name, file, status, markerHit,
           htmlClass: themeState.htmlClass,
