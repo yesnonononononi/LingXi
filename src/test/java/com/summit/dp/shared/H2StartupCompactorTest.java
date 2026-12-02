@@ -126,23 +126,20 @@ class H2StartupCompactorTest {
         try (Connection conn = DriverManager.getConnection(url, "", "");
              Statement st = conn.createStatement()) {
             st.execute("CREATE TABLE compact_probe (id INT PRIMARY KEY, payload CLOB)");
-            st.execute("MERGE INTO compact_probe (id, payload) VALUES (1, 'init')");
-            st.execute("CHECKPOINT");
-            try (Connection holder = DriverManager.getConnection(url, "", "")) {
-                holder.setAutoCommit(false);
-                try (Statement hst = holder.createStatement();
-                     ResultSet hrs = hst.executeQuery("SELECT COUNT(*) FROM compact_probe")) {
-                    hrs.next();
+            // 膨胀形态：MVStore 删行后已分配的 chunk 仍留在文件里，只涨不收。
+            //
+            // 不能再用「反复覆盖同一行的旧版本被保留」制造膨胀：那种写法依赖旧版 H2 的版本保留策略，
+            // 新版会复用刚释放的 chunk，写 8 次仍然只有 540KB —— 断言会退化成一条永远测不到压缩的假用例。
+            // 所以按不同 id 各占一份大正文，再整批删掉，只留 id=1 那份。
+            try (PreparedStatement ps = conn.prepareStatement("MERGE INTO compact_probe (id, payload) VALUES (?, ?)")) {
+                for (int id = 1; id <= 8; id++) {
+                    ps.setInt(1, id);
+                    ps.setString(2, (char) ('A' + id) + basePayload.substring(1));
+                    ps.executeUpdate();
                 }
-                try (PreparedStatement ps = conn.prepareStatement("MERGE INTO compact_probe (id, payload) VALUES (1, ?)")) {
-                    for (int i = 0; i < 8; i++) {
-                        ps.setString(1, (char) ('A' + i) + basePayload.substring(1));
-                        ps.executeUpdate();
-                        st.execute("CHECKPOINT");
-                    }
-                }
-                holder.rollback();
             }
+            st.execute("DELETE FROM compact_probe WHERE id > 1");
+            st.execute("CHECKPOINT");
             st.execute("SHUTDOWN");
         }
     }

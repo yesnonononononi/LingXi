@@ -61,6 +61,8 @@ class QaAsyncDelegationAdversarialTest {
     private static final long ROOT_SESSION_ID = 800L;
     private static final long ROOT_EXECUTION_ID = 900L;
     private static final long CHILD_AGENT_ID = 7L;
+    /** 调用方（主理人）身份：与团队指挥官一致，且必须与被委派目标不同 —— 委派给自己会被资格判定拒绝。 */
+    private static final long COMMANDER_AGENT_ID = 5L;
     private static final long TEAM_ID = 3L;
     /** 独特哨兵：出现在子代理最终正文里，协作式结果中绝不应出现。 */
     private static final String SENTINEL = "QA_SENTINEL_7f3a_子代理正文_2c";
@@ -118,7 +120,7 @@ class QaAsyncDelegationAdversarialTest {
         lenient().when(execution.getId()).thenReturn("call-1");
         lenient().when(execution.getArgs()).thenReturn(args());
         lenient().when(execution.getAttributes()).thenReturn(Map.of(
-                ExecutionAttributes.AGENT_ID, String.valueOf(CHILD_AGENT_ID),
+                ExecutionAttributes.AGENT_ID, String.valueOf(COMMANDER_AGENT_ID),
                 ExecutionAttributes.TEAM_ID, String.valueOf(TEAM_ID),
                 ExecutionAttributes.SESSION_ID, String.valueOf(ROOT_SESSION_ID)));
         lenient().when(execution.getEventMetaData()).thenReturn(Map.of("turnId", "9001"));

@@ -297,10 +297,11 @@ public class RequestPreparer {
                 // 新会话此刻尚未绑定，本轮先按单 Agent / 裸模型跑。
                 new RuntimeContext.AgentSelection(effective.agentId(), effectiveTeamId),
                 RuntimeContext.SessionBinding.beforeAdmission(session, spec),
-                // 模型连接与识图声明来自同一份配置快照。
-                new RuntimeContext.RunProfile(runtimeModel.config(), runtimeModel.vision(),
-                        permissionMode, effective.submitMode(),
-                        overrides.unattended(), overrides.scheduledTaskId()),
+                // 模型连接与识图声明来自同一份配置快照；意图与调度各自成组。
+                new RuntimeContext.RunProfile(
+                        new RuntimeContext.RunProfile.ModelBinding(runtimeModel.config(), runtimeModel.vision()),
+                        new RuntimeContext.RunProfile.IntentProfile(permissionMode, effective.submitMode()),
+                        new RuntimeContext.RunProfile.ScheduleBinding(overrides.unattended(), overrides.scheduledTaskId())),
                 // 用户消息此刻**还没有落库**：调用方先取运行资格，再调 commitUserMessage。
                 new RuntimeContext.ContextPayload(messageList, userMessageEntity, resendSnapshot,
                         draftImageIds(effective))

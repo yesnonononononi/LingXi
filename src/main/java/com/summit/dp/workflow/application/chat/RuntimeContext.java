@@ -64,22 +64,68 @@ public record RuntimeContext(
     }
 
     /**
-     * 运行档位：模型连接、能力声明与放行档位。
+     * 运行档位：模型连接、发送意图与调度归属。
      *
-     * <p>这几项一起决定工具清单怎么组装（识图给视觉工具、意图决定只读收口与交互工具取舍），
-     * 所以放在同一组里，改一处时另一处不会漏。</p>
-     *
-     * <p>{@code permissionMode} 此处已是**生效档位**（只读意图已在上游收口），
-     * 下游不再回看 {@code mode} 重算权限。</p>
+     * <p><b>为什么这一层还要再分组</b>：{@code RuntimeContextShapeTest} 守着「每个语义组不超过
+     * 四个组件」。定时任务把「无人值守」与「任务标识」加进来后，平铺的档位组变成六个组件，
+     * 又回到「什么都往里塞」的老路。所以按语义收成三组：模型连接与能力、意图与放行档位、
+     * 调度归属。</p>
      */
-    public record RunProfile(ModelConfig modelConfig, boolean vision,
-                             AgentPermissionMode permissionMode, SubmitMode mode,
-                             boolean unattended, Long scheduledTaskId) {
+    public record RunProfile(ModelBinding model, IntentProfile intent, ScheduleBinding schedule) {
+
+        /** 模型连接与识图声明：两者来自同一份配置快照，识图决定视觉工具是否下发。 */
+        public record ModelBinding(ModelConfig modelConfig, boolean vision) {
+        }
+
+        /**
+         * 发送意图与放行档位。
+         *
+         * <p>{@code permissionMode} 此处已是**生效档位**（只读意图已在上游收口），
+         * 下游不再回看 {@code mode} 重算权限。</p>
+         */
+        public record IntentProfile(AgentPermissionMode permissionMode, SubmitMode mode) {
+        }
+
+        /** 调度归属：交互入口提交时用 {@link #interactive()}，定时任务提交时带上任务标识。 */
+        public record ScheduleBinding(boolean unattended, Long scheduledTaskId) {
+
+            /** 交互入口：有人值守，也不属于任何定时任务。 */
+            public static ScheduleBinding interactive() {
+                return new ScheduleBinding(false, null);
+            }
+        }
 
         /** 兼容交互入口与存量单测的四参构造：默认非无人值守。 */
         public RunProfile(ModelConfig modelConfig, boolean vision,
                           AgentPermissionMode permissionMode, SubmitMode mode) {
-            this(modelConfig, vision, permissionMode, mode, false, null);
+            this(new ModelBinding(modelConfig, vision), new IntentProfile(permissionMode, mode),
+                    ScheduleBinding.interactive());
+        }
+
+        // ---- 扁平访问器：仅为存量调用点保留，新代码请直接用上面的子对象 ----
+
+        public ModelConfig modelConfig() {
+            return model.modelConfig();
+        }
+
+        public boolean vision() {
+            return model.vision();
+        }
+
+        public AgentPermissionMode permissionMode() {
+            return intent.permissionMode();
+        }
+
+        public SubmitMode mode() {
+            return intent.mode();
+        }
+
+        public boolean unattended() {
+            return schedule.unattended();
+        }
+
+        public Long scheduledTaskId() {
+            return schedule.scheduledTaskId();
         }
     }
 

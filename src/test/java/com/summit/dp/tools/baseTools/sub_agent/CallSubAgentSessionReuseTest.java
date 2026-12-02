@@ -58,6 +58,8 @@ class CallSubAgentSessionReuseTest {
     private static final long ROOT_SESSION_ID = 800L;
     private static final long ROOT_EXECUTION_ID = 900L;
     private static final long CHILD_AGENT_ID = 7L;
+    /** 调用方（主理人）身份：与团队指挥官一致，且必须与被委派目标不同 —— 委派给自己会被资格判定拒绝。 */
+    private static final long COMMANDER_AGENT_ID = 5L;
     private static final long TEAM_ID = 3L;
     private static final long EXISTING_SUB_SESSION_ID = 555L;
 
@@ -99,7 +101,7 @@ class CallSubAgentSessionReuseTest {
         when(execution.getArgs()).thenReturn(
                 "{\"agentId\":7,\"task\":\"再评估一下上次的方案\",\"prompt\":\"上下文\",\"workDir\":\"/work\"}");
         when(execution.getAttributes()).thenReturn(Map.of(
-                ExecutionAttributes.AGENT_ID, String.valueOf(CHILD_AGENT_ID),
+                ExecutionAttributes.AGENT_ID, String.valueOf(COMMANDER_AGENT_ID),
                 ExecutionAttributes.TEAM_ID, "3",
                 ExecutionAttributes.SESSION_ID, String.valueOf(ROOT_SESSION_ID)));
         when(execution.getEventMetaData()).thenReturn(Map.of("turnId", "9001"));
