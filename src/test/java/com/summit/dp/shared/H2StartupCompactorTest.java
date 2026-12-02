@@ -117,7 +117,10 @@ class H2StartupCompactorTest {
     }
 
     private static void createBloatedDatabase(StorageLayout layout) throws Exception {
-        String url = StorageDataSourceKeys.h2Url(layout);
+        // 关掉自动压缩，否则夹具自己就把膨胀收干净了：MVStore 在关闭连接时按 AUTO_COMPACT_FILL_RATE
+        // （默认 90）搬走活块并截断文件，实测 8 份 512 KiB 正文删剩 1 份后仍是 544 KiB ——
+        // 「先造膨胀再断言压缩」直接退化成一条永远测不到压缩的假用例。
+        String url = StorageDataSourceKeys.h2Url(layout) + ";AUTO_COMPACT_FILL_RATE=0";
         StringBuilder sb = new StringBuilder(512 * 1024);
         for (int i = 0; i < 512 * 1024; i++) {
             sb.append((char) ('a' + ((i * 31 + i / 7) % 26)));

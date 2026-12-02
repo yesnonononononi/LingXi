@@ -28,12 +28,13 @@ class StorageStartupGuardPostProcessorTest {
     @TempDir Path directory;
 
     @Test
-    void defaultYamlIsH2AndMatchesTestConnections() throws Exception {
+    void releaseProfileYamlMatchesTestConnections() throws Exception {
         MockEnvironment environment = new MockEnvironment();
-        new YamlPropertySourceLoader().load("application", new ClassPathResource("application.yaml"))
-                .forEach(source -> environment.getPropertySources().addLast(source));
+        loadYaml(environment, "application");
+        loadYaml(environment, "application-prod");
         environment.setProperty("lingxi.data.dir", directory.toString().replace('\\', '/'));
         assertEquals(H2Storage.DRIVER_CLASS_NAME, environment.getProperty("spring.datasource.driver-class-name"));
+        // 基础配置不写 url（否则两处口径各说一套），连接串只在档位文件里；发版档必须与测试连接参数逐字一致。
         assertEquals(StorageDataSourceKeys.h2Url(new StorageLayout(directory)),
                 environment.getProperty("spring.datasource.url"));
         assertNull(environment.getProperty("lingxi.storage.engine"));
@@ -41,6 +42,11 @@ class StorageStartupGuardPostProcessorTest {
         assertEquals(StorageDataSourceKeys.SET_TIME_ZONE_UTC,
                 environment.getProperty("spring.datasource.druid.connection-init-sqls"));
         assertEquals("8", environment.getProperty("spring.datasource.druid.max-active"));
+    }
+
+    private static void loadYaml(MockEnvironment environment, String name) throws Exception {
+        new YamlPropertySourceLoader().load(name, new ClassPathResource(name + ".yaml"))
+                .forEach(source -> environment.getPropertySources().addLast(source));
     }
 
     @Test
