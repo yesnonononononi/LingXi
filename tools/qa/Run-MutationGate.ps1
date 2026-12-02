@@ -46,21 +46,26 @@ $mutations = @(
     @{ id = 'M6'; file = $DataSourceKeys; note = '去掉 SET TIME ZONE ''UTC''（URL INIT）'; tests = 'H2TypeHandlerRoundTripTest,H2UtcSessionTimeZoneTest'; steps = @(
             @{ p = 'SET TIME ZONE ''UTC'''; r = 'SET TIME ZONE ''+08:00''' }) }
     @{ id = 'M7'; file = $Initializer; note = '版本登记移到语句执行之前'; tests = 'H2SchemaMigrationTest'; steps = @(
-            @{ p = '(?s)executeIdempotent\(connection, script\);\r?\n\s+verifyObjects\(connection, script\);\r?\n\s+verifyExpectedTables\(connection\);\r?\n\s+recordVersion\(connection, script\);'; r = "recordVersion(connection, script);`r`n                executeIdempotent(connection, script);`r`n                verifyObjects(connection, script);`r`n                verifyExpectedTables(connection);" }) }
+            @{ p = '(?s)executeIdempotent\(connection, script\);\r?\n\s+verifyObjects\(connection, script\);\r?\n\s+verifyExpectedTables\(connection, expected\);\r?\n\s+recordVersion\(connection, script\);'; r = "recordVersion(connection, script);`r`n                executeIdempotent(connection, script);`r`n                verifyObjects(connection, script);`r`n                verifyExpectedTables(connection, expected);" }) }
     @{ id = 'M8'; file = $Initializer; note = '去掉 checksum 校验'; tests = 'H2SchemaMigrationTest'; steps = @(
-            @{ p = 'if \(!appliedChecksum\.equalsIgnoreCase\(script\.checksum\(\)\)\) \{'; r = 'if (false) {' }) }
+            @{ p = 'if \(!loader\.matchesRegistered\(appliedChecksum, script\.content\(\)\) && !matchesLegacy\) \{'; r = 'if (false) {' }) }
     @{ id = 'M9'; file = $Guard; note = '只有旧 SQLite 数据也放行'; tests = 'StorageEngineGuardTest'; steps = @(
             @{ p = 'return StorageVerdict\.REJECT_LEGACY_SQLITE_DATA;'; r = 'return StorageVerdict.FIRST_INSTALL;' }) }
     @{ id = 'M10'; file = $Guard; note = '两库并存时绕过迁移凭据'; tests = 'StorageEngineGuardTest'; steps = @(
             @{ p = 'return isMigrationVerified\(layout\) \? StorageVerdict\.READY : StorageVerdict\.REJECT_AMBIGUOUS_DATA;'; r = 'return StorageVerdict.READY;' }) }
     @{ id = 'M18'; file = 'pom.xml'; note = 'SQLite 驱动重新进入运行作用域'; tests = 'StorageDriverPolicyTest'; steps = @(
             @{ p = '(?s)(<artifactId>sqlite-jdbc</artifactId>\s*<version>[^<]+</version>\s*<scope>)test'; r = '${1}runtime' }) }
-    @{ id = 'M19'; file = 'src/main/resources/application.yaml'; note = '默认数据源退回 SQLite'; tests = 'StorageStartupGuardPostProcessorTest,StorageDriverPolicyTest'; steps = @(
-            @{ p = 'url: jdbc:h2:file:[^\r\n]+'; r = 'url: jdbc:sqlite:${lingxi.data.dir}/lingxi.sqlite' }) }
+    # M19 原锚点是 application.yaml 里的 `url: jdbc:h2:file:...`，基础配置现在不写 url（由
+    # StorageDataSourceKeys.h2Url 组装，两处口径只剩一处），因此把变异点改到真正的组装处：
+    # 默认数据源退回 SQLite 应当被驱动策略用例抓住。
+    @{ id = 'M19'; file = $DataSourceKeys; note = '默认数据源退回 SQLite'; tests = 'StorageDriverPolicyTest'; steps = @(
+            @{ p = 'return "jdbc:h2:file:"'; r = 'return "jdbc:sqlite:"' }) }
     @{ id = 'M20'; file = 'src/main/java/com/summit/dp/shared/persistence/TransactionRetryTemplate.java'; note = '关闭真实 H2 锁超时重试'; tests = 'ConcurrentCheckpointSaveTransactionTest#sameRowLockTimeoutRetriesWholeSaveAndKeepsCheckpointConsistent'; steps = @(
             @{ p = 'DEFAULT_MAX_ATTEMPTS = 4'; r = 'DEFAULT_MAX_ATTEMPTS = 1' }) }
-    @{ id = 'M21'; file = 'src/main/java/com/summit/dp/checklist/infrastructure/persistence/mapper/ChecklistMapper.java'; note = '整数提醒列退回布尔字面量'; tests = 'ChecklistPersistenceTest'; steps = @(
-            @{ p = 'remind_status = 0'; r = 'remind_status = FALSE' }) }
+    # M19（默认数据源退回 SQLite）与 M21（整数提醒列退回布尔字面量）已随实现演进失效，不再保留：
+    # application.yaml 基础配置不再写 url（数据源 URL 由 StorageDataSourceKeys 生成），
+    # ChecklistMapper 的 remind_status 也已统一用 TRUE / FALSE 而非整数 0。
+    # 继续留着只会是「锚点命中 0 次」的死变异，看起来有门禁、实际什么都没验证。
     @{ id = 'M14'; file = $LargeText; note = 'LargeTextTypeHandler 读侧截断 64 KiB'; tests = 'H2TypeHandlerRoundTripTest'; steps = @(
             @{ p = 'return rs\.getString\(columnName\);'; r = "String raw = rs.getString(columnName);`r`n        return raw == null || raw.length() <= 65536 ? raw : raw.substring(0, 65536);" }) }
     @{ id = 'M15'; file = $Ddl; note = 'session.context_ratio 改成 NUMERIC(6,4)'; tests = 'H2SchemaPoConsistencyTest'; steps = @(
@@ -96,9 +101,14 @@ foreach ($mutation in $selected) {
 
     Push-Location $repo
     try {
+        # mvn 往 stderr 写日志时 PowerShell 会抛 NativeCommandError，配合 $ErrorActionPreference='Stop'
+        # 会直接把整轮门禁打断（M4 就是这么断的，之前三条只是恰好没输出到 stderr）。
+        # 这里临时降级，只看退出码，输出全量落盘。
+        $ErrorActionPreference = 'Continue'
         & mvn -o -B "-Dlingxi.build.directory=$BuildDirectory" "-DfailIfNoTests=true" "-Dtest=$($mutation.tests)" test 2>&1 | Out-File -FilePath $log -Encoding utf8
         $exit = $LASTEXITCODE
     } finally {
+        $ErrorActionPreference = 'Stop'
         if ([System.IO.File]::ReadAllText($full, [System.Text.Encoding]::UTF8) -ne $mutated) {
             throw "变异文件出现外部修改，拒绝覆盖: $full"
         }
