@@ -8,16 +8,21 @@
  * `plugin-windows.cjs` 相同的 preload 与查询参数加载容器页，再把每个 `<img>` 的
  * src/加载结果/尺寸、body 与 html 的计算背景色、样式表 href、失败请求逐条打出来。</p>
  *
- * <p>用法：`npx electron scripts/plugin-window-assets-probe.cjs [插件目录]`
- * 默认插件目录是仓库内的 `plugins/desktop-pet`（「从目录安装」看到的就是这份），
- * 想对比安装副本就把它指向 `<userData>/plugins/desktop-pet`。</p>
+ * <p>用法：`npx electron scripts/plugin-window-assets-probe.cjs <插件目录>`
+ * 插件目录必须显式给出（仓库内 `plugins/<插件名>` 或安装副本 `<userData>/plugins/<插件名>`），
+ * 探针本身不预设任何具体插件。</p>
  */
 const path = require('node:path');
 const fs = require('node:fs');
 const { app, BrowserWindow, protocol, ipcMain } = require('electron');
 
 const FRONTEND_ROOT = path.resolve(__dirname, '..');
-const PLUGIN_DIR = path.resolve(process.argv[2] || path.join(FRONTEND_ROOT, '..', 'plugins', 'desktop-pet'));
+const PLUGIN_ARG = process.argv[2];
+if (!PLUGIN_ARG) {
+  console.error('用法：npx electron scripts/plugin-window-assets-probe.cjs <插件目录>');
+  process.exit(1);
+}
+const PLUGIN_DIR = path.resolve(PLUGIN_ARG);
 const PLUGINS_ROOT = path.dirname(PLUGIN_DIR);
 const PLUGIN_ID = path.basename(PLUGIN_DIR);
 const WINDOW_ID = 'float';

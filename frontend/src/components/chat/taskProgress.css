@@ -52,6 +52,8 @@
   max-height: min(55vh, 460px); overflow: auto;
 }
 .task-progress-row .background-tasks.embedded { margin: 0; padding: 0; }
+/* 胶囊槽容器：TransitionGroup 的过渡类落在这一层（真正带盒子的元素），内部才是可被插件替换的出口。 */
+.task-capsule-slot { display: flex; min-width: 0; }
 
 .task-dock-enter-active,
 .task-dock-leave-active,

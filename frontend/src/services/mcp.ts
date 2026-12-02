@@ -4,7 +4,12 @@ import type {McpConnectionStateVO, McpConnectionVO, McpRequest, McpVO, PageResul
 
 // 初始化可能先检测协议再回退握手，HTTP 等待时间须覆盖两次初始化和工具发现。
 function resolveConnectionTimeout(data: McpRequest): number {
-  return 2 * (data.initializationTimeout ?? 30_000) + (data.executionTimeout ?? 60_000) + 10_000;
+  const toPositiveMs = (value: unknown, fallback: number): number => {
+    const num = value === null || value === undefined || value === '' ? NaN : Number(value);
+    return Number.isFinite(num) && num > 0 ? num : fallback;
+  };
+  // 后端 Jackson 将 Long 序列化成字符串（如 "30000"），必须先转成数字，避免加出超长字符串导致定时器溢出。
+  return 2 * toPositiveMs(data.initializationTimeout, 30_000) + toPositiveMs(data.executionTimeout, 60_000) + 10_000;
 }
 
 /**

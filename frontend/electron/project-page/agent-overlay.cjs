@@ -52,6 +52,7 @@ function beginAgentControl(tab) {
   clearAgentOverlayTimer(tab);
   tab.agentBusy = true;
   void syncAgentOverlay(tab);
+  tab.notifyState?.();
 }
 
 /** 退出自动化操作：延后关闭忙碌态，避免连续调用的遮罩闪烁。 */
@@ -61,6 +62,8 @@ function endAgentControl(tab, holdMs = AGENT_BUSY_HOLD_MS) {
     tab.agentOverlayTimer = undefined;
     tab.agentBusy = false;
     void syncAgentOverlay(tab);
+    // 此刻没有导航事件会顺带发布快照，不主动推一次渲染层就永远停在「锁定」。
+    tab.notifyState?.();
   }, holdMs);
 }
 

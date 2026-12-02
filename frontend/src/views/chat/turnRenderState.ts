@@ -117,7 +117,11 @@ export function writeToolTrace(bubble: ChatMessage, incoming: ToolCallTrace): vo
     status: retainResult ? previous.status : incoming.status,
     plusLines: noNumberConclusion ? incoming.plusLines : incoming.plusLines ?? previous.plusLines,
     minusLines: noNumberConclusion ? incoming.minusLines : incoming.minusLines ?? previous.minusLines,
-    streamArgs: incoming.streamArgs ?? previous.streamArgs,
+    // `streamArgs` 只在参数流式生成期间存在：两边都没有时不要凭空建这个键 —— 否则同一轮的工具条目
+    // 会因「有没有走过流式合并」而对象形状不同，实时与历史两路投影比对时凭空多出一处差异。
+    ...(incoming.streamArgs !== undefined || previous.streamArgs !== undefined
+      ? {streamArgs: incoming.streamArgs ?? previous.streamArgs}
+      : {}),
     oldStartLine: incoming.oldStartLine ?? previous.oldStartLine,
     oldEndLine: incoming.oldEndLine ?? previous.oldEndLine,
     newStartLine: incoming.newStartLine ?? previous.newStartLine,

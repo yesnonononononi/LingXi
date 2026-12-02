@@ -157,6 +157,9 @@ function createTab(ctx, state, {url, background = false, options, ownerSessionId
   attachCdpNetworkTap(ctx, tab);
   const current = () => state.tabs.get(tab.id) === tab;
   const send = () => { if (current()) { applyLayout(ctx, state); publish(state); } };
+  // 延迟发生的状态变化（如 Agent 接管结束后清忙碌态）由其他模块改 tab 字段，
+  // 没有导航事件顺带发布，必须自己把状态推给渲染层，否则工具栏会一直停在锁死状态。
+  tab.notifyState = send;
   const fail = (code, description) => {
     if (!current()) return;
     clearTimer(tab);

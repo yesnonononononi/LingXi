@@ -71,8 +71,11 @@ onScopeDispose(() => { document.removeEventListener('pointerdown', onPointer); d
       kind="single"
       :owner="{ isDark, backgroundVisible, checklistVisible, teamVisible }"
     >
+    <!-- TransitionGroup 的子节点必须是「带 key 的单个元素」：`template v-for` + v-if 会让它只看到
+         Fragment，SlotOutlet 的默认插槽内容同样是数组 —— 两种情况都拿不到元素，单个胶囊移除就没有
+         leave 过渡（胶囊直接消失）。所以 v-for 挂在容器 div 上（key 在 div），DOM 顺序即 order 顺序。 -->
     <TransitionGroup name="task-capsule" tag="div" class="task-progress-row" data-slot="task-progress-row" appear>
-      <template v-for="panel in order" :key="panel">
+      <div v-for="panel in order" :key="panel" class="task-capsule-slot">
         <SlotOutlet
           v-if="panel === 'background'"
           name="taskProgress.backgroundPanel"
@@ -102,7 +105,7 @@ onScopeDispose(() => { document.removeEventListener('pointerdown', onPointer); d
             :expanded="activePanel === 'team'" :is-dark="isDark"
             @update:expanded="setExpanded('team', $event)" @select-member="emit('selectSubSession', $event)" />
         </SlotOutlet>
-      </template>
+      </div>
     </TransitionGroup>
     </SlotOutlet>
   </div>
