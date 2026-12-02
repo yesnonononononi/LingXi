@@ -514,7 +514,8 @@ test('内置浏览器 MCP 断线防护：keepAliveTimeout 放宽且重连/测试
   const path = await import('node:path');
   const {fileURLToPath} = await import('node:url');
   const dir = path.dirname(fileURLToPath(import.meta.url));
-  const serverCode = fs.readFileSync(path.resolve(dir, '../electron/browser-mcp-server.cjs'), 'utf8');
+  // 断线防护在通用回环底座里（内置浏览器与插件网关共用同一份实现）
+  const serverCode = fs.readFileSync(path.resolve(dir, '../electron/mcp/loopback-server.cjs'), 'utf8');
   const tabCode = fs.readFileSync(path.resolve(dir, '../src/views/settings/tabs/useMcpTab.ts'), 'utf8');
   const hookCode = fs.readFileSync(path.resolve(dir, '../src/composables/useBrowserMcp.ts'), 'utf8');
 

@@ -8,6 +8,11 @@
 const {BROWSER_TOOLS, DESIGN_TOOLS, findTool} = require('./mcp/registry.cjs');
 const {createLoopbackMcpServer} = require('./mcp/loopback-server.cjs');
 
+/** 对外暴露的工具定义：只要 name/description/inputSchema，执行函数不进协议。 */
+const toDefinition = tool => ({name: tool.name, description: tool.description, inputSchema: tool.inputSchema});
+const TOOL_DEFINITIONS = Object.freeze(BROWSER_TOOLS.map(toDefinition));
+const DESIGN_TOOL_DEFINITIONS = Object.freeze(DESIGN_TOOLS.map(toDefinition));
+
 /** 浏览器工具的 automation 方法名 → 工具声明里的 method 字段是唯一真源，这里只留 tabs 的多动作映射。 */
 const TAB_ACTIONS = Object.freeze({list: 'listTabs', activate: 'activateTab', close: 'closeTab'});
 
@@ -43,4 +48,4 @@ function createBrowserMcpServer({automation, designBridge = null}) {
   });
 }
 
-module.exports = {createBrowserMcpServer};
+module.exports = {createBrowserMcpServer, TOOL_DEFINITIONS, DESIGN_TOOL_DEFINITIONS};
