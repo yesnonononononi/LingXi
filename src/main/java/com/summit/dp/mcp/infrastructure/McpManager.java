@@ -190,7 +190,7 @@ public class McpManager implements McpConnectionRegistry, McpSessionRegistry {
             candidate = sessionFactory.openSession(server, null, McpSessionType.REUSE,
                     McpToolNaming.buildPrefix(server.name()));
             PooledSession ready = new PooledSession(server, candidate,
-                    BuiltinBrowserToolSessionBinder.wrap(server.name(), List.copyOf(candidate.tools())));
+                    HostMcpToolSessionBinder.wrap(model, List.copyOf(candidate.tools())));
             PooledSession previous = sessions.put(id, ready);
             failures.remove(id);
             authorizationRequired.remove(id);

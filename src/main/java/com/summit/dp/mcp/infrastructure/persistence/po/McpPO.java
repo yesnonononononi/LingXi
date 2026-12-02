@@ -55,6 +55,8 @@ public class McpPO {
     private Integer maxOutput;
     /** 1 = 启用，0 = 停用 */
     private Integer status;
+    /** 记录归属：HOST = 宿主自建（内置浏览器、插件 MCP 网关）；NULL 或 USER = 用户手配 */
+    private String source;
     private Instant createTime;
     private Instant updateTime;
 }

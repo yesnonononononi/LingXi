@@ -88,6 +88,7 @@ public class McpRepositoryImpl extends AbstractJsonRepository<Mcp, McpPO>
                 .reconnectInterval(toNullableDuration(po.getReconnectInterval()))
                 .maxOutput(po.getMaxOutput() == null ? Mcp.DEFAULT_MAX_OUTPUT : po.getMaxOutput())
                 .status(po.getStatus())
+                .source(po.getSource())
                 .createAt(po.getCreateTime())
                 .updateAt(po.getUpdateTime())
                 .build();
@@ -127,6 +128,8 @@ public class McpRepositoryImpl extends AbstractJsonRepository<Mcp, McpPO>
                         ? null : model.getReconnectInterval().toMillis())
                 .maxOutput(model.getMaxOutput())
                 .status(model.getStatus())
+                // 归一后再落盘：JSON 里只出现 USER / HOST 两种值，避免同一归属写成多种形态
+                .source(model.resolveSource())
                 .createTime(model.getCreateAt())
                 .updateTime(model.getUpdateAt())
                 .build();

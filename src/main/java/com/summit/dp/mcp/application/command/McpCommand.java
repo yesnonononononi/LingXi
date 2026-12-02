@@ -41,4 +41,6 @@ public class McpCommand {
     private Long reconnectInterval;
     private Integer maxOutput;
     private Integer status;
+    /** 记录归属：HOST = 宿主自建（内置浏览器、插件 MCP 网关）；不传或 USER = 用户手配。仅新增时生效 */
+    private String source;
 }

@@ -77,6 +77,13 @@ public class Mcp {
     public static final int STATUS_ENABLED = 1;
     public static final int STATUS_DISABLED = 0;
 
+    /**
+     * 记录归属：{@code HOST} = 宿主自建（内置浏览器、插件 MCP 网关），{@code USER} = 用户手配。
+     * <p>唯一用途是决定调用时是否注入会话上下文，不参与连接装配。</p>
+     */
+    public static final String SOURCE_HOST = "HOST";
+    public static final String SOURCE_USER = "USER";
+
     private final Long id;
 
     /**
@@ -156,6 +163,12 @@ public class Mcp {
     private int maxOutput;
 
     private Integer status;
+
+    /**
+     * 记录归属，取值见 {@link #SOURCE_HOST} / {@link #SOURCE_USER}；历史数据为 {@code null}。
+     * <p>宿主按它决定是否向工具参数注入当前对话标识：用户手配的服务不该凭空收到额外参数。</p>
+     */
+    private String source;
 
     private final Instant createAt;
 
@@ -296,6 +309,17 @@ public class Mcp {
     /** @return 生效的认证方式，历史数据缺失字段时为 {@link McpAuth#NONE} */
     public McpAuth resolveAuth() {
         return auth == null ? McpAuth.NONE : auth;
+    }
+
+    /** @return 归一后的记录归属；缺失或非法取值一律落到 {@link #SOURCE_USER}（安全侧） */
+    public String resolveSource() {
+        String normalized = source == null ? "" : source.trim();
+        return SOURCE_HOST.equalsIgnoreCase(normalized) ? SOURCE_HOST : SOURCE_USER;
+    }
+
+    /** @return 是否宿主自建记录（内置浏览器服务、插件 MCP 网关），此类记录的工具需要会话上下文 */
+    public boolean hostOwned() {
+        return SOURCE_HOST.equals(resolveSource());
     }
 
     /**

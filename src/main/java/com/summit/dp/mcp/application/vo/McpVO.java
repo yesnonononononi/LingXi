@@ -52,4 +52,6 @@ public class McpVO {
     private Long reconnectInterval;
     private Integer maxOutput;
     private Integer status;
+    /** 记录归属：HOST = 宿主自建（内置浏览器、插件 MCP 网关），USER = 用户手配；前端据此禁用编辑入口 */
+    private String source;
 }

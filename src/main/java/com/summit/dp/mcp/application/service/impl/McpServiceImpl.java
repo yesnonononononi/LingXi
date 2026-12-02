@@ -316,6 +316,7 @@ public class McpServiceImpl implements McpService {
                         ? null : model.getReconnectInterval().toMillis())
                 .maxOutput(model.getMaxOutput())
                 .status(model.getStatus())
+                .source(model.resolveSource())
                 .build();
     }
 
@@ -351,6 +352,7 @@ public class McpServiceImpl implements McpService {
                 .healthCheckInterval(toDurationOrNull(command.getHealthCheckInterval()))
                 .reconnectInterval(toDurationOrNull(command.getReconnectInterval()))
                 .status(command.getStatus() == null ? Mcp.STATUS_ENABLED : command.getStatus())
+                .source(command.getSource())
                 .createAt(now)
                 .updateAt(now)
                 .build();

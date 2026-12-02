@@ -6,26 +6,30 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.summit.core.tool.ToolDefinition;
 import com.summit.core.tool.ToolExecutor;
 import com.summit.dp.execution.ExecutionEventMetadata;
+import com.summit.dp.mcp.domain.model.Mcp;
 
 import java.util.List;
 
 /**
- * 为内置浏览器 MCP 工具注入当前对话 {@code sessionId}，避免多会话并发时串用标签页。
+ * 为宿主自建的 MCP 服务（内置浏览器、插件 MCP 网关）注入当前对话 {@code sessionId}。
+ *
+ * <p>判据是记录归属 {@link Mcp#hostOwned()} 而不是服务名：宿主自建的服务会越来越多，
+ * 按名字逐个匹配等于每加一个服务就要回头改一次判断；而用户手配的服务不该凭空收到额外参数，
+ * 那会让它们的入参 schema 校验直接失败。</p>
  */
-final class BuiltinBrowserToolSessionBinder {
+final class HostMcpToolSessionBinder {
 
-    private static final String BUILTIN_BROWSER_SERVER = "lingxi-browser";
     private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
 
-    private BuiltinBrowserToolSessionBinder() {
+    private HostMcpToolSessionBinder() {
     }
 
     static List<ToolDefinition<? extends ToolExecutor>> wrap(
-            String serverName, List<ToolDefinition<? extends ToolExecutor>> tools) {
-        if (!BUILTIN_BROWSER_SERVER.equals(serverName) || tools == null || tools.isEmpty()) {
+            Mcp owner, List<ToolDefinition<? extends ToolExecutor>> tools) {
+        if (owner == null || !owner.hostOwned() || tools == null || tools.isEmpty()) {
             return tools;
         }
-        return tools.stream().map(BuiltinBrowserToolSessionBinder::wrapTool).toList();
+        return tools.stream().map(HostMcpToolSessionBinder::wrapTool).toList();
     }
 
     private static ToolDefinition<? extends ToolExecutor> wrapTool(ToolDefinition<? extends ToolExecutor> def) {
