@@ -11,12 +11,23 @@ import {
 } from '../../../utils/shortcuts';
 import {listShortcuts} from '../../../shortcuts/actionRegistry';
 import LxInput from '../../../components/common/LxInput.vue';
+import {useMemoryCapacity} from './useMemoryCapacity';
 
 const {
   copy, config, styles, draft, loading, saving, error, saved, dirty,
   shortcutConflicts, shortcutsBlocked, shortcutGroups, shortcutLabel, shortcutDefaultKeys,
   systemShortcutFailures, load, save,
 } = usePersonalizationTab();
+/**
+ * 记忆容量独立于本页表单：它是单字段即时保存，不参与上面的「保存更改」，
+ * 因此也不受表单 saving/loading 的禁用影响。
+ */
+const {
+  entriesDraft: memoryEntriesDraft, tokensDraft: memoryTokensDraft,
+  entriesError: memoryEntriesError, tokensError: memoryTokensError,
+  entriesDisabled: memoryEntriesDisabled, tokensDisabled: memoryTokensDisabled,
+  saveEntries: saveMemoryEntries, saveTokens: saveMemoryTokens,
+} = useMemoryCapacity();
 const CUSTOM_STYLE = '';
 const customStyle = ref(false);
 const styleOptions = computed(() => [
@@ -260,6 +271,56 @@ async function submit() {
         </div>
       </fieldset>
     </form>
+
+    <!-- 记忆容量：单字段即时保存，不参与上面的表单提交，也不受其禁用状态影响 -->
+    <section v-if="!loading || config" class="personalization-card space-y-3" data-testid="wiki-capacity-card">
+      <div>
+        <span class="text-xs font-semibold text-lx-primary-soft">{{ copy.memory }}</span>
+        <p class="mt-1.5 text-xs leading-relaxed text-lx-muted">{{ copy.memoryHint }}</p>
+      </div>
+      <div class="identity-row items-start">
+        <div class="min-w-0">
+          <span class="text-xs text-lx-primary-soft">{{ copy.memoryEntries }}</span>
+          <p class="mt-1 text-xs leading-relaxed text-lx-muted">{{ copy.memoryEntriesHint }}</p>
+        </div>
+        <LxInput
+          id="personalization-wiki-max-entries"
+          v-model="memoryEntriesDraft"
+          type="number"
+          min="1"
+          max="200"
+          step="1"
+          :label="copy.memoryEntries"
+          :disabled="memoryEntriesDisabled"
+          data-testid="wiki-max-entries"
+          align="right"
+          class="identity-control tabular-nums"
+          @change="saveMemoryEntries"
+        />
+      </div>
+      <p v-if="memoryEntriesError" role="alert" class="text-xs text-lx-danger dark:text-lx-danger">{{ memoryEntriesError }}</p>
+      <div class="identity-row items-start">
+        <div class="min-w-0">
+          <span class="text-xs text-lx-primary-soft">{{ copy.memoryTokens }}</span>
+          <p class="mt-1 text-xs leading-relaxed text-lx-muted">{{ copy.memoryTokensHint }}</p>
+        </div>
+        <LxInput
+          id="personalization-wiki-max-tokens"
+          v-model="memoryTokensDraft"
+          type="number"
+          min="200"
+          max="100000"
+          step="1"
+          :label="copy.memoryTokens"
+          :disabled="memoryTokensDisabled"
+          data-testid="wiki-max-tokens"
+          align="right"
+          class="identity-control tabular-nums"
+          @change="saveMemoryTokens"
+        />
+      </div>
+      <p v-if="memoryTokensError" role="alert" class="text-xs text-lx-danger dark:text-lx-danger">{{ memoryTokensError }}</p>
+    </section>
   </div>
 </template>
 

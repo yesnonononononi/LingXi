@@ -41,14 +41,6 @@ const {
   imageLimitDraft,
   chooseImage,
   saveImageLimit,
-  wikiEntriesDraft,
-  wikiTokensDraft,
-  wikiEntriesError,
-  wikiTokensError,
-  wikiEntriesDisabled,
-  wikiTokensDisabled,
-  saveWikiMaxEntries,
-  saveWikiMaxTokens,
   params,
   loading,
   loadError,
@@ -185,58 +177,6 @@ const maxTokensFill = computed(() => {
               </button>
             </div>
           </div>
-        </div>
-      </section>
-
-      <!-- 记忆容量：项目 wiki 的两项容量上限，各自单字段保存 -->
-      <section :class="cardClass" data-testid="wiki-capacity-card">
-        <div class="px-4 py-3.5 space-y-2.5">
-          <div class="min-w-0">
-            <h5 class="text-xs font-medium text-lx-primary-soft truncate">{{ t('settings.compaction.wikiCapacityTitle') }}</h5>
-            <p :class="[hintClass, 'mt-0.5']">{{ t('settings.compaction.wikiCapacityHelp') }}</p>
-          </div>
-
-          <div class="flex items-center justify-between gap-4 rounded-xl border border-lx-border-faint bg-lx-field-bg dark:bg-lx-surface-sunken px-3.5 py-2.5">
-            <div class="min-w-0">
-              <label :for="`${id}-wiki-max-entries`" class="block text-xs font-medium text-lx-secondary">{{ t('settings.compaction.wikiMaxEntries') }}</label>
-              <p :class="[hintClass, 'mt-0.5']">{{ t('settings.compaction.wikiMaxEntriesHelp') }}</p>
-            </div>
-            <LxInput
-              :id="`${id}-wiki-max-entries`"
-              v-model="wikiEntriesDraft"
-              type="number"
-              min="1"
-              max="200"
-              step="1"
-              :disabled="wikiEntriesDisabled"
-              data-testid="wiki-max-entries"
-              align="right"
-              class="h-9 w-24 shrink-0 tabular-nums"
-              @change="saveWikiMaxEntries"
-            />
-          </div>
-          <p v-if="wikiEntriesError" class="text-lx-fs-sm text-lx-danger" role="alert">{{ wikiEntriesError }}</p>
-
-          <div class="flex items-center justify-between gap-4 rounded-xl border border-lx-border-faint bg-lx-field-bg dark:bg-lx-surface-sunken px-3.5 py-2.5">
-            <div class="min-w-0">
-              <label :for="`${id}-wiki-max-tokens`" class="block text-xs font-medium text-lx-secondary">{{ t('settings.compaction.wikiMaxTokens') }}</label>
-              <p :class="[hintClass, 'mt-0.5']">{{ t('settings.compaction.wikiMaxTokensHelp') }}</p>
-            </div>
-            <LxInput
-              :id="`${id}-wiki-max-tokens`"
-              v-model="wikiTokensDraft"
-              type="number"
-              min="200"
-              max="100000"
-              step="1"
-              :disabled="wikiTokensDisabled"
-              data-testid="wiki-max-tokens"
-              align="right"
-              class="h-9 w-24 shrink-0 tabular-nums"
-              @change="saveWikiMaxTokens"
-            />
-          </div>
-          <p v-if="wikiTokensError" class="text-lx-fs-sm text-lx-danger" role="alert">{{ wikiTokensError }}</p>
         </div>
       </section>
 
