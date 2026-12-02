@@ -32,7 +32,7 @@ class LocalDevelopmentLauncherTest {
              MockedConstruction<ApplicationHome> homes = mockConstruction(ApplicationHome.class,
                      (home, construction) -> when(home.getSource()).thenReturn(temporary.toFile()))) {
             LingXiApplication.main(new String[0]);
-            verify(applications.constructed().getFirst()).setAdditionalProfiles("dev", "local");
+            verify(applications.constructed().getFirst()).setAdditionalProfiles("dev");
         }
     }
 
@@ -91,6 +91,7 @@ class LocalDevelopmentLauncherTest {
         LocalDevelopmentLauncher.configure(application, Files.createFile(temporary.resolve("app.jar")).toFile());
 
         try (ConfigurableApplicationContext context = application.run(
+                "--spring.profiles.active=prod",
                 "--user.home=" + temporary.resolve("packaged-home"),
                 "--spring.main.web-application-type=none", "--spring.main.banner-mode=off")) {
             assertEquals("8088", context.getEnvironment().getProperty("server.port"));

@@ -197,11 +197,10 @@ class McpLoggingTest {
         assertFalse(Files.exists(logDirectory.resolve("backend-dev.log")));
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"local", "dev"})
-    void devProfilesEnableDevInfoFileWithoutLogbackWarnings(String profile) throws Exception {
-        Path profileDir = logDirectory.resolve(profile);
-        LoggerContext devContext = configureContext(profileDir, profile);
+    @Test
+    void devProfileEnablesDevInfoFileWithoutLogbackWarnings() throws Exception {
+        Path profileDir = logDirectory.resolve("dev");
+        LoggerContext devContext = configureContext(profileDir, "dev");
         try {
             assertNoLogbackWarnings(devContext);
             Logger root = devContext.getLogger(Logger.ROOT_LOGGER_NAME);

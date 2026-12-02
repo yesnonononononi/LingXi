@@ -8,8 +8,8 @@ spring:
       max-file-size: 10MB
       max-request-size: 12MB
   datasource:
-    # 用户名密码都为空
-    url: jdbc:h2:file:${lingxi.data.dir}/lingxi-h2;DB_CLOSE_ON_EXIT=FALSE;FILE_LOCK=FS;AUTO_SERVER=FALSE;WRITE_DELAY=0;TRACE_LEVEL_FILE=0;INIT=SET TIME ZONE 'UTC'
+    # 连接串按档位分开放置：开发档见 application-dev.yaml（H2 混合模式），发版档见 application-prod.yaml（单实例独占）。
+    # 基础配置不写 url，避免两处口径各说一套；用户名密码都为空。
     driver-class-name: org.h2.Driver
     druid:
       # 写入竞争由约束和事务重试裁决，避免通过扩大连接池堆积等待。
@@ -133,7 +133,6 @@ lingxi:
       5. 不记录请求复述、无价值输出、未经验证的推测；用户级记忆与单篇模块 wiki 采用高低水位管理（用户级上限 ${lingxi.memory.user.max-tokens} token；单篇模块 wiki 上限由设置项决定，默认 ${lingxi.memory.wiki.max-tokens:3000} token，具体值以 write_wiki 回执里的 maxTokens 为准；超出后一次压缩/精简至上限的 ${lingxi.memory.compact-target-percent:75}% 低水位，避免贴线频繁触发：用户级记忆自动触发单次旁路精简，模块 wiki 由主模型精简或按子域拆分）；详细过程留在工作记忆中。
       6. 项目 AGENTS.md 是项目公约，遵循其约束，未经授权不得修改；当前有效指令及已验证事实优先于旧记忆。
       7. 未指定项目时跳过项目 wiki 和工作记忆，仍可继续交流；不得用进程启动目录或 IDE 目录冒充项目目录。
-      8. 旧 .lingxi/memory/consistent/memory.md 和 .lingxi/wikis 仅作为迁移来源；遇到相关旧记忆时核实并按模块提炼到新目录，保留来源，不再继续维护旧项目单文件。
   tool:
     concurrent-tool-limit: 10 # 并发工具调用限制
   # AgentRequest.systemPrompt，框架只负责逐字渲染它。人设原本放在框架的

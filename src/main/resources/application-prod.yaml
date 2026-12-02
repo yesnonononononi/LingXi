@@ -1,0 +1,6 @@
+# 发版档：Electron 打包态以 --spring.profiles.active=prod 拉起后端（见 frontend/electron/backend.cjs）。
+# 数据源口径与开发档的唯一差异在这里：发版不开启 H2 server，单进程以文件锁独占库文件，
+# 外部工具无法（也不允许）在运行时并发连接；开发档的混合模式见 application-dev.yaml。
+spring:
+  datasource:
+    url: jdbc:h2:file:${lingxi.data.dir}/lingxi-h2;DB_CLOSE_ON_EXIT=FALSE;FILE_LOCK=FS;AUTO_SERVER=FALSE;WRITE_DELAY=0;TRACE_LEVEL_FILE=0;INIT=SET TIME ZONE 'UTC'

@@ -1,10 +1,35 @@
+# 源码 / IDE 运行档：由 LocalDevelopmentLauncher 激活，安装包不启用（安装包走 application-prod.yaml）。
+# 项目根目录下的 .lingxi/development 承接开发期数据、日志、Skill 与用户配置，与真实安装环境完全隔离。
 server:
-  port: 8088
-lingxi:
-  sandbox:
-    # 本机开发资源由 npm run sandbox:dev 准备，部署时可用环境变量覆盖。
-    application-directory: ${LINGXI_SANDBOX_APPLICATION_DIRECTORY:${user.dir}}
-    state-directory: ${LINGXI_SANDBOX_STATE_DIRECTORY:${user.home}/.lingxi/sandbox}
-    startup-timeout: 30s
-    file-timeout: 30s
+  port: 8089
 
+spring:
+  datasource:
+    # 开发档启用 H2 混合模式（AUTO_SERVER=TRUE），允许后端运行时由 IDEA / CLI 等外部工具并发查库；
+    # H2 要求 AUTO_SERVER=TRUE 使用默认文件锁，不能与 FILE_LOCK=FS、DB_CLOSE_ON_EXIT=FALSE 共存。
+    url: jdbc:h2:file:${lingxi.data.dir}/lingxi-h2;AUTO_SERVER=TRUE;WRITE_DELAY=0;TRACE_LEVEL_FILE=0;INIT=SET TIME ZONE 'UTC'
+
+lingxi:
+  development:
+    directory: ${user.dir}/.lingxi/development
+  data:
+    dir: ${lingxi.development.directory}/data
+  skill:
+    dir: ${lingxi.development.directory}/skill
+  log:
+    dir: ${lingxi.development.directory}/logs
+  sandbox:
+    state-directory: ${lingxi.development.directory}/sandbox
+  config:
+    settings:
+      path: ${lingxi.development.directory}/config/settings.json
+    mcp:
+      path: ${lingxi.development.directory}/config/mcp.json
+    model:
+      path: ${lingxi.development.directory}/config/models.json
+    provider:
+      path: ${lingxi.development.directory}/config/providers.json
+    personalization:
+      path: ${lingxi.development.directory}/config/personalization.json
+    sandbox-security:
+      directory: ${lingxi.development.directory}/config

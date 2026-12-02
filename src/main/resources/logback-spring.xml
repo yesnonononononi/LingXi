@@ -53,8 +53,8 @@
         <appender-ref ref="MCP_MESSAGE_ONLY"/>
     </logger>
 
-    <!-- 开发/本地模式额外将 INFO+ 全量日志落盘，便于审计旁路链路；不影响打包态与 WARN_ERROR_FILE。 -->
-    <springProfile name="local,dev">
+    <!-- 开发档额外将 INFO+ 全量日志落盘，便于审计旁路链路；不影响打包态与 WARN_ERROR_FILE。 -->
+    <springProfile name="dev">
         <appender name="DEV_INFO_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
             <file>${LOG_DIR}/backend-dev.log</file>
             <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
@@ -75,7 +75,7 @@
         </root>
     </springProfile>
 
-    <springProfile name="!local &amp; !dev">
+    <springProfile name="!dev">
         <root level="INFO">
             <appender-ref ref="CONSOLE"/>
             <appender-ref ref="WARN_ERROR_FILE"/>

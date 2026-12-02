@@ -167,10 +167,8 @@ async function start({ frontendRoot, isPackaged, executablePath, resourcesPath, 
     `--lingxi.log.dir=${process.env.LINGXI_LOG_DIR || logDir}`,
   ];
   // 数据库内置（SQLite 文件库 + sqlite-jdbc 自带各平台 JNI 原生库，用户机器不需要装任何数据库）。
-  // 传 LX_SPRING_PROFILE 环境变量可覆盖为其他 Spring profile（默认不传，走主配置）。
-  if (process.env.LX_SPRING_PROFILE) {
-    args.push(`--spring.profiles.active=${process.env.LX_SPRING_PROFILE}`);
-  }
+  // 打包态固定走发版档（单进程 H2、不开启 server）；传 LX_SPRING_PROFILE 环境变量可覆盖为其他档位。
+  args.push(`--spring.profiles.active=${process.env.LX_SPRING_PROFILE || 'prod'}`);
 
   logFn(`启动后端: ${layout.javaExe} ${args.join(' ')}`);
   logFn(`WARN/ERROR 日志目录: ${process.env.LINGXI_LOG_DIR || logDir}`);
