@@ -61,6 +61,10 @@ export const useUserConfigStore = defineStore('userConfig', () => {
   const subAgentMode = ref<boolean>(false);
   /** 执行收口后是否旁路自动沉淀记忆（后端 user_configs.auto_memory_distill）。 */
   const autoMemoryDistill = ref<boolean>(false);
+  /** 项目 wiki 目录最多展示的篇数（后端已归一，缺省 30）。 */
+  const wikiMaxEntries = ref<number | null>(null);
+  /** 单篇项目 wiki 的高水位 token 上限（后端已归一，缺省 3000）。 */
+  const wikiMaxTokens = ref<number | null>(null);
   /** 文本旁路模型（关联 model_config.id）；null 表示未配置，所有旁路功能一律跳过。 */
   const bypassModelId = ref<string | number | null>(null);
   /** 旁路开关：上下文压缩。 */
@@ -157,6 +161,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     teamSize.value = config?.teamSize ?? null;
     subAgentMode.value = config?.subAgentMode === true;
     autoMemoryDistill.value = config?.autoMemoryDistill === true;
+    wikiMaxEntries.value = config?.wikiMaxEntries ?? null;
+    wikiMaxTokens.value = config?.wikiMaxTokens ?? null;
     bypassModelId.value = config?.bypassModelId ?? null;
     bypassCompaction.value = config?.bypassCompaction === true;
     bypassPrediction.value = config?.bypassPrediction === true;
@@ -240,6 +246,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     | 'teamSize'
     | 'subAgentMode'
     | 'autoMemoryDistill'
+    | 'wikiMaxEntries'
+    | 'wikiMaxTokens'
     | 'bypassModelId'
     | 'bypassCompaction'
     | 'bypassPrediction'
@@ -268,6 +276,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
       case 'teamSize': return teamSize.value;
       case 'subAgentMode': return subAgentMode.value;
       case 'autoMemoryDistill': return autoMemoryDistill.value;
+      case 'wikiMaxEntries': return wikiMaxEntries.value;
+      case 'wikiMaxTokens': return wikiMaxTokens.value;
       case 'bypassModelId': return bypassModelId.value;
       case 'bypassCompaction': return bypassCompaction.value;
       case 'bypassPrediction': return bypassPrediction.value;
@@ -298,6 +308,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
       case 'teamSize': teamSize.value = value as number | null; break;
       case 'subAgentMode': subAgentMode.value = value as boolean; break;
       case 'autoMemoryDistill': autoMemoryDistill.value = value as boolean; break;
+      case 'wikiMaxEntries': wikiMaxEntries.value = value as number | null; break;
+      case 'wikiMaxTokens': wikiMaxTokens.value = value as number | null; break;
       case 'bypassModelId': bypassModelId.value = value as string | number | null; break;
       case 'bypassCompaction': bypassCompaction.value = value as boolean; break;
       case 'bypassPrediction': bypassPrediction.value = value as boolean; break;
@@ -462,6 +474,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     teamSize,
     subAgentMode,
     autoMemoryDistill,
+    wikiMaxEntries,
+    wikiMaxTokens,
     bypassModelId,
     bypassCompaction,
     bypassPrediction,

@@ -176,6 +176,55 @@ export function useCompactionTab() {
     imageLimitDraft.value = store.imageGenerationMaxCalls == null ? '' : String(store.imageGenerationMaxCalls);
   }
 
+  // ---- 项目 wiki 容量（两个独立数值，各自单字段保存） ----
+  /** 目录最多展示篇数的输入草稿：与 store 生效值单向同步，保存成功后回填。 */
+  const wikiEntriesDraft = ref('');
+  /** 单篇 wiki 高水位 token 上限的输入草稿。 */
+  const wikiTokensDraft = ref('');
+  const wikiEntriesError = ref('');
+  const wikiTokensError = ref('');
+  watch(() => store.wikiMaxEntries, value => {
+    wikiEntriesDraft.value = value == null ? '' : String(value);
+  }, {immediate: true});
+  watch(() => store.wikiMaxTokens, value => {
+    wikiTokensDraft.value = value == null ? '' : String(value);
+  }, {immediate: true});
+
+  const wikiEntriesDisabled = computed(() => !store.loaded || loading.value || store.savingKeys.has('wikiMaxEntries'));
+  const wikiTokensDisabled = computed(() => !store.loaded || loading.value || store.savingKeys.has('wikiMaxTokens'));
+
+  /** 保存「目录最多展示篇数」：范围 1~200。 */
+  async function saveWikiMaxEntries() {
+    if (wikiEntriesDisabled.value) return;
+    wikiEntriesError.value = '';
+    const raw = String(wikiEntriesDraft.value ?? '');
+    const value = Number(raw);
+    if (raw.trim() === '' || !Number.isInteger(value) || value < 1 || value > 200) {
+      wikiEntriesError.value = t('settings.compaction.wikiMaxEntriesError');
+      return;
+    }
+    if (!await store.patch('wikiMaxEntries', value, {wikiMaxEntries: value})) {
+      wikiEntriesError.value = t('settings.compaction.saveFailed');
+    }
+    wikiEntriesDraft.value = store.wikiMaxEntries == null ? '' : String(store.wikiMaxEntries);
+  }
+
+  /** 保存「单篇高水位 token 上限」：范围 200~100000。 */
+  async function saveWikiMaxTokens() {
+    if (wikiTokensDisabled.value) return;
+    wikiTokensError.value = '';
+    const raw = String(wikiTokensDraft.value ?? '');
+    const value = Number(raw);
+    if (raw.trim() === '' || !Number.isInteger(value) || value < 200 || value > 100000) {
+      wikiTokensError.value = t('settings.compaction.wikiMaxTokensError');
+      return;
+    }
+    if (!await store.patch('wikiMaxTokens', value, {wikiMaxTokens: value})) {
+      wikiTokensError.value = t('settings.compaction.saveFailed');
+    }
+    wikiTokensDraft.value = store.wikiMaxTokens == null ? '' : String(store.wikiMaxTokens);
+  }
+
   async function load() {
     loading.value = true;
     loadError.value = '';
@@ -216,6 +265,8 @@ export function useCompactionTab() {
     bypassSwitches, bypassNotConfigured, switchError, readyModelsEmpty,
     imageSelectedId, imageOptions, imageUnavailable, imageDisabled, imageSaveError,
     imageLimitDraft, chooseImage, saveImageLimit,
+    wikiEntriesDraft, wikiTokensDraft, wikiEntriesError, wikiTokensError,
+    wikiEntriesDisabled, wikiTokensDisabled, saveWikiMaxEntries, saveWikiMaxTokens,
     params, loading, loadError, paramsError, saveError, load,
   };
 }

@@ -905,6 +905,14 @@ export interface UserConfigVO {
   subAgentMode?: boolean;
   /** 执行收口后是否旁路自动沉淀记忆（默认 false）。 */
   autoMemoryDistill?: boolean;
+  /**
+   * 项目 wiki 目录最多展示的篇数（已是生效值，缺省 30）。
+   *
+   * <p>同时是「是否需要合并」的判据：只有当前篇数超过该值才会在上下文里提示合并。</p>
+   */
+  wikiMaxEntries?: number | null;
+  /** 单篇项目 wiki 的高水位 token 上限（已是生效值，缺省 3000）：写入超过它时只在回执里提醒精简/拆分。 */
+  wikiMaxTokens?: number | null;
 }
 
 /**

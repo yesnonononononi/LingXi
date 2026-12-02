@@ -10,6 +10,9 @@ import com.summit.core.tool.ToolExecution;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.tools.application.port.ToolCatalog;
+import com.summit.dp.user_configs.application.service.SettingsProvider;
+import com.summit.dp.user_configs.application.vo.SettingsView;
+import com.summit.dp.workflow.infrastructure.memory.MemorySettings;
 import com.summit.dp.workflow.infrastructure.tools.config.AnnotatedToolTestDefinitions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -27,6 +30,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.*;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -48,6 +52,13 @@ class MemoryWikiToolTest {
                     "lingxi.memory.wiki.relative-location=knowledge",
                     "lingxi.memory.project.relative-location=.lingxi/memory/consistent/memory.md");
             context.registerBean(ObjectMapper.class, () -> new ObjectMapper());
+            // wiki 目录与容量缺省由 MemorySettings 提供；设置行读取入口给一个空实现，容量回落 yaml 缺省。
+            context.registerBean(MemorySettings.class, () -> {
+                MemorySettings settings = new MemorySettings();
+                settings.getWiki().setRelativeLocation("knowledge");
+                return settings;
+            });
+            context.registerBean(SettingsProvider.class, () -> Optional::<SettingsView>empty);
             context.register(MemoryWikiIndexCache.class, MemoryWikiManager.class, MemoryWikiLoader.class);
             context.refresh();
 
@@ -141,10 +152,10 @@ class MemoryWikiToolTest {
         assertTrue(catalog.isSuccess(), catalog.getToolOutput());
         JsonNode listing = mapper.readTree(catalog.getToolOutput());
         assertEquals(35, listing.path("total").asInt());
-        assertEquals(MemoryWikiLimits.MAX_ENTRIES, listing.path("returned").asInt());
-        assertEquals(MemoryWikiLimits.MAX_ENTRIES, listing.path("wikis").size());
+        assertEquals(MemorySettings.DEFAULT_WIKI_MAX_ENTRIES, listing.path("returned").asInt());
+        assertEquals(MemorySettings.DEFAULT_WIKI_MAX_ENTRIES, listing.path("wikis").size());
         assertEquals("module-00.md", listing.path("wikis").get(0).asText());
-        assertEquals("module-29.md", listing.path("wikis").get(MemoryWikiLimits.MAX_ENTRIES - 1).asText());
+        assertEquals("module-29.md", listing.path("wikis").get(MemorySettings.DEFAULT_WIKI_MAX_ENTRIES - 1).asText());
         assertFalse(catalog.getToolOutput().contains("module-30.md"));
         assertTrue(catalog.getToolOutput().length() <= MemoryWikiLimits.MAX_CATALOG_CHARS);
         assertTrue(listing.path("mergeReminder").asText().contains("35"),

@@ -75,7 +75,7 @@ class MemoryWikiWriterTest {
     @Test
     void returnsOverLimitCatalogAndSimilarNameWarningsWithoutBlockingWrite() throws Exception {
         Path wikiDir = Files.createDirectories(project.resolve(".lingxi/memory/wiki"));
-        for (int i = 0; i < MemoryWikiLimits.MAX_ENTRIES; i++) {
+        for (int i = 0; i < MemorySettings.DEFAULT_WIKI_MAX_ENTRIES; i++) {
             Files.writeString(wikiDir.resolve("module-%02d.md".formatted(i)), "旧模块", StandardCharsets.UTF_8);
         }
         Files.writeString(wikiDir.resolve("Token审计.md"), "已有审计模块", StandardCharsets.UTF_8);

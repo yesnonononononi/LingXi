@@ -80,9 +80,9 @@ class MemoryWikiSearchTest {
     @Test
     void catalogAlsoBoundsLongPathsAndEscapedNames() throws Exception {
         List<String> names = IntStream.range(0, 50).mapToObj(index -> "deep/" + "\\\"".repeat(150) + index + ".md").toList();
-        List<String> loaded = MemoryWikiLimits.limitNames(names);
+        List<String> loaded = MemoryWikiLimits.limitNames(names, MemoryWikiLimits.MAX_SEARCH_RESULTS);
         assertFalse(loaded.isEmpty());
-        assertTrue(loaded.size() < MemoryWikiLimits.MAX_ENTRIES);
+        assertTrue(loaded.size() < MemoryWikiLimits.MAX_SEARCH_RESULTS);
         assertTrue(json.writeValueAsString(loaded).length() <= MemoryWikiLimits.MAX_CATALOG_CHARS);
         assertTrue(names.containsAll(loaded));
     }

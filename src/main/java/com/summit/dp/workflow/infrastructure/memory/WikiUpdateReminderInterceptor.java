@@ -15,6 +15,8 @@ import com.summit.dp.execution.ExecutionEventMetadata;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.tools.application.port.ToolCatalog;
+import com.summit.dp.user_configs.application.service.SettingsProvider;
+import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.summit.dp.user_configs.domain.model.BypassFeature;
 import com.summit.dp.workflow.application.turn.TurnBodyAnchorRecorder;
 import lombok.RequiredArgsConstructor;
@@ -49,6 +51,8 @@ public class WikiUpdateReminderInterceptor implements LoopInterceptor {
     private final MemorySettings settings;
     private final SessionRepository sessionRepository;
     private final TurnBodyAnchorRecorder bodyAnchorRecorder;
+    /** 单篇 wiki 上限可被用户在设置里改，提醒文案的目标值必须读同一处，否则与写入回执对不上。 */
+    private final SettingsProvider settingsProvider;
 
     /** 排在清单提醒（-600）之后、目标验收（-100）之前，仅作为尽力而为的轻提醒。 */
     @Override
@@ -149,7 +153,9 @@ public class WikiUpdateReminderInterceptor implements LoopInterceptor {
     }
 
     private String reminderText() {
-        return REMINDER_TEMPLATE.formatted(settings.compactTargetTokens(settings.effectiveWikiMaxTokens()));
+        int wikiMaxTokens = settingsProvider.current().map(SettingsView::wikiMaxTokens)
+                .orElseGet(settings::effectiveWikiMaxTokens);
+        return REMINDER_TEMPLATE.formatted(settings.compactTargetTokens(wikiMaxTokens));
     }
 
     /** 具备任一 wiki 写入能力即可提醒：整篇用 {@code write_wiki}，局部用 {@code edit_wiki}。 */

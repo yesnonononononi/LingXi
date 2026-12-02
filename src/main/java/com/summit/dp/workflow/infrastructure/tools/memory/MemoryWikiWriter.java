@@ -37,7 +37,7 @@ import java.io.IOException;
         name = ToolCatalog.WRITE_WIKI,
         description = "创建、覆盖或追加当前项目的记忆 wiki（自动刷新项目 wiki 索引）。"
                 + "整篇重写用 OVERRIDE，增量用 APPEND，新建用 CREATE；只改既有正文的一小段请用 edit_wiki，不必重吐全文。"
-                + "返回写入摘要、增删行数与 warnings 提醒（单篇超限、目录超 30 篇、疑似重名等）。",
+                + "返回写入摘要、增删行数与 warnings 提醒（单篇超限、目录超条数上限、疑似重名等）。",
         executor = MemoryWikiWriter.class,
         parameters = @ObjectValue(
                 properties = {

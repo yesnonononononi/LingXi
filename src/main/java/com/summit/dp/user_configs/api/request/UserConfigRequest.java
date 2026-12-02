@@ -97,6 +97,11 @@ public class UserConfigRequest {
     /** 最大重试间隔毫秒数（不传保持原值） */
     private Integer modelMaxRetryDelayMs;
 
+    /** 项目 wiki 篇数上限（不传保持原值） */
+    private Integer wikiMaxEntries;
+    /** 单篇 wiki 高水位 token 上限（不传保持原值） */
+    private Integer wikiMaxTokens;
+
     /** 插件启停与 single 槽位仲裁偏好 JSON（显式带上才改，不带保持原值） */
     private String pluginPrefsJson;
     private boolean pluginPrefsJsonPresent;

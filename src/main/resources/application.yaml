@@ -8,7 +8,7 @@ spring:
       max-file-size: 10MB
       max-request-size: 12MB
   datasource:
-    # 库与 checkpoints 必须一起备份；旧 SQLite 数据需要先离线迁移。
+    # 用户名密码都为空
     url: jdbc:h2:file:${lingxi.data.dir}/lingxi-h2;DB_CLOSE_ON_EXIT=FALSE;FILE_LOCK=FS;AUTO_SERVER=FALSE;WRITE_DELAY=0;TRACE_LEVEL_FILE=0;INIT=SET TIME ZONE 'UTC'
     driver-class-name: org.h2.Driver
     druid:
@@ -108,7 +108,10 @@ lingxi:
     wiki:
       relative-location: .lingxi/memory/wiki
       # 单篇 wiki 软上限与用户级记忆上限保持一致：超过高水位上限时在 write_wiki 回执里提醒主模型一次精简至低水位或按子域拆分，不触发旁路改写。
+      # 用户在设置里可以覆盖这两项（settings.json 的 wikiMaxTokens / wikiMaxEntries），设置行优先、这里只作缺省。
       max-tokens: ${lingxi.memory.user.max-tokens:3000}
+      # 目录篇数上限：系统提示词里最多列出多少篇，以及超过多少篇才在写入回执里提示合并。
+      max-entries: 30
     agents:
       # 项目公约注入上限：超出即按行截断，并在正文末尾告知模型已截断、剩余部分自行读文件。
       max-tokens: 3000
@@ -116,18 +119,18 @@ lingxi:
       relative-location: .lingxi/memory/work
     distill:
       # 执行收口后旁路记忆沉淀的工具调用触发阈值（无文件编辑且工具调用数低于该值时跳过）。
-      min-tool-calls: 20
+      min-tool-calls: 30
     instructions: |
       记忆分为三层，目录分开存放：
       1. 用户级记忆：${lingxi.memory.user.location}，保存跨项目的用户偏好、经验及稳定约定（跨项目自动注入上下文；用户明确要求记住跨项目偏好时可使用 write_user_memory 写入）。
       2. 项目 wiki：工作区目录/${lingxi.memory.wiki.relative-location}/模块名.md，替代原来的项目级长期记忆单文件。每个值得长期记忆的模块维护一个 wiki，按模块名.md 命名，记录模块职责、关键入口、架构决策、约束、已验证事实和踩坑经验。
       3. 工作记忆：工作区目录/${lingxi.memory.work.relative-location}/yyyy-MM-dd.md，按日期记录进度、临时决策、阻塞及待办。
       读写规则：
-      1. 本次系统提示词最多提供 30 条 wiki 目录，不预载正文；目录不完整时使用 search_wiki 按关键词检索全部模块，再用 load_memory 按 wikiName 读取正文；大篇 wiki 可传 startLine/endLine 分段读取。搜索最多返回 30 条，可进一步缩小关键词。
+      1. 本次系统提示词按设置的篇数上限提供 wiki 目录（默认 30 条，可在设置里调整），不预载正文；目录不完整时使用 search_wiki 按关键词检索全部模块，再用 load_memory 按 wikiName 读取正文；大篇 wiki 可传 startLine/endLine 分段读取。搜索最多返回 30 条，可进一步缩小关键词。
       2. 任务依赖相关模块时先读取已有 wiki；模块产生值得长期保留的知识时，优先用 write_wiki 更新对应模块名.md（整篇重写 OVERRIDE、增量 APPEND、新建 CREATE，自动刷新索引并返回超限/重名提醒）；只改其中一小段用 edit_wiki（按 type/anchor/oldText/newText 定位，语义同 edit_file，不必重吐全文）；合并、去重、清理失效内容，不把所有模块继续堆在一个 memory.md 中。
       3. 承接项目任务或开启新会话时，先按需查看当天工作记忆（路径见上方目录约定），了解近期进度、临时决策与待办，避免重复排查。
       4. 稳定的项目知识从每日工作记忆提炼到模块 wiki；跨项目的用户偏好提炼到用户级记忆，避免重复记录同一事实。
-      5. 不记录请求复述、无价值输出、未经验证的推测；用户级记忆与单篇模块 wiki 采用高低水位管理（高水位上限均为 ${lingxi.memory.user.max-tokens} token，超出后一次压缩/精简至上限的 ${lingxi.memory.compact-target-percent:75}% 低水位，避免贴线频繁触发：用户级记忆自动触发单次旁路精简，模块 wiki 由主模型精简或按子域拆分）；详细过程留在工作记忆中。
+      5. 不记录请求复述、无价值输出、未经验证的推测；用户级记忆与单篇模块 wiki 采用高低水位管理（用户级上限 ${lingxi.memory.user.max-tokens} token；单篇模块 wiki 上限由设置项决定，默认 ${lingxi.memory.wiki.max-tokens:3000} token，具体值以 write_wiki 回执里的 maxTokens 为准；超出后一次压缩/精简至上限的 ${lingxi.memory.compact-target-percent:75}% 低水位，避免贴线频繁触发：用户级记忆自动触发单次旁路精简，模块 wiki 由主模型精简或按子域拆分）；详细过程留在工作记忆中。
       6. 项目 AGENTS.md 是项目公约，遵循其约束，未经授权不得修改；当前有效指令及已验证事实优先于旧记忆。
       7. 未指定项目时跳过项目 wiki 和工作记忆，仍可继续交流；不得用进程启动目录或 IDE 目录冒充项目目录。
       8. 旧 .lingxi/memory/consistent/memory.md 和 .lingxi/wikis 仅作为迁移来源；遇到相关旧记忆时核实并按模块提炼到新目录，保留来源，不再继续维护旧项目单文件。

@@ -80,6 +80,12 @@ public class UserConfig {
     /** 团队规模上限的合法区间：0 人团队没有意义，无上限则等于没设防。 */
     public static final int MIN_TEAM_SIZE = 1;
     public static final int MAX_TEAM_SIZE = 50;
+    /** 项目 wiki 篇数上限的合法区间：低于 1 等于关掉目录，过高则提示词里的目录预算失控。 */
+    public static final int MIN_WIKI_MAX_ENTRIES = 1;
+    public static final int MAX_WIKI_MAX_ENTRIES = 200;
+    /** 单篇 wiki 高水位 token 的合法区间：低于 200 装不下一段模块知识，过高则分段读取成本失控。 */
+    public static final int MIN_WIKI_MAX_TOKENS = 200;
+    public static final int MAX_WIKI_MAX_TOKENS = 100_000;
 
     private final Long id;
 
@@ -185,6 +191,21 @@ public class UserConfig {
 
     /** 插件启停与 single 槽位仲裁偏好 JSON。 */
     private String pluginPrefsJson;
+
+    /**
+     * 项目 wiki 目录篇数上限：系统提示词里最多列出多少篇、超过多少篇才提示合并。
+     *
+     * <p>空值表示未设置，由配置项 {@code lingxi.memory.wiki.max-entries} 兜底 ——
+     * 与 {@code skillDir}/{@code teamSize} 同一套「yaml 只作缺省、设置行才是真源」口径。</p>
+     */
+    private Integer wikiMaxEntries;
+
+    /**
+     * 单篇项目 wiki 的高水位 token 上限：超出后写入回执会提醒精简或拆分（只提醒，不阻断写入）。
+     *
+     * <p>空值表示未设置，由配置项 {@code lingxi.memory.wiki.max-tokens} 兜底。</p>
+     */
+    private Integer wikiMaxTokens;
 
 
     private Integer status;
@@ -440,6 +461,26 @@ public class UserConfig {
             throw new IllegalArgumentException("团队规模上限必须在 " + MIN_TEAM_SIZE + "~" + MAX_TEAM_SIZE + " 之间");
         }
         this.teamSize = teamSize;
+        update();
+    }
+
+    /** 项目 wiki 篇数上限：区间校验在领域侧收口，前端与接口层不再各写一份。 */
+    public void changeWikiMaxEntries(@NonNull Integer wikiMaxEntries) {
+        if (wikiMaxEntries < MIN_WIKI_MAX_ENTRIES || wikiMaxEntries > MAX_WIKI_MAX_ENTRIES) {
+            throw new IllegalArgumentException(
+                    "wiki 篇数上限必须在 " + MIN_WIKI_MAX_ENTRIES + "~" + MAX_WIKI_MAX_ENTRIES + " 之间");
+        }
+        this.wikiMaxEntries = wikiMaxEntries;
+        update();
+    }
+
+    /** 单篇 wiki 高水位 token 上限：同上，区间校验只在这里判一次。 */
+    public void changeWikiMaxTokens(@NonNull Integer wikiMaxTokens) {
+        if (wikiMaxTokens < MIN_WIKI_MAX_TOKENS || wikiMaxTokens > MAX_WIKI_MAX_TOKENS) {
+            throw new IllegalArgumentException(
+                    "单篇 wiki token 上限必须在 " + MIN_WIKI_MAX_TOKENS + "~" + MAX_WIKI_MAX_TOKENS + " 之间");
+        }
+        this.wikiMaxTokens = wikiMaxTokens;
         update();
     }
 

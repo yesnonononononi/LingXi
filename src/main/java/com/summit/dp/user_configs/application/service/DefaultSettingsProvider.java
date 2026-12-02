@@ -35,6 +35,19 @@ public class DefaultSettingsProvider implements SettingsProvider {
     /** 团队规模上限的 yaml 缺省。 */
     private final int defaultTeamSize;
 
+    /**
+     * 项目 wiki 篇数上限的 yaml 缺省。
+     *
+     * <p>只读同一个键 {@code lingxi.memory.wiki.max-entries}：真源在 yaml，这里仅在
+     * 「yaml 也没有」时兜住，避免设置行与消费方各算一套缺省。</p>
+     */
+    @Value("${lingxi.memory.wiki.max-entries:30}")
+    private int defaultWikiMaxEntries;
+
+    /** 单篇 wiki 高水位 token 的 yaml 缺省，与 {@code lingxi.memory.wiki.max-tokens} 同键。 */
+    @Value("${lingxi.memory.wiki.max-tokens:3000}")
+    private int defaultWikiMaxTokens;
+
     public DefaultSettingsProvider(UserConfigRepository userConfigRepository,
                                    @Value("${lingxi.skill.dir:}") String defaultSkillDir,
                                    @Value("${lingxi.team.max-member-size:10}") int defaultTeamSize) {
@@ -69,6 +82,10 @@ public class DefaultSettingsProvider implements SettingsProvider {
                 .reasoningEffort(effort == null ? null : effort.getValue())
                 .skillDir(effectiveSkillDir(config.getSkillDir()))
                 .teamSize(config.getTeamSize() == null ? defaultTeamSize : config.getTeamSize())
+                .wikiMaxEntries(config.getWikiMaxEntries() == null
+                        ? defaultWikiMaxEntries : config.getWikiMaxEntries())
+                .wikiMaxTokens(config.getWikiMaxTokens() == null
+                        ? defaultWikiMaxTokens : config.getWikiMaxTokens())
                 .bypass(toBypass(config))
                 .imageModelId(config.getImageModelId())
                 .imageGenerationMaxCalls(config.resolveImageGenerationMaxCalls())
@@ -99,6 +116,8 @@ public class DefaultSettingsProvider implements SettingsProvider {
                 .reasoningEffort(ReasoningEffort.LOW.getValue())
                 .skillDir(effectiveSkillDir(null))
                 .teamSize(defaultTeamSize)
+                .wikiMaxEntries(defaultWikiMaxEntries)
+                .wikiMaxTokens(defaultWikiMaxTokens)
                 .bypass(BypassSettings.disabled())
                 .imageGenerationMaxCalls(UserConfig.DEFAULT_IMAGE_GENERATION_MAX_CALLS)
                 .streamChat(UserConfig.DEFAULT_STREAM_CHAT)

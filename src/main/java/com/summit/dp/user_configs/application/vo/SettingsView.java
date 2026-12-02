@@ -35,6 +35,10 @@ public record SettingsView(
         String skillDir,
         /* 团队规模上限的生效值（已由设置行/yaml 缺省解析过）；不会为 null。 */
         Integer teamSize,
+        /* 项目 wiki 篇数上限的生效值（已由设置行/yaml 缺省解析过）；不会为 null。 */
+        Integer wikiMaxEntries,
+        /* 单篇 wiki 高水位 token 上限的生效值（已由设置行/yaml 缺省解析过）；不会为 null。 */
+        Integer wikiMaxTokens,
         /* 旁路配置：一个旁路模型 + 每个功能一个开关；已在投影时归一，不会为 null。 */
         BypassSettings bypass,
         /* 生图模型（关联 model_config.id）；null 表示未启用生图工具。 */

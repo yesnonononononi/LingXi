@@ -54,7 +54,8 @@ class WikiUpdateReminderInterceptorTest {
         when(sessionRepository.findById(1L))
                 .thenReturn(Optional.of(Session.builder().id(1L).rootSessionId(Session.ROOT_SESSION_ID).build()));
         bodyAnchorRecorder = mock(TurnBodyAnchorRecorder.class);
-        interceptor = new WikiUpdateReminderInterceptor(compactClient, settings, sessionRepository, bodyAnchorRecorder);
+        interceptor = new WikiUpdateReminderInterceptor(compactClient, settings, sessionRepository, bodyAnchorRecorder,
+                Optional::empty);
     }
 
     @Test

@@ -45,7 +45,7 @@ public class WikiWriteReportAssembler {
         int estimatedTokens = empty ? 0 : tokenEstimator.estimateText(finalContent);
         int maxTokens = manager.getMaxTokens();
         int lines = empty ? 0 : (int) finalContent.lines().count();
-        List<String> warnings = buildWarnings(outcome, estimatedTokens, maxTokens, manager.getCompactTargetTokens());
+        List<String> warnings = buildWarnings(outcome, estimatedTokens, manager);
 
         FileEditReport report = fileEditRecorder.record(execution, new FileMutation(
                 outcome.wikiName(),
@@ -63,17 +63,20 @@ public class WikiWriteReportAssembler {
                 ToolResultType.NORMAL, report.metadata());
     }
 
+    /** 容量两项都从管理器现取：用户在设置里改过之后，回执里的上限与低水位必须同步变化。 */
     private List<String> buildWarnings(MemoryWikiManager.WriteOutcome outcome, int estimatedTokens,
-                                       int maxTokens, int targetTokens) {
+                                       MemoryWikiManager manager) {
+        int maxTokens = manager.getMaxTokens();
+        int maxEntries = manager.getMaxEntries();
         List<String> warnings = new ArrayList<>();
         if (maxTokens > 0 && estimatedTokens > maxTokens) {
             warnings.add("【单篇 wiki 超限提醒】本次写入后估算 " + estimatedTokens + " token，已超过 " + maxTokens
-                    + " token 高水位上限；请一次精简至 " + targetTokens
+                    + " token 高水位上限；请一次精简至 " + manager.getCompactTargetTokens()
                     + " token 以内（低水位目标）或按子域拆分成多篇 wiki，避免后续每次写入反复超限。");
         }
-        if (outcome.created() && outcome.totalWikis() > MemoryWikiLimits.MAX_ENTRIES) {
-            warnings.add("【wiki 目录超限提醒】当前项目共有 " + outcome.totalWikis() + " 篇 wiki，超过默认目录上限 "
-                    + MemoryWikiLimits.MAX_ENTRIES + " 篇；新增篇目不会出现在默认目录中，建议合并同域模块 wiki。");
+        if (outcome.created() && outcome.totalWikis() > maxEntries) {
+            warnings.add("【wiki 目录超限提醒】当前项目共有 " + outcome.totalWikis() + " 篇 wiki，超过目录上限 "
+                    + maxEntries + " 篇；新增篇目不会出现在默认目录中，建议合并同域模块 wiki。");
         }
         if (outcome.created() && !outcome.similarNames().isEmpty()) {
             warnings.add("【疑似重名 wiki 提醒】目录中已存在相近篇目："

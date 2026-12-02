@@ -225,7 +225,24 @@ public class UserConfigServiceImpl implements UserConfigService {
             model.changeTeamSize(teamSize);
         }
 
+        // 项目 wiki 容量的区间校验只留在领域方法里：这里翻译异常，不复制一份区间判断。
+        if (command.wikiMaxEntries() != null) {
+            applyGuarded(() -> model.changeWikiMaxEntries(command.wikiMaxEntries()));
+        }
+        if (command.wikiMaxTokens() != null) {
+            applyGuarded(() -> model.changeWikiMaxTokens(command.wikiMaxTokens()));
+        }
+
         return model;
+    }
+
+    /** 领域校验抛 {@link IllegalArgumentException}，入口统一翻译成前端可直接展示的 {@link ClientException}。 */
+    private void applyGuarded(Runnable mutation) {
+        try {
+            mutation.run();
+        } catch (IllegalArgumentException invalid) {
+            throw new ClientException(invalid.getMessage());
+        }
     }
 
     /** 目录类入参的统一校验：说清哪里不对，别让它变成落库时的列宽截断。 */
@@ -267,6 +284,8 @@ public class UserConfigServiceImpl implements UserConfigService {
                 .dataDir(dataDir)
                 .skillDir(settings == null ? null : settings.skillDir())
                 .teamSize(settings == null ? null : settings.teamSize())
+                .wikiMaxEntries(settings == null ? null : settings.wikiMaxEntries())
+                .wikiMaxTokens(settings == null ? null : settings.wikiMaxTokens())
                 .bypassModelId(model.getBypassModelId())
                 .bypassCompaction(model.resolveBypassEnabled(BypassFeature.COMPACTION))
                 .bypassPrediction(model.resolveBypassEnabled(BypassFeature.PREDICTION))

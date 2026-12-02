@@ -80,7 +80,7 @@ public class MemoryWikiSearchTool implements ToolExecutor {
             int position = content.toLowerCase(Locale.ROOT).indexOf(normalized);
             if (!name.toLowerCase(Locale.ROOT).contains(normalized) && position < 0) continue;
             total++;
-            if (matches.size() >= MemoryWikiLimits.MAX_ENTRIES) continue;
+            if (matches.size() >= MemoryWikiLimits.MAX_SEARCH_RESULTS) continue;
             int start = Math.max(0, position - 40);
             String snippet = content.substring(start, Math.min(content.length(), start + 160)).replaceAll("\\s+", " ");
             Match match = new Match(name, snippet);

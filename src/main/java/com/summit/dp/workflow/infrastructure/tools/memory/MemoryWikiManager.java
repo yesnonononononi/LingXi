@@ -4,6 +4,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.summit.core.runtime.workspace.Workspace;
 import com.summit.core.runtime.workspace.WorkspaceFiles;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.user_configs.application.service.SettingsProvider;
+import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.summit.dp.workflow.infrastructure.memory.MemorySettings;
 import com.summit.dp.workflow.infrastructure.tools.arguments.EditFileRequest;
 import com.summit.dp.workflow.infrastructure.tools.file.edit.FileEditor;
@@ -22,6 +24,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 
 /** 调用只绑定自己的工作空间与权限，目录索引由进程缓存按项目隔离。 */
 @Component
@@ -37,35 +40,52 @@ public class MemoryWikiManager {
     private final String relativeLocation;
     private final MemoryWikiIndexCache indexes;
     private final MemorySettings settings;
-    private final int maxTokens;
+    /** 用户在设置里配的容量（篇数上限 / 单篇上限）；读不到设置行时回落 yaml 缺省。 */
+    private final SettingsProvider settingsProvider;
     private Map<String, Path> wikis = Map.of();
     private Workspace workspace;
     private Path wikiRoot;
 
+    /** 直接构造的调用方（测试、仅覆盖根目录的装配）不接设置行：容量一律取 yaml 缺省。 */
+    private static final SettingsProvider NO_SETTINGS = Optional::empty;
+
     /** 仅覆盖 wiki 根目录的局部装配入口，上限与低水位仍取默认记忆配置。 */
     public MemoryWikiManager(String relativeLocation, MemoryWikiIndexCache indexes) {
-        this(relativeLocation, indexes, new MemorySettings());
+        this(relativeLocation, indexes, new MemorySettings(), NO_SETTINGS);
     }
 
     @Autowired
-    public MemoryWikiManager(MemoryWikiIndexCache indexes, MemorySettings settings) {
-        this(settings.getWiki().getRelativeLocation(), indexes, settings);
+    public MemoryWikiManager(MemoryWikiIndexCache indexes, MemorySettings settings, SettingsProvider settingsProvider) {
+        this(settings.getWiki().getRelativeLocation(), indexes, settings, settingsProvider);
     }
 
     MemoryWikiManager(String relativeLocation, MemoryWikiIndexCache indexes, MemorySettings settings) {
+        this(relativeLocation, indexes, settings, NO_SETTINGS);
+    }
+
+    MemoryWikiManager(String relativeLocation, MemoryWikiIndexCache indexes, MemorySettings settings,
+                      SettingsProvider settingsProvider) {
         this.relativeLocation = relativeLocation;
         this.indexes = indexes;
         this.settings = settings;
-        this.maxTokens = settings.effectiveWikiMaxTokens();
+        this.settingsProvider = settingsProvider;
     }
 
+    /** 单篇 wiki 高水位：设置行优先，未配则用 yaml 缺省。 */
     public int getMaxTokens() {
-        return maxTokens;
+        return settingsProvider.current().map(SettingsView::wikiMaxTokens)
+                .orElseGet(settings::effectiveWikiMaxTokens);
+    }
+
+    /** 目录篇数上限：设置行优先，未配则用 yaml 缺省。 */
+    public int getMaxEntries() {
+        return settingsProvider.current().map(SettingsView::wikiMaxEntries)
+                .orElseGet(settings::effectiveWikiMaxEntries);
     }
 
     /** 单篇 wiki 超限后的低水位目标 token，与用户级记忆共用同一比例配置。 */
     public int getCompactTargetTokens() {
-        return settings.compactTargetTokens(maxTokens);
+        return settings.compactTargetTokens(getMaxTokens());
     }
 
     public List<String> getWikis() {
@@ -82,7 +102,7 @@ public class MemoryWikiManager {
      */
     public Catalog catalog() {
         List<String> all = getWikis();
-        List<String> listed = MemoryWikiLimits.limitNames(all);
+        List<String> listed = MemoryWikiLimits.limitNames(all, getMaxEntries());
         return new Catalog(all.size(), listed.size(), listed, buildMergeReminder(all, listed.size()));
     }
 

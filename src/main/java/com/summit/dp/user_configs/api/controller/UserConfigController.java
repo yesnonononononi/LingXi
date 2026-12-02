@@ -65,6 +65,8 @@ public class UserConfigController {
                 .modelMaxRetryDelayMs(request.getModelMaxRetryDelayMs())
                 .subAgentMode(request.getSubAgentMode())
                 .autoMemoryDistill(request.getAutoMemoryDistill())
+                .wikiMaxEntries(request.getWikiMaxEntries())
+                .wikiMaxTokens(request.getWikiMaxTokens())
                 .build();
     }
 }

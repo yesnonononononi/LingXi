@@ -43,7 +43,7 @@ import java.util.Objects;
         id = ToolCatalog.LOAD_MEMORY,
         name = ToolCatalog.LOAD_MEMORY,
         description = "读取当前项目的记忆 wiki 正文。省略 wikiName 时列出目录，返回 JSON 对象：total 为全部 wiki 数、"
-                + "returned 为本次返回数（最多 30 条）、wikis 为 wiki 名称列表；total 大于 returned 说明目录被裁剪，"
+                + "returned 为本次返回数（受设置的篇数上限约束）、wikis 为 wiki 名称列表；total 大于 returned 说明目录被裁剪，"
                 + "请用 search_wiki 按关键词检索全部 wiki。大篇 wiki 可传入 1 基的 startLine / endLine 分段读取。",
         executor = MemoryWikiLoader.class,
         parameters = @ObjectValue(properties = {

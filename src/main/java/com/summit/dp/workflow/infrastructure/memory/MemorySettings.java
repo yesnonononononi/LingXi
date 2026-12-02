@@ -12,6 +12,9 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "lingxi.memory")
 public class MemorySettings {
 
+    /** 项目 wiki 篇数上限的缺省：与 {@code lingxi.memory.wiki.max-entries} 的 yaml 缺省保持一致。 */
+    public static final int DEFAULT_WIKI_MAX_ENTRIES = 30;
+
     /**
      * 高低水位压缩目标比例：超过高水位（maxTokens）后一次压回上限的该比例（低水位），给后续写入留增长缓冲。
      *
@@ -36,6 +39,11 @@ public class MemorySettings {
         return wikiMax > 0 ? wikiMax : user.getMaxTokens();
     }
 
+    /** 项目 wiki 目录篇数上限的配置缺省；用户在设置里配过就以设置行为准。 */
+    public int effectiveWikiMaxEntries() {
+        return wiki.getMaxEntries() > 0 ? wiki.getMaxEntries() : DEFAULT_WIKI_MAX_ENTRIES;
+    }
+
     @Data
     public static class User {
         private String location = System.getProperty("user.home") + "/.lingxi/memory/user/memory.md";
@@ -46,6 +54,8 @@ public class MemorySettings {
     public static class Wiki {
         private String relativeLocation = ".lingxi/memory/wiki";
         private int maxTokens = 3000;
+        /** 目录最多列出多少篇、超过多少篇才提示合并；设置行未配时用它。 */
+        private int maxEntries = DEFAULT_WIKI_MAX_ENTRIES;
     }
 
     @Data

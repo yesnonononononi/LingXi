@@ -45,6 +45,10 @@ public class UserConfigPO {
     private String skillDir;
     /** 团队最大成员数（空则由配置项 lingxi.team.max-member-size 兜底） */
     private Integer teamSize;
+    /** 项目 wiki 篇数上限（空则由配置项 lingxi.memory.wiki.max-entries 兜底） */
+    private Integer wikiMaxEntries;
+    /** 单篇 wiki 高水位 token 上限（空则由配置项 lingxi.memory.wiki.max-tokens 兜底） */
+    private Integer wikiMaxTokens;
     /** 文本旁路模型（关联 model_config.id；空表示未配置，所有旁路功能静默跳过） */
     private Long bypassModelId;
     /** 旁路开关：上下文压缩（空表示未设置，读取归一为 false=关闭） */

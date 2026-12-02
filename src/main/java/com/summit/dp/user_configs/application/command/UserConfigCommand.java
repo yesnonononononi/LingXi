@@ -42,6 +42,10 @@ public record UserConfigCommand(
         Integer modelMaxRetries,
         Integer modelMaxRetryDelayMs,
         Boolean subAgentMode,
-        Boolean autoMemoryDistill
+        Boolean autoMemoryDistill,
+        /** 项目 wiki 篇数上限；null 表示保持原值。 */
+        Integer wikiMaxEntries,
+        /** 单篇 wiki 高水位 token 上限；null 表示保持原值。 */
+        Integer wikiMaxTokens
 ) {
 }

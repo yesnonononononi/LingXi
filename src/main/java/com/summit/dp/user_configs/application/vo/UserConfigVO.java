@@ -35,6 +35,10 @@ public class UserConfigVO {
     private String skillDir;
     /** 团队最大成员数；空值表示沿用配置项缺省。 */
     private Integer teamSize;
+    /** 项目 wiki 篇数上限；已是「设置行覆盖配置项」后的生效值。 */
+    private Integer wikiMaxEntries;
+    /** 单篇 wiki 高水位 token 上限；已是「设置行覆盖配置项」后的生效值。 */
+    private Integer wikiMaxTokens;
     /** 文本旁路模型（关联 model_config.id）；空表示未配置，所有旁路功能跳过。 */
     @JsonSerialize(using = ToStringSerializer.class)
     private Long bypassModelId;
