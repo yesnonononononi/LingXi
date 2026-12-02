@@ -52,16 +52,30 @@ async function download(url, destination) {
   await fs.promises.writeFile(destination, Buffer.from(await response.arrayBuffer()));
 }
 
-/** 解压 zip：Windows 用 PowerShell（保证可用），其它平台优先 unzip/tar。 */
+/**
+ * 解压 zip。
+ *
+ * <p><b>Windows 优先用系统自带 bsdtar</b>（Win10 1803+ 自带）：PowerShell 的
+ * {@code Expand-Archive} 在 GitHub runner 上会炸在 Microsoft.PowerShell.Archive 内部
+ * ——`Cannot find an overload for "ExtractToDirectory" and the argument count: "3"`，
+ * 解压目录没产出，随后的 rename 报 ENOENT，整条发版流断在「准备随包沙箱运行资源」这一步
+ * （2026-12 Release v0.0.29 实际事故）。tar 不可用时才回落到 PowerShell，其余平台照旧。
+ *
+ * @param {string} archive zip 路径
+ * @param {string} destination 目标目录
+ * @param {string} [platform] 平台标识
+ */
 function extractZip(archive, destination, platform = process.platform) {
   fs.mkdirSync(destination, {recursive: true});
   if (platform === 'win32') {
+    const tar = spawnSync('tar', ['-xf', archive, '-C', destination], {stdio: 'inherit'});
+    if (!tar.error && tar.status === 0) return;
     run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
       `Expand-Archive -LiteralPath '${archive}' -DestinationPath '${destination}' -Force`]);
     return;
   }
   const unzip = spawnSync('unzip', ['-q', '-o', archive, '-d', destination], {stdio: 'inherit'});
-  if (unzip.error) run('tar', ['-xf', archive, '-C', destination]);
+  if (unzip.error || unzip.status !== 0) run('tar', ['-xf', archive, '-C', destination]);
 }
 
 function moveDirectory(from, to) {
