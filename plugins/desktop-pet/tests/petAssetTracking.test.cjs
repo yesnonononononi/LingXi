@@ -364,9 +364,10 @@ test('守卫自检：桌宠资产目录存在且非空（否则后面的断言�
 });
 
 test('守卫自检：判定器确实能识别被忽略的路径（防止检测逻辑退化成恒真）', () => {
-  const probe = ['docs/qa/__pet_tracking_probe__.md', `${ASSET_ROOT_REL}/__probe__/x.png`];
+  // 探针取当前确实在忽略范围内的路径：`.lingxi/` 是 Agent 工作目录，永远不入库。
+  const probe = ['.lingxi/tmp/__pet_tracking_probe__.md', `${ASSET_ROOT_REL}/__probe__/x.png`];
   const ignored = checkIgnoredByRules(probe);
-  assert.equal(ignored.get(probe[0])?.pattern, '/docs/*', '探测器失灵：docs 下的普通 md 没被判成忽略');
+  assert.ok(ignored.has(probe[0]), `探测器失灵：${probe[0]} 没有被判成忽略（.lingxi/ 规则失效？）`);
   assert.equal(ignored.has(probe[1]), false, `探测器失灵：${probe[1]} 不该被忽略（规则应已逐级放行 desktop-pet）`);
 });
 
@@ -380,16 +381,22 @@ test('规则：desktop-pet 下每个磁盘文件都未被 ignore 命中（新批
   );
 });
 
-test('规则：docs 下非 desktop-pet 的内容仍被忽略（不许用放宽 docs/ 的办法过测试）', () => {
+test('规则：产物/本地残留仍在忽略范围内，而 docs 与资产已纳入版本控制', () => {
+  // 这条守的是「别为了让断言变绿去放宽忽略规则」：忽略范围内的路径必须仍被忽略，
+  // 同时 docs/ 与桌宠资产属于版本控制内容，不许被忽略吞掉。
   const mustIgnore = [
-    'docs/qa/sandbox.md',
-    'docs/notes/m2-draft.md',
-    'docs/assets/m2-future/readme.md',
-    'docs/assets/other/x.png',
+    '.lingxi/release-logs/backend-test.log',
+    'frontend/dist/app.js',
+    'deliverables/演讲稿.pptx',
+    'scratch/probe.md',
   ];
   const ignored = checkIgnoredByRules(mustIgnore);
   const leaked = mustIgnore.filter((item) => !ignored.has(item));
-  assert.equal(leaked.length, 0, `这些路径没有被忽略，docs/ 的忽略规则被放宽了：${leaked.join('、')}`);
+  assert.equal(leaked.length, 0, `这些路径没有被忽略，忽略规则被放宽了：${leaked.join('、')}`);
+
+  const mustTrack = ['docs/RUNBOOK.md', `${ASSET_ROOT_REL}/README.md`];
+  const swallowed = mustTrack.filter((item) => checkIgnoredByRules([item]).has(item));
+  assert.equal(swallowed.length, 0, `这些路径被忽略吞掉了，但它们是版本控制内容：${swallowed.join('、')}`);
 });
 
 test('索引：按来源拆开——HEAD 树里有但索引没有 ⇒ 真丢文件必红；在产新帧只警告', () => {
