@@ -42,6 +42,11 @@ export const SOURCE_HASH_MARK = '#bundle-source-hash:';
  * 源文件树的内容哈希（路径 + 内容，按路径排序）。
  *
  * <p>只算 `src/`：`manifest.json` 属于身份元数据，改它不该让产物被判「过期」。</p>
+ *
+ * <p><b>换行先归一</b>：Windows 工作区按 `core.autocrlf=true` 落成 CRLF、CI 的 Linux 落成 LF，
+ * 同一份提交在两边读出来的字节不同。直接哈希原始字节的话，本地构建出的产物在 CI 里永远被判
+ * 「产物与源码不一致」（2026-12 实际事故：desktop-pet 在 CI 上 dist=f319d963 src=3f9c2fab）。
+ * 二进制（前 8000 字节含 NUL）保持原样，文本按 LF 归一，判据就与签出口径无关了。</p>
  */
 export function hashSourceTree(srcDir) {
   const files = [];
@@ -57,10 +62,22 @@ export function hashSourceTree(srcDir) {
   for (const file of files) {
     hash.update(path.relative(srcDir, file).split(path.sep).join('/'));
     hash.update('\0');
-    hash.update(fs.readFileSync(file));
+    hash.update(normalizeForHash(fs.readFileSync(file)));
     hash.update('\0');
   }
   return hash.digest('hex');
+}
+
+/**
+ * 归一化待哈希的内容：文本统一成 LF，二进制原样返回。
+ *
+ * @param {Buffer} buffer 文件内容。
+ * @returns {Buffer} 归一化后的内容。
+ */
+function normalizeForHash(buffer) {
+  const head = buffer.subarray(0, Math.min(buffer.length, 8000));
+  if (head.includes(0)) return buffer;
+  return Buffer.from(buffer.toString('utf8').replace(/\r\n/g, '\n'), 'utf8');
 }
 
 /** 列出可构建的插件目录：必须有 `src/index.ts`。`_` 开头的模板也构建，用来验证脚手架本身。 */
