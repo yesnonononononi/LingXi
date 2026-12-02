@@ -254,7 +254,7 @@ export function apply(ctx) {
 
 ```ts
 const dispose = ctx.mcp.publish({
-  name: 'pet_wave',                       // 模型看到的名字是 mcp_lx_plugin_<插件id>_pet_wave
+  name: 'pet_wave',                       // 模型看到的名字是 mcp_lx-plugin-<插件id>_pet_wave（连字符保留）
   description: '让桌宠挥手 3 秒',
   inputSchema: {type: 'object', properties: {times: {type: 'number'}}},
   handler: async args => ({waved: args.times ?? 1}),
@@ -266,6 +266,8 @@ const dispose = ctx.mcp.publish({
 - 同一插件内工具名不得重复（重名直接抛错）；建议只用小写字母、数字与下划线。
 - 参数里的 `sessionId` 由宿主注入（每次调用都覆盖成当前会话），可直接用。
 - 单次调用超过 60 秒按失败返回给模型，不重试。
+- 在 `activate()` 里连续 publish 多个工具是正常用法：宿主按插件串行合并同步，你不必自己排队或延迟。
+  首次同步遇上后端未就绪会自动退避重试两次。
 
 ## 6. 槽位体系（能挂哪儿）
 
