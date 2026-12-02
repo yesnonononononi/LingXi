@@ -253,30 +253,48 @@ function createLoopbackMcpServer({serverName, serverVersion = '1.0.0', tools, in
     token: server && server.listening ? token : '',
   });
 
+  /**
+   * 启动服务。
+   *
+   * <p>{@code server.listening} 要等 listen 回调才变 true，所以并发重入不能靠它挡：并用一次在飞的
+   * start promise，否则第二个调用会新建一个 http.Server 覆盖引用，第一个实例的端口就永久泄漏。</p>
+   */
+  let starting = null;
   const start = async () => {
     if (server && server.listening) return getStatus();
-    token = randomBytes(24).toString('hex');
-    server = http.createServer((req, res) => {
-      void handleRequest(req, res);
-    });
-    // 放宽 keep-alive 与请求超时：避免 Java HTTP 连接池复用超过默认 5s 的长连接时触发 ClosedChannelException，
-    // 也防止人工接管或长耗时工具调用被 Node 提前断开。
-    server.keepAliveTimeout = 65_000;
-    server.headersTimeout = 66_000;
-    server.requestTimeout = 0;
-    await new Promise((resolve, reject) => {
-      server.once('error', reject);
-      server.listen(0, '127.0.0.1', () => {
-        server.removeListener('error', reject);
-        const addr = server.address();
-        port = typeof addr === 'object' && addr ? addr.port : 0;
-        resolve();
+    if (starting) return starting;
+    starting = (async () => {
+      token = randomBytes(24).toString('hex');
+      const next = http.createServer((req, res) => {
+        void handleRequest(req, res);
       });
-    });
-    return getStatus();
+      // 放宽 keep-alive 与请求超时：避免 Java HTTP 连接池复用超过默认 5s 的长连接时触发 ClosedChannelException，
+      // 也防止人工接管或长耗时工具调用被 Node 提前断开。
+      next.keepAliveTimeout = 65_000;
+      next.headersTimeout = 66_000;
+      next.requestTimeout = 0;
+      server = next;
+      await new Promise((resolve, reject) => {
+        next.once('error', reject);
+        next.listen(0, '127.0.0.1', () => {
+          next.removeListener('error', reject);
+          const addr = next.address();
+          port = typeof addr === 'object' && addr ? addr.port : 0;
+          resolve();
+        });
+      });
+      return getStatus();
+    })();
+    try {
+      return await starting;
+    } finally {
+      starting = null;
+    }
   };
 
   const stop = async () => {
+    // 启动还在飞就先等它落地，否则关掉的是 null，起来之后没人认领这个端口
+    if (starting) await starting.catch(() => undefined);
     sessions.clear();
     const closing = server;
     server = null;
