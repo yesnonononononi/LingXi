@@ -6,6 +6,7 @@ import type {ChatMessage, ChatTurn, SubItemStatus, SubSessionVO, ToolCallTrace} 
 import {useCopyFeedback} from '../../composables/useCopyFeedback';
 import {t} from '../../i18n';
 import ChatMessageList from './ChatMessageList.vue';
+import CopyStateIcon from '../common/CopyStateIcon.vue';
 import SessionContextUsage from './SessionContextUsage.vue';
 import TaskProgressDock from './TaskProgressDock.vue';
 import type {SubSessionTaskProgressState} from '../../views/chat/useSubSessionTaskProgress';
@@ -467,9 +468,7 @@ defineExpose({
               :class="['p-1 rounded-lg border text-lx-muted hover:text-lx-secondary transition cursor-pointer', isDark ? 'border-lx-panel-border hover:bg-lx-panel-hover' : 'border-lx-border hover:bg-lx-surface-sunken']"
               :title="copiedId === it.id ? t('chat.subAgent.copiedOutput') : t('chat.subAgent.copyOutput')"
             >
-              <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-              </svg>
+              <CopyStateIcon :copied="copiedId === it.id" iconClass="w-3 h-3" />
             </button>
           </div>
         </div>

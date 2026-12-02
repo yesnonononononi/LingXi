@@ -10,6 +10,7 @@
  * 因此显式 `inheritAttrs: false`，由上层容器统一控制排版类。
  */
 import TokenUsagePopover from './TokenUsagePopover.vue';
+import CopyStateIcon from '../common/CopyStateIcon.vue';
 import {computed} from 'vue';
 import {t} from '../../i18n';
 import {resolveMessageTiming} from '../../utils/tokenUsage';
@@ -38,9 +39,7 @@ const messageTiming = computed(() => resolveMessageTiming(props.turn, props.mess
     class="hover:text-lx-tertiary dark:hover:text-lx-secondary transition p-0.5"
     :title="props.copied ? t('common.copied') : t('chat.message.copyAnswer')"
   >
-    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-    </svg>
+    <CopyStateIcon :copied="props.copied" />
   </button>
 
 
