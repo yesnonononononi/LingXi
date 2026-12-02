@@ -1230,6 +1230,8 @@ export interface McpVO extends McpTuningFields {
   status?: number;
   /** 认证方式；缺省表示未配置认证 */
   auth?: McpAuthSettings | null;
+  /** 记录归属：HOST = 宿主自建（内置浏览器、插件网关），USER = 用户手配；宿主自建项不给编辑入口 */
+  source?: string;
   createAt?: string;
   updateAt?: string;
 }
@@ -1272,6 +1274,8 @@ export interface McpRequest extends McpTuningFields {
   status?: number;
   /** 认证方式；不传表示保持库中原值 */
   auth?: McpAuthSettings | null;
+  /** 记录归属：HOST = 宿主自建（内置浏览器、插件网关）；不传 = 用户手配 */
+  source?: string;
 }
 
 

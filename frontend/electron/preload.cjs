@@ -153,6 +153,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
     },
     respond: (payload) => ipcRenderer.send('design-mcp:response', payload),
   },
+  /** 插件 MCP 网关：宿主服务写用，插件代码拿不到（插件只通过 ctx.mcp.publish 声明工具） */
+  pluginMcp: {
+    sync: (pluginId, tools) => ipcRenderer.invoke('plugin-mcp:sync', {pluginId, tools}),
+    clear: (pluginId) => ipcRenderer.invoke('plugin-mcp:clear', {pluginId}),
+    onRequest: (callback) => {
+      const listener = (_event, payload) => callback(payload);
+      ipcRenderer.on('plugin-mcp:request', listener);
+      return () => ipcRenderer.removeListener('plugin-mcp:request', listener);
+    },
+    respond: (payload) => ipcRenderer.send('plugin-mcp:response', payload),
+  },
   /** 发送任务通知（自绘云母卡片，系统不支持时退回原生横幅） */
   notify: (options) => ipcRenderer.invoke('notify', options),
   /**

@@ -219,8 +219,27 @@ export interface PluginDesignCanvasApi {
   readonly respond: (response: DesignCanvasResponse) => void;
 }
 
-/** 按插件 id 隔离的键值存储，供插件在设置的动态 Tab 或激活期持久化自身配置。 */
-export interface PluginStorage {
+/** 插件向 Agent 发布的工具；handler 在渲染层执行，返回值按 MCP content 输出（可带 images）。 */
+export interface PluginMcpTool {
+  readonly name: string;
+  readonly description: string;
+  /** JSON Schema（对象形态）；宿主原样发布给后端，参数合法性由模型侧与插件自己负责 */
+  readonly inputSchema: Record<string, unknown>;
+  readonly handler: (args: Record<string, unknown>) => Promise<unknown> | unknown;
+}
+
+/**
+ * 插件 MCP 工具通道（需 manifest 声明 `mcp` 权限）。
+ *
+ * <p>宿主负责起回环 MCP 服务、把地址与令牌写进后端记录、插件停用时删记录；
+ * 插件只声明工具与处理函数，不接触协议、端口与令牌。</p>
+ */
+export interface ScopedMcpApi {
+  /** 发布一个工具；返回的 dispose 把它从工具表摘掉，摘到空时宿主关闭该插件的服务。 */
+  publish: (tool: PluginMcpTool) => Disposable;
+}
+
+/** 按插件 id 隔离的键值存储，供插件在设置的动态 Tab 或激活期持久化自身配置。 */export interface PluginStorage {
   get: <T>(key: string, fallback: T) => T;
   set: (key: string, value: unknown) => void;
   remove: (key: string) => void;
@@ -390,6 +409,8 @@ export interface PluginContext {
   readonly workspace?: PluginWorkspaceApi;
   /** 设计画布 MCP 应答通道；只有受信（内置）插件拿得到。 */
   readonly designCanvas?: PluginDesignCanvasApi;
+  /** 向 Agent 发布工具的通道（需声明 `mcp` 权限）；未声明时为 `undefined`。 */
+  readonly mcp?: ScopedMcpApi;
   registerCommand: (cmd: SlashCommandContribution) => Disposable;
   registerProcessRenderer: (spec: ProcessRendererContribution) => Disposable;
   registerSlot: <K extends PluginSlotDomain>(

@@ -1,6 +1,14 @@
 /** 内置浏览器本地 MCP（可选能力）的启停、同步与配置管理。 */
 import {ref} from 'vue';
 import {McpAPI} from '../services/mcp';
+import {
+  buildHostMcpRequest,
+  findHostMcpRecord,
+  refreshHostMcpRecord,
+  removeHostMcpRecord,
+  upsertHostMcpRecord,
+  type HostMcpEndpoint,
+} from '../services/hostMcp';
 import type {McpRequest, McpVO} from '../types/chat';
 import {isOk} from '../utils/api';
 import {isElectron, type BrowserMcpServerStatus} from '../utils/platform';
@@ -11,30 +19,25 @@ export const BROWSER_MCP_DESCRIPTION =
   'Built-in browser & Design Canvas MCP: navigate, click/fill by ref, inspect DOM/console/network/JS, capture screenshots, and sync Design Canvas.';
 
 export function findBrowserMcpRecord(list: McpVO[]): McpVO | undefined {
-  return list.find(item => item.name === BROWSER_MCP_SERVER_NAME);
+  return findHostMcpRecord(list, BROWSER_MCP_SERVER_NAME);
 }
 
+/** 记录形态与插件网关共用同一份构造（`services/hostMcp`），只有名字与描述不同。 */
 export function buildBrowserMcpRequest(
   url: string,
   token: string,
   existing?: McpVO,
 ): McpRequest {
-  const payload: McpRequest = {
+  return buildHostMcpRequest(endpointOf({url, token}), existing);
+}
+
+function endpointOf(status: { url: string; token: string }): HostMcpEndpoint {
+  return {
     name: BROWSER_MCP_SERVER_NAME,
-    transport: 'streamable-http',
-    url,
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
     description: BROWSER_MCP_DESCRIPTION,
-    status: 1,
-    protocolVersion: '2025-11-25',
-    autoHealthCheck: false,
+    url: status.url,
+    token: status.token,
   };
-  if (existing?.id !== undefined) {
-    payload.id = existing.id;
-  }
-  return payload;
 }
 
 /** 当前 Electron 暴露的内置浏览器 MCP 通道；非桌面端为 undefined。 */
@@ -58,17 +61,7 @@ export async function syncBrowserMcpRecord(existing: McpVO): Promise<McpVO> {
   if (!startRes.ok || !startRes.data?.url || !startRes.data?.token) {
     throw new Error(startRes.ok ? '本地浏览器 MCP 启动返回空地址' : startRes.error);
   }
-
-  const updateRes = await McpAPI.update(buildBrowserMcpRequest(startRes.data.url, startRes.data.token, existing));
-  if (!isOk(updateRes.code)) {
-    throw new Error(updateRes.errMsg || '同步内置浏览器 MCP 配置失败');
-  }
-
-  const readRes = await McpAPI.findById(existing.id);
-  if (!isOk(readRes.code) || !readRes.data) {
-    throw new Error(readRes.errMsg || '同步后读取内置浏览器 MCP 配置失败');
-  }
-  return readRes.data;
+  return refreshHostMcpRecord(endpointOf(startRes.data), existing);
 }
 
 /**
@@ -134,12 +127,10 @@ export function useBrowserMcp(options?: { onChanged?: () => Promise<void> | void
         return false;
       }
       serverStatus.value = startRes.data;
-      const payload = buildBrowserMcpRequest(startRes.data.url, startRes.data.token, existing);
-      const saveRes = existing
-        ? await McpAPI.update(payload)
-        : await McpAPI.add(payload);
-      if (!isOk(saveRes.code)) {
-        errorMsg.value = saveRes.errMsg || '注册内置浏览器 MCP 失败';
+      try {
+        await upsertHostMcpRecord(endpointOf(startRes.data), existing);
+      } catch (error) {
+        errorMsg.value = error instanceof Error ? error.message : String(error);
         await api.stop().catch(() => undefined);
         serverStatus.value = null;
         return false;
@@ -170,9 +161,10 @@ export function useBrowserMcp(options?: { onChanged?: () => Promise<void> | void
       }
       serverStatus.value = stopRes.data;
       if (existing) {
-        const delRes = await McpAPI.delById(existing.id);
-        if (!isOk(delRes.code)) {
-          errorMsg.value = delRes.errMsg || '移除内置浏览器 MCP 失败';
+        try {
+          await removeHostMcpRecord(existing);
+        } catch (error) {
+          errorMsg.value = error instanceof Error ? error.message : String(error);
           await api.start().catch(() => undefined);
           return false;
         }

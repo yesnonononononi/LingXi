@@ -40,6 +40,7 @@ const PERMISSION_LABELS: Readonly<Record<string, string>> = {
   storage: '插件私有存储',
   slots: '界面槽位',
   settings: '设置页 Tab',
+  mcp: '可向 Agent 注册工具（模型会调用它执行动作）',
 };
 
 const actionError = ref<string | null>(null);

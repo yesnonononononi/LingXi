@@ -23,6 +23,7 @@ import {buildPluginPreviewTabsApi, closePluginTabs, resetPluginTabs} from './plu
 import {buildPluginWorkspaceApi} from './pluginWorkspace';
 import {buildPluginRuntimeApi} from './pluginRuntime';
 import {buildPluginDesignCanvasContext} from './pluginDesignCanvas';
+import {buildPluginMcpApi} from './pluginMcp';
 import type {
   BeforeSendContext,
   Disposable,
@@ -424,6 +425,10 @@ function buildContext(entry: PluginEntry): PluginContext {
     system: buildPluginSystemApi(),
     workspace: entry.trusted ? buildPluginWorkspaceApi() : undefined,
     designCanvas: entry.trusted ? buildPluginDesignCanvasContext(track) : undefined,
+    // 工具通道按权限装配：没声明 mcp 的插件拿不到 publish，也就没有绕过安装确认的可能
+    mcp: entry.permissions.includes('mcp') && window.electronAPI?.pluginMcp
+      ? buildPluginMcpApi(entry.plugin.id, track)
+      : undefined,
     styles: {
       add(css, options) {
         const dispose = addPluginStyle(entry.plugin.id, css, options);

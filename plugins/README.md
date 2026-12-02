@@ -106,6 +106,7 @@ plugins/<id>/
 | --- | --- |
 | `native` | **硬门槛**：含原生模块或 node 运行时的插件必须声明，否则 `ctx.runtime.*` 全报错。安装时强确认 |
 | `window` | 装配 `ctx.windows`（主窗口侧访问自己的悬浮窗口池）。未声明时该字段为 `undefined` |
+| `mcp` | 装配 `ctx.mcp`（向 Agent 注册工具，模型会真的调用它）。未声明时该字段为 `undefined`。安装时强确认 |
 | `storage` / `slots` / `settings` | 纯声明，不产生任何放行或拦截 |
 
 渲染进程里的插件代码与宿主同源执行：**没声明的能力不等于拿不到**（比如直接 `document.body.appendChild`）。真正的边界是「宿主有没有开这个 API」，不是这张表。所以安装对话框的确认文案要照实写，别把声明当成承诺。
@@ -237,12 +238,34 @@ export function apply(ctx) {
 | `ctx.runtime.start/stop/request/on/onExit/status` | 插件自己的 node 进程（`utilityProcess`，**本机用户权限，不是沙箱**），见 §12 | 权限 `native` |
 | `ctx.workspace.writeDesignDocument` / `watchFile` | 工作区落盘（白名单：仅 `.lingxi/design/*.html`）与文件监听 | 受信 |
 | `ctx.designCanvas.onRequest` / `respond` | 应答主进程 `design_get_state` / `design_resolve_comment` | 受信 |
+| `ctx.mcp.publish(tool)` | 向 Agent 发布工具（见 §5.4），宿主负责起服务、写后端记录、停用清理 | 权限 `mcp` |
 | `ctx.onDispose(fn)` | 登记额外清理函数（等价于把 fn 收进 activate 返回值） | |
 
 
 > **受信插件（内置）才有 `ctx.workspace` 与 `ctx.designCanvas`。** 判定来自宿主登记方（随包内置根），
 > 不读 manifest——插件自称受信就等于自我授权写盘。第三方插件里这两个字段是 `undefined`，
 > 用了要显式判空。停用插件时宿主会摘掉 IPC 订阅，插件不用（也不能）管。
+
+### 5.4 给 Agent 加工具（`ctx.mcp`）
+
+```json
+"permissions": ["mcp"]
+```
+
+```ts
+const dispose = ctx.mcp.publish({
+  name: 'pet_wave',                       // 模型看到的名字是 mcp_lx_plugin_<插件id>_pet_wave
+  description: '让桌宠挥手 3 秒',
+  inputSchema: {type: 'object', properties: {times: {type: 'number'}}},
+  handler: async args => ({waved: args.times ?? 1}),
+});
+```
+
+- 宿主替你起本机回环 MCP 服务、把地址与令牌写进后端 MCP 记录；插件停用或撤销到空工具时删记录并关服务。**不要自己起 HTTP 服务、不要自己写记录**。
+- `handler` 在渲染层执行，返回值作为工具结果交给模型：普通对象序列化成一段文本，带 `images: [{data, mimeType}]` 时图片块在前。
+- 同一插件内工具名不得重复（重名直接抛错）；建议只用小写字母、数字与下划线。
+- 参数里的 `sessionId` 由宿主注入（每次调用都覆盖成当前会话），可直接用。
+- 单次调用超过 60 秒按失败返回给模型，不重试。
 
 ## 6. 槽位体系（能挂哪儿）
 

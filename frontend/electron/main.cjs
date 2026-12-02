@@ -1,11 +1,13 @@
 const { app, BrowserWindow, BaseWindow, WebContentsView, session, ipcMain, dialog, shell, Tray, Menu, Notification, nativeTheme, nativeImage, clipboard, ClipboardItem, systemPreferences, protocol, utilityProcess, screen, globalShortcut } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const {randomUUID} = require('node:crypto');
 const backend = require('./backend.cjs');
 const { registerFilePreview } = require('./file-preview.cjs');
 const { registerProjectPagePreview } = require('./project-page/index.cjs');
 const { registerDesignMcpBridge } = require('./design-mcp-bridge.cjs');
 const { createBrowserMcpServer } = require('./browser-mcp-server.cjs');
+const { createPluginMcpGateway } = require('./plugin-mcp-gateway.cjs');
 const { registerBackgroundImages } = require('./background-images.cjs');
 const { registerPluginsManager, resolveBuiltinPluginsRoot, prepareBuiltinPlugins } = require('./plugins-manager.cjs');
 const pluginProtocol = require('./plugin-protocol.cjs');
@@ -120,6 +122,78 @@ ipcMain.handle('browser-mcp:stop', async (event) => {
   try {
     assertMainFrameSender(event);
     return { ok: true, data: await browserMcpServer.stop() };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
+/** 插件工具调用等渲染层应答的上限：插件 handler 挂死不能把后端那条连接一起拖住。 */
+const PLUGIN_TOOL_TIMEOUT_MS = 60_000;
+/** requestId → {resolve, reject, timer}；只在主进程内配对，不落盘。 */
+const pendingPluginToolCalls = new Map();
+
+const pluginMcpGateway = createPluginMcpGateway({
+  dispatch: (pluginId, name, args) => requestPluginToolFromRenderer(pluginId, name, args),
+});
+
+/**
+ * 把工具调用转给渲染层插件代码执行。
+ *
+ * <p>插件 handler 是插件自己写的函数，只能在渲染层跑（那里才有插件上下文与 UI）；
+ * 主进程负责请求/应答配对与超时，超时后不再等——让后端把明确的失败回给模型。</p>
+ */
+function requestPluginToolFromRenderer(pluginId, name, args) {
+  const target = mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : null;
+  if (!target) return Promise.reject(new Error('界面窗口不可用，插件工具无法执行'));
+  const requestId = randomUUID();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      pendingPluginToolCalls.delete(requestId);
+      reject(new Error('插件工具执行超时'));
+    }, PLUGIN_TOOL_TIMEOUT_MS);
+    pendingPluginToolCalls.set(requestId, {resolve, reject, timer});
+    target.send('plugin-mcp:request', {requestId, pluginId, name, args});
+  });
+}
+
+/** 结算在飞调用：插件页面已经重载或销毁，再等下去只会等成一条超时错误。 */
+function settlePendingPluginToolCalls(reason) {
+  for (const [requestId, pending] of pendingPluginToolCalls) {
+    clearTimeout(pending.timer);
+    pending.reject(new Error(reason));
+    pendingPluginToolCalls.delete(requestId);
+  }
+}
+
+ipcMain.on('plugin-mcp:response', (event, payload) => {
+  if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) return;
+  const requestId = payload?.requestId;
+  if (typeof requestId !== 'string') return;
+  const pending = pendingPluginToolCalls.get(requestId);
+  if (!pending) return;
+  clearTimeout(pending.timer);
+  pendingPluginToolCalls.delete(requestId);
+  if (payload.ok) {
+    pending.resolve(payload.result);
+  } else {
+    pending.reject(new Error(typeof payload.error === 'string' && payload.error ? payload.error : '插件工具执行失败'));
+  }
+});
+
+ipcMain.handle('plugin-mcp:sync', async (event, payload) => {
+  try {
+    assertMainFrameSender(event);
+    return { ok: true, data: await pluginMcpGateway.sync(payload?.pluginId, payload?.tools) };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
+ipcMain.handle('plugin-mcp:clear', async (event, payload) => {
+  try {
+    assertMainFrameSender(event);
+    await pluginMcpGateway.clear(payload?.pluginId);
+    return { ok: true };
   } catch (error) {
     return { ok: false, error: error.message };
   }
@@ -467,6 +541,9 @@ function createWindow() {
 
   // 窗口销毁后插件进程就没人管了：不带走它们，用户重启/重载几次就会撞上进程数上限
   mainWindow.webContents.on('destroyed', () => pluginRuntime.host.stopAll());
+
+  // 页面重载会丢掉渲染层的插件工具表与在飞应答：先结算，再让重载后的插件重新发布
+  mainWindow.webContents.on('did-start-loading', () => settlePendingPluginToolCalls('插件页面已重新加载'));
 
   // 窗口准备好后再显示，消除白屏/黑屏闪烁；同时撤掉启动遮罩
   mainWindow.once('ready-to-show', () => {
@@ -894,6 +971,8 @@ app.on('before-quit', () => {
   projectPagePreview.close();
   designMcpBridge.close();
   void browserMcpServer.stop();
+  // 插件 MCP 网关：每条服务都有自己的回环端口，退出时一并关掉
+  void pluginMcpGateway.stopAll();
   // 背景 IPC 只是注销通道，不删用户图片（图片要跨重启保留）
   backgroundImages.close();
   pluginsManager.close();

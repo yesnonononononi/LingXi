@@ -33,10 +33,10 @@ const PACKAGE_NAME_PATTERN = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$
  * <p>表外的名字一律拒绝：拼错的能力名不会生效，写进来只会让用户误以为"这个插件被限制了"，
  * 而实际上什么都没挡。新增硬门槛必须同时实现消费方，否则就是假限制。</p>
  */
-const KNOWN_PERMISSIONS = ['native', 'window', 'storage', 'slots', 'settings'];
+const KNOWN_PERMISSIONS = ['native', 'window', 'storage', 'slots', 'settings', 'mcp'];
 
 /** 需要安装时明确确认的能力（硬门槛）。其余已知能力只是声明。 */
-const CONFIRMABLE_PERMISSIONS = ['native', 'window'];
+const CONFIRMABLE_PERMISSIONS = ['native', 'window', 'mcp'];
 
 const WINDOW_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 const MAX_PLUGIN_WINDOW_DIMENSION = 1200;

@@ -120,6 +120,25 @@ export interface ElectronBrowserMcpAPI {
   stop: () => Promise<ProjectPageIpcResult<BrowserMcpServerStatus>>;
 }
 
+/** 插件工具的线上形态：只有描述信息，处理函数留在渲染层。 */
+export interface ElectronPluginMcpToolDefinition {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+}
+
+/**
+ * 插件 MCP 网关通道（宿主服务使用，插件代码拿不到）。
+ *
+ * <p>插件只声明工具；起服务、写后端记录、清记录都由宿主完成，工具执行再回到渲染层。</p>
+ */
+export interface ElectronPluginMcpAPI {
+  sync: (pluginId: string, tools: readonly ElectronPluginMcpToolDefinition[]) => Promise<ProjectPageIpcResult<BrowserMcpServerStatus>>;
+  clear: (pluginId: string) => Promise<ProjectPageIpcResult<void>>;
+  onRequest: (callback: (payload: { requestId: string; pluginId: string; name: string; args: Record<string, unknown> }) => void) => () => void;
+  respond: (payload: { requestId: string; ok: boolean; result?: unknown; error?: string }) => void;
+}
+
 /** 系统级快捷键条目：id 是动作 id，accelerator 是 Electron 词表的组合键。 */
 export interface SystemShortcutRegistration {
   readonly id: string;
@@ -188,6 +207,8 @@ export interface ElectronAPI {
   projectPage?: ElectronProjectPageAPI;
   /** 内置浏览器本地 MCP 服务通道。Web 端为 undefined，调用方需判空。 */
   browserMcp?: ElectronBrowserMcpAPI;
+  /** 插件 MCP 网关通道。Web 端为 undefined，调用方需判空。 */
+  pluginMcp?: ElectronPluginMcpAPI;
   /** Design 画布本地 MCP 桥接通道（响应主进程状态读取与批注解决指令）。Web 端为 undefined。 */
   designMcp?: {
     onRequest: (callback: (payload: { requestId: string; action: string; payload?: Record<string, unknown> }) => void) => () => void;
