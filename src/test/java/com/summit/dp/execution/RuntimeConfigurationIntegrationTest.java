@@ -160,7 +160,7 @@ class RuntimeConfigurationIntegrationTest {
             });
         }
         RequestCompactModelResolver resolver = new RequestCompactModelResolver(null,
-                ModelBehavior.of(ModelConfig.builder().maxTokens(32768).reasoningEffort("none").build()),
+                ModelBehavior.of(ModelConfig.builder().maxTokens(32768).reasoningEffort("off").build()),
                 configurations::resolveModel, providers,
                 request -> { throw new AssertionError("不能使用应用级压缩模型"); });
         resolver.resolve(AgentRequest.builder().modelConfigSpec(first).build());

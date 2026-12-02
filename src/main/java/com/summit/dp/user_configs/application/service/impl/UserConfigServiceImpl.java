@@ -189,7 +189,7 @@ public class UserConfigServiceImpl implements UserConfigService {
         String reasoningEffort = command.reasoningEffort();
         if (reasoningEffort != null) {
             ReasoningEffort parsed = ReasoningEffort.fromValue(reasoningEffort);
-            throwIf(parsed == null, "思考强度取值不合法: 只支持 none/low/medium/high/xhigh/max，收到 " + reasoningEffort);
+            throwIf(parsed == null, "思考强度取值不合法: 只支持 off/low/medium/high/xhigh/max，收到 " + reasoningEffort);
             model.changeReasoningEffort(parsed);
         }
 

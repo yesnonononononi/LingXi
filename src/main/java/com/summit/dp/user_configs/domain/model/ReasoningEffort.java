@@ -8,7 +8,7 @@ import lombok.Getter;
 @Getter
 public enum ReasoningEffort {
     LOW("low"),
-    NONE("none"),
+    OFF("off"),
     MEDIUM("medium"),
     HIGH("high"),
     XHIGH("xhigh"),

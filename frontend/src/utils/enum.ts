@@ -36,7 +36,7 @@ export const WORKSPACE_ENV_TYPES = ['SAND_BOX', 'LOCAL', 'NONE'] as const;
 export type WorkspaceEnvType = (typeof WORKSPACE_ENV_TYPES)[number];
 
 /** 思考深度档位：对应后端 UserConfig.reasoning_effort（小写字面量） */
-export const REASONING_EFFORTS = ['none', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
+export const REASONING_EFFORTS = ['off', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
 export type ReasoningEffort = (typeof REASONING_EFFORTS)[number];
 
 /** 归一化思考深度：后端可能下发大写或带空格，识别不了回落缺省 low */

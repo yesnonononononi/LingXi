@@ -11,6 +11,7 @@ import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.BypassSettings;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.summit.dp.user_configs.domain.model.BypassFeature;
+import com.summit.dp.user_configs.domain.model.ReasoningEffort;
 import com.summit.dp.workflow.infrastructure.stream.SseEventPublisher;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
@@ -42,8 +43,8 @@ public class SessionAutoNamer {
     /** 业务事件名：侧栏据此局部更新标题，不重拉整份列表。 */
     public static final String EVENT_NAME = "SESSION_RENAMED";
 
-    /** 名字只是一个短语：给足 64 token，再多就是模型没照做。 */
-    private static final int MAX_TOKENS = 64;
+    /** 名字只是一个短语：关掉思考后 256 足够，再多就是模型没照做。 */
+    private static final int MAX_TOKENS = 256;
 
     /** 旁路请求不拖住任何东西，超时就当没命名。 */
     private static final Duration TIMEOUT = Duration.ofSeconds(15);
@@ -91,8 +92,11 @@ public class SessionAutoNamer {
             if (!bypass.active(BypassFeature.SESSION_NAMING)) {
                 return;
             }
-            // 命名不需要思考内容，也不给工具：理由同一条，它只是起个标题。
+            // 命名只输出一句短语：必须彻底关掉思考，否则思考会把这几十个 token 吃光、
+            // 正文留空（实测 finishReason=LENGTH、text=null，名字永远是截断兜底名）。
+            // returnThinking/sendThinking 只管「思考内容传不传」，管不了「模型思不思考」。
             ModelConfig request = modelService.runtimeConfig(bypass.modelId(), settings).toBuilder()
+                    .reasoningEffort(ReasoningEffort.OFF.getValue())
                     .returnThinking(false)
                     .sendThinking(false)
                     .maxTokens(MAX_TOKENS)
@@ -101,11 +105,14 @@ public class SessionAutoNamer {
             ChatResponseEntity response = chatGateway.chat(request, SYSTEM_PROMPT, input);
             AiMessageEntity message = response == null ? null : response.getAiMessageEntity();
             name = message == null ? null : SessionNameRules.fromModelOutput(message.text());
+            if (name == null) {
+                // 空正文多半是「预算被思考吃光」：没有这行 warn，用户只看到标题没变，无从排查。
+                log.warn("自动命名未产出可用名字，保留原会话名: sessionId={}, finishReason={}",
+                        sessionId, finishReasonOf(response));
+                return;
+            }
         } catch (Exception error) {
-            log.debug("自动命名失败，保留原会话名: sessionId={}, reason={}", sessionId, error.getMessage());
-            return;
-        }
-        if (name == null) {
+            log.warn("自动命名失败，保留原会话名: sessionId={}", sessionId, error);
             return;
         }
         if (!sessionRepository.renameAuto(sessionId, name)) {
@@ -114,6 +121,11 @@ public class SessionAutoNamer {
         }
         sseEventPublisher.publishBusiness(sessionId, EVENT_NAME,
                 new SessionRenamed(Long.toString(sessionId), name));
+    }
+
+    /** 响应里的结束原因，只用于失败归因；取不到就是未知，不影响命名语义。 */
+    private static ChatResponseEntity.FinishReason finishReasonOf(ChatResponseEntity response) {
+        return response == null || response.getMeta() == null ? null : response.getMeta().getFinishReason();
     }
 
     /**

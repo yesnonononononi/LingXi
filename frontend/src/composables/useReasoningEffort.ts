@@ -4,7 +4,7 @@ import {t} from '../i18n';
 import type {ReasoningEffort} from '../types/chat';
 
 export const reasoningEffortOptions = [
-  { label: 'None', value: 'none' },
+  { label: 'Off', value: 'off' },
   { label: 'Low', value: 'low' },
   { label: 'Medium', value: 'medium' },
   { label: 'High', value: 'high' },

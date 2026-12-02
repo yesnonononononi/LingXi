@@ -830,7 +830,7 @@ export interface LogLocationVO {
 /** 会话权限档位：对应后端 AgentPermissionMode（APPROVAL_REQUIRED | DELEGATED_APPROVAL | FULL_ACCESS） */
 export type AgentPermissionMode = 'APPROVAL_REQUIRED' | 'DELEGATED_APPROVAL' | 'FULL_ACCESS';
 
-export type ReasoningEffort = 'none' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+export type ReasoningEffort = 'off' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
 /** 通用配置视图对象 (对应后端 UserConfigVO) */
 export interface UserConfigVO {
