@@ -33,7 +33,7 @@ onErrorCaptured((err) => {
   <div
     v-if="errorMessage !== null"
     role="alert"
-    class="rounded-xl border border-lx-border bg-lx-surface-subtle p-4 text-sm text-lx-primary"
+    class="rounded-xl border border-lx-border bg-lx-surface-sunken p-4 text-sm text-lx-primary"
   >
     <div class="font-medium">{{ label ? `${label} 渲染失败` : '插件页面渲染失败' }}</div>
     <p class="mt-1 text-xs text-lx-secondary break-all">{{ errorMessage }}</p>
