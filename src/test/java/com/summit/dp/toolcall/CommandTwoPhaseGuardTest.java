@@ -258,6 +258,7 @@ class CommandTwoPhaseGuardTest {
         assertEquals(STDOUT, slotOf(CARD_V1).getToolOutput(), "最终槽位输出必须是命令真实输出");
         assertEquals(STDOUT, slotOf(CARD_V2).getToolOutput());
         assertEquals(1L, resumeRows(EXEC_V1));
+        awaitResumeRows(EXEC_V2, 1L);
         assertEquals(1L, resumeRows(EXEC_V2));
         assertEquals("APPROVAL_DECISION", resumeTrigger(EXEC_V1));
         assertEquals("APPROVAL_DECISION", resumeTrigger(EXEC_V2));
@@ -700,8 +701,28 @@ class CommandTwoPhaseGuardTest {
         assertEquals(expected, status(cardId), "卡片状态未到达期望值");
     }
 
-    private void awaitExecutionStatus(long executionId, String expected) {
+    /**
+     * 等恢复任务行落库。
+     *
+     * <p>「卡片 completed」只说明决策主链路收尾，恢复任务行由后续提交写入 ——
+     * CI 上机器慢一点就先读到 0 行（实测 CommandTwoPhaseGuardTest 在 runner 上偶发红在
+     * `resumeRows(EXEC_V2) expected 1 but was 0`），本地永远是绿的。这类就绪用等，不用猜。</p>
+     *
+     * @param executionId 执行标识
+     * @param expected 期望行数
+     */
+    private void awaitResumeRows(long executionId, long expected) {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15L);
+        while (System.nanoTime() < deadline) {
+            if (resumeRows(executionId) >= expected) {
+                return;
+            }
+            sleep();
+        }
+        assertEquals(expected, resumeRows(executionId), "恢复任务行未到达期望值");
+    }
+
+    private void awaitExecutionStatus(long executionId, String expected) {        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15L);
         while (System.nanoTime() < deadline) {
             if (expected.equals(executionStatus(executionId))) {
                 return;
