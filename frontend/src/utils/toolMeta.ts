@@ -176,17 +176,27 @@ export function isReadFileTool(toolName?: string | null): boolean {
 }
 
 /**
- * 工具行的目标字段是否为文件系统路径。
+ * 工具行的目标字段为文件路径的固定工具。
  *
- * <p>只认文件三件套：{@code read_file} / {@code edit_file} / {@code write_file} —— 它们的 target
- * 是工作区内的真实路径，工具行据此只显文件名、全路径进 tooltip。</p>
- *
- * <p>其余工具一律原样展示，不做任何拆分：检索工具给的是关键词（`a/b/c` 会被误啃成 `c`）、
- * 记忆类给篇名、MCP 网关给远端工具名、定时任务给任务名、图片工具给的是图不是代码。
- * 绝不靠「含不含斜杠」猜路径。</p>
+ * <p>只收文件系统这六件：读 / 编辑 / 整文件写入 / 删除 / 读图 / 生成图。
+ * 其余工具的 target 虽然也「有值」，但都不是路径 —— 检索工具给关键词、记忆与 wiki 给篇名、
+ * MCP 网关给远端工具名、定时任务给任务名，一律原样展示，绝不靠「含不含斜杠」猜
+ * （搜索关键词里的 `/` 会被误啃掉一段）。</p>
+ */
+const FILE_PATH_TARGET_TOOLS: ReadonlySet<string> = new Set([
+  AgentToolName.ReadFile,
+  AgentToolName.EditFile,
+  AgentToolName.WriteFile,
+  AgentToolName.DeleteFile,
+  AgentToolName.ReadImage,
+  AgentToolName.GenerateImage,
+]);
+
+/**
+ * 该工具的目标字段是否为文件路径（工具行据此只显文件名、全路径进 tooltip）。
  */
 export function hasFilePathTarget(toolName?: string | null): boolean {
-  return isFileMutationTool(toolName) || isReadFileTool(toolName);
+  return FILE_PATH_TARGET_TOOLS.has(normalizeToolName(toolName));
 }
 
 /**
