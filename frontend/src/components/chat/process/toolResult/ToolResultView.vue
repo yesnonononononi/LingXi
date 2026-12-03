@@ -53,7 +53,7 @@ const showArguments = computed(() => shouldShowToolArguments(props.tool.toolName
   <div v-else-if="isToolInProgress(props.tool.status)" class="font-mono text-lx-fs-md text-lx-muted">{{ t('chat.message.toolInProgress') }}</div>
   <pre
     v-else-if="showArguments"
-    :class="['font-mono text-lx-fs-md leading-relaxed whitespace-pre-wrap overflow-x-auto select-text', props.isDark ? 'text-lx-muted' : 'text-lx-tertiary']"
+    :class="['font-mono text-lx-fs-md leading-relaxed whitespace-pre overflow-x-auto scrollbar-thin select-text', props.isDark ? 'text-lx-muted' : 'text-lx-tertiary']"
   >{{ props.tool.query }}</pre>
   <div v-else class="text-xs text-lx-muted font-mono">
     {{ t('chat.message.noOutput') }}

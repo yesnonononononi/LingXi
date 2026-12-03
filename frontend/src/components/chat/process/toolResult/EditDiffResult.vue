@@ -60,18 +60,20 @@ const marker = (kind: 'context' | 'add' | 'del'): string => (kind === 'add' ? '+
     >{{ note }}</p>
     <div
       v-if="diff.lines.length"
-      class="max-h-[19rem] overflow-y-auto py-1.5 font-lx-code text-lx-fs-md leading-5 select-text scrollbar-thin"
+      class="max-h-[19rem] overflow-auto py-1.5 font-lx-code text-lx-fs-md leading-5 select-text scrollbar-thin"
       :class="props.isDark ? 'text-lx-secondary' : 'text-lx-primary-soft'"
     >
-      <div
-        v-for="(line, index) in diff.lines"
-        :key="index"
-        class="flex items-start"
-        :class="rowClass(line.kind)"
-      >
-        <span class="w-12 shrink-0 select-none pr-2 text-right opacity-45">{{ line.lineNumber ?? '' }}</span>
-        <span class="w-4 shrink-0 select-none opacity-55">{{ marker(line.kind) }}</span>
-        <span class="min-w-0 flex-1 whitespace-pre-wrap break-all pr-3">{{ line.text }}</span>
+      <div class="min-w-full w-max">
+        <div
+          v-for="(line, index) in diff.lines"
+          :key="index"
+          class="flex items-start"
+          :class="rowClass(line.kind)"
+        >
+          <span class="w-12 shrink-0 select-none pr-2 text-right opacity-45">{{ line.lineNumber ?? '' }}</span>
+          <span class="w-4 shrink-0 select-none opacity-55">{{ marker(line.kind) }}</span>
+          <span class="flex-1 whitespace-pre pr-3">{{ line.text }}</span>
+        </div>
       </div>
     </div>
   </div>

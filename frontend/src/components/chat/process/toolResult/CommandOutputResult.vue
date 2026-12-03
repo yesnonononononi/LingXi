@@ -60,7 +60,7 @@ const truncated = computed(() => props.tool.outputTruncated === true || props.pa
     </div>
     <pre
       v-if="stdout.trim()"
-      :class="['font-mono text-lx-fs-md leading-relaxed whitespace-pre-wrap overflow-x-auto max-h-[380px] scrollbar-thin select-text', props.isDark ? 'text-lx-secondary' : 'text-lx-primary-soft']"
+      :class="['font-mono text-lx-fs-md leading-relaxed whitespace-pre overflow-x-auto max-h-[380px] scrollbar-thin select-text', props.isDark ? 'text-lx-secondary' : 'text-lx-primary-soft']"
     >{{ stdout }}</pre>
     <div v-else-if="exitCode === null" class="text-xs text-lx-muted font-mono">{{ t('chat.message.noOutput') }}</div>
   </div>

@@ -400,8 +400,8 @@ const getToolDiffStat = (tc: ToolCallTrace): { plusLines?: number; minusLines?: 
                   </button>
 
                   <div v-if="hasToolDetail(tc) && expandedToolCallIds[tc.id]" class="px-3 pb-3 pt-0 space-y-2 border-t border-lx-border-strong/30">
-                    <pre v-if="shouldShowToolArguments(tc.toolName) && tc.query" class="text-lx-fs-sm text-lx-tertiary overflow-x-auto whitespace-pre-wrap max-h-32 mt-2 p-2 rounded-lg bg-lx-surface-hover border border-lx-border-subtle">{{ tc.query }}</pre>
-                    <pre v-if="tc.result" class="text-lx-fs-sm text-lx-secondary overflow-x-auto whitespace-pre-wrap max-h-48 p-2 rounded-lg bg-lx-surface-hover border border-lx-border-subtle">{{ unwrapToolResultEnvelope(tc.result) }}</pre>
+                    <pre v-if="shouldShowToolArguments(tc.toolName) && tc.query" class="text-lx-fs-sm text-lx-tertiary overflow-x-auto whitespace-pre scrollbar-thin max-h-32 mt-2 p-2 rounded-lg bg-lx-surface-hover border border-lx-border-subtle">{{ tc.query }}</pre>
+                    <pre v-if="tc.result" class="text-lx-fs-sm text-lx-secondary overflow-x-auto whitespace-pre scrollbar-thin max-h-48 p-2 rounded-lg bg-lx-surface-hover border border-lx-border-subtle">{{ unwrapToolResultEnvelope(tc.result) }}</pre>
                   </div>
                 </div>
               </div>
