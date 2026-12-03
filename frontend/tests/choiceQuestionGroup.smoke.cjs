@@ -123,7 +123,13 @@ const {default:App}=await import('./App.vue');createApp(App).mount('#app');windo
   await click('[data-choice-option="1"]');
   assert.equal(await evaluate('document.querySelector("[data-testid=choice-question-group] [role=status]").textContent.trim()'),'3 / 4','最后一题不该再进位（没有下一题）');
   assert.equal(await evaluate('document.querySelector("[data-testid=choice-submit-all]").disabled'),true,'缺少第四张卡片时不能提交');
-  assert.equal(await evaluate('document.querySelector("[data-testid=choice-dismiss]")'),null,'待答题时不得提供关闭入口，否则等于藏掉唯一的作答口');
+  // 收束入口：待答时右上角给「收起卡片」，收起只留摘要行，作答口由摘要行还原，已选答案不能丢
+  assert.equal(await evaluate('document.querySelector("[data-testid=choice-collapse]").getAttribute("aria-label")'),'收起卡片');
+  await click('[data-testid=choice-collapse]');
+  assert.equal(await evaluate('document.querySelector("[data-testid=choice-question-group]")'),null,'收起后只留摘要行');
+  assert.equal(await evaluate('document.querySelector("[data-testid=choice-summary-toggle]").textContent.includes("待作答")'),true,'待答收起不能报已结束');
+  await click('[data-testid=choice-summary-toggle]');
+  assert.equal(await evaluate('document.querySelector("[data-testid=choice-question-group] [role=status]").textContent.trim()'),'3 / 4','摘要行还原作答卡后必须停在原来的题位');
   // 选中态：aria-checked 必须为 true，且视觉状态必须与未选项可区分（具体描边/底色令牌属易变样式，不锁死类名）
   assert.equal(await evaluate(`(()=>{
     const selected=document.querySelector('[data-choice-option="1"]');
@@ -194,7 +200,7 @@ const {default:App}=await import('./App.vue');createApp(App).mount('#app');windo
   await fs.writeFile(path.join(output,'resolved-collapsed.png'),(await window.webContents.capturePage()).toPNG());
   await click('[data-testid=choice-summary-toggle]');
   assert.equal(await evaluate('document.querySelector("[data-testid=choice-confirmed-answer]").textContent.includes("安装包")'),true);
-  await evaluate('document.querySelector("[data-testid=choice-dismiss]").click();window.flush()');
+  await evaluate('document.querySelector("[data-testid=choice-collapse]").click();window.flush()');
   assert.equal(await evaluate('document.querySelectorAll("[data-testid=choice-question-group]").length'),0,'关闭详情后收回摘要');
   assert.equal(await evaluate('document.querySelectorAll("[data-testid=choice-summary-toggle]").length'),1,'已决问题不能关闭后消失');
   await evaluate('window.remount();window.flush()');

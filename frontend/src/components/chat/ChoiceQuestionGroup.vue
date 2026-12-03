@@ -27,7 +27,8 @@ let lastSignature = '';
 const submitting = ref(false);
 const error = ref('');
 const retry = ref<{ signature: string; payload: ChoiceAnswersPayload } | null>(null);
-const expanded = ref(false);
+/** 收起后只留一行摘要；答题中也可主动收起，摘要行即作答入口。 */
+const folded = ref(false);
 const customInput = ref<HTMLTextAreaElement | null>(null);
 
 watch(() => props.entries, entries => {
@@ -90,17 +91,24 @@ const normalizedQuestionText = computed(() =>
     ? questionText.value.replace(/\\n/g, '\n')
     : questionText.value
 );
-/** 缺题或仍待作答时，不能把唯一作答入口收进摘要。 */
-const closable = computed(() => props.entries.length === total.value && pending.value.length === 0);
+/** 全部卡片到齐且已决——唯一的自动收束时机，缺题或待答时不得自行收起。 */
+const settled = computed(() => props.entries.length === total.value && pending.value.length === 0);
+/** 摘要行文案随收束原因变化：已决与用户主动收起不同，待答时不能报「已结束」。 */
 const summary = computed(() => props.entries.length === 1
   ? buildCardSummary(props.entries[0]!.card)
-  : t('chat.choice.completedSummary', { count: props.entries.length }));
+  : t(settled.value ? 'chat.choice.completedSummary' : 'chat.choice.pendingSummary', { count: props.entries.length }));
+const showSummary = computed(() => folded.value || settled.value);
 const summaryTone = computed(() => {
   const tones = props.entries.map(entry => resolveCardTone(entry.card));
   return tones.every(tone => tone === tones[0]) ? (tones[0] ?? 'unknown') : 'unknown';
 });
-// 新问题必须露出作答入口；全部已决后收成摘要，历史重进也沿用同一规则。
-watch(closable, () => { expanded.value = false; });
+// 新一批提问到达必须露出作答入口：用户此前主动收起的卡片也得重新展开。
+watch(() => props.entries.map(entry => entry.card.toolCallId), (ids, previous) => {
+  const previousIds = previous ?? [];
+  if (ids.some(id => !previousIds.includes(id))) folded.value = false;
+}, { immediate: true });
+// 全部已决后收成摘要，历史重进也沿用同一规则；又有新提问待答时重新展开。
+watch(settled, value => { folded.value = value; }, { immediate: true });
 
 function navigate(offset: number) {
   const next = props.entries[activeIndex.value + offset];
@@ -154,16 +162,16 @@ async function submit() {
 
 <template>
   <div class="w-full min-w-0">
-    <button v-if="closable" type="button" :aria-expanded="expanded"
+    <button v-if="showSummary" type="button" :aria-expanded="!folded"
       class="flex w-full min-w-0 items-center gap-1.5 py-1 text-left text-xs transition cursor-pointer"
       :class="isDark ? 'text-lx-tertiary hover:text-lx-primary-soft' : 'text-lx-tertiary hover:text-lx-primary'"
-      data-testid="choice-summary-toggle" @click="expanded = !expanded">
-      <svg class="h-3 w-3 shrink-0 transition-transform" :class="expanded ? 'rotate-90' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 5 7 7-7 7" /></svg>
+      data-testid="choice-summary-toggle" @click="folded = !folded">
+      <svg class="h-3 w-3 shrink-0 transition-transform" :class="folded ? '' : 'rotate-90'" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 5 7 7-7 7" /></svg>
       <span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="cardDotClass(summaryTone)"></span>
       <svg class="h-3.5 w-3.5 shrink-0 text-lx-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" :d="cardKindIconPath('CHOICE')" /></svg>
       <span class="truncate">{{ summary }}</span>
     </button>
-  <section v-if="!closable || expanded"
+  <section v-if="!folded"
     :class="[CARD_SHELL_CLASS, 'w-full min-w-0 overflow-hidden', docked ? 'my-0' : '', isDark ? 'bg-lx-canvas border-lx-border-subtle' : 'bg-lx-surface border-lx-border/90']"
     data-testid="choice-question-group">
     <header class="flex items-start justify-between gap-3 px-4 pt-3 pb-2.5">
@@ -191,11 +199,11 @@ async function submit() {
             <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 5 7 7-7 7" /></svg>
           </button>
         </template>
-        <button v-if="closable" type="button" :title="t('common.close')" :aria-label="t('common.close')"
+        <button type="button" :title="t('chat.choice.collapse')" :aria-label="t('chat.choice.collapse')"
           class="ml-1 rounded-md p-1 transition cursor-pointer"
           :class="isDark ? 'text-lx-faint hover:bg-lx-surface-hover hover:text-lx-primary' : 'text-lx-faint hover:bg-lx-surface-sunken hover:text-lx-secondary'"
-          data-testid="choice-dismiss" @click="expanded = false">
-          <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18 18 6M6 6l12 12" /></svg>
+          data-testid="choice-collapse" @click="folded = true">
+          <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m18 15-6-6-6 6" /></svg>
         </button>
       </div>
     </header>

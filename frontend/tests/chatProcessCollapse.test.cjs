@@ -366,7 +366,7 @@ test('已决提问收成摘要，展开可回看答案，关闭和重进均保�
   await nextTick();
   assert.equal(findAll(root, node => node.props?.['data-testid'] === 'choice-question-group').length, 1);
   assert.match(text(root), /权威答案 0/);
-  find(root, node => node.props?.['data-testid'] === 'choice-dismiss').props.onClick();
+  find(root, node => node.props?.['data-testid'] === 'choice-collapse').props.onClick();
   await nextTick();
   assert.equal(summaries[0].props['aria-expanded'], false);
   assert.equal(findAll(root, node => node.props?.['data-testid'] === 'choice-summary-toggle').length, 2);
