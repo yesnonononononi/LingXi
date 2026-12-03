@@ -69,10 +69,10 @@ public interface ChatService {
     SseEmitter subscribeSession(Long sessionId);
 
     /** 不可恢复地终止该根会话当前运行的主 loop 与全部子 loop。 */
-    void stop(Long sessionId);
+    Result<Void> stop(Long sessionId);
 
     /** 协作式暂停当前正在运行的 loop；已结束的执行不接受暂停。 */
-    void suspend(Long sessionId);
+    Result<Void> suspend(Long sessionId);
 
     /** 恢复必须读取已提交的挂起检查点，不能重建执行身份。 */
     Result<String> resume(Long sessionId);

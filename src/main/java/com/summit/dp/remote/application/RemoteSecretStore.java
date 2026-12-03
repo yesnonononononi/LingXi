@@ -71,6 +71,12 @@ public class RemoteSecretStore {
         }
         String generated = generate();
         write(generated);
+        /*
+         * 生成新密钥意味着所有已签发 token 立即失效：手机端下一次请求会收到 401，
+         * 必须重新配对。这条日志是排查「手机突然要求重新配对」的唯一线索，
+         * 因此固定为 WARN 并写明原因与影响，不能降级成 debug。
+         */
+        log.warn("远程接入密钥已重新生成，此前签发的所有设备 token 将失效，需重新配对: {}", file);
         return generated;
     }
 

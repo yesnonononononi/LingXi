@@ -302,7 +302,7 @@ public class ChatServiceImpl implements ChatService {
     }
 
     @Override
-    public void stop(Long sessionId) {
+    public Result<Void> stop(Long sessionId) {
         Session selected = sessionRepository.findById(sessionId).orElse(null);
         Long rootSessionId = selected != null && selected.isSubSession()
                 ? selected.getRootSessionId()
@@ -313,12 +313,14 @@ public class ChatServiceImpl implements ChatService {
 
         // 不关流：会话流是会话级资源，生命周期跟页面挂载 / 卸载走。停止只取消执行 ——
         // 一旦在这里断开，前端下一次发送前就必须重新挂载，否则那段时间的事件无处可去。
+        return Result.success();
     }
 
     @Override
-    public void suspend(Long sessionId) {
+    public Result<Void> suspend(Long sessionId) {
         throwIf(sessionId == null || sessionId <= 0, "会话标识不合法");
         lifecycle.pauseSessionExecution(String.valueOf(sessionId));
+        return Result.success();
     }
 
     /**
