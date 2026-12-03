@@ -407,6 +407,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       subTaskProgress.onTaskChanged(event);
     },
     onBackgroundTaskOutput: (event) => { backgroundTasks.onOutput(event); },
+    onTerminalOutput: (event) => { streamRouter.consumeTerminalOutput(event); },
     onPendingQueueChanged: (event) => { pendingQueue.onQueueChanged(event); },
     onSessionRenamed: (event) => { applyAutoSessionName?.(event.sessionId, event.name); },
     onEvent: (event) => {

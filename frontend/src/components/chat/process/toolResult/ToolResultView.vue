@@ -29,13 +29,22 @@ const props = defineProps<{
   sessionId?: string | number;
 }>();
 
-const payload = computed(() => resolveToolResultPayload(props.tool));
+/**
+ * 运行中的前台命令输出视为结果文本：终态前 result 为空，不这样做整段时间里界面什么都不显示。
+ * 终态到达后 result 有值并清空了 liveOutput，渲染自动切回权威全文。
+ */
+const effectiveTool = computed<ToolCallTrace>(() => (
+  props.tool.liveOutput && !props.tool.result
+    ? {...props.tool, result: props.tool.liveOutput}
+    : props.tool
+));
+const payload = computed(() => resolveToolResultPayload(effectiveTool.value));
 const kind = computed(() => resolveToolResultKind(props.tool.toolName));
 const renderer = computed(() => TOOL_RESULT_COMPONENTS[kind.value]);
 /** 编辑类形态只吃入参，流式期间 result 未到也要画（沿用改造前行为）。 */
-const hasRenderableResult = computed(() => !!props.tool.result || canRenderWithoutResult(kind.value));
+const hasRenderableResult = computed(() => !!effectiveTool.value.result || canRenderWithoutResult(kind.value));
 const context = computed<ToolResultRenderContext>(() => ({
-  tool: props.tool,
+  tool: effectiveTool.value,
   payload: payload.value,
   meta: props.meta ?? null,
   isDark: props.isDark,

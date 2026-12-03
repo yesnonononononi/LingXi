@@ -23,6 +23,8 @@ import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentExcepti
 import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
 import com.summit.dp.workflow.infrastructure.tools.config.properties.CommandToolProperties;
 import com.summit.dp.workflow.infrastructure.tools.terminal.backend.BackendProcesser;
+import com.summit.dp.workflow.infrastructure.tools.terminal.output.MergedOutputSink;
+import com.summit.dp.workflow.infrastructure.tools.terminal.output.TerminalOutputBroadcaster;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -87,13 +89,14 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
     private final TerminalSecurityPolicy security;
     private final BackendProcesser background;
     private final CommandToolProperties properties;
+    private final TerminalOutputBroadcaster outputBroadcaster;
 
     /**
      * 只装配 JSON 映射：没有安全检查、没有后台服务，用于本地覆盖与 schema 契约测试。
-     * 生产装配走 {@link #CommandToolDefinitionExecutor(ObjectMapper, TerminalSecurityPolicy, BackendProcesser, CommandToolProperties)}。
+     * 生产装配走 {@link #CommandToolDefinitionExecutor(ObjectMapper, TerminalSecurityPolicy, BackendProcesser, CommandToolProperties, TerminalOutputBroadcaster)}。
      */
     public CommandToolDefinitionExecutor(ObjectMapper mapper) {
-        this(mapper, null, null, new CommandToolProperties());
+        this(mapper, null, null, new CommandToolProperties(), null);
     }
 
     @Override
@@ -140,7 +143,7 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
             }
             return process(commandRequest(request, shellType, workspace,
                     Duration.ofSeconds(toolExecution.getToolDefinition().timeout()),
-                    toolExecution.getToolDefinition().maxOutput()), request, workspace);
+                    toolExecution.getToolDefinition().maxOutput()), request, workspace, toolExecution);
 
         } catch (InterruptedException e) {
             // 打断来自框架的停止执行（或工具超时后的 future.cancel）：进程已由 ProcessCoordinator
@@ -184,6 +187,9 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
      *
      * <p>超时、截断、非零退出码的文案都在这里定型：模型只需要知道「失败原因」和「还能怎么做」。</p>
      *
+     * <p>运行期间把输出增量推给界面：合并与预算由 {@link MergedOutputSink} 负责，收口必须在
+     * 命令结束后立即执行，否则最后一段停留在缓冲区里，界面看不到命令的结尾。</p>
+     *
      * @param command   命令请求
      * @param request   原始参数，用于回填意图元数据
      * @param workspace 目标工作空间
@@ -191,11 +197,19 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
      * @throws IOException          命令无法启动或 I/O 失败
      * @throws InterruptedException 等待过程被中断，进程已由框架回收
      */
-    private ToolExecuteResult process(CommandRequest command, ExecuteCommandRequest request, Workspace workspace)
+    private ToolExecuteResult process(CommandRequest command, ExecuteCommandRequest request, Workspace workspace,
+                                      ToolExecution toolExecution)
             throws IOException, InterruptedException {
 
-        // 原始命令连同本次解析出的 shell 交给框架，shell 的启动参数由 ShellType 构造。
-        WorkspaceCommands.CommandResult result = workspace.bridge().commands().execute(command);
+        MergedOutputSink sink = openOutputStream(command, toolExecution);
+        WorkspaceCommands.CommandResult result;
+        try {
+            // 原始命令连同本次解析出的 shell 交给框架，shell 的启动参数由 ShellType 构造。
+            result = workspace.bridge().commands().execute(
+                    sink == null ? command : command.withOutputListener(sink));
+        } finally {
+            if (sink != null) sink.close();
+        }
 
         if (result.timedOut()) {
             // 超时不是「跑完了」：不给 commandOutput，前端不会把缺失的退出码误读成 0。
@@ -230,6 +244,26 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
                         .toolOutput(processResult)
                         .toolMetaData(metadata)
                         .build();
+    }
+
+    /**
+     * 为本条前台命令开一条输出流，界面据此增量渲染。
+     *
+     * <p>没有广播器（测试装配）或拿不到工具身份时返回 {@code null}，调用方按「不流式」处理：
+     * 流式只是展示增强，缺它不能让命令执行失败。</p>
+     *
+     * @param command  命令请求，取其输出预算与界面保持一致
+     * @param toolCall 本次工具调用，提供身份与路由用的会话属性
+     * @return 输出流，或 {@code null} 表示本次不推送增量
+     */
+    private MergedOutputSink openOutputStream(CommandRequest command, ToolExecution toolCall) {
+        if (outputBroadcaster == null || toolCall.getId() == null || toolCall.getId().isBlank()) {
+            return null;
+        }
+        return new MergedOutputSink(
+                (offset, chunk) -> outputBroadcaster.publishOutput(toolCall.getAttributes(),
+                        toolCall.getId(), offset, chunk),
+                command.maxOutputChars(), MergedOutputSink.DEFAULT_FLUSH_MILLIS);
     }
 
     /**

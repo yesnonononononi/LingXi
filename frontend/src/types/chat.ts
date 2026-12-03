@@ -76,6 +76,13 @@ export interface ToolCallTrace extends ResponsePosition, EditLineRange {
    * 否则半截参数会被当成完整参数展示。完整入参到达后它只作历史，不再参与渲染。</p>
    */
   streamArgs?: string;
+  /**
+   * 运行中命令输出的累积文本（仅前台终端命令流式期间存在）。
+   *
+   * <p>与 `result` 分开：`result` 只在 TOOL_COMPLETED 时一次性写入权威全文，
+   * 这里装的是运行中的增量。终态到达后以 `result` 为准，本字段不再参与渲染。</p>
+   */
+  liveOutput?: string;
   /** 产生该次编辑的执行标识；预览面板撤销要按它定位记录分区。 */
   executionId?: string;
   recordId?: string;             // 文件记录标识，差异与撤销都按它取

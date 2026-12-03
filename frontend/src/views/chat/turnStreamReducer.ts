@@ -413,6 +413,46 @@ export class TurnStreamReducer {
     this.onScrollFollow?.();
   }
 
+  /**
+   * 前台终端命令的运行中输出增量。
+   *
+   * <p>与 TOOL_COMPLETED 的分工：这里只画运行中已产生的部分，终态到达时 {@code result} 覆盖为
+   * 权威全文。按 {@code toolCallId} 归并到对应工具行，找不到轨迹就丢弃 —— 增量先于
+   * TOOL_CALL_PREPARE 到达时没有可挂的位置，等终态一次性展示即可。</p>
+   *
+   * <p>渲染合并到动画帧：SSE 每 100ms 一段，逐段改轨迹会重复触发整行文本替换。</p>
+   *
+   * @param event 输出增量
+   */
+  public consumeTerminalOutput(event: {toolCallId: string; offset: number; chunk: string}): void {
+    if (this.disposed) return;
+    const turnId = this.currentTurnId;
+    if (!turnId) return;
+    const bubble = this.obtainActiveBubble(turnId);
+    if (bubble.isComplete || bubble.isSuspended) return;
+    const trace = getTurnState(bubble).tools[event.toolCallId];
+    if (!trace) return;
+    const covered = trace.liveOutput?.length ?? 0;
+    // 已覆盖的整段丢弃；与已覆盖文本接上才追加；出现缺口说明丢过帧，等终态全文，不猜。
+    if (event.offset + event.chunk.length <= covered || event.offset > covered) return;
+    trace.liveOutput = (trace.liveOutput ?? '') + event.chunk.slice(covered - event.offset);
+    this.scheduleToolRender();
+  }
+
+  private toolRenderFrame: number | undefined;
+
+  private scheduleToolRender(): void {
+    if (this.toolRenderFrame !== undefined) return;
+    this.toolRenderFrame = requestAnimationFrame(() => {
+      this.toolRenderFrame = undefined;
+      if (this.disposed) return;
+      const turnId = this.currentTurnId;
+      if (!turnId) return;
+      renderTurnState(this.obtainActiveBubble(turnId));
+      this.onScrollFollow?.();
+    });
+  }
+
   private handleToolCompleted(event: {
     requestId?: string;
     toolName?: string;

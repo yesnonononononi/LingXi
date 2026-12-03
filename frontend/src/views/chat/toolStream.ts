@@ -41,6 +41,8 @@ export function consumeToolEvent(
   }
   if (event.type === 'TOOL_COMPLETED') {
     trace.result = event.output;
+    // 终态全文是权威来源，运行中的增量必须让位，否则刷新前会一直显示半截输出。
+    trace.liveOutput = undefined;
     const fileEdit = event.metaData?.fileEdit;
     const diff = parseToolDiff({ toolName, result: event.output,
       plusLines: fileEdit?.plusLines, minusLines: fileEdit?.minusLines });

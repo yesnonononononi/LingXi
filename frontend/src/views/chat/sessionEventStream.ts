@@ -12,6 +12,7 @@ import {
 } from '../../types/backgroundTask';
 import {PENDING_QUEUE_CHANGED, type PendingQueueChanged, isPendingQueueChanged} from '../../types/pendingQueue';
 import {SESSION_RENAMED, type SessionRenamed, isSessionRenamed} from '../../types/sessionName';
+import {TERMINAL_OUTPUT, type TerminalOutput, readTerminalOutput} from '../../types/terminalOutput';
 
 /** 掉线后重挂的最大尝试次数（有界，避免无限重连）。 */
 const MAX_RECONNECT_ATTEMPTS = 5;
@@ -42,6 +43,8 @@ export interface SessionEventStreamOptions {
   onBackgroundTaskChanged?: (event: BackgroundTaskChanged) => void;
   /** 后台任务输出增量：界面按 offset 拼到快照后面，运行中不必反复回查。 */
   onBackgroundTaskOutput?: (event: BackgroundTaskOutput) => void;
+  /** 前台终端命令输出增量：界面按 toolCallId 拼到对应工具行，终态由 TOOL_COMPLETED 收口。 */
+  onTerminalOutput?: (event: TerminalOutput) => void;
   /** 待发送队列变了（入队 / 撤销 / 暂停 / 派发消费）：宿主据此回查队列快照。 */
   onPendingQueueChanged?: (event: PendingQueueChanged) => void;
   /** 会话名被系统自动更新（模型命名回填）：宿主按 id 改本地标题，不重拉列表。 */
@@ -361,6 +364,15 @@ export class SessionEventStream {
       const output = readBackgroundTaskOutput(data);
       if (output && output.rootSessionId === connection.rootSessionId) {
         this.options.onBackgroundTaskOutput?.(output);
+      }
+      return;
+    }
+
+    // 前台终端命令的输出增量：身份是 toolCallId，不是后台任务主键。
+    if (eventName === TERMINAL_OUTPUT) {
+      const output = readTerminalOutput(data);
+      if (output && output.rootSessionId === connection.rootSessionId) {
+        this.options.onTerminalOutput?.(output);
       }
       return;
     }

@@ -110,6 +110,19 @@ export class StreamSessionRouter {
     return this.rootReducer?.pushUserMessage(text, imageUrls);
   }
 
+  /**
+   * 前台终端命令的输出增量：根会话与子会话各自归并到对应的工具行。
+   *
+   * <p>{@code toolCallId} 只在发起它的那条执行里唯一，两条会话的轨迹互不相干，
+   * 因此同一增量只需交给各自 reducer；找不到对应轨迹的一方静默忽略。</p>
+   *
+   * @param event 输出增量
+   */
+  public consumeTerminalOutput(event: {toolCallId: string; offset: number; chunk: string}): void {
+    this.rootReducer?.consumeTerminalOutput(event);
+    this.subReducers.forEach(reducer => reducer.consumeTerminalOutput(event));
+  }
+
   /** 受理被拒：把最新乐观气泡标成「未发送」（该消息后端不存在，不得呈现成已发送）。 */
   public markUserMessageUnsent(): void {
     if (!this.rootReducer) return;
