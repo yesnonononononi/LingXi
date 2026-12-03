@@ -17,6 +17,7 @@ const { registerPluginWindows } = require('./plugin-windows.cjs');
 const { registerImageActions } = require('./image-actions.cjs');
 const { registerPluginShortcuts } = require('./plugin-shortcuts.cjs');
 const { registerNotificationWindow, normalizePayload } = require('./notification-window.cjs');
+const { resolveUserDataDir } = require('./user-data-dir.cjs');
 
 const { createUpdater } = require('./updater.cjs');
 
@@ -35,16 +36,13 @@ if (process.platform === 'win32') {
 // 必须在任何 app.getPath('userData') 之前调用，否则默认目录已按当时的名字算出来。
 app.setName('LingXi');
 
-// 开发与安装版的浏览器配置分开，避免单实例锁和 API 地址互相覆盖。
-if (!app.isPackaged) {
-  // 目录名沿用历史包名：它是既有的开发数据位置，改了就等于让应用认成一个新用户。
-  app.setPath('userData', path.join(app.getPath('appData'), 'aether-agent-chat-development'));
-} else {
-  // 上面改的是显示名，**存储位置不能跟着变**：安装版的 userData 目录取自产品名派生路径，
-  // 不钉这一行就会落到一个新的空目录 —— 用户看到的是「数据全没了」。
-  // 目录名属于已发布的数据位置，要动就得先做迁移，不在改名这件事里顺手改。
-  app.setPath('userData', path.join(app.getPath('appData'), 'aether-agent-chat'));
-}
+// 数据目录的解析与迁移只有一个入口（electron/user-data-dir.cjs）：产品名一改，
+// Electron 算出来的就是空目录，老用户的数据还在历史包名的目录里躺着。
+// 这一步必须在 app.whenReady 之前完成，否则 Chromium 已经按旧路径建好 profile。
+app.setPath('userData', resolveUserDataDir({
+  appDataDir: app.getPath('appData'),
+  isPackaged: app.isPackaged,
+}));
 
 // 同一版本只保留一个窗口；开发与安装版各有自己的 userData 和锁。
 // 必须在 whenReady 之前调用，否则拿不到锁的进程窗口已经建出来了。

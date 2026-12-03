@@ -738,8 +738,9 @@ npm run plugins:pack        :: 内部先跑 plugins:build:check，再从源码�
 
 - 安装是**目录快照复制**到 `<userData>/plugins/<id>/`，不是软链。改仓库里的插件**不会**进入正在运行的应用。
   调试时用设置 → 插件 → 「从目录安装」重装，或把文件覆盖到快照目录后 停用 → 启用。
-- 开发态 `userData` = `%APPDATA%\aether-agent-chat-development`，打包态 `%APPDATA%\aether-agent-chat`
-  （两个目录名沿用历史包名：那是既有的数据位置，改名不等于改文案）。
+- 开发态 `userData` = `%APPDATA%\LingXi-development`，打包态 `%APPDATA%\LingXi`
+  （目录名派生自 `package.json` 的 `name`；从旧版升级的用户数据由
+  `electron/user-data-dir.cjs` 一次性迁移过来，旧目录 `%APPDATA%\aether-agent-chat*` 保留作回滚点）。
 - 「重新扫描」只重读 manifest，不复制文件；`refreshFromSource` 需要快照里的 `.source.json`（老快照没有，会拒绝）。
 
 ### 15.1 「我改了代码但没生效」的排查顺序

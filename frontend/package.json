@@ -83,7 +83,7 @@
     "visual:hover:check": "electron scripts/visual/hover-states.cjs --mode check",
     "visual:hover:selfcheck": "electron scripts/visual/hover-states.cjs --selfcheck",
     "gate:theme:residual": "node scripts/check-theme-equivalence.mjs --residual",
-    "test:development-isolation": "node --test tests/developmentIsolation.test.cjs tests/backendSandbox.test.cjs",
+    "test:development-isolation": "node --test tests/developmentIsolation.test.cjs tests/backendSandbox.test.cjs tests/userDataDirMigration.test.cjs",
     "test:process-segments:ui": "electron tests/processSegments.smoke.cjs",
     "test:task-progress": "npx tsx --test tests/checklist.test.ts tests/backgroundTasks.test.ts && electron tests/taskProgress.smoke.cjs",
     "test:message-images": "electron tests/messageImages.smoke.cjs",
