@@ -27,7 +27,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class TokenAuditSseBroadcaster implements TokenAuditBroadcaster {
 
-    private final SseEventPublisher sseEventPublisher;
+    private final AgentEventPublisher sseEventPublisher;
 
     /**
      * 把一条快照推给订阅了该根会话的所有流。

@@ -11,7 +11,7 @@ import com.summit.dp.shared.vo.block.TurnViewVO;
 import com.summit.dp.turn.domain.model.ChatTurn;
 import com.summit.dp.turn.domain.repo.ChatTurnRepository;
 import com.summit.dp.workflow.infrastructure.harness.ExecutionIdentity;
-import com.summit.dp.workflow.infrastructure.stream.SseEventPublisher;
+import com.summit.dp.workflow.infrastructure.stream.AgentEventPublisher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -45,7 +45,7 @@ public class TurnViewBroadcaster {
     private final TurnViewService turnViewService;
     private final ChatTurnRepository chatTurnRepository;
     private final SessionRepository sessionRepository;
-    private final SseEventPublisher sseEventPublisher;
+    private final AgentEventPublisher sseEventPublisher;
     private final ExecutionLocator executionLocator;
 
     /**

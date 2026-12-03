@@ -13,7 +13,7 @@ import com.summit.core.conversation.event.Event;
  * <p><b>为什么是根会话</b>：子执行的事件归入父任务，必须用 rootSessionId 路由，
  * 否则会投错桶。入参为 primitive {@code long}，身份缺失在编译期就不可能通过。</p>
  */
-public interface AgentEventTransport {
+public interface AgentEventTransport extends AgentEventPublisher {
 
     /**
      * 推送一条框架事件。

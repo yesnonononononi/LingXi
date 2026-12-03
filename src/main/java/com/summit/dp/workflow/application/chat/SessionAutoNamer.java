@@ -12,7 +12,7 @@ import com.summit.dp.user_configs.application.vo.BypassSettings;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.summit.dp.user_configs.domain.model.BypassFeature;
 import com.summit.dp.user_configs.domain.model.ReasoningEffort;
-import com.summit.dp.workflow.infrastructure.stream.SseEventPublisher;
+import com.summit.dp.workflow.infrastructure.stream.AgentEventPublisher;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -62,7 +62,7 @@ public class SessionAutoNamer {
     private final ModelService modelService;
     private final SettingsProvider settingsProvider;
     private final SessionRepository sessionRepository;
-    private final SseEventPublisher sseEventPublisher;
+    private final AgentEventPublisher sseEventPublisher;
 
     /** 一次性副作用，用虚拟线程即可，不占用公共线程池。 */
     private final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();

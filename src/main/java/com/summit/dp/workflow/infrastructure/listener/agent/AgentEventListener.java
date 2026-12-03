@@ -14,7 +14,7 @@ import com.summit.dp.execution.application.service.ExecutionLocator;
 import com.summit.dp.session.application.service.SessionTokenAuditCollector;
 import com.summit.dp.shared.vo.block.BlockOrder;
 import com.summit.dp.workflow.application.chat.ExecutionErrorText;
-import com.summit.dp.workflow.infrastructure.stream.SseEventPublisher;
+import com.summit.dp.workflow.infrastructure.stream.AgentEventPublisher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -33,7 +33,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class AgentEventListener implements RuntimeListener, AgentStreamListener, ContextListener {
     private final ObjectMapper objectMapper;
-    private final SseEventPublisher sseEventPublisher;
+    private final AgentEventPublisher sseEventPublisher;
     private final ExecutionLocator executionLocator;
     /**
      * token 审计采集器（{@code session} 模块的纯服务）。

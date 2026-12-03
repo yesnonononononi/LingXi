@@ -34,7 +34,7 @@ public class PendingQueueSseBroadcaster {
     /** 前端按这个事件名拦下并触发队列回查（见 {@code sessionEventStream}）。 */
     public static final String EVENT_NAME = "PENDING_QUEUE_CHANGED";
 
-    private final SseEventPublisher publisher;
+    private final AgentEventPublisher publisher;
     private final ExecutorService sender = Executors.newVirtualThreadPerTaskExecutor();
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
