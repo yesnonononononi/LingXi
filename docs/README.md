@@ -34,6 +34,7 @@
 | 主任务旁边开个对话为什么不会打架 | [侧栏聊天机制](side-chat-mechanism.md) |
 | 让它自己定时跑起来要注意什么 | [定时任务机制](scheduled-task-mechanism.md) |
 | 在文件里对某几行提意见怎么变成一次请求 | [行评论送审机制](line-comment-review.md) |
+| 手机能不能远程连上来、凭什么判定它被允许 | [远程接入机制](remote-access-mechanism.md) |
 
 ## 篇目
 
@@ -65,6 +66,7 @@
 - [侧栏聊天机制](side-chat-mechanism.md) — 主任务旁的旁路对话，继承什么、隔离什么。
 - [定时任务机制](scheduled-task-mechanism.md) — 无人值守周期执行，为什么不挂审批。
 - [行评论送审机制](line-comment-review.md) — 对代码行区间提意见，怎么变成针对性的请求。
+- [远程接入机制](remote-access-mechanism.md) — 手机端凭什么被允许连进来、凭证怎么交付、怎么撤销。
 
 ## 维护约定
 
