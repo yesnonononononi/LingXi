@@ -10,8 +10,8 @@ import {h, nextTick} from 'vue';
  * 用户看不到本轮到底跑在哪个团队里。这里盯住三件事：</p>
  * <ol>
  *   <li>选中团队 → 输入行出现团队徽标，文案是团队名；</li>
- *   <li>`/plan` 与团队徽标**同一套蓝色底色**，不许再出现琥珀色（两套颜色等于让用户记颜色含义）；</li>
- *   <li>点徽标上的 × → `updateTeam(null)`，只退协作、不动模式。</li>
+ *   <li>团队徽标与 `/plan` **同一种纯文本形态**（蓝字、无背景、无边框、无 × 按钮）：</li>
+ *   <li>点徽标 → `updateTeam(null)`，只退协作、不动模式。</li>
  * </ol>
  *
  * <p>为什么用组件挂载而不是源码字符串匹配：徽标的可见条件是「有 selectedTeamId 且能解析出团队名」，
@@ -139,7 +139,7 @@ test('未选团队：不渲染协作徽标（不靠占位文案撑场面）', as
   assert.equal(byTestId(root, 'chat-input-team-badge'), undefined, '没选团队就不该有协作徽标');
 });
 
-test('/plan、/agent 与 Skill 使用统一样式：蓝色字体，无背景与边框；团队徽标保持蓝色底色', async t => {
+test('协作徽标与 /plan、/agent 同一种纯文本形态：蓝字、无背景、无边框、无 × 按钮', async t => {
   const root = mountInputArea(t, {
     selectedTeamId: 7,
     selectedAgentId: 9,
@@ -155,16 +155,13 @@ test('/plan、/agent 与 Skill 使用统一样式：蓝色字体，无背景与�
   const teamBadge = byTestId(root, 'chat-input-team-badge');
   assert.ok(teamBadge, '协作模式必须有团队徽标');
 
-  for (const [name, node] of [['/plan', planBadge!], ['/agent', agentBadge!]] as const) {
+  for (const [name, node] of [['/plan', planBadge!], ['/agent', agentBadge!], ['团队', teamBadge!]] as const) {
     const cls = classOf(node);
     assert.ok(cls.includes('text-lx-accent'), `${name} 必须为蓝色字体，实际「${cls}」`);
     assert.ok(!cls.includes('bg-'), `${name} 不得有背景色，实际「${cls}」`);
     assert.ok(!cls.includes('border'), `${name} 不得有边框，实际「${cls}」`);
   }
-
-  const teamCls = classOf(teamBadge!);
-  assert.ok(teamCls.includes('bg-lx-accent'), `团队徽标底色必须是蓝色，实际「${teamCls}」`);
-  assert.ok(!teamCls.includes('amber'), `团队徽标不得残留琥珀色，实际「${teamCls}」`);
+  assert.ok(!text(teamBadge!).includes('×'), '团队徽标不应再渲染 × 按钮，点标签本身即退出');
 });
 
 async function pickSkillFromPlusMenu(root: MemoryNode, skillName: string): Promise<void> {
@@ -325,7 +322,7 @@ test('浏览器填入页面上下文后展示页面标题占位标签（蓝色�
   assert.equal(byTestId(root, 'chat-input-page-badge'), undefined, '发送后应清空页面标签');
 });
 
-test('点协作徽标的 × 只退协作：updateTeam(null)，模式不动', async t => {
+test('点协作徽标只退协作：updateTeam(null)，模式不动；锁定态点击不派发', async t => {
   const updates: unknown[] = [];
   const modeUpdates: unknown[] = [];
   const root = mountInputArea(t, {
@@ -338,12 +335,23 @@ test('点协作徽标的 × 只退协作：updateTeam(null)，模式不动', asy
 
   const badge = byTestId(root, 'chat-input-team-badge');
   assert.ok(badge, '协作徽标没渲染出来');
-  const exitButton = harness.find(badge!, node => typeof node.props.onClick === 'function'
-    && String(node.props.title ?? '').includes('退出协作模式'));
-  assert.ok(exitButton, '协作徽标上找不到 × 退出按钮（title 文案变了请同步本用例）');
 
-  click(exitButton!);
+  click(badge!);
   await nextTick();
-  assert.deepEqual(updates, [null], `× 必须派发 updateTeam(null)，实际 ${JSON.stringify(updates)}`);
+  assert.deepEqual(updates, [null], `点徽标必须派发 updateTeam(null)，实际 ${JSON.stringify(updates)}`);
   assert.deepEqual(modeUpdates, [], '退出协作不得顺手改模式');
+
+  // 运行中锁定：徽标仍要显示（它是事实投影），但点击只是白跑一次必定被拒的往返。
+  const locked = mountInputArea(t, {
+    selectedTeamId: 7,
+    teamSwitchLocked: true,
+    onUpdateTeam: (value: unknown) => { updates.push(value); },
+  });
+  await nextTick();
+  const lockedBadge = byTestId(locked, 'chat-input-team-badge');
+  assert.ok(lockedBadge, '锁定态也要显示协作徽标');
+  assert.equal(lockedBadge!.props['aria-disabled'], 'true', '锁定态必须标出不可点');
+  click(lockedBadge!);
+  await nextTick();
+  assert.deepEqual(updates, [null], '锁定态点击不得再派发 updateTeam');
 });

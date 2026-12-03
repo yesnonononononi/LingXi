@@ -2408,22 +2408,15 @@ defineExpose({
           @click="clearGoalBadge"
         />
 
-        <span
+        <!-- 协作徽标与 /plan 同一套纯文本标签：投影「本轮跑在哪个团队」，点击退出协作 -->
+        <ChatInputInlineTag
           v-if="currentTeamName"
-          data-testid="chat-input-team-badge"
-          class="inline-flex items-center gap-1 px-1.5 rounded bg-lx-accent/15 text-lx-accent font-medium text-xs leading-[22px] shrink-0 select-none whitespace-nowrap"
-          :class="teamSwitchLocked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:opacity-80'"
-          :title="teamSwitchLocked ? t('chat.input.teamLocked') : t('chat.input.switchTeamTip')"
-          @click.stop="openPlusMenu('teams')"
-        >
-          <span class="lx-team-badge-name truncate">👥 {{ currentTeamName }}</span>
-          <span
-            v-if="!teamSwitchLocked"
-            class="hover:text-lx-danger-hover hover:bg-lx-surface-hover dark:hover:bg-lx-surface-hover rounded-full w-3.5 h-3.5 flex items-center justify-center text-xs leading-none transition"
-            :title="t('chat.input.exitTeamTip')"
-            @click.stop="clearSelectedTeam"
-          >×</span>
-        </span>
+          test-id="chat-input-team-badge"
+          :label="`👥 ${currentTeamName}`"
+          :title="teamSwitchLocked ? t('chat.input.teamLocked') : t('chat.input.exitTeamTip')"
+          :disabled="teamSwitchLocked"
+          @click="clearSelectedTeam"
+        />
 
         <ChatInputInlineTag
           v-if="currentAgentName"
