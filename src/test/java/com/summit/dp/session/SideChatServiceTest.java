@@ -80,8 +80,28 @@ class SideChatServiceTest {
         assertEquals(41L, saved.getAgentId());
         assertEquals(51L, saved.getTeamId());
         assertNull(saved.getDraftKey(), "侧栏不是草稿：它是正式会话，重启后要还在");
-        assertFalse(saved.isNameAuto(), "侧栏名固定为「来源名 · 旁路」，不参与首条消息改名");
-        assertTrue(saved.getName().endsWith(" · 旁路"), "名字必须带类型后缀: " + saved.getName());
+        assertFalse(saved.isNameAuto(), "侧栏名固定为「来源名 · 旁路(HH:mm:ss)」，不参与首条消息改名");
+        assertTrue(saved.getName().matches("主会话 · 旁路\\(\\d{2}:\\d{2}:\\d{2}\\)"),
+                "名字必须是「来源名 · 旁路(创建时刻)」: " + saved.getName());
+    }
+
+    @Test
+    void longSourceNameIsTrimmedButTheSideSuffixStaysWhole() {
+        String longName = "我要做一个可以远程下达指令并能看到过程的长会话名";
+        Session source = Session.builder().id(13L).name(longName).source(SessionSource.USER)
+                .rootSessionId(0L).workspaceId(31L).build();
+        when(sessionAggregateService.requireOwned(13L)).thenReturn(source);
+        when(modelContextService.find(13L)).thenReturn(Optional.empty());
+        stubCreateResult();
+
+        service.create(13L);
+
+        String name = captureSaved().getName();
+        // 超上限时优先截源名：时刻后缀是区分多条侧栏的唯一依据，切掉就退化成同名。
+        assertTrue(name.matches("\\S* · 旁路\\(\\d{2}:\\d{2}:\\d{2}\\)"), "后缀必须完整: " + name);
+        assertEquals(Session.MAX_SESSION_NAME_LENGTH, name.codePointCount(0, name.length()),
+                "总长必须卡在会话名上限内: " + name);
+        assertTrue(longName.startsWith(name.substring(0, name.indexOf(" · 旁路"))), "留下的必须是源名前缀: " + name);
     }
 
     @Test

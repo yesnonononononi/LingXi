@@ -18,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -74,8 +75,8 @@ public class SideChatServiceImpl implements SideChatService {
     private Session buildSideSession(Session source, long sideSessionId) {
         return Session.builder()
                 .id(sideSessionId)
-                .name(SessionNameRules.toSideName(source.getName(), Session.MAX_SESSION_NAME_LENGTH))
-                // 侧栏名是「来源名 + 类型后缀」，不参与首条消息改名。
+                .name(SessionNameRules.toSideName(source.getName(), Session.MAX_SESSION_NAME_LENGTH, LocalTime.now()))
+                // 侧栏名是「来源名 + 类型标签 + 创建时刻」，不参与首条消息改名。
                 .nameAuto(false)
                 .rootSessionId(Session.ROOT_SESSION_ID)
                 .workspaceId(source.getWorkspaceId())

@@ -1,5 +1,8 @@
 package com.summit.dp.session.domain.model;
 
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+
 /**
  * 会话名生成规则：唯一实现，禁止在应用层再写一份。
  *
@@ -17,8 +20,11 @@ public final class SessionNameRules {
     /** 纯图片提问的会话名标签：没有正文可截断，就按「是张图」起名。 */
     public static final String IMAGE_LABEL = "[图片]";
 
-    /** 侧栏聊天会话名后缀，由后端拼接，前端不造。 */
-    public static final String SIDE_SUFFIX = " · 旁路";
+    /** 侧栏聊天会话名的类型标签，由后端拼接，前端不造。 */
+    public static final String SIDE_LABEL = "旁路";
+
+    /** 同一个来源下可能同时挂着多条侧栏，标签后跟创建时刻（秒粒度）以便区分。 */
+    public static final DateTimeFormatter SIDE_STAMP = DateTimeFormatter.ofPattern("HH:mm:ss");
 
     private SessionNameRules() {
     }
@@ -71,21 +77,31 @@ public final class SessionNameRules {
     }
 
     /**
-     * 侧栏聊天会话名：来源会话名 + 固定后缀，总长按 code point 截断到 {@code maxLength} 以内。
+     * 侧栏聊天会话名：来源会话名 + 「 · 旁路(HH:mm:ss)」，总长按 code point 截断到 {@code maxLength} 以内。
      *
-     * <p><b>为什么在后缀之前先截名</b>：直接「先拼后截」会把后缀切掉一半，出现「主会话 · 旁」。
-     * 后缀是给人看的类型标识，必须完整保留。</p>
+     * <p><b>为什么带时刻</b>：同一个来源下允许并存多条侧栏，纯固定后缀会让切换器里一排名字完全一样，
+     * 选不出是哪条。按秒取创建时刻即可区分；连续两秒内建出的两条会同名，这点已接受。</p>
+     *
+     * <p><b>为什么在后缀之前先截名</b>：直接「先拼后截」会把后缀切掉一半，出现「主会话 · 旁路(12:3」。
+     * 后缀是给人看的类型标识与区分信息，必须完整保留。</p>
      *
      * @param sourceName 来源会话名；空白时用默认名
      * @param maxLength  会话名总长上限（code point），须大于后缀长度
+     * @param createdAt  侧栏会话的创建时刻，只取时分秒
      */
-    public static String toSideName(String sourceName, int maxLength) {
+    public static String toSideName(String sourceName, int maxLength, LocalTime createdAt) {
+        String suffix = sideSuffix(createdAt);
         String base = normalize(sourceName);
         if (base.isEmpty()) {
             base = DEFAULT_NAME;
         }
-        int budget = Math.max(1, maxLength - SIDE_SUFFIX.codePointCount(0, SIDE_SUFFIX.length()));
-        return truncateTo(base, budget) + SIDE_SUFFIX;
+        int budget = Math.max(1, maxLength - suffix.codePointCount(0, suffix.length()));
+        return truncateTo(base, budget) + suffix;
+    }
+
+    /** 侧栏名后缀：类型标签 + 创建时刻，例如 {@code " · 旁路(12:34:56)"}。 */
+    private static String sideSuffix(LocalTime createdAt) {
+        return " · " + SIDE_LABEL + "(" + SIDE_STAMP.format(createdAt) + ")";
     }
 
     /**
