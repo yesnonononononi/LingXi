@@ -49,23 +49,27 @@ const FIRST = '9001';
 const SECOND = '9002';
 const LONG_TEXT = '历史正文撑高消息列表。\\n\\n'.repeat(40);
 
-const buildMessages = () => Array.from({length: 12}, (_, index) => {
-  const turnId = String(500 + index);
-  return [
-    {id: 'u' + turnId, role: 'user', content: '第 ' + turnId + ' 轮提问', timestamp: 1700000000000 + index * 1000, turnId},
-    {id: 'a' + turnId, role: 'assistant', content: '第 ' + turnId + ' 轮回答\\n\\n' + LONG_TEXT, timestamp: 1700000000500 + index * 1000, turnId},
-  ];
-}).flat();
-
-const turnViews = Object.fromEntries(Array.from({length: 12}, (_, index) => {
-  const turnId = String(500 + index);
-  return [turnId, {
-    sessionId: FIRST, turnId, status: 'COMPLETED', viewVersion: '1',
-    userMessage: '第 ' + turnId + ' 轮提问',
-    blocks: [{blockId: 'text:' + turnId, responseId: turnId, type: 'TEXT', order: 1,
-      status: 'COMPLETE', isBody: true, text: '第 ' + turnId + ' 轮回答\\n\\n' + LONG_TEXT}],
-  }];
-}));
+const buildTurns = (sessionId, indices, long) => {
+  const messages = indices.map((index) => {
+    const turnId = String(500 + index);
+    const body = long ? '第 ' + turnId + ' 轮回答\\n\\n' + LONG_TEXT : '第 ' + turnId + ' 轮短回答';
+    return [
+      {id: sessionId + '-u' + turnId, role: 'user', content: '第 ' + turnId + ' 轮提问', timestamp: 1700000000000 + index * 1000, turnId},
+      {id: sessionId + '-a' + turnId, role: 'assistant', content: body, timestamp: 1700000000500 + index * 1000, turnId},
+    ];
+  }).flat();
+  const turnViews = Object.fromEntries(indices.map((index) => {
+    const turnId = String(500 + index);
+    const body = long ? '第 ' + turnId + ' 轮回答\\n\\n' + LONG_TEXT : '第 ' + turnId + ' 轮短回答';
+    return [turnId, {
+      sessionId: String(sessionId), turnId, status: 'COMPLETED', viewVersion: '1',
+      userMessage: '第 ' + turnId + ' 轮提问',
+      blocks: [{blockId: 'text:' + turnId, responseId: turnId, type: 'TEXT', order: 1,
+        status: 'COMPLETE', isBody: true, text: body}],
+    }];
+  }));
+  return {messages, turnViews};
+};
 
 chatApi.fetchModels = async () => ({ok: true, data: [{id: 'm1', name: 'GPT-Test', modelName: 'gpt-test', providerName: 'OpenAI'}]});
 chatApi.fetchAgents = async () => ({ok: true, data: []});
@@ -75,13 +79,28 @@ chatApi.fetchSessionTree = async (id) => ({ok: true, data: {
     createTime: '2026-01-01T00:00:00Z', updateTime: '2026-01-01T00:00:00Z'},
   subSessions: [],
 }});
-chatApi.fetchSessionMessages = async (id, cursor) => ({ok: true, data: {
-  records: [], turns: {},
-  messages: cursor === null ? buildMessages() : [],
-  turnViews: cursor === null ? turnViews : {},
-  hasMore: cursor === null,
-  nextCursor: cursor === null ? 'older' : null,
-}});
+chatApi.fetchSessionMessages = async (id, cursor) => {
+  const sid = String(id);
+  // 首条侧栏会话：首屏只给最新 1 轮短消息（初始高度 < 视口，scrollTop=0），
+  // 更早页经 120ms 异步回查返回，模拟 reconcileSessionAfterStream 在初始落底后补齐历史撑高容器。
+  if (sid === FIRST) {
+    if (cursor === null) {
+      const page = buildTurns(sid, [11], false);
+      return {ok: true, data: {records: [], turns: {}, ...page, hasMore: true, nextCursor: 'older'}};
+    }
+    await new Promise(resolve => setTimeout(resolve, 120));
+    const page = buildTurns(sid, Array.from({length: 11}, (_, index) => index), true);
+    return {ok: true, data: {records: [], turns: {}, ...page, hasMore: false, nextCursor: null}};
+  }
+  const page = cursor === null ? buildTurns(sid, Array.from({length: 12}, (_, index) => index), true) : {messages: [], turnViews: {}};
+  return {ok: true, data: {
+    records: [], turns: {},
+    messages: page.messages,
+    turnViews: page.turnViews,
+    hasMore: cursor === null,
+    nextCursor: cursor === null ? 'older' : null,
+  }};
+};
 SessionAPI.listSideChats = async () => ({code: 1, data: [
   {id: FIRST, name: '侧栏会话', runStatus: 'IDLE'},
   {id: SECOND, name: '另一条侧栏', runStatus: 'IDLE'},

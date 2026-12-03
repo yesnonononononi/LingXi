@@ -211,8 +211,8 @@ defineExpose({
       </slot>
     </div>
 
-    <!-- 内容插槽 -->
-    <div ref="contentRef" class="w-full min-h-full">
+    <!-- 内容插槽：外层容器在 ChatMessageList 下是 flex-col，必须 shrink-0 避免 min-h-full 被压回视口高度导致 ResizeObserver 失明 -->
+    <div ref="contentRef" class="w-full min-h-full shrink-0">
       <slot />
     </div>
 
