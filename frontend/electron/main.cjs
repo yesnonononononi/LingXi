@@ -30,8 +30,9 @@ if (process.platform === 'win32') {
 }
 
 // 产品名的唯一真源：Electron 的原生对话框（window.alert 等 JS 对话框）标题取 app.name，
-// 而 app.name 缺省读 package.json 的 name —— 历史包名 aether-agent-chat 会直接漏到用户脸上。
-// 必须在任何 app.getPath('userData') 之前调用，否则默认目录已按旧名算出来。
+// 而 app.name 缺省读 package.json 的 name —— 该字段已改为 LingXi，这里的显式设置保持幂等，
+// 也兜住「有人把 package.json 的 name 改回历史名」的情况。
+// 必须在任何 app.getPath('userData') 之前调用，否则默认目录已按当时的名字算出来。
 app.setName('LingXi');
 
 // 开发与安装版的浏览器配置分开，避免单实例锁和 API 地址互相覆盖。
@@ -39,7 +40,8 @@ if (!app.isPackaged) {
   app.setPath('userData', path.join(app.getPath('appData'), 'aether-agent-chat-development'));
 } else {
   // 上面改的是显示名，**存储位置不能跟着变**：安装版的 userData 默认目录由 app.name 派生，
-  // 改名会把 %APPDATA%\aether-agent-chat 整个搬到 %APPDATA%\LingXi，用户看到的是「数据全没了」。
+  // 不钉这一行就会落到 %APPDATA%\LingXi —— 而历史数据在 %APPDATA%\aether-agent-chat，
+  // 用户看到的是「数据全没了」。package.json 的 name 已是 LingXi，这条显式赋值比以前更要紧。
   // 目录名属于已发布的数据位置，要动就得先做迁移，不在改名这件事里顺手改。
   app.setPath('userData', path.join(app.getPath('appData'), 'aether-agent-chat'));
 }

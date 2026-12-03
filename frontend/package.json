@@ -1,11 +1,11 @@
 {
-  "name": "aether-agent-chat",
+  "name": "LingXi",
   "private": true,
   "version": "0.0.29",
   "type": "module",
   "main": "electron/main.cjs",
   "author": "Summit",
-  "description": "AetherAgent Console Desktop Application",
+  "description": "LingXi Desktop Agent Console",
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc -b && vite build",
