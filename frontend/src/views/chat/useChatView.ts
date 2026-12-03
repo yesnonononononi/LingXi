@@ -198,6 +198,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     handleTouchStart,
     handleTouchMove,
     scrollToBottomForce,
+    scrollToInitialAnchor,
     scrollToBottomIfAuto,
     handleScrollToBottomClick,
   } = useChatScroll({ messagesContainerRef });
@@ -950,6 +951,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     // 「当前会话是否正在生成」用 isSending（受理在途 或 会话运行中）。
     isGenerating: () => sending.isSending.value,
     scrollToBottomForce,
+    scrollToInitialAnchor,
     seedContextUsageFromTree,
     resetScrollAnchors,
     onNewSession: () => { subSession.resetSubSessionView(); },

@@ -151,3 +151,60 @@ test('useChatScroll 不再导出「force 参数默认条件吸底」的混血别
   assert.doesNotMatch(source, /\bconst scrollToBottom\s*=/, '条件吸底别名 scrollToBottom 不得再被定义');
   assert.doesNotMatch(source, /\n\s+scrollToBottom,\n/, '条件吸底别名不得再出现在导出列表');
 });
+
+/**
+ * 会话首次载入的落点：必须从底部开始（游标分页先给最新一页，上面才是历史）。
+ *
+ * <p>缺陷复盘：侧栏 loadSession 载入完成后没有任何初始落点，全靠 ResizeObserver
+ * 碰巧跟随；一旦跟随模式在载入期间被任何一次 scroll 事件关掉，观察者只更新距离、
+ * 不再贴底，视口就永久停在顶部。所以这里钉两件事：
+ * ① 统一入口真的会先复位跟随模式再落底（行为层真跑容器）；
+ * ② 主会话与侧栏的载入链路都接这个入口，谁都不许各自为政。
+ */
+test('首次载入入口：复位跟随模式并落到底', async t => {
+  const { scroll, container, flush } = mountScroll(t);
+
+  // 制造「跟随已被关掉、视口停在历史位置」的既成事实。
+  scroll.handleMessagesWheel({ deltaY: -1 });
+  container.scrollTop = 200;
+  assert.equal(scroll.shouldAutoScroll.value, false, '前置条件：跟随必须已关闭');
+
+  scroll.scrollToInitialAnchor();
+  await flush();
+
+  assert.equal(scroll.shouldAutoScroll.value, true, '初始落点必须重新打开跟随，否则后续内容长高不再贴底');
+  assert.equal(container.scrollTop, container.scrollHeight - container.clientHeight, '初始落点必须落在底部');
+
+  // 落底之后继续长高仍跟随（这是「只贴一次」与「真的进入跟随模式」的区别）。
+  container.scrollHeight = 1600;
+  scroll.scrollToBottomIfAuto();
+  await flush();
+  assert.equal(container.scrollTop, 1600 - container.clientHeight);
+});
+
+test('主会话与侧栏的会话载入都接统一的初始落点', () => {
+  const scrollSource = readSource('views/chat/useChatScroll.ts');
+  assert.match(scrollSource, /const scrollToInitialAnchor\s*=/, '统一入口必须由 useChatScroll 提供');
+  assert.match(scrollSource, /[\r\n]\s+scrollToInitialAnchor,/, '统一入口必须导出');
+
+  // 主会话：详情载入的 finally 里是初始落点，不是裸的强制贴底。
+  const listSource = readSource('views/chat/useChatSessionList.ts');
+  assert.match(listSource, /scrollToInitialAnchor: \(\) => void;/, '主会话选项必须声明初始落点');
+  assert.match(
+    listSource.slice(listSource.indexOf('} finally {', listSource.indexOf('handleSelectSession'))),
+    /scrollToInitialAnchor\(\);/,
+    '主会话详情载入完成后必须调用初始落点',
+  );
+
+  // 侧栏：loadSession 的 finally 里同样接上了 —— 这正是缺陷所在的那一处。
+  const sideSource = readSource('views/chat/useSideChat.ts');
+  const loadSessionBlock = sideSource.slice(sideSource.indexOf('const loadSession = async'));
+  const finallyIndex = loadSessionBlock.indexOf('} finally {');
+  assert.ok(finallyIndex > 0, 'loadSession 必须仍有 finally 块');
+  assert.match(
+    loadSessionBlock.slice(finallyIndex, finallyIndex + 260),
+    /scrollToInitialAnchor\(\);/,
+    '侧栏载入完成后必须调用统一的初始落点（缺失即回退到「进侧栏停在顶部」）',
+  );
+});
+

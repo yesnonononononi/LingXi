@@ -137,7 +137,7 @@ electron.app.whenReady().then(() => {
       const properties = readTaskbarProperties(window);
       const expectedId = isPackaged ? 'com.lingxi.lx' : 'com.lingxi.lx.development';
       assert.equal(processAppName, 'LingXi',
-        '原生对话框标题取自 app.name，必须显式钉成产品名，否则退回历史包名 aether-agent-chat');
+        '原生对话框标题取自 app.name，必须显式调用 setName 钉成产品名');
       assert.equal(processAppId, expectedId);
       assert.equal(properties.appId, expectedId);
       assert.equal(properties.name, isPackaged ? 'LX' : 'LX 开发版');

@@ -144,6 +144,7 @@ export function useSideChat(options: SideChatOptions) {
     handleTouchStart,
     handleTouchMove,
     scrollToBottomForce,
+    scrollToInitialAnchor,
     scrollToBottomIfAuto,
     handleScrollToBottomClick,
   } = useChatScroll({messagesContainerRef});
@@ -434,6 +435,8 @@ export function useSideChat(options: SideChatOptions) {
       loadError.value = error instanceof Error ? error.message : t('chat.sideChat.loadFailed');
     } finally {
       loading.value = false;
+      // 载入完成即确立初始落点：与主会话同一个入口，从底部开始看最新一轮。
+      scrollToInitialAnchor();
     }
   };
 

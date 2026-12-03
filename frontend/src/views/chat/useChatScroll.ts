@@ -154,6 +154,24 @@ export function useChatScroll(options: ChatScrollOptions) {
     });
   };
 
+  /**
+   * 会话首次载入后的落点：从底部开始（游标分页先给最新一页，上面才是历史）。
+   *
+   * <p><b>为什么必须单独一个入口，而不是各处直接调 {@link scrollToBottomForce}</b>：
+   * 强制滚到底只保证「这一次滚下去」，下一个内容撑高帧仍由
+   * {@code ResizeObserver} 按 {@code shouldAutoScroll} 决定要不要跟随。
+   * 一旦这个标记在载入期间被任何一次 scroll 事件（顶部加载条展开、
+   * 内容未定型时的自适应）置为 {@code false}，观察者就只更新距离不再贴底，
+   * 视口会永久停在顶部 —— 表象是「进会话没落到底」，根因是跟随模式没被复位。</p>
+   *
+   * <p>因此这里把「复位跟随模式 + 落底」收敛成一个语义：主会话与侧栏共用同一份实现，
+   * 谁都不必自己记住这两步的先后。</p>
+   */
+  const scrollToInitialAnchor = (behavior: ScrollBehavior = 'auto') => {
+    shouldAutoScroll.value = true;
+    scrollToBottomForce(behavior);
+  };
+
   /** 条件吸底：仅在处于“自动跟随”模式时才滚动，绝不打扰用户正在查看的内容 */
   const scrollToBottomIfAuto = () => {
     if (!shouldAutoScroll.value) {
@@ -225,6 +243,7 @@ export function useChatScroll(options: ChatScrollOptions) {
     handleTouchMove,
     performScrollToBottom,
     scrollToBottomForce,
+    scrollToInitialAnchor,
     scrollToBottomIfAuto,
     handleScrollToBottomClick,
     cleanupScroll,

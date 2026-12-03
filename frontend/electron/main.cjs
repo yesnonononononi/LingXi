@@ -37,11 +37,11 @@ app.setName('LingXi');
 
 // 开发与安装版的浏览器配置分开，避免单实例锁和 API 地址互相覆盖。
 if (!app.isPackaged) {
+  // 目录名沿用历史包名：它是既有的开发数据位置，改了就等于让应用认成一个新用户。
   app.setPath('userData', path.join(app.getPath('appData'), 'aether-agent-chat-development'));
 } else {
-  // 上面改的是显示名，**存储位置不能跟着变**：安装版的 userData 默认目录由 app.name 派生，
-  // 不钉这一行就会落到 %APPDATA%\LingXi —— 而历史数据在 %APPDATA%\aether-agent-chat，
-  // 用户看到的是「数据全没了」。package.json 的 name 已是 LingXi，这条显式赋值比以前更要紧。
+  // 上面改的是显示名，**存储位置不能跟着变**：安装版的 userData 目录取自产品名派生路径，
+  // 不钉这一行就会落到一个新的空目录 —— 用户看到的是「数据全没了」。
   // 目录名属于已发布的数据位置，要动就得先做迁移，不在改名这件事里顺手改。
   app.setPath('userData', path.join(app.getPath('appData'), 'aether-agent-chat'));
 }

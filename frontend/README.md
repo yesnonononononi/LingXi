@@ -1,4 +1,4 @@
-# AetherAgent Console（星辰智能体交互控制台）
+# LingXi Console（星辰智能体交互控制台）
 
 LingXi 项目的前端控制台，基于 **Vue 3 + TypeScript + Vite + Tailwind CSS** 构建，用于与后端 AI Agent 服务进行交互。
 

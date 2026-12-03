@@ -28,7 +28,10 @@ export interface ChatSessionListOptions {
   beforeSwitchSession: () => void;
   /** 「当前会话是否正在生成」判据：命中相同的会话时只滚到底，不重拉历史冲掉流。 */
   isGenerating: () => boolean;
+  /** 强制滚到底：只在「已经在看这个会话、又要它落底」的场景用。 */
   scrollToBottomForce: () => void;
+  /** 会话首次载入完成后的落点（复位跟随模式 + 落底）：主会话与侧栏同一份实现。 */
+  scrollToInitialAnchor: () => void;
   /** 把会话树的上下文用量快照种进用量表。 */
   seedContextUsageFromTree: (rootId: string | number, tree: any) => void;
   /** 清空「上一条/最后一条消息 id」的滚动锚点。 */
@@ -62,6 +65,7 @@ export function useChatSessionList(options: ChatSessionListOptions) {
     beforeSwitchSession,
     isGenerating,
     scrollToBottomForce,
+    scrollToInitialAnchor,
     seedContextUsageFromTree,
     resetScrollAnchors,
     onNewSession,
@@ -154,7 +158,8 @@ export function useChatSessionList(options: ChatSessionListOptions) {
       sessionLoadError.value = t('chat.view.sessionLoadFailed');
     } finally {
       isLoadingCurrentSession.value = false;
-      scrollToBottomForce();
+      // 载入完成即确立初始落点：从底部开始（游标分页先给最新一页）。
+      scrollToInitialAnchor();
     }
   };
 
