@@ -29,6 +29,8 @@ window.setLocale = value => useI18n().setPreference(value);
 // 输入框自己的 keydown 记录：用来证明菜单打开时 Enter 不会漏到输入框（不会误发送）
 window.typed = [];
 const onKeydown = event => { window.typed.push(event.key); };
+window.streamScrollCount = 0;
+const onStreamScroll = () => { window.streamScrollCount += 1; };
 </script>
 <template>
   <div>
@@ -38,6 +40,9 @@ const onKeydown = event => { window.typed.push(event.key); };
     <a id="file-link" class="lx-local-file" role="link" tabindex="0"
        data-local-file-path="D:/repo/ToolCatalog.java" data-local-file-line="145">ToolCatalog.java</a>
     <div id="blank" style="height:80px">空白区域</div>
+    <div id="stream-box" style="height:60px;overflow:auto" @scroll="onStreamScroll">
+      <div id="stream-content" style="height:240px">流式输出</div>
+    </div>
     <ContextMenu />
     <AskAiPopover />
   </div>
@@ -97,6 +102,18 @@ window.pressKeyIn = (selector, key) => {
   const el = document.querySelector(selector);
   if (!el) throw new Error('元素缺失: ' + selector);
   el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+};
+window.simulateStreamScroll = () => {
+  const box = document.querySelector('#stream-box');
+  const content = document.querySelector('#stream-content');
+  if (!box || !content) throw new Error('流式滚动容器缺失');
+  content.style.height = (parseInt(content.style.height, 10) + 120) + 'px';
+  box.scrollTop = box.scrollHeight;
+};
+window.wheelOn = selector => {
+  const el = document.querySelector(selector);
+  if (!el) throw new Error('元素缺失: ' + selector);
+  el.dispatchEvent(new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true }));
 };
 window.ready = true;`);
 
@@ -219,6 +236,15 @@ window.ready = true;`);
     '英文文案未生效: ' + JSON.stringify(menu)
   );
   await run(`window.pressKey('Escape')`);
+
+  // 8. 布局变化引发的局部容器 scroll 不得关闭菜单；用户主动滚轮才关闭
+  await run(`window.rightClick('#editor')`);
+  assert(await evaluate('window.menuOpen()'), '打开菜单失败');
+  await run(`window.streamScrollCount = 0; window.simulateStreamScroll()`);
+  assert(await evaluate('window.streamScrollCount > 0'), '模拟流式输出未触发 scroll 事件');
+  assert(await evaluate('window.menuOpen()'), '布局变化触发的 scroll 不应关闭右键菜单');
+  await run(`window.wheelOn('#stream-box')`);
+  assert(await evaluate('window.menuOpen()') === false, '用户主动滚轮应关闭右键菜单');
 
   const realErrors = consoleErrors.filter(message => !message.startsWith('[Vue warn]'));
   assert(realErrors.length === 0, '渲染进程存在控制台错误: ' + realErrors.join(' | '));

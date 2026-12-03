@@ -131,7 +131,7 @@ const handleContextMenu = (event: MouseEvent): void => {
   }
 };
 
-/** 点/滚/失焦都关闭：菜单锚在屏幕坐标上，页面一动就跟内容脱节。 */
+/** 点/滚轮/失焦都关闭：只响应用户主动滚轮或触控板手势，避免流式渲染、布局变化或程序吸底触发的 scroll 反复隐藏菜单。 */
 const handlePointerDown = (event: PointerEvent): void => {
   if (!state.open) {
     return;
@@ -196,7 +196,7 @@ onMounted(() => {
   document.addEventListener('keydown', handleKeydown, true);
   window.addEventListener('resize', handleDismiss);
   window.addEventListener('blur', handleDismiss);
-  window.addEventListener('scroll', handleDismiss, true);
+  window.addEventListener('wheel', handleDismiss, {capture: true, passive: true});
 });
 
 onBeforeUnmount(() => {
@@ -205,7 +205,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('keydown', handleKeydown, true);
   window.removeEventListener('resize', handleDismiss);
   window.removeEventListener('blur', handleDismiss);
-  window.removeEventListener('scroll', handleDismiss, true);
+  window.removeEventListener('wheel', handleDismiss, {capture: true});
 });
 
 /**
