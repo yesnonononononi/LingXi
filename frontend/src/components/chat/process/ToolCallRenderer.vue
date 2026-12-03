@@ -111,18 +111,18 @@ const copyResult = (): void => {
         </button>
         <span v-else class="w-3.5 h-3.5 shrink-0" aria-hidden="true"></span>
         <ToolRowIcon :tool-name="tool.toolName" :category="meta?.category" :loading="tool.status === 'calling'" :is-dark="isDark" />
-        <!-- 有目标路径/对象时（如读取/写入）：分类名 + 目标路径（读文件附行范围） -->
-        <template v-if="meta?.target">
+        <!-- 有目标路径/对象时（如读取/写入）：分类名 + 目标（文件类只显文件名，全路径进 tooltip） -->
+        <template v-if="meta?.targetText">
           <span class="font-normal shrink-0" :class="isDark ? 'text-lx-primary-soft text-glow-white font-medium' : 'text-lx-secondary'">{{ resolveToolRenderName(tool.toolName) }}</span>
           <button
             type="button"
             :disabled="!canPreviewFile"
-            :title="canPreviewFile ? t('chat.message.previewFile') : undefined"
+            :title="meta?.targetTitle || undefined"
             @click.stop="previewTarget()"
             class="border-b border-dotted font-mono text-lx-fs-lg pb-px transition-colors truncate min-w-0"
             :class="isDark ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-secondary'"
           >
-            {{ cleanDisplayPath(meta?.target) }}
+            {{ meta?.targetText }}
           </button>
           <span
             v-if="meta?.lineRange"

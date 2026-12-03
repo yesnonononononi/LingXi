@@ -2,7 +2,7 @@
 import {computed, ref, watch} from 'vue';
 import LxModal from '../common/LxModal.vue';
 import type {WorkspaceRequest} from '../../types/chat';
-import {extractDirName} from '../../utils/path';
+import {extractLastSegment} from '../../utils/path';
 import {isElectron, openDirectoryPicker} from '../../utils/platform';
 import {useTheme} from '../../composables/useTheme';
 import {t} from '../../i18n';
@@ -38,7 +38,7 @@ const showManualInput = ref(false);
 
 const detectedProjectName = computed(() => {
   const trimmed = pathInput.value.trim();
-  return extractDirName(trimmed) || (trimmed ? t('chat.workspace.unnamedProject') : '');
+  return extractLastSegment(trimmed) || (trimmed ? t('chat.workspace.unnamedProject') : '');
 });
 
 const pickFolder = async () => {
@@ -102,7 +102,7 @@ const handleSave = () => {
     errorMsg.value = t('chat.workspace.errNoDir');
     return;
   }
-  const folderName = extractDirName(trimmedPath);
+  const folderName = extractLastSegment(trimmedPath);
   const finalName = folderName || t('session.workspace');
 
   emit('save', {

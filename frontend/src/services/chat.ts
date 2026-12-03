@@ -10,7 +10,7 @@ import {aggregateRecordsByIdentity} from '../utils/session';
 import {attachPromptCards} from '../utils/toolCallCard';
 import {isOk} from '../utils/api';
 import {createLocalId} from '../utils/ids';
-import {extractDirName} from '../utils/path';
+import {extractLastSegment} from '../utils/path';
 import {t} from '../i18n';
 import {extractSubAgentParams, isSubAgentTool, TOOL_CATEGORY} from '../utils/toolMeta';
 import {parseTimestampOr} from '../utils/time';
@@ -257,7 +257,7 @@ export const chatApi = {
           return null;
         }
         const hostDir = data.hostDir || '';
-        const folderName = extractDirName(hostDir);
+        const folderName = extractLastSegment(hostDir);
         const derivedName = data.name || folderName || t('session.workspace');
         // 契约 §5：WorkspaceVO 不含 type（环境类型来源是 user_configs）；此处仅据其推导 workDir。
         return {

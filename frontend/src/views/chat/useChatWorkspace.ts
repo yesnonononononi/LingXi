@@ -5,7 +5,7 @@ import {useUserConfigStore} from '../../stores/userConfigStore';
 import type {ChatSession, ModelConfig, WorkspaceRequest, WorkspaceVO} from '../../types/chat';
 import {normalizeSettingsTab, type SettingsTabKey} from '../../utils/enum';
 import {isElectron, openDirectoryPicker} from '../../utils/platform';
-import {extractDirName} from '../../utils/path';
+import {extractLastSegment} from '../../utils/path';
 import {t} from '../../i18n';
 import {useConfirm} from '../../composables/useConfirm';
 import {resolveUserFacingMessage} from '../../services/interceptor';
@@ -94,7 +94,7 @@ export function useChatWorkspace(options: ChatWorkspaceOptions) {
       try {
         const selectedPath = await openDirectoryPicker();
         if (selectedPath) {
-          const folderName = extractDirName(selectedPath) || t('session.workspace');
+          const folderName = extractLastSegment(selectedPath) || t('session.workspace');
           await handleSaveWorkspace({ name: folderName, hostDir: selectedPath });
         }
         return;

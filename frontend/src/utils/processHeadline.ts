@@ -6,6 +6,7 @@
  * 纯函数输入输出（除当前语言外无隐式状态），可直接单测，不必编译 SFC。</p>
  */
 import type {ProcessSummary} from './processSegments';
+import {extractLastSegment} from './path';
 import {resolveToolRenderName} from './toolDisplayNames';
 import {resolveToolMeta} from './toolMeta';
 import {t} from '../i18n';
@@ -65,7 +66,7 @@ function livePreview(summary: ProcessSummary, maxChars: number): Pick<ProcessHea
   }
   if (latest?.tool) {
     const meta = resolveToolMeta({ toolName: latest.tool.toolName, args: latest.tool.args ?? latest.tool.query });
-    const value = meta.target.split(/[\\/]/).filter(Boolean).at(-1) || meta.description || meta.command;
+    const value = extractLastSegment(meta.target) || meta.description || meta.command;
     return value ? { preview: value, previewKind: 'value' } : { preview: '', previewKind: 'none' };
   }
   return { preview: '', previewKind: 'none' };

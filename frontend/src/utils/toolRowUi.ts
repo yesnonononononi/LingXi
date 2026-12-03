@@ -10,13 +10,18 @@
  */
 import type {ChatMessage, ToolCallTrace} from '../types/chat';
 import {t} from '../i18n';
+import {extractLastSegment} from './path';
 import {AgentToolName} from './toolNames';
 import type {ToolMeta} from './toolMeta';
-import {isFileMutationTool, isReadFileTool, resolveToolMeta} from './toolMeta';
+import {hasFilePathTarget, isFileMutationTool, isReadFileTool, resolveToolMeta} from './toolMeta';
 import {parseToolDiff} from './toolDiff';
 
 /** 工具行的头部元信息（分类 / 目标 / 行范围 / 描述 / 命令 / 详情）。 */
 export interface ToolRowMeta extends ToolMeta {
+  /** 头部展示的目标文本：文件类工具只显文件名，其余工具原样展示。 */
+  targetText: string;
+  /** 目标的全量文本（文件类工具即完整路径），只进 tooltip。 */
+  targetTitle: string;
   /** 详情栏展示的一行摘要：命令工具取命令行，其余取描述。 */
   detail: string;
 }
@@ -50,12 +55,24 @@ export function visibleDiffSides(stat: ToolRowDiffStat | null): ToolRowDiffStat 
 /**
  * 解析工具行的头部元信息。
  *
+ * <p>目标文本分两路：文件类工具（读 / 写 / 删 / 图）只显文件名，完整路径进 tooltip ——
+ * 深目录路径会把整行挤成「…/Su…」，用户既看不出是哪个文件，也点不到预览；
+ * 其余工具的 target 本身就是一个短值（搜索关键词、记忆篇名、MCP 工具名、任务名），原样展示。</p>
+ *
  * @param tool 工具调用轨迹
  */
 export function resolveToolRowMeta(tool: ToolCallTrace): ToolRowMeta {
   const meta = resolveToolMeta({ toolName: tool.toolName, args: tool.args ?? tool.query });
   const detail = tool.toolName === AgentToolName.ExecuteCommand ? meta.command : meta.description;
-  return { ...meta, detail };
+  const target = cleanDisplayPath(meta.target);
+  const targetText = hasFilePathTarget(tool.toolName) ? extractLastSegment(target) : target;
+  // 只有被截短的才给 tooltip：hover 显示与眼前一模一样的字符串是纯噪音。
+  return {
+    ...meta,
+    targetText,
+    targetTitle: target === targetText ? '' : target,
+    detail,
+  };
 }
 
 /**

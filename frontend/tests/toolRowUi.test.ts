@@ -41,6 +41,23 @@ test('resolveToolRowMeta：分类/目标/行范围来自 resolveToolMeta，detai
   assert.match(read.target, /a\.md$/);
 });
 
+test('resolveToolRowMeta：文件类工具只显文件名，全路径进 tooltip；非路径目标原样展示', () => {
+  const deep = 'src/main/java/com/summit/dp/workflow/infrastructure/goal/GoalAnchorInterceptor.java';
+  const read = resolveToolRowMeta(tool(AgentToolName.ReadFile, { args: { path: deep } }));
+  assert.equal(read.targetText, 'GoalAnchorInterceptor.java', '头部只留文件名，别让深路径把整行挤成省略号');
+  assert.equal(read.targetTitle, deep, '完整路径进 tooltip，预览仍按全路径打开');
+
+  // Windows 分隔符同样取末段
+  const win = resolveToolRowMeta(tool(AgentToolName.WriteFile, { args: { path: 'D:\\repo\\docs\\plan.md' } }));
+  assert.equal(win.targetText, 'plan.md');
+  assert.equal(win.targetTitle, 'D:\\repo\\docs\\plan.md');
+
+  // 目标不是路径的工具不许被拆：搜索关键词里的 `/` 会被误当成目录分隔符
+  const search = resolveToolRowMeta(tool(AgentToolName.SearchFiles, { args: { pattern: 'a/b/c' } }));
+  assert.equal(search.targetText, 'a/b/c');
+  assert.equal(search.targetTitle, '', '没被截短就不挂 tooltip（悬停显示同一串是噪音）');
+});
+
 test('resolveToolRowDiff：写入工具解析出增删行，读文件工具不给统计', () => {
   const edit = resolveToolRowDiff(tool(AgentToolName.EditFile, {
     result: JSON.stringify({ plusLines: 3, minusLines: 2 }),

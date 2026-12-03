@@ -1,5 +1,6 @@
 import type {AiMessageItem, ProcessTimelineItem, SubSessionVO, ToolCallTrace} from '../types/chat';
 import type {ImageProcessItem} from './readImageTools';
+import {extractLastSegment} from './path';
 import {groupReadImageTools} from './readImageTools';
 import {extractSubAgentParams, isSubAgentTool, resolveToolMeta} from './toolMeta';
 import {asyncSubSessionStatus} from './asyncDelegation';
@@ -135,7 +136,7 @@ export function summarizeProcess(items: ProcessTimelineItem[], subSessions: SubS
     if (!item.tool) continue;
     names.add(item.tool.toolName);
     const target = resolveToolMeta({ toolName: item.tool.toolName, args: item.tool.args ?? item.tool.query }).target;
-    const basename = target.split(/[\\/]/).filter(Boolean).at(-1);
+    const basename = extractLastSegment(target);
     if (basename) targets.add(basename);
   }
   summary.toolNames = [...names];
