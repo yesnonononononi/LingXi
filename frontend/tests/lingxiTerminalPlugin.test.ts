@@ -53,6 +53,45 @@ describe('清单与依赖', () => {
     assert.match(bundle, /new-tab-open-terminal/);
   });
 
+  test('多开：每页终端一个独立 id，已有终端在跑时还能再开一页', async () => {
+    const {createTerminal, openTerminal, releaseTerminal} = await import('../../plugins/lingxi-terminal/src/terminals');
+    const opened: Array<Record<string, unknown>> = [];
+    const ctx = {
+      storage: {get: (_key: string, fallback: string) => fallback, set: () => undefined},
+      previewTabs: {
+        open: (spec: Record<string, unknown>) => {
+          opened.push(spec);
+          return `plugin:lingxi-terminal:${String(spec.id)}`;
+        },
+      },
+    } as unknown as Parameters<typeof createTerminal>[0];
+    const lastOpenedId = (): unknown => opened[opened.length - 1]?.id;
+
+    // 固定 id 的老实现会被宿主就地覆盖：第二页永远生不出来，用户看到的是「跳回原来那页」
+    const first = createTerminal(ctx);
+    const second = createTerminal(ctx);
+    assert.notEqual(first, second, '第二页终端必须换标签键，否则宿主只会把第一页就地更新');
+    assert.equal(opened.length, 2);
+
+    // 卡片顶掉空白页：replaceKey 透传给宿主，用户看到的是原地变身而不是并排多开
+    createTerminal(ctx, {replaceKey: 'new:new-1'});
+    assert.equal(opened.at(-1)?.replaceKey, 'new:new-1');
+    assert.equal(opened.at(-1)?.title, '终端', '多开不该把标题改成终端 1 / 终端 2');
+
+    // 命令与快捷键是幂等打开/切换：只重新激活最近一页，不叠新 pty
+    const third = `plugin:lingxi-terminal:${String(lastOpenedId())}`;
+    const before = opened.length;
+    assert.equal(openTerminal(ctx), third);
+    assert.equal(opened.length, before + 1, 'openTerminal 只重新激活，不新增标签');
+
+    // 最近一页关掉后，切回还活着的那页，而不是凭空再开一页
+    releaseTerminal(String(lastOpenedId()));
+    const afterRelease = opened.length;
+    assert.equal(openTerminal(ctx), `plugin:lingxi-terminal:t2`, '台账里已注销的标签不能再被切换回去');
+    assert.equal(opened.length, afterRelease + 1);
+    assert.equal(lastOpenedId(), 't2');
+  });
+
   test('「打开/切换终端」是可改键动作，默认键在宿主规则下必须合法', () => {
     const source = fs.readFileSync(path.join(PLUGIN_DIR, 'src', 'index.ts'), 'utf8');
     const declaration = /registerShortcut\(\{([\s\S]*?)\}\)/.exec(source)?.[1] ?? '';
@@ -270,6 +309,38 @@ describe('node 侧协议', {skip: process.platform !== 'win32'}, () => {
 
     const ended = call('pty.write', {sessionId: session.sessionId, data: 'x'});
     assert.equal(ended.ok, false, '会话结束后再写必须报错');
+  });
+
+  test('两条会话并存：各自独立的 sessionId 与输出，关掉一条不影响另一条', async () => {
+    const {call, events, waitFor} = loadRuntime();
+    const spawn = (): string => {
+      const reply = call('pty.spawn', {shell: 'cmd', cols: 100, rows: 30});
+      assert.equal(reply.ok, true, String(reply.error));
+      return (reply.result as {sessionId: string}).sessionId;
+    };
+    const first = spawn();
+    const second = spawn();
+    assert.notEqual(first, second, '多开的前提是每次 spawn 拿到独立会话，否则两条标签抢一个 shell');
+
+    try {
+      const outputOf = (sessionId: string): string =>
+        events
+          .filter(item => item.event === 'pty.data' && item.payload.sessionId === sessionId)
+          .map(item => String(item.payload.data))
+          .join('');
+      call('pty.write', {sessionId: first, data: 'echo LX-FIRST\r\n'});
+      call('pty.write', {sessionId: second, data: 'echo LX-SECOND\r\n'});
+      await waitFor(() => outputOf(first).includes('LX-FIRST') && outputOf(second).includes('LX-SECOND'), '两条会话各自回显');
+      assert.doesNotMatch(outputOf(first), /LX-SECOND/, '同一标签只该看到自己那条 shell 的输出');
+
+      // 关掉一页：另一页必须照常可写，用户不会因为关了一个终端而丢另一个
+      call('pty.kill', {sessionId: first});
+      const stillAlive = call('pty.write', {sessionId: second, data: 'echo LX-ALIVE\r\n'});
+      assert.equal(stillAlive.ok, true, String(stillAlive.error));
+      await waitFor(() => outputOf(second).includes('LX-ALIVE'), '另一条会话仍然可写');
+    } finally {
+      for (const sessionId of [first, second]) call('pty.kill', {sessionId});
+    }
   });
 
   test('真起一条 cmd：代码页、locale 与中文输出都是 UTF-8', async () => {

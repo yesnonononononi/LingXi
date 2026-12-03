@@ -30,6 +30,8 @@ export interface PluginStorage {
 export interface PluginTabView {
   readonly key: string;
   readonly kind: string;
+  /** 插件内标签 id（`previewTabs.open` 的那个 `id`）：同一插件多开时靠它区分各页。 */
+  readonly targetId: string;
   readonly pluginId?: string;
   readonly title?: string;
   readonly data?: unknown;

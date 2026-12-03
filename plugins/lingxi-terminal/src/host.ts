@@ -8,7 +8,6 @@ import type {PluginCtx} from './contract';
  * 停在半路的插件不该悄悄渲染一个「点了没反应」的面板。</p>
  */
 export const PLUGIN_ID = 'lingxi-terminal';
-export const TERMINAL_TAB_ID = 'main';
 export const TERMINAL_ICON = 'M4 17l6-5-6-5M12 19h8';
 /** 首选 shell 的存储键：空串表示「自动」（优先 PowerShell 7）。 */
 export const SHELL_PREF_KEY = 'terminal.shell';

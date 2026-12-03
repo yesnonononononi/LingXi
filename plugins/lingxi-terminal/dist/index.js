@@ -1,5 +1,5 @@
-/* #bundle-source-hash: da7cac5ed0e898042f2af5719471e95b02bf7886 */
-const ze = ".xterm{cursor:text;position:relative;user-select:none;-ms-user-select:none;-webkit-user-select:none}.xterm.focus,.xterm:focus{outline:none}.xterm .xterm-helpers{position:absolute;top:0;z-index:5}.xterm .xterm-helper-textarea{padding:0;border:0;margin:0;position:absolute;opacity:0;left:-9999em;top:0;width:0;height:0;z-index:-5;white-space:nowrap;overflow:hidden;resize:none}.xterm .composition-view{background:#000;color:#fff;display:none;position:absolute;white-space:nowrap;z-index:1}.xterm .composition-view.active{display:block}.xterm .xterm-viewport{background-color:#000;overflow-y:scroll;cursor:default;position:absolute;inset:0}.xterm .xterm-screen{position:relative}.xterm .xterm-screen canvas{position:absolute;left:0;top:0}.xterm .xterm-scroll-area{visibility:hidden}.xterm-char-measure-element{display:inline-block;visibility:hidden;position:absolute;top:0;left:-9999em;line-height:normal}.xterm.enable-mouse-events{cursor:default}.xterm.xterm-cursor-pointer,.xterm .xterm-cursor-pointer{cursor:pointer}.xterm.column-select.focus{cursor:crosshair}.xterm .xterm-accessibility:not(.debug),.xterm .xterm-message{position:absolute;inset:0;z-index:10;color:transparent;pointer-events:none}.xterm .xterm-accessibility-tree:not(.debug) *::selection{color:transparent}.xterm .xterm-accessibility-tree{user-select:text;white-space:pre}.xterm .live-region{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}.xterm-dim{opacity:1!important}.xterm-underline-1{text-decoration:underline}.xterm-underline-2{text-decoration:double underline}.xterm-underline-3{text-decoration:wavy underline}.xterm-underline-4{text-decoration:dotted underline}.xterm-underline-5{text-decoration:dashed underline}.xterm-overline{text-decoration:overline}.xterm-overline.xterm-underline-1{text-decoration:overline underline}.xterm-overline.xterm-underline-2{text-decoration:overline double underline}.xterm-overline.xterm-underline-3{text-decoration:overline wavy underline}.xterm-overline.xterm-underline-4{text-decoration:overline dotted underline}.xterm-overline.xterm-underline-5{text-decoration:overline dashed underline}.xterm-strikethrough{text-decoration:line-through}.xterm-screen .xterm-decoration-container .xterm-decoration{z-index:6;position:absolute}.xterm-screen .xterm-decoration-container .xterm-decoration.xterm-decoration-top-layer{z-index:7}.xterm-decoration-overview-ruler{z-index:8;position:absolute;top:0;right:0;pointer-events:none}.xterm-decoration-top{z-index:2;position:relative}", D = globalThis.LingXi && globalThis.LingXi.vue;
+/* #bundle-source-hash: 4d65ecdfb252ec2467e67cc424aaba230c17b622 */
+const qe = ".xterm{cursor:text;position:relative;user-select:none;-ms-user-select:none;-webkit-user-select:none}.xterm.focus,.xterm:focus{outline:none}.xterm .xterm-helpers{position:absolute;top:0;z-index:5}.xterm .xterm-helper-textarea{padding:0;border:0;margin:0;position:absolute;opacity:0;left:-9999em;top:0;width:0;height:0;z-index:-5;white-space:nowrap;overflow:hidden;resize:none}.xterm .composition-view{background:#000;color:#fff;display:none;position:absolute;white-space:nowrap;z-index:1}.xterm .composition-view.active{display:block}.xterm .xterm-viewport{background-color:#000;overflow-y:scroll;cursor:default;position:absolute;inset:0}.xterm .xterm-screen{position:relative}.xterm .xterm-screen canvas{position:absolute;left:0;top:0}.xterm .xterm-scroll-area{visibility:hidden}.xterm-char-measure-element{display:inline-block;visibility:hidden;position:absolute;top:0;left:-9999em;line-height:normal}.xterm.enable-mouse-events{cursor:default}.xterm.xterm-cursor-pointer,.xterm .xterm-cursor-pointer{cursor:pointer}.xterm.column-select.focus{cursor:crosshair}.xterm .xterm-accessibility:not(.debug),.xterm .xterm-message{position:absolute;inset:0;z-index:10;color:transparent;pointer-events:none}.xterm .xterm-accessibility-tree:not(.debug) *::selection{color:transparent}.xterm .xterm-accessibility-tree{user-select:text;white-space:pre}.xterm .live-region{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}.xterm-dim{opacity:1!important}.xterm-underline-1{text-decoration:underline}.xterm-underline-2{text-decoration:double underline}.xterm-underline-3{text-decoration:wavy underline}.xterm-underline-4{text-decoration:dotted underline}.xterm-underline-5{text-decoration:dashed underline}.xterm-overline{text-decoration:overline}.xterm-overline.xterm-underline-1{text-decoration:overline underline}.xterm-overline.xterm-underline-2{text-decoration:overline double underline}.xterm-overline.xterm-underline-3{text-decoration:overline wavy underline}.xterm-overline.xterm-underline-4{text-decoration:overline dotted underline}.xterm-overline.xterm-underline-5{text-decoration:overline dashed underline}.xterm-strikethrough{text-decoration:line-through}.xterm-screen .xterm-decoration-container .xterm-decoration{z-index:6;position:absolute}.xterm-screen .xterm-decoration-container .xterm-decoration.xterm-decoration-top-layer{z-index:7}.xterm-decoration-overview-ruler{z-index:8;position:absolute;top:0;right:0;pointer-events:none}.xterm-decoration-top{z-index:2;position:relative}", D = globalThis.LingXi && globalThis.LingXi.vue;
 if (!D) throw new Error("插件需要宿主 Vue 运行时：globalThis.LingXi.vue 不可用");
 D.BaseTransition;
 D.BaseTransitionPropsValidators;
@@ -8,7 +8,7 @@ D.DeprecationTypes;
 D.EffectScope;
 D.ErrorCodes;
 D.ErrorTypeStrings;
-const je = D.Fragment;
+const Ve = D.Fragment;
 D.KeepAlive;
 D.ReactiveEffect;
 D.Static;
@@ -29,9 +29,9 @@ D.capitalize;
 D.cloneVNode;
 D.compatUtils;
 D.compile;
-const Le = D.computed;
+const De = D.computed;
 D.createApp;
-const Fe = D.createBlock, Me = D.createCommentVNode, le = D.createElementBlock, oe = D.createElementVNode;
+const We = D.createBlock, Me = D.createCommentVNode, le = D.createElementBlock, oe = D.createElementVNode;
 D.createHydrationRenderer;
 D.createPropsRestProxy;
 D.createRenderer;
@@ -82,14 +82,14 @@ const Oe = D.markRaw;
 D.mergeDefaults;
 D.mergeModels;
 D.mergeProps;
-const ye = D.nextTick;
+const Ee = D.nextTick;
 D.nodeOps;
 const ie = D.normalizeClass;
 D.normalizeProps;
 D.normalizeStyle;
 D.onActivated;
 D.onBeforeMount;
-const Ke = D.onBeforeUnmount;
+const Ge = D.onBeforeUnmount;
 D.onBeforeUpdate;
 D.onDeactivated;
 D.onErrorCaptured;
@@ -113,7 +113,7 @@ D.readonly;
 const ce = D.ref;
 D.registerRuntimeCompiler;
 D.render;
-const qe = D.renderList;
+const Xe = D.renderList;
 D.renderSlot;
 D.resolveComponent;
 D.resolveDirective;
@@ -138,9 +138,9 @@ D.toRefs;
 D.toValue;
 D.transformVNodeArgs;
 D.triggerRef;
-const ge = D.unref;
+const me = D.unref;
 D.useAttrs;
-const Ve = D.useCssModule;
+const Je = D.useCssModule;
 D.useCssVars;
 D.useHost;
 D.useId;
@@ -155,58 +155,72 @@ D.vModelDynamic;
 D.vModelRadio;
 D.vModelSelect;
 D.vModelText;
-const Ge = D.vShow;
+const Ye = D.vShow;
 D.version;
 D.warn;
-const Ee = D.watch;
+const ke = D.watch;
 D.watchEffect;
 D.watchPostEffect;
 D.watchSyncEffect;
 D.withAsyncContext;
 D.withCtx;
 D.withDefaults;
-const Xe = D.withDirectives;
+const Ze = D.withDirectives;
 D.withKeys;
 D.withMemo;
 D.withModifiers;
 D.withScopeId;
-const Je = "lingxi-terminal", Ye = "main", We = "M4 17l6-5-6-5M12 19h8", De = "terminal.shell";
-let me = null;
-function Ze(V) {
-  me = V;
+const Qe = "lingxi-terminal", Ne = "M4 17l6-5-6-5M12 19h8", Re = "terminal.shell";
+let Se = null;
+function et(V) {
+  Se = V;
 }
-function Qe() {
-  me = null;
+function tt() {
+  Se = null;
 }
 function Be() {
-  if (!me) throw new Error("终端插件尚未激活，宿主上下文不可用");
-  return me;
+  if (!Se) throw new Error("终端插件尚未激活，宿主上下文不可用");
+  return Se;
 }
-function Re(V, K = {}) {
+let it = 0;
+const ve = [];
+function Ue(V, $, J) {
   return V.previewTabs.open({
-    id: Ye,
+    id: $,
     title: "终端",
-    iconPath: We,
-    data: { shell: V.storage.get(De, "") },
-    replaceKey: K.replaceKey
+    iconPath: Ne,
+    data: { shell: V.storage.get(Re, "") },
+    replaceKey: J
   });
 }
-const et = {
+function $e(V, $ = {}) {
+  const J = `t${++it}`;
+  return ve.push(J), Ue(V, J, $.replaceKey);
+}
+function Ie(V) {
+  const $ = ve[ve.length - 1];
+  return $ ? Ue(V, $) : $e(V);
+}
+function st(V) {
+  const $ = ve.indexOf(V);
+  $ >= 0 && ve.splice($, 1);
+}
+const rt = {
   viewBox: "0 0 24 24",
   fill: "none",
   stroke: "currentColor",
   "stroke-width": "1.7",
   "aria-hidden": "true"
-}, tt = ["d"], it = /* @__PURE__ */ Ae({
+}, nt = ["d"], ot = /* @__PURE__ */ Ae({
   __name: "NewTabCard",
   props: {
     isDark: { type: Boolean },
     tabId: {}
   },
   setup(V) {
-    const K = V, ee = Be();
-    function J() {
-      Re(ee, { replaceKey: K.tabId ? `new:${K.tabId}` : void 0 });
+    const $ = V, J = Be();
+    function Y() {
+      $e(J, { replaceKey: $.tabId ? `new:${$.tabId}` : void 0 });
     }
     return (q, X) => (ne(), le(
       "button",
@@ -215,7 +229,7 @@ const et = {
         class: ie(q.$style.card),
         "data-testid": "new-tab-open-terminal",
         title: "终端：在右侧预览面板打开本机 shell",
-        onClick: J
+        onClick: Y
       },
       [
         oe(
@@ -224,12 +238,12 @@ const et = {
             class: ie(q.$style.icon)
           },
           [
-            (ne(), le("svg", et, [
+            (ne(), le("svg", rt, [
               oe("path", {
                 "stroke-linecap": "round",
                 "stroke-linejoin": "round",
-                d: ge(We)
-              }, null, 8, tt)
+                d: me(Ne)
+              }, null, 8, nt)
             ]))
           ],
           2
@@ -268,30 +282,30 @@ const et = {
       /* CLASS */
     ));
   }
-}), st = "lx-NewTabCard-vue-vue-type-style-index-0-lang-module-card-kwRrC", rt = "lx-NewTabCard-vue-vue-type-style-index-0-lang-module-icon-tLYJ9", nt = "lx-NewTabCard-vue-vue-type-style-index-0-lang-module-meta-muT-i", ot = "lx-NewTabCard-vue-vue-type-style-index-0-lang-module-title-pMrhs", at = "lx-NewTabCard-vue-vue-type-style-index-0-lang-module-desc-UHpQb", ht = {
-  card: st,
-  icon: rt,
-  meta: nt,
-  title: ot,
-  desc: at
-}, Te = (V, K) => {
-  const ee = V.__vccOpts || V;
-  for (const [J, q] of K)
-    ee[J] = q;
-  return ee;
-}, lt = {
-  $style: ht
-}, ct = /* @__PURE__ */ Te(it, [["__cssModules", lt]]);
-var ke = { exports: {} }, Ie;
-function dt() {
-  return Ie || (Ie = 1, (function(V, K) {
-    (function(ee, J) {
-      V.exports = J();
+}), at = "lx-NewTabCard-vue-vue-type-style-index-0-lang-module-card-kwRrC", ht = "lx-NewTabCard-vue-vue-type-style-index-0-lang-module-icon-tLYJ9", lt = "lx-NewTabCard-vue-vue-type-style-index-0-lang-module-meta-muT-i", ct = "lx-NewTabCard-vue-vue-type-style-index-0-lang-module-title-pMrhs", dt = "lx-NewTabCard-vue-vue-type-style-index-0-lang-module-desc-UHpQb", ut = {
+  card: at,
+  icon: ht,
+  meta: lt,
+  title: ct,
+  desc: dt
+}, Te = (V, $) => {
+  const J = V.__vccOpts || V;
+  for (const [Y, q] of $)
+    J[Y] = q;
+  return J;
+}, _t = {
+  $style: ut
+}, ft = /* @__PURE__ */ Te(ot, [["__cssModules", _t]]);
+var xe = { exports: {} }, He;
+function vt() {
+  return He || (He = 1, (function(V, $) {
+    (function(J, Y) {
+      V.exports = Y();
     })(self, (() => (() => {
-      var ee = {};
+      var J = {};
       return (() => {
-        var J = ee;
-        Object.defineProperty(J, "__esModule", { value: !0 }), J.FitAddon = void 0, J.FitAddon = class {
+        var Y = J;
+        Object.defineProperty(Y, "__esModule", { value: !0 }), Y.FitAddon = void 0, Y.FitAddon = class {
           activate(q) {
             this._terminal = q;
           }
@@ -311,17 +325,17 @@ function dt() {
             return { cols: Math.max(2, Math.floor(d / X.css.cell.width)), rows: Math.max(1, Math.floor(n / X.css.cell.height)) };
           }
         };
-      })(), ee;
+      })(), J;
     })()));
-  })(ke)), ke.exports;
+  })(xe)), xe.exports;
 }
-var ut = dt(), xe = { exports: {} }, He;
-function _t() {
-  return He || (He = 1, (function(V, K) {
-    (function(ee, J) {
-      V.exports = J();
+var pt = vt(), Le = { exports: {} }, Fe;
+function gt() {
+  return Fe || (Fe = 1, (function(V, $) {
+    (function(J, Y) {
+      V.exports = Y();
     })(globalThis, (() => (() => {
-      var ee = { 4567: function(T, r, o) {
+      var J = { 4567: function(T, r, o) {
         var c = this && this.__decorate || function(e, t, a, v) {
           var f, g = arguments.length, l = g < 3 ? t : v === null ? v = Object.getOwnPropertyDescriptor(t, a) : v;
           if (typeof Reflect == "object" && typeof Reflect.decorate == "function") l = Reflect.decorate(e, t, a, v);
@@ -714,7 +728,7 @@ WARNING: This link could potentially be dangerous`)) {
       }, 3236: (T, r, o) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.Terminal = void 0;
         const c = o(3614), _ = o(3656), n = o(3551), d = o(9042), u = o(3730), p = o(1680), h = o(3107), i = o(5744), s = o(2950), e = o(1296), t = o(428), a = o(4269), v = o(5114), f = o(8934), g = o(3230), l = o(9312), m = o(4725), k = o(6731), x = o(8055), y = o(8969), b = o(8460), A = o(844), M = o(6114), H = o(8437), U = o(2584), I = o(7399), S = o(5941), w = o(9074), E = o(2585), L = o(5435), O = o(4567), F = o(779);
-        class $ extends y.CoreTerminal {
+        class z extends y.CoreTerminal {
           get onFocus() {
             return this._onFocus.event;
           }
@@ -793,8 +807,8 @@ WARNING: This link could potentially be dangerous`)) {
             if (!this.textarea || !this.buffer.isCursorInViewport || this._compositionHelper.isComposing || !this._renderService) return;
             const R = this.buffer.ybase + this.buffer.y, C = this.buffer.lines.get(R);
             if (!C) return;
-            const B = Math.min(this.buffer.x, this.cols - 1), P = this._renderService.dimensions.css.cell.height, N = C.getWidth(B), W = this._renderService.dimensions.css.cell.width * N, G = this.buffer.y * this._renderService.dimensions.css.cell.height, Z = B * this._renderService.dimensions.css.cell.width;
-            this.textarea.style.left = Z + "px", this.textarea.style.top = G + "px", this.textarea.style.width = W + "px", this.textarea.style.height = P + "px", this.textarea.style.lineHeight = P + "px", this.textarea.style.zIndex = "-5";
+            const B = Math.min(this.buffer.x, this.cols - 1), P = this._renderService.dimensions.css.cell.height, N = C.getWidth(B), W = this._renderService.dimensions.css.cell.width * N, G = this.buffer.y * this._renderService.dimensions.css.cell.height, Q = B * this._renderService.dimensions.css.cell.width;
+            this.textarea.style.left = Q + "px", this.textarea.style.top = G + "px", this.textarea.style.width = W + "px", this.textarea.style.height = P + "px", this.textarea.style.lineHeight = P + "px", this.textarea.style.zIndex = "-5";
           }
           _initGlobal() {
             this._bindKeys(), this.register((0, _.addDisposableDomListener)(this.element, "copy", ((C) => {
@@ -840,25 +854,25 @@ WARNING: This link could potentially be dangerous`)) {
             function B(W) {
               const G = R._mouseService.getMouseReportCoords(W, R.screenElement);
               if (!G) return !1;
-              let Z, Q;
+              let Q, ee;
               switch (W.overrideType || W.type) {
                 case "mousemove":
-                  Q = 32, W.buttons === void 0 ? (Z = 3, W.button !== void 0 && (Z = W.button < 3 ? W.button : 3)) : Z = 1 & W.buttons ? 0 : 4 & W.buttons ? 1 : 2 & W.buttons ? 2 : 3;
+                  ee = 32, W.buttons === void 0 ? (Q = 3, W.button !== void 0 && (Q = W.button < 3 ? W.button : 3)) : Q = 1 & W.buttons ? 0 : 4 & W.buttons ? 1 : 2 & W.buttons ? 2 : 3;
                   break;
                 case "mouseup":
-                  Q = 0, Z = W.button < 3 ? W.button : 3;
+                  ee = 0, Q = W.button < 3 ? W.button : 3;
                   break;
                 case "mousedown":
-                  Q = 1, Z = W.button < 3 ? W.button : 3;
+                  ee = 1, Q = W.button < 3 ? W.button : 3;
                   break;
                 case "wheel":
                   if (R._customWheelEventHandler && R._customWheelEventHandler(W) === !1 || R.viewport.getLinesScrolled(W) === 0) return !1;
-                  Q = W.deltaY < 0 ? 0 : 1, Z = 4;
+                  ee = W.deltaY < 0 ? 0 : 1, Q = 4;
                   break;
                 default:
                   return !1;
               }
-              return !(Q === void 0 || Z === void 0 || Z > 4) && R.coreMouseService.triggerMouseEvent({ col: G.col, row: G.row, x: G.x, y: G.y, button: Z, action: Q, ctrl: W.ctrlKey, alt: W.altKey, shift: W.shiftKey });
+              return !(ee === void 0 || Q === void 0 || Q > 4) && R.coreMouseService.triggerMouseEvent({ col: G.col, row: G.row, x: G.x, y: G.y, button: Q, action: ee, ctrl: W.ctrlKey, alt: W.altKey, shift: W.shiftKey });
             }
             const P = { mouseup: null, wheel: null, mousedrag: null, mousemove: null }, N = { mouseup: (W) => (B(W), W.buttons || (this._document.removeEventListener("mouseup", P.mouseup), P.mousedrag && this._document.removeEventListener("mousemove", P.mousedrag)), this.cancel(W)), wheel: (W) => (B(W), this.cancel(W, !0)), mousedrag: (W) => {
               W.buttons && B(W);
@@ -875,10 +889,10 @@ WARNING: This link could potentially be dangerous`)) {
                 if (!this.buffer.hasScrollback) {
                   const G = this.viewport.getLinesScrolled(W);
                   if (G === 0) return;
-                  const Z = U.C0.ESC + (this.coreService.decPrivateModes.applicationCursorKeys ? "O" : "[") + (W.deltaY < 0 ? "A" : "B");
-                  let Q = "";
-                  for (let te = 0; te < Math.abs(G); te++) Q += Z;
-                  return this.coreService.triggerDataEvent(Q, !0), this.cancel(W, !0);
+                  const Q = U.C0.ESC + (this.coreService.decPrivateModes.applicationCursorKeys ? "O" : "[") + (W.deltaY < 0 ? "A" : "B");
+                  let ee = "";
+                  for (let te = 0; te < Math.abs(G); te++) ee += Q;
+                  return this.coreService.triggerDataEvent(ee, !0), this.cancel(W, !0);
                 }
                 return this.viewport.handleWheel(W) ? this.cancel(W) : void 0;
               }
@@ -1031,7 +1045,7 @@ WARNING: This link could potentially be dangerous`)) {
             if (this.options.cancelEvents || C) return R.preventDefault(), R.stopPropagation(), !1;
           }
         }
-        r.Terminal = $;
+        r.Terminal = z;
       }, 9924: (T, r) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.TimeBasedDebouncer = void 0, r.TimeBasedDebouncer = class {
           constructor(o, c = 1e3) {
@@ -1492,8 +1506,8 @@ WARNING: This link could potentially be dangerous`)) {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.DomRenderer = void 0;
         const n = o(3787), d = o(2550), u = o(2223), p = o(6171), h = o(6052), i = o(4725), s = o(8055), e = o(8460), t = o(844), a = o(2585), v = "xterm-dom-renderer-owner-", f = "xterm-rows", g = "xterm-fg-", l = "xterm-bg-", m = "xterm-focus", k = "xterm-selection";
         let x = 1, y = r.DomRenderer = class extends t.Disposable {
-          constructor(b, A, M, H, U, I, S, w, E, L, O, F, $) {
-            super(), this._terminal = b, this._document = A, this._element = M, this._screenElement = H, this._viewportElement = U, this._helperContainer = I, this._linkifier2 = S, this._charSizeService = E, this._optionsService = L, this._bufferService = O, this._coreBrowserService = F, this._themeService = $, this._terminalClass = x++, this._rowElements = [], this._selectionRenderModel = (0, h.createSelectionRenderModel)(), this.onRequestRedraw = this.register(new e.EventEmitter()).event, this._rowContainer = this._document.createElement("div"), this._rowContainer.classList.add(f), this._rowContainer.style.lineHeight = "normal", this._rowContainer.setAttribute("aria-hidden", "true"), this._refreshRowElements(this._bufferService.cols, this._bufferService.rows), this._selectionContainer = this._document.createElement("div"), this._selectionContainer.classList.add(k), this._selectionContainer.setAttribute("aria-hidden", "true"), this.dimensions = (0, p.createRenderDimensions)(), this._updateDimensions(), this.register(this._optionsService.onOptionChange((() => this._handleOptionsChanged()))), this.register(this._themeService.onChangeColors(((z) => this._injectCss(z)))), this._injectCss(this._themeService.colors), this._rowFactory = w.createInstance(n.DomRendererRowFactory, document), this._element.classList.add(v + this._terminalClass), this._screenElement.appendChild(this._rowContainer), this._screenElement.appendChild(this._selectionContainer), this.register(this._linkifier2.onShowLinkUnderline(((z) => this._handleLinkHover(z)))), this.register(this._linkifier2.onHideLinkUnderline(((z) => this._handleLinkLeave(z)))), this.register((0, t.toDisposable)((() => {
+          constructor(b, A, M, H, U, I, S, w, E, L, O, F, z) {
+            super(), this._terminal = b, this._document = A, this._element = M, this._screenElement = H, this._viewportElement = U, this._helperContainer = I, this._linkifier2 = S, this._charSizeService = E, this._optionsService = L, this._bufferService = O, this._coreBrowserService = F, this._themeService = z, this._terminalClass = x++, this._rowElements = [], this._selectionRenderModel = (0, h.createSelectionRenderModel)(), this.onRequestRedraw = this.register(new e.EventEmitter()).event, this._rowContainer = this._document.createElement("div"), this._rowContainer.classList.add(f), this._rowContainer.style.lineHeight = "normal", this._rowContainer.setAttribute("aria-hidden", "true"), this._refreshRowElements(this._bufferService.cols, this._bufferService.rows), this._selectionContainer = this._document.createElement("div"), this._selectionContainer.classList.add(k), this._selectionContainer.setAttribute("aria-hidden", "true"), this.dimensions = (0, p.createRenderDimensions)(), this._updateDimensions(), this.register(this._optionsService.onOptionChange((() => this._handleOptionsChanged()))), this.register(this._themeService.onChangeColors(((j) => this._injectCss(j)))), this._injectCss(this._themeService.colors), this._rowFactory = w.createInstance(n.DomRendererRowFactory, document), this._element.classList.add(v + this._terminalClass), this._screenElement.appendChild(this._rowContainer), this._screenElement.appendChild(this._selectionContainer), this.register(this._linkifier2.onShowLinkUnderline(((j) => this._handleLinkHover(j)))), this.register(this._linkifier2.onHideLinkUnderline(((j) => this._handleLinkLeave(j)))), this.register((0, t.toDisposable)((() => {
               this._element.classList.remove(v + this._terminalClass), this._rowContainer.remove(), this._selectionContainer.remove(), this._widthCache.dispose(), this._themeStyleElement.remove(), this._dimensionsStyleElement.remove();
             }))), this._widthCache = new d.WidthCache(this._document, this._helperContainer), this._widthCache.setFont(this._optionsService.rawOptions.fontFamily, this._optionsService.rawOptions.fontSize, this._optionsService.rawOptions.fontWeight, this._optionsService.rawOptions.fontWeightBold), this._setDefaultSpacing();
           }
@@ -1594,11 +1608,11 @@ WARNING: This link could potentially be dangerous`)) {
             M < 0 && (b = 0), H < 0 && (A = 0);
             const S = this._bufferService.rows - 1;
             M = Math.max(Math.min(M, S), 0), H = Math.max(Math.min(H, S), 0), U = Math.min(U, this._bufferService.cols);
-            const w = this._bufferService.buffer, E = w.ybase + w.y, L = Math.min(w.x, U - 1), O = this._optionsService.rawOptions.cursorBlink, F = this._optionsService.rawOptions.cursorStyle, $ = this._optionsService.rawOptions.cursorInactiveStyle;
-            for (let z = M; z <= H; ++z) {
-              const R = z + w.ydisp, C = this._rowElements[z], B = w.lines.get(R);
+            const w = this._bufferService.buffer, E = w.ybase + w.y, L = Math.min(w.x, U - 1), O = this._optionsService.rawOptions.cursorBlink, F = this._optionsService.rawOptions.cursorStyle, z = this._optionsService.rawOptions.cursorInactiveStyle;
+            for (let j = M; j <= H; ++j) {
+              const R = j + w.ydisp, C = this._rowElements[j], B = w.lines.get(R);
               if (!C || !B) break;
-              C.replaceChildren(...this._rowFactory.createRow(B, R, R === E, F, $, L, O, this.dimensions.css.cell.width, this._widthCache, I ? z === M ? b : 0 : -1, I ? (z === H ? A : U) - 1 : -1));
+              C.replaceChildren(...this._rowFactory.createRow(B, R, R === E, F, z, L, O, this.dimensions.css.cell.width, this._widthCache, I ? j === M ? b : 0 : -1, I ? (j === H ? A : U) - 1 : -1));
             }
           }
         };
@@ -1627,32 +1641,32 @@ WARNING: This link could potentially be dangerous`)) {
             const U = [], I = this._characterJoinerService.getJoinedCharacters(g), S = this._themeService.colors;
             let w, E = f.getNoBgTrimmedLength();
             l && E < x + 1 && (E = x + 1);
-            let L = 0, O = "", F = 0, $ = 0, z = 0, R = !1, C = 0, B = !1, P = 0;
+            let L = 0, O = "", F = 0, z = 0, j = 0, R = !1, C = 0, B = !1, P = 0;
             const N = [], W = M !== -1 && H !== -1;
             for (let G = 0; G < E; G++) {
               f.loadCell(G, this._workCell);
-              let Z = this._workCell.getWidth();
-              if (Z === 0) continue;
-              let Q = !1, te = G, j = this._workCell;
+              let Q = this._workCell.getWidth();
+              if (Q === 0) continue;
+              let ee = !1, te = G, K = this._workCell;
               if (I.length > 0 && G === I[0][0]) {
-                Q = !0;
-                const Y = I.shift();
-                j = new s.JoinedCellData(this._workCell, f.translateToString(!0, Y[0], Y[1]), Y[1] - Y[0]), te = Y[1] - 1, Z = j.getWidth();
+                ee = !0;
+                const Z = I.shift();
+                K = new s.JoinedCellData(this._workCell, f.translateToString(!0, Z[0], Z[1]), Z[1] - Z[0]), te = Z[1] - 1, Q = K.getWidth();
               }
-              const de = this._isCellInSelection(G, g), Se = l && G === x, Ce = W && G >= M && G <= H;
-              let be = !1;
-              this._decorationService.forEachDecorationAtCell(G, g, void 0, ((Y) => {
-                be = !0;
+              const de = this._isCellInSelection(G, g), Ce = l && G === x, be = W && G >= M && G <= H;
+              let we = !1;
+              this._decorationService.forEachDecorationAtCell(G, g, void 0, ((Z) => {
+                we = !0;
               }));
-              let ve = j.getChars() || d.WHITESPACE_CELL_CHAR;
-              if (ve === " " && (j.isUnderline() || j.isOverline()) && (ve = " "), P = Z * b - A.get(ve, j.isBold(), j.isItalic()), w) {
-                if (L && (de && B || !de && !B && j.bg === F) && (de && B && S.selectionForeground || j.fg === $) && j.extended.ext === z && Ce === R && P === C && !Se && !Q && !be) {
-                  j.isInvisible() ? O += d.WHITESPACE_CELL_CHAR : O += ve, L++;
+              let pe = K.getChars() || d.WHITESPACE_CELL_CHAR;
+              if (pe === " " && (K.isUnderline() || K.isOverline()) && (pe = " "), P = Q * b - A.get(pe, K.isBold(), K.isItalic()), w) {
+                if (L && (de && B || !de && !B && K.bg === F) && (de && B && S.selectionForeground || K.fg === z) && K.extended.ext === j && be === R && P === C && !Ce && !ee && !we) {
+                  K.isInvisible() ? O += d.WHITESPACE_CELL_CHAR : O += pe, L++;
                   continue;
                 }
                 L && (w.textContent = O), w = this._document.createElement("span"), L = 0, O = "";
               } else w = this._document.createElement("span");
-              if (F = j.bg, $ = j.fg, z = j.extended.ext, R = Ce, C = P, B = de, Q && x >= G && x <= te && (x = G), !this._coreService.isCursorHidden && Se && this._coreService.isCursorInitialized) {
+              if (F = K.bg, z = K.fg, j = K.extended.ext, R = be, C = P, B = de, ee && x >= G && x <= te && (x = G), !this._coreService.isCursorHidden && Ce && this._coreService.isCursorInitialized) {
                 if (N.push("xterm-cursor"), this._coreBrowserService.isFocused) y && N.push("xterm-cursor-blink"), N.push(m === "bar" ? "xterm-cursor-bar" : m === "underline" ? "xterm-cursor-underline" : "xterm-cursor-block");
                 else if (k) switch (k) {
                   case "outline":
@@ -1668,24 +1682,24 @@ WARNING: This link could potentially be dangerous`)) {
                     N.push("xterm-cursor-underline");
                 }
               }
-              if (j.isBold() && N.push("xterm-bold"), j.isItalic() && N.push("xterm-italic"), j.isDim() && N.push("xterm-dim"), O = j.isInvisible() ? d.WHITESPACE_CELL_CHAR : j.getChars() || d.WHITESPACE_CELL_CHAR, j.isUnderline() && (N.push(`xterm-underline-${j.extended.underlineStyle}`), O === " " && (O = " "), !j.isUnderlineColorDefault())) if (j.isUnderlineColorRGB()) w.style.textDecorationColor = `rgb(${t.AttributeData.toColorRGB(j.getUnderlineColor()).join(",")})`;
+              if (K.isBold() && N.push("xterm-bold"), K.isItalic() && N.push("xterm-italic"), K.isDim() && N.push("xterm-dim"), O = K.isInvisible() ? d.WHITESPACE_CELL_CHAR : K.getChars() || d.WHITESPACE_CELL_CHAR, K.isUnderline() && (N.push(`xterm-underline-${K.extended.underlineStyle}`), O === " " && (O = " "), !K.isUnderlineColorDefault())) if (K.isUnderlineColorRGB()) w.style.textDecorationColor = `rgb(${t.AttributeData.toColorRGB(K.getUnderlineColor()).join(",")})`;
               else {
-                let Y = j.getUnderlineColor();
-                this._optionsService.rawOptions.drawBoldTextInBrightColors && j.isBold() && Y < 8 && (Y += 8), w.style.textDecorationColor = S.ansi[Y].css;
+                let Z = K.getUnderlineColor();
+                this._optionsService.rawOptions.drawBoldTextInBrightColors && K.isBold() && Z < 8 && (Z += 8), w.style.textDecorationColor = S.ansi[Z].css;
               }
-              j.isOverline() && (N.push("xterm-overline"), O === " " && (O = " ")), j.isStrikethrough() && N.push("xterm-strikethrough"), Ce && (w.style.textDecoration = "underline");
-              let se = j.getFgColor(), ue = j.getFgColorMode(), re = j.getBgColor(), _e = j.getBgColorMode();
-              const we = !!j.isInverse();
-              if (we) {
-                const Y = se;
-                se = re, re = Y;
-                const $e = ue;
-                ue = _e, _e = $e;
+              K.isOverline() && (N.push("xterm-overline"), O === " " && (O = " ")), K.isStrikethrough() && N.push("xterm-strikethrough"), be && (w.style.textDecoration = "underline");
+              let se = K.getFgColor(), ue = K.getFgColorMode(), re = K.getBgColor(), _e = K.getBgColorMode();
+              const ye = !!K.isInverse();
+              if (ye) {
+                const Z = se;
+                se = re, re = Z;
+                const Ke = ue;
+                ue = _e, _e = Ke;
               }
-              let ae, pe, he, fe = !1;
-              switch (this._decorationService.forEachDecorationAtCell(G, g, void 0, ((Y) => {
-                Y.options.layer !== "top" && fe || (Y.backgroundColorRGB && (_e = 50331648, re = Y.backgroundColorRGB.rgba >> 8 & 16777215, ae = Y.backgroundColorRGB), Y.foregroundColorRGB && (ue = 50331648, se = Y.foregroundColorRGB.rgba >> 8 & 16777215, pe = Y.foregroundColorRGB), fe = Y.options.layer === "top");
-              })), !fe && de && (ae = this._coreBrowserService.isFocused ? S.selectionBackgroundOpaque : S.selectionInactiveBackgroundOpaque, re = ae.rgba >> 8 & 16777215, _e = 50331648, fe = !0, S.selectionForeground && (ue = 50331648, se = S.selectionForeground.rgba >> 8 & 16777215, pe = S.selectionForeground)), fe && N.push("xterm-decoration-top"), _e) {
+              let ae, ge, he, fe = !1;
+              switch (this._decorationService.forEachDecorationAtCell(G, g, void 0, ((Z) => {
+                Z.options.layer !== "top" && fe || (Z.backgroundColorRGB && (_e = 50331648, re = Z.backgroundColorRGB.rgba >> 8 & 16777215, ae = Z.backgroundColorRGB), Z.foregroundColorRGB && (ue = 50331648, se = Z.foregroundColorRGB.rgba >> 8 & 16777215, ge = Z.foregroundColorRGB), fe = Z.options.layer === "top");
+              })), !fe && de && (ae = this._coreBrowserService.isFocused ? S.selectionBackgroundOpaque : S.selectionInactiveBackgroundOpaque, re = ae.rgba >> 8 & 16777215, _e = 50331648, fe = !0, S.selectionForeground && (ue = 50331648, se = S.selectionForeground.rgba >> 8 & 16777215, ge = S.selectionForeground)), fe && N.push("xterm-decoration-top"), _e) {
                 case 16777216:
                 case 33554432:
                   he = S.ansi[re], N.push(`xterm-bg-${re}`);
@@ -1694,21 +1708,21 @@ WARNING: This link could potentially be dangerous`)) {
                   he = h.channels.toColor(re >> 16, re >> 8 & 255, 255 & re), this._addStyle(w, `background-color:#${v((re >>> 0).toString(16), "0", 6)}`);
                   break;
                 default:
-                  we ? (he = S.foreground, N.push(`xterm-bg-${n.INVERTED_DEFAULT_COLOR}`)) : he = S.background;
+                  ye ? (he = S.foreground, N.push(`xterm-bg-${n.INVERTED_DEFAULT_COLOR}`)) : he = S.background;
               }
-              switch (ae || j.isDim() && (ae = h.color.multiplyOpacity(he, 0.5)), ue) {
+              switch (ae || K.isDim() && (ae = h.color.multiplyOpacity(he, 0.5)), ue) {
                 case 16777216:
                 case 33554432:
-                  j.isBold() && se < 8 && this._optionsService.rawOptions.drawBoldTextInBrightColors && (se += 8), this._applyMinimumContrast(w, he, S.ansi[se], j, ae, void 0) || N.push(`xterm-fg-${se}`);
+                  K.isBold() && se < 8 && this._optionsService.rawOptions.drawBoldTextInBrightColors && (se += 8), this._applyMinimumContrast(w, he, S.ansi[se], K, ae, void 0) || N.push(`xterm-fg-${se}`);
                   break;
                 case 50331648:
-                  const Y = h.channels.toColor(se >> 16 & 255, se >> 8 & 255, 255 & se);
-                  this._applyMinimumContrast(w, he, Y, j, ae, pe) || this._addStyle(w, `color:#${v(se.toString(16), "0", 6)}`);
+                  const Z = h.channels.toColor(se >> 16 & 255, se >> 8 & 255, 255 & se);
+                  this._applyMinimumContrast(w, he, Z, K, ae, ge) || this._addStyle(w, `color:#${v(se.toString(16), "0", 6)}`);
                   break;
                 default:
-                  this._applyMinimumContrast(w, he, S.foreground, j, ae, pe) || we && N.push(`xterm-fg-${n.INVERTED_DEFAULT_COLOR}`);
+                  this._applyMinimumContrast(w, he, S.foreground, K, ae, ge) || ye && N.push(`xterm-fg-${n.INVERTED_DEFAULT_COLOR}`);
               }
-              N.length && (w.className = N.join(" "), N.length = 0), Se || Q || be ? w.textContent = O : L++, P !== this.defaultSpacing && (w.style.letterSpacing = `${P}px`), U.push(w), G = te;
+              N.length && (w.className = N.join(" "), N.length = 0), Ce || ee || we ? w.textContent = O : L++, P !== this.defaultSpacing && (w.style.letterSpacing = `${P}px`), U.push(w), G = te;
             }
             return w && L && (w.textContent = O), U;
           }
@@ -1961,7 +1975,7 @@ WARNING: This link could potentially be dangerous`)) {
           }
         }
         r.JoinedCellData = h;
-        let i = r.CharacterJoinerService = class Ne {
+        let i = r.CharacterJoinerService = class ze {
           constructor(e) {
             this._bufferService = e, this._characterJoiners = [], this._nextCharacterJoinerId = 0, this._workCell = new u.CellData();
           }
@@ -2005,7 +2019,7 @@ WARNING: This link could potentially be dangerous`)) {
             }
             for (let m = 1; m < this._characterJoiners.length; m++) try {
               const k = this._characterJoiners[m].handler(g);
-              for (let x = 0; x < k.length; x++) Ne._mergeRanges(l, k[x]);
+              for (let x = 0; x < k.length; x++) ze._mergeRanges(l, k[x]);
             } catch (k) {
               console.error(k);
             }
@@ -2429,18 +2443,18 @@ WARNING: This link could potentially be dangerous`)) {
               for (; M > 0 && A.charAt(M - 1) === " "; ) M--;
               for (; H < A.length && A.charAt(H + 1) === " "; ) H++;
             } else {
-              let F = l[0], $ = l[0];
-              b.getWidth(F) === 0 && (I++, F--), b.getWidth($) === 2 && (S++, $++);
-              const z = b.getString($).length;
-              for (z > 1 && (E += z - 1, H += z - 1); F > 0 && M > 0 && !this._isCharWordSeparator(b.loadCell(F - 1, this._workCell)); ) {
+              let F = l[0], z = l[0];
+              b.getWidth(F) === 0 && (I++, F--), b.getWidth(z) === 2 && (S++, z++);
+              const j = b.getString(z).length;
+              for (j > 1 && (E += j - 1, H += j - 1); F > 0 && M > 0 && !this._isCharWordSeparator(b.loadCell(F - 1, this._workCell)); ) {
                 b.loadCell(F - 1, this._workCell);
                 const R = this._workCell.getChars().length;
                 this._workCell.getWidth() === 0 ? (I++, F--) : R > 1 && (w += R - 1, M -= R - 1), M--, F--;
               }
-              for (; $ < b.length && H + 1 < A.length && !this._isCharWordSeparator(b.loadCell($ + 1, this._workCell)); ) {
-                b.loadCell($ + 1, this._workCell);
+              for (; z < b.length && H + 1 < A.length && !this._isCharWordSeparator(b.loadCell(z + 1, this._workCell)); ) {
+                b.loadCell(z + 1, this._workCell);
                 const R = this._workCell.getChars().length;
-                this._workCell.getWidth() === 2 ? (S++, $++) : R > 1 && (E += R - 1, H += R - 1), H++, $++;
+                this._workCell.getWidth() === 2 ? (S++, z++) : R > 1 && (E += R - 1, H += R - 1), H++, z++;
               }
             }
             H++;
@@ -2449,18 +2463,18 @@ WARNING: This link could potentially be dangerous`)) {
               if (k && L === 0 && b.getCodePoint(0) !== 32) {
                 const F = y.lines.get(l[1] - 1);
                 if (F && b.isWrapped && F.getCodePoint(this._bufferService.cols - 1) !== 32) {
-                  const $ = this._getWordAt([this._bufferService.cols - 1, l[1] - 1], !1, !0, !1);
-                  if ($) {
-                    const z = this._bufferService.cols - $.start;
-                    L -= z, O += z;
+                  const z = this._getWordAt([this._bufferService.cols - 1, l[1] - 1], !1, !0, !1);
+                  if (z) {
+                    const j = this._bufferService.cols - z.start;
+                    L -= j, O += j;
                   }
                 }
               }
               if (x && L + O === this._bufferService.cols && b.getCodePoint(this._bufferService.cols - 1) !== 32) {
                 const F = y.lines.get(l[1] + 1);
                 if (F?.isWrapped && F.getCodePoint(0) !== 32) {
-                  const $ = this._getWordAt([0, l[1] + 1], !1, !1, !0);
-                  $ && (O += $.length);
+                  const z = this._getWordAt([0, l[1] + 1], !1, !1, !0);
+                  z && (O += z.length);
                 }
               }
               return { start: L, length: O };
@@ -2891,7 +2905,7 @@ WARNING: This link could potentially be dangerous`)) {
         var c = this && this.__decorate || function(I, S, w, E) {
           var L, O = arguments.length, F = O < 3 ? S : E === null ? E = Object.getOwnPropertyDescriptor(S, w) : E;
           if (typeof Reflect == "object" && typeof Reflect.decorate == "function") F = Reflect.decorate(I, S, w, E);
-          else for (var $ = I.length - 1; $ >= 0; $--) (L = I[$]) && (F = (O < 3 ? L(F) : O > 3 ? L(S, w, F) : L(S, w)) || F);
+          else for (var z = I.length - 1; z >= 0; z--) (L = I[z]) && (F = (O < 3 ? L(F) : O > 3 ? L(S, w, F) : L(S, w)) || F);
           return O > 3 && F && Object.defineProperty(S, w, F), F;
         }, _ = this && this.__param || function(I, S) {
           return function(w, E) {
@@ -2959,8 +2973,8 @@ WARNING: This link could potentially be dangerous`)) {
           getAttrData() {
             return this._curAttrData;
           }
-          constructor(S, w, E, L, O, F, $, z, R = new u.EscapeSequenceParser()) {
-            super(), this._bufferService = S, this._charsetService = w, this._coreService = E, this._logService = L, this._optionsService = O, this._oscLinkService = F, this._coreMouseService = $, this._unicodeService = z, this._parser = R, this._parseBuffer = new Uint32Array(4096), this._stringDecoder = new h.StringToUtf32(), this._utf8Decoder = new h.Utf8ToUtf32(), this._workCell = new t.CellData(), this._windowTitle = "", this._iconName = "", this._windowTitleStack = [], this._iconNameStack = [], this._curAttrData = i.DEFAULT_ATTR_DATA.clone(), this._eraseAttrDataInternal = i.DEFAULT_ATTR_DATA.clone(), this._onRequestBell = this.register(new s.EventEmitter()), this.onRequestBell = this._onRequestBell.event, this._onRequestRefreshRows = this.register(new s.EventEmitter()), this.onRequestRefreshRows = this._onRequestRefreshRows.event, this._onRequestReset = this.register(new s.EventEmitter()), this.onRequestReset = this._onRequestReset.event, this._onRequestSendFocus = this.register(new s.EventEmitter()), this.onRequestSendFocus = this._onRequestSendFocus.event, this._onRequestSyncScrollBar = this.register(new s.EventEmitter()), this.onRequestSyncScrollBar = this._onRequestSyncScrollBar.event, this._onRequestWindowsOptionsReport = this.register(new s.EventEmitter()), this.onRequestWindowsOptionsReport = this._onRequestWindowsOptionsReport.event, this._onA11yChar = this.register(new s.EventEmitter()), this.onA11yChar = this._onA11yChar.event, this._onA11yTab = this.register(new s.EventEmitter()), this.onA11yTab = this._onA11yTab.event, this._onCursorMove = this.register(new s.EventEmitter()), this.onCursorMove = this._onCursorMove.event, this._onLineFeed = this.register(new s.EventEmitter()), this.onLineFeed = this._onLineFeed.event, this._onScroll = this.register(new s.EventEmitter()), this.onScroll = this._onScroll.event, this._onTitleChange = this.register(new s.EventEmitter()), this.onTitleChange = this._onTitleChange.event, this._onColor = this.register(new s.EventEmitter()), this.onColor = this._onColor.event, this._parseStack = { paused: !1, cursorStartX: 0, cursorStartY: 0, decodedLength: 0, position: 0 }, this._specialColors = [256, 257, 258], this.register(this._parser), this._dirtyRowTracker = new H(this._bufferService), this._activeBuffer = this._bufferService.buffer, this.register(this._bufferService.buffers.onBufferActivate(((C) => this._activeBuffer = C.activeBuffer))), this._parser.setCsiHandlerFallback(((C, B) => {
+          constructor(S, w, E, L, O, F, z, j, R = new u.EscapeSequenceParser()) {
+            super(), this._bufferService = S, this._charsetService = w, this._coreService = E, this._logService = L, this._optionsService = O, this._oscLinkService = F, this._coreMouseService = z, this._unicodeService = j, this._parser = R, this._parseBuffer = new Uint32Array(4096), this._stringDecoder = new h.StringToUtf32(), this._utf8Decoder = new h.Utf8ToUtf32(), this._workCell = new t.CellData(), this._windowTitle = "", this._iconName = "", this._windowTitleStack = [], this._iconNameStack = [], this._curAttrData = i.DEFAULT_ATTR_DATA.clone(), this._eraseAttrDataInternal = i.DEFAULT_ATTR_DATA.clone(), this._onRequestBell = this.register(new s.EventEmitter()), this.onRequestBell = this._onRequestBell.event, this._onRequestRefreshRows = this.register(new s.EventEmitter()), this.onRequestRefreshRows = this._onRequestRefreshRows.event, this._onRequestReset = this.register(new s.EventEmitter()), this.onRequestReset = this._onRequestReset.event, this._onRequestSendFocus = this.register(new s.EventEmitter()), this.onRequestSendFocus = this._onRequestSendFocus.event, this._onRequestSyncScrollBar = this.register(new s.EventEmitter()), this.onRequestSyncScrollBar = this._onRequestSyncScrollBar.event, this._onRequestWindowsOptionsReport = this.register(new s.EventEmitter()), this.onRequestWindowsOptionsReport = this._onRequestWindowsOptionsReport.event, this._onA11yChar = this.register(new s.EventEmitter()), this.onA11yChar = this._onA11yChar.event, this._onA11yTab = this.register(new s.EventEmitter()), this.onA11yTab = this._onA11yTab.event, this._onCursorMove = this.register(new s.EventEmitter()), this.onCursorMove = this._onCursorMove.event, this._onLineFeed = this.register(new s.EventEmitter()), this.onLineFeed = this._onLineFeed.event, this._onScroll = this.register(new s.EventEmitter()), this.onScroll = this._onScroll.event, this._onTitleChange = this.register(new s.EventEmitter()), this.onTitleChange = this._onTitleChange.event, this._onColor = this.register(new s.EventEmitter()), this.onColor = this._onColor.event, this._parseStack = { paused: !1, cursorStartX: 0, cursorStartY: 0, decodedLength: 0, position: 0 }, this._specialColors = [256, 257, 258], this.register(this._parser), this._dirtyRowTracker = new H(this._bufferService), this._activeBuffer = this._bufferService.buffer, this.register(this._bufferService.buffers.onBufferActivate(((C) => this._activeBuffer = C.activeBuffer))), this._parser.setCsiHandlerFallback(((C, B) => {
               this._logService.debug("Unknown CSI code: ", { identifier: this._parser.identToString(C), params: B.toArray() });
             })), this._parser.setEscHandlerFallback(((C) => {
               this._logService.debug("Unknown ESC code: ", { identifier: this._parser.identToString(C) });
@@ -2988,26 +3002,26 @@ WARNING: This link could potentially be dangerous`)) {
           }
           parse(S, w) {
             let E, L = this._activeBuffer.x, O = this._activeBuffer.y, F = 0;
-            const $ = this._parseStack.paused;
-            if ($) {
+            const z = this._parseStack.paused;
+            if (z) {
               if (E = this._parser.parse(this._parseBuffer, this._parseStack.decodedLength, w)) return this._logSlowResolvingAsync(E), E;
               L = this._parseStack.cursorStartX, O = this._parseStack.cursorStartY, this._parseStack.paused = !1, S.length > x && (F = this._parseStack.position + x);
             }
-            if (this._logService.logLevel <= v.LogLevelEnum.DEBUG && this._logService.debug("parsing data" + (typeof S == "string" ? ` "${S}"` : ` "${Array.prototype.map.call(S, ((C) => String.fromCharCode(C))).join("")}"`), typeof S == "string" ? S.split("").map(((C) => C.charCodeAt(0))) : S), this._parseBuffer.length < S.length && this._parseBuffer.length < x && (this._parseBuffer = new Uint32Array(Math.min(S.length, x))), $ || this._dirtyRowTracker.clearRange(), S.length > x) for (let C = F; C < S.length; C += x) {
+            if (this._logService.logLevel <= v.LogLevelEnum.DEBUG && this._logService.debug("parsing data" + (typeof S == "string" ? ` "${S}"` : ` "${Array.prototype.map.call(S, ((C) => String.fromCharCode(C))).join("")}"`), typeof S == "string" ? S.split("").map(((C) => C.charCodeAt(0))) : S), this._parseBuffer.length < S.length && this._parseBuffer.length < x && (this._parseBuffer = new Uint32Array(Math.min(S.length, x))), z || this._dirtyRowTracker.clearRange(), S.length > x) for (let C = F; C < S.length; C += x) {
               const B = C + x < S.length ? C + x : S.length, P = typeof S == "string" ? this._stringDecoder.decode(S.substring(C, B), this._parseBuffer) : this._utf8Decoder.decode(S.subarray(C, B), this._parseBuffer);
               if (E = this._parser.parse(this._parseBuffer, P)) return this._preserveStack(L, O, P, C), this._logSlowResolvingAsync(E), E;
             }
-            else if (!$) {
+            else if (!z) {
               const C = typeof S == "string" ? this._stringDecoder.decode(S, this._parseBuffer) : this._utf8Decoder.decode(S, this._parseBuffer);
               if (E = this._parser.parse(this._parseBuffer, C)) return this._preserveStack(L, O, C, 0), this._logSlowResolvingAsync(E), E;
             }
             this._activeBuffer.x === L && this._activeBuffer.y === O || this._onCursorMove.fire();
-            const z = this._dirtyRowTracker.end + (this._bufferService.buffer.ybase - this._bufferService.buffer.ydisp), R = this._dirtyRowTracker.start + (this._bufferService.buffer.ybase - this._bufferService.buffer.ydisp);
-            R < this._bufferService.rows && this._onRequestRefreshRows.fire(Math.min(R, this._bufferService.rows - 1), Math.min(z, this._bufferService.rows - 1));
+            const j = this._dirtyRowTracker.end + (this._bufferService.buffer.ybase - this._bufferService.buffer.ydisp), R = this._dirtyRowTracker.start + (this._bufferService.buffer.ybase - this._bufferService.buffer.ydisp);
+            R < this._bufferService.rows && this._onRequestRefreshRows.fire(Math.min(R, this._bufferService.rows - 1), Math.min(j, this._bufferService.rows - 1));
           }
           print(S, w, E) {
             let L, O;
-            const F = this._charsetService.charset, $ = this._optionsService.rawOptions.screenReaderMode, z = this._bufferService.cols, R = this._coreService.decPrivateModes.wraparound, C = this._coreService.modes.insertMode, B = this._curAttrData;
+            const F = this._charsetService.charset, z = this._optionsService.rawOptions.screenReaderMode, j = this._bufferService.cols, R = this._coreService.decPrivateModes.wraparound, C = this._coreService.modes.insertMode, B = this._curAttrData;
             let P = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y);
             this._dirtyRowTracker.markDirty(this._activeBuffer.y), this._activeBuffer.x && E - w > 0 && P.getWidth(this._activeBuffer.x - 1) === 2 && P.setCellFromCodepoint(this._activeBuffer.x - 1, 0, 1, B);
             let N = this._parser.precedingJoinState;
@@ -3018,21 +3032,21 @@ WARNING: This link could potentially be dangerous`)) {
               }
               const G = this._unicodeService.charProperties(L, N);
               O = f.UnicodeService.extractWidth(G);
-              const Z = f.UnicodeService.extractShouldJoin(G), Q = Z ? f.UnicodeService.extractWidth(N) : 0;
-              if (N = G, $ && this._onA11yChar.fire((0, h.stringFromCodePoint)(L)), this._getCurrentLinkId() && this._oscLinkService.addLineToLink(this._getCurrentLinkId(), this._activeBuffer.ybase + this._activeBuffer.y), this._activeBuffer.x + O - Q > z) {
+              const Q = f.UnicodeService.extractShouldJoin(G), ee = Q ? f.UnicodeService.extractWidth(N) : 0;
+              if (N = G, z && this._onA11yChar.fire((0, h.stringFromCodePoint)(L)), this._getCurrentLinkId() && this._oscLinkService.addLineToLink(this._getCurrentLinkId(), this._activeBuffer.ybase + this._activeBuffer.y), this._activeBuffer.x + O - ee > j) {
                 if (R) {
                   const te = P;
-                  let j = this._activeBuffer.x - Q;
-                  for (this._activeBuffer.x = Q, this._activeBuffer.y++, this._activeBuffer.y === this._activeBuffer.scrollBottom + 1 ? (this._activeBuffer.y--, this._bufferService.scroll(this._eraseAttrData(), !0)) : (this._activeBuffer.y >= this._bufferService.rows && (this._activeBuffer.y = this._bufferService.rows - 1), this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y).isWrapped = !0), P = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y), Q > 0 && P instanceof i.BufferLine && P.copyCellsFrom(te, j, 0, Q, !1); j < z; ) te.setCellFromCodepoint(j++, 0, 1, B);
-                } else if (this._activeBuffer.x = z - 1, O === 2) continue;
+                  let K = this._activeBuffer.x - ee;
+                  for (this._activeBuffer.x = ee, this._activeBuffer.y++, this._activeBuffer.y === this._activeBuffer.scrollBottom + 1 ? (this._activeBuffer.y--, this._bufferService.scroll(this._eraseAttrData(), !0)) : (this._activeBuffer.y >= this._bufferService.rows && (this._activeBuffer.y = this._bufferService.rows - 1), this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y).isWrapped = !0), P = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y), ee > 0 && P instanceof i.BufferLine && P.copyCellsFrom(te, K, 0, ee, !1); K < j; ) te.setCellFromCodepoint(K++, 0, 1, B);
+                } else if (this._activeBuffer.x = j - 1, O === 2) continue;
               }
-              if (Z && this._activeBuffer.x) {
+              if (Q && this._activeBuffer.x) {
                 const te = P.getWidth(this._activeBuffer.x - 1) ? 1 : 2;
                 P.addCodepointToCell(this._activeBuffer.x - te, L, O);
-                for (let j = O - Q; --j >= 0; ) P.setCellFromCodepoint(this._activeBuffer.x++, 0, 0, B);
-              } else if (C && (P.insertCells(this._activeBuffer.x, O - Q, this._activeBuffer.getNullCell(B)), P.getWidth(z - 1) === 2 && P.setCellFromCodepoint(z - 1, e.NULL_CELL_CODE, e.NULL_CELL_WIDTH, B)), P.setCellFromCodepoint(this._activeBuffer.x++, L, O, B), O > 0) for (; --O; ) P.setCellFromCodepoint(this._activeBuffer.x++, 0, 0, B);
+                for (let K = O - ee; --K >= 0; ) P.setCellFromCodepoint(this._activeBuffer.x++, 0, 0, B);
+              } else if (C && (P.insertCells(this._activeBuffer.x, O - ee, this._activeBuffer.getNullCell(B)), P.getWidth(j - 1) === 2 && P.setCellFromCodepoint(j - 1, e.NULL_CELL_CODE, e.NULL_CELL_WIDTH, B)), P.setCellFromCodepoint(this._activeBuffer.x++, L, O, B), O > 0) for (; --O; ) P.setCellFromCodepoint(this._activeBuffer.x++, 0, 0, B);
             }
-            this._parser.precedingJoinState = N, this._activeBuffer.x < z && E - w > 0 && P.getWidth(this._activeBuffer.x) === 0 && !P.hasContent(this._activeBuffer.x) && P.setCellFromCodepoint(this._activeBuffer.x, 0, 1, B), this._dirtyRowTracker.markDirty(this._activeBuffer.y);
+            this._parser.precedingJoinState = N, this._activeBuffer.x < j && E - w > 0 && P.getWidth(this._activeBuffer.x) === 0 && !P.hasContent(this._activeBuffer.x) && P.setCellFromCodepoint(this._activeBuffer.x, 0, 1, B), this._dirtyRowTracker.markDirty(this._activeBuffer.y);
           }
           registerCsiHandler(S, w) {
             return S.final !== "t" || S.prefix || S.intermediates ? this._parser.registerCsiHandler(S, w) : this._parser.registerCsiHandler(S, ((E) => !y(E.params[0], this._optionsService.rawOptions.windowOptions) || w(E)));
@@ -3269,15 +3283,15 @@ WARNING: This link could potentially be dangerous`)) {
           repeatPrecedingCharacter(S) {
             const w = this._parser.precedingJoinState;
             if (!w) return !0;
-            const E = S.params[0] || 1, L = f.UnicodeService.extractWidth(w), O = this._activeBuffer.x - L, F = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y).getString(O), $ = new Uint32Array(F.length * E);
-            let z = 0;
+            const E = S.params[0] || 1, L = f.UnicodeService.extractWidth(w), O = this._activeBuffer.x - L, F = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y).getString(O), z = new Uint32Array(F.length * E);
+            let j = 0;
             for (let C = 0; C < F.length; ) {
               const B = F.codePointAt(C) || 0;
-              $[z++] = B, C += B > 65535 ? 2 : 1;
+              z[j++] = B, C += B > 65535 ? 2 : 1;
             }
-            let R = z;
-            for (let C = 1; C < E; ++C) $.copyWithin(R, 0, z), R += z;
-            return this.print($, 0, R), !0;
+            let R = j;
+            for (let C = 1; C < E; ++C) z.copyWithin(R, 0, j), R += j;
+            return this.print(z, 0, R), !0;
           }
           sendDeviceAttributesPrimary(S) {
             return S.params[0] > 0 || (this._is("xterm") || this._is("rxvt-unicode") || this._is("screen") ? this._coreService.triggerDataEvent(n.C0.ESC + "[?1;2c") : this._is("linux") && this._coreService.triggerDataEvent(n.C0.ESC + "[?6c")), !0;
@@ -3437,8 +3451,8 @@ WARNING: This link could potentially be dangerous`)) {
             return !0;
           }
           requestMode(S, w) {
-            const E = this._coreService.decPrivateModes, { activeProtocol: L, activeEncoding: O } = this._coreMouseService, F = this._coreService, { buffers: $, cols: z } = this._bufferService, { active: R, alt: C } = $, B = this._optionsService.rawOptions, P = (Z) => Z ? 1 : 2, N = S.params[0];
-            return W = N, G = w ? N === 2 ? 4 : N === 4 ? P(F.modes.insertMode) : N === 12 ? 3 : N === 20 ? P(B.convertEol) : 0 : N === 1 ? P(E.applicationCursorKeys) : N === 3 ? B.windowOptions.setWinLines ? z === 80 ? 2 : z === 132 ? 1 : 0 : 0 : N === 6 ? P(E.origin) : N === 7 ? P(E.wraparound) : N === 8 ? 3 : N === 9 ? P(L === "X10") : N === 12 ? P(B.cursorBlink) : N === 25 ? P(!F.isCursorHidden) : N === 45 ? P(E.reverseWraparound) : N === 66 ? P(E.applicationKeypad) : N === 67 ? 4 : N === 1e3 ? P(L === "VT200") : N === 1002 ? P(L === "DRAG") : N === 1003 ? P(L === "ANY") : N === 1004 ? P(E.sendFocus) : N === 1005 ? 4 : N === 1006 ? P(O === "SGR") : N === 1015 ? 4 : N === 1016 ? P(O === "SGR_PIXELS") : N === 1048 ? 1 : N === 47 || N === 1047 || N === 1049 ? P(R === C) : N === 2004 ? P(E.bracketedPasteMode) : 0, F.triggerDataEvent(`${n.C0.ESC}[${w ? "" : "?"}${W};${G}$y`), !0;
+            const E = this._coreService.decPrivateModes, { activeProtocol: L, activeEncoding: O } = this._coreMouseService, F = this._coreService, { buffers: z, cols: j } = this._bufferService, { active: R, alt: C } = z, B = this._optionsService.rawOptions, P = (Q) => Q ? 1 : 2, N = S.params[0];
+            return W = N, G = w ? N === 2 ? 4 : N === 4 ? P(F.modes.insertMode) : N === 12 ? 3 : N === 20 ? P(B.convertEol) : 0 : N === 1 ? P(E.applicationCursorKeys) : N === 3 ? B.windowOptions.setWinLines ? j === 80 ? 2 : j === 132 ? 1 : 0 : 0 : N === 6 ? P(E.origin) : N === 7 ? P(E.wraparound) : N === 8 ? 3 : N === 9 ? P(L === "X10") : N === 12 ? P(B.cursorBlink) : N === 25 ? P(!F.isCursorHidden) : N === 45 ? P(E.reverseWraparound) : N === 66 ? P(E.applicationKeypad) : N === 67 ? 4 : N === 1e3 ? P(L === "VT200") : N === 1002 ? P(L === "DRAG") : N === 1003 ? P(L === "ANY") : N === 1004 ? P(E.sendFocus) : N === 1005 ? 4 : N === 1006 ? P(O === "SGR") : N === 1015 ? 4 : N === 1016 ? P(O === "SGR_PIXELS") : N === 1048 ? 1 : N === 47 || N === 1047 || N === 1049 ? P(R === C) : N === 2004 ? P(E.bracketedPasteMode) : 0, F.triggerDataEvent(`${n.C0.ESC}[${w ? "" : "?"}${W};${G}$y`), !0;
             var W, G;
           }
           _updateAttrColor(S, w, E, L, O) {
@@ -3449,17 +3463,17 @@ WARNING: This link could potentially be dangerous`)) {
             let O = 0, F = 0;
             do {
               if (L[F + O] = S.params[w + F], S.hasSubParams(w + F)) {
-                const $ = S.getSubParams(w + F);
-                let z = 0;
+                const z = S.getSubParams(w + F);
+                let j = 0;
                 do
-                  L[1] === 5 && (O = 1), L[F + z + 1 + O] = $[z];
-                while (++z < $.length && z + F + 1 + O < L.length);
+                  L[1] === 5 && (O = 1), L[F + j + 1 + O] = z[j];
+                while (++j < z.length && j + F + 1 + O < L.length);
                 break;
               }
               if (L[1] === 5 && F + O >= 2 || L[1] === 2 && F + O >= 5) break;
               L[1] && (O = 1);
             } while (++F + w < S.length && F + O < L.length);
-            for (let $ = 2; $ < L.length; ++$) L[$] === -1 && (L[$] = 0);
+            for (let z = 2; z < L.length; ++z) L[z] === -1 && (L[z] = 0);
             switch (L[0]) {
               case 38:
                 E.fg = this._updateAttrColor(E.fg, L[1], L[3], L[4], L[5]);
@@ -3571,8 +3585,8 @@ WARNING: This link could potentially be dangerous`)) {
                 const F = parseInt(L);
                 if (U(F)) if (O === "?") w.push({ type: 0, index: F });
                 else {
-                  const $ = (0, m.parseColor)(O);
-                  $ && w.push({ type: 1, index: F, color: $ });
+                  const z = (0, m.parseColor)(O);
+                  z && w.push({ type: 1, index: F, color: z });
                 }
               }
             }
@@ -6119,12 +6133,12 @@ WARNING: This link could potentially be dangerous`)) {
           }
         }
         r.UnicodeService = n;
-      } }, J = {};
+      } }, Y = {};
       function q(T) {
-        var r = J[T];
+        var r = Y[T];
         if (r !== void 0) return r.exports;
-        var o = J[T] = { exports: {} };
-        return ee[T].call(o.exports, o, o.exports, q), o.exports;
+        var o = Y[T] = { exports: {} };
+        return J[T].call(o.exports, o, o.exports, q), o.exports;
       }
       var X = {};
       return (() => {
@@ -6345,19 +6359,19 @@ WARNING: This link could potentially be dangerous`)) {
         T.Terminal = h;
       })(), X;
     })()));
-  })(xe)), xe.exports;
+  })(Le)), Le.exports;
 }
-var ft = _t();
-function vt() {
-  const K = globalThis.LingXi?.components?.LxSelect;
-  if (!K) throw new Error("终端插件需要宿主 LxSelect：globalThis.LingXi.components 里没有");
-  return K;
+var mt = gt();
+function St() {
+  const $ = globalThis.LingXi?.components?.LxSelect;
+  if (!$) throw new Error("终端插件需要宿主 LxSelect：globalThis.LingXi.components 里没有");
+  return $;
 }
-const pt = vt();
-function gt(V, K, ee) {
-  return V.getPropertyValue(`--lx-${K}`).trim() || ee;
+const Ct = St();
+function bt(V, $, J) {
+  return V.getPropertyValue(`--lx-${$}`).trim() || J;
 }
-const mt = [
+const wt = [
   ["black", "text-muted", "#71717a"],
   ["red", "danger", "#e7000b"],
   ["green", "success", "#16a34a"],
@@ -6375,42 +6389,43 @@ const mt = [
   ["brightCyan", "info", "#525252"],
   ["brightWhite", "text-primary", "#0a0a0a"]
 ];
-function Ue(V = getComputedStyle(document.documentElement)) {
-  const K = (J, q) => gt(V, J, q), ee = {};
-  for (const [J, q, X] of mt)
-    ee[J] = K(q, X);
+function je(V = getComputedStyle(document.documentElement)) {
+  const $ = (Y, q) => bt(V, Y, q), J = {};
+  for (const [Y, q, X] of wt)
+    J[Y] = $(q, X);
   return {
-    background: K("preview-surface", "#0b0b0f"),
-    foreground: K("text-primary", "#e4e4e7"),
-    cursor: K("accent", "#60a5fa"),
-    cursorAccent: K("canvas", "#000000"),
-    selectionBackground: K("accent-soft", "rgba(96, 165, 250, 0.3)"),
-    ...ee
+    background: $("preview-surface", "#0b0b0f"),
+    foreground: $("text-primary", "#e4e4e7"),
+    cursor: $("accent", "#60a5fa"),
+    cursorAccent: $("canvas", "#000000"),
+    selectionBackground: $("accent-soft", "rgba(96, 165, 250, 0.3)"),
+    ...J
   };
 }
-const St = 4.5;
-function Ct(V) {
+const yt = 4.5;
+function Et(V) {
   return {
     fontFamily: '"Cascadia Mono", Consolas, "Microsoft YaHei Mono", monospace',
     fontSize: 13,
     lineHeight: 1.2,
     cursorBlink: !0,
     scrollback: 5e3,
-    theme: Ue(V),
+    theme: je(V),
     // 调色板只管 16 色，程序自己挑的 256 色/真彩色仍可能撞背景，这层兜住可读性
-    minimumContrastRatio: St
+    minimumContrastRatio: yt
   };
 }
-const bt = ["data-state"], wt = /* @__PURE__ */ Ae({
+const kt = ["data-state"], xt = /* @__PURE__ */ Ae({
   __name: "TerminalPane",
   props: {
+    tabId: {},
     runtime: {},
     shell: {},
     active: { type: Boolean },
     isDark: { type: Boolean }
   },
   setup(V) {
-    const K = V, ee = Be(), J = Ve(), q = ce(null), X = ce("idle"), T = ce(""), r = ce("终端"), o = ce([]), c = ce(K.shell || ee.storage.get(De, "")), _ = Le(
+    const $ = V, J = Be(), Y = Je(), q = ce(null), X = ce("idle"), T = ce(""), r = ce("终端"), o = ce([]), c = ce($.shell || J.storage.get(Re, "")), _ = De(
       () => o.value.map((y) => ({
         value: y.kind,
         label: y.available ? y.label : `${y.label}（未安装）`,
@@ -6422,13 +6437,13 @@ const bt = ["data-state"], wt = /* @__PURE__ */ Ae({
       return y instanceof Error ? y.message : String(y);
     }
     function a() {
-      if (!(!n || !d || !K.active || !q.value)) {
+      if (!(!n || !d || !$.active || !q.value)) {
         try {
           d.fit();
         } catch {
           return;
         }
-        u && K.runtime.request("pty.resize", { sessionId: u, cols: n.cols, rows: n.rows }).catch(() => {
+        u && $.runtime.request("pty.resize", { sessionId: u, cols: n.cols, rows: n.rows }).catch(() => {
         });
       }
     }
@@ -6438,18 +6453,18 @@ const bt = ["data-state"], wt = /* @__PURE__ */ Ae({
       });
     }
     function f() {
-      const y = new ft.Terminal(Ct());
-      return d = new ut.FitAddon(), y.loadAddon(d), y.open(q.value), i = y.onData((b) => {
-        u && K.runtime.request("pty.write", { sessionId: u, data: b }).catch((A) => {
+      const y = new mt.Terminal(Et());
+      return d = new pt.FitAddon(), y.loadAddon(d), y.open(q.value), i = y.onData((b) => {
+        u && $.runtime.request("pty.write", { sessionId: u, data: b }).catch((A) => {
           T.value = t(A);
         });
       }), y;
     }
     function g() {
-      p?.(), h?.(), p = K.runtime.on("pty.data", (y) => {
+      p?.(), h?.(), p = $.runtime.on("pty.data", (y) => {
         const b = y;
         !b || b.sessionId !== u || n?.write(String(b.data ?? ""));
-      }), h = K.runtime.onExit((y) => {
+      }), h = $.runtime.onExit((y) => {
         X.value = "exited", T.value = y.stderrTail.length > 0 ? `终端进程退出（code=${y.code}）：${y.stderrTail[y.stderrTail.length - 1]}` : `终端进程退出（code=${y.code}）`;
       });
     }
@@ -6457,58 +6472,58 @@ const bt = ["data-state"], wt = /* @__PURE__ */ Ae({
       if (!(X.value === "starting" || X.value === "running")) {
         X.value = "starting", T.value = "";
         try {
-          await K.runtime.start(), o.value = await K.runtime.request("shells.list");
+          await $.runtime.start(), o.value = await $.runtime.request("shells.list");
           const y = o.value.filter((M) => M.available);
           y.some((M) => M.kind === c.value) || (c.value = y.length > 0 ? y[0].kind : "");
           const b = n === null;
           n ??= f(), g(), a(), b || n.reset();
-          const A = await K.runtime.request("pty.spawn", {
+          const A = await $.runtime.request("pty.spawn", {
             shell: c.value,
             cols: n.cols,
             rows: n.rows
           });
-          u = A.sessionId, r.value = A.shellLabel, c.value = A.shell, X.value = "running", a(), K.active && n.focus();
+          u = A.sessionId, r.value = A.shellLabel, c.value = A.shell, X.value = "running", a(), $.active && n.focus();
         } catch (y) {
           X.value = "failed", T.value = t(y);
         }
       }
     }
     async function m(y) {
-      c.value = y, ee.storage.set(De, y), await x();
+      c.value = y, J.storage.set(Re, y), await x();
     }
     async function k() {
       const y = u;
-      u = "", X.value = "idle", y && await K.runtime.request("pty.kill", { sessionId: y }).catch(() => {
+      u = "", X.value = "idle", y && await $.runtime.request("pty.kill", { sessionId: y }).catch(() => {
       });
     }
     async function x() {
       await k(), await l();
     }
-    return Ee(
-      () => K.active,
+    return ke(
+      () => $.active,
       (y) => {
-        y && ye(() => {
+        y && Ee(() => {
           a(), n?.focus();
         });
       }
-    ), Ee(
-      () => K.isDark,
+    ), ke(
+      () => $.isDark,
       () => {
-        ye(() => {
-          n && (n.options.theme = Ue());
+        Ee(() => {
+          n && (n.options.theme = je());
         });
       }
-    ), Ee(
-      () => K.shell,
+    ), ke(
+      () => $.shell,
       () => {
         x();
       }
-    ), Ke(() => {
+    ), Ge(() => {
       p?.(), h?.(), i?.dispose(), s?.disconnect(), e && cancelAnimationFrame(e);
       const y = u;
-      u = "", y && K.runtime.request("pty.kill", { sessionId: y }).catch(() => {
-      }), n?.dispose(), n = null, d = null;
-    }), ye(() => {
+      u = "", y && $.runtime.request("pty.kill", { sessionId: y }).catch(() => {
+      }), n?.dispose(), n = null, d = null, st($.tabId);
+    }), Ee(() => {
       q.value && (s = new ResizeObserver(() => v()), s.observe(q.value), l());
     }), (y, b) => (ne(), le(
       "section",
@@ -6525,15 +6540,15 @@ const bt = ["data-state"], wt = /* @__PURE__ */ Ae({
             oe("span", {
               class: ie(y.$style.dot),
               "data-state": X.value
-            }, null, 10, bt),
-            _.value.length > 0 ? (ne(), Fe(ge(pt), {
+            }, null, 10, kt),
+            _.value.length > 0 ? (ne(), We(me(Ct), {
               key: 0,
               "model-value": c.value,
               options: _.value,
               variant: "popup",
               size: "sm",
               "panel-width": "content",
-              "trigger-class": ge(J).shellTrigger,
+              "trigger-class": me(Y).shellTrigger,
               label: "选择 shell",
               disabled: X.value === "starting",
               "data-testid": "terminal-shell-select",
@@ -6599,19 +6614,19 @@ const bt = ["data-state"], wt = /* @__PURE__ */ Ae({
       /* CLASS */
     ));
   }
-}), yt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-pane-AkBkk", Et = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-bar-s-1od", kt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-dot-1JV4D", xt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-title-3umuN", Lt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-shellTrigger--DQKf", Dt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-spacer-xbn-j", Rt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-action-R0zkt", At = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-viewport-tisVg", Bt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-notice-xlLpz", Tt = {
-  pane: yt,
-  bar: Et,
-  dot: kt,
-  title: xt,
-  shellTrigger: Lt,
-  spacer: Dt,
-  action: Rt,
-  viewport: At,
-  notice: Bt
-}, Mt = {
-  $style: Tt
-}, Ot = /* @__PURE__ */ Te(wt, [["__cssModules", Mt]]), Pt = /* @__PURE__ */ Ae({
+}), Lt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-pane-AkBkk", Dt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-bar-s-1od", Rt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-dot-1JV4D", At = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-title-3umuN", Bt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-shellTrigger--DQKf", Tt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-spacer-xbn-j", Mt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-action-R0zkt", Ot = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-viewport-tisVg", Pt = "lx-TerminalPane-vue-vue-type-style-index-0-lang-module-notice-xlLpz", It = {
+  pane: Lt,
+  bar: Dt,
+  dot: Rt,
+  title: At,
+  shellTrigger: Bt,
+  spacer: Tt,
+  action: Mt,
+  viewport: Ot,
+  notice: Pt
+}, Ht = {
+  $style: It
+}, Ft = /* @__PURE__ */ Te(xt, [["__cssModules", Ht]]), Wt = /* @__PURE__ */ Ae({
   __name: "TerminalLayer",
   props: {
     isDark: { type: Boolean },
@@ -6620,12 +6635,16 @@ const bt = ["data-state"], wt = /* @__PURE__ */ Ae({
     tabs: {}
   },
   setup(V) {
-    const K = V, ee = Be(), J = Le(
-      () => K.tabs.filter((X) => X.pluginId === Je && X.kind === "plugin").map((X) => {
+    const $ = V, J = Be(), Y = De(
+      () => $.tabs.filter((X) => X.pluginId === Qe && X.kind === "plugin").map((X) => {
         const T = X.data;
-        return { key: X.key, shell: typeof T?.shell == "string" ? T.shell : "" };
+        return {
+          key: X.key,
+          tabId: X.targetId,
+          shell: typeof T?.shell == "string" ? T.shell : ""
+        };
       })
-    ), q = Le(() => K.activeTabKey);
+    ), q = De(() => $.activeTabKey);
     return (X, T) => (ne(), le(
       "div",
       {
@@ -6633,16 +6652,17 @@ const bt = ["data-state"], wt = /* @__PURE__ */ Ae({
       },
       [
         (ne(!0), le(
-          je,
+          Ve,
           null,
-          qe(J.value, (r) => Xe((ne(), Fe(Ot, {
+          Xe(Y.value, (r) => Ze((ne(), We(Ft, {
             key: r.key,
-            runtime: ge(ee).runtime,
+            "tab-id": r.tabId,
+            runtime: me(J).runtime,
             shell: r.shell,
             active: r.key === q.value,
-            "is-dark": K.isDark
-          }, null, 8, ["runtime", "shell", "active", "is-dark"])), [
-            [Ge, r.key === q.value]
+            "is-dark": $.isDark
+          }, null, 8, ["tab-id", "runtime", "shell", "active", "is-dark"])), [
+            [Ye, r.key === q.value]
           ])),
           128
           /* KEYED_FRAGMENT */
@@ -6652,28 +6672,28 @@ const bt = ["data-state"], wt = /* @__PURE__ */ Ae({
       /* CLASS */
     ));
   }
-}), It = "lx-TerminalLayer-vue-vue-type-style-index-0-lang-module-layer-1nnEe", Ht = {
-  layer: It
-}, Ft = {
-  $style: Ht
-}, Wt = /* @__PURE__ */ Te(Pt, [["__cssModules", Ft]]);
-function Nt(V) {
-  Ze(V);
-  const K = [
+}), Nt = "lx-TerminalLayer-vue-vue-type-style-index-0-lang-module-layer-1nnEe", Ut = {
+  layer: Nt
+}, $t = {
+  $style: Ut
+}, zt = /* @__PURE__ */ Te(Wt, [["__cssModules", $t]]);
+function jt(V) {
+  et(V);
+  const $ = [
     // xterm 的样式表走运行时注入，不进产物样式表：vendored CSS 全是 `.xterm` 这类裸类名，
     // 放进 dist/index.css 会被产物门禁 C-3 判成「CSS Modules 没生效」
-    V.styles.add(ze, { key: "xterm" }),
+    V.styles.add(qe, { key: "xterm" }),
     // 常驻层而非内容区：内容区切走即卸载，终端会跟着丢屏幕内容（pty 却还在跑）
     V.slots.contribute("preview.panel.overlay", {
       key: "terminal-layer",
       priority: 10,
-      component: Oe(Wt)
+      component: Oe(zt)
     }),
     // 排在设计原型（priority 10）之后：卡片按优先级升序排，终端属于「顺手要用」的那类入口
     V.slots.contribute("preview.newTab.cards", {
       key: "terminal-card",
       priority: 20,
-      component: Oe(ct)
+      component: Oe(ft)
     }),
     V.commands.register({
       key: "lingxi-terminal.open",
@@ -6682,28 +6702,29 @@ function Nt(V) {
       // 菜单图标：终端提示符形状（1024 视框），宿主按 currentColor 填充
       icon: ["M469.333333 512l-301.696 301.696-60.330666-60.330667L348.672 512 107.306667 270.634667 167.637333 210.346667 469.290667 512z m0 298.666667h426.666667v85.333333H469.333333v-85.333333z"],
       run: () => {
-        Re(V);
+        Ie(V);
       }
     }),
     // 打开/切换终端：键位只是默认值，改键权在用户（设置 → 个性设置 → 快捷键 → terminal 分组）。
-    // 走 openTerminal 而不是自己开新标签：同一 id 的标签已存在时宿主只做激活，
-    // 重复按不会叠出第二个 pty。
+    // 走 openTerminal 而不是新建：已有终端标签时只做激活，连按不会叠出一串 pty。
+    // 要多开就点到新标签页里的「终端」卡片 —— 那一路走 createTerminal。
     V.registerShortcut({
       id: "open",
       label: "打开/切换终端",
       keys: "Mod+`",
       run: () => {
-        Re(V);
+        Ie(V);
       }
     })
   ];
   return () => {
-    for (; K.length > 0; ) K.pop()?.();
-    V.previewTabs.closeAll(), Qe();
+    for (; $.length > 0; ) $.pop()?.();
+    V.previewTabs.closeAll(), tt();
   };
 }
 export {
-  Nt as activate,
-  Nt as default,
-  Re as openTerminal
+  jt as activate,
+  $e as createTerminal,
+  jt as default,
+  Ie as openTerminal
 };

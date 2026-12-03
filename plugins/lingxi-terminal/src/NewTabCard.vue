@@ -1,19 +1,21 @@
 <script setup lang="ts">
 import type {PreviewNewTabCardOwner} from './contract';
 import {TERMINAL_ICON, useHostContext} from './host';
-import {openTerminal} from './terminals';
+import {createTerminal} from './terminals';
 
 /**
  * 新标签页上的「终端」入口卡片，和「设计原型」并排。
  *
  * <p>卡片由插件贡献：插件停用后卡片跟着消失，不会留下点了没反应的死入口。
- * 点的时候用 `replaceKey` 顶掉当前这张空白页，用户看到的是原地变成终端，而不是又多开一页。</p>
+ * 点的时候用 `replaceKey` 顶掉当前这张空白页，用户看到的是原地变成终端，而不是又多开一页；
+ * 这里走 {@link createTerminal} 而不是 openTerminal —— 用户点卡片就是要**再开一页**，
+ * 已有终端在跑时切回旧标签，正是「新标签页里点终端没反应」的旧毛病。</p>
  */
 const props = defineProps<PreviewNewTabCardOwner>();
 const ctx = useHostContext();
 
 function open(): void {
-  openTerminal(ctx, {replaceKey: props.tabId ? `new:${props.tabId}` : undefined});
+  createTerminal(ctx, {replaceKey: props.tabId ? `new:${props.tabId}` : undefined});
 }
 </script>
 

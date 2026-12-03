@@ -4,9 +4,9 @@ import type {Disposable, PluginCtx} from './contract';
 import {bindHostContext, releaseHostContext} from './host';
 import NewTabCard from './NewTabCard.vue';
 import TerminalLayer from './TerminalLayer.vue';
-import {openTerminal} from './terminals';
+import {createTerminal, openTerminal} from './terminals';
 
-export {openTerminal} from './terminals';
+export {createTerminal, openTerminal} from './terminals';
 
 /**
  * 终端插件入口。
@@ -47,8 +47,8 @@ export function activate(ctx: PluginCtx): Disposable {
       },
     }),
     // 打开/切换终端：键位只是默认值，改键权在用户（设置 → 个性设置 → 快捷键 → terminal 分组）。
-    // 走 openTerminal 而不是自己开新标签：同一 id 的标签已存在时宿主只做激活，
-    // 重复按不会叠出第二个 pty。
+    // 走 openTerminal 而不是新建：已有终端标签时只做激活，连按不会叠出一串 pty。
+    // 要多开就点到新标签页里的「终端」卡片 —— 那一路走 createTerminal。
     ctx.registerShortcut({
       id: 'open',
       label: '打开/切换终端',

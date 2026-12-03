@@ -5,6 +5,7 @@ import {computed, nextTick, onBeforeUnmount, ref, useCssModule, watch} from 'vue
 import type {PluginRuntimeApi, RuntimeExitInfo, SpawnResult, TerminalShellInfo} from './contract';
 import {SHELL_PREF_KEY, useHostContext} from './host';
 import LxSelect from './lxSelect';
+import {releaseTerminal} from './terminals';
 import {resolveTerminalTheme} from './xtermTheme';
 import {resolveTerminalOptions} from './xtermOptions';
 
@@ -14,10 +15,12 @@ import {resolveTerminalOptions} from './xtermOptions';
  * <p>为什么 xterm 实例故意不进响应式：它内部维护 DOM、渲染上下文与滚动缓冲，
  * 交给 Vue 代理会让每次输入都过一遍 Proxy，长输出时卡到不能用。</p>
  *
- * <p>生命周期跟着面板走：挂载即连接，卸载即 `pty.kill`。宿主停用插件时还会兜底停进程，
- * 这里显式收是为了「关了标签页就别留一个还在跑的 shell」。</p>
+ * <p>生命周期跟着面板走：挂载即连接，卸载即 `pty.kill` 并注销台账里的标签 id ——
+ * 宿主的标签条允许多开，一页一个实例，谁被关掉谁自己收尾。</p>
  */
 const props = defineProps<{
+  /** 插件内标签 id：卸载时用它把「还开着的终端」从台账摘掉。 */
+  readonly tabId: string;
   readonly runtime: PluginRuntimeApi;
   /** 打开标签时带的 shell（空串 = 跟着设置里存的那份走）。只在连接时读。 */
   readonly shell: string;
@@ -210,6 +213,8 @@ onBeforeUnmount(() => {
   term?.dispose();
   term = null;
   fit = null;
+  // 标签已经不在标签条上了：台账不摘掉的话，快捷键会切到一个不存在的 id
+  releaseTerminal(props.tabId);
 });
 
 // 容器尺寸变化（面板拖动、窗口缩放、切标签回来）都要重新 fit，否则列数停在旧值
