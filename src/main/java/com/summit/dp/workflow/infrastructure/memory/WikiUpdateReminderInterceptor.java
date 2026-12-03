@@ -21,7 +21,6 @@ import com.summit.dp.user_configs.domain.model.BypassFeature;
 import com.summit.dp.workflow.application.turn.TurnBodyAnchorRecorder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Map;
@@ -33,9 +32,11 @@ import java.util.Objects;
  *
  * <p>前置拦截一切子会话（委派执行、邮件唤醒及直连/恢复的子会话）：子会话收尾后再追加 wiki 提醒轮次，
  * 会把子会话原始结论覆盖成新轮次的汇总回复。同时明确允许主模型无新知识时直接收口，不强迫凑数。</p>
+ *
+ * <p><b>当前未装配</b>：提醒链路整体失效，等待重新设计。类保留以便复用其判定实现，
+ * 但不再有 {@code @Component}，因此不会进入 {@code LoopInterceptor} 集合。</p>
  */
 @Slf4j
-@Component
 @RequiredArgsConstructor
 public class WikiUpdateReminderInterceptor implements LoopInterceptor {
 

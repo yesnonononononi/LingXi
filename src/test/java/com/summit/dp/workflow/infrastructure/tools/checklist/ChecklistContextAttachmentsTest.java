@@ -115,7 +115,7 @@ class ChecklistContextAttachmentsTest {
     void reminderCheckpointFailurePropagatesBeforeAnotherModelRound() {
         IllegalStateException failure = new IllegalStateException("保存提醒检查点失败");
         doThrow(failure).when(executions).save(any());
-        ChecklistReminderInterceptor reminder = new ChecklistReminderInterceptor(service, injector, delivery);
+        ChecklistReminderInterceptor reminder = new ChecklistReminderInterceptor(service, delivery);
 
         assertSame(failure, assertThrows(IllegalStateException.class, () -> reminder.onBeforeComplete(context())));
         assertFalse(reminder.catchErr());
@@ -225,7 +225,7 @@ class ChecklistContextAttachmentsTest {
     @Test
     void actualPlanAndChecklistProvidersReadFreshStateAndKeepReceiptAcrossPruneAndSummary() throws Exception {
         injector.injectIfNeeded(context(), execution);
-        ChecklistReminderInterceptor reminder = new ChecklistReminderInterceptor(service, injector, delivery);
+        ChecklistReminderInterceptor reminder = new ChecklistReminderInterceptor(service, delivery);
         assertTrue(reminder.onBeforeComplete(context()).loopResult().shouldContinue());
         assertInstanceOf(UserMessageEntity.class, execution.getMessages().getLast(),
                 "收尾提醒也按用户消息追加，压缩会保留它");
@@ -275,7 +275,7 @@ class ChecklistContextAttachmentsTest {
 
     @Test
     void missingMessagesCannotTurnAClaimedQuotaIntoProtectedDeliveryEvidence() throws Exception {
-        ChecklistReminderInterceptor reminder = new ChecklistReminderInterceptor(service, injector, delivery);
+        ChecklistReminderInterceptor reminder = new ChecklistReminderInterceptor(service, delivery);
         reminder.onBeforeComplete(context());
         assertTrue(delivery.buildContext(execution).wasDelivered(created.getChecklistId(), 0L));
         execution.setMessages(new ArrayList<>());
@@ -308,7 +308,7 @@ class ChecklistContextAttachmentsTest {
         UserMessageEntity firstNotice = assertInstanceOf(UserMessageEntity.class, execution.getMessages().getLast());
         assertTrue(firstNotice.hasCompactionMarker(), "清单通知必须带压缩标记，避免被当成真实用户发言");
 
-        ChecklistReminderInterceptor reminder = new ChecklistReminderInterceptor(service, injector, delivery);
+        ChecklistReminderInterceptor reminder = new ChecklistReminderInterceptor(service, delivery);
         assertTrue(reminder.onBeforeComplete(context()).loopResult().shouldContinue());
         UserMessageEntity reminderMessage = assertInstanceOf(UserMessageEntity.class, execution.getMessages().getLast());
         assertTrue(reminderMessage.hasCompactionMarker(), "收尾提醒必须带压缩标记");

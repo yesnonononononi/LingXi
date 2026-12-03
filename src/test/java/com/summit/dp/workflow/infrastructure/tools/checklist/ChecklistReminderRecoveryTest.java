@@ -46,7 +46,7 @@ class ChecklistReminderRecoveryTest {
     void start() {
         fixture = ChecklistTestDatabase.start("reminder-recovery");
         service = fixture.service();
-        reminder = new ChecklistReminderInterceptor(service, new ChecklistContextInjector(service), new ChecklistReminderDelivery(mock(ExecutionRepository.class)));
+        reminder = new ChecklistReminderInterceptor(service, new ChecklistReminderDelivery(mock(ExecutionRepository.class)));
         created = service.create(ChecklistCommand.create(SESSION, null, "恢复", List.of("一步", "两步")));
     }
 
@@ -158,7 +158,7 @@ class ChecklistReminderRecoveryTest {
         doReturn(false).when(rejected).claimReminder(any(Checklist.class), anyLong());
         ChecklistService rejectedService = fixture.serviceWithRepository(rejected);
         ChecklistReminderInterceptor rejectedReminder = new ChecklistReminderInterceptor(rejectedService,
-                new ChecklistContextInjector(rejectedService), new ChecklistReminderDelivery(mock(ExecutionRepository.class)));
+                new ChecklistReminderDelivery(mock(ExecutionRepository.class)));
 
         assertThrows(ClientException.class, () -> rejectedReminder.onBeforeComplete(context(execution("1001"))));
         assertFalse(reloaded().isRemindStatus());

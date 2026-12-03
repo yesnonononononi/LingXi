@@ -2,10 +2,14 @@ package com.summit.dp.workflow.infrastructure.tools.checklist;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.summit.core.agent.AgentRequest;
+import com.summit.core.agent.Execution;
+import com.summit.core.agent.ToolSpec;
 import com.summit.core.tool.ToolExecution;
 import com.summit.dp.checklist.application.ChecklistVO;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.workflow.infrastructure.harness.ExecutionIdentity;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
 
@@ -38,6 +42,23 @@ final class ChecklistToolSupport {
     /** 记录用的 Agent 标识，缺失即为 {@code null}，不阻断调用。 */
     static Long agentId(ToolExecution toolExecution) {
         return ExecutionAttributes.readLong(toolExecution.getAttributes(), ExecutionAttributes.AGENT_ID);
+    }
+    /**
+     * 本次执行是否拿到了能修改清单的工具。
+     *
+     * <p>只认 {@code update_checklist_step}：它是唯一能把步骤推到终态的入口。
+     * 工具集未知（{@code null}）按「没有能力」处理——无法证明能推进，就不该注入或提醒。</p>
+     */
+    static boolean canMaintain(Execution execution) {
+        AgentRequest request = execution.getAgentRequest();
+        if (request == null) {
+            return false;
+        }
+        ToolSpec spec = request.toolSpecOrDefault();
+        List<String> tools = spec.getToolList();
+        List<String> forbidden = spec.getForbiddenTools();
+        return tools != null && tools.contains(ToolCatalog.UPDATE_CHECKLIST_STEP)
+                && (forbidden == null || !forbidden.contains(ToolCatalog.UPDATE_CHECKLIST_STEP));
     }
 
     /** 完整快照只在模型主动查询时返回，避免每次写入都复制全部步骤。 */

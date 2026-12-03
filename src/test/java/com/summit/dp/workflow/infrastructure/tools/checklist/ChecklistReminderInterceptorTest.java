@@ -50,7 +50,7 @@ class ChecklistReminderInterceptorTest {
     void setUp() {
         fixture = ChecklistTestDatabase.start("checklist-reminder");
         service = fixture.service();
-        interceptor = new ChecklistReminderInterceptor(service, new ChecklistContextInjector(service), new ChecklistReminderDelivery(mock(ExecutionRepository.class)));
+        interceptor = new ChecklistReminderInterceptor(service, new ChecklistReminderDelivery(mock(ExecutionRepository.class)));
     }
 
     @AfterEach
@@ -150,15 +150,15 @@ class ChecklistReminderInterceptorTest {
     @Test
     @DisplayName("顺序语义：必须晚于子执行等待，且异常不得被吞")
     void orderStaysAfterTheSubAgentWaitAndErrorsPropagate() {
-        ChecklistReminderInterceptor reminder = new ChecklistReminderInterceptor(
-                mock(ChecklistService.class), mock(ChecklistContextInjector.class), new ChecklistReminderDelivery(mock(ExecutionRepository.class)));
+        ChecklistReminderInterceptor rejected = new ChecklistReminderInterceptor(
+                mock(ChecklistService.class), new ChecklistReminderDelivery(mock(ExecutionRepository.class)));
         SubAgentWaitInterceptor wait = new SubAgentWaitInterceptor(mock(InputResolver.class));
 
         assertEquals(-700, wait.order(), "子执行等待的顺序是前提，改动它就该重审本用例");
-        assertEquals(-600, reminder.order());
-        assertTrue(reminder.order() > wait.order(),
+        assertEquals(-600, rejected.order());
+        assertTrue(rejected.order() > wait.order(),
                 "提醒必须排在挂起之后：抢在前面续轮会吞掉挂起，还先花掉提醒额度");
-        assertFalse(reminder.catchErr(), "状态写入或注入失败必须上抛");
+        assertFalse(rejected.catchErr(), "状态写入或注入失败必须上抛");
     }
 
     @Test
@@ -168,16 +168,17 @@ class ChecklistReminderInterceptorTest {
                 SESSION_ID, null, "本次任务", List.of("写领域层", "跑测试")));
         Execution execution = execution(true);
         List<Message> appended = new ArrayList<>();
+        ChecklistContextInterceptor contextInterceptor = new ChecklistContextInterceptor(new ChecklistContextInjector(service));
 
-        interceptor.onBeforeModelInvoke(context(execution, appended));
-        interceptor.onBeforeModelInvoke(context(execution, appended));
+        contextInterceptor.onBeforeModelInvoke(context(execution, appended));
+        contextInterceptor.onBeforeModelInvoke(context(execution, appended));
         assertEquals(1, appended.size(), "同一进展版本的重复轮次不得重复注入");
         assertInstanceOf(UserMessageEntity.class, appended.getFirst(), "清单通知按用户消息下发");
 
         service.updateStep(ChecklistCommand.updateStep(SESSION_ID, created.getChecklistId(),
                 created.getSteps().getFirst().getStepId(), "COMPLETED"));
         List<Message> history = new ArrayList<>(execution.getMessages());
-        interceptor.onBeforeModelInvoke(context(execution, appended));
+        contextInterceptor.onBeforeModelInvoke(context(execution, appended));
         assertEquals(2, appended.size(), "推进后追加新通知，而不是就地改写旧消息");
         assertEquals(history.size() + 1, execution.getMessages().size(), "历史只增不减");
         for (int index = 0; index < history.size(); index++) {

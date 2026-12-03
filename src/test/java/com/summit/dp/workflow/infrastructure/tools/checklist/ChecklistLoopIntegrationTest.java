@@ -190,7 +190,7 @@ class ChecklistLoopIntegrationTest {
     }
 
     private ChecklistReminderInterceptor reminder(ChecklistReminderDelivery delivery) {
-        return new ChecklistReminderInterceptor(service, new ChecklistContextInjector(service), delivery);
+        return new ChecklistReminderInterceptor(service, delivery);
     }
 
     private AgentLoopStepRunner runner(ChatModel model, List<LoopInterceptor> business, int maxAttempts) {

@@ -21,6 +21,7 @@ import com.summit.dp.workflow.application.lifecycle.ExecutionResumeCoordinator;
 import com.summit.dp.workflow.infrastructure.listener.agent.AgentEventListener;
 import com.summit.dp.workflow.infrastructure.listener.session.TurnViewRuntimeListener;
 import com.summit.dp.workflow.infrastructure.mcp.HostMcpScopeProvider;
+import com.summit.dp.workflow.infrastructure.tools.checklist.ChecklistContextInterceptor;
 import com.summit.dp.workflow.infrastructure.tools.config.ToolDefinitionSchemaGate;
 import com.summit.dp.workflow.infrastructure.tools.memory.MemoryWikiLoader;
 import com.summit.dp.workflow.infrastructure.tools.memory.MemoryWikiManager;
@@ -142,6 +143,24 @@ class ApplicationContextAssemblyTest {
         List<LoopInterceptor> collected = factory.getInterceptors();
         assertTrue(collected.stream().anyMatch(i -> i instanceof SubAgentWaitInterceptor),
                 "SubAgentWaitInterceptor 必须被 DefaultLoopInterceptorProcessor 收集，实际=" + collected);
+    }
+
+    @Test
+    @DisplayName("③ 收尾提醒已从执行链接摘除，清单上下文注入由独立拦截器承接")
+    void completionRemindersAreDetachedWhileContextInjectionStaysCollected() {
+        Map<String, LoopInterceptor> interceptors = context.getBeansOfType(LoopInterceptor.class);
+
+        assertFalse(interceptors.containsKey("checklistReminderInterceptor"),
+                "清单收尾提醒必须不在链上，实际=" + interceptors.keySet());
+        assertFalse(interceptors.containsKey("wikiUpdateReminderInterceptor"),
+                "wiki 收尾提醒必须不在链上，实际=" + interceptors.keySet());
+        // 注入职责已移交：它必须在链上，否则清单进度将彻底不再进入模型上下文。
+        assertTrue(interceptors.containsKey("checklistContextInterceptor"),
+                "清单上下文注入拦截器必须在链上，实际=" + interceptors.keySet());
+
+        List<LoopInterceptor> collected = context.getBean(LoopInterceptorFactory.class).getInterceptors();
+        assertTrue(collected.stream().anyMatch(i -> i instanceof ChecklistContextInterceptor),
+                "注入拦截器必须被处理器真实收集，实际=" + collected);
     }
 
     @Test
