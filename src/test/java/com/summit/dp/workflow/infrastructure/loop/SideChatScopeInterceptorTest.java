@@ -74,7 +74,8 @@ class SideChatScopeInterceptorTest {
         UserMessageEntity note = assertInstanceOf(UserMessageEntity.class, messages.getLast());
         assertTrue(note.hasCompactionMarker(), "必须是合成用户消息，否则会被当成真实用户发言");
         assertTrue(note.text().contains("侧栏聊天"), note.text());
-        assertTrue(note.text().contains("不要继续主会话里未完成的任务"), note.text());
+        // 判据锚在「授权口径」上：说明必须点明动工作区要先拿到授权，而不是把面板写成只读。
+        assertTrue(note.text().contains("授权"), note.text());
     }
 
     @Test
