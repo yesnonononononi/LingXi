@@ -4,6 +4,7 @@ import type {AgentBatchModelRequest, AgentVO, ChatAcceptance, ChatCommandReceipt
 import {isOk, toPositiveInt} from '../utils/api';
 import {toServerSessionId} from '../utils/ids';
 import {getApiBaseUrl, resolveApiUrl} from '../utils/apiConfig';
+import {appendAccessToken, withAuthHeaders} from '../utils/apiToken';
 import {t} from '../i18n';
 import type {ChatCommand} from './dto/chat_command';
 import {toSubmitMode} from '../utils/chatCommand';
@@ -105,7 +106,7 @@ export class AgentAPI {
 
   static async resendCommand(command: ChatCommand, signal?: AbortSignal): Promise<Result<ChatAcceptance>> {
     const response = await fetch(`${getApiBaseUrl()}/a/completion/resend`, {
-      method: 'POST', headers: { Accept: 'application/json' }, body: toChatForm(command), signal,
+      method: 'POST', headers: await withAuthHeaders({Accept: 'application/json'}), body: toChatForm(command), signal,
     });
     if (!response.ok) throw new Error(t('chat.controls.resendFailed'));
     return response.json() as Promise<Result<ChatAcceptance>>;
@@ -115,7 +116,7 @@ export class AgentAPI {
   static async acceptCommand(form: ChatCommand, signal?: AbortSignal): Promise<Result<ChatCommandReceipt>> {
     const response = await fetch(`${getApiBaseUrl()}/a/completion/commands`, {
       method: 'POST',
-      headers: { Accept: 'application/json' },
+      headers: await withAuthHeaders({Accept: 'application/json'}),
       body: toChatForm(form),
       signal,
     });
@@ -184,10 +185,10 @@ export class AgentAPI {
       `/a/completion/${sessionId}/pending/${encodeURIComponent(pendingId)}`, form);
   }
 
-  /** 排队附件的懒加载地址（`<img src>` 用，直接返回完整 URL）。 */
+  /** 排队附件的懒加载地址（`<img src>` 用，直接返回完整 URL，凭证走查询参数）。 */
   static pendingAttachmentUrl(sessionId: string, pendingId: string, attachmentId: string): string {
-    return resolveApiUrl(`/a/completion/${sessionId}/pending/${encodeURIComponent(pendingId)}`
-      + `/attachments/${encodeURIComponent(attachmentId)}`);
+    return appendAccessToken(resolveApiUrl(`/a/completion/${sessionId}/pending/${encodeURIComponent(pendingId)}`
+      + `/attachments/${encodeURIComponent(attachmentId)}`));
   }
 
   /**
@@ -206,7 +207,7 @@ export class AgentAPI {
   static async subscribeSessionEvents(sessionId: string | number, signal?: AbortSignal): Promise<Response> {
     return fetch(`${getApiBaseUrl()}/a/completion/${sessionId}/events`, {
       method: 'GET',
-      headers: { Accept: 'text/event-stream' },
+      headers: await withAuthHeaders({Accept: 'text/event-stream'}),
       signal,
     });
   }

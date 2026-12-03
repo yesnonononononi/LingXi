@@ -153,6 +153,8 @@ export const messages: MessageSchema = {
       fallbackExecution: '执行异常',
       defaultUserFacing: '操作失败，请稍后重试',
       noPermission: '无权限访问该资源',
+      // 与 403 分开：401 是「这台设备没有凭证」，处置是重新配对或确认后端已启动，不是「你没这个权限」。
+      unauthorized: '设备未授权，请重新配对或确认后端已启动',
       notFound: '请求的资源不存在',
       apiNotExist: '接口不存在',
       serverError: '服务端异常，请稍后重试',
@@ -2244,6 +2246,7 @@ export const messages: MessageSchema = {
       fallbackExecution: 'Execution error',
       defaultUserFacing: 'Operation failed. Please try again later.',
       noPermission: 'You do not have permission to access this resource',
+      unauthorized: 'This device is not authorized. Pair again, or confirm the backend is running.',
       notFound: 'The requested resource does not exist',
       apiNotExist: 'API endpoint not found',
       serverError: 'Server error. Please try again later.',

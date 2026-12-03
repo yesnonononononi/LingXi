@@ -60,6 +60,18 @@ lingxi:
     startup-timeout: 30s
     file-timeout: 30s
     environment: {}
+  # 远程接入：手机端用一次性配对码换 Bearer token，此后所有请求都带它。
+  # 鉴权不按来源地址豁免（回环与局域网同一套判据），因此本机桌面端也是一台已登记设备。
+  # 把 enabled 置 false 等于回到「任何本机进程与网页都能驱动 agent」的状态，仅供临时排查。
+  remote:
+    enabled: ${LINGXI_REMOTE_ENABLED:true}
+    # 签名密钥文件所在目录；首次使用自动生成，删掉它即让全部已签发 token 失效。
+    state-directory: ${user.home}/.lingxi/remote
+    token-ttl-days: 365
+    pairing-code-ttl-seconds: 300
+    # 同一来源地址连续失败达到该次数即锁定，防止 6 位配对码在有效期内被穷举。
+    pairing-max-failures: 5
+    pairing-lock-duration: 5m
   # 数据存储目录的缺省值：真源在设置页（user_configs.data_dir），这里只在设置页没写时生效。
   # H2 库文件与检查点只能停库后整体搬迁，随后离线修改设置行。
   # 也可用 -Dlingxi.data.dir=... 或环境变量 LINGXI_DATA_DIR 覆盖，但设置页一旦写了值就以它为准。

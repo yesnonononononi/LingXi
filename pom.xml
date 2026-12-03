@@ -34,6 +34,8 @@
         <sqlite-jdbc>3.54.1.0</sqlite-jdbc>
         <!-- 固定 H2 版本，保证 DDL、锁和大文本语义可复现。 -->
         <h2.version>2.5.252</h2.version>
+        <!-- 远程接入 token 的 JWT 实现版本。 -->
+        <jjwt.version>0.13.0</jjwt.version>
         <lingxi-starter>1.1.8-SNAPSHOT</lingxi-starter>
         <ddd-starter>1.1.0</ddd-starter>
         <!-- 变异测试（Pitest）：用法与结果解读见 docs/mutation-testing.md -->
@@ -77,6 +79,24 @@
             <groupId>com.h2database</groupId>
             <artifactId>h2</artifactId>
             <version>${h2.version}</version>
+        </dependency>
+        <!-- 远程接入 token 的签发与验签；只需 HS256，不引入完整的 JWT 生态。 -->
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-api</artifactId>
+            <version>${jjwt.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-impl</artifactId>
+            <version>${jjwt.version}</version>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-jackson</artifactId>
+            <version>${jjwt.version}</version>
+            <scope>runtime</scope>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>

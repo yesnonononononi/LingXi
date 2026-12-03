@@ -61,7 +61,9 @@ class H2SchemaPoConsistencyTest {
             com.summit.dp.stats.infrastructure.persistence.po.TokenUsageLedgerPO.class,
             com.summit.dp.stats.infrastructure.persistence.po.TokenUsageSummaryPO.class,
             com.summit.dp.goal.infrastructure.persistence.po.SessionGoalPO.class,
-            com.summit.dp.workflow.infrastructure.persistence.po.ScheduledTaskPO.class);
+            com.summit.dp.workflow.infrastructure.persistence.po.ScheduledTaskPO.class,
+            // 远程接入设备台账（V47）：鉴权判据面，列名与类型必须与基线脚本一致。
+            com.summit.dp.remote.infrastructure.persistence.po.RemoteDevicePO.class);
 
     /** 附录 A.2 的大文本列清单（逐列核对，缺一即错）。 */
     private static final List<String> LARGE_TEXT_COLUMNS = List.of(

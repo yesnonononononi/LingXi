@@ -7,7 +7,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
    * <p>Electron 32 起渲染层的 `File.path` 已删除，路径只能由 preload 用 `webUtils.getPathForFile` 取；
    * 拿不到绝对路径就无法走「按路径读盘」的引用链路（文本文件附件的唯一入口）。</p>
    */
-  pathForFile: (file) => webUtils.getPathForFile(file),
+  pathForFile: (file) => webUtils.getPathForFile(file),  pathForFile: (file) => webUtils.getPathForFile(file),
+  /**
+   * 本机远程接入凭证（Bearer token）。
+   *
+   * <p>后端对包括回环在内的所有请求统一鉴权，凭证由后端启动时落盘，主进程只读。
+   * 返回 null 表示凭证还没就绪（后端未起或状态目录不一致），调用方必须区分这两种成因。</p>
+   */
+  authToken: () => ipcRenderer.invoke('remote:auth-token'),
   previewFile: (request) => ipcRenderer.invoke('file-preview:read', request),
   openFile: (request) => ipcRenderer.invoke('file-preview:open', request),
   revealFile: (request) => ipcRenderer.invoke('file-preview:reveal', request),

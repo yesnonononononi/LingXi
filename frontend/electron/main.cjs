@@ -729,6 +729,26 @@ ipcMain.handle('dialog:select-directory', async (event) => {
   return result.filePaths[0];
 });
 
+/**
+ * 远程接入：本机桌面端的 Bearer 凭证。
+ *
+ * <p>后端不接受「来源是回环就免鉴权」，桌面端与手机走同一套校验，因此桌面端也必须带 token。
+ * 凭证由后端启动时签好并落到 `~/.lingxi/remote/desktop-token`（后端 `lingxi.remote.state-directory`
+ * 的缺省位置），主进程只读不写。</p>
+ *
+ * <p>读不到返回 null：渲染层据此给出「本地凭证未就绪」的明确提示，
+ * 而不是拿空 token 去反复撞 401，把「后端没起好」误报成「没有权限」。</p>
+ */
+ipcMain.handle('remote:auth-token', (event) => {
+  if (!assertTrustedSender(event)) return null;
+  const tokenFile = path.join(app.getPath('home'), '.lingxi', 'remote', 'desktop-token');
+  try {
+    return fs.readFileSync(tokenFile, 'utf8').trim() || null;
+  } catch {
+    return null;
+  }
+});
+
 // IPC 处理器：推送一条任务通知（自绘云母卡片，失败时退回系统原生横幅）
 ipcMain.handle('notify', (event, payload) => {
   // 与更新类 IPC 同一口径：本应用 sandbox:false 且页面会渲染用户/模型产出的内容，

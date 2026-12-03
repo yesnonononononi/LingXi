@@ -2,6 +2,7 @@ import type {AxiosError} from 'axios';
 import axios from 'axios';
 import {isOk} from '../utils/api';
 import {getApiBaseUrl} from '../utils/apiConfig';
+import {loadApiToken} from '../utils/apiToken';
 import {t} from '../i18n';
 
 /**
@@ -9,6 +10,7 @@ import {t} from '../i18n';
  *
  * 契约来源：docs/frontend-backend-contract.md §7。
  * - `forbidden`：HTTP 403 —— 越权 **或** 资源不存在（后端两者 code 同为 403，无法区分，不臆造细分）
+ * - `unauthorized`：HTTP 401 —— 请求没有携带有效凭证（本机 token 未就绪或已被撤销）
  * - `notFound` ：HTTP 404 —— 端点不存在（已下线接口）
  * - `server`   ：HTTP 5xx —— 服务端故障
  * - `business` ：HTTP 200 + `Result.code` 非成功 —— 普通业务错误（后端无结构化业务码）
@@ -20,9 +22,10 @@ import {t} from '../i18n';
  * （整树删除、整库清空这类成本随数据规模增长的写操作尤其如此），把它糊成「网络连接失败」
  * 会让用户以为什么都没发生，于是反复点。分类分开后文案才能说清事实。</p>
  *
- * 本地单实例（HC-1）无鉴权体系：**不存在 401**，故不为其编写分支。
+ * 本地单实例部署：回环与局域网走同一套 Bearer 鉴权（见后端 `RemoteAuthFilter`），
+ * 401 表示「这台设备没有有效凭证」，处置是重新配对或确认后端已启动，与 403 的「越权」分开呈现。
  */
-export type ApiErrorKind = 'forbidden' | 'notFound' | 'server' | 'business' | 'network' | 'timeout' | 'unknown';
+export type ApiErrorKind = 'unauthorized' | 'forbidden' | 'notFound' | 'server' | 'business' | 'network' | 'timeout' | 'unknown';
 
 export class ApiError extends Error {
   readonly kind: ApiErrorKind;
@@ -48,6 +51,7 @@ export class ApiError extends Error {
 /** 按真实 HTTP 状态码分类（不臆造后端未定义的细分）。 */
 export function classifyHttpStatus(status?: number): ApiErrorKind {
   if (status === undefined) return 'network';
+  if (status === 401) return 'unauthorized';
   if (status === 403) return 'forbidden';
   if (status === 404) return 'notFound';
   if (status >= 500) return 'server';
@@ -78,6 +82,8 @@ export function classifyResult(
  */
 export function describeKind(kind: ApiErrorKind): string {
   switch (kind) {
+    case 'unauthorized':
+      return t('error.unauthorized');
     case 'forbidden':
       return t('error.noPermission');
     case 'notFound':
@@ -174,9 +180,14 @@ const http = axios.create({
   timeout: DEFAULT_REQUEST_TIMEOUT_MS,
 });
 
-// 请求拦截器：保证每次请求动态匹配当前最新配置的 baseURL
-http.interceptors.request.use((config) => {
+// 请求拦截器：保证每次请求动态匹配当前最新配置的 baseURL，并带上远程接入凭证。
+// 凭证读取失败时不加头：让请求照常发出，由后端统一返回 401 —— 这比在客户端静默拦截更容易定位。
+http.interceptors.request.use(async (config) => {
   config.baseURL = getApiBaseUrl();
+  const token = await loadApiToken();
+  if (token) {
+    config.headers.set('Authorization', `Bearer ${token}`);
+  }
   return config;
 });
 

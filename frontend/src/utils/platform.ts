@@ -166,6 +166,12 @@ export interface ElectronAPI {
 
   /** 选中的本地文件 → 磁盘绝对路径（Electron 32+ 已无 `File.path`）。 */
   pathForFile?: (file: File) => string;
+  /**
+   * 本机远程接入凭证（Bearer token）。
+   *
+   * <p>null 表示凭证尚未就绪（后端未起或状态目录不一致），不是「没有权限」。</p>
+   */
+  authToken?: () => Promise<string | null>;
   previewFile?: (request: FilePreviewIpcRequest) => Promise<NativeFileResult<FilePreviewPayload>>;
   openFile?: (request: FilePreviewIpcRequest) => Promise<NativeFileResult<void>>;
   revealFile?: (request: RevealFileRequest) => Promise<NativeFileResult<void>>;
