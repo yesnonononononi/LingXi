@@ -2,27 +2,48 @@
 /**
  * 文件编辑结果渲染器：行级 diff。
  *
- * <p>文本取自工具入参（`oldText` / `newText`），行号取自后端随事件下发的区间，
- * 因此流式过程中零请求，也不会把全文塞进事件流。</p>
+ * <p>文本取自工具入参（`oldText` / `newText`，整文件写入取 `content`），行号取自后端随事件
+ * 下发的区间，比较与行号推进全在 `utils/fileMutationDiff` 里做一次 —— 因此流式过程中零请求，
+ * 也不会把全文塞进事件流；正文的增删与卡片头部后端的 `+N/−M` 同口径，不再自相矛盾。</p>
  *
  * <p>没有可渲染的编辑文本时退回文本兜底 —— 失败态、以及历史消息只带行数不带正文的情况
- * 都走这里，绝不伪造空 diff。</p>
+ * 都走这里，绝不伪造空 diff。改动过大时只给说明，逐行内容去文件预览看。</p>
  */
 import {computed} from 'vue';
 import type {ToolResultRenderContext} from './toolResultRenderers';
 import {isFileMutationTool} from '../../../../utils/toolMeta';
-import {buildEditDiffLines} from '../../../../utils/toolRowUi';
+import {buildMutationDiff} from '../../../../utils/fileMutationDiff';
+import {t} from '../../../../i18n';
 import TextResult from './TextResult.vue';
 
 const props = defineProps<ToolResultRenderContext>();
 
-const diffLines = computed(() => (isFileMutationTool(props.tool.toolName)
-  ? buildEditDiffLines({
+const diff = computed(() => (isFileMutationTool(props.tool.toolName)
+  ? buildMutationDiff({
+    toolName: props.tool.toolName,
     query: props.tool.query,
     oldStartLine: props.tool.oldStartLine,
     newStartLine: props.tool.newStartLine,
   })
   : null));
+
+const note = computed(() => {
+  switch (diff.value?.note) {
+    case 'oversize':
+      return t('chat.message.diffOversize');
+    case 'full-rewrite':
+      return t('chat.message.diffFullRewrite');
+    default:
+      return '';
+  }
+});
+
+/** 行底色：增删各一档，未变动行不铺底色（整块染色会让被改的那一行淹没）。 */
+const rowClass = (kind: 'context' | 'add' | 'del'): string => (kind === 'add'
+  ? 'bg-lx-diff-add-bg'
+  : kind === 'del' ? 'bg-lx-diff-del-bg' : '');
+
+const marker = (kind: 'context' | 'add' | 'del'): string => (kind === 'add' ? '+' : kind === 'del' ? '-' : '');
 </script>
 
 <template>
@@ -30,21 +51,26 @@ const diffLines = computed(() => (isFileMutationTool(props.tool.toolName)
        文字统一走中性前景色，增删只靠淡色底纹区分 —— 整行染红绿会让代码难读，
        也让色弱用户分不出增删。 -->
   <div
-    v-if="diffLines"
+    v-if="diff"
     class="rounded-xl border border-lx-border-subtle bg-lx-surface-sunken overflow-hidden"
   >
+    <p
+      v-if="note"
+      class="px-3 py-2 text-lx-fs-md text-lx-muted border-b border-lx-border-faint"
+    >{{ note }}</p>
     <div
+      v-if="diff.lines.length"
       class="max-h-[19rem] overflow-y-auto py-1.5 font-lx-code text-lx-fs-md leading-5 select-text scrollbar-thin"
       :class="props.isDark ? 'text-lx-secondary' : 'text-lx-primary-soft'"
     >
       <div
-        v-for="(line, index) in diffLines"
+        v-for="(line, index) in diff.lines"
         :key="index"
         class="flex items-start"
-        :class="line.kind === 'add' ? 'bg-lx-diff-add-bg' : 'bg-lx-diff-del-bg'"
+        :class="rowClass(line.kind)"
       >
         <span class="w-12 shrink-0 select-none pr-2 text-right opacity-45">{{ line.lineNumber ?? '' }}</span>
-        <span class="w-4 shrink-0 select-none opacity-55">{{ line.kind === 'add' ? '+' : '-' }}</span>
+        <span class="w-4 shrink-0 select-none opacity-55">{{ marker(line.kind) }}</span>
         <span class="min-w-0 flex-1 whitespace-pre-wrap break-all pr-3">{{ line.text }}</span>
       </div>
     </div>

@@ -1,0 +1,97 @@
+/**
+ * 编辑工具正文 diff 的渲染契约。
+ *
+ * <p>核心判据只有一条：正文必须是**比较过的**逐行差异，而不是「旧块全删 + 新块全增」。
+ * 后者在模型带上下文调用时会把被改的一行淹在整块红绿里，且与卡片头部由后端整文件
+ * Myers 算出的 `+N −M` 自相矛盾。</p>
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {buildMutationDiff, MAX_RENDERED_DIFF_LINES} from '../src/utils/fileMutationDiff';
+
+/** 造一次 edit_file 调用；行号区间显式给，避免用例依赖默认值。 */
+function edit(args: Record<string, unknown>, oldStartLine?: number, newStartLine?: number) {
+  return buildMutationDiff({toolName: 'edit_file', query: JSON.stringify(args), oldStartLine, newStartLine});
+}
+
+/** 「增删行」视图：只关心哪些行被判成新增/删除，上下文行不进断言。 */
+function changes(result: ReturnType<typeof buildMutationDiff>): string[] {
+  return (result?.lines ?? [])
+    .filter(line => line.kind !== 'context')
+    .map(line => `${line.kind}:${line.text}`);
+}
+
+test('只改一行时，未变动的上下文行不得被标成增删', () => {
+  const result = edit({type: 'REPLACE', oldText: 'a\nb\nc\nd\ne\nf', newText: 'a\nb\nX\nd\ne\nf'}, 10, 10);
+  assert.deepEqual(changes(result), ['del:c', 'add:X']);
+  // 5 行上下文 + 1 删 1 增；旧实现是「整块 6 删 + 整块 6 增」，共 12 行。
+  assert.equal(result?.lines.length, 7);
+  assert.equal(result?.lines.filter(line => line.kind === 'context').length, 5);
+});
+
+test('删行在前、增行在后，行号由比较结果的位置推进', () => {
+  const result = edit({type: 'REPLACE', oldText: '旧一\n旧二', newText: '新一'}, 12, 12);
+  assert.deepEqual(result?.lines, [
+    {kind: 'del', lineNumber: 12, text: '旧一'},
+    {kind: 'del', lineNumber: 13, text: '旧二'},
+    {kind: 'add', lineNumber: 12, text: '新一'},
+  ]);
+});
+
+test('增删不均匀时行号不会整体错位', () => {
+  // 中间删两行再加一行：上下文行的新行号必须比旧行号少 1，靠下标硬推必然错。
+  const result = edit({type: 'REPLACE', oldText: 'a\nx\ny\nb', newText: 'a\nz\nb'}, 1, 1);
+  assert.deepEqual(
+    (result?.lines ?? []).map(line => `${line.kind}@${line.lineNumber}:${line.text}`),
+    ['context@1:a', 'del@2:x', 'del@3:y', 'add@2:z', 'context@3:b'],
+  );
+});
+
+test('DELETE 忽略模型多传的 newText，不凭空长出绿色新增行', () => {
+  const result = edit({type: 'DELETE', oldText: 'a\nb', newText: 'a\nb\nc'}, 5, 0);
+  assert.deepEqual(changes(result), ['del:a', 'del:b']);
+});
+
+test('INSERT_* 忽略模型多传的 oldText，不凭空长出红色删除行', () => {
+  const result = edit({type: 'INSERT_BEFORE', anchor: 'x', oldText: 'a\nb', newText: 'x\ny'}, 0, 5);
+  assert.deepEqual(changes(result), ['add:x', 'add:y']);
+});
+
+test('write_file 按单侧新增渲染，整份覆盖必须带说明', () => {
+  const create = buildMutationDiff({toolName: 'write_file', query: JSON.stringify({type: 'CREATE', content: 'x\ny'}), newStartLine: 1});
+  assert.deepEqual(create?.lines, [
+    {kind: 'add', lineNumber: 1, text: 'x'},
+    {kind: 'add', lineNumber: 2, text: 'y'},
+  ]);
+  assert.equal(create?.note, null, '新建文件没有「旧内容」问题，不需要额外说明');
+
+  // 整份覆盖只拿到新全文，与头部 +N −M 的口径必然不同，必须显式说明而不是让人以为统计坏了。
+  const override = buildMutationDiff({toolName: 'write_file', query: JSON.stringify({type: 'OVERRIDE', content: 'x'}), newStartLine: 1});
+  assert.equal(override?.note, 'full-rewrite');
+});
+
+test('末尾换行不算内容差异，CRLF 等价', () => {
+  assert.equal(changes(edit({type: 'REPLACE', oldText: 'a\r\nb\r\n', newText: 'a\nb'}, 1, 1)).length, 0);
+  assert.equal(changes(edit({type: 'REPLACE', oldText: 'a\nb', newText: 'a\nb\n'}, 1, 1)).length, 0);
+});
+
+test('缺行号区间时行号为 null，不编造', () => {
+  assert.deepEqual(edit({type: 'REPLACE', oldText: '旧', newText: '新'})?.lines, [
+    {kind: 'del', lineNumber: null, text: '旧'},
+    {kind: 'add', lineNumber: null, text: '新'},
+  ]);
+});
+
+test('没有可渲染文本时返回 null，绝不伪造空 diff', () => {
+  assert.equal(edit({type: 'REPLACE', oldText: '', newText: ''}), null);
+  assert.equal(buildMutationDiff({toolName: 'edit_file', query: 'not-json'}), null);
+  assert.equal(buildMutationDiff({toolName: 'edit_file', query: undefined}), null);
+  assert.equal(buildMutationDiff({toolName: 'write_file', query: '{"type":"CREATE","content":""}'}), null);
+});
+
+test('超过行数上限时放弃逐行渲染，只留说明', () => {
+  const big = Array.from({length: MAX_RENDERED_DIFF_LINES + 1}, (_, index) => `line${index}`).join('\n');
+  const result = edit({type: 'REPLACE', oldText: big, newText: `${big}\nextra`}, 1, 1);
+  assert.equal(result?.note, 'oversize');
+  assert.equal(result?.lines.length, 0, '超限时不铺 DOM，逐行内容去文件预览看');
+});
