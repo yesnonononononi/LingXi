@@ -11,6 +11,7 @@ import { t } from '../../../i18n';
 import type { AgentVO, ModelConfig, WorkspaceVO } from '../../../types/chat';
 import type { ScheduledTaskCommand, ScheduledTaskPermissionMode, ScheduledTaskScheduleType, ScheduledTaskVO } from '../../../types/scheduledTask';
 import type { SelectOption } from '../../../types/ui';
+import { providerGroupedOptions } from '../../../utils/modelOptions';
 import LxInput from '../../common/LxInput.vue';
 
 const props = defineProps<{
@@ -95,18 +96,11 @@ const workspaceOptions = computed<SelectOption<string>[]>(() => [
   ...props.workspaces.map(ws => ({ value: String(ws.id), label: ws.name || ws.workDir || String(ws.id) })),
 ]);
 
-const modelOptions = computed<SelectOption<string>[]>(() => {
-  const ungroupedLabel = t('chat.input.ungroupedProvider');
-  return [
-    { value: '', label: t('chat.scheduledTasks.fields.defaultOption') },
-    ...props.models.map(model => ({
-      value: String(model.id),
-      label: model.name || model.modelName || t('session.modelFallback', { id: model.id }),
-      group: model.providerName || ungroupedLabel,
-      groupIcon: model.providerIcon ?? undefined,
-    })),
-  ];
-});
+const modelOptions = computed<SelectOption<string>[]>(() => [
+  { value: '', label: t('chat.scheduledTasks.fields.defaultOption') },
+  // 分组口径与聊天输入区一致：组名 = 提供商，选项只放模型名。
+  ...providerGroupedOptions(props.models, model => String(model.id)),
+]);
 
 const agentOptions = computed<SelectOption<string>[]>(() => [
   { value: '', label: t('chat.scheduledTasks.fields.defaultOption') },

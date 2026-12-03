@@ -2,9 +2,12 @@
 /**
  * 设置页下拉（预设薄壳）。
  *
- * <p>行为全部来自 {@link LxSelect}（开合 / 定位 / 键盘 / aria / Teleport / 过渡），
+ * <p>行为全部来自 {@link LxSelect}（开合 / 定位 / 键盘 / aria / Teleport / 过渡 / 分组），
  * 这里只保留设置页的**外观约定**与历史 API（`id` + `label` 必填、选项用 `desc` 而不是
  * `description`、value 固定 string），所以存量调用方零改动。</p>
+ *
+ * <p>`group` / `groupIcon` 必须原样透传：分组折叠是 LxSelect 的能力，壳若只挑 value/label/desc
+ * 转发，调用方写好的 `group` 会被静默丢掉，表现为「明明给了分组，下拉还是平铺」。</p>
  */
 import { computed } from 'vue';
 import { Tick02Icon } from '@hugeicons/core-free-icons';
@@ -14,11 +17,14 @@ import type { SelectOption } from '../../types/ui';
 
 defineOptions({ inheritAttrs: false });
 
+/** 选项：`desc` 是设置页历史字段名（= SelectOption.description），其余字段与 LxSelect 一致。 */
+type SettingsSelectOption = Omit<SelectOption<string>, 'description'> & { desc?: string };
+
 const props = defineProps<{
   id: string;
   label: string;
   modelValue: string;
-  options: { value: string; label: string; desc?: string }[];
+  options: SettingsSelectOption[];
   disabled?: boolean;
   /** 无匹配选项（如必填项尚未选择）时的占位文案，缺省为空 = 保持旧行为。 */
   placeholder?: string;
@@ -29,6 +35,8 @@ const lxOptions = computed<SelectOption<string>[]>(() => props.options.map(optio
   value: option.value,
   label: option.label,
   description: option.desc,
+  group: option.group,
+  groupIcon: option.groupIcon,
 })));
 </script>
 

@@ -4,8 +4,10 @@ import {ModelAPI} from '../../../services/model';
 import {CompactionSettingsAPI} from '../../../services/compaction';
 import {isOk} from '../../../utils/api';
 import {t} from '../../../i18n';
-import type {CompactionParamsVO, ProviderModelGroupVO} from '../../../types/chat';
+import type {CompactionParamsVO, ModelConfigVO, ProviderModelGroupVO} from '../../../types/chat';
+import type {SelectOption} from '../../../types/ui';
 import {isImageModel} from '../../../utils/modelCapabilities';
+import {providerGroupedOptions} from '../../../utils/modelOptions';
 
 /** 旁路开关字段名：与后端 UserConfig 字段一一对应，做 patch 的键。 */
 export type BypassSwitchKey = 'bypassCompaction' | 'bypassPrediction' | 'bypassSessionNaming' | 'autoMemoryDistill';
@@ -40,23 +42,25 @@ export function useCompactionTab() {
   const paramsError = ref('');
   const saveError = ref('');
 
-  const models = computed(() => groups.value.flatMap(group => (group.models ?? []).map(model => ({
-    model,
+  /**
+   * 目录模型 + 所属组的提供商名。
+   *
+   * <p>组上的名字权威：模型自身可能没带 `providerName`（后端按 provider_config 聚合下发），
+   * 只读模型的字段会让分组退化成「未分组」。</p>
+   */
+  const models = computed<(ModelConfigVO & {providerName: string})[]>(() => groups.value.flatMap(group => (group.models ?? []).map(model => ({
+    ...model,
     providerName: (group.providerName ?? model.providerName ?? '').trim(),
   }))));
 
   /** 只有凭据齐备的文本模型能当旁路模型：选一个没密钥的行，旁路调用必然在对话中途炸。 */
-  const readyModels = computed(() => models.value.filter(entry => entry.model.credentialConfigured && !isImageModel(entry.model)));
+  const readyModels = computed(() => models.value.filter(model => model.credentialConfigured && !isImageModel(model)));
 
   // ---- 旁路模型 ----
   const bypassSelectedId = computed(() => (store.bypassModelId == null ? '' : String(store.bypassModelId)));
-  const bypassOptions = computed(() => [
+  const bypassOptions = computed<SelectOption<string>[]>(() => [
     {value: '', label: t('settings.compaction.bypassNone')},
-    ...readyModels.value.map(entry => ({
-      value: String(entry.model.id),
-      label: buildModelLabel(entry.providerName, entry.model.modelName),
-      desc: entry.model.baseUrl ?? undefined,
-    })),
+    ...providerGroupedOptions(readyModels.value, model => String(model.id ?? '')),
   ]);
   const bypassDisabled = computed(() => !store.loaded || loading.value || store.savingKeys.has('bypassModelId'));
   /** 选中的模型已经不在列表里（被删/归属变化）：必须明说，别让开关显示「已启用」却什么都没做。 */
@@ -64,8 +68,8 @@ export function useCompactionTab() {
     && !bypassOptions.value.some(option => option.value === bypassSelectedId.value));
   const bypassMissingKey = computed(() => {
     if (bypassSelectedId.value === '') return false;
-    const entry = models.value.find(item => String(item.model.id) === bypassSelectedId.value);
-    return entry != null && !entry.model.credentialConfigured;
+    const entry = models.value.find(model => String(model.id) === bypassSelectedId.value);
+    return entry != null && !entry.credentialConfigured;
   });
   const bypassSaveError = ref('');
   async function chooseBypass(value: string) {
@@ -142,10 +146,13 @@ export function useCompactionTab() {
 
   // ---- 生图模型（独立一路） ----
   const imageSelectedId = computed(() => store.imageModelId == null ? '' : String(store.imageModelId));
-  const imageOptions = computed(() => [{value: '', label: t('settings.compaction.imageDisabled')},
-    ...models.value.filter(entry => entry.model.credentialConfigured && isImageModel(entry.model)).map(entry => ({
-      value: String(entry.model.id), label: buildModelLabel(entry.providerName, entry.model.modelName), desc: entry.model.baseUrl ?? undefined,
-    }))]);
+  const imageOptions = computed<SelectOption<string>[]>(() => [
+    {value: '', label: t('settings.compaction.imageDisabled')},
+    ...providerGroupedOptions(
+      models.value.filter(model => model.credentialConfigured && isImageModel(model)),
+      model => String(model.id ?? ''),
+    ),
+  ]);
   const imageUnavailable = computed(() => imageSelectedId.value !== ''
     && !imageOptions.value.some(option => option.value === imageSelectedId.value));
   const imageDisabled = computed(() => !store.loaded || loading.value
@@ -218,10 +225,4 @@ export function useCompactionTab() {
     imageLimitDraft, chooseImage, saveImageLimit,
     params, loading, loadError, paramsError, saveError, load,
   };
-}
-
-/** 下拉展示名：有提供商时用「提供商/模型」，与模型页的分组口径一致。 */
-function buildModelLabel(providerName: string, modelName?: string | null): string {
-  const name = (modelName ?? '').trim();
-  return providerName ? providerName + '/' + name : name;
 }

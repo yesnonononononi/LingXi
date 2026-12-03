@@ -3,6 +3,7 @@ import {computed, useId} from 'vue';
 import {useI18n} from '../../../i18n';
 import {useCompactionTab} from './useCompactionTab';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
+import ProviderIcon from '../../../components/model/ProviderIcon.vue';
 import LxInput from '../../../components/common/LxInput.vue';
 import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 
@@ -128,7 +129,29 @@ const maxTokensFill = computed(() => {
                 :disabled="bypassDisabled"
                 data-testid="bypass-model-select"
                 @update:model-value="chooseBypass"
-              />
+              >
+                <!-- 触发器：提供商图标 + 「提供商 / 模型」，与聊天区模型选择器同一口径 -->
+                <template #trigger="{ selected, isOpen: menuOpen }">
+                  <span class="flex min-w-0 flex-1 items-center gap-1.5">
+                    <ProviderIcon
+                      v-if="selected?.groupIcon"
+                      :icon="selected.groupIcon"
+                      :name="selected.group ?? selected.label"
+                      :size="14"
+                    />
+                    <span class="truncate">
+                      <template v-if="selected?.group">{{ selected.group }} / </template>{{ selected?.label ?? t('settings.compaction.bypassChoose') }}
+                    </span>
+                  </span>
+                  <svg
+                    class="w-3 h-3 shrink-0 text-lx-muted transition-transform duration-200"
+                    :class="{ 'rotate-180': menuOpen }"
+                    fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"
+                  >
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </template>
+              </SettingsSelect>
             </div>
           </div>
 
@@ -197,7 +220,28 @@ const maxTokensFill = computed(() => {
                 :disabled="imageDisabled"
                 data-testid="image-model-select"
                 @update:model-value="chooseImage"
-              />
+              >
+                <template #trigger="{ selected, isOpen: menuOpen }">
+                  <span class="flex min-w-0 flex-1 items-center gap-1.5">
+                    <ProviderIcon
+                      v-if="selected?.groupIcon"
+                      :icon="selected.groupIcon"
+                      :name="selected.group ?? selected.label"
+                      :size="14"
+                    />
+                    <span class="truncate">
+                      <template v-if="selected?.group">{{ selected.group }} / </template>{{ selected?.label ?? t('settings.compaction.imageChoose') }}
+                    </span>
+                  </span>
+                  <svg
+                    class="w-3 h-3 shrink-0 text-lx-muted transition-transform duration-200"
+                    :class="{ 'rotate-180': menuOpen }"
+                    fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"
+                  >
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </template>
+              </SettingsSelect>
             </div>
           </div>
 

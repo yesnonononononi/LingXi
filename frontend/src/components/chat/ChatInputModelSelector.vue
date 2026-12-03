@@ -15,6 +15,7 @@ import {HugeiconsIcon, type IconArray} from '@hugeicons/vue';
 import DropUpSelect from '../common/DropUpSelect.vue';
 import ProviderIcon from '../model/ProviderIcon.vue';
 import type {SelectOption} from '../../types/ui';
+import {providerGroupedOptions} from '../../utils/modelOptions';
 import {t} from '../../i18n';
 import type {ChatInputModelSelectorSlotProps} from '../../types/chatInputSlots';
 
@@ -25,14 +26,8 @@ const props = defineProps<ChatInputModelSelectorSlotProps>();
 // 基座模型：按提供商分组展示（同一模型名可能来自不同提供商），选中值仍是 model id。
 const ADD_CUSTOM_MODEL = '__add_custom_model__';
 const modelOptions = computed<SelectOption<string | number>[]>(() => {
-  const ungroupedLabel = t('chat.input.ungroupedProvider');
-  const options: SelectOption<string | number>[] = props.models.map(m => ({
-    label: m.name || m.modelName || t('session.modelFallback', { id: m.id }),
-    value: m.id,
-    group: m.providerName || ungroupedLabel,
-    // 图标只挂在组标题上：同一提供商下的模型重复渲染 logo 只会挤占名称宽度。
-    groupIcon: m.providerIcon ?? undefined,
-  }));
+  // 分组口径统一走 providerGroupedOptions，避免各入口自己拼一份。
+  const options = providerGroupedOptions(props.models, model => model.id ?? '');
   // 不给 group：「+ 添加自定义模型」落在末尾的无名块，不会混进上面任一提供商组。
   options.push({ label: t('chat.input.addCustomModel'), value: ADD_CUSTOM_MODEL });
   return options;

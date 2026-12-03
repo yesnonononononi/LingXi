@@ -83,11 +83,19 @@ createApp(App).use(createPinia()).mount('#app');`);
   await evaluate("window.showScenario('ready')");
   assert.match(await evaluate('document.querySelector("[data-testid=compaction-advanced-card]").textContent'), /4096/);
   assert.equal(await evaluate('document.querySelectorAll("[data-testid=bypass-model-card]").length'), 1);
+  // 触发器保留「提供商 / 模型」口径：分组把提供商提到组标题上，但不该把它从触发器里丢掉
+  assert.match(await evaluate('(document.querySelector("[data-testid=bypass-model-select]")?.textContent || "")'),
+    /测试提供商 \/ summary/, '旁路模型触发器应显示「提供商 / 模型」');
   await evaluate('document.querySelector("[data-testid=bypass-model-select]").click();window.flush()');
+  // 模型下拉按提供商分组：组标题带数量徽标，选项里不再重复提供商前缀
+  assert.match(await evaluate('(document.querySelector("[role=listbox]")?.textContent || "")'), /测试提供商.*1/,
+    '旁路模型下拉必须按提供商分组');
   await evaluate('document.querySelector(\'[role=option][data-value=""]\').click();window.flush()');
   assert.deepEqual(await evaluate('window.writes'), [{bypassModelId: null}], '旁路模型保存走 bypassModelId');
   await evaluate('window.writes = []');
   await evaluate('document.querySelector("[data-testid=image-model-select]").click();window.flush()');
+  // 分组默认折叠：先展开提供商组，再点组内模型
+  await evaluate('document.querySelector("[role=listbox] button[aria-expanded]").click();window.flush()');
   await evaluate('document.querySelector(\'[role=option][data-value="21"]\').click();window.flush()');
   assert.deepEqual(await evaluate('window.writes'),[{imageModelId:'21'}]);
   await evaluate('(async()=>{const input=document.querySelector("[data-testid=image-generation-limit]");input.value="2";input.dispatchEvent(new Event("input",{bubbles:true}));input.dispatchEvent(new Event("change",{bubbles:true}));await window.flush()})()');
