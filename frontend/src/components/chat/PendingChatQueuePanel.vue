@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue';
+import {computed, onBeforeUnmount, ref, watch} from 'vue';
 import Sortable from 'sortablejs';
 import type {PendingAttachmentView, PendingTaskEntry} from '../../types/chat';
 import type {PendingChatQueueState} from '../../types/taskProgressSlots';
 import {t} from '../../i18n';
 import {moveInOrder} from '../../utils/pendingOrder';
+import CollapseTransition from '../common/CollapseTransition.vue';
 import ImageLightbox from '../common/ImageLightbox.vue';
 
 const props = defineProps<{
@@ -37,6 +38,8 @@ const queuing = computed(() => props.pendingQueue.placeholder.value);
 const previewOpen = ref(false);
 const previewSrc = ref('');
 const previewName = ref('');
+/** 折叠状态：默认展开，点击右上角按钮在头部摘要与完整队列之间切换。 */
+const collapsed = ref(false);
 
 function openAttachmentPreview(entryId: string, attachment: PendingAttachmentView): void {
   previewSrc.value = props.pendingQueue.attachmentUrl(entryId, attachment.id);
@@ -72,18 +75,24 @@ function settle(event: Sortable.SortableEvent) {
   void props.pendingQueue.reorder(moveInOrder(orderedIds(), oldIndex, newIndex));
 }
 
-onMounted(() => {
-  const element = list.value?.$el;
-  if (!element) return;
-  sortable = Sortable.create(element, {
-    // 只有把手能起拖：整行可拖会让「点编辑 / 撤销」变成一次误拖。
-    handle: '[data-testid="pending-drag-handle"]',
-    animation: 0,
-    ghostClass: 'pending-item-ghost',
-    disabled: props.pendingQueue.changing.value,
-    onEnd: settle,
-  });
-});
+// 折叠卸载后再展开会挂载新的 <ol> 节点，必须随 DOM 引用重建 Sortable 实例。
+watch(
+  () => list.value?.$el,
+  element => {
+    sortable?.destroy();
+    sortable = null;
+    if (!element) return;
+    sortable = Sortable.create(element, {
+      // 只有把手能起拖：整行可拖会让「点编辑 / 撤销」变成一次误拖。
+      handle: '[data-testid="pending-drag-handle"]',
+      animation: 0,
+      ghostClass: 'pending-item-ghost',
+      disabled: props.pendingQueue.changing.value,
+      onEnd: settle,
+    });
+  },
+  {flush: 'post', immediate: true},
+);
 
 // 请求在途时禁拖：连发两次全量顺序只会互相覆盖，用户看不出哪次生效。
 watch(() => props.pendingQueue.changing.value, changing => sortable?.option('disabled', changing));
@@ -100,7 +109,7 @@ onBeforeUnmount(() => {
     class="w-full rounded-2xl border px-3.5 py-2.5 text-sm backdrop-blur-md transition-colors duration-200"
     :class="isDark
       ? 'border-lx-border-subtle bg-lx-canvas/90 text-lx-primary-soft shadow-lx-2'
-      : 'border-lx-border/85 bg-lx-surface-hover text-lx-primary-soft shadow-lx-2'"
+      : 'border-lx-border/85 bg-lx-canvas-subtle/95 text-lx-primary-soft shadow-lx-2'"
     :aria-label="t('chat.pending.title')"
   >
     <div class="flex items-center justify-between gap-2">
@@ -122,16 +131,44 @@ onBeforeUnmount(() => {
           :class="isDark ? 'text-lx-tertiary' : 'text-lx-tertiary'"
         >{{ t('chat.pending.count', {count: entries.length + (queuing ? 1 : 0)}) }}</h3>
       </div>
-      <button
-        v-if="paused"
-        type="button"
-        class="shrink-0 inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition-all duration-150 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-        :class="isDark
-          ? 'bg-lx-surface-sunken text-lx-primary hover:bg-lx-surface'
-          : 'bg-lx-surface text-lx-primary hover:bg-lx-surface-elevated'"
-        :disabled="pendingQueue.changing.value"
-        @click="pendingQueue.resume()"
-      >{{ t('chat.pending.resume') }}</button>
+      <div class="flex shrink-0 items-center gap-1.5">
+        <button
+          v-if="paused"
+          type="button"
+          class="shrink-0 inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition-all duration-150 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+          :class="isDark
+            ? 'bg-lx-surface-sunken text-lx-primary hover:bg-lx-surface'
+            : 'bg-lx-surface text-lx-primary hover:bg-lx-surface-elevated'"
+          :disabled="pendingQueue.changing.value"
+          @click="pendingQueue.resume()"
+        >{{ t('chat.pending.resume') }}</button>
+        <button
+          type="button"
+          data-testid="pending-collapse-btn"
+          class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 cursor-pointer"
+          :class="isDark
+            ? 'text-lx-muted hover:bg-lx-surface-hover hover:text-lx-primary-soft'
+            : 'text-lx-muted hover:bg-lx-surface-active/75 hover:text-lx-primary-soft'"
+          :aria-expanded="!collapsed"
+          :aria-label="collapsed ? t('common.expand') : t('common.collapse')"
+          :title="collapsed ? t('common.expand') : t('common.collapse')"
+          @click="collapsed = !collapsed"
+        >
+          <svg
+            class="h-3.5 w-3.5 transition-transform duration-200"
+            :class="collapsed ? 'rotate-180' : ''"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M4 6l4 4 4-4" />
+          </svg>
+        </button>
+      </div>
     </div>
     <p
       v-if="failure || pendingQueue.error.value"
@@ -140,20 +177,23 @@ onBeforeUnmount(() => {
     >
       {{ pendingQueue.error.value || failure }}
     </p>
-    <TransitionGroup
-      ref="list"
-      tag="ol"
-      name="pending-item"
-      class="mt-2 max-h-32 space-y-1 overflow-y-auto pr-0.5 scrollbar-thin"
-    >
-      <li
-        v-for="(entry, index) in entries"
-        :key="entry.id"
-        class="group/item flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-xs transition-colors duration-150"
-        :class="isDark
-          ? 'bg-lx-surface hover:bg-lx-surface-hover text-lx-secondary'
-          : 'bg-lx-surface-sunken/75 hover:bg-lx-surface-sunken text-lx-secondary'"
-      >
+    <CollapseTransition>
+      <div v-if="!collapsed">
+        <div class="h-2" aria-hidden="true" />
+        <TransitionGroup
+          ref="list"
+          tag="ol"
+          name="pending-item"
+          class="max-h-32 space-y-1 overflow-y-auto pr-0.5 scrollbar-thin"
+        >
+          <li
+            v-for="(entry, index) in entries"
+            :key="entry.id"
+            class="group/item flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-xs transition-colors duration-150"
+            :class="isDark
+              ? 'bg-lx-surface hover:bg-lx-surface-hover text-lx-secondary'
+              : 'bg-lx-surface-sunken/45 hover:bg-lx-surface-sunken/80 text-lx-secondary'"
+          >
         <button
           type="button"
           data-testid="pending-drag-handle"
@@ -287,7 +327,7 @@ onBeforeUnmount(() => {
         key="__local_enqueue__"
         data-testid="pending-placeholder"
         class="flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-xs"
-        :class="isDark ? 'bg-lx-surface text-lx-tertiary' : 'bg-lx-surface-sunken/60 text-lx-tertiary'"
+        :class="isDark ? 'bg-lx-surface text-lx-tertiary' : 'bg-lx-surface-sunken/45 text-lx-tertiary'"
         aria-live="polite"
       >
         <span class="inline-flex h-5 w-3 shrink-0 items-center justify-center" aria-hidden="true">
@@ -299,7 +339,9 @@ onBeforeUnmount(() => {
         <span class="min-w-0 flex-1 truncate leading-5" :title="queuing">{{ queuing }}</span>
         <span class="shrink-0 text-lx-fs-sm">{{ t('chat.pending.queuing') }}</span>
       </li>
-    </TransitionGroup>
+        </TransitionGroup>
+      </div>
+    </CollapseTransition>
     <ImageLightbox
       :open="previewOpen"
       :src="previewSrc"

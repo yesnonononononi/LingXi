@@ -342,3 +342,17 @@ test('usePendingChatQueue.reorder 提交全量顺序并回查真实快照', asyn
     scope.stop();
   }
 });
+
+test('PendingChatQueuePanel 浅白卡片底色、右上角折叠按钮且折叠重展开后重建拖拽排序', () => {
+  const panelPath = fileURLToPath(new URL('../src/components/chat/PendingChatQueuePanel.vue', import.meta.url));
+  const panel = readFileSync(panelPath, 'utf8');
+
+  assert.match(panel, /bg-lx-canvas-subtle\/95/, '亮色卡片背景应为浅白色令牌');
+  assert.match(panel, /data-testid="pending-collapse-btn"/, '右上角缺少折叠按钮');
+  assert.match(panel, /:aria-expanded="!collapsed"/);
+  assert.match(panel, /t\('common\.expand'\)/);
+  assert.match(panel, /t\('common\.collapse'\)/);
+  assert.match(panel, /<CollapseTransition>/, '队列折叠区应使用 CollapseTransition 平滑收放');
+  assert.match(panel, /watch\(\s*\(\) => list\.value\?\.\$el,[\s\S]*?sortable\?\.destroy\(\);[\s\S]*?Sortable\.create\(/,
+    '折叠卸载后重新展开会挂载新 <ol>，必须监听 list.$el 重建 Sortable');
+});
