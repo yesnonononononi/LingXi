@@ -18,7 +18,6 @@ import com.summit.dp.workflow.domain.pending.model.PendingAttachment;
 import com.summit.dp.workflow.domain.pending.model.PendingTask;
 import com.summit.dp.workflow.infrastructure.lifecycle.ExecutionCoordination;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
-import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -68,8 +67,14 @@ public class PendingTaskDispatcher {
             Thread.ofPlatform().daemon().name("pending-task-scan").factory());
     private final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
 
-    @PostConstruct
-    void start() {
+    /**
+     * 兜底扫描的启动点，由 {@link PendingTaskBootSweeper} 在遗留任务标记完成后调用。
+     *
+     * <p>不在 {@code @PostConstruct} 启动：建表脚本在容器启动早期才跑完，Bean 初始化阶段扫描器
+     * 就会撞上「表不存在」（空库首启必现）。也不能自己挂 {@code ApplicationReadyEvent}：
+     * 与「遗留标记」监听器顺序不定，先扫会把上次遗留的 PENDING 当新任务自动派发。</p>
+     */
+    public void start() {
         // 提交与控制槽释放可能来自不同线程，复查要能覆盖「通知早于收尾」的窗口。
         scanner.scheduleWithFixedDelay(this::scan, 0, 500, TimeUnit.MILLISECONDS);
     }

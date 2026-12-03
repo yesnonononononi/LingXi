@@ -138,8 +138,11 @@ class PendingTaskDispatcherTest {
     void legacyPendingRowWaitsForUserInsteadOfAutoDispatching() {
         service.enqueue(SESSION, command("上次进程崩溃前没发出去"));
 
-        new PendingTaskBootSweeper(rows).markLegacyTasks();
+        PendingTaskDispatcher starter = mock(PendingTaskDispatcher.class);
+        new PendingTaskBootSweeper(rows, starter).markLegacyTasks();
         dispatcher.relay(SESSION);
+
+        verify(starter).start();
 
         verifyNoInteractions(requestPreparer, chatExecutor);
         PendingTaskSnapshot snapshot = service.snapshot(SESSION);
