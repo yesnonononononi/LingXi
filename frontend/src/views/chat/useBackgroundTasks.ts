@@ -26,9 +26,16 @@ export function useBackgroundTasks(sessionId: Readonly<Ref<string | null>>, api:
   const selectedId = ref<string | null>(null);
   const detail = ref<BackgroundTask | null>(null);
   const detailError = ref('');
-  /** 正在流式展示的任务及其输出：offset 拼接到这份文本后面，长度即已覆盖的字符数。 */
+  /** 正在流式展示的任务：前后台命令串行执行，同一时刻只有一条在跑。 */
   const liveTaskId = ref<string | null>(null);
+  /** 已渲染到 DOM 的输出。只在 rAF 里写入，见 {@link scheduleRender}。 */
   const liveOutput = ref('');
+  /** 已接收但尚未渲染的增量：合并到这里，每帧最多写一次 liveOutput。 */
+  let pendingOutput = '';
+  /** 已接收字符总数（含待渲染部分）。缺口判定必须用它，不能用 liveOutput.length。 */
+  let receivedChars = 0;
+  /** 已排队待执行的渲染帧；undefined 表示没有排队。 */
+  let renderFrame: number | undefined;
   const reading = ref(false);
   const stoppingId = ref<string | null>(null);
   const stopError = ref('');
@@ -91,6 +98,41 @@ export function useBackgroundTasks(sessionId: Readonly<Ref<string | null>>, api:
     reading.value = false;
     liveTaskId.value = null;
     liveOutput.value = '';
+    resetStreaming();
+  }
+
+  /**
+   * 丢弃待渲染增量与已接收水位。
+   *
+   * <p>切换任务、关闭面板、销毁实例时都必须调用：水位跟着任务走，留着会把下一条任务的
+   * 增量当成「已经覆盖过」而静默丢弃。</p>
+   */
+  function resetStreaming() {
+    pendingOutput = '';
+    receivedChars = 0;
+    cancelRender();
+  }
+
+  function cancelRender() {
+    if (renderFrame !== undefined) cancelAnimationFrame(renderFrame);
+    renderFrame = undefined;
+  }
+
+  /**
+   * 把待渲染增量合并成一帧写入 {@code liveOutput}。
+   *
+   * <p>为什么不能就地追加：SSE 每 100ms 一段，每段都改 {@code liveOutput} 就会触发一次
+   * 文本节点替换 + {@code scrollHeight} 强制同步布局。合并到每帧一次，多个任务的增量也落在
+   * 同一帧里，渲染开销与事件速率解耦。</p>
+   */
+  function scheduleRender() {
+    if (renderFrame !== undefined) return;
+    renderFrame = requestAnimationFrame(() => {
+      renderFrame = undefined;
+      if (disposed || !pendingOutput) return;
+      liveOutput.value += pendingOutput;
+      pendingOutput = '';
+    });
   }
 
   /**
@@ -101,10 +143,12 @@ export function useBackgroundTasks(sessionId: Readonly<Ref<string | null>>, api:
    */
   function onOutput(event: BackgroundTaskOutput) {
     if (event.sessionId !== sessionId.value || event.taskId !== liveTaskId.value) return;
-    const covered = liveOutput.value.length;
-    if (event.offset + event.chunk.length <= covered) return;
-    if (event.offset > covered) { void read(event.taskId); return; }
-    liveOutput.value += event.chunk.slice(covered - event.offset);
+    // 缺口判定用「已接收」水位：待渲染增量还没进 liveOutput，用渲染长度会把它们误判成缺口。
+    if (event.offset + event.chunk.length <= receivedChars) return;
+    if (event.offset > receivedChars) { void read(event.taskId); return; }
+    pendingOutput += event.chunk.slice(receivedChars - event.offset);
+    receivedChars = event.offset + event.chunk.length;
+    scheduleRender();
   }
 
   async function read(taskId: string) {
@@ -120,6 +164,8 @@ export function useBackgroundTasks(sessionId: Readonly<Ref<string | null>>, api:
     if (liveTaskId.value !== taskId) {
       liveTaskId.value = taskId;
       liveOutput.value = '';
+      // 水位跟着任务走：不清会把下一条任务的增量当成已覆盖而丢掉。
+      resetStreaming();
     }
     reading.value = true;
     detailError.value = '';
@@ -132,9 +178,15 @@ export function useBackgroundTasks(sessionId: Readonly<Ref<string | null>>, api:
       }
       detail.value = response.data;
       // 快照与增量来自同一条流，快照一定是已展示文本的前缀：只接受更长的快照，
-      // 否则正在跑的增量会被一份稍旧的快照回退掉。
+      // 否则正在跑的增量会被一份稍旧的快照回退掉。待渲染增量未进 liveOutput，
+      // 必须按「已接收」水位比较，否则会把它们连同快照一起丢掉。
       const snapshot = response.data.output ?? '';
-      if (snapshot.length >= liveOutput.value.length) liveOutput.value = snapshot;
+      if (snapshot.length >= receivedChars) {
+        cancelRender();
+        pendingOutput = '';
+        receivedChars = snapshot.length;
+        liveOutput.value = snapshot;
+      }
     } catch (cause) {
       if (!disposed && currentEpoch === epoch && revision === detailRevision && !signal.aborted) detailError.value = message(cause);
     } finally {
@@ -236,6 +288,7 @@ export function useBackgroundTasks(sessionId: Readonly<Ref<string | null>>, api:
     disposed = true; epoch += 1;
     clearInterval(timer);
     listController?.abort(); detailController?.abort(); stopController?.abort(); deleteController?.abort();
+    resetStreaming();
   });
 
   return { sessionId, tasks, error, loading, now, selectedId, detail, detailError, reading, stoppingId, stopError,
