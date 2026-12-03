@@ -238,15 +238,21 @@ public class McpServiceImpl implements McpService {
         if (command.getMaxOutput() != null) model.changeMaxOutput(command.getMaxOutput());
         if (command.getStatus() != null) model.changeEnabled(command.getStatus() == Mcp.STATUS_ENABLED);
 
-        // 4 个客户端容错字段刻意「无条件覆盖」，不做 null 判断（与上面老字段的条件变更不同）：
-        // 1. 它们是本次新增，库中历史行全为 NULL，不存在「老数据被误清」的风险；
-        // 2. update 的唯一调用方是设置页表单，且表单全量提交（四个控件状态始终随请求带上）；
-        // 3. 若沿用 null=保持原值，用户在 UI 上就永远清不掉已填的协议版本（单向开关），
-        //    而这 4 个字段的 null 恰恰有语义：走客户端库默认。
-        model.changeProtocolVersion(toProtocolVersionOrNull(command.getProtocolVersion()));
-        model.changeAutoHealthCheck(command.getAutoHealthCheck());
-        model.changeHealthCheckInterval(toDurationOrNull(command.getHealthCheckInterval()));
-        model.changeReconnectInterval(toDurationOrNull(command.getReconnectInterval()));
+        // 4 个客户端容错字段：只改显式传入的那些，未传的保持库中原值。
+        // 显式传 null 仍然表示「回到客户端库默认」—— 判据是 setter 有没有被调用，
+        // 而不是字段值是否为 null（两种情形反序列化后都是 null）。
+        if (command.isProtocolVersionPresent()) {
+            model.changeProtocolVersion(toProtocolVersionOrNull(command.getProtocolVersion()));
+        }
+        if (command.isAutoHealthCheckPresent()) {
+            model.changeAutoHealthCheck(command.getAutoHealthCheck());
+        }
+        if (command.isHealthCheckIntervalPresent()) {
+            model.changeHealthCheckInterval(toDurationOrNull(command.getHealthCheckInterval()));
+        }
+        if (command.isReconnectIntervalPresent()) {
+            model.changeReconnectInterval(toDurationOrNull(command.getReconnectInterval()));
+        }
     }
 
     /**

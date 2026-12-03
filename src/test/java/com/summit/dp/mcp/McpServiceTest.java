@@ -515,10 +515,10 @@ class McpServiceTest {
         assertEquals(Mcp.STATUS_DISABLED, updated.getStatus());
     }
 
-    /* ---------------- 客户端容错参数（契约 4.1.1：update 无条件覆盖） ---------------- */
+    /* ---------------- 客户端容错参数（update 按显式传入变更） ---------------- */
 
     @Test
-    @DisplayName("update 传 null 时必须把已配置的协议版本清空，用户才能回到库默认探测")
+    @DisplayName("update 显式传 null 时必须把已配置的协议版本清空，用户才能回到库默认探测")
     void updateClearsProtocolVersionWhenNullIsSubmitted() {
         McpRepository repository = repository();
         Mcp stored = sampleModel();
@@ -536,12 +536,39 @@ class McpServiceTest {
         ArgumentCaptor<Mcp> captor = ArgumentCaptor.forClass(Mcp.class);
         verify(repository).updateById(captor.capture());
         assertNull(captor.getValue().getProtocolVersion(),
-                "null 必须覆盖成 null；沿用「null = 保持原值」会让协议版本永远清不掉");
+                "显式传 null 必须覆盖成 null；否则协议版本在界面上永远清不掉");
     }
 
     @Test
-    @DisplayName("update 传 null 时四个容错字段全清空，老字段仍保持原值")
-    void updateClearsEveryTuningFieldWithoutTouchingLegacyFields() {
+    @DisplayName("只切启停的局部 update 不得清空调用方没提的容错字段")
+    void updateKeepsTuningFieldsWhenOnlyStatusIsSubmitted() {
+        McpRepository repository = repository();
+        Mcp stored = sampleModel();
+        stored.changeProtocolVersion("2025-11-25");
+        stored.changeAutoHealthCheck(Boolean.TRUE);
+        stored.changeHealthCheckInterval(Duration.ofSeconds(30));
+        stored.changeReconnectInterval(Duration.ofSeconds(5));
+        when(repository.findById(1L)).thenReturn(Optional.of(stored));
+
+        McpCommand command = new McpCommand();
+        command.setId(1L);
+        command.setStatus(Mcp.STATUS_DISABLED);
+
+        service(repository).update(command);
+
+        ArgumentCaptor<Mcp> captor = ArgumentCaptor.forClass(Mcp.class);
+        verify(repository).updateById(captor.capture());
+        Mcp updated = captor.getValue();
+        assertEquals(Mcp.STATUS_DISABLED, updated.getStatus(), "显式传入的启停必须生效");
+        assertEquals("2025-11-25", updated.getProtocolVersion(), "没传的协议版本必须保持原值");
+        assertEquals(Boolean.TRUE, updated.getAutoHealthCheck(), "没传的健康检查开关必须保持原值");
+        assertEquals(Duration.ofSeconds(30), updated.getHealthCheckInterval(), "没传的健康检查间隔必须保持原值");
+        assertEquals(Duration.ofSeconds(5), updated.getReconnectInterval(), "没传的重连间隔必须保持原值");
+    }
+
+    @Test
+    @DisplayName("四个容错字段全都没传时一律保持原值，老字段同样保持原值")
+    void updateLeavesEveryTuningFieldWhenNothingIsSubmitted() {
         McpRepository repository = repository();
         Mcp stored = sampleModel();
         stored.changeProtocolVersion("2025-11-25");
@@ -559,12 +586,12 @@ class McpServiceTest {
         ArgumentCaptor<Mcp> captor = ArgumentCaptor.forClass(Mcp.class);
         verify(repository).updateById(captor.capture());
         Mcp updated = captor.getValue();
-        assertNull(updated.getProtocolVersion());
-        assertNull(updated.getAutoHealthCheck());
-        assertNull(updated.getHealthCheckInterval());
-        assertNull(updated.getReconnectInterval());
+        assertEquals("2025-11-25", updated.getProtocolVersion(), "没传的字段必须保持原值");
+        assertEquals(Boolean.TRUE, updated.getAutoHealthCheck(), "没传的字段必须保持原值");
+        assertEquals(Duration.ofSeconds(30), updated.getHealthCheckInterval(), "没传的字段必须保持原值");
+        assertEquals(Duration.ofSeconds(5), updated.getReconnectInterval(), "没传的字段必须保持原值");
         assertEquals(Duration.ofSeconds(90), updated.getExecutionTimeout(),
-                "老字段的 null 仍是「保持原值」，不能被顺带改成无条件覆盖");
+                "老字段的 null 仍是「保持原值」，与新字段同口径");
         assertEquals(Duration.ofSeconds(30), updated.getInitializationTimeout());
     }
 

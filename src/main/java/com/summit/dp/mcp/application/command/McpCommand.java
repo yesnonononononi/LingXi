@@ -1,5 +1,6 @@
 package com.summit.dp.mcp.application.command;
 
+import com.fasterxml.jackson.annotation.JsonSetter;
 import com.summit.dp.mcp.domain.model.McpAuth;
 import lombok.Data;
 
@@ -31,14 +32,59 @@ public class McpCommand {
     private Long initializationTimeout;
     /** 执行超时，毫秒；null 表示走缺省 */
     private Long executionTimeout;
+
+    /**
+     * 下面四项「客户端容错」字段按<b>显式传入才变更</b>处理。
+     *
+     * <p><b>为什么不能无条件覆盖</b>：{@code /mcp/update} 不只服务设置页的全量表单，
+     * 还服务「只切启停」这类局部更新（会话输入栏开关、手机遥控器）。无条件覆盖会把调用方
+     * 根本没提的协议版本、健康检查参数一起清空 —— 用户只是想停一个服务，配置却被抹了。</p>
+     *
+     * <p>但它们的 {@code null} 又确有语义（回到客户端库默认），不能用「null = 保持原值」。
+     * 判据放在 setter 里留痕：Jackson 走的是同一批 setter，因此「显式传 null」与
+     * 「压根没传」在反序列化后虽同为 null，到达应用层时已被区分开。
+     * 手写 setter 后 Lombok 不再生成同名方法，不存在两条赋值入口。</p>
+     */
+    @JsonSetter("protocolVersion")
+    public void setProtocolVersion(String protocolVersion) {
+        this.protocolVersion = protocolVersion;
+        this.protocolVersionPresent = true;
+    }
+
     /** 显式协议版本，如 {@code 2025-11-25}；null 表示不钉版本（走客户端库协议探测） */
     private String protocolVersion;
+    private boolean protocolVersionPresent;
+
+    @JsonSetter("autoHealthCheck")
+    public void setAutoHealthCheck(Boolean autoHealthCheck) {
+        this.autoHealthCheck = autoHealthCheck;
+        this.autoHealthCheckPresent = true;
+    }
+
     /** 自动健康检查开关；null 表示沿用客户端库默认 */
     private Boolean autoHealthCheck;
+    private boolean autoHealthCheckPresent;
+
+    @JsonSetter("healthCheckInterval")
+    public void setHealthCheckInterval(Long healthCheckInterval) {
+        this.healthCheckInterval = healthCheckInterval;
+        this.healthCheckIntervalPresent = true;
+    }
+
     /** 健康检查间隔，毫秒；null 表示沿用客户端库默认 */
     private Long healthCheckInterval;
+    private boolean healthCheckIntervalPresent;
+
+    @JsonSetter("reconnectInterval")
+    public void setReconnectInterval(Long reconnectInterval) {
+        this.reconnectInterval = reconnectInterval;
+        this.reconnectIntervalPresent = true;
+    }
+
     /** 重连间隔，毫秒；null 表示沿用客户端库默认 */
     private Long reconnectInterval;
+    private boolean reconnectIntervalPresent;
+
     private Integer maxOutput;
     private Integer status;
     /** 记录归属：HOST = 宿主自建（内置浏览器、插件 MCP 网关）；不传或 USER = 用户手配。仅新增时生效 */
