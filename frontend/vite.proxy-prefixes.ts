@@ -23,6 +23,7 @@ export const API_PREFIXES = [
   '/model',
   '/personalization',
   '/provider',
+  '/remote',
   '/sandbox',
   '/scheduled-tasks',
   '/session',

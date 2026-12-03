@@ -59,9 +59,7 @@ function collectJavaFiles(directory: string, collected: string[] = []): string[]
   for (const entry of fs.readdirSync(directory, {withFileTypes: true})) {
     const full = path.join(directory, entry.name);
     if (entry.isDirectory()) collectJavaFiles(full, collected);
-    else if (entry.name.endsWith('.java') && full.includes(`${path.sep}controller${path.sep}`)) {
-      collected.push(full);
-    }
+    else if (entry.name.endsWith('.java')) collected.push(full);
   }
   return collected;
 }
@@ -89,6 +87,12 @@ test('后端每个 Controller 前缀都被 dev server 代理覆盖', () => {
 
   const controllers = collectJavaFiles(backendJavaRoot);
   assert.ok(controllers.length > 10, `没找到后端 Controller，扫描可能失效: ${controllers.length}`);
+  // 扫描必须与目录名无关：SecurityRuleController / ToolController 就不在 controller 包下，
+  // 按包名过滤会让它们静默逃过守卫，等哪天前缀没登记才在界面上表现为「接口一直空白」。
+  assert.ok(
+    controllers.some(file => !file.includes(`${path.sep}controller${path.sep}`)),
+    '扫描只覆盖了 controller 包，包外的 Controller 会逃过守卫',
+  );
 
   const backendPrefixes = controllers
     .map(file => parseControllerPrefix(fs.readFileSync(file, 'utf8')))
