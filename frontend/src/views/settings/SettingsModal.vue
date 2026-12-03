@@ -19,6 +19,7 @@ import DataTab from './tabs/DataTab.vue';
 import SecurityTab from './tabs/SecurityTab.vue';
 import {useSecurityCopy} from './tabs/securityCopy';
 import AboutTab from './tabs/AboutTab.vue';
+import RemoteAccessTab from './tabs/RemoteAccessTab.vue';
 import {useTheme} from '../../composables/useTheme';
 import {useI18n} from '../../i18n';
 
@@ -330,6 +331,24 @@ const panelClass = computed(() =>
           <span>{{ t('settings.nav.data') }}</span>
         </button>
 
+        <!-- 6.5 远程接入：手机端配对与设备台账 -->
+        <button
+          data-settings-tab="remote"
+          @click="activeTab = 'remote'"
+          type="button"
+          :class="[
+            'shrink-0 w-auto sm:w-full whitespace-nowrap flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer text-left',
+            activeTab === 'remote'
+              ? (isDark ? 'text-lx-primary font-medium dark:text-glow-subtle' : 'text-lx-primary font-semibold')
+              : (isDark ? 'text-lx-muted hover:text-lx-secondary hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover')
+          ]"
+        >
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 3h8a2 2 0 012 2v14a2 2 0 01-2 2H8a2 2 0 01-2-2V5a2 2 0 012-2zM11 18h2" />
+          </svg>
+          <span>{{ t('settings.nav.remote') }}</span>
+        </button>
+
         <!-- 7. 关于更新 -->
         <button
           data-settings-tab="about"
@@ -416,6 +435,9 @@ const panelClass = computed(() =>
         </SlotOutlet>
         <SlotOutlet v-else-if="activeTab === 'security'" name="settings.tab.security" kind="single" :owner="{ isDark }">
           <SecurityTab @model-updated="emit('modelUpdated')" />
+        </SlotOutlet>
+        <SlotOutlet v-else-if="activeTab === 'remote'" name="settings.tab.remote" kind="single" :owner="{ isDark }">
+          <RemoteAccessTab />
         </SlotOutlet>
         <SlotOutlet v-else-if="activeTab === 'about'" name="settings.tab.about" kind="single" :owner="{ isDark }">
           <AboutTab :is-dark="isDark" />

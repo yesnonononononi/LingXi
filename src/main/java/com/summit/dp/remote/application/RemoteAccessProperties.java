@@ -10,8 +10,9 @@ import java.time.Duration;
  *
  * <p>缺省值即生产口径：鉴权默认开启，密钥文件落在 {@code ~/.lingxi/remote}，与沙箱状态目录同级但互不影响。</p>
  *
- * @param enabled               是否启用统一鉴权。关闭等于回到「任何本机进程与网页都能驱动 agent」的裸奔状态，
- *                              仅供排查用，不作为可长期使用的运行档位
+ * @param enabled               是否启用接入层。false 时鉴权过滤器与凭证发布**整个不装配**，
+ *                              等价于移除本模块（回到「任何本机进程与网页都能驱动 agent」的状态），
+ *                              仅用于隔离排查，不是可长期使用的运行档位
  * @param stateDirectory        密钥文件所在目录
  * @param tokenTtlDays          签发 token 的有效期（天）
  * @param pairingCodeTtlSeconds 配对码有效期（秒）

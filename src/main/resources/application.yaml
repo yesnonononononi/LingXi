@@ -62,7 +62,7 @@ lingxi:
     environment: {}
   # 远程接入：手机端用一次性配对码换 Bearer token，此后所有请求都带它。
   # 鉴权不按来源地址豁免（回环与局域网同一套判据），因此本机桌面端也是一台已登记设备。
-  # 把 enabled 置 false 等于回到「任何本机进程与网页都能驱动 agent」的状态，仅供临时排查。
+  # 置 false 会让鉴权过滤器与凭证发布整个不装配，等价于移除本模块（回到无鉴权的状态），仅供隔离排查。
   remote:
     enabled: ${LINGXI_REMOTE_ENABLED:true}
     # 签名密钥文件所在目录；首次使用自动生成，删掉它即让全部已签发 token 失效。

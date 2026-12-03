@@ -2,6 +2,7 @@ package com.summit.dp.remote.application;
 
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -27,6 +28,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 1)
+@ConditionalOnProperty(prefix = "lingxi.remote", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class RemoteDesktopCredentialPublisher implements ApplicationRunner {
 
     /** 凭证文件名；Electron 侧按同名读取。 */

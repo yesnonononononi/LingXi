@@ -1,10 +1,10 @@
 package com.summit.dp.remote.infrastructure.security;
 
-import com.summit.dp.remote.application.RemoteAccessProperties;
 import com.summit.dp.remote.application.RemoteToken;
 import com.summit.dp.remote.application.RemoteTokenService;
 import com.summit.dp.remote.domain.repo.RemoteDeviceRepository;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -31,9 +31,13 @@ import lombok.extern.slf4j.Slf4j;
  *
  * <p>异步请求（SSE）只在此处校验一次：{@code OncePerRequestFilter} 的 async/error 派发默认不再过滤，
  * 而事件流的前提正是首个请求已通过鉴权。</p>
+ *
+ * <p><b>插拔</b>：{@code lingxi.remote.enabled=false} 时本过滤器整个不装配（连同凭证发布），
+ * 等价于移除接入层，而不是「装了但放行」。</p>
  */
 @Slf4j
 @Component
+@ConditionalOnProperty(prefix = "lingxi.remote", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class RemoteAuthFilter extends OncePerRequestFilter {
 
     private static final String AUTHORIZATION = "Authorization";
@@ -49,23 +53,15 @@ public class RemoteAuthFilter extends OncePerRequestFilter {
 
     private final RemoteTokenService tokenService;
     private final RemoteDeviceRepository repository;
-    private final RemoteAccessProperties properties;
 
-    public RemoteAuthFilter(RemoteTokenService tokenService, RemoteDeviceRepository repository,
-                            RemoteAccessProperties properties) {
+    public RemoteAuthFilter(RemoteTokenService tokenService, RemoteDeviceRepository repository) {
         this.tokenService = tokenService;
         this.repository = repository;
-        this.properties = properties;
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        // 关闭鉴权仅供排查：等于回到「任何本机进程与网页都能驱动 agent」的状态。
-        if (!properties.enabled()) {
-            chain.doFilter(request, response);
-            return;
-        }
         // CORS 预检不带凭证，必须放行，否则浏览器连真正的请求都发不出去。
         if ("OPTIONS".equalsIgnoreCase(request.getMethod()) || isAnonymous(request)) {
             chain.doFilter(request, response);
