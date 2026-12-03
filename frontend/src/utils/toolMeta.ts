@@ -176,18 +176,17 @@ export function isReadFileTool(toolName?: string | null): boolean {
 }
 
 /**
- * 工具行的目标字段是否为文件路径。
+ * 工具行的目标字段是否为文件系统路径。
  *
- * <p>target 并非总是路径：检索工具给关键词、记忆类给篇名、MCP 网关给远端工具名、
- * 定时任务给任务名。只有这几件的 target 是路径 —— 工具行据此只显文件名、全路径进 tooltip；
- * 其余一律原样展示，绝不靠「含不含斜杠」猜（正则里的 `/` 会被误啃掉一段）。</p>
+ * <p>只认文件三件套：{@code read_file} / {@code edit_file} / {@code write_file} —— 它们的 target
+ * 是工作区内的真实路径，工具行据此只显文件名、全路径进 tooltip。</p>
+ *
+ * <p>其余工具一律原样展示，不做任何拆分：检索工具给的是关键词（`a/b/c` 会被误啃成 `c`）、
+ * 记忆类给篇名、MCP 网关给远端工具名、定时任务给任务名、图片工具给的是图不是代码。
+ * 绝不靠「含不含斜杠」猜路径。</p>
  */
 export function hasFilePathTarget(toolName?: string | null): boolean {
-  const name = normalizeToolName(toolName);
-  return isFileMutationTool(name) || isReadFileTool(name)
-    || name === AgentToolName.DeleteFile
-    || name === AgentToolName.ReadImage
-    || name === AgentToolName.GenerateImage;
+  return isFileMutationTool(toolName) || isReadFileTool(toolName);
 }
 
 /**
