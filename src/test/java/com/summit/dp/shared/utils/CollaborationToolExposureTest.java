@@ -166,7 +166,8 @@ class CollaborationToolExposureTest {
                         ToolCatalog.REQUIRE_CHOICE, ToolCatalog.CREATE_PLAN,
                         ToolCatalog.CREATE_CHECKLIST, ToolCatalog.GET_CURRENT_CHECKLIST, ToolCatalog.GET_CHECKLIST,
                         ToolCatalog.UPDATE_CHECKLIST_STEP, ToolCatalog.MODIFY_CHECKLIST, ToolCatalog.DELETE_CHECKLIST,
-                        ToolCatalog.CREATE_SCHEDULED_TASK, ToolCatalog.LIST_SCHEDULED_TASKS),
+                        ToolCatalog.CREATE_SCHEDULED_TASK, ToolCatalog.LIST_SCHEDULED_TASKS,
+                        ToolCatalog.UPDATE_SCHEDULED_TASK, ToolCatalog.DELETE_SCHEDULED_TASK),
                 request.getToolSpec().getToolList(),
                 "基础工具包含用户确认、审批计划、执行清单、定时任务、文件检索写入删除与用户记忆读写检索；"
                         + "该会话未绑定工作区，四个项目 wiki 工具没有落脚点，准入层剔除；内核工具不进名单，协作工具不该出现");
@@ -183,7 +184,8 @@ class CollaborationToolExposureTest {
                         ToolCatalog.REQUIRE_CHOICE, ToolCatalog.CREATE_PLAN,
                         ToolCatalog.CREATE_CHECKLIST, ToolCatalog.GET_CURRENT_CHECKLIST, ToolCatalog.GET_CHECKLIST,
                         ToolCatalog.UPDATE_CHECKLIST_STEP, ToolCatalog.MODIFY_CHECKLIST, ToolCatalog.DELETE_CHECKLIST,
-                        ToolCatalog.CREATE_SCHEDULED_TASK, ToolCatalog.LIST_SCHEDULED_TASKS),
+                        ToolCatalog.CREATE_SCHEDULED_TASK, ToolCatalog.LIST_SCHEDULED_TASKS,
+                        ToolCatalog.UPDATE_SCHEDULED_TASK, ToolCatalog.DELETE_SCHEDULED_TASK),
                 request.getToolSpec().getToolList());
     }
 

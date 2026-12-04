@@ -78,9 +78,11 @@ const KNOWN_TOOL_CATEGORY: Partial<Record<AgentToolName, string>> = {
   [AgentToolName.CallMcpTool]: TOOL_CATEGORY.MCP_CALL,
   // Skill 正文读取
   [AgentToolName.ReadSkill]: TOOL_CATEGORY.SKILL,
-  // 定时任务：建与查同属一类，靠工具行短名区分动作
+  // 定时任务：建、查、改、删同属一类，靠工具行短名区分动作
   [AgentToolName.CreateScheduledTask]: TOOL_CATEGORY.SCHEDULE,
   [AgentToolName.ListScheduledTasks]: TOOL_CATEGORY.SCHEDULE,
+  [AgentToolName.UpdateScheduledTask]: TOOL_CATEGORY.SCHEDULE,
+  [AgentToolName.DeleteScheduledTask]: TOOL_CATEGORY.SCHEDULE,
 };
 
 /** 未登记工具的统一兜底分类码（绝不裸显原生英文名）。 */

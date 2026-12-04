@@ -70,13 +70,16 @@ public interface ToolCatalog {
     String REQUIRE_CHOICE = "require_choice";
 
     /**
-     * 定时任务工具：模型在用户明确要求「定时/周期执行」时建任务，或先看已有任务避免重复建。
+     * 定时任务工具：模型在用户明确要求「定时/周期执行」时建任务，或先看已有任务避免重复建；
+     * 维护侧给修改与删除两件，让模型不必把「改一下」变成「删了重建」。
      *
-     * <p>建任务带副作用（会周期跑无人值守执行），只读档位会被并发策略剔除；无人值守会话里
-     * 两个工具都被剔除 —— 否则定时任务能自我繁殖。</p>
+     * <p>写任务的三件带副作用（会周期跑无人值守执行），只读档位会被并发策略剔除；无人值守会话里
+     * 四件全被剔除 —— 否则定时任务能自我繁殖、自我改写。</p>
      */
     String CREATE_SCHEDULED_TASK = "create_scheduled_task";
     String LIST_SCHEDULED_TASKS = "list_scheduled_tasks";
+    String UPDATE_SCHEDULED_TASK = "update_scheduled_task";
+    String DELETE_SCHEDULED_TASK = "delete_scheduled_task";
 
     /**
      * 默认 Agent 的基础工具无需团队或 Agent 身份，用户确认工具也应随基础能力提供。
@@ -99,7 +102,8 @@ public interface ToolCatalog {
             List.of(EXECUTE_COMMAND, MANAGE_COMMAND, READ_FILE, SEARCH_FILES, LOAD_MEMORY, SEARCH_WIKI, WRITE_WIKI,
                     EDIT_WIKI, WRITE_USER_MEMORY, EDIT_FILE, WRITE_FILE, DELETE_FILE, REQUIRE_CHOICE, CREATE_PLAN,
                     CREATE_CHECKLIST, GET_CURRENT_CHECKLIST, GET_CHECKLIST, UPDATE_CHECKLIST_STEP, MODIFY_CHECKLIST,
-                    DELETE_CHECKLIST, CREATE_SCHEDULED_TASK, LIST_SCHEDULED_TASKS);
+                    DELETE_CHECKLIST, CREATE_SCHEDULED_TASK, LIST_SCHEDULED_TASKS, UPDATE_SCHEDULED_TASK,
+                    DELETE_SCHEDULED_TASK);
 
     /**
      * 工具检索工具名。实现归框架侧（{@code harness-kernel-tools} 的 {@link SearchToolExecutor}）。
@@ -179,6 +183,8 @@ public interface ToolCatalog {
             // 定时任务
             Map.entry(CREATE_SCHEDULED_TASK, ToolCategory.SCHEDULE),
             Map.entry(LIST_SCHEDULED_TASKS, ToolCategory.SCHEDULE),
+            Map.entry(UPDATE_SCHEDULED_TASK, ToolCategory.SCHEDULE),
+            Map.entry(DELETE_SCHEDULED_TASK, ToolCategory.SCHEDULE),
             // 上下文
             Map.entry(COMPACT_CONTEXT, ToolCategory.CONTEXT)
     );

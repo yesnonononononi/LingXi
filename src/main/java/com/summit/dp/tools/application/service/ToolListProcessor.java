@@ -174,7 +174,7 @@ public class ToolListProcessor {
             }
         }
         // 无人值守执行严禁进入人工交互或子代理委派等待，源头禁用相关工具。
-        // 定时任务工具同样剔除：无人值守会话若能建定时任务，任务会自我繁殖。
+        // 定时任务四件同样剔除：无人值守会话若能建或改定时任务，任务会自我繁殖、自我改写。
         if (context.unattended()) {
             forbidden.add(ToolCatalog.CREATE_PLAN);
             forbidden.add(ToolCatalog.REQUIRE_CHOICE);
@@ -184,6 +184,8 @@ public class ToolListProcessor {
             forbidden.add(ToolCatalog.SEND_MAIL_TO_AGENT);
             forbidden.add(ToolCatalog.CREATE_SCHEDULED_TASK);
             forbidden.add(ToolCatalog.LIST_SCHEDULED_TASKS);
+            forbidden.add(ToolCatalog.UPDATE_SCHEDULED_TASK);
+            forbidden.add(ToolCatalog.DELETE_SCHEDULED_TASK);
         }
         return forbidden;
     }

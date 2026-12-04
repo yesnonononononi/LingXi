@@ -46,6 +46,10 @@ export const AgentToolName = {
   CreateScheduledTask: 'create_scheduled_task',
   /** 列出已有定时任务（只读，建任务前先看有没有重复） */
   ListScheduledTasks: 'list_scheduled_tasks',
+  /** 编辑定时任务：只改传入的字段，其余保持原样（不传 runImmediately 则保留累计成功次数） */
+  UpdateScheduledTask: 'update_scheduled_task',
+  /** 删除定时任务：连带清掉该任务的历史会话 */
+  DeleteScheduledTask: 'delete_scheduled_task',
   /** 终端命令 */
   ExecuteCommand: 'execute_command',
   /** 后台命令的查询与停止 */

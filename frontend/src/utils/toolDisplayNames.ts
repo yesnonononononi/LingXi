@@ -66,9 +66,11 @@ export const TOOL_DISPLAY_NAMES: ReadonlyMap<AgentToolName, ToolDisplayName> = n
   [AgentToolName.CallMcpTool, defineToolName('调用 MCP 工具', 'Call MCP tool', 'tool.category.mcpCall')],
   // 读技能的短名独立成「加载技能」：与「读取文件」靠动词分开，且不占用 SKILL 分类标签
   [AgentToolName.ReadSkill, defineToolName('读取技能', 'Read skill', 'tool.category.skillRead')],
-  // 定时任务两件：短名各自带宾语，避免与「创建计划」「创建清单」在流式工具行上只剩动词差
+  // 定时任务四件：短名各自带宾语，避免与「创建计划」「创建清单」在流式工具行上只剩动词差
   [AgentToolName.CreateScheduledTask, defineToolName('创建定时任务', 'Create scheduled task', 'tool.category.scheduleCreate')],
   [AgentToolName.ListScheduledTasks, defineToolName('查看定时任务', 'List scheduled tasks', 'tool.category.scheduleList')],
+  [AgentToolName.UpdateScheduledTask, defineToolName('编辑定时任务', 'Edit scheduled task', 'tool.category.scheduleUpdate')],
+  [AgentToolName.DeleteScheduledTask, defineToolName('删除定时任务', 'Delete scheduled task', 'tool.category.scheduleDelete')],
 ]);
 
 const unknownToolName: ToolDisplayName = {

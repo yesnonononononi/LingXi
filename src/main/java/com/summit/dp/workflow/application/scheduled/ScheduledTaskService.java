@@ -46,6 +46,10 @@ public class ScheduledTaskService {
     /** 未指定间隔时的缺省值：10 分钟。 */
     private static final long DEFAULT_INTERVAL_MS = 600_000L;
 
+    /** 调度判别码：补丁合并时据此判断要沿用哪一组调度参数。 */
+    private static final String FIXED_INTERVAL = ScheduledTaskScheduleType.FIXED_INTERVAL.name();
+    private static final String CRON = ScheduledTaskScheduleType.CRON.name();
+
     private final ScheduledTaskRepository repository;
     private final ScheduledTaskAttachmentStore attachmentStore;
     private final SessionService sessionService;
@@ -129,6 +133,89 @@ public class ScheduledTaskService {
         repository.update(updated);
         publishChanged(ScheduledTaskChangedEvent.UPDATED, updated);
         return ScheduledTaskVO.from(updated);
+    }
+
+    /**
+     * 补丁式修改：只覆盖给定字段，未给的字段一律沿用现值。
+     *
+     * <p>与 {@link #update(long, ScheduledTaskCommand)} 的区别只在「空值含义」这一层 —— 补丁先合并成
+     * 一份完整的命令，再走同一条校验与重排链路，因此不存在第二份业务规则。</p>
+     *
+     * <p>身份与权限不在补丁里：它们由创建时固化，改任务不该改「谁在跑、能改什么」。</p>
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public ScheduledTaskVO patch(long id, ScheduledTaskPatch patch) {
+        ScheduledTask existing = requireTask(id);
+        return update(id, merge(existing, patch));
+    }
+
+    /** 现值 + 补丁 → 完整命令：合并口径写在这里，避免校验与重排各猜一次。 */
+    private static ScheduledTaskCommand merge(ScheduledTask existing, ScheduledTaskPatch patch) {
+        Scheduling merged = mergeSchedule(existing, patch);
+        return new ScheduledTaskCommand(
+                patch.title() == null ? existing.getTitle() : patch.title(),
+                patch.inputText() == null ? existing.getInputText() : patch.inputText(),
+                existing.getModelId(),
+                existing.getAgentId(),
+                existing.getWorkspaceId(),
+                existing.getPermissionMode() == null ? null : existing.getPermissionMode().name(),
+                merged.scheduleType(),
+                merged.intervalMs(),
+                merged.cronExpression(),
+                merged.timezone(),
+                patch.retryIntervalPercent() == null ? existing.getRetryIntervalPercent() : patch.retryIntervalPercent(),
+                patch.targetSuccessCount() == null ? existing.getTargetSuccessCount() : patch.targetSuccessCount(),
+                patch.maxConsecutiveRetries() == null
+                        ? existing.getMaxConsecutiveRetries() : patch.maxConsecutiveRetries(),
+                patch.runImmediately());
+    }
+
+    /**
+     * 调度参数合并：判别码决定看哪一组，没给新参数就沿用原调度。
+     *
+     * <p>切到另一种调度必须带上对应参数 —— 固定间隔任务没有 cron 表达式可继承，反过来也一样。
+     * 此时直接给可执行的提示，而不是猜一个默认值把任务跑到用户没要求的节奏上。</p>
+     */
+    private static Scheduling mergeSchedule(ScheduledTask existing, ScheduledTaskPatch patch) {
+        ScheduleSpec current = existing.getSchedule();
+        String scheduleType = patch.scheduleType();
+        boolean cronRequested = (scheduleType != null && CRON.equalsIgnoreCase(scheduleType.trim()))
+                || hasText(patch.cronExpression());
+        boolean intervalRequested = patch.intervalMs() != null
+                || (scheduleType != null && FIXED_INTERVAL.equalsIgnoreCase(scheduleType.trim()));
+
+        if (cronRequested) {
+            String expression = hasText(patch.cronExpression())
+                    ? patch.cronExpression()
+                    : current instanceof CronSchedule cron ? cron.expression() : null;
+            if (!hasText(expression)) {
+                throw new ClientException("改为 cron 调度必须提供 cronExpression（5 段：分 时 日 月 周）");
+            }
+            String zone = hasText(patch.timezone())
+                    ? patch.timezone()
+                    : current instanceof CronSchedule cron ? cron.zone().getId() : null;
+            return new Scheduling(CRON, null, expression, zone);
+        }
+        if (intervalRequested) {
+            Long intervalMs = patch.intervalMs() != null
+                    ? patch.intervalMs()
+                    : current instanceof FixedIntervalSchedule fixed ? fixed.intervalMs() : null;
+            if (intervalMs == null) {
+                throw new ClientException("改为固定间隔调度必须提供 interval（value + unit）");
+            }
+            return new Scheduling(FIXED_INTERVAL, intervalMs, null, null);
+        }
+        return current instanceof CronSchedule cron
+                ? new Scheduling(CRON, null, cron.expression(), cron.zone().getId())
+                : new Scheduling(FIXED_INTERVAL, ((FixedIntervalSchedule) current).intervalMs(), null, null);
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.isBlank();
+    }
+
+    /** 合并后的调度三件套：判别码与非空的那一组参数。 */
+    private record Scheduling(String scheduleType, Long intervalMs, String cronExpression, String timezone) {
     }
 
     /**

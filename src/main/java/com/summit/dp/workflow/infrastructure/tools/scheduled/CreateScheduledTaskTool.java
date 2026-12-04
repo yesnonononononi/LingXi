@@ -16,18 +16,13 @@ import com.summit.dp.workflow.application.scheduled.ScheduledTaskService;
 import com.summit.dp.workflow.application.scheduled.ScheduledTaskVO;
 import com.summit.dp.workflow.infrastructure.harness.ExecutionIdentity;
 import com.summit.dp.workflow.infrastructure.tools.arguments.CreateScheduledTaskArgument;
-import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentException;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-import java.time.Instant;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 
 /**
  * 建立无人值守周期任务：把用户「每 30 分钟跑一次」「每天 9 点」的口头需求落成一条定时任务。
@@ -135,9 +130,6 @@ import java.util.concurrent.TimeUnit;
     timeout = 8_000L)
 public class CreateScheduledTaskTool implements ToolExecutor {
 
-    private static final String FIXED_INTERVAL = "FIXED_INTERVAL";
-    private static final String CRON = "CRON";
-
     private final ScheduledTaskService scheduledTaskService;
     private final SessionService sessionService;
 
@@ -171,8 +163,9 @@ public class CreateScheduledTaskTool implements ToolExecutor {
 
     private static ScheduledTaskCommand toCommand(CreateScheduledTaskArgument argument, SessionVO session,
                                                   PermissionChoice permission) {
-        String scheduleType = resolveScheduleType(argument);
-        boolean cron = CRON.equals(scheduleType);
+        String scheduleType = ScheduledTaskToolSupport.inferScheduleType(
+                argument.getScheduleType(), argument.getCronExpression());
+        boolean cron = ScheduledTaskToolSupport.CRON.equals(scheduleType);
         return new ScheduledTaskCommand(
                 argument.getTitle(),
                 argument.getInputText(),
@@ -182,44 +175,13 @@ public class CreateScheduledTaskTool implements ToolExecutor {
                 session.getWorkspaceId(),
                 permission.mode().name(),
                 scheduleType,
-                cron ? null : intervalMillis(argument.getInterval()),
+                cron ? null : ScheduledTaskToolSupport.intervalMillis(argument.getInterval()),
                 cron ? argument.getCronExpression() : null,
                 cron ? argument.getTimezone() : null,
                 argument.getRetryIntervalPercent(),
                 argument.getTargetSuccessCount(),
                 argument.getMaxConsecutiveRetries(),
                 argument.getRunImmediately());
-    }
-
-    /** 判别码缺省时按「给了 cron 表达式就是 cron」推断，兼容模型漏填判别码。 */
-    private static String resolveScheduleType(CreateScheduledTaskArgument argument) {
-        String raw = argument.getScheduleType();
-        if (raw != null && !raw.isBlank()) {
-            String normalized = raw.trim().toUpperCase();
-            if (!FIXED_INTERVAL.equals(normalized) && !CRON.equals(normalized)) {
-                throw new ToolArgumentException("不支持的 scheduleType: " + raw + "，可选 FIXED_INTERVAL / CRON");
-            }
-            return normalized;
-        }
-        String cronExpression = argument.getCronExpression();
-        return cronExpression == null || cronExpression.isBlank() ? FIXED_INTERVAL : CRON;
-    }
-
-    private static long intervalMillis(CreateScheduledTaskArgument.IntervalArgument interval) {
-        if (interval == null || interval.getValue() == null) {
-            throw new ToolArgumentException(
-                    "固定间隔调度必须提供 interval（value + unit，单位可选 MINUTE / HOUR / DAY）");
-        }
-        int value = interval.getValue();
-        if (value <= 0) {
-            throw new ToolArgumentException("interval.value 必须大于 0");
-        }
-        TimeUnit unit = switch (CreateScheduledTaskArgument.IntervalUnit.parse(interval.getUnit())) {
-            case MINUTE -> TimeUnit.MINUTES;
-            case HOUR -> TimeUnit.HOURS;
-            case DAY -> TimeUnit.DAYS;
-        };
-        return unit.toMillis(value);
     }
 
     /**
@@ -236,41 +198,19 @@ public class CreateScheduledTaskTool implements ToolExecutor {
 
     private static String renderReceipt(ScheduledTaskVO task, PermissionChoice permission) {
         StringBuilder text = new StringBuilder("已创建定时任务 #").append(task.getId());
-        if (task.getTitle() != null && !task.getTitle().isBlank()) {
+        if (ScheduledTaskToolSupport.hasText(task.getTitle())) {
             text.append("「").append(task.getTitle()).append("」");
         }
-        text.append("；调度=").append(describeSchedule(task));
+        text.append("；").append(ScheduledTaskToolSupport.describePlan(task));
         text.append("；权限档位=").append(permissionLabel(task.getPermissionMode()));
         if (permission.downgraded()) {
             text.append("（本会话的逐条命令审批在无人值守任务中无法执行，已降级为工作区读写免审批，请告知用户）");
         }
-        text.append("；下次触发=").append(formatTime(task.getNextRunAt(), task.getTimezone()));
         if ("COMPLETED".equals(task.getStatus())) {
             text.append("；该表达式已无后续触发点，任务创建即结束");
         }
         text.append("。任务在顶栏「定时任务」面板可查看、暂停或修改。");
         return text.toString();
-    }
-
-    private static String describeSchedule(ScheduledTaskVO task) {
-        if (CRON.equals(task.getScheduleType())) {
-            return "cron " + task.getCronExpression() + "（时区 " + task.getTimezone() + "）";
-        }
-        return "每 " + describeInterval(task.getIntervalMs());
-    }
-
-    private static String describeInterval(Long intervalMs) {
-        if (intervalMs == null) {
-            return "未知间隔";
-        }
-        long minutes = TimeUnit.MILLISECONDS.toMinutes(intervalMs);
-        if (minutes % (24 * 60) == 0) {
-            return minutes / (24 * 60) + " 天";
-        }
-        if (minutes % 60 == 0) {
-            return minutes / 60 + " 小时";
-        }
-        return minutes + " 分钟";
     }
 
     private static String permissionLabel(String mode) {
@@ -279,14 +219,6 @@ public class CreateScheduledTaskTool implements ToolExecutor {
             case "FULL_ACCESS" -> "完全访问";
             default -> "只读";
         };
-    }
-
-    private static String formatTime(Instant instant, String timezone) {
-        if (instant == null) {
-            return "无";
-        }
-        ZoneId zone = timezone == null || timezone.isBlank() ? ZoneId.systemDefault() : ZoneId.of(timezone);
-        return DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").format(instant.atZone(zone));
     }
 
     /** 本次落库的权限档位，以及是否发生了「逐条审批 → 免审批」的降级。 */

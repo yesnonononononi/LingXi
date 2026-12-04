@@ -2,8 +2,6 @@ package com.summit.dp.workflow.infrastructure.tools.arguments;
 
 import lombok.Data;
 
-import java.util.Arrays;
-
 /**
  * {@code create_scheduled_task} 的参数。
  *
@@ -26,28 +24,4 @@ public class CreateScheduledTaskArgument {
     private Integer maxConsecutiveRetries;
     private Integer retryIntervalPercent;
     private Boolean runImmediately;
-
-    /** 固定间隔的时长：值与单位分开给，省掉模型自己算毫秒的乘法错误。 */
-    @Data
-    public static class IntervalArgument {
-        private Integer value;
-        private String unit;
-    }
-
-    /** 模型可选的间隔单位：秒级交给工具没有真实需求，且会逼近调度扫描粒度。 */
-    public enum IntervalUnit {
-        MINUTE, HOUR, DAY;
-
-        public static IntervalUnit parse(String raw) {
-            if (raw == null || raw.isBlank()) {
-                throw new ToolArgumentException("interval.unit 不能为空，可选 " + Arrays.toString(values()));
-            }
-            try {
-                return valueOf(raw.trim().toUpperCase());
-            } catch (IllegalArgumentException unknown) {
-                throw new ToolArgumentException(
-                        "不支持的间隔单位: " + raw + "，可选 " + Arrays.toString(values()));
-            }
-        }
-    }
 }

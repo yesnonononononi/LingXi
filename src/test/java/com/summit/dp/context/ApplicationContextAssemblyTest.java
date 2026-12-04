@@ -200,7 +200,8 @@ class ApplicationContextAssemblyTest {
                         ToolCatalog.CREATE_PLAN,
                         ToolCatalog.CREATE_CHECKLIST, ToolCatalog.GET_CURRENT_CHECKLIST, ToolCatalog.GET_CHECKLIST,
                         ToolCatalog.UPDATE_CHECKLIST_STEP, ToolCatalog.MODIFY_CHECKLIST, ToolCatalog.DELETE_CHECKLIST,
-                        ToolCatalog.CREATE_SCHEDULED_TASK, ToolCatalog.LIST_SCHEDULED_TASKS)),
+                        ToolCatalog.CREATE_SCHEDULED_TASK, ToolCatalog.LIST_SCHEDULED_TASKS,
+                        ToolCatalog.UPDATE_SCHEDULED_TASK, ToolCatalog.DELETE_SCHEDULED_TASK)),
                 "门禁必须覆盖全部基础工具，实际=" + names);
 
         // 注解工具的「精确集合」白名单：名字取自 ToolCatalog 常量（编译期即可发现改名/删除），
@@ -209,7 +210,7 @@ class ApplicationContextAssemblyTest {
         // 清单分六组，与 @Tool 的实际落点一一对应：
         //   基础工具 9 件（read/search/edit/write/delete/image 两件 + 终端两件）、执行清单 6 件、
         //   项目记忆 5 件（load_memory / search_wiki / write_wiki / edit_wiki / write_user_memory）、
-        //   人工确认 1 件、协作 4 件、计划书 1 件、定时任务 2 件，合计 28。
+        //   人工确认 1 件、协作 4 件、计划书 1 件、定时任务 4 件，合计 30。
         Set<String> expectedAnnotationTools = Set.of(ToolCatalog.EXECUTE_COMMAND, ToolCatalog.MANAGE_COMMAND,
                 ToolCatalog.READ_FILE, ToolCatalog.SEARCH_FILES, ToolCatalog.EDIT_FILE, ToolCatalog.WRITE_FILE,
                 ToolCatalog.DELETE_FILE, ToolCatalog.READ_IMAGE, ToolCatalog.GENERATE_IMAGE,
@@ -220,7 +221,8 @@ class ApplicationContextAssemblyTest {
                 ToolCatalog.CREATE_PLAN,
                 ToolCatalog.CREATE_CHECKLIST, ToolCatalog.GET_CURRENT_CHECKLIST, ToolCatalog.GET_CHECKLIST,
                 ToolCatalog.UPDATE_CHECKLIST_STEP, ToolCatalog.MODIFY_CHECKLIST, ToolCatalog.DELETE_CHECKLIST,
-                ToolCatalog.CREATE_SCHEDULED_TASK, ToolCatalog.LIST_SCHEDULED_TASKS);
+                ToolCatalog.CREATE_SCHEDULED_TASK, ToolCatalog.LIST_SCHEDULED_TASKS,
+                ToolCatalog.UPDATE_SCHEDULED_TASK, ToolCatalog.DELETE_SCHEDULED_TASK);
         Set<String> annotationTools = new TreeSet<>();
         definitions.forEach((beanName, definition) -> {
             if (definition.executor().getClass().isAnnotationPresent(Tool.class)) {

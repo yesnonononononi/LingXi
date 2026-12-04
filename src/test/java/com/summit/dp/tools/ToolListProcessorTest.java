@@ -19,6 +19,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class ToolListProcessorTest {
+    /** 定时任务四件：建、查、改、删，无人值守会话一律不给。 */
+    private static final List<String> SCHEDULED_TASK_TOOLS = List.of(ToolCatalog.CREATE_SCHEDULED_TASK,
+            ToolCatalog.LIST_SCHEDULED_TASKS, ToolCatalog.UPDATE_SCHEDULED_TASK,
+            ToolCatalog.DELETE_SCHEDULED_TASK);
+
     private final ToolCatalog catalog = mock(ToolCatalog.class);
     private final ToolListProcessor processor = new ToolListProcessor(catalog);
 
@@ -229,23 +234,24 @@ class ToolListProcessorTest {
     }
 
     @Test
-    void unattendedRunsCannotCreateOrListScheduledTasks() {
+    void unattendedRunsCannotTouchScheduledTasks() {
         when(catalog.readOnlyNames()).thenReturn(Set.of(ToolCatalog.READ_FILE, ToolCatalog.LIST_SCHEDULED_TASKS));
         ToolProcessingContext attended = ToolProcessingContext.builder().defaultAgent(true)
                 .permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
-        assertTrue(processor.process(null, attended).contains(ToolCatalog.CREATE_SCHEDULED_TASK),
-                "有人值守的会话要能建定时任务");
-        assertTrue(processor.process(null, attended).contains(ToolCatalog.LIST_SCHEDULED_TASKS));
+        List<String> attendedTools = processor.process(null, attended);
+        assertTrue(attendedTools.containsAll(SCHEDULED_TASK_TOOLS),
+                "有人值守的会话要能建、查、改、删定时任务");
 
-        // 无人值守会话若能建定时任务，任务会自我繁殖（每轮再建一个）；查询同样剔除，避免模型在
-        // 无人值守轮次里把任务清单当上下文翻。
+        // 无人值守会话若能写定时任务，任务会自我繁殖（每轮再建一个）或被自己改写；查询同样剔除，
+        // 避免模型在无人值守轮次里把任务清单当上下文翻。
         ToolProcessingContext unattended = ToolProcessingContext.builder().defaultAgent(true).unattended(true)
                 .permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
         List<String> tools = processor.process(null, unattended);
-        assertFalse(tools.contains(ToolCatalog.CREATE_SCHEDULED_TASK), tools.toString());
-        assertFalse(tools.contains(ToolCatalog.LIST_SCHEDULED_TASKS), tools.toString());
+        for (String tool : SCHEDULED_TASK_TOOLS) {
+            assertFalse(tools.contains(tool), tool);
+        }
         assertTrue(processor.processSpec(null, unattended).getForbiddenTools()
-                .containsAll(List.of(ToolCatalog.CREATE_SCHEDULED_TASK, ToolCatalog.LIST_SCHEDULED_TASKS)));
+                .containsAll(SCHEDULED_TASK_TOOLS));
     }
 
     @Test
