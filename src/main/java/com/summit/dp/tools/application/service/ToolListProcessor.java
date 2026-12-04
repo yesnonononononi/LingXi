@@ -34,6 +34,17 @@ public class ToolListProcessor {
             ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT,
             ToolCatalog.PEEK_TEAMMATE_STATE, ToolCatalog.SEND_MAIL_TO_AGENT);
 
+    /**
+     * 项目级记忆工具全集：读写的都是「工作区目录/.lingxi/memory/wiki」下的项目 wiki。
+     *
+     * <p>未绑定工作区的会话没有项目 wiki，授予这些工具只会让模型拿着必然被拒的入口安排计划；
+     * 判据与提示词侧共用 {@link ToolProcessingContext#projectMemory()} 一个来源。
+     * 用户级 {@code write_user_memory} 刻意不在列：它写的是跨项目用户记忆，与是否绑定工作区无关。
+     */
+    private static final Set<String> PROJECT_MEMORY_TOOLS = Set.of(
+            ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI,
+            ToolCatalog.WRITE_WIKI, ToolCatalog.EDIT_WIKI);
+
     private final ToolCatalog toolCatalog;
 
     public ToolSpec processSpec(List<String> configured, ToolProcessingContext context) {
@@ -74,6 +85,10 @@ public class ToolListProcessor {
         if (context.projectMemory()) {
             tools.add(ToolCatalog.LOAD_MEMORY);
             tools.add(ToolCatalog.SEARCH_WIKI);
+        } else {
+            // 没有工作区就没有项目 wiki：静态基础集里的记忆工具一并剔除，否则模型拿着必然被拒的入口
+            // 去安排写 wiki 的步骤。剔除而不是塞进黑名单，与协作工具、read_image 的能力取舍同一处理。
+            tools.removeIf(PROJECT_MEMORY_TOOLS::contains);
         }
         // 默认 Agent 的基础集已含 create_plan，这一行只给自带清单的 Agent 补位。
         // 不许改成恒加：toolList 即授权，没配这件工具的清单不该因为加工层而多出来。

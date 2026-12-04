@@ -34,7 +34,8 @@ class ToolListProcessorTest {
 
     @Test
     void onlyTheDefaultAgentReceivesTheDefaultTools() {
-        ToolProcessingContext context = ToolProcessingContext.builder().defaultAgent(true).permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
+        ToolProcessingContext context = ToolProcessingContext.builder().defaultAgent(true).projectMemory(true)
+                .permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
         List<String> tools = processor.process(null, context);
         assertTrue(tools.contains(ToolCatalog.READ_FILE));
         assertTrue(tools.contains(ToolCatalog.LOAD_MEMORY));
@@ -46,9 +47,26 @@ class ToolListProcessorTest {
     }
 
     @Test
+    void unboundProjectLosesWikiToolsButKeepsUserLevelMemory() {
+        // 静态基础集里带着四个项目 wiki 工具，没有工作区就必须剔除：否则模型会拿着必然被拒的
+        // 入口去安排写 wiki。write_user_memory 写的是跨项目用户记忆，与是否绑定工作区无关。
+        List<String> tools = processor.process(null, ToolProcessingContext.builder().defaultAgent(true)
+                .permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build());
+
+        for (String wikiTool : List.of(ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI,
+                ToolCatalog.WRITE_WIKI, ToolCatalog.EDIT_WIKI)) {
+            assertFalse(tools.contains(wikiTool), wikiTool);
+        }
+        assertTrue(tools.contains(ToolCatalog.WRITE_USER_MEMORY));
+        // 显式配置同样不能绕过：能力事实优先于 Agent 自己写了什么。
+        assertFalse(processor.process(List.of(ToolCatalog.WRITE_WIKI), ToolProcessingContext.builder()
+                .permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build()).contains(ToolCatalog.WRITE_WIKI));
+    }
+
+    @Test
     void readOnlyDefaultAgentsKeepTheMemoryReader() {
         when(catalog.readOnlyNames()).thenReturn(Set.of(ToolCatalog.LOAD_MEMORY));
-        ToolProcessingContext context = ToolProcessingContext.builder().defaultAgent(true)
+        ToolProcessingContext context = ToolProcessingContext.builder().defaultAgent(true).projectMemory(true)
                 .permissionMode(AgentPermissionMode.READ_ONLY_REVIEW).build();
         assertTrue(processor.process(null, context).contains(ToolCatalog.LOAD_MEMORY));
     }

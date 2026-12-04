@@ -104,7 +104,10 @@ class AgentWorkflowOrchestratorPromptTest {
         assertSame(context.pendingUserMessage(), request.getContextSpec().getContext().getLast());
         assertEquals(input, request.getContextSpec().getContext().getLast().text());
         assertEquals(1L, request.getContextSpec().getContext().stream().filter(message -> input.equals(message.text())).count());
-        assertEquals(ToolCatalog.DEFAULT_AGENT_TOOLS, request.getToolSpec().getToolList());
+        assertEquals(ToolCatalog.DEFAULT_AGENT_TOOLS.stream()
+                        .filter(tool -> !List.of(ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI,
+                                ToolCatalog.WRITE_WIKI, ToolCatalog.EDIT_WIKI).contains(tool)).toList(),
+                request.getToolSpec().getToolList());
         verifyNoInteractions(subAgent, agentService, teamService);
     }
 

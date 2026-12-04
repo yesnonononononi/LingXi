@@ -156,19 +156,20 @@ class CollaborationToolExposureTest {
     }
 
     @Test
-    @DisplayName("默认 Agent（无团队无 Agent）：拿到基础工具集，且不含任何协作工具")
+    @DisplayName("默认 Agent（无团队无 Agent、未绑定工作区）：拿到基础工具集，项目 wiki 工具在准入层剔除")
     void defaultAgentGetsTheBasicTools() {
         AgentRequest request = request(null, null, ToolCatalog.DEFAULT_AGENT_TOOLS, REGISTERED, true);
 
         assertEquals(List.of(ToolCatalog.EXECUTE_COMMAND, ToolCatalog.MANAGE_COMMAND, ToolCatalog.READ_FILE,
-                        ToolCatalog.SEARCH_FILES, ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI, ToolCatalog.WRITE_WIKI, ToolCatalog.EDIT_WIKI,
-                        ToolCatalog.WRITE_USER_MEMORY, ToolCatalog.EDIT_FILE, ToolCatalog.WRITE_FILE, ToolCatalog.DELETE_FILE,
+                        ToolCatalog.SEARCH_FILES, ToolCatalog.WRITE_USER_MEMORY, ToolCatalog.EDIT_FILE,
+                        ToolCatalog.WRITE_FILE, ToolCatalog.DELETE_FILE,
                         ToolCatalog.REQUIRE_CHOICE, ToolCatalog.CREATE_PLAN,
                         ToolCatalog.CREATE_CHECKLIST, ToolCatalog.GET_CURRENT_CHECKLIST, ToolCatalog.GET_CHECKLIST,
                         ToolCatalog.UPDATE_CHECKLIST_STEP, ToolCatalog.MODIFY_CHECKLIST, ToolCatalog.DELETE_CHECKLIST,
                         ToolCatalog.CREATE_SCHEDULED_TASK, ToolCatalog.LIST_SCHEDULED_TASKS),
                 request.getToolSpec().getToolList(),
-                "基础工具包含用户确认、审批计划、执行清单、定时任务、文件检索写入删除与项目/用户记忆读写检索；内核工具不进名单，协作工具不该出现");
+                "基础工具包含用户确认、审批计划、执行清单、定时任务、文件检索写入删除与用户记忆读写检索；"
+                        + "该会话未绑定工作区，四个项目 wiki 工具没有落脚点，准入层剔除；内核工具不进名单，协作工具不该出现");
     }
 
     @Test
@@ -177,8 +178,8 @@ class CollaborationToolExposureTest {
         AgentRequest request = request(null, null, ToolCatalog.DEFAULT_AGENT_TOOLS, REGISTERED, false);
 
         assertEquals(List.of(ToolCatalog.EXECUTE_COMMAND, ToolCatalog.MANAGE_COMMAND, ToolCatalog.READ_FILE,
-                        ToolCatalog.SEARCH_FILES, ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI, ToolCatalog.WRITE_WIKI, ToolCatalog.EDIT_WIKI,
-                        ToolCatalog.WRITE_USER_MEMORY, ToolCatalog.EDIT_FILE, ToolCatalog.WRITE_FILE, ToolCatalog.DELETE_FILE,
+                        ToolCatalog.SEARCH_FILES, ToolCatalog.WRITE_USER_MEMORY, ToolCatalog.EDIT_FILE,
+                        ToolCatalog.WRITE_FILE, ToolCatalog.DELETE_FILE,
                         ToolCatalog.REQUIRE_CHOICE, ToolCatalog.CREATE_PLAN,
                         ToolCatalog.CREATE_CHECKLIST, ToolCatalog.GET_CURRENT_CHECKLIST, ToolCatalog.GET_CHECKLIST,
                         ToolCatalog.UPDATE_CHECKLIST_STEP, ToolCatalog.MODIFY_CHECKLIST, ToolCatalog.DELETE_CHECKLIST,
