@@ -137,7 +137,7 @@ class BackgroundCommandTest {
     @AfterEach void shutdown() { if (manager != null) manager.close(); if (database != null) database.shutdown(); }
 
     @Test void backgroundToolReturnsRealIdAndPersistsFailureOutputWithoutBlocking() throws Exception {
-        CommandToolDefinitionExecutor executor = new CommandToolDefinitionExecutor(json, null, submitter, new CommandToolProperties());
+        CommandToolDefinitionExecutor executor = new CommandToolDefinitionExecutor(json, null, submitter, new CommandToolProperties(), null);
         ToolExecution call = call(executor, Map.of("command", command(1200, 7), "background", true, "intention", "验证后台输出"), 15);
         ToolExecuteResult receipt = assertTimeout(Duration.ofSeconds(3), () -> executor.execute(call));
         assertTrue(receipt.isSuccess(), receipt.toString());
@@ -192,7 +192,7 @@ class BackgroundCommandTest {
     @Test void configuredBackgroundTimeoutTerminatesBeforeTheForegroundToolDeadline() throws Exception {
         CommandToolProperties properties = new CommandToolProperties();
         properties.setBackgroundTimeout(Duration.ofSeconds(2));
-        CommandToolDefinitionExecutor executor = new CommandToolDefinitionExecutor(json, null, submitter, properties);
+        CommandToolDefinitionExecutor executor = new CommandToolDefinitionExecutor(json, null, submitter, properties, null);
         ToolExecuteResult receipt = executor.execute(call(executor,
                 Map.of("command", command(60_000, 0), "background", true), 30));
         assertTrue(receipt.isSuccess(), receipt.getToolOutput());
@@ -274,7 +274,7 @@ class BackgroundCommandTest {
         TerminalSecurityPolicy security = mock(TerminalSecurityPolicy.class);
         when(security.evaluate(anyString(), any())).thenReturn(new SecurityDecision(SecurityAction.DENY, "policy", "PROGRAM", null));
         BackendProcesser forbidden = mock(BackendProcesser.class);
-        CommandToolDefinitionExecutor executor = new CommandToolDefinitionExecutor(json, security, forbidden, new CommandToolProperties());
+        CommandToolDefinitionExecutor executor = new CommandToolDefinitionExecutor(json, security, forbidden, new CommandToolProperties(), null);
         assertFalse(executor.execute(call(executor, Map.of("command", "echo test", "background", true), 10)).isSuccess());
         verifyNoInteractions(forbidden);
     }
@@ -333,7 +333,7 @@ class BackgroundCommandTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.exitCode").value(7));
         mvc.perform(post("/task/runtime/107/stop").param("sessionId", "10"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("FAILED"));
-        ToolDefinition<?> execute = AnnotatedToolTestDefinitions.create(CommandToolDefinitionExecutor.class, new CommandToolDefinitionExecutor(json, null, submitter, new CommandToolProperties()));
+        ToolDefinition<?> execute = AnnotatedToolTestDefinitions.create(CommandToolDefinitionExecutor.class, new CommandToolDefinitionExecutor(json, null, submitter, new CommandToolProperties(), null));
         assertTrue(json.readTree(execute.parametersJsonSchema()).path("properties").has("background"));
         assertEquals(ToolCatalog.MANAGE_COMMAND, AnnotatedToolTestDefinitions.create(ManageCommandToolExecutor.class, new ManageCommandToolExecutor(json, manager)).name());
         assertTrue(ToolCatalog.DEFAULT_AGENT_TOOLS.contains(ToolCatalog.MANAGE_COMMAND));

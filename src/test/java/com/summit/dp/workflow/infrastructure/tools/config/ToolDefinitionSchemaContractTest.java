@@ -39,7 +39,7 @@ class ToolDefinitionSchemaContractTest {
 
     private List<ToolDefinition<?>> allDefinitions() {
         return List.of(
-                AnnotatedToolTestDefinitions.create(CommandToolDefinitionExecutor.class, new CommandToolDefinitionExecutor(objectMapper, null, null, new CommandToolProperties())),
+                AnnotatedToolTestDefinitions.create(CommandToolDefinitionExecutor.class, new CommandToolDefinitionExecutor(objectMapper, null, null, new CommandToolProperties(), null)),
                 AnnotatedToolTestDefinitions.create(ManageCommandToolExecutor.class, new ManageCommandToolExecutor(objectMapper, null)));
     }
 
@@ -60,7 +60,7 @@ class ToolDefinitionSchemaContractTest {
 
     @Test
     void executeCommandExposesOptionalShellWithoutChangingRequiredArguments() throws Exception {
-        ToolDefinition<?> definition = AnnotatedToolTestDefinitions.create(CommandToolDefinitionExecutor.class, new CommandToolDefinitionExecutor(objectMapper, null, null, new CommandToolProperties()));
+        ToolDefinition<?> definition = AnnotatedToolTestDefinitions.create(CommandToolDefinitionExecutor.class, new CommandToolDefinitionExecutor(objectMapper, null, null, new CommandToolProperties(), null));
 
         JsonNode schema = objectMapper.readTree(definition.parametersJsonSchema());
         JsonNode required = schema.get("required");

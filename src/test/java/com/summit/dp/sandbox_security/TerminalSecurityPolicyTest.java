@@ -137,9 +137,9 @@ class TerminalSecurityPolicyTest {
         assertTrue(executor().execute(call).isSuccess());
         verify(commands).execute(argThat(request -> "wsl --status".equals(request.command())));
     }
-    /** 终端执行器：真实安全策略 + 未装配后台服务的默认配置。 */
+    /** 终端执行器：真实安全策略 + 未装配后台服务与输出推送的默认配置。 */
     private CommandToolDefinitionExecutor executor() {
-        return new CommandToolDefinitionExecutor(mapper, policy, null, new CommandToolProperties());
+        return new CommandToolDefinitionExecutor(mapper, policy, null, new CommandToolProperties(), null);
     }
 
     private ToolExecution call(String command) throws Exception {

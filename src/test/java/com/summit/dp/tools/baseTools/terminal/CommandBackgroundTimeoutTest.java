@@ -91,7 +91,7 @@ class CommandBackgroundTimeoutTest {
         when(background.submit(any(BackendProcesser.Submission.class))).thenReturn(123L);
         when(commands.execute(any(CommandRequest.class)))
                 .thenReturn(new WorkspaceCommands.CommandResult(0, "test", false, false));
-        ToolDefinition<CommandToolDefinitionExecutor> definition = AnnotatedToolTestDefinitions.create(CommandToolDefinitionExecutor.class, new CommandToolDefinitionExecutor(new ObjectMapper(), null, background, properties));
+        ToolDefinition<CommandToolDefinitionExecutor> definition = AnnotatedToolTestDefinitions.create(CommandToolDefinitionExecutor.class, new CommandToolDefinitionExecutor(new ObjectMapper(), null, background, properties, null));
         assertEquals(240L, definition.timeout());
         assertEquals(300L, AnnotatedToolTestDefinitions.create(ManageCommandToolExecutor.class, new ManageCommandToolExecutor(new ObjectMapper(), null)).timeout());
 
