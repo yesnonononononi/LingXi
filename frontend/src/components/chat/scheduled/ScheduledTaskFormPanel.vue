@@ -19,6 +19,8 @@ const props = defineProps<{
   workspaces: WorkspaceVO[];
   agents: AgentVO[];
   saving: boolean;
+  /** 待编辑的任务；为 null 即新建。面板只在挂载时读它，宿主靠 v-if 保证每次打开都是新实例。 */
+  initialTask?: ScheduledTaskVO | null;
 }>();
 
 const emit = defineEmits<{
@@ -53,6 +55,12 @@ type FormState = {
   runImmediately: boolean;
 };
 
+/**
+ * 新建态的初始值。
+ *
+ * <p>与 {@link formFromTask} 平级，各自完整描述一种初始值，而不是「先铺默认再打补丁」：
+ * 后者漏写一个字段，就静默沿用上一次的脏值。</p>
+ */
 function defaultForm(): FormState {
   return {
     title: '',
@@ -71,8 +79,34 @@ function defaultForm(): FormState {
   };
 }
 
-const form = reactive<FormState>(defaultForm());
-const editingId = ref<string | null>(null);
+/**
+ * 编辑态：把任务快照折成表单状态。
+ *
+ * <p>与 {@link defaultForm} 平级而不是「先重置再打补丁」：两条路径各自完整描述一种初始值，
+ * 字段漏填在新建侧表现为空值、在编辑侧表现为回落默认，都会被肉眼看见；
+ * 用 `Object.assign(form, defaultForm())` 再逐字段覆盖则会让漏填静默沿用上一次的脏值。</p>
+ */
+function formFromTask(task: ScheduledTaskVO): FormState {
+  return {
+    title: task.title ?? '',
+    inputText: task.inputText,
+    intervalSeconds: Math.round((task.intervalMs ?? 600_000) / 1000),
+    scheduleType: task.scheduleType ?? 'FIXED_INTERVAL',
+    cronExpression: task.cronExpression ?? '',
+    retryPercent: task.retryIntervalPercent,
+    targetSuccess: task.targetSuccessCount ?? '',
+    maxRetries: task.maxConsecutiveRetries,
+    permission: task.permissionMode,
+    modelId: task.modelId ?? '',
+    agentId: task.agentId ?? '',
+    workspaceId: task.workspaceId ?? '',
+    // 「保存后立即执行」是这次保存的动作开关，不是任务配置，编辑既有任务时永远从关闭开始。
+    runImmediately: false,
+  };
+}
+
+const form = reactive<FormState>(props.initialTask ? formFromTask(props.initialTask) : defaultForm());
+const editingId = ref<string | null>(props.initialTask?.id ?? null);
 const pendingFiles = ref<File[]>([]);
 
 /*
@@ -106,32 +140,6 @@ const agentOptions = computed<SelectOption<string>[]>(() => [
   { value: '', label: t('chat.scheduledTasks.fields.defaultOption') },
   ...props.agents.map(agent => ({ value: String(agent.id), label: agent.name })),
 ]);
-
-function openCreate(): void {
-  editingId.value = null;
-  Object.assign(form, defaultForm());
-  pendingFiles.value = [];
-}
-
-function openEdit(task: ScheduledTaskVO): void {
-  editingId.value = task.id;
-  Object.assign(form, {
-    title: task.title ?? '',
-    inputText: task.inputText,
-    intervalSeconds: Math.round((task.intervalMs ?? 600_000) / 1000),
-    scheduleType: task.scheduleType ?? 'FIXED_INTERVAL',
-    cronExpression: task.cronExpression ?? '',
-    retryPercent: task.retryIntervalPercent,
-    targetSuccess: task.targetSuccessCount ?? '',
-    maxRetries: task.maxConsecutiveRetries,
-    permission: task.permissionMode,
-    modelId: task.modelId ?? '',
-    agentId: task.agentId ?? '',
-    workspaceId: task.workspaceId ?? '',
-    runImmediately: false,
-  });
-  pendingFiles.value = [];
-}
 
 /**
  * 附件部分上传失败后的收口：任务本身已入库，切到编辑态并把没传成功的文件留在待传列表，
@@ -204,7 +212,7 @@ function submit(): void {
   }, [...pendingFiles.value], editingId.value);
 }
 
-defineExpose({ openCreate, openEdit, markUploadRetry });
+defineExpose({ markUploadRetry });
 </script>
 
 <template>

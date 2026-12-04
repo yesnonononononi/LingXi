@@ -54,7 +54,17 @@ const selectedTaskId = ref<string | null>(null);
 const auditSessions = ref<SessionVO[]>([]);
 const loadingSessions = ref(false);
 
+/**
+ * 表单的打开状态与编辑目标收在同一条状态里。
+ *
+ * <p>拆成两个 ref 时「打开编辑」必须分两步：先置开、再调面板的命令式入口回填。而面板由
+ * `v-if` 挂载，置开的同一个 tick 里 `formRef` 还是 null，回填被可选链静默吞掉 ——
+ * 表单挂出来全是默认值（编辑任务看不到原配置，这就是那个 bug）。
+ * 现在只有「编辑谁」一个真源，面板在 mount 时自行折算初值，顺序问题不复存在。</p>
+ */
+const editingTask = ref<ScheduledTaskVO | null>(null);
 const formOpen = ref(false);
+
 const formRef = ref<InstanceType<typeof ScheduledTaskFormPanel> | null>(null);
 
 const selectedTask = computed(() => tasks.value.find(item => item.id === selectedTaskId.value) ?? null);
@@ -133,6 +143,7 @@ watch(() => props.isOpen, (open) => {
   followEvents(open);
   if (!open) return;
   formOpen.value = false;
+  editingTask.value = null;
   void loadTasks();
   void loadAgents();
 });
@@ -172,13 +183,13 @@ watch(selectedTaskId, (id) => {
 
 function openCreateForm(): void {
   errorMessage.value = '';
-  formRef.value?.openCreate();
+  editingTask.value = null;
   formOpen.value = true;
 }
 
 function openEditForm(task: ScheduledTaskVO): void {
   errorMessage.value = '';
-  formRef.value?.openEdit(task);
+  editingTask.value = task;
   formOpen.value = true;
 }
 
@@ -314,11 +325,13 @@ function handleOpenAuditSession(sessionId: string): void {
 
     <ScheduledTaskFormPanel
       v-if="formOpen"
+      :key="editingTask?.id ?? 'new'"
       ref="formRef"
       :models="models"
       :workspaces="workspaces"
       :agents="agents"
       :saving="saving"
+      :initial-task="editingTask"
       @submit="saveForm"
       @cancel="formOpen = false"
       @invalid="errorMessage = $event"
