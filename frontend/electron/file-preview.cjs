@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
+const os = require('node:os');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 
@@ -77,8 +78,29 @@ function resolveLocalBase(value) {
   return url.origin;
 }
 
-async function fetchData(base, endpoint) {
-  const response = await fetch(base + endpoint, { signal: AbortSignal.timeout(5000), redirect: 'error' });
+/**
+ * 读取本机桌面端的 Bearer 凭证。
+ *
+ * <p>不在内存长期缓存：后端重建密钥或重启时会重写该文件，每次请求现读即可即时自愈。</p>
+ */
+function readDesktopAuthToken(homeDir = os.homedir()) {
+  const tokenFile = path.join(homeDir, '.lingxi', 'remote', 'desktop-token');
+  try {
+    return fs.readFileSync(tokenFile, 'utf8').trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchData(base, endpoint, getAuthToken = readDesktopAuthToken) {
+  const token = typeof getAuthToken === 'function' ? await getAuthToken() : null;
+  const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
+  const response = await fetch(base + endpoint, {
+    signal: AbortSignal.timeout(5000),
+    redirect: 'error',
+    ...(headers ? { headers } : {}),
+  });
+  if (response.status === 401) throw new Error('本地访问凭证无效或未就绪，请重试或重启应用');
   if (!response.ok) throw new Error('无法读取会话工作空间，请检查本地服务');
   const result = await response.json();
   if (result.code !== 1 || !result.data) throw new Error('会话或工作空间不存在');
@@ -99,7 +121,7 @@ function resolveWorkspaceId(value) {
   return id;
 }
 
-async function resolveWorkspaceFile(request) {
+async function resolveWorkspaceFile(request, getAuthToken) {
   const requestedPath = request?.path;
   if (typeof requestedPath !== 'string' || !requestedPath.trim() || requestedPath.includes('\0')) {
     throw new Error('文件路径不能为空');
@@ -110,12 +132,12 @@ async function resolveWorkspaceFile(request) {
     const filePath = await resolveAbsoluteFile(requestedPath);
     return { filePath, sessionId: request?.sessionId ? String(request.sessionId) : '', base: '' };
   }
-  const { root, base, sessionId } = await resolveWorkspaceRoot(request);
+  const { root, base, sessionId } = await resolveWorkspaceRoot(request, getAuthToken);
   const filePath = await resolvePreviewFile(root, requestedPath);
   return { filePath, sessionId, base };
 }
 
-async function resolveWorkspaceRoot(request) {
+async function resolveWorkspaceRoot(request, getAuthToken) {
   const base = resolveLocalBase(request?.baseUrl);
   const rawSessionId = request?.sessionId != null ? String(request.sessionId).trim() : '';
   const rawWorkspaceId = request?.workspaceId != null ? String(request.workspaceId).trim() : '';
@@ -126,7 +148,7 @@ async function resolveWorkspaceRoot(request) {
     if (cached && Date.now() - cached.at < WORKSPACE_ROOT_TTL_MS) {
       return { root: cached.root, base, sessionId: '', workspaceId };
     }
-    const workspace = await fetchData(base, '/workspace/find/' + workspaceId);
+    const workspace = await fetchData(base, '/workspace/find/' + workspaceId, getAuthToken);
     if (!workspace.hostDir) throw new Error('会话没有可用的本地工作目录');
     rememberWorkspaceRoot(key, { root: workspace.hostDir, base, sessionId: '', workspaceId });
     return { root: workspace.hostDir, base, sessionId: '', workspaceId };
@@ -141,9 +163,9 @@ async function resolveWorkspaceRoot(request) {
   // 预览由主进程用宿主权限直接读盘，沙箱只约束 agent 的子进程。
   // 真正的前置条件是「这个工作空间有宿主目录」。
   // 注意：预览内容只回给渲染进程，不进模型上下文，agent 不会因此「同步收到」。
-  const session = await fetchData(base, '/session/' + sessionId);
+  const session = await fetchData(base, '/session/' + sessionId, getAuthToken);
   const workspaceId = resolveWorkspaceId(session.workspaceId);
-  const workspace = await fetchData(base, '/workspace/find/' + workspaceId);
+  const workspace = await fetchData(base, '/workspace/find/' + workspaceId, getAuthToken);
   if (!workspace.hostDir) throw new Error('会话没有可用的本地工作目录');
   rememberWorkspaceRoot(key, { root: workspace.hostDir, base, sessionId, workspaceId });
   return { root: workspace.hostDir, base, sessionId, workspaceId };
@@ -168,7 +190,7 @@ function rememberWorkspaceRoot(key, entry) {
  * <p>预览器整体是只读的，这里是唯一的写口，所以白名单收得很窄：相对路径、固定目录、固定扩展名，
  * 并在建目录后再按真实路径复核一次，防止目录联接把写入带出工作区。</p>
  */
-async function writeDesignDocument(request) {
+async function writeDesignDocument(request, getAuthToken) {
   const requestedPath = request?.path;
   const content = request?.content;
   if (typeof requestedPath !== 'string' || !DESIGN_PATH_PATTERN.test(requestedPath.replace(/\\/g, '/'))) {
@@ -176,7 +198,7 @@ async function writeDesignDocument(request) {
   }
   if (typeof content !== 'string' || !content.trim()) throw new Error('设计原型内容不能为空');
   if (Buffer.byteLength(content, 'utf8') > MAX_BYTES) throw new Error('设计原型超过 256 KB，无法保存');
-  const { root } = await resolveWorkspaceRoot(request);
+  const { root } = await resolveWorkspaceRoot(request, getAuthToken);
   const realRoot = await fsp.realpath(root);
   const target = path.resolve(realRoot, requestedPath);
   await fsp.mkdir(path.dirname(target), { recursive: true });
@@ -348,8 +370,8 @@ async function smellsBinary(filePath) {
  * <p>二进制（Word / PPT / PDF / 压缩包这类）在**任何大小**都当场拒绝：> 100 KB 的原本只给绝对路径，
  * 模型拿 `read_file` 一读照样是「这是二进制文件」，用户白等一轮才发现传了个没用的东西。</p>
  */
-async function readMentionFile(request) {
-  const { filePath } = await resolveWorkspaceFile(request);
+async function readMentionFile(request, getAuthToken) {
+  const { filePath } = await resolveWorkspaceFile(request, getAuthToken);
   const stat = await fsp.stat(filePath);
   if (!stat.isFile()) throw new Error('所选路径不是文件');
   if (stat.size === 0) throw new Error('文件为空（0 字节），没有可附带的内容');
@@ -368,8 +390,8 @@ async function readMentionFile(request) {
 /**
  * 读取工作区图片文件用于随消息发送：校验受限扩展名与 10 MB 单文件上限。
  */
-async function readWorkspaceImage(request) {
-  const { filePath } = await resolveWorkspaceFile(request);
+async function readWorkspaceImage(request, getAuthToken) {
+  const { filePath } = await resolveWorkspaceFile(request, getAuthToken);
   const ext = path.extname(filePath).toLowerCase();
   const mime = MENTION_IMAGE_MIME_BY_EXT[ext];
   if (!mime) throw new Error('暂不支持的图片格式，仅支持 PNG、JPG、WEBP、GIF');
@@ -460,8 +482,8 @@ function paginateDirectory(entries, offset) {
  * 每页 {@link DIR_PAGE_SIZE} 条，前端点「显示更多」再取下一页；{@link MAX_DIR_ENTRIES}
  * 是绝对上限，超过时靠 {@code capped} 告诉界面「还有更多但不再列了」。</p>
  */
-async function listWorkspaceDirectory(request) {
-  const { root } = await resolveWorkspaceRoot(request);
+async function listWorkspaceDirectory(request, getAuthToken) {
+  const { root } = await resolveWorkspaceRoot(request, getAuthToken);
   const realRoot = await fsp.realpath(root);
   const dirPath = await resolveWorkspaceDirectory(realRoot, request?.path);
   const dirents = await fsp.readdir(dirPath, { withFileTypes: true });
@@ -499,10 +521,10 @@ async function listWorkspaceDirectory(request) {
  * <p>两条刹车：**时间预算**（{@link SEARCH_BUDGET_MS} 到点先回已找到的，罕见关键词不必等十几秒）
  * 和**取代**（同一会话来了新的一次搜索，旧的遍历在下个目录就退出，省得连打关键词时几个全量扫描赛跑）。</p>
  */
-async function searchWorkspaceFiles(request) {
+async function searchWorkspaceFiles(request, getAuthToken) {
   const keyword = String(request?.keyword ?? '').trim().toLowerCase();
   if (!keyword) return { results: [], truncated: false, partial: false };
-  const { root, base, sessionId, workspaceId } = await resolveWorkspaceRoot(request);
+  const { root, base, sessionId, workspaceId } = await resolveWorkspaceRoot(request, getAuthToken);
   const realRoot = await fsp.realpath(root);
   const scopeId = workspaceId ? `ws:${workspaceId}` : sessionId;
   const token = beginSearch(base, scopeId);
@@ -562,7 +584,7 @@ async function walkWorkspace(realRoot, keyword, { budgetMs, isStale }) {
   return { results, truncated: false, partial: false };
 }
 
-function registerFilePreview({ ipcMain, shell, getWindow }) {
+function registerFilePreview({ ipcMain, shell, getWindow, getAuthToken }) {
   const watches = new Map();
   const watchedSenders = new WeakSet();
   const assertSender = event => {
@@ -590,7 +612,7 @@ function registerFilePreview({ ipcMain, shell, getWindow }) {
     }
   };
   ipcMain.handle('file-preview:read', run(async (event, request) => {
-    const resolved = await resolveWorkspaceFile(request);
+    const resolved = await resolveWorkspaceFile(request, getAuthToken);
     const imageMime = imageMimeForPreview(resolved.filePath);
     const data = imageMime
       ? await readImagePreview(resolved.filePath, imageMime)
@@ -624,25 +646,25 @@ function registerFilePreview({ ipcMain, shell, getWindow }) {
     }
     return { ...data, watchId };
   }));
-  ipcMain.handle('file-preview:list-dir', run(async (_event, request) => listWorkspaceDirectory(request)));
-  ipcMain.handle('file-preview:search', run(async (_event, request) => searchWorkspaceFiles(request)));
-  ipcMain.handle('file-preview:read-mention', run(async (_event, request) => readMentionFile(request)));
-  ipcMain.handle('file-preview:read-image', run(async (_event, request) => readWorkspaceImage(request)));
-  ipcMain.handle('design-doc:write', run(async (_event, request) => writeDesignDocument(request)));
+  ipcMain.handle('file-preview:list-dir', run(async (_event, request) => listWorkspaceDirectory(request, getAuthToken)));
+  ipcMain.handle('file-preview:search', run(async (_event, request) => searchWorkspaceFiles(request, getAuthToken)));
+  ipcMain.handle('file-preview:read-mention', run(async (_event, request) => readMentionFile(request, getAuthToken)));
+  ipcMain.handle('file-preview:read-image', run(async (_event, request) => readWorkspaceImage(request, getAuthToken)));
+  ipcMain.handle('design-doc:write', run(async (_event, request) => writeDesignDocument(request, getAuthToken)));
   ipcMain.handle('file-preview:unwatch', run(async (event, id) => {
     if (watches.get(id)?.sender === event.sender) closeWatch(id);
   }));
   ipcMain.handle('file-preview:open', run(async (_event, request) => {
-    const { filePath } = await resolveWorkspaceFile(request);
+    const { filePath } = await resolveWorkspaceFile(request, getAuthToken);
     if (!OPEN_SAFE_EXTENSIONS.has(path.extname(filePath).toLowerCase())) throw new Error('该文件请通过“定位”选择编辑器打开');
     const error = await shell.openPath(filePath);
     if (error) throw new Error('没有可用的默认程序，请在文件夹中选择编辑器');
   }));
   ipcMain.handle('file-preview:reveal', run(async (_event, request) => {
-    const { filePath } = await resolveWorkspaceFile(request);
+    const { filePath } = await resolveWorkspaceFile(request, getAuthToken);
     shell.showItemInFolder(filePath);
   }));
   return () => [...watches.keys()].forEach(closeWatch);
 }
 
-module.exports = { registerFilePreview, writeDesignDocument, DESIGN_PATH_PATTERN, resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, readImagePreview, imageMimeForPreview, readMentionFile, readWorkspaceImage, resolveLocalBase, listWorkspaceDirectory, searchWorkspaceFiles, paginateDirectory, walkWorkspace, clearWorkspaceRootCache, IGNORED_NAMES, MAX_BYTES, MENTION_INLINE_MAX_BYTES, MENTION_IMAGE_MAX_BYTES, PREVIEW_IMAGE_MIME_BY_EXT, PREVIEW_IMAGE_MAX_BYTES, OPEN_SAFE_EXTENSIONS };
+module.exports = { registerFilePreview, readDesktopAuthToken, writeDesignDocument, DESIGN_PATH_PATTERN, resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, readImagePreview, imageMimeForPreview, readMentionFile, readWorkspaceImage, resolveLocalBase, listWorkspaceDirectory, searchWorkspaceFiles, paginateDirectory, walkWorkspace, clearWorkspaceRootCache, IGNORED_NAMES, MAX_BYTES, MENTION_INLINE_MAX_BYTES, MENTION_IMAGE_MAX_BYTES, PREVIEW_IMAGE_MIME_BY_EXT, PREVIEW_IMAGE_MAX_BYTES, OPEN_SAFE_EXTENSIONS };

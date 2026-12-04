@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
-const { resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, readImagePreview, imageMimeForPreview, readMentionFile, readWorkspaceImage, resolveLocalBase, registerFilePreview, clearWorkspaceRootCache, MAX_BYTES, MENTION_INLINE_MAX_BYTES, MENTION_IMAGE_MAX_BYTES } = require('../electron/file-preview.cjs');
+const { resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, readImagePreview, imageMimeForPreview, readMentionFile, readWorkspaceImage, resolveLocalBase, registerFilePreview, readDesktopAuthToken, clearWorkspaceRootCache, MAX_BYTES, MENTION_INLINE_MAX_BYTES, MENTION_IMAGE_MAX_BYTES } = require('../electron/file-preview.cjs');
 
 /** 工作目录有 30s 缓存，用例之间必须清掉，否则前一个用例的宿主目录会漏到下一个。 */
 function freshCache() {
@@ -569,5 +569,81 @@ test('readWorkspaceImage 校验图片白名单、空文件、10MB 上限与工�
   const escapeRes = await readImage({ sender }, { ...baseReq, path: '../outside/out.png' });
   assert.equal(escapeRes.ok, false);
   assert.match(escapeRes.error, /工作目录/);
+});
+
+test('工作区解析携带桌面 Bearer 凭证，401 时明确提示凭证失效而非服务不可用', async t => {
+  const { directory, root } = await fixture(t);
+  const fakeHome = path.join(directory, 'home');
+  assert.equal(readDesktopAuthToken(fakeHome), null, '凭证文件不存在时返回 null');
+
+  const remoteDir = path.join(fakeHome, '.lingxi', 'remote');
+  await fs.mkdir(remoteDir, { recursive: true });
+  const tokenPath = path.join(remoteDir, 'desktop-token');
+  await fs.writeFile(tokenPath, '   \n', 'utf8');
+  assert.equal(readDesktopAuthToken(fakeHome), null, '空白凭证视同未就绪');
+
+  await fs.writeFile(tokenPath, 'desktop-secret-123\n', 'utf8');
+  assert.equal(readDesktopAuthToken(fakeHome), 'desktop-secret-123');
+
+  const authHeaders = [];
+  t.mock.method(global, 'fetch', async (url, options) => {
+    const auth = options?.headers?.Authorization;
+    authHeaders.push({ url: String(url), auth });
+    if (auth !== 'Bearer desktop-secret-123') {
+      return { ok: false, status: 401, json: async () => ({ code: 401 }) };
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        code: 1,
+        data: String(url).includes('/session/')
+          ? { workspaceId: '7' }
+          : { hostDir: root },
+      }),
+    };
+  });
+
+  const sender = new EventEmitter();
+  sender.isDestroyed = () => false;
+  sender.send = () => {};
+
+  const handlers = new Map();
+  let currentToken = 'desktop-secret-123';
+  const stop = registerFilePreview({
+    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+    shell: { openPath: async () => '', showItemInFolder: () => {} },
+    getWindow: () => ({ isDestroyed: () => false, webContents: sender }),
+    getAuthToken: () => currentToken,
+  });
+  t.after(stop);
+
+  const readRes = await handlers.get('file-preview:read')(
+    { sender },
+    { sessionId: '101', baseUrl: 'http://localhost:8088', path: 'sample.java', watchKey: 'auth-tab', watch: false },
+  );
+  assert.equal(readRes.ok, true, '带有效 Bearer 时预览工作区相对路径必须成功');
+  assert.match(readRes.data.content, /示例/);
+  assert.deepEqual(authHeaders.map(entry => entry.auth), [
+    'Bearer desktop-secret-123',
+    'Bearer desktop-secret-123',
+  ]);
+
+  freshCache();
+  const listRes = await handlers.get('file-preview:list-dir')(
+    { sender },
+    { sessionId: '101', baseUrl: 'http://localhost:8088', path: '' },
+  );
+  assert.equal(listRes.ok, true, '目录树查询也必须携带 Bearer');
+  assert.equal(listRes.data.entries.length, 1);
+
+  freshCache();
+  currentToken = null;
+  const unauthRes = await handlers.get('file-preview:read')(
+    { sender },
+    { sessionId: '101', baseUrl: 'http://localhost:8088', path: 'sample.java', watchKey: 'auth-tab', watch: false },
+  );
+  assert.equal(unauthRes.ok, false);
+  assert.match(unauthRes.error, /凭证/, '401 必须明确提示凭证无效或未就绪，不能误报成服务不可用');
 });
 

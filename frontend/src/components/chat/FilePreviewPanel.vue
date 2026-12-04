@@ -22,6 +22,7 @@ import {useCopyFeedback} from '../../composables/useCopyFeedback';
 import {askAi} from '../../composables/useAskAi';
 import {useSidePanelWidthGuard} from '../../composables/useSidePanelWidthGuard';
 import {getApiBaseUrl} from '../../utils/apiConfig';
+import {authFetch} from '../../utils/apiToken';
 import {mergeFullFileDiff, type MergedDiffLine} from '../../utils/fileDiff';
 import {buildNearbyContext} from '../../utils/codeContext';
 import type {FileDiffContext, FileDiffView} from '../../utils/filePreviewDiffView';
@@ -593,7 +594,7 @@ const loadDiff = async (view: FileDiffView): Promise<void> => {
   state.loading = true;
   state.error = '';
   try {
-    const response = await fetch(url);
+    const response = await authFetch(url);
     if (!response.ok) throw new Error(String(response.status));
     const body = await response.json();
     if (!body?.data) throw new Error('empty diff');

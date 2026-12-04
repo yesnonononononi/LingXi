@@ -63,7 +63,12 @@ let backendStopped = false;
  * 这里必须能被识别成主动行为，否则用户会先看到一句「后端服务已停止」的错误框。</p>
  */
 let relaunching = false;
-const closeFilePreviews = registerFilePreview({ ipcMain, shell, getWindow: () => mainWindow });
+const closeFilePreviews = registerFilePreview({
+  ipcMain,
+  shell,
+  getWindow: () => mainWindow,
+  getAuthToken: readDesktopAuthToken,
+});
 /** 插件系统级快捷键：应用失焦时也要能触发插件动作。 */
 registerPluginShortcuts({ ipcMain, app, globalShortcut, getWindow: () => mainWindow });
 
@@ -739,14 +744,18 @@ ipcMain.handle('dialog:select-directory', async (event) => {
  * <p>读不到返回 null：渲染层据此给出「本地凭证未就绪」的明确提示，
  * 而不是拿空 token 去反复撞 401，把「后端没起好」误报成「没有权限」。</p>
  */
-ipcMain.handle('remote:auth-token', (event) => {
-  if (!assertTrustedSender(event)) return null;
+function readDesktopAuthToken() {
   const tokenFile = path.join(app.getPath('home'), '.lingxi', 'remote', 'desktop-token');
   try {
     return fs.readFileSync(tokenFile, 'utf8').trim() || null;
   } catch {
     return null;
   }
+}
+
+ipcMain.handle('remote:auth-token', (event) => {
+  if (!assertTrustedSender(event)) return null;
+  return readDesktopAuthToken();
 });
 
 // IPC 处理器：推送一条任务通知（自绘云母卡片，失败时退回系统原生横幅）

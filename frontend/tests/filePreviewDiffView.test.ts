@@ -60,4 +60,6 @@ test('预览面板把端点拼装委托给 utils，组件里不再出现裸接�
   assert.doesNotMatch(source, /\/a\/file-edits\//, '组件里出现接口字面量就是第二份口径');
   assert.match(source, /resolveDiffEndpoint\(/, '差异接口地址必须来自 utils');
   assert.match(source, /setDiffView\('latest'\)/, '切到最新改动要走同一个入口');
+  assert.match(source, /authFetch\(url\)/, '拉取文件差异必须走 authFetch 携带桌面凭证');
+  assert.doesNotMatch(source, /\bfetch\(url\)/, '禁止裸 fetch 请求文件差异接口');
 });
