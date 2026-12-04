@@ -8,7 +8,7 @@
  * - 默认保持静态，仅在 `@media (prefers-reduced-motion: no-preference)` 中启用合成层动画。
  */
 
-/* ==================== 1. 输入框区域（收敛对角冰裂 + 上方飘雪） ==================== */
+/* ==================== 1. 输入框区域（圆角内缩冰裂 + 上方飘雪） ==================== */
 
 .ornamentWrap {
   position: relative;
@@ -98,23 +98,65 @@
 
 .snowCap {
   position: absolute;
-  top: -4px;
-  left: calc(var(--lx-material-shell-radius, 18px) * 0.42);
-  right: calc(var(--lx-material-shell-radius, 18px) * 0.42);
-  height: 14px;
-  border-radius: 14px 14px 4px 4px;
+  bottom: calc(100% - 2px);
+  left: calc(var(--lx-material-shell-radius, 18px) * 0.68);
+  right: calc(var(--lx-material-shell-radius, 18px) * 0.68);
+  height: 22px;
   pointer-events: none;
   z-index: 0;
-  background: linear-gradient(
-    to bottom,
-    var(--wf-cap-top, rgba(244, 250, 255, 0.92)) 0%,
-    var(--wf-cap-mid, rgba(216, 235, 255, 0.68)) 48%,
-    transparent 100%
-  );
-  box-shadow: 0 -2px 10px var(--wf-cap-glow, rgba(192, 224, 255, 0.24));
+  overflow: visible;
+  filter: drop-shadow(0 -1.5px 6px var(--wf-cap-glow, rgba(192, 224, 255, 0.24)));
 }
 
-/* 输入框对角冰裂层：纹样按 168×88 / 140×76 设计盒等比铺满，锚点钉角不拉伸 */
+.snowDriftSvg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  transform-origin: 50% 100%;
+}
+
+/* 静态或减少动效时保留自然凹凸积雪，不退化成平直线 */
+.snowDriftBack {
+  transform: scaleY(0.72);
+}
+
+.snowDriftMid {
+  transform: scaleY(0.62);
+}
+
+.snowDriftFront {
+  transform: scaleY(0.52);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .snowDriftBack {
+    will-change: transform;
+    animation: wf-drift-grow-back 420s cubic-bezier(0.32, 0.68, 0.42, 1) 1 forwards;
+  }
+
+  .snowDriftMid {
+    will-change: transform;
+    animation: wf-drift-grow-mid 520s cubic-bezier(0.30, 0.64, 0.40, 1) 1 forwards;
+  }
+
+  .snowDriftFront {
+    will-change: transform;
+    animation: wf-drift-grow-front 600s cubic-bezier(0.28, 0.60, 0.38, 1) 1 forwards;
+  }
+
+  .snowCap[data-reduced-motion='true'] .snowDriftBack,
+  .snowCap[data-reduced-motion='true'] .snowDriftMid,
+  .snowCap[data-reduced-motion='true'] .snowDriftFront,
+  .modalSnowCap[data-reduced-motion='true'] .snowDriftBack,
+  .modalSnowCap[data-reduced-motion='true'] .snowDriftMid,
+  .modalSnowCap[data-reduced-motion='true'] .snowDriftFront {
+    animation: none;
+  }
+}
+
+/* 输入框对角冰裂层：隔离混合作用域，主体走明暗混合模式、亮棱与晶芒保留 normal 合成 */
 .frostOverlay {
   position: absolute;
   inset: 1px;
@@ -122,23 +164,33 @@
   overflow: hidden;
   pointer-events: none;
   z-index: 1;
+  isolation: isolate;
+}
+
+.frostBlendLayer {
   mix-blend-mode: var(--wf-frost-blend, screen);
+}
+
+.frostHighlightLayer {
+  mix-blend-mode: normal;
 }
 
 .cornerTopRight {
   position: absolute;
   top: 0;
   right: 0;
-  width: min(30%, 168px);
-  aspect-ratio: 168 / 88;
+  width: min(21%, 118px);
+  aspect-ratio: 118 / 64;
+  opacity: 0.78;
 }
 
 .cornerBottomLeft {
   position: absolute;
   bottom: 0;
   left: 0;
-  width: min(26%, 140px);
-  aspect-ratio: 140 / 76;
+  width: min(18%, 104px);
+  aspect-ratio: 104 / 56;
+  opacity: 0.78;
 }
 
 .cornerSvg {
@@ -148,66 +200,26 @@
 }
 
 .crackSpecular {
-  opacity: 0.56;
+  opacity: 0.68;
+}
+
+.crackSparkle {
+  opacity: 0.78;
+  transform-box: fill-box;
+  transform-origin: center;
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .crackSpecular {
     animation: wf-frost-glint 7.5s ease-in-out infinite;
   }
+
+  .crackSparkle {
+    animation: wf-sparkle-twinkle 4.6s ease-in-out infinite;
+  }
 }
 
-.toggleBtn {
-  position: absolute;
-  bottom: calc(100% + 10px);
-  right: 2px;
-  z-index: 0;
-  pointer-events: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 24px;
-  padding: 0 10px;
-  border-radius: 9999px;
-  border: 1px solid var(--wf-toggle-border, rgba(255, 255, 255, 0.14));
-  background: var(--wf-toggle-bg, rgba(20, 23, 30, 0.76));
-  color: var(--wf-toggle-text, rgba(241, 245, 249, 0.88));
-  font-size: 11px;
-  line-height: 1;
-  font-weight: 500;
-  cursor: pointer;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, opacity 160ms ease;
-}
-
-.toggleBtn:hover {
-  background: var(--wf-toggle-bg-hover, rgba(32, 37, 48, 0.92));
-  border-color: var(--wf-toggle-border-hover, rgba(255, 255, 255, 0.26));
-  color: var(--wf-toggle-text-hover, #ffffff);
-}
-
-.toggleBtn:focus-visible {
-  outline: 2px solid var(--wf-toggle-focus, rgba(147, 197, 253, 0.88));
-  outline-offset: 2px;
-}
-
-.toggleBtnMuted {
-  opacity: 0.58;
-}
-
-.toggleBtnMuted:hover,
-.toggleBtnMuted:focus-visible {
-  opacity: 1;
-}
-
-.toggleIcon {
-  font-size: 11px;
-  line-height: 1;
-  opacity: 0.76;
-}
-
-/* ==================== 2. 侧边栏区域（冰缘高光 + 极光薄雾 + 底部微霜） ==================== */
+/* ==================== 2. 侧边栏区域（顶缘冷光 + 双峰极光 + 轻雪 + 冰晶右棱） ==================== */
 
 .sidebarWrap {
   position: relative;
@@ -215,36 +227,128 @@
   width: 100%;
 }
 
-/* 顶部让出 36px 拖拽标题栏条带，且排在侧栏内容节点之前、绝不遮挡点击 */
+/* 从窗口最顶端 y=0 通铺至底部，消除 36px 标题栏处断层；z-index: 0 且不可点击 */
 .sidebarBackdropDecor {
   position: absolute;
-  inset: 36px 0 0 0;
+  inset: 0;
   pointer-events: none;
   overflow: hidden;
   z-index: 0;
+  isolation: isolate;
+}
+
+/* 首尾冰川薄纱 + 右缘 22px 内渗冷光；中部工作区与会话列表区维持纯净高对比度 */
+.sidebarGlassVeil {
+  position: absolute;
+  inset: 0;
   mix-blend-mode: var(--wf-frost-blend, screen);
+  background:
+    linear-gradient(
+      to bottom in oklab,
+      var(--wf-sidebar-top-wash, rgba(168, 218, 255, 0.055)) 0%,
+      transparent 30%,
+      transparent 72%,
+      var(--wf-sidebar-bottom-wash, rgba(186, 226, 255, 0.06)) 100%
+    ),
+    linear-gradient(
+      to left in oklab,
+      var(--wf-rim-inner-glow, rgba(166, 218, 255, 0.075)) 0%,
+      transparent 22px
+    );
 }
 
 .sidebarTopGlow {
   position: absolute;
   top: 0;
-  left: -12%;
-  right: -12%;
-  height: 160px;
-  background: radial-gradient(
-    ellipse 88% 72% at 32% 0%,
-    var(--wf-aurora-top, rgba(165, 214, 255, 0.09)) 0%,
-    transparent 74%
-  );
+  left: -14%;
+  right: -14%;
+  height: 196px;
+  mix-blend-mode: var(--wf-frost-blend, screen);
+  background:
+    radial-gradient(
+      ellipse 72% 68% at 86% 0%,
+      var(--wf-aurora-top, rgba(148, 212, 255, 0.11)) 0%,
+      transparent 72%
+    ),
+    radial-gradient(
+      ellipse 70% 62% at 18% 0%,
+      var(--wf-aurora-top-alt, rgba(182, 226, 255, 0.08)) 0%,
+      transparent 74%
+    );
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sidebarTopGlow {
+    will-change: transform, opacity;
+    animation: wf-aurora-drift 11s ease-in-out infinite;
+  }
+}
+
+.sidebarTopSnowBox {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 148px;
+  overflow: hidden;
+  mix-blend-mode: var(--wf-frost-blend, screen);
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.7) 58%, transparent 100%);
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.7) 58%, transparent 100%);
+}
+
+.sidebarTopFlake {
+  position: absolute;
+  top: 0;
+  left: var(--wf-x, 50%);
+  width: var(--wf-size, 1.8px);
+  height: var(--wf-size, 1.8px);
+  border-radius: 9999px;
+  background: var(--wf-flake-color, rgba(240, 248, 255, 0.90));
+  box-shadow: 0 0 5px var(--wf-flake-glow, rgba(196, 232, 255, 0.44));
+  opacity: var(--wf-alpha, 0.36);
+  transform: translate3d(0, var(--wf-static-y, 32px), 0);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sidebarTopFlake {
+    will-change: transform, opacity;
+    animation-name: wf-sidebar-top-fall;
+    animation-duration: var(--wf-dur, 10s);
+    animation-delay: var(--wf-delay, 0s);
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+  }
 }
 
 .sidebarTopRight {
   position: absolute;
   top: 0;
   right: 0;
-  width: 112px;
-  aspect-ratio: 112 / 96;
-  opacity: 0.78;
+  width: 88px;
+  aspect-ratio: 88 / 72;
+  opacity: 0.72;
+}
+
+.sidebarCrystalAccent {
+  position: absolute;
+  right: 12px;
+  bottom: 62px;
+  width: 44px;
+  height: 44px;
+  opacity: var(--wf-sidebar-crystal-opacity, 0.32);
+  mix-blend-mode: var(--wf-frost-blend, screen);
+}
+
+.sidebarCrystalSvg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sidebarCrystalSvg {
+    animation: wf-crystal-spin 48s linear infinite;
+  }
 }
 
 .sidebarBottomMist {
@@ -252,10 +356,12 @@
   left: 0;
   right: 0;
   bottom: 0;
-  height: 150px;
+  height: 164px;
+  mix-blend-mode: var(--wf-frost-blend, screen);
   background: linear-gradient(
-    to top,
-    var(--wf-sidebar-mist, rgba(206, 234, 255, 0.09)) 0%,
+    to top in oklab,
+    var(--wf-sidebar-mist, rgba(202, 234, 255, 0.11)) 0%,
+    rgba(190, 224, 252, 0.03) 48%,
     transparent 100%
   );
 }
@@ -264,9 +370,16 @@
   position: absolute;
   left: 0;
   bottom: 0;
-  width: 150px;
-  aspect-ratio: 150 / 116;
-  opacity: 0.84;
+  width: 106px;
+  aspect-ratio: 106 / 84;
+  opacity: 0.74;
+}
+
+/* 折叠态（64px 窄栏）：按比例缩至 48px 宽，避免左下微霜被硬截断 */
+.sidebarWrap[data-wf-collapsed='true'] .sidebarBottomLeft {
+  width: 48px;
+  aspect-ratio: 106 / 84;
+  opacity: 0.58;
 }
 
 .sidebarMotesBox {
@@ -276,8 +389,9 @@
   bottom: 0;
   height: 160px;
   overflow: hidden;
-  -webkit-mask-image: linear-gradient(to top, #000 18%, transparent 100%);
-  mask-image: linear-gradient(to top, #000 18%, transparent 100%);
+  mix-blend-mode: var(--wf-frost-blend, screen);
+  -webkit-mask-image: linear-gradient(to top, #000 22%, transparent 100%);
+  mask-image: linear-gradient(to top, #000 22%, transparent 100%);
 }
 
 .sidebarMote {
@@ -299,30 +413,49 @@
     animation-name: wf-mote-rise;
     animation-duration: var(--wf-dur, 11s);
     animation-delay: var(--wf-delay, 0s);
-    animation-timing-function: ease-in-out;
+    animation-timing-function: linear;
     animation-iteration-count: infinite;
   }
 }
 
+/* 1px 锐利冰晶右棱 + 内侧柔和冷光，打造磨砂冰玻璃切边 */
 .sidebarIceRim {
   position: absolute;
   top: 0;
   right: 0;
   bottom: 0;
-  width: 2px;
+  width: 1px;
   background: linear-gradient(
-    to bottom,
+    to bottom in oklab,
     transparent 0%,
-    var(--wf-rim-glow, rgba(212, 238, 255, 0.22)) 24%,
-    var(--wf-rim-glow, rgba(212, 238, 255, 0.22)) 76%,
+    var(--wf-rim-line, rgba(192, 230, 255, 0.18)) 18%,
+    var(--wf-rim-line-mid, rgba(220, 243, 255, 0.36)) 52%,
+    var(--wf-rim-line, rgba(192, 230, 255, 0.18)) 84%,
     transparent 100%
   );
-  opacity: 0.65;
+  opacity: 0.9;
+}
+
+.sidebarIceRimGlint {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 1px;
+  height: 112px;
+  background: linear-gradient(
+    to bottom in oklab,
+    transparent 0%,
+    var(--wf-rim-bright, rgba(240, 250, 255, 0.72)) 50%,
+    transparent 100%
+  );
+  opacity: 0.45;
+  transform: translate3d(0, 120px, 0);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .sidebarIceRim {
-    animation: wf-rim-breathe 8s ease-in-out infinite;
+  .sidebarIceRimGlint {
+    will-change: transform, opacity;
+    animation: wf-rim-shimmer 9s ease-in-out infinite;
   }
 }
 
@@ -339,7 +472,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 56rem) minmax(0, 1fr);
   transition: left 300ms cubic-bezier(0.16, 1, 0.3, 1);
-  mix-blend-mode: var(--wf-frost-blend, screen);
+  isolation: isolate;
 }
 
 @media (max-width: 767px) {
@@ -378,13 +511,14 @@
 .flankAuroraLeft {
   position: absolute;
   inset: 0;
+  mix-blend-mode: var(--wf-frost-blend, screen);
   background: radial-gradient(
     ellipse 95% 48% at 0% 28%,
     var(--wf-aurora-side, rgba(186, 226, 255, 0.065)) 0%,
     transparent 76%
   ),
   linear-gradient(
-    to right,
+    to right in oklab,
     var(--wf-flank-edge-mist, rgba(186, 226, 255, 0.075)) 0%,
     transparent 62%
   );
@@ -393,13 +527,14 @@
 .flankAuroraRight {
   position: absolute;
   inset: 0;
+  mix-blend-mode: var(--wf-frost-blend, screen);
   background: radial-gradient(
     ellipse 95% 48% at 100% 34%,
     var(--wf-aurora-side, rgba(186, 226, 255, 0.065)) 0%,
     transparent 76%
   ),
   linear-gradient(
-    to left,
+    to left in oklab,
     var(--wf-flank-edge-mist, rgba(186, 226, 255, 0.075)) 0%,
     transparent 62%
   );
@@ -409,6 +544,7 @@
 .flankSnowWrapLeft {
   position: absolute;
   inset: 0;
+  mix-blend-mode: var(--wf-frost-blend, screen);
   -webkit-mask-image: linear-gradient(to right, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.6) 62%, transparent 96%);
   mask-image: linear-gradient(to right, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.6) 62%, transparent 96%);
 }
@@ -416,6 +552,7 @@
 .flankSnowWrapRight {
   position: absolute;
   inset: 0;
+  mix-blend-mode: var(--wf-frost-blend, screen);
   -webkit-mask-image: linear-gradient(to left, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.6) 62%, transparent 96%);
   mask-image: linear-gradient(to left, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.6) 62%, transparent 96%);
 }
@@ -444,37 +581,41 @@
   }
 }
 
-/* 侧翼四角：176×176 正方形设计盒，容器按容器宽度收缩但仍保持比例 */
+/* 侧翼四角：120×120 克制微霜盒，避免向黑底伸出突兀白线 */
 .flankCornerTopLeft {
   position: absolute;
   top: 0;
   left: 0;
-  width: min(88%, 176px);
+  width: min(64%, 120px);
   aspect-ratio: 1;
+  opacity: 0.62;
 }
 
 .flankCornerBottomLeft {
   position: absolute;
   bottom: 0;
   left: 0;
-  width: min(88%, 176px);
+  width: min(68%, 120px);
   aspect-ratio: 1;
+  opacity: 0.74;
 }
 
 .flankCornerTopRight {
   position: absolute;
   top: 0;
   right: 0;
-  width: min(88%, 176px);
+  width: min(64%, 120px);
   aspect-ratio: 1;
+  opacity: 0.66;
 }
 
 .flankCornerBottomRight {
   position: absolute;
   bottom: 0;
   right: 0;
-  width: min(88%, 176px);
+  width: min(68%, 120px);
   aspect-ratio: 1;
+  opacity: 0.74;
 }
 
 /* 宽屏专属六瓣几何冰晶，容器 >= 140px 时渐显 */
@@ -482,6 +623,7 @@
   display: none;
   position: absolute;
   inset: 0;
+  mix-blend-mode: var(--wf-frost-blend, screen);
 }
 
 @container (min-width: 140px) {
@@ -535,7 +677,7 @@
   }
 }
 
-/* ==================== 4. 设置页弹窗（顶雪檐 + 对角霜纹 + 顶部飘雪） ==================== */
+/* ==================== 4. 设置页弹窗（顶雪檐 + 对角冰裂 + 顶部飘雪） ==================== */
 
 .modalWrap {
   position: relative;
@@ -596,20 +738,14 @@
 
 .modalSnowCap {
   position: absolute;
-  top: -5px;
-  left: 26px;
-  right: 26px;
-  height: 18px;
-  border-radius: 18px 18px 4px 4px;
+  bottom: calc(100% - 2px);
+  left: 28px;
+  right: 28px;
+  height: 24px;
   pointer-events: none;
   z-index: 0;
-  background: linear-gradient(
-    to bottom,
-    var(--wf-cap-top, rgba(244, 250, 255, 0.92)) 0%,
-    var(--wf-cap-mid, rgba(216, 235, 255, 0.68)) 48%,
-    transparent 100%
-  );
-  box-shadow: 0 -2px 12px var(--wf-cap-glow, rgba(192, 224, 255, 0.24));
+  overflow: visible;
+  filter: drop-shadow(0 -2px 7px var(--wf-cap-glow, rgba(192, 224, 255, 0.24)));
 }
 
 .modalFrostOverlay {
@@ -619,7 +755,7 @@
   overflow: hidden;
   pointer-events: none;
   z-index: 1;
-  mix-blend-mode: var(--wf-frost-blend, screen);
+  isolation: isolate;
 }
 
 .modalTopSheen {
@@ -628,8 +764,9 @@
   left: 14%;
   right: 14%;
   height: 1px;
+  mix-blend-mode: var(--wf-frost-blend, screen);
   background: linear-gradient(
-    to right,
+    to right in oklab,
     transparent 0%,
     var(--wf-modal-sheen, rgba(240, 248, 255, 0.34)) 50%,
     transparent 100%
@@ -640,19 +777,21 @@
   position: absolute;
   top: 0;
   left: 0;
-  width: min(24%, 172px);
-  aspect-ratio: 172 / 86;
+  width: min(18%, 122px);
+  aspect-ratio: 122 / 66;
+  opacity: 0.74;
 }
 
 .modalCornerBottomRight {
   position: absolute;
   bottom: 0;
   right: 0;
-  width: min(28%, 196px);
-  aspect-ratio: 196 / 98;
+  width: min(20%, 136px);
+  aspect-ratio: 136 / 74;
+  opacity: 0.76;
 }
 
-/* ==================== 关键帧定义（仅 transform / opacity） ==================== */
+/* ==================== 5. 关键帧定义（仅 transform / opacity） ==================== */
 
 @keyframes wf-snow-fall {
   0% {
@@ -671,6 +810,23 @@
   }
   100% {
     transform: translate3d(calc(var(--wf-drift, 10px) * -0.55), 156px, 0) scale(0.86);
+    opacity: 0;
+  }
+}
+
+@keyframes wf-sidebar-top-fall {
+  0% {
+    transform: translate3d(0, -10px, 0) scale(0.9);
+    opacity: 0;
+  }
+  16% {
+    opacity: var(--wf-alpha, 0.38);
+  }
+  76% {
+    opacity: calc(var(--wf-alpha, 0.38) * 0.72);
+  }
+  100% {
+    transform: translate3d(var(--wf-drift, 6px), 132px, 0) scale(0.84);
     opacity: 0;
   }
 }
@@ -713,35 +869,76 @@
   }
 }
 
+/* 底部微霜尘单向缓缓升腾并渐隐消散，避免生硬往复弹跳 */
 @keyframes wf-mote-rise {
-  0%,
-  100% {
-    transform: translate3d(0, -10px, 0) scale(0.9);
-    opacity: calc(var(--wf-alpha, 0.4) * 0.55);
+  0% {
+    transform: translate3d(0, 6px, 0) scale(0.86);
+    opacity: 0;
   }
-  50% {
-    transform: translate3d(var(--wf-drift, 6px), -96px, 0) scale(1.08);
-    opacity: var(--wf-alpha, 0.4);
+  18% {
+    opacity: var(--wf-alpha, 0.42);
+  }
+  55% {
+    transform: translate3d(var(--wf-drift, 6px), -64px, 0) scale(1.04);
+    opacity: calc(var(--wf-alpha, 0.42) * 0.88);
+  }
+  82% {
+    opacity: calc(var(--wf-alpha, 0.42) * 0.35);
+  }
+  100% {
+    transform: translate3d(calc(var(--wf-drift, 6px) * -0.5), -138px, 0) scale(0.82);
+    opacity: 0;
   }
 }
 
 @keyframes wf-frost-glint {
   0%,
   100% {
-    opacity: 0.42;
+    opacity: 0.48;
   }
   50% {
-    opacity: 0.8;
+    opacity: 0.88;
   }
 }
 
-@keyframes wf-rim-breathe {
+@keyframes wf-sparkle-twinkle {
   0%,
   100% {
-    opacity: 0.35;
+    opacity: 0.42;
+    transform: scale(0.88);
   }
   50% {
-    opacity: 0.85;
+    opacity: 0.96;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes wf-aurora-drift {
+  0%,
+  100% {
+    opacity: 0.78;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: translate3d(6px, 2px, 0) scale(1.03);
+  }
+}
+
+@keyframes wf-rim-shimmer {
+  0% {
+    transform: translate3d(0, -112px, 0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.72;
+  }
+  80% {
+    opacity: 0.56;
+  }
+  100% {
+    transform: translate3d(0, 620px, 0);
+    opacity: 0;
   }
 }
 
@@ -760,5 +957,32 @@
   }
   to {
     transform: rotate(0deg);
+  }
+}
+
+@keyframes wf-drift-grow-back {
+  from {
+    transform: scaleY(0.36);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes wf-drift-grow-mid {
+  from {
+    transform: scaleY(0.26);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes wf-drift-grow-front {
+  from {
+    transform: scaleY(0.18);
+  }
+  to {
+    transform: scaleY(1);
   }
 }

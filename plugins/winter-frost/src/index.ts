@@ -1,12 +1,12 @@
 /**
  * 冬日霜雪（Winter Frost）内置装饰插件入口。
  *
- * <p>统一装配四个区域的纯 CSS 动画与冰霜纹理装饰：
+ * <p>统一装配四个区域的纯 CSS 动画与冰裂纹理装饰：
  * <ul>
- *   <li>`conversation.input.ornament`：输入框上方飘雪、积雪檐、收敛后的对角冰裂与显隐开关；</li>
- *   <li>`conversation.sidebar.surface`：侧边栏冰缘高光、极光薄雾与底部微霜尘；</li>
- *   <li>`app.background.surface`：仅落在消息区左右两侧的飘雪、霜蕨与几何冰晶（中央正文区完全留空）；</li>
- *   <li>`settings.modal.shell`：设置弹窗顶边积雪、上方轻雪与左上/右下克制对角霜纹。</li>
+ *   <li>`conversation.input.ornament`：输入框上方飘雪、积雪檐与圆角内缩微霜裂；</li>
+ *   <li>`conversation.sidebar.surface`：侧边栏全高极光薄雾、轻飘雪、冰晶切边与展开/折叠自适应微霜；</li>
+ *   <li>`app.background.surface`：仅落在消息区左右两侧的飘雪、微霜裂与几何冰晶（中央正文区完全留空）；</li>
+ *   <li>`settings.modal.shell`：设置弹窗顶边积雪、上方轻雪与左上/右下克制对角微霜。</li>
  * </ul></p>
  */
 import {
@@ -17,17 +17,23 @@ import {
   FLANK_TOP_LEFT_ART,
   FLANK_TOP_RIGHT_ART,
   INPUT_BOTTOM_LEFT_ART,
+  INPUT_SNOW_DRIFT,
   INPUT_SNOW_FLAKES,
   INPUT_TOP_RIGHT_ART,
   MODAL_BOTTOM_RIGHT_ART,
+  MODAL_SNOW_DRIFT,
   MODAL_SNOW_FLAKES,
   MODAL_TOP_LEFT_ART,
   SIDEBAR_BOTTOM_LEFT_ART,
   SIDEBAR_MOTES,
   SIDEBAR_TOP_RIGHT_ART,
+  SIDEBAR_TOP_SNOW,
   renderFrostCorner,
   renderIceCrystal,
+  renderSnowCap,
   renderSnowFlakesLayer,
+  type FrostCornerRenderOptions,
+  type SnowCapRenderOptions,
   type SnowLayerStyles,
 } from './artwork';
 import frostStyles from './frost.module.css';
@@ -37,7 +43,6 @@ let instanceSeq = 0;
 
 export function apply(ctx: PluginContext): () => void {
   const {defineComponent, h, ref, computed, watch} = resolveHostVue();
-  const snowVisible = ref(Boolean(ctx.storage.get('snowVisible', true)));
   const reducedMotion = ref(false);
   const isDarkTheme = ref(ctx.theme ? ctx.theme.getSnapshot().scheme !== 'light' : true);
   const sidebarCollapsed = ref(false);
@@ -59,12 +64,6 @@ export function apply(ctx: PluginContext): () => void {
         if (!disposed) isDarkTheme.value = snapshot.scheme !== 'light';
       })
     : () => {};
-
-  const toggleSnow = () => {
-    const next = !snowVisible.value;
-    snowVisible.value = next;
-    ctx.storage.set('snowVisible', next);
-  };
 
   const depthClassMap = {
     far: frostStyles.flakeFar,
@@ -90,13 +89,36 @@ export function apply(ctx: PluginContext): () => void {
     depthClassMap,
   };
 
+  const sidebarTopSnowStyles: SnowLayerStyles = {
+    layerClass: frostStyles.snowLayer,
+    flakeClass: frostStyles.sidebarTopFlake,
+    depthClassMap,
+  };
+
   const sidebarMoteStyles: SnowLayerStyles = {
     layerClass: frostStyles.snowLayer,
     flakeClass: frostStyles.sidebarMote,
     depthClassMap,
   };
 
-  /** 1. 输入框外围装饰：收敛对角冰裂 + 顶部积雪檐 + 上方飘雪 + 一键开关。 */
+  const cornerRenderOptions: FrostCornerRenderOptions = {
+    svgClass: frostStyles.cornerSvg,
+    blendClass: frostStyles.frostBlendLayer,
+    highlightClass: frostStyles.frostHighlightLayer,
+    specularClass: frostStyles.crackSpecular,
+    sparkleClass: frostStyles.crackSparkle,
+  };
+
+  const snowCapRenderOptions: SnowCapRenderOptions = {
+    svgClass: frostStyles.snowDriftSvg,
+    layerClassMap: {
+      back: frostStyles.snowDriftBack,
+      mid: frostStyles.snowDriftMid,
+      front: frostStyles.snowDriftFront,
+    },
+  };
+
+  /** 1. 输入框外围装饰：圆角内缩微霜裂 + 顶部积雪檐 + 上方飘雪。 */
   const WinterFrostOrnament = defineComponent({
     name: 'WinterFrostOrnament',
     props: {
@@ -109,11 +131,8 @@ export function apply(ctx: PluginContext): () => void {
       const uid = `wf-in-${++instanceSeq}`;
       const styleVars = computed(() => buildStyleVars(props.isDark !== false));
 
-      return () => {
-        const visible = snowVisible.value;
-        const toggleLabel = visible ? '隐藏飘雪' : '开启飘雪';
-
-        return h(
+      return () =>
+        h(
           'div',
           {
             class: frostStyles.ornamentWrap,
@@ -121,57 +140,41 @@ export function apply(ctx: PluginContext): () => void {
             'data-wf-theme': props.isDark !== false ? 'dark' : 'light',
           },
           [
-            visible
-              ? h(
-                  'div',
-                  {
-                    class: frostStyles.snowField,
-                    'data-wf-snow': 'true',
-                    'data-reduced-motion': reducedMotion.value ? 'true' : undefined,
-                    'aria-hidden': 'true',
-                  },
-                  renderSnowFlakesLayer(h, INPUT_SNOW_FLAKES, inputSnowStyles, reducedMotion.value),
-                )
-              : null,
-            visible ? h('div', {class: frostStyles.snowCap, 'data-wf-cap': 'true', 'aria-hidden': 'true'}) : null,
             h(
-              'button',
+              'div',
               {
-                type: 'button',
-                class: visible ? frostStyles.toggleBtn : [frostStyles.toggleBtn, frostStyles.toggleBtnMuted],
-                'data-wf-toggle': 'snow',
-                'aria-label': toggleLabel,
-                onClick: toggleSnow,
+                class: frostStyles.snowField,
+                'data-wf-snow': 'true',
+                'data-reduced-motion': reducedMotion.value ? 'true' : undefined,
+                'aria-hidden': 'true',
               },
-              [
-                h('span', null, toggleLabel),
-                h('span', {class: frostStyles.toggleIcon, 'aria-hidden': 'true'}, visible ? '×' : '❄'),
-              ],
+              renderSnowFlakesLayer(h, INPUT_SNOW_FLAKES, inputSnowStyles, reducedMotion.value),
+            ),
+            h(
+              'div',
+              {
+                class: frostStyles.snowCap,
+                'data-wf-cap': 'true',
+                'data-reduced-motion': reducedMotion.value ? 'true' : undefined,
+                'aria-hidden': 'true',
+              },
+              renderSnowCap(h, uid, 'cap', INPUT_SNOW_DRIFT, snowCapRenderOptions),
             ),
             context.slots.default?.(),
-            visible
-              ? h('div', {class: frostStyles.frostOverlay, 'data-wf-frost': 'true', 'aria-hidden': 'true'}, [
-                  h('div', {class: frostStyles.cornerTopRight, 'data-wf-corner': 'top-right'}, [
-                    renderFrostCorner(h, uid, 'tr', INPUT_TOP_RIGHT_ART, {
-                      svgClass: frostStyles.cornerSvg,
-                      specularClass: frostStyles.crackSpecular,
-                    }),
-                  ]),
-                  h('div', {class: frostStyles.cornerBottomLeft, 'data-wf-corner': 'bottom-left'}, [
-                    renderFrostCorner(h, uid, 'bl', INPUT_BOTTOM_LEFT_ART, {
-                      svgClass: frostStyles.cornerSvg,
-                      specularClass: frostStyles.crackSpecular,
-                    }),
-                  ]),
-                ])
-              : null,
+            h('div', {class: frostStyles.frostOverlay, 'data-wf-frost': 'true', 'aria-hidden': 'true'}, [
+              h('div', {class: frostStyles.cornerTopRight, 'data-wf-corner': 'top-right'}, [
+                renderFrostCorner(h, uid, 'tr', INPUT_TOP_RIGHT_ART, cornerRenderOptions),
+              ]),
+              h('div', {class: frostStyles.cornerBottomLeft, 'data-wf-corner': 'bottom-left'}, [
+                renderFrostCorner(h, uid, 'bl', INPUT_BOTTOM_LEFT_ART, cornerRenderOptions),
+              ]),
+            ]),
           ],
         );
-      };
     },
   });
 
-  /** 2. 侧边栏装饰：冰缘高光、顶部极光薄雾与底部细霜尘。 */
+  /** 2. 侧边栏装饰：冰缘切边高光、极光薄雾、轻飘雪、对角微霜与升腾霜尘。 */
   const WinterFrostSidebarSurface = defineComponent({
     name: 'WinterFrostSidebarSurface',
     props: {
@@ -191,42 +194,48 @@ export function apply(ctx: PluginContext): () => void {
       );
 
       return () => {
-        const visible = snowVisible.value;
+        const expanded = !props.isCollapsed;
         return h(
           'div',
           {
             class: frostStyles.sidebarWrap,
             style: styleVars.value,
-            'data-wf-sidebar': visible ? 'on' : 'off',
+            'data-wf-sidebar': 'on',
             'data-wf-collapsed': props.isCollapsed ? 'true' : 'false',
           },
           [
-            visible
-              ? h('div', {class: frostStyles.sidebarBackdropDecor, 'data-wf-sidebar-decor': 'true', 'aria-hidden': 'true'}, [
-                  h('div', {class: frostStyles.sidebarTopGlow}),
-                  !props.isCollapsed
-                    ? h('div', {class: frostStyles.sidebarTopRight}, [
-                        renderFrostCorner(h, uid, 'tr', SIDEBAR_TOP_RIGHT_ART, {
-                          svgClass: frostStyles.cornerSvg,
-                          specularClass: frostStyles.crackSpecular,
-                        }),
-                      ])
-                    : null,
-                  h('div', {class: frostStyles.sidebarBottomMist}),
-                  h('div', {class: frostStyles.sidebarBottomLeft}, [
-                    renderFrostCorner(h, uid, 'bl', SIDEBAR_BOTTOM_LEFT_ART, {
-                      svgClass: frostStyles.cornerSvg,
-                      specularClass: frostStyles.crackSpecular,
-                    }),
-                  ]),
-                  h(
+            h('div', {class: frostStyles.sidebarBackdropDecor, 'data-wf-sidebar-decor': 'true', 'aria-hidden': 'true'}, [
+              h('div', {class: frostStyles.sidebarGlassVeil}),
+              h('div', {class: frostStyles.sidebarTopGlow}),
+              expanded
+                ? h(
                     'div',
-                    {class: frostStyles.sidebarMotesBox},
-                    renderSnowFlakesLayer(h, SIDEBAR_MOTES, sidebarMoteStyles, reducedMotion.value),
-                  ),
-                  h('div', {class: frostStyles.sidebarIceRim}),
-                ])
-              : null,
+                    {class: frostStyles.sidebarTopSnowBox, 'data-wf-sidebar-top-snow': 'true'},
+                    renderSnowFlakesLayer(h, SIDEBAR_TOP_SNOW, sidebarTopSnowStyles, reducedMotion.value),
+                  )
+                : null,
+              expanded
+                ? h('div', {class: frostStyles.sidebarTopRight, 'data-wf-sidebar-corner': 'top-right'}, [
+                    renderFrostCorner(h, uid, 'tr', SIDEBAR_TOP_RIGHT_ART, cornerRenderOptions),
+                  ])
+                : null,
+              expanded
+                ? h('div', {class: frostStyles.sidebarCrystalAccent, 'data-wf-sidebar-crystal': 'true'}, [
+                    renderIceCrystal(h, uid, 'sb-accent', frostStyles.sidebarCrystalSvg),
+                  ])
+                : null,
+              h('div', {class: frostStyles.sidebarBottomMist}),
+              h('div', {class: frostStyles.sidebarBottomLeft, 'data-wf-sidebar-corner': 'bottom-left'}, [
+                renderFrostCorner(h, uid, 'bl', SIDEBAR_BOTTOM_LEFT_ART, cornerRenderOptions),
+              ]),
+              h(
+                'div',
+                {class: frostStyles.sidebarMotesBox},
+                renderSnowFlakesLayer(h, SIDEBAR_MOTES, sidebarMoteStyles, reducedMotion.value),
+              ),
+              h('div', {class: frostStyles.sidebarIceRim}),
+              h('div', {class: frostStyles.sidebarIceRimGlint}),
+            ]),
             context.slots.default?.(),
           ],
         );
@@ -244,10 +253,8 @@ export function apply(ctx: PluginContext): () => void {
         '--wf-sidebar-w': sidebarCollapsed.value ? '64px' : '256px',
       }));
 
-      return () => {
-        if (!snowVisible.value) return null;
-
-        return h(
+      return () =>
+        h(
           'div',
           {
             class: frostStyles.bgStage,
@@ -260,16 +267,10 @@ export function apply(ctx: PluginContext): () => void {
               h('div', {class: frostStyles.flankContent}, [
                 h('div', {class: frostStyles.flankAuroraLeft}),
                 h('div', {class: frostStyles.flankCornerTopLeft}, [
-                  renderFrostCorner(h, uid, 'lt', FLANK_TOP_LEFT_ART, {
-                    svgClass: frostStyles.cornerSvg,
-                    specularClass: frostStyles.crackSpecular,
-                  }),
+                  renderFrostCorner(h, uid, 'lt', FLANK_TOP_LEFT_ART, cornerRenderOptions),
                 ]),
                 h('div', {class: frostStyles.flankCornerBottomLeft}, [
-                  renderFrostCorner(h, uid, 'lb', FLANK_BOTTOM_LEFT_ART, {
-                    svgClass: frostStyles.cornerSvg,
-                    specularClass: frostStyles.crackSpecular,
-                  }),
+                  renderFrostCorner(h, uid, 'lb', FLANK_BOTTOM_LEFT_ART, cornerRenderOptions),
                 ]),
                 h(
                   'div',
@@ -289,16 +290,10 @@ export function apply(ctx: PluginContext): () => void {
               h('div', {class: frostStyles.flankContent}, [
                 h('div', {class: frostStyles.flankAuroraRight}),
                 h('div', {class: frostStyles.flankCornerTopRight}, [
-                  renderFrostCorner(h, uid, 'rt', FLANK_TOP_RIGHT_ART, {
-                    svgClass: frostStyles.cornerSvg,
-                    specularClass: frostStyles.crackSpecular,
-                  }),
+                  renderFrostCorner(h, uid, 'rt', FLANK_TOP_RIGHT_ART, cornerRenderOptions),
                 ]),
                 h('div', {class: frostStyles.flankCornerBottomRight}, [
-                  renderFrostCorner(h, uid, 'rb', FLANK_BOTTOM_RIGHT_ART, {
-                    svgClass: frostStyles.cornerSvg,
-                    specularClass: frostStyles.crackSpecular,
-                  }),
+                  renderFrostCorner(h, uid, 'rb', FLANK_BOTTOM_RIGHT_ART, cornerRenderOptions),
                 ]),
                 h(
                   'div',
@@ -315,11 +310,10 @@ export function apply(ctx: PluginContext): () => void {
             ]),
           ],
         );
-      };
     },
   });
 
-  /** 4. 设置页弹窗装饰：顶边积雪檐、上方轻雪带与左上/右下克制对角霜纹。 */
+  /** 4. 设置页弹窗装饰：顶边积雪檐、上方轻雪带与左上/右下克制对角微霜。 */
   const WinterFrostSettingsShell = defineComponent({
     name: 'WinterFrostSettingsShell',
     props: {
@@ -331,51 +325,46 @@ export function apply(ctx: PluginContext): () => void {
       const uid = `wf-md-${++instanceSeq}`;
       const styleVars = computed(() => buildStyleVars(props.isDark !== false));
 
-      return () => {
-        const visible = snowVisible.value;
-        return h(
+      return () =>
+        h(
           'div',
           {
             class: frostStyles.modalWrap,
             style: styleVars.value,
-            'data-wf-modal': visible ? 'on' : 'off',
+            'data-wf-modal': 'on',
           },
           [
-            visible
-              ? h(
-                  'div',
-                  {
-                    class: frostStyles.modalSnowField,
-                    'data-wf-modal-snow': 'true',
-                    'aria-hidden': 'true',
-                  },
-                  renderSnowFlakesLayer(h, MODAL_SNOW_FLAKES, modalSnowStyles, reducedMotion.value),
-                )
-              : null,
-            visible
-              ? h('div', {class: frostStyles.modalSnowCap, 'data-wf-modal-cap': 'true', 'aria-hidden': 'true'})
-              : null,
+            h(
+              'div',
+              {
+                class: frostStyles.modalSnowField,
+                'data-wf-modal-snow': 'true',
+                'aria-hidden': 'true',
+              },
+              renderSnowFlakesLayer(h, MODAL_SNOW_FLAKES, modalSnowStyles, reducedMotion.value),
+            ),
+            h(
+              'div',
+              {
+                class: frostStyles.modalSnowCap,
+                'data-wf-modal-cap': 'true',
+                'data-reduced-motion': reducedMotion.value ? 'true' : undefined,
+                'aria-hidden': 'true',
+              },
+              renderSnowCap(h, uid, 'mcap', MODAL_SNOW_DRIFT, snowCapRenderOptions),
+            ),
             context.slots.default?.(),
-            visible
-              ? h('div', {class: frostStyles.modalFrostOverlay, 'data-wf-modal-frost': 'true', 'aria-hidden': 'true'}, [
-                  h('div', {class: frostStyles.modalTopSheen}),
-                  h('div', {class: frostStyles.modalCornerTopLeft, 'data-wf-modal-corner': 'top-left'}, [
-                    renderFrostCorner(h, uid, 'tl', MODAL_TOP_LEFT_ART, {
-                      svgClass: frostStyles.cornerSvg,
-                      specularClass: frostStyles.crackSpecular,
-                    }),
-                  ]),
-                  h('div', {class: frostStyles.modalCornerBottomRight, 'data-wf-modal-corner': 'bottom-right'}, [
-                    renderFrostCorner(h, uid, 'br', MODAL_BOTTOM_RIGHT_ART, {
-                      svgClass: frostStyles.cornerSvg,
-                      specularClass: frostStyles.crackSpecular,
-                    }),
-                  ]),
-                ])
-              : null,
+            h('div', {class: frostStyles.modalFrostOverlay, 'data-wf-modal-frost': 'true', 'aria-hidden': 'true'}, [
+              h('div', {class: frostStyles.modalTopSheen}),
+              h('div', {class: frostStyles.modalCornerTopLeft, 'data-wf-modal-corner': 'top-left'}, [
+                renderFrostCorner(h, uid, 'tl', MODAL_TOP_LEFT_ART, cornerRenderOptions),
+              ]),
+              h('div', {class: frostStyles.modalCornerBottomRight, 'data-wf-modal-corner': 'bottom-right'}, [
+                renderFrostCorner(h, uid, 'br', MODAL_BOTTOM_RIGHT_ART, cornerRenderOptions),
+              ]),
+            ]),
           ],
         );
-      };
     },
   });
 
