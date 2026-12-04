@@ -1,0 +1,89 @@
+package com.summit.dp.remote.application;
+
+import com.summit.dp.remote.domain.repo.RemoteDeviceRepository;
+
+import org.springframework.stereotype.Component;
+
+/**
+ * 远程接入凭证的唯一提取与判定入口。
+ *
+ * <p><b>为什么必须只有一处</b>：REST 过滤器与 WebSocket 握手拦截器面对的是同一台后端、
+ * 同一批 token、同一份设备台账。判据一旦各写一份，加一条规则（例如作用域、租户、设备类型限制）
+ * 就必然漏掉一边 —— 而漏掉的那一边通常是 WS 这种不容易察觉的通道。因此这里统一承担三件事：
+ * ① 从请求里取原始凭证；② 用签名与有效期判定它是否可信；③ 回查设备台账判断是否仍然有权访问。</p>
+ *
+ * <p><b>两种调用方只差「凭证可以从哪里来」</b>：Servlet 过滤器的 GET 请求可从
+ * {@code access_token} 查询参数取（媒体地址无法自定义请求头）；WS 握手是 GET，
+ * 但浏览器与 App 的 WS 客户端同样无法稳定自定义请求头，也允许查询参数。这个差异由调用方
+ * 声明，<b>不改变其余判据</b>。</p>
+ *
+ * <p>可以取到凭证但校验失败时返回 {@code null}，不向调用方区分「签名错」「已过期」
+ * 「设备已撤销」，避免成为探测接口。</p>
+ */
+@Component
+public class RemoteCredentialResolver {
+
+    private static final String AUTHORIZATION = "Authorization";
+    private static final String BEARER_PREFIX = "Bearer ";
+
+    /** 媒体地址无法带请求头，查询参数是浏览器语义下唯一的传递方式。 */
+    public static final String ACCESS_TOKEN_PARAM = "access_token";
+
+    private final RemoteTokenService tokenService;
+    private final RemoteDeviceRepository deviceRepository;
+
+    public RemoteCredentialResolver(RemoteTokenService tokenService, RemoteDeviceRepository deviceRepository) {
+        this.tokenService = tokenService;
+        this.deviceRepository = deviceRepository;
+    }
+
+    /**
+     * 解析并校验凭证：签名有效、未过期，且设备仍在台账中。
+     *
+     * @param authorizationHeader {@code Authorization} 头的原始值，可为 null
+     * @param queryToken          {@code access_token} 查询参数的值，可为 null；
+     *                            不允许查询凭证的场景传 null 即可
+     * @return 通过全部判据时为对应设备，否则为 null
+     */
+    public RemoteToken resolve(String authorizationHeader, String queryToken) {
+        String raw = bearerToken(authorizationHeader);
+        if (raw == null) {
+            raw = queryToken;
+        }
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        RemoteToken token;
+        try {
+            token = tokenService.resolve(raw.trim());
+        } catch (RuntimeException e) {
+            // 签名不符 / 过期 / 结构非法都归到「无效凭证」，不向调用方泄露是哪一种。
+            return null;
+        }
+        return token == null || deviceRepository.findById(token.deviceId()).isEmpty() ? null : token;
+    }
+
+    /** 从 {@code key=value&...} 形式的查询串里取指定参数；取不到或值为空返回 null。 */
+    public static String queryParam(String query, String name) {
+        if (query == null || query.isBlank()) {
+            return null;
+        }
+        for (String pair : query.split("&")) {
+            int eq = pair.indexOf('=');
+            if (eq > 0 && name.equals(pair.substring(0, eq))) {
+                String value = pair.substring(eq + 1);
+                return value.isBlank() ? null : value;
+            }
+        }
+        return null;
+    }
+
+    /** 只认 {@code Bearer } 前缀；其余形态一律当作没有凭证。 */
+    private static String bearerToken(String header) {
+        if (header == null || !header.startsWith(BEARER_PREFIX)) {
+            return null;
+        }
+        String value = header.substring(BEARER_PREFIX.length()).trim();
+        return value.isEmpty() ? null : value;
+    }
+}
