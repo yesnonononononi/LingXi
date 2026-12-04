@@ -17,6 +17,6 @@ export class WorkspaceAPI {
   }
 
   static async del(id: number | string): Promise<Result<void>> {
-    return http.get<any, Result<void>>(`/workspace/del?id=${id}`);
+    return http.delete<any, Result<void>>(`/workspace/del?id=${id}`);
   }
 }

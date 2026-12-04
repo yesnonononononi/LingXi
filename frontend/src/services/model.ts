@@ -32,7 +32,7 @@ export class ModelAPI {
   }
 
   static async deleteById(id: number | string): Promise<Result<void>> {
-    return http.get<any, Result<void>>(`/model/del?id=${id}`);
+    return http.delete<any, Result<void>>(`/model/del?id=${id}`);
   }
 
   /**

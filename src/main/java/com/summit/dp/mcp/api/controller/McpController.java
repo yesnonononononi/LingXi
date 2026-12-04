@@ -51,7 +51,8 @@ public class McpController {
         return service.update(command);
     }
 
-    @GetMapping("/del/{id}")
+    /** 删除 MCP 服务；只接受 DELETE 的理由见 {@code AgentController#delById}。 */
+    @DeleteMapping("/del/{id}")
     public Result<Void> delById(@PathVariable Long id) {
         return service.delById(id);
     }

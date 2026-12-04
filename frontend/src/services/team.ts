@@ -24,9 +24,9 @@ export class TeamAPI {
     return http.post<any, Result<void>>('/team/update', data);
   }
 
-  /** 删除 Team 团队 (GET /team/del/{id}) */
+  /** 删除 Team 团队 (DELETE /team/del/{id})；写操作不用 GET。 */
   static async delById(id: number | string): Promise<Result<void>> {
-    return http.get<any, Result<void>>(`/team/del/${id}`);
+    return http.delete<any, Result<void>>(`/team/del/${id}`);
   }
 }
 

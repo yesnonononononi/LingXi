@@ -45,7 +45,8 @@ public class ModelController {
         return modelService.findById(id);
     }
 
-    @GetMapping("/del")
+    /** 删除模型配置；只接受 DELETE 的理由见 {@code AgentController#delById}。 */
+    @DeleteMapping("/del")
     public Result<Void> delById(Long id){
         return modelService.del(id);
     }

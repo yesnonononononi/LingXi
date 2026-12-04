@@ -87,8 +87,11 @@ public class RemoteAuthFilter extends OncePerRequestFilter {
      * 取请求携带的凭证。
      *
      * <p>优先读 {@code Authorization} 头；GET 请求额外接受 {@code access_token} 查询参数 ——
-     * {@code <img src>} 与下载链接无法自定义请求头，这是浏览器语义下唯一的传递方式。
-     * 代价是凭证会出现在访问日志与 Referer 里，因此只对 GET 开放，且不再扩大范围。</p>
+     * {@code <img src>} 与下载链接无法自定义请求头，这是浏览器语义下唯一的传递方式。</p>
+     *
+     * <p>代价是凭证会出现在访问日志与 Referer 里，因此这个参数<b>只对 GET 生效</b>：
+     * 写操作一律不是 GET，即使凭证落到攻击者手里，也无法用 {@code <img src>} 这种
+     * 不带请求头、不读响应的方式触发副作用。放开本参数前必须先确认目标端点只读。</p>
      */
     private RemoteToken resolve(HttpServletRequest request) {
         String raw = bearerToken(request);

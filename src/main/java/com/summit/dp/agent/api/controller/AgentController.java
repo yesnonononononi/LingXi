@@ -44,7 +44,14 @@ public class AgentController {
         return service.update(command);
     }
 
-    @GetMapping("/del/{id}")
+    /**
+     * 删除 Agent。
+     *
+     * <p>只接受 DELETE：远程接入层对 GET 放行 {@code access_token} 查询参数（媒体地址无法带请求头），
+     * 删除若是 GET，凭证泄露后任何网页都能用一张 {@code <img src>} 完成删除且无需读响应；
+     * 反过来，预加载与爬虫也会顺着 GET 删库。写操作的方法语义必须由路由保证。</p>
+     */
+    @DeleteMapping("/del/{id}")
     public Result<Void> delById(@PathVariable Long id) {
         return service.delById(id);
     }

@@ -232,9 +232,9 @@ export class AgentAPI {
     return http.post<any, Result<void>>('/agent/update', data);
   }
 
-  /** 删除 Agent (GET /agent/del/{id}) */
+  /** 删除 Agent (DELETE /agent/del/{id})；写操作不用 GET，见后端 delById 注释。 */
   static async delById(id: number | string): Promise<Result<void>> {
-    return http.get<any, Result<void>>(`/agent/del/${id}`);
+    return http.delete<any, Result<void>>(`/agent/del/${id}`);
   }
 
   /** 批量设置基座模型 (POST /agent/batch/model)，返回实际更新条数 */

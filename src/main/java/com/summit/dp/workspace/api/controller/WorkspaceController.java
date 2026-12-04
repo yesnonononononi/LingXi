@@ -43,8 +43,14 @@ public class WorkspaceController {
         return workspaceService.add(toCommand(request));
     }
 
+    /**
+     * 删除工作空间（保留 query 参数形态以维持既有契约）。
+     *
+     * <p>只接受 DELETE：远程接入层对 GET 放行 {@code access_token}，
+     * 删除若为 GET，一张 {@code <img src>} 就能完成删除。理由同 {@code AgentController#delById}。</p>
+     */
     @Operation(summary = "删除工作空间 (QueryParam)")
-    @GetMapping("/del")
+    @DeleteMapping("/del")
     public Result<Void> del(@RequestParam("id") Long id) {
         return workspaceService.del(id);
     }

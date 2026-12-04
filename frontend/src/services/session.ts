@@ -141,7 +141,7 @@ export class SessionAPI {
    * 变成「失败」，而服务端可能已经删完了。</p>
    */
   static async del(id: number | string): Promise<Result<void>> {
-    return http.get<any, Result<void>>(`/session/del?id=${id}`, { timeout: TREE_DELETE_TIMEOUT_MS });
+    return http.delete<any, Result<void>>(`/session/del?id=${id}`, { timeout: TREE_DELETE_TIMEOUT_MS });
   }
 
   /**

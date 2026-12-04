@@ -100,9 +100,9 @@ export class McpAPI {
     });
   }
 
-  /** 删除 MCP 服务 (GET /mcp/del/{id}) */
+  /** 删除 MCP 服务 (DELETE /mcp/del/{id})；写操作不用 GET。 */
   static async delById(id: number | string): Promise<Result<void>> {
-    return http.get<any, Result<void>>(`/mcp/del/${id}`);
+    return http.delete<any, Result<void>>(`/mcp/del/${id}`);
   }
 
   /** 为已保存的服务发起 OAuth 授权 (POST /mcp/oauth/authorize/{id})，返回要打开的授权地址 */

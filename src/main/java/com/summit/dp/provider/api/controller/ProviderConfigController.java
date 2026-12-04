@@ -38,7 +38,8 @@ public class ProviderConfigController {
         return service.update(toCommand(request));
     }
 
-    @GetMapping("/del/{id}")
+    /** 删除模型服务商；只接受 DELETE 的理由见 {@code AgentController#delById}。 */
+    @DeleteMapping("/del/{id}")
     public Result<Void> delById(@PathVariable Long id) {
         return service.del(id);
     }
