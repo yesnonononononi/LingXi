@@ -43,7 +43,12 @@ const canRunNow = computed(() => !props.task.running && props.task.status === 'A
           <h3 class="text-sm font-semibold text-lx-primary truncate">
             {{ task.title || task.inputText }}
           </h3>
-          <p class="text-[11px] text-lx-tertiary mt-1 whitespace-pre-wrap break-words">{{ task.inputText }}</p>
+          <!--
+            指令长度不受控：定时任务的 Prompt 常带整段流程与路径，不封顶时详情卡随指令一起长高，
+            把下方的审计会话和整个 680px 弹窗一起撑爆。改成固定高度滚动框，只让指令自己滚。
+            `overscroll-contain`：滚到底不要把滚动链交给外层弹窗，否则审计列表会跟着跳。
+          -->
+          <p class="text-[11px] text-lx-tertiary mt-1 max-h-60 overflow-y-auto overscroll-contain scrollbar-thin whitespace-pre-wrap break-words pr-1">{{ task.inputText }}</p>
         </div>
         <div class="flex shrink-0 items-center gap-1.5">
           <button
