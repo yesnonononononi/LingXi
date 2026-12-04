@@ -54,12 +54,14 @@ class MemoryWikiPromptTest {
     }
 
     @Test
-    @DisplayName("未指定项目时保留「可以继续交流」的出口")
-    void unselectedProjectKeepsAnExit() {
+    @DisplayName("未指定项目时整段记忆规则不下发，避免诱导模型调用必然被拒的 wiki 工具")
+    void unselectedProjectCarriesNoWikiRules() {
         String prompt = builder().buildRootPrompt("角色规则", null, null, writableSpec());
 
-        assertTrue(prompt.contains("可以继续交流"), prompt);
-        assertFalse(prompt.contains("项目 wiki 目录"), prompt);
+        // 项目 wiki 与工作记忆都不存在：规则段整段丢弃，只剩全局规则、产品段与角色职责。
+        assertEquals("固定全局规则\n\n" + PRODUCT_SECTIONS + "\n\n角色规则", prompt);
+        assertFalse(prompt.contains("三层记忆"), prompt);
+        assertFalse(prompt.contains("write_wiki"), prompt);
     }
 
     @Test
