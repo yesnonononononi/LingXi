@@ -39,7 +39,11 @@ const canRunNow = computed(() => !props.task.running && props.task.status === 'A
   <div class="col-span-7 overflow-y-auto pl-1 flex flex-col gap-4 text-xs">
     <div class="rounded-xl border border-lx-border-subtle p-4 space-y-3 bg-lx-surface-elevated">
       <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0">
+        <!--
+          `flex-1`：本行是 `justify-between`，没有它这块按内容收缩，指令只占左边一小条，
+          右边留出大片空白（滚动条也悬在中间）。填满除按钮组之外的剩余宽度。
+        -->
+        <div class="min-w-0 flex-1">
           <h3 class="text-sm font-semibold text-lx-primary truncate">
             {{ task.title || task.inputText }}
           </h3>
