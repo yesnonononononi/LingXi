@@ -327,6 +327,7 @@ import PastedDocumentPreviewModal from './PastedDocumentPreviewModal.vue';
 import UserLineReviewSet from './UserLineReviewSet.vue';
 import type {PastedDocument} from '../../utils/pastedDocument';
 import {parseUserMessageParts} from '../../utils/userMessageParts';
+import {mediaUrl} from '../../utils/apiToken';
 import {MESSAGE_ID_ATTR, MESSAGE_ROLE_ATTR} from '../../utils/contextMenu';
 
 const props = defineProps<{
@@ -385,7 +386,9 @@ const originTagViews = computed(() => {
   }
   return views;
 });
-const userImageUrls = computed(() => props.message.imageUrls ?? (props.message.imageUrl ? [props.message.imageUrl] : []));
+const userImageUrls = computed(() => (props.message.imageUrls ?? (props.message.imageUrl ? [props.message.imageUrl] : []))
+  // 历史里的地址可能带着配对当时的凭证落库，换密钥后那串已经失效；媒体地址统一由 mediaUrl 重新配凭证。
+  .map(mediaUrl));
 /**
  * 用户消息正文的片段集合：按来源格式分派渲染器（见 `utils/userMessageParts.ts`）。
  *

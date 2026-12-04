@@ -1,5 +1,5 @@
 import {getApiBaseUrl} from '../utils/apiConfig';
-import {withAuthHeaders} from '../utils/apiToken';
+import {authFetch} from '../utils/apiToken';
 import {type RawSseEvent, readSseStream} from './sse';
 
 /** 应用只持有一条连接；所有重试与心跳计时都随关闭一起清理。 */
@@ -43,8 +43,8 @@ export class ApplicationEventStream {
     this.refreshHeartbeat(controller);
 
     try {
-      const response = await fetch(`${getApiBaseUrl()}/application/events`, {
-        headers: await withAuthHeaders({Accept: 'text/event-stream'}),
+      const response = await authFetch(`${getApiBaseUrl()}/application/events`, {
+        headers: {Accept: 'text/event-stream'},
         signal: controller.signal,
       });
       if (!response.ok || !response.body || !response.headers.get('content-type')?.includes('text/event-stream')) {

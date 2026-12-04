@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {ref} from 'vue';
 import type {ReadToolImage} from '../../utils/readImageTools';
-import {resolveApiUrl} from '../../utils/apiConfig';
+import {mediaUrl} from '../../utils/apiToken';
 import {t} from '../../i18n';
 import CollapseTransition from '../common/CollapseTransition.vue';
 
@@ -10,7 +10,7 @@ const expanded = ref(true);
 const failedImages = ref<Record<string, boolean>>({});
 const selected = ref<ReadToolImage | null>(null);
 const preview = ref<HTMLDialogElement | null>(null);
-const imageUrl = (image: ReadToolImage) => resolveApiUrl(`/a/images/${props.sessionId}/${image.imageId}.${image.ext}`);
+const imageUrl = (image: ReadToolImage) => mediaUrl(`/a/images/${props.sessionId}/${image.imageId}.${image.ext}`);
 const openPreview = (image: ReadToolImage) => {
   selected.value = image;
   preview.value?.showModal();

@@ -3,7 +3,7 @@
 import {computed} from 'vue';
 import MarkdownRenderer from './MarkdownRenderer.vue';
 import MessageImage from './MessageImage.vue';
-import {resolveApiUrl} from '../../utils/apiConfig';
+import {mediaUrl} from '../../utils/apiToken';
 import {t} from '../../i18n';
 import type {ChatMessageBodySlotProps} from '../../types/chatMessageSlots';
 
@@ -25,7 +25,7 @@ const revealInitial = computed(() => isStreaming.value && !props.message.turnSta
   />
   <div v-if="props.message.responseImageUrls?.length" class="flex flex-wrap gap-3" data-testid="response-images">
     <MessageImage v-for="(url, index) in props.message.responseImageUrls" :key="url"
-      :src="url.startsWith('/') ? resolveApiUrl(url) : url"
+      :src="mediaUrl(url)"
       :alt="t('chat.message.generatedImageIndex', {index: index + 1})" />
   </div>
 </template>

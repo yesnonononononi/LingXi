@@ -1,0 +1,56 @@
+/**
+ * `utils/apiToken.ts` 的媒体地址单测。
+ *
+ * <p>守的是一条契约：<b>媒体地址只有一个出口</b>，凭证由它附加、随凭证换新而重算。
+ * 这类判据一旦散回各组件手写，漏一处就是一片裂图，因此这里把边界值钉死。</p>
+ *
+ * <p>凭证缓存在模块里，所以每个用例结束都要 {@code resetApiToken}，
+ * 否则前一个用例的凭证会串到下一个。</p>
+ */
+
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {loadApiToken, mediaUrl, resetApiToken} from '../src/utils/apiToken';
+
+/** 造一个桌面端桥接：`authToken` 每次返回当前值，模拟主进程按需读盘。 */
+function stubBridge(initial: string): {set: (next: string) => void} {
+  let current = initial;
+  (globalThis as unknown as {window: unknown}).window = {
+    electronAPI: {authToken: async () => current},
+  };
+  return {set: (next: string) => { current = next; }};
+}
+
+test('MT-1 非本后端地址原样返回：内联图、blob 预览、外部图床都不加参数也不拼基址', () => {
+  stubBridge('t1');
+  resetApiToken();
+  for (const raw of [
+    'data:image/png;base64,YQ==',
+    'blob:http://localhost:5173/8b1c',
+    'https://cdn.example.com/a.png',
+    '',
+  ]) {
+    assert.equal(mediaUrl(raw), raw);
+  }
+});
+
+test('MT-2 取到凭证后，相对路径拼基址并附加 access_token', async () => {
+  stubBridge('tok');
+  resetApiToken();
+  await loadApiToken();
+
+  const url = mediaUrl('/a/images/42/abc.png');
+  assert.ok(url.startsWith('http://localhost:8088/a/images/42/abc.png'), url);
+  assert.match(url, /[?&]access_token=tok$/);
+});
+
+test('MT-3 已有 access_token 的地址只替换不放第二个，其余查询参数保留', async () => {
+  stubBridge('fresh');
+  resetApiToken();
+  await loadApiToken();
+
+  const url = mediaUrl('http://localhost:8088/a/images/1/a.png?access_token=stale&size=2');
+  assert.equal((url.match(/access_token=/g) ?? []).length, 1, url);
+  assert.match(url, /access_token=fresh/);
+  assert.match(url, /size=2/, '其余查询参数必须保留');
+});

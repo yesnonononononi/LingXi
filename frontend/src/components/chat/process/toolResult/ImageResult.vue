@@ -19,7 +19,7 @@ import {computed} from 'vue';
 import type {ToolResultRenderContext} from './toolResultRenderers';
 import {resolveReadToolImages} from '../../../../utils/readImageTools';
 import {fieldBool, fieldText} from '../../../../utils/toolResultFields';
-import {resolveApiUrl} from '../../../../utils/apiConfig';
+import {mediaUrl} from '../../../../utils/apiToken';
 import {t} from '../../../../i18n';
 import ReadImageToolGroup from '../../ReadImageToolGroup.vue';
 import TextResult from './TextResult.vue';
@@ -37,7 +37,7 @@ const generated = computed(() => {
   const url = fieldText(props.payload.json, 'previewUrl');
   if (!url) return null;
   return {
-    src: url.startsWith('/') ? resolveApiUrl(url) : url,
+    src: mediaUrl(url),
     path: fieldText(props.payload.json, 'path'),
     size: fieldText(props.payload.json, 'size'),
   };

@@ -2,7 +2,7 @@ import http from './interceptor';
 import type { Result } from './types';
 import type { SessionVO } from '../types/chat';
 import type { ScheduledTaskCommand, ScheduledTaskVO } from '../types/scheduledTask';
-import { getApiBaseUrl } from '../utils/apiConfig';
+import { mediaUrl } from '../utils/apiToken';
 
 /**
  * 定时任务的 HTTP 入口。
@@ -63,6 +63,6 @@ export class ScheduledTaskAPI {
 
   /** 附件直链：交给 `<img src>` 拉取，因此返回的是完整 URL，不是响应体。 */
   static attachmentUrl(id: string, attachmentId: string): string {
-    return `${getApiBaseUrl()}/scheduled-tasks/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`;
+    return mediaUrl(`/scheduled-tasks/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`);
   }
 }

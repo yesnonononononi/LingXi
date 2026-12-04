@@ -3,8 +3,8 @@ import type {Result} from './types';
 import type {AgentBatchModelRequest, AgentVO, ChatAcceptance, ChatCommandReceipt, CreateAgentRequest, PageResult, PendingTaskSnapshot, PendingTaskUpdate} from '../types/chat';
 import {isOk, toPositiveInt} from '../utils/api';
 import {toServerSessionId} from '../utils/ids';
-import {getApiBaseUrl, resolveApiUrl} from '../utils/apiConfig';
-import {appendAccessToken, withAuthHeaders} from '../utils/apiToken';
+import {getApiBaseUrl} from '../utils/apiConfig';
+import {authFetch, mediaUrl} from '../utils/apiToken';
 import {t} from '../i18n';
 import type {ChatCommand} from './dto/chat_command';
 import {toSubmitMode} from '../utils/chatCommand';
@@ -105,8 +105,8 @@ export class AgentAPI {
   }
 
   static async resendCommand(command: ChatCommand, signal?: AbortSignal): Promise<Result<ChatAcceptance>> {
-    const response = await fetch(`${getApiBaseUrl()}/a/completion/resend`, {
-      method: 'POST', headers: await withAuthHeaders({Accept: 'application/json'}), body: toChatForm(command), signal,
+    const response = await authFetch(`${getApiBaseUrl()}/a/completion/resend`, {
+      method: 'POST', headers: {Accept: 'application/json'}, body: toChatForm(command), signal,
     });
     if (!response.ok) throw new Error(t('chat.controls.resendFailed'));
     return response.json() as Promise<Result<ChatAcceptance>>;
@@ -114,9 +114,9 @@ export class AgentAPI {
 
   /** 空闲时返回轮次 ID，繁忙时返回待发送 ID。 */
   static async acceptCommand(form: ChatCommand, signal?: AbortSignal): Promise<Result<ChatCommandReceipt>> {
-    const response = await fetch(`${getApiBaseUrl()}/a/completion/commands`, {
+    const response = await authFetch(`${getApiBaseUrl()}/a/completion/commands`, {
       method: 'POST',
-      headers: await withAuthHeaders({Accept: 'application/json'}),
+      headers: {Accept: 'application/json'},
       body: toChatForm(form),
       signal,
     });
@@ -187,8 +187,8 @@ export class AgentAPI {
 
   /** 排队附件的懒加载地址（`<img src>` 用，直接返回完整 URL，凭证走查询参数）。 */
   static pendingAttachmentUrl(sessionId: string, pendingId: string, attachmentId: string): string {
-    return appendAccessToken(resolveApiUrl(`/a/completion/${sessionId}/pending/${encodeURIComponent(pendingId)}`
-      + `/attachments/${encodeURIComponent(attachmentId)}`));
+    return mediaUrl(`/a/completion/${sessionId}/pending/${encodeURIComponent(pendingId)}`
+      + `/attachments/${encodeURIComponent(attachmentId)}`);
   }
 
   /**
@@ -205,9 +205,9 @@ export class AgentAPI {
    * <p>不回放历史：只投递挂上之后的事件，切走期间的缺口由会话历史接口对齐。</p>
    */
   static async subscribeSessionEvents(sessionId: string | number, signal?: AbortSignal): Promise<Response> {
-    return fetch(`${getApiBaseUrl()}/a/completion/${sessionId}/events`, {
+    return authFetch(`${getApiBaseUrl()}/a/completion/${sessionId}/events`, {
       method: 'GET',
-      headers: await withAuthHeaders({Accept: 'text/event-stream'}),
+      headers: {Accept: 'text/event-stream'},
       signal,
     });
   }

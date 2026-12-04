@@ -1,7 +1,7 @@
 import http from './interceptor';
 import type {Result} from './types';
-import {getApiBaseUrl, resolveApiUrl} from '../utils/apiConfig';
-import {appendAccessToken, withAuthHeaders} from '../utils/apiToken';
+import {getApiBaseUrl} from '../utils/apiConfig';
+import {authFetch, mediaUrl} from '../utils/apiToken';
 
 /**
  * 会话草稿（正文 + 图片引用）的接口层。
@@ -53,19 +53,18 @@ export async function saveDraft(sessionId: string, draft: SessionDraftPayload): 
  */
 export function flushDraft(sessionId: string, draft: SessionDraftPayload): void {
   try {
-    // 凭证必须先取到手再加头：这条路径不经过 axios 拦截器，fetch 是裸的。
-    void withAuthHeaders({'Content-Type': 'application/json'}).then((headers) => fetch(
-      `${getApiBaseUrl()}${draftPath(sessionId)}`,
-      {
-        method: 'PUT',
-        keepalive: true,
-        headers,
-        body: JSON.stringify({
-          text: draft.text,
-          images: draft.images.map(image => ({id: image.id, name: image.name})),
-        }),
-      },
-    ));
+    // 凭证与 401 重放统一由 authFetch 负责：这条路径不经过 axios 拦截器，fetch 是裸的。
+    void authFetch(`${getApiBaseUrl()}${draftPath(sessionId)}`, {
+      method: 'PUT',
+      keepalive: true,
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        text: draft.text,
+        images: draft.images.map(image => ({id: image.id, name: image.name})),
+      }),
+    }).catch((error) => {
+      console.error('关闭前保存草稿失败:', error);
+    });
   } catch (error) {
     console.error('关闭前保存草稿失败:', error);
   }
@@ -89,7 +88,7 @@ export async function uploadDraftImage(sessionId: string, file: File): Promise<R
  */
 export async function fetchDraftImageFile(sessionId: string, image: DraftImageRef): Promise<File | null> {
   try {
-    const response = await fetch(draftImageUrl(sessionId, image.id), {headers: await withAuthHeaders()});
+    const response = await authFetch(draftImageUrl(sessionId, image.id));
     if (!response.ok) {
       console.warn('读取草稿图片失败: id=' + image.id + ', status=' + response.status);
       return null;
@@ -108,10 +107,8 @@ export async function fetchDraftImageFile(sessionId: string, image: DraftImageRe
  * <p>乐观气泡也用它而不是本地 objectURL：本地地址会随输入区清空被 revoke，
  * 气泡随即裂图；服务端地址跨对账一直有效。</p>
  *
- * <p>带 {@code access_token}：{@code <img>} 无法自定义请求头，而后端对媒体接口同样要求鉴权，
- * 这是浏览器语义下唯一的传递方式。</p>
+ * <p>凭证由 {@link mediaUrl} 统一附加：{@code <img>} 无法自定义请求头，查询参数是唯一的传递方式。</p>
  */
 export function draftImageUrl(sessionId: string, imageId: string): string {
-  return appendAccessToken(resolveApiUrl(
-    `/session/${encodeURIComponent(sessionId)}/draft/images/${encodeURIComponent(imageId)}`));
+  return mediaUrl(`/session/${encodeURIComponent(sessionId)}/draft/images/${encodeURIComponent(imageId)}`);
 }

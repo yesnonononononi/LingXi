@@ -1,8 +1,8 @@
-import type {AxiosError} from 'axios';
+import type {AxiosError, InternalAxiosRequestConfig} from 'axios';
 import axios from 'axios';
 import {isOk} from '../utils/api';
 import {getApiBaseUrl} from '../utils/apiConfig';
-import {loadApiToken} from '../utils/apiToken';
+import {loadApiToken, refreshApiToken} from '../utils/apiToken';
 import {t} from '../i18n';
 
 /**
@@ -170,7 +170,7 @@ export function toApiError(error: unknown): ApiError {
 export const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
 
 // 创建 axios 实例
-// 本地单实例（HC-1）：无认证头、无 401 跳转；支持动态服务地址寻址（桌面端直连、Web走配置或代理）。
+// 本地单实例（HC-1）：支持动态服务地址寻址（桌面端直连、Web走配置或代理）。
 // 不设默认 Content-Type：由 axios 按请求体类型自行判定。
 // 若在此写死 application/json，axios 会把 FormData 拍平成 JSON 字符串（见其 transformRequest），
 // 导致 chat 端点的 multipart 请求变成 application/json，命中后端的 consumes 断言失败。
@@ -191,13 +191,38 @@ http.interceptors.request.use(async (config) => {
   return config;
 });
 
+/** 已经被 401 自愈重放过一次的请求标记：凭证确实无效时不能无限重放。 */
+const RETRIED_401 = '__lxRetried401';
+
+/**
+ * 401 自愈：后端重建密钥后旧凭证立刻全线失效，重取一次就能恢复，不必让用户重启应用。
+ *
+ * <p>只重放一次：{@link refreshApiToken} 只在拿到**与旧值不同**的新凭证时才返回 true，
+ * 因此「这台设备本来就没有有效凭证」（尚未配对、已被撤销）不会被反复重放。</p>
+ */
+async function retryAfterTokenRefresh(config: InternalAxiosRequestConfig & Record<string, unknown>): Promise<unknown> {
+  if (config[RETRIED_401] || !(await refreshApiToken())) {
+    throw new ApiError('unauthorized', describeKind('unauthorized'), {status: 401});
+  }
+  config[RETRIED_401] = true;
+  const token = await loadApiToken();
+  if (token) {
+    config.headers.set('Authorization', `Bearer ${token}`);
+  }
+  return http.request(config);
+}
+
 // 响应拦截器：统一解包，调用方拿到的直接是 {code, data, errMsg}；
 // 失败统一 reject 一个带 `kind` 的 ApiError，调用方据此区分 403/404/500/网络。
 http.interceptors.response.use(
   (response) => {
     return response.data;
   },
-  (error) => {
+  async (error) => {
+    const config = (error as AxiosError)?.config;
+    if (config && (error as AxiosError).response?.status === 401) {
+      return retryAfterTokenRefresh(config as InternalAxiosRequestConfig & Record<string, unknown>);
+    }
     return Promise.reject(toApiError(error));
   }
 );
