@@ -42,6 +42,7 @@
       @openSettingsTab="handleOpenSettingsTab"
       @openModels="handleOpenModels"
       @toggleTheme="handleToggleTheme"
+      @openScheduledTasks="isScheduledTasksModalOpen = true"
     />
 
     <!-- 主对话聊天视窗区域 (包含左侧根会话区域 + 右侧子会话面板) -->

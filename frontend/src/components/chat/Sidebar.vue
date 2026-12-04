@@ -58,6 +58,8 @@ const emit = defineEmits<{
   (e: 'openSettingsTab', tab: string): void;
   (e: 'openModels'): void;
   (e: 'toggleTheme'): void;
+  /** 打开定时任务管理面板（全局管理面，不依赖当前会话）。 */
+  (e: 'openScheduledTasks'): void;
 }>();
 
 /**
@@ -73,6 +75,23 @@ defineSlots<{
 
 const { isDark: themeIsDark } = useTheme();
 const isDark = computed(() => themeIsDark.value);
+
+/**
+ * 一级入口按钮的统一几何：整宽 + 内容居中。
+ *
+ * <p>宽度占满、文字居中由这里一处决定，两个按钮只共用同一个常量，避免各自再写一套类名
+ * 出现「一个铺满、一个居中偏左」的错位。</p>
+ */
+const ENTRY_BUTTON_CLASS =
+  'w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium ' +
+  'transition-colors cursor-pointer border';
+
+/** 入口按钮配色随主题切换（暗色用 desaturate 后的 hover 面，亮色用 active 面，与侧栏其它行一致）。 */
+const entryButtonTone = computed(() =>
+  isDark.value
+    ? 'border-lx-border-subtle text-lx-secondary hover:text-lx-primary-soft hover:bg-lx-surface-hover'
+    : 'border-lx-border text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-active/60'
+);
 
 // 搜索过滤状态
 const isFilterOpen = ref(false);
@@ -436,26 +455,14 @@ onBeforeUnmount(() => {
       <AppMenuBar v-if="!isCollapsed" :groups="menuBarGroups" class="ml-1" />
     </div>
 
-    <!-- Logo 行：内容区第一行（条带下方），左对齐。整行是新会话入口 ——
-         独立的「新会话」按钮撤掉后功能收回到这里：点一下回到当前工作区的空白主界面
-         （幂等取草稿会话），输入框顶部随之露出项目下拉框。
-         收起态放不下文字，只留居中的 Logo 图标按钮。 -->
+    <!-- Logo 行：内容区第一行（条带下方），左对齐，**纯展示**。
+         它曾经整行都是新会话入口，现在入口下移到下方的两个整宽按钮，Logo 不再可点：
+         同一区域并排放两个语义相同的入口会让人猜「点哪个才算新建」。 -->
     <div
       class="shrink-0 pt-1 pb-2 flex items-center"
       :class="isCollapsed ? 'px-2 justify-center' : 'px-3'"
     >
-      <button
-        type="button"
-        data-slot="sidebar-new-session"
-        :title="t('chat.sidebar.newChat')"
-        :aria-label="t('chat.sidebar.newChat')"
-        :class="[
-          'flex items-center gap-2 rounded-xl transition-colors cursor-pointer',
-          isCollapsed ? 'p-1' : '-mx-1 px-1 py-0.5',
-          isDark ? 'hover:bg-lx-surface-hover' : 'hover:bg-lx-surface-active/70'
-        ]"
-        @click="emit('newSession', activeWorkspaceId)"
-      >
+      <div class="flex items-center gap-2 p-1">
         <img :src="logoUrl" alt="LingXi" class="h-8 w-8 object-contain drop-shadow-sm" />
         <span
           v-if="!isCollapsed"
@@ -463,6 +470,39 @@ onBeforeUnmount(() => {
         >
           LingXi
         </span>
+      </div>
+    </div>
+
+    <!-- 主入口按钮组（新建会话 / 定时任务）：整宽 + 文字居中，作为侧栏的一级动作。
+         收起态只有 64px 宽，塞不下这两个词，直接不渲染（图标化会让两个入口都猜不出语义）。 -->
+    <div v-if="!isCollapsed" class="shrink-0 px-3 pb-2 space-y-1">
+      <button
+        type="button"
+        data-slot="sidebar-new-session"
+        data-entry="new-session"
+        :title="t('chat.sidebar.newChat')"
+        :class="[ENTRY_BUTTON_CLASS, entryButtonTone]"
+        @click="emit('newSession', activeWorkspaceId)"
+      >
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 5v14M5 12h14"/>
+        </svg>
+        <span class="truncate">{{ t('chat.sidebar.newChat') }}</span>
+      </button>
+
+      <button
+        type="button"
+        data-slot="sidebar-scheduled-tasks"
+        data-entry="scheduled-tasks"
+        :title="t('chat.sidebar.scheduledTasks')"
+        :class="[ENTRY_BUTTON_CLASS, entryButtonTone]"
+        @click="emit('openScheduledTasks')"
+      >
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9" stroke-width="1.8"/>
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 7.5V12l3 1.8"/>
+        </svg>
+        <span class="truncate">{{ t('chat.sidebar.scheduledTasks') }}</span>
       </button>
     </div>
 
