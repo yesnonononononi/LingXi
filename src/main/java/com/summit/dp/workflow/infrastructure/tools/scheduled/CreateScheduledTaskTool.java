@@ -102,8 +102,8 @@ import java.util.Map;
             },
             "targetSuccessCount": {
               "type": "integer",
-              "minimum": 1,
-              "description": "累计成功多少次后任务自动结束；省略表示一直跑。"
+              "minimum": 0,
+              "description": "累计成功多少次后任务自动结束；0 或省略表示不限次数（一直跑）。"
             },
             "maxConsecutiveRetries": {
               "type": "integer",

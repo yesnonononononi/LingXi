@@ -23,6 +23,7 @@ public record ScheduledTaskCommand(
         /** cron 的业务时区标识，留空取运行环境时区。 */
         String timezone,
         Integer retryIntervalPercent,
+        /** 目标成功次数；{@code null} 或非正数都表示不限次数。 */
         Integer targetSuccessCount,
         Integer maxConsecutiveRetries,
         Boolean runImmediately

@@ -360,7 +360,9 @@ public class ScheduledTaskService {
         }
         Integer targetSuccess = command.targetSuccessCount();
         if (targetSuccess != null && targetSuccess < 1) {
-            throw new ClientException("目标成功次数必须大于等于 1，不限制请留空");
+            // 非正数即「不限次数」：编辑器清空表单回传的就是 0，界面与 Agent 两条入口必须给同一答案。
+            // 旧行为是抛错，等于「一旦设过次数就再也改不回不限」，把功能锁死在一个不可恢复的分支里。
+            targetSuccess = null;
         }
         int maxRetries = command.maxConsecutiveRetries() == null ? 0 : command.maxConsecutiveRetries();
         if (maxRetries < 0) {

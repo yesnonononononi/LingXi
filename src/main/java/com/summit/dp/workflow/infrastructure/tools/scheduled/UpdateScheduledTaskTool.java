@@ -90,8 +90,8 @@ import org.springframework.stereotype.Component;
             },
             "targetSuccessCount": {
               "type": "integer",
-              "minimum": 1,
-              "description": "累计成功多少次后自动结束；省略保持原值。"
+              "minimum": 0,
+              "description": "累计成功多少次后自动结束；0 表示改回不限次数。省略保持原值。"
             },
             "maxConsecutiveRetries": {
               "type": "integer",

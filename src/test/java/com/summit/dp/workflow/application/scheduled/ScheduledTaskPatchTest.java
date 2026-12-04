@@ -109,6 +109,28 @@ class ScheduledTaskPatchTest {
         verify(repository, never()).deleteById(anyLong());
     }
 
+    @Test
+    @DisplayName("目标次数传 0：改回不限次数，而不是拒绝 —— 否则设过的次数再也撤不掉")
+    void zeroTargetResetsToUnlimited() {
+        when(repository.findById(6L)).thenReturn(Optional.of(task(6L, new FixedIntervalSchedule(300_000L))));
+
+        service.patch(6L, patch(b -> b.targetSuccessCount(0)));
+
+        assertNull(capturedUpdate().getTargetSuccessCount(), "0 必须归一成 null，才能让任务是「一直跑」");
+    }
+
+    @Test
+    @DisplayName("创建时传 0：同样按不限次数落库")
+    void zeroTargetAtCreateMeansUnlimited() {
+        service.create(new ScheduledTaskCommand("巡检", "汇总 git 状态", null, null, null,
+                AgentPermissionMode.READ_ONLY_REVIEW.name(), "FIXED_INTERVAL", 600_000L, null, null,
+                10, 0, 0, false));
+
+        ArgumentCaptor<ScheduledTask> captor = ArgumentCaptor.forClass(ScheduledTask.class);
+        verify(repository).save(captor.capture());
+        assertNull(captor.getValue().getTargetSuccessCount());
+    }
+
     private ScheduledTask capturedUpdate() {
         ArgumentCaptor<ScheduledTask> captor = ArgumentCaptor.forClass(ScheduledTask.class);
         verify(repository).update(captor.capture());
@@ -140,6 +162,7 @@ class ScheduledTaskPatchTest {
         private Long intervalMs;
         private String cronExpression;
         private String timezone;
+        private Integer targetSuccessCount;
 
         PatchBuilder title(String value) {
             this.title = value;
@@ -166,9 +189,14 @@ class ScheduledTaskPatchTest {
             return this;
         }
 
+        PatchBuilder targetSuccessCount(Integer value) {
+            this.targetSuccessCount = value;
+            return this;
+        }
+
         ScheduledTaskPatch build() {
             return new ScheduledTaskPatch(title, null, scheduleType, intervalMs, cronExpression, timezone,
-                    null, null, null, null);
+                    null, targetSuccessCount, null, null);
         }
     }
 }

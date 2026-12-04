@@ -16,7 +16,7 @@ package com.summit.dp.workflow.application.scheduled;
  * @param cronExpression        新 cron 表达式；给了就切到 cron 调度
  * @param timezone              cron 业务时区；{@code null} 沿用任务原时区
  * @param retryIntervalPercent  重试窗口百分比，{@code null} 保持现值
- * @param targetSuccessCount    目标成功次数，{@code null} 保持现值
+ * @param targetSuccessCount    目标成功次数；{@code null} 保持现值，{@code 0}（或任何非正数）改为不限次数
  * @param maxConsecutiveRetries 最大连续重试次数，{@code null} 保持现值
  * @param runImmediately        是否立刻跑一次
  */
