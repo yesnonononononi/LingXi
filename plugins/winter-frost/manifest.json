@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 3,
+  "id": "winter-frost",
+  "name": "冬日霜雪",
+  "version": "1.0.0",
+  "publisher": "LingXi",
+  "author": "LingXi",
+  "builtin": true,
+  "frontend": {
+    "main": "dist/index.js",
+    "styles": "dist/index.css"
+  },
+  "backend": null,
+  "permissions": ["slots", "storage"],
+  "description": "纯 CSS 动画装饰插件：输入框上方柔和飘雪与克制对角冰裂、侧边栏冰缘薄雾、消息区两侧雪晶飘雪（不干扰正文阅读）及设置弹窗霜雪装点，支持一键隐藏与减少动效降级。",
+  "contributes": {}
+}

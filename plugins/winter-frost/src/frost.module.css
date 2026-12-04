@@ -1,0 +1,764 @@
+/*
+ * 冬日霜雪（Winter Frost）全区域装饰样式。
+ *
+ * 严格遵循插件产物契约：
+ * - 全部使用 CSS Modules 局部类名，不出现裸类名或全局选择器；
+ * - 不声明 `--lx-*`，仅消费 `--lx-material-shell-radius` 与插件自有 `--wf-*` 变量；
+ * - 不使用 `!important` 或相对路径 `url()`；
+ * - 默认保持静态，仅在 `@media (prefers-reduced-motion: no-preference)` 中启用合成层动画。
+ */
+
+/* ==================== 1. 输入框区域（收敛对角冰裂 + 上方飘雪） ==================== */
+
+.ornamentWrap {
+  position: relative;
+  width: 100%;
+}
+
+.snowField {
+  position: absolute;
+  left: -16px;
+  right: -16px;
+  bottom: calc(100% - 6px);
+  height: 152px;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(0, 0, 0, 0.92) 28%,
+    rgba(0, 0, 0, 1) 80%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(0, 0, 0, 0.92) 28%,
+    rgba(0, 0, 0, 1) 80%,
+    transparent 100%
+  );
+}
+
+.snowLayer {
+  position: absolute;
+  inset: 0;
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    #000 8%,
+    #000 92%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    #000 8%,
+    #000 92%,
+    transparent 100%
+  );
+}
+
+.flake {
+  position: absolute;
+  top: 0;
+  left: var(--wf-x, 50%);
+  width: var(--wf-size, 2.5px);
+  height: var(--wf-size, 2.5px);
+  border-radius: 9999px;
+  background: var(--wf-flake-color, rgba(240, 248, 255, 0.90));
+  box-shadow: 0 0 6px var(--wf-flake-glow, rgba(196, 232, 255, 0.44));
+  opacity: var(--wf-alpha, 0.72);
+  transform: translate3d(0, var(--wf-static-y, 48px), 0);
+  pointer-events: none;
+}
+
+.flakeFar {
+  filter: blur(0.45px);
+}
+
+.flakeMid {
+  filter: blur(0.15px);
+}
+
+.flakeNear {
+  box-shadow: 0 0 8px var(--wf-flake-glow, rgba(220, 242, 255, 0.56));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .flake {
+    will-change: transform, opacity;
+    animation-name: wf-snow-fall;
+    animation-duration: var(--wf-dur, 8s);
+    animation-delay: var(--wf-delay, 0s);
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+  }
+}
+
+.snowCap {
+  position: absolute;
+  top: -4px;
+  left: calc(var(--lx-material-shell-radius, 18px) * 0.42);
+  right: calc(var(--lx-material-shell-radius, 18px) * 0.42);
+  height: 14px;
+  border-radius: 14px 14px 4px 4px;
+  pointer-events: none;
+  z-index: 0;
+  background: linear-gradient(
+    to bottom,
+    var(--wf-cap-top, rgba(244, 250, 255, 0.92)) 0%,
+    var(--wf-cap-mid, rgba(216, 235, 255, 0.68)) 48%,
+    transparent 100%
+  );
+  box-shadow: 0 -2px 10px var(--wf-cap-glow, rgba(192, 224, 255, 0.24));
+}
+
+/* 输入框对角冰裂层：纹样按 168×88 / 140×76 设计盒等比铺满，锚点钉角不拉伸 */
+.frostOverlay {
+  position: absolute;
+  inset: 1px;
+  border-radius: calc(var(--lx-material-shell-radius, 18px) - 1px);
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+  mix-blend-mode: var(--wf-frost-blend, screen);
+}
+
+.cornerTopRight {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: min(30%, 168px);
+  aspect-ratio: 168 / 88;
+}
+
+.cornerBottomLeft {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: min(26%, 140px);
+  aspect-ratio: 140 / 76;
+}
+
+.cornerSvg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.crackSpecular {
+  opacity: 0.56;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .crackSpecular {
+    animation: wf-frost-glint 7.5s ease-in-out infinite;
+  }
+}
+
+.toggleBtn {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  right: 2px;
+  z-index: 0;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 9999px;
+  border: 1px solid var(--wf-toggle-border, rgba(255, 255, 255, 0.14));
+  background: var(--wf-toggle-bg, rgba(20, 23, 30, 0.76));
+  color: var(--wf-toggle-text, rgba(241, 245, 249, 0.88));
+  font-size: 11px;
+  line-height: 1;
+  font-weight: 500;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, opacity 160ms ease;
+}
+
+.toggleBtn:hover {
+  background: var(--wf-toggle-bg-hover, rgba(32, 37, 48, 0.92));
+  border-color: var(--wf-toggle-border-hover, rgba(255, 255, 255, 0.26));
+  color: var(--wf-toggle-text-hover, #ffffff);
+}
+
+.toggleBtn:focus-visible {
+  outline: 2px solid var(--wf-toggle-focus, rgba(147, 197, 253, 0.88));
+  outline-offset: 2px;
+}
+
+.toggleBtnMuted {
+  opacity: 0.58;
+}
+
+.toggleBtnMuted:hover,
+.toggleBtnMuted:focus-visible {
+  opacity: 1;
+}
+
+.toggleIcon {
+  font-size: 11px;
+  line-height: 1;
+  opacity: 0.76;
+}
+
+/* ==================== 2. 侧边栏区域（冰缘高光 + 极光薄雾 + 底部微霜） ==================== */
+
+.sidebarWrap {
+  position: relative;
+  height: 100%;
+  width: 100%;
+}
+
+/* 顶部让出 36px 拖拽标题栏条带，且排在侧栏内容节点之前、绝不遮挡点击 */
+.sidebarBackdropDecor {
+  position: absolute;
+  inset: 36px 0 0 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+  mix-blend-mode: var(--wf-frost-blend, screen);
+}
+
+.sidebarTopGlow {
+  position: absolute;
+  top: 0;
+  left: -12%;
+  right: -12%;
+  height: 160px;
+  background: radial-gradient(
+    ellipse 88% 72% at 32% 0%,
+    var(--wf-aurora-top, rgba(165, 214, 255, 0.09)) 0%,
+    transparent 74%
+  );
+}
+
+.sidebarTopRight {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 112px;
+  aspect-ratio: 112 / 96;
+  opacity: 0.78;
+}
+
+.sidebarBottomMist {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 150px;
+  background: linear-gradient(
+    to top,
+    var(--wf-sidebar-mist, rgba(206, 234, 255, 0.09)) 0%,
+    transparent 100%
+  );
+}
+
+.sidebarBottomLeft {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 150px;
+  aspect-ratio: 150 / 116;
+  opacity: 0.84;
+}
+
+.sidebarMotesBox {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 160px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to top, #000 18%, transparent 100%);
+  mask-image: linear-gradient(to top, #000 18%, transparent 100%);
+}
+
+.sidebarMote {
+  position: absolute;
+  bottom: 0;
+  left: var(--wf-x, 50%);
+  width: var(--wf-size, 2px);
+  height: var(--wf-size, 2px);
+  border-radius: 9999px;
+  background: var(--wf-flake-color, rgba(240, 248, 255, 0.90));
+  box-shadow: 0 0 6px var(--wf-flake-glow, rgba(196, 232, 255, 0.44));
+  opacity: var(--wf-alpha, 0.4);
+  transform: translate3d(0, calc(var(--wf-static-y, 40px) * -0.4), 0);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sidebarMote {
+    will-change: transform, opacity;
+    animation-name: wf-mote-rise;
+    animation-duration: var(--wf-dur, 11s);
+    animation-delay: var(--wf-delay, 0s);
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
+  }
+}
+
+.sidebarIceRim {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 2px;
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    var(--wf-rim-glow, rgba(212, 238, 255, 0.22)) 24%,
+    var(--wf-rim-glow, rgba(212, 238, 255, 0.22)) 76%,
+    transparent 100%
+  );
+  opacity: 0.65;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sidebarIceRim {
+    animation: wf-rim-breathe 8s ease-in-out infinite;
+  }
+}
+
+/* ==================== 3. 消息区左右两侧（严格避开中央 56rem 消息列） ==================== */
+
+.bgStage {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--wf-sidebar-w, 256px);
+  right: 0;
+  pointer-events: none;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 56rem) minmax(0, 1fr);
+  transition: left 300ms cubic-bezier(0.16, 1, 0.3, 1);
+  mix-blend-mode: var(--wf-frost-blend, screen);
+}
+
+@media (max-width: 767px) {
+  .bgStage {
+    left: 0;
+  }
+}
+
+.bgCenterVoid {
+  min-width: 0;
+  height: 100%;
+}
+
+.bgFlankLeft,
+.bgFlankRight {
+  position: relative;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  container-type: inline-size;
+}
+
+/* 窄窗两侧无余白时隐藏，避免贴着消息区文字显得拥挤 */
+.flankContent {
+  display: none;
+  position: absolute;
+  inset: 0;
+}
+
+@container (min-width: 64px) {
+  .flankContent {
+    display: block;
+  }
+}
+
+.flankAuroraLeft {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 95% 48% at 0% 28%,
+    var(--wf-aurora-side, rgba(186, 226, 255, 0.065)) 0%,
+    transparent 76%
+  ),
+  linear-gradient(
+    to right,
+    var(--wf-flank-edge-mist, rgba(186, 226, 255, 0.075)) 0%,
+    transparent 62%
+  );
+}
+
+.flankAuroraRight {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 95% 48% at 100% 34%,
+    var(--wf-aurora-side, rgba(186, 226, 255, 0.065)) 0%,
+    transparent 76%
+  ),
+  linear-gradient(
+    to left,
+    var(--wf-flank-edge-mist, rgba(186, 226, 255, 0.075)) 0%,
+    transparent 62%
+  );
+}
+
+/* 内侧边缘柔化渐隐，确保雪花绝不会在接近消息区边界处突兀截断 */
+.flankSnowWrapLeft {
+  position: absolute;
+  inset: 0;
+  -webkit-mask-image: linear-gradient(to right, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.6) 62%, transparent 96%);
+  mask-image: linear-gradient(to right, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.6) 62%, transparent 96%);
+}
+
+.flankSnowWrapRight {
+  position: absolute;
+  inset: 0;
+  -webkit-mask-image: linear-gradient(to left, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.6) 62%, transparent 96%);
+  mask-image: linear-gradient(to left, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.6) 62%, transparent 96%);
+}
+
+.flankFlake {
+  position: absolute;
+  top: 0;
+  left: var(--wf-x, 50%);
+  width: var(--wf-size, 2.2px);
+  height: var(--wf-size, 2.2px);
+  border-radius: 9999px;
+  background: var(--wf-flake-color, rgba(240, 248, 255, 0.90));
+  box-shadow: 0 0 6px var(--wf-flake-glow, rgba(196, 232, 255, 0.44));
+  opacity: var(--wf-alpha, 0.42);
+  transform: translate3d(0, var(--wf-static-y, 35%), 0);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .flankFlake {
+    will-change: transform, opacity;
+    animation-name: wf-flank-fall;
+    animation-duration: var(--wf-dur, 14s);
+    animation-delay: var(--wf-delay, 0s);
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+  }
+}
+
+/* 侧翼四角：176×176 正方形设计盒，容器按容器宽度收缩但仍保持比例 */
+.flankCornerTopLeft {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: min(88%, 176px);
+  aspect-ratio: 1;
+}
+
+.flankCornerBottomLeft {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: min(88%, 176px);
+  aspect-ratio: 1;
+}
+
+.flankCornerTopRight {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: min(88%, 176px);
+  aspect-ratio: 1;
+}
+
+.flankCornerBottomRight {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: min(88%, 176px);
+  aspect-ratio: 1;
+}
+
+/* 宽屏专属六瓣几何冰晶，容器 >= 140px 时渐显 */
+.flankCrystalLayer {
+  display: none;
+  position: absolute;
+  inset: 0;
+}
+
+@container (min-width: 140px) {
+  .flankCrystalLayer {
+    display: block;
+  }
+}
+
+.crystalBadge {
+  position: absolute;
+  width: 68px;
+  height: 68px;
+  opacity: 0.72;
+}
+
+.crystalLeftTop {
+  top: 22%;
+  left: 16%;
+}
+
+.crystalLeftBottom {
+  bottom: 24%;
+  left: 26%;
+  width: 48px;
+  height: 48px;
+  opacity: 0.52;
+}
+
+.crystalRightTop {
+  top: 18%;
+  right: 22%;
+  width: 52px;
+  height: 52px;
+  opacity: 0.58;
+}
+
+.crystalRightBottom {
+  bottom: 20%;
+  right: 14%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .crystalLeftTop,
+  .crystalRightBottom {
+    animation: wf-crystal-spin 38s linear infinite;
+  }
+
+  .crystalLeftBottom,
+  .crystalRightTop {
+    animation: wf-crystal-spin-rev 32s linear infinite;
+  }
+}
+
+/* ==================== 4. 设置页弹窗（顶雪檐 + 对角霜纹 + 顶部飘雪） ==================== */
+
+.modalWrap {
+  position: relative;
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.modalSnowField {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: calc(100% - 8px);
+  height: 76px;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(0, 0, 0, 0.9) 35%,
+    rgba(0, 0, 0, 1) 82%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(0, 0, 0, 0.9) 35%,
+    rgba(0, 0, 0, 1) 82%,
+    transparent 100%
+  );
+}
+
+.modalFlake {
+  position: absolute;
+  top: 0;
+  left: var(--wf-x, 50%);
+  width: var(--wf-size, 2.2px);
+  height: var(--wf-size, 2.2px);
+  border-radius: 9999px;
+  background: var(--wf-flake-color, rgba(240, 248, 255, 0.90));
+  box-shadow: 0 0 6px var(--wf-flake-glow, rgba(196, 232, 255, 0.44));
+  opacity: var(--wf-alpha, 0.65);
+  transform: translate3d(0, var(--wf-static-y, 26px), 0);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .modalFlake {
+    will-change: transform, opacity;
+    animation-name: wf-modal-fall;
+    animation-duration: var(--wf-dur, 7s);
+    animation-delay: var(--wf-delay, 0s);
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+  }
+}
+
+.modalSnowCap {
+  position: absolute;
+  top: -5px;
+  left: 26px;
+  right: 26px;
+  height: 18px;
+  border-radius: 18px 18px 4px 4px;
+  pointer-events: none;
+  z-index: 0;
+  background: linear-gradient(
+    to bottom,
+    var(--wf-cap-top, rgba(244, 250, 255, 0.92)) 0%,
+    var(--wf-cap-mid, rgba(216, 235, 255, 0.68)) 48%,
+    transparent 100%
+  );
+  box-shadow: 0 -2px 12px var(--wf-cap-glow, rgba(192, 224, 255, 0.24));
+}
+
+.modalFrostOverlay {
+  position: absolute;
+  inset: 1px;
+  border-radius: 23px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+  mix-blend-mode: var(--wf-frost-blend, screen);
+}
+
+.modalTopSheen {
+  position: absolute;
+  top: 0;
+  left: 14%;
+  right: 14%;
+  height: 1px;
+  background: linear-gradient(
+    to right,
+    transparent 0%,
+    var(--wf-modal-sheen, rgba(240, 248, 255, 0.34)) 50%,
+    transparent 100%
+  );
+}
+
+.modalCornerTopLeft {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: min(24%, 172px);
+  aspect-ratio: 172 / 86;
+}
+
+.modalCornerBottomRight {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: min(28%, 196px);
+  aspect-ratio: 196 / 98;
+}
+
+/* ==================== 关键帧定义（仅 transform / opacity） ==================== */
+
+@keyframes wf-snow-fall {
+  0% {
+    transform: translate3d(0, -14px, 0) scale(0.92);
+    opacity: 0;
+  }
+  14% {
+    opacity: var(--wf-alpha, 0.75);
+  }
+  52% {
+    transform: translate3d(var(--wf-drift, 10px), 74px, 0) scale(1);
+    opacity: var(--wf-alpha, 0.75);
+  }
+  84% {
+    opacity: calc(var(--wf-alpha, 0.75) * 0.7);
+  }
+  100% {
+    transform: translate3d(calc(var(--wf-drift, 10px) * -0.55), 156px, 0) scale(0.86);
+    opacity: 0;
+  }
+}
+
+@keyframes wf-flank-fall {
+  0% {
+    transform: translate3d(0, -24px, 0) scale(0.9);
+    opacity: 0;
+  }
+  10% {
+    opacity: var(--wf-alpha, 0.45);
+  }
+  50% {
+    transform: translate3d(var(--wf-drift, 12px), 48vh, 0) scale(1);
+    opacity: var(--wf-alpha, 0.45);
+  }
+  88% {
+    opacity: calc(var(--wf-alpha, 0.45) * 0.65);
+  }
+  100% {
+    transform: translate3d(calc(var(--wf-drift, 12px) * -0.6), 102vh, 0) scale(0.84);
+    opacity: 0;
+  }
+}
+
+@keyframes wf-modal-fall {
+  0% {
+    transform: translate3d(0, -10px, 0) scale(0.9);
+    opacity: 0;
+  }
+  16% {
+    opacity: var(--wf-alpha, 0.65);
+  }
+  82% {
+    opacity: calc(var(--wf-alpha, 0.65) * 0.7);
+  }
+  100% {
+    transform: translate3d(var(--wf-drift, 9px), 78px, 0) scale(0.85);
+    opacity: 0;
+  }
+}
+
+@keyframes wf-mote-rise {
+  0%,
+  100% {
+    transform: translate3d(0, -10px, 0) scale(0.9);
+    opacity: calc(var(--wf-alpha, 0.4) * 0.55);
+  }
+  50% {
+    transform: translate3d(var(--wf-drift, 6px), -96px, 0) scale(1.08);
+    opacity: var(--wf-alpha, 0.4);
+  }
+}
+
+@keyframes wf-frost-glint {
+  0%,
+  100% {
+    opacity: 0.42;
+  }
+  50% {
+    opacity: 0.8;
+  }
+}
+
+@keyframes wf-rim-breathe {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+@keyframes wf-crystal-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes wf-crystal-spin-rev {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}

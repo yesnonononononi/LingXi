@@ -1,0 +1,309 @@
+import assert from 'node:assert/strict';
+import {copyFileSync, mkdtempSync, readFileSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {basename, join, resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {after, test} from 'node:test';
+import * as Vue from 'vue';
+import type {VNode} from 'vue';
+import {listPackablePlugins} from '../scripts/pack-plugins.mjs';
+
+/**
+ * 冬日霜雪（winter-frost）内置插件守卫。
+ *
+ * <p>直接加载构建产物 `dist/index.js` 与 `dist/index.css`，验证清单身份、
+ * 四大槽位（输入舱、侧边栏、消息区两侧背景、设置弹窗）装配、明暗双态变量、
+ * 侧栏折叠联动、多实例 SVG ID 隔离、飘雪开关持久化及容器查询/减少动效门禁。</p>
+ */
+
+const REPO_ROOT = resolve(process.cwd(), '..');
+const PLUGIN_DIR = join(REPO_ROOT, 'plugins', 'winter-frost');
+const tempDirs: string[] = [];
+
+after(() => {
+  for (const dir of tempDirs) rmSync(dir, {recursive: true, force: true});
+});
+
+interface SlotComponent {
+  name?: string;
+  setup?: (
+    props: Record<string, unknown>,
+    ctx: {slots: {default?: () => unknown}},
+  ) => () => VNode | null;
+}
+
+interface RecordedSlot {
+  readonly name: string;
+  readonly key: string;
+  readonly component: SlotComponent;
+}
+
+interface BuiltFrostPlugin {
+  apply: (ctx: unknown) => () => void;
+  default?: (ctx: unknown) => () => void;
+}
+
+async function loadBuiltPlugin(): Promise<BuiltFrostPlugin> {
+  (globalThis as unknown as {LingXi: unknown}).LingXi = {vue: Vue};
+  const dir = mkdtempSync(join(tmpdir(), 'lx-winter-frost-'));
+  tempDirs.push(dir);
+  const target = join(dir, 'index.mjs');
+  copyFileSync(join(PLUGIN_DIR, 'dist', 'index.js'), target);
+  return (await import(pathToFileURL(target).href)) as unknown as BuiltFrostPlugin;
+}
+
+function collectVNodes(root: unknown, out: VNode[] = []): VNode[] {
+  if (Array.isArray(root)) {
+    for (const item of root) collectVNodes(item, out);
+    return out;
+  }
+  if (!root || typeof root !== 'object') return out;
+  const vnode = root as VNode;
+  if ('type' in vnode) out.push(vnode);
+  if (Array.isArray(vnode.children)) {
+    collectVNodes(vnode.children, out);
+  }
+  return out;
+}
+
+function createCtxStub(options?: {
+  initialSnowVisible?: boolean;
+  reducedMotion?: boolean;
+  scheme?: 'dark' | 'light';
+}) {
+  const storage = new Map<string, unknown>();
+  if (options?.initialSnowVisible !== undefined) {
+    storage.set('snowVisible', options.initialSnowVisible);
+  }
+  const slots: RecordedSlot[] = [];
+  const disposers: string[] = [];
+  let scheme = options?.scheme ?? 'dark';
+  const themeListeners = new Set<(snapshot: {scheme: string}) => void>();
+
+  const ctx = {
+    storage: {
+      get: <T>(key: string, fallback: T): T => (storage.has(key) ? (storage.get(key) as T) : fallback),
+      set: (key: string, value: unknown) => {
+        storage.set(key, value);
+      },
+    },
+    slots: {
+      contribute: (name: string, item: {key: string; component: SlotComponent}) => {
+        slots.push({...item, name});
+        return () => disposers.push(`slot:${name}:${item.key}`);
+      },
+    },
+    theme: {
+      getSnapshot: () => ({scheme}),
+      subscribe: (listener: (snapshot: {scheme: string}) => void) => {
+        themeListeners.add(listener);
+        return () => {
+          themeListeners.delete(listener);
+          disposers.push('theme:unsubscribe');
+        };
+      },
+    },
+    system: {
+      prefersReducedMotion: async () => options?.reducedMotion ?? false,
+    },
+  };
+
+  const emitScheme = (next: 'dark' | 'light') => {
+    scheme = next;
+    for (const listener of themeListeners) listener({scheme: next});
+  };
+
+  return {ctx, storage, slots, disposers, themeListeners, emitScheme};
+}
+
+test('manifest 声明 builtin: true 并被内置打包列表收录', () => {
+  const manifest = JSON.parse(readFileSync(join(PLUGIN_DIR, 'manifest.json'), 'utf8')) as {
+    schemaVersion: number;
+    id: string;
+    builtin?: boolean;
+    frontend?: {main?: string; styles?: string};
+  };
+  assert.equal(manifest.schemaVersion, 3);
+  assert.equal(manifest.id, 'winter-frost');
+  assert.equal(manifest.builtin, true);
+  assert.equal(manifest.frontend?.main, 'dist/index.js');
+  assert.equal(manifest.frontend?.styles, 'dist/index.css');
+
+  const packableIds = listPackablePlugins().map(dir => basename(dir));
+  assert.ok(packableIds.includes('winter-frost'), 'winter-frost 必须进入 builtin 打包清单');
+});
+
+test('dist/index.css 遵守容器查询、prefers-reduced-motion 与插件样式契约', () => {
+  const css = readFileSync(join(PLUGIN_DIR, 'dist', 'index.css'), 'utf8');
+  assert.match(css, /@media\(prefers-reduced-motion:no-preference\)/);
+  assert.match(css, /@container\s*\(min-width:\s*64px\)/);
+  assert.match(css, /@container\s*\(min-width:\s*140px\)/);
+  assert.equal(/!important/.test(css), false);
+  assert.equal(/--lx-[\w-]+\s*:/.test(css), false);
+});
+
+test('apply 装配四大区域槽位，支持明暗联动、侧栏折叠同步、开关持久化与完整回收', async () => {
+  const mod = await loadBuiltPlugin();
+  assert.equal(typeof mod.apply, 'function');
+  const stub = createCtxStub({scheme: 'dark'});
+
+  const dispose = mod.apply(stub.ctx);
+  assert.equal(stub.slots.length, 4);
+  assert.deepEqual(
+    stub.slots.map(item => item.name),
+    [
+      'conversation.input.ornament',
+      'conversation.sidebar.surface',
+      'app.background.surface',
+      'settings.modal.shell',
+    ],
+  );
+
+  const inputSlot = stub.slots[0]!;
+  const sidebarSlot = stub.slots[1]!;
+  const bgSlot = stub.slots[2]!;
+  const modalSlot = stub.slots[3]!;
+
+  // 1. 输入框：深浅态、多实例 SVG ID 隔离与收敛对角
+  const darkInputRender = inputSlot.component.setup!(
+    {isDark: true},
+    {slots: {default: () => Vue.h('div', {'data-testid': 'inner-input-slot'}, 'chat-input')}},
+  );
+  const darkInputTree = darkInputRender()!;
+  const darkInputNodes = collectVNodes(darkInputTree);
+  assert.equal((darkInputTree.props?.style as Record<string, string>)['--wf-frost-blend'], 'screen');
+  assert.ok(darkInputNodes.some(n => n.props?.['data-testid'] === 'inner-input-slot'));
+  assert.ok(darkInputNodes.some(n => n.props?.['data-wf-snow'] === 'true'));
+  assert.ok(darkInputNodes.some(n => n.props?.['data-wf-cap'] === 'true'));
+  assert.ok(darkInputNodes.some(n => n.props?.['data-wf-corner'] === 'top-right'));
+  assert.ok(darkInputNodes.some(n => n.props?.['data-wf-corner'] === 'bottom-left'));
+
+  const lightInputRender = inputSlot.component.setup!(
+    {isDark: false},
+    {slots: {default: () => Vue.h('div', {'data-testid': 'inner-input-slot-2'}, 'side-input')}},
+  );
+  const lightInputTree = lightInputRender()!;
+  const lightInputNodes = collectVNodes(lightInputTree);
+  assert.equal((lightInputTree.props?.style as Record<string, string>)['--wf-frost-blend'], 'multiply');
+
+  const darkGradIds = new Set(
+    darkInputNodes
+      .filter(n => n.type === 'radialGradient' && typeof n.props?.id === 'string')
+      .map(n => n.props!.id as string),
+  );
+  const lightGradIds = new Set(
+    lightInputNodes
+      .filter(n => n.type === 'radialGradient' && typeof n.props?.id === 'string')
+      .map(n => n.props!.id as string),
+  );
+  assert.ok(darkGradIds.size >= 4);
+  for (const id of darkGradIds) {
+    assert.equal(lightGradIds.has(id), false, `多实例 SVG 渐变 ID 发生碰撞: ${id}`);
+  }
+
+  // 2. 侧边栏 + 3. 消息区两侧背景联动
+  const sidebarProps = Vue.reactive({isCollapsed: false, isDark: true});
+  const sidebarRender = sidebarSlot.component.setup!(
+    sidebarProps,
+    {slots: {default: () => Vue.h('div', {'data-testid': 'inner-sidebar'}, 'sidebar')}},
+  );
+  const bgRender = bgSlot.component.setup!({}, {slots: {}});
+
+  const sidebarTree = sidebarRender()!;
+  const sidebarNodes = collectVNodes(sidebarTree);
+  assert.ok(sidebarNodes.some(n => n.props?.['data-testid'] === 'inner-sidebar'), '侧边栏内容必须完整保留');
+  assert.ok(sidebarNodes.some(n => n.props?.['data-wf-sidebar-decor'] === 'true'));
+  assert.equal(sidebarTree.props?.['data-wf-collapsed'], 'false');
+
+  const bgTreeExpanded = bgRender()!;
+  const bgNodes = collectVNodes(bgTreeExpanded);
+  assert.equal((bgTreeExpanded.props?.style as Record<string, string>)['--wf-sidebar-w'], '256px');
+  assert.equal((bgTreeExpanded.props?.style as Record<string, string>)['--wf-frost-blend'], 'screen');
+  const leftFlank = bgNodes.find(n => n.props?.['data-wf-flank'] === 'left');
+  const centerVoid = bgNodes.find(n => n.props?.['data-wf-center-void'] === 'true');
+  const rightFlank = bgNodes.find(n => n.props?.['data-wf-flank'] === 'right');
+  assert.ok(leftFlank && centerVoid && rightFlank, '背景层必须具备左右两侧与中央留空三栏结构');
+  assert.equal(centerVoid.children ?? null, null, '中央消息区轨道必须完全留空');
+
+  // 折叠侧栏与切换明暗主题
+  sidebarProps.isCollapsed = true;
+  await Vue.nextTick();
+  const bgTreeCollapsed = bgRender()!;
+  assert.equal((bgTreeCollapsed.props?.style as Record<string, string>)['--wf-sidebar-w'], '64px');
+
+  stub.emitScheme('light');
+  const bgTreeLight = bgRender()!;
+  assert.equal((bgTreeLight.props?.style as Record<string, string>)['--wf-frost-blend'], 'multiply');
+
+  // 4. 设置页弹窗壳
+  const modalRender = modalSlot.component.setup!(
+    {isDark: true, activeTab: 'general', panelClass: 'dialog'},
+    {slots: {default: () => Vue.h('div', {'data-testid': 'inner-settings-dialog'}, 'settings')}},
+  );
+  const modalNodes = collectVNodes(modalRender()!);
+  assert.ok(modalNodes.some(n => n.props?.['data-testid'] === 'inner-settings-dialog'));
+  assert.ok(modalNodes.some(n => n.props?.['data-wf-modal-snow'] === 'true'));
+  assert.ok(modalNodes.some(n => n.props?.['data-wf-modal-cap'] === 'true'));
+  assert.ok(modalNodes.some(n => n.props?.['data-wf-modal-corner'] === 'top-left'));
+  assert.ok(modalNodes.some(n => n.props?.['data-wf-modal-corner'] === 'bottom-right'));
+
+  // 一键关闭飘雪：全四区同步收起且默认插槽不受影响
+  const toggleBtn = darkInputNodes.find(n => n.props?.['data-wf-toggle'] === 'snow');
+  assert.ok(toggleBtn);
+  assert.equal(toggleBtn.props?.['aria-pressed'], undefined, '文案切换型按钮不应同时设置 aria-pressed');
+  (toggleBtn.props?.onClick as () => void)();
+
+  assert.equal(stub.storage.get('snowVisible'), false);
+  const hiddenInputNodes = collectVNodes(darkInputRender());
+  assert.equal(hiddenInputNodes.some(n => n.props?.['data-wf-snow'] === 'true'), false);
+  assert.equal(hiddenInputNodes.some(n => n.props?.['data-wf-frost'] === 'true'), false);
+  assert.ok(hiddenInputNodes.some(n => n.props?.['data-testid'] === 'inner-input-slot'));
+
+  const hiddenSidebarNodes = collectVNodes(sidebarRender());
+  assert.equal(hiddenSidebarNodes.some(n => n.props?.['data-wf-sidebar-decor'] === 'true'), false);
+  assert.ok(hiddenSidebarNodes.some(n => n.props?.['data-testid'] === 'inner-sidebar'));
+
+  assert.equal(bgRender(), null, '关闭后背景装饰应整体卸载');
+
+  const hiddenModalNodes = collectVNodes(modalRender());
+  assert.equal(hiddenModalNodes.some(n => n.props?.['data-wf-modal-frost'] === 'true'), false);
+  assert.ok(hiddenModalNodes.some(n => n.props?.['data-testid'] === 'inner-settings-dialog'));
+
+  const reopenBtn = hiddenInputNodes.find(n => n.props?.['data-wf-toggle'] === 'snow');
+  assert.equal(reopenBtn?.props?.['aria-label'], '开启飘雪');
+
+  // 停用插件时回收全部四个槽位与主题订阅
+  dispose();
+  assert.equal(stub.themeListeners.size, 0);
+  assert.deepEqual(stub.disposers, [
+    'theme:unsubscribe',
+    'slot:settings.modal.shell:winter-frost-settings-shell',
+    'slot:app.background.surface:winter-frost-background',
+    'slot:conversation.sidebar.surface:winter-frost-sidebar',
+    'slot:conversation.input.ornament:winter-frost-ornament',
+  ]);
+});
+
+test('prefersReducedMotion 返回 true 时标记静态雪层而不绑定下落动画参数', async () => {
+  const mod = await loadBuiltPlugin();
+  const stub = createCtxStub({reducedMotion: true});
+  const dispose = mod.apply(stub.ctx);
+
+  // 等待微任务中的 prefersReducedMotion Promise 回填
+  await Promise.resolve();
+  await Promise.resolve();
+
+  const comp = stub.slots[0]!.component;
+  const render = comp.setup!({isDark: true}, {slots: {default: () => Vue.h('div', null, 'input')}});
+  const nodes = collectVNodes(render());
+  const snowField = nodes.find(n => n.props?.['data-wf-snow'] === 'true');
+  assert.equal(snowField?.props?.['data-reduced-motion'], 'true');
+
+  const firstFlake = nodes.find(
+    n => n.type === 'span' && n.props?.style && typeof (n.props.style as Record<string, string>)['--wf-x'] === 'string',
+  );
+  assert.ok(firstFlake);
+  assert.equal((firstFlake.props!.style as Record<string, string>)['--wf-dur'], undefined);
+
+  dispose();
+});
