@@ -23,39 +23,46 @@ const busy = ref(false);
 const error = ref('');
 
 /**
- * 统一收口：业务失败（HTTP 200 + code 非成功）与传输失败都落到同一条提示上。
+ * 请求结论：{@code ok} 表示业务是否成功，{@code data} 是成功时的载荷。
  *
- * @returns 成功时的 data，失败时 null（调用方不必再判一次）
+ * <p>两者必须分开：撤销这类端点成功时也没有载荷，用「data 非空」判成功会把
+ * 成功的撤销当成失败，后续刷新被跳过，列表项永远删不掉。</p>
  */
-async function run<T>(action: () => Promise<Result<T>>, fallback: string): Promise<T | null> {
+interface Outcome<T> {
+  ok: boolean;
+  data: T | null;
+}
+
+/** 统一收口：业务失败（HTTP 200 + code 非成功）与传输失败都落到同一条提示上。 */
+async function run<T>(action: () => Promise<Result<T>>, fallback: string): Promise<Outcome<T>> {
   try {
     const result = await action();
     if (!isOk(result.code)) {
       const message = (result.errMsg ?? '').trim();
       error.value = message || fallback;
-      return null;
+      return { ok: false, data: null };
     }
     error.value = '';
-    return (result.data ?? null) as T | null;
+    return { ok: true, data: (result.data ?? null) as T | null };
   } catch (e) {
     error.value = resolveUserFacingMessage(e, fallback);
-    return null;
+    return { ok: false, data: null };
   }
 }
 
 async function refreshDevices(): Promise<void> {
-  const data = await run(() => RemoteAccessAPI.devices(), t('settings.remote.failed'));
-  if (data) {
-    devices.value = data;
+  const outcome = await run(() => RemoteAccessAPI.devices(), t('settings.remote.failed'));
+  if (outcome.ok && outcome.data) {
+    devices.value = outcome.data;
   }
 }
 
 async function generateCode(): Promise<void> {
   busy.value = true;
   try {
-    const data = await run(() => RemoteAccessAPI.createPairingCode(), t('settings.remote.failed'));
-    if (data) {
-      pairingCode.value = data;
+    const outcome = await run(() => RemoteAccessAPI.createPairingCode(), t('settings.remote.failed'));
+    if (outcome.data) {
+      pairingCode.value = outcome.data;
     }
   } finally {
     busy.value = false;
@@ -66,8 +73,8 @@ async function revoke(deviceId: string): Promise<void> {
   busy.value = true;
   try {
     // 业务失败会带后端中文文案（例如「本机桌面端不可撤销」），直接展示即可。
-    const ok = await run(() => RemoteAccessAPI.revoke(deviceId), t('settings.remote.failed'));
-    if (ok !== null) {
+    const outcome = await run(() => RemoteAccessAPI.revoke(deviceId), t('settings.remote.failed'));
+    if (outcome.ok) {
       await refreshDevices();
     }
   } finally {
