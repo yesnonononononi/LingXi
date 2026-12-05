@@ -77,6 +77,11 @@ declare module '../slots/contract' {
       readonly kind: 'single';
       readonly owner: {readonly isDark: boolean};
     };
+    /** 「远程接入」设置页。 */
+    'settings.tab.remote': {
+      readonly kind: 'single';
+      readonly owner: {readonly isDark: boolean};
+    };
     /** 「关于」设置页。 */
     'settings.tab.about': {
       readonly kind: 'single';
@@ -110,6 +115,7 @@ export const SETTINGS_AND_MODEL_SLOT_NAMES = [
   'settings.tab.mcp',
   'settings.tab.data',
   'settings.tab.security',
+  'settings.tab.remote',
   'settings.tab.about',
   'model.list.view',
   'model.form.view',
