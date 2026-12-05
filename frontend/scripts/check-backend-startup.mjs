@@ -63,7 +63,13 @@ try {
     // 端口与 Started 日志可能先于启动任务完成，必须等 Spring 就绪并验证真实业务接口。
     if (/ReadinessState.*ACCEPTING_TRAFFIC/.test(tail)) {
       try {
-        const response = await fetch(`http://127.0.0.1:${port}/config/current`, { signal: AbortSignal.timeout(2000) });
+        // 接入层默认开启，业务接口一律要凭证；本机桌面端启动时已把 token 落到 state 目录，
+        // 带上它请求顺带验证「凭证发布 + 鉴权解析」在打包产物里同样成立。
+        const tokenFile = path.join(state, '.lingxi', 'remote', 'desktop-token');
+        const token = fs.existsSync(tokenFile) ? fs.readFileSync(tokenFile, 'utf8').trim() : '';
+        const headers = token ? {authorization: `Bearer ${token}`} : {};
+        const response = await fetch(`http://127.0.0.1:${port}/config/current`,
+            {headers, signal: AbortSignal.timeout(2000)});
         const body = await response.json();
         if (response.ok && body.code === 1 && Object.hasOwn(body, 'data')) { ready = true; break; }
       } catch { /* 等待业务接口就绪。 */ }
