@@ -79,7 +79,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "lingxi.config.mcp.path=D:/Code/LingXi/.run/chat-controls/mcp.json",
         "lingxi.config.model.path=D:/Code/LingXi/.run/chat-controls/models.json",
         "lingxi.config.personalization.path=D:/Code/LingXi/.run/chat-controls/personalization.json",
-        "DEEPSEEK_APIKEY=test-placeholder"
+        "DEEPSEEK_APIKEY=test-placeholder",
+        // 本用例直接打 HTTP，没有配对凭证：关掉接入层，等价于移除远程鉴权过滤器。
+        "lingxi.remote.enabled=false"
 })
 @AutoConfigureMockMvc
 class ChatControllerLifecycleTest {
