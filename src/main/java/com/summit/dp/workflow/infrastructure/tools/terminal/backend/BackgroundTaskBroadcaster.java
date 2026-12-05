@@ -2,7 +2,7 @@ package com.summit.dp.workflow.infrastructure.tools.terminal.backend;
 
 import com.summit.dp.execution.application.service.ExecutionLocator;
 import com.summit.dp.task.domain.model.Task;
-import com.summit.dp.workflow.infrastructure.stream.SseEventPublisher;
+import com.summit.dp.workflow.infrastructure.stream.AgentEventPublisher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -16,7 +16,7 @@ public class BackgroundTaskBroadcaster {
     /** 输出增量事件：界面按它增量渲染，不再整段读快照。 */
     public static final String OUTPUT_EVENT_NAME = "BACKGROUND_TASK_OUTPUT";
     private final ExecutionLocator locator;
-    private final SseEventPublisher publisher;
+    private final AgentEventPublisher publisher;
 
     public void publishChanged(Task task) {
         try {
