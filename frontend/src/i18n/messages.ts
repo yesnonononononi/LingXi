@@ -1556,6 +1556,7 @@ export const messages: MessageSchema = {
         kindMobile: '手机',
         revoke: '撤销',
         failed: '操作失败，请稍后重试',
+        experimental: '实验功能',
       },
       profile: {
         title: '用户资料',
@@ -3670,6 +3671,7 @@ export const messages: MessageSchema = {
         kindMobile: 'Phone',
         revoke: 'Revoke',
         failed: 'Operation failed. Please try again later.',
+        experimental: 'Experimental',
       },
       profile: {
         title: 'Profile',

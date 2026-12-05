@@ -347,6 +347,18 @@ const panelClass = computed(() =>
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 3h8a2 2 0 012 2v14a2 2 0 01-2 2H8a2 2 0 01-2-2V5a2 2 0 012-2zM11 18h2" />
           </svg>
           <span>{{ t('settings.nav.remote') }}</span>
+          <!-- 实验功能标记：该接入能力仍在验证阶段，尚未纳入稳定承诺 -->
+          <svg
+            class="w-3.5 h-3.5 shrink-0 text-lx-muted"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+            role="img"
+            :aria-label="t('settings.remote.experimental')"
+          >
+            <title>{{ t('settings.remote.experimental') }}</title>
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9.5 3h5M10.5 3v5.6L6 17.2A2 2 0 007.8 20h8.4a2 2 0 001.8-2.8L13.5 8.6V3M7.6 14.5h8.8" />
+          </svg>
         </button>
 
         <!-- 7. 关于更新 -->
