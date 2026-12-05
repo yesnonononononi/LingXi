@@ -9,6 +9,21 @@ import {BACKGROUND_TASK_CHANGED, type BackgroundTask, type BackgroundTaskChanged
 import http from '../src/services/interceptor';
 import type {Result} from '../src/services/types';
 
+// ---- 环境桩 ----
+// 输出增量按动画帧合并写入：Node 环境没有这两支，用「下一轮事件循环触发一次」的替身，
+// 保留真实语义（句柄可取消、一帧只触发一次），否则节流的 renderFrame 守卫会被假绿掉。
+const pendingFrames = new Set<NodeJS.Immediate>();
+(globalThis as any).requestAnimationFrame = (callback: () => void) => {
+  const handle = setImmediate(() => { pendingFrames.delete(handle); callback(); });
+  pendingFrames.add(handle);
+  return handle;
+};
+(globalThis as any).cancelAnimationFrame = (handle: unknown) => {
+  if (!handle) return;
+  clearImmediate(handle as NodeJS.Immediate);
+  pendingFrames.delete(handle as NodeJS.Immediate);
+};
+
 const ROOT = '9007199254740993';
 const OTHER = '9007199254740995';
 const ID = '9007199254740997';
@@ -250,16 +265,23 @@ test('输出增量按偏移续写：重复段丢弃，部分重叠只补新内�
 
   const delta = (offset: number, chunk: string, id = '30'): void =>
     f.feed.onOutput({rootSessionId: ROOT, sessionId: ROOT, taskId: id, offset, chunk});
+  // 增量先入缓冲、按动画帧落盘，断言前必须让帧跑完。
+  const frame = () => tick();
 
   delta(3, 'def');
+  await frame();
   assert.equal(f.feed.liveOutput.value, 'abcdef');
   delta(0, 'abc');
+  await frame();
   assert.equal(f.feed.liveOutput.value, 'abcdef', '整段已覆盖的增量必须丢掉');
   delta(2, 'cdef');
+  await frame();
   assert.equal(f.feed.liveOutput.value, 'abcdef', '部分重叠只补新内容，不能重复拼接');
   delta(6, 'gh');
+  await frame();
   assert.equal(f.feed.liveOutput.value, 'abcdefgh');
   delta(0, 'other', '31');
+  await frame();
   assert.equal(f.feed.liveOutput.value, 'abcdefgh', '别的任务的输出不能混进来');
 
   const before = reads.length;
