@@ -60,7 +60,11 @@ public final class MergedOutputSink implements ProcessOutputListener, AutoClosea
 
     @Override
     public void close() {
-        closed = true;
+        // 置位与 onOutput 的「检查 + 追加」共用同一把锁：关掉之后不再接受输出这件事必须是确定的，
+        // 不能靠 volatile 的写顺序去赌读取线程的时序。
+        synchronized (pending) {
+            closed = true;
+        }
         flusher.interrupt();
         flushPending();
     }
@@ -68,24 +72,29 @@ public final class MergedOutputSink implements ProcessOutputListener, AutoClosea
     /**
      * 取走当前批次并推送给界面。
      *
+     * <p><b>偏移必须与取批次一起在锁内预约</b>：{@code close()} 会在推送在途时取走最后一批，
+     * 若 {@code published} 等下游返回之后才累加，两批就会拿到同一个偏移 ——
+     * 界面按偏移去重，后一批（尾巴）会被当成重复内容直接丢掉。</p>
+     *
      * @return 是否推了内容
      */
     public boolean flushPending() {
-        String batch;
+        long offset;
+        String chunk;
         synchronized (pending) {
             if (pending.isEmpty()) return false;
-            batch = pending.toString();
-            pending.setLength(0);
+            long room = budgetChars - published;
+            if (room <= 0) return false;
+            int keep = (int) Math.min(pending.length(), room);
+            // 预算边界不能切在代理对中间，否则界面最后会留下半个 emoji。
+            if (keep < pending.length() && Character.isHighSurrogate(pending.charAt(keep - 1))) keep--;
+            if (keep <= 0) return false;
+            chunk = pending.substring(0, keep);
+            pending.delete(0, keep);
+            offset = published;
+            published += keep;
         }
-        long room = budgetChars - published;
-        if (room <= 0) return false;
-        int keep = (int) Math.min(batch.length(), room);
-        // 预算边界不能切在代理对中间，否则界面最后会留下半个 emoji。
-        if (keep > 0 && keep < batch.length() && Character.isHighSurrogate(batch.charAt(keep - 1))) keep--;
-        if (keep <= 0) return false;
-        String chunk = batch.substring(0, keep);
-        target.accept(published, chunk);
-        published += chunk.length();
+        target.accept(offset, chunk);
         return true;
     }
 
