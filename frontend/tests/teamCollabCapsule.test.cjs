@@ -50,6 +50,7 @@ function createBackgroundFeed(tasks = []) {
     removeTask: async () => {},
     removeFinished: async () => {},
     closeOutput: () => {},
+    taskOutput: () => '',
   };
 }
 

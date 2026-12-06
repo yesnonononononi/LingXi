@@ -47,7 +47,9 @@ function elapsed(task: BackgroundTask): string {
 }
 watch(sessionId, () => { expanded.value = false; });
 // 预览模式下输出归右侧面板所有：收起列表不该把面板里的任务也关掉。
-watch(expanded, value => { if (!value && props.outputTarget === 'inline') closeOutput(); });
+watch(expanded, value => {
+  if (!value && props.outputTarget === 'inline' && selectedId.value) closeOutput(selectedId.value);
+});
 function openOutput(task: BackgroundTask): void {
   // 预览模式下由宿主决定落点：列表这层不再自己读整段输出。
   if (props.outputTarget === 'preview') emit('openTask', task);
@@ -101,7 +103,7 @@ function openOutput(task: BackgroundTask): void {
         </li>
       </ul>
       <BackgroundTaskOutputView v-if="outputTarget === 'inline' && selectedId" :feed="feed" :task-id="selectedId"
-        embedded closable @close="closeOutput()" />
+        embedded closable @close="closeOutput(selectedId)" />
     </section>
     </Transition>
   </div>

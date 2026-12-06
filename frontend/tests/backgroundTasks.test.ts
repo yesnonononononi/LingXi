@@ -192,7 +192,7 @@ test('输出使用当前会话真实 ID，关闭后的迟到读取不能重新�
   backend.read = async (...input) => { args = input; return pending.promise; };
   const f = fixture(backend); context.after(() => f.scope.stop()); await tick();
   const reading = f.feed.read(ID); assert.equal(args[0], ROOT); assert.equal(args[1], ID);
-  f.feed.closeOutput(); pending.resolve(ok({ ...task(), output: '<script>纯文本</script>' })); await reading;
+  f.feed.closeOutput(ID); pending.resolve(ok({ ...task(), output: '<script>纯文本</script>' })); await reading;
   assert.equal(f.feed.selectedId.value, null); assert.equal(f.feed.detail.value, null);
 });
 
@@ -261,7 +261,7 @@ test('输出增量按偏移续写：重复段丢弃，部分重叠只补新内�
   });
   const f = fixture(backend); context.after(() => f.scope.stop()); await tick();
   await f.feed.read('30');
-  assert.equal(f.feed.liveOutput.value, 'abc');
+  assert.equal(f.feed.taskOutput('30'), 'abc');
 
   const delta = (offset: number, chunk: string, id = '30'): void =>
     f.feed.onOutput({rootSessionId: ROOT, sessionId: ROOT, taskId: id, offset, chunk});
@@ -270,28 +270,53 @@ test('输出增量按偏移续写：重复段丢弃，部分重叠只补新内�
 
   delta(3, 'def');
   await frame();
-  assert.equal(f.feed.liveOutput.value, 'abcdef');
+  assert.equal(f.feed.taskOutput('30'), 'abcdef');
   delta(0, 'abc');
   await frame();
-  assert.equal(f.feed.liveOutput.value, 'abcdef', '整段已覆盖的增量必须丢掉');
+  assert.equal(f.feed.taskOutput('30'), 'abcdef', '整段已覆盖的增量必须丢掉');
   delta(2, 'cdef');
   await frame();
-  assert.equal(f.feed.liveOutput.value, 'abcdef', '部分重叠只补新内容，不能重复拼接');
+  assert.equal(f.feed.taskOutput('30'), 'abcdef', '部分重叠只补新内容，不能重复拼接');
   delta(6, 'gh');
   await frame();
-  assert.equal(f.feed.liveOutput.value, 'abcdefgh');
+  assert.equal(f.feed.taskOutput('30'), 'abcdefgh');
   delta(0, 'other', '31');
   await frame();
-  assert.equal(f.feed.liveOutput.value, 'abcdefgh', '别的任务的输出不能混进来');
+  assert.equal(f.feed.taskOutput('30'), 'abcdefgh', '别的任务的输出不能混进来');
 
   const before = reads.length;
   delta(20, 'gap');
   await tick();
   assert.ok(reads.length > before, '出现缺口必须回快照对齐');
-  assert.equal(f.feed.liveOutput.value, 'abcdefgh', '更短的快照不能把已展示的输出回退掉');
+  assert.equal(f.feed.taskOutput('30'), 'abcdefgh', '更短的快照不能把已展示的输出回退掉');
 
-  f.feed.closeOutput();
-  assert.equal(f.feed.liveOutput.value, '');
+  f.feed.closeOutput('30');
+  assert.equal(f.feed.taskOutput('30'), '');
   delta(0, 'late');
-  assert.equal(f.feed.liveOutput.value, '', '关掉输出后不再接收增量');
+  assert.equal(f.feed.taskOutput('30'), '', '关掉输出后不再接收增量');
+});
+
+test('两个任务同时收到增量时各自独立累积，关闭其中一个不动另一个', async context => {
+  // 同一个 feed 会同时喂给右侧预览面板与列表内嵌视图，两个面板可能在看不同任务。
+  const backend = api(async owner => ok([task('RUNNING', owner, '40'), task('RUNNING', owner, '41')]));
+  context.mock.method(backend, 'read', async (owner: string, id: string) => ok({...task('RUNNING', owner, id), output: ''}));
+  const f = fixture(backend); context.after(() => f.scope.stop()); await tick();
+  await f.feed.read('40');
+  await f.feed.read('41');
+
+  const delta = (offset: number, chunk: string, id: string): void =>
+    f.feed.onOutput({rootSessionId: ROOT, sessionId: ROOT, taskId: id, offset, chunk});
+  delta(0, 'aaa', '40');
+  delta(0, 'bbb', '41');
+  await tick();
+  assert.equal(f.feed.taskOutput('40'), 'aaa');
+  assert.equal(f.feed.taskOutput('41'), 'bbb', '后挂载的面板不能顶掉前一个任务的输出');
+
+  // 关闭一个面板只释放它自己的桶，另一个面板正在看的输出必须留着。
+  f.feed.closeOutput('40');
+  delta(3, 'AAA', '40');
+  delta(3, 'BBB', '41');
+  await tick();
+  assert.equal(f.feed.taskOutput('40'), '', '已关闭的任务不再接收增量');
+  assert.equal(f.feed.taskOutput('41'), 'bbbBBB', '另一个任务的输出不能被连带清掉');
 });

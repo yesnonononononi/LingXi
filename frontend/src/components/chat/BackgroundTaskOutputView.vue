@@ -12,8 +12,8 @@ import './backgroundTaskOutput.css';
  * <p>它是右侧预览面板的内容，也可被窄容器（子会话侧栏）内嵌复用：空间归容器所有，组件只负责
  * 「命令摘要 + 状态 + 输出正文」三块，样式全部走 `.task-output-view` 命名空间。</p>
  *
- * <p>输出取 {@code feed.liveOutput}：快照打底、增量续写，运行中自动跟随到底部；用户手动向上滚开
- * 之后就不再抢滚动位置。</p>
+ * <p>输出取 {@code feed.taskOutput(taskId)}（按任务分桶）：快照打底、增量续写，运行中自动跟随到底部；
+ * 用户手动向上滚开之后就不再抢滚动位置。多个面板可以同时看不同任务，各自一份输出互不干扰。</p>
  */
 const props = defineProps<{ feed: BackgroundTasksState; taskId: string; embedded?: boolean; closable?: boolean }>();
 const emit = defineEmits<{ close: [] }>();
@@ -25,7 +25,8 @@ const task = computed<BackgroundTask | undefined>(() => {
   return loaded?.id === props.taskId ? loaded : undefined;
 });
 const detail = computed(() => props.feed.detail.value?.id === props.taskId ? props.feed.detail.value : undefined);
-const output = computed(() => (detail.value || props.feed.selectedId.value === props.taskId) ? props.feed.liveOutput.value : '');
+// 输出按任务 ID 从自己的桶里取：别的面板去看别的任务不会让这里变空，也不会把这里的输出清掉。
+const output = computed(() => props.feed.taskOutput(props.taskId));
 const running = computed(() => !!task.value && isTaskActive(task.value));
 const title = computed(() => task.value?.intention?.trim() || task.value?.command || t('chat.backgroundTasks.title'));
 
@@ -46,7 +47,7 @@ function onScroll(): void {
 
 const { read, closeOutput } = props.feed;
 onMounted(() => { void read(props.taskId); });
-onUnmounted(() => closeOutput());
+onUnmounted(() => closeOutput(props.taskId));
 watch(() => props.taskId, id => { pinned.value = true; void read(id); });
 watch(output, () => { void nextTick(followTail); });
 </script>
