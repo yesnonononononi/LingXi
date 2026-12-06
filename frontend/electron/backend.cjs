@@ -178,7 +178,10 @@ async function start({ frontendRoot, isPackaged, executablePath, resourcesPath, 
     cwd: userDataDir,
     windowsHide: true,
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, JAVA_HOME: layout.runtimeDir },
+    // 不再改写 JAVA_HOME：启动用的是绝对路径 layout.javaExe，JAVA_HOME 对启动没有任何作用，
+    // 但它是进程级环境变量，会原样继承给用户在本应用里跑的所有子进程（例如 mvn 构建）。
+    // 而 runtimeDir 是 jlink 裁剪过的 JRE，不含 javac，覆盖过去会让子进程报 No such compiler 'javac'。
+    env: { ...process.env },
   });
   ownsProcess = true;
 
