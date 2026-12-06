@@ -13,7 +13,7 @@ export interface RemotePairingCode {
   code: string;
   /** ISO 时间串：过期时刻。 */
   expiresAt: string;
-  /** 本机非回环 IPv4 地址；枚举失败时为空数组。 */
+  /** 手机可用的地址 host 形态：IPv6 已带方括号，直接拼 `:{port}` 就是合法 URL。 */
   addresses: string[];
   port: number;
 }

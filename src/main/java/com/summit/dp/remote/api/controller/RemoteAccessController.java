@@ -1,6 +1,7 @@
 package com.summit.dp.remote.api.controller;
 
 import com.summit.ddd.application.vo.Result;
+import com.summit.dp.remote.application.LanAddresses;
 import com.summit.dp.remote.application.RemoteDeviceService;
 import com.summit.dp.remote.domain.model.RemoteDevice;
 
@@ -15,13 +16,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.net.Inet4Address;
-import java.net.InetAddress;
-import java.net.NetworkInterface;
 import java.net.SocketException;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -81,24 +77,19 @@ public class RemoteAccessController {
         return Result.success();
     }
 
-    /** 本机非回环 IPv4 地址：手机要连的就是其中之一。枚举失败只影响提示文案，不影响配对本身。 */
+    /**
+     * 本机可供手机访问的地址：手机要连的就是其中之一。
+     *
+     * <p>判据全部收敛在 {@link LanAddresses} 里，这里只负责把枚举失败降级成提示文案 ——
+     * 地址只是提示，枚举不出来不该让配对本身失败。</p>
+     */
     private static List<String> lanAddresses() {
-        List<String> addresses = new ArrayList<>();
         try {
-            for (NetworkInterface networkInterface : Collections.list(NetworkInterface.getNetworkInterfaces())) {
-                if (!networkInterface.isUp() || networkInterface.isLoopback()) {
-                    continue;
-                }
-                for (InetAddress address : Collections.list(networkInterface.getInetAddresses())) {
-                    if (address instanceof Inet4Address && !address.isLoopbackAddress()) {
-                        addresses.add(address.getHostAddress());
-                    }
-                }
-            }
+            return LanAddresses.collect();
         } catch (SocketException e) {
             log.warn("枚举局域网地址失败，界面将只显示端口: {}", e.getMessage());
+            return List.of();
         }
-        return addresses;
     }
 
     /**
@@ -106,7 +97,7 @@ public class RemoteAccessController {
      *
      * @param code      6 位数字
      * @param expiresAt 过期时刻
-     * @param addresses 本机非回环 IPv4 地址
+     * @param addresses 手机可用的地址 host 形态（IPv6 已带方括号，直接拼 {@code :port} 即 URL）
      * @param port      后端端口
      */
     public record PairingCodeVO(String code, Instant expiresAt, List<String> addresses, int port) {
