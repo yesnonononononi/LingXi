@@ -161,6 +161,10 @@
         "filter": [
           "*.zip"
         ]
+      },
+      {
+        "from": "../plugins/README.md",
+        "to": "docs/plugins-guide.md"
       }
     ],
     "beforePack": "scripts/verify-sandbox-bundle.cjs",

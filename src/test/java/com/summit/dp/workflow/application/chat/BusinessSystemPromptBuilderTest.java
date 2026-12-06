@@ -168,7 +168,11 @@ class BusinessSystemPromptBuilderTest {
     void springInjectsTheConfiguredGlobalPrompt() {
         try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
             context.getEnvironment().getPropertySources().addFirst(
-                    new MapPropertySource("提示词测试", Map.of("lingxi.system-prompt", "配置规则")));
+                    new MapPropertySource("提示词测试", Map.of(
+                            "lingxi.system-prompt", "配置规则",
+                            // 不打安装位置：本用例断言的是段落顺序与拼接口径，
+                            // 给了真实目录会让文档段带上绝对路径，与 SECTION 的期望对不上。
+                            "lingxi.sandbox.application-directory", "")));
             context.register(BusinessSystemPromptBuilder.class);
             context.register(ProductPromptSections.class);
             context.register(RenderSyntaxPrompt.class);
