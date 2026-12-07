@@ -102,3 +102,22 @@ test('readSseStream 主动 abort 不触发 onError', async () => {
   assert.equal(errored, false);
   assert.equal(received, 1);
 });
+
+test('readSseStream 同一 chunk 内 abort 后立即停止派发后续帧、tail 与 onDone', async () => {
+  const controller = new AbortController();
+  const events: string[] = [];
+  let done = false;
+  const res = fakeSseResponse([
+    'event: FIRST\ndata: 1\n\nevent: SECOND\ndata: 2\n\nevent: TAIL\ndata: 3',
+  ]);
+  await readSseStream(res, {
+    signal: controller.signal,
+    onEvent: (evt) => {
+      events.push(evt.event);
+      controller.abort();
+    },
+    onDone: () => { done = true; },
+  });
+  assert.deepEqual(events, ['FIRST']);
+  assert.equal(done, false);
+});

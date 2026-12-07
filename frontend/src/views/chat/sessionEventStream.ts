@@ -142,19 +142,7 @@ export class SessionEventStream {
       return;
     }
 
-    const connection: RootConnection = {
-      rootSessionId: key,
-      refCount: 1,
-      controller: null,
-      ready: false,
-      lastFrameAt: this.now(),
-      attempts: 0,
-      everReady: false,
-      state: 'IDLE',
-      retryTimer: null,
-      healthTimer: null,
-      waiters: [],
-    };
+    const connection = this.createConnection(key, 1);
     this.connections.set(key, connection);
     this.open(connection);
   }
@@ -167,14 +155,16 @@ export class SessionEventStream {
    */
   public ensure(rootSessionId: string | null | undefined): void {
     if (!rootSessionId) return;
-    const connection = this.connections.get(String(rootSessionId));
-    if (!connection) {
-      // 一条连接都没有，说明调用方没按约定先 acquire —— 此时按 acquire 记账，而不是
-      // 造一条「有连接、无使用者」的孤儿（那种连接没人 release，反而更糟）。
-      this.acquire(rootSessionId);
+    const key = String(rootSessionId);
+    const existing = this.connections.get(key);
+    if (existing) {
+      this.revive(existing);
       return;
     }
-    this.revive(connection);
+    // 尚未建连时只以 refCount=0 预建连接，避免后续 watch 再 acquire 时计数抬成 2 导致切走后不断开。
+    const connection = this.createConnection(key, 0);
+    this.connections.set(key, connection);
+    this.open(connection);
   }
 
   /**
@@ -190,13 +180,7 @@ export class SessionEventStream {
     connection.refCount -= 1;
     if (connection.refCount > 0) return;
 
-    this.connections.delete(connection.rootSessionId);
-    this.clearTimers(connection);
-    connection.controller?.abort();
-    connection.controller = null;
-    connection.ready = false;
-    this.flushWaiters(connection, false);
-    this.setState(connection, 'IDLE');
+    this.disposeConnection(connection);
   }
 
   /**
@@ -253,7 +237,33 @@ export class SessionEventStream {
 
   /** 释放全部连接（组件卸载）。 */
   public close(): void {
-    Array.from(this.connections.keys()).forEach(key => this.release(key));
+    Array.from(this.connections.values()).forEach(connection => this.disposeConnection(connection));
+  }
+
+  private createConnection(rootSessionId: string, refCount: number): RootConnection {
+    return {
+      rootSessionId,
+      refCount,
+      controller: null,
+      ready: false,
+      lastFrameAt: this.now(),
+      attempts: 0,
+      everReady: false,
+      state: 'IDLE',
+      retryTimer: null,
+      healthTimer: null,
+      waiters: [],
+    };
+  }
+
+  private disposeConnection(connection: RootConnection): void {
+    this.connections.delete(connection.rootSessionId);
+    this.clearTimers(connection);
+    connection.controller?.abort();
+    connection.controller = null;
+    connection.ready = false;
+    this.flushWaiters(connection, false);
+    this.setState(connection, 'IDLE');
   }
 
   /** 当前是否有活跃连接（观测 / 测试用）。 */
@@ -330,7 +340,7 @@ export class SessionEventStream {
 
     await readSseStream(response, {
       signal: controller.signal,
-      onEvent: (raw) => this.consumeFrame(connection, raw.event, raw.data),
+      onEvent: (raw) => this.consumeFrame(connection, controller, raw.event, raw.data),
     });
     await this.handleDrop(connection, controller);
   }
@@ -341,7 +351,19 @@ export class SessionEventStream {
    * <p>顺序不可反：READY / HEARTBEAT 若放进 {@link toAgentEvent} 之后就会以「未知事件」
    * 被静默丢弃，READY 永远不会置位，发送前的就绪等待必然超时。</p>
    */
-  private consumeFrame(connection: RootConnection, eventName: string, data: unknown): void {
+  private consumeFrame(
+    connection: RootConnection,
+    controller: AbortController,
+    eventName: string,
+    data: unknown,
+  ): void {
+    if (
+      controller.signal.aborted
+      || this.connections.get(connection.rootSessionId) !== connection
+      || connection.controller !== controller
+    ) {
+      return;
+    }
     connection.lastFrameAt = this.now();
 
     if (eventName === SIGNAL_READY) {

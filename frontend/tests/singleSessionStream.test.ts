@@ -1018,3 +1018,41 @@ test('7. 生命周期事件与权威回查共同保持正确的运行状态', as
   assert.equal(view.currentActiveSession.value?.runStatus, 'IDLE', 'EXECUTION_COMPLETED 应写成 IDLE');
 
 });
+
+test('8. 先 ensure 后 acquire 不泄漏引用计数，release 后立即阻断同一 chunk 剩余缓冲帧', async () => {
+  const endpoint = installEventEndpoint();
+  const scheduler = makeManualScheduler();
+  const received: string[] = [];
+  let stream!: SessionEventStream;
+  stream = new SessionEventStream({
+    onEvent: (event) => {
+      received.push(event.type);
+      if (event.type === 'PARTIAL_TEXT') {
+        stream.release(ROOT);
+      }
+    },
+    onConnectionClosed: () => {},
+    scheduleRetry: scheduler.schedule,
+    cancelRetry: scheduler.cancel,
+  });
+
+  // 草稿首条发送先 ensure 再由 watch 触发 acquire：计数只能记为 1，单次 release 即真正断开
+  stream.ensure(ROOT);
+  stream.acquire(ROOT);
+  for (let i = 0; i < 30 && !endpoint.controller; i++) await tick();
+  assert.equal(stream.resolveRefCount(ROOT), 1, 'ensure 先于 acquire 时计数不得被抬成 2');
+
+  endpoint.send('READY', { rootSessionId: ROOT });
+  for (let i = 0; i < 20 && !stream.isReady(ROOT); i++) await tick();
+
+  // 同一 chunk 内包含两条事件：消费第一条时触发 release(ROOT)，第二条不得再送达 onEvent
+  const payload =
+    frame('PARTIAL_TEXT', { type: 'PARTIAL_TEXT', executionId: 'e1', timestamp: 't', responseId: '1', offset: 0, content: 'a' })
+    + frame('TOOL_CALL_PREPARE', { type: 'TOOL_CALL_PREPARE', executionId: 'e1', timestamp: 't', toolCallId: 'c1', toolName: 'read_file' });
+  endpoint.controller!.enqueue(encode(payload));
+  for (let i = 0; i < 20; i++) await tick();
+
+  assert.deepEqual(received, ['PARTIAL_TEXT'], 'release 后同一 chunk 内的剩余帧必须立刻被阻断');
+  assert.equal(stream.resolveRefCount(ROOT), 0);
+  assert.equal(stream.isConnected(), false, '单次 release 后连接必须已彻底关闭');
+});

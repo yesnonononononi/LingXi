@@ -81,7 +81,7 @@ export async function readSseStream(
   try {
     for (;;) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done || signal?.aborted) break;
 
       // stream: true 保证多字节字符跨 chunk 时正确解码。
       buffer += decoder.decode(value, { stream: true });
@@ -91,11 +91,13 @@ export async function readSseStream(
       buffer = blocks.pop() ?? '';
 
       for (const block of blocks) {
+        if (signal?.aborted) return;
         const parsed = parseSseBlock(block);
         if (parsed) onEvent(parsed);
       }
     }
 
+    if (signal?.aborted) return;
     const tail = buffer.trim();
     if (tail) {
       const parsed = parseSseBlock(tail);
