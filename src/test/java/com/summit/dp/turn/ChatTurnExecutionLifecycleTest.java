@@ -4,6 +4,7 @@ import com.summit.core.agent.AgentRequest;
 import com.summit.core.agent.AgentRuntimeParameters;
 import com.summit.core.agent.Execution;
 import com.summit.core.agent.ExecutionState;
+import com.summit.dp.execution.ExecutionRepositoryTestFactory;
 import com.summit.dp.turn.application.service.impl.ChatTurnServiceImpl;
 import com.summit.dp.turn.domain.model.ChatTurn;
 import com.summit.dp.turn.domain.model.ChatTurnStatus;
@@ -11,7 +12,6 @@ import com.summit.dp.turn.domain.model.TurnAcceptSnapshot;
 import com.summit.dp.turn.domain.model.TurnModelSnapshot;
 import com.summit.dp.turn.domain.repo.ChatTurnRepository;
 import com.summit.dp.workflow.application.projection.ChatTurnLifecycleProjector;
-import com.summit.dp.execution.ExecutionRepositoryTestFactory;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;

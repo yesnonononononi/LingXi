@@ -9,11 +9,11 @@
  * <p>`group` / `groupIcon` 必须原样透传：分组折叠是 LxSelect 的能力，壳若只挑 value/label/desc
  * 转发，调用方写好的 `group` 会被静默丢掉，表现为「明明给了分组，下拉还是平铺」。</p>
  */
-import { computed } from 'vue';
-import { Tick02Icon } from '@hugeicons/core-free-icons';
-import { HugeiconsIcon, type IconArray } from '@hugeicons/vue';
+import {computed} from 'vue';
+import {Tick02Icon} from '@hugeicons/core-free-icons';
+import {HugeiconsIcon, type IconArray} from '@hugeicons/vue';
 import LxSelect from './LxSelect.vue';
-import type { SelectOption } from '../../types/ui';
+import type {SelectOption} from '../../types/ui';
 
 defineOptions({ inheritAttrs: false });
 

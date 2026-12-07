@@ -9,10 +9,7 @@ import org.junit.jupiter.api.Test;
 import java.lang.reflect.RecordComponent;
 import java.util.Arrays;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * {@link RuntimeContext} 的结构守卫：主构造只允许「身份 + 四个语义组」。

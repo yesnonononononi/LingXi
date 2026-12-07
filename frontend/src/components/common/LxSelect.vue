@@ -17,12 +17,12 @@
  * <p><b>值比较一律按字符串</b>：后端主键常是字符串而本地选项值是数字，严格 `===` 会把同一个 id
  * 判不等，表现为「值还在，下拉却回落成占位文案」。</p>
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch, type CSSProperties } from 'vue';
-import { ArrowDown01Icon, Tick02Icon } from '@hugeicons/core-free-icons';
-import { HugeiconsIcon, type IconArray } from '@hugeicons/vue';
-import type { SelectOption } from '../../types/ui';
-import { useTheme } from '../../composables/useTheme';
-import { t } from '../../i18n';
+import {computed, type CSSProperties, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from 'vue';
+import {ArrowDown01Icon, Tick02Icon} from '@hugeicons/core-free-icons';
+import {HugeiconsIcon, type IconArray} from '@hugeicons/vue';
+import type {SelectOption} from '../../types/ui';
+import {useTheme} from '../../composables/useTheme';
+import {t} from '../../i18n';
 import LxInput from './LxInput.vue';
 
 const props = withDefaults(defineProps<{

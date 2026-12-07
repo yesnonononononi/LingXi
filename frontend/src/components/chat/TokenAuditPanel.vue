@@ -43,7 +43,9 @@ import {isOk} from '../../utils/api';
 import {ApiError, describeKind} from '../../services/interceptor';
 import {TokenAuditAPI} from '../../services/tokenAudit';
 import type {SessionTokenAuditSnapshot, TokenAuditCategoryType} from '../../types/tokenAudit';
+import type {TokenAuditRatioDenominator} from '../../views/chat/tokenAuditPresentation';
 import {
+  countToolGroupKinds,
   formatBarWidth,
   formatCapturedAt,
   formatRatioPercent,
@@ -52,17 +54,15 @@ import {
   hasContextSection,
   hasOverheadSection,
   pickRowRatio,
+  RATIO_DENOMINATOR_OPTIONS,
   resolveContextSummary,
-  resolveMessageRows,
-  resolveOverheadSummary,
   resolveDynamicContextAttributionRows,
+  resolveMessageRows,
+  resolveOrdinaryToolRows,
+  resolveOverheadSummary,
   resolveToolDefinitionRows,
   resolveToolGroupRows,
-  countToolGroupKinds,
-  resolveOrdinaryToolRows,
-  RATIO_DENOMINATOR_OPTIONS,
 } from '../../views/chat/tokenAuditPresentation';
-import type {TokenAuditRatioDenominator} from '../../views/chat/tokenAuditPresentation';
 import {resolveTimingRows} from '../../views/chat/sessionTimingPresentation';
 import {
   clearTokenAuditStreamEntry,

@@ -165,8 +165,8 @@ import {useFileRollback} from '../../composables/useFileRollback';
 import {
   buildTurnFileChangeRows,
   toReviewFiles,
-  turnFileChangeTotals,
-  type TurnFileChangeRow
+  type TurnFileChangeRow,
+  turnFileChangeTotals
 } from '../../utils/turnFileChanges';
 import {resolveRollbackExecutionId, type RollbackRowState} from '../../utils/fileRollbackPlan';
 

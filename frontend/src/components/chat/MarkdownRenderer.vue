@@ -1,7 +1,7 @@
 ﻿<script setup lang="ts">
 import {computed, inject, onMounted, ref, watch} from 'vue';
-import {renderMarkdownDocument} from '../../utils/markdown';
 import type {MarkdownDocument} from '../../utils/markdown';
+import {renderMarkdownDocument} from '../../utils/markdown';
 import {preloadCodeLang} from '../../utils/codeHighlight';
 import {
   LOCAL_FILE_LINE_ATTR,

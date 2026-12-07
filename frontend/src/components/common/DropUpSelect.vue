@@ -6,16 +6,16 @@
  * 这里只保留「上拉浮层」这套外观与历史 API：泛型 value、搜索、分组折叠、头像渲染、
  * `trigger` 插槽（props 名保持 `isOpen` / `selected` / `label`，存量调用方零改动）。</p>
  */
-import { computed, ref } from 'vue';
-import { ArrowDown01Icon, Tick02Icon } from '@hugeicons/core-free-icons';
-import { HugeiconsIcon, type IconArray } from '@hugeicons/vue';
+import {computed, ref} from 'vue';
+import {ArrowDown01Icon, Tick02Icon} from '@hugeicons/core-free-icons';
+import {HugeiconsIcon, type IconArray} from '@hugeicons/vue';
 import LxSelect from './LxSelect.vue';
 import ProviderIcon from '../model/ProviderIcon.vue';
-import type { SelectOption } from '../../types/ui';
-import { useTheme } from '../../composables/useTheme';
-import { t } from '../../i18n';
-import { isImageAvatar } from '../../utils/avatar';
-import { isBuiltInProviderIcon } from '../../utils/providerIcons';
+import type {SelectOption} from '../../types/ui';
+import {useTheme} from '../../composables/useTheme';
+import {t} from '../../i18n';
+import {isImageAvatar} from '../../utils/avatar';
+import {isBuiltInProviderIcon} from '../../utils/providerIcons';
 
 defineOptions({ inheritAttrs: false });
 

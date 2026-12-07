@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.summit.core.agent.*;
 import com.summit.core.compact.ContextAttachmentProvider;
 import com.summit.core.conf.ModelConfig;
+import com.summit.core.conversation.event.ContextEventPublisher;
 import com.summit.core.conversation.event.RuntimeEventPublisher;
 import com.summit.core.conversation.message.TokenUsageEntity;
 import com.summit.core.conversation.message.UserMessageEntity;
@@ -54,7 +55,6 @@ import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import com.summit.core.conversation.event.ContextEventPublisher;
 
 /** 本地模型端点见证真实工具轮后的图片请求，不依赖外部模型或密钥。 */
 class ReadImageLoopIntegrationTest {

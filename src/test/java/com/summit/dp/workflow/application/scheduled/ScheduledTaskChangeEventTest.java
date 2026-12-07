@@ -1,12 +1,12 @@
 package com.summit.dp.workflow.application.scheduled;
 
 import com.summit.dp.shared.event.ScheduledTaskChangedEvent;
+import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.application.chat.ChatInputRules;
 import com.summit.dp.workflow.domain.scheduled.model.FixedIntervalSchedule;
 import com.summit.dp.workflow.domain.scheduled.model.ScheduledTask;
 import com.summit.dp.workflow.domain.scheduled.model.ScheduledTaskStatus;
 import com.summit.dp.workflow.domain.scheduled.repo.ScheduledTaskRepository;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -14,7 +14,8 @@ import org.springframework.context.ApplicationEventPublisher;
 
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.Mockito.*;
 
 /**

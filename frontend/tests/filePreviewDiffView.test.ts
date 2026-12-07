@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {
-  FILE_DIFF_VIEWS,
-  canUseDiffView,
-  isLatestChangeOfCurrentRecord,
-  resolveDiffEndpoint
+    canUseDiffView,
+    FILE_DIFF_VIEWS,
+    isLatestChangeOfCurrentRecord,
+    resolveDiffEndpoint
 } from '../src/utils/filePreviewDiffView';
 
 const BASE = 'http://127.0.0.1:18080';

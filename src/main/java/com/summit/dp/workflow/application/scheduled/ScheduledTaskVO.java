@@ -3,11 +3,7 @@ package com.summit.dp.workflow.application.scheduled;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import com.summit.dp.shared.config.PlainLongSerializer;
-import com.summit.dp.workflow.domain.scheduled.model.CronSchedule;
-import com.summit.dp.workflow.domain.scheduled.model.FixedIntervalSchedule;
-import com.summit.dp.workflow.domain.scheduled.model.ScheduleSpec;
-import com.summit.dp.workflow.domain.scheduled.model.ScheduledTask;
-import com.summit.dp.workflow.domain.scheduled.model.ScheduledTaskAttachment;
+import com.summit.dp.workflow.domain.scheduled.model.*;
 import lombok.Builder;
 import lombok.Data;
 

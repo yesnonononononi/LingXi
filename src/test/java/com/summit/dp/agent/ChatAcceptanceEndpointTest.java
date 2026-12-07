@@ -9,7 +9,9 @@ import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.vo.SessionVO;
+import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.turn.domain.model.ChatTurn;
+import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.application.chat.*;
 import com.summit.dp.workflow.application.chat.impl.ChatServiceImpl;
@@ -17,12 +19,7 @@ import com.summit.dp.workflow.application.input.InputWakeupService;
 import com.summit.dp.workflow.application.lifecycle.AdmissionBlocker;
 import com.summit.dp.workflow.application.lifecycle.ExecutionLifecycleOrchestrator;
 import com.summit.dp.workflow.application.lifecycle.RootAdmission;
-import com.summit.dp.turn.application.service.ChatTurnService;
-import com.summit.dp.workflow.application.pending.PendingTaskAdmission;
-import com.summit.dp.workflow.application.pending.PendingTaskDispatcher;
-import com.summit.dp.workflow.application.pending.PendingTaskOrdering;
-import com.summit.dp.workflow.application.pending.PendingTaskService;
-import com.summit.dp.workflow.application.pending.PendingTaskSnapshot;
+import com.summit.dp.workflow.application.pending.*;
 import com.summit.dp.workflow.infrastructure.lifecycle.ExecutionCoordination;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.dp.workflow.infrastructure.stream.SseEventPublisher;
@@ -43,7 +40,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.*;
-import com.summit.dp.turn.domain.model.SubmitMode;
 
 /**
  * 受理端点的契约（会话级单流改造 v1）。

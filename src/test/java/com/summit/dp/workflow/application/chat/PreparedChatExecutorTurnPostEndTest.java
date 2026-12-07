@@ -4,6 +4,7 @@ import com.summit.core.runtime.loop.ExecutionControl;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.shared.support.ObjectProviderStub;
 import com.summit.dp.shared.vo.SessionVO;
+import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.application.lifecycle.StartupFailureCloser;
 import com.summit.dp.workflow.application.turn.TurnPostEndContext;
@@ -18,8 +19,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
-import com.summit.dp.turn.domain.model.SubmitMode;
+import static org.mockito.Mockito.mock;
 
 /**
  * 「上一轮结束」事件的发布时机：**必须在释放运行资格、退出会话锁之后**。

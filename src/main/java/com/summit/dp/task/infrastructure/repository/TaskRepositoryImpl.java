@@ -5,7 +5,6 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.summit.ddd.infrastructure.repository.AbstractRepository;
-import com.summit.dp.execution.ExecutionStatusCodes;
 import com.summit.dp.task.domain.model.Task;
 import com.summit.dp.task.domain.model.TaskPage;
 import com.summit.dp.task.domain.model.TaskSummary;
@@ -16,7 +15,6 @@ import jakarta.validation.constraints.NotNull;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Repository;
 
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 

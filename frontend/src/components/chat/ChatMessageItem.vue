@@ -301,7 +301,14 @@ import {buildProcessTimeline} from '../../utils/processTimeline';
 import {buildProcessSegments} from '../../utils/processSegments';
 import {deriveProcessSummaries, deriveProcessViews} from '../../utils/processViewModel';
 import {formatProcessStatus} from '../../utils/processHeadline';
-import {isActiveTurnStatus, isBranchableTurn, isFailedTurnStatus, isTerminalTurnStatus, toTurnStatus, turnStatusLabel} from '../../utils/turnStatus';
+import {
+  isActiveTurnStatus,
+  isBranchableTurn,
+  isFailedTurnStatus,
+  isTerminalTurnStatus,
+  toTurnStatus,
+  turnStatusLabel
+} from '../../utils/turnStatus';
 import {formatDurationOrPlaceholder} from '../../utils/format';
 import {resolveTokenUsage} from '../../utils/tokenUsage';
 import {resolveAwaitModelResponse} from '../../utils/awaitModelResponse';

@@ -1,18 +1,18 @@
-import MarkdownIt from 'markdown-it';
 import type {Token} from 'markdown-it';
+import MarkdownIt from 'markdown-it';
 import DOMPurify from 'dompurify';
 import {t} from '../i18n';
 import {capturePendingCodeLangs, highlightCodeSync, resolveFenceLang} from './codeHighlight';
 import {
-  LOCAL_FILE_LINE_ATTR,
-  LOCAL_FILE_LINE_BADGE_ATTR,
-  LOCAL_FILE_LINK_CLASS,
-  LOCAL_FILE_PATH_ATTR,
-  LOCAL_IMAGE_FRAME_CLASS,
-  formatLocalFileLocation,
-  mentionsLine,
-  parseLocalFileLink,
-  type LocalFileLinkTarget
+    formatLocalFileLocation,
+    LOCAL_FILE_LINE_ATTR,
+    LOCAL_FILE_LINE_BADGE_ATTR,
+    LOCAL_FILE_LINK_CLASS,
+    LOCAL_FILE_PATH_ATTR,
+    LOCAL_IMAGE_FRAME_CLASS,
+    type LocalFileLinkTarget,
+    mentionsLine,
+    parseLocalFileLink
 } from './localFileLink';
 import {IMAGE_MENU_NAME_ATTR, IMAGE_MENU_TARGET_ATTR} from './contextMenu';
 

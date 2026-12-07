@@ -5,6 +5,7 @@ import com.summit.core.agent.Execution;
 import com.summit.core.agent.ExecutionState;
 import com.summit.core.runtime.loop.ExecutionControl;
 import com.summit.dp.session.application.service.ModelContextService;
+import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.workflow.application.chat.*;
 import com.summit.dp.workflow.infrastructure.harness.agent.SubAgent;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
@@ -21,7 +22,6 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
-import com.summit.dp.turn.domain.model.SubmitMode;
 
 /**
  * 两个真实启动入口必须真的经过统一启动入口。

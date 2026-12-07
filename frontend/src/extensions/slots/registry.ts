@@ -1,23 +1,11 @@
 import {ref} from 'vue';
-import type {
-  Disposable,
-  SlotContribution,
-  SlotDeclaration,
-  SlotKind,
-  SlotMap,
-  SlotName,
-} from './contract';
+import type {Disposable, SlotContribution, SlotDeclaration, SlotKind, SlotMap, SlotName,} from './contract';
+import {normalizeContributionKey, resolveSingleEntry, type SingleResolution, type StoredSlotEntry,} from './dispatch';
 
 /** 按 kind 提取 SlotMap 中的槽位名集合，用于批量声明的类型收口。 */
 export type SlotNamesOfKind<K extends SlotKind> = {
   [P in SlotName]: SlotMap[P]['kind'] extends K ? P : never;
 }[SlotName];
-import {
-  normalizeContributionKey,
-  resolveSingleEntry,
-  type SingleResolution,
-  type StoredSlotEntry,
-} from './dispatch';
 
 interface InjectorRecord {
   readonly apply: () => void | Disposable;

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {ref} from 'vue';
 import type {Ref} from 'vue';
+import {ref} from 'vue';
 import type {ChatSession} from '../src/types/chat';
 
 /**

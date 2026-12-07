@@ -8,11 +8,7 @@ import com.summit.dp.agent.domain.repository.AgentRepository;
 import com.summit.dp.execution.application.service.impl.ExecutionQueryServiceImpl;
 import com.summit.dp.execution.infrastructure.persistence.mapper.ExecutionMapper;
 import com.summit.dp.execution.infrastructure.repository.ExecutionRepositoryImpl;
-import com.summit.dp.session.application.service.SessionAggregateService;
-import com.summit.dp.session.application.service.SessionMessageQueryService;
-import com.summit.dp.session.application.service.SessionPinService;
-import com.summit.dp.session.application.service.SessionStateChanged;
-import com.summit.dp.session.application.service.TurnViewService;
+import com.summit.dp.session.application.service.*;
 import com.summit.dp.session.application.service.impl.SessionServiceImpl;
 import com.summit.dp.session.domain.repo.MessageRepository;
 import com.summit.dp.session.infrastructure.persistence.mapper.SessionMapper;
@@ -39,14 +35,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.*;
 
 /** 会话置顶：写路径语义（幂等、子会话拒绝、不被旁路写覆盖）与出参口径（JSON 字段名、子会话继承）。 */
 class SessionPinTest {

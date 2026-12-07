@@ -4,7 +4,12 @@ import assert from 'node:assert/strict';
 import type {AgentEvent} from '../src/types/Event';
 import type {ChatMessage} from '../src/types/chat';
 import {TurnStreamReducer} from '../src/views/chat/turnStreamReducer';
-import {settleTurnLiveItems, renderTurnState, writeResponseText, writeToolTrace} from '../src/views/chat/turnRenderState';
+import {
+    renderTurnState,
+    settleTurnLiveItems,
+    writeResponseText,
+    writeToolTrace
+} from '../src/views/chat/turnRenderState';
 import {summarizeProcess} from '../src/utils/processSegments';
 import {buildProcessTimeline} from '../src/utils/processTimeline';
 import {AgentToolName} from '../src/utils/toolNames';

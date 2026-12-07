@@ -14,15 +14,16 @@ import com.summit.dp.session.application.port.SessionDraftImageStore;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.shared.support.InputTestSupport;
 import com.summit.dp.turn.domain.model.ChatTurn;
+import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.turn.domain.repo.ChatTurnRepository;
 import com.summit.dp.workflow.application.chat.*;
+import com.summit.dp.workflow.application.lifecycle.SuspendedExecutionResumer;
 import com.summit.dp.workflow.application.pending.PendingTaskOrdering;
 import com.summit.dp.workflow.application.pending.PendingTaskService;
-import com.summit.dp.workflow.pending.PendingTaskTestSupport;
-import com.summit.dp.workflow.application.lifecycle.SuspendedExecutionResumer;
 import com.summit.dp.workflow.infrastructure.harness.SessionAttributeRestorer;
 import com.summit.dp.workflow.infrastructure.lifecycle.ExecutionCoordination;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
+import com.summit.dp.workflow.pending.PendingTaskTestSupport;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
@@ -37,7 +38,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
-import com.summit.dp.turn.domain.model.SubmitMode;
 
 class InputTurnContinuationTest {
     private final EmailService emails = mock(EmailService.class);

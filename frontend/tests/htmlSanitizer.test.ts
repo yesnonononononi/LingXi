@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  MAX_SHOW_WITH_AGENT_HTML_CHARS,
-  sanitizePageHtml,
-  validateShowWithAgentHtml,
+    MAX_SHOW_WITH_AGENT_HTML_CHARS,
+    sanitizePageHtml,
+    validateShowWithAgentHtml,
 } from '../src/utils/htmlSanitizer.ts';
 
 test('sanitizePageHtml 移除脚本、样式、注释、内联事件与 Base64 资源', () => {

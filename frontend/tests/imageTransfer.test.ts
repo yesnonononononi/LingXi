@@ -9,11 +9,11 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {
-  MAX_IMAGE_BYTES,
-  readImageBlob,
-  readImageBytes,
-  resolveImageExtension,
-  suggestImageFileName,
+    MAX_IMAGE_BYTES,
+    readImageBlob,
+    readImageBytes,
+    resolveImageExtension,
+    suggestImageFileName,
 } from '../src/utils/imageTransfer';
 
 /** 1x1 PNG 的 data URL。 */

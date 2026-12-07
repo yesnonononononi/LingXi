@@ -2,12 +2,12 @@ import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 import {PersonalizationAPI} from '../services/personalization';
 import {isOk} from '../utils/api';
 import {
-  formatShortcutLabel,
-  matchesShortcut,
-  normalizeShortcutMap,
-  type ShortcutDescriptor,
-  type ShortcutKeyEvent,
-  type ShortcutMap,
+    formatShortcutLabel,
+    matchesShortcut,
+    normalizeShortcutMap,
+    type ShortcutDescriptor,
+    type ShortcutKeyEvent,
+    type ShortcutMap,
 } from '../utils/shortcuts';
 import {listShortcuts} from '../shortcuts/actionRegistry';
 import {onSystemShortcutTriggered, syncSystemShortcuts, toElectronAccelerator} from '../shortcuts/systemShortcuts';

@@ -1,14 +1,14 @@
 import type {Component} from 'vue';
 import type {
-  CommandActionContext,
-  ExtEventName,
-  EventListener,
-  SlashCommandInput,
-  SlotContribution,
-  SlotName,
-  ThemeDefinition,
-  ThemeSnapshot,
-  ThemeTokenOverrides,
+    CommandActionContext,
+    EventListener,
+    ExtEventName,
+    SlashCommandInput,
+    SlotContribution,
+    SlotName,
+    ThemeDefinition,
+    ThemeSnapshot,
+    ThemeTokenOverrides,
 } from '../extensions';
 import type {ImageProcessItem} from '../utils/readImageTools';
 import type {RendererContext} from '../components/chat/process/processRenderers';

@@ -1,11 +1,7 @@
 package com.summit.dp.shared;
 
 import com.alibaba.druid.pool.DruidDataSource;
-import com.summit.dp.shared.storage.H2Storage;
-import com.summit.dp.shared.storage.H2StartupCompactor;
-import com.summit.dp.shared.storage.StorageDataSourceKeys;
-import com.summit.dp.shared.storage.StorageLayout;
-import com.summit.dp.shared.storage.StorageStartupGuardPostProcessor;
+import com.summit.dp.shared.storage.*;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.junit.jupiter.api.Test;
@@ -15,11 +11,7 @@ import org.springframework.mock.env.MockEnvironment;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.Statement;
+import java.sql.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 

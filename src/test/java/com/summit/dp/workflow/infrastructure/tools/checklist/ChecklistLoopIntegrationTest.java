@@ -8,6 +8,7 @@ import com.summit.core.agent.ExecutionState;
 import com.summit.core.compact.ContextAttachmentProvider;
 import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.api.ToolCallRequest;
+import com.summit.core.conversation.event.ContextEventPublisher;
 import com.summit.core.conversation.event.RuntimeEventPublisher;
 import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.core.conversation.message.TokenUsageEntity;
@@ -23,9 +24,9 @@ import com.summit.dp.checklist.application.ReminderDecision;
 import com.summit.dp.checklist.domain.model.ChecklistStatus;
 import com.summit.dp.checklist.support.ChecklistTestDatabase;
 import com.summit.dp.execution.ExecutionAttributes;
-import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.execution.infrastructure.repository.ExecutionRepositoryImpl;
 import com.summit.dp.session.domain.repo.SessionRepository;
+import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.workflow.application.input.InputResolver;
 import com.summit.dp.workflow.application.input.MailInputChannel;
 import com.summit.dp.workflow.application.input.SubExecutionResultChannel;
@@ -53,7 +54,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-import com.summit.core.conversation.event.ContextEventPublisher;
 
 class ChecklistLoopIntegrationTest {
     private static final long SESSION = 6401L;

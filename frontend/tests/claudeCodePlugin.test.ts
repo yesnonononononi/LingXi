@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdtempSync, existsSync, rmSync} from 'node:fs';
+import {existsSync, mkdtempSync, rmSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';

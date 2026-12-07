@@ -1,14 +1,14 @@
 import {formatClockTime} from '../../utils/format';
 import type {
-  SessionTokenAuditSnapshot,
-  TokenAuditCategoryType,
-  TokenAuditCategory,
-  TokenAuditContextSectionKind,
-  TokenAuditRequestOverhead,
-  TokenAuditToolBreakdown,
-  TokenAuditToolGroupKind,
-  TokenAuditToolGroup,
-  TokenAuditToolItem,
+    SessionTokenAuditSnapshot,
+    TokenAuditCategory,
+    TokenAuditCategoryType,
+    TokenAuditContextSectionKind,
+    TokenAuditRequestOverhead,
+    TokenAuditToolBreakdown,
+    TokenAuditToolGroup,
+    TokenAuditToolGroupKind,
+    TokenAuditToolItem,
 } from '../../types/tokenAudit';
 
 /**

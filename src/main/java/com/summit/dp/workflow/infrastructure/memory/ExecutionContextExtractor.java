@@ -2,11 +2,7 @@ package com.summit.dp.workflow.infrastructure.memory;
 
 import com.summit.core.agent.Execution;
 import com.summit.core.conversation.api.ToolCallRequest;
-import com.summit.core.conversation.message.AiMessageEntity;
-import com.summit.core.conversation.message.Message;
-import com.summit.core.conversation.message.SystemMessageEntity;
-import com.summit.core.conversation.message.ToolMessageEntity;
-import com.summit.core.conversation.message.UserMessageEntity;
+import com.summit.core.conversation.message.*;
 import com.summit.core.runtime.loop.ExecutionRepository;
 import com.summit.dp.workflow.infrastructure.tools.file.record.FileRecord;
 import com.summit.dp.workflow.infrastructure.tools.file.record.FileRecordManager;
@@ -14,11 +10,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Optional;
-import java.util.Set;
+import java.util.*;
 
 /**
  * 只读检查点上下文提取器：从执行快照提取**本轮增量**对话切片（最后一条用户消息之后），并关联本轮真实修改文件清单。

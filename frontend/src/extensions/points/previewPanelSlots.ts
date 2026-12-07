@@ -6,6 +6,8 @@
  * 面板的几何、宽度动画、菜单容器与目录树列宽仍归宿主。</p>
  */
 import type {PreviewTabKind, UnifiedPreviewTab} from '../../types/previewPanel';
+import type {Disposable, SlotDeclaration} from '../slots/contract';
+import type {SlotRegistry} from '../slots/registry';
 
 /** 面板内可用的动作集合：内容渲染器要切换/关闭标签时用，由宿主注入，插件不自己 emit。 */
 export interface PreviewPanelActions {
@@ -148,9 +150,6 @@ declare module '../slots/contract' {
     };
   }
 }
-
-import type {Disposable, SlotDeclaration} from '../slots/contract';
-import type {SlotRegistry} from '../slots/registry';
 
 declare module '../events/defineEvent' {
   interface ExtEvents {

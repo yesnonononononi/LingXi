@@ -1,9 +1,6 @@
 <script setup lang="ts">
 import {computed, ref, useCssModule} from 'vue';
-import {
-  computeDesignVersionDiff,
-  type DesignVersionEntry,
-} from './useDesignVersions';
+import {computeDesignVersionDiff, type DesignVersionEntry,} from './useDesignVersions';
 
 const css = useCssModule();
 

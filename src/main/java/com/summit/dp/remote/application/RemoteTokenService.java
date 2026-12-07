@@ -2,19 +2,16 @@ package com.summit.dp.remote.application;
 
 import com.summit.dp.remote.domain.model.RemoteDevice;
 import com.summit.dp.remote.domain.model.RemoteDeviceKind;
-
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
-
 import org.springframework.stereotype.Service;
 
+import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
-
-import javax.crypto.SecretKey;
 
 /**
  * token 的签发与解析。

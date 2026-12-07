@@ -1,4 +1,4 @@
-import {ref, shallowRef, watch, type Ref} from 'vue';
+import {ref, type Ref, shallowRef, watch} from 'vue';
 import {t} from '../../i18n';
 import {AgentAPI} from '../../services/agent';
 import type {PendingTaskEntry, PendingTaskSnapshot, PendingTaskUpdate} from '../../types/chat';

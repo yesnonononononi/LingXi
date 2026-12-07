@@ -1,10 +1,10 @@
 import {ref, type Ref} from 'vue';
 import {
-  ContextFactFeed,
-  DEFAULT_CONTEXT_FACT_LIMIT,
-  DEFAULT_CONTEXT_FACT_TTL_MS,
-  toContextFactCard,
-  type ContextFactCard,
+    type ContextFactCard,
+    ContextFactFeed,
+    DEFAULT_CONTEXT_FACT_LIMIT,
+    DEFAULT_CONTEXT_FACT_TTL_MS,
+    toContextFactCard,
 } from '../utils/contextFacts';
 
 export interface UseContextFactsOptions {

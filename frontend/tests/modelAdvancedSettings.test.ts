@@ -11,10 +11,10 @@ import {createPinia, setActivePinia} from 'pinia';
 import {UserConfigAPI} from '../src/services/userConfig';
 import {useUserConfigStore} from '../src/stores/userConfigStore';
 import {
-  parseRetryCount,
-  parseRetryDelayMs,
-  toDelaySeconds,
-  useModelAdvancedSettings,
+    parseRetryCount,
+    parseRetryDelayMs,
+    toDelaySeconds,
+    useModelAdvancedSettings,
 } from '../src/views/settings/tabs/useModelAdvancedSettings';
 import {t as translate} from '../src/i18n';
 

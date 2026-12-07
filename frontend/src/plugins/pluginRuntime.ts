@@ -1,9 +1,4 @@
-import type {
-  Disposable,
-  PluginRuntimeApi,
-  PluginRuntimeExitInfo,
-  PluginRuntimeSnapshot,
-} from './types';
+import type {Disposable, PluginRuntimeApi, PluginRuntimeExitInfo, PluginRuntimeSnapshot,} from './types';
 import type {PluginRuntimeEvent} from '../utils/platform';
 
 /**

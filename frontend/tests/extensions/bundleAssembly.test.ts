@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import {beforeEach, test} from 'node:test';
 import {defineComponent, h} from 'vue';
 import {
-  BUILTIN_BUNDLE,
-  STRUCTURE_SLOT_NAMES,
-  assembleExtensions,
-  globalSlotRegistry,
-  resolveSingleEntry,
+    assembleExtensions,
+    BUILTIN_BUNDLE,
+    globalSlotRegistry,
+    resolveSingleEntry,
+    STRUCTURE_SLOT_NAMES,
 } from '../../src/extensions';
 
 beforeEach(() => {

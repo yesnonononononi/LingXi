@@ -3,20 +3,20 @@ package com.summit.dp.workflow.application.turn;
 import com.summit.core.agent.ExecutionState;
 import com.summit.dp.session.application.port.SessionDraftImageStore;
 import com.summit.dp.shared.support.ObjectProviderStub;
+import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.workflow.application.chat.ChatCommand;
 import com.summit.dp.workflow.application.chat.ChatInputRules;
 import com.summit.dp.workflow.application.pending.PendingTaskDispatcher;
 import com.summit.dp.workflow.application.pending.PendingTaskOrdering;
 import com.summit.dp.workflow.application.pending.PendingTaskService;
-import com.summit.dp.workflow.domain.pending.model.PendingTask;
 import com.summit.dp.workflow.pending.PendingTaskTestSupport;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
-import com.summit.dp.turn.domain.model.SubmitMode;
 
 /**
  * 轮次后置处理里「待发送队列」的那一半：失败先把队头停下来，其余交给派发器判定。

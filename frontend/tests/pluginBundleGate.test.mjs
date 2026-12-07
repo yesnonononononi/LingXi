@@ -6,12 +6,17 @@
  * 裸包名，前端产物就开始偷偷依赖宿主依赖树。</p>
  */
 import assert from 'node:assert/strict';
-import {mkdtempSync, mkdirSync, rmSync, writeFileSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
 
-import {findBadUrls, findExternalRefs, findHostDependencyLeaks, normalizeInsidePlugin} from '../scripts/check-plugin-bundles.mjs';
+import {
+    findBadUrls,
+    findExternalRefs,
+    findHostDependencyLeaks,
+    normalizeInsidePlugin
+} from '../scripts/check-plugin-bundles.mjs';
 
 test('C-1 单文件形态：任何外部引用都不行', () => {
   assert.deepEqual(findExternalRefs("import x from './chunk.js';", 'single'), ['./chunk.js']);

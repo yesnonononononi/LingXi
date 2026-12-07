@@ -12,7 +12,7 @@ import DesignCanvasLayer from './DesignCanvasLayer.vue';
 import DesignCanvasStage from './DesignCanvasStage.vue';
 import NewTabCard from './NewTabCard.vue';
 import {bindHostContext, releaseHostContext} from './host';
-import {CARD_SLOT_KEY, CONTENT_SLOT_KEY, OVERLAY_SLOT_KEY, PLUGIN_ID, openDesignCanvas} from './designTabs';
+import {CARD_SLOT_KEY, CONTENT_SLOT_KEY, openDesignCanvas, OVERLAY_SLOT_KEY, PLUGIN_ID} from './designTabs';
 import type {Disposable, PluginCtx, PreviewPanelOwner} from './contract';
 
 export {PLUGIN_ID};

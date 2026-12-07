@@ -1,7 +1,6 @@
 package com.summit.dp.workflow.infrastructure.listener.session;
 
 import com.summit.core.conversation.event.*;
-import com.summit.core.conversation.event.ContextListener;
 import com.summit.core.runtime.RuntimeListener;
 import com.summit.dp.workflow.application.projection.TurnViewBroadcaster;
 import lombok.RequiredArgsConstructor;

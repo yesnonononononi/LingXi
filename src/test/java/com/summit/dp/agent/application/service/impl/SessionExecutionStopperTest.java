@@ -8,6 +8,7 @@ import com.summit.dp.execution.domain.repository.ExecutionRepository;
 import com.summit.dp.session.application.port.SessionDraftImageStore;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
+import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.workflow.application.chat.ChatCommand;
 import com.summit.dp.workflow.application.chat.ChatInputRules;
 import com.summit.dp.workflow.application.chat.SessionExecutionStopper;
@@ -23,7 +24,6 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
-import com.summit.dp.turn.domain.model.SubmitMode;
 
 /** 停止同时覆盖内存待启动任务和重启后只存在于数据库的挂起执行。 */
 class SessionExecutionStopperTest {

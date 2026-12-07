@@ -5,7 +5,15 @@ import {chatApi} from '../../services/chat';
 import {AgentAPI} from '../../services/agent';
 import {GoalAPI, type SessionGoalVO} from '../../services/goal';
 import {toSubmitMode} from '../../utils/chatCommand';
-import type {AgentPermissionMode, ChatMessage, ChatMode, ChatSession, ModelConfig, ToolCallDecisionReceipt, WorkspaceVO} from '../../types/chat';
+import type {
+    AgentPermissionMode,
+    ChatMessage,
+    ChatMode,
+    ChatSession,
+    ModelConfig,
+    ToolCallDecisionReceipt,
+    WorkspaceVO
+} from '../../types/chat';
 import type {AgentEvent} from '../../types/Event';
 import type {ChoiceAnswersHandler, ToolDecisionHandler} from '../../types/toolDecision';
 import {buildMessageTurnMap, isSessionRunning, resolveRootSessionId} from '../../utils/session';

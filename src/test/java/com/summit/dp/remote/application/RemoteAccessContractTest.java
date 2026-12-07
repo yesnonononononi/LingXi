@@ -2,10 +2,8 @@ package com.summit.dp.remote.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.dp.remote.domain.model.RemoteDevice;
-import com.summit.dp.remote.domain.model.RemoteDeviceKind;
 import com.summit.dp.remote.domain.repo.RemoteDeviceRepository;
 import com.summit.dp.shared.exception.ClientException;
-
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -18,11 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 远程接入的鉴权契约。

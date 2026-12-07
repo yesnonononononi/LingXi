@@ -1,7 +1,7 @@
 package com.summit.dp.remote.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -11,8 +11,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.util.Base64;
-
-import lombok.extern.slf4j.Slf4j;
 
 /**
  * HMAC 签名密钥的落盘与读取。

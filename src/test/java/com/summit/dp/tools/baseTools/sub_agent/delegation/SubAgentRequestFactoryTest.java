@@ -8,8 +8,10 @@ import com.summit.core.agent.ToolSpec;
 import com.summit.core.compact.ContextAttachmentProvider;
 import com.summit.core.compact.ContextCompactRequest;
 import com.summit.core.conf.ModelConfig;
+import com.summit.core.conversation.CheckpointSaver;
 import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.api.ToolCallRequest;
+import com.summit.core.conversation.event.ContextEventPublisher;
 import com.summit.core.conversation.event.RuntimeEventPublisher;
 import com.summit.core.conversation.message.*;
 import com.summit.core.model.chat.ChatModel;
@@ -68,8 +70,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
-import com.summit.core.conversation.CheckpointSaver;
-import com.summit.core.conversation.event.ContextEventPublisher;
 
 /**
  * 委派出去的子执行必须拿到「成员版」上下文：

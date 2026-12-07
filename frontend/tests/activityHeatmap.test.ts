@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  buildCumulativeTotals,
-  buildDayUsageIndex,
-  buildHeatmapLayout,
-  buildWeekTotals,
-  resolveHeatmapLevel,
-  resolveHeatmapThresholds,
-  resolveHeatmapValues,
-  resolveWeekBounds,
+    buildCumulativeTotals,
+    buildDayUsageIndex,
+    buildHeatmapLayout,
+    buildWeekTotals,
+    resolveHeatmapLevel,
+    resolveHeatmapThresholds,
+    resolveHeatmapValues,
+    resolveWeekBounds,
 } from '../src/utils/activityHeatmap';
 
 const daysInYear = (year: number): number => (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 366 : 365);

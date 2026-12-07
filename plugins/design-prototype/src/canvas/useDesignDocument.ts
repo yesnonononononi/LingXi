@@ -1,4 +1,4 @@
-import {onBeforeUnmount, ref, watch, type Ref} from 'vue';
+import {onBeforeUnmount, ref, type Ref, watch} from 'vue';
 import {hostContext} from '../host';
 import {createLocalId} from './ids';
 

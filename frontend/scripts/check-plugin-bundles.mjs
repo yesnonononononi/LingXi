@@ -10,13 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {
-  MAX_CSS_BYTES,
-  MAX_JS_BYTES,
-  SOURCE_HASH_MARK,
-  hashSourceTree,
-  listPluginDirs,
-} from './plugin-build.mjs';
+import {hashSourceTree, listPluginDirs, MAX_CSS_BYTES, MAX_JS_BYTES, SOURCE_HASH_MARK,} from './plugin-build.mjs';
 
 /** 哈希类名形态：`lx-<module>-<local>-<base64:5>`。只认「带 `lx-` 前缀且够长」，不锁死分隔细节。 */
 const HASHED_CLASS = /^lx-[a-z0-9-]{6,}$/i;

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {beforeEach, test} from 'node:test';
-import {createRenderer, defineComponent, h, nextTick, type Component} from 'vue';
+import {type Component, createRenderer, defineComponent, h, nextTick} from 'vue';
 import {loadComponent} from '../helpers/sfcModule';
-import {STRUCTURE_SLOT_NAMES, globalSlotRegistry} from '../../src/extensions';
+import {globalSlotRegistry, STRUCTURE_SLOT_NAMES} from '../../src/extensions';
 
 interface TestNode {
   tag: string;

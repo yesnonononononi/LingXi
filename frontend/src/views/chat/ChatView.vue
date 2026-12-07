@@ -613,7 +613,7 @@ import {registerPageMenu} from '../../composables/useContextMenu';
 import {configureAskAiContext} from '../../composables/useAskAi';
 import {useProjectPagePreview} from '../../composables/useProjectPagePreview';
 import {useUnifiedPreviewTabs} from '../../composables/useUnifiedPreviewTabs';
-import {useInlineRename, type TextEditable} from '../../composables/useInlineRename';
+import {type TextEditable, useInlineRename} from '../../composables/useInlineRename';
 import {DEFAULT_WINDOW_TITLE, resolveWindowTitle} from '../../utils/windowTitle';
 import {loadShortcutBindings, useGlobalShortcuts, useShortcuts} from '../../composables/useShortcuts';
 import {pluginSlots, runSessionChangeHooks, runTurnFinishedHooks} from '../../plugins/pluginHost';

@@ -9,8 +9,12 @@ import com.summit.core.compact.ContextAttachmentProvider;
 import com.summit.core.conf.ModelConfig;
 import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.api.ToolCallRequest;
+import com.summit.core.conversation.event.ContextEventPublisher;
 import com.summit.core.conversation.event.RuntimeEventPublisher;
-import com.summit.core.conversation.message.*;
+import com.summit.core.conversation.message.AiMessageEntity;
+import com.summit.core.conversation.message.Message;
+import com.summit.core.conversation.message.TokenUsageEntity;
+import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.core.runtime.loop.ContextUsageReporter;
 import com.summit.core.runtime.loop.ExecutionRepository;
 import com.summit.core.tool.*;
@@ -91,7 +95,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
-import com.summit.core.conversation.event.ContextEventPublisher;
 
 /** 记录截图中的提前结束路径；这些反例通过不代表任务履约缺口已经修复。 */
 class QaPendingMailRedelegationTest {

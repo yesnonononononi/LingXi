@@ -7,13 +7,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  applyArgChunk,
-  blockDiffStat,
-  countLines,
-  countLines as lines,
-  MAX_DIFF_LINES,
-  scanEditArgs,
-  streamEditLineStat
+    applyArgChunk,
+    blockDiffStat,
+    countLines,
+    countLines as lines,
+    MAX_DIFF_LINES,
+    scanEditArgs,
+    streamEditLineStat
 } from '../src/utils/partialToolArgs';
 
 /** 只要文本对：`Seen/Closed` 这类状态字段另有专门用例，不必让每条断言都被它们淹没。 */

@@ -1,19 +1,19 @@
 import {ref} from 'vue';
 import type {
-  SessionTokenAuditSnapshot,
-  SessionTimingStats,
-  TokenAuditAmount,
-  TokenAuditCategory,
-  TokenAuditCategoryType,
-  TokenAuditContextAttribution,
-  TokenAuditContextSection,
-  TokenAuditContextSectionKind,
-  TokenAuditDisplayState,
-  TokenAuditRequestOverhead,
-  TokenAuditToolBreakdown,
-  TokenAuditToolGroup,
-  TokenAuditToolGroupKind,
-  TokenAuditToolItem,
+    SessionTimingStats,
+    SessionTokenAuditSnapshot,
+    TokenAuditAmount,
+    TokenAuditCategory,
+    TokenAuditCategoryType,
+    TokenAuditContextAttribution,
+    TokenAuditContextSection,
+    TokenAuditContextSectionKind,
+    TokenAuditDisplayState,
+    TokenAuditRequestOverhead,
+    TokenAuditToolBreakdown,
+    TokenAuditToolGroup,
+    TokenAuditToolGroupKind,
+    TokenAuditToolItem,
 } from '../../types/tokenAudit';
 
 /**

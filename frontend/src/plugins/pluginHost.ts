@@ -1,4 +1,4 @@
-import {computed, markRaw, shallowReactive, watch, type Component} from 'vue';
+import {type Component, computed, markRaw, shallowReactive, watch} from 'vue';
 import type {ImageProcessItem} from '../utils/readImageTools';
 import type {RendererContext} from '../components/chat/process/processRenderers';
 import type {ChatBackgroundSlots} from '../types/backgroundSlots';
@@ -8,13 +8,13 @@ import type {InteractionCardSlotOverrides} from '../types/interactionCardSlots';
 import type {SidebarSlotOverrides} from '../types/sidebarSlots';
 import type {TaskProgressSlotOverrides} from '../types/taskProgressSlots';
 import {
-  LEGACY_SLOT_MAPPINGS,
-  globalCommandRegistry,
-  globalEventBus,
-  globalSlotRegistry,
-  globalThemeService,
-  resolveChainMatch,
-  resolveLegacySlotName,
+    globalCommandRegistry,
+    globalEventBus,
+    globalSlotRegistry,
+    globalThemeService,
+    LEGACY_SLOT_MAPPINGS,
+    resolveChainMatch,
+    resolveLegacySlotName,
 } from '../extensions';
 import {addPluginStyle, clearPluginStyles, countPluginStyles, resetPluginStyles} from './pluginStyles';
 import {declareShortcut, pluginShortcutId, revokeShortcutsOfOwner} from '../shortcuts/actionRegistry';
@@ -25,24 +25,24 @@ import {buildPluginRuntimeApi} from './pluginRuntime';
 import {buildPluginDesignCanvasContext} from './pluginDesignCanvas';
 import {buildPluginMcpApi} from './pluginMcp';
 import type {
-  BeforeSendContext,
-  Disposable,
-  LingXiPlugin,
-  PluginContext,
-  PluginSlotDomain,
-  PluginSlotsState,
-  PluginStorage,
-  PluginSystemApi,
-  PluginWindowHandle,
-  ProcessRendererContribution,
-  RegisteredPluginInfo,
-  RegisteredSettingsTab,
-  RegisterPluginOptions,
-  ScopedWindowsApi,
-  SessionChangeEvent,
-  SlashCommandContext,
-  SlashCommandContribution,
-  TurnFinishedEvent,
+    BeforeSendContext,
+    Disposable,
+    LingXiPlugin,
+    PluginContext,
+    PluginSlotDomain,
+    PluginSlotsState,
+    PluginStorage,
+    PluginSystemApi,
+    PluginWindowHandle,
+    ProcessRendererContribution,
+    RegisteredPluginInfo,
+    RegisteredSettingsTab,
+    RegisterPluginOptions,
+    ScopedWindowsApi,
+    SessionChangeEvent,
+    SlashCommandContext,
+    SlashCommandContribution,
+    TurnFinishedEvent,
 } from './types';
 
 interface PluginEntry {

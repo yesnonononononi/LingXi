@@ -4,25 +4,15 @@ import com.summit.ddd.application.vo.Result;
 import com.summit.dp.remote.application.LanAddresses;
 import com.summit.dp.remote.application.RemoteDeviceService;
 import com.summit.dp.remote.domain.model.RemoteDevice;
-
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.web.bind.annotation.*;
 
 import java.net.SocketException;
 import java.time.Instant;
 import java.util.List;
-
-import jakarta.servlet.http.HttpServletRequest;
-
-import lombok.extern.slf4j.Slf4j;
 
 /**
  * 远程接入入口：配对码、设备台账与撤销。

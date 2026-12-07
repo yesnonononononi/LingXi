@@ -3,17 +3,17 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {nextTick, reactive} from 'vue';
 import {parse} from 'vue/compiler-sfc';
-import {t, setPreference} from '../src/i18n';
+import {setPreference, t} from '../src/i18n';
 import type {AwaitModelResponseState} from '../src/utils/awaitModelResponse';
 import type {ChatMessage} from '../src/types/chat';
 import {AgentToolName} from '../src/utils/toolNames';
 import {
-  cleanupMutantTemp,
-  importMutantModule,
-  readMutantSource,
-  readMutationFlag,
-  replaceExportedFunction,
-  type MutationTable,
+    cleanupMutantTemp,
+    importMutantModule,
+    type MutationTable,
+    readMutantSource,
+    readMutationFlag,
+    replaceExportedFunction,
 } from './support/mutantSource';
 
 const requireCjs = createRequire(import.meta.url);

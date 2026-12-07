@@ -2,12 +2,7 @@
 import {computed, ref} from 'vue';
 import type {ToolVO} from '../../types/chat';
 import {resolveToolFullName} from '../../utils/toolDisplayNames';
-import {
-  isGroupFullySelected,
-  resolveToolGroups,
-  toggleGroupSelection,
-  type ToolGroup,
-} from '../../utils/toolGroups';
+import {isGroupFullySelected, resolveToolGroups, toggleGroupSelection, type ToolGroup,} from '../../utils/toolGroups';
 import {useI18n} from '../../i18n';
 import CollapseTransition from './CollapseTransition.vue';
 

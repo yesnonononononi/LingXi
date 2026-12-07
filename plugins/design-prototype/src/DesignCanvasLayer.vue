@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import {computed} from 'vue';
 import DesignCanvasPreview from './canvas/DesignCanvasPreview.vue';
-import {PLUGIN_ID, type DesignCanvasData} from './designTabs';
-import type {PreviewPanelOverlayOwner, PluginTabView} from './contract';
+import {type DesignCanvasData, PLUGIN_ID} from './designTabs';
+import type {PluginTabView, PreviewPanelOverlayOwner} from './contract';
 
 /**
  * 画布常驻层：一页画布对应一个 `DesignCanvasPreview`，全部常驻、只显激活那张。

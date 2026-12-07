@@ -1,6 +1,15 @@
 import http from './interceptor';
 import type {Result} from './types';
-import type {AgentBatchModelRequest, AgentVO, ChatAcceptance, ChatCommandReceipt, CreateAgentRequest, PageResult, PendingTaskSnapshot, PendingTaskUpdate} from '../types/chat';
+import type {
+    AgentBatchModelRequest,
+    AgentVO,
+    ChatAcceptance,
+    ChatCommandReceipt,
+    CreateAgentRequest,
+    PageResult,
+    PendingTaskSnapshot,
+    PendingTaskUpdate
+} from '../types/chat';
 import {isOk, toPositiveInt} from '../utils/api';
 import {toServerSessionId} from '../utils/ids';
 import {getApiBaseUrl} from '../utils/apiConfig';

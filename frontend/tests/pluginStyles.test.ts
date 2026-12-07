@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import {afterEach, beforeEach, test} from 'node:test';
-import {registerPlugin, resetPluginHost, togglePlugin, unregisterPlugin, usePluginHost} from '../src/plugins/pluginHost';
+import {
+    registerPlugin,
+    resetPluginHost,
+    togglePlugin,
+    unregisterPlugin,
+    usePluginHost
+} from '../src/plugins/pluginHost';
 import {addPluginStyle, countPluginStyles} from '../src/plugins/pluginStyles';
 import type {Disposable} from '../src/plugins/types';
 

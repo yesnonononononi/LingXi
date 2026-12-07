@@ -1,5 +1,5 @@
 import {computed, onBeforeUnmount, onMounted, ref} from 'vue';
-import {THEME_STORAGE_KEY, useTheme, type ThemeMode, type ThemePreference} from '../../../composables/useTheme';
+import {THEME_STORAGE_KEY, type ThemeMode, type ThemePreference, useTheme} from '../../../composables/useTheme';
 import {toRenderTheme} from '../../../composables/themePreference';
 import {useUserConfigStore} from '../../../stores/userConfigStore';
 import {getApiBaseUrl, resetApiBaseUrl, setApiBaseUrl} from '../../../utils/apiConfig';

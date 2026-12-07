@@ -2,16 +2,16 @@
 import {ref} from 'vue';
 import {McpAPI} from '../services/mcp';
 import {
-  buildHostMcpRequest,
-  findHostMcpRecord,
-  refreshHostMcpRecord,
-  removeHostMcpRecord,
-  upsertHostMcpRecord,
-  type HostMcpEndpoint,
+    buildHostMcpRequest,
+    findHostMcpRecord,
+    type HostMcpEndpoint,
+    refreshHostMcpRecord,
+    removeHostMcpRecord,
+    upsertHostMcpRecord,
 } from '../services/hostMcp';
 import type {McpRequest, McpVO} from '../types/chat';
 import {isOk} from '../utils/api';
-import {isElectron, type BrowserMcpServerStatus} from '../utils/platform';
+import {type BrowserMcpServerStatus, isElectron} from '../utils/platform';
 
 export const BROWSER_MCP_SERVER_NAME = 'lingxi-browser';
 /** 后端 Mcp.DESCRIPTION_MAX_LENGTH 上限为 200 字符，描述必须严格低于该阈值。 */

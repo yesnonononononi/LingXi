@@ -1,11 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {
-  BROWSER_MCP_SERVER_NAME,
-  buildBrowserMcpRequest,
-  findBrowserMcpRecord,
-} from '../src/composables/useBrowserMcp';
+import {BROWSER_MCP_SERVER_NAME, buildBrowserMcpRequest, findBrowserMcpRecord,} from '../src/composables/useBrowserMcp';
 
 const {createBrowserMcpServer, TOOL_DEFINITIONS, DESIGN_TOOL_DEFINITIONS} = createRequire(import.meta.url)(
   '../electron/browser-mcp-server.cjs',

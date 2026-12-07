@@ -4,8 +4,8 @@ import {tmpdir} from 'node:os';
 import {basename, join, resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {after, test} from 'node:test';
-import * as Vue from 'vue';
 import type {VNode} from 'vue';
+import * as Vue from 'vue';
 import {listPackablePlugins} from '../scripts/pack-plugins.mjs';
 
 /**

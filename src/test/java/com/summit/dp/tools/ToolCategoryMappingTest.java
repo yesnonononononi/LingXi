@@ -1,9 +1,9 @@
 package com.summit.dp.tools;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.tools.application.vo.ToolCategory;
 import com.summit.dp.tools.application.vo.ToolVO;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
@@ -12,9 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 工具配置分组的登记守卫：漏登记不会让工具消失，只会静默掉进「其它」组并排到最后，

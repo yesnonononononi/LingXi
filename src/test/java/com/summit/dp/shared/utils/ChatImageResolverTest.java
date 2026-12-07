@@ -6,6 +6,7 @@ import com.summit.dp.execution.RuntimeConfigurationTestSupport;
 import com.summit.dp.session.InMemorySessionDraftImageStore;
 import com.summit.dp.session.domain.model.SessionMessage;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.workflow.application.chat.ChatCommand;
 import com.summit.dp.workflow.application.chat.ChatImageResolver;
 import com.summit.dp.workflow.application.chat.RequestPreparer;
@@ -17,7 +18,6 @@ import java.util.List;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.*;
-import com.summit.dp.turn.domain.model.SubmitMode;
 
 class ChatImageResolverTest {
 

@@ -2,15 +2,15 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {beforeEach, test} from 'node:test';
-import {createRenderer, defineComponent, h, nextTick, type Component} from 'vue';
+import {type Component, createRenderer, defineComponent, h, nextTick} from 'vue';
 import {loadComponent} from '../helpers/sfcModule';
 import {
-  declarePreviewPanelSlots,
-  globalSlotRegistry,
-  type PreviewPanelContentOwner,
-  type PreviewPanelOverlayOwner,
-  type PreviewPanelTabMenuOwner,
-  type PreviewNewTabCardOwner,
+    declarePreviewPanelSlots,
+    globalSlotRegistry,
+    type PreviewNewTabCardOwner,
+    type PreviewPanelContentOwner,
+    type PreviewPanelOverlayOwner,
+    type PreviewPanelTabMenuOwner,
 } from '../../src/extensions';
 
 interface TestNode {

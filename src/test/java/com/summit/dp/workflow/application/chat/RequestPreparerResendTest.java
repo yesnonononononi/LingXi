@@ -6,6 +6,7 @@ import com.summit.core.workspace.WorkspaceSpec;
 import com.summit.dp.mcp.application.service.McpService;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.vo.SessionVO;
+import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.sandbox.windows.WindowsWorkspaceSpec;
 import org.junit.jupiter.api.DisplayName;
@@ -22,7 +23,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-import com.summit.dp.turn.domain.model.SubmitMode;
 
 /**
  * 重发必须复现目标轮次「当时看到的」系统提示词与记忆段。

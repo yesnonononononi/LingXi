@@ -1,31 +1,36 @@
 import assert from 'node:assert/strict';
 import {beforeEach, test} from 'node:test';
-import {createRenderer, defineComponent, h, nextTick, reactive, ref, type Component} from 'vue';
+import {type Component, createRenderer, defineComponent, h, nextTick, reactive, ref} from 'vue';
 import {loadComponent} from './helpers/sfcModule';
 import {
-  bindPluginPrefsStore,
-  flushPluginPrefsNow,
-  forgetPluginActivation,
-  pluginSlots,
-  provideInputCommandContext,
-  registerPlugin,
-  resetPluginHost,
-  resolvePluginProcessRenderer,
-  runBeforeSendHooks,
-  runGlobalShortcutHooks,
-  runInputKeydownHooks,
-  runRegisteredCommand,
-  runSessionChangeHooks,
-  runTurnFinishedHooks,
-  setSingleSlotSelection,
-  syncPluginPrefsFromUserConfig,
-  togglePlugin,
-  usePluginHost,
+    bindPluginPrefsStore,
+    flushPluginPrefsNow,
+    forgetPluginActivation,
+    pluginSlots,
+    provideInputCommandContext,
+    registerPlugin,
+    resetPluginHost,
+    resolvePluginProcessRenderer,
+    runBeforeSendHooks,
+    runGlobalShortcutHooks,
+    runInputKeydownHooks,
+    runRegisteredCommand,
+    runSessionChangeHooks,
+    runTurnFinishedHooks,
+    setSingleSlotSelection,
+    syncPluginPrefsFromUserConfig,
+    togglePlugin,
+    usePluginHost,
 } from '../src/plugins/pluginHost';
 import {globalSlotRegistry, globalThemeService} from '../src/extensions';
 import type {ImageProcessItem} from '../src/utils/readImageTools';
 import {listShortcuts, pluginShortcutId} from '../src/shortcuts/actionRegistry';
-import {applyShortcutBindings, resetShortcutRuntime, runInputShortcut, useShortcuts} from '../src/composables/useShortcuts';
+import {
+    applyShortcutBindings,
+    resetShortcutRuntime,
+    runInputShortcut,
+    useShortcuts
+} from '../src/composables/useShortcuts';
 
 const DummyComp = defineComponent({ template: '<div />' });
 const HighPriorityComp = defineComponent({ template: '<span />' });

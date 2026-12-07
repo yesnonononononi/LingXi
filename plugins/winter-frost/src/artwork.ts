@@ -5,7 +5,7 @@
  * 由 `frost-crack.ts` 生长出多尺度晶体冰裂与折射冰片；所有坐标与盒子尺寸 1:1 对齐，
  * 配合 `preserveAspectRatio` 钉住角点裁切，绝不拉伸变形。</p>
  */
-import {growFrost, type CrackLayer, type FrostBlueprint, type FrostGrowth} from './frost-crack';
+import {type CrackLayer, type FrostBlueprint, type FrostGrowth, growFrost} from './frost-crack';
 import {createSeededRandom, round2} from './random';
 import type {Dict, HostVue} from './theme';
 

@@ -9,12 +9,7 @@ import {STRUCTURE_SLOT_NAMES} from './points/structureSlots';
 import type {Disposable, SlotName} from './slots/contract';
 import type {SlotRegistry} from './slots/registry';
 import type {ThemeService} from './theme/service';
-import {
-  globalCommandRegistry,
-  globalEventBus,
-  globalSlotRegistry,
-  globalThemeService,
-} from './index';
+import {globalCommandRegistry, globalEventBus, globalSlotRegistry, globalThemeService,} from './index';
 
 export interface ExtensionHostServices {
   readonly slots: SlotRegistry;

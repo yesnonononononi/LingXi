@@ -1,5 +1,4 @@
-import http from './interceptor';
-import {resolveUserFacingMessage} from './interceptor';
+import http, {resolveUserFacingMessage} from './interceptor';
 import {isOk} from '../utils/api';
 import {t} from '../i18n';
 import type {Result} from './types';

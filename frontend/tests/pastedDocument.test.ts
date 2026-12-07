@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {
-  isLargePastedText,
-  resolvePastedDocumentTitle,
-  formatDocumentStat,
-  createPastedDocument,
-  composeMessageWithDocuments,
-  parseMessageDocuments,
-  LARGE_TEXT_MIN_CHARS,
-  LARGE_TEXT_MIN_LINES,
+    composeMessageWithDocuments,
+    createPastedDocument,
+    formatDocumentStat,
+    isLargePastedText,
+    LARGE_TEXT_MIN_CHARS,
+    LARGE_TEXT_MIN_LINES,
+    parseMessageDocuments,
+    resolvePastedDocumentTitle,
 } from '../src/utils/pastedDocument.js';
 
 const requireCjs = createRequire(import.meta.url);

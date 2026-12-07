@@ -2,7 +2,20 @@
 import {computed, getCurrentInstance, onBeforeUnmount, reactive, ref, watch} from 'vue';
 import {t, useI18n} from '../i18n';
 import type {ElectronProjectPageAPI} from '../utils/platform';
-import type {ProjectPageBookmarksActionEvent, ProjectPageBookmarksAnchor, ProjectPageBookmarkItem, ProjectPageBookmarksLabels, ProjectPageCommandRequest, ProjectPageLayout, ProjectPageLoadState, ProjectPagePreviewApi, ProjectPageRejectReason, ProjectPageState, ProjectPageTab, ProjectPageUrlResult} from '../types/projectPagePreview';
+import type {
+    ProjectPageBookmarkItem,
+    ProjectPageBookmarksActionEvent,
+    ProjectPageBookmarksAnchor,
+    ProjectPageBookmarksLabels,
+    ProjectPageCommandRequest,
+    ProjectPageLayout,
+    ProjectPageLoadState,
+    ProjectPagePreviewApi,
+    ProjectPageRejectReason,
+    ProjectPageState,
+    ProjectPageTab,
+    ProjectPageUrlResult
+} from '../types/projectPagePreview';
 
 const REJECT_KEYS: Record<ProjectPageRejectReason, string> = {
   empty: 'projectPagePreview.rejectEmpty', malformed: 'projectPagePreview.rejectMalformed',

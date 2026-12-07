@@ -11,6 +11,7 @@ import com.summit.dp.session.application.service.SessionService;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.tools.ToolListProcessorTestSupport;
+import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.summit.dp.workflow.infrastructure.policy.SkillRootResolver;
@@ -27,7 +28,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-import com.summit.dp.turn.domain.model.SubmitMode;
 
 /**
  * 「设置行 → 本轮请求」的传递契约。

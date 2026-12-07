@@ -5,7 +5,13 @@ import {freezeHostComponents} from './hostComponents';
 import {t} from '../i18n';
 
 import type {ElectronPluginsAPI, InstalledPluginManifest, PluginPackagePreview} from '../utils/platform';
-import {forgetPluginActivation, registerPlugin, runRegisteredCommand, unregisterPlugin, usePluginHost} from './pluginHost';
+import {
+    forgetPluginActivation,
+    registerPlugin,
+    runRegisteredCommand,
+    unregisterPlugin,
+    usePluginHost
+} from './pluginHost';
 import type {Disposable, LingXiPlugin, PluginContext} from './types';
 
 type PluginActivateFn = (ctx: PluginContext) => void | Disposable | Promise<void | Disposable>;

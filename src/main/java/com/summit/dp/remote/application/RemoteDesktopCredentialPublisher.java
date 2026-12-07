@@ -1,5 +1,6 @@
 package com.summit.dp.remote.application;
 
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -11,8 +12,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-
-import lombok.extern.slf4j.Slf4j;
 
 /**
  * 启动期把本机桌面端的访问凭证写到状态目录，供 Electron 主进程读取后注入渲染层。

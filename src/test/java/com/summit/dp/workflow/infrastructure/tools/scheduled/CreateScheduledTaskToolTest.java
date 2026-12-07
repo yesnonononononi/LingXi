@@ -1,6 +1,5 @@
 package com.summit.dp.workflow.infrastructure.tools.scheduled;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
 import com.summit.ddd.application.vo.Result;

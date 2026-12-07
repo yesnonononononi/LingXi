@@ -24,6 +24,7 @@
 import {computed, ref} from 'vue';
 import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import {t, useI18n} from '../../i18n';
+import type {HeatmapGranularity} from '../../utils/activityHeatmap';
 import {
   buildDayUsageIndex,
   buildHeatmapLayout,
@@ -33,7 +34,6 @@ import {
 import {formatCompactCount} from '../../utils/tokenUsageFormat';
 import HeatmapGrid from './HeatmapGrid.vue';
 import HeatmapLegend from './HeatmapLegend.vue';
-import type {HeatmapGranularity} from '../../utils/activityHeatmap';
 import type {DailyTokenUsageVO} from '../../types/dailyTokenUsage';
 
 const props = withDefaults(defineProps<{

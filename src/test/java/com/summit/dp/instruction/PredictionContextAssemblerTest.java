@@ -1,9 +1,9 @@
 package com.summit.dp.instruction;
 
 import com.summit.dp.instruction.application.support.PredictionContextAssembler;
-import com.summit.dp.instruction.application.support.PredictionContextAssembler.PriorTurn;
 import com.summit.dp.instruction.application.support.PredictionContextAssembler.PredictionContext;
 import com.summit.dp.instruction.application.support.PredictionContextAssembler.PredictionContextInput;
+import com.summit.dp.instruction.application.support.PredictionContextAssembler.PriorTurn;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 

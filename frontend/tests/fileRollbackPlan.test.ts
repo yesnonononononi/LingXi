@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  defaultRollbackSelection,
-  resolveRollbackExecutionId,
-  resolveRollbackRows,
-  submittedRollbackPaths
+    defaultRollbackSelection,
+    resolveRollbackExecutionId,
+    resolveRollbackRows,
+    submittedRollbackPaths
 } from '../src/utils/fileRollbackPlan';
 import type {FileRollbackPlan} from '../src/services/fileRollback';
 

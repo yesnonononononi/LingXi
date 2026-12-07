@@ -16,13 +16,7 @@ import {computed} from 'vue';
 import type {ToolResultRenderContext} from './toolResultRenderers';
 import {resolveWikiShape} from '../../../../utils/toolResultShapes';
 import {AgentToolName} from '../../../../utils/toolNames';
-import {
-  fieldArray,
-  fieldBool,
-  fieldInt,
-  fieldText,
-  fieldTextList,
-} from '../../../../utils/toolResultFields';
+import {fieldArray, fieldBool, fieldInt, fieldText, fieldTextList,} from '../../../../utils/toolResultFields';
 import {t} from '../../../../i18n';
 import MarkdownRenderer from '../../MarkdownRenderer.vue';
 import TextResult from './TextResult.vue';

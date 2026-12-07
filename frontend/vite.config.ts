@@ -1,4 +1,4 @@
-import {defineConfig, normalizePath, type ModuleNode, type Plugin} from 'vite'
+import {defineConfig, type ModuleNode, normalizePath, type Plugin} from 'vite'
 import vue from '@vitejs/plugin-vue'
 import {resolve} from 'node:path'
 // dev 代理前缀的唯一真源（含「按路径段锚定」的匹配规则，见文件注释里的 /activity 事故）。

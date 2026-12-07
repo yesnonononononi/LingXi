@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  cleanupMutantTemp,
-  importMutantModule,
-  readMutantSource,
-  readMutationFlag,
-  replaceExportedFunction,
-  type MutationTable,
+    cleanupMutantTemp,
+    importMutantModule,
+    type MutationTable,
+    readMutantSource,
+    readMutationFlag,
+    replaceExportedFunction,
 } from './support/mutantSource';
 import type {ChatMode} from '../src/types/chat';
 

@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
 import {beforeEach, test} from 'node:test';
-import {createRenderer, defineComponent, h, nextTick, type Component} from 'vue';
+import {type Component, createRenderer, defineComponent, h, nextTick} from 'vue';
 import {loadComponent} from '../helpers/sfcModule';
 import {
-  CommandRegistry,
-  EventBus,
-  SlotRegistry,
-  defineEvent,
-  resolveChainMatch,
-  resolveHocEntries,
-  resolveKeyedEntry,
-  resolveListEntries,
-  resolveSingleEntry,
+    CommandRegistry,
+    defineEvent,
+    EventBus,
+    resolveChainMatch,
+    resolveHocEntries,
+    resolveKeyedEntry,
+    resolveListEntries,
+    resolveSingleEntry,
+    SlotRegistry,
 } from '../../src/extensions';
 
 declare module '../../src/extensions/slots/contract' {

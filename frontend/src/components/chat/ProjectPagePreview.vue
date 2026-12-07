@@ -4,8 +4,8 @@ import {computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch} from
 import {t} from '../../i18n';
 import {useBrowserBookmarks} from '../../composables/useBrowserBookmarks';
 import {useProjectPagePreview} from '../../composables/useProjectPagePreview';
-import {PROJECT_PAGE_PREVIEW_KEY} from '../../types/projectPagePreview';
 import type {ProjectPageTab} from '../../types/projectPagePreview';
+import {PROJECT_PAGE_PREVIEW_KEY} from '../../types/projectPagePreview';
 import type {FilePreviewTab} from '../../types/filePreview';
 import type {PlanPreviewTab} from '../../types/previewPanel';
 import NewPreviewTabView from './NewPreviewTabView.vue';

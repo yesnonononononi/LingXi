@@ -4,7 +4,7 @@ import com.summit.dp.remote.domain.model.RemoteDevice;
 import com.summit.dp.remote.domain.model.RemoteDeviceKind;
 import com.summit.dp.remote.domain.repo.RemoteDeviceRepository;
 import com.summit.dp.shared.exception.ClientException;
-
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.security.SecureRandom;
@@ -13,8 +13,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-
-import lombok.extern.slf4j.Slf4j;
 
 /**
  * 远程接入的设备台账与配对流程。

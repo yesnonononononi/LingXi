@@ -9,7 +9,6 @@ import com.summit.dp.agent.application.service.AgentService;
 import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.execution.RuntimeConfigurationTestSupport;
 import com.summit.dp.personalization.domain.model.Personalization;
-import com.summit.dp.personalization.domain.model.ReplyStylePreset;
 import com.summit.dp.personalization.domain.repository.PersonalizationRepository;
 import com.summit.dp.shared.local.LocalInstance;
 import com.summit.dp.shared.vo.SessionVO;
@@ -17,6 +16,7 @@ import com.summit.dp.team.application.service.TeamService;
 import com.summit.dp.team.application.vo.TeamVO;
 import com.summit.dp.tools.ToolListProcessorTestSupport;
 import com.summit.dp.tools.application.port.ToolCatalog;
+import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.SettingsView;
@@ -34,7 +34,6 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
-import com.summit.dp.turn.domain.model.SubmitMode;
 
 class AgentWorkflowOrchestratorPromptTest {
 

@@ -1,14 +1,5 @@
 <script lang="ts">
-import {
-  computed,
-  defineComponent,
-  h,
-  onErrorCaptured,
-  ref,
-  watch,
-  type PropType,
-  type VNodeChild,
-} from 'vue';
+import {computed, defineComponent, h, onErrorCaptured, type PropType, ref, type VNodeChild, watch,} from 'vue';
 import type {SlotKind} from './contract';
 import {
   resolveChainMatch,

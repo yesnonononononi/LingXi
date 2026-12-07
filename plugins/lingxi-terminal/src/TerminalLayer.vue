@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import {computed} from 'vue';
 import TerminalPane from './TerminalPane.vue';
-import {PLUGIN_ID} from './host';
-import {useHostContext} from './host';
+import {PLUGIN_ID, useHostContext} from './host';
 import type {PreviewPanelOverlayOwner} from './contract';
 
 /**

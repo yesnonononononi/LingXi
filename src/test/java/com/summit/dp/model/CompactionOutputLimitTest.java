@@ -11,7 +11,7 @@ import com.summit.core.conf.SensitiveDataProvider;
 import com.summit.core.conf.SensitiveDataSpec;
 import com.summit.core.conversation.ConversationManager;
 import com.summit.core.conversation.api.ChatResponseEntity;
-import com.summit.core.conversation.event.RuntimeEventPublisher;
+import com.summit.core.conversation.event.ContextEventPublisher;
 import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.core.model.DefaultModelProviderNames;
@@ -50,7 +50,6 @@ import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
-import com.summit.core.conversation.event.ContextEventPublisher;
 
 class CompactionOutputLimitTest {
     private final List<ModelConfig> selected = new ArrayList<>();

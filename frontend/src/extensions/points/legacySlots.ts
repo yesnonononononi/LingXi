@@ -1,44 +1,35 @@
 import type {ChatBackgroundSlots} from '../../types/backgroundSlots';
 import type {
-  ChatInputContextUsageSlotProps,
-  ChatInputModelSelectorSlotProps,
-  ChatInputSendButtonSlotProps,
-  ChatInputSlotOverrides,
+    ChatInputContextUsageSlotProps,
+    ChatInputModelSelectorSlotProps,
+    ChatInputSendButtonSlotProps,
+    ChatInputSlotOverrides,
 } from '../../types/chatInputSlots';
 import type {
-  ChatMessageActionsSlotProps,
-  ChatMessageBodySlotProps,
-  ChatMessageItemSlotProps,
-  ChatMessageSlotOverrides,
-  ChatMessageUserBodySlotProps,
-  ProcessThoughtSlotProps,
-  ProcessToolSlotProps,
+    ChatMessageActionsSlotProps,
+    ChatMessageBodySlotProps,
+    ChatMessageItemSlotProps,
+    ChatMessageSlotOverrides,
+    ChatMessageUserBodySlotProps,
+    ProcessThoughtSlotProps,
+    ProcessToolSlotProps,
 } from '../../types/chatMessageSlots';
 import type {
-  ChoiceGroupSlotProps,
-  InteractionCardSlotOverrides,
-  InteractionCardSlotProps,
+    ChoiceGroupSlotProps,
+    InteractionCardSlotOverrides,
+    InteractionCardSlotProps,
 } from '../../types/interactionCardSlots';
+import type {SidebarFooterSlotProps, SidebarSlotOverrides, SidebarTreeSlotProps,} from '../../types/sidebarSlots';
 import type {
-  SidebarFooterSlotProps,
-  SidebarSlotOverrides,
-  SidebarTreeSlotProps,
-} from '../../types/sidebarSlots';
-import type {
-  BackgroundPanelSlotProps,
-  ChecklistPanelSlotProps,
-  PendingQueuePanelSlotProps,
-  TaskProgressSlotOverrides,
-  TeamCollabPanelSlotProps,
+    BackgroundPanelSlotProps,
+    ChecklistPanelSlotProps,
+    PendingQueuePanelSlotProps,
+    TaskProgressSlotOverrides,
+    TeamCollabPanelSlotProps,
 } from '../../types/taskProgressSlots';
 import type {ImageProcessItem} from '../../utils/readImageTools';
 import type {RendererContext} from '../../components/chat/process/processRenderers';
-import type {
-  BeforeSendContext,
-  SessionChangeEvent,
-  SlashCommandContext,
-  TurnFinishedEvent,
-} from '../../plugins/types';
+import type {BeforeSendContext, SessionChangeEvent, SlashCommandContext, TurnFinishedEvent,} from '../../plugins/types';
 import type {SlotName} from '../slots/contract';
 
 /**

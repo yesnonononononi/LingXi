@@ -1,6 +1,5 @@
 package com.summit.dp.session;
 
-import com.summit.dp.session.application.port.SessionDraftImageStore;
 import com.summit.dp.session.application.port.SessionDraftImageStore.DraftImageContent;
 import com.summit.dp.session.application.port.SessionDraftImageStore.DraftStoredImage;
 import com.summit.dp.session.infrastructure.draft.LocalSessionDraftImageStore;

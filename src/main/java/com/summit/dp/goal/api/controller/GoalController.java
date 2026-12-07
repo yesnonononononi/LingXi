@@ -5,13 +5,7 @@ import com.summit.dp.goal.api.request.GoalRequest;
 import com.summit.dp.goal.application.GoalService;
 import com.summit.dp.goal.application.GoalVO;
 import lombok.RequiredArgsConstructor;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 /** 目标没有独立卡片，界面靠这三个入口显示与撤销。 */
 @RestController

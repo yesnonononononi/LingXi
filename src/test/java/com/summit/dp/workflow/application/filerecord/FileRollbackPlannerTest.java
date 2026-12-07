@@ -1,10 +1,6 @@
 package com.summit.dp.workflow.application.filerecord;
 
-import com.summit.dp.workflow.infrastructure.tools.file.record.ContentDigest;
-import com.summit.dp.workflow.infrastructure.tools.file.record.DefaultFileRecordManager;
-import com.summit.dp.workflow.infrastructure.tools.file.record.FileRecord;
-import com.summit.dp.workflow.infrastructure.tools.file.record.FileRecordManager;
-import com.summit.dp.workflow.infrastructure.tools.file.record.InMemoryFileRecordStore;
+import com.summit.dp.workflow.infrastructure.tools.file.record.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

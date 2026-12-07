@@ -7,11 +7,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  formatDuration,
-  formatTokensPerSecond,
-  resolveTimingRows,
-} from '../src/views/chat/sessionTimingPresentation';
+import {formatDuration, formatTokensPerSecond, resolveTimingRows,} from '../src/views/chat/sessionTimingPresentation';
 import type {SessionTimingStats} from '../src/types/tokenAudit';
 
 const timing = (overrides: Partial<SessionTimingStats> = {}): SessionTimingStats => ({

@@ -1,8 +1,4 @@
-import type {
-  ContextChangedEvent,
-  ContextRebuiltEvent,
-  ContextSectionKind,
-} from '../types/Event';
+import type {ContextChangedEvent, ContextRebuiltEvent, ContextSectionKind,} from '../types/Event';
 
 /**
  * 上下文事实卡片的纯逻辑层（无 Vue、无 DOM）。

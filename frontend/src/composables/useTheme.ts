@@ -1,11 +1,11 @@
 import {computed, nextTick, ref, watch} from 'vue';
 import {bindThemeApplier, globalThemeService} from '../extensions';
 import {
-  normalizeThemePreference,
-  resolveTheme,
-  THEME_STORAGE_KEY,
-  type ThemeMode,
-  type ThemePreference,
+    normalizeThemePreference,
+    resolveTheme,
+    THEME_STORAGE_KEY,
+    type ThemeMode,
+    type ThemePreference,
 } from './themePreference';
 
 export type {ThemeMode, ThemePreference};

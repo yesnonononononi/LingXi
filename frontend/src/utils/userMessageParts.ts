@@ -1,9 +1,4 @@
-import {
-  createPastedDocument,
-  isLargePastedText,
-  parseMessageDocuments,
-  type PastedDocument
-} from './pastedDocument';
+import {createPastedDocument, isLargePastedText, parseMessageDocuments, type PastedDocument} from './pastedDocument';
 
 /**
  * 用户消息气泡里的一条代码行评论（对应 `LineReviewPrompt.render` 生成的一个块）。

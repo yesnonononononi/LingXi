@@ -10,7 +10,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
-import {SETTINGS_TABS, normalizeSettingsTab} from '../src/utils/enum';
+import {normalizeSettingsTab, SETTINGS_TABS} from '../src/utils/enum';
 import {messages} from '../src/i18n/messages';
 
 const read = (rel: string): string =>

@@ -7,16 +7,14 @@ import com.summit.dp.goal.domain.repository.SessionGoalRepository;
 import com.summit.dp.goal.infrastructure.persistence.mapper.SessionGoalMapper;
 import com.summit.dp.goal.infrastructure.repository.SessionGoalRepositoryImpl;
 import com.summit.dp.shared.support.H2TestDatabase;
-import org.mybatis.spring.SqlSessionTemplate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mybatis.spring.SqlSessionTemplate;
 
 import java.time.Instant;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 目标表的 PO 往返（真实 H2 + 生产建表脚本）。

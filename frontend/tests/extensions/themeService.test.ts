@@ -1,11 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {
-  ThemeApplier,
-  ThemeService,
-  bindThemeApplier,
-  type ThemeTargetDocument,
-} from '../../src/extensions';
+import {bindThemeApplier, ThemeApplier, ThemeService, type ThemeTargetDocument,} from '../../src/extensions';
 
 function createFakeDoc(): ThemeTargetDocument & {
   readonly classes: Set<string>;

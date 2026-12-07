@@ -2,10 +2,10 @@ package com.summit.dp.workflow.application.linereview;
 
 import cn.hutool.core.util.IdUtil;
 import com.summit.ddd.application.vo.Result;
+import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.workflow.api.request.LineReviewRequest;
 import com.summit.dp.workflow.application.chat.ChatAcceptanceVO;
 import com.summit.dp.workflow.application.chat.ChatCommand;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.workflow.application.chat.ChatInputRules;
 import com.summit.dp.workflow.application.chat.ChatService;
 import org.springframework.stereotype.Service;

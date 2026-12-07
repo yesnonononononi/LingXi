@@ -29,7 +29,6 @@ import com.summit.dp.workflow.infrastructure.tools.sub_agent.communication.SendM
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.SubAgentWaitInterceptor;
 import com.summit.harness.springbootautoconfigure.config.mcp.McpAutoConfiguration;
 import com.summit.runtime.compact.DefaultContextPruner;
-import com.summit.runtime.compact.DefaultModelCompacter;
 import com.summit.runtime.loop.LoopInterceptorFactory;
 import mcp.McpSessionFactory;
 import org.junit.jupiter.api.DisplayName;

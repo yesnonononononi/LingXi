@@ -7,15 +7,15 @@
  * <p><b>结果只认后端回执</b>：不做乐观渲染，写成功与否逐文件看 `outcomes`。
  * 清单里「已回滚」标记由后端重推轮次视图刷新，这里不自己改。</p>
  */
-import {computed, ref, type ComputedRef, type Ref} from 'vue';
+import {computed, type ComputedRef, ref, type Ref} from 'vue';
 import {t} from '../i18n';
 import {isOk} from '../utils/api';
 import {FileRollbackAPI, type FileRollbackResult} from '../services/fileRollback';
 import {
-  defaultRollbackSelection,
-  resolveRollbackRows,
-  submittedRollbackPaths,
-  type RollbackRowState
+    defaultRollbackSelection,
+    resolveRollbackRows,
+    type RollbackRowState,
+    submittedRollbackPaths
 } from '../utils/fileRollbackPlan';
 
 export type RollbackPhase = 'idle' | 'loading' | 'selecting' | 'running' | 'done';

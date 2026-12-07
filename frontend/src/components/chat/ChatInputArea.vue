@@ -2,12 +2,7 @@
 import {computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import {globalCommandRegistry} from '../../extensions';
-import {
-  Cancel01Icon,
-  Mic01Icon,
-  PlusSignIcon,
-  Tick02Icon
-} from '@hugeicons/core-free-icons';
+import {Cancel01Icon, Mic01Icon, PlusSignIcon, Tick02Icon} from '@hugeicons/core-free-icons';
 import {HugeiconsIcon, type IconArray} from '@hugeicons/vue';
 import BorderGlow from '../common/BorderGlow.vue';
 import ImageLightbox from '../common/ImageLightbox.vue';
@@ -20,7 +15,13 @@ import ChatInputFileMentionMenu from './ChatInputFileMentionMenu.vue';
 import ChatInputInlineTag from './ChatInputInlineTag.vue';
 import {CHAT_COMMAND_ICONS} from './commandIcons';
 import type {ChatInputPageContext} from '../../types/chatInputCommands';
-import type {ChatInputEffortSlotProps} from '../../types/chatInputSlots';
+import type {
+  ChatInputContextUsageSlotProps,
+  ChatInputEffortSlotProps,
+  ChatInputModelSelectorSlotProps,
+  ChatInputSendButtonSlotProps
+} from '../../types/chatInputSlots';
+import {CHAT_INPUT_SLOTS_KEY} from '../../types/chatInputSlots';
 import type {CommandActionContext} from '../../extensions/commands/registry';
 import {composePageContextPrompt} from '../../utils/pageContextPrompt';
 import type {
@@ -41,7 +42,7 @@ import {McpAPI} from '../../services/mcp';
 import {AgentAPI} from '../../services/agent';
 import {isOk} from '../../utils/api';
 import {nextMcpStatus} from '../../utils/mcpStatus';
-import {useChatImageAttachments, type ChatDraftAttachment} from '../../composables/useChatImageAttachments';
+import {type ChatDraftAttachment, useChatImageAttachments} from '../../composables/useChatImageAttachments';
 import {useChatFileMentions} from '../../composables/useChatFileMentions';
 import type {WorkspaceDirEntry} from '../../types/filePreview';
 import {isFileMentionTrigger, stripFileMentionTrigger} from '../../utils/fileMention';
@@ -61,21 +62,25 @@ import {
 } from '../../utils/pastedDocument';
 import {t} from '../../i18n';
 import {runInputShortcut, useShortcuts} from '../../composables/useShortcuts';
-import {runBeforeSendHooks, provideInputCommandContext, runInputKeydownHooks, togglePlugin, usePluginHost} from '../../plugins/pluginHost';
+import {
+  provideInputCommandContext,
+  runBeforeSendHooks,
+  runInputKeydownHooks,
+  togglePlugin,
+  usePluginHost
+} from '../../plugins/pluginHost';
 import {
   isAccessModeMismatch,
   resolveAccessBadgeKey,
   resolveAccessTipKey,
   resolveSandboxState,
 } from '../../utils/accessModePresentation';
-import type {
-  ChatInputContextUsageSlotProps,
-  ChatInputModelSelectorSlotProps,
-  ChatInputSendButtonSlotProps,
-} from '../../types/chatInputSlots';
-import {CHAT_INPUT_SLOTS_KEY} from '../../types/chatInputSlots';
 import ChatInputContextUsage from './ChatInputContextUsage.vue';
-import {resolveContextRingDash, resolveContextUsageText, resolveContextUsageTip} from '../../views/chat/contextUsagePresentation';
+import {
+  resolveContextRingDash,
+  resolveContextUsageText,
+  resolveContextUsageTip
+} from '../../views/chat/contextUsagePresentation';
 import ChatInputModelSelector from './ChatInputModelSelector.vue';
 import ChatInputSendButton from './ChatInputSendButton.vue';
 import {ICON_BTN, MUTED} from '../../utils/promptBarStyles';

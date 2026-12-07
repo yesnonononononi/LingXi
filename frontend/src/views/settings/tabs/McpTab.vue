@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, onMounted, ref, watch} from 'vue';
-import {useMcpTab, type McpTriState} from './useMcpTab';
+import {type McpTriState, useMcpTab} from './useMcpTab';
 import {findBrowserMcpRecord, useBrowserMcp} from '../../../composables/useBrowserMcp';
 import {MCP_AUTH_MODES, MCP_TRANSPORTS} from '../../../types/chat';
 import McpServiceCard from './McpServiceCard.vue';
@@ -13,7 +13,8 @@ import LxInput from '../../../components/common/LxInput.vue';
 const props = defineProps<{
 }>();
 
-const { t } = useI18n();
+const { t } = useI18n();
+
 
 /** 自动健康检查三态下拉的选项（真源仍是 useMcpTab 里的 computed 双向映射）。 */
 const autoHealthCheckOptions = computed(() => [

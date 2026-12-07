@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  ApiError,
-  DEFAULT_REQUEST_TIMEOUT_MS,
-  classifyHttpStatus,
-  describeKind,
-  toApiError,
+    ApiError,
+    classifyHttpStatus,
+    DEFAULT_REQUEST_TIMEOUT_MS,
+    describeKind,
+    toApiError,
 } from '../src/services/interceptor';
 
 /**

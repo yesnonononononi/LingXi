@@ -1,21 +1,14 @@
 package com.summit.dp.goal.domain;
 
-import com.summit.dp.goal.application.GoalVO;
 import com.summit.dp.goal.application.GoalText;
-import com.summit.dp.goal.domain.model.GoalAcceptKind;
-import com.summit.dp.goal.domain.model.GoalRoundResult;
-import com.summit.dp.goal.domain.model.GoalRules;
-import com.summit.dp.goal.domain.model.GoalStatus;
-import com.summit.dp.goal.domain.model.SessionGoal;
+import com.summit.dp.goal.application.GoalVO;
+import com.summit.dp.goal.domain.model.*;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 目标状态机与文案渲染（纯领域，无数据库）。

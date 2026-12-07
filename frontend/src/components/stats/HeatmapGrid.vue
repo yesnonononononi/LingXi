@@ -12,9 +12,9 @@
 
 import {computed, ref} from 'vue';
 import {t, useI18n} from '../../i18n';
+import type {HeatmapCell, HeatmapGranularity, HeatmapLayout} from '../../utils/activityHeatmap';
 import {resolveHeatmapLevel, resolveWeekBounds} from '../../utils/activityHeatmap';
 import {formatCompactCount} from '../../utils/tokenUsageFormat';
-import type {HeatmapCell, HeatmapGranularity, HeatmapLayout} from '../../utils/activityHeatmap';
 
 const props = defineProps<{
   layout: HeatmapLayout;

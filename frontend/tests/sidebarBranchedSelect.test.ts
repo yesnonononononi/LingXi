@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {computed, ref} from 'vue';
+import {computed} from 'vue';
 import type {BranchedMenuChild, BranchedMenuItem} from '../src/components/common/BranchedMenu.vue';
 
 /**

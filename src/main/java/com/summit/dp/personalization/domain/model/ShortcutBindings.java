@@ -2,12 +2,7 @@ package com.summit.dp.personalization.domain.model;
 
 import com.summit.dp.shared.exception.ClientException;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
+import java.util.*;
 
 /**
  * 快捷键绑定集合：动作名 → 组合键文本。

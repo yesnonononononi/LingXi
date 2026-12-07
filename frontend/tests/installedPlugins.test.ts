@@ -5,19 +5,23 @@ import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {afterEach, beforeEach, test} from 'node:test';
 import {
-  initInstalledPlugins,
-  installPluginFromDir,
-  installPluginPackage,
-  loadPlugins,
-  pickPluginPackage,
-  refreshPluginSnapshot,
-  reloadInstalledPlugins,
-  resetInstalledPluginsForTest,
-  uninstallPlugin,
-  usePluginLoadFailures,
+    initInstalledPlugins,
+    installPluginFromDir,
+    installPluginPackage,
+    loadPlugins,
+    pickPluginPackage,
+    refreshPluginSnapshot,
+    reloadInstalledPlugins,
+    resetInstalledPluginsForTest,
+    uninstallPlugin,
+    usePluginLoadFailures,
 } from '../src/plugins/installedPlugins';
 import {resetPluginHost, togglePlugin, usePluginHost} from '../src/plugins/pluginHost';
-import {useBackgroundPreference, setPluginCanvasImage, clearPluginCanvasImage} from '../src/composables/useBackgroundPreference';
+import {
+    clearPluginCanvasImage,
+    setPluginCanvasImage,
+    useBackgroundPreference
+} from '../src/composables/useBackgroundPreference';
 import {globalCommandRegistry, globalSlotRegistry, globalThemeService} from '../src/extensions';
 import type {ElectronPluginsAPI, InstalledPluginManifest, PluginPackagePreview} from '../src/utils/platform';
 

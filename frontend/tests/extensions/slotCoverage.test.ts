@@ -2,16 +2,16 @@ import assert from 'node:assert/strict';
 import {readdirSync, readFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {beforeEach, test} from 'node:test';
-import {createRenderer, defineComponent, h, nextTick, type Component} from 'vue';
+import {type Component, createRenderer, defineComponent, h, nextTick} from 'vue';
 import {loadComponent} from '../helpers/sfcModule';
 import {checkCoverage} from '../../scripts/check-slot-coverage.mjs';
 import {
-  CHAT_DOMAIN_SLOT_NAMES,
-  LEGACY_SLOT_MAPPINGS,
-  SETTINGS_AND_MODEL_SLOT_NAMES,
-  STATS_AND_SHELL_SLOT_NAMES,
-  STRUCTURE_SLOT_NAMES,
-  globalSlotRegistry,
+    CHAT_DOMAIN_SLOT_NAMES,
+    globalSlotRegistry,
+    LEGACY_SLOT_MAPPINGS,
+    SETTINGS_AND_MODEL_SLOT_NAMES,
+    STATS_AND_SHELL_SLOT_NAMES,
+    STRUCTURE_SLOT_NAMES,
 } from '../../src/extensions';
 
 interface TestNode {

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import {computed} from 'vue';
 import LxNoticeCard from '../common/LxNoticeCard.vue';
-import type { ContextFactCard } from '../../utils/contextFacts';
-import { contextSectionLabel } from '../../utils/contextSectionLabel';
-import { t } from '../../i18n';
+import type {ContextFactCard} from '../../utils/contextFacts';
+import {contextSectionLabel} from '../../utils/contextSectionLabel';
+import {t} from '../../i18n';
 
 /**
  * 上下文事实提示卡（左上角实时渲染）。

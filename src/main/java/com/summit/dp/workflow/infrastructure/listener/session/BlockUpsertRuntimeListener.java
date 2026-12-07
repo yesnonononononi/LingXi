@@ -1,6 +1,6 @@
 package com.summit.dp.workflow.infrastructure.listener.session;
 
-import com.summit.core.conversation.event.AgentEvent;
+import com.summit.core.conversation.event.Event;
 import com.summit.core.conversation.event.ToolCallEndEvent;
 import com.summit.core.conversation.event.ToolCallStartEvent;
 import com.summit.core.runtime.RuntimeListener;
@@ -15,7 +15,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
 import org.springframework.stereotype.Component;
-import com.summit.core.conversation.event.Event;
 
 /**
  * 工具状态先落库再推块增量，避免前端读到旧状态。

@@ -8,7 +8,8 @@ import com.summit.core.agent.Execution;
 import com.summit.core.compact.ContextAttachmentProvider;
 import com.summit.core.conf.ModelConfig;
 import com.summit.core.conf.ModelRetryConfig;
-import com.summit.core.conversation.event.AgentEvent;
+import com.summit.core.conversation.event.ContextEventPublisher;
+import com.summit.core.conversation.event.Event;
 import com.summit.core.conversation.event.InvokeRetryEvent;
 import com.summit.core.conversation.event.RuntimeEventPublisher;
 import com.summit.core.conversation.message.UserMessageEntity;
@@ -23,7 +24,6 @@ import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecutionManager;
 import com.summit.core.tool.ToolRegistry;
 import com.summit.dp.execution.application.service.ExecutionLocator;
-import com.summit.dp.execution.domain.repository.ExecutionRepository;
 import com.summit.dp.session.application.service.SessionTokenAuditCollector;
 import com.summit.dp.workflow.infrastructure.config.JsonConfig;
 import com.summit.dp.workflow.infrastructure.listener.agent.AgentEventListener;
@@ -73,8 +73,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-import com.summit.core.conversation.event.ContextEventPublisher;
-import com.summit.core.conversation.event.Event;
 
 /**
  * 同一套真实网络故障贯穿模型选择、执行终态与业务事件，连接器由运行参数切换。

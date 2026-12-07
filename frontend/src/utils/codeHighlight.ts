@@ -12,9 +12,9 @@
  * <p>颜色随主题内联下发（github-light / github-dark），调用方不再维护手写的 token 配色表，
  * 也不必和主题包抢选择器优先级。</p>
  */
+import type {LanguageRegistration, ThemedToken} from 'shiki/core';
 import {createHighlighterCoreSync} from 'shiki/core';
 import {createJavaScriptRegexEngine} from 'shiki/engine/javascript';
-import type {LanguageRegistration, ThemedToken} from 'shiki/core';
 import githubLight from 'shiki/themes/github-light.mjs';
 import githubDark from 'shiki/themes/github-dark.mjs';
 

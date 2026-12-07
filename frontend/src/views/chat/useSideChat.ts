@@ -1,4 +1,4 @@
-import {computed, nextTick, onBeforeUnmount, ref, watch, type Ref} from 'vue';
+import {computed, nextTick, onBeforeUnmount, ref, type Ref, watch} from 'vue';
 import {chatApi} from '../../services/chat';
 import {SessionAPI} from '../../services/session';
 import type {ChatMessage, ChatMode, ChatSession, ModelConfig, ToolCallDecisionReceipt} from '../../types/chat';

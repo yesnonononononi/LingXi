@@ -19,7 +19,7 @@
  * <p><b>输入法</b>：组词期间的 `input` 不写回 model，渲染值同时锁在组词中的 DOM 文本上，
  * 避免父组件重渲染把拼音打回上一次的值（中文场景下就是肉眼可见的输错字）。</p>
  */
-import { computed, ref } from 'vue';
+import {computed, ref} from 'vue';
 
 const [model, modifiers] = defineModel<string | number | null | undefined>({ default: '' });
 

@@ -2,12 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {h, nextTick, ref} from 'vue';
-import {
-  cleanupMutantTemp,
-  readMutantSource,
-  readMutationFlag,
-  type MutationTable,
-} from './support/mutantSource';
+import {cleanupMutantTemp, type MutationTable, readMutantSource, readMutationFlag,} from './support/mutantSource';
 
 /**
  * 输入通道的回归用例（QA 复验发现的 L-1 / L-2，以及快捷指令菜单的唤起口径）。

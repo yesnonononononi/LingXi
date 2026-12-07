@@ -1,21 +1,17 @@
 package com.summit.dp.remote.infrastructure.security;
 
 import com.summit.dp.remote.application.RemoteCredentialResolver;
-import com.summit.dp.remote.application.RemoteToken;
-
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
-
-import jakarta.servlet.FilterChain;
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
-import lombok.extern.slf4j.Slf4j;
 
 /**
  * 统一接入鉴权：除匿名端点外，所有请求都必须携带有效凭证。

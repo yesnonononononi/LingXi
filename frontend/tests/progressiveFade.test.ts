@@ -3,7 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {MAX_ARRIVAL_GRAPHEMES, MAX_ARRIVAL_RANGES, TEXT_ARRIVAL_DURATION, ProgressiveFadeState} from '../src/utils/progressiveFade';
+import {
+    MAX_ARRIVAL_GRAPHEMES,
+    MAX_ARRIVAL_RANGES,
+    ProgressiveFadeState,
+    TEXT_ARRIVAL_DURATION
+} from '../src/utils/progressiveFade';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const markdownContentPath = path.resolve(__dirname, '../src/components/chat/MarkdownContent.ts');

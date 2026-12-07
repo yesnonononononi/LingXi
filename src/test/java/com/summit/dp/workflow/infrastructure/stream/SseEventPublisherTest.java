@@ -1,7 +1,7 @@
 package com.summit.dp.workflow.infrastructure.stream;
 
-import com.summit.core.conversation.event.AgentEvent;
 import com.summit.core.conversation.event.ContextUpdateEvent;
+import com.summit.core.conversation.event.Event;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -15,7 +15,6 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
-import com.summit.core.conversation.event.Event;
 
 /**
  * SSE 双连接与空桶回收回归：守住 {@code SseEventPublisher#connect} 的

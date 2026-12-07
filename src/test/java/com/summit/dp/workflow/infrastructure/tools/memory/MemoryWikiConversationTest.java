@@ -6,6 +6,7 @@ import com.summit.core.agent.Execution;
 import com.summit.core.compact.ContextAttachmentProvider;
 import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.api.ToolCallRequest;
+import com.summit.core.conversation.event.ContextEventPublisher;
 import com.summit.core.conversation.event.RuntimeEventPublisher;
 import com.summit.core.conversation.message.*;
 import com.summit.core.runtime.loop.*;
@@ -34,7 +35,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
-import com.summit.core.conversation.event.ContextEventPublisher;
 
 /** 工具失败必须留在工具消息里，不能阻断当前回复或后续用户输入。 */
 class MemoryWikiConversationTest {

@@ -3,19 +3,27 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createRenderer, defineComponent, nextTick} from 'vue';
 import {
-  DEFAULT_SHORTCUTS,
-  GLOBAL_SHORTCUT_ACTIONS,
-  SHORTCUT_ACTIONS,
-  SHORTCUT_SCOPES,
-  canonicalShortcutText,
-  findShortcutConflicts,
-  formatShortcutLabel,
-  matchesShortcut,
-  normalizeShortcutMap,
-  shortcutFromEvent,
-  validateShortcutText,
+    canonicalShortcutText,
+    DEFAULT_SHORTCUTS,
+    findShortcutConflicts,
+    formatShortcutLabel,
+    GLOBAL_SHORTCUT_ACTIONS,
+    matchesShortcut,
+    normalizeShortcutMap,
+    SHORTCUT_ACTIONS,
+    SHORTCUT_SCOPES,
+    shortcutFromEvent,
+    validateShortcutText,
 } from '../src/utils/shortcuts';
-import {applyShortcutBindings, registerShortcutHandler, resetShortcutRuntime, runInputShortcut, setShortcutFallbackHandler, useGlobalShortcuts, useShortcuts} from '../src/composables/useShortcuts';
+import {
+    applyShortcutBindings,
+    registerShortcutHandler,
+    resetShortcutRuntime,
+    runInputShortcut,
+    setShortcutFallbackHandler,
+    useGlobalShortcuts,
+    useShortcuts
+} from '../src/composables/useShortcuts';
 import {declareShortcut, listShortcuts, pluginShortcutId, resetShortcutRegistry} from '../src/shortcuts/actionRegistry';
 import {toElectronAccelerator} from '../src/shortcuts/systemShortcuts';
 import type {PersonalizationVO} from '../src/services/personalization';

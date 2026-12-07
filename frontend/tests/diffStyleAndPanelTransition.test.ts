@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { highlightCodeLines, resolveCodeLang } from '../src/utils/codeHighlight';
+import {fileURLToPath} from 'node:url';
+import {highlightCodeLines, resolveCodeLang} from '../src/utils/codeHighlight';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 

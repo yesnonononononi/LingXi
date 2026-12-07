@@ -1,17 +1,14 @@
 package com.summit.dp.workflow.domain.scheduled;
 
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
-import com.summit.dp.workflow.domain.scheduled.model.FixedIntervalSchedule;
-import com.summit.dp.workflow.domain.scheduled.model.ScheduledTask;
-import com.summit.dp.workflow.domain.scheduled.model.ScheduledTaskRunStatus;
-import com.summit.dp.workflow.domain.scheduled.model.ScheduledTaskSettlementPhase;
-import com.summit.dp.workflow.domain.scheduled.model.ScheduledTaskStatus;
+import com.summit.dp.workflow.domain.scheduled.model.*;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * 定时任务聚合结算口径测试：验证完成时间顺延、百分比短窗口重试（无退避）、

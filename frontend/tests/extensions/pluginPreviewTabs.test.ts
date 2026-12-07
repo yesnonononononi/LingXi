@@ -5,13 +5,13 @@ import {beforeEach, test} from 'node:test';
 import {computed, nextTick, ref} from 'vue';
 import {useUnifiedPreviewTabs} from '../../src/composables/useUnifiedPreviewTabs';
 import {
-  closePluginTab,
-  closePluginTabs,
-  openPluginTab,
-  pluginPanelTabs,
-  pluginTabReveal,
-  resetPluginTabs,
-  updatePluginTab,
+    closePluginTab,
+    closePluginTabs,
+    openPluginTab,
+    pluginPanelTabs,
+    pluginTabReveal,
+    resetPluginTabs,
+    updatePluginTab,
 } from '../../src/plugins/pluginPreviewTabs';
 import {deactivatePlugin, registerPlugin, resetPluginHost} from '../../src/plugins/pluginHost';
 import {messages} from '../../src/i18n/messages';

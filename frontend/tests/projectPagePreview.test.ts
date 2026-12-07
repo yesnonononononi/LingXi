@@ -5,6 +5,7 @@ import {EventEmitter} from 'node:events';
 import {useProjectPagePreview, validateProjectPageUrl} from '../src/composables/useProjectPagePreview';
 import {t as translate} from '../src/i18n';
 import type {ProjectPageState, ProjectPageTab} from '../src/types/projectPagePreview';
+
 const {normalizeTargetOrigin, normalizeTargetUrl, normalizeLayout, DEFAULT_INTERACTIVE_SELECTOR, DEFAULT_CLICK_SELECTOR, buildQueryScript, CHANNELS, PROJECT_PAGE_LOAD_TIMEOUT_MS, VIEW_BG_COLORS} = createRequire(import.meta.url)('../electron/project-page/contract.cjs');
 const {registerProjectPagePreview} = createRequire(import.meta.url)('../electron/project-page/index.cjs');
 const ADDRESS = 'http://localhost:5173/';

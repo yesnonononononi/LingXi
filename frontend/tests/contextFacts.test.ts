@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ContextFactFeed,
-  DEFAULT_CONTEXT_FACT_LIMIT,
-  DEFAULT_CONTEXT_FACT_TTL_MS,
-  toContextFactCard,
-  type ContextFactCard,
+    type ContextFactCard,
+    ContextFactFeed,
+    DEFAULT_CONTEXT_FACT_LIMIT,
+    DEFAULT_CONTEXT_FACT_TTL_MS,
+    toContextFactCard,
 } from '../src/utils/contextFacts';
 import {useContextFacts} from '../src/composables/useContextFacts';
 

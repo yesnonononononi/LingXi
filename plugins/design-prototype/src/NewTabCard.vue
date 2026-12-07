@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {hostContext} from './host';
-import {ICON_PATH, openDesignCanvas, type OpenCanvasOptions} from './designTabs';
+import {ICON_PATH, type OpenCanvasOptions, openDesignCanvas} from './designTabs';
 import type {PreviewNewTabCardOwner} from './contract';
 
 /**

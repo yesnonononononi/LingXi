@@ -2,6 +2,7 @@
 import {computed, useId} from 'vue';
 import {t} from '../../i18n';
 import SettingsSelect from '../common/SettingsSelect.vue';
+
 const props = defineProps<{modelValue: string; isDark: boolean; disabled?: boolean}>();
 const emit = defineEmits<{'update:modelValue': [value: string]}>();
 const id = useId();
