@@ -17,9 +17,26 @@ interface FakeBox {
   scrollTop: number;
   scrollHeight: number;
   clientHeight: number;
+  clientWidth?: number;
+  style?: { overflowAnchor: string };
+  firstElementChild?: FakeContent | null;
 }
 
-function mountHost(t: test.TestContext) {
+interface FakeContent {
+  style: { minHeight: string };
+  firstElementChild?: FakeInner | null;
+}
+
+interface FakeInner {
+  style: Record<string, string>;
+  lastElementChild: null;
+  getBoundingClientRect: () => { height: number };
+}
+
+function mountHost(
+  t: test.TestContext,
+  extraOptions: Partial<Parameters<typeof useStreamStickyScroll>[0]> = {}
+) {
   const frames = new Map<number, FrameRequestCallback>();
   let frameId = 0;
   const previousRaf = Object.getOwnPropertyDescriptor(globalThis, 'requestAnimationFrame');
@@ -41,7 +58,11 @@ function mountHost(t: test.TestContext) {
   });
   const app = renderer.createApp({
     setup() {
-      scroll = useStreamStickyScroll({streamSignature: () => signature.value, boxIds: () => ['details']});
+      scroll = useStreamStickyScroll({
+        streamSignature: () => signature.value,
+        boxIds: () => ['details'],
+        ...extraOptions,
+      });
       return () => null;
     },
   });
@@ -111,4 +132,99 @@ test('暂停跟随不影响已经贴底的历史内容被重新展开时的定�
   host.signature.value = '1';
   await host.flush();
   assert.equal(box.scrollTop, 0, '从顶部开始读的位置不能被抢占');
+});
+
+test('HiDPI 亚像素钳制与内容回缩后大段增长，不会误判为用户上滑断开跟随', async t => {
+  const host = mountHost(t);
+  let clampedTop = 0;
+  const box = {
+    clientHeight: 300,
+    scrollHeight: 900,
+    get scrollTop() {
+      return clampedTop;
+    },
+    set scrollTop(value: number) {
+      // 模拟 Windows 125% 缩放下浏览器将 scrollTop 亚像素钳制为略小于整数差的值
+      clampedTop = Math.min(value, this.scrollHeight - this.clientHeight - 0.8);
+    },
+  } as FakeBox;
+
+  host.api().setBoxRef('details', box);
+  await host.flush();
+  assert.equal(box.scrollTop, 599.2);
+  assert.equal(host.api().isFollowing('details'), true);
+
+  // 即使在下一帧前收到一次 scroll 事件，亚像素偏差绝不能误断跟随
+  host.api().handleScroll('details', {target: box} as unknown as Event);
+  assert.equal(host.api().isFollowing('details'), true, '亚像素钳制偏差不应断开跟随');
+
+  // 模拟内容先回缩 40px（scrollTop 随之被钳制到 559.2，仍处于底部附近），随后一次性增长超过 24px 阈值
+  box.scrollHeight = 860;
+  clampedTop = 559.2;
+  host.api().handleScroll('details', {target: box} as unknown as Event);
+  assert.equal(host.api().isFollowing('details'), true);
+
+  box.scrollHeight = 940;
+  host.api().handleScroll('details', {target: box} as unknown as Event);
+  assert.equal(host.api().isFollowing('details'), true, '回缩后 syncTarget 已同步，后续 >24px 增量前触发 scroll 也不得误断跟随');
+});
+
+test('lockMinHeight 在流式期间保持内容最小高度底线并屏蔽锚定，结束后释放且宽度变化重置', async t => {
+  const live = ref(true);
+  const host = mountHost(t, {lockMinHeight: () => live.value});
+  let naturalHeight = 520;
+  const inner: FakeInner = {
+    style: {},
+    lastElementChild: null,
+    getBoundingClientRect: () => ({height: naturalHeight}),
+  };
+  const content: FakeContent = {
+    style: {minHeight: ''},
+    firstElementChild: inner,
+  };
+  const box: FakeBox = {
+    scrollTop: 0,
+    scrollHeight: 520,
+    clientHeight: 288,
+    clientWidth: 600,
+    style: {overflowAnchor: ''},
+    firstElementChild: content,
+  };
+
+  host.api().setBoxRef('details', box);
+  await host.flush();
+  assert.equal(content.style.minHeight, '520px');
+  assert.equal(box.style!.overflowAnchor, 'none');
+
+  // 模拟 Markdown 闭合导致自然高度回缩 30px：minHeight 底线必须保持在 520px
+  naturalHeight = 490;
+  host.signature.value = '1';
+  await host.flush();
+  assert.equal(content.style.minHeight, '520px', '流式期间高度回缩不能拉低 minHeight 底线');
+
+  // 暂停跟随后交还原生 overflowAnchor
+  host.api().pauseFollowing('details');
+  assert.equal(box.style!.overflowAnchor, '', '暂停跟随后必须恢复原生 overflowAnchor');
+
+  // 恢复跟随后再次随新高点抬高底线
+  host.api().scrollToBottom('details');
+  assert.equal(box.style!.overflowAnchor, 'none');
+  naturalHeight = 580;
+  host.signature.value = '2';
+  await host.flush();
+  assert.equal(content.style.minHeight, '580px');
+
+  // 容器宽度变化时底线必须按当前自然高度重算，不被旧窄列宽锁死
+  box.clientWidth = 720;
+  naturalHeight = 500;
+  host.signature.value = '3';
+  await host.flush();
+  assert.equal(content.style.minHeight, '500px', '容器宽度变化时高度底线必须重置');
+
+  // 流式结束后（即使内容长度不再变）必须立即释放 minHeight 与 overflowAnchor
+  live.value = false;
+  host.signature.value = 'done';
+  await host.flush();
+  assert.equal(content.style.minHeight, '', '流式结束后必须清空 minHeight');
+  assert.equal(box.style!.overflowAnchor, '', '流式结束后必须清空 overflowAnchor');
 });

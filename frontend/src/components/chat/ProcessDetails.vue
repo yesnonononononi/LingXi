@@ -30,22 +30,32 @@ const props = defineProps<{
   isRunningTurn: boolean;
 }>();
 
+const findSteps = () => props.items.flatMap(item => item.step ? [item.step] : []);
+
+const isRunningThought = (id: string): boolean => findSteps()
+  .some(step => String(step.id) === id && step.status === 'running');
+
+const isLiveThought = (id: string): boolean =>
+  !props.messageIsSuspended && props.isRunningTurn && isRunningThought(id);
+
 // 思考内容展开框的流式贴底：判定规则与实现见 composables/useStreamStickyScroll.ts。
-// 指纹覆盖**全部**思考步骤 —— 只盯「当前 running 的那一段」会漏：上一段没收到完成通知时
-// 会一直占着 running，新一段的增量就再也触发不了贴底。
+// 指纹覆盖**全部**思考步骤以及轮次运行/挂起态 —— ① 只盯「当前 running 的那一段」会漏：上一段
+// 没收到完成通知时会一直占着 running，新一段增量就再也触发不了贴底；② 状态切到完成/挂起时即使
+// 文本长度不再变化，也必须立即触发刷新以释放流式最小高度底线。
 // 因此它必须留在编排层（只看得到自己那一步的 renderer 无法覆盖整段）。
 const streamScroll = useStreamStickyScroll({
   streamSignature: () => {
-    const steps = props.items.flatMap(item => item.step ? [item.step] : []);
+    const steps = findSteps();
     if (!steps.length) return '';
-    return steps.map(step => `${step.id}:${step.content?.length ?? 0}`).join('|');
+    const livePrefix = `${props.isRunningTurn ? 1 : 0}:${props.messageIsSuspended ? 1 : 0}|`;
+    return livePrefix + steps.map(step => `${step.id}:${step.status}:${step.content?.length ?? 0}`).join('|');
   },
-  boxIds: () => props.items.flatMap(item => item.step ? [String(item.step.id)] : []),
+  boxIds: () => findSteps().map(step => String(step.id)),
   // 只有还在跑的思考才从贴底开始：已定型的思考一旦展开，应当从头读，
   // 也不能被别处的增量顶到底部。
-  shouldStickOnMount: id => props.items
-    .flatMap(item => item.step ? [item.step] : [])
-    .some(step => String(step.id) === id && step.status === 'running'),
+  shouldStickOnMount: isRunningThought,
+  lockMinHeight: isLiveThought,
+  observeContentResize: true,
 });
 
 /** 下推给思考 renderer 的贴底 API（形状即 `StreamStickyScroll`）。 */

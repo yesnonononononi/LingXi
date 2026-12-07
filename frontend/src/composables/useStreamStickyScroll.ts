@@ -15,6 +15,19 @@ export interface StreamStickyScrollOptions {
    * 已经定型的历史内容应返回 false —— 让用户从头读，且避免它被别处的增量顶到底部。
    */
   shouldStickOnMount?: (id: string) => boolean;
+  /**
+   * 流式期间是否锁定内容最小高度底线（默认 false）。
+   *
+   * <p>用于思考框等在流式输出中可能因 Markdown 闭合或渐进节点回收发生瞬间缩高的容器：
+   * 保持单调递增的最小高度底线，防止浏览器将 `scrollTop` 向下钳制造成可见文字整段下沉。</p>
+   */
+  lockMinHeight?: (id: string) => boolean;
+  /**
+   * 是否通过 ResizeObserver 观察框及内容子树的非签名触发重排（默认 false）。
+   *
+   * <p>用于覆盖不改变 `streamSignature` 的内部重排（例如动画节点清理、异步代码着色）。</p>
+   */
+  observeContentResize?: boolean;
 }
 
 export interface StreamStickyScroll {
@@ -56,8 +69,27 @@ export function useStreamStickyScroll(options: StreamStickyScrollOptions): Strea
   const initializedBoxes = new WeakSet<HTMLElement>();
   // 上一次由程序贴底写入的位置，用来把「程序滚动」与「用户上滑」区分开。
   const stickTargets = new WeakMap<HTMLElement, number>();
+  // 流式单调高度底线状态（谁置位：lockMinHeight(id) 为真且内部自然高度刷新高点时由 syncHeightFloor 置位；
+  // 谁清除：① lockMinHeight(id) 翻为 false 时由 syncHeightFloor 清空 minHeight 并删除状态；
+  // ② box.clientWidth 发生变化时重置；③ setBoxRef(id, null) 与 onBeforeUnmount 时清理）。
+  const floorStates = new WeakMap<HTMLElement, { floor: number; width: number; content: HTMLElement | null }>();
+  const boxObservers = new Map<string, {
+    box: HTMLElement;
+    observer: ResizeObserver;
+    content: Element | null;
+    inner: Element | null;
+  }>();
   const shouldStickOnMount = options.shouldStickOnMount ?? (() => true);
+  const lockMinHeight = options.lockMinHeight ?? (() => false);
   let rafId: number | null = null;
+
+  /** 判定元素是否具有可写的内联样式对象（兼容单测中的轻量 FakeBox 桩）。 */
+  const hasStyle = (el: unknown): el is HTMLElement =>
+    typeof el === 'object' && el !== null && 'style' in el && (el as { style?: unknown }).style != null;
+
+  /** 判定元素是否可读取布局边界矩形。 */
+  const isLayoutElement = (el: unknown): el is HTMLElement =>
+    hasStyle(el) && typeof (el as { getBoundingClientRect?: unknown }).getBoundingClientRect === 'function';
 
   /** 可滚动的最大位置；拿不到布局几何时返回 null（如无 DOM 的组件测试）。 */
   const resolveMaxScrollTop = (box: HTMLElement): number | null => {
@@ -77,18 +109,130 @@ export function useStreamStickyScroll(options: StreamStickyScrollOptions): Strea
   /** 未显式标记即视为跟随，保证新挂载的框默认贴底。 */
   const isFollowing = (id: string): boolean => followState.value[id] !== false;
 
+  /**
+   * 仅在流式锁定高度且处于自动跟随态时关闭原生 scroll anchoring，
+   * 避免上方滚出视口的内容收缩时浏览器自动下调 `scrollTop` 误触发上滑判定；
+   * 暂停跟随或流式结束立即清空，交还浏览器原生锚定。
+   */
+  const syncOverflowAnchor = (id: string, box: HTMLElement) => {
+    if (!hasStyle(box)) return;
+    box.style.overflowAnchor = lockMinHeight(id) && isFollowing(id) ? 'none' : '';
+  };
+
+  const clearHeightFloor = (box: HTMLElement) => {
+    const state = floorStates.get(box);
+    if (state?.content && hasStyle(state.content)) {
+      state.content.style.minHeight = '';
+    }
+    floorStates.delete(box);
+  };
+
+  /** 测量内容内层自然高度（只读 inner 不读被锁 minHeight 的 content，杜绝 HiDPI 子像素反馈循环）。 */
+  const measureNaturalHeight = (inner: HTMLElement): number => {
+    const rectHeight = inner.getBoundingClientRect().height;
+    if (!Number.isFinite(rectHeight) || rectHeight <= 0) return 0;
+    let collapsedBottomMargin = 0;
+    if (typeof getComputedStyle === 'function' && inner.lastElementChild) {
+      const parsed = Number.parseFloat(getComputedStyle(inner.lastElementChild).marginBottom);
+      if (Number.isFinite(parsed) && parsed > 0) collapsedBottomMargin = parsed;
+    }
+    return Math.ceil(rectHeight + collapsedBottomMargin);
+  };
+
+  /** 同步单框的流式高度底线与原生锚定策略。 */
+  const syncHeightFloor = (id: string, box: HTMLElement) => {
+    syncOverflowAnchor(id, box);
+    if (!lockMinHeight(id)) {
+      clearHeightFloor(box);
+      return;
+    }
+    const content = box.firstElementChild;
+    const inner = content?.firstElementChild;
+    if (!hasStyle(content) || !isLayoutElement(inner)) return;
+
+    const width = Number.isFinite(box.clientWidth) ? box.clientWidth : 0;
+    let state = floorStates.get(box);
+    if (!state || state.content !== content || (state.width > 0 && width > 0 && Math.abs(width - state.width) > 1)) {
+      content.style.minHeight = '';
+      state = { floor: 0, width, content };
+      floorStates.set(box, state);
+    } else if (width > 0) {
+      state.width = width;
+    }
+
+    const measured = measureNaturalHeight(inner);
+    if (measured > state.floor) {
+      state.floor = measured;
+      content.style.minHeight = `${measured}px`;
+    }
+  };
+
+  const syncAllBoxFloors = () => {
+    for (const id of options.boxIds()) {
+      const box = boxRefs[id];
+      if (box) syncHeightFloor(id, box);
+    }
+  };
+
+  const disconnectBoxObserver = (id: string) => {
+    const entry = boxObservers.get(id);
+    if (!entry) return;
+    entry.observer.disconnect();
+    boxObservers.delete(id);
+  };
+
+  const observeBoxContent = (id: string, box: HTMLElement) => {
+    if (!options.observeContentResize || typeof ResizeObserver === 'undefined') return;
+    if (typeof Element === 'undefined' || !(box instanceof Element)) return;
+    const existing = boxObservers.get(id);
+    if (existing?.box === box) return;
+    disconnectBoxObserver(id);
+
+    const state = {
+      box,
+      observer: null as unknown as ResizeObserver,
+      content: null as Element | null,
+      inner: null as Element | null,
+    };
+    const syncObservedChildren = () => {
+      const content = box.firstElementChild;
+      const inner = content?.firstElementChild ?? null;
+      if (content && content !== state.content) {
+        state.content = content;
+        state.observer.observe(content);
+      }
+      if (inner && inner !== state.inner) {
+        state.inner = inner;
+        state.observer.observe(inner);
+      }
+    };
+    state.observer = new ResizeObserver(() => {
+      syncObservedChildren();
+      syncHeightFloor(id, box);
+      if (isFollowing(id)) stickToBottom(id);
+    });
+    state.observer.observe(box);
+    syncObservedChildren();
+    boxObservers.set(id, state);
+  };
+
   const stickToBottom = (id: string) => {
     const box = boxRefs[id];
     if (!box) return;
+    syncHeightFloor(id, box);
     const maxScrollTop = resolveMaxScrollTop(box);
     if (maxScrollTop === null) return;
     box.scrollTop = maxScrollTop;
-    stickTargets.set(box, maxScrollTop);
+    // 记录浏览器实际钳制落定后的 scrollTop，防止 HiDPI 缩放下浮点偏差误判为用户上滑。
+    stickTargets.set(box, Number.isFinite(box.scrollTop) ? box.scrollTop : maxScrollTop);
   };
 
   const stickFollowingBoxes = () => {
     for (const id of options.boxIds()) {
+      const box = boxRefs[id];
+      if (!box) continue;
       if (isFollowing(id)) stickToBottom(id);
+      else syncHeightFloor(id, box);
     }
   };
 
@@ -105,15 +249,23 @@ export function useStreamStickyScroll(options: StreamStickyScrollOptions): Strea
   const setBoxRef = (id: string, el: unknown) => {
     const box = (el as HTMLElement | null) ?? null;
     if (!box) {
+      const previous = boxRefs[id];
+      if (previous) {
+        clearHeightFloor(previous);
+        if (hasStyle(previous)) previous.style.overflowAnchor = '';
+      }
+      disconnectBoxObserver(id);
       delete boxRefs[id];
       return;
     }
     boxRefs[id] = box;
+    observeBoxContent(id, box);
     if (initializedBoxes.has(box)) return;
     // 新挂载的框没有「用户看过的位置」需要保留，策略由调用方给（见 shouldStickOnMount）。
     initializedBoxes.add(box);
     const follow = shouldStickOnMount(id);
     followState.value[id] = follow;
+    syncHeightFloor(id, box);
     if (!follow) return;
     stickToBottom(id);
     scheduleStick();
@@ -125,6 +277,9 @@ export function useStreamStickyScroll(options: StreamStickyScrollOptions): Strea
     // 回到最底部（滚轮、拖滚动条、触屏、键盘都算）即恢复跟随。
     if (isNearBottom(box)) {
       followState.value[id] = true;
+      // 同步当前实际 scrollTop 为高水位，避免前期高度轻微回缩残留旧值误伤后续增量。
+      if (Number.isFinite(box.scrollTop)) stickTargets.set(box, box.scrollTop);
+      syncOverflowAnchor(id, box);
       return;
     }
     // 只有当前位置低于「上一次程序贴底」的位置，才是用户自己往上滚的；
@@ -132,6 +287,7 @@ export function useStreamStickyScroll(options: StreamStickyScrollOptions): Strea
     const target = stickTargets.get(box);
     if (target !== undefined && box.scrollTop < target - 1) {
       followState.value[id] = false;
+      syncOverflowAnchor(id, box);
     }
   };
 
@@ -149,11 +305,14 @@ export function useStreamStickyScroll(options: StreamStickyScrollOptions): Strea
    */
   const pauseFollowing = (id: string) => {
     followState.value[id] = false;
+    const box = boxRefs[id];
+    if (box) syncOverflowAnchor(id, box);
   };
 
   watch(
     () => options.streamSignature(),
     () => {
+      syncAllBoxFloors();
       stickFollowingBoxes();
       scheduleStick();
     },
@@ -164,6 +323,14 @@ export function useStreamStickyScroll(options: StreamStickyScrollOptions): Strea
     if (rafId !== null) {
       cancelAnimationFrame(rafId);
       rafId = null;
+    }
+    for (const id of [...boxObservers.keys()]) {
+      disconnectBoxObserver(id);
+    }
+    for (const box of Object.values(boxRefs)) {
+      if (!box) continue;
+      clearHeightFloor(box);
+      if (hasStyle(box)) box.style.overflowAnchor = '';
     }
   });
 

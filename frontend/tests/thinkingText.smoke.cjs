@@ -23,7 +23,13 @@ import '../../../src/styles/markdown.css';
 import '../../../src/styles/stream-animation.css';
 const source = ref(''); const running = ref(true); const thinking = ref(true); const visible = ref(true);
 const version = ref(0); const scrollScene = ref(false);
-const scroll = useStreamStickyScroll({streamSignature: () => source.value, boxIds: () => ['thought-live']});
+const scroll = useStreamStickyScroll({
+  streamSignature: () => (running.value ? '1:' : '0:') + source.value,
+  boxIds: () => ['thought-live'],
+  shouldStickOnMount: () => running.value,
+  lockMinHeight: () => running.value,
+  observeContentResize: true,
+});
 const item = computed(() => ({id:'thought-live',type:'thought',step:{id:'thought-live',title:'思考',content:source.value,status:running.value?'running':'success'}}));
 window.setContent = async (text, live = true) => { source.value = text; running.value = live; await nextTick(); };
 window.remount = async (text = '', live = true, thought = true, withScroll = false) => { source.value = text; running.value = live; thinking.value = thought; scrollScene.value = withScroll; visible.value = true; version.value++; await nextTick(); };
@@ -56,6 +62,9 @@ import {createApp} from 'vue'; import App from './App.vue'; createApp(App).mount
       }
       if (mutation === 'scroll' && file.endsWith('/src/components/chat/process/ThoughtStepRenderer.vue')) {
         return source.replace('@content-rendered="scroll.isFollowing(step.id) && scroll.scrollToBottom(step.id)"', '');
+      }
+      if (mutation === 'no-floor' && file.endsWith('/src/composables/useStreamStickyScroll.ts')) {
+        return source.replace('const lockMinHeight = options.lockMinHeight ?? (() => false);', 'const lockMinHeight = () => false;');
       }
     },
   },vue()],css:{postcss:{plugins:[]}},optimizeDeps:{entries:[path.join(output,'index.html')]},server:{host:'127.0.0.1',port:0},logLevel:'error'});
@@ -139,6 +148,88 @@ import {createApp} from 'vue'; import App from './App.vue'; createApp(App).mount
   await evaluate(`window.setContent(${JSON.stringify(lines+'\n'+lines+'\n'+lines)})`);
   await new Promise(resolve=>setTimeout(resolve,350));
   assert.equal(await evaluate('document.querySelector(".thinking-content").scrollTop'),40,'手动上翻后视觉推进不能抢位置');
+
+  browser.webContents.setZoomFactor(1.25);
+  const jitterPrefill = Array.from({length:8},(_,index)=>`第 ${index} 段前置思考内容，确保思考框已进入滚动贴底状态。`).join('\n\n')+'\n\n';
+  const jitterTail = '现在检查本地文件链接 [ProcessDetails.vue](D:/Code/LingXi/frontend/src/components/chat/process/deeply/nested/workspace/directory/ProcessDetails.vue#L100-L249) 的闭合行为，'
+    +'看看长链接闭合以及 span 过期回收时是否引发整个思考区文字下沉。\n\n'
+    +'1. 检查 [ProcessDetails.vue](file:///d:/Code/LingXi/frontend/src/components/chat/ProcessDetails.vue#L37-L49) 中的 `streamScroll = useStreamStickyScroll(...)`。\n\n'
+    +'末尾继续输出几行思考内容验证稳定跟随。\n\n'.repeat(2);
+  const jitterFull = jitterPrefill + jitterTail;
+  await evaluate(`window.remount(${JSON.stringify(jitterPrefill)}, true, true, true)`);
+  await waitFor('!!document.querySelector(".thinking-content") && document.querySelector(".thinking-content").scrollTop > 0','防下沉场景思考框初次挂载未贴底');
+  const antiJitter = await evaluate(`(async () => {
+    const prefill = ${JSON.stringify(jitterPrefill)};
+    const full = ${JSON.stringify(jitterFull)};
+    let prev = null;
+    let running = true;
+    let maxBlockDrop = 0;
+    let minScrollTopDelta = 0;
+    const sample = () => {
+      const box = document.querySelector('.thinking-content');
+      const body = box?.querySelector('.markdown-body');
+      if (box && body) {
+        const br = box.getBoundingClientRect();
+        const vis = new Map();
+        [...body.children].forEach((el, idx) => {
+          const r = el.getBoundingClientRect();
+          if (r.bottom > br.top + 2 && r.top < br.bottom - 2) {
+            vis.set(idx, Number((r.top - br.top).toFixed(2)));
+          }
+        });
+        const st = Number(box.scrollTop.toFixed(2));
+        if (prev) {
+          const dst = Number((st - prev.st).toFixed(2));
+          if (dst < minScrollTopDelta) minScrollTopDelta = dst;
+          for (const [idx, relTop] of vis) {
+            const prevTop = prev.vis.get(idx);
+            if (prevTop !== undefined) {
+              const drop = Number((relTop - prevTop).toFixed(2));
+              if (drop > maxBlockDrop) maxBlockDrop = drop;
+            }
+          }
+        }
+        prev = { st, vis };
+      }
+      if (running) requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+    for (let pos = prefill.length + 8; pos <= full.length; pos += 8) {
+      await window.setContent(full.slice(0, pos), true);
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    await window.setContent(full, true);
+    await new Promise(resolve => setTimeout(resolve, 650));
+    running = false;
+    const box = document.querySelector('.thinking-content');
+    return {
+      maxBlockDrop,
+      minScrollTopDelta,
+      follows: window.follows(),
+      liveMinHeight: box?.firstElementChild?.style.minHeight ?? '',
+      liveOverflowAnchor: box?.style.overflowAnchor ?? '',
+    };
+  })()`);
+  assert.ok(antiJitter.maxBlockDrop <= 1, `流式期间思考区可见块发生垂直下沉 (${antiJitter.maxBlockDrop}px): ${JSON.stringify(antiJitter)}`);
+  assert.ok(antiJitter.minScrollTopDelta >= -1, `流式期间思考框 scrollTop 发生回退 (${antiJitter.minScrollTopDelta}px): ${JSON.stringify(antiJitter)}`);
+  assert.equal(antiJitter.follows, true, '流式防下沉期间不应误断跟随');
+  assert.notEqual(antiJitter.liveMinHeight, '', '流式运行期间应锁定 minHeight 底线');
+  assert.equal(antiJitter.liveOverflowAnchor, 'none', '流式跟随期间应关闭原生 overflowAnchor');
+
+  await evaluate(`window.setContent(${JSON.stringify(jitterFull)}, false)`);
+  await new Promise(resolve => setTimeout(resolve, 50));
+  const released = await evaluate(`(() => {
+    const box = document.querySelector('.thinking-content');
+    return {
+      present: Boolean(box),
+      minHeight: box?.firstElementChild?.style.minHeight ?? null,
+      overflowAnchor: box?.style.overflowAnchor ?? null,
+    };
+  })()`);
+  assert.equal(released.present, true, '释放检查时思考框节点应仍在过渡 DOM 中');
+  assert.equal(released.minHeight, '', '思考结束后必须释放 minHeight 底线');
+  assert.equal(released.overflowAnchor, '', '思考结束后必须恢复原生 overflowAnchor');
+  browser.webContents.setZoomFactor(1);
 
   browser.webContents.debugger.attach('1.3');
   await browser.webContents.debugger.sendCommand('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
