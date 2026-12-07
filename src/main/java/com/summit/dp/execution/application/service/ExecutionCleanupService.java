@@ -99,10 +99,10 @@ public class ExecutionCleanupService {
         log.info("清理无用执行数据: deletedCount={}, remainingCount={}, deletedFiles={},"
                         + " skippedInFlightFiles={}, deletedDirectories={}, purgedFileRecords={},"
                         + " cascadedFileRecords={}, deletedContextDirs={}, deletedImageDirs={},"
-                        + " deletedDraftFiles={}, skippedActiveSessionDirs={}",
+                        + " deletedDraftFiles={}, deletedAttachmentDirs={}, skippedActiveSessionDirs={}",
                 deleted, remaining, files.deletedFiles(), files.skippedInFlight(), files.deletedDirectories(),
                 purgedRecords, cascadedRecords, orphans.deletedContextDirs(), orphans.deletedImageDirs(),
-                orphans.deletedDraftFiles(), orphans.skippedActiveDirs());
+                orphans.deletedDraftFiles(), orphans.deletedAttachmentDirs(), orphans.skippedActiveDirs());
         return new CleanupResult(deleted, remaining);
     }
 

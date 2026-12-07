@@ -62,7 +62,7 @@ public class H2SessionBulkClearAdapter implements SessionBulkClearPort {
             "images",
             // 草稿文件的库内归属是 session 行，清空会话后它们全是垃圾。
             "drafts",
-            // 草稿图片按会话目录存放：会话行已截断，图再无读者。
+            // 附件目录按会话存放（files/ 文档附件 + draft/ 草稿图片）：会话行已截断，附件再无读者。
             "attachments"
     );
 

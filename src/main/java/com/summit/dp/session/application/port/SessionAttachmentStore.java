@@ -44,4 +44,26 @@ public interface SessionAttachmentStore {
 
     /** 删除整个会话下的附件目录（会话删除时调用）。 */
     void deleteSession(long sessionId);
+
+    /**
+     * 列出磁盘上已留有附件目录的会话 id（只读目录名，不打开任何附件）。
+     *
+     * <p>孤儿清扫用它枚举候选：目录名不是数字的一律跳过 —— 那不是本实现的产物。</p>
+     *
+     * @param limit 单批上限
+     */
+    List<Long> listSessionIds(int limit);
+
+    /**
+     * 删除某个会话的整个 {@code attachments/<sessionId>} 目录，**但只在目录已经静止时**。
+     *
+     * <p>这里删的是会话级目录本身：它下面同时挂着 {@code files/}（文档附件）与 {@code draft/}
+     * （草稿图片），两者都随会话一起死，判定标准也只能是「会话行还在不在」。
+     * {@code idleBefore} 是安全线：目录里还有比它更新的文件，说明可能有一次上传正在落盘。</p>
+     *
+     * @param sessionId  会话 id
+     * @param idleBefore 静止时间线（早于它才算静止）
+     * @return 是否真的删掉了目录
+     */
+    boolean deleteSessionDirectory(long sessionId, java.time.Instant idleBefore);
 }

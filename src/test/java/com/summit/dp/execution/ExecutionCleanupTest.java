@@ -618,12 +618,12 @@ class ExecutionCleanupTest {
             return new AssetOrphanMaintenance() {
                 @Override
                 public OrphanPreview preview(int maxSessions) {
-                    return new OrphanPreview(0, 0, 0, 0);
+                    return new OrphanPreview(0, 0, 0, 0, 0);
                 }
 
                 @Override
                 public OrphanReclaimResult reclaim(int maxSessions, Instant idleBefore) {
-                    return new OrphanReclaimResult(0, 0, 0, 0);
+                    return new OrphanReclaimResult(0, 0, 0, 0, 0);
                 }
             };
         }

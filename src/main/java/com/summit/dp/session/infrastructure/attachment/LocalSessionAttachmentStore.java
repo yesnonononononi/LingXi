@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
 import java.nio.file.*;
+import java.time.Instant;
 import java.util.*;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -192,6 +193,80 @@ public class LocalSessionAttachmentStore implements SessionAttachmentStore {
             }
         } catch (IOException failure) {
             log.warn("删除会话附件目录失败: sessionId={}", sessionId, failure);
+        }
+    }
+
+    @Override
+    public List<Long> listSessionIds(int limit) {
+        if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) {
+            return List.of();
+        }
+        try (Stream<Path> children = Files.list(root)) {
+            return children
+                    .filter(path -> Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS))
+                    .map(path -> path.getFileName().toString())
+                    .filter(name -> SESSION_ID.matcher(name).matches())
+                    .limit(Math.max(limit, 1))
+                    .map(Long::parseLong)
+                    .toList();
+        } catch (IOException failure) {
+            log.warn("枚举附件会话目录失败，跳过本轮: root={}", root, failure);
+            return List.of();
+        }
+    }
+
+    /**
+     * 删掉整个会话附件目录（含 {@code files/} 与草稿图片的 {@code draft/}）。
+     *
+     * <p>判据是「整棵树都静止」：只要有任何一层条目比 {@code idleBefore} 更新，就说明可能有一次
+     * 上传正处在「已落盘、尚未被引用」的窗口里，这一轮整体放过。</p>
+     */
+    @Override
+    public boolean deleteSessionDirectory(long sessionId, Instant idleBefore) {
+        Path directory = filesDirectoryOrNull(sessionId);
+        if (directory == null) {
+            return false;
+        }
+        Path sessionDirectory = directory.getParent();
+        try {
+            if (!Files.isDirectory(sessionDirectory, LinkOption.NOFOLLOW_LINKS)) {
+                return false;
+            }
+            if (!isTreeIdleSince(sessionDirectory, idleBefore)) {
+                return false;
+            }
+            deleteRecursively(sessionDirectory);
+            return true;
+        } catch (IOException failure) {
+            log.warn("删除会话附件目录失败，留待下一轮: sessionId={}", sessionId, failure);
+            return false;
+        }
+    }
+
+    /** 整棵树里没有任何条目比 {@code idleBefore} 更新，就认为它已静止。 */
+    private static boolean isTreeIdleSince(Path directory, Instant idleBefore) throws IOException {
+        Instant cutoff = idleBefore == null ? Instant.EPOCH : idleBefore;
+        try (Stream<Path> entries = Files.walk(directory)) {
+            return entries.allMatch(entry -> {
+                try {
+                    return Files.getLastModifiedTime(entry, LinkOption.NOFOLLOW_LINKS).toInstant().isBefore(cutoff);
+                } catch (IOException probeFailed) {
+                    // 读不到时间就当作「不静止」：宁可不删，也不要删掉还在写的那份。
+                    return false;
+                }
+            });
+        }
+    }
+
+    private static void deleteRecursively(Path directory) throws IOException {
+        List<Path> entries;
+        try (Stream<Path> walk = Files.walk(directory)) {
+            entries = new ArrayList<>(walk.toList());
+        }
+        // 逆序删除：子项先删，父目录才不会因非空而失败。
+        entries.sort(Comparator.comparingInt(Path::getNameCount).reversed());
+        for (Path entry : entries) {
+            Files.deleteIfExists(entry);
         }
     }
 

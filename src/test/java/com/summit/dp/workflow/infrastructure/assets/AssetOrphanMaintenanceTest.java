@@ -5,14 +5,17 @@ import com.summit.dp.execution.application.port.AssetOrphanMaintenance.OrphanPre
 import com.summit.dp.execution.application.port.AssetOrphanMaintenance.OrphanReclaimResult;
 import com.summit.dp.session.application.port.SessionDraftStore;
 import com.summit.dp.session.domain.repo.SessionRepository;
+import com.summit.dp.session.infrastructure.attachment.LocalSessionAttachmentStore;
 import com.summit.dp.session.infrastructure.context.LocalSessionContextFileStore;
 import com.summit.dp.session.infrastructure.draft.LocalSessionDraftFileStore;
+import com.summit.dp.shared.utils.UploadRules;
 import com.summit.dp.workflow.infrastructure.config.JsonConfig;
 import com.summit.dp.workflow.infrastructure.tools.image.ImageCacheDirectory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -40,6 +43,7 @@ class AssetOrphanMaintenanceTest {
     private LocalSessionContextFileStore contexts;
     private ImageCacheDirectory images;
     private SessionDraftStore drafts;
+    private LocalSessionAttachmentStore attachments;
     private LocalAssetOrphanMaintenance sweeper;
 
     /** 目录注入发生在构造之后：这里现场装配，字段初始化器拿不到 {@code dataDir}。 */
@@ -49,7 +53,8 @@ class AssetOrphanMaintenanceTest {
         contexts = new LocalSessionContextFileStore(dataDir.toString(), mapper);
         images = new ImageCacheDirectory(dataDir.toString());
         drafts = new LocalSessionDraftFileStore(dataDir.toString(), 200000, mapper);
-        sweeper = new LocalAssetOrphanMaintenance(sessions, contexts, images, drafts);
+        attachments = new LocalSessionAttachmentStore(dataDir.toString(), mapper);
+        sweeper = new LocalAssetOrphanMaintenance(sessions, contexts, images, drafts, attachments);
     }
 
     @Test
@@ -59,15 +64,18 @@ class AssetOrphanMaintenanceTest {
 
         OrphanPreview preview = sweeper.preview(50);
         assertEquals(1, preview.orphanSessionDirs(), "预览必须报出无主目录");
+        assertEquals(1, preview.attachmentSessionDirs());
         assertTrue(preview.mayHaveMore(50));
 
         OrphanReclaimResult result = sweeper.reclaim(50, future());
 
         assertEquals(1, result.deletedContextDirs());
         assertEquals(1, result.deletedImageDirs());
+        assertEquals(1, result.deletedAttachmentDirs());
         assertEquals(0, result.skippedActiveDirs());
         assertFalse(Files.exists(dataDir.resolve("session-context").resolve("77")));
         assertFalse(Files.exists(dataDir.resolve("images").resolve("77")));
+        assertFalse(Files.exists(dataDir.resolve("attachments").resolve("77")));
     }
 
     @Test
@@ -80,8 +88,10 @@ class AssetOrphanMaintenanceTest {
 
         assertEquals(0, result.deletedContextDirs());
         assertEquals(0, result.deletedImageDirs());
+        assertEquals(0, result.deletedAttachmentDirs());
         assertTrue(Files.isDirectory(dataDir.resolve("session-context").resolve("77")));
         assertTrue(Files.isDirectory(dataDir.resolve("images").resolve("77")));
+        assertTrue(Files.isDirectory(dataDir.resolve("attachments").resolve("77")));
     }
 
     /** 会话没了但目录刚被写过：可能还有一次落盘在飞，这一轮必须放过。 */
@@ -93,22 +103,25 @@ class AssetOrphanMaintenanceTest {
         OrphanReclaimResult result = sweeper.reclaim(50, Instant.now().minus(10, ChronoUnit.MINUTES));
 
         assertEquals(0, result.deletedContextDirs());
-        assertEquals(2, result.skippedActiveDirs(), "两个目录都应记为跳过");
+        assertEquals(3, result.skippedActiveDirs(), "三个目录都应记为跳过");
         assertTrue(Files.isDirectory(dataDir.resolve("session-context").resolve("77")));
         assertTrue(Files.isDirectory(dataDir.resolve("images").resolve("77")));
+        assertTrue(Files.isDirectory(dataDir.resolve("attachments").resolve("77")));
     }
 
     @Test
     void noDirectoriesMeansNoQueries() {
         OrphanReclaimResult result = sweeper.reclaim(50, future());
 
-        assertEquals(0, result.deletedContextDirs() + result.deletedImageDirs());
+        assertEquals(0, result.deletedContextDirs() + result.deletedImageDirs() + result.deletedAttachmentDirs());
         org.mockito.Mockito.verify(sessions, org.mockito.Mockito.never()).findExistingIds(any());
     }
 
     private void seed(long sessionId) throws IOException {
         contexts.write(sessionId, List.of());
         images.store(sessionId, new byte[]{1, 2, 3}, "png");
+        attachments.store(sessionId, UploadRules.requireSupportedDocument("需求.md", ""),
+                "需求.md", "# 需求".getBytes(StandardCharsets.UTF_8));
     }
 
     /** 静止线放到未来：等价于「目录早就没人碰了」。 */
