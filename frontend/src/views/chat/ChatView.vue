@@ -651,7 +651,7 @@ import {isMainListSession} from '../../utils/sessionVisibility';
 import type {LineReviewSessionOption} from '../../types/lineReview';
 import {sessionBelongsToWorkspace} from '../../composables/sidebar/useSessionGrouping';
 import {useChatView} from './useChatView';
-import type {DraftImageRef} from '../../services/draft';
+import type {DraftImageRef, SessionAttachmentRef} from '../../services/draft';
 import {useInstructionPredict} from '../../composables/useInstructionPredict';
 import {isCompletedTurnStatus} from '../../utils/turnStatus';
 import {useUserConfigStore} from '../../stores/userConfigStore';
@@ -1010,14 +1010,18 @@ const cancelQueuedEdit = (): void => {
 };
 
 /**
- * 编辑态提交：只改正文、被保留的图片与新增图片，外加模型 / 执行体 / 发送模式。
+ * 编辑态提交：只改正文、被保留的图片、新增图片与新 @ 的文档附件，外加模型 / 执行体 / 发送模式。
  *
  * <p>保留判定用**草稿图片 id**（`pairs` 里记下的那个）：回填进输入区的图一上传就换成了新的
  * 草稿 id，但对应表把「队列附件 id」和它绑在一起，用户删掉的那张就不在列表里。</p>
+ *
+ * <p>新 @ 的文档附件（`attachments`）与服务端正文里的旧文档块是两回事：旧块已在入队时固化成文本，
+ * 新的这批按 id 交给服务端提取后追加，因此编辑态既不会重复展开旧文档，也不会丢掉新选的文件。</p>
  */
 const handleUpdateQueuedMessage = async (text: string, mode: ChatMode,
                                           _agentId: string | number | null | undefined,
-                                          images: DraftImageRef[]): Promise<boolean> => {
+                                          images: DraftImageRef[],
+                                          attachments: SessionAttachmentRef[]): Promise<boolean> => {
   const editing = editingPending.value;
   if (!editing) return false;
   const keptIds = editing.pairs
@@ -1025,7 +1029,8 @@ const handleUpdateQueuedMessage = async (text: string, mode: ChatMode,
     .map(pair => pair.queueId);
   const known = new Set(editing.pairs.map(pair => pair.draftId));
   const added = images.filter(image => !known.has(image.id));
-  const updated = await submitPendingEdit(editing.id, text, mode, keptIds, added);
+  const updated = await submitPendingEdit(editing.id, text, mode, keptIds, added,
+    attachments.map(item => item.id));
   if (updated) editingPending.value = null;
   return updated;
 };

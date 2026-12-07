@@ -1147,6 +1147,8 @@ export interface PendingTaskUpdate {
   input: string;
   keepAttachmentIds?: string[];
   images: File[];
+  /** 这次编辑新 @ 的会话文档附件 id：服务端提取正文后追加到正文末尾。 */
+  attachmentIds?: string[];
   mode: ChatMode;
   modelId: string | number | null;
   agentId: string | number | null;

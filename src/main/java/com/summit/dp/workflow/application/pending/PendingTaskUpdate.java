@@ -14,12 +14,19 @@ import java.util.List;
  * 模型与实际派发的模型悄悄不一致。</p>
  *
  * @param input             新正文；空表示不修改
- * @param keepAttachmentIds 要保留的附件 id；{@code null} 表示附件不动，空列表表示全部丢掉
+ * @param keepAttachmentIds 要保留的队列附件 id；{@code null} 表示不动，空列表表示全部丢掉
  * @param images            这次新追加的图片
+ * @param attachmentIds     这次新追加的会话文档/文本附件 id；其正文在服务端提取后追加到正文末尾
  * @param mode              本次发送意图（普通 / 计划 / 只读问答）
  * @param modelId           指定模型；{@code null} 表示不指定（由 Agent 预设或会话默认决定）
  * @param agentId           指定执行体；{@code null} 表示不指定
  */
 public record PendingTaskUpdate(String input, List<String> keepAttachmentIds, List<MultipartFile> images,
-                                SubmitMode mode, Long modelId, Long agentId) {
+                                List<String> attachmentIds, SubmitMode mode, Long modelId, Long agentId) {
+
+    /** 只有图片、没有新文档附件的常规编辑。 */
+    public PendingTaskUpdate(String input, List<String> keepAttachmentIds, List<MultipartFile> images,
+                             SubmitMode mode, Long modelId, Long agentId) {
+        this(input, keepAttachmentIds, images, null, mode, modelId, agentId);
+    }
 }

@@ -80,16 +80,6 @@ public class PendingTaskService implements PendingInputProbe {
         this.sessionAttachments = sessionAttachments;
     }
 
-    /** 兼容不涉及文档附件的存量构造点。 */
-    public PendingTaskService(PendingTaskRepository pendingTasks,
-                              PendingAttachmentStore attachments,
-                              ChatInputRules chatInputRules,
-                              SessionDraftImageStore draftImages,
-                              PendingTaskOrdering ordering,
-                              ApplicationEventPublisher events) {
-        this(pendingTasks, attachments, chatInputRules, draftImages, ordering, events, null, null);
-    }
-
     /** 正在派发的任务 id；不落库，进程崩溃后行回到 PENDING 再被启动流程刷成待确认。 */
     private final Set<Long> claiming = new HashSet<>();
     /** 会话 → 最近一次「让位」的执行序号，取消最后一条时可唤醒它继续续跑。 */
@@ -110,15 +100,9 @@ public class PendingTaskService implements PendingInputProbe {
         requireQueueOpen(sessionId);
 
         List<String> attachmentIds = command.attachmentIds();
-        String resolvedInput;
-        if (attachmentIds != null && !attachmentIds.isEmpty()) {
-            if (documentResolver == null) {
-                throw new IllegalStateException("缺少文档附件解析器");
-            }
-            resolvedInput = documentResolver.compose(sessionId, command.input(), attachmentIds);
-        } else {
-            resolvedInput = command.input();
-        }
+        String resolvedInput = attachmentIds == null || attachmentIds.isEmpty()
+                ? command.input()
+                : documentResolver.compose(sessionId, command.input(), attachmentIds);
 
         long taskId = IdUtil.getSnowflakeNextId();
         List<PendingAttachment> stored = attachments.adopt(sessionId, taskId, drafts);
@@ -133,9 +117,7 @@ public class PendingTaskService implements PendingInputProbe {
             attachments.deleteTask(sessionId, taskId);
             throw failure;
         }
-        if (sessionAttachments != null && attachmentIds != null && !attachmentIds.isEmpty()) {
-            sessionAttachments.delete(sessionId, attachmentIds);
-        }
+        consumeSessionAttachments(sessionId, attachmentIds);
         notifyChanged(sessionId);
         return String.valueOf(taskId);
     }
@@ -206,7 +188,7 @@ public class PendingTaskService implements PendingInputProbe {
     }
 
     /**
-     * 原地修改：文本可改、已上传的图可保留、也可再补新图；模型 / 执行体 / 计划模式整笔覆盖。
+     * 原地修改：文本可改、已上传的图可保留、也可再补新图与新文档附件；模型 / 执行体 / 计划模式整笔覆盖。
      *
      * <p>顺序不能反：新文件先落盘、库更新成功、最后才删被过滤掉的旧文件。
      * 反过来做一旦库更新失败，用户就永久丢了那几张还能用的图。</p>
@@ -228,6 +210,8 @@ public class PendingTaskService implements PendingInputProbe {
         merged.addAll(stored);
         String requestedInput = update.input();
         String nextInput = requestedInput == null || requestedInput.isBlank() ? task.getInput() : requestedInput;
+        // 编辑态新 @ 的文档附件：正文在这里并入，队列行仍是自包含文本，派发与重启恢复无需回查附件。
+        nextInput = appendDocumentTexts(sessionId, nextInput, update.attachmentIds());
         throwIf(nextInput == null || nextInput.isBlank(), "待发送内容不能为空");
         chatInputRules.check(nextInput);
 
@@ -255,7 +239,28 @@ public class PendingTaskService implements PendingInputProbe {
                 attachments.deleteAttachments(sessionId, task.getId(), removed);
             }
         }
+        consumeSessionAttachments(sessionId, update.attachmentIds());
         notifyChanged(sessionId);
+    }
+
+    /**
+     * 把编辑态新引用的文档附件正文并入待发送正文，并删掉已消费的附件文件。
+     *
+     * <p>顺序与入队一致：正文先并入并随任务行落库，落库成功后才删附件；中途失败时附件仍在，
+     * 用户可以重试，不会出现「正文没进库、文件也没了」的不可恢复状态。</p>
+     */
+    private String appendDocumentTexts(long sessionId, String input, List<String> attachmentIds) {
+        if (attachmentIds == null || attachmentIds.isEmpty()) {
+            return input;
+        }
+        return documentResolver.compose(sessionId, input, attachmentIds);
+    }
+
+    /** 正文已随任务行落库：本轮消费掉的会话附件不再被任何地方引用，删文件回收磁盘。 */
+    private void consumeSessionAttachments(long sessionId, List<String> attachmentIds) {
+        if (attachmentIds != null && !attachmentIds.isEmpty()) {
+            sessionAttachments.delete(sessionId, attachmentIds);
+        }
     }
 
     /**

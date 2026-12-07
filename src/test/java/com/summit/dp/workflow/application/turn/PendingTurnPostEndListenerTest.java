@@ -1,11 +1,14 @@
 package com.summit.dp.workflow.application.turn;
 
 import com.summit.core.agent.ExecutionState;
+import com.summit.dp.session.application.port.SessionAttachmentStore;
 import com.summit.dp.session.application.port.SessionDraftImageStore;
 import com.summit.dp.shared.support.ObjectProviderStub;
 import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.workflow.application.chat.ChatCommand;
+import com.summit.dp.workflow.application.chat.ChatDocumentResolver;
 import com.summit.dp.workflow.application.chat.ChatInputRules;
+import com.summit.dp.workflow.infrastructure.document.DocumentExtractorRegistry;
 import com.summit.dp.workflow.application.pending.PendingTaskDispatcher;
 import com.summit.dp.workflow.application.pending.PendingTaskOrdering;
 import com.summit.dp.workflow.application.pending.PendingTaskService;
@@ -34,7 +37,10 @@ class PendingTurnPostEndListenerTest {
     private final PendingTaskTestSupport.InMemoryAttachmentStore files = new PendingTaskTestSupport.InMemoryAttachmentStore();
     private final PendingTaskService pendingTasks = new PendingTaskService(rows, files,
             new ChatInputRules(200_000), mock(SessionDraftImageStore.class),
-            new PendingTaskOrdering(rows), new PendingTaskTestSupport.RecordingEvents());
+            new PendingTaskOrdering(rows), new PendingTaskTestSupport.RecordingEvents(),
+            new ChatDocumentResolver(mock(SessionAttachmentStore.class),
+                    new DocumentExtractorRegistry(List.of()), new ChatInputRules(200_000)),
+            mock(SessionAttachmentStore.class));
     private final PendingTaskDispatcher dispatcher = mock(PendingTaskDispatcher.class);
     private final PendingTurnPostEndListener listener =
             new PendingTurnPostEndListener(ObjectProviderStub.<PendingTaskDispatcher>of(List.of(dispatcher)), pendingTasks);

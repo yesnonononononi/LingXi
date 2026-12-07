@@ -179,6 +179,9 @@ export class AgentAPI {
    * <p>{@code keepAttachmentIds} 传 `undefined` 表示「附件不动」；传数组表示只保留列出的那些。
    * 这个区分不能省：把「不动」当成「全丢」会直接删掉用户刚传的图。</p>
    *
+   * <p>{@code attachmentIds} 是这次编辑新 @ 的会话文档附件，服务端提取正文后追加到正文末尾；
+   * 与入队同一条路径，因此编辑态不会出现「文件传上去了、正文里没有」。</p>
+   *
    * <p>模型 / 执行体 / 发送模式反过来是必填：空串表示「不指定」，缺字段会被服务端拒绝 ——
    * 静默当成「不改」会让界面上显示的模型与真正派发出去的模型不一致。</p>
    */
@@ -187,6 +190,7 @@ export class AgentAPI {
     const form = new FormData();
     appendFormValue(form, 'input', change.input);
     for (const id of change.keepAttachmentIds ?? []) form.append('keepAttachmentIds', id);
+    for (const id of change.attachmentIds ?? []) form.append('attachmentIds', id);
     for (const image of change.images) form.append('image', image, image.name);
     form.append('modelId', change.modelId === null ? '' : String(change.modelId));
     form.append('agentId', change.agentId === null ? '' : String(change.agentId));

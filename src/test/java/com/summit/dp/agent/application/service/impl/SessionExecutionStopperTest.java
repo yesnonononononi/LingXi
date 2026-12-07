@@ -5,13 +5,16 @@ import com.summit.core.runtime.loop.ExecutionControlSignal;
 import com.summit.dp.execution.ExecutionStatusCodes;
 import com.summit.dp.execution.domain.model.Execution;
 import com.summit.dp.execution.domain.repository.ExecutionRepository;
+import com.summit.dp.session.application.port.SessionAttachmentStore;
 import com.summit.dp.session.application.port.SessionDraftImageStore;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.workflow.application.chat.ChatCommand;
+import com.summit.dp.workflow.application.chat.ChatDocumentResolver;
 import com.summit.dp.workflow.application.chat.ChatInputRules;
 import com.summit.dp.workflow.application.chat.SessionExecutionStopper;
+import com.summit.dp.workflow.infrastructure.document.DocumentExtractorRegistry;
 import com.summit.dp.workflow.application.pending.PendingTaskOrdering;
 import com.summit.dp.workflow.application.pending.PendingTaskService;
 import com.summit.dp.workflow.infrastructure.lifecycle.ExecutionCoordination;
@@ -35,7 +38,10 @@ class SessionExecutionStopperTest {
     private final PendingTaskService pending = new PendingTaskService(pendingRows,
             new PendingTaskTestSupport.InMemoryAttachmentStore(), new ChatInputRules(200_000),
             mock(SessionDraftImageStore.class), new PendingTaskOrdering(pendingRows),
-            new PendingTaskTestSupport.RecordingEvents());
+            new PendingTaskTestSupport.RecordingEvents(),
+            new ChatDocumentResolver(mock(SessionAttachmentStore.class),
+                    new DocumentExtractorRegistry(List.of()), new ChatInputRules(200_000)),
+            mock(SessionAttachmentStore.class));
     private final SessionExecutionStopper stopper = new SessionExecutionStopper(sessions, executions, registry, control, pending);
 
     @Test

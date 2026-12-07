@@ -1,21 +1,32 @@
 package com.summit.dp.workflow.pending;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.dp.session.InMemorySessionDraftImageStore;
+import com.summit.dp.session.application.port.SessionAttachmentStore;
+import com.summit.dp.session.infrastructure.attachment.LocalSessionAttachmentStore;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.utils.UploadRules;
 import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.workflow.application.chat.ChatCommand;
+import com.summit.dp.workflow.application.chat.ChatDocumentResolver;
 import com.summit.dp.workflow.application.chat.ChatInputRules;
+import com.summit.dp.workflow.infrastructure.document.DocumentExtractorRegistry;
+import com.summit.dp.workflow.infrastructure.document.PlainTextExtractor;
 import com.summit.dp.workflow.application.pending.*;
 import com.summit.dp.workflow.domain.pending.model.PendingAttachment;
 import com.summit.dp.workflow.domain.pending.model.PendingTask;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
 
 /**
  * 待发送队列的入队 / 修改 / 门禁契约。
@@ -27,13 +38,19 @@ class PendingTaskQueueTest {
 
     private static final long SESSION = 900L;
 
+    @TempDir
+    Path sharedDataDir;
+
     private final PendingTaskTestSupport.InMemoryRepository rows = new PendingTaskTestSupport.InMemoryRepository();
     private final InMemorySessionDraftImageStore drafts = new InMemorySessionDraftImageStore();
     private final PendingTaskTestSupport.InMemoryAttachmentStore files =
             new PendingTaskTestSupport.InMemoryAttachmentStore(drafts);
     private final PendingTaskTestSupport.RecordingEvents events = new PendingTaskTestSupport.RecordingEvents();
     private final PendingTaskService service =
-            new PendingTaskService(rows, files, new ChatInputRules(200_000), drafts, new PendingTaskOrdering(rows), events);
+            new PendingTaskService(rows, files, new ChatInputRules(200_000), drafts, new PendingTaskOrdering(rows), events,
+                    new ChatDocumentResolver(mock(SessionAttachmentStore.class),
+                            new DocumentExtractorRegistry(List.of()), new ChatInputRules(200_000)),
+                    mock(SessionAttachmentStore.class));
 
     private static ChatCommand command(String input, String... draftImageIds) {
         return new ChatCommand(input, SESSION, 7L, 3L, null, 9L, SubmitMode.AUTO,
@@ -53,6 +70,41 @@ class PendingTaskQueueTest {
     /** 只改内容、不动模型与执行体的编辑提交（与 {@link #command} 的取值保持同一组）。 */
     private static PendingTaskUpdate edit(String input, List<String> keepIds, MultipartFile... images) {
         return new PendingTaskUpdate(input, keepIds, List.of(images), SubmitMode.AUTO, 7L, 3L);
+    }
+
+    /**
+     * 编辑态新 @ 的文档附件：正文必须真的并入待发送正文，且已消费的附件文件被删掉。
+     *
+     * <p>这条是 R1 的核心语义 —— 队列行固化成自包含文本，派发与重启恢复都不必回查附件；
+     * 而「上传成功、正文里没有」的文件没有任何读者，必须在同一笔成功后清掉。</p>
+     */
+    @Test
+    void updateAppendsNewDocumentTextAndConsumesTheAttachment() {
+        LocalSessionAttachmentStore attachments =
+                new LocalSessionAttachmentStore(sharedDataDir.toString(), new ObjectMapper());
+        PendingTaskService editing = new PendingTaskService(rows, files, new ChatInputRules(200_000), drafts,
+                new PendingTaskOrdering(rows), events,
+                new ChatDocumentResolver(attachments, plainTextRegistry(), new ChatInputRules(200_000)),
+                attachments);
+
+        editing.enqueue(SESSION, command("先入队"));
+        PendingTask first = rows.findBySession(SESSION).getFirst();
+        String docId = attachments.store(SESSION,
+                UploadRules.requireSupportedDocument("补充.md", ""), "补充.md",
+                "补充说明正文".getBytes(StandardCharsets.UTF_8)).id();
+
+        editing.update(SESSION, String.valueOf(first.getId()),
+                new PendingTaskUpdate("改了文字", null, List.of(), List.of(docId), SubmitMode.AUTO, 7L, 3L));
+
+        PendingTask updated = rows.findBySession(SESSION).getFirst();
+        assertTrue(updated.getInput().startsWith("改了文字\n\n[文档: 补充.md]\n```\n"),
+                "新文档正文必须追加在用户文字之后: " + updated.getInput());
+        assertTrue(updated.getInput().contains("补充说明正文"));
+        assertTrue(attachments.locate(SESSION, docId).isEmpty(), "已消费的会话附件必须删掉");
+    }
+
+    private static DocumentExtractorRegistry plainTextRegistry() {
+        return new DocumentExtractorRegistry(List.of(new PlainTextExtractor()));
     }
 
     @Test

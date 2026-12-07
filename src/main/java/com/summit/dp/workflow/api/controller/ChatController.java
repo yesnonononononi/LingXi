@@ -112,6 +112,9 @@ public class ChatController {
      * 用「缺省」而不是「空列表」表达「不动」，是因为表单里漏传字段与传空值在
      * 客户端几乎无法可靠区分，而误判成「全丢」会直接删掉用户刚传的图。</p>
      *
+     * <p>{@code attachmentIds} 是这次编辑新 @ 的会话文档附件：服务端提取正文后追加到正文末尾，
+     * 与入队同一条路径，编辑态不会出现「文件传上去了、正文里没有」的空转。</p>
+     *
      * <p>{@code modelId} / {@code agentId} / {@code mode} 反过来是**必填的整笔覆盖**：
      * 编辑面板总能算出当前界面的选择，把它们做成可选只会让「没传」与「清空」混为一谈，
      * 于是界面上显示的模型与真正派发的模型悄悄不一致。空串表示不指定（用预设/会话默认）。</p>
@@ -121,12 +124,13 @@ public class ChatController {
     public Result<Void> updatePendingCommand(@PathVariable long sessionId, @PathVariable String pendingId,
                                              @RequestParam(required = false) String input,
                                              @RequestParam(required = false) List<String> keepAttachmentIds,
+                                             @RequestParam(required = false) List<String> attachmentIds,
                                              @RequestParam(name = "image", required = false) List<MultipartFile> images,
                                              @RequestParam String modelId,
                                              @RequestParam String agentId,
                                              @RequestParam(defaultValue = "AUTO") String mode) {
         chatService.updatePendingCommand(sessionId, pendingId, new PendingTaskUpdate(
-                input, keepAttachmentIds, images, SubmitMode.parseStrict(mode),
+                input, keepAttachmentIds, images, attachmentIds, SubmitMode.parseStrict(mode),
                 parseOptionalId(modelId, "模型标识不合法"), parseOptionalId(agentId, "执行体标识不合法")));
         return Result.success();
     }

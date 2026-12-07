@@ -4,6 +4,7 @@ import com.summit.ddd.application.vo.Result;
 import com.summit.dp.execution.application.service.ExecutionLocator;
 import com.summit.dp.execution.application.service.ExecutionQueryService;
 import com.summit.dp.execution.domain.model.ExecutionStatus;
+import com.summit.dp.session.application.port.SessionAttachmentStore;
 import com.summit.dp.session.application.port.SessionDraftImageStore;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
@@ -15,6 +16,7 @@ import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.application.chat.*;
 import com.summit.dp.workflow.application.chat.impl.ChatServiceImpl;
+import com.summit.dp.workflow.infrastructure.document.DocumentExtractorRegistry;
 import com.summit.dp.workflow.application.input.InputWakeupService;
 import com.summit.dp.workflow.application.lifecycle.AdmissionBlocker;
 import com.summit.dp.workflow.application.lifecycle.ExecutionLifecycleOrchestrator;
@@ -68,7 +70,10 @@ class ChatAcceptanceEndpointTest {
     private final PendingTaskTestSupport.InMemoryAttachmentStore pendingFiles = new PendingTaskTestSupport.InMemoryAttachmentStore();
     private final PendingTaskTestSupport.RecordingEvents pendingEvents = new PendingTaskTestSupport.RecordingEvents();
     private final PendingTaskService pendingChats = new PendingTaskService(pendingRows, pendingFiles,
-            new ChatInputRules(200_000), mock(SessionDraftImageStore.class), new PendingTaskOrdering(pendingRows), pendingEvents);
+            new ChatInputRules(200_000), mock(SessionDraftImageStore.class), new PendingTaskOrdering(pendingRows), pendingEvents,
+            new ChatDocumentResolver(mock(SessionAttachmentStore.class),
+                    new DocumentExtractorRegistry(List.of()), new ChatInputRules(200_000)),
+            mock(SessionAttachmentStore.class));
     private final PendingTaskDispatcher pendingDispatcher = new PendingTaskDispatcher(pendingChats, pendingFiles,
             new PendingTaskAdmission(chatExecutor, pendingRows, registry, pendingEvents),
             requestPreparer, chatExecutor, registry, executionQueryService, sessions,

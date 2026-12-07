@@ -4,6 +4,7 @@ import cn.hutool.core.codec.Base64;
 import com.summit.core.agent.Image;
 import com.summit.dp.execution.application.service.ExecutionQueryService;
 import com.summit.dp.session.InMemorySessionDraftImageStore;
+import com.summit.dp.session.application.port.SessionAttachmentStore;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.vo.SessionVO;
@@ -13,6 +14,7 @@ import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.application.chat.*;
 import com.summit.dp.workflow.application.lifecycle.RootAdmission;
 import com.summit.dp.workflow.application.pending.*;
+import com.summit.dp.workflow.infrastructure.document.DocumentExtractorRegistry;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -51,7 +53,10 @@ class PendingTaskDispatcherTest {
     /** 队列事件记录器：服务层写点与受理消费共用一份，才能断言「谁改了行、谁通知了界面」。 */
     private final PendingTaskTestSupport.RecordingEvents events = new PendingTaskTestSupport.RecordingEvents();
     private final PendingTaskService service =
-            new PendingTaskService(rows, files, new ChatInputRules(200_000), drafts, new PendingTaskOrdering(rows), events);
+            new PendingTaskService(rows, files, new ChatInputRules(200_000), drafts, new PendingTaskOrdering(rows), events,
+                    new ChatDocumentResolver(mock(SessionAttachmentStore.class),
+                            new DocumentExtractorRegistry(List.of()), new ChatInputRules(200_000)),
+                    mock(SessionAttachmentStore.class));
     private final PendingTaskDispatcher dispatcher = new PendingTaskDispatcher(service, files,
             new PendingTaskAdmission(chatExecutor, rows, registry, events),
             requestPreparer, chatExecutor, registry, executionStates, sessions,

@@ -761,6 +761,9 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       if (agentId != null) handleUpdateAgent(agentId);
       const draftImages = images ?? [];
       const uploadedAttachments = attachments ?? [];
+      // 纯文档发送时正文为空：乐观气泡用文件名占位。这里是裸的 `[文档: name]`（没有围栏），
+      // 历史卡片解析要求标记后紧跟围栏，所以它不会被折成卡片，等快照回来就被真卡片替换。
+      // 这一帧不一致是刻意的过渡态，别为了「看起来一致」在这里合成围栏——那会闪一块假卡片。
       const displayText = text || uploadedAttachments.map(item => `[文档: ${item.name}]`).join('\n');
       // 1. 若当前会话未绑定，取（幂等建）草稿会话（拿权威雪花 id）
       const session = await ensureBoundSession();
@@ -873,7 +876,8 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
    */
   const submitPendingEdit = async (pendingId: string, text: string, mode: ChatMode,
                                    keepAttachmentIds: string[] | undefined,
-                                   images: DraftImageRef[]): Promise<boolean> => {
+                                   images: DraftImageRef[],
+                                   attachmentIds: string[] = []): Promise<boolean> => {
     const sessionId = localActiveId.value;
     const addedFiles: File[] = [];
     if (sessionId) {
@@ -886,6 +890,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       input: text,
       keepAttachmentIds,
       images: addedFiles,
+      attachmentIds,
       mode,
       modelId: resolveModelId() || null,
       agentId: toPositiveInt(userConfig.agentId, 0) || null,

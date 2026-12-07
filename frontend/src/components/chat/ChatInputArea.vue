@@ -121,7 +121,7 @@ const props = defineProps<{
    * <p>和 `queueMessage` 分开是因为语义不同：入队是新增，这里是更新，混成一个回调
    * 只能靠调用方猜「当前是不是编辑态」，猜错就是两条消息。</p>
    */
-  updateQueuedMessage?: (text: string, mode: ChatMode, agentId: string | number | null | undefined, images: DraftImageRef[]) => Promise<boolean>;
+  updateQueuedMessage?: (text: string, mode: ChatMode, agentId: string | number | null | undefined, images: DraftImageRef[], attachments: SessionAttachmentRef[]) => Promise<boolean>;
   /** 当前输入框里回填的是队列中某一条待发送消息（提交即更新那一条）。 */
   editingQueued?: boolean;
   isDark?: boolean;
@@ -1808,13 +1808,16 @@ const runUiCommand = (commandId: string): boolean => {
  *
  * <p>比文本很关键：请求期间用户可能已经接着打字，跟请求前的原文不一样就不能清空 ——
  * 清了等于吞掉他刚敲的内容。</p>
+ *
+ * <p>{@code uploadedAttachments} 刻意没有默认值：漏传就等于静默丢掉刚上传的文档附件，
+ * 而这件事在类型层拦一次比运行时发现「文件传上去了、正文里没有」便宜得多。</p>
  */
 const submitQueued = (
-  submit: (text: string, mode: ChatMode, agentId: string | number | null | undefined, images: DraftImageRef[], attachments?: SessionAttachmentRef[]) => Promise<boolean>,
+  submit: (text: string, mode: ChatMode, agentId: string | number | null | undefined, images: DraftImageRef[], attachments: SessionAttachmentRef[]) => Promise<boolean>,
   combinedText: string,
   mode: ChatMode,
   images: DraftImageRef[],
-  uploadedAttachments: SessionAttachmentRef[] = []
+  uploadedAttachments: SessionAttachmentRef[]
 ): void => {
   const original = inputText.value;
   queueSubmitting.value = true;
@@ -1983,13 +1986,13 @@ const handleSend = () => {
 
   // 编辑态排在最前：这条本来就在队列里，提交只能是原位更新；走成「发一条新的」就是两条消息。
   if (props.editingQueued && props.updateQueuedMessage) {
-    submitQueued(props.updateQueuedMessage, combinedText, draft.mode, images);
+    submitQueued(props.updateQueuedMessage, combinedText, draft.mode, images, []);
     return;
   }
 
   if (props.isSending || props.queueMessage) {
     if (!canQueue.value || !props.queueMessage) return;
-    submitQueued(props.queueMessage, combinedText, draft.mode, images);
+    submitQueued(props.queueMessage, combinedText, draft.mode, images, []);
     return;
   }
 

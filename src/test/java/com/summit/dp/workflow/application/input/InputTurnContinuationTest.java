@@ -10,6 +10,7 @@ import com.summit.dp.email.application.service.EmailService;
 import com.summit.dp.email.application.vo.EmailMessageVO;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.execution.domain.repository.ExecutionRepository;
+import com.summit.dp.session.application.port.SessionAttachmentStore;
 import com.summit.dp.session.application.port.SessionDraftImageStore;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.shared.support.InputTestSupport;
@@ -17,6 +18,7 @@ import com.summit.dp.turn.domain.model.ChatTurn;
 import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.turn.domain.repo.ChatTurnRepository;
 import com.summit.dp.workflow.application.chat.*;
+import com.summit.dp.workflow.infrastructure.document.DocumentExtractorRegistry;
 import com.summit.dp.workflow.application.lifecycle.SuspendedExecutionResumer;
 import com.summit.dp.workflow.application.pending.PendingTaskOrdering;
 import com.summit.dp.workflow.application.pending.PendingTaskService;
@@ -53,7 +55,10 @@ class InputTurnContinuationTest {
     private final PendingTaskService pendingChats = new PendingTaskService(pendingRows,
             new PendingTaskTestSupport.InMemoryAttachmentStore(), new ChatInputRules(200_000),
             mock(SessionDraftImageStore.class), new PendingTaskOrdering(pendingRows),
-            new PendingTaskTestSupport.RecordingEvents());
+            new PendingTaskTestSupport.RecordingEvents(),
+            new ChatDocumentResolver(mock(SessionAttachmentStore.class),
+                    new DocumentExtractorRegistry(List.of()), new ChatInputRules(200_000)),
+            mock(SessionAttachmentStore.class));
     private final InputTurnContinuation service = new InputTurnContinuation(executions, turns, registry, mail,
             admission, preparer, executor,
             new StaticListableBeanFactory(Map.of("wakeups", wakeups)).getBeanProvider(InputWakeupService.class), pendingChats);
