@@ -859,3 +859,68 @@ test('TOOL_CALL_PREPARE 先落 calling 态占位，TOOL_COMPLETED 到达后合�
   assert.equal(bubble.toolCalls?.[0].status, 'success', '完成事件到达后应转为 success 以切换为正式图标');
   assert.equal(bubble.toolCalls?.[0].result, 'ok');
 });
+
+test('跨根会话事件不得污染当前根会话气泡或动态注册其子会话', () => {
+  const sessionA: ChatSession = {
+    id: '2129931939002683392',
+    title: '当前会话 A',
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+    modelId: 'gpt-4',
+    activeTools: [],
+    messages: [],
+    subSessions: [],
+  };
+  let discovered = 0;
+  const router = new StreamSessionRouter({
+    onSubSessionDiscovered: () => { discovered += 1; },
+  });
+  router.bindRootSession(sessionA);
+
+  // 1. 另一根会话 B 的工具准备与文本事件误流入：必须整帧丢弃，不得在 A 底部生成幽灵气泡
+  router.dispatch({
+    type: 'TOOL_CALL_PREPARE',
+    executionId: 'exec-b-1',
+    timestamp: '2026-12-07T14:40:00Z',
+    responseId: '917774258040471552',
+    order: 2,
+    index: 0,
+    toolCallId: 'call_other_session_read_file',
+    toolName: AgentToolName.ReadFile,
+    metaData: {
+      sessionId: '2129931103000000000',
+      rootSessionId: '2129931103000000000',
+      turnId: '2129931103618961408',
+    },
+  });
+  router.dispatch({
+    type: 'PARTIAL_TEXT',
+    executionId: 'exec-b-1',
+    timestamp: '2026-12-07T14:40:01Z',
+    responseId: '917774258040471552',
+    offset: 0,
+    content: '来自会话 B 的正文',
+    metaData: {
+      sessionId: '2129931103000000000',
+      rootSessionId: '2129931103000000000',
+      turnId: '2129931103618961408',
+    },
+  });
+
+  // 2. 另一根会话 B 下属子代理事件误流入：不得被当作当前会话 A 的子会话动态登记
+  router.dispatch({
+    type: 'EXECUTION_STARTED',
+    executionId: 'exec-b-sub-1',
+    timestamp: '2026-12-07T14:40:02Z',
+    metaData: {
+      sessionId: '2129931103999999999',
+      rootSessionId: '2129931103000000000',
+      turnId: '2129931103888888888',
+      agentName: '会话 B 子代理',
+    },
+  });
+
+  assert.equal(sessionA.messages.length, 0, '其他根会话的事件不得写入当前根会话消息列表');
+  assert.equal(sessionA.subSessions?.length, 0, '其他根会话的子代理不得登记到当前根会话');
+  assert.equal(discovered, 0);
+});

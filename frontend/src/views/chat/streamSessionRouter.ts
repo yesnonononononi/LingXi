@@ -160,7 +160,9 @@ export class StreamSessionRouter {
     const serverRootId = ownership.serverRootId;
     const eventSessionId = ownership.ownerSessionId;
 
-    // 判别是否属于根会话的事件
+    // 判别是否属于当前根会话的事件：明确带着其他根会话标识的一律丢弃（含其子代理事件）。
+    if (serverRootId && serverRootId !== effectiveRootId) return;
+    // 无 serverRootId 的块视图事件：若既不属于当前根会话，也不属于已登记子会话，则不得写入根会话。
     const isRoot = this.resolveIsRootEvent(effectiveRootId, serverRootId, eventSessionId);
 
     if (isRoot) {
@@ -215,16 +217,15 @@ export class StreamSessionRouter {
     return {};
   }
 
-  /** 判断事件是否归属于根会话 */
+  /** 判断事件是否归属于当前绑定的根会话 */
   private resolveIsRootEvent(
     effectiveRootId: string,
     serverRootId?: string,
     eventSessionId?: string
   ): boolean {
     if (!eventSessionId && !serverRootId) return true;
-    if (serverRootId && eventSessionId && serverRootId === eventSessionId) return true;
     if (eventSessionId === effectiveRootId) return true;
-    if (serverRootId === effectiveRootId && (!eventSessionId || eventSessionId === effectiveRootId)) return true;
+    if (serverRootId === effectiveRootId && !eventSessionId) return true;
     return false;
   }
 
