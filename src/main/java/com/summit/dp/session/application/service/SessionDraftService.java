@@ -8,7 +8,7 @@ import com.summit.dp.session.application.port.SessionDraftStore;
 import com.summit.dp.session.domain.model.SessionDraft;
 import com.summit.dp.session.domain.model.SessionDraftImage;
 import com.summit.dp.shared.exception.ClientException;
-import com.summit.dp.shared.utils.ImageUploadRules;
+import com.summit.dp.shared.utils.UploadRules;
 import com.summit.dp.shared.vo.SessionDraftImageVO;
 import com.summit.dp.shared.vo.SessionDraftVO;
 import lombok.RequiredArgsConstructor;
@@ -80,11 +80,11 @@ public class SessionDraftService {
         throwIf(sessionId == null, "会话ID不能为空");
         throwIf(file == null || file.isEmpty(), "请选择要上传的图片");
         sessions.requireOwned(sessionId);
-        String mime = ImageUploadRules.requireImageMime(file.getContentType());
+        String mime = UploadRules.requireImageMime(file.getContentType());
         // 白名单必须先过：落盘后缀由它决定，收下不认识的格式等于埋一个读不出来的文件。
-        ImageUploadRules.requireSupportedFormat(mime);
+        UploadRules.requireSupportedImageFormat(mime);
         // 张数按「目录现有 + 本次」算：草稿图是一张一张传的，只算本次会让上限形同虚设。
-        ImageUploadRules.ensureCount(draftImages.list(sessionId).size() + 1);
+        UploadRules.ensureImageCount(draftImages.list(sessionId).size() + 1);
         byte[] data;
         try {
             data = file.getBytes();

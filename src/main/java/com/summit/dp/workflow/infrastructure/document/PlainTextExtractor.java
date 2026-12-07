@@ -1,0 +1,74 @@
+package com.summit.dp.workflow.infrastructure.document;
+
+import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.utils.UploadRules;
+import org.springframework.stereotype.Component;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CharsetDecoder;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Set;
+
+/**
+ * 纯文本/代码文件提取器：严格 UTF-8 解码，含 NUL 字节的伪装二进制当场拒绝。
+ */
+@Component
+public class PlainTextExtractor implements DocumentTextExtractor {
+
+    /** 只看开头这一段判二进制，避免为判定扫全文件。 */
+    private static final int SNIFF_BYTES = 8 * 1024;
+
+    @Override
+    public Set<String> supportedExtensions() {
+        return UploadRules.textExtensions();
+    }
+
+    @Override
+    public String extract(Path file, int maxChars) {
+        byte[] bytes;
+        try {
+            bytes = Files.readAllBytes(file);
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
+        if (containsNul(bytes)) {
+            throw new ClientException("文件包含二进制内容，无法作为文本解析");
+        }
+        String text = decodeUtf8(bytes);
+        if (!text.isEmpty() && text.charAt(0) == '\uFEFF') {
+            text = text.substring(1);
+        }
+        int codePoints = text.codePointCount(0, text.length());
+        if (codePoints > maxChars) {
+            throw new ClientException("文档解析后的内容超过 " + maxChars + " 个字符上限，请精简或拆分后再发送");
+        }
+        return text;
+    }
+
+    private static boolean containsNul(byte[] bytes) {
+        int limit = Math.min(bytes.length, SNIFF_BYTES);
+        for (int i = 0; i < limit; i++) {
+            if (bytes[i] == 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String decodeUtf8(byte[] bytes) {
+        CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT);
+        try {
+            return decoder.decode(ByteBuffer.wrap(bytes)).toString();
+        } catch (CharacterCodingException invalid) {
+            throw new ClientException("文件不是有效的 UTF-8 文本，请确认编码后重试");
+        }
+    }
+}

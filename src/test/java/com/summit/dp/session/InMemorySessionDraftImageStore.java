@@ -1,7 +1,7 @@
 package com.summit.dp.session;
 
 import com.summit.dp.session.application.port.SessionDraftImageStore;
-import com.summit.dp.shared.utils.ImageUploadRules;
+import com.summit.dp.shared.utils.UploadRules;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -96,7 +96,7 @@ public final class InMemorySessionDraftImageStore implements SessionDraftImageSt
     }
 
     private static String extension(String mime) {
-        String extension = ImageUploadRules.extension(mime);
+        String extension = UploadRules.imageExtension(mime);
         return extension == null ? "png" : extension;
     }
 

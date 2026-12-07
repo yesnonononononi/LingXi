@@ -1,7 +1,7 @@
 package com.summit.dp.workflow.infrastructure.attachment;
 
 import com.summit.dp.shared.exception.ClientException;
-import com.summit.dp.shared.utils.ImageUploadRules;
+import com.summit.dp.shared.utils.UploadRules;
 import com.summit.dp.workflow.application.scheduled.ScheduledTaskAttachmentStore;
 import com.summit.dp.workflow.domain.scheduled.model.ScheduledTaskAttachment;
 import lombok.extern.slf4j.Slf4j;
@@ -45,8 +45,8 @@ public class ScheduledTaskAttachmentDirectory implements ScheduledTaskAttachment
         if (data.length > MAX_ATTACHMENT_BYTES) {
             throw new ClientException("单张图片大小不能超过 10MB");
         }
-        String normalizedMime = ImageUploadRules.requireImageMime(mime);
-        String extension = ImageUploadRules.requireSupportedFormat(normalizedMime);
+        String normalizedMime = UploadRules.requireImageMime(mime);
+        String extension = UploadRules.requireSupportedImageFormat(normalizedMime);
         String id = shortHash(data);
         String storedFileName = id + "." + extension;
         Path directory = taskDirectory(taskId);

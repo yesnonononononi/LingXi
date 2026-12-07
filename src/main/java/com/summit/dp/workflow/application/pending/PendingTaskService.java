@@ -5,7 +5,7 @@ import com.summit.dp.session.application.port.PendingInputProbe;
 import com.summit.dp.session.application.port.SessionDraftImageStore;
 import com.summit.dp.session.application.port.SessionDraftImageStore.DraftStoredImage;
 import com.summit.dp.shared.exception.ClientException;
-import com.summit.dp.shared.utils.ImageUploadRules;
+import com.summit.dp.shared.utils.UploadRules;
 import com.summit.dp.workflow.application.chat.ChatCommand;
 import com.summit.dp.workflow.application.chat.ChatInputRules;
 import com.summit.dp.workflow.domain.pending.model.PendingAttachment;
@@ -374,7 +374,7 @@ public class PendingTaskService implements PendingInputProbe {
         if (ids.isEmpty()) {
             return List.of();
         }
-        ImageUploadRules.ensureCount(ids.size());
+        UploadRules.ensureImageCount(ids.size());
         List<DraftStoredImage> drafts = new ArrayList<>(ids.size());
         for (String imageId : ids) {
             drafts.add(draftImages.find(sessionId, imageId)
@@ -393,14 +393,14 @@ public class PendingTaskService implements PendingInputProbe {
             if (file == null || file.isEmpty()) {
                 continue;
             }
-            String mime = ImageUploadRules.requireImageMime(file.getContentType());
+            String mime = UploadRules.requireImageMime(file.getContentType());
             try {
                 uploads.add(new PendingUpload(file.getOriginalFilename(), mime, file.getBytes()));
             } catch (IOException failure) {
                 throw new ClientException("读取上传图片失败");
             }
         }
-        ImageUploadRules.ensureCount(uploads.size());
+        UploadRules.ensureImageCount(uploads.size());
         return uploads;
     }
 

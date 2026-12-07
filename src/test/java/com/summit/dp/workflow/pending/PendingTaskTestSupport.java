@@ -4,7 +4,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.summit.dp.session.InMemorySessionDraftImageStore;
 import com.summit.dp.session.application.port.SessionDraftImageStore.DraftStoredImage;
 import com.summit.dp.shared.exception.ClientException;
-import com.summit.dp.shared.utils.ImageUploadRules;
+import com.summit.dp.shared.utils.UploadRules;
 import com.summit.dp.workflow.application.pending.PendingAttachmentStore;
 import com.summit.dp.workflow.application.pending.PendingQueueChanged;
 import com.summit.dp.workflow.application.pending.PendingUpload;
@@ -212,7 +212,7 @@ public final class PendingTaskTestSupport {
             if (drafts == null || drafts.isEmpty()) {
                 return List.of();
             }
-            ImageUploadRules.ensureCount(drafts.size());
+            UploadRules.ensureImageCount(drafts.size());
             List<PendingUpload> uploads = new ArrayList<>(drafts.size());
             for (DraftStoredImage draft : drafts) {
                 byte[] data = this.drafts.take(sessionId, draft.id());

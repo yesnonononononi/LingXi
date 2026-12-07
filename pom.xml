@@ -36,6 +36,7 @@
         <h2.version>2.5.252</h2.version>
         <!-- 远程接入 token 的 JWT 实现版本。 -->
         <jjwt.version>0.13.0</jjwt.version>
+        <apache-poi.version>5.4.0</apache-poi.version>
         <lingxi-starter>1.1.8-SNAPSHOT</lingxi-starter>
         <ddd-starter>1.1.0</ddd-starter>
         <!-- 变异测试（Pitest）：用法与结果解读见 docs/mutation-testing.md -->
@@ -167,6 +168,11 @@
             <groupId>io.github.java-diff-utils</groupId>
             <artifactId>java-diff-utils</artifactId>
             <version>4.15</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.poi</groupId>
+            <artifactId>poi-ooxml</artifactId>
+            <version>${apache-poi.version}</version>
         </dependency>
     </dependencies>
 

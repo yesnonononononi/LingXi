@@ -4,7 +4,7 @@ import cn.hutool.core.codec.Base64;
 import com.summit.core.agent.Image;
 import com.summit.dp.session.application.port.SessionDraftImageStore;
 import com.summit.dp.shared.exception.ClientException;
-import com.summit.dp.shared.utils.ImageUploadRules;
+import com.summit.dp.shared.utils.UploadRules;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -42,7 +42,7 @@ public class ChatImageResolver {
                 .filter(url -> url != null && !url.isBlank())
                 .toList();
         // 数量先于读字节校验：超限请求不能进入模型或留下已受理记录。
-        ImageUploadRules.ensureCount(ids.size() + urls.size());
+        UploadRules.ensureImageCount(ids.size() + urls.size());
 
         List<Image> images = new ArrayList<>(ids.size() + urls.size());
         for (String imageId : ids) {

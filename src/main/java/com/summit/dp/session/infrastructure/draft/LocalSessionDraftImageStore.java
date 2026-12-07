@@ -2,7 +2,7 @@ package com.summit.dp.session.infrastructure.draft;
 
 import com.summit.dp.session.application.port.SessionDraftImageStore;
 import com.summit.dp.shared.exception.ClientException;
-import com.summit.dp.shared.utils.ImageUploadRules;
+import com.summit.dp.shared.utils.UploadRules;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -43,7 +43,7 @@ public class LocalSessionDraftImageStore implements SessionDraftImageStore {
     @Override
     public DraftStoredImage store(long sessionId, String mime, String originalName, byte[] data) {
         throwIf(data == null || data.length == 0, "图片内容不能为空");
-        String extension = ImageUploadRules.requireSupportedFormat(mime);
+        String extension = UploadRules.requireSupportedImageFormat(mime);
         String imageId = UUID.randomUUID().toString().replace("-", "").toLowerCase(Locale.ROOT);
         Path directory = draftDirectory(sessionId);
         Path target = fileIn(directory, imageId, extension);
@@ -247,7 +247,7 @@ public class LocalSessionDraftImageStore implements SessionDraftImageStore {
             return false;
         }
         return IMAGE_ID.matcher(name.substring(0, dot)).matches()
-                && ImageUploadRules.mimeByExtension(name.substring(dot + 1)) != null;
+                && UploadRules.imageMimeByExtension(name.substring(dot + 1)) != null;
     }
 
     private static String imageId(String fileName) {
@@ -256,7 +256,7 @@ public class LocalSessionDraftImageStore implements SessionDraftImageStore {
     }
 
     private static String mime(Path file) {
-        return ImageUploadRules.mimeByExtension(extension(file.getFileName().toString()));
+        return UploadRules.imageMimeByExtension(extension(file.getFileName().toString()));
     }
 
     private static String extension(String fileName) {

@@ -3,7 +3,7 @@ package com.summit.dp.workflow.infrastructure.attachment;
 import com.summit.dp.session.application.port.SessionDraftImageStore;
 import com.summit.dp.session.application.port.SessionDraftImageStore.DraftStoredImage;
 import com.summit.dp.shared.exception.ClientException;
-import com.summit.dp.shared.utils.ImageUploadRules;
+import com.summit.dp.shared.utils.UploadRules;
 import com.summit.dp.workflow.application.pending.PendingAttachmentStore;
 import com.summit.dp.workflow.application.pending.PendingUpload;
 import com.summit.dp.workflow.domain.pending.model.PendingAttachment;
@@ -53,7 +53,7 @@ public class PendingAttachmentDirectory implements PendingAttachmentStore {
         long total = 0;
         for (PendingUpload upload : uploads) {
             total += upload.data() == null ? 0 : upload.data().length;
-            ImageUploadRules.requireSupportedFormat(upload.mime());
+            UploadRules.requireSupportedImageFormat(upload.mime());
         }
         if (total > MAX_TASK_BYTES) {
             throw new ClientException("待发送图片合计最多支持 12MB，请减少数量或压缩后重试");
@@ -88,11 +88,11 @@ public class PendingAttachmentDirectory implements PendingAttachmentStore {
         if (drafts == null || drafts.isEmpty()) {
             return List.of();
         }
-        ImageUploadRules.ensureCount(drafts.size());
+        UploadRules.ensureImageCount(drafts.size());
         long total = 0;
         for (DraftStoredImage draft : drafts) {
             total += draft.size();
-            ImageUploadRules.requireSupportedFormat(draft.mime());
+            UploadRules.requireSupportedImageFormat(draft.mime());
         }
         if (total > MAX_TASK_BYTES) {
             throw new ClientException("待发送图片合计最多支持 12MB，请减少数量或压缩后重试");
@@ -211,7 +211,7 @@ public class PendingAttachmentDirectory implements PendingAttachmentStore {
 
     private PendingAttachment write(Path directory, long sessionId, long taskId, PendingUpload upload)
             throws IOException {
-        String extension = ImageUploadRules.requireSupportedFormat(upload.mime());
+        String extension = UploadRules.requireSupportedImageFormat(upload.mime());
         String id = shortHash(upload.data());
         String fileName = id + "." + extension;
         Path target = directory.resolve(fileName);
