@@ -106,6 +106,46 @@ class ChatDocumentResolverTest {
                 () -> normalResolver.compose(SESSION, "看看", List.of("0123456789abcdef0123456789abcdef")));
     }
 
+    /**
+     * 单份文档各自都放得下、累加后越界：报错必须点名是哪一份。
+     *
+     * <p>不点名的话用户看到的是「输入内容不能超过 N 个字符」，根本不知道该删哪一份。</p>
+     */
+    @Test
+    void namesTheDocumentThatOverflowsTheAccumulatedBudget() {
+        LocalSessionAttachmentStore store = new LocalSessionAttachmentStore(tempDir.toString(), new ObjectMapper());
+        byte[] sixtyChars = "甲".repeat(60).getBytes(StandardCharsets.UTF_8);
+        String firstId = store.store(SESSION, UploadRules.requireSupportedDocument("a.txt", ""), "a.txt", sixtyChars).id();
+        String secondId = store.store(SESSION, UploadRules.requireSupportedDocument("b.txt", ""), "b.txt", sixtyChars).id();
+
+        // 100 字符：单份 60 字符的文档连同标题围栏约 80 字符，放得下；两份累加必越界。
+        ChatDocumentResolver resolver = new ChatDocumentResolver(store, registry, new ChatInputRules(100));
+        assertDoesNotThrow(() -> resolver.compose(SESSION, "", List.of(firstId)));
+
+        ClientException overflow = assertThrows(ClientException.class,
+                () -> resolver.compose(SESSION, "", List.of(firstId, secondId)));
+        assertTrue(overflow.getMessage().contains("b.txt"), "越界必须点名第二份文档: " + overflow.getMessage());
+    }
+
+    /**
+     * 正文含反引号时围栏会加长，提取阶段的固定开销估不出来 —— 这段差额只能由拼装后的累加判定收口。
+     *
+     * <p>把这道判定放宽，越界就会漂到最后 {@code chatInputRules.check}，报错变成「输入内容不能超过
+     * N 个字符」且不提文件名，正是本条要拦住的形态。</p>
+     */
+    @Test
+    void rejectsDocumentWhoseFenceGrowthPushesItOverBudget() {
+        LocalSessionAttachmentStore store = new LocalSessionAttachmentStore(tempDir.toString(), new ObjectMapper());
+        String backticks = "`".repeat(60);
+        String id = store.store(SESSION, UploadRules.requireSupportedDocument("a.txt", ""), "a.txt",
+                backticks.getBytes(StandardCharsets.UTF_8)).id();
+
+        ChatDocumentResolver resolver = new ChatDocumentResolver(store, registry, new ChatInputRules(80));
+        ClientException overflow = assertThrows(ClientException.class,
+                () -> resolver.compose(SESSION, "", List.of(id)));
+        assertTrue(overflow.getMessage().contains("a.txt"), "越界必须点名这份文档: " + overflow.getMessage());
+    }
+
     private static byte[] docxBytes(String... lines) throws IOException {
         try (XWPFDocument doc = new XWPFDocument();
              ByteArrayOutputStream out = new ByteArrayOutputStream()) {

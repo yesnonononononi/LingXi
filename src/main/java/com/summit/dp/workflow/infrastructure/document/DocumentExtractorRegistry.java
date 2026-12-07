@@ -29,11 +29,24 @@ import java.util.concurrent.*;
 @Component
 public class DocumentExtractorRegistry {
 
-    /** 单文档解析硬超时：防止恶意构造的高压缩比 ZIP 或畸形 XML 把受理线程拖死。 */
+    /**
+     * 单文档解析硬超时：防止恶意构造的高压缩比 ZIP 或畸形 XML 把受理线程拖死。
+     *
+     * <p><b>超时只停止等待，不保证解析任务立刻终止。</b>{@link DocumentTextBuffer} 每次追加都查中断
+     * 标志，因此对「已经进入提取循环」的文档（xlsx 的 SAX 流、docx/pptx 的元素遍历）超时后任务会自行退出；
+     * 但对 docx/pptx <b>构建 DOM 阶段</b>（{@code new XWPFDocument(in)} / {@code new XMLSlideShow(in)} 一次性
+     * 读完整个包）超时时，中断检查一次都还没执行过，那个线程只能等它自己跑完 —— 已经不再受本类管控。
+     * 真要控住这段只有换 SAX 全链路，docx/pptx 暂做不到。</p>
+     *
+     * <p>调用方还有 {@code @Tool} 上的 {@code timeout = 30L}（秒），那是框架对整次工具调用的超时；
+     * 两者不冲突，但先触发的一定是这里的 10 秒。</p>
+     */
     private static final long EXTRACTION_TIMEOUT_SECONDS = 10L;
 
     static {
-        // 显式收紧 ZIP 压缩炸弹防护阈值（POI 默认即 0.01，这里声明为唯一边界）。
+        // POI 的 ZipSecureFile 是**进程级静态状态**，这里一改，本进程内所有 POI 使用者都随之生效
+        // （不只是本注册表）。业务仓目前只有这一个 POI 入口，所以写成「全应用唯一 POI 入口」而非
+        // 「本类的边界」；将来若引入第二个 POI 使用点，必须回到这里统一口径。
         ZipSecureFile.setMinInflateRatio(0.01d);
         ZipSecureFile.setMaxEntrySize(100L * 1024 * 1024);
     }

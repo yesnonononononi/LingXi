@@ -1,5 +1,4 @@
 export const MENTION_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
-export const MENTION_ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024;
 
 export const MENTION_IMAGE_EXTENSIONS = new Set([
   '.png',

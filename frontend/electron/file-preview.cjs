@@ -6,6 +6,10 @@ const { randomUUID } = require('node:crypto');
 
 const MAX_BYTES = 256 * 1024;
 const MAX_LINES = 3000;
+/**
+ * 与后端 `UploadRules.DOCUMENT_MAX_BYTES` 同值（20MB）：这是主进程在把文件读进内存前的早拦，
+ * 权威判据仍是后端的字节校验。两处改动必须同时改，前端不额外放宽。
+ */
 const MENTION_ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024;
 const MENTION_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 const MENTION_IMAGE_MIME_BY_EXT = {

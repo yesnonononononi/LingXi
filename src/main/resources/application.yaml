@@ -5,6 +5,10 @@ spring:
     name: LingXi
   servlet:
     multipart:
+      # 比 UploadRules.DOCUMENT_MAX_BYTES（20MB）宽出 5MB：multipart 是封装层，给 boundary、
+      # 其它表单字段与编码开销留余量；真正的业务上限仍由 UploadRules 在解码后判，两处不可对调。
+      # 另注：Spring 的 file-size-threshold 默认为 0，即 25MB 以内的上传会先在内存里拼一份，
+      # 并发几条就是几百 MB 堆占用 —— 本地单用户桌面应用下可接受，故未调整。
       max-file-size: 25MB
       max-request-size: 30MB
   datasource:

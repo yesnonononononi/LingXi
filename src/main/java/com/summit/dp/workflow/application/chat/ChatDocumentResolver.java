@@ -6,6 +6,7 @@ import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.utils.UploadRules;
 import com.summit.dp.workflow.infrastructure.document.DocumentExtractorRegistry;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -22,6 +23,15 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ChatDocumentResolver {
 
+    /** 块与块、以及正文与首个块之间的空行分隔符长度（{@code "\n\n"}）。 */
+    private static final int SEPARATOR_CHARS = 2;
+    /**
+     * 单个文档块除标题与正文外的固定开销：{@code "[文档: "}（5）+ {@code "]\n"}（2）
+     * + 围栏与其前后换行（3 + 1 + 1 + 3）。围栏按最小的 3 个反引号计；
+     * 正文里本身含反引号时围栏会加长，多出来的部分由累加后的越界判定兜住。
+     */
+    private static final int BLOCK_OVERHEAD_CHARS = 15;
+
     private final SessionAttachmentStore sessionAttachments;
     private final DocumentExtractorRegistry extractorRegistry;
     private final ChatInputRules chatInputRules;
@@ -29,12 +39,17 @@ public class ChatDocumentResolver {
     /**
      * 解析并拼装用户消息正文。
      *
+     * <p><b>预算是自上而下扣的</b>：{@code remainingBudget} 先扣掉已拼好的正文、块间分隔符与
+     * 本块的标题开销，再交给提取器。少扣任何一项，误差都会随文档数累加，最后变成「提取通过了、
+     * 拼装后才被拒」，用户看到的是「输入内容超过上限」而不是「哪份文档太长」。</p>
+     *
      * @param sessionId     最终会话 id（已落库或已初始化）
      * @param rawInput      用户在输入框键入的原始文本（允许为 null 或空白）
      * @param attachmentIds 本轮引用的附件标识列表
-     * @return 拼装后的完整正文；超限、失效或不可解析时抛出 {@link ClientException}
+     * @return 拼装后的完整正文；无附件时原样返回 {@code rawInput}（**可能为 {@code null}**，
+     *         由调用方按「空消息」判空）；超限、失效或不可解析时抛出 {@link ClientException}
      */
-    public String compose(long sessionId, String rawInput, List<String> attachmentIds) {
+    public @Nullable String compose(long sessionId, @Nullable String rawInput, List<String> attachmentIds) {
         String baseText = rawInput == null ? "" : rawInput.trim();
         List<String> ids = attachmentIds == null ? List.of() : attachmentIds.stream()
                 .filter(id -> id != null && !id.isBlank())
@@ -54,8 +69,12 @@ public class ChatDocumentResolver {
                     .orElseThrow(() -> new ClientException("文档附件已失效，请重新上传"));
 
             String title = located.meta().name();
-            int headerAllowance = title.codePointCount(0, title.length()) + 24;
-            int remainingBudget = Math.max(1, maxChars - usedChars - headerAllowance);
+            int separator = usedChars > 0 ? SEPARATOR_CHARS : 0;
+            int headerAllowance = title.codePointCount(0, title.length()) + BLOCK_OVERHEAD_CHARS;
+            int remainingBudget = maxChars - usedChars - separator - headerAllowance;
+            if (remainingBudget < 1) {
+                throw new ClientException("文档「" + title + "」已超出正文剩余额度，请精简前文或减少文档数量");
+            }
 
             String extracted = extractorRegistry.extract(located.path(), located.meta().extension(), remainingBudget);
             if (extracted == null || extracted.isBlank()) {
@@ -63,9 +82,11 @@ public class ChatDocumentResolver {
             }
 
             String block = formatBlock(title, extracted);
-            usedChars += block.codePointCount(0, block.length()) + 2;
+            usedChars += separator + block.codePointCount(0, block.length());
             if (usedChars > maxChars) {
-                throw new ClientException("文档解析后的内容超过 " + maxChars + " 个字符上限，请精简或拆分后再发送");
+                // 正文里本身含反引号时围栏会加长，提取阶段的固定开销估不出来，只能在这里收口。
+                throw new ClientException("文档「" + title + "」解析后的内容超过 " + maxChars
+                        + " 个字符上限，请精简或拆分后再发送");
             }
             blocks.add(block);
         }
