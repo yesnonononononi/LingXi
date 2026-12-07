@@ -25,6 +25,7 @@ import com.summit.dp.personalization.application.convert.PersonalizationConvert;
 import com.summit.dp.personalization.application.vo.PersonalizationVO;
 import com.summit.dp.personalization.domain.repository.PersonalizationRepository;
 import com.summit.dp.session.application.convert.UserImageViewAssembler;
+import com.summit.dp.session.application.port.SessionAttachmentStore;
 import com.summit.dp.session.application.port.SessionDraftImageStore;
 import com.summit.dp.session.application.port.SessionDraftStore;
 import com.summit.dp.session.application.service.ConversationTranscriptService;
@@ -101,6 +102,7 @@ public class RequestPreparer {
     /** Skill 根目录（框架按它渲染 Skill 提示词、read_skill 也按它做越界校验）。 */
     private final SkillRootResolver skillRootResolver;
     private final ChatImageResolver chatImageResolver;
+    private final ChatDocumentResolver chatDocumentResolver;
     /** 输入长度上限的唯一来源（新消息与重发共用同一个拦截点）。 */
     private final ChatInputRules chatInputRules;
 
@@ -113,6 +115,8 @@ public class RequestPreparer {
     private final SessionDraftStore sessionDraftStore;
     /** 草稿图片：图片字节已经随用户消息落库，提交后整目录删。 */
     private final SessionDraftImageStore sessionDraftImages;
+    /** 会话文档/文本附件：正文已经随用户消息落库，提交后删掉本轮消费的附件。 */
+    private final SessionAttachmentStore sessionAttachments;
     /** 首条消息受理后的模型命名：异步、失败降级，与受理事务无关。 */
     private final SessionAutoNamer sessionAutoNamer;
 
@@ -216,7 +220,9 @@ public class RequestPreparer {
         ResendSnapshot resendSnapshot = specInput.resendSnapshot();
         ExecutionOverrides overrides = specInput.overrides() == null ? ExecutionOverrides.NONE : specInput.overrides();
         String executionId = specInput.executionId();
-        throwIf(command == null || command.input() == null || command.input().isBlank(), "聊天内容不能为空");
+        boolean hasDocuments = command != null && command.hasDocumentAttachments();
+        throwIf(command == null || ((command.input() == null || command.input().isBlank()) && !hasDocuments),
+                "聊天内容不能为空");
         // 新消息受理与重发都经过这里，长度校验只此一处。
         chatInputRules.check(command.input());
 
@@ -298,7 +304,8 @@ public class RequestPreparer {
                         new RuntimeContext.RunProfile.ScheduleBinding(overrides.unattended(), overrides.scheduledTaskId())),
                 // 用户消息此刻**还没有落库**：调用方先取运行资格，再调 commitUserMessage。
                 new RuntimeContext.ContextPayload(messageList, userMessageEntity, resendSnapshot,
-                        draftImageIds(effective))
+                        new RuntimeContext.ContextPayload.ConsumedAttachments(
+                                draftImageIds(effective), attachmentIds(effective)))
         );
     }
 
@@ -308,6 +315,16 @@ public class RequestPreparer {
             return List.of();
         }
         return command.draftImageIds().stream()
+                .filter(id -> id != null && !id.isBlank())
+                .toList();
+    }
+
+    /** 本轮要清理的会话附件标识。 */
+    private static List<String> attachmentIds(ChatCommand command) {
+        if (command.attachmentIds() == null || command.attachmentIds().isEmpty()) {
+            return List.of();
+        }
+        return command.attachmentIds().stream()
                 .filter(id -> id != null && !id.isBlank())
                 .toList();
     }
@@ -373,9 +390,12 @@ public class RequestPreparer {
 
         // 首条消息落库＝草稿转正：改名 + 清 draft_key，与轮次同事务。
         promoteDraftIfNeeded(executionContext.sessionId(), context.pendingUserMessage());
-        // 草稿图片的字节已经进了这条用户消息，事务提交后草稿目录不再有读者。
+        // 草稿图片与附件正文已经进了这条用户消息，事务提交后清理临时目录/文件。
         if (!context.draftImageIds().isEmpty()) {
             deleteDraftImagesAfterCommit(executionContext.sessionId());
+        }
+        if (!context.attachmentIds().isEmpty()) {
+            deleteAttachmentsAfterCommit(executionContext.sessionId(), context.attachmentIds());
         }
         return turnId;
     }
@@ -478,6 +498,24 @@ public class RequestPreparer {
         });
     }
 
+    /** 已消费的文档附件跟着事务结果收尾：事务回滚时文件还在，用户重试发送仍可用。 */
+    private void deleteAttachmentsAfterCommit(Long sessionId, List<String> attachmentIds) {
+        if (sessionId == null || attachmentIds == null || attachmentIds.isEmpty()) {
+            return;
+        }
+        List<String> ids = List.copyOf(attachmentIds);
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            sessionAttachments.delete(sessionId, ids);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                sessionAttachments.delete(sessionId, ids);
+            }
+        });
+    }
+
     /**
      * 绑定有效 Agent 并回落模型：
      * <ul>
@@ -518,11 +556,12 @@ public class RequestPreparer {
         if (Objects.equals(agentId, command.agentId()) && Objects.equals(modelId, command.modelId())) {
             return command;
         }
-        return new ChatCommand(command.input(), command.sessionId(), modelId, command.workspaceId(),
+        return new ChatCommand(command.input(),
                 // messageId 必须原样带过去：重发要靠它定位被改写的那条提问，
                 // 漏掉它这一路回落到「重发但不知道该重发哪条」，报错却是「消息标识不能为空」。
-                command.messageId(),
-                agentId, command.submitMode(), command.draftImageIds(), command.imageUrl(),
+                new ChatCommand.Target(command.sessionId(), modelId, command.workspaceId(),
+                        command.messageId(), agentId),
+                command.submitMode(), command.attachments(),
                 // 幂等键必须原样带过去：兜底改写档位后仍属于同一次发送，换掉它等于放行重复受理。
                 command.commandId());
     }
@@ -703,7 +742,8 @@ public class RequestPreparer {
     public UserMessageEntity buildUserMessage(ChatCommand chatCommand, List<Image> images, long sessionId) {
         List<Image> resolved = images != null ? images
                 : chatImageResolver.resolve(sessionId, chatCommand.draftImageIds(), chatCommand.imageUrl());
-        String input = chatCommand.input();
+        String input = chatDocumentResolver.compose(sessionId, chatCommand.input(), chatCommand.attachmentIds());
+        throwIf(input == null || input.isBlank(), "聊天内容不能为空");
         if (!resolved.isEmpty()) {
             return UserMessageEntity.from(input, resolved);
         }

@@ -218,13 +218,11 @@ public class ChatController {
 
     /** 请求 → 命令：发送意图由请求显式声明，后端不再按会话状态推断。团队按会话绑定取值。 */
     private static ChatCommand command(ChatRequest request, List<String> imageUrls) {
-        return new ChatCommand(request.input(), request.sessionId(),
-                request.modelId(),
-                request.workspaceId(),
-                request.messageId(),
-                request.agentId(),
+        return new ChatCommand(request.input(),
+                new ChatCommand.Target(request.sessionId(), request.modelId(), request.workspaceId(),
+                        request.messageId(), request.agentId()),
                 SubmitMode.parseStrict(request.mode()),
-                request.draftImageIds(), imageUrls,
+                ChatCommand.Attachments.of(request.draftImageIds(), imageUrls, request.attachmentIds()),
                 request.commandId()
         );
     }

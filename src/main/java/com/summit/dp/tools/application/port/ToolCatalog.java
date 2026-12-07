@@ -43,6 +43,9 @@ public interface ToolCatalog {
     /** 读文件工具名 */
     String READ_FILE = "read_file";
 
+    /** 读文档工具名：提取工作区 Office 文档（docx/pptx/xlsx）或文本内容 */
+    String READ_DOCUMENT = "read_document";
+
     /** 按内容检索工作区文件（只读） */
     String SEARCH_FILES = "search_files";
 
@@ -99,11 +102,11 @@ public interface ToolCatalog {
      * 只读模式保留终端，禁用编辑工具；终端写入副作用不由档位保证。</p>
      */
     List<String> DEFAULT_AGENT_TOOLS =
-            List.of(EXECUTE_COMMAND, MANAGE_COMMAND, READ_FILE, SEARCH_FILES, LOAD_MEMORY, SEARCH_WIKI, WRITE_WIKI,
-                    EDIT_WIKI, WRITE_USER_MEMORY, EDIT_FILE, WRITE_FILE, DELETE_FILE, REQUIRE_CHOICE, CREATE_PLAN,
-                    CREATE_CHECKLIST, GET_CURRENT_CHECKLIST, GET_CHECKLIST, UPDATE_CHECKLIST_STEP, MODIFY_CHECKLIST,
-                    DELETE_CHECKLIST, CREATE_SCHEDULED_TASK, LIST_SCHEDULED_TASKS, UPDATE_SCHEDULED_TASK,
-                    DELETE_SCHEDULED_TASK);
+            List.of(EXECUTE_COMMAND, MANAGE_COMMAND, READ_FILE, READ_DOCUMENT, SEARCH_FILES, LOAD_MEMORY, SEARCH_WIKI,
+                    WRITE_WIKI, EDIT_WIKI, WRITE_USER_MEMORY, EDIT_FILE, WRITE_FILE, DELETE_FILE, REQUIRE_CHOICE,
+                    CREATE_PLAN, CREATE_CHECKLIST, GET_CURRENT_CHECKLIST, GET_CHECKLIST, UPDATE_CHECKLIST_STEP,
+                    MODIFY_CHECKLIST, DELETE_CHECKLIST, CREATE_SCHEDULED_TASK, LIST_SCHEDULED_TASKS,
+                    UPDATE_SCHEDULED_TASK, DELETE_SCHEDULED_TASK);
 
     /**
      * 工具检索工具名。实现归框架侧（{@code harness-kernel-tools} 的 {@link SearchToolExecutor}）。
@@ -143,6 +146,7 @@ public interface ToolCatalog {
     Map<String, ToolCategory> CATEGORY_BY_TOOL = Map.ofEntries(
             // 文件系统
             Map.entry(READ_FILE, ToolCategory.FILE_SYSTEM),
+            Map.entry(READ_DOCUMENT, ToolCategory.FILE_SYSTEM),
             Map.entry(SEARCH_FILES, ToolCategory.FILE_SYSTEM),
             Map.entry(EDIT_FILE, ToolCategory.FILE_SYSTEM),
             Map.entry(WRITE_FILE, ToolCategory.FILE_SYSTEM),

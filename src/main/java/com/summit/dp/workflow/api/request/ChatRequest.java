@@ -29,6 +29,8 @@ public record ChatRequest(
         String mode,
         /* 本次消息引用的草稿图片标识（可重复的 draftImageIds 表单字段）。 */
         List<String> draftImageIds,
+        /* 本次消息引用的会话文档/文本附件标识（可重复的 attachmentIds 表单字段）。 */
+        List<String> attachmentIds,
         /* 本次发送的幂等键：前端重试必须复用同一个，受理按它判重。 */
         String commandId
 ) {

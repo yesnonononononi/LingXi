@@ -2,17 +2,19 @@ package com.summit.dp.workflow.application.pending;
 
 import cn.hutool.core.util.IdUtil;
 import com.summit.dp.session.application.port.PendingInputProbe;
+import com.summit.dp.session.application.port.SessionAttachmentStore;
 import com.summit.dp.session.application.port.SessionDraftImageStore;
 import com.summit.dp.session.application.port.SessionDraftImageStore.DraftStoredImage;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.utils.UploadRules;
 import com.summit.dp.workflow.application.chat.ChatCommand;
+import com.summit.dp.workflow.application.chat.ChatDocumentResolver;
 import com.summit.dp.workflow.application.chat.ChatInputRules;
 import com.summit.dp.workflow.domain.pending.model.PendingAttachment;
 import com.summit.dp.workflow.domain.pending.model.PendingTask;
 import com.summit.dp.workflow.domain.pending.model.PendingTaskStatus;
 import com.summit.dp.workflow.domain.pending.repo.PendingTaskRepository;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
@@ -31,7 +33,6 @@ import java.util.*;
  * 不该替队列保证自己的内部一致性。</p>
  */
 @Component
-@RequiredArgsConstructor
 public class PendingTaskService implements PendingInputProbe {
 
     private static final int SESSION_LIMIT = 10;
@@ -55,6 +56,39 @@ public class PendingTaskService implements PendingInputProbe {
      * 界面就会一直显示一条已经不在库里的排队消息。</p>
      */
     private final ApplicationEventPublisher events;
+    /** 文档附件解析器：入队时即固化成自包含文本，派发与重启恢复无需再回查原始附件。 */
+    private final ChatDocumentResolver documentResolver;
+    /** 会话附件存储：正文入队固化成功后删掉已消费的附件文件。 */
+    private final SessionAttachmentStore sessionAttachments;
+
+    @Autowired
+    public PendingTaskService(PendingTaskRepository pendingTasks,
+                              PendingAttachmentStore attachments,
+                              ChatInputRules chatInputRules,
+                              SessionDraftImageStore draftImages,
+                              PendingTaskOrdering ordering,
+                              ApplicationEventPublisher events,
+                              ChatDocumentResolver documentResolver,
+                              SessionAttachmentStore sessionAttachments) {
+        this.pendingTasks = pendingTasks;
+        this.attachments = attachments;
+        this.chatInputRules = chatInputRules;
+        this.draftImages = draftImages;
+        this.ordering = ordering;
+        this.events = events;
+        this.documentResolver = documentResolver;
+        this.sessionAttachments = sessionAttachments;
+    }
+
+    /** 兼容不涉及文档附件的存量构造点。 */
+    public PendingTaskService(PendingTaskRepository pendingTasks,
+                              PendingAttachmentStore attachments,
+                              ChatInputRules chatInputRules,
+                              SessionDraftImageStore draftImages,
+                              PendingTaskOrdering ordering,
+                              ApplicationEventPublisher events) {
+        this(pendingTasks, attachments, chatInputRules, draftImages, ordering, events, null, null);
+    }
 
     /** 正在派发的任务 id；不落库，进程崩溃后行回到 PENDING 再被启动流程刷成待确认。 */
     private final Set<Long> claiming = new HashSet<>();
@@ -75,9 +109,20 @@ public class PendingTaskService implements PendingInputProbe {
         List<DraftStoredImage> drafts = resolveDrafts(sessionId, command.draftImageIds());
         requireQueueOpen(sessionId);
 
+        List<String> attachmentIds = command.attachmentIds();
+        String resolvedInput;
+        if (attachmentIds != null && !attachmentIds.isEmpty()) {
+            if (documentResolver == null) {
+                throw new IllegalStateException("缺少文档附件解析器");
+            }
+            resolvedInput = documentResolver.compose(sessionId, command.input(), attachmentIds);
+        } else {
+            resolvedInput = command.input();
+        }
+
         long taskId = IdUtil.getSnowflakeNextId();
         List<PendingAttachment> stored = attachments.adopt(sessionId, taskId, drafts);
-        PendingTask task = PendingTask.enqueue(taskId, sessionId, command.input(), stored,
+        PendingTask task = PendingTask.enqueue(taskId, sessionId, resolvedInput, stored,
                 command.modelId(), command.agentId(), command.workspaceId(), command.submitMode(),
                 // 幂等键随行落库：派发时原样用作轮次受理键，避免「入过队又落了轮次」的重复消息。
                 command.commandId(), Instant.now());
@@ -87,6 +132,9 @@ public class PendingTaskService implements PendingInputProbe {
             // 行没进去，磁盘上的文件就再没有引用者，立刻撤掉。
             attachments.deleteTask(sessionId, taskId);
             throw failure;
+        }
+        if (sessionAttachments != null && attachmentIds != null && !attachmentIds.isEmpty()) {
+            sessionAttachments.delete(sessionId, attachmentIds);
         }
         notifyChanged(sessionId);
         return String.valueOf(taskId);

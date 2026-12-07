@@ -5,6 +5,7 @@ import com.summit.dp.execution.application.service.RuntimeConfigurationService;
 import com.summit.dp.mcp.application.service.McpService;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.personalization.domain.repository.PersonalizationRepository;
+import com.summit.dp.session.application.port.SessionAttachmentStore;
 import com.summit.dp.session.application.port.SessionDraftImageStore;
 import com.summit.dp.session.application.port.SessionDraftStore;
 import com.summit.dp.session.application.service.ConversationTranscriptService;
@@ -18,6 +19,7 @@ import com.summit.dp.turn.application.port.ActiveGoalQuery;
 import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.SettingsView;
+import com.summit.dp.workflow.infrastructure.document.DocumentExtractorRegistry;
 import com.summit.dp.workflow.infrastructure.policy.SkillRootResolver;
 import com.summit.dp.workspace.application.convert.WorkspaceConverter;
 import com.summit.dp.workspace.application.service.WorkspaceService;
@@ -75,6 +77,8 @@ public final class RequestPreparerTestSupport {
     private McpService mcpService;
     private SkillRootResolver skillRootResolver;
     private ChatImageResolver chatImageResolver;
+    private ChatDocumentResolver chatDocumentResolver;
+    private SessionAttachmentStore sessionAttachments;
     /** 输入长度上限：默认用与 application.yaml 相同的 200000，用例需要别的口径时显式设。 */
     private ChatInputRules chatInputRules;
     private BusinessSystemPromptBuilder systemPromptBuilder;
@@ -103,6 +107,7 @@ public final class RequestPreparerTestSupport {
         this.mcpService = mock(McpService.class);
         this.skillRootResolver = new SkillRootResolver("");
         this.chatImageResolver = new ChatImageResolver(mock(SessionDraftImageStore.class));
+        this.sessionAttachments = mock(SessionAttachmentStore.class);
         this.chatInputRules = new ChatInputRules(DEFAULT_INPUT_MAX_CHARS);
         this.systemPromptBuilder = new BusinessSystemPromptBuilder("");
         this.personalizationRepository = mock(PersonalizationRepository.class);
@@ -200,6 +205,16 @@ public final class RequestPreparerTestSupport {
         return this;
     }
 
+    public RequestPreparerTestSupport chatDocumentResolver(ChatDocumentResolver value) {
+        this.chatDocumentResolver = value;
+        return this;
+    }
+
+    public RequestPreparerTestSupport sessionAttachments(SessionAttachmentStore value) {
+        this.sessionAttachments = value;
+        return this;
+    }
+
     public RequestPreparerTestSupport chatInputRules(ChatInputRules value) {
         this.chatInputRules = value;
         return this;
@@ -240,6 +255,10 @@ public final class RequestPreparerTestSupport {
      * @return 已装配的 RequestPreparer
      */
     public RequestPreparer build() {
+        ChatDocumentResolver resolvedDocResolver = this.chatDocumentResolver != null
+                ? this.chatDocumentResolver
+                : new ChatDocumentResolver(this.sessionAttachments, mock(DocumentExtractorRegistry.class),
+                        this.chatInputRules);
         return new RequestPreparer(
                 sessionService,              // 1  sessionService
                 sessionRepository,           // 2  sessionRepository
@@ -257,13 +276,15 @@ public final class RequestPreparerTestSupport {
                 mcpService,                  // 14 mcpService
                 skillRootResolver,           // 15 skillRootResolver
                 chatImageResolver,           // 16 chatImageResolver
-                chatInputRules,              // 17 chatInputRules
-                systemPromptBuilder,         // 18 systemPromptBuilder
-                personalizationRepository,   // 19 personalizationRepository
-                runtimeConfigurations,      // 20 runtimeConfigurations
-                memoryLoaders,               // 21 memoryLoaders
-                sessionDraftStore,           // 22 sessionDraftStore
-                mock(SessionDraftImageStore.class),   // 23 sessionDraftImageStore
-                mock(SessionAutoNamer.class));        // 24 sessionAutoNamer
+                resolvedDocResolver,         // 17 chatDocumentResolver
+                chatInputRules,              // 18 chatInputRules
+                systemPromptBuilder,         // 19 systemPromptBuilder
+                personalizationRepository,   // 20 personalizationRepository
+                runtimeConfigurations,      // 21 runtimeConfigurations
+                memoryLoaders,               // 22 memoryLoaders
+                sessionDraftStore,           // 23 sessionDraftStore
+                mock(SessionDraftImageStore.class),   // 24 sessionDraftImageStore
+                sessionAttachments,          // 25 sessionAttachments
+                mock(SessionAutoNamer.class));        // 26 sessionAutoNamer
     }
 }

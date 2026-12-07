@@ -132,14 +132,46 @@ public record RuntimeContext(
     /**
      * 本轮交给模型的东西：历史消息、还没落库的用户消息、重发要复现的上下文规格。
      *
-     * @param resendSnapshot 重发专用：目标轮次当时的系统提示词与记忆段；普通请求为 {@code null}
-     * @param draftImageIds  本轮引用的草稿图片标识；受理事务提交后据此清掉草稿目录（重发为空）
+     * @param resendSnapshot      重发专用：目标轮次当时的系统提示词与记忆段；普通请求为 {@code null}
+     * @param consumedAttachments 本轮消费的草稿图片与会话附件标识；受理事务提交后据此清理
      */
     public record ContextPayload(List<Message> messageList, UserMessageEntity pendingUserMessage,
-                                 ResendSnapshot resendSnapshot, List<String> draftImageIds) {
+                                 ResendSnapshot resendSnapshot, ConsumedAttachments consumedAttachments) {
+
+        /** 事务提交后待清理的会话临时附件标识集合（与草稿目录、附件目录对应）。 */
+        public record ConsumedAttachments(List<String> draftImageIds, List<String> attachmentIds) {
+
+            public ConsumedAttachments {
+                draftImageIds = draftImageIds == null ? List.of() : List.copyOf(draftImageIds);
+                attachmentIds = attachmentIds == null ? List.of() : List.copyOf(attachmentIds);
+            }
+
+            public static ConsumedAttachments empty() {
+                return new ConsumedAttachments(List.of(), List.of());
+            }
+        }
+
+        /** 兼容既有四参构造：仅传草稿图片标识，文档附件置空。 */
+        public ContextPayload(List<Message> messageList, UserMessageEntity pendingUserMessage,
+                              ResendSnapshot resendSnapshot, List<String> draftImageIds) {
+            this(messageList, pendingUserMessage, resendSnapshot,
+                    new ConsumedAttachments(draftImageIds, List.of()));
+        }
+
+        public ContextPayload {
+            consumedAttachments = consumedAttachments == null ? ConsumedAttachments.empty() : consumedAttachments;
+        }
+
+        public List<String> draftImageIds() {
+            return consumedAttachments.draftImageIds();
+        }
+
+        public List<String> attachmentIds() {
+            return consumedAttachments.attachmentIds();
+        }
 
         public ContextPayload withResendSnapshot(ResendSnapshot resendSnapshot) {
-            return new ContextPayload(messageList, pendingUserMessage, resendSnapshot, draftImageIds);
+            return new ContextPayload(messageList, pendingUserMessage, resendSnapshot, consumedAttachments);
         }
     }
 
@@ -223,5 +255,10 @@ public record RuntimeContext(
     /** 本轮引用的草稿图片标识：受理事务提交后要按它清理草稿目录。 */
     public List<String> draftImageIds() {
         return payload.draftImageIds();
+    }
+
+    /** 本轮消费的会话文档/文本附件标识：受理事务提交后清理已落库的临时文件。 */
+    public List<String> attachmentIds() {
+        return payload.attachmentIds();
     }
 }

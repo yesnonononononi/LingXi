@@ -43,9 +43,9 @@ public class ResendTargetResolver {
         throwIf(command.input() == null || command.input().isBlank(), "用户输入不能为空");
         throwIf(command.messageId() == null, "消息标识不能为空");
         throwIf(command.sessionId() == null, "会话标识不能为空");
-        // 图片一律复用原提问：请求体再带图片或地址，说明调用方还按「回传字节」的旧契约发，
-        // 静默忽略会让「换了图的重发」变成一个没人报的假成功。
-        throwIf(hasRequestImages(command), "重发沿用原提问的图片，不支持重新上传或指定图片地址");
+        // 图片与文档附件一律复用原提问：请求体再带新附件，说明调用方还按旧契约发，
+        // 静默忽略会让「换了附件的重发」变成一个没人报的假成功。
+        throwIf(hasRequestAttachments(command), "重发沿用原提问的图片与文档，不支持重新上传或指定图片地址");
 
         SessionMessageQueryService.UserMessageRead read =
                 sessionMessageQueryService.findUserMessage(command.messageId()).getData();
@@ -64,9 +64,10 @@ public class ResendTargetResolver {
         return resolveTarget(turn, read.images());
     }
 
-    private static boolean hasRequestImages(ChatCommand command) {
-        return command.draftImageIds() != null && !command.draftImageIds().isEmpty()
-                || command.imageUrl() != null && !command.imageUrl().isEmpty();
+    private static boolean hasRequestAttachments(ChatCommand command) {
+        return !command.draftImageIds().isEmpty()
+                || !command.imageUrl().isEmpty()
+                || !command.attachmentIds().isEmpty();
     }
 
     /**
