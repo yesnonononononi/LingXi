@@ -114,29 +114,6 @@ public class LocalSessionAttachmentStore implements SessionAttachmentStore {
     }
 
     @Override
-    public List<StoredAttachment> list(long sessionId) {
-        Path directory = filesDirectoryOrNull(sessionId);
-        if (directory == null || !Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
-            return List.of();
-        }
-        List<StoredAttachment> found = new ArrayList<>();
-        try (Stream<Path> children = Files.list(directory)) {
-            for (Path child : children.toList()) {
-                String fileName = child.getFileName().toString();
-                if (!fileName.endsWith(META_SUFFIX) || !Files.isRegularFile(child, LinkOption.NOFOLLOW_LINKS)) {
-                    continue;
-                }
-                String id = fileName.substring(0, fileName.length() - META_SUFFIX.length());
-                locate(sessionId, id).ifPresent(item -> found.add(item.meta()));
-            }
-        } catch (IOException failure) {
-            log.warn("枚举会话附件失败: sessionId={}", sessionId, failure);
-            return List.of();
-        }
-        return List.copyOf(found);
-    }
-
-    @Override
     public void delete(long sessionId, Collection<String> attachmentIds) {
         if (attachmentIds == null || attachmentIds.isEmpty()) {
             return;

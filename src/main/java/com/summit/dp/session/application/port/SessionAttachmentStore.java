@@ -36,9 +36,6 @@ public interface SessionAttachmentStore {
     /** 读取单个附件的元数据与完整字节。 */
     Optional<AttachmentContent> readBytes(long sessionId, String attachmentId);
 
-    /** 枚举当前会话尚未消费的附件列表。 */
-    List<StoredAttachment> list(long sessionId);
-
     /** 删除指定附件（发送落库或入队固化后调用）。 */
     void delete(long sessionId, Collection<String> attachmentIds);
 

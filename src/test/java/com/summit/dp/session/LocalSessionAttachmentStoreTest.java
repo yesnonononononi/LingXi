@@ -46,11 +46,13 @@ class LocalSessionAttachmentStoreTest {
         // 非法附件 id 一律空返回
         assertTrue(attachmentStore.locate(1001L, "../../etc/passwd").isEmpty());
 
-        assertEquals(1, attachmentStore.list(1001L).size());
+        assertEquals(1, attachmentStore.listSessionIds(10).size());
 
         attachmentStore.delete(1001L, List.of(stored.id()));
         assertTrue(attachmentStore.locate(1001L, stored.id()).isEmpty());
-        assertTrue(attachmentStore.list(1001L).isEmpty());
+
+        attachmentStore.deleteSession(1001L);
+        assertTrue(attachmentStore.listSessionIds(10).isEmpty());
     }
 
     @Test
