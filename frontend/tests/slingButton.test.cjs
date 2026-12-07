@@ -23,7 +23,7 @@ test('SlingButton 组件源文件存在且包含完整的弹弓力学与粒子�
   assert.match(source, /useReducedMotion\(\)/, '必须支持系统减弱动态效果');
 });
 
-test('ChatInputSendButton 只用颜色令牌：蓝底白箭头 / 红框方块，禁止退回字面色阶', () => {
+test('ChatInputSendButton 只用颜色令牌：发送/暂停按钮均走黑白强调色令牌，禁止退回字面色阶或危险色', () => {
   const sendButtonPath = path.resolve(__dirname, '../src/components/chat/ChatInputSendButton.vue');
   assert.equal(fs.existsSync(sendButtonPath), true, '未找到 ChatInputSendButton.vue 文件');
   const source = fs.readFileSync(sendButtonPath, 'utf8');
@@ -40,12 +40,13 @@ test('ChatInputSendButton 只用颜色令牌：蓝底白箭头 / 红框方块，
   assert.doesNotMatch(source, /class="[^"]*text-lx-primary[^"]*"/,
     '箭头不得再覆盖父级 on-accent 前景：深色主题下会变成深色图标压在强调色底上');
 
-  // 3. 取消状态：危险色描边 + 微透危险底 + 向内阴影 + 实心方块
-  assert.match(source, /border-lx-danger/, '取消状态必须具备危险色描边');
-  assert.match(source, /bg-lx-danger-soft/, '取消状态必须使用微透危险底色');
-  assert.match(source, /shadow-\[inset_0_1px_4px_color-mix\(in_srgb,var\(--lx-danger\)[^\]]*\]/,
-    '取消状态必须具备向内阴影，且阴影色取自危险色令牌');
-  assert.match(source, /bg-lx-danger\b/, '取消状态的小方块必须是危险色令牌');
+  // 3. 取消状态：黑白强调色描边 + 柔和强调底 + 向内阴影 + 实心方块
+  assert.match(source, /border-lx-accent/, '取消状态必须具备黑白强调色描边');
+  assert.match(source, /bg-lx-accent-soft/, '取消状态必须使用强调色柔和底色');
+  assert.match(source, /shadow-\[inset_0_1px_4px_color-mix\(in_oklab,var\(--lx-accent\)[^\]]*\]/,
+    '取消状态必须具备向内阴影，且阴影色取自强调色令牌（in oklab 混合中性色）');
+  assert.match(source, /w-2\.5 h-2\.5 rounded-\[2px\] bg-lx-accent\b/, '取消状态的小方块必须是黑白强调色令牌');
+  assert.doesNotMatch(source, /lx-danger/, '暂停按钮已切换为黑白色风格，不得再使用危险色令牌');
 
   // 4. 令牌之外的色值一律不许出现：写死色阶等于主题包覆盖不到
   assert.doesNotMatch(source, /#[0-9a-fA-F]{3,8}\b/, '不得出现裸 hex 色值');
