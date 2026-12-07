@@ -68,13 +68,23 @@ export function useSessionVisibility(sources: SessionVisibilitySources): {
   /** 语义键 `ws-<id>` → `expandedWorkspaces` 的键（工作区 id）。 */
   const toWorkspaceKey = (key: string): string => key.replace(/^ws-/, '');
 
+  /** 分区是否存在可见会话：空工作区不允许置为展开，也不进入展开索引。 */
+  const sectionHasSessions = (key: string): boolean => {
+    if (isIdlessSection(key)) return unassignedSessions.value.length > 0;
+    const wsKey = toWorkspaceKey(key);
+    const group = projectGroups.value.find(g => String(g.workspace.id) === wsKey);
+    return (group?.sessions.length ?? 0) > 0;
+  };
+
   // 展开态只有一个真源，对外一律按键读写，调用方不要自己拼索引。
   const isSectionOpen = (key: string): boolean => {
+    if (!sectionHasSessions(key)) return false;
     if (isIdlessSection(key)) return sectionOpen.value[key] !== false;
     return expandedWorkspaces.value[toWorkspaceKey(key)] === true;
   };
 
   const setSectionOpen = (key: string, open: boolean): void => {
+    if (open && !sectionHasSessions(key)) return;
     if (isIdlessSection(key)) {
       sectionOpen.value[key] = open;
       return;
@@ -142,6 +152,7 @@ export function useSessionVisibility(sources: SessionVisibilitySources): {
   const branchedOpenIndices = computed<number[]>(() => {
     const indices: number[] = [];
     branchedMenuItems.value.forEach((item, idx) => {
+      if (!item.children?.length) return;
       // 没有 id 的工作区分组无法键控展开态（也没有对应的展开态条目），保持恒展开。
       if (item.raw && !item.raw.id) {
         indices.push(idx);

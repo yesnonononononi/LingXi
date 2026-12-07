@@ -114,7 +114,8 @@ const { expandedWorkspaces, fullyExpandedWorkspaces, toggleWorkspaceExpand } = u
   workspaces: computed(() => props.workspaces),
   activeSessionId: computed(() => props.activeSessionId),
   sessions: computed(() => props.sessions),
-  sessionVisibleLimit: SESSION_VISIBLE_LIMIT
+  sessionVisibleLimit: SESSION_VISIBLE_LIMIT,
+  projectGroups
 });
 
 // 批量选择态：必须在 useSessionVisibility 之前创建（操作条与组头 checkbox 都读它）。

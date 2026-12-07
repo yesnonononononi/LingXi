@@ -1,6 +1,6 @@
 import {type ComputedRef, ref, type Ref, watch} from 'vue';
 import type {ChatSession, WorkspaceVO} from '../../types/chat';
-import {isDraftSession, isPinnedSession} from './useSessionGrouping';
+import {isDraftSession, isPinnedSession, type ProjectGroup} from './useSessionGrouping';
 
 /**
  * 侧边栏工作空间展开态：`expandedWorkspaces`（折叠/展开）与 `fullyExpandedWorkspaces`
@@ -22,6 +22,8 @@ export interface WorkspaceExpansionOptions {
   sessions: ComputedRef<ChatSession[]>;
   /** 每组默认展示条数，超过则该组需要「展开显示」；默认 5 */
   sessionVisibleLimit?: number;
+  /** 可选：当前分组结果，用于阻止对无可见会话的工作区触发展开。 */
+  projectGroups?: ComputedRef<ProjectGroup[]>;
 }
 
 export function useWorkspaceExpansion(options: WorkspaceExpansionOptions): {
@@ -29,14 +31,23 @@ export function useWorkspaceExpansion(options: WorkspaceExpansionOptions): {
   fullyExpandedWorkspaces: Ref<Record<string, boolean>>;
   toggleWorkspaceExpand: (wsId: string | number) => void;
 } {
-  const { workspaces, activeSessionId, sessions, sessionVisibleLimit = 5 } = options;
+  const { workspaces, activeSessionId, sessions, sessionVisibleLimit = 5, projectGroups } = options;
 
   const expandedWorkspaces = ref<Record<string, boolean>>({});
   const fullyExpandedWorkspaces = ref<Record<string, boolean>>({});
 
+  const hasVisibleSessions = (wsKey: string): boolean => {
+    if (!projectGroups) return true;
+    const group = projectGroups.value.find(g => String(g.workspace.id) === wsKey);
+    return (group?.sessions.length ?? 0) > 0;
+  };
+
   const toggleWorkspaceExpand = (wsId: string | number) => {
     const key = String(wsId);
-    expandedWorkspaces.value[key] = !expandedWorkspaces.value[key];
+    const next = !expandedWorkspaces.value[key];
+    // 工作区无可见会话时不触发展开；若之前残留展开态仍允许收起。
+    if (next && !hasVisibleSessions(key)) return;
+    expandedWorkspaces.value[key] = next;
   };
 
   // 默认不展开所有工作空间

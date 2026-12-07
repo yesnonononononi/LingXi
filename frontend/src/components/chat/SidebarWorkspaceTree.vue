@@ -288,8 +288,9 @@ const skeletonWidth = (row: number): string => SKELETON_WIDTHS[(row - 1) % SKELE
  * 属于凭空造状态（同一行还按点击位置分裂成两种语义，表现为「点 folder 有概率触发新会话」）。
  * 切项目只有显式入口：行尾 `+`（该项目新建会话）、顶部项目下拉、收起态图标。</p>
  */
-const toggleGroupExpand = (workspace: WorkspaceVO): void => {
-  if (workspace.id != null) toggleWorkspaceExpand(workspace.id);
+const toggleGroupExpand = (group: ProjectGroup): void => {
+  if (group.sessions.length === 0) return;
+  if (group.workspace.id != null) toggleWorkspaceExpand(group.workspace.id);
 };
 
 /**
@@ -593,11 +594,12 @@ const emit = emitShim as TreeEmitShim;
           >
             <!-- Workspace Row (Folder Icon + Name)：整行只有一个语义——展开/折叠（见 toggleGroupExpand） -->
             <div
-              @click="toggleGroupExpand(group.workspace)"
+              @click="toggleGroupExpand(group)"
               data-slot="workspace-row"
               :data-active="isWorkspaceActive(group.workspace) ? 'true' : undefined"
               :class="[
-                'group relative flex items-center justify-between px-2.5 py-1.5 rounded-lg cursor-pointer text-xs transition-colors',
+                'group relative flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors',
+                group.sessions.length > 0 ? 'cursor-pointer' : 'cursor-default',
                 isWorkspaceActive(group.workspace)
                   ? 'bg-lx-accent-soft text-lx-accent font-medium'
                   : 'text-lx-secondary hover:text-lx-primary hover:bg-lx-surface-hover'
@@ -617,7 +619,10 @@ const emit = emitShim as TreeEmitShim;
                 <svg
                   v-else
                   class="w-3 h-3 shrink-0 transition-transform duration-200 text-lx-muted group-hover:text-lx-tertiary"
-                  :class="expandedWorkspaces[String(group.workspace.id)] ? 'rotate-90' : 'rotate-0'"
+                  :class="[
+                    group.sessions.length === 0 ? 'invisible' : '',
+                    expandedWorkspaces[String(group.workspace.id)] && group.sessions.length > 0 ? 'rotate-90' : 'rotate-0'
+                  ]"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"

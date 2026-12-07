@@ -202,13 +202,27 @@ const select = (value: string, item: BranchedMenuChild | BranchedMenuItem) => {
   emit('update:active', value);
 };
 
+/** 分区是否包含可展开子项；空数组表示无子项的空分区（非叶节点，也不可展开）。 */
+const hasChildren = (item: BranchedMenuItem): boolean => Boolean(item.children?.length);
+
 const toggle = (i: number) => {
+  const item = menuItems.value[i];
+  if (!item || !hasChildren(item)) return;
   const next = new Set(open.value);
   const isOpen = !next.has(i);
   if (isOpen) next.add(i);
   else next.delete(i);
   open.value = next;
   emit('toggle', i, isOpen);
+};
+
+const handleHeadClick = (item: BranchedMenuItem, i: number) => {
+  // 区分有子项分区（切换展开）、无子项空分区（不展开也不触发叶节点选择）、叶节点（选中）。
+  if (item.children) {
+    if (item.children.length > 0) toggle(i);
+    return;
+  }
+  select(item.value ?? item.label, item);
 };
 
 const r = computed(() => Math.min(props.radius, props.rowHeight / 2 - 2));
@@ -279,30 +293,31 @@ const navStyle = computed(() => {
       :key="item.value ?? item.label"
       data-slot="tree-section"
       class="group/section flex flex-col w-full"
-      :data-open="item.children && open.has(i) ? '' : undefined"
+      :data-open="hasChildren(item) && open.has(i) ? '' : undefined"
     >
       <button
         :ref="el => { heads[i] = el as HTMLButtonElement | null; }"
         type="button"
-        class="group/head flex items-center justify-between w-full bg-transparent m-0 py-[6px] px-1.5 rounded-lg border-0 outline-none font-medium text-left cursor-pointer [color:var(--bm-muted)] [font-family:inherit] [font-size:calc(var(--bm-font)+1px)] [-webkit-tap-highlight-color:transparent] [transition:color_200ms_ease,background-color_150ms_ease] group-data-[open]/section:[color:var(--bm-ink)] data-[active]:[color:var(--bm-ink)] hover:[color:var(--bm-ink)] hover:bg-lx-surface-hover"
-        :aria-expanded="item.children ? open.has(i) : undefined"
+        class="group/head flex items-center justify-between w-full bg-transparent m-0 py-[6px] px-1.5 rounded-lg border-0 outline-none font-medium text-left [color:var(--bm-muted)] [font-family:inherit] [font-size:calc(var(--bm-font)+1px)] [-webkit-tap-highlight-color:transparent] [transition:color_200ms_ease,background-color_150ms_ease] group-data-[open]/section:[color:var(--bm-ink)] data-[active]:[color:var(--bm-ink)] hover:[color:var(--bm-ink)] hover:bg-lx-surface-hover"
+        :class="item.children && !item.children.length ? 'cursor-default' : 'cursor-pointer'"
+        :aria-expanded="hasChildren(item) ? open.has(i) : undefined"
         :aria-current="!item.children && (item.value ?? item.label) === active ? 'true' : undefined"
         :data-active="!item.children && (item.value ?? item.label) === active ? '' : undefined"
-        @click="item.children ? toggle(i) : select(item.value ?? item.label, item)"
+        @click="handleHeadClick(item, i)"
       >
         <div class="flex items-center gap-2 min-w-0 flex-1 truncate">
-          <slot name="header-prefix" :item="item" :index="i" :isOpen="open.has(i)" />
-          <slot name="header-label" :item="item" :index="i" :isOpen="open.has(i)">
+          <slot name="header-prefix" :item="item" :index="i" :isOpen="hasChildren(item) && open.has(i)" />
+          <slot name="header-label" :item="item" :index="i" :isOpen="hasChildren(item) && open.has(i)">
             <span class="truncate">{{ item.label }}</span>
           </slot>
         </div>
         <div class="flex items-center gap-1 shrink-0 ml-1" @click.stop>
-          <slot name="header-actions" :item="item" :index="i" :isOpen="open.has(i)" />
+          <slot name="header-actions" :item="item" :index="i" :isOpen="hasChildren(item) && open.has(i)" />
         </div>
       </button>
 
       <div
-        v-if="item.children"
+        v-if="hasChildren(item)"
         class="grid motion-reduce:transition-none [grid-template-rows:0fr] group-data-[open]/section:[grid-template-rows:1fr] [transition:grid-template-rows_var(--bm-fold)_cubic-bezier(0.23,1,0.32,1)]"
       >
         <div class="min-h-0 overflow-hidden w-full">
