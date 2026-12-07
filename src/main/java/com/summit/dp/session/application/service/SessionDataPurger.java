@@ -2,6 +2,7 @@ package com.summit.dp.session.application.service;
 
 import com.summit.dp.checklist.domain.repository.ChecklistRepository;
 import com.summit.dp.execution.application.service.ExecutionSessionCleanupService;
+import com.summit.dp.session.application.port.SessionAttachmentStore;
 import com.summit.dp.session.application.port.SessionDraftImageStore;
 import com.summit.dp.session.application.port.SessionDraftStore;
 import com.summit.dp.session.application.port.SessionImageCache;
@@ -48,6 +49,7 @@ public class SessionDataPurger {
     private final SessionImageCache images;
     private final SessionDraftStore drafts;
     private final SessionDraftImageStore draftImages;
+    private final SessionAttachmentStore sessionAttachments;
 
     /**
      * 清理这批会话的附属数据。
@@ -102,10 +104,11 @@ public class SessionDataPurger {
         });
     }
 
-    /** 草稿图片按会话整目录删：会话没了，草稿里的图就再没有读者。 */
+    /** 草稿图片与会话附件按会话整目录删：会话没了，它们就再没有读者。 */
     private void deleteDraftImages(List<Long> sessionIds) {
         for (Long sessionId : sessionIds) {
             draftImages.deleteSession(sessionId);
+            sessionAttachments.deleteSession(sessionId);
         }
     }
 }

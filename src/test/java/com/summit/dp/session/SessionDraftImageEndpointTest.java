@@ -3,6 +3,7 @@ package com.summit.dp.session;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.session.api.controller.SessionController;
 import com.summit.dp.session.application.port.SessionDraftImageStore.DraftImageContent;
+import com.summit.dp.session.application.service.SessionAttachmentService;
 import com.summit.dp.session.application.service.SessionBootstrapService;
 import com.summit.dp.session.application.service.SessionDraftService;
 import com.summit.dp.session.application.service.SessionService;
@@ -33,7 +34,8 @@ class SessionDraftImageEndpointTest {
 
     private final SessionDraftService draftService = mock(SessionDraftService.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new SessionController(
-            mock(SessionService.class), mock(SessionBootstrapService.class), draftService)).build();
+            mock(SessionService.class), mock(SessionBootstrapService.class), draftService,
+            mock(SessionAttachmentService.class))).build();
 
     /** 整段契约里最容易走偏的一处：字段名与返回形状都不能随时间漂移。 */
     @Test

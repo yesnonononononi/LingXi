@@ -46,9 +46,10 @@ class SessionDeleteCascadeTest {
     private final SessionImageCache images = mock(SessionImageCache.class);
     private final SessionDraftStore drafts = mock(SessionDraftStore.class);
     private final SessionDraftImageStore draftImages = mock(SessionDraftImageStore.class);
+    private final SessionAttachmentStore sessionAttachments = mock(SessionAttachmentStore.class);
 
     private final SessionDataPurger purger = new SessionDataPurger(messages, turns, tasks, checklists, tokenAudits,
-            toolCalls, executions, contexts, images, drafts, draftImages);
+            toolCalls, executions, contexts, images, drafts, draftImages, sessionAttachments);
 
     @Test
     void purgesEveryStoreOwnedByTheSessionTree() {

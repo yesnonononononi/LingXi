@@ -3,6 +3,7 @@ package com.summit.dp.session;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.dp.session.api.controller.SessionController;
 import com.summit.dp.session.application.service.SessionAggregateService;
+import com.summit.dp.session.application.service.SessionAttachmentService;
 import com.summit.dp.session.application.service.SessionBootstrapService;
 import com.summit.dp.session.application.service.SessionDraftService;
 import com.summit.dp.session.application.service.SessionService;
@@ -61,7 +62,8 @@ class SessionDraftEndpointTest {
         SessionDraftService draftService = new SessionDraftService(fileStore,
                 new LocalSessionDraftImageStore(dataDir.toString()), aggregate);
         mvc = MockMvcBuilders.standaloneSetup(new SessionController(
-                        mock(SessionService.class), mock(SessionBootstrapService.class), draftService))
+                        mock(SessionService.class), mock(SessionBootstrapService.class), draftService,
+                        mock(SessionAttachmentService.class)))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }

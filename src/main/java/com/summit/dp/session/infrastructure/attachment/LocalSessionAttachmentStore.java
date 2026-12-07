@@ -1,0 +1,275 @@
+package com.summit.dp.session.infrastructure.attachment;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.summit.dp.session.application.port.SessionAttachmentStore;
+import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.utils.UploadRules;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import java.io.IOException;
+import java.nio.channels.FileChannel;
+import java.nio.file.*;
+import java.util.*;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+
+/**
+ * 会话文档/文本附件的本机磁盘实现：{@code <数据目录>/attachments/<sessionId>/files/<id>.<ext>}。
+ *
+ * <p>与草稿图片 {@code draft/} 平级存放，每个附件附带一份同名 {@code .meta.json} 保存原始展示名与 MIME；
+ * 原文件名只进展示元数据，绝不参与文件路径拼接。</p>
+ */
+@Slf4j
+@Component
+public class LocalSessionAttachmentStore implements SessionAttachmentStore {
+
+    /** 会话标识直接参与目录名，只接受纯数字（雪花 id）。 */
+    private static final Pattern SESSION_ID = Pattern.compile("^[0-9]{1,19}$");
+    /** 附件标识只接受 32 位小写十六进制 uuid。 */
+    private static final Pattern ATTACHMENT_ID = Pattern.compile("^[0-9a-f]{32}$");
+    private static final String META_SUFFIX = ".meta.json";
+    private static final String TEMP_SUFFIX = ".tmp";
+
+    private final Path root;
+    private final ObjectMapper objectMapper;
+
+    public LocalSessionAttachmentStore(@Value("${lingxi.data.dir}") String dataDir, ObjectMapper objectMapper) {
+        this.root = Path.of(dataDir).toAbsolutePath().normalize().resolve("attachments");
+        this.objectMapper = objectMapper;
+    }
+
+    @Override
+    public StoredAttachment store(long sessionId, UploadRules.ResolvedAttachmentType type,
+                                  String originalName, byte[] data) {
+        UploadRules.ensureDocumentSize(data == null ? 0 : data.length);
+        throwIf(type == null || type.kind() == UploadRules.AttachmentKind.IMAGE, "该通道只支持上传文档或文本附件");
+        String extension = type.extension();
+        throwIf(extension == null || !UploadRules.isSupportedDocumentExtension(extension),
+                "暂不支持的附件格式: " + extension);
+
+        String id = UUID.randomUUID().toString().replace("-", "").toLowerCase(Locale.ROOT);
+        Path directory = filesDirectory(sessionId);
+        Path target = fileIn(directory, id + "." + extension);
+        Path metaFile = fileIn(directory, id + META_SUFFIX);
+        String name = displayName(originalName, target);
+        StoredAttachment meta = new StoredAttachment(id, name, type.mime(), extension, type.kind().code(), data.length);
+
+        try {
+            Files.createDirectories(directory);
+            atomicWrite(target, data);
+            atomicWrite(metaFile, objectMapper.writeValueAsBytes(meta));
+            return meta;
+        } catch (IOException failure) {
+            deleteQuietly(target);
+            deleteQuietly(metaFile);
+            log.warn("保存会话附件失败: sessionId={}, ext={}", sessionId, extension, failure);
+            throw new ClientException("保存附件失败，请重试");
+        }
+    }
+
+    @Override
+    public Optional<AttachmentFile> locate(long sessionId, String attachmentId) {
+        if (attachmentId == null || !ATTACHMENT_ID.matcher(attachmentId).matches()) {
+            return Optional.empty();
+        }
+        Path directory = filesDirectoryOrNull(sessionId);
+        if (directory == null || !Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+            return Optional.empty();
+        }
+        try {
+            Path realDir = directory.toRealPath();
+            Path metaPath = resolveInsideReal(directory, realDir, attachmentId + META_SUFFIX);
+            if (metaPath == null) {
+                return Optional.empty();
+            }
+            StoredAttachment meta = objectMapper.readValue(Files.readAllBytes(metaPath), StoredAttachment.class);
+            if (meta == null || !attachmentId.equals(meta.id())
+                    || !UploadRules.isSupportedDocumentExtension(meta.extension())) {
+                return Optional.empty();
+            }
+            Path dataPath = resolveInsideReal(directory, realDir, attachmentId + "." + meta.extension());
+            if (dataPath == null) {
+                return Optional.empty();
+            }
+            return Optional.of(new AttachmentFile(meta, dataPath));
+        } catch (IOException failure) {
+            log.warn("定位会话附件失败: sessionId={}, attachmentId={}", sessionId, attachmentId, failure);
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public Optional<AttachmentContent> readBytes(long sessionId, String attachmentId) {
+        return locate(sessionId, attachmentId).flatMap(found -> {
+            try {
+                return Optional.of(new AttachmentContent(found.meta(), Files.readAllBytes(found.path())));
+            } catch (IOException failure) {
+                log.warn("读取会话附件失败: sessionId={}, attachmentId={}", sessionId, attachmentId, failure);
+                return Optional.empty();
+            }
+        });
+    }
+
+    @Override
+    public List<StoredAttachment> list(long sessionId) {
+        Path directory = filesDirectoryOrNull(sessionId);
+        if (directory == null || !Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+            return List.of();
+        }
+        List<StoredAttachment> found = new ArrayList<>();
+        try (Stream<Path> children = Files.list(directory)) {
+            for (Path child : children.toList()) {
+                String fileName = child.getFileName().toString();
+                if (!fileName.endsWith(META_SUFFIX) || !Files.isRegularFile(child, LinkOption.NOFOLLOW_LINKS)) {
+                    continue;
+                }
+                String id = fileName.substring(0, fileName.length() - META_SUFFIX.length());
+                locate(sessionId, id).ifPresent(item -> found.add(item.meta()));
+            }
+        } catch (IOException failure) {
+            log.warn("枚举会话附件失败: sessionId={}", sessionId, failure);
+            return List.of();
+        }
+        return List.copyOf(found);
+    }
+
+    @Override
+    public void delete(long sessionId, Collection<String> attachmentIds) {
+        if (attachmentIds == null || attachmentIds.isEmpty()) {
+            return;
+        }
+        Path directory = filesDirectoryOrNull(sessionId);
+        if (directory == null || !Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+        Set<String> targetIds = new HashSet<>();
+        for (String id : attachmentIds) {
+            if (id != null && ATTACHMENT_ID.matcher(id).matches()) {
+                targetIds.add(id);
+            }
+        }
+        if (targetIds.isEmpty()) {
+            return;
+        }
+        try (Stream<Path> children = Files.list(directory)) {
+            for (Path child : children.toList()) {
+                if (!Files.isRegularFile(child, LinkOption.NOFOLLOW_LINKS)) {
+                    continue;
+                }
+                String id = extractAttachmentId(child.getFileName().toString());
+                if (id != null && targetIds.contains(id)) {
+                    Files.deleteIfExists(child);
+                }
+            }
+        } catch (IOException failure) {
+            log.warn("删除已消费会话附件失败: sessionId={}", sessionId, failure);
+        }
+    }
+
+    @Override
+    public void deleteSession(long sessionId) {
+        Path directory = filesDirectoryOrNull(sessionId);
+        if (directory == null) {
+            return;
+        }
+        try {
+            if (Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+                try (Stream<Path> children = Files.list(directory)) {
+                    for (Path child : children.toList()) {
+                        if (Files.isRegularFile(child, LinkOption.NOFOLLOW_LINKS)) {
+                            Files.deleteIfExists(child);
+                        }
+                    }
+                }
+                Files.deleteIfExists(directory);
+            }
+            try {
+                Files.deleteIfExists(directory.getParent());
+            } catch (DirectoryNotEmptyException ignored) {
+                // 父目录下可能还并存 draft/ 目录，非空时不视为失败。
+            }
+        } catch (IOException failure) {
+            log.warn("删除会话附件目录失败: sessionId={}", sessionId, failure);
+        }
+    }
+
+    private Path filesDirectory(long sessionId) {
+        String raw = Long.toString(sessionId);
+        throwIf(!SESSION_ID.matcher(raw).matches(), "会话ID不合法: " + sessionId);
+        Path directory = root.resolve(raw).resolve("files").normalize();
+        throwIf(!directory.startsWith(root), "会话ID不合法: " + sessionId);
+        return directory;
+    }
+
+    private Path filesDirectoryOrNull(long sessionId) {
+        try {
+            return filesDirectory(sessionId);
+        } catch (RuntimeException illegal) {
+            return null;
+        }
+    }
+
+    private static Path fileIn(Path directory, String fileName) {
+        Path file = directory.resolve(fileName).normalize();
+        throwIf(!file.startsWith(directory), "附件路径不合法: " + fileName);
+        return file;
+    }
+
+    private static Path resolveInsideReal(Path directory, Path realDir, String fileName) throws IOException {
+        Path candidate = directory.resolve(fileName).toAbsolutePath().normalize();
+        if (!candidate.startsWith(directory) || !Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS)) {
+            return null;
+        }
+        Path realFile = candidate.toRealPath();
+        return realFile.startsWith(realDir) ? realFile : null;
+    }
+
+    private static void atomicWrite(Path target, byte[] data) throws IOException {
+        Path temp = target.resolveSibling(target.getFileName() + TEMP_SUFFIX);
+        try {
+            Files.write(temp, data, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
+                    StandardOpenOption.WRITE);
+            try (FileChannel channel = FileChannel.open(temp, StandardOpenOption.WRITE)) {
+                channel.force(true);
+            }
+            Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException failure) {
+            deleteQuietly(temp);
+            throw failure;
+        }
+    }
+
+    private static String extractAttachmentId(String fileName) {
+        int dot = fileName.indexOf('.');
+        if (dot <= 0) {
+            return null;
+        }
+        String prefix = fileName.substring(0, dot);
+        return ATTACHMENT_ID.matcher(prefix).matches() ? prefix : null;
+    }
+
+    private static String displayName(String originalName, Path target) {
+        if (originalName == null || originalName.isBlank()) {
+            return target.getFileName().toString();
+        }
+        String flattened = originalName.replace('\\', '/');
+        String name = flattened.substring(flattened.lastIndexOf('/') + 1).trim();
+        return name.isEmpty() ? target.getFileName().toString() : name;
+    }
+
+    private static void deleteQuietly(Path path) {
+        try {
+            Files.deleteIfExists(path);
+        } catch (IOException failure) {
+            log.warn("删除会话附件临时文件失败: path={}", path, failure);
+        }
+    }
+
+    private static void throwIf(boolean condition, String err) {
+        if (condition) {
+            throw new ClientException(err);
+        }
+    }
+}

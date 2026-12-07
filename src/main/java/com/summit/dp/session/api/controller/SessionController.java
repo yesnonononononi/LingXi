@@ -6,6 +6,7 @@ import com.summit.dp.session.api.dto.SessionBatchDeleteRequest;
 import com.summit.dp.session.api.dto.SessionDraftRequest;
 import com.summit.dp.session.api.dto.SessionRequest;
 import com.summit.dp.session.application.command.SessionCommand;
+import com.summit.dp.session.application.service.SessionAttachmentService;
 import com.summit.dp.session.application.service.SessionBootstrapService;
 import com.summit.dp.session.application.service.SessionDraftService;
 import com.summit.dp.session.application.service.SessionService;
@@ -13,11 +14,14 @@ import com.summit.dp.session.domain.model.SessionDraftImage;
 import com.summit.dp.shared.vo.*;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
 
@@ -30,6 +34,8 @@ public class SessionController {
     private final SessionBootstrapService sessionBootstrapService;
     /** 草稿读写：落磁盘文件，与库内会话元数据分开。 */
     private final SessionDraftService sessionDraftService;
+    /** 文档/文本附件上传与读取：落盘为无意义标识，绝不向前端暴露真实路径。 */
+    private final SessionAttachmentService sessionAttachmentService;
 
     /**
      * 预建/取回本工作空间的草稿会话（前端点「新会话」时调用）。
@@ -106,6 +112,35 @@ public class SessionController {
         return sessionDraftService.readImage(id, imageId)
                 .map(content -> ResponseEntity.ok()
                         .contentType(MediaType.parseMediaType(content.mime()))
+                        .body(content.data()))
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    /**
+     * 上传一个文档或纯文本附件：先落盘，返回可回传的无意义标识。
+     *
+     * <p>字段名固定为 {@code file}（单文件），绝不返回服务端路径。</p>
+     */
+    @PostMapping(value = "/{id}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Result<SessionAttachmentVO> uploadAttachment(@PathVariable Long id,
+                                                        @RequestParam("file") MultipartFile file) {
+        return sessionAttachmentService.upload(id, file);
+    }
+
+    /**
+     * 读取已上传文档/文本附件的原始字节。
+     *
+     * <p>附件已被发送消费或清理时回 404，避免落进全局兜底变成 500。</p>
+     */
+    @GetMapping("/{id}/attachments/{attachmentId}")
+    public ResponseEntity<byte[]> readAttachment(@PathVariable Long id, @PathVariable String attachmentId) {
+        return sessionAttachmentService.read(id, attachmentId)
+                .map(content -> ResponseEntity.ok()
+                        .contentType(MediaType.parseMediaType(content.mime()))
+                        .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                                .filename(content.name(), StandardCharsets.UTF_8)
+                                .build()
+                                .toString())
                         .body(content.data()))
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }

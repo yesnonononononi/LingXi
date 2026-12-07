@@ -168,8 +168,11 @@ public class LocalSessionDraftImageStore implements SessionDraftImageStore {
                 }
                 Files.deleteIfExists(directory);
             }
-            // 顺带收掉空着的会话目录：它只有 draft 一个子目录，非空说明还有别人的东西。
-            Files.deleteIfExists(directory.getParent());
+            // 顺带收掉空着的会话目录：非空说明还并存着 files/ 等其它附件目录，直接忽略即可。
+            try {
+                Files.deleteIfExists(directory.getParent());
+            } catch (DirectoryNotEmptyException ignored) {
+            }
         } catch (IOException failure) {
             // 删不掉只是磁盘垃圾：库是权威，会话删除后还有孤儿清扫兜底。
             log.warn("删除草稿图片目录失败，留待后续清理: sessionId={}", sessionId, failure);

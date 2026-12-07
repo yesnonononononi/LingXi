@@ -73,7 +73,7 @@ class SessionListOrderingTest {
                 mock(TeamService.class), mock(AgentRepository.class), mock(ChatTurnService.class),
                 new ChatTurnConverter(), mock(TurnViewService.class));
         mvc = MockMvcBuilders.standaloneSetup(new SessionController(service, mock(SessionBootstrapService.class),
-                        mock(SessionDraftService.class)))
+                        mock(SessionDraftService.class), mock(SessionAttachmentService.class)))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(new JsonConfig().objectMapper())).build();
     }
 
