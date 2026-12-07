@@ -286,13 +286,13 @@
       "name": "danger",
       "group": "status",
       "status": "rederive",
-      "darkClass": "text-red-300",
+      "darkClass": "text-red-500",
       "lightClass": "text-red-600",
-      "expectedDark": "#ffa2a2",
+      "expectedDark": "#fb2c36",
       "expectedLight": "#e7000b",
       "themeKey": "--color-lx-danger",
       "utilityClass": "bg-lx-danger",
-      "note": "6 处/3 文件；危险态前景（原 #ef4444/#dc2626 单色）"
+      "note": "6 处/3 文件；危险态前景（暗色由偏粉的 text-red-300 #ffa2a2 改为纯正红色 text-red-500 #fb2c36）"
     },
     {
       "token": "--lx-user-bubble-bg",

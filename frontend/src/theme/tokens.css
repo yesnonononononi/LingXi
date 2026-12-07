@@ -64,8 +64,8 @@
   --lx-warning: #f59e0b;
   --lx-warning-hover: #fbbf24;
   --lx-warning-soft: rgba(249, 156, 0, 0.102);
-  --lx-danger: #ffa2a2;
-  --lx-danger-hover: #ff7a7a;
+  --lx-danger: #fb2c36;
+  --lx-danger-hover: #ff4d54;
   --lx-danger-soft: rgba(239, 68, 68, 0.12);
   --lx-danger-border: rgba(130, 24, 26, 0.600);
   --lx-code-bg: #08080a;
@@ -80,7 +80,7 @@
   --lx-diff-add-bg: rgba(34, 197, 94, 0.20);
   --lx-diff-del-bg: rgba(239, 68, 68, 0.20);
   --lx-diff-add-ink: #22c55e;
-  --lx-diff-del-ink: #ffa2a2;
+  --lx-diff-del-ink: #fb2c36;
   --lx-heat-empty: rgba(255, 255, 255, 0.06);
   --lx-heat-low: #0c2d6b;
   --lx-heat-mid: #1158c7;
