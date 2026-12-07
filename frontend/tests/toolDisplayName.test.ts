@@ -31,6 +31,7 @@ test('已知固定工具全部映射为中文展示名，且不含英文下划�
   const expected: Array<[string, string]> = [
     [AgentToolName.ExecuteCommand, '执行命令'],
     [AgentToolName.ReadFile, '读取'],
+    [AgentToolName.ReadDocument, '读取'],
     [AgentToolName.SearchFiles, '读取'],
     [AgentToolName.DeleteFile, '写入'],
     [AgentToolName.ReadImage, '读取'],

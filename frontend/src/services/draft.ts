@@ -17,6 +17,15 @@ export interface DraftImageRef {
   name: string;
 }
 
+/** 一个会话文档/文本附件的引用：字节在服务端，前端只持有标识与元数据（绝不持有路径）。 */
+export interface SessionAttachmentRef {
+  id: string;
+  name: string;
+  size: number;
+  mime: string;
+  kind: 'document' | 'text';
+}
+
 /** 写回草稿的正文（{@code updatedAt} 由后端补）。 */
 export interface SessionDraftPayload {
   text: string;
@@ -76,6 +85,14 @@ export async function uploadDraftImage(sessionId: string, file: File): Promise<R
   form.append('image', file, file.name);
   return http.post<unknown, Result<DraftImageRef>>(
     `/session/${encodeURIComponent(sessionId)}/draft/images`, form);
+}
+
+/** 上传一个文档或纯文本附件：服务端落盘并回权威 id，绝不回传宿主磁盘路径。 */
+export async function uploadSessionAttachment(sessionId: string, file: File): Promise<Result<SessionAttachmentRef>> {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  return http.post<unknown, Result<SessionAttachmentRef>>(
+    `/session/${encodeURIComponent(sessionId)}/attachments`, form);
 }
 
 /**

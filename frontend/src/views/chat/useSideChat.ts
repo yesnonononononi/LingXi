@@ -5,7 +5,7 @@ import type {ChatMessage, ChatMode, ChatSession, ModelConfig, ToolCallDecisionRe
 import type {AgentEvent} from '../../types/Event';
 import type {ChoiceAnswersHandler, ToolDecisionHandler} from '../../types/toolDecision';
 import type {ChatCommand} from '../../services/dto/chat_command';
-import type {DraftImageRef} from '../../services/draft';
+import type {DraftImageRef, SessionAttachmentRef} from '../../services/draft';
 import {draftImageUrl} from '../../services/draft';
 import type {ChatInputCommands} from '../../types/chatInputCommands';
 import {buildMessageTurnMap, isSessionRunning} from '../../utils/session';
@@ -291,13 +291,15 @@ export function useSideChat(options: SideChatOptions) {
     text: string,
     mode: ChatMode,
     images: DraftImageRef[] = [],
+    attachments: SessionAttachmentRef[] = [],
   ): Promise<boolean> => {
     const session = current.value;
     if (!session || sending.isSubmitting.value) return false;
     const imageUrls = images.map(image => draftImageUrl(session.id, image.id));
+    const optimisticText = text || attachments.map(item => `[文档: ${item.name}]`).join('\n');
     const optimistic = isSessionRunning(session.runStatus)
       ? undefined
-      : streamRouter.pushUserMessage(text, imageUrls);
+      : streamRouter.pushUserMessage(optimisticText, imageUrls);
     hasOptimisticSend = !!optimistic;
     if (optimistic) scrollToBottomForce();
     try {
@@ -310,6 +312,7 @@ export function useSideChat(options: SideChatOptions) {
         agentId: Number(userConfig.agentId ?? 0),
         mode: toSubmitMode(mode),
         draftImageIds: images.map(image => image.id),
+        attachmentIds: attachments.map(item => item.id),
       };
       const acceptance = await sending.handleSendMessage(command);
       if (!acceptance || 'stopped' in acceptance) {
@@ -333,6 +336,8 @@ export function useSideChat(options: SideChatOptions) {
 
   /** 上传草稿图片：字节落在侧栏自己的会话草稿里（与主输入区同一接口）。 */
   const uploadImage = (file: File): Promise<DraftImageRef | null> => draft.uploadImage(file);
+  /** 上传文档/文本附件：字节落在侧栏自己的会话附件目录里。 */
+  const uploadAttachment = (file: File): Promise<SessionAttachmentRef | null> => draft.uploadAttachment(file);
 
   // ---------- 卡片决策（人工在环：审批 / 多选） ----------
   const applyCardReceipt = (receipt: ToolCallDecisionReceipt): void => {
@@ -561,6 +566,7 @@ export function useSideChat(options: SideChatOptions) {
     handleSendMessage,
     handleStopGeneration: sending.handleStopGeneration,
     uploadImage,
+    uploadAttachment,
     // 卡片决策
     decideToolCall,
     answerChoices,

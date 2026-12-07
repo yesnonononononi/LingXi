@@ -75,6 +75,7 @@ const TOOL_ICON_BY_NAME: Partial<Record<AgentToolName, string>> = {
   [AgentToolName.DeleteFile]: TOOL_ROW_ICON.FILE_DELETE,
   // 读图不再共用文档图标：读文件与读图片在工具行上必须能分辨
   [AgentToolName.ReadImage]: TOOL_ROW_ICON.IMAGE_READ,
+  [AgentToolName.ReadDocument]: TOOL_ROW_ICON.FILE_DOC,
   // 读技能同样独立：拼图块表示可插拔能力
   [AgentToolName.ReadSkill]: TOOL_ROW_ICON.SKILL,
   [AgentToolName.LoadMemory]: TOOL_ROW_ICON.MEMORY_READ,

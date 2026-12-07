@@ -10,9 +10,9 @@ import type {
   FilePreviewIpcRequest,
   FilePreviewPayload,
   MentionFileReadRequest,
-  MentionFileReadResult,
   NativeFileResult,
   RevealFileRequest,
+  WorkspaceAttachmentReadResult,
   WorkspaceDirListing,
   WorkspaceDirRequest,
   WorkspaceImageReadResult,
@@ -180,8 +180,8 @@ export interface ElectronAPI {
   listPreviewDir?: (request: WorkspaceDirRequest) => Promise<NativeFileResult<WorkspaceDirListing>>;
   /** 工作区目录树筛选：按文件名递归搜索工作区。 */
   searchPreviewFiles?: (request: WorkspaceSearchRequest) => Promise<NativeFileResult<WorkspaceSearchResult>>;
-  /** @ 引用发送前读盘：<=100KB 返回全文，>100KB 返回绝对路径。 */
-  readMentionFile?: (request: MentionFileReadRequest) => Promise<NativeFileResult<MentionFileReadResult>>;
+  /** @ 引用读取工作区文档/文本附件字节，交由后端上传与解析。 */
+  readWorkspaceAttachment?: (request: MentionFileReadRequest) => Promise<NativeFileResult<WorkspaceAttachmentReadResult>>;
   /** @ 引用读取工作区图片字节。 */
   readWorkspaceImage?: (request: MentionFileReadRequest) => Promise<NativeFileResult<WorkspaceImageReadResult>>;
   /** 设计原型落盘：路径必须是工作区内 `.lingxi/design/*.html`。 */

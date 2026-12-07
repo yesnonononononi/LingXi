@@ -387,6 +387,7 @@
               :isSending="isSending"
               :isCompacting="isCompacting"
               :uploadDraftImage="uploadDraftImage"
+              :uploadAttachment="uploadDraftAttachment"
               :queueMessage="canQueueMessage ? handleQueueMessage : undefined"
               :updateQueuedMessage="editingPending ? handleUpdateQueuedMessage : undefined"
               :editingQueued="!!editingPending"
@@ -1118,6 +1119,7 @@ const {
   canChangeWorkspace,
   ensureDesignSession,
   uploadDraftImage,
+  uploadDraftAttachment,
   saveDraftNow,
   handleSelectSidebarSession,
   handleNewSession,

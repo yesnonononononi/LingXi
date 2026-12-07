@@ -6,7 +6,7 @@ const { randomUUID } = require('node:crypto');
 
 const MAX_BYTES = 256 * 1024;
 const MAX_LINES = 3000;
-const MENTION_INLINE_MAX_BYTES = 100 * 1024;
+const MENTION_ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024;
 const MENTION_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 const MENTION_IMAGE_MIME_BY_EXT = {
   '.png': 'image/png',
@@ -348,43 +348,24 @@ async function readImagePreview(filePath, mime) {
 /** 二进制嗅探只看开头这一段：与后端 `ReadFileToolExecutor#isBinary` 同口径（NUL 即二进制），不为判定扫全文件。 */
 const BINARY_SNIFF_BYTES = 8 * 1024;
 
-/** 头部是否含 NUL。 */
-async function smellsBinary(filePath) {
-  const handle = await fsp.open(filePath, 'r');
-  try {
-    const buffer = Buffer.alloc(BINARY_SNIFF_BYTES);
-    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-    return buffer.subarray(0, bytesRead).includes(0);
-  } finally {
-    await handle.close();
-  }
-}
-
 /**
- * 读取 @ 引用文件的发送内容：<= 100 KB 读取全文；> 100 KB 仅返回绝对路径，不做截断。
+ * 读取工作区文档/文本附件字节用于上传：仅校验常规文件、非空与 20 MB 单文件上限。
  *
- * <p>0 字节直接拒绝：空文件内联出去就是一张「0 字符 · 1 行」的空壳卡片，
- * 前端会把它拼成 `[文档: 路径]` + 空围栏的非空正文，后端的「聊天内容不能为空」也就拦不住了。
- * 判据放在这里而不是前端的 canSend：产物只有一个生成点，消费方不必各自猜。</p>
- *
- * <p>二进制（Word / PPT / PDF / 压缩包这类）在**任何大小**都当场拒绝：> 100 KB 的原本只给绝对路径，
- * 模型拿 `read_file` 一读照样是「这是二进制文件」，用户白等一轮才发现传了个没用的东西。</p>
+ * <p>主进程不做二进制拒绝或文本解码，格式白名单与提取全部交由后端 {@code UploadRules} 统一裁决。</p>
  */
-async function readMentionFile(request, getAuthToken) {
+async function readWorkspaceAttachment(request, getAuthToken) {
   const { filePath } = await resolveWorkspaceFile(request, getAuthToken);
   const stat = await fsp.stat(filePath);
   if (!stat.isFile()) throw new Error('所选路径不是文件');
   if (stat.size === 0) throw new Error('文件为空（0 字节），没有可附带的内容');
-  if (await smellsBinary(filePath)) throw new Error('二进制文件无法作为文本内容附带发送');
-  if (stat.size > MENTION_INLINE_MAX_BYTES) {
-    return { mode: 'path', path: filePath, size: stat.size };
-  }
+  if (stat.size > MENTION_ATTACHMENT_MAX_BYTES) throw new Error('文档附件超过 20 MB 上限，无法附带发送');
   const buffer = await fsp.readFile(filePath);
-  const decoded = decodeTextBuffer(buffer, {
-    stream: false,
-    binaryMessage: '二进制文件无法作为文本内容附带发送',
-  });
-  return { mode: 'inline', path: filePath, content: decoded.content, encoding: decoded.encoding, size: stat.size };
+  return {
+    path: filePath,
+    name: path.basename(filePath),
+    size: stat.size,
+    bytes: new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength),
+  };
 }
 
 /**
@@ -648,7 +629,7 @@ function registerFilePreview({ ipcMain, shell, getWindow, getAuthToken }) {
   }));
   ipcMain.handle('file-preview:list-dir', run(async (_event, request) => listWorkspaceDirectory(request, getAuthToken)));
   ipcMain.handle('file-preview:search', run(async (_event, request) => searchWorkspaceFiles(request, getAuthToken)));
-  ipcMain.handle('file-preview:read-mention', run(async (_event, request) => readMentionFile(request, getAuthToken)));
+  ipcMain.handle('file-preview:read-attachment', run(async (_event, request) => readWorkspaceAttachment(request, getAuthToken)));
   ipcMain.handle('file-preview:read-image', run(async (_event, request) => readWorkspaceImage(request, getAuthToken)));
   ipcMain.handle('design-doc:write', run(async (_event, request) => writeDesignDocument(request, getAuthToken)));
   ipcMain.handle('file-preview:unwatch', run(async (event, id) => {
@@ -667,4 +648,4 @@ function registerFilePreview({ ipcMain, shell, getWindow, getAuthToken }) {
   return () => [...watches.keys()].forEach(closeWatch);
 }
 
-module.exports = { registerFilePreview, readDesktopAuthToken, writeDesignDocument, DESIGN_PATH_PATTERN, resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, readImagePreview, imageMimeForPreview, readMentionFile, readWorkspaceImage, resolveLocalBase, listWorkspaceDirectory, searchWorkspaceFiles, paginateDirectory, walkWorkspace, clearWorkspaceRootCache, IGNORED_NAMES, MAX_BYTES, MENTION_INLINE_MAX_BYTES, MENTION_IMAGE_MAX_BYTES, PREVIEW_IMAGE_MIME_BY_EXT, PREVIEW_IMAGE_MAX_BYTES, OPEN_SAFE_EXTENSIONS };
+module.exports = { registerFilePreview, readDesktopAuthToken, writeDesignDocument, DESIGN_PATH_PATTERN, resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, readImagePreview, imageMimeForPreview, readWorkspaceAttachment, readWorkspaceImage, resolveLocalBase, listWorkspaceDirectory, searchWorkspaceFiles, paginateDirectory, walkWorkspace, clearWorkspaceRootCache, IGNORED_NAMES, MAX_BYTES, MENTION_ATTACHMENT_MAX_BYTES, MENTION_IMAGE_MAX_BYTES, PREVIEW_IMAGE_MIME_BY_EXT, PREVIEW_IMAGE_MAX_BYTES, OPEN_SAFE_EXTENSIONS };

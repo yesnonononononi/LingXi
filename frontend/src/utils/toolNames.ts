@@ -21,6 +21,8 @@
 export const AgentToolName = {
   /** 读文件（可带 1 基的 startLine / endLine 行范围，输出行号: 行内容） */
   ReadFile: 'read_file',
+  /** 读取工作区 Office 文档（docx/pptx/xlsx）并提取纯文本 */
+  ReadDocument: 'read_document',
   /** 按内容检索工作区文件（只读，不经终端） */
   SearchFiles: 'search_files',
   /** 项目记忆 wiki */

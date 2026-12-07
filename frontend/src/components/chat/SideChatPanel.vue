@@ -13,7 +13,7 @@ import {ANSWER_CHOICES_KEY, DECIDE_TOOL_CALL_KEY} from '../../types/toolDecision
 import type {ChatInputCommands} from '../../types/chatInputCommands';
 import type {ChatMode} from '../../types/chat';
 import type {SelectOption} from '../../types/ui';
-import type {DraftImageRef} from '../../services/draft';
+import type {DraftImageRef, SessionAttachmentRef} from '../../services/draft';
 import {t} from '../../i18n';
 
 /** 默认及最小宽度：侧栏是旁路对话，宽到能读正文即可，别把主会话挤成一条缝。 */
@@ -131,6 +131,7 @@ const {
   handleSendMessage,
   handleStopGeneration,
   uploadImage,
+  uploadAttachment,
   decideToolCall,
   answerChoices,
   isLoadingMoreHistory,
@@ -188,8 +189,9 @@ const handleInputSend = (
   _teamId?: string | number | null,
   _agentId?: string | number | null,
   images?: DraftImageRef[],
+  attachments?: SessionAttachmentRef[],
 ) => {
-  void handleSendMessage(text, mode, images ?? []);
+  void handleSendMessage(text, mode, images ?? [], attachments ?? []);
 };
 </script>
 
@@ -399,6 +401,7 @@ const handleInputSend = (
           ref="inputAreaRef"
           :isSending="isSending"
           :uploadDraftImage="uploadImage"
+          :uploadAttachment="uploadAttachment"
           :isDark="isDark"
           :contextUsage="contextUsage"
           :models="models"

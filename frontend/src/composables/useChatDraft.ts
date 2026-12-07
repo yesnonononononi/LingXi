@@ -1,6 +1,13 @@
 import {onBeforeUnmount, ref, watch} from 'vue';
-import type {DraftImageRef, SessionDraftPayload} from '../services/draft';
-import {draftImageUrl, fetchDraft, flushDraft, saveDraft, uploadDraftImage} from '../services/draft';
+import type {DraftImageRef, SessionAttachmentRef, SessionDraftPayload} from '../services/draft';
+import {
+  draftImageUrl,
+  fetchDraft,
+  flushDraft,
+  saveDraft,
+  uploadDraftImage,
+  uploadSessionAttachment,
+} from '../services/draft';
 import {isOk} from '../utils/api';
 import {t} from '../i18n';
 
@@ -136,6 +143,30 @@ export function useChatDraft(bridge: ChatDraftBridge) {
     }
   };
 
+  /** 上传一个文档/文本附件到当前会话；没有会话时复用同一条草稿会话预建链路。 */
+  const uploadAttachment = async (file: File): Promise<SessionAttachmentRef | null> => {
+    let sessionId = bridge.sessionId();
+    if (!sessionId && bridge.resolveSessionId) {
+      sessionId = await bridge.resolveSessionId();
+      if (sessionId) adoptSession(sessionId);
+    }
+    if (!sessionId) {
+      console.warn('没有可用会话，放弃上传附件:', file.name);
+      return null;
+    }
+    try {
+      const result = await uploadSessionAttachment(sessionId, file);
+      if (!isOk(result.code) || !result.data?.id) {
+        console.warn('上传会话附件失败:', result.errMsg);
+        return null;
+      }
+      return result.data;
+    } catch (error) {
+      console.warn('上传会话附件失败:', error);
+      return null;
+    }
+  };
+
   /** 发送受理成功后清空服务端草稿：正文与图片引用一起清，避免下次进会话又被灌回来。 */
   const clearAfterSend = (): void => {
     const sessionId = loadedFor ?? bridge.sessionId();
@@ -183,7 +214,7 @@ export function useChatDraft(bridge: ChatDraftBridge) {
     void saveNow();
   });
 
-  return {saving, saveNow, uploadImage, clearAfterSend, imageUrl, adoptSession};
+  return {saving, saveNow, uploadImage, uploadAttachment, clearAfterSend, imageUrl, adoptSession};
 }
 
 /** 草稿为空时的默认文案来源：调用方展示失败态时统一用它，避免各处各写一句。 */

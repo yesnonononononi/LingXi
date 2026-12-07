@@ -46,7 +46,7 @@ import {type ChatDraftAttachment, useChatImageAttachments} from '../../composabl
 import {useChatFileMentions} from '../../composables/useChatFileMentions';
 import type {WorkspaceDirEntry} from '../../types/filePreview';
 import {isFileMentionTrigger, stripFileMentionTrigger} from '../../utils/fileMention';
-import type {DraftImageRef} from '../../services/draft';
+import type {DraftImageRef, SessionAttachmentRef} from '../../services/draft';
 import {draftImageUrl} from '../../services/draft';
 import {useSkillList} from '../../composables/useSkillList';
 import {isPromptOptimizationCommand, usePromptOptimization} from '../../composables/usePromptOptimization';
@@ -112,7 +112,9 @@ const props = defineProps<{
   activeGoal?: string | null;
   /** 把文件上传到当前会话的草稿并拿回权威图片引用；返回 null 表示失败。 */
   uploadDraftImage?: (file: File) => Promise<DraftImageRef | null>;
-  queueMessage?: (text: string, mode: ChatMode, agentId: string | number | null | undefined, images: DraftImageRef[]) => Promise<boolean>;
+  /** 把文档或纯文本附件上传到当前会话并拿回权威标识；返回 null 表示失败。 */
+  uploadAttachment?: (file: File) => Promise<SessionAttachmentRef | null>;
+  queueMessage?: (text: string, mode: ChatMode, agentId: string | number | null | undefined, images: DraftImageRef[], attachments?: SessionAttachmentRef[]) => Promise<boolean>;
   /**
    * 编辑态下的提交：把输入框内容原位写回队列里的**那一条**（`PUT`），而不是发新消息。
    *
@@ -186,7 +188,7 @@ let disposeCommandContext: (() => void) | null = null;
 const emit = defineEmits<{
   (e: 'openModelEditor'): void;
   (e: 'openTeamModal'): void;
-  (e: 'sendMessage', text: string, mode: ChatMode, teamId?: string | number | null, agentId?: string | number | null, images?: DraftImageRef[]): void;
+  (e: 'sendMessage', text: string, mode: ChatMode, teamId?: string | number | null, agentId?: string | number | null, images?: DraftImageRef[], attachments?: SessionAttachmentRef[]): void;
   (e: 'stopGeneration'): void;
   (e: 'updateMode', mode: ChatMode): void;
   (e: 'updateModel', modelId: string | number): void;
@@ -313,12 +315,14 @@ const { attachments, maxImages, maxInputChars, limitsLoading, limitsError, attac
 const fileMention = useChatFileMentions({
   sessionId: () => props.sessionId,
   workspaceId: () => props.selectedWorkspaceId,
-  maxInputChars,
   maxImages,
   canAttachImages: canAttach,
   currentImageCount: () => attachments.value.length,
   uploadDraftImage: file => props.uploadDraftImage
     ? props.uploadDraftImage(file)
+    : Promise.resolve(null),
+  uploadAttachment: file => props.uploadAttachment
+    ? props.uploadAttachment(file)
     : Promise.resolve(null),
 });
 
@@ -1806,14 +1810,15 @@ const runUiCommand = (commandId: string): boolean => {
  * 清了等于吞掉他刚敲的内容。</p>
  */
 const submitQueued = (
-  submit: (text: string, mode: ChatMode, agentId: string | number | null | undefined, images: DraftImageRef[]) => Promise<boolean>,
+  submit: (text: string, mode: ChatMode, agentId: string | number | null | undefined, images: DraftImageRef[], attachments?: SessionAttachmentRef[]) => Promise<boolean>,
   combinedText: string,
   mode: ChatMode,
-  images: DraftImageRef[]
+  images: DraftImageRef[],
+  uploadedAttachments: SessionAttachmentRef[] = []
 ): void => {
   const original = inputText.value;
   queueSubmitting.value = true;
-  void submit(combinedText, mode, localSelectedAgentId.value, images).then(accepted => {
+  void submit(combinedText, mode, localSelectedAgentId.value, images, uploadedAttachments).then(accepted => {
     if (!accepted || inputText.value !== original) return;
     writeInputText('');
     selectedSkillName.value = null;
@@ -1837,24 +1842,27 @@ const resolveAndSend = async (
     return;
   }
   const allImages = [...images, ...resolved.uploadedImages];
+  const uploadedAttachments = resolved.uploadedAttachments;
   const combinedText = resolved.combinedText;
   if (props.editingQueued && props.updateQueuedMessage) {
-    submitQueued(props.updateQueuedMessage, combinedText, mode, allImages);
+    submitQueued(props.updateQueuedMessage, combinedText, mode, allImages, uploadedAttachments);
     return;
   }
   if (props.isSending || props.queueMessage) {
     if (!canQueue.value || !props.queueMessage) return;
-    submitQueued(props.queueMessage, combinedText, mode, allImages);
+    submitQueued(props.queueMessage, combinedText, mode, allImages, uploadedAttachments);
     return;
   }
-  const effectiveText = combinedText || (allImages.length > 0 ? t('chat.input.analyzeImagesPrompt') : '');
+  const effectiveText = combinedText
+    || (allImages.length > 0 && uploadedAttachments.length === 0 ? t('chat.input.analyzeImagesPrompt') : '');
   emit(
     'sendMessage',
     effectiveText,
     mode,
     localSelectedTeamId.value ? localSelectedTeamId.value : null,
     localSelectedAgentId.value ? localSelectedAgentId.value : null,
-    allImages
+    allImages,
+    uploadedAttachments
   );
   writeInputText('');
   selectedSkillName.value = null;

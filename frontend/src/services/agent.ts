@@ -57,6 +57,7 @@ const toChatForm = (command: ChatCommand): FormData => {
   appendFormValue(form, 'commandId', command.commandId);
   for (const imageId of command.draftImageIds ?? []) appendFormValue(form, 'draftImageIds', imageId);
   for (const url of command.imageUrl ?? []) appendFormValue(form, 'imageUrl', url);
+  for (const attachmentId of command.attachmentIds ?? []) appendFormValue(form, 'attachmentIds', attachmentId);
   return form;
 };
 

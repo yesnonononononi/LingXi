@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
-const { resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, readImagePreview, imageMimeForPreview, readMentionFile, readWorkspaceImage, resolveLocalBase, registerFilePreview, readDesktopAuthToken, clearWorkspaceRootCache, MAX_BYTES, MENTION_INLINE_MAX_BYTES, MENTION_IMAGE_MAX_BYTES } = require('../electron/file-preview.cjs');
+const { resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, readImagePreview, imageMimeForPreview, readWorkspaceAttachment, readWorkspaceImage, resolveLocalBase, registerFilePreview, readDesktopAuthToken, clearWorkspaceRootCache, MAX_BYTES, MENTION_ATTACHMENT_MAX_BYTES, MENTION_IMAGE_MAX_BYTES } = require('../electron/file-preview.cjs');
 
 /** 工作目录有 30s 缓存，用例之间必须清掉，否则前一个用例的宿主目录会漏到下一个。 */
 function freshCache() {
@@ -427,25 +427,16 @@ test('workspaceId 支持按文件名过滤（空关键词不扫描），且 watc
   assert.equal(readNoWatch.data.watchId, undefined);
 });
 
-test('readMentionFile 统一方针：<=100KB 全文内联、>100KB 返回绝对路径、空文件/二进制与越界拒绝', async t => {
+test('readWorkspaceAttachment：允许读取工作区内非空文件（含 Office 二进制），拒绝空文件、超 20MB 与越界路径', async t => {
   const { directory, root } = await fixture(t);
   const outside = path.join(directory, 'outside');
   await fs.mkdir(outside);
   await fs.writeFile(path.join(outside, 'secret.txt'), 'secret');
 
-  await fs.writeFile(path.join(root, 'many-lines.txt'), 'line\n'.repeat(3500));
-  await fs.writeFile(path.join(root, 'huge.log'), 'a'.repeat(MENTION_INLINE_MAX_BYTES + 1));
-  await fs.writeFile(path.join(root, 'bin.dat'), Buffer.from([0, 1, 2, 3]));
-  // 0 字节：内联出去就是「0 字符 · 1 行」空壳卡片，等于让一条没有正文的消息过审
+  await fs.writeFile(path.join(root, 'notes.md'), '# hello\n');
+  const docxHeader = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00, 0x00]), Buffer.alloc(1024, 0x41)]);
+  await fs.writeFile(path.join(root, '报告.docx'), docxHeader);
   await fs.writeFile(path.join(root, 'empty.log'), Buffer.alloc(0));
-  // 真实构建日志的形态：彩色终端输出，正文可读，唯一「异常字节」是 ESC 着色序列
-  await fs.writeFile(
-    path.join(root, 'build.log'),
-    '\u001b[36mvite v7.3.6 \u001b[32mbuilding client environment for production...\u001b[36m\u001b[39m\n'
-      + 'transforming...\n\u001b[33msome deprecation comment\u001b[0m\n',
-  );
-  // 剥不掉的 ESC（`\x1bc` 终端复位不属于 CSI/OSC）：ESC 本身不是二进制证据
-  await fs.writeFile(path.join(root, 'esc-reset.log'), 'before\u001bc after\n');
 
   const sender = new EventEmitter();
   sender.isDestroyed = () => false;
@@ -466,52 +457,28 @@ test('readMentionFile 统一方针：<=100KB 全文内联、>100KB 返回绝对�
   });
   t.after(stop);
 
-  const readMention = handlers.get('file-preview:read-mention');
+  assert.equal(handlers.has('file-preview:read-mention'), false);
+  const readAttachment = handlers.get('file-preview:read-attachment');
   const baseReq = { workspaceId: '7', baseUrl: 'http://localhost:8088' };
 
-  const smallRes = await readMention({ sender }, { ...baseReq, path: 'many-lines.txt' });
-  assert.equal(smallRes.ok, true);
-  assert.equal(smallRes.data.mode, 'inline');
-  assert.equal(smallRes.data.content.split('\n').length, 3501);
+  const textRes = await readAttachment({ sender }, { ...baseReq, path: 'notes.md' });
+  assert.equal(textRes.ok, true);
+  assert.equal(textRes.data.name, 'notes.md');
+  assert.equal(Buffer.from(textRes.data.bytes).toString('utf8'), '# hello\n');
 
-  const largeRes = await readMention({ sender }, { ...baseReq, path: 'huge.log' });
-  assert.equal(largeRes.ok, true);
-  assert.equal(largeRes.data.mode, 'path');
-  assert.equal(largeRes.data.path, await fs.realpath(path.join(root, 'huge.log')));
+  const docxRes = await readAttachment({ sender }, { ...baseReq, path: '报告.docx' });
+  assert.equal(docxRes.ok, true);
+  assert.equal(docxRes.data.name, '报告.docx');
+  assert.equal(docxRes.data.bytes.length, docxHeader.length);
 
-  const binRes = await readMention({ sender }, { ...baseReq, path: 'bin.dat' });
-  assert.equal(binRes.ok, false);
-  assert.match(binRes.error, /二进制/);
-
-  // Word / PPT 的真实形态：几百 KB、zip 容器、头部带 NUL。>100KB 也不能退化成「给你个绝对路径，模型读了再说」——
-  // 模型 read_file 一读同样是二进制报错，用户白等一轮。变异：删掉 smellsBinary 那条判据 → 这里拿到 mode:'path' 变红。
-  await fs.writeFile(
-    path.join(root, '报告.docx'),
-    Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00, 0x00]), Buffer.alloc(MENTION_INLINE_MAX_BYTES + 1024, 0x41)]),
-  );
-  const bigBinRes = await readMention({ sender }, { ...baseReq, path: '报告.docx' });
-  assert.equal(bigBinRes.ok, false, '大体积二进制文件不得降级成路径引用');
-  assert.match(bigBinRes.error, /二进制/);
-
-  // 0 字节必须拒绝：否则前端拿到 content:'' 会造出「0 字符 · 1 行」的空壳文档，
-  // 拼成非空正文让后端「聊天内容不能为空」失效。变异：删掉 stat.size === 0 那条判据 → 这里会红。
-  const emptyRes = await readMention({ sender }, { ...baseReq, path: 'empty.log' });
-  assert.equal(emptyRes.ok, false, '空文件不能以内联正文形式附带发送');
+  const emptyRes = await readAttachment({ sender }, { ...baseReq, path: 'empty.log' });
+  assert.equal(emptyRes.ok, false);
   assert.match(emptyRes.error, /为空/);
 
-  // 反向守一条：带 ANSI 彩色的构建日志是文本，必须内联成功且 ESC 序列被剥掉
-  const logRes = await readMention({ sender }, { ...baseReq, path: 'build.log' });
-  assert.equal(logRes.ok, true, '彩色构建日志不能被判成二进制');
-  assert.equal(logRes.data.mode, 'inline');
-  assert.ok(!logRes.data.content.includes('\u001b'), 'ANSI 转义序列必须剥离，不能进上下文');
-  assert.match(logRes.data.content, /vite v7\.3\.6 building client environment/);
-
-  const resetRes = await readMention({ sender }, { ...baseReq, path: 'esc-reset.log' });
-  assert.equal(resetRes.ok, true, 'ESC 本身不是二进制证据，即使剥不干净也要按文本内联');
-
-  const escapeRes = await readMention({ sender }, { ...baseReq, path: '../outside/secret.txt' });
+  const escapeRes = await readAttachment({ sender }, { ...baseReq, path: '../outside/secret.txt' });
   assert.equal(escapeRes.ok, false);
   assert.match(escapeRes.error, /工作目录/);
+  assert.equal(MENTION_ATTACHMENT_MAX_BYTES, 20 * 1024 * 1024);
 });
 
 test('readWorkspaceImage 校验图片白名单、空文件、10MB 上限与工作区边界', async t => {

@@ -173,6 +173,7 @@ export const messages: MessageSchema = {
         read: '读取',
         // read_file 短名独立成「读取文件」：read 是 READ 分类标签，工具行借它只会读成「读取」
         fileRead: '读取文件',
+        docRead: '读取文档',
         write: '写入',
         // edit_file 的短名独立成「编辑文件」：write 是分类标签，工具行不能借它；短名统一 4 字
         fileEdit: '编辑文件',
@@ -918,6 +919,7 @@ export const messages: MessageSchema = {
         fileMentionTooLargeChars: '附带文件内容后总长度（{count} 字符）超过上限 {max}，请移除部分文件后重试',
         fileMentionImageTooMany: '附带图片总数超过上限（最多 {max} 张）',
         fileMentionImageUploadFailed: '图片 {name} 上传失败，请重试',
+        fileMentionAttachmentUploadFailed: '附件 {name} 上传失败，请重试',
         fileMentionTruncatedHint: '仅显示部分匹配项',
         fileMentionPartialHint: '搜索超时，结果可能不全',
         exitPlanTip: '点击退出 Plan 模式',
@@ -2286,6 +2288,7 @@ export const messages: MessageSchema = {
         read: 'Read',
         // read_file gets its own label: "read" is the READ category label and reads as a bare verb.
         fileRead: 'Read file',
+        docRead: 'Read document',
         write: 'Write',
         // edit_file gets its own label: "write" is the category label; tool rows keep 4-word names.
         fileEdit: 'Edit file',
@@ -3032,6 +3035,7 @@ export const messages: MessageSchema = {
         fileMentionTooLargeChars: 'Total length ({count} chars) with referenced files exceeds the {max} char limit',
         fileMentionImageTooMany: 'Total attached images exceed the limit ({max} max)',
         fileMentionImageUploadFailed: 'Failed to upload image {name}. Please try again',
+        fileMentionAttachmentUploadFailed: 'Failed to upload attachment {name}. Please try again',
         fileMentionTruncatedHint: 'Showing partial matches',
         fileMentionPartialHint: 'Search timed out; results may be incomplete',
         exitPlanTip: 'Click to exit Plan mode',

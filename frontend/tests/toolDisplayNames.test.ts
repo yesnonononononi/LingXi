@@ -22,6 +22,8 @@ test('每个固定工具都有完整名与渲染名', async () => {
   }
   // read_file 短名定稿为「读取文件」：READ 分类文案「读取」看不出在读什么
   assert.deepEqual({ ...resolveToolDisplayName(AgentToolName.ReadFile) }, { fullName: '读取文件', renderName: '读取文件' });
+  assert.deepEqual({ ...resolveToolDisplayName(AgentToolName.ReadDocument) }, { fullName: '读取文档', renderName: '读取文档' });
+  assert.equal(resolveToolCategory(AgentToolName.ReadDocument), TOOL_CATEGORY.READ);
   // load_memory 短名独立成「读取记忆」，不再复用 read_file 的「读取」
   assert.deepEqual({ ...resolveToolDisplayName(AgentToolName.LoadMemory) }, { fullName: '读取项目记忆', renderName: '读取记忆' });
   assert.equal(resolveToolCategory(AgentToolName.LoadMemory), TOOL_CATEGORY.READ);

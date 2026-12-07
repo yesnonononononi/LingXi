@@ -38,6 +38,7 @@ const KNOWN_TOOL_CATEGORY: Partial<Record<AgentToolName, string>> = {
   [AgentToolName.ManageCommand]: TOOL_CATEGORY.COMMAND,
   // 读取
   [AgentToolName.ReadFile]: TOOL_CATEGORY.READ,
+  [AgentToolName.ReadDocument]: TOOL_CATEGORY.READ,
   // 文件检索只读，与终端执行分属两类
   [AgentToolName.SearchFiles]: TOOL_CATEGORY.READ,
   [AgentToolName.LoadMemory]: TOOL_CATEGORY.READ,
@@ -187,6 +188,7 @@ export function isReadFileTool(toolName?: string | null): boolean {
  */
 const FILE_PATH_TARGET_TOOLS: ReadonlySet<string> = new Set([
   AgentToolName.ReadFile,
+  AgentToolName.ReadDocument,
   AgentToolName.EditFile,
   AgentToolName.WriteFile,
   AgentToolName.DeleteFile,
@@ -304,6 +306,7 @@ export function resolveToolMeta(input: ToolMetaInput): ToolMeta {
       break;
 
     case AgentToolName.ReadImage:
+    case AgentToolName.ReadDocument:
     case AgentToolName.GenerateImage:
     case AgentToolName.EditFile:
     case AgentToolName.WriteFile:

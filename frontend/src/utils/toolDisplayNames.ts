@@ -20,6 +20,7 @@ function defineToolName(chinese: string, english: string, renderKey: string): To
 export const TOOL_DISPLAY_NAMES: ReadonlyMap<AgentToolName, ToolDisplayName> = new Map([
   // read_file 短名独立成「读取文件」：READ 分类文案只有「读取」，光看动词分不出在读什么
   [AgentToolName.ReadFile, defineToolName('读取文件', 'Read file', 'tool.category.fileRead')],
+  [AgentToolName.ReadDocument, defineToolName('读取文档', 'Read document', 'tool.category.docRead')],
   // 检索文件内容的短名独立成「检索文件」，避免与记忆检索、工具检索在流式工具行上同文案
   [AgentToolName.SearchFiles, defineToolName('检索文件内容', 'Search file contents', 'tool.category.fileSearch')],
   // 记忆读取的渲染名独立成「读取记忆」，避免与 read_file 的「读取文件」只差宾语

@@ -36,7 +36,7 @@ import {useSidebarSessionSelection} from './useSidebarSessionSelection';
 import {StreamSessionRouter} from './streamSessionRouter';
 import {SessionEventStream, type StreamHealthState} from './sessionEventStream';
 import type {ChatCommand} from '../../services/dto/chat_command';
-import type {DraftImageRef} from '../../services/draft';
+import type {DraftImageRef, SessionAttachmentRef} from '../../services/draft';
 import {draftImageUrl, fetchDraftImageFile} from '../../services/draft';
 import {useDraftSession} from '../../composables/useDraftSession';
 import {useWorkspaceSwitch} from '../../composables/useWorkspaceSwitch';
@@ -585,6 +585,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     input: string,
     mode: ChatMode,
     draftImageIds: string[],
+    attachmentIds: string[] = [],
   ): ChatCommand => {
     return {
       input,
@@ -595,6 +596,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       agentId: Number(userConfig.agentId ?? 0),
       mode: toSubmitMode(mode),
       draftImageIds,
+      attachmentIds,
     };
   };
 
@@ -749,6 +751,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     _teamId?: string | number | null,
     agentId?: string | number | null,
     images: DraftImageRef[] | null = [],
+    attachments: SessionAttachmentRef[] = [],
     fromActiveQueue = false,
   ): Promise<boolean> => {
     if (preparingSend.value || executionControls.resending.value || executionControls.editTarget.value) return false;
@@ -757,6 +760,8 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     try {
       if (agentId != null) handleUpdateAgent(agentId);
       const draftImages = images ?? [];
+      const uploadedAttachments = attachments ?? [];
+      const displayText = text || uploadedAttachments.map(item => `[文档: ${item.name}]`).join('\n');
       // 1. 若当前会话未绑定，取（幂等建）草稿会话（拿权威雪花 id）
       const session = await ensureBoundSession();
       if (localActiveId.value !== requestedSessionId && requestedSessionId !== null) {
@@ -774,14 +779,14 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
         || (pendingQueue.snapshot.value?.entries.length ?? 0) > 0);
       // 点击即占位：从这一刻到快照回来之间，面板必须有一条「正在加入队列」的实物，
       // 否则用户面对的是空面板，纯靠 RTT 喂等待感。
-      if (expectQueued) pendingQueue.beginLocalEnqueue(text);
+      if (expectQueued) pendingQueue.beginLocalEnqueue(displayText);
       const showOptimistic = !expectQueued
         && !isSessionRunning(session.runStatus)
         && !pendingQueue.snapshot.value?.entries.length;
       // 乐观气泡的预览用服务端草稿图片地址：本地 objectURL 会随输入区清空被 revoke，
       // 气泡随即裂图；而草稿地址跨对账一直有效。
       const imageUrls = draftImages.map(image => draftImageUrl(session.id, image.id));
-      const optimistic = showOptimistic ? streamRouter.pushUserMessage(text, imageUrls) : undefined;
+      const optimistic = showOptimistic ? streamRouter.pushUserMessage(displayText, imageUrls) : undefined;
       hasOptimisticSend = !!optimistic;
       // 「用户刚发了消息」是明确意图，必须在这里贴底：乐观气泡是原地 push，messages 数组引用不变，
       // 下面那段 watch(displayedMessages) 收不到这次变化（它连「最后一条是 user」都判断不到）。
@@ -791,7 +796,12 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       // 2. 同步受理：先等该根会话订阅就绪（READY），再 POST /a/completion/commands。
       //    受理返回的 sessionId / turnId 是权威值，后续事件与历史都按 turnId 对齐。
       //    预期入队时这一步只做短等待（见 useChatSending.QUEUE_READY_TIMEOUT_MS）。
-      const command = buildCommand(text, mode, draftImages.map(image => image.id));
+      const command = buildCommand(
+        text,
+        mode,
+        draftImages.map(image => image.id),
+        uploadedAttachments.map(item => item.id),
+      );
       command.sessionId = session.id;
       const acceptance = await sending.handleSendMessage(command, {expectQueued});
       if (!acceptance) {
@@ -847,8 +857,10 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
    * 后端入队时按 id 取，前端不再重传一遍。</p>
    */
   const handleQueueMessage = (text: string, mode: ChatMode,
-                              agentId: string | number | null | undefined, images: DraftImageRef[]) =>
-    handleSendMessage(text, mode, null, agentId, images ?? [], true);
+                              agentId: string | number | null | undefined,
+                              images: DraftImageRef[],
+                              attachments: SessionAttachmentRef[] = []) =>
+    handleSendMessage(text, mode, null, agentId, images ?? [], attachments ?? [], true);
 
   /**
    * 编辑态提交：把输入框内容原位写回队列里的那一条（`PUT`）。
@@ -1419,6 +1431,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     draft,
     savingDraft: draft.saving,
     uploadDraftImage: draft.uploadImage,
+    uploadDraftAttachment: draft.uploadAttachment,
     clearDraftAfterSend: draft.clearAfterSend,
     saveDraftNow: draft.saveNow,
     /** 新建会话请求在途：界面据此禁用「新会话」入口，避免连点建出多条草稿。 */

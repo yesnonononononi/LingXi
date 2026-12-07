@@ -20,6 +20,10 @@ export interface ChatCommand {
   draftImageIds?: string[],
   imageUrl?: string[],
   /**
+   * 本次发送引用的会话文档/文本附件 id（上传接口返回，发送时在服务端提取全文内联）。
+   */
+  attachmentIds?: string[],
+  /**
    * 本次发送的幂等键：同一内容的失败重试必须复用同一个值。
    *
    * <p>服务端按它回放已受理的轮次，换键就等于新开一轮，历史里会出现两条相同提问。</p>

@@ -137,9 +137,12 @@ export interface MentionFileReadRequest {
   path: string;
 }
 
-export type MentionFileReadResult =
-  | { mode: 'inline'; path: string; content: string; encoding: string; size: number }
-  | { mode: 'path'; path: string; size: number };
+export interface WorkspaceAttachmentReadResult {
+  path: string;
+  name: string;
+  size: number;
+  bytes: Uint8Array;
+}
 
 export interface WorkspaceImageReadResult {
   path: string;

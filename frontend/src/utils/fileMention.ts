@@ -1,5 +1,5 @@
-export const MENTION_INLINE_MAX_BYTES = 100 * 1024;
 export const MENTION_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
+export const MENTION_ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024;
 
 export const MENTION_IMAGE_EXTENSIONS = new Set([
   '.png',
@@ -9,19 +9,20 @@ export const MENTION_IMAGE_EXTENSIONS = new Set([
   '.gif',
 ]);
 
-export type MentionFileKind = 'file' | 'image';
+export const MENTION_DOCUMENT_EXTENSIONS = new Set([
+  '.docx',
+  '.pptx',
+  '.xlsx',
+]);
+
+export type MentionFileKind = 'image' | 'document' | 'text';
 
 export interface MentionedWorkspaceFile {
   path: string;
   name: string;
   kind: MentionFileKind;
-}
-
-export interface MentionPathReference {
-  /** 提示词里展示用的路径：工作区引用给相对路径，上传进来的本地文件给文件名。 */
-  displayPath: string;
-  absolutePath: string;
-  size: number;
+  /** 本地选择器/拖拽直接拿到的 File；工作区 @ 引用则为空，发送时经主进程读字节再上传。 */
+  file?: File;
 }
 
 export interface FileMentionInputProbe {
@@ -30,11 +31,19 @@ export interface FileMentionInputProbe {
   isComposing?: boolean;
 }
 
+function extensionOf(filePath: string): string {
+  const dot = filePath.lastIndexOf('.');
+  return dot < 0 ? '' : filePath.slice(dot).toLowerCase();
+}
+
 /** 判断相对路径/文件名是否为支持直接随消息上传的图片格式。 */
 export function isSupportedMentionImage(filePath: string): boolean {
-  const dot = filePath.lastIndexOf('.');
-  if (dot < 0) return false;
-  return MENTION_IMAGE_EXTENSIONS.has(filePath.slice(dot).toLowerCase());
+  return MENTION_IMAGE_EXTENSIONS.has(extensionOf(filePath));
+}
+
+/** 判断相对路径/文件名是否为支持后端提取的 Office 文档格式。 */
+export function isSupportedMentionDocument(filePath: string): boolean {
+  return MENTION_DOCUMENT_EXTENSIONS.has(extensionOf(filePath));
 }
 
 /**
@@ -89,24 +98,19 @@ export function stripFileMentionTrigger(
   };
 }
 
-/** 为超过 100 KB 的文件生成绝对路径引用块。 */
-export function composeMentionPathBlocks(refs: MentionPathReference[]): string {
-  return refs
-    .map(ref => `[文件引用: ${ref.displayPath}]\n绝对路径: ${ref.absolutePath}（超过 100 KB，请按绝对路径按需读取）`)
-    .join('\n\n');
-}
-
-/** 本机绝对路径判据：Windows 盘符或 POSIX 开头斜杠（上传进来的路径只可能是这两种）。 */
+/** 本机绝对路径判据：Windows 盘符或 POSIX 开头斜杠。 */
 export function isAbsoluteLocalPath(path: string): boolean {
   return /^[A-Za-z]:[\\/]/.test(path) || path.startsWith('/');
 }
 
 /**
- * 从系统文件选择器拿到的文件属于哪一类：图片走草稿上传，其余一律按文本引用。
- *
- * <p>只有一个判据（扩展名）。二进制文件由主进程 `readMentionFile` 在发送时拒绝，
- * 前端不维护 MIME 白名单 —— 两套判据必然会分叉。</p>
+ * 文件三分类判据（扩展名唯一决定）：
+ * - 图片 → `'image'`（走草稿图片通道）
+ * - OOXML 文档（docx/pptx/xlsx）→ `'document'`（走附件上传，服务端 POI 提取）
+ * - 其余 → `'text'`（走附件上传，服务端按 UTF-8 校验或明确拒收）
  */
 export function classifyLocalFile(name: string): MentionFileKind {
-  return isSupportedMentionImage(name) ? 'image' : 'file';
+  if (isSupportedMentionImage(name)) return 'image';
+  if (isSupportedMentionDocument(name)) return 'document';
+  return 'text';
 }

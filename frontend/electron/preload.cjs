@@ -7,7 +7,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
    * <p>Electron 32 起渲染层的 `File.path` 已删除，路径只能由 preload 用 `webUtils.getPathForFile` 取；
    * 拿不到绝对路径就无法走「按路径读盘」的引用链路（文本文件附件的唯一入口）。</p>
    */
-  pathForFile: (file) => webUtils.getPathForFile(file),  pathForFile: (file) => webUtils.getPathForFile(file),
+  pathForFile: (file) => webUtils.getPathForFile(file),
   /**
    * 本机远程接入凭证（Bearer token）。
    *
@@ -23,8 +23,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   listPreviewDir: (request) => ipcRenderer.invoke('file-preview:list-dir', request),
   /** 工作区目录树筛选：按文件名递归搜索（忽略规则与目录树一致） */
   searchPreviewFiles: (request) => ipcRenderer.invoke('file-preview:search', request),
-  /** @ 引用发送前按统一方针读盘（<=100KB 内联文本，>100KB 返回绝对路径） */
-  readMentionFile: (request) => ipcRenderer.invoke('file-preview:read-mention', request),
+  /** @ 引用读取工作区文档/文本附件原始字节用于上传 */
+  readWorkspaceAttachment: (request) => ipcRenderer.invoke('file-preview:read-attachment', request),
   /** @ 引用读取工作区图片字节用于草稿图片上传 */
   readWorkspaceImage: (request) => ipcRenderer.invoke('file-preview:read-image', request),
   /** 设计原型落盘（仅限工作区 .lingxi/design/*.html） */

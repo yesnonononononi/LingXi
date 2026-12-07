@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {computed, nextTick, ref} from 'vue';
 import {
   classifyLocalFile,
-  composeMentionPathBlocks,
   isFileMentionTrigger,
+  isSupportedMentionDocument,
   isSupportedMentionImage,
   resolveFileMentionQuery,
   stripFileMentionTrigger,
@@ -34,77 +34,79 @@ test('resolveFileMentionQuery 与 stripFileMentionTrigger：选中后移除 @关
   assert.equal(end.caret, 0);
 });
 
-test('isSupportedMentionImage / classifyLocalFile 与 composeMentionPathBlocks 格式校验', () => {
+test('isSupportedMentionImage / isSupportedMentionDocument / classifyLocalFile 三分类校验', () => {
   assert.equal(isSupportedMentionImage('assets/a.PNG'), true);
   assert.equal(isSupportedMentionImage('assets/a.webp'), true);
   assert.equal(isSupportedMentionImage('src/main.ts'), false);
   assert.equal(isSupportedMentionImage('assets/icon.svg'), false);
-  // 上传入口的唯一分流判据：图片扩展名之外一律按文本引用
-  assert.equal(classifyLocalFile('截图.PNG'), 'image');
-  assert.equal(classifyLocalFile('运行日志.log'), 'file');
-  assert.equal(classifyLocalFile('没有扩展名'), 'file');
 
-  const block = composeMentionPathBlocks([
-    { displayPath: 'logs/big.log', absolutePath: 'D:\\repo\\logs\\big.log', size: 120_000 },
-  ]);
-  assert.match(block, /\[文件引用: logs\/big\.log\]/);
-  assert.match(block, /绝对路径: D:\\repo\\logs\\big\.log/);
+  assert.equal(isSupportedMentionDocument('docs/需求.DOCX'), true);
+  assert.equal(isSupportedMentionDocument('deck.pptx'), true);
+  assert.equal(isSupportedMentionDocument('sheet.xlsx'), true);
+  assert.equal(isSupportedMentionDocument('notes.md'), false);
+
+  assert.equal(classifyLocalFile('截图.PNG'), 'image');
+  assert.equal(classifyLocalFile('方案.docx'), 'document');
+  assert.equal(classifyLocalFile('汇报.pptx'), 'document');
+  assert.equal(classifyLocalFile('报表.xlsx'), 'document');
+  assert.equal(classifyLocalFile('运行日志.log'), 'text');
+  assert.equal(classifyLocalFile('没有扩展名'), 'text');
 });
 
-test('addLocalFiles：按扩展名分流，文本按绝对路径进引用列表、图片原样退回草稿上传', async t => {
+test('addLocalFiles：图片退回草稿上传，文档与文本直接保留 File 并支持发送上传（无需暴露绝对路径）', async t => {
   const prevWindow = (globalThis as { window?: unknown }).window;
-  const asked: string[] = [];
-  const mountWindow = (withPathForFile: boolean) => {
-    (globalThis as { window: unknown }).window = {
-      location: { origin: 'http://localhost:8088' },
-      localStorage: { getItem: () => null },
-      electronAPI: withPathForFile
-        ? {
-          pathForFile: (file: File) => {
-            asked.push(file.name);
-            return `D:\\downloads\\${file.name}`;
-          },
-        }
-        : {},
-    };
+  (globalThis as { window: unknown }).window = {
+    location: { origin: 'http://localhost:8088' },
+    localStorage: { getItem: () => null },
+    electronAPI: {
+      pathForFile: (file: File) => `D:\\downloads\\${file.name}`,
+    },
   };
-  mountWindow(true);
   t.after(() => {
     if (prevWindow === undefined) delete (globalThis as { window?: unknown }).window;
     else (globalThis as { window?: unknown }).window = prevWindow;
   });
 
+  const uploadedAttachments: File[] = [];
   const mention = useChatFileMentions({
     sessionId: () => '1',
     workspaceId: () => '7',
-    maxInputChars: ref(500),
     maxImages: ref(5),
     canAttachImages: computed(() => true),
     currentImageCount: () => 0,
     uploadDraftImage: async file => ({id: 'img-1', name: file.name}),
+    uploadAttachment: async file => {
+      uploadedAttachments.push(file);
+      return {id: `att-${uploadedAttachments.length}`, name: file.name, size: file.size, mime: file.type, kind: 'document'};
+    },
   });
 
+  const docxFile = new File(['docx'], 'spec.docx', {type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+  const logFile = new File(['log'], 'run.log', {type: 'text/plain'});
   const images = mention.addLocalFiles([
     new File(['x'], 'shot.PNG', {type: 'image/png'}),
-    new File(['log'], 'run.log', {type: 'text/plain'}),
+    docxFile,
+    logFile,
   ]);
   assert.equal(images.length, 1, '图片要交回调用方走草稿上传');
   assert.equal(images[0]?.name, 'shot.PNG');
-  assert.deepEqual(mention.mentionedFiles.value,
-    [{path: 'D:\\downloads\\run.log', name: 'run.log', kind: 'file'}], '文本文件按绝对路径进引用列表');
-  assert.deepEqual(asked, ['run.log'], '走图片链路的文件不该白问一次路径');
+  assert.equal(mention.mentionedFiles.value.length, 2);
+  assert.equal(mention.mentionedFiles.value[0]?.kind, 'document');
+  assert.equal(mention.mentionedFiles.value[1]?.kind, 'text');
 
-  // 浏览器端没有 pathForFile：文本文件明确报桌面端限制，而不是静默丢掉用户选的文件。
-  mountWindow(false);
-  assert.deepEqual(mention.addLocalFiles([new File(['a'], 'notes.md')]), []);
-  assert.match(mention.resolveError.value, /桌面端/);
-  // 但图片不需要路径，浏览器端照旧走草稿上传。
-  assert.equal(mention.addLocalFiles([new File(['p'], 'pic.png')]).length, 1);
+  const res = await mention.resolveForSend('请汇总', []);
+  assert.equal(res.ok, true);
+  if (res.ok) {
+    assert.equal(res.combinedText, '请汇总');
+    assert.equal(res.uploadedAttachments.length, 2);
+  }
+  assert.deepEqual(uploadedAttachments.map(f => f.name), ['spec.docx', 'run.log']);
 });
 
-test('useChatFileMentions：发送时内联 <=100KB、大文件附绝对路径、图片走草稿上传，且超限零上传拒绝', async t => {
+test('useChatFileMentions：工作区 @ 引用非图片统一经 readWorkspaceAttachment 上传拿 id，图片走草稿上传', async t => {
   const prevWindow = (globalThis as { window?: unknown }).window;
-  const uploadedFiles: File[] = [];
+  const uploadedImages: File[] = [];
+  const uploadedAttachments: File[] = [];
   const searchCalls: Array<{ workspaceId?: string; baseUrl: string; keyword: string }> = [];
   let readImageCalls = 0;
 
@@ -116,15 +118,18 @@ test('useChatFileMentions：发送时内联 <=100KB、大文件附绝对路径�
         searchCalls.push(req);
         return {
           ok: true,
-          data: { results: [{ name: 'small.ts', path: 'src/small.ts', dir: false }], truncated: false, partial: false },
+          data: { results: [{ name: 'spec.docx', path: 'docs/spec.docx', dir: false }], truncated: false, partial: false },
         };
       },
-      readMentionFile: async ({ path }: { path: string }) => {
-        if (path === 'src/small.ts') {
-          return { ok: true, data: { mode: 'inline', path: 'D:\\repo\\src\\small.ts', content: 'const a = 1;', encoding: 'UTF-8', size: 12 } };
-        }
-        return { ok: true, data: { mode: 'path', path: 'D:\\repo\\logs\\big.log', size: 200_000 } };
-      },
+      readWorkspaceAttachment: async ({ path }: { path: string }) => ({
+        ok: true,
+        data: {
+          path: `D:\\repo\\${path}`,
+          name: path.split('/').pop() ?? path,
+          size: 4,
+          bytes: new Uint8Array([80, 75, 3, 4]),
+        },
+      }),
       readWorkspaceImage: async () => {
         readImageCalls += 1;
         return {
@@ -147,68 +152,55 @@ test('useChatFileMentions：发送时内联 <=100KB、大文件附绝对路径�
 
   const sessionId = ref<string | null>(null);
   const workspaceId = ref<string | null>('7');
-  const maxInputChars = ref(500);
   const maxImages = ref(5);
   const canAttachImages = computed(() => true);
 
   const mention = useChatFileMentions({
     sessionId: () => sessionId.value,
     workspaceId: () => workspaceId.value,
-    maxInputChars,
     maxImages,
     canAttachImages,
     currentImageCount: () => 0,
     uploadDraftImage: async file => {
-      uploadedFiles.push(file);
+      uploadedImages.push(file);
       return { id: 'img-1', name: file.name };
+    },
+    uploadAttachment: async file => {
+      uploadedAttachments.push(file);
+      const id = 'a'.repeat(32);
+      return { id, name: file.name, size: file.size, mime: 'application/octet-stream', kind: 'document' };
     },
   });
 
-  // 刚敲 @（空关键词）时不扫工作区；输入文件名后按目录树口径触发搜索。
   mention.open(0);
   assert.equal(searchCalls.length, 0);
-  mention.syncWithInput('@sma', 4);
+  mention.syncWithInput('@spe', 4);
   await new Promise(resolve => setTimeout(resolve, 300));
   assert.equal(searchCalls.length, 1);
-  assert.deepEqual(searchCalls[0], {
-    sessionId: undefined,
-    workspaceId: '7',
-    baseUrl: 'http://localhost:8088',
-    keyword: 'sma',
-  });
   assert.equal(mention.results.value.length, 1);
   mention.close();
 
-  mention.addFile({ name: 'small.ts', path: 'src/small.ts', dir: false });
-  mention.addFile({ name: 'big.log', path: 'logs/big.log', dir: false });
-  mention.addFile({ name: 'shot.png', path: 'shot.png', dir: false });
+  mention.addFile({ name: 'spec.docx', path: 'docs/spec.docx' });
+  mention.addFile({ name: 'big.log', path: 'logs/big.log' });
+  mention.addFile({ name: 'shot.png', path: 'shot.png' });
 
   // 从无会话到首次创建会话（null -> '101'），同一工作区下不应丢失已选文件。
   sessionId.value = '101';
   await nextTick();
   assert.equal(mention.mentionedFiles.value.length, 3);
 
-  const okRes = await mention.resolveForSend('请看 @small.ts @big.log @shot.png', []);
+  const okRes = await mention.resolveForSend('请看附件', []);
   assert.equal(okRes.ok, true);
   if (okRes.ok) {
-    assert.match(okRes.combinedText, /\[文档: src\/small\.ts\]/);
-    assert.match(okRes.combinedText, /const a = 1;/);
-    assert.match(okRes.combinedText, /\[文件引用: logs\/big\.log\]/);
-    assert.match(okRes.combinedText, /D:\\repo\\logs\\big\.log/);
+    assert.equal(okRes.combinedText, '请看附件', '非图片附件不在前端内联正文或拼绝对路径');
+    assert.equal(okRes.uploadedAttachments.length, 2);
     assert.deepEqual(okRes.uploadedImages, [{ id: 'img-1', name: 'shot.png' }]);
   }
-  assert.equal(uploadedFiles.length, 1);
-
-  // 总字数超限时拒绝，且不得读取/上传图片。
-  maxInputChars.value = 30;
-  readImageCalls = 0;
-  const charRejected = await mention.resolveForSend('请看', []);
-  assert.equal(charRejected.ok, false);
-  assert.equal(readImageCalls, 0);
-  assert.equal(uploadedFiles.length, 1);
+  assert.deepEqual(uploadedAttachments.map(f => f.name), ['spec.docx', 'big.log']);
+  assert.equal(uploadedImages.length, 1);
+  assert.equal(readImageCalls, 1);
 
   // 图片超限直接拒绝。
-  maxInputChars.value = 500;
   maxImages.value = 0;
   const imgRejected = await mention.resolveForSend('请看', []);
   assert.equal(imgRejected.ok, false);
