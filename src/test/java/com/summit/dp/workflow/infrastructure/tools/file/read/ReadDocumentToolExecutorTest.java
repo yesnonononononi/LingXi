@@ -4,7 +4,6 @@ import com.summit.core.runtime.workspace.Workspace;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
-import com.summit.dp.workflow.application.chat.ChatInputRules;
 import com.summit.dp.workflow.infrastructure.document.*;
 import com.summit.runtime.workspace.LocalWorkspace;
 import org.apache.poi.xslf.usermodel.XMLSlideShow;
@@ -38,7 +37,7 @@ class ReadDocumentToolExecutorTest {
     ));
 
     private ReadDocumentToolExecutor executor() {
-        return new ReadDocumentToolExecutor(registry, new ChatInputRules(200_000));
+        return new ReadDocumentToolExecutor(registry);
     }
 
     @Test

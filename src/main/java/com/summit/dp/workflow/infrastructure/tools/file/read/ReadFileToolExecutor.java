@@ -9,12 +9,13 @@ import com.summit.core.runtime.workspace.WorkspaceFiles;
 import com.summit.core.tool.ConcurrentPolicy;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
-import com.summit.core.tool.ToolExecutor;
+import com.summit.dp.sandbox_security.application.FileRuleMatcher;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ReadFileRequest;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
+import com.summit.dp.workflow.infrastructure.tools.file.PathFileToolExecutor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Component;
@@ -56,7 +57,7 @@ import java.util.Objects;
     concurrentPolicy = ConcurrentPolicy.READ_ONLY,
     maxOutput = 3_000,
     timeout = 30L)
-public class ReadFileToolExecutor implements ToolExecutor {
+public class ReadFileToolExecutor implements PathFileToolExecutor {
     /** 超过这个体积的文本一律拒绝：一次读进上下文既撑爆预算，也读不完。 */
     private static final int MAX_BYTES = 4 * 1024 * 1024;
     /** 只看开头这一段判二进制，避免为判定扫全文件。 */
@@ -66,6 +67,12 @@ public class ReadFileToolExecutor implements ToolExecutor {
 
     public ReadFileToolExecutor(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
+    }
+
+    /** 只读打开文件。 */
+    @Override
+    public FileRuleMatcher.Operation fileOperation() {
+        return FileRuleMatcher.Operation.READ;
     }
 
     @Override

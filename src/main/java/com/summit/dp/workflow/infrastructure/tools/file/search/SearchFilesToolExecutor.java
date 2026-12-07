@@ -9,12 +9,13 @@ import com.summit.core.runtime.workspace.WorkspaceFiles;
 import com.summit.core.tool.ConcurrentPolicy;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
-import com.summit.core.tool.ToolExecutor;
+import com.summit.dp.sandbox_security.application.FileRuleMatcher;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.infrastructure.tools.arguments.SearchFilesRequest;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
+import com.summit.dp.workflow.infrastructure.tools.file.PathFileToolExecutor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Component;
@@ -66,9 +67,20 @@ import java.util.regex.PatternSyntaxException;
     concurrentPolicy = ConcurrentPolicy.READ_ONLY,
     maxOutput = 4_000,
     timeout = 60L)
-public class SearchFilesToolExecutor implements ToolExecutor {
+public class SearchFilesToolExecutor implements PathFileToolExecutor {
     /** 命中上限的硬顶：再多也只能挤掉后面的上下文，不如让模型收窄范围。 */
     private static final int MAX_RESULTS_LIMIT = 500;
+
+    /**
+     * 扫描目录属于只读访问。
+     *
+     * <p>{@code path} 在这里是目录而非文件，但拒绝清单同样要能挡住「不许读的目录」。</p>
+     */
+    @Override
+    public FileRuleMatcher.Operation fileOperation() {
+        return FileRuleMatcher.Operation.READ;
+    }
+
     private static final int DEFAULT_MAX_RESULTS = 100;
     /** 单文件超过这个体积就跳过：编码噪音与压缩产物里的匹配没有检索价值。 */
     private static final int MAX_FILE_BYTES = 1024 * 1024;

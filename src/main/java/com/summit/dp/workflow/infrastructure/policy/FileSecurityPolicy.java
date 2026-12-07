@@ -8,19 +8,23 @@ import com.summit.core.tool.ToolExecutionPolicy;
 import com.summit.dp.sandbox_security.application.FileRuleMatcher;
 import com.summit.dp.sandbox_security.domain.model.SecurityDecision;
 import com.summit.dp.toolcall.domain.model.ToolCallKeys;
-import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.workflow.infrastructure.tools.file.PathFileToolExecutor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.nio.file.Path;
-import java.util.Map;
 
 /**
  * 「文件安全」规则的执行侧接线：把文件工具调用翻译成「路径 + 读/写/删」，再交给规则裁决。
  *
  * <p>沙箱规格里只有「可写」标志，没有 denied 路径清单，规则表本来没有执行点；
  * 这里补上消费者，让界面上那三条描述真的生效。</p>
+ *
+ * <p><b>判据来自执行器自述</b>（{@link PathFileToolExecutor#fileOperation()}），本类不再持有
+ * 「工具名 → 读写删」的第二份清单。手写清单漏登记的代价是静默放行：{@code read_document}
+ * 就曾因此能读取被规则禁止的隐私文本文件。执行器实例由 {@code ToolDefinition} 直接给出，
+ * 新增路径型文件工具只要实现该接口就自动进入规则范围。</p>
  */
 @Component
 @RequiredArgsConstructor
@@ -28,15 +32,6 @@ public class FileSecurityPolicy implements ToolExecutionPolicy {
 
     private final ObjectMapper objectMapper;
     private final FileRuleMatcher matcher;
-
-    /** 工具名 → 该工具对文件做了什么。只登记路径型文件工具，其它工具一律不参与。 */
-    private static final Map<String, FileRuleMatcher.Operation> OPERATIONS = Map.of(
-            ToolCatalog.READ_FILE, FileRuleMatcher.Operation.READ,
-            ToolCatalog.SEARCH_FILES, FileRuleMatcher.Operation.READ,
-            ToolCatalog.READ_IMAGE, FileRuleMatcher.Operation.READ,
-            ToolCatalog.WRITE_FILE, FileRuleMatcher.Operation.WRITE,
-            ToolCatalog.EDIT_FILE, FileRuleMatcher.Operation.WRITE,
-            ToolCatalog.DELETE_FILE, FileRuleMatcher.Operation.DELETE);
 
     /**
      * 必须早于 {@code FileWriteApprovalPolicy}（-800）：被规则禁止的路径不该先弹一张越界审批卡，
@@ -52,9 +47,10 @@ public class FileSecurityPolicy implements ToolExecutionPolicy {
         if (execution == null || execution.getToolDefinition() == null) {
             return null;
         }
-        String toolName = execution.getToolDefinition().name() == null
-                ? null : execution.getToolDefinition().name().trim();
-        FileRuleMatcher.Operation operation = OPERATIONS.get(toolName);
+        if (!(execution.getToolDefinition().executor() instanceof PathFileToolExecutor tool)) {
+            return null;
+        }
+        FileRuleMatcher.Operation operation = tool.fileOperation();
         if (operation == null) {
             return null;
         }

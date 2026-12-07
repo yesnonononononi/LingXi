@@ -8,6 +8,7 @@ import com.summit.core.tool.ToolDefinition;
 import com.summit.core.tool.ToolExecutor;
 import com.summit.dp.workflow.infrastructure.tools.file.delete.DeleteFileToolExecutor;
 import com.summit.dp.workflow.infrastructure.tools.file.edit.EditFileToolExecutor;
+import com.summit.dp.workflow.infrastructure.tools.file.read.ReadDocumentToolExecutor;
 import com.summit.dp.workflow.infrastructure.tools.file.read.ReadFileToolExecutor;
 import com.summit.dp.workflow.infrastructure.tools.file.search.SearchFilesToolExecutor;
 import com.summit.dp.workflow.infrastructure.tools.file.write.WriteFileToolExecutor;
@@ -34,6 +35,7 @@ class StaticToolDeclarationContractTest {
         List<Class<? extends ToolExecutor>> executorTypes = List.of(
                 CommandToolDefinitionExecutor.class, ManageCommandToolExecutor.class,
                 EditFileToolExecutor.class, WriteFileToolExecutor.class, ReadFileToolExecutor.class,
+                ReadDocumentToolExecutor.class,
                 ReadImageToolExecutor.class,
                 RequireChoiceToolExecutor.class, CallSubAgentTool.class, PeekTeammateStateTool.class,
                 SendMailToAgentTool.class, CreatePlanTool.class,

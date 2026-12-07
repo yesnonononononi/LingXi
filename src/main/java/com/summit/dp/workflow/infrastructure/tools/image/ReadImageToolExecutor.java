@@ -13,10 +13,12 @@ import com.summit.core.runtime.workspace.Workspace;
 import com.summit.core.runtime.workspace.WorkspaceFiles;
 import com.summit.core.tool.*;
 import com.summit.dp.execution.ExecutionAttributes;
+import com.summit.dp.sandbox_security.application.FileRuleMatcher;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ReadImageRequest;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
+import com.summit.dp.workflow.infrastructure.tools.file.PathFileToolExecutor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Component;
@@ -59,7 +61,7 @@ import java.util.Map;
     concurrentPolicy = ConcurrentPolicy.READ_ONLY,
     maxOutput = 400,
     timeout = 20L)
-public class ReadImageToolExecutor implements ToolExecutor {
+public class ReadImageToolExecutor implements PathFileToolExecutor {
 
     /** 单图字节上限：再大就不是「看一眼」的场景了。 */
     static final long MAX_BYTES = 10L * 1024 * 1024;
@@ -73,6 +75,12 @@ public class ReadImageToolExecutor implements ToolExecutor {
         this.objectMapper = objectMapper;
         this.normalizer = normalizer;
         this.cache = cache;
+    }
+
+    /** 只读打开图片。 */
+    @Override
+    public FileRuleMatcher.Operation fileOperation() {
+        return FileRuleMatcher.Operation.READ;
     }
 
     @Override

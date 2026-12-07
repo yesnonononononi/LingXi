@@ -138,6 +138,23 @@
   "maxOutput" : 3000,
   "concurrentPolicy" : "READ_ONLY"
 }, {
+  "id" : "read_document",
+  "name" : "read_document",
+  "description" : "Read an Office document (.docx, .pptx, .xlsx) or UTF-8 text file and extract its plain text. A relative path resolves against the workspace root; paths outside the workspace require full access permission. Legacy OLE2 formats (.doc, .ppt, .xls) are not supported (ask the user to re-save as .docx/.pptx/.xlsx). For line-numbered reading of plain text files, prefer read_file.",
+  "schema" : {
+    "type" : "object",
+    "properties" : {
+      "path" : {
+        "type" : "string",
+        "description" : "Document path: a relative path resolves against the workspace root. A path outside the workspace is rejected unless the session runs with full access"
+      }
+    },
+    "required" : [ "path" ]
+  },
+  "timeout" : 30,
+  "maxOutput" : 3000,
+  "concurrentPolicy" : "READ_ONLY"
+}, {
   "id" : "read_image",
   "name" : "read_image",
   "description" : "Load one image from the workspace into your context so you can actually see it.\nThe pixels are not inside this result: you get image metadata now, and the image itself\narrives as a separate user message on your next turn, still within this same task.\nImages consume model input tokens.\nOnly PNG/JPEG/GIF/BMP are accepted.\n",

@@ -151,22 +151,28 @@ class CollaborationToolExposureTest {
         }
     }
 
+    /**
+     * 默认 Agent 应拿到的静态工具集：从 {@link ToolCatalog#DEFAULT_AGENT_TOOLS} 派生。
+     *
+     * <p>不逐字写死：这份期望本来就只是「基础工具集减去本会话无法落脚的部分」，
+     * 抄一份字面量只会让每次新增工具都变成修测试。本会话未绑定工作区，
+     * 四个项目 wiki 工具没有落脚点，由准入层剔除。</p>
+     */
+    private static List<String> expectedBasicTools() {
+        List<String> wikiTools = List.of(ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI,
+                ToolCatalog.WRITE_WIKI, ToolCatalog.EDIT_WIKI);
+        return ToolCatalog.DEFAULT_AGENT_TOOLS.stream()
+                .filter(name -> !wikiTools.contains(name))
+                .toList();
+    }
+
     @Test
     @DisplayName("默认 Agent（无团队无 Agent、未绑定工作区）：拿到基础工具集，项目 wiki 工具在准入层剔除")
     void defaultAgentGetsTheBasicTools() {
         AgentRequest request = request(null, null, ToolCatalog.DEFAULT_AGENT_TOOLS, REGISTERED, true);
 
-        assertEquals(List.of(ToolCatalog.EXECUTE_COMMAND, ToolCatalog.MANAGE_COMMAND, ToolCatalog.READ_FILE,
-                        ToolCatalog.SEARCH_FILES, ToolCatalog.WRITE_USER_MEMORY, ToolCatalog.EDIT_FILE,
-                        ToolCatalog.WRITE_FILE, ToolCatalog.DELETE_FILE,
-                        ToolCatalog.REQUIRE_CHOICE, ToolCatalog.CREATE_PLAN,
-                        ToolCatalog.CREATE_CHECKLIST, ToolCatalog.GET_CURRENT_CHECKLIST, ToolCatalog.GET_CHECKLIST,
-                        ToolCatalog.UPDATE_CHECKLIST_STEP, ToolCatalog.MODIFY_CHECKLIST, ToolCatalog.DELETE_CHECKLIST,
-                        ToolCatalog.CREATE_SCHEDULED_TASK, ToolCatalog.LIST_SCHEDULED_TASKS,
-                        ToolCatalog.UPDATE_SCHEDULED_TASK, ToolCatalog.DELETE_SCHEDULED_TASK),
-                request.getToolSpec().getToolList(),
-                "基础工具包含用户确认、审批计划、执行清单、定时任务、文件检索写入删除与用户记忆读写检索；"
-                        + "该会话未绑定工作区，四个项目 wiki 工具没有落脚点，准入层剔除；内核工具不进名单，协作工具不该出现");
+        assertEquals(expectedBasicTools(), request.getToolSpec().getToolList(),
+                "基础工具集减去无落脚点的项目 wiki 工具；内核工具不进名单，协作工具不该出现");
     }
 
     @Test
@@ -174,15 +180,7 @@ class CollaborationToolExposureTest {
     void defaultAgentWithoutMcpGetsExactlyTheBasicTools() {
         AgentRequest request = request(null, null, ToolCatalog.DEFAULT_AGENT_TOOLS, REGISTERED, false);
 
-        assertEquals(List.of(ToolCatalog.EXECUTE_COMMAND, ToolCatalog.MANAGE_COMMAND, ToolCatalog.READ_FILE,
-                        ToolCatalog.SEARCH_FILES, ToolCatalog.WRITE_USER_MEMORY, ToolCatalog.EDIT_FILE,
-                        ToolCatalog.WRITE_FILE, ToolCatalog.DELETE_FILE,
-                        ToolCatalog.REQUIRE_CHOICE, ToolCatalog.CREATE_PLAN,
-                        ToolCatalog.CREATE_CHECKLIST, ToolCatalog.GET_CURRENT_CHECKLIST, ToolCatalog.GET_CHECKLIST,
-                        ToolCatalog.UPDATE_CHECKLIST_STEP, ToolCatalog.MODIFY_CHECKLIST, ToolCatalog.DELETE_CHECKLIST,
-                        ToolCatalog.CREATE_SCHEDULED_TASK, ToolCatalog.LIST_SCHEDULED_TASKS,
-                        ToolCatalog.UPDATE_SCHEDULED_TASK, ToolCatalog.DELETE_SCHEDULED_TASK),
-                request.getToolSpec().getToolList());
+        assertEquals(expectedBasicTools(), request.getToolSpec().getToolList());
     }
 
     @Test

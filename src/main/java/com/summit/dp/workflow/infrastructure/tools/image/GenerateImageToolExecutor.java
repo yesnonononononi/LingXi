@@ -17,8 +17,10 @@ import com.summit.core.runtime.workspace.WorkspaceFiles;
 import com.summit.core.tool.*;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.model.application.service.ModelService;
+import com.summit.dp.sandbox_security.application.FileRuleMatcher;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.tools.application.port.ToolCatalog;
+import com.summit.dp.workflow.infrastructure.tools.file.PathFileToolExecutor;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Component;
@@ -62,7 +64,7 @@ import java.util.Map;
                 @ToolProperty(key = "count", value = @Value(type = ValueType.INTEGER, integerValue = @IntegerValue(enums = 1, defaultValue = 1),
                         description = "可不传，默认 1。每次仅生成一张图片，保存到 path 指定的文件。"))
         }, required = {"prompt", "path"}, additionalProperties = OptionalBoolean.FALSE), concurrentPolicy = ConcurrentPolicy.SERIAL_MUTATION, timeout = 360L, maxOutput = 700)
-public class GenerateImageToolExecutor implements ToolExecutor {
+public class GenerateImageToolExecutor implements PathFileToolExecutor {
     private final ObjectMapper mapper;
     private final ModelService models;
     private final ModelProviderRegistry<ImageModel> providers;
@@ -70,6 +72,17 @@ public class GenerateImageToolExecutor implements ToolExecutor {
     private final ImageCacheDirectory cache;
     private final ImageGenerationSpecValidator specifications;
     private final ReferenceImageLoader references;
+
+    /**
+     * 新写一个图片文件。
+     *
+     * <p>它不读任何源文件（参考图走独立参数），但目标路径仍是写操作：被规则禁止的目录
+     * 不该因为「工具名叫 generate」就被放进来。</p>
+     */
+    @Override
+    public FileRuleMatcher.Operation fileOperation() {
+        return FileRuleMatcher.Operation.WRITE;
+    }
 
     @Override
     public @NonNull ToolExecuteResult execute(ToolExecution execution) {

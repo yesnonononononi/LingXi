@@ -7,11 +7,13 @@ import com.summit.core.exception.OutWorkSpaceException;
 import com.summit.core.runtime.workspace.Workspace;
 import com.summit.core.runtime.workspace.WorkspaceFiles;
 import com.summit.core.tool.*;
+import com.summit.dp.sandbox_security.application.FileRuleMatcher;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
 import com.summit.dp.workflow.infrastructure.tools.arguments.WriteFileRequest;
+import com.summit.dp.workflow.infrastructure.tools.file.PathFileToolExecutor;
 import com.summit.dp.workflow.infrastructure.tools.file.FileEditRecorder;
 import com.summit.dp.workflow.infrastructure.tools.file.FileEditReport;
 import com.summit.dp.workflow.infrastructure.tools.file.FileMutation;
@@ -55,9 +57,15 @@ import java.nio.file.Path;
         concurrentPolicy = ConcurrentPolicy.SERIAL_MUTATION,
         maxOutput = 200,
         timeout = 30L)
-public class WriteFileToolExecutor implements ToolExecutor {
+public class WriteFileToolExecutor implements PathFileToolExecutor {
     private final ObjectMapper objectMapper;
     private final FileEditRecorder fileEditRecorder;
+
+    /** 新建或改写文件。 */
+    @Override
+    public FileRuleMatcher.Operation fileOperation() {
+        return FileRuleMatcher.Operation.WRITE;
+    }
 
     @Override
     public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {

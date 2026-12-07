@@ -12,12 +12,13 @@ import com.summit.core.runtime.workspace.WorkspaceFiles;
 import com.summit.core.tool.ConcurrentPolicy;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
-import com.summit.core.tool.ToolExecutor;
+import com.summit.dp.sandbox_security.application.FileRuleMatcher;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.infrastructure.tools.arguments.DeleteFileRequest;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
+import com.summit.dp.workflow.infrastructure.tools.file.PathFileToolExecutor;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
@@ -51,8 +52,14 @@ import java.util.Map;
     concurrentPolicy = ConcurrentPolicy.SERIAL_MUTATION,
     maxOutput = 200,
     timeout = 30L)
-public class DeleteFileToolExecutor implements ToolExecutor {
+public class DeleteFileToolExecutor implements PathFileToolExecutor {
     private final ObjectMapper objectMapper;
+
+    /** 删除文件。 */
+    @Override
+    public FileRuleMatcher.Operation fileOperation() {
+        return FileRuleMatcher.Operation.DELETE;
+    }
 
     @Override
     public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {

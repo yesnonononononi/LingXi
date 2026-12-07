@@ -10,14 +10,14 @@ import com.summit.core.runtime.workspace.Workspace;
 import com.summit.core.tool.ConcurrentPolicy;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
-import com.summit.core.tool.ToolExecutor;
+import com.summit.dp.sandbox_security.application.FileRuleMatcher;
 import com.summit.dp.shared.utils.UploadRules;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
-import com.summit.dp.workflow.application.chat.ChatInputRules;
 import com.summit.dp.workflow.infrastructure.document.DocumentExtractorRegistry;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ReadDocumentRequest;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
+import com.summit.dp.workflow.infrastructure.tools.file.PathFileToolExecutor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Component;
@@ -54,14 +54,33 @@ import java.util.Map;
     concurrentPolicy = ConcurrentPolicy.READ_ONLY,
     maxOutput = 3_000,
     timeout = 30L)
-public class ReadDocumentToolExecutor implements ToolExecutor {
+public class ReadDocumentToolExecutor implements PathFileToolExecutor {
+
+    /**
+     * 提取字符预算，与注解上的 {@code maxOutput = 3_000}（token）同源。
+     *
+     * <p>框架会按 token 估算把工具输出截到 {@code maxOutput}，中英混排大致 3 字符/token，
+     * 因此 9000 字符正好是「截断点附近」。用聊天输入上限（默认 20 万字符）当提取上限的话，
+     * 等于先让 POI 拼出 20 万字符的字符串、再被框架砍到 9000 字符 —— 中间那 19 万纯属白干，
+     * 还占着堆。要读更多请让调用方分段读取（本工具不做分页）。</p>
+     */
+    private static final int MAX_EXTRACT_CHARS = 9_000;
 
     private final DocumentExtractorRegistry extractorRegistry;
-    private final ChatInputRules chatInputRules;
 
-    public ReadDocumentToolExecutor(DocumentExtractorRegistry extractorRegistry, ChatInputRules chatInputRules) {
+    public ReadDocumentToolExecutor(DocumentExtractorRegistry extractorRegistry) {
         this.extractorRegistry = extractorRegistry;
-        this.chatInputRules = chatInputRules;
+    }
+
+    /**
+     * 只读打开文件。
+     *
+     * <p>必须与 {@link com.summit.dp.workflow.infrastructure.tools.file.read.ReadFileToolExecutor} 同判据：
+     * 两者都能读取 {@code TEXT_EXTENSIONS} 里的纯文本，少一处声明就等于给文件安全规则开一条旁路。</p>
+     */
+    @Override
+    public FileRuleMatcher.Operation fileOperation() {
+        return FileRuleMatcher.Operation.READ;
     }
 
     @Override
@@ -93,7 +112,7 @@ public class ReadDocumentToolExecutor implements ToolExecutor {
             if (!extractorRegistry.supports(ext)) {
                 return ToolExecuteResult.err("读取文档失败: 暂不支持的文档格式" + (ext.isEmpty() ? "" : ": ." + ext));
             }
-            String extracted = extractorRegistry.extract(target, ext, chatInputRules.maxChars());
+            String extracted = extractorRegistry.extract(target, ext, MAX_EXTRACT_CHARS);
             if (extracted == null || extracted.isBlank()) {
                 return ToolExecuteResult.success("文档未包含可提取的文本内容");
             }
