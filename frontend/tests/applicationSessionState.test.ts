@@ -14,16 +14,17 @@ const metadata = (version: number | string, isRead = false): SessionVO => ({
 });
 const turn = (): Promise<void> => new Promise(resolve => setImmediate(resolve));
 
-test('后台运行态始终可见，当前会话隐藏全部状态标记', () => {
+test('后台运行态与暂停态始终可见，当前会话隐藏全部状态标记', () => {
   for (const state of ['WAITING', 'COMPLETED', 'FAILED', 'RUNNING'] as const) {
     assert.equal(resolveSessionIndicator({ isRead: false, renderStatus: state }), state);
-    assert.equal(resolveSessionIndicator({ isRead: true, renderStatus: state }), state === 'RUNNING' ? 'RUNNING' : null);
+    assert.equal(resolveSessionIndicator({ isRead: true, renderStatus: state }), state === 'RUNNING' || state === 'WAITING' ? state : null);
     for (const isRead of [true, false]) {
       assert.equal(resolveSessionIndicator({ isRead, renderStatus: state }, true), null);
     }
   }
   assert.equal(resolveSessionIndicator({ isRead: false, renderStatus: null }), null);
   assert.equal(resolveSessionIndicator({ isRead: undefined, renderStatus: 'FAILED' }), null);
+  assert.equal(resolveSessionIndicator({ isRead: undefined, renderStatus: 'WAITING' }), 'WAITING');
 });
 
 test('根会话汇总所有子会话的运行图标，全部结束后恢复自身标记', () => {
@@ -233,6 +234,7 @@ test('实际侧栏的亮暗主题、工作区与历史列表均隐藏当前会�
     }));
     sessions.push({ id: 'read', title: '已读', isRead: true, renderStatus: 'FAILED' });
     sessions.find(session => session.renderStatus === 'RUNNING')!.isRead = true;
+    sessions.find(session => session.renderStatus === 'WAITING')!.isRead = true;
     for (const isDark of [false, true]) {
       for (const grouped of [false, true]) {
       for (const activeSessionId of [null, ...sessions.map(session => session.id)]) {
