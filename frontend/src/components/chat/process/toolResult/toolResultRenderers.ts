@@ -15,6 +15,7 @@ import type {ToolResultPayload} from '../../../../utils/toolResultPayload';
 import {AgentToolName} from '../../../../utils/toolNames';
 import CommandOutputResult from './CommandOutputResult.vue';
 import ChecklistResult from './ChecklistResult.vue';
+import DocumentResult from './DocumentResult.vue';
 import EditDiffResult from './EditDiffResult.vue';
 import FileDeleteResult from './FileDeleteResult.vue';
 import ImageResult from './ImageResult.vue';
@@ -26,6 +27,7 @@ export type ToolResultKind =
   | 'file-edit'
   | 'file-delete'
   | 'command'
+  | 'document'
   | 'image'
   | 'wiki'
   | 'checklist'
@@ -57,6 +59,8 @@ const TOOL_RESULT_KIND: Partial<Record<AgentToolName, ToolResultKind>> = {
   // 图片：read_image 走 images[]，generate_image 自带 previewUrl
   [AgentToolName.ReadImage]: 'image',
   [AgentToolName.GenerateImage]: 'image',
+  // 文档：read_document 分页读取 PDF / Office / 文本，剥离尾部模型提示
+  [AgentToolName.ReadDocument]: 'document',
   // 记忆 wiki：目录 / 命中列表 / 写入回执
   [AgentToolName.LoadMemory]: 'wiki',
   [AgentToolName.SearchWiki]: 'wiki',
@@ -106,6 +110,7 @@ export const TOOL_RESULT_COMPONENTS: Record<ToolResultKind, Component> = {
   'file-edit': EditDiffResult,
   'file-delete': FileDeleteResult,
   command: CommandOutputResult,
+  document: DocumentResult,
   image: ImageResult,
   wiki: WikiResult,
   checklist: ChecklistResult,

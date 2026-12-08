@@ -1,5 +1,6 @@
 package com.summit.dp.workflow.infrastructure.tools.arguments;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -12,8 +13,11 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class ReadDocumentRequest {
     private String path;
+    @JsonAlias("attachment_id")
     private String attachmentId;
+    @JsonAlias("start_page")
     private Integer startPage;
+    @JsonAlias("end_page")
     private Integer endPage;
     private String mode;
 }

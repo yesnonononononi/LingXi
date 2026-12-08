@@ -25,12 +25,31 @@ public class PdfIndexCardFormatter {
     }
 
     /**
-     * 排版索引卡。
+     * 格式化后的 PDF 索引卡结果：含拼入模型上下文的卡片正文与总页数。
+     *
+     * @param cardText   面向模型的索引卡文本
+     * @param totalPages PDF 总页数
+     */
+    public record FormattedPdfCard(String cardText, int totalPages) {
+    }
+
+    /**
+     * 排版索引卡（仅文本）。
      *
      * @param attachment 已定位的 PDF 附件
-     * @return 拼进用户消息正文的卡片文本
+     * @return 拼进模型用户消息正文的卡片文本
      */
     public String format(AttachmentFile attachment) {
+        return formatCard(attachment).cardText();
+    }
+
+    /**
+     * 排版索引卡并带回总页数，避免调用方重复解析 PDF 头信息。
+     *
+     * @param attachment 已定位的 PDF 附件
+     * @return 卡片文本与总页数
+     */
+    public FormattedPdfCard formatCard(AttachmentFile attachment) {
         PdfDocumentReader.PdfMetadata metadata = reader.inspect(attachment.path());
         String attachmentId = attachment.meta().id();
         StringBuilder sb = new StringBuilder();
@@ -53,7 +72,7 @@ public class PdfIndexCardFormatter {
                 sb.append(entry.title());
             }
         }
-        return sb.toString();
+        return new FormattedPdfCard(sb.toString(), metadata.totalPages());
     }
 
     /** 文件大小只用于让用户认出是哪份文件，取一位小数即可。 */

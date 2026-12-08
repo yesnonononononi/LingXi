@@ -15,7 +15,7 @@ const renderers = loadFromSrc('components/chat/process/toolResult/toolResultRend
 const {AgentToolName} = loadFromSrc('utils/toolNames.ts');
 
 /** 结果形态全集：新增形态必须同步这里，否则下面的覆盖断言会漏。 */
-const KINDS = ['file-edit', 'file-delete', 'command', 'image', 'wiki', 'checklist', 'text'];
+const KINDS = ['file-edit', 'file-delete', 'command', 'document', 'image', 'wiki', 'checklist', 'text'];
 
 test('组件表覆盖每一个结果形态，且没有多余键', () => {
   const mapped = Object.keys(renderers.TOOL_RESULT_COMPONENTS).sort();
@@ -52,6 +52,7 @@ test('抽样：编辑走 diff 形态，读文件与动态工具落文本兜底',
   assert.equal(renderers.resolveToolResultKind(AgentToolName.WriteFile), 'file-edit');
   assert.equal(renderers.resolveToolResultKind(AgentToolName.UpdateChecklistStep), 'checklist');
   assert.equal(renderers.resolveToolResultKind(AgentToolName.ExecuteCommand), 'command');
+  assert.equal(renderers.resolveToolResultKind(AgentToolName.ReadDocument), 'document');
 
   // 读文件结果不进界面、MCP 远端形状不可枚举 —— 两者都必须落兜底。
   assert.equal(renderers.resolveToolResultKind(AgentToolName.ReadFile), 'text');

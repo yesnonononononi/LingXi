@@ -55,8 +55,8 @@ public class RenderSyntaxPrompt {
             - 支持 png、jpg/jpeg/webp、gif、bmp、ico、svg、avif，单张不超过 16 MB。
             - 路径含空格同样写成 `%20`；反引号或代码块内不生效。
             - 只输出你确认存在、且确实要让用户看到的图片；不要编造路径，也不要用图片代替文字说明。
-
-            ## Mermaid 图表
+            
+            ## Mermaid 图表+
 
             - 用 ```mermaid 围栏书写，正文按 Mermaid 语法（flowchart / sequenceDiagram / classDiagram /
               stateDiagram / gantt / pie 等）。

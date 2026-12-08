@@ -255,6 +255,15 @@ const readLineRange = (args: Record<string, unknown>): string => {
   return `L${start ?? 1}-${end ?? t('tool.lineRange.end')}`;
 };
 
+/** PDF 分页范围（仅传 startPage/endPage 时显示，避免无页码参数时出噪音）。 */
+const readPageRange = (args: Record<string, unknown>): string => {
+  const start = intArg(args.startPage);
+  const end = intArg(args.endPage);
+  if (start === null && end === null) return '';
+  if (start !== null && (end === null || start === end)) return `P${start}`;
+  return `P${start ?? 1}-${end}`;
+};
+
 /** 解析工具展示所需的全部元数据 */
 export function resolveToolMeta(input: ToolMetaInput): ToolMeta {
   const args = toObject(input.args, {});
@@ -305,8 +314,13 @@ export function resolveToolMeta(input: ToolMetaInput): ToolMeta {
       description = target;
       break;
 
-    case AgentToolName.ReadImage:
     case AgentToolName.ReadDocument:
+      target = field('path');
+      description = target;
+      lineRange = readPageRange(args);
+      break;
+
+    case AgentToolName.ReadImage:
     case AgentToolName.GenerateImage:
     case AgentToolName.EditFile:
     case AgentToolName.WriteFile:
