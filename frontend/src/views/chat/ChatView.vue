@@ -252,12 +252,12 @@
                   <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-lx-accent opacity-75"></span>
                   <span class="relative inline-flex rounded-full h-2 w-2 bg-lx-accent"></span>
                 </span>
-                <span v-else class="flex items-center justify-center text-lx-muted dark:text-lx-tertiary">
-                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 14l-7 7m0 0l-7-7" />
+                <span v-else class="flex items-center justify-center shrink-0 text-lx-muted dark:text-lx-tertiary">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M19 9l-7 7-7-7" />
                   </svg>
                 </span>
-                <span>{{ t('chat.message.backToBottom') }}</span>
+                <span class="leading-none">{{ t('chat.message.backToBottom') }}</span>
               </button>
             </div>
           </transition>
