@@ -12,6 +12,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.io.IOException;
@@ -116,5 +117,12 @@ public class GlobalExceptionHandler {
         log.error("【全局异常处理】系统异常: {}", e.getMessage(), e);
         response.setStatus(HttpStatus.INTERNAL_SERVER_ERROR.value());
         return Result.error(500, "系统繁忙，请稍后再试");
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public Result<Void> handleExceededResources(MaxUploadSizeExceededException e, HttpServletResponse response){
+        log.error("【全局异常处理】资源超限: {}", e.getMessage(), e);
+        response.setStatus(HttpStatus.INTERNAL_SERVER_ERROR.value());
+        return Result.error( "上传资源大小超过最大限度");
     }
 }
