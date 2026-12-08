@@ -76,13 +76,15 @@ function lxCenter(el) {
 function lxLocate(rawRef, rawSelector) {
   if (rawRef) {
     const el = lxResolveRef(rawRef);
-    return el ? {el, error: ''} : {el: null, error: 'ref ' + rawRef + ' 已失效（页面可能已刷新或元素已移除），请重新调用 browser_query'};
+    return el
+      ? {el, staleRef: false, error: ''}
+      : {el: null, staleRef: true, error: 'ref ' + rawRef + ' 已失效（页面可能已刷新或元素已移除），请重新调用 browser_query'};
   }
-  if (!rawSelector) return {el: null, error: 'ref 与 selector 至少要给一个'};
+  if (!rawSelector) return {el: null, staleRef: false, error: 'ref 与 selector 至少要给一个'};
   try {
-    return {el: document.querySelector(rawSelector), error: ''};
+    return {el: document.querySelector(rawSelector), staleRef: false, error: ''};
   } catch (error) {
-    return {el: null, error: '选择器不合法: ' + rawSelector};
+    return {el: null, staleRef: false, error: '选择器不合法: ' + rawSelector};
   }
 }
 
@@ -96,18 +98,19 @@ function lxLocate(rawRef, rawSelector) {
 function lxLocateIndexed(rawRef, rawSelector, index) {
   if (rawRef) {
     const located = lxLocate(rawRef, '');
-    return {el: located.el, error: located.error, matchedCount: located.el ? 1 : 0};
+    return {el: located.el, staleRef: Boolean(located.staleRef), error: located.error, matchedCount: located.el ? 1 : 0};
   }
-  if (!rawSelector) return {el: null, error: 'ref 与 selector 至少要给一个', matchedCount: 0};
+  if (!rawSelector) return {el: null, staleRef: false, error: 'ref 与 selector 至少要给一个', matchedCount: 0};
   let nodes = [];
   try {
     nodes = Array.from(document.querySelectorAll(rawSelector));
   } catch {
-    return {el: null, error: '选择器不合法: ' + rawSelector, matchedCount: 0};
+    return {el: null, staleRef: false, error: '选择器不合法: ' + rawSelector, matchedCount: 0};
   }
   const picked = lxPickIndexed(nodes, index);
   return {
     el: picked.el,
+    staleRef: false,
     error: picked.el ? '' : '未找到匹配元素: ' + rawSelector,
     matchedCount: picked.matchedCount,
   };

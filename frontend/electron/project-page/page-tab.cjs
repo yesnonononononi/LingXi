@@ -333,9 +333,18 @@ function createTab(ctx, state, {url, background = false, options, ownerSessionId
         options.postData = post.data;
         options.extraHeaders = `Content-Type: ${post.contentType}${post.boundary ? '; boundary=' + post.boundary : ''}`;
       }
-      createTab(ctx, state, {url, background: details.disposition === 'background-tab', options});
+      const openedTab = createTab(ctx, state, {
+        url,
+        background: details.disposition === 'background-tab',
+        options,
+        ownerSessionId: tab.ownerSessionId,
+        openedByAgent: tab.openedByAgent,
+      });
       applyLayout(ctx, state);
       publish(state);
+      if (typeof tab.onChildTabOpened === 'function') {
+        tab.onChildTabOpened(openedTab);
+      }
     } catch (error) { fail(-301, error.message); }
     return {action: 'deny'};
   });

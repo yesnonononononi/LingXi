@@ -7,6 +7,7 @@
 
 const {normalizeBoolean, normalizeEnum, normalizeInt, normalizeText} = require('../args.cjs');
 const {TOOL_ERROR, toolError} = require('../errors.cjs');
+const {captureErrorBaseline, collectNewErrors, formatRecoveryHint} = require('../tool-hints.cjs');
 
 const MOUSE_BUTTONS = ['left', 'right', 'middle'];
 
@@ -36,6 +37,7 @@ module.exports = {
       index: {type: 'integer', minimum: 0, description: 'Zero-based index when multiple visible elements match. Defaults to 0.'},
       hoverOnly: {type: 'boolean', description: 'Move mouse over the element without clicking (triggers CSS :hover and mouseenter/mouseover for dropdown menus or tooltips). Defaults to false.'},
       waitForNavigation: {type: 'boolean', description: 'Wait briefly for a navigation started by this click before returning. Defaults to true.'},
+      returnSnapshot: {type: 'boolean', description: 'Return a compact interactive elements snapshot after clicking. Auto-enabled when the click triggers navigation unless explicitly set to false.'},
       tabId: {type: 'string', description: 'Optional tab ID. Defaults to the active tab.'},
     },
   },
@@ -58,6 +60,7 @@ module.exports = {
 
     const state = await host.acquireState();
     const tab = host.resolveTab(state, normalizeText(args.tabId));
+    const errBaseline = captureErrorBaseline(host, tab);
 
     const navWatch = shouldWaitNavigation && !shouldHoverOnly ? host.beginNavigationWatch(tab) : null;
     const result = await host.withAgentControl(tab, async () => {
@@ -112,11 +115,28 @@ module.exports = {
       return res;
     });
     if (!result || !result.ok) {
-      throw toolError(TOOL_ERROR.TARGET_NOT_FOUND, (result && result.error) || '点击元素失败');
+      if (navWatch) {
+        await navWatch.settle({silenceMs: 0, maxWaitMs: 0}).catch(() => undefined);
+      }
+      const code = result?.staleRef ? TOOL_ERROR.REF_STALE : TOOL_ERROR.TARGET_NOT_FOUND;
+      const hint = await formatRecoveryHint(host, tab);
+      throw toolError(code, ((result && result.error) || '点击元素失败') + hint);
     }
 
     // 监听必须在动作之前注册、在动作之后 settle：先 settle 就开始计时，会漏掉点击引发的导航
-    const navigation = navWatch ? await navWatch.settle() : null;
+    const silenceMs = result.nonNavControl ? 50 : 150;
+    const navigation = navWatch ? await navWatch.settle({silenceMs}) : null;
+    const openedTab = navigation?.openedTabId && typeof host.getTabById === 'function'
+      ? host.getTabById(state, navigation.openedTabId)
+      : null;
+    const wantSnapshot = args.returnSnapshot !== undefined
+      ? normalizeBoolean(args.returnSnapshot, false)
+      : Boolean(navigation && navigation.navigated);
+    const snapshotTarget = openedTab || tab;
+    const snapshot = wantSnapshot && typeof host.captureSnapshot === 'function'
+      ? await host.captureSnapshot(snapshotTarget)
+      : null;
+    const newErrors = collectNewErrors(host, tab, errBaseline);
     return {
       ...result,
       tabId: tab.id,
@@ -124,6 +144,14 @@ module.exports = {
       title: (navigation && navigation.title) || result.currentTitle || tab.title,
       loadState: (navigation && navigation.loadState) || tab.loadState,
       navigated: Boolean(navigation && navigation.navigated),
+      ...(navigation?.inPlace ? {inPlace: true} : {}),
+      ...(navigation?.openedTabId ? {
+        openedTabId: navigation.openedTabId,
+        openedUrl: navigation.openedUrl || openedTab?.url || '',
+        openedTitle: navigation.openedTitle || openedTab?.title || '',
+      } : {}),
+      ...(snapshot ? {snapshot} : {}),
+      ...(newErrors ? {newErrors} : {}),
     };
   },
 };

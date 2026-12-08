@@ -47,6 +47,25 @@ function reparentView(state, tab, parent) {
   tab.parent = parent;
 }
 
+/** 按缓存签名更新视图矩形与可见性，未变化时跳过无意义重排。 */
+function applyTabBounds(tab, bounds, visible) {
+  const parent = tab.parent || null;
+  const prev = tab._lastLayout;
+  const nextX = bounds ? bounds.x : (prev ? prev.x : 0);
+  const nextY = bounds ? bounds.y : (prev ? prev.y : 0);
+  const nextW = bounds ? bounds.width : (prev ? prev.width : 0);
+  const nextH = bounds ? bounds.height : (prev ? prev.height : 0);
+  if (prev
+    && prev.parent === parent
+    && prev.visible === visible
+    && (!bounds || (prev.x === nextX && prev.y === nextY && prev.width === nextW && prev.height === nextH))) {
+    return;
+  }
+  if (bounds) tab.view.setBounds(bounds);
+  tab.view.setVisible(visible);
+  tab._lastLayout = {parent, x: nextX, y: nextY, width: nextW, height: nextH, visible};
+}
+
 /**
  * 按面板矩形摆放原生视图；面板收起时把视图搬进幕后宿主窗口。
  *
@@ -69,10 +88,9 @@ function applyLayout(ctx, state) {
       tab.offstage = false;
       reparentView(state, tab, state.window);
       if (tab === fullscreenTab) {
-        tab.view.setBounds({x: 0, y: 0, width, height});
-        tab.view.setVisible(true);
+        applyTabBounds(tab, {x: 0, y: 0, width, height}, true);
       } else {
-        tab.view.setVisible(false);
+        applyTabBounds(tab, null, false);
       }
     }
     return;
@@ -93,17 +111,14 @@ function applyLayout(ctx, state) {
   for (const tab of state.tabs.values()) {
     tab.offstage = !panelVisible;
     if (!host) {
-      tab.view.setBounds({x, y, width: right - x, height: bottom - y});
-      tab.view.setVisible(Boolean(panelVisible && tab.id === state.activeTabId && tab.url && right > x && bottom > y));
+      applyTabBounds(tab, {x, y, width: right - x, height: bottom - y}, Boolean(panelVisible && tab.id === state.activeTabId && tab.url && right > x && bottom > y));
       continue;
     }
     reparentView(state, tab, host);
     if (panelVisible) {
-      tab.view.setBounds({x, y, width: right - x, height: bottom - y});
-      tab.view.setVisible(Boolean(tab.id === state.activeTabId && tab.url && right > x && bottom > y));
+      applyTabBounds(tab, {x, y, width: right - x, height: bottom - y}, Boolean(tab.id === state.activeTabId && tab.url && right > x && bottom > y));
     } else {
-      tab.view.setBounds({x: 0, y: 0, width: HIDDEN_VIEW_SIZE.width, height: HIDDEN_VIEW_SIZE.height});
-      tab.view.setVisible(true);
+      applyTabBounds(tab, {x: 0, y: 0, width: HIDDEN_VIEW_SIZE.width, height: HIDDEN_VIEW_SIZE.height}, true);
     }
   }
   if (state.bookmarksView && !panelVisible) {

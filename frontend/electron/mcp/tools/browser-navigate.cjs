@@ -7,6 +7,7 @@
 
 const {normalizeBoolean, normalizeEnum, normalizeInt, normalizeText} = require('../args.cjs');
 const {TOOL_ERROR, toolError} = require('../errors.cjs');
+const {captureErrorBaseline, collectNewErrors} = require('../tool-hints.cjs');
 
 const ACTIONS = ['goto', 'back', 'forward', 'reload'];
 const MAX_WAIT_MS = 30000;
@@ -24,6 +25,7 @@ module.exports = {
       newTab: {type: 'boolean', description: 'Force opening a brand-new tab. By default the current blank tab or an already-open tab with the same URL is reused, so repeated navigation never stacks duplicate pages. Defaults to false.'},
       waitUntilLoad: {type: 'boolean', description: 'Wait for page load completion. Defaults to true.'},
       waitTimeoutMs: {type: 'integer', minimum: 1, maximum: MAX_WAIT_MS, description: 'Load wait timeout in milliseconds (max 30000).'},
+      returnSnapshot: {type: 'boolean', description: 'Include a compact interactive elements snapshot with refs after load completes. Defaults to true when waitUntilLoad is true.'},
     },
     // url 只对 goto 必填：写成顶层 required 会让 back/forward/reload 被严格客户端拒掉，
     // 所以这条约束放在 run 里校验
@@ -34,14 +36,21 @@ module.exports = {
     const tabId = normalizeText(args.tabId);
     const waitUntilLoad = normalizeBoolean(args.waitUntilLoad, true);
     const waitTimeoutMs = normalizeInt(args.waitTimeoutMs, {fallback: 15000, min: 1, max: MAX_WAIT_MS});
+    const returnSnapshot = normalizeBoolean(args.returnSnapshot, waitUntilLoad);
 
     if (action !== 'goto') {
       const state = await host.acquireState();
       const tab = host.resolveTab(state, tabId);
+      const errBaseline = captureErrorBaseline(host, tab);
       return host.withAgentControl(tab, async () => {
         state.activeTabId = tab.id;
         host.navigateHistory(state, tab, action);
-        return this.describe(tab, action, waitUntilLoad ? await host.waitForTabLoad(tab, waitTimeoutMs) : null);
+        const loadResult = waitUntilLoad ? await host.waitForTabLoad(tab, waitTimeoutMs) : null;
+        const snapshot = returnSnapshot && loadResult?.loadState !== 'failed' && typeof host.captureSnapshot === 'function'
+          ? await host.captureSnapshot(tab)
+          : null;
+        const newErrors = collectNewErrors(host, tab, errBaseline);
+        return this.describe(tab, action, loadResult, snapshot, newErrors);
       });
     }
 
@@ -67,17 +76,22 @@ module.exports = {
       : (normalizeBoolean(args.newTab, false) ? host.createTab(state) : host.resolveOpenTarget(state, url));
     if (!tab.url) tab.openedByAgent = true;
 
+    const errBaseline = captureErrorBaseline(host, tab);
     return host.withAgentControl(tab, async () => {
       state.activeTabId = tab.id;
       const loadPromise = waitUntilLoad ? host.waitForTabLoad(tab, waitTimeoutMs) : null;
       host.loadUrl(state, tab, url);
       const loadResult = loadPromise ? await loadPromise : null;
-      return this.describe(tab, 'goto', loadResult);
+      const snapshot = returnSnapshot && loadResult?.loadState !== 'failed' && typeof host.captureSnapshot === 'function'
+        ? await host.captureSnapshot(tab)
+        : null;
+      const newErrors = collectNewErrors(host, tab, errBaseline);
+      return this.describe(tab, 'goto', loadResult, snapshot, newErrors);
     });
   },
 
-  /** 回给模型的状态摘要；加载结果是可选的（不等加载时只有当前状态）。 */
-  describe(tab, action, loadResult) {
+  /** 回给模型的状态摘要；加载结果与快照均为可选。 */
+  describe(tab, action, loadResult, snapshot = null, newErrors = null) {
     return {
       action,
       tabId: tab.id,
@@ -86,6 +100,8 @@ module.exports = {
       loadState: (loadResult && loadResult.loadState) || tab.loadState,
       errorCode: (loadResult && loadResult.errorCode) || tab.errorCode || 0,
       errorDescription: (loadResult && loadResult.errorDescription) || tab.errorDescription || '',
+      ...(snapshot ? {snapshot} : {}),
+      ...(newErrors ? {newErrors} : {}),
     };
   },
 };

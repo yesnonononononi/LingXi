@@ -11,7 +11,15 @@ let visibleNodes = [];
 
 if (args.rawRef) {
   const located = lxLocate(args.rawRef, '');
-  if (located.error) return {ok: false, error: located.error, matchedCount: 0, visibleCount: 0};
+  if (located.error) {
+    return {
+      ok: false,
+      error: located.error,
+      staleRef: Boolean(located.staleRef),
+      matchedCount: 0,
+      visibleCount: 0,
+    };
+  }
   el = located.el;
   matchedNodes = [el];
   visibleNodes = [el];
@@ -65,14 +73,23 @@ if (args.domFallback) {
   }
 }
 
+const tag = el.tagName.toLowerCase();
+const role = (el.getAttribute('role') || '').toLowerCase();
+const inputType = tag === 'input' ? (el.getAttribute('type') || 'text').toLowerCase() : '';
+const nonNavControl = ['checkbox', 'radio', 'switch', 'tab', 'option'].includes(role)
+  || tag === 'select'
+  || tag === 'textarea'
+  || (tag === 'input' && !['submit', 'button', 'image', 'reset'].includes(inputType));
+
 return {
   ok: true,
   hoverOnly: args.hoverOnly,
+  nonNavControl,
   centerX: center.x,
   centerY: center.y,
   matchedCount: matchedNodes.length,
   visibleCount: visibleNodes.length,
-  tag: el.tagName.toLowerCase(),
+  tag,
   id: el.id || '',
   className: typeof el.className === 'string' ? el.className : '',
   text: lxNormalizeText(el.innerText || el.textContent).slice(0, 120),

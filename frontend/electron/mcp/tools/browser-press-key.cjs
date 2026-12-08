@@ -9,6 +9,7 @@
  */
 
 const {normalizeText} = require('../args.cjs');
+const {TOOL_ERROR, toolError} = require('../errors.cjs');
 const {toInputKeyCode, normalizeModifiers} = require('../keymap.cjs');
 
 module.exports = {
@@ -39,26 +40,35 @@ module.exports = {
     const tab = host.resolveTab(state, normalizeText(args.tabId));
     const navWatch = keyCode === 'Return' || keyCode === 'Enter' ? host.beginNavigationWatch(tab) : null;
 
-    const result = await host.withAgentControl(tab, async () => {
-      if (rawRef || rawSelector) {
-        const focused = await host.runScript(tab, 'focus', {rawRef, rawSelector});
-        if (!focused || !focused.ok) {
-          throw toolError(TOOL_ERROR.TARGET_NOT_FOUND, (focused && focused.error) || '聚焦元素失败');
+    let result;
+    try {
+      result = await host.withAgentControl(tab, async () => {
+        if (rawRef || rawSelector) {
+          const focused = await host.runScript(tab, 'focus', {rawRef, rawSelector});
+          if (!focused || !focused.ok) {
+            const code = focused?.staleRef ? TOOL_ERROR.REF_STALE : TOOL_ERROR.TARGET_NOT_FOUND;
+            throw toolError(code, (focused && focused.error) || '聚焦元素失败');
+          }
         }
+        if (host.canSendInputEvent(tab) && host.isViewVisible(tab)) {
+          host.focusContents(tab);
+          host.sendKey(tab, keyCode, modifiers);
+          return {ok: true, key: rawKey, inputKeyCode: keyCode, modifiers, tabId: tab.id, url: tab.url, title: tab.title};
+        }
+        // 面板收起时原生视图不可见，sendInputEvent 会被吞掉：改走 CDP 派键，仍是一次可信输入
+        if (host.canCdpSendKey(tab)) {
+          await host.cdpSendKey(tab, rawKey, modifiers);
+          return {ok: true, key: rawKey, inputKeyCode: keyCode, modifiers, channel: 'cdp', tabId: tab.id, url: tab.url, title: tab.title};
+        }
+        const fallback = await host.runScript(tab, 'press-key-fallback', {key: rawKey, modifiers});
+        return {...fallback, key: rawKey, inputKeyCode: keyCode, modifiers, tabId: tab.id};
+      });
+    } catch (error) {
+      if (navWatch) {
+        await navWatch.settle({silenceMs: 0, maxWaitMs: 0}).catch(() => undefined);
       }
-      if (host.canSendInputEvent(tab) && host.isViewVisible(tab)) {
-        host.focusContents(tab);
-        host.sendKey(tab, keyCode, modifiers);
-        return {ok: true, key: rawKey, inputKeyCode: keyCode, modifiers, tabId: tab.id, url: tab.url, title: tab.title};
-      }
-      // 面板收起时原生视图不可见，sendInputEvent 会被吞掉：改走 CDP 派键，仍是一次可信输入
-      if (host.canCdpSendKey(tab)) {
-        await host.cdpSendKey(tab, rawKey, modifiers);
-        return {ok: true, key: rawKey, inputKeyCode: keyCode, modifiers, channel: 'cdp', tabId: tab.id, url: tab.url, title: tab.title};
-      }
-      const fallback = await host.runScript(tab, 'press-key-fallback', {key: rawKey, modifiers});
-      return {...fallback, key: rawKey, inputKeyCode: keyCode, modifiers, tabId: tab.id};
-    });
+      throw error;
+    }
 
     const navigation = navWatch ? await navWatch.settle() : null;
     return {

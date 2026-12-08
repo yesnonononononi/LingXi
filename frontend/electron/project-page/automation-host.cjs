@@ -18,7 +18,7 @@ const {
   DEFAULT_INTERACTIVE_SELECTOR,
   DEFAULT_SCREENSHOT_VIEWPORT,
   HIDDEN_VIEW_SIZE,
-  readPngDimensions,
+  readImageDimensions,
 } = require('./contract.cjs');
 const {snapshot, publish} = require('./preview-context.cjs');
 const {applyLayout} = require('./view-layout.cjs');
@@ -176,65 +176,176 @@ function waitUntilAgentResumed(tab) {
 }
 
 async function withAgentControl(tab, fn) {
-  await waitUntilAgentResumed(tab);
-  beginAgentControl(tab);
-  tab.agentDispatching = true;
+  const depth = Number(tab._agentControlDepth) || 0;
+  if (depth === 0) {
+    await waitUntilAgentResumed(tab);
+    beginAgentControl(tab);
+    tab.agentDispatching = true;
+  }
+  tab._agentControlDepth = depth + 1;
   try {
     return await fn();
   } finally {
-    tab.agentDispatching = false;
-    endAgentControl(tab);
+    tab._agentControlDepth = Math.max(0, (Number(tab._agentControlDepth) || 1) - 1);
+    if (tab._agentControlDepth === 0) {
+      tab.agentDispatching = false;
+      endAgentControl(tab);
+    }
   }
 }
 
-/** 观察一次动作是否引发导航：动作前注册监听，动作后 settle。 */
+/** 观察一次动作是否引发导航（含 SPA 页内导航与新开子标签）：动作前注册监听，动作后 settle。 */
 function beginNavigationWatch(tab) {
   const contents = tab.contents;
   if (!contents || contents.isDestroyed() || typeof contents.on !== 'function') {
     return {settle: async () => null};
   }
-  let sawStart = false;
-  const onStart = (_event, _url, _inPlace, mainFrame) => {
-    if (mainFrame) sawStart = true;
+  let sawFullNav = false;
+  let sawInPlaceNav = false;
+  let openedTab = null;
+  let settleHandler = null;
+
+  const onStart = (_event, _url, inPlace, mainFrame) => {
+    if (!mainFrame) return;
+    if (inPlace) {
+      sawInPlaceNav = true;
+    } else {
+      sawFullNav = true;
+    }
+    settleHandler?.();
   };
+  const onInPage = (_event, _url, mainFrame) => {
+    if (!mainFrame) return;
+    sawInPlaceNav = true;
+    settleHandler?.();
+  };
+  const prevChildHook = tab.onChildTabOpened;
+  const onChildOpened = childTab => {
+    openedTab = childTab;
+    settleHandler?.();
+  };
+  tab.onChildTabOpened = onChildOpened;
   contents.on('did-start-navigation', onStart);
+  contents.on('did-navigate-in-page', onInPage);
+
   return {
-    settle: ({silenceMs = 400, maxWaitMs = 5000} = {}) => new Promise(resolve => {
+    settle: ({silenceMs = 150, maxWaitMs = 5000} = {}) => new Promise(resolve => {
       let settled = false;
       let silenceTimer = null;
+      let inPlaceTimer = null;
       let hardTimer = null;
-      const onStop = () => {
-        if (sawStart) finish();
-      };
+      let childCleanup = null;
+
       const finish = () => {
         if (settled) return;
         settled = true;
         clearTimeout(silenceTimer);
+        clearTimeout(inPlaceTimer);
         clearTimeout(hardTimer);
         contents.removeListener('did-start-navigation', onStart);
+        contents.removeListener('did-navigate-in-page', onInPage);
         contents.removeListener('did-stop-loading', onStop);
-        resolve({url: tab.url, title: tab.title, loadState: tab.loadState, navigated: sawStart});
+        if (childCleanup) childCleanup();
+        if (tab.onChildTabOpened === onChildOpened) {
+          tab.onChildTabOpened = prevChildHook;
+        }
+        const result = {
+          url: tab.url,
+          title: tab.title,
+          loadState: tab.loadState,
+          navigated: sawFullNav || sawInPlaceNav || Boolean(openedTab),
+        };
+        if (sawInPlaceNav && !sawFullNav && !openedTab) {
+          result.inPlace = true;
+        }
+        if (openedTab) {
+          result.openedTabId = openedTab.id;
+          result.openedUrl = openedTab.url;
+          result.openedTitle = openedTab.title;
+        }
+        resolve(result);
       };
+
+      const onStop = () => {
+        if (sawFullNav) finish();
+      };
+
+      const watchOpenedChild = () => {
+        if (!openedTab || childCleanup) return;
+        clearTimeout(silenceTimer);
+        clearTimeout(inPlaceTimer);
+        const childContents = openedTab.contents;
+        if (!openedTab.isLoading || !childContents || typeof childContents.on !== 'function') {
+          finish();
+          return;
+        }
+        const onChildDone = () => finish();
+        const onChildFail = (_event, code, _desc, _url, mainFrame) => {
+          if (mainFrame && code !== -3) finish();
+        };
+        childContents.on('did-finish-load', onChildDone);
+        childContents.on('did-stop-loading', onChildDone);
+        childContents.on('did-fail-load', onChildFail);
+        childCleanup = () => {
+          if (typeof childContents.removeListener === 'function') {
+            childContents.removeListener('did-finish-load', onChildDone);
+            childContents.removeListener('did-stop-loading', onChildDone);
+            childContents.removeListener('did-fail-load', onChildFail);
+          }
+        };
+      };
+
+      settleHandler = () => {
+        if (openedTab) {
+          watchOpenedChild();
+          return;
+        }
+        if (sawFullNav) {
+          clearTimeout(inPlaceTimer);
+          return;
+        }
+        if (sawInPlaceNav && !inPlaceTimer) {
+          clearTimeout(silenceTimer);
+          inPlaceTimer = setTimeout(() => {
+            if (!sawFullNav && !openedTab) finish();
+          }, 40);
+        }
+      };
+
       contents.on('did-stop-loading', onStop);
-      // 动作后这段时间内没有任何主框架导航起头，就判定为「不导航」
-      silenceTimer = setTimeout(() => {
-        if (!sawStart) finish();
-      }, silenceMs);
+      if (openedTab) {
+        watchOpenedChild();
+      } else if (sawInPlaceNav && !sawFullNav) {
+        inPlaceTimer = setTimeout(() => {
+          if (!sawFullNav && !openedTab) finish();
+        }, 40);
+      } else if (!sawFullNav) {
+        // 动作后这段时间内没有任何主框架导航或新开标签起头，就判定为「不导航」
+        silenceTimer = setTimeout(() => {
+          if (!sawFullNav && !sawInPlaceNav && !openedTab) finish();
+        }, silenceMs);
+      }
       hardTimer = setTimeout(finish, maxWaitMs);
     }),
   };
 }
 
 /**
- * 截图：优先 CDP（可控视口、可整页），失败回退原生 capturePage。
+ * 截图：优先 CDP（可控视口、整页与有损压缩），失败回退原生 capturePage。
  *
  * @param tab 目标标签
- * @param options 视口与缩放要求
+ * @param options 视口、缩放与编码要求
  * @param nativeImage Electron nativeImage，用于缩放与量尺寸
  */
-async function captureScreenshot(tab, {maxWidth, viewportWidth, viewportHeight, fullPage} = {}, nativeImage) {
+async function captureScreenshot(
+  tab,
+  {maxWidth, viewportWidth, viewportHeight, fullPage, format = 'jpeg', quality = 80} = {},
+  nativeImage,
+) {
   const contents = tab.contents;
   if (!contents || contents.isDestroyed()) throw new Error('网页实例不可用');
+  const requestedFormat = format === 'png' || format === 'webp' ? format : 'jpeg';
+  const effectiveQuality = Number.isFinite(quality) ? Math.max(1, Math.min(100, Math.round(quality))) : 80;
   // 幕后（面板收起）时视图在屏幕外的宿主窗口里，没有合成帧可等，rAF 不会来。
   const offstage = Boolean(tab.offstage);
   const settleFrame = async () => {
@@ -246,10 +357,22 @@ async function captureScreenshot(tab, {maxWidth, viewportWidth, viewportHeight, 
   };
   const captureWidth = viewportWidth > 0 ? viewportWidth : HIDDEN_VIEW_SIZE.width;
   const captureHeight = viewportWidth > 0 ? viewportHeight : HIDDEN_VIEW_SIZE.height;
-  const needsOverride = viewportWidth > 0;
-  let pngBuffer = null;
+  const actualViewport = offstage
+    ? HIDDEN_VIEW_SIZE
+    : (typeof tab?.view?.getBounds === 'function' ? tab.view.getBounds() : null);
+  const sameViewport = Boolean(
+    actualViewport
+    && actualViewport.width === captureWidth
+    && actualViewport.height === captureHeight,
+  );
+  const needsOverride = viewportWidth > 0 && !sameViewport;
+  let imageBuffer = null;
   let finalSize = null;
-  const canUseCdp = (needsOverride || fullPage || offstage)
+  let actualFormat = requestedFormat;
+  let mimeType = requestedFormat === 'jpeg'
+    ? 'image/jpeg'
+    : (requestedFormat === 'webp' ? 'image/webp' : 'image/png');
+  const canUseCdp = (needsOverride || fullPage || offstage || requestedFormat === 'webp')
     && Boolean(contents.debugger && typeof contents.debugger.sendCommand === 'function');
   if (canUseCdp) {
     try {
@@ -266,10 +389,10 @@ async function captureScreenshot(tab, {maxWidth, viewportWidth, viewportHeight, 
             metricsOverridden = true;
             await settleFrame();
           }
-          return await dbg.sendCommand(
-            'Page.captureScreenshot',
-            fullPage ? {format: 'png', captureBeyondViewport: true} : {format: 'png'},
-          );
+          const captureParams = {format: requestedFormat};
+          if (requestedFormat !== 'png') captureParams.quality = effectiveQuality;
+          if (fullPage) captureParams.captureBeyondViewport = true;
+          return await dbg.sendCommand('Page.captureScreenshot', captureParams);
         } finally {
           if (metricsOverridden) {
             await dbg.sendCommand('Emulation.clearDeviceMetricsOverride').catch(() => undefined);
@@ -277,19 +400,25 @@ async function captureScreenshot(tab, {maxWidth, viewportWidth, viewportHeight, 
         }
       });
       if (cdpResult && typeof cdpResult.data === 'string' && cdpResult.data) {
-        pngBuffer = Buffer.from(cdpResult.data, 'base64');
+        imageBuffer = Buffer.from(cdpResult.data, 'base64');
         if (nativeImage && typeof nativeImage.createFromBuffer === 'function') {
-          let image = nativeImage.createFromBuffer(pngBuffer);
+          let image = nativeImage.createFromBuffer(imageBuffer);
           let size = image.getSize();
           if (Number.isFinite(maxWidth) && maxWidth > 0 && size.width > maxWidth) {
             image = image.resize({width: Math.round(maxWidth)});
             size = image.getSize();
-            pngBuffer = image.toPNG();
+            if (actualFormat === 'jpeg' && typeof image.toJPEG === 'function') {
+              imageBuffer = image.toJPEG(effectiveQuality);
+            } else {
+              imageBuffer = image.toPNG();
+              actualFormat = 'png';
+              mimeType = 'image/png';
+            }
           }
           if (size.width > 0 && size.height > 0) finalSize = size;
         }
         if (!finalSize) {
-          finalSize = readPngDimensions(pngBuffer) || {
+          finalSize = readImageDimensions(imageBuffer) || {
             width: captureWidth || DEFAULT_SCREENSHOT_VIEWPORT.width,
             height: captureHeight,
           };
@@ -297,23 +426,31 @@ async function captureScreenshot(tab, {maxWidth, viewportWidth, viewportHeight, 
       }
     } catch {
       // CDP 截图失败（如被外部 DevTools 占用）时回退到原生 capturePage
-      pngBuffer = null;
+      imageBuffer = null;
       finalSize = null;
     }
   }
-  if (!pngBuffer) {
+  if (!imageBuffer) {
     let image = await contents.capturePage();
     const size = image.getSize();
     if (Number.isFinite(maxWidth) && maxWidth > 0 && size.width > maxWidth) {
       image = image.resize({width: Math.round(maxWidth)});
     }
     finalSize = image.getSize();
-    pngBuffer = image.toPNG();
+    if (requestedFormat !== 'png' && typeof image.toJPEG === 'function') {
+      imageBuffer = image.toJPEG(effectiveQuality);
+      actualFormat = 'jpeg';
+      mimeType = 'image/jpeg';
+    } else {
+      imageBuffer = image.toPNG();
+      actualFormat = 'png';
+      mimeType = 'image/png';
+    }
   }
-  return {buffer: pngBuffer, width: finalSize.width, height: finalSize.height};
+  return {buffer: imageBuffer, width: finalSize.width, height: finalSize.height, format: actualFormat, mimeType};
 }
 
-async function saveScreenshot(buffer, savePath) {
+async function saveScreenshot(buffer, savePath, format = 'png') {
   if (savePath) {
     if (!path.isAbsolute(savePath)) throw new Error('savePath 必须是绝对路径');
     const target = path.normalize(savePath);
@@ -321,11 +458,12 @@ async function saveScreenshot(buffer, savePath) {
     await fs.promises.writeFile(target, buffer);
     return target;
   }
+  const ext = format === 'jpeg' ? 'jpg' : (format === 'webp' ? 'webp' : 'png');
   const dir = process.platform === 'win32' && process.env.PUBLIC
     ? path.join(process.env.PUBLIC, 'lingxi-browser-mcp')
     : path.join(os.tmpdir(), 'lingxi-browser-mcp');
   await fs.promises.mkdir(dir, {recursive: true});
-  const filePath = path.join(dir, `shot-${Date.now()}-${randomUUID().slice(0, 8)}.png`);
+  const filePath = path.join(dir, `shot-${Date.now()}-${randomUUID().slice(0, 8)}.${ext}`);
   await fs.promises.writeFile(filePath, buffer);
   return filePath;
 }
@@ -520,6 +658,35 @@ function createHost(ctx) {
     canDispatchMouse: tab => typeof tab?.contents?.sendInputEvent === 'function'
       || Boolean(tab?.contents?.debugger && typeof tab.contents.debugger.sendCommand === 'function'),
     dispatchMouse: (tab, options) => dispatchMouse(tab, options),
+    supportsObserveWait: true,
+    getTabById: (state, tabId) => state?.tabs?.get?.(tabId) || null,
+    withCdpSession: async (tab, fn) => {
+      const dbg = tab?.contents?.debugger;
+      if (!dbg || typeof dbg.sendCommand !== 'function') return fn();
+      return withDebugger(tab.contents, () => fn());
+    },
+    captureSnapshot: async (tab, {limit = 40} = {}) => {
+      const contents = tab?.contents;
+      if (!contents || contents.isDestroyed?.()) return null;
+      const canRun = typeof contents.executeJavaScriptInIsolatedWorld === 'function'
+        || typeof contents.executeJavaScript === 'function';
+      if (!canRun) return null;
+      try {
+        const res = await Promise.race([
+          runPageScript(contents, 'query', {
+            customSelector: '',
+            maxItems: limit,
+            defaultSelector: DEFAULT_INTERACTIVE_SELECTOR,
+            includeDetails: false,
+          }),
+          new Promise(resolve => setTimeout(() => resolve(null), 1500)),
+        ]);
+        if (!res || typeof res !== 'object' || !Array.isArray(res.elements)) return null;
+        return res;
+      } catch {
+        return null;
+      }
+    },
     beginNavigationWatch,
     captureScreenshot: (tab, options) => captureScreenshot(tab, options, ctx.deps.nativeImage),
     saveScreenshot,

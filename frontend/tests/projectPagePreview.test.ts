@@ -871,11 +871,13 @@ test('Agent browser_screenshot 默认通过 CDP 覆写标准桌面视口截图�
     },
   };
 
-  // 1. 默认截图：预览框仅 420x320，CDP 应临时覆写 1280x800 视口并清理，且不改变实际 view.bounds
+  // 1. 默认截图：预览框仅 420x320，CDP 应临时覆写 1280x800 视口并清理，默认输出 jpeg 80，且不改变实际 view.bounds
   const boundsBefore = {...view.bounds};
   const desktopShot = await h.registration.automation.screenshot({saveToTemp: false});
   assert.equal(desktopShot.width, 1280);
   assert.equal(desktopShot.height, 800);
+  assert.equal(desktopShot.format, 'jpeg');
+  assert.equal(desktopShot.images[0].mimeType, 'image/jpeg');
   assert.equal(capturePageCalls, 0);
   assert.equal(attached, false);
   assert.deepEqual(view.bounds, boundsBefore);
@@ -884,13 +886,38 @@ test('Agent browser_screenshot 默认通过 CDP 覆写标准桌面视口截图�
     ['Emulation.setDeviceMetricsOverride', 'Page.captureScreenshot', 'Emulation.clearDeviceMetricsOverride'],
   );
   assert.deepEqual(cdpCalls[0]!.params, {width: 1280, height: 800, deviceScaleFactor: 1, mobile: false});
-  assert.deepEqual(cdpCalls[1]!.params, {format: 'png'});
+  assert.deepEqual(cdpCalls[1]!.params, {format: 'jpeg', quality: 80});
 
-  // 2. fullPage=true 与自定义视口：应传 captureBeyondViewport: true
+  // 2. fullPage=true 与自定义视口 + 显式 format='png'：应传 captureBeyondViewport: true 且 format='png'
   cdpCalls.length = 0;
-  await h.registration.automation.screenshot({saveToTemp: false, viewportWidth: 1440, viewportHeight: 900, fullPage: true});
+  const fullPng = await h.registration.automation.screenshot({
+    saveToTemp: false,
+    viewportWidth: 1440,
+    viewportHeight: 900,
+    fullPage: true,
+    format: 'png',
+  });
+  assert.equal(fullPng.format, 'png');
+  assert.equal(fullPng.images[0].mimeType, 'image/png');
   assert.deepEqual(cdpCalls[0]!.params, {width: 1440, height: 900, deviceScaleFactor: 1, mobile: false});
   assert.deepEqual(cdpCalls[1]!.params, {format: 'png', captureBeyondViewport: true});
+
+  // 2.5 面板收起（offstage 1280x800）截默认 1280x800 时跳过冗余 setDeviceMetricsOverride；savePath 以 .png 结尾自动推导格式
+  cdpCalls.length = 0;
+  h.layout({visible: false, bounds: {x: 0, y: 0, width: 420, height: 320}});
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const fs = await import('node:fs');
+  const pngTarget = path.join(os.tmpdir(), `lingxi-shot-test-${Date.now()}.png`);
+  try {
+    const offstageShot = await h.registration.automation.screenshot({savePath: pngTarget});
+    assert.equal(offstageShot.format, 'png');
+    assert.deepEqual(cdpCalls.map(c => c.method), ['Page.captureScreenshot']);
+    assert.deepEqual(cdpCalls[0]!.params, {format: 'png'});
+  } finally {
+    fs.rmSync(pngTarget, {force: true});
+  }
+  h.layout({visible: true, bounds: {x: 0, y: 0, width: 420, height: 320}});
 
   // 3. viewportWidth=0 时保留当前预览框视口，直接走 capturePage
   cdpCalls.length = 0;
@@ -1341,4 +1368,270 @@ test('超时回归：空白新标签页 executeJavaScript 挂起时不阻塞 nav
   assert.equal(clickRes.ok, true);
   assert.equal(clickRes.channel, 'native');
   assert.ok(inputEvents.some(ev => ev.type === 'mouseDown' && ev.x === 150 && ev.y === 220));
+});
+
+test('SPA 页内导航快速结算、新开子标签继承会话并回报 openedTabId', async t => {
+  const h = createHarness(15000, true); t.after(() => h.registration.close());
+  h.invoke('sync');
+  h.layout({visible: true, bounds: {x: 0, y: 0, width: 800, height: 600}});
+
+  const nav = await h.registration.automation.navigate({
+    url: 'http://localhost:5173/spa',
+    sessionId: 's-spa',
+    waitUntilLoad: false,
+  });
+  const parentView = h.views[0]! as unknown as {
+    webContents: EventEmitter & {
+      url: string;
+      executeJavaScript: (code: string) => Promise<unknown>;
+      sendInputEvent?: (ev: Record<string, unknown>) => void;
+      open?: (details: Record<string, unknown>) => unknown;
+    };
+  };
+
+  // 1. SPA inPlace 导航：不得等待 5000ms 超时
+  parentView.webContents.sendInputEvent = ev => {
+    if (ev.type === 'mouseUp') {
+      parentView.webContents.url = 'http://localhost:5173/spa#/detail';
+      parentView.webContents.emit('did-start-navigation', {}, 'http://localhost:5173/spa#/detail', true, true);
+      parentView.webContents.emit('did-navigate-in-page', {}, 'http://localhost:5173/spa#/detail', true);
+    }
+  };
+  parentView.webContents.executeJavaScript = async code => {
+    if (code.includes('defaultSelector')) {
+      return {
+        url: parentView.webContents.url,
+        title: 'SPA Detail',
+        totalMatched: 1,
+        visibleCount: 1,
+        elements: [{ref: 'e1', tag: 'button', inViewport: true, text: '详情'}],
+        textExcerpt: 'Detail',
+        truncated: false,
+      };
+    }
+    return {ok: true, centerX: 30, centerY: 40, matchedCount: 1, visibleCount: 1, tag: 'a', currentUrl: parentView.webContents.url, currentTitle: 'SPA'};
+  };
+
+  const startedAt = Date.now();
+  const spaClick = await h.registration.automation.click({selector: '.spa-link', sessionId: 's-spa'});
+  const elapsed = Date.now() - startedAt;
+  assert.equal(spaClick.navigated, true);
+  assert.equal(spaClick.inPlace, true);
+  assert.ok(elapsed < 1000, `SPA 页内导航不应卡满 5s，实际耗时 ${elapsed}ms`);
+  assert.ok(spaClick.snapshot && spaClick.snapshot.elements[0].ref === 'e1');
+
+  // 2. 点击触发 target="_blank" 新开标签：新标签必须继承 ownerSessionId 并回报 openedTabId
+  parentView.webContents.sendInputEvent = ev => {
+    if (ev.type === 'mouseUp') {
+      parentView.webContents.open?.({url: 'https://example.com/child', disposition: 'foreground-tab'});
+    }
+  };
+  const popupClick = await h.registration.automation.click({selector: '.ext-link', sessionId: 's-spa'});
+  assert.equal(popupClick.navigated, true);
+  assert.ok(popupClick.openedTabId);
+  assert.notEqual(popupClick.openedTabId, nav.tabId);
+  assert.equal(popupClick.openedUrl, 'https://example.com/child');
+
+  // 其他会话不能操作该新开子标签（证明已继承 ownerSessionId）
+  await assert.rejects(
+    () => h.registration.automation.click({tabId: popupClick.openedTabId, x: 5, y: 5, sessionId: 'other-session'}),
+    /会话隔离拒绝/,
+  );
+  // 同会话可以正常列出并操作该子标签
+  const tabsForSpa = await h.registration.automation.listTabs({sessionId: 's-spa'});
+  assert.ok(tabsForSpa.tabs.some((tab: {id: string}) => tab.id === popupClick.openedTabId));
+});
+
+test('offstage 填表直走 CDP、ref 失效回传 REF_STALE、navigate/scroll/batch 附带紧凑快照与 CDP 会话复用', async t => {
+  const h = createHarness(15000, true); t.after(() => h.registration.close());
+  h.invoke('sync');
+  // 收起面板，进入 offstage 模式
+  h.layout({visible: false, bounds: {x: 0, y: 0, width: 400, height: 300}});
+
+  const navRes = await h.registration.automation.navigate({
+    url: 'http://localhost:5173/offstage',
+    sessionId: 's-off',
+    waitUntilLoad: true,
+  });
+  assert.equal(navRes.url, 'http://localhost:5173/offstage');
+
+  const view = h.views[0]! as unknown as {
+    webContents: EventEmitter & {
+      executeJavaScript: (code: string) => Promise<unknown>;
+      insertText?: (text: string) => Promise<void>;
+      focus?: () => void;
+      debugger?: {
+        isAttached: () => boolean;
+        attach: () => void;
+        detach: () => void;
+        sendCommand: (method: string, params?: Record<string, unknown>) => Promise<unknown>;
+      };
+    };
+  };
+
+  let nativeInsertCalls = 0;
+  let fillReadCalls = 0;
+  let attachCount = 0;
+  let detachCount = 0;
+  let attached = false;
+  const cdpCommands: Array<{method: string; params?: Record<string, unknown>}> = [];
+
+  view.webContents.focus = () => {};
+  view.webContents.insertText = async () => { nativeInsertCalls += 1; };
+  view.webContents.debugger = {
+    isAttached: () => attached,
+    attach: () => { attached = true; attachCount += 1; },
+    detach: () => { attached = false; detachCount += 1; },
+    sendCommand: async (method, params) => {
+      cdpCommands.push({method, params});
+      return {};
+    },
+  };
+  view.webContents.executeJavaScript = async code => {
+    if (code.includes('browser_fill 的页面侧预处理')) return {ok: true, handled: false, isEmptyBefore: true, valueLengthBefore: 0};
+    if (code.includes('browser_fill 的页面侧回读')) {
+      fillReadCalls += 1;
+      return {ok: true, tag: 'input', id: 'q', className: '', valueLength: 5};
+    }
+    if (code.includes('browser_query 的页面侧实现')) {
+      return {
+        url: 'https://example.com/offstage',
+        title: 'Offstage',
+        totalMatched: 1,
+        visibleCount: 1,
+        elements: [{ref: 'e1', tag: 'input', inViewport: true}],
+        textExcerpt: 'Hello',
+        truncated: false,
+      };
+    }
+    if (code.includes('browser_scroll 的页面侧实现')) {
+      return {ok: true, scrollTop: 300, scrollHeight: 1200, clientHeight: 800, atBottom: false, url: 'http://localhost:5173/offstage', title: 'Offstage'};
+    }
+    if (code.includes('读取当前焦点元素摘要')) {
+      return {tag: 'INPUT', id: 'q', isEditable: true, valueLength: 5};
+    }
+    return {ok: false, staleRef: true, error: 'ref e99 已失效'};
+  };
+
+  // 1. offstage fill 直走 CDP，不触发无效 native insertText，且只回读一次
+  const filled = await h.registration.automation.fill({selector: '#q', value: 'hello', sessionId: 's-off'});
+  assert.equal(filled.valueLength, 5);
+  assert.equal(nativeInsertCalls, 0);
+  assert.equal(fillReadCalls, 1);
+  assert.ok(cdpCommands.some(c => c.method === 'Input.insertText' && c.params?.text === 'hello'));
+
+  // 2. REF_STALE 错误码透传（click / fill / pressKey）
+  const staleErr = await h.registration.automation.click({ref: 'e99', sessionId: 's-off'}).catch(e => e);
+  assert.equal(staleErr.code, 'REF_STALE');
+  const stalePressErr = await h.registration.automation.pressKey({key: 'Enter', ref: 'e99', sessionId: 's-off'}).catch(e => e);
+  assert.equal(stalePressErr.code, 'REF_STALE');
+
+  // 3. scroll 支持 returnSnapshot: true
+  const scrolled = await h.registration.automation.scroll({direction: 'down', returnSnapshot: true, sessionId: 's-off'});
+  assert.equal(scrolled.scrollTop, 300);
+  assert.equal(scrolled.snapshot?.elements[0]?.ref, 'e1');
+
+  // 4. browser_batch 与 browser_type 复用单次 CDP attach/detach
+  attachCount = 0;
+  detachCount = 0;
+  cdpCommands.length = 0;
+  const batchRes = await h.registration.automation.batch({
+    sessionId: 's-off',
+    defaultDelayMs: 0,
+    snapshotAtEnd: true,
+    actions: [
+      {tool: 'browser_type', args: {text: 'abc', delayMs: 1}},
+      {tool: 'browser_press_key', args: {key: 'Enter'}},
+    ],
+  });
+  assert.equal(batchRes.ok, true);
+  assert.equal(attachCount, 1, 'offstage batch 内多步连续 CDP 操作只能 attach 一次');
+  assert.equal(detachCount, 1);
+  assert.equal(batchRes.snapshot?.elements[0]?.ref, 'e1');
+  assert.equal(attached, false);
+});
+
+test('browser_query 默认精简输出并包含滚动位置，includeDetails 开启完整字段；browser_wait 走 MutationObserver 观察路径', async () => {
+  const vm = await import('node:vm');
+  const req = createRequire(import.meta.url);
+  const {buildPageScript} = req('../electron/mcp/page-scripts.cjs');
+  const waitTool = req('../electron/mcp/tools/browser-wait.cjs');
+
+  // 1. 真实运行 query.js 验证精简字段与 scroll 元数据
+  const makeEl = (tag: string, props: Record<string, unknown> = {}) => ({
+    tagName: tag.toUpperCase(),
+    nodeType: 1,
+    id: props.id || '',
+    className: props.className || '',
+    disabled: Boolean(props.disabled),
+    value: props.value ?? '',
+    innerText: props.text || '',
+    textContent: props.text || '',
+    labels: [],
+    parentElement: null,
+    getAttribute: (name: string) => (props.attrs as Record<string, string> | undefined)?.[name] ?? null,
+    hasAttribute: (name: string) => Boolean((props.attrs as Record<string, string> | undefined)?.[name]),
+    getBoundingClientRect: () => ({left: 10, top: 20, right: 110, bottom: 50, width: 100, height: 30}),
+  });
+  const btn = makeEl('button', {id: 'save', className: 'px-4 py-2 bg-blue-500 text-white', text: '保存'});
+  const sandbox = {
+    window: {
+      innerWidth: 1280,
+      innerHeight: 800,
+      scrollY: 0,
+      location: {href: 'https://example.com/list'},
+      getComputedStyle: () => ({display: 'inline-block', visibility: 'visible', opacity: '1'}),
+    },
+    document: {
+      title: 'List',
+      documentElement: {clientWidth: 1280, clientHeight: 800, scrollTop: 120, scrollHeight: 2000},
+      scrollingElement: {scrollTop: 120, scrollHeight: 2000, clientHeight: 800},
+      body: {innerText: 'Header text body content'},
+      getElementById: (id: string) => (id === 'save' ? btn : null),
+      querySelectorAll: (sel: string) => (sel === '#save' ? [btn] : [btn]),
+    },
+    WeakRef,
+  };
+  const compactScript = buildPageScript('query', {
+    customSelector: '',
+    maxItems: 60,
+    defaultSelector: 'button',
+    includeDetails: false,
+  });
+  const compactRes = JSON.parse(JSON.stringify(await vm.runInNewContext(compactScript, sandbox)));
+  assert.equal(compactRes.elements[0].ref, 'e1');
+  assert.equal(compactRes.elements[0].className, undefined, '默认精简模式不应输出冗长 className');
+  assert.equal(compactRes.elements[0].role, undefined, '空字段不应序列化');
+  assert.deepEqual(compactRes.scroll, {y: 120, height: 2000, viewportHeight: 800, atBottom: false});
+
+  const detailScript = buildPageScript('query', {
+    customSelector: '',
+    maxItems: 60,
+    defaultSelector: 'button',
+    includeDetails: true,
+  });
+  const detailRes = JSON.parse(JSON.stringify(await vm.runInNewContext(detailScript, sandbox)));
+  assert.equal(detailRes.elements[0].className, 'px-4 py-2 bg-blue-500 text-white');
+  assert.equal(detailRes.elements[0].index, 0);
+
+  // 2. browser_wait 在支持 supportsObserveWait 的 host 上走 wait-observe，并在导航打断后自动续接
+  let observeCalls = 0;
+  const fakeTab = {id: 't1', url: 'https://example.com/loading', title: 'Loading'};
+  const observeHost = {
+    supportsObserveWait: true,
+    acquireState: async () => ({}),
+    resolveTab: () => fakeTab,
+    withAgentControl: async (_tab: unknown, fn: () => Promise<unknown>) => fn(),
+    sleep: async () => undefined,
+    runScript: async (_tab: unknown, name: string) => {
+      assert.equal(name, 'wait-observe');
+      observeCalls += 1;
+      if (observeCalls === 1) throw new Error('Execution context was destroyed');
+      return {matched: true, url: 'https://example.com/done', title: 'Done'};
+    },
+  };
+  const waitRes = await waitTool.run(observeHost, {selector: '.ready', timeoutMs: 5000});
+  assert.equal(waitRes.ok, true);
+  assert.equal(observeCalls, 2);
+  assert.equal(waitRes.url, 'https://example.com/done');
 });

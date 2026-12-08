@@ -135,6 +135,59 @@ function readPngDimensions(buffer) {
   return {width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20)};
 }
 
+/** 解析 JPEG SOF0/SOF1/SOF2 帧头尺寸。 */
+function readJpegDimensions(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 4 || buffer[0] !== 0xff || buffer[1] !== 0xd8) return null;
+  let offset = 2;
+  while (offset + 4 <= buffer.length) {
+    if (buffer[offset] !== 0xff) break;
+    const marker = buffer[offset + 1];
+    if (marker === 0xd9 || marker === 0xda) break;
+    if (marker === 0x00 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+      offset += 2;
+      continue;
+    }
+    const segLen = buffer.readUInt16BE(offset + 2);
+    if (segLen < 2 || offset + 2 + segLen > buffer.length) break;
+    if ((marker >= 0xc0 && marker <= 0xc3) || (marker >= 0xc5 && marker <= 0xc7)
+      || (marker >= 0xc9 && marker <= 0xcb) || (marker >= 0xcd && marker <= 0xcf)) {
+      if (offset + 9 <= buffer.length) {
+        return {height: buffer.readUInt16BE(offset + 5), width: buffer.readUInt16BE(offset + 7)};
+      }
+      break;
+    }
+    offset += 2 + segLen;
+  }
+  return null;
+}
+
+/** 解析 WebP VP8 / VP8L / VP8X 帧头尺寸。 */
+function readWebpDimensions(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 30) return null;
+  if (buffer.subarray(0, 4).toString('ascii') !== 'RIFF' || buffer.subarray(8, 12).toString('ascii') !== 'WEBP') {
+    return null;
+  }
+  const chunk = buffer.subarray(12, 16).toString('ascii');
+  if (chunk === 'VP8X' && buffer.length >= 30) {
+    const wMinus1 = buffer[24] | (buffer[25] << 8) | (buffer[26] << 16);
+    const hMinus1 = buffer[27] | (buffer[28] << 8) | (buffer[29] << 16);
+    return {width: wMinus1 + 1, height: hMinus1 + 1};
+  }
+  if (chunk === 'VP8 ' && buffer.length >= 30) {
+    return {width: buffer.readUInt16LE(26) & 0x3fff, height: buffer.readUInt16LE(28) & 0x3fff};
+  }
+  if (chunk === 'VP8L' && buffer.length >= 25) {
+    const bits = buffer.readUInt32LE(21);
+    return {width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1};
+  }
+  return null;
+}
+
+/** 读取 PNG / JPEG / WebP 图片尺寸。 */
+function readImageDimensions(buffer) {
+  return readPngDimensions(buffer) || readJpegDimensions(buffer) || readWebpDimensions(buffer);
+}
+
 /**
  * Agent 光晕是否处于激活态。
  *
@@ -171,6 +224,7 @@ module.exports = {
   normalizeGeneration,
   normalizeLayout,
   readPngDimensions,
+  readImageDimensions,
   isAgentGlowActive,
   isAgentShieldActive,
 };

@@ -198,7 +198,7 @@ test('MCP 页面脚本：每个脚本体注入后语法合法，evaluate 不含 
   const {buildEvaluateScript} = requireCjs('../electron/mcp/page-scripts.cjs');
   const scripts = [
     'query', 'click', 'fill-prepare', 'fill-read', 'fill-type', 'submit',
-    'focus', 'wait-check', 'scroll', 'press-key-fallback', 'raf-wait', 'active-element',
+    'focus', 'wait-check', 'wait-observe', 'scroll', 'press-key-fallback', 'raf-wait', 'active-element',
   ];
   for (const name of scripts) {
     const script = buildPageScript(name, {probe: 1});

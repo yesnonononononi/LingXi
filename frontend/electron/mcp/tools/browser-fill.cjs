@@ -7,6 +7,7 @@
 
 const {normalizeBoolean, normalizeInt, normalizeText} = require('../args.cjs');
 const {TOOL_ERROR, toolError} = require('../errors.cjs');
+const {captureErrorBaseline, collectNewErrors, formatRecoveryHint} = require('../tool-hints.cjs');
 
 module.exports = {
   name: 'browser_fill',
@@ -46,62 +47,95 @@ module.exports = {
 
     const state = await host.acquireState();
     const tab = host.resolveTab(state, normalizeText(args.tabId));
+    const errBaseline = submit ? captureErrorBaseline(host, tab) : null;
     const navWatch = submit ? host.beginNavigationWatch(tab) : null;
 
-    const result = await host.withAgentControl(tab, async () => {
-      const prepared = await host.runScript(tab, 'fill-prepare', target);
-      if (!prepared || !prepared.ok) {
-        throw toolError(TOOL_ERROR.TARGET_NOT_FOUND, (prepared && prepared.error) || '填充元素失败');
-      }
-      // select 由页面脚本直接改完值，原生输入通道对下拉无效
-      if (prepared.handled) return prepared;
+    let result;
+    try {
+      result = await host.withAgentControl(tab, async () => {
+        const prepared = await host.runScript(tab, 'fill-prepare', target);
+        if (!prepared || !prepared.ok) {
+          const code = prepared?.staleRef ? TOOL_ERROR.REF_STALE : TOOL_ERROR.TARGET_NOT_FOUND;
+          const hint = await formatRecoveryHint(host, tab);
+          throw toolError(code, ((prepared && prepared.error) || '填充元素失败') + hint);
+        }
+        // select 由页面脚本直接改完值，原生输入通道对下拉无效
+        if (prepared.handled) return prepared;
 
-      let read;
-      if (host.canInsertText(tab)) {
-        host.focusContents(tab);
-        if (clear && textValue === '') {
-          if (!prepared.isEmptyBefore) host.deleteContent(tab);
-        } else if (textValue !== '') {
-          await host.insertText(tab, textValue);
-        }
-        read = await host.runScript(tab, 'fill-read', target);
-        // 面板收起时 insertText 会被 Chromium 吞掉，回读为空就用 CDP 补一次
-        if (textValue !== '' && read && read.ok && read.valueLength === 0 && host.canCdpInsert(tab)) {
-          await host.cdpInsertText(tab, textValue);
-          read = await host.runScript(tab, 'fill-read', target);
-        }
-      } else {
-        read = await host.runScript(tab, 'fill-type', target);
-      }
-      if (!read || !read.ok) {
-        throw toolError(TOOL_ERROR.TARGET_NOT_FOUND, (read && read.error) || '填充元素失败');
-      }
-      if (submit) {
-        // 原生 Enter 已可触发表单提交；仅在无原生键盘通道时才退回脚本派发提交事件，避免重复触发非可信事件
-        let submittedViaNative = false;
+        let read;
         if (host.canInsertText(tab)) {
-          if (host.isViewVisible(tab)) {
-            host.pressEnter(tab);
-            submittedViaNative = true;
-          } else if (host.canCdpSendKey(tab)) {
-            await host.cdpSendKey(tab, 'Enter', []);
-            submittedViaNative = true;
+          const viewVisible = typeof host.isViewVisible === 'function' ? host.isViewVisible(tab) : true;
+          if (!viewVisible && host.canCdpInsert(tab)) {
+            if (clear && textValue === '') {
+              if (!prepared.isEmptyBefore) {
+                if (typeof host.canCdpSendKey === 'function' && host.canCdpSendKey(tab)) {
+                  await host.cdpSendKey(tab, 'Backspace', []);
+                } else {
+                  host.deleteContent(tab);
+                }
+              }
+            } else if (textValue !== '') {
+              await host.cdpInsertText(tab, textValue);
+            }
+            read = await host.runScript(tab, 'fill-read', target);
+          } else {
+            host.focusContents(tab);
+            if (clear && textValue === '') {
+              if (!prepared.isEmptyBefore) host.deleteContent(tab);
+            } else if (textValue !== '') {
+              await host.insertText(tab, textValue);
+            }
+            read = await host.runScript(tab, 'fill-read', target);
+            const minExpected = clear
+              ? 1
+              : (Number.isFinite(prepared.valueLengthBefore) ? prepared.valueLengthBefore + 1 : 1);
+            // 面板失焦导致原生 insertText 被吞或漏字时，用 CDP 补一次
+            if (textValue !== '' && read && read.ok && read.valueLength < minExpected && host.canCdpInsert(tab)) {
+              await host.cdpInsertText(tab, textValue);
+              read = await host.runScript(tab, 'fill-read', target);
+            }
+          }
+        } else {
+          read = await host.runScript(tab, 'fill-type', target);
+        }
+        if (!read || !read.ok) {
+          const code = read?.staleRef ? TOOL_ERROR.REF_STALE : TOOL_ERROR.TARGET_NOT_FOUND;
+          throw toolError(code, (read && read.error) || '填充元素失败');
+        }
+        if (submit) {
+          // 原生 Enter 已可触发表单提交；仅在无原生键盘通道时才退回脚本派发提交事件，避免重复触发非可信事件
+          let submittedViaNative = false;
+          if (host.canInsertText(tab)) {
+            if (host.isViewVisible(tab)) {
+              host.pressEnter(tab);
+              submittedViaNative = true;
+            } else if (host.canCdpSendKey(tab)) {
+              await host.cdpSendKey(tab, 'Enter', []);
+              submittedViaNative = true;
+            }
+          }
+          if (!submittedViaNative) {
+            await host.runScript(tab, 'submit', target);
           }
         }
-        if (!submittedViaNative) {
-          await host.runScript(tab, 'submit', target);
-        }
+        return read;
+      });
+    } catch (error) {
+      if (navWatch) {
+        await navWatch.settle({silenceMs: 0, maxWaitMs: 0}).catch(() => undefined);
       }
-      return read;
-    });
+      throw error;
+    }
 
     const navigation = navWatch ? await navWatch.settle() : null;
+    const newErrors = errBaseline ? collectNewErrors(host, tab, errBaseline) : null;
     return {
       ...result,
       tabId: tab.id,
       url: (navigation && navigation.url) || tab.url,
       title: (navigation && navigation.title) || tab.title,
       navigated: Boolean(navigation && navigation.navigated),
+      ...(newErrors ? {newErrors} : {}),
     };
   },
 };

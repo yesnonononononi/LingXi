@@ -8,6 +8,8 @@ const targetSelector = args.customSelector || args.defaultSelector;
 const nodes = Array.from(document.querySelectorAll(targetSelector));
 const viewportWidth = window.innerWidth || document.documentElement.clientWidth || 0;
 const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
+const includeDetails = Boolean(args.includeDetails);
+const needFullSelectorHint = includeDetails || Boolean(args.customSelector);
 
 /** 选择器是否唯一命中，用来判断能不能拿它当稳定 hint。 */
 const isUnique = sel => {
@@ -18,13 +20,13 @@ const isUnique = sel => {
   }
 };
 
-/** 逐级尝试 #id / data-testid / name / aria-label，最后退到三级标签路径。 */
-const buildSelectorHint = el => {
+/** 逐级尝试 #id / data-testid / name / aria-label；仅细节模式才回退三级标签路径。 */
+const buildSelectorHint = (el, full) => {
   const tag = el.tagName.toLowerCase();
   if (el.id) {
     const escapedId = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(el.id) : el.id;
     const idSel = '#' + escapedId;
-    if (isUnique(idSel)) return idSel;
+    if (document.getElementById(el.id) === el && isUnique(idSel)) return idSel;
   }
   const testId = el.getAttribute('data-testid') || el.getAttribute('data-test');
   if (testId) {
@@ -42,6 +44,7 @@ const buildSelectorHint = el => {
     const sel = tag + '[aria-label="' + lxEscapeAttr(ariaLabel) + '"]';
     if (isUnique(sel)) return sel;
   }
+  if (!full) return '';
   const parts = [];
   let current = el;
   for (let depth = 0; current && current.nodeType === 1 && depth < 3; depth++) {
@@ -121,28 +124,43 @@ for (let i = 0; i < ordered.length && items.length < args.maxItems; i++) {
   lxBindRef(refId, el);
   const tag = el.tagName.toLowerCase();
   const type = el.getAttribute('type') || '';
+  const role = el.getAttribute('role') || '';
+  const ariaLabel = el.getAttribute('aria-label') || '';
+  const label = resolveLabel(el);
+  const placeholder = el.getAttribute('placeholder') || '';
+  const href = el.getAttribute('href') || '';
+  const value = resolveValue(el, tag, type);
+  const text = lxNormalizeText(el.innerText || el.textContent).slice(0, 100);
+  const name = el.getAttribute('name') || '';
+  const selectorHint = buildSelectorHint(el, needFullSelectorHint);
   const ariaChecked = el.getAttribute('aria-checked');
   const ariaSelected = el.getAttribute('aria-selected');
   const ariaExpanded = el.getAttribute('aria-expanded');
+
   const item = {
     ref: refId,
-    index: items.length,
     tag,
-    role: el.getAttribute('role') || '',
-    id: el.id || '',
-    className: typeof el.className === 'string' ? el.className.trim() : '',
-    type,
-    name: el.getAttribute('name') || '',
-    placeholder: el.getAttribute('placeholder') || '',
-    ariaLabel: el.getAttribute('aria-label') || '',
-    label: resolveLabel(el),
-    href: el.getAttribute('href') || '',
-    value: resolveValue(el, tag, type),
-    disabled: Boolean(el.disabled || el.getAttribute('aria-disabled') === 'true'),
     inViewport,
-    selectorHint: buildSelectorHint(el),
-    text: lxNormalizeText(el.innerText || el.textContent).slice(0, 100),
   };
+  if (includeDetails) {
+    item.index = items.length;
+    if (typeof el.className === 'string' && el.className.trim()) {
+      item.className = el.className.trim();
+    }
+  }
+  if (role) item.role = role;
+  if (el.id) item.id = el.id;
+  if (type) item.type = type;
+  if (name) item.name = name;
+  if (placeholder) item.placeholder = placeholder;
+  if (label) item.label = label;
+  if (ariaLabel && ariaLabel !== label && ariaLabel !== text) item.ariaLabel = ariaLabel;
+  if (href) item.href = href.slice(0, 160);
+  if (value !== '') item.value = value;
+  if (text) item.text = text;
+  if (el.disabled || el.getAttribute('aria-disabled') === 'true') item.disabled = true;
+  if (selectorHint) item.selectorHint = selectorHint;
+
   if (tag === 'input' && (type === 'checkbox' || type === 'radio')) {
     item.checked = Boolean(el.checked);
   } else if (ariaChecked === 'true' || ariaChecked === 'false') {
@@ -153,12 +171,57 @@ for (let i = 0; i < ordered.length && items.length < args.maxItems; i++) {
   items.push(item);
 }
 
+/** 滚动后优先提取当前视口内可见文本，避免只看到页头。 */
+const extractViewportText = () => {
+  const root = document.body;
+  if (!root || typeof document.createTreeWalker !== 'function' || typeof NodeFilter === 'undefined') return '';
+  const parts = [];
+  let totalLen = 0;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let node = walker.nextNode();
+  while (node && totalLen < 1500) {
+    const parent = node.parentElement;
+    if (parent && !['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(parent.tagName)) {
+      const normalized = lxNormalizeText(node.nodeValue);
+      if (normalized) {
+        const rect = parent.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < viewportHeight) {
+          parts.push(normalized);
+          totalLen += normalized.length + 1;
+        }
+      }
+    }
+    node = walker.nextNode();
+  }
+  return parts.join(' ').slice(0, 1500);
+};
+
+const scrollRoot = document.scrollingElement || document.documentElement;
+const scrollY = Math.round((scrollRoot && scrollRoot.scrollTop) || window.scrollY || 0);
+const scrollHeight = Math.round((scrollRoot && scrollRoot.scrollHeight) || 0);
+const clientHeight = Math.round((scrollRoot && scrollRoot.clientHeight) || viewportHeight || 0);
+const atBottom = scrollHeight > 0 ? (scrollY + clientHeight >= scrollHeight - 2) : true;
+
+let textExcerpt = '';
+if (scrollY > 50) {
+  textExcerpt = extractViewportText();
+}
+if (!textExcerpt) {
+  textExcerpt = lxNormalizeText(document.body && document.body.innerText).slice(0, 1500);
+}
+
 return {
   url: window.location.href,
   title: document.title,
   totalMatched: nodes.length,
   visibleCount: ordered.length,
+  scroll: {
+    y: scrollY,
+    height: scrollHeight,
+    viewportHeight: clientHeight,
+    atBottom,
+  },
   elements: items,
-  textExcerpt: lxNormalizeText(document.body && document.body.innerText).slice(0, 1500),
+  textExcerpt,
   truncated: ordered.length > items.length,
 };

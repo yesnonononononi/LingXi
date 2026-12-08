@@ -2,7 +2,7 @@
  * browser_scroll：整页或指定容器按方向滚动。
  */
 
-const {normalizeEnum, normalizeInt, normalizeText} = require('../args.cjs');
+const {normalizeBoolean, normalizeEnum, normalizeInt, normalizeText} = require('../args.cjs');
 const {TOOL_ERROR, toolError} = require('../errors.cjs');
 
 const DIRECTIONS = ['down', 'up', 'top', 'bottom'];
@@ -18,6 +18,7 @@ module.exports = {
       direction: {type: 'string', enum: DIRECTIONS, description: 'Scroll direction. Defaults to down.'},
       amount: {type: 'integer', minimum: 1, maximum: MAX_SCROLL_PX, description: 'Optional pixel offset for up/down scrolling. Defaults to 80% of viewport height.'},
       selector: {type: 'string', description: 'Optional CSS selector of a target container or element to scroll.'},
+      returnSnapshot: {type: 'boolean', description: 'Include a compact interactive elements snapshot after scrolling. Defaults to false.'},
       tabId: {type: 'string', description: 'Optional tab ID. Defaults to the active tab.'},
     },
   },
@@ -25,14 +26,21 @@ module.exports = {
   async run(host, args) {
     const state = await host.acquireState();
     const tab = host.resolveTab(state, normalizeText(args.tabId));
-    const result = await host.withAgentControl(tab, () => host.runScript(tab, 'scroll', {
-      direction: normalizeEnum(args.direction, DIRECTIONS, 'down'),
-      px: normalizeInt(args.amount, {fallback: 0, min: 1, max: MAX_SCROLL_PX}),
-      selector: normalizeText(args.selector),
-    }));
-    if (!result || !result.ok) {
-      throw toolError(TOOL_ERROR.TARGET_NOT_FOUND, (result && result.error) || '滚动页面失败');
-    }
-    return {...result, tabId: tab.id};
+    const returnSnapshot = normalizeBoolean(args.returnSnapshot, false);
+    const {result, snapshot} = await host.withAgentControl(tab, async () => {
+      const scrollRes = await host.runScript(tab, 'scroll', {
+        direction: normalizeEnum(args.direction, DIRECTIONS, 'down'),
+        px: normalizeInt(args.amount, {fallback: 0, min: 1, max: MAX_SCROLL_PX}),
+        selector: normalizeText(args.selector),
+      });
+      if (!scrollRes || !scrollRes.ok) {
+        throw toolError(TOOL_ERROR.TARGET_NOT_FOUND, (scrollRes && scrollRes.error) || '滚动页面失败');
+      }
+      const snap = returnSnapshot && typeof host.captureSnapshot === 'function'
+        ? await host.captureSnapshot(tab)
+        : null;
+      return {result: scrollRes, snapshot: snap};
+    });
+    return {...result, tabId: tab.id, ...(snapshot ? {snapshot} : {})};
   },
 };

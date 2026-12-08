@@ -7,7 +7,12 @@
 
 const located = lxLocateIndexed(args.rawRef, args.selector, args.index);
 if (located.error) {
-  return {ok: false, error: located.error, matchedCount: located.matchedCount};
+  return {
+    ok: false,
+    error: located.error,
+    staleRef: Boolean(located.staleRef),
+    matchedCount: located.matchedCount,
+  };
 }
 const el = located.el;
 
@@ -30,7 +35,8 @@ if (el.tagName === 'SELECT') {
   return {ok: true, handled: true, ...lxDescribe(el)};
 }
 
-const isEmptyBefore = lxValueLength(el) === 0;
+const valueLengthBefore = lxValueLength(el);
+const isEmptyBefore = valueLengthBefore === 0;
 if (el.isContentEditable) {
   const range = document.createRange();
   range.selectNodeContents(el);
@@ -48,4 +54,4 @@ if (el.isContentEditable) {
   el.setSelectionRange(length, length);
 }
 
-return {ok: true, handled: false, isEmptyBefore};
+return {ok: true, handled: false, isEmptyBefore, valueLengthBefore};

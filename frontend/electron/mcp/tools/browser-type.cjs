@@ -75,18 +75,24 @@ module.exports = {
     const navWatch = submit || args.text.includes('\n') ? host.beginNavigationWatch(tab) : null;
 
     const activeElement = await host.withAgentControl(tab, async () => {
-      host.focusContents(tab);
-      const lines = args.text.replace(/\r\n/g, '\n').split('\n');
-      for (let i = 0; i < lines.length; i += 1) {
-        await dispatchSegment(host, tab, lines[i], delayMs);
-        if (i < lines.length - 1) {
+      const willUseCdp = typeof host.withCdpSession === 'function'
+        && ((delayMs > 0 && host.canCdpSendKey(tab))
+          || (!host.isViewVisible(tab) && (host.canCdpInsert(tab) || host.canCdpSendKey(tab))));
+      const runType = async () => {
+        host.focusContents(tab);
+        const lines = args.text.replace(/\r\n/g, '\n').split('\n');
+        for (let i = 0; i < lines.length; i += 1) {
+          await dispatchSegment(host, tab, lines[i], delayMs);
+          if (i < lines.length - 1) {
+            await dispatchEnter(host, tab);
+          }
+        }
+        if (submit) {
           await dispatchEnter(host, tab);
         }
-      }
-      if (submit) {
-        await dispatchEnter(host, tab);
-      }
-      return typeof host.readActiveElement === 'function' ? host.readActiveElement(tab) : null;
+        return typeof host.readActiveElement === 'function' ? host.readActiveElement(tab) : null;
+      };
+      return willUseCdp ? host.withCdpSession(tab, runType) : runType();
     });
 
     const navigation = navWatch ? await navWatch.settle() : null;

@@ -41,25 +41,53 @@ module.exports = {
 
       const startedAt = Date.now();
       const deadline = startedAt + maxWait;
-      while (Date.now() < deadline) {
-        const status = await host.runScript(tab, 'wait-check', {rawSelector, rawText});
-        if (status && status.error) {
-          throw toolError(TOOL_ERROR.INVALID_ARGUMENT, status.error);
+      if (host.supportsObserveWait) {
+        while (Date.now() < deadline) {
+          const remainingMs = Math.max(1, deadline - Date.now());
+          let status = null;
+          try {
+            status = await host.runScript(tab, 'wait-observe', {rawSelector, rawText, timeoutMs: remainingMs});
+          } catch {
+            // 页面在等待期间发生导航导致脚本上下文销毁时，在剩余预算内重新挂接观察
+            if (Date.now() >= deadline) break;
+            await host.sleep(Math.min(100, Math.max(1, deadline - Date.now())));
+            continue;
+          }
+          if (status && status.error) {
+            throw toolError(TOOL_ERROR.INVALID_ARGUMENT, status.error);
+          }
+          if (status && status.matched) {
+            return {
+              ok: true,
+              waitedMs: Date.now() - startedAt,
+              tabId: tab.id,
+              url: status.url || tab.url,
+              title: status.title || tab.title,
+            };
+          }
+          break;
         }
-        if (status && status.matched) {
-          return {
-            ok: true,
-            waitedMs: Date.now() - startedAt,
-            tabId: tab.id,
-            url: status.url || tab.url,
-            title: status.title || tab.title,
-          };
+      } else {
+        while (Date.now() < deadline) {
+          const status = await host.runScript(tab, 'wait-check', {rawSelector, rawText});
+          if (status && status.error) {
+            throw toolError(TOOL_ERROR.INVALID_ARGUMENT, status.error);
+          }
+          if (status && status.matched) {
+            return {
+              ok: true,
+              waitedMs: Date.now() - startedAt,
+              tabId: tab.id,
+              url: status.url || tab.url,
+              title: status.title || tab.title,
+            };
+          }
+          await host.sleep(POLL_INTERVAL_MS);
         }
-        await host.sleep(POLL_INTERVAL_MS);
       }
       throw toolError(
         TOOL_ERROR.WAIT_TIMEOUT,
-        `等待超时（${maxWait}ms）未满足条件: ${rawSelector || rawText}。`
+        `等待超时（${maxWait}ms）未满足条件: ${rawSelector || rawText}（当前页: ${tab.url || '未知'}）。`
           + '可以先 browser_screenshot 或 browser_query 看看页面停在哪一步',
       );
     });

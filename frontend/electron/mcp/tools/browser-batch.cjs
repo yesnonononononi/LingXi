@@ -31,7 +31,8 @@ module.exports = {
         },
       },
       stopOnError: {type: 'boolean', description: 'Stop immediately if any step fails. Defaults to true.'},
-      defaultDelayMs: {type: 'integer', minimum: 0, maximum: MAX_DELAY_MS, description: 'Delay in milliseconds between consecutive steps. Defaults to 100.'},
+      defaultDelayMs: {type: 'integer', minimum: 0, maximum: MAX_DELAY_MS, description: 'Delay in milliseconds between consecutive steps. Defaults to 30.'},
+      snapshotAtEnd: {type: 'boolean', description: 'Capture a compact interactive elements snapshot once after all steps succeed. Defaults to false.'},
       tabId: {type: 'string', description: 'Optional default tab ID inherited by steps that omit args.tabId.'},
     },
     required: ['actions'],
@@ -47,12 +48,11 @@ module.exports = {
     // 延迟加载避免与 registry.cjs 循环引用
     const {findTool} = require('../registry.cjs');
     const stopOnError = normalizeBoolean(args.stopOnError, true);
-    const defaultDelayMs = normalizeInt(args.defaultDelayMs, {fallback: 100, min: 0, max: MAX_DELAY_MS});
+    const defaultDelayMs = normalizeInt(args.defaultDelayMs, {fallback: 30, min: 0, max: MAX_DELAY_MS});
+    const snapshotAtEnd = normalizeBoolean(args.snapshotAtEnd, false);
     const defaultTabId = normalizeText(args.tabId);
 
-    const results = [];
-    let latestImages = null;
-
+    const validatedSteps = [];
     for (let i = 0; i < args.actions.length; i += 1) {
       const step = args.actions[i] || {};
       const toolName = normalizeText(step.tool);
@@ -65,41 +65,76 @@ module.exports = {
       }
       const stepArgs = step.args && typeof step.args === 'object' ? {...step.args} : {};
       if (defaultTabId && !stepArgs.tabId) stepArgs.tabId = defaultTabId;
-
-      try {
-        const res = await targetTool.run(host, stepArgs);
-        if (res && Array.isArray(res.images) && res.images.length > 0) {
-          latestImages = res.images;
-          const summary = {...res};
-          delete summary.images;
-          results.push({step: i, tool: toolName, ok: true, result: summary});
-        } else {
-          results.push({step: i, tool: toolName, ok: true, result: res});
-        }
-      } catch (error) {
-        results.push({step: i, tool: toolName, ok: false, error: describeForModel(error)});
-        if (stopOnError) {
-          return {
-            ok: false,
-            completedSteps: i,
-            totalSteps: args.actions.length,
-            results,
-            ...(latestImages ? {images: latestImages} : {}),
-          };
-        }
-      }
-
-      if (defaultDelayMs > 0 && i < args.actions.length - 1) {
-        await host.sleep(defaultDelayMs);
-      }
+      validatedSteps.push({toolName, targetTool, stepArgs});
     }
 
-    return {
-      ok: results.every(item => item.ok),
-      completedSteps: results.length,
-      totalSteps: args.actions.length,
-      results,
-      ...(latestImages ? {images: latestImages} : {}),
+    const state = await host.acquireState();
+    const initialTabId = defaultTabId || normalizeText(validatedSteps[0]?.stepArgs?.tabId);
+    const baseTab = host.resolveTab(state, initialTabId);
+
+    const executeBatch = async () => {
+      const results = [];
+      let latestImages = null;
+      let lastTabId = baseTab?.id || '';
+
+      for (let i = 0; i < validatedSteps.length; i += 1) {
+        const {toolName, targetTool, stepArgs} = validatedSteps[i];
+        try {
+          const res = await targetTool.run(host, stepArgs);
+          if (res && typeof res.tabId === 'string' && res.tabId) lastTabId = res.tabId;
+          if (res && Array.isArray(res.images) && res.images.length > 0) {
+            latestImages = res.images;
+            const summary = {...res};
+            delete summary.images;
+            results.push({step: i, tool: toolName, ok: true, result: summary});
+          } else {
+            results.push({step: i, tool: toolName, ok: true, result: res});
+          }
+        } catch (error) {
+          results.push({step: i, tool: toolName, ok: false, error: describeForModel(error)});
+          if (stopOnError) {
+            return {
+              ok: false,
+              completedSteps: i,
+              totalSteps: validatedSteps.length,
+              results,
+              ...(latestImages ? {images: latestImages} : {}),
+            };
+          }
+        }
+
+        if (defaultDelayMs > 0 && i < validatedSteps.length - 1) {
+          await host.sleep(defaultDelayMs);
+        }
+      }
+
+      const allOk = results.every(item => item.ok);
+      let snapshot = null;
+      if (snapshotAtEnd && allOk && typeof host.captureSnapshot === 'function') {
+        const snapTab = (lastTabId && typeof host.getTabById === 'function' ? host.getTabById(state, lastTabId) : null) || baseTab;
+        if (snapTab) snapshot = await host.captureSnapshot(snapTab);
+      }
+
+      return {
+        ok: allOk,
+        completedSteps: results.length,
+        totalSteps: validatedSteps.length,
+        results,
+        ...(snapshot ? {snapshot} : {}),
+        ...(latestImages ? {images: latestImages} : {}),
+      };
     };
+
+    const runWithControl = async () => {
+      const needCdpSession = baseTab
+        && typeof host.withCdpSession === 'function'
+        && typeof host.isViewVisible === 'function'
+        && !host.isViewVisible(baseTab);
+      return needCdpSession ? host.withCdpSession(baseTab, executeBatch) : executeBatch();
+    };
+
+    return baseTab && typeof host.withAgentControl === 'function'
+      ? host.withAgentControl(baseTab, runWithControl)
+      : runWithControl();
   },
 };
