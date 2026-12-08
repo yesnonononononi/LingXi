@@ -35,7 +35,7 @@ import org.springframework.stereotype.Component;
         required = {"action"}),
     concurrentPolicy = ConcurrentPolicy.SERIAL_MUTATION,
     maxOutput = 55_000,
-    timeout = 300L)
+    timeout = 300_000L)
 public class ManageCommandToolExecutor implements ToolExecutor {
     private final ObjectMapper mapper;
     private final BackendProcessManager manager;

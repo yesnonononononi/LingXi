@@ -92,10 +92,9 @@ class CommandBackgroundTimeoutTest {
         when(commands.execute(any(CommandRequest.class)))
                 .thenReturn(new WorkspaceCommands.CommandResult(0, "test", false, false));
         ToolDefinition<CommandToolDefinitionExecutor> definition = AnnotatedToolTestDefinitions.create(CommandToolDefinitionExecutor.class, new CommandToolDefinitionExecutor(new ObjectMapper(), null, background, properties, null));
-        assertEquals(ExecuteCommandRequest.FOREGROUND_TIMEOUT_SECONDS
-                + ExecuteCommandRequest.TIMEOUT_GUARD_SECONDS, definition.timeout(),
-                "注解时限 = 标定上限 + 框架余量");
-        assertEquals(300L, AnnotatedToolTestDefinitions.create(ManageCommandToolExecutor.class, new ManageCommandToolExecutor(new ObjectMapper(), null)).timeout());
+        assertEquals(ExecuteCommandRequest.FOREGROUND_TOOL_TIMEOUT_MILLIS, definition.timeout(),
+                "注解时限（毫秒）= （标定上限 + 框架余量）× 1000");
+        assertEquals(300_000L, AnnotatedToolTestDefinitions.create(ManageCommandToolExecutor.class, new ManageCommandToolExecutor(new ObjectMapper(), null)).timeout());
 
         ToolExecution call = ToolExecution.builder().id("call").executionId("100").turnId("execution")
                 .toolDefinition(definition).workspace(workspace)

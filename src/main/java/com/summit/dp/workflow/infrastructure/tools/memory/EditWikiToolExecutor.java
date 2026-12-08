@@ -78,7 +78,7 @@ import java.io.IOException;
                 """,
         concurrentPolicy = ConcurrentPolicy.SERIAL_MUTATION,
         maxOutput = 2_000,
-        timeout = 30L)
+        timeout = 30_000L)
 public class EditWikiToolExecutor implements ToolExecutor {
 
     private final ObjectProvider<MemoryWikiManager> managers;

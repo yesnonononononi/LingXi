@@ -43,7 +43,7 @@ import java.util.Locale;
         concurrentPolicy = ConcurrentPolicy.SERIAL_MUTATION,
         maxOutput = 2_000,
         // 含落盘后最多 1 次旁路精简（压缩模型单次超时 60s），30s 会在慢模型下把「已写成功」判成超时。
-        timeout = 120L)
+        timeout = 120_000L)
 public class UserMemoryWriter implements ToolExecutor {
 
     private final ObjectMapper objectMapper;

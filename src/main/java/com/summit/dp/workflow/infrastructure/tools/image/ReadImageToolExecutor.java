@@ -60,7 +60,7 @@ import java.util.Map;
         required = {"path"}),
     concurrentPolicy = ConcurrentPolicy.READ_ONLY,
     maxOutput = 400,
-    timeout = 20L)
+    timeout = 20_000L)
 public class ReadImageToolExecutor implements PathFileToolExecutor {
 
     /** 单图字节上限：再大就不是「看一眼」的场景了。 */

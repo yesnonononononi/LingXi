@@ -30,6 +30,12 @@
           "type": "boolean",
           "description": "Return a taskId immediately while the command runs in the background. The result is never delivered to you automatically: when your answer depends on it, wait with manage_command read; otherwise say it keeps running. The configured background timeout and the same output limit apply.",
           "default": false
+        },
+        "timeout": {
+          "type": "integer",
+          "description": "Foreground execution deadline in seconds; omitted means the calibrated maximum. The effective deadline is min(this value, the calibrated maximum): anything larger is capped, and the timeout receipt names the seconds actually used. Not applicable to background=true, whose deadline comes from configuration.",
+          "minimum": 1,
+          "maximum": 240
         }
       },
       "required": [
@@ -37,7 +43,7 @@
         "description"
       ]
     },
-    "timeout": 240,
+    "timeout": 245000,
     "maxOutput": 5000,
     "concurrentPolicy": "SERIAL_MUTATION"
   },
@@ -66,7 +72,7 @@
         "action"
       ]
     },
-    "timeout": 300,
+    "timeout": 300000,
     "maxOutput": 55000,
     "concurrentPolicy": "SERIAL_MUTATION"
   },
@@ -122,7 +128,7 @@
         "edits"
       ]
     },
-    "timeout": 30,
+    "timeout": 30000,
     "maxOutput": 200,
     "concurrentPolicy": "SERIAL_MUTATION"
   },
@@ -158,7 +164,7 @@
         "content"
       ]
     },
-    "timeout": 30,
+    "timeout": 30000,
     "maxOutput": 200,
     "concurrentPolicy": "SERIAL_MUTATION"
   },
@@ -188,7 +194,7 @@
         "path"
       ]
     },
-    "timeout": 30,
+    "timeout": 30000,
     "maxOutput": 3000,
     "concurrentPolicy": "READ_ONLY"
   },
@@ -209,25 +215,25 @@
         },
         "startPage": {
           "type": "integer",
-          "minimum": 1,
-          "description": "PDF only: 1-based inclusive start page, defaults to 1"
+          "description": "PDF only: 1-based inclusive start page, defaults to 1",
+          "minimum": 1
         },
         "endPage": {
           "type": "integer",
-          "minimum": 1,
-          "description": "PDF only: 1-based inclusive end page. Defaults to startPage plus the per-call page limit"
+          "description": "PDF only: 1-based inclusive end page. Defaults to startPage plus the per-call page limit",
+          "minimum": 1
         },
         "mode": {
           "type": "string",
+          "description": "PDF only: `text` (default) extracts paginated plain text; `images` renders pages as images for the next turn (requires vision model)",
           "enum": [
             "text",
             "images"
-          ],
-          "description": "PDF only: `text` (default) extracts paginated plain text; `images` renders pages as images for the next turn (requires vision model)"
+          ]
         }
       }
     },
-    "timeout": 30,
+    "timeout": 30000,
     "maxOutput": 3000,
     "concurrentPolicy": "READ_ONLY"
   },
@@ -247,7 +253,7 @@
         "path"
       ]
     },
-    "timeout": 20,
+    "timeout": 20000,
     "maxOutput": 400,
     "concurrentPolicy": "READ_ONLY"
   },
@@ -335,7 +341,7 @@
       ],
       "additionalProperties": false
     },
-    "timeout": 10,
+    "timeout": 10000,
     "maxOutput": 2000,
     "concurrentPolicy": "READ_ONLY"
   },
@@ -361,7 +367,7 @@
       ],
       "additionalProperties": false
     },
-    "timeout": 60,
+    "timeout": 60000,
     "maxOutput": 20000,
     "concurrentPolicy": "ISOLATED_MUTATION"
   },
@@ -423,7 +429,7 @@
         "pattern"
       ]
     },
-    "timeout": 60,
+    "timeout": 60000,
     "maxOutput": 4000,
     "concurrentPolicy": "READ_ONLY"
   },
@@ -443,7 +449,7 @@
         "path"
       ]
     },
-    "timeout": 30,
+    "timeout": 30000,
     "maxOutput": 200,
     "concurrentPolicy": "SERIAL_MUTATION"
   }

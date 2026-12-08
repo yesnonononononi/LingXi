@@ -38,7 +38,7 @@ public class DocumentExtractorRegistry {
      * 读完整个包）超时时，中断检查一次都还没执行过，那个线程只能等它自己跑完 —— 已经不再受本类管控。
      * 真要控住这段只有换 SAX 全链路，docx/pptx 暂做不到。</p>
      *
-     * <p>调用方还有 {@code @Tool} 上的 {@code timeout = 30L}（秒），那是框架对整次工具调用的超时；
+     * <p>调用方还有 {@code @Tool} 上的 {@code timeout = 30_000L}（毫秒），那是框架对整次工具调用的超时；
      * 两者不冲突，但先触发的一定是这里的 10 秒。</p>
      */
     private static final long EXTRACTION_TIMEOUT_SECONDS = 10L;

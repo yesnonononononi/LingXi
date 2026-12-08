@@ -49,7 +49,7 @@ import java.io.IOException;
                 required = {"wikiName", "content"}),
         concurrentPolicy = ConcurrentPolicy.SERIAL_MUTATION,
         maxOutput = 2_000,
-        timeout = 30L)
+        timeout = 30_000L)
 public class MemoryWikiWriter implements ToolExecutor {
 
     private final ObjectProvider<MemoryWikiManager> managers;

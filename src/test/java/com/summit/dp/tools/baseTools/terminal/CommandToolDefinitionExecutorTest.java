@@ -44,7 +44,7 @@ class CommandToolDefinitionExecutorTest {
         when(commands.execute(any(CommandRequest.class)))
                 .thenReturn(new WorkspaceCommands.CommandResult(0, "A B", false, false));
         ToolDefinition<?> definition = ToolDefinition.builder().id("execute_command").name("execute_command")
-                .timeout(1L).maxOutput(100).executor(executor).build();
+                .timeout(6_000L).maxOutput(100).executor(executor).build();
 
         ToolExecuteResult result = executor.execute(ToolExecution.builder().id("call").executionId("1")
                 .toolDefinition(definition).workspace(workspace).attributes(Map.of()).eventMetaData(Map.of())
@@ -63,7 +63,7 @@ class CommandToolDefinitionExecutorTest {
     void successfulProcessCarriesItsZeroExitCodeWithoutChangingSuccessSemantics() throws Exception {
         Workspace workspace = mockedWorkspaceReturning(0, "ok");
         ToolDefinition<?> definition = ToolDefinition.builder().id("execute_command").name("execute_command")
-                .timeout(1L).maxOutput(100).executor(executor).build();
+                .timeout(6_000L).maxOutput(100).executor(executor).build();
 
         ToolExecuteResult result = executor.execute(ToolExecution.builder().id("call").executionId("1")
                 .toolDefinition(definition).workspace(workspace).attributes(Map.of()).eventMetaData(Map.of())
@@ -78,7 +78,7 @@ class CommandToolDefinitionExecutorTest {
     void failingProcessCarriesItsNonZeroExitCodeWithoutFlippingSuccessSemantics() throws Exception {
         Workspace workspace = mockedWorkspaceReturning(1, "boom");
         ToolDefinition<?> definition = ToolDefinition.builder().id("execute_command").name("execute_command")
-                .timeout(1L).maxOutput(100).executor(executor).build();
+                .timeout(6_000L).maxOutput(100).executor(executor).build();
 
         ToolExecuteResult result = executor.execute(ToolExecution.builder().id("call").executionId("1")
                 .toolDefinition(definition).workspace(workspace).attributes(Map.of()).eventMetaData(Map.of())
@@ -142,8 +142,7 @@ class CommandToolDefinitionExecutorTest {
 
     private ToolExecuteResult runForeground(Workspace workspace, String args) throws Exception {
         ToolDefinition<?> definition = ToolDefinition.builder().id("execute_command").name("execute_command")
-                .timeout(ExecuteCommandRequest.FOREGROUND_TIMEOUT_SECONDS
-                        + ExecuteCommandRequest.TIMEOUT_GUARD_SECONDS)
+                .timeout(ExecuteCommandRequest.FOREGROUND_TOOL_TIMEOUT_MILLIS)
                 .maxOutput(100).executor(executor).build();
         return executor.execute(ToolExecution.builder().id("call").executionId("1")
                 .toolDefinition(definition).workspace(workspace).attributes(Map.of()).eventMetaData(Map.of())
@@ -211,7 +210,7 @@ class CommandToolDefinitionExecutorTest {
                 new ObjectMapper(), null, submitter, new com.summit.dp.workflow.infrastructure.tools.config.properties.CommandToolProperties(), null);
         Workspace workspace = mockedWorkspaceReturning(0, "ok", false, false);
         ToolDefinition<?> definition = ToolDefinition.builder().id("execute_command").name("execute_command")
-                .timeout(ExecuteCommandRequest.FOREGROUND_TIMEOUT_SECONDS).maxOutput(100)
+                .timeout(ExecuteCommandRequest.FOREGROUND_TOOL_TIMEOUT_MILLIS).maxOutput(100)
                 .executor(withBackground).build();
 
         ToolExecuteResult result = withBackground.execute(ToolExecution.builder().id("call").executionId("1")
@@ -262,7 +261,7 @@ class CommandToolDefinitionExecutorTest {
         when(commands.execute(any(CommandRequest.class)))
                 .thenReturn(new WorkspaceCommands.CommandResult(0, "ok", false, false));
         ToolDefinition<?> definition = ToolDefinition.builder().id("execute_command").name("execute_command")
-                .timeout(1L).maxOutput(100).executor(executor).build();
+                .timeout(6_000L).maxOutput(100).executor(executor).build();
 
         ToolExecuteResult result = executor.execute(ToolExecution.builder().id("call").executionId("1")
                 .toolDefinition(definition).workspace(workspace).attributes(Map.of()).eventMetaData(Map.of())
@@ -289,7 +288,7 @@ class CommandToolDefinitionExecutorTest {
         when(bridge.commands()).thenReturn(commands);
         when(workspace.workDir()).thenReturn(".");
         ToolDefinition<?> definition = ToolDefinition.builder().id("execute_command").name("execute_command")
-                .timeout(1L).maxOutput(100).executor(executor).build();
+                .timeout(6_000L).maxOutput(100).executor(executor).build();
 
         ToolExecuteResult result = executor.execute(ToolExecution.builder().id("call").executionId("1")
                 .toolDefinition(definition).workspace(workspace).attributes(Map.of()).eventMetaData(Map.of())
@@ -352,8 +351,7 @@ class CommandToolDefinitionExecutorTest {
     private ToolExecution execution(String command, String description, Workspace workspace) {
         ExecuteCommandRequest request = ExecuteCommandRequest.builder().command(command).description(description).build();
         ToolDefinition<?> definition = ToolDefinition.builder().id("execute_command").name("execute_command")
-                .maxOutput(100).timeout(ExecuteCommandRequest.FOREGROUND_TIMEOUT_SECONDS
-                        + ExecuteCommandRequest.TIMEOUT_GUARD_SECONDS).executor(executor).build();
+                .maxOutput(100).timeout(ExecuteCommandRequest.FOREGROUND_TOOL_TIMEOUT_MILLIS).executor(executor).build();
         return ToolExecution.builder()
                 .id("call-1")
                 .toolDefinition(definition)
@@ -367,7 +365,7 @@ class CommandToolDefinitionExecutorTest {
     private ToolExecution execution(String command, String description) {
         ExecuteCommandRequest request = ExecuteCommandRequest.builder().command(command).description(description).build();
         ToolDefinition<?> definition = ToolDefinition.builder().id("execute_command").name("execute_command")
-                .maxOutput(100).timeout(1L).executor(executor).build();
+                .maxOutput(100).timeout(6_000L).executor(executor).build();
         Workspace workspace = new Workspace() {
             @Override
             public String id() {

@@ -56,7 +56,7 @@ import java.nio.file.Path;
                 required = {"type", "path", "content"}),
         concurrentPolicy = ConcurrentPolicy.SERIAL_MUTATION,
         maxOutput = 200,
-        timeout = 30L)
+        timeout = 30_000L)
 public class WriteFileToolExecutor implements PathFileToolExecutor {
     private final ObjectMapper objectMapper;
     private final FileEditRecorder fileEditRecorder;

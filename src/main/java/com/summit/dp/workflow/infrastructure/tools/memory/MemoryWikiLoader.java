@@ -55,7 +55,7 @@ import java.util.Objects;
         }),
         concurrentPolicy = ConcurrentPolicy.READ_ONLY,
         maxOutput = 5_000,
-        timeout = 30L)
+        timeout = 30_000L)
 public class MemoryWikiLoader implements ToolExecutor {
     /** 给工具 maxOutput=5000 预留结尾续读提示的空间，保证完整行输出和续读提示不被框架截断。 */
     static final int SAFE_BODY_CHARS = 4_500;

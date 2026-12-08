@@ -58,7 +58,7 @@ import java.util.Optional;
         additionalProperties = OptionalBoolean.FALSE),
     concurrentPolicy = ConcurrentPolicy.READ_ONLY,
     maxOutput = 2_000,
-    timeout = 10L)
+    timeout = 10_000L)
 public class PeekTeammateStateTool implements ToolExecutor {
 
     private final ObjectMapper objectMapper;

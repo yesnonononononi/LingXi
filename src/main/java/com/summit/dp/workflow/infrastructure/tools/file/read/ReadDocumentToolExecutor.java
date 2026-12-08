@@ -83,7 +83,7 @@ import java.util.Map;
         }),
     concurrentPolicy = ConcurrentPolicy.READ_ONLY,
     maxOutput = 3_000,
-    timeout = 30L)
+    timeout = 30_000L)
 public class ReadDocumentToolExecutor implements PathFileToolExecutor {
 
     /**

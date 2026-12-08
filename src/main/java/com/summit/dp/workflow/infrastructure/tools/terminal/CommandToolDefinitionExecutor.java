@@ -87,7 +87,7 @@ import java.util.Map;
         required = {"command", "description"}),
     concurrentPolicy = ConcurrentPolicy.SERIAL_MUTATION,
     maxOutput = 5_000,
-    timeout = ExecuteCommandRequest.FOREGROUND_TIMEOUT_SECONDS + ExecuteCommandRequest.TIMEOUT_GUARD_SECONDS)
+    timeout = ExecuteCommandRequest.FOREGROUND_TOOL_TIMEOUT_MILLIS)
 public class CommandToolDefinitionExecutor implements ToolExecutor {
     private final ObjectMapper objectMapper;
     private final TerminalSecurityPolicy security;
@@ -200,12 +200,12 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
      * 硬闸早 {@link ExecuteCommandRequest#TIMEOUT_GUARD_SECONDS} 秒收尾 —— 保住已捕获输出才算拿到了超时现场。</p>
      *
      * @param request     模型下发的参数，其 {@code timeout} 可为 {@code null}
-     * @param toolTimeout 本次工具定义声明的注解时限（秒，含框架余量）
+     * @param toolTimeout 本次工具定义声明的注解时限（毫秒，含框架余量）
      * @return 实际生效的时限
      * @throws ToolArgumentException {@code timeout} 小于 1 秒
      */
     public static Duration effectiveTimeout(ExecuteCommandRequest request, long toolTimeout) {
-        long ceiling = Math.max(1L, toolTimeout - ExecuteCommandRequest.TIMEOUT_GUARD_SECONDS);
+        long ceiling = Math.max(1L, toolTimeout / 1_000L - ExecuteCommandRequest.TIMEOUT_GUARD_SECONDS);
         Integer declared = request.getTimeout();
         if (declared == null) return Duration.ofSeconds(ceiling);
         if (declared < 1) {

@@ -78,8 +78,8 @@ class ToolDefinitionSchemaContractTest {
         assertEquals(1, timeout.path("minimum").asInt());
         assertEquals(ExecuteCommandRequest.FOREGROUND_TIMEOUT_SECONDS, timeout.path("maximum").asLong(),
                 "schema 上限必须等于执行侧的标定上限");
-        assertEquals(ExecuteCommandRequest.FOREGROUND_TIMEOUT_SECONDS + ExecuteCommandRequest.TIMEOUT_GUARD_SECONDS,
-                definition.timeout(), "注解时限 = 标定上限 + 框架余量，进程侧才能先于框架硬闸收尾");
+        assertEquals(ExecuteCommandRequest.FOREGROUND_TOOL_TIMEOUT_MILLIS,
+                definition.timeout(), "注解时限（毫秒）= （标定上限 + 框架余量）× 1000，进程侧才能先于框架硬闸收尾");
 
         JsonNode shell = schema.get("properties").get("shell");
         assertEquals("string", shell.path("type").asText());

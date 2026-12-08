@@ -33,6 +33,14 @@ public class ExecuteCommandRequest {
      */
     public static final long TIMEOUT_GUARD_SECONDS = 5L;
 
+    /**
+     * 写进 {@code @Tool.timeout} 的值（毫秒）。
+     *
+     * <p>框架的注解时限以毫秒计，且同时充当执行器的收尾余量：这里一次算好，执行器只做减法。</p>
+     */
+    public static final long FOREGROUND_TOOL_TIMEOUT_MILLIS =
+            (FOREGROUND_TIMEOUT_SECONDS + TIMEOUT_GUARD_SECONDS) * 1_000L;
+
     private String command;
 
     /**

@@ -65,7 +65,7 @@ import java.util.Map;
         additionalProperties = OptionalBoolean.FALSE),
     concurrentPolicy = ConcurrentPolicy.ISOLATED_MUTATION,
     maxOutput = 20_000,
-    timeout = 60L)
+    timeout = 60_000L)
 public class SendMailToAgentTool implements ToolExecutor {
 
     private final ObjectMapper objectMapper;

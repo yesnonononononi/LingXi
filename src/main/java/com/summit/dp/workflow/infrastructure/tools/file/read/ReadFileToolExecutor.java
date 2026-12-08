@@ -56,7 +56,7 @@ import java.util.Objects;
         required = {"path"}),
     concurrentPolicy = ConcurrentPolicy.READ_ONLY,
     maxOutput = 3_000,
-    timeout = 30L)
+    timeout = 30_000L)
 public class ReadFileToolExecutor implements PathFileToolExecutor {
     /** 超过这个体积的文本一律拒绝：一次读进上下文既撑爆预算，也读不完。 */
     private static final int MAX_BYTES = 4 * 1024 * 1024;

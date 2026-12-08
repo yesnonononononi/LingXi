@@ -58,7 +58,7 @@ import java.util.Optional;
         additionalProperties = OptionalBoolean.FALSE),
     concurrentPolicy = ConcurrentPolicy.ISOLATED_MUTATION,
     maxOutput = 2_000,
-    timeout = 10L)
+    timeout = 10_000L)
 public class TerminateSubAgentTool implements ToolExecutor {
 
     private final SessionRepository sessionRepository;

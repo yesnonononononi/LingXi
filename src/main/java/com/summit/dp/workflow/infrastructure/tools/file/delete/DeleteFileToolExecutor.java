@@ -51,7 +51,7 @@ import java.util.Map;
         required = {"path"}),
     concurrentPolicy = ConcurrentPolicy.SERIAL_MUTATION,
     maxOutput = 200,
-    timeout = 30L)
+    timeout = 30_000L)
 public class DeleteFileToolExecutor implements PathFileToolExecutor {
     private final ObjectMapper objectMapper;
 

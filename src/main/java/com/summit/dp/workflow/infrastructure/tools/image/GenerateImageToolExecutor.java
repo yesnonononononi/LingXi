@@ -63,7 +63,7 @@ import java.util.Map;
                 @ToolProperty(key = "quality", value = @Value(type = ValueType.STRING, description = ImageGenerationSpecValidator.QUALITY_DESCRIPTION)),
                 @ToolProperty(key = "count", value = @Value(type = ValueType.INTEGER, integerValue = @IntegerValue(enums = 1, defaultValue = 1),
                         description = "可不传，默认 1。每次仅生成一张图片，保存到 path 指定的文件。"))
-        }, required = {"prompt", "path"}, additionalProperties = OptionalBoolean.FALSE), concurrentPolicy = ConcurrentPolicy.SERIAL_MUTATION, timeout = 360L, maxOutput = 700)
+        }, required = {"prompt", "path"}, additionalProperties = OptionalBoolean.FALSE), concurrentPolicy = ConcurrentPolicy.SERIAL_MUTATION, timeout = 360_000L, maxOutput = 700)
 public class GenerateImageToolExecutor implements PathFileToolExecutor {
     private final ObjectMapper mapper;
     private final ModelService models;

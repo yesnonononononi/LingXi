@@ -83,7 +83,7 @@ import java.nio.file.Path;
                 """,
         concurrentPolicy = ConcurrentPolicy.SERIAL_MUTATION,
         maxOutput = 200,
-        timeout = 30L)
+        timeout = 30_000L)
 public class EditFileToolExecutor implements PathFileToolExecutor {
     private final ObjectMapper objectMapper;
     private final FileEditRecorder fileEditRecorder;
