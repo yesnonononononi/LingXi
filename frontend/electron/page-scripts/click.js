@@ -1,8 +1,8 @@
 /**
- * browser_click 的页面侧实现：按 ref / selector / text 定位，点击或仅悬停。
+ * browser_click 的页面侧实现：按 ref / selector / text 定位并滚动到可视区中心。
  *
- *真实点击走 el.click()，悬停额外由主进程补发原生 mouseMove —— 合成 mouseover
- * 骗不过 CSS :hover。
+ * <p>实际点击/悬停默认由主进程通过原生 {@code sendInputEvent} / CDP 派发（{@code isTrusted === true}）；
+ * 仅在没有原生鼠标通道（{@code args.domFallback === true}）时才退回页面内合成事件。</p>
  */
 
 let el = null;
@@ -47,14 +47,22 @@ if (args.rawRef) {
 }
 
 el.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'});
-const center = lxCenter(el);
+const rawCenter = lxCenter(el);
+const vw = window.innerWidth || document.documentElement.clientWidth || 0;
+const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+const center = {
+  x: vw > 0 ? Math.max(0, Math.min(vw - 1, rawCenter.x)) : rawCenter.x,
+  y: vh > 0 ? Math.max(0, Math.min(vh - 1, rawCenter.y)) : rawCenter.y,
+};
 
-if (args.hoverOnly) {
-  el.dispatchEvent(new MouseEvent('mouseover', {bubbles: true, cancelable: true, clientX: center.x, clientY: center.y}));
-  el.dispatchEvent(new MouseEvent('mouseenter', {bubbles: false, cancelable: false, clientX: center.x, clientY: center.y}));
-} else {
-  if (typeof el.focus === 'function') el.focus();
-  el.click();
+if (args.domFallback) {
+  if (args.hoverOnly) {
+    el.dispatchEvent(new MouseEvent('mouseover', {bubbles: true, cancelable: true, clientX: center.x, clientY: center.y}));
+    el.dispatchEvent(new MouseEvent('mouseenter', {bubbles: false, cancelable: false, clientX: center.x, clientY: center.y}));
+  } else {
+    if (typeof el.focus === 'function') el.focus();
+    el.click();
+  }
 }
 
 return {

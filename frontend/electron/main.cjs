@@ -84,18 +84,23 @@ const projectPagePreview = registerProjectPagePreview({
   nativeImage,
   designBridge: designMcpBridge,
   // 面板收起时承载网页视图的隐藏窗口：留在主窗口里会让 Chromium 把视口算成 0×0，
-  // 且没有合成帧（截图会被判定「display surface 不可用」）。放到屏幕外显示出来即可，
-  // 不进任务栏、不抢焦点。
-  createOffstageHost: size => new BaseWindow({
-    show: false,
-    width: size.width,
-    height: size.height,
-    x: -20000,
-    y: -20000,
-    frame: false,
-    skipTaskbar: true,
-    focusable: false,
-  }),
+  // 且没有合成帧（截图会被判定「display surface 不可用」）。放到常规桌面坐标配合全透明与鼠标穿透即可，
+  // 既不进任务栏、不抢焦点，也避免暴露 -20000 这种极端异常 screenX/screenY 指纹。
+  createOffstageHost: size => {
+    const win = new BaseWindow({
+      show: false,
+      width: size.width,
+      height: size.height,
+      x: 0,
+      y: 0,
+      opacity: 0,
+      frame: false,
+      skipTaskbar: true,
+      focusable: false,
+    });
+    win.setIgnoreMouseEvents(true);
+    return win;
+  },
 });
 const browserMcpServer = createBrowserMcpServer({ automation: projectPagePreview.automation, designBridge: designMcpBridge });
 

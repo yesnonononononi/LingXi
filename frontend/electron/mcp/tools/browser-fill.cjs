@@ -77,12 +77,20 @@ module.exports = {
         throw toolError(TOOL_ERROR.TARGET_NOT_FOUND, (read && read.error) || '填充元素失败');
       }
       if (submit) {
-        // 原生 Enter 只在视图可见时作数；面板收起时用 CDP 补，别让「填完提交」悄悄变成只填不提交
+        // 原生 Enter 已可触发表单提交；仅在无原生键盘通道时才退回脚本派发提交事件，避免重复触发非可信事件
+        let submittedViaNative = false;
         if (host.canInsertText(tab)) {
-          if (host.isViewVisible(tab)) host.pressEnter(tab);
-          else if (host.canCdpSendKey(tab)) await host.cdpSendKey(tab, 'Enter', []);
+          if (host.isViewVisible(tab)) {
+            host.pressEnter(tab);
+            submittedViaNative = true;
+          } else if (host.canCdpSendKey(tab)) {
+            await host.cdpSendKey(tab, 'Enter', []);
+            submittedViaNative = true;
+          }
         }
-        await host.runScript(tab, 'submit', target);
+        if (!submittedViaNative) {
+          await host.runScript(tab, 'submit', target);
+        }
       }
       return read;
     });

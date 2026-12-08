@@ -336,7 +336,7 @@ async function dispatchMouse(tab, {x, y, button = 'left', clickCount = 1, hoverO
   const count = Math.max(1, Math.min(3, Math.round(clickCount || 1)));
   const viewVisible = Boolean(tab?.view?.getVisible?.()) && !tab?.offstage;
   if (viewVisible && typeof tab?.contents?.sendInputEvent === 'function') {
-    tab.contents.focus?.();
+    if (!hoverOnly) tab.contents.focus?.();
     tab.contents.sendInputEvent({type: 'mouseMove', x: targetX, y: targetY});
     if (!hoverOnly) {
       if (dragTo && Number.isFinite(dragTo.x) && Number.isFinite(dragTo.y)) {
@@ -508,6 +508,8 @@ function createHost(ctx) {
       tab.contents.sendInputEvent({type: 'mouseMove', x, y});
       await new Promise(resolve => setTimeout(resolve, 80));
     },
+    canDispatchMouse: tab => typeof tab?.contents?.sendInputEvent === 'function'
+      || Boolean(tab?.contents?.debugger && typeof tab.contents.debugger.sendCommand === 'function'),
     dispatchMouse: (tab, options) => dispatchMouse(tab, options),
     beginNavigationWatch,
     captureScreenshot: (tab, options) => captureScreenshot(tab, options, ctx.deps.nativeImage),

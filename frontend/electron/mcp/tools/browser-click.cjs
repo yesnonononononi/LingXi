@@ -81,6 +81,7 @@ module.exports = {
           ...(panelViewport ? {panelViewport} : {}),
         };
       }
+      const canNativeMouse = typeof host.canDispatchMouse === 'function' && host.canDispatchMouse(tab);
       const scriptArgs = {
         rawRef,
         rawSelector,
@@ -88,20 +89,25 @@ module.exports = {
         targetIndex: normalizeInt(args.index, {fallback: 0, min: 0, max: 10000}),
         hoverOnly: shouldHoverOnly,
         defaultClickSelector: host.defaultClickSelector,
+        domFallback: !canNativeMouse,
       };
       const res = await host.runScript(tab, 'click', scriptArgs);
-      if (res && res.ok && shouldHoverOnly) {
-        // 合成 mouseover 骗不过 CSS :hover，补一发原生鼠标移动
-        await host.dispatchHover(tab, res.centerX, res.centerY);
-      } else if (res && res.ok && (button !== 'left' || clickCount > 1 || dragTo) && typeof host.dispatchMouse === 'function') {
-        await host.dispatchMouse(tab, {
+      if (res && res.ok && canNativeMouse) {
+        const mouseRes = await host.dispatchMouse(tab, {
           x: res.centerX,
           y: res.centerY,
           button,
           clickCount,
-          hoverOnly: false,
+          hoverOnly: shouldHoverOnly,
           dragTo,
         });
+        if (shouldHoverOnly && typeof host.sleep === 'function') {
+          await host.sleep(60);
+        }
+        return {...res, ...(mouseRes?.channel ? {channel: mouseRes.channel} : {})};
+      }
+      if (res && res.ok && shouldHoverOnly && typeof host.dispatchHover === 'function') {
+        await host.dispatchHover(tab, res.centerX, res.centerY);
       }
       return res;
     });
