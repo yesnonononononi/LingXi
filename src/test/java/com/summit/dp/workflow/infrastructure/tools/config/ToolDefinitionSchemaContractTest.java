@@ -70,7 +70,16 @@ class ToolDefinitionSchemaContractTest {
 
         List<String> properties = new ArrayList<>();
         schema.get("properties").fieldNames().forEachRemaining(properties::add);
-        assertEquals(List.of("command", "shell", "description", "background"), properties);
+        assertEquals(List.of("command", "shell", "description", "background", "timeout"), properties);
+
+        // timeout 是唯一允许模型自行声明的时限：上限必须与执行侧标定上限同源，否则 schema 与实际生效两套口径。
+        JsonNode timeout = schema.get("properties").get("timeout");
+        assertEquals("integer", timeout.path("type").asText());
+        assertEquals(1, timeout.path("minimum").asInt());
+        assertEquals(ExecuteCommandRequest.FOREGROUND_TIMEOUT_SECONDS, timeout.path("maximum").asLong(),
+                "schema 上限必须等于执行侧的标定上限");
+        assertEquals(ExecuteCommandRequest.FOREGROUND_TIMEOUT_SECONDS + ExecuteCommandRequest.TIMEOUT_GUARD_SECONDS,
+                definition.timeout(), "注解时限 = 标定上限 + 框架余量，进程侧才能先于框架硬闸收尾");
 
         JsonNode shell = schema.get("properties").get("shell");
         assertEquals("string", shell.path("type").asText());

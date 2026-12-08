@@ -78,12 +78,16 @@ import java.util.Map;
             @ToolProperty(key = "background", value = @Value(
                 type = ValueType.BOOLEAN,
                 description = "Return a taskId immediately while the command runs in the background. The result is never delivered to you automatically: when your answer depends on it, wait with manage_command read; otherwise say it keeps running. The configured background timeout and the same output limit apply.",
-                booleanValue = @BooleanValue(defaultValue = OptionalBoolean.FALSE)))
+                booleanValue = @BooleanValue(defaultValue = OptionalBoolean.FALSE))),
+            @ToolProperty(key = "timeout", value = @Value(
+                type = ValueType.INTEGER,
+                description = "Foreground execution deadline in seconds; omitted means the calibrated maximum. The effective deadline is min(this value, the calibrated maximum): anything larger is capped, and the timeout receipt names the seconds actually used. Not applicable to background=true, whose deadline comes from configuration.",
+                integerValue = @IntegerValue(minimum = 1, maximum = ExecuteCommandRequest.FOREGROUND_TIMEOUT_SECONDS)))
         },
         required = {"command", "description"}),
     concurrentPolicy = ConcurrentPolicy.SERIAL_MUTATION,
     maxOutput = 5_000,
-    timeout = 240L)
+    timeout = ExecuteCommandRequest.FOREGROUND_TIMEOUT_SECONDS + ExecuteCommandRequest.TIMEOUT_GUARD_SECONDS)
 public class CommandToolDefinitionExecutor implements ToolExecutor {
     private final ObjectMapper objectMapper;
     private final TerminalSecurityPolicy security;
@@ -138,11 +142,18 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
                         properties.getBackgroundTimeout(), toolExecution.getToolDefinition().maxOutput());
                 Long taskId = background.submit(new BackendProcesser.Submission(sessionId, turnId, executionId,
                         request.getDescription(), workspace, command));
+                // 模型显式声明了 timeout 但走了后台：后台时限是进程寿命口径，与工具调用时限无关，
+                // 不能静默丢掉——否则模型会以为自己把默认值改成了 60 秒。
+                String message = "后台任务已登记；结果不会自动通知，需要时用 manage_command 查询结果或停止任务";
+                if (request.getTimeout() != null) {
+                    message += "；background=true 时 timeout 不生效，本次时限为后台配置的 "
+                            + properties.getBackgroundTimeout().toSeconds() + "s";
+                }
                 return ToolExecuteResult.success(objectMapper.writeValueAsString(Map.of("taskId", taskId.toString(),
-                        "message", "后台任务已登记；结果不会自动通知，需要时用 manage_command 查询结果或停止任务")), ToolResultType.NORMAL, buildMetadata(request));
+                        "message", message)), ToolResultType.NORMAL, buildMetadata(request));
             }
             return process(commandRequest(request, shellType, workspace,
-                    Duration.ofSeconds(toolExecution.getToolDefinition().timeout()),
+                    effectiveTimeout(request, toolExecution.getToolDefinition().timeout()),
                     toolExecution.getToolDefinition().maxOutput()), request, workspace, toolExecution);
 
         } catch (InterruptedException e) {
@@ -183,6 +194,44 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
     }
 
     /**
+     * 收口本次前台命令的实际时限：{@code min(模型声明值, 标定上限)}。
+     *
+     * <p>标定上限由 {@code @Tool.timeout} 减去框架余量算出，因此模型传满分时进程侧仍比框架
+     * 硬闸早 {@link ExecuteCommandRequest#TIMEOUT_GUARD_SECONDS} 秒收尾 —— 保住已捕获输出才算拿到了超时现场。</p>
+     *
+     * @param request     模型下发的参数，其 {@code timeout} 可为 {@code null}
+     * @param toolTimeout 本次工具定义声明的注解时限（秒，含框架余量）
+     * @return 实际生效的时限
+     * @throws ToolArgumentException {@code timeout} 小于 1 秒
+     */
+    public static Duration effectiveTimeout(ExecuteCommandRequest request, long toolTimeout) {
+        long ceiling = Math.max(1L, toolTimeout - ExecuteCommandRequest.TIMEOUT_GUARD_SECONDS);
+        Integer declared = request.getTimeout();
+        if (declared == null) return Duration.ofSeconds(ceiling);
+        if (declared < 1) {
+            throw new ToolArgumentException("timeout 必须是不小于 1 的整数秒；不传则沿用上限 " + ceiling + "s");
+        }
+        return Duration.ofSeconds(Math.min(declared, ceiling));
+    }
+
+    /**
+     * 把模型声明值与实际生效值的关系说成一句话；未声明时不咐。
+     *
+     * @param request 原始参数
+     * @param applied 实际生效的时限
+     * @return 形如 {@code ( requested 600s, capped at 240s)} 的后缀，或空串
+     */
+    private String timeoutOrigin(ExecuteCommandRequest request, Duration applied) {
+        Integer declared = request.getTimeout();
+        if (declared == null) return "";
+        long wanted = declared;
+        long got = applied.toSeconds();
+        return wanted > got
+                ? " ( requested " + wanted + "s, capped at " + got + "s)"
+                : " ( requested " + wanted + "s)";
+    }
+
+    /**
      * 前台执行一条命令并把结果翻译成工具回执。
      *
      * <p>超时、截断、非零退出码的文案都在这里定型：模型只需要知道「失败原因」和「还能怎么做」。</p>
@@ -213,7 +262,16 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
 
         if (result.timedOut()) {
             // 超时不是「跑完了」：不给 commandOutput，前端不会把缺失的退出码误读成 0。
-            return ToolExecuteResult.err("process timeout", ToolResultType.NORMAL, buildMetadata(request));
+            // 已捕获的输出必须带回：超时现场就那几行，丢了模型就只能盲猜。
+            StringBuilder receipt = new StringBuilder("process timeout after ")
+                    .append(command.timeout().toSeconds()).append('s')
+                    .append(timeoutOrigin(request, command.timeout()));
+            if (!result.output().isBlank()) {
+                receipt.append('\n').append(result.output());
+                if (result.truncated()) receipt.append("\n[OUTPUT_TRUNCATED] 输出已按预算截断");
+            }
+            receipt.append("\n未达上限可传更小的 timeout；超过上限请改用 background=true 并用 manage_command 取结果");
+            return ToolExecuteResult.err(receipt.toString(), ToolResultType.NORMAL, buildMetadata(request));
         }
 
         String processResult = result.truncated()

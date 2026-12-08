@@ -137,11 +137,93 @@ class CommandToolDefinitionExecutorTest {
     }
 
     private ToolExecuteResult runForeground(Workspace workspace) throws Exception {
+        return runForeground(workspace, "{\"command\":\"echo ok\",\"description\":\"验证\"}");
+    }
+
+    private ToolExecuteResult runForeground(Workspace workspace, String args) throws Exception {
         ToolDefinition<?> definition = ToolDefinition.builder().id("execute_command").name("execute_command")
-                .timeout(1L).maxOutput(100).executor(executor).build();
+                .timeout(ExecuteCommandRequest.FOREGROUND_TIMEOUT_SECONDS
+                        + ExecuteCommandRequest.TIMEOUT_GUARD_SECONDS)
+                .maxOutput(100).executor(executor).build();
         return executor.execute(ToolExecution.builder().id("call").executionId("1")
                 .toolDefinition(definition).workspace(workspace).attributes(Map.of()).eventMetaData(Map.of())
-                .args("{\"command\":\"echo ok\",\"description\":\"验证\"}").build());
+                .args(args).build());
+    }
+
+    /** 模型声明的时限必须原样落到命令请求上：短命令要能自己提前收尾。 */
+    @Test
+    void declaredTimeoutReachesTheBridge() throws Exception {
+        Workspace workspace = mockedWorkspaceReturning(0, "ok", false, false);
+
+        ToolExecuteResult result = runForeground(workspace,
+                "{\"command\":\"long job\",\"description\":\"慢活\",\"timeout\":30}");
+
+        assertTrue(result.isSuccess(), result.getToolOutput());
+        verify(workspace.bridge().commands()).execute(argThat(
+                request -> Duration.ofSeconds(30).equals(request.timeout())));
+    }
+
+    /** 超过标定上限的声明值不会放宽时限：实际生效永远取 min(声明值, 上限)。 */
+    @Test
+    void declaredTimeoutAboveTheCeilingIsCappedNotGranted() throws Exception {
+        Workspace workspace = mockedWorkspaceReturning(0, "ok", false, false);
+
+        runForeground(workspace, "{\"command\":\"long job\",\"description\":\"要十分钟\",\"timeout\":600}");
+
+        verify(workspace.bridge().commands()).execute(argThat(request ->
+                Duration.ofSeconds(ExecuteCommandRequest.FOREGROUND_TIMEOUT_SECONDS).equals(request.timeout())));
+    }
+
+    /** 小于 1 秒的声明值是非法参数：回一句能自愈的中文，不得掉进框架的 IllegalArgumentException。 */
+    @Test
+    void declaredTimeoutBelowOneSecondIsRejectedWithoutRunningAnything() throws Exception {
+        Workspace workspace = mockedWorkspaceReturning(0, "ok", false, false);
+
+        ToolExecuteResult result = runForeground(workspace,
+                "{\"command\":\"echo ok\",\"description\":\"零秒\",\"timeout\":0}");
+
+        assertFalse(result.isSuccess());
+        assertTrue(result.getToolOutput().contains("timeout"), result.getToolOutput());
+        verifyNoInteractions(workspace.bridge().commands());
+    }
+
+    /** 超时回执必须带回已捕获输出与实际生效秒数，否则模型对超时只能盲猜。 */
+    @Test
+    void timeoutReceiptKeepsCapturedOutputAndNamesTheAppliedSeconds() throws Exception {
+        ToolExecuteResult result = runForeground(mockedWorkspaceReturning(-1, "half done", false, true),
+                "{\"command\":\"long job\",\"description\":\"超时\",\"timeout\":600}");
+
+        assertFalse(result.isSuccess());
+        String output = result.getToolOutput();
+        assertTrue(output.contains("process timeout after "
+                + ExecuteCommandRequest.FOREGROUND_TIMEOUT_SECONDS + "s"), output);
+        assertTrue(output.contains("capped at"), "声明值被截顶必须说出口：" + output);
+        assertTrue(output.contains("half done"), "已捕获输出必须随回执返回：" + output);
+    }
+
+    /** 后台任务的时限是进程寿命口径，模型声明的 timeout 不生效，但不能静默吞。 */
+    @Test
+    void backgroundSubmissionIgnoresDeclaredTimeoutAndSaysSo() throws Exception {
+        com.summit.dp.workflow.infrastructure.tools.terminal.backend.BackendProcesser submitter =
+                mock(com.summit.dp.workflow.infrastructure.tools.terminal.backend.BackendProcesser.class);
+        when(submitter.submit(any())).thenReturn(77L);
+        CommandToolDefinitionExecutor withBackground = new CommandToolDefinitionExecutor(
+                new ObjectMapper(), null, submitter, new com.summit.dp.workflow.infrastructure.tools.config.properties.CommandToolProperties(), null);
+        Workspace workspace = mockedWorkspaceReturning(0, "ok", false, false);
+        ToolDefinition<?> definition = ToolDefinition.builder().id("execute_command").name("execute_command")
+                .timeout(ExecuteCommandRequest.FOREGROUND_TIMEOUT_SECONDS).maxOutput(100)
+                .executor(withBackground).build();
+
+        ToolExecuteResult result = withBackground.execute(ToolExecution.builder().id("call").executionId("1")
+                .toolDefinition(definition).workspace(workspace)
+                .eventMetaData(Map.of(com.summit.dp.execution.ExecutionEventMetadata.TURN_ID, "9"))
+                .attributes(Map.of(com.summit.dp.execution.ExecutionAttributes.SESSION_ID, 1L))
+                .args("{\"command\":\"build\",\"description\":\"后台构建\",\"background\":true,\"timeout\":60}")
+                .build());
+
+        assertTrue(result.isSuccess(), result.getToolOutput());
+        assertTrue(result.getToolOutput().contains("timeout 不生效"), result.getToolOutput());
+        verifyNoInteractions(workspace.bridge().commands());
     }
 
     @SuppressWarnings("unchecked")
@@ -233,7 +315,7 @@ class CommandToolDefinitionExecutorTest {
                 .shell(ShellType.BASH)
                 .workDir(".")
                 .charset(StandardCharsets.UTF_8)
-                .timeout(Duration.ofSeconds(240))
+                .timeout(Duration.ofSeconds(ExecuteCommandRequest.FOREGROUND_TIMEOUT_SECONDS))
                 .maxOutputChars(100)
                 .build());
     }
@@ -270,7 +352,8 @@ class CommandToolDefinitionExecutorTest {
     private ToolExecution execution(String command, String description, Workspace workspace) {
         ExecuteCommandRequest request = ExecuteCommandRequest.builder().command(command).description(description).build();
         ToolDefinition<?> definition = ToolDefinition.builder().id("execute_command").name("execute_command")
-                .maxOutput(100).timeout(240L).executor(executor).build();
+                .maxOutput(100).timeout(ExecuteCommandRequest.FOREGROUND_TIMEOUT_SECONDS
+                        + ExecuteCommandRequest.TIMEOUT_GUARD_SECONDS).executor(executor).build();
         return ToolExecution.builder()
                 .id("call-1")
                 .toolDefinition(definition)

@@ -12,6 +12,7 @@ import com.summit.core.tool.ToolExecution;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.execution.ExecutionEventMetadata;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.workflow.infrastructure.tools.arguments.ExecuteCommandRequest;
 import com.summit.dp.workflow.infrastructure.tools.config.AnnotatedToolTestDefinitions;
 import com.summit.dp.workflow.infrastructure.tools.config.properties.CommandToolProperties;
 import com.summit.dp.workflow.infrastructure.tools.terminal.CommandToolDefinitionExecutor;
@@ -91,7 +92,9 @@ class CommandBackgroundTimeoutTest {
         when(commands.execute(any(CommandRequest.class)))
                 .thenReturn(new WorkspaceCommands.CommandResult(0, "test", false, false));
         ToolDefinition<CommandToolDefinitionExecutor> definition = AnnotatedToolTestDefinitions.create(CommandToolDefinitionExecutor.class, new CommandToolDefinitionExecutor(new ObjectMapper(), null, background, properties, null));
-        assertEquals(240L, definition.timeout());
+        assertEquals(ExecuteCommandRequest.FOREGROUND_TIMEOUT_SECONDS
+                + ExecuteCommandRequest.TIMEOUT_GUARD_SECONDS, definition.timeout(),
+                "注解时限 = 标定上限 + 框架余量");
         assertEquals(300L, AnnotatedToolTestDefinitions.create(ManageCommandToolExecutor.class, new ManageCommandToolExecutor(new ObjectMapper(), null)).timeout());
 
         ToolExecution call = ToolExecution.builder().id("call").executionId("100").turnId("execution")
@@ -112,7 +115,7 @@ class CommandBackgroundTimeoutTest {
         call.setArgs("{\"command\":\"echo test\",\"intention\":\"验证时限\",\"background\":false}");
         assertTrue(definition.executor().execute(call).isSuccess());
         verify(commands).execute(argThat(request -> "echo test".equals(request.command())
-                && Duration.ofSeconds(240).equals(request.timeout())
+                && Duration.ofSeconds(ExecuteCommandRequest.FOREGROUND_TIMEOUT_SECONDS).equals(request.timeout())
                 && request.maxOutputChars() == 5000L));
         verifyNoMoreInteractions(background);
     }

@@ -18,6 +18,21 @@ public class ExecuteCommandRequest {
      */
     public static final String META_INTENTION = "intention";
 
+    /**
+     * 前台命令的标定上限（秒）：既是 schema 允许的最大值，也是模型未声明时的默认时限。
+     *
+     * <p>放在参数类而不是执行器上：注解属性必须是编译期常量，不能引用被注解类自身的字段。</p>
+     */
+    public static final long FOREGROUND_TIMEOUT_SECONDS = 240L;
+
+    /**
+     * 框架硬闸比业务时限多留的余量（秒）。
+     *
+     * <p>框架拿同一个注解值当 future 截止点，到点 {@code cancel(true)} 并丢掉已捕获输出。
+     * 多留这几秒，进程侧 deadline 先到、自己收尾并带回输出，框架那刀永远只是兵库。</p>
+     */
+    public static final long TIMEOUT_GUARD_SECONDS = 5L;
+
     private String command;
 
     /**
@@ -33,4 +48,13 @@ public class ExecuteCommandRequest {
     private boolean background;
     /** 本次执行要求的目标解释器 id（cmd/pwsh/powershell/bash/sh/zsh）；为空表示沿用工作空间默认。 */
     private String shell;
+
+    /**
+     * 模型显式声明的前台执行时限（秒），为空表示沿用标定上限。
+     *
+     * <p>实际生效值 = {@code min(本值, 标定上限)}，标定上限是 {@code CommandToolDefinitionExecutor}
+     * 上的注解常量。后台任务不吃本参数：它的时限是进程寿命口径，由配置决定。</p>
+     */
+    @JsonAlias({"timeoutSeconds", "timeout_seconds"})
+    private Integer timeout;
 }

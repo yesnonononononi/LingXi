@@ -63,6 +63,13 @@ public class CommandPolicyConfig {
             if (!mode.allowsTerminalTools()) {
                 return ToolExecuteResult.err("只读审阅模式下禁止执行终端命令");
             }
+            // 非法 timeout 在审批前就必须拒：否则用户点完批准，执行侧才因同一参数失败。
+            // 判据不在这里重写，直接复用执行侧的收口方法，两边不可能漂开。
+            try {
+                CommandToolDefinitionExecutor.effectiveTimeout(request, execution.getToolDefinition().timeout());
+            } catch (ToolArgumentException invalid) {
+                return ToolExecuteResult.err(invalid.getMessage());
+            }
             SecurityDecision decision = security == null ? null : security.evaluate(command, mode);
             if (decision != null && decision.action() == SecurityAction.DENY) {
                 return ToolExecuteResult.err(decision.describe());
