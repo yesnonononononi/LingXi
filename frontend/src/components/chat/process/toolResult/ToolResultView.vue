@@ -30,11 +30,12 @@ const props = defineProps<{
 }>();
 
 /**
- * 运行中的前台命令输出视为结果文本：终态前 result 为空，不这样做整段时间里界面什么都不显示。
- * 终态到达后 result 有值并清空了 liveOutput，渲染自动切回权威全文。
+ * 运行中的前台命令输出视为结果文本：直通命令终态前 result 为空，审批命令 T1 会写入空 stdout 占位信封
+ * （result 非空），因此进行中阶段需优先展示 liveOutput。
+ * 终态到达后 status 退出进行中且 liveOutput 被清空，渲染自动切回权威全文。
  */
 const effectiveTool = computed<ToolCallTrace>(() => (
-  props.tool.liveOutput && !props.tool.result
+  props.tool.liveOutput && (isToolInProgress(props.tool.status) || !props.tool.result)
     ? {...props.tool, result: props.tool.liveOutput}
     : props.tool
 ));

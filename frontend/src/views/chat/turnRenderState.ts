@@ -129,6 +129,11 @@ export function writeToolTrace(bubble: ChatMessage, incoming: ToolCallTrace): vo
     editRanges: incoming.editRanges ?? previous.editRanges,
     recordId: incoming.recordId ?? previous.recordId,
     executionId: incoming.executionId ?? previous.executionId });
+  // 终态落定后清除运行期增量，保证审批命令经 BLOCK_UPSERT / TURN_SNAPSHOT 收尾时不残留半截输出；
+  // 使用 delete 而不赋值 undefined，避免给从未流式过的轨迹凭空多出一个键。
+  if (!retainResult && (incoming.status === 'success' || incoming.status === 'failed' || incoming.status === 'unknown')) {
+    delete previous.liveOutput;
+  }
 }
 
 /** 保留条目身份，只有成员或位置变化才替换数组，已排序的列表不重复排序。 */
@@ -186,6 +191,7 @@ export function settleTurnLiveItems(bubble: ChatMessage): void {
     // 行尾不能继续挂着那对假数字。
     trace.plusLines = undefined;
     trace.minusLines = undefined;
+    delete trace.liveOutput;
   }
   renderTurnState(bubble);
 }

@@ -59,6 +59,17 @@ export class TurnStreamReducer {
   private cardRetryTimers = new Map<string, number>();
   /** 正在拉取中的 toolCallId（防并发/重复触发叠加定时器）。 */
   private cardResolving = new Set<string>();
+  /**
+   * 运行中前台命令已接收到的结束偏移（toolCallId → offset + chunk.length）。
+   * 置位：`consumeTerminalOutput` 追加输出后写入；
+   * 清除：`TOOL_COMPLETED` 删单条，执行终态（完成/失败/取消）与 `dispose` 清空。
+   */
+  private liveOutputEndOffsets = new Map<string, number>();
+  /**
+   * 合并到下一动画帧统一重绘工具轨迹的气泡 id 集合。
+   * 置位：`scheduleToolRender` 加入；清除：帧回调消费时或 `dispose` 清空。
+   */
+  private pendingToolRenderBubbleIds = new Set<string>();
   /** 已释放标记：释放后不再创建重试。 */
   private disposed = false;
 
@@ -224,6 +235,7 @@ export class TurnStreamReducer {
       }
 
       case 'TOOL_COMPLETED': {
+        if (event.requestId) this.liveOutputEndOffsets.delete(event.requestId);
         if (turnId && !this.disposed) {
           const bubble = this.obtainActiveBubble(turnId);
           if (bubble.isCompressingContext) this.clearCompression(bubble);
@@ -413,6 +425,17 @@ export class TurnStreamReducer {
     this.onScrollFollow?.();
   }
 
+  /** 按 toolCallId 反查尚未终结的助手气泡（不依赖 currentTurnId，也不凭空新建气泡）。 */
+  private findBubbleForTool(toolCallId: string): ChatMessage | null {
+    const messages = this.getMessages();
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const message = messages[i];
+      if (message.role !== 'assistant' || message.isComplete === true) continue;
+      if (message.turnState?.tools[toolCallId]) return message;
+    }
+    return null;
+  }
+
   /**
    * 前台终端命令的运行中输出增量。
    *
@@ -420,37 +443,58 @@ export class TurnStreamReducer {
    * 权威全文。按 {@code toolCallId} 归并到对应工具行，找不到轨迹就丢弃 —— 增量先于
    * TOOL_CALL_PREPARE 到达时没有可挂的位置，等终态一次性展示即可。</p>
    *
-   * <p>渲染合并到动画帧：SSE 每 100ms 一段，逐段改轨迹会重复触发整行文本替换。</p>
+   * <p>不拦截 {@code bubble.isSuspended}：人工审批通过后的命令在 {@code EXECUTION_RESUME}
+   * 到达前运行期间，轮次仍处于挂起态；且不依赖 {@code currentTurnId}，切回会话或重连恢复
+   * 气泡后依然能继续接收增量。渲染合并到动画帧：SSE 每 100ms 一段，逐段改轨迹会重复触发整行文本替换。</p>
    *
    * @param event 输出增量
    */
   public consumeTerminalOutput(event: {toolCallId: string; offset: number; chunk: string}): void {
     if (this.disposed) return;
-    const turnId = this.currentTurnId;
-    if (!turnId) return;
-    const bubble = this.obtainActiveBubble(turnId);
-    if (bubble.isComplete || bubble.isSuspended) return;
+    const bubble = this.findBubbleForTool(event.toolCallId);
+    if (!bubble) return;
     const trace = getTurnState(bubble).tools[event.toolCallId];
     if (!trace) return;
-    const covered = trace.liveOutput?.length ?? 0;
-    // 已覆盖的整段丢弃；与已覆盖文本接上才追加；出现缺口说明丢过帧，等终态全文，不猜。
-    if (event.offset + event.chunk.length <= covered || event.offset > covered) return;
-    trace.liveOutput = (trace.liveOutput ?? '') + event.chunk.slice(covered - event.offset);
-    this.scheduleToolRender();
+    if (trace.status === 'success' || trace.status === 'failed' || trace.status === 'unknown') return;
+    const covered = this.liveOutputEndOffsets.get(event.toolCallId);
+    if (covered === undefined) {
+      trace.liveOutput = event.chunk;
+    } else if (event.offset + event.chunk.length <= covered) {
+      return;
+    } else if (event.offset <= covered) {
+      trace.liveOutput = (trace.liveOutput ?? '') + event.chunk.slice(covered - event.offset);
+    } else {
+      trace.liveOutput = (trace.liveOutput ?? '') + event.chunk;
+    }
+    this.liveOutputEndOffsets.set(event.toolCallId, event.offset + event.chunk.length);
+    this.scheduleToolRender(bubble.id);
   }
 
   private toolRenderFrame: number | undefined;
 
-  private scheduleToolRender(): void {
-    if (this.toolRenderFrame !== undefined) return;
-    this.toolRenderFrame = requestAnimationFrame(() => {
+  private scheduleToolRender(bubbleId: string): void {
+    this.pendingToolRenderBubbleIds.add(bubbleId);
+    const flush = (): void => {
       this.toolRenderFrame = undefined;
-      if (this.disposed) return;
-      const turnId = this.currentTurnId;
-      if (!turnId) return;
-      renderTurnState(this.obtainActiveBubble(turnId));
+      if (this.disposed) {
+        this.pendingToolRenderBubbleIds.clear();
+        return;
+      }
+      const ids = Array.from(this.pendingToolRenderBubbleIds);
+      this.pendingToolRenderBubbleIds.clear();
+      for (const id of ids) {
+        const bubble = this.findMessageById(id);
+        if (!bubble) continue;
+        renderTurnState(bubble);
+      }
       this.onScrollFollow?.();
-    });
+    };
+    if (typeof requestAnimationFrame !== 'function') {
+      flush();
+      return;
+    }
+    if (this.toolRenderFrame !== undefined) return;
+    this.toolRenderFrame = requestAnimationFrame(flush);
   }
 
   private handleToolCompleted(event: {
@@ -565,6 +609,7 @@ export class TurnStreamReducer {
 
     // 执行终结：仍在「进行中」的残留条目在这里统一结算，否则折叠行会一直挂着「N 项进行中」。
     settleTurnLiveItems(bubble);
+    this.liveOutputEndOffsets.clear();
 
     // 执行终结：卡片不会再有就绪机会，取消全部待重试定时器
     this.clearAllCardRetries();
@@ -588,6 +633,7 @@ export class TurnStreamReducer {
     bubble.cancelled = false;
     // 执行终结：仍在「进行中」的残留条目在这里统一结算。
     settleTurnLiveItems(bubble);
+    this.liveOutputEndOffsets.clear();
     // 执行终结：卡片不会再有就绪机会，取消全部待重试定时器
     this.clearAllCardRetries();
     // 有原因就照旧写进正文（该轮不会再有正文块）；为空时由渲染层用 failed 标记兜底。
@@ -620,6 +666,7 @@ export class TurnStreamReducer {
 
     // 执行终结：仍在「进行中」的残留条目在这里统一结算，否则折叠行会一直挂着「N 项进行中」。
     settleTurnLiveItems(bubble);
+    this.liveOutputEndOffsets.clear();
 
     // 执行终结：卡片不会再有就绪机会，取消全部待重试定时器
     this.clearAllCardRetries();
@@ -745,6 +792,12 @@ export class TurnStreamReducer {
   /** 释放：取消全部待重试的建卡定时器，之后不再接受新的重试。 */
   public dispose(): void {
     this.disposed = true;
+    if (this.toolRenderFrame !== undefined && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this.toolRenderFrame);
+    }
+    this.toolRenderFrame = undefined;
+    this.pendingToolRenderBubbleIds.clear();
+    this.liveOutputEndOffsets.clear();
     this.clearAllCardRetries();
     this.cardResolving.clear();
   }

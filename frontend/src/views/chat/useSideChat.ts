@@ -206,6 +206,7 @@ export function useSideChat(options: SideChatOptions) {
   };
 
   const sessionEventStream = new SessionEventStream({
+    onTerminalOutput: (event) => { streamRouter.consumeTerminalOutput(event); },
     onEvent: (event) => {
       if (!acceptsChatEvent(current.value, event)) return;
       streamRouter.dispatch(event);

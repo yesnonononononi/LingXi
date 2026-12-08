@@ -8,6 +8,7 @@ import {formatClockTime} from '../../utils/format';
 import {absorbSubSessionHistory} from '../../views/chat/subSessionHistory';
 import {parseToolDiff} from '../../utils/toolDiff';
 import {shouldShowToolArguments, unwrapToolResultEnvelope} from '../../utils/toolMeta';
+import {isToolInProgress} from '../../utils/toolRowUi';
 import {resolveToolRenderName} from '../../utils/toolDisplayNames';
 import McpServerHint from './process/McpServerHint.vue';
 import ToolDiffLabel from './process/ToolDiffLabel.vue';
@@ -77,7 +78,7 @@ const toggleToolCall = (tcId: string) => {
  * 展开后空白的箭头。读文件是典型：它的结果是文件正文，后端已不下发，展开只会是空的。</p>
  */
 const hasToolDetail = (tc: ToolCallTrace): boolean => {
-  return (shouldShowToolArguments(tc.toolName) && !!tc.query) || !!tc.result;
+  return (shouldShowToolArguments(tc.toolName) && !!tc.query) || !!tc.result || !!tc.liveOutput;
 };
 
 let messagesRequestVersion = 0;
@@ -401,7 +402,8 @@ const getToolDiffStat = (tc: ToolCallTrace): { plusLines?: number; minusLines?: 
 
                   <div v-if="hasToolDetail(tc) && expandedToolCallIds[tc.id]" class="px-3 pb-3 pt-0 space-y-2 border-t border-lx-border-strong/30">
                     <pre v-if="shouldShowToolArguments(tc.toolName) && tc.query" class="text-lx-fs-sm text-lx-tertiary overflow-x-auto whitespace-pre scrollbar-thin max-h-32 mt-2 p-2 rounded-lg bg-lx-surface-hover border border-lx-border-subtle">{{ tc.query }}</pre>
-                    <pre v-if="tc.result" class="text-lx-fs-sm text-lx-secondary overflow-x-auto whitespace-pre scrollbar-thin max-h-48 p-2 rounded-lg bg-lx-surface-hover border border-lx-border-subtle">{{ unwrapToolResultEnvelope(tc.result) }}</pre>
+                    <pre v-if="tc.liveOutput && (isToolInProgress(tc.status) || !tc.result)" class="text-lx-fs-sm text-lx-secondary overflow-x-auto whitespace-pre scrollbar-thin max-h-48 p-2 rounded-lg bg-lx-surface-hover border border-lx-border-subtle">{{ tc.liveOutput }}</pre>
+                    <pre v-else-if="tc.result" class="text-lx-fs-sm text-lx-secondary overflow-x-auto whitespace-pre scrollbar-thin max-h-48 p-2 rounded-lg bg-lx-surface-hover border border-lx-border-subtle">{{ unwrapToolResultEnvelope(tc.result) }}</pre>
                   </div>
                 </div>
               </div>
