@@ -69,6 +69,9 @@ function computeBookmarksOverlayBounds(state, anchor, count) {
 }
 
 function buildBookmarksOverlayHtml(items, labels, isDark) {
+  const colorScheme = isDark ? 'dark' : 'light';
+  const scrollbarThumb = isDark ? 'rgba(255,255,255,0.16)' : 'rgba(161,161,170,0.25)';
+  const scrollbarThumbHover = isDark ? 'rgba(255,255,255,0.32)' : 'rgba(161,161,170,0.45)';
   const bg = isDark ? '#18181b' : '#ffffff';
   const ink = isDark ? '#f4f4f5' : '#18181b';
   const muted = isDark ? '#a1a1aa' : '#71717a';
@@ -90,12 +93,14 @@ function buildBookmarksOverlayHtml(items, labels, isDark) {
         return `<div class="row"><button type="button" class="open" title="${itemUrl}" onclick="location.href='${BOOKMARK_PROTOCOL}open?i=${idx}'">${iconHtml}<span class="meta"><span class="name">${itemTitle}</span><span class="url">${itemUrl}</span></span></button><button type="button" class="remove" aria-label="${removeAria}" onclick="event.stopPropagation();location.href='${BOOKMARK_PROTOCOL}remove?i=${idx}'">×</button></div>`;
       }).join('')}</div>`
     : `<div class="empty">${emptyText}</div>`;
-  return `<!doctype html><html><head><meta charset="utf-8"><style>
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="color-scheme" content="${colorScheme}"><style>
+    :root{color-scheme:${colorScheme};--scrollbar-thumb:${scrollbarThumb};--scrollbar-thumb-hover:${scrollbarThumbHover};--scrollbar-track:transparent}
     *{box-sizing:border-box}html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:transparent;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:${ink}}
     .card{width:100%;height:100%;display:flex;flex-direction:column;background:${bg};border:1px solid ${line};border-radius:10px;overflow:hidden}
     .hdr{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;font-size:12px;font-weight:600;color:${muted};border-bottom:1px solid ${line};flex-shrink:0}
     .cnt{font-weight:500}
-    .list{flex:1;overflow-y:auto;padding:4px;display:flex;flex-direction:column;gap:2px}
+    .list{flex:1;overflow-y:auto;padding:4px;display:flex;flex-direction:column;gap:2px;scrollbar-width:thin;scrollbar-color:var(--scrollbar-thumb) var(--scrollbar-track)}
+    @supports not (scrollbar-color:auto){.list{scrollbar-width:auto}.list::-webkit-scrollbar{width:5px;height:5px}.list::-webkit-scrollbar-track{background:var(--scrollbar-track)}.list::-webkit-scrollbar-thumb{background:var(--scrollbar-thumb);border-radius:9999px}.list::-webkit-scrollbar-thumb:hover{background:var(--scrollbar-thumb-hover)}}
     .row{display:flex;align-items:center;gap:4px;border-radius:7px;padding-right:4px}
     .row:hover{background:${hover}}
     .open{display:flex;align-items:center;gap:8px;flex:1;min-width:0;padding:6px 8px;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer;font:inherit}

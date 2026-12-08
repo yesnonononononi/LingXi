@@ -1153,6 +1153,13 @@ test('open-bookmarks 创建顶层浮层并响应点击与关闭，不隐藏原�
   const overlay = h.views[1]! as unknown as { visible: boolean; webContents: typeof h.views[0]['webContents'] };
   assert.equal(overlay.visible, true);
   assert.ok(overlay.webContents.getURL().startsWith('data:text/html'));
+  const lightHtml = decodeURIComponent(overlay.webContents.getURL().replace(/^data:text\/html;charset=utf-8,/, ''));
+  assert.match(lightHtml, /<meta name="color-scheme" content="light">/);
+  assert.match(lightHtml, /color-scheme:light;/);
+  assert.match(lightHtml, /scrollbar-width:thin;/);
+  assert.match(lightHtml, /scrollbar-color:var\(--scrollbar-thumb\) var\(--scrollbar-track\)/);
+  const lightThumbMatch = lightHtml.match(/--scrollbar-thumb:([^;]+);/);
+  assert.ok(lightThumbMatch?.[1]);
 
   let prevented = false;
   overlay.webContents.emit('will-navigate', {preventDefault: () => { prevented = true; }}, 'lingxi-bookmark://open?i=0');
@@ -1172,6 +1179,15 @@ test('open-bookmarks 创建顶层浮层并响应点击与关闭，不隐藏原�
     isDark: true,
   });
   assert.equal(h.children.length, 2);
+  const darkOverlay = h.views[2]! as unknown as { webContents: typeof h.views[0]['webContents'] };
+  const darkHtml = decodeURIComponent(darkOverlay.webContents.getURL().replace(/^data:text\/html;charset=utf-8,/, ''));
+  assert.match(darkHtml, /<meta name="color-scheme" content="dark">/);
+  assert.match(darkHtml, /color-scheme:dark;/);
+  assert.match(darkHtml, /scrollbar-width:thin;/);
+  assert.match(darkHtml, /scrollbar-color:var\(--scrollbar-thumb\) var\(--scrollbar-track\)/);
+  const darkThumbMatch = darkHtml.match(/--scrollbar-thumb:([^;]+);/);
+  assert.ok(darkThumbMatch?.[1]);
+  assert.notEqual(darkThumbMatch[1], lightThumbMatch[1]);
   const closed = h.invoke('close-bookmarks');
   assert.equal(closed.ok, true);
   assert.equal(h.children.length, 1);
