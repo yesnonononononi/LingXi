@@ -150,6 +150,25 @@ export function buildUserMessageFromTurnView(
   };
 }
 
+/**
+ * 权威视图 → 已存在的用户气泡。
+ *
+ * <p><b>为什么必须整组同步，而不是逐个字段补</b>：实时气泡是发送那一刻本地造的，它的正文是
+ * 占位（纯附件发送时是裸的 `[文档: 文件名]`，见 `useChatView#handleSendMessage`），而正文的权威
+ * 版本只有后端拼装得出（带代码围栏）。过去这里按需一个个加字段，`content` 就一直没人补 ——
+ * 结果附件卡片永远不出现，且刷新页面（走历史分支重建气泡）才正常，像是「两个功能」。
+ * 新增可下发的用户气泡字段时一律加进这里，别再在外面补 if。</p>
+ */
+export function syncUserMessageFromView(userMessage: ChatMessage, view: TurnViewVO): void {
+  if (view.userMessageId != null) userMessage.serverMessageId = view.userMessageId;
+  if (view.parentTurnId !== undefined) userMessage.parentTurnId = view.parentTurnId;
+  // 正文以视图为准：占位文本不是「用户看到的那句话」，围栏标记只在权威正文里有。
+  if (view.userMessage !== undefined) userMessage.content = view.userMessage ?? '';
+  if (view.userImageUrls !== undefined) userMessage.imageUrls = [...view.userImageUrls];
+  if (view.submitMode !== undefined) userMessage.submitMode = view.submitMode ?? undefined;
+  if (view.goalId !== undefined) userMessage.goalId = view.goalId ?? undefined;
+}
+
 /** 按权威轮次与版本补齐状态；每个轮次（含空块终态）都会落到一条 assistant 行。 */
 export function upsertTurnViewIntoMessages(
   messages: ChatMessage[],
@@ -160,13 +179,7 @@ export function upsertTurnViewIntoMessages(
   if (existing && !projectTurnView(existing, view)) return null;
 
   const existingUser = messages.find(message => message.role === 'user' && !message.isResumeSupplement && message.turnId === view.turnId);
-  if (existingUser && view.userMessageId != null) existingUser.serverMessageId = view.userMessageId;
-  if (existingUser && view.parentTurnId !== undefined) existingUser.parentTurnId = view.parentTurnId;
-  if (existingUser && view.userImageUrls !== undefined) existingUser.imageUrls = [...view.userImageUrls];
-  // 实时轮次的用户气泡先于快照存在（发送时本地创建），必须由权威视图补齐这两格：
-  // 不补就等于「实时没有标记、刷新后才出现」，用户会以为是两个功能。
-  if (existingUser && view.submitMode !== undefined) existingUser.submitMode = view.submitMode ?? undefined;
-  if (existingUser && view.goalId !== undefined) existingUser.goalId = view.goalId ?? undefined;
+  if (existingUser) syncUserMessageFromView(existingUser, view);
 
   // 原气泡只补齐状态，避免替换对象导致 DOM 重建。
   if (existing) {
