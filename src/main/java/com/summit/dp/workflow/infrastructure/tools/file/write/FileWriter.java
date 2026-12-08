@@ -1,8 +1,11 @@
 package com.summit.dp.workflow.infrastructure.tools.file.write;
 
+import com.summit.dp.workflow.infrastructure.tools.file.edit.EditLineRange;
 import com.summit.dp.workflow.infrastructure.tools.file.edit.FileEditor;
 import com.summit.dp.workflow.infrastructure.tools.file.edit.FileEditorResult;
 import org.jspecify.annotations.NonNull;
+
+import java.util.List;
 
 /**
  * 整文件写入的纯文本计算：只算落盘后的全文与行号，不做存在性判断也不碰文件系统。
@@ -22,33 +25,23 @@ public class FileWriter {
     }
 
     private static FileEditorResult created(String content) {
-        return FileEditorResult.success(FileEditorResult.ContentInfo.builder()
-                .oldContent("")
-                .newContent(content)
-                .oldStartLine(0)
-                .oldEndLine(0)
-                .newStartLine(contentStartLine(content))
-                .newEndLine(content.isEmpty() ? 0 : FileEditor.endLineOf(1, content))
-                .build());
+        return success("", content, new EditLineRange(0, 0, contentStartLine(content), endLineOf(1, content)));
     }
 
     private static FileEditorResult overridden(String content, String oldContent) {
         boolean oldEmpty = oldContent.isEmpty();
-        return FileEditorResult.success(FileEditorResult.ContentInfo.builder()
-                .oldContent(oldContent)
-                .newContent(content)
-                .oldStartLine(oldEmpty ? 0 : 1)
-                .oldEndLine(oldEmpty ? 0 : FileEditor.endLineOf(1, oldContent))
-                .newStartLine(contentStartLine(content))
-                .newEndLine(content.isEmpty() ? 0 : FileEditor.endLineOf(1, content))
-                .build());
+        EditLineRange range = new EditLineRange(oldEmpty ? 0 : 1,
+                oldEmpty ? 0 : FileEditor.endLineOf(1, oldContent),
+                contentStartLine(content),
+                endLineOf(1, content));
+        return success(oldContent, content, range);
     }
 
     private static FileEditorResult prepended(String content, String oldContent) {
         if (content.isEmpty()) {
             return emptyIncoming();
         }
-        return inserted(content, content + oldContent, 1);
+        return success("", content + oldContent, insertedRange(content, 1));
     }
 
     private static FileEditorResult appended(String content, String oldContent) {
@@ -57,19 +50,16 @@ public class FileWriter {
         }
         // 追加点所在的 1 基行号：原内容末尾是换行时，新内容从下一行开始。
         int insertLine = FileEditor.findLineNumber(oldContent, oldContent.length());
-        return inserted(content, oldContent + content, insertLine);
+        return success("", oldContent + content, insertedRange(content, insertLine));
     }
 
-    private static FileEditorResult inserted(String content, String newContent, int insertLine) {
-        // 插入不覆盖旧行，旧侧区间固定为 0。
-        return FileEditorResult.success(FileEditorResult.ContentInfo.builder()
-                .oldContent("")
-                .newContent(newContent)
-                .oldStartLine(0)
-                .oldEndLine(0)
-                .newStartLine(insertLine)
-                .newEndLine(FileEditor.endLineOf(insertLine, content))
-                .build());
+    /** 插入不覆盖旧行，旧侧区间固定为 0。 */
+    private static EditLineRange insertedRange(String content, int insertLine) {
+        return new EditLineRange(0, 0, insertLine, endLineOf(insertLine, content));
+    }
+
+    private static FileEditorResult success(String oldContent, String newContent, EditLineRange range) {
+        return FileEditorResult.success(new FileEditorResult.ContentInfo(oldContent, newContent, List.of(range)));
     }
 
     private static FileEditorResult emptyIncoming() {
@@ -78,5 +68,9 @@ public class FileWriter {
 
     private static int contentStartLine(String content) {
         return content.isEmpty() ? 0 : 1;
+    }
+
+    private static int endLineOf(int startLine, String content) {
+        return content.isEmpty() ? 0 : FileEditor.endLineOf(startLine, content);
     }
 }

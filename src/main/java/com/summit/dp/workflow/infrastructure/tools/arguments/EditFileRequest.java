@@ -1,19 +1,16 @@
 package com.summit.dp.workflow.infrastructure.tools.arguments;
 
 import lombok.AllArgsConstructor;
-import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
+
+/** edit_file 的参数：目标文件与同一文件内的若干处局部编辑。 */
 @Data
-@Builder
 @NoArgsConstructor
 @AllArgsConstructor
 public class EditFileRequest {
-    private String type;
-    /** anchor 仅用于 INSERT_AFTER 和 INSERT_BEFORE。 */
-    private String anchor;
-    private String newText;
-    private String oldText;
     private String path;
+    private List<EditOperation> edits;
 }

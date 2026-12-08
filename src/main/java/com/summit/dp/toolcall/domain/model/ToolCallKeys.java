@@ -93,9 +93,13 @@ public final class ToolCallKeys {
      */
     public static final String FILE_EDIT = "fileEdit";
 
-    /** {@link #FILE_EDIT} 允许的字段，写读两侧共用；多出来的键不写。 */
+    /** {@link #FILE_EDIT} 允许的字段，写读两侧共用；多出来的键不写。{@code ranges} 只在多处编辑时出现。 */
     public static final java.util.List<String> FILE_EDIT_KEYS = java.util.List.of(
-            "oldStartLine", "oldEndLine", "newStartLine", "newEndLine", "recordId");
+            "oldStartLine", "oldEndLine", "newStartLine", "newEndLine", "recordId", "ranges");
+
+    /** {@code fileEdit.ranges} 每一项允许的行号字段。 */
+    public static final java.util.List<String> EDIT_RANGE_KEYS = java.util.List.of(
+            "oldStartLine", "oldEndLine", "newStartLine", "newEndLine");
 
     /**
      * 命令执行摘要：{@code {exitCode, truncated}}。

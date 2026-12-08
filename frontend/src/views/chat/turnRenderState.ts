@@ -126,6 +126,7 @@ export function writeToolTrace(bubble: ChatMessage, incoming: ToolCallTrace): vo
     oldEndLine: incoming.oldEndLine ?? previous.oldEndLine,
     newStartLine: incoming.newStartLine ?? previous.newStartLine,
     newEndLine: incoming.newEndLine ?? previous.newEndLine,
+    editRanges: incoming.editRanges ?? previous.editRanges,
     recordId: incoming.recordId ?? previous.recordId,
     executionId: incoming.executionId ?? previous.executionId });
 }

@@ -3,6 +3,8 @@ package com.summit.dp.shared.vo.block;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+import java.util.List;
+
 /**
  * 工具身份来自调用 ID，响应身份与请求位置用于排序，结果以工具视图为准。
  *
@@ -47,8 +49,21 @@ public record ToolBlock(
          */
         @JsonProperty("exitCode") Integer exitCode,
         /** 命令输出是否因预算被截断；非命令工具为空。 */
-        @JsonProperty("truncated") Boolean truncated
+        @JsonProperty("truncated") Boolean truncated,
+        /**
+         * 多处编辑时每处的行号区间，与入参 {@code edits} 按下标对应；单处编辑或非编辑工具为空，
+         * 此时以上面四个行号为准。
+         */
+        @JsonProperty("editRanges") List<EditRange> editRanges
 ) implements Block {
+
+    /** 一处编辑的行号区间，{@code 0} 表示该侧不存在。 */
+    public record EditRange(
+            @JsonProperty("oldStartLine") int oldStartLine,
+            @JsonProperty("oldEndLine") int oldEndLine,
+            @JsonProperty("newStartLine") int newStartLine,
+            @JsonProperty("newEndLine") int newEndLine) {
+    }
 
     /** 身份规则：{@code tool:<toolCallId>}。 */
     public static String identity(String toolCallId) {
@@ -113,6 +128,7 @@ public record ToolBlock(
         private String executionId;
         private Integer exitCode;
         private Boolean truncated;
+        private List<EditRange> editRanges;
 
         private Builder() {
         }
@@ -212,10 +228,15 @@ public record ToolBlock(
             return this;
         }
 
+        public Builder editRanges(List<EditRange> editRanges) {
+            this.editRanges = editRanges;
+            return this;
+        }
+
         public ToolBlock build() {
             return new ToolBlock(blockId, responseId, order, status, toolCallId, toolName, arguments,
                     output, plusLines, minusLines, version, oldStartLine, oldEndLine, newStartLine,
-                    newEndLine, fileRecordId, executionId, exitCode, truncated);
+                    newEndLine, fileRecordId, executionId, exitCode, truncated, editRanges);
         }
     }
 }

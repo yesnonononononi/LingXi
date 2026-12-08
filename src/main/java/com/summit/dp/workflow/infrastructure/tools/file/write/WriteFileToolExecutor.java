@@ -112,10 +112,7 @@ public class WriteFileToolExecutor implements PathFileToolExecutor {
                     target.toAbsolutePath().normalize().toString(),
                     oldContent,
                     newContent,
-                    writeResult.getData().oldStartLine(),
-                    writeResult.getData().oldEndLine(),
-                    writeResult.getData().newStartLine(),
-                    writeResult.getData().newEndLine()));
+                    writeResult.getData().ranges()));
             return ToolExecuteResult.success(objectMapper.writeValueAsString(report.summary()),
                     ToolResultType.NORMAL, report.metadata());
 

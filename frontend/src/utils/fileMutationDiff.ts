@@ -18,9 +18,9 @@ import {toObject} from './json';
 import {normalizeToolName} from './toolMeta';
 import {AgentToolName} from './toolNames';
 
-/** 逐行差异的一行；`context` 是未变动的上下文行（真实行号照给，不丢定位）。 */
+/** 逐行差异的一行；`context` 是未变动的上下文行（真实行号照给，不丢定位），`separator` 为多块编辑之间的断行分隔。 */
 export interface MutationDiffLine {
-  kind: 'context' | 'add' | 'del';
+  kind: 'context' | 'add' | 'del' | 'separator';
   lineNumber: number | null;
   text: string;
 }
@@ -44,6 +44,8 @@ export interface MutationDiffInput {
   query?: unknown;
   oldStartLine?: number;
   newStartLine?: number;
+  /** 多处编辑时每处的行号区间，与 `args.edits` 按下标对应。 */
+  editRanges?: Array<{oldStartLine?: number; oldEndLine?: number; newStartLine?: number; newEndLine?: number}>;
 }
 
 /**
@@ -53,19 +55,83 @@ export interface MutationDiffInput {
  */
 export function buildMutationDiff(input: MutationDiffInput): MutationDiff | null {
   const args = toObject(input.query, {});
-  const type = typeof args.type === 'string' ? args.type : '';
   const wholeFile = normalizeToolName(input.toolName) === AgentToolName.WriteFile;
-  if (wholeFile) return wholeFileDiff(args, type, input.newStartLine);
-
-  const sides = editSides(args, type);
-  if (sides === null) return null;
-  const oldLines = splitLines(sides.oldText);
-  const newLines = splitLines(sides.newText);
-  if (oldLines.length + newLines.length > MAX_RENDERED_DIFF_LINES) {
-    return {lines: [], note: 'oversize'};
+  if (wholeFile) {
+    const type = typeof args.type === 'string' ? args.type : '';
+    return wholeFileDiff(args, type, input.newStartLine);
   }
-  const oldStart = positiveLine(input.oldStartLine);
-  const newStart = positiveLine(input.newStartLine);
+
+  const hunks = collectEditHunks(args, input);
+  if (!hunks.length) return null;
+
+  let totalLines = 0;
+  for (const hunk of hunks) {
+    totalLines += splitLines(hunk.oldText).length + splitLines(hunk.newText).length;
+    if (totalLines > MAX_RENDERED_DIFF_LINES) {
+      return {lines: [], note: 'oversize'};
+    }
+  }
+
+  const lines: MutationDiffLine[] = [];
+  for (const [index, hunk] of hunks.entries()) {
+    const hunkLines = buildHunkLines(hunk.oldText, hunk.newText, hunk.oldStartLine, hunk.newStartLine);
+    if (!hunkLines.length) continue;
+    if (lines.length > 0 && index > 0) {
+      lines.push({kind: 'separator', lineNumber: null, text: '···'});
+    }
+    lines.push(...hunkLines);
+  }
+  return lines.length ? {lines, note: null} : null;
+}
+
+interface EditHunk {
+  oldText: string;
+  newText: string;
+  oldStartLine?: number;
+  newStartLine?: number;
+}
+
+/** 从入参抽取待比较的编辑块；支持 `edits[]` 数组，同时保留顶层单点字段以兼容历史消息。 */
+function collectEditHunks(args: Record<string, any>, input: MutationDiffInput): EditHunk[] {
+  if (Array.isArray(args.edits)) {
+    const hunks: EditHunk[] = [];
+    for (const [index, rawItem] of args.edits.entries()) {
+      if (!rawItem || typeof rawItem !== 'object') continue;
+      const item = rawItem as Record<string, any>;
+      const type = typeof item.type === 'string' ? item.type : '';
+      const sides = editSides(item, type);
+      if (!sides) continue;
+      const range = input.editRanges?.[index];
+      const fallbackSingle = args.edits.length === 1 && !range;
+      hunks.push({
+        oldText: sides.oldText,
+        newText: sides.newText,
+        oldStartLine: range ? range.oldStartLine : (fallbackSingle ? input.oldStartLine : undefined),
+        newStartLine: range ? range.newStartLine : (fallbackSingle ? input.newStartLine : undefined),
+      });
+    }
+    return hunks;
+  }
+
+  const type = typeof args.type === 'string' ? args.type : '';
+  const sides = editSides(args, type);
+  if (!sides) return [];
+  return [{
+    oldText: sides.oldText,
+    newText: sides.newText,
+    oldStartLine: input.oldStartLine,
+    newStartLine: input.newStartLine,
+  }];
+}
+
+function buildHunkLines(
+  oldText: string,
+  newText: string,
+  oldStartLine?: number,
+  newStartLine?: number,
+): MutationDiffLine[] {
+  const oldStart = positiveLine(oldStartLine);
+  const newStart = positiveLine(newStartLine);
   const lines: MutationDiffLine[] = [];
   let oldCursor = oldStart;
   let newCursor = newStart;
@@ -75,7 +141,7 @@ export function buildMutationDiff(input: MutationDiffInput): MutationDiff | null
    *
    * <p>片段内每行都必须自带自己的偏移：整段共用一个游标值会让同一个片段里的行号全相同。</p>
    */
-  const emit = (kind: MutationDiffLine['kind'], partLines: string[], cursor: number | null): number | null => {
+  const emit = (kind: 'context' | 'add' | 'del', partLines: string[], cursor: number | null): number | null => {
     for (const [offset, text] of partLines.entries()) {
       lines.push({kind, lineNumber: cursor === null ? null : cursor + offset, text});
     }
@@ -83,7 +149,7 @@ export function buildMutationDiff(input: MutationDiffInput): MutationDiff | null
   };
 
   // 末尾换行不是内容差异（不补的话 diffLines 会把它当成末行内容），统一补齐后再比较。
-  for (const part of diffLines(withTrailingNewline(sides.oldText), withTrailingNewline(sides.newText))) {
+  for (const part of diffLines(withTrailingNewline(oldText), withTrailingNewline(newText))) {
     const partLines = splitLines(part.value);
     if (part.removed) {
       oldCursor = emit('del', partLines, oldCursor);
@@ -97,7 +163,7 @@ export function buildMutationDiff(input: MutationDiffInput): MutationDiff | null
     newCursor = emit('context', partLines, newCursor);
     oldCursor = oldCursor === null ? null : oldCursor + partLines.length;
   }
-  return lines.length ? {lines, note: null} : null;
+  return lines;
 }
 
 /**
@@ -110,8 +176,8 @@ export function buildMutationDiff(input: MutationDiffInput): MutationDiff | null
  */
 function editSides(args: Record<string, any>, type: string): {oldText: string; newText: string} | null {
   const text = (value: unknown): string => (typeof value === 'string' ? value : '');
-  const oldText = text(args.oldText);
-  const newText = text(args.newText);
+  const oldText = text(args.oldText ?? args.old_text);
+  const newText = text(args.newText ?? args.new_text);
   const sides = type === 'DELETE'
     ? {oldText, newText: ''}
     : type === 'INSERT_BEFORE' || type === 'INSERT_AFTER'

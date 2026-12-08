@@ -6,6 +6,7 @@ import com.summit.core.runtime.workspace.*;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
 import com.summit.dp.workflow.infrastructure.tools.arguments.EditFileRequest;
+import com.summit.dp.workflow.infrastructure.tools.arguments.EditOperation;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ReadFileRequest;
 import com.summit.dp.workflow.infrastructure.tools.arguments.WriteFileRequest;
 import com.summit.dp.workflow.infrastructure.tools.file.FileEditRecorder;
@@ -158,8 +159,8 @@ class FileToolEncodingTest {
         Files.writeString(file, ORIGINAL);
         DefaultFileRecordManager manager = new DefaultFileRecordManager(new InMemoryFileRecordStore());
         EditFileToolExecutor executor = new EditFileToolExecutor(mapper, new FileEditRecorder(new EditDiffer(), manager));
-        EditFileRequest request = EditFileRequest.builder().path("existing.txt").type("REPLACE")
-                .oldText("中文").newText("修改后🚀").build();
+        EditFileRequest request = new EditFileRequest("existing.txt",
+                List.of(new EditOperation("REPLACE", null, "中文", "修改后🚀")));
         ToolExecuteResult result = executor.execute(ToolExecution.builder().workspace(workspace).executionId("encoding")
                 .turnId("turn").args(mapper.writeValueAsString(request)).build());
         assertTrue(result.isSuccess(), result.getToolOutput());

@@ -19,6 +19,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -48,17 +49,32 @@ class EditFileArgumentGuardTest {
         Files.writeString(file, "alpha\nbeta\n");
 
         ToolExecuteResult result = editor.execute(execution(
-                "{\"type\":\"DELETE\",\"path\":\"demo.txt\",\"oldText\":\"alpha\"}"));
+                "{\"path\":\"demo.txt\",\"edits\":[{\"type\":\"DELETE\",\"oldText\":\"alpha\"}]}"));
 
         assertTrue(result.isSuccess(), result.getToolOutput());
         assertFalse(Files.readString(file).contains("alpha"));
     }
 
     @Test
+    void snakeCaseKeysFromModelAreAcceptedWithoutDroppingText() throws Exception {
+        Path file = root.resolve("demo.txt");
+        Files.writeString(file, "alpha\nbeta\n");
+
+        ToolExecuteResult allSnake = editor.execute(execution(
+                "{\"path\":\"demo.txt\",\"edits\":[{\"type\":\"REPLACE\",\"old_text\":\"alpha\",\"new_text\":\"ALPHA\"}]}"));
+        assertTrue(allSnake.isSuccess(), allSnake.getToolOutput());
+
+        ToolExecuteResult mixed = editor.execute(execution(
+                "{\"path\":\"demo.txt\",\"edits\":[{\"type\":\"REPLACE\",\"oldText\":\"ALPHA\",\"new_text\":\"BETA\"}]}"));
+        assertTrue(mixed.isSuccess(), mixed.getToolOutput());
+        assertEquals("BETA\nbeta\n", Files.readString(file));
+    }
+
+    @Test
     void missingFileIsRejectedInsteadOfBeingCreated() throws Exception {
         // 新建归 write_file：edit_file 不能再把「路径打错」变成「悄悄建一个文件」。
         ToolExecuteResult result = editor.execute(execution(
-                "{\"type\":\"INSERT_AFTER\",\"path\":\"nested/deep/demo.txt\",\"anchor\":\"\",\"newText\":\"新建\"}"));
+                "{\"path\":\"nested/deep/demo.txt\",\"edits\":[{\"type\":\"INSERT_AFTER\",\"anchor\":\"\",\"newText\":\"新建\"}]}"));
 
         assertFalse(result.isSuccess(), result.getToolOutput());
         assertTrue(result.getToolOutput().contains("write_file"), result.getToolOutput());
@@ -68,9 +84,11 @@ class EditFileArgumentGuardTest {
     static Stream<Arguments> rejectedArguments() {
         return Stream.of(
                 Arguments.of("null", "参数不能为空"),
-                Arguments.of("{\"type\":\"REPLACE\"}", "路径不能为空"),
-                Arguments.of("{\"path\":\"demo.txt\",\"type\":\" \"}", "文件编辑类型不能为空"),
-                Arguments.of("{\"path\":\"demo.txt\",\"type\":\"REPLACE\",\"oldText\":\"a\"}", "必须提供 newText"));
+                Arguments.of("{\"edits\":[{\"type\":\"REPLACE\"}]}", "路径不能为空"),
+                Arguments.of("{\"path\":\"demo.txt\"}", "edits 不能为空"),
+                Arguments.of("{\"path\":\"demo.txt\",\"edits\":[]}", "edits 不能为空"),
+                Arguments.of("{\"path\":\"demo.txt\",\"edits\":[{\"type\":\" \"}]}", "type 不能为空"),
+                Arguments.of("{\"path\":\"demo.txt\",\"edits\":[{\"type\":\"REPLACE\",\"oldText\":\"a\"}]}", "必须提供 newText"));
     }
 
     private ToolExecution execution(String args) {

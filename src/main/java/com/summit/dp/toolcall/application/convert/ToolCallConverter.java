@@ -236,7 +236,9 @@ public class ToolCallConverter {
             if (value == null) {
                 continue;
             }
-            if (value instanceof Number number) {
+            if (value instanceof List<?> items) {
+                writeRanges(node.putArray(field), items);
+            } else if (value instanceof Number number) {
                 node.put(field, number.intValue());
             } else if (value instanceof Boolean flag) {
                 node.put(field, flag.booleanValue());
@@ -246,6 +248,21 @@ public class ToolCallConverter {
         }
         if (node.isEmpty()) {
             meta.remove(key);
+        }
+    }
+
+    /** 逐处编辑区间：每项只写 {@link ToolCallKeys#EDIT_RANGE_KEYS} 里的整数行号，正文无从混入。 */
+    private void writeRanges(ArrayNode target, List<?> items) {
+        for (Object item : items) {
+            if (!(item instanceof Map<?, ?> range)) {
+                continue;
+            }
+            ObjectNode node = target.addObject();
+            for (String field : ToolCallKeys.EDIT_RANGE_KEYS) {
+                if (range.get(field) instanceof Number number) {
+                    node.put(field, number.intValue());
+                }
+            }
         }
     }
 

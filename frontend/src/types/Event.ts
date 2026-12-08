@@ -29,6 +29,8 @@ export interface EventMetaData {
     filePath?: string; recordId?: string; plusLines?: number; minusLines?: number;
     /** 本次编辑覆盖的行号区间；0 表示该侧不存在（见 `EditLineRange`）。 */
     oldStartLine?: number; oldEndLine?: number; newStartLine?: number; newEndLine?: number;
+    /** 多处编辑时每处的行号区间，与入参 `edits` 按下标对应；单处编辑不下发。 */
+    ranges?: Array<{oldStartLine: number; oldEndLine: number; newStartLine: number; newEndLine: number}>;
   };
   /** 事件权威归属根会话 id（子执行归父任务） */
   rootSessionId?: string;

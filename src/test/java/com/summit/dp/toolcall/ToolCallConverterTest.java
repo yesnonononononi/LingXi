@@ -73,6 +73,26 @@ class ToolCallConverterTest {
         assertEquals("r-1", fileEdit.path("recordId").asText());
     }
 
+    @Test
+    void executionMetaPersistsMultiEditRangesWithoutContent() throws Exception {
+        String meta = converter.executionMeta(7L, ToolCatalog.EDIT_FILE, Map.of(
+                ToolCallKeys.FILE_EDIT, Map.of(
+                        "oldStartLine", 1, "oldEndLine", 1, "newStartLine", 1, "newEndLine", 2,
+                        "recordId", "r-2",
+                        "ranges", java.util.List.of(
+                                Map.of("oldStartLine", 1, "oldEndLine", 1, "newStartLine", 1, "newEndLine", 2, "extra", "leak"),
+                                Map.of("oldStartLine", 5, "oldEndLine", 5, "newStartLine", 0, "newEndLine", 0)))));
+
+        JsonNode fileEdit = new ObjectMapper().readTree(meta).path("_meta").path("fileEdit");
+        JsonNode ranges = fileEdit.path("ranges");
+        assertTrue(ranges.isArray());
+        assertEquals(2, ranges.size());
+        assertEquals(2, ranges.get(0).path("newEndLine").asInt());
+        assertFalse(ranges.get(0).has("extra"), "白名单外字段不落库");
+        assertEquals(5, ranges.get(1).path("oldStartLine").asInt());
+        assertEquals(0, ranges.get(1).path("newStartLine").asInt());
+    }
+
     /** 非编辑工具（或没有区间）不得凭空写出 fileEdit 字段，否则历史消息会以为有区间。 */
     @Test
     void executionMetaOmitsFileEditWhenAbsent() throws Exception {

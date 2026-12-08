@@ -1,107 +1,232 @@
 package com.summit.dp.workflow.infrastructure.tools.file.edit;
 
-import com.summit.dp.workflow.infrastructure.tools.arguments.EditFileRequest;
+import com.summit.dp.workflow.infrastructure.tools.arguments.EditOperation;
 import org.jspecify.annotations.NonNull;
 
-import java.nio.charset.Charset;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Objects;
+/**
+ * 局部编辑内核：同一文件的若干处编辑一次性原子计算，纯函数、无落盘副作用。
+ *
+ * <p>流程固定为三步：先在原文上逐处定位（收集全部失败一并返回），再检查各处区间是否重叠，
+ * 最后单遍拼接出新全文并推算每处的行号区间。任一处失败，整体不产出新内容。</p>
+ */
+public class FileEditor {
 
-public  class FileEditor {
+    /** 一处已定位的编辑：原文下标区间 {@code [start, end)} 替换为 {@code text}，插入时区间宽度为 0。 */
+    private record Patch(int index, int start, int end, String text) {
+        boolean insertion() {
+            return start == end;
+        }
+    }
 
-    private static final String DUPLICATE_AREA_FORMAT = """
-            原文或锚点命中多处，请增加上下文以唯一定位
-            %s
-            """;
+    /**
+     * 把若干处编辑应用到原文上。
+     *
+     * @param edits   编辑列表，均基于 {@code content} 定位
+     * @param content 编辑前全文
+     */
+    public static FileEditorResult edit(List<EditOperation> edits, @NonNull String content) {
+        if (edits == null || edits.isEmpty()) {
+            return FileEditorResult.err("edits 不能为空，至少提供一处编辑");
+        }
+        if (content.isEmpty()) {
+            return editEmptyFile(edits);
+        }
 
-    public static FileEditorResult edit(EditFileRequest editFileRequest, @NonNull String content, Charset charset, Integer aroundLines) {
+        List<String> errors = new ArrayList<>();
+        List<Patch> patches = new ArrayList<>();
+        for (int i = 0; i < edits.size(); i++) {
+            try {
+                patches.add(locate(i, edits.get(i), content));
+            } catch (IllegalArgumentException e) {
+                errors.add(label(i) + e.getMessage());
+            }
+        }
+        if (errors.isEmpty()) {
+            patches.sort(Comparator.comparingInt(Patch::start).thenComparingInt(Patch::end)
+                    .thenComparingInt(Patch::index));
+            errors.addAll(conflicts(patches));
+        }
+        if (!errors.isEmpty()) {
+            return FileEditorResult.err(String.join("\n", errors));
+        }
+        return apply(patches, content);
+    }
 
-        EditType type = EditType.fromString(editFileRequest.getType());
+    /** 已存在的空文件没有锚点可定位，只允许一处插入，写到开头。 */
+    private static FileEditorResult editEmptyFile(List<EditOperation> edits) {
+        if (edits.size() != 1) {
+            return FileEditorResult.err("空文件只能做一处插入，请合并为一处 INSERT_BEFORE / INSERT_AFTER");
+        }
+        EditOperation edit = edits.getFirst();
+        if (edit == null) {
+            return FileEditorResult.err("编辑项不能为空");
+        }
+        try {
+            EditType type = requireType(edit);
+            if (type != EditType.INSERT_BEFORE && type != EditType.INSERT_AFTER) {
+                return FileEditorResult.err("文件内容为空，无法定位原文，请使用 INSERT_BEFORE / INSERT_AFTER");
+            }
+            if (edit.newText() == null || edit.newText().isEmpty()) {
+                return FileEditorResult.err("空文件里没有可插入的位置，newText 不能为空");
+            }
+            EditLineRange range = new EditLineRange(0, 0, 1, endLineOf(1, edit.newText()));
+            return success("", edit.newText(), List.of(range));
+        } catch (IllegalArgumentException e) {
+            return FileEditorResult.err(e.getMessage());
+        }
+    }
+
+    private static Patch locate(int index, EditOperation edit, String content) {
+        if (edit == null) {
+            throw new IllegalArgumentException("编辑项不能为空");
+        }
+        EditType type = requireType(edit);
+        boolean insertion = type == EditType.INSERT_BEFORE || type == EditType.INSERT_AFTER;
+        if (type != EditType.DELETE && edit.newText() == null) {
+            throw new IllegalArgumentException("必须提供 newText，删除文本请使用 DELETE");
+        }
+        String target = insertion ? edit.anchor() : edit.oldText();
+        if (insertion && (target == null || target.isEmpty())) {
+            throw new IllegalArgumentException("插入位置的锚点 anchor 不能为空");
+        }
+        if (!insertion && (target == null || target.isBlank())) {
+            throw new IllegalArgumentException("被替换或删除的原文 oldText 不能为空");
+        }
+
+        // 只统一换行参与定位，空白、引号等其他字符仍须完全一致。
+        FileTextMatcher matcher = new FileTextMatcher(content, target);
+        int found = matcher.find(0);
+        if (found == -1) {
+            throw new IllegalArgumentException(insertion
+                    ? "未找到完全一致的锚点，请重新读取文件后编辑"
+                    : "未找到完全一致的原文，请重新读取文件后编辑");
+        }
+        // 从起点后一位检查，重叠的命中同样存在定位歧义，不能自动选取。
+        if (matcher.find(found + 1) != -1) {
+            throw new IllegalArgumentException(matcher.duplicateAreas());
+        }
+        int start = matcher.toOriginalIndex(found);
+        int end = matcher.toOriginalIndex(found + matcher.matchLength());
         return switch (type) {
-            case INSERT_AFTER, INSERT_BEFORE -> FileInsertor.insert(editFileRequest, content, charset, aroundLines);
-            case REPLACE, DELETE -> FileUpdater.update(editFileRequest, content, charset, aroundLines);
+            case REPLACE -> new Patch(index, start, end, matcher.normalizeNewText(edit.newText(), start));
+            case DELETE -> new Patch(index, start, end, "");
+            case INSERT_BEFORE -> new Patch(index, start, start, matcher.normalizeNewText(edit.newText(), start));
+            case INSERT_AFTER -> new Patch(index, end, end, matcher.normalizeNewText(edit.newText(), end));
         };
     }
 
-    protected static String handleDuplicateStr(Map<Integer, String> areaMap) {
-        StringBuilder strBuilder = new StringBuilder();
-        areaMap.forEach((index, str) -> {
-            strBuilder.append(String.format("line %d : \n %s \n", index, str));
-        });
-        return String.format(DUPLICATE_AREA_FORMAT, strBuilder);
+    private static EditType requireType(EditOperation edit) {
+        if (edit.type() == null || edit.type().isBlank()) {
+            throw new IllegalArgumentException("文件编辑类型 type 不能为空");
+        }
+        return EditType.fromString(edit.type());
+    }
+
+    /**
+     * 区间冲突：已按起点排序，后一处的起点落在此前任一区间内部即重叠；
+     * 同一位置的两处插入先后顺序有歧义，也算冲突。首尾相接的区间互不影响，允许。
+     */
+    private static List<String> conflicts(List<Patch> sorted) {
+        List<String> errors = new ArrayList<>();
+        Patch owner = null;
+        Patch previous = null;
+        for (Patch patch : sorted) {
+            if (owner != null && patch.start() < owner.end()) {
+                errors.add(conflictMessage(owner, patch, "编辑区域重叠，请合并为一处编辑"));
+            } else if (previous != null && previous.insertion() && patch.insertion()
+                    && previous.start() == patch.start()) {
+                errors.add(conflictMessage(previous, patch, "插入位置相同，请合并为一处插入"));
+            }
+            if (owner == null || patch.end() > owner.end()) {
+                owner = patch;
+            }
+            previous = patch;
+        }
+        return errors;
+    }
+
+    private static String conflictMessage(Patch first, Patch second, String reason) {
+        int a = Math.min(first.index(), second.index());
+        int b = Math.max(first.index(), second.index());
+        return "edits[" + a + "] 与 edits[" + b + "] " + reason;
+    }
+
+    /** 单遍拼接：未改动片段原样保留，旧侧与新侧行号随拼接同步推进。 */
+    private static FileEditorResult apply(List<Patch> sorted, String content) {
+        StringBuilder out = new StringBuilder(content.length());
+        EditLineRange[] ranges = new EditLineRange[sorted.size()];
+        int cursor = 0;
+        int oldLine = 1;
+        int newLine = 1;
+        for (Patch patch : sorted) {
+            int kept = countNewlines(content, cursor, patch.start());
+            out.append(content, cursor, patch.start());
+            oldLine += kept;
+            newLine += kept;
+
+            String replaced = content.substring(patch.start(), patch.end());
+            int oldStart = patch.insertion() ? 0 : oldLine;
+            int oldEnd = patch.insertion() ? 0 : oldLine + countNewlines(replaced, 0, replaced.length() - 1);
+            String text = patch.text();
+            int newStart;
+            int newEnd;
+            if (!text.isEmpty()) {
+                newStart = newLine;
+                newEnd = endLineOf(newLine, text);
+            } else {
+                // 插入空串是无操作编辑，区间退化成插入点那一行；替换为空即删除，新侧不存在。
+                newStart = patch.insertion() ? newLine : 0;
+                newEnd = newStart;
+            }
+            ranges[patch.index()] = new EditLineRange(oldStart, oldEnd, newStart, newEnd);
+
+            out.append(text);
+            oldLine += countNewlines(replaced, 0, replaced.length());
+            newLine += countNewlines(text, 0, text.length());
+            cursor = patch.end();
+        }
+        out.append(content, cursor, content.length());
+        return success(content, out.toString(), List.of(ranges));
+    }
+
+    private static FileEditorResult success(String oldContent, String newContent, List<EditLineRange> ranges) {
+        return FileEditorResult.success(new FileEditorResult.ContentInfo(oldContent, newContent, ranges));
+    }
+
+    private static String label(int index) {
+        return "edits[" + index + "]: ";
+    }
+
+    private static int countNewlines(String text, int from, int to) {
+        int count = 0;
+        for (int i = from; i < to; i++) {
+            if (text.charAt(i) == '\n') {
+                count++;
+            }
+        }
+        return count;
     }
 
     public static int findLineNumber(String content, int index) {
-        int line = 1;
-        for (int i = 0; i < index; i++) {
-            if (content.charAt(i) == '\n') {
-                line++;
-            }
-        }
-        return line;
+        return 1 + countNewlines(content, 0, index);
     }
 
     /**
      * 从起始行推算文本覆盖到的最后一行。
      *
      * <p>末尾换行只表示「该行结束」，不多占一行，否则每个以换行结尾的编辑区间都会多算一行。
-     * 调用方保证 {@code startLine >= 1} 且文本非空（插入空字符串是无操作编辑，直接沿用起始行）；
-     * 行号 0 表示「该侧不存在」，不进入本方法。</p>
+     * 调用方保证 {@code startLine >= 1}；空文本直接沿用起始行。</p>
      */
     public static int endLineOf(int startLine, String text) {
         if (text.isEmpty()) {
             return startLine;
         }
-        int newlines = 0;
-        for (int i = 0; i < text.length(); i++) {
-            if (text.charAt(i) == '\n') {
-                newlines++;
-            }
-        }
+        int newlines = countNewlines(text, 0, text.length());
         int span = text.endsWith("\n") ? newlines - 1 : newlines;
         return startLine + Math.max(span, 0);
     }
-
-    static int findEndLineIndex(String content, int index) {
-        int end = content.indexOf("\n", index);
-        return end == -1 ? content.length() : end;
-    }
-
-    static int findStartLineIndex(String content, int index) {
-        int start = content.lastIndexOf("\n", index - 1); // 排除当前位置的换行符，才能定位所属行的起点。
-        return start == -1 ? 0 : start + 1;
-    }
-
-    protected static Map<Integer, String> resolveDuplicateArea(String matchStr, String fileContent, Integer aroundLine) {
-        if (matchStr == null || matchStr.isEmpty()) return Map.of();
-        LinkedHashMap<Integer, String> result = new LinkedHashMap<>();
-        int startIndex = 0;
-        while (true) {
-            int i = fileContent.indexOf(matchStr, startIndex);
-            if (i == -1) break;
-
-            int startlineIndex = findStartLineIndex(fileContent, i),
-                    endLineIndex = findEndLineIndex(fileContent, i + matchStr.length());
-
-            for (int j = 0; j < Objects.requireNonNullElse(aroundLine, 3); j++) {
-                if (startlineIndex != 0) startlineIndex = findStartLineIndex(fileContent, startlineIndex - 1);
-                if (endLineIndex != fileContent.length())
-                    endLineIndex = findEndLineIndex(fileContent, endLineIndex + 1);
-            }
-
-            String area = fileContent.substring(
-                    startlineIndex,
-                    endLineIndex
-            );
-
-            startIndex = i + 1;
-
-            result.put(findLineNumber(fileContent, i), area);
-
-        }
-        return result;
-    }
-
 }

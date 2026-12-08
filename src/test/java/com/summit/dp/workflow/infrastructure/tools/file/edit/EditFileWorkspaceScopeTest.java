@@ -15,6 +15,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -40,7 +41,7 @@ class EditFileWorkspaceScopeTest {
         Files.writeString(root.resolve("demo.txt"), "alpha\n");
 
         ToolExecuteResult result = editor.execute(execution(mode,
-                Map.of("type", "REPLACE", "path", "demo.txt", "oldText", "alpha", "newText", "beta")));
+                Map.of("path", "demo.txt", "edits", List.of(Map.of("type", "REPLACE", "oldText", "alpha", "newText", "beta")))));
 
         assertTrue(result.isSuccess(), result.getToolOutput());
         assertEquals("beta\n", Files.readString(root.resolve("demo.txt")));
@@ -52,8 +53,8 @@ class EditFileWorkspaceScopeTest {
         workspaceRoot();
         Path outside = container.resolve("outside.txt");
 
-        ToolExecuteResult result = editor.execute(execution(mode, Map.of("type", "INSERT_BEFORE",
-                "path", outside.toString(), "anchor", "", "newText", "越界")));
+        ToolExecuteResult result = editor.execute(execution(mode, Map.of("path", outside.toString(),
+                "edits", List.of(Map.of("type", "INSERT_BEFORE", "anchor", "", "newText", "越界")))));
 
         assertFalse(result.isSuccess(), result.getToolOutput());
         assertTrue(result.getToolOutput().contains("工作区"), result.getToolOutput());
@@ -66,8 +67,9 @@ class EditFileWorkspaceScopeTest {
     void relativeTraversalCannotEscapeTheWorkspace() throws Exception {
         workspaceRoot();
 
-        ToolExecuteResult result = editor.execute(execution(AgentPermissionMode.APPROVAL_REQUIRED, Map.of("type",
-                "INSERT_BEFORE", "path", "../escaped.txt", "anchor", "", "newText", "越界")));
+        ToolExecuteResult result = editor.execute(execution(AgentPermissionMode.APPROVAL_REQUIRED, Map.of(
+                "path", "../escaped.txt",
+                "edits", List.of(Map.of("type", "INSERT_BEFORE", "anchor", "", "newText", "越界")))));
 
         assertFalse(result.isSuccess(), result.getToolOutput());
         assertFalse(Files.exists(container.resolve("escaped.txt")));
@@ -81,7 +83,8 @@ class EditFileWorkspaceScopeTest {
         Files.writeString(outside, "原本");
 
         ToolExecuteResult result = editor.execute(execution(AgentPermissionMode.FULL_ACCESS,
-                Map.of("type", "INSERT_BEFORE", "path", outside.toString(), "anchor", "原本", "newText", "越界")));
+                Map.of("path", outside.toString(),
+                        "edits", List.of(Map.of("type", "INSERT_BEFORE", "anchor", "原本", "newText", "越界")))));
 
         assertTrue(result.isSuccess(), result.getToolOutput());
         assertEquals("越界原本", Files.readString(outside));

@@ -1,10 +1,10 @@
 package com.summit.dp.workflow.infrastructure.tools.file.edit;
 
-import com.summit.dp.workflow.infrastructure.tools.arguments.EditFileRequest;
+import com.summit.dp.workflow.infrastructure.tools.arguments.EditOperation;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import java.nio.charset.Charset;
+import java.util.List;
 import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -28,19 +28,13 @@ class EditFileIndentationRegressionTest {
                     + "    }\n"
                     + "}\n";
 
-    private static final Charset UTF_8 = StandardCharsets.UTF_8;
-    private static final Integer AROUND_LINES = 3;
-
     @Test
     @DisplayName("精确匹配路径：首行缩进保持 8 空格，不翻倍")
     void exactMatchKeepsSingleIndent() {
-        EditFileRequest request = EditFileRequest.builder()
-                .type("REPLACE")
-                .oldText("        int value = first;")
-                .newText("        int value = second;")
-                .build();
+        EditOperation op = new EditOperation("REPLACE", null,
+                "        int value = first;", "        int value = second;");
 
-        FileEditorResult result = FileEditor.edit(request, FILE_CONTENT, UTF_8, AROUND_LINES);
+        FileEditorResult result = FileEditor.edit(List.of(op), FILE_CONTENT);
 
         assertTrue(result.isSuccess(), () -> "编辑应成功，实际错误：" + result.getErrMsg());
         assertEquals(EXPECTED_CONTENT, result.getData().newContent());
@@ -50,13 +44,10 @@ class EditFileIndentationRegressionTest {
     @Test
     @DisplayName("原文空白不一致时拒绝编辑")
     void whitespaceMismatchRejectsEdit() {
-        EditFileRequest request = EditFileRequest.builder()
-                .type("REPLACE")
-                .oldText("        int  value = first;")
-                .newText("        int value = second;")
-                .build();
+        EditOperation op = new EditOperation("REPLACE", null,
+                "        int  value = first;", "        int value = second;");
 
-        FileEditorResult result = FileEditor.edit(request, FILE_CONTENT, UTF_8, AROUND_LINES);
+        FileEditorResult result = FileEditor.edit(List.of(op), FILE_CONTENT);
 
         assertFalse(result.isSuccess());
         assertTrue(result.getErrMsg().contains("未找到完全一致的原文"));

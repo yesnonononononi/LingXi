@@ -54,9 +54,9 @@ function statOf(bubble: ChatMessage): { plus?: number; minus?: number } {
 test('edit_file：参数流式生成期间增删行数随分片实时变化', () => {
   const { reducer, bubble } = setup();
   const frames = prepareFrames([
-    '{"type":"REPLACE","path":"a.txt","oldText":"a\\nb\\nc","newText":"',
+    '{"path":"a.txt","edits":[{"type":"REPLACE","oldText":"a\\nb\\nc","newText":"',
     'a\\nb\\nc\\nd',
-    '\\ne'
+    '\\ne"}]}'
   ]);
 
   reducer.consume(frames[0]!);
@@ -72,7 +72,7 @@ test('edit_file：参数流式生成期间增删行数随分片实时变化', ()
 
 test('edit_file：偏移对不上的分片不会把数字算歪', () => {
   const { reducer, bubble } = setup();
-  const frames = prepareFrames(['{"oldText":"x","newText":"y"}']);
+  const frames = prepareFrames(['{"edits":[{"oldText":"x","newText":"y"}]}']);
 
   reducer.consume(frames[0]!);
   assert.deepEqual(statOf(bubble), { plus: 1, minus: 1 });
@@ -88,10 +88,10 @@ test('edit_file：偏移对不上的分片不会把数字算歪', () => {
 test('edit_file：完整入参到达后收敛，收尾以后端数字为准', () => {
   const { reducer, bubble } = setup();
 
-  reducer.consume(prepareFrames(['{"oldText":"x","newText":"y'])[0]!);
+  reducer.consume(prepareFrames(['{"edits":[{"oldText":"x","newText":"y'])[0]!);
   assert.deepEqual(statOf(bubble), { plus: 1, minus: 1 });
 
-  reducer.consume(start('{"type":"REPLACE","path":"a.txt","oldText":"x\\ny","newText":"y"}'));
+  reducer.consume(start('{"path":"a.txt","edits":[{"type":"REPLACE","oldText":"x\\ny","newText":"y"}]}'));
   assert.deepEqual(statOf(bubble), { plus: 0, minus: 1 }, '完整入参重算一次，丢过帧也能收敛');
 
   reducer.consume(completed(7, 2));
@@ -109,7 +109,7 @@ test('write_file 不算实时增删：整份内容不是「改了多少行」', 
 test('edit_file：编辑失败后行尾不能继续挂着流式数字', () => {
   const { reducer, bubble } = setup();
 
-  reducer.consume(prepareFrames(['{"type":"REPLACE","oldText":"a\\nb","newText":"a\\nb\\nc"}'])[0]!);
+  reducer.consume(prepareFrames(['{"edits":[{"type":"REPLACE","oldText":"a\\nb","newText":"a\\nb\\nc"}]}'])[0]!);
   assert.deepEqual(statOf(bubble), { plus: 1, minus: 0 });
 
   // oldText 没命中 / 越界被拒 / 用户拒绝：后端没有 fileEdit，输出也不是可解析的编辑摘要
@@ -123,7 +123,7 @@ test('edit_file：编辑失败后行尾不能继续挂着流式数字', () => {
 test('edit_file：轮次取消（工具无结论）时同样清掉流式数字', () => {
   const { reducer, bubble } = setup();
 
-  reducer.consume(prepareFrames(['{"type":"REPLACE","oldText":"a\\nb","newText":"a\\nb\\nc"}'])[0]!);
+  reducer.consume(prepareFrames(['{"edits":[{"type":"REPLACE","oldText":"a\\nb","newText":"a\\nb\\nc"}]}'])[0]!);
   assert.deepEqual(statOf(bubble), { plus: 1, minus: 0 });
 
   reducer.consume({ type: 'EXECUTION_CANCELLED', executionId: 'e', timestamp: '',

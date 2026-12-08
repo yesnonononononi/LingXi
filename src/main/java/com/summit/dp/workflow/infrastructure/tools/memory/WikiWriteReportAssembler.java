@@ -52,10 +52,7 @@ public class WikiWriteReportAssembler {
                 outcome.path().toString(),
                 content.oldContent(),
                 finalContent,
-                content.oldStartLine(),
-                content.oldEndLine(),
-                content.newStartLine(),
-                content.newEndLine()));
+                content.ranges()));
 
         Receipt receipt = new Receipt(outcome.wikiName(), outcome.mode(), outcome.created(), lines,
                 estimatedTokens, maxTokens, outcome.totalWikis(), report.plusLines(), report.minusLines(), warnings);

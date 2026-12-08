@@ -95,3 +95,64 @@ test('超过行数上限时放弃逐行渲染，只留说明', () => {
   assert.equal(result?.note, 'oversize');
   assert.equal(result?.lines.length, 0, '超限时不铺 DOM，逐行内容去文件预览看');
 });
+
+test('多锚点 edits 按块渲染并附带每块真实行号与分隔行', () => {
+  const result = buildMutationDiff({
+    toolName: 'edit_file',
+    query: JSON.stringify({
+      path: 'demo.ts',
+      edits: [
+        {type: 'INSERT_BEFORE', anchor: 'a', newText: 'head\n'},
+        {type: 'REPLACE', oldText: 'old1\nold2', newText: 'new1'},
+        {type: 'DELETE', oldText: 'gone'},
+      ],
+    }),
+    editRanges: [
+      {oldStartLine: 0, oldEndLine: 0, newStartLine: 1, newEndLine: 1},
+      {oldStartLine: 5, oldEndLine: 6, newStartLine: 6, newEndLine: 6},
+      {oldStartLine: 10, oldEndLine: 10, newStartLine: 0, newEndLine: 0},
+    ],
+  });
+
+  assert.deepEqual(result?.lines, [
+    {kind: 'add', lineNumber: 1, text: 'head'},
+    {kind: 'separator', lineNumber: null, text: '···'},
+    {kind: 'del', lineNumber: 5, text: 'old1'},
+    {kind: 'del', lineNumber: 6, text: 'old2'},
+    {kind: 'add', lineNumber: 6, text: 'new1'},
+    {kind: 'separator', lineNumber: null, text: '···'},
+    {kind: 'del', lineNumber: 10, text: 'gone'},
+  ]);
+});
+
+test('单元素 edits 缺 editRanges 时回退外层行号', () => {
+  const result = buildMutationDiff({
+    toolName: 'edit_file',
+    query: JSON.stringify({
+      path: 'demo.ts',
+      edits: [{type: 'REPLACE', oldText: 'x', newText: 'y'}],
+    }),
+    oldStartLine: 8,
+    newStartLine: 8,
+  });
+  assert.deepEqual(result?.lines, [
+    {kind: 'del', lineNumber: 8, text: 'x'},
+    {kind: 'add', lineNumber: 8, text: 'y'},
+  ]);
+});
+
+test('多锚点累计行数超限时整体降级为 oversize', () => {
+  const half = Array.from({length: MAX_RENDERED_DIFF_LINES / 2 + 1}, (_, i) => `l${i}`).join('\n');
+  const result = buildMutationDiff({
+    toolName: 'edit_file',
+    query: JSON.stringify({
+      path: 'demo.ts',
+      edits: [
+        {type: 'DELETE', oldText: half},
+        {type: 'INSERT_AFTER', anchor: 'x', newText: half},
+      ],
+    }),
+  });
+  assert.equal(result?.note, 'oversize');
+  assert.deepEqual(result?.lines, []);
+});

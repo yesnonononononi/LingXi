@@ -1,8 +1,9 @@
 package com.summit.dp.workflow.infrastructure.tools.file.edit;
 
 import lombok.Builder;
-
 import lombok.Getter;
+
+import java.util.List;
 
 @Getter
 @Builder
@@ -10,7 +11,8 @@ public class FileEditorResult {
     /**
      * 编辑结果：全文用于落盘，行号区间用于前端按行渲染 diff。
      *
-     * <p>行号从 1 开始，{@code 0} 表示「该侧不存在」，四种编辑类型因此正交：</p>
+     * <p>{@code ranges} 是行号区间的唯一真值，按请求顺序给出每处编辑的区间；行号从 1 开始，
+     * {@code 0} 表示「该侧不存在」，四种编辑类型因此正交：</p>
      * <ul>
      *   <li>REPLACE：旧侧与新侧都有区间；</li>
      *   <li>DELETE：只有旧侧（新侧为 0，删除没有产生新行）；</li>
@@ -19,15 +21,11 @@ public class FileEditorResult {
      * </ul>
      */
     @Builder
-    public record ContentInfo(
-            String oldContent,
-            String newContent,
-            int oldStartLine,
-            int oldEndLine,
-            int newStartLine,
-            int newEndLine
-    ) {
+    public record ContentInfo(String oldContent, String newContent, List<EditLineRange> ranges) {
 
+        public ContentInfo {
+            ranges = List.copyOf(ranges);
+        }
     }
 
     private int code;
@@ -42,12 +40,6 @@ public class FileEditorResult {
         return FileEditorResult.builder()
                 .code(1)
                 .data(data)
-                .build();
-    }
-
-    public static FileEditorResult success() {
-        return FileEditorResult.builder()
-                .code(1)
                 .build();
     }
 

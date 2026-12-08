@@ -1,7 +1,6 @@
 package com.summit.dp.workflow.infrastructure.tools.memory;
 
 import com.summit.core.anno.Tool;
-import com.summit.core.anno.type.*;
 import com.summit.core.tool.ConcurrentPolicy;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
@@ -9,10 +8,8 @@ import com.summit.core.tool.ToolExecutor;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.tools.application.port.ToolCatalog;
-import com.summit.dp.workflow.infrastructure.tools.arguments.EditFileRequest;
 import com.summit.dp.workflow.infrastructure.tools.arguments.EditWikiArgument;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
-import com.summit.dp.workflow.infrastructure.tools.file.edit.EditType;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.ObjectProvider;
@@ -21,7 +18,7 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 
 /**
- * 局部修改项目记忆 wiki 的专用工具：与 {@code write_wiki} 的分工是「整篇 vs 一段」，
+ * 局部修改项目记忆 wiki 的专用工具：与 {@code write_wiki} 的分工是「整篇 vs 局部」，
  * 与 {@code edit_file} 的关系是「同一套编辑内核，不同的落盘与提醒」。
  *
  * <p>不复用 {@code edit_file} 的执行器：那条链路里的路径越界审批、回执格式、登记口径都是文件域的，
@@ -34,27 +31,51 @@ import java.io.IOException;
         id = ToolCatalog.EDIT_WIKI,
         name = ToolCatalog.EDIT_WIKI,
         description = "局部修改当前项目已有的记忆 wiki，不必重吐全文（整篇新建或覆盖请用 write_wiki）。"
+                + "同一篇的多处改动放进 edits 一次完成：每处都在改前原文上定位，彼此不得重叠，片段必须全文唯一；"
+                + "任一处失败则整篇不写入，并一次性报告全部失败项。"
                 + "REPLACE 用 newText 替换 oldText；INSERT_BEFORE / INSERT_AFTER 在 anchor 前后插入 newText（不自动补换行）；"
-                + "DELETE 删除 oldText。片段必须全文唯一，命中多处会连同上下文报错。"
-                + "返回写入摘要、增删行数与容量提醒。",
+                + "DELETE 删除 oldText。返回写入摘要、增删行数与容量提醒。",
         executor = EditWikiToolExecutor.class,
-        parameters = @ObjectValue(
-                properties = {
-                        @ToolProperty(key = "wikiName", value = @Value(type = ValueType.STRING,
-                                description = "已存在的 wiki 名称，相对 wiki 根目录、含 .md 扩展名，如 记忆系统.md；"
-                                        + "不要带 .lingxi/memory/wiki 前缀。")),
-                        @ToolProperty(key = "type", value = @Value(type = ValueType.STRING,
-                                description = "局部修改类型：REPLACE / INSERT_BEFORE / INSERT_AFTER / DELETE。",
-                                stringValue = @StringValue(enums = {"REPLACE", "INSERT_BEFORE", "INSERT_AFTER", "DELETE"}))),
-                        @ToolProperty(key = "anchor", value = @Value(type = ValueType.STRING,
-                                description = "仅 INSERT_BEFORE / INSERT_AFTER 使用：插入位置的锚点片段，必须全文唯一；"
-                                        + "锚点是文本片段而非整行，需要独占一行时把换行写进 newText。")),
-                        @ToolProperty(key = "oldText", value = @Value(type = ValueType.STRING,
-                                description = "仅 REPLACE / DELETE 使用：被替换或删除的原文片段，必须全文唯一。")),
-                        @ToolProperty(key = "newText", value = @Value(type = ValueType.STRING,
-                                description = "仅 REPLACE / INSERT_* 使用：替换或插入的新文本；DELETE 忽略此字段。"))
-                },
-                required = {"wikiName", "type"}),
+        parametersJsonSchema = """
+                {
+                  "type": "object",
+                  "properties": {
+                    "wikiName": {
+                      "type": "string",
+                      "description": "已存在的 wiki 名称，相对 wiki 根目录、含 .md 扩展名，如 记忆系统.md；不要带 .lingxi/memory/wiki 前缀。"
+                    },
+                    "edits": {
+                      "type": "array",
+                      "minItems": 1,
+                      "description": "本篇的局部改动，均基于改前原文定位；只改一处时传一项。",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": ["REPLACE", "DELETE", "INSERT_BEFORE", "INSERT_AFTER"],
+                            "description": "局部修改类型。"
+                          },
+                          "oldText": {
+                            "type": "string",
+                            "description": "仅 REPLACE / DELETE 使用：被替换或删除的原文片段，必须全文唯一。"
+                          },
+                          "anchor": {
+                            "type": "string",
+                            "description": "仅 INSERT_BEFORE / INSERT_AFTER 使用：插入位置的锚点片段，必须全文唯一；锚点是文本片段而非整行，需要独占一行时把换行写进 newText。"
+                          },
+                          "newText": {
+                            "type": "string",
+                            "description": "仅 REPLACE / INSERT_* 使用：替换或插入的新文本；DELETE 忽略此字段。"
+                          }
+                        },
+                        "required": ["type"]
+                      }
+                    }
+                  },
+                  "required": ["wikiName", "edits"]
+                }
+                """,
         concurrentPolicy = ConcurrentPolicy.SERIAL_MUTATION,
         maxOutput = 2_000,
         timeout = 30L)
@@ -78,34 +99,12 @@ public class EditWikiToolExecutor implements ToolExecutor {
 
         EditWikiArgument argument = ToolArgumentReader.read(toolExecution.getArgs(), EditWikiArgument.class);
         throwIf(argument.getWikiName() == null || argument.getWikiName().isBlank(), "记忆 wiki 名称不能为空");
-        throwIf(argument.getType() == null || argument.getType().isBlank(),
-                "局部修改必须提供 type：REPLACE / INSERT_BEFORE / INSERT_AFTER / DELETE");
-        throwIf(!isSupportedType(argument.getType()),
-                "不支持的局部修改类型: " + argument.getType() + "，仅支持 REPLACE / INSERT_BEFORE / INSERT_AFTER / DELETE");
+        throwIf(argument.getEdits() == null || argument.getEdits().isEmpty(), "edits 不能为空，至少提供一处改动");
 
         MemoryWikiManager manager = managers.getObject();
         MemoryWikiManager.WriteOutcome outcome = manager.editWiki(toolExecution.getWorkspace(),
-                argument.getWikiName(), toEditRequest(argument));
+                argument.getWikiName(), argument.getEdits());
         return reportAssembler.assemble(toolExecution, manager, outcome);
-    }
-
-    /** 与 {@code edit_file} 同构的编辑请求：片段能否唯一定位交给内核判定，这里只做类型白名单。 */
-    private EditFileRequest toEditRequest(EditWikiArgument argument) {
-        return EditFileRequest.builder()
-                .type(argument.getType())
-                .anchor(argument.getAnchor())
-                .oldText(argument.getOldText())
-                .newText(argument.getNewText())
-                .build();
-    }
-
-    private boolean isSupportedType(String type) {
-        try {
-            EditType.fromString(type);
-            return true;
-        } catch (IllegalArgumentException unsupported) {
-            return false;
-        }
     }
 
     private void throwIf(boolean condition, String err) {

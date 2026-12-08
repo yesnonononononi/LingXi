@@ -1,5 +1,6 @@
 package com.summit.dp.workflow.infrastructure.tools.arguments;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import lombok.Data;
 
 /**
@@ -12,7 +13,10 @@ import lombok.Data;
 @Data
 public class LoadMemoryArgument {
 
+    @JsonAlias("wiki_name")
     private String wikiName;
+    @JsonAlias("start_line")
     private Integer startLine;
+    @JsonAlias("end_line")
     private Integer endLine;
 }

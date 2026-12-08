@@ -7,7 +7,7 @@ import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.summit.dp.workflow.infrastructure.memory.MemorySettings;
-import com.summit.dp.workflow.infrastructure.tools.arguments.EditFileRequest;
+import com.summit.dp.workflow.infrastructure.tools.arguments.EditOperation;
 import com.summit.dp.workflow.infrastructure.tools.file.edit.FileEditor;
 import com.summit.dp.workflow.infrastructure.tools.file.edit.FileEditorResult;
 import com.summit.dp.workflow.infrastructure.tools.file.write.FileWriter;
@@ -33,8 +33,6 @@ public class MemoryWikiManager {
     private static final int MAX_SIMILAR_SUGGESTIONS = 3;
     /** 局部修改回执里的模式标识：它不属于整篇写入模式，只用于让模型分清是哪种写入。 */
     private static final String EDIT_RECEIPT_MODE = "EDIT";
-    /** 局部修改失败时回给模型的重叠命中上下文行数，与 edit_file 保持一致。 */
-    private static final int LOCAL_EDIT_AROUND_LINES = 3;
 
 
     private final String relativeLocation;
@@ -163,19 +161,17 @@ public class MemoryWikiManager {
      *
      * @param currentWorkspace 当前工作空间
      * @param wikiName         相对 wiki 根目录的文件名（含 {@code .md}）
-     * @param localEdit        局部改动意图（type / anchor / oldText / newText）
+     * @param edits            若干处局部改动（type / anchor / oldText / newText），均基于改前原文定位
      * @return 落盘结果，回执里的 {@code mode} 为 {@code EDIT}
      * @throws IOException 读写失败或沙箱拒绝时抛出
      */
-    public WriteOutcome editWiki(Workspace currentWorkspace, String wikiName, EditFileRequest localEdit)
+    public WriteOutcome editWiki(Workspace currentWorkspace, String wikiName, List<EditOperation> edits)
             throws IOException {
-        throwIf(localEdit == null, "局部修改参数不能为空");
 
         Prepared prepared = prepare(currentWorkspace, wikiName);
         throwIf(!prepared.existed(), "记忆 wiki 不存在，局部修改只能作用于已有篇目；新建请使用 write_wiki");
 
-        FileEditorResult computed = FileEditor.edit(localEdit, prepared.oldContent(),
-                StandardCharsets.UTF_8, LOCAL_EDIT_AROUND_LINES);
+        FileEditorResult computed = FileEditor.edit(edits, prepared.oldContent());
         throwIf(!computed.isSuccess(), computed.getErrMsg());
         return complete(currentWorkspace, prepared, computed.getData(), EDIT_RECEIPT_MODE);
     }
@@ -229,8 +225,7 @@ public class MemoryWikiManager {
     private WriteOutcome complete(Workspace currentWorkspace, Prepared prepared,
                                   FileEditorResult.ContentInfo raw, String receiptMode) throws IOException {
         FileEditorResult.ContentInfo content = new FileEditorResult.ContentInfo(
-                prepared.existed() ? prepared.oldContent() : null,
-                raw.newContent(), raw.oldStartLine(), raw.oldEndLine(), raw.newStartLine(), raw.newEndLine());
+                prepared.existed() ? prepared.oldContent() : null, raw.newContent(), raw.ranges());
         persist(currentWorkspace, prepared, content.newContent());
 
         boolean created = !prepared.existed();

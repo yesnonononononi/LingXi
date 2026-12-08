@@ -128,7 +128,8 @@ class FileToolContractRegressionTest {
         JsonNode edit = mapper.readTree(AnnotatedToolTestDefinitions.create(EditFileToolExecutor.class, new EditFileToolExecutor(mapper, new FileEditRecorder(new EditDiffer(), records)))
                 .parametersJsonSchema());
         assertEquals(List.of("path"), mapper.convertValue(read.path("required"), List.class));
-        assertEquals(List.of("type", "path"), mapper.convertValue(edit.path("required"), List.class));
+        assertEquals(List.of("path", "edits"), mapper.convertValue(edit.path("required"), List.class));
+        assertEquals("array", edit.path("properties").path("edits").path("type").asText());
         assertEquals(0, read.path("properties").path("startLine").path("minimum").asInt(-1));
         assertEquals(0, read.path("properties").path("endLine").path("minimum").asInt(-1));
     }
@@ -142,8 +143,9 @@ class FileToolContractRegressionTest {
     }
 
     private ToolExecuteResult edit(Map<String, Object> args) throws Exception {
-        Map<String, Object> complete = new LinkedHashMap<>(args);
+        Map<String, Object> complete = new LinkedHashMap<>();
         complete.put("path", "demo.txt");
+        complete.put("edits", List.of(args));
         return editor.execute(execution(complete));
     }
 

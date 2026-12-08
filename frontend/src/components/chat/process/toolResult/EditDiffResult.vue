@@ -24,6 +24,7 @@ const diff = computed(() => (isFileMutationTool(props.tool.toolName)
     query: props.tool.query,
     oldStartLine: props.tool.oldStartLine,
     newStartLine: props.tool.newStartLine,
+    editRanges: props.tool.editRanges,
   })
   : null));
 
@@ -38,12 +39,15 @@ const note = computed(() => {
   }
 });
 
-/** 行底色：增删各一档，未变动行不铺底色（整块染色会让被改的那一行淹没）。 */
-const rowClass = (kind: 'context' | 'add' | 'del'): string => (kind === 'add'
-  ? 'bg-lx-diff-add-bg'
-  : kind === 'del' ? 'bg-lx-diff-del-bg' : '');
+/** 行底色：增删各一档，分隔行用浅边界与弱化前景色区分，未变动行不铺底色。 */
+const rowClass = (kind: 'context' | 'add' | 'del' | 'separator'): string => {
+  if (kind === 'add') return 'bg-lx-diff-add-bg';
+  if (kind === 'del') return 'bg-lx-diff-del-bg';
+  if (kind === 'separator') return 'border-y border-lx-border-faint text-lx-muted opacity-70';
+  return '';
+};
 
-const marker = (kind: 'context' | 'add' | 'del'): string => (kind === 'add' ? '+' : kind === 'del' ? '-' : '');
+const marker = (kind: 'context' | 'add' | 'del' | 'separator'): string => (kind === 'add' ? '+' : kind === 'del' ? '-' : '');
 </script>
 
 <template>

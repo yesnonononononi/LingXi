@@ -2,7 +2,7 @@ import type {ToolCallEndEvent, ToolCallPrepareEvent, ToolCallStartEvent} from '.
 import type {ChatMessage, ToolCallTrace} from '../../types/chat';
 import {toObject} from '../../utils/json';
 import {hasStreamingLineStat, resolveToolCategory, resolveToolExecutionStatus} from '../../utils/toolMeta';
-import {applyArgChunk, blockDiffStat, scanEditArgs, streamEditLineStat} from '../../utils/partialToolArgs';
+import {applyArgChunk, editsDiffStat, scanEditArgs, streamEditLineStat} from '../../utils/partialToolArgs';
 import {parseToolDiff} from '../../utils/toolDiff';
 import {applyTextPlacement, getTurnState, renderTurnState, writeResponseText, writeToolTrace} from './turnRenderState';
 
@@ -54,6 +54,7 @@ export function consumeToolEvent(
       trace.oldEndLine = fileEdit.oldEndLine;
       trace.newStartLine = fileEdit.newStartLine;
       trace.newEndLine = fileEdit.newEndLine;
+      trace.editRanges = fileEdit.ranges;
       trace.recordId = fileEdit.recordId;
       trace.executionId = event.executionId ?? trace.executionId;
     }
@@ -80,11 +81,10 @@ function writeStreamLineStat(trace: ToolCallTrace, rawArgs: string): void {
   trace.minusLines = stat.minus;
 }
 
-/** 完整入参到达后的精确口径；两侧都没有内容时不写，避免先闪一个 `+0 −0`。 */
+/** 完整入参到达后的精确口径；各处两侧都没有内容时不写，避免先闪一个 `+0 −0`。 */
 function writeExactLineStat(trace: ToolCallTrace, rawArgs: string): void {
-  const {oldText, newText} = scanEditArgs(rawArgs);
-  if (!oldText && !newText) return;
-  const stat = blockDiffStat(oldText, newText);
+  const stat = editsDiffStat(scanEditArgs(rawArgs).items);
+  if (!stat) return;
   trace.plusLines = stat.plus;
   trace.minusLines = stat.minus;
 }

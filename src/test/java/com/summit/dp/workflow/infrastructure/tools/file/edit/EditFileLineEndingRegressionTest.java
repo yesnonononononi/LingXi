@@ -158,8 +158,9 @@ class EditFileLineEndingRegressionTest {
 
     private ToolExecuteResult edit(String type, String match, String replacement) throws Exception {
         return editor.execute(ToolExecution.builder().workspace(workspace()).executionId("line-ending-test").turnId("turn")
-                .args(mapper.writeValueAsString(Map.of("type", type, "path", "demo.txt", "oldText", match,
-                        "anchor", match, "newText", replacement))).build());
+                .args(mapper.writeValueAsString(Map.of("path", "demo.txt",
+                        "edits", List.of(Map.of("type", type, "oldText", match,
+                                "anchor", match, "newText", replacement))))).build());
     }
 
     private Workspace workspace() {

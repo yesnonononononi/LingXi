@@ -19,20 +19,20 @@ class FileWriterTest {
         FileEditorResult.ContentInfo info = data(FileWriter.write(WriteType.CREATE, "a\nb", ""));
 
         assertEquals("a\nb", info.newContent());
-        assertEquals(1, info.newStartLine());
-        assertEquals(2, info.newEndLine());
-        assertEquals(0, info.oldStartLine(), "新建没有旧侧，行号必须是 0 而不是 1");
-        assertEquals(0, info.oldEndLine());
+        assertEquals(1, info.ranges().getFirst().newStartLine());
+        assertEquals(2, info.ranges().getFirst().newEndLine());
+        assertEquals(0, info.ranges().getFirst().oldStartLine(), "新建没有旧侧，行号必须是 0 而不是 1");
+        assertEquals(0, info.ranges().getFirst().oldEndLine());
     }
 
     @Test
     void overridingReportsTheWholeOldAndNewRange() {
         FileEditorResult.ContentInfo info = data(FileWriter.write(WriteType.OVERRIDE, "x", "o1\no2\no3"));
 
-        assertEquals(1, info.oldStartLine());
-        assertEquals(3, info.oldEndLine());
-        assertEquals(1, info.newStartLine());
-        assertEquals(1, info.newEndLine());
+        assertEquals(1, info.ranges().getFirst().oldStartLine());
+        assertEquals(3, info.ranges().getFirst().oldEndLine());
+        assertEquals(1, info.ranges().getFirst().newStartLine());
+        assertEquals(1, info.ranges().getFirst().newEndLine());
     }
 
     @Test
@@ -40,10 +40,10 @@ class FileWriterTest {
         FileEditorResult.ContentInfo info = data(FileWriter.write(WriteType.PREPEND, "头\n", "原"));
 
         assertEquals("头\n原", info.newContent());
-        assertEquals(1, info.newStartLine());
+        assertEquals(1, info.ranges().getFirst().newStartLine());
         // 末尾换行只表示这一行结束，不多占一行：插入的内容只覆盖第 1 行。
-        assertEquals(1, info.newEndLine());
-        assertEquals(0, info.oldStartLine(), "插入不覆盖旧行");
+        assertEquals(1, info.ranges().getFirst().newEndLine());
+        assertEquals(0, info.ranges().getFirst().oldStartLine(), "插入不覆盖旧行");
     }
 
     @Test
@@ -51,8 +51,8 @@ class FileWriterTest {
         FileEditorResult.ContentInfo info = data(FileWriter.write(WriteType.APPEND, "尾", "原\n"));
 
         assertEquals("原\n尾", info.newContent());
-        assertEquals(2, info.newStartLine());
-        assertEquals(2, info.newEndLine());
+        assertEquals(2, info.ranges().getFirst().newStartLine());
+        assertEquals(2, info.ranges().getFirst().newEndLine());
     }
 
     @Test
@@ -61,8 +61,8 @@ class FileWriterTest {
 
         // 工具不替人补换行：拼接是逐字的，行号也就落在原内容的最后一行。
         assertEquals("原尾", info.newContent());
-        assertEquals(1, info.newStartLine());
-        assertEquals(1, info.newEndLine());
+        assertEquals(1, info.ranges().getFirst().newStartLine());
+        assertEquals(1, info.ranges().getFirst().newEndLine());
     }
 
     @ParameterizedTest
@@ -79,8 +79,8 @@ class FileWriterTest {
         FileEditorResult.ContentInfo info = data(FileWriter.write(WriteType.OVERRIDE, "", "清掉"));
 
         assertEquals("", info.newContent());
-        assertEquals(0, info.newStartLine(), "空内容没有行可标");
-        assertEquals(0, info.newEndLine());
+        assertEquals(0, info.ranges().getFirst().newStartLine(), "空内容没有行可标");
+        assertEquals(0, info.ranges().getFirst().newEndLine());
     }
 
     private FileEditorResult.ContentInfo data(FileEditorResult result) {

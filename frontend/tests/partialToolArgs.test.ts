@@ -11,15 +11,20 @@ import {
     blockDiffStat,
     countLines,
     countLines as lines,
+    editsDiffStat,
+    type EditItemScan,
     MAX_DIFF_LINES,
     scanEditArgs,
     streamEditLineStat
 } from '../src/utils/partialToolArgs';
 
 /** 只要文本对：`Seen/Closed` 这类状态字段另有专门用例，不必让每条断言都被它们淹没。 */
-function texts(raw: string): {oldText: string; newText: string} {
-  const scan = scanEditArgs(raw);
-  return {oldText: scan.oldText, newText: scan.newText};
+function texts(raw: string): Array<{oldText: string; newText: string}> {
+  return scanEditArgs(raw).items.map(item => ({oldText: item.oldText, newText: item.newText}));
+}
+
+function first(raw: string): EditItemScan {
+  return scanEditArgs(raw).items[0]!;
 }
 
 test('applyArgChunk：偏移连续才拼接，重复帧与断层一律不猜', () => {
@@ -35,70 +40,80 @@ test('applyArgChunk：偏移连续才拼接，重复帧与断层一律不猜', (
 });
 
 test('scanEditArgs：未闭合字符串按已到达部分算，并标记未闭合', () => {
-  const partial = '{"type":"REPLACE","path":"a.txt","oldText":"line1\\nline2","newText":"line1';
-  assert.deepEqual(texts(partial), {oldText: 'line1\nline2', newText: 'line1'});
-  const scan = scanEditArgs(partial);
+  const partial = '{"path":"a.txt","edits":[{"type":"REPLACE","oldText":"line1\\nline2","newText":"line1';
+  assert.deepEqual(texts(partial), [{oldText: 'line1\nline2', newText: 'line1'}]);
+  const scan = first(partial);
   assert.equal(scan.oldTextClosed, true);
   assert.equal(scan.newTextClosed, false);
 });
 
 test('scanEditArgs：转义符与 \\uXXXX 被劈成两半时不吃错内容', () => {
-  assert.deepEqual(texts('{"oldText":"a\\'), {oldText: 'a', newText: ''});
-  assert.deepEqual(texts('{"oldText":"a\\u00'), {oldText: 'a', newText: ''});
-  assert.deepEqual(texts('{"oldText":"a\\u0041b"}'), {oldText: 'aAb', newText: ''});
+  assert.deepEqual(texts('{"edits":[{"oldText":"a\\'), [{oldText: 'a', newText: ''}]);
+  assert.deepEqual(texts('{"edits":[{"oldText":"a\\u00'), [{oldText: 'a', newText: ''}]);
+  assert.deepEqual(texts('{"edits":[{"oldText":"a\\u0041b"}]}'), [{oldText: 'aAb', newText: ''}]);
 });
 
-test('scanEditArgs：只认顶层键，嵌套对象里的同名键不算', () => {
-  const args = '{"type":"REPLACE","meta":{"oldText":"nested"},"oldText":"real","newText":""}';
-  assert.deepEqual(texts(args), {oldText: 'real', newText: ''});
+test('scanEditArgs：只认 edits 元素直接键，更深层嵌套的同名键不算', () => {
+  const args = '{"path":"a.txt","edits":[{"type":"REPLACE","meta":{"oldText":"nested"},"oldText":"real","newText":""}]}';
+  assert.deepEqual(texts(args), [{oldText: 'real', newText: ''}]);
 });
 
 test('scanEditArgs：非字符串值不会被记到下一条字符串上', () => {
-  const args = '{"anchor":123,"oldText":"x"}';
-  assert.deepEqual(texts(args), {oldText: 'x', newText: ''});
+  const args = '{"edits":[{"anchor":123,"oldText":"x"}]}';
+  assert.deepEqual(texts(args), [{oldText: 'x', newText: ''}]);
 });
 
-test('scanEditArgs：完全没有参数时给空串而不是抛错', () => {
-  assert.deepEqual(texts(''), {oldText: '', newText: ''});
-  assert.deepEqual(texts('{'), {oldText: '', newText: ''});
+test('scanEditArgs：完全没有参数时给空列表而不是抛错', () => {
+  assert.deepEqual(texts(''), []);
+  assert.deepEqual(texts('{'), []);
 });
 
 test('scanEditArgs：编辑类型决定哪一侧本来就该有内容', () => {
   // DELETE 忽略 newText（与 EditFileToolExecutor 的执行语义一致），模型多传了也不能算成新增
-  const del = scanEditArgs('{"type":"DELETE","path":"a.txt","oldText":"x","newText":"y"}');
+  const del = first('{"path":"a.txt","edits":[{"type":"DELETE","oldText":"x","newText":"y"}]}');
   assert.equal(del.newText, '');
   assert.equal(del.newTextSeen, true);
 
   // INSERT_* 不需要 oldText：不能因为等它出现而一直不出数字
-  const insert = scanEditArgs('{"type":"INSERT_BEFORE","anchor":"a","newText":"b"}');
+  const insert = first('{"edits":[{"type":"INSERT_BEFORE","anchor":"a","newText":"b"}]}');
   assert.equal(insert.oldText, '');
   assert.equal(insert.oldTextSeen, true);
   assert.equal(insert.oldTextClosed, true);
 
   // 类型自身没吐完时不猜运行语义，退回「两侧都需要」的严格口径
-  const partial = scanEditArgs('{"type":"DEL');
+  const partial = first('{"edits":[{"type":"DEL');
   assert.equal(partial.editType, null);
   assert.equal(partial.newTextSeen, false);
 });
 
 test('streamEditLineStat：参数没写完时不出数字', () => {
   // 新内容还没开始吐：算出来就是「整段删除」，随后又一路回退
-  assert.equal(streamEditLineStat(scanEditArgs('{"type":"REPLACE","oldText":"a\\nb\\nc","newText":"')), null);
+  assert.equal(streamEditLineStat(scanEditArgs('{"edits":[{"type":"REPLACE","oldText":"a\\nb\\nc","newText":"')), null);
   // 新内容这一侧连键都还没到
-  assert.equal(streamEditLineStat(scanEditArgs('{"type":"REPLACE","oldText":"a\\nb\\nc"')), null);
+  assert.equal(streamEditLineStat(scanEditArgs('{"edits":[{"type":"REPLACE","oldText":"a\\nb\\nc"')), null);
   // 两侧都还没开始
-  assert.equal(streamEditLineStat(scanEditArgs('{"type":"REPLACE"')), null);
+  assert.equal(streamEditLineStat(scanEditArgs('{"edits":[{"type":"REPLACE"')), null);
 });
 
-test('streamEditLineStat：两侧都有内容后按块内差异给数', () => {
+test('streamEditLineStat：两侧都有内容后按块内差异给数，多锚点逐项累加', () => {
   assert.deepEqual(
-    streamEditLineStat(scanEditArgs('{"type":"REPLACE","oldText":"a\\nb\\nc","newText":"a\\nb\\nc\\nd')),
+    streamEditLineStat(scanEditArgs('{"edits":[{"type":"REPLACE","oldText":"a\\nb\\nc","newText":"a\\nb\\nc\\nd')),
     {plus: 1, minus: 0, degraded: false}
   );
   // DELETE：不需要 newText 也能出数字
   assert.deepEqual(
-    streamEditLineStat(scanEditArgs('{"type":"DELETE","oldText":"x\\ny"}')),
+    streamEditLineStat(scanEditArgs('{"edits":[{"type":"DELETE","oldText":"x\\ny"}]}')),
     {plus: 0, minus: 2, degraded: false}
+  );
+  // 第一项已成、第二项还在等 newText 时，先保留第一项数字而不丢失
+  assert.deepEqual(
+    streamEditLineStat(scanEditArgs('{"edits":[{"type":"REPLACE","oldText":"a","newText":"A\\nB"},{"type":"REPLACE","oldText":"c\\nd","newText":"')),
+    {plus: 2, minus: 1, degraded: false}
+  );
+  // 两项都具备可信内容时求和
+  assert.deepEqual(
+    editsDiffStat(scanEditArgs('{"edits":[{"type":"REPLACE","oldText":"a","newText":"A\\nB"},{"type":"DELETE","oldText":"c\\nd"}]}').items),
+    {plus: 2, minus: 3, degraded: false}
   );
 });
 
