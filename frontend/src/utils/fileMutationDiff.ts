@@ -96,7 +96,8 @@ export function buildMutationDiff(input: MutationDiffInput): MutationDiff | null
  * <p>行号口径同 {@code mergeFullFileDiff}：删除行给它在旧文件里的行号（新文件已无此行），
  * 新增与上下文行给新文件行号；两侧行号各自独立推进，只有上下文行同时属于两侧。</p>
  *
- * @return `null` 表示差异文本里没有任何 hunk（空差异），此时不画一块空正文
+ * @return `null` 表示差异文本里没有任何 hunk：原样写回时本来就没有改动（头部也是 `+0 −0`），
+ *         此时不画一块空正文
  */
 export function buildPatchDiff(unifiedDiff: string): MutationDiff | null {
   const hunks = parseUnifiedDiff(unifiedDiff);

@@ -45,6 +45,8 @@ export interface EditLineRange {
 /** Agent 工具调用日志 */
 export interface ToolCallTrace extends ResponsePosition, EditLineRange {
   id: string;
+  /** 多处编辑时每处的行号区间，与入参 `edits` 按下标对应；单处编辑为空，以外层四个行号为准。 */
+  editRanges?: EditLineRange[];
   /** 权威工具块版本；框架事件不携带持久化版本。 */
   version?: number;
   toolName: string;          // 工具名称，如 "execute_command", "search_wiki", "read_file"

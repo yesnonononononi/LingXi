@@ -42,8 +42,10 @@ const local = computed(() => (isFileMutationTool(props.tool.toolName)
   })
   : null));
 
-/** 现取回来的真实差异：`undefined` 表示还在路上，`null` 表示取不到。 */
-const fetched = ref<MutationDiff | null | undefined>(undefined);
+/** 现取回来的真实差异：`undefined` 表示还在路上，`null` 表示取不到，`'empty'` 表示记录了但这次写入没有内容变化。 */
+type FetchedDiff = MutationDiff | null | 'empty' | undefined;
+
+const fetched = ref<FetchedDiff>(undefined);
 
 const locator = computed(() => local.value?.patchTarget ?? null);
 
@@ -60,7 +62,8 @@ watch(() => locator.value ? `${locator.value.executionId}/${locator.value.record
   fetched.value = undefined;
   try {
     const result = await FileEditDiffAPI.patch(target.executionId, target.recordId);
-    fetched.value = result.data ? buildPatchDiff(result.data.unifiedDiff) : null;
+    // 无 hunk 是「内容没变」（原样写回），不是读不到：两者必须分开。
+    fetched.value = result.data ? (buildPatchDiff(result.data.unifiedDiff) ?? 'empty') : null;
   } catch {
     fetched.value = null;
   }
@@ -69,7 +72,8 @@ watch(() => locator.value ? `${locator.value.executionId}/${locator.value.record
 const diff = computed<MutationDiff | null>(() => {
   const self = local.value;
   if (!self) return null;
-  return self.patchTarget ? (fetched.value ?? null) : self;
+  if (!self.patchTarget) return self;
+  return fetched.value && fetched.value !== 'empty' ? fetched.value : null;
 });
 
 const loading = computed(() => !!locator.value && fetched.value === undefined);
@@ -77,6 +81,7 @@ const loading = computed(() => !!locator.value && fetched.value === undefined);
 const note = computed(() => {
   if (loading.value) return '';
   if (locator.value && fetched.value === null) return t('chat.message.diffUnavailable');
+  if (fetched.value === 'empty') return t('chat.message.diffNoChange');
   if (waiting.value) return '';
   switch (diff.value?.note) {
     case 'oversize':

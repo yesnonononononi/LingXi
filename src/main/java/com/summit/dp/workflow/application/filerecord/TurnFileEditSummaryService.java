@@ -88,9 +88,11 @@ public class TurnFileEditSummaryService implements TurnFileChangeQuery {
     public FileEditDiff patchOf(String executionId, String recordId) {
         FileRecord target = records.getRecord(executionId, recordId)
                 .orElseThrow(() -> new ClientException("文件编辑记录不存在或已失效"));
-        if (target.diff() == null || target.diff().isBlank()) {
-            throw new ClientException("这条编辑记录没有差异，登记时差异生成失败");
+        if (target.diff() == null) {
+            throw new ClientException("这条编辑记录的差异登记失败，无法读取");
         }
+        // 空串是「内容没变」，不是失败：原样写回时实现本来就不会产出 hunk，
+        // 前端据此不画正文（头部也是 +0 −0），不能当成读不到。
         return this.toDiff(target, target.diff());
     }
 

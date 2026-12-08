@@ -61,6 +61,7 @@ function toToolTrace(block: ToolBlock): ToolCallTrace {
     oldEndLine: block.oldEndLine ?? undefined,
     newStartLine: block.newStartLine ?? undefined,
     newEndLine: block.newEndLine ?? undefined,
+    editRanges: block.editRanges ?? undefined,
     recordId: block.fileRecordId ?? undefined,
     // 命令摘要同样是「有没有」而非「是不是 0」：缺字段就不写，别用 0 冒充成功退出码。
     exitCode: block.exitCode ?? undefined,

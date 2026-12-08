@@ -35,7 +35,9 @@ public class FileEditRecorder {
                             .filePath(mutation.filePath())
                             // 基线只对分段起点有效，是否保留由登记器判定；这里如实给出「改之前是什么」。
                             .baseline(mutation.oldContent())
-                            .diff(diff == null ? null : diff.unifiedDiff())
+                            // 生成失败存 null，与「改动后内容没变」（成功但无 hunk）区分开：
+                            // 两者都是空串会让读侧把「没有改动」误报成「登记失败」。
+                            .diff(diff == null || !diff.isSuccess() ? null : diff.unifiedDiff())
                             .plusLines(diff == null ? 0 : diff.plusLines())
                             .minusLines(diff == null ? 0 : diff.minusLines())
                             // 改完之后的摘要：登记下一条时靠它发现链被工具外的修改打断。

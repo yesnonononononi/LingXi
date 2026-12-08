@@ -75,6 +75,23 @@ class FileEditRecordControllerTest {
         assertThrows(ClientException.class, () -> controller(newRecordManager()).patch("e1", "missing"));
     }
 
+    /**
+     * 原样写回（内容没变）是一份合法的空差异，不是「读不到」。
+     *
+     * <p>登记时差异是成功的、只是没有 hunk，{@code DiffResult.unifiedDiff()} 对空列表返回空串。
+     * 如果把它当成失败，界面会把「这次没改动」误报成「无法读取」——两件事完全不同。
+     */
+    @Test
+    void patchOfUnchangedWriteIsEmptyNotAnError() {
+        FileRecordManager records = newRecordManager();
+        Serializable id = records.record("e1", "t1", draft(BASELINE, BASELINE));
+
+        FileEditDiff patch = controller(records).patch("e1", String.valueOf(id)).getData();
+
+        assertEquals("", patch.unifiedDiff(), "内容没变就是空差异");
+        assertEquals("demo.txt", patch.filePath());
+    }
+
     /** 按文件名取最新：定位由作用域解析，控制器只转发路径与业务结果。 */
     @Test
     void latestForwardsTheNewestDiffOfThatFile() {
