@@ -12,7 +12,8 @@
  * </ul>
  * 行号与增删口径全在 `utils/fileMutationDiff` 里做一次，正文与头部统计同源。</p>
  *
- * <p>取数只在展开后发生一次，且按 `recordId` 缓存；取不到就只给说明，绝不画假正文。</p>
+ * <p>取数在展开时发生，每个展开周期按记录标识取一次（watch 盯 `executionId/recordId` 字符串键，
+ * 标识未到的流式帧不会重复触发）；取不到就只给说明，绝不画假正文。</p>
  */
 import {computed, ref, watch} from 'vue';
 import type {ToolResultRenderContext} from './toolResultRenderers';
