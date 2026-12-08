@@ -15,9 +15,37 @@ function lxEscapeAttr(value) {
   return String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 }
 
-/** ref 对应的属性选择器。 */
-function lxRefSelector(ref) {
-  return '[data-lx-ref="' + lxEscapeAttr(ref) + '"]';
+/** 隔离世界内的元素引用表（WeakRef）：不往目标页 DOM 写任何属性，且随元素卸载自动可回收。 */
+function lxRefStore() {
+  const key = '__lx_isolated_refs__';
+  if (!globalThis[key]) {
+    Object.defineProperty(globalThis, key, {value: new Map(), configurable: false, writable: false});
+  }
+  return globalThis[key];
+}
+
+/** 清空上一轮 query 建立的 ref 映射。 */
+function lxClearRefs() {
+  lxRefStore().clear();
+}
+
+/** 绑定 refId → 元素（优先 WeakRef，避免长期持有已离场 DOM 节点）。 */
+function lxBindRef(refId, el) {
+  const ref = typeof WeakRef === 'function' ? new WeakRef(el) : {deref: () => el};
+  lxRefStore().set(refId, ref);
+}
+
+/** 按 refId 取回仍在文档中的元素；已脱附或被 GC 则清理并返回 null。 */
+function lxResolveRef(refId) {
+  const store = lxRefStore();
+  const ref = store.get(refId);
+  if (!ref) return null;
+  const el = ref.deref();
+  if (!el || !el.isConnected) {
+    store.delete(refId);
+    return null;
+  }
+  return el;
 }
 
 /** 元素是否可见（display/visibility/尺寸三重判断）。 */
@@ -79,8 +107,8 @@ function lxFlash(el, label) {
  */
 function lxLocate(rawRef, rawSelector) {
   if (rawRef) {
-    const el = document.querySelector(lxRefSelector(rawRef));
-    return el ? {el, error: ''} : {el: null, error: 'ref ' + rawRef + ' 已失效（页面可能已刷新），请重新调用 browser_query'};
+    const el = lxResolveRef(rawRef);
+    return el ? {el, error: ''} : {el: null, error: 'ref ' + rawRef + ' 已失效（页面可能已刷新或元素已移除），请重新调用 browser_query'};
   }
   if (!rawSelector) return {el: null, error: 'ref 与 selector 至少要给一个'};
   try {

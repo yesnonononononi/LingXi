@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {randomUUID} = require('node:crypto');
-const {buildPageScript, runPageScript} = require('../mcp/page-scripts.cjs');
+const {runPageScript, runEvaluateScript} = require('../mcp/page-scripts.cjs');
 const {toCdpKeyEvents} = require('../mcp/keymap.cjs');
 const {listTools} = require('../mcp/registry.cjs');
 const {
@@ -443,6 +443,7 @@ function createHost(ctx) {
     waitForTabLoad: (tab, waitMs) => waitForTabLoad(tab, waitMs, ctx.deps.timeoutMs),
     withAgentControl,
     runScript: (tab, name, args) => runPageScript(tab.contents, name, args),
+    evaluateScript: (tab, code) => runEvaluateScript(tab.contents, code),
     sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
     logs: tab => ({
       console: Array.isArray(tab.consoleLogs) ? tab.consoleLogs : [],
@@ -455,12 +456,12 @@ function createHost(ctx) {
     readActiveElement: async tab => {
       const contents = tab?.contents;
       const currentUrl = tab?.url || (typeof contents?.getURL === 'function' ? contents.getURL() : '');
-      if (!currentUrl || !contents || contents.isDestroyed() || typeof contents.executeJavaScript !== 'function') {
+      if (!currentUrl || !contents || contents.isDestroyed()) {
         return null;
       }
       try {
         return await Promise.race([
-          contents.executeJavaScript(buildPageScript('active-element', {}), true),
+          runPageScript(contents, 'active-element', {}),
           new Promise(resolve => setTimeout(() => resolve(null), 150)),
         ]);
       } catch {

@@ -111,22 +111,14 @@ for (let i = 0; i < nodes.length; i++) {
 }
 const ordered = args.customSelector ? inViewNodes : inViewNodes.concat(outViewNodes);
 
-// 每次 query 重发 ref：旧属性先清掉，避免 ref 指向上一轮的节点
-try {
-  document.querySelectorAll('[data-lx-ref]').forEach(node => node.removeAttribute('data-lx-ref'));
-} catch {
-  // 页面禁用属性操作时忽略：ref 机制降级为按 selector 定位
-}
+// 每次 query 重置隔离世界内存引用表，不往目标页 DOM 写任何属性
+lxClearRefs();
 
 const items = [];
 for (let i = 0; i < ordered.length && items.length < args.maxItems; i++) {
   const {el, inViewport} = ordered[i];
   const refId = 'e' + (items.length + 1);
-  try {
-    el.setAttribute('data-lx-ref', refId);
-  } catch {
-    // 同上：属性写不进去只影响 ref 定位
-  }
+  lxBindRef(refId, el);
   const tag = el.tagName.toLowerCase();
   const type = el.getAttribute('type') || '';
   const ariaChecked = el.getAttribute('aria-checked');

@@ -194,14 +194,14 @@ test('MCP 工具注册表：15 个 browser + 3 个 design，名称唯一且 sche
   assert.equal(wait.inputSchema.properties.ms.maximum, 15000);
 });
 
-test('MCP 页面脚本：每个脚本体注入后语法合法', () => {
+test('MCP 页面脚本：每个脚本体注入后语法合法，evaluate 不含 new Function', () => {
+  const {buildEvaluateScript} = requireCjs('../electron/mcp/page-scripts.cjs');
   const scripts = [
     'query', 'click', 'fill-prepare', 'fill-read', 'fill-type', 'submit',
-    'focus', 'wait-check', 'scroll', 'evaluate', 'press-key-fallback', 'raf-wait',
+    'focus', 'wait-check', 'scroll', 'press-key-fallback', 'raf-wait', 'active-element',
   ];
   for (const name of scripts) {
     const script = buildPageScript(name, {probe: 1});
-    // 必须是 async IIFE：evaluate 要 await 页面里的 Promise
     assert.match(script, /^\(async function \(args\)/);
     assert.doesNotThrow(() => new Function(`return ${script}`), `${name} 注入后语法不合法`);
   }
@@ -210,4 +210,12 @@ test('MCP 页面脚本：每个脚本体注入后语法合法', () => {
   const escaped = buildPageScript('query', {text: 'a\u2028b'});
   assert.equal(escaped.includes('\u2028'), false);
   assert.match(escaped, /\\u2028/);
+
+  // evaluate 在主进程用 vm.Script 预检，生成物不得出现 new Function / eval
+  for (const snippet of ['21 * 2', 'const z = 5; return z * 2;', 'await Promise.resolve("ok")']) {
+    const evalScript = buildEvaluateScript(snippet);
+    assert.doesNotMatch(evalScript, /new Function/);
+    assert.doesNotThrow(() => new Function(`return ${evalScript}`), `${snippet} 生成脚本语法应合法`);
+  }
+  assert.throws(() => buildEvaluateScript('const broken = ('), /代码既不是表达式也不是合法的函数体/);
 });

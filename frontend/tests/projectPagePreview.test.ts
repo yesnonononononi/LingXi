@@ -941,17 +941,18 @@ test('Agent 调试原语：console 日志捕获与过滤、ref 定位、evaluate
   const afterClear = await h.registration.automation.console({});
   assert.equal(afterClear.totalCount, 0);
 
-  // 2. buildQueryScript 注入 data-lx-ref 并返回 ref 字段
+  // 2. buildQueryScript 使用隔离世界 WeakRef ref 映射，不向目标页写 data-lx-ref 属性
   const queryScript = buildQueryScript({maxItems: 10});
-  assert.match(queryScript, /data-lx-ref/);
+  assert.match(queryScript, /lxBindRef/);
+  assert.doesNotMatch(queryScript, /data-lx-ref/);
   assert.match(queryScript, /ref:\s*refId/);
 
-  // 3. click/fill 使用 ref 时按 [data-lx-ref="..."] 定位；evaluate 与 pressKey 正常执行
+  // 3. click/fill 使用 ref 时走 lxResolveRef 内存定位；evaluate 无 new Function，pressKey 正常执行
   const executedScripts: string[] = [];
   const inputEvents: Array<Record<string, unknown>> = [];
   view.webContents.executeJavaScript = async (code: string) => {
     executedScripts.push(code);
-    if (code.includes('new Function')) {
+    if (code.includes('valueType')) {
       return {ok: true, valueType: 'number', json: '42', truncated: false, url: 'http://localhost:5173/app', title: 'App'};
     }
     return {ok: true, tag: 'button', id: 'btn', className: '', text: 'Go', centerX: 10, centerY: 10, matchedCount: 1, visibleCount: 1, currentUrl: 'http://localhost:5173/app', currentTitle: 'App'};
@@ -961,11 +962,12 @@ test('Agent 调试原语：console 日志捕获与过滤、ref 定位、evaluate
   };
 
   await h.registration.automation.click({ref: 'e3'});
-  assert.ok(executedScripts.some(s => s.includes('data-lx-ref') && s.includes('"e3"')));
+  assert.ok(executedScripts.some(s => s.includes('lxResolveRef') && s.includes('"e3"') && !s.includes('data-lx-ref')));
 
   const evalRes = await h.registration.automation.evaluate({expression: '21 * 2'});
   assert.equal(evalRes.ok, true);
   assert.equal(evalRes.value, 42);
+  assert.ok(executedScripts.some(s => s.includes('21 * 2') && !s.includes('new Function')));
 
   const keyRes = await h.registration.automation.pressKey({key: 'Enter', modifiers: ['control']});
   assert.equal(keyRes.ok, true);

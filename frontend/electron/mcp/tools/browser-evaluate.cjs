@@ -28,7 +28,12 @@ module.exports = {
     }
     const state = await host.acquireState();
     const tab = host.resolveTab(state, normalizeText(args.tabId));
-    const result = await host.withAgentControl(tab, () => host.runScript(tab, 'evaluate', {code}));
+    let result;
+    try {
+      result = await host.withAgentControl(tab, () => host.evaluateScript(tab, code));
+    } catch (error) {
+      throw toolError(TOOL_ERROR.INVALID_ARGUMENT, (error && error.message) || '脚本求值失败');
+    }
     if (!result || !result.ok) {
       throw toolError(TOOL_ERROR.INVALID_ARGUMENT, (result && result.error) || '脚本求值失败');
     }
