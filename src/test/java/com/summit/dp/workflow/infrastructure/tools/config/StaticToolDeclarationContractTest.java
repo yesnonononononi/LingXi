@@ -44,8 +44,12 @@ class StaticToolDeclarationContractTest {
         for (Class<? extends ToolExecutor> executorType : executorTypes) {
             Tool declaration = executorType.getAnnotation(Tool.class);
             assertNotNull(declaration);
-            assertEquals("", declaration.parametersJsonSchema(), executorType.getSimpleName());
-            assertTrue(declaration.parameters().properties().length > 0, executorType.getSimpleName());
+            if (executorType == EditFileToolExecutor.class) {
+                assertFalse(declaration.parametersJsonSchema().isBlank(), executorType.getSimpleName());
+            } else {
+                assertEquals("", declaration.parametersJsonSchema(), executorType.getSimpleName());
+                assertTrue(declaration.parameters().properties().length > 0, executorType.getSimpleName());
+            }
             ToolExecutor executor = mock(executorType);
             ToolDefinition<?> definition = AnnotatedToolTestDefinitions.create(executorType, executor);
             assertSame(executor, definition.executor());
