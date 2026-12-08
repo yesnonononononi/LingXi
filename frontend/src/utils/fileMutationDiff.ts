@@ -94,7 +94,7 @@ export function buildMutationDiff(input: MutationDiffInput): MutationDiff | null
  * 把一条编辑记录自身的 unified diff 转成行级渲染结果（多 hunk 用分隔行）。
  *
  * <p>行号口径同 {@code mergeFullFileDiff}：删除行给它在旧文件里的行号（新文件已无此行），
- * 新增与上下文行给新文件行号。</p>
+ * 新增与上下文行给新文件行号；两侧行号各自独立推进，只有上下文行同时属于两侧。</p>
  *
  * @return `null` 表示差异文本里没有任何 hunk（空差异），此时不画一块空正文
  */
@@ -114,11 +114,14 @@ export function buildPatchDiff(unifiedDiff: string): MutationDiff | null {
     let newLine = hunk.newStart;
     for (const hunkLine of hunk.lines) {
       if (hunkLine.type === '-') {
+        // 删除行只存在于旧文件。
         lines.push({kind: 'del', lineNumber: oldLine++, text: hunkLine.text});
         continue;
       }
+      // 新增行与上下文行都在新文件里；旧行号只有上下文行才推进 —— 新增行在旧文件里没有对应行，
+      // 跟着推进会让交替出现的增删块把后续删除行的行号越推越远。
       lines.push({kind: hunkLine.type === '+' ? 'add' : 'context', lineNumber: newLine++, text: hunkLine.text});
-      oldLine++;
+      if (hunkLine.type === ' ') oldLine++;
     }
   }
   return {lines, note: null, patchTarget: null};

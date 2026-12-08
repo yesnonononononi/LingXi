@@ -117,6 +117,29 @@ test('记录自身差异按 hunk 行号渲染，不靠起始行硬推', () => {
   ]);
 });
 
+test('交替增删时旧行号只由删除行与上下文行推进', () => {
+  // 新增行在旧文件里没有对应行：若它也让旧行号前进，后面删除行的行号会被越推越远。
+  const unified = [
+    '--- a/x.ts',
+    '+++ b/x.ts',
+    '@@ -10,4 +10,4 @@',
+    '-old A',
+    '+new A',
+    '-old B',
+    '+new B',
+    ' keep1',
+    ' keep2',
+  ].join('\n');
+  assert.deepEqual(buildPatchDiff(unified)?.lines, [
+    {kind: 'del', lineNumber: 10, text: 'old A'},
+    {kind: 'add', lineNumber: 10, text: 'new A'},
+    {kind: 'del', lineNumber: 11, text: 'old B'},
+    {kind: 'add', lineNumber: 11, text: 'new B'},
+    {kind: 'context', lineNumber: 12, text: 'keep1'},
+    {kind: 'context', lineNumber: 13, text: 'keep2'},
+  ]);
+});
+
 test('空差异返回 null，不画一块空正文', () => {
   assert.equal(buildPatchDiff(''), null);
   assert.equal(buildPatchDiff('--- a\n+++ a\n'), null);

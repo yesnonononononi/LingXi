@@ -2,7 +2,8 @@
  * 统一差异与全文合并的单测。
  *
  * <p>重点是「删除行不消耗全文行、新增行必须消耗全文行」这一对方向相反的推进规则：
- * 弄反一次，后面所有行号与内容都会整体错位。</p>
+ * 弄反一次，后面所有行号与内容都会整体错位。反过来「新增行不推进旧行号」同样重要，
+ * 否则交替出现的增删块会把后续删除行的行号越推越远。</p>
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -58,6 +59,27 @@ test('mergeFullFileDiff：纯删除不产生新增行，行号仍连续', () => 
     { kind: 'context', lineNumber: 1, text: 'a' },
     { kind: 'del', lineNumber: 2, text: 'b' },
     { kind: 'context', lineNumber: 2, text: 'c' },
+  ]);
+});
+
+test('mergeFullFileDiff：交替增删时旧行号不被新增行推走', () => {
+  // 全文按新形态给：old A/old B 已被替换，删除行要标自己在旧文件里的行号。
+  const full = 'l1\nl2\nnew A\nnew B\nk1\nk2';
+  const diff = [
+    '--- a', '+++ b',
+    '@@ -3,4 +3,4 @@',
+    '-old A', '+new A', '-old B', '+new B', ' k1', ' k2',
+  ].join('\n');
+
+  assert.deepEqual(mergeFullFileDiff(full, diff).map(line => [line.kind, line.lineNumber, line.text]), [
+    ['context', 1, 'l1'],
+    ['context', 2, 'l2'],
+    ['del', 3, 'old A'],
+    ['add', 3, 'new A'],
+    ['del', 4, 'old B'],
+    ['add', 4, 'new B'],
+    ['context', 5, 'k1'],
+    ['context', 6, 'k2'],
   ]);
 });
 

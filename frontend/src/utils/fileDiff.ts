@@ -84,7 +84,9 @@ export function mergeFullFileDiff(fullText: string, unifiedDiff: string): Merged
       const text = fullLines[cursor] ?? line.text;
       merged.push({ kind: line.type === '+' ? 'add' : 'context', lineNumber: hunkNewLineNumber, text });
       cursor++;
-      oldLineNumber++;
+      // 旧行号只由与本行对应的旧文件行（上下文行）推进：新增行在旧文件里没有对应行，
+      // 也跟着推进会让交替出现的增删块把后续删除行的行号越推越远。
+      if (line.type === ' ') oldLineNumber++;
       hunkNewLineNumber++;
       newLineNumber = hunkNewLineNumber;
     }
