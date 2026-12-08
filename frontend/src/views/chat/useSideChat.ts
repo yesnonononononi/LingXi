@@ -11,6 +11,7 @@ import type {ChatInputCommands} from '../../types/chatInputCommands';
 import {buildMessageTurnMap, isSessionRunning} from '../../utils/session';
 import {toSubmitMode} from '../../utils/chatCommand';
 import {isPersistedSessionId, toServerSessionId} from '../../utils/ids';
+import {toOptimisticMessageAttachment} from '../../utils/messageAttachment';
 import {isOk} from '../../utils/api';
 import {useChatDraft} from '../../composables/useChatDraft';
 import {useConfirm} from '../../composables/useConfirm';
@@ -297,10 +298,10 @@ export function useSideChat(options: SideChatOptions) {
     const session = current.value;
     if (!session || sending.isSubmitting.value) return false;
     const imageUrls = images.map(image => draftImageUrl(session.id, image.id));
-    const optimisticText = text || attachments.map(item => `[文档: ${item.name}]`).join('\n');
+    const optimisticAttachments = attachments.map(toOptimisticMessageAttachment);
     const optimistic = isSessionRunning(session.runStatus)
       ? undefined
-      : streamRouter.pushUserMessage(optimisticText, imageUrls);
+      : streamRouter.pushUserMessage(text, imageUrls, optimisticAttachments);
     hasOptimisticSend = !!optimistic;
     if (optimistic) scrollToBottomForce();
     try {
@@ -337,6 +338,8 @@ export function useSideChat(options: SideChatOptions) {
 
   /** 上传草稿图片：字节落在侧栏自己的会话草稿里（与主输入区同一接口）。 */
   const uploadImage = (file: File): Promise<DraftImageRef | null> => draft.uploadImage(file);
+  /** 删侧栏自己的草稿图片（不删字节就会被会话级张数上限挡下，与主输入区同一条链路）。 */
+  const deleteImage = (imageId: string): Promise<void> => draft.deleteImage(imageId);
   /** 上传文档/文本附件：字节落在侧栏自己的会话附件目录里。 */
   const uploadAttachment = (file: File): Promise<SessionAttachmentRef | null> => draft.uploadAttachment(file);
 
@@ -567,6 +570,7 @@ export function useSideChat(options: SideChatOptions) {
     handleSendMessage,
     handleStopGeneration: sending.handleStopGeneration,
     uploadImage,
+  deleteImage,
     uploadAttachment,
     // 卡片决策
     decideToolCall,
@@ -594,6 +598,3 @@ export function useSideChat(options: SideChatOptions) {
     saveDraftNow: draft.saveNow,
   };
 }
-  /** 删侧栏自己的草稿图片（不删字节就会被会话级张数上限挡下，与主输入区同一条链路）。 */
-  const deleteImage = (imageId: string): Promise<void> => draft.deleteImage(imageId);
-  deleteImage,

@@ -6,6 +6,7 @@ import type {PendingQueueChanged} from '../../types/pendingQueue';
 import type {Result} from '../../services/types';
 import {isOk} from '../../utils/api';
 import {authFetch} from '../../utils/apiToken';
+import {isImageAttachment} from '../../utils/messageAttachment';
 
 /**
  * 兜底轮询间隔：主路径是 SSE 的 {@code PENDING_QUEUE_CHANGED}，这里只防「事件丢了 / 流没连上」。
@@ -161,9 +162,10 @@ export function usePendingChatQueue(sessionId: Readonly<Ref<string | null>>) {
    */
   async function attachmentFiles(entry: PendingTaskEntry): Promise<PendingAttachmentFile[]> {
     const owner = sessionId.value;
-    if (!owner || entry.attachments.length === 0) return [];
+    const imageAttachments = entry.attachments.filter(isImageAttachment);
+    if (!owner || imageAttachments.length === 0) return [];
     const restored: PendingAttachmentFile[] = [];
-    for (const attachment of entry.attachments) {
+    for (const attachment of imageAttachments) {
       try {
         const response = await authFetch(AgentAPI.pendingAttachmentUrl(owner, entry.id, attachment.id));
         if (!response.ok) continue;

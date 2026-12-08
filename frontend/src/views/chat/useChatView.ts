@@ -53,6 +53,7 @@ import {classifyResult, resolveUserFacingMessage} from '../../services/intercept
 
 import {isPersistedSessionId, toServerId, toServerSessionId} from '../../utils/ids';
 import {isOk, toPositiveInt} from '../../utils/api';
+import {toOptimisticMessageAttachment} from '../../utils/messageAttachment';
 
 import type {ChatInputCommands} from '../../types/chatInputCommands';
 import type ScrollCursorLoader from '../../components/common/ScrollCursorLoader.vue';
@@ -761,10 +762,8 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       if (agentId != null) handleUpdateAgent(agentId);
       const draftImages = images ?? [];
       const uploadedAttachments = attachments ?? [];
-      // 纯文档发送时正文为空：乐观气泡用文件名占位。这里是裸的 `[文档: name]`（没有围栏），
-      // 历史卡片解析要求标记后紧跟围栏，所以它不会被折成卡片，等快照回来就被真卡片替换。
-      // 这一帧不一致是刻意的过渡态，别为了「看起来一致」在这里合成围栏——那会闪一块假卡片。
-      const displayText = text || uploadedAttachments.map(item => `[文档: ${item.name}]`).join('\n');
+      const optimisticAttachments = uploadedAttachments.map(toOptimisticMessageAttachment);
+      const queuePlaceholderText = text || uploadedAttachments.map(item => item.name).join('、');
       // 1. 若当前会话未绑定，取（幂等建）草稿会话（拿权威雪花 id）
       const session = await ensureBoundSession();
       if (localActiveId.value !== requestedSessionId && requestedSessionId !== null) {
@@ -782,14 +781,16 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
         || (pendingQueue.snapshot.value?.entries.length ?? 0) > 0);
       // 点击即占位：从这一刻到快照回来之间，面板必须有一条「正在加入队列」的实物，
       // 否则用户面对的是空面板，纯靠 RTT 喂等待感。
-      if (expectQueued) pendingQueue.beginLocalEnqueue(displayText);
+      if (expectQueued) pendingQueue.beginLocalEnqueue(queuePlaceholderText);
       const showOptimistic = !expectQueued
         && !isSessionRunning(session.runStatus)
         && !pendingQueue.snapshot.value?.entries.length;
       // 乐观气泡的预览用服务端草稿图片地址：本地 objectURL 会随输入区清空被 revoke，
       // 气泡随即裂图；而草稿地址跨对账一直有效。
       const imageUrls = draftImages.map(image => draftImageUrl(session.id, image.id));
-      const optimistic = showOptimistic ? streamRouter.pushUserMessage(displayText, imageUrls) : undefined;
+      const optimistic = showOptimistic
+        ? streamRouter.pushUserMessage(text, imageUrls, optimisticAttachments)
+        : undefined;
       hasOptimisticSend = !!optimistic;
       // 「用户刚发了消息」是明确意图，必须在这里贴底：乐观气泡是原地 push，messages 数组引用不变，
       // 下面那段 watch(displayedMessages) 收不到这次变化（它连「最后一条是 user」都判断不到）。

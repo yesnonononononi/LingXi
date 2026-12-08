@@ -12,6 +12,8 @@ import type {
   MentionFileReadRequest,
   NativeFileResult,
   RevealFileRequest,
+  SessionAttachmentOpenRequest,
+  SessionAttachmentOpenResult,
   WorkspaceAttachmentReadResult,
   WorkspaceDirListing,
   WorkspaceDirRequest,
@@ -184,6 +186,8 @@ export interface ElectronAPI {
   readWorkspaceAttachment?: (request: MentionFileReadRequest) => Promise<NativeFileResult<WorkspaceAttachmentReadResult>>;
   /** @ 引用读取工作区图片字节。 */
   readWorkspaceImage?: (request: MentionFileReadRequest) => Promise<NativeFileResult<WorkspaceImageReadResult>>;
+  /** 拉取会话文件附件并用系统默认程序打开（非安全扩展名降级到文件管理器定位）。 */
+  openSessionAttachment?: (request: SessionAttachmentOpenRequest) => Promise<NativeFileResult<SessionAttachmentOpenResult>>;
   /** 设计原型落盘：路径必须是工作区内 `.lingxi/design/*.html`。 */
   writeDesignDocument?: (request: DesignDocumentWriteRequest) => Promise<NativeFileResult<{ path: string; size: number }>>;
   onFileChanged?: (callback: (change: { watchId: string }) => void) => () => void;

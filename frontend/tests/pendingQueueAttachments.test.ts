@@ -172,7 +172,11 @@ test('attachmentFiles 按附件逐个取字节，配对附件 id，读失败的�
     await settle();
     const restored = await queue.attachmentFiles({
       id: 'p1', input: '带图', dispatching: false, status: 'PENDING',
-      attachments: [{id: 'a1', name: 'a.png'}, {id: 'bad', name: 'bad.png'}],
+      attachments: [
+        {id: 'a1', name: 'a.png', extension: 'png', kind: 'image', mime: 'image/png', sizeBytes: 3},
+        {id: 'bad', name: 'bad.png', extension: 'png', kind: 'image', mime: 'image/png', sizeBytes: 3},
+        {id: 'doc1', name: 'spec.pdf', extension: 'pdf', kind: 'document', mime: 'application/pdf', sizeBytes: 1024},
+      ],
     });
     assert.equal(fetched.length, 2);
     assert.equal(restored.length, 1, '读不到的那张只是少一张，不能让整个回填失败');
@@ -286,7 +290,7 @@ test('编辑提交：保留的图按草稿图片 id 翻成附件 id，新图才�
   assert.match(body, /\.map\(pair => pair\.queueId\)/);
   assert.match(body, /images\.filter\(image => !known\.has\(image\.id\)\)/,
     '回填进来的图不能再作为新图上传一次');
-  assert.match(body, /submitPendingEdit\(editing\.id, text, mode, keptIds, added\)/);
+  assert.match(body, /submitPendingEdit\(editing\.id, text, mode, keptAttachmentIds, added,\s*attachments\.map\(item => item\.id\)\)/);
 
   // 回填时必须把「队列附件 id ↔ 上传后拿到的草稿图片 id」按位置配起来。
   const editStart = chatView.indexOf('const handlePendingEdit');
@@ -303,8 +307,8 @@ test('编辑提交带上模型 / 执行体 / 计划模式，且与「发新消�
   const useChatViewPath = fileURLToPath(new URL('../src/views/chat/useChatView.ts', import.meta.url));
   const useChatView = readFileSync(useChatViewPath, 'utf8');
 
-  // 组件只负责算「保留哪些图」，模型/执行体的取值交给 useChatView 的唯一口径。
-  assert.match(chatView, /submitPendingEdit\(editing\.id, text, mode, keptIds, added\)/);
+  // 组件只负责算「保留哪些附件」，模型/执行体的取值交给 useChatView 的唯一口径。
+  assert.match(chatView, /submitPendingEdit\(editing\.id, text, mode, keptAttachmentIds, added,\s*attachments\.map\(item => item\.id\)\)/);
 
   const start = useChatView.indexOf('const submitPendingEdit');
   assert.ok(start > 0, '缺 submitPendingEdit');
@@ -325,8 +329,8 @@ test('ChatInputArea：入队时把图片一起交出去，成功后清空已选�
   const source = readFileSync(inputAreaPath, 'utf8');
 
   assert.match(source,
-    /submitQueued\(props\.queueMessage, combinedText, draft\.mode, images\)/,
-    '入队必须带 images，否则排队的图片永远发不出去');
+    /submitQueued\(props\.queueMessage, combinedText, draft\.mode, images, \[\]\)/,
+    '入队必须带 images 与文档附件列表，否则排队的附件永远发不出去');
   assert.match(source,
     /const submitQueued = [\s\S]{0,900}?clearImageAttachments\(\);/,
     '入队成功后必须清空已选附件，否则下一条消息会莫名其妙带上上一张图');

@@ -1,6 +1,6 @@
 import type {AgentEvent, TokenInfo} from '../../types/Event';
 import type {BlockEventPayload} from '../../types/block';
-import type {ChatMessage, ContextUsageData, ToolCallVO} from '../../types/chat';
+import type {ChatMessage, ContextUsageData, MessageAttachment, ToolCallVO} from '../../types/chat';
 import {isCardToolName, isIntrinsicCardToolName, upsertPromptCard} from '../../utils/toolCallCard';
 import {upsertBlockIntoBubble, upsertTurnViewIntoMessages} from './blockProjection';
 import {consumeResponseText} from './responseText';
@@ -85,14 +85,15 @@ export class TurnStreamReducer {
   }
 
   /** 注入用户乐观提问气泡 */
-  public pushUserMessage(text: string, imageUrls?: string[]): ChatMessage {
+  public pushUserMessage(text: string, imageUrls?: string[], attachments?: MessageAttachment[]): ChatMessage {
     const userMessage: ChatMessage = {
       id: `user-${this.sessionId}-${Date.now()}`,
       role: 'user',
       content: text,
       timestamp: Date.now(),
       turnId: null,
-      imageUrls
+      imageUrls,
+      attachments: attachments ? [...attachments] : undefined,
     };
     this.getMessages().push(userMessage);
     this.onScrollFollow?.();

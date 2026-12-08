@@ -201,6 +201,16 @@ export interface ModelRetryState {
 }
 
 /** 单条消息接口 (支持多分支对话) */
+export interface MessageAttachment {
+  id: string;
+  name: string;
+  extension: string;
+  kind?: 'image' | 'document' | 'text';
+  mime?: string;
+  sizeBytes: number;
+  pageCount?: number | null;
+}
+
 export interface ChatMessage {
   responseImageUrls?: string[];
   id: string;
@@ -306,6 +316,7 @@ export interface ChatMessage {
   roundMetrics?: ResponseMetrics;
   imageUrl?: string;                 // 用户上传/携带的图片 URL 或 Base64 Data URL
   imageUrls?: string[];
+  attachments?: MessageAttachment[]; // 用户上传/引用的文件附件元数据（PDF / Office / 文本）
 }
 
 /** 聊天会话接口 */
@@ -633,6 +644,7 @@ export interface ChatTurn {
 /** 后端会话消息 VO（对应 SessionMessageVO） */
 export interface SessionMessageVO {
   imageUrls?: string[];
+  attachments?: MessageAttachment[];
   id?: number | string;
   /**
    * 产生本条消息的业务轮次 id（字符串；**旧数据为 null = 归属未知**）。
@@ -1105,24 +1117,13 @@ export type ChatCommandReceipt =
    */
   | {sessionId: string; stopped: true};
 
-/**
- * 待发送队列里一条附件的最小身份。
- *
- * <p>只给 id 与文件名，字节走单独的缩略图接口按需加载 —— 快照每秒轮询，
- * 把图片内容塞进来等于每秒几 MB 的 JSON。</p>
- */
-export interface PendingAttachmentView {
-  id: string;
-  name: string;
-}
-
 /** 一条排队消息；`status` 决定面板给不给「继续」按钮。 */
 export interface PendingTaskEntry {
   id: string;
   input: string;
   /** 后端正在派发这一条（内存标记，不落库）。 */
   dispatching: boolean;
-  attachments: PendingAttachmentView[];
+  attachments: MessageAttachment[];
   status: 'PENDING' | 'PAUSED' | 'AWAITING_CONFIRM';
 }
 
@@ -1141,7 +1142,8 @@ export interface PendingTaskSnapshot {
 /**
  * 编辑一条待发送消息时提交的内容（`PUT /pending/{id}`）。
  *
- * <p>文本与附件是补丁：`input` 留空表示只改别的，`keepAttachmentIds` 缺省表示附件不动。
+ * <p>文本与附件是补丁：`input` 留空表示只改别的，`keepAttachmentIds` 缺省表示附件不动，
+ * 传入数组表示只保留列出的那些（空数组表示全部移除）。
  * 而 `mode` / `modelId` / `agentId` 是**整笔覆盖**：编辑面板总能算出当前界面的选择，
  * 做成可选只会让「没传」与「清空」混为一谈。空串/null 表示不指定（用预设或会话默认）。</p>
  */
@@ -1149,7 +1151,7 @@ export interface PendingTaskUpdate {
   input: string;
   keepAttachmentIds?: string[];
   images: File[];
-  /** 这次编辑新 @ 的会话文档附件 id：服务端提取正文后追加到正文末尾。 */
+  /** 这次编辑新 @ 的会话附件 id（统一支持图片与文档）。 */
   attachmentIds?: string[];
   mode: ChatMode;
   modelId: string | number | null;

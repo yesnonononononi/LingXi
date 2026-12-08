@@ -347,6 +347,7 @@
               >
                 <PendingChatQueuePanel
                   :pending-queue="pendingQueue"
+                  :session-id="currentActiveSession?.id"
                   :is-dark="displayIsDark"
                   @edit="handlePendingEdit"
                   @restore="handlePendingRestore"
@@ -369,12 +370,26 @@
             <div
               v-if="editingPending"
               data-testid="pending-edit-banner"
-              class="mx-auto mb-2 flex w-full max-w-lx-chat items-center justify-between gap-3 rounded-xl border px-4 py-1.5 text-xs"
+              class="mx-auto mb-2 flex w-full max-w-lx-chat flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-1.5 text-xs"
               :class="displayIsDark
                 ? 'border-lx-warning/25 bg-lx-warning/10 text-lx-warning'
                 : 'border-lx-warning-soft/70 bg-lx-warning-soft text-lx-warning'"
             >
-              <span class="min-w-0 truncate">{{ t('chat.pending.editing') }}</span>
+              <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+                <span class="min-w-0 truncate">{{ t('chat.pending.editing') }}</span>
+                <button
+                  v-for="doc in editingPending.docs"
+                  :key="doc.id"
+                  type="button"
+                  data-testid="pending-edit-doc-chip"
+                  class="inline-flex max-w-[160px] items-center gap-1 rounded-md border border-current/30 px-1.5 py-0.5 text-[11px] hover:opacity-80 cursor-pointer"
+                  :title="t('chat.input.fileMentionRemoveNamed', { name: doc.name })"
+                  @click="removeEditingPendingDoc(doc.id)"
+                >
+                  <span class="truncate">{{ doc.name }}</span>
+                  <span aria-hidden="true">×</span>
+                </button>
+              </div>
               <button
                 type="button"
                 data-testid="pending-edit-cancel"
@@ -523,7 +538,8 @@
     <ChatResendDialog
       :open="!!executionControls.editTarget.value" v-model="executionControls.draft.value"
       :busy="executionControls.resending.value" :error="executionControls.error.value"
-      :imageCount="executionControls.editTarget.value?.imageUrls?.length ?? (executionControls.editTarget.value?.imageUrl ? 1 : 0)"
+      :imageCount="countMessageImages(executionControls.editTarget.value)"
+      :attachmentCount="countMessageFiles(executionControls.editTarget.value)"
       @cancel="executionControls.cancelEdit" @submit="executionControls.resend"
     />
     <Teleport to="body">
@@ -666,7 +682,8 @@ import ChatMessageList from '../../components/chat/ChatMessageList.vue';
 import ChatInputArea from '../../components/chat/ChatInputArea.vue';
 // 命令面契约：inputAreaRef 只按这 11 项命令使用，不再用 InstanceType 绑组件内部形状（B-5 阶段 1a）
 import type {ChatInputCommands} from '../../types/chatInputCommands';
-import type {ChatMode, PendingTaskEntry} from '../../types/chat';
+import type {ChatMode, MessageAttachment, PendingTaskEntry} from '../../types/chat';
+import {countMessageFiles, countMessageImages, splitMessageAttachments, toSessionAttachmentRef} from '../../utils/messageAttachment';
 import type {BackgroundTask} from '../../types/backgroundTask';
 import {assertChatInputCommands} from '../../utils/assertChatInputCommands';
 import ChatExecutionControls from '../../components/chat/ChatExecutionControls.vue';
@@ -968,11 +985,15 @@ const handleDesignSendToChat = async (payload: { prompt: string; files?: File[];
  */
 const handlePendingRestore = async (entry: PendingTaskEntry): Promise<void> => {
   const restored = await pendingQueue.attachmentFiles(entry);
+  const restoredFiles = splitMessageAttachments(entry.attachments).files;
   const cancelled = await pendingQueue.cancel(entry.id);
   if (!cancelled) return;
   editingPending.value = null;
   inputAreaRef.value?.setInputText(entry.input);
   if (restored.length) void inputAreaRef.value?.setAttachedImages(restored.map(item => item.file));
+  if (restoredFiles.length) {
+    inputAreaRef.value?.restoreDocumentAttachments(restoredFiles.map(toSessionAttachmentRef));
+  }
   inputAreaRef.value?.focusInput?.();
 };
 
@@ -980,9 +1001,15 @@ const handlePendingRestore = async (entry: PendingTaskEntry): Promise<void> => {
  * 正在原地编辑的那条待发送消息。
  *
  * <p>`pairs` 是「队列附件 id ↔ 上传后得到的草稿图片 id」的对应表：提交时看这个草稿图片 id
- * 还在不在输入区列表里，就知道用户保留了哪几张队列附件（按 id 比，同名图不会串）。</p>
+ * 还在不在输入区列表里，就知道用户保留了哪几张队列附件（按 id 比，同名图不会串）。
+ * `docs` 记录原条目的文件附件元信息，用户可在横幅上点击移除。</p>
  */
-const editingPending = ref<{id: string; pairs: Array<{queueId: string; draftId: string}>} | null>(null);
+const editingPending = ref<{id: string; pairs: Array<{queueId: string; draftId: string}>; docs: MessageAttachment[]} | null>(null);
+
+const removeEditingPendingDoc = (docId: string): void => {
+  if (!editingPending.value) return;
+  editingPending.value.docs = editingPending.value.docs.filter(doc => doc.id !== docId);
+};
 
 /**
  * 编辑：把这条的文本与图片回填到输入区，**不撤销**。
@@ -998,7 +1025,7 @@ const handlePendingEdit = async (entry: PendingTaskEntry): Promise<void> => {
     const ref = refs[index];
     if (ref) pairs.push({queueId: item.id, draftId: ref.id});
   });
-  editingPending.value = {id: entry.id, pairs};
+  editingPending.value = {id: entry.id, pairs, docs: [...splitMessageAttachments(entry.attachments).files]};
   inputAreaRef.value?.setInputText(entry.input);
   inputAreaRef.value?.focusInput?.();
 };
@@ -1011,13 +1038,13 @@ const cancelQueuedEdit = (): void => {
 };
 
 /**
- * 编辑态提交：只改正文、被保留的图片、新增图片与新 @ 的文档附件，外加模型 / 执行体 / 发送模式。
+ * 编辑态提交：只改正文、被保留的图片与文件附件、新增图片与新 @ 的会话附件，外加模型 / 执行体 / 发送模式。
  *
  * <p>保留判定用**草稿图片 id**（`pairs` 里记下的那个）：回填进输入区的图一上传就换成了新的
  * 草稿 id，但对应表把「队列附件 id」和它绑在一起，用户删掉的那张就不在列表里。</p>
  *
- * <p>新 @ 的文档附件（`attachments`）与服务端正文里的旧文档块是两回事：旧块已在入队时固化成文本，
- * 新的这批按 id 交给服务端提取后追加，因此编辑态既不会重复展开旧文档，也不会丢掉新选的文件。</p>
+ * <p>被保留的图片与文件统一合并为 {@code keptAttachmentIds} 提交；新 @ 的会话附件通过
+ * {@code attachments} 传入。</p>
  */
 const handleUpdateQueuedMessage = async (text: string, mode: ChatMode,
                                           _agentId: string | number | null | undefined,
@@ -1025,12 +1052,13 @@ const handleUpdateQueuedMessage = async (text: string, mode: ChatMode,
                                           attachments: SessionAttachmentRef[]): Promise<boolean> => {
   const editing = editingPending.value;
   if (!editing) return false;
-  const keptIds = editing.pairs
+  const keptImageIds = editing.pairs
     .filter(pair => images.some(image => image.id === pair.draftId))
     .map(pair => pair.queueId);
+  const keptAttachmentIds = [...keptImageIds, ...editing.docs.map(doc => doc.id)];
   const known = new Set(editing.pairs.map(pair => pair.draftId));
   const added = images.filter(image => !known.has(image.id));
-  const updated = await submitPendingEdit(editing.id, text, mode, keptIds, added,
+  const updated = await submitPendingEdit(editing.id, text, mode, keptAttachmentIds, added,
     attachments.map(item => item.id));
   if (updated) editingPending.value = null;
   return updated;

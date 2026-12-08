@@ -1,5 +1,5 @@
 import type {Component, InjectionKey} from 'vue';
-import type {ChatMessage, ChatTurn, SubSessionVO} from './chat';
+import type {ChatMessage, ChatTurn, MessageAttachment, SubSessionVO} from './chat';
 import type {TokenInfo} from './Event';
 import type {PastedDocument} from '../utils/pastedDocument';
 import type {ImageProcessItem} from '../utils/readImageTools';
@@ -68,6 +68,7 @@ export interface ChatMessageUserBodySlotProps {
   readonly isDark: boolean;
   readonly parsedText: string;
   readonly documents: readonly PastedDocument[];
+  readonly attachments?: readonly MessageAttachment[];
   readonly imageUrls: readonly string[];
   readonly displayTime: string;
   readonly copied: boolean;
@@ -92,6 +93,7 @@ export interface ChatMessageUserBubbleSlotProps {
   readonly isDark: boolean;
   readonly hasImages: boolean;
   readonly hasDocuments: boolean;
+  readonly hasAttachments?: boolean;
   readonly hasText: boolean;
 }
 

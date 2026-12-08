@@ -14,6 +14,8 @@
  * 故 id 一律是 {@code string}。</p>
  */
 
+import type {MessageAttachment} from './chat';
+
 /** 块类型判别式（对应后端 {@code Block.TYPE_*}）。 */
 export type BlockType = 'THINKING' | 'TEXT' | 'TOOL';
 
@@ -112,6 +114,8 @@ export interface ToolBlock extends BlockBase {
   oldEndLine?: number | null;
   newStartLine?: number | null;
   newEndLine?: number | null;
+  /** 多处编辑时每处的行号区间，与入参 `edits` 按下标对应；单处编辑为空。 */
+  editRanges?: Array<{oldStartLine: number; oldEndLine: number; newStartLine: number; newEndLine: number}> | null;
   /** 对应的文件编辑记录标识，需要按需取差异时用 */
   fileRecordId?: string | null;
   /**
@@ -164,6 +168,7 @@ export interface TurnViewVO {
   /** 委派身份随正文到达，不依赖另一次历史查询。 */
   parentTurnId?: string | null;
   userImageUrls?: string[];
+  userAttachments?: MessageAttachment[];
   resumeSupplements?: { messageId: string; text: string; createdAt?: string | null }[];
   /** 块列表（已按 order 升序）；增量事件时只含变化的那一块 */
   blocks: Block[];

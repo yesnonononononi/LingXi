@@ -1,5 +1,5 @@
 import type {AgentEvent, EventMetaData} from '../../types/Event';
-import type {ChatMessage, ChatSession, ContextUsageData, SubSessionVO, ToolCallVO} from '../../types/chat';
+import type {ChatMessage, ChatSession, ContextUsageData, MessageAttachment, SubSessionVO, ToolCallVO} from '../../types/chat';
 import {TurnStreamReducer} from './turnStreamReducer';
 import {AgentToolName} from '../../utils/toolNames';
 import {t} from '../../i18n';
@@ -106,8 +106,8 @@ export class StreamSessionRouter {
   }
 
   /** 注入用户乐观提问消息至根会话 */
-  public pushUserMessage(text: string, imageUrls?: string[]): ChatMessage | undefined {
-    return this.rootReducer?.pushUserMessage(text, imageUrls);
+  public pushUserMessage(text: string, imageUrls?: string[], attachments?: MessageAttachment[]): ChatMessage | undefined {
+    return this.rootReducer?.pushUserMessage(text, imageUrls, attachments);
   }
 
   /**

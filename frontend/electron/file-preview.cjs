@@ -57,6 +57,96 @@ const OPEN_SAFE_EXTENSIONS = new Set([
   ...Object.keys(PREVIEW_IMAGE_MIME_BY_EXT),
 ]);
 
+/**
+ * 会话文件附件「点击直接用系统默认程序打开」白名单：在工作区安全文本/图片之外，
+ * 额外放行 PDF / Office / 网页与配置文件；可执行或脚本扩展名仍降级到文件管理器定位，避免误触发执行。
+ */
+const ATTACHMENT_OPEN_SAFE_EXTENSIONS = new Set([
+  ...OPEN_SAFE_EXTENSIONS,
+  '.pdf', '.docx', '.pptx', '.xlsx', '.html', '.htm', '.ini', '.toml', '.conf', '.gradle',
+]);
+
+const ATTACHMENT_ID_PATTERN = /^[0-9a-f]{32}$/;
+const ATTACHMENT_TEMP_DIR_NAME = 'lingxi-session-attachments';
+
+/**
+ * 清洗会话附件的临时文件名：去掉路径段与 Windows 非法字符，保留原始扩展名并截断长度。
+ */
+function sanitizeAttachmentFileName(rawName, fallbackExtension = '') {
+  const baseName = String(rawName ?? '')
+    .split(/[\\/]/)
+    .filter(Boolean)
+    .pop() ?? '';
+  const cleaned = baseName
+    .replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')
+    .trim();
+  const safeBase = !cleaned || cleaned === '.' || cleaned === '..' ? 'attachment' : cleaned;
+  const normalizedFallbackExt = fallbackExtension
+    ? (String(fallbackExtension).startsWith('.') ? String(fallbackExtension) : `.${fallbackExtension}`)
+      .replace(/[^A-Za-z0-9.]/g, '')
+      .toLowerCase()
+    : '';
+  const ext = path.extname(safeBase).toLowerCase() || normalizedFallbackExt;
+  const rawStem = ext && safeBase.toLowerCase().endsWith(ext)
+    ? safeBase.slice(0, safeBase.length - ext.length)
+    : safeBase;
+  const trimmedStem = (rawStem.replace(/[. ]+$/g, '') || 'attachment').slice(0, 100);
+  return `${trimmedStem}${ext}`;
+}
+
+/**
+ * 拉取会话附件字节落到本机临时目录，并交给系统默认程序打开（高危脚本扩展名降级到目录定位）。
+ */
+async function openSessionAttachment(request, getAuthToken = readDesktopAuthToken, deps = {}) {
+  const base = resolveLocalBase(request?.baseUrl);
+  const sessionId = resolveId(request?.sessionId);
+  const attachmentId = String(request?.attachmentId ?? '').trim().toLowerCase();
+  if (!ATTACHMENT_ID_PATTERN.test(attachmentId)) {
+    throw new Error('附件标识不正确');
+  }
+  const fetchImpl = deps.fetchImpl ?? fetch;
+  const tempRoot = deps.tempRoot || os.tmpdir();
+  const shellImpl = deps.shell;
+  if (!shellImpl || typeof shellImpl.openPath !== 'function' || typeof shellImpl.showItemInFolder !== 'function') {
+    throw new Error('系统打开能力不可用');
+  }
+
+  const token = typeof getAuthToken === 'function' ? await getAuthToken() : null;
+  const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
+  const response = await fetchImpl(`${base}/session/${sessionId}/attachments/${attachmentId}`, {
+    signal: AbortSignal.timeout(15000),
+    redirect: 'error',
+    ...(headers ? { headers } : {}),
+  });
+  if (response.status === 401) throw new Error('本地访问凭证无效或未就绪，请重试或重启应用');
+  if (response.status === 404) throw new Error('附件不存在或已被清理');
+  if (!response.ok) throw new Error('读取会话附件失败，请检查本地服务');
+
+  const arrayBuffer = await response.arrayBuffer();
+  const data = Buffer.from(arrayBuffer);
+  const safeName = sanitizeAttachmentFileName(request?.name, request?.extension);
+  const targetDir = path.join(tempRoot, ATTACHMENT_TEMP_DIR_NAME, sessionId, attachmentId);
+  await fsp.mkdir(targetDir, { recursive: true });
+  const targetPath = path.join(targetDir, safeName);
+  const tempPath = `${targetPath}.${randomUUID()}.tmp`;
+  try {
+    await fsp.writeFile(tempPath, data);
+    await fsp.rename(tempPath, targetPath);
+  } catch (error) {
+    await fsp.rm(tempPath, { force: true }).catch(() => {});
+    throw error;
+  }
+
+  const ext = path.extname(safeName).toLowerCase();
+  if (ATTACHMENT_OPEN_SAFE_EXTENSIONS.has(ext)) {
+    const openError = await shellImpl.openPath(targetPath);
+    if (openError) throw new Error('没有可用的默认程序打开该文件');
+    return { revealed: false, path: targetPath };
+  }
+  shellImpl.showItemInFolder(targetPath);
+  return { revealed: true, path: targetPath };
+}
+
 /** 会话工作目录缓存时长：展开十个目录要打二十次后端，而这个映射在会话存续期间基本不变。 */
 const WORKSPACE_ROOT_TTL_MS = 30 * 1000;
 /** 缓存条数上限：长期运行不能只进不出。 */
@@ -635,6 +725,8 @@ function registerFilePreview({ ipcMain, shell, getWindow, getAuthToken }) {
   ipcMain.handle('file-preview:search', run(async (_event, request) => searchWorkspaceFiles(request, getAuthToken)));
   ipcMain.handle('file-preview:read-attachment', run(async (_event, request) => readWorkspaceAttachment(request, getAuthToken)));
   ipcMain.handle('file-preview:read-image', run(async (_event, request) => readWorkspaceImage(request, getAuthToken)));
+  ipcMain.handle('file-preview:open-session-attachment', run(async (_event, request) =>
+    openSessionAttachment(request, getAuthToken, { shell })));
   ipcMain.handle('design-doc:write', run(async (_event, request) => writeDesignDocument(request, getAuthToken)));
   ipcMain.handle('file-preview:unwatch', run(async (event, id) => {
     if (watches.get(id)?.sender === event.sender) closeWatch(id);
@@ -652,4 +744,4 @@ function registerFilePreview({ ipcMain, shell, getWindow, getAuthToken }) {
   return () => [...watches.keys()].forEach(closeWatch);
 }
 
-module.exports = { registerFilePreview, readDesktopAuthToken, writeDesignDocument, DESIGN_PATH_PATTERN, resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, readImagePreview, imageMimeForPreview, readWorkspaceAttachment, readWorkspaceImage, resolveLocalBase, listWorkspaceDirectory, searchWorkspaceFiles, paginateDirectory, walkWorkspace, clearWorkspaceRootCache, IGNORED_NAMES, MAX_BYTES, MENTION_ATTACHMENT_MAX_BYTES, MENTION_IMAGE_MAX_BYTES, PREVIEW_IMAGE_MIME_BY_EXT, PREVIEW_IMAGE_MAX_BYTES, OPEN_SAFE_EXTENSIONS };
+module.exports = { registerFilePreview, readDesktopAuthToken, writeDesignDocument, DESIGN_PATH_PATTERN, resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, readImagePreview, imageMimeForPreview, readWorkspaceAttachment, readWorkspaceImage, openSessionAttachment, sanitizeAttachmentFileName, resolveLocalBase, listWorkspaceDirectory, searchWorkspaceFiles, paginateDirectory, walkWorkspace, clearWorkspaceRootCache, IGNORED_NAMES, MAX_BYTES, MENTION_ATTACHMENT_MAX_BYTES, MENTION_IMAGE_MAX_BYTES, PREVIEW_IMAGE_MIME_BY_EXT, PREVIEW_IMAGE_MAX_BYTES, OPEN_SAFE_EXTENSIONS, ATTACHMENT_OPEN_SAFE_EXTENSIONS };

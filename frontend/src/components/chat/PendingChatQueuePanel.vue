@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import {computed, onBeforeUnmount, ref, watch} from 'vue';
 import Sortable from 'sortablejs';
-import type {PendingAttachmentView, PendingTaskEntry} from '../../types/chat';
+import type {MessageAttachment, PendingTaskEntry} from '../../types/chat';
 import type {PendingChatQueueState} from '../../types/taskProgressSlots';
 import {t} from '../../i18n';
 import {moveInOrder} from '../../utils/pendingOrder';
+import {splitMessageAttachments} from '../../utils/messageAttachment';
+import {openSessionAttachment} from '../../utils/openSessionAttachment';
 import CollapseTransition from '../common/CollapseTransition.vue';
 import ImageLightbox from '../common/ImageLightbox.vue';
 
 const props = defineProps<{
   pendingQueue: PendingChatQueueState;
+  sessionId?: string | number;
   isDark?: boolean;
 }>();
 
@@ -41,10 +44,27 @@ const previewName = ref('');
 /** 折叠状态：默认展开，点击右上角按钮在头部摘要与完整队列之间切换。 */
 const collapsed = ref(false);
 
-function openAttachmentPreview(entryId: string, attachment: PendingAttachmentView): void {
+function entryImages(entry: PendingTaskEntry): MessageAttachment[] {
+  return splitMessageAttachments(entry.attachments).images;
+}
+
+function entryFiles(entry: PendingTaskEntry): MessageAttachment[] {
+  return splitMessageAttachments(entry.attachments).files;
+}
+
+function openAttachmentPreview(entryId: string, attachment: MessageAttachment): void {
   previewSrc.value = props.pendingQueue.attachmentUrl(entryId, attachment.id);
   previewName.value = attachment.name;
   previewOpen.value = true;
+}
+
+function openDocumentAttachment(attachment: MessageAttachment): void {
+  void openSessionAttachment({
+    sessionId: props.sessionId,
+    attachmentId: attachment.id,
+    name: attachment.name,
+    extension: attachment.extension,
+  });
 }
 
 /** 模板 ref 拿到的是 TransitionGroup 的组件实例，拖拽要的是它渲染出来的 <ol>。 */
@@ -212,9 +232,9 @@ onBeforeUnmount(() => {
           class="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-md px-1 text-lx-fs-2xs font-semibold tabular-nums select-none"
           :class="isDark ? 'bg-lx-surface-hover text-lx-tertiary' : 'bg-lx-surface-active/85 text-lx-tertiary'"
         >{{ index + 1 }}</span>
-        <span v-if="entry.attachments.length" class="flex shrink-0 items-center gap-1">
+        <span v-if="entryImages(entry).length" class="flex shrink-0 items-center gap-1">
           <button
-            v-for="attachment in entry.attachments.slice(0, 2)"
+            v-for="attachment in entryImages(entry).slice(0, 2)"
             :key="attachment.id"
             type="button"
             data-testid="pending-attachment-preview"
@@ -235,10 +255,31 @@ onBeforeUnmount(() => {
             />
           </button>
           <span
-            v-if="entry.attachments.length > 2"
+            v-if="entryImages(entry).length > 2"
             class="text-lx-fs-2xs font-semibold tabular-nums"
             :class="isDark ? 'text-lx-muted' : 'text-lx-faint'"
-          >+{{ entry.attachments.length - 2 }}</span>
+          >+{{ entryImages(entry).length - 2 }}</span>
+        </span>
+        <span v-if="entryFiles(entry).length" class="flex shrink-0 items-center gap-1" data-testid="pending-document-attachments">
+          <button
+            v-for="doc in entryFiles(entry).slice(0, 2)"
+            :key="doc.id"
+            type="button"
+            data-testid="pending-document-chip"
+            class="inline-flex max-w-[110px] items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] leading-4 cursor-pointer transition-colors"
+            :class="isDark
+              ? 'border-lx-border-strong/60 bg-lx-surface-elevated text-lx-secondary hover:bg-lx-surface-hover'
+              : 'border-lx-border bg-lx-surface text-lx-primary-soft hover:bg-lx-surface-active/70'"
+            :title="`${doc.name} · ${t('chat.message.openAttachment')}`"
+            @click="openDocumentAttachment(doc)"
+          >
+            <span class="truncate">{{ doc.name }}</span>
+          </button>
+          <span
+            v-if="entryFiles(entry).length > 2"
+            class="text-lx-fs-2xs font-semibold tabular-nums"
+            :class="isDark ? 'text-lx-muted' : 'text-lx-faint'"
+          >+{{ entryFiles(entry).length - 2 }}</span>
         </span>
         <span class="min-w-0 flex-1 truncate leading-5" :title="entry.input">{{ entry.input }}</span>
         <span

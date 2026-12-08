@@ -353,6 +353,55 @@ test('★ 已存在的用户气泡必须被视图正文改写（占位文本不�
   assert.equal(user[0]?.content, '帮我看下 a.ts', '正文以权威视图为准');
 });
 
+test('纯文件附件视图投影：userMessage 为空但有 userAttachments 时照常建气泡并同步附件元数据', () => {
+  const messages: ChatMessage[] = [];
+  const docView: TurnViewVO = {
+    ...historyView(),
+    userMessage: '',
+    userAttachments: [{
+      id: '580ed9a0837646eb9f6df4aaa317f8e4',
+      name: 'back.pdf',
+      extension: 'pdf',
+      sizeBytes: 1638,
+      pageCount: 1,
+    }],
+  };
+
+  upsertTurnViewIntoMessages(messages, docView);
+
+  const user = messages.find(m => m.role === 'user');
+  assert.ok(user, '纯文件附件提问必须生成用户气泡');
+  assert.equal(user.content, '');
+  assert.equal(user.attachments?.length, 1);
+  assert.equal(user.attachments?.[0]?.name, 'back.pdf');
+  assert.equal(user.attachments?.[0]?.pageCount, 1);
+});
+
+test('纯图片附件视图投影：userImageUrls 为空但 userAttachments 含 image 时照常建气泡并保留类型字段', () => {
+  const messages: ChatMessage[] = [];
+  const imgView: TurnViewVO = {
+    ...historyView(),
+    userMessage: '',
+    userImageUrls: [],
+    userAttachments: [{
+      id: '11112222333344445555666677778888',
+      name: 'shot.png',
+      extension: 'png',
+      kind: 'image',
+      mime: 'image/png',
+      sizeBytes: 2048,
+      pageCount: null,
+    }],
+  };
+
+  upsertTurnViewIntoMessages(messages, imgView);
+
+  const user = messages.find(m => m.role === 'user');
+  assert.ok(user, '纯图片附件提问必须生成用户气泡');
+  assert.equal(user.attachments?.[0]?.kind, 'image');
+  assert.equal(user.attachments?.[0]?.mime, 'image/png');
+});
+
 /* ------------------------------------------------------------------ */
 /* 分页响应透出块视图 —— 2a 的真实断点就在这里                          */
 /* ------------------------------------------------------------------ */

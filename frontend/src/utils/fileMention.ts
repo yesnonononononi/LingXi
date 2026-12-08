@@ -1,3 +1,5 @@
+import type {SessionAttachmentRef} from '../services/draft';
+
 export const MENTION_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 
 export const MENTION_IMAGE_EXTENSIONS = new Set([
@@ -23,6 +25,8 @@ export interface MentionedWorkspaceFile {
   kind: MentionFileKind;
   /** 本地选择器/拖拽直接拿到的 File；工作区 @ 引用则为空，发送时经主进程读字节再上传。 */
   file?: File;
+  /** 从待发送队列撤销回填时自带的已上传会话附件引用（发送时直接复用，不重复上传）。 */
+  uploadedRef?: SessionAttachmentRef;
 }
 
 export interface FileMentionInputProbe {

@@ -13,7 +13,7 @@
  * 拖拽缩放、弹弓力学……），也不含任何"替换实现"的能力对象 —— 目前没有任何输入区替换实现，
  * 那些分支会是永不执行的死代码。</p>
  */
-import type {DraftImageRef} from '../services/draft';
+import type {DraftImageRef, SessionAttachmentRef} from '../services/draft';
 
 export interface ChatInputPageContext {
   title: string;
@@ -60,6 +60,8 @@ export interface ChatInputCommands {
   openAgentMenu: () => void;
   /** 添加大文本/HTML 文档小卡片。 */
   addPastedDocument: (text: string, options?: { title?: string }) => void;
+  /** 撤销待发送消息时回填已上传的会话文件附件。 */
+  restoreDocumentAttachments: (refs: SessionAttachmentRef[]) => void;
   /** 设置浏览器页面上下文占位标签；null 表示清空。 */
   setPageContext: (context: ChatInputPageContext | null) => void;
 }
@@ -80,5 +82,6 @@ export const CHAT_INPUT_COMMAND_KEYS = [
   'selectAgent',
   'openAgentMenu',
   'addPastedDocument',
+  'restoreDocumentAttachments',
   'setPageContext',
 ] as const;

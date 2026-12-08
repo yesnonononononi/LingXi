@@ -189,7 +189,13 @@ export class AgentAPI {
                               change: PendingTaskUpdate): Promise<Result<void>> {
     const form = new FormData();
     appendFormValue(form, 'input', change.input);
-    for (const id of change.keepAttachmentIds ?? []) form.append('keepAttachmentIds', id);
+    if (change.keepAttachmentIds !== undefined) {
+      if (change.keepAttachmentIds.length === 0) {
+        form.append('keepAttachmentIds', '');
+      } else {
+        for (const id of change.keepAttachmentIds) form.append('keepAttachmentIds', id);
+      }
+    }
     for (const id of change.attachmentIds ?? []) form.append('attachmentIds', id);
     for (const image of change.images) form.append('image', image, image.name);
     form.append('modelId', change.modelId === null ? '' : String(change.modelId));

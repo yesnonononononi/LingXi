@@ -229,6 +229,23 @@ export function useChatFileMentions(options: UseChatFileMentionsOptions) {
     resolveError.value = '';
   };
 
+  /** 撤销待发送消息时无损回填已上传的会话文件附件引用。 */
+  const restoreUploadedAttachments = (refs: SessionAttachmentRef[]): void => {
+    resolveError.value = '';
+    for (const ref of refs) {
+      if (!ref?.id) continue;
+      if (mentionedFiles.value.some(item => item.uploadedRef?.id === ref.id || item.path === `attachment:${ref.id}`)) {
+        continue;
+      }
+      mentionedFiles.value.push({
+        path: `attachment:${ref.id}`,
+        name: ref.name,
+        kind: ref.kind === 'document' ? 'document' : 'text',
+        uploadedRef: ref,
+      });
+    }
+  };
+
   const resolveForSend = async (
     baseText: string,
     existingDocs: PastedDocument[]
@@ -251,7 +268,7 @@ export function useChatFileMentions(options: UseChatFileMentionsOptions) {
     const attachmentEntries = mentionedFiles.value.filter(item => item.kind !== 'image');
     const imageEntries = mentionedFiles.value.filter(item => item.kind === 'image');
 
-    const needsWorkspaceAttachmentRead = attachmentEntries.some(item => !item.file);
+    const needsWorkspaceAttachmentRead = attachmentEntries.some(item => !item.file && !item.uploadedRef);
     if (needsWorkspaceAttachmentRead && !client?.readWorkspaceAttachment) {
       const err = t('chat.input.fileMentionDesktopRequired');
       resolveError.value = err;
@@ -280,8 +297,13 @@ export function useChatFileMentions(options: UseChatFileMentionsOptions) {
     resolving.value = true;
     resolveError.value = '';
     try {
+      const uploadedAttachments: SessionAttachmentRef[] = [];
       const attachmentFiles: File[] = [];
       for (const entry of attachmentEntries) {
+        if (entry.uploadedRef) {
+          uploadedAttachments.push(entry.uploadedRef);
+          continue;
+        }
         if (entry.file) {
           attachmentFiles.push(entry.file);
           continue;
@@ -303,7 +325,6 @@ export function useChatFileMentions(options: UseChatFileMentionsOptions) {
         attachmentFiles.push(new File([rawBytes], res.data.name || entry.name));
       }
 
-      const uploadedAttachments: SessionAttachmentRef[] = [];
       for (const file of attachmentFiles) {
         const ref = await options.uploadAttachment(file);
         if (!ref) {
@@ -397,6 +418,7 @@ export function useChatFileMentions(options: UseChatFileMentionsOptions) {
     addLocalFiles,
     removeFile,
     clearFiles,
+    restoreUploadedAttachments,
     resolveForSend,
   };
 }

@@ -136,3 +136,7 @@ export function draftImageUrl(sessionId: string, imageId: string): string {
   return mediaUrl(`/session/${encodeURIComponent(sessionId)}/draft/images/${encodeURIComponent(imageId)}`);
 }
 
+/** 会话统一附件的访问地址（`<img src>` 展示图片附件或下载使用）。 */
+export function sessionAttachmentUrl(sessionId: string | number, attachmentId: string): string {
+  return mediaUrl(`/session/${encodeURIComponent(String(sessionId))}/attachments/${encodeURIComponent(attachmentId)}`);
+}

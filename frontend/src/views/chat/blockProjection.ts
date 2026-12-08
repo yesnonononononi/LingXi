@@ -2,7 +2,7 @@
 
 import type {BlockStatus, ToolBlock, TurnViewVO} from '../../types/block';
 import {parseVersion} from '../../types/block';
-import type {ChatMessage, ToolCallTrace} from '../../types/chat';
+import type {ChatMessage, MessageAttachment, ToolCallTrace} from '../../types/chat';
 import {resolveToolCategory} from '../../utils/toolMeta';
 import {toObject} from '../../utils/json';
 import {parseToolDiff} from '../../utils/toolDiff';
@@ -135,7 +135,7 @@ export function buildUserMessageFromTurnView(
   fallbackTimestamp = Date.now()
 ): ChatMessage | null {
   const text = view.userMessage;
-  if (!text && !view.userImageUrls?.length) return null;
+  if (!text && !view.userImageUrls?.length && !view.userAttachments?.length) return null;
   return {
     id: `user-${view.sessionId}-turn-${view.turnId}`,
     serverMessageId: view.userMessageId,
@@ -143,6 +143,7 @@ export function buildUserMessageFromTurnView(
     role: 'user',
     content: text ?? '',
     imageUrls: view.userImageUrls ? [...view.userImageUrls] : [],
+    attachments: view.userAttachments ? view.userAttachments.map(copyAttachment) : [],
     timestamp: fallbackTimestamp,
     turnId: view.turnId,
     // 发送意图与目标随视图落到用户气泡上：气泡上的 /plan 标签只认这两格。
@@ -151,21 +152,22 @@ export function buildUserMessageFromTurnView(
   };
 }
 
+function copyAttachment(attachment: MessageAttachment): MessageAttachment {
+  return {...attachment};
+}
+
 /**
  * 权威视图 → 已存在的用户气泡。
  *
- * <p><b>为什么必须整组同步，而不是逐个字段补</b>：实时气泡是发送那一刻本地造的，它的正文是
- * 占位（纯附件发送时是裸的 `[文档: 文件名]`，见 `useChatView#handleSendMessage`），而正文的权威
- * 版本只有后端拼装得出（带代码围栏）。过去这里按需一个个加字段，`content` 就一直没人补 ——
- * 结果附件卡片永远不出现，且刷新页面（走历史分支重建气泡）才正常，像是「两个功能」。
- * 新增可下发的用户气泡字段时一律加进这里，别再在外面补 if。</p>
+ * <p>整组同步包括正文、图片、文件附件元信息及发送意图快照，避免本地乐观气泡与历史视图分叉。</p>
  */
 export function syncUserMessageFromView(userMessage: ChatMessage, view: TurnViewVO): void {
   if (view.userMessageId != null) userMessage.serverMessageId = view.userMessageId;
   if (view.parentTurnId !== undefined) userMessage.parentTurnId = view.parentTurnId;
-  // 正文以视图为准：占位文本不是「用户看到的那句话」，围栏标记只在权威正文里有。
+  // 正文以视图为准：权威正文由后端按双通道协议产生。
   if (view.userMessage !== undefined) userMessage.content = view.userMessage ?? '';
   if (view.userImageUrls !== undefined) userMessage.imageUrls = [...view.userImageUrls];
+  if (view.userAttachments !== undefined) userMessage.attachments = view.userAttachments.map(copyAttachment);
   if (view.submitMode !== undefined) userMessage.submitMode = view.submitMode ?? undefined;
   if (view.goalId !== undefined) userMessage.goalId = view.goalId ?? undefined;
 }
@@ -185,7 +187,7 @@ export function upsertTurnViewIntoMessages(
   // 原气泡只补齐状态，避免替换对象导致 DOM 重建。
   if (existing) {
     // 用户气泡文本若在历史里出现（首屏从未给过），补上；已存在则不动。
-    if ((view.userMessage || view.userImageUrls?.length) && !existingUser) {
+    if ((view.userMessage || view.userImageUrls?.length || view.userAttachments?.length) && !existingUser) {
       const userMessage = buildUserMessageFromTurnView(view, fallbackTimestamp);
       if (userMessage) messages.splice(messages.indexOf(existing), 0, userMessage);
     }

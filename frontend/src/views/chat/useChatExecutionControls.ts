@@ -109,7 +109,8 @@ export function useChatExecutionControls(options: Options) {
     const session = options.session.value;
     const target = editTarget.value;
     if (!session || !target?.serverMessageId || editSessionId.value !== session.id || !canResend.value) return;
-    if (!draft.value.trim()) { error.value = t('chat.controls.empty'); return; }
+    const hasOriginalMedia = Boolean(target.imageUrls?.length || target.imageUrl || target.attachments?.length);
+    if (!draft.value.trim() && !hasOriginalMedia) { error.value = t('chat.controls.empty'); return; }
     const command = options.buildCommand(draft.value);
     command.sessionId = session.id;
     command.messageId = target.serverMessageId;

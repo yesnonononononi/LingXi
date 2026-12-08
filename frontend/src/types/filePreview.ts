@@ -137,6 +137,19 @@ export interface MentionFileReadRequest {
   path: string;
 }
 
+export interface SessionAttachmentOpenRequest {
+  sessionId: string | number;
+  attachmentId: string;
+  name?: string;
+  extension?: string;
+  baseUrl?: string;
+}
+
+export interface SessionAttachmentOpenResult {
+  revealed: boolean;
+  path?: string;
+}
+
 export interface WorkspaceAttachmentReadResult {
   path: string;
   name: string;

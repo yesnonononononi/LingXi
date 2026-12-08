@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
-const { resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, readImagePreview, imageMimeForPreview, readWorkspaceAttachment, readWorkspaceImage, resolveLocalBase, registerFilePreview, readDesktopAuthToken, clearWorkspaceRootCache, MAX_BYTES, MENTION_ATTACHMENT_MAX_BYTES, MENTION_IMAGE_MAX_BYTES } = require('../electron/file-preview.cjs');
+const { resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, readImagePreview, imageMimeForPreview, readWorkspaceAttachment, readWorkspaceImage, openSessionAttachment, sanitizeAttachmentFileName, resolveLocalBase, registerFilePreview, readDesktopAuthToken, clearWorkspaceRootCache, MAX_BYTES, MENTION_ATTACHMENT_MAX_BYTES, MENTION_IMAGE_MAX_BYTES } = require('../electron/file-preview.cjs');
 
 /** 工作目录有 30s 缓存，用例之间必须清掉，否则前一个用例的宿主目录会漏到下一个。 */
 function freshCache() {
@@ -612,5 +612,68 @@ test('工作区解析携带桌面 Bearer 凭证，401 时明确提示凭证失�
   );
   assert.equal(unauthRes.ok, false);
   assert.match(unauthRes.error, /凭证/, '401 必须明确提示凭证无效或未就绪，不能误报成服务不可用');
+});
+
+test('openSessionAttachment 清洗文件名并按扩展名安全分流默认打开与文件夹定位', async t => {
+  const { directory } = await fixture(t);
+  assert.equal(sanitizeAttachmentFileName('../../evil:name?.pdf', 'pdf'), 'evil_name_.pdf');
+  assert.equal(sanitizeAttachmentFileName('', 'docx'), 'attachment.docx');
+
+  const opened = [];
+  const revealed = [];
+  const fakeShell = {
+    openPath: async file => { opened.push(file); return ''; },
+    showItemInFolder: file => { revealed.push(file); },
+  };
+  const fakeFetch = async (url, options) => {
+    assert.equal(options.headers.Authorization, 'Bearer tok-1');
+    if (String(url).includes('00000000000000000000000000000000')) {
+      return { ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) };
+    }
+    return { ok: true, status: 200, arrayBuffer: async () => Uint8Array.from([1, 2, 3]).buffer };
+  };
+
+  const pdfRes = await openSessionAttachment(
+    {
+      sessionId: '101',
+      attachmentId: '580ed9a0837646eb9f6df4aaa317f8e4',
+      name: 'dir/back.pdf',
+      extension: 'pdf',
+      baseUrl: 'http://localhost:8088',
+    },
+    () => 'tok-1',
+    { shell: fakeShell, fetchImpl: fakeFetch, tempRoot: directory },
+  );
+  assert.equal(pdfRes.revealed, false);
+  assert.equal(opened.length, 1);
+  assert.ok(opened[0].endsWith('back.pdf'));
+
+  const scriptRes = await openSessionAttachment(
+    {
+      sessionId: '101',
+      attachmentId: '580ed9a0837646eb9f6df4aaa317f8e5',
+      name: 'script.js',
+      extension: 'js',
+      baseUrl: 'http://localhost:8088',
+    },
+    () => 'tok-1',
+    { shell: fakeShell, fetchImpl: fakeFetch, tempRoot: directory },
+  );
+  assert.equal(scriptRes.revealed, true, '脚本类扩展名不得直接 shell.openPath 执行');
+  assert.equal(revealed.length, 1);
+
+  await assert.rejects(
+    openSessionAttachment(
+      {
+        sessionId: '101',
+        attachmentId: '00000000000000000000000000000000',
+        name: 'missing.pdf',
+        baseUrl: 'http://localhost:8088',
+      },
+      () => 'tok-1',
+      { shell: fakeShell, fetchImpl: fakeFetch, tempRoot: directory },
+    ),
+    /不存在/,
+  );
 });
 

@@ -54,8 +54,25 @@
               :title="tag.tip"
             />
           </div>
+          <!-- 会话文件附件：纯文件卡片，点击调用系统默认程序打开 -->
+          <div
+            v-if="userAttachments.length"
+            class="flex flex-wrap gap-1.5 whitespace-normal"
+            :class="userMessageParts.length ? 'mb-2' : ''"
+            data-testid="user-message-attachments"
+          >
+            <MessageAttachmentCard
+              v-for="attachment in userAttachments"
+              :key="attachment.id"
+              :attachment="attachment"
+              :is-dark="isDark"
+              :opening="openingAttachmentId === attachment.id"
+              :error="attachmentOpenError?.id === attachment.id ? attachmentOpenError.message : undefined"
+              @open="handleOpenAttachment"
+            />
+          </div>
           <!-- 正文按类型分派：纯文本 / 代码行评论占位标签 / 长文本与文档卡片 -->
-          <div class="flex min-w-0 flex-col gap-2">
+          <div v-if="userMessageParts.length" class="flex min-w-0 flex-col gap-2">
             <template v-for="(part, index) in userMessageParts" :key="part.id">
               <div
                 v-if="part.kind === 'text'"
@@ -295,7 +312,7 @@ import type {
   ChatMessageUserBubbleSlotProps,
 } from '../../types/chatMessageSlots';
 import {CHAT_MESSAGE_SLOTS_KEY} from '../../types/chatMessageSlots';
-import type {ChatMessage, ChatTurn, ProcessTimelineItem, SubSessionVO} from '../../types/chat';
+import type {ChatMessage, ChatTurn, MessageAttachment, ProcessTimelineItem, SubSessionVO} from '../../types/chat';
 import {toPromptCardData} from '../../utils/toolCallCard';
 import {buildProcessTimeline} from '../../utils/processTimeline';
 import {buildProcessSegments} from '../../utils/processSegments';
@@ -329,11 +346,15 @@ import CollapseTransition from '../common/CollapseTransition.vue';
 import CopyStateIcon from '../common/CopyStateIcon.vue';
 import ImageLightbox from '../common/ImageLightbox.vue';
 import ChatProcessSegment from './ChatProcessSegment.vue';
+import MessageAttachmentCard from './MessageAttachmentCard.vue';
 import PastedDocumentCard from './PastedDocumentCard.vue';
 import PastedDocumentPreviewModal from './PastedDocumentPreviewModal.vue';
 import UserLineReviewSet from './UserLineReviewSet.vue';
 import type {PastedDocument} from '../../utils/pastedDocument';
 import {parseUserMessageParts} from '../../utils/userMessageParts';
+import {openSessionAttachment} from '../../utils/openSessionAttachment';
+import {splitMessageAttachments} from '../../utils/messageAttachment';
+import {sessionAttachmentUrl} from '../../services/draft';
 import {mediaUrl} from '../../utils/apiToken';
 import {MESSAGE_ID_ATTR, MESSAGE_ROLE_ATTR} from '../../utils/contextMenu';
 
@@ -393,9 +414,39 @@ const originTagViews = computed(() => {
   }
   return views;
 });
-const userImageUrls = computed(() => (props.message.imageUrls ?? (props.message.imageUrl ? [props.message.imageUrl] : []))
-  // 历史里的地址可能带着配对当时的凭证落库，换密钥后那串已经失效；媒体地址统一由 mediaUrl 重新配凭证。
-  .map(mediaUrl));
+const userAttachmentsPartition = computed(() => splitMessageAttachments(props.message.attachments));
+const userAttachments = computed(() => userAttachmentsPartition.value.files);
+const userImageUrls = computed(() => {
+  const fromUnified = props.sessionId
+    ? userAttachmentsPartition.value.images.map(item => sessionAttachmentUrl(props.sessionId!, item.id))
+    : [];
+  const fromLegacy = (props.message.imageUrls ?? (props.message.imageUrl ? [props.message.imageUrl] : []))
+    // 历史里的地址可能带着配对当时的凭证落库，换密钥后那串已经失效；媒体地址统一由 mediaUrl 重新配凭证。
+    .map(mediaUrl);
+  return Array.from(new Set([...fromUnified, ...fromLegacy]));
+});
+const openingAttachmentId = ref<string | null>(null);
+const attachmentOpenError = ref<{ id: string; message: string } | null>(null);
+const handleOpenAttachment = async (attachment: MessageAttachment): Promise<void> => {
+  if (openingAttachmentId.value) return;
+  openingAttachmentId.value = attachment.id;
+  attachmentOpenError.value = null;
+  try {
+    const result = await openSessionAttachment({
+      sessionId: props.sessionId,
+      attachmentId: attachment.id,
+      name: attachment.name,
+      extension: attachment.extension,
+    });
+    if (!result.ok && result.error) {
+      attachmentOpenError.value = { id: attachment.id, message: result.error };
+    }
+  } finally {
+    if (openingAttachmentId.value === attachment.id) {
+      openingAttachmentId.value = null;
+    }
+  }
+};
 /**
  * 用户消息正文的片段集合：按来源格式分派渲染器（见 `utils/userMessageParts.ts`）。
  *
@@ -741,6 +792,7 @@ const userBodySlotProps = computed<ChatMessageUserBodySlotProps>(() => ({
   isDark: isDark.value,
   parsedText: userMessageText.value,
   documents: userMessageDocuments.value,
+  attachments: userAttachments.value,
   imageUrls: userImageUrls.value,
   displayTime: displayTime.value,
   copied: copied.value,
@@ -764,6 +816,7 @@ const userBubbleSlotProps = computed<ChatMessageUserBubbleSlotProps>(() => ({
   isDark: isDark.value,
   hasImages: userImageUrls.value.length > 0,
   hasDocuments: userMessageDocuments.value.length > 0,
+  hasAttachments: userAttachments.value.length > 0,
   hasText: userHasTextPart.value,
 }));
 

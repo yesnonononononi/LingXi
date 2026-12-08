@@ -2084,6 +2084,7 @@ defineExpose({
   openAgentMenu,
   addPastedDocument,
   clearPastedDocuments,
+  restoreDocumentAttachments: fileMention.restoreUploadedAttachments,
   setPageContext: (context: ChatInputPageContext | null) => {
     pageContext.value = context;
   }
