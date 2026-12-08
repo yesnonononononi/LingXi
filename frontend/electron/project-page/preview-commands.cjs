@@ -9,7 +9,6 @@
 const {CHANNELS, normalizeGeneration, normalizeLayout, normalizeMenuLabels} = require('./contract.cjs');
 const {publish} = require('./preview-context.cjs');
 const {applyLayout, applyTheme} = require('./view-layout.cjs');
-const {syncAgentOverlay} = require('./agent-overlay.cjs');
 const {
   destroyTab,
   destroyTabs,
@@ -80,13 +79,11 @@ function createCommand(ctx) {
       case 'dismiss-agent-glow': {
         const tab = activeOrRequire(state, request.tabId);
         tab.agentGlowDismissed = true;
-        void syncAgentOverlay(tab);
         break;
       }
       case 'pause-agent': {
         const tab = activeOrRequire(state, request.tabId);
         tab.agentPaused = true;
-        void syncAgentOverlay(tab, {forceHide: true});
         break;
       }
       case 'resume-agent': {
@@ -96,7 +93,6 @@ function createCommand(ctx) {
           const waiters = tab.agentResumeWaiters.splice(0, tab.agentResumeWaiters.length);
           for (const waiter of waiters) waiter.resolve();
         }
-        void syncAgentOverlay(tab);
         break;
       }
       case 'open-bookmarks': {

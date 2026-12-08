@@ -17,8 +17,6 @@ const CHANNELS = Object.freeze({
 });
 const PARTITION = 'persist:lingxi-project-pages';
 const PROJECT_PAGE_LOAD_TIMEOUT_MS = 15000;
-/** 遮罩注入的超时预算：页面未就绪时不能拖住工具调用。 */
-const OVERLAY_INJECT_TIMEOUT_MS = 250;
 /** 原生视图底色与面板 `--file-bg` 对齐，避免暗色模式下重排或重绘瞬间透出默认白底。 */
 const VIEW_BG_COLORS = Object.freeze({dark: '#0c0c0c', light: '#ffffff'});
 /** 右键菜单兜底文案：渲染层来不及推送语言时，菜单也只能是单语言，不能中英混排。 */
@@ -146,11 +144,19 @@ function isAgentGlowActive(tab) {
   return Boolean(tab?.openedByAgent && !tab?.agentGlowDismissed);
 }
 
+/**
+ * 当前标签是否应屏蔽用户键鼠输入：Agent 处于接管态（光晕或忙碌）且未暂停、
+ * 且此时不是 Agent 自己正在派发输入。
+ */
+function isAgentShieldActive(tab) {
+  if (!tab || tab.agentPaused || tab.agentDispatching) return false;
+  return isAgentGlowActive(tab) || Boolean(tab.agentBusy);
+}
+
 module.exports = {
   CHANNELS,
   PARTITION,
   PROJECT_PAGE_LOAD_TIMEOUT_MS,
-  OVERLAY_INJECT_TIMEOUT_MS,
   VIEW_BG_COLORS,
   DEFAULT_MENU_LABELS,
   MENU_LABEL_KEYS,
@@ -166,4 +172,5 @@ module.exports = {
   normalizeLayout,
   readPngDimensions,
   isAgentGlowActive,
+  isAgentShieldActive,
 };

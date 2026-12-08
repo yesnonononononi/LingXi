@@ -67,38 +67,6 @@ function lxCenter(el) {
 }
 
 /**
- * 在元素位置画一个短暂高亮框，让用户看清 Agent 正在操作哪里。
- *
- * @param el 目标元素
- * @param label 高亮标签文案
- */
-function lxFlash(el, label) {
-  try {
-    const rect = el.getBoundingClientRect();
-    document.querySelectorAll('[data-lx-agent-flash]').forEach(node => node.remove());
-    const box = document.createElement('div');
-    box.setAttribute('data-lx-agent-flash', '1');
-    box.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483646;'
-      + 'border:2px solid #3b82f6;border-radius:6px;background:rgba(59,130,246,0.12);'
-      + 'box-shadow:0 0 0 3px rgba(59,130,246,0.22);transition:opacity 220ms ease;'
-      + 'left:' + Math.max(0, rect.left - 3) + 'px;top:' + Math.max(0, rect.top - 3) + 'px;'
-      + 'width:' + Math.max(12, rect.width + 6) + 'px;height:' + Math.max(12, rect.height + 6) + 'px;';
-    const tagEl = document.createElement('div');
-    tagEl.textContent = label;
-    tagEl.style.cssText = 'position:absolute;left:0;top:-22px;padding:2px 6px;border-radius:4px;'
-      + 'background:#2563eb;color:#fff;font:600 11px/1.2 system-ui,sans-serif;white-space:nowrap;';
-    box.appendChild(tagEl);
-    (document.body || document.documentElement).appendChild(box);
-    setTimeout(() => {
-      box.style.opacity = '0';
-      setTimeout(() => box.remove(), 240);
-    }, 550);
-  } catch {
-    // 高亮是纯装饰，失败不能影响工具本身
-  }
-}
-
-/**
  * 按 ref 或 selector 定位元素，ref 优先。
  *
  * @param rawRef 上一次 browser_query 返回的 ref

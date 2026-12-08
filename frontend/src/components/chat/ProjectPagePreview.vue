@@ -419,6 +419,17 @@ onBeforeUnmount(() => {
       v-if="activeTab?.agentGlowActive || activeTab?.agentBusy || activeTab?.agentPaused"
       class="status-row"
     >
+      <span
+        class="agent-status-indicator"
+        :class="{
+          'is-paused': activeTab?.agentPaused,
+          'is-busy': Boolean(activeTab?.agentBusy && !activeTab?.agentPaused),
+        }"
+      >
+        <span v-if="activeTab?.agentBusy && !activeTab?.agentPaused" class="agent-status-spinner" aria-hidden="true"></span>
+        <span v-else class="agent-status-dot" aria-hidden="true"></span>
+        <span>{{ activeTab?.agentPaused ? '已交由人工操作' : (activeTab?.agentBusy ? 'LingXi 正在操作页面' : 'LingXi 接管中 · 点击「人工接管」可操作') }}</span>
+      </span>
       <div class="agent-controls">
         <button
           type="button"
@@ -445,7 +456,18 @@ onBeforeUnmount(() => {
 
     <p v-if="diagnoseText" class="diagnose-text" role="note">{{ diagnoseText }}</p>
 
-    <div id="project-page-viewport" ref="frameArea" class="frame-area" role="tabpanel" :aria-labelledby="activeTabId ? `page-tab-${activeTabId}` : undefined" :aria-label="t('projectPagePreview.frameTitle')">
+    <div
+      id="project-page-viewport"
+      ref="frameArea"
+      class="frame-area"
+      :class="{
+        'is-agent-glow': Boolean(activeTab && !activeTab.agentPaused && (activeTab.agentGlowActive || activeTab.agentBusy)),
+        'is-agent-busy': Boolean(activeTab && !activeTab.agentPaused && activeTab.agentBusy),
+      }"
+      role="tabpanel"
+      :aria-labelledby="activeTabId ? `page-tab-${activeTabId}` : undefined"
+      :aria-label="t('projectPagePreview.frameTitle')"
+    >
       <div v-if="!nativeAvailable" class="frame-placeholder">{{ t('projectPagePreview.desktopRequired') }}</div>
       <div v-else-if="!committedUrl" class="frame-launcher">
         <NewPreviewTabView
@@ -526,6 +548,10 @@ onBeforeUnmount(() => {
 .bookmarks-empty { padding: 18px 12px; text-align: center; font-size: var(--lx-font-size-sm); color: var(--file-muted, #71717a); }
 .address-error { margin: 0; font-size: var(--lx-font-size-md); color: #dc2626; }
 .status-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--lx-font-size-sm); color: var(--file-muted, #71717a); }
+.agent-status-indicator { display: inline-flex; align-items: center; gap: 6px; font-size: var(--lx-font-size-xs); font-weight: 500; color: var(--file-ink, #18181b); }
+.agent-status-dot { width: 6px; height: 6px; border-radius: 50%; background: #3b82f6; box-shadow: 0 0 6px rgba(59, 130, 246, .75); flex-shrink: 0; }
+.agent-status-indicator.is-paused .agent-status-dot { background: #f59e0b; box-shadow: 0 0 6px rgba(245, 158, 11, .7); }
+.agent-status-spinner { width: 11px; height: 11px; border-radius: 50%; border: 1.6px solid rgba(96, 165, 250, .35); border-top-color: #3b82f6; animation: tab-spin .75s linear infinite; flex-shrink: 0; }
 .agent-controls { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
 .agent-glow-dismiss-btn { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 9999px; border: 1px solid var(--file-line, #e4e4e7); background: var(--file-tab, #f4f4f5); color: var(--file-ink, #18181b); font-size: var(--lx-font-size-xs); font-weight: 500; cursor: pointer; transition: background-color .15s, border-color .15s; }
 .agent-glow-dismiss-btn:hover { border-color: var(--file-focus, #a1a1aa); background: var(--file-line, #e4e4e7); }
@@ -536,7 +562,13 @@ onBeforeUnmount(() => {
 .takeover-dot { width: 6px; height: 6px; border-radius: 50%; background: #3b82f6; }
 .takeover-dot.is-paused { background: #f59e0b; }
 .diagnose-text { margin: 0; font-size: var(--lx-font-size-sm); color: #b45309; }
-.frame-area { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; border: 1px solid var(--file-line, #e4e4e7); border-radius: 10px; background: var(--file-bg, #fff); }
+.frame-area { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; border: 1px solid var(--file-line, #e4e4e7); border-radius: 10px; background: var(--file-bg, #fff); transition: border-color .2s ease, box-shadow .2s ease; }
+.frame-area.is-agent-glow { border-color: rgba(59, 130, 246, .72); box-shadow: 0 0 0 2px rgba(59, 130, 246, .2), 0 0 14px rgba(59, 130, 246, .16); }
+.frame-area.is-agent-busy { animation: agent-frame-pulse 2.2s ease-in-out infinite; }
+@keyframes agent-frame-pulse {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(59, 130, 246, .2), 0 0 14px rgba(59, 130, 246, .16); }
+  50% { box-shadow: 0 0 0 2px rgba(96, 165, 250, .34), 0 0 20px rgba(59, 130, 246, .28); }
+}
 .frame-launcher { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .frame-placeholder { height: 100%; display: grid; place-items: center; padding: 0 20px; font-size: var(--lx-font-size-md); color: var(--file-muted, #71717a); text-align: center; }
 </style>

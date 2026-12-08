@@ -11,7 +11,6 @@ if (located.error) {
 }
 const el = located.el;
 el.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'});
-lxFlash(el, '输入');
 if (typeof el.focus === 'function') el.focus();
 
 if (el.isContentEditable) {

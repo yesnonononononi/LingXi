@@ -598,12 +598,12 @@ test('发起导航及新开前台标签时在 loadURL 前先落定非零视口�
   assert.deepEqual(popupView.bounds, {x: 20, y: 40, width: 600, height: 760});
 });
 
-test('Agent 仅在自己打开的标签产生持久蓝色光晕，用户可手动关闭，操作时显示 loading 提示且截图纯净', async t => {
+test('Agent 仅在自己打开的标签产生持久蓝色光晕，用户可手动关闭，操作时保持宿主忙碌态且不往页面注入 DOM 浮层', async t => {
   const h = createHarness(15000, true); t.after(() => h.registration.close());
   h.invoke('sync');
   h.layout({visible: true, bounds: {x: 0, y: 0, width: 400, height: 300}});
 
-  // 1. 用户自己打开的标签：被 Agent 操作时不开启持久光晕
+  // 1. 用户自己打开的标签：被 Agent 操作时不开启持久光晕，且全程不往目标页注入 DOM 遮罩
   h.invoke('navigate', {url: ADDRESS});
   const userView = h.views[0]!;
   const executedScripts: string[] = [];
@@ -611,7 +611,6 @@ test('Agent 仅在自己打开的标签产生持久蓝色光晕，用户可手�
     const orig = view.webContents.executeJavaScript.bind(view.webContents);
     view.webContents.executeJavaScript = async (script: string, userGesture?: boolean) => {
       executedScripts.push(script);
-      if (script.includes('__lingxi_agent_overlay_host__')) return undefined;
       if (script.includes('document.querySelectorAll')) {
         return {ok: true, matchedCount: 1, visibleCount: 1, tag: 'button', id: 'ok', className: 'btn', text: 'OK'};
       }
@@ -626,12 +625,14 @@ test('Agent 仅在自己打开的标签产生持久蓝色光晕，用户可手�
   patchExec(userView);
 
   await h.registration.automation.click({selector: '.btn'});
-  assert.ok(
-    executedScripts.some(s => s.includes('"glowVisible":false') && s.includes('"busyVisible":true') && s.includes('spinner')),
-    '用户自己的标签被操作时不应显示持久光晕，仅显示带 loading 的操控提示',
+  assert.equal(
+    executedScripts.some(s => s.includes('__lingxi_agent_overlay_host__') || s.includes('__lingxiAgentInputGuardInstalled')),
+    false,
+    '不得向目标页注入 DOM 遮罩或全局键鼠守卫',
   );
   const stateAfterUserClick = await h.registration.automation.listTabs();
   assert.equal(stateAfterUserClick.tabs[0]!.agentGlowActive, false);
+  assert.equal(stateAfterUserClick.tabs[0]!.agentBusy, true);
 
   // 2. Agent 自己新建的标签：开启持久光晕
   executedScripts.length = 0;
@@ -644,15 +645,10 @@ test('Agent 仅在自己打开的标签产生持久蓝色光晕，用户可手�
   const agentTab = stateAfterAgentOpen.tabs.find((tab: ProjectPageTab) => tab.id === navRes.tabId)!;
   assert.equal(agentTab.agentGlowActive, true);
 
-  // 3. 截图前瞬时隐藏并等待渲染帧提交，截完恢复
+  // 3. 截图本身干净，无需再向页面注入遮罩显隐脚本
   executedScripts.length = 0;
   await h.registration.automation.screenshot({tabId: navRes.tabId, saveToTemp: false});
-  const overlayCalls = executedScripts.filter(s => s.includes('__lingxi_agent_overlay_host__'));
-  assert.ok(
-    overlayCalls.some(s => s.includes('"glowVisible":false') && s.includes('"busyVisible":false') && s.includes('"waitForPaint":true') && s.includes('requestAnimationFrame')),
-    '截屏前应瞬时隐藏浮层并等待 requestAnimationFrame 提交新帧',
-  );
-  assert.ok(overlayCalls.some(s => s.includes('"glowVisible":true')), '截屏后应恢复持久光晕');
+  assert.equal(executedScripts.some(s => s.includes('__lingxi_agent_overlay_host__')), false);
 
   // 4. 用户手动关闭光晕
   const dismissed = h.invoke('dismiss-agent-glow', {tabId: navRes.tabId});
@@ -974,7 +970,7 @@ test('Agent 调试原语：console 日志捕获与过滤、ref 定位、evaluate
   assert.ok(inputEvents.some(ev => ev.type === 'keyDown' && ev.keyCode === 'Return'));
 });
 
-test('P2 人工接管与操作高亮：pause-agent 挂起后续自动化操作，resume-agent 立即放行，click 注入目标高亮', async t => {
+test('P2 人工接管与零 DOM 侵入：pause-agent 挂起后续自动化操作，resume-agent 立即放行，click 不注入高亮 DOM', async t => {
   const h = createHarness(15000, true); t.after(() => h.registration.close());
   h.invoke('sync');
   h.layout({visible: true, bounds: {x: 0, y: 0, width: 800, height: 600}});
@@ -1005,7 +1001,7 @@ test('P2 人工接管与操作高亮：pause-agent 挂起后续自动化操作�
   await new Promise(resolve => setTimeout(resolve, 40));
   assert.equal(clickResolved, false, '人工接管暂停期间自动化动作必须挂起等待');
 
-  // 2. 交还 AI 后立即放行并注入目标高亮框
+  // 2. 交还 AI 后立即放行且不再向目标页注入 data-lx-agent-flash 高亮框
   const resumedSnap = h.invoke('resume-agent') as {ok: boolean; data?: {tabs: Array<{agentPaused?: boolean}>}};
   assert.equal(resumedSnap.ok, true);
   assert.equal(resumedSnap.data?.tabs[0]?.agentPaused, false);
@@ -1013,7 +1009,7 @@ test('P2 人工接管与操作高亮：pause-agent 挂起后续自动化操作�
   const clickRes = await clickPromise;
   assert.equal(clickRes.ok, true);
   assert.equal(clickResolved, true);
-  assert.ok(executedScripts.some(s => s.includes('data-lx-agent-flash')));
+  assert.equal(executedScripts.some(s => s.includes('data-lx-agent-flash')), false);
 });
 
 test('Agent browser_network 捕获请求/响应头与响应体预览，并支持按 id 分段查询 browser_network_detail', async t => {
@@ -1257,7 +1253,7 @@ test('会话隔离：agent 开 tab 自动绑定 sessionId，后续 MCP 工具统
   assert.ok(shotA.images.length === 1);
 });
 
-test('人工接管门禁：未手动点击人工接管时注入遮罩拦截页面交互，点击 pause-agent 后解除', async t => {
+test('人工接管门禁：AI 接管期间在主进程拦截键鼠输入而不注入页面脚本，点击 pause-agent 后解除', async t => {
   const h = createHarness(15000, true); t.after(() => h.registration.close());
   h.invoke('sync');
   h.layout({visible: true, bounds: {x: 0, y: 0, width: 800, height: 600}});
@@ -1268,32 +1264,38 @@ test('人工接管门禁：未手动点击人工接管时注入遮罩拦截页�
     waitUntilLoad: false,
   });
   const view = h.views[0]! as unknown as {
-    webContents: {
+    webContents: EventEmitter & {
       executeJavaScript: (code: string) => Promise<unknown>;
     };
   };
-  const overlayScripts: string[] = [];
+  const executedScripts: string[] = [];
   view.webContents.executeJavaScript = async (code: string) => {
-    if (code.includes('__lingxi_agent_overlay_host__')) overlayScripts.push(code);
+    executedScripts.push(code);
     return undefined;
   };
 
-  // Agent 完成一次操作后（未点击人工接管），遮罩应处于激活状态
+  // Agent 完成一次操作后（未点击人工接管），主进程 before-input-event / before-mouse-event 应拦截用户输入
   await h.registration.automation.wait({ms: 10, tabId: nav.tabId, sessionId: 'session-lock'});
-  await new Promise(resolve => setTimeout(resolve, 900));
-  assert.ok(
-    overlayScripts.some(s => s.includes('"shieldVisible":true') && s.includes('__lingxiAgentInputGuardInstalled')),
-    '未点击人工接管时必须启用页面交互拦截遮罩',
+  assert.equal(
+    executedScripts.some(s => s.includes('__lingxi_agent_overlay_host__') || s.includes('__lingxiAgentInputGuardInstalled')),
+    false,
   );
 
-  // 用户手动点击「人工接管」后，遮罩必须关闭放行
-  overlayScripts.length = 0;
+  let keyBlocked = false;
+  let mouseBlocked = false;
+  view.webContents.emit('before-input-event', {preventDefault: () => { keyBlocked = true; }}, {key: 'a'});
+  view.webContents.emit('before-mouse-event', {preventDefault: () => { mouseBlocked = true; }}, {type: 'mouseDown'});
+  assert.equal(keyBlocked, true, '未点击人工接管时必须在主进程拦截键盘事件');
+  assert.equal(mouseBlocked, true, '未点击人工接管时必须在主进程拦截鼠标事件');
+
+  // 用户手动点击「人工接管」后，主进程拦截解除
   h.invoke('pause-agent', {tabId: nav.tabId});
-  await new Promise(resolve => setTimeout(resolve, 30));
-  assert.ok(
-    overlayScripts.some(s => s.includes('"shieldVisible":false')),
-    '点击人工接管后必须解除页面交互拦截遮罩',
-  );
+  keyBlocked = false;
+  mouseBlocked = false;
+  view.webContents.emit('before-input-event', {preventDefault: () => { keyBlocked = true; }}, {key: 'a'});
+  view.webContents.emit('before-mouse-event', {preventDefault: () => { mouseBlocked = true; }}, {type: 'mouseDown'});
+  assert.equal(keyBlocked, false, '点击人工接管后必须放行键盘事件');
+  assert.equal(mouseBlocked, false, '点击人工接管后必须放行鼠标事件');
 });
 
 test('超时回归：空白新标签页 executeJavaScript 挂起时不阻塞 navigate，且可见坐标点击优先走原生 sendInputEvent', async t => {

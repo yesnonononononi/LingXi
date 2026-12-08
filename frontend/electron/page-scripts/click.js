@@ -47,7 +47,6 @@ if (args.rawRef) {
 }
 
 el.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'});
-lxFlash(el, args.hoverOnly ? '悬停' : '点击');
 const center = lxCenter(el);
 
 if (args.hoverOnly) {

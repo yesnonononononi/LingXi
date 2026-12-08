@@ -6,10 +6,9 @@
  */
 
 const {randomUUID} = require('node:crypto');
-const {CHANNELS, normalizeTargetUrl} = require('./contract.cjs');
+const {CHANNELS, normalizeTargetUrl, isAgentShieldActive} = require('./contract.cjs');
 const {publish} = require('./preview-context.cjs');
 const {applyLayout, applyViewTheme} = require('./view-layout.cjs');
-const {syncAgentOverlay} = require('./agent-overlay.cjs');
 const {ensurePreviewSession, attachCdpNetworkTap} = require('./network-tap.cjs');
 const {destroyBookmarksOverlay, sendBookmarksAction} = require('./bookmarks-overlay.cjs');
 const {resolveOpenTarget: resolveOpenTargetWith} = require('../browser-open-target.cjs');
@@ -245,6 +244,12 @@ function createTab(ctx, state, {url, background = false, options, ownerSessionId
   contents.on('will-navigate', guardNavigation);
   contents.on('will-redirect', guardNavigation);
   contents.on('content-bounds-updated', event => event.preventDefault());
+  // 主进程侧输入屏蔽：Agent 接管期间直接拦截真实键鼠事件，不向目标页注入遮罩或全局守卫
+  const guardUserInput = event => {
+    if (isAgentShieldActive(tab)) event.preventDefault();
+  };
+  contents.on('before-input-event', guardUserInput);
+  contents.on('before-mouse-event', guardUserInput);
   contents.on('did-start-navigation', (_event, _url, inPlace, mainFrame) => {
     if (!current() || !mainFrame || inPlace) return;
     clearTimer(tab);
@@ -269,7 +274,6 @@ function createTab(ctx, state, {url, background = false, options, ownerSessionId
     if (!current()) return;
     applyViewTheme(ctx, tab.view);
     applyLayout(ctx, state);
-    if (isGlowOrBusy(tab)) void syncAgentOverlay(tab);
   });
   contents.on('focus', () => {
     if (current() && state.bookmarksView) {
@@ -335,11 +339,6 @@ function createTab(ctx, state, {url, background = false, options, ownerSessionId
   });
   if (url) load(ctx, state, tab, url, options);
   return tab;
-}
-
-/** dom-ready 时是否需要立刻重画遮罩。 */
-function isGlowOrBusy(tab) {
-  return Boolean(tab.openedByAgent && !tab.agentGlowDismissed) || Boolean(tab.agentBusy);
 }
 
 /**

@@ -22,7 +22,7 @@ const {
 } = require('./contract.cjs');
 const {snapshot, publish} = require('./preview-context.cjs');
 const {applyLayout} = require('./view-layout.cjs');
-const {syncAgentOverlay, beginAgentControl, endAgentControl} = require('./agent-overlay.cjs');
+const {beginAgentControl, endAgentControl} = require('./agent-overlay.cjs');
 const {getState, requireTab, createTab, destroyTab, resolveOpenTarget, load} = require('./page-tab.cjs');
 
 /** 在 debugger 会话里跑一段 CDP 命令，按需 attach / detach。 */
@@ -178,7 +178,6 @@ async function withAgentControl(tab, fn) {
   await waitUntilAgentResumed(tab);
   beginAgentControl(tab);
   tab.agentDispatching = true;
-  await syncAgentOverlay(tab);
   try {
     return await fn();
   } finally {
@@ -244,78 +243,73 @@ async function captureScreenshot(tab, {maxWidth, viewportWidth, viewportHeight, 
     }
     await runPageScript(contents, 'raf-wait').catch(() => undefined);
   };
-  await syncAgentOverlay(tab, {forceHide: true, waitForPaint: !offstage});
   const captureWidth = viewportWidth > 0 ? viewportWidth : HIDDEN_VIEW_SIZE.width;
   const captureHeight = viewportWidth > 0 ? viewportHeight : HIDDEN_VIEW_SIZE.height;
   const needsOverride = viewportWidth > 0;
-  try {
-    let pngBuffer = null;
-    let finalSize = null;
-    const canUseCdp = (needsOverride || fullPage || offstage)
-      && Boolean(contents.debugger && typeof contents.debugger.sendCommand === 'function');
-    if (canUseCdp) {
-      try {
-        const cdpResult = await withDebugger(contents, async dbg => {
-          let metricsOverridden = false;
-          try {
-            if (needsOverride) {
-              await dbg.sendCommand('Emulation.setDeviceMetricsOverride', {
-                width: captureWidth,
-                height: captureHeight,
-                deviceScaleFactor: 1,
-                mobile: false,
-              });
-              metricsOverridden = true;
-              await settleFrame();
-            }
-            return await dbg.sendCommand(
-              'Page.captureScreenshot',
-              fullPage ? {format: 'png', captureBeyondViewport: true} : {format: 'png'},
-            );
-          } finally {
-            if (metricsOverridden) {
-              await dbg.sendCommand('Emulation.clearDeviceMetricsOverride').catch(() => undefined);
-            }
-          }
-        });
-        if (cdpResult && typeof cdpResult.data === 'string' && cdpResult.data) {
-          pngBuffer = Buffer.from(cdpResult.data, 'base64');
-          if (nativeImage && typeof nativeImage.createFromBuffer === 'function') {
-            let image = nativeImage.createFromBuffer(pngBuffer);
-            let size = image.getSize();
-            if (Number.isFinite(maxWidth) && maxWidth > 0 && size.width > maxWidth) {
-              image = image.resize({width: Math.round(maxWidth)});
-              size = image.getSize();
-              pngBuffer = image.toPNG();
-            }
-            if (size.width > 0 && size.height > 0) finalSize = size;
-          }
-          if (!finalSize) {
-            finalSize = readPngDimensions(pngBuffer) || {
-              width: captureWidth || DEFAULT_SCREENSHOT_VIEWPORT.width,
+  let pngBuffer = null;
+  let finalSize = null;
+  const canUseCdp = (needsOverride || fullPage || offstage)
+    && Boolean(contents.debugger && typeof contents.debugger.sendCommand === 'function');
+  if (canUseCdp) {
+    try {
+      const cdpResult = await withDebugger(contents, async dbg => {
+        let metricsOverridden = false;
+        try {
+          if (needsOverride) {
+            await dbg.sendCommand('Emulation.setDeviceMetricsOverride', {
+              width: captureWidth,
               height: captureHeight,
-            };
+              deviceScaleFactor: 1,
+              mobile: false,
+            });
+            metricsOverridden = true;
+            await settleFrame();
+          }
+          return await dbg.sendCommand(
+            'Page.captureScreenshot',
+            fullPage ? {format: 'png', captureBeyondViewport: true} : {format: 'png'},
+          );
+        } finally {
+          if (metricsOverridden) {
+            await dbg.sendCommand('Emulation.clearDeviceMetricsOverride').catch(() => undefined);
           }
         }
-      } catch {
-        // CDP 截图失败（如被外部 DevTools 占用）时回退到原生 capturePage
-        pngBuffer = null;
-        finalSize = null;
+      });
+      if (cdpResult && typeof cdpResult.data === 'string' && cdpResult.data) {
+        pngBuffer = Buffer.from(cdpResult.data, 'base64');
+        if (nativeImage && typeof nativeImage.createFromBuffer === 'function') {
+          let image = nativeImage.createFromBuffer(pngBuffer);
+          let size = image.getSize();
+          if (Number.isFinite(maxWidth) && maxWidth > 0 && size.width > maxWidth) {
+            image = image.resize({width: Math.round(maxWidth)});
+            size = image.getSize();
+            pngBuffer = image.toPNG();
+          }
+          if (size.width > 0 && size.height > 0) finalSize = size;
+        }
+        if (!finalSize) {
+          finalSize = readPngDimensions(pngBuffer) || {
+            width: captureWidth || DEFAULT_SCREENSHOT_VIEWPORT.width,
+            height: captureHeight,
+          };
+        }
       }
+    } catch {
+      // CDP 截图失败（如被外部 DevTools 占用）时回退到原生 capturePage
+      pngBuffer = null;
+      finalSize = null;
     }
-    if (!pngBuffer) {
-      let image = await contents.capturePage();
-      const size = image.getSize();
-      if (Number.isFinite(maxWidth) && maxWidth > 0 && size.width > maxWidth) {
-        image = image.resize({width: Math.round(maxWidth)});
-      }
-      finalSize = image.getSize();
-      pngBuffer = image.toPNG();
-    }
-    return {buffer: pngBuffer, width: finalSize.width, height: finalSize.height};
-  } finally {
-    await syncAgentOverlay(tab);
   }
+  if (!pngBuffer) {
+    let image = await contents.capturePage();
+    const size = image.getSize();
+    if (Number.isFinite(maxWidth) && maxWidth > 0 && size.width > maxWidth) {
+      image = image.resize({width: Math.round(maxWidth)});
+    }
+    finalSize = image.getSize();
+    pngBuffer = image.toPNG();
+  }
+  return {buffer: pngBuffer, width: finalSize.width, height: finalSize.height};
 }
 
 async function saveScreenshot(buffer, savePath) {
