@@ -1,6 +1,7 @@
 import {onBeforeUnmount, ref, watch} from 'vue';
 import type {DraftImageRef, SessionAttachmentRef, SessionDraftPayload} from '../services/draft';
 import {
+  deleteDraftImage,
   draftImageUrl,
   fetchDraft,
   flushDraft,
@@ -118,6 +119,25 @@ export function useChatDraft(bridge: ChatDraftBridge) {
     }
   };
 
+  /**
+   * 从服务端草稿删掉一张图。
+   *
+   * <p><b>不能只靠 {@link saveNow}</b>：草稿 JSON 里只是图片引用列表，而张数上限数的是
+   * 草稿目录里的文件。只改引用不删字节，额度就永远被孤儿文件占着（删了 3 张却只能再传 6 张）。</p>
+   */
+  const deleteImage = async (imageId: string): Promise<void> => {
+    const sessionId = loadedFor ?? bridge.sessionId();
+    if (!sessionId) return;
+    try {
+      const result = await deleteDraftImage(sessionId, imageId);
+      if (!isOk(result.code)) {
+        console.warn('删除草稿图片失败:', result.errMsg);
+      }
+    } catch (error) {
+      console.warn('删除草稿图片失败:', error);
+    }
+  };
+
   /** 上传一张图片到当前会话的草稿；没有会话时按需取一条草稿会话。 */
   const uploadImage = async (file: File): Promise<DraftImageRef | null> => {
     let sessionId = bridge.sessionId();
@@ -214,7 +234,7 @@ export function useChatDraft(bridge: ChatDraftBridge) {
     void saveNow();
   });
 
-  return {saving, saveNow, uploadImage, uploadAttachment, clearAfterSend, imageUrl, adoptSession};
+  return {saving, saveNow, uploadImage, uploadAttachment, deleteImage, clearAfterSend, imageUrl, adoptSession};
 }
 
 /** 草稿为空时的默认文案来源：调用方展示失败态时统一用它，避免各处各写一句。 */

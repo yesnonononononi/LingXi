@@ -594,3 +594,6 @@ export function useSideChat(options: SideChatOptions) {
     saveDraftNow: draft.saveNow,
   };
 }
+  /** 删侧栏自己的草稿图片（不删字节就会被会话级张数上限挡下，与主输入区同一条链路）。 */
+  const deleteImage = (imageId: string): Promise<void> => draft.deleteImage(imageId);
+  deleteImage,

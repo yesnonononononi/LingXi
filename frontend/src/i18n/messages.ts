@@ -367,6 +367,7 @@ export const messages: MessageSchema = {
       imagesOnly: '只支持上传图片文件',
       tooMany: '每条消息最多上传 {max} 张图片，请减少选择数量',
       uploadFailed: '图片上传失败，请重试',
+      removeFailed: '图片删除失败，请重试',
       previewFailed: '图片预览读取失败',
     },
     filePreview: {
@@ -2484,6 +2485,7 @@ export const messages: MessageSchema = {
       imagesOnly: 'Only image files can be uploaded',
       tooMany: 'At most {max} images per message. Please select fewer.',
       uploadFailed: 'Image upload failed. Please retry.',
+      removeFailed: 'Failed to remove the image. Please retry.',
       previewFailed: 'Failed to read the image preview',
     },
     filePreview: {

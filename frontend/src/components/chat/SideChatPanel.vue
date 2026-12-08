@@ -131,6 +131,7 @@ const {
   handleSendMessage,
   handleStopGeneration,
   uploadImage,
+  deleteImage,
   uploadAttachment,
   decideToolCall,
   answerChoices,
@@ -401,6 +402,7 @@ const handleInputSend = (
           ref="inputAreaRef"
           :isSending="isSending"
           :uploadDraftImage="uploadImage"
+          :deleteDraftImage="deleteImage"
           :uploadAttachment="uploadAttachment"
           :isDark="isDark"
           :contextUsage="contextUsage"

@@ -80,6 +80,13 @@ public final class InMemorySessionDraftImageStore implements SessionDraftImageSt
     }
 
     @Override
+    public boolean delete(long sessionId, String imageId) {
+        boolean existed = images.getOrDefault(sessionId, Map.of()).containsKey(imageId);
+        discard(sessionId, imageId);
+        return existed;
+    }
+
+    @Override
     public void deleteSession(long sessionId) {
         images.remove(sessionId);
         payloads.remove(sessionId);

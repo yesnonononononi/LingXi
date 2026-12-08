@@ -87,6 +87,12 @@ export async function uploadDraftImage(sessionId: string, file: File): Promise<R
     `/session/${encodeURIComponent(sessionId)}/draft/images`, form);
 }
 
+/** 删一张草稿图片：用户从输入区移除时调用，字节也要一并删（张数上限数的是磁盘）。 */
+export async function deleteDraftImage(sessionId: string, imageId: string): Promise<Result<void>> {
+  return http.delete<unknown, Result<void>>(
+    `/session/${encodeURIComponent(sessionId)}/draft/images/${encodeURIComponent(imageId)}`);
+}
+
 /** 上传一个文档或纯文本附件：服务端落盘并回权威 id，绝不回传宿主磁盘路径。 */
 export async function uploadSessionAttachment(sessionId: string, file: File): Promise<Result<SessionAttachmentRef>> {
   const form = new FormData();
@@ -129,3 +135,4 @@ export async function fetchDraftImageFile(sessionId: string, image: DraftImageRe
 export function draftImageUrl(sessionId: string, imageId: string): string {
   return mediaUrl(`/session/${encodeURIComponent(sessionId)}/draft/images/${encodeURIComponent(imageId)}`);
 }
+

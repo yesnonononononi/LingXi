@@ -151,6 +151,20 @@ public class LocalSessionDraftImageStore implements SessionDraftImageStore {
     }
 
     @Override
+    public boolean delete(long sessionId, String imageId) {
+        Path file = locate(sessionId, imageId);
+        if (file == null) {
+            return false;
+        }
+        try {
+            return Files.deleteIfExists(file);
+        } catch (IOException failure) {
+            log.warn("删除草稿图片失败: sessionId={}, imageId={}", sessionId, imageId, failure);
+            return false;
+        }
+    }
+
+    @Override
     public void deleteSession(long sessionId) {
         Path directory = draftDirectoryOrNull(sessionId);
         if (directory == null) {

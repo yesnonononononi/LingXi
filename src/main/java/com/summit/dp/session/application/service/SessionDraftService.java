@@ -98,6 +98,33 @@ public class SessionDraftService {
     }
 
     /**
+     * 删除一张草稿图片：用户从输入区移除时调用。
+     *
+     * <p>必须真删字节：上传张数上限数的是草稿目录里的文件数，只删界面条目会让额度
+     * 被孤儿文件占着，删完图再传就被上限挡下来（用户看到的是「明明删了 3 张却传不了」）。</p>
+     *
+     * @param sessionId 会话 id
+     * @param imageId   图片标识
+     */
+    public Result<Void> deleteImage(Long sessionId, String imageId) {
+        throwIf(sessionId == null, "会话ID不能为空");
+        throwIf(imageId == null || imageId.isBlank(), "图片标识不能为空");
+        sessions.requireOwned(sessionId);
+        // 本来就不在（已被发送消费或另一个窗口删过）也是成功：调用方要的是「它不在了」。
+        draftImages.delete(sessionId, imageId);
+        // 草稿里的引用一并摘掉：否则用户删完立即刷新会拿回一条指向已删字节的悬空引用（缩略图裂开）。
+        drafts.read(sessionId).ifPresent(draft -> {
+            List<SessionDraftImage> kept = draft.images().stream()
+                    .filter(image -> !imageId.equals(image.id()))
+                    .toList();
+            if (kept.size() != draft.images().size()) {
+                drafts.write(sessionId, draft.text(), kept);
+            }
+        });
+        return Result.success();
+    }
+
+    /**
      * 读一张草稿图片的字节。
      *
      * @param sessionId 会话 id

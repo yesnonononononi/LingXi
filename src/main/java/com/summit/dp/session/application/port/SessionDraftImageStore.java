@@ -45,6 +45,18 @@ public interface SessionDraftImageStore {
      */
     Optional<Path> moveTo(long sessionId, String imageId, Path targetDir);
 
+    /**
+     * 删掉一张草稿图片（用户从输入区移除）。
+     *
+     * <p><b>必须真的删字节</b>：上传张数上限数的是本目录里的文件，只在界面上移除会让
+     * 额度被孤儿字节一直占着，用户删完图再传就被「已达上限」挡下来。</p>
+     *
+     * @param sessionId 会话 id
+     * @param imageId   图片标识
+     * @return 是否真的删掉了（图片本来就不在时返回 false，不当作错误）
+     */
+    boolean delete(long sessionId, String imageId);
+
     /** 删掉该会话的全部草稿图片（发送成功、会话删除）；删不掉只记日志。 */
     void deleteSession(long sessionId);
 

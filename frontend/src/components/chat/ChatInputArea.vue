@@ -112,6 +112,8 @@ const props = defineProps<{
   activeGoal?: string | null;
   /** 把文件上传到当前会话的草稿并拿回权威图片引用；返回 null 表示失败。 */
   uploadDraftImage?: (file: File) => Promise<DraftImageRef | null>;
+  /** 从当前会话的草稿里删掉一张图（张数上限数的是磁盘，所以必须真删）。 */
+  deleteDraftImage?: (imageId: string) => Promise<void>;
   /** 把文档或纯文本附件上传到当前会话并拿回权威标识；返回 null 表示失败。 */
   uploadAttachment?: (file: File) => Promise<SessionAttachmentRef | null>;
   queueMessage?: (text: string, mode: ChatMode, agentId: string | number | null | undefined, images: DraftImageRef[], attachments?: SessionAttachmentRef[]) => Promise<boolean>;
@@ -310,6 +312,7 @@ const { attachments, maxImages, maxInputChars, limitsLoading, limitsError, attac
   uploadImage: file => props.uploadDraftImage
     ? props.uploadDraftImage(file)
     : Promise.resolve(null),
+  deleteImage: props.deleteDraftImage,
 });
 
 const fileMention = useChatFileMentions({
@@ -360,12 +363,12 @@ const closeImagePreview = () => {
  * <p>顺序不能反 —— `revokeObjectURL` 之后 `<img>` 立刻失去图源，用户会看到裂图；
  * 而「关闭预览」不释放任何资源，先做没有代价。</p>
  */
-const removeImageAttachment = (index: number) => {
+const removeImageAttachment = async (index: number) => {
   const target = attachments.value[index];
   if (target && previewingAttachment.value?.src === target.preview) {
     closeImagePreview();
   }
-  removeImage(index);
+  await removeImage(index);
 };
 
 /** 清空附件同理：先关预览再统一 revoke，避免裂图与内存泄漏。 */

@@ -222,3 +222,17 @@ public class SessionController {
         return sessionService.bindTeam(id, teamId);
     }
 }
+    /**
+     * 删除一张草稿图片：用户从输入区移除时调用。
+     *
+     * <p>必须真删字节：上传张数上限数的是草稿目录里的文件数，只删界面条目就会让额度被孤儿文件占着，
+     * 用户删完图再传反而被上限拦下。</p>
+     *
+     * @param id      会话 id
+     * @param imageId 图片标识
+     */
+    @DeleteMapping("/{id}/draft/images/{imageId}")
+    public Result<Void> deleteDraftImage(@PathVariable Long id, @PathVariable String imageId) {
+        return sessionDraftService.deleteImage(id, imageId);
+    }
+

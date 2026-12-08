@@ -9,6 +9,7 @@ import com.summit.dp.session.application.service.SessionDraftService;
 import com.summit.dp.session.application.service.SessionService;
 import com.summit.dp.session.domain.exception.SessionNoFoundException;
 import com.summit.dp.session.domain.model.Session;
+import com.summit.dp.session.domain.model.SessionMessage;
 import com.summit.dp.session.infrastructure.draft.LocalSessionDraftFileStore;
 import com.summit.dp.session.infrastructure.draft.LocalSessionDraftImageStore;
 import com.summit.dp.shared.config.GlobalExceptionHandler;
@@ -23,6 +24,8 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
@@ -42,11 +45,13 @@ class SessionDraftEndpointTest {
 
     private static final long SESSION_ID = 660001L;
     private static final long MISSING_SESSION_ID = 660999L;
+    private static final byte[] PNG_BYTES = new byte[]{(byte) 0x89, 'P', 'N', 'G', 1, 2, 3};
 
     @TempDir
     Path dataDir;
 
     private LocalSessionDraftFileStore fileStore;
+    private LocalSessionDraftImageStore imageStore;
     private MockMvc mvc;
 
     @BeforeEach
@@ -59,8 +64,8 @@ class SessionDraftEndpointTest {
                 .thenReturn(Session.builder().id(SESSION_ID).name("新会话").nameAuto(true).build());
         when(aggregate.requireOwned(MISSING_SESSION_ID)).thenThrow(new SessionNoFoundException());
 
-        SessionDraftService draftService = new SessionDraftService(fileStore,
-                new LocalSessionDraftImageStore(dataDir.toString()), aggregate);
+        imageStore = new LocalSessionDraftImageStore(dataDir.toString());
+        SessionDraftService draftService = new SessionDraftService(fileStore, imageStore, aggregate);
         mvc = MockMvcBuilders.standaloneSetup(new SessionController(
                         mock(SessionService.class), mock(SessionBootstrapService.class), draftService,
                         mock(SessionAttachmentService.class)))
@@ -152,6 +157,61 @@ class SessionDraftEndpointTest {
         assertTrue(new LocalSessionDraftImageStore(dataDir.toString())
                         .read(SESSION_ID, "../../secret.png").isEmpty(),
                 "越权标识必须被挡在存储层，不能读到草稿目录之外的文件");
+    }
+
+    /**
+     * 删图必须真删字节：删 3 张就该释放 3 个额度。
+     *
+     * <p>回归用例。曾经移除只改前端列表，磁盘上那 3 张仍在算数：用户传 5 删 3，以为剩 6 个额度，
+     * 实际第 5 次上传就撞上限（目录已 9 张）。闸门数的是目录文件数，只能靠真删释放额度。
+     */
+    @Test
+    @DisplayName("删图释放额度：传 5 删 3 后能再传 7 张，第 8 张被拒")
+    void deletingImagesReleasesTheUploadQuota() throws Exception {
+        List<String> uploaded = new ArrayList<>();
+        for (int index = 0; index < 5; index++) {
+            uploaded.add(uploadRawImage("pic-" + index + ".png"));
+        }
+        for (int index = 0; index < 3; index++) {
+            mvc.perform(delete("/session/" + SESSION_ID + "/draft/images/" + uploaded.get(index)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value(1));
+        }
+        // 草稿里的引用也要同步摘掉，否则删完立即刷新会拿回一条指向已删字节的悬空引用。
+        mvc.perform(get("/session/" + SESSION_ID + "/draft"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.images.length()").value(0));
+
+        // 剩 2 张 → 还能再传 7 张正好到上限。
+        for (int index = 0; index < 7; index++) {
+            uploadRawImage("extra-" + index + ".png");
+        }
+        assertEquals(SessionMessage.MAX_IMAGE_COUNT, imageStore.list(SESSION_ID).size());
+        // 第 8 张必须被拒：业务异常走 HTTP 200 + code 非 1。
+        mvc.perform(multipart("/session/" + SESSION_ID + "/draft/images")
+                        .file(new MockMultipartFile("image", "overflow.png", "image/png", PNG_BYTES)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(org.hamcrest.Matchers.not(1)));
+        assertEquals(SessionMessage.MAX_IMAGE_COUNT, imageStore.list(SESSION_ID).size());
+    }
+
+    /** 删一张不存在的图（已被发送消费 / 另一窗口删过）不是错误：调用方要的就是「它不在了」。 */
+    @Test
+    @DisplayName("删除不存在的图片仍为成功")
+    void deletingAMissingImageIsStillSuccess() throws Exception {
+        mvc.perform(delete("/session/" + SESSION_ID + "/draft/images/" + "a".repeat(32)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(1));
+    }
+
+    /** 上传一张图并回它的标识（用例内部用）。 */
+    private String uploadRawImage(String name) throws Exception {
+        String body = mvc.perform(multipart("/session/" + SESSION_ID + "/draft/images")
+                        .file(new MockMultipartFile("image", name, "image/png", PNG_BYTES)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(1))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        return body.replaceAll(".*\"id\"\\s*:\\s*\"([0-9a-f]{32})\".*", "$1");
     }
 
     /** 不存在的会话：明确拒绝（403），不能落进兜底 handler 变成 500「系统繁忙」。 */

@@ -22,6 +22,13 @@ export interface ChatDraftAttachment {
 export interface ChatImageAttachmentOptions {
   /** 把文件传到当前会话的草稿；返回 null 表示失败（实现方已记原因）。 */
   uploadImage: (file: File) => Promise<DraftImageRef | null>;
+  /**
+   * 从服务端草稿里删掉一张图。
+   *
+   * <p><b>必须真的删</b>：上传张数上限数的是草稿目录里的文件数，只删界面列表等于没删，
+   * 用户删完图再传就会被「已达上限」挡下来。省略时只删界面列表（无会话的纯前端场景）。</p>
+   */
+  deleteImage?: (imageId: string) => Promise<void>;
 }
 
 /** 与后端 lingxi.chat.input-max-chars 默认值一致：接口还没回来时用它，避免输入框此刻无限制。 */
@@ -126,8 +133,24 @@ export function useChatImageAttachments(options: ChatImageAttachmentOptions) {
     return uploaded;
   };
 
-  /** 移除只作用于界面列表：草稿以保存时的列表为准，不必单独调删图接口。 */
-  const removeImage = (index: number) => {
+  /**
+   * 移除一张图：先删服务端字节，再改界面列表。
+   *
+   * <p>顺序不能反：字节删失败时列表得留着，否则界面上图没了、额度也被占着，用户根本不知道
+   * 自己那 3 张还在磁盘上算数。</p>
+   */
+  const removeImage = async (index: number): Promise<void> => {
+    const target = attachments.value[index];
+    if (!target) return;
+    if (options.deleteImage) {
+      try {
+        await options.deleteImage(target.id);
+      } catch (error) {
+        attachmentError.value = t('attachment.removeFailed');
+        console.warn('删除草稿图片失败:', error);
+        return;
+      }
+    }
     const [removed] = attachments.value.splice(index, 1);
     if (removed) releasePreview(removed.preview);
     attachmentError.value = '';

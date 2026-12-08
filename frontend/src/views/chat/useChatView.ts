@@ -1436,6 +1436,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     draft,
     savingDraft: draft.saving,
     uploadDraftImage: draft.uploadImage,
+    deleteDraftImage: draft.deleteImage,
     uploadDraftAttachment: draft.uploadAttachment,
     clearDraftAfterSend: draft.clearAfterSend,
     saveDraftNow: draft.saveNow,
