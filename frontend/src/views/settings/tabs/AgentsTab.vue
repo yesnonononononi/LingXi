@@ -70,10 +70,10 @@ const {
     <div v-if="!isEditingOrAddingAgent" class="space-y-4">
       <div class="flex items-center justify-between">
         <div>
-                    <h4 class="text-base font-bold tracking-tight" :class="isDark ? 'text-lx-primary text-glow-white' : 'text-lx-primary'">
+                    <h4 class="text-base font-bold tracking-tight" :class="isDark ? 'text-lx-primary' : 'text-lx-primary'">
             {{ t('settings.agents.title') }}
           </h4>
-          <p class="text-xs mt-0.5" :class="isDark ? 'text-lx-muted text-glow-subtle' : 'text-lx-faint'">
+          <p class="text-xs mt-0.5" :class="isDark ? 'text-lx-primary' : 'text-lx-faint'">
             {{ t('settings.agents.subtitle') }}
           </p>
         </div>
@@ -222,14 +222,14 @@ const {
                     class="w-5 h-5 rounded-full flex items-center justify-center text-xs leading-none shrink-0 select-none"
                     :class="isDark ? 'bg-lx-surface-hover' : 'bg-lx-surface-active/80'"
                   >{{ agent.avatar }}</span>
-                  <span class="text-sm font-semibold truncate" :class="isDark ? 'text-lx-primary text-glow-white' : 'text-lx-primary'">
+                  <span class="text-sm font-semibold truncate" :class="isDark ? 'text-lx-primary' : 'text-lx-primary'">
                     {{ agent.name }}
                   </span>
                   <span
                     class="px-2 py-0.5 rounded-full text-lx-fs-xs font-medium border"
                     :class="[
                       isDark
-                        ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-info text-glow-cyan'
+                        ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-primary'
                         : 'bg-lx-accent-soft border-lx-accent-soft text-lx-accent'
                     ]"
                   >
@@ -311,7 +311,7 @@ const {
       <div class="space-y-3 text-xs">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-                        <label class="block font-medium mb-1" :class="isDark ? 'text-lx-secondary text-glow-subtle' : 'text-lx-secondary'">
+                        <label class="block font-medium mb-1" :class="isDark ? 'text-lx-primary' : 'text-lx-secondary'">
               {{ t('settings.agents.nameLabel') }} <span class="text-lx-danger">*</span>
             </label>
             <LxInput
@@ -321,7 +321,7 @@ const {
             />
           </div>
           <div>
-                        <label class="block font-medium mb-1" :class="isDark ? 'text-lx-secondary text-glow-subtle' : 'text-lx-secondary'">
+                        <label class="block font-medium mb-1" :class="isDark ? 'text-lx-primary' : 'text-lx-secondary'">
               {{ t('settings.agents.modelLabel') }} <span class="text-lx-danger">*</span>
             </label>
             <!-- 基座模型：与输入框共用同一套分组下拉，替代原生 select 的系统外观 -->
@@ -338,7 +338,7 @@ const {
         </div>
 
         <div>
-          <label class="block font-medium mb-1" :class="isDark ? 'text-lx-secondary text-glow-subtle' : 'text-lx-secondary'">
+          <label class="block font-medium mb-1" :class="isDark ? 'text-lx-primary' : 'text-lx-secondary'">
             {{ t('settings.agents.descriptionLabel') }}
           </label>
           <LxInput
@@ -349,7 +349,7 @@ const {
         </div>
 
         <div>
-          <label class="block font-medium mb-1" :class="isDark ? 'text-lx-secondary text-glow-subtle' : 'text-lx-secondary'">
+          <label class="block font-medium mb-1" :class="isDark ? 'text-lx-primary' : 'text-lx-secondary'">
             {{ t('settings.agents.avatarLabel') }}
           </label>
           <LxInput
@@ -360,7 +360,7 @@ const {
         </div>
 
         <div>
-          <label class="block font-medium mb-1" :class="isDark ? 'text-lx-secondary text-glow-subtle' : 'text-lx-secondary'">
+          <label class="block font-medium mb-1" :class="isDark ? 'text-lx-primary' : 'text-lx-secondary'">
                         {{ t('settings.agents.promptLabel') }} <span class="text-lx-danger">*</span>
           </label>
           <LxInput
@@ -381,7 +381,7 @@ const {
             <label
               for="agent-delegatable-switch"
               class="block font-medium"
-              :class="isDark ? 'text-lx-secondary text-glow-subtle' : 'text-lx-secondary'"
+              :class="isDark ? 'text-lx-primary' : 'text-lx-secondary'"
             >
               {{ t('settings.agents.delegatableLabel') }}
             </label>
@@ -413,7 +413,7 @@ const {
         <!-- 工具分配模块 -->
         <div class="pt-1">
           <div class="flex items-center justify-between mb-1.5">
-            <label class="block font-medium" :class="isDark ? 'text-lx-secondary text-glow-subtle' : 'text-lx-secondary'">
+            <label class="block font-medium" :class="isDark ? 'text-lx-primary' : 'text-lx-secondary'">
                             {{ t('settings.agents.toolsLabel') }}
               <span class="font-normal ml-1 text-lx-muted">
                 {{ t('settings.agents.toolsCount', { selected: agentForm.toolList.length, total: availableTools.length }) }}
@@ -424,7 +424,7 @@ const {
                 type="button"
                 @click="selectAllAgentTools"
                 class="cursor-pointer"
-                :class="isDark ? 'text-lx-info hover:text-lx-info-hover text-glow-cyan' : 'text-lx-accent hover:text-lx-accent-hover'"
+                :class="isDark ? 'text-lx-primary hover:text-lx-accent-hover' : 'text-lx-accent hover:text-lx-accent-hover'"
               >
                                 {{ t('settings.agents.selectAll') }}
               </button>
@@ -478,7 +478,7 @@ const {
             type="button"
             @click="cancelAgentForm"
             class="px-3 py-1.5 rounded-xl border text-xs cursor-pointer transition"
-            :class="isDark ? 'border-lx-border-subtle hover:bg-lx-surface-hover text-lx-secondary text-glow-subtle' : 'border-lx-border-strong text-lx-muted hover:text-lx-secondary'"
+            :class="isDark ? 'border-lx-border-subtle hover:bg-lx-surface-hover text-lx-primary' : 'border-lx-border-strong text-lx-muted hover:text-lx-secondary'"
           >
                         {{ t('common.cancel') }}
           </button>

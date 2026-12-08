@@ -50,7 +50,7 @@ const {
 } = useCompactionTab();
 
 const cardClass = 'rounded-2xl border border-lx-border-subtle';
-const titleClass = 'text-xs font-semibold text-lx-primary-soft dark:text-glow-subtle';
+const titleClass = 'text-xs font-semibold text-lx-primary-soft dark:text-lx-primary';
 const hintClass = 'text-lx-fs-sm leading-relaxed text-lx-muted';
 const ghostBtnClass =
   'h-8 px-3 rounded-xl border text-xs font-medium transition cursor-pointer border-lx-border text-lx-secondary hover:bg-lx-surface-hover';

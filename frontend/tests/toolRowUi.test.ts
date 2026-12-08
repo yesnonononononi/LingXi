@@ -135,8 +135,6 @@ test('canExpandToolRow：编辑类工具未终结前不给展开（详情是按�
 });
 
 test('toolRowHeaderClass：不可展开的行没有「可点」的视觉暗示', () => {
-  // dark 基底不含 text-glow-*：光晕会继承进 truncate 子元素并被裁成矩形灰盒，
-  // 契约由 tests/processRowGlowClipping.test.cjs 守卫。
   assert.deepEqual(toolRowHeaderClass(tool(AgentToolName.ReadFile), true),
     ['text-lx-secondary', 'cursor-default']);
   assert.deepEqual(toolRowHeaderClass(tool(AgentToolName.EditFile), false),

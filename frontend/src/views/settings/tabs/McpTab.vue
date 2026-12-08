@@ -116,10 +116,10 @@ watch(isEditingOrAddingMcp, (editing) => {
     <div v-if="!isEditingOrAddingMcp" class="space-y-4">
       <div class="flex items-center justify-between">
         <div>
-                    <h4 class="text-base font-bold tracking-tight text-lx-primary dark:text-glow-white">
+                    <h4 class="text-base font-bold tracking-tight text-lx-primary">
             {{ t('settings.mcp.title') }}
           </h4>
-          <p class="text-xs text-lx-muted dark:text-glow-subtle mt-0.5">
+          <p class="text-xs text-lx-muted dark:text-lx-primary mt-0.5">
             {{ t('settings.mcp.subtitle') }}
           </p>
                 </div>
@@ -231,7 +231,7 @@ watch(isEditingOrAddingMcp, (editing) => {
       等于把后续的令牌化检查弄瞎。要改配色请改令牌，不要在模板里新写字面色阶。
     -->
     <div v-else class="space-y-4">
-      <h4 class="text-base font-bold tracking-tight text-lx-primary dark:text-glow-white">
+      <h4 class="text-base font-bold tracking-tight text-lx-primary">
                 {{ editingMcpId ? t('settings.mcp.editHeading') : t('settings.mcp.addHeading') }}
       </h4>
 

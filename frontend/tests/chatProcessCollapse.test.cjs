@@ -972,9 +972,7 @@ test('过程区行样式统一：终端描述与工具行同字号同色，深�
       for (const color of colors) {
         assert.equal(description.props.class.split(' ').includes(color), true, `终端描述必须与工具行同色：${color}`);
       }
-      // 发光不得挂在会被 overflow 裁剪的元素上：description 是 truncate 按钮，自身即
-      // overflow:hidden，text-shadow 会被裁成文字框大小的矩形灰盒（dark 模式实测缺陷）。
-      // 契约由 tests/processRowGlowClipping.test.cjs 统一守卫。
+      // 终端描述（truncate）不得引入 text-glow-* 或单独覆盖 [text-shadow:none]。
       assert.equal(
         description.props.class.split(' ').some(cls => cls.startsWith('text-glow-')),
         false,

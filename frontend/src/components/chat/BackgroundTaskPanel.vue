@@ -111,7 +111,7 @@ function openOutput(task: BackgroundTask): void {
 
 <style scoped>
 .background-tasks { margin-bottom: 12px; }
-button { cursor: pointer; font: inherit; text-shadow: inherit; }
+button { cursor: pointer; font: inherit; }
 button:focus-visible { outline: 2px solid var(--task-muted); outline-offset: 3px; }
 button:disabled { cursor: wait; opacity: .5; }
 svg { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }

@@ -101,7 +101,7 @@ const copyResult = (): void => {
         <!-- 箭头列恒定占位：读文件没有详情不渲染箭头，缺了这格图标会左移一格，与可展开行的图标列对不齐 -->
         <button v-if="expandable" type="button" class="shrink-0 cursor-pointer" :aria-expanded="expanded" :aria-label="t('chat.message.viewToolDetail', { category: resolveToolRenderName(tool.toolName) })" @click.stop="toggle">
         <svg
-          :class="['w-3.5 h-3.5 transition-transform duration-200 shrink-0', expanded ? 'rotate-90' : '', isDark ? 'text-lx-tertiary drop-shadow-[0_0_4px_color-mix(in_srgb,var(--lx-text-primary)_40%,transparent)]' : 'text-lx-muted']"
+          :class="['w-3.5 h-3.5 transition-transform duration-200 shrink-0', expanded ? 'rotate-90' : '', isDark ? 'text-lx-primary' : 'text-lx-muted']"
           fill="none"
           stroke="currentColor"
           viewBox="0 0 24 24"
@@ -113,7 +113,7 @@ const copyResult = (): void => {
         <ToolRowIcon :tool-name="tool.toolName" :category="meta?.category" :loading="tool.status === 'calling'" :is-dark="isDark" />
         <!-- 有目标路径/对象时（如读取/写入）：分类名 + 目标（文件类只显文件名，全路径进 tooltip） -->
         <template v-if="meta?.targetText">
-          <span class="font-normal shrink-0" :class="isDark ? 'text-lx-primary-soft text-glow-white font-medium' : 'text-lx-secondary'">{{ resolveToolRenderName(tool.toolName) }}</span>
+          <span class="font-normal shrink-0" :class="isDark ? 'text-lx-primary font-medium' : 'text-lx-secondary'">{{ resolveToolRenderName(tool.toolName) }}</span>
           <button
             type="button"
             :disabled="!canPreviewFile"

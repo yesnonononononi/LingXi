@@ -143,18 +143,18 @@ test('绘制：图标尺寸与配色统一（w-4 h-4 + 同一前景色，禁止�
       const className = String(svg.props.class);
       assert.match(className, /(^|\s)w-4(\s|,|$)/, `${toolName} 图标宽度必须 w-4`);
       assert.match(className, /(^|\s)h-4(\s|,|$)/, `${toolName} 图标高度必须 h-4`);
-      const tone = isDark ? 'text-lx-primary-soft' : 'text-lx-muted';
+      const tone = isDark ? 'text-lx-primary' : 'text-lx-muted';
       assert.match(className, new RegExp(tone), `${toolName} 图标前景色必须统一为 ${tone}`);
       assert.doesNotMatch(JSON.stringify(svg.props), /#[0-9a-fA-F]{3}/,
         `${toolName} 图标不得带死色值，否则深浅主题只有一种能看清`);
       for (const node of findAll(svg, node => node.tag === 'path')) {
         assert.equal(node.props.fill, undefined, `${toolName} 的 path 不得自带 fill`);
       }
-      shapes.add(className.split(/\s+/).filter(token => token && token !== tone
-        && !token.startsWith('drop-shadow-')).join(' '));
+      assert.doesNotMatch(className, /\bdrop-shadow-/, `${toolName} 图标不得带发光滤镜`);
+      shapes.add(className.split(/\s+/).filter(token => token && token !== tone).join(' '));
     }
   }
-  assert.equal(shapes.size, 1, '除前景色外，全部图标的尺寸/发光类名必须完全一致：' + [...shapes].join(' | '));
+  assert.equal(shapes.size, 1, '除前景色外，全部图标的尺寸类名必须完全一致：' + [...shapes].join(' | '));
 });
 
 test('绘制：不同种类的图形互不重样（复制粘贴图标必须变红）', async t => {

@@ -87,7 +87,7 @@ const toggleGroup = (group: ToolGroup): void => {
           >
             <path d="M838.116 732.779 877.7 693.195 511.979 327.549 146.3 693.195 185.883 732.779 512.003 406.652Z" />
           </svg>
-          <span class="font-medium truncate" :class="isDark ? 'text-lx-tertiary text-glow-subtle' : 'text-lx-tertiary'">
+          <span class="font-medium truncate" :class="isDark ? 'text-lx-primary' : 'text-lx-tertiary'">
             {{ group.label }}
           </span>
           <span class="text-lx-fs-2xs shrink-0 text-lx-faint">
@@ -114,7 +114,7 @@ const toggleGroup = (group: ToolGroup): void => {
               :class="[
                 compact ? 'p-1.5' : 'p-2.5',
                 modelValue.includes(tool.name)
-                  ? (isDark ? 'bg-lx-accent-soft border-lx-border-strong text-lx-primary text-glow-subtle' : 'bg-lx-accent-soft border-lx-accent-soft text-lx-accent')
+                  ? (isDark ? 'bg-lx-accent-soft border-lx-border-strong text-lx-primary' : 'bg-lx-accent-soft border-lx-accent-soft text-lx-accent')
                   : (isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-tertiary hover:border-lx-border-subtle' : 'bg-lx-canvas-subtle/80 border-lx-border-subtle text-lx-secondary hover:border-lx-border-strong')
               ]"
               @click="toggleTool(tool.name)"

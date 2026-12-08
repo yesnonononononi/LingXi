@@ -65,12 +65,12 @@ const emit = defineEmits<{
             </div>
             <div>
               <div class="flex items-center gap-2">
-                <h3 class="font-semibold text-sm dark:text-lx-primary dark:text-glow-white">{{ t('chat.subSessions.title') }}</h3>
+                <h3 class="font-semibold text-sm dark:text-lx-primary">{{ t('chat.subSessions.title') }}</h3>
                 <span :class="['text-lx-fs-sm px-2 py-0.5 rounded-full font-mono font-medium', isDark ? 'bg-lx-info/15 text-lx-info border border-lx-info/30' : 'bg-lx-accent-soft text-lx-accent border border-lx-accent-soft']">
                   {{ t('chat.subSessions.count', { count: subSessions.length }) }}
                 </span>
               </div>
-              <p class="text-xs text-lx-muted dark:text-lx-muted dark:text-glow-subtle mt-0.5">
+              <p class="text-xs text-lx-muted dark:text-lx-primary mt-0.5">
                 {{ t('chat.subSessions.desc') }}
               </p>
             </div>

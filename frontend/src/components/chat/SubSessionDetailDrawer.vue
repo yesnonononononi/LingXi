@@ -214,13 +214,13 @@ const getToolDiffStat = (tc: ToolCallTrace): { plusLines?: number; minusLines?: 
             </div>
             <div class="min-w-0">
               <div class="flex items-center gap-2">
-                <h3 class="min-w-0 font-semibold text-sm truncate dark:text-lx-primary dark:text-glow-white">{{ displayAgentName }}</h3>
+                <h3 class="min-w-0 font-semibold text-sm truncate dark:text-lx-primary">{{ displayAgentName }}</h3>
                 <SessionContextUsage :session="subSession" :isDark="isDark" />
                 <span :class="['text-lx-fs-sm px-2 py-0.5 rounded-full font-mono font-medium', isDark ? 'bg-lx-info/15 text-lx-info border border-lx-info/30' : 'bg-lx-accent-soft text-lx-accent border border-lx-accent-soft']">
                   {{ t('chat.subSession.sessionLabel', { id: subSession?.id ?? '' }) }}
                 </span>
               </div>
-              <p class="text-xs text-lx-muted dark:text-lx-muted dark:text-glow-subtle truncate mt-0.5">
+              <p class="text-xs text-lx-muted dark:text-lx-primary truncate mt-0.5">
                 {{ subSession?.name || subSession?.task || t('chat.subSession.fallbackName') }}
               </p>
             </div>

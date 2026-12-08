@@ -52,7 +52,7 @@ const {
   <div class="space-y-4" @click="closeGeneralDropdowns">
     <!-- 主题选项 -->
     <section>
-      <div class="text-xs font-semibold text-lx-primary-soft dark:text-glow-subtle mb-2.5 tracking-wide">{{ t('settings.general.theme') }}</div>
+      <div class="text-xs font-semibold text-lx-primary-soft dark:text-lx-primary mb-2.5 tracking-wide">{{ t('settings.general.theme') }}</div>
       <div class="grid grid-cols-3 gap-2.5">
         <!-- 浅色 -->
         <button
@@ -227,7 +227,7 @@ const {
       <!-- 字体大小 -->
       <div class="flex items-center justify-between gap-4 px-4 py-3.5">
         <div class="flex flex-col min-w-0">
-          <label for="general-font-scale" class="text-xs font-medium text-lx-primary-soft dark:text-glow-subtle">{{ t('settings.general.fontScale') }}</label>
+          <label for="general-font-scale" class="text-xs font-medium text-lx-primary-soft dark:text-lx-primary">{{ t('settings.general.fontScale') }}</label>
           <span class="text-lx-fs-sm text-lx-muted mt-0.5">{{ t('settings.general.fontScaleDesc') }}</span>
         </div>
         <div class="w-36 shrink-0">
@@ -244,7 +244,7 @@ const {
 
       <!-- 语言 -->
       <div class="flex items-center justify-between gap-4 px-4 py-3.5 border-t border-lx-border-faint">
-        <label for="general-language" class="text-xs font-medium text-lx-primary-soft dark:text-glow-subtle">{{ t('settings.general.language') }}</label>
+        <label for="general-language" class="text-xs font-medium text-lx-primary-soft dark:text-lx-primary">{{ t('settings.general.language') }}</label>
         <div class="w-36 shrink-0">
           <SettingsSelect
             id="general-language"
@@ -259,7 +259,7 @@ const {
       <!-- 通知提示音：只影响自绘通知卡片，Web 端没有桌面通知所以选了也不会响 -->
       <div class="flex items-center justify-between gap-4 px-4 py-3.5 border-t border-lx-border-faint">
         <div class="flex flex-col min-w-0">
-          <label for="general-notify-sound" class="text-xs font-medium text-lx-primary-soft dark:text-glow-subtle">{{ t('settings.general.notifySound') }}</label>
+          <label for="general-notify-sound" class="text-xs font-medium text-lx-primary-soft dark:text-lx-primary">{{ t('settings.general.notifySound') }}</label>
           <span class="text-lx-fs-sm text-lx-muted mt-0.5">{{ t('settings.general.notifySoundDesc') }}</span>
         </div>
         <div class="w-36 shrink-0">
@@ -278,7 +278,7 @@ const {
     <section class="rounded-2xl border border-lx-border-subtle p-4">
       <div class="flex items-start justify-between gap-4 mb-3">
         <div class="flex flex-col min-w-0">
-          <label for="general-api-base-url" class="text-xs font-medium text-lx-primary-soft dark:text-glow-subtle">{{ t('settings.general.apiBaseUrl') }}</label>
+          <label for="general-api-base-url" class="text-xs font-medium text-lx-primary-soft dark:text-lx-primary">{{ t('settings.general.apiBaseUrl') }}</label>
           <span class="text-lx-fs-sm text-lx-muted mt-0.5">{{ t('settings.general.apiBaseUrlDesc') }}</span>
         </div>
         <button

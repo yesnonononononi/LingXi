@@ -67,7 +67,7 @@ function toggle() { emit('update:expanded', !props.expanded); if (!props.expande
 </template>
 
 <style scoped>
-button { cursor: pointer; font: inherit; color: inherit; text-shadow: inherit; }
+button { cursor: pointer; font: inherit; color: inherit; }
 button:disabled { opacity: .5; cursor: wait; }
 .checklist-header { display: flex; align-items: center; gap: 10px; color: var(--task-muted); margin-bottom: 12px; }
 .checklist-header > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--task-ink); }

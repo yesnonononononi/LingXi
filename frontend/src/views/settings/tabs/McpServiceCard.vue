@@ -113,7 +113,7 @@ const failureReason = computed(() => (
     <template #header>
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <span
-          class="min-w-0 max-w-full truncate text-sm font-semibold text-lx-primary dark:text-glow-subtle"
+          class="min-w-0 max-w-full truncate text-sm font-semibold text-lx-primary"
           :title="item.name"
         >
           {{ item.name }}

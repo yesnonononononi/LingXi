@@ -127,14 +127,14 @@ const handleSave = () => {
       <h3 class="text-base font-semibold flex items-center gap-2.5">
         <svg
           class="w-5 h-5 transition-transform"
-          :class="isDark ? 'text-lx-primary drop-shadow-[0_0_8px_color-mix(in_srgb,var(--lx-text-primary)_60%,transparent)]' : 'text-lx-secondary'"
+          :class="isDark ? 'text-lx-primary' : 'text-lx-secondary'"
           fill="none"
           stroke="currentColor"
           viewBox="0 0 24 24"
         >
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
         </svg>
-        <span :class="isDark ? 'text-lx-primary text-glow-white tracking-wide' : 'text-lx-primary'">{{ t('chat.workspace.title') }}</span>
+        <span :class="isDark ? 'text-lx-primary tracking-wide' : 'text-lx-primary'">{{ t('chat.workspace.title') }}</span>
       </h3>
       <button
         @click="emit('close')"
@@ -176,7 +176,7 @@ const handleSave = () => {
           </div>
           <span
             class="text-sm font-medium transition"
-            :class="isDark ? 'text-lx-primary text-glow-white' : 'text-lx-primary'"
+            :class="isDark ? 'text-lx-primary' : 'text-lx-primary'"
           >
             {{ t('chat.workspace.clickSelect') }}
           </span>
@@ -204,7 +204,7 @@ const handleSave = () => {
               </div>
               <div class="truncate min-w-0">
                 <div class="text-lx-fs-sm text-lx-muted">{{ t('chat.workspace.detectedName') }}</div>
-                <div class="font-semibold text-sm truncate mt-0.5" :class="isDark ? 'text-lx-primary text-glow-white' : 'text-lx-primary'">
+                <div class="font-semibold text-sm truncate mt-0.5" :class="isDark ? 'text-lx-primary' : 'text-lx-primary'">
                   {{ detectedProjectName }}
                 </div>
                 <div class="text-lx-fs-sm truncate font-mono text-lx-muted mt-0.5" :title="pathInput">

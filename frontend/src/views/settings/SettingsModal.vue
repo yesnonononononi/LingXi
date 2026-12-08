@@ -141,7 +141,7 @@ const panelClass = computed(() =>
     <!-- Header -->
     <SlotOutlet name="settings.modal.header" kind="single" :owner="{ activeTab, isDark }">
       <div :class="['flex items-center justify-between pb-4 border-b shrink-0', 'border-lx-border-faint']" data-slot="settings-modal-header">
-        <h3 class="text-base font-bold tracking-tight text-lx-primary dark:text-glow-white">{{ t('settings.title') }}</h3>
+        <h3 class="text-base font-bold tracking-tight text-lx-primary">{{ t('settings.title') }}</h3>
         <!--
           唯一关闭入口。遮罩点击与 Esc 键**刻意不**关闭面板：设置项跨多个 Tab、易误触，
           误关会打断正在填写的表单；关闭必须是一次显式点击。改动请先看 tests/settingsModalClose.test.cjs。
@@ -174,7 +174,7 @@ const panelClass = computed(() =>
           :class="[
             'shrink-0 w-auto sm:w-full whitespace-nowrap flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer text-left',
             activeTab === 'profile'
-              ? (isDark ? 'text-lx-primary font-medium dark:text-glow-subtle' : 'text-lx-primary font-semibold')
+              ? (isDark ? 'text-lx-primary font-medium' : 'text-lx-primary font-semibold')
               : (isDark ? 'text-lx-muted hover:text-lx-secondary hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover')
           ]"
         >
@@ -191,7 +191,7 @@ const panelClass = computed(() =>
           :class="[
             'shrink-0 w-auto sm:w-full whitespace-nowrap flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer text-left',
             activeTab === 'general'
-              ? (isDark ? 'text-lx-primary font-medium dark:text-glow-subtle' : 'text-lx-primary font-semibold')
+              ? (isDark ? 'text-lx-primary font-medium' : 'text-lx-primary font-semibold')
               : (isDark ? 'text-lx-muted hover:text-lx-secondary hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover')
           ]"
         >
@@ -225,7 +225,7 @@ const panelClass = computed(() =>
           :class="[
             'shrink-0 w-auto sm:w-full whitespace-nowrap flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer text-left',
             activeTab === 'plugins'
-              ? (isDark ? 'text-lx-primary font-medium dark:text-glow-subtle' : 'text-lx-primary font-semibold')
+              ? (isDark ? 'text-lx-primary font-medium' : 'text-lx-primary font-semibold')
               : (isDark ? 'text-lx-muted hover:text-lx-secondary hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover')
           ]"
         >
@@ -242,7 +242,7 @@ const panelClass = computed(() =>
           :class="[
             'shrink-0 w-auto sm:w-full whitespace-nowrap flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer text-left',
             activeTab === 'models' || activeTab === 'compaction'
-              ? (isDark ? 'text-lx-primary font-medium dark:text-glow-subtle' : 'text-lx-primary font-semibold')
+              ? (isDark ? 'text-lx-primary font-medium' : 'text-lx-primary font-semibold')
               : (isDark ? 'text-lx-muted hover:text-lx-secondary hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover')
           ]"
         >
@@ -261,7 +261,7 @@ const panelClass = computed(() =>
           :class="[
             'shrink-0 w-auto sm:w-full whitespace-nowrap flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer text-left',
             activeTab === 'agents'
-              ? (isDark ? 'text-lx-primary font-medium dark:text-glow-subtle' : 'text-lx-primary font-semibold')
+              ? (isDark ? 'text-lx-primary font-medium' : 'text-lx-primary font-semibold')
               : (isDark ? 'text-lx-muted hover:text-lx-secondary hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover')
           ]"
         >
@@ -278,7 +278,7 @@ const panelClass = computed(() =>
           :class="[
             'shrink-0 w-auto sm:w-full whitespace-nowrap flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer text-left',
             activeTab === 'teams'
-              ? (isDark ? 'text-lx-primary font-medium dark:text-glow-subtle' : 'text-lx-primary font-semibold')
+              ? (isDark ? 'text-lx-primary font-medium' : 'text-lx-primary font-semibold')
               : (isDark ? 'text-lx-muted hover:text-lx-secondary hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover')
           ]"
         >
@@ -295,7 +295,7 @@ const panelClass = computed(() =>
           :class="[
             'shrink-0 w-auto sm:w-full whitespace-nowrap flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer text-left',
             activeTab === 'mcp'
-              ? (isDark ? 'text-lx-primary font-medium dark:text-glow-subtle' : 'text-lx-primary font-semibold')
+              ? (isDark ? 'text-lx-primary font-medium' : 'text-lx-primary font-semibold')
               : (isDark ? 'text-lx-muted hover:text-lx-secondary hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover')
           ]"
         >
@@ -321,7 +321,7 @@ const panelClass = computed(() =>
           :class="[
             'shrink-0 w-auto sm:w-full whitespace-nowrap flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer text-left',
             activeTab === 'data'
-              ? (isDark ? 'text-lx-primary font-medium dark:text-glow-subtle' : 'text-lx-primary font-semibold')
+              ? (isDark ? 'text-lx-primary font-medium' : 'text-lx-primary font-semibold')
               : (isDark ? 'text-lx-muted hover:text-lx-secondary hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover')
           ]"
         >
@@ -339,7 +339,7 @@ const panelClass = computed(() =>
           :class="[
             'shrink-0 w-auto sm:w-full whitespace-nowrap flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer text-left',
             activeTab === 'remote'
-              ? (isDark ? 'text-lx-primary font-medium dark:text-glow-subtle' : 'text-lx-primary font-semibold')
+              ? (isDark ? 'text-lx-primary font-medium' : 'text-lx-primary font-semibold')
               : (isDark ? 'text-lx-muted hover:text-lx-secondary hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover')
           ]"
         >
@@ -368,7 +368,7 @@ const panelClass = computed(() =>
           :class="[
             'shrink-0 w-auto sm:w-full whitespace-nowrap flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer text-left',
             activeTab === 'about'
-              ? (isDark ? 'text-lx-primary font-medium dark:text-glow-subtle' : 'text-lx-primary font-semibold')
+              ? (isDark ? 'text-lx-primary font-medium' : 'text-lx-primary font-semibold')
               : (isDark ? 'text-lx-muted hover:text-lx-secondary hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover')
           ]"
         >
@@ -389,7 +389,7 @@ const panelClass = computed(() =>
           :class="[
             'shrink-0 w-auto sm:w-full whitespace-nowrap flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer text-left',
             activeTab === tab.key
-              ? 'text-lx-primary font-semibold dark:text-glow-subtle'
+              ? 'text-lx-primary font-semibold'
               : 'text-lx-secondary hover:text-lx-primary hover:bg-lx-surface-hover'
           ]"
         >

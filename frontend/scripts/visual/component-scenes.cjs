@@ -1135,7 +1135,7 @@ const DARK_EXPECT_TOKENS = {
     borderTopColor: STRUCTURAL.currentColor,
     borderBottomColor: STRUCTURAL.currentColor,
     boxShadow: STRUCTURAL.none,
-    textShadow: skip('标题带 dark:text-glow-white 发光特效，属 GLOW 类，按规格书不许改也不纳入色值断言'),
+    textShadow: STRUCTURAL.none,
   },
   atRow: {
     color: skip('行容器文字色继承自场景外壳，不代表组件自身取色'),
@@ -1151,7 +1151,7 @@ const DARK_EXPECT_TOKENS = {
     borderTopColor: STRUCTURAL.currentColor,
     borderBottomColor: STRUCTURAL.currentColor,
     boxShadow: STRUCTURAL.none,
-    textShadow: skip('名字带 dark: text-glow-white 发光特效（GLOW 类，原样保留）'),
+    textShadow: STRUCTURAL.none,
   },
   atDesc: {
     color: '--lx-text-muted',

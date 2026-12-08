@@ -62,7 +62,7 @@ const toggle = (): void => {
       class="font-medium flex items-center gap-1.5 cursor-pointer transition select-none py-0.5 text-left text-lx-muted hover:text-lx-secondary"
     >
       <svg
-        :class="['w-3 h-3 transition-transform duration-200 shrink-0', isExpanded ? 'rotate-90' : '', isDark ? 'text-lx-tertiary drop-shadow-[0_0_4px_color-mix(in_srgb,var(--lx-text-primary)_40%,transparent)]' : 'text-lx-muted']"
+        :class="['w-3 h-3 transition-transform duration-200 shrink-0', isExpanded ? 'rotate-90' : '', isDark ? 'text-lx-primary' : 'text-lx-muted']"
         fill="none"
         stroke="currentColor"
         viewBox="0 0 24 24"

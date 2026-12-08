@@ -4,9 +4,8 @@
   color: var(--task-ink); font-size: var(--lx-font-size-lg); line-height: 20px;
 }
 .task-progress-surface[data-theme='dark'] {
-  --task-bg: var(--lx-canvas); --task-border: var(--lx-border-subtle); --task-ink: var(--lx-text-primary-soft); --task-muted: var(--lx-text-muted);
+  --task-bg: var(--lx-canvas); --task-border: var(--lx-border-subtle); --task-ink: var(--lx-text-primary); --task-muted: var(--lx-text-muted);
   --task-hover: var(--lx-surface-hover); --task-delete: var(--lx-text-faint); --task-delete-hover: var(--lx-text-primary);
-  text-shadow: 0 0 7px color-mix(in srgb, var(--lx-text-primary) 16%, transparent);
 }
 .task-progress-surface [data-slot="checklist"],
 .task-progress-surface[data-slot="checklist"] {
@@ -32,7 +31,7 @@
 .task-progress-surface .task-pill {
   display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-height: 36px;
   border: 1px solid var(--task-border); border-radius: 999px; padding: 7px 14px;
-  background: var(--task-bg); color: var(--task-ink); font: inherit; text-shadow: inherit; cursor: pointer;
+  background: var(--task-bg); color: var(--task-ink); font: inherit; cursor: pointer;
   -webkit-backdrop-filter: var(--task-backdrop, none);
   backdrop-filter: var(--task-backdrop, none);
 }

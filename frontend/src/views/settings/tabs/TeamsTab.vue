@@ -106,10 +106,10 @@ const {
     <div v-if="!isEditingOrAddingTeam" class="space-y-4">
       <div class="flex items-center justify-between">
         <div>
-                    <h4 class="text-base font-bold tracking-tight text-lx-primary dark:text-glow-white">
+                    <h4 class="text-base font-bold tracking-tight text-lx-primary">
             {{ t('settings.teams.title') }}
           </h4>
-          <p class="text-xs text-lx-muted dark:text-glow-subtle mt-0.5">
+          <p class="text-xs text-lx-muted dark:text-lx-primary mt-0.5">
             {{ t('settings.teams.subtitle') }}
           </p>
         </div>
@@ -170,7 +170,7 @@ const {
                   class="w-5 h-5 rounded-full flex items-center justify-center text-xs leading-none shrink-0 select-none"
                   :class="isDark ? 'bg-lx-surface-hover' : 'bg-lx-surface-active/80'"
                 >{{ team.avatar }}</span>
-                <span class="text-sm font-semibold text-lx-primary dark:text-glow-subtle">
+                <span class="text-sm font-semibold text-lx-primary">
                   {{ team.name }}
                 </span>
                 <!-- 管理者徽章 -->
@@ -276,10 +276,10 @@ const {
     <div v-else class="space-y-4">
       <div class="flex items-center justify-between border-b pb-3" :class="isDark ? 'border-lx-border-subtle' : 'border-lx-border'">
         <div>
-          <h4 class="text-base font-bold tracking-tight text-lx-primary dark:text-glow-white">
+          <h4 class="text-base font-bold tracking-tight text-lx-primary">
                         {{ editingTeamId ? t('settings.teams.editHeading', { name: teamForm.name || t('settings.teams.unnamedTeam') }) : t('settings.teams.addHeading') }}
           </h4>
-          <p class="text-xs text-lx-muted dark:text-glow-subtle mt-0.5">
+          <p class="text-xs text-lx-muted dark:text-lx-primary mt-0.5">
             {{ t('settings.teams.formSubtitle') }}
           </p>
         </div>

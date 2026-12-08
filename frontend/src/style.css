@@ -241,47 +241,6 @@ html.light, body.light {
   scrollbar-color: var(--lx-scrollbar-thumb) transparent;
 }
 
-/* ================= 极客发光字体 (Glow Text) 规范 ================= */
-/* 发光色统一由 --lx-text-primary 提亮（暗色即白、亮色即深），换肤后光晕跟着主题走。 */
-/* 1. 柔和冷银微光 (用于普通文本、正文、思维链叙述，清晰不发虚) */
-.text-glow-subtle {
-  text-shadow: 0 0 8px color-mix(in srgb, var(--lx-text-primary) 35%, transparent),
-    0 0 16px color-mix(in srgb, var(--lx-text-primary) 15%, transparent);
-}
-
-/* 2. 亮白微光 (用于标题、重要高亮) */
-.text-glow-white {
-  text-shadow: 0 0 8px color-mix(in srgb, var(--lx-text-primary) 65%, transparent),
-    0 0 20px color-mix(in srgb, var(--lx-text-primary) 30%, transparent);
-}
-
-/* 3. 科技青蓝发光 (用于"思考中..."、步骤状态，灵动醒目) */
-.text-glow-cyan {
-  text-shadow: 0 0 8px color-mix(in srgb, var(--lx-info) 70%, transparent),
-    0 0 18px color-mix(in srgb, var(--lx-info) 35%, transparent);
-}
-
-/* 4. 冰蓝轻光 (用于 Thought for 标题) */
-.text-glow-blue {
-  text-shadow: 0 0 6px color-mix(in srgb, var(--lx-accent) 65%, transparent),
-    0 0 14px color-mix(in srgb, var(--lx-accent) 30%, transparent);
-}
-
-/* 5. 呼吸脉冲光晕 (纯净亮白发光，用于流式思考进行态) */
-@keyframes glow-pulse {
-  0%, 100% {
-    text-shadow: 0 0 6px color-mix(in srgb, var(--lx-text-primary) 45%, transparent),
-      0 0 14px color-mix(in srgb, var(--lx-text-primary) 20%, transparent);
-  }
-  50% {
-    text-shadow: 0 0 12px color-mix(in srgb, var(--lx-text-primary) 95%, transparent),
-      0 0 24px color-mix(in srgb, var(--lx-text-primary) 55%, transparent);
-  }
-}
-
-.animate-glow-pulse {
-  animation: glow-pulse 2s infinite ease-in-out;
-}
 
 /* DeepThink 深度思考面板斜纹背景背景图（提亮色取 text-primary，明暗各自成立） */
 .deepthink-striped-bg {

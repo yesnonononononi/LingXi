@@ -701,8 +701,8 @@ app.whenReady().then(async () => {
         assert.equal(await evaluate('document.querySelector(".sub-panel-shell")?.textContent.includes("真实子会话轨迹")'), true, '面板必须显示所选子会话轨迹');
         assert.equal(await evaluate('document.querySelectorAll("button[title=展开子代理协作轨迹与选项]").length'), 0, '原悬浮入口应移除');
         if (theme === 'dark') {
-          assert.equal(await evaluate('document.querySelectorAll("path.branched-menu-active-glow").length'), 2, '选中连线同时经过父会话和子代理');
-          assert.match(await evaluate('getComputedStyle(document.querySelector("path.branched-menu-active-glow")).transitionProperty'), /stroke-dashoffset/);
+          assert.equal(await evaluate('document.querySelectorAll("path.branched-menu-active-path").length'), 2, '选中连线同时经过父会话和子代理');
+          assert.match(await evaluate('getComputedStyle(document.querySelector("path.branched-menu-active-path")).transitionProperty'), /stroke-dashoffset/);
         }
         await fs.writeFile(path.join(logDir, 'sub-sessions-' + theme + '.png'), (await window.webContents.capturePage()).toPNG());
       }
