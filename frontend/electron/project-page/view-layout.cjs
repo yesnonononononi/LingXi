@@ -56,6 +56,27 @@ function reparentView(state, tab, parent) {
 function applyLayout(ctx, state) {
   const scale = state.host.getZoomFactor();
   const [width, height] = state.window.getContentSize();
+  const fullscreenTab = state.fullscreenTabId ? state.tabs.get(state.fullscreenTabId) : null;
+  if (fullscreenTab) {
+    if (ctx.offstageHost && !ctx.offstageHost.isDestroyed() && ctx.offstageHost.isVisible()) {
+      ctx.offstageHost.hide();
+    }
+    if (state.bookmarksView) {
+      destroyBookmarksOverlay(state);
+      sendBookmarksAction(state, 'close');
+    }
+    for (const tab of state.tabs.values()) {
+      tab.offstage = false;
+      reparentView(state, tab, state.window);
+      if (tab === fullscreenTab) {
+        tab.view.setBounds({x: 0, y: 0, width, height});
+        tab.view.setVisible(true);
+      } else {
+        tab.view.setVisible(false);
+      }
+    }
+    return;
+  }
   const rect = state.layout?.bounds ?? {x: 0, y: 0, width: 0, height: 0};
   const panelVisible = Boolean(state.layout?.visible);
   const x = Math.max(0, Math.min(width, Math.round(rect.x * scale)));

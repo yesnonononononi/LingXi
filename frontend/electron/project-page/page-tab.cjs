@@ -23,6 +23,7 @@ function clearTimer(tab) {
 /** 销毁单个标签：取消等待者、摘视图、关网页实例。 */
 function destroyTab(ctx, state, tab) {
   state.tabs.delete(tab.id);
+  if (state.fullscreenTabId === tab.id) state.fullscreenTabId = '';
   if (tab.contents && tab.contents.id !== undefined) {
     ctx.tabsByContentsId.delete(tab.contents.id);
   }
@@ -48,6 +49,7 @@ function destroyTabs(ctx, state) {
   destroyBookmarksOverlay(state);
   for (const tab of [...state.tabs.values()]) destroyTab(ctx, state, tab);
   state.activeTabId = '';
+  state.fullscreenTabId = '';
 }
 
 /** 释放整个会话状态（主窗口销毁或主框架整体导航时）。 */
@@ -55,6 +57,11 @@ function release(ctx, state) {
   destroyTabs(ctx, state);
   state.host.removeListener('destroyed', state.release);
   state.host.removeListener('did-start-navigation', state.hostNavigation);
+  if (state.window && typeof state.window.removeListener === 'function') {
+    state.window.removeListener('resize', state.windowFullscreenSync);
+    state.window.removeListener('enter-full-screen', state.windowFullscreenSync);
+    state.window.removeListener('leave-full-screen', state.windowLeaveFullscreen);
+  }
   ctx.states.delete(state.key);
 }
 
@@ -63,11 +70,22 @@ function getState(ctx, window) {
   let state = ctx.states.get(window.webContents.id);
   if (!state) {
     const host = window.webContents;
-    state = {key: host.id, window, host, generation: 0, revision: 0, closed: true, ensureOpenSent: false, tabs: new Map(), activeTabId: '', layout: null};
+    state = {key: host.id, window, host, generation: 0, revision: 0, closed: true, ensureOpenSent: false, tabs: new Map(), activeTabId: '', fullscreenTabId: '', layout: null};
     state.release = () => release(ctx, state);
     state.hostNavigation = (_event, _url, inPlace, mainFrame) => { if (mainFrame && !inPlace) release(ctx, state); };
+    state.windowFullscreenSync = () => { if (state.fullscreenTabId) applyLayout(ctx, state); };
+    state.windowLeaveFullscreen = () => {
+      if (!state.fullscreenTabId) return;
+      state.fullscreenTabId = '';
+      applyLayout(ctx, state);
+    };
     host.once('destroyed', state.release);
     host.on('did-start-navigation', state.hostNavigation);
+    if (typeof window.on === 'function') {
+      window.on('resize', state.windowFullscreenSync);
+      window.on('enter-full-screen', state.windowFullscreenSync);
+      window.on('leave-full-screen', state.windowLeaveFullscreen);
+    }
     ctx.states.set(host.id, state);
   }
   return state;
@@ -279,8 +297,26 @@ function createTab(ctx, state, {url, background = false, options, ownerSessionId
     if (tab.loadState === 'loading') { clearTimer(tab); tab.loadState = 'stopped'; }
     send();
   });
+  contents.on('enter-html-full-screen', () => {
+    if (!current()) return;
+    state.fullscreenTabId = tab.id;
+    if (state.activeTabId !== tab.id) {
+      state.activeTabId = tab.id;
+      send();
+    } else {
+      applyLayout(ctx, state);
+    }
+  });
+  contents.on('leave-html-full-screen', () => {
+    if (!current() || state.fullscreenTabId !== tab.id) return;
+    state.fullscreenTabId = '';
+    applyLayout(ctx, state);
+  });
   contents.on('did-fail-load', (_event, code, description, _url, mainFrame) => { if (mainFrame && code !== -3) fail(code, description); });
-  contents.on('render-process-gone', (_event, details) => fail(0, `网页进程已退出: reason=${details.reason}`));
+  contents.on('render-process-gone', (_event, details) => {
+    if (state.fullscreenTabId === tab.id) state.fullscreenTabId = '';
+    fail(0, `网页进程已退出: reason=${details.reason}`);
+  });
   contents.setWindowOpenHandler(details => {
     if (!current()) return {action: 'deny'};
     try {

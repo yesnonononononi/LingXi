@@ -19,13 +19,13 @@ const WEB_REQUEST_NO_BODY = 'webRequest 通道不提供响应体（CDP Network �
 /**
  * 建立（或复用）远程内容专用分区，并把 webRequest 采集挂上去。
  *
- * <p>分区只建一次：权限一律拒绝、下载一律拦截，与主页面的能力彻底隔离。</p>
+ * <p>仅放行网页全屏权限，其余权限一律拒绝、下载一律拦截，与主页面的能力彻底隔离。</p>
  */
 function ensurePreviewSession(ctx) {
   if (ctx.previewSession) return ctx.previewSession;
   const previewSession = ctx.deps.session.fromPartition(PARTITION);
-  previewSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
-  previewSession.setPermissionCheckHandler(() => false);
+  previewSession.setPermissionRequestHandler((_contents, permission, callback) => callback(permission === 'fullscreen'));
+  previewSession.setPermissionCheckHandler((_contents, permission) => permission === 'fullscreen');
   previewSession.on('will-download', event => event.preventDefault());
   if (previewSession.webRequest && typeof previewSession.webRequest.onBeforeRequest === 'function') {
     previewSession.webRequest.onBeforeRequest((details, callback) => {
