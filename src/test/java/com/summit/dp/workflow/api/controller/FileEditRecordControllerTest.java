@@ -45,6 +45,36 @@ class FileEditRecordControllerTest {
         assertThrows(ClientException.class, () -> controller(newRecordManager()).diff("e1", "missing"));
     }
 
+    /**
+     * 卡片正文要的是「这一次调用改了什么」，不是「到这条记录为止累计改了什么」。
+     *
+     * <p>同一个文件改两次时两者必然不同：累计口径会把第一次的改动也带上，
+     * 于是第二条卡片头部的 {@code +N −M} 与正文就对不上 —— 这正是要修的缺陷。
+     */
+    @Test
+    void patchForwardsOnlyThatOneEdit() {
+        FileRecordManager records = newRecordManager();
+        Serializable first = records.record("e1", "t1", draft(BASELINE, "second\n"));
+        Serializable second = records.record("e1", "t1", draft("second\n", "third\n"));
+        FileEditRecordController controller = controller(records);
+
+        String firstPatch = controller.patch("e1", String.valueOf(first)).getData().unifiedDiff();
+        String secondPatch = controller.patch("e1", String.valueOf(second)).getData().unifiedDiff();
+
+        // 各自的差异只含自己那一步：第一条是 alpha→second，第二条是 second→third。
+        assertTrue(firstPatch.contains("-alpha") && firstPatch.contains("+second"), firstPatch);
+        assertTrue(secondPatch.contains("-second") && secondPatch.contains("+third"), secondPatch);
+        assertFalse(secondPatch.contains("alpha"), "第二条不重放到基线: " + secondPatch);
+        // 累计口径相反：到第二条为止仍从基线算起，第一步的删除留在里面。
+        String accumulated = controller.diff("e1", String.valueOf(second)).getData().unifiedDiff();
+        assertTrue(accumulated.contains("-alpha"), accumulated);
+    }
+
+    @Test
+    void patchOfUnknownRecordIsRejected() {
+        assertThrows(ClientException.class, () -> controller(newRecordManager()).patch("e1", "missing"));
+    }
+
     /** 按文件名取最新：定位由作用域解析，控制器只转发路径与业务结果。 */
     @Test
     void latestForwardsTheNewestDiffOfThatFile() {

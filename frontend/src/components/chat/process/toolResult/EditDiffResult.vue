@@ -2,33 +2,81 @@
 /**
  * 文件编辑结果渲染器：行级 diff。
  *
- * <p>文本取自工具入参（`oldText` / `newText`，整文件写入取 `content`），行号取自后端随事件
- * 下发的区间，比较与行号推进全在 `utils/fileMutationDiff` 里做一次 —— 因此流式过程中零请求，
- * 也不会把全文塞进事件流；正文的增删与卡片头部后端的 `+N/−M` 同口径，不再自相矛盾。</p>
+ * <p>数据分两路，取决于这次调用能不能从入参自证：
+ * <ul>
+ *   <li>`edit_file` 与 `write_file(CREATE)`：两侧文本都在入参里（新建没有旧侧），本地比较即可，
+ *       流式过程中零请求。</li>
+ *   <li>`write_file(OVERRIDE / PREPEND / APPEND)`：旧内容从来不在入参里，本地渲染只能画出
+ *       「整份文件全绿」—— 改一行、甚至内容原样写回都会铺满整份文件，与卡片头部由后端算出的
+ *       `+N −M` 自相矛盾。改为按记录标识现取那一次改动的真实差异（后端登记时就算好了）。</li>
+ * </ul>
+ * 行号与增删口径全在 `utils/fileMutationDiff` 里做一次，正文与头部统计同源。</p>
  *
- * <p>没有可渲染的编辑文本时退回文本兜底 —— 失败态、以及历史消息只带行数不带正文的情况
- * 都走这里，绝不伪造空 diff。改动过大时只给说明，逐行内容去文件预览看。</p>
+ * <p>取数只在展开后发生一次，且按 `recordId` 缓存；取不到就只给说明，绝不画假正文。</p>
  */
-import {computed} from 'vue';
+import {computed, ref, watch} from 'vue';
 import type {ToolResultRenderContext} from './toolResultRenderers';
 import {isFileMutationTool} from '../../../../utils/toolMeta';
-import {buildMutationDiff} from '../../../../utils/fileMutationDiff';
+import {
+  buildMutationDiff,
+  buildPatchDiff,
+  needsPatchFetch,
+  type MutationDiff,
+} from '../../../../utils/fileMutationDiff';
+import {FileEditDiffAPI} from '../../../../services/fileEditDiff';
 import {t} from '../../../../i18n';
 import TextResult from './TextResult.vue';
 
 const props = defineProps<ToolResultRenderContext>();
 
-const diff = computed(() => (isFileMutationTool(props.tool.toolName)
+const local = computed(() => (isFileMutationTool(props.tool.toolName)
   ? buildMutationDiff({
     toolName: props.tool.toolName,
     query: props.tool.query,
     oldStartLine: props.tool.oldStartLine,
     newStartLine: props.tool.newStartLine,
     editRanges: props.tool.editRanges,
+    executionId: props.tool.executionId,
+    recordId: props.tool.recordId,
   })
   : null));
 
+/** 现取回来的真实差异：`undefined` 表示还在路上，`null` 表示取不到。 */
+const fetched = ref<MutationDiff | null | undefined>(undefined);
+
+const locator = computed(() => local.value?.patchTarget ?? null);
+
+/** 该类型注定要现取，但此刻还没拿到记录标识（流式阶段），此时不适用「取不到」也不该先画正文。 */
+const waiting = computed(() => !locator.value
+  && needsPatchFetch(props.tool.toolName, props.tool.query));
+
+watch(() => locator.value ? `${locator.value.executionId}/${locator.value.recordId}` : '', async () => {
+  const target = locator.value;
+  if (!target) {
+    fetched.value = undefined;
+    return;
+  }
+  fetched.value = undefined;
+  try {
+    const result = await FileEditDiffAPI.patch(target.executionId, target.recordId);
+    fetched.value = result.data ? buildPatchDiff(result.data.unifiedDiff) : null;
+  } catch {
+    fetched.value = null;
+  }
+}, {immediate: true});
+
+const diff = computed<MutationDiff | null>(() => {
+  const self = local.value;
+  if (!self) return null;
+  return self.patchTarget ? (fetched.value ?? null) : self;
+});
+
+const loading = computed(() => !!locator.value && fetched.value === undefined);
+
 const note = computed(() => {
+  if (loading.value) return '';
+  if (locator.value && fetched.value === null) return t('chat.message.diffUnavailable');
+  if (waiting.value) return '';
   switch (diff.value?.note) {
     case 'oversize':
       return t('chat.message.diffOversize');
@@ -55,15 +103,15 @@ const marker = (kind: 'context' | 'add' | 'del' | 'separator'): string => (kind 
        文字统一走中性前景色，增删只靠淡色底纹区分 —— 整行染红绿会让代码难读，
        也让色弱用户分不出增删。 -->
   <div
-    v-if="diff"
+    v-if="diff?.lines.length || note || loading"
     class="rounded-xl border border-lx-border-subtle bg-lx-surface-sunken overflow-hidden"
   >
     <p
-      v-if="note"
+      v-if="note || loading"
       class="px-3 py-2 text-lx-fs-md text-lx-muted border-b border-lx-border-faint"
-    >{{ note }}</p>
+    >{{ loading ? t('chat.message.diffFetching') : note }}</p>
     <div
-      v-if="diff.lines.length"
+      v-if="diff?.lines.length"
       class="max-h-[19rem] overflow-auto py-1.5 font-lx-code text-lx-fs-md leading-5 select-text scrollbar-thin"
       :class="props.isDark ? 'text-lx-secondary' : 'text-lx-primary-soft'"
     >

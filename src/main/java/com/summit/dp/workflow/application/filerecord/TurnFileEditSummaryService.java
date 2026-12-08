@@ -76,6 +76,25 @@ public class TurnFileEditSummaryService implements TurnFileChangeQuery {
     }
 
     /**
+     * 一条记录**自身那一次改动**的差异：不重放、不比基线，直接取记录里存的那份 hunk。
+     *
+     * <p><b>与 {@link #diffOf} 是两个问题</b>：{@code diffOf} 回答「到这条记录为止累积改成了什么」
+     * （基线 → 该条末态），用于预览面板的「本次改动」；这里回答「这一次调用改了什么」，
+     * 用于工具卡片正文 —— 卡片头部的 {@code +N −M} 就是这一次调用的统计，正文必须同口径，
+     * 否则同一个文件改两次后，第二条卡片会重放出一份含第一次改动的叠加差异。
+     *
+     * @throws ClientException 记录不存在，或登记时差异生成失败（记录里没有 hunk）
+     */
+    public FileEditDiff patchOf(String executionId, String recordId) {
+        FileRecord target = records.getRecord(executionId, recordId)
+                .orElseThrow(() -> new ClientException("文件编辑记录不存在或已失效"));
+        if (target.diff() == null || target.diff().isBlank()) {
+            throw new ClientException("这条编辑记录没有差异，登记时差异生成失败");
+        }
+        return this.toDiff(target, target.diff());
+    }
+
+    /**
      * 这个文件在整棵会话树里最新的一份差异。
      *
      * <p>按文件名定位、不认轮次：从任何一轮的产物清单点开「最新改动」，看到的都该是这个文件

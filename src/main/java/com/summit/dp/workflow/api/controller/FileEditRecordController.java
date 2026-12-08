@@ -40,6 +40,18 @@ public class FileEditRecordController {
     }
 
     /**
+     * 这一条记录自身那一次改动的差异。
+     *
+     * <p>与 {@link #diff} 的「累计差异」区分开：工具卡片正文要的是「这一次调用改了什么」，
+     * 必须与其头部的 {@code +N −M} 同口径 —— 同一个文件改两次时，累积差异会包含第一次的改动。</p>
+     */
+    @Operation(summary = "读取一条编辑记录自身那一次改动的差异")
+    @GetMapping("/patch/{executionId}/{recordId}")
+    public Result<FileEditDiff> patch(@PathVariable String executionId, @PathVariable String recordId) {
+        return Result.success(turnEdits.patchOf(executionId, recordId));
+    }
+
+    /**
      * 该文件在整棵会话树里最新的一份差异：按文件名定位，不看轮次。
      *
      * <p>历史轮次的产物清单也能点开差异，但「当时改了什么」和「文件现在长什么样」是两件事，

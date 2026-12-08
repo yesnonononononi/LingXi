@@ -7,7 +7,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildMutationDiff, MAX_RENDERED_DIFF_LINES} from '../src/utils/fileMutationDiff';
+import {buildMutationDiff, buildPatchDiff, MAX_RENDERED_DIFF_LINES} from '../src/utils/fileMutationDiff';
 
 /** 造一次 edit_file 调用；行号区间显式给，避免用例依赖默认值。 */
 function edit(args: Record<string, unknown>, oldStartLine?: number, newStartLine?: number) {
@@ -57,17 +57,69 @@ test('INSERT_* 忽略模型多传的 oldText，不凭空长出红色删除行', 
   assert.deepEqual(changes(result), ['add:x', 'add:y']);
 });
 
-test('write_file 按单侧新增渲染，整份覆盖必须带说明', () => {
+test('write_file 新建文件按单侧新增渲染', () => {
   const create = buildMutationDiff({toolName: 'write_file', query: JSON.stringify({type: 'CREATE', content: 'x\ny'}), newStartLine: 1});
   assert.deepEqual(create?.lines, [
     {kind: 'add', lineNumber: 1, text: 'x'},
     {kind: 'add', lineNumber: 2, text: 'y'},
   ]);
-  assert.equal(create?.note, null, '新建文件没有「旧内容」问题，不需要额外说明');
+  assert.equal(create?.note, null);
+  assert.equal(create?.patchTarget, null, '全量入参自己就能自证，不需要现取');
+});
 
-  // 整份覆盖只拿到新全文，与头部 +N −M 的口径必然不同，必须显式说明而不是让人以为统计坏了。
-  const override = buildMutationDiff({toolName: 'write_file', query: JSON.stringify({type: 'OVERRIDE', content: 'x'}), newStartLine: 1});
-  assert.equal(override?.note, 'full-rewrite');
+test('write_file 非新建时正文必须现取，不把整份 content 抹成新增', () => {
+  // 改一行、甚至内容原样写回，本地都只能看到「新全文」；抹成整块绿就是编数据。
+  const override = buildMutationDiff({
+    toolName: 'write_file',
+    query: JSON.stringify({type: 'OVERRIDE', content: 'x'}),
+    newStartLine: 1,
+    executionId: 'e1',
+    recordId: 'r1',
+  });
+  assert.deepEqual(override?.lines, []);
+  assert.deepEqual(override?.patchTarget, {executionId: 'e1', recordId: 'r1'});
+  assert.equal(override?.note, null, '有定位就不先给「取不到」的结论');
+});
+
+test('write_file 非新建且缺记录定位时只给说明，不伪造正文', () => {
+  const result = buildMutationDiff({toolName: 'write_file', query: JSON.stringify({type: 'APPEND', content: 'x'})});
+  assert.deepEqual(result?.lines, []);
+  assert.equal(result?.patchTarget, null);
+  assert.equal(result?.note, 'full-rewrite');
+});
+
+test('记录自身差异按 hunk 行号渲染，不靠起始行硬推', () => {
+  const unified = [
+    '--- demo.ts',
+    '+++ demo.ts',
+    '@@ -5,4 +5,3 @@',
+    ' keep',
+    '-old1',
+    '-old2',
+    '+new1',
+    ' tail',
+    '@@ -20,2 +19,3 @@',
+    ' a',
+    '+b',
+    '+c',
+  ].join('\n');
+  const result = buildPatchDiff(unified);
+  assert.deepEqual(result?.lines, [
+    {kind: 'context', lineNumber: 5, text: 'keep'},
+    {kind: 'del', lineNumber: 6, text: 'old1'},
+    {kind: 'del', lineNumber: 7, text: 'old2'},
+    {kind: 'add', lineNumber: 6, text: 'new1'},
+    {kind: 'context', lineNumber: 7, text: 'tail'},
+    {kind: 'separator', lineNumber: null, text: '···'},
+    {kind: 'context', lineNumber: 19, text: 'a'},
+    {kind: 'add', lineNumber: 20, text: 'b'},
+    {kind: 'add', lineNumber: 21, text: 'c'},
+  ]);
+});
+
+test('空差异返回 null，不画一块空正文', () => {
+  assert.equal(buildPatchDiff(''), null);
+  assert.equal(buildPatchDiff('--- a\n+++ a\n'), null);
 });
 
 test('末尾换行不算内容差异，CRLF 等价', () => {
