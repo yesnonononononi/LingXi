@@ -120,6 +120,18 @@ public final class UploadRules {
         return extension;
     }
 
+    /**
+     * 校验上传图片并返回统一附件类型描述。
+     *
+     * @param mime 客户端上报的 MIME
+     * @return 归一后的图片类型（含扩展名与规范化 MIME）
+     */
+    public static ResolvedAttachmentType requireSupportedImage(String mime) {
+        String normalized = requireImageMime(mime);
+        String extension = requireSupportedImageFormat(normalized);
+        return new ResolvedAttachmentType(AttachmentKind.IMAGE, extension, normalized);
+    }
+
     /** 图片白名单查询：不支持返回 {@code null}，供只判断可落盘性、不需要抛错的流程使用。 */
     public static String imageExtension(String mime) {
         return mime == null ? null : IMAGE_EXTENSIONS.get(mime.trim().toLowerCase(Locale.ROOT));
@@ -203,6 +215,11 @@ public final class UploadRules {
     /** 后缀是否为受支持的 Office 文档、PDF 或纯文本（不含图片）。 */
     public static boolean isSupportedDocumentExtension(String extension) {
         return documentMimeByExtension(extension) != null;
+    }
+
+    /** 后缀是否为会话附件允许的任意受支持格式（图片、文档或纯文本）。 */
+    public static boolean isSupportedAttachmentExtension(String extension) {
+        return imageMimeByExtension(extension) != null || isSupportedDocumentExtension(extension);
     }
 
     /** 根据落盘后缀还原类别（{@code "document"} / {@code "text"}），不在白名单返回 {@code null}。 */

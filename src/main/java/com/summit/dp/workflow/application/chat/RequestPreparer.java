@@ -1,5 +1,6 @@
 package com.summit.dp.workflow.application.chat;
 
+import cn.hutool.core.codec.Base64;
 import cn.hutool.core.util.IdUtil;
 import com.summit.core.agent.*;
 import com.summit.core.conf.McpConfig;
@@ -31,6 +32,7 @@ import com.summit.dp.session.application.port.SessionDraftStore;
 import com.summit.dp.session.application.service.ConversationTranscriptService;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.application.service.SessionService;
+import com.summit.dp.session.domain.model.MessageAttachment;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.model.SessionNameRules;
 import com.summit.dp.session.domain.repo.SessionRepository;
@@ -38,6 +40,7 @@ import com.summit.dp.shared.exception.AccessDeniedException;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.local.LocalInstance;
 import com.summit.dp.shared.model.WorkspaceType;
+import com.summit.dp.shared.utils.UploadRules;
 import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.shared.vo.WorkspaceVO;
 import com.summit.dp.team.application.service.TeamService;
@@ -115,7 +118,7 @@ public class RequestPreparer {
     private final SessionDraftStore sessionDraftStore;
     /** 草稿图片：图片字节已经随用户消息落库，提交后整目录删。 */
     private final SessionDraftImageStore sessionDraftImages;
-    /** 会话文档/文本附件：正文已经随用户消息落库，提交后删掉本轮消费的附件。 */
+    /** 会话统一附件存储：图片与文件附件原件均随会话保留，供前端展示、默认打开及重发复用。 */
     private final SessionAttachmentStore sessionAttachments;
     /** 首条消息受理后的模型命名：异步、失败降级，与受理事务无关。 */
     private final SessionAutoNamer sessionAutoNamer;
@@ -149,18 +152,6 @@ public class RequestPreparer {
      */
     public RuntimeContext prepare(ChatCommand command) {
         return resolve(command, new ResolveSpec(null, null, null, ExecutionOverrides.NONE, null));
-    }
-
-    /**
-     * 带已解析图片的准备入口：待发送队列派发时，图片来自磁盘而非请求体。
-     *
-     * <p>若再走一次 {@code command.draftImageIds()} 解析，队列里的任务会因为
-     * 那些草稿文件已在入队时被搬走而丢图 —— 这些字节在入队时就落到了队列目录里。</p>
-     *
-     * @param images 已加载的模型图片；null 表示按命令里的文件 / 地址解析
-     */
-    public RuntimeContext prepare(ChatCommand command, List<Image> images) {
-        return resolve(command, new ResolveSpec(null, images, null, ExecutionOverrides.NONE, null));
     }
 
     /**
@@ -206,7 +197,16 @@ public class RequestPreparer {
         throwIf(target == null, "重发缺少目标轮次");
         throwIf(target.resendSnapshot() == null, "重发缺少目标轮次的上下文快照");
         throwIf(target.images() == null, "重发缺少原提问的图片快照");
-        return resolve(command, new ResolveSpec(target.baseline(), target.images(), target.resendSnapshot(),
+        List<String> inheritedAttachmentIds = target.attachments().stream()
+                .map(MessageAttachment::id)
+                .filter(id -> id != null && !id.isBlank())
+                .toList();
+        ChatCommand effective = inheritedAttachmentIds.isEmpty()
+                ? command
+                : new ChatCommand(command.input(), command.target(), command.mode(),
+                ChatCommand.Attachments.of(command.draftImageIds(), command.imageUrl(), inheritedAttachmentIds),
+                command.commandId());
+        return resolve(effective, new ResolveSpec(target.baseline(), target.images(), target.resendSnapshot(),
                 ExecutionOverrides.NONE, null));
     }
 
@@ -221,7 +221,10 @@ public class RequestPreparer {
         ExecutionOverrides overrides = specInput.overrides() == null ? ExecutionOverrides.NONE : specInput.overrides();
         String executionId = specInput.executionId();
         boolean hasDocuments = command != null && command.hasDocumentAttachments();
-        throwIf(command == null || ((command.input() == null || command.input().isBlank()) && !hasDocuments),
+        boolean hasImages = (images != null && !images.isEmpty())
+                || (command != null && (!command.draftImageIds().isEmpty() || !command.imageUrl().isEmpty()));
+        throwIf(command == null || ((command.input() == null || command.input().isBlank())
+                && !hasDocuments && !hasImages),
                 "聊天内容不能为空");
         // 新消息受理与重发都经过这里，长度校验只此一处。
         chatInputRules.check(command.input());
@@ -274,12 +277,12 @@ public class RequestPreparer {
         Long preparedSessionId = session.getId();
         // 用户消息在会话确定之后才构造：草稿图片按 sessionId 组织，会话还不存在时无从解析。
         BuiltUserMessage built = buildUserMessageWithAttachments(effective, images, preparedSessionId);
-        UserMessageEntity userMessageEntity = built.entity();
+        UserMessageEntity modelUserMessage = built.modelEntity();
         // 重发：基线来自目标轮次的历史快照；常规请求：基线来自当前模型上下文。
         List<Message> messageList = baseline != null
                 ? new ArrayList<>(baseline)
                 : modelContextService.find(preparedSessionId).map(ArrayList::new).orElseGet(ArrayList::new);
-        messageList.add(userMessageEntity);
+        messageList.add(modelUserMessage);
 
         // 执行身份在 prepare 内就固化（而不是等 buildRequest）：
         // 这样「用户消息落库」与「执行记录」从第一刻起共享同一个 executionId，
@@ -304,9 +307,9 @@ public class RequestPreparer {
                         new RuntimeContext.RunProfile.IntentProfile(permissionMode, effective.submitMode()),
                         new RuntimeContext.RunProfile.ScheduleBinding(overrides.unattended(), overrides.scheduledTaskId())),
                 // 用户消息此刻**还没有落库**：调用方先取运行资格，再调 commitUserMessage。
-                new RuntimeContext.ContextPayload(messageList, userMessageEntity, resendSnapshot,
-                        new RuntimeContext.ContextPayload.ConsumedAttachments(
-                                draftImageIds(effective), built.consumedAttachmentIds()))
+                new RuntimeContext.ContextPayload(messageList, modelUserMessage, resendSnapshot,
+                        new RuntimeContext.ContextPayload.CommitArtifacts(
+                                built.displayEntity(), built.attachments(), draftImageIds(effective)))
         );
     }
 
@@ -316,16 +319,6 @@ public class RequestPreparer {
             return List.of();
         }
         return command.draftImageIds().stream()
-                .filter(id -> id != null && !id.isBlank())
-                .toList();
-    }
-
-    /** 本轮要清理的会话附件标识。 */
-    private static List<String> attachmentIds(ChatCommand command) {
-        if (command.attachmentIds() == null || command.attachmentIds().isEmpty()) {
-            return List.of();
-        }
-        return command.attachmentIds().stream()
                 .filter(id -> id != null && !id.isBlank())
                 .toList();
     }
@@ -387,16 +380,13 @@ public class RequestPreparer {
                 snapshot, commandId, commandDigest);
 
         transcriptService.appendUser(executionContext.sessionId(), rootSessionId, turnId,
-                context.pendingUserMessage());
+                context.displayUserMessage(), context.userAttachments());
 
         // 首条消息落库＝草稿转正：改名 + 清 draft_key，与轮次同事务。
-        promoteDraftIfNeeded(executionContext.sessionId(), context.pendingUserMessage());
-        // 草稿图片与附件正文已经进了这条用户消息，事务提交后清理临时目录/文件。
+        promoteDraftIfNeeded(executionContext.sessionId(), context.displayUserMessage(), context.userAttachments());
+        // 草稿图片字节已经进了这条用户消息，事务提交后清理临时目录；会话文件附件保留在盘上供点击打开。
         if (!context.draftImageIds().isEmpty()) {
             deleteDraftImagesAfterCommit(executionContext.sessionId());
-        }
-        if (!context.attachmentIds().isEmpty()) {
-            deleteAttachmentsAfterCommit(executionContext.sessionId(), context.attachmentIds());
         }
         return turnId;
     }
@@ -419,7 +409,8 @@ public class RequestPreparer {
      * <p><b>为什么天然幂等</b>：判据是库里的 {@code draft_key} 是否为空。首条消息之后它已是 NULL，
      * 重发与后续轮次在第一行就返回。</p>
      */
-    private void promoteDraftIfNeeded(Long sessionId, UserMessageEntity pendingUserMessage) {
+    private void promoteDraftIfNeeded(Long sessionId, UserMessageEntity displayUserMessage,
+                                      List<MessageAttachment> userAttachments) {
         if (sessionId == null) {
             return;
         }
@@ -432,12 +423,19 @@ public class RequestPreparer {
             // 已经转正：重发、后续轮次、以及并发的第二笔受理都在这里跳出。
             return;
         }
-        String text = pendingUserMessage == null || pendingUserMessage.text() == null
-                ? "" : pendingUserMessage.text();
-        int imageCount = UserImageViewAssembler.resolveImages(pendingUserMessage).size();
-        if (session.isNameAuto() && SessionNameRules.canName(text, imageCount)) {
+        String text = displayUserMessage == null || displayUserMessage.text() == null
+                ? "" : displayUserMessage.text();
+        int imageCount = (userAttachments == null ? 0 : (int) userAttachments.stream()
+                .filter(MessageAttachment::isImage)
+                .count())
+                + UserImageViewAssembler.resolveImages(displayUserMessage).size();
+        List<String> attachmentNames = userAttachments == null ? List.of() : userAttachments.stream()
+                .filter(attachment -> !attachment.isImage())
+                .map(MessageAttachment::name)
+                .toList();
+        if (session.isNameAuto() && SessionNameRules.canName(text, imageCount, attachmentNames.size())) {
             // 名字还归系统所有且有内容可用：改名 + 清标记一条语句完成。
-            sessionRepository.promoteDraft(sessionId, SessionNameRules.toName(text, imageCount));
+            sessionRepository.promoteDraft(sessionId, SessionNameRules.toName(text, imageCount, attachmentNames));
             // 截断名先落库（侧栏立刻可读），模型命名在事务提交后异步覆盖它。
             scheduleAutoNaming(sessionId, text);
         } else {
@@ -495,24 +493,6 @@ public class RequestPreparer {
             @Override
             public void afterCommit() {
                 sessionDraftImages.deleteSession(sessionId);
-            }
-        });
-    }
-
-    /** 已消费的文档附件跟着事务结果收尾：事务回滚时文件还在，用户重试发送仍可用。 */
-    private void deleteAttachmentsAfterCommit(Long sessionId, List<String> attachmentIds) {
-        if (sessionId == null || attachmentIds == null || attachmentIds.isEmpty()) {
-            return;
-        }
-        List<String> ids = List.copyOf(attachmentIds);
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            sessionAttachments.delete(sessionId, ids);
-            return;
-        }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                sessionAttachments.delete(sessionId, ids);
             }
         });
     }
@@ -741,24 +721,75 @@ public class RequestPreparer {
      * 标识去读，会把「刚兜底建出来的会话」的图读丢。</p>
      */
     public UserMessageEntity buildUserMessage(ChatCommand chatCommand, List<Image> images, long sessionId) {
-        return buildUserMessageWithAttachments(chatCommand, images, sessionId).entity();
+        return buildUserMessageWithAttachments(chatCommand, images, sessionId).modelEntity();
     }
 
-    private BuiltUserMessage buildUserMessageWithAttachments(ChatCommand chatCommand, List<Image> images,
+    private BuiltUserMessage buildUserMessageWithAttachments(ChatCommand chatCommand, List<Image> preloadedImages,
                                                              long sessionId) {
-        List<Image> resolved = images != null ? images
-                : chatImageResolver.resolve(sessionId, chatCommand.draftImageIds(), chatCommand.imageUrl());
+        List<Image> modelImages = new ArrayList<>();
+        List<Image> displayImages = new ArrayList<>();
+        List<MessageAttachment> imageAttachments = new ArrayList<>();
+        List<String> documentAttachmentIds = new ArrayList<>();
+
+        if (chatCommand.attachmentIds() != null) {
+            for (String id : chatCommand.attachmentIds()) {
+                if (id == null || id.isBlank()) {
+                    continue;
+                }
+                Optional<SessionAttachmentStore.AttachmentFile> located = sessionAttachments.locate(sessionId, id);
+                if (located.isPresent()
+                        && UploadRules.AttachmentKind.IMAGE.code().equals(located.get().meta().kind())) {
+                    SessionAttachmentStore.AttachmentContent content = sessionAttachments.readBytes(sessionId, id)
+                            .orElseThrow(() -> new ClientException("图片附件已失效，请重新上传"));
+                    modelImages.add(Image.from(Base64.encode(content.data()), content.meta().mime()));
+                    imageAttachments.add(MessageAttachment.fromStored(content.meta(), null));
+                } else {
+                    documentAttachmentIds.add(id);
+                }
+            }
+        }
+
+        if (preloadedImages != null) {
+            modelImages.addAll(preloadedImages);
+            displayImages.addAll(preloadedImages);
+        } else {
+            List<ChatImageResolver.ResolvedImage> resolvedImages = chatImageResolver.resolveDetailed(
+                    sessionId, chatCommand.draftImageIds(), chatCommand.imageUrl());
+            for (ChatImageResolver.ResolvedImage item : resolvedImages) {
+                if (item instanceof ChatImageResolver.UploadedImage uploaded) {
+                    UploadRules.ResolvedAttachmentType type = UploadRules.requireSupportedImage(uploaded.mime());
+                    SessionAttachmentStore.StoredAttachment stored = sessionAttachments.store(
+                            sessionId, type, uploaded.name(), uploaded.bytes());
+                    modelImages.add(Image.from(Base64.encode(uploaded.bytes()), type.mime()));
+                    imageAttachments.add(MessageAttachment.fromStored(stored, null));
+                } else if (item instanceof ChatImageResolver.ExternalImage external) {
+                    modelImages.add(external.image());
+                    displayImages.add(external.image());
+                }
+            }
+        }
+
+        UploadRules.ensureImageCount(modelImages.size());
         ChatDocumentResolver.ResolvedDocuments docs = chatDocumentResolver.resolve(
-                sessionId, chatCommand.input(), chatCommand.attachmentIds());
-        String input = docs.text();
-        throwIf(input == null || input.isBlank(), "聊天内容不能为空");
-        UserMessageEntity entity = !resolved.isEmpty()
-                ? UserMessageEntity.from(input, resolved)
-                : UserMessageEntity.from(input);
-        return new BuiltUserMessage(entity, docs.consumedAttachmentIds());
+                sessionId, chatCommand.input(), documentAttachmentIds);
+        String modelInput = docs.modelText();
+        throwIf((modelInput == null || modelInput.isBlank()) && modelImages.isEmpty(), "聊天内容不能为空");
+        String displayInput = docs.displayText() == null ? "" : docs.displayText();
+        List<MessageAttachment> allAttachments = new ArrayList<>(imageAttachments.size() + docs.attachments().size());
+        allAttachments.addAll(imageAttachments);
+        allAttachments.addAll(docs.attachments());
+
+        UserMessageEntity modelEntity = !modelImages.isEmpty()
+                ? UserMessageEntity.from(modelInput, modelImages)
+                : UserMessageEntity.from(modelInput);
+        UserMessageEntity displayEntity = !displayImages.isEmpty()
+                ? UserMessageEntity.from(displayInput, displayImages)
+                : UserMessageEntity.from(displayInput);
+        return new BuiltUserMessage(modelEntity, displayEntity, List.copyOf(allAttachments));
     }
 
-    private record BuiltUserMessage(UserMessageEntity entity, List<String> consumedAttachmentIds) {
+    private record BuiltUserMessage(UserMessageEntity modelEntity, UserMessageEntity displayEntity,
+                                    List<MessageAttachment> attachments) {
     }
 
     /**

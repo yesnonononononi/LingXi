@@ -17,7 +17,8 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * 会话文档/文本附件的本机磁盘实现：{@code <数据目录>/attachments/<sessionId>/files/<id>.<ext>}。
+ * 会话统一附件的本机磁盘实现：{@code <数据目录>/attachments/<sessionId>/files/<id>.<ext>}，
+ * 统一托管用户图片、Office 文档与纯文本附件。
  *
  * <p>与草稿图片 {@code draft/} 平级存放，每个附件附带一份同名 {@code .meta.json} 保存原始展示名与 MIME；
  * 原文件名只进展示元数据，绝不参与文件路径拼接。</p>
@@ -44,11 +45,17 @@ public class LocalSessionAttachmentStore implements SessionAttachmentStore {
     @Override
     public StoredAttachment store(long sessionId, UploadRules.ResolvedAttachmentType type,
                                   String originalName, byte[] data) {
-        UploadRules.ensureDocumentSize(data == null ? 0 : data.length);
-        throwIf(type == null || type.kind() == UploadRules.AttachmentKind.IMAGE, "该通道只支持上传文档或文本附件");
+        throwIf(type == null, "附件类型不能为空");
         String extension = type.extension();
-        throwIf(extension == null || !UploadRules.isSupportedDocumentExtension(extension),
-                "暂不支持的附件格式: " + extension);
+        if (type.kind() == UploadRules.AttachmentKind.IMAGE) {
+            UploadRules.ensureImageSize(data == null ? 0 : data.length);
+            throwIf(extension == null || UploadRules.imageMimeByExtension(extension) == null,
+                    "暂不支持的图片格式: " + extension);
+        } else {
+            UploadRules.ensureDocumentSize(data == null ? 0 : data.length);
+            throwIf(extension == null || !UploadRules.isSupportedDocumentExtension(extension),
+                    "暂不支持的附件格式: " + extension);
+        }
 
         String id = UUID.randomUUID().toString().replace("-", "").toLowerCase(Locale.ROOT);
         Path directory = filesDirectory(sessionId);
@@ -87,7 +94,7 @@ public class LocalSessionAttachmentStore implements SessionAttachmentStore {
             }
             StoredAttachment meta = objectMapper.readValue(Files.readAllBytes(metaPath), StoredAttachment.class);
             if (meta == null || !attachmentId.equals(meta.id())
-                    || !UploadRules.isSupportedDocumentExtension(meta.extension())) {
+                    || !UploadRules.isSupportedAttachmentExtension(meta.extension())) {
                 return Optional.empty();
             }
             Path dataPath = resolveInsideReal(directory, realDir, attachmentId + "." + meta.extension());
@@ -143,6 +150,54 @@ public class LocalSessionAttachmentStore implements SessionAttachmentStore {
             }
         } catch (IOException failure) {
             log.warn("删除已消费会话附件失败: sessionId={}", sessionId, failure);
+        }
+    }
+
+    @Override
+    public void copyToSession(long sourceSessionId, long targetSessionId, Collection<String> attachmentIds) {
+        if (sourceSessionId == targetSessionId || attachmentIds == null || attachmentIds.isEmpty()) {
+            return;
+        }
+        Set<String> uniqueIds = new LinkedHashSet<>();
+        for (String id : attachmentIds) {
+            if (id != null && ATTACHMENT_ID.matcher(id).matches()) {
+                uniqueIds.add(id);
+            }
+        }
+        if (uniqueIds.isEmpty()) {
+            return;
+        }
+        Path targetDirectory = filesDirectory(targetSessionId);
+        try {
+            Files.createDirectories(targetDirectory);
+        } catch (IOException failure) {
+            log.warn("创建目标会话附件目录失败: targetSessionId={}", targetSessionId, failure);
+            throw new ClientException("复制会话附件失败");
+        }
+        for (String id : uniqueIds) {
+            Optional<AttachmentFile> located = locate(sourceSessionId, id);
+            if (located.isEmpty()) {
+                log.warn("分叉复制附件时源文件缺失，已跳过: sourceSessionId={}, attachmentId={}", sourceSessionId, id);
+                continue;
+            }
+            StoredAttachment meta = located.get().meta();
+            Path targetData = fileIn(targetDirectory, meta.id() + "." + meta.extension());
+            Path targetMeta = fileIn(targetDirectory, meta.id() + META_SUFFIX);
+            if (Files.exists(targetData, LinkOption.NOFOLLOW_LINKS)
+                    && Files.exists(targetMeta, LinkOption.NOFOLLOW_LINKS)) {
+                continue;
+            }
+            try {
+                byte[] bytes = Files.readAllBytes(located.get().path());
+                atomicWrite(targetData, bytes);
+                atomicWrite(targetMeta, objectMapper.writeValueAsBytes(meta));
+            } catch (IOException failure) {
+                deleteQuietly(targetData);
+                deleteQuietly(targetMeta);
+                log.warn("分叉复制附件失败: sourceSessionId={}, targetSessionId={}, attachmentId={}",
+                        sourceSessionId, targetSessionId, id, failure);
+                throw new ClientException("复制会话附件失败");
+            }
         }
     }
 

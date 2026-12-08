@@ -1,14 +1,8 @@
 package com.summit.dp.workflow.pending;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.summit.dp.session.InMemorySessionDraftImageStore;
-import com.summit.dp.session.application.port.SessionDraftImageStore.DraftStoredImage;
 import com.summit.dp.shared.exception.ClientException;
-import com.summit.dp.shared.utils.UploadRules;
-import com.summit.dp.workflow.application.pending.PendingAttachmentStore;
 import com.summit.dp.workflow.application.pending.PendingQueueChanged;
-import com.summit.dp.workflow.application.pending.PendingUpload;
-import com.summit.dp.workflow.domain.pending.model.PendingAttachment;
 import com.summit.dp.workflow.domain.pending.model.PendingTask;
 import com.summit.dp.workflow.domain.pending.model.PendingTaskStatus;
 import com.summit.dp.workflow.domain.pending.repo.PendingTaskRepository;
@@ -171,121 +165,6 @@ public final class PendingTaskTestSupport {
             if (event instanceof PendingQueueChanged changed) {
                 queueChanges.add(changed);
             }
-        }
-    }
-
-    /** 内存附件存储：key 是 relPath，值就是字节。 */
-    public static final class InMemoryAttachmentStore implements PendingAttachmentStore {
-        private final Map<String, byte[]> files = new TreeMap<>();
-        /** 入队搬运草稿图片时的字节来源（模拟同盘改名，草稿侧取走即消失）。 */
-        private final InMemorySessionDraftImageStore drafts;
-        private long counter;
-
-        public InMemoryAttachmentStore(InMemorySessionDraftImageStore drafts) {
-            this.drafts = drafts;
-        }
-
-        /** 用例不涉及草稿图片时的缺省构造：搬运路径不会被走到。 */
-        public InMemoryAttachmentStore() {
-            this(new InMemorySessionDraftImageStore());
-        }
-
-        @Override
-        public List<PendingAttachment> store(long sessionId, long taskId, List<PendingUpload> uploads) {
-            List<PendingAttachment> stored = new ArrayList<>();
-            for (PendingUpload upload : uploads) {
-                String extension = extensionOf(upload.mime());
-                if (extension == null) {
-                    throw new ClientException("暂不支持的图片格式: " + upload.mime());
-                }
-                String id = String.format("%016x", ++counter);
-                String relPath = sessionId + "/" + taskId + "/" + id + "." + extension;
-                files.put(relPath, upload.data());
-                stored.add(new PendingAttachment(id, upload.name(), upload.mime(), upload.data().length, relPath));
-            }
-            return List.copyOf(stored);
-        }
-
-        /** 与磁盘实现同口径：把草稿图片取走再落位，不重读请求体。 */
-        @Override
-        public List<PendingAttachment> adopt(long sessionId, long taskId, List<DraftStoredImage> drafts) {
-            if (drafts == null || drafts.isEmpty()) {
-                return List.of();
-            }
-            UploadRules.ensureImageCount(drafts.size());
-            List<PendingUpload> uploads = new ArrayList<>(drafts.size());
-            for (DraftStoredImage draft : drafts) {
-                byte[] data = this.drafts.take(sessionId, draft.id());
-                if (data == null) {
-                    throw new ClientException("图片已失效，请重新上传");
-                }
-                uploads.add(new PendingUpload(draft.name(), draft.mime(), data));
-            }
-            return store(sessionId, taskId, uploads);
-        }
-
-        @Override
-        public byte[] read(PendingAttachment attachment) {
-            byte[] data = files.get(attachment.relPath());
-            if (data == null) {
-                throw new ClientException("待发送图片已丢失，请重新上传: " + attachment.name());
-            }
-            return data;
-        }
-
-        @Override
-        public void deleteTask(long sessionId, long taskId) {
-            String prefix = sessionId + "/" + taskId + "/";
-            files.keySet().removeIf(key -> key.startsWith(prefix));
-        }
-
-        @Override
-        public void deleteSession(long sessionId) {
-            String prefix = sessionId + "/";
-            files.keySet().removeIf(key -> key.startsWith(prefix));
-        }
-
-        @Override
-        public void deleteAttachments(long sessionId, long taskId, Collection<String> attachmentIds) {
-            String prefix = sessionId + "/" + taskId + "/";
-            // 与磁盘实现同口径：附件 id 是文件名去扩展名，不是整个 relPath 的后缀。
-            files.keySet().removeIf(key -> key.startsWith(prefix) && attachmentIds.contains(fileId(key)));
-        }
-
-        private static String fileId(String relPath) {
-            String name = relPath.substring(relPath.lastIndexOf('/') + 1);
-            int dot = name.lastIndexOf('.');
-            return dot > 0 ? name.substring(0, dot) : name;
-        }
-
-        @Override
-        public long usedBytes(long sessionId) {
-            String prefix = sessionId + "/";
-            return files.entrySet().stream()
-                    .filter(entry -> entry.getKey().startsWith(prefix))
-                    .mapToLong(entry -> entry.getValue().length).sum();
-        }
-
-        /** 现有文件数（断言「被过滤的图真的删了」用）。 */
-        public int fileCount() {
-            return files.size();
-        }
-
-        public Set<String> relPaths() {
-            return files.keySet();
-        }
-
-        private static String extensionOf(String mime) {
-            if (mime == null) {
-                return null;
-            }
-            return switch (mime.toLowerCase()) {
-                case "image/png" -> "png";
-                case "image/jpeg" -> "jpg";
-                case "image/webp" -> "webp";
-                case "image/gif" -> "gif";
-                default -> null;
-            };
         }
     }
 }

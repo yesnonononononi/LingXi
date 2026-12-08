@@ -2,9 +2,12 @@ package com.summit.dp.workflow.application.session;
 
 import com.summit.core.conversation.message.Message;
 import com.summit.ddd.application.vo.Result;
+import com.summit.dp.session.application.port.SessionAttachmentStore;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.application.service.SessionService;
+import com.summit.dp.session.domain.model.MessageAttachment;
 import com.summit.dp.session.domain.model.Session;
+import com.summit.dp.session.domain.model.SessionMessage;
 import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.workflow.infrastructure.tools.file.record.FileRecord;
 import com.summit.dp.workflow.infrastructure.tools.file.record.FileRecordStore;
@@ -35,6 +38,7 @@ public class SessionBranchServiceImpl implements SessionBranchService {
     private final ModelContextService modelContextService;
     private final SessionService sessionService;
     private final FileRecordStore fileRecordStore;
+    private final SessionAttachmentStore sessionAttachments;
 
     @Override
     public Result<SessionVO> branch(Long sessionId, Long turnId) {
@@ -47,19 +51,44 @@ public class SessionBranchServiceImpl implements SessionBranchService {
         Long branchSessionId = copies.session().getId();
         String stagedContextBody = this.stageContext(branchSessionId, origin.contextMessages());
         StagedBaselines stagedBaselines = StagedBaselines.EMPTY;
+        List<String> attachmentIds = collectAttachmentIds(copies.messages());
         try {
             stagedBaselines = this.stageBaselines(copies.fileRecords());
+            if (!attachmentIds.isEmpty()) {
+                sessionAttachments.copyToSession(sessionId, branchSessionId, attachmentIds);
+            }
             writer.write(copies, stagedContextBody, stagedBaselines.pathsByRecordId());
         } catch (RuntimeException failure) {
-            // 落库在绑定正文之前就失败时，事务回滚回调还没登记过，预写文件得在这里回收。
+            // 落库在绑定正文之前就失败时，事务回滚回调还没登记过，预写文件与复制附件得在这里回收。
             modelContextService.discardStaged(branchSessionId, stagedContextBody);
             stagedBaselines.discardWith(fileRecordStore);
+            if (!attachmentIds.isEmpty()) {
+                sessionAttachments.deleteSession(branchSessionId);
+            }
             throw failure;
         }
 
         log.info("会话分叉完成: sourceSessionId={}, branchSessionId={}, turnId={}",
                 sessionId, branchSessionId, turnId);
         return sessionService.findById(branchSessionId);
+    }
+
+    private static List<String> collectAttachmentIds(List<SessionMessage> messages) {
+        if (messages == null || messages.isEmpty()) {
+            return List.of();
+        }
+        LinkedHashSet<String> ids = new LinkedHashSet<>();
+        for (SessionMessage message : messages) {
+            if (message.getAttachments() == null) {
+                continue;
+            }
+            for (MessageAttachment attachment : message.getAttachments()) {
+                if (attachment.id() != null && !attachment.id().isBlank()) {
+                    ids.add(attachment.id());
+                }
+            }
+        }
+        return List.copyOf(ids);
     }
 
     /** 事务外预写带基线的文件记录正文；中途写盘失败时立即清理本批已建目录再抛出异常。 */

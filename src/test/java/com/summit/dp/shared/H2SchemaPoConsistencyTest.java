@@ -70,6 +70,7 @@ class H2SchemaPoConsistencyTest {
             "session_context.content",
             "session_token_audit.framework_document",
             "session_message.content",
+            "session_message.attachments",
             "tool_call.content",
             "tool_call.raw_input",
             "tool_call.raw_output",

@@ -3,6 +3,7 @@ package com.summit.dp.session.application.service;
 import com.summit.core.agent.Image;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.session.application.convert.SessionMessageViewAssembler;
+import com.summit.dp.session.domain.model.MessageAttachment;
 import com.summit.dp.session.domain.model.SessionMessage;
 import com.summit.dp.session.domain.model.SessionMessageType;
 import com.summit.dp.session.infrastructure.persistence.repository.SessionMessageRepositoryImpl;
@@ -96,11 +97,20 @@ public class SessionMessageQueryService {
     public Result<UserMessageRead> findUserMessage(Long messageId) {
         SessionMessage stored = sessionMessageRepositoryImpl.findById(messageId).orElse(null);
         return Result.success(stored == null ? null
-                : new UserMessageRead(viewAssembler.toVO(stored), viewAssembler.toUserImages(stored)));
+                : new UserMessageRead(viewAssembler.toVO(stored), viewAssembler.toUserImages(stored),
+                viewAssembler.toUserAttachments(stored)));
     }
 
-    /** 用户消息读取结果：视图 + 图片。 */
-    public record UserMessageRead(SessionMessageVO message, List<Image> images) {
+    /** 用户消息读取结果：视图 + 图片 + 文件附件元数据。 */
+    public record UserMessageRead(SessionMessageVO message, List<Image> images, List<MessageAttachment> attachments) {
+
+        public UserMessageRead {
+            attachments = attachments == null ? List.of() : List.copyOf(attachments);
+        }
+
+        public UserMessageRead(SessionMessageVO message, List<Image> images) {
+            this(message, images, List.of());
+        }
     }
 
     /** 查询结果：本页消息 VO 列表 + 命中工具调用的行数。 */

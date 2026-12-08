@@ -1,6 +1,8 @@
 package com.summit.dp.workflow.domain.pending.model;
 
+import com.summit.dp.session.domain.model.MessageAttachment;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.utils.UploadRules;
 import com.summit.dp.turn.domain.model.SubmitMode;
 
 import java.time.Instant;
@@ -18,7 +20,8 @@ public class PendingTask {
     private final Long id;
     private final long sessionId;
     private String input;
-    private List<PendingAttachment> attachments;
+    /** 队列任务携带的会话附件元数据（统一承载图片、文档与纯文本引用）。 */
+    private List<MessageAttachment> attachments;
     private Long modelId;
     private Long agentId;
     private final Long workspaceId;
@@ -35,12 +38,12 @@ public class PendingTask {
     private final Instant createdAt;
     private Instant updatedAt;
 
-    private PendingTask(Long id, long sessionId, String input, List<PendingAttachment> attachments,
+    private PendingTask(Long id, long sessionId, String input, List<MessageAttachment> attachments,
                         Long modelId, Long agentId, Long workspaceId, SubmitMode mode, String commandId,
                         PendingTaskStatus status, String failure, Instant createdAt, Instant updatedAt) {
         this.id = id;
         this.sessionId = sessionId;
-        this.input = input;
+        this.input = input == null ? "" : input;
         this.attachments = List.copyOf(attachments == null ? List.of() : attachments);
         this.modelId = modelId;
         this.agentId = agentId;
@@ -54,39 +57,41 @@ public class PendingTask {
     }
 
     /** 入队：本进程受理的新任务，立即可派发。 */
-    public static PendingTask enqueue(long id, long sessionId, String input, List<PendingAttachment> attachments,
+    public static PendingTask enqueue(long id, long sessionId, String input, List<MessageAttachment> attachments,
                                       Long modelId, Long agentId, Long workspaceId, SubmitMode mode,
                                       String commandId, Instant now) {
-        requireEditableInput(input);
-        return new PendingTask(id, sessionId, input, attachments, modelId, agentId, workspaceId,
-                mode, commandId, PendingTaskStatus.PENDING, null, now, now);
+        List<MessageAttachment> safeAttachments = attachments == null ? List.of() : attachments;
+        requireContentPresent(input, safeAttachments);
+        int imageCount = (int) safeAttachments.stream().filter(MessageAttachment::isImage).count();
+        UploadRules.ensureImageCount(imageCount);
+        UploadRules.ensureDocumentCount(safeAttachments.size() - imageCount);
+        return new PendingTask(id, sessionId, input == null ? "" : input, safeAttachments,
+                modelId, agentId, workspaceId, mode, commandId, PendingTaskStatus.PENDING, null, now, now);
     }
 
     /** 仓储装配：库里的行原样还原，不做二次校验（历史行可能来自更早的规则）。 */
-    public static PendingTask restore(Long id, long sessionId, String input, List<PendingAttachment> attachments,
+    public static PendingTask restore(Long id, long sessionId, String input, List<MessageAttachment> attachments,
                                       Long modelId, Long agentId, Long workspaceId, SubmitMode mode,
                                       String commandId, PendingTaskStatus status, String failure,
                                       Instant createdAt, Instant updatedAt) {
-        return new PendingTask(id, sessionId, input, attachments, modelId, agentId, workspaceId,
-                mode, commandId, status, failure, createdAt, updatedAt);
+        return new PendingTask(id, sessionId, input, attachments,
+                modelId, agentId, workspaceId, mode, commandId, status, failure, createdAt, updatedAt);
     }
 
-    /** 原地修改文本；附件替换由 {@link #changeAttachments} 负责，两步各自可独立调用。 */
+    /** 原地修改文本；附件集合由 {@link #changeAttachments} 更新。 */
     public void changeInput(String input, Instant now) {
-        requireEditableInput(input);
-        this.input = input;
+        requireContentPresent(input, this.attachments);
+        this.input = input == null ? "" : input;
         this.updatedAt = now;
     }
 
     /** 整笔替换附件集合；交并（保留哪些、删哪些文件）由应用层算完再传进来。 */
-    public void changeAttachments(List<PendingAttachment> attachments, Instant now) {
+    public void changeAttachments(List<MessageAttachment> attachments, Instant now) {
         this.attachments = List.copyOf(attachments == null ? List.of() : attachments);
         this.updatedAt = now;
     }
 
-    /**
-     * 编辑时改发送意图：与文本、附件同一次提交，派发时照此构造命令。
-     */
+    /** 编辑时改发送意图：与文本、附件同一次提交，派发时照此构造命令。 */
     public void changeMode(SubmitMode mode, Instant now) {
         this.mode = mode == null ? SubmitMode.AUTO : mode;
         this.updatedAt = now;
@@ -138,9 +143,21 @@ public class PendingTask {
         return status == PendingTaskStatus.PENDING;
     }
 
-    /** 只判空：长度上限是配置项，由应用层的 {@code ChatInputRules} 校验，领域模型不读配置。 */
-    private static void requireEditableInput(String input) {
-        throwIf(input == null || input.isBlank(), "待发送内容不能为空");
+    /** 获取图片类附件。 */
+    public List<MessageAttachment> imageAttachments() {
+        return attachments.stream().filter(MessageAttachment::isImage).toList();
+    }
+
+    /** 获取文档与文本类附件。 */
+    public List<MessageAttachment> documentAttachments() {
+        return attachments.stream().filter(attachment -> !attachment.isImage()).toList();
+    }
+
+    /** 只判空（文本与附件不能全空）：长度上限由应用层 {@code ChatInputRules} 校验。 */
+    private static void requireContentPresent(String input, List<MessageAttachment> attachments) {
+        boolean hasText = input != null && !input.isBlank();
+        boolean hasAttachments = attachments != null && !attachments.isEmpty();
+        throwIf(!hasText && !hasAttachments, "待发送内容不能为空");
     }
 
     /** 标识要么不指定（{@code null}），要么是正数：0 与负数只可能是调用方没清理干净的占位值。 */
@@ -167,7 +184,7 @@ public class PendingTask {
         return input;
     }
 
-    public List<PendingAttachment> getAttachments() {
+    public List<MessageAttachment> getAttachments() {
         return attachments;
     }
 

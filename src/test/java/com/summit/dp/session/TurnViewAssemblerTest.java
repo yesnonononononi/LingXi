@@ -143,6 +143,36 @@ class TurnViewAssemblerTest {
         assertEquals("900", tool.executionId(), "执行标识来自只读投影，取差异要靠它");
     }
 
+    @Test
+    void persistedAndEventMetaDataPreserveMultiEditRanges() {
+        SessionMessage ai = aiRow(0, null, null, request("call_edit"));
+        ToolCall call = ToolCall.builder()
+                .id("call_edit").conversationId(SESSION_ID).executionId(900L)
+                .toolName("edit_file").type(ToolCallType.EXECUTE).status(ToolCallStatus.COMPLETED)
+                .rawOutput("{\"outcome\":\"SUCCEEDED\"}")
+                .metaData("{\"_meta\":{\"fileEdit\":{\"oldStartLine\":1,\"oldEndLine\":1,"
+                        + "\"newStartLine\":1,\"newEndLine\":2,\"recordId\":\"r-10\","
+                        + "\"ranges\":[{\"oldStartLine\":1,\"oldEndLine\":1,\"newStartLine\":1,\"newEndLine\":2},"
+                        + "{\"oldStartLine\":4,\"oldEndLine\":4,\"newStartLine\":0,\"newEndLine\":0}]}}}")
+                .createdAt(Instant.now()).updatedAt(Instant.now())
+                .build();
+
+        List<Block> blocks = assembler.assembleBlocks(TURN_ID, List.of(ai), Map.of("call_edit", call),
+                ChatTurnStatus.COMPLETED);
+        ToolBlock persisted = (ToolBlock) blocks.stream().filter(b -> b instanceof ToolBlock).findFirst().orElseThrow();
+        assertEquals(2, persisted.editRanges().size());
+        assertEquals(new ToolBlock.EditRange(4, 4, 0, 0), persisted.editRanges().get(1));
+
+        ToolBlockEventFacts facts = new ToolBlockEventFacts("call_edit", RESPONSE_ID, 0, "edit_file", "{}",
+                Map.of("fileEdit", Map.of("oldStartLine", 1, "oldEndLine", 1, "newStartLine", 1, "newEndLine", 2,
+                        "recordId", "r-10",
+                        "ranges", List.of(
+                                Map.of("oldStartLine", 1, "oldEndLine", 1, "newStartLine", 1, "newEndLine", 2),
+                                Map.of("oldStartLine", 4, "oldEndLine", 4, "newStartLine", 0, "newEndLine", 0)))));
+        ToolBlock live = (ToolBlock) assembler.buildSingleToolBlock(facts, blockView()).orElseThrow();
+        assertEquals(persisted.editRanges(), live.editRanges());
+    }
+
     /** 事件里没有 fileEdit（读文件、命令等）时行号为空，但块照常产出。 */
     @Test
     void singleBlockWithoutFileEditHasNoEditRange() {

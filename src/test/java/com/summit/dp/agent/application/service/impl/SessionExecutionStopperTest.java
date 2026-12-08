@@ -37,7 +37,7 @@ class SessionExecutionStopperTest {
     private final SessionExecutionRegistry registry = new SessionExecutionRegistry();
     private final PendingTaskTestSupport.InMemoryRepository pendingRows = new PendingTaskTestSupport.InMemoryRepository();
     private final PendingTaskService pending = new PendingTaskService(pendingRows,
-            new PendingTaskTestSupport.InMemoryAttachmentStore(), new ChatInputRules(200_000),
+            new ChatInputRules(200_000),
             mock(SessionDraftImageStore.class), new PendingTaskOrdering(pendingRows),
             new PendingTaskTestSupport.RecordingEvents(),
             ChatDocumentResolverFixtures.resolver(mock(SessionAttachmentStore.class),

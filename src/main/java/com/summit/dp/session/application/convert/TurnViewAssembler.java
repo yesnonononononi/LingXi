@@ -10,6 +10,7 @@ import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.model.SessionMessage;
 import com.summit.dp.session.domain.model.SessionMessageType;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.vo.MessageAttachmentVO;
 import com.summit.dp.shared.vo.block.*;
 import com.summit.dp.toolcall.domain.model.ToolCall;
 import com.summit.dp.toolcall.domain.model.ToolCallBlockView;
@@ -253,6 +254,7 @@ public class TurnViewAssembler {
                 .executionId(facts.executionId())
                 .exitCode(commandOutput == null ? null : commandOutput.exitCode())
                 .truncated(commandOutput == null ? null : commandOutput.truncated())
+                .editRanges(fileEdit == null ? null : fileEdit.ranges())
                 .build();
     }
 
@@ -263,7 +265,8 @@ public class TurnViewAssembler {
      * 字段真的不存在时。</p>
      */
     private record FileEditRange(Integer oldStartLine, Integer oldEndLine,
-                                 Integer newStartLine, Integer newEndLine, String recordId) {
+                                 Integer newStartLine, Integer newEndLine, String recordId,
+                                 List<ToolBlock.EditRange> ranges) {
 
         static FileEditRange parse(String metaDataJson, ObjectMapper objectMapper) {
             if (metaDataJson == null || metaDataJson.isBlank()) {
@@ -279,7 +282,8 @@ public class TurnViewAssembler {
                         intOrNull(node, "oldStartLine"), intOrNull(node, "oldEndLine"),
                         intOrNull(node, "newStartLine"), intOrNull(node, "newEndLine"),
                         node.path("recordId").isMissingNode() || node.path("recordId").isNull()
-                                ? null : node.path("recordId").asText());
+                                ? null : node.path("recordId").asText(),
+                        rangesOf(node.path("ranges")));
             } catch (Exception e) {
                 // 元数据坏了不该拖垮整轮历史装配：行号缺失只是少一列数字。
                 return null;
@@ -310,11 +314,43 @@ public class TurnViewAssembler {
                 Integer newEnd = toLineNumber(fileEdit.get("newEndLine"));
                 // 「一个字段都没有」才等于没有区间；任意一个有值就保留（行号 0 也是值）。
                 return oldStart != null || oldEnd != null || newStart != null || newEnd != null || recordId != null
-                        ? new FileEditRange(oldStart, oldEnd, newStart, newEnd, recordId)
+                        ? new FileEditRange(oldStart, oldEnd, newStart, newEnd, recordId,
+                                rangesOf(fileEdit.get("ranges")))
                         : null;
             } catch (RuntimeException e) {
                 return null;
             }
+        }
+
+        /** 落库的逐处区间；单处编辑不写该字段，返回 {@code null}。 */
+        private static List<ToolBlock.EditRange> rangesOf(JsonNode node) {
+            if (!node.isArray() || node.isEmpty()) {
+                return null;
+            }
+            List<ToolBlock.EditRange> ranges = new java.util.ArrayList<>();
+            node.forEach(item -> ranges.add(new ToolBlock.EditRange(item.path("oldStartLine").asInt(),
+                    item.path("oldEndLine").asInt(), item.path("newStartLine").asInt(), item.path("newEndLine").asInt())));
+            return ranges;
+        }
+
+        /** 事件里的逐处区间，形如 {@code [{oldStartLine,...}]}；单处编辑没有该字段。 */
+        private static List<ToolBlock.EditRange> rangesOf(Object raw) {
+            if (!(raw instanceof List<?> items) || items.isEmpty()) {
+                return null;
+            }
+            List<ToolBlock.EditRange> ranges = new java.util.ArrayList<>();
+            for (Object item : items) {
+                if (item instanceof Map<?, ?> range) {
+                    ranges.add(new ToolBlock.EditRange(lineOrZero(range.get("oldStartLine")),
+                            lineOrZero(range.get("oldEndLine")), lineOrZero(range.get("newStartLine")),
+                            lineOrZero(range.get("newEndLine"))));
+                }
+            }
+            return ranges;
+        }
+
+        private static int lineOrZero(Object value) {
+            return value instanceof Number number ? number.intValue() : 0;
         }
 
         /** 事件里的行号是数值对象；只有真的数值才当行号，其它一律视为缺失。 */
@@ -457,6 +493,12 @@ public class TurnViewAssembler {
     public List<String> resolveUserImageUrls(Long turnId, List<SessionMessage> messages) {
         SessionMessage earliest = resolveUserRecord(turnId, messages);
         return earliest == null ? List.of() : UserImageViewAssembler.resolveImageUrls(parseUser(earliest.getText()));
+    }
+
+    /** 取本轮用户提问随附的文件元数据。 */
+    public List<MessageAttachmentVO> resolveUserAttachments(Long turnId, List<SessionMessage> messages) {
+        SessionMessage earliest = resolveUserRecord(turnId, messages);
+        return earliest == null ? List.of() : MessageAttachmentVO.fromList(earliest.getAttachments());
     }
 
     public List<ResumeSupplementVO> resolveResumeSupplements(Long turnId, List<SessionMessage> messages) {

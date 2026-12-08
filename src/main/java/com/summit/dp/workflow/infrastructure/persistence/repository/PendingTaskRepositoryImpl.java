@@ -7,9 +7,9 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.ddd.infrastructure.repository.AbstractRepository;
+import com.summit.dp.session.domain.model.MessageAttachment;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.turn.domain.model.SubmitMode;
-import com.summit.dp.workflow.domain.pending.model.PendingAttachment;
 import com.summit.dp.workflow.domain.pending.model.PendingTask;
 import com.summit.dp.workflow.domain.pending.model.PendingTaskStatus;
 import com.summit.dp.workflow.domain.pending.repo.PendingTaskRepository;
@@ -23,7 +23,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 待发送任务仓储实现：附件集合按 JSON 存在一列里。
+ * 待发送任务仓储实现：附件集合统一按 JSON 存在 {@code attachments} 列里。
  *
  * <p>读不出 JSON 时不做「容错成空集合」：那会把一条带图任务悄悄降级成纯文本发出去，
  * 用户只会看到「图没了」。宁可报错让队列停下等用户处理。</p>
@@ -33,7 +33,7 @@ import java.util.Optional;
 public class PendingTaskRepositoryImpl extends AbstractRepository<PendingTask, PendingTaskPO, Long>
         implements PendingTaskRepository {
 
-    private static final TypeReference<List<PendingAttachment>> ATTACHMENTS = new TypeReference<>() {
+    private static final TypeReference<List<MessageAttachment>> ATTACHMENTS = new TypeReference<>() {
     };
 
     private final PendingTaskMapper pendingTaskMapper;
@@ -163,7 +163,7 @@ public class PendingTaskRepositoryImpl extends AbstractRepository<PendingTask, P
         }
     }
 
-    private String writeAttachments(List<PendingAttachment> attachments) {
+    private String writeAttachments(List<MessageAttachment> attachments) {
         try {
             return objectMapper.writeValueAsString(attachments == null ? List.of() : attachments);
         } catch (JsonProcessingException failure) {
@@ -171,12 +171,13 @@ public class PendingTaskRepositoryImpl extends AbstractRepository<PendingTask, P
         }
     }
 
-    private List<PendingAttachment> readAttachments(Long taskId, String json) {
+    private List<MessageAttachment> readAttachments(Long taskId, String json) {
         if (json == null || json.isBlank()) {
             return List.of();
         }
         try {
-            return objectMapper.readValue(json, ATTACHMENTS);
+            List<MessageAttachment> parsed = objectMapper.readValue(json, ATTACHMENTS);
+            return parsed == null ? List.of() : List.copyOf(parsed);
         } catch (JsonProcessingException failure) {
             throw new ClientException("待发送附件信息读取失败: taskId=" + taskId);
         }

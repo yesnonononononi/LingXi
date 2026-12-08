@@ -2,6 +2,7 @@ package com.summit.dp.session.domain.model;
 
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 
 /**
  * 会话名生成规则：唯一实现，禁止在应用层再写一份。
@@ -30,19 +31,44 @@ public final class SessionNameRules {
     }
 
     /**
-     * 从提问内容得出会话名：正文优先，其次图片张数，都没有则用默认名。
+     * 从提问内容得出会话名：正文优先，其次图片张数，其次文件附件名，都没有则用默认名。
      *
      * @param input      用户提问；可为 null / 空白
      * @param imageCount 这条提问带的图片张数
      * @return 非空的会话名
      */
     public static String toName(String input, int imageCount) {
+        return toName(input, imageCount, List.of());
+    }
+
+    /**
+     * 从提问内容得出会话名（含纯文件附件兜底）：正文优先，其次图片张数，其次首份文件名，都没有则用默认名。
+     *
+     * @param input           用户提问；可为 null / 空白
+     * @param imageCount      这条提问带的图片张数
+     * @param attachmentNames 随消息携带的文件附件名称列表
+     * @return 非空的会话名
+     */
+    public static String toName(String input, int imageCount, List<String> attachmentNames) {
         String normalized = normalize(input);
         if (!normalized.isEmpty()) {
             return truncate(normalized);
         }
         if (imageCount > 0) {
             return imageCount == 1 ? IMAGE_LABEL : IMAGE_LABEL + " x" + imageCount;
+        }
+        if (attachmentNames != null && !attachmentNames.isEmpty()) {
+            String first = normalize(attachmentNames.getFirst());
+            if (!first.isEmpty()) {
+                if (attachmentNames.size() == 1) {
+                    return truncate(first);
+                }
+                String suffix = " 等" + attachmentNames.size() + "个文件";
+                int suffixLen = suffix.codePointCount(0, suffix.length());
+                int budget = Math.max(1, NAME_MAX_CODE_POINTS - suffixLen);
+                return truncateTo(first, budget) + suffix;
+            }
+            return attachmentNames.size() == 1 ? "[文件]" : "[文件] x" + attachmentNames.size();
         }
         return DEFAULT_NAME;
     }
@@ -111,7 +137,14 @@ public final class SessionNameRules {
      * 「改了名但其实没内容」或者「有内容却仍叫新会话」。</p>
      */
     public static boolean canName(String input, int imageCount) {
-        return !normalize(input).isEmpty() || imageCount > 0;
+        return canName(input, imageCount, 0);
+    }
+
+    /**
+     * 这条提问够不够格给会话起名（含纯文件附件）。
+     */
+    public static boolean canName(String input, int imageCount, int attachmentCount) {
+        return !normalize(input).isEmpty() || imageCount > 0 || attachmentCount > 0;
     }
 
     /** 空白归一：null、不可见字符都折成空串。 */

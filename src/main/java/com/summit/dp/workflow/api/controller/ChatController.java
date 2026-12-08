@@ -130,7 +130,8 @@ public class ChatController {
                                              @RequestParam String agentId,
                                              @RequestParam(defaultValue = "AUTO") String mode) {
         chatService.updatePendingCommand(sessionId, pendingId, new PendingTaskUpdate(
-                input, keepAttachmentIds, images, attachmentIds, SubmitMode.parseStrict(mode),
+                input, keepAttachmentIds, images, attachmentIds,
+                SubmitMode.parseStrict(mode),
                 parseOptionalId(modelId, "模型标识不合法"), parseOptionalId(agentId, "执行体标识不合法")));
         return Result.success();
     }

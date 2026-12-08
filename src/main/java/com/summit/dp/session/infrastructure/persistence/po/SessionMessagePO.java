@@ -33,6 +33,9 @@ public class SessionMessagePO {
     /** 展示消息正文（含长回答）：按 CLOB 保存。 */
     @TableField(jdbcType = JdbcType.CLOB, typeHandler = LargeTextTypeHandler.class)
     private String content;
+    /** 用户消息的文件附件元数据 JSON：按 CLOB 保存。 */
+    @TableField(value = "attachments", jdbcType = JdbcType.CLOB, typeHandler = LargeTextTypeHandler.class)
+    private String attachments;
     private Instant createTime;
     private Instant updateTime;
 }

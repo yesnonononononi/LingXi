@@ -1,5 +1,6 @@
 package com.summit.dp.workflow.application.chat;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.agent.AgentRequest;
 import com.summit.core.agent.ContextSpec;
 import com.summit.core.agent.Execution;
@@ -11,7 +12,16 @@ import com.summit.core.runtime.loop.ExecutionRepository;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.RuntimeModel;
+import com.summit.dp.session.InMemorySessionDraftImageStore;
 import com.summit.dp.session.application.service.ModelContextService;
+import com.summit.dp.session.domain.model.MessageAttachment;
+import com.summit.dp.session.infrastructure.attachment.LocalSessionAttachmentStore;
+import com.summit.dp.shared.utils.UploadRules;
+import com.summit.dp.workflow.infrastructure.document.DocumentExtractorRegistry;
+import com.summit.dp.workflow.infrastructure.document.PlainTextExtractor;
+import org.junit.jupiter.api.io.TempDir;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import com.summit.dp.session.application.service.SessionMessageQueryService;
 import com.summit.dp.session.application.service.SessionService;
 import com.summit.dp.shared.exception.ClientException;
@@ -118,6 +128,109 @@ class ResendImageReuseTest {
         assertTrue(noTarget.getMessage().contains("重发缺少目标轮次"), noTarget.getMessage());
     }
 
+    @Test
+    @DisplayName("原提问带有文件附件时，重发允许仅保留附件且重新为模型拼装索引或正文")
+    void resendReusesOriginalDocumentAttachments(@TempDir Path tempDir) {
+        LocalSessionAttachmentStore store = new LocalSessionAttachmentStore(tempDir.toString(), new ObjectMapper());
+        String docId = store.store(SESSION_ID,
+                UploadRules.requireSupportedDocument("note.md", ""), "note.md",
+                "重发时应保留的文档正文".getBytes(StandardCharsets.UTF_8)).id();
+        MessageAttachment attachment = new MessageAttachment(docId, "note.md", "md", 30L, null);
+
+        when(messages.findUserMessage(MESSAGE_ID)).thenReturn(Result.success(
+                new SessionMessageQueryService.UserMessageRead(SessionMessageVO.builder()
+                        .id(MESSAGE_ID).turnId(TURN_ID).sessionId(SESSION_ID).type("USER").build(),
+                        List.of(), List.of(attachment))));
+        when(turns.findByIds(List.of(TURN_ID))).thenReturn(Map.of(TURN_ID,
+                ChatTurn.builder().id(TURN_ID).sessionId(SESSION_ID).executionId(EXECUTION_ID).build()));
+        when(executions.findById(String.valueOf(EXECUTION_ID))).thenReturn(Optional.of(Execution.builder()
+                .id(String.valueOf(EXECUTION_ID))
+                .agentRequest(AgentRequest.builder().contextSpec(ContextSpec.builder()
+                        .systemPrompt("当时的系统提示词").memory(List.of())
+                        .context(List.of(UserMessageEntity.from("原问题"))).build()).build())
+                .build()));
+
+        ChatCommand emptyInputResend = new ChatCommand("", SESSION_ID, null, null, MESSAGE_ID,
+                null, SubmitMode.AUTO, List.of(), List.of());
+        ResendTargetResolver.ResendTarget resolved = resolver().resolve(emptyInputResend);
+        assertEquals(1, resolved.attachments().size());
+        assertEquals(docId, resolved.attachments().getFirst().id());
+
+        ChatInputRules rules = new ChatInputRules(200_000);
+        RequestPreparer preparer = RequestPreparerTestSupport.builder()
+                .sessionService(mockSessionService())
+                .modelContextService(mockModelContextService())
+                .settingsProvider(mockSettingsProvider())
+                .modelService(mockModelService())
+                .chatInputRules(rules)
+                .sessionAttachments(store)
+                .chatDocumentResolver(ChatDocumentResolverFixtures.resolver(
+                        store, new DocumentExtractorRegistry(List.of(new PlainTextExtractor())), rules))
+                .build();
+
+        RuntimeContext context = preparer.prepareForResend(emptyInputResend, resolved);
+        assertTrue(context.pendingUserMessage().text().contains("重发时应保留的文档正文"));
+        assertEquals("", context.displayUserMessage().text());
+        assertEquals(1, context.userAttachments().size());
+    }
+
+    @Test
+    @DisplayName("新发上传图片收敛为会话附件：展示消息不含 Base64，重发时从附件读取重新送入模型")
+    void uploadedImagesSlimDisplayEntityAndReloadOnResend(@TempDir Path tempDir) {
+        LocalSessionAttachmentStore store = new LocalSessionAttachmentStore(tempDir.toString(), new ObjectMapper());
+        InMemorySessionDraftImageStore drafts = new InMemorySessionDraftImageStore();
+        byte[] imageBytes = {9, 8, 7, 6};
+        String draftId = drafts.put(SESSION_ID, "shot.png", imageBytes);
+
+        ChatInputRules rules = new ChatInputRules(200_000);
+        RequestPreparer preparer = RequestPreparerTestSupport.builder()
+                .sessionService(mockSessionService())
+                .modelContextService(mockModelContextService())
+                .settingsProvider(mockSettingsProvider())
+                .modelService(mockModelService())
+                .chatInputRules(rules)
+                .chatImageResolver(new ChatImageResolver(drafts))
+                .sessionAttachments(store)
+                .chatDocumentResolver(ChatDocumentResolverFixtures.resolver(
+                        store, new DocumentExtractorRegistry(List.of()), rules))
+                .build();
+
+        ChatCommand sendCmd = new ChatCommand("", SESSION_ID, null, null, null,
+                null, SubmitMode.AUTO, List.of(draftId), List.of());
+        RuntimeContext prepared = preparer.prepare(sendCmd);
+
+        assertEquals(1, imagesOf(prepared.pendingUserMessage()).size(), "模型通道必须携带图片内容");
+        assertTrue(imagesOf(prepared.displayUserMessage()).isEmpty(), "展示消息不得再内联 Base64 图片");
+        assertEquals(1, prepared.userAttachments().size());
+        MessageAttachment imgAttachment = prepared.userAttachments().getFirst();
+        assertTrue(imgAttachment.isImage());
+        assertEquals("image/png", imgAttachment.mime());
+        assertTrue(store.locate(SESSION_ID, imgAttachment.id()).isPresent());
+
+        when(messages.findUserMessage(MESSAGE_ID)).thenReturn(Result.success(
+                new SessionMessageQueryService.UserMessageRead(SessionMessageVO.builder()
+                        .id(MESSAGE_ID).turnId(TURN_ID).sessionId(SESSION_ID).type("USER").build(),
+                        List.of(), List.of(imgAttachment))));
+        when(turns.findByIds(List.of(TURN_ID))).thenReturn(Map.of(TURN_ID,
+                ChatTurn.builder().id(TURN_ID).sessionId(SESSION_ID).executionId(EXECUTION_ID).build()));
+        when(executions.findById(String.valueOf(EXECUTION_ID))).thenReturn(Optional.of(Execution.builder()
+                .id(String.valueOf(EXECUTION_ID))
+                .agentRequest(AgentRequest.builder().contextSpec(ContextSpec.builder()
+                        .systemPrompt("当时的系统提示词").memory(List.of())
+                        .context(List.of(UserMessageEntity.from("原问题"))).build()).build())
+                .build()));
+
+        ChatCommand resendCmd = new ChatCommand("", SESSION_ID, null, null, MESSAGE_ID,
+                null, SubmitMode.AUTO, List.of(), List.of());
+        ResendTargetResolver.ResendTarget resolved = resolver().resolve(resendCmd);
+        RuntimeContext resent = preparer.prepareForResend(resendCmd, resolved);
+
+        assertEquals(1, imagesOf(resent.pendingUserMessage()).size(), "重发时必须从会话附件目录读回图片送给模型");
+        assertTrue(imagesOf(resent.displayUserMessage()).isEmpty(), "重发后的展示消息仍不内联 Base64");
+        assertEquals(1, resent.userAttachments().size());
+        assertEquals(imgAttachment.id(), resent.userAttachments().getFirst().id());
+    }
+
     private List<Image> imagesOf(UserMessageEntity message) {
         return message.getContent().stream()
                 .filter(content -> content instanceof ImageContent)
@@ -145,22 +258,38 @@ class ResendImageReuseTest {
     }
 
     private RequestPreparer preparer() {
+        return RequestPreparerTestSupport.builder()
+                .sessionService(mockSessionService())
+                .modelContextService(mockModelContextService())
+                .settingsProvider(mockSettingsProvider())
+                .modelService(mockModelService())
+                .build();
+    }
+
+    private SessionService mockSessionService() {
         SessionService sessions = mock(SessionService.class);
         when(sessions.findById(SESSION_ID)).thenReturn(Result.success(SessionVO.builder().id(SESSION_ID).build()));
+        return sessions;
+    }
+
+    private ModelContextService mockModelContextService() {
         ModelContextService modelContext = mock(ModelContextService.class);
         when(modelContext.find(SESSION_ID)).thenReturn(Optional.empty());
+        return modelContext;
+    }
+
+    private SettingsProvider mockSettingsProvider() {
         SettingsProvider settings = mock(SettingsProvider.class);
         when(settings.current()).thenReturn(Optional.of(SettingsView.builder()
                 .permissionMode(AgentPermissionMode.FULL_ACCESS).modelId(MODEL_ID).teamSize(1).build()));
+        return settings;
+    }
+
+    private ModelService mockModelService() {
         ModelService models = mock(ModelService.class);
         when(models.resolveRuntimeConfig(eq(MODEL_ID), any())).thenReturn(new RuntimeModel(
                 ModelConfig.builder().baseUrl("https://example.invalid").apiKey("k").modelName("m").build(), false));
-        return RequestPreparerTestSupport.builder()
-                .sessionService(sessions)
-                .modelContextService(modelContext)
-                .settingsProvider(settings)
-                .modelService(models)
-                .build();
+        return models;
     }
 
     private static ChatCommand command(List<String> draftImageIds, List<String> urls) {

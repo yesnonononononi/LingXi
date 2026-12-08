@@ -1,8 +1,10 @@
 package com.summit.dp.workflow.pending;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.summit.dp.session.InMemorySessionAttachmentStore;
 import com.summit.dp.session.InMemorySessionDraftImageStore;
 import com.summit.dp.session.application.port.SessionAttachmentStore;
+import com.summit.dp.session.domain.model.MessageAttachment;
 import com.summit.dp.session.infrastructure.attachment.LocalSessionAttachmentStore;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.utils.UploadRules;
@@ -13,7 +15,6 @@ import com.summit.dp.workflow.application.chat.ChatInputRules;
 import com.summit.dp.workflow.infrastructure.document.DocumentExtractorRegistry;
 import com.summit.dp.workflow.infrastructure.document.PlainTextExtractor;
 import com.summit.dp.workflow.application.pending.*;
-import com.summit.dp.workflow.domain.pending.model.PendingAttachment;
 import com.summit.dp.workflow.domain.pending.model.PendingTask;
 import com.summit.dp.workflow.application.chat.ChatDocumentResolverFixtures;
 import org.junit.jupiter.api.Test;
@@ -44,14 +45,13 @@ class PendingTaskQueueTest {
 
     private final PendingTaskTestSupport.InMemoryRepository rows = new PendingTaskTestSupport.InMemoryRepository();
     private final InMemorySessionDraftImageStore drafts = new InMemorySessionDraftImageStore();
-    private final PendingTaskTestSupport.InMemoryAttachmentStore files =
-            new PendingTaskTestSupport.InMemoryAttachmentStore(drafts);
+    private final InMemorySessionAttachmentStore files = new InMemorySessionAttachmentStore();
     private final PendingTaskTestSupport.RecordingEvents events = new PendingTaskTestSupport.RecordingEvents();
     private final PendingTaskService service =
-            new PendingTaskService(rows, files, new ChatInputRules(200_000), drafts, new PendingTaskOrdering(rows), events,
-                    ChatDocumentResolverFixtures.resolver(mock(SessionAttachmentStore.class),
+            new PendingTaskService(rows, new ChatInputRules(200_000), drafts, new PendingTaskOrdering(rows), events,
+                    ChatDocumentResolverFixtures.resolver(files,
                             new DocumentExtractorRegistry(List.of()), new ChatInputRules(200_000)),
-                    mock(SessionAttachmentStore.class));
+                    files);
 
     private static ChatCommand command(String input, String... draftImageIds) {
         return new ChatCommand(input, SESSION, 7L, 3L, null, 9L, SubmitMode.AUTO,
@@ -74,34 +74,60 @@ class PendingTaskQueueTest {
     }
 
     /**
-     * 编辑态新 @ 的文档附件：正文必须真的并入待发送正文，且已消费的附件文件被删掉。
-     *
-     * <p>这条是 R1 的核心语义 —— 队列行固化成自包含文本，派发与重启恢复都不必回查附件；
-     * 而「上传成功、正文里没有」的文件没有任何读者，必须在同一笔成功后清掉。</p>
+     * 编辑态与入队携带有文档附件时，队列行保留干净用户输入，文件元信息进入统一 {@code attachments}，
+     * 会话附件原件保留在磁盘供卡片点击打开与后续派发使用；支持通过 {@code keepAttachmentIds} 精准增删。
      */
     @Test
-    void updateAppendsNewDocumentTextAndConsumesTheAttachment() {
+    void updateAppendsDocumentAttachmentsWithoutPollutingInputAndRetainsFiles() {
         LocalSessionAttachmentStore attachments =
                 new LocalSessionAttachmentStore(sharedDataDir.toString(), new ObjectMapper());
-        PendingTaskService editing = new PendingTaskService(rows, files, new ChatInputRules(200_000), drafts,
+        PendingTaskService editing = new PendingTaskService(rows, new ChatInputRules(200_000), drafts,
                 new PendingTaskOrdering(rows), events,
                 ChatDocumentResolverFixtures.resolver(attachments, plainTextRegistry(), new ChatInputRules(200_000)),
                 attachments);
 
-        editing.enqueue(SESSION, command("先入队"));
+        String firstDocId = attachments.store(SESSION,
+                UploadRules.requireSupportedDocument("初版.md", ""), "初版.md",
+                "初版内容".getBytes(StandardCharsets.UTF_8)).id();
+        ChatCommand docOnly = ChatCommand.builder()
+                .input("")
+                .target(ChatCommand.Target.ofSession(SESSION))
+                .mode(SubmitMode.AUTO)
+                .attachments(ChatCommand.Attachments.of(List.of(), List.of(), List.of(firstDocId)))
+                .build();
+        editing.enqueue(SESSION, docOnly);
+
         PendingTask first = rows.findBySession(SESSION).getFirst();
-        String docId = attachments.store(SESSION,
+        assertEquals("", first.getInput(), "纯文档入队时 input 保持干净，绝不写入围栏或模型指令");
+        assertEquals(1, first.documentAttachments().size());
+        assertEquals(firstDocId, first.documentAttachments().getFirst().id());
+
+        String secondDocId = attachments.store(SESSION,
                 UploadRules.requireSupportedDocument("补充.md", ""), "补充.md",
                 "补充说明正文".getBytes(StandardCharsets.UTF_8)).id();
 
         editing.update(SESSION, String.valueOf(first.getId()),
-                new PendingTaskUpdate("改了文字", null, List.of(), List.of(docId), SubmitMode.AUTO, 7L, 3L));
+                new PendingTaskUpdate("改了文字", null, List.of(), List.of(secondDocId), SubmitMode.AUTO, 7L, 3L));
 
         PendingTask updated = rows.findBySession(SESSION).getFirst();
-        assertTrue(updated.getInput().startsWith("改了文字\n\n[文档: 补充.md]\n```\n"),
-                "新文档正文必须追加在用户文字之后: " + updated.getInput());
-        assertTrue(updated.getInput().contains("补充说明正文"));
-        assertTrue(attachments.locate(SESSION, docId).isEmpty(), "已消费的会话附件必须删掉");
+        assertEquals("改了文字", updated.getInput(), "正文必须保持干净用户输入");
+        assertEquals(List.of(firstDocId, secondDocId),
+                updated.documentAttachments().stream().map(MessageAttachment::id).toList());
+        assertTrue(attachments.locate(SESSION, firstDocId).isPresent(), "会话附件原件必须保留供卡片打开");
+        assertTrue(attachments.locate(SESSION, secondDocId).isPresent(), "新增会话附件原件必须保留供卡片打开");
+
+        // 显式只保留第二份文档
+        editing.update(SESSION, String.valueOf(first.getId()),
+                new PendingTaskUpdate(null, List.of(secondDocId), List.of(), List.of(), SubmitMode.AUTO, 7L, 3L));
+        PendingTask trimmed = rows.findBySession(SESSION).getFirst();
+        assertEquals(List.of(secondDocId),
+                trimmed.documentAttachments().stream().map(MessageAttachment::id).toList());
+
+        // 显式清空全部文档附件
+        editing.update(SESSION, String.valueOf(first.getId()),
+                new PendingTaskUpdate("只留文字", List.of(), List.of(), List.of(), SubmitMode.AUTO, 7L, 3L));
+        PendingTask cleared = rows.findBySession(SESSION).getFirst();
+        assertTrue(cleared.documentAttachments().isEmpty());
     }
 
     private static DocumentExtractorRegistry plainTextRegistry() {
@@ -109,7 +135,7 @@ class PendingTaskQueueTest {
     }
 
     @Test
-    void enqueueKeepsImagesOnDiskAndSnapshotOnlyReportsCount() {
+    void enqueueKeepsImagesOnDiskAndSnapshotOnlyReportsMetadata() {
         String pendingId = service.enqueue(SESSION, command("这两张图有什么区别",
                 image("a.png", new byte[]{1, 2, 3}), image("b.png", new byte[]{4, 5})));
 
@@ -119,9 +145,9 @@ class PendingTaskQueueTest {
         assertEquals(pendingId, entry.id());
         assertEquals(2, entry.attachments().size());
         assertTrue(entry.attachments().stream().allMatch(attachment -> attachment.name().endsWith(".png")));
+        assertTrue(entry.attachments().stream().allMatch(attachment -> "image".equals(attachment.kind())));
         assertEquals("PENDING", entry.status());
-        assertEquals(2, files.fileCount());
-        assertFalse(files.relPaths().iterator().next().contains("base64"));
+        assertEquals(2, files.count(SESSION));
     }
 
     @Test
@@ -129,7 +155,6 @@ class PendingTaskQueueTest {
         service.enqueue(SESSION, command("先这样", image("a.png", new byte[]{1, 2, 3})));
         PendingTask first = rows.findBySession(SESSION).getFirst();
         String keptId = first.getAttachments().getFirst().id();
-        String keptPath = first.getAttachments().getFirst().relPath();
 
         // 保留 a 再补一张新图：结果是「旧的没白传 + 新的进来了」，不是全删重建。
         service.update(SESSION, String.valueOf(first.getId()), edit("两张都看", List.of(keptId),
@@ -139,19 +164,20 @@ class PendingTaskQueueTest {
         assertEquals(2, merged.getAttachments().size());
         assertTrue(merged.getAttachments().stream().anyMatch(attachment -> attachment.id().equals(keptId)),
                 "被保留的附件必须还在");
-        assertTrue(files.relPaths().contains(keptPath), "保留的附件不能落到磁盘上被删掉再重建");
-        assertEquals(2, files.fileCount());
+        assertTrue(files.has(SESSION, keptId), "保留的附件不能落到磁盘上被删掉再重建");
+        assertEquals(2, files.count(SESSION));
 
         // 只保留后加的那张：被过滤掉的那张文件必须真的从磁盘消失，另一张不受影响。
         String addedId = merged.getAttachments().stream()
-                .map(PendingAttachment::id)
+                .map(MessageAttachment::id)
                 .filter(id -> !id.equals(keptId))
                 .findFirst().orElseThrow();
         service.update(SESSION, String.valueOf(first.getId()), edit("只看新的", List.of(addedId)));
         PendingTask trimmed = rows.findBySession(SESSION).getFirst();
         assertEquals(1, trimmed.getAttachments().size());
         assertEquals(addedId, trimmed.getAttachments().getFirst().id());
-        assertEquals(1, files.fileCount(), "被过滤掉的那张必须从磁盘删除");
+        assertEquals(1, files.count(SESSION), "被过滤掉的那张必须从磁盘删除");
+        assertFalse(files.has(SESSION, keptId));
     }
 
     @Test
@@ -226,7 +252,7 @@ class PendingTaskQueueTest {
         assertEquals("只改文字", updated.getInput());
         assertEquals(1, updated.getAttachments().size());
         assertEquals(keptId, updated.getAttachments().getFirst().id());
-        assertEquals(1, files.fileCount(), "附件不动就不能有文件被删");
+        assertEquals(1, files.count(SESSION), "附件不动就不能有文件被删");
     }
 
     @Test
@@ -250,22 +276,21 @@ class PendingTaskQueueTest {
     }
 
     @Test
-    void attachmentPathCannotEscapeSessionDirectory() {
+    void attachmentIdCannotBeBlank() {
         ClientException rejected = assertThrows(ClientException.class,
-                () -> new PendingAttachment("a1b2c3d4e5f60718", "x.png", "image/png", 3,
-                        "../../etc/passwd"));
-        assertTrue(rejected.getMessage().contains("路径不合法"));
+                () -> new MessageAttachment(" ", "x.png", "png", 3, null));
+        assertTrue(rejected.getMessage().contains("不能为空"));
     }
 
     @Test
     void cancelRemovesRowAndFiles() {
         String pendingId = service.enqueue(SESSION, command("不要了", image("a.png", new byte[]{1})));
-        assertEquals(1, files.fileCount());
+        assertEquals(1, files.count(SESSION));
 
         service.cancel(SESSION, pendingId);
 
         assertFalse(service.hasPending(SESSION));
-        assertEquals(0, files.fileCount());
+        assertEquals(0, files.count(SESSION));
     }
 
     /**

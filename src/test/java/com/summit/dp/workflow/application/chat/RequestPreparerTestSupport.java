@@ -5,6 +5,7 @@ import com.summit.dp.execution.application.service.RuntimeConfigurationService;
 import com.summit.dp.mcp.application.service.McpService;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.personalization.domain.repository.PersonalizationRepository;
+import com.summit.dp.session.InMemorySessionAttachmentStore;
 import com.summit.dp.session.application.port.SessionAttachmentStore;
 import com.summit.dp.session.application.port.SessionDraftImageStore;
 import com.summit.dp.session.application.port.SessionDraftStore;
@@ -107,7 +108,7 @@ public final class RequestPreparerTestSupport {
         this.mcpService = mock(McpService.class);
         this.skillRootResolver = new SkillRootResolver("");
         this.chatImageResolver = new ChatImageResolver(mock(SessionDraftImageStore.class));
-        this.sessionAttachments = mock(SessionAttachmentStore.class);
+        this.sessionAttachments = new InMemorySessionAttachmentStore();
         this.chatInputRules = new ChatInputRules(DEFAULT_INPUT_MAX_CHARS);
         this.systemPromptBuilder = new BusinessSystemPromptBuilder("");
         this.personalizationRepository = mock(PersonalizationRepository.class);

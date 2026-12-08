@@ -35,8 +35,7 @@ class PendingTurnPostEndListenerTest {
     private static final String EXECUTION_ID = "2109000000000000001";
 
     private final PendingTaskTestSupport.InMemoryRepository rows = new PendingTaskTestSupport.InMemoryRepository();
-    private final PendingTaskTestSupport.InMemoryAttachmentStore files = new PendingTaskTestSupport.InMemoryAttachmentStore();
-    private final PendingTaskService pendingTasks = new PendingTaskService(rows, files,
+    private final PendingTaskService pendingTasks = new PendingTaskService(rows,
             new ChatInputRules(200_000), mock(SessionDraftImageStore.class),
             new PendingTaskOrdering(rows), new PendingTaskTestSupport.RecordingEvents(),
             ChatDocumentResolverFixtures.resolver(mock(SessionAttachmentStore.class),

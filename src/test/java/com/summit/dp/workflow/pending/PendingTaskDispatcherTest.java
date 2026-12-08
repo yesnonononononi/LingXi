@@ -1,10 +1,8 @@
 package com.summit.dp.workflow.pending;
 
-import cn.hutool.core.codec.Base64;
-import com.summit.core.agent.Image;
 import com.summit.dp.execution.application.service.ExecutionQueryService;
+import com.summit.dp.session.InMemorySessionAttachmentStore;
 import com.summit.dp.session.InMemorySessionDraftImageStore;
-import com.summit.dp.session.application.port.SessionAttachmentStore;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.vo.SessionVO;
@@ -16,7 +14,6 @@ import com.summit.dp.workflow.application.lifecycle.RootAdmission;
 import com.summit.dp.workflow.application.pending.*;
 import com.summit.dp.workflow.infrastructure.document.DocumentExtractorRegistry;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
-import com.summit.dp.workflow.application.chat.ChatDocumentResolverFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -27,14 +24,10 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.*;
 
 /**
- * 接力派发：什么时候发、发什么、以及「行没删掉就不许当它发过了」。
- *
- * <p>这些用例盯的都是**静默**失败的形态：排队消息永远不发出、图片在派发时变成空、
- * 同一句话被发两轮 —— 三者都不会抛异常，只能靠断言钉住。</p>
+ * 接力派发：统一从会话附件体系传递图片与文档引用，且行没删掉就不许当它发过了。
  */
 class PendingTaskDispatcherTest {
 
@@ -45,20 +38,17 @@ class PendingTaskDispatcherTest {
     private final SessionExecutionRegistry registry = new SessionExecutionRegistry();
     private final ExecutionQueryService executionStates = mock(ExecutionQueryService.class);
     private final SessionRepository sessions = mock(SessionRepository.class);
-    /** 幂等判重读轮次表：本组用例默认「没受理过」。 */
     private final ChatTurnService turns = mock(ChatTurnService.class);
     private final PendingTaskTestSupport.InMemoryRepository rows = new PendingTaskTestSupport.InMemoryRepository();
     private final InMemorySessionDraftImageStore drafts = new InMemorySessionDraftImageStore();
-    private final PendingTaskTestSupport.InMemoryAttachmentStore files =
-            new PendingTaskTestSupport.InMemoryAttachmentStore(drafts);
-    /** 队列事件记录器：服务层写点与受理消费共用一份，才能断言「谁改了行、谁通知了界面」。 */
+    private final InMemorySessionAttachmentStore files = new InMemorySessionAttachmentStore();
     private final PendingTaskTestSupport.RecordingEvents events = new PendingTaskTestSupport.RecordingEvents();
     private final PendingTaskService service =
-            new PendingTaskService(rows, files, new ChatInputRules(200_000), drafts, new PendingTaskOrdering(rows), events,
-                    ChatDocumentResolverFixtures.resolver(mock(SessionAttachmentStore.class),
+            new PendingTaskService(rows, new ChatInputRules(200_000), drafts, new PendingTaskOrdering(rows), events,
+                    ChatDocumentResolverFixtures.resolver(files,
                             new DocumentExtractorRegistry(List.of()), new ChatInputRules(200_000)),
-                    mock(SessionAttachmentStore.class));
-    private final PendingTaskDispatcher dispatcher = new PendingTaskDispatcher(service, files,
+                    files);
+    private final PendingTaskDispatcher dispatcher = new PendingTaskDispatcher(service,
             new PendingTaskAdmission(chatExecutor, rows, registry, events),
             requestPreparer, chatExecutor, registry, executionStates, sessions,
             new RootAdmission(registry, executionStates), turns);
@@ -76,7 +66,6 @@ class PendingTaskDispatcherTest {
                 List.of(draftImageIds), List.of());
     }
 
-    /** 草稿目录里先放一张图：入队只带标识。 */
     private String image(String name, byte[] data) {
         return drafts.put(SESSION, name, data);
     }
@@ -90,29 +79,24 @@ class PendingTaskDispatcherTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
-    void dispatchRebuildsImagesFromDiskAndClearsTheRow() {
+    void dispatchForwardsUnifiedAttachmentIdsAndRetainsSessionFiles() {
         byte[] data = {1, 2, 3, 4};
         service.enqueue(SESSION, command("这两张图有什么区别", image("a.png", data)));
+        String storedId = rows.findBySession(SESSION).getFirst().getAttachments().getFirst().id();
         RuntimeContext prepared = context("e1");
-        when(requestPreparer.prepare(any(ChatCommand.class), anyList())).thenReturn(prepared);
+        when(requestPreparer.prepare(any(ChatCommand.class))).thenReturn(prepared);
         when(chatExecutor.admit(prepared)).thenReturn(prepared.withTurnId(7L));
 
         dispatcher.relay(SESSION);
 
-        ArgumentCaptor<List<Image>> images = ArgumentCaptor.forClass(List.class);
-        verify(requestPreparer).prepare(any(ChatCommand.class), images.capture());
-        verify(requestPreparer, never()).prepare(any(ChatCommand.class));
-        assertEquals(1, images.getValue().size());
-        assertArrayEquals(data, Base64.decode(images.getValue().getFirst().getBase64Data()),
-                "派发必须按磁盘上的原字节构造图片，不能退化成只发文本");
-        assertEquals("image/png", images.getValue().getFirst().mimeType());
+        ArgumentCaptor<ChatCommand> dispatched = ArgumentCaptor.forClass(ChatCommand.class);
+        verify(requestPreparer).prepare(dispatched.capture());
+        assertEquals(List.of(storedId), dispatched.getValue().attachmentIds(),
+                "派发必须经统一附件标识传递图片与文件引用，不再通过内存字节搬运");
 
         verify(chatExecutor).submitAsync(prepared.withTurnId(7L));
         assertFalse(service.hasPending(SESSION), "受理成功后再查，任务行必须已经不在了");
-        assertEquals(0, files.fileCount(), "轮次已经落库，排队期间的临时附件必须清掉");
-        // 入队一次 + 消费一次：消费就是删行，前端必须收到通知。
-        // 认领只翻内存里的标记、released 也不发事件，漏这一条面板会一直挂着已经不存在的消息。
+        assertTrue(files.has(SESSION, storedId), "派发落库后图片文件由会话消息附件继续持有，不能删掉");
         assertEquals(List.of(SESSION, SESSION),
                 events.queueChanges().stream().map(PendingQueueChanged::sessionId).toList(),
                 "派发消费掉队头后必须通知界面回查");

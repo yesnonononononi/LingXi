@@ -5,8 +5,10 @@ import com.summit.core.agent.Image;
 import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.core.conversation.message.SystemMessageEntity;
 import com.summit.core.conversation.message.UserMessageEntity;
+import com.summit.dp.session.domain.model.MessageAttachment;
 import com.summit.dp.session.domain.model.SessionMessage;
 import com.summit.dp.session.domain.model.SessionMessageType;
+import com.summit.dp.shared.vo.MessageAttachmentVO;
 import com.summit.dp.shared.vo.SessionMessageVO;
 import com.summit.dp.toolcall.application.convert.ToolCallConverter;
 import lombok.RequiredArgsConstructor;
@@ -50,6 +52,7 @@ public class SessionMessageViewAssembler {
                 UserMessageEntity message = parse(stored.getText(), UserMessageEntity.class);
                 builder.text(message == null ? stored.getText() : message.text());
                 builder.imageUrls(UserImageViewAssembler.resolveImageUrls(message));
+                builder.attachments(MessageAttachmentVO.fromList(stored.getAttachments()));
             }
             case SYSTEM -> {
                 SystemMessageEntity message = parse(stored.getText(), SystemMessageEntity.class);
@@ -85,6 +88,16 @@ public class SessionMessageViewAssembler {
             return List.of();
         }
         return UserImageViewAssembler.resolveImages(parse(stored.getText(), UserMessageEntity.class));
+    }
+
+    /**
+     * USER 行随消息保留的文件附件元数据。
+     */
+    public List<MessageAttachment> toUserAttachments(SessionMessage stored) {
+        if (stored == null || stored.getType() != SessionMessageType.USER) {
+            return List.of();
+        }
+        return stored.getAttachments() == null ? List.of() : stored.getAttachments();
     }
 
     /** 解析失败降级：返回 {@code null} 并告警，消息本身不丢。 */

@@ -12,8 +12,8 @@ import com.summit.dp.workflow.application.chat.ExecutionContext;
 import com.summit.dp.workflow.application.chat.PreparedChatExecutor;
 import com.summit.dp.workflow.application.chat.RuntimeContext;
 import com.summit.dp.workflow.application.chat.RuntimeContextTestSupport;
+import com.summit.dp.session.domain.model.MessageAttachment;
 import com.summit.dp.workflow.application.pending.PendingTaskAdmission;
-import com.summit.dp.workflow.domain.pending.model.PendingAttachment;
 import com.summit.dp.workflow.domain.pending.model.PendingTask;
 import com.summit.dp.workflow.domain.pending.model.PendingTaskStatus;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
@@ -72,7 +72,7 @@ class PendingTaskRepositoryTest {
         database.shutdown();
     }
 
-    private long saveTask(String input, List<PendingAttachment> attachments) {
+    private long saveTask(String input, List<MessageAttachment> attachments) {
         long taskId = nextTaskId++;
         repository.save(PendingTask.enqueue(taskId, SESSION, input, attachments,
                 7L, 9L, 3L, SubmitMode.PLAN, null, Instant.now()));
@@ -94,16 +94,16 @@ class PendingTaskRepositoryTest {
     @Test
     void roundTripKeepsLongInputAndAttachments() {
         String longInput = "长".repeat(5000);
-        List<PendingAttachment> attachments = List.of(
-                new PendingAttachment("a1b2c3d4e5f60718", "x.png", "image/png", 3,
-                        SESSION + "/1/a1b2c3d4e5f60718.png"));
+        List<MessageAttachment> attachments = List.of(
+                new MessageAttachment("a1b2c3d4e5f607189999000011112222", "x.png", "png",
+                        "image", "image/png", 3, null));
         long taskId = saveTask(longInput, attachments);
 
         PendingTask loaded = repository.findById(taskId).orElseThrow();
 
         assertEquals(longInput, loaded.getInput(), "输入列必须是 CLOB，不能被 4000 字符截断");
         assertEquals(1, loaded.getAttachments().size());
-        assertEquals("a1b2c3d4e5f60718", loaded.getAttachments().getFirst().id());
+        assertEquals("a1b2c3d4e5f607189999000011112222", loaded.getAttachments().getFirst().id());
         assertEquals("image/png", loaded.getAttachments().getFirst().mime());
         assertEquals(7L, loaded.getModelId(), "恢复时配置不能丢，否则重启后接力会换模型");
         assertEquals(9L, loaded.getAgentId());

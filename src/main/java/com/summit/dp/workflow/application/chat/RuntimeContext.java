@@ -5,6 +5,7 @@ import com.summit.core.conf.ModelConfig;
 import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.core.workspace.WorkspaceSpec;
+import com.summit.dp.session.domain.model.MessageAttachment;
 import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
@@ -130,48 +131,56 @@ public record RuntimeContext(
     }
 
     /**
-     * 本轮交给模型的东西：历史消息、还没落库的用户消息、重发要复现的上下文规格。
+     * 本轮交给模型的东西：历史消息、还没落库的用户消息、重发要复现的上下文规格，以及落库提交所需展示/收尾产物。
      *
-     * @param resendSnapshot      重发专用：目标轮次当时的系统提示词与记忆段；普通请求为 {@code null}
-     * @param consumedAttachments 本轮消费的草稿图片与会话附件标识；受理事务提交后据此清理
+     * @param resendSnapshot  重发专用：目标轮次当时的系统提示词与记忆段；普通请求为 {@code null}
+     * @param commitArtifacts 落展示转录用的用户消息（不含模型指令）、文件附件元数据及待清理草稿图片标识
      */
     public record ContextPayload(List<Message> messageList, UserMessageEntity pendingUserMessage,
-                                 ResendSnapshot resendSnapshot, ConsumedAttachments consumedAttachments) {
+                                 ResendSnapshot resendSnapshot, CommitArtifacts commitArtifacts) {
 
-        /** 事务提交后待清理的会话临时附件标识集合（与草稿目录、附件目录对应）。 */
-        public record ConsumedAttachments(List<String> draftImageIds, List<String> attachmentIds) {
+        /** 事务提交时的展示写入与草稿收尾产物（与模型上下文隔离）。 */
+        public record CommitArtifacts(UserMessageEntity displayUserMessage,
+                                      List<MessageAttachment> userAttachments,
+                                      List<String> draftImageIds) {
 
-            public ConsumedAttachments {
+            public CommitArtifacts {
+                userAttachments = userAttachments == null ? List.of() : List.copyOf(userAttachments);
                 draftImageIds = draftImageIds == null ? List.of() : List.copyOf(draftImageIds);
-                attachmentIds = attachmentIds == null ? List.of() : List.copyOf(attachmentIds);
             }
 
-            public static ConsumedAttachments empty() {
-                return new ConsumedAttachments(List.of(), List.of());
+            public static CommitArtifacts empty() {
+                return new CommitArtifacts(null, List.of(), List.of());
             }
         }
 
-        /** 兼容既有四参构造：仅传草稿图片标识，文档附件置空。 */
+        /** 兼容既有四参构造：仅传草稿图片标识，展示消息复用模型消息、文件附件置空。 */
         public ContextPayload(List<Message> messageList, UserMessageEntity pendingUserMessage,
                               ResendSnapshot resendSnapshot, List<String> draftImageIds) {
             this(messageList, pendingUserMessage, resendSnapshot,
-                    new ConsumedAttachments(draftImageIds, List.of()));
+                    new CommitArtifacts(pendingUserMessage, List.of(), draftImageIds));
         }
 
         public ContextPayload {
-            consumedAttachments = consumedAttachments == null ? ConsumedAttachments.empty() : consumedAttachments;
+            commitArtifacts = commitArtifacts == null ? CommitArtifacts.empty() : commitArtifacts;
+        }
+
+        public UserMessageEntity displayUserMessage() {
+            return commitArtifacts.displayUserMessage() != null
+                    ? commitArtifacts.displayUserMessage()
+                    : pendingUserMessage;
+        }
+
+        public List<MessageAttachment> userAttachments() {
+            return commitArtifacts.userAttachments();
         }
 
         public List<String> draftImageIds() {
-            return consumedAttachments.draftImageIds();
-        }
-
-        public List<String> attachmentIds() {
-            return consumedAttachments.attachmentIds();
+            return commitArtifacts.draftImageIds();
         }
 
         public ContextPayload withResendSnapshot(ResendSnapshot resendSnapshot) {
-            return new ContextPayload(messageList, pendingUserMessage, resendSnapshot, consumedAttachments);
+            return new ContextPayload(messageList, pendingUserMessage, resendSnapshot, commitArtifacts);
         }
     }
 
@@ -252,13 +261,18 @@ public record RuntimeContext(
         return payload.resendSnapshot();
     }
 
+    /** 落展示转录用的用户消息（不含模型指令与附件围栏）。 */
+    public UserMessageEntity displayUserMessage() {
+        return payload.displayUserMessage();
+    }
+
+    /** 落展示转录用的文件附件元数据列表。 */
+    public List<MessageAttachment> userAttachments() {
+        return payload.userAttachments();
+    }
+
     /** 本轮引用的草稿图片标识：受理事务提交后要按它清理草稿目录。 */
     public List<String> draftImageIds() {
         return payload.draftImageIds();
-    }
-
-    /** 本轮消费的会话文档/文本附件标识：受理事务提交后清理已落库的临时文件。 */
-    public List<String> attachmentIds() {
-        return payload.attachmentIds();
     }
 }

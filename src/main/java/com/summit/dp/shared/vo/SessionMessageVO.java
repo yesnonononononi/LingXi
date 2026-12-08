@@ -45,6 +45,8 @@ public class SessionMessageVO {
     /** USER、SYSTEM、ERROR 的正文；AI 的回复正文 */
     private String text;
     private List<String> imageUrls;
+    /** 用户消息携带的文件附件展示元数据（与正文的模型协议文本解耦） */
+    private List<MessageAttachmentVO> attachments;
     /** AI 的思维链 */
     private String thinking;
     /** AI 发起的工具调用（模型请求视图，非结果来源） */

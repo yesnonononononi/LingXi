@@ -73,4 +73,23 @@ class LocalSessionAttachmentStoreTest {
         assertTrue(attachmentStore.locate(42L, doc.id()).isEmpty());
         assertFalse(Files.exists(tempDir.resolve("attachments").resolve("42")));
     }
+
+    @Test
+    void shouldStoreReadAndCopyImageAttachmentsAcrossSessions() {
+        LocalSessionAttachmentStore attachmentStore = store();
+        byte[] imageBytes = {1, 2, 3, 4, 5};
+        StoredAttachment stored = attachmentStore.store(
+                100L, UploadRules.requireSupportedImage("image/png"), "screenshot.png", imageBytes);
+
+        assertEquals("image", stored.kind());
+        assertEquals("image/png", stored.mime());
+        assertEquals("png", stored.extension());
+        AttachmentContent readBack = attachmentStore.readBytes(100L, stored.id()).orElseThrow();
+        assertArrayEquals(imageBytes, readBack.data());
+
+        attachmentStore.copyToSession(100L, 200L, List.of(stored.id()));
+        AttachmentContent copied = attachmentStore.readBytes(200L, stored.id()).orElseThrow();
+        assertArrayEquals(imageBytes, copied.data());
+        assertEquals("screenshot.png", copied.meta().name());
+    }
 }

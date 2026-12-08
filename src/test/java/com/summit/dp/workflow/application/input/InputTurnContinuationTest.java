@@ -54,7 +54,7 @@ class InputTurnContinuationTest {
     private final InputWakeupService wakeups = mock(InputWakeupService.class);
     private final PendingTaskTestSupport.InMemoryRepository pendingRows = new PendingTaskTestSupport.InMemoryRepository();
     private final PendingTaskService pendingChats = new PendingTaskService(pendingRows,
-            new PendingTaskTestSupport.InMemoryAttachmentStore(), new ChatInputRules(200_000),
+            new ChatInputRules(200_000),
             mock(SessionDraftImageStore.class), new PendingTaskOrdering(pendingRows),
             new PendingTaskTestSupport.RecordingEvents(),
             ChatDocumentResolverFixtures.resolver(mock(SessionAttachmentStore.class),

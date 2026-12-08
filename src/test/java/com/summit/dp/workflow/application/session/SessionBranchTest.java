@@ -15,13 +15,16 @@ import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.execution.infrastructure.persistence.mapper.ExecutionMapper;
+import com.summit.dp.session.InMemorySessionAttachmentStore;
 import com.summit.dp.session.application.convert.ToolBlockStatusResolver;
 import com.summit.dp.session.application.convert.TurnViewAssembler;
+import com.summit.dp.session.application.port.SessionAttachmentStore;
 import com.summit.dp.session.application.port.SessionExecutionGuard;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.application.service.SessionAggregateService;
 import com.summit.dp.session.application.service.SessionNodeDeletion;
 import com.summit.dp.session.application.service.SessionService;
+import com.summit.dp.session.domain.model.MessageAttachment;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.model.SessionMessage;
 import com.summit.dp.session.domain.model.SessionMessageType;
@@ -430,7 +433,7 @@ class SessionBranchTest {
                         org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
         SessionBranchServiceImpl failingService = new SessionBranchServiceImpl(validator, reader,
                 new SessionBranchAssembler(json), failingWriter, modelContextService,
-                mock(SessionService.class), fileRecordStore);
+                mock(SessionService.class), fileRecordStore, mock(SessionAttachmentStore.class));
 
         assertThrows(IllegalStateException.class, () -> failingService.branch(SOURCE_SESSION, TURN_TWO));
 
@@ -442,7 +445,38 @@ class SessionBranchTest {
         assertEquals(List.of(), branchDirs, "落库失败后预写的分叉基线目录必须清理干净");
     }
 
+    @Test
+    @DisplayName("分叉会话时同步复制消息携带的图片与文件附件到新会话目录")
+    void branchCopiesReferencedSessionAttachments() {
+        InMemorySessionAttachmentStore attachmentStore = new InMemorySessionAttachmentStore();
+        var storedImg = attachmentStore.store(SOURCE_SESSION,
+                com.summit.dp.shared.utils.UploadRules.requireSupportedImage("image/png"),
+                "shot.png", new byte[]{1, 2, 3});
+        messageRepository.appendAll(SOURCE_SESSION, SOURCE_SESSION, List.of(
+                SessionMessage.builder()
+                        .id(IdUtil.getSnowflakeNextId())
+                        .sessionId(SOURCE_SESSION)
+                        .turnId(TURN_ONE)
+                        .type(SessionMessageType.USER)
+                        .text("{\"text\":\"附图\"}")
+                        .attachments(List.of(MessageAttachment.fromStored(storedImg, null)))
+                        .createTime(Instant.now())
+                        .build()));
+
+        SessionBranchServiceImpl service = branchService(validator, attachmentStore);
+        Result<SessionVO> branched = service.branch(SOURCE_SESSION, TURN_TWO);
+
+        long branchSessionId = branched.getData().getId();
+        assertTrue(attachmentStore.has(branchSessionId, storedImg.id()),
+                "分叉后新会话必须能独立读取继承下来的图片/文件附件");
+    }
+
     private SessionBranchServiceImpl branchService(SessionBranchValidator branchValidator) {
+        return branchService(branchValidator, mock(SessionAttachmentStore.class));
+    }
+
+    private SessionBranchServiceImpl branchService(SessionBranchValidator branchValidator,
+                                                   SessionAttachmentStore attachmentStore) {
         SessionBranchHistoryReader reader = new SessionBranchHistoryReader(new ChatTurnServiceImpl(turnRepository),
                 messageRepository, toolCallRepository, fileRecordStore, executionRepository, modelContextService,
                 new TurnViewAssembler(json, mock(ToolBlockStatusResolver.class)));
@@ -454,7 +488,7 @@ class SessionBranchTest {
                 .thenAnswer(invocation -> Result.success(SessionVO.builder()
                         .id(invocation.getArgument(0)).build()));
         return new SessionBranchServiceImpl(branchValidator, reader, assembler, writer, modelContextService,
-                sessionService, fileRecordStore);
+                sessionService, fileRecordStore, attachmentStore);
     }
 
     private void insertSession(long id, String name, long workspaceId) {

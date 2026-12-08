@@ -28,11 +28,12 @@ public interface SessionMessageMapper extends BaseMapper<SessionMessagePO> {
      */
     @Insert("<script>"
             + "INSERT INTO session_message "
-            + "(id, response_id, resume_request_id, session_id, turn_id, type, content, create_time) VALUES "
+            + "(id, response_id, resume_request_id, session_id, turn_id, type, content, attachments, create_time) VALUES "
             + "<foreach collection='rows' item='row' separator=','>"
             + "(#{row.id}, #{row.responseId}, #{row.resumeRequestId}, #{row.sessionId}, #{row.turnId},"
             + " #{row.type},"
             + " #{row.content,jdbcType=CLOB,typeHandler=com.summit.dp.shared.persistence.handler.LargeTextTypeHandler},"
+            + " #{row.attachments,jdbcType=CLOB,typeHandler=com.summit.dp.shared.persistence.handler.LargeTextTypeHandler},"
             + " #{row.createTime})"
             + "</foreach>"
             + "</script>")

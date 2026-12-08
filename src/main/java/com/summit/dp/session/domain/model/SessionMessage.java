@@ -6,6 +6,7 @@ import lombok.Builder;
 import lombok.Getter;
 
 import java.time.Instant;
+import java.util.List;
 
 @Builder
 @Getter
@@ -38,6 +39,9 @@ public class SessionMessage {
     private final Long turnId;
     private final SessionMessageType type;
     private String text;
+    /** 用户消息随附的文件元数据清单（非空时表示结构化附件，与正文的模型指令解耦）。 */
+    @Builder.Default
+    private final List<MessageAttachment> attachments = List.of();
     private final Instant createTime;
 
 }

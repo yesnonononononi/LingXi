@@ -166,6 +166,7 @@ public class SessionBranchAssembler {
                     .turnId(message.getTurnId() == null ? null : turnIds.get(message.getTurnId()))
                     .type(message.getType())
                     .text(remapToolCallReferences(message, toolCallIds))
+                    .attachments(message.getAttachments())
                     .createTime(message.getCreateTime())
                     .build());
         }

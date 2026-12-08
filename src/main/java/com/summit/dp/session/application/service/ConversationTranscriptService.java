@@ -5,6 +5,7 @@ import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.ToolMessageEntity;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.dp.session.application.convert.TranscriptRecordAssembler;
+import com.summit.dp.session.domain.model.MessageAttachment;
 import com.summit.dp.session.domain.model.SessionMessage;
 import com.summit.dp.session.domain.model.SessionMessageType;
 import com.summit.dp.session.domain.repo.MessageRepository;
@@ -38,7 +39,14 @@ public class ConversationTranscriptService {
 
     @Transactional
     public void appendUser(Long sessionId, Long rootSessionId, Long turnId, UserMessageEntity message) {
-        append(sessionId, rootSessionId, turnId, List.of(message));
+        appendUser(sessionId, rootSessionId, turnId, message, List.of());
+    }
+
+    /** 追加展示用用户消息及结构化文件附件元数据（不污染模型上下文）。 */
+    @Transactional
+    public void appendUser(Long sessionId, Long rootSessionId, Long turnId,
+                           UserMessageEntity message, List<MessageAttachment> attachments) {
+        append(sessionId, rootSessionId, turnId, List.of(message), null, attachments);
     }
 
     /** 会话行锁保护幂等判断，唯一索引仍裁决绕过该入口的重复写入。 */
@@ -76,12 +84,18 @@ public class ConversationTranscriptService {
     }
 
     private void append(Long sessionId, Long rootSessionId, Long turnId, List<? extends Message> messages) {
-        append(sessionId, rootSessionId, turnId, messages, null);
+        append(sessionId, rootSessionId, turnId, messages, null, List.of());
     }
 
     private void append(Long sessionId, Long rootSessionId, Long turnId,
                         List<? extends Message> messages, String responseId) {
-        List<SessionMessage> records = recordAssembler.build(sessionId, turnId, messages, responseId);
+        append(sessionId, rootSessionId, turnId, messages, responseId, List.of());
+    }
+
+    private void append(Long sessionId, Long rootSessionId, Long turnId,
+                        List<? extends Message> messages, String responseId,
+                        List<MessageAttachment> userAttachments) {
+        List<SessionMessage> records = recordAssembler.build(sessionId, turnId, messages, responseId, userAttachments);
         messageRepository.appendAll(sessionId, rootSessionId, records);
 
         // 锚点回填：一轮的所有 TOOL 行合并成一条批量 UPDATE。仍是尽力而为 ——

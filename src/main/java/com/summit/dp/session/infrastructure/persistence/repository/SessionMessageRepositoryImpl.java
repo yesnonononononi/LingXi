@@ -5,7 +5,11 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.ddd.infrastructure.repository.AbstractRepository;
+import com.summit.dp.session.domain.model.MessageAttachment;
 import com.summit.dp.session.domain.model.SessionMessage;
 import com.summit.dp.session.domain.model.SessionMessageType;
 import com.summit.dp.session.domain.repo.MessageRepository;
@@ -13,18 +17,37 @@ import com.summit.dp.session.infrastructure.persistence.mapper.SessionMapper;
 import com.summit.dp.session.infrastructure.persistence.mapper.SessionMessageMapper;
 import com.summit.dp.session.infrastructure.persistence.po.SessionMessagePO;
 import com.summit.dp.session.infrastructure.persistence.po.SessionPO;
-import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 
 import java.util.*;
 
+@Slf4j
 @Repository
-@RequiredArgsConstructor
 public class SessionMessageRepositoryImpl
         extends AbstractRepository<SessionMessage, SessionMessagePO, Long>
         implements MessageRepository {
+    private static final TypeReference<List<MessageAttachment>> ATTACHMENTS_TYPE = new TypeReference<>() {
+    };
+
     private final SessionMessageMapper messageMapper;
     private final SessionMapper sessionMapper;
+    private final ObjectMapper objectMapper;
+
+    @Autowired
+    public SessionMessageRepositoryImpl(SessionMessageMapper messageMapper,
+                                        SessionMapper sessionMapper,
+                                        ObjectMapper objectMapper) {
+        this.messageMapper = messageMapper;
+        this.sessionMapper = sessionMapper;
+        this.objectMapper = objectMapper;
+    }
+
+    /** 兼容既有双参装配入口（未传序列化器时使用默认实例）。 */
+    public SessionMessageRepositoryImpl(SessionMessageMapper messageMapper, SessionMapper sessionMapper) {
+        this(messageMapper, sessionMapper, new ObjectMapper());
+    }
 
     @Override
     public Optional<SessionMessage> findByResumeRequestId(Long sessionId, String requestId) {
@@ -117,7 +140,8 @@ public class SessionMessageRepositoryImpl
         return messageMapper.selectList(Wrappers.<SessionMessagePO>lambdaQuery()
                         .select(SessionMessagePO::getId, SessionMessagePO::getTurnId,
                                 SessionMessagePO::getType, SessionMessagePO::getResumeRequestId,
-                                SessionMessagePO::getContent, SessionMessagePO::getCreateTime)
+                                SessionMessagePO::getContent, SessionMessagePO::getAttachments,
+                                SessionMessagePO::getCreateTime)
                         .eq(SessionMessagePO::getSessionId, sessionId)
                         .eq(SessionMessagePO::getTurnId, turnId)
                         .eq(SessionMessagePO::getType, SessionMessageType.USER.name())
@@ -166,6 +190,7 @@ public class SessionMessageRepositoryImpl
                     .turnId(message.getTurnId())
                     .type(message.getType())
                     .text(message.getText())
+                    .attachments(message.getAttachments())
                     .createTime(message.getCreateTime())
                     .build()));
         }
@@ -239,6 +264,7 @@ public class SessionMessageRepositoryImpl
                 .turnId(message.getTurnId())
                 .type(message.getType() == null ? null : message.getType().name())
                 .content(message.getText())
+                .attachments(writeAttachments(message.getAttachments()))
                 .createTime(message.getCreateTime()).build();
     }
 
@@ -250,7 +276,32 @@ public class SessionMessageRepositoryImpl
                 .turnId(po.getTurnId())
                 .type(po.getType() == null ? null : SessionMessageType.valueOf(po.getType()))
                 .text(po.getContent())
+                .attachments(readAttachments(po.getId(), po.getAttachments()))
                 .createTime(po.getCreateTime()).build();
+    }
+
+    private String writeAttachments(List<MessageAttachment> attachments) {
+        if (attachments == null || attachments.isEmpty()) {
+            return null;
+        }
+        try {
+            return objectMapper.writeValueAsString(attachments);
+        } catch (JsonProcessingException error) {
+            throw new IllegalStateException("序列化消息文件附件失败: " + error.getOriginalMessage(), error);
+        }
+    }
+
+    private List<MessageAttachment> readAttachments(Long messageId, String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            List<MessageAttachment> parsed = objectMapper.readValue(json, ATTACHMENTS_TYPE);
+            return parsed == null ? List.of() : List.copyOf(parsed);
+        } catch (JsonProcessingException error) {
+            log.warn("读取消息文件附件元数据失败，按空列表降级: messageId={}, error={}", messageId, error.getMessage());
+            return List.of();
+        }
     }
 
     @Override

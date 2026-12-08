@@ -55,11 +55,16 @@ class ChatDocumentResolverTest {
         ).id();
 
         ChatDocumentResolver resolver = ChatDocumentResolverFixtures.resolver(store, registry, new ChatInputRules(200_000));
-        String composed = resolver.resolve(SESSION, "请总结这两份材料", List.of(docxId, mdId)).text();
+        ChatDocumentResolver.ResolvedDocuments resolved = resolver.resolve(SESSION, "请总结这两份材料", List.of(docxId, mdId));
+        String composed = resolved.modelText();
 
         assertTrue(composed.startsWith("请总结这两份材料\n\n[文档: 方案.docx]\n```\n"));
         assertTrue(composed.contains("文档第一行\n文档第二行\n```"));
         assertTrue(composed.contains("[文档: 片段.md]\n````\n正文\n```java\nSystem.out.println(1);\n```\n````"));
+        assertEquals("请总结这两份材料", resolved.displayText());
+        assertEquals(2, resolved.attachments().size());
+        assertEquals(docxId, resolved.attachments().get(0).id());
+        assertNull(resolved.attachments().get(0).pageCount());
     }
 
     @Test
@@ -161,13 +166,16 @@ class ChatDocumentResolverTest {
         ChatDocumentResolver resolver = ChatDocumentResolverFixtures.resolver(store, registry, new ChatInputRules(200_000));
         ChatDocumentResolver.ResolvedDocuments resolved = resolver.resolve(SESSION, "请查阅", List.of(docxId, pdfId));
 
-        assertNotNull(resolved.text());
-        assertTrue(resolved.text().contains("[文档: 说明.docx]"));
-        assertTrue(resolved.text().contains("[文档: 手册.pdf]"));
-        assertTrue(resolved.text().contains("attachmentId: " + pdfId));
-        assertTrue(resolved.text().contains("总页数: 3 页"));
-        assertEquals(List.of(docxId), resolved.consumedAttachmentIds(),
-                "只有已内联正文的文档进入清理集合，PDF 必须保留供 read_document 分页读取");
+        assertNotNull(resolved.modelText());
+        assertTrue(resolved.modelText().contains("[文档: 说明.docx]"));
+        assertTrue(resolved.modelText().contains("[文档: 手册.pdf]"));
+        assertTrue(resolved.modelText().contains("attachmentId: " + pdfId));
+        assertTrue(resolved.modelText().contains("总页数: 3 页"));
+        assertEquals("请查阅", resolved.displayText());
+        assertEquals(2, resolved.attachments().size());
+        assertEquals(3, resolved.attachments().get(1).pageCount());
+        assertTrue(store.locate(SESSION, docxId).isPresent(), "文档原件应随会话保留供卡片打开");
+        assertTrue(store.locate(SESSION, pdfId).isPresent(), "PDF 原件应随会话保留供分页读取");
     }
 
     @Test

@@ -99,6 +99,20 @@ public class SessionController {
     }
 
     /**
+     * 删除一张草稿图片：用户从输入区移除时调用。
+     *
+     * <p>必须真删字节：上传张数上限数的是草稿目录里的文件数，只删界面条目就会让额度被孤儿文件占着，
+     * 用户删完图再传反而被上限拦下。</p>
+     *
+     * @param id      会话 id
+     * @param imageId 图片标识
+     */
+    @DeleteMapping("/{id}/draft/images/{imageId}")
+    public Result<Void> deleteDraftImage(@PathVariable Long id, @PathVariable String imageId) {
+        return sessionDraftService.deleteImage(id, imageId);
+    }
+
+    /**
      * 读草稿图片的原始字节：输入区缩略图与发送前的回看都用它。
      *
      * <p>图片已被发送或清理时回 404 —— 那是一个可判定的「不在了」，
@@ -135,13 +149,17 @@ public class SessionController {
     @GetMapping("/{id}/attachments/{attachmentId}")
     public ResponseEntity<byte[]> readAttachment(@PathVariable Long id, @PathVariable String attachmentId) {
         return sessionAttachmentService.read(id, attachmentId)
-                .map(content -> ResponseEntity.ok()
-                        .contentType(MediaType.parseMediaType(content.mime()))
-                        .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
-                                .filename(content.name(), StandardCharsets.UTF_8)
-                                .build()
-                                .toString())
-                        .body(content.data()))
+                .map(content -> {
+                    ContentDisposition disposition = (content.mime() != null && content.mime().startsWith("image/")
+                            ? ContentDisposition.inline()
+                            : ContentDisposition.attachment())
+                            .filename(content.name(), StandardCharsets.UTF_8)
+                            .build();
+                    return ResponseEntity.ok()
+                            .contentType(MediaType.parseMediaType(content.mime()))
+                            .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+                            .body(content.data());
+                })
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
@@ -222,17 +240,3 @@ public class SessionController {
         return sessionService.bindTeam(id, teamId);
     }
 }
-    /**
-     * 删除一张草稿图片：用户从输入区移除时调用。
-     *
-     * <p>必须真删字节：上传张数上限数的是草稿目录里的文件数，只删界面条目就会让额度被孤儿文件占着，
-     * 用户删完图再传反而被上限拦下。</p>
-     *
-     * @param id      会话 id
-     * @param imageId 图片标识
-     */
-    @DeleteMapping("/{id}/draft/images/{imageId}")
-    public Result<Void> deleteDraftImage(@PathVariable Long id, @PathVariable String imageId) {
-        return sessionDraftService.deleteImage(id, imageId);
-    }
-
