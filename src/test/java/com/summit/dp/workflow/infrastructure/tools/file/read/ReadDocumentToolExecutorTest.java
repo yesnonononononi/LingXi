@@ -1,11 +1,24 @@
 package com.summit.dp.workflow.infrastructure.tools.file.read;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.runtime.workspace.Workspace;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
+import com.summit.dp.execution.ExecutionAttributes;
+import com.summit.dp.session.infrastructure.attachment.LocalSessionAttachmentStore;
+import com.summit.dp.shared.utils.UploadRules;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.infrastructure.document.*;
+import com.summit.dp.workflow.infrastructure.tools.config.properties.PdfDocumentProperties;
+import com.summit.dp.workflow.infrastructure.tools.image.ImageCacheDirectory;
+import com.summit.dp.workflow.infrastructure.tools.image.ImageNormalizer;
 import com.summit.runtime.workspace.LocalWorkspace;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.pdmodel.font.PDType1Font;
+import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.apache.poi.xslf.usermodel.XMLSlideShow;
 import org.apache.poi.xslf.usermodel.XSLFTextBox;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -37,7 +50,11 @@ class ReadDocumentToolExecutorTest {
     ));
 
     private ReadDocumentToolExecutor executor() {
-        return new ReadDocumentToolExecutor(registry);
+        return new ReadDocumentToolExecutor(
+                registry,
+                new PdfDocumentReader(new PdfDocumentProperties(), new ImageNormalizer(),
+                        new ImageCacheDirectory(tempDir.toString())),
+                new LocalSessionAttachmentStore(tempDir.toString(), new ObjectMapper()));
     }
 
     @Test
@@ -143,5 +160,92 @@ class ReadDocumentToolExecutorTest {
                 .args("{}")
                 .build());
         assertFalse(blankRes.isSuccess());
+
+        ToolExecuteResult bothRes = tool.execute(ToolExecution.builder()
+                .workspace(workspace)
+                .args("{\"path\":\"legacy.doc\",\"attachmentId\":\"0123456789abcdef0123456789abcdef\"}")
+                .build());
+        assertFalse(bothRes.isSuccess());
+        assertTrue(bothRes.getToolOutput().contains("二选一"));
+    }
+
+    @Test
+    void readsPdfTextAndImagesFromWorkspaceOrSessionAttachment() throws IOException {
+        Path wsRoot = Files.createDirectory(tempDir.resolve("ws-pdf"));
+        byte[] pdfBytes = createPdfBytes(3);
+        Files.write(wsRoot.resolve("guide.pdf"), pdfBytes);
+
+        LocalSessionAttachmentStore attachments = new LocalSessionAttachmentStore(tempDir.toString(), new ObjectMapper());
+        String attachmentId = attachments.store(88L,
+                UploadRules.requireSupportedDocument("uploaded.pdf", "application/pdf"),
+                "uploaded.pdf",
+                pdfBytes).id();
+        ReadDocumentToolExecutor tool = new ReadDocumentToolExecutor(
+                registry,
+                new PdfDocumentReader(new PdfDocumentProperties(), new ImageNormalizer(),
+                        new ImageCacheDirectory(tempDir.toString())),
+                attachments);
+
+        ToolExecuteResult textRes = tool.execute(ToolExecution.builder()
+                .workspace(new LocalWorkspace("ws-pdf", wsRoot.toString()))
+                .args("{\"path\":\"guide.pdf\",\"startPage\":2,\"endPage\":3}")
+                .build());
+        assertTrue(textRes.isSuccess());
+        assertTrue(textRes.getToolOutput().contains("第 2-3 页"));
+        assertTrue(textRes.getToolOutput().contains("PDF text page 2"));
+        assertTrue(textRes.getToolOutput().contains("PDF text page 3"));
+
+        // 无工作区纯会话也能通过 attachmentId 读 PDF。
+        ToolExecuteResult attTextRes = tool.execute(ToolExecution.builder()
+                .attributes(Map.of(ExecutionAttributes.SESSION_ID, "88"))
+                .args("{\"attachmentId\":\"" + attachmentId + "\",\"startPage\":1,\"endPage\":1}")
+                .build());
+        assertTrue(attTextRes.isSuccess());
+        assertTrue(attTextRes.getToolOutput().contains("PDF text page 1"));
+
+        ToolExecuteResult noVisionRes = tool.execute(ToolExecution.builder()
+                .attributes(Map.of(ExecutionAttributes.SESSION_ID, "88", ExecutionAttributes.MODEL_VISION, false))
+                .args("{\"attachmentId\":\"" + attachmentId + "\",\"startPage\":1,\"endPage\":2,\"mode\":\"images\"}")
+                .build());
+        assertFalse(noVisionRes.isSuccess());
+        assertTrue(noVisionRes.getToolOutput().contains("mode=\"text\""));
+
+        ToolExecuteResult imgRes = tool.execute(ToolExecution.builder()
+                .attributes(Map.of(ExecutionAttributes.SESSION_ID, "88", ExecutionAttributes.MODEL_VISION, true))
+                .args("{\"attachmentId\":\"" + attachmentId + "\",\"startPage\":1,\"endPage\":2,\"mode\":\"images\"}")
+                .build());
+        assertTrue(imgRes.isSuccess());
+        assertTrue(imgRes.getToolOutput().contains("渲染为图片"));
+        assertNotNull(imgRes.getToolMetaData());
+        Object images = imgRes.getToolMetaData().get("images");
+        assertInstanceOf(List.class, images);
+        assertEquals(2, ((List<?>) images).size());
+        // 非法 mode 必须显式报错，不能静默降级成 text 让调用方以为按图读过了。
+        ToolExecuteResult illegalMode = tool.execute(ToolExecution.builder()
+                .attributes(Map.of(ExecutionAttributes.SESSION_ID, "88", ExecutionAttributes.MODEL_VISION, true))
+                .args("{\"attachmentId\":\"" + attachmentId + "\",\"startPage\":1,\"mode\":\"picture\"}")
+                .build());
+        assertFalse(illegalMode.isSuccess());
+        assertTrue(illegalMode.getToolOutput().contains("仅支持 text 或 images"));
+    }
+
+    private static byte[] createPdfBytes(int pages) throws IOException {
+        try (PDDocument doc = new PDDocument();
+             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+            PDType1Font font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+            for (int i = 1; i <= pages; i++) {
+                PDPage page = new PDPage(PDRectangle.A4);
+                doc.addPage(page);
+                try (PDPageContentStream stream = new PDPageContentStream(doc, page)) {
+                    stream.beginText();
+                    stream.setFont(font, 14);
+                    stream.newLineAtOffset(72, 720);
+                    stream.showText("PDF text page " + i + " detailed body content for testing.");
+                    stream.endText();
+                }
+            }
+            doc.save(out);
+            return out.toByteArray();
+        }
     }
 }

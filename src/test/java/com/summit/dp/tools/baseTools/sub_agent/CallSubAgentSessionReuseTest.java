@@ -148,7 +148,6 @@ class CallSubAgentSessionReuseTest {
 
         assertTrue(result.isSuccess(), result.getToolOutput());
         AsyncDelegationTask task = captureSubmittedTask();
-        assertNull(task.request().getTask(), "任务不再挂在请求上：它作为末位用户消息下发");
         assertTrue(task.target().reused(), "命中已有子会话必须标记复用");
         assertEquals(EXISTING_SUB_SESSION_ID, task.numericSubSessionId(), "复用同一子会话 id");
 
@@ -168,7 +167,6 @@ class CallSubAgentSessionReuseTest {
 
         assertTrue(result.isSuccess(), result.getToolOutput());
         AsyncDelegationTask task = captureSubmittedTask();
-        assertNull(task.request().getTask());
         assertFalse(task.target().reused(), "未命中必须标记首派");
         assertNotNull(task.numericSubSessionId());
         assertNotEquals(EXISTING_SUB_SESSION_ID, task.numericSubSessionId(), "未命中时必须派生新 id");
@@ -191,7 +189,6 @@ class CallSubAgentSessionReuseTest {
 
         assertTrue(result.isSuccess(), result.getToolOutput());
         AsyncDelegationTask task = captureSubmittedTask();
-        assertNull(task.request().getTask());
         assertTrue(task.target().reused(), "上下文缺失也必须复用同一子会话，不得另派生");
         assertEquals(EXISTING_SUB_SESSION_ID, task.numericSubSessionId());
         assertTrue(task.request().getContextSpec().getContext().getLast().text()

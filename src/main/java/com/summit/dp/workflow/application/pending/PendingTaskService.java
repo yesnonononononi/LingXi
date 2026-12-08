@@ -100,13 +100,13 @@ public class PendingTaskService implements PendingInputProbe {
         requireQueueOpen(sessionId);
 
         List<String> attachmentIds = command.attachmentIds();
-        String resolvedInput = attachmentIds == null || attachmentIds.isEmpty()
-                ? command.input()
-                : documentResolver.compose(sessionId, command.input(), attachmentIds);
+        ChatDocumentResolver.ResolvedDocuments resolvedDocs = attachmentIds == null || attachmentIds.isEmpty()
+                ? new ChatDocumentResolver.ResolvedDocuments(command.input(), List.of())
+                : documentResolver.resolve(sessionId, command.input(), attachmentIds);
 
         long taskId = IdUtil.getSnowflakeNextId();
         List<PendingAttachment> stored = attachments.adopt(sessionId, taskId, drafts);
-        PendingTask task = PendingTask.enqueue(taskId, sessionId, resolvedInput, stored,
+        PendingTask task = PendingTask.enqueue(taskId, sessionId, resolvedDocs.text(), stored,
                 command.modelId(), command.agentId(), command.workspaceId(), command.submitMode(),
                 // 幂等键随行落库：派发时原样用作轮次受理键，避免「入过队又落了轮次」的重复消息。
                 command.commandId(), Instant.now());
@@ -117,7 +117,7 @@ public class PendingTaskService implements PendingInputProbe {
             attachments.deleteTask(sessionId, taskId);
             throw failure;
         }
-        consumeSessionAttachments(sessionId, attachmentIds);
+        consumeSessionAttachments(sessionId, resolvedDocs.consumedAttachmentIds());
         notifyChanged(sessionId);
         return String.valueOf(taskId);
     }
@@ -211,7 +211,8 @@ public class PendingTaskService implements PendingInputProbe {
         String requestedInput = update.input();
         String nextInput = requestedInput == null || requestedInput.isBlank() ? task.getInput() : requestedInput;
         // 编辑态新 @ 的文档附件：正文在这里并入，队列行仍是自包含文本，派发与重启恢复无需回查附件。
-        nextInput = appendDocumentTexts(sessionId, nextInput, update.attachmentIds());
+        ChatDocumentResolver.ResolvedDocuments appendedDocs = appendDocumentTexts(sessionId, nextInput, update.attachmentIds());
+        nextInput = appendedDocs.text();
         throwIf(nextInput == null || nextInput.isBlank(), "待发送内容不能为空");
         chatInputRules.check(nextInput);
 
@@ -239,21 +240,21 @@ public class PendingTaskService implements PendingInputProbe {
                 attachments.deleteAttachments(sessionId, task.getId(), removed);
             }
         }
-        consumeSessionAttachments(sessionId, update.attachmentIds());
+        consumeSessionAttachments(sessionId, appendedDocs.consumedAttachmentIds());
         notifyChanged(sessionId);
     }
 
     /**
-     * 把编辑态新引用的文档附件正文并入待发送正文，并删掉已消费的附件文件。
+     * 把编辑态新引用的文档附件正文并入待发送正文，并返还已内联消费、可删除的附件标识。
      *
-     * <p>顺序与入队一致：正文先并入并随任务行落库，落库成功后才删附件；中途失败时附件仍在，
-     * 用户可以重试，不会出现「正文没进库、文件也没了」的不可恢复状态。</p>
+     * <p>顺序与入队一致：正文先并入并随任务行落库，落库成功后才删非 PDF 附件；PDF 原件保留供后续分页读取。</p>
      */
-    private String appendDocumentTexts(long sessionId, String input, List<String> attachmentIds) {
+    private ChatDocumentResolver.ResolvedDocuments appendDocumentTexts(long sessionId, String input,
+                                                                     List<String> attachmentIds) {
         if (attachmentIds == null || attachmentIds.isEmpty()) {
-            return input;
+            return new ChatDocumentResolver.ResolvedDocuments(input, List.of());
         }
-        return documentResolver.compose(sessionId, input, attachmentIds);
+        return documentResolver.resolve(sessionId, input, attachmentIds);
     }
 
     /** 正文已随任务行落库：本轮消费掉的会话附件不再被任何地方引用，删文件回收磁盘。 */

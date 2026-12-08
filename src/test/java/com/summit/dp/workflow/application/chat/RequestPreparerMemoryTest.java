@@ -125,7 +125,7 @@ class RequestPreparerMemoryTest {
         AgentRequest first = preparer.buildRequest("prompt", context(workspace, history), List.of());
         UserMessageEntity dynamicBlock = ContextDynamicAssembler.assemble(
                 first.getContextSpec(), McpToolScope.EMPTY, List.of(),
-                first.getWorkspaceOptions(), first.getToolSpec(), List.of());
+                first.getWorkspaceOptions(), first.getToolSpec());
         assertEquals(1, loads.get());
 
         // 第 2 轮：历史已有动态 MEMORY 块，底层记忆即便变更也不重读，框架 diff 不产生新 MEMORY 块。

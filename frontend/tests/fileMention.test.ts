@@ -43,12 +43,14 @@ test('isSupportedMentionImage / isSupportedMentionDocument / classifyLocalFile �
   assert.equal(isSupportedMentionDocument('docs/需求.DOCX'), true);
   assert.equal(isSupportedMentionDocument('deck.pptx'), true);
   assert.equal(isSupportedMentionDocument('sheet.xlsx'), true);
+  assert.equal(isSupportedMentionDocument('manual.pdf'), true);
   assert.equal(isSupportedMentionDocument('notes.md'), false);
 
   assert.equal(classifyLocalFile('截图.PNG'), 'image');
   assert.equal(classifyLocalFile('方案.docx'), 'document');
   assert.equal(classifyLocalFile('汇报.pptx'), 'document');
   assert.equal(classifyLocalFile('报表.xlsx'), 'document');
+  assert.equal(classifyLocalFile('手册.PDF'), 'document');
   assert.equal(classifyLocalFile('运行日志.log'), 'text');
   assert.equal(classifyLocalFile('没有扩展名'), 'text');
 });

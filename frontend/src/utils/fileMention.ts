@@ -12,6 +12,7 @@ export const MENTION_DOCUMENT_EXTENSIONS = new Set([
   '.docx',
   '.pptx',
   '.xlsx',
+  '.pdf',
 ]);
 
 export type MentionFileKind = 'image' | 'document' | 'text';
@@ -105,7 +106,7 @@ export function isAbsoluteLocalPath(path: string): boolean {
 /**
  * 文件三分类判据（扩展名唯一决定）：
  * - 图片 → `'image'`（走草稿图片通道）
- * - OOXML 文档（docx/pptx/xlsx）→ `'document'`（走附件上传，服务端 POI 提取）
+ * - OOXML / PDF 文档（docx/pptx/xlsx/pdf）→ `'document'`（走附件上传，服务端提取或索引）
  * - 其余 → `'text'`（走附件上传，服务端按 UTF-8 校验或明确拒收）
  */
 export function classifyLocalFile(name: string): MentionFileKind {

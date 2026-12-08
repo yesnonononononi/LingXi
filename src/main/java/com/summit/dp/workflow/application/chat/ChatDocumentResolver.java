@@ -5,22 +5,24 @@ import com.summit.dp.session.application.port.SessionAttachmentStore.AttachmentF
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.utils.UploadRules;
 import com.summit.dp.workflow.infrastructure.document.DocumentExtractorRegistry;
-import lombok.RequiredArgsConstructor;
+import com.summit.dp.workflow.infrastructure.document.PdfIndexCardFormatter;
+import lombok.Builder;
 import org.jspecify.annotations.Nullable;
-import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 将请求携带的文档/文本附件（{@code attachmentIds}）解析为纯文本并拼入用户消息正文。
+ * 将请求携带的文档/文本附件（{@code attachmentIds}）解析并拼入用户消息正文。
  *
- * <p>与 {@link ChatImageResolver} 职责分离：图片走多模态 {@code Image} 内容，文档在框架侧没有
- * 通用内容类型，必须在受理阶段按格式注册表提取纯文本，以 {@code [文档: 标题]} 代码围栏拼进
- * 同一份 {@code TextContent}，使历史记录、重发、排队与前端卡片反解保持完全一致的契约。</p>
+ * <p>Office/纯文本附件在受理阶段提取正文，以 {@code [文档: 标题]} 代码围栏拼入用户消息，
+ * 随后即可删除临时附件文件；PDF 附件只写入轻量索引卡，保留原件在会话目录中供模型通过
+ * {@code read_document} 按页读取，避免整本全文或 Base64 原件在后续轮次中反复重放撑爆上下文预算。</p>
+ *
+ * <p>本类只负责三件事：正文预算怎么分、块怎么拼、哪些附件可以删。卡片长什么样由
+ * {@link PdfIndexCardFormatter} 决定。</p>
  */
-@Component
-@RequiredArgsConstructor
+@Builder
 public class ChatDocumentResolver {
 
     /** 块与块、以及正文与首个块之间的空行分隔符长度（{@code "\n\n"}）。 */
@@ -34,29 +36,41 @@ public class ChatDocumentResolver {
 
     private final SessionAttachmentStore sessionAttachments;
     private final DocumentExtractorRegistry extractorRegistry;
+    private final PdfIndexCardFormatter pdfIndexCards;
     private final ChatInputRules chatInputRules;
 
     /**
-     * 解析并拼装用户消息正文。
+     * 附件解析结果。
+     *
+     * @param text                  拼装后的用户消息正文
+     * @param consumedAttachmentIds 本轮已完整内联正文、可安全删除的附件标识（PDF 不在列）
+     */
+    public record ResolvedDocuments(@Nullable String text, List<String> consumedAttachmentIds) {
+
+        public ResolvedDocuments {
+            consumedAttachmentIds = consumedAttachmentIds == null ? List.of() : List.copyOf(consumedAttachmentIds);
+        }
+    }
+
+    /**
+     * 解析并拼装用户消息正文，同时返回已内联消费、可清理的附件标识。
      *
      * <p><b>预算是自上而下扣的</b>：{@code remainingBudget} 先扣掉已拼好的正文、块间分隔符与
-     * 本块的标题开销，再交给提取器。少扣任何一项，误差都会随文档数累加，最后变成「提取通过了、
-     * 拼装后才被拒」，用户看到的是「输入内容超过上限」而不是「哪份文档太长」。</p>
+     * 本块的标题开销，再交给提取器，避免超长正文直到末尾校验才被笼统拒收。</p>
      *
      * @param sessionId     最终会话 id（已落库或已初始化）
      * @param rawInput      用户在输入框键入的原始文本（允许为 null 或空白）
      * @param attachmentIds 本轮引用的附件标识列表
-     * @return 拼装后的完整正文；无附件时原样返回 {@code rawInput}（**可能为 {@code null}**，
-     *         由调用方按「空消息」判空）；超限、失效或不可解析时抛出 {@link ClientException}
+     * @return 正文与可清理附件集合；超限、失效或不可解析时抛出 {@link ClientException}
      */
-    public @Nullable String compose(long sessionId, @Nullable String rawInput, List<String> attachmentIds) {
+    public ResolvedDocuments resolve(long sessionId, @Nullable String rawInput, List<String> attachmentIds) {
         String baseText = rawInput == null ? "" : rawInput.trim();
         List<String> ids = attachmentIds == null ? List.of() : attachmentIds.stream()
                 .filter(id -> id != null && !id.isBlank())
                 .toList();
         if (ids.isEmpty()) {
             chatInputRules.check(rawInput);
-            return rawInput;
+            return new ResolvedDocuments(rawInput, List.of());
         }
 
         UploadRules.ensureDocumentCount(ids.size());
@@ -64,6 +78,7 @@ public class ChatDocumentResolver {
         int usedChars = baseText.isEmpty() ? 0 : baseText.codePointCount(0, baseText.length());
 
         List<String> blocks = new ArrayList<>(ids.size());
+        List<String> consumedIds = new ArrayList<>(ids.size());
         for (String attachmentId : ids) {
             AttachmentFile located = sessionAttachments.locate(sessionId, attachmentId)
                     .orElseThrow(() -> new ClientException("文档附件已失效，请重新上传"));
@@ -76,15 +91,19 @@ public class ChatDocumentResolver {
                 throw new ClientException("文档「" + title + "」已超出正文剩余额度，请精简前文或减少文档数量");
             }
 
-            String extracted = extractorRegistry.extract(located.path(), located.meta().extension(), remainingBudget);
-            if (extracted == null || extracted.isBlank()) {
-                throw new ClientException("文档「" + title + "」未包含可提取的文本内容");
+            // PDF 只给索引卡、原件必须留盘；其余格式整篇内联、正文落地后即可删附件。
+            // 「能不能删」直接由这条判据决定，不另立一份格式清单。
+            boolean pdf = UploadRules.isPdfExtension(located.meta().extension());
+            String content = pdf
+                    ? pdfIndexCards.format(located)
+                    : extractInline(located, title, remainingBudget);
+            if (!pdf) {
+                consumedIds.add(attachmentId);
             }
 
-            String block = formatBlock(title, extracted);
+            String block = formatBlock(title, content);
             usedChars += separator + block.codePointCount(0, block.length());
             if (usedChars > maxChars) {
-                // 正文里本身含反引号时围栏会加长，提取阶段的固定开销估不出来，只能在这里收口。
                 throw new ClientException("文档「" + title + "」解析后的内容超过 " + maxChars
                         + " 个字符上限，请精简或拆分后再发送");
             }
@@ -94,7 +113,15 @@ public class ChatDocumentResolver {
         String docsSection = String.join("\n\n", blocks);
         String combined = baseText.isEmpty() ? docsSection : baseText + "\n\n" + docsSection;
         chatInputRules.check(combined);
-        return combined;
+        return new ResolvedDocuments(combined, consumedIds);
+    }
+
+    private String extractInline(AttachmentFile located, String title, int remainingBudget) {
+        String extracted = extractorRegistry.extract(located.path(), located.meta().extension(), remainingBudget);
+        if (extracted == null || extracted.isBlank()) {
+            throw new ClientException("文档「" + title + "」未包含可提取的文本内容");
+        }
+        return extracted;
     }
 
     /** 按前端 {@code pastedDocument.ts} 同款围栏协议格式化，确保历史卡片正常反解。 */

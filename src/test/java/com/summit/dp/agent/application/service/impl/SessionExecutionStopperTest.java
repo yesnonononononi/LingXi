@@ -20,6 +20,7 @@ import com.summit.dp.workflow.application.pending.PendingTaskService;
 import com.summit.dp.workflow.infrastructure.lifecycle.ExecutionCoordination;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.dp.workflow.pending.PendingTaskTestSupport;
+import com.summit.dp.workflow.application.chat.ChatDocumentResolverFixtures;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -39,7 +40,7 @@ class SessionExecutionStopperTest {
             new PendingTaskTestSupport.InMemoryAttachmentStore(), new ChatInputRules(200_000),
             mock(SessionDraftImageStore.class), new PendingTaskOrdering(pendingRows),
             new PendingTaskTestSupport.RecordingEvents(),
-            new ChatDocumentResolver(mock(SessionAttachmentStore.class),
+            ChatDocumentResolverFixtures.resolver(mock(SessionAttachmentStore.class),
                     new DocumentExtractorRegistry(List.of()), new ChatInputRules(200_000)),
             mock(SessionAttachmentStore.class));
     private final SessionExecutionStopper stopper = new SessionExecutionStopper(sessions, executions, registry, control, pending);

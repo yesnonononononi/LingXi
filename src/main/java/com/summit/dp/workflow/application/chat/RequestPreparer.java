@@ -273,7 +273,8 @@ public class RequestPreparer {
         // 只有展示用的 transcript 是只追加的，它任何时候都不会回喂给模型。
         Long preparedSessionId = session.getId();
         // 用户消息在会话确定之后才构造：草稿图片按 sessionId 组织，会话还不存在时无从解析。
-        UserMessageEntity userMessageEntity = buildUserMessage(effective, images, preparedSessionId);
+        BuiltUserMessage built = buildUserMessageWithAttachments(effective, images, preparedSessionId);
+        UserMessageEntity userMessageEntity = built.entity();
         // 重发：基线来自目标轮次的历史快照；常规请求：基线来自当前模型上下文。
         List<Message> messageList = baseline != null
                 ? new ArrayList<>(baseline)
@@ -305,7 +306,7 @@ public class RequestPreparer {
                 // 用户消息此刻**还没有落库**：调用方先取运行资格，再调 commitUserMessage。
                 new RuntimeContext.ContextPayload(messageList, userMessageEntity, resendSnapshot,
                         new RuntimeContext.ContextPayload.ConsumedAttachments(
-                                draftImageIds(effective), attachmentIds(effective)))
+                                draftImageIds(effective), built.consumedAttachmentIds()))
         );
     }
 
@@ -740,14 +741,24 @@ public class RequestPreparer {
      * 标识去读，会把「刚兜底建出来的会话」的图读丢。</p>
      */
     public UserMessageEntity buildUserMessage(ChatCommand chatCommand, List<Image> images, long sessionId) {
+        return buildUserMessageWithAttachments(chatCommand, images, sessionId).entity();
+    }
+
+    private BuiltUserMessage buildUserMessageWithAttachments(ChatCommand chatCommand, List<Image> images,
+                                                             long sessionId) {
         List<Image> resolved = images != null ? images
                 : chatImageResolver.resolve(sessionId, chatCommand.draftImageIds(), chatCommand.imageUrl());
-        String input = chatDocumentResolver.compose(sessionId, chatCommand.input(), chatCommand.attachmentIds());
+        ChatDocumentResolver.ResolvedDocuments docs = chatDocumentResolver.resolve(
+                sessionId, chatCommand.input(), chatCommand.attachmentIds());
+        String input = docs.text();
         throwIf(input == null || input.isBlank(), "聊天内容不能为空");
-        if (!resolved.isEmpty()) {
-            return UserMessageEntity.from(input, resolved);
-        }
-        return UserMessageEntity.from(input);
+        UserMessageEntity entity = !resolved.isEmpty()
+                ? UserMessageEntity.from(input, resolved)
+                : UserMessageEntity.from(input);
+        return new BuiltUserMessage(entity, docs.consumedAttachmentIds());
+    }
+
+    private record BuiltUserMessage(UserMessageEntity entity, List<String> consumedAttachmentIds) {
     }
 
     /**

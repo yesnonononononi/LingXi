@@ -151,8 +151,7 @@ class ExecutionJsonTest {
                 ToolMessageEntity.builder().id("call-1").name("search").toolOutput("result").build());
         AgentRequest request = AgentRequest.builder().executionId("101").workspaceSpec(spec)
                 .modelConfigSpec(SensitiveDataSpec.builder().id(301L).version(7).build())
-                .contextSpec(ContextSpec.builder().context(history).build()).runtimeParameters(AgentRuntimeParameters.builder().attributes(attributes)
-                        .allowOutsideWorkspace(true).build()).build();
+                .contextSpec(ContextSpec.builder().context(history).build()).runtimeParameters(AgentRuntimeParameters.builder().attributes(attributes).build()).build();
         return Execution.builder().id("101").agentId("chatAgent").agentRequest(request)
                 .executionState(ExecutionState.SUSPENDED).createAt(Instant.parse("2026-09-27T01:02:03.123456789Z"))
                 .messages(history).aiMessage(ai).tokenUsage(new TokenUsageEntity(12, new TokenUsageEntity.InputTokens(8, 3),

@@ -257,7 +257,7 @@ public final class RequestPreparerTestSupport {
     public RequestPreparer build() {
         ChatDocumentResolver resolvedDocResolver = this.chatDocumentResolver != null
                 ? this.chatDocumentResolver
-                : new ChatDocumentResolver(this.sessionAttachments, mock(DocumentExtractorRegistry.class),
+                : ChatDocumentResolverFixtures.resolver(this.sessionAttachments, mock(DocumentExtractorRegistry.class),
                         this.chatInputRules);
         return new RequestPreparer(
                 sessionService,              // 1  sessionService

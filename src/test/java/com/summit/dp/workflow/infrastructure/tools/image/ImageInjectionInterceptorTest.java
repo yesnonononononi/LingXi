@@ -163,6 +163,32 @@ class ImageInjectionInterceptorTest {
         assertTrue(message.text().contains("不要臆测内容"));
     }
 
+    @Test
+    void injectsMultiplePageImagesFromReadDocumentMetadata() throws Exception {
+        prepareImage("page-1.png");
+        prepareImage("page-2.png");
+        BufferedImage second = ImageIO.read(workspaceRoot.resolve("page-2.png").toFile());
+        second.setRGB(0, 0, 0x00FF00);
+        ImageIO.write(second, "png", workspaceRoot.resolve("page-2.png").toFile());
+
+        Execution execution = execution();
+        ToolExecuteResult pageOne = read("page-1.png", execution);
+        ToolExecuteResult pageTwo = read("page-2.png", execution);
+        ToolExecuteResult docResult = ToolExecuteResult.success("已渲染第 1-2 页",
+                com.summit.core.tool.ToolResultType.NORMAL,
+                Map.of("images", List.of(pageOne.getToolMetaData(), pageTwo.getToolMetaData())));
+        docResult.setToolSpecification(definition(ToolCatalog.READ_DOCUMENT));
+
+        ImageInjectionInterceptor interceptor = interceptor();
+        interceptor.onAfterToolCall(context(execution), List.of(docResult));
+        List<Message> appended = new ArrayList<>();
+        interceptor.onBeforeModelInvoke(context(execution, appended));
+
+        assertEquals(1, appended.size());
+        UserMessageEntity message = assertInstanceOf(UserMessageEntity.class, appended.getFirst());
+        assertEquals(2, message.getContent().stream().filter(ImageContent.class::isInstance).count());
+    }
+
     private void injectOnce(ImageInjectionInterceptor interceptor, Execution execution,
                             List<Message> appended, String path) throws Exception {
         ToolExecuteResult result = read(path, execution);

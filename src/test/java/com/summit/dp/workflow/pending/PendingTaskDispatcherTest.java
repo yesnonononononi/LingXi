@@ -16,6 +16,7 @@ import com.summit.dp.workflow.application.lifecycle.RootAdmission;
 import com.summit.dp.workflow.application.pending.*;
 import com.summit.dp.workflow.infrastructure.document.DocumentExtractorRegistry;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
+import com.summit.dp.workflow.application.chat.ChatDocumentResolverFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -54,7 +55,7 @@ class PendingTaskDispatcherTest {
     private final PendingTaskTestSupport.RecordingEvents events = new PendingTaskTestSupport.RecordingEvents();
     private final PendingTaskService service =
             new PendingTaskService(rows, files, new ChatInputRules(200_000), drafts, new PendingTaskOrdering(rows), events,
-                    new ChatDocumentResolver(mock(SessionAttachmentStore.class),
+                    ChatDocumentResolverFixtures.resolver(mock(SessionAttachmentStore.class),
                             new DocumentExtractorRegistry(List.of()), new ChatInputRules(200_000)),
                     mock(SessionAttachmentStore.class));
     private final PendingTaskDispatcher dispatcher = new PendingTaskDispatcher(service, files,

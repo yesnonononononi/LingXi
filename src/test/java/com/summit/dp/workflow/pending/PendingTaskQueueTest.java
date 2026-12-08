@@ -15,6 +15,7 @@ import com.summit.dp.workflow.infrastructure.document.PlainTextExtractor;
 import com.summit.dp.workflow.application.pending.*;
 import com.summit.dp.workflow.domain.pending.model.PendingAttachment;
 import com.summit.dp.workflow.domain.pending.model.PendingTask;
+import com.summit.dp.workflow.application.chat.ChatDocumentResolverFixtures;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.web.MockMultipartFile;
@@ -48,7 +49,7 @@ class PendingTaskQueueTest {
     private final PendingTaskTestSupport.RecordingEvents events = new PendingTaskTestSupport.RecordingEvents();
     private final PendingTaskService service =
             new PendingTaskService(rows, files, new ChatInputRules(200_000), drafts, new PendingTaskOrdering(rows), events,
-                    new ChatDocumentResolver(mock(SessionAttachmentStore.class),
+                    ChatDocumentResolverFixtures.resolver(mock(SessionAttachmentStore.class),
                             new DocumentExtractorRegistry(List.of()), new ChatInputRules(200_000)),
                     mock(SessionAttachmentStore.class));
 
@@ -84,7 +85,7 @@ class PendingTaskQueueTest {
                 new LocalSessionAttachmentStore(sharedDataDir.toString(), new ObjectMapper());
         PendingTaskService editing = new PendingTaskService(rows, files, new ChatInputRules(200_000), drafts,
                 new PendingTaskOrdering(rows), events,
-                new ChatDocumentResolver(attachments, plainTextRegistry(), new ChatInputRules(200_000)),
+                ChatDocumentResolverFixtures.resolver(attachments, plainTextRegistry(), new ChatInputRules(200_000)),
                 attachments);
 
         editing.enqueue(SESSION, command("先入队"));

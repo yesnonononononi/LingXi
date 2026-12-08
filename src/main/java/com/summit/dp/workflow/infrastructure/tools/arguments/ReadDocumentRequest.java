@@ -5,11 +5,15 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-/** {@code read_document} 的参数：传入工作区内（或完全访问档下的本机）文档路径。 */
+/** {@code read_document} 的参数：支持工作区路径或会话附件标识，以及 PDF 分页参数。 */
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 public class ReadDocumentRequest {
     private String path;
+    private String attachmentId;
+    private Integer startPage;
+    private Integer endPage;
+    private String mode;
 }

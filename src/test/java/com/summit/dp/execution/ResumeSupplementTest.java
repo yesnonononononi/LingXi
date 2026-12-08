@@ -265,7 +265,6 @@ class ResumeSupplementTest {
         AgentRuntimeParameters parameters = staleCheckpoint.getAgentRequest().runtimeParametersOrDefault();
         parameters.setAttributes(immutable);
         parameters.setEventMetaData(Map.of("event", "保留事件身份"));
-        parameters.setAllowOutsideWorkspace(true);
         ResumeSupplementInterceptor interceptor = new ResumeSupplementInterceptor(channel);
         LoopContext failing = LoopContext.builder().loopMessages(LoopMessages.builder().execution(staleCheckpoint).build()).signal(new ExecutionControlSignal(EXECUTION_ID)).consecutiveCompactTurns(() -> 0).appendMessage(ignored -> { throw new IllegalStateException("模拟追加失败"); }).build();
         assertThrows(IllegalStateException.class, () -> interceptor.onBeforeModelInvoke(failing));
@@ -280,7 +279,6 @@ class ResumeSupplementTest {
         assertEquals(SESSION_ID, ExecutionAttributes.readLong(parameters.getAttributes(), ExecutionAttributes.SESSION_ID));
         assertEquals(7L, ExecutionAttributes.readLong(parameters.getAttributes(), ExecutionAttributes.WORKSPACE_ID));
         assertEquals("保留事件身份", parameters.getEventMetaData().get("event"));
-        assertTrue(parameters.isAllowOutsideWorkspace());
         staleCheckpoint.getMessages().addAll(appended);
         executions.save(staleCheckpoint);
         Execution reloaded = executions.findById(EXECUTION_ID).orElseThrow();

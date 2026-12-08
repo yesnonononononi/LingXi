@@ -26,6 +26,7 @@ import com.summit.dp.workflow.infrastructure.lifecycle.ExecutionCoordination;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.dp.workflow.infrastructure.stream.SseEventPublisher;
 import com.summit.dp.workflow.pending.PendingTaskTestSupport;
+import com.summit.dp.workflow.application.chat.ChatDocumentResolverFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -71,7 +72,7 @@ class ChatAcceptanceEndpointTest {
     private final PendingTaskTestSupport.RecordingEvents pendingEvents = new PendingTaskTestSupport.RecordingEvents();
     private final PendingTaskService pendingChats = new PendingTaskService(pendingRows, pendingFiles,
             new ChatInputRules(200_000), mock(SessionDraftImageStore.class), new PendingTaskOrdering(pendingRows), pendingEvents,
-            new ChatDocumentResolver(mock(SessionAttachmentStore.class),
+            ChatDocumentResolverFixtures.resolver(mock(SessionAttachmentStore.class),
                     new DocumentExtractorRegistry(List.of()), new ChatInputRules(200_000)),
             mock(SessionAttachmentStore.class));
     private final PendingTaskDispatcher pendingDispatcher = new PendingTaskDispatcher(pendingChats, pendingFiles,

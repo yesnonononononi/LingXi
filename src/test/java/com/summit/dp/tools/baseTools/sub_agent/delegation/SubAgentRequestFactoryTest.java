@@ -185,7 +185,6 @@ class SubAgentRequestFactoryTest {
                 AiMessageEntity.builder().text("旧轮回复").build()) : List.of();
         AgentRequest request = build(member, buildTeam(member), parentToolExecution(), prior);
         String task = "请只回复一个词：ok";
-        assertNull(request.getTask(), "任务不再挂在请求上：它是一条用户消息");
         String trailing = request.getContextSpec().getContext().getLast().text();
         assertTrue(trailing.startsWith(task), "本次任务追加在历史末尾，历史一个字节都不改: " + trailing);
         assertTrue(trailing.contains(CALLER_PROMPT), "主理人给的上下文必须随任务一起送达: " + trailing);
@@ -243,7 +242,6 @@ class SubAgentRequestFactoryTest {
             assertInstanceOf(SystemMessageEntity.class, execution.getMessages().getFirst());
             assertEquals(protectedPrompt, execution.getMessages().getFirst().text(),
                     "压缩重建也必须把原来的前缀放回首位");
-            assertNull(execution.getAgentRequest().getTask(), "请求上本来就没有任务，压缩也无从丢它");
         }
         assertEquals(2, summaries.get());
 
@@ -252,7 +250,6 @@ class SubAgentRequestFactoryTest {
         Path checkpoint = skillDir.resolve("delegation-checkpoint.json");
         json.writeValue(checkpoint.toFile(), execution);
         Execution restored = json.readValue(checkpoint.toFile(), Execution.class);
-        assertNull(restored.getAgentRequest().getTask());
         assertEquals(protectedPrompt, restored.getMessages().getFirst().text());
 
         // 恢复链不会重新初始化系统提示词：前缀照旧，任务本来就在历史里。

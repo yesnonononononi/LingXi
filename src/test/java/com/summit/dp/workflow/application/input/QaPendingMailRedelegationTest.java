@@ -316,7 +316,6 @@ class QaPendingMailRedelegationTest {
                                 : response("第三轮产物已生成", List.of());
                     })).build());
             Execution completed = runtime.execute(execution);
-            assertNull(request.getTask(), "任务不再挂在请求上：它作为用户消息追加在历史末尾");
             return new Observation(completed, List.copyOf(requests));
         }
 

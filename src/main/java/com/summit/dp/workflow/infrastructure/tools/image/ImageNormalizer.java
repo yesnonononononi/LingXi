@@ -68,6 +68,30 @@ public class ImageNormalizer {
         return new NormalizedImage(encode(canvas, encoder), mimeType, encoder.storedExtension(), target.width(), target.height());
     }
 
+    /**
+     * 将已解码的内存图像（如 PDF 渲染页）按同样长边上限规整为白底 JPEG，避免先编码 PNG 再二次解码。
+     */
+    public NormalizedImage normalize(BufferedImage source) throws IOException {
+        if (source == null) {
+            throw new IOException("图片解码失败");
+        }
+        int width = source.getWidth();
+        int height = source.getHeight();
+        if (width <= 0 || height <= 0 || (long) width * height > MAX_PIXELS) {
+            throw new IOException("图片像素过大或尺寸无效");
+        }
+        ImageSize target = Math.max(width, height) > MAX_LONG_EDGE
+                ? scaledToLongEdge(width, height)
+                : new ImageSize(width, height);
+        BufferedImage canvas = draw(source, target, false);
+        return new NormalizedImage(
+                encode(canvas, ImageFormat.JPEG),
+                ImageFormat.JPEG.mimeType(),
+                ImageFormat.JPEG.storedExtension(),
+                target.width(),
+                target.height());
+    }
+
     /** 等比缩到长边上限；是否需要缩放已由调用点的 {@code needsScale} 判过，这里不再重复判同一个条件。 */
     private ImageSize scaledToLongEdge(int width, int height) {
         double ratio = (double) MAX_LONG_EDGE / Math.max(width, height);

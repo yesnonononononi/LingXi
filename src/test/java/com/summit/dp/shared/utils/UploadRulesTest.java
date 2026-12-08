@@ -47,6 +47,15 @@ class UploadRulesTest {
         assertEquals(UploadRules.AttachmentKind.DOCUMENT, xlsx.kind());
         assertEquals("xlsx", xlsx.extension());
 
+        UploadRules.ResolvedAttachmentType pdf = UploadRules.requireSupportedDocument("手册.PDF", "application/octet-stream");
+        assertEquals(UploadRules.AttachmentKind.DOCUMENT, pdf.kind());
+        assertEquals("pdf", pdf.extension());
+        assertEquals(UploadRules.PDF_MIME, pdf.mime());
+
+        UploadRules.ResolvedAttachmentType pdfByMime = UploadRules.requireSupportedDocument("unknown", "application/pdf");
+        assertEquals(UploadRules.AttachmentKind.DOCUMENT, pdfByMime.kind());
+        assertEquals("pdf", pdfByMime.extension());
+
         UploadRules.ResolvedAttachmentType md = UploadRules.requireSupportedDocument("README.md", "");
         assertEquals(UploadRules.AttachmentKind.TEXT, md.kind());
         assertEquals("md", md.extension());
@@ -88,10 +97,15 @@ class UploadRulesTest {
     @Test
     void shouldQueryMimeAndKindConsistently() {
         assertEquals("text/plain", UploadRules.documentMimeByExtension("java"));
+        assertEquals(UploadRules.PDF_MIME, UploadRules.documentMimeByExtension("pdf"));
         assertEquals(UploadRules.AttachmentKind.DOCUMENT, UploadRules.documentKindByExtension("xlsx"));
+        assertEquals(UploadRules.AttachmentKind.DOCUMENT, UploadRules.documentKindByExtension("pdf"));
         assertEquals(UploadRules.AttachmentKind.TEXT, UploadRules.documentKindByExtension("csv"));
         assertNull(UploadRules.documentKindByExtension("png"));
         assertTrue(UploadRules.isSupportedDocumentExtension("docx"));
+        assertTrue(UploadRules.isSupportedDocumentExtension("pdf"));
+        assertTrue(UploadRules.isPdfExtension("PDF"));
+        assertFalse(UploadRules.isPdfExtension("docx"));
         assertFalse(UploadRules.isSupportedDocumentExtension("exe"));
     }
 }

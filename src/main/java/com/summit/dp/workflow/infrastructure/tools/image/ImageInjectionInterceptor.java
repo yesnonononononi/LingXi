@@ -37,7 +37,7 @@ public class ImageInjectionInterceptor implements LoopInterceptor {
      * 而且谁能往上下文里塞像素，就等于谁能影响模型看到的世界。加一个工具必须显式来这里登记。</p>
      */
     private static final Set<String> IMAGE_CARRYING_TOOLS =
-            Set.of(ToolCatalog.READ_IMAGE);
+            Set.of(ToolCatalog.READ_IMAGE, ToolCatalog.READ_DOCUMENT);
 
     private final ImageCacheDirectory cache;
 
@@ -66,8 +66,12 @@ public class ImageInjectionInterceptor implements LoopInterceptor {
             if (result == null || !result.isSuccess() || result.getToolSpecification() == null
                     || !IMAGE_CARRYING_TOOLS.contains(result.getToolSpecification().name())) continue;
             Map<String, Object> metadata = result.getToolMetaData();
-            if (metadata == null || metadata.get("imageId") == null) continue;
-            pending.add(new HashMap<>(metadata));
+            if (metadata == null) continue;
+            // 单图工具直挂 imageId；多图工具（如 PDF 分页渲染）挂在 images 列表下，两种形态都要接。
+            if (metadata.get("imageId") != null) {
+                pending.add(new HashMap<>(metadata));
+            }
+            pending.addAll(pendingImageEntries(metadata));
         }
         if (!pending.isEmpty()) {
             ImageExecutionAttributes.mutate(execution, attributes -> attributes.put(KEY_PENDING, List.copyOf(pending)));
@@ -130,6 +134,26 @@ public class ImageInjectionInterceptor implements LoopInterceptor {
             log.info("注入图片: count={}", images.size());
         }
         return InterceptorResult.NONE;
+    }
+
+    /**
+     * 从多图工具的 {@code images} 列表里挑出可注入项。
+     *
+     * <p>元数据来自工具回执的 JSON 树，键类型是 {@code Object}，这里统一归一成 {@code String}，
+     * 与单图工具的 {@code imageId} 形态对齐，后续注入逻辑只认一种结构。</p>
+     */
+    private static List<Map<String, Object>> pendingImageEntries(Map<String, Object> metadata) {
+        if (!(metadata.get("images") instanceof List<?> entries)) return List.of();
+        List<Map<String, Object>> picked = new ArrayList<>(entries.size());
+        for (Object item : entries) {
+            if (!(item instanceof Map<?, ?> map) || map.get("imageId") == null) continue;
+            Map<String, Object> copy = new HashMap<>();
+            map.forEach((key, value) -> {
+                if (key != null) copy.put(String.valueOf(key), value);
+            });
+            picked.add(copy);
+        }
+        return picked;
     }
 
     @SuppressWarnings("unchecked")

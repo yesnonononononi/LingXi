@@ -52,6 +52,18 @@ lingxi:
     command:
       # 后台进程独立计时，避免长任务继承前台命令的短时限。
       background-timeout: 30m
+    document:
+      pdf:
+        # 文本模式单次最多读取页数，配合 read_document 的 maxOutput（3000 token）避免整本读取撑爆预算。
+        max-text-pages: 10
+        # 图片模式单次最多渲染页数，受 ImageWindowTrimmer 窗口共同约束。
+        max-image-pages: 3
+        # 页面渲染 DPI（72~300），再经 ImageNormalizer 规整到长边 1568 像素内。
+        render-dpi: 150
+        # 消息索引卡片附带的书签目录条数上限。
+        outline-max-entries: 20
+        # 单次 PDF 解析/渲染超时。
+        timeout: 20s
   # 单条消息与草稿正文的长度真源：界面 maxlength 与后端校验都读这里，不再各处写死。
   chat:
     # 单条消息与草稿正文的最大字符数（按 codePoint 计）。

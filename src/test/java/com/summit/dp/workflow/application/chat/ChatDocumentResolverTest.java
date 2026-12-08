@@ -8,6 +8,10 @@ import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.utils.UploadRules;
 import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.workflow.infrastructure.document.*;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.encryption.AccessPermission;
+import org.apache.pdfbox.pdmodel.encryption.StandardProtectionPolicy;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -50,8 +54,8 @@ class ChatDocumentResolverTest {
                 "正文\n```java\nSystem.out.println(1);\n```".getBytes(StandardCharsets.UTF_8)
         ).id();
 
-        ChatDocumentResolver resolver = new ChatDocumentResolver(store, registry, new ChatInputRules(200_000));
-        String composed = resolver.compose(SESSION, "请总结这两份材料", List.of(docxId, mdId));
+        ChatDocumentResolver resolver = ChatDocumentResolverFixtures.resolver(store, registry, new ChatInputRules(200_000));
+        String composed = resolver.resolve(SESSION, "请总结这两份材料", List.of(docxId, mdId)).text();
 
         assertTrue(composed.startsWith("请总结这两份材料\n\n[文档: 方案.docx]\n```\n"));
         assertTrue(composed.contains("文档第一行\n文档第二行\n```"));
@@ -69,7 +73,7 @@ class ChatDocumentResolverTest {
         ).id();
 
         ChatInputRules rules = new ChatInputRules(200_000);
-        ChatDocumentResolver docResolver = new ChatDocumentResolver(store, registry, rules);
+        ChatDocumentResolver docResolver = ChatDocumentResolverFixtures.resolver(store, registry, rules);
         RequestPreparer preparer = RequestPreparerTestSupport.builder()
                 .chatInputRules(rules)
                 .sessionAttachments(store)
@@ -98,12 +102,12 @@ class ChatDocumentResolverTest {
                 "这是一段超过限制的文本内容".repeat(20).getBytes(StandardCharsets.UTF_8)
         ).id();
 
-        ChatDocumentResolver tightResolver = new ChatDocumentResolver(store, registry, new ChatInputRules(80));
-        assertThrows(ClientException.class, () -> tightResolver.compose(SESSION, "看看", List.of(textId)));
+        ChatDocumentResolver tightResolver = ChatDocumentResolverFixtures.resolver(store, registry, new ChatInputRules(80));
+        assertThrows(ClientException.class, () -> tightResolver.resolve(SESSION, "看看", List.of(textId)));
 
-        ChatDocumentResolver normalResolver = new ChatDocumentResolver(store, registry, new ChatInputRules(200_000));
+        ChatDocumentResolver normalResolver = ChatDocumentResolverFixtures.resolver(store, registry, new ChatInputRules(200_000));
         assertThrows(ClientException.class,
-                () -> normalResolver.compose(SESSION, "看看", List.of("0123456789abcdef0123456789abcdef")));
+                () -> normalResolver.resolve(SESSION, "看看", List.of("0123456789abcdef0123456789abcdef")));
     }
 
     /**
@@ -119,11 +123,11 @@ class ChatDocumentResolverTest {
         String secondId = store.store(SESSION, UploadRules.requireSupportedDocument("b.txt", ""), "b.txt", sixtyChars).id();
 
         // 100 字符：单份 60 字符的文档连同标题围栏约 80 字符，放得下；两份累加必越界。
-        ChatDocumentResolver resolver = new ChatDocumentResolver(store, registry, new ChatInputRules(100));
-        assertDoesNotThrow(() -> resolver.compose(SESSION, "", List.of(firstId)));
+        ChatDocumentResolver resolver = ChatDocumentResolverFixtures.resolver(store, registry, new ChatInputRules(100));
+        assertDoesNotThrow(() -> resolver.resolve(SESSION, "", List.of(firstId)));
 
         ClientException overflow = assertThrows(ClientException.class,
-                () -> resolver.compose(SESSION, "", List.of(firstId, secondId)));
+                () -> resolver.resolve(SESSION, "", List.of(firstId, secondId)));
         assertTrue(overflow.getMessage().contains("b.txt"), "越界必须点名第二份文档: " + overflow.getMessage());
     }
 
@@ -140,10 +144,61 @@ class ChatDocumentResolverTest {
         String id = store.store(SESSION, UploadRules.requireSupportedDocument("a.txt", ""), "a.txt",
                 backticks.getBytes(StandardCharsets.UTF_8)).id();
 
-        ChatDocumentResolver resolver = new ChatDocumentResolver(store, registry, new ChatInputRules(80));
+        ChatDocumentResolver resolver = ChatDocumentResolverFixtures.resolver(store, registry, new ChatInputRules(80));
         ClientException overflow = assertThrows(ClientException.class,
-                () -> resolver.compose(SESSION, "", List.of(id)));
+                () -> resolver.resolve(SESSION, "", List.of(id)));
         assertTrue(overflow.getMessage().contains("a.txt"), "越界必须点名这份文档: " + overflow.getMessage());
+    }
+
+    @Test
+    void buildsIndexCardForPdfAndLeavesPdfAttachmentOnDisk() throws IOException {
+        LocalSessionAttachmentStore store = new LocalSessionAttachmentStore(tempDir.toString(), new ObjectMapper());
+        String docxId = store.store(SESSION, UploadRules.requireSupportedDocument("说明.docx", ""),
+                "说明.docx", docxBytes("普通文档正文")).id();
+        String pdfId = store.store(SESSION, UploadRules.requireSupportedDocument("手册.pdf", "application/pdf"),
+                "手册.pdf", pdfBytes(3)).id();
+
+        ChatDocumentResolver resolver = ChatDocumentResolverFixtures.resolver(store, registry, new ChatInputRules(200_000));
+        ChatDocumentResolver.ResolvedDocuments resolved = resolver.resolve(SESSION, "请查阅", List.of(docxId, pdfId));
+
+        assertNotNull(resolved.text());
+        assertTrue(resolved.text().contains("[文档: 说明.docx]"));
+        assertTrue(resolved.text().contains("[文档: 手册.pdf]"));
+        assertTrue(resolved.text().contains("attachmentId: " + pdfId));
+        assertTrue(resolved.text().contains("总页数: 3 页"));
+        assertEquals(List.of(docxId), resolved.consumedAttachmentIds(),
+                "只有已内联正文的文档进入清理集合，PDF 必须保留供 read_document 分页读取");
+    }
+
+    @Test
+    void rejectsEncryptedPdfAttachmentEarly() throws IOException {
+        LocalSessionAttachmentStore store = new LocalSessionAttachmentStore(tempDir.toString(), new ObjectMapper());
+        byte[] encrypted;
+        try (PDDocument doc = new PDDocument();
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            doc.addPage(new PDPage());
+            doc.protect(new StandardProtectionPolicy("owner", "user", new AccessPermission()));
+            doc.save(out);
+            encrypted = out.toByteArray();
+        }
+        String pdfId = store.store(SESSION, UploadRules.requireSupportedDocument("加密.pdf", "application/pdf"),
+                "加密.pdf", encrypted).id();
+
+        ChatDocumentResolver resolver = ChatDocumentResolverFixtures.resolver(store, registry, new ChatInputRules(200_000));
+        ClientException rejected = assertThrows(ClientException.class,
+                () -> resolver.resolve(SESSION, "读一下", List.of(pdfId)));
+        assertTrue(rejected.getMessage().contains("加密"));
+    }
+
+    private static byte[] pdfBytes(int pages) throws IOException {
+        try (PDDocument doc = new PDDocument();
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            for (int i = 0; i < pages; i++) {
+                doc.addPage(new PDPage());
+            }
+            doc.save(out);
+            return out.toByteArray();
+        }
     }
 
     private static byte[] docxBytes(String... lines) throws IOException {

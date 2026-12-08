@@ -140,16 +140,34 @@
 }, {
   "id" : "read_document",
   "name" : "read_document",
-  "description" : "Read an Office document (.docx, .pptx, .xlsx) or UTF-8 text file and extract its plain text. A relative path resolves against the workspace root; paths outside the workspace require full access permission. Legacy OLE2 formats (.doc, .ppt, .xls) are not supported (ask the user to re-save as .docx/.pptx/.xlsx). For line-numbered reading of plain text files, prefer read_file.",
+  "description" : "Read a document (.docx, .pptx, .xlsx, .pdf) or UTF-8 text file. Provide either `path` (a workspace file; paths outside the workspace require full access permission) or `attachmentId` (an uploaded session attachment ID from the user message). For PDF files, read by page range using `startPage` (1-based, default 1) and optional `endPage`: `mode=\"text\"` (default) extracts paginated plain text, while `mode=\"images\"` renders pages as images into the next turn (requires a vision-capable model; use for scanned pages, figures, or complex layouts). Legacy OLE2 formats (.doc, .ppt, .xls) are not supported (ask the user to re-save as .docx/.pptx/.xlsx). For line-numbered reading of plain text files, prefer read_file.",
   "schema" : {
     "type" : "object",
     "properties" : {
       "path" : {
         "type" : "string",
-        "description" : "Document path: a relative path resolves against the workspace root. A path outside the workspace is rejected unless the session runs with full access"
+        "description" : "Document path: a relative path resolves against the workspace root. A path outside the workspace is rejected unless the session runs with full access. Mutually exclusive with attachmentId"
+      },
+      "attachmentId" : {
+        "type" : "string",
+        "description" : "Session attachment ID referenced in the user message (used for uploaded PDFs outside the workspace). Mutually exclusive with path"
+      },
+      "startPage" : {
+        "type" : "integer",
+        "minimum" : 1,
+        "description" : "PDF only: 1-based inclusive start page, defaults to 1"
+      },
+      "endPage" : {
+        "type" : "integer",
+        "minimum" : 1,
+        "description" : "PDF only: 1-based inclusive end page. Defaults to startPage plus the per-call page limit"
+      },
+      "mode" : {
+        "type" : "string",
+        "enum" : [ "text", "images" ],
+        "description" : "PDF only: `text` (default) extracts paginated plain text; `images` renders pages as images for the next turn (requires vision model)"
       }
-    },
-    "required" : [ "path" ]
+    }
   },
   "timeout" : 30,
   "maxOutput" : 3000,

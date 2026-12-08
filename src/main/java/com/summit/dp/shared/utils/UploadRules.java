@@ -29,11 +29,21 @@ public final class UploadRules {
             "image/webp", "webp",
             "image/gif", "gif");
 
-    /** 支持的 OOXML 文档格式：扩展名 → 标准 MIME。 */
-    private static final Map<String, String> OFFICE_EXTENSIONS = Map.of(
+    /**
+     * 支持的文档格式：扩展名 → 标准 MIME。
+     *
+     * <p>PDF 与 OOXML 同列一张表：受理校验、后缀反查 MIME、类别还原都只读这一张表，
+     * 任一格式就不必在每个判据里再单独开一个分支。</p>
+     */
+    private static final Map<String, String> DOCUMENT_EXTENSIONS = Map.of(
             "docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             "pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-            "xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            "xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "pdf", "application/pdf");
+
+    /** PDF 扩展名与 MIME：通过 read_document 按页提取或按页渲染看图，不随用户消息展开正文。 */
+    public static final String PDF_EXTENSION = "pdf";
+    public static final String PDF_MIME = "application/pdf";
 
     /** 明确不支持的老版 OLE2 格式：命中时给出转存提示，不引入 poi-scratchpad。 */
     private static final Set<String> LEGACY_OFFICE_EXTENSIONS = Set.of("doc", "ppt", "xls");
@@ -150,9 +160,8 @@ public final class UploadRules {
             if (IMAGE_EXTENSIONS.containsValue(ext)) {
                 throw new ClientException("图片请通过图片上传通道附带");
             }
-            String officeMime = OFFICE_EXTENSIONS.get(ext);
-            if (officeMime != null) {
-                return new ResolvedAttachmentType(AttachmentKind.DOCUMENT, ext, officeMime);
+            if (DOCUMENT_EXTENSIONS.containsKey(ext)) {
+                return new ResolvedAttachmentType(AttachmentKind.DOCUMENT, ext, DOCUMENT_EXTENSIONS.get(ext));
             }
             if (TEXT_EXTENSIONS.contains(ext)) {
                 return new ResolvedAttachmentType(AttachmentKind.TEXT, ext, "text/plain");
@@ -163,9 +172,9 @@ public final class UploadRules {
         if (normalizedMime.startsWith("image/")) {
             throw new ClientException("图片请通过图片上传通道附带");
         }
-        String officeExt = officeExtensionByMime(normalizedMime);
-        if (officeExt != null) {
-            return new ResolvedAttachmentType(AttachmentKind.DOCUMENT, officeExt, normalizedMime);
+        String documentExt = documentExtensionByMime(normalizedMime);
+        if (documentExt != null) {
+            return new ResolvedAttachmentType(AttachmentKind.DOCUMENT, documentExt, normalizedMime);
         }
         if (normalizedMime.startsWith("text/")) {
             return new ResolvedAttachmentType(AttachmentKind.TEXT, "txt", "text/plain");
@@ -179,14 +188,19 @@ public final class UploadRules {
             return null;
         }
         String normalized = extension.trim().toLowerCase(Locale.ROOT);
-        String officeMime = OFFICE_EXTENSIONS.get(normalized);
-        if (officeMime != null) {
-            return officeMime;
+        String documentMime = DOCUMENT_EXTENSIONS.get(normalized);
+        if (documentMime != null) {
+            return documentMime;
         }
         return TEXT_EXTENSIONS.contains(normalized) ? "text/plain" : null;
     }
 
-    /** 后缀是否为受支持的 Office 文档或纯文本（不含图片）。 */
+    /** 是否为 PDF 扩展名。 */
+    public static boolean isPdfExtension(String extension) {
+        return extension != null && PDF_EXTENSION.equals(extension.trim().toLowerCase(Locale.ROOT));
+    }
+
+    /** 后缀是否为受支持的 Office 文档、PDF 或纯文本（不含图片）。 */
     public static boolean isSupportedDocumentExtension(String extension) {
         return documentMimeByExtension(extension) != null;
     }
@@ -197,7 +211,7 @@ public final class UploadRules {
             return null;
         }
         String normalized = extension.trim().toLowerCase(Locale.ROOT);
-        if (OFFICE_EXTENSIONS.containsKey(normalized)) {
+        if (DOCUMENT_EXTENSIONS.containsKey(normalized)) {
             return AttachmentKind.DOCUMENT;
         }
         return TEXT_EXTENSIONS.contains(normalized) ? AttachmentKind.TEXT : null;
@@ -234,8 +248,8 @@ public final class UploadRules {
         }
     }
 
-    private static String officeExtensionByMime(String mime) {
-        for (Map.Entry<String, String> entry : OFFICE_EXTENSIONS.entrySet()) {
+    private static String documentExtensionByMime(String mime) {
+        for (Map.Entry<String, String> entry : DOCUMENT_EXTENSIONS.entrySet()) {
             if (entry.getValue().equals(mime)) {
                 return entry.getKey();
             }
