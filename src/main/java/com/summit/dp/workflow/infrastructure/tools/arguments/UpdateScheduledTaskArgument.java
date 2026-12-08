@@ -1,5 +1,6 @@
 package com.summit.dp.workflow.infrastructure.tools.arguments;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import lombok.Data;
 
 /**
@@ -15,15 +16,23 @@ import lombok.Data;
 @Data
 public class UpdateScheduledTaskArgument {
 
+    @JsonAlias("task_id")
     private Long taskId;
     private String title;
+    @JsonAlias("input_text")
     private String inputText;
+    @JsonAlias("schedule_type")
     private String scheduleType;
     private IntervalArgument interval;
+    @JsonAlias("cron_expression")
     private String cronExpression;
     private String timezone;
+    @JsonAlias("target_success_count")
     private Integer targetSuccessCount;
+    @JsonAlias("max_consecutive_retries")
     private Integer maxConsecutiveRetries;
+    @JsonAlias("retry_interval_percent")
     private Integer retryIntervalPercent;
+    @JsonAlias("run_immediately")
     private Boolean runImmediately;
 }

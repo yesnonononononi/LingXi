@@ -1,5 +1,6 @@
 package com.summit.dp.workflow.infrastructure.tools.terminal.backend;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.anno.Tool;
 import com.summit.core.anno.type.*;
@@ -61,6 +62,6 @@ public class ManageCommandToolExecutor implements ToolExecutor {
             return ToolExecuteResult.success(mapper.writeValueAsString(result));
         } catch (Exception failure) { return ToolExecuteResult.err("后台任务操作失败：" + failure.getMessage()); }
     }
-    public record Request(String action, Long taskId) { }
+    public record Request(String action, @JsonAlias("task_id") Long taskId) { }
     private void throwIf(boolean condition, String err) { if (condition) throw new ClientException(err); }
 }

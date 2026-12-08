@@ -168,7 +168,7 @@ public class MemoryWikiLoader implements ToolExecutor {
     private LoadMemoryArgument parseArguments(String args) {
         JsonNode argument = argumentOf(args);
         if (argument == null) return null;
-        JsonNode wikiName = argument.get("wikiName");
+        JsonNode wikiName = argument.has("wikiName") ? argument.get("wikiName") : argument.get("wiki_name");
         if (wikiName != null && !wikiName.isNull() && !wikiName.isTextual()) return null;
         try {
             return objectMapper.treeToValue(argument, LoadMemoryArgument.class);

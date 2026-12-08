@@ -1,5 +1,6 @@
 package com.summit.dp.workflow.infrastructure.tools.arguments;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.summit.dp.checklist.application.ChecklistCommand.StepStatusUpdate;
 import lombok.Data;
 
@@ -14,11 +15,14 @@ import java.util.List;
 @Data
 public class UpdateChecklistStepArgument {
 
+    @JsonAlias("checklist_id")
     private Long checklistId;
+    @JsonAlias("step_id")
     private Long stepId;
     /** 状态回退保留原步骤标识。 */
     private String status;
     /** 与当前步骤的结果一起提交，省去单独启动下一步的调用。 */
+    @JsonAlias("continue_next_step")
     private boolean continueNextStep;
     private List<StepStatusUpdate> updates;
 }

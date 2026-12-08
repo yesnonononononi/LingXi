@@ -1,5 +1,6 @@
 package com.summit.dp.checklist.application;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import lombok.Builder;
 import lombok.Data;
 
@@ -56,7 +57,7 @@ public class ChecklistCommand {
     public record StepContent(Long stepId, String content) {
     }
 
-    public record StepStatusUpdate(Long stepId, String status) {
+    public record StepStatusUpdate(@JsonAlias("step_id") Long stepId, String status) {
     }
 
     /** 新建清单。 */

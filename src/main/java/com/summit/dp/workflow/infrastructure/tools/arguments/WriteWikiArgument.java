@@ -1,5 +1,6 @@
 package com.summit.dp.workflow.infrastructure.tools.arguments;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import lombok.Data;
 
 /**
@@ -14,6 +15,7 @@ import lombok.Data;
 @Data
 public class WriteWikiArgument {
 
+    @JsonAlias("wiki_name")
     private String wikiName;
     private String content;
     private String mode;
