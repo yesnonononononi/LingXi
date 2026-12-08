@@ -29,6 +29,7 @@ import {
     renderIceCrystal,
     renderSnowCap,
     renderSnowFlakesLayer,
+    resolveSnowCapScale,
     SIDEBAR_BOTTOM_LEFT_ART,
     SIDEBAR_MOTES,
     SIDEBAR_TOP_RIGHT_ART,
@@ -111,11 +112,7 @@ export function apply(ctx: PluginContext): () => void {
 
   const snowCapRenderOptions: SnowCapRenderOptions = {
     svgClass: frostStyles.snowDriftSvg,
-    layerClassMap: {
-      back: frostStyles.snowDriftBack,
-      mid: frostStyles.snowDriftMid,
-      front: frostStyles.snowDriftFront,
-    },
+    crestClass: frostStyles.snowDriftCrest,
   };
 
   /** 1. 输入框外围装饰：圆角内缩微霜裂 + 顶部积雪檐 + 上方飘雪。 */
@@ -125,11 +122,13 @@ export function apply(ctx: PluginContext): () => void {
       isDark: {type: Boolean, default: true},
       isSending: Boolean,
       maxed: Boolean,
+      contextUsageRatio: {type: Number, default: 0},
     },
-    setup(props: {isDark: boolean}, context: {slots: {default?: () => unknown}}) {
+    setup(props: {isDark: boolean; contextUsageRatio?: number}, context: {slots: {default?: () => unknown}}) {
       // 主聊天窗与侧栏对话可能同时渲染两个输入舱，SVG `<defs>` ID 必须按实例隔离
       const uid = `wf-in-${++instanceSeq}`;
       const styleVars = computed(() => buildStyleVars(props.isDark !== false));
+      const capScale = computed(() => resolveSnowCapScale(props.contextUsageRatio));
 
       return () =>
         h(
@@ -154,7 +153,9 @@ export function apply(ctx: PluginContext): () => void {
               'div',
               {
                 class: frostStyles.snowCap,
+                style: {'--wf-cap-scale': String(capScale.value)},
                 'data-wf-cap': 'true',
+                'data-wf-cap-scale': String(capScale.value),
                 'data-reduced-motion': reducedMotion.value ? 'true' : undefined,
                 'aria-hidden': 'true',
               },
@@ -347,6 +348,7 @@ export function apply(ctx: PluginContext): () => void {
               'div',
               {
                 class: frostStyles.modalSnowCap,
+                style: {'--wf-cap-scale': '0.32'},
                 'data-wf-modal-cap': 'true',
                 'data-reduced-motion': reducedMotion.value ? 'true' : undefined,
                 'aria-hidden': 'true',

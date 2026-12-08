@@ -78,6 +78,7 @@ import {
 import ChatInputContextUsage from './ChatInputContextUsage.vue';
 import {
   resolveContextRingDash,
+  resolveContextUsageRatio,
   resolveContextUsageText,
   resolveContextUsageTip
 } from '../../views/chat/contextUsagePresentation';
@@ -913,6 +914,7 @@ const drivenModel = computed<{ text: string; tip: string; missing: boolean } | n
 
 const contextUsageText = computed(() => resolveContextUsageText(props.contextUsage));
 const contextRingDash = computed(() => resolveContextRingDash(props.contextUsage));
+const contextUsageRatio = computed(() => resolveContextUsageRatio(props.contextUsage));
 // 环常驻，「有没有数据」只影响画法：未采集时只有空底轨 + 占位浮层文案。
 const hasContextUsage = computed(() => contextUsageText.value !== '');
 const contextUsageTip = computed(() => resolveContextUsageTip(props.contextUsage));
@@ -2114,7 +2116,7 @@ defineExpose({
     <SlotOutlet
       name="conversation.input.ornament"
       kind="hoc"
-      :owner="{ isDark: isDark !== false, isSending, maxed }"
+      :owner="{ isDark: isDark !== false, isSending, maxed, contextUsageRatio }"
     >
       <SlotOutlet
         name="conversation.input.shell"

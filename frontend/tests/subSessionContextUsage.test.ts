@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {resolveContextRingDash, resolveContextUsageText, resolveContextUsageTip} from '../src/views/chat/contextUsagePresentation';
+import {resolveContextRingDash, resolveContextUsageRatio, resolveContextUsageText, resolveContextUsageTip} from '../src/views/chat/contextUsagePresentation';
 import {setPreference} from '../src/i18n';
 
 setPreference('zh-CN');
@@ -37,4 +37,15 @@ test('圆环与既有半径一致，超限文案保留真实比例但绘图封�
   assert.equal(resolveContextRingDash({ usedTokens: 3000, maxTokens: 2000 }), `${circumference} 0`);
   assert.match(resolveContextUsageText({ usedTokens: 3000, maxTokens: 2000 }), /^150.0%/);
   assert.equal(resolveContextRingDash(undefined), `0 ${circumference}`);
+});
+
+test('resolveContextUsageRatio 解析比例、优先 ratio 并钳制至 [0, 1]', () => {
+  assert.equal(resolveContextUsageRatio(undefined), 0);
+  assert.equal(resolveContextUsageRatio(null), 0);
+  assert.equal(resolveContextUsageRatio({}), 0);
+  assert.equal(resolveContextUsageRatio({ usedTokens: 1000, maxTokens: 2000 }), 0.5);
+  assert.equal(resolveContextUsageRatio({ usedTokens: 1000, maxTokens: 2000, ratio: 0.75 }), 0.75);
+  assert.equal(resolveContextUsageRatio({ usedTokens: 3000, maxTokens: 2000 }), 1);
+  assert.equal(resolveContextUsageRatio({ usedTokens: 100, maxTokens: 2000, ratio: -0.2 }), 0);
+  assert.equal(resolveContextUsageRatio({ usedTokens: 100, maxTokens: 2000, ratio: Number.NaN }), 0);
 });

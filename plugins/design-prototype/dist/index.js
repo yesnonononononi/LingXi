@@ -1,4 +1,4 @@
-/* #bundle-source-hash: 7f3fa39170f86f1f21836c1d389437d942fad629 */
+/* #bundle-source-hash: f7dbfdc6f81dee412f0996fb6e2cda4e4dcab251 */
 const z = globalThis.LingXi && globalThis.LingXi.vue;
 if (!z) throw new Error("插件需要宿主 Vue 运行时：globalThis.LingXi.vue 不可用");
 z.BaseTransition;

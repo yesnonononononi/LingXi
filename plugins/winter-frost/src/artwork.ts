@@ -13,22 +13,27 @@ export type {FrostParticle} from './frost-crack';
 
 export type SnowDepth = 'far' | 'mid' | 'near';
 
-export type SnowDriftLayerKey = 'back' | 'mid' | 'front';
-
-export interface SnowDriftLayer {
-  readonly key: SnowDriftLayerKey;
-  readonly d: string;
-}
-
-/** 顶部三层立体凹凸积雪轮廓，各层拥有独立雪丘分布与生长上限。 */
+/** 顶部单层致密凹凸雪檐轮廓（填充主体与顶缘细高光脊线）。 */
 export interface SnowDriftArtwork {
   readonly viewBox: string;
-  readonly layers: readonly SnowDriftLayer[];
+  readonly fillPath: string;
+  readonly crestPath: string;
 }
 
 export interface SnowCapRenderOptions {
-  readonly layerClassMap: Readonly<Record<SnowDriftLayerKey, string>>;
   readonly svgClass?: string;
+  readonly crestClass?: string;
+}
+
+export const SNOW_CAP_MIN_SCALE = 0.24;
+export const SNOW_CAP_MAX_SCALE = 1.0;
+
+/** 将上下文用量占比 `[0, 1]` 线性映射到雪堆纵向缩放倍率 `[0.24, 1.0]`。 */
+export function resolveSnowCapScale(ratio: unknown): number {
+  const numeric = typeof ratio === 'number' && Number.isFinite(ratio) ? ratio : 0;
+  const clamped = Math.min(Math.max(numeric, 0), 1);
+  const scale = SNOW_CAP_MIN_SCALE + (SNOW_CAP_MAX_SCALE - SNOW_CAP_MIN_SCALE) * clamped;
+  return Number(scale.toFixed(4));
 }
 
 export interface SnowFlakeSpec {
@@ -529,140 +534,94 @@ export function renderSnowFlakesLayer(
   );
 }
 
-interface DriftMound {
-  readonly center: number;
-  readonly sigma: number;
-  readonly height: number;
-}
-
-interface DriftLayerProfile {
-  readonly key: SnowDriftLayerKey;
-  readonly moundCount: number;
-  readonly minHeight: number;
-  readonly maxHeight: number;
-  readonly sigmaRange: readonly [number, number];
-  readonly baseLip: number;
-}
-
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
   return t * t * (3 - 2 * t);
 }
 
-/** 根据高斯雪丘叠加与平滑包络生成单层凹凸雪堆闭合路径。 */
-function buildDriftLayerPath(
-  profile: DriftLayerProfile,
-  width: number,
-  baselineY: number,
-  bottomY: number,
-  leftClearance: boolean,
-  rand: () => number,
-): string {
-  const mounds: DriftMound[] = [];
-  for (let i = 0; i < profile.moundCount; i += 1) {
-    // 在各分段槽位内略微随机抖动中心位置，保证起伏分布错落但不会全挤在一端
-    const slot = (i + 0.25 + rand() * 0.55) / profile.moundCount;
-    const center = 0.06 + slot * 0.88;
-    const sigma = profile.sigmaRange[0] + rand() * (profile.sigmaRange[1] - profile.sigmaRange[0]);
-    const height = profile.minHeight + rand() * (profile.maxHeight - profile.minHeight);
-    mounds.push({center, sigma, height});
+/** 生成 `[0, 1]` 上的 1D 平滑值噪声控制点并在位置 `u` 处做 smoothstep 插值。 */
+function createValueNoise1D(nodeCount: number, rand: () => number): (u: number) => number {
+  const nodes: number[] = [];
+  for (let i = 0; i < nodeCount; i += 1) {
+    nodes.push(rand());
   }
+  const lastIdx = nodeCount - 1;
+  return (u: number) => {
+    const pos = Math.max(0, Math.min(1, u)) * lastIdx;
+    const i0 = Math.floor(pos);
+    const i1 = Math.min(lastIdx, i0 + 1);
+    const t = pos - i0;
+    const s = t * t * (3 - 2 * t);
+    return nodes[i0]! * (1 - s) + nodes[i1]! * s;
+  };
+}
 
-  const phaseA = rand() * Math.PI * 2;
-  const phaseB = rand() * Math.PI * 2;
-  const sampleCount = 44;
-  const ridge: {x: number; y: number}[] = [];
+/**
+ * 生成单层致密、细腻自然凹凸的确定性积雪轮廓。
+ *
+ * <p>`viewBox="0 0 600 24"`，基线贴紧底部 `y = 24`，配合 `transform-origin: 50% 100%`
+ * 在任意 `scaleY` 下都能紧贴卡片顶缘并柔和收拢至两端圆角。</p>
+ */
+function buildSnowDrift(seed: number): SnowDriftArtwork {
+  const width = 600;
+  const height = 24;
+  const rand = createSeededRandom(seed);
+  const lowNoise = createValueNoise1D(11, rand);
+  const midNoise = createValueNoise1D(27, rand);
+  const fineNoise = createValueNoise1D(59, rand);
+
+  const sampleCount = 128;
+  const rawSamples: number[] = [];
+  let minNoise = Number.POSITIVE_INFINITY;
+  let maxNoise = Number.NEGATIVE_INFINITY;
 
   for (let i = 0; i < sampleCount; i += 1) {
     const u = i / (sampleCount - 1);
-    const x = round2(u * width);
-    const edgeEnv = Math.pow(Math.sin(Math.PI * u), 0.44);
-    const clearanceEnv = leftClearance ? 0.44 + 0.56 * smoothstep(0.06, 0.28, u) : 1;
-
-    let moundSum = 0;
-    for (const m of mounds) {
-      const dist = (u - m.center) / m.sigma;
-      moundSum += m.height * Math.exp(-0.5 * dist * dist);
-    }
-
-    const ripple = 1.05 * Math.sin(u * Math.PI * 7 + phaseA) + 0.65 * Math.cos(u * Math.PI * 13 + phaseB);
-    const rawHeight = Math.max(profile.baseLip, moundSum + ripple + profile.baseLip);
-    const finalHeight = Math.min(baselineY - 1.2, rawHeight * edgeEnv * clearanceEnv);
-    ridge.push({x, y: round2(baselineY - finalHeight)});
+    const val = 0.48 * lowNoise(u) + 0.34 * midNoise(u) + 0.18 * fineNoise(u);
+    rawSamples.push(val);
+    if (val < minNoise) minNoise = val;
+    if (val > maxNoise) maxNoise = val;
   }
 
-  let d = `M0 ${bottomY}`;
+  const span = maxNoise > minNoise ? maxNoise - minNoise : 1;
+  const ridge: {x: number; y: number}[] = [];
+  for (let i = 0; i < sampleCount; i += 1) {
+    const u = i / (sampleCount - 1);
+    const x = round2(u * width);
+    const normalized = maxNoise > minNoise ? (rawSamples[i]! - minNoise) / span : 0.5;
+    const shaped = Math.pow(normalized, 1.12);
+    const rawHeight = 8.5 + shaped * (22.0 - 8.5);
+    const edgeEnv = Math.pow(smoothstep(0, 0.026, u) * smoothstep(0, 0.026, 1 - u), 0.55);
+    const finalHeight = rawHeight * edgeEnv;
+    ridge.push({x, y: round2(height - finalHeight)});
+  }
+
   const first = ridge[0]!;
-  d += `Q0 ${baselineY} ${first.x} ${first.y}`;
+  let crestPath = `M${first.x} ${first.y}`;
   for (let i = 1; i < ridge.length - 1; i += 1) {
     const curr = ridge[i]!;
     const next = ridge[i + 1]!;
     const midX = round2((curr.x + next.x) / 2);
     const midY = round2((curr.y + next.y) / 2);
-    d += `Q${curr.x} ${curr.y} ${midX} ${midY}`;
+    crestPath += `Q${curr.x} ${curr.y} ${midX} ${midY}`;
   }
   const last = ridge[ridge.length - 1]!;
-  d += `L${last.x} ${last.y}Q${width} ${baselineY} ${width} ${bottomY}Z`;
-  return d;
-}
-
-/**
- * 生成三层错落起伏的确定性积雪轮廓。
- *
- * <p>`viewBox` 高 `26`、基线在 `y = 24`，底部 `2` 单位顺延至卡片顶边之后，
- * `leftClearance` 开启时压低左侧 `0..28%` 峰值，确保封顶后仍避让左上角工作区按钮。</p>
- */
-function buildSnowDrift(spec: {readonly seed: number; readonly leftClearance?: boolean}): SnowDriftArtwork {
-  const width = 420;
-  const baselineY = 24;
-  const bottomY = 26;
-  const rand = createSeededRandom(spec.seed);
-  const clearance = Boolean(spec.leftClearance);
-
-  const profiles: readonly DriftLayerProfile[] = [
-    {key: 'back', moundCount: 5, minHeight: 6.4, maxHeight: 14.2, sigmaRange: [0.08, 0.13], baseLip: 2.5},
-    {key: 'mid', moundCount: 6, minHeight: 7.0, maxHeight: 16.8, sigmaRange: [0.055, 0.10], baseLip: 1.8},
-    {key: 'front', moundCount: 7, minHeight: 6.2, maxHeight: 15.6, sigmaRange: [0.04, 0.078], baseLip: 1.1},
-  ];
+  crestPath += `L${last.x} ${last.y}`;
 
   return {
-    viewBox: `0 0 ${width} ${bottomY}`,
-    layers: profiles.map(profile => ({
-      key: profile.key,
-      d: buildDriftLayerPath(profile, width, baselineY, bottomY, clearance, rand),
-    })),
+    viewBox: `0 0 ${width} ${height}`,
+    fillPath: `${crestPath}Z`,
+    crestPath,
   };
 }
 
-/** 输入框顶部三层凹凸雪堆（左侧压低以避让工作区选择胶囊）。 */
-export const INPUT_SNOW_DRIFT = buildSnowDrift({seed: 71024, leftClearance: true});
+/** 输入框顶部单层致密凹凸雪堆。 */
+export const INPUT_SNOW_DRIFT = buildSnowDrift(71024);
 
-/** 设置弹窗顶部三层凹凸雪堆。 */
-export const MODAL_SNOW_DRIFT = buildSnowDrift({seed: 82048, leftClearance: false});
+/** 设置弹窗顶部单层致密凹凸雪堆。 */
+export const MODAL_SNOW_DRIFT = buildSnowDrift(82048);
 
-function capGradientStops(h: HostVue['h'], key: SnowDriftLayerKey) {
-  if (key === 'back') {
-    return [
-      h('stop', {offset: '0%', 'stop-color': 'var(--wf-cap-shadow)'}),
-      h('stop', {offset: '68%', 'stop-color': 'var(--wf-cap-mid)'}),
-      h('stop', {offset: '100%', 'stop-color': 'var(--wf-cap-base)'}),
-    ];
-  }
-  if (key === 'mid') {
-    return [
-      h('stop', {offset: '0%', 'stop-color': 'var(--wf-cap-top)'}),
-      h('stop', {offset: '56%', 'stop-color': 'var(--wf-cap-mid)'}),
-      h('stop', {offset: '100%', 'stop-color': 'var(--wf-cap-base)'}),
-    ];
-  }
-  return [
-    h('stop', {offset: '0%', 'stop-color': 'var(--wf-cap-crest)'}),
-    h('stop', {offset: '46%', 'stop-color': 'var(--wf-cap-top)'}),
-    h('stop', {offset: '100%', 'stop-color': 'var(--wf-cap-mid)'}),
-  ];
-}
-
-/** 渲染三层立体凹凸雪堆，各层独立 SVG 挂载独立生长动画并按 `uid` 隔离渐变 ID。 */
+/** 渲染单层致密凹凸雪堆（纵向冷白渐变填充 + 顶部细高光脊线）。 */
 export function renderSnowCap(
   h: HostVue['h'],
   uid: string,
@@ -670,23 +629,35 @@ export function renderSnowCap(
   drift: SnowDriftArtwork,
   options: SnowCapRenderOptions,
 ) {
-  return drift.layers.map(layer => {
-    const gradId = `${uid}-${capKey}-${layer.key}`;
-    return h(
-      'svg',
-      {
-        key: layer.key,
-        class: [options.svgClass, options.layerClassMap[layer.key]],
-        viewBox: drift.viewBox,
-        preserveAspectRatio: 'none',
-        'aria-hidden': 'true',
-      },
-      [
-        h('defs', null, [
-          h('linearGradient', {id: gradId, x1: '0', y1: '0', x2: '0', y2: '1'}, capGradientStops(h, layer.key)),
+  const gradId = `${uid}-${capKey}-fill`;
+  return h(
+    'svg',
+    {
+      class: options.svgClass,
+      viewBox: drift.viewBox,
+      preserveAspectRatio: 'none',
+      'aria-hidden': 'true',
+    },
+    [
+      h('defs', null, [
+        h('linearGradient', {id: gradId, x1: '0', y1: '0', x2: '0', y2: '1'}, [
+          h('stop', {offset: '0%', 'stop-color': 'var(--wf-cap-crest)'}),
+          h('stop', {offset: '30%', 'stop-color': 'var(--wf-cap-top)'}),
+          h('stop', {offset: '72%', 'stop-color': 'var(--wf-cap-mid)'}),
+          h('stop', {offset: '100%', 'stop-color': 'var(--wf-cap-base)'}),
         ]),
-        h('path', {d: layer.d, fill: `url(#${gradId})`}),
-      ],
-    );
-  });
+      ]),
+      h('path', {d: drift.fillPath, fill: `url(#${gradId})`}),
+      h('path', {
+        class: options.crestClass,
+        d: drift.crestPath,
+        fill: 'none',
+        stroke: 'var(--wf-cap-crest)',
+        'stroke-width': '0.85',
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+        'vector-effect': 'non-scaling-stroke',
+      }),
+    ],
+  );
 }

@@ -25,6 +25,8 @@ declare module '../slots/contract' {
         readonly isDark: boolean;
         readonly isSending: boolean;
         readonly maxed: boolean;
+        /** 当前会话上下文用量占比（范围 `[0, 1]`，未采集时为 `0`）。 */
+        readonly contextUsageRatio?: number;
       };
     };
     /** 输入区弹出浮层与提示外壳（快捷指令/权限档位/加号菜单/用量提示等独立材质隔离点）。 */

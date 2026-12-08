@@ -98,14 +98,14 @@
 
 .snowCap {
   position: absolute;
-  bottom: calc(100% - 2px);
+  bottom: calc(100% - 1px);
   left: calc(var(--lx-material-shell-radius, 18px) * 0.68);
   right: calc(var(--lx-material-shell-radius, 18px) * 0.68);
-  height: 22px;
+  height: 24px;
   pointer-events: none;
   z-index: 0;
   overflow: visible;
-  filter: drop-shadow(0 -1.5px 6px var(--wf-cap-glow, rgba(192, 224, 255, 0.24)));
+  filter: drop-shadow(0 -1px 4px var(--wf-cap-glow, rgba(196, 224, 255, 0.20)));
 }
 
 .snowDriftSvg {
@@ -115,44 +115,22 @@
   height: 100%;
   display: block;
   transform-origin: 50% 100%;
+  transform: scaleY(var(--wf-cap-scale, 0.24));
 }
 
-/* 静态或减少动效时保留自然凹凸积雪，不退化成平直线 */
-.snowDriftBack {
-  transform: scaleY(0.72);
-}
-
-.snowDriftMid {
-  transform: scaleY(0.62);
-}
-
-.snowDriftFront {
-  transform: scaleY(0.52);
+.snowDriftCrest {
+  opacity: 0.72;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .snowDriftBack {
+  .snowDriftSvg {
     will-change: transform;
-    animation: wf-drift-grow-back 420s cubic-bezier(0.32, 0.68, 0.42, 1) 1 forwards;
+    transition: transform 640ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  .snowDriftMid {
-    will-change: transform;
-    animation: wf-drift-grow-mid 520s cubic-bezier(0.30, 0.64, 0.40, 1) 1 forwards;
-  }
-
-  .snowDriftFront {
-    will-change: transform;
-    animation: wf-drift-grow-front 600s cubic-bezier(0.28, 0.60, 0.38, 1) 1 forwards;
-  }
-
-  .snowCap[data-reduced-motion='true'] .snowDriftBack,
-  .snowCap[data-reduced-motion='true'] .snowDriftMid,
-  .snowCap[data-reduced-motion='true'] .snowDriftFront,
-  .modalSnowCap[data-reduced-motion='true'] .snowDriftBack,
-  .modalSnowCap[data-reduced-motion='true'] .snowDriftMid,
-  .modalSnowCap[data-reduced-motion='true'] .snowDriftFront {
-    animation: none;
+  .snowCap[data-reduced-motion='true'] .snowDriftSvg,
+  .modalSnowCap[data-reduced-motion='true'] .snowDriftSvg {
+    transition: none;
   }
 }
 
@@ -738,14 +716,14 @@
 
 .modalSnowCap {
   position: absolute;
-  bottom: calc(100% - 2px);
-  left: 28px;
-  right: 28px;
+  bottom: calc(100% - 1px);
+  left: 26px;
+  right: 26px;
   height: 24px;
   pointer-events: none;
   z-index: 0;
   overflow: visible;
-  filter: drop-shadow(0 -2px 7px var(--wf-cap-glow, rgba(192, 224, 255, 0.24)));
+  filter: drop-shadow(0 -1px 4px var(--wf-cap-glow, rgba(196, 224, 255, 0.20)));
 }
 
 .modalFrostOverlay {
@@ -957,32 +935,5 @@
   }
   to {
     transform: rotate(0deg);
-  }
-}
-
-@keyframes wf-drift-grow-back {
-  from {
-    transform: scaleY(0.36);
-  }
-  to {
-    transform: scaleY(1);
-  }
-}
-
-@keyframes wf-drift-grow-mid {
-  from {
-    transform: scaleY(0.26);
-  }
-  to {
-    transform: scaleY(1);
-  }
-}
-
-@keyframes wf-drift-grow-front {
-  from {
-    transform: scaleY(0.18);
-  }
-  to {
-    transform: scaleY(1);
   }
 }

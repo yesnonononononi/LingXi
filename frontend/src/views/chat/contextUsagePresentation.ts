@@ -35,10 +35,16 @@ export function resolveContextUsageTip(usage: ContextUsageIndicatorData | null |
   return resolveContextUsageText(usage) || t('chat.input.contextUsagePending');
 }
 
-export function resolveContextRingDash(usage: ContextUsageIndicatorData | null | undefined): string {
-  const ratio = usage?.ratio ?? (usage?.maxTokens && usage.maxTokens > 0 && usage.usedTokens != null
+/** 解析并钳制当前上下文用量占比（范围 `[0, 1]`，未采集或非法值返回 `0`）。 */
+export function resolveContextUsageRatio(usage: ContextUsageIndicatorData | null | undefined): number {
+  const raw = usage?.ratio ?? (usage?.maxTokens && usage.maxTokens > 0 && usage.usedTokens != null
     ? usage.usedTokens / usage.maxTokens : null);
-  const clamped = ratio != null ? Math.min(Math.max(ratio, 0), 1) : 0;
+  if (raw == null || !Number.isFinite(raw)) return 0;
+  return Math.min(Math.max(raw, 0), 1);
+}
+
+export function resolveContextRingDash(usage: ContextUsageIndicatorData | null | undefined): string {
+  const clamped = resolveContextUsageRatio(usage);
   const circumference = 2 * Math.PI * 6;
   const arc = clamped * circumference;
   return `${arc} ${circumference - arc}`;

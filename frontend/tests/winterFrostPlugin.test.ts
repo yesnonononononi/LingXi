@@ -129,6 +129,7 @@ test('dist/index.css 遵守容器查询、prefers-reduced-motion 与插件样式
   assert.match(css, /@container\s*\(min-width:\s*140px\)/);
   assert.equal(/!important/.test(css), false);
   assert.equal(/--lx-[\w-]+\s*:/.test(css), false);
+  assert.equal(/wf-drift-grow/.test(css), false, '雪堆不应保留时间维度生长关键帧');
 });
 
 test('apply 装配四大区域槽位，支持明暗联动、侧栏折叠同步与完整回收', async () => {
@@ -165,11 +166,20 @@ test('apply 装配四大区域槽位，支持明暗联动、侧栏折叠同步�
   assert.ok(darkInputNodes.some(n => n.props?.['data-wf-snow'] === 'true'));
   const darkSnowCap = darkInputNodes.find(n => n.props?.['data-wf-cap'] === 'true');
   assert.ok(darkSnowCap);
+  assert.equal((darkSnowCap.props?.style as Record<string, string>)['--wf-cap-scale'], '0.24');
   const darkCapNodes = collectVNodes(darkSnowCap);
   assert.equal(
     darkCapNodes.filter(n => n.type === 'svg').length,
-    3,
-    '顶部积雪堆应包含三层独立凹凸雪丘 SVG',
+    1,
+    '顶部积雪堆应为单层致密凹凸雪檐 SVG',
+  );
+  assert.ok(
+    darkCapNodes.some(n => n.type === 'path' && typeof n.props?.fill === 'string' && n.props.fill.startsWith('url(#')),
+    '顶部积雪堆必须包含渐变填充路径',
+  );
+  assert.ok(
+    darkCapNodes.some(n => n.type === 'path' && n.props?.stroke === 'var(--wf-cap-crest)'),
+    '顶部积雪堆必须包含顶缘高光脊线路径',
   );
   assert.ok(darkInputNodes.some(n => n.props?.['data-wf-corner'] === 'top-right'));
   assert.ok(darkInputNodes.some(n => n.props?.['data-wf-corner'] === 'bottom-left'));
@@ -197,7 +207,7 @@ test('apply 装配四大区域槽位，支持明暗联动、侧栏折叠同步�
       .filter(n => (n.type === 'radialGradient' || n.type === 'linearGradient') && typeof n.props?.id === 'string')
       .map(n => n.props!.id as string),
   );
-  assert.ok(darkGradIds.size >= 7);
+  assert.ok(darkGradIds.size >= 5);
   for (const id of darkGradIds) {
     assert.equal(lightGradIds.has(id), false, `多实例 SVG 渐变 ID 发生碰撞: ${id}`);
   }
@@ -297,6 +307,56 @@ test('prefersReducedMotion 返回 true 时标记静态雪层而不绑定下落�
   );
   assert.ok(firstFlake);
   assert.equal((firstFlake.props!.style as Record<string, string>)['--wf-dur'], undefined);
+
+  dispose();
+});
+
+test('输入框雪堆厚度随 contextUsageRatio 在 [0, 1] 线性变化并钳制异常值', async () => {
+  const mod = await loadBuiltPlugin();
+  const stub = createCtxStub({scheme: 'dark'});
+  const dispose = mod.apply(stub.ctx);
+
+  const inputSlot = stub.slots[0]!;
+  const inputProps = Vue.reactive<{isDark: boolean; contextUsageRatio?: number}>({
+    isDark: true,
+    contextUsageRatio: 0,
+  });
+  const render = inputSlot.component.setup!(
+    inputProps,
+    {slots: {default: () => Vue.h('div', null, 'input')}},
+  );
+
+  const readCapScale = () => {
+    const nodes = collectVNodes(render()!);
+    const snowCap = nodes.find(n => n.props?.['data-wf-cap'] === 'true');
+    assert.ok(snowCap);
+    return {
+      varScale: (snowCap.props?.style as Record<string, string>)['--wf-cap-scale'],
+      attrScale: snowCap.props?.['data-wf-cap-scale'],
+    };
+  };
+
+  assert.deepEqual(readCapScale(), {varScale: '0.24', attrScale: '0.24'});
+
+  inputProps.contextUsageRatio = 0.5;
+  await Vue.nextTick();
+  assert.deepEqual(readCapScale(), {varScale: '0.62', attrScale: '0.62'});
+
+  inputProps.contextUsageRatio = 1;
+  await Vue.nextTick();
+  assert.deepEqual(readCapScale(), {varScale: '1', attrScale: '1'});
+
+  inputProps.contextUsageRatio = 1.6;
+  await Vue.nextTick();
+  assert.deepEqual(readCapScale(), {varScale: '1', attrScale: '1'});
+
+  inputProps.contextUsageRatio = -0.3;
+  await Vue.nextTick();
+  assert.deepEqual(readCapScale(), {varScale: '0.24', attrScale: '0.24'});
+
+  inputProps.contextUsageRatio = Number.NaN;
+  await Vue.nextTick();
+  assert.deepEqual(readCapScale(), {varScale: '0.24', attrScale: '0.24'});
 
   dispose();
 });
