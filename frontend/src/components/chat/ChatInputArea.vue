@@ -562,7 +562,11 @@ const handleFileChange = (e: Event) => {
   acceptFiles(files);
 };
 
-const triggerUpload = () => fileInputRef.value?.click();
+/** 菜单「添加文件」与隐藏 input 共用的入口：先收菜单，否则选完文件浮层还挡在输入框上。 */
+const triggerUpload = () => {
+  closePlusMenu();
+  fileInputRef.value?.click();
+};
 
 // 仅在没有任何消息记录的新会话中允许切换项目目录
 const allowWorkspaceChange = computed(() => {

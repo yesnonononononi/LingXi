@@ -84,6 +84,47 @@ test('技能分组：同样回传意图，并渲染宿主注入的技能行', as
     '技能面板应渲染宿主注入的技能行');
 });
 
+test('「添加文件」是直动作条目：点下直接 emit uploadFile，不展开二级浮层', async t => {
+  const uploaded: number[] = [];
+  const {root, opened} = mountMenu(t, {onUploadFile: () => { uploaded.push(1); }});
+  const button = groupButton(root, '添加文件');
+
+  (button.props.onClick as () => void)();
+  await nextTick();
+
+  assert.equal(uploaded.length, 1, '点「添加文件」必须立刻 emit uploadFile，不该还要再点一次浮层里的按钮');
+  assert.deepEqual(opened, [], `直动作条目不该展开分组，也不该触发任何数据加载，实际 ${JSON.stringify(opened)}`);
+  assert.equal(button.props['aria-expanded'], undefined,
+    '直动作条目没有展开态，不得声称自己能展开（aria-expanded 会被读屏当成可展开菜单）');
+  assert.equal(harness.findAll(root, node => node.props['data-slot'] === 'chat-input-plus-submenu').length, 0,
+    '点直动作条目不得出现二级浮层');
+});
+
+test('直动作条目保留提示文案：浮层没了，提示挂在 title 上而不是随浮层一起丢掉', async t => {
+  const {root} = mountMenu(t);
+  const button = groupButton(root, '添加文件');
+  assert.match(String(button.props.title ?? ''), /粘贴/, `「添加文件」的 title 应保留粘贴提示，实际 ${JSON.stringify(button.props.title)}`);
+
+  // 可展开分组不得乱挂 title：标题会盖住「这是菜单」的语义，也只该在说明真有必要时出现
+  assert.equal(groupButton(root, 'MCP').props.title, undefined, '可展开分组不该带 title 文案');
+});
+
+test('不画展开箭头的只有直动作条目：判定靠 run 标记，不写 key 特例', async t => {
+  const {root} = mountMenu(t);
+  // 展开箭头 = 分组行末尾描边 2.2 的 chevron（行内图标都是 1.7），按描边区分不依赖具体路径
+  const chevron = (node: MemoryNode): boolean => node.tag === 'svg' && String(node.props['stroke-width'] ?? '') === '2.2';
+  const rows = harness.findAll(root, node => node.tag === 'button' && text(node).length > 0
+    && ['添加文件', '模式', '协作', '技能', 'MCP', '插件'].some(label => text(node).includes(label)));
+
+  const withArrow = rows.filter(row => harness.find(row, chevron) != null).map(row => text(row).trim());
+  assert.deepEqual(withArrow, ['模式', '协作', '技能', 'MCP', '插件'],
+    `展开箭头只应出现在五个可展开分组上，实际 ${JSON.stringify(withArrow)}`);
+
+  const directRows = harness.findAll(root, node => node.tag === 'button' && node.props['data-group-action'] === '');
+  assert.equal(directRows.length, 1, `直动作条目应恰好一个（添加文件），实际 ${directRows.length}`);
+  assert.match(text(directRows[0]!), /添加文件/, '直动作条目必须是「添加文件」');
+});
+
 test('再次点击同一分组只收起面板，不重复请求数据', async t => {
   const {root, opened} = mountMenu(t);
   (groupButton(root, 'MCP').props.onClick as () => void)();
@@ -154,6 +195,26 @@ test('宿主接线：ChatInputArea 绑 open-group 且三个分组各有加载落
   assert.doesNotMatch(source, /isSkillMenuOpen|useSkillMenu|skillSearchInputRef/,
     '旧的 /skill 浮层已删除：残留任何一处都会让两个技能框同时展开');
   assert.match(handler![1], /group === 'teams'[\s\S]*fetchTeams/, 'teams 分组必须触发 fetchTeams');
+});
+
+/**
+ * 「添加文件」改为一级直动作后的宿主接线。
+ *
+ * <p>系统选择器是弹在浮层**上面**的：不先收菜单，选完文件那张浮层还盖在输入框上。
+ * 早退也不能出现——上传入口只能有一个实现，重复 `fileInputRef.click()` 会让选择器开两次。</p>
+ */
+test('宿主接线：triggerUpload 必须先收菜单再拉选择器', () => {
+  const source = harness.readSource('../src/components/chat/ChatInputArea.vue');
+  const matched = /const triggerUpload = \(\) => \{([\s\S]*?)\n\};/.exec(source);
+  assert.ok(matched, '找不到 triggerUpload 实现');
+  const body = matched![1];
+  const closeIndex = body.indexOf('closePlusMenu()');
+  const clickIndex = body.indexOf('fileInputRef.value?.click()');
+
+  assert.notEqual(clickIndex, -1, 'triggerUpload 必须真的拉起隐藏 input');
+  assert.notEqual(closeIndex, -1, 'triggerUpload 必须先收菜单：否则选完文件浮层还盖在输入框上');
+  assert.ok(closeIndex < clickIndex, '先收菜单再 click，顺序反了菜单依然会叠在选择器上层');
+  assert.doesNotMatch(body, /openPlusMenu|plusMenuInitialGroup/, '上传入口不得又去唤菜单');
 });
 
 /**

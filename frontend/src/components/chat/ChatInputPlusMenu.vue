@@ -8,6 +8,9 @@
  *
  * <p>本组件只做展示与交互，数据一律由宿主注入、动作一律 emit 回宿主：
  * 团队 / 技能 / MCP 的加载与写入都在宿主，菜单不自己发请求，避免两处状态各自为政。</p>
+ *
+ * <p>一级条目分两类：带 `run` 的是**直动作**条目（点下立刻 emit，无浮层、无展开箭头），
+ * 其余展开自己的二级浮层。只包一个按钮的浮层等于给同一个动作多加一次点击。</p>
  */
 import {computed, ref, watch} from 'vue';
 import {Tick02Icon} from '@hugeicons/core-free-icons';
@@ -21,16 +24,27 @@ import {t} from '../../i18n';
 import LxSkeleton from '../common/LxSkeleton.vue';
 import LxInput from '../common/LxInput.vue';
 
-type PlusGroup = 'files' | 'mode' | 'teams' | 'skills' | 'mcp' | 'plugins';
+/** 带二级浮层的分组：只有这些 key 会进入 `activeGroup`。 */
+type PlusPanelGroup = 'mode' | 'teams' | 'skills' | 'mcp' | 'plugins';
 
-const GROUPS: {key: PlusGroup; labelKey: string}[] = [
-  {key: 'files', labelKey: 'chat.input.plusFiles'},
-  {key: 'mode', labelKey: 'chat.input.plusMode'},
-  {key: 'teams', labelKey: 'chat.input.plusTeams'},
-  {key: 'skills', labelKey: 'chat.input.plusSkills'},
-  {key: 'mcp', labelKey: 'chat.input.plusMcp'},
-  {key: 'plugins', labelKey: 'chat.input.plusPlugins'},
-];
+/**
+ * 一级条目。`run` 存在即直动作条目：点下立刻执行，不展开二级浮层、也不画展开箭头。
+ *
+ * <p>新增「点一下就该发生」的入口时挂 `run`，不要再为它单造一层只有一个按钮的浮层。</p>
+ */
+interface PlusGroupEntry {
+  key: string;
+  labelKey: string;
+  /** 直动作：点下立即执行。 */
+  run?: () => void;
+  /** 直动作条目的说明文案键：浮层没了，提示改挂 title，而不是随浮层一起丢掉。 */
+  hintKey?: string;
+}
+
+const PANEL_GROUPS: readonly string[] = ['mode', 'teams', 'skills', 'mcp', 'plugins'];
+
+/** 单一判据：谁能展开二级浮层（也是 `activeGroup` 的类型守卫）。 */
+const isPanelGroup = (key: string): key is PlusPanelGroup => PANEL_GROUPS.includes(key);
 
 const props = defineProps<{
   isDark?: boolean;
@@ -76,8 +90,17 @@ const emit = defineEmits<{
   (e: 'togglePlugin', plugin: RegisteredPluginInfo): void;
   (e: 'openPluginsSettings'): void;
   /** 某个分组被展开：数据加载在宿主，菜单只报告意图（否则点开的永远是一张空面板）。 */
-  (e: 'openGroup', group: PlusGroup): void;
+  (e: 'openGroup', group: PlusPanelGroup): void;
 }>();
+
+const GROUPS: PlusGroupEntry[] = [
+  {key: 'files', labelKey: 'chat.input.plusFiles', run: () => emit('uploadFile'), hintKey: 'chat.input.plusPasteHint'},
+  {key: 'mode', labelKey: 'chat.input.plusMode'},
+  {key: 'teams', labelKey: 'chat.input.plusTeams'},
+  {key: 'skills', labelKey: 'chat.input.plusSkills'},
+  {key: 'mcp', labelKey: 'chat.input.plusMcp'},
+  {key: 'plugins', labelKey: 'chat.input.plusPlugins'},
+];
 
 /** 菜单行：二级浮层内所有可点项共用一套排版，避免各分支各写一份。 */
 const ROW = 'flex items-center gap-2.5 w-full px-2 py-1.5 rounded-lg text-lx-fs-lg leading-[18px] text-left bg-transparent border-0 outline-none cursor-pointer transition-colors hover:bg-lx-primary/8';
@@ -85,21 +108,30 @@ const ROW = 'flex items-center gap-2.5 w-full px-2 py-1.5 rounded-lg text-lx-fs-
 const LOCKED_ROW = 'opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent';
 const PANEL_SHELL = 'absolute left-full top-0 ml-2 w-[280px] p-2 rounded-[14px] border border-lx-border-subtle lx-material-popover [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]';
 
-const activeGroup = ref<PlusGroup | null>(null);
+const activeGroup = ref<PlusPanelGroup | null>(null);
 const teamQuery = ref('');
 const skillQuery = ref('');
 
 // 宿主每次打开菜单都可能指定默认分组，跟着 prop 走而不是只在初始化时读一次
 watch(
   () => props.initialGroup,
-  (group) => { activeGroup.value = (group as PlusGroup | null) ?? null; },
+  (group) => { activeGroup.value = group && isPanelGroup(group) ? group : null; },
   { immediate: true }
 );
 
-const toggleGroup = (key: PlusGroup): void => {
+const toggleGroup = (key: PlusPanelGroup): void => {
   const next = activeGroup.value === key ? null : key;
   activeGroup.value = next;
   if (next) emit('openGroup', next);
+};
+
+/** 一级条目点击：直动作条目就地执行，其余走展开 / 收起。 */
+const handleGroupClick = (entry: PlusGroupEntry): void => {
+  if (entry.run) {
+    entry.run();
+    return;
+  }
+  if (isPanelGroup(entry.key)) toggleGroup(entry.key);
 };
 
 const filteredTeams = computed<TeamVO[]>(() => {
@@ -228,8 +260,10 @@ const runPluginToggle = (plugin: RegisteredPluginInfo): void => {
           :class="activeGroup === group.key
             ? 'bg-lx-primary/8 text-lx-primary'
             : 'text-lx-primary hover:bg-lx-primary/6'"
-          :aria-expanded="activeGroup === group.key"
-          @click="toggleGroup(group.key)"
+          :data-group-action="group.run ? '' : undefined"
+          :aria-expanded="group.run ? undefined : activeGroup === group.key"
+          :title="group.hintKey ? t(group.hintKey) : undefined"
+          @click="handleGroupClick(group)"
         >
           <span class="w-3.5 h-3.5 shrink-0 text-lx-primary/60">
             <svg v-if="group.key === 'files'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
@@ -256,27 +290,14 @@ const runPluginToggle = (plugin: RegisteredPluginInfo): void => {
             </svg>
           </span>
           <span class="flex-1 min-w-0 truncate">{{ t(group.labelKey) }}</span>
-          <svg class="w-3 h-3 shrink-0 text-lx-primary/45" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <svg v-if="!group.run" class="w-3 h-3 shrink-0 text-lx-primary/45" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
           </svg>
         </button>
 
-        <!-- 添加文件 -->
-        <div
-          v-if="activeGroup === group.key && group.key === 'files'"
-          :class="PANEL_SHELL"
-          data-slot="chat-input-plus-submenu"
-          role="menu"
-        >
-          <button type="button" :class="ROW" @click="emit('uploadFile')">
-            <span class="truncate text-lx-primary">{{ t('chat.input.plusUploadFile') }}</span>
-          </button>
-          <p class="px-2 py-1 text-xs leading-relaxed" :class="MUTED">{{ t('chat.input.plusPasteHint') }}</p>
-        </div>
-
         <!-- 模式 -->
         <div
-          v-else-if="activeGroup === group.key && group.key === 'mode'"
+          v-if="activeGroup === group.key && group.key === 'mode'"
           :class="PANEL_SHELL"
           data-slot="chat-input-plus-submenu"
           role="menu"

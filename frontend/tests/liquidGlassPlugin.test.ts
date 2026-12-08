@@ -483,7 +483,8 @@ test('宿主保留输入外壳与浮层的插件语义锚点', () => {
 
   const plusMenu = readFileSync(resolve(process.cwd(), 'src/components/chat/ChatInputPlusMenu.vue'), 'utf8');
   assert.match(plusMenu, /data-slot="chat-input-plus-menu"/);
-  assert.equal((plusMenu.match(/data-slot="chat-input-plus-submenu"/g) ?? []).length, 6);
+  assert.equal((plusMenu.match(/data-slot="chat-input-plus-submenu"/g) ?? []).length, 5,
+    '二级浮层数量：原本 6 个分组里有一个只包一个按钮的伪浮层（添加文件），已改为直动作条目');
 
   const usage = readFileSync(resolve(process.cwd(), 'src/components/chat/ChatInputContextUsage.vue'), 'utf8');
   assert.match(usage, /data-slot="chat-input-usage-tip"/);
