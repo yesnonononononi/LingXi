@@ -6,7 +6,7 @@
  * 直接断言文案，也会让 `Sidebar.vue` 再长一截。</p>
  *
  * <p>只收录本项目真实存在的能力：设置弹窗、关于/更新页（`settings` 的 about 页签）、
- * 主进程重启与退出、侧栏折叠、明暗切换。参考资料里「管理命令」「云同步」这类入口本项目
+ * 主进程重启与退出、侧栏折叠、明暗切换、重载页面。参考资料里「管理命令」「云同步」这类入口本项目
  * 没有对应实现，不在这里编。</p>
  */
 import type {ActionMenuItem} from './actionMenu';
@@ -30,6 +30,8 @@ export interface MenuBarHost {
   openAbout(): void;
   toggleSidebar(): void;
   toggleTheme(): void;
+  /** 重新加载主窗口页面（替代被禁用的 Ctrl+R 默认快捷键）。 */
+  reloadPage(): void;
   relaunch(): void;
   quit(): void;
 }
@@ -66,6 +68,12 @@ export function buildMenuBarGroups(host: MenuBarHost): MenuBarGroup[] {
           key: 'toggleTheme',
           label: host.isDark ? t('chat.menuBar.toLight') : t('chat.menuBar.toDark'),
           onSelect: host.toggleTheme,
+        },
+        {
+          key: 'reloadPage',
+          label: t('chat.menuBar.reloadPage'),
+          separatorBefore: true,
+          onSelect: host.reloadPage,
         },
       ],
     },

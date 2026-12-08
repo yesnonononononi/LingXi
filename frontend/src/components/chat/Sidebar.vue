@@ -20,7 +20,7 @@ import {t} from '../../i18n';
 import CollapseTransition from '../common/CollapseTransition.vue';
 import AppMenuBar from '../common/AppMenuBar.vue';
 import {buildMenuBarGroups} from '../common/appMenuBar';
-import {quitApp, relaunchApp} from '../../utils/platform';
+import {quitApp, relaunchApp, reloadPage} from '../../utils/platform';
 import {useSessionGrouping} from '../../composables/sidebar/useSessionGrouping';
 import {SESSION_VISIBLE_LIMIT, useSessionVisibility} from '../../composables/sidebar/useSessionVisibility';
 import {useWorkspaceExpansion} from '../../composables/sidebar/useWorkspaceExpansion';
@@ -386,6 +386,7 @@ const menuBarGroups = computed(() => buildMenuBarGroups({
   openAbout: () => emit('openSettingsTab', 'about'),
   toggleSidebar: () => emit('toggleCollapse'),
   toggleTheme: () => emit('toggleTheme'),
+  reloadPage: () => void reloadPage(),
   relaunch: () => void relaunchApp(),
   quit: () => void quitApp()
 }));

@@ -192,6 +192,8 @@ export interface ElectronAPI {
   relaunchApp?: () => Promise<boolean>;
   /** 退出应用（仅桌面端；主进程走 before-quit / will-quit 的统一收尾）。Web 端为 undefined。 */
   quitApp?: () => Promise<boolean>;
+  /** 重载主窗口页面（仅桌面端；经主进程调用 webContents.reload 绕开 will-navigate 防护）。Web 端为 undefined。 */
+  reloadPage?: () => Promise<boolean>;
   /** 发送任务通知（自绘云母卡片，系统不支持时退回原生横幅） */
   notify: (options: NotifyRequest) => Promise<boolean>;
   /** 订阅「用户点了通知」事件；返回取消订阅函数。Web 端为 undefined。 */
@@ -618,6 +620,28 @@ export async function quitApp(): Promise<boolean> {
       console.error('[quitApp] 退出失败:', err);
       return false;
     }
+  }
+  return false;
+}
+
+/**
+ * 重载当前页面（标题栏菜单条的「视图 → 重载页面」）。
+ *
+ * <p>桌面端走主进程 `webContents.reload()`，避免被主窗口 `will-navigate` 防拖放拦截；
+ * Web 端直接走 `window.location.reload()`。</p>
+ */
+export async function reloadPage(): Promise<boolean> {
+  if (isElectron() && window.electronAPI?.reloadPage) {
+    try {
+      return Boolean(await window.electronAPI.reloadPage());
+    } catch (err) {
+      console.error('[reloadPage] 重载失败:', err);
+      return false;
+    }
+  }
+  if (typeof window !== 'undefined' && typeof window.location?.reload === 'function') {
+    window.location.reload();
+    return true;
   }
   return false;
 }

@@ -125,6 +125,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   relaunchApp: () => ipcRenderer.invoke('app:relaunch'),
   /** 退出应用（标题栏菜单条）；主进程仍走 before-quit / will-quit 的收尾链路。 */
   quitApp: () => ipcRenderer.invoke('app:quit'),
+  /** 重载主窗口页面（视图 → 重载页面）；经主进程调用 webContents.reload 绕开 will-navigate 防护。 */
+  reloadPage: () => ipcRenderer.invoke('app:reload'),
   /** 仅主页面使用，网页视图不加载此 preload。 */
   projectPage: {
     command: (request) => ipcRenderer.invoke('project-page:command', request),

@@ -42,6 +42,7 @@ function createHost(overrides: Partial<MenuBarHost> = {}): { host: MenuBarHost; 
     openAbout: record('openAbout'),
     toggleSidebar: record('toggleSidebar'),
     toggleTheme: record('toggleTheme'),
+    reloadPage: record('reloadPage'),
     relaunch: record('relaunch'),
     quit: record('quit'),
     ...overrides,
@@ -79,6 +80,7 @@ test('每一项只触发自己的回调，不串台', () => {
     quit: 'quit',
     toggleSidebar: 'toggleSidebar',
     toggleTheme: 'toggleTheme',
+    reloadPage: 'reloadPage',
   };
 
   assert.deepEqual(items.map(item => item.key).sort(), Object.keys(expected).sort(), '菜单项集合变了，同步更新本用例的期望表');
@@ -96,12 +98,31 @@ test('视图组文案写「点了会变成什么」：按收起态与明暗翻�
 
   assert.equal(collapsed.items[0].label, dict.chat.menuBar.expandSidebar);
   assert.equal(collapsed.items[1].label, dict.chat.menuBar.toDark);
+  assert.equal(collapsed.items[2].key, 'reloadPage');
+  assert.equal(collapsed.items[2].label, dict.chat.menuBar.reloadPage);
+  assert.equal(collapsed.items[2].separatorBefore, true);
   assert.equal(expanded.items[0].label, dict.chat.menuBar.collapseSidebar);
   assert.equal(expanded.items[1].label, dict.chat.menuBar.toLight);
+  assert.equal(expanded.items[2].key, 'reloadPage');
+  assert.equal(expanded.items[2].label, dict.chat.menuBar.reloadPage);
+  assert.equal(expanded.items[2].separatorBefore, true);
 });
 
-test('侧栏收起态不渲染菜单条，展开态挂在折叠按钮右侧', () => {
+test('侧栏收起态不渲染菜单条，展开态挂在折叠按钮右侧，且重载走 platform.reloadPage', () => {
   const sidebar = readSource('../src/components/chat/Sidebar.vue', 'data-slot="sidebar"');
 
   assert.match(sidebar, /<AppMenuBar\s+v-if="!isCollapsed"\s+:groups="menuBarGroups"/);
+  assert.match(sidebar, /reloadPage:\s*\(\)\s*=>\s*void reloadPage\(\)/);
+  assert.doesNotMatch(sidebar, /window\.location\.reload/);
+});
+
+test('主进程在 app.whenReady 中移除默认重载快捷键，并提供 app:reload IPC 通道', () => {
+  const mainCjs = readSource('../electron/main.cjs', 'function configureApplicationMenu()');
+  assert.match(mainCjs, /Menu\.setApplicationMenu\(null\)/);
+  assert.doesNotMatch(mainCjs, /role:\s*['"](?:reload|forceReload|viewMenu)['"]/);
+  assert.match(mainCjs, /app\.whenReady\(\)\.then\(async\s*\(\)\s*=>\s*\{[\s\S]*?configureApplicationMenu\(\);/);
+  assert.match(mainCjs, /ipcMain\.handle\('app:reload'[\s\S]*?mainWindow\.webContents\.reload\(\)/);
+
+  const preloadCjs = readSource('../electron/preload.cjs', 'contextBridge.exposeInMainWorld');
+  assert.match(preloadCjs, /reloadPage:\s*\(\)\s*=>\s*ipcRenderer\.invoke\('app:reload'\)/);
 });

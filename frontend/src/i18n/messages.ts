@@ -1199,6 +1199,7 @@ export const messages: MessageSchema = {
         expandSidebar: '展开侧栏',
         toLight: '切换到浅色',
         toDark: '切换到深色',
+        reloadPage: '重载页面',
       },
       subAgent: {
         expandTip: '展开子代理协作轨迹与选项',
@@ -3316,6 +3317,7 @@ export const messages: MessageSchema = {
         expandSidebar: 'Expand sidebar',
         toLight: 'Switch to light',
         toDark: 'Switch to dark',
+        reloadPage: 'Reload page',
       },
       subAgent: {
         expandTip: 'Expand sub-agent collaboration trace and options',

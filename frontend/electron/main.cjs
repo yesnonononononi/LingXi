@@ -487,6 +487,25 @@ function closeSplash() {
   splashWindow = null;
 }
 
+/**
+ * 配置应用菜单：移除 Electron 默认的 Ctrl/Cmd+R 与 Ctrl/Cmd+Shift+R 整窗重载快捷键，
+ * 避免在终端（Ctrl+R 历史搜索）或内置浏览器中误触把主窗口直接刷掉；重载由左上角「视图 → 重载页面」触发。
+ *
+ * <p>Windows / Linux 已使用自绘标题栏菜单条，置空原生菜单可同时避免按 Alt 弹出系统菜单栏；
+ * macOS 需保留最小 App/Edit/Window 菜单以维持 Cmd+C/V/X/A/Z 等原生编辑键。</p>
+ */
+function configureApplicationMenu() {
+  if (process.platform === 'darwin') {
+    Menu.setApplicationMenu(Menu.buildFromTemplate([
+      { role: 'appMenu' },
+      { role: 'editMenu' },
+      { role: 'windowMenu' },
+    ]));
+    return;
+  }
+  Menu.setApplicationMenu(null);
+}
+
 function createWindow() {
   const iconPath = process.platform === 'win32'
     ? path.join(__dirname, 'resources/icon.ico')
@@ -897,6 +916,19 @@ ipcMain.handle('app:quit', (event) => {
   return true;
 });
 
+/**
+ * IPC 处理器：重载主窗口页面（左上角「视图 → 重载页面」）。
+ *
+ * <p>渲染层直接调 `window.location.reload()` 会被 `will-navigate` 防拖放门禁拦掉，
+ * 必须由主进程调 `webContents.reload()` 执行。</p>
+ */
+ipcMain.handle('app:reload', (event) => {
+  if (!assertTrustedSender(event)) return false;
+  if (!mainWindow || mainWindow.isDestroyed()) return false;
+  mainWindow.webContents.reload();
+  return true;
+});
+
 // 第二次启动：不新建窗口，把已有窗口唤到前台（单实例锁的配套处理）
 app.on('second-instance', () => {
   if (!mainWindow) return;
@@ -907,6 +939,7 @@ app.on('second-instance', () => {
 
 app.whenReady().then(async () => {
   if (!gotSingleInstanceLock) return;
+  configureApplicationMenu();
 
   try {
     protocol.handle('lx-media', (request) => pluginHostFs.handleMediaRequest(request));
