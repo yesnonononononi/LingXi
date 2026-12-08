@@ -18,6 +18,7 @@ module.exports = {
       clear: {type: 'boolean', description: 'Clear buffered network entries after reading. Defaults to false.'},
       includeHeaders: {type: 'boolean', description: 'Include requestHeaders and responseHeaders on each entry. Defaults to true.'},
       bodyPreviewLength: {type: 'integer', minimum: 0, maximum: MAX_DETAIL_BODY_LENGTH, description: 'Maximum characters of response body preview to include per entry (0 to omit). Defaults to 300.'},
+      captureBodies: {type: 'boolean', description: 'Optional. Pass true to attach CDP Network capture for response bodies on subsequent requests, or false to detach CDP and return to zero-CDP webRequest logging. Omit to keep current mode.'},
       tabId: {type: 'string', description: 'Optional tab ID. Defaults to the active tab.'},
     },
   },
@@ -25,6 +26,10 @@ module.exports = {
   async run(host, args) {
     const state = await host.acquireState();
     const tab = host.resolveTab(state, normalizeText(args.tabId));
+    if (typeof args.captureBodies === 'boolean') {
+      if (args.captureBodies) host.enableNetworkBodyCapture?.(tab);
+      else host.disableNetworkBodyCapture?.(tab);
+    }
     const maxItems = normalizeInt(args.limit, {fallback: 50, min: 1, max: MAX_LOG_ENTRIES});
     const previewLength = normalizeInt(args.bodyPreviewLength, {fallback: DEFAULT_BODY_PREVIEW_LENGTH, min: 0, max: MAX_DETAIL_BODY_LENGTH});
     const needle = normalizeText(args.urlContains).toLowerCase();
@@ -50,6 +55,7 @@ module.exports = {
       tabId: tab.id,
       url: tab.url,
       title: tab.title,
+      cdpNetworkEnabled: Boolean(tab.cdpNetworkEnabled),
       totalCount: filtered.length,
       entries,
       truncated: filtered.length > entries.length,

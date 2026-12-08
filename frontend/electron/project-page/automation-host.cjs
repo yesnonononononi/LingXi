@@ -23,6 +23,7 @@ const {
 const {snapshot, publish} = require('./preview-context.cjs');
 const {applyLayout} = require('./view-layout.cjs');
 const {beginAgentControl, endAgentControl} = require('./agent-overlay.cjs');
+const {attachCdpNetworkTap, detachCdpNetworkTap} = require('./network-tap.cjs');
 const {getState, requireTab, createTab, destroyTab, resolveOpenTarget, load} = require('./page-tab.cjs');
 
 /** 在 debugger 会话里跑一段 CDP 命令，按需 attach / detach。 */
@@ -329,13 +330,19 @@ async function saveScreenshot(buffer, savePath) {
   return filePath;
 }
 
-/** 派发坐标鼠标事件：面板可见走原生，幕后走 CDP。 */
+/** 视图对用户确实可见：未搬进幕后宿主、且所属宿主窗口未隐藏到托盘（否则 Chromium 会吞掉原生输入）。 */
+function isHostViewVisible(tab) {
+  if (!tab?.view?.getVisible?.() || tab?.offstage) return false;
+  if (typeof tab?.parent?.isVisible === 'function' && !tab.parent.isVisible()) return false;
+  return true;
+}
+
+/** 派发坐标鼠标事件：面板可见走原生，幕后或托盘隐藏走 CDP。 */
 async function dispatchMouse(tab, {x, y, button = 'left', clickCount = 1, hoverOnly = false, dragTo = null} = {}) {
   const targetX = Math.round(x);
   const targetY = Math.round(y);
   const count = Math.max(1, Math.min(3, Math.round(clickCount || 1)));
-  const viewVisible = Boolean(tab?.view?.getVisible?.()) && !tab?.offstage;
-  if (viewVisible && typeof tab?.contents?.sendInputEvent === 'function') {
+  if (isHostViewVisible(tab) && typeof tab?.contents?.sendInputEvent === 'function') {
     if (!hoverOnly) tab.contents.focus?.();
     tab.contents.sendInputEvent({type: 'mouseMove', x: targetX, y: targetY});
     if (!hoverOnly) {
@@ -443,6 +450,8 @@ function createHost(ctx) {
       console: Array.isArray(tab.consoleLogs) ? tab.consoleLogs : [],
       network: Array.isArray(tab.networkLogs) ? tab.networkLogs : [],
     }),
+    enableNetworkBodyCapture: tab => attachCdpNetworkTap(ctx, tab),
+    disableNetworkBodyCapture: tab => detachCdpNetworkTap(tab),
     getPanelViewport: tab => {
       const bounds = typeof tab?.view?.getBounds === 'function' ? tab.view.getBounds() : null;
       return bounds && bounds.width > 0 && bounds.height > 0 ? {width: bounds.width, height: bounds.height} : null;
@@ -486,8 +495,8 @@ function createHost(ctx) {
     canCdpInsert: tab => Boolean(tab.contents?.debugger),
     cdpInsertText: (tab, text) => withDebugger(tab.contents, dbg => dbg.sendCommand('Input.insertText', {text})),
     canSendInputEvent: tab => typeof tab.contents?.sendInputEvent === 'function',
-    /** 原生输入只在视图真的显示给用户时才可靠：幕后（面板收起）Chromium 会吞掉键盘事件。 */
-    isViewVisible: tab => Boolean(tab?.view?.getVisible?.()) && !tab?.offstage,
+    /** 原生输入只在视图与宿主窗口都可见时才可靠：幕后或托盘隐藏时 Chromium 会吞掉原生输入。 */
+    isViewVisible: tab => isHostViewVisible(tab),
     canCdpSendKey: tab => Boolean(tab?.contents?.debugger && typeof tab.contents.debugger.sendCommand === 'function'),
     /** 走 CDP 派键：与原生通道等价的可信输入，但不需要视图可见。 */
     cdpSendKey: async (tab, key, modifiers) => {

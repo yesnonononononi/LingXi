@@ -1084,6 +1084,12 @@ test('Agent browser_network 捕获请求/响应头与响应体预览，并支持
   t.after(() => reg.close());
 
   await reg.automation.navigate({url: 'http://localhost:5173/app'});
+  // 默认建标签走零 CDP 的 webRequest 通道，不提前挂载调试器
+  assert.equal(dbg.attached, false);
+
+  // 按需开启响应体抓包后才附着 CDP，完成后也可随时关闭恢复零 CDP 状态
+  const enabledRes = await reg.automation.network({captureBodies: true});
+  assert.equal(enabledRes.cdpNetworkEnabled, true);
   assert.equal(dbg.attached, true);
 
   dbg.emit('message', {}, 'Network.requestWillBeSent', {
@@ -1125,6 +1131,10 @@ test('Agent browser_network 捕获请求/响应头与响应体预览，并支持
   assert.equal(detail.offset, 300);
   assert.equal(detail.truncated, false);
   assert.equal(detail.base64Encoded, false);
+
+  const disabledRes = await reg.automation.network({captureBodies: false});
+  assert.equal(disabledRes.cdpNetworkEnabled, false);
+  assert.equal(dbg.attached, false);
 
   await assert.rejects(
     () => reg.automation.networkDetail({requestId: 'req-999'}),

@@ -9,7 +9,7 @@ const {randomUUID} = require('node:crypto');
 const {CHANNELS, normalizeTargetUrl, isAgentShieldActive} = require('./contract.cjs');
 const {publish} = require('./preview-context.cjs');
 const {applyLayout, applyViewTheme} = require('./view-layout.cjs');
-const {ensurePreviewSession, attachCdpNetworkTap} = require('./network-tap.cjs');
+const {ensurePreviewSession, detachCdpNetworkTap} = require('./network-tap.cjs');
 const {destroyBookmarksOverlay, sendBookmarksAction} = require('./bookmarks-overlay.cjs');
 const {resolveOpenTarget: resolveOpenTargetWith} = require('../browser-open-target.cjs');
 const {normalizeConsoleLevel, appendRingBuffer} = require('../mcp/logs.cjs');
@@ -40,7 +40,10 @@ function destroyTab(ctx, state, tab) {
   if (parent && typeof parent.isDestroyed === 'function' && !parent.isDestroyed()) {
     parent.contentView.removeChildView(tab.view);
   }
-  if (!tab.contents.isDestroyed()) tab.contents.close({waitForBeforeUnload: false});
+  if (!tab.contents.isDestroyed()) {
+    detachCdpNetworkTap(tab);
+    tab.contents.close({waitForBeforeUnload: false});
+  }
 }
 
 /** 销毁该会话的全部标签与浮层。 */
@@ -171,7 +174,6 @@ function createTab(ctx, state, {url, background = false, options, ownerSessionId
   view.setVisible(false);
   state.window.contentView.addChildView(view);
   const contents = tab.contents;
-  attachCdpNetworkTap(ctx, tab);
   const current = () => state.tabs.get(tab.id) === tab;
   const send = () => { if (current()) { applyLayout(ctx, state); publish(state); } };
   // 延迟发生的状态变化（如 Agent 接管结束后清忙碌态）由其他模块改 tab 字段，
