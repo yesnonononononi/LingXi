@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed, nextTick, onMounted, onUnmounted, ref, watch} from 'vue';
 import type {BackgroundTasksState} from '../../views/chat/useBackgroundTasks';
-import {type BackgroundTask, isTaskActive} from '../../types/backgroundTask';
+import {type BackgroundTask, formatCompletedTaskDuration, isTaskActive} from '../../types/backgroundTask';
 import {t} from '../../i18n';
 import LxSkeleton from '../common/LxSkeleton.vue';
 import './backgroundTaskOutput.css';
@@ -29,6 +29,7 @@ const detail = computed(() => props.feed.detail.value?.id === props.taskId ? pro
 const output = computed(() => props.feed.taskOutput(props.taskId));
 const running = computed(() => !!task.value && isTaskActive(task.value));
 const title = computed(() => task.value?.intention?.trim() || task.value?.command || t('chat.backgroundTasks.title'));
+const completedDuration = computed(() => (task.value ? formatCompletedTaskDuration(task.value) : null));
 
 const outputRef = ref<HTMLElement | null>(null);
 const pinned = ref(true);
@@ -60,6 +61,7 @@ watch(output, () => { void nextTick(followTail); });
         <span v-if="task" class="task-output-status" :data-status="task.status">
           {{ t(`chat.backgroundTasks.status.${task.status}`) }}
         </span>
+        <span v-if="completedDuration" class="task-output-meta" data-testid="background-task-output-duration">{{ completedDuration }}</span>
         <span v-if="detail?.exitCode != null" class="task-output-meta">
           {{ t('chat.backgroundTasks.exitCode', { code: detail.exitCode }) }}
         </span>

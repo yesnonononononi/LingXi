@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed, ref, useId, watch} from 'vue';
 import type {BackgroundTasksState} from '../../views/chat/useBackgroundTasks';
-import {type BackgroundTask, isTaskActive} from '../../types/backgroundTask';
+import {type BackgroundTask, formatCompletedTaskDuration, isTaskActive} from '../../types/backgroundTask';
 import {t} from '../../i18n';
 import BackgroundTaskOutputView from './BackgroundTaskOutputView.vue';
 import './taskProgress.css';
@@ -90,6 +90,7 @@ function openOutput(task: BackgroundTask): void {
             <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3" width="15" height="14" rx="4"/><path d="m6 7 3 3-3 3m5 0h3"/></svg>
             <span class="task-name">{{ title(task) }}</span>
             <span class="task-state">{{ task.status === 'RUNNING' ? elapsed(task) : t(`chat.backgroundTasks.status.${task.status}`) }}</span>
+            <span v-if="formatCompletedTaskDuration(task)" class="task-duration" data-testid="background-task-duration">{{ formatCompletedTaskDuration(task) }}</span>
           </button>
           <button v-if="task.status === 'RUNNING'" type="button" class="task-stop" data-testid="background-task-stop"
             :disabled="!!stoppingId" :aria-label="t('chat.backgroundTasks.stopNamed', { name: title(task) })" @click="stop(task.id)">
@@ -125,6 +126,7 @@ svg { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; s
 .task-open { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 0; border: 0; background: transparent; padding: 0; color: inherit; text-align: left; }
 .task-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .task-state { flex: none; font-size: var(--lx-font-size-md); color: var(--task-muted); }
+.task-duration { flex: none; font-size: var(--lx-font-size-sm); color: var(--task-muted); font-variant-numeric: tabular-nums; }
 .task-stop { flex: none; padding: 1px 7px; border: 1px solid var(--task-border); border-radius: 6px; background: transparent; color: var(--task-muted); font-size: var(--lx-font-size-sm); }
 .task-stop:hover { color: var(--task-ink); background: var(--task-bg); }
 .task-delete { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; border: 0; border-radius: 6px; background: transparent; color: var(--task-delete); transition: color .15s ease; }

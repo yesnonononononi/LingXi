@@ -77,3 +77,33 @@ export function isBackgroundTask(value: unknown): value is BackgroundTask {
     && (task.completeAt == null || typeof task.completeAt === 'string');
 }
 export const isTaskActive = (task: BackgroundTask): boolean => task.status === 'PENDING' || task.status === 'RUNNING';
+
+/**
+ * 格式化已完成后台任务的耗费时间。
+ *
+ * <p>仅针对 {@code SUCCESS} 且具备有效 {@code createAt}/{@code completeAt} 的任务计算；
+ * 其余状态或时间缺失时返回 {@code null}，避免展示误导性的 0 秒。</p>
+ *
+ * @param task 包含状态与起止时间的任务摘要
+ * @returns 耗时文案（如 {@code <1s}、{@code 12s}、{@code 1m 5s}、{@code 1h 2m}），不可计算时返回 {@code null}
+ */
+export function formatCompletedTaskDuration(
+  task: Pick<BackgroundTask, 'status' | 'createAt' | 'completeAt'>,
+): string | null {
+  if (task.status !== 'SUCCESS' || !task.completeAt) return null;
+  const started = Date.parse(task.createAt);
+  const completed = Date.parse(task.completeAt);
+  if (!Number.isFinite(started) || !Number.isFinite(completed)) return null;
+  const ms = Math.max(0, completed - started);
+  if (ms < 1000) return '<1s';
+  const totalSeconds = Math.floor(ms / 1000);
+  if (totalSeconds < 60) return `${totalSeconds}s`;
+  if (totalSeconds < 3600) {
+    const mins = Math.floor(totalSeconds / 60);
+    const secs = totalSeconds % 60;
+    return secs === 0 ? `${mins}m` : `${mins}m ${secs}s`;
+  }
+  const hours = Math.floor(totalSeconds / 3600);
+  const mins = Math.floor((totalSeconds % 3600) / 60);
+  return mins === 0 ? `${hours}h` : `${hours}h ${mins}m`;
+}
