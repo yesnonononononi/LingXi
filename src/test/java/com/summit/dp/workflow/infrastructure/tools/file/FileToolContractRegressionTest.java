@@ -130,8 +130,8 @@ class FileToolContractRegressionTest {
         assertEquals(List.of("path"), mapper.convertValue(read.path("required"), List.class));
         assertEquals(List.of("path", "edits"), mapper.convertValue(edit.path("required"), List.class));
         assertEquals("array", edit.path("properties").path("edits").path("type").asText());
-        assertEquals(0, read.path("properties").path("startLine").path("minimum").asInt(-1));
-        assertEquals(0, read.path("properties").path("endLine").path("minimum").asInt(-1));
+        assertEquals(1, read.path("properties").path("startLine").path("minimum").asInt(-1));
+        assertEquals(1, read.path("properties").path("endLine").path("minimum").asInt(-1));
     }
 
     private void assertRejectedEdit(String original, Map<String, Object> args) throws Exception {

@@ -72,12 +72,13 @@ class ToolDefinitionSchemaContractTest {
         schema.get("properties").fieldNames().forEachRemaining(properties::add);
         assertEquals(List.of("command", "shell", "description", "background", "timeout"), properties);
 
-        // timeout 是唯一允许模型自行声明的时限：上限必须与执行侧标定上限同源，否则 schema 与实际生效两套口径。
+        // timeout 是唯一允许模型自行声明的时限：声明只给下限，上限由执行侧封顶。
+        // 框架会硬性拒收超出 schema 声明的取值，一旦在这里写 maximum，超出就会被拒而不是按标定上限封顶。
         JsonNode timeout = schema.get("properties").get("timeout");
         assertEquals("integer", timeout.path("type").asText());
         assertEquals(1, timeout.path("minimum").asInt());
-        assertEquals(ExecuteCommandRequest.FOREGROUND_TIMEOUT_SECONDS, timeout.path("maximum").asLong(),
-                "schema 上限必须等于执行侧的标定上限");
+        assertTrue(timeout.path("maximum").isMissingNode(),
+                "schema 不得声明 maximum：超上限时只能由执行侧封顶，不能被框架直接拒收");
         assertEquals(ExecuteCommandRequest.FOREGROUND_TOOL_TIMEOUT_MILLIS,
                 definition.timeout(), "注解时限（毫秒）= （标定上限 + 框架余量）× 1000，进程侧才能先于框架硬闸收尾");
 

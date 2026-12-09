@@ -204,8 +204,8 @@ class MailReceiptClaimConcurrencyTest {
                 List.copyOf(receipts.findMessageIdsWithReceipt(List.of(sent.getId()))));
 
         // 冷恢复会带着上一份检查点里的清单再来一次：必须被清掉，不能每次都重查。
-        Execution restored = execution(EXECUTION_A);
-        attributesOf(restored).put(ExecutionAttributes.DELIVERED_MAIL_IDS, List.of(sent.getId()));
+        Execution restored = execution(EXECUTION_A,
+                Map.of(ExecutionAttributes.DELIVERED_MAIL_IDS, List.of(sent.getId())));
         inOwnTransaction(() -> {
             flusher.flush(restored);
             return null;
@@ -225,9 +225,14 @@ class MailReceiptClaimConcurrencyTest {
     }
 
     private Execution execution(String executionId) {
+        return execution(executionId, Map.of());
+    }
+
+    private Execution execution(String executionId, Map<String, Object> seeded) {
         Map<String, Object> attributes = new HashMap<>();
         attributes.put(ExecutionAttributes.SESSION_ID, String.valueOf(SESSION_ID));
         attributes.put(ExecutionAttributes.AGENT_ID, String.valueOf(AGENT_ID));
+        attributes.putAll(seeded);
         return Execution.builder().id(executionId).messages(new ArrayList<>())
                 .agentRequest(AgentRequest.builder().executionId(executionId).runtimeParameters(
                         AgentRuntimeParameters.builder().attributes(attributes).build()).build()).build();

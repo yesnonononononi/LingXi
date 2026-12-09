@@ -219,7 +219,8 @@ class RequestPreparerExecutionIdentityTest {
         verify(chatTurnService).acceptTurn(SESSION_ID, SESSION_ID, null, executionId,
                 TurnAcceptSnapshot.plain(TurnModelSnapshot.of("deepseek-chat", "deepseek", "high")), null, null);
         // 消息归属是**轮次 ID**，不是执行 ID —— 框架执行 ID 不进入消息归属。
-        verify(transcriptService).appendUser(SESSION_ID, SESSION_ID, turnId, context.pendingUserMessage());
+        verify(transcriptService).appendUser(SESSION_ID, SESSION_ID, turnId,
+                context.displayUserMessage(), context.userAttachments());
     }
 
     @Test
