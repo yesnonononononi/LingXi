@@ -18,6 +18,7 @@
 import {computed, ref, watch} from 'vue';
 import type {ToolResultRenderContext} from './toolResultRenderers';
 import {isFileMutationTool} from '../../../../utils/toolMeta';
+import {isMutationApplied} from '../../../../utils/toolRowUi';
 import {
   buildMutationDiff,
   buildPatchDiff,
@@ -30,7 +31,16 @@ import TextResult from './TextResult.vue';
 
 const props = defineProps<ToolResultRenderContext>();
 
-const local = computed(() => (isFileMutationTool(props.tool.toolName)
+/**
+ * 这次调用的改动是否真的落盘。
+ *
+ * <p>正文与行号都是从**入参**推出来的，入参只说明「打算怎么改」，说明不了「改成了没有」：
+ * 定位失败、类型缺失、越界拒绝、审批被驳回时一行都没写。此时照参数画 diff 等于告诉用户文件变了，
+ * 与同一张卡片头部已清空的 `+N −M` 也自相矛盾 —— 头部按状态清了数字，正文必须按同一判据闭嘴。</p>
+ */
+const applied = computed(() => isMutationApplied(props.tool.status));
+
+const local = computed(() => (applied.value && isFileMutationTool(props.tool.toolName)
   ? buildMutationDiff({
     toolName: props.tool.toolName,
     query: props.tool.query,
@@ -49,8 +59,8 @@ const fetched = ref<FetchedDiff>(undefined);
 
 const locator = computed(() => local.value?.patchTarget ?? null);
 
-/** 该类型注定要现取，但此刻还没拿到记录标识（流式阶段），此时不适用「取不到」也不该先画正文。 */
-const waiting = computed(() => !locator.value
+/** 该类型注定要现取，但此刻还没拿到记录标识，此时不适用「取不到」也不该先画正文。 */
+const waiting = computed(() => applied.value && !locator.value
   && needsPatchFetch(props.tool.toolName, props.tool.query));
 
 watch(() => locator.value ? `${locator.value.executionId}/${locator.value.recordId}` : '', async () => {

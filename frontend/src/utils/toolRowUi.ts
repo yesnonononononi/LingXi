@@ -134,6 +134,22 @@ export function isToolInProgress(status?: string): boolean {
 }
 
 /**
+ * 这次调用是否真的产出了结果（改动已落盘 / 文件已删除）。
+ *
+ * <p><b>为什么展示层要单独判一次</b>：编辑类工具的正文与行号都是从**入参**推出来的，
+ * 而入参只说明「打算怎么改」：定位不唯一、类型缺失、越界拒绝、审批被驳回时一行都没写。
+ * 照着参数画 diff 等于告诉用户文件变了 —— 这是编数据，与同一张卡片头部已按状态清空的
+ * `+N −M` 也自相矛盾。判定只有这一处，头部与正文共用。</p>
+ *
+ * <p>`unknown` 不算：它是「没有结论」，不是「成功」。</p>
+ *
+ * @param status 工具状态
+ */
+export function isMutationApplied(status?: string): boolean {
+  return status === 'success';
+}
+
+/**
  * 该工具是否有可展开的详情。
  *
  * <p>读文件没有：头部一行已给全（读了哪个文件），展开拿不到头部没有的信息，

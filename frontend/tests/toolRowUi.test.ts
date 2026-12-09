@@ -14,6 +14,7 @@ import {
     canExpandToolRow,
     cleanDisplayPath,
     formatThoughtTitle,
+    isMutationApplied,
     isToolInProgress,
     resolveToolRowDiff,
     resolveToolRowMeta,
@@ -132,6 +133,16 @@ test('canExpandToolRow：编辑类工具未终结前不给展开（详情是按�
   assert.equal(canExpandToolRow(AgentToolName.WriteFile, 'failed'), true);
   // 非编辑类工具不受这条规则影响
   assert.equal(canExpandToolRow(AgentToolName.ExecuteCommand, 'calling'), true);
+});
+
+test('isMutationApplied：只有 success 算改动落盘，失败与无结论都不算', () => {
+  assert.equal(isMutationApplied('success'), true);
+  // 这三态一行都没写：按入参画 diff 等于告诉用户文件变了
+  assert.equal(isMutationApplied('failed'), false);
+  assert.equal(isMutationApplied('unknown'), false);
+  assert.equal(isMutationApplied('calling'), false);
+  assert.equal(isMutationApplied('pending'), false);
+  assert.equal(isMutationApplied(undefined), false);
 });
 
 test('toolRowHeaderClass：不可展开的行没有「可点」的视觉暗示', () => {
