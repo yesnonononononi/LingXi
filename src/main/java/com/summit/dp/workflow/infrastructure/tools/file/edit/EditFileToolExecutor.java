@@ -101,6 +101,11 @@ public class EditFileToolExecutor implements PathFileToolExecutor {
             EditFileRequest request = ToolArgumentReader.read(args, EditFileRequest.class);
             throwIf(request == null, "编辑文件参数不能为空");
             throwIf(request.getPath() == null || request.getPath().isBlank(), "编辑文件路径不能为空");
+            // 参数闸门先于任何碰盘动作：参数写错时不该被一句「文件不存在」堵回去。
+            String invalidArguments = FileEditor.validateArguments(request.getEdits());
+            if (invalidArguments != null) {
+                return ToolExecuteResult.err(invalidArguments);
+            }
             log.info("编辑文件: path={}, edits={}", request.getPath(),
                     request.getEdits() == null ? 0 : request.getEdits().size());
 

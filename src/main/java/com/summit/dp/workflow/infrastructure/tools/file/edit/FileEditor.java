@@ -29,8 +29,9 @@ public class FileEditor {
      * @param content 编辑前全文
      */
     public static FileEditorResult edit(List<EditOperation> edits, @NonNull String content) {
-        if (edits == null || edits.isEmpty()) {
-            return FileEditorResult.err("edits 不能为空，至少提供一处编辑");
+        String invalid = validateArguments(edits);
+        if (invalid != null) {
+            return FileEditorResult.err(invalid);
         }
         if (content.isEmpty()) {
             return editEmptyFile(edits);
@@ -54,6 +55,41 @@ public class FileEditor {
             return FileEditorResult.err(String.join("\n", errors));
         }
         return apply(patches, content);
+    }
+
+    /**
+     * 参数闸门：不读文件就能判定的编辑项错误，文案与 {@link #edit} 同源。
+     *
+     * <p>执行器在碰盘前先过一遍，让「参数写错」始终先于「文件不存在」报出；
+     * 否则脏参数会绕过参数提示、被一句文件不存在堵回去。</p>
+     *
+     * @param edits 编辑列表，允许 {@code null}
+     * @return 首个错误文案；全部合法时返回 {@code null}
+     */
+    public static String validateArguments(List<EditOperation> edits) {
+        if (edits == null || edits.isEmpty()) {
+            return "edits 不能为空，至少提供一处编辑";
+        }
+        for (int i = 0; i < edits.size(); i++) {
+            try {
+                checkShape(edits.get(i));
+            } catch (IllegalArgumentException e) {
+                return label(i) + e.getMessage();
+            }
+        }
+        return null;
+    }
+
+    /** 结构判据：只看编辑项自身，不看原文；定位与参数闸门共用。 */
+    private static EditType checkShape(EditOperation edit) {
+        if (edit == null) {
+            throw new IllegalArgumentException("编辑项不能为空");
+        }
+        EditType type = requireType(edit);
+        if (type != EditType.DELETE && edit.newText() == null) {
+            throw new IllegalArgumentException("必须提供 newText，删除文本请使用 DELETE");
+        }
+        return type;
     }
 
     /** 已存在的空文件没有锚点可定位，只允许一处插入，写到开头。 */
@@ -81,14 +117,8 @@ public class FileEditor {
     }
 
     private static Patch locate(int index, EditOperation edit, String content) {
-        if (edit == null) {
-            throw new IllegalArgumentException("编辑项不能为空");
-        }
-        EditType type = requireType(edit);
+        EditType type = checkShape(edit);
         boolean insertion = type == EditType.INSERT_BEFORE || type == EditType.INSERT_AFTER;
-        if (type != EditType.DELETE && edit.newText() == null) {
-            throw new IllegalArgumentException("必须提供 newText，删除文本请使用 DELETE");
-        }
         String target = insertion ? edit.anchor() : edit.oldText();
         if (insertion && (target == null || target.isEmpty())) {
             throw new IllegalArgumentException("插入位置的锚点 anchor 不能为空");
