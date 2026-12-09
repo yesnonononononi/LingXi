@@ -95,7 +95,10 @@ const revealAnchorLine = (attempt = 0): void => {
   // 行号可能指到文件末尾之外（文件刚被改短），超出范围就当没这回事。
   const row = container.querySelector(`.code-line[data-line="${anchor.line}"]`);
   if (!(row instanceof HTMLElement)) return;
-  row.scrollIntoView({block: 'center'});
+  const rowRect = row.getBoundingClientRect();
+  const containerRect = container.getBoundingClientRect();
+  const targetTop = container.scrollTop + (rowRect.top - containerRect.top) - (container.clientHeight - rowRect.height) / 2;
+  container.scrollTop = Math.max(0, targetTop);
   flashLine.value = anchor.line;
   clearTimeout(flashTimer);
   // 高亮只是「看这里」的一次性提示，停留够久就撤掉。

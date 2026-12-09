@@ -49,8 +49,14 @@
     <div class="relative z-10 flex-1 min-w-0 flex h-full overflow-hidden">
 
       <!-- 左侧：根会话工作区 (包含消息列表与底部输入框，被右侧子代理面板向左挤压)
-           整列让开顶部标题栏条带：本列没有表面，条带里露出的就是画布/壁纸 -->
-      <div class="relative flex-1 min-w-0 h-full flex flex-col overflow-hidden lx-titlebar-inset">
+           整列让开顶部标题栏条带：本列没有表面，条带里露出的就是画布/壁纸。
+           外层负责弹性占位与溢出裁切，内层画布在预览最大化遮盖期间锁定当前宽度，避免列宽缩向 0px 时文本重排弄丢滚动高度。 -->
+      <div ref="chatColumnRef" class="relative flex-1 min-w-0 h-full overflow-hidden">
+      <div
+        class="relative h-full flex flex-col overflow-hidden lx-titlebar-inset"
+        :class="lockedChatWidth > 0 ? 'shrink-0' : 'w-full'"
+        :style="lockedChatWidth > 0 ? { width: `${lockedChatWidth}px` } : undefined"
+      >
 
         <!-- 上下文事实提示：贴本列左上角浮起（绝对定位，不占流内高度，横条与消息区不会因它跳动）。
              容器自身不吃点击（pointer-events-none），只有卡片吃，避免挡住底下的标题与入口。
@@ -465,6 +471,7 @@
         ></div>
 
       </div>
+      </div>
 
       <FilePreviewPanel
         v-if="panelMounted"
@@ -496,6 +503,7 @@
         @reveal="runFileAction('reveal')"
         @sendToChat="handleDesignSendToChat"
         @lineReviewAccepted="handleLineReviewAccepted"
+        @coverChange="handlePreviewCoverChange"
       />
 
       <!-- 右侧：侧栏聊天（独立根的旁路对话，自带事件流与输入区；与主会话并行不互相打断） -->
@@ -886,6 +894,21 @@ const {
 });
 
 const previewPanelVisible = computed<boolean>(() => previewPanelOpen.value);
+const chatColumnRef = ref<HTMLElement | null>(null);
+/**
+ * 预览面板最大化遮盖（含进出过渡）期间锁定的对话画布宽度（px，0 表示随列自适应）。
+ * 仅由 FilePreviewPanel 的 coverChange 单点置位与清除，面板卸载时也会补发 false。
+ */
+const lockedChatWidth = ref(0);
+const handlePreviewCoverChange = (covering: boolean): void => {
+  if (!covering) {
+    lockedChatWidth.value = 0;
+    return;
+  }
+  if (lockedChatWidth.value > 0) return;
+  const width = Math.round(chatColumnRef.value?.getBoundingClientRect().width ?? 0);
+  if (width > 0) lockedChatWidth.value = width;
+};
 /** 快捷键绑定的只读视图：设置页保存后即时生效，标题提示跟着一起变。 */
 const shortcuts = useShortcuts();
 const togglePreviewPanelTitle = computed<string>(() => {

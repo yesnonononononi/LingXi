@@ -33,6 +33,23 @@ export function useChatScroll(options: ChatScrollOptions) {
   let scrollRafId: number | null = null;
   let resizeObserver: ResizeObserver | null = null;
   let isSmoothScrolling = false;
+  let lastScrollTop = 0;
+  let lastScrollHeight = 0;
+  let lastClientHeight = 0;
+  let lastClientWidth: number | undefined;
+  let hasMetricsSnapshot = false;
+
+  const isElementCollapsed = (el: HTMLElement): boolean =>
+    (typeof el.clientWidth === 'number' && el.clientWidth <= 0) ||
+    (typeof el.clientHeight === 'number' && el.clientHeight <= 0);
+
+  const snapshotMetrics = (el: HTMLElement): void => {
+    lastScrollTop = el.scrollTop;
+    lastScrollHeight = el.scrollHeight;
+    lastClientHeight = el.clientHeight;
+    lastClientWidth = typeof el.clientWidth === 'number' ? el.clientWidth : undefined;
+    hasMetricsSnapshot = true;
+  };
 
   const getScrollElement = (): HTMLElement | null => {
     const host = messagesContainerRef.value;
@@ -46,17 +63,25 @@ export function useChatScroll(options: ChatScrollOptions) {
 
   const updateScrollMetrics = () => {
     const el = getScrollElement();
-    if (!el) return;
+    if (!el || isElementCollapsed(el)) return;
     const distanceToBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     isNearBottom.value = distanceToBottom <= AUTO_SCROLL_THRESHOLD;
+    snapshotMetrics(el);
   };
 
   const handleMessagesScroll = (event: Event) => {
     const el = (event.target as HTMLElement) || getScrollElement();
-    if (!el) return;
+    if (!el || isElementCollapsed(el)) return;
+
+    const prevScrollTop = lastScrollTop;
+    const prevScrollHeight = lastScrollHeight;
+    const prevClientHeight = lastClientHeight;
+    const prevClientWidth = lastClientWidth;
+    const hadSnapshot = hasMetricsSnapshot;
 
     const distanceToBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     isNearBottom.value = distanceToBottom <= AUTO_SCROLL_THRESHOLD;
+    snapshotMetrics(el);
 
     // 如果处于代码触发的平滑滚动期间，不修改用户意图标记
     if (isProgrammaticScrolling) return;
@@ -65,8 +90,20 @@ export function useChatScroll(options: ChatScrollOptions) {
     if (distanceToBottom > AUTO_SCROLL_THRESHOLD) {
       shouldAutoScroll.value = false;
     } else if (distanceToBottom <= 48) {
-      // 用户手动滑回最底部附近，恢复自动吸底
-      shouldAutoScroll.value = true;
+      // 布局缩放/折叠引起内容高度或视口尺寸变化时，浏览器会钳制 scrollTop 并派发 scroll 事件；
+      // 只有非布局变化导致且 scrollTop 确实向下增长时，才视为用户手动滑回底部恢复自动吸底。
+      const widthChanged =
+        hadSnapshot &&
+        typeof el.clientWidth === 'number' &&
+        prevClientWidth !== undefined &&
+        el.clientWidth !== prevClientWidth;
+      const layoutShrank =
+        hadSnapshot &&
+        (widthChanged || el.clientHeight > prevClientHeight || el.scrollHeight < prevScrollHeight);
+      const userScrolledDown = !hadSnapshot || el.scrollTop > prevScrollTop;
+      if (!layoutShrank && userScrolledDown) {
+        shouldAutoScroll.value = true;
+      }
     }
   };
 
@@ -115,7 +152,7 @@ export function useChatScroll(options: ChatScrollOptions) {
 
   const performScrollToBottom = (behavior: ScrollBehavior = 'auto') => {
     const el = getScrollElement();
-    if (!el) return;
+    if (!el || isElementCollapsed(el)) return;
 
     isProgrammaticScrolling = true;
     isSmoothScrolling = behavior === 'smooth';
@@ -131,6 +168,7 @@ export function useChatScroll(options: ChatScrollOptions) {
     }
 
     isNearBottom.value = true;
+    snapshotMetrics(el);
 
     const duration = behavior === 'smooth' ? 350 : 50;
     programmaticScrollTimer = window.setTimeout(() => {
@@ -199,8 +237,11 @@ export function useChatScroll(options: ChatScrollOptions) {
   const stopWatchingScrollElement = watch(getScrollElement, (el) => {
     resizeObserver?.disconnect();
     resizeObserver = null;
+    hasMetricsSnapshot = false;
     if (!el || typeof ResizeObserver === 'undefined') return;
+    if (!isElementCollapsed(el)) snapshotMetrics(el);
     resizeObserver = new ResizeObserver(() => {
+      if (isElementCollapsed(el)) return;
       if (shouldAutoScroll.value && !isSmoothScrolling) {
         performScrollToBottom('auto');
       } else {

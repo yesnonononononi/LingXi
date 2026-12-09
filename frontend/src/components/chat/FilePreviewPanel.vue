@@ -105,6 +105,8 @@ const emit = defineEmits<{
   (e: 'reveal'): void;
   (e: 'sendToChat', payload: { prompt: string; files?: File[]; autoSend?: boolean }): void;
   (e: 'lineReviewAccepted', sessionId: string | number): void;
+  /** 最大化遮盖（含进出过渡）状态变化：供宿主在左侧对话列被压到 0px 前锁定其画布宽度。 */
+  (e: 'coverChange', covering: boolean): void;
 }>();
 
 const effectiveTabs = computed<UnifiedPreviewTab[]>(() => {
@@ -338,6 +340,18 @@ const maximizedWidth = ref(0);
 const canvasLock = ref(0);
 let slideTimer = 0;
 let hostObserver: ResizeObserver | undefined;
+let coveringChat = false;
+
+/**
+ * 是否正在最大化遮盖（或进出最大化过渡）左侧对话列。
+ * 置位：进入最大化（首次展开或分屏切最大化）且外壳尚未挤压对话列之前；
+ * 清除：离开最大化（收起或还原）的过渡在 finishSlide 落定后，以及组件卸载时（slideTimer 兜底 320ms 必清）。
+ */
+const setCoveringChat = (next: boolean): void => {
+  if (coveringChat === next) return;
+  coveringChat = next;
+  emit('coverChange', next);
+};
 
 const hostWidth = (): number => Math.round(shellRef.value?.parentElement?.getBoundingClientRect().width ?? 0);
 
@@ -374,6 +388,7 @@ const finishSlide = (): void => {
   window.clearTimeout(slideTimer);
   canvasLock.value = 0;
   isSliding.value = false;
+  setCoveringChat(slidOpen.value && maximized.value);
 };
 const handleSlideEnd = (event: TransitionEvent): void => {
   if (event.propertyName === 'width' && event.target === shellRef.value) finishSlide();
@@ -393,10 +408,12 @@ const syncHostObserver = (on: boolean): void => {
 watch(() => props.visible, async (visible) => {
   if (visible) {
     await nextTick();
+    if (!props.visible) return;
     const shell = shellRef.value;
     if (!shell) return;
     maximizedWidth.value = hostWidth();
     syncHostObserver(maximized.value);
+    if (maximized.value) setCoveringChat(true);
     // 强制以「0 宽度」这版样式落一次布局，过渡才有起点；只等下一帧是不行的 ——
     // 窗口被遮挡/节流时 rAF 可能长时间不触发，面板就会一直停在收起态。
     shell.getBoundingClientRect();
@@ -404,14 +421,23 @@ watch(() => props.visible, async (visible) => {
     slidOpen.value = true;
     return;
   }
-  if (slidOpen.value) startSlide();
+  if (slidOpen.value) {
+    startSlide();
+  } else {
+    setCoveringChat(false);
+  }
   slidOpen.value = false;
 }, {immediate: true});
 
 watch(maximized, (on) => {
   maximizedWidth.value = on ? hostWidth() : 0;
   syncHostObserver(on);
-  if (slidOpen.value) startSlide();
+  if (slidOpen.value) {
+    if (on) setCoveringChat(true);
+    startSlide();
+  } else {
+    setCoveringChat(false);
+  }
 });
 
 // 拖动调宽是实时输入，画布必须跟着走，不能锁。
@@ -420,6 +446,7 @@ watch(panelWidth, () => { if (resizing.value) canvasLock.value = 0; });
 onBeforeUnmount(() => {
   window.clearTimeout(slideTimer);
   hostObserver?.disconnect();
+  setCoveringChat(false);
 });
 
 /* ============================ 编辑差异与撤销 ============================ */
