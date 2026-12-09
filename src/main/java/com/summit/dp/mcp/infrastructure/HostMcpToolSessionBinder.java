@@ -41,8 +41,17 @@ final class HostMcpToolSessionBinder {
             }
             return delegate.execute(toolExecution);
         };
-        return new ToolDefinition<>(def.maxOutput(), def.timeout(), wrapped, def.id(),
-                def.name(), def.description(), def.parametersJsonSchema(), def.concurrentPolicy());
+        return ToolDefinition.builder()
+                .maxOutput(def.maxOutput())
+                .timeout(def.timeout())
+                .executor(wrapped)
+                .id(def.id())
+                .name(def.name())
+                .argumentsContract(def.argumentsContract())
+                .description(def.description())
+                .parametersJsonSchema(def.parametersJsonSchema())
+                .concurrentPolicy(def.concurrentPolicy())
+                .build();
     }
 
     private static String injectSessionId(String rawArgs, String sessionId) {

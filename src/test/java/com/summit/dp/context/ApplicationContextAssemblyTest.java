@@ -207,11 +207,12 @@ class ApplicationContextAssemblyTest {
         // 数量由白名单自身推导，不再写裸数字 18/19——新增一个 @Tool 执行器时，
         // 这条断言会立刻指出来「你加的工具没进白名单」，而不是只报一句 expected:<19> but was:<20>。
         // 清单分六组，与 @Tool 的实际落点一一对应：
-        //   基础工具 9 件（read/search/edit/write/delete/image 两件 + 终端两件）、执行清单 6 件、
+        //   基础工具 10 件（read/search/edit/write/delete/document/image 三件 + 终端两件）、执行清单 6 件、
         //   项目记忆 5 件（load_memory / search_wiki / write_wiki / edit_wiki / write_user_memory）、
-        //   人工确认 1 件、协作 4 件、计划书 1 件、定时任务 4 件，合计 30。
+        //   人工确认 1 件、协作 4 件、计划书 1 件、定时任务 4 件，合计 31。
         Set<String> expectedAnnotationTools = Set.of(ToolCatalog.EXECUTE_COMMAND, ToolCatalog.MANAGE_COMMAND,
-                ToolCatalog.READ_FILE, ToolCatalog.SEARCH_FILES, ToolCatalog.EDIT_FILE, ToolCatalog.WRITE_FILE,
+                ToolCatalog.READ_FILE, ToolCatalog.READ_DOCUMENT, ToolCatalog.SEARCH_FILES,
+                ToolCatalog.EDIT_FILE, ToolCatalog.WRITE_FILE,
                 ToolCatalog.DELETE_FILE, ToolCatalog.READ_IMAGE, ToolCatalog.GENERATE_IMAGE,
                 ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI,
                 ToolCatalog.WRITE_WIKI, ToolCatalog.EDIT_WIKI, ToolCatalog.WRITE_USER_MEMORY, ToolCatalog.REQUIRE_CHOICE,

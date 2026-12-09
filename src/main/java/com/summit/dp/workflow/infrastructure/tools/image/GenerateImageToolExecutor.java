@@ -61,7 +61,7 @@ import java.util.Map;
                         description = "可不传。显式请求 png 或 jpeg，必须与 path 扩展名一致。服务端返回的实际格式不符时失败，不通过转码伪装成功。")),
                 @ToolProperty(key = "size", value = @Value(type = ValueType.STRING, description = ImageGenerationSpecValidator.SIZE_DESCRIPTION)),
                 @ToolProperty(key = "quality", value = @Value(type = ValueType.STRING, description = ImageGenerationSpecValidator.QUALITY_DESCRIPTION)),
-                @ToolProperty(key = "count", value = @Value(type = ValueType.INTEGER, integerValue = @IntegerValue(enums = 1, defaultValue = 1),
+                @ToolProperty(key = "count", value = @Value(type = ValueType.INTEGER, integerValue = @IntegerValue(enums = 1),
                         description = "可不传，默认 1。每次仅生成一张图片，保存到 path 指定的文件。"))
         }, required = {"prompt", "path"}, additionalProperties = OptionalBoolean.FALSE), concurrentPolicy = ConcurrentPolicy.SERIAL_MUTATION, timeout = 360_000L, maxOutput = 700)
 public class GenerateImageToolExecutor implements PathFileToolExecutor {

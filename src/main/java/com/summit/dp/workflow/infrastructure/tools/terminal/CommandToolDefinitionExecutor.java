@@ -77,12 +77,13 @@ import java.util.Map;
                 description = "One short sentence saying why this command is needed and what it is expected to show. It is shown to the user in the UI next to the command, so make it specific and understandable without reading the command itself.")),
             @ToolProperty(key = "background", value = @Value(
                 type = ValueType.BOOLEAN,
-                description = "Return a taskId immediately while the command runs in the background. The result is never delivered to you automatically: when your answer depends on it, wait with manage_command read; otherwise say it keeps running. The configured background timeout and the same output limit apply.",
-                booleanValue = @BooleanValue(defaultValue = OptionalBoolean.FALSE))),
+                description = "Return a taskId immediately while the command runs in the background; omitted means false. The result is never delivered to you automatically: when your answer depends on it, wait with manage_command read; otherwise say it keeps running. The configured background timeout and the same output limit apply.")),
             @ToolProperty(key = "timeout", value = @Value(
                 type = ValueType.INTEGER,
-                description = "Foreground execution deadline in seconds; omitted means the calibrated maximum. The effective deadline is min(this value, the calibrated maximum): anything larger is capped, and the timeout receipt names the seconds actually used. Not applicable to background=true, whose deadline comes from configuration.",
-                integerValue = @IntegerValue(minimum = 1, maximum = ExecuteCommandRequest.FOREGROUND_TIMEOUT_SECONDS)))
+                description = "Foreground execution deadline in seconds; omitted means the calibrated maximum. Only 1 to "
+                    + ExecuteCommandRequest.FOREGROUND_TIMEOUT_SECONDS
+                    + " are legal; a larger value is capped to that maximum rather than rejected, and the timeout receipt names the seconds actually used. Not applicable to background=true, whose deadline comes from configuration.",
+                integerValue = @IntegerValue(minimum = 1)))
         },
         required = {"command", "description"}),
     concurrentPolicy = ConcurrentPolicy.SERIAL_MUTATION,

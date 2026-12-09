@@ -55,9 +55,11 @@ final class McpSessionFactoryFixture {
         String prefix = "mcp_" + serverName + "_";
         List<ToolDefinition<? extends ToolExecutor>> tools = new ArrayList<>();
         for (String remote : remoteTools) {
-            ToolDefinition<ToolExecutor> definition = new ToolDefinition<>(1000, 6L, mock(ToolExecutor.class),
-                    prefix + remote, prefix + remote, prefix + remote, "{\"type\":\"object\"}",
-                    ConcurrentPolicy.READ_ONLY);
+            ToolDefinition<ToolExecutor> definition = ToolDefinition.<ToolExecutor>builder()
+                    .maxOutput(1000).timeout(6L).executor(mock(ToolExecutor.class))
+                    .id(prefix + remote).name(prefix + remote).description(prefix + remote)
+                    .parametersJsonSchema("{\"type\":\"object\"}").concurrentPolicy(ConcurrentPolicy.READ_ONLY)
+                    .build();
             tools.add(definition);
         }
         return tools;

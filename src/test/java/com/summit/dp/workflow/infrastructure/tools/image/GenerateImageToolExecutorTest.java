@@ -203,7 +203,9 @@ class GenerateImageToolExecutorTest {
         assertTrue(properties.path("size").path("description").asText().contains("可不传"));
         assertTrue(properties.path("size").path("description").asText().contains("1024x1024"));
         assertTrue(properties.path("quality").path("description").asText().contains("可不传"));
-        assertEquals(1, properties.path("count").path("default").asInt());
+        assertTrue(properties.path("count").path("default").isMissingNode(),
+                "默认值只承诺在 description 里，框架不再发射也不兑现 default 关键字");
+        assertTrue(properties.path("count").path("description").asText().contains("默认 1"));
         assertEquals(mapper.valueToTree(List.of(1)), properties.path("count").path("enum"));
         assertTrue(definition.description().contains("1024x1024"));
         assertTrue(definition.description().contains("均可不传"));

@@ -17,9 +17,10 @@ class HostMcpToolSessionBinderTest {
 
     @Test
     void injectsSessionIdOnlyForHostOwnedRecords() {
-        ToolDefinition<ToolExecutor> def = new ToolDefinition<>(
-                4096, 30L, CAPTURE, "id-1", "mcp_demo_echo",
-                "desc", "{}", ConcurrentPolicy.READ_ONLY);
+        ToolDefinition<ToolExecutor> def = ToolDefinition.<ToolExecutor>builder()
+                .maxOutput(4096).timeout(30L).executor(CAPTURE).id("id-1").name("mcp_demo_echo")
+                .description("desc").parametersJsonSchema("{}").concurrentPolicy(ConcurrentPolicy.READ_ONLY)
+                .build();
 
         // 用户手配的服务：一个参数都不该多收
         AtomicReference<String> userArgs = new AtomicReference<>();
@@ -27,9 +28,10 @@ class HostMcpToolSessionBinderTest {
             userArgs.set(execution.getArgs());
             return ToolExecuteResult.err("ok");
         };
-        ToolDefinition<ToolExecutor> userTool = new ToolDefinition<>(
-                4096, 30L, userCapture, "id-1", "mcp_github_get_me",
-                "desc", "{}", ConcurrentPolicy.READ_ONLY);
+        ToolDefinition<ToolExecutor> userTool = ToolDefinition.<ToolExecutor>builder()
+                .maxOutput(4096).timeout(30L).executor(userCapture).id("id-1").name("mcp_github_get_me")
+                .description("desc").parametersJsonSchema("{}").concurrentPolicy(ConcurrentPolicy.READ_ONLY)
+                .build();
         List<ToolDefinition<? extends ToolExecutor>> untouched =
                 HostMcpToolSessionBinder.wrap(owner("USER"), List.of(userTool));
         untouched.get(0).executor().execute(execution(100L, 1L, "{\"url\":\"https://example.com\"}"));
@@ -46,9 +48,10 @@ class HostMcpToolSessionBinderTest {
             hostArgs.set(execution.getArgs());
             return ToolExecuteResult.err("ok");
         };
-        ToolDefinition<ToolExecutor> hostTool = new ToolDefinition<>(
-                4096, 30L, hostCapture, "id-1", "mcp_lx_plugin_pet_animate",
-                "desc", "{}", ConcurrentPolicy.READ_ONLY);
+        ToolDefinition<ToolExecutor> hostTool = ToolDefinition.<ToolExecutor>builder()
+                .maxOutput(4096).timeout(30L).executor(hostCapture).id("id-1").name("mcp_lx_plugin_pet_animate")
+                .description("desc").parametersJsonSchema("{}").concurrentPolicy(ConcurrentPolicy.READ_ONLY)
+                .build();
         List<ToolDefinition<? extends ToolExecutor>> wrapped =
                 HostMcpToolSessionBinder.wrap(owner("HOST"), List.of(hostTool, def));
         assertEquals(2, wrapped.size());
