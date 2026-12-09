@@ -47,11 +47,11 @@ import java.util.Objects;
             @ToolProperty(key = "startLine", value = @Value(
                 type = ValueType.INTEGER,
                 description = "1-based first line to return, inclusive. Defaults to 1. Omit both bounds to read the entire file.",
-                integerValue = @IntegerValue(minimum = 0))),
+                integerValue = @IntegerValue(minimum = 1))),
             @ToolProperty(key = "endLine", value = @Value(
                 type = ValueType.INTEGER,
                 description = "1-based last line to return, inclusive. Must not precede startLine. Defaults to the last line.",
-                integerValue = @IntegerValue(minimum = 0)))
+                integerValue = @IntegerValue(minimum = 1)))
         },
         required = {"path"}),
     concurrentPolicy = ConcurrentPolicy.READ_ONLY,
