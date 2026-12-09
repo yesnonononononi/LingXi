@@ -1,6 +1,5 @@
 package com.summit.dp.workflow.infrastructure.tools.arguments;
 
-import com.fasterxml.jackson.annotation.JsonAlias;
 import lombok.Data;
 
 /**
@@ -12,6 +11,5 @@ import lombok.Data;
 @Data
 public class DeleteScheduledTaskArgument {
 
-    @JsonAlias("task_id")
     private Long taskId;
 }

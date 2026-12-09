@@ -1,6 +1,5 @@
 package com.summit.dp.workflow.infrastructure.tools.arguments;
 
-import com.fasterxml.jackson.annotation.JsonAlias;
 import lombok.Data;
 
 /**
@@ -11,8 +10,6 @@ import lombok.Data;
 @Data
 public class DeleteChecklistArgument {
 
-    @JsonAlias("checklist_id")
     private Long checklistId;
-    @JsonAlias("complete_open_steps")
     private boolean completeOpenSteps;
 }

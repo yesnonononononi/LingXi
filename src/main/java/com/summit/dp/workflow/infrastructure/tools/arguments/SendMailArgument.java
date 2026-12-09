@@ -1,6 +1,5 @@
 package com.summit.dp.workflow.infrastructure.tools.arguments;
 
-import com.fasterxml.jackson.annotation.JsonAlias;
 import lombok.Data;
 
 /**
@@ -12,8 +11,6 @@ import lombok.Data;
  */
 @Data
 public class SendMailArgument {
-    @JsonAlias("to_agent_id")
     private Long toAgentId;
-    @JsonAlias("mail_content")
     private String mailContent;
 }

@@ -1,6 +1,5 @@
 package com.summit.dp.workflow.infrastructure.tools.arguments;
 
-import com.fasterxml.jackson.annotation.JsonAlias;
 import lombok.Data;
 
 /**
@@ -11,6 +10,5 @@ import lombok.Data;
 @Data
 public class GetChecklistArgument {
 
-    @JsonAlias("checklist_id")
     private Long checklistId;
 }

@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 工具参数是模型生成的，键名不可控：
- * 正式键要能解析、同义键要能兜住、真错要给一句能自愈的中文。
+ * 正式键要能解析；关闭了根对象的工具不再兜同义键，其余工具的别名仍兜；真错要给一句能自愈的中文。
  */
 class ToolArgumentReaderTest {
 
@@ -51,8 +51,9 @@ class ToolArgumentReaderTest {
         assertFalse(editBlank.getMessage().contains("new_text"), editBlank.getMessage());
     }
 
+    /** 没关闭根对象的工具保留同义键兜底：它们的输入面本来就是开放的。 */
     @Test
-    void bindsSnakeCaseAliasesWithoutExposingInternalFields() {
+    void bindsSnakeCaseAliasesOnToolsThatKeepTheirObjectOpen() {
         EditFileRequest editFile = ToolArgumentReader.read(
                 "{\"path\":\"a.txt\",\"edits\":[{\"type\":\"REPLACE\",\"old_text\":\"old\",\"new_text\":\"new\"}]}",
                 EditFileRequest.class);
@@ -90,19 +91,27 @@ class ToolArgumentReaderTest {
                 ManageCommandToolExecutor.Request.class);
         assertEquals("read", manage.action());
         assertEquals(42L, manage.taskId());
+    }
 
+    /**
+     * 关闭了根对象的工具只认 schema 里声明的 camelCase 键：框架在 executor 之前就拒掉未声明的
+     * 顶层键，业务侧因此不再留第二套同义键——留着也永远收不到。嵌套对象不在根契约范围内，
+     * 里面的别名（如 updates/stepContents 的 step_id）继续兜底。
+     */
+    @Test
+    void bindsOnlyDeclaredKeysOnToolsThatClosedTheirObject() {
         UpdateChecklistStepArgument updateStep = ToolArgumentReader.read(
-                "{\"checklist_id\":1,\"step_id\":2,\"status\":\"DONE\",\"continue_next_step\":true,"
+                "{\"checklistId\":1,\"stepId\":2,\"status\":\"DONE\",\"continueNextStep\":true,"
                         + "\"updates\":[{\"step_id\":22,\"status\":\"DONE\"}]}",
                 UpdateChecklistStepArgument.class);
         assertEquals(1L, updateStep.getChecklistId());
         assertEquals(2L, updateStep.getStepId());
         assertTrue(updateStep.isContinueNextStep());
-        assertEquals(22L, updateStep.getUpdates().getFirst().stepId());
+        assertEquals(22L, updateStep.getUpdates().getFirst().stepId(), "嵌套对象仍按别名绑定");
 
         ModifyChecklistArgument modify = ToolArgumentReader.read(
-                "{\"checklist_id\":1,\"new_title\":\"标题\",\"step_contents\":[{\"step_id\":10,\"content\":\"c\"}],"
-                        + "\"add_steps\":[\"s1\"],\"remove_step_ids\":[3],\"ordered_step_ids\":[10,11]}",
+                "{\"checklistId\":1,\"newTitle\":\"标题\",\"stepContents\":[{\"step_id\":10,\"content\":\"c\"}],"
+                        + "\"addSteps\":[\"s1\"],\"removeStepIds\":[3],\"orderedStepIds\":[10,11]}",
                 ModifyChecklistArgument.class);
         assertEquals(1L, modify.getChecklistId());
         assertEquals("标题", modify.getNewTitle());
@@ -112,8 +121,8 @@ class ToolArgumentReaderTest {
         assertEquals(List.of(10L, 11L), modify.getOrderedStepIds());
 
         CreateScheduledTaskArgument scheduled = ToolArgumentReader.read(
-                "{\"title\":\"t\",\"input_text\":\"run\",\"schedule_type\":\"CRON\",\"cron_expression\":\"0 * * * *\","
-                        + "\"target_success_count\":3,\"max_consecutive_retries\":2,\"retry_interval_percent\":50,\"run_immediately\":true}",
+                "{\"title\":\"t\",\"inputText\":\"run\",\"scheduleType\":\"CRON\",\"cronExpression\":\"0 * * * *\","
+                        + "\"targetSuccessCount\":3,\"maxConsecutiveRetries\":2,\"retryIntervalPercent\":50,\"runImmediately\":true}",
                 CreateScheduledTaskArgument.class);
         assertEquals("run", scheduled.getInputText());
         assertEquals("CRON", scheduled.getScheduleType());
@@ -124,11 +133,22 @@ class ToolArgumentReaderTest {
         assertEquals(Boolean.TRUE, scheduled.getRunImmediately());
 
         CallSubAgentToolArgument subAgent = ToolArgumentReader.read(
-                "{\"task\":\"t\",\"work_dir\":\"D:/w\",\"agent_id\":7,\"agent_name\":\"dev\",\"sub_session_id\":\"forged\"}",
+                "{\"task\":\"t\",\"workDir\":\"D:/w\",\"agentId\":7,\"agentName\":\"dev\",\"sub_session_id\":\"forged\"}",
                 CallSubAgentToolArgument.class);
         assertEquals("D:/w", subAgent.getWorkDir());
         assertEquals(7L, subAgent.getAgentId());
         assertEquals("dev", subAgent.getAgentName());
         assertNull(subAgent.getSubSessionId());
+    }
+
+    /** 顶层同义键已退场：它们不再是这些参数类的合法输入。 */
+    @Test
+    void noLongerBindsTopLevelSynonymKeysOnClosedTools() {
+        GetChecklistArgument get = ToolArgumentReader.read("{\"checklist_id\":9}", GetChecklistArgument.class);
+        assertNull(get.getChecklistId());
+
+        DeleteScheduledTaskArgument delete = ToolArgumentReader.read("{\"task_id\":9}",
+                DeleteScheduledTaskArgument.class);
+        assertNull(delete.getTaskId());
     }
 }
