@@ -31,6 +31,7 @@ import java.io.IOException;
         id = ToolCatalog.EDIT_WIKI,
         name = ToolCatalog.EDIT_WIKI,
         description = "局部修改当前项目已有的记忆 wiki，不必重吐全文（整篇新建或覆盖请用 write_wiki）。"
+                + "每处编辑必须声明 type：REPLACE（用 newText 替换 oldText）、DELETE（删除 oldText）、INSERT_BEFORE / INSERT_AFTER（在 anchor 前 / 后插入 newText）。"
                 + "同一篇的多处改动放进 edits 一次完成：每处都在改前原文上定位，彼此不得重叠，片段必须全文唯一；"
                 + "任一处失败则整篇不写入，并一次性报告全部失败项。"
                 + "REPLACE 用 newText 替换 oldText；INSERT_BEFORE / INSERT_AFTER 在 anchor 前后插入 newText（不自动补换行）；"
