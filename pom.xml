@@ -58,6 +58,8 @@
                                                                     → 直接点名该类
         -->
         <lingxi.surefire.excluded-groups>network</lingxi.surefire.excluded-groups>
+        <!-- Surefire 并发 fork 进程数：默认 4 路复用进程；排查问题或低核环境可用 -Dlingxi.surefire.fork-count=1 退回单进程。 -->
+        <lingxi.surefire.fork-count>4</lingxi.surefire.fork-count>
         <!--
           surefire 的 argLine 默认值（空）。
 
@@ -208,6 +210,8 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
+                    <forkCount>${lingxi.surefire.fork-count}</forkCount>
+                    <reuseForks>true</reuseForks>
                     <excludedGroups>${lingxi.surefire.excluded-groups}</excludedGroups>
                     <!--
                       控制台编码：CI 的 Windows runner 控制台代码页是 cp437/cp1252，中文断言消息
@@ -297,6 +301,28 @@
                         <goals>
                             <goal>prepare-agent</goal>
                         </goals>
+                        <configuration>
+                            <!-- 每个 fork 进程写独立 exec 文件，避免 Windows 多进程并发写同一文件的锁争抢与数据损坏。 -->
+                            <destFile>${lingxi.build.directory}/jacoco-fork-${surefire.forkNumber}.exec</destFile>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>merge</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>merge</goal>
+                        </goals>
+                        <configuration>
+                            <fileSets>
+                                <fileSet>
+                                    <directory>${lingxi.build.directory}</directory>
+                                    <includes>
+                                        <include>jacoco-fork-*.exec</include>
+                                    </includes>
+                                </fileSet>
+                            </fileSets>
+                            <destFile>${lingxi.build.directory}/jacoco.exec</destFile>
+                        </configuration>
                     </execution>
                     <execution>
                         <id>report</id>
@@ -304,6 +330,9 @@
                         <goals>
                             <goal>report</goal>
                         </goals>
+                        <configuration>
+                            <dataFile>${lingxi.build.directory}/jacoco.exec</dataFile>
+                        </configuration>
                     </execution>
                 </executions>
                 <configuration>
