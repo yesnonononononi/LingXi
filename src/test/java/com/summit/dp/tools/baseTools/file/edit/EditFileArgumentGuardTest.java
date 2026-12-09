@@ -81,6 +81,21 @@ class EditFileArgumentGuardTest {
         assertFalse(Files.exists(root.resolve("nested/deep/demo.txt")));
     }
 
+    @Test
+    void missingTypeMessageListsLegalChoices() throws Exception {
+        // 框架只把 Schema 发给模型、执行前不校验 required，所以缺 type 只能落到这里兜底。
+        // 只报「不能为空」等于让模型猜合法的四种取值，错误文案必须自带选项。
+        Files.writeString(root.resolve("demo.txt"), "alpha beta\n");
+        ToolExecuteResult result = editor.execute(execution(
+                "{\"path\":\"demo.txt\",\"edits\":[{\"oldText\":\"beta\",\"newText\":\"BETA\"}]}"));
+
+        assertFalse(result.isSuccess(), result.getToolOutput());
+        for (String choice : new String[]{"REPLACE", "DELETE", "INSERT_BEFORE", "INSERT_AFTER"}) {
+            assertTrue(result.getToolOutput().contains(choice),
+                    "缺 type 的报错必须列出合法取值，实际：" + result.getToolOutput());
+        }
+    }
+
     static Stream<Arguments> rejectedArguments() {
         return Stream.of(
                 Arguments.of("null", "参数不能为空"),

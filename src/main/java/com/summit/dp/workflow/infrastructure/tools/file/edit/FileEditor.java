@@ -121,7 +121,7 @@ public class FileEditor {
 
     private static EditType requireType(EditOperation edit) {
         if (edit.type() == null || edit.type().isBlank()) {
-            throw new IllegalArgumentException("文件编辑类型 type 不能为空");
+            throw new IllegalArgumentException("文件编辑类型 type 不能为空，可选：" + EditType.choices());
         }
         return EditType.fromString(edit.type());
     }
