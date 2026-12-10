@@ -41,4 +41,14 @@ class ProfileCipherTest {
         ClientException error = assertThrows(ClientException.class, () -> cipher.decrypt(notAPackage, PASSWORD));
         assertTrue(error.getMessage().contains("配置包"));
     }
+
+    @Test
+    void absurdIterationCountIsRejected() {
+        byte[] archive = cipher.encrypt("payload".getBytes(StandardCharsets.UTF_8), PASSWORD);
+        // 包头迭代数字段位于 magic（10B）之后：篡改它就能把一次导入变成几十分钟的 CPU 空转。
+        java.nio.ByteBuffer.wrap(archive).putInt(10, Integer.MAX_VALUE);
+
+        ClientException error = assertThrows(ClientException.class, () -> cipher.decrypt(archive, PASSWORD));
+        assertTrue(error.getMessage().contains("密钥派生参数"), "可篡改参数必须有上限，否则是无需秘密的 CPU 耗尽");
+    }
 }

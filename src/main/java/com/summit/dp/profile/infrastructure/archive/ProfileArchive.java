@@ -19,17 +19,27 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 /**
- * 配置包的归档层：读取本机受管配置、打包/解包、剥离机器相关字段。
+ * 配置包的归档层：读取本机受管配置、打包/解包、剥离与回填机器相关字段。
  *
  * <p><b>配置根目录</b>取 {@code lingxi.config.settings.path} 的父目录。各配置文件虽有独立的
  * {@code lingxi.config.*.path} 覆盖项，但只有测试会改写其中某一个；真实运行一律落在同一目录。
  * 若将来某个文件被单独指到别处，导出会漏掉它 —— 这是刻意选择的简单口径，改动覆盖项时需同步此处。</p>
+ *
+ * <p><b>包内一律是 JSON 数组</b>：受管配置都是同构的记录列表，数组才能谈「几条记录」。
+ * 两类文件因此明确排除：</p>
+ * <ul>
+ *   <li>{@code mcp-auth.json} —— OAuth 运行期凭据，落盘形态是对象而非数组，且令牌会随刷新反复变化，
+ *       它的持有方首次读盘后常驻内存、任何刷新都会把导入的内容回写覆盖，搬过去也只是个会被下一秒抹掉的假象；</li>
+ *   <li>{@code workspaces.json} —— 记录的是本机目录映射，{@code hostDir} 换机器必然失效，而工作区
+ *       既没有重绑路径的接口、缺目录又无法打开，导入只会得到一批不可用也改不了的僵尸记录。</li>
+ * </ul>
  *
  * <p><b>包内容只用 UTF-8 文本</b>：与 {@code JsonListCodec} 落盘格式一致，导入后可直接覆盖，
  * 不会出现「仓储读得懂、归档读不懂」的两份解析。</p>
@@ -37,7 +47,7 @@ import java.util.zip.ZipOutputStream;
 @Component
 public class ProfileArchive {
 
-    /** 受管配置文件：换机器要带走的全部内容（顺序即包内顺序，便于人工核对）。 */
+    /** 受管配置文件：换机器要带走的全部配置（顺序即包内顺序，便于人工核对）。 */
     private static final List<String> MANAGED_FILES = List.of(
             "settings.json",
             "models.json",
@@ -45,9 +55,7 @@ public class ProfileArchive {
             "agents.json",
             "teams.json",
             "mcp.json",
-            "mcp-auth.json",
-            "personalization.json",
-            "workspaces.json");
+            "personalization.json");
 
     /** 包内清单文件名；它不是受管配置，导入时不落盘。 */
     public static final String MANIFEST_FILE = "manifest.json";
@@ -99,6 +107,22 @@ public class ProfileArchive {
             }
         }
         return files;
+    }
+
+    /** 只保留受管文件：包内可能夹带其它条目，不该让它们进入报告或落盘。清单文件保留，它不落盘。 */
+    public Map<String, String> restrictToManaged(Map<String, String> files) {
+        Map<String, String> managed = new LinkedHashMap<>();
+        String manifest = files.get(MANIFEST_FILE);
+        if (manifest != null) {
+            managed.put(MANIFEST_FILE, manifest);
+        }
+        for (String name : MANAGED_FILES) {
+            String content = files.get(name);
+            if (content != null) {
+                managed.put(name, content);
+            }
+        }
+        return managed;
     }
 
     /** 覆盖写入包里携带的受管配置；包里没有的文件保持本机原样。 */
@@ -186,7 +210,54 @@ public class ProfileArchive {
         return new StrippedPayload(stripped, List.copyOf(cleared));
     }
 
-    /** 各受管文件的记录条数：导入报告用它说明「带进来了多少」。 */
+    /**
+     * 回填本机原有的机器相关字段。
+     *
+     * <p><b>为什么必须回填</b>：剥离只是「不要把来源机器的路径带过来」，不等于「把目标机的路径抹掉」。
+     * 目标机一旦自定义过数据目录，覆盖后该字段变空，下次启动就会回落默认目录 —— 用户原有会话库
+     * 表现为凭空消失，而界面上什么提示都没有。保留原位才是这个字段的正确语义。</p>
+     *
+     * <p>工作区目录无法回填（来源记录与目标机没有对应关系），因此 {@code workspaces.json}
+     * 不在配置包内，见类注释。</p>
+     *
+     * @param imported 包内内容（已剥离）
+     * @param existing 本机现有内容
+     */
+    public Map<String, String> retainMachineLocalFields(Map<String, String> imported, Map<String, String> existing) {
+        Map<String, String> merged = new LinkedHashMap<>();
+        for (Map.Entry<String, String> entry : imported.entrySet()) {
+            String name = entry.getKey();
+            String previous = existing.get(name);
+            merged.put(name, previous == null ? entry.getValue() : retainMachineLocalFields(name, entry.getValue(), previous));
+        }
+        return merged;
+    }
+
+    private String retainMachineLocalFields(String fileName, String imported, String existing) {
+        List<MachineLocalField> rules = MachineLocalField.ofFile(fileName);
+        if (rules.isEmpty()) {
+            return imported;
+        }
+        List<Map<String, Object>> importedRows = readRows(fileName, imported);
+        List<Map<String, Object>> existingRows = readRows(fileName, existing);
+        for (Map<String, Object> row : importedRows) {
+            Map<String, Object> source = existingRows.stream()
+                    .filter(candidate -> Objects.equals(candidate.get("id"), row.get("id")))
+                    .findFirst()
+                    .orElse(null);
+            if (source == null) {
+                continue;
+            }
+            for (MachineLocalField rule : rules) {
+                if (row.get(rule.field()) == null && source.get(rule.field()) != null) {
+                    row.put(rule.field(), source.get(rule.field()));
+                }
+            }
+        }
+        return writeRows(importedRows);
+    }
+
+    /** 各受管文件的记录条数；同时完成 JSON 合法性校验，导入必须在写盘之前调用它。 */
     public Map<String, Integer> countsOf(Map<String, String> files) {
         Map<String, Integer> counts = new LinkedHashMap<>();
         for (Map.Entry<String, String> entry : files.entrySet()) {

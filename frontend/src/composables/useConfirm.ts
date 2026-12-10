@@ -7,7 +7,8 @@ export interface ConfirmOptions {
   title?: string
   content?: string
   message?: string
-  preview?: string  /**
+  preview?: string
+  /**
    * 危险操作的前置后果说明：以红色单独呈现，与普通 content 区分开。
    *
    * <p>覆盖类操作必须用它说清「会失去什么」，只写在 content 里会被当成背景信息一闪而过。</p>

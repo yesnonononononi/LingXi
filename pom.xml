@@ -430,6 +430,7 @@
                                 <include>com/summit/dp/workspace/**/*Test.java</include>
                                 <include>com/summit/dp/sandbox_security/**/*Test.java</include>
                                 <include>com/summit/dp/personalization/**/*Test.java</include>
+                                <include>com/summit/dp/profile/**/*Test.java</include>
                                 <include>com/summit/dp/team/**/*Test.java</include>
                                 <include>com/summit/dp/context/**/*Test.java</include>
                                 <include>com/summit/dp/architecture/**/*Test.java</include>

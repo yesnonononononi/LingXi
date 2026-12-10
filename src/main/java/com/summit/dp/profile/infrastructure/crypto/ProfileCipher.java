@@ -1,6 +1,7 @@
 package com.summit.dp.profile.infrastructure.crypto;
 
 import com.summit.dp.shared.exception.ClientException;
+import org.springframework.stereotype.Component;
 
 import javax.crypto.AEADBadTagException;
 import javax.crypto.Cipher;
@@ -38,6 +39,7 @@ import java.util.Arrays;
  *
  * <p>GCM 自带完整性校验，因此不额外写摘要：错口令与文件损坏都会在解密时表现为 tag 校验失败。</p>
  */
+@Component
 public class ProfileCipher {
 
     /** 包标识（含格式版本）：格式变更直接换标识，不做旧格式兼容。 */
@@ -48,6 +50,11 @@ public class ProfileCipher {
     private static final int TAG_BITS = 128;
     /** 迭代次数取 OWASP 对 PBKDF2-HMAC-SHA256 的建议值下限。 */
     private static final int ITERATIONS = 600_000;
+    /**
+     * 迭代次数上限：包头参数是可被篡改的外部输入，单包写成二十亿次就能把请求线程卡几十分钟，
+     * 这是一次无需任何秘密的 CPU 耗尽。正常包永远用 {@link #ITERATIONS}。
+     */
+    private static final int MAX_ITERATIONS = 5_000_000;
     private static final int KEY_BITS = 256;
 
     private static final String TRANSFORMATION = "AES/GCM/NoPadding";
@@ -78,7 +85,7 @@ public class ProfileCipher {
         ByteBuffer buffer = ByteBuffer.wrap(archive);
         buffer.position(MAGIC.length);
         int iterations = buffer.getInt();
-        if (iterations <= 0) {
+        if (iterations <= 0 || iterations > MAX_ITERATIONS) {
             throw new ClientException("配置包已损坏：密钥派生参数无效");
         }
         byte[] salt = new byte[SALT_LENGTH];

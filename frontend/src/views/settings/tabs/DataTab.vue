@@ -5,7 +5,7 @@ import {useI18n} from '../../../i18n';
 import {useUserConfigStore} from '../../../stores/userConfigStore';
 import {openDirectoryPicker, relaunchApp} from '../../../utils/platform';
 import {useExecutionCleanup} from './useExecutionCleanup';
-import {ProfileAPI} from '../../../services/profile';
+import {ProfileAPI, type ProfileImportReport} from '../../../services/profile';
 import {resolveUserFacingMessage} from '../../../services/interceptor';
 import {isOk} from '../../../utils/api';
 
@@ -67,13 +67,17 @@ const restartNow = async (): Promise<void> => {
 const fileInput = ref<HTMLInputElement | null>(null);
 const profilePassword = ref('');
 const profileFile = ref<File | null>(null);
-const profileBusy = ref(false);
+const profileExportBusy = ref(false);
+const profileImportBusy = ref(false);
 const profileError = ref('');
 const profileMessage = ref('');
+/** 导入报告：备份路径与被清空字段必须让用户看见，否则他不知道能回退到哪。 */
+const profileReport = ref<ProfileImportReport | null>(null);
 
 const resetProfileFeedback = (): void => {
   profileError.value = '';
   profileMessage.value = '';
+  profileReport.value = null;
 };
 
 const profilePasswordVisible = ref(false);
@@ -81,9 +85,18 @@ const profilePasswordVisible = ref(false);
 /** 排除形近字符（0/O/1/l/I）：抄错一位等于包打不开。 */
 const PASSPHRASE_ALPHABET = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
+/** 拒绝采样：直接取模会让前若干个字符出现概率偏高，多几行就能消掉。 */
 const randomPassphrase = (length: number): string => {
-  const bytes = crypto.getRandomValues(new Uint8Array(length));
-  return Array.from(bytes, (byte) => PASSPHRASE_ALPHABET[byte % PASSPHRASE_ALPHABET.length]).join('');
+  const limit = 256 - (256 % PASSPHRASE_ALPHABET.length);
+  const chars: string[] = [];
+  while (chars.length < length) {
+    for (const byte of crypto.getRandomValues(new Uint8Array(length))) {
+      if (byte >= limit) continue;
+      chars.push(PASSPHRASE_ALPHABET[byte % PASSPHRASE_ALPHABET.length]);
+      if (chars.length === length) break;
+    }
+  }
+  return chars.join('');
 };
 
 const togglePasswordVisible = (): void => {
@@ -105,7 +118,7 @@ const generatePassword = async (): Promise<void> => {
 };
 
 const requirePassword = (): boolean => {
-  if (profilePassword.value.length >= 8) return true;
+  if (profilePassword.value.length >= 12) return true;
   profileError.value = t('settings.data.profilePasswordRequired');
   return false;
 };
@@ -117,7 +130,24 @@ const saveBlob = (blob: Blob, fileName: string): void => {
   link.href = url;
   link.download = fileName;
   link.click();
-  URL.revokeObjectURL(url);
+  // 立即释放会让部分 Chromium/Electron 版本读到空 URL，延后释放更稳
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+};
+
+/**
+ * 二进制端点出错时后端仍返回 HTTP 200 + JSON。
+ *
+ * <p>不识别就会把 {@code {"code":0,"errMsg":"口令至少 12 位"}} 当成配置包存到磁盘，
+ * 并提示“已导出”——用户拿着一个假包去新机器，只会得到“口令不对”。</p>
+ */
+const readJsonErrorMessage = async (blob: Blob): Promise<string | null> => {
+  if (!blob.type.includes('application/json')) return null;
+  try {
+    const parsed = JSON.parse(await blob.text()) as { errMsg?: string };
+    return parsed.errMsg || t('settings.data.profileInvalidPackage');
+  } catch {
+    return t('settings.data.profileInvalidPackage');
+  }
 };
 
 const exportPackage = async (): Promise<void> => {
@@ -132,16 +162,21 @@ const exportPackage = async (): Promise<void> => {
     type: 'warning',
   });
   if (!ok) return;
-  profileBusy.value = true;
+  profileExportBusy.value = true;
   try {
     const blob = await ProfileAPI.export(profilePassword.value);
+    const errorMessage = await readJsonErrorMessage(blob);
+    if (errorMessage) {
+      profileError.value = errorMessage;
+      return;
+    }
     const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
     saveBlob(blob, `lingxi-profile-${stamp}.lxprofile`);
     profileMessage.value = t('settings.data.profileExportDone');
   } catch (error) {
     profileError.value = resolveUserFacingMessage(error, t('settings.data.profileExportErr'));
   } finally {
-    profileBusy.value = false;
+    profileExportBusy.value = false;
   }
 };
 
@@ -174,7 +209,7 @@ const importPackage = async (): Promise<void> => {
     type: 'danger',
   });
   if (!ok) return;
-  profileBusy.value = true;
+  profileImportBusy.value = true;
   try {
     const res = await ProfileAPI.import(file, profilePassword.value);
     if (!isOk(res.code) || !res.data) {
@@ -182,15 +217,13 @@ const importPackage = async (): Promise<void> => {
       profileError.value = res.errMsg || t('settings.data.profileImportErr');
       return;
     }
-    profileMessage.value = t('settings.data.profileImportDone', {
-      count: String(Object.keys(res.data.applied).length),
-    });
+    profileReport.value = res.data;
     profileFile.value = null;
     profilePassword.value = '';
   } catch (error) {
     profileError.value = resolveUserFacingMessage(error, t('settings.data.profileImportErr'));
   } finally {
-    profileBusy.value = false;
+    profileImportBusy.value = false;
   }
 };
 
@@ -395,7 +428,7 @@ const handleClearSessions = async () => {
         </div>
         <button
           type="button"
-          :disabled="profileBusy"
+          :disabled="profileExportBusy"
           @click="exportPackage"
           data-testid="profile-export"
           class="shrink-0 px-3 py-1 rounded-full border text-xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
@@ -403,7 +436,7 @@ const handleClearSessions = async () => {
             ? 'border-lx-border-strong text-lx-secondary hover:bg-lx-surface-hover'
             : 'border-lx-border-strong text-lx-secondary hover:bg-lx-canvas-subtle'"
         >
-          {{ profileBusy ? t('settings.data.profileExporting') : t('settings.data.profileExportAction') }}
+          {{ profileExportBusy ? t('settings.data.profileExporting') : t('settings.data.profileExportAction') }}
         </button>
       </div>
 
@@ -416,19 +449,51 @@ const handleClearSessions = async () => {
             {{ profileFile ? profileFile.name : t('settings.data.profileImportDesc') }}
           </span>
         </div>
-        <button
-          type="button"
-          :disabled="profileBusy"
-          @click="profileFile ? importPackage() : pickImportFile()"
-          data-testid="profile-import"
-          class="shrink-0 px-3 py-1 rounded-full border text-xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-          :class="profileFile
-            ? 'border-lx-danger/40 text-lx-danger hover:bg-lx-danger-soft'
-            : 'border-lx-border-strong text-lx-secondary hover:bg-lx-surface-hover'"
-        >
-          {{ profileFile ? t('settings.data.profileImportRun') : t('settings.data.profileImportAction') }}
-        </button>
+        <div class="flex shrink-0 gap-2">
+          <button
+            type="button"
+            :disabled="profileImportBusy"
+            @click="pickImportFile"
+            data-testid="profile-import-pick"
+            class="px-3 py-1 rounded-full border border-lx-border-strong text-lx-secondary hover:bg-lx-surface-hover text-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {{ profileFile ? t('settings.data.profileImportReselect') : t('settings.data.profileImportAction') }}
+          </button>
+          <button
+            type="button"
+            :disabled="profileImportBusy || !profileFile"
+            @click="importPackage"
+            data-testid="profile-import-run"
+            class="px-3 py-1 rounded-full border border-lx-danger/40 text-lx-danger hover:bg-lx-danger-soft text-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {{ profileImportBusy ? t('settings.data.profileImporting') : t('settings.data.profileImportRun') }}
+          </button>
+        </div>
         <input ref="fileInput" type="file" accept=".lxprofile" class="hidden" @change="onFilePicked" />
+      </div>
+
+      <div v-if="profileReport" class="space-y-1.5 p-2.5 rounded-xl border border-lx-border-faint" data-testid="profile-report">
+        <p class="text-xs text-lx-secondary">
+          {{ t('settings.data.profileImportDone', { count: String(Object.keys(profileReport.applied).length) }) }}
+        </p>
+        <p class="text-lx-fs-sm text-lx-tertiary truncate" :title="profileReport.backupDir">
+          {{ t('settings.data.profileImportBackup', { dir: profileReport.backupDir }) }}
+        </p>
+        <p v-if="profileReport.clearedMachineLocal.length" class="text-lx-fs-sm text-lx-tertiary">
+          {{ t('settings.data.profileImportCleared', { fields: profileReport.clearedMachineLocal.join('、') }) }}
+        </p>
+        <div class="flex items-center justify-between gap-3 pt-1">
+          <p class="text-lx-fs-sm text-lx-warning">{{ t('settings.data.profileImportRestartHint') }}</p>
+          <button
+            type="button"
+            :disabled="isRestarting"
+            @click="restartNow"
+            data-testid="profile-restart"
+            class="shrink-0 px-3 py-1 rounded-full text-xs font-medium text-lx-on-accent bg-lx-warning hover:bg-lx-warning-hover transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+          >
+            {{ isRestarting ? t('settings.data.restarting') : t('settings.data.restartNow') }}
+          </button>
+        </div>
       </div>
 
       <div

@@ -74,21 +74,25 @@ public class ProfileArchiveService {
         return cipher.encrypt(archive.zip(files), password);
     }
 
-    /** 导入：解密 → 解包 → 校验版本 → 备份 → 整包覆盖。 */
+    /** 导入：解密 → 解包 → 校验版本与内容 → 回填本机字段 → 备份 → 整包覆盖。 */
     public ProfileImportReportVO importArchive(MultipartFile file, String password) {
         requirePassword(password);
-        Map<String, String> files = archive.unzip(cipher.decrypt(readBytes(file), password));
-        ManifestInfo manifest = readManifest(files);
+        Map<String, String> payload = archive.restrictToManaged(archive.unzip(cipher.decrypt(readBytes(file), password)));
+        ManifestInfo manifest = readManifest(payload);
+        Map<String, String> files = new LinkedHashMap<>(payload);
         files.remove(ProfileArchive.MANIFEST_FILE);
         // 导出端已剥离一次；这里再剥一次，挡住手工改包或旧版本包把老机路径写进新机。
         ProfileArchive.StrippedPayload stripped = archive.strip(files);
+        // 写盘之前先校验并计数：任何一项内容是坏的，都不该让本机配置目录先被污染。
+        Map<String, Integer> applied = archive.countsOf(stripped.files());
+        // 剥离的是「来源机器的路径」，不是「目标机的路径」：目标机原有数据目录必须留住。
+        Map<String, String> merged = archive.retainMachineLocalFields(stripped.files(), archive.readManaged());
         Path backup = backupExisting();
-        archive.writeManaged(stripped.files());
+        archive.writeManaged(merged);
 
         Set<String> cleared = new LinkedHashSet<>(manifest.clearedFields());
         cleared.addAll(stripped.clearedFields());
-        return new ProfileImportReportVO(manifest.formatVersion(), archive.countsOf(stripped.files()),
-                List.copyOf(cleared), backup.toString());
+        return new ProfileImportReportVO(manifest.formatVersion(), applied, List.copyOf(cleared), backup.toString());
     }
 
     private String manifest(Map<String, String> files, List<String> clearedFields) {
