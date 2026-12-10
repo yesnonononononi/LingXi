@@ -1,0 +1,50 @@
+package com.summit.dp.profile.infrastructure.archive;
+
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * 配置里**属于某台机器**的字段：导出要剥掉，导入要清空。
+ *
+ * <p><b>为什么必须集中一处</b>：这类字段散落在不同文件里，逐个在业务代码里处理的结果是
+ * 新增一处就漏一处。清单只有一个定义点，导出与导入两条路径共用，避免口径漂移。</p>
+ *
+ * <p><b>不带过去会怎样</b>：{@code dataDir} 决定 H2 库位置，带过去会让新机器的库指向老机器
+ * 的目录，表现为「数据全丢了」且不报错；{@code hostDir} 指向不存在的目录，工作区直接不可用。</p>
+ */
+public enum MachineLocalField {
+
+    /** 数据目录：决定 H2 库文件位置。 */
+    DATA_DIR("settings.json", "dataDir"),
+    /** 技能目录：用户在设置页指定的本机路径。 */
+    SKILL_DIR("settings.json", "skillDir"),
+    /** 工作区宿主目录：本机真实路径，换机器必须重新选择。 */
+    WORKSPACE_HOST_DIR("workspaces.json", "hostDir");
+
+    private final String file;
+    private final String field;
+
+    MachineLocalField(String file, String field) {
+        this.file = file;
+        this.field = field;
+    }
+
+    public String file() {
+        return file;
+    }
+
+    public String field() {
+        return field;
+    }
+
+    /** 报告与日志用的可读标识，例如 {@code settings.json:dataDir}。 */
+    public String label() {
+        return file + ":" + field;
+    }
+
+    public static List<MachineLocalField> ofFile(String fileName) {
+        return Arrays.stream(values())
+                .filter(item -> item.file.equals(fileName))
+                .toList();
+    }
+}

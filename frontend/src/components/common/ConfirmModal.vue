@@ -156,6 +156,13 @@ onUnmounted(() => {
         <p class="mt-1 text-xs sm:text-sm text-lx-muted leading-relaxed break-words whitespace-pre-line">
           {{ state.options.content }}
         </p>
+        <p
+          v-if="state.options.warning"
+          data-testid="confirm-warning"
+          class="mt-1.5 text-xs sm:text-sm text-lx-danger leading-relaxed break-words whitespace-pre-line"
+        >
+          {{ state.options.warning }}
+        </p>
       </div>
     </div>
 

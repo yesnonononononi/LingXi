@@ -5,6 +5,9 @@ import {useI18n} from '../../../i18n';
 import {useUserConfigStore} from '../../../stores/userConfigStore';
 import {openDirectoryPicker, relaunchApp} from '../../../utils/platform';
 import {useExecutionCleanup} from './useExecutionCleanup';
+import {ProfileAPI} from '../../../services/profile';
+import {resolveUserFacingMessage} from '../../../services/interceptor';
+import {isOk} from '../../../utils/api';
 
 const props = defineProps<{
   isDark?: boolean;
@@ -57,6 +60,109 @@ const restartNow = async (): Promise<void> => {
   if (!ok) {
     errorMsg.value = t('settings.data.restartUnsupported');
     isRestarting.value = false;
+  }
+};
+
+/** 资料迁移：口令在导出与导入两个方向共用，各自二次确认。 */
+const fileInput = ref<HTMLInputElement | null>(null);
+const profilePassword = ref('');
+const profileFile = ref<File | null>(null);
+const profileBusy = ref(false);
+const profileError = ref('');
+const profileMessage = ref('');
+
+const resetProfileFeedback = (): void => {
+  profileError.value = '';
+  profileMessage.value = '';
+};
+
+const requirePassword = (): boolean => {
+  if (profilePassword.value.length >= 8) return true;
+  profileError.value = t('settings.data.profilePasswordRequired');
+  return false;
+};
+
+/** 浏览器与 Electron 通用：用 a[download] 触发保存，不依赖额外桌面 IPC。 */
+const saveBlob = (blob: Blob, fileName: string): void => {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  URL.revokeObjectURL(url);
+};
+
+const exportPackage = async (): Promise<void> => {
+  resetProfileFeedback();
+  if (!requirePassword()) return;
+  const ok = await confirm({
+    title: t('settings.data.profileExportConfirmTitle'),
+    content: t('settings.data.profileExportConfirmContent'),
+    warning: t('settings.data.profileExportConfirmWarning'),
+    confirmText: t('settings.data.profileExportConfirmText'),
+    cancelText: t('common.cancel'),
+    type: 'warning',
+  });
+  if (!ok) return;
+  profileBusy.value = true;
+  try {
+    const blob = await ProfileAPI.export(profilePassword.value);
+    const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    saveBlob(blob, `lingxi-profile-${stamp}.lxprofile`);
+    profileMessage.value = t('settings.data.profileExportDone');
+  } catch (error) {
+    profileError.value = resolveUserFacingMessage(error, t('settings.data.profileExportErr'));
+  } finally {
+    profileBusy.value = false;
+  }
+};
+
+const pickImportFile = (): void => {
+  resetProfileFeedback();
+  fileInput.value?.click();
+};
+
+const onFilePicked = (event: Event): void => {
+  const input = event.target as HTMLInputElement;
+  profileFile.value = input.files?.[0] ?? null;
+  // 清空值，否则重选同一个文件不会再触发 change
+  input.value = '';
+};
+
+const importPackage = async (): Promise<void> => {
+  resetProfileFeedback();
+  const file = profileFile.value;
+  if (!file) {
+    profileError.value = t('settings.data.profileFileRequired');
+    return;
+  }
+  if (!requirePassword()) return;
+  const ok = await confirm({
+    title: t('settings.data.profileImportConfirmTitle'),
+    content: t('settings.data.profileImportConfirmContent'),
+    warning: t('settings.data.profileImportDanger'),
+    confirmText: t('settings.data.profileImportConfirmText'),
+    cancelText: t('common.cancel'),
+    type: 'danger',
+  });
+  if (!ok) return;
+  profileBusy.value = true;
+  try {
+    const res = await ProfileAPI.import(file, profilePassword.value);
+    if (!isOk(res.code) || !res.data) {
+      // 后端业务文案是中文业务提示，直接回显比分类文案准确
+      profileError.value = res.errMsg || t('settings.data.profileImportErr');
+      return;
+    }
+    profileMessage.value = t('settings.data.profileImportDone', {
+      count: String(Object.keys(res.data.applied).length),
+    });
+    profileFile.value = null;
+    profilePassword.value = '';
+  } catch (error) {
+    profileError.value = resolveUserFacingMessage(error, t('settings.data.profileImportErr'));
+  } finally {
+    profileBusy.value = false;
   }
 };
 
@@ -204,6 +310,91 @@ const handleClearSessions = async () => {
         {{ cleanup.copy.value.success(cleanup.deletedCount.value) }}
       </p>
       <p v-if="cleanup.error.value" class="text-lx-fs-sm text-lx-danger" role="alert">{{ cleanup.error.value }}</p>
+    </section>
+
+    <!-- 资料迁移：配置包可以带走私有身份资产，导入是整包覆盖，危险要先说清 -->
+    <div class="h-px bg-lx-surface-sunken dark:bg-lx-surface-hover"></div>
+    <section class="space-y-2" data-testid="profile-transfer">
+      <div>
+        <div class="text-xs font-semibold text-lx-primary-soft dark:text-lx-primary tracking-wide">
+          {{ t('settings.data.profileTitle') }}
+        </div>
+        <p class="text-lx-fs-sm text-lx-muted mt-0.5">
+          {{ t('settings.data.profileDesc') }}
+        </p>
+      </div>
+
+      <label class="flex items-center justify-between gap-3 py-2">
+        <span class="text-xs font-medium text-lx-primary-soft dark:text-lx-primary shrink-0">
+          {{ t('settings.data.profilePasswordLabel') }}
+        </span>
+        <input
+          v-model="profilePassword"
+          type="password"
+          autocomplete="new-password"
+          :placeholder="t('settings.data.profilePasswordPlaceholder')"
+          data-testid="profile-password"
+          class="w-full max-w-[240px] rounded-full border border-lx-border-strong bg-transparent px-3 py-1 text-xs text-lx-primary-soft dark:text-lx-secondary focus:outline-none"
+        />
+      </label>
+
+      <div class="flex items-center justify-between gap-3 py-2 border-t border-lx-border-faint">
+        <div class="flex flex-col min-w-0">
+          <span class="text-xs font-medium text-lx-primary-soft dark:text-lx-primary">
+            {{ t('settings.data.profileExportLabel') }}
+          </span>
+          <span class="text-lx-fs-sm text-lx-muted mt-0.5">
+            {{ t('settings.data.profileExportDesc') }}
+          </span>
+        </div>
+        <button
+          type="button"
+          :disabled="profileBusy"
+          @click="exportPackage"
+          data-testid="profile-export"
+          class="shrink-0 px-3 py-1 rounded-full border text-xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          :class="isDark
+            ? 'border-lx-border-strong text-lx-secondary hover:bg-lx-surface-hover'
+            : 'border-lx-border-strong text-lx-secondary hover:bg-lx-canvas-subtle'"
+        >
+          {{ profileBusy ? t('settings.data.profileExporting') : t('settings.data.profileExportAction') }}
+        </button>
+      </div>
+
+      <div class="flex items-center justify-between gap-3 py-2 border-t border-lx-border-faint">
+        <div class="flex flex-col min-w-0">
+          <span class="text-xs font-medium text-lx-primary-soft dark:text-lx-primary">
+            {{ t('settings.data.profileImportLabel') }}
+          </span>
+          <span class="text-lx-fs-sm text-lx-muted mt-0.5 truncate" :title="profileFile ? profileFile.name : ''">
+            {{ profileFile ? profileFile.name : t('settings.data.profileImportDesc') }}
+          </span>
+        </div>
+        <button
+          type="button"
+          :disabled="profileBusy"
+          @click="profileFile ? importPackage() : pickImportFile()"
+          data-testid="profile-import"
+          class="shrink-0 px-3 py-1 rounded-full border text-xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          :class="profileFile
+            ? 'border-lx-danger/40 text-lx-danger hover:bg-lx-danger-soft'
+            : 'border-lx-border-strong text-lx-secondary hover:bg-lx-surface-hover'"
+        >
+          {{ profileFile ? t('settings.data.profileImportRun') : t('settings.data.profileImportAction') }}
+        </button>
+        <input ref="fileInput" type="file" accept=".lxprofile" class="hidden" @change="onFilePicked" />
+      </div>
+
+      <div
+        v-if="profileError"
+        class="p-2.5 rounded-xl bg-lx-danger/10 border border-lx-danger/30 text-lx-danger text-xs"
+        role="alert"
+      >
+        {{ profileError }}
+      </div>
+      <p v-else-if="profileMessage" class="text-lx-fs-sm text-lx-secondary" aria-live="polite">
+        {{ profileMessage }}
+      </p>
     </section>
 
     <!-- 删除所有对话：真实能力（清空全部会话），保留并带二次确认 -->
