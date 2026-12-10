@@ -293,6 +293,20 @@ const dispose = ctx.mcp.publish({
 
 - `single` 槽位多插件同时贡献时**不是后装覆盖先装**：注册表保存一份权威选择键（`singleSelections`，
   `registry.resolveSingleEntry`），通常来自用户在插件管理页的单选。插件不要试图用 `order` 抢位。
+
+  `single` 的裁决只有四种结果（真源 `extensions/slots/dispatch.ts` 的 `resolveSingleEntry`）：
+
+  | 情形 | 结果 |
+  | --- | --- |
+  | 没有存活贡献，或用户显式选了「宿主默认」（`selectedKey === 'host/default'`） | `default`：渲染宿主内置实现 |
+  | 权威选择键命中某个贡献 | `selected`：渲染那一个 |
+  | **没有权威选择、但只有唯一一个贡献者** | **`selected`：自动生效，用户不需要去插件页点一次** |
+  | 多个贡献者且没有权威选择 | `conflict`：回落宿主内置，等用户在插件管理页选 |
+
+  后两行是最容易误判的一对：**「装了就生效」的前提是你独占这个槽位**。唯一贡献者自动 `selected`，
+  所以单插件方案能一行 manifest 都不用改就上屏；一旦第二个插件也往同一个 `single` 槽位贡献，
+  两边**一起**掉回宿主默认，谁都不会赢 —— 这不是 bug，是禁止静默覆盖。挑 `single` 槽位前先确认它现在没人占。
+  渲染期抛错的贡献会被标记 `abdicated` 退出竞争（记录保留供诊断，不再参与渲染）。
 - `list` 用 `order` 排；`chain` 用 `priority`（越大越先问，宿主内置渲染器是兜底尾巴）。
 - 槽位组件对象统一 `markRaw`；宿主回填槽位的 watch 带 `immediate: true`，首帧前覆盖即生效。
 
@@ -336,7 +350,7 @@ const dispose = ctx.mcp.publish({
 | `conversation.message.body` / `.actions` / `.userBody` / `.item` | `ChatMessage*SlotProps` |
 | `conversation.process.thought` / `.tool` | `ProcessThoughtSlotProps` / `ProcessToolSlotProps` |
 | `interaction.approvalCard` / `.planCard` / `.choiceGroup` | `InteractionCardSlotProps` / `ChoiceGroupSlotProps` |
-| `sidebar.workspaceTree` / `sidebar.footer` | `SidebarTreeSlotProps` / `SidebarFooterSlotProps` |
+| `sidebar.workspaceTree` / `sidebar.footer` | `SidebarTreeSlotProps` / `SidebarFooterSlotProps`，字段与落点见 §6.3.1 |
 | `taskProgress.backgroundPanel` / `.checklistPanel` / `.teamCollabPanel` / `.pendingQueuePanel` | `*PanelSlotProps` |
 | `conversation.chat.node`（**chain**） | `{item, ctx}` + `matched`，过程区渲染器链 |
 
@@ -371,6 +385,23 @@ const dispose = ctx.mcp.publish({
 | `stats.token.usageBar` | `{loading, title}` |
 | `chat.tokenAudit.panel` | `{open, sessionId}` |
 | `taskProgress.dock` | `{isDark, backgroundVisible, checklistVisible, teamVisible?}` |
+
+### 6.3.1 侧栏两个槽位的字段与落点
+
+宿主 `components/chat/Sidebar.vue`，契约类型 `types/sidebarSlots.ts`。侧栏是换得最勤的两块之一，
+字段摊在这里，省得为了一个字段名去翻源码：
+
+| 槽位 | owner props | 落在哪 |
+| --- | --- | --- |
+| `sidebar.workspaceTree` | `groups: SidebarGroupNode[]`、`activeSessionId: string \| null`、`isCollapsed: boolean`、`isDark: boolean`、`sessionLimit: number`（每组可见条数上限，当前 5）、`editingSessionId: string \| null`（正处在行内重命名态的会话 id，据此避免抢焦点）、`actions` 行为集合（`onTogglePin` / `onNewSession` / `onNewWorkspace` / `onDeleteWorkspace` …） | 侧栏主体滚动区（外层 `flex-1 overflow-y-auto`）：撑满剩余高度，内容超出由它滚 |
+| `sidebar.footer` | `isCollapsed: boolean`、`isDark: boolean`、`onOpenSettings: () => void` | 侧栏底部固定条（`[data-slot="sidebar-footer-bar"]`，`p-3 border-t shrink-0`）：在滚动区**之外**，高度由内容撑、不随列表滚走 |
+
+两条实践结论：
+
+- 两者都是 `single`，贡献即**整块替换**：文件树 / 底部设置按钮会消失，宿主不会把你和默认实现拼起来。
+  想「保留原样再加东西」只有一条路 —— 自己的组件里把默认内容重新渲染一遍（或按 §6.1 的 `hoc` 思路包一层）。
+- 侧栏折叠态宽度 64px 就在 props 的 `isCollapsed` 里：底部栏这个宽度塞不进多行 UI，自己决定隐藏还是压成图标，
+  别指望宿主替你让位。
 
 ### 6.4 三条铁律
 
@@ -572,7 +603,8 @@ ctx.slots.contribute('preview.panel.overlay', {
 但宿主现在只写 `data-slot`，别在新代码里用它）。宁可提需求让宿主补锚点，也不要靠 `.bg-zinc-200`
 这类字面 class 去猜 —— 宿主做一次样式微调，你的选择器就静默失效，而且不会有任何报错。
 
-已承诺的锚点（`frontend/tests/hostStyleAnchors.test.ts` 逐个守着，删了会变红）：
+已承诺的锚点（`frontend/tests/hostStyleAnchors.test.ts` 逐个守着，删了会变红）——
+**这份表在源码里没有第二份副本，本表没列的锚点就是没承诺过的锚点**：
 
 | 区域 | 锚点 |
 | --- | --- |
@@ -584,8 +616,10 @@ ctx.slots.contribute('preview.panel.overlay', {
 | 任务进度坞 | `task-progress-dock`、`task-progress-row` |
 | 任务清单 | `checklist`、`checklist-toggle`、`checklist-panel`、`checklist-header`、`checklist-steps`、`checklist-step` |
 | 后台任务 | `background-tasks`、`-toggle`、`-panel`、`-header`、`-list`、`-row`、`-output` |
-| 输入区 | `chat-input-shell`、`chat-input-card`、`chat-input-command-menu`、`chat-input-plus-menu`… |
-| 会话与侧栏 | `sidebar`、`session-row`、`session-row-actions`、`workspace-tree`、`message-item`、`assistant-body`… |
+| 团队协作面板 | `team-collab`、`-toggle`、`-panel`、`-header`、`-list`、`-row` |
+| 输入区 | `chat-input-shell`、`chat-input-card`、`chat-input-command-menu`、`chat-input-agent-menu`、`chat-input-plus-menu`、`chat-input-plus-submenu`、`chat-input-effort-trigger`、`chat-input-effort-menu`、`chat-input-access-menu`、`chat-input-file-mention-menu`、`chat-input-usage-tip`、`context-usage`、`model-selector`、`send-button` |
+| 会话与侧栏 | `sidebar`、`sidebar-new-session`、`sidebar-scheduled-tasks`、`sidebar-filter-input`、`sidebar-footer-bar`（底部固定条，`sidebar.footer` 槽位就挂在它里面）、`workspace-tree`、`workspace-row`、`workspace-group`、`session-rows`、`session-row`、`session-row-actions`、`batch-operation` / `-bar` / `-exit`、`tree-menu` |
+| 消息区 | `message-item`、`user-message-bubble`、`assistant-body`、`process-panel`、`process-segment` |
 
 写法约束：
 
