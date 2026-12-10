@@ -76,6 +76,34 @@ const resetProfileFeedback = (): void => {
   profileMessage.value = '';
 };
 
+const profilePasswordVisible = ref(false);
+
+/** 排除形近字符（0/O/1/l/I）：抄错一位等于包打不开。 */
+const PASSPHRASE_ALPHABET = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+const randomPassphrase = (length: number): string => {
+  const bytes = crypto.getRandomValues(new Uint8Array(length));
+  return Array.from(bytes, (byte) => PASSPHRASE_ALPHABET[byte % PASSPHRASE_ALPHABET.length]).join('');
+};
+
+const togglePasswordVisible = (): void => {
+  profilePasswordVisible.value = !profilePasswordVisible.value;
+};
+
+/** 人是口令熵的最短板：与其简介复杂度规则，不如直接生成。 */
+const generatePassword = async (): Promise<void> => {
+  resetProfileFeedback();
+  const generated = randomPassphrase(20);
+  profilePassword.value = generated;
+  profilePasswordVisible.value = true;
+  try {
+    await navigator.clipboard.writeText(generated);
+    profileMessage.value = t('settings.data.profilePasswordCopied');
+  } catch {
+    profileMessage.value = t('settings.data.profilePasswordGenerated');
+  }
+};
+
 const requirePassword = (): boolean => {
   if (profilePassword.value.length >= 8) return true;
   profileError.value = t('settings.data.profilePasswordRequired');
@@ -324,19 +352,37 @@ const handleClearSessions = async () => {
         </p>
       </div>
 
-      <label class="flex items-center justify-between gap-3 py-2">
+      <div class="flex items-center justify-between gap-3 py-2">
         <span class="text-xs font-medium text-lx-primary-soft dark:text-lx-primary shrink-0">
           {{ t('settings.data.profilePasswordLabel') }}
         </span>
-        <input
-          v-model="profilePassword"
-          type="password"
-          autocomplete="new-password"
-          :placeholder="t('settings.data.profilePasswordPlaceholder')"
-          data-testid="profile-password"
-          class="w-full max-w-[240px] rounded-full border border-lx-border-strong bg-transparent px-3 py-1 text-xs text-lx-primary-soft dark:text-lx-secondary focus:outline-none"
-        />
-      </label>
+        <div class="flex items-center gap-2 min-w-0">
+          <input
+            v-model="profilePassword"
+            :type="profilePasswordVisible ? 'text' : 'password'"
+            autocomplete="new-password"
+            :placeholder="t('settings.data.profilePasswordPlaceholder')"
+            data-testid="profile-password"
+            class="w-full max-w-[220px] rounded-full border border-lx-border-strong bg-transparent px-3 py-1 text-xs text-lx-primary-soft dark:text-lx-secondary focus:outline-none"
+          />
+          <button
+            type="button"
+            @click="togglePasswordVisible"
+            data-testid="profile-password-toggle"
+            class="shrink-0 px-2.5 py-1 rounded-full border border-lx-border-strong text-lx-secondary hover:bg-lx-surface-hover text-xs cursor-pointer"
+          >
+            {{ profilePasswordVisible ? t('settings.data.profilePasswordHide') : t('settings.data.profilePasswordReveal') }}
+          </button>
+          <button
+            type="button"
+            @click="generatePassword"
+            data-testid="profile-password-generate"
+            class="shrink-0 px-2.5 py-1 rounded-full border border-lx-border-strong text-lx-secondary hover:bg-lx-surface-hover text-xs cursor-pointer"
+          >
+            {{ t('settings.data.profilePasswordGenerate') }}
+          </button>
+        </div>
+      </div>
 
       <div class="flex items-center justify-between gap-3 py-2 border-t border-lx-border-faint">
         <div class="flex flex-col min-w-0">

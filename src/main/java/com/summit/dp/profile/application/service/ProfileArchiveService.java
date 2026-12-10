@@ -44,7 +44,7 @@ public class ProfileArchiveService {
     /** 包格式版本：客户端只接受不高于此值的包，更高版本明确拒绝而不是尽力解析。 */
     private static final int FORMAT_VERSION = 1;
 
-    private static final int MIN_PASSWORD_LENGTH = 8;
+    private static final int MIN_PASSWORD_LENGTH = 12;
 
     /** 备份保留份数：够回退到最近几次，也不至于越积越多。 */
     private static final int KEEP_BACKUPS = 3;

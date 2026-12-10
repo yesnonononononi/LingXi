@@ -92,6 +92,14 @@ class ProfileArchiveImportTest {
         assertFalse(Files.exists(directory.resolve("settings.json")), "拒绝时不得写盘");
     }
 
+    @Test
+    void shortPasswordIsRejected() {
+        ProfileArchiveService service = serviceFor(root);
+
+        ClientException error = assertThrows(ClientException.class, () -> service.export("12345678901"));
+        assertTrue(error.getMessage().contains("12"), "口令下限是安全边界，必须在服务层挡住");
+    }
+
     private Path prepare(String name) throws IOException {
         Path directory = root.resolve(name);
         Files.createDirectories(directory);
