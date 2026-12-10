@@ -22,6 +22,7 @@ export const API_PREFIXES = [
   '/mcp',
   '/model',
   '/personalization',
+  '/profile',
   '/provider',
   '/remote',
   '/sandbox',
