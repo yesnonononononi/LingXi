@@ -38,7 +38,7 @@
         <jjwt.version>0.13.0</jjwt.version>
         <apache-poi.version>5.4.0</apache-poi.version>
         <apache-pdfbox.version>3.0.4</apache-pdfbox.version>
-        <lingxi-starter>1.1.8</lingxi-starter>
+        <lingxi-starter>1.1.9</lingxi-starter>
         <ddd-starter>1.1.0</ddd-starter>
         <!-- 变异测试（Pitest）：用法与结果解读见 docs/mutation-testing.md -->
         <pitest.version>1.21.1</pitest.version>
