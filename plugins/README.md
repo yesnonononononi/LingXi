@@ -4,10 +4,12 @@
 放在 `plugins/` 下而不是 `docs/` 下，是因为它随插件源码一起走版本、并与 `plugins/_template/` 就近，
 插件机制改动时能一并同步；打包时它还会被复制成客户端内的 `docs/plugins-guide.md` 分发给用户。
 
-三条读前须知：
+四条读前须知：
 
 - **不支持后端插件**：`manifest.backend` 只要不是 `null`，安装期直接抛「本版本暂不支持后端插件」。插件的一切能力都在渲染进程与 node 运行时里。
 - **最小骨架**：`plugins/_template/`（`manifest.json` + `src/index.ts` + `css-modules.d.ts` + `*.module.css`），先抄它，再回来看本文。
+- **先确认你手里有没有宿主源码**：仓库内能构建、过 C-1…C-8 门禁、跑插件单测；只有安装包时只能手写单文件
+  （§1 兼容路线），没有产物门禁。两种环境的边界与替代做法在 §14.1，别把仓库内的命令当成这里的承诺。
 - **先判断可行性再写代码**：能挂哪儿看 §6，能监听什么看 §7，能做什么动效看 §10。本文顺序是「上手 → 扩展面 → 发布」，不是阅读顺序。
 
 一句话结论：
@@ -25,7 +27,7 @@
 | 样式 | `manifest.frontend.styles = "dist/index.css"`，宿主注入并回收 | 自己在 `activate` 里 `ctx.styles.add(css, {scoped: true})` |
 | 类名 | 构建期 CSS Modules 哈希（`lx-panel-tabActive-a1b2c`） | 自己起名，必须挂在 `[data-slot]` / `[data-lx-region]` 锚点下 |
 | 资源 | `import url from '../assets/x.svg?inline'`，构建期内联成 data URL | `ctx.resolveAsset('assets/x.svg')` 运行时取 data URL |
-| 门禁 | `npm run plugins:build:check`（C-1…C-8） | 只有运行时严格模式校验 |
+| 门禁 | `npm run plugins:build:check`（C-1…C-8，仅源码仓库内可用，见 §14.1） | 只有运行时严格模式校验 |
 | 适用 | 一切新插件 | 存量、或单条几十行的极小插件 |
 
 两条路共用同一套宿主加载机制：入口源码被读成字符串 → Blob URL → `import()`（失败回落 `data:` URL）。
@@ -310,91 +312,135 @@ const dispose = ctx.mcp.publish({
 - `list` 用 `order` 排；`chain` 用 `priority`（越大越先问，宿主内置渲染器是兜底尾巴）。
 - 槽位组件对象统一 `markRaw`；宿主回填槽位的 watch 带 `immediate: true`，首帧前覆盖即生效。
 
-### 6.3 总表（68）
+### 6.3 槽位总表
 
-**对话主链路**（`chatDomainSlots.ts`，全 `single`）
+槽位清单、kind 与 owner props 由脚本从 `src/extensions/points/*.ts` 的 `SlotMap` 声明与
+`src/types/*Slots.ts` 的 props 接口直接生成，不再手抄：表里有什么就是代码里有什么，
+不需要为了一个字段名去读宿主源码，也不会出现「文档说 A、代码是 B」。
 
-| 槽位 | owner props |
+<!-- slot-table:begin 由 npm run plugins:docs 生成，勿手改 -->
+
+共 **69** 个槽位，下表由脚本读 `src/extensions/points/*.ts` 与 `src/types/*Slots.ts` 生成：
+
+**对话主链路**（`chatDomainSlots.ts`，10 个）
+
+| 槽位 | kind | owner props | 说明 |
+| --- | --- | --- | --- |
+| `conversation.header.bar` | single | `sessionId: string \| number \| undefined`、`title: string`、`isDark: boolean` | 对话顶栏（标题、预览切换与用量审计入口） |
+| `conversation.welcome.view` | single | `isDark: boolean` | 欢迎页主体 |
+| `conversation.input.attachmentRail` | single | `count: number`、`maxImages: number \| undefined` | 输入舱图片与附件 chips 栏 |
+| `conversation.input.plusMenu` | single | `isDark: boolean`、`isPlanMode: boolean` | 输入舱「+」分组菜单 |
+| `conversation.input.accessMenu` | single | `isDark: boolean`、`accessMode: string`、`envType: string` | 输入舱执行权限菜单 |
+| `conversation.input.effort` | single | `isDark: boolean`、`effort: ReasoningEffort`（当前档位(后端真值)）、`options: ReasoningEffortOption[]`（档位表(由弱到强)，渲染顺序即强度顺序）、`pending: boolean`（正在落库：为 true 时展示同步中提示）、`open: boolean`（浮层是否展开(由组件裁决并通过 请求变更)）、`maxed: boolean`（是否已拉到最强档位(input 外壳的微光粒子与…)）、`onChange: (effort: ReasoningEffort) => void`（唯一档位写入口：只表达意图，落库由宿主 stor…）、`onOpenChange: (open: boolean) => void`（唯一浮层开合入口(关闭时宿主不抢焦点)）、`onCloseFocus: () => void`（Esc 关闭并把焦点交回输入框） | 输入舱思考强度控件（按钮 + 档位浮层 + 滑块），受控：档位与开合都由宿主裁决 |
+| `conversation.process.segment` | single | `visible: boolean`、`isDark: boolean`、`sessionId: string \| number \| undefined` | 过程面板内的单段过程视图 |
+| `conversation.turn.fileChangeCard` | single | `sessionId: string \| number \| undefined`、`isDark: boolean`、`count: number` | 轮次尾部改动文件清单卡片 |
+| `conversation.workspace.fileTree` | single | `sessionId: string \| number \| undefined`、`activePath: string` | 预览面板内的工作区文件树 |
+| `conversation.workspace.modal` | single | `isOpen: boolean`、`isDark: boolean` | 工作空间新建/编辑弹窗 |
+
+**结构点**（`structureSlots.ts`，9 个）
+
+| 槽位 | kind | owner props | 说明 |
+| --- | --- | --- | --- |
+| `conversation.input.shell` | single | `isDark: boolean`、`isSending: boolean`、`maxed: boolean` | 输入舱外壳（材质、圆角、边框载体），默认实现为 `BorderGlow` |
+| `conversation.input.ornament` | hoc | `isDark: boolean`、`isSending: boolean`、`maxed: boolean`、`contextUsageRatio?: number`（当前会话上下文用量占比(范围 `[0, 1]`，…)） | 包裹输入舱的装饰层（如液态玻璃气泡） |
+| `conversation.input.popoverShell` | hoc | `kind: 'command' \| 'agent' \| 'effort' \| 'access' \| 'plus' \| 'usageTip'` | 输入区弹出浮层与提示外壳（快捷指令/权限档位/加号菜单/用量提示等独立材质隔离点） |
+| `conversation.message.bubble` | hoc | `message: ChatMessage`、`isDark: boolean`、`hasImages: boolean`、`hasDocuments: boolean`、`hasAttachments?: boolean`、`hasText: boolean` | 用户提问气泡外壳（hoc 装饰点：插件可包裹而不必重画气泡） |
+| `conversation.sidebar.surface` | single | `isCollapsed: boolean`、`isDark: boolean` | 侧栏表面容器 |
+| `shell.titlebar` | single | — | 桌面端标题栏表面 |
+| `conversation.process.panel` | single | `messageId: string \| number`、`isExploring: boolean` | 过程面板容器 |
+| `settings.general.item` | list | `isDark: boolean` | 设置页「常规」Tab 内的单行偏好扩展点 |
+| `shell.overlay` | list | — | 应用顶层浮层（容器默认 pointer-events: none，仅交互元素开启 pointer-events-auto） |
+
+**消息与任务**（`legacySlots.ts`，21 个）
+
+| 槽位 | kind | owner props | 说明 |
+| --- | --- | --- | --- |
+| `app.background.surface` | single | — | — |
+| `app.background.media` | single | — | — |
+| `conversation.input.contextUsage` | single | `isDark: boolean`、`contextUsageText: string`（已格式化的人读文本(形如 `12.3% · 24…)）、`contextUsageTip: string`（浮层文案，**永不为空**）、`hasUsage: boolean`（是否已采集到用量：false 时环只该画空底轨，…）、`contextRingDash: string`（环形进度的 stroke-dasharray 值…）、`tooltipVisible: boolean`（悬浮浮层是否显示） | 上下文用量指示器插槽：**零回调**的纯展示边界（对应 ChatInputArea 1537–1573） |
+| `conversation.input.modelSelector` | single | `isDark: boolean`、`models: ModelConfig[]`、`selectedModelId?: string \| number`、`drivenModel: ChatInputDrivenModel \| null`、`onUpdateModel: (modelId: string \| number) => void`（唯一模型变更入口(内部 `emit('updat…)）、`onOpenSettingsTab: (tab: string) => void`（「去改预设」的唯一入口(内部 `emit('op…)）、`onOpenModelEditor: () => void`（「打开模型编辑器」的唯一入口(内部 `emit(…)） | 模型选择器插槽（对应 **1575–1632 整段**） |
+| `conversation.input.sendButton` | single | `isSending: boolean`、`armed: boolean`（`!!isSending \|\| canSend`…）、`isDark: boolean`、`onSend: () => void`（唯一发送/停止入口） | 发送/停止按钮插槽（对应 1657–1683 的 SlingButton 整体） |
+| `conversation.message.body` | single | `message: ChatMessage`（消息本体：渲染器需要 content / isT…）、`isDark: boolean`、`isThinking: boolean`（= `message.isThinking &&…） | 正文插槽 props：只给「渲染正文所必需」的 3 项，不含组件内部状态 |
+| `conversation.message.actions` | single | `message: ChatMessage`（渲染器注册在宿主级(不是每个 item 一份)，…）、`isDark: boolean`、`isMessageCompleted: boolean`（操作区的时机值(外层 v-if 已由组件裁决，这…)）、`execStatusMeta: ChatMessageExecStatusMeta \| null`、`showExecutionMeta: boolean`、`tokenUsage: TokenInfo \| null`、`turn: ChatTurn \| null`（组尾所属轮次：默认实现要把它透给 TokenUs…）、`displayDuration: string`、`displayTime: string`、`copied: boolean`、`copyContent: () => void`（复制行为的**唯一**执行入口）、`copyText: (text: string) => void`（复制任意文本到剪贴板的**唯一**宿主动作）、`onBranch: () => void`（从这里分叉：把该组轮次及之前的历史复制成新的独立…）、`canBranch: boolean`（能否分叉：轮次快照未到或当前正在生成时为 fal…）、`branchTitle: string`（分叉按钮的 title：禁用时说明为什么不能点） | 操作区插槽 props：10 个只读字段 + 1 个回调（共 11 项），全部来自组件内已有的 computed，消费者… |
+| `conversation.message.userBody` | single | `message: ChatMessage`、`isDark: boolean`、`parsedText: string`、`documents: PastedDocument[]`、`attachments?: MessageAttachment[]`、`imageUrls: string[]`、`displayTime: string`、`copied: boolean`、`canResend: boolean`、`resendTitle: string`、`copyContent: () => void`、`onResendUnsent: () => void`、`onEditResend: () => void`、`onPreviewImage: (url: string, index: number) => void`、`onPreviewDocument: (doc: PastedDocument) => void` | 用户消息气泡插槽 props |
+| `conversation.message.item` | single | `message: ChatMessage`、`taskRecipientName?: string`、`subSessions?: SubSessionVO[]`、`sessionId?: string \| number`、`isDark?: boolean`、`turn?: ChatTurn \| null`、`isGroupTail?: boolean`、`isLastAssistant?: boolean`、`isSending?: boolean`、`canResend?: boolean`、`dockPendingInteractionCards?: boolean`、`onSelectSubSession: (id: string \| number) => void`、`onResendUnsent: (messageId: string) => void`、`onEditResend: (message: ChatMessage) => void` | 消息列表项整行插槽 props（在 ChatMessageList 中替换整行 ChatMessageItem） |
+| `conversation.process.thought` | single | `item: ImageProcessItem`、`isDark: boolean`、`isRunningTurn: boolean`、`isMessageComplete?: boolean`、`messageIsSuspended: boolean`、`scroll: ThinkingScrollApi` | 过程区思考步骤插槽 props |
+| `conversation.process.tool` | single | `item: ImageProcessItem`、`isDark: boolean`、`sessionId?: string \| number`、`fileEdits?: ChatMessage['fileEdits']` | 过程区工具调用插槽 props |
+| `interaction.approvalCard` | single | `promptCard: PromptCardData`、`sessionId?: string \| number`、`isDark?: boolean`、`docked?: boolean`（是否停靠在底部输入区上方的 Dock 容器内(扩…)） | 审批卡片 / 计划卡片插槽统一 props（默认实现 ApprovalCard / PlanCard 与扩展实现共用） |
+| `interaction.planCard` | single | `promptCard: PromptCardData`、`sessionId?: string \| number`、`isDark?: boolean`、`docked?: boolean`（是否停靠在底部输入区上方的 Dock 容器内(扩…)） | 审批卡片 / 计划卡片插槽统一 props（默认实现 ApprovalCard / PlanCard 与扩展实现共用） |
+| `interaction.choiceGroup` | single | `entries: PromptCardEntry[]`、`responseId: string`、`expectedCount: number`、`isDark?: boolean`、`docked?: boolean` | 选择卡片组插槽统一 props（默认实现 ChoiceQuestionGroup 与扩展实现共用） |
+| `sidebar.workspaceTree` | single | `groups: SidebarGroupNode[]`、`activeSessionId: string \| null`、`isCollapsed: boolean`、`isDark: boolean`、`sessionLimit: number`（每组可见条数上限(= `SESSION_VISI…)）、`editingSessionId: string \| null`（当前处于行内重命名编辑态的会话 id）、`actions: SidebarTreeActions` → `onSelectSession: (id: string) => void`、`onSelectWorkspace: (workspace: WorkspaceVO \| null) => void`、`onToggleGroup: (groupKey: string) => void`、`onToggleMore: (groupKey: string) => void`（「展开显示 / 收起」：对应伪条目 `more-…）、`onStartEdit: (id: string) => void`（进入行内重命名编辑态(组件内 `editingS…)）、`onRenameSession: (id: string, name: string) => void`（提交重命名(内部 `emit('renameSe…)）、`onDeleteSession: (id: string) => void`、`onTogglePin: (id: string) => void`（置顶 / 取消置顶(子会话没有入口：它跟随所属根…)）、`onNewSession: (workspaceId?: string \| number \| null) => void`、`onNewWorkspace: () => void`、`onDeleteWorkspace: (id: string \| number) => void` | `workspaceTree` 插槽 props：6 个只读状态 + 1 个行为入口集合 |
+| `sidebar.footer` | single | `isCollapsed: boolean`、`isDark: boolean`、`onOpenSettings: () => void`（内部 `emit('openSettings')…） | `sidebarFooter` 插槽 props：0 状态耦合，只给主题/折叠态与入口回调 |
+| `taskProgress.backgroundPanel` | single | `feed: BackgroundTasksState`、`isDark?: boolean`、`embedded?: boolean`、`expanded?: boolean` | 后台任务胶囊与面板插槽统一 props |
+| `taskProgress.checklistPanel` | single | `feed: ChecklistState`、`expanded: boolean`、`executing: boolean`、`isDark?: boolean` | 任务清单胶囊与面板插槽统一 props |
+| `taskProgress.teamCollabPanel` | single | `members: SubSessionItem[]`、`activeSubId?: string \| number \| null`、`expanded?: boolean`、`isDark?: boolean` | 团队协作胶囊与成员浮层插槽统一 props |
+| `taskProgress.pendingQueuePanel` | single | `pendingQueue: PendingChatQueueState`、`isDark?: boolean`、`onEdit?: (entry: PendingTaskEntry) => void`、`onRestore?: (entry: PendingTaskEntry) => void` | 待发送队列（pendingChat）面板插槽统一 props |
+| `conversation.chat.node` | chain | `item: ImageProcessItem`、`ctx: RendererContext` | — |
+
+**预览面板**（`previewPanelSlots.ts`，7 个）
+
+| 槽位 | kind | owner props | 说明 |
+| --- | --- | --- | --- |
+| `preview.panel.content` | chain | `PreviewPanelContentOwner` | 预览面板内容区（chain：插件按 `select` 抢占渲染，未命中回落宿主内置视图） |
+| `preview.tab.icon` | keyed | `PreviewPanelTabIconOwner` | 标签条图标（keyed：按标签类型分派，未命中回落宿主内置图标） |
+| `preview.panel.topbarActions` | list | `PreviewPanelTopbarOwner` | 面板顶栏扩展动作（list） |
+| `preview.panel.fileActions` | list | `PreviewPanelFileActionsOwner` | 文件工具栏扩展动作（list） |
+| `preview.tab.contextMenu` | list | `PreviewPanelTabMenuOwner` | 标签右键菜单扩展行（list）：排在宿主内置四项之后 |
+| `preview.panel.overlay` | list | `PreviewPanelOverlayOwner` | 面板常驻层（list）：内容区之外始终挂载的一层，插件用它保住跨标签的编辑态 |
+| `preview.newTab.cards` | list | `PreviewNewTabCardOwner` | 新标签页卡片（list）：插件在这里放自己的入口卡片 |
+
+**设置与模型**（`settingsAndModelSlots.ts`，18 个）
+
+| 槽位 | kind | owner props | 说明 |
+| --- | --- | --- | --- |
+| `settings.modal.shell` | single | `isDark: boolean`、`activeTab: string`、`panelClass: string` | 设置弹窗外层面板容器（承载背景材质与圆角边框） |
+| `settings.modal.header` | single | `activeTab: string`、`isDark: boolean` | 设置弹窗顶栏 |
+| `settings.modal.nav` | single | `activeTab: string`、`isDark: boolean` | 设置弹窗左侧导航栏 |
+| `settings.tab.profile` | single | `isDark: boolean` | 「用户资料」设置页 |
+| `settings.tab.general` | single | `isDark: boolean` | 「常规」设置页 |
+| `settings.tab.personalization` | single | `isDark: boolean` | 「个性设置」设置页 |
+| `settings.tab.plugins` | single | `isDark: boolean` | 「插件」设置页 |
+| `settings.tab.models` | single | `isDark: boolean` | 「模型」设置页 |
+| `settings.tab.compaction` | single | `isDark: boolean` | 「上下文压缩」设置页 |
+| `settings.tab.agents` | single | `isDark: boolean` | 「智能体」设置页 |
+| `settings.tab.teams` | single | `isDark: boolean` | 「团队」设置页 |
+| `settings.tab.mcp` | single | `isDark: boolean` | 「MCP」设置页 |
+| `settings.tab.data` | single | `isDark: boolean` | 「数据管理」设置页 |
+| `settings.tab.security` | single | `isDark: boolean` | 「安全」设置页 |
+| `settings.tab.remote` | single | `isDark: boolean` | 「远程接入」设置页 |
+| `settings.tab.about` | single | `isDark: boolean` | 「关于」设置页 |
+| `model.list.view` | single | `isDark: boolean`、`total: number` | 独立模型列表视图 |
+| `model.form.view` | single | `isDark: boolean`、`isEdit: boolean` | 独立模型新建/编辑表单视图 |
+
+**统计与停靠**（`statsAndShellSlots.ts`，4 个）
+
+| 槽位 | kind | owner props | 说明 |
+| --- | --- | --- | --- |
+| `stats.activity.heatmap` | single | `compact: boolean`、`showSummary: boolean` | 活动热力图面板 |
+| `stats.token.usageBar` | single | `loading: boolean`、`title: string \| undefined` | 累计用量统计条 |
+| `chat.tokenAudit.panel` | single | `open: boolean`、`sessionId: string \| number \| undefined` | 用量审计浮动面板 |
+| `taskProgress.dock` | single | `isDark: boolean`、`backgroundVisible: boolean`、`checklistVisible: boolean`、`teamVisible?: boolean` | 任务进度停靠栏整行容器 |
+
+<!-- slot-table:end -->
+
+人工补遗（生成表表达不了的判断）：
+
+- `app.background.surface` / `app.background.media` 是壁纸的历史出口，**别在这里抢**：壁纸只走
+  `contributes.canvasImage` 偏好通道（§9），按插件 id 记所有权。
+- 侧栏的**会话行**没有组件槽位：只有 `data-slot="session-row"` 锚点可挂样式（§11.3）。
+  要换整行组件得提需求加槽位。
+- `chain` 槽位（`conversation.chat.node` / `preview.panel.content`）的 `select` 必须是纯函数并返回稳定值：
+  每次新建对象会让组件反复重挂（§6.1）。
+- `single` / `hoc` 组件拿到的是**只读 props**：想改数量或状态走 `ctx.*` 的正式入口，别想从 props 反写。
+
+### 6.3.1 侧栏两个槽位的落点
+
+字段看 §6.3 的生成表，这张表只说表里写不下的位置语义（宿主 `components/chat/Sidebar.vue`）：
+
+| 槽位 | 落在哪 |
 | --- | --- |
-| `conversation.header.bar` | `{sessionId, title, isDark}` |
-| `conversation.welcome.view` | `{isDark}` |
-| `conversation.input.attachmentRail` | `{count, maxImages}` |
-| `conversation.input.plusMenu` | `{isDark, isPlanMode}` |
-| `conversation.input.accessMenu` | `{isDark, accessMode, envType}` |
-| `conversation.input.effort` | `ChatInputEffortSlotProps`（`types/chatInputSlots.ts`），受控：档位与开合归宿主 |
-| `conversation.process.segment` | `{visible, isDark, sessionId}` |
-| `conversation.turn.fileChangeCard` | `{sessionId, isDark, count}` |
-| `conversation.workspace.fileTree` | `{sessionId, activePath}` |
-| `conversation.workspace.modal` | `{isOpen, isDark}` |
-
-**结构点**（`structureSlots.ts`）
-
-| 槽位 | kind | owner props |
-| --- | --- | --- |
-| `conversation.input.shell` | single | `{isDark, isSending, maxed}` 输入舱外壳（默认 `BorderGlow`） |
-| `conversation.input.ornament` | hoc | 同上，包裹输入舱 |
-| `conversation.input.popoverShell` | hoc | `{kind: 'command'\|'agent'\|'effort'\|'access'\|'plus'\|'usageTip'}` |
-| `conversation.message.bubble` | hoc | `ChatMessageUserBubbleSlotProps`，包一层做玻璃/光晕/角标 |
-| `conversation.sidebar.surface` | single | `{isCollapsed, isDark}` 整个侧栏表面 |
-| `shell.titlebar` | single | `{}` 桌面端标题栏 |
-| `conversation.process.panel` | single | `{messageId, isExploring}` |
-| `settings.general.item` | list | `{isDark}`，设置「常规」页里追加单行偏好 |
-| `shell.overlay` | list | `{}` 应用顶层浮层（外层 `pointer-events: none`，交互元素自己开 `auto`） |
-
-**消息与任务**（`legacySlots.ts`，除末行全 `single`，owner 类型都在 `frontend/src/types/*Slots.ts`）
-
-| 槽位 | owner 类型 |
-| --- | --- |
-| `app.background.surface` / `app.background.media` | `{}`（壁纸只走 §11 的偏好通道，别在这里抢） |
-| `conversation.input.contextUsage` / `.modelSelector` / `.sendButton` | `ChatInput*SlotProps` |
-| `conversation.message.body` / `.actions` / `.userBody` / `.item` | `ChatMessage*SlotProps` |
-| `conversation.process.thought` / `.tool` | `ProcessThoughtSlotProps` / `ProcessToolSlotProps` |
-| `interaction.approvalCard` / `.planCard` / `.choiceGroup` | `InteractionCardSlotProps` / `ChoiceGroupSlotProps` |
-| `sidebar.workspaceTree` / `sidebar.footer` | `SidebarTreeSlotProps` / `SidebarFooterSlotProps`，字段与落点见 §6.3.1 |
-| `taskProgress.backgroundPanel` / `.checklistPanel` / `.teamCollabPanel` / `.pendingQueuePanel` | `*PanelSlotProps` |
-| `conversation.chat.node`（**chain**） | `{item, ctx}` + `matched`，过程区渲染器链 |
-
-> 侧栏的**会话行**没有组件槽位：只有 `data-slot="session-row"` 锚点可挂样式（§11.3）。要换整行组件得提需求加槽位。
-
-**预览面板**（`previewPanelSlots.ts`，kind 各不同，不能用 `declareSingleSlots` 批量）
-
-| 槽位 | kind | 用途 |
-| --- | --- | --- |
-| `preview.panel.content` | chain | 内容区抢渲染，未命中回落宿主内置视图 |
-| `preview.tab.icon` | keyed | 按标签类型换图标（`entryKey` = 标签 kind） |
-| `preview.panel.topbarActions` | list | 面板顶栏动作 |
-| `preview.panel.fileActions` | list | 文件工具栏动作 |
-| `preview.tab.contextMenu` | list | 标签右键菜单（排在宿主内置四项之后） |
-| `preview.panel.overlay` | list | 常驻层：跨标签保住编辑态（内容区只渲染激活标签） |
-| `preview.newTab.cards` | list | 新标签页入口卡片 |
-
-**设置与模型**（`settingsAndModelSlots.ts`，全 `single`）
-
-| 槽位 | owner props |
-| --- | --- |
-| `settings.modal.shell` | `{isDark, activeTab, panelClass}` 整个设置弹窗容器 |
-| `settings.modal.header` / `.nav` | `{activeTab, isDark}` |
-| `settings.tab.profile` / `.general` / `.personalization` / `.plugins` / `.models` / `.compaction` / `.agents` / `.teams` / `.mcp` / `.data` / `.security` / `.about` | `{isDark}`（12 个内置 Tab 逐页可替） |
-| `model.list.view` / `model.form.view` | `{isDark, total}` / `{isDark, isEdit}` |
-
-**统计与停靠**（`statsAndShellSlots.ts`，全 `single`）
-
-| 槽位 | owner props |
-| --- | --- |
-| `stats.activity.heatmap` | `{compact, showSummary}` |
-| `stats.token.usageBar` | `{loading, title}` |
-| `chat.tokenAudit.panel` | `{open, sessionId}` |
-| `taskProgress.dock` | `{isDark, backgroundVisible, checklistVisible, teamVisible?}` |
-
-### 6.3.1 侧栏两个槽位的字段与落点
-
-宿主 `components/chat/Sidebar.vue`，契约类型 `types/sidebarSlots.ts`。侧栏是换得最勤的两块之一，
-字段摊在这里，省得为了一个字段名去翻源码：
-
-| 槽位 | owner props | 落在哪 |
-| --- | --- | --- |
-| `sidebar.workspaceTree` | `groups: SidebarGroupNode[]`、`activeSessionId: string \| null`、`isCollapsed: boolean`、`isDark: boolean`、`sessionLimit: number`（每组可见条数上限，当前 5）、`editingSessionId: string \| null`（正处在行内重命名态的会话 id，据此避免抢焦点）、`actions` 行为集合（`onTogglePin` / `onNewSession` / `onNewWorkspace` / `onDeleteWorkspace` …） | 侧栏主体滚动区（外层 `flex-1 overflow-y-auto`）：撑满剩余高度，内容超出由它滚 |
-| `sidebar.footer` | `isCollapsed: boolean`、`isDark: boolean`、`onOpenSettings: () => void` | 侧栏底部固定条（`[data-slot="sidebar-footer-bar"]`，`p-3 border-t shrink-0`）：在滚动区**之外**，高度由内容撑、不随列表滚走 |
+| `sidebar.workspaceTree` | 侧栏主体滚动区（外层 `flex-1 overflow-y-auto`）：撑满剩余高度，内容超出由它滚 |
+| `sidebar.footer` | 侧栏底部固定条（`[data-slot="sidebar-footer-bar"]`，`p-3 border-t shrink-0`）：在滚动区**之外**，高度由内容撑、不随列表滚走 |
 
 两条实践结论：
 
@@ -730,11 +776,16 @@ deps/
 ## 14. 命令与验收
 
 ```bat
-cd /d D:\Code\LingXi\frontend
-npm run plugins:build          :: 构建全部插件
-npm run plugins:check          :: 只跑产物契约
-npm run plugins:build:check    :: 构建 + 契约（提交前必跑）
+cd frontend                       :: 仓库根下的前端目录
+npm run plugins:build             :: 构建全部插件
+npm run plugins:check             :: 只跑产物契约
+npm run plugins:build:check       :: 构建 + 契约（提交前必跑）
+npm run plugins:docs              :: 重写 §6.3 的槽位总表
+npm run plugins:docs:check        :: 校验槽位表是否落后于 `SlotMap` / props 接口
 ```
+
+槽位表不是手写的：改了 `src/extensions/points/*.ts` 或 `src/types/*Slots.ts` 就必须重跑 `plugins:docs`，
+`plugins:docs:check` 会在表与契约不一致时报错（适合挂在提交前）。
 
 插件单测（每个插件一份，文件名 `tests/<插件名>Plugin.test.ts`）是**唯一**能守住「产物真的能被宿主装上并回收」的看守：
 视觉基线场景不加载第三方插件，`visual:components:check` 对插件是空条件，不要拿它当插件验收。
@@ -766,6 +817,28 @@ npm run plugins:pack        :: 内部先跑 plugins:build:check，再从源码�
 `extraResources` 从 `../plugins-dist/builtin` 取 `*.zip`（外部分发包输出到 `../plugins-dist/market`）—— 少一步 plugins:pack，打出来的包一个内置插件都没有，
 而所有闸门照样全绿。`release.yml` 在 electron-builder 之前显式跑它并核对 zip 非空；
 `tests/pluginReleasePipeline.test.cjs` 守着这条链（含每个 `app:build*` 都必须经过 plugins:pack）。
+
+### 14.1 没有源码仓库时能做什么
+
+上面那些命令属于**宿主源码仓**：`npm`、`vite`、`tsx`、门禁脚本都装在那个仓里，
+拿到的是安装包、手边只有 `%APPDATA%\LingXi\plugins` 的场景下，它们一条也跑不了。边界是这样的：
+
+| 要做的事 | 仓库内 | 只有安装包 |
+| --- | --- | --- |
+| 写插件 | `src/*.ts` + `*.module.css`，构建出 `dist/` | 只能手写单文件 `index.js`（§1 兼容路线），入口 `frontend.main = "index.js"` |
+| 样式隔离 | 构建期 CSS Modules 哈希 + C-3 门禁 | 自己 `ctx.styles.add(css, {scoped: true})`：**不含锚点的选择器会直接抛错**（运行时保障） |
+| 产物契约 C-1…C-8 | `npm run plugins:check` | **没有**。等价自查：单文件 ESM、无 `import` / `require()` / `import()`、JS ≤ 5MB、CSS ≤ 1MB、无 `!important`、无 `--lx-*` 声明、`url()` 只用 `data:` 或 `#fragment` |
+| 插件单测 | `tests/<插件>Plugin.test.ts` | **没有**。装进客户端手点一遍，控制台看 `[pluginHost]` 前缀日志（§15.2） |
+| 打内置 zip | `npm run plugins:pack` | **没有**。内置身份由宿主打包流程授予，用户装进去的永远是第三方插件 |
+| 槽位与 owner props | `src/extensions/points/*.ts` + `src/types/*Slots.ts` | 本文档 §6.3 的生成表就是它们的直接投影，字段全在里面，**不需要源码** |
+
+所以「必须有源码仓库」这件事只对**随包内置插件**成立（它要求 `dist/` 产物过 C-1…C-8 且由 CI 从源码重建）。
+第三方插件永远能用手写单文件做出来，代价是没有构建期门禁兜底，质量靠 §3.3 的自觉和 §15.2 的错误面板。
+
+**无仓库时最容易踩的一条**：`ctx.styles.add(css, {scoped: true})` 只校验「每条选择器含 `[data-slot]` 或
+`[data-lx-region]`」；锚点名字写错（比如写出宿主根本没有的 `[data-slot="sidebar-footerr"]`）照样过校验，
+样式只是静默不生效 —— 这是「装了插件一点反应也没有」的头号原因。锚点清单以 §11.3 为准，
+排查时在 DevTools 里 `document.querySelector('[data-slot="..."]')` 先确认节点存不存在。
 
 ---
 

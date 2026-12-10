@@ -14,6 +14,8 @@
     "plugins:check": "node scripts/check-plugin-bundles.mjs",
     "plugins:pack": "npm run plugins:build:check && node scripts/pack-plugins.mjs",
     "plugins:build:check": "npm run plugins:build && npm run plugins:check",
+    "plugins:docs": "node scripts/gen-plugin-slots-doc.mjs",
+    "plugins:docs:check": "node scripts/gen-plugin-slots-doc.mjs --check",
     "gate:theme": "node scripts/check-theme-equivalence.mjs",
     "gate:theme:build": "npm run build && node scripts/check-theme-equivalence.mjs",
     "gate:theme:static": "node scripts/check-theme-equivalence.mjs --static-only",
