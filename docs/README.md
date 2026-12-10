@@ -35,6 +35,7 @@
 | 让它自己定时跑起来要注意什么 | [定时任务机制](scheduled-task-mechanism.md) |
 | 在文件里对某几行提意见怎么变成一次请求 | [行评论送审机制](line-comment-review.md) |
 | 手机能不能远程连上来、凭什么判定它被允许 | [远程接入机制](remote-access-mechanism.md) |
+| 换台机器怎么把模型、智能体和密钥带过去 | [配置迁移机制](profile-package-mechanism.md) |
 
 ## 篇目
 
@@ -67,6 +68,7 @@
 - [定时任务机制](scheduled-task-mechanism.md) — 无人值守周期执行，为什么不挂审批。
 - [行评论送审机制](line-comment-review.md) — 对代码行区间提意见，怎么变成针对性的请求。
 - [远程接入机制](remote-access-mechanism.md) — 手机端凭什么被允许连进来、凭证怎么交付、怎么撤销。
+- [配置迁移机制](profile-package-mechanism.md) — 口令加密的配置包怎么带走私有设置、为什么没有服务端也没有找回。
 
 ## 维护约定
 
