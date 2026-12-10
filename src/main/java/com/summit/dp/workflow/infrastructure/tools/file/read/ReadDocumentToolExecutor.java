@@ -1,5 +1,6 @@
 package com.summit.dp.workflow.infrastructure.tools.file.read;
 
+import com.summit.core.agent.Image;
 import com.summit.core.anno.Tool;
 import com.summit.core.anno.type.IntegerValue;
 import com.summit.core.anno.type.ObjectValue;
@@ -12,6 +13,7 @@ import com.summit.core.runtime.workspace.Workspace;
 import com.summit.core.tool.ConcurrentPolicy;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
+import com.summit.core.tool.ToolImage;
 import com.summit.core.tool.ToolResultType;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.sandbox_security.application.FileRuleMatcher;
@@ -34,6 +36,7 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -57,7 +60,7 @@ import java.util.Map;
             + "or `attachmentId` (an uploaded session attachment ID from the user message). "
             + "For PDF files, read by page range using `startPage` (1-based, default 1) and optional `endPage`: "
             + "`mode=\"text\"` (default) extracts paginated plain text, while `mode=\"images\"` renders pages as images "
-            + "into the next turn (requires a vision-capable model; use for scanned pages, figures, or complex layouts). "
+            + "that travel with this tool round (requires a vision-capable model; use for scanned pages, figures, or complex layouts). "
             + "Legacy OLE2 formats (.doc, .ppt, .xls) are not supported (ask the user to re-save as .docx/.pptx/.xlsx). "
             + "For line-numbered reading of plain text files, prefer read_file.",
     parameters = @ObjectValue(
@@ -78,7 +81,7 @@ import java.util.Map;
                 integerValue = @IntegerValue(minimum = 1))),
             @ToolProperty(key = "mode", value = @Value(
                 type = ValueType.STRING,
-                description = "PDF only: `text` (default) extracts paginated plain text; `images` renders pages as images for the next turn (requires vision model)",
+                description = "PDF only: `text` (default) extracts paginated plain text; `images` renders pages as images that travel with this tool round (requires vision model)",
                 stringValue = @StringValue(enums = {"text", "images"})))
         }),
     concurrentPolicy = ConcurrentPolicy.READ_ONLY,
@@ -284,13 +287,18 @@ public class ReadDocumentToolExecutor implements PathFileToolExecutor {
         receipt.append("已将《").append(target.displayName()).append("》第 ")
                 .append(rendered.startPage()).append("-").append(rendered.endPage())
                 .append(" 页（共 ").append(rendered.totalPages())
-                .append(" 页）渲染为图片，将在下一轮注入上下文。");
+                .append(" 页）渲染为图片，随本次结果一并送达模型。");
         if (rendered.endPage() < rendered.totalPages()) {
             receipt.append("\n[提示: 后续还有第 ").append(rendered.endPage() + 1)
                     .append("-").append(rendered.totalPages()).append(" 页，可继续分页读取]");
         }
         return ToolExecuteResult.success(receipt.toString(), ToolResultType.NORMAL,
-                Map.of("images", List.copyOf(imageEntries)));
+                        Map.of("images", List.copyOf(imageEntries)))
+                .withImages(rendered.pages().stream()
+                        .map(page -> ToolImage.of(
+                                Image.from(Base64.getEncoder().encodeToString(page.data()), page.mimeType()),
+                                page.label()))
+                        .toList());
     }
 
     private static @Nullable String trimToNull(@Nullable String value) {

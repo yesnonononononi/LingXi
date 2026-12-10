@@ -85,6 +85,12 @@ class GenerateImageToolExecutorTest {
         assertEquals(95,mapper.valueToTree(result.getToolMetaData().get(GenerateImageInterceptor.USAGE)).path("totalTokens").asInt());
         verify(imageModel).generate("A red sailboat with a white sail", new ImageGenerationOptions("1024x1024", null, 1));
         assertEquals("1024x1024", receipt.path("size").asText());
+        // 生成的图也走图片通道：模型不用再 read_image 一次就能描述画面。
+        assertEquals(1, result.getImages().size());
+        assertEquals("生成的art/boat.png", result.getImages().getFirst().caption());
+        assertEquals("image/png", result.getImages().getFirst().image().getMimeType());
+        assertEquals(Base64.getEncoder().encodeToString(png()),
+                result.getImages().getFirst().image().getBase64Data());
         verify(providers).create(argThat(config -> config.getMaxRetries()==0));
     }
 

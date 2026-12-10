@@ -44,6 +44,8 @@ public record RuntimeModel(ModelConfig config, boolean vision) {
         boolean stream = settings == null || settings.streamChat();
         ModelConfig.ModelConfigBuilder builder = ModelConfig.builder().baseUrl(baseUrl).apiKey(apiKey)
                 .modelName(modelName).provider(provider).stream(stream).returnThinking(true).sendThinking(true)
+                // 视觉能力与工具闸门同源：模型配置里写明，框架侧注入与 read_image 的 fail-fast 判据一致。
+                .supportsVision(vision)
                 .reuseModelForCompaction(!imageModel)
                 // 请求级配置会独立创建客户端，超时必须显式继承，避免落回 SDK 默认值。
                 .timeout(imageModel ? Duration.ofMinutes(5) : timeout);

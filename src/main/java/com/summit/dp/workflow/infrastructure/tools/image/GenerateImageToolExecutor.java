@@ -27,6 +27,7 @@ import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -44,7 +45,7 @@ import java.util.Map;
                 + "prompt 必须完整自洽，path 使用相对路径。size、quality、count 均可不传：默认尺寸沿用模型配置，"
                 + "未配置尺寸时为 1024x1024；默认质量沿用模型配置，未配置则由服务端决定；每次固定一张。"
                 + "本地只校验参数格式，模型不支持的尺寸或质量由工具返回服务端错误信息。调用有次数上限，失败也占次数。"
-                + "回复时用 ![图片描述](previewUrl) 展示结果，需要查看像素时使用 read_image。",
+                + "生成的图片随本次工具结果一并送达模型，可直接描述画面；需要重新查看像素时使用 read_image。",
         parameters = @ObjectValue(properties = {
                 @ToolProperty(key = "prompt", value = @Value(type = ValueType.STRING, description = "完整、自洽的生图提示词。")),
                 @ToolProperty(key = "path", value = @Value(type = ValueType.STRING, description = "相对于工作区的新图片路径，扩展名为 .png、.jpg 或 .jpeg，不覆盖已有文件。")),
@@ -107,11 +108,19 @@ public class GenerateImageToolExecutor implements PathFileToolExecutor {
             metadata.put("generatedImage", Map.of("path", target.relativePath(), "previewUrl", url, "bytes", bytes.length));
             return ToolExecuteResult.success(mapper.writeValueAsString(Map.of("ok", true, "path", target.relativePath(),
                     "previewUrl", url, "bytes", bytes.length, "modelName", quota.config().getModelName(), "size", options.size(),
-                    "note", "在回复中使用 ![图片描述](previewUrl) 展示生成结果；工作区文件已保存。")), ToolResultType.NORMAL, Map.copyOf(metadata));
+                    "note", "图片随本次结果一并送达模型，可直接描述画面；文件已保存到工作区。")), ToolResultType.NORMAL, Map.copyOf(metadata))
+                    .withImages(List.of(ToolImage.of(Image.from(Base64.getEncoder().encodeToString(bytes),
+                            mimeTypeOf(bytes)), "生成的" + target.relativePath())));
         } catch (Exception error) {
             if (error instanceof InterruptedException) Thread.currentThread().interrupt();
             return ToolExecuteResult.err("生图失败: " + error.getMessage(), ToolResultType.NORMAL, Map.copyOf(metadata));
         }
+    }
+
+    /** 以字节为准判定 MIME：扩展名与真实格式不一致时（如把 jpg 存成 .png），注入照样正确。 */
+    private static String mimeTypeOf(byte[] bytes) {
+        ImageFormat detected = ImageFormat.detect(bytes);
+        return detected == null ? ImageFormat.PNG.mimeType() : detected.mimeType();
     }
 
     private JsonNode arguments(ToolExecution execution) throws Exception {

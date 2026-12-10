@@ -3,6 +3,7 @@ package com.summit.dp.workflow.infrastructure.tools.image;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.summit.core.agent.Image;
 import com.summit.core.anno.Tool;
 import com.summit.core.anno.type.ObjectValue;
 import com.summit.core.anno.type.ToolProperty;
@@ -27,16 +28,18 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.util.Base64;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
- * {@code read_image}：把一张图规整、落盘，并把图像元数据交给注入拦截器。
+ * {@code read_image}：把一张图规整、落盘，并把图像随工具回执交给模型。
  *
  * <p>路径边界跟随会话权限档位：完全访问档可读工作区外图片，其余档位只认工作区内路径。</p>
  *
- * <p>工具本身不返回像素 —— 工具回执是纯文本。图像由 {@code ImageInjectionInterceptor}
- * 在下一轮模型调用前作为一条用户消息注入。</p>
+ * <p>像素只能走用户侧消息（任何厂商都不允许工具消息带图），所以工具把图挂在回执的图片通道上，
+ * 由框架在本轮工具批次结束后作为一条运行时用户消息注入，并统一处理张数预算、去重与降级说明。</p>
  */
 @Slf4j
 @Component
@@ -46,8 +49,8 @@ import java.util.Map;
     executor = ReadImageToolExecutor.class,
     description = """
         Load one image from the workspace into your context so you can actually see it.
-        The pixels are not inside this result: you get image metadata now, and the image itself
-        arrives as a separate user message on your next turn, still within this same task.
+        The image travels with this tool round: the pixels follow the text result as a separate
+        user-side message right after it, so you can describe what you see on your next turn.
         Images consume model input tokens.
         Only PNG/JPEG/GIF/BMP are accepted.
         """,
@@ -106,7 +109,11 @@ public class ReadImageToolExecutor implements PathFileToolExecutor {
         return ToolExecuteResult.success(
                 receipt(displayPath, stored.cached(), stored.normalized()),
                 ToolResultType.NORMAL,
-                metadata(stored.cached(), stored.normalized(), displayPath));
+                metadata(stored.cached(), stored.normalized(), displayPath))
+                .withImages(List.of(ToolImage.of(
+                        Image.from(Base64.getEncoder().encodeToString(stored.normalized().data()),
+                                stored.normalized().mimeType()),
+                        caption(displayPath, stored.normalized()))));
     }
 
     private String requestedPath(ToolExecution toolExecution) {
@@ -225,8 +232,13 @@ public class ReadImageToolExecutor implements PathFileToolExecutor {
         image.put("width", normalized.width());
         image.put("height", normalized.height());
         image.put("bytes", normalized.data().length);
-        root.put("note", "图像将在下一轮按图片窗口保留，已移出窗口的图可重新读取");
+        root.put("note", "图像随本次结果一并送达模型；移出图片窗口后可重新读取");
         return root.toString();
+    }
+
+    /** 注入说明里唯一的文字依据：模型看不到图注，就看不出这张图对应哪个文件。 */
+    private static String caption(String displayPath, ImageNormalizer.NormalizedImage normalized) {
+        return displayPath + "（" + normalized.width() + "×" + normalized.height() + "）";
     }
 
     private Map<String, Object> metadata(ImageCacheDirectory.CachedImage cached,

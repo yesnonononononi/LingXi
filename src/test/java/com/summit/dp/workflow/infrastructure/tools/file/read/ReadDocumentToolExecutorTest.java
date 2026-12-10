@@ -220,6 +220,13 @@ class ReadDocumentToolExecutorTest {
         Object images = imgRes.getToolMetaData().get("images");
         assertInstanceOf(List.class, images);
         assertEquals(2, ((List<?>) images).size());
+        // 每页都得作为图片送出去，且图注能指回具体页码。
+        assertEquals(2, imgRes.getImages().size());
+        assertTrue(imgRes.getImages().get(0).caption().endsWith("第 1 页"), imgRes.getImages().get(0).caption());
+        assertTrue(imgRes.getImages().get(1).caption().endsWith("第 2 页"), imgRes.getImages().get(1).caption());
+        assertTrue(imgRes.getImages().getFirst().image().getMimeType().startsWith("image/"),
+                imgRes.getImages().getFirst().image().getMimeType());
+        assertFalse(imgRes.getImages().getFirst().image().getBase64Data().isBlank());
         // 非法 mode 必须显式报错，不能静默降级成 text 让调用方以为按图读过了。
         ToolExecuteResult illegalMode = tool.execute(ToolExecution.builder()
                 .attributes(Map.of(ExecutionAttributes.SESSION_ID, "88", ExecutionAttributes.MODEL_VISION, true))

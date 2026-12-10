@@ -7,6 +7,7 @@ import com.summit.core.runtime.workspace.WorkspaceBridge;
 import com.summit.core.runtime.workspace.WorkspaceFiles;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
+import com.summit.core.tool.ToolImage;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ReadImageRequest;
@@ -26,6 +27,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -155,6 +157,13 @@ class ReadImageToolExecutorTest {
         String imageId = receipt.at("/images/0/imageId").asText();
         Path cached = dataDir.resolve("images").resolve(String.valueOf(SESSION_ID)).resolve(imageId + ".png");
         assertTrue(Files.isRegularFile(cached), () -> "缓存文件不存在: " + cached);
+        // 像素必须真的挂在回执的图片通道上：模型能否看图全压在这一条断言上。
+        assertEquals(1, result.getImages().size());
+        ToolImage sent = result.getImages().getFirst();
+        assertEquals("shot.png（64×48）", sent.caption());
+        assertEquals("image/png", sent.image().getMimeType());
+        assertEquals(Base64.getEncoder().encodeToString(Files.readAllBytes(cached)),
+                sent.image().getBase64Data(), "回执里的像素必须与缓存同一份，否则模型看到的不是读到的");
     }
 
     @Test

@@ -88,7 +88,7 @@ public class PdfDocumentReader {
             boolean sparse) {
     }
 
-    /** 单页渲染并写入缓存后的图片元数据。 */
+    /** 单页渲染并写入缓存后的图片元数据；{@code data} 是同一份字节，供工具直接随回执带出去。 */
     public record RenderedPage(
             int page,
             String imageId,
@@ -97,7 +97,8 @@ public class PdfDocumentReader {
             int width,
             int height,
             int bytes,
-            String label) {
+            String label,
+            byte[] data) {
     }
 
     /** PDF 图片分页渲染结果。 */
@@ -228,7 +229,8 @@ public class PdfDocumentReader {
                             normalized.width(),
                             normalized.height(),
                             normalized.data().length,
-                            safeLabel + " 第 " + page + " 页"));
+                            safeLabel + " 第 " + page + " 页",
+                            normalized.data()));
                 }
                 return new PdfImageResult(totalPages, window.start(), window.end(), pages);
             }

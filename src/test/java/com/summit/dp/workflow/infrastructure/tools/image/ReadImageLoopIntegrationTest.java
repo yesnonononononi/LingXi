@@ -130,7 +130,7 @@ class ReadImageLoopIntegrationTest {
                         .workspace(new LocalWorkspace("test", workspaceRoot.toString())).runtimeEventPublisher(events)
                         .toolExecutionManager(tools).runtimeBoundaryChecker(budget).usage(usage)
                         .loopInterceptorProcessor(new DefaultLoopInterceptorProcessor(List.of(
-                                new DefaultLoopInterceptor(), new ImageInjectionInterceptor(cache))))
+                                new DefaultLoopInterceptor())))
                         .invoker(new DefaultChatModelInvoker(model)).build();
                 assertEquals(LoopResult.Status.COMPLETED, new AgentLoopStepRunner(context)
                         .run(execution, new ExecutionControlSignal(execution.getId())).status());
