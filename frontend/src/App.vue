@@ -87,6 +87,13 @@ html:has(.lx-chat-shell) body {
   height: 100%;
 }
 
+/* 聊天页自带一条横跨全屏的顶栏（ChatTopBar），Web 端没有桌面壳也要按同一高度让位：
+   顶栏高度、侧栏与主区的让位都读这个变量，缺了它只有 Web 端会「顶栏压住第一行」。
+   桌面壳内两处同值，不冲突。 */
+.lx-chat-shell {
+  --lx-titlebar-height: 36px;
+}
+
 .desktop-content {
   flex: 1;
   min-height: 0;
@@ -103,31 +110,26 @@ html:has(.lx-chat-shell) body {
   overflow-y: hidden;
 }
 
-/* 聊天页自己让位，容器别再替它让一次：聊天页各列各自决定条带怎么处理（侧栏让开整列，
-   右侧面板表面铺到窗口顶），只有内容退开 36px。其它页面（/models 等）没有这种整列表面，
-   继续由 .desktop-content 统一让位。 */
+/* 聊天页自己让位，容器别再替它让一次：聊天页各列各自处理条带（表面铺满整列到窗口顶，
+   内容退开 36px），其它页面（/models 等）没有这种整列表面，继续由 .desktop-content 统一让位。 */
 .desktop-content:has(> .lx-chat-shell) {
   padding-top: 0;
 }
 
 /* 顶部标题栏条带让位：在「有表面」的列上用它，表面（背景/边框/虚化）照旧铺满整列到窗口顶，
-   内容整体退到条带下方。没有表面的列同样用它让内容退开，条带里露出画布/壁纸。
+   内容整体退到条带下方。表面层不要另搞一个「从条带下沿开始」的下沿偏移：那会在列内造一道横缝，
+   与条带表面的虚化/透明度叠成两层，侧栏的面板边界看起来就被顶栏截了一段。
+   没有表面的列同样用它让内容退开，条带里露出画布/壁纸。
    列内绝对定位元素不会跟着退，必须自己用 calc(var(--lx-titlebar-height, 0px) + 原偏移) 抬高。 */
 .lx-titlebar-inset {
   padding-top: var(--lx-titlebar-height, 0px);
 }
 
-/* 标题栏条带本身的高度：有内容要落在条带里（如侧栏的 Logo 行）就用它，别在组件里再写一遍
-   36px。浮层与流内行都靠它对齐 --lx-titlebar-height，条带高度一改，两边同时跟着走。
+/* 标题栏条带本身的高度：条带表面与顶栏控件条都用它，别在组件里再写一遍 36px。
+   浮层与流内行都靠它对齐 --lx-titlebar-height，条带高度一改，两边同时跟着走。
    Web 端没有桌面壳、变量不存在，回落 auto —— 那儿根本没有条带，行高交给内容自然撑开。 */
 .lx-titlebar-band {
   height: var(--lx-titlebar-height, auto);
-}
-
-/* 表面层的下沿：从条带底部开始铺。absolute 定位的表面层用它 + inset-x-0/bottom-0 定尺寸，
-   这样条带里保持纯透明、露壁纸，玻璃底只出现在内容区。 */
-.lx-titlebar-offset-top {
-  top: var(--lx-titlebar-height, 0px);
 }
 
 .desktop-shell .min-h-dvh {

@@ -53,7 +53,11 @@ const context = vm.createContext({
     if (name === 'electron') return {
       ...electron,
       BrowserWindow: WindowStub,
-      ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
+      ipcMain: {
+        handle: (name, handler) => handlers.set(name, handler),
+        // main.cjs 在模块顶层就挂了几个 ipcMain.on 的推送通道（插件 MCP 回调等），桩要撑住它们
+        on() {},
+      },
       app: appStub,
     };
     if (name === './backend.cjs') return {};
@@ -106,7 +110,8 @@ electron.app.whenReady().then(async () => {
       const content = document.querySelector('.desktop-content');
       const shell = document.querySelector('.lx-chat-shell');
       const sidebar = document.querySelector('[data-slot="sidebar"]');
-      const band = sidebar?.querySelector('.lx-titlebar-band') ?? null;
+      const sidebarSurface = sidebar?.firstElementChild ?? null;
+      const topBar = document.querySelector('.lx-chat-top-bar');
       const chatHeader = document.querySelector('[data-testid="chat-header-bar"]');
       let controls = null;
       try {
@@ -125,9 +130,12 @@ electron.app.whenReady().then(async () => {
         shellTop: top(shell),
         sidebarTop: top(sidebar),
         sidebarPaddingTop: sidebar ? getComputedStyle(sidebar).paddingTop : null,
-        // 侧栏靠内部的条带行（.lx-titlebar-band）让开窗口按钮，不再靠整列 padding-top
-        bandTop: top(sidebar?.querySelector('.lx-titlebar-band') ?? null),
-        bandHeight: band ? Math.round(band.getBoundingClientRect().height) : null,
+        // 侧栏靠内部内容的条带让位（.lx-titlebar-inset）让开窗口按钮，整列不吃 padding-top
+        bandTop: top(topBar),
+        bandHeight: topBar ? Math.round(topBar.getBoundingClientRect().height) : null,
+        // 顶栏不自铺表面：条带的玻璃归占用该区域的列，顶栏刷一整条会盖掉侧栏在那儿的面板边界
+        bandBackground: topBar ? getComputedStyle(topBar).backgroundColor : null,
+        sidebarSurfaceTop: top(sidebarSurface),
         chatHeaderTop: top(chatHeader),
         controlsTop: controls ? Math.round(controls.y) : null,
         controlsHeight: controls ? Math.round(controls.height) : null,
@@ -141,10 +149,13 @@ electron.app.whenReady().then(async () => {
     assert.equal(state.contentPaddingTop, '0px');
     // 侧栏表面铺到窗口顶，只有内部内容退到条带下方
     assert.equal(state.sidebarTop, 0);
-    // 让位由条带行提供（整列不再吃 padding-top）：条带贴着窗口顶，而且正好一条带高
+    // 让位由列内内容提供（整列不吃 padding-top）：顶栏贴着窗口顶，而且正好一条带高
     assert.equal(state.sidebarPaddingTop, '0px');
     assert.equal(state.bandTop, 0);
     assert.equal(state.bandHeight, 36);
+    // 侧栏表面铺满整列（含条带）：它的右缘面板边界从窗口顶贯通到底，不在条带里被截断
+    assert.equal(state.sidebarSurfaceTop, 0);
+    assert.equal(state.bandBackground, 'rgba(0, 0, 0, 0)');
     // 会话顶栏让开标题栏带：否则右端的用量审计入口会被窗口按钮压住、点击落到拖动区
     assert.ok(state.chatHeaderTop !== null, '聊天页顶栏没渲染，无法验证顶部让位');
     assert.equal(state.chatHeaderTop, 36);

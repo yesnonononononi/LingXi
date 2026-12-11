@@ -18,9 +18,6 @@ import SidebarFooterBar from './SidebarFooterBar.vue';
 import {useTheme} from '../../composables/useTheme';
 import {t} from '../../i18n';
 import CollapseTransition from '../common/CollapseTransition.vue';
-import AppMenuBar from '../common/AppMenuBar.vue';
-import {buildMenuBarGroups} from '../common/appMenuBar';
-import {quitApp, relaunchApp, reloadPage} from '../../utils/platform';
 import {useSessionGrouping} from '../../composables/sidebar/useSessionGrouping';
 import {SESSION_VISIBLE_LIMIT, useSessionVisibility} from '../../composables/sidebar/useSessionVisibility';
 import {useWorkspaceExpansion} from '../../composables/sidebar/useWorkspaceExpansion';
@@ -53,7 +50,6 @@ const emit = defineEmits<{
   (e: 'selectWorkspace', workspace: WorkspaceVO | null): void;
   (e: 'newWorkspace'): void;
   (e: 'deleteWorkspace', id: string | number): void;
-  (e: 'toggleCollapse'): void;
   (e: 'openSettings'): void;
   (e: 'openSettingsTab', tab: string): void;
   (e: 'openModels'): void;
@@ -374,22 +370,9 @@ const footerSlotProps = computed<SidebarFooterSlotProps>(() => ({
 }));
 
 /**
- * 标题栏菜单条的分组（应用级动作，与会话列表无关）。
- *
- * <p>重启/退出走后端与主进程，本组件只发意图：Web 端没有这两个通道，
- * `relaunchApp` / `quitApp` 会返回 false，不做任何假动作。</p>
+ * 侧栏不再自带窗口 chrome（折叠按钮 + 应用菜单条已上移到横跨全屏的 `ChatTopBar`）：
+ * 收起到 64px 时菜单没地方放，位置也不该跟着侧栏宽度跑，所以整套入口归顶栏管。
  */
-const menuBarGroups = computed(() => buildMenuBarGroups({
-  sidebarCollapsed: props.isCollapsed,
-  isDark: isDark.value,
-  openSettings: () => emit('openSettings'),
-  openAbout: () => emit('openSettingsTab', 'about'),
-  toggleSidebar: () => emit('toggleCollapse'),
-  toggleTheme: () => emit('toggleTheme'),
-  reloadPage: () => void reloadPage(),
-  relaunch: () => void relaunchApp(),
-  quit: () => void quitApp()
-}));
 
 onMounted(() => {
   installClickOutside();
@@ -405,20 +388,20 @@ onBeforeUnmount(() => {
   <aside
     data-slot="sidebar"
     :class="[
-      // 整列从窗口顶开始排（条带行落在标题栏条带里），但**表面**让开条带：底色与虚化都在下面的
-      // 表面层上，从条带下沿起铺。条带那 36px 由 ChatView 的条带表面层统一铺，两边同款不叠加。
+      // 侧栏是整列贯通到窗口顶的独立面板：底色与虚化铺满整列（含标题栏条带那 36px），
+      // 条带里露出的就是侧栏自己的表面。顶栏只是没有表面的控件条，不替本列刷底色。
       'relative shrink-0 overflow-hidden transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] z-30 select-none',
       'h-full text-lx-primary-soft',
       isCollapsed ? 'w-16' : 'w-64'
     ]"
   >
-    <!-- 表面层：铺在整列背后，顶端从条带下沿开始（.lx-titlebar-offset-top）。
+    <!-- 表面层：铺满整列（inset-0，含标题栏条带），侧栏的右缘面板边界因此从窗口顶一路贯通到底。
          虚化必须挂在这一层，不能挂 aside —— backdrop-filter 会给 fixed 后代造包含块，
          挂在外层时任何 fixed 子元素都会以侧栏而非视口为原点错位。
          宽度靠 inset-x-0 跟随 aside 的宽度动画，不用自己再写一条过渡。 -->
     <div
       :class="[
-        'pointer-events-none absolute inset-x-0 bottom-0 transition-[background-color] duration-300 lx-titlebar-offset-top bg-lx-surface-sidebar'
+        'pointer-events-none absolute inset-0 transition-[background-color] duration-300 bg-lx-surface-sidebar'
       ]"
       :style="{
         backdropFilter: 'var(--lx-material-chrome-backdrop, blur(4px))',
@@ -428,34 +411,9 @@ onBeforeUnmount(() => {
     />
     <!-- 固定宽度画布：内容按目标宽度（展开 256px / 收起 64px）一次性排版，外层宽度动画只推进裁切窗口，杜绝展开瞬间文字折行挤压 -->
     <SlotOutlet name="conversation.sidebar.surface" kind="single" :owner="{ isCollapsed, isDark }">
-    <div :class="['relative h-full flex flex-col', isCollapsed ? 'w-16' : 'w-64']">
-    <!-- 标题栏条带行：只放展开 / 收起按钮，占原来 Logo 的位置（条带最左）。条带是窗口拖动区，
-         这一行保留 drag，按钮自己标 no-drag。 -->
-    <div class="shrink-0 px-3 flex items-center lx-titlebar-band" style="-webkit-app-region: drag;">
-      <!-- Collapse / Expand Icon Button [|] -->
-      <button
-        @click="emit('toggleCollapse')"
-        :title="t('chat.sidebar.toggleSidebar')"
-        style="-webkit-app-region: no-drag;"
-        :class="[
-          'p-1.5 rounded-lg transition-colors cursor-pointer',
-          isDark
-            ? 'hover:bg-lx-surface-hover text-lx-muted hover:text-lx-primary-soft'
-            : 'hover:bg-lx-surface-active/70 text-lx-muted hover:text-lx-primary',
-          isCollapsed ? 'mx-auto' : ''
-        ]"
-      >
-        <!-- Sidebar Panel Icon [|] -->
-        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-          <rect x="3" y="3" width="18" height="18" rx="2.5" stroke-width="1.8"/>
-          <line x1="9" y1="3" x2="9" y2="21" stroke-width="1.8"/>
-        </svg>
-      </button>
-
-      <!-- 标题栏菜单条：紧跟在折叠按钮右侧，与参考资料同样的「左上角菜单」位置。
-           收起态（64px）放不下文字页签，整块不渲染，条带里只剩折叠按钮。 -->
-      <AppMenuBar v-if="!isCollapsed" :groups="menuBarGroups" class="ml-1" />
-    </div>
+    <div :class="['relative h-full flex flex-col lx-titlebar-inset', isCollapsed ? 'w-16' : 'w-64']">
+    <!-- 本列内容从条带下沿起排（lx-titlebar-inset）：条带里那一行归顶栏所有，折叠按钮与
+         应用菜单都在 `ChatTopBar` 里，不随侧栏宽度移动。 -->
 
     <!-- Logo 行：内容区第一行（条带下方），左对齐，**纯展示**。
          它曾经整行都是新会话入口，现在入口下移到下方的两个整宽按钮，Logo 不再可点：

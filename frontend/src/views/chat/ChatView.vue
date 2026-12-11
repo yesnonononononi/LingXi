@@ -5,17 +5,15 @@
     <!-- 全局纯净背景层：已抽成可被插件替换的独立组件，明暗由 tokens.css 的变量自行切换 -->
     <ChatBackground />
 
-    <!-- 标题栏条带表面：与侧栏同款玻璃（同一个 --lx-surface-sidebar 令牌 + 同一条虚化变量），
-         条带不再透出壁纸，顶栏与侧栏在条带下沿接成一片。只在聊天页铺 —— 其它页面（/models 等）
-         的条带仍然露页面背景。虚化挂在自己身上，不借任何祖先（避免给 fixed 后代造包含块）；
-         pointer-events-none，拖动与点击照旧交给 DesktopTitleBar 和下面各列。 -->
-    <div
-      class="pointer-events-none absolute inset-x-0 top-0 z-0 lx-titlebar-band bg-lx-surface-sidebar"
-      :style="{
-        backdropFilter: 'var(--lx-material-chrome-backdrop, blur(4px))',
-        WebkitBackdropFilter: 'var(--lx-material-chrome-backdrop, blur(4px))',
-      }"
-      aria-hidden="true"
+    <!-- 顶栏：横跨整个窗口的窗口 chrome 条（折叠按钮 + 应用菜单），本身**不铺表面** ——
+         条带那 36px 的玻璃归占用该区域的列（侧栏铺满整列、主对话列铺自己的带上沿），
+         顶栏只把控件浮在上面，才不会盖掉侧栏在条带里那段面板边界。 -->
+    <ChatTopBar
+      :isCollapsed="isSidebarCollapsed"
+      @toggleCollapse="isSidebarCollapsed = !isSidebarCollapsed"
+      @openSettings="handleOpenSettings"
+      @openSettingsTab="handleOpenSettingsTab"
+      @toggleTheme="handleToggleTheme"
     />
 
 
@@ -37,7 +35,6 @@
       @selectWorkspace="handleSelectWorkspace"
       @newWorkspace="handleOpenNewWorkspace"
       @deleteWorkspace="handleDeleteWorkspace"
-      @toggleCollapse="isSidebarCollapsed = !isSidebarCollapsed"
       @openSettings="handleOpenSettings"
       @openSettingsTab="handleOpenSettingsTab"
       @openModels="handleOpenModels"
@@ -49,7 +46,7 @@
     <div class="relative z-10 flex-1 min-w-0 flex h-full overflow-hidden">
 
       <!-- 左侧：根会话工作区 (包含消息列表与底部输入框，被右侧子代理面板向左挤压)
-           整列让开顶部标题栏条带：本列没有表面，条带里露出的就是画布/壁纸。
+           本列自带条带表面（下面那个 absolute 层），内容则整体退到条带下方（lx-titlebar-inset）。
            外层负责弹性占位与溢出裁切，内层画布在预览最大化遮盖期间锁定当前宽度，避免列宽缩向 0px 时文本重排弄丢滚动高度。 -->
       <div ref="chatColumnRef" class="relative flex-1 min-w-0 h-full overflow-hidden">
       <div
@@ -57,6 +54,17 @@
         :class="lockedChatWidth > 0 ? 'shrink-0' : 'w-full'"
         :style="lockedChatWidth > 0 ? { width: `${lockedChatWidth}px` } : undefined"
       >
+        <!-- 条带表面：本列从窗口顶开始排，标题栏那 36px 由本列自己铺（与侧栏同款玻璃：同一个令牌 +
+             同一条虚化）。顶栏只是一个没表面的控件条：谁的列谁铺表面，侧栏的面板边界才不会被顶栏截断。
+             绝对定位不吃流内高度，下面的横条照旧从条带下沿（lx-titlebar-inset）起排。 -->
+        <div
+          class="pointer-events-none absolute inset-x-0 top-0 lx-titlebar-band bg-lx-surface-sidebar"
+          :style="{
+            backdropFilter: 'var(--lx-material-chrome-backdrop, blur(4px))',
+            WebkitBackdropFilter: 'var(--lx-material-chrome-backdrop, blur(4px))',
+          }"
+          aria-hidden="true"
+        />
 
         <!-- 上下文事实提示：贴本列左上角浮起（绝对定位，不占流内高度，横条与消息区不会因它跳动）。
              容器自身不吃点击（pointer-events-none），只有卡片吃，避免挡住底下的标题与入口。
@@ -681,6 +689,7 @@ import {useInstructionPredict} from '../../composables/useInstructionPredict';
 import {isCompletedTurnStatus} from '../../utils/turnStatus';
 import {useUserConfigStore} from '../../stores/userConfigStore';
 import Sidebar from '../../components/chat/Sidebar.vue';
+import ChatTopBar from '../../components/chat/ChatTopBar.vue';
 import type {SidebarTreeSlotProps} from '../../types/sidebarSlots';
 import {SIDEBAR_SLOTS_KEY} from '../../types/sidebarSlots';
 import SidebarWorkspaceTree from '../../components/chat/SidebarWorkspaceTree.vue';
