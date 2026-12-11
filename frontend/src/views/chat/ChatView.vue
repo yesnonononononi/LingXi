@@ -66,19 +66,19 @@
            本列没有表面，条带里露出的是聊天页那层全宽条带表面；内容退到条带下方（lx-titlebar-inset）。
            外层负责弹性占位与溢出裁切，内层画布在预览最大化遮盖期间锁定当前宽度，避免列宽缩向 0px 时文本重排弄丢滚动高度。 -->
       <div ref="chatColumnRef" class="relative flex-1 min-w-0 h-full overflow-hidden">
-      <!-- 固角垫片：条带与侧栏同色后，两者在聊天列左上角拼出一个硬 90° 直角（"尖尖的"那个尖端）。
-           这里补一块与条带同色、同虚化的小方块，右下角收圆（块宽 = 半径 ⇒ 正好一个四分之一圆），
-           侧栏色的色幅就顺着圆弧包住聊天列的角，看起来才是内容单元格的圆角，而不是一刀切。
-           位置挂在聊天列自己的左上角（left:0 就是侧栏右缘），侧栏开合时不用跟着算宽度；
-           侧栏收起时整列隐藏、聊天列顶到窗口左边，这块垫片就没有存在的理由（v-if 掉，
-           否则窗口最左会凭空多出一个圆角）。 -->
+      <!-- 内凹圆角：条带与侧栏同色后，两者在聊天列左上角拼成硬直角。这里补一块同色小方块，
+           用径向遮罩只留贴角那道月牙，侧栏色的边界就从直角变成圆弧，也就是内容区的圆角。
+           方向不能反：给四分之一圆色块（rounded-br）是把侧栏色凸进内容区，看着就是个尖角。
+           位置跟聊天列走（left:0 = 侧栏右缘），侧栏收起时不画。 -->
       <div
         v-if="!isSidebarCollapsed"
-        data-slot="chat-column-corner-fillet"
-        class="pointer-events-none absolute left-0 top-[var(--lx-titlebar-height,0px)] z-30 h-2 w-2 rounded-br-lg bg-lx-surface-sidebar"
+        data-slot="chat-column-corner-cove"
+        class="pointer-events-none absolute left-0 top-[var(--lx-titlebar-height,0px)] z-30 h-3 w-3 bg-lx-surface-sidebar"
         :style="{
           backdropFilter: 'var(--lx-material-chrome-backdrop, blur(4px))',
           WebkitBackdropFilter: 'var(--lx-material-chrome-backdrop, blur(4px))',
+          maskImage: 'radial-gradient(circle at 100% 100%, transparent 12px, #000 12px)',
+          WebkitMaskImage: 'radial-gradient(circle at 100% 100%, transparent 12px, #000 12px)',
         }"
         aria-hidden="true"
       />
