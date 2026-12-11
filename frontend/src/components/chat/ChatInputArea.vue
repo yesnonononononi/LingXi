@@ -50,6 +50,8 @@ import {draftImageUrl} from '../../services/draft';
 import {useSkillList} from '../../composables/useSkillList';
 import {isPromptOptimizationCommand, usePromptOptimization} from '../../composables/usePromptOptimization';
 import {useConfirm} from '../../composables/useConfirm';
+import {useDictation} from '../../composables/useDictation';
+import {toast} from '../../composables/useToast';
 import {isImageAvatar} from '../../utils/avatar';
 import PastedDocumentCard from './PastedDocumentCard.vue';
 import PastedDocumentPreviewModal from './PastedDocumentPreviewModal.vue';
@@ -301,10 +303,6 @@ const promptOptimization = usePromptOptimization(inputText, focusInput, (text: s
 });
 const { state: confirmationState, notice } = useConfirm();
 
-// ====== 语音听写 (Mic) 基础状态 ======
-let dictation = 0;
-const listening = ref(false);
-
 // 附件管理：列表里只有草稿图片引用，上传由宿主（草稿 composable）完成
 const { attachments, maxImages, maxInputChars, limitsLoading, limitsError, attachmentError, canAttach,
   loadLimits, addImages, removeImage, clearImages, applyDraftImages, toRefs } = useChatImageAttachments({
@@ -393,6 +391,18 @@ const processImageFiles = async (files: File[]): Promise<(DraftImageRef | null)[
 const writeInputText = (text: string) => {
   inputText.value = text;
 };
+
+// ====== 语音听写 (Mic)：引擎不可用时用 toast 明说，不静默复位 ======
+const {listening, toggle: toggleListen} = useDictation({
+  onText: (text: string) => {
+    const input = inputRef.value;
+    const start = input?.selectionStart ?? inputText.value.length;
+    const end = input?.selectionEnd ?? start;
+    writeInputText(inputText.value.slice(0, start) + text + inputText.value.slice(end));
+    focusInput();
+  },
+  onUnavailable: (message: string) => toast(message, 'danger'),
+});
 
 /** 收起斜杠指令 / Agent / Skill / 文件引用四层浮层（只动浮层，绝不触碰输入文本）。 */
 const closeCommandLayer = () => {
@@ -1449,71 +1459,6 @@ const handleClickOutside = (event: MouseEvent) => {
   }
 };
 
-// ====== 语音听写 (Mic) 支撑 ======
-const hasDictate = computed(() => {
-  if (typeof window === 'undefined') return false;
-  const win = window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown };
-  return !!(win.SpeechRecognition || win.webkitSpeechRecognition);
-});
-
-const toggleListen = () => {
-  const win = window as unknown as {
-    SpeechRecognition?: new () => SpeechRecognitionInstance;
-    webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
-  };
-  const SpeechRecognitionCtor = win.SpeechRecognition || win.webkitSpeechRecognition;
-  if (!SpeechRecognitionCtor) return;
-
-  if (listening.value) {
-    dictation += 1;
-    listening.value = false;
-    return;
-  }
-
-  const seq = ++dictation;
-  listening.value = true;
-  try {
-    const recognition = new SpeechRecognitionCtor();
-    recognition.lang = 'zh-CN';
-    recognition.continuous = false;
-    recognition.interimResults = false;
-    recognition.onresult = (e: SpeechRecognitionEventInstance) => {
-      if (seq !== dictation) return;
-      const text = e.results?.[0]?.[0]?.transcript;
-      if (text) {
-        const input = inputRef.value;
-        const start = input?.selectionStart ?? inputText.value.length;
-        const end = input?.selectionEnd ?? start;
-        writeInputText(inputText.value.slice(0, start) + text + inputText.value.slice(end));
-      }
-      listening.value = false;
-      focusInput();
-    };
-    recognition.onerror = () => {
-      if (seq === dictation) listening.value = false;
-    };
-    recognition.onend = () => {
-      if (seq === dictation) listening.value = false;
-    };
-    recognition.start();
-  } catch {
-    listening.value = false;
-  }
-};
-
-type SpeechRecognitionEventInstance = {
-  results: { [index: number]: { [index: number]: { transcript: string } } };
-};
-type SpeechRecognitionInstance = {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  onresult: ((e: SpeechRecognitionEventInstance) => void) | null;
-  onerror: (() => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-};
-
 // ====== Send 按钮与 Vue Bits SlingButton 状态映射 ======
 const canSend = computed(() => {
   if (props.reasoningEffortPending) return false;
@@ -1602,7 +1547,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   inputDisposed = true;
   document.removeEventListener('mousedown', handleClickOutside);
-  dictation += 1;
   clearImageAttachments();
   clearPastedDocuments();
   fileMention.clearFiles();
@@ -2638,10 +2582,9 @@ defineExpose({
 
           <!-- 语音录入 (Mic) 按钮 -->
           <button
-            v-if="hasDictate"
             type="button"
             :class="ICON_BTN"
-                        :aria-label="listening ? t('chat.input.stopRecording') : t('chat.input.voiceInput')"
+            :aria-label="listening ? t('chat.input.stopRecording') : t('chat.input.voiceInput')"
             :aria-pressed="listening"
             :data-on="listening ? '' : undefined"
             :title="t('chat.input.voiceInput')"

@@ -3,6 +3,7 @@ import {onBeforeUnmount, onMounted, provide} from 'vue'
 import {useApplicationSessionStore} from './stores/applicationSessionStore'
 import ConfirmModal from './components/common/ConfirmModal.vue'
 import ContextMenu from './components/common/ContextMenu.vue'
+import ToastHost from './components/common/ToastHost.vue'
 import AskAiPopover from './components/chat/AskAiPopover.vue'
 import DesktopTitleBar from './components/common/DesktopTitleBar.vue'
 import SlotOutlet from './extensions/slots/SlotOutlet.vue'
@@ -54,6 +55,8 @@ onBeforeUnmount(() => {
     </div>
     <ConfirmModal />
     <ContextMenu />
+    <!-- 轻提示层全局唯一：任何组件 toast() 都渲染到这一处 -->
+    <ToastHost />
     <!-- 问 AI 浮层是全站唯一的一份：聊天正文、文件预览行菜单都打同一个状态 -->
     <AskAiPopover />
   </div>
