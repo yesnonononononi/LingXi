@@ -165,6 +165,10 @@ if (fs.existsSync(runtimeDir)) {
 const jlinkArgs = [
   '--add-modules',
   allModules ? 'ALL-MODULE-PATH' : MODULES.join(','),
+  // jdk.localedata 实测占 10.7 MB，装的是全世界所有地区的日期/数字/货币格式。
+  // 本项目只需要中文与英文两套（启动参数固定 -Duser.language=zh -Duser.country=CN），
+  // 用 --include-locales 只裁出这几份，其余全部丢弃。
+  '--include-locales=zh,en',
   '--strip-debug',
   '--no-header-files',
   '--no-man-pages',

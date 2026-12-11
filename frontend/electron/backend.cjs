@@ -154,11 +154,25 @@ async function start({ frontendRoot, isPackaged, executablePath, resourcesPath, 
     '-Dfile.encoding=UTF-8',
     '-Duser.language=zh',
     '-Duser.country=CN',
-    '-Xms128m',
-    // 改成文件检查点后实测过：512 MiB 堆下整条会话链路的峰值只有 96–128 MiB
-    // （检查点正文流式写文件、不再把整份 JSON 读进堆）。这里给到 1 GiB 是为留足余量，
-    // 同时覆盖非检查点负载（多图消息、大工具输出）的瞬时峰值。
-    '-Xmx1024m',
+    // 堆参数按实测定，不是拍脑袋：运行中的实例 
+    // 显式 GC 后存活集只有 141.8 MB（app.jar 本身 1020 个类 + o200k 词表 + H2 页缓存）。
+    // 历史上 1 GiB 是为了绕开「Execution 正文整段存 H2」造成的 OOM，
+    // 改成文件检查点后那个峰值已经不存在，继续按 1 GiB 留额等于白占内存。
+    '-Xms64m',
+    '-Xmx512m',
+    // 实测常驻 127 个线程（Tomcat/MyBatis 解析池/ForkJoin/GC），默认 1 MB 栈白白保留 127 MB，
+    // 业务链路没有深递归，512 KB 足够。
+    '-Xss512k',
+    // Metaspace 实测 118 MB committed，不设上限时 reserved 会标到 1 GiB。
+    '-XX:MaxMetaspaceSize=192m',
+    // code cache 默认 ReservedCodeCacheSize=240 MB（分段后 122+122+7.6），对本应用过大。
+    '-XX:ReservedCodeCacheSize=96m',
+    // G1 默认只在新对象分配有压力时才回收，实测跑几小时后堆 used 438 MB、committed 567 MB，
+    // 而真实存活只 142 MB——剩下 296 MB 是挂着不还的垃圾。
+    // 下面三个参数让它空闲时主动 GC 并把空闲区还给操作系统。
+    '-XX:G1PeriodicGCInterval=30000',
+    '-XX:MinHeapFreeRatio=10',
+    '-XX:MaxHeapFreeRatio=40',
     '-jar',
     layout.jar,
     `--server.port=${backendPort}`,

@@ -132,13 +132,23 @@
             <artifactId>hutool-all</artifactId>
             <version>5.8.42</version>
         </dependency>
+        <!--
+          Lombok 只做编译期注解处理，运行期一个类都用不到：default scope 会让它被打进
+          BOOT-INF/lib（实测 1.9 MB）。显式声明 provided 才能不进包。
+        -->
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
+            <scope>provided</scope>
         </dependency>
+        <!--
+          只要 OpenAPI 文档（/v3/api-docs），不要 swagger-ui 那套前端静态资源：
+          starter-webmvc-ui 会额外拉进 swagger-ui 与 webjars（实测 2.98 MB），
+          而本项目是本地桌面应用，该页面在运行期没有使用场景。
+        -->
         <dependency>
             <groupId>org.springdoc</groupId>
-            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <artifactId>springdoc-openapi-starter-webmvc-api</artifactId>
             <version>2.8.5</version>
         </dependency>
         <dependency>
@@ -195,6 +205,19 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+                <configuration>
+                    <!--
+                      repackage 只排除 system scope，provided 照样进 BOOT-INF/lib，
+                      所以 lombok 光写 scope=provided 没用（实测仍在包里，1.94 MB）。
+                      注解处理器不需要出现在运行包里，这里显式排掉。
+                    -->
+                    <excludes>
+                        <exclude>
+                            <groupId>org.projectlombok</groupId>
+                            <artifactId>lombok</artifactId>
+                        </exclude>
+                    </excludes>
+                </configuration>
             </plugin>
             <!--
               单元测试：版本继承 Spring Boot parent 的 pluginManagement（不写死版本），
