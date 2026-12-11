@@ -121,16 +121,6 @@ export function useChatWorkspace(options: ChatWorkspaceOptions) {
     }
   };
 
-  const handleQuickStart = async () => {
-    if (localWorkspaces.value.length > 0) {
-      const result = await switchWorkspaceTo(localWorkspaces.value[0].id ?? null);
-      if (!result.ok) void notice(result.message);
-      return;
-    }
-    // 没有项目时引导创建：桌面端优先唤起原生选择器，否则唤起新建弹窗
-    await handleOpenNewWorkspace();
-  };
-
   /** 切换选中的模型：写全局配置（乐观更新，失败由 store 回滚）。 */
   const handleUpdateModel = (modelId: string | number) => {
     const id = toServerId(modelId);
@@ -214,7 +204,6 @@ export function useChatWorkspace(options: ChatWorkspaceOptions) {
     handleSaveWorkspace,
     handleOpenNewWorkspace,
     handleDeleteWorkspace,
-    handleQuickStart,
     handleUpdateModel,
     handleOpenSettings,
     handleOpenModels,

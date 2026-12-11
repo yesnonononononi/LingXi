@@ -459,7 +459,6 @@
               @openTeamModal="handleOpenTeamModal"
               @selectWorkspace="handleSelectWorkspace"
               @newProject="handleOpenNewWorkspace"
-              @quickStart="handleQuickStart"
               @clearCurrentSession="handleClearCurrentSession"
               @exportSession="handleExportSession"
               @openSettings="handleOpenSettings"
@@ -1229,7 +1228,6 @@ const {
   decideToolCall,
   answerChoices,
   handleSelectPrompt,
-  handleQuickStart,
   handleLoadMoreHistory,
   handleRetryLoadMoreHistory,
   handleRetrySessionLoad,

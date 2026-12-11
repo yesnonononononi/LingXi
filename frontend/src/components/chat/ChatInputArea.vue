@@ -200,7 +200,6 @@ const emit = defineEmits<{
   (e: 'updateAgent', agentId: string | number | null): void;
   (e: 'selectWorkspace', workspace: WorkspaceVO | null): void;
   (e: 'newProject'): void;
-  (e: 'quickStart'): void;
   (e: 'clearCurrentSession'): void;
   (e: 'exportSession'): void;
   (e: 'openSettings'): void;
@@ -2107,7 +2106,6 @@ defineExpose({
         :isDark="isDark"
         @selectWorkspace="(ws) => emit('selectWorkspace', ws)"
         @newProject="emit('newProject')"
-        @quickStart="emit('quickStart')"
         @openChange="(open) => isProjectDropdownOpen = open"
       />
     </div>

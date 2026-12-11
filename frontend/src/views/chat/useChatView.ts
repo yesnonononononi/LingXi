@@ -1462,7 +1462,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     handleOpenNewWorkspace: workspace.handleOpenNewWorkspace,
     handleSaveWorkspace: workspace.handleSaveWorkspace,
     handleDeleteWorkspace: workspace.handleDeleteWorkspace,
-    handleQuickStart: workspace.handleQuickStart,
     // 团队与配置
     handleOpenTeamModal,
     handleTeamCreated,

@@ -16,7 +16,6 @@ const isDark = computed(() => props.isDark ?? themeIsDark.value);
 const emit = defineEmits<{
   (e: 'selectWorkspace', workspace: WorkspaceVO | null): void;
   (e: 'newProject'): void;
-  (e: 'quickStart'): void;
   (e: 'openChange', isOpen: boolean): void;
 }>();
 
@@ -32,7 +31,7 @@ const currentWorkspace = computed(() => {
 });
 
 const currentWorkspaceName = computed(() => {
-  return currentWorkspace.value?.name || (props.selectedWorkspaceId ? String(props.selectedWorkspaceId) : 'No Project');
+  return currentWorkspace.value?.name || (props.selectedWorkspaceId ? String(props.selectedWorkspaceId) : t('chat.project.noProject'));
 });
 
 const toggleDropdown = () => {
@@ -52,11 +51,6 @@ const handleSelectNoProject = () => {
 const handleNewProject = () => {
   isOpen.value = false;
   emit('newProject');
-};
-
-const handleQuickStart = () => {
-  isOpen.value = false;
-  emit('quickStart');
 };
 
 const handleClickOutside = (event: MouseEvent) => {
@@ -186,7 +180,7 @@ onBeforeUnmount(() => {
       <!-- Divider 1 -->
       <div :class="['h-px my-1 mx-1', isDark ? 'bg-lx-surface-hover' : 'bg-lx-surface-sunken']"></div>
 
-      <!-- 2. Action Items: New Project & Quick Start -->
+      <!-- 2. Action Item: New Project -->
       <div class="space-y-0.5 px-0.5">
         <!-- New Project -->
         <div
@@ -199,22 +193,7 @@ onBeforeUnmount(() => {
           <svg class="w-4 h-4 text-lx-muted shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 13h6m-3-3v6m-9 1V7a2 2 0 012-2h6l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
           </svg>
-          <span>New Project</span>
-        </div>
-
-        <!-- Quick Start -->
-        <div
-          @click="handleQuickStart"
-          :class="[
-            'flex items-center gap-2 px-2.5 py-1.5 rounded-xl cursor-pointer text-xs transition-colors',
-            isDark ? 'hover:bg-lx-surface-hover text-lx-tertiary hover:text-lx-primary' : 'hover:bg-lx-surface-sunken/70 text-lx-secondary hover:text-lx-primary'
-          ]"
-        >
-          <svg class="w-4 h-4 text-lx-muted shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M14 11l3 3m0 0l-3 3m3-3H9" />
-          </svg>
-          <span>Quick Start</span>
+          <span>{{ t('chat.project.newProject') }}</span>
         </div>
       </div>
 
@@ -235,7 +214,7 @@ onBeforeUnmount(() => {
           <svg class="w-4 h-4 text-lx-muted shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
           </svg>
-          <span>No Project</span>
+          <span>{{ t('chat.project.noProject') }}</span>
         </div>
       </div>
     </div>

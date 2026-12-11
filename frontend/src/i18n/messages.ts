@@ -1413,6 +1413,8 @@ export const messages: MessageSchema = {
       },
       project: {
         selectTip: '选择项目 / 工作空间',
+        newProject: '新建项目',
+        noProject: '不使用项目',
       },
       delegated: {
         received: '@{name}，你有一条待处理任务，请查收',
@@ -3588,6 +3590,8 @@ export const messages: MessageSchema = {
       },
       project: {
         selectTip: 'Select project / workspace',
+        newProject: 'New Project',
+        noProject: 'No Project',
       },
       delegated: {
         received: '@{name}, you have a task awaiting your attention',
