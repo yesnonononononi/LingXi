@@ -3,9 +3,9 @@
  *
  * 八个用例，重点钉住三件最容易被"优化"掉的事：
  *   1. **isDefaultTree 身份判断的两条路径**（用例 2 / 用例 3）：注册「默认实现本身」必须与不注册
- *      逐字等价（走 24 项内部 props）；注册第三方组件必须只拿到对外 7 项契约。身份判断一旦失效，
- *      注册默认实现会静默退化成 7 项、行为漂移且不报错 —— 那是最贵的 bug，所以两边都要正面钉。
- *   2. **7 项契约边界**（用例 3 的键集合断言）：替换实现拿不到 groups 之外的任何内部状态，
+ *      逐字等价（走 24 项内部 props）；注册第三方组件必须只拿到对外 6 项契约。身份判断一旦失效，
+ *      注册默认实现会静默退化成 6 项、行为漂移且不报错 —— 那是最贵的 bug，所以两边都要正面钉。
+ *   2. **6 项契约边界**（用例 3 的键集合断言）：替换实现拿不到 groups 之外的任何内部状态，
  *      哪怕只多塞一个 `branchedMenuItems` 也算契约变宽。
  *   3. **死事件不进契约**（用例 6）：`onOpenModels` / `onToggleTheme` 是 Sidebar 声明但全文 0 处
  *      emit 的死事件（D-1），不得出现在 `SidebarFooterSlotProps` 里 —— 用类型源文件文本 + 运行时
@@ -200,8 +200,7 @@ const TreeProbe = {
         'data-probe-history-sessions': String(historyGroup ? historyGroup.sessions.length : -1),
         'data-probe-first-sessions': String(groups[0] ? groups[0].sessions.length : -1),
         'data-probe-limit': String(attrs.sessionLimit),
-        'data-probe-active': String(attrs.activeSessionId),
-        'data-probe-collapsed': String(!!attrs.isCollapsed)
+        'data-probe-active': String(attrs.activeSessionId)
       }, [
         'probe-tree',
         h('button', { type: 'button', 'data-probe-action': 'select', onClick: () => actions.onSelectSession('s1') }, 'p-select'),
@@ -219,8 +218,7 @@ const FooterProbe = {
       const keys = Object.keys(attrs).sort();
       return h('div', {
         'data-slot-probe': 'footer',
-        'data-slot-probe-keys': keys.join(','),
-        'data-probe-collapsed': String(!!attrs.isCollapsed)
+        'data-slot-probe-keys': keys.join(',')
       }, [
         'probe-footer',
         h('button', { type: 'button', 'data-probe-action': 'settings', onClick: () => attrs.onOpenSettings() }, 'p-settings')
@@ -234,7 +232,7 @@ const SCENARIOS = {
   default: { provide: undefined },
   // 2. 注册"默认实现本身"：必须与用例 1 逐字等价（内部 24 项 props 分支）
   registeredDefault: { provide: { workspaceTree: ${defaultTreeIdentifier} } },
-  // 3. 注册第三方组件：只应拿到对外 7 项契约
+  // 3. 注册第三方组件：只应拿到对外 6 项契约
   treeProbe: { provide: { workspaceTree: TreeProbe } },
   // 4. 空对象注册：字段全缺省 ⇒ 仍走默认实现
   empty: { provide: {} },
@@ -261,14 +259,6 @@ const PRESETS = {
     activeSessionId: 's1',
     activeWorkspaceId: '1',
     isCollapsed: false,
-    isDark: false
-  },
-  collapsed: {
-    sessions: SESSIONS,
-    workspaces: WORKSPACES,
-    activeSessionId: 's1',
-    activeWorkspaceId: '1',
-    isCollapsed: true,
     isDark: false
   }
 };
@@ -460,10 +450,10 @@ app.whenReady().then(async () => {
     const sidebarSource = await fs.readFile(sidebarPath, 'utf8');
     const treeFields = treeContractFields(typesSource).sort();
     const footerFields = footerContractFields(typesSource).sort();
-    assert.deepEqual(treeFields, ['actions', 'activeSessionId', 'editingSessionId', 'groups', 'isCollapsed', 'isDark', 'sessionLimit'],
-      `SidebarTreeSlotProps 应为 7 项，实际 ${JSON.stringify(treeFields)}`);
-    assert.deepEqual(footerFields, ['isCollapsed', 'isDark', 'onOpenSettings'],
-      `SidebarFooterSlotProps 应为 3 项，实际 ${JSON.stringify(footerFields)}`);
+    assert.deepEqual(treeFields, ['actions', 'activeSessionId', 'editingSessionId', 'groups', 'isDark', 'sessionLimit'],
+      `SidebarTreeSlotProps 应为 6 项，实际 ${JSON.stringify(treeFields)}`);
+    assert.deepEqual(footerFields, ['isDark', 'onOpenSettings'],
+      `SidebarFooterSlotProps 应为 2 项，实际 ${JSON.stringify(footerFields)}`);
 
     window = new BrowserWindow({
       width: 1200, height: 800, show: false,
@@ -512,23 +502,23 @@ app.whenReady().then(async () => {
       const fingerprint = await evaluate('window.__fingerprint()');
       assert.equal(slots.treeProbe, 0, '注册默认实现不应出现探针');
       assert.equal(slots.defaultTree, 1,
-        `注册默认实现后工作区树未渲染（身份判断失效 ⇒ 被当成第三方、只喂 7 项？）slots=${JSON.stringify(slots)}`);
+        `注册默认实现后工作区树未渲染（身份判断失效 ⇒ 被当成第三方、只喂 6 项？）slots=${JSON.stringify(slots)}`);
       assert.equal(fingerprint.treeHtml, defaultFingerprint.treeHtml,
-        `注册默认实现的树 DOM 与不注册不一致（身份判断失效 ⇒ 走了对外 7 项契约）\n注册后：${String(fingerprint.treeHtml).slice(0, 320)}\n不注册：${String(defaultFingerprint.treeHtml).slice(0, 320)}`);
+        `注册默认实现的树 DOM 与不注册不一致（身份判断失效 ⇒ 走了对外 6 项契约）\n注册后：${String(fingerprint.treeHtml).slice(0, 320)}\n不注册：${String(defaultFingerprint.treeHtml).slice(0, 320)}`);
       assert.equal(fingerprint.treeText, defaultFingerprint.treeText,
         `注册默认实现的树文本与不注册不一致：注册后 ${JSON.stringify(fingerprint.treeText)} / 不注册 ${JSON.stringify(defaultFingerprint.treeText)}`);
       assert.equal(fingerprint.footerText, defaultFingerprint.footerText, '注册默认实现后底部栏与不注册不一致');
     });
 
-    // 用例 3：注册第三方替换 ⇒ 探针出现、默认树消失、props 恰好 7 项
-    await runCase('用例3 第三方替换：默认树消失且只收到 7 项契约', async () => {
+    // 用例 3：注册第三方替换 ⇒ 探针出现、默认树消失、props 恰好 6 项
+    await runCase('用例3 第三方替换：默认树消失且只收到 6 项契约', async () => {
       await evaluate('window.__render("treeProbe", "expanded")');
       const slots = await evaluate('window.__slots()');
       assert.equal(slots.treeProbe, 1, `树探针应恰好 1 个，实际 ${slots.treeProbe}`);
       assert.equal(slots.defaultTree, 0, `注册第三方后默认树仍在（双渲染）：${slots.defaultTree}`);
       const keys = await evaluate('window.__probeKeys("tree")');
       assert.equal(keys, treeFields.join(','),
-        `替换实现收到的 props 应恰好是契约 7 项（不得变宽/变窄），实际 ${JSON.stringify(keys)}`);
+        `替换实现收到的 props 应恰好是契约 6 项（不得变宽/变窄），实际 ${JSON.stringify(keys)}`);
       for (const leaked of ['branchedMenuItems', 'projectGroups', 'unassignedSessions', 'expandedWorkspaces', 'editingTitle', 'limitSessions']) {
         assert.ok(!String(keys).split(',').includes(leaked),
           `内部字段 ${leaked} 泄漏进了对外契约：${keys}`);
@@ -564,7 +554,7 @@ app.whenReady().then(async () => {
     });
 
     // 用例 5：底部栏替换
-    await runCase('用例5 sidebarFooter 替换：默认底部栏消失且只收到 3 项', async () => {
+    await runCase('用例5 sidebarFooter 替换：默认底部栏消失且只收到 2 项', async () => {
       await evaluate('window.__render("footerProbe", "expanded")');
       const slots = await evaluate('window.__slots()');
       assert.equal(slots.footerProbe, 1, `底部栏探针应恰好 1 个，实际 ${slots.footerProbe}`);
@@ -572,7 +562,7 @@ app.whenReady().then(async () => {
       assert.equal(slots.defaultTree, 1, '替换底部栏不应影响工作区树');
       const keys = await evaluate('window.__probeKeys("footer")');
       assert.equal(keys, footerFields.join(','),
-        `底部栏替换实现应恰好收到 3 项（2 状态 + 1 回调），实际 ${JSON.stringify(keys)}`);
+        `底部栏替换实现应恰好收到 2 项（1 状态 + 1 回调），实际 ${JSON.stringify(keys)}`);
       await evaluate('window.__clickProbeAction("settings")');
       await wait(120);
       const emits = await evaluate('window.__emits');
@@ -587,8 +577,8 @@ app.whenReady().then(async () => {
       // 6.1 类型源文件文本：footer 契约里不许出现这个名字
       const footerBlock = /export interface SidebarFooterSlotProps \{([\s\S]*?)\n\}/.exec(typesSource)[1];
       assert.doesNotMatch(footerBlock, /onOpenModels/, `SidebarFooterSlotProps 里出现了死事件 onOpenModels：\n${footerBlock}`);
-      assert.deepEqual(footerContractFields(typesSource).sort(), ['isCollapsed', 'isDark', 'onOpenSettings'],
-        '底部栏契约应恰好 3 项（isCollapsed / isDark / onOpenSettings）');
+      assert.deepEqual(footerContractFields(typesSource).sort(), ['isDark', 'onOpenSettings'],
+        '底部栏契约应恰好 2 项（isDark / onOpenSettings）');
       // 6.2 金丝雀：这个事件在 Sidebar 里确实"声明但永不 emit"（否则负向断言就没有意义）
       assert.match(sidebarSource, /'openModels'\)\s*:\s*void/, 'Sidebar 已不再声明 openModels —— 负向断言的依据变了，请复核 D-1');
       assert.doesNotMatch(sidebarSource, /emit\(\s*'openModels'/, 'openModels 竟然有 emit 调用：它不再是死事件，需重新评估是否入契约');
@@ -647,7 +637,7 @@ app.whenReady().then(async () => {
       assert.equal(fingerprint.treeText, defaultFingerprint.treeText,
         `生产注册下的树文本与默认不一致：${JSON.stringify(fingerprint.treeText)}`);
       assert.equal(fingerprint.treeHtml, defaultFingerprint.treeHtml,
-        '生产注册下的树 DOM 与默认不一致（身份判断失效会退化成 7 项契约）');
+        '生产注册下的树 DOM 与默认不一致（身份判断失效会退化成 6 项契约）');
     });
 
     await runCase('用例9 子代理二级分支：深浅主题、名称状态更新、真实导航与原动画', async () => {

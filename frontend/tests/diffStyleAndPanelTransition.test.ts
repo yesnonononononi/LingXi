@@ -185,8 +185,13 @@ test('控制栏关闭防漂移与侧边栏防挤压布局契约', () => {
   );
   assert.match(
     sidebarSrc,
-    /<div :class="\['relative h-full flex flex-col', isCollapsed \? 'w-16' : 'w-64'\]">/,
-    'Sidebar 内部必须使用固定宽度画布，避免宽度过渡期间内容被逐帧压缩折行'
+    /isCollapsed \? 'w-0' : 'w-64'/,
+    'Sidebar 收起后宽度必须归零（整列隐藏），不得再留图标条'
+  );
+  assert.match(
+    sidebarSrc,
+    /<div class="h-full lx-titlebar-inset w-64">/,
+    'Sidebar 内部画布必须固定 256px，避免宽度过渡期间内容被逐帧压缩折行'
   );
 
   // 4. App.vue desktop-content 必须禁用横向滚动，防止页面横向漂移

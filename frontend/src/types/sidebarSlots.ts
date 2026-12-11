@@ -59,11 +59,16 @@ export interface SidebarTreeActions {
   readonly onDeleteWorkspace: (id: string | number) => void;
 }
 
-/** `workspaceTree` 插槽 props：6 个只读状态 + 1 个行为入口集合。 */
+/**
+ * `workspaceTree` 插槽 props：5 个只读状态 + 1 个行为入口集合。
+ *
+ * <p><b>为什么没有折叠标记：</b>侧栏收起就是整列隐藏（宽度 0，见 `Sidebar.vue`），
+ * 不倒存在「收起态排版」，树只有一种视图。把一个永远不会为真的状记写进契约，
+ * 等于要求每个替换实现去实现一份看不见的布局。</p>
+ */
 export interface SidebarTreeSlotProps {
   readonly groups: readonly SidebarGroupNode[];
   readonly activeSessionId: string | null;
-  readonly isCollapsed: boolean;
   readonly isDark: boolean;
   /** 每组可见条数上限（= `SESSION_VISIBLE_LIMIT`，实测 5）。 */
   readonly sessionLimit: number;
@@ -73,14 +78,13 @@ export interface SidebarTreeSlotProps {
 }
 
 /**
- * `sidebarFooter` 插槽 props：0 状态耦合，只给主题/折叠态与入口回调。
+ * `sidebarFooter` 插槽 props：0 状态耦合，只给主题与入口回调。
  *
  * <p><b>为什么不含 `onOpenModels` / `onToggleTheme`：</b>这两个是 Sidebar 声明但**全文 0 处 emit**
  * 的死事件（`ChatView` 侧却挂着监听）。把死码固化成契约，等于要求下一个替换实现去实现一个
  * 永不触发的回调 —— 那是缺陷不是特性，已另立缺陷单 D-1 独立处理。详见设计文档 §1.3 与主理人裁决 #1。</p>
  */
 export interface SidebarFooterSlotProps {
-  readonly isCollapsed: boolean;
   readonly isDark: boolean;
   /** 内部 `emit('openSettings')`（唯一 emit 点）。 */
   readonly onOpenSettings: () => void;

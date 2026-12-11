@@ -3,7 +3,7 @@
  * 【内部接口 · 无兼容承诺】Sidebar 工作区树的**默认实现**。
  *
  * <p><b>为什么内部 props 这么宽（25 项）：</b>本组件是「把 Sidebar 的一段模板抽成函数」，
- * 它不是对外契约。对外契约是 `SidebarTreeSlotProps`（7 项，见 types/sidebarSlots.ts），
+ * 它不是对外契约。对外契约是 `SidebarTreeSlotProps`（6 项，见 types/sidebarSlots.ts），
  * 宿主注册本组件时走的是内部接口；**替换实现只能收到对外契约**，拿不到这里的任何内部状态。
  * 这正是设计文档 §7.0 的方案③（两套接口），也因此本文件**不做** provide/inject 内部上下文——
  * 那会给替换实现留后门，让契约形同虚设。</p>
@@ -69,7 +69,6 @@ export interface SidebarWorkspaceTreeInternalProps {
   readonly activeMenuWorkspaceId: string | null;
   readonly activeSessionId: string | null;
   readonly activeSubSessionId?: string | null;
-  readonly isCollapsed: boolean;
   readonly isDark: boolean;
   /** 工作区列表是否仍在加载：为真时渲染骨架屏，不渲染分区与空态。 */
   readonly workspacesLoading: boolean;
@@ -156,7 +155,6 @@ const branchedMenuItems = computed(() => props.branchedMenuItems.map(group => {
 const branchedOpenIndices = computed(() => props.branchedOpenIndices);
 const editingSessionId = computed(() => props.editingSessionId);
 const activeMenuWorkspaceId = computed(() => props.activeMenuWorkspaceId);
-const isCollapsed = computed(() => props.isCollapsed);
 const isDark = computed(() => props.isDark);
 // 函数类 props 只做透传，身份稳定，不需要包 computed。
 const limitSessions = props.limitSessions;
@@ -165,7 +163,6 @@ const toggleFullyExpanded = props.toggleFullyExpanded;
 const toggleWorkspaceExpand = props.toggleWorkspaceExpand;
 const toggleProjectMenu = props.toggleProjectMenu;
 const isWorkspaceActive = props.isWorkspaceActive;
-const handleSelectWorkspace = props.handleSelectWorkspace;
 const handleNewSessionInProject = props.handleNewSessionInProject;
 /**
  * 暗色行是否渲染 checkbox：只有**批量作用域内**的会话行才有。
@@ -332,44 +329,8 @@ const emit = emitShim as TreeEmitShim;
 </script>
 
 <template>
-      <!-- Collapsed view for icons -->
-      <div v-if="isCollapsed" class="space-y-1 py-1" data-slot="workspace-tree">
-        <!-- 收起态：工作区列表还在路上时给三枚方形占位，避免「一片空白」被读成没有项目 -->
-        <template v-if="workspacesLoading">
-          <div
-            v-for="index in 3"
-            :key="`ws-skeleton-${index}`"
-            data-slot="workspace-skeleton"
-            class="p-2 flex items-center justify-center"
-            aria-hidden="true"
-          >
-            <span class="lx-skeleton block h-4 w-4 rounded-md" />
-          </div>
-        </template>
-        <template v-else>
-        <div
-          v-for="group in projectGroups"
-          :key="group.workspace.id"
-          @click="handleSelectWorkspace(group.workspace)"
-          data-slot="workspace-row"
-          :data-active="isWorkspaceActive(group.workspace) ? 'true' : undefined"
-          :class="[
-            'p-2 rounded-xl flex items-center justify-center cursor-pointer transition',
-            isWorkspaceActive(group.workspace)
-              ? 'bg-lx-accent-soft text-lx-accent'
-              : 'text-lx-muted hover:bg-lx-surface-hover hover:text-lx-secondary'
-          ]"
-          :title="group.workspace.name || group.workspace.workDir"
-        >
-          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
-          </svg>
-        </div>
-        </template>
-      </div>
-
-      <!-- Expanded Workspace Tree View -->
-      <div v-else class="space-y-0.5 flex flex-col flex-1 min-h-full" data-slot="workspace-tree">
+      <!-- 侧栏收起即整列隐藏（见 Sidebar.vue）：没有「收起态图标列」这回事，这里只保留一种视图。 -->
+      <div class="space-y-0.5 flex flex-col flex-1 min-h-full" data-slot="workspace-tree">
         <!-- 加载中：两个分区都还没有权威内容，用骨架占位，不把「还没到」渲染成「分区是空的」。
              骨架行照抄真实行的外壳类名，两套主题各对齐各的实测尺寸（见 SKELETON_WIDTHS 注释）。 -->
         <div v-if="workspacesLoading" data-slot="workspace-skeleton" role="status" aria-busy="true">

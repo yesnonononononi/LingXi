@@ -301,16 +301,14 @@ test('B3-5 草稿会话不参与组内下标计算，不得把「展开显示」
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * 折叠视图用 `bg-blue-600/15` 标记激活的 workspace，是 SSR 可观测的稳定锚点。
- * 这里专测「由 activeSessionId 反查 + workDir 唯一性」这条路径 ——
- * 它是唯一性语义的第二个使用点，此前无覆盖，导致变异可逃逸。
+ * 侧栏的「当前工作区」在深色分支里给组名上亮色 + 加粗（亮色分支则是整行底色）。
+ * 这里钉的是语义「哪个 workspace 被标成激活」，不是具体色值。
  */
-const ACTIVE_CLASS = 'bg-lx-accent-soft';
+const ACTIVE_WORKSPACE = /class="text-lx-primary font-medium truncate text-xs tracking-wide"/;
 
 test('B5-1 activeSessionId 指向 workDir 重复的会话时，两个 workspace 都不显示为激活', async () => {
   const shared = '/work/amb';
   const props = baseProps({
-    isCollapsed: true,
     workspaces: [
       { id: '1', name: '歧义甲', workDir: shared },
       { id: '2', name: '歧义乙', workDir: shared },
@@ -319,32 +317,30 @@ test('B5-1 activeSessionId 指向 workDir 重复的会话时，两个 workspace 
     activeSessionId: 's5',
   });
   await renderSidebar(props, html => {
-    assert.ok(!html.includes(ACTIVE_CLASS), `workDir 不唯一时不应有任何 workspace 被标为激活，实际 HTML 含 ${ACTIVE_CLASS}`);
+    assert.ok(!ACTIVE_WORKSPACE.test(html), 'workDir 不唯一时不应有任何 workspace 被标为激活');
   });
 });
 
 test('B5-2 activeSessionId 指向 workDir 唯一的会话时，对应 workspace 显示为激活', async () => {
   const unique = '/work/only';
   const props = baseProps({
-    isCollapsed: true,
     workspaces: [{ id: '1', name: '唯一激活', workDir: unique }],
     sessions: [makeSession('s5b', '唯一激活会话', { workDir: unique })],
     activeSessionId: 's5b',
   });
   await renderSidebar(props, html => {
-    assert.ok(html.includes(ACTIVE_CLASS), `workDir 唯一时应标为激活，实际 HTML 不含 ${ACTIVE_CLASS}`);
+    assert.ok(ACTIVE_WORKSPACE.test(html), 'workDir 唯一时应标为激活');
   });
 });
 
 test('B5-3 activeWorkspaceId 直配时优先于 activeSessionId 生效', async () => {
   const props = baseProps({
-    isCollapsed: true,
     workspaces: [{ id: '7', name: '直配项目', workDir: '/work/direct' }],
     sessions: [],
     activeWorkspaceId: '7',
   });
   await renderSidebar(props, html => {
-    assert.ok(html.includes(ACTIVE_CLASS), `activeWorkspaceId 命中时应标为激活`);
+    assert.ok(ACTIVE_WORKSPACE.test(html), 'activeWorkspaceId 命中时应标为激活');
   });
 });
 

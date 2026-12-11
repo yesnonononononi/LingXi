@@ -108,12 +108,12 @@ test('视图组文案写「点了会变成什么」：按收起态与明暗翻�
   assert.equal(expanded.items[2].separatorBefore, true);
 });
 
-test('侧栏收起态不渲染菜单条，展开态挂在折叠按钮右侧，且重载走 platform.reloadPage', () => {
-  const sidebar = readSource('../src/components/chat/Sidebar.vue', 'data-slot="sidebar"');
+test('菜单条挂在横跨全屏的顶栏，侧栏开合不再把它挤没，且重载走 platform.reloadPage', () => {
+  const topBar = readSource('../src/components/chat/ChatTopBar.vue', 'data-slot="chat-top-bar"');
 
-  assert.match(sidebar, /<AppMenuBar\s+v-if="!isCollapsed"\s+:groups="menuBarGroups"/);
-  assert.match(sidebar, /reloadPage:\s*\(\)\s*=>\s*void reloadPage\(\)/);
-  assert.doesNotMatch(sidebar, /window\.location\.reload/);
+  assert.match(topBar, /<AppMenuBar\s+:groups="menuBarGroups"\s*\/>/);
+  assert.match(topBar, /reloadPage:\s*\(\)\s*=>\s*void reloadPage\(\)/);
+  assert.doesNotMatch(topBar, /window\.location\.reload/);
 });
 
 test('主进程在 app.whenReady 中移除默认重载快捷键，并提供 app:reload IPC 通道', () => {

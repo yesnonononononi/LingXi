@@ -304,11 +304,10 @@ const handleBatchDelete = async (): Promise<void> => {
   emit('deleteSessions', ids);
 };
 
-/** `workspaceTree` 插槽 props（对外契约，7 项）。 */
+/** `workspaceTree` 插槽 props（对外契约，6 项）。 */
 const treeSlotProps = computed<SidebarTreeSlotProps>(() => ({
   groups: treeGroups.value,
   activeSessionId: props.activeSubSessionId == null ? props.activeSessionId : String(props.activeSubSessionId),
-  isCollapsed: props.isCollapsed,
   isDark: isDark.value,
   sessionLimit: SESSION_VISIBLE_LIMIT,
   editingSessionId: editingSessionId.value,
@@ -333,7 +332,6 @@ const treeDefaultProps = computed<SidebarWorkspaceTreeInternalProps>(() => ({
   activeMenuWorkspaceId: activeMenuWorkspaceId.value,
   activeSessionId: props.activeSessionId,
   activeSubSessionId: props.activeSubSessionId == null ? null : String(props.activeSubSessionId),
-  isCollapsed: props.isCollapsed,
   isDark: isDark.value,
   workspacesLoading: props.workspacesLoading === true,
   limitSessions,
@@ -362,16 +360,15 @@ const treeDefaultProps = computed<SidebarWorkspaceTreeInternalProps>(() => ({
   actions: treeActions
 }));
 
-/** `sidebarFooter` 插槽 props（对外契约，3 项）+ 默认实现的同一份 props。 */
+/** `sidebarFooter` 插槽 props（对外契约，2 项）+ 默认实现的同一份 props。 */
 const footerSlotProps = computed<SidebarFooterSlotProps>(() => ({
-  isCollapsed: props.isCollapsed,
   isDark: isDark.value,
   onOpenSettings: () => emit('openSettings')
 }));
 
 /**
  * 侧栏不再自带窗口 chrome（折叠按钮 + 应用菜单条已上移到横跨全屏的 `ChatTopBar`）：
- * 收起到 64px 时菜单没地方放，位置也不该跟着侧栏宽度跑，所以整套入口归顶栏管。
+ * 收起后整列宽度为 0，菜单没地方放，位置也不该跟着侧栏宽度跑，所以整套入口归顶栏管。
  */
 
 onMounted(() => {
@@ -391,9 +388,12 @@ onBeforeUnmount(() => {
       // 侧栏是整列独立面板，但**表面**让开条带：底色与虚化都在下面的表面层上，从条带下沿起铺。
       // 条带那 36px 由聊天页那层全宽条带表面统一铺，两边同款不叠加 —— 叠了就是两层玻璃，
       // 侧栏右缘会变成一条横穿顶栏的线。
+      // 收起 = **整列隐藏**（宽 0，内容靠 overflow 裁掉），不再留一条 64px 图标条：
+      // 会话栏一收起就彻底让位给对话区。因此整棵侧栏树里都没有「收起态排版」这种东西，
+      // 宽度动画只管推进裁切窗口。
       'relative shrink-0 overflow-hidden transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] z-30 select-none',
       'h-full text-lx-primary-soft',
-      isCollapsed ? 'w-16' : 'w-64'
+      isCollapsed ? 'w-0' : 'w-64'
     ]"
   >
     <!-- 表面层：铺在整列背后，顶端从条带下沿开始（.lx-titlebar-offset-top）。
@@ -414,10 +414,11 @@ onBeforeUnmount(() => {
          全宽条带表面。边界必须落在 <SlotOutlet> 外面 —— `single` 槽位是把默认内容整个替换掉，
          约束写进默认内容等于没有约束：插件根节点只要 height:100%，表面就从窗口最顶端起铺，
          半透明表面与右缘竖线会横穿顶栏（冬日霜雪的冰棱正好踩这个坑）。
-         宽度也在这层定：展开/收起只切裁切窗口，不重排插件表面与内容。 -->
-    <div :class="['h-full lx-titlebar-inset', isCollapsed ? 'w-16' : 'w-64']">
+         宽度也在这层定：展开/收起只切裁切窗口（256 ↔ 0），不重排插件表面与内容。 -->
+    <div class="h-full lx-titlebar-inset w-64">
     <SlotOutlet name="conversation.sidebar.surface" kind="single" :owner="{ isCollapsed, isDark }">
-    <!-- 固定宽度画布：内容按目标宽度（展开 256px / 收起 64px）一次性排版，外层宽度动画只推进裁切窗口，杜绝展开瞬间文字折行挤压 -->
+    <!-- 固定宽度画布：内容永远按展开宽度（256px）排版，外层 0 ↔ 256 的宽度动画只推进裁切窗口：
+         收起时整列滑出窗口，展开瞬间也不会文字重新折行挤压。 -->
     <div class="relative h-full flex flex-col">
     <!-- 本列内容从条带下沿起排（外层 lx-titlebar-inset 提供）：条带里那一行归顶栏所有，折叠按钮与
          应用菜单都在 `ChatTopBar` 里，不随侧栏宽度移动。 -->
@@ -425,14 +426,10 @@ onBeforeUnmount(() => {
     <!-- Logo 行：内容区第一行（条带下方），左对齐，**纯展示**。
          它曾经整行都是新会话入口，现在入口下移到下方的两个整宽按钮，Logo 不再可点：
          同一区域并排放两个语义相同的入口会让人猜「点哪个才算新建」。 -->
-    <div
-      class="shrink-0 pt-1 pb-2 flex items-center"
-      :class="isCollapsed ? 'px-2 justify-center' : 'px-3'"
-    >
+    <div class="shrink-0 px-3 pt-1 pb-2 flex items-center">
       <div class="flex items-center gap-2 p-1">
         <img :src="logoUrl" alt="LingXi" class="h-8 w-8 object-contain drop-shadow-sm" />
         <span
-          v-if="!isCollapsed"
           class="font-bold text-base tracking-tight text-lx-primary dark:text-lx-primary-soft"
         >
           LingXi
@@ -440,9 +437,8 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <!-- 主入口按钮组（新建会话 / 定时任务）：整宽 + 文字居中，作为侧栏的一级动作。
-         收起态只有 64px 宽，塞不下这两个词，直接不渲染（图标化会让两个入口都猜不出语义）。 -->
-    <div v-if="!isCollapsed" class="shrink-0 px-3 pb-2 space-y-1">
+    <!-- 主入口按钮组（新建会话 / 定时任务）：整宽 + 文字居中，作为侧栏的一级动作。 -->
+    <div class="shrink-0 px-3 pb-2 space-y-1">
       <button
         type="button"
         data-slot="sidebar-new-session"
@@ -475,7 +471,7 @@ onBeforeUnmount(() => {
 
 
     <!-- Workspaces Section Header -->
-    <div v-if="!isCollapsed" class="px-4 pt-3 pb-1 flex items-center justify-between shrink-0 text-lx-muted">
+    <div class="px-4 pt-3 pb-1 flex items-center justify-between shrink-0 text-lx-muted">
       <span class="font-medium text-xs tracking-tight">{{ t('chat.sidebar.workspace') }}</span>
       <div class="flex items-center gap-1">
         <!-- Search / Filter Icon -->
@@ -520,7 +516,7 @@ onBeforeUnmount(() => {
 
     <!-- Filter Search Input Box -->
     <CollapseTransition>
-      <div v-if="!isCollapsed && isFilterOpen" class="px-3 pb-1.5 shrink-0">
+      <div v-if="isFilterOpen" class="px-3 pb-1.5 shrink-0">
         <LxInput
           v-model="filterQuery"
           data-slot="sidebar-filter-input"
