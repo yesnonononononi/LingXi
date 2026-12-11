@@ -177,10 +177,10 @@ const onRowClick = (): void => {
     </span>
 
     <!--
-      行尾「距今天数」：排在状态点之前 —— 状态点继续贴行尾（各行纵向对齐是它的既有约束），
-      hover 时与状态点一起淡出，把位置让给行内操作条。
+      行尾「多久没动过」：与状态点互斥（有状态时本标签不渲染，见 SessionAgeBadge），
+      排在状态点之前；hover 时与状态点一起淡出，把位置让给行内操作条。
     -->
-    <SessionAgeBadge :session="session" class="transition-opacity group-hover/session:opacity-0" />
+    <SessionAgeBadge :session="session" :active="activeId === session.id" class="transition-opacity group-hover/session:opacity-0" />
 
     <SessionStateIndicator :session="session" :active="String(session.id) === activeId"
       class="transition-opacity group-hover/session:opacity-0" />

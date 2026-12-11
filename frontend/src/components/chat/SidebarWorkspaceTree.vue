@@ -501,7 +501,7 @@ const emit = emitShim as TreeEmitShim;
               </div>
             </template>
 
-            <!-- Item Actions: 状态点、置顶、距今天数、重命名与删除 -->
+            <!-- Item Actions: 状态点、置顶、多久没动过、重命名与删除 -->
             <template #item-actions="{ item }">
               <SessionStateIndicator v-if="item.raw" :session="item.raw" :active="String(item.raw.id) === (item.ownerSessionId ? activeSubSessionId : activeSessionId)" />
               <!-- 子会话跟随根会话置顶，没有自己的入口（后端也会拒绝）。 -->
@@ -511,12 +511,13 @@ const emit = emitShim as TreeEmitShim;
                 @toggle="actions.onTogglePin(String(item.raw.id))"
               />
               <!--
-                行尾「距今天数」：状态点仍归行尾（取消置顶时不能动它的纵向对齐），这里只放时间。
+                行尾「多久没动过」：与状态点互斥（有状态时不渲染，见 SessionAgeBadge）。
                 仅限根会话：子会话归父行，多一层重复标签只会挤标题。
               -->
               <SessionAgeBadge
                 v-if="item.raw && !item.ownerSessionId"
                 :session="item.raw"
+                :active="String(item.raw.id) === activeSessionId"
                 class="transition-opacity group-hover/kid:opacity-0"
               />
               <div

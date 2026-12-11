@@ -1,24 +1,40 @@
 <script setup lang="ts">
 /**
- * 侧栏会话行的「距今天数」标签：常驻在行尾，hover 时随状态点一起淡出，把位置让给行内操作条。
+ * 侧栏会话行的「多久没动过」标签（N 分钟 / N 小时 / N 天 / N 个月 / N 年）。
  *
- * <p><b>占位常驻（不是 v-if）</b>：这一列右对齐，各行文案宽度不同（「今天」/「11个月」）；
- * 若当天没有文案就不渲染，同一列里有的行有时间、有的行状态点直接贴边，纵向看就是一条歪列。
- * 因此宽度固定、内容缺失时留空 —— 空串也照常占位。</p>
+ * <p><b>与状态指示互斥</b>：同一行行尾同时挂「状态点 + 时间」，在 260px 宽的侧栏里就是两团小字，
+ * 看不出该看谁。所以有展示状态（未读完成 / 失败 / 进行中……）时这一行只留状态点，
+ * 时间标签整体不渲染、也不占位，让状态点贴行尾。判据与状态点同源
+ * （{@link resolveSessionIndicator}），不另立一套「有状态」判断。</p>
+ *
+ * <p><b>读数为什么需要时钟</b>：`updatedAt` 是不变的 props，靠 {@link useSessionAgeClock}
+ * 驱动才能从「5分钟」走到「6分钟」。</p>
  */
 import { computed } from 'vue';
 import type { ChatSession } from '../../types/chat';
+import { resolveSessionIndicator } from '../../utils/sessionIndicator';
 import { formatSessionAge } from '../../utils/sessionAge';
+import { useSessionAgeClock } from '../../composables/useSessionAgeClock';
 
-const props = defineProps<{ session: Pick<ChatSession, 'updatedAt'> }>();
+const props = defineProps<{
+  session: Pick<ChatSession, 'updatedAt' | 'isRead' | 'renderStatus' | 'subSessions'>;
+  /** 是否当前打开的会话：与状态指示同一口径（打开中的会话不算未读）。 */
+  active?: boolean;
+}>();
 
-/** 时间是会话最近更新时间；解析不出时留空占位。 */
-const label = computed(() => formatSessionAge(props.session.updatedAt) ?? '');
+const clock = useSessionAgeClock();
+
+/** 时间缺失、或这一行要显示状态点时为空 —— 空则整块不渲染。 */
+const label = computed(() => {
+  if (resolveSessionIndicator(props.session, props.active === true) !== null) return null;
+  return formatSessionAge(props.session.updatedAt, clock.value);
+});
 </script>
 
 <template>
   <span
+    v-if="label"
     data-testid="session-age-badge"
-    class="w-12 shrink-0 text-right text-[11px] leading-none tabular-nums text-lx-faint"
+    class="shrink-0 whitespace-nowrap text-[11px] leading-none tabular-nums text-lx-faint"
   >{{ label }}</span>
 </template>
