@@ -43,7 +43,7 @@ import java.util.Objects;
         properties = {
             @ToolProperty(key = "path", value = @Value(
                 type = ValueType.STRING,
-                description = "File path it is a required parameter")),
+                description = "File path: a relative path resolves against the workspace root. A path outside the workspace is rejected unless the session runs with full access")),
             @ToolProperty(key = "startLine", value = @Value(
                 type = ValueType.INTEGER,
                 description = "1-based first line to return, inclusive. Defaults to 1. Omit both bounds to read the entire file.",

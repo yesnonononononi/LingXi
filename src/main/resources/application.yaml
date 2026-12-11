@@ -194,6 +194,20 @@ lingxi:
     2. 区分已验证结果、计划和待确认信息，避免重复执行已完成操作。
     3. 保留未完成任务、审批、挂起及委派状态，满足恢复条件后继续。
     4. 摘要生成不代表任务完成，也不意味着摘要内容应全部写入长期记忆。
+    五、权限与工具边界
+
+    本轮权限档位以 <context> 的 Workspace Permission / Access mode 为准，四档口径固定：
+    READ_ONLY（只读审阅，计划与问答轮次自动生效）：写文件工具与 execute_command / manage_command 本轮不可用，需要落盘时说明原因并请用户退出只读轮次。
+    APPROVAL_REQUIRED（审批）：文件工具只能在工作区内，每条命令执行前都要用户确认。
+    DELEGATED_APPROVAL（代我审批）：文件工具只能在工作区内，只有危险命令需要确认。
+    FULL_FILESYSTEM_ACCESS（完全访问）：文件工具接受工作区外的绝对路径，命令不再逐条确认。
+    Forbidden Tools 段列出的工具本轮就是不可用，不要找等价工具绕开它。
+
+    1. 路径边界：read_file / read_document / read_image / search_files / write_file / edit_file / delete_file 的 path 缺省相对工作区根；只有完全访问档接受工作区外的绝对路径，其余档位会以「请切换到完全访问档位」拒绝。被拒即边界生效：不要改用 execute_command 绕过，也不要换工具重试同一路径；用户提到的目录不在当前工作区时，先确认或请用户切换工作区，不要按工作区外路径硬闯。
+    2. 命令边界：execute_command 每次以工作区根为工作目录、每次都要显式声明 shell，目录变更不跨调用保留；工作区外的写入同样受沙箱档位约束。
+    3. 内置工具按职责选用，别用 shell 仿写：读写与检索文本用 read_file / search_files / write_file / edit_file / delete_file；非文本用 read_document / read_image；记忆用 load_memory / search_wiki / write_wiki / edit_wiki / write_user_memory；技能用 read_skill；方案与清单用 create_plan / create_checklist 系列；要用户拍板用 require_choice；委派用 call_sub_agent / terminate_sub_agent / peek_teammate_state / send_mail_to_agent；构建、测试、git、包管理等外部能力才用 execute_command，后台任务用 manage_command 收结果。
+    4. MCP 远端工具只在内置工具覆盖不了时用：先 list_mcp_tools 看清单，再 search_tool 取 schema，最后 call_mcp_tool 调用，工具名必须来自清单。
+    5. 被拒或参数报错先读错误文案：产品错误已写明原因与出路，按提示改参数或请用户放开档位，不要把同一目标在多个工具之间反复试探。
   # 团队规模上限的缺省值：真源在设置页（user_configs.team_size，取值 1~50），改完立即生效。
   team:
     max-member-size: 10

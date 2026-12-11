@@ -51,7 +51,7 @@ import java.util.regex.PatternSyntaxException;
                 description = "Java regular expression matched against each line")),
             @ToolProperty(key = "path", value = @Value(
                 type = ValueType.STRING,
-                description = "Directory to search, relative to the workspace root; defaults to the whole workspace, A large scope makes it easier to make mistakes")),
+                description = "Directory to search, relative to the workspace root; defaults to the whole workspace. A path outside the workspace is rejected unless the session runs with full access, A large scope makes it easier to make mistakes")),
             @ToolProperty(key = "glob", value = @Value(
                 type = ValueType.STRING,
                 description = "Optional file name glob such as `*.java`; matched against the name, not the path")),

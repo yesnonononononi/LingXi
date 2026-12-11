@@ -46,7 +46,7 @@ import java.util.Map;
         properties = {
             @ToolProperty(key = "path", value = @Value(
                 type = ValueType.STRING,
-                description = "File path: a relative path resolves against the workspace root"))
+                description = "File path: a relative path resolves against the workspace root. A path outside the workspace is rejected unless the session runs with full access"))
         },
         required = {"path"}),
     concurrentPolicy = ConcurrentPolicy.SERIAL_MUTATION,
