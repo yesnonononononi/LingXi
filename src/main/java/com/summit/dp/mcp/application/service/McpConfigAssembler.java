@@ -31,6 +31,6 @@ public class McpConfigAssembler {
                     model.getHealthCheckInterval(), model.getReconnectInterval());
         };
         return new McpConfig.MCP(model.getName(), model.getDescription(), transport, conf, model.getMaxOutput(),
-                model.resolveAuth().isOauth() ? McpAuthMode.OAUTH : McpAuthMode.NONE);
+                model.resolveAuth().isOauth() ? McpAuthMode.OAUTH : McpAuthMode.NONE, model.imagesForwarded());
     }
 }

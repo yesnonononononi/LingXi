@@ -94,6 +94,25 @@ class McpTuningDomainTest {
     }
 
     @Test
+    @DisplayName("图片转发：三态都接受，未设置即转发，只有显式 false 才关闭")
+    void allowImagesKeepsThreeStatesAndForwardsUnlessExplicitlyOff() {
+        Mcp model = model();
+        assertTrue(model.imagesForwarded(), "存量记录没有该字段，必须读作转发");
+
+        model.changeAllowImages(Boolean.TRUE);
+        assertEquals(Boolean.TRUE, model.getAllowImages());
+        assertTrue(model.imagesForwarded());
+        assertTrue(model.getUpdateAt().isAfter(OLD_UPDATE));
+
+        model.changeAllowImages(Boolean.FALSE);
+        assertFalse(model.imagesForwarded(), "显式关闭才是只回文字");
+
+        model.changeAllowImages(null);
+        assertNull(model.getAllowImages(), "null 表示回到未设置，必须能写回");
+        assertTrue(model.imagesForwarded(), "清空开关即回到缺省：转发");
+    }
+
+    @Test
     @DisplayName("健康检查间隔：1ms 是合法下界，0 与负数被拒，null 放行")
     void healthCheckIntervalGuard() {
         Mcp model = model();

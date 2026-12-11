@@ -49,6 +49,7 @@ const {
   mcpToast,
   mcpForm,
   mcpAutoHealthCheckMode,
+  mcpAllowImagesMode,
   mcpHeadersPristine,
   addMcpHeader,
   removeMcpHeader,
@@ -64,6 +65,18 @@ const {
   handleDeleteMcp,
   handleToggleMcp,
 } = useMcpTab();
+
+/** 图片转发三态下拉的选项（真源仍是 useMcpTab 里的 computed 双向映射）。 */
+const allowImagesOptions = computed(() => [
+  { value: 'unset', label: t('settings.mcp.allowImagesUnset') },
+  { value: 'on', label: t('settings.mcp.allowImagesOn') },
+  { value: 'off', label: t('settings.mcp.allowImagesOff') },
+]);
+
+/** 下拉回调收窄：事件值是 string，三态集合由 useMcpTab 的 setter 兜底校验。 */
+const setAllowImagesMode = (value: string): void => {
+  mcpAllowImagesMode.value = value as McpTriState;
+};
 
 const browserMcpRecord = computed(() => findBrowserMcpRecord(mcpList.value));
 const {
@@ -88,6 +101,7 @@ const hasAdvancedConfig = (): boolean => {
   const form = mcpForm.value;
   return form.protocolVersion !== ''
     || form.autoHealthCheck !== null
+    || form.allowImages !== null
     || form.healthCheckInterval !== null
     || form.reconnectInterval !== null
     || form.authClientId !== ''
@@ -544,6 +558,25 @@ watch(isEditingOrAddingMcp, (editing) => {
                     class="w-full"
                   />
                 </div>
+              </div>
+
+              <!-- 图片转发：三态，未设置即转发；显式关闭后该服务的图片不进模型上下文 -->
+              <div class="space-y-1.5">
+                <label class="text-xs font-medium text-lx-secondary">
+                  {{ t('settings.mcp.allowImagesLabel') }}
+                </label>
+                <SettingsSelect
+                  id="mcp-allow-images"
+                  data-testid="mcp-allow-images"
+                  :label="t('settings.mcp.allowImagesLabel')"
+                  :title="t('settings.mcp.allowImagesTooltip')"
+                  :model-value="mcpAllowImagesMode"
+                  :options="allowImagesOptions"
+                  @update:model-value="setAllowImagesMode"
+                />
+                <p class="text-lx-fs-sm text-lx-faint">
+                  {{ t('settings.mcp.allowImagesTooltip') }}
+                </p>
               </div>
 
               <!-- 高级连接容错：4 项全部可选，留空即不下发（null），沿用库默认行为 -->

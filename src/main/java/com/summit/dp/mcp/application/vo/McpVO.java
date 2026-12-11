@@ -50,6 +50,8 @@ public class McpVO {
     private Long healthCheckInterval;
     /** 重连间隔，毫秒；null 表示沿用客户端库默认 */
     private Long reconnectInterval;
+    /** 图片转发开关；null 表示未设置（转发），前端据此渲染三态 */
+    private Boolean allowImages;
     private Integer maxOutput;
     private Integer status;
     /** 记录归属：HOST = 宿主自建（内置浏览器、插件 MCP 网关），USER = 用户手配；前端据此禁用编辑入口 */

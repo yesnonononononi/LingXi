@@ -18,7 +18,8 @@ import java.time.Instant;
  *   <li>{@code url} 允许 NULL——stdio 传输没有端点，由 command 承担连接职责；</li>
  *   <li>两个超时存 <b>毫秒数</b>（BIGINT）而非 DATETIME——{@link java.time.Duration} 精度到纳秒，
  *       且语义是「间隔」不是「时刻」，用 DATETIME 会引入无意义的时区与舍入问题；</li>
- *   <li>{@code max_output} 用 INT——框架侧 record 声明为 {@code int}。</li>
+ *   <li>{@code max_output} 用 INT——框架侧 record 声明为 {@code int}；</li>
+ *   <li>{@code allow_images} 三态（TRUE / FALSE / NULL），NULL 表示存量记录未设置，读作转发。</li>
  * </ul>
  */
 @Builder(toBuilder = true)
@@ -52,6 +53,8 @@ public class McpPO {
     private Long healthCheckInterval;
     /** 重连间隔，毫秒；NULL 表示沿用客户端库默认 */
     private Long reconnectInterval;
+    /** 图片转发开关（1 开 / 0 关）；NULL 表示未设置，按转发处理 */
+    private Boolean allowImages;
     private Integer maxOutput;
     /** 1 = 启用，0 = 停用 */
     private Integer status;

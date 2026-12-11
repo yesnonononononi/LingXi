@@ -86,6 +86,7 @@ public class McpRepositoryImpl extends AbstractJsonRepository<Mcp, McpPO>
                 .autoHealthCheck(po.getAutoHealthCheck())
                 .healthCheckInterval(toNullableDuration(po.getHealthCheckInterval()))
                 .reconnectInterval(toNullableDuration(po.getReconnectInterval()))
+                .allowImages(po.getAllowImages())
                 .maxOutput(po.getMaxOutput() == null ? Mcp.DEFAULT_MAX_OUTPUT : po.getMaxOutput())
                 .status(po.getStatus())
                 .source(po.getSource())
@@ -126,6 +127,7 @@ public class McpRepositoryImpl extends AbstractJsonRepository<Mcp, McpPO>
                         ? null : model.getHealthCheckInterval().toMillis())
                 .reconnectInterval(model.getReconnectInterval() == null
                         ? null : model.getReconnectInterval().toMillis())
+                .allowImages(model.getAllowImages())
                 .maxOutput(model.getMaxOutput())
                 .status(model.getStatus())
                 // 归一后再落盘：JSON 里只出现 USER / HOST 两种值，避免同一归属写成多种形态

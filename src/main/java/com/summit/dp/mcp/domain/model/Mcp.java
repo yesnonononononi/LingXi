@@ -158,6 +158,16 @@ public class Mcp {
     private Duration reconnectInterval;
 
     /**
+     * 是否把该服务返回的图片转发给模型；{@code null} 表示未设置，按 {@link #imagesForwarded()} 视为转发。
+     *
+     * <p>三态而非 boolean：存量 {@code mcp.json} 没有该字段，布尔无法区分「没配过」与「显式关闭」。
+     * 未设置即转发是本仓的产品选择，与框架侧 {@code McpConfig.MCP.allowImages}「未声明即关闭」相反：
+     * 框架面向任意外部服务，一张图上千 token 不能默认记账；本应用跑在用户自己的机器上，
+     * MCP 图片的主要用途就是内置浏览器的截图，默认关掉只会让用户先看到一句「已跳过 N 张图片」再去找开关。</p>
+     */
+    private Boolean allowImages;
+
+    /**
      * 单次工具输出最大字符数
      */
     private int maxOutput;
@@ -239,6 +249,14 @@ public class Mcp {
         update();
     }
 
+    /**
+     * 变更图片转发开关；{@code null} 表示回到「未设置」（转发）。
+     */
+    public void changeAllowImages(Boolean allowImages) {
+        this.allowImages = allowImages;
+        update();
+    }
+
     public void changeMaxOutput(int maxOutput) {
         throwEIf("Mcp maxOutput must be positive", maxOutput <= 0);
         this.maxOutput = maxOutput;
@@ -309,6 +327,13 @@ public class Mcp {
     /** @return 生效的认证方式，历史数据缺失字段时为 {@link McpAuth#NONE} */
     public McpAuth resolveAuth() {
         return auth == null ? McpAuth.NONE : auth;
+    }
+
+    /**
+     * @return 该服务返回的图片是否转发给模型；只有显式 {@code false} 才关闭，未设置按转发处理
+     */
+    public boolean imagesForwarded() {
+        return !Boolean.FALSE.equals(allowImages);
     }
 
     /** @return 归一后的记录归属；缺失或非法取值一律落到 {@link #SOURCE_USER}（安全侧） */

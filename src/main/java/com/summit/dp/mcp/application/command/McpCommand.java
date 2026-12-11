@@ -34,13 +34,15 @@ public class McpCommand {
     private Long executionTimeout;
 
     /**
-     * 下面四项「客户端容错」字段按<b>显式传入才变更</b>处理。
+     * 下面这组字段按<b>显式传入才变更</b>处理：四个「客户端容错」参数，再加图片转发开关
+     * {@code allowImages}。
      *
      * <p><b>为什么不能无条件覆盖</b>：{@code /mcp/update} 不只服务设置页的全量表单，
      * 还服务「只切启停」这类局部更新（会话输入栏开关、手机遥控器）。无条件覆盖会把调用方
      * 根本没提的协议版本、健康检查参数一起清空 —— 用户只是想停一个服务，配置却被抹了。</p>
      *
-     * <p>但它们的 {@code null} 又确有语义（回到客户端库默认），不能用「null = 保持原值」。
+     * <p>但它们的 {@code null} 又确有语义（前者回到客户端库默认，后者回到本应用缺省即转发），
+     * 不能用「null = 保持原值」。
      * 判据放在 setter 里留痕：Jackson 走的是同一批 setter，因此「显式传 null」与
      * 「压根没传」在反序列化后虽同为 null，到达应用层时已被区分开。
      * 手写 setter 后 Lombok 不再生成同名方法，不存在两条赋值入口。</p>
@@ -84,6 +86,16 @@ public class McpCommand {
     /** 重连间隔，毫秒；null 表示沿用客户端库默认 */
     private Long reconnectInterval;
     private boolean reconnectIntervalPresent;
+
+    @JsonSetter("allowImages")
+    public void setAllowImages(Boolean allowImages) {
+        this.allowImages = allowImages;
+        this.allowImagesPresent = true;
+    }
+
+    /** 是否把该服务返回的图片转发给模型；null 表示回到「未设置」（转发） */
+    private Boolean allowImages;
+    private boolean allowImagesPresent;
 
     private Integer maxOutput;
     private Integer status;

@@ -1207,6 +1207,18 @@ export interface McpTuningFields {
 }
 
 /**
+ * 图片转发开关。
+ *
+ * <p>三态：null / 缺省 = 未设置 = 转发，与后端 `Mcp.imagesForwarded()` 一致；
+ * `false` 才是「该服务只回文字」。注意框架侧 `McpConfig.MCP.allowImages` 是「未声明即关闭」，
+ * 本应用反着来是产品决定：桌面端 MCP 图片的主用途就是内置浏览器截图。</p>
+ */
+export interface McpImageFields {
+  /** 是否把该服务返回的图片转发给模型；null 表示不设置（转发） */
+  allowImages?: boolean | null;
+}
+
+/**
  * 服务的认证方式，对齐后端 `McpAuth`。
  *
  * <p>`mode` 缺省即 `none`：凭据只来自请求头，与本次改造前完全一致。三个可选字段只在
@@ -1220,7 +1232,7 @@ export interface McpAuthSettings {
 }
 
 /** MCP 视图对象 (对应后端 McpVO) */
-export interface McpVO extends McpTuningFields {
+export interface McpVO extends McpTuningFields, McpImageFields {
   id: number | string;
   name: string;
   transport?: string;
@@ -1269,7 +1281,7 @@ export interface McpConnectionVO {
 }
 
 /** MCP 新增/更新请求 (对应后端 McpRequest) */
-export interface McpRequest extends McpTuningFields {
+export interface McpRequest extends McpTuningFields, McpImageFields {
   id?: number | string;
   name?: string;
   transport?: string;

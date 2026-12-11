@@ -238,7 +238,7 @@ public class McpServiceImpl implements McpService {
         if (command.getMaxOutput() != null) model.changeMaxOutput(command.getMaxOutput());
         if (command.getStatus() != null) model.changeEnabled(command.getStatus() == Mcp.STATUS_ENABLED);
 
-        // 4 个客户端容错字段：只改显式传入的那些，未传的保持库中原值。
+        // 客户端容错字段与图片转发开关：只改显式传入的那些，未传的保持库中原值。
         // 显式传 null 仍然表示「回到客户端库默认」—— 判据是 setter 有没有被调用，
         // 而不是字段值是否为 null（两种情形反序列化后都是 null）。
         if (command.isProtocolVersionPresent()) {
@@ -252,6 +252,9 @@ public class McpServiceImpl implements McpService {
         }
         if (command.isReconnectIntervalPresent()) {
             model.changeReconnectInterval(toDurationOrNull(command.getReconnectInterval()));
+        }
+        if (command.isAllowImagesPresent()) {
+            model.changeAllowImages(command.getAllowImages());
         }
     }
 
@@ -320,6 +323,7 @@ public class McpServiceImpl implements McpService {
                         ? null : model.getHealthCheckInterval().toMillis())
                 .reconnectInterval(model.getReconnectInterval() == null
                         ? null : model.getReconnectInterval().toMillis())
+                .allowImages(model.getAllowImages())
                 .maxOutput(model.getMaxOutput())
                 .status(model.getStatus())
                 .source(model.resolveSource())
@@ -357,6 +361,7 @@ public class McpServiceImpl implements McpService {
                 .autoHealthCheck(command.getAutoHealthCheck())
                 .healthCheckInterval(toDurationOrNull(command.getHealthCheckInterval()))
                 .reconnectInterval(toDurationOrNull(command.getReconnectInterval()))
+                .allowImages(command.getAllowImages())
                 .status(command.getStatus() == null ? Mcp.STATUS_ENABLED : command.getStatus())
                 .source(command.getSource())
                 .createAt(now)

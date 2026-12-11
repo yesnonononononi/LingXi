@@ -29,7 +29,7 @@ function normalizeProtocolVersion(value: unknown): string | null {
 }
 
 /**
- * 透传 4 个容错调参字段（契约 2.1 / 2.2）。
+ * 透传容错调参字段与图片转发开关（契约 2.1 / 2.2）。
  *
  * 规则：
  * 1. 调用方**没有**携带该键时不补键——避免只提交部分字段的调用（如列表内启停）
@@ -54,6 +54,9 @@ function passTuningThrough(data: McpRequest): McpRequest {
   }
   if ('reconnectInterval' in data) {
     payload.reconnectInterval = data.reconnectInterval ?? null;
+  }
+  if ('allowImages' in data) {
+    payload.allowImages = data.allowImages ?? null;
   }
   return payload;
 }

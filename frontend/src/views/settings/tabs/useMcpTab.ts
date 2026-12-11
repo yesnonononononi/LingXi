@@ -113,6 +113,11 @@ export function useMcpTab() {
     healthCheckInterval: null as number | null,
     reconnectInterval: null as number | null,
     /**
+     * 图片转发开关（三态）。null = 未设置 = 转发，与后端 `Mcp.imagesForwarded()` 一致；
+     * 显式 `false` 才是「该服务只回文字」。
+     */
+    allowImages: null as boolean | null,
+    /**
      * 认证方式：`none` 只用请求头里的静态凭据（历史行为），`oauth` 由浏览器授权在运行时取令牌。
      * 后三项只在 oauth 下有意义，留空即交给服务端发现——能自动拿到的不该让用户手填。
      */
@@ -135,6 +140,19 @@ export function useMcpTab() {
       mcpForm.value.autoHealthCheck = mode === 'unset' ? null : mode === 'on';
     },
   });
+  /** 「图片转发」三态下拉的视图模型：字符串态 ⇄ 表单里的 boolean | null */
+  const mcpAllowImagesMode = computed<McpTriState>({
+    get: (): McpTriState => {
+      const value = mcpForm.value.allowImages;
+      if (value === true) return 'on';
+      if (value === false) return 'off';
+      return 'unset';
+    },
+    set: (mode: McpTriState): void => {
+      mcpForm.value.allowImages = mode === 'unset' ? null : mode === 'on';
+    },
+  });
+
   /** 编辑态下请求头是否保持原样（未改动则不提交 headers 字段） */
   const mcpHeadersPristine = ref(false);
   /** 编辑态下环境变量是否保持原样（未改动则不提交 env 字段） */
@@ -377,6 +395,7 @@ export function useMcpTab() {
       autoHealthCheck: null,
       healthCheckInterval: null,
       reconnectInterval: null,
+      allowImages: null,
       authMode: 'none',
       authClientId: '',
       authScopes: '',
@@ -407,6 +426,7 @@ export function useMcpTab() {
       autoHealthCheck: item.autoHealthCheck ?? null,
       healthCheckInterval: item.healthCheckInterval ?? null,
       reconnectInterval: item.reconnectInterval ?? null,
+      allowImages: item.allowImages ?? null,
       authMode: item.auth?.mode === 'oauth' ? 'oauth' : 'none',
       authClientId: item.auth?.clientId ?? '',
       authScopes: (item.auth?.scopes ?? []).join(' '),
@@ -559,6 +579,7 @@ export function useMcpTab() {
       autoHealthCheck: mcpForm.value.autoHealthCheck ?? null,
       healthCheckInterval,
       reconnectInterval,
+      allowImages: mcpForm.value.allowImages ?? null,
       auth,
       status: mcpForm.value.enabled ? 1 : 0,
     };
@@ -613,6 +634,7 @@ export function useMcpTab() {
         autoHealthCheck: targetItem.autoHealthCheck ?? null,
         healthCheckInterval: targetItem.healthCheckInterval ?? null,
         reconnectInterval: targetItem.reconnectInterval ?? null,
+        allowImages: targetItem.allowImages ?? null,
       });
       if (mcpRowConnections.value[key] !== state) return;
       state.success = isOk(res.code) && !!res.data;
@@ -755,6 +777,7 @@ export function useMcpTab() {
     mcpToast,
     mcpForm,
     mcpAutoHealthCheckMode,
+    mcpAllowImagesMode,
     mcpHeadersPristine,
     addMcpHeader,
     removeMcpHeader,
