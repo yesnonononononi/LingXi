@@ -112,6 +112,7 @@ electron.app.whenReady().then(async () => {
       const sidebar = document.querySelector('[data-slot="sidebar"]');
       const sidebarSurface = sidebar?.firstElementChild ?? null;
       const topBar = document.querySelector('.lx-chat-top-bar');
+      const band = document.querySelector('[data-slot="titlebar-band"]');
       const chatHeader = document.querySelector('[data-testid="chat-header-bar"]');
       let controls = null;
       try {
@@ -131,10 +132,13 @@ electron.app.whenReady().then(async () => {
         sidebarTop: top(sidebar),
         sidebarPaddingTop: sidebar ? getComputedStyle(sidebar).paddingTop : null,
         // 侧栏靠内部内容的条带让位（.lx-titlebar-inset）让开窗口按钮，整列不吃 padding-top
-        bandTop: top(topBar),
-        bandHeight: topBar ? Math.round(topBar.getBoundingClientRect().height) : null,
-        // 顶栏不自铺表面：条带的玻璃归占用该区域的列，顶栏刷一整条会盖掉侧栏在那儿的面板边界
-        bandBackground: topBar ? getComputedStyle(topBar).backgroundColor : null,
+        topBarTop: top(topBar),
+        bandTop: top(band),
+        bandHeight: band ? Math.round(band.getBoundingClientRect().height) : null,
+        // 条带全宽只有一层玻璃：顶栏只放控件不刷底色，否则会叠成两层
+        topBarBackground: topBar ? getComputedStyle(topBar).backgroundColor : null,
+        bandBackground: band ? getComputedStyle(band).backgroundColor : null,
+        // 整列表面从条带下沿起铺：盖进条带就是第二层玻璃，侧栏右缘会横穿顶栏
         sidebarSurfaceTop: top(sidebarSurface),
         chatHeaderTop: top(chatHeader),
         controlsTop: controls ? Math.round(controls.y) : null,
@@ -151,11 +155,15 @@ electron.app.whenReady().then(async () => {
     assert.equal(state.sidebarTop, 0);
     // 让位由列内内容提供（整列不吃 padding-top）：顶栏贴着窗口顶，而且正好一条带高
     assert.equal(state.sidebarPaddingTop, '0px');
+    assert.equal(state.topBarTop, 0);
+    // 条带表面：全宽一层，从窗口顶铺起
     assert.equal(state.bandTop, 0);
     assert.equal(state.bandHeight, 36);
-    // 侧栏表面铺满整列（含条带）：它的右缘面板边界从窗口顶贯通到底，不在条带里被截断
-    assert.equal(state.sidebarSurfaceTop, 0);
-    assert.equal(state.bandBackground, 'rgba(0, 0, 0, 0)');
+    assert.notEqual(state.bandBackground, 'rgba(0, 0, 0, 0)', '条带表面不能是透明的，否则条带里会露壁纸');
+    // 顶栏不自铺表面：它一刷底色就是在条带里再叠一层，侧栏右缘会被映成一条横穿顶栏的线
+    assert.equal(state.topBarBackground, 'rgba(0, 0, 0, 0)');
+    // 侧栏表面从条带下沿起铺（= 条带高）：盖进条带就是两层玻璃
+    assert.equal(state.sidebarSurfaceTop, 36);
     // 会话顶栏让开标题栏带：否则右端的用量审计入口会被窗口按钮压住、点击落到拖动区
     assert.ok(state.chatHeaderTop !== null, '聊天页顶栏没渲染，无法验证顶部让位');
     assert.equal(state.chatHeaderTop, 36);

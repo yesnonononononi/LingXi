@@ -388,20 +388,21 @@ onBeforeUnmount(() => {
   <aside
     data-slot="sidebar"
     :class="[
-      // 侧栏是整列贯通到窗口顶的独立面板：底色与虚化铺满整列（含标题栏条带那 36px），
-      // 条带里露出的就是侧栏自己的表面。顶栏只是没有表面的控件条，不替本列刷底色。
+      // 侧栏是整列独立面板，但**表面**让开条带：底色与虚化都在下面的表面层上，从条带下沿起铺。
+      // 条带那 36px 由聊天页那层全宽条带表面统一铺，两边同款不叠加 —— 叠了就是两层玻璃，
+      // 侧栏右缘会变成一条横穿顶栏的线。
       'relative shrink-0 overflow-hidden transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] z-30 select-none',
       'h-full text-lx-primary-soft',
       isCollapsed ? 'w-16' : 'w-64'
     ]"
   >
-    <!-- 表面层：铺满整列（inset-0，含标题栏条带），侧栏的右缘面板边界因此从窗口顶一路贯通到底。
+    <!-- 表面层：铺在整列背后，顶端从条带下沿开始（.lx-titlebar-offset-top）。
          虚化必须挂在这一层，不能挂 aside —— backdrop-filter 会给 fixed 后代造包含块，
          挂在外层时任何 fixed 子元素都会以侧栏而非视口为原点错位。
          宽度靠 inset-x-0 跟随 aside 的宽度动画，不用自己再写一条过渡。 -->
     <div
       :class="[
-        'pointer-events-none absolute inset-0 transition-[background-color] duration-300 bg-lx-surface-sidebar'
+        'pointer-events-none absolute inset-x-0 bottom-0 transition-[background-color] duration-300 lx-titlebar-offset-top bg-lx-surface-sidebar'
       ]"
       :style="{
         backdropFilter: 'var(--lx-material-chrome-backdrop, blur(4px))',
