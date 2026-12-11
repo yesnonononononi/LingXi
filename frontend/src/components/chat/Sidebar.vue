@@ -410,10 +410,16 @@ onBeforeUnmount(() => {
       }"
       aria-hidden="true"
     />
-    <!-- 固定宽度画布：内容按目标宽度（展开 256px / 收起 64px）一次性排版，外层宽度动画只推进裁切窗口，杜绝展开瞬间文字折行挤压 -->
+    <!-- 表面槽位的宿主边界：整列（含插件接管的表面）从条带下沿起铺，条带上那 36px 只归聊天页那层
+         全宽条带表面。边界必须落在 <SlotOutlet> 外面 —— `single` 槽位是把默认内容整个替换掉，
+         约束写进默认内容等于没有约束：插件根节点只要 height:100%，表面就从窗口最顶端起铺，
+         半透明表面与右缘竖线会横穿顶栏（冬日霜雪的冰棱正好踩这个坑）。
+         宽度也在这层定：展开/收起只切裁切窗口，不重排插件表面与内容。 -->
+    <div :class="['h-full lx-titlebar-inset', isCollapsed ? 'w-16' : 'w-64']">
     <SlotOutlet name="conversation.sidebar.surface" kind="single" :owner="{ isCollapsed, isDark }">
-    <div :class="['relative h-full flex flex-col lx-titlebar-inset', isCollapsed ? 'w-16' : 'w-64']">
-    <!-- 本列内容从条带下沿起排（lx-titlebar-inset）：条带里那一行归顶栏所有，折叠按钮与
+    <!-- 固定宽度画布：内容按目标宽度（展开 256px / 收起 64px）一次性排版，外层宽度动画只推进裁切窗口，杜绝展开瞬间文字折行挤压 -->
+    <div class="relative h-full flex flex-col">
+    <!-- 本列内容从条带下沿起排（外层 lx-titlebar-inset 提供）：条带里那一行归顶栏所有，折叠按钮与
          应用菜单都在 `ChatTopBar` 里，不随侧栏宽度移动。 -->
 
     <!-- Logo 行：内容区第一行（条带下方），左对齐，**纯展示**。
@@ -552,5 +558,6 @@ onBeforeUnmount(() => {
     </div>
     </div>
     </SlotOutlet>
+    </div>
   </aside>
 </template>
