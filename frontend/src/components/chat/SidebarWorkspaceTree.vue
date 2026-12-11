@@ -37,11 +37,14 @@ import CollapseTransition from '../common/CollapseTransition.vue';
 import {t} from '../../i18n';
 import {SESSION_VISIBLE_LIMIT} from '../../composables/sidebar/useSessionVisibility';
 import {isSessionActive} from '../../utils/session';
+import {sessionTooltipMeta} from '../../utils/sessionTooltip';
 import {useSessionBranchExpansion} from '../../composables/sidebar/useSessionBranchExpansion';
 import type {ProjectGroup} from '../../composables/sidebar/useSessionGrouping';
 import type {ChatSession, WorkspaceVO} from '../../types/chat';
 import type {SidebarTreeActions} from '../../types/sidebarSlots';
 import LxInput from '../common/LxInput.vue';
+import LxMarqueeText from '../common/LxMarqueeText.vue';
+import LxTooltip from '../common/LxTooltip.vue';
 
 defineOptions({ inheritAttrs: false });
 
@@ -485,7 +488,7 @@ const emit = emitShim as TreeEmitShim;
                 :title="isRowBatchDisabled(item) ? t('chat.sidebar.batchSelectActiveBlocked') : t('chat.sidebar.batchSelectHint')"
                 @toggle="toggleBatchSelect(item.value)"
               />
-              <div class="flex-1 truncate min-w-0 pr-1">
+              <div class="flex-1 min-w-0 pr-1">
                 <LxInput
                   v-if="!item.ownerSessionId && editingSessionId === item.value"
                   v-model="editingTitle"
@@ -497,7 +500,13 @@ const emit = emitShim as TreeEmitShim;
                   class="w-full px-0.5"
                   autoFocus
                 />
-                <span v-else class="block truncate" :title="item.label">{{ item.label }}</span>
+                <!--
+                  与亮色路径同一个悬浮提示：完整标题 + 创建时间。
+                  子会话的 raw 不带创建时间时提示只留标题，不用额外分支。
+                -->
+                <LxTooltip v-else :title="item.label" :meta="sessionTooltipMeta(item.raw)">
+                  <LxMarqueeText :text="item.label" />
+                </LxTooltip>
               </div>
             </template>
 

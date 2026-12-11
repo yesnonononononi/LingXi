@@ -33,3 +33,19 @@ export function parseTimestamp(value: unknown): number | null {
 export function parseTimestampOr(value: unknown, fallback: number): number {
   return parseTimestamp(value) ?? fallback;
 }
+
+/**
+ * 格式化本地日期时间为 `YYYY-MM-DD HH:mm:ss`；解析不出时返回空串。
+ *
+ * <p>与 {@link parseTimestamp} 同源：会话导出与悬浮提示都用这一份，避免各写一遍补零逻辑
+ * （历史上导出模块自己留了一份私有实现，时间字段一改就得改两处）。</p>
+ */
+export function formatDateTime(value: unknown): string {
+  const ts = value instanceof Date ? value.getTime() : parseTimestamp(value);
+  if (ts === null) return '';
+  const date = new Date(ts);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+    + ` ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}

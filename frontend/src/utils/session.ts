@@ -2,6 +2,7 @@ import type {ChatMessage, ChatSession, ChatTurn, SubSessionVO} from '../types/ch
 import type {TurnViewVO} from '../types/block';
 import {upsertTurnViewIntoMessages} from '../views/chat/blockProjection';
 import {t} from '../i18n';
+import {formatDateTime} from './time';
 
 /**
  * 会话历史的纯函数工具集（分组 / 摘要 / 树对账 / 视图投影 / 失败轮合成 / 导出）。
@@ -305,21 +306,6 @@ export function synthesizeFailedTurnBubbles(
     else result.push(synthetic);
   }
   return result;
-}
-
-/** 格式化标准日期时间：YYYY-MM-DD HH:mm:ss。 */
-function formatDateTime(value: number | Date | string | undefined | null): string {
-  if (!value) return '';
-  const date = typeof value === 'object' && value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const year = date.getFullYear();
-  const month = pad(date.getMonth() + 1);
-  const day = pad(date.getDate());
-  const hours = pad(date.getHours());
-  const minutes = pad(date.getMinutes());
-  const seconds = pad(date.getSeconds());
-  return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
 }
 
 /** 解析消息发送方角色文案。 */

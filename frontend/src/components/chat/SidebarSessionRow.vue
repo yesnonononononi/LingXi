@@ -13,6 +13,7 @@ import type {ChatSession} from '../../types/chat';
 import {computed} from 'vue';
 import {t} from '../../i18n';
 import {isSessionActive} from '../../utils/session';
+import {sessionTooltipMeta} from '../../utils/sessionTooltip';
 import {PIN_PATH} from '../../utils/sessionPinIcons';
 import {BRANCH_PATH} from '../../utils/branchIcon';
 import SessionStateIndicator from './SessionStateIndicator.vue';
@@ -22,6 +23,8 @@ import SidebarSubSessions from './SidebarSubSessions.vue';
 import BatchCheckbox from './BatchCheckbox.vue';
 import CollapseTransition from '../common/CollapseTransition.vue';
 import LxInput from '../common/LxInput.vue';
+import LxMarqueeText from '../common/LxMarqueeText.vue';
+import LxTooltip from '../common/LxTooltip.vue';
 
 const props = defineProps<{
   session: ChatSession;
@@ -63,6 +66,9 @@ const batchDisabled = computed(() =>
  *
  * <p>不拦截的话，用户点一下 checkbox 会先跳到那条会话，输入框、草稿、选中态全被抢走。</p>
  */
+/** 行标题：未命名会话落到「新会话」文案，标题与悬浮提示共用这一份。 */
+const sessionTitle = computed(() => props.session.title || t('session.newConversation'));
+
 const onRowClick = (): void => {
   if (!props.batch) {
     props.onSelect(props.session.id);
@@ -126,7 +132,7 @@ const onRowClick = (): void => {
     -->
     <div
       :class="[
-        'min-w-0 flex-1 truncate',
+        'min-w-0 flex-1',
         editingSessionId === session.id ? '' : 'group-hover/session:pr-[4.5rem]'
       ]"
     >
@@ -140,19 +146,27 @@ const onRowClick = (): void => {
         class="w-full px-0.5"
         autoFocus
       />
-      <span v-else class="block truncate" :title="session.title || t('session.newConversation')">{{ session.title || t('session.newConversation') }}</span>
+      <!--
+        悬浮提示升替原来的原生 title：同一口气给出完整标题与创建时间。
+        行尾只有状态点 / age 标签，创建时间静止态无处可放。
+      -->
+      <LxTooltip v-else :title="sessionTitle" :meta="sessionTooltipMeta(session)">
+        <LxMarqueeText :text="sessionTitle" />
+      </LxTooltip>
     </div>
 
     <!--
       分叉标识：常驻显示（不 hover 也在），位置在标题之后、置顶标识之前。
       判据只认后端 branchSourceSessionId —— 会话名里的「（分叉）」是文案，用户改名就没了。
-      与置顶标识同样在 hover 时淡出，把位置让给行内操作条。
+      hover 时**直接取消占位**（不是淡出）：行尾这几个标识只淡不撒仍抱着宽度，
+      标题让出的 72px 就叠在它们那份空白上，标题右边会空出一条没人用的地带，
+      跑马灯也只能在那条带子左边打转。
     -->
     <span
       v-if="session.branchSourceSessionId != null"
       data-testid="session-branch-badge"
       :title="t('chat.sidebar.branchBadge')"
-      class="flex shrink-0 items-center text-lx-accent transition-opacity group-hover/session:opacity-0"
+      class="flex shrink-0 items-center text-lx-accent group-hover/session:hidden"
     >
       <svg class="w-3 h-3" viewBox="0 0 1024 1024" fill="currentColor" aria-hidden="true">
         <path :d="BRANCH_PATH" />
@@ -162,14 +176,14 @@ const onRowClick = (): void => {
     <!--
       置顶标识：常驻显示，不 hover 也能一眼看出哪些会话被置顶了（此前只有 hover 出来的行内
       操作条里那枚橙色图钉，静止态完全看不出置顶状态）。它不参与点击，取消置顶仍走 hover
-      胶囊里的那个按钮；hover 时与状态点一起淡出，把位置让给操作条。
+      胶囊里的那个按钮；hover 时取消占位（同分叉标识，只淡出会留出一块死空白）。
       位置放在状态点**之前**：这样状态点仍贴行尾，各行的状态点纵向对齐不受置顶与否影响。
     -->
     <span
       v-if="session.isPinned === true"
       data-testid="session-pin-badge"
       :title="t('chat.sidebar.pinnedBadge')"
-      class="flex shrink-0 items-center text-lx-warning transition-opacity group-hover/session:opacity-0"
+      class="flex shrink-0 items-center text-lx-warning group-hover/session:hidden"
     >
       <svg class="w-3 h-3" viewBox="0 0 1024 1024" fill="currentColor" aria-hidden="true">
         <path :d="PIN_PATH" />
@@ -178,12 +192,12 @@ const onRowClick = (): void => {
 
     <!--
       行尾「多久没动过」：与状态点互斥（有状态时本标签不渲染，见 SessionAgeBadge），
-      排在状态点之前；hover 时与状态点一起淡出，把位置让给行内操作条。
+      排在状态点之前；hover 时与状态点一起取消占位，把宽度让给标题与操作条。
     -->
-    <SessionAgeBadge :session="session" :active="activeId === session.id" class="transition-opacity group-hover/session:opacity-0" />
+    <SessionAgeBadge :session="session" :active="activeId === session.id" class="group-hover/session:hidden" />
 
     <SessionStateIndicator :session="session" :active="String(session.id) === activeId"
-      class="transition-opacity group-hover/session:opacity-0" />
+      class="group-hover/session:hidden" />
 
     <!--
       行内操作：**绝对定位覆盖，不参与 flex**。

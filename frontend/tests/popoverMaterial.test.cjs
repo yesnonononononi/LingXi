@@ -97,6 +97,7 @@ test('浮层材质单一入口：已知浮层出口全部挂上 utility', () => 
     'components/common/ActionMenu.vue': 1,
     'components/common/ContextMenu.vue': 1,
     'components/common/LxSelect.vue': 2,
+    'components/common/LxTooltip.vue': 1,
     'views/settings/tabs/ModelsTab.vue': 1,
   };
   const actual = {};
