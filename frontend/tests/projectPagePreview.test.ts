@@ -492,7 +492,7 @@ test('前端不构造临时标签，通道失败可见，后台导航不覆盖�
   assert.equal(preview.addressInput.value, 'https://draft.example/');
 });
 
-test('内置浏览器右键菜单包含 Show with Agent，触发后捕获截图并通过 IPC 发送', async t => {
+test('内置浏览器右键菜单包含「分析」，触发后捕获截图并通过 IPC 发送', async t => {
   const h = createHarness(); t.after(() => h.registration.close());
   h.invoke('sync');
   const tabId = h.invoke('navigate', {url: ADDRESS}).data.activeTabId;
@@ -500,11 +500,11 @@ test('内置浏览器右键菜单包含 Show with Agent，触发后捕获截图�
   const view = h.views[0]!;
   assert.ok(view);
 
-  // 1. 没有语言推送时走中文兜底，且必须是单语言文案：不能出现「Show with Agent (让 Agent ...)」这种中英混排
+  // 1. 没有语言推送时走中文兜底，且必须是单语言文案：不能出现「分析 (Analyze ...)」这种中英混排
   view.webContents.emit('context-menu', {}, {selectionText: ''});
   const menu1 = h.getLastBuiltMenu();
   assert.ok(menu1);
-  assert.equal(menu1.template[0].label, '让 Agent 分析此页面');
+  assert.equal(menu1.template[0].label, '分析');
   assert.deepEqual(menu1.template.slice(2).map((item: any) => item.label), ['后退', '前进', '重新加载']);
   // 专有名词 Agent 保留英文，但中文文案里不能再塞一整套英文短语（旧实现是「中文 (English)」）
   for (const item of [menu1.template[0], ...menu1.template.slice(2)]) {
@@ -523,7 +523,7 @@ test('内置浏览器右键菜单包含 Show with Agent，触发后捕获截图�
     assert.doesNotMatch(item.label, /[\u4e00-\u9fff]/, `英文菜单项不能夹中文：${item.label}`);
   }
 
-  // 3. 点击 Show with Agent 项
+  // 3. 点击「分析」项
   await menu2.template[0].click();
   assert.equal(h.showWithAgentEvents.length, 1);
   const event = h.showWithAgentEvents[0];

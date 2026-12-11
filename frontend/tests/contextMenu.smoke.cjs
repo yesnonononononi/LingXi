@@ -169,7 +169,7 @@ window.ready = true;`);
   await run(`window.selectProse(0, 3); window.rightClick('#prose')`);
   menu = await items();
   assert(menu.map(item => item.command).join(',') === 'copy,askAi', '正文选区菜单项不对: ' + menu.map(item => item.command));
-  assert(menu[1].text === '问 AI', '「问 AI」文案未走中文 i18n: ' + menu[1].text);
+  assert(menu[1].text === '询问', '「询问」文案未走中文 i18n: ' + menu[1].text);
   await run(`window.clickItem('askAi')`);
   assert(await evaluate('window.askAiRequests.join(",") === "可选中"'), '「问 AI」未把选中原文交给后端: ' + await evaluate('window.askAiRequests.join(",")'));
   assert(await evaluate('window.askAiText() === "可选中"'), '浮层标题不是被选中的原文: ' + await evaluate('window.askAiText()'));

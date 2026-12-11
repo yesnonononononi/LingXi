@@ -21,8 +21,8 @@ const PROJECT_PAGE_LOAD_TIMEOUT_MS = 15000;
 const VIEW_BG_COLORS = Object.freeze({dark: '#0c0c0c', light: '#ffffff'});
 /** 右键菜单兜底文案：渲染层来不及推送语言时，菜单也只能是单语言，不能中英混排。 */
 const DEFAULT_MENU_LABELS = Object.freeze({
-  showWithAgent: '让 Agent 分析此页面',
-  showWithAgentWithSelection: '让 Agent 分析选中文本与页面',
+  showWithAgent: '分析',
+  showWithAgentWithSelection: '分析选中文本与页面',
   back: '后退',
   forward: '前进',
   reload: '重新加载',

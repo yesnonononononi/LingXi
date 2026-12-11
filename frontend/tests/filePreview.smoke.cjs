@@ -269,9 +269,9 @@ createApp(App).mount('#app');`);
       afterLine5,
     };
   })()`);
-  assert.deepEqual(lineComment.singleMenuItems, ['评论', '复制该行', '复制位置', '问 AI']);
-  assert.deepEqual(lineComment.outsideMenuItems, ['评论', '复制该行', '复制位置', '问 AI']);
-  assert.deepEqual(lineComment.rangeMenuItems, ['评论 (3-5)', '复制该行', '复制位置', '问 AI']);
+  assert.deepEqual(lineComment.singleMenuItems, ['评论', '复制该行', '复制位置', '询问']);
+  assert.deepEqual(lineComment.outsideMenuItems, ['评论', '复制该行', '复制位置', '询问']);
+  assert.deepEqual(lineComment.rangeMenuItems, ['评论 (3-5)', '复制该行', '复制位置', '询问']);
   assert.equal(lineComment.editingCount, 3, '3-5 区间内正在编辑的每一行都要高亮');
   assert.equal(lineComment.afterLine5, true, '多行评论的内联框必须嵌在区间末行（第 5 行）正下方');
   await fs.writeFile(path.join(output, 'inline-comment-editor.png'), (await window.webContents.capturePage()).toPNG());
