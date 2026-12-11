@@ -4,7 +4,6 @@ import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import {globalCommandRegistry} from '../../extensions';
 import {Cancel01Icon, Mic01Icon, PlusSignIcon, Tick02Icon} from '@hugeicons/core-free-icons';
 import {HugeiconsIcon, type IconArray} from '@hugeicons/vue';
-import BorderGlow from '../common/BorderGlow.vue';
 import ImageLightbox from '../common/ImageLightbox.vue';
 import SparkTrail from '../common/SparkTrail.vue';
 import ProjectDropdown from './ProjectDropdown.vue';
@@ -2110,7 +2109,7 @@ defineExpose({
       />
     </div>
 
-    <!-- 主输入框卡片（Dark 模式下集成 Vue Bits <BorderGlow /> 亮白流光边框） -->
+    <!-- 主输入框卡片：底色/描边/圆角由内置外壳承担，装饰效果留给 ornament 槽位接管 -->
     <SlotOutlet
       name="conversation.input.ornament"
       kind="hoc"
@@ -2121,22 +2120,10 @@ defineExpose({
         kind="single"
         :owner="{ isDark: isDark !== false, isSending, maxed }"
       >
-        <BorderGlow
-      data-slot="chat-input-shell"
-      :enabled="isDark !== false"
-      :edge-sensitivity="28"
-      glow-color="0 0 100"
-      :background-color="'var(--lx-canvas)'"
-      :border-radius="18"
-      :glow-radius="36"
-      :glow-intensity="1.1"
-      :cone-spread="28"
-      :animated="false"
-      :colors="['var(--lx-text-primary)', 'var(--lx-text-primary-soft)', 'var(--lx-text-tertiary)']"
-      :fill-opacity="0.08"
-      class-name="w-full transition-all"
-      content-class="overflow-visible"
-    >
+        <div
+          data-slot="chat-input-shell"
+          class="relative w-full transition-all border border-lx-border-subtle rounded-lx-lg shadow-lx-2 bg-lx-field-bg"
+        >
       <div
         ref="commandContainerRef"
         data-slot="chat-input-card"
@@ -2683,7 +2670,7 @@ defineExpose({
         </div>
       </div>
     </div>
-    </BorderGlow>
+        </div>
       </SlotOutlet>
     </SlotOutlet>
 

@@ -464,8 +464,8 @@ runWithPlugin('液态玻璃主题包插件可安装、应用注入整套样式/�
 test('宿主保留输入外壳与浮层的插件语义锚点', () => {
   const inputArea = readFileSync(resolve(process.cwd(), 'src/components/chat/ChatInputArea.vue'), 'utf8');
   assert.match(inputArea, /data-slot="chat-input-shell"/);
-  // 外壳底色必须是可被主题包覆盖的令牌（原断言盯的是从未定义过的 --lx-input-surface 幽灵令牌）
-  assert.match(inputArea, /:background-color="'var\(--lx-canvas\)'"/);
+  // 外壳底色必须是可被主题包覆盖的令牌类（原断言盯的是从未定义过的 --lx-input-surface 幽灵令牌）
+  assert.match(inputArea, /bg-lx-field-bg/);
   // 插件的玻璃只作用在点名锚点上：菜单类浮层不在其列，靠这些锚点才能确认「没有误伤」
   for (const slot of ['chat-input-command-menu', 'chat-input-agent-menu']) {
     assert.match(inputArea, new RegExp(`data-slot="${slot}"`), `ChatInputArea 缺浮层锚点：${slot}`);

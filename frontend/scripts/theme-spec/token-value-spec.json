@@ -182,13 +182,13 @@
       "name": "canvas",
       "group": "surface",
       "status": "rederive",
-      "darkClass": "bg-black",
+      "darkClass": "bg-neutral-950",
       "lightClass": "bg-white",
-      "expectedDark": "#000000",
+      "expectedDark": "#0a0a0a",
       "expectedLight": "#ffffff",
       "themeKey": "--color-lx-canvas",
       "utilityClass": "bg-lx-canvas",
-      "note": "4 处/4 文件；取值不变"
+      "note": "4 处/4 文件；暗色抬底：画布由纯黑 #000000 抬到 #0a0a0b，代言类名随之由 bg-black 换为 bg-neutral-950"
     },
     {
       "token": "--lx-surface-elevated",

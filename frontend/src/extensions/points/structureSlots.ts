@@ -9,7 +9,7 @@ import type {ChatMessageUserBubbleSlotProps} from '../../types/chatMessageSlots'
 
 declare module '../slots/contract' {
   interface SlotMap {
-    /** 输入舱外壳（材质、圆角、边框载体），默认实现为 `BorderGlow`。 */
+    /** 输入舱外壳（材质、圆角、边框载体），默认实现为内置外壳容器。 */
     'conversation.input.shell': {
       readonly kind: 'single';
       readonly owner: {
