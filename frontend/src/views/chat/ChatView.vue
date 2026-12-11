@@ -17,12 +17,13 @@
       aria-hidden="true"
     />
 
-    <!-- 顶栏：横跨整个窗口的窗口 chrome 条（折叠按钮 + 应用菜单）。它只放控件，**不自铺表面**——
+    <!-- 顶栏：横跨整个窗口的窗口 chrome 条（折叠按钮 + 新建会话 + 应用菜单）。它只放控件，**不自铺表面**——
          条带的底色已由条带那层改为完全透明（顶栏只是一行浮在画布上的控件），顶栏再刷一道就多一层。
-         控件位置不随侧栏开合移动；侧栏收起时整列隐藏，菜单也不会挤没。 -->
+         折叠按钮钉在最左；侧栏收起时它右侧多出一颗新建会话，菜单随之后移，始终不会被挤掉。 -->
     <ChatTopBar
       :isCollapsed="isSidebarCollapsed"
       @toggleCollapse="isSidebarCollapsed = !isSidebarCollapsed"
+      @newSession="handleNewSession"
       @openSettings="handleOpenSettings"
       @openSettingsTab="handleOpenSettingsTab"
       @toggleTheme="handleToggleTheme"
