@@ -399,7 +399,9 @@ onBeforeUnmount(() => {
     <!-- 表面层：铺在整列背后，顶端从条带下沿开始（.lx-titlebar-offset-top）。
          虚化必须挂在这一层，不能挂 aside —— backdrop-filter 会给 fixed 后代造包含块，
          挂在外层时任何 fixed 子元素都会以侧栏而非视口为原点错位。
-         宽度靠 inset-x-0 跟随 aside 的宽度动画，不用自己再写一条过渡。 -->
+         宽度靠 inset-x-0 跟随 aside 的宽度动画，不用自己再写一条过渡。
+         右上角**不收圆**：圆角长在聊天列那一侧（ChatView 的同色固角垫片），
+         在这一层收圆只会把侧栏的颜料吃掉，看上去就是个尖角。 -->
     <div
       :class="[
         'pointer-events-none absolute inset-x-0 bottom-0 transition-[background-color] duration-300 lx-titlebar-offset-top bg-lx-surface-sidebar'
