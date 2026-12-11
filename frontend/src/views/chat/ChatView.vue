@@ -5,19 +5,15 @@
     <!-- 全局纯净背景层：已抽成可被插件替换的独立组件，明暗由 tokens.css 的变量自行切换 -->
     <ChatBackground />
 
-    <!-- 条带表面：标题栏那 36px 全宽只有这**一层**玻璃（同一 --lx-surface-sidebar 令牌 + 同一条虚化）。
+    <!-- 条带：标题栏那 36px **不自铺表面**，直接透出画布/壁纸（顶栏只是一行浮在背景上的控件）。
          位置放在各列**之下**（z-0）：有整列表面的列（侧栏、右侧面板）自己铺到窗口顶，
          没表面的列（主对话列）就让它露出来。
          侧面含义：各列的整列表面一律从条带下沿起铺（.lx-titlebar-offset-top），禁止盖进条带——
-         一旦叠出第二层玻璃，侧栏的右缘就会变成一条横穿顶栏的线。
+         一旦叠出第二层表面，侧栏的右缘就会变成一条横穿顶栏的线。
          pointer-events-none，拖动与点击照旧交给 DesktopTitleBar 和下面各列。 -->
     <div
       data-slot="titlebar-band"
-      class="pointer-events-none absolute inset-x-0 top-0 z-0 lx-titlebar-band bg-lx-surface-sidebar"
-      :style="{
-        backdropFilter: 'var(--lx-material-chrome-backdrop, blur(4px))',
-        WebkitBackdropFilter: 'var(--lx-material-chrome-backdrop, blur(4px))',
-      }"
+      class="pointer-events-none absolute inset-x-0 top-0 z-0 lx-titlebar-band"
       aria-hidden="true"
     />
 

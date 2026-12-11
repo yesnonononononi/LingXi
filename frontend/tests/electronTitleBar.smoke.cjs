@@ -156,10 +156,10 @@ electron.app.whenReady().then(async () => {
     // 让位由列内内容提供（整列不吃 padding-top）：顶栏贴着窗口顶，而且正好一条带高
     assert.equal(state.sidebarPaddingTop, '0px');
     assert.equal(state.topBarTop, 0);
-    // 条带表面：全宽一层，从窗口顶铺起
+    // 条带：全宽占位、从窗口顶铺起，但**不自铺表面** —— 顶栏直接透出画布/壁纸
     assert.equal(state.bandTop, 0);
     assert.equal(state.bandHeight, 36);
-    assert.notEqual(state.bandBackground, 'rgba(0, 0, 0, 0)', '条带表面不能是透明的，否则条带里会露壁纸');
+    assert.equal(state.bandBackground, 'rgba(0, 0, 0, 0)', '条带改为透明：顶栏不再有自己的底色');
     // 顶栏不自铺表面：它一刷底色就是在条带里再叠一层，侧栏右缘会被映成一条横穿顶栏的线
     assert.equal(state.topBarBackground, 'rgba(0, 0, 0, 0)');
     // 侧栏表面从条带下沿起铺（= 条带高）：盖进条带就是两层玻璃
