@@ -428,9 +428,10 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
 
     if (nextKey) {
       activateTab(nextKey);
-    } else if (tabOrder.value.length === 0) {
-      createNewTab();
+      return;
     }
+    // 关掉最后一张标签就是「没东西可看了」：收起面板，不再补建空白新标签页
+    if (tabOrder.value.length === 0) closePreviewPanel();
   };
 
   const closePreviewPanel = (): void => {
