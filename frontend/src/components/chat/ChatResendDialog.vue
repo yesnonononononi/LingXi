@@ -19,7 +19,7 @@ const emit = defineEmits<{ (event: 'update:modelValue', text: string): void; (ev
         <p v-if="imageCount" class="mt-2 text-xs text-lx-faint">{{ t('chat.controls.keepImages', { count: imageCount }) }}</p>
         <p v-if="attachmentCount" class="mt-1 text-xs text-lx-faint">{{ t('chat.controls.keepAttachments', { count: attachmentCount }) }}</p>
         <textarea ref="textarea" :value="modelValue" :disabled="busy" :aria-label="t('chat.controls.editedPrompt')" rows="7"
-          class="mt-4 w-full resize-y rounded-xl border border-lx-border-strong dark:border-lx-border-subtle bg-transparent p-3 text-sm text-lx-primary select-text"
+          class="mt-4 w-full resize-y rounded-xl border border-lx-border-strong dark:border-lx-border-subtle bg-transparent p-3 text-sm text-lx-primary select-text outline-none"
           @input="emit('update:modelValue', ($event.target as HTMLTextAreaElement).value)" />
         <p v-if="error" role="alert" class="mt-2 text-sm text-lx-danger">{{ error }}</p>
         <div class="mt-4 flex justify-end gap-2">
