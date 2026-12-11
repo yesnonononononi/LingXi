@@ -45,14 +45,28 @@ export function extractMessageCardEntries(message: ChatMessage): PromptCardEntry
     }));
 }
 
+/**
+ * 同批提问里已答完的兄弟卡。
+ *
+ * <p>一批提问按「第几题 / 共几题」翻页，分母是模型这一次响应里声明的全部问题；
+ * 停靠组只收未决卡时，已答完的兄弟题会被过滤掉，分母就永远大于可见卡片数，
+ * 剩余问题会永久停在「问题准备中，请稍候」，提交按钮也永远禁用。
+ * 因此一批里只要还有待答项，整批提问一起进组。</p>
+ */
+function isAnsweredChoiceSibling(candidate: PromptCardEntry, docked: readonly PromptCardEntry[]): boolean {
+  return candidate.card.kind === 'CHOICE' && !!candidate.responseId
+    && docked.some(entry => entry.responseId === candidate.responseId);
+}
+
 /** 从会话消息列表汇总所有需在输入框上方展示的未决卡片及其关联 toolCalls。 */
 export function collectDockedPendingInteractions(messages: readonly ChatMessage[]): DockedPendingInteractions {
   const entries: PromptCardEntry[] = [];
   const toolCalls: ToolCallTrace[] = [];
   for (const message of messages) {
-    const docked = extractMessageCardEntries(message).filter(isDockedPendingCardEntry);
+    const cards = extractMessageCardEntries(message);
+    const docked = cards.filter(isDockedPendingCardEntry);
     if (!docked.length) continue;
-    entries.push(...docked);
+    entries.push(...cards.filter(entry => isDockedPendingCardEntry(entry) || isAnsweredChoiceSibling(entry, docked)));
     if (message.toolCalls?.length) {
       toolCalls.push(...message.toolCalls);
     }

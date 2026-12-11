@@ -282,3 +282,72 @@ test('未启用 dockPendingInteractionCards 且存在多条待审批时，待审
   assert.equal(resolvedToggles.length, 1);
   assert.ok(collectText(resolvedToggles[0]!).includes('已完成命令'));
 });
+
+test('同批提问里已答完的兄弟题随组进入底部 Dock，剩余问题不得卡在「准备中」', t => {
+  const PendingDock = harness.componentFromSrc('components/chat/PendingInteractionDock.vue', { realPlanCards: true });
+  const message: ChatMessage = {
+    id: 'assistant-choice-partial',
+    turnId: 'turn-choice',
+    role: 'assistant',
+    timestamp: 4000,
+    content: '',
+    isComplete: false,
+    isSuspended: true,
+    toolCalls: [
+      { id: 'q-open', toolName: 'require_choice', status: 'pending', order: 2, responseId: '201' },
+      { id: 'q-done', toolName: 'require_choice', status: 'success', order: 3, responseId: '201' },
+      { id: 'q-other', toolName: 'require_choice', status: 'success', order: 4, responseId: '202' },
+    ],
+    promptCards: [
+      {
+        id: 'q-open',
+        conversationId: '42',
+        type: 'PROMISE',
+        status: 'pending',
+        version: '4',
+        allowedActions: ['ANSWER'],
+        content: { kind: 'CHOICE', question: '通栏右端放什么？', options: ['A', 'B'] },
+      },
+      {
+        id: 'q-done',
+        conversationId: '42',
+        type: 'PROMISE',
+        status: 'completed',
+        version: '5',
+        allowedActions: [],
+        content: { kind: 'CHOICE', question: '收起态怎么办？', options: ['C', 'D'] },
+        rawOutput: { outcome: 'ANSWERED', answer: 'C' },
+      },
+      {
+        id: 'q-other',
+        conversationId: '42',
+        type: 'PROMISE',
+        status: 'completed',
+        version: '6',
+        allowedActions: [],
+        content: { kind: 'CHOICE', question: '另一批的问题', options: ['E'] },
+        rawOutput: { outcome: 'ANSWERED', answer: 'E' },
+      },
+    ],
+  };
+
+  const collected = collectDockedPendingInteractions([message]);
+  assert.deepEqual(collected.entries.map(item => item.id), ['card-q-open', 'card-q-done'],
+    '同批已答的兄弟题必须留在组内，其它批次的已决卡不进 Dock');
+
+  const dockRoot = harness.mountComponent(t, PendingDock, {
+    entries: collected.entries,
+    toolCalls: collected.toolCalls,
+    sessionId: '42',
+    isDark: false,
+  });
+  const group = harness.find(dockRoot, node => node.props['data-testid'] === 'choice-question-group');
+  assert.ok(group, '待答问题必须露出作答卡');
+  assert.equal(collectText(group!).includes('问题准备中'), false,
+    '同批已答的兄弟题不能让剩余问题永久卡在「准备中」');
+  assert.equal(
+    harness.find(group!, node => node.props['role'] === 'status')?.text,
+    '1 / 2',
+    '题序分母必须是整批问题数，落点仍是第一道未答的题',
+  );
+});
