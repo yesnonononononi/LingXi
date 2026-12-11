@@ -160,6 +160,11 @@ test('SP-10 置顶标识常驻：不 hover 也能看出置顶，且不在 hover 
   assert.ok(row.includes("text-lx-warning"), '置顶标识要用警示色（橙黄），否则与普通图标没区别');
   // 位置在状态点之前：状态点得继续贴行尾，各行状态点的纵向对齐不能被置顶与否左右
   assert.ok(badgeAt < row.indexOf('<SessionStateIndicator'), '置顶标识要排在状态点之前');
+  // 「距今天数」夹在置顶标识与状态点之间，且不进 hover 操作条
+  const ageBadgeAt = row.indexOf('<SessionAgeBadge');
+  assert.ok(ageBadgeAt > badgeAt, '距今天数要排在置顶标识之后');
+  assert.ok(ageBadgeAt < row.indexOf('<SessionStateIndicator'), '距今天数要排在贴行尾的状态点之前');
+  assert.ok(ageBadgeAt < actionsAt, '距今天数不该塞进 hover 操作条里');
 
   const zh = messages['zh-CN'] as Record<string, Record<string, Record<string, string>>>;
   const en = messages['en-US'] as Record<string, Record<string, Record<string, string>>>;

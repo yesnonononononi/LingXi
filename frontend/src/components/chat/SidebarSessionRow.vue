@@ -16,6 +16,7 @@ import {isSessionActive} from '../../utils/session';
 import {PIN_PATH} from '../../utils/sessionPinIcons';
 import {BRANCH_PATH} from '../../utils/branchIcon';
 import SessionStateIndicator from './SessionStateIndicator.vue';
+import SessionAgeBadge from './SessionAgeBadge.vue';
 import SessionPinButton from './SessionPinButton.vue';
 import SidebarSubSessions from './SidebarSubSessions.vue';
 import BatchCheckbox from './BatchCheckbox.vue';
@@ -175,12 +176,19 @@ const onRowClick = (): void => {
       </svg>
     </span>
 
+    <!--
+      行尾「距今天数」：排在状态点之前 —— 状态点继续贴行尾（各行纵向对齐是它的既有约束），
+      hover 时与状态点一起淡出，把位置让给行内操作条。
+    -->
+    <SessionAgeBadge :session="session" class="transition-opacity group-hover/session:opacity-0" />
+
     <SessionStateIndicator :session="session" :active="String(session.id) === activeId"
       class="transition-opacity group-hover/session:opacity-0" />
+
     <!--
       行内操作：**绝对定位覆盖，不参与 flex**。
-      放进 flex 流里会 shrink-0 挤压标题并把状态指示器顶左移，hover 一下整行就跟别的行错位；
-      覆盖式渲染让每行的「气泡 + 标题 + 指示器」位置恒定。
+      放进 flex 流里会 shrink-0 挤压标题并把行尾的距今天数与状态点顶左移，hover 一下整行就跟别的行错位；
+      覆盖式渲染让每行的「图标 + 标题 + 时间 + 状态点」位置恒定。
       标题已在 hover 时让位，这里垫底只做视觉分组，不承担遮挡职责。
     -->
     <!-- 批量模式下不渲染行内操作条：这一态里点行是勾选，留着置顶/重命名/删除三个按钮

@@ -29,6 +29,7 @@ import {computed, type Ref} from 'vue';
 import type {BranchedMenuChild, BranchedMenuItem} from '../common/BranchedMenu.vue';
 import BranchedMenu from '../common/BranchedMenu.vue';
 import SessionStateIndicator from './SessionStateIndicator.vue';
+import SessionAgeBadge from './SessionAgeBadge.vue';
 import SidebarSessionRow from './SidebarSessionRow.vue';
 import SessionPinButton from './SessionPinButton.vue';
 import BatchCheckbox from './BatchCheckbox.vue';
@@ -474,7 +475,6 @@ const emit = emitShim as TreeEmitShim;
               <!--
                 批量模式的 checkbox：用 span 而不是 button——BranchedMenu 的行本身就是一个 <button>，
                 里面再嵌 button 是非法 HTML，浏览器会把嵌套标签拆散导致点击串到别的行。
-                图标位已在 branchedMenuItems 里腾空，这里正好落在「会话项左边」的位置。
               -->
               <BatchCheckbox
                 v-if="showsBatchCheckbox(item, section.value)"
@@ -501,7 +501,7 @@ const emit = emitShim as TreeEmitShim;
               </div>
             </template>
 
-            <!-- Item Actions: 置顶、重命名与删除 -->
+            <!-- Item Actions: 状态点、置顶、距今天数、重命名与删除 -->
             <template #item-actions="{ item }">
               <SessionStateIndicator v-if="item.raw" :session="item.raw" :active="String(item.raw.id) === (item.ownerSessionId ? activeSubSessionId : activeSessionId)" />
               <!-- 子会话跟随根会话置顶，没有自己的入口（后端也会拒绝）。 -->
@@ -509,6 +509,15 @@ const emit = emitShim as TreeEmitShim;
                 v-if="item.raw && !item.ownerSessionId"
                 :pinned="item.raw.isPinned === true"
                 @toggle="actions.onTogglePin(String(item.raw.id))"
+              />
+              <!--
+                行尾「距今天数」：状态点仍归行尾（取消置顶时不能动它的纵向对齐），这里只放时间。
+                仅限根会话：子会话归父行，多一层重复标签只会挤标题。
+              -->
+              <SessionAgeBadge
+                v-if="item.raw && !item.ownerSessionId"
+                :session="item.raw"
+                class="transition-opacity group-hover/kid:opacity-0"
               />
               <div
                 v-if="item.raw && !item.ownerSessionId && editingSessionId !== item.value"
