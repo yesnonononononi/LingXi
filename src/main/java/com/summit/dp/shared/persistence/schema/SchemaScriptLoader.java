@@ -26,6 +26,13 @@ public class SchemaScriptLoader {
             "^\\s*DROP\\s+TABLE\\s+IF\\s+EXISTS\\s+([\\w\\s,]+?)\\s*;\\s*$", Pattern.CASE_INSENSITIVE);
 
     /**
+     * SQL 标识符（表名、列名、关键字一视同仁）：判「是否提到某张表」只看词边界，不解析语法。
+     *
+     * <p>下划线属于词内字符，因此 {@code agent} 不会误命中 {@code agent_id}。</p>
+     */
+    private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
+
+    /**
      * 读 classpath 上的全部版本脚本，按版本号升序。
      *
      * @param location classpath 通配位置，例如 {@code classpath*:db/h2/V*__*.sql}
@@ -191,6 +198,50 @@ public class SchemaScriptLoader {
         if (DESTRUCTIVE.matcher(script.content()).find()) {
             throw new IllegalStateException("建库脚本包含破坏性语句，已拒绝执行: " + script.filename());
         }
+    }
+
+    /**
+     * 拒绝「引用了已退休表」的脚本。
+     *
+     * <p><b>为什么要专门守</b>：脚本链按版本号串行执行，退休脚本 DROP 掉的表在之后的版本里已经不存在。
+     * 此时再写 {@code ALTER TABLE user_configs ...} 不会报「这张表已退休」，而是执行期炸成
+     * {@code Table "USER_CONFIGS" not found}（实测 V49 给 V44 已退休的 user_configs 加列，全新库直接起不来）。
+     * 报错时机越晚，越难看出是脚本链时序问题。</p>
+     *
+     * <p><b>判据只有一条</b>：语句里出现的标识符不得命中「版本号早于本脚本」的退休表名。
+     * 退休脚本自身允许提到它们（它就是来删的），比它更早的历史脚本也允许（那时表还活着）。
+     * 不看语句形状是因为没必要为「到底想 ALTER 还是 INSERT」分情况：只要表已不存在，写什么都不成立。</p>
+     *
+     * @param script     待执行的脚本
+     * @param retirement 退休契约；{@code null} 表示没有登记任何退休脚本
+     * @throws IllegalStateException 语句引用了已退休的表
+     */
+    public void requireNoRetiredTableReference(SchemaScript script, SchemaRetirement retirement) {
+        if (script == null || retirement == null) {
+            return;
+        }
+        Map<String, Integer> retiredAt = retirement.retiredTableVersions();
+        Set<String> offenders = new LinkedHashSet<>();
+        for (String statement : splitStatements(script)) {
+            Matcher matcher = IDENTIFIER.matcher(stripLineComments(statement));
+            while (matcher.find()) {
+                String name = matcher.group().toLowerCase(Locale.ROOT);
+                Integer retiredVersion = retiredAt.get(name);
+                if (retiredVersion != null && script.version() > retiredVersion) {
+                    offenders.add(name + "(V" + retiredVersion + ")");
+                }
+            }
+        }
+        if (!offenders.isEmpty()) {
+            throw new IllegalStateException("H2 建库脚本引用了已退休的表，已拒绝执行: " + script.filename()
+                    + "，表=" + offenders + "。这些表已转 JSON 文件存储、库里不再存在，配置项请加在 PO 上，"
+                    + "不要再写 DDL。");
+        }
+    }
+
+    /** 去掉行尾注释：注释里提到某张退休表不算引用（脚本注释经常复盘历史）。 */
+    private static String stripLineComments(String statement) {
+        return statement.replaceAll("--[^\\n]*", "");
     }
 
     /** 退休脚本只准删登记过的表：语句形状必须是 {@code DROP TABLE IF EXISTS}，表名必须落在清单内。 */

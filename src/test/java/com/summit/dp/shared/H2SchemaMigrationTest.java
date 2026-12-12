@@ -84,6 +84,30 @@ class H2SchemaMigrationTest {
     }
 
     @Test
+    @DisplayName("退休表之后再写 DDL → 执行前就报「表已退休」，不留给 H2 抛 Table not found")
+    void laterScriptCannotReferenceRetiredTable() {
+        H2TestDatabase database = newDatabase("retired-reference");
+        H2SchemaInitializer initializer = new H2SchemaInitializer();
+        List<SchemaScript> scripts = new ArrayList<>(loader.load(H2Storage.SCHEMA_LOCATION));
+        int nextVersion = scripts.get(scripts.size() - 1).version() + 1;
+
+        // 复现真实事故：V49 给 V44 已退休的 user_configs 加列（语音模型曾误写成 DDL）。
+        String sql = "-- 语音模型配置\n"
+                + "ALTER TABLE user_configs ADD COLUMN IF NOT EXISTS speech_model_id BIGINT;\n";
+        scripts.add(new SchemaScript(nextVersion, "V" + nextVersion + "__speech_models.sql", sql,
+                loader.checksum(sql)));
+
+        IllegalStateException rejected = assertThrows(IllegalStateException.class,
+                () -> initializer.initialize(database, scripts));
+        assertTrue(rejected.getMessage().contains("已退休"),
+                "必须在执行前认出「表已退休」，而不是传成 H2 的 Table not found: " + rejected.getMessage());
+        assertTrue(rejected.getMessage().contains("user_configs(V44)"), rejected.getMessage());
+        assertEquals("0", database.queryString(
+                        "SELECT COUNT(1) FROM schema_version WHERE version = " + nextVersion),
+                "被拒的脚本不得登记版本（下次启动仍会重跑并再次被拒）");
+    }
+
+    @Test
     @DisplayName("V40 在 V39 旧库上升级：既有固定间隔任务的间隔与状态一字不动，新列按缺省值补齐")
     void scheduledTaskCronColumnsUpgradeOnLegacyDatabase() {
         H2TestDatabase database = newDatabase("v40-legacy");

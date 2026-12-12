@@ -220,9 +220,11 @@ public class H2SchemaInitializer implements SchemaInitializer {
         return applied;
     }
 
-    /** 逐条执行脚本语句；每条都做「非破坏性 + H2 兼容」检查，失败时指出第几条与语句开头。 */
+    /** 逐条执行脚本语句；每条都做「非破坏性 + 不引退休表 + H2 兼容」检查，失败时指出第几条与语句开头。 */
     private void executeIdempotent(Connection connection, SchemaScript script) {
         loader.requireNonDestructive(script, RETIREMENT);
+        // 退休表在库里已不存在：这类脚本必须在执行前就报「表已退休」，而不是让 H2 报 Table not found。
+        loader.requireNoRetiredTableReference(script, RETIREMENT);
         List<String> statements = loader.splitStatements(script);
         if (statements.isEmpty()) {
             throw new IllegalStateException("H2 建库脚本里没有任何可执行语句: " + script.filename());

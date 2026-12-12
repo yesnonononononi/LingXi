@@ -4,6 +4,8 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -24,6 +26,9 @@ import java.util.stream.Collectors;
  */
 public record SchemaRetirement(Map<String, Set<String>> scriptTables) {
 
+    /** 退休脚本文件名：版本号既是执行顺序，也是「表何时退场」的界线。 */
+    private static final Pattern VERSIONED_SCRIPT = Pattern.compile("^V(\\d+)__.+\\.sql$");
+
     public SchemaRetirement {
         if (scriptTables == null || scriptTables.isEmpty()) {
             throw new IllegalArgumentException("退休脚本登记不能为空");
@@ -32,6 +37,9 @@ public record SchemaRetirement(Map<String, Set<String>> scriptTables) {
         scriptTables.forEach((filename, tables) -> {
             if (filename == null || filename.isBlank()) {
                 throw new IllegalArgumentException("退休脚本文件名不能为空");
+            }
+            if (!VERSIONED_SCRIPT.matcher(filename).matches()) {
+                throw new IllegalArgumentException("退休脚本文件名必须是 V<n>__<说明>.sql: " + filename);
             }
             if (tables == null || tables.isEmpty()) {
                 throw new IllegalArgumentException("退休表清单不能为空: " + filename);
@@ -58,6 +66,30 @@ public record SchemaRetirement(Map<String, Set<String>> scriptTables) {
         if (scriptFilename == null || table == null) return false;
         Set<String> tables = scriptTables.get(scriptFilename);
         return tables != null && tables.contains(table.toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * 已退休的表 → 退休它的脚本版本（同一张表被多个脚本登记时取最后一个版本）。
+     *
+     * <p>供「退休之后不许再引用」的门禁使用：脚本链按版本号串行执行，比这个版本更晚的脚本
+     * 一旦再提到这张表，执行期就是一句 {@code Table not found}。</p>
+     */
+    public Map<String, Integer> retiredTableVersions() {
+        Map<String, Integer> versions = new LinkedHashMap<>();
+        scriptTables.forEach((filename, tables) -> {
+            int version = scriptVersion(filename);
+            for (String table : tables) {
+                versions.merge(table, version, Math::max);
+            }
+        });
+        return Map.copyOf(versions);
+    }
+
+    /** 从 {@code V<n>__<说明>.sql} 取出版本号（格式已在构造时校验）。 */
+    private static int scriptVersion(String filename) {
+        Matcher matcher = VERSIONED_SCRIPT.matcher(filename);
+        matcher.matches();
+        return Integer.parseInt(matcher.group(1));
     }
 
     /** 全部已退休的表名（各脚本清单的并集，供期望表清单与一致性测试剔除）。 */
