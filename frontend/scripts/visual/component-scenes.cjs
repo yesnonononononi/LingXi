@@ -161,7 +161,7 @@ const STABILIZE_CSS = '*, *::before, *::after { caret-color: transparent !import
  *
  * <p><b>为什么画布色不在这里写（2026-11 修正）：</b>场景页此前用内联样式把 body 底色压成
  * `#18181b` / `#ffffff`（内联优先级最高，压住一切），于是所有**半透明表面**
- * （`--lx-surface-sidebar` 暗 rgba(0,0,0,0.62) / 亮 rgba(250,250,250,0.78)，以及 backdrop-blur
+ * （`--lx-surface-sidebar` 暗 rgba(255,255,255,0.04) / 亮 rgba(250,250,250,0.42)，以及 backdrop-blur
  * 的合成结果）都落在了一个真实界面里不存在的底色上 —— 基线记下的是「alpha 叠在假底色」的像素，
  * 既不代表产品，也让侧栏一改就整屏变红（差异 75%~99%）。</p>
  *
@@ -171,8 +171,8 @@ const STABILIZE_CSS = '*, *::before, *::after { caret-color: transparent !import
  * `body.dark` 那条类规则压掉，变成「看着像修了、其实是死代码」。画布是否正确由
  * `kit.assertCanvasBackground` 在每次采集前断言：写死 hex、令牌漂移、body 类没跟上，都会当场失败。</p>
  *
- * <p>注意画布只取**纯色**，不含 ChatBackground 的光晕渐变（`--lx-canvas-glow-*`）：
- * 光晕是产品里的装饰层，进基线只会让「换一个光晕角度」也算视觉回归。</p>
+ * <p>注意画布只取**纯色**：默认表面（`TokenBackground`）不画任何装饰层，
+ * 画布色就是 `--lx-canvas` 那一个值（暗 #0a0a0b / 亮 #ffffff）。</p>
  */
 const SCENE_CANVAS_CSS = 'html { overflow: hidden; }';
 /**

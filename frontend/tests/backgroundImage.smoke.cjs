@@ -5,9 +5,9 @@
  *   1. 默认态（无偏好）**一个 CSS 变量都不写** —— 用一个 setProperty 间谍直接数「写了几次」，
  *      而不是看 getPropertyValue 是否为空串：`setProperty('--x', '')` 会把属性删掉，
  *      getPropertyValue 同样是空串，只查读值会让「偷偷写空串」蒙混过关；
- *   2. 未注册插槽 ⇒ 回落内置 TokenBackground（glow 光晕在）；
- *   3. 注册 `{ surface: ImageBackground }` ⇒ 出现 scrim，且 glow **不再出现**（不双渲染）；
- *   4. 注册 `{}` ⇒ 仍回落 glow（证明是按字段判空，不是按对象真值判）；
+ *   2. 未注册插槽 ⇒ 回落内置 TokenBackground（默认表面载体在，且不画任何装饰）；
+ *   3. 注册 `{ surface: ImageBackground }` ⇒ 出现 scrim，且内置表面 **不再出现**（不双渲染）；
+ *   4. 注册 `{}` ⇒ 仍回落内置表面（证明是按字段判空，不是按对象真值判）；
  *   5. 清除必须把三个变量全部复位为空串；
  *   6. localStorage 里的坏偏好（版本不符 / 文件名非法）⇒ init() 后偏好为 null 且零写入。
  *
@@ -100,7 +100,7 @@ window.__probe = () => {
   const root = document.querySelector('.lx-chat-background');
   return {
     rootFound: !!root,
-    glow: document.querySelectorAll('.lx-chat-background__glow').length,
+    surface: document.querySelectorAll('.lx-chat-background__surface').length,
     scrim: document.querySelectorAll('.lx-image-background__scrim').length,
     childCount: root ? root.children.length : -1,
     backgroundImage: root ? getComputedStyle(root).backgroundImage : null,
@@ -216,28 +216,28 @@ app.whenReady().then(async () => {
     });
 
     // 用例2：未注册插槽 ⇒ 回落内置 TokenBackground
-    await runCase('用例2 未注册回落：不 provide 时渲染出 glow 光晕（TokenBackground 生效）', async () => {
+    await runCase('用例2 未注册回落：不 provide 时渲染出内置表面（TokenBackground 生效）', async () => {
       await evaluate('window.__render("none")');
       const probe = await evaluate('window.__probe()');
-      assert.equal(probe.glow, 1, `未注册时必须回落内置光晕，实际 glow=${probe.glow}`);
+      assert.equal(probe.surface, 1, `未注册时必须回落内置表面，实际 surface=${probe.surface}`);
       assert.equal(probe.scrim, 0, `未注册时不得出现图片遮罩，实际 scrim=${probe.scrim}`);
       assert.equal(probe.childCount, 1, `画布根内应恰好一个装饰表面，实际 ${probe.childCount}`);
     });
 
     // 用例3：替换生效（且不双渲染）
-    await runCase('用例3 替换生效：provide surface=ImageBackground ⇒ 出现 scrim 且 glow 消失', async () => {
+    await runCase('用例3 替换生效：provide surface=ImageBackground ⇒ 出现 scrim 且内置表面消失', async () => {
       await evaluate('window.__render("image")');
       const probe = await evaluate('window.__probe()');
       assert.equal(probe.scrim, 1, `注册图片表面后必须出现可读性遮罩 .lx-image-background__scrim，实际 scrim=${probe.scrim}`);
-      assert.equal(probe.glow, 0, `替换后内置 glow 必须消失（不双渲染），实际 glow=${probe.glow}`);
+      assert.equal(probe.surface, 0, `替换后内置表面必须消失（不双渲染），实际 surface=${probe.surface}`);
       assert.equal(probe.childCount, 1, `画布根内应恰好一个装饰表面，实际 ${probe.childCount}`);
     });
 
     // 用例4：空对象仍回落（按字段判空，不是按对象真值）
-    await runCase('用例4 空对象仍回落：provide {} 时渲染 glow（按字段判空）', async () => {
+    await runCase('用例4 空对象仍回落：provide {} 时渲染内置表面（按字段判空）', async () => {
       await evaluate('window.__render("empty")');
       const probe = await evaluate('window.__probe()');
-      assert.equal(probe.glow, 1, `provide {} 必须回落到内置光晕（按字段判空），实际 glow=${probe.glow}`);
+      assert.equal(probe.surface, 1, `provide {} 必须回落到内置表面（按字段判空），实际 surface=${probe.surface}`);
       assert.equal(probe.scrim, 0, `provide {} 不得渲染图片遮罩，实际 scrim=${probe.scrim}`);
       assert.equal(probe.childCount, 1, `provide {} 不得渲染空占位，实际子节点 ${probe.childCount}`);
     });

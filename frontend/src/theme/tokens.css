@@ -9,8 +9,6 @@
 :root {
   --lx-canvas: #0a0a0b;
   --lx-canvas-subtle: #0e0e0f;
-  --lx-canvas-glow-from: rgba(255, 255, 255, 0.030);
-  --lx-canvas-glow-via: rgba(255, 255, 255, 0.015);
   --lx-canvas-scrim: rgba(0, 0, 0, 0.60);
   --lx-surface: #101011;
   --lx-surface-elevated: rgba(0, 0, 0, 0.902);
@@ -137,8 +135,6 @@ html.light,
 html[data-theme="light"] {
   --lx-canvas: #ffffff;
   --lx-canvas-subtle: #fafafa;
-  --lx-canvas-glow-from: transparent;
-  --lx-canvas-glow-via: transparent;
   --lx-canvas-scrim: rgba(255, 255, 255, 0.50);
   --lx-surface: #ffffff;
   --lx-surface-elevated: #ffffff;

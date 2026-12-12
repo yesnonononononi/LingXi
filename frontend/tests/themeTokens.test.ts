@@ -165,8 +165,6 @@ test('T3-1b 登记为「不映射」的令牌，@theme 里确实不得出现其�
     [
       'background-task-ink',
       'background-task-surface',
-      'canvas-glow-from',
-      'canvas-glow-via',
       'canvas-scrim',
       'checklist-ink',
       'checklist-surface',

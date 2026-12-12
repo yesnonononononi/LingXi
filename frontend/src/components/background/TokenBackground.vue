@@ -1,36 +1,22 @@
 <!--
-  纯令牌背景表面（默认实现）。
+  默认背景表面（无插件接管时的实现）。
 
-  <p>内容与抽取前 `ChatBackground.vue` 里的那一个光晕 div **逐字节等价**：
-  类名、定位类、尺寸、模糊档位一个都没改，样式规则也是同一条
-  （`linear-gradient` 的两个端点取 `--lx-canvas-glow-from` / `--lx-canvas-glow-via`，
-  亮色主题下这两个令牌取 `transparent`，因此亮色天然不可见，不需要任何主题分支）。</p>
+  <p>什么都不画：画布底色由外层 `ChatBackground` 的 `background-color: var(--lx-canvas)` 一元承担，
+  暗色即纯色 #0a0a0b —— 不再叠任何环境光晕/渐变装饰。</p>
 
-  <p><b>为什么类名仍叫 `lx-chat-background__glow`：</b>这是从聊天背景搬出来的同一块 DOM，
-      保留原名才能让主题等价门禁把它识别为「整块搬移」而非"删旧加新"，
-      视觉基线也因此逐像素不变。改名属于无收益的扩散面扩大。</p>
+  <p><b>为什么保留空载体而不删组件：</b>`app.background.surface` 槽位与 `ChatView` 的
+  「壁纸 > 插件表面 > 内置表面」优先级链都以「有没有 surface 组件」为判据，删掉会让各处回落成
+  `<component :is="undefined">`。载体同时是「内置表面生效」的 DOM 锚点，smoke 判据与插件排查都查它。</p>
 -->
 <template>
-  <!-- 顶部环境光晕：暗色为极微弱蓝/靛蓝辉光，亮色下两个令牌皆为 transparent，故天然不可见 -->
-  <div class="lx-chat-background__glow pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[360px] blur-3xl"></div>
+  <div class="lx-chat-background__surface"></div>
 </template>
 
 <script setup lang="ts">
 /**
- * 默认背景表面：只有一个装饰性光晕层。
+ * 默认背景表面：无 props、无状态、无装饰。
  *
- * <p>无 props、无状态：明暗差异只由 CSS 变量承担（与 `ChatBackground` 的既有约束一致）。</p>
+ * <p>明暗差异 100% 由 tokens.css 两套作用域里的 `--lx-canvas` 承担，这里不读主题，
+ * 也不引入第四条主题通道（约束同 `ChatBackground`）。</p>
  */
 </script>
-
-<style scoped>
-/* 光晕色取自令牌：亮色主题下取值为 transparent，等价于原来「亮色不渲染光晕」的视觉结果 */
-.lx-chat-background__glow {
-  background-image: linear-gradient(
-    to bottom,
-    var(--lx-canvas-glow-from),
-    var(--lx-canvas-glow-via),
-    transparent
-  );
-}
-</style>

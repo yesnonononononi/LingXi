@@ -14,7 +14,7 @@ import type {Component, InjectionKey} from 'vue';
 export interface ChatBackgroundSlots {
   /**
    * 绘制在画布根内部的装饰表面。缺省（`undefined` / 字段缺省）= 使用内置的令牌背景实现
-   * （`components/background/TokenBackground.vue`），即与抽取前的渲染结果一致。
+   * （`components/background/TokenBackground.vue`），它**什么都不画**：暗色即纯色画布。
    */
   surface?: Component;
 }

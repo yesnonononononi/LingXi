@@ -26,8 +26,6 @@ const def = (
 export const THEME_TOKEN_META: readonly ThemeTokenMeta[] = Object.freeze([
   def('canvas', 'surface', 'color', true, '最底层画布（整窗背景）'),
   def('canvas-subtle', 'surface', 'color', true, '次级画布（大区块分隔）'),
-  def('canvas-glow-from', 'surface', 'color', true, '画布顶部环境光晕起点色（暗色=极微弱白光，亮色=transparent）'),
-  def('canvas-glow-via', 'surface', 'color', true, '画布顶部环境光晕中段色（暗色=极微弱白光，亮色=transparent）'),
   def('canvas-scrim', 'surface', 'color', true, '主页背景图遮罩色（暗色偏重/亮色偏轻，最终不透明度再乘 --lx-background-scrim）'),
   def('surface', 'surface', 'color', true, '常规卡片/面板底'),
   def('surface-elevated', 'surface', 'color', true, '浮层、下拉、弹窗底'),
@@ -164,8 +162,6 @@ export const THEME_TOKEN_BY_NAME: Readonly<Record<string, ThemeTokenMeta>> = Obj
 export const THEME_KEY_OF_TOKEN: Readonly<Record<string, string | null>> = Object.freeze({
   'canvas': '--color-lx-canvas',
   'canvas-subtle': '--color-lx-canvas-subtle',
-  'canvas-glow-from': null,
-  'canvas-glow-via': null,
   'canvas-scrim': null,
   'surface': '--color-lx-surface',
   'surface-elevated': '--color-lx-surface-elevated',

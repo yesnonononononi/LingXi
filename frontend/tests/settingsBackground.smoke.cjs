@@ -59,7 +59,7 @@ window.backgroundProbe = () => ({
   fit: getComputedStyle(document.querySelector('.lx-chat-background')!).backgroundSize,
   scrim: document.querySelector('.lx-image-background__scrim')
     ? getComputedStyle(document.querySelector('.lx-image-background__scrim')!).opacity : null,
-  glow: !!document.querySelector('.lx-chat-background__glow'),
+  surface: !!document.querySelector('.lx-chat-background__surface'),
 });
 </script><template><main class="relative w-screen h-screen overflow-hidden"><ChatBackground />
 <SettingsModal v-if="show" :teleport="false" /></main></template>`);
@@ -130,7 +130,7 @@ createApp({render:()=>h(Suspense,null,{default:()=>h(App)})}).use(createPinia())
   const pick = async () => {
     await click('[data-testid=background-custom]');
     assert.equal(await evaluate('window.backgroundProbe().scrim'), '0.5');
-    assert.equal(await evaluate('window.backgroundProbe().glow'), false);
+    assert.equal(await evaluate('window.backgroundProbe().surface'), false);
     assert.match(await evaluate('window.backgroundProbe().image'), /blob:/);
     assert.equal(await evaluate(`(()=>{const image=document.querySelector('[data-testid=background-picker] img');return !!image && image.complete && image.naturalWidth > 0})()`), true, '大图缩略图必须加载成功');
   };
@@ -163,7 +163,9 @@ createApp({render:()=>h(Suspense,null,{default:()=>h(App)})}).use(createPinia())
   await click('#background-fit-menu [data-value=contain]');
   assert.equal(await evaluate('window.backgroundProbe().fit'), 'contain');
   await evaluate('window.setModal(false)');
-  assert.deepEqual((await pixel()).slice(0, 3), [0, 0, 0], '适应模式应留出真实画布空白');
+  // 适应模式留出的空白就是画布色，别把具体令牌值写死（暗色画布曾由 #000000 改为 #0a0a0b）：
+  // 只要三个通道都很暗，就说明这个角没有被图片盖住。
+  assert.ok((await pixel()).slice(0, 3).every(value => value <= 20), '适应模式应留出真实画布空白');
   const beforeScrim = await pixel(450, 370);
   await evaluate('window.setModal(true)');
   await evaluate(`const slider=document.querySelector('#background-scrim');slider.value='80';slider.dispatchEvent(new Event('input',{bubbles:true}));window.flush()`);
@@ -214,7 +216,7 @@ createApp({render:()=>h(Suspense,null,{default:()=>h(App)})}).use(createPinia())
   assert.equal(await evaluate(`window.revokedBackgroundUrls.includes(${JSON.stringify(clearedUrl)})`), true, '清除必须释放当前 Blob URL');
   assert.equal(await evaluate('window.backgroundProbe().image'), 'none');
   assert.equal(await evaluate('window.backgroundProbe().scrim'), null);
-  assert.equal(await evaluate('window.backgroundProbe().glow'), true);
+  assert.equal(await evaluate('window.backgroundProbe().surface'), true);
   assert.equal(await evaluate('window.backgroundProbe().stored'), null);
   assert.equal((await fs.readdir(backgrounds.dir)).length, 0);
   assert.deepEqual(await evaluate('window.runtimeErrors'), []);

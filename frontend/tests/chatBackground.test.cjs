@@ -6,8 +6,8 @@
  * 2. 背景层完全由 CSS 变量驱动 —— 一旦出现 isDark / v-if 主题分支，就多出第四条主题通道，
  *    与 useTheme 的 dataset/class 双写不同源，必然出现「切了主题背景不跟」的静默失配；
  * 3. 图层必须能点穿（pointer-events）+ 对辅助技术隐身（aria-hidden），否则会挡住下层交互；
- * 4. 两个新光晕令牌在暗/亮两套作用域里都有定义，且亮色为 transparent
- *    ——少一边就会在亮色主题下留一块淡色污渍。
+ * 4. 默认表面不画任何装饰：暗色即纯色画布（画布色只由 `--lx-canvas` 承担）
+ *    —— 这里锁住「砍掉环境光晕」这个决定，防止它被静默加回来。
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -47,7 +47,7 @@ const lightBlock = blockAfter(tokensCss, 'html[data-theme="light"]');
 test('金丝雀：块解析器能命中暗/亮两套作用域（否则后面的断言全部空转）', () => {
   assert.notEqual(darkBlock, null, '未解析到 :root 块');
   assert.notEqual(lightBlock, null, '未解析到 html[data-theme="light"] 块');
-  assert.equal(tokenValue(darkBlock, '--lx-canvas'), '#000000', '暗色画布取值应与既有令牌一致');
+  assert.equal(tokenValue(darkBlock, '--lx-canvas'), '#0a0a0b', '暗色画布取值应与既有令牌一致');
   assert.equal(tokenValue(lightBlock, '--lx-canvas'), '#ffffff', '亮色画布取值应与既有令牌一致');
 });
 
@@ -85,12 +85,9 @@ test('背景层不得自带主题判断（禁止第四条主题通道）', () =>
   assert.doesNotMatch(background, /defineProps/, 'ChatBackground 必须无 props');
 });
 
-test('光晕令牌在暗/亮两套作用域都有定义，且亮色为 transparent', () => {
-  // 主题色已由蓝改为黑白单色，光晕令牌跟着走白色低透明度；亮色仍必须是 transparent。
-  for (const token of ['--lx-canvas-glow-from', '--lx-canvas-glow-via']) {
-    assert.equal(tokenValue(darkBlock, token), token === '--lx-canvas-glow-from'
-      ? 'rgba(255, 255, 255, 0.030)'
-      : 'rgba(255, 255, 255, 0.015)', `${token} 暗色取值不符（或未定义）`);
-    assert.equal(tokenValue(lightBlock, token), 'transparent', `${token} 亮色必须取 transparent，否则亮色底下留一块淡色污渍`);
-  }
+test('默认背景表面不画装饰层：暗色即纯色画布', () => {
+  // 剥掉 CSS 与 HTML 两类注释再判：注释里出现「光晕/渐变」字样不算重犯
+  const surface = stripComments(read('src/components/background/TokenBackground.vue'))
+    .replace(/<!--[\s\S]*?-->/g, '');
+  assert.doesNotMatch(surface, /gradient|blur-|glow/, '默认表面不得叠渐变/光晕装饰，画布色只能由 --lx-canvas 承担');
 });

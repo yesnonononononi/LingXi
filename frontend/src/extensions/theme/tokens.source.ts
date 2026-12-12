@@ -23,8 +23,6 @@ export interface ThemeTokenSourceEntry {
 export const THEME_TOKEN_SOURCE: readonly ThemeTokenSourceEntry[] = Object.freeze([
   { name: 'canvas', group: 'surface', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-canvas', dark: '#0a0a0b', light: '#ffffff', comment: '最底层画布（整窗背景）' },
   { name: 'canvas-subtle', group: 'surface', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-canvas-subtle', dark: '#0e0e0f', light: '#fafafa', comment: '次级画布（大区块分隔）' },
-  { name: 'canvas-glow-from', group: 'surface', valueKind: 'color', overridable: true, tailwindVar: null, dark: 'rgba(255, 255, 255, 0.030)', light: 'transparent', comment: '画布顶部环境光晕起点色（暗色=极微弱白光，亮色=transparent）' },
-  { name: 'canvas-glow-via', group: 'surface', valueKind: 'color', overridable: true, tailwindVar: null, dark: 'rgba(255, 255, 255, 0.015)', light: 'transparent', comment: '画布顶部环境光晕中段色（暗色=极微弱白光，亮色=transparent）' },
   { name: 'canvas-scrim', group: 'surface', valueKind: 'color', overridable: true, tailwindVar: null, dark: 'rgba(0, 0, 0, 0.60)', light: 'rgba(255, 255, 255, 0.50)', comment: '主页背景图遮罩色（暗色偏重/亮色偏轻，最终不透明度再乘 --lx-background-scrim）' },
   { name: 'surface', group: 'surface', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-surface', dark: '#101011', light: '#ffffff', comment: '常规卡片/面板底' },
   { name: 'surface-elevated', group: 'surface', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-surface-elevated', dark: 'rgba(0, 0, 0, 0.902)', light: '#ffffff', comment: '浮层、下拉、弹窗底' },
