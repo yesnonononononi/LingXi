@@ -14,6 +14,9 @@
  *
  * <p>取数在展开时发生，每个展开周期按记录标识取一次（watch 盯 `executionId/recordId` 字符串键，
  * 标识未到的流式帧不会重复触发）；取不到就只给说明，绝不画假正文。</p>
+ *
+ * <p><b>这里不画卡片框</b>：外层「工具详情卡」已经是唯一的画框者，正文再套一层圆角边框就是
+ * 卡片套盒子，两层圆角互相抢边、横向滚动也变得双层。正文只贡献行级差异本身。</p>
  */
 import {computed, ref, watch} from 'vue';
 import type {ToolResultRenderContext} from './toolResultRenderers';
@@ -115,20 +118,17 @@ const marker = (kind: 'context' | 'add' | 'del' | 'separator'): string => (kind 
 </script>
 
 <template>
-  <!-- 文件写入行级 diff：单滚动框，行号列垂直对齐。
+  <!-- 文件写入行级 diff：单滚动框，行号列垂直对齐；不叠第二层卡片边框（见文件头注释）。
        文字统一走中性前景色，增删只靠淡色底纹区分 —— 整行染红绿会让代码难读，
        也让色弱用户分不出增删。 -->
-  <div
-    v-if="diff?.lines.length || note || loading"
-    class="rounded-xl border border-lx-border-subtle bg-lx-surface-sunken overflow-hidden"
-  >
+  <div v-if="diff?.lines.length || note || loading">
     <p
       v-if="note || loading"
-      class="px-3 py-2 text-lx-fs-md text-lx-muted border-b border-lx-border-faint"
+      class="pb-1.5 text-lx-fs-md text-lx-muted"
     >{{ loading ? t('chat.message.diffFetching') : note }}</p>
     <div
       v-if="diff?.lines.length"
-      class="max-h-[19rem] overflow-auto py-1.5 font-lx-code text-lx-fs-md leading-5 select-text scrollbar-thin"
+      class="max-h-[19rem] overflow-auto font-lx-code text-lx-fs-md leading-5 select-text scrollbar-thin"
       :class="props.isDark ? 'text-lx-secondary' : 'text-lx-primary-soft'"
     >
       <div class="min-w-full w-max">
