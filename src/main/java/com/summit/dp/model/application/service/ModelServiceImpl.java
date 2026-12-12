@@ -176,9 +176,10 @@ public class ModelServiceImpl implements ModelService {
         ModelConfig model = modelConfigRepository.findById(id).orElseThrow(ClientException::new);
 
         String apiKey = resolveApiKey(model);
-        throwIf(model.getBaseUrl() == null || model.getBaseUrl().isBlank()
-                || apiKey == null || apiKey.isBlank()
-                || model.getModelName() == null || model.getModelName().isBlank(), "模型连接配置不完整: " + id);
+        throwIf(model.getBaseUrl() == null || model.getBaseUrl().isBlank(),
+                "模型请求地址未填写：请填写完整端点（含路径，如 https://api.deepseek.com/v1/chat/completions）: " + id);
+        throwIf(apiKey == null || apiKey.isBlank() || model.getModelName() == null || model.getModelName().isBlank(),
+                "模型连接配置不完整: " + id);
         return RuntimeModel.create(model.getBaseUrl(), apiKey, model.getModelName(), model.getProvider(),
                 model.isVision(), settings, chatProperties.getTimeout(), resolveCompactModel(settings),
                 promptCacheOptions());

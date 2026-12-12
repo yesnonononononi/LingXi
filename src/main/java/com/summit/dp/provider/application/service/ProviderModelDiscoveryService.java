@@ -34,16 +34,16 @@ public class ProviderModelDiscoveryService {
         String url = baseUrl == null && provider != null ? provider.getBaseUrl() : baseUrl;
         String key = (apiKey == null || apiKey.isBlank()) && provider != null ? provider.getApiKey() : apiKey;
         throwIf(provider != null && key != null && key.equals(provider.getMaskedApiKey()), "请填写真实 API Key，不能使用掩码");
-        throwIf(url == null || url.isBlank(), "请先填写提供商的 API Base URL");
+        throwIf(url == null || url.isBlank(), "请先为提供商填写 API 基础地址");
         URI endpoint;
         try {
             endpoint = URI.create(url.trim().replaceAll("/+$", "") + "/models");
         } catch (IllegalArgumentException exception) {
-            throw new ClientException("提供商的 API Base URL 格式不正确");
+            throw new ClientException("提供商的 API 基础地址格式不正确");
         }
         throwIf(!List.of("http", "https").contains(endpoint.getScheme()) || endpoint.getHost() == null
                 || endpoint.getUserInfo() != null || endpoint.getQuery() != null || endpoint.getFragment() != null,
-                "API Base URL 必须是 HTTP 或 HTTPS 地址，且不能包含账号、查询参数或片段");
+                "API 基础地址必须是 HTTP 或 HTTPS 地址，且不能包含账号、查询参数或片段");
         throwIf(key != null && (key.contains("\r") || key.contains("\n")), "API Key 不能包含换行");
         HttpRequest.Builder request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(15))
                 .header("Accept", "application/json").GET();

@@ -454,6 +454,8 @@ export interface ProviderConfigVO {
   /** 内置图标 key、emoji 或图片 URL */
   icon?: string | null;
   baseUrl?: string | null;
+  /** 该提供商下对话模型的默认完整端点，建模型时用作默认值 */
+  chatEndpoint?: string | null;
   /** 掩码展示值，不可作为新密钥提交 */
   apiKey?: string | null;
   sortOrder?: number | null;

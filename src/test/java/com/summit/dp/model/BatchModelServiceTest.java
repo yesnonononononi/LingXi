@@ -42,7 +42,8 @@ class BatchModelServiceTest {
         List<ModelConfig> added = repository.findAll().stream().filter(ModelConfig::isUseProvider).toList();
         assertEquals(2, added.size());
         assertTrue(added.stream().allMatch(model -> model.getProviderConfigId().equals(7L)
-                && model.getBaseUrl().equals("https://provider.invalid/v1") && !model.isVision() && model.getApiKey() == null));
+                && model.getBaseUrl().equals("https://provider.invalid/v1/chat/completions")
+                && !model.isVision() && model.getApiKey() == null));
         assertThrows(ClientException.class, () -> service.add(new BatchModelCommand(7L, List.of("valid", " "), false)));
         assertEquals(4, repository.findAll().size());
     }
@@ -82,7 +83,8 @@ class BatchModelServiceTest {
     private ProviderConfigService providers() {
         ProviderConfigService service = mock(ProviderConfigService.class);
         when(service.findAllViews()).thenReturn(List.of(ProviderConfigVO.builder().id(7L).name("提供商")
-                .baseUrl("https://provider.invalid/v1").build()));
+                .baseUrl("https://provider.invalid/v1")
+                .chatEndpoint("https://provider.invalid/v1/chat/completions").build()));
         when(service.findApiKey(7L)).thenReturn(Optional.of("saved-secret"));
         return service;
     }

@@ -30,7 +30,7 @@ const form = ref(emptyForm());
 const providers = ref<ProviderConfigVO[]>([]);
 const handleProviderChange = () => {
   const provider = providers.value.find(item => String(item.id) === String(form.value.providerConfigId));
-  if (!form.value.baseUrl.trim()) form.value.baseUrl = provider?.baseUrl ?? '';
+  if (!form.value.baseUrl.trim()) form.value.baseUrl = provider?.chatEndpoint ?? '';
 };
 
 /**
@@ -223,7 +223,9 @@ const filteredRemoteModels = computed(() => {
 
 const handleFetchRemoteModels = async (e?: Event) => {
   e?.stopPropagation();
-  if (!form.value.baseUrl?.trim()) {
+  // 模型列表来自提供商的 API 基础地址（/models），与模型自己的完整请求地址无关。
+  const provider = providers.value.find(item => String(item.id) === String(form.value.providerConfigId));
+  if (!provider || !provider.baseUrl?.trim()) {
     formError.value = t('model.baseUrlRequired');
     return;
   }
@@ -235,8 +237,7 @@ const handleFetchRemoteModels = async (e?: Event) => {
 
   try {
     const res = await ProviderAPI.discoverModels({
-      providerConfigId: form.value.useProvider ? form.value.providerConfigId || undefined : undefined,
-      baseUrl: form.value.baseUrl.trim(),
+      providerConfigId: provider.id,
       apiKey: form.value.useProvider ? undefined : form.value.apiKey.trim() || undefined,
     });
     if (!isOk(res.code) || !res.data) throw new Error(res.errMsg || t('model.fetchModelsFailed'));
@@ -395,7 +396,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <div class='space-y-1.5'>
-            <label :class='labelClass'>Base URL <span class='text-lx-danger'>*</span></label>
+            <label :class='labelClass'>{{ t("settings.models.endpointLabel") }} <span class='text-lx-danger'>*</span></label>
             <LxInput v-model='form.baseUrl' class='w-full' :placeholder='t("model.baseUrlPlaceholder")' />
           </div>
           <div class='space-y-1.5'>

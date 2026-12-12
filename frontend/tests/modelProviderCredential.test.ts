@@ -16,14 +16,15 @@ test('新增默认使用提供方密钥，保存显式来源且不回传密钥�
   const writes: unknown[] = [];
   t.mock.method(ModelAPI, 'add', async payload => { writes.push(payload); return { code: 1 }; });
   const state = useModelsTab(() => {});
-  state.providers.value = [{ id: '9007199254740993', name: '提供方', baseUrl: 'https://provider.invalid', credentialConfigured: true }];
+  state.providers.value = [{ id: '9007199254740993', name: '提供方', baseUrl: 'https://provider.invalid',
+    chatEndpoint: 'https://provider.invalid/v1/chat/completions', credentialConfigured: true }];
   state.startAddModel('9007199254740993');
   assert.equal(state.modelForm.value.useProvider, true);
   state.modelForm.value.modelName = 'model';
   state.modelForm.value.apiKey = 'must-not-send';
   await state.saveModelForm();
   // provider 是模型的高级选项（ModelAdvancedOptions 可编辑），载荷里必须原样回传
-  assert.deepEqual(writes, [{ modelName: 'model', baseUrl: 'https://provider.invalid', vision: false,
+  assert.deepEqual(writes, [{ modelName: 'model', baseUrl: 'https://provider.invalid/v1/chat/completions', vision: false,
     provider: '', apiKey: undefined, providerConfigId: '9007199254740993', useProvider: true }]);
 });
 
@@ -78,12 +79,13 @@ test('模型发现按来源提交提供方标识，不混入独立密钥', async
   const requests: unknown[] = [];
   t.mock.method(ProviderAPI, 'discoverModels', async payload => { requests.push(payload); return { code: 1, data: [] }; });
   const state = useModelsTab(() => {});
+  state.providers.value = [{ id: '9007199254740993', name: '提供方', baseUrl: 'https://provider.invalid', credentialConfigured: true }];
   state.startAddModel('9007199254740993');
-  state.modelForm.value.baseUrl = 'https://provider.invalid';
   state.modelForm.value.apiKey = 'stale-key';
   await state.handleFetchRemoteModels();
-  assert.deepEqual(requests, [{ providerConfigId: '9007199254740993', baseUrl: 'https://provider.invalid', apiKey: undefined }]);
+  // 列表来自提供商的 API 基础地址，模型的请求地址不参与发现。
+  assert.deepEqual(requests, [{ providerConfigId: '9007199254740993', apiKey: undefined }]);
   state.modelForm.value.useProvider = false;
   await state.handleFetchRemoteModels();
-  assert.deepEqual(requests[1], { providerConfigId: undefined, baseUrl: 'https://provider.invalid', apiKey: 'stale-key' });
+  assert.deepEqual(requests[1], { providerConfigId: '9007199254740993', apiKey: 'stale-key' });
 });

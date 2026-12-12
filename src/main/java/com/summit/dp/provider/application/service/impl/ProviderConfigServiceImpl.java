@@ -90,6 +90,7 @@ public class ProviderConfigServiceImpl implements ProviderConfigService {
                 .name(config.getName())
                 .icon(config.getIcon())
                 .baseUrl(config.getBaseUrl())
+                .chatEndpoint(config.chatEndpoint())
                 .apiKey(config.getMaskedApiKey())
                 .sortOrder(config.getSortOrder())
                 .credentialConfigured(config.getApiKey() != null && !config.getApiKey().isBlank())

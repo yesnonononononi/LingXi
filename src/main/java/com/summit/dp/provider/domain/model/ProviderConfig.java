@@ -57,6 +57,19 @@ public class ProviderConfig {
         this.sortOrder = sortOrder == null ? 0 : sortOrder;
     }
 
+    /**
+     * 该提供商下对话模型的默认完整端点。
+     *
+     * <p>提供商记录存 API 基础地址（模型列表发现用），模型记录存完整请求地址；
+     * 新建模型时用它填默认值，用户可在表单里改成该提供商自己的路径。
+     * 运行时不参与任何拼接，请求的地址就是模型记录里的值。</p>
+     */
+    public String chatEndpoint() {
+        if (baseUrl == null || baseUrl.isBlank()) return null;
+        String base = baseUrl.trim().replaceAll("/+$", "");
+        return base.endsWith("/chat/completions") ? base : base + "/chat/completions";
+    }
+
     /** 接口固定返回前 20% + *** + 后 20%，与模型密钥同一掩码规则。 */
     public String getMaskedApiKey() {
         if (apiKey == null || apiKey.isEmpty()) return apiKey;

@@ -32,7 +32,7 @@ public class BatchModelService {
         throwIf(command.vision() == null, "请明确选择模型是否支持图片输入");
         ProviderConfigVO provider = providerService.findAllViews().stream()
                 .filter(item -> command.providerConfigId().equals(item.getId())).findFirst().orElseThrow(ClientException::new);
-        throwIf(provider.getBaseUrl() == null || provider.getBaseUrl().isBlank(), "请先为提供商配置 API Base URL");
+        throwIf(provider.getBaseUrl() == null || provider.getBaseUrl().isBlank(), "请先为提供商填写 API 基础地址");
         String key = providerService.findApiKey(provider.getId()).orElseThrow(ClientException::new);
         throwIf(key.isBlank(), "请先为提供商配置 API Key");
 
@@ -44,7 +44,7 @@ public class BatchModelService {
             if (!requestedNames.add(name.trim())) continue;
             ModelConfig model = new ModelConfig();
             model.changeModelName(name);
-            model.changeBaseUrl(provider.getBaseUrl());
+            model.changeBaseUrl(provider.getChatEndpoint());
             model.changeUseProvider(true);
             model.changeProviderConfigId(provider.getId());
             model.changeVision(command.vision());

@@ -467,8 +467,8 @@ const addRowClass =
         </div>
 
         <div>
-          <label :class="labelClass">{{ t('settings.models.baseUrlLabel') }} <span class="text-lx-danger">*</span></label>
-          <LxInput v-model="modelForm.baseUrl" :placeholder="t('settings.models.baseUrlPlaceholder')" class="w-full h-9" />
+          <label :class="labelClass">{{ t('settings.models.endpointLabel') }} <span class="text-lx-danger">*</span></label>
+          <LxInput v-model="modelForm.baseUrl" :placeholder="t('settings.models.endpointPlaceholder')" class="w-full h-9" />
         </div>
 
         <div>

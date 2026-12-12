@@ -142,7 +142,7 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
       return;
     }
     if (form.id === null && !form.baseUrl.trim()) {
-      providerFormError.value = t('settings.models.errBaseUrlRequired');
+      providerFormError.value = t('settings.models.errProviderBaseUrlRequired');
       return;
     }
     if (form.id === null && !form.apiKey.trim()) {
@@ -210,7 +210,7 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
     modelForm.value = {
       ...emptyModelForm(),
       providerConfigId: providerConfigId ?? null,
-      baseUrl: providerBaseUrl(providerConfigId),
+      baseUrl: providerChatEndpoint(providerConfigId),
     };
     modelFormError.value = '';
     showApiKey.value = false;
@@ -243,14 +243,21 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
     return provider?.baseUrl ?? '';
   };
 
-  /** 切换提供方时，Base URL 还是空或仍是旧提供方的值就跟着换，用户手改过的不动。 */
+  /** 新建模型的请求地址默认值：提供商 API 基础地址对应的对话端点，用户可改成该提供商自己的路径。 */
+  const providerChatEndpoint = (providerConfigId?: string | number | null): string => {
+    if (providerConfigId === null || providerConfigId === undefined) return '';
+    const provider = providers.value.find(p => String(p.id) === String(providerConfigId));
+    return provider?.chatEndpoint ?? '';
+  };
+
+  /** 切换提供方时，请求地址还是空或仍是旧提供方的值就跟着换，用户手改过的不动。 */
   const handleProviderChange = (value: string | number | null) => {
-    const previousBaseUrl = providerBaseUrl(modelForm.value.providerConfigId);
+    const previousEndpoint = providerChatEndpoint(modelForm.value.providerConfigId);
     modelForm.value.providerConfigId = value;
-    const nextBaseUrl = providerBaseUrl(value);
+    const nextEndpoint = providerChatEndpoint(value);
     const current = modelForm.value.baseUrl.trim();
-    if (!current || current === previousBaseUrl) {
-      modelForm.value.baseUrl = nextBaseUrl;
+    if (!current || current === previousEndpoint) {
+      modelForm.value.baseUrl = nextEndpoint;
     }
   };
 
@@ -362,8 +369,10 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
 
   const handleFetchRemoteModels = async (e?: Event) => {
     e?.stopPropagation();
-    if (!modelForm.value.baseUrl?.trim()) {
-      modelFormError.value = t('settings.models.errBaseUrlRequired');
+    // 模型列表来自提供商的 API 基础地址（/models），与模型自己的完整请求地址无关。
+    const providerConfigId = modelForm.value.providerConfigId;
+    if (!providerConfigId || !providerBaseUrl(providerConfigId).trim()) {
+      modelFormError.value = t('settings.models.errProviderRequiredForModels');
       return;
     }
 
@@ -374,8 +383,7 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
 
     try {
       const res = await ProviderAPI.discoverModels({
-        providerConfigId: modelForm.value.useProvider ? modelForm.value.providerConfigId ?? undefined : undefined,
-        baseUrl: modelForm.value.baseUrl.trim(),
+        providerConfigId,
         apiKey: modelForm.value.useProvider ? undefined : modelForm.value.apiKey.trim() || undefined,
       });
       if (!isOk(res.code) || !res.data) throw new Error('模型发现失败');
