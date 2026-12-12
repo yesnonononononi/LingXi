@@ -2,12 +2,27 @@ package com.summit.dp.model.application.vo;
 
 import com.summit.core.conf.ModelConfig;
 import com.summit.core.model.DefaultModelProviderNames;
+import com.summit.dp.model.domain.model.ModelCapability;
+import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 
 import java.time.Duration;
 
 /** 连接参数与能力声明必须来自同一次配置读取，避免混用修改前后的模型。 */
 public record RuntimeModel(ModelConfig config, boolean vision) {
+
+    /**
+     * 对话循环只服务文本模型。
+     *
+     * <p>生图与语音各自有专用通道：把非文本行装配进对话请求，整轮回复会变成一张图或一段音频。
+     * 运行时配置里的 provider 就是用途的投影，所以这里按它反查用途，不另存一份判据。</p>
+     */
+    public void requireChatModel() {
+        if (ModelCapability.ofFrameworkProvider(config == null ? null : config.getProvider()) != ModelCapability.CHAT) {
+            throw new ClientException("此处只能使用文本模型；生图与语音模型请在其它模型配置中选择");
+        }
+    }
+
     /**
      * 专用压缩模型的连接参数快照；{@code null} 表示沿用对话模型做摘要。
      *

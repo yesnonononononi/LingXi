@@ -14,6 +14,7 @@ import com.summit.core.conversation.api.ToolCallRequest;
 import com.summit.core.conversation.event.ContextEventPublisher;
 import com.summit.core.conversation.event.RuntimeEventPublisher;
 import com.summit.core.conversation.message.*;
+import com.summit.core.model.DefaultModelProviderNames;
 import com.summit.core.model.chat.ChatModel;
 import com.summit.core.runtime.RuntimeEnvironment;
 import com.summit.core.runtime.loop.ContextUsageReporter;
@@ -510,6 +511,21 @@ class SubAgentRequestFactoryTest {
                 List.of(), "   ");
         assertEquals(TASK, withoutContext.getContextSpec().getContext().getFirst().text(),
                 "没有上下文时不留空标题，也不给正文加分隔符");
+    }
+
+    @Test
+    @DisplayName("子 Agent 绑到非文本行：生图与语音都拦下，不把对话跑成媒体请求")
+    void mediaModelCannotBeTheChildBaseModel() {
+        stubModel();
+        AgentVO member = agent(6L, "架构师", "你是架构师");
+        for (String provider : List.of(DefaultModelProviderNames.DEFAULT_IMAGE, DefaultModelProviderNames.DEFAULT_AUDIO)) {
+            when(modelService.resolveRuntimeConfig(anyLong(), any()))
+                    .thenReturn(new RuntimeModel(ModelConfig.builder().modelName("media").provider(provider).build(), false));
+            com.summit.dp.shared.exception.ClientException error =
+                    org.junit.jupiter.api.Assertions.assertThrows(com.summit.dp.shared.exception.ClientException.class,
+                            () -> build(member, buildTeam(member), parentToolExecution(), List.of()));
+            assertTrue(error.getMessage().contains("此处只能使用文本模型"), error.getMessage());
+        }
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.summit.dp.workflow.application.chat;
 import com.summit.core.agent.AgentRequest;
 import com.summit.core.agent.Execution;
 import com.summit.core.conf.ModelConfig;
+import com.summit.core.model.DefaultModelProviderNames;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.agent.application.service.AgentService;
@@ -143,6 +144,16 @@ class RequestPreparerModelFallbackTest {
         AgentRequest request = preparer.buildRequest("", admitted, List.of(ToolCatalog.READ_FILE));
         assertTrue(request.getToolSpec().getToolList().contains(ToolCatalog.READ_IMAGE));
         assertEquals(true, request.runtimeParametersOrDefault().getAttributes().get(ExecutionAttributes.MODEL_VISION));
+    }
+
+    @Test
+    void mediaModelsCannotBecomeTheConversationModel() {
+        for (String provider : List.of(DefaultModelProviderNames.DEFAULT_IMAGE, DefaultModelProviderNames.DEFAULT_AUDIO)) {
+            when(modelService.resolveRuntimeConfig(eq(SETTINGS_MODEL_ID), any()))
+                    .thenReturn(new RuntimeModel(ModelConfig.builder().modelName("media").provider(provider).build(), false));
+            ClientException error = assertThrows(ClientException.class, () -> preparer.prepare(command(null, null)));
+            assertEquals("此处只能使用文本模型；生图与语音模型请在其它模型配置中选择", error.getMessage());
+        }
     }
 
     private void stubAgent(Long agentId, Long presetModelId) {

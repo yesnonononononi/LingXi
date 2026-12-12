@@ -49,12 +49,13 @@ public enum ModelCapability {
     }
 
     /**
-     * 旧数据只有框架 provider 名，据此回填用途。
+     * 由交给框架的 provider 名反查用途：媒体通道一个名字对应一类能力，其余则属于文本模型。
      *
-     * <p>语音当时合成与转写共用一个用途，无法区分，按朗读回填：读错方向只影响个别记录，
+     * <p>两处需要它：旧数据只有 provider 名时回填用途；判断一条已装配好的运行时配置是不是文本模型。
+     * 语音当时合成与转写共用一个 provider，无法区分，按朗读归位 —— 读错方向只影响个别记录，
      * 与「全部当成文本模型」相比不会让语音行落进对话模型的可选范围。</p>
      */
-    public static ModelCapability ofLegacyProvider(String provider) {
+    public static ModelCapability ofFrameworkProvider(String provider) {
         if (DefaultModelProviderNames.DEFAULT_IMAGE.equals(provider)) {
             return IMAGE;
         }

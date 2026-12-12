@@ -8,7 +8,6 @@ import com.summit.core.agent.ToolSpec;
 import com.summit.core.conf.SkillConfig;
 import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.UserMessageEntity;
-import com.summit.core.model.DefaultModelProviderNames;
 import com.summit.core.runtime.RuntimeEnvironment;
 import com.summit.core.runtime.workspace.Workspace;
 import com.summit.core.tool.ToolExecution;
@@ -258,9 +257,7 @@ public class SubAgentRequestFactory {
         SettingsView settings = settingsProvider.current().orElse(null);
         try {
             RuntimeModel model = modelService.resolveRuntimeConfig(childModelId, settings);
-            if (DefaultModelProviderNames.DEFAULT_IMAGE.equals(model.config().getProvider())) {
-                throw new ClientException("子 Agent 基座必须使用文本模型，图片生成请通过生图工具调用");
-            }
+            model.requireChatModel();
             return model;
         } catch (ClientException e) {
             throw new ClientException("子 Agent「" + subAgent.getName()

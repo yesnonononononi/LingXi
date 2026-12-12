@@ -26,13 +26,13 @@ public class ModelConfig {
     public ModelConfig(Long id, String baseUrl, String apiKey, String modelName, String provider,
                        Long providerConfigId, boolean vision) {
         this(id, baseUrl, apiKey, modelName, provider, providerConfigId, vision, false,
-                ModelCapability.ofLegacyProvider(provider));
+                ModelCapability.ofFrameworkProvider(provider));
     }
 
     public ModelConfig(Long id, String baseUrl, String apiKey, String modelName, String provider,
                        Long providerConfigId, boolean vision, boolean useProvider) {
         this(id, baseUrl, apiKey, modelName, provider, providerConfigId, vision, useProvider,
-                ModelCapability.ofLegacyProvider(provider));
+                ModelCapability.ofFrameworkProvider(provider));
     }
 
     /** 兼容既有调用：未归属任何提供商预设。 */

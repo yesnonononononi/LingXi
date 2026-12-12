@@ -8,7 +8,6 @@ import com.summit.core.conf.ModelConfig;
 import com.summit.core.conf.SkillConfig;
 import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.UserMessageEntity;
-import com.summit.core.model.DefaultModelProviderNames;
 import com.summit.core.workspace.WorkspaceOptions;
 import com.summit.core.workspace.WorkspaceSpec;
 import com.summit.ddd.application.vo.Result;
@@ -133,10 +132,7 @@ public class RequestPreparer {
         Long selected = modelId != null ? modelId : settings == null ? null : settings.modelId();
         if (selected != null) {
             RuntimeModel model = modelService.resolveRuntimeConfig(selected, settings);
-            throwIf(DefaultModelProviderNames.DEFAULT_IMAGE.equals(model.config().getProvider()),
-                    "生图模型请在其它模型配置中选择，通过生图工具调用；对话请选择文本模型");
-            throwIf(DefaultModelProviderNames.DEFAULT_AUDIO.equals(model.config().getProvider()),
-                    "语音模型请在其它模型配置中选择；对话请选择文本模型");
+            model.requireChatModel();
             return model;
         }
         throw new ClientException("未配置可用的模型连接");
