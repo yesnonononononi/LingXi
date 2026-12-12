@@ -189,7 +189,7 @@ async function submit() {
       <p>{{ error }}</p>
       <button v-if="!config" type="button" class="mt-2 underline cursor-pointer" :disabled="loading" @click="load">{{ copy.retry }}</button>
     </div>
-    <LxSkeleton v-if="loading && !config" variant="form" :label="copy.loading" />
+    <LxSkeleton v-if="loading && !config" variant="settings" :label="copy.loading" />
 
     <!-- 分栏：标签即标题，一屏只承载一类设置 -->
     <div v-if="config" role="tablist" class="flex items-center justify-between gap-3 border-b border-lx-border-faint pb-2">

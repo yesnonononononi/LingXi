@@ -17,6 +17,7 @@ export type LxSkeletonVariant =
   | 'code'
   | 'tree'
   | 'form'
+  | 'settings'
   | 'grid';
 
 const props = withDefaults(defineProps<{
@@ -42,6 +43,7 @@ const DEFAULT_ROWS: Record<LxSkeletonVariant, number> = {
   code: 8,
   tree: 7,
   form: 2,
+  settings: 2,
   lines: 3,
 };
 
@@ -195,6 +197,26 @@ const count = computed(() => {
         <div v-else class="space-y-2.5">
           <div class="lx-skeleton h-8 w-full" />
           <div v-for="row in 3" :key="row" class="lx-skeleton h-6 w-full" />
+        </div>
+      </div>
+    </div>
+
+    <!-- 设置页面板骨架：顶部标签栏 + 标题分隔的配置组，贴合 tab 化后的真实结构 -->
+    <div v-else-if="variant === 'settings'" class="space-y-5" aria-hidden="true">
+      <div class="flex items-center justify-between gap-3 border-b border-lx-border-faint pb-2">
+        <div class="flex items-center gap-1">
+          <div class="lx-skeleton h-6 w-20 rounded-lg" />
+          <div class="lx-skeleton h-6 w-14 rounded-lg" />
+          <div class="lx-skeleton h-6 w-12 rounded-lg" />
+        </div>
+        <div class="lx-skeleton h-6 w-16 rounded-lg" />
+      </div>
+      <div v-for="index in count" :key="index" class="space-y-3">
+        <div class="lx-skeleton h-3 w-24" />
+        <div class="lx-skeleton h-2.5 w-2/3" />
+        <div v-for="row in 2" :key="row" class="flex items-center justify-between gap-4">
+          <div class="lx-skeleton h-3 w-2/5" />
+          <div class="lx-skeleton h-8 w-52 shrink-0" />
         </div>
       </div>
     </div>
