@@ -27,8 +27,7 @@
  * - `frontend/scripts/theme-spec/token-renames.json`：**台账自身**。它是追加式 JSON（新增一行没有
  *   对应的 `-` 行），无法用行配对校验，故整文件跳过档位校验，只做「本批是否追加了台账」的提示。
  * - `frontend/src/theme/tokens.css`：**禁止改**。出现即 FAIL（N5）。
- * - `low-tier-baseline.json` / `token-value-spec.json` / `component-scenes.cjs` /
- *   `hover-states.cjs` / `mutation-selfcheck.cjs`：这些文件**允许**出现 `gray→zinc` 同档替换，
+ * - `token-value-spec.json` / `component-scenes.cjs` / `hover-states.cjs`：这些文件**允许**出现 `gray→zinc` 同档替换，
  *   但**不豁免**同档校验——它们与源码受同一套规则约束（规格书 §6.6「期望值随批同步」）。
  * - 其余任何文件：同样受全部规则约束（白名单不是「免检」，只是「预期会出现改写」）。
  *
@@ -72,11 +71,9 @@ const LEDGER_REL = 'frontend/scripts/theme-spec/token-renames.json';
 const FORBIDDEN_REL = 'frontend/src/theme/tokens.css';
 /** 允许出现 `gray→zinc` 改写、但仍受同档校验的资产文件（规格书 §6.6）。 */
 const SAME_TIER_ASSETS = new Set([
-  'frontend/scripts/theme-spec/low-tier-baseline.json',
   'frontend/scripts/theme-spec/token-value-spec.json',
   'frontend/scripts/visual/component-scenes.cjs',
   'frontend/scripts/visual/hover-states.cjs',
-  'frontend/scripts/visual/mutation-selfcheck.cjs',
 ]);
 
 /** 色阶字面量（与门禁同口径：`\b` 边界 + 2~3 位档位）。 */

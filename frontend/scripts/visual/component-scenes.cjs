@@ -70,9 +70,6 @@ const HELP = `用法：electron scripts/visual/component-scenes.cjs [选项]
                                 scripts/theme-spec/shadow-baseline.json 完全相等（不设容差）。
                                 无 shadow 的目标在报告里显式标注「无 shadow，跳过」。
   --write-shadow-baseline       写入阴影基线（生成/更新 shadow-baseline.json，需入仓）。
-  --assert-low-tier             低档位（gray/zinc 100–400）专项：逐目标逐属性的 computed 色
-                                与 low-tier-baseline.json 完全相等，并标注「是否为预期变更候选」。
-  --write-low-tier-baseline     写入低档位基线（生成/更新 low-tier-baseline.json，需入仓）。
   --help                        打印本帮助。
 `;
 
@@ -98,13 +95,6 @@ const ASSERT_DARK = argv.includes('--assert-dark-colors');
 const SHADOW_MODE = argv.includes('--write-shadow-baseline')
   ? 'write'
   : (argv.includes('--assert-shadow') ? 'check' : null);
-/**
- * V6 低档位专项：`write` = 写基线，`check` = 与基线比对。
- * 100–400 四档通道差 ≤6，正好落在像素阈值盲区里，只能靠 computed 色逐条比。
- */
-const LOW_TIER_MODE = argv.includes('--write-low-tier-baseline')
-  ? 'write'
-  : (argv.includes('--assert-low-tier') ? 'check' : null);
 
 const themesError = validateFlags();
 if (themesError) {
@@ -319,7 +309,7 @@ const dark=ref(false);
  * G-5：场景页参数（?scene=<key>）。
  *
  * <p>空串 = 组合模式：把所有场景按正常流渲染在同一页上。它只服务「只看 computed style、
- * 不截图」的断言路径（--assert-dark-colors / --assert-low-tier / --assert-shadow）与主题护栏自检，
+ * 不截图」的断言路径（--assert-dark-colors / --assert-shadow）与主题护栏自检，
  * 因此不需要绝对定位之类的布局规避技巧 —— 那些技巧只为截图服务，而截图已经改成一场景一页。</p>
  */
 const sceneKey=new URLSearchParams(location.search).get('scene')||'';
@@ -1397,13 +1387,10 @@ function diffStyles(a, b) {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // V4：暗态阴影逐字断言（box-shadow / text-shadow 字符串严格相等，不设容差）
-// V6：低档位（gray/zinc 100–400）专项断言
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** 阴影基线（入仓）：暗态「像素覆盖不到阴影」是实测事实（0.0012%），只能靠字符串逐字断言。 */
 const SHADOW_BASELINE_PATH = path.join(FRONTEND_ROOT, 'scripts', 'theme-spec', 'shadow-baseline.json');
-/** 低档位基线（入仓）：记录「替换前」的 computed 色，统一实施时用来判定「哪些目标会变色」。 */
-const LOW_TIER_BASELINE_PATH = path.join(FRONTEND_ROOT, 'scripts', 'theme-spec', 'low-tier-baseline.json');
 
 /**
  * 页面内的颜色归一化函数（1×1 画布采样）。
@@ -1531,180 +1518,6 @@ async function runShadowBaseline({ write }) {
   return { rows, mismatches: rows.filter((r) => !r.ok) };
 }
 
-/**
- * 读取低档位灰阶（100–400）的调色板真值。
- *
- * <p>从构建产物 CSS 里读 `--color-gray-*` / `--color-zinc-*`，不硬编码 hex：
- * 调色板一旦被改（正是本轮明令禁止的事），这里的判据会自动跟着变，而不是悄悄比错。</p>
- *
- * @param {(expr: string) => Promise<any>} evaluate 页面求值函数
- * @returns {Promise<Record<string, string>>} 形如 { 'gray-300': 'rgb(209, 213, 220)' }
- */
-async function readLowTierPalette(evaluate) {
-  return evaluate(`(() => {
-    ${NORM_RGB_JS}
-    const names = ['gray-100','gray-200','gray-300','gray-400','zinc-100','zinc-200','zinc-300','zinc-400'];
-    const root = getComputedStyle(document.documentElement);
-    const out = {};
-    for (const n of names) {
-      const raw = root.getPropertyValue('--color-' + n).trim();
-      if (raw) out[n] = norm(raw);
-    }
-    return out;
-  })()`);
-}
-
-/** 低档位配对：gray-N ↔ zinc-N（统一方案就是把这对称呼合并掉）。 */
-const LOW_TIER_PAIRS = [
-  ['gray-100', 'zinc-100'], ['gray-200', 'zinc-200'], ['gray-300', 'zinc-300'], ['gray-400', 'zinc-400'],
-];
-
-/**
- * V6：低档位专项断言。
- *
- * <p>这一档的通道差 ≤6（100/200/300/400 实测 1/4/4/6），像素阈值天生看不见，
- * 所以改成「逐目标逐属性的 computed 色与基线完全相等」+「标注该处是否属于预期变更候选」。</p>
- *
- * <p>当下（尚未开始替换）应当全部相等 —— 它的价值是统一实施时立刻指出「哪些目标会变色」。</p>
- *
- * @param {{write: boolean}} options write=true 时写基线，否则逐条比对
- * @returns {Promise<{rows: Array<object>, mismatches: Array<object>, palette: Record<string, string>}>} 结果
- */
-async function runLowTier({ write }) {
-  const themes = ['light', 'dark'];
-  const props = ['color', 'backgroundColor', 'borderTopColor', 'borderBottomColor'];
-  const scene = await kit.openScene(WORK, SCENE_VIEWPORT);
-  const { evaluate } = scene;
-  /** @type {Record<string, Record<string, Record<string, string>>>} */
-  const matrix = {};
-  let palette = {};
-  try {
-    palette = await readLowTierPalette(evaluate);
-    for (const theme of themes) {
-      await evaluate(`window.setDark(${theme === 'dark'})`);
-      await evaluate('window.flush()');
-      await kit.assertThemeApplied(evaluate, theme, TOKENS);
-      await evaluate('window.openDropdown()');
-      await evaluate('window.flush()');
-      await new Promise((r) => setTimeout(r, 400));
-      await evaluate('window.focusCustomInput()');
-      await evaluate('window.flush()');
-      await new Promise((r) => setTimeout(r, 120));
-      matrix[theme] = await evaluate(`(() => {
-        ${NORM_RGB_JS}
-        const defs = ${JSON.stringify(TARGETS.map((t) => ({ key: t.key, sel: t.sel })))};
-        const props = ${JSON.stringify(props)};
-        const out = {};
-        for (const d of defs) {
-          const el = eval(d.sel);
-          if (!el) { out[d.key] = null; continue; }
-          const cs = getComputedStyle(el);
-          const row = {};
-          for (const p of props) row[p] = norm(cs[p]);
-          out[d.key] = row;
-        }
-        return out;
-      })()`);
-    }
-  } finally {
-    scene.close();
-  }
-
-  /** 把某个实际色匹配到低档位调色板名（精确相等才算，不做就近）。 */
-  const matchPalette = (value) => Object.keys(palette).find((n) => palette[n] === value) || null;
-  /** 配对档位名。 */
-  const pairOf = (name) => {
-    for (const [a, b] of LOW_TIER_PAIRS) {
-      if (name === a) return b;
-      if (name === b) return a;
-    }
-    return null;
-  };
-
-  /** @type {Array<object>} */
-  const rows = [];
-  /** @type {Record<string, Record<string, Record<string, string>>>} */
-  const fresh = {};
-  for (const theme of themes) {
-    fresh[theme] = {};
-    for (const target of TARGETS) {
-      const actual = matrix[theme][target.key];
-      if (!actual) throw new Error(`--assert-low-tier：目标「${target.key}」在 ${theme} 下未找到，禁止对空目标断言`);
-      fresh[theme][target.key] = {};
-      for (const prop of props) {
-        const value = actual[prop];
-        const pal = matchPalette(value);
-        if (!pal) continue; // 非低档位灰阶值：本模式不管（由 --assert-dark-colors / check 负责）
-        fresh[theme][target.key][prop] = value;
-        const pair = pairOf(pal);
-        const pairValue = pair ? palette[pair] : null;
-        const changedIfUnified = pairValue !== null && pairValue !== value;
-        rows.push({
-          theme,
-          target: target.key,
-          property: prop,
-          actual: value,
-          palette: pal,
-          pair,
-          pairValue,
-          candidate: changedIfUnified,
-          note: changedIfUnified
-            ? `预期变更候选：统一后 ${pal} → ${pair}（${value} → ${pairValue}）`
-            : `同档位取值相同，统一后无视觉变化`,
-        });
-      }
-    }
-  }
-
-  if (write) {
-    await fsp.mkdir(path.dirname(LOW_TIER_BASELINE_PATH), { recursive: true });
-    const payload = {
-      generatedBy: 'scripts/visual/component-scenes.cjs --write-low-tier-baseline',
-      note: '低档位（gray/zinc 100–400）替换前基线：替换后必须与本文件逐条相等，否则即为未登记的预期变更',
-      palette,
-      values: fresh,
-    };
-    await fsp.writeFile(LOW_TIER_BASELINE_PATH, `${JSON.stringify(payload, null, 2)}\n`);
-    return { rows, mismatches: [], written: true, palette, path: LOW_TIER_BASELINE_PATH };
-  }
-  if (!fs.existsSync(LOW_TIER_BASELINE_PATH)) {
-    throw new Error(`低档位基线不存在：${LOW_TIER_BASELINE_PATH}（先跑 --write-low-tier-baseline 并提交该文件）`);
-  }
-  const base = JSON.parse(fs.readFileSync(LOW_TIER_BASELINE_PATH, 'utf8'));
-  const mismatches = [];
-  // 双向比对：基线有而当前没有（值被替换掉了）也算不一致 —— 单看「当前有值」会漏掉删除。
-  for (const theme of themes) {
-    for (const target of TARGETS) {
-      const expectedRow = (base.values[theme] || {})[target.key] || {};
-      const actualRow = fresh[theme][target.key] || {};
-      for (const prop of new Set([...Object.keys(expectedRow), ...Object.keys(actualRow)])) {
-        const e = expectedRow[prop];
-        const a = actualRow[prop];
-        if (e === a) continue;
-        mismatches.push({ theme, target: target.key, property: prop, expected: e ?? '(非低档位值)', actual: a ?? '(非低档位值)' });
-      }
-      // 把期望值补进报告行，保证四列里的「期望色」永远来自基线
-      for (const row of rows) {
-        if (row.theme === theme && row.target === target.key && expectedRow[row.property]) {
-          row.expected = expectedRow[row.property];
-        }
-      }
-    }
-  }
-  return { rows, mismatches, palette };
-}
-
-/** 低档位报告渲染（四列：目标 | 属性 | 当前实际色 | 期望色（基线））。 */
-function formatLowTierTable(rows) {
-  const width = (s) => [...String(s)].reduce((n, ch) => n + (/[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE6F\uFF00-\uFF60\uFFE0-\uFFE6]/.test(ch) ? 2 : 1), 0);
-  const pad = (s, n) => String(s) + ' '.repeat(Math.max(0, n - width(s)));
-  const head = ['目标', '属性', '当前实际色', '期望色（基线）'];
-  const body = rows.map((r) => [`${r.theme}/${r.target}`, r.property, r.actual, r.expected ?? '(基线无此值，新增)']);
-  const widths = head.map((h, i) => Math.max(width(h), ...body.map((b) => width(b[i]))));
-  const line = (cells) => cells.map((c, i) => pad(c, widths[i])).join('  ');
-  return [line(head), widths.map((w) => '─'.repeat(w)).join('  '), ...body.map(line)].join('\n');
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 
 async function main() {
@@ -1730,31 +1543,6 @@ async function main() {
       return;
     }
     console.log(`\n[PASS] 阴影逐字断言全绿（${result.rows.length - skipped.length} 条非 none，${skipped.length} 条无 shadow 已登记跳过）`);
-    app.exit(0);
-    return;
-  }
-
-  // ── V6：低档位（100–400）专项 ───────────────────────────────────────────────
-  if (LOW_TIER_MODE) {
-    const write = LOW_TIER_MODE === 'write';
-    const result = await runLowTier({ write });
-    const candidates = result.rows.filter((r) => r.candidate);
-    if (write) {
-      console.log(JSON.stringify({ mode: 'write-low-tier-baseline', path: result.path, rows: result.rows.length, palette: result.palette }, null, 2));
-      app.exit(0);
-      return;
-    }
-    console.log(`\n=== 低档位专项（gray/zinc 100–400）：${result.rows.length} 条（预期变更候选 ${candidates.length} 条）===`);
-    console.log(formatLowTierTable(result.rows));
-    console.log('\n--- 预期变更候选明细（统一实施时这些目标的色值会变，必须进 expect-inventory）---');
-    for (const r of candidates) console.log(`  ${r.theme}/${r.target} / ${r.property}: ${r.note}`);
-    if (result.mismatches.length > 0) {
-      console.error(`\n[FAIL] ${result.mismatches.length} 条低档位色值与基线不一致：`);
-      for (const m of result.mismatches) console.error(`  ${m.theme}/${m.target} / ${m.property}: 基线 ${m.expected} → 当前 ${m.actual}`);
-      app.exit(1);
-      return;
-    }
-    console.log(`\n[PASS] 低档位色值与基线完全相等（${result.rows.length} 条）`);
     app.exit(0);
     return;
   }

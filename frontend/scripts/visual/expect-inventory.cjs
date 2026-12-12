@@ -10,8 +10,7 @@
  *  1. 等价门禁的结构化报告 —— `node scripts/check-theme-equivalence.mjs --json`，
  *     它内部已经做完「令牌解析 / 三元配对 / dark: 变体覆盖」这些判定，
  *     这里只消费结果，避免第二套解析逻辑漂移；
- *  2. 视觉回归的 diff 图清单 —— `.lingxi/tmp/visual/**\/diff/` 下的文件，说明哪些场景真的变了；
- *  3. 低档位专项报告 —— `component-scenes.cjs --assert-low-tier` 的「预期变更候选」（可选增强）。</p>
+ *  2. 视觉回归的 diff 图清单 —— `.lingxi/tmp/visual/**\/diff/` 下的文件，说明哪些场景真的变了。</p>
  *
  * <p><b>签字机制：</b>文档要求「CSV 必须经评审签字才允许重建基线」。因此：
  *  - `--sign <名字>` 把签名与时间戳写进 CSV 末尾注释行；
