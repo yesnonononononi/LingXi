@@ -28,6 +28,16 @@ const {
   entriesDisabled: memoryEntriesDisabled, tokensDisabled: memoryTokensDisabled,
   saveEntries: saveMemoryEntries, saveTokens: saveMemoryTokens,
 } = useMemoryCapacity();
+type PersonalizationSection = 'identity' | 'shortcuts' | 'memory';
+const activeSection = ref<PersonalizationSection>('identity');
+/** 分栏：标签就是这一屏的标题，字号不靠页内副标题堆。 */
+const tabs = computed<{ key: PersonalizationSection; label: string }[]>(() => [
+  { key: 'identity', label: copy.value.tabIdentity },
+  { key: 'shortcuts', label: copy.value.tabShortcuts },
+  { key: 'memory', label: copy.value.tabMemory },
+]);
+const tabBtn = 'rounded-lg px-2.5 py-1 text-xs transition cursor-pointer';
+
 const CUSTOM_STYLE = '';
 const customStyle = ref(false);
 const styleOptions = computed(() => [
@@ -180,9 +190,38 @@ async function submit() {
       <button v-if="!config" type="button" class="mt-2 underline cursor-pointer" :disabled="loading" @click="load">{{ copy.retry }}</button>
     </div>
     <LxSkeleton v-if="loading && !config" variant="form" :label="copy.loading" />
-    <form v-if="config" class="space-y-4" @submit.prevent="submit">
-      <fieldset :disabled="saving || loading" class="space-y-4 min-w-0">
-        <section class="personalization-card space-y-5">
+
+    <!-- 分栏：标签即标题，一屏只承载一类设置 -->
+    <div v-if="config" role="tablist" class="flex items-center justify-between gap-3 border-b border-lx-border-faint pb-2">
+      <div class="flex items-center gap-1">
+        <button
+          v-for="tab in tabs"
+          :key="tab.key"
+          type="button"
+          role="tab"
+          :aria-selected="activeSection === tab.key"
+          :data-testid="`personalization-section-${tab.key}`"
+          :class="[tabBtn, activeSection === tab.key
+            ? 'bg-lx-surface-selected font-medium text-lx-primary'
+            : 'text-lx-muted hover:bg-lx-surface-hover hover:text-lx-secondary']"
+          @click="activeSection = tab.key"
+        >{{ tab.label }}</button>
+      </div>
+      <!-- 保存只服务身份、风格、指令与快捷键；记忆容量是单字段即时保存 -->
+      <div v-if="activeSection !== 'memory'" class="flex shrink-0 items-center gap-3">
+        <span v-if="saved && !dirty" role="status" class="text-xs text-lx-muted">{{ copy.saved }}</span>
+        <button
+          type="submit"
+          form="personalization-form"
+          :disabled="!dirty || saving || loading || shortcutsBlocked"
+          class="rounded-lg bg-lx-surface px-3 py-1 text-xs font-medium text-lx-primary transition hover:bg-lx-surface-active disabled:opacity-40 disabled:cursor-not-allowed dark:bg-lx-surface-sunken dark:hover:bg-lx-surface"
+        >{{ saving ? copy.saving : copy.save }}</button>
+      </div>
+    </div>
+
+    <form v-if="config" id="personalization-form" @submit.prevent="submit">
+      <fieldset :disabled="saving || loading" class="min-w-0">
+        <section v-show="activeSection === 'identity'" role="tabpanel" class="space-y-6">
           <div v-for="field in (['title', 'commonAgentName'] as const)" :key="field" class="identity-row">
             <label :for="`personalization-${field}`" class="text-xs font-semibold text-lx-primary-soft">{{ field === 'title' ? copy.title : copy.name }}</label>
             <LxInput v-if="editing === field" :id="`personalization-${field}`" :ref="inst => { identityInput = (inst as { inputEl?: HTMLInputElement | null } | null)?.inputEl ?? null; }" v-model="draft[field]" class="identity-control" :label="field === 'title' ? copy.title : copy.name" @blur="editing = null" @keydown.enter.prevent="editing = null" />
@@ -190,43 +229,43 @@ async function submit() {
               <span :class="draft[field] ? 'text-lx-primary-soft' : 'text-lx-faint'">{{ draft[field] || copy.empty }}</span>
             </button>
           </div>
-        </section>
 
-        <section class="personalization-card space-y-3">
-          <div>
-            <label for="personalization-style" class="text-xs font-semibold text-lx-primary-soft">{{ copy.style }}</label>
-            <p class="mt-1.5 text-xs leading-relaxed text-lx-muted">{{ copy.styleHint }}</p>
-          </div>
-          <SettingsSelect id="personalization-style" v-model="presetValue" :label="copy.stylePreset"
-            :options="styleOptions" :disabled="saving || loading" class="w-full" />
-          <LxInput id="personalization-style-text" v-model="draft.replyStyle" multiline :disabled="saving || loading"
-            :label="copy.style" :placeholder="copy.stylePlaceholder"
-            class="w-full min-h-32 max-h-80 leading-relaxed overflow-y-auto"></LxInput>
-        </section>
-
-        <section class="personalization-card">
-          <div class="flex items-start justify-between gap-4">
+          <div class="personalization-block space-y-3">
             <div>
-              <label for="personalization-instruction" class="text-xs font-semibold text-lx-primary-soft">{{ copy.instruction }}</label>
-              <p class="mt-1.5 text-xs leading-relaxed text-lx-muted">{{ copy.instructionHint }}</p>
+              <label for="personalization-style" class="text-xs font-semibold text-lx-primary-soft">{{ copy.style }}</label>
+              <p class="mt-1.5 text-xs leading-relaxed text-lx-muted">{{ copy.styleHint }}</p>
             </div>
-            <button type="button" class="personalization-input shrink-0 px-3 cursor-pointer" @click="editingInstruction ? cancelInstruction() : editInstruction()">{{ editingInstruction ? copy.cancel : copy.edit }}</button>
+            <SettingsSelect id="personalization-style" v-model="presetValue" :label="copy.stylePreset"
+              :options="styleOptions" :disabled="saving || loading" class="w-full" />
+            <LxInput id="personalization-style-text" v-model="draft.replyStyle" multiline :disabled="saving || loading"
+              :label="copy.style" :placeholder="copy.stylePlaceholder"
+              class="w-full min-h-32 max-h-80 leading-relaxed overflow-y-auto"></LxInput>
           </div>
-          <LxInput
-            id="personalization-instruction"
-            ref="instructionInput"
-            v-model="draft.customInstruction"
-            multiline
-            :readonly="!editingInstruction"
-            :placeholder="copy.placeholder"
-            :class="[
-              'mt-4 w-full min-h-32 max-h-80 leading-relaxed overflow-y-auto',
-              editingInstruction ? 'resize-y' : 'resize-none'
-            ]"
-          />
+
+          <div class="personalization-block">
+            <div class="flex items-start justify-between gap-4">
+              <div>
+                <label for="personalization-instruction" class="text-xs font-semibold text-lx-primary-soft">{{ copy.instruction }}</label>
+                <p class="mt-1.5 text-xs leading-relaxed text-lx-muted">{{ copy.instructionHint }}</p>
+              </div>
+              <button type="button" class="personalization-input shrink-0 px-3 cursor-pointer" @click="editingInstruction ? cancelInstruction() : editInstruction()">{{ editingInstruction ? copy.cancel : copy.edit }}</button>
+            </div>
+            <LxInput
+              id="personalization-instruction"
+              ref="instructionInput"
+              v-model="draft.customInstruction"
+              multiline
+              :readonly="!editingInstruction"
+              :placeholder="copy.placeholder"
+              :class="[
+                'mt-4 w-full min-h-32 max-h-80 leading-relaxed overflow-y-auto',
+                editingInstruction ? 'resize-y' : 'resize-none'
+              ]"
+            />
+          </div>
         </section>
 
-        <section class="personalization-card space-y-3">
+        <section v-show="activeSection === 'shortcuts'" role="tabpanel" class="space-y-3">
           <div class="flex items-start justify-between gap-4">
             <div>
               <span class="text-xs font-semibold text-lx-primary-soft">{{ copy.shortcuts }}</span>
@@ -264,16 +303,17 @@ async function submit() {
           <p v-if="recorderProblem" role="alert" class="text-xs text-lx-danger dark:text-lx-danger">{{ recorderProblem }}</p>
           <p v-if="shortcutConflicts.length" role="alert" data-testid="shortcut-conflict" class="text-xs text-lx-danger dark:text-lx-danger">{{ copy.shortcutConflict }}：{{ conflictText }}</p>
         </section>
-
-        <div class="flex items-center justify-end gap-3 pt-2">
-          <span v-if="saved && !dirty" role="status" class="text-xs text-lx-muted">{{ copy.saved }}</span>
-          <button type="submit" :disabled="!dirty || saving || loading || shortcutsBlocked" class="rounded-xl bg-lx-surface px-4 py-2.5 text-xs font-medium text-lx-primary transition hover:bg-lx-surface-active disabled:opacity-40 disabled:cursor-not-allowed dark:bg-lx-surface-sunken dark:text-lx-primary dark:hover:bg-lx-surface">{{ saving ? copy.saving : copy.save }}</button>
-        </div>
       </fieldset>
     </form>
 
-    <!-- 记忆容量：单字段即时保存，不参与上面的表单提交，也不受其禁用状态影响 -->
-    <section v-if="!loading || config" class="personalization-card space-y-3" data-testid="wiki-capacity-card">
+    <!-- 记忆容量：单字段即时保存，不参与表单提交，也不受其禁用状态影响 -->
+    <section
+      v-if="!loading || config"
+      v-show="activeSection === 'memory'"
+      role="tabpanel"
+      class="personalization-block space-y-3"
+      data-testid="wiki-capacity-card"
+    >
       <div>
         <span class="text-xs font-semibold text-lx-primary-soft">{{ copy.memory }}</span>
         <p class="mt-1.5 text-xs leading-relaxed text-lx-muted">{{ copy.memoryHint }}</p>
@@ -326,7 +366,8 @@ async function submit() {
 
 <style scoped>
 @reference "../../../style.css";
-.personalization-card { @apply rounded-2xl border border-lx-border-faint bg-lx-canvas-subtle/60 p-4 dark:border-lx-border-subtle dark:bg-lx-surface-hover; }
+.personalization-block { @apply space-y-3; }
+.personalization-block + .personalization-block { @apply mt-6 border-t border-lx-border-faint pt-5; }
 .identity-row { @apply flex items-center justify-between gap-4; }
 .identity-control { @apply w-52 min-w-0 shrink-0; }
 .personalization-input { @apply rounded-xl bg-lx-field-bg px-3 py-2 text-xs text-lx-primary-soft outline-none; }

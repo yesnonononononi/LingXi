@@ -4,6 +4,7 @@ import {useI18n} from '../../../i18n';
 const messages = {
   'zh-CN': {
     page: '个性设置', title: '灵犀对你的称呼', name: '灵犀的名字', empty: '暂无内容，点击编辑添加',
+    tabIdentity: '身份与风格', tabShortcuts: '快捷键', tabMemory: '记忆',
     style: '回复风格', styleHint: '选择预设模板或直接写一段风格要求，作为系统提示词的一部分生效。', stylePreset: '风格预设', styleCustom: '自定义',
     stylePlaceholder: '例如：用东北话回答，先给结论再解释…', instruction: '自定义指令',
     instructionHint: '设置你偏好的工作规范与回答方式。', placeholder: '例如：回答先给结论再展开…',
@@ -40,6 +41,7 @@ const messages = {
   },
   'en-US': {
     page: 'Personalization', title: 'What LingXi calls you', name: 'LingXi’s name', empty: 'Not set. Click to add',
+    tabIdentity: 'Identity & style', tabShortcuts: 'Shortcuts', tabMemory: 'Memory',
     style: 'Response style', styleHint: 'Pick a preset or write your own tone. It becomes part of the system prompt.', stylePreset: 'Style preset', styleCustom: 'Custom',
     stylePlaceholder: 'For example: answer in plain language, lead with the conclusion…', instruction: 'Custom instructions',
     instructionHint: 'Set your preferred working rules and response style.', placeholder: 'For example: start with the conclusion…',
