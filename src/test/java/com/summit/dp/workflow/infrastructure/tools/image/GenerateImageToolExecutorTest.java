@@ -2,6 +2,7 @@ package com.summit.dp.workflow.infrastructure.tools.image;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.summit.core.agent.GeneratedAttachments;
 import com.summit.core.agent.Image;
 import com.summit.core.conf.ModelConfig;
 import com.summit.core.conversation.api.ChatResponseEntity;
@@ -58,7 +59,7 @@ class GenerateImageToolExecutorTest {
                 .provider(DefaultModelProviderNames.DEFAULT_IMAGE).modelName("image-test").maxRetries(5).build());
         when(providers.create(any())).thenReturn(imageModel);
         when(imageModel.generate(anyString(), any(ImageGenerationOptions.class))).thenReturn(ChatResponseEntity.builder()
-                .aiMessageEntity(AiMessageEntity.builder().images(List.of(Image.from(Base64.getEncoder().encodeToString(png())))).build())
+                .aiMessageEntity(AiMessageEntity.builder().attachments(GeneratedAttachments.ofImages(List.of(Image.from(Base64.getEncoder().encodeToString(png()))))).build())
                 .tokenUsage(TokenUsageEntity.of(95, 15, 80)).build());
         return new GenerateImageToolExecutor(mapper, models, providers, new GeneratedImageFileWriter(),
                 new ImageCacheDirectory(root.resolve("cache").toString()), new ImageGenerationSpecValidator(), new ReferenceImageLoader());

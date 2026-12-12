@@ -1,6 +1,7 @@
 package com.summit.dp.workflow.infrastructure.tools.image;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.summit.core.agent.GeneratedAttachments;
 import com.summit.core.agent.Image;
 import com.summit.core.conf.ModelConfig;
 import com.summit.core.conversation.api.ChatResponseEntity;
@@ -152,7 +153,7 @@ class GenerateImageMaskTest {
                 .provider(DefaultModelProviderNames.DEFAULT_IMAGE).modelName("image-test").build());
         when(providers.create(any())).thenReturn(model);
         when(model.edit(any(Image.class), any(Image.class), anyString(), any())).thenReturn(ChatResponseEntity.builder()
-                .aiMessageEntity(AiMessageEntity.builder().images(List.of(Image.from(Base64.getEncoder().encodeToString(image(mode, 3))))).build())
+                .aiMessageEntity(AiMessageEntity.builder().attachments(GeneratedAttachments.ofImages(List.of(Image.from(Base64.getEncoder().encodeToString(image(mode, 3)))))).build())
                 .tokenUsage(TokenUsageEntity.of(95, 15, 80)).build());
         Map<String, Object> args = arguments();
         args.put("background", background);

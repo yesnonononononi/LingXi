@@ -3,6 +3,7 @@ package com.summit.dp.workflow.application.turn;
 import com.summit.core.agent.AgentRequest;
 import com.summit.core.agent.AgentRuntimeParameters;
 import com.summit.core.agent.Execution;
+import com.summit.core.agent.GeneratedAttachments;
 import com.summit.core.agent.Image;
 import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.message.AiMessageEntity;
@@ -94,7 +95,7 @@ class TurnBodyAnchorRecorderTest {
     private static ChatResponseEntity response(String responseId, String text, List<Image> images) {
         return ChatResponseEntity.builder()
                 .responseId(responseId)
-                .aiMessageEntity(AiMessageEntity.builder().text(text).images(images).build())
+                .aiMessageEntity(AiMessageEntity.builder().text(text).attachments(GeneratedAttachments.ofImages(images)).build())
                 .build();
     }
 
