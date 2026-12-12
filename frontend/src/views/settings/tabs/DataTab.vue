@@ -25,6 +25,19 @@ const cleanup = useExecutionCleanup();
 
 const isDark = computed(() => props.isDark === true);
 
+/** 面板样式常量：同一语义只定义一次，避免四个分组各写一套后漂移。 */
+const sectionTitle = 'text-lx-fs-2xl font-semibold text-lx-primary';
+const sectionDesc = 'mt-1 text-lx-fs-sm leading-relaxed text-lx-muted';
+const rowTitle = 'text-lx-fs-md font-medium text-lx-secondary';
+const rowDesc = 'mt-1 text-lx-fs-sm text-lx-muted';
+const secondaryBtn = computed(() => [
+  'shrink-0 rounded-full border px-3 py-1 text-xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
+  isDark.value
+    ? 'border-lx-border-strong text-lx-secondary hover:bg-lx-surface-hover'
+    : 'border-lx-border-strong text-lx-secondary hover:bg-lx-canvas-subtle',
+].join(' '));
+const dangerBtn = 'shrink-0 rounded-full border border-lx-danger/40 px-3 py-1 text-xs text-lx-danger transition hover:bg-lx-danger-soft cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
+
 /** 正在搬迁的字段：搬迁要搬几十上百 MB，必须有反馈并挡住重复点击。 */
 const busyField = ref<'' | 'dataDir' | 'skillDir'>('');
 const errorMsg = ref('');
@@ -241,242 +254,213 @@ const handleClearSessions = async () => {
 </script>
 
 <template>
-  <div class="space-y-4 text-xs">
+  <div class="text-lx-fs-md text-lx-secondary">
     <!-- 存储目录：真能力（改了会搬迁现有内容），因此放在最前面 -->
-    <div class="space-y-3">
-      <div>
-        <div class="text-xs font-semibold text-lx-primary-soft dark:text-lx-primary tracking-wide">
-          {{ t('settings.data.storageTitle') }}
+    <section>
+      <h3 :class="sectionTitle">{{ t('settings.data.storageTitle') }}</h3>
+      <p :class="sectionDesc">{{ t('settings.data.storageDesc') }}</p>
+      <div class="mt-1 divide-y divide-lx-border-faint">
+        <!-- 数据目录 -->
+        <div class="flex items-start justify-between gap-4 py-3">
+          <div class="min-w-0">
+            <p :class="rowTitle">{{ t('settings.data.dataDirLabel') }}</p>
+            <p :class="rowDesc">{{ t('settings.data.dataDirDesc') }}</p>
+            <p class="mt-1 truncate font-mono text-lx-fs-sm text-lx-tertiary" :title="userConfig.dataDir">
+              {{ userConfig.dataDir || '—' }}
+            </p>
+          </div>
+          <button
+            type="button"
+            :disabled="busyField !== '' || cleanup.busy.value"
+            @click="changeDirectory('dataDir')"
+            :class="secondaryBtn"
+          >
+            {{ busyField === 'dataDir' ? t('settings.data.migrating') : t('settings.data.change') }}
+          </button>
         </div>
-        <p class="text-lx-fs-sm text-lx-muted mt-0.5">
-          {{ t('settings.data.storageDesc') }}
-        </p>
-      </div>
 
-      <!-- 数据目录 -->
-      <div class="flex items-center justify-between gap-3 py-2">
-        <div class="flex flex-col min-w-0">
-          <span class="text-xs font-medium text-lx-primary-soft dark:text-lx-primary">
-            {{ t('settings.data.dataDirLabel') }}
-          </span>
-          <span class="text-lx-fs-sm text-lx-muted dark:text-lx-muted mt-0.5">
-            {{ t('settings.data.dataDirDesc') }}
-          </span>
-          <span
-            class="text-lx-fs-sm mt-0.5 truncate font-mono text-lx-tertiary"
-            :title="userConfig.dataDir"
-          >{{ userConfig.dataDir || '—' }}</span>
+        <!-- 技能目录 -->
+        <div class="flex items-start justify-between gap-4 py-3">
+          <div class="min-w-0">
+            <p :class="rowTitle">{{ t('settings.data.skillDirLabel') }}</p>
+            <p :class="rowDesc">{{ t('settings.data.skillDirDesc') }}</p>
+            <p class="mt-1 truncate font-mono text-lx-fs-sm text-lx-tertiary" :title="userConfig.skillDir">
+              {{ userConfig.skillDir || t('settings.data.skillDisabled') }}
+            </p>
+          </div>
+          <button
+            type="button"
+            :disabled="busyField !== '' || cleanup.busy.value"
+            @click="changeDirectory('skillDir')"
+            :class="secondaryBtn"
+          >
+            {{ busyField === 'skillDir' ? t('settings.data.migrating') : t('settings.data.change') }}
+          </button>
         </div>
-        <button
-          type="button"
-          :disabled="busyField !== '' || cleanup.busy.value"
-          @click="changeDirectory('dataDir')"
-          class="shrink-0 px-3 py-1 rounded-full border text-xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-          :class="isDark
-            ? 'border-lx-border-strong text-lx-secondary hover:bg-lx-surface-hover'
-            : 'border-lx-border-strong text-lx-secondary hover:bg-lx-canvas-subtle'"
-        >
-          {{ busyField === 'dataDir' ? t('settings.data.migrating') : t('settings.data.change') }}
-        </button>
-      </div>
 
-      <!-- 技能目录 -->
-      <div class="flex items-center justify-between gap-3 py-2 border-t border-lx-border-faint">
-        <div class="flex flex-col min-w-0">
-          <span class="text-xs font-medium text-lx-primary-soft dark:text-lx-primary">
-            {{ t('settings.data.skillDirLabel') }}
-          </span>
-          <span class="text-lx-fs-sm text-lx-muted dark:text-lx-muted mt-0.5">
-            {{ t('settings.data.skillDirDesc') }}
-          </span>
-          <span
-            class="text-lx-fs-sm mt-0.5 truncate font-mono text-lx-tertiary"
-            :title="userConfig.skillDir"
-          >{{ userConfig.skillDir || t('settings.data.skillDisabled') }}</span>
-        </div>
-        <button
-          type="button"
-          :disabled="busyField !== '' || cleanup.busy.value"
-          @click="changeDirectory('skillDir')"
-          class="shrink-0 px-3 py-1 rounded-full border text-xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-          :class="isDark
-            ? 'border-lx-border-strong text-lx-secondary hover:bg-lx-surface-hover'
-            : 'border-lx-border-strong text-lx-secondary hover:bg-lx-canvas-subtle'"
-        >
-          {{ busyField === 'skillDir' ? t('settings.data.migrating') : t('settings.data.change') }}
-        </button>
       </div>
 
       <!-- 待重启：进程还握着旧目录，此时继续对话写进去的数据不在新目录的副本里 -->
       <div
         v-if="userConfig.dataDirRestartRequired"
-        class="p-3 rounded-xl border space-y-2"
-        :class="isDark ? 'bg-lx-warning-soft border-lx-warning/30' : 'bg-lx-warning-soft border-lx-warning-soft'"
+        class="mt-3 space-y-2 rounded-lg border p-3"
+        :class="isDark ? 'border-lx-warning/30 bg-lx-warning-soft' : 'border-lx-warning-soft bg-lx-warning-soft'"
       >
-        <div class="text-xs font-semibold text-lx-warning dark:text-lx-warning">
+        <p class="text-lx-fs-md font-semibold text-lx-warning">
           {{ t('settings.data.restartTitle') }}
-        </div>
-        <p class="text-lx-fs-sm text-lx-warning/90 dark:text-lx-warning/90 leading-snug">
+        </p>
+        <p class="text-lx-fs-sm leading-snug text-lx-warning/90">
           {{ t('settings.data.restartDesc') }}
         </p>
         <button
           type="button"
           :disabled="isRestarting"
           @click="restartNow"
-          class="px-3 py-1 rounded-full text-xs font-medium text-lx-on-accent bg-lx-warning hover:bg-lx-warning-hover transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+          class="rounded-full bg-lx-warning px-3 py-1 text-xs font-medium text-lx-on-accent transition hover:bg-lx-warning-hover cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
         >
           {{ isRestarting ? t('settings.data.restarting') : t('settings.data.restartNow') }}
         </button>
       </div>
 
-      <div v-if="errorMsg" class="p-2.5 rounded-xl bg-lx-danger/10 border border-lx-danger/30 text-lx-danger text-xs">
+      <p v-if="errorMsg" class="mt-2 rounded-lg border border-lx-danger/30 bg-lx-danger/10 p-2.5 text-xs text-lx-danger">
         {{ errorMsg }}
-      </div>
-    </div>
+      </p>
+    </section>
 
-    <div class="h-px bg-lx-surface-sunken dark:bg-lx-surface-hover"></div>
-    <section class="space-y-2" data-testid="execution-cleanup">
-      <div class="flex items-center justify-between gap-3">
-        <span class="text-lx-primary-soft dark:text-lx-secondary">{{ cleanup.copy.value.title }}</span>
-        <div class="flex shrink-0 gap-2">
-          <button type="button" :disabled="cleanup.busy.value || busyField !== ''"
-            @click="cleanup.load" data-testid="execution-cleanup-refresh"
-            class="px-3 py-1 rounded-full border border-lx-border-strong text-lx-secondary text-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
-            {{ cleanup.copy.value.refresh }}
-          </button>
-          <button type="button" :disabled="!cleanup.canClean.value || busyField !== '' || userConfig.dataDirRestartRequired"
-            @click="cleanup.cleanup" data-testid="execution-cleanup-run"
-            class="px-3 py-1 rounded-full border border-lx-border-strong text-lx-secondary hover:bg-lx-surface-hover text-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
-            {{ cleanup.busy.value && cleanup.count.value !== null ? cleanup.copy.value.cleaning : cleanup.copy.value.action }}
-          </button>
+    <!-- 清理：可清理条数是这一块的结论，提为行标题，说明放下面 -->
+    <section class="mt-8" data-testid="execution-cleanup">
+      <h3 :class="sectionTitle">{{ cleanup.copy.value.title }}</h3>
+      <p :class="sectionDesc">{{ cleanup.copy.value.description }}</p>
+      <div class="mt-1 divide-y divide-lx-border-faint">
+        <div class="flex items-start justify-between gap-4 py-3">
+          <div class="min-w-0">
+            <p v-if="cleanup.count.value !== null" :class="rowTitle" aria-live="polite">
+              {{ cleanup.copy.value.count(cleanup.count.value) }}
+            </p>
+            <p v-if="cleanup.count.value === '0' && cleanup.filesNeedScan.value"
+              class="text-lx-fs-sm text-lx-muted" aria-live="polite">
+              {{ cleanup.copy.value.filesPending }}
+            </p>
+            <p v-if="cleanup.expiredRecordCount.value !== null && cleanup.expiredRecordCount.value !== '0'"
+              class="text-lx-fs-sm text-lx-muted" aria-live="polite">
+              {{ cleanup.copy.value.recordsPending(cleanup.expiredRecordCount.value) }}
+            </p>
+            <div v-if="cleanup.busy.value && cleanup.count.value === null" role="status" aria-busy="true" class="py-0.5">
+              <div class="lx-skeleton h-4 w-44" aria-hidden="true" />
+              <span class="sr-only">{{ cleanup.copy.value.loading }}</span>
+            </div>
+            <p v-if="cleanup.deletedCount.value !== null" class="text-lx-fs-sm text-lx-secondary" role="status">
+              {{ cleanup.copy.value.success(cleanup.deletedCount.value) }}
+            </p>
+            <p v-if="cleanup.error.value" class="text-lx-fs-sm text-lx-danger" role="alert">{{ cleanup.error.value }}</p>
+          </div>
+          <div class="flex shrink-0 gap-1.5">
+            <button type="button" :disabled="cleanup.busy.value || busyField !== ''"
+              @click="cleanup.load" data-testid="execution-cleanup-refresh" :class="secondaryBtn">
+              {{ cleanup.copy.value.refresh }}
+            </button>
+            <button type="button" :disabled="!cleanup.canClean.value || busyField !== '' || userConfig.dataDirRestartRequired"
+              @click="cleanup.cleanup" data-testid="execution-cleanup-run" :class="secondaryBtn">
+              {{ cleanup.busy.value && cleanup.count.value !== null ? cleanup.copy.value.cleaning : cleanup.copy.value.action }}
+            </button>
+          </div>
         </div>
       </div>
-      <p class="text-lx-fs-sm text-lx-tertiary">{{ cleanup.copy.value.description }}</p>
-      <p v-if="cleanup.count.value !== null" class="text-lx-fs-sm text-lx-secondary" aria-live="polite">
-        {{ cleanup.copy.value.count(cleanup.count.value) }}
-      </p>
-      <p v-if="cleanup.count.value === '0' && cleanup.filesNeedScan.value"
-        class="text-lx-fs-sm text-lx-secondary" aria-live="polite">
-        {{ cleanup.copy.value.filesPending }}
-      </p>
-      <p v-if="cleanup.expiredRecordCount.value !== null && cleanup.expiredRecordCount.value !== '0'"
-        class="text-lx-fs-sm text-lx-secondary" aria-live="polite">
-        {{ cleanup.copy.value.recordsPending(cleanup.expiredRecordCount.value) }}
-      </p>
-      <div v-if="cleanup.busy.value && cleanup.count.value === null" role="status" aria-busy="true" class="py-0.5">
-        <div class="lx-skeleton h-4 w-44" aria-hidden="true" />
-        <span class="sr-only">{{ cleanup.copy.value.loading }}</span>
-      </div>
-      <p v-if="cleanup.deletedCount.value !== null" class="text-lx-fs-sm text-lx-secondary" role="status">
-        {{ cleanup.copy.value.success(cleanup.deletedCount.value) }}
-      </p>
-      <p v-if="cleanup.error.value" class="text-lx-fs-sm text-lx-danger" role="alert">{{ cleanup.error.value }}</p>
     </section>
 
     <!-- 资料迁移：配置包可以带走私有身份资产，导入是整包覆盖，危险要先说清 -->
-    <div class="h-px bg-lx-surface-sunken dark:bg-lx-surface-hover"></div>
-    <section class="space-y-2" data-testid="profile-transfer">
-      <div>
-        <div class="text-xs font-semibold text-lx-primary-soft dark:text-lx-primary tracking-wide">
-          {{ t('settings.data.profileTitle') }}
-        </div>
-        <p class="text-lx-fs-sm text-lx-muted mt-0.5">
-          {{ t('settings.data.profileDesc') }}
-        </p>
-      </div>
+    <section class="mt-8" data-testid="profile-transfer">
+      <h3 :class="sectionTitle">{{ t('settings.data.profileTitle') }}</h3>
+      <p :class="sectionDesc">{{ t('settings.data.profileDesc') }}</p>
 
-      <div class="flex items-center justify-between gap-3 py-2">
-        <span class="text-xs font-medium text-lx-primary-soft dark:text-lx-primary shrink-0">
-          {{ t('settings.data.profilePasswordLabel') }}
-        </span>
-        <div class="flex items-center gap-2 min-w-0">
-          <input
-            v-model="profilePassword"
-            :type="profilePasswordVisible ? 'text' : 'password'"
-            autocomplete="new-password"
-            :placeholder="t('settings.data.profilePasswordPlaceholder')"
-            data-testid="profile-password"
-            class="w-full max-w-[220px] rounded-full border border-lx-border-strong bg-transparent px-3 py-1 text-xs text-lx-primary-soft dark:text-lx-secondary focus:outline-none"
-          />
+      <div class="mt-1 divide-y divide-lx-border-faint">
+        <!-- 口令：导出与导入共用；显示/生成收进控件内，右侧不再堆三件套 -->
+        <div class="flex items-start justify-between gap-4 py-3">
+          <div class="min-w-0">
+            <label :class="rowTitle" for="profile-password">{{ t('settings.data.profilePasswordLabel') }}</label>
+            <p :class="rowDesc">{{ t('settings.data.profilePasswordDesc') }}</p>
+          </div>
+          <div class="flex h-7 w-[268px] shrink-0 items-center gap-0.5 rounded-full border border-lx-border-strong pl-3 pr-1">
+            <input
+              id="profile-password"
+              v-model="profilePassword"
+              :type="profilePasswordVisible ? 'text' : 'password'"
+              autocomplete="new-password"
+              :placeholder="t('settings.data.profilePasswordPlaceholder')"
+              data-testid="profile-password"
+              class="min-w-0 flex-1 bg-transparent font-mono text-lx-fs-md text-lx-secondary outline-none placeholder:font-sans placeholder:text-lx-field-placeholder"
+            />
+            <button
+              type="button"
+              @click="togglePasswordVisible"
+              data-testid="profile-password-toggle"
+              class="shrink-0 rounded-full px-1.5 py-1 text-xs text-lx-muted transition hover:text-lx-secondary cursor-pointer"
+            >
+              {{ profilePasswordVisible ? t('settings.data.profilePasswordHide') : t('settings.data.profilePasswordReveal') }}
+            </button>
+            <button
+              type="button"
+              @click="generatePassword"
+              data-testid="profile-password-generate"
+              class="shrink-0 rounded-full px-1.5 py-1 text-xs text-lx-muted transition hover:text-lx-secondary cursor-pointer"
+            >
+              {{ t('settings.data.profilePasswordGenerate') }}
+            </button>
+          </div>
+        </div>
+
+        <div class="flex items-start justify-between gap-4 py-3">
+          <div class="min-w-0">
+            <p :class="rowTitle">{{ t('settings.data.profileExportLabel') }}</p>
+            <p :class="rowDesc">{{ t('settings.data.profileExportDesc') }}</p>
+          </div>
           <button
             type="button"
-            @click="togglePasswordVisible"
-            data-testid="profile-password-toggle"
-            class="shrink-0 px-2.5 py-1 rounded-full border border-lx-border-strong text-lx-secondary hover:bg-lx-surface-hover text-xs cursor-pointer"
+            :disabled="profileExportBusy"
+            @click="exportPackage"
+            data-testid="profile-export"
+            :class="secondaryBtn"
           >
-            {{ profilePasswordVisible ? t('settings.data.profilePasswordHide') : t('settings.data.profilePasswordReveal') }}
+            {{ profileExportBusy ? t('settings.data.profileExporting') : t('settings.data.profileExportAction') }}
           </button>
-          <button
-            type="button"
-            @click="generatePassword"
-            data-testid="profile-password-generate"
-            class="shrink-0 px-2.5 py-1 rounded-full border border-lx-border-strong text-lx-secondary hover:bg-lx-surface-hover text-xs cursor-pointer"
-          >
-            {{ t('settings.data.profilePasswordGenerate') }}
-          </button>
+        </div>
+
+        <div class="flex items-start justify-between gap-4 py-3">
+          <div class="min-w-0">
+            <p :class="rowTitle">{{ t('settings.data.profileImportLabel') }}</p>
+            <p class="mt-1 truncate text-lx-fs-sm text-lx-muted" :title="profileFile ? profileFile.name : ''">
+              {{ profileFile ? profileFile.name : t('settings.data.profileImportDesc') }}
+            </p>
+          </div>
+          <div class="flex shrink-0 gap-1.5">
+            <button
+              type="button"
+              :disabled="profileImportBusy"
+              @click="pickImportFile"
+              data-testid="profile-import-pick"
+              :class="secondaryBtn"
+            >
+              {{ profileFile ? t('settings.data.profileImportReselect') : t('settings.data.profileImportAction') }}
+            </button>
+            <button
+              type="button"
+              :disabled="profileImportBusy || !profileFile"
+              @click="importPackage"
+              data-testid="profile-import-run"
+              :class="dangerBtn"
+            >
+              {{ profileImportBusy ? t('settings.data.profileImporting') : t('settings.data.profileImportRun') }}
+            </button>
+          </div>
         </div>
       </div>
+      <input ref="fileInput" type="file" accept=".lxprofile" class="hidden" @change="onFilePicked" />
 
-      <div class="flex items-center justify-between gap-3 py-2 border-t border-lx-border-faint">
-        <div class="flex flex-col min-w-0">
-          <span class="text-xs font-medium text-lx-primary-soft dark:text-lx-primary">
-            {{ t('settings.data.profileExportLabel') }}
-          </span>
-          <span class="text-lx-fs-sm text-lx-muted mt-0.5">
-            {{ t('settings.data.profileExportDesc') }}
-          </span>
-        </div>
-        <button
-          type="button"
-          :disabled="profileExportBusy"
-          @click="exportPackage"
-          data-testid="profile-export"
-          class="shrink-0 px-3 py-1 rounded-full border text-xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-          :class="isDark
-            ? 'border-lx-border-strong text-lx-secondary hover:bg-lx-surface-hover'
-            : 'border-lx-border-strong text-lx-secondary hover:bg-lx-canvas-subtle'"
-        >
-          {{ profileExportBusy ? t('settings.data.profileExporting') : t('settings.data.profileExportAction') }}
-        </button>
-      </div>
-
-      <div class="flex items-center justify-between gap-3 py-2 border-t border-lx-border-faint">
-        <div class="flex flex-col min-w-0">
-          <span class="text-xs font-medium text-lx-primary-soft dark:text-lx-primary">
-            {{ t('settings.data.profileImportLabel') }}
-          </span>
-          <span class="text-lx-fs-sm text-lx-muted mt-0.5 truncate" :title="profileFile ? profileFile.name : ''">
-            {{ profileFile ? profileFile.name : t('settings.data.profileImportDesc') }}
-          </span>
-        </div>
-        <div class="flex shrink-0 gap-2">
-          <button
-            type="button"
-            :disabled="profileImportBusy"
-            @click="pickImportFile"
-            data-testid="profile-import-pick"
-            class="px-3 py-1 rounded-full border border-lx-border-strong text-lx-secondary hover:bg-lx-surface-hover text-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {{ profileFile ? t('settings.data.profileImportReselect') : t('settings.data.profileImportAction') }}
-          </button>
-          <button
-            type="button"
-            :disabled="profileImportBusy || !profileFile"
-            @click="importPackage"
-            data-testid="profile-import-run"
-            class="px-3 py-1 rounded-full border border-lx-danger/40 text-lx-danger hover:bg-lx-danger-soft text-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {{ profileImportBusy ? t('settings.data.profileImporting') : t('settings.data.profileImportRun') }}
-          </button>
-        </div>
-        <input ref="fileInput" type="file" accept=".lxprofile" class="hidden" @change="onFilePicked" />
-      </div>
-
-      <div v-if="profileReport" class="space-y-1.5 p-2.5 rounded-xl border border-lx-border-faint" data-testid="profile-report">
-        <p class="text-xs text-lx-secondary">
+      <div v-if="profileReport" class="mt-2 space-y-1.5 rounded-lg border border-lx-border-faint p-3" data-testid="profile-report">
+        <p class="text-lx-fs-md text-lx-secondary">
           {{ t('settings.data.profileImportDone', { count: String(Object.keys(profileReport.applied).length) }) }}
         </p>
-        <p class="text-lx-fs-sm text-lx-tertiary truncate" :title="profileReport.backupDir">
+        <p class="truncate text-lx-fs-sm text-lx-tertiary" :title="profileReport.backupDir">
           {{ t('settings.data.profileImportBackup', { dir: profileReport.backupDir }) }}
         </p>
         <p v-if="profileReport.clearedMachineLocal.length" class="text-lx-fs-sm text-lx-tertiary">
@@ -489,36 +473,32 @@ const handleClearSessions = async () => {
             :disabled="isRestarting"
             @click="restartNow"
             data-testid="profile-restart"
-            class="shrink-0 px-3 py-1 rounded-full text-xs font-medium text-lx-on-accent bg-lx-warning hover:bg-lx-warning-hover transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+            class="shrink-0 rounded-full bg-lx-warning px-3 py-1 text-xs font-medium text-lx-on-accent transition hover:bg-lx-warning-hover cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {{ isRestarting ? t('settings.data.restarting') : t('settings.data.restartNow') }}
           </button>
         </div>
       </div>
 
-      <div
-        v-if="profileError"
-        class="p-2.5 rounded-xl bg-lx-danger/10 border border-lx-danger/30 text-lx-danger text-xs"
-        role="alert"
-      >
+      <p v-if="profileError" class="mt-2 rounded-lg border border-lx-danger/30 bg-lx-danger/10 p-2.5 text-xs text-lx-danger" role="alert">
         {{ profileError }}
-      </div>
-      <p v-else-if="profileMessage" class="text-lx-fs-sm text-lx-secondary" aria-live="polite">
+      </p>
+      <p v-else-if="profileMessage" class="mt-2 text-lx-fs-sm text-lx-secondary" aria-live="polite">
         {{ profileMessage }}
       </p>
     </section>
 
     <!-- 删除所有对话：真实能力（清空全部会话），保留并带二次确认 -->
-    <div class="h-px bg-lx-surface-sunken dark:bg-lx-surface-hover"></div>
-    <div class="flex items-center justify-between py-1.5">
-      <span class="text-lx-primary-soft dark:text-lx-primary">{{ t('settings.data.clearAll') }}</span>
-      <button
-        type="button"
-        @click="handleClearSessions"
-        class="px-4 py-1 rounded-full border border-lx-danger/40 text-lx-danger dark:text-lx-danger hover:bg-lx-danger-soft dark:hover:bg-lx-danger/15 text-xs transition cursor-pointer"
-      >
-        {{ t('settings.data.action') }}
-      </button>
-    </div>
+    <section class="mt-8 border-t border-lx-danger/20 pt-5">
+      <div class="flex items-start justify-between gap-4">
+        <div class="min-w-0">
+          <p class="text-lx-fs-2xl font-semibold text-lx-danger">{{ t('settings.data.clearAll') }}</p>
+          <p :class="rowDesc">{{ t('settings.data.clearAllDesc') }}</p>
+        </div>
+        <button type="button" @click="handleClearSessions" :class="dangerBtn">
+          {{ t('settings.data.action') }}
+        </button>
+      </div>
+    </section>
   </div>
 </template>
