@@ -31,12 +31,13 @@ import BranchedMenu from '../common/BranchedMenu.vue';
 import SessionStateIndicator from './SessionStateIndicator.vue';
 import SessionAgeBadge from './SessionAgeBadge.vue';
 import SidebarSessionRow from './SidebarSessionRow.vue';
-import SessionPinButton from './SessionPinButton.vue';
+import SessionRowMenu from './SessionRowMenu.vue';
 import BatchCheckbox from './BatchCheckbox.vue';
 import CollapseTransition from '../common/CollapseTransition.vue';
 import {t} from '../../i18n';
 import {SESSION_VISIBLE_LIMIT} from '../../composables/sidebar/useSessionVisibility';
 import {isSessionActive} from '../../utils/session';
+import {PIN_PATH} from '../../utils/sessionPinIcons';
 import {sessionTooltipMeta} from '../../utils/sessionTooltip';
 import {useSessionBranchExpansion} from '../../composables/sidebar/useSessionBranchExpansion';
 import type {ProjectGroup} from '../../composables/sidebar/useSessionGrouping';
@@ -86,7 +87,7 @@ export interface SidebarWorkspaceTreeInternalProps {
   readonly handleNewSessionInProject: (ws: WorkspaceVO, event: Event) => void;
   readonly toggleProjectMenu: (wsId: string | number, event: Event) => void;
   readonly handleDeleteProject: (ws: WorkspaceVO, event: Event) => Promise<void>;
-  readonly startEdit: (session: ChatSession, event: Event) => void;
+  readonly startEdit: (session: ChatSession, event?: Event) => void;
   readonly saveEdit: (session: ChatSession, event: Event) => void;
   readonly handleBranchedSelect: (value: string, item: BranchedMenuChild | BranchedMenuItem) => void;
   readonly handleBranchedToggle: (index: number, isOpen: boolean) => void;
@@ -510,15 +511,23 @@ const emit = emitShim as TreeEmitShim;
               </div>
             </template>
 
-            <!-- Item Actions: 状态点、置顶、多久没动过、重命名与删除 -->
+            <!-- Item Actions: 状态点、置顶标识、距今天数、⋯ 菜单 -->
             <template #item-actions="{ item }">
               <SessionStateIndicator v-if="item.raw" :session="item.raw" :active="String(item.raw.id) === (item.ownerSessionId ? activeSubSessionId : activeSessionId)" />
-              <!-- 子会话跟随根会话置顶，没有自己的入口（后端也会拒绝）。 -->
-              <SessionPinButton
-                v-if="item.raw && !item.ownerSessionId"
-                :pinned="item.raw.isPinned === true"
-                @toggle="actions.onTogglePin(String(item.raw.id))"
-              />
+              <!--
+                置顶标识：静止态也要能看出置顶 —— 与亮色行同一口径，取消置顶走 ⋯ 菜单。
+                hover 时让位（同下面的距今天数），不自占一块空白。
+              -->
+              <span
+                v-if="item.raw && !item.ownerSessionId && item.raw.isPinned === true"
+                data-testid="session-pin-badge"
+                :title="t('chat.sidebar.pinnedBadge')"
+                class="flex shrink-0 items-center text-lx-warning group-hover/kid:hidden"
+              >
+                <svg class="w-3 h-3" viewBox="0 0 1024 1024" fill="currentColor" aria-hidden="true">
+                  <path :d="PIN_PATH" />
+                </svg>
+              </span>
               <!--
                 行尾「多久没动过」：与状态点互斥（有状态时不渲染，见 SessionAgeBadge）。
                 仅限根会话：子会话归父行，多一层重复标签只会挤标题。
@@ -529,35 +538,20 @@ const emit = emitShim as TreeEmitShim;
                 :active="String(item.raw.id) === activeSessionId"
                 class="transition-opacity group-hover/kid:opacity-0"
               />
+              <!-- 置顶、重命名与删除全部收进 ⋯ 菜单；hover 才出现，与亮色行的操作条同一语义。 -->
               <div
                 v-if="item.raw && !item.ownerSessionId && editingSessionId !== item.value"
-                class="hidden group-hover/kid:flex items-center gap-1 opacity-70 shrink-0"
+                data-slot="session-row-menu"
+                class="hidden group-hover/kid:flex items-center shrink-0"
                 @click.stop
               >
-                                <button
-                  @click.stop="startEdit(item.raw, $event)"
-                  class="p-0.5 hover:text-lx-primary transition cursor-pointer"
-                  :title="t('chat.sidebar.rename')"
-                >
-                  <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                  </svg>
-                </button>
-                                <button
-                  :disabled="isSessionActive(item.raw, { activeSessionId })"
-                  @click.stop="isSessionActive(item.raw, { activeSessionId }) ? undefined : emit('deleteSession', item.value)"
-                  :class="[
-                    'p-0.5 transition',
-                    isSessionActive(item.raw, { activeSessionId })
-                      ? 'opacity-30 cursor-not-allowed text-lx-faint'
-                      : 'hover:text-lx-danger-hover cursor-pointer'
-                  ]"
-                  :title="isSessionActive(item.raw, { activeSessionId }) ? t('chat.sidebar.deleteSessionActiveBlocked') : t('common.remove')"
-                >
-                  <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                  </svg>
-                </button>
+                <SessionRowMenu
+                  :session="item.raw"
+                  :activeSessionId="activeSessionId"
+                  @togglePin="actions.onTogglePin(String(item.raw.id))"
+                  @rename="startEdit(item.raw)"
+                  @remove="emit('deleteSession', item.value)"
+                />
               </div>
             </template>
           </BranchedMenu>
@@ -836,5 +830,13 @@ const emit = emitShim as TreeEmitShim;
   .session-move-leave-active {
     transition: none;
   }
+}
+
+/*
+ * 菜单打开后浮层已 Teleport 到 body，行不再 hover，⋯ 按钮会跟着隐藏。
+ * 原生 :has 读触发器的 `aria-expanded` 把它留回来，菜单不至于贴着空行浮出。
+ */
+[data-slot='session-row-menu']:has([aria-expanded='true']) {
+  display: flex;
 }
 </style>

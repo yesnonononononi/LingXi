@@ -6,7 +6,7 @@ import {mergeSessionListSnapshot} from '../src/utils/sessionListMerge';
 import {useSessionGrouping} from '../src/composables/sidebar/useSessionGrouping';
 import {SESSION_VISIBLE_LIMIT, useSessionVisibility} from '../src/composables/sidebar/useSessionVisibility';
 import {applySessionState} from '../src/views/chat/useApplicationSessionState';
-import {PIN_PATH, UNPIN_PATH} from '../src/utils/sessionPinIcons';
+import {PIN_PATH} from '../src/utils/sessionPinIcons';
 import {messages} from '../src/i18n/messages';
 import type {ChatMessage, ChatSession, SessionVO, WorkspaceVO} from '../src/types/chat';
 
@@ -125,16 +125,19 @@ test('SP-5 三处 isPinned 映射必须齐（漏一处就是刷新或实时帧�
   assert.ok(read('../src/views/chat/ChatView.vue').includes('@togglePin="handleTogglePin"'));
 });
 
-test('SP-6 置顶与取消置顶是两个不同的图标（复制粘贴同一份 path 会让按钮永远显示同一态）', () => {
-  assert.notEqual(PIN_PATH, UNPIN_PATH);
-  assert.ok(PIN_PATH.startsWith('M') && UNPIN_PATH.startsWith('M'));
+test('SP-6 置顶与取消置顶是两个不同的动作文案（同一句文案会让用户不知道点了会变成什么）', () => {
+  assert.ok(PIN_PATH.startsWith('M'), '置顶标识缺图标路径');
+
+  const menu = read('../src/components/chat/SessionRowMenu.vue');
+  assert.ok(menu.includes('session.isPinned === true ? t(\'chat.sidebar.unpin\') : t(\'chat.sidebar.pin\')'),
+    '菜单首项必须按 isPinned 切换「置顶会话 / 取消置顶」');
 });
 
 test('SP-7 两套主题都接上了 pin 入口，会话行只剩一份行模板', () => {
   const tree = read('../src/components/chat/SidebarWorkspaceTree.vue');
   assert.ok(!tree.includes('data-testid="sidebar-pinned-group"'), '置顶分区已取消，不许回流');
   assert.ok(!tree.includes('ws-pinned'), '暗色树里不许再有专属的置顶分区图标分支');
-  assert.ok(tree.includes(':pinned="item.raw.isPinned === true"'), '暗色行没把置顶态传给 pin 按钮');
+  assert.ok(tree.includes('item.raw.isPinned === true'), '暗色行没有按 isPinned 渲染置顶标识');
 
   const rowUsages = tree.split('<SidebarSessionRow').length - 1;
   assert.ok(rowUsages >= 2, `会话行都该走 SidebarSessionRow（两处既有列表），实际只有 ${rowUsages} 处`);
@@ -178,9 +181,9 @@ test('SP-9 行内操作压在标题上时必须让标题让位，不能靠半透
 
   // `--lx-surface-hover` / `--lx-accent-soft` 都是 rgba 半透明，垫底压根遮不住标题；
   // 液态玻璃主题还会把会话行底色换成 accent 混 control-surface，与垫底色不同，
-  // 标题尾巴就从 pin/rename/delete 底下透出来。所以 hover 时标题必须自己留出操作条宽度：
-  // 3 个按钮 16px×3 + gap 4×2 + 胶囊 px 8 = 64，加 right-1 的 4px 取 72。
-  assert.ok(row.includes('group-hover/session:pr-[4.5rem]'), 'hover 时标题没给行内操作让位');
+  // 标题尾巴就从 ⋯ 按钮底下透出来。所以 hover 时标题必须自己留出操作条宽度：
+  // 1 个按钮 16px + 胶囊 px 8 = 24，加 right-1 的 4px 取 28。
+  assert.ok(row.includes('group-hover/session:pr-[1.75rem]'), 'hover 时标题没给行内操作让位');
   assert.ok(!row.includes("activeId === session.id ? 'bg-lx-accent-soft' : 'bg-lx-surface-hover'"),
     '行内操作又改回随主题变色的半透明垫底（遮不住文字，只会出现一块错色方块）');
 

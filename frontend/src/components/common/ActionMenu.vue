@@ -24,6 +24,11 @@ const props = defineProps<{
    */
   readonly triggerVariant?: 'icon' | 'text';
   /**
+   * 触发器尺寸：`md`（缺省）是独立热区，`sm` 是 16×16 的行内热区 ——
+   * 侧栏会话行里它要和同一行的置顶图标等宽等宽，28px 会把行撑高。
+   */
+  readonly triggerSize?: 'md' | 'sm';
+  /**
    * 面板相对触发器的横向落点：`end` 右对齐（图标按钮在行尾时的默认），
    * `start` 左对齐（标题栏里的页签，面板要顺着文字往右铺）。
    */
@@ -153,6 +158,7 @@ onBeforeUnmount(() => {
 
 const triggerClasses = computed(() => props.triggerClass ?? '');
 const triggerVariants = computed(() => (props.triggerVariant === 'text' ? 'action-menu__trigger--text' : ''));
+const triggerSizes = computed(() => (props.triggerSize === 'sm' ? 'action-menu__trigger--sm' : ''));
 </script>
 
 <template>
@@ -160,7 +166,7 @@ const triggerVariants = computed(() => (props.triggerVariant === 'text' ? 'actio
     <button
       ref="triggerRef"
       type="button"
-      :class="['action-menu__trigger', triggerVariants, triggerClasses]"
+      :class="['action-menu__trigger', triggerVariants, triggerSizes, triggerClasses]"
       :aria-label="label"
       :title="label"
       aria-haspopup="menu"
@@ -238,6 +244,16 @@ const triggerVariants = computed(() => (props.triggerVariant === 'text' ? 'actio
   font-size: 12px;
   font-weight: 500;
   line-height: 1;
+}
+/* 行内紧凑热区：与侧栏行里的置顶按钮同尺寸（16px 热区 / 12px 图标） */
+.action-menu__trigger--sm {
+  width: 1rem;
+  height: 1rem;
+  border-radius: 4px;
+}
+.action-menu__trigger--sm svg {
+  width: 0.75rem;
+  height: 0.75rem;
 }
 .action-menu__panel {
   position: fixed;

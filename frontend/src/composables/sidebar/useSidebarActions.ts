@@ -38,7 +38,8 @@ export interface SidebarActions {
   handleNewSessionInProject: (ws: WorkspaceVO, event: Event) => void;
   toggleProjectMenu: (wsId: string | number, event: Event) => void;
   handleDeleteProject: (ws: WorkspaceVO, event: Event) => Promise<void>;
-  startEdit: (session: ChatSession, event: Event) => void;
+  /** 进入行内重命名。`event` 只在行按钮直接触发时给：菜单入口没有可拦截的冒泡。 */
+  startEdit: (session: ChatSession, event?: Event) => void;
   saveEdit: (session: ChatSession, event: Event) => void;
   handleBranchedSelect: (value: string, item: BranchedMenuChild | BranchedMenuItem) => void;
   handleBranchedToggle: (index: number, isOpen: boolean) => void;
@@ -103,8 +104,8 @@ export function useSidebarActions(options: SidebarActionsOptions): SidebarAction
     }
   };
 
-  const startEdit = (session: ChatSession, event: Event) => {
-    event.stopPropagation();
+  const startEdit = (session: ChatSession, event?: Event) => {
+    event?.stopPropagation();
     editingSessionId.value = session.id;
     editingTitle.value = session.title;
   };

@@ -209,8 +209,8 @@ const treeActions: SidebarTreeActions = {
   onStartEdit: (id: string) => {
     const session = props.sessions.find((item) => item.id === id);
     if (!session) return;
-    // 复用既有 startEdit：它需要 Event（内部会 stopPropagation 并写 editingSessionId/editingTitle）。
-    startEdit(session, new Event('click'));
+    // 行内重命名的入口就是菜单项，没有可拦截的行点击冒泡。
+    startEdit(session);
   },
   onRenameSession: (id: string, name: string) => emit('renameSession', id, name),
   onTogglePin: (id: string) => emit('togglePin', id),

@@ -18,7 +18,7 @@ import {PIN_PATH} from '../../utils/sessionPinIcons';
 import {BRANCH_PATH} from '../../utils/branchIcon';
 import SessionStateIndicator from './SessionStateIndicator.vue';
 import SessionAgeBadge from './SessionAgeBadge.vue';
-import SessionPinButton from './SessionPinButton.vue';
+import SessionRowMenu from './SessionRowMenu.vue';
 import SidebarSubSessions from './SidebarSubSessions.vue';
 import BatchCheckbox from './BatchCheckbox.vue';
 import CollapseTransition from '../common/CollapseTransition.vue';
@@ -34,7 +34,7 @@ const props = defineProps<{
   isBranchExpanded: (id: string) => boolean;
   toggleBranch: (id: string) => void;
   onSelect: (id: string) => void;
-  onStartEdit: (session: ChatSession, event: Event) => void;
+  onStartEdit: (session: ChatSession, event?: Event) => void;
   onSaveEdit: (session: ChatSession, event: Event) => void;
   onDelete: (id: string) => void;
   onTogglePin: (id: string) => void;
@@ -128,12 +128,12 @@ const onRowClick = (): void => {
       标题在 hover 时必须给行内操作让位：`--lx-surface-hover` / `--lx-accent-soft` 都是 rgba
       半透明令牌，垫底挡不住文字，而且主题包会把会话行底色换成 accent 混 control-surface，
       垫底色与行底色本来就不是同一个色，标题尾巴就从图标底下透出来（液态玻璃下尤其明显）。
-      宽度 = 3 个按钮 16px×3 + gap 4×2 + 胶囊 px 8 = 64，再加 right-1 的 4px 与余量取 72。
+      宽度 = 1 个按钮 16px + 胶囊 px 8 = 24，再加 right-1 的 4px 取 28。
     -->
     <div
       :class="[
         'min-w-0 flex-1',
-        editingSessionId === session.id ? '' : 'group-hover/session:pr-[4.5rem]'
+        editingSessionId === session.id ? '' : 'group-hover/session:pr-[1.75rem]'
       ]"
     >
       <LxInput
@@ -204,8 +204,9 @@ const onRowClick = (): void => {
       放进 flex 流里会 shrink-0 挤压标题并把行尾的距今天数与状态点顶左移，hover 一下整行就跟别的行错位；
       覆盖式渲染让每行的「图标 + 标题 + 时间 + 状态点」位置恒定。
       标题已在 hover 时让位，这里垫底只做视觉分组，不承担遮挡职责。
+      置顶、重命名与删除全部收进 ⋯ 菜单（见 SessionRowMenu），行尾只留这一枚按钮。
     -->
-    <!-- 批量模式下不渲染行内操作条：这一态里点行是勾选，留着置顶/重命名/删除三个按钮
+    <!-- 批量模式下不渲染行内操作条：这一态里点行是勾选，留着 ⋯ 菜单入口
          会让「点哪里都是全选」的预期不断被打破。 -->
     <div v-if="editingSessionId !== session.id && !batch"
       data-slot="session-row-actions"
@@ -214,27 +215,13 @@ const onRowClick = (): void => {
         'opacity-0 pointer-events-none transition-opacity',
         'group-hover/session:opacity-100 group-hover/session:pointer-events-auto'
       ]">
-      <SessionPinButton :pinned="session.isPinned === true" @toggle="onTogglePin(session.id)" />
-      <button @click="onStartEdit(session, $event)" class="p-0.5 hover:text-lx-accent-hover transition cursor-pointer" :title="t('chat.sidebar.rename')">
-        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-        </svg>
-      </button>
-      <button
-        :disabled="isSessionActive(session, { activeSessionId: activeId })"
-        @click.stop="isSessionActive(session, { activeSessionId: activeId }) ? undefined : onDelete(session.id)"
-        :class="[
-          'p-0.5 transition',
-          isSessionActive(session, { activeSessionId: activeId })
-            ? 'opacity-30 cursor-not-allowed text-lx-muted'
-            : 'hover:text-lx-danger-hover cursor-pointer'
-        ]"
-        :title="isSessionActive(session, { activeSessionId: activeId }) ? t('chat.sidebar.deleteSessionActiveBlocked') : t('common.remove')"
-      >
-        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-        </svg>
-      </button>
+      <SessionRowMenu
+        :session="session"
+        :activeSessionId="activeId"
+        @togglePin="onTogglePin(session.id)"
+        @rename="onStartEdit(session)"
+        @remove="onDelete(session.id)"
+      />
     </div>
   </div>
 
@@ -248,3 +235,15 @@ const onRowClick = (): void => {
     />
   </CollapseTransition>
 </template>
+
+<style scoped>
+/*
+ * 菜单打开后浮层已 Teleport 到 body，行不再 hover，操作条会跟着淡出。
+ * 但触发按钮不能消失 —— 否则菜单像是从空行上浮出来的。原生 :has 读触发器的
+ * `aria-expanded` 就能解除隐藏，不必给 ActionMenu 加一套 open 事件。
+ */
+[data-slot='session-row-actions']:has([aria-expanded='true']) {
+  opacity: 1;
+  pointer-events: auto;
+}
+</style>
