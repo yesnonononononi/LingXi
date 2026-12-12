@@ -83,6 +83,29 @@ test('mergeFullFileDiff：交替增删时旧行号不被新增行推走', () => 
   ]);
 });
 
+test('mergeFullFileDiff：前一 hunk 增行后，后一 hunk 仍按新文件行号落位', () => {
+  // 全文是新文件：第一段插入 NEW 让后续行整体下移一行。后一 hunk 只能用 `+` 侧起始行定位，
+  // 用 `-` 侧起始行会提前一行开始扫全文，把上下文行和增删行一起标错位。
+  const full = 'a\nb\nNEW\nc\nd\ne\nF';
+  const diff = [
+    '@@ -1,2 +1,3 @@',
+    ' a', ' b', '+NEW',
+    '@@ -6,1 +7,1 @@',
+    '-f', '+F',
+  ].join('\n');
+
+  assert.deepEqual(mergeFullFileDiff(full, diff).map(line => [line.kind, line.lineNumber, line.text]), [
+    ['context', 1, 'a'],
+    ['context', 2, 'b'],
+    ['add', 3, 'NEW'],
+    ['context', 4, 'c'],
+    ['context', 5, 'd'],
+    ['context', 6, 'e'],
+    ['del', 6, 'f'],
+    ['add', 7, 'F'],
+  ]);
+});
+
 test('mergeFullFileDiff：空差异等于原样返回全文', () => {
   assert.deepEqual(mergeFullFileDiff('a\nb\n', ''), [
     { kind: 'context', lineNumber: 1, text: 'a' },

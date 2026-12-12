@@ -6,6 +6,9 @@
  * 两侧都不可省——只靠 diff 还原不出未变更行，只靠全文无法区分改动行。</p>
  *
  * <p>行号口径：新增/上下文行给新文件行号；删除行给它在旧文件里的行号（该行在新文件中已不存在）。</p>
+ *
+ * <p>全文一律是新文件，所以 hunk 在全文里的落点只能取 `+` 侧起始行（{@code newStart}）；
+ * 取 {@code oldStart} 会忽略前面 hunk 造成的行数增减，从第二个 hunk 起整段偏移。</p>
  */
 
 /** 合并后的一行。 */
@@ -65,7 +68,7 @@ export function mergeFullFileDiff(fullText: string, unifiedDiff: string): Merged
   let newLineNumber = 1;
 
   for (const hunk of hunks) {
-    const hunkStart = Math.max(hunk.oldStart - 1, 0);
+    const hunkStart = Math.max(hunk.newStart - 1, 0);
     // hunk 之前的行原样保留。
     while (cursor < hunkStart && cursor < fullLines.length) {
       merged.push({ kind: 'context', lineNumber: newLineNumber, text: fullLines[cursor]! });
