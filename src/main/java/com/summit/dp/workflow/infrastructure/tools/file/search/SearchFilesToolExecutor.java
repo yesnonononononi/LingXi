@@ -158,7 +158,7 @@ public class SearchFilesToolExecutor implements PathFileToolExecutor {
                 log.warn("检索文件跳过读取失败的文件: count={}", skipped.failed);
             }
             return ToolExecuteResult.success(render(root, request, maxResults,
-                    new ScanSummary(hits, limitReached, skipped)));
+                    new ScanSummary(hits, limitReached, candidates.size(), skipped)));
         } catch (PatternSyntaxException e) {
             return ToolExecuteResult.err("检索文件的正则不合法: " + e.getMessage());
         } catch (OutWorkSpaceException outsideWorkspace) {
@@ -212,12 +212,20 @@ public class SearchFilesToolExecutor implements PathFileToolExecutor {
 
     private String render(Path root, SearchFilesRequest request, int maxResults, ScanSummary summary) {
         String skipped = describeSkipped(summary.skipped());
-        if (summary.hits().isEmpty()) {
-            return "未找到匹配内容: pattern=" + request.getPattern()
-                    + ", scope=" + relativize(root, root) + "."
-                    + (skipped.isEmpty() ? "" : " " + skipped);
+        StringBuilder output = new StringBuilder();
+        if (request.getPath() == null || request.getPath().isBlank()) {
+            // 未给范围时必须自曝口径：否则模型会把「整仓扫出来的头部命中」当成目标目录的全部匹配。
+            output.append("未指定 path：本次按工作区根全量检索，候选 ")
+                    .append(summary.candidateFiles())
+                    .append(" 个文件，收窄 path 或 glob 才能压掉无关命中\n");
         }
-        StringBuilder output = new StringBuilder(String.join("\n", summary.hits()));
+        if (summary.hits().isEmpty()) {
+            output.append("未找到匹配内容: pattern=").append(request.getPattern())
+                    .append(", scope=").append(relativize(root, root)).append(".")
+                    .append(skipped.isEmpty() ? "" : " " + skipped);
+            return output.toString();
+        }
+        output.append(String.join("\n", summary.hits()));
         if (summary.limitReached()) {
             // 明确说出截断：静默截断会被当成「就这么多」。
             output.append("\n已达返回上限 ").append(maxResults).append(" 条，可能仍有匹配，请收窄 path 或 glob");
@@ -315,7 +323,7 @@ public class SearchFilesToolExecutor implements PathFileToolExecutor {
     }
 
     /** 一次检索的汇总；把计数与命中一起传给渲染，避免 render 参数膨胀。 */
-    private record ScanSummary(List<String> hits, boolean limitReached, SkipCounters skipped) {
+    private record ScanSummary(List<String> hits, boolean limitReached, int candidateFiles, SkipCounters skipped) {
     }
 
 }

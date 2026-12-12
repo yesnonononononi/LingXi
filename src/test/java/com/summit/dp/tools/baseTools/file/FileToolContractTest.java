@@ -84,8 +84,10 @@ class FileToolContractTest {
         ToolExecuteResult result = search(SearchFilesRequest.builder().pattern("helper").build());
 
         assertTrue(result.isSuccess(), result.getToolOutput());
-        assertEquals("App.java:2: // helper", result.getToolOutput(),
+        assertTrue(result.getToolOutput().contains("App.java:2: // helper"),
                 "依赖目录必须被剪掉，行号必须是 1 基");
+        assertFalse(result.getToolOutput().contains("node_modules"));
+        assertTrue(result.getToolOutput().contains("未指定 path"), "未给范围时必须把检索口径说出来");
     }
 
     @Test void searchHonoursGlobAndSaysSoWhenTheLimitIsReached() throws Exception {
@@ -94,11 +96,12 @@ class FileToolContractTest {
 
         ToolExecuteResult javaOnly = search(SearchFilesRequest.builder().pattern("helper").glob("*.java").build());
         assertTrue(javaOnly.isSuccess(), javaOnly.getToolOutput());
-        assertEquals("A.java:1: helper", javaOnly.getToolOutput());
+        assertTrue(javaOnly.getToolOutput().contains("A.java:1: helper"));
+        assertFalse(javaOnly.getToolOutput().contains("B.js"), "glob 之外的命中不能出现");
 
         ToolExecuteResult limited = search(SearchFilesRequest.builder().pattern("helper").maxResults(1).build());
         assertTrue(limited.isSuccess(), limited.getToolOutput());
-        assertTrue(limited.getToolOutput().startsWith("A.java:1: helper"), limited.getToolOutput());
+        assertTrue(limited.getToolOutput().contains("A.java:1: helper"), limited.getToolOutput());
         assertTrue(limited.getToolOutput().contains("已达返回上限"), "截断必须显式说出来");
     }
 
