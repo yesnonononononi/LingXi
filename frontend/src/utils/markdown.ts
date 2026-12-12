@@ -223,19 +223,31 @@ function rendererOnce(isDark: boolean): Md {
   return md;
 }
 
-/** 渲染整篇文档；`isDark` 决定围栏代码的着色主题。 */
-export function renderMarkdownDocument(content: string, streaming: boolean, isDark: boolean): MarkdownDocument {
+/**
+ * 渲染正文但不过 DOMPurify：解析是纯 markdown-it，净化需要浏览器 DOM。
+ *
+ * <p>生产调用方一律走 {@link renderMarkdownDocument}；只有脱离浏览器的契约测试
+ * （`tests/renderSyntaxSample.test.ts` 校提示词样例真能渲染成组件）会直接用这里。
+ */
+export function renderMarkdownHtml(content: string, streaming: boolean, isDark: boolean): MarkdownDocument {
   const md = rendererOnce(isDark);
   const env: DiagramEnvironment = {diagrams: [], lines: content.replace(/\r\n?/g, '\n').split('\n'), streaming};
   // 待加载语言跟着「这一次渲染」走：多个渲染器（聊天气泡、过程段、导出预览）各自渲染同一段正文时，
   // 谁也不会把别人的待加载语言抢走，各自按自己那份结果决定要不要补色。
-  const {result: html, pending: pendingLangs} = capturePendingCodeLangs(() => DOMPurify.sanitize(md.render(content, env), {
+  const {result: html, pending: pendingLangs} = capturePendingCodeLangs(() => md.render(content, env));
+  return {html, diagrams: env.diagrams, pendingLangs};
+}
+
+/** 渲染整篇文档；`isDark` 决定围栏代码的着色主题。 */
+export function renderMarkdownDocument(content: string, streaming: boolean, isDark: boolean): MarkdownDocument {
+  const rendered = renderMarkdownHtml(content, streaming, isDark);
+  const html = DOMPurify.sanitize(rendered.html, {
     ADD_ATTR: [
       'target', 'rel', 'data-code', 'data-mermaid-index',
       LOCAL_FILE_PATH_ATTR, LOCAL_FILE_LINE_ATTR, LOCAL_FILE_LINE_BADGE_ATTR,
       IMAGE_MENU_TARGET_ATTR, IMAGE_MENU_NAME_ATTR,
     ],
     ADD_TAGS: ['button', 'svg', 'path', 'span']
-  }));
-  return {html, diagrams: env.diagrams, pendingLangs};
+  });
+  return {html, diagrams: rendered.diagrams, pendingLangs: rendered.pendingLangs};
 }

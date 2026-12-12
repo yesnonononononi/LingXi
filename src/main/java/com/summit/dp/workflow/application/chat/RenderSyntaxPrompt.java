@@ -16,14 +16,15 @@ import org.springframework.stereotype.Component;
 public class RenderSyntaxPrompt {
 
     /**
-     * 渲染语法段。改动时同步 {@code RenderSyntaxPromptTest} 与前端
-     * {@code tests/localFileLink.test.ts}、{@code tests/filePreview.smoke.cjs}。
+     * 渲染语法段。改动时同步 {@code RenderSyntaxPromptTest} 与前端 {@code tests/renderSyntaxSample.test.ts}：
+     * 「正确样例」那块正文两边逐字相同，只改一边会红。
      *
      * <p>去尾换行：本段要参与 {@code String.join("\n\n", ...)}，带着自己的尾换行会多出一个空行。</p>
      *
      * <p>公开常量是为了让跨包的提示词契约测试引用同一份文本，而不是各自复制一份字符串。</p>
      *
-     * <p>注意反引号内部才是「可用语法」，反引号外是给人读的说明；图片语法尤其容易写成反引号包裹。</p>
+     * <p>样例必须裸写：这是唯一一处让模型「看见」正确形态的地方。包进反引号就是在示范错形态，
+     * 模型会照抄那个形状，正文就变成死源码。要展示失效写法时只能放进围栏，围栏本来就是示语法位置。</p>
      */
     public static final String SECTION = """
             # 产品渲染语法
@@ -33,30 +34,45 @@ public class RenderSyntaxPrompt {
 
             ## 本地文件链接
 
-            写法：`[显示文本](/绝对路径:行号)`，行号可以省略。
+            写法：方括号里是显示文本，紧跟的圆括号里是本机绝对路径，行号可以省略。点击后右侧预览面板
+            打开该文件并定位到该行，行号徽标由界面补，链接文本里不必再写行号。
 
-            - 例：`[预览 file-preview.cjs](/D:/Code/LingXi/frontend/electron/file-preview.cjs:34)`
-            - 界面表现：带文件图标的蓝色标签，点击后右侧预览面板打开该文件并定位到该行；
-              行号徽标由界面补，链接文本里不必再写行号。
             - 必须是本机绝对路径：Windows 盘符路径（`D:/x/a.ts`，反斜杠写法 `C:\\x\\a.ts` 同样支持）
-              或 POSIX 绝对路径（`/home/x/a.py`）。相对路径、`file://`、`http(s)://` 都不走这条链路。
+              或 POSIX 绝对路径（`/home/x/a.py`）。相对路径、`file://`、`http(s)://` 都不走这条链路，
+              只会变成跳到浏览器的外链，不会打开预览面板。
             - 路径含空格时把空格写成 `%20`，否则 Markdown 解析不出链接。
-            - 失效情况：整条链接被反引号或代码块包裹（那是「展示语法」，不是「用语法」）；
-              写成相对路径（只会变成跳到浏览器的外链，不会打开预览面板）。
+            - 行号只认结尾的单个数字（`/D:/x/a.ts:34` 的 `:34`）：`#L34`、`:L34`、区间 `:34-40` 都不认，
+              写了会落到错位置。
             - 只在你确认过路径与行号时使用，不要凭印象编造；行号要与你引用的代码对得上。
+
+            ## 正确样例
+
+            下面这段就是发出去的最终形态，照这个写：正文里的链接与图片都是裸的，外面没有任何包裹。
+
+            主流程在 [ScheduledTaskDispatcher](/D:/Code/LingXi/src/main/java/com/summit/dp/workflow/application/scheduled/ScheduledTaskDispatcher.java:21) 里扫表；单轮工具循环在 [ToolListProcessor](/D:/Code/LingXi/src/main/java/com/summit/dp/tools/application/service/ToolListProcessor.java:176) 里收口。
+
+            ![应用图标](/D:/Code/LingXi/frontend/public/favicon.png)
+
+            ## 失效情况
+
+            把链接包进反引号、或放进代码块，就是「展示语法」而不是「用语法」：那两处界面只会原样输出源码，
+            用户既看不到组件也点不开。下面这条在对话里只会显示成一串死文本，别照着它写：
+
+            ```text
+            主流程在 `[ScheduledTaskDispatcher](/D:/Code/LingXi/src/main/java/com/summit/dp/workflow/application/scheduled/ScheduledTaskDispatcher.java:21)` 里扫表
+            ```
 
             ## 本地图片
 
-            写法：`![说明](/绝对路径/图片.png)`，与本地文件链接同一套绝对路径规则。
+            写法与本地文件链接同一套绝对路径规则（`![说明](/绝对路径/图片.png)` 这个形状），写在正文里。
 
-            - 例：`![首页截图](/D:/Code/LingXi/docs/images/home.png)`
             - 界面表现：正文里显示这张图，点击后右侧预览面板打开该图（可放大、可用系统看图工具打开）；
               右键可复制图片、另存为，或在文件管理器中定位原文件。
             - 支持 png、jpg/jpeg/webp、gif、bmp、ico、svg、avif，单张不超过 16 MB。
             - 路径含空格同样写成 `%20`；反引号或代码块内不生效。
             - 只输出你确认存在、且确实要让用户看到的图片；不要编造路径，也不要用图片代替文字说明。
             
-            ## Mermaid 图表+
+            ## Mermaid 图表
 
             - 用 ```mermaid 围栏书写，正文按 Mermaid 语法（flowchart / sequenceDiagram / classDiagram /
               stateDiagram / gantt / pie 等）。

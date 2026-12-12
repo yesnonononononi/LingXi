@@ -2,6 +2,9 @@ package com.summit.dp.workflow.application.chat;
 
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -25,6 +28,13 @@ class RenderSyntaxPromptTest {
      * 前导斜杠 + 盘符的绝对路径。</p>
      */
     private static final Pattern LOCAL_IMAGE_EXAMPLE = Pattern.compile("!\\[[^\\]]*\\]\\(/[A-Za-z]:/[^)\\s]+\\)");
+
+    /**
+     * 正面样例的权威文本：前端同名 fixture 拿它跑真实渲染，后端拿它校提示词，两边必须逐字相同。
+     *
+     * <p>Maven 的测试工作目录是模块根，所以直接用相对路径读。
+     */
+    private static final Path SAMPLE_FIXTURE = Path.of("frontend", "tests", "fixtures", "renderSyntaxSample.md");
 
     @Test
     void sectionTeachesEveryProductRenderSyntax() {
@@ -83,5 +93,32 @@ class RenderSyntaxPromptTest {
         assertFalse(section.contains("lx-local-file"), "不应把前端类名写进提示词");
         assertFalse(section.contains("lx-local-image"), "不应把图片框类名写进提示词");
         assertFalse(section.contains("file-preview:"), "不应把 IPC 通道名写进提示词");
+    }
+
+    /**
+     * 正面样例与前端 fixture 必须逐字相同：一份给模型看，一份给渲染器跑，靠这个断言互锁。
+     *
+     * <p>一旦只改单边（只改提示词文案、或只改 fixture），「前端能渲染」与「模型看到」就会错位，
+     * 这正是原来那段提示词出问题的根源：示例从没被真实解析器验证过。
+     */
+    @Test
+    void sampleIsTheSameTextTheFrontendRenders() throws IOException {
+        String fixture = Files.readString(SAMPLE_FIXTURE).replace("\r\n", "\n").trim();
+        assertTrue(fixture.contains("](") && fixture.contains("!["), "样例 fixture 必须同时给出文件链接与图片");
+        assertTrue(new RenderSyntaxPrompt().load().contains(fixture), "「正确样例」必须与前端 fixture 逐字相同");
+    }
+
+    /**
+     * 正面样例必须裸写：包进反引号就等于示范错形态，模型会照抄，正文就变成死源码。
+     *
+     * <p>只看「失效情况」之前的部分——那一节本来就是用来展示错误写法的围栏。
+     */
+    @Test
+    void sampleIsNakedInsteadOfBacktickWrapped() {
+        String section = new RenderSyntaxPrompt().load();
+        int failureSection = section.indexOf("## 失效情况");
+        assertTrue(failureSection > 0, "失效情况必须单独成节，且排在正确样例之后");
+        String positive = section.substring(0, failureSection);
+        assertFalse(positive.matches("(?s).*`!?\\[.*"), "正确样例里的链接/图片不得包进反引号：模型会照抄");
     }
 }
