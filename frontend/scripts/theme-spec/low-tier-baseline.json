@@ -15,47 +15,27 @@
     "light": {
       "cardHeaderTitle": {},
       "choiceCustomInput": {},
-      "dropdownMenuTitle": {
-        "color": "rgb(153, 161, 175)",
-        "borderTopColor": "rgb(153, 161, 175)",
-        "borderBottomColor": "rgb(153, 161, 175)"
-      },
+      "dropdownMenuTitle": {},
       "chatInputTextarea": {},
       "sidebarWorkspaceLabel": {},
       "sidebarSessionTitle": {},
       "sidebarFooterButton": {},
-      "sidebarEmptyState": {
-        "color": "rgb(153, 161, 175)",
-        "borderTopColor": "rgb(153, 161, 175)",
-        "borderBottomColor": "rgb(153, 161, 175)"
+      "sidebarEmptyState": {},
+      "sidebarHistoryTitle": {},
+      "cmiBubble": {
+        "backgroundColor": "rgb(244, 244, 245)"
       },
-      "sidebarHistoryTitle": {
-        "color": "rgb(159, 159, 169)",
-        "borderTopColor": "rgb(159, 159, 169)",
-        "borderBottomColor": "rgb(159, 159, 169)"
-      },
-      "cmiBubble": {},
       "cmiBody": {},
-      "cmiMeta": {
-        "color": "rgb(153, 161, 175)",
-        "borderTopColor": "rgb(153, 161, 175)",
-        "borderBottomColor": "rgb(153, 161, 175)"
-      },
+      "cmiMeta": {},
       "smCard": {
         "borderTopColor": "rgb(244, 244, 245)",
         "borderBottomColor": "rgb(244, 244, 245)"
       },
       "smTitle": {},
-      "atRow": {
-        "borderTopColor": "rgb(228, 228, 231)",
-        "borderBottomColor": "rgb(228, 228, 231)"
-      },
+      "atRow": {},
       "atName": {},
       "atDesc": {},
-      "sapShell": {
-        "borderTopColor": "rgb(228, 228, 231)",
-        "borderBottomColor": "rgb(228, 228, 231)"
-      },
+      "sapShell": {},
       "sapTitle": {},
       "tmRow": {},
       "tmName": {}
@@ -72,11 +52,7 @@
         "borderBottomColor": "rgb(244, 244, 245)"
       },
       "dropdownMenuTitle": {},
-      "chatInputTextarea": {
-        "color": "rgb(244, 244, 245)",
-        "borderTopColor": "rgb(244, 244, 245)",
-        "borderBottomColor": "rgb(244, 244, 245)"
-      },
+      "chatInputTextarea": {},
       "sidebarWorkspaceLabel": {},
       "sidebarSessionTitle": {},
       "sidebarFooterButton": {
@@ -85,7 +61,11 @@
         "borderBottomColor": "rgb(159, 159, 169)"
       },
       "sidebarEmptyState": {},
-      "sidebarHistoryTitle": {},
+      "sidebarHistoryTitle": {
+        "color": "rgb(159, 159, 169)",
+        "borderTopColor": "rgb(159, 159, 169)",
+        "borderBottomColor": "rgb(159, 159, 169)"
+      },
       "cmiBubble": {
         "color": "rgb(244, 244, 245)"
       },
