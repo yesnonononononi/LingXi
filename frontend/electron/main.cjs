@@ -522,7 +522,9 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1400,
     height: 900,
-    minWidth: 1024,
+    // 最小宽度对应「单列窄窗」：侧栏到 1100 以下已经自动收起（useSidebarAutoCollapse），
+    // 800 是去掉侧栏后仍能放下对话列 + 输入卡片工具栏的宽度。
+    minWidth: 800,
     minHeight: 680,
     center: true,
     show: false,

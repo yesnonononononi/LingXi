@@ -2554,8 +2554,11 @@ defineExpose({
           </span>
         </div>
 
-        <!-- 右侧工具组：上下文用量环、模型选择、语音听写、Morphing 发送按钮 -->
-        <div class="flex items-center gap-1.5 shrink-0">
+        <!-- 右侧工具组：上下文用量环、模型选择、语音听写、Morphing 发送按钮。
+             `ml-auto` 是换行时的对齐规则：窄列下这组会被挤到第二行，而 `justify-between`
+             对只剩一个子项的行按 flex-start 排 ⇒ 发送按钮就跑到左下角了。窄列的视觉重心
+             必须仍在右下（与宽列一致），所以自己靠右。 -->
+        <div class="flex items-center gap-1.5 shrink-0 ml-auto">
           <!-- 上下文用量指示器：常驻（未采集时不卸载，只画空环）；仅悬浮于圆环图标时触发浮层 -->
           <div
             class="relative inline-flex h-7 items-center justify-center select-none cursor-help mr-0.5"

@@ -26,7 +26,7 @@
          折叠按钮钉在最左；侧栏收起时它右侧多出一颗新建会话，菜单随之后移，始终不会被挤掉。 -->
     <ChatTopBar
       :isCollapsed="isSidebarCollapsed"
-      @toggleCollapse="isSidebarCollapsed = !isSidebarCollapsed"
+      @toggleCollapse="toggleSidebar"
       @newSession="handleNewSession"
       @openSettings="handleOpenSettings"
       @openSettingsTab="handleOpenSettingsTab"
@@ -582,6 +582,7 @@
       <SettingsModal
         v-if="isSettingsOpen"
         :isDark="displayIsDark"
+        :is-narrow-viewport="isNarrowViewport"
         :initialTab="settingsInitialTab"
         @close="handleCloseSettings"
         @toggleTheme="handleToggleTheme"
@@ -1141,6 +1142,8 @@ const openErrorLog = async (): Promise<void> => {
 
 const {
   isSidebarCollapsed,
+  toggleSidebar,
+  isNarrowViewport,
   isSettingsOpen,
   settingsInitialTab,
   isSending,
@@ -1275,7 +1278,7 @@ watch(() => pendingQueue.snapshot.value, snapshot => {
  * 绑定表由 {@link useShortcuts} 的模块级真源提供。</p>
  */
 useGlobalShortcuts(() => ({
-  toggleSidebar: () => { isSidebarCollapsed.value = !isSidebarCollapsed.value; },
+  toggleSidebar,
   togglePreview: togglePreviewPanel,
   // 设置页是「开关」语义：已经打开时按下应关闭，否则这个键永远只能开不能关。
   toggleSettings: () => { if (isSettingsOpen.value) handleCloseSettings(); else handleOpenSettings(); },
