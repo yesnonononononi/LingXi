@@ -57,50 +57,61 @@ export function parseUnifiedDiff(unifiedDiff: string): DiffHunk[] {
 /**
  * 把 unified diff 合并进文件全文，得到可直接逐行渲染的结果。
  *
- * <p>全文与 hunk 行数不一致时（文件在编辑后又被改过）宁可让该段行号退化为 null，
- * 也不把错误的行号标给用户。</p>
+ * <p>全文未必就是这个差异的新侧（记录之后文件又被改过，`latest` 档尤其常见），所以每个 hunk
+ * 合并前都跟全文同位置对一次新侧文本。对不上就只按差异自己的文本渲染、新侧行号留空，
+ * 不假装知道那几行落在文件的哪一位。</p>
  */
 export function mergeFullFileDiff(fullText: string, unifiedDiff: string): MergedDiffLine[] {
   const fullLines = splitPreviewLines(fullText);
-  const hunks = parseUnifiedDiff(unifiedDiff);
   const merged: MergedDiffLine[] = [];
   let cursor = 0;
-  let newLineNumber = 1;
 
-  for (const hunk of hunks) {
+  for (const hunk of parseUnifiedDiff(unifiedDiff)) {
     const hunkStart = Math.max(hunk.newStart - 1, 0);
     // hunk 之前的行原样保留。
     while (cursor < hunkStart && cursor < fullLines.length) {
-      merged.push({ kind: 'context', lineNumber: newLineNumber, text: fullLines[cursor]! });
+      merged.push({ kind: 'context', lineNumber: cursor + 1, text: fullLines[cursor]! });
       cursor++;
-      newLineNumber++;
     }
+    const aligned = matchesNewSide(fullLines, hunkStart, hunk);
     let oldLineNumber = hunk.oldStart;
-    let hunkNewLineNumber = hunk.newStart;
+    let position = cursor;
     for (const line of hunk.lines) {
       if (line.type === '-') {
         merged.push({ kind: 'del', lineNumber: oldLineNumber, text: line.text });
         oldLineNumber++;
         continue;
       }
-      // 新增与上下文行都真实存在于全文里，文本以全文为准，避免行尾差异造成重复标注。
-      const text = fullLines[cursor] ?? line.text;
-      merged.push({ kind: line.type === '+' ? 'add' : 'context', lineNumber: hunkNewLineNumber, text });
-      cursor++;
-      // 旧行号只由与本行对应的旧文件行（上下文行）推进：新增行在旧文件里没有对应行，
-      // 也跟着推进会让交替出现的增删块把后续删除行的行号越推越远。
-      if (line.type === ' ') oldLineNumber++;
-      hunkNewLineNumber++;
-      newLineNumber = hunkNewLineNumber;
+      const kind = line.type === '+' ? 'add' : 'context';
+      if (aligned) {
+        // 新增与上下文行都真实存在于全文里，文本以全文为准，避免行尾差异造成重复标注。
+        merged.push({ kind, lineNumber: position + 1, text: fullLines[position] ?? line.text });
+        // 旧行号只由上下文行推进：新增行在旧文件里没有对应行，跟着推进会把后续删除行推远。
+        if (kind === 'context') oldLineNumber++;
+      } else {
+        merged.push({ kind, lineNumber: null, text: line.text });
+      }
+      position++;
     }
+    cursor = position;
   }
 
   while (cursor < fullLines.length) {
-    merged.push({ kind: 'context', lineNumber: newLineNumber, text: fullLines[cursor]! });
+    merged.push({ kind: 'context', lineNumber: cursor + 1, text: fullLines[cursor]! });
     cursor++;
-    newLineNumber++;
   }
   return merged;
+}
+
+/** 该 hunk 的新侧（上下文行 + 新增行）是否与全文同位置逐行相同。 */
+function matchesNewSide(fullLines: string[], hunkStart: number, hunk: DiffHunk): boolean {
+  let position = hunkStart;
+  for (const line of hunk.lines) {
+    if (line.type === '-') continue;
+    if (fullLines[position] !== line.text) return false;
+    position++;
+  }
+  return true;
 }
 
 /** 全文按行切分；末尾换行只表示文件结束，不多出一条空行。 */

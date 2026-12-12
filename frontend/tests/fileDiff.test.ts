@@ -106,6 +106,40 @@ test('mergeFullFileDiff：前一 hunk 增行后，后一 hunk 仍按新文件行
   ]);
 });
 
+test('mergeFullFileDiff：全文不是该差异的新侧时，新侧行号退化为 null', () => {
+  // 记录之后文件又被改过：全文首行已经不是差异说的高 A，位置作废，不给错行号。
+  const full = 'x\ny\nz\n';
+  const diff = ['@@ -1,2 +1,2 @@', '-a', '+A', ' b'].join('\n');
+
+  assert.deepEqual(mergeFullFileDiff(full, diff).map(line => [line.kind, line.lineNumber, line.text]), [
+    ['del', 1, 'a'],
+    ['add', null, 'A'],
+    ['context', null, 'b'],
+    // 尾部不在任何 hunk 里，就是全文自身的行，编号仍然可信。
+    ['context', 3, 'z'],
+  ]);
+});
+
+test('mergeFullFileDiff：失配的 hunk 不让后续 hunk 重复铺一遍全文', () => {
+  // 首段失配（磁盘上已是 SECOND-later），后一段仍与全文对齐：后一段要接着往下落位，
+  // 不能因为前一段没从全文里消费行，就把 b/c 那一段再画一遍。
+  const full = 'SECOND-later\nb\nc\nF\ne';
+  const diff = [
+    '@@ -1,2 +1,2 @@', '-second', '+SECOND', ' b',
+    '@@ -4,1 +4,1 @@', '-f', '+F',
+  ].join('\n');
+
+  assert.deepEqual(mergeFullFileDiff(full, diff).map(line => [line.kind, line.lineNumber, line.text]), [
+    ['del', 1, 'second'],
+    ['add', null, 'SECOND'],
+    ['context', null, 'b'],
+    ['context', 3, 'c'],
+    ['del', 4, 'f'],
+    ['add', 4, 'F'],
+    ['context', 5, 'e'],
+  ]);
+});
+
 test('mergeFullFileDiff：空差异等于原样返回全文', () => {
   assert.deepEqual(mergeFullFileDiff('a\nb\n', ''), [
     { kind: 'context', lineNumber: 1, text: 'a' },
