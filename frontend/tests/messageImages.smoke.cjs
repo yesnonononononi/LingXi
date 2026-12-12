@@ -187,7 +187,7 @@ const {default:App}=await import('./App.vue');createApp(App).mount('#app');windo
   assert.equal(await evaluate('document.querySelector("[data-testid=model-invocation]").tagName'),'BUTTON');
   assert.equal(await evaluate('document.querySelector("[data-testid=model-invocation]").textContent.trim()'),'文本模型');
   await evaluate('document.querySelector("[data-testid=model-invocation]").click();window.flush()');
-  assert.deepEqual(await evaluate('[...document.querySelectorAll(".settings-select-menu [role=option]")].map(option=>option.querySelector("span span").textContent)'),['文本模型','图片模型']);
+  assert.deepEqual(await evaluate('[...document.querySelectorAll(".settings-select-menu [role=option]")].map(option=>option.querySelector("span span").textContent)'),['文本模型','图片模型','语音模型']);
   await new Promise(resolve=>setTimeout(resolve,240));
   await fs.writeFile(path.join(output,'model-type-menu.png'),(await window.webContents.capturePage()).toPNG());
   await evaluate('document.querySelector(".settings-select-menu [data-value=\\"default-image-model\\"]").click();document.querySelector("[data-testid=model-vision]").click();window.flush()');
@@ -207,7 +207,7 @@ const {default:App}=await import('./App.vue');createApp(App).mount('#app');windo
   await evaluate('document.querySelector("[data-testid=model-invocation]").focus();document.querySelector("[data-testid=model-invocation]").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown",bubbles:true}));window.flush()');
   await evaluate('document.querySelector("[data-testid=model-invocation]").dispatchEvent(new KeyboardEvent("keydown",{key:"End",bubbles:true}));window.flush()');
   await evaluate('document.querySelector("[data-testid=model-invocation]").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));window.flush()');
-  assert.equal(await evaluate('window.selectedProvider()'),'default-image-model');
+  assert.equal(await evaluate('window.selectedProvider()'),'default-audio-model');
   await evaluate('window.setDark(true);window.flush()');
   await fs.writeFile(path.join(output,'advanced-dark.png'),(await window.webContents.capturePage()).toPNG());
   window.setSize(360,820);

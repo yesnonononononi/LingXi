@@ -6,7 +6,7 @@ import {isOk} from '../../../utils/api';
 import {t} from '../../../i18n';
 import type {CompactionParamsVO, ModelConfigVO, ProviderModelGroupVO} from '../../../types/chat';
 import type {SelectOption} from '../../../types/ui';
-import {isImageModel} from '../../../utils/modelCapabilities';
+import {isAudioModel, isChatModel, isImageModel} from '../../../utils/modelCapabilities';
 import {providerGroupedOptions} from '../../../utils/modelOptions';
 
 /** 旁路开关字段名：与后端 UserConfig 字段一一对应，做 patch 的键。 */
@@ -30,7 +30,8 @@ export interface BypassSwitchItem {
  * 每个功能只留一个开关。开关与模型配置解耦 —— 开关亮着但模型没配时，页面给警告，
  * 保存照常放行，运行时该功能静默跳过（后端 {@code BypassSettings#active} 是唯一判据）。</p>
  *
- * <p>生图模型不并入：图片能力与文本模型互斥，它仍是独立的能力选择。</p>
+ * <p>生图模型不并入：图片能力与文本模型互斥，它仍是独立的能力选择。语音模型同理，
+ * 但朗读与语音输入现实里不是同一个模型，所以在同一张卡里分成两路选。</p>
  */
 export function useCompactionTab() {
   const store = useUserConfigStore();
@@ -54,7 +55,7 @@ export function useCompactionTab() {
   }))));
 
   /** 只有凭据齐备的文本模型能当旁路模型：选一个没密钥的行，旁路调用必然在对话中途炸。 */
-  const readyModels = computed(() => models.value.filter(model => model.credentialConfigured && !isImageModel(model)));
+  const readyModels = computed(() => models.value.filter(model => model.credentialConfigured && isChatModel(model)));
 
   // ---- 旁路模型 ----
   const bypassSelectedId = computed(() => (store.bypassModelId == null ? '' : String(store.bypassModelId)));
@@ -183,6 +184,50 @@ export function useCompactionTab() {
     imageLimitDraft.value = store.imageGenerationMaxCalls == null ? '' : String(store.imageGenerationMaxCalls);
   }
 
+  // ---- 语音模型（朗读 / 语音输入两路，同属一张卡） ----
+  const audioModels = computed(() => models.value.filter(model => model.credentialConfigured && isAudioModel(model)));
+  const audioOptions = computed<SelectOption<string>[]>(
+    () => providerGroupedOptions(audioModels.value, model => String(model.id ?? '')),
+  );
+  const audioModelsEmpty = computed(() => audioModels.value.length === 0);
+
+  const speechSelectedId = computed(() => (store.speechModelId == null ? '' : String(store.speechModelId)));
+  const speechOptions = computed<SelectOption<string>[]>(
+    () => [{value: '', label: t('settings.compaction.speechOff')}, ...audioOptions.value],
+  );
+  const speechDisabled = computed(() => !store.loaded || loading.value || store.savingKeys.has('speechModelId'));
+  const speechUnavailable = computed(() => speechSelectedId.value !== ''
+    && !speechOptions.value.some(option => option.value === speechSelectedId.value));
+  const speechSaveError = ref('');
+
+  async function chooseSpeech(value: string) {
+    if (speechDisabled.value) return;
+    speechSaveError.value = '';
+    const id = value || null;
+    if (!await store.patch('speechModelId', id, {speechModelId: id})) {
+      speechSaveError.value = t('settings.compaction.saveFailed');
+    }
+  }
+
+  const transcriptionSelectedId = computed(() => (store.transcriptionModelId == null ? '' : String(store.transcriptionModelId)));
+  const transcriptionOptions = computed<SelectOption<string>[]>(
+    () => [{value: '', label: t('settings.compaction.transcriptionOff')}, ...audioOptions.value],
+  );
+  const transcriptionDisabled = computed(() => !store.loaded || loading.value
+    || store.savingKeys.has('transcriptionModelId'));
+  const transcriptionUnavailable = computed(() => transcriptionSelectedId.value !== ''
+    && !transcriptionOptions.value.some(option => option.value === transcriptionSelectedId.value));
+  const transcriptionSaveError = ref('');
+
+  async function chooseTranscription(value: string) {
+    if (transcriptionDisabled.value) return;
+    transcriptionSaveError.value = '';
+    const id = value || null;
+    if (!await store.patch('transcriptionModelId', id, {transcriptionModelId: id})) {
+      transcriptionSaveError.value = t('settings.compaction.saveFailed');
+    }
+  }
+
   async function load() {
     loading.value = true;
     loadError.value = '';
@@ -223,6 +268,9 @@ export function useCompactionTab() {
     bypassSwitches, bypassNotConfigured, switchError, readyModelsEmpty,
     imageSelectedId, imageOptions, imageUnavailable, imageDisabled, imageSaveError,
     imageLimitDraft, chooseImage, saveImageLimit,
+    speechSelectedId, speechOptions, speechDisabled, speechUnavailable, speechSaveError, chooseSpeech,
+    transcriptionSelectedId, transcriptionOptions, transcriptionDisabled, transcriptionUnavailable,
+    transcriptionSaveError, chooseTranscription, audioModelsEmpty,
     params, loading, loadError, paramsError, saveError, load,
   };
 }

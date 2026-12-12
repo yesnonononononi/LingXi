@@ -896,6 +896,10 @@ export interface UserConfigVO {
   bypassSessionNaming?: boolean;
   imageModelId?: number | string | null;
   imageGenerationMaxCalls?: number | null;
+  /** 朗读（语音合成）模型（关联 model_config.id）；空表示未配置，朗读按钮不可用。 */
+  speechModelId?: number | string | null;
+  /** 语音输入（语音转文字）模型；空表示未配置，麦克风不可用。 */
+  transcriptionModelId?: number | string | null;
   /** 普通模型请求是否流式输出；未设置已归一为 true（流式）。 */
   streamChat?: boolean;
   /** 一次模型调用失败后的最大重放次数；未设置已归一为 3，0 表示不重试。 */

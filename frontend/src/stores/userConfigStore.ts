@@ -75,6 +75,10 @@ export const useUserConfigStore = defineStore('userConfig', () => {
   const bypassSessionNaming = ref<boolean>(false);
   const imageModelId = ref<string | number | null>(null);
   const imageGenerationMaxCalls = ref<number | null>(null);
+  /** 朗读（语音合成）模型；null 表示未配置，朗读按钮据此置灰。 */
+  const speechModelId = ref<string | number | null>(null);
+  /** 语音输入（语音转文字）模型；null 表示未配置，麦克风据此置灰。 */
+  const transcriptionModelId = ref<string | number | null>(null);
   /** 普通模型请求是否流式输出；后端在缺省时归一为 true。 */
   const streamChat = ref<boolean>(true);
   /** 模型调用最大重试次数；后端已归一（未设置为 3），0 表示不重试。 */
@@ -169,6 +173,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     bypassSessionNaming.value = config?.bypassSessionNaming === true;
     imageModelId.value = config?.imageModelId ?? null;
     imageGenerationMaxCalls.value = config?.imageGenerationMaxCalls ?? null;
+    speechModelId.value = config?.speechModelId ?? null;
+    transcriptionModelId.value = config?.transcriptionModelId ?? null;
     streamChat.value = config?.streamChat !== false;
     modelMaxRetries.value = config?.modelMaxRetries ?? 3;
     modelMaxRetryDelayMs.value = config?.modelMaxRetryDelayMs ?? 10000;
@@ -254,6 +260,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     | 'bypassSessionNaming'
     | 'imageModelId'
     | 'imageGenerationMaxCalls'
+    | 'speechModelId'
+    | 'transcriptionModelId'
     | 'streamChat'
     | 'modelMaxRetries'
     | 'modelMaxRetryDelayMs'
@@ -284,6 +292,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
       case 'bypassSessionNaming': return bypassSessionNaming.value;
       case 'imageModelId': return imageModelId.value;
       case 'imageGenerationMaxCalls': return imageGenerationMaxCalls.value;
+      case 'speechModelId': return speechModelId.value;
+      case 'transcriptionModelId': return transcriptionModelId.value;
       case 'streamChat': return streamChat.value;
       case 'modelMaxRetries': return modelMaxRetries.value;
       case 'modelMaxRetryDelayMs': return modelMaxRetryDelayMs.value;
@@ -316,6 +326,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
       case 'bypassSessionNaming': bypassSessionNaming.value = value as boolean; break;
       case 'imageModelId': imageModelId.value = value as string | number | null; break;
       case 'imageGenerationMaxCalls': imageGenerationMaxCalls.value = value as number | null; break;
+      case 'speechModelId': speechModelId.value = value as string | number | null; break;
+      case 'transcriptionModelId': transcriptionModelId.value = value as string | number | null; break;
       case 'streamChat': streamChat.value = value as boolean; break;
       case 'modelMaxRetries': modelMaxRetries.value = value as number; break;
       case 'modelMaxRetryDelayMs': modelMaxRetryDelayMs.value = value as number; break;
@@ -482,6 +494,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     bypassSessionNaming,
     imageModelId,
     imageGenerationMaxCalls,
+    speechModelId,
+    transcriptionModelId,
     streamChat,
     modelMaxRetries,
     modelMaxRetryDelayMs,

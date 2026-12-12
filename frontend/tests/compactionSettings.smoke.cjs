@@ -40,7 +40,8 @@ UserConfigAPI.updateCurrent = async payload => {
 };
 ModelAPI.catalog = async () => ({ code: 1, data: scenario === 'deleted' ? [] : [{ providerName: '测试提供商', models: [
   { id: '9', modelName: 'summary', baseUrl: 'https://compact.invalid/v1', credentialConfigured: scenario !== 'no-key' },
-  { id: '21', modelName: 'image-model', provider:'default-image-model', credentialConfigured:true }
+  { id: '21', modelName: 'image-model', provider:'default-image-model', credentialConfigured:true },
+  { id: '31', modelName: 'tts', provider:'default-audio-model', credentialConfigured:true }
 ] }] });
 CompactionSettingsAPI.params = async () => {
   if (scenario === 'params-error') throw new Error('HTTP 500');
@@ -104,6 +105,18 @@ createApp(App).use(createPinia()).mount('#app');`);
   assert.equal(await evaluate('window.writes.length'),2);
   assert.match(await evaluate('document.querySelector("[data-testid=image-model-card]").textContent'),/0~20/);
   await evaluate('(async()=>{const input=document.querySelector("[data-testid=image-generation-limit]");input.value="2";input.dispatchEvent(new Event("input",{bubbles:true}));input.dispatchEvent(new Event("change",{bubbles:true}));await window.flush()})()');
+  // 语音模型两路：朗读与语音输入各自落自己的字段，互不覆盖
+  await evaluate('window.writes = []');
+  await evaluate('document.querySelector("[data-testid=speech-model-select]").click();window.flush()');
+  await evaluate('(document.querySelector(\'[role=listbox] button[aria-expanded="false"]\')||{click(){}}).click();window.flush()');
+  await evaluate('document.querySelector(\'[role=option][data-value="31"]\').click();window.flush()');
+  assert.deepEqual(await evaluate('window.writes'),[{speechModelId:'31'}],'朗读模型保存走 speechModelId');
+  assert.match(await evaluate('(document.querySelector("[data-testid=speech-model-select]")?.textContent || "")'),
+    /测试提供商 \/ tts/, '朗读模型触发器应是「提供商 / 模型」');
+  await evaluate('document.querySelector("[data-testid=transcription-model-select]").click();window.flush()');
+  await evaluate('(document.querySelector(\'[role=listbox] button[aria-expanded="false"]\')||{click(){}}).click();window.flush()');
+  await evaluate('document.querySelector(\'[role=option][data-value="31"]\').click();window.flush()');
+  assert.deepEqual(await evaluate('window.writes[1]'),{transcriptionModelId:'31'},'语音输入模型保存走 transcriptionModelId');
   for (const dark of [false, true]) {
     await evaluate(`window.setDark(${dark}); window.flush()`);
     assert.equal(await evaluate('document.documentElement.dataset.theme'), dark ? 'dark' : 'light');

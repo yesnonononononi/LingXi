@@ -3,13 +3,13 @@ import {computed, useId} from 'vue';
 import {useI18n} from '../../../i18n';
 import {useCompactionTab} from './useCompactionTab';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
-import ProviderIcon from '../../../components/model/ProviderIcon.vue';
+import ModelSelectTrigger from '../../../components/model/ModelSelectTrigger.vue';
 import LxInput from '../../../components/common/LxInput.vue';
 import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 
 /**
  * 其它模型配置页：文本旁路模型一处配置（压缩 / 指令预测 / 会话命名 / 记忆沉淀），生图模型独立成卡，
- * 末尾保留压缩参数只读视图。配色与间距对齐 GeneralTab 的 lx-* 令牌规范。
+ * 语音模型（朗读 / 语音输入两路）再一张卡，末尾保留压缩参数只读视图。配色与间距对齐 GeneralTab 的 lx-* 令牌规范。
  */
 defineProps<{
   isDark?: boolean;
@@ -42,6 +42,19 @@ const {
   imageLimitDraft,
   chooseImage,
   saveImageLimit,
+  speechSelectedId,
+  speechOptions,
+  speechDisabled,
+  speechUnavailable,
+  speechSaveError,
+  chooseSpeech,
+  transcriptionSelectedId,
+  transcriptionOptions,
+  transcriptionDisabled,
+  transcriptionUnavailable,
+  transcriptionSaveError,
+  chooseTranscription,
+  audioModelsEmpty,
   params,
   loading,
   loadError,
@@ -132,24 +145,7 @@ const maxTokensFill = computed(() => {
               >
                 <!-- 触发器：提供商图标 + 「提供商 / 模型」，与聊天区模型选择器同一口径 -->
                 <template #trigger="{ selected, isOpen: menuOpen }">
-                  <span class="flex min-w-0 flex-1 items-center gap-1.5">
-                    <ProviderIcon
-                      v-if="selected?.groupIcon"
-                      :icon="selected.groupIcon"
-                      :name="selected.group ?? selected.label"
-                      :size="14"
-                    />
-                    <span class="truncate">
-                      <template v-if="selected?.group">{{ selected.group }} / </template>{{ selected?.label ?? t('settings.compaction.bypassChoose') }}
-                    </span>
-                  </span>
-                  <svg
-                    class="w-3 h-3 shrink-0 text-lx-muted transition-transform duration-200"
-                    :class="{ 'rotate-180': menuOpen }"
-                    fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"
-                  >
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-                  </svg>
+                  <ModelSelectTrigger :selected="selected" :is-open="menuOpen" :placeholder="t('settings.compaction.bypassChoose')" />
                 </template>
               </SettingsSelect>
             </div>
@@ -222,24 +218,7 @@ const maxTokensFill = computed(() => {
                 @update:model-value="chooseImage"
               >
                 <template #trigger="{ selected, isOpen: menuOpen }">
-                  <span class="flex min-w-0 flex-1 items-center gap-1.5">
-                    <ProviderIcon
-                      v-if="selected?.groupIcon"
-                      :icon="selected.groupIcon"
-                      :name="selected.group ?? selected.label"
-                      :size="14"
-                    />
-                    <span class="truncate">
-                      <template v-if="selected?.group">{{ selected.group }} / </template>{{ selected?.label ?? t('settings.compaction.imageChoose') }}
-                    </span>
-                  </span>
-                  <svg
-                    class="w-3 h-3 shrink-0 text-lx-muted transition-transform duration-200"
-                    :class="{ 'rotate-180': menuOpen }"
-                    fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"
-                  >
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-                  </svg>
+                  <ModelSelectTrigger :selected="selected" :is-open="menuOpen" :placeholder="t('settings.compaction.imageChoose')" />
                 </template>
               </SettingsSelect>
             </div>
@@ -269,6 +248,66 @@ const maxTokensFill = computed(() => {
           <p v-if="imageSaveError" class="text-lx-fs-sm text-lx-danger" role="alert">{{ imageSaveError }}</p>
           <div v-if="imageOptions.length === 1">
             <button type="button" :class="ghostBtnClass" @click="emit('openModels')">{{ t('settings.compaction.addModel') }}</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 语音模型：朗读（合成）与语音输入（转写）现实里不是同一个模型，同卡两路各选一个 -->
+      <section :class="cardClass" data-testid="speech-model-card">
+        <div class="px-4 py-3.5 space-y-2.5">
+          <div class="min-w-0">
+            <h5 class="text-xs font-medium text-lx-primary-soft truncate">{{ t('settings.compaction.speechTitle') }}</h5>
+            <p :class="[hintClass, 'mt-0.5']">{{ t('settings.compaction.speechHelp') }}</p>
+          </div>
+
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <label :for="`${id}-speech-model`" class="min-w-0 text-xs font-medium text-lx-secondary">{{ t('settings.compaction.speechChoose') }}</label>
+            <div class="w-full sm:w-52 shrink-0">
+              <SettingsSelect
+                :id="`${id}-speech-model`"
+                :label="t('settings.compaction.speechChoose')"
+                :model-value="speechSelectedId"
+                :options="speechOptions"
+                :disabled="speechDisabled"
+                data-testid="speech-model-select"
+                @update:model-value="chooseSpeech"
+              >
+                <template #trigger="{ selected, isOpen: menuOpen }">
+                  <ModelSelectTrigger :selected="selected" :is-open="menuOpen" :placeholder="t('settings.compaction.speechChoose')" />
+                </template>
+              </SettingsSelect>
+            </div>
+          </div>
+
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <label :for="`${id}-transcription-model`" class="min-w-0 text-xs font-medium text-lx-secondary">{{ t('settings.compaction.transcriptionChoose') }}</label>
+            <div class="w-full sm:w-52 shrink-0">
+              <SettingsSelect
+                :id="`${id}-transcription-model`"
+                :label="t('settings.compaction.transcriptionChoose')"
+                :model-value="transcriptionSelectedId"
+                :options="transcriptionOptions"
+                :disabled="transcriptionDisabled"
+                data-testid="transcription-model-select"
+                @update:model-value="chooseTranscription"
+              >
+                <template #trigger="{ selected, isOpen: menuOpen }">
+                  <ModelSelectTrigger :selected="selected" :is-open="menuOpen" :placeholder="t('settings.compaction.transcriptionChoose')" />
+                </template>
+              </SettingsSelect>
+            </div>
+          </div>
+
+          <p v-if="speechUnavailable || transcriptionUnavailable" class="text-lx-fs-sm text-lx-warning">
+            {{ t('settings.compaction.speechUnavailable') }}
+          </p>
+          <p v-if="speechSaveError || transcriptionSaveError" class="text-lx-fs-sm text-lx-danger" role="alert">
+            {{ speechSaveError || transcriptionSaveError }}
+          </p>
+          <div v-if="audioModelsEmpty">
+            <div class="text-xs text-lx-secondary">{{ t('settings.compaction.speechEmpty') }}</div>
+            <p :class="[hintClass, 'mt-1']">{{ t('settings.compaction.speechEmptyHelp') }}</p>
+            <button type="button" :class="[ghostBtnClass, 'mt-2']" @click="emit('openModels')">{{ t('settings.compaction.addModel') }}</button>
           </div>
         </div>
       </section>

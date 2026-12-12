@@ -13,6 +13,8 @@ import TokenUsagePopover from './TokenUsagePopover.vue';
 import CopyStateIcon from '../common/CopyStateIcon.vue';
 import {computed} from 'vue';
 import {t} from '../../i18n';
+import {toast} from '../../composables/useToast';
+import {useSpeechPlayback} from '../../composables/useSpeechPlayback';
 import {resolveMessageTiming} from '../../utils/tokenUsage';
 import {BRANCH_PATH} from '../../utils/branchIcon';
 import type {ChatMessageActionsSlotProps} from '../../types/chatMessageSlots';
@@ -28,6 +30,20 @@ const props = defineProps<ChatMessageActionsSlotProps>();
  * 操作区插槽的消费者不会因此多出一份判断。</p>
  */
 const messageTiming = computed(() => resolveMessageTiming(props.turn, props.message));
+
+/**
+ * 朗读：只念本条回复的正文，播放中再点一次就是停。
+ *
+ * <p>状态与音频元素归 {@link useSpeechPlayback}（模块级单例），本组件只负责按钮与文案。</p>
+ */
+const {state: speakState, toggle: toggleSpeak} = useSpeechPlayback({
+  id: () => props.message.id,
+  text: () => props.message.content ?? '',
+  onError: (message: string) => toast(message, 'danger'),
+});
+/** 没有正文就没有可念的东西：置灰而不是点了没反应。 */
+const canSpeak = computed(() => (props.message.content ?? '').trim() !== '');
+const speakTitle = computed(() => (speakState.value === 'idle' ? t('chat.message.speak') : t('chat.message.speakStop')));
 </script>
 
 <template>
@@ -40,6 +56,33 @@ const messageTiming = computed(() => resolveMessageTiming(props.turn, props.mess
     :title="props.copied ? t('common.copied') : t('chat.message.copyAnswer')"
   >
     <CopyStateIcon :copied="props.copied" />
+  </button>
+  <!-- 朗读按钮：只读本条回复正文，播放中再点即停；不可用时置灰并保留 title 说明 -->
+  <button
+    data-testid="message-speak"
+    data-slot="message-action-speak"
+    type="button"
+    :disabled="!canSpeak"
+    :aria-label="speakTitle"
+    :aria-pressed="speakState === 'playing'"
+    :title="speakTitle"
+    :class="[
+      'transition p-0.5',
+      canSpeak ? 'hover:text-lx-tertiary dark:hover:text-lx-secondary cursor-pointer' : 'opacity-40 cursor-not-allowed'
+    ]"
+    @click="toggleSpeak"
+  >
+    <svg v-if="speakState === 'playing'" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <rect x="7" y="7" width="10" height="10" rx="1.5" />
+    </svg>
+    <svg v-else-if="speakState === 'loading'" class="w-3.5 h-3.5 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" stroke-width="2" stroke-opacity="0.25" />
+      <path d="M21 12a9 9 0 0 0-9-9" stroke-width="2" stroke-linecap="round" />
+    </svg>
+    <svg v-else class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M11 5 6 9H3v6h3l5 4V5Z" />
+      <path stroke-linecap="round" d="M15.5 8.5a5 5 0 0 1 0 7M17.5 6a8 8 0 0 1 0 12" />
+    </svg>
   </button>
 
 

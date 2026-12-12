@@ -10,7 +10,7 @@ import {messages} from '../src/i18n/messages';
 
 test.beforeEach(() => setActivePinia(createPinia()));
 
-/** 一份「文本模型 + 无密钥模型 + 图片模型」的目录：旁路下拉只该收下第一个。 */
+/** 一份「文本模型 + 无密钥模型 + 图片模型 + 语音模型」的目录：旁路下拉只该收下第一个。 */
 const catalog = {
   code: 1,
   data: [{
@@ -19,6 +19,7 @@ const catalog = {
       {id: 11, modelName: 'deepseek-flash', credentialConfigured: true},
       {id: 12, modelName: 'no-key', credentialConfigured: false},
       {id: 21, modelName: 'gpt-image', provider: 'default-image-model', credentialConfigured: true},
+      {id: 31, modelName: 'tts-1', provider: 'default-audio-model', credentialConfigured: true},
     ],
   }],
 };
@@ -127,6 +128,26 @@ test('生图模型与旁路模型互不串台，调用上限按 0~20 校验', as
   assert.ok(state.imageSaveError.value);
 });
 
+test('语音模型两路各自落库，下拉只收语音模型', async (t) => {
+  const writes: unknown[] = [];
+  mockReads(t, {});
+  t.mock.method(UserConfigAPI, 'updateCurrent', async (payload: unknown) => {
+    writes.push(payload);
+    return {code: 1};
+  });
+  const state = useCompactionTab();
+  await state.load();
+
+  assert.deepEqual(state.speechOptions.value.map(option => option.value), ['', '31']);
+  assert.deepEqual(state.transcriptionOptions.value.map(option => option.value), ['', '31']);
+  // 语音模型不得混进旁路下拉：一旦混进去，压缩就会拿一个念不了字的模型去跑
+  assert.deepEqual(state.bypassOptions.value.map(option => option.value), ['', '11']);
+
+  await state.chooseSpeech('31');
+  await state.chooseTranscription('31');
+  assert.deepEqual(writes, [{speechModelId: '31'}, {transcriptionModelId: '31'}]);
+});
+
 test('参数请求异常只影响高级设置，旁路模型仍可保存，重试能恢复', async (t) => {
   mockReads(t, {bypassModelId: '11'});
   let failure = false;
@@ -183,6 +204,9 @@ test('旁路配置的文案在中英两套里都有真值，没有漏键', () =>
     'empty', 'emptyHelp', 'addModel',
     'imageTitle', 'imageHelp', 'imageChoose', 'imageDisabled',
     'imageLimit', 'imageLimitHelp', 'imageLimitError', 'imageUnavailable',
+    'speechTitle', 'speechHelp', 'speechChoose', 'speechOff',
+    'transcriptionChoose', 'transcriptionOff',
+    'speechUnavailable', 'speechEmpty', 'speechEmptyHelp',
   ];
   for (const locale of ['zh-CN', 'en-US'] as const) {
     const dict = (messages[locale] as any).settings?.compaction as Record<string, string> | undefined;

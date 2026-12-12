@@ -50,7 +50,7 @@ import {draftImageUrl} from '../../services/draft';
 import {useSkillList} from '../../composables/useSkillList';
 import {isPromptOptimizationCommand, usePromptOptimization} from '../../composables/usePromptOptimization';
 import {useConfirm} from '../../composables/useConfirm';
-import {useDictation} from '../../composables/useDictation';
+import {useVoiceInput} from '../../composables/useVoiceInput';
 import {toast} from '../../composables/useToast';
 import {isImageAvatar} from '../../utils/avatar';
 import PastedDocumentCard from './PastedDocumentCard.vue';
@@ -242,13 +242,13 @@ const sparkRef = ref<InstanceType<typeof SparkTrail> | null>(null);
 
 const inputText = ref('');
 const inputRef = ref<HTMLTextAreaElement | null>(null);
-/** 有预测且没在听写/plan 模式时，占位文本就是那条建议 + 补全提示。 */
+/** 有预测且没在录音/plan 模式时，占位文本就是那条建议 + 补全提示。 */
 const predictionHint = computed(() => {
   const text = (props.prediction ?? '').trim();
   return text ? `${text} ${t('chat.input.predictionHint')}` : '';
 });
 const inputPlaceholder = computed(() => {
-  if (listening.value) return t('chat.input.placeholderListening');
+  if (voiceRecording.value) return t('chat.input.placeholderListening');
   if (goalDraftMode.value) return t('chat.input.placeholderGoal');
   if (isPlanMode.value) return t('chat.input.placeholderPlan');
   if (isAskMode.value) return t('chat.input.placeholderAsk');
@@ -392,8 +392,12 @@ const writeInputText = (text: string) => {
   inputText.value = text;
 };
 
-// ====== 语音听写 (Mic)：引擎不可用时用 toast 明说，不静默复位 ======
-const {listening, toggle: toggleListen} = useDictation({
+// ====== 语音输入 (Mic)：录音走后端语音转文字，失败用 toast 明说，不静默复位 ======
+const {
+  recording: voiceRecording,
+  transcribing: voiceTranscribing,
+  toggle: toggleVoice,
+} = useVoiceInput({
   onText: (text: string) => {
     const input = inputRef.value;
     const start = input?.selectionStart ?? inputText.value.length;
@@ -401,7 +405,7 @@ const {listening, toggle: toggleListen} = useDictation({
     writeInputText(inputText.value.slice(0, start) + text + inputText.value.slice(end));
     focusInput();
   },
-  onUnavailable: (message: string) => toast(message, 'danger'),
+  onNotice: (message: string) => toast(message, 'danger'),
 });
 
 /** 收起斜杠指令 / Agent / Skill / 文件引用四层浮层（只动浮层，绝不触碰输入文本）。 */
@@ -2588,21 +2592,22 @@ defineExpose({
             </SlotOutlet>
           </slot>
 
-          <!-- 语音录入 (Mic) 按钮：卡片 < 560px 时让位（语音是可选入口，
-               工具栏保持单行优先；宽列照旧常驻）。 -->
+          <!-- 语音录入 (Mic) 按钮：录音发后端转成文字填进输入框；转写中显示环形进度并禁用。
+               卡片 < 560px 时让位（语音是可选入口，工具栏保持单行优先；宽列照旧常驻）。 -->
           <button
             type="button"
             class="@max-[560px]:hidden"
             :class="ICON_BTN"
-            :aria-label="listening ? t('chat.input.stopRecording') : t('chat.input.voiceInput')"
-            :aria-pressed="listening"
-            :data-on="listening ? '' : undefined"
-            :title="t('chat.input.voiceInput')"
+            :disabled="voiceTranscribing"
+            :aria-label="voiceRecording ? t('chat.input.stopRecording') : t('chat.input.voiceInput')"
+            :aria-pressed="voiceRecording"
+            :data-on="voiceRecording ? '' : undefined"
+            :title="voiceTranscribing ? t('chat.input.voiceTranscribing') : t('chat.input.voiceInput')"
             @mousedown.prevent
-            @click="toggleListen"
+            @click="toggleVoice"
           >
             <span
-              v-if="listening"
+              v-if="voiceRecording"
               class="[&>i]:block flex items-center gap-[2.5px] [&>i]:bg-current [&>i]:rounded-full [&>i]:w-[2.5px] h-3.5 [&>i]:h-full [&>i]:origin-center [&>i]:[animation:prompt-bar-eq_900ms_ease-in-out_infinite] [&>i:nth-child(2)]:[animation-delay:150ms] [&>i:nth-child(3)]:[animation-delay:300ms]"
               aria-hidden="true"
             >
@@ -2610,6 +2615,17 @@ defineExpose({
               <i />
               <i />
             </span>
+            <svg
+              v-else-if="voiceTranscribing"
+              class="w-3.5 h-3.5 animate-spin"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="9" stroke-width="2" stroke-opacity="0.25" />
+              <path d="M21 12a9 9 0 0 0-9-9" stroke-width="2" stroke-linecap="round" />
+            </svg>
             <HugeiconsIcon v-else :icon="Mic01Icon as IconArray" :size="15" :stroke-width="2" />
           </button>
 
