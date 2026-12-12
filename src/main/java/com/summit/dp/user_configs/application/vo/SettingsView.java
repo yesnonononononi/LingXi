@@ -45,6 +45,10 @@ public record SettingsView(
         Long imageModelId,
         /* 每次执行的生图调用上限；已在投影时归一，不会为 null。 */
         Integer imageGenerationMaxCalls,
+        /* 语音合成模型（关联 model_config.id）；null 表示不朗读。 */
+        Long speechModelId,
+        /* 语音识别模型（关联 model_config.id）；null 表示不支持语音输入。 */
+        Long transcriptionModelId,
         /* 普通模型请求是否流式输出；已在投影时归一，不会为 null。 */
         boolean streamChat,
         /* 一次模型调用失败后的最大重放次数；已在投影时归一，不会为 null。0 = 不重试。 */

@@ -85,6 +85,13 @@ public class UserConfigRequest {
     private boolean imageModelIdPresent;
     private Integer imageGenerationMaxCalls;
 
+    /** 语音合成模型（关联 model_config.id；空表示不朗读） */
+    private Long speechModelId;
+    private boolean speechModelIdPresent;
+    /** 语音识别模型（关联 model_config.id；空表示不支持语音输入） */
+    private Long transcriptionModelId;
+    private boolean transcriptionModelIdPresent;
+
     /** 普通模型请求是否流式输出（空表示保持原值；显式布尔才是设置项） */
     private Boolean streamChat;
     private boolean streamChatPresent;
@@ -111,6 +118,20 @@ public class UserConfigRequest {
     public void markImageModelIdPresent(Long imageModelId) {
         this.imageModelId = imageModelId;
         this.imageModelIdPresent = true;
+    }
+
+    /** 显式 null 取消朗读模型，未传入则保持原值。 */
+    @JsonSetter("speechModelId")
+    public void markSpeechModelIdPresent(Long speechModelId) {
+        this.speechModelId = speechModelId;
+        this.speechModelIdPresent = true;
+    }
+
+    /** 显式 null 取消语音输入模型，未传入则保持原值。 */
+    @JsonSetter("transcriptionModelId")
+    public void markTranscriptionModelIdPresent(Long transcriptionModelId) {
+        this.transcriptionModelId = transcriptionModelId;
+        this.transcriptionModelIdPresent = true;
     }
 
     /** 流式开关同 agentId：显式带上才改，不带保持原值；用 setter 留痕区分「传 null」与「没传」。 */

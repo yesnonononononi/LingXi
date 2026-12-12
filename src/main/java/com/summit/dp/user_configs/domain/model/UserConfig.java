@@ -146,6 +146,10 @@ public class UserConfig {
     private Long imageModelId;
     /** 每次执行的生图工具调用上限，失败调用也占用次数。 */
     private Integer imageGenerationMaxCalls;
+    /** 语音合成模型（关联 model_config.id）：朗读一轮回复的正文，空表示不朗读。 */
+    private Long speechModelId;
+    /** 语音识别模型（关联 model_config.id）：把录音转成输入框文本，空表示不支持语音输入。 */
+    private Long transcriptionModelId;
 
     /**
      * 最大团队规模
@@ -339,6 +343,18 @@ public class UserConfig {
 
     public void changeImageModel(Long imageModelId) {
         this.imageModelId = imageModelId;
+        update();
+    }
+
+    /** 切换朗读（合成）模型；空值表示不朗读。 */
+    public void changeSpeechModel(Long speechModelId) {
+        this.speechModelId = speechModelId;
+        update();
+    }
+
+    /** 切换语音输入（识别）模型；空值表示不支持语音输入。 */
+    public void changeTranscriptionModel(Long transcriptionModelId) {
+        this.transcriptionModelId = transcriptionModelId;
         update();
     }
 

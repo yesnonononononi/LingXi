@@ -89,6 +89,8 @@ public class DefaultSettingsProvider implements SettingsProvider {
                 .bypass(toBypass(config))
                 .imageModelId(config.getImageModelId())
                 .imageGenerationMaxCalls(config.resolveImageGenerationMaxCalls())
+                .speechModelId(config.getSpeechModelId())
+                .transcriptionModelId(config.getTranscriptionModelId())
                 .streamChat(config.resolveStreamChat())
                 .modelMaxRetries(config.resolveModelMaxRetries())
                 .modelMaxRetryDelayMs(config.resolveModelMaxRetryDelayMs())

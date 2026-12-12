@@ -84,6 +84,8 @@ public class UserConfigServiceImpl implements UserConfigService {
         throwIf(command.imageGenerationMaxCalls() != null && (command.imageGenerationMaxCalls() < 0
                         || command.imageGenerationMaxCalls() > UserConfig.MAX_IMAGE_GENERATION_CALLS),
                 "每次执行的生图次数必须在 0~" + UserConfig.MAX_IMAGE_GENERATION_CALLS + " 之间");
+        assertAudioModelUsable(command.speechModelId(), command.speechModelIdPresent(), "朗读模型");
+        assertAudioModelUsable(command.transcriptionModelId(), command.transcriptionModelIdPresent(), "语音输入模型");
         // INSERT/UPDATE 按「行是否存在」判断，不能按 id 是否为 null 判断：
         // 默认配置自带主键 1，若按 id 判空会误走 UPDATE，在无行时静默影响 0 行。
         Optional<UserConfig> existing = repository.findSingleton();
@@ -133,6 +135,21 @@ public class UserConfigServiceImpl implements UserConfigService {
         throwIf(DefaultModelProviderNames.DEFAULT_IMAGE.equals(bypass.getProvider()), "旁路模型必须选择文本模型");
     }
 
+    /**
+     * 校验语音模型可用：存在（findById 自带断言）、凭据齐备、且确实是语音模型。
+     *
+     * <p>不传该字段不校验；显式传 {@code null} 是「取消这一路语音能力」，不能因为「没有模型可查」而报错。</p>
+     */
+    private void assertAudioModelUsable(Long modelId, boolean present, String label) {
+        if (!present || modelId == null) {
+            return;
+        }
+        ModelConfigVO audio = modelService.findById(modelId).getData();
+        throwIf(audio == null || !DefaultModelProviderNames.DEFAULT_AUDIO.equals(audio.getProvider()),
+                label + "必须是语音模型，请在模型高级选项中把模型类型设为语音模型");
+        throwIf(!audio.isCredentialConfigured(), label + "缺少可用的 API 凭据，请先补全密钥");
+    }
+
 
     private UserConfig apply(UserConfigCommand command, UserConfig model) {
         String permissionMode = command.permissionMode();
@@ -166,6 +183,8 @@ public class UserConfigServiceImpl implements UserConfigService {
         if (command.bypassSessionNaming() != null) model.changeBypassFeature(BypassFeature.SESSION_NAMING, command.bypassSessionNaming());
         if (command.imageModelIdPresent()) model.changeImageModel(command.imageModelId());
         if (command.imageGenerationMaxCalls() != null) model.changeImageGenerationMaxCalls(command.imageGenerationMaxCalls());
+        if (command.speechModelIdPresent()) model.changeSpeechModel(command.speechModelId());
+        if (command.transcriptionModelIdPresent()) model.changeTranscriptionModel(command.transcriptionModelId());
         // 流式开关与 agentId 同构：显式带上才改，不传保持原值。
         if (command.streamChatPresent()) model.changeStreamChat(command.streamChat());
         // 委派开关只需要「改/不改」两态：显式传值即改，不传保持原值。
@@ -292,6 +311,8 @@ public class UserConfigServiceImpl implements UserConfigService {
                 .bypassSessionNaming(model.resolveBypassEnabled(BypassFeature.SESSION_NAMING))
                 .imageModelId(model.getImageModelId())
                 .imageGenerationMaxCalls(model.resolveImageGenerationMaxCalls())
+                .speechModelId(model.getSpeechModelId())
+                .transcriptionModelId(model.getTranscriptionModelId())
                 .streamChat(model.resolveStreamChat())
                 .subAgentMode(model.resolveSubAgentMode())
                 .autoMemoryDistill(model.resolveBypassEnabled(BypassFeature.MEMORY_DISTILL))

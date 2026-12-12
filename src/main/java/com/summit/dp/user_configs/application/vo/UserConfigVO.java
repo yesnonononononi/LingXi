@@ -52,6 +52,12 @@ public class UserConfigVO {
     @JsonSerialize(using = ToStringSerializer.class)
     private Long imageModelId;
     private Integer imageGenerationMaxCalls;
+    /** 语音合成模型（关联 model_config.id）；空表示不朗读。 */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long speechModelId;
+    /** 语音识别模型（关联 model_config.id）；空表示不支持语音输入。 */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long transcriptionModelId;
     /** 普通模型请求是否流式输出；未设置已归一为 true（流式）。 */
     private Boolean streamChat;
     /** 非团队会话是否允许委派子代理；未设置已归一为 false（关闭）。 */

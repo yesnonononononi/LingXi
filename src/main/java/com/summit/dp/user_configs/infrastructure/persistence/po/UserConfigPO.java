@@ -59,6 +59,10 @@ public class UserConfigPO {
     private Boolean bypassSessionNaming;
     private Long imageModelId;
     private Integer imageGenerationMaxCalls;
+    /** 语音合成模型（关联 model_config.id；空表示不朗读） */
+    private Long speechModelId;
+    /** 语音识别模型（关联 model_config.id；空表示不支持语音输入） */
+    private Long transcriptionModelId;
     /** 界面全局字号档位（SMALL/MEDIUM/LARGE/X_LARGE；空表示未设置，读取归一为 MEDIUM） */
     private String fontScale;
     /** 普通模型请求是否流式输出（空表示未设置，读取归一为 true=流式） */

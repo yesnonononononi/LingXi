@@ -35,6 +35,12 @@ public record UserConfigCommand(
         Long imageModelId,
         boolean imageModelIdPresent,
         Integer imageGenerationMaxCalls,
+        /** 语音合成模型；显式传 null 才清除，靠 {@link #speechModelIdPresent} 区分「没传」。 */
+        Long speechModelId,
+        boolean speechModelIdPresent,
+        /** 语音识别模型；显式传 null 才清除，靠 {@link #transcriptionModelIdPresent} 区分「没传」。 */
+        Long transcriptionModelId,
+        boolean transcriptionModelIdPresent,
         Boolean streamChat,
         boolean streamChatPresent,
         String pluginPrefsJson,
