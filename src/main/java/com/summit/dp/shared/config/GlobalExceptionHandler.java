@@ -1,5 +1,6 @@
 package com.summit.dp.shared.config;
 
+import com.summit.core.exception.ModelException;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.session.domain.exception.SessionNoFoundException;
 import com.summit.dp.shared.exception.AccessDeniedException;
@@ -109,6 +110,18 @@ public class GlobalExceptionHandler {
         log.warn("【全局异常处理】未匹配到资源: {}", e.getResourcePath());
         response.setStatus(HttpStatus.NOT_FOUND.value());
         return Result.error(404, "接口不存在");
+    }
+
+    /**
+     * 模型调用失败：message 是厂商原生的「HTTP 状态 + 原因」（模型未配置、额度不足、密钥失效…），
+     * 是用户唯一能据以处置的线索。原样作为 errMsg 回传，不改写成兜底文案，也不把 cause 放进响应。
+     *
+     * <p>不单独处理就会落进 {@link #handleException}，把「模型没配」误报成「系统繁忙」，用户无从下手。</p>
+     */
+    @ExceptionHandler(ModelException.class)
+    public Result<Void> handleModelException(ModelException e) {
+        log.warn("【全局异常处理】模型调用失败: {}", e.getMessage());
+        return Result.error(e.getMessage());
     }
 
     /** 捕获系统兜底未知异常 */

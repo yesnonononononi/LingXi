@@ -5,9 +5,9 @@ import {ApiError, describeKind, resolveUserFacingMessage} from '../src/services/
 /**
  * 失败文案的唯一判定点。
  *
- * <p>两个诉求互相拉扯：项目公约要求业务异常消息是**中文业务文案**（该给用户看），
- * 而契约 §7 要求后端 `errMsg` 不得原样渲染（可能含英文、错误码、堆栈）。
- * 判据就落在语言特征上 —— 下面的用例把这个边界钉死。</p>
+ * <p>契约：后端 `Result.errMsg` 就是面向用户的错误文案，由全局异常 handler 按 `e.getMessage()`
+ * 赋值。前端只做两件事：有 errMsg 就原样渲染，没有才按 HTTP 状态兜底。
+ * 判据是「有没有文案」，不是「文案长得像不像中文」——后者会让改一句措辞就静默改变行为。</p>
  */
 
 test('后端中文业务文案原样回显', () => {
@@ -19,13 +19,12 @@ test('后端中文业务文案原样回显', () => {
   assert.equal(resolveUserFacingMessage(error, '兜底文案'), '会话仍在执行中，请先停止后再删除');
 });
 
-test('英文/内部异常文案不外泄，退回分类文案', () => {
-  const error = new ApiError('forbidden', describeKind('forbidden'), {
-    status: 403,
-    rawMessage: 'java.lang.IllegalStateException: SessionNoFoundException',
+test('英文 errMsg 同样原样渲染，不按语言猜测可展示性', () => {
+  const error = new ApiError('business', describeKind('business'), {
+    rawMessage: 'Model not found: gemini-2.5-flash',
   });
 
-  assert.equal(resolveUserFacingMessage(error, '兜底文案'), describeKind('forbidden'));
+  assert.equal(resolveUserFacingMessage(error, '兜底文案'), 'Model not found: gemini-2.5-flash');
 });
 
 test('没有 rawMessage 时用分类文案', () => {

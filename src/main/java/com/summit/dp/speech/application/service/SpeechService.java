@@ -58,14 +58,9 @@ public class SpeechService {
         throwIf(modelId == null, "请先在「其它模型配置」中选择朗读模型");
 
         AudioModel model = audioProviders.create(audioConfig(modelId, settings));
-        ChatResponseEntity response;
-        try {
-            response = model.speech(speechText, AudioGenerationOptions.EMPTY);
-        } catch (Exception error) {
-            // 只记模型标识与异常：正文是用户的对话内容，不进日志。
-            log.warn("语音合成失败: modelId={}", modelId, error);
-            throw new ClientException("朗读失败，请检查朗读模型的连接后重试");
-        }
+        // 厂商异常（ModelException 家族）不在这里吞：交给全局 handler 原样回传 message，
+        // 换成通用文案会让「模型未配置」这类可判定的原因对用户不可见。
+        ChatResponseEntity response = model.speech(speechText, AudioGenerationOptions.EMPTY);
         List<Audio> audios = response == null || response.getMeta() == null
                 ? List.of() : response.getMeta().getAudios();
         throwIf(audios.isEmpty() || audios.getFirst().getBase64Data() == null, "朗读模型没有返回音频，请重试");
@@ -94,14 +89,9 @@ public class SpeechService {
             throw new ClientException("读取录音失败，请重试");
         }
         AudioModel model = audioProviders.create(audioConfig(modelId, settings));
-        Transcription transcription;
-        try {
-            transcription = model.transcribe(Audio.from(Base64.getEncoder().encodeToString(data), mimeOf(file)),
-                    TranscriptionOptions.EMPTY);
-        } catch (Exception error) {
-            log.warn("语音识别失败: modelId={}", modelId, error);
-            throw new ClientException("语音转文字失败，请检查语音输入模型的连接后重试");
-        }
+        // 同朗读：厂商异常交给全局 handler，不在这里改写成通用文案。
+        Transcription transcription = model.transcribe(Audio.from(Base64.getEncoder().encodeToString(data), mimeOf(file)),
+                TranscriptionOptions.EMPTY);
         throwIf(transcription == null || transcription.text() == null || transcription.text().isBlank(),
                 "没有识别到语音内容，请再说一次");
         return transcription.text().strip();

@@ -4,6 +4,7 @@ import com.summit.core.agent.Audio;
 import com.summit.core.agent.GeneratedAttachments;
 import com.summit.core.conf.ModelConfig;
 import com.summit.core.conversation.api.ChatResponseEntity;
+import com.summit.core.exception.NonRetriableModelException;
 import com.summit.core.model.ModelProviderRegistry;
 import com.summit.core.model.audio.AudioGenerationOptions;
 import com.summit.core.model.audio.AudioModel;
@@ -118,6 +119,18 @@ class SpeechServiceTest {
     void speechWithoutAudioIsATerminalFailure() {
         when(audioModel.speech(anyString(), any())).thenReturn(ChatResponseEntity.builder().build());
         assertThrows(ClientException.class, () -> service.synthesize("hi"));
+    }
+
+    /** 厂商异常必须原样冒泡：改用通用文案会把「模型未配置」这类可处置的原因对用户藏起来。 */
+    @Test
+    void providerFailurePropagatesWithItsOriginalMessage() {
+        String providerMessage = "Audio speech failed with HTTP 404: 当前请求可用的分组中未配置模型 gemini-2.5-flash";
+        when(audioModel.speech(anyString(), any()))
+                .thenThrow(new NonRetriableModelException(providerMessage, null));
+
+        NonRetriableModelException thrown = assertThrows(NonRetriableModelException.class,
+                () -> service.synthesize("你好"));
+        assertEquals(providerMessage, thrown.getMessage());
     }
 
     private static ChatResponseEntity responseWith(Audio audio) {

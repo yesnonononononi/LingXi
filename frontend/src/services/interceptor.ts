@@ -31,7 +31,7 @@ export class ApiError extends Error {
   readonly kind: ApiErrorKind;
   readonly status?: number;
   readonly code?: number;
-  /** 后端原始 `errMsg`：**仅限日志排查**，不得渲染给用户（见 {@link describeKind}）。 */
+  /** 后端 `errMsg`：面向用户的错误文案，直接渲染；无 errMsg 的响应才回落分类文案。 */
   readonly rawMessage?: string;
 
   constructor(
@@ -68,17 +68,16 @@ export function classifyResult(
   if (!res || isOk(res.code)) return null;
   return new ApiError('business', describeKind('business'), {
     code: typeof res.code === 'number' ? res.code : undefined,
-    // 后端原始 errMsg 不对外呈现，仅保留用于排查。
+    // errMsg 即面向用户的文案，原样回传。
     rawMessage: res.errMsg?.trim() || undefined,
   });
 }
 
 /**
- * 按错误分类产出**面向用户的**文案。
+ * 按 HTTP 状态分类产出**面向用户的**兑底文案。
  *
- * 契约来源：docs/frontend-backend-contract.md §7。后端 `errMsg` 可能是英文、内部错误码
- * 甚至堆栈片段，**不得**原样渲染给用户。因此 HTTP 错误一律按分类文案呈现，
- * 后端原始文案另存于 {@link ApiError.rawMessage}（仅供日志排查）。
+ * <p>仅在响应没有 `errMsg` 时使用（框架默认错误体、网关 HTML、网络中断）。
+ * 后端自己返回的 errMsg 一律优先原样渲染，不经过这里。</p>
  */
 export function describeKind(kind: ApiErrorKind): string {
   switch (kind) {
@@ -104,10 +103,13 @@ export function describeKind(kind: ApiErrorKind): string {
 /**
  * 取「可以给用户看的失败文案」。
  *
- * <p>契约 §7 说后端 `errMsg` 不得原样渲染 —— 它可能是英文、内部错误码甚至堆栈片段。
- * 但项目公约同时要求**业务异常消息必须是中文业务文案**（「会话仍在执行中，请先停止后再删除」
- * 这类）。两者不冲突的判据就是语言特征：含中文才认为是写给用户的业务提示，直接回显；
- * 其余一律走分类文案，内部细节只进控制台。</p>
+ * <p><b>契约：`Result.errMsg` 就是面向用户的错误文案。</b>后端由全局 `ClientException` / `ModelException`
+ * handler 按 `e.getMessage()` 赋值，所以前端一律原样渲染，不按语言、长度或格式做二次猜测：
+ * 猜「含中文才展示」既会吞掉英文业务文案（`Model not found`），也会放过带 id 的中文内部细节，
+ * 判据完全取决于文案措辞，改一句文案就静默改变行为。</p>
+ *
+ * <p>没有 `errMsg` 的响应（Spring 默认错误体、网关 HTML、网络中断）没有可展示文案，
+ * 按 HTTP 状态分类兜底。</p>
  *
  * @param error 任意失败对象（通常是 {@link ApiError}）
  * @param fallback 没有可用文案时的兜底（调用方自己的场景文案）
@@ -115,15 +117,10 @@ export function describeKind(kind: ApiErrorKind): string {
  */
 export function resolveUserFacingMessage(error: unknown, fallback: string): string {
   if (error instanceof ApiError) {
-    const raw = (error.rawMessage ?? '').trim();
-    if (raw && CJK_PATTERN.test(raw)) return raw;
-    return describeKind(error.kind);
+    return error.rawMessage?.trim() || describeKind(error.kind);
   }
   return fallback;
 }
-
-/** 中文（含扩展区）判定：后端业务文案的语言特征，用于把内部异常文案挡在用户视野之外。 */
-const CJK_PATTERN = /[\u4e00-\u9fff]/;
 
 /** axios 在「预算内没有响应」时抛出的错误码（`timeout` 与 `transitional.clarifyTimeoutError` 两种形态）。 */
 const TIMEOUT_ERROR_CODES = new Set(['ECONNABORTED', 'ETIMEDOUT']);
@@ -150,7 +147,7 @@ export function toApiError(error: unknown): ApiError {
   const errMsg = response.data?.errMsg;
   return new ApiError(kind, describeKind(kind), {
     status: response.status,
-    // 后端原始文案不对外呈现，仅保留用于排查。
+    // errMsg 即面向用户的文案；框架默认错误体没有该字段，由分类文案兑底。
     rawMessage: errMsg && errMsg.trim() ? errMsg.trim() : undefined,
   });
 }
