@@ -49,7 +49,7 @@ public class ModelServiceImpl implements ModelService {
         modelConfig.changeBaseUrl(command.baseUrl());
         modelConfig.changeApiKey(apiKey);
         modelConfig.changeVision(command.vision());
-        modelConfig.changeProvider(command.provider());
+        modelConfig.changeCapability(command.capability());
         modelConfig.changeProviderConfigId(providerConfigId);
         modelConfig.changeUseProvider(useProvider);
         modelConfigRepository.save(modelConfig);
@@ -78,7 +78,7 @@ public class ModelServiceImpl implements ModelService {
         if (command.baseUrl() != null) modelConfig.changeBaseUrl(command.baseUrl());
         if (useProvider || command.apiKey() != null) modelConfig.changeApiKey(apiKey);
         if (command.vision() != null) modelConfig.changeVision(command.vision());
-        if (command.provider() != null) modelConfig.changeProvider(command.provider());
+        if (command.capability() != null) modelConfig.changeCapability(command.capability());
         if (command.providerConfigId() != null) modelConfig.changeProviderConfigId(providerConfigId);
         if (command.useProvider() != null) modelConfig.changeUseProvider(command.useProvider());
         modelConfigRepository.updateById(modelConfig);
@@ -180,7 +180,7 @@ public class ModelServiceImpl implements ModelService {
                 "模型请求地址未填写：请填写完整端点（含路径，如 https://api.deepseek.com/v1/chat/completions）: " + id);
         throwIf(apiKey == null || apiKey.isBlank() || model.getModelName() == null || model.getModelName().isBlank(),
                 "模型连接配置不完整: " + id);
-        return RuntimeModel.create(model.getBaseUrl(), apiKey, model.getModelName(), model.getProvider(),
+        return RuntimeModel.create(model.getBaseUrl(), apiKey, model.getModelName(), model.getCapability().frameworkProvider(),
                 model.isVision(), settings, chatProperties.getTimeout(), resolveCompactModel(settings),
                 promptCacheOptions());
     }
@@ -264,6 +264,7 @@ public class ModelServiceImpl implements ModelService {
                 .baseUrl(modelConfig.getBaseUrl())
                 .apiKey(modelConfig.isUseProvider() ? (provider == null ? null : provider.getApiKey()) : modelConfig.getMaskedApiKey())
                 .provider(modelConfig.getProvider())
+                .capability(modelConfig.getCapability())
                 .providerConfigId(modelConfig.getProviderConfigId())
                 .providerName(provider == null ? null : provider.getName())
                 .providerIcon(provider == null ? null : provider.getIcon())
@@ -272,7 +273,7 @@ public class ModelServiceImpl implements ModelService {
                 .credentialConfigured(configured)
                 // 档位能力由框架的 ReasoningEffortPlan 裁决：Anthropic 上 xhigh/minimal 与更弱的档同义，
                 // 列出来就是承诺一个不存在的区别。前端按这份集合渲染滑杆。
-                .reasoningEfforts(ReasoningEffortPlan.distinct(modelConfig.getProvider(), modelConfig.getModelName()))
+                .reasoningEfforts(ReasoningEffortPlan.distinct(modelConfig.getCapability().frameworkProvider(), modelConfig.getModelName()))
                 .build();
     }
 

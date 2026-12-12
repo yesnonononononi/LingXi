@@ -3,6 +3,7 @@ package com.summit.dp.model.Infrastructure.repo;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.summit.ddd.infrastructure.repository.json.AbstractJsonRepository;
 import com.summit.dp.model.Infrastructure.persistence.po.ModelConfigPO;
+import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.model.domain.model.ModelConfig;
 import com.summit.dp.model.domain.repo.ModelConfigRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -60,10 +61,16 @@ public class ModelConfigRepositoryImpl extends AbstractJsonRepository<ModelConfi
                 modelConfigPO.getProvider(),
                 modelConfigPO.getProviderConfigId(),
                 modelConfigPO.isVision(),
-                modelConfigPO.isUseProvider()
+                modelConfigPO.isUseProvider(),
+                capabilityOf(modelConfigPO)
         );
         BeanUtils.copyProperties(modelConfigPO, modelConfig);
         return modelConfig;
+    }
+
+    /** 旧记录没有用途字段，按当时写下的框架 provider 名回填。 */
+    private static ModelCapability capabilityOf(ModelConfigPO po) {
+        return po.getCapability() == null ? ModelCapability.ofLegacyProvider(po.getProvider()) : po.getCapability();
     }
 
     @Override

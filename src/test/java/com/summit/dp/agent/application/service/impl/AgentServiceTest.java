@@ -8,6 +8,7 @@ import com.summit.dp.agent.domain.model.Agent;
 import com.summit.dp.agent.domain.repository.AgentRepository;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.ModelConfigVO;
+import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import org.junit.jupiter.api.DisplayName;
@@ -44,7 +45,8 @@ class AgentServiceTest {
     }
 
     private void stubValidDependencies() {
-        when(modelService.findById(any())).thenReturn(Result.success(mock(ModelConfigVO.class)));
+        when(modelService.findById(any())).thenReturn(Result.success(
+                ModelConfigVO.builder().capability(ModelCapability.CHAT).build()));
         when(toolCatalog.names()).thenReturn(Set.of("read_file"));
     }
 

@@ -4,6 +4,7 @@ import com.summit.core.model.DefaultModelProviderNames;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.ModelConfigVO;
+import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.local.LocalInstance;
 import com.summit.dp.shared.model.WorkspaceType;
@@ -77,15 +78,17 @@ public class UserConfigServiceImpl implements UserConfigService {
         assertBypassModelUsable(command.bypassModelId(), command.bypassModelIdPresent());
         if (command.imageModelIdPresent() && command.imageModelId() != null) {
             ModelConfigVO image = modelService.findById(command.imageModelId()).getData();
-            throwIf(image == null || !DefaultModelProviderNames.DEFAULT_IMAGE.equals(image.getProvider()),
-                    "生图模型必须选择图片模型，请在模型高级选项中设置调用方式");
+            throwIf(image == null || image.getCapability() != ModelCapability.IMAGE,
+                    "生图模型必须选择用途为生图的模型，请在模型高级选项中设置接口用途");
             throwIf(!image.isCredentialConfigured(), "生图模型缺少可用的 API 凭据，请先补全密钥");
         }
         throwIf(command.imageGenerationMaxCalls() != null && (command.imageGenerationMaxCalls() < 0
                         || command.imageGenerationMaxCalls() > UserConfig.MAX_IMAGE_GENERATION_CALLS),
                 "每次执行的生图次数必须在 0~" + UserConfig.MAX_IMAGE_GENERATION_CALLS + " 之间");
-        assertAudioModelUsable(command.speechModelId(), command.speechModelIdPresent(), "朗读模型");
-        assertAudioModelUsable(command.transcriptionModelId(), command.transcriptionModelIdPresent(), "语音输入模型");
+        assertAudioModelUsable(command.speechModelId(), command.speechModelIdPresent(), "朗读模型",
+                ModelCapability.AUDIO_SPEECH);
+        assertAudioModelUsable(command.transcriptionModelId(), command.transcriptionModelIdPresent(), "语音输入模型",
+                ModelCapability.AUDIO_TRANSCRIPTION);
         // INSERT/UPDATE 按「行是否存在」判断，不能按 id 是否为 null 判断：
         // 默认配置自带主键 1，若按 id 判空会误走 UPDATE，在无行时静默影响 0 行。
         Optional<UserConfig> existing = repository.findSingleton();
@@ -132,7 +135,7 @@ public class UserConfigServiceImpl implements UserConfigService {
         ModelConfigVO bypass = modelService.findById(bypassModelId).getData();
         throwIf(bypass == null || !bypass.isCredentialConfigured(),
                 "旁路模型缺少可用的 API 凭据，请先在模型页补全密钥");
-        throwIf(DefaultModelProviderNames.DEFAULT_IMAGE.equals(bypass.getProvider()), "旁路模型必须选择文本模型");
+        throwIf(bypass.getCapability() != ModelCapability.CHAT, "旁路模型必须选择文本模型");
     }
 
     /**
@@ -140,14 +143,19 @@ public class UserConfigServiceImpl implements UserConfigService {
      *
      * <p>不传该字段不校验；显式传 {@code null} 是「取消这一路语音能力」，不能因为「没有模型可查」而报错。</p>
      */
-    private void assertAudioModelUsable(Long modelId, boolean present, String label) {
+    private void assertAudioModelUsable(Long modelId, boolean present, String label,
+                                       ModelCapability expected) {
         if (!present || modelId == null) {
             return;
         }
         ModelConfigVO audio = modelService.findById(modelId).getData();
-        throwIf(audio == null || !DefaultModelProviderNames.DEFAULT_AUDIO.equals(audio.getProvider()),
-                label + "必须是语音模型，请在模型高级选项中把模型类型设为语音模型");
+        throwIf(audio == null || audio.getCapability() != expected,
+                label + "的接口用途必须是" + describe(expected) + "，请在模型高级选项中设置接口用途");
         throwIf(!audio.isCredentialConfigured(), label + "缺少可用的 API 凭据，请先补全密钥");
+    }
+
+    private static String describe(ModelCapability capability) {
+        return capability == ModelCapability.AUDIO_TRANSCRIPTION ? "语音转写" : "语音合成";
     }
 
 

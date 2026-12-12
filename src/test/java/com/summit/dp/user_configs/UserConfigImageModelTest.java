@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.ModelConfigVO;
+import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.user_configs.api.request.UserConfigRequest;
 import com.summit.dp.user_configs.application.command.UserConfigCommand;
@@ -25,7 +26,7 @@ class UserConfigImageModelTest {
         UserConfigRepository repository=mock(UserConfigRepository.class);
         when(repository.findSingleton()).thenReturn(Optional.of(config));
         ModelService models=mock(ModelService.class);
-        when(models.findById(9L)).thenReturn(Result.success(ModelConfigVO.builder().provider("default-image-model").credentialConfigured(true).build()));
+        when(models.findById(9L)).thenReturn(Result.success(ModelConfigVO.builder().capability(ModelCapability.IMAGE).credentialConfigured(true).build()));
         DefaultSettingsProvider provider=new DefaultSettingsProvider(repository,"",10);
         UserConfigServiceImpl service=new UserConfigServiceImpl(repository,models,provider,mock(SettingsDirectoryMigrator.class));
         ReflectionTestUtils.setField(service,"activeDataDir","/data");
@@ -49,9 +50,9 @@ class UserConfigImageModelTest {
         when(repository.findSingleton()).thenReturn(Optional.of(config));
         ModelService models=mock(ModelService.class);
         UserConfigServiceImpl service=new UserConfigServiceImpl(repository,models,new DefaultSettingsProvider(repository,"",10),mock(SettingsDirectoryMigrator.class));
-        when(models.findById(9L)).thenReturn(Result.success(ModelConfigVO.builder().provider("default").credentialConfigured(true).build()));
+        when(models.findById(9L)).thenReturn(Result.success(ModelConfigVO.builder().capability(ModelCapability.CHAT).credentialConfigured(true).build()));
         assertThrows(ClientException.class,()->service.update(command(9L,true,null)));
-        when(models.findById(9L)).thenReturn(Result.success(ModelConfigVO.builder().provider("default-image-model").credentialConfigured(false).build()));
+        when(models.findById(9L)).thenReturn(Result.success(ModelConfigVO.builder().capability(ModelCapability.IMAGE).credentialConfigured(false).build()));
         assertThrows(ClientException.class,()->service.update(command(9L,true,null)));
         verify(repository,never()).updateById(any());
     }

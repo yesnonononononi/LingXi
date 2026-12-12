@@ -5,6 +5,7 @@ import {isOk} from '../../../utils/api';
 import {useModelImportCopy} from './useModelImportCopy';
 import {useConfirm} from '../../../composables/useConfirm';
 import {useI18n} from '../../../i18n';
+import {modelCapabilityOf, modelIdentity, type ModelCapability} from '../../../utils/modelCapabilities';
 
 export type ModelsTabMode = 'list' | 'provider-form' | 'model-form' | 'batch-form';
 
@@ -23,7 +24,8 @@ interface ModelForm {
   baseUrl: string;
   apiKey: string;
   vision: boolean;
-  provider: string;
+  /** 接口用途；与模型名一起构成身份，由后端推导框架 provider 名。 */
+  capability: ModelCapability;
   /** 开启后实时读取提供方密钥，模型不保存副本。 */
   useProvider: boolean;
 }
@@ -49,8 +51,10 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
   const modelFormError = ref('');
   const batchProviderId = ref<string | number | null>(null);
   const batchProvider = computed(() => providers.value.find(provider => String(provider.id) === String(batchProviderId.value)));
-  const batchExistingNames = computed(() => catalogGroups.value
-    .find(group => String(group.providerConfigId) === String(batchProviderId.value))?.models.map(model => model.modelName ?? '') ?? []);
+  /** 批量添加的可选项排除已存在行：同名但用途不同的行不算已存在。 */
+  const batchExistingKeys = computed(() => catalogGroups.value
+    .find(group => String(group.providerConfigId) === String(batchProviderId.value))?.models
+    .map(model => modelIdentity(model.modelName ?? '', modelCapabilityOf(model))) ?? []);
 
   const startBatchModels = (id: string | number) => {
     batchProviderId.value = id;
@@ -69,7 +73,7 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
       baseUrl: '',
       apiKey: '',
       vision: false,
-      provider: '',
+      capability: 'CHAT',
       useProvider: true,
     };
   }
@@ -227,7 +231,7 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
       baseUrl: item.baseUrl ?? '',
       apiKey: '', // 展示掩码不回填；编辑留空保留数据库中的原值。
       vision: item.vision,
-      provider: item.provider ?? '',
+      capability: modelCapabilityOf(item),
       useProvider: item.useProvider,
     };
     modelFormError.value = '';
@@ -300,7 +304,7 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
         : Number(form.providerConfigId) > 0 ? form.providerConfigId : 0;
       const payload = {
         vision: form.vision,
-        provider: form.provider,
+        capability: form.capability,
         modelName: form.modelName.trim(),
         baseUrl: form.baseUrl.trim(),
         // 提供方密钥只由后端实时读取，不回传模型密钥。
@@ -435,7 +439,7 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
     providerForm,
     providerFormError,
     batchProvider,
-    batchExistingNames,
+    batchExistingKeys,
     startBatchModels,
     refreshAfterChange,
     modelForm,

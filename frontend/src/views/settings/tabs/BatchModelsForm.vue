@@ -4,12 +4,14 @@ import {ModelAPI, ProviderAPI} from '../../../services/api';
 import type {ProviderConfigVO} from '../../../types/chat';
 import {isOk} from '../../../utils/api';
 import ModelVisionField from '../../../components/model/ModelVisionField.vue';
+import ModelInvocationField from '../../../components/model/ModelInvocationField.vue';
 import ProviderIcon from '../../../components/model/ProviderIcon.vue';
 import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 import {useModelImportCopy} from './useModelImportCopy';
 import LxInput from '../../../components/common/LxInput.vue';
+import {modelIdentity, type ModelCapability} from '../../../utils/modelCapabilities';
 
-const props = defineProps<{ provider: ProviderConfigVO; existingNames: string[]; isDark: boolean }>();
+const props = defineProps<{ provider: ProviderConfigVO; existingKeys: string[]; isDark: boolean }>();
 const emit = defineEmits<{ back: []; edit: []; updated: [] }>();
 const copy = useModelImportCopy();
 const source = ref<'remote' | 'manual'>('remote');
@@ -23,13 +25,16 @@ const failed = ref(false);
 const saving = ref(false);
 const error = ref('');
 const vision = ref(false);
+/** 本批新建行的接口用途；已存在判定与提交都按它算。 */
+const capability = ref<ModelCapability>('CHAT');
 const result = ref<{ addedCount: number; skippedNames: string[] } | null>(null);
-const existing = computed(() => new Set(props.existingNames));
+const existing = computed(() => new Set(props.existingKeys));
+const identityOf = (name: string) => modelIdentity(name, capability.value);
 const ready = computed(() => !!props.provider.baseUrl?.trim() && !!props.provider.credentialConfigured);
 const visible = computed(() => remote.value.filter(model => model.id.toLowerCase().includes(search.value.trim().toLowerCase())));
 const names = computed(() => source.value === 'remote' ? selected.value
   : [...new Set(manual.value.split(/[\n,，]+/).map(name => name.trim()).filter(Boolean))]);
-const newNames = computed(() => names.value.filter(name => !existing.value.has(name)));
+const newNames = computed(() => names.value.filter(name => !existing.value.has(identityOf(name))));
 const invalid = computed(() => names.value.length > 200 ? copy.value.overLimit
   : names.value.some(name => name.length > 100) ? copy.value.nameTooLong : '');
 
@@ -51,7 +56,7 @@ async function fetchModels() {
 }
 
 function selectVisible() {
-  selected.value = [...new Set([...selected.value, ...visible.value.filter(model => !existing.value.has(model.id)).map(model => model.id)])];
+  selected.value = [...new Set([...selected.value, ...visible.value.filter(model => !existing.value.has(identityOf(model.id))).map(model => model.id)])];
 }
 
 async function save() {
@@ -59,7 +64,7 @@ async function save() {
   saving.value = true;
   error.value = '';
   try {
-    const response = await ModelAPI.batchAdd({ providerConfigId: props.provider.id, modelNames: names.value, vision: vision.value });
+    const response = await ModelAPI.batchAdd({ providerConfigId: props.provider.id, modelNames: names.value, vision: vision.value, capability: capability.value });
     if (!isOk(response.code) || !response.data) throw new Error('模型添加失败');
     result.value = response.data;
     selected.value = [];
@@ -111,9 +116,9 @@ async function save() {
         <template v-else>
           <div class="import-selection"><span>{{ copy.available }} {{ remote.length }} · {{ copy.selected }} {{ selected.length }}</span><button type="button" class="import-link" :disabled="saving" @click="selectVisible">{{ copy.selectAll }}</button><button type="button" class="import-link" :disabled="saving" @click="selected = []">{{ copy.clear }}</button></div>
           <div class="import-list">
-            <label v-for="model in visible" :key="model.id" :class="{ 'is-selected': selected.includes(model.id), 'is-existing': existing.has(model.id) }">
-              <input v-model="selected" type="checkbox" :value="model.id" :disabled="existing.has(model.id) || saving" />
-              <span>{{ model.id }}</span><small v-if="existing.has(model.id)">{{ copy.existing }}</small>
+            <label v-for="model in visible" :key="model.id" :class="{ 'is-selected': selected.includes(model.id), 'is-existing': existing.has(identityOf(model.id)) }">
+              <input v-model="selected" type="checkbox" :value="model.id" :disabled="existing.has(identityOf(model.id)) || saving" />
+              <span>{{ model.id }}</span><small v-if="existing.has(identityOf(model.id))">{{ copy.existing }}</small>
             </label>
             <p v-if="!visible.length" class="import-empty">{{ copy.noMatch }}</p>
           </div>
@@ -126,6 +131,7 @@ async function save() {
         <span class="import-help">{{ copy.selected }} {{ newNames.length }} {{ copy.unit }}<span v-if="names.length > newNames.length"> · {{ copy.existing }} {{ names.length - newNames.length }}</span></span>
       </div>
       <p class="import-help">{{ copy.limit }}</p>
+      <ModelInvocationField v-model="capability" :is-dark="isDark" />
       <ModelVisionField v-model="vision" :is-dark="isDark" />
       <p v-if="error || invalid" class="import-error" role="alert">{{ error || invalid }}</p>
       <footer class="import-actions">

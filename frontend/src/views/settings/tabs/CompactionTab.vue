@@ -54,7 +54,7 @@ const {
   transcriptionUnavailable,
   transcriptionSaveError,
   chooseTranscription,
-  audioModelsEmpty,
+  audioModelsMissing,
   params,
   loading,
   loadError,
@@ -304,7 +304,7 @@ const maxTokensFill = computed(() => {
           <p v-if="speechSaveError || transcriptionSaveError" class="text-lx-fs-sm text-lx-danger" role="alert">
             {{ speechSaveError || transcriptionSaveError }}
           </p>
-          <div v-if="audioModelsEmpty">
+          <div v-if="audioModelsMissing">
             <div class="text-xs text-lx-secondary">{{ t('settings.compaction.speechEmpty') }}</div>
             <p :class="[hintClass, 'mt-1']">{{ t('settings.compaction.speechEmptyHelp') }}</p>
             <button type="button" :class="[ghostBtnClass, 'mt-2']" @click="emit('openModels')">{{ t('settings.compaction.addModel') }}</button>

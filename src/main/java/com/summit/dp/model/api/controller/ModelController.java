@@ -4,6 +4,7 @@ import com.summit.ddd.application.vo.PageResult;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.model.api.dto.ModelConfigRequest;
 import com.summit.dp.model.application.command.ModelConfigCommand;
+import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.ModelConfigVO;
 import com.summit.dp.model.application.vo.ProviderModelGroupVO;
@@ -53,6 +54,7 @@ public class ModelController {
 
     private ModelConfigCommand toCommand(ModelConfigRequest request) {
         return new ModelConfigCommand(request.id(), request.modelName(), request.baseUrl(),
-                request.apiKey(), request.vision(), request.providerConfigId(), request.useProvider(), request.provider());
+                request.apiKey(), request.vision(), request.providerConfigId(), request.useProvider(),
+                ModelCapability.parse(request.capability()));
     }
 }

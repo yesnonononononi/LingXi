@@ -4,6 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import com.summit.dp.model.domain.model.ModelCapability;
 
 import java.time.Instant;
 
@@ -22,6 +23,8 @@ public class ModelConfigPO {
     private Long providerConfigId;
     private boolean vision;
     private boolean useProvider;
+    /** 这一行为哪种请求服务；旧记录缺省时按 provider 回填。 */
+    private ModelCapability capability;
     private Instant createTime;
     private Instant updateTime;
 }

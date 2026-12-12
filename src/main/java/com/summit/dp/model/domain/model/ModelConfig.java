@@ -20,10 +20,19 @@ public class ModelConfig {
     private Long providerConfigId;
     private boolean vision;
     private boolean useProvider;
+    /** 这一行为哪种请求服务；与模型名一起构成模型行的身份。 */
+    private ModelCapability capability;
 
     public ModelConfig(Long id, String baseUrl, String apiKey, String modelName, String provider,
                        Long providerConfigId, boolean vision) {
-        this(id, baseUrl, apiKey, modelName, provider, providerConfigId, vision, false);
+        this(id, baseUrl, apiKey, modelName, provider, providerConfigId, vision, false,
+                ModelCapability.ofLegacyProvider(provider));
+    }
+
+    public ModelConfig(Long id, String baseUrl, String apiKey, String modelName, String provider,
+                       Long providerConfigId, boolean vision, boolean useProvider) {
+        this(id, baseUrl, apiKey, modelName, provider, providerConfigId, vision, useProvider,
+                ModelCapability.ofLegacyProvider(provider));
     }
 
     /** 兼容既有调用：未归属任何提供商预设。 */
@@ -37,7 +46,7 @@ public class ModelConfig {
     }
 
     public void changeBaseUrl(String baseUrl) {
-        throwIf(baseUrl == null || baseUrl.isBlank(), "模型 API Base URL 不能为空");
+        throwIf(baseUrl == null || baseUrl.isBlank(), "模型请求地址不能为空");
         this.baseUrl = baseUrl.trim();
     }
 
@@ -56,6 +65,20 @@ public class ModelConfig {
 
     public void changeUseProvider(boolean useProvider) {
         this.useProvider = useProvider;
+    }
+
+    /**
+     * 用途与框架 provider 名同源：改用途即改 provider，两者不允许分叉。
+     *
+     * <p>用途为空视为文本模型，与旧数据回填结果一致。</p>
+     */
+    public void changeCapability(ModelCapability capability) {
+        this.capability = capability == null ? ModelCapability.CHAT : capability;
+        this.provider = this.capability.frameworkProvider();
+    }
+
+    public ModelCapability getCapability() {
+        return capability == null ? ModelCapability.CHAT : capability;
     }
 
     /** {@code 0} 表示显式解除归属（归入「未分组」）；正数指向 provider_config.id。 */

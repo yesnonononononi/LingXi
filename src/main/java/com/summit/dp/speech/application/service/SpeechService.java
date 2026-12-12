@@ -10,6 +10,8 @@ import com.summit.core.model.audio.AudioModel;
 import com.summit.core.model.audio.Transcription;
 import com.summit.core.model.audio.TranscriptionOptions;
 import com.summit.dp.model.application.service.ModelService;
+import com.summit.dp.model.application.vo.ModelConfigVO;
+import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.speech.application.vo.SpeechAudioVO;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
@@ -57,7 +59,8 @@ public class SpeechService {
         Long modelId = settings == null ? null : settings.speechModelId();
         throwIf(modelId == null, "请先在「其它模型配置」中选择朗读模型");
 
-        AudioModel model = audioProviders.create(audioConfig(modelId, settings));
+        AudioModel model = audioProviders.create(audioConfig(modelId, settings,
+                ModelCapability.AUDIO_SPEECH, "朗读模型"));
         // 厂商异常（ModelException 家族）不在这里吞：交给全局 handler 原样回传 message，
         // 换成通用文案会让「模型未配置」这类可判定的原因对用户不可见。
         ChatResponseEntity response = model.speech(speechText, AudioGenerationOptions.EMPTY);
@@ -88,7 +91,8 @@ public class SpeechService {
             log.warn("读取录音失败: size={}", file.getSize(), failure);
             throw new ClientException("读取录音失败，请重试");
         }
-        AudioModel model = audioProviders.create(audioConfig(modelId, settings));
+        AudioModel model = audioProviders.create(audioConfig(modelId, settings,
+                ModelCapability.AUDIO_TRANSCRIPTION, "语音输入模型"));
         // 同朗读：厂商异常交给全局 handler，不在这里改写成通用文案。
         Transcription transcription = model.transcribe(Audio.from(Base64.getEncoder().encodeToString(data), mimeOf(file)),
                 TranscriptionOptions.EMPTY);
@@ -103,10 +107,11 @@ public class SpeechService {
      * <p>重试固定为 0：一次点击只发一次请求，失败直接给终态，重试会在用户已经看不到进度时重复计费。
      * 超时固定 2 分钟：朗读长文与识别长录音都可能远超过对话的超时预算，这里按语音的量级给。</p>
      */
-    private ModelConfig audioConfig(Long modelId, SettingsView settings) {
+    private ModelConfig audioConfig(Long modelId, SettingsView settings, ModelCapability expected, String label) {
+        ModelConfigVO model = modelService.findById(modelId).getData();
+        throwIf(model == null || model.getCapability() != expected,
+                label + "的接口用途不对应，请重新选择模型");
         ModelConfig config = modelService.runtimeConfig(modelId, settings);
-        throwIf(!DefaultModelProviderNames.DEFAULT_AUDIO.equals(config.getProvider()),
-                "所选模型不是语音模型，请重新选择");
         return config.toBuilder().maxRetries(0).timeout(Duration.ofMinutes(2)).build();
     }
 

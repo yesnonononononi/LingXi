@@ -1,10 +1,11 @@
 import http from './interceptor';
 import type {Result} from './types';
 import type {ModelConfigPayload, ModelConfigVO, PageResult, ProviderModelGroupVO} from '../types/chat';
+import type {ModelCapability} from '../utils/modelCapabilities';
 
 /** 2. 模型配置 API (对应后端 ModelController) */
 export class ModelAPI {
-  static async batchAdd(data: { providerConfigId: string | number; modelNames: string[]; vision: boolean }): Promise<Result<{ addedCount: number; skippedNames: string[] }>> {
+  static async batchAdd(data: { providerConfigId: string | number; modelNames: string[]; vision: boolean; capability: ModelCapability }): Promise<Result<{ addedCount: number; skippedNames: string[] }>> {
     return http.post('/model/batch/add', data);
   }
   static async update(data: ModelConfigPayload): Promise<Result<void>> {

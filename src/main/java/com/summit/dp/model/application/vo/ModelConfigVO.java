@@ -3,6 +3,8 @@ package com.summit.dp.model.application.vo;
 import lombok.Builder;
 import lombok.Data;
 
+import com.summit.dp.model.domain.model.ModelCapability;
+
 import java.time.Duration;
 import java.util.List;
 
@@ -21,6 +23,8 @@ public class ModelConfigVO {
     private String providerIcon;
     private boolean vision;
     private boolean useProvider;
+    /** 接口用途：文本 / 生图 / 语音合成 / 语音转写。 */
+    private ModelCapability capability;
     private Duration timeout;
     private boolean returnThinking;
     private boolean sendThinking;

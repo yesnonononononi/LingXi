@@ -47,7 +47,7 @@ const {
   providerForm,
   providerFormError,
   batchProvider,
-  batchExistingNames,
+  batchExistingKeys,
   startBatchModels,
   refreshAfterChange,
   modelForm,
@@ -347,7 +347,7 @@ const addRowClass =
 
     <!-- ============================ 模型表单 ============================ -->
     <BatchModelsForm v-else-if="mode === 'batch-form' && batchProvider" :key="batchProvider.id"
-      :provider="batchProvider" :existing-names="batchExistingNames" :is-dark="isDark"
+      :provider="batchProvider" :existing-keys="batchExistingKeys" :is-dark="isDark"
       @back="cancelForm" @edit="startEditProvider(batchProvider)" @updated="refreshAfterChange" />
 
     <div v-else-if="mode === 'batch-form'" class="space-y-3 text-xs" role="alert">
@@ -512,7 +512,7 @@ const addRowClass =
           </div>
         </div>
 
-        <ModelAdvancedOptions v-model:vision="modelForm.vision" v-model:provider="modelForm.provider" :is-dark="isDark" />
+        <ModelAdvancedOptions v-model:vision="modelForm.vision" v-model:capability="modelForm.capability" :is-dark="isDark" />
 
         <div v-if="modelFormError" class="text-xs text-lx-danger font-medium">{{ modelFormError }}</div>
       </div>

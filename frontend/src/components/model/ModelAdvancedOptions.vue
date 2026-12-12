@@ -3,16 +3,18 @@ import {computed, ref} from 'vue';
 import {t} from '../../i18n';
 import ModelInvocationField from './ModelInvocationField.vue';
 import ModelVisionField from './ModelVisionField.vue';
-import {modelUseOf} from '../../utils/modelCapabilities';
+import type {ModelCapability} from '../../utils/modelCapabilities';
 
-const props = defineProps<{provider: string; vision: boolean; isDark: boolean}>();
-const emit = defineEmits<{'update:provider': [value: string]; 'update:vision': [value: boolean]}>();
+const props = defineProps<{capability: ModelCapability; vision: boolean; isDark: boolean}>();
+const emit = defineEmits<{'update:capability': [value: ModelCapability]; 'update:vision': [value: boolean]}>();
+
 const expanded = ref(false);
-/** 收起态也要看得出这一行是文本 / 图片 / 语音模型，否则用户只能展开才知道干了什么。 */
+/** 收起态也要看得出这一行是哪种用途，否则用户只能展开才知道干了什么。 */
 const useLabel = computed(() => {
-  switch (modelUseOf(props)) {
-    case 'image': return t('settings.models.invocationImage');
-    case 'audio': return t('settings.models.invocationAudio');
+  switch (props.capability) {
+    case 'IMAGE': return t('settings.models.invocationImage');
+    case 'AUDIO_SPEECH': return t('settings.models.invocationSpeech');
+    case 'AUDIO_TRANSCRIPTION': return t('settings.models.invocationTranscription');
     default: return t('settings.models.invocationChat');
   }
 });
@@ -32,7 +34,7 @@ const useLabel = computed(() => {
       </svg>
     </summary>
     <div class="space-y-4 border-t p-3" :class="isDark ? 'border-lx-border-subtle' : 'border-lx-border-faint'">
-      <ModelInvocationField :model-value="provider" :is-dark="isDark" :disabled="!expanded" @update:model-value="emit('update:provider', $event)" />
+      <ModelInvocationField :model-value="capability" :is-dark="isDark" :disabled="!expanded" @update:model-value="emit('update:capability', $event)" />
       <ModelVisionField :model-value="vision" :is-dark="isDark" @update:model-value="emit('update:vision', $event)" />
     </div>
   </details>

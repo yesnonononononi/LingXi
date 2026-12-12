@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.ModelConfigVO;
+import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.user_configs.api.request.UserConfigRequest;
 import com.summit.dp.user_configs.application.command.UserConfigCommand;
@@ -27,8 +28,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** 语音模型两路（朗读 / 语音输入）的选择三态与模型类型校验。 */
+/** 语音模型两路（朗读 / 语音输入）的选择三态与模型用途校验。 */
 class UserConfigSpeechModelTest {
+
+    private static ModelConfigVO modelOf(ModelCapability capability, boolean credentialConfigured) {
+        return ModelConfigVO.builder().capability(capability).credentialConfigured(credentialConfigured).build();
+    }
 
     @Test
     void bothSelectionsReachTheSettingsProjectionAndClearOnExplicitNull() {
@@ -36,8 +41,8 @@ class UserConfigSpeechModelTest {
         UserConfigRepository repository = mock(UserConfigRepository.class);
         when(repository.findSingleton()).thenReturn(Optional.of(config));
         ModelService models = mock(ModelService.class);
-        when(models.findById(any())).thenReturn(Result.success(
-                ModelConfigVO.builder().provider("default-audio-model").credentialConfigured(true).build()));
+        when(models.findById(21L)).thenReturn(Result.success(modelOf(ModelCapability.AUDIO_SPEECH, true)));
+        when(models.findById(22L)).thenReturn(Result.success(modelOf(ModelCapability.AUDIO_TRANSCRIPTION, true)));
         DefaultSettingsProvider provider = new DefaultSettingsProvider(repository, "", 10);
         UserConfigServiceImpl service = new UserConfigServiceImpl(repository, models, provider,
                 mock(SettingsDirectoryMigrator.class));
@@ -64,15 +69,18 @@ class UserConfigSpeechModelTest {
         UserConfigServiceImpl service = new UserConfigServiceImpl(repository, models,
                 new DefaultSettingsProvider(repository, "", 10), mock(SettingsDirectoryMigrator.class));
 
-        when(models.findById(9L)).thenReturn(Result.success(
-                ModelConfigVO.builder().provider("default").credentialConfigured(true).build()));
+        when(models.findById(9L)).thenReturn(Result.success(modelOf(ModelCapability.CHAT, true)));
         assertThrows(ClientException.class, () -> service.update(UserConfigCommand.builder()
                 .speechModelId(9L).speechModelIdPresent(true).build()));
         assertThrows(ClientException.class, () -> service.update(UserConfigCommand.builder()
                 .transcriptionModelId(9L).transcriptionModelIdPresent(true).build()));
 
-        when(models.findById(9L)).thenReturn(Result.success(
-                ModelConfigVO.builder().provider("default-audio-model").credentialConfigured(false).build()));
+        // 朗读与转写各收各的用途：拿合成行去做语音输入同样被拦下
+        when(models.findById(9L)).thenReturn(Result.success(modelOf(ModelCapability.AUDIO_SPEECH, true)));
+        assertThrows(ClientException.class, () -> service.update(UserConfigCommand.builder()
+                .transcriptionModelId(9L).transcriptionModelIdPresent(true).build()));
+
+        when(models.findById(9L)).thenReturn(Result.success(modelOf(ModelCapability.AUDIO_SPEECH, false)));
         assertThrows(ClientException.class, () -> service.update(UserConfigCommand.builder()
                 .speechModelId(9L).speechModelIdPresent(true).build()));
         verify(repository, never()).updateById(any());

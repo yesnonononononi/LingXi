@@ -10,7 +10,7 @@ import {messages} from '../src/i18n/messages';
 
 test.beforeEach(() => setActivePinia(createPinia()));
 
-/** 一份「文本模型 + 无密钥模型 + 图片模型 + 语音模型」的目录：旁路下拉只该收下第一个。 */
+/** 一份「文本模型 + 无密钥模型 + 图片模型 + 朗读模型 + 转写模型」的目录：旁路下拉只该收下第一个。 */
 const catalog = {
   code: 1,
   data: [{
@@ -19,7 +19,9 @@ const catalog = {
       {id: 11, modelName: 'deepseek-flash', credentialConfigured: true},
       {id: 12, modelName: 'no-key', credentialConfigured: false},
       {id: 21, modelName: 'gpt-image', provider: 'default-image-model', credentialConfigured: true},
+      // 旧数据只有框架 provider 名，按它回填成朗读
       {id: 31, modelName: 'tts-1', provider: 'default-audio-model', credentialConfigured: true},
+      {id: 32, modelName: 'whisper-1', capability: 'AUDIO_TRANSCRIPTION', credentialConfigured: true},
     ],
   }],
 };
@@ -128,7 +130,7 @@ test('生图模型与旁路模型互不串台，调用上限按 0~20 校验', as
   assert.ok(state.imageSaveError.value);
 });
 
-test('语音模型两路各自落库，下拉只收语音模型', async (t) => {
+test('语音模型两路各自落库，下拉只收本用途的模型', async (t) => {
   const writes: unknown[] = [];
   mockReads(t, {});
   t.mock.method(UserConfigAPI, 'updateCurrent', async (payload: unknown) => {
@@ -138,14 +140,15 @@ test('语音模型两路各自落库，下拉只收语音模型', async (t) => {
   const state = useCompactionTab();
   await state.load();
 
+  // 朗读只列「语音合成」行，转写只列「语音转写」行，两边不能互选
   assert.deepEqual(state.speechOptions.value.map(option => option.value), ['', '31']);
-  assert.deepEqual(state.transcriptionOptions.value.map(option => option.value), ['', '31']);
+  assert.deepEqual(state.transcriptionOptions.value.map(option => option.value), ['', '32']);
   // 语音模型不得混进旁路下拉：一旦混进去，压缩就会拿一个念不了字的模型去跑
   assert.deepEqual(state.bypassOptions.value.map(option => option.value), ['', '11']);
 
   await state.chooseSpeech('31');
-  await state.chooseTranscription('31');
-  assert.deepEqual(writes, [{speechModelId: '31'}, {transcriptionModelId: '31'}]);
+  await state.chooseTranscription('32');
+  assert.deepEqual(writes, [{speechModelId: '31'}, {transcriptionModelId: '32'}]);
 });
 
 test('参数请求异常只影响高级设置，旁路模型仍可保存，重试能恢复', async (t) => {

@@ -6,6 +6,7 @@ import {ModelAPI, ProviderAPI} from '../../services/api';
 import {useTheme} from '../../composables/useTheme';
 import {useConfirm} from '../../composables/useConfirm';
 import type {ModelConfigPayload, OpenAIModelItem, ProviderConfigVO} from '../../types/chat';
+import {modelCapabilityOf, type ModelCapability} from '../../utils/modelCapabilities';
 import ModelAdvancedOptions from '../../components/model/ModelAdvancedOptions.vue';
 import SettingsSelect from '../../components/common/SettingsSelect.vue';
 import LxSkeleton from '../../components/common/LxSkeleton.vue';
@@ -24,7 +25,7 @@ const { isDark, toggleTheme } = useTheme();
 const modelId = computed(() => String(route.params.id ?? ''));
 const isEdit = computed(() => modelId.value !== '');
 
-const emptyForm = () => ({ modelName: '', baseUrl: '', apiKey: '', vision: false, provider: '',
+const emptyForm = () => ({ modelName: '', baseUrl: '', apiKey: '', vision: false, capability: 'CHAT' as ModelCapability,
   useProvider: true, providerConfigId: '' as string | number });
 const form = ref(emptyForm());
 const providers = ref<ProviderConfigVO[]>([]);
@@ -83,7 +84,7 @@ const loadDetail = async () => {
     if (isOk(res.code) && res.data) {
       form.value = {
         vision: res.data.vision,
-        provider: res.data.provider ?? '',
+        capability: modelCapabilityOf(res.data),
         useProvider: res.data.useProvider,
         providerConfigId: res.data.providerConfigId ?? '',
         modelName: res.data.modelName ?? '',
@@ -130,7 +131,7 @@ const submit = async () => {
     // apiKey 留空时不携带该字段（「保留」），带值即替换（「新增/替换」）；清除走 clearKey
     const payload: ModelConfigPayload = {
       vision: form.value.vision,
-      provider: form.value.provider,
+      capability: form.value.capability,
       useProvider: form.value.useProvider,
       providerConfigId: form.value.providerConfigId || 0,
       modelName: form.value.modelName.trim(),
@@ -435,7 +436,7 @@ onBeforeUnmount(() => {
             >{{ clearing ? t('model.clearing') : t('model.clearKey') }}</button>
           </div>
 
-          <ModelAdvancedOptions v-model:vision="form.vision" v-model:provider="form.provider" :is-dark="isDark" />
+          <ModelAdvancedOptions v-model:vision="form.vision" v-model:capability="form.capability" :is-dark="isDark" />
           <p v-if='formError' class='text-lx-fs-sm text-lx-danger'>{{ formError }}</p>
 
                     <div class='flex justify-end gap-2 pt-2'>

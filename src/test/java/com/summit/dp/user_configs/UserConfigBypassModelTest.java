@@ -3,6 +3,7 @@ package com.summit.dp.user_configs;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.ModelConfigVO;
+import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.user_configs.application.command.UserConfigCommand;
 import com.summit.dp.user_configs.application.service.DefaultSettingsProvider;
@@ -99,7 +100,7 @@ class UserConfigBypassModelTest {
     @DisplayName("旁路模型选了图片模型：拒绝落库")
     void imageModelIsRejected() {
         when(modelService.findById(BYPASS_MODEL_ID)).thenReturn(Result.success(
-                ModelConfigVO.builder().credentialConfigured(true).provider("default-image-model").build()));
+                ModelConfigVO.builder().credentialConfigured(true).capability(ModelCapability.IMAGE).build()));
 
         assertThrows(ClientException.class, () -> service.update(command(BYPASS_MODEL_ID, true, null)));
 
@@ -131,7 +132,7 @@ class UserConfigBypassModelTest {
     }
 
     private static ModelConfigVO textModel(boolean credentialConfigured) {
-        return ModelConfigVO.builder().credentialConfigured(credentialConfigured).provider("openai-compatible").build();
+        return ModelConfigVO.builder().credentialConfigured(credentialConfigured).capability(ModelCapability.CHAT).build();
     }
 
     /** 只构造本用例关心的三项：旁路模型 + present 标记 + 指令预测开关。 */

@@ -4,6 +4,7 @@ import com.summit.dp.model.Infrastructure.repo.ModelConfigRepositoryImpl;
 import com.summit.dp.model.application.command.BatchModelCommand;
 import com.summit.dp.model.application.service.BatchModelService;
 import com.summit.dp.model.application.vo.BatchModelResult;
+import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.model.domain.model.ModelConfig;
 import com.summit.dp.provider.application.service.ProviderConfigService;
 import com.summit.dp.provider.application.vo.ProviderConfigVO;
@@ -36,7 +37,8 @@ class BatchModelServiceTest {
         repository.save(new ModelConfig(null, "https://old.invalid", "old", "existing", null, 7L, false));
         repository.save(new ModelConfig(null, "https://other.invalid", "other", "new", null, 8L, false));
         BatchModelService service = new BatchModelService(repository, providers());
-        BatchModelResult result = service.add(new BatchModelCommand(7L, List.of("existing", " new ", "new", "another"), false));
+        BatchModelResult result = service.add(new BatchModelCommand(7L, List.of("existing", " new ", "new", "another"), false,
+                ModelCapability.CHAT));
         assertEquals(2, result.addedCount());
         assertEquals(List.of("existing"), result.skippedNames());
         List<ModelConfig> added = repository.findAll().stream().filter(ModelConfig::isUseProvider).toList();
@@ -44,7 +46,7 @@ class BatchModelServiceTest {
         assertTrue(added.stream().allMatch(model -> model.getProviderConfigId().equals(7L)
                 && model.getBaseUrl().equals("https://provider.invalid/v1/chat/completions")
                 && !model.isVision() && model.getApiKey() == null));
-        assertThrows(ClientException.class, () -> service.add(new BatchModelCommand(7L, List.of("valid", " "), false)));
+        assertThrows(ClientException.class, () -> service.add(new BatchModelCommand(7L, List.of("valid", " "), false, null)));
         assertEquals(4, repository.findAll().size());
     }
 
@@ -63,10 +65,10 @@ class BatchModelServiceTest {
                 if (model.getModelName().equals("fail")) throw new IllegalStateException("模拟写入失败");
                 return invocation.callRealMethod();
             }).when(repository).save(any(ModelConfig.class));
-            assertThrows(IllegalStateException.class, () -> service.add(new BatchModelCommand(7L, List.of("first", "fail"), false)));
+            assertThrows(IllegalStateException.class, () -> service.add(new BatchModelCommand(7L, List.of("first", "fail"), false, null)));
             assertTrue(repository.findAll().isEmpty());
-            Future<BatchModelResult> first = executor.submit(() -> service.add(new BatchModelCommand(7L, List.of("same"), false)));
-            Future<BatchModelResult> second = executor.submit(() -> service.add(new BatchModelCommand(7L, List.of("same"), false)));
+            Future<BatchModelResult> first = executor.submit(() -> service.add(new BatchModelCommand(7L, List.of("same"), false, null)));
+            Future<BatchModelResult> second = executor.submit(() -> service.add(new BatchModelCommand(7L, List.of("same"), false, null)));
             assertEquals(1, first.get().addedCount() + second.get().addedCount());
             assertEquals(1, repository.findAll().size());
             assertEquals(1, repository().findAll().size());
@@ -74,6 +76,27 @@ class BatchModelServiceTest {
             executor.shutdownNow();
             database.shutdown();
         }
+    }
+
+    @Test
+    void sameModelNameCoexistsAcrossPurposesWithItsOwnEndpoint() {
+        ModelConfigRepositoryImpl repository = repository();
+        BatchModelService service = new BatchModelService(repository, providers());
+        service.add(new BatchModelCommand(7L, List.of("tts-1"), false, ModelCapability.CHAT));
+        // 同名但用途不同就是另一条记录：朗读行不能被对话行判成重复
+        BatchModelResult speech = service.add(new BatchModelCommand(7L, List.of("tts-1"), false, ModelCapability.AUDIO_SPEECH));
+        assertEquals(1, speech.addedCount());
+        assertTrue(speech.skippedNames().isEmpty());
+        assertEquals(0, service.add(new BatchModelCommand(7L, List.of("tts-1"), false, ModelCapability.AUDIO_SPEECH)).addedCount());
+
+        List<ModelConfig> rows = repository.findAll();
+        assertEquals(2, rows.size());
+        ModelConfig chat = rows.stream().filter(row -> row.getCapability() == ModelCapability.CHAT).findFirst().orElseThrow();
+        ModelConfig audio = rows.stream().filter(row -> row.getCapability() == ModelCapability.AUDIO_SPEECH).findFirst().orElseThrow();
+        assertEquals("https://provider.invalid/v1/chat/completions", chat.getBaseUrl());
+        // 朗读与转写的端点因厂商而异，先落提供商基础地址，用户再改成完整端点
+        assertEquals("https://provider.invalid/v1", audio.getBaseUrl());
+        assertEquals("default-audio-model", audio.getProvider());
     }
 
     private ModelConfigRepositoryImpl repository() {

@@ -6,7 +6,7 @@ import {isOk} from '../../../utils/api';
 import {t} from '../../../i18n';
 import type {CompactionParamsVO, ModelConfigVO, ProviderModelGroupVO} from '../../../types/chat';
 import type {SelectOption} from '../../../types/ui';
-import {isAudioModel, isChatModel, isImageModel} from '../../../utils/modelCapabilities';
+import {isChatModel, isImageModel, isSpeechModel, isTranscriptionModel} from '../../../utils/modelCapabilities';
 import {providerGroupedOptions} from '../../../utils/modelOptions';
 
 /** 旁路开关字段名：与后端 UserConfig 字段一一对应，做 patch 的键。 */
@@ -184,16 +184,16 @@ export function useCompactionTab() {
     imageLimitDraft.value = store.imageGenerationMaxCalls == null ? '' : String(store.imageGenerationMaxCalls);
   }
 
-  // ---- 语音模型（朗读 / 语音输入两路，同属一张卡） ----
-  const audioModels = computed(() => models.value.filter(model => model.credentialConfigured && isAudioModel(model)));
-  const audioOptions = computed<SelectOption<string>[]>(
-    () => providerGroupedOptions(audioModels.value, model => String(model.id ?? '')),
-  );
-  const audioModelsEmpty = computed(() => audioModels.value.length === 0);
+  // ---- 语音模型（朗读 / 语音输入两路，同属一张卡，候选各自过滤） ----
+  const speechModels = computed(() => models.value.filter(model => model.credentialConfigured && isSpeechModel(model)));
+  const transcriptionModels = computed(() => models.value.filter(model => model.credentialConfigured && isTranscriptionModel(model)));
+  /** 两路只要有任一路没有候选就提示去建行：合成与转写不能共选一行。 */
+  const audioModelsMissing = computed(() => speechModels.value.length === 0 || transcriptionModels.value.length === 0);
 
   const speechSelectedId = computed(() => (store.speechModelId == null ? '' : String(store.speechModelId)));
   const speechOptions = computed<SelectOption<string>[]>(
-    () => [{value: '', label: t('settings.compaction.speechOff')}, ...audioOptions.value],
+    () => [{value: '', label: t('settings.compaction.speechOff')},
+      ...providerGroupedOptions(speechModels.value, model => String(model.id ?? ''))],
   );
   const speechDisabled = computed(() => !store.loaded || loading.value || store.savingKeys.has('speechModelId'));
   const speechUnavailable = computed(() => speechSelectedId.value !== ''
@@ -211,7 +211,8 @@ export function useCompactionTab() {
 
   const transcriptionSelectedId = computed(() => (store.transcriptionModelId == null ? '' : String(store.transcriptionModelId)));
   const transcriptionOptions = computed<SelectOption<string>[]>(
-    () => [{value: '', label: t('settings.compaction.transcriptionOff')}, ...audioOptions.value],
+    () => [{value: '', label: t('settings.compaction.transcriptionOff')},
+      ...providerGroupedOptions(transcriptionModels.value, model => String(model.id ?? ''))],
   );
   const transcriptionDisabled = computed(() => !store.loaded || loading.value
     || store.savingKeys.has('transcriptionModelId'));
@@ -270,7 +271,7 @@ export function useCompactionTab() {
     imageLimitDraft, chooseImage, saveImageLimit,
     speechSelectedId, speechOptions, speechDisabled, speechUnavailable, speechSaveError, chooseSpeech,
     transcriptionSelectedId, transcriptionOptions, transcriptionDisabled, transcriptionUnavailable,
-    transcriptionSaveError, chooseTranscription, audioModelsEmpty,
+    transcriptionSaveError, chooseTranscription, audioModelsMissing,
     params, loading, loadError, paramsError, saveError, load,
   };
 }

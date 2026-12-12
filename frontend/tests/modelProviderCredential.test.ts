@@ -3,6 +3,7 @@ import test from 'node:test';
 import {ModelAPI, ProviderAPI} from '../src/services/api';
 import {useModelsTab} from '../src/views/settings/tabs/useModelsTab';
 import {t as translate} from '../src/i18n';
+import {modelIdentity} from '../src/utils/modelCapabilities';
 
 test.beforeEach(t => {
   t.mock.method(ModelAPI, 'catalog', async () => ({ code: 1, data: [] }));
@@ -23,9 +24,9 @@ test('新增默认使用提供方密钥，保存显式来源且不回传密钥�
   state.modelForm.value.modelName = 'model';
   state.modelForm.value.apiKey = 'must-not-send';
   await state.saveModelForm();
-  // provider 是模型的高级选项（ModelAdvancedOptions 可编辑），载荷里必须原样回传
+  // capability 是模型的高级选项（ModelAdvancedOptions 可编辑），载荷里必须原样回传
   assert.deepEqual(writes, [{ modelName: 'model', baseUrl: 'https://provider.invalid/v1/chat/completions', vision: false,
-    provider: '', apiKey: undefined, providerConfigId: '9007199254740993', useProvider: true }]);
+    capability: 'CHAT', apiKey: undefined, providerConfigId: '9007199254740993', useProvider: true }]);
 });
 
 test('编辑读取后端来源，关闭时显式提交 false 与独立密钥', async t => {
@@ -40,7 +41,7 @@ test('编辑读取后端来源，关闭时显式提交 false 与独立密钥', a
   state.modelForm.value.apiKey = 'own-key';
   await state.saveModelForm();
   assert.deepEqual(writes, [{ id: '12', modelName: 'model', baseUrl: 'https://provider.invalid',
-    provider: '', providerConfigId: '10', vision: false, useProvider: false, apiKey: 'own-key' }]);
+    capability: 'CHAT', providerConfigId: '10', vision: false, useProvider: false, apiKey: 'own-key' }]);
   state.startEditModel({ id: '13', vision: false, useProvider: false });
   assert.equal(state.modelForm.value.useProvider, false);
 });
@@ -73,6 +74,18 @@ test('未选提供方时明确提示，解除归属必须提交 0', async t => {
   state.modelForm.value.apiKey = 'own-key';
   await state.saveModelForm();
   assert.equal((writes[0] as { providerConfigId: number }).providerConfigId, 0);
+});
+
+test('批量添加按名字加用途判已存在，同名不同用途不算重复', async t => {
+  const state = useModelsTab(() => {});
+  state.catalogGroups.value = [{ providerConfigId: '10', models: [
+    { id: '1', modelName: 'gpt-4o', capability: 'CHAT' },
+    // 旧数据只有框架 provider 名，按它回填成语音合成
+    { id: '2', modelName: 'gpt-4o', provider: 'default-audio-model' },
+  ] }];
+  state.startBatchModels('10');
+  assert.deepEqual(state.batchExistingKeys.value, [modelIdentity('gpt-4o', 'CHAT'), modelIdentity('gpt-4o', 'AUDIO_SPEECH')]);
+  assert.ok(!state.batchExistingKeys.value.includes(modelIdentity('gpt-4o', 'AUDIO_TRANSCRIPTION')));
 });
 
 test('模型发现按来源提交提供方标识，不混入独立密钥', async t => {

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.dp.model.application.command.ModelConfigCommand;
 import com.summit.dp.model.application.service.ModelServiceImpl;
 import com.summit.dp.model.application.vo.RuntimeModel;
+import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.model.domain.model.ModelConfig;
 import com.summit.dp.model.domain.repo.ModelConfigRepository;
 import com.summit.dp.provider.application.service.ProviderConfigService;
@@ -23,7 +24,7 @@ import static org.mockito.Mockito.*;
 class ModelApiKeyTest {
     @Test void imageInvocationModeIsSavedAndDoesNotReuseImageGenerationForCompaction() {
         service.add(new ModelConfigCommand(null, "image-name", "https://example.invalid", "key", false,
-                null, false, "default-image-model"));
+                null, false, ModelCapability.IMAGE));
         ArgumentCaptor<ModelConfig> saved = ArgumentCaptor.forClass(ModelConfig.class);
         verify(repository).save(saved.capture());
         assertEquals("default-image-model", saved.getValue().getProvider());
@@ -32,7 +33,7 @@ class ModelApiKeyTest {
         assertEquals("default-image-model", runtime.config().getProvider());
         assertFalse(runtime.config().isReuseModelForCompaction());
         assertEquals(Duration.ofMinutes(5), runtime.config().getTimeout());
-        service.update(new ModelConfigCommand(1L, null, null, null, null, null, null, ""));
+        service.update(new ModelConfigCommand(1L, null, null, null, null, null, null, ModelCapability.CHAT));
         assertNull(saved.getValue().getProvider());
     }
     private final ModelConfigRepository repository = mock(ModelConfigRepository.class);

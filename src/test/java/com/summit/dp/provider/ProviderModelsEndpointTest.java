@@ -26,7 +26,7 @@ class ProviderModelsEndpointTest {
         ProviderModelDiscoveryService discovery = mock(ProviderModelDiscoveryService.class);
         BatchModelService batch = mock(BatchModelService.class);
         when(discovery.discover(id, null, null)).thenReturn(List.of(new RemoteModelVO("custom-model")));
-        when(batch.add(new BatchModelCommand(id, List.of("custom-model"), false)))
+        when(batch.add(new BatchModelCommand(id, List.of("custom-model"), false, null)))
                 .thenReturn(new BatchModelResult(1, List.of()));
         MockMvc mvc = MockMvcBuilders.standaloneSetup(new ProviderModelsController(discovery), new BatchModelController(batch)).build();
         mvc.perform(post("/provider/models/discover").contentType(MediaType.APPLICATION_JSON)
@@ -35,6 +35,6 @@ class ProviderModelsEndpointTest {
         mvc.perform(post("/model/batch/add").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"providerConfigId\":\"9007199254740993\",\"modelNames\":[\"custom-model\"],\"vision\":false}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.addedCount").value(1));
-        verify(batch).add(new BatchModelCommand(id, List.of("custom-model"), false));
+        verify(batch).add(new BatchModelCommand(id, List.of("custom-model"), false, null));
     }
 }

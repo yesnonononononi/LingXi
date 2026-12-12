@@ -1,4 +1,5 @@
 import type {ResponseMetrics, TokenInfo} from './Event';
+import type {ModelCapability} from '../utils/modelCapabilities';
 import type {ResponsePosition} from '../utils/responseOrder';
 import type {TurnFileChangeVO, TurnViewVO} from './block';
 
@@ -434,8 +435,10 @@ export interface ModelConfigVO {
   apiKey?: string;
   /** 密钥是否已配置（三态展示：已配置 / 未配置） */
   credentialConfigured?: boolean;
-  /** 模型提供方标识（如 DEEPSEEK / OPENAI / CUSTOM）；后端 ModelConfigVO 已下发该字段 */
+  /** 模型提供方标识（框架 provider 名，由用途推导）；用途判断请用 capability */
   provider?: string;
+  /** 接口用途：文本 / 生图 / 语音合成 / 语音转写；与模型名一起构成模型行的身份 */
+  capability?: ModelCapability;
   /** 所属提供方 ID；空表示未归属，提供方删除后仍保留原 ID。 */
   providerConfigId?: string | number | null;
   /** 聚合自 provider_config 的展示名/图标，分组与徽章都用它 */
@@ -986,7 +989,8 @@ export interface PageResult<T> {
 
 /** 模型配置读写载荷 (对齐后端 ModelConfigRequest) */
 export interface ModelConfigPayload {
-  provider?: string;
+  /** 接口用途；后端按它推导框架 provider 名 */
+  capability?: ModelCapability;
   /** 开启后实时使用提供方密钥，模型不保存副本。 */
   useProvider?: boolean;
   vision: boolean;

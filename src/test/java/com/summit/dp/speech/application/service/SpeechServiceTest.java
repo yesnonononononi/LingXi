@@ -10,7 +10,10 @@ import com.summit.core.model.audio.AudioGenerationOptions;
 import com.summit.core.model.audio.AudioModel;
 import com.summit.core.model.audio.Transcription;
 import com.summit.core.model.audio.TranscriptionOptions;
+import com.summit.ddd.application.vo.Result;
 import com.summit.dp.model.application.service.ModelService;
+import com.summit.dp.model.application.vo.ModelConfigVO;
+import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.speech.application.vo.SpeechAudioVO;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
@@ -55,11 +58,18 @@ class SpeechServiceTest {
     @BeforeEach
     void configure() {
         when(settings.current()).thenReturn(Optional.of(current));
+        when(models.findById(SPEECH_MODEL_ID)).thenReturn(Result.success(modelOf(SPEECH_MODEL_ID, ModelCapability.AUDIO_SPEECH)));
+        when(models.findById(TRANSCRIPTION_MODEL_ID))
+                .thenReturn(Result.success(modelOf(TRANSCRIPTION_MODEL_ID, ModelCapability.AUDIO_TRANSCRIPTION)));
         when(models.runtimeConfig(eq(SPEECH_MODEL_ID), any()))
                 .thenReturn(ModelConfig.builder().provider("default-audio-model").build());
         when(models.runtimeConfig(eq(TRANSCRIPTION_MODEL_ID), any()))
                 .thenReturn(ModelConfig.builder().provider("default-audio-model").build());
         when(providers.create(any())).thenReturn(audioModel);
+    }
+
+    private static ModelConfigVO modelOf(Long id, ModelCapability capability) {
+        return ModelConfigVO.builder().id(id).capability(capability).build();
     }
 
     @Test
@@ -80,14 +90,18 @@ class SpeechServiceTest {
     }
 
     @Test
-    void missingSelectionAndNonAudioModelAreReportedBeforeAnyCall() {
+    void missingSelectionAndWrongPurposesAreReportedBeforeAnyCall() {
         when(settings.current()).thenReturn(Optional.of(SettingsView.builder().build()));
         assertThrows(ClientException.class, () -> service.synthesize("hi"));
 
+        // 朗读只收「语音合成」行：拿一条文本行或转写行都要在调用前就被拦下
         when(settings.current()).thenReturn(Optional.of(current));
-        when(models.runtimeConfig(eq(SPEECH_MODEL_ID), any()))
-                .thenReturn(ModelConfig.builder().provider("default").build());
+        when(models.findById(SPEECH_MODEL_ID)).thenReturn(Result.success(modelOf(SPEECH_MODEL_ID, ModelCapability.CHAT)));
         assertThrows(ClientException.class, () -> service.synthesize("hi"));
+        MockMultipartFile file = new MockMultipartFile("file", "a.webm", "audio/webm", new byte[]{1});
+        when(models.findById(TRANSCRIPTION_MODEL_ID))
+                .thenReturn(Result.success(modelOf(TRANSCRIPTION_MODEL_ID, ModelCapability.AUDIO_SPEECH)));
+        assertThrows(ClientException.class, () -> service.transcribe(file));
         verifyNoInteractions(providers);
     }
 
