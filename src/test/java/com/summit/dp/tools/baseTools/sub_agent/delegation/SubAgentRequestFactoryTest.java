@@ -14,7 +14,7 @@ import com.summit.core.conversation.api.ToolCallRequest;
 import com.summit.core.conversation.event.ContextEventPublisher;
 import com.summit.core.conversation.event.RuntimeEventPublisher;
 import com.summit.core.conversation.message.*;
-import com.summit.core.model.DefaultModelProviderNames;
+import com.summit.core.model.ModelProtocol;
 import com.summit.core.model.chat.ChatModel;
 import com.summit.core.runtime.RuntimeEnvironment;
 import com.summit.core.runtime.loop.ContextUsageReporter;
@@ -28,6 +28,7 @@ import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.execution.RuntimeConfigurationTestSupport;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.RuntimeModel;
+import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.team.application.vo.TeamVO;
 import com.summit.dp.tools.ToolListProcessorTestSupport;
 import com.summit.dp.tools.application.port.ToolCatalog;
@@ -518,9 +519,11 @@ class SubAgentRequestFactoryTest {
     void mediaModelCannotBeTheChildBaseModel() {
         stubModel();
         AgentVO member = agent(6L, "架构师", "你是架构师");
-        for (String provider : List.of(DefaultModelProviderNames.DEFAULT_IMAGE, DefaultModelProviderNames.DEFAULT_AUDIO)) {
+        for (ModelCapability capability : List.of(ModelCapability.IMAGE, ModelCapability.AUDIO_SPEECH)) {
             when(modelService.resolveRuntimeConfig(anyLong(), any()))
-                    .thenReturn(new RuntimeModel(ModelConfig.builder().modelName("media").provider(provider).build(), false));
+                    .thenReturn(new RuntimeModel(
+                            ModelConfig.builder().modelName("media").protocol(ModelProtocol.OPENAI).build(),
+                            false, capability));
             com.summit.dp.shared.exception.ClientException error =
                     org.junit.jupiter.api.Assertions.assertThrows(com.summit.dp.shared.exception.ClientException.class,
                             () -> build(member, buildTeam(member), parentToolExecution(), List.of()));

@@ -1,5 +1,6 @@
 package com.summit.dp.provider.application.service.impl;
 
+import com.summit.core.model.ModelProtocol;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.provider.application.command.ProviderConfigCommand;
 import com.summit.dp.provider.application.service.ProviderConfigService;
@@ -79,6 +80,12 @@ public class ProviderConfigServiceImpl implements ProviderConfigService {
     }
 
     @Override
+    public Optional<ProviderConfigVO> findView(Long id) {
+        if (id == null) return Optional.empty();
+        return repository.findById(id).map(this::toVo);
+    }
+
+    @Override
     public Optional<String> findApiKey(Long id) {
         if (id == null) return Optional.empty();
         return repository.findById(id).map(ProviderConfig::getApiKey);
@@ -91,6 +98,7 @@ public class ProviderConfigServiceImpl implements ProviderConfigService {
                 .icon(config.getIcon())
                 .baseUrl(config.getBaseUrl())
                 .chatEndpoint(config.chatEndpoint())
+                .messagesEndpoint(config.chatEndpoint(ModelProtocol.ANTHROPIC))
                 .apiKey(config.getMaskedApiKey())
                 .sortOrder(config.getSortOrder())
                 .credentialConfigured(config.getApiKey() != null && !config.getApiKey().isBlank())

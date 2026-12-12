@@ -6,7 +6,7 @@ import {ModelAPI, ProviderAPI} from '../../services/api';
 import {useTheme} from '../../composables/useTheme';
 import {useConfirm} from '../../composables/useConfirm';
 import type {ModelConfigPayload, OpenAIModelItem, ProviderConfigVO} from '../../types/chat';
-import {modelCapabilityOf, type ModelCapability} from '../../utils/modelCapabilities';
+import {modelCapabilityOf, modelProtocolOf, type ModelCapability, type ModelProtocol} from '../../utils/modelCapabilities';
 import ModelAdvancedOptions from '../../components/model/ModelAdvancedOptions.vue';
 import SettingsSelect from '../../components/common/SettingsSelect.vue';
 import LxSkeleton from '../../components/common/LxSkeleton.vue';
@@ -26,12 +26,23 @@ const modelId = computed(() => String(route.params.id ?? ''));
 const isEdit = computed(() => modelId.value !== '');
 
 const emptyForm = () => ({ modelName: '', baseUrl: '', apiKey: '', vision: false, capability: 'CHAT' as ModelCapability,
-  useProvider: true, providerConfigId: '' as string | number });
+  protocol: 'OPENAI' as ModelProtocol, useProvider: true, followProviderEndpoint: false,
+  providerConfigId: '' as string | number });
 const form = ref(emptyForm());
 const providers = ref<ProviderConfigVO[]>([]);
+const selectedProvider = computed(() =>
+  providers.value.find(item => String(item.id) === String(form.value.providerConfigId)) ?? null);
+/** 跟随时展示解析结果：地址输入框禁用，改用占位显示真实会请求的端点。 */
+const followedEndpoint = computed(() => (form.value.protocol === 'ANTHROPIC'
+  ? selectedProvider.value?.messagesEndpoint
+  : selectedProvider.value?.chatEndpoint) ?? '');
 const handleProviderChange = () => {
-  const provider = providers.value.find(item => String(item.id) === String(form.value.providerConfigId));
-  if (!form.value.baseUrl.trim()) form.value.baseUrl = provider?.chatEndpoint ?? '';
+  if (!form.value.providerConfigId) {
+    form.value.followProviderEndpoint = false;
+    return;
+  }
+  // 还没写过端点就默认跟随提供商，先不弄一份副本；写过就是用户自己的覆盖。
+  if (!form.value.baseUrl.trim()) form.value.followProviderEndpoint = true;
 };
 
 /**
@@ -85,7 +96,10 @@ const loadDetail = async () => {
       form.value = {
         vision: res.data.vision,
         capability: modelCapabilityOf(res.data),
+        protocol: modelProtocolOf(res.data),
         useProvider: res.data.useProvider,
+        // 跟随时后端返回的是解析结果，只用于展示；提交时空串重新表达「跟随」。
+        followProviderEndpoint: res.data.followProviderEndpoint ?? !res.data.baseUrl,
         providerConfigId: res.data.providerConfigId ?? '',
         modelName: res.data.modelName ?? '',
         baseUrl: res.data.baseUrl ?? '',
@@ -105,9 +119,23 @@ const loadDetail = async () => {
 
 watch(modelId, loadDetail, { immediate: true });
 
+// 切到跟随时丢掉手填副本：输入框禁用，展示交给提供商解析结果。
+watch(() => form.value.followProviderEndpoint, follow => {
+  if (follow) form.value.baseUrl = '';
+});
+
 const validate = () => {
-  if (!form.value.modelName.trim() || !form.value.baseUrl.trim()) {
-        formError.value = t('model.requiredNameUrl');
+  if (!form.value.modelName.trim()) {
+        formError.value = t('settings.models.errNameRequired');
+    return false;
+  }
+  if (!form.value.followProviderEndpoint && !form.value.baseUrl.trim()) {
+        formError.value = t('model.endpointRequired');
+    return false;
+  }
+  // 端点跟随提供商时必须有提供商可跟。
+  if (form.value.followProviderEndpoint && !form.value.providerConfigId) {
+    formError.value = t('settings.models.errProviderRequired');
     return false;
   }
   // 独立密钥编辑留空时保留原值，提供方密钥始终由后端读取。
@@ -132,10 +160,13 @@ const submit = async () => {
     const payload: ModelConfigPayload = {
       vision: form.value.vision,
       capability: form.value.capability,
+      // 生图与语音只有 OpenAI 兼容一套，对话才需要选协议。
+      protocol: form.value.capability === 'CHAT' ? form.value.protocol : 'OPENAI',
       useProvider: form.value.useProvider,
       providerConfigId: form.value.providerConfigId || 0,
       modelName: form.value.modelName.trim(),
-      baseUrl: form.value.baseUrl.trim()
+      // 跟随提供商时传空串：后端把空端点归一为「不存副本」，并即时校验能解析出端点。
+      baseUrl: form.value.followProviderEndpoint ? '' : form.value.baseUrl.trim()
     };
     if (key && !form.value.useProvider) payload.apiKey = key;
     const res = isEdit.value
@@ -397,8 +428,21 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <div class='space-y-1.5'>
-            <label :class='labelClass'>{{ t("settings.models.endpointLabel") }} <span class='text-lx-danger'>*</span></label>
-            <LxInput v-model='form.baseUrl' class='w-full' :placeholder='t("model.baseUrlPlaceholder")' />
+            <label :class='labelClass'>{{ t("settings.models.endpointLabel") }} <span v-if='!form.followProviderEndpoint' class='text-lx-danger'>*</span></label>
+            <label class='flex items-start gap-2 text-xs'>
+              <input v-model='form.followProviderEndpoint' :disabled='!form.providerConfigId' data-testid='model-follow-endpoint' type='checkbox' />
+              <span>{{ t('settings.models.useProviderEndpointLabel') }}
+                <span class='block mt-1 opacity-60'>{{ t('settings.models.useProviderEndpointHelp') }}</span>
+              </span>
+            </label>
+            <LxInput
+              v-model='form.baseUrl'
+              :disabled='form.followProviderEndpoint'
+              class='w-full'
+              :placeholder='form.followProviderEndpoint
+                ? (followedEndpoint || t("settings.models.useProviderEndpointPlaceholder"))
+                : t("model.baseUrlPlaceholder")'
+            />
           </div>
           <div class='space-y-1.5'>
             <div class='flex items-center justify-between gap-2'>
@@ -436,7 +480,8 @@ onBeforeUnmount(() => {
             >{{ clearing ? t('model.clearing') : t('model.clearKey') }}</button>
           </div>
 
-          <ModelAdvancedOptions v-model:vision="form.vision" v-model:capability="form.capability" :is-dark="isDark" />
+          <ModelAdvancedOptions v-model:vision="form.vision" v-model:capability="form.capability"
+            v-model:protocol="form.protocol" :is-dark="isDark" />
           <p v-if='formError' class='text-lx-fs-sm text-lx-danger'>{{ formError }}</p>
 
                     <div class='flex justify-end gap-2 pt-2'>

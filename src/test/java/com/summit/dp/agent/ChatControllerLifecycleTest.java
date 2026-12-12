@@ -15,7 +15,7 @@ import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.TokenUsageEntity;
 import com.summit.core.conversation.message.UserMessageEntity;
-import com.summit.core.model.DefaultModelProviderNames;
+import com.summit.core.model.ModelProtocol;
 import com.summit.core.model.RequestModelInvokerFactory;
 import com.summit.core.model.streaming.StreamingChatModel;
 import com.summit.core.runtime.loop.suspension.ExecutionInterruptedException;
@@ -148,14 +148,14 @@ class ChatControllerLifecycleTest {
             // 模型侧改用框架自有实现：LangChain4j 适配器（StreamingChatModelAdapter）已退役。
             // 其余断言（请求次数、终态、token、事件）沿用原样，这段只换模型构造。
             StreamingChatModel model = new DefaultChatModel(ModelConfig.builder()
-                    .provider(DefaultModelProviderNames.DEFAULT_STREAMING)
+                    .protocol(ModelProtocol.OPENAI)
                     .baseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/v1")
                     .apiKey("test").modelName("controlled-model").timeout(Duration.ofSeconds(3)).build(),
                     new ModelChatResolver(new RequestBodyFactory(new MessageSerializer(mapper), mapper), mapper,
                             new ResponseSerializer()),
                     HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build());
             when(modelFactory.select(any(ModelConfig.class))).thenReturn(new RequestModelInvokerFactory.Selection(
-                    "default-streaming", new DefaultStreamingModelInvoker(model), true));
+                    new DefaultStreamingModelInvoker(model), true));
             Long sessionId = sessions.ensureDraft("流式重试闭环验证", null, null).getData().getId();
             Long turnId = Long.valueOf(accept(sessionId, "遇到短暂故障后继续").path("turnId").asText());
             waitForState(sessionId, 3);
@@ -200,9 +200,9 @@ class ChatControllerLifecycleTest {
                 .modelId(7L).maxTokens(64000).reasoningEffort("low").teamSize(10).build();
         when(settings.current()).thenReturn(Optional.of(view));
         when(models.resolveRuntimeConfig(any(), any())).thenReturn(new RuntimeModel(ModelConfig.builder().modelName("controlled-model")
-                .baseUrl("https://example.invalid").apiKey("controlled-key").provider("default").build(), false));
+                .baseUrl("https://example.invalid").apiKey("controlled-key").protocol(ModelProtocol.OPENAI).build(), false));
         when(modelFactory.select(any(ModelConfig.class))).thenReturn(new RequestModelInvokerFactory.Selection(
-                "default", new DefaultChatModelInvoker(this::invoke), false));
+                new DefaultChatModelInvoker(this::invoke), false));
     }
 
     private ChatResponseEntity invoke(ChatRequestEntity request) {

@@ -8,7 +8,6 @@ import com.summit.core.conf.ModelConfig;
 import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.core.conversation.message.TokenUsageEntity;
-import com.summit.core.model.DefaultModelProviderNames;
 import com.summit.core.model.ModelProviderRegistry;
 import com.summit.core.model.image.ImageGenerationOptions;
 import com.summit.core.model.image.ImageModel;
@@ -56,7 +55,7 @@ class GenerateImageToolExecutorTest {
 
     private GenerateImageToolExecutor executor() throws Exception {
         when(models.runtimeConfig(eq(9L), isNull())).thenReturn(ModelConfig.builder()
-                .provider(DefaultModelProviderNames.DEFAULT_IMAGE).modelName("image-test").maxRetries(5).build());
+                .modelName("image-test").maxRetries(5).build());
         when(providers.create(any())).thenReturn(imageModel);
         when(imageModel.generate(anyString(), any(ImageGenerationOptions.class))).thenReturn(ChatResponseEntity.builder()
                 .aiMessageEntity(AiMessageEntity.builder().attachments(GeneratedAttachments.ofImages(List.of(Image.from(Base64.getEncoder().encodeToString(png()))))).build())
@@ -170,7 +169,7 @@ class GenerateImageToolExecutorTest {
         server.start();
         try {
             when(models.runtimeConfig(eq(9L), isNull())).thenReturn(ModelConfig.builder()
-                    .provider(DefaultModelProviderNames.DEFAULT_IMAGE).modelName("gpt-image-1")
+                    .modelName("gpt-image-1")
                     .baseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/v1").apiKey("test-key").build());
             when(providers.create(any())).thenAnswer(invocation -> imageModelOf(invocation.getArgument(0)));
             ToolExecution call = call("unsupported.png");

@@ -5,40 +5,29 @@ import com.summit.core.conversation.api.ChatRequestEntity;
 import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.message.SystemMessageEntity;
 import com.summit.core.conversation.message.UserMessageEntity;
-import com.summit.core.model.DefaultModelProviderNames;
 import com.summit.core.model.ModelProviderRegistry;
-import com.summit.core.model.ModelProviderRouting;
 import com.summit.core.model.chat.ChatModel;
 import com.summit.dp.model.application.service.ModelChatGateway;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
-import java.util.Map;
 
 /**
  * 从框架的 chat provider 注册表造同步模型。
  *
- * <p>流式连接名必须在这里归一化：注册表按名字索引，chat 通道里没有 {@code *-streaming}
- * 这些名字，不换名会落到流式通道被误判成「不支持同步调用」，而底层本来就在同一实现上。</p>
+ * <p>注册表按线路协议索引，配置自带协议即可取到实现：以前这里要把 {@code *-streaming} 换回同步名，
+ * 那是「注册表按名字索引」的副产物，协议口径落地后不再需要。</p>
  */
 @Component
 @RequiredArgsConstructor
 public class RegistryModelChatGateway implements ModelChatGateway {
 
-    /** 流式连接名到同步连接名的映射，与框架 provider 注册名保持一致。 */
-    private static final Map<String, String> SYNC_PROVIDERS = Map.of(
-            DefaultModelProviderNames.DEFAULT_STREAMING, DefaultModelProviderNames.DEFAULT,
-            DefaultModelProviderNames.NET_STREAMING, DefaultModelProviderNames.NET_CHAT,
-            DefaultModelProviderNames.ANTHROPIC_STREAMING, DefaultModelProviderNames.ANTHROPIC);
-
     private final ModelProviderRegistry<ChatModel> chatModels;
 
     @Override
     public ChatModel resolve(ModelConfig config) {
-        // 调用方可能传共享配置（如 compact 模型配置），复制后再改 provider。
-        String provider = toSyncProvider(config.getProvider(), config.getModelName());
-        return chatModels.create(config.toBuilder().provider(provider).build());
+        return chatModels.create(config);
     }
 
     @Override
@@ -50,11 +39,5 @@ public class RegistryModelChatGateway implements ModelChatGateway {
                 .tools(List.of())
                 .build();
         return resolve(config).chat(request);
-    }
-
-    /** 显式 provider 优先，缺失时按模型名推断协议，再把流式名换成同步名。 */
-    private static String toSyncProvider(String provider, String modelName) {
-        String resolved = ModelProviderRouting.chatProvider(provider, modelName, false);
-        return SYNC_PROVIDERS.getOrDefault(resolved, resolved);
     }
 }

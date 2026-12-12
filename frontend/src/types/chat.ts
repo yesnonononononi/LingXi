@@ -1,5 +1,5 @@
 import type {ResponseMetrics, TokenInfo} from './Event';
-import type {ModelCapability} from '../utils/modelCapabilities';
+import type {ModelCapability, ModelProtocol} from '../utils/modelCapabilities';
 import type {ResponsePosition} from '../utils/responseOrder';
 import type {TurnFileChangeVO, TurnViewVO} from './block';
 
@@ -430,15 +430,20 @@ export interface ModelConfigVO {
   vision: boolean;
   id?: number | string;
   modelName?: string;
-  baseUrl?: string;
+  /** 实际请求地址：跟随提供商时为按当前配置解析出的结果，不是模型上的副本 */
+  baseUrl?: string | null;
+  /** 端点是否跟随提供商实时解析（模型未保存副本） */
+  followProviderEndpoint?: boolean;
   /** 前 20% + *** + 后 20% 的只读展示值，不可作为新密钥提交 */
   apiKey?: string;
   /** 密钥是否已配置（三态展示：已配置 / 未配置） */
   credentialConfigured?: boolean;
-  /** 模型提供方标识（框架 provider 名，由用途推导）；用途判断请用 capability */
+  /** 旧记录里的框架 provider 名，只用于回填用途；路由按 protocol 走 */
   provider?: string;
   /** 接口用途：文本 / 生图 / 语音合成 / 语音转写；与模型名一起构成模型行的身份 */
   capability?: ModelCapability;
+  /** 线路协议：决定框架用哪套实现发请求，空按 OpenAI 兼容处理 */
+  protocol?: ModelProtocol | null;
   /** 所属提供方 ID；空表示未归属，提供方删除后仍保留原 ID。 */
   providerConfigId?: string | number | null;
   /** 聚合自 provider_config 的展示名/图标，分组与徽章都用它 */
@@ -459,6 +464,8 @@ export interface ProviderConfigVO {
   baseUrl?: string | null;
   /** 该提供商下对话模型的默认完整端点，建模型时用作默认值 */
   chatEndpoint?: string | null;
+  /** 同一基础地址下的 Anthropic Messages 端点：协议不同路径不同 */
+  messagesEndpoint?: string | null;
   /** 掩码展示值，不可作为新密钥提交 */
   apiKey?: string | null;
   sortOrder?: number | null;
@@ -989,13 +996,16 @@ export interface PageResult<T> {
 
 /** 模型配置读写载荷 (对齐后端 ModelConfigRequest) */
 export interface ModelConfigPayload {
-  /** 接口用途；后端按它推导框架 provider 名 */
+  /** 接口用途；与模型名一起构成模型行的身份 */
   capability?: ModelCapability;
+  /** 线路协议：生图与语音只有 OpenAI 兼容一套，对话可选两种 */
+  protocol?: ModelProtocol;
   /** 开启后实时使用提供方密钥，模型不保存副本。 */
   useProvider?: boolean;
   vision: boolean;
   id?: number | string;
   modelName: string;
+  /** 完整请求地址；留空表示跟随提供商，由提供商当前配置实时解析 */
   baseUrl: string;
   /**
    * 三态语义（§6-6）：带值 = 新增/替换密钥；**留空（不传）= 保留已有密钥**。

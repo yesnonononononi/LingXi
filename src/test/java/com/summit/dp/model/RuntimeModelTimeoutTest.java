@@ -1,8 +1,10 @@
 package com.summit.dp.model;
 
+import com.summit.core.model.ModelProtocol;
 import com.summit.dp.model.application.service.ModelServiceImpl;
 import com.summit.dp.model.application.vo.PromptCacheOptions;
 import com.summit.dp.model.application.vo.RuntimeModel;
+import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.model.domain.model.ModelConfig;
 import com.summit.dp.model.domain.repo.ModelConfigRepository;
 import com.summit.dp.provider.application.service.ProviderConfigService;
@@ -75,30 +77,32 @@ class RuntimeModelTimeoutTest {
         // 覆盖「设置里没有压缩模型」的直建路径：返回非空且流式跟随设置，
         // 防止该类变异悄悄改成返回 null。
         SettingsView streamOff = SettingsView.builder().teamSize(10).streamChat(false).build();
-        RuntimeModel off = RuntimeModel.create("https://example.invalid/v1", "k", "m", null, false,
-                streamOff, Duration.ofSeconds(30));
+        RuntimeModel off = RuntimeModel.create("https://example.invalid/v1", "k", "m", ModelProtocol.OPENAI,
+                ModelCapability.CHAT, false, streamOff, Duration.ofSeconds(30), null, null);
         assertFalse(off.config().isStream());
         assertTrue(off.config().isReturnThinking());
         assertNull(off.config().getCompactModel());
 
         SettingsView streamOn = SettingsView.builder().teamSize(10).streamChat(true).build();
-        assertTrue(RuntimeModel.create("https://example.invalid/v1", "k", "m", null, false,
-                streamOn, Duration.ofSeconds(30)).config().isStream());
+        assertTrue(RuntimeModel.create("https://example.invalid/v1", "k", "m", ModelProtocol.OPENAI,
+                ModelCapability.CHAT, false, streamOn, Duration.ofSeconds(30), null, null).config().isStream());
     }
 
     @Test
     void promptCacheOptionsReachTheRequestLevelModelConfig() {
         // 框架只在请求级配置带 anthropicOptions 时打 cache_control；进程内构造也必须带上。
-        RuntimeModel direct = RuntimeModel.create("https://example.invalid/v1", "k", "claude-sonnet-4-6", null,
-                false, null, Duration.ofSeconds(30), null, new PromptCacheOptions(true, "1h", true));
+        RuntimeModel direct = RuntimeModel.create("https://example.invalid/v1", "k", "claude-sonnet-4-6",
+                ModelProtocol.ANTHROPIC, ModelCapability.CHAT, false, null, Duration.ofSeconds(30), null,
+                new PromptCacheOptions(true, "1h", true));
         assertNotNull(direct.config().getAnthropicOptions(), "请求级配置缺 anthropicOptions 时不会发 cache_control");
         assertTrue(direct.config().getAnthropicOptions().promptCache());
         assertEquals("1h", direct.config().getAnthropicOptions().promptCacheTtl());
         assertTrue(direct.config().getAnthropicOptions().promptCacheConversation());
         assertNull(direct.config().getAnthropicOptions().thinkingType(), "思考模式仍由框架按 reasoningEffort 推断");
 
-        assertNull(RuntimeModel.create("https://example.invalid/v1", "k", "m", null, false, null,
-                Duration.ofSeconds(30)).config().getAnthropicOptions(), "未声明缓存时不得凭空写入选项");
+        assertNull(RuntimeModel.create("https://example.invalid/v1", "k", "m", ModelProtocol.OPENAI,
+                ModelCapability.CHAT, false, null, Duration.ofSeconds(30), null, null).config().getAnthropicOptions(),
+                "未声明缓存时不得凭空写入选项");
     }
 
     @Test

@@ -7,7 +7,7 @@ package com.summit.dp.turn.domain.model;
  * 一处忘了带，事后只能翻运行配置版本去猜。思考档可为 {@code null}（该轮早于该字段落库）。</p>
  *
  * @param modelName       受理时业务解析出的模型名
- * @param modelProvider   受理时业务解析出的提供方
+ * @param modelProvider   受理时的提供方名；框架已不再声明 provider，新轮次为空
  * @param reasoningEffort 本轮思考强度档位（{@code off/low/medium/high/xhigh/max}）
  */
 public record TurnModelSnapshot(String modelName, String modelProvider, String reasoningEffort) {

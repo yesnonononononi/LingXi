@@ -6,15 +6,14 @@ import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.core.conversation.message.SystemMessageEntity;
 import com.summit.core.conversation.message.UserMessageEntity;
-import com.summit.core.model.DefaultModelProviderNames;
+import com.summit.core.exception.NoSuchModelProviderException;
+import com.summit.core.model.ModelProtocol;
 import com.summit.core.model.ModelProvider;
 import com.summit.core.model.ModelProviderRegistry;
 import com.summit.core.model.chat.ChatModel;
 import com.summit.dp.model.Infrastructure.model.RegistryModelChatGateway;
 import com.summit.dp.model.application.service.ModelChatGateway;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -22,27 +21,30 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
-/** 通用同步模型调用点：连接名归一化与无工具消息组装。 */
+/** 通用同步模型调用点：按线路协议取实现与无工具消息组装。 */
 class ModelChatGatewayTest {
 
     private final List<ModelConfig> created = new ArrayList<>();
+    private final List<ModelProtocol> builders = new ArrayList<>();
     private final AtomicReference<ChatRequestEntity> captured = new AtomicReference<>();
-    private final ModelProviderRegistry<ChatModel> chats = new ModelProviderRegistry<>();
     private final ModelChatGateway gateway;
 
     ModelChatGatewayTest() {
-        for (String name : List.of(DefaultModelProviderNames.DEFAULT, DefaultModelProviderNames.NET_CHAT,
-                DefaultModelProviderNames.ANTHROPIC, DefaultModelProviderNames.DEFAULT_COMPACT)) {
-            chats.register(new ModelProvider<>() {
+        List<ModelProvider<ChatModel>> providers = new ArrayList<>();
+        for (ModelProtocol protocol : List.of(ModelProtocol.OPENAI, ModelProtocol.ANTHROPIC)) {
+            providers.add(new ModelProvider<>() {
                 @Override
-                public String name() {
-                    return name;
+                public ModelProtocol protocol() {
+                    return protocol;
                 }
 
                 @Override
                 public ChatModel create(ModelConfig config) {
                     created.add(config);
+                    builders.add(protocol);
                     return request -> {
                         captured.set(request);
                         return ChatResponseEntity.builder()
@@ -51,40 +53,33 @@ class ModelChatGatewayTest {
                 }
             });
         }
-        this.gateway = new RegistryModelChatGateway(chats);
-    }
-
-    @ParameterizedTest
-    @CsvSource({
-            "default-streaming, default",
-            "net-streaming, net-chat",
-            "anthropic-streaming, anthropic",
-            "default-compact, default-compact"
-    })
-    void streamingConnectionNamesResolveToSynchronousProviders(String provider, String expected) {
-        gateway.resolve(ModelConfig.builder().provider(provider).modelName("text-model").build());
-        assertEquals(expected, created.getLast().getProvider());
+        this.gateway = new RegistryModelChatGateway(new ModelProviderRegistry<>(providers));
     }
 
     @Test
-    void missingProviderIsInferredFromTheModelName() {
-        gateway.resolve(ModelConfig.builder().modelName("claude-3-5-sonnet").build());
-        assertEquals(DefaultModelProviderNames.ANTHROPIC, created.getLast().getProvider());
-        gateway.resolve(ModelConfig.builder().modelName("gpt-4o").build());
-        assertEquals(DefaultModelProviderNames.DEFAULT, created.getLast().getProvider());
+    void eachProtocolResolvesToItsOwnImplementation() {
+        gateway.resolve(ModelConfig.builder().protocol(ModelProtocol.ANTHROPIC).modelName("claude-3-5-sonnet").build());
+        assertEquals(ModelProtocol.ANTHROPIC, builders.getLast());
+        gateway.resolve(ModelConfig.builder().protocol(ModelProtocol.OPENAI).modelName("gpt-4o").build());
+        assertEquals(ModelProtocol.OPENAI, builders.getLast());
     }
 
     @Test
-    void sharedConfigurationIsNotMutatedByNormalization() {
-        ModelConfig shared = ModelConfig.builder().provider("default-streaming").modelName("text-model").build();
+    void anUnstatedProtocolFailsInsteadOfGuessingFromTheModelName() {
+        assertThrows(NoSuchModelProviderException.class,
+                () -> gateway.resolve(ModelConfig.builder().modelName("claude-3-5-sonnet").build()));
+    }
+
+    @Test
+    void theCallerConfigurationReachesTheProviderUnchanged() {
+        ModelConfig shared = ModelConfig.builder().protocol(ModelProtocol.OPENAI).modelName("text-model").build();
         gateway.resolve(shared);
-        assertEquals("default-streaming", shared.getProvider());
-        assertEquals(DefaultModelProviderNames.DEFAULT, created.getLast().getProvider());
+        assertSame(shared, created.getLast());
     }
 
     @Test
     void chatSendsOnlySystemAndUserMessagesWithoutTools() {
-        ModelConfig config = ModelConfig.builder().provider("default").modelName("text-model").build();
+        ModelConfig config = ModelConfig.builder().protocol(ModelProtocol.OPENAI).modelName("text-model").build();
         ChatResponseEntity response = gateway.chat(config, "系统提示", "用户内容");
         assertEquals("模型输出", response.getAiMessageEntity().text());
         ChatRequestEntity request = captured.get();

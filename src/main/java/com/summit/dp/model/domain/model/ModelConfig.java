@@ -1,6 +1,7 @@
 package com.summit.dp.model.domain.model;
 
 
+import com.summit.core.model.ModelProtocol;
 import com.summit.dp.shared.exception.ClientException;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -22,17 +23,19 @@ public class ModelConfig {
     private boolean useProvider;
     /** 这一行为哪种请求服务；与模型名一起构成模型行的身份。 */
     private ModelCapability capability;
+    /** 线路协议：决定框架用哪套实现发这次请求，空表示 OpenAI 兼容。 */
+    private ModelProtocol protocol;
 
     public ModelConfig(Long id, String baseUrl, String apiKey, String modelName, String provider,
                        Long providerConfigId, boolean vision) {
         this(id, baseUrl, apiKey, modelName, provider, providerConfigId, vision, false,
-                ModelCapability.ofFrameworkProvider(provider));
+                ModelCapability.ofLegacyProvider(provider), null);
     }
 
     public ModelConfig(Long id, String baseUrl, String apiKey, String modelName, String provider,
                        Long providerConfigId, boolean vision, boolean useProvider) {
         this(id, baseUrl, apiKey, modelName, provider, providerConfigId, vision, useProvider,
-                ModelCapability.ofFrameworkProvider(provider));
+                ModelCapability.ofLegacyProvider(provider), null);
     }
 
     /** 兼容既有调用：未归属任何提供商预设。 */
@@ -45,9 +48,18 @@ public class ModelConfig {
         this.modelName = modelName.trim();
     }
 
+    /**
+     * 请求地址。留空表示跟随提供商：端点由提供商的当前配置实时解析，模型上不保存副本。
+     *
+     * <p>只有用户显式覆盖（代理、自带路径的网关）时才落值，此时提供商改地址不影响这条模型。</p>
+     */
     public void changeBaseUrl(String baseUrl) {
-        throwIf(baseUrl == null || baseUrl.isBlank(), "模型请求地址不能为空");
-        this.baseUrl = baseUrl.trim();
+        this.baseUrl = baseUrl == null || baseUrl.isBlank() ? null : baseUrl.trim();
+    }
+
+    /** 端点是否跟随提供商实时解析：模型未保存副本且归属了提供商。 */
+    public boolean isFollowingProviderEndpoint() {
+        return (baseUrl == null || baseUrl.isBlank()) && providerConfigId != null;
     }
 
     public void changeApiKey(String apiKey) {
@@ -58,23 +70,26 @@ public class ModelConfig {
         this.vision = vision;
     }
 
-    /** 调用协议显式保存，不能依赖模型名称猜测。 */
-    public void changeProvider(String provider) {
-        this.provider = provider == null || provider.isBlank() ? null : provider.trim();
-    }
-
     public void changeUseProvider(boolean useProvider) {
         this.useProvider = useProvider;
     }
 
     /**
-     * 用途与框架 provider 名同源：改用途即改 provider，两者不允许分叉。
-     *
-     * <p>用途为空视为文本模型，与旧数据回填结果一致。</p>
+     * 用途只描述这一行为哪种请求服务，不再牵连协议：生图与语音走 OpenAI 兼容线路，
+     * 对话则可能两种协议都支持，由 {@link #changeProtocol} 单独声明。
      */
     public void changeCapability(ModelCapability capability) {
         this.capability = capability == null ? ModelCapability.CHAT : capability;
-        this.provider = this.capability.frameworkProvider();
+    }
+
+    /** 线路协议显式保存，不从模型名称猜。 */
+    public void changeProtocol(ModelProtocol protocol) {
+        this.protocol = protocol;
+    }
+
+    /** 未声明时按 OpenAI 兼容处理：历史上除 Anthropic 之外的端点都是这一套。 */
+    public ModelProtocol getProtocol() {
+        return protocol == null ? ModelProtocol.OPENAI : protocol;
     }
 
     public ModelCapability getCapability() {

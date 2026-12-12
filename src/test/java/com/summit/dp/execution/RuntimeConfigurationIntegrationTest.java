@@ -9,6 +9,7 @@ import com.summit.core.agent.ExecutionState;
 import com.summit.core.conf.*;
 import com.summit.core.mcp.McpToolScope;
 import com.summit.core.mcp.ScopeMcpProvider;
+import com.summit.core.model.ModelProtocol;
 import com.summit.core.model.ModelProvider;
 import com.summit.core.model.ModelProviderRegistry;
 import com.summit.core.model.RequestModelInvokerFactory;
@@ -133,7 +134,7 @@ class RuntimeConfigurationIntegrationTest {
 
     @Test
     void compactionSelectionUsesTheFrozenRevisionAndKeepsItsCredentialsOutOfExecutionSnapshots() throws Exception {
-        ModelConfig reused = model("main-model-secret").toBuilder().provider("default-streaming")
+        ModelConfig reused = model("main-model-secret").toBuilder().protocol(ModelProtocol.OPENAI)
                 .reuseModelForCompaction(true).build();
         SensitiveDataSpec first = configurations.freezeModel(31L, reused);
         ModelConfig independent = reused.toBuilder().reuseModelForCompaction(false)
@@ -145,16 +146,13 @@ class RuntimeConfigurationIntegrationTest {
         assertEquals(independent, configurations.resolveModel(second.getId(), second.getVersion()));
 
         List<ModelConfig> selected = new ArrayList<>();
-        ModelProviderRegistry<ChatModel> providers = new ModelProviderRegistry<>();
-        for (String provider : List.of("default", "default-compact")) {
-            providers.register(new ModelProvider<>() {
-                public String name() { return provider; }
-                public ChatModel create(ModelConfig config) {
-                    selected.add(config);
-                    return request -> null;
-                }
-            });
-        }
+        ModelProviderRegistry<ChatModel> providers = new ModelProviderRegistry<>(List.of(new ModelProvider<>() {
+            public ModelProtocol protocol() { return ModelProtocol.OPENAI; }
+            public ChatModel create(ModelConfig config) {
+                selected.add(config);
+                return request -> null;
+            }
+        }));
         RequestCompactModelResolver resolver = new RequestCompactModelResolver(null,
                 ModelBehavior.of(ModelConfig.builder().maxTokens(32768).reasoningEffort("off").build()),
                 configurations::resolveModel, providers,
@@ -256,11 +254,10 @@ class RuntimeConfigurationIntegrationTest {
         configurations.freezeMcp(mcp(Map.of("Authorization", "changed")));
         AtomicInteger selected = new AtomicInteger();
         RequestModelInvokerFactory invokers = new RequestModelInvokerFactory() {
-            public Selection select(String provider) { throw new AssertionError("必须传入解析后的配置"); }
             public Selection select(ModelConfig config) {
                 assertEquals(model.toBuilder().maxRetries(0).build(), config);
                 selected.incrementAndGet();
-                return new Selection("test", command -> null, false);
+                return new Selection(command -> null, false);
             }
         };
         RuntimeFactory runtimes = (invoker, workspace, scope) -> execution -> execution;
@@ -360,7 +357,7 @@ class RuntimeConfigurationIntegrationTest {
     }
 
     private static ModelConfig model(String apiKey) {
-        return ModelConfig.builder().provider("test").apiKey(apiKey).baseUrl("https://example.invalid")
+        return ModelConfig.builder().protocol(ModelProtocol.OPENAI).apiKey(apiKey).baseUrl("https://example.invalid")
                 .modelName("model").timeout(Duration.ofMillis(1250)).maxTokens(1024).build();
     }
 

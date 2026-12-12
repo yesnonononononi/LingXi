@@ -8,7 +8,6 @@ import com.summit.core.conf.ModelConfig;
 import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.core.conversation.message.TokenUsageEntity;
-import com.summit.core.model.DefaultModelProviderNames;
 import com.summit.core.model.ModelProviderRegistry;
 import com.summit.core.model.image.ImageGenerationOptions;
 import com.summit.core.model.image.ImageModel;
@@ -87,7 +86,7 @@ class GenerateImageReferenceTest {
         });
         server.start();
         try {
-            ModelConfig config = ModelConfig.builder().provider(DefaultModelProviderNames.DEFAULT_IMAGE).modelName("image-test")
+            ModelConfig config = ModelConfig.builder().modelName("image-test")
                     .apiKey("local-test-key").baseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/v1")
                     .maxRetries(5).imageOptions(new ModelConfig.ImageOptions("low", "1024x1024", Map.of("X-Route", "edits"), 2)).build();
             when(models.runtimeConfig(eq(9L), isNull())).thenReturn(config);
@@ -127,7 +126,7 @@ class GenerateImageReferenceTest {
         Files.createDirectory(root.resolve("directory.png"));
         Files.write(outside.resolve("outside.png"), image("png", 3));
         when(models.runtimeConfig(eq(9L), isNull())).thenReturn(ModelConfig.builder()
-                .provider(DefaultModelProviderNames.DEFAULT_IMAGE).modelName("image-test").build());
+                .modelName("image-test").build());
         for (Object reference : List.of("", " ", 7, List.of("valid.png"), "missing.png", "directory.png", "fake.png", "broken.png",
                 "../outside.png", outside.resolve("outside.png").toString(), "https://example.com/ref.png", "data:image/png;base64,abc")) {
             ToolExecuteResult result = executor().execute(call(reference));
@@ -143,7 +142,7 @@ class GenerateImageReferenceTest {
     void rejectsInvalidReferenceArraysBeforeCreatingTheModel() throws Exception {
         Files.write(root.resolve("valid.png"), image("png", 3));
         when(models.runtimeConfig(eq(9L), isNull())).thenReturn(ModelConfig.builder()
-                .provider(DefaultModelProviderNames.DEFAULT_IMAGE).modelName("image-test").build());
+                .modelName("image-test").build());
         for (Map<String, Object> args : List.<Map<String, Object>>of(
                 Collections.singletonMap("reference_image_paths", null),
                 Map.of("reference_image_paths", "valid.png"),
@@ -170,7 +169,7 @@ class GenerateImageReferenceTest {
         ByteBuffer.wrap(pixelBomb).putInt(29, (int) checksum.getValue());
         Files.write(root.resolve("pixels.png"), pixelBomb);
         when(models.runtimeConfig(eq(9L), isNull())).thenReturn(ModelConfig.builder()
-                .provider(DefaultModelProviderNames.DEFAULT_IMAGE).modelName("image-test").build());
+                .modelName("image-test").build());
         ToolExecuteResult large = executor().execute(call("large.png"));
         assertFalse(large.isSuccess());
         assertTrue(large.getToolOutput().contains("16MB"), large.getToolOutput());
@@ -189,7 +188,7 @@ class GenerateImageReferenceTest {
         Assumptions.assumeTrue(!root.resolve("linked").toRealPath().startsWith(root.toRealPath()),
                 "宿主把目录链接解析成了工作区内路径，本用例的前提不成立");
         when(models.runtimeConfig(eq(9L), isNull())).thenReturn(ModelConfig.builder()
-                .provider(DefaultModelProviderNames.DEFAULT_IMAGE).modelName("image-test").build());
+                .modelName("image-test").build());
         ToolExecuteResult result = executor().execute(call("linked/ref.png"));
         assertFalse(result.isSuccess());
         assertTrue(result.getToolOutput().contains("参考图只能读取工作区内的图片"), result.getToolOutput());
@@ -214,7 +213,7 @@ class GenerateImageReferenceTest {
         server.start();
         try {
             when(models.runtimeConfig(eq(9L), isNull())).thenReturn(ModelConfig.builder()
-                    .provider(DefaultModelProviderNames.DEFAULT_IMAGE).modelName("image-test").apiKey("local-test-key").maxRetries(5)
+                    .modelName("image-test").apiKey("local-test-key").maxRetries(5)
                     .baseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/v1").build());
             when(providers.create(any())).thenAnswer(invocation -> imageModelOf(invocation.getArgument(0)));
             ToolExecuteResult result = executor().execute(call("ref.png"));
@@ -236,7 +235,7 @@ class GenerateImageReferenceTest {
         Files.write(root.resolve("ref.png"), image("png", 3));
         ImageModel model = mock(ImageModel.class);
         when(models.runtimeConfig(eq(9L), isNull())).thenReturn(ModelConfig.builder()
-                .provider(DefaultModelProviderNames.DEFAULT_IMAGE).modelName("image-test").build());
+                .modelName("image-test").build());
         when(providers.create(any())).thenReturn(model);
         when(model.edit(any(Image.class), anyString(), any())).thenReturn(ChatResponseEntity.builder()
                 .aiMessageEntity(AiMessageEntity.builder().attachments(GeneratedAttachments.ofImages(List.of(Image.from(Base64.getEncoder().encodeToString(image("png", 3)))))).build())

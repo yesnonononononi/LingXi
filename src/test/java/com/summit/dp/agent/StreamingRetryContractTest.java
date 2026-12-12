@@ -12,7 +12,7 @@ import com.summit.core.conf.ModelConfig;
 import com.summit.core.conf.ModelRetryConfig;
 import com.summit.core.conversation.event.*;
 import com.summit.core.conversation.message.UserMessageEntity;
-import com.summit.core.model.DefaultModelProviderNames;
+import com.summit.core.model.ModelProtocol;
 import com.summit.core.model.streaming.StreamingChatModel;
 import com.summit.core.runtime.RuntimeListener;
 import com.summit.core.runtime.loop.ContextUsageReporter;
@@ -178,7 +178,7 @@ class StreamingRetryContractTest {
     private static StreamingChatModel openAiStreamingModel(String baseUrl, Duration timeout) {
         ObjectMapper mapper = new ObjectMapper();
         ModelConfig config = ModelConfig.builder()
-                .provider(DefaultModelProviderNames.DEFAULT_STREAMING)
+                .protocol(ModelProtocol.OPENAI)
                 .baseUrl(baseUrl).apiKey("test").modelName("probe").timeout(timeout).build();
         return new DefaultChatModel(config, chatResolver(mapper),
                 HttpClient.newBuilder().connectTimeout(timeout).build());
@@ -187,7 +187,7 @@ class StreamingRetryContractTest {
     /** 框架自带的 Anthropic 流式实现；同一实现同时提供同步与流式端口。 */
     private static StreamingChatModel anthropicStreamingModel(String baseUrl, Duration timeout) {
         ModelConfig config = ModelConfig.builder()
-                .provider(DefaultModelProviderNames.ANTHROPIC_STREAMING)
+                .protocol(ModelProtocol.ANTHROPIC)
                 .baseUrl(baseUrl).apiKey("test").modelName("probe").maxTokens(100).timeout(timeout).build();
         return new AnthropicChatModel(config, HttpClient.newBuilder().connectTimeout(timeout).build(), new ObjectMapper());
     }

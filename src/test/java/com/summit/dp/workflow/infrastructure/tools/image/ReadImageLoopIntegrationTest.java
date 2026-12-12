@@ -10,7 +10,6 @@ import com.summit.core.conversation.event.ContextEventPublisher;
 import com.summit.core.conversation.event.RuntimeEventPublisher;
 import com.summit.core.conversation.message.TokenUsageEntity;
 import com.summit.core.conversation.message.UserMessageEntity;
-import com.summit.core.model.DefaultModelProviderNames;
 import com.summit.core.model.chat.ChatModel;
 import com.summit.core.runtime.loop.ContextUsageReporter;
 import com.summit.core.runtime.loop.ExecutionControlSignal;
@@ -64,7 +63,7 @@ class ReadImageLoopIntegrationTest {
     /** 框架自带的 OpenAI 协议实现，模型请求真实打到本地假端点。 */
     private static ChatModel localChatModel(String baseUrl, String modelName) {
         ObjectMapper mapper = new ObjectMapper();
-        ModelConfig config = ModelConfig.builder().provider(DefaultModelProviderNames.DEFAULT)
+        ModelConfig config = ModelConfig.builder()
                 .baseUrl(baseUrl).apiKey("local-test-key").modelName(modelName).timeout(Duration.ofSeconds(5)).build();
         return new DefaultChatModel(config,
                 new ModelChatResolver(new RequestBodyFactory(new MessageSerializer(mapper), mapper), mapper, new ResponseSerializer()),

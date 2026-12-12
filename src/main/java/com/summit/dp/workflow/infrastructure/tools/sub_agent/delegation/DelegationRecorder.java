@@ -64,7 +64,8 @@ public class DelegationRecorder {
                 ExecutionIdentity.numericOrNull(request.getExecutionId()),
                 // 委派轮不是用户直接发起的请求：没有发送意图，也不挂在调用方的目标上。
                 TurnAcceptSnapshot.plain(model == null ? TurnModelSnapshot.of(null, null, null)
-                        : TurnModelSnapshot.of(model.getModelName(), model.getProvider(), model.getReasoningEffort())));
+                        // 框架配置不再带 provider 名，新轮次的提供方如实留空。
+                        : TurnModelSnapshot.of(model.getModelName(), null, model.getReasoningEffort())));
         request.runtimeParametersOrDefault().setEventMetaData(
                 childExecutionMetadata(agent, rootSessionId, toolExecution.getEventMetaData(),
                         numericSubSessionId, childTurnId, parentTurnId));

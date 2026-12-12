@@ -5,6 +5,7 @@ import com.summit.core.agent.GeneratedAttachments;
 import com.summit.core.conf.ModelConfig;
 import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.exception.NonRetriableModelException;
+import com.summit.core.model.ModelProtocol;
 import com.summit.core.model.ModelProviderRegistry;
 import com.summit.core.model.audio.AudioGenerationOptions;
 import com.summit.core.model.audio.AudioModel;
@@ -62,9 +63,9 @@ class SpeechServiceTest {
         when(models.findById(TRANSCRIPTION_MODEL_ID))
                 .thenReturn(Result.success(modelOf(TRANSCRIPTION_MODEL_ID, ModelCapability.AUDIO_TRANSCRIPTION)));
         when(models.runtimeConfig(eq(SPEECH_MODEL_ID), any()))
-                .thenReturn(ModelConfig.builder().provider("default-audio-model").build());
+                .thenReturn(ModelConfig.builder().protocol(ModelProtocol.OPENAI).build());
         when(models.runtimeConfig(eq(TRANSCRIPTION_MODEL_ID), any()))
-                .thenReturn(ModelConfig.builder().provider("default-audio-model").build());
+                .thenReturn(ModelConfig.builder().protocol(ModelProtocol.OPENAI).build());
         when(providers.create(any())).thenReturn(audioModel);
     }
 

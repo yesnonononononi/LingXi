@@ -65,6 +65,7 @@ const {
   startAddModel,
   startEditModel,
   handleProviderChange,
+  providerChatEndpoint,
   cancelForm,
   saveModelForm,
   handleDeleteModel,
@@ -467,8 +468,30 @@ const addRowClass =
         </div>
 
         <div>
-          <label :class="labelClass">{{ t('settings.models.endpointLabel') }} <span class="text-lx-danger">*</span></label>
-          <LxInput v-model="modelForm.baseUrl" :placeholder="t('settings.models.endpointPlaceholder')" class="w-full h-9" />
+          <label :class="labelClass">{{ t('settings.models.endpointLabel') }} <span v-if="!modelForm.followProviderEndpoint" class="text-lx-danger">*</span></label>
+
+          <label
+            class="mb-2 flex items-start gap-2 rounded-xl border border-lx-border hover:border-lx-border-strong px-3 py-2.5 cursor-pointer select-none transition"
+          >
+            <input v-model="modelForm.followProviderEndpoint" :disabled="!modelForm.providerConfigId" data-testid="model-follow-endpoint" type="checkbox" class="mt-0.5 accent-lx-accent disabled:opacity-50" />
+            <span class="min-w-0">
+              <span class="block text-xs font-medium text-lx-secondary">
+                {{ t('settings.models.useProviderEndpointLabel') }}
+              </span>
+              <span class="block text-lx-fs-sm mt-0.5 text-lx-faint">
+                {{ t('settings.models.useProviderEndpointHelp') }}
+              </span>
+            </span>
+          </label>
+
+          <LxInput
+            v-model="modelForm.baseUrl"
+            :disabled="modelForm.followProviderEndpoint"
+            :placeholder="modelForm.followProviderEndpoint
+              ? (providerChatEndpoint(modelForm.providerConfigId, modelForm.protocol) || t('settings.models.useProviderEndpointPlaceholder'))
+              : t('settings.models.endpointPlaceholder')"
+            class="w-full h-9"
+          />
         </div>
 
         <div>
@@ -512,7 +535,8 @@ const addRowClass =
           </div>
         </div>
 
-        <ModelAdvancedOptions v-model:vision="modelForm.vision" v-model:capability="modelForm.capability" :is-dark="isDark" />
+        <ModelAdvancedOptions v-model:vision="modelForm.vision" v-model:capability="modelForm.capability"
+          v-model:protocol="modelForm.protocol" :is-dark="isDark" />
 
         <div v-if="modelFormError" class="text-xs text-lx-danger font-medium">{{ modelFormError }}</div>
       </div>

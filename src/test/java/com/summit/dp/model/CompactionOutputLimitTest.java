@@ -14,7 +14,7 @@ import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.event.ContextEventPublisher;
 import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.core.conversation.message.UserMessageEntity;
-import com.summit.core.model.DefaultModelProviderNames;
+import com.summit.core.model.ModelProtocol;
 import com.summit.core.model.ModelProvider;
 import com.summit.core.model.ModelProviderRegistry;
 import com.summit.core.model.chat.ChatModel;
@@ -55,7 +55,7 @@ class CompactionOutputLimitTest {
     private final List<ModelConfig> selected = new ArrayList<>();
     private final List<Integer> versions = new ArrayList<>();
     private final ModelConfig original = ModelConfig.builder().baseUrl("https://chat.invalid/v1")
-            .apiKey("chat-key").modelName("chat").provider("default-streaming")
+            .apiKey("chat-key").modelName("chat").protocol(ModelProtocol.OPENAI)
             .timeout(Duration.ofSeconds(120)).maxTokens(102400).reuseModelForCompaction(true)
             // 对话侧的思考语义：摘要绝不能继承这两个值，否则会用思考烧掉自己的输出预算
             .reasoningEffort("max").returnThinking(true).build();
@@ -64,17 +64,14 @@ class CompactionOutputLimitTest {
             .build();
 
     private ApplicationContextRunner contextRunner() {
-        ModelProviderRegistry<ChatModel> providers = new ModelProviderRegistry<>();
-        for (String name : List.of("default", "default-compact")) {
-            providers.register(new ModelProvider<ChatModel>() {
-                public String name() { return name; }
-                public ChatModel create(ModelConfig config) {
-                    selected.add(config);
-                    return request -> ChatResponseEntity.builder().aiMessageEntity(AiMessageEntity.builder()
-                            .text("{\"summary\":\"有效摘要\"}").build()).build();
-                }
-            });
-        }
+        ModelProviderRegistry<ChatModel> providers = new ModelProviderRegistry<>(List.of(new ModelProvider<ChatModel>() {
+            public ModelProtocol protocol() { return ModelProtocol.OPENAI; }
+            public ChatModel create(ModelConfig config) {
+                selected.add(config);
+                return request -> ChatResponseEntity.builder().aiMessageEntity(AiMessageEntity.builder()
+                        .text("{\"summary\":\"有效摘要\"}").build()).build();
+            }
+        }));
         return new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(ConversationConfig.class))
                 .withUserConfiguration(CompactAssemblyConfiguration.class, CompactionProperties.class,
@@ -141,9 +138,8 @@ class CompactionOutputLimitTest {
             for (ModelConfig compact : selected) {
                 assertEquals(4096, compact.getMaxTokens());
                 assertEquals("chat-key", compact.getApiKey());
-                // 压缩档用自己的 provider 名（compactContextChatModelProvider 注册的 default-compact），
-                // 这样摘要请求不会继承对话档的流式/思考语义。
-                assertEquals(DefaultModelProviderNames.DEFAULT_COMPACT, compact.getProvider());
+                // 压缩沿用对话请求的线路协议：选实现只靠协议，不再有独立的压缩档 provider 名。
+                assertEquals(ModelProtocol.OPENAI, compact.getProtocol());
                 // 复用连接时仍省略 effort，避免带入对话强度或不兼容的关闭枚举。
                 assertNull(compact.getReasoningEffort());
                 assertFalse(compact.isReturnThinking());

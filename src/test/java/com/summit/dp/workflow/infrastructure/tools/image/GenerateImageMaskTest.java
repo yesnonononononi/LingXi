@@ -7,7 +7,6 @@ import com.summit.core.conf.ModelConfig;
 import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.core.conversation.message.TokenUsageEntity;
-import com.summit.core.model.DefaultModelProviderNames;
 import com.summit.core.model.ModelProviderRegistry;
 import com.summit.core.model.image.ImageGenerationOptions;
 import com.summit.core.model.image.ImageModel;
@@ -79,7 +78,7 @@ class GenerateImageMaskTest {
         server.start();
         try {
             when(models.runtimeConfig(eq(9L), isNull())).thenReturn(ModelConfig.builder()
-                    .provider(DefaultModelProviderNames.DEFAULT_IMAGE).modelName("image-test").apiKey("test-key")
+                    .modelName("image-test").apiKey("test-key")
                     .baseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/v1").build());
             when(providers.create(any())).thenAnswer(invocation -> imageModelOf(invocation.getArgument(0)));
             Map<String, Object> args = arguments();
@@ -134,7 +133,7 @@ class GenerateImageMaskTest {
             default -> fail(problem);
         }
         when(models.runtimeConfig(eq(9L), isNull())).thenReturn(ModelConfig.builder()
-                .provider(DefaultModelProviderNames.DEFAULT_IMAGE).modelName("image-test").build());
+                .modelName("image-test").build());
         ToolExecuteResult result = executor().execute(call(args));
         assertFalse(result.isSuccess(), problem);
         if ("matches-second".equals(problem)) assertTrue(result.getToolOutput().contains("第一张参考图"), result.getToolOutput());
@@ -150,7 +149,7 @@ class GenerateImageMaskTest {
         Files.write(root.resolve("mask.png"), image("transparent", 3));
         ImageModel model = mock(ImageModel.class);
         when(models.runtimeConfig(eq(9L), isNull())).thenReturn(ModelConfig.builder()
-                .provider(DefaultModelProviderNames.DEFAULT_IMAGE).modelName("image-test").build());
+                .modelName("image-test").build());
         when(providers.create(any())).thenReturn(model);
         when(model.edit(any(Image.class), any(Image.class), anyString(), any())).thenReturn(ChatResponseEntity.builder()
                 .aiMessageEntity(AiMessageEntity.builder().attachments(GeneratedAttachments.ofImages(List.of(Image.from(Base64.getEncoder().encodeToString(image(mode, 3)))))).build())

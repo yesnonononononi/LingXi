@@ -2,6 +2,7 @@ package com.summit.dp.shared.utils;
 
 import com.summit.core.agent.AgentRequest;
 import com.summit.core.conf.ModelConfig;
+import com.summit.core.model.ModelProtocol;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.execution.RuntimeConfigurationTestSupport;
 import com.summit.dp.model.application.vo.RuntimeModel;
@@ -132,7 +133,7 @@ class RequestPreparerExecutionIdentityTest {
                 .builder().id(SESSION_ID).rootSessionId(0L).historyRevision(3L).build()));
         when(modelService.resolveRuntimeConfig(eq(MODEL_ID), any())).thenReturn(new RuntimeModel(ModelConfig.builder()
                 .baseUrl("https://example.invalid").apiKey("secret-key")
-                .modelName("deepseek-chat").provider("deepseek").reasoningEffort("high").build(), false));
+                .modelName("deepseek-chat").protocol(ModelProtocol.OPENAI).reasoningEffort("high").build(), false));
         when(modelContextService.find(SESSION_ID)).thenReturn(Optional.empty());
         when(mcpService.currentConfig()).thenReturn(null);
         when(workspaceConverter.toSpec(any(com.summit.dp.shared.vo.WorkspaceVO.class),

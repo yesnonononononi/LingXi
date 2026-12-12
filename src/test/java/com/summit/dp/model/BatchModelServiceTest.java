@@ -43,8 +43,9 @@ class BatchModelServiceTest {
         assertEquals(List.of("existing"), result.skippedNames());
         List<ModelConfig> added = repository.findAll().stream().filter(ModelConfig::isUseProvider).toList();
         assertEquals(2, added.size());
+        // 端点不落副本：这些模型跟随提供商，运行时按提供商当前配置解析。
         assertTrue(added.stream().allMatch(model -> model.getProviderConfigId().equals(7L)
-                && model.getBaseUrl().equals("https://provider.invalid/v1/chat/completions")
+                && model.isFollowingProviderEndpoint() && model.getBaseUrl() == null
                 && !model.isVision() && model.getApiKey() == null));
         assertThrows(ClientException.class, () -> service.add(new BatchModelCommand(7L, List.of("valid", " "), false, null)));
         assertEquals(4, repository.findAll().size());
@@ -79,7 +80,7 @@ class BatchModelServiceTest {
     }
 
     @Test
-    void sameModelNameCoexistsAcrossPurposesWithItsOwnEndpoint() {
+    void sameModelNameCoexistsAcrossPurposesAndBothFollowTheProvider() {
         ModelConfigRepositoryImpl repository = repository();
         BatchModelService service = new BatchModelService(repository, providers());
         service.add(new BatchModelCommand(7L, List.of("tts-1"), false, ModelCapability.CHAT));
@@ -93,10 +94,11 @@ class BatchModelServiceTest {
         assertEquals(2, rows.size());
         ModelConfig chat = rows.stream().filter(row -> row.getCapability() == ModelCapability.CHAT).findFirst().orElseThrow();
         ModelConfig audio = rows.stream().filter(row -> row.getCapability() == ModelCapability.AUDIO_SPEECH).findFirst().orElseThrow();
-        assertEquals("https://provider.invalid/v1/chat/completions", chat.getBaseUrl());
-        // 朗读与转写的端点因厂商而异，先落提供商基础地址，用户再改成完整端点
-        assertEquals("https://provider.invalid/v1", audio.getBaseUrl());
-        assertEquals("default-audio-model", audio.getProvider());
+        // 两条都跟随提供商：对话端点由基础地址推导，图片/语音路径因厂商而异，跟随时落基础地址。
+        assertTrue(chat.isFollowingProviderEndpoint());
+        assertTrue(audio.isFollowingProviderEndpoint());
+        assertNull(chat.getBaseUrl());
+        assertNull(audio.getBaseUrl());
     }
 
     private ModelConfigRepositoryImpl repository() {

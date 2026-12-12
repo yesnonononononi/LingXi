@@ -24,17 +24,17 @@ import static org.mockito.Mockito.*;
 class ModelApiKeyTest {
     @Test void imageInvocationModeIsSavedAndDoesNotReuseImageGenerationForCompaction() {
         service.add(new ModelConfigCommand(null, "image-name", "https://example.invalid", "key", false,
-                null, false, ModelCapability.IMAGE));
+                null, false, ModelCapability.IMAGE, null));
         ArgumentCaptor<ModelConfig> saved = ArgumentCaptor.forClass(ModelConfig.class);
         verify(repository).save(saved.capture());
-        assertEquals("default-image-model", saved.getValue().getProvider());
+        assertEquals(ModelCapability.IMAGE, saved.getValue().getCapability());
         when(repository.findById(1L)).thenReturn(Optional.of(saved.getValue()));
         RuntimeModel runtime = service.resolveRuntimeConfig(1L, null);
-        assertEquals("default-image-model", runtime.config().getProvider());
+        assertEquals(ModelCapability.IMAGE, runtime.capability());
         assertFalse(runtime.config().isReuseModelForCompaction());
         assertEquals(Duration.ofMinutes(5), runtime.config().getTimeout());
-        service.update(new ModelConfigCommand(1L, null, null, null, null, null, null, ModelCapability.CHAT));
-        assertNull(saved.getValue().getProvider());
+        service.update(new ModelConfigCommand(1L, null, null, null, null, null, null, ModelCapability.CHAT, null));
+        assertEquals(ModelCapability.CHAT, saved.getValue().getCapability());
     }
     private final ModelConfigRepository repository = mock(ModelConfigRepository.class);
     private final ModelServiceImpl service = new ModelServiceImpl(repository, mock(ProviderConfigService.class),

@@ -32,6 +32,13 @@ public interface ProviderConfigService {
     List<ProviderConfigVO> findAllViews();
 
     /**
+     * 取单个提供商预设：模型跟随提供商时按它实时解析端点，不读全量再筛。
+     *
+     * @return 预设不存在（已删除）时为空
+     */
+    Optional<ProviderConfigVO> findView(Long id);
+
+    /**
      * 跨模块只读入口：取提供商预设的<b>明文</b>密钥，供「模型复用提供方密钥」时复制落库。
      *
      * <p>只允许服务端内部调用，不得直接映射到任何接口响应。</p>

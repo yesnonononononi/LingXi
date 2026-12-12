@@ -1,11 +1,12 @@
-import {computed, onBeforeUnmount, onMounted, ref} from 'vue';
+import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 import {ModelAPI, ProviderAPI} from '../../../services/api';
 import type {ModelConfigVO, OpenAIModelItem, ProviderConfigVO, ProviderModelGroupVO,} from '../../../types/chat';
 import {isOk} from '../../../utils/api';
 import {useModelImportCopy} from './useModelImportCopy';
 import {useConfirm} from '../../../composables/useConfirm';
 import {useI18n} from '../../../i18n';
-import {modelCapabilityOf, modelIdentity, type ModelCapability} from '../../../utils/modelCapabilities';
+import {modelCapabilityOf, modelIdentity, modelProtocolOf, type ModelCapability, type ModelProtocol}
+  from '../../../utils/modelCapabilities';
 
 export type ModelsTabMode = 'list' | 'provider-form' | 'model-form' | 'batch-form';
 
@@ -24,10 +25,14 @@ interface ModelForm {
   baseUrl: string;
   apiKey: string;
   vision: boolean;
-  /** 接口用途；与模型名一起构成身份，由后端推导框架 provider 名。 */
+  /** 接口用途；与模型名一起构成身份。 */
   capability: ModelCapability;
+  /** 线路协议；决定框架用哪套实现发请求，生图与语音只有 OpenAI 兼容一套。 */
+  protocol: ModelProtocol;
   /** 开启后实时读取提供方密钥，模型不保存副本。 */
   useProvider: boolean;
+  /** 开启后端点跟随提供商实时解析，模型不保存副本。 */
+  followProviderEndpoint: boolean;
 }
 
 export function useModelsTab(emit: (e: 'modelUpdated') => void) {
@@ -74,7 +79,9 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
       apiKey: '',
       vision: false,
       capability: 'CHAT',
+      protocol: 'OPENAI',
       useProvider: true,
+      followProviderEndpoint: true,
     };
   }
 
@@ -214,7 +221,8 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
     modelForm.value = {
       ...emptyModelForm(),
       providerConfigId: providerConfigId ?? null,
-      baseUrl: providerChatEndpoint(providerConfigId),
+      // 归属提供商时默认跟随它的地址；未归属时无处可跟，必须自己填。
+      followProviderEndpoint: providerConfigId !== null && providerConfigId !== undefined && providerConfigId !== '',
     };
     modelFormError.value = '';
     showApiKey.value = false;
@@ -228,11 +236,14 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
       id: item.id ?? null,
       providerConfigId: item.providerConfigId ?? null,
       modelName: item.modelName ?? '',
+      // 跟随时后端给的是解析结果，只用于展示；提交时空串重新表达「跟随」。
       baseUrl: item.baseUrl ?? '',
       apiKey: '', // 展示掩码不回填；编辑留空保留数据库中的原值。
       vision: item.vision,
       capability: modelCapabilityOf(item),
+      protocol: modelProtocolOf(item),
       useProvider: item.useProvider,
+      followProviderEndpoint: item.followProviderEndpoint ?? !item.baseUrl,
     };
     modelFormError.value = '';
     showApiKey.value = false;
@@ -247,21 +258,27 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
     return provider?.baseUrl ?? '';
   };
 
-  /** 新建模型的请求地址默认值：提供商 API 基础地址对应的对话端点，用户可改成该提供商自己的路径。 */
-  const providerChatEndpoint = (providerConfigId?: string | number | null): string => {
+  /** 新建模型的请求地址默认值：提供商基础地址对应的端点，跟着协议走，用户可改成该提供商自己的路径。 */
+  const providerChatEndpoint = (providerConfigId?: string | number | null,
+                                protocol: ModelProtocol = 'OPENAI'): string => {
     if (providerConfigId === null || providerConfigId === undefined) return '';
     const provider = providers.value.find(p => String(p.id) === String(providerConfigId));
-    return provider?.chatEndpoint ?? '';
+    const endpoint = protocol === 'ANTHROPIC' ? provider?.messagesEndpoint : provider?.chatEndpoint;
+    return endpoint ?? '';
   };
 
-  /** 切换提供方时，请求地址还是空或仍是旧提供方的值就跟着换，用户手改过的不动。 */
+  /** 切换提供方：跟随时无需改地址（实时解析）；还没写过端点就默认跟随；已有自定义端点保持不动。 */
   const handleProviderChange = (value: string | number | null) => {
-    const previousEndpoint = providerChatEndpoint(modelForm.value.providerConfigId);
     modelForm.value.providerConfigId = value;
-    const nextEndpoint = providerChatEndpoint(value);
-    const current = modelForm.value.baseUrl.trim();
-    if (!current || current === previousEndpoint) {
-      modelForm.value.baseUrl = nextEndpoint;
+    const grouped = value !== null && value !== undefined && value !== '';
+    if (!grouped) {
+      // 未分组无处可跟，必须自己填。
+      modelForm.value.followProviderEndpoint = false;
+      return;
+    }
+    if (modelForm.value.followProviderEndpoint || !modelForm.value.baseUrl.trim()) {
+      modelForm.value.followProviderEndpoint = true;
+      modelForm.value.baseUrl = '';
     }
   };
 
@@ -276,6 +293,11 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
     fetchRemoteModelError.value = '';
   };
 
+  /** 切到跟随时丢掉手填副本：输入框禁用，展示交给提供商解析结果。 */
+  watch(() => modelForm.value.followProviderEndpoint, follow => {
+    if (follow) modelForm.value.baseUrl = '';
+  });
+
   const saveModelForm = async () => {
     modelFormError.value = '';
     const form = modelForm.value;
@@ -283,11 +305,12 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
       modelFormError.value = t('settings.models.errNameRequired');
       return;
     }
-    if (!form.baseUrl.trim()) {
+    if (!form.followProviderEndpoint && !form.baseUrl.trim()) {
       modelFormError.value = t('settings.models.errBaseUrlInput');
       return;
     }
-    if (form.useProvider && (!form.providerConfigId || Number(form.providerConfigId) <= 0)) {
+    if ((form.useProvider || form.followProviderEndpoint)
+      && (!form.providerConfigId || Number(form.providerConfigId) <= 0)) {
       modelFormError.value = t('settings.models.errProviderRequired');
       return;
     }
@@ -305,8 +328,11 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
       const payload = {
         vision: form.vision,
         capability: form.capability,
+        // 生图与语音只有 OpenAI 兼容一套，对话才需要选协议。
+        protocol: form.capability === 'CHAT' ? form.protocol : 'OPENAI' as ModelProtocol,
         modelName: form.modelName.trim(),
-        baseUrl: form.baseUrl.trim(),
+        // 跟随提供商时传空串：后端把空端点归一为「不存副本」，并即时校验能解析出端点。
+        baseUrl: form.followProviderEndpoint ? '' : form.baseUrl.trim(),
         // 提供方密钥只由后端实时读取，不回传模型密钥。
         apiKey: reusesProviderKey ? undefined : (form.apiKey.trim() || undefined),
         providerConfigId,
@@ -459,6 +485,7 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
     startAddModel,
     startEditModel,
     handleProviderChange,
+    providerChatEndpoint,
     cancelForm,
     cancelModelForm: cancelForm,
     saveModelForm,

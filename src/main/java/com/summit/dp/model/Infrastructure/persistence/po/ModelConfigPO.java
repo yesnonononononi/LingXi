@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import com.summit.dp.model.domain.model.ModelCapability;
+import com.summit.core.model.ModelProtocol;
 
 import java.time.Instant;
 
@@ -25,6 +26,8 @@ public class ModelConfigPO {
     private boolean useProvider;
     /** 这一行为哪种请求服务；旧记录缺省时按 provider 回填。 */
     private ModelCapability capability;
+    /** 线路协议；空表示 OpenAI 兼容。 */
+    private ModelProtocol protocol;
     private Instant createTime;
     private Instant updateTime;
 }

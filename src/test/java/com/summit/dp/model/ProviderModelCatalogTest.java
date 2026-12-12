@@ -60,7 +60,7 @@ class ProviderModelCatalogTest {
                 ProviderConfigVO.builder().id(10L).name("DeepSeek").build()));
 
         assertThrows(ClientException.class,
-                () -> service.add(new ModelConfigCommand(null, "m", "https://example.invalid", "k", true, 404L)));
+                () -> service.add(new ModelConfigCommand(null, "m", "https://example.invalid", "k", true, 404L, null)));
 
         service.add(new ModelConfigCommand(null, "m", "https://example.invalid", "k", true, 10L, false));
         ArgumentCaptor<ModelConfig> saved = ArgumentCaptor.forClass(ModelConfig.class);
@@ -69,7 +69,7 @@ class ProviderModelCatalogTest {
 
         ModelConfig existing = model(1L, "m", 10L);
         when(repository.findById(1L)).thenReturn(Optional.of(existing));
-        service.update(new ModelConfigCommand(1L, null, null, null, null, 0L));
+        service.update(new ModelConfigCommand(1L, null, null, null, null, 0L, null));
         assertNull(existing.getProviderConfigId(), "0 = 显式解除归属");
         assertNotNull(existing.getModelName(), "未传的字段保持原值");
     }

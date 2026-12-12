@@ -8,7 +8,7 @@ import com.summit.core.anno.type.*;
 import com.summit.core.conf.ModelConfig;
 import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.exception.OutWorkSpaceException;
-import com.summit.core.model.DefaultModelProviderNames;
+import com.summit.core.model.ImageCommand;
 import com.summit.core.model.ModelProviderRegistry;
 import com.summit.core.model.image.ImageGenerationOptions;
 import com.summit.core.model.image.ImageModel;
@@ -17,6 +17,8 @@ import com.summit.core.runtime.workspace.WorkspaceFiles;
 import com.summit.core.tool.*;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.model.application.service.ModelService;
+import com.summit.dp.model.domain.model.ModelCapability;
+import com.summit.runtime.model.ImageInvoker;
 import com.summit.dp.sandbox_security.application.FileRuleMatcher;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.tools.application.port.ToolCatalog;
@@ -166,7 +168,8 @@ public class GenerateImageToolExecutor implements PathFileToolExecutor {
         Long sessionId = ExecutionAttributes.readLong(attributes, ExecutionAttributes.SESSION_ID);
         ImageToolChecks.rejectIf(sessionId == null, "生图执行缺少会话标识");
         ModelConfig config = models.runtimeConfig(modelId, null);
-        ImageToolChecks.rejectIf(!DefaultModelProviderNames.DEFAULT_IMAGE.equals(config.getProvider()), "配置的生图模型不是图片模型，请重新选择");
+        ImageToolChecks.rejectIf(models.resolveRuntimeConfig(modelId, null).capability() != ModelCapability.IMAGE,
+                "配置的生图模型不是图片模型，请重新选择");
         return new GenerationQuota(sessionId, config);
     }
 
@@ -174,7 +177,11 @@ public class GenerateImageToolExecutor implements PathFileToolExecutor {
     private ChatResponseEntity requestImage(ModelConfig config, String prompt, ImageGenerationOptions options,
                                             List<Image> inputs, Image mask) throws Exception {
         ImageModel model = providers.create(config.toBuilder().maxRetries(0).build());
-        if (inputs.isEmpty()) return model.generate(prompt, options);
+        if (inputs.isEmpty()) {
+            // 纯文生图走 ImageInvoker：重试、中断与用量结算的统一闸门在基类里，这里不另起一套。
+            return new ImageInvoker(model).invoke(() -> ImageCommand.builder()
+                    .prompt(prompt).imageOptions(options).build());
+        }
         if (inputs.size() > 1) return model.editWithReferences(inputs, mask, prompt, options);
         if (mask == null) return model.edit(inputs.getFirst(), prompt, options);
         return model.edit(inputs.getFirst(), mask, prompt, options);

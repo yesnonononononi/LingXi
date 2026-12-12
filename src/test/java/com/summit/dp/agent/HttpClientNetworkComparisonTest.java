@@ -13,7 +13,7 @@ import com.summit.core.conversation.event.Event;
 import com.summit.core.conversation.event.InvokeRetryEvent;
 import com.summit.core.conversation.event.RuntimeEventPublisher;
 import com.summit.core.conversation.message.UserMessageEntity;
-import com.summit.core.model.DefaultModelProviderNames;
+import com.summit.core.model.ModelProtocol;
 import com.summit.core.model.ModelProviderRegistry;
 import com.summit.core.model.chat.ChatModel;
 import com.summit.core.model.streaming.StreamingChatModel;
@@ -204,12 +204,12 @@ class HttpClientNetworkComparisonTest {
             assertEquals("JDK", CLIENT, "唯一可用的连接器是 JDK，其他取值不再支持");
             context.register(ModelProviderConfig.class);
             context.refresh();
-            String provider = anthropic ? DefaultModelProviderNames.ANTHROPIC_STREAMING : DefaultModelProviderNames.DEFAULT_STREAMING;
+            ModelProtocol protocol = anthropic ? ModelProtocol.ANTHROPIC : ModelProtocol.OPENAI;
             config = ModelConfig.builder().baseUrl(endpoint.baseUrl()).apiKey("test-key").modelName("probe")
-                    .provider(provider).maxTokens(1024).timeout(Duration.ofMillis(350)).maxRetries(0).build();
+                    .protocol(protocol).maxTokens(1024).timeout(Duration.ofMillis(350)).maxRetries(0).build();
             ModelProviderRegistry<ChatModel> chats = context.getBean("chatModelProviderRegistry", ModelProviderRegistry.class);
             ModelProviderRegistry<StreamingChatModel> streams = context.getBean("streamingModelProviderRegistry", ModelProviderRegistry.class);
-            DefaultRequestModelInvokerFactory invokers = new DefaultRequestModelInvokerFactory(provider, config, chats, streams);
+            DefaultRequestModelInvokerFactory invokers = new DefaultRequestModelInvokerFactory(chats, streams);
             ExecutionLocator locator = mock(ExecutionLocator.class);
             when(locator.sessionId(anyString())).thenReturn(7L);
             when(locator.resolveRootSessionId(7L)).thenReturn(7L);

@@ -201,7 +201,7 @@ export const chatApi = {
               name: item.modelName || t('session.modelFallback', { id: item.id ?? '' }),
               modelName: item.modelName,
               description: item.baseUrl ? t('session.interfaceDesc', { url: item.baseUrl }) : t('session.builtinModel'),
-              baseUrl: item.baseUrl,
+              baseUrl: item.baseUrl ?? undefined,
               apiKey: item.apiKey,
               providerConfigId: group.providerConfigId ?? null,
               providerName: group.providerName ?? null,

@@ -6,7 +6,7 @@ import com.summit.core.conf.ModelConfig;
 import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.api.ToolCallRequest;
 import com.summit.core.conversation.message.AiMessageEntity;
-import com.summit.core.model.DefaultModelProviderNames;
+import com.summit.core.model.ModelProtocol;
 import com.summit.core.model.ModelProvider;
 import com.summit.core.model.ModelProviderRegistry;
 import com.summit.core.model.chat.ChatModel;
@@ -162,10 +162,9 @@ class PromptOptimizationTest {
         server.start();
         try {
             ModelConfig config = ModelConfig.builder().baseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/v1")
-                    .apiKey("test-key").modelName("text-model").build();
+                    .apiKey("test-key").modelName("text-model").protocol(ModelProtocol.OPENAI).build();
             when(models.runtimeConfig(7L, current)).thenReturn(config);
-            ModelProviderRegistry<ChatModel> chats = new ModelProviderRegistry<>();
-            chats.register(openAiChatProvider());
+            ModelProviderRegistry<ChatModel> chats = new ModelProviderRegistry<>(List.of(openAiChatProvider()));
             PromptOptimizationService wired = new PromptOptimizationService(models, settings,
                     new RegistryModelChatGateway(chats));
             assertEquals("优化后的提示词", wired.optimize("原始输入"));
@@ -197,8 +196,8 @@ class PromptOptimizationTest {
     private static ModelProvider<ChatModel> openAiChatProvider() {
         return new ModelProvider<>() {
             @Override
-            public String name() {
-                return DefaultModelProviderNames.DEFAULT;
+            public ModelProtocol protocol() {
+                return ModelProtocol.OPENAI;
             }
 
             @Override

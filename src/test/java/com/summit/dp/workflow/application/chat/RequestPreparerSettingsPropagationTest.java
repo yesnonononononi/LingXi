@@ -1,10 +1,12 @@
 package com.summit.dp.workflow.application.chat;
 
+import com.summit.core.model.ModelProtocol;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.execution.RuntimeConfigurationTestSupport;
 import com.summit.dp.mcp.application.service.McpService;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.RuntimeModel;
+import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.session.InMemorySessionDraftImageStore;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.application.service.SessionService;
@@ -85,7 +87,8 @@ class RequestPreparerSettingsPropagationTest {
             SettingsView settings = invocation.getArgument(1);
             handed.set(settings);
             return RuntimeModel.create("https://example.invalid/v1", "test-key",
-                    "model-" + invocation.getArgument(0), null, false, settings, Duration.ofSeconds(60));
+                    "model-" + invocation.getArgument(0), ModelProtocol.OPENAI, ModelCapability.CHAT, false,
+                    settings, Duration.ofSeconds(60), null, null);
         });
 
         RuntimeContext context = preparer.prepare(new ChatCommand("你好", SESSION_ID, null, null, null, null, SubmitMode.AUTO, null, null));

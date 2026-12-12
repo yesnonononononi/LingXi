@@ -2,6 +2,7 @@ package com.summit.dp.model.application.service;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.summit.core.conf.ReasoningEffortPlan;
+import com.summit.core.model.ModelProtocol;
 import com.summit.ddd.application.vo.PageResult;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.model.application.command.ModelConfigCommand;
@@ -10,6 +11,7 @@ import com.summit.dp.model.application.vo.PromptCacheOptions;
 import com.summit.dp.model.application.vo.ProviderModelGroupVO;
 import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.model.domain.ModelNoFoundException;
+import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.model.domain.model.ModelConfig;
 import com.summit.dp.model.domain.repo.ModelConfigRepository;
 import com.summit.dp.provider.application.service.ProviderConfigService;
@@ -46,12 +48,13 @@ public class ModelServiceImpl implements ModelService {
         String apiKey = useProvider || command.apiKey() == null ? "" : command.apiKey().trim();
         ModelConfig modelConfig = new ModelConfig();
         modelConfig.changeModelName(command.modelName());
-        modelConfig.changeBaseUrl(command.baseUrl());
         modelConfig.changeApiKey(apiKey);
         modelConfig.changeVision(command.vision());
         modelConfig.changeCapability(command.capability());
+        modelConfig.changeProtocol(command.protocol());
         modelConfig.changeProviderConfigId(providerConfigId);
         modelConfig.changeUseProvider(useProvider);
+        applyBaseUrl(modelConfig, command.baseUrl());
         modelConfigRepository.save(modelConfig);
         return Result.success();
     }
@@ -75,11 +78,15 @@ public class ModelServiceImpl implements ModelService {
             if (apiKey != null && apiKey.equals(modelConfig.getMaskedApiKey())) apiKey = modelConfig.getApiKey();
         }
         if (command.modelName() != null) modelConfig.changeModelName(command.modelName());
-        if (command.baseUrl() != null) modelConfig.changeBaseUrl(command.baseUrl());
+        if (command.capability() != null) modelConfig.changeCapability(command.capability());
+        if (command.protocol() != null) modelConfig.changeProtocol(command.protocol());
+        if (command.providerConfigId() != null) modelConfig.changeProviderConfigId(providerConfigId);
+        // 端点写在用途与归属之后：跟随与否、推导哪种端点都取决于这两项。
+        if (command.baseUrl() != null) applyBaseUrl(modelConfig, command.baseUrl());
+        // 解除归属但没带端点：跟随态会变成「无从解析」，当场拒绝，不留给运行时静默失败。
+        else if (isBlank(modelConfig.getBaseUrl())) applyBaseUrl(modelConfig, null);
         if (useProvider || command.apiKey() != null) modelConfig.changeApiKey(apiKey);
         if (command.vision() != null) modelConfig.changeVision(command.vision());
-        if (command.capability() != null) modelConfig.changeCapability(command.capability());
-        if (command.providerConfigId() != null) modelConfig.changeProviderConfigId(providerConfigId);
         if (command.useProvider() != null) modelConfig.changeUseProvider(command.useProvider());
         modelConfigRepository.updateById(modelConfig);
         return Result.success();
@@ -176,13 +183,13 @@ public class ModelServiceImpl implements ModelService {
         ModelConfig model = modelConfigRepository.findById(id).orElseThrow(ClientException::new);
 
         String apiKey = resolveApiKey(model);
-        throwIf(model.getBaseUrl() == null || model.getBaseUrl().isBlank(),
-                "模型请求地址未填写：请填写完整端点（含路径，如 https://api.deepseek.com/v1/chat/completions）: " + id);
+        String baseUrl = resolveBaseUrl(model);
+        throwIf(baseUrl == null || baseUrl.isBlank(), endpointMissingMessage(model, id));
         throwIf(apiKey == null || apiKey.isBlank() || model.getModelName() == null || model.getModelName().isBlank(),
                 "模型连接配置不完整: " + id);
-        return RuntimeModel.create(model.getBaseUrl(), apiKey, model.getModelName(), model.getCapability().frameworkProvider(),
-                model.isVision(), settings, chatProperties.getTimeout(), resolveCompactModel(settings),
-                promptCacheOptions());
+        return RuntimeModel.create(baseUrl, apiKey, model.getModelName(), model.getProtocol(),
+                model.getCapability(), model.isVision(), settings, chatProperties.getTimeout(),
+                resolveCompactModel(settings), promptCacheOptions());
     }
 
     /**
@@ -206,11 +213,50 @@ public class ModelServiceImpl implements ModelService {
             return null;
         }
         String apiKey = resolveApiKey(compact);
-        if (isBlank(compact.getBaseUrl()) || isBlank(apiKey) || isBlank(compact.getModelName())) {
+        String baseUrl = resolveBaseUrl(compact);
+        if (isBlank(baseUrl) || isBlank(apiKey) || isBlank(compact.getModelName())) {
             log.warn("旁路模型连接配置不完整，已回落到对话模型: bypassModelId={}", bypassModelId);
             return null;
         }
-        return new RuntimeModel.CompactModel(compact.getBaseUrl(), apiKey, compact.getModelName());
+        return new RuntimeModel.CompactModel(baseUrl, apiKey, compact.getModelName());
+    }
+
+    /**
+     * 写入端点：留空即跟随提供商，此时必须能从提供商推导出端点，否则就是一条跑不起来的模型。
+     *
+     * <p>跟随不落副本：提供商改地址后这批模型自动跟上，正是它存在的理由。</p>
+     */
+    private void applyBaseUrl(ModelConfig model, String baseUrl) {
+        if (baseUrl != null && !baseUrl.isBlank()) {
+            model.changeBaseUrl(baseUrl);
+            return;
+        }
+        throwIf(isBlank(providerEndpoint(model.getProviderConfigId(), model.getCapability(), model.getProtocol())),
+                model.getProviderConfigId() == null
+                        ? "模型请求地址不能为空：未归属提供商时必须填写完整端点"
+                        : "提供商未填写 API 基础地址，无法跟随其请求地址: " + model.getProviderConfigId());
+        model.changeBaseUrl(null);
+    }
+
+    /** 运行时端点：模型存了完整端点就用它，否则按提供商的当前配置实时解析。 */
+    private String resolveBaseUrl(ModelConfig model) {
+        if (!isBlank(model.getBaseUrl())) return model.getBaseUrl();
+        return providerEndpoint(model.getProviderConfigId(), model.getCapability(), model.getProtocol());
+    }
+
+    private String providerEndpoint(Long providerConfigId, ModelCapability capability, ModelProtocol protocol) {
+        if (providerConfigId == null || providerConfigId <= 0) return null;
+        return providerConfigService.findView(providerConfigId)
+                .map(provider -> ProviderEndpoints.of(provider, capability, protocol))
+                .orElse(null);
+    }
+
+    /** 端点解析不出来的两种原因分开说：未知地址和未归属提供商，对策完全不同。 */
+    private static String endpointMissingMessage(ModelConfig model, Long id) {
+        if (model.getProviderConfigId() != null && model.getProviderConfigId() > 0) {
+            return "模型端点跟随提供商，但提供商已删除或未填写 API 基础地址: " + model.getProviderConfigId();
+        }
+        return "模型请求地址未填写：请填写完整端点（含路径，如 https://api.deepseek.com/v1/chat/completions）: " + id;
     }
 
     private static boolean isBlank(String value) {
@@ -258,12 +304,18 @@ public class ModelServiceImpl implements ModelService {
         boolean configured = modelConfig.isUseProvider()
                 ? provider != null && provider.isCredentialConfigured()
                 : !isBlank(modelConfig.getApiKey());
+        // 跟随时展示解析结果：界面与列表看到的必须是这条模型真正会请求的地址。
+        String effectiveBaseUrl = isBlank(modelConfig.getBaseUrl())
+                ? ProviderEndpoints.of(provider, modelConfig.getCapability(), modelConfig.getProtocol())
+                : modelConfig.getBaseUrl();
         return ModelConfigVO.builder()
                 .id(modelConfig.getId())
                 .modelName(modelConfig.getModelName())
-                .baseUrl(modelConfig.getBaseUrl())
+                .baseUrl(effectiveBaseUrl)
+                .followProviderEndpoint(modelConfig.isFollowingProviderEndpoint())
                 .apiKey(modelConfig.isUseProvider() ? (provider == null ? null : provider.getApiKey()) : modelConfig.getMaskedApiKey())
                 .provider(modelConfig.getProvider())
+                .protocol(modelConfig.getProtocol())
                 .capability(modelConfig.getCapability())
                 .providerConfigId(modelConfig.getProviderConfigId())
                 .providerName(provider == null ? null : provider.getName())
@@ -273,7 +325,7 @@ public class ModelServiceImpl implements ModelService {
                 .credentialConfigured(configured)
                 // 档位能力由框架的 ReasoningEffortPlan 裁决：Anthropic 上 xhigh/minimal 与更弱的档同义，
                 // 列出来就是承诺一个不存在的区别。前端按这份集合渲染滑杆。
-                .reasoningEfforts(ReasoningEffortPlan.distinct(modelConfig.getCapability().frameworkProvider(), modelConfig.getModelName()))
+                .reasoningEfforts(ReasoningEffortPlan.distinct(modelConfig.getProtocol().name(), modelConfig.getModelName()))
                 .build();
     }
 

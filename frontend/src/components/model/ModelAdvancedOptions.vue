@@ -2,11 +2,17 @@
 import {computed, ref} from 'vue';
 import {t} from '../../i18n';
 import ModelInvocationField from './ModelInvocationField.vue';
+import ModelProtocolField from './ModelProtocolField.vue';
 import ModelVisionField from './ModelVisionField.vue';
-import type {ModelCapability} from '../../utils/modelCapabilities';
+import type {ModelCapability, ModelProtocol} from '../../utils/modelCapabilities';
 
-const props = defineProps<{capability: ModelCapability; vision: boolean; isDark: boolean}>();
-const emit = defineEmits<{'update:capability': [value: ModelCapability]; 'update:vision': [value: boolean]}>();
+const props = defineProps<{
+  capability: ModelCapability; protocol: ModelProtocol; vision: boolean; isDark: boolean;
+}>();
+const emit = defineEmits<{
+  'update:capability': [value: ModelCapability]; 'update:protocol': [value: ModelProtocol];
+  'update:vision': [value: boolean];
+}>();
 
 const expanded = ref(false);
 /** 收起态也要看得出这一行是哪种用途，否则用户只能展开才知道干了什么。 */
@@ -35,6 +41,8 @@ const useLabel = computed(() => {
     </summary>
     <div class="space-y-4 border-t p-3" :class="isDark ? 'border-lx-border-subtle' : 'border-lx-border-faint'">
       <ModelInvocationField :model-value="capability" :is-dark="isDark" :disabled="!expanded" @update:model-value="emit('update:capability', $event)" />
+      <ModelProtocolField v-if="capability === 'CHAT'" :model-value="protocol" :is-dark="isDark"
+        :disabled="!expanded" @update:model-value="emit('update:protocol', $event)" />
       <ModelVisionField :model-value="vision" :is-dark="isDark" @update:model-value="emit('update:vision', $event)" />
     </div>
   </details>

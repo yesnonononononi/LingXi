@@ -9,6 +9,17 @@ export function modelIdentity(modelName: string, capability: ModelCapability): s
   return `${modelName}\u0000${capability}`;
 }
 
+/**
+ * 线路协议：决定框架用哪套实现发这次请求，与用途正交（协议说怎么发，用途说发什么）。
+ * 与后端 ModelProtocol 枚举同名。
+ */
+export type ModelProtocol = 'OPENAI' | 'ANTHROPIC';
+
+/** 未声明按 OpenAI 兼容处理：历史上除 Anthropic 之外的端点都是这一套。 */
+export function modelProtocolOf(model: {protocol?: ModelProtocol | null}): ModelProtocol {
+  return model.protocol ?? 'OPENAI';
+}
+
 /** 旧数据只有框架 provider 名，按它回填用途。 */
 export function modelCapabilityOf(model: {
   capability?: ModelCapability | null;

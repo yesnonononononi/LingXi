@@ -364,10 +364,10 @@ public class RequestPreparer {
         }
 
         ModelConfig modelConfig = context.modelConfig();
+        // 框架配置不再带 provider 名，提供方一列只对历史轮次有意义；新轮次如实留空。
         TurnModelSnapshot model = modelConfig == null
                 ? TurnModelSnapshot.of(null, null, null)
-                : TurnModelSnapshot.of(modelConfig.getModelName(), modelConfig.getProvider(),
-                        modelConfig.getReasoningEffort());
+                : TurnModelSnapshot.of(modelConfig.getModelName(), null, modelConfig.getReasoningEffort());
 
         long rootSessionId = executionContext.sessionId();
         // 发送意图与目标在受理这一刻定死：之后界面切模式、目标被重设，都不影响这条消息的历史归属。

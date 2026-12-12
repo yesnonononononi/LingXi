@@ -3,7 +3,7 @@ package com.summit.dp.workflow.application.chat;
 import com.summit.core.agent.AgentRequest;
 import com.summit.core.agent.Execution;
 import com.summit.core.conf.ModelConfig;
-import com.summit.core.model.DefaultModelProviderNames;
+import com.summit.core.model.ModelProtocol;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.agent.application.service.AgentService;
@@ -13,6 +13,7 @@ import com.summit.dp.execution.RuntimeConfigurationTestSupport;
 import com.summit.dp.mcp.application.service.McpService;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.RuntimeModel;
+import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.model.domain.ModelNoFoundException;
 import com.summit.dp.session.InMemorySessionDraftImageStore;
 import com.summit.dp.session.application.service.ConversationTranscriptService;
@@ -148,9 +149,11 @@ class RequestPreparerModelFallbackTest {
 
     @Test
     void mediaModelsCannotBecomeTheConversationModel() {
-        for (String provider : List.of(DefaultModelProviderNames.DEFAULT_IMAGE, DefaultModelProviderNames.DEFAULT_AUDIO)) {
+        for (ModelCapability capability : List.of(ModelCapability.IMAGE, ModelCapability.AUDIO_SPEECH)) {
             when(modelService.resolveRuntimeConfig(eq(SETTINGS_MODEL_ID), any()))
-                    .thenReturn(new RuntimeModel(ModelConfig.builder().modelName("media").provider(provider).build(), false));
+                    .thenReturn(new RuntimeModel(
+                            ModelConfig.builder().modelName("media").protocol(ModelProtocol.OPENAI).build(),
+                            false, capability));
             ClientException error = assertThrows(ClientException.class, () -> preparer.prepare(command(null, null)));
             assertEquals("此处只能使用文本模型；生图与语音模型请在其它模型配置中选择", error.getMessage());
         }

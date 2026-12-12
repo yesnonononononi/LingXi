@@ -62,15 +62,16 @@ public class ModelConfigRepositoryImpl extends AbstractJsonRepository<ModelConfi
                 modelConfigPO.getProviderConfigId(),
                 modelConfigPO.isVision(),
                 modelConfigPO.isUseProvider(),
-                capabilityOf(modelConfigPO)
+                capabilityOf(modelConfigPO),
+                modelConfigPO.getProtocol()
         );
         BeanUtils.copyProperties(modelConfigPO, modelConfig);
         return modelConfig;
     }
 
-    /** 旧记录没有用途字段，按当时写下的框架 provider 名回填。 */
+    /** 旧记录没有用途字段，按当时写下的媒体标记回填。 */
     private static ModelCapability capabilityOf(ModelConfigPO po) {
-        return po.getCapability() == null ? ModelCapability.ofFrameworkProvider(po.getProvider()) : po.getCapability();
+        return po.getCapability() == null ? ModelCapability.ofLegacyProvider(po.getProvider()) : po.getCapability();
     }
 
     @Override

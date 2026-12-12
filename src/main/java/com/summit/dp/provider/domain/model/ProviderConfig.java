@@ -1,5 +1,6 @@
 package com.summit.dp.provider.domain.model;
 
+import com.summit.core.model.ModelProtocol;
 import com.summit.dp.shared.exception.ClientException;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -58,16 +59,27 @@ public class ProviderConfig {
     }
 
     /**
-     * 该提供商下对话模型的默认完整端点。
+     * 该提供商下对话模型的默认完整端点（OpenAI 兼容）。
      *
      * <p>提供商记录存 API 基础地址（模型列表发现用），模型记录存完整请求地址；
      * 新建模型时用它填默认值，用户可在表单里改成该提供商自己的路径。
      * 运行时不参与任何拼接，请求的地址就是模型记录里的值。</p>
      */
     public String chatEndpoint() {
+        return chatEndpoint(ModelProtocol.OPENAI);
+    }
+
+    /**
+     * 该提供商下某种协议对话模型的默认完整端点。
+     *
+     * <p>路径由协议决定：OpenAI 兼容走 {@code /chat/completions}，Anthropic 走 {@code /messages}。
+     * 基础地址已经带着同一路径时不再重复拼接。</p>
+     */
+    public String chatEndpoint(ModelProtocol protocol) {
         if (baseUrl == null || baseUrl.isBlank()) return null;
         String base = baseUrl.trim().replaceAll("/+$", "");
-        return base.endsWith("/chat/completions") ? base : base + "/chat/completions";
+        String path = protocol == ModelProtocol.ANTHROPIC ? "/messages" : "/chat/completions";
+        return base.endsWith(path) ? base : base + path;
     }
 
     /** 接口固定返回前 20% + *** + 后 20%，与模型密钥同一掩码规则。 */

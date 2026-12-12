@@ -3,8 +3,9 @@ package com.summit.dp.speech.application.service;
 import com.summit.core.agent.Audio;
 import com.summit.core.conf.ModelConfig;
 import com.summit.core.conversation.api.ChatResponseEntity;
-import com.summit.core.model.DefaultModelProviderNames;
 import com.summit.core.model.ModelProviderRegistry;
+import com.summit.core.model.SpeechCommand;
+import com.summit.core.model.TranscriptionCommand;
 import com.summit.core.model.audio.AudioGenerationOptions;
 import com.summit.core.model.audio.AudioModel;
 import com.summit.core.model.audio.Transcription;
@@ -16,6 +17,8 @@ import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.speech.application.vo.SpeechAudioVO;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.SettingsView;
+import com.summit.runtime.model.SpeechInvoker;
+import com.summit.runtime.model.TranscriptionInvoker;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -63,7 +66,7 @@ public class SpeechService {
                 ModelCapability.AUDIO_SPEECH, "朗读模型"));
         // 厂商异常（ModelException 家族）不在这里吞：交给全局 handler 原样回传 message，
         // 换成通用文案会让「模型未配置」这类可判定的原因对用户不可见。
-        ChatResponseEntity response = model.speech(speechText, AudioGenerationOptions.EMPTY);
+        ChatResponseEntity response = speak(model, speechText);
         List<Audio> audios = response == null || response.getMeta() == null
                 ? List.of() : response.getMeta().getAudios();
         throwIf(audios.isEmpty() || audios.getFirst().getBase64Data() == null, "朗读模型没有返回音频，请重试");
@@ -94,7 +97,7 @@ public class SpeechService {
         AudioModel model = audioProviders.create(audioConfig(modelId, settings,
                 ModelCapability.AUDIO_TRANSCRIPTION, "语音输入模型"));
         // 同朗读：厂商异常交给全局 handler，不在这里改写成通用文案。
-        Transcription transcription = model.transcribe(Audio.from(Base64.getEncoder().encodeToString(data), mimeOf(file)),
+        Transcription transcription = transcribe(model, Audio.from(Base64.getEncoder().encodeToString(data), mimeOf(file)),
                 TranscriptionOptions.EMPTY);
         throwIf(transcription == null || transcription.text() == null || transcription.text().isBlank(),
                 "没有识别到语音内容，请再说一次");
@@ -113,6 +116,33 @@ public class SpeechService {
                 label + "的接口用途不对应，请重新选择模型");
         ModelConfig config = modelService.runtimeConfig(modelId, settings);
         return config.toBuilder().maxRetries(0).timeout(Duration.ofMinutes(2)).build();
+    }
+
+    /**
+     * 两路语音各自的调用：重试、中断与用量结算在框架的 invoker 基类里，这里不另起一套。
+     *
+     * <p>厂商异常原样上抛，只把受检异常包一层 —— 吞掉它们会让用户看不到「模型未配置」这类可判定的原因。</p>
+     */
+    private static ChatResponseEntity speak(AudioModel model, String text) {
+        try {
+            return new SpeechInvoker(model).invoke(() -> SpeechCommand.builder()
+                    .text(text).audioOptions(AudioGenerationOptions.EMPTY).build());
+        } catch (RuntimeException error) {
+            throw error;
+        } catch (Exception error) {
+            throw new IllegalStateException("语音合成失败", error);
+        }
+    }
+
+    private static Transcription transcribe(AudioModel model, Audio audio, TranscriptionOptions options) {
+        try {
+            return new TranscriptionInvoker(model).invoke(() -> TranscriptionCommand.builder()
+                    .audio(audio).options(options).build());
+        } catch (RuntimeException error) {
+            throw error;
+        } catch (Exception error) {
+            throw new IllegalStateException("语音识别失败", error);
+        }
     }
 
     /** 录音容器取自上传头的 MIME，去掉 {@code codecs} 之类的参数才是模型认识的类型。 */

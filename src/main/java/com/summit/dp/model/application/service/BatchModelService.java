@@ -37,8 +37,6 @@ public class BatchModelService {
         String key = providerService.findApiKey(provider.getId()).orElseThrow(ClientException::new);
         throwIf(key.isBlank(), "请先为提供商配置 API Key");
         ModelCapability capability = command.capability() == null ? ModelCapability.CHAT : command.capability();
-        // 只有对话端点能由提供商推导；图片与语音路径因厂商而异，先落基础地址，用户再改成完整端点。
-        String endpoint = capability == ModelCapability.CHAT ? provider.getChatEndpoint() : provider.getBaseUrl();
 
         List<ModelConfig> candidates = new ArrayList<>();
         Set<String> requestedNames = new LinkedHashSet<>();
@@ -48,7 +46,7 @@ public class BatchModelService {
             if (!requestedNames.add(name.trim())) continue;
             ModelConfig model = new ModelConfig();
             model.changeModelName(name);
-            model.changeBaseUrl(endpoint);
+            // 端点不落副本：这条模型跟随提供商，运行时按提供商当前配置解析。
             model.changeUseProvider(true);
             model.changeProviderConfigId(provider.getId());
             model.changeVision(command.vision());

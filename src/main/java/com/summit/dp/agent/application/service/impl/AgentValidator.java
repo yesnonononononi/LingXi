@@ -1,6 +1,5 @@
 package com.summit.dp.agent.application.service.impl;
 
-import com.summit.core.model.DefaultModelProviderNames;
 import com.summit.dp.agent.application.command.AgentBatchModelCommand;
 import com.summit.dp.agent.application.command.AgentCommand;
 import com.summit.dp.agent.domain.model.Agent;

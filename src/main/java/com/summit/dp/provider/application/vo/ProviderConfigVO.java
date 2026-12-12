@@ -13,6 +13,8 @@ public class ProviderConfigVO {
     private String baseUrl;
     /** 该提供商下对话模型的默认完整端点，建模型时填默认值用；不是运行时拼接。 */
     private String chatEndpoint;
+    /** 同一基础地址下的 Anthropic Messages 端点：协议不同路径不同。 */
+    private String messagesEndpoint;
     /** 前 20% + *** + 后 20% 的只读展示值 */
     private String apiKey;
     private Integer sortOrder;

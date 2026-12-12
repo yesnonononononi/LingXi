@@ -37,7 +37,7 @@ class ModelProviderCredentialTest {
     void defaultCreationReferencesProviderWithoutCopyingEitherSubmittedOrProviderKey() {
         when(providers.findAllViews()).thenReturn(List.of(provider()));
         when(providers.findApiKey(10L)).thenReturn(Optional.of("provider-secret"));
-        service.add(new ModelConfigCommand(null, "model", "https://example.invalid", "ignored-secret", false, 10L));
+        service.add(new ModelConfigCommand(null, "model", "https://example.invalid", "ignored-secret", false, 10L, null));
         ArgumentCaptor<ModelConfig> saved = ArgumentCaptor.forClass(ModelConfig.class);
         verify(repository).save(saved.capture());
         assertTrue(saved.getValue().isUseProvider());

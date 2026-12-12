@@ -3,6 +3,7 @@ package com.summit.dp.model.api.controller;
 import com.summit.ddd.application.vo.PageResult;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.model.api.dto.ModelConfigRequest;
+import com.summit.dp.model.api.dto.ModelProtocols;
 import com.summit.dp.model.application.command.ModelConfigCommand;
 import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.model.application.service.ModelService;
@@ -55,6 +56,6 @@ public class ModelController {
     private ModelConfigCommand toCommand(ModelConfigRequest request) {
         return new ModelConfigCommand(request.id(), request.modelName(), request.baseUrl(),
                 request.apiKey(), request.vision(), request.providerConfigId(), request.useProvider(),
-                ModelCapability.parse(request.capability()));
+                ModelCapability.parse(request.capability()), ModelProtocols.parse(request.protocol()));
     }
 }
