@@ -25,9 +25,18 @@ const cleanup = useExecutionCleanup();
 
 const isDark = computed(() => props.isDark === true);
 
-/** 面板样式常量：同一语义只定义一次，避免四个分组各写一套后漂移。 */
-const sectionTitle = 'text-lx-fs-2xl font-semibold text-lx-primary';
-const sectionDesc = 'mt-1 text-lx-fs-sm leading-relaxed text-lx-muted';
+/** 页内分栏：一屏只放一件事，标签本身就是这一块的标题。 */
+type DataSection = 'storage' | 'cleanup' | 'transfer';
+const activeSection = ref<DataSection>('storage');
+const sections = computed<{ key: DataSection; label: string }[]>(() => [
+  { key: 'storage', label: t('settings.data.tabStorage') },
+  { key: 'cleanup', label: t('settings.data.tabCleanup') },
+  { key: 'transfer', label: t('settings.data.tabTransfer') },
+]);
+
+/** 面板样式常量：同一语义只定义一次，避免各处各写一套后漂移。 */
+const tabBtn = 'rounded-lg px-2.5 py-1 text-xs transition cursor-pointer';
+const sectionDesc = 'text-lx-fs-sm leading-relaxed text-lx-muted';
 const rowTitle = 'text-lx-fs-md font-medium text-lx-secondary';
 const rowDesc = 'mt-1 text-lx-fs-sm text-lx-muted';
 const secondaryBtn = computed(() => [
@@ -255,11 +264,28 @@ const handleClearSessions = async () => {
 
 <template>
   <div class="text-lx-fs-md text-lx-secondary">
-    <!-- 存储目录：真能力（改了会搬迁现有内容），因此放在最前面 -->
-    <section>
-      <h3 :class="sectionTitle">{{ t('settings.data.storageTitle') }}</h3>
+    <!-- 分栏：标签即标题，一屏只放一件事 -->
+    <div role="tablist" class="flex items-center gap-1 border-b border-lx-border-faint pb-2">
+      <button
+        v-for="section in sections"
+        :key="section.key"
+        type="button"
+        role="tab"
+        :aria-selected="activeSection === section.key"
+        :data-testid="`data-section-${section.key}`"
+        :class="[tabBtn, activeSection === section.key
+          ? 'bg-lx-surface-selected font-medium text-lx-primary'
+          : 'text-lx-muted hover:bg-lx-surface-hover hover:text-lx-secondary']"
+        @click="activeSection = section.key"
+      >
+        {{ section.label }}
+      </button>
+    </div>
+
+    <!-- 存储目录：真能力（改了会搬迁现有内容） -->
+    <section v-show="activeSection === 'storage'" role="tabpanel" class="pt-4">
       <p :class="sectionDesc">{{ t('settings.data.storageDesc') }}</p>
-      <div class="mt-1 divide-y divide-lx-border-faint">
+      <div class="mt-2 divide-y divide-lx-border-faint">
         <!-- 数据目录 -->
         <div class="flex items-start justify-between gap-4 py-3">
           <div class="min-w-0">
@@ -297,7 +323,6 @@ const handleClearSessions = async () => {
             {{ busyField === 'skillDir' ? t('settings.data.migrating') : t('settings.data.change') }}
           </button>
         </div>
-
       </div>
 
       <!-- 待重启：进程还握着旧目录，此时继续对话写进去的数据不在新目录的副本里 -->
@@ -327,11 +352,10 @@ const handleClearSessions = async () => {
       </p>
     </section>
 
-    <!-- 清理：可清理条数是这一块的结论，提为行标题，说明放下面 -->
-    <section class="mt-8" data-testid="execution-cleanup">
-      <h3 :class="sectionTitle">{{ cleanup.copy.value.title }}</h3>
+    <!-- 数据清理：可清理条数是这一块的结论，提为行标题 -->
+    <section v-show="activeSection === 'cleanup'" role="tabpanel" class="pt-4" data-testid="execution-cleanup">
       <p :class="sectionDesc">{{ cleanup.copy.value.description }}</p>
-      <div class="mt-1 divide-y divide-lx-border-faint">
+      <div class="mt-2 divide-y divide-lx-border-faint">
         <div class="flex items-start justify-between gap-4 py-3">
           <div class="min-w-0">
             <p v-if="cleanup.count.value !== null" :class="rowTitle" aria-live="polite">
@@ -366,21 +390,33 @@ const handleClearSessions = async () => {
           </div>
         </div>
       </div>
+
+      <!-- 删除所有对话：真实能力（清空全部会话），保留并带二次确认 -->
+      <div class="mt-6 border-t border-lx-danger/20 pt-4">
+        <div class="flex items-start justify-between gap-4">
+          <div class="min-w-0">
+            <p class="text-lx-fs-md font-semibold text-lx-danger">{{ t('settings.data.clearAll') }}</p>
+            <p :class="rowDesc">{{ t('settings.data.clearAllDesc') }}</p>
+          </div>
+          <button type="button" @click="handleClearSessions" :class="dangerBtn">
+            {{ t('settings.data.action') }}
+          </button>
+        </div>
+      </div>
     </section>
 
     <!-- 资料迁移：配置包可以带走私有身份资产，导入是整包覆盖，危险要先说清 -->
-    <section class="mt-8" data-testid="profile-transfer">
-      <h3 :class="sectionTitle">{{ t('settings.data.profileTitle') }}</h3>
+    <section v-show="activeSection === 'transfer'" role="tabpanel" class="pt-4" data-testid="profile-transfer">
       <p :class="sectionDesc">{{ t('settings.data.profileDesc') }}</p>
 
-      <div class="mt-1 divide-y divide-lx-border-faint">
+      <div class="mt-2 divide-y divide-lx-border-faint">
         <!-- 口令：导出与导入共用；显示/生成收进控件内，右侧不再堆三件套 -->
         <div class="flex items-start justify-between gap-4 py-3">
           <div class="min-w-0">
             <label :class="rowTitle" for="profile-password">{{ t('settings.data.profilePasswordLabel') }}</label>
             <p :class="rowDesc">{{ t('settings.data.profilePasswordDesc') }}</p>
           </div>
-          <div class="flex h-7 w-[268px] shrink-0 items-center gap-0.5 rounded-full border border-lx-border-strong pl-3 pr-1">
+          <div class="flex h-7 w-[268px] shrink-0 items-center gap-1 rounded-full border border-lx-border-strong pl-3 pr-1.5">
             <input
               id="profile-password"
               v-model="profilePassword"
@@ -486,19 +522,6 @@ const handleClearSessions = async () => {
       <p v-else-if="profileMessage" class="mt-2 text-lx-fs-sm text-lx-secondary" aria-live="polite">
         {{ profileMessage }}
       </p>
-    </section>
-
-    <!-- 删除所有对话：真实能力（清空全部会话），保留并带二次确认 -->
-    <section class="mt-8 border-t border-lx-danger/20 pt-5">
-      <div class="flex items-start justify-between gap-4">
-        <div class="min-w-0">
-          <p class="text-lx-fs-2xl font-semibold text-lx-danger">{{ t('settings.data.clearAll') }}</p>
-          <p :class="rowDesc">{{ t('settings.data.clearAllDesc') }}</p>
-        </div>
-        <button type="button" @click="handleClearSessions" :class="dangerBtn">
-          {{ t('settings.data.action') }}
-        </button>
-      </div>
     </section>
   </div>
 </template>

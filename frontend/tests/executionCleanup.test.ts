@@ -21,13 +21,20 @@ interface Element {
   props: Record<string, any>;
   children: Element[];
   parent: Element | null;
+  /** v-model / v-show 等 runtime-dom 指令会在挂载期直接摸事件与 style，假节点必须能接受。 */
+  style: Record<string, string>;
+  addEventListener: (type: string, handler: unknown) => void;
+  removeEventListener: (type: string, handler: unknown) => void;
 }
 interface PreviewPayload {
   executionCount: string;
   filesNeedScan: boolean;
   expiredFileRecordCount: string;
 }
-const element = (tag: string, text = ''): Element => ({ tag, text, props: {}, children: [], parent: null });
+const element = (tag: string, text = ''): Element => ({
+  tag, text, props: {}, children: [], parent: null, style: {},
+  addEventListener: () => {}, removeEventListener: () => {},
+});
 const text = (node: Element): string => node.tag === '#comment' ? '' : node.text + node.children.map(text).join('');
 function find(node: Element, predicate: (item: Element) => boolean): Element | undefined {
   if (predicate(node)) return node;

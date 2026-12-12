@@ -3,8 +3,7 @@ import {useI18n} from '../../../i18n';
 
 const messages = {
   'zh-CN': {
-    title: '清理无用执行数据',
-    description: '回收已结束且没有业务引用的执行记录与检查点正文，保留历史重发、挂起恢复与后台任务所需数据。',
+    description: '回收已结束、无业务引用的执行记录与检查点正文，保留历史重发与后台任务所需数据。',
     count: (value: string) => `预计可清理 ${value} 条`,
     filesPending: '没有可回收的执行记录，但磁盘上还有检查点文件待扫描',
     recordsPending: (value: string) => `另有 ${value} 条过期文件编辑记录将一并清理`,
@@ -14,8 +13,7 @@ const messages = {
     contractError: '执行数据清理接口返回不完整',
   },
   'en-US': {
-    title: 'Clean up unused execution data',
-    description: 'Remove finished execution records with no business references, together with their checkpoint bodies. Keep data needed for editing and resending history, resuming paused work, and background tasks.',
+    description: 'Remove finished execution records with no references, plus their checkpoint bodies. Data needed for resending history and background tasks is kept.',
     count: (value: string) => `${value} records may be removed`,
     filesPending: 'No records to remove, but checkpoint files on disk still need scanning',
     recordsPending: (value: string) => `${value} expired file edit records will also be removed`,
