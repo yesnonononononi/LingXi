@@ -70,6 +70,10 @@ class SideChatScopeInterceptorTest {
         assertTrue(note.text().contains("侧栏对话"), note.text());
         // 判据锚在「不插手、不接管」上：说明必须点明侧栏不接手主会话的活。
         assertTrue(note.text().contains("不接管"), note.text());
+        // 冲突现场：主会话压缩摘要里的 pending task 更具体，说明必须点名它归主会话。
+        assertTrue(note.text().contains("pending task"), note.text());
+        // 豁免路径：用户明确要求时照做，不能被「属于主会话」推掉。
+        assertTrue(note.text().contains("明确要求的事照做"), note.text());
     }
 
     @Test
