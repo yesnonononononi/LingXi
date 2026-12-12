@@ -122,6 +122,7 @@ public class AgentValidator {
             ModelConfigVO model = modelService.findById(modelId).getData();
             if (model == null) return "指定的模型不存在: " + modelId;
             if (DefaultModelProviderNames.DEFAULT_IMAGE.equals(model.getProvider())) return "智能体基座请选择文本模型；生图模型请在其它模型配置中选择";
+            if (DefaultModelProviderNames.DEFAULT_AUDIO.equals(model.getProvider())) return "智能体基座请选择文本模型；语音模型请在其它模型配置中选择";
         } catch (ModelNoFoundException e) {
             return "指定的模型不存在: " + modelId;
         }

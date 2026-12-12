@@ -1,0 +1,144 @@
+package com.summit.dp.speech.application.service;
+
+import com.summit.core.agent.Audio;
+import com.summit.core.conf.ModelConfig;
+import com.summit.core.conversation.api.ChatResponseEntity;
+import com.summit.core.model.DefaultModelProviderNames;
+import com.summit.core.model.ModelProviderRegistry;
+import com.summit.core.model.audio.AudioGenerationOptions;
+import com.summit.core.model.audio.AudioModel;
+import com.summit.core.model.audio.Transcription;
+import com.summit.core.model.audio.TranscriptionOptions;
+import com.summit.dp.model.application.service.ModelService;
+import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.speech.application.vo.SpeechAudioVO;
+import com.summit.dp.user_configs.application.service.SettingsProvider;
+import com.summit.dp.user_configs.application.vo.SettingsView;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.time.Duration;
+import java.util.Base64;
+import java.util.List;
+
+/**
+ * 语音能力：把一轮回复的正文读出来（合成），或把一段录音转成文本（识别）。
+ *
+ * <p>模型一律是用户在「其它模型配置 · 语音模型」里选中的那一行，与对话模型无关；
+ * 未选择时给中文终态，不回落任何默认模型 —— 猜一个模型名只会在调用时才失败。</p>
+ */
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class SpeechService {
+
+    /** 一次朗读的正文上限：再长就只读前面这一段，而不是让整条消息读不了。 */
+    static final int MAX_SPEECH_CHARS = 4000;
+    /** 录音上限；multipart 层给到 25MB，业务上限留出封装余量。 */
+    static final long MAX_TRANSCRIPTION_BYTES = 20L * 1024 * 1024;
+
+    private final ModelService modelService;
+    private final SettingsProvider settingsProvider;
+    private final ModelProviderRegistry<AudioModel> audioProviders;
+
+    /**
+     * 把一段正文读成音频。
+     *
+     * @param text 待朗读的正文，超长按 {@link #MAX_SPEECH_CHARS} 截断
+     * @return 内联音频与 MIME
+     */
+    public SpeechAudioVO synthesize(String text) {
+        String speechText = clip(text);
+        throwIf(speechText.isBlank(), "没有可朗读的正文");
+        SettingsView settings = settingsProvider.current().orElse(null);
+        Long modelId = settings == null ? null : settings.speechModelId();
+        throwIf(modelId == null, "请先在「其它模型配置」中选择朗读模型");
+
+        AudioModel model = audioProviders.create(audioConfig(modelId, settings));
+        ChatResponseEntity response;
+        try {
+            response = model.speech(speechText, AudioGenerationOptions.EMPTY);
+        } catch (Exception error) {
+            // 只记模型标识与异常：正文是用户的对话内容，不进日志。
+            log.warn("语音合成失败: modelId={}", modelId, error);
+            throw new ClientException("朗读失败，请检查朗读模型的连接后重试");
+        }
+        List<Audio> audios = response == null || response.getMeta() == null
+                ? List.of() : response.getMeta().getAudios();
+        throwIf(audios.isEmpty() || audios.getFirst().getBase64Data() == null, "朗读模型没有返回音频，请重试");
+        Audio audio = audios.getFirst();
+        return new SpeechAudioVO(audio.getBase64Data(), audio.mimeType());
+    }
+
+    /**
+     * 把一段录音转成文本。
+     *
+     * @param file 表单里的录音文件（MediaRecorder 产的 webm/ogg/wav）
+     * @return 识别出的文本
+     */
+    public String transcribe(MultipartFile file) {
+        throwIf(file == null || file.isEmpty(), "没有收到录音数据");
+        throwIf(file.getSize() > MAX_TRANSCRIPTION_BYTES, "录音过大（上限 20MB），请缩短后重试");
+        SettingsView settings = settingsProvider.current().orElse(null);
+        Long modelId = settings == null ? null : settings.transcriptionModelId();
+        throwIf(modelId == null, "请先在「其它模型配置」中选择语音输入模型");
+
+        byte[] data;
+        try {
+            data = file.getBytes();
+        } catch (IOException failure) {
+            log.warn("读取录音失败: size={}", file.getSize(), failure);
+            throw new ClientException("读取录音失败，请重试");
+        }
+        AudioModel model = audioProviders.create(audioConfig(modelId, settings));
+        Transcription transcription;
+        try {
+            transcription = model.transcribe(Audio.from(Base64.getEncoder().encodeToString(data), mimeOf(file)),
+                    TranscriptionOptions.EMPTY);
+        } catch (Exception error) {
+            log.warn("语音识别失败: modelId={}", modelId, error);
+            throw new ClientException("语音转文字失败，请检查语音输入模型的连接后重试");
+        }
+        throwIf(transcription == null || transcription.text() == null || transcription.text().isBlank(),
+                "没有识别到语音内容，请再说一次");
+        return transcription.text().strip();
+    }
+
+    /**
+     * 解析出这一路语音要用的连接配置。
+     *
+     * <p>重试固定为 0：一次点击只发一次请求，失败直接给终态，重试会在用户已经看不到进度时重复计费。
+     * 超时固定 2 分钟：朗读长文与识别长录音都可能远超过对话的超时预算，这里按语音的量级给。</p>
+     */
+    private ModelConfig audioConfig(Long modelId, SettingsView settings) {
+        ModelConfig config = modelService.runtimeConfig(modelId, settings);
+        throwIf(!DefaultModelProviderNames.DEFAULT_AUDIO.equals(config.getProvider()),
+                "所选模型不是语音模型，请重新选择");
+        return config.toBuilder().maxRetries(0).timeout(Duration.ofMinutes(2)).build();
+    }
+
+    /** 录音容器取自上传头的 MIME，去掉 {@code codecs} 之类的参数才是模型认识的类型。 */
+    private static String mimeOf(MultipartFile file) {
+        String contentType = file.getContentType();
+        if (contentType == null || contentType.isBlank()) {
+            return "audio/webm";
+        }
+        int separator = contentType.indexOf(';');
+        return (separator < 0 ? contentType : contentType.substring(0, separator)).trim();
+    }
+
+    private static String clip(String text) {
+        if (text == null) {
+            return "";
+        }
+        String stripped = text.strip();
+        return stripped.length() > MAX_SPEECH_CHARS ? stripped.substring(0, MAX_SPEECH_CHARS) : stripped;
+    }
+
+    private void throwIf(boolean condition, String err) {
+        if (condition) throw new ClientException(err);
+    }
+}

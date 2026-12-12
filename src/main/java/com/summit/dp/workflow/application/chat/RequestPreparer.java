@@ -135,6 +135,8 @@ public class RequestPreparer {
             RuntimeModel model = modelService.resolveRuntimeConfig(selected, settings);
             throwIf(DefaultModelProviderNames.DEFAULT_IMAGE.equals(model.config().getProvider()),
                     "生图模型请在其它模型配置中选择，通过生图工具调用；对话请选择文本模型");
+            throwIf(DefaultModelProviderNames.DEFAULT_AUDIO.equals(model.config().getProvider()),
+                    "语音模型请在其它模型配置中选择；对话请选择文本模型");
             return model;
         }
         throw new ClientException("未配置可用的模型连接");
