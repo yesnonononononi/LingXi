@@ -46,7 +46,7 @@ class EditWikiToolTest {
         Workspace workspace = new LocalWorkspace("project", project.toString());
 
         ToolExecuteResult replaced = execute(editor, workspace, Map.of(
-                "wikiName", "模块.md", "edits", List.of(Map.of("type", "REPLACE", "oldText", "旧结论", "newText", "新结论"))));
+                "wikiName", "模块.md", "edits", List.of(Map.of("op", "REPLACE", "oldText", "旧结论", "newText", "新结论"))));
         assertTrue(replaced.isSuccess(), replaced.getToolOutput());
         JsonNode receipt = mapper.readTree(replaced.getToolOutput());
         assertEquals("EDIT", receipt.path("mode").asText());
@@ -127,7 +127,7 @@ class EditWikiToolTest {
         assertEquals("string", schema.path("properties").path("wikiName").path("type").asText());
         assertEquals("array", schema.path("properties").path("edits").path("type").asText());
         JsonNode itemProps = schema.path("properties").path("edits").path("items").path("properties");
-        for (String field : List.of("type", "anchor", "oldText", "newText")) {
+        for (String field : List.of("op", "anchor", "oldText", "newText")) {
             assertEquals("string", itemProps.path(field).path("type").asText(), field);
         }
         // 整篇写入的字段留在 write_wiki：两个工具的 schema 各自闭合，不靠条件必填兜。

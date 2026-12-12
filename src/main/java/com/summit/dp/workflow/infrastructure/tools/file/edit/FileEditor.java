@@ -85,9 +85,9 @@ public class FileEditor {
         if (edit == null) {
             throw new IllegalArgumentException("编辑项不能为空");
         }
-        EditType type = requireType(edit);
+        EditType type = EditType.resolve(edit);
         if (type != EditType.DELETE && edit.newText() == null) {
-            throw new IllegalArgumentException("必须提供 newText，删除文本请使用 DELETE");
+            throw new IllegalArgumentException("必须提供 newText；只想删除这段原文时省略 op、只给 oldText 即可");
         }
         return type;
     }
@@ -102,7 +102,7 @@ public class FileEditor {
             return FileEditorResult.err("编辑项不能为空");
         }
         try {
-            EditType type = requireType(edit);
+            EditType type = EditType.resolve(edit);
             if (type != EditType.INSERT_BEFORE && type != EditType.INSERT_AFTER) {
                 return FileEditorResult.err("文件内容为空，无法定位原文，请使用 INSERT_BEFORE / INSERT_AFTER");
             }
@@ -147,13 +147,6 @@ public class FileEditor {
             case INSERT_BEFORE -> new Patch(index, start, start, matcher.normalizeNewText(edit.newText(), start));
             case INSERT_AFTER -> new Patch(index, end, end, matcher.normalizeNewText(edit.newText(), end));
         };
-    }
-
-    private static EditType requireType(EditOperation edit) {
-        if (edit.type() == null || edit.type().isBlank()) {
-            throw new IllegalArgumentException("文件编辑类型 type 不能为空，可选：" + EditType.choices());
-        }
-        return EditType.fromString(edit.type());
     }
 
     /**

@@ -43,6 +43,7 @@ class EditFileArgumentGuardTest {
         assertFalse(Files.exists(root.resolve("demo.txt")));
     }
 
+    /** 旧键名 type 走别名解析：长会话里的历史调用原样重放，不该因为改名而失败。 */
     @Test
     void deleteIsAllowedWithoutNewText() throws Exception {
         Path file = root.resolve("demo.txt");
@@ -82,28 +83,58 @@ class EditFileArgumentGuardTest {
     }
 
     @Test
-    void missingTypeMessageListsLegalChoices() throws Exception {
-        // 框架只把 Schema 发给模型、执行前不校验 required，所以缺 type 只能落到这里兜底。
-        // 只报「不能为空」等于让模型猜合法的四种取值，错误文案必须自带选项。
-        Files.writeString(root.resolve("demo.txt"), "alpha beta\n");
+    void omittedOpIsInferredFromFieldCombination() throws Exception {
+        // op 能被字段组合唯一确定时不必让模型复述：带 newText 是替换，只给 oldText 是删除。
+        Path file = root.resolve("demo.txt");
+        Files.writeString(file, "alpha\nbeta\n");
+
+        ToolExecuteResult replace = editor.execute(execution(
+                "{\"path\":\"demo.txt\",\"edits\":[{\"oldText\":\"alpha\",\"newText\":\"ALPHA\"}]}"));
+        assertTrue(replace.isSuccess(), replace.getToolOutput());
+
+        ToolExecuteResult delete = editor.execute(execution(
+                "{\"path\":\"demo.txt\",\"edits\":[{\"oldText\":\"ALPHA\\n\"}]}"));
+        assertTrue(delete.isSuccess(), delete.getToolOutput());
+        assertEquals("beta\n", Files.readString(file));
+    }
+
+    @Test
+    void insertionWithoutOpAsksForDirection() throws Exception {
+        // 方向推不出来：anchor 加 newText 落在锚点前后都说得通，只能让调用方点名。
+        Path file = root.resolve("demo.txt");
+        Files.writeString(file, "alpha\n");
+
         ToolExecuteResult result = editor.execute(execution(
-                "{\"path\":\"demo.txt\",\"edits\":[{\"oldText\":\"beta\",\"newText\":\"BETA\"}]}"));
+                "{\"path\":\"demo.txt\",\"edits\":[{\"anchor\":\"alpha\",\"newText\":\"tail\"}]}"));
 
         assertFalse(result.isSuccess(), result.getToolOutput());
-        for (String choice : new String[]{"REPLACE", "DELETE", "INSERT_BEFORE", "INSERT_AFTER"}) {
-            assertTrue(result.getToolOutput().contains(choice),
-                    "缺 type 的报错必须列出合法取值，实际：" + result.getToolOutput());
-        }
+        assertTrue(result.getToolOutput().contains("INSERT_BEFORE"), result.getToolOutput());
+        assertTrue(result.getToolOutput().contains("INSERT_AFTER"), result.getToolOutput());
+        assertEquals("alpha\n", Files.readString(file));
+    }
+
+    @Test
+    void anchorAndOldTextTogetherIsRejectedAsAmbiguous() throws Exception {
+        // 两种定位方式同时出现说明意图没写完，静默取其中一个会把改动落到错误位置。
+        Path file = root.resolve("demo.txt");
+        Files.writeString(file, "alpha\n");
+
+        ToolExecuteResult result = editor.execute(execution(
+                "{\"path\":\"demo.txt\",\"edits\":[{\"oldText\":\"alpha\",\"anchor\":\"alpha\",\"newText\":\"x\"}]}"));
+
+        assertFalse(result.isSuccess(), result.getToolOutput());
+        assertTrue(result.getToolOutput().contains("anchor"), result.getToolOutput());
+        assertEquals("alpha\n", Files.readString(file));
     }
 
     static Stream<Arguments> rejectedArguments() {
         return Stream.of(
                 Arguments.of("null", "参数不能为空"),
-                Arguments.of("{\"edits\":[{\"type\":\"REPLACE\"}]}", "路径不能为空"),
+                Arguments.of("{\"edits\":[{\"op\":\"REPLACE\"}]}", "路径不能为空"),
                 Arguments.of("{\"path\":\"demo.txt\"}", "edits 不能为空"),
                 Arguments.of("{\"path\":\"demo.txt\",\"edits\":[]}", "edits 不能为空"),
-                Arguments.of("{\"path\":\"demo.txt\",\"edits\":[{\"type\":\" \"}]}", "type 不能为空"),
-                Arguments.of("{\"path\":\"demo.txt\",\"edits\":[{\"type\":\"REPLACE\",\"oldText\":\"a\"}]}", "必须提供 newText"));
+                Arguments.of("{\"path\":\"demo.txt\",\"edits\":[{\"op\":\" \"}]}", "op 不能为空"),
+                Arguments.of("{\"path\":\"demo.txt\",\"edits\":[{\"op\":\"REPLACE\",\"oldText\":\"a\"}]}", "必须提供 newText"));
     }
 
     private ToolExecution execution(String args) {
