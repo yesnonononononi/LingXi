@@ -2036,7 +2036,8 @@ defineExpose({
 </script>
 
 <template>
-  <div class="w-full max-w-lx-chat mx-auto px-4 select-none">
+  <!-- 输入区：子树内的浮层统一继承「跟随输入卡片底色」的浮层口径（见 style.css 的 data-slot 作用域） -->
+  <div data-slot="chat-input-area" class="w-full max-w-lx-chat mx-auto px-4 select-none">
     <!-- Top Pills Row: Workspace Selector -->
     <div
       v-if="allowWorkspaceChange"

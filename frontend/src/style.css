@@ -180,6 +180,20 @@
   backdrop-filter: var(--lx-material-popover-backdrop);
 }
 
+/*
+ * 输入区浮层底色（暗色）：输入区菜单与输入卡片贴身上沿弹出，沿用全局更深的浮层底
+ * 会在卡片上切出一条硬边，统一取输入控件底色 `--lx-field-bg`（主题包覆盖输入框时一起跟随）。
+ *
+ * 作用域覆盖：输入区子树内的浮层全部继承该值，新增浮层不必再逐个改色。
+ * `LxSelect` 这类面板 Teleport 到 body、拿不到祖先作用域，由调用方给面板打
+ * `data-popover-scope="field"` 命中第二条（见 `tests/popoverMaterial.test.cjs`）。
+ * 亮色不参与：亮色输入框 #fafafa 与浮层 #ffffff 的差别不需要统一。
+ */
+.dark [data-slot='chat-input-area'],
+.dark [data-popover-scope='field'] {
+  --lx-popover-surface: var(--lx-field-bg);
+}
+
 /* Vue Bits 纯黑风格亮/暗模式 CSS 变量与主题拓展 */
 :root {
   color-scheme: dark;

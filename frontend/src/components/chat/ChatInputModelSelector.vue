@@ -64,11 +64,13 @@ const selectedModel = computed<string | number>({
     <span class="truncate">{{ props.drivenModel.text }}</span>
   </button>
 
-  <!-- 模型选择下拉（无 Agent/团队驱动时，选择器即权威） -->
+  <!-- 模型选择下拉（无 Agent/团队驱动时，选择器即权威）；panel-scope 经 DropUpSelect 的 $attrs 落到 LxSelect 面板：
+       面板 Teleport 到 body，拿不到输入区作用域，靠这个标记让底色跟随输入卡片 -->
   <DropUpSelect
     v-else
     v-model="selectedModel"
     data-slot="model-selector"
+    panel-scope="field"
     :options="modelOptions"
     :isDark="props.isDark"
     size="sm"

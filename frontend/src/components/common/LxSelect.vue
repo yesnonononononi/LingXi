@@ -51,6 +51,8 @@ const props = withDefaults(defineProps<{
   isDark?: boolean;
   /** 无匹配选项时的空态文案 */
   emptyText?: string;
+  /** 面板底色作用域：`field` = 跟随输入控件底（输入区浮层族，见 style.css）；省略 = 全局浮层底 */
+  panelScope?: 'field';
 }>(), {
   isDark: undefined,
   disabled: false,
@@ -489,6 +491,7 @@ defineExpose({ open, close });
           ref="panelRef"
           role="listbox"
           data-slot="select-menu"
+          :data-popover-scope="props.panelScope"
           :aria-label="label"
           :style="[glideTokens, panelStyle]"
           :class="isSettings
