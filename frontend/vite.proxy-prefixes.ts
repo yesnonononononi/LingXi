@@ -30,6 +30,7 @@ export const API_PREFIXES = [
   '/session',
   '/settings',
   '/skill',
+  '/speech',
   '/stats',
   '/task',
   '/team',
