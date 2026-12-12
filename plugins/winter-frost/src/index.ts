@@ -251,7 +251,9 @@ export function apply(ctx: PluginContext): () => void {
       const uid = `wf-bg-${++instanceSeq}`;
       const stageStyle = computed(() => ({
         ...buildStyleVars(isDarkTheme.value),
-        '--wf-sidebar-w': sidebarCollapsed.value ? '64px' : '256px',
+        // 收起时必须归零：宿主把侧栏收成 `w-0`（不是图标栏），留 64px 会在最左侧露出
+        // 一条没有任何装饰的裸底色，看上去就是一道黑竖带。
+        '--wf-sidebar-w': sidebarCollapsed.value ? '0px' : '256px',
       }));
 
       return () =>

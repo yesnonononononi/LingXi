@@ -111,10 +111,11 @@ watch(() => props.initialTab, (newTab) => {
 const panelClass = computed(() =>
   [
     // 尺寸不随窗口缩到「铺满」：窄窗里也必须是浮在画布上的卡片（与其余表单弹窗同一语汇）。
-    // 顶部留出标题栏条带（`--lx-titlebar-height`，定义在 App.vue 的 html 选择器上）：
-    // 不留的话右上角关闭按钮会退还到系统窗口按钮那块可点击区域上，两个×看着重在一起。
-    'w-[960px] max-w-[calc(100vw-2rem)] h-[700px] max-h-[calc(100vh-var(--lx-titlebar-height,0px)-2rem)]',
-    'mt-[var(--lx-titlebar-height,0px)] rounded-3xl p-6 shadow-2xl border flex flex-col',
+    // 顶部不再用 margin 让位：面板居中时遮罩 `p-4` 加面板 `p-6` 已把关闭按钮推到标题栏条带
+    // （`--lx-titlebar-height`）之下；而 margin 会落在插件槽位内层，外壳（冬日霜雪的雪顶）
+    // 锚在槽位容器上，一移动就和面板脱开、悬在半空。
+    'w-[960px] max-w-[calc(100vw-2rem)] h-[700px] max-h-[calc(100vh-2rem)]',
+    'rounded-3xl p-6 shadow-2xl border flex flex-col',
     isDark.value
       ? 'bg-lx-canvas border-lx-border-subtle text-lx-primary-soft shadow-lx-3 backdrop-blur-2xl'
       : 'bg-lx-surface border-lx-border-faint text-lx-primary-soft',

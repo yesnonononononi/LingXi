@@ -1,4 +1,4 @@
-/* #bundle-source-hash: 694f7c9f3353353d491696c306c4edb62c990e90 */
+/* #bundle-source-hash: f6bf1b6a6babc17d82ad7c73b84eef8b20051173 */
 function U(t) {
   let s = t >>> 0;
   return () => (s = Math.imul(1664525, s) + 1013904223 >>> 0, s / 4294967296);
@@ -929,7 +929,9 @@ function _e(t) {
     setup() {
       const x = `wf-bg-${++G}`, I = n(() => ({
         ...P(c.value),
-        "--wf-sidebar-w": f.value ? "64px" : "256px"
+        // 收起时必须归零：宿主把侧栏收成 `w-0`（不是图标栏），留 64px 会在最左侧露出
+        // 一条没有任何装饰的裸底色，看上去就是一道黑竖带。
+        "--wf-sidebar-w": f.value ? "0px" : "256px"
       }));
       return () => e(
         "div",

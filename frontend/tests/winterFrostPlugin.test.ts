@@ -252,7 +252,8 @@ test('apply 装配四大区域槽位，支持明暗联动、侧栏折叠同步�
   assert.equal(collapsedSidebarNodes.some(n => n.props?.['data-wf-sidebar-top-snow'] === 'true'), false);
   assert.equal(collapsedSidebarNodes.some(n => n.props?.['data-wf-sidebar-crystal'] === 'true'), false);
   const bgTreeCollapsed = bgRender()!;
-  assert.equal((bgTreeCollapsed.props?.style as Record<string, string>)['--wf-sidebar-w'], '64px');
+  // 收起归零：宿主侧栏收成 `w-0`（不是 64px 图标栏），留白会把最左缘露成一条裸底色竖带。
+  assert.equal((bgTreeCollapsed.props?.style as Record<string, string>)['--wf-sidebar-w'], '0px');
 
   stub.emitScheme('light');
   const bgTreeLight = bgRender()!;
