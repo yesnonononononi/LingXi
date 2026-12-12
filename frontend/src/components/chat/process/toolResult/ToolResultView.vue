@@ -17,6 +17,7 @@ import {resolveToolResultPayload} from '../../../../utils/toolResultPayload';
 import {t} from '../../../../i18n';
 import {
   canRenderWithoutResult,
+  FLUSH_RESULT_KINDS,
   resolveToolResultKind,
   TOOL_RESULT_COMPONENTS,
   type ToolResultRenderContext,
@@ -42,6 +43,8 @@ const effectiveTool = computed<ToolCallTrace>(() => (
 const payload = computed(() => resolveToolResultPayload(effectiveTool.value));
 const kind = computed(() => resolveToolResultKind(props.tool.toolName));
 const renderer = computed(() => TOOL_RESULT_COMPONENTS[kind.value]);
+/** 贴边形态（差异表）自己管内边距，其余形态由这层统一给四周留白。 */
+const flush = computed(() => FLUSH_RESULT_KINDS.includes(kind.value));
 /** 编辑类形态只吃入参，流式期间 result 未到也要画（沿用改造前行为）。 */
 const hasRenderableResult = computed(() => !!effectiveTool.value.result || canRenderWithoutResult(kind.value));
 const context = computed<ToolResultRenderContext>(() => ({
@@ -55,17 +58,20 @@ const showArguments = computed(() => shouldShowToolArguments(props.tool.toolName
 </script>
 
 <template>
-  <component :is="renderer" v-if="hasRenderableResult" v-bind="context" />
-  <div v-else-if="props.tool.status === 'pending'" class="font-mono text-lx-fs-md text-lx-warning/90 flex items-center gap-2">
-    <span class="w-1.5 h-1.5 rounded-full bg-lx-warning animate-ping"></span>
-    <span>{{ t('chat.message.awaitingDecision') }}</span>
-  </div>
-  <div v-else-if="isToolInProgress(props.tool.status)" class="font-mono text-lx-fs-md text-lx-muted">{{ t('chat.message.toolInProgress') }}</div>
-  <pre
-    v-else-if="showArguments"
-    :class="['font-mono text-lx-fs-md leading-relaxed whitespace-pre overflow-x-auto scrollbar-thin select-text', props.isDark ? 'text-lx-muted' : 'text-lx-tertiary']"
-  >{{ props.tool.query }}</pre>
-  <div v-else class="text-xs text-lx-muted font-mono">
-    {{ t('chat.message.noOutput') }}
+  <!-- 结果区外壳：卡片只画框，正文留白在这里给一次；贴边形态自己管。 -->
+  <div :class="{ 'p-4': !flush }">
+    <component :is="renderer" v-if="hasRenderableResult" v-bind="context" />
+    <div v-else-if="props.tool.status === 'pending'" class="font-mono text-lx-fs-md text-lx-warning/90 flex items-center gap-2">
+      <span class="w-1.5 h-1.5 rounded-full bg-lx-warning animate-ping"></span>
+      <span>{{ t('chat.message.awaitingDecision') }}</span>
+    </div>
+    <div v-else-if="isToolInProgress(props.tool.status)" class="font-mono text-lx-fs-md text-lx-muted">{{ t('chat.message.toolInProgress') }}</div>
+    <pre
+      v-else-if="showArguments"
+      :class="['font-mono text-lx-fs-md leading-relaxed whitespace-pre overflow-x-auto scrollbar-thin select-text', props.isDark ? 'text-lx-muted' : 'text-lx-tertiary']"
+    >{{ props.tool.query }}</pre>
+    <div v-else class="text-xs text-lx-muted font-mono">
+      {{ t('chat.message.noOutput') }}
+    </div>
   </div>
 </template>

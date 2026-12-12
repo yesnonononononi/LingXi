@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 /**
  * 普通工具行 renderer：头部操作条（类型图标 / 目标 / 行范围 / diff 统计）+ 展开详情卡片。
  *
@@ -188,10 +188,8 @@ const copyResult = (): void => {
               </button>
             </div>
 
-            <div class="p-4">
-              <!-- 结果区：载荷解析 + 形态判别 + 渲染都在桥接层，这里只给上下文 -->
-              <ToolResultView :tool="tool" :meta="meta" :is-dark="isDark" :session-id="sessionId" />
-            </div>
+            <!-- 结果区：载荷解析、形态判别、正文留白全在桥接层，卡片这层只给上下文 -->
+            <ToolResultView :tool="tool" :meta="meta" :is-dark="isDark" :session-id="sessionId" />
           </div>
         </div>
       </CollapseTransition>

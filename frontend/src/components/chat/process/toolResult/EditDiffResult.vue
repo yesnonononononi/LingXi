@@ -15,8 +15,10 @@
  * <p>取数在展开时发生，每个展开周期按记录标识取一次（watch 盯 `executionId/recordId` 字符串键，
  * 标识未到的流式帧不会重复触发）；取不到就只给说明，绝不画假正文。</p>
  *
- * <p><b>这里不画卡片框</b>：外层「工具详情卡」已经是唯一的画框者，正文再套一层圆角边框就是
- * 卡片套盒子，两层圆角互相抢边、横向滚动也变得双层。正文只贡献行级差异本身。</p>
+ * <p><b>正文贴边，不画卡片框</b>：外层「工具详情卡」是唯一的画框者，也是唯一该给四周留白的人——
+ * 差异表是例外：行条纹铺到卡片圆角内壁，行号列自带左留白，说明行自己补左右留白，
+ * 非差异兑底（原始回执文本）也由这里补 `p-4`。否则就是卡片套盒子，两层圆角互相抢边、
+ * 横向滚动也变双层。</p>
  */
 import {computed, ref, watch} from 'vue';
 import type {ToolResultRenderContext} from './toolResultRenderers';
@@ -118,24 +120,24 @@ const marker = (kind: 'context' | 'add' | 'del' | 'separator'): string => (kind 
 </script>
 
 <template>
-  <!-- 文件写入行级 diff：单滚动框，行号列垂直对齐；不叠第二层卡片边框（见文件头注释）。
+  <!-- 文件写入行级 diff：贴边铺满卡片（行条纹铺到圆角内壁），行号列自带左留白。
        文字统一走中性前景色，增删只靠淡色底纹区分 —— 整行染红绿会让代码难读，
        也让色弱用户分不出增删。 -->
   <div v-if="diff?.lines.length || note || loading">
     <p
       v-if="note || loading"
-      class="pb-1.5 text-lx-fs-md text-lx-muted"
+      class="px-4 pt-2 text-lx-fs-md text-lx-muted"
     >{{ loading ? t('chat.message.diffFetching') : note }}</p>
     <div
       v-if="diff?.lines.length"
-      class="max-h-[19rem] overflow-auto font-lx-code text-lx-fs-md leading-5 select-text scrollbar-thin"
+      class="max-h-[19rem] overflow-auto py-1.5 font-lx-code text-lx-fs-md leading-5 select-text scrollbar-thin"
       :class="props.isDark ? 'text-lx-secondary' : 'text-lx-primary-soft'"
     >
       <div class="min-w-full w-max">
         <div
           v-for="(line, index) in diff.lines"
           :key="index"
-          class="flex items-start"
+          class="flex items-start pl-4"
           :class="rowClass(line.kind)"
         >
           <span class="w-12 shrink-0 select-none pr-2 text-right opacity-45">{{ line.lineNumber ?? '' }}</span>
@@ -145,5 +147,7 @@ const marker = (kind: 'context' | 'add' | 'del' | 'separator'): string => (kind 
       </div>
     </div>
   </div>
-  <TextResult v-else v-bind="props" />
+  <div v-else class="p-4">
+    <TextResult v-bind="props" />
+  </div>
 </template>

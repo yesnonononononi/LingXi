@@ -97,6 +97,15 @@ export const FALLBACK_TEXT_RENDERER: Component = TextResult;
 export const ARG_ONLY_KINDS: readonly ToolResultKind[] = ['file-edit'];
 
 /**
+ * 正文贴边渲染的形态：结果区不给留白，内边距由形态自己管。
+ *
+ * <p>默认留白（四周一档）由桥接层统一给 —— 文本、命令输出这类内容四周不留白就会顶到卡片边上。
+ * 差异表是唯一的例外：行条纹要铺到卡片圆角内壁，行号列自带左留白，
+ * 外面再包一层 `p-4` 就又变成「盒子里套盒子」。只有确有贴边诉求的形态才登记到这里。</p>
+ */
+export const FLUSH_RESULT_KINDS: readonly ToolResultKind[] = ['file-edit'];
+
+/**
  * 该形态能否在没有 result 时渲染。
  *
  * @param kind 结果形态
