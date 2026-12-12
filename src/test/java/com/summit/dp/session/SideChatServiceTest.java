@@ -78,7 +78,7 @@ class SideChatServiceTest {
 
     @Test
     void longSourceNameIsTrimmedButTheSideSuffixStaysWhole() {
-        String longName = "我要做一个可以远程下达指令并能看到过程的长会话名";
+        String longName = "我要做一个可以远程下达指令并能看到过程的长会话名".repeat(3);
         Session source = Session.builder().id(13L).name(longName).source(SessionSource.USER)
                 .rootSessionId(0L).workspaceId(31L).build();
         when(sessionAggregateService.requireOwned(13L)).thenReturn(source);

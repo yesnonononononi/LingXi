@@ -7,13 +7,18 @@ import java.util.List;
 /**
  * 会话名生成规则：唯一实现，禁止在应用层再写一份。
  *
- * <p>三个调用方：预建草稿会话时取默认名、首条消息受理时按提问内容改名、
- * 模型命名结果回填时清洗输出。三处规则一旦分叉，会话列表里同一段提问会显示成两种名字。</p>
+ * <p>调用方：预建草稿会话时取默认名、首条消息受理时按提问内容改名、
+ * 模型命名结果回填时清洗输出、用户显式改名时截断。几处规则一旦分叉，
+ * 会话列表里同一段提问会显示成两种名字。</p>
  */
 public final class SessionNameRules {
 
-    /** 会话名最多保留的 code point 数：emoji 按一个字算，不按 Java char 算。 */
-    public static final int NAME_MAX_CODE_POINTS = 20;
+    /**
+     * 会话名最多保留的 code point 数：emoji 按一个字算，不按 Java char 算。
+     *
+     * <p>会话名的唯一上限：侧栏名、子会话名、用户改名都从这里取，别在别处另起一个数。</p>
+     */
+    public static final int NAME_MAX_CODE_POINTS = 50;
 
     /** 里外都没有内容（预建时还没有提问）时使用的默认名。 */
     public static final String DEFAULT_NAME = "新会话";
@@ -153,6 +158,16 @@ public final class SessionNameRules {
             return "";
         }
         return input.strip().replaceAll("\\s+", " ");
+    }
+
+    /**
+     * 把用户改的名字截到会话名上限，按 code point 截断，不切断代理对。
+     *
+     * @param name 用户输入的名字
+     * @return 不超过 {@link #NAME_MAX_CODE_POINTS} 的名字
+     */
+    public static String fitName(String name) {
+        return truncate(name);
     }
 
     /** 按 code point 截断，不切断代理对。 */

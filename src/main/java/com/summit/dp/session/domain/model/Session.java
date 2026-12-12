@@ -25,7 +25,8 @@ public class Session {
      * 根会话自身的 {@code rootSessionId} 取值：会话不由任何会话派生。
      */
     public static final long ROOT_SESSION_ID = 0L;
-    public static final int MAX_SESSION_NAME_LENGTH = 25;
+    /** 会话名长度上限（code point）：取自 {@link SessionNameRules#NAME_MAX_CODE_POINTS}，不在这里另起一个数。 */
+    public static final int MAX_SESSION_NAME_LENGTH = SessionNameRules.NAME_MAX_CODE_POINTS;
 
     private final Long id;
     @Builder.Default
@@ -178,7 +179,7 @@ public class Session {
      */
     public void rename(@NonNull String name) {
         if (name.isEmpty()) return;
-        this.name = name.substring(0, Math.min(MAX_SESSION_NAME_LENGTH, name.length()));
+        this.name = SessionNameRules.fitName(name);
         clearAutoName();
         update();
     }
