@@ -394,7 +394,7 @@
   {
     "id": "search_files",
     "name": "search_files",
-    "description": "Search file contents inside the workspace by regular expression and return `path:line: content` hits.\nSkips VCS, dependency and build directories; `glob` matches the file name only (e.g. `*.java`).\nWhen the result reports that the limit was reached, narrow `path` or `glob` instead of raising maxResults.\n",
+    "description": "Search file contents inside the workspace by regular expression and return `path:line: content` hits.\nAlways pass the narrowest `path` that holds the target (a module, package or source directory, not the workspace root):\nan unscoped search walks every file in the workspace, and the noise it collects fills the result budget before it\nreaches the lines you actually wanted.\nAdd `glob` when you know the file type. VCS, dependency and build directories are skipped; `glob` matches the file\nname only (e.g. `*.java`).\nWhen the result reports that the limit was reached, narrow `path` or `glob` instead of raising maxResults.\n",
     "schema": {
       "type": "object",
       "properties": {
@@ -404,7 +404,7 @@
         },
         "path": {
           "type": "string",
-          "description": "Directory to search, relative to the workspace root; defaults to the whole workspace. A path outside the workspace is rejected unless the session runs with full access, A large scope makes it easier to make mistakes"
+          "description": "Directory to search, relative to the workspace root. Name the directory that contains the target instead of relying on the default: omitting `path` searches the whole workspace, where most files are unrelated to the task. A path outside the workspace is rejected unless the session runs with full access"
         },
         "glob": {
           "type": "string",

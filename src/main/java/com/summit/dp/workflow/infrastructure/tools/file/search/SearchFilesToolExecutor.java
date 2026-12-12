@@ -41,7 +41,11 @@ import java.util.regex.PatternSyntaxException;
     executor = SearchFilesToolExecutor.class,
     description = """
             Search file contents inside the workspace by regular expression and return `path:line: content` hits.
-            Skips VCS, dependency and build directories; `glob` matches the file name only (e.g. `*.java`).
+            Always pass the narrowest `path` that holds the target (a module, package or source directory, not the workspace root):
+            an unscoped search walks every file in the workspace, and the noise it collects fills the result budget before it
+            reaches the lines you actually wanted.
+            Add `glob` when you know the file type. VCS, dependency and build directories are skipped; `glob` matches the file
+            name only (e.g. `*.java`).
             When the result reports that the limit was reached, narrow `path` or `glob` instead of raising maxResults.
             """,
     parameters = @ObjectValue(
@@ -51,7 +55,7 @@ import java.util.regex.PatternSyntaxException;
                 description = "Java regular expression matched against each line")),
             @ToolProperty(key = "path", value = @Value(
                 type = ValueType.STRING,
-                description = "Directory to search, relative to the workspace root; defaults to the whole workspace. A path outside the workspace is rejected unless the session runs with full access, A large scope makes it easier to make mistakes")),
+                description = "Directory to search, relative to the workspace root. Name the directory that contains the target instead of relying on the default: omitting `path` searches the whole workspace, where most files are unrelated to the task. A path outside the workspace is rejected unless the session runs with full access")),
             @ToolProperty(key = "glob", value = @Value(
                 type = ValueType.STRING,
                 description = "Optional file name glob such as `*.java`; matched against the name, not the path")),
