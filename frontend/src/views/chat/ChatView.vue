@@ -138,13 +138,18 @@
             @blur="commitHeaderTitleRename"
             @keydown="handleHeaderTitleKeydown"
           />
+          <!-- 会话标题：双击就地重命名（Enter / 失焦提交，Esc 取消），只有已入库会话可改。
+               超长时不直接截断：跑马灯跟侧栏会话行同一套（静止态仍是省略号），
+               名字后端允许到 50 code point，单行省略看不全就只能靠 hover 气泡读了。 -->
           <h1
             v-else
             data-testid="chat-title"
-            :class="['min-w-0 flex-1 truncate text-sm font-medium', canRenameHeaderTitle ? 'cursor-text' : '']"
+            :class="['min-w-0 flex-1 text-sm font-medium', canRenameHeaderTitle ? 'cursor-text' : '']"
             :title="headerTitleTooltip"
             @dblclick="startHeaderTitleRename"
-          >{{ headerSessionName }}</h1>
+          >
+            <LxMarqueeText :text="headerSessionName" class="w-fit max-w-full" />
+          </h1>
           <div class="flex shrink-0 items-center gap-0.5">
             <!-- 侧栏对话与定时任务没有顶栏按钮：两者都是「打开一个面板」的一次性动作，
                  统一收进输入栏的快捷指令（/side-chat、/scheduled-tasks），顶栏只留常驻的用量审计与预览开关。 -->
@@ -740,6 +745,7 @@ import SubAgentSidePanel from '../../components/chat/SubAgentSidePanel.vue';
 import SideChatPanel from '../../components/chat/SideChatPanel.vue';
 import TokenAuditPanel from '../../components/chat/TokenAuditPanel.vue';
 import LxInput from '../../components/common/LxInput.vue';
+import LxMarqueeText from '../../components/common/LxMarqueeText.vue';
 
 const inputAreaRef = ref<ChatInputCommands | null>(null);
 /**
