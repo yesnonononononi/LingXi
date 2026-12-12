@@ -236,6 +236,7 @@ export function useChatSending(options: ChatSendingOptions) {
       const acceptance = {
         sessionId: String(data.sessionId),
         turnId: String(data.turnId),
+        userAttachments: data.userAttachments ?? undefined,
       };
 
       // ★ 补偿重放：回执到手 ⇒ 服务端已完成登记（beginRoot + 执行行提交）。

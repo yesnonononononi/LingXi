@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import type {ChatMessage} from '../src/types/chat';
 import {
+  adoptAcceptedAttachments,
   countMessageFiles,
   countMessageImages,
   formatAttachmentMeta,
@@ -58,4 +60,26 @@ test('splitMessageAttachments 与 countMessageImages/Files 按统一口径拆分
   assert.equal(countMessageImages({attachments, imageUrls: []}), 1);
   assert.equal(countMessageImages({attachments, imageUrls: ['https://cdn/a.png']}), 2);
   assert.equal(countMessageFiles({attachments}), 1);
+});
+
+test('adoptAcceptedAttachments 用受理回执的权威附件换掉已失效的草稿图片地址', () => {
+  const message: ChatMessage = {
+    id: 'user-1',
+    role: 'user',
+    content: '继续工作',
+    timestamp: 0,
+    imageUrls: ['http://127.0.0.1:8089/session/1/draft/images/abc'],
+  };
+  adoptAcceptedAttachments(message, [
+    {id: 'att1', name: 'shot.png', extension: 'png', kind: 'image', mime: 'image/png', sizeBytes: 1200},
+  ]);
+  assert.deepEqual(message.imageUrls, []);
+  assert.equal(message.attachments?.length, 1);
+  assert.equal(message.attachments?.[0].id, 'att1');
+
+  // 回执没带附件（幂等回放）时不动：此时没有比现有地址更好的真源，等视图回填。
+  const untouched: ChatMessage = {id: 'user-2', role: 'user', content: '', timestamp: 0, imageUrls: ['draft']};
+  adoptAcceptedAttachments(untouched, []);
+  assert.deepEqual(untouched.imageUrls, ['draft']);
+  assert.equal(untouched.attachments, undefined);
 });

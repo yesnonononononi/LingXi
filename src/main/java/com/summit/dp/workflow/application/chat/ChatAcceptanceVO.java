@@ -2,8 +2,10 @@ package com.summit.dp.workflow.application.chat;
 
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
+import com.summit.dp.shared.vo.MessageAttachmentVO;
 import lombok.Builder;
 import lombok.Data;
+import java.util.List;
 import java.util.Set;
 
 /** 已落库请求返回轮次 ID，待发送请求返回队列 ID。 */
@@ -20,6 +22,15 @@ public class ChatAcceptanceVO {
     private Long turnId;
 
     private String pendingId;
+
+    /**
+     * 本轮已落库提问的附件（含由草稿图片转成的图片附件）。
+     *
+     * <p>草稿图片的字节在受理落库时被清掉，界面上那串草稿地址随即失效；回执带回权威附件，
+     * 前端才能在受理当帧换成会话附件地址，而不是等轮次视图回填。列表与落库的用户消息是同一份，
+     * 逐条与之后视图下发的 {@code userAttachments} 一致。</p>
+     */
+    private List<MessageAttachmentVO> userAttachments;
 
     /**
      * 本轮已被用户停止：服务端什么都没落库。

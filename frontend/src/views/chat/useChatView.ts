@@ -53,7 +53,7 @@ import {classifyResult, resolveUserFacingMessage} from '../../services/intercept
 
 import {isPersistedSessionId, toServerId, toServerSessionId} from '../../utils/ids';
 import {isOk, toPositiveInt} from '../../utils/api';
-import {toOptimisticMessageAttachment} from '../../utils/messageAttachment';
+import {adoptAcceptedAttachments, toOptimisticMessageAttachment} from '../../utils/messageAttachment';
 
 import type {ChatInputCommands} from '../../types/chatInputCommands';
 import type ScrollCursorLoader from '../../components/common/ScrollCursorLoader.vue';
@@ -832,7 +832,12 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
         if (expectQueued) await ensureSubscribed(acceptance.sessionId);
         if (optimistic) {
           const displayed = session.messages.find(message => message.id === optimistic.id);
-          if (displayed) displayed.turnId = acceptance.turnId;
+          if (displayed) {
+            displayed.turnId = acceptance.turnId;
+            // 草稿图片字节已随落库被清：气泡里的图片当场换成回执带回的权威附件，
+            // 否则那段窗口里图片指向已删文件，显示成裂图。
+            adoptAcceptedAttachments(displayed, acceptance.userAttachments);
+          }
         } else if (String(currentActiveSession.value?.id) === acceptance.sessionId) {
           void reconcileSessionAfterStream(acceptance.sessionId);
         }

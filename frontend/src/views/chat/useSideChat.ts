@@ -11,7 +11,7 @@ import type {ChatInputCommands} from '../../types/chatInputCommands';
 import {buildMessageTurnMap, isSessionRunning} from '../../utils/session';
 import {toSubmitMode} from '../../utils/chatCommand';
 import {isPersistedSessionId, toServerSessionId} from '../../utils/ids';
-import {toOptimisticMessageAttachment} from '../../utils/messageAttachment';
+import {adoptAcceptedAttachments, toOptimisticMessageAttachment} from '../../utils/messageAttachment';
 import {isOk} from '../../utils/api';
 import {useChatDraft} from '../../composables/useChatDraft';
 import {useConfirm} from '../../composables/useConfirm';
@@ -326,7 +326,12 @@ export function useSideChat(options: SideChatOptions) {
         void reconcileSessionAfterStream(String(session.id));
         return false;
       }
-      if (optimistic) optimistic.turnId = acceptance.turnId;
+      if (optimistic) {
+        // 从响应式数组里取回对象再改：push 返回的是原始对象，直接改它不会触发重渲染。
+        const displayed = session.messages.find(message => message.id === optimistic.id) ?? optimistic;
+        displayed.turnId = acceptance.turnId;
+        adoptAcceptedAttachments(displayed, acceptance.userAttachments);
+      }
       // 受理成功＝这条草稿已经交出去：清空服务端草稿的正文与图片引用，
       // 否则下次进这个侧栏会话会把刚发出去的内容又灌回输入框。
       draft.clearAfterSend();

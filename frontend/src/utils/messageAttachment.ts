@@ -104,6 +104,28 @@ export function toOptimisticMessageAttachment(ref: SessionAttachmentRef): Messag
   };
 }
 
+/**
+ * 受理回执里的权威附件接管乐观气泡的临时图片地址。
+ *
+ * <p><b>为什么必须换</b>：乐观气泡的图片指向会话草稿目录，而草稿图片的字节在受理落库时就被后端清掉 ——
+ * 同一帧里那串地址就 404 了，气泡立即裂图，要等轮次视图把附件推回来才恢复。回执带的就是落库的
+ * 同一份附件（含图片转成的会话附件 id），换成它之后气泡与历史视图同源。
+ *
+ * <p>回执没带附件（幂等回放）时一律不动：此时没有比现有地址更好的真源，等视图回填。
+ *
+ * @param message     刚被受理的乐观气泡（必须是响应式数组里的那个对象，改完才重渲染）
+ * @param attachments 回执里的权威附件
+ */
+export function adoptAcceptedAttachments(
+  message: ChatMessage,
+  attachments?: readonly MessageAttachment[] | null
+): void {
+  if (!attachments?.length) return;
+  message.attachments = attachments.map(item => ({...item}));
+  // 草稿地址已随受理失效，留着只会多渲一张裂图（统一附件已经是同一批图的新真源）。
+  message.imageUrls = [];
+}
+
 /** 从已上传的 `MessageAttachment` 构造可用于「撤销回填」的 `SessionAttachmentRef`。 */
 export function toSessionAttachmentRef(attachment: MessageAttachment): SessionAttachmentRef {
   const ext = (attachment.extension ?? '').toLowerCase();

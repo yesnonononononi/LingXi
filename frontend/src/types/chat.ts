@@ -1111,6 +1111,13 @@ export interface ChatAcceptance {
   sessionId: string;
   /** 本次受理创建的业务轮次 id；与落库轮次一致，是前端对齐事件与历史的键。 */
   turnId: string;
+  /**
+   * 本轮已落库提问的附件（含由草稿图片转成的图片附件）。
+   *
+   * <p>草稿图片字节在受理落库时被清掉，乐观气泡里的草稿地址随即失效；回执带回权威附件，
+   * 界面才能在受理当帧换成会话附件地址。空 = 回执没带（幂等回放等），等轮次视图回填。</p>
+   */
+  userAttachments?: MessageAttachment[] | null;
   historyRevision?: string | null;
   invalidatedTurnIds?: string[] | null;
   invalidatedExecutionIds?: string[] | null;
