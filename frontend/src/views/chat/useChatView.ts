@@ -1352,8 +1352,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     isSidebarCollapsed: workspace.isSidebarCollapsed,
     /** 侧栏折叠的唯一写入口（顶栏、菜单、快捷键都走它，手动开合要清掉自动收起标记）。 */
     toggleSidebar: workspace.toggleSidebarCollapsed,
-    /** 视口是否处于窄区间：设置面板据此换成整页布局。 */
-    isNarrowViewport: workspace.isNarrowViewport,
     isSettingsOpen: workspace.isSettingsOpen,
     settingsInitialTab: workspace.settingsInitialTab,
     inputAreaRef,

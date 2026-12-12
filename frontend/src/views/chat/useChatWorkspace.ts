@@ -52,8 +52,7 @@ export function useChatWorkspace(options: ChatWorkspaceOptions) {
   const isWorkspaceModalOpen = ref(false);
   const isSidebarCollapsed = ref(false);
   // 窄窗口自动让位：阈值与「跨阈值才判定」的语义都在 composable 里，这里只接状态。
-  const {isNarrowViewport, toggleCollapsed: toggleSidebarCollapsed} =
-    useSidebarAutoCollapse(isSidebarCollapsed);
+  const {toggleCollapsed: toggleSidebarCollapsed} = useSidebarAutoCollapse(isSidebarCollapsed);
   const isSettingsOpen = ref(false);
   // 与 SettingsModal 共用同一份 tab 白名单来源，避免两处字面量联合类型各自漂移。
   // 默认落在「通用设置」：设置页最常被打开的就是改主题/语言这类外观项。
@@ -200,7 +199,6 @@ export function useChatWorkspace(options: ChatWorkspaceOptions) {
   return {
     isWorkspaceModalOpen,
     isSidebarCollapsed,
-    isNarrowViewport,
     toggleSidebarCollapsed,
     isSettingsOpen,
     settingsInitialTab,

@@ -76,9 +76,15 @@ html:has(.lx-chat-shell) body {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  /* 顶部标题栏条带高度：唯一定义点（CSS 侧）。DesktopTitleBar 的高度和内容区的让位都读它。
-     必须与 electron/main.cjs 里 `titleBarOverlay.height` 一致 —— 那条是系统画窗口按钮的
-     可点击区域，对不上就等于留了一块别人看不见、用户点不动的死区。 */
+}
+
+/* 顶部标题栏条带高度：唯一定义点（CSS 侧）。
+   必须与 electron/main.cjs 里 `titleBarOverlay.height` 一致 —— 那条是系统画窗口按钮的
+   可点击区域，对不上就等于留了一块别人看不见、用户点不动的死区。
+   挂到根元素而不是各列身上：Teleport 到 body 的全屏层（设置面板）也要读它，
+   否则面板的关闭按钮会落在系统窗口按钮那一小块上。 */
+html:has(.desktop-shell),
+html:has(.lx-chat-shell) {
   --lx-titlebar-height: 36px;
 }
 
@@ -92,10 +98,7 @@ html:has(.lx-chat-shell) body {
 
 /* 聊天页自带一条横跨全屏的顶栏（ChatTopBar），Web 端没有桌面壳也要按同一高度让位：
    顶栏高度、侧栏与主区的让位都读这个变量，缺了它只有 Web 端会「顶栏压住第一行」。
-   桌面壳内两处同值，不冲突。 */
-.lx-chat-shell {
-  --lx-titlebar-height: 36px;
-}
+   变量本身定义在上面的 `html:has(...)` 里（桌面壳与聊天壳同值，不冲突）。 */
 
 .desktop-content {
   flex: 1;

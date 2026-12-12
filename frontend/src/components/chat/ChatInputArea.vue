@@ -2072,7 +2072,7 @@ defineExpose({
       <div
         ref="commandContainerRef"
         data-slot="chat-input-card"
-        class="group relative z-10 text-lx-fs-xl leading-[22px] text-lx-primary rounded-lx-lg transition-all isolate before:-z-10 before:absolute before:inset-0 before:rounded-[inherit] before:content-[''] before:pointer-events-none before:[transition:opacity_500ms_ease] data-[max]:before:opacity-100 before:opacity-0 before:[background:radial-gradient(140%_120%_at_0%_100%,color-mix(in_srgb,var(--lx-accent-spark)_26%,transparent),transparent_62%)] p-3 flex flex-col gap-2 bg-transparent border-0"
+        class="group relative z-10 text-lx-fs-xl leading-[22px] text-lx-primary rounded-lx-lg transition-all isolate @container before:-z-10 before:absolute before:inset-0 before:rounded-[inherit] before:content-[''] before:pointer-events-none before:[transition:opacity_500ms_ease] data-[max]:before:opacity-100 before:opacity-0 before:[background:radial-gradient(140%_120%_at_0%_100%,color-mix(in_srgb,var(--lx-accent-spark)_26%,transparent),transparent_62%)] p-3 flex flex-col gap-2 bg-transparent border-0"
         :class="isFileDragOver ? 'ring-2 ring-inset ring-lx-primary/25' : ''"
         :data-busy="isSending ? '' : undefined"
         :data-max="maxed ? '' : undefined"
@@ -2425,7 +2425,9 @@ defineExpose({
       </div>
 
       <!-- 底部工具栏行：允许换行。右侧面板夹紧后对话列最窄 400px（见 utils/chatColumnLayout），
-           工具组合计约 450px 放不进一行 —— nowrap 会把整张卡片撑破、按钮被列裁掉 -->
+           工具组合计约 450px 放不进一行 —— nowrap 会把整张卡片撑破、按钮被列裁掉。
+           减负规则用容器查询（卡片是 `@container`，见 chat-input-card）：侧栏展开、面板夹紧
+           都能把卡片压窄，但它们不改视口宽度，跟着断点走就会变成「窗口很大、卡片很坏」。 -->
       <div class="flex items-center justify-between pt-1 flex-wrap gap-x-2 gap-y-1.5 min-w-0">
         <!-- 左侧工具组：+ 分组菜单（添加文件 / 模式 / 协作 / 技能 / MCP / 插件）、图片附件、Effort 强度 -->
         <div class="flex items-center gap-1 flex-nowrap shrink min-w-0">
@@ -2560,9 +2562,11 @@ defineExpose({
              对只剩一个子项的行按 flex-start 排 ⇒ 发送按钮就跑到左下角了。窄列的视觉重心
              必须仍在右下（与宽列一致），所以自己靠右。 -->
         <div class="flex items-center gap-1.5 shrink-0 ml-auto">
-          <!-- 上下文用量指示器：常驻（未采集时不卸载，只画空环）；仅悬浮于圆环图标时触发浮层 -->
+          <!-- 上下文用量指示器：常驻（未采集时不卸载，只画空环）；仅悬浮于圆环图标时触发浮层。
+               极窄列（卡片 < 470px）让它先让位：用量在用量审计面板里还能看，
+               而它是把工具栏挤换行的元凶之一。 -->
           <div
-            class="relative inline-flex h-7 items-center justify-center select-none cursor-help mr-0.5"
+            class="relative inline-flex h-7 items-center justify-center select-none cursor-help mr-0.5 @max-[470px]:hidden"
             :class="MUTED"
             :data-has-usage="hasContextUsage ? '' : undefined"
             @mouseenter="isContextTooltipVisible = true"
@@ -2584,9 +2588,11 @@ defineExpose({
             </SlotOutlet>
           </slot>
 
-          <!-- 语音录入 (Mic) 按钮 -->
+          <!-- 语音录入 (Mic) 按钮：卡片 < 560px 时让位（语音是可选入口，
+               工具栏保持单行优先；宽列照旧常驻）。 -->
           <button
             type="button"
+            class="@max-[560px]:hidden"
             :class="ICON_BTN"
             :aria-label="listening ? t('chat.input.stopRecording') : t('chat.input.voiceInput')"
             :aria-pressed="listening"

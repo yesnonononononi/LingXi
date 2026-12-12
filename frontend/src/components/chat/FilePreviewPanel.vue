@@ -1649,5 +1649,14 @@ button:disabled { opacity: .4; cursor: default; }
  * 语法高亮配色不在这里：差异视图的每一行由 `utils/codeHighlight.ts` 整份切片后内联下发颜色，
  * 与源码视图（Monaco 主题）同源。CSS 只管版式，明暗两套不必各写一遍选择器。
  */
-@media (max-width: 900px) { .file-preview-panel { position: absolute; inset: 0; z-index: 40; width: 100% !important; } .panel-canvas { width: 100%; } .resize-handle { display: none; } }
+/*
+ * 窄窗口（<=900px）没有专属布局：面板恒为弹性兄弟，宽度交给 `clampWidth` 夹到
+ * 「行宽 - 对话列最小宽」，800 宽时自然收到 400 上下，对话列照样可用。
+ *
+ * 曾经这里写 `position:absolute; inset:0; width:100% !important` 并用 `display:none` 藏掉
+ * resize-handle：`!important` 会连收起态的内联 `width:0` 一起压掉，而面板是「常驻挂载 + 
+ * width 动画」——于是窄窗里点关闭什么都不变，面板永远盖着对话列，拖拽手柄又没了，
+ * 两个退路全断。窄屏想要整行看预览请用最大化（`default-maximized` 已默认开启），
+ * 那条路有状态、可以还原，也不会和收起动画争宽度。
+ */
 </style>

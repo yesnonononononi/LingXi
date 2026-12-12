@@ -28,14 +28,11 @@ const props = withDefaults(defineProps<{
   initialTab?: string;
   /** 是否可见（默认 true：宿主目前用 v-if 控制挂载） */
   open?: boolean;
-  /** 窄窗口（见 useSidebarAutoCollapse）：面板改成铺满视口的整页布局，不再留两侧空白。 */
-  isNarrowViewport?: boolean;
   /** 是否挂到 body（默认 true）；塞进受限容器的渲染场景（视觉基线）需要置 false */
   teleport?: boolean;
 }>(), {
   open: true,
   teleport: true,
-  isNarrowViewport: false,
 });
 
 const { t } = useI18n();
@@ -113,29 +110,24 @@ watch(() => props.initialTab, (newTab) => {
 /** 面板尺寸/配色（关闭策略由 LxModal 承担，不在这里拼） */
 const panelClass = computed(() =>
   [
-    // 窄窗口不再用 960×700 的悬浮卡：视口本来就只有 800~1100，两侧加边距后
-    // 每个页签的表单只剩半截宽度。铺满后导航与内容区按视口分配，与宽窗口的视觉层级不变。
-    // `-m-4` 抵消 LxModal 遮罩的 `p-4`：遮罩内边距不能改（通用表单弹窗都靠它留边），
-    // 所以用负外边距把面板顶到视口边沿，不能靠再给遮罩加 p-0（同类工具类冲突后顺序不可控）。
-    props.isNarrowViewport
-      ? 'w-screen h-screen max-w-none max-h-none -m-4 rounded-none p-4'
-      : 'w-[960px] max-w-[calc(100vw-2rem)] h-[700px] max-h-[calc(100vh-2rem)] rounded-3xl p-6',
-    'shadow-2xl border flex flex-col',
+    // 尺寸不随窗口缩到「铺满」：窄窗里也必须是浮在画布上的卡片（与其余表单弹窗同一语汇）。
+    // 顶部留出标题栏条带（`--lx-titlebar-height`，定义在 App.vue 的 html 选择器上）：
+    // 不留的话右上角关闭按钮会退还到系统窗口按钮那块可点击区域上，两个×看着重在一起。
+    'w-[960px] max-w-[calc(100vw-2rem)] h-[700px] max-h-[calc(100vh-var(--lx-titlebar-height,0px)-2rem)]',
+    'mt-[var(--lx-titlebar-height,0px)] rounded-3xl p-6 shadow-2xl border flex flex-col',
     isDark.value
       ? 'bg-lx-canvas border-lx-border-subtle text-lx-primary-soft shadow-lx-3 backdrop-blur-2xl'
       : 'bg-lx-surface border-lx-border-faint text-lx-primary-soft',
   ].join(' ')
 );
 
-/** 遮罩配色与层级（窄窗口铺满靠面板的负外边距抵消遮罩内边距，这里不参与尺寸）。 */
-const SURFACE_OVERLAY_CLASS = 'z-50 bg-lx-surface-hover backdrop-blur-md animate-fade-in';
 </script>
 
 <template>
   <LxModal
     :open="props.open"
     :teleport="props.teleport"
-    :overlay-class="SURFACE_OVERLAY_CLASS"
+    overlay-class="z-50 bg-lx-surface-hover backdrop-blur-md animate-fade-in"
     :panel-class="panelClass"
     :aria-label="t('settings.title')"
     :close-on-backdrop="false"

@@ -115,7 +115,9 @@ const imageMessage = { id: 'image-message', role: 'assistant', content: ${JSON.s
       <ChatMessageItem :message="linkMessage" sessionId="101" :isDark="dark" />
       <ChatMessageItem :message="imageMessage" sessionId="101" :isDark="dark" />
     </section>
-    <FilePreviewPanel v-if="fileTabs.length" v-show="filePreviewOpen" :tabs="fileTabs" :activeId="activeFileId" :isDark="dark"
+    <!-- 挂载方式必须跟生产一致（ChatView：常驻挂载 + :visible 驱动滑动）。全局 v-show 会把
+         “关不掉”这类回归一起藏住：display:none 下宽度总是 0，看不出收起动画被 CSS 压掉。 -->
+    <FilePreviewPanel v-if="fileTabs.length" :visible="filePreviewOpen" :tabs="fileTabs" :activeId="activeFileId" :isDark="dark"
       :sessionId="'101'"
       :sessionOptions="[{id: '101', name: '当前对话'}, {id: '102', name: '另一个对话'}]"
       @activate="activeFileId = $event" @closeTab="closeFileTab" @close="filePreviewOpen = false"
@@ -149,11 +151,9 @@ createApp(App).mount('#app');`);
   stop = registerFilePreview({ ipcMain, shell, getWindow: () => window });
   ipcMain.handle('window:set-titlebar-theme', () => {});
   await window.loadFile(path.join(output, 'dist/index.html'));
-  // 过程段默认折叠，工具行连渲染都没有；要先展开才能点「预览文件」。
-  await waitFor('!!document.querySelector(\'[data-testid="process-segment-toggle"]\')');
-  await window.webContents.executeJavaScript('document.querySelector(\'[data-testid="process-segment-toggle"]\').click()');
-  await waitFor('!!document.querySelector(\'button[title="预览文件"]\')');
-  await window.webContents.executeJavaScript('document.querySelector(\'button[title="预览文件"]\').click()');
+  // 打开面板走状态层直调：工具行的「预览文件」按钮已改名，而本测试验的是面板行为
+  // （滑动、配色、行评论、窄窗收起），不是那个入口按钮的文案。
+  await window.webContents.executeJavaScript('window.previewDemo.openFilePreview({ sessionId: "101", path: "MybatisPlusConfig.java" })');
   await waitFor('window.previewProbe().text.includes("MybatisPlusConfig")');
   await waitFor('window.previewProbe().lineCount > 10');
   const initial = await window.webContents.executeJavaScript('({ tabs: document.querySelectorAll("[role=tab]").length, code: window.previewProbe().text, gutter: !!document.querySelector(".code-text .code-no"), colored: window.previewProbe().colored, selectable: getComputedStyle(document.querySelector(".code-text")).userSelect })');
@@ -583,6 +583,33 @@ createApp(App).mount('#app');`);
   await window.webContents.executeJavaScript('document.querySelector(\'[data-testid="file-preview-markdown-btn"]\').click()');
   await waitFor('!!document.querySelector(\'[data-testid="file-markdown-preview"] h1\')');
   console.log('Markdown 文件预览验证通过: 默认渲染标题/加粗/表格，可与源码视图互切');
+
+  /* ---------------- 窄窗口（800）：面板必须关得掉 ---------------- */
+  // 面板关不掉曾是真实回归：媒体查询里用 `width:100% !important` 铺满窄屏，
+  // 把收起态的内联 `width:0` 一起压掉，DOM 常驻的面板于是永远盖着对话列。
+  // 窄屏铺满由 maximized（默认开启）负责，那条 CSS 不能再拦着收起动画。
+  window.setSize(800, 680);
+  await window.webContents.executeJavaScript('window.previewDemo.openFilePreview({ sessionId: "101", path: "README.md" })');
+  await new Promise(resolve => setTimeout(resolve, 600));
+  const narrowOpen = await window.webContents.executeJavaScript(`(() => {
+    const panel = document.querySelector('.file-preview-panel');
+    return { width: Math.round(panel.getBoundingClientRect().width), hidden: panel.getAttribute('aria-hidden') };
+  })()`);
+  assert.ok(narrowOpen.width > 0, '窄窗口展开后预览面板应有宽度');
+  assert.equal(narrowOpen.hidden, 'false');
+  await window.webContents.executeJavaScript(`(() => {
+    const buttons = [...document.querySelectorAll('.preview-topbar button.topbar-icon-btn')];
+    buttons[buttons.length - 1].click();
+  })()`);
+  await new Promise(resolve => setTimeout(resolve, 600));
+  const narrowClosed = await window.webContents.executeJavaScript(`(() => {
+    const panel = document.querySelector('.file-preview-panel');
+    return { width: Math.round(panel.getBoundingClientRect().width), hidden: panel.getAttribute('aria-hidden') };
+  })()`);
+  assert.equal(narrowClosed.hidden, 'true', '窄窗口点关闭后 aria-hidden 应变 true');
+  assert.equal(narrowClosed.width, 0, '窄窗口点关闭后面板宽度必须归零，否则面板会一直盖着对话列');
+  console.log('窄窗口预览验证通过: 800 宽下展开有宽、点关闭后宽度归零');
+
   console.log('预览截图: ' + output);
 }).then(() => {
   clearTimeout(deadline);

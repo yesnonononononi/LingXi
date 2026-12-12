@@ -582,7 +582,6 @@
       <SettingsModal
         v-if="isSettingsOpen"
         :isDark="displayIsDark"
-        :is-narrow-viewport="isNarrowViewport"
         :initialTab="settingsInitialTab"
         @close="handleCloseSettings"
         @toggleTheme="handleToggleTheme"
@@ -1143,7 +1142,6 @@ const openErrorLog = async (): Promise<void> => {
 const {
   isSidebarCollapsed,
   toggleSidebar,
-  isNarrowViewport,
   isSettingsOpen,
   settingsInitialTab,
   isSending,
