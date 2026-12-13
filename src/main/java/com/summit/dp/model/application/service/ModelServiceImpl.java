@@ -2,6 +2,7 @@ package com.summit.dp.model.application.service;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.summit.core.conf.ReasoningEffortPlan;
+import com.summit.core.conf.TextModelConfig;
 import com.summit.core.model.ModelProtocol;
 import com.summit.ddd.application.vo.PageResult;
 import com.summit.ddd.application.vo.Result;
@@ -171,8 +172,10 @@ public class ModelServiceImpl implements ModelService {
     }
 
     @Override
-    public com.summit.core.conf.ModelConfig runtimeConfig(Long id,SettingsView settings) {
-        return resolveRuntimeConfig(id, settings).config();
+    public TextModelConfig runtimeConfig(Long id, SettingsView settings) {
+        RuntimeModel runtime = resolveRuntimeConfig(id, settings);
+        runtime.requireChatModel();
+        return runtime.textConfig();
     }
 
     @Override
@@ -186,9 +189,12 @@ public class ModelServiceImpl implements ModelService {
         throwIf(baseUrl == null || baseUrl.isBlank(), endpointMissingMessage(model, id));
         throwIf(apiKey == null || apiKey.isBlank() || model.getModelName() == null || model.getModelName().isBlank(),
                 "模型连接配置不完整: " + id);
-        return RuntimeModel.create(baseUrl, apiKey, model.getModelName(), model.getProtocol(),
-                model.getCapability(), model.isVision(), settings, chatModelProperties.getTimeout(),
-                resolveCompactModel(settings), chatModelProperties.promptCacheOptions());
+        // 跟随提供商 = 拿到的是 /v1 基础地址，由框架补本次操作的路径；覆盖 = 地址就是完整端点，逐字使用。
+        boolean appendEndpoint = model.isFollowingProviderEndpoint();
+        return RuntimeModel.create(
+                new RuntimeModel.Connection(baseUrl, apiKey, model.getModelName(), model.getProtocol(),
+                        model.getCapability(), model.isVision(), appendEndpoint),
+                settings, chatModelProperties.getTimeout(), resolveCompactModel(settings), chatModelProperties.promptCacheOptions());
     }
 
     /** 未配置旁路模型、或压缩开关关闭时沿用对话模型；框架的 compactModel 只承担压缩用途。 */
@@ -208,7 +214,8 @@ public class ModelServiceImpl implements ModelService {
             log.warn("旁路模型连接配置不完整，已回落到对话模型: bypassModelId={}", bypassModelId);
             return null;
         }
-        return new RuntimeModel.CompactModel(baseUrl, apiKey, compact.getModelName());
+        return new RuntimeModel.CompactModel(baseUrl, apiKey, compact.getModelName(),
+                compact.isFollowingProviderEndpoint());
     }
 
     /**
@@ -221,24 +228,22 @@ public class ModelServiceImpl implements ModelService {
             model.changeBaseUrl(baseUrl);
             return;
         }
-        throwIf(isBlank(providerEndpoint(model.getProviderConfigId(), model.getCapability(), model.getProtocol())),
+        throwIf(isBlank(providerEndpoint(model.getProviderConfigId())),
                 model.getProviderConfigId() == null
                         ? "模型请求地址不能为空：未归属提供商时必须填写完整端点"
                         : "提供商未填写 API 基础地址，无法跟随其请求地址: " + model.getProviderConfigId());
         model.changeBaseUrl(null);
     }
 
-    /** 运行时端点：模型存了完整端点就用它，否则按提供商的当前配置实时解析。 */
+    /** 运行时端点：模型存了完整端点就用它，否则用提供商的当前基础地址实时解析。 */
     private String resolveBaseUrl(ModelConfig model) {
         if (!isBlank(model.getBaseUrl())) return model.getBaseUrl();
-        return providerEndpoint(model.getProviderConfigId(), model.getCapability(), model.getProtocol());
+        return providerEndpoint(model.getProviderConfigId());
     }
 
-    private String providerEndpoint(Long providerConfigId, ModelCapability capability, ModelProtocol protocol) {
+    private String providerEndpoint(Long providerConfigId) {
         if (providerConfigId == null || providerConfigId <= 0) return null;
-        return providerConfigService.findView(providerConfigId)
-                .map(provider -> ProviderEndpoints.of(provider, capability, protocol))
-                .orElse(null);
+        return providerConfigService.findView(providerConfigId).map(ProviderEndpoints::of).orElse(null);
     }
 
     /** 端点解析不出来的两种原因分开说：未知地址和未归属提供商，对策完全不同。 */
@@ -296,7 +301,7 @@ public class ModelServiceImpl implements ModelService {
                 : !isBlank(modelConfig.getApiKey());
         // 跟随时展示解析结果：界面与列表看到的必须是这条模型真正会请求的地址。
         String effectiveBaseUrl = isBlank(modelConfig.getBaseUrl())
-                ? ProviderEndpoints.of(provider, modelConfig.getCapability(), modelConfig.getProtocol())
+                ? ProviderEndpoints.of(provider)
                 : modelConfig.getBaseUrl();
         return ModelConfigVO.builder()
                 .id(modelConfig.getId())

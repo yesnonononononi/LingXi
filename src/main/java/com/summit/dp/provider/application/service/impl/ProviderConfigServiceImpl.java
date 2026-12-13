@@ -1,6 +1,5 @@
 package com.summit.dp.provider.application.service.impl;
 
-import com.summit.core.model.ModelProtocol;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.provider.application.command.ProviderConfigCommand;
 import com.summit.dp.provider.application.service.ProviderConfigService;
@@ -97,8 +96,6 @@ public class ProviderConfigServiceImpl implements ProviderConfigService {
                 .name(config.getName())
                 .icon(config.getIcon())
                 .baseUrl(config.getBaseUrl())
-                .chatEndpoint(config.chatEndpoint())
-                .messagesEndpoint(config.chatEndpoint(ModelProtocol.ANTHROPIC))
                 .apiKey(config.getMaskedApiKey())
                 .sortOrder(config.getSortOrder())
                 .credentialConfigured(config.getApiKey() != null && !config.getApiKey().isBlank())

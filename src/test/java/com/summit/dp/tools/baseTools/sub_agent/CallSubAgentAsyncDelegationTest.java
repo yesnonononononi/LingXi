@@ -81,7 +81,7 @@ class CallSubAgentAsyncDelegationTest {
     CallSubAgentAsyncDelegationTest() {
         lenient().when(settingsProvider.current()).thenReturn(Optional.empty());
         lenient().when(modelService.resolveRuntimeConfig(anyLong(), any())).thenReturn(new RuntimeModel(
-                com.summit.core.conf.ModelConfig.builder()
+                com.summit.core.conf.TextModelConfig.builder()
                         .baseUrl("https://example.invalid").apiKey("k").modelName("m").build(), false));
         // 工作目录解析不到已登记工作空间：回落为「无工作空间」，不静默放行也不炸。
         lenient().when(workspaceService.findByDir(anyString())).thenReturn(Result.success(null));

@@ -2,7 +2,7 @@ package com.summit.dp.workflow.application.chat;
 
 import com.summit.core.agent.AgentRequest;
 import com.summit.core.agent.Execution;
-import com.summit.core.conf.ModelConfig;
+import com.summit.core.conf.TextModelConfig;
 import com.summit.core.model.ModelProtocol;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.ddd.application.vo.Result;
@@ -112,8 +112,8 @@ class RequestPreparerModelFallbackTest {
                 .thenAnswer(inv -> new RuntimeModel(modelConfig(inv.getArgument(0)), false));
     }
 
-    private static ModelConfig modelConfig(Long modelId) {
-        return ModelConfig.builder().modelName("model-" + modelId).build();
+    private static TextModelConfig modelConfig(Long modelId) {
+        return TextModelConfig.builder().modelName("model-" + modelId).build();
     }
 
     @Test
@@ -135,7 +135,7 @@ class RequestPreparerModelFallbackTest {
 
     @Test
     void rootVisionSurvivesAdmissionCopiesAndReachesTheToolGate() {
-        ModelConfig connection = ModelConfig.builder().modelName("arbitrary-model").build();
+        TextModelConfig connection = TextModelConfig.builder().modelName("arbitrary-model").build();
         when(modelService.resolveRuntimeConfig(eq(SETTINGS_MODEL_ID), any())).thenReturn(new RuntimeModel(connection, true));
         RuntimeContext prepared = preparer.prepare(command(null, null));
         assertTrue(prepared.vision());
@@ -177,7 +177,7 @@ class RequestPreparerModelFallbackTest {
         for (ModelCapability capability : List.of(ModelCapability.IMAGE, ModelCapability.AUDIO_SPEECH)) {
             when(modelService.resolveRuntimeConfig(eq(SETTINGS_MODEL_ID), any()))
                     .thenReturn(new RuntimeModel(
-                            ModelConfig.builder().modelName("media").protocol(ModelProtocol.OPENAI).build(),
+                            TextModelConfig.builder().modelName("media").protocol(ModelProtocol.OPENAI).build(),
                             false, capability));
             ClientException error = assertThrows(ClientException.class, () -> preparer.prepare(command(null, null)));
             assertEquals("此处只能使用文本模型；生图与语音模型请在其它模型配置中选择", error.getMessage());

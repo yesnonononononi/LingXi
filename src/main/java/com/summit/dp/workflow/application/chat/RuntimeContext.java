@@ -1,7 +1,7 @@
 package com.summit.dp.workflow.application.chat;
 
 import com.summit.core.agent.Execution;
-import com.summit.core.conf.ModelConfig;
+import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.core.workspace.WorkspaceSpec;
@@ -75,7 +75,7 @@ public record RuntimeContext(
     public record RunProfile(ModelBinding model, IntentProfile intent, ScheduleBinding schedule) {
 
         /** 模型连接与识图声明：两者来自同一份配置快照，识图决定视觉工具是否下发。 */
-        public record ModelBinding(ModelConfig modelConfig, boolean vision) {
+        public record ModelBinding(TextModelConfig modelConfig, boolean vision) {
         }
 
         /**
@@ -97,7 +97,7 @@ public record RuntimeContext(
         }
 
         /** 兼容交互入口与存量单测的四参构造：默认非无人值守。 */
-        public RunProfile(ModelConfig modelConfig, boolean vision,
+        public RunProfile(TextModelConfig modelConfig, boolean vision,
                           AgentPermissionMode permissionMode, SubmitMode mode) {
             this(new ModelBinding(modelConfig, vision), new IntentProfile(permissionMode, mode),
                     ScheduleBinding.interactive());
@@ -105,7 +105,7 @@ public record RuntimeContext(
 
         // ---- 扁平访问器：仅为存量调用点保留，新代码请直接用上面的子对象 ----
 
-        public ModelConfig modelConfig() {
+        public TextModelConfig modelConfig() {
             return model.modelConfig();
         }
 
@@ -224,7 +224,7 @@ public record RuntimeContext(
         return sessionBinding.execution();
     }
 
-    public ModelConfig modelConfig() {
+    public TextModelConfig modelConfig() {
         return profile.modelConfig();
     }
 

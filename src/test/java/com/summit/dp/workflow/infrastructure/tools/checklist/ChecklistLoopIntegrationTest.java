@@ -40,7 +40,7 @@ import com.summit.runtime.conversation.DefaultTokenizer;
 import com.summit.runtime.loop.AgentLoopStepRunner;
 import com.summit.runtime.loop.DefaultLoopInterceptor;
 import com.summit.runtime.loop.DefaultLoopInterceptorProcessor;
-import com.summit.runtime.model.DefaultChatModelInvoker;
+import com.summit.runtime.model.invoker.DefaultChatModelInvoker;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

@@ -2,6 +2,7 @@ package com.summit.dp.model.application.service;
 
 import com.summit.ddd.application.vo.PageResult;
 import com.summit.ddd.application.vo.Result;
+import com.summit.core.conf.TextModelConfig;
 import com.summit.dp.model.application.command.ModelConfigCommand;
 import com.summit.dp.model.application.vo.ModelConfigVO;
 import com.summit.dp.model.application.vo.ProviderModelGroupVO;
@@ -12,8 +13,9 @@ import java.util.List;
 
 
 public interface ModelService {
-    /** 运行期保留原始凭据，不得从接口返回。 */
-    com.summit.core.conf.ModelConfig runtimeConfig(Long id, SettingsView settings);
+    /** 运行期保留原始凭据，不得从接口返回。仅文本模型可走这里，其余能力用自己的配置族。 */
+    TextModelConfig runtimeConfig(Long id, SettingsView settings);
+    /** 这一行的连接事实与能力声明，由调用方按自己的族取值。 */
     RuntimeModel resolveRuntimeConfig(Long id, SettingsView settings);
     Result<Void> add(ModelConfigCommand command);
     Result<Void> update(ModelConfigCommand command);

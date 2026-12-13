@@ -1,7 +1,8 @@
 package com.summit.dp.workflow.infrastructure.tools.image;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.summit.core.conf.ModelConfig;
+import com.summit.core.conf.ImageOptions;
+import com.summit.core.conf.VisionModelConfig;
 import com.summit.core.model.image.ImageGenerationOptions;
 import org.springframework.stereotype.Component;
 
@@ -25,14 +26,14 @@ public class ImageGenerationSpecValidator {
     private static final Set<String> BACKGROUNDS = Set.of(BACKGROUND_TRANSPARENT, "opaque", "auto");
     private static final Set<String> OUTPUT_FORMATS = Set.of(FORMAT_PNG, FORMAT_JPEG);
 
-    public ImageGenerationOptions resolve(JsonNode args, ModelConfig config) {
+    public ImageGenerationOptions resolve(JsonNode args, VisionModelConfig config) {
         String requestedSize = readOptionalText(args, "size", "生图尺寸 size 必须是字符串，例如 1024x1024；也可不传以使用默认规格");
         String requestedQuality = readOptionalText(args, "quality", "生图质量 quality 必须是字符串，也可不传以使用默认规格");
         String background = readOptionalText(args, "background", "背景 background 必须是 transparent、opaque 或 auto");
         String outputFormat = readOptionalText(args, "output_format", "输出格式 output_format 必须是 png 或 jpeg");
         ImageToolChecks.rejectIf(args.hasNonNull("count") && (!args.path("count").isIntegralNumber() || !args.path("count").canConvertToInt()
                 || args.path("count").intValue() != 1), "生图工具每次只生成一张图片，count 仅支持 1，可不传");
-        ModelConfig.ImageOptions defaults = config.getImageOptions();
+        ImageOptions defaults = config.getImageOptions();
         String size = requestedSize != null ? requestedSize
                 : defaults != null && defaults.size() != null && !defaults.size().isBlank() ? defaults.size() : DEFAULT_SIZE;
         String quality = requestedQuality != null ? requestedQuality

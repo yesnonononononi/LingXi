@@ -1,7 +1,7 @@
 package com.summit.dp.session;
 
 import com.summit.core.agent.AgentRequest;
-import com.summit.core.conf.ModelConfig;
+import com.summit.core.conf.TextModelConfig;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.agent.application.service.AgentService;
 import com.summit.dp.agent.application.vo.AgentVO;
@@ -89,7 +89,7 @@ class SessionTeamBindingTest {
                 ModelConfigVO.builder().id(invocation.getArgument(0, Long.class)).build()));
         when(modelContextService.find(SESSION_ID)).thenReturn(Optional.empty());
         when(modelService.resolveRuntimeConfig(anyLong(), any())).thenReturn(new RuntimeModel(
-                ModelConfig.builder().baseUrl("https://example.invalid").apiKey("test-key")
+                TextModelConfig.builder().baseUrl("https://example.invalid").apiKey("test-key")
                         .modelName("test-model").build(), false));
     }
 

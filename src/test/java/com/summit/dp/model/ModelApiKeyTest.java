@@ -2,6 +2,7 @@ package com.summit.dp.model;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.summit.core.conf.VisionModelConfig;
 import com.summit.dp.model.application.command.ModelConfigCommand;
 import com.summit.dp.model.application.service.ModelServiceImpl;
 import com.summit.dp.model.application.vo.RuntimeModel;
@@ -30,8 +31,10 @@ class ModelApiKeyTest {
         when(repository.findById(1L)).thenReturn(Optional.of(saved.getValue()));
         RuntimeModel runtime = service.resolveRuntimeConfig(1L, null);
         assertEquals(ModelCapability.IMAGE, runtime.capability());
-        assertFalse(runtime.config().isReuseModelForCompaction());
-        assertEquals(Duration.ofMinutes(5), runtime.config().getTimeout());
+        // 图片族只有一套连接与尺寸选项：压缩复用开关根本不存在于该配置族，取错族会在 imageConfig 上当场报错。
+        // 生图族取自己的超时量级（5 分钟）：画一张图起步几十秒，对话的预算会把它当超时。
+        assertInstanceOf(VisionModelConfig.class, runtime.config());
+        assertEquals(Duration.ofMinutes(5), runtime.imageConfig().getTimeout());
         service.update(new ModelConfigCommand(1L, null, null, null, null, null, null, ModelCapability.CHAT, null));
         assertEquals(ModelCapability.CHAT, saved.getValue().getCapability());
     }
@@ -48,7 +51,7 @@ class ModelApiKeyTest {
         existing.changeVision(false);
         existing.changeModelName("gpt-4o");
         assertTrue(snapshot.vision());
-        assertEquals("test", snapshot.config().getModelName());
+        assertEquals("test", snapshot.textConfig().getModelName());
         assertFalse(service.resolveRuntimeConfig(1L, null).vision());
     }
 

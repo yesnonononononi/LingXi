@@ -108,8 +108,7 @@ class BatchModelServiceTest {
     private ProviderConfigService providers() {
         ProviderConfigService service = mock(ProviderConfigService.class);
         when(service.findAllViews()).thenReturn(List.of(ProviderConfigVO.builder().id(7L).name("提供商")
-                .baseUrl("https://provider.invalid/v1")
-                .chatEndpoint("https://provider.invalid/v1/chat/completions").build()));
+                .baseUrl("https://provider.invalid/v1").build()));
         when(service.findApiKey(7L)).thenReturn(Optional.of("saved-secret"));
         return service;
     }

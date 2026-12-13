@@ -1,8 +1,8 @@
 package com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation;
 
 import com.summit.core.agent.AgentRequest;
-import com.summit.core.conf.ModelConfig;
 import com.summit.core.conf.SensitiveDataSpec;
+import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.core.tool.ToolExecution;
 import com.summit.dp.agent.application.vo.AgentVO;
@@ -59,7 +59,7 @@ public class DelegationRecorder {
         // 子会话会被复用，所以每次委派都必须新建一个子轮次，否则多次委派会共用一条统计。
         Long parentTurnId = ExecutionEventMetadata.turnId(toolExecution.getEventMetaData());
         SensitiveDataSpec modelSpec = request.getModelConfigSpec();
-        ModelConfig model = modelSpec == null ? null : runtimeConfigurations.resolveModel(modelSpec.getId(), modelSpec.getVersion());
+        TextModelConfig model = modelSpec == null ? null : runtimeConfigurations.resolveModel(modelSpec.getId(), modelSpec.getVersion());
         long childTurnId = chatTurnService.acceptTurn(numericSubSessionId, rootSessionId, parentTurnId,
                 ExecutionIdentity.numericOrNull(request.getExecutionId()),
                 // 委派轮不是用户直接发起的请求：没有发送意图，也不挂在调用方的目标上。

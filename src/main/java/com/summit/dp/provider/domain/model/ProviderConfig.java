@@ -1,6 +1,5 @@
 package com.summit.dp.provider.domain.model;
 
-import com.summit.core.model.ModelProtocol;
 import com.summit.dp.shared.exception.ClientException;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -20,6 +19,8 @@ public class ProviderConfig {
     public static final int NAME_MAX_LENGTH = 100;
     public static final int ICON_MAX_LENGTH = 200;
     public static final int BASE_URL_MAX_LENGTH = 500;
+    /** 基础地址的版本段：框架按它判定地址能否补操作路径。 */
+    public static final String BASE_URL_VERSION = "/v1";
 
     private Long id;
     private String name;
@@ -44,10 +45,35 @@ public class ProviderConfig {
         this.icon = icon == null || icon.isBlank() ? null : icon.trim();
     }
 
+    /**
+     * API 基础地址：到版本段 {@code /v1} 为止，不带具体请求路径。
+     *
+     * <p>请求路径由框架按「协议 + 用途」拼，业务侧不再存完整对话端点：同一个提供商的对话、生图、
+     * 语音只是路径不同。模型行需要指向代理或自带路径的网关时，在那里单独覆盖完整端点。</p>
+     */
     public void changeBaseUrl(String baseUrl) {
         throwIf(baseUrl != null && baseUrl.trim().length() > BASE_URL_MAX_LENGTH,
                 "API Base URL 不能超过 " + BASE_URL_MAX_LENGTH + " 个字符");
-        this.baseUrl = baseUrl == null || baseUrl.isBlank() ? null : baseUrl.trim();
+        this.baseUrl = normalizeBaseUrl(baseUrl);
+    }
+
+    /**
+     * 基础地址的唯一形态：去尾斜杠，并以 {@code /v1} 结尾。
+     *
+     * <p>版本段是协议级常量，不是对用户路径的猜：缺了它请求会落到站点根，多了具体路径则说明填错了位置
+     * （那是模型行该填的完整端点）。两种情形在这里一次说清，运行时不救场。</p>
+     *
+     * @return 到手即用的基础地址；空值返回 {@code null}
+     */
+    public static String normalizeBaseUrl(String baseUrl) {
+        if (baseUrl == null || baseUrl.isBlank()) return null;
+        String base = baseUrl.trim().replaceAll("/+$", "");
+        if (base.endsWith(BASE_URL_VERSION)) return base;
+        if (base.contains(BASE_URL_VERSION + "/")) {
+            throw new ClientException("API Base URL 请填写到 " + BASE_URL_VERSION
+                    + " 为止，不要带具体请求路径；完整端点请在模型配置里单独填写: " + baseUrl.trim());
+        }
+        return base + BASE_URL_VERSION;
     }
 
     public void changeApiKey(String apiKey) {
@@ -56,30 +82,6 @@ public class ProviderConfig {
 
     public void changeSortOrder(Integer sortOrder) {
         this.sortOrder = sortOrder == null ? 0 : sortOrder;
-    }
-
-    /**
-     * 该提供商下对话模型的默认完整端点（OpenAI 兼容）。
-     *
-     * <p>提供商记录存 API 基础地址（模型列表发现用），模型记录存完整请求地址；
-     * 新建模型时用它填默认值，用户可在表单里改成该提供商自己的路径。
-     * 运行时不参与任何拼接，请求的地址就是模型记录里的值。</p>
-     */
-    public String chatEndpoint() {
-        return chatEndpoint(ModelProtocol.OPENAI);
-    }
-
-    /**
-     * 该提供商下某种协议对话模型的默认完整端点。
-     *
-     * <p>路径由协议决定：OpenAI 兼容走 {@code /chat/completions}，Anthropic 走 {@code /messages}。
-     * 基础地址已经带着同一路径时不再重复拼接。</p>
-     */
-    public String chatEndpoint(ModelProtocol protocol) {
-        if (baseUrl == null || baseUrl.isBlank()) return null;
-        String base = baseUrl.trim().replaceAll("/+$", "");
-        String path = protocol == ModelProtocol.ANTHROPIC ? "/messages" : "/chat/completions";
-        return base.endsWith(path) ? base : base + path;
     }
 
     /** 接口固定返回前 20% + *** + 后 20%，与模型密钥同一掩码规则。 */

@@ -4,7 +4,7 @@ import com.summit.core.conf.McpConfig;
 import com.summit.core.conf.ModelConfig;
 import com.summit.core.conf.SensitiveDataProvider;
 import com.summit.core.mcp.ScopeMcpProvider;
-import com.summit.core.model.RequestModelInvokerFactory;
+import com.summit.core.model.ModelGateway;
 import com.summit.core.runtime.RuntimeFactory;
 import com.summit.core.runtime.loop.ExecutionControl;
 import com.summit.core.runtime.loop.ExecutionRepository;
@@ -19,14 +19,14 @@ public class IChatAgent extends ChatAgent {
 
     /** 两类配置必须分别注入，恢复时才能按原版本取回连接参数。 */
     public IChatAgent(RuntimeFactory defaultRuntimeFactory,
-                      RequestModelInvokerFactory modelInvokerFactory,
+                      ModelGateway modelGateway,
                       WorkspaceResolver workspaceResolver,
                       ScopeMcpProvider scopeMcpProvider,
                       ExecutionRepository executionRepository,
                       ExecutionControl executionControl,
                       SensitiveDataProvider<McpConfig> mcpConfigSensitiveDataProvider,
                       SensitiveDataProvider<ModelConfig> modelConfigSensitiveDataProvider) {
-        super(defaultRuntimeFactory, modelInvokerFactory, workspaceResolver, scopeMcpProvider, executionRepository,
+        super(defaultRuntimeFactory, modelGateway, workspaceResolver, scopeMcpProvider, executionRepository,
                 executionControl, mcpConfigSensitiveDataProvider, modelConfigSensitiveDataProvider);
     }
 

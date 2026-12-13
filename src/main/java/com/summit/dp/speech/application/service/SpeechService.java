@@ -1,24 +1,22 @@
 package com.summit.dp.speech.application.service;
 
 import com.summit.core.agent.Audio;
-import com.summit.core.conf.ModelConfig;
+import com.summit.core.conf.AudioModelConfig;
 import com.summit.core.conversation.api.ChatResponseEntity;
-import com.summit.core.model.ModelProviderRegistry;
-import com.summit.core.model.SpeechCommand;
-import com.summit.core.model.TranscriptionCommand;
+import com.summit.core.model.ModelGateway;
 import com.summit.core.model.audio.AudioGenerationOptions;
-import com.summit.core.model.audio.AudioModel;
 import com.summit.core.model.audio.Transcription;
 import com.summit.core.model.audio.TranscriptionOptions;
+import com.summit.core.model.command.SpeechCommand;
+import com.summit.core.model.command.TranscriptionCommand;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.ModelConfigVO;
+import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.speech.application.vo.SpeechAudioVO;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.SettingsView;
-import com.summit.runtime.model.SpeechInvoker;
-import com.summit.runtime.model.TranscriptionInvoker;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -47,7 +45,7 @@ public class SpeechService {
 
     private final ModelService modelService;
     private final SettingsProvider settingsProvider;
-    private final ModelProviderRegistry<AudioModel> audioProviders;
+    private final ModelGateway modelGateway;
 
     /**
      * 把一段正文读成音频。
@@ -62,11 +60,10 @@ public class SpeechService {
         Long modelId = settings == null ? null : settings.speechModelId();
         throwIf(modelId == null, "请先在「其它模型配置」中选择朗读模型");
 
-        AudioModel model = audioProviders.create(audioConfig(modelId, settings,
-                ModelCapability.AUDIO_SPEECH, "朗读模型"));
+        AudioModelConfig config = audioConfig(modelId, settings, ModelCapability.AUDIO_SPEECH, "朗读模型");
         // 厂商异常（ModelException 家族）不在这里吞：交给全局 handler 原样回传 message，
         // 换成通用文案会让「模型未配置」这类可判定的原因对用户不可见。
-        ChatResponseEntity response = speak(model, speechText);
+        ChatResponseEntity response = speak(config, speechText);
         List<Audio> audios = response == null || response.getMeta() == null
                 ? List.of() : response.getMeta().getAudios();
         throwIf(audios.isEmpty() || audios.getFirst().getBase64Data() == null, "朗读模型没有返回音频，请重试");
@@ -94,10 +91,9 @@ public class SpeechService {
             log.warn("读取录音失败: size={}", file.getSize(), failure);
             throw new ClientException("读取录音失败，请重试");
         }
-        AudioModel model = audioProviders.create(audioConfig(modelId, settings,
-                ModelCapability.AUDIO_TRANSCRIPTION, "语音输入模型"));
+        AudioModelConfig config = audioConfig(modelId, settings, ModelCapability.AUDIO_TRANSCRIPTION, "语音输入模型");
         // 同朗读：厂商异常交给全局 handler，不在这里改写成通用文案。
-        Transcription transcription = transcribe(model, Audio.from(Base64.getEncoder().encodeToString(data), mimeOf(file)),
+        Transcription transcription = transcribe(config, Audio.from(Base64.getEncoder().encodeToString(data), mimeOf(file)),
                 TranscriptionOptions.EMPTY);
         throwIf(transcription == null || transcription.text() == null || transcription.text().isBlank(),
                 "没有识别到语音内容，请再说一次");
@@ -110,23 +106,23 @@ public class SpeechService {
      * <p>重试固定为 0：一次点击只发一次请求，失败直接给终态，重试会在用户已经看不到进度时重复计费。
      * 超时固定 2 分钟：朗读长文与识别长录音都可能远超过对话的超时预算，这里按语音的量级给。</p>
      */
-    private ModelConfig audioConfig(Long modelId, SettingsView settings, ModelCapability expected, String label) {
+    private AudioModelConfig audioConfig(Long modelId, SettingsView settings, ModelCapability expected, String label) {
         ModelConfigVO model = modelService.findById(modelId).getData();
         throwIf(model == null || model.getCapability() != expected,
                 label + "的接口用途不对应，请重新选择模型");
-        ModelConfig config = modelService.runtimeConfig(modelId, settings);
-        return config.toBuilder().maxRetries(0).timeout(Duration.ofMinutes(2)).build();
+        RuntimeModel runtime = modelService.resolveRuntimeConfig(modelId, settings);
+        return runtime.audioConfig().toBuilder().maxRetries(0).timeout(Duration.ofMinutes(2)).build();
     }
 
     /**
-     * 两路语音各自的调用：重试、中断与用量结算在框架的 invoker 基类里，这里不另起一套。
+     * 两路语音各自的调用：路由、重试、中断与用量结算在框架网关与 invoker 里，这里不另起一套。
      *
      * <p>厂商异常原样上抛，只把受检异常包一层 —— 吞掉它们会让用户看不到「模型未配置」这类可判定的原因。</p>
      */
-    private static ChatResponseEntity speak(AudioModel model, String text) {
+    private ChatResponseEntity speak(AudioModelConfig config, String text) {
         try {
-            return new SpeechInvoker(model).invoke(() -> SpeechCommand.builder()
-                    .text(text).audioOptions(AudioGenerationOptions.EMPTY).build());
+            return modelGateway.invoke(config, SpeechCommand.class,
+                    () -> SpeechCommand.builder().text(text).audioOptions(AudioGenerationOptions.EMPTY).build());
         } catch (RuntimeException error) {
             throw error;
         } catch (Exception error) {
@@ -134,10 +130,10 @@ public class SpeechService {
         }
     }
 
-    private static Transcription transcribe(AudioModel model, Audio audio, TranscriptionOptions options) {
+    private Transcription transcribe(AudioModelConfig config, Audio audio, TranscriptionOptions options) {
         try {
-            return new TranscriptionInvoker(model).invoke(() -> TranscriptionCommand.builder()
-                    .audio(audio).options(options).build());
+            return modelGateway.invoke(config, TranscriptionCommand.class,
+                    () -> TranscriptionCommand.builder().audio(audio).options(options).build());
         } catch (RuntimeException error) {
             throw error;
         } catch (Exception error) {

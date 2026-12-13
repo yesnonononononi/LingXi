@@ -2,7 +2,7 @@ package com.summit.dp.instruction;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.summit.core.conf.ModelConfig;
+import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.core.conversation.message.UserMessageEntity;
@@ -13,7 +13,7 @@ import com.summit.dp.instruction.domain.model.Instruction;
 import com.summit.dp.instruction.domain.repository.InstructionRepository;
 import com.summit.dp.instruction.infrastructure.persistence.mapper.InstructionMapper;
 import com.summit.dp.instruction.infrastructure.repository.InstructionRepositoryImpl;
-import com.summit.dp.model.application.service.ModelChatGateway;
+import com.summit.dp.model.application.service.SingleTurnChat;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.model.SessionMessage;
@@ -88,8 +88,8 @@ class InstructionPredictPersistenceTest {
     @DisplayName("重启后再问同一轮：直接返回库里的旧预测，模型仍只被调一次")
     void restartReusesStoredPrediction() {
         database = H2TestDatabase.create("instruction-predict-restart");
-        ModelChatGateway gateway = mock(ModelChatGateway.class);
-        when(gateway.chat(any(), any(), any())).thenReturn(
+        SingleTurnChat gateway = mock(SingleTurnChat.class);
+        when(gateway.call(any(), any(), any())).thenReturn(
                 ChatResponseEntity.builder().aiMessageEntity(AiMessageEntity.builder().text("重启前生成的指令").build())
                         .build());
 
@@ -101,7 +101,7 @@ class InstructionPredictPersistenceTest {
         InstructionServiceImpl afterRestart = service(repository(database), gateway);
         assertEquals("重启前生成的指令", afterRestart.next(SESSION_ID, TURN_ID).getData().getNextInstruction());
 
-        verify(gateway, times(1)).chat(any(), any(), any());
+        verify(gateway, times(1)).call(any(), any(), any());
         assertEquals(1, rowCount(), "重启后不得再写一行");
     }
 
@@ -110,7 +110,7 @@ class InstructionPredictPersistenceTest {
         return new InstructionRepositoryImpl(H2TestDatabase.sqlSession(factory).getMapper(InstructionMapper.class));
     }
 
-    private InstructionServiceImpl service(InstructionRepository repository, ModelChatGateway gateway) {
+    private InstructionServiceImpl service(InstructionRepository repository, SingleTurnChat gateway) {
         SessionRepository sessions = mock(SessionRepository.class);
         when(sessions.findById(SESSION_ID)).thenReturn(Optional.of(
                 Session.builder().id(SESSION_ID).rootSessionId(Session.ROOT_SESSION_ID).build()));
@@ -127,7 +127,7 @@ class InstructionPredictPersistenceTest {
         SettingsProvider settings = mock(SettingsProvider.class);
         when(settings.current()).thenReturn(Optional.empty());
         ModelService models = mock(ModelService.class);
-        when(models.runtimeConfig(any(), any())).thenReturn(ModelConfig.builder()
+        when(models.runtimeConfig(any(), any())).thenReturn(TextModelConfig.builder()
                 .baseUrl("https://example.invalid/v1").apiKey("key").modelName("predict-model").build());
         return new InstructionServiceImpl(repository, sessions, messages, turns, pendingChats, userConfigs, models,
                 settings, gateway, new InstructionTextReader(JSON));

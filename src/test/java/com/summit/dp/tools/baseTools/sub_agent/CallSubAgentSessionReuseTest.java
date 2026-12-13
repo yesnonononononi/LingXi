@@ -80,7 +80,7 @@ class CallSubAgentSessionReuseTest {
     CallSubAgentSessionReuseTest() {
         lenient().when(settingsProvider.current()).thenReturn(Optional.empty());
         lenient().when(modelService.resolveRuntimeConfig(anyLong(), any())).thenReturn(new RuntimeModel(
-                com.summit.core.conf.ModelConfig.builder()
+                com.summit.core.conf.TextModelConfig.builder()
                         .baseUrl("https://example.invalid").apiKey("k").modelName("m").build(), false));
         // 未登记的工作目录：请求组装器回落父执行时无父工作空间，解析为「无工作空间」而非失败。
         lenient().when(workspaceService.findByDir(any())).thenReturn(Result.success(null));

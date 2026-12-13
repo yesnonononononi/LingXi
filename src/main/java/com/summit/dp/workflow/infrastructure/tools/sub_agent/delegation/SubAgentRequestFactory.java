@@ -133,7 +133,7 @@ public class SubAgentRequestFactory {
                         .systemPrompt(systemPromptBuilder.buildMemberPrompt(subAgent, team, workspaceSpec, toolSpec))
                         .memory(MemoryLoader.resolve(memoryLoaders, workspaceSpec, priorMessages))
                         .build())
-                .modelConfigSpec(runtimeConfigurations.freezeModel(subAgent.getModelId(), childModel.config()))
+                .modelConfigSpec(runtimeConfigurations.freezeModel(subAgent.getModelId(), childModel.textConfig()))
                 .retryConfig(ModelRetrySettings.toRequestConfig(settings))
                 .executionId(String.valueOf(IdUtil.getSnowflakeNextId()))
                 .runtimeParameters(AgentRuntimeParameters.builder()

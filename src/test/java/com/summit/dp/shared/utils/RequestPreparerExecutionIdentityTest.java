@@ -1,7 +1,7 @@
 package com.summit.dp.shared.utils;
 
 import com.summit.core.agent.AgentRequest;
-import com.summit.core.conf.ModelConfig;
+import com.summit.core.conf.TextModelConfig;
 import com.summit.core.model.ModelProtocol;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.execution.RuntimeConfigurationTestSupport;
@@ -131,7 +131,7 @@ class RequestPreparerExecutionIdentityTest {
         // 根会话行用于取历史代际；当前会话即根会话。
         when(sessionRepository.findById(SESSION_ID)).thenReturn(Optional.of(com.summit.dp.session.domain.model.Session
                 .builder().id(SESSION_ID).rootSessionId(0L).historyRevision(3L).build()));
-        when(modelService.resolveRuntimeConfig(eq(MODEL_ID), any())).thenReturn(new RuntimeModel(ModelConfig.builder()
+        when(modelService.resolveRuntimeConfig(eq(MODEL_ID), any())).thenReturn(new RuntimeModel(TextModelConfig.builder()
                 .baseUrl("https://example.invalid").apiKey("secret-key")
                 .modelName("deepseek-chat").protocol(ModelProtocol.OPENAI).reasoningEffort("high").build(), false));
         when(modelContextService.find(SESSION_ID)).thenReturn(Optional.empty());
@@ -217,8 +217,9 @@ class RequestPreparerExecutionIdentityTest {
 
         // 模型快照不进执行行（execution 不再保存业务事实），而是落到轮次上：
         // 下面 acceptTurn 的断言才是「模型 + 思考档 + 发送意图」的落点，二者口径必须一致。
+        // 协议接管了路由后，快照不再记录 provider 名（旧值 deepseek 已随框架去名化移除）。
         verify(chatTurnService).acceptTurn(SESSION_ID, SESSION_ID, null, executionId,
-                TurnAcceptSnapshot.plain(TurnModelSnapshot.of("deepseek-chat", "deepseek", "high")), null, null);
+                TurnAcceptSnapshot.plain(TurnModelSnapshot.of("deepseek-chat", null, "high")), null, null);
         // 消息归属是**轮次 ID**，不是执行 ID —— 框架执行 ID 不进入消息归属。
         verify(transcriptService).appendUser(SESSION_ID, SESSION_ID, turnId,
                 context.displayUserMessage(), context.userAttachments());

@@ -5,7 +5,7 @@ import com.summit.core.agent.AgentRequest;
 import com.summit.core.agent.ContextSpec;
 import com.summit.core.agent.Execution;
 import com.summit.core.agent.Image;
-import com.summit.core.conf.ModelConfig;
+import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.core.conversation.message.content.ImageContent;
 import com.summit.core.runtime.loop.ExecutionRepository;
@@ -288,7 +288,7 @@ class ResendImageReuseTest {
     private ModelService mockModelService() {
         ModelService models = mock(ModelService.class);
         when(models.resolveRuntimeConfig(eq(MODEL_ID), any())).thenReturn(new RuntimeModel(
-                ModelConfig.builder().baseUrl("https://example.invalid").apiKey("k").modelName("m").build(), false));
+                TextModelConfig.builder().baseUrl("https://example.invalid").apiKey("k").modelName("m").build(), true));
         return models;
     }
 

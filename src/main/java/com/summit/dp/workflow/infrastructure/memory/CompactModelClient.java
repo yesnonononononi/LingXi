@@ -1,10 +1,10 @@
 package com.summit.dp.workflow.infrastructure.memory;
 
-import com.summit.core.conf.ModelConfig;
+import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.message.AiMessageEntity;
-import com.summit.dp.model.application.service.ModelChatGateway;
 import com.summit.dp.model.application.service.ModelService;
+import com.summit.dp.model.application.service.SingleTurnChat;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.BypassSettings;
 import com.summit.dp.user_configs.application.vo.SettingsView;
@@ -32,7 +32,7 @@ public class CompactModelClient {
 
     private final SettingsProvider settingsProvider;
     private final ModelService modelService;
-    private final ModelChatGateway chatGateway;
+    private final SingleTurnChat singleTurnChat;
 
     /** 该旁路功能此刻是否真的会发起调用：开关开着且旁路模型已配置。 */
     public boolean isActive(BypassFeature feature) {
@@ -52,14 +52,13 @@ public class CompactModelClient {
         }
         Long bypassModelId = bypass.modelId();
         try {
-            ModelConfig base = modelService.runtimeConfig(bypassModelId, settings);
-            ModelConfig config = base.toBuilder()
+            TextModelConfig config = modelService.runtimeConfig(bypassModelId, settings).toBuilder()
                     .returnThinking(false)
                     .sendThinking(false)
                     .maxTokens(COMPACT_MAX_TOKENS)
                     .timeout(COMPACT_TIMEOUT)
                     .build();
-            ChatResponseEntity response = chatGateway.chat(config, systemPrompt, userContent);
+            ChatResponseEntity response = singleTurnChat.call(config, systemPrompt, userContent);
             AiMessageEntity message = response == null ? null : response.getAiMessageEntity();
             if (message == null || message.text() == null || message.text().isBlank()) {
                 log.warn("旁路模型返回空正文: bypassModelId={}", bypassModelId);

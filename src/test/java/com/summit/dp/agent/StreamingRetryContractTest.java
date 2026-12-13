@@ -8,12 +8,12 @@ import com.summit.core.agent.ContextSpec;
 import com.summit.core.agent.Execution;
 import com.summit.core.agent.ExecutionState;
 import com.summit.core.compact.ContextAttachmentProvider;
-import com.summit.core.conf.ModelConfig;
+import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conf.ModelRetryConfig;
 import com.summit.core.conversation.event.*;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.core.model.ModelProtocol;
-import com.summit.core.model.streaming.StreamingChatModel;
+import com.summit.core.model.chat.ChatModel;
 import com.summit.core.runtime.RuntimeListener;
 import com.summit.core.runtime.loop.ContextUsageReporter;
 import com.summit.core.tool.ToolExecuteCommand;
@@ -31,7 +31,7 @@ import com.summit.runtime.conversation.DefaultConversationManager;
 import com.summit.runtime.conversation.DefaultTokenizer;
 import com.summit.runtime.loop.*;
 import com.summit.runtime.loop.control.InMemoryActiveExecutionRegistry;
-import com.summit.runtime.model.DefaultStreamingModelInvoker;
+import com.summit.runtime.model.invoker.DefaultChatModelInvoker;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import openAi.*;
@@ -90,7 +90,7 @@ class StreamingRetryContractTest {
             // 其余模式必须给足时间：负载高时 3 秒的读超时是可重试错误，框架会重试并命中第 2 个请求
             // （假端点对 request>=2 返回成功），于是「本该终态失败的 QUOTA」变成成功 —— 这是假红，
             // 不是被测行为。30 秒远大于任何一次本地回环往返，且不改变任何断言期望。
-            StreamingChatModel model = anthropic
+            ChatModel model = anthropic
                     ? anthropicStreamingModel(base, Duration.ofSeconds(30))
                     : openAiStreamingModel(base + "/v1", mode.endsWith("TIMEOUT") ? Duration.ofMillis(500) : Duration.ofSeconds(30));
             ExecutionLocator locator = mock(ExecutionLocator.class);
@@ -137,7 +137,7 @@ class StreamingRetryContractTest {
                     .loopInterceptorProcessor(new DefaultLoopInterceptorProcessor(List.of(new DefaultLoopInterceptor())))
                     .runtimeBoundaryChecker(new BoundaryChecker(AgentConfig.builder().maxIterations(5).build(), tokenizer,
                             conversations, null, null, usage, null)).usage(usage)
-                    .invoker(new DefaultStreamingModelInvoker(model)).build());
+                    .invoker(new DefaultChatModelInvoker(model)).build());
             if (!completed) assertThrows(RuntimeException.class, () -> runtime.execute(execution));
             else runtime.execute(execution);
 
@@ -175,20 +175,20 @@ class StreamingRetryContractTest {
     }
 
     /** 框架自带的 OpenAI 协议流式实现：连本地假端点，流式开关和重试都由框架自己决定。 */
-    private static StreamingChatModel openAiStreamingModel(String baseUrl, Duration timeout) {
+    private static ChatModel openAiStreamingModel(String baseUrl, Duration timeout) {
         ObjectMapper mapper = new ObjectMapper();
-        ModelConfig config = ModelConfig.builder()
+        TextModelConfig config = TextModelConfig.builder()
                 .protocol(ModelProtocol.OPENAI)
-                .baseUrl(baseUrl).apiKey("test").modelName("probe").timeout(timeout).build();
+                .baseUrl(baseUrl).apiKey("test").modelName("probe").stream(true).timeout(timeout).build();
         return new DefaultChatModel(config, chatResolver(mapper),
                 HttpClient.newBuilder().connectTimeout(timeout).build());
     }
 
     /** 框架自带的 Anthropic 流式实现；同一实现同时提供同步与流式端口。 */
-    private static StreamingChatModel anthropicStreamingModel(String baseUrl, Duration timeout) {
-        ModelConfig config = ModelConfig.builder()
+    private static ChatModel anthropicStreamingModel(String baseUrl, Duration timeout) {
+        TextModelConfig config = TextModelConfig.builder()
                 .protocol(ModelProtocol.ANTHROPIC)
-                .baseUrl(baseUrl).apiKey("test").modelName("probe").maxTokens(100).timeout(timeout).build();
+                .baseUrl(baseUrl).apiKey("test").modelName("probe").maxTokens(100).stream(true).timeout(timeout).build();
         return new AnthropicChatModel(config, HttpClient.newBuilder().connectTimeout(timeout).build(), new ObjectMapper());
     }
 

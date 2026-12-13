@@ -1,6 +1,6 @@
 package com.summit.dp.workflow.application.chat;
 
-import com.summit.core.conf.ModelConfig;
+import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.core.workspace.WorkspaceSpec;
@@ -28,7 +28,7 @@ public final class RuntimeContextTestSupport {
     /** 受理前的上下文：没有 turnId、没有执行、没有重发快照。 */
     public static RuntimeContext beforeAdmission(ExecutionContext identity, Long agentId, Long teamId,
                                                  SessionVO session, List<Message> messageList,
-                                                 WorkspaceSpec workspace, ModelConfig modelConfig,
+                                                 WorkspaceSpec workspace, TextModelConfig modelConfig,
                                                  AgentPermissionMode permissionMode, SubmitMode mode,
                                                  UserMessageEntity pendingUserMessage, boolean vision) {
         return new RuntimeContext(
@@ -42,7 +42,7 @@ public final class RuntimeContextTestSupport {
     /** 不声明识图能力的受理前上下文。 */
     public static RuntimeContext beforeAdmission(ExecutionContext identity, Long agentId, Long teamId,
                                                  SessionVO session, List<Message> messageList,
-                                                 WorkspaceSpec workspace, ModelConfig modelConfig,
+                                                 WorkspaceSpec workspace, TextModelConfig modelConfig,
                                                  AgentPermissionMode permissionMode, SubmitMode mode,
                                                  UserMessageEntity pendingUserMessage) {
         return beforeAdmission(identity, agentId, teamId, session, messageList, workspace, modelConfig,

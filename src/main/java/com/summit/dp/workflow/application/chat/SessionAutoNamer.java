@@ -1,10 +1,10 @@
 package com.summit.dp.workflow.application.chat;
 
-import com.summit.core.conf.ModelConfig;
+import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.message.AiMessageEntity;
-import com.summit.dp.model.application.service.ModelChatGateway;
 import com.summit.dp.model.application.service.ModelService;
+import com.summit.dp.model.application.service.SingleTurnChat;
 import com.summit.dp.session.domain.model.SessionNameRules;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
@@ -58,7 +58,7 @@ public class SessionAutoNamer {
             你没有任何工具可用，也不要尝试调用工具。
             """;
 
-    private final ModelChatGateway chatGateway;
+    private final SingleTurnChat singleTurnChat;
     private final ModelService modelService;
     private final SettingsProvider settingsProvider;
     private final SessionRepository sessionRepository;
@@ -97,14 +97,14 @@ public class SessionAutoNamer {
             // 命名只输出一句短语：必须彻底关掉思考，否则思考会把这几十个 token 吃光、
             // 正文留空（实测 finishReason=LENGTH、text=null，名字永远是截断兜底名）。
             // returnThinking/sendThinking 只管「思考内容传不传」，管不了「模型思不思考」。
-            ModelConfig request = modelService.runtimeConfig(bypass.modelId(), settings).toBuilder()
+            TextModelConfig request = modelService.runtimeConfig(bypass.modelId(), settings).toBuilder()
                     .reasoningEffort(ReasoningEffort.OFF.getValue())
                     .returnThinking(false)
                     .sendThinking(false)
                     .maxTokens(MAX_TOKENS)
                     .timeout(TIMEOUT)
                     .build();
-            ChatResponseEntity response = chatGateway.chat(request, SYSTEM_PROMPT, input);
+            ChatResponseEntity response = singleTurnChat.call(request, SYSTEM_PROMPT, input);
             AiMessageEntity message = response == null ? null : response.getAiMessageEntity();
             name = message == null ? null : SessionNameRules.fromModelOutput(message.text());
             if (name == null) {

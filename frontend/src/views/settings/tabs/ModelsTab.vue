@@ -65,7 +65,7 @@ const {
   startAddModel,
   startEditModel,
   handleProviderChange,
-  providerChatEndpoint,
+  providerBaseUrl,
   cancelForm,
   saveModelForm,
   handleDeleteModel,
@@ -487,7 +487,7 @@ const capabilityBadgeClass =
             v-model="modelForm.baseUrl"
             :disabled="modelForm.followProviderEndpoint"
             :placeholder="modelForm.followProviderEndpoint
-              ? (providerChatEndpoint(modelForm.providerConfigId, modelForm.protocol) || t('settings.models.useProviderEndpointPlaceholder'))
+              ? (providerBaseUrl(modelForm.providerConfigId) || t('settings.models.useProviderEndpointPlaceholder'))
               : t('settings.models.endpointPlaceholder')"
             class="w-full h-9"
           />

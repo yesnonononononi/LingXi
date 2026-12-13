@@ -1,13 +1,13 @@
 package com.summit.dp.model;
 
-import com.summit.core.conf.ModelConfig;
+import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.api.ToolCallRequest;
 import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.dp.model.api.controller.AskAiController;
 import com.summit.dp.model.application.service.AskAiService;
-import com.summit.dp.model.application.service.ModelChatGateway;
 import com.summit.dp.model.application.service.ModelService;
+import com.summit.dp.model.application.service.SingleTurnChat;
 import com.summit.dp.model.application.vo.AskAiQuery;
 import com.summit.dp.shared.config.GlobalExceptionHandler;
 import com.summit.dp.shared.exception.ClientException;
@@ -42,8 +42,8 @@ class AskAiServiceTest {
 
     private final ModelService models = mock(ModelService.class);
     private final SettingsProvider settings = mock(SettingsProvider.class);
-    private final ModelChatGateway gateway = mock(ModelChatGateway.class);
-    private final AskAiService service = new AskAiService(models, settings, gateway);
+    private final SingleTurnChat chat = mock(SingleTurnChat.class);
+    private final AskAiService service = new AskAiService(models, settings, chat);
     /** 对话模型是 99，旁路模型是 7：问 AI 必须走后者，否则就是拿主力预算解释一句话。 */
     private final SettingsView current = SettingsView.builder()
             .modelId(CHAT_MODEL_ID)
@@ -57,9 +57,9 @@ class AskAiServiceTest {
     @BeforeEach
     void configureModel() {
         when(settings.current()).thenReturn(Optional.of(current));
-        when(models.runtimeConfig(any(), eq(current))).thenReturn(ModelConfig.builder()
+        when(models.runtimeConfig(any(), eq(current))).thenReturn(TextModelConfig.builder()
                 .baseUrl("https://example.invalid/v1").apiKey("test-key").modelName("text-model").build());
-        when(gateway.chat(any(), any(), any())).thenReturn(response("这段指的是把请求合并发送。"));
+        when(chat.call(any(), any(), any())).thenReturn(response("这段指的是把请求合并发送。"));
     }
 
     @Test
@@ -68,10 +68,10 @@ class AskAiServiceTest {
         assertEquals("这段指的是把请求合并发送。", service.interpret(query));
         verify(models).runtimeConfig(BYPASS_MODEL_ID, current);
 
-        ArgumentCaptor<ModelConfig> config = ArgumentCaptor.forClass(ModelConfig.class);
+        ArgumentCaptor<TextModelConfig> config = ArgumentCaptor.forClass(TextModelConfig.class);
         ArgumentCaptor<String> systemPrompt = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
-        verify(gateway).chat(config.capture(), systemPrompt.capture(), content.capture());
+        verify(chat).call(config.capture(), systemPrompt.capture(), content.capture());
         assertEquals(Duration.ofSeconds(60), config.getValue().getTimeout());
         assertEquals(2048, config.getValue().getMaxTokens());
         assertFalse(config.getValue().isReturnThinking());
@@ -90,7 +90,7 @@ class AskAiServiceTest {
         AskAiQuery query = new AskAiQuery("term", null, null, null, "x".repeat(2000), null);
         service.interpret(query);
         ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
-        verify(gateway).chat(any(), any(), content.capture());
+        verify(chat).call(any(), any(), content.capture());
         assertFalse(content.getValue().contains("【来源】"));
         assertFalse(content.getValue().contains("【会话】"));
         assertTrue(content.getValue().contains("x".repeat(800)));
@@ -102,7 +102,7 @@ class AskAiServiceTest {
         // 同样是代码，Java 与 YAML 的解释口径不同：文件名必须进来源行
         service.interpret(new AskAiQuery("@Bean", "code", null, null, "12 | public MybatisPlusInterceptor bean() {", "MybatisPlusConfig.java"));
         ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
-        verify(gateway).chat(any(), any(), content.capture());
+        verify(chat).call(any(), any(), content.capture());
         assertTrue(content.getValue().contains("【来源】代码（MybatisPlusConfig.java）"));
     }
 
@@ -110,7 +110,7 @@ class AskAiServiceTest {
     void overlongFileNameIsClippedInsteadOfFailingTheRequest() {
         service.interpret(new AskAiQuery("@Bean", "code", null, null, null, "x".repeat(200)));
         ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
-        verify(gateway).chat(any(), any(), content.capture());
+        verify(chat).call(any(), any(), content.capture());
         assertTrue(content.getValue().contains("【来源】代码（" + "x".repeat(120) + "）"));
         assertFalse(content.getValue().contains("x".repeat(121)));
     }
@@ -121,7 +121,7 @@ class AskAiServiceTest {
         assertThrows(ClientException.class, () -> service.interpret(new AskAiQuery(" \n ", null, null, null, null, null)));
         assertThrows(ClientException.class,
                 () -> service.interpret(new AskAiQuery("x".repeat(4001), null, null, null, null, null)));
-        verifyNoInteractions(models, gateway);
+        verifyNoInteractions(models, chat);
     }
 
     @Test
@@ -131,15 +131,15 @@ class AskAiServiceTest {
         ClientException error = assertThrows(ClientException.class,
                 () -> service.interpret(new AskAiQuery("term", null, null, null, null, null)));
         assertTrue(error.getMessage().contains("旁路模型"));
-        verifyNoInteractions(gateway);
+        verifyNoInteractions(chat);
     }
 
     @ParameterizedTest
     @MethodSource("unusableResponses")
     void emptyToolCallingTruncatedAndFilteredResponsesAreRejected(ChatResponseEntity result) {
-        when(gateway.chat(any(), any(), any())).thenReturn(result);
+        when(chat.call(any(), any(), any())).thenReturn(result);
         assertThrows(ClientException.class, () -> service.interpret(new AskAiQuery("term", null, null, null, null, null)));
-        verify(gateway, times(1)).chat(any(), any(), any());
+        verify(chat, times(1)).call(any(), any(), any());
     }
 
     static Stream<ChatResponseEntity> unusableResponses() {
@@ -165,7 +165,7 @@ class AskAiServiceTest {
         verify(models, atLeastOnce()).runtimeConfig(BYPASS_MODEL_ID, current);
         verify(models, never()).runtimeConfig(eq(9007199254740993L), any());
 
-        when(gateway.chat(any(), any(), any())).thenThrow(new IllegalStateException("provider-secret"));
+        when(chat.call(any(), any(), any())).thenThrow(new IllegalStateException("provider-secret"));
         mvc.perform(post("/model/ask-ai").contentType(APPLICATION_JSON).content("{\"selection\":\"batching\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.errMsg").value("问 AI 失败，请检查模型连接后重试"));

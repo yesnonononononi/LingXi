@@ -21,7 +21,7 @@ import com.summit.runtime.conversation.DefaultTokenizer;
 import com.summit.runtime.interceptor.DefaultInterceptorProcessor;
 import com.summit.runtime.loop.AgentLoopStepRunner;
 import com.summit.runtime.loop.DefaultLoopInterceptorProcessor;
-import com.summit.runtime.model.DefaultChatModelInvoker;
+import com.summit.runtime.model.invoker.DefaultChatModelInvoker;
 import com.summit.runtime.tool.DefaultToolExecutionManager;
 import com.summit.runtime.workspace.LocalWorkspace;
 import org.junit.jupiter.params.ParameterizedTest;

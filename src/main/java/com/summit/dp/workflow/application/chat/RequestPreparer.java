@@ -4,8 +4,8 @@ import cn.hutool.core.codec.Base64;
 import cn.hutool.core.util.IdUtil;
 import com.summit.core.agent.*;
 import com.summit.core.conf.McpConfig;
-import com.summit.core.conf.ModelConfig;
 import com.summit.core.conf.SkillConfig;
+import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.core.conversation.message.content.ImageContent;
@@ -304,7 +304,7 @@ public class RequestPreparer {
                 RuntimeContext.SessionBinding.beforeAdmission(session, spec),
                 // 模型连接与识图声明来自同一份配置快照；意图与调度各自成组。
                 new RuntimeContext.RunProfile(
-                        new RuntimeContext.RunProfile.ModelBinding(runtimeModel.config(), runtimeModel.vision()),
+                        new RuntimeContext.RunProfile.ModelBinding(runtimeModel.textConfig(), runtimeModel.vision()),
                         new RuntimeContext.RunProfile.IntentProfile(permissionMode, effective.submitMode()),
                         new RuntimeContext.RunProfile.ScheduleBinding(overrides.unattended(), overrides.scheduledTaskId())),
                 // 用户消息此刻**还没有落库**：调用方先取运行资格，再调 commitUserMessage。
@@ -366,7 +366,7 @@ public class RequestPreparer {
                     "缺少可落库的 executionId：执行身份必须在 prepare 阶段固化为雪花 ID");
         }
 
-        ModelConfig modelConfig = context.modelConfig();
+        TextModelConfig modelConfig = context.modelConfig();
         // 框架配置不再带 provider 名，提供方一列只对历史轮次有意义；新轮次如实留空。
         TurnModelSnapshot model = modelConfig == null
                 ? TurnModelSnapshot.of(null, null, null)

@@ -3,17 +3,22 @@ package com.summit.dp.workflow.infrastructure.tools.image;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.agent.GeneratedAttachments;
 import com.summit.core.agent.Image;
-import com.summit.core.conf.ModelConfig;
+import com.summit.core.conf.VisionModelConfig;
 import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.core.conversation.message.TokenUsageEntity;
-import com.summit.core.model.ModelProviderRegistry;
+import com.summit.core.model.ModelGateway;
+import com.summit.core.model.ModelProtocol;
+import com.summit.core.model.ModelProvider;
 import com.summit.core.model.image.ImageGenerationOptions;
 import com.summit.core.model.image.ImageModel;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.model.application.service.ModelService;
+import com.summit.dp.model.application.vo.RuntimeModel;
+import com.summit.dp.model.domain.model.ModelCapability;
+import com.summit.runtime.model.DefaultModelGateway;
 import com.summit.runtime.workspace.LocalWorkspace;
 import com.sun.net.httpserver.HttpServer;
 import openAi.image.DefaultImageModel;
@@ -36,8 +41,10 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -48,8 +55,34 @@ class GenerateImageMaskTest {
     @TempDir Path root;
     private final ObjectMapper mapper = new ObjectMapper();
     private final ModelService models = mock(ModelService.class);
-    @SuppressWarnings("unchecked")
-    private final ModelProviderRegistry<ImageModel> providers = mock(ModelProviderRegistry.class);
+    /** 网关建模型时实际收到的配置：用来确认走的是图片族。 */
+    private final List<VisionModelConfig> created = new CopyOnWriteArrayList<>();
+    /** 每个用例自己决定建出哪个生图实现：真 HTTP 或 mock。 */
+    private Function<VisionModelConfig, ImageModel> modelFactory = config -> {
+        throw new IllegalStateException("本用例不应创建模型");
+    };
+    /** 真网关 + 单一图片 provider：命令分派与用量结算走生产同一条链路。 */
+    private final ModelGateway gateway = DefaultModelGateway.withBuiltInBindings(List.of(new ModelProvider<VisionModelConfig, ImageModel>() {
+        @Override
+        public ModelProtocol protocol() { return ModelProtocol.OPENAI; }
+
+        @Override
+        public Class<VisionModelConfig> configType() { return VisionModelConfig.class; }
+
+        @Override
+        public Class<ImageModel> modelType() { return ImageModel.class; }
+
+        @Override
+        public ImageModel create(VisionModelConfig config) {
+            created.add(config);
+            return modelFactory.apply(config);
+        }
+    }));
+
+    private void runtimeImageModel(VisionModelConfig config) {
+        when(models.resolveRuntimeConfig(eq(9L), isNull()))
+                .thenReturn(new RuntimeModel(config, false, ModelCapability.IMAGE));
+    }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
@@ -77,10 +110,10 @@ class GenerateImageMaskTest {
         });
         server.start();
         try {
-            when(models.runtimeConfig(eq(9L), isNull())).thenReturn(ModelConfig.builder()
-                    .modelName("image-test").apiKey("test-key")
-                    .baseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/v1").build());
-            when(providers.create(any())).thenAnswer(invocation -> imageModelOf(invocation.getArgument(0)));
+            runtimeImageModel(VisionModelConfig.builder()
+                    .modelName("image-test").protocol(ModelProtocol.OPENAI).apiKey("test-key")
+                    .baseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/v1/images/edits").build());
+            modelFactory = this::imageModelOf;
             Map<String, Object> args = arguments();
             if (multiple) {
                 args.remove("reference_image_path");
@@ -132,12 +165,12 @@ class GenerateImageMaskTest {
             case "number" -> args.put("mask_image_path", 123);
             default -> fail(problem);
         }
-        when(models.runtimeConfig(eq(9L), isNull())).thenReturn(ModelConfig.builder()
-                .modelName("image-test").build());
+        runtimeImageModel(VisionModelConfig.builder()
+                .modelName("image-test").protocol(ModelProtocol.OPENAI).build());
         ToolExecuteResult result = executor().execute(call(args));
         assertFalse(result.isSuccess(), problem);
         if ("matches-second".equals(problem)) assertTrue(result.getToolOutput().contains("第一张参考图"), result.getToolOutput());
-        verifyNoInteractions(providers);
+        assertTrue(created.isEmpty(), "不该创建模型");
         assertFalse(Files.exists(root.resolve("out.png")));
     }
 
@@ -148,9 +181,9 @@ class GenerateImageMaskTest {
         Files.write(root.resolve("ref.png"), image("transparent", 3));
         Files.write(root.resolve("mask.png"), image("transparent", 3));
         ImageModel model = mock(ImageModel.class);
-        when(models.runtimeConfig(eq(9L), isNull())).thenReturn(ModelConfig.builder()
-                .modelName("image-test").build());
-        when(providers.create(any())).thenReturn(model);
+        runtimeImageModel(VisionModelConfig.builder()
+                .modelName("image-test").protocol(ModelProtocol.OPENAI).build());
+        modelFactory = config -> model;
         when(model.edit(any(Image.class), any(Image.class), anyString(), any())).thenReturn(ChatResponseEntity.builder()
                 .aiMessageEntity(AiMessageEntity.builder().attachments(GeneratedAttachments.ofImages(List.of(Image.from(Base64.getEncoder().encodeToString(image(mode, 3)))))).build())
                 .tokenUsage(TokenUsageEntity.of(95, 15, 80)).build());
@@ -167,12 +200,12 @@ class GenerateImageMaskTest {
     }
 
     /** 框架自带的生图实现：对本地 HTTP 端点发真实请求，蒙版必须真的进入 multipart 请求体。 */
-    private ImageModel imageModelOf(ModelConfig selected) {
+    private ImageModel imageModelOf(VisionModelConfig selected) {
         return new DefaultImageModel(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(), mapper, selected);
     }
 
     private GenerateImageToolExecutor executor() {
-        return new GenerateImageToolExecutor(mapper, models, providers, new GeneratedImageFileWriter(),
+        return new GenerateImageToolExecutor(mapper, models, gateway, new GeneratedImageFileWriter(),
                 new ImageCacheDirectory(root.resolve("cache").toString()), new ImageGenerationSpecValidator(), new ReferenceImageLoader());
     }
 

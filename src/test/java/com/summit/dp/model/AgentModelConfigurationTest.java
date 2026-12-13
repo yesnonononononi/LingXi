@@ -1,7 +1,7 @@
 package com.summit.dp.model;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.summit.core.conf.ModelConfig;
+import com.summit.core.conf.TextModelConfig;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
 import com.summit.ddd.application.vo.Result;
@@ -68,7 +68,7 @@ class AgentModelConfigurationTest {
     @Test void configuredChildUsesItsOwnIdAndRuntimeSettings() {
         SettingsView selected = SettingsView.builder()
                 .modelId(99L).maxTokens(1234).reasoningEffort("high").teamSize(10).build();
-        ModelConfig configured = config("child");
+        TextModelConfig configured = config("child");
         when(settings.current()).thenReturn(Optional.of(selected));
         when(models.resolveRuntimeConfig(7L, selected)).thenReturn(new RuntimeModel(configured, false));
         AgentVO agent = new AgentVO();
@@ -102,8 +102,8 @@ class AgentModelConfigurationTest {
                 .build();
         SettingsView selected = SettingsView.builder()
                 .modelId(99L).maxTokens(1234).reasoningEffort("high").teamSize(10).build();
-        ModelConfig explicit = config("explicit");
-        ModelConfig fallback = config("settings");
+        TextModelConfig explicit = config("explicit");
+        TextModelConfig fallback = config("settings");
         when(models.resolveRuntimeConfig(7L, selected)).thenReturn(new RuntimeModel(explicit, false));
         when(models.resolveRuntimeConfig(99L, selected)).thenReturn(new RuntimeModel(fallback, false));
         // 显式 modelId 优先；未指定时回落单例设置（user_configs.model_id）。
@@ -117,7 +117,7 @@ class AgentModelConfigurationTest {
         assertTrue(error.getMessage().contains("未配置可用的模型连接"));
     }
 
-    private ModelConfig config(String name) {
-        return ModelConfig.builder().baseUrl("https://example.invalid").apiKey("test-key").modelName(name).build();
+    private TextModelConfig config(String name) {
+        return TextModelConfig.builder().baseUrl("https://example.invalid").apiKey("test-key").modelName(name).build();
     }
 }

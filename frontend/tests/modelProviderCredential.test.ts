@@ -17,16 +17,16 @@ test('新增默认使用提供方密钥，保存显式来源且不回传密钥�
   const writes: unknown[] = [];
   t.mock.method(ModelAPI, 'add', async payload => { writes.push(payload); return { code: 1 }; });
   const state = useModelsTab(() => {});
-  state.providers.value = [{ id: '9007199254740993', name: '提供方', baseUrl: 'https://provider.invalid',
-    chatEndpoint: 'https://provider.invalid/v1/chat/completions', credentialConfigured: true }];
+  state.providers.value = [{ id: '9007199254740993', name: '提供方', baseUrl: 'https://provider.invalid/v1',
+    credentialConfigured: true }];
   state.startAddModel('9007199254740993');
   assert.equal(state.modelForm.value.useProvider, true);
   state.modelForm.value.modelName = 'model';
   state.modelForm.value.apiKey = 'must-not-send';
   await state.saveModelForm();
   // capability 是模型的高级选项（ModelAdvancedOptions 可编辑），载荷里必须原样回传
-  assert.deepEqual(writes, [{ modelName: 'model', baseUrl: 'https://provider.invalid/v1/chat/completions', vision: false,
-    capability: 'CHAT', apiKey: undefined, providerConfigId: '9007199254740993', useProvider: true }]);
+  assert.deepEqual(writes, [{ modelName: 'model', baseUrl: '', vision: false,
+    capability: 'CHAT', protocol: 'OPENAI', apiKey: undefined, providerConfigId: '9007199254740993', useProvider: true }]);
 });
 
 test('编辑读取后端来源，关闭时显式提交 false 与独立密钥', async t => {
@@ -41,7 +41,7 @@ test('编辑读取后端来源，关闭时显式提交 false 与独立密钥', a
   state.modelForm.value.apiKey = 'own-key';
   await state.saveModelForm();
   assert.deepEqual(writes, [{ id: '12', modelName: 'model', baseUrl: 'https://provider.invalid',
-    capability: 'CHAT', providerConfigId: '10', vision: false, useProvider: false, apiKey: 'own-key' }]);
+    capability: 'CHAT', protocol: 'OPENAI', providerConfigId: '10', vision: false, useProvider: false, apiKey: 'own-key' }]);
   state.startEditModel({ id: '13', vision: false, useProvider: false });
   assert.equal(state.modelForm.value.useProvider, false);
 });

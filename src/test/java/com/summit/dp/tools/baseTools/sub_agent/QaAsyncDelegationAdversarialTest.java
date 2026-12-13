@@ -85,7 +85,7 @@ class QaAsyncDelegationAdversarialTest {
     QaAsyncDelegationAdversarialTest() {
         lenient().when(settingsProvider.current()).thenReturn(Optional.empty());
         lenient().when(modelService.resolveRuntimeConfig(anyLong(), any())).thenReturn(new RuntimeModel(
-                com.summit.core.conf.ModelConfig.builder()
+                com.summit.core.conf.TextModelConfig.builder()
                         .baseUrl("https://example.invalid").apiKey("k").modelName("m").build(), false));
         lenient().when(workspaceService.findByDir(anyString())).thenReturn(Result.success(null));
     }

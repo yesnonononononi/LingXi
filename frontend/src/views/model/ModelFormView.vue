@@ -33,10 +33,8 @@ const form = ref(emptyForm());
 const providers = ref<ProviderConfigVO[]>([]);
 const selectedProvider = computed(() =>
   providers.value.find(item => String(item.id) === String(form.value.providerConfigId)) ?? null);
-/** 跟随时展示解析结果：地址输入框禁用，改用占位显示真实会请求的端点。 */
-const followedEndpoint = computed(() => (form.value.protocol === 'ANTHROPIC'
-  ? selectedProvider.value?.messagesEndpoint
-  : selectedProvider.value?.chatEndpoint) ?? '');
+/** 跟随时展示解析结果：地址输入框禁用，改用占位显示真实会请求的基础地址。 */
+const followedEndpoint = computed(() => selectedProvider.value?.baseUrl ?? '');
 const handleProviderChange = () => {
   if (!form.value.providerConfigId) {
     form.value.followProviderEndpoint = false;

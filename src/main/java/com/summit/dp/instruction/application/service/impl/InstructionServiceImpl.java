@@ -1,6 +1,6 @@
 package com.summit.dp.instruction.application.service.impl;
 
-import com.summit.core.conf.ModelConfig;
+import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.ddd.application.vo.Result;
@@ -10,7 +10,7 @@ import com.summit.dp.instruction.application.support.InstructionTextReader;
 import com.summit.dp.instruction.application.support.PredictionContextAssembler;
 import com.summit.dp.instruction.domain.model.Instruction;
 import com.summit.dp.instruction.domain.repository.InstructionRepository;
-import com.summit.dp.model.application.service.ModelChatGateway;
+import com.summit.dp.model.application.service.SingleTurnChat;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.session.application.port.PendingInputProbe;
 import com.summit.dp.session.domain.model.Session;
@@ -63,7 +63,7 @@ public class InstructionServiceImpl implements InstructionService {
     private final UserConfigService userConfigService;
     private final ModelService modelService;
     private final SettingsProvider settingsProvider;
-    private final ModelChatGateway chatGateway;
+    private final SingleTurnChat singleTurnChat;
     private final InstructionTextReader textReader;
     /** 正在生成预测的轮次（{@code sessionId:turnId}）：占位成功才算拿到这一轮的生成权，释放必须无条件。 */
     private final Set<String> generating = ConcurrentHashMap.newKeySet();
@@ -221,7 +221,7 @@ public class InstructionServiceImpl implements InstructionService {
     private String predict(Long modelId, PredictionContextAssembler.PredictionContext context) {
         SettingsView settings = settingsProvider.current().orElse(null);
         // 预测不是对话：不回传思考、只给一句话的预算，超时也按短请求收敛。
-        ModelConfig config = modelService.runtimeConfig(modelId, settings).toBuilder()
+        TextModelConfig config = modelService.runtimeConfig(modelId, settings).toBuilder()
                 .returnThinking(false)
                 .sendThinking(false)
                 .maxTokens(PREDICT_MAX_TOKENS)
@@ -229,7 +229,7 @@ public class InstructionServiceImpl implements InstructionService {
                 .build();
         ChatResponseEntity response;
         try {
-            response = chatGateway.chat(config, context.systemPrompt(), context.content());
+            response = singleTurnChat.call(config, context.systemPrompt(), context.content());
         } catch (Exception error) {
             log.warn("指令预测失败: modelId={}", modelId, error);
             throw new ClientException("指令预测失败，请检查预测模型连接后重试");

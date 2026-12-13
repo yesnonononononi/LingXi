@@ -1,6 +1,6 @@
 package com.summit.dp.model;
 
-import com.summit.core.conf.ModelConfig.CompactModelConfig;
+import com.summit.core.conf.CompactModelConfig;
 import com.summit.dp.model.Infrastructure.config.ChatModelProperties;
 import com.summit.dp.model.application.service.ModelServiceImpl;
 import com.summit.dp.model.application.vo.RuntimeModel;
@@ -53,9 +53,9 @@ class CompactionModelRoutingTest {
         contextRunner.run(context -> {
             RuntimeModel runtime = context.getBean(ModelServiceImpl.class)
                     .resolveRuntimeConfig(CHAT_MODEL_ID, settings(COMPACT_MODEL_ID));
-            assertEquals("https://chat.invalid/v1", runtime.config().getBaseUrl());
-            assertFalse(runtime.config().isReuseModelForCompaction());
-            CompactModelConfig compact = runtime.config().getCompactModel();
+            assertEquals("https://chat.invalid/v1", runtime.textConfig().getBaseUrl());
+            assertFalse(runtime.textConfig().isReuseModelForCompaction());
+            CompactModelConfig compact = runtime.textConfig().getCompactModel();
             assertNotNull(compact);
             assertEquals("https://compact.invalid/v1", compact.baseUrl());
             assertEquals("compact-key", compact.apiKey());
@@ -69,8 +69,8 @@ class CompactionModelRoutingTest {
         contextRunner.run(context -> {
             RuntimeModel runtime = context.getBean(ModelServiceImpl.class)
                     .resolveRuntimeConfig(CHAT_MODEL_ID, settings(null));
-            assertTrue(runtime.config().isReuseModelForCompaction());
-            assertNull(runtime.config().getCompactModel());
+            assertTrue(runtime.textConfig().isReuseModelForCompaction());
+            assertNull(runtime.textConfig().getCompactModel());
         });
     }
 
@@ -80,8 +80,8 @@ class CompactionModelRoutingTest {
         contextRunner.run(context -> {
             RuntimeModel runtime = context.getBean(ModelServiceImpl.class)
                     .resolveRuntimeConfig(CHAT_MODEL_ID, settings(404L));
-            assertTrue(runtime.config().isReuseModelForCompaction());
-            assertNull(runtime.config().getCompactModel());
+            assertTrue(runtime.textConfig().isReuseModelForCompaction());
+            assertNull(runtime.textConfig().getCompactModel());
         });
     }
 
@@ -93,8 +93,8 @@ class CompactionModelRoutingTest {
         contextRunner.run(context -> {
             RuntimeModel runtime = context.getBean(ModelServiceImpl.class)
                     .resolveRuntimeConfig(CHAT_MODEL_ID, settings(COMPACT_MODEL_ID));
-            assertTrue(runtime.config().isReuseModelForCompaction());
-            assertNull(runtime.config().getCompactModel());
+            assertTrue(runtime.textConfig().isReuseModelForCompaction());
+            assertNull(runtime.textConfig().getCompactModel());
         });
     }
 

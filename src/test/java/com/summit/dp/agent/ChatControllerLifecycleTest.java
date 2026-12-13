@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.summit.core.agent.Execution;
-import com.summit.core.conf.ModelConfig;
+import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conf.ModelRetryConfig;
 import com.summit.core.conversation.api.ChatRequestEntity;
 import com.summit.core.conversation.api.ChatResponseEntity;
@@ -15,9 +15,11 @@ import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.TokenUsageEntity;
 import com.summit.core.conversation.message.UserMessageEntity;
+import com.summit.core.model.ModelGateway;
 import com.summit.core.model.ModelProtocol;
-import com.summit.core.model.RequestModelInvokerFactory;
-import com.summit.core.model.streaming.StreamingChatModel;
+import com.summit.core.model.chat.ChatModel;
+import com.summit.core.model.command.ModelChatCommand;
+import com.summit.core.model.streaming.StreamingChatResponseHandler;
 import com.summit.core.runtime.loop.suspension.ExecutionInterruptedException;
 import com.summit.dp.execution.infrastructure.persistence.mapper.ExecutionMapper;
 import com.summit.dp.execution.infrastructure.persistence.po.ExecutionPO;
@@ -39,8 +41,7 @@ import com.summit.dp.workflow.application.chat.PreparedChatExecutor;
 import com.summit.dp.workflow.application.chat.RuntimeContext;
 import com.summit.dp.workflow.infrastructure.harness.LocalExecutionRepository;
 import com.summit.dp.workflow.infrastructure.stream.SseEventPublisher;
-import com.summit.runtime.model.DefaultChatModelInvoker;
-import com.summit.runtime.model.DefaultStreamingModelInvoker;
+import com.summit.runtime.model.invoker.DefaultChatModelInvoker;
 import com.sun.net.httpserver.HttpServer;
 import mcp.McpSessionFactory;
 import openAi.*;
@@ -101,7 +102,7 @@ class ChatControllerLifecycleTest {
     @Autowired private MessageRepository messages;
     @Autowired private ChatTurnRepository turns;
     @MockitoBean private McpSessionFactory mcp;
-    @MockitoBean private RequestModelInvokerFactory modelFactory;
+    @MockitoBean private ModelGateway modelGateway;
     @MockitoBean private ModelService models;
     @MockitoBean private SettingsProvider settings;
     @MockitoSpyBean private AgentWorkflowOrchestrator orchestrator;
@@ -142,20 +143,22 @@ class ChatControllerLifecycleTest {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         try (ExecutorService workers = Executors.newCachedThreadPool()) {
             server.setExecutor(workers);
-            server.createContext("/", exchange -> StreamingRetryContractTest.respond(exchange, "OPENAI_SSE", false,
+            server.createContext("/v1/chat/completions", exchange -> StreamingRetryContractTest.respond(exchange, "OPENAI_SSE", false,
                     requests.incrementAndGet(), retrySeen));
             server.start();
             // 模型侧改用框架自有实现：LangChain4j 适配器（StreamingChatModelAdapter）已退役。
             // 其余断言（请求次数、终态、token、事件）沿用原样，这段只换模型构造。
-            StreamingChatModel model = new DefaultChatModel(ModelConfig.builder()
+            TextModelConfig config = TextModelConfig.builder()
                     .protocol(ModelProtocol.OPENAI)
-                    .baseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/v1")
-                    .apiKey("test").modelName("controlled-model").timeout(Duration.ofSeconds(3)).build(),
-                    new ModelChatResolver(new RequestBodyFactory(new MessageSerializer(mapper), mapper), mapper,
-                            new ResponseSerializer()),
-                    HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build());
-            when(modelFactory.select(any(ModelConfig.class))).thenReturn(new RequestModelInvokerFactory.Selection(
-                    new DefaultStreamingModelInvoker(model), true));
+                    .baseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/v1/chat/completions")
+                    .apiKey("test").modelName("controlled-model").stream(true).timeout(Duration.ofSeconds(3)).build();
+            when(models.resolveRuntimeConfig(any(), any())).thenReturn(new RuntimeModel(config, false));
+            // 真模型 + 框架自带 invoker：流式增量、重试与终态判定全走生产同一条链路。
+            when(modelGateway.<TextModelConfig, ChatResponseEntity, ModelChatCommand>invoker(any(), eq(ModelChatCommand.class))).thenAnswer(invocation ->
+                    new DefaultChatModelInvoker(new DefaultChatModel(invocation.<TextModelConfig>getArgument(0),
+                            new ModelChatResolver(new RequestBodyFactory(new MessageSerializer(mapper), mapper), mapper,
+                                    new ResponseSerializer()),
+                            HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build())));
             Long sessionId = sessions.ensureDraft("流式重试闭环验证", null, null).getData().getId();
             Long turnId = Long.valueOf(accept(sessionId, "遇到短暂故障后继续").path("turnId").asText());
             waitForState(sessionId, 3);
@@ -199,10 +202,30 @@ class ChatControllerLifecycleTest {
         SettingsView view = SettingsView.builder()
                 .modelId(7L).maxTokens(64000).reasoningEffort("low").teamSize(10).build();
         when(settings.current()).thenReturn(Optional.of(view));
-        when(models.resolveRuntimeConfig(any(), any())).thenReturn(new RuntimeModel(ModelConfig.builder().modelName("controlled-model")
+        when(models.resolveRuntimeConfig(any(), any())).thenReturn(new RuntimeModel(TextModelConfig.builder()
+                .modelName("controlled-model").stream(true)
                 .baseUrl("https://example.invalid").apiKey("controlled-key").protocol(ModelProtocol.OPENAI).build(), false));
-        when(modelFactory.select(any(ModelConfig.class))).thenReturn(new RequestModelInvokerFactory.Selection(
-                new DefaultChatModelInvoker(this::invoke), false));
+        // 闸门模型：每次调用都先经过测试的 Gate，再决定返回哪条响应。
+        when(modelGateway.<TextModelConfig, ChatResponseEntity, ModelChatCommand>invoker(any(), eq(ModelChatCommand.class)))
+                .thenAnswer(invocation -> new DefaultChatModelInvoker(new GateChatModel()));
+    }
+
+    /**
+     * 带闸门的测试模型：同步与流式两条出口用同一道闸门。
+     *
+     * <p>流式请求由框架 invoker 走到 {@code chat(request, handler)}，因此这里把闸门产出的完整响应
+     * 当作终局响应收口，不伪造增量帧：本轮断言的是消息、轮次与重试重发，不是分片渲染。</p>
+     */
+    private final class GateChatModel implements ChatModel {
+        @Override
+        public ChatResponseEntity chat(ChatRequestEntity request) {
+            return invoke(request);
+        }
+
+        @Override
+        public void chat(ChatRequestEntity request, StreamingChatResponseHandler handler) {
+            handler.onFinalResponse(invoke(request));
+        }
     }
 
     private ChatResponseEntity invoke(ChatRequestEntity request) {

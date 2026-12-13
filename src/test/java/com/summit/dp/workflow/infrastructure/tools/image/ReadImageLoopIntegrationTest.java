@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.summit.core.agent.*;
 import com.summit.core.compact.ContextAttachmentProvider;
-import com.summit.core.conf.ModelConfig;
+import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conversation.event.ContextEventPublisher;
 import com.summit.core.conversation.event.RuntimeEventPublisher;
 import com.summit.core.conversation.message.TokenUsageEntity;
@@ -29,7 +29,7 @@ import com.summit.runtime.loop.AgentLoopStepRunner;
 import com.summit.runtime.loop.BoundaryChecker;
 import com.summit.runtime.loop.DefaultLoopInterceptor;
 import com.summit.runtime.loop.DefaultLoopInterceptorProcessor;
-import com.summit.runtime.model.DefaultChatModelInvoker;
+import com.summit.runtime.model.invoker.DefaultChatModelInvoker;
 import com.summit.runtime.tool.DefaultToolExecutionManager;
 import com.summit.runtime.workspace.LocalWorkspace;
 import com.sun.net.httpserver.HttpServer;
@@ -63,7 +63,7 @@ class ReadImageLoopIntegrationTest {
     /** 框架自带的 OpenAI 协议实现，模型请求真实打到本地假端点。 */
     private static ChatModel localChatModel(String baseUrl, String modelName) {
         ObjectMapper mapper = new ObjectMapper();
-        ModelConfig config = ModelConfig.builder()
+        TextModelConfig config = TextModelConfig.builder()
                 .baseUrl(baseUrl).apiKey("local-test-key").modelName(modelName).timeout(Duration.ofSeconds(5)).build();
         return new DefaultChatModel(config,
                 new ModelChatResolver(new RequestBodyFactory(new MessageSerializer(mapper), mapper), mapper, new ResponseSerializer()),
@@ -105,7 +105,7 @@ class ReadImageLoopIntegrationTest {
             ImageCacheDirectory cache = new ImageCacheDirectory(dataDir.toString());
             ToolDefinition<ReadImageToolExecutor> definition = AnnotatedToolTestDefinitions.create(ReadImageToolExecutor.class, new ReadImageToolExecutor(mapper, new ImageNormalizer(), cache));
             RuntimeEventPublisher events = new RuntimeEventPublisher(List.of());
-            ChatModel model = localChatModel("http://127.0.0.1:" + server.getAddress().getPort() + "/v1", "arbitrary-vision-model");
+            ChatModel model = localChatModel("http://127.0.0.1:" + server.getAddress().getPort() + "/v1/chat/completions", "arbitrary-vision-model");
             List<Image> history = IntStream.range(0, 15)
                     .mapToObj(index -> Image.from(URI.create("https://example.test/old-" + index))).toList();
             AgentRequest request = AgentRequest.builder().toolSpec(com.summit.core.agent.ToolSpec.builder().toolList(List.of(ToolCatalog.READ_IMAGE)).build())

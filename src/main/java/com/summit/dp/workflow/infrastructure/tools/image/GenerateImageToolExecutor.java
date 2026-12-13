@@ -5,20 +5,20 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.agent.Image;
 import com.summit.core.anno.Tool;
 import com.summit.core.anno.type.*;
-import com.summit.core.conf.ModelConfig;
+import com.summit.core.conf.VisionModelConfig;
 import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.exception.OutWorkSpaceException;
-import com.summit.core.model.ImageCommand;
-import com.summit.core.model.ModelProviderRegistry;
+import com.summit.core.model.ModelGateway;
+import com.summit.core.model.command.ImageCommand;
+import com.summit.core.model.command.ImageEditCommand;
 import com.summit.core.model.image.ImageGenerationOptions;
-import com.summit.core.model.image.ImageModel;
 import com.summit.core.runtime.workspace.Workspace;
 import com.summit.core.runtime.workspace.WorkspaceFiles;
 import com.summit.core.tool.*;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.model.application.service.ModelService;
+import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.model.domain.model.ModelCapability;
-import com.summit.runtime.model.ImageInvoker;
 import com.summit.dp.sandbox_security.application.FileRuleMatcher;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.tools.application.port.ToolCatalog;
@@ -70,7 +70,7 @@ import java.util.Map;
 public class GenerateImageToolExecutor implements PathFileToolExecutor {
     private final ObjectMapper mapper;
     private final ModelService models;
-    private final ModelProviderRegistry<ImageModel> providers;
+    private final ModelGateway modelGateway;
     private final GeneratedImageFileWriter writer;
     private final ImageCacheDirectory cache;
     private final ImageGenerationSpecValidator specifications;
@@ -167,24 +167,26 @@ public class GenerateImageToolExecutor implements PathFileToolExecutor {
                 "本次执行已达到生图次数上限（" + GenerateImageInterceptor.number(attributes, GenerateImageInterceptor.LIMIT) + " 次）");
         Long sessionId = ExecutionAttributes.readLong(attributes, ExecutionAttributes.SESSION_ID);
         ImageToolChecks.rejectIf(sessionId == null, "生图执行缺少会话标识");
-        ModelConfig config = models.runtimeConfig(modelId, null);
-        ImageToolChecks.rejectIf(models.resolveRuntimeConfig(modelId, null).capability() != ModelCapability.IMAGE,
+        RuntimeModel runtime = models.resolveRuntimeConfig(modelId, null);
+        ImageToolChecks.rejectIf(runtime.capability() != ModelCapability.IMAGE,
                 "配置的生图模型不是图片模型，请重新选择");
-        return new GenerationQuota(sessionId, config);
+        // 一次工具调用只发一次请求：重试会绕过执行次数上限。
+        return new GenerationQuota(sessionId, runtime.imageConfig().toBuilder().maxRetries(0).build());
     }
 
-    /** 按参考图/蒙版分派 generate 或 edit；一次工具调用只发一次请求，避免 SDK 重试绕过执行次数上限。 */
-    private ChatResponseEntity requestImage(ModelConfig config, String prompt, ImageGenerationOptions options,
+    /**
+     * 按参考图/蒙版分派生成或编辑；一次工具调用只发一次请求，避免重试绕过执行次数上限。
+     *
+     * <p>两条命令都走框架网关：路由、中断与用量结算在框架里，这里只决定该问哪一条。</p>
+     */
+    private ChatResponseEntity requestImage(VisionModelConfig config, String prompt, ImageGenerationOptions options,
                                             List<Image> inputs, Image mask) throws Exception {
-        ImageModel model = providers.create(config.toBuilder().maxRetries(0).build());
         if (inputs.isEmpty()) {
-            // 纯文生图走 ImageInvoker：重试、中断与用量结算的统一闸门在基类里，这里不另起一套。
-            return new ImageInvoker(model).invoke(() -> ImageCommand.builder()
-                    .prompt(prompt).imageOptions(options).build());
+            return modelGateway.invoke(config, ImageCommand.class,
+                    () -> ImageCommand.builder().prompt(prompt).imageOptions(options).build());
         }
-        if (inputs.size() > 1) return model.editWithReferences(inputs, mask, prompt, options);
-        if (mask == null) return model.edit(inputs.getFirst(), prompt, options);
-        return model.edit(inputs.getFirst(), mask, prompt, options);
+        return modelGateway.invoke(config, ImageEditCommand.class,
+                () -> ImageEditCommand.builder().prompt(prompt).imageOptions(options).images(inputs).mask(mask).build());
     }
 
     /** 校验过的落盘目标：桥接文件句柄、扩展名与回执里的相对路径。 */
@@ -193,6 +195,6 @@ public class GenerateImageToolExecutor implements PathFileToolExecutor {
     }
 
     /** 已放行的配额：会话标识、上限配置与本次可用的生图模型。 */
-    private record GenerationQuota(long sessionId, ModelConfig config) {
+    private record GenerationQuota(long sessionId, VisionModelConfig config) {
     }
 }

@@ -1,6 +1,6 @@
 package com.summit.dp.model.application.service;
 
-import com.summit.core.conf.ModelConfig;
+import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.dp.model.application.vo.AskAiQuery;
@@ -18,7 +18,7 @@ import java.time.Duration;
  * 选中文本「问 AI」：一次不成会话的同步文本生成，只解释不执行。
  *
  * <p>与提示词优化同一套口径：模型走用户在设置里选中的那一个，配置复制后再改（不污染共享配置），
- * 同步调用**零重试**（{@code RegistryModelChatGateway} 不经框架重试链），失败直接给中文终态。</p>
+ * 一次调用零重试（命令不带给重试预算），失败直接给中文终态。</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -49,7 +49,7 @@ public class AskAiService {
 
     private final ModelService modelService;
     private final SettingsProvider settingsProvider;
-    private final ModelChatGateway chatGateway;
+    private final SingleTurnChat singleTurnChat;
 
     /**
      * 解释一段选中的文本。
@@ -71,13 +71,12 @@ public class AskAiService {
         Long modelId = bypass.modelId();
         throwIf(modelId == null, "请先在「其它模型配置」中指定旁路模型，再使用问 AI");
 
-        ModelConfig config = modelService.runtimeConfig(modelId, settings).toBuilder()
+        TextModelConfig config = modelService.runtimeConfig(modelId, settings).toBuilder()
                 .returnThinking(false).sendThinking(false)
                 .maxTokens(MAX_ANSWER_TOKENS).timeout(Duration.ofSeconds(60)).build();
         ChatResponseEntity response;
         try {
-            // 连接名的同步归一化在 gateway 内完成，这里只关心一次文本调用。
-            response = chatGateway.chat(config, SYSTEM_PROMPT, buildUserContent(query, trimmed));
+            response = singleTurnChat.call(config, SYSTEM_PROMPT, buildUserContent(query, trimmed));
         } catch (Exception error) {
             // 只记模型标识与异常：选区可能包含用户隐私内容，不进日志。
             log.warn("问 AI 调用失败: modelId={}", modelId, error);

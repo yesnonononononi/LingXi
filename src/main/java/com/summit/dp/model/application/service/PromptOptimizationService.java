@@ -1,6 +1,6 @@
 package com.summit.dp.model.application.service;
 
-import com.summit.core.conf.ModelConfig;
+import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.dp.shared.exception.ClientException;
@@ -31,7 +31,7 @@ public class PromptOptimizationService {
 
     private final ModelService modelService;
     private final SettingsProvider settingsProvider;
-    private final ModelChatGateway chatGateway;
+    private final SingleTurnChat singleTurnChat;
 
     public String optimize(String prompt) {
         throwIf(prompt == null || prompt.isBlank(), "请输入需要优化的提示词");
@@ -41,12 +41,11 @@ public class PromptOptimizationService {
         Long selectedModelId = bypass.modelId();
         throwIf(selectedModelId == null, "请先在「其它模型配置」中指定旁路模型，再使用提示词优化");
 
-        ModelConfig config = modelService.runtimeConfig(selectedModelId, settings).toBuilder()
+        TextModelConfig config = modelService.runtimeConfig(selectedModelId, settings).toBuilder()
                 .returnThinking(false).sendThinking(false).maxTokens(8192).timeout(Duration.ofSeconds(60)).build();
         ChatResponseEntity response;
         try {
-            // 连接名的同步归一化在 gateway 内完成，这里只关心一次文本调用。
-            response = chatGateway.chat(config, SYSTEM_PROMPT, prompt);
+            response = singleTurnChat.call(config, SYSTEM_PROMPT, prompt);
         } catch (Exception error) {
             log.warn("优化提示词失败: modelId={}", selectedModelId, error);
             throw new ClientException("提示词优化失败，请检查模型连接后重试");

@@ -249,15 +249,6 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
     return provider?.baseUrl ?? '';
   };
 
-  /** 新建模型的请求地址默认值：提供商基础地址对应的端点，跟着协议走，用户可改成该提供商自己的路径。 */
-  const providerChatEndpoint = (providerConfigId?: string | number | null,
-                                protocol: ModelProtocol = 'OPENAI'): string => {
-    if (providerConfigId === null || providerConfigId === undefined) return '';
-    const provider = providers.value.find(p => String(p.id) === String(providerConfigId));
-    const endpoint = protocol === 'ANTHROPIC' ? provider?.messagesEndpoint : provider?.chatEndpoint;
-    return endpoint ?? '';
-  };
-
   /** 切换提供方：跟随时无需改地址（实时解析）；还没写过端点就默认跟随；已有自定义端点保持不动。 */
   const handleProviderChange = (value: string | number | null) => {
     modelForm.value.providerConfigId = value;
@@ -474,7 +465,7 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
     startAddModel,
     startEditModel,
     handleProviderChange,
-    providerChatEndpoint,
+    providerBaseUrl,
     cancelForm,
     cancelModelForm: cancelForm,
     saveModelForm,

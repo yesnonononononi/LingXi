@@ -3,7 +3,7 @@ package com.summit.dp.shared.utils;
 import com.summit.core.agent.AgentRequest;
 import com.summit.core.conf.McpConfig;
 import com.summit.core.conf.McpTransport;
-import com.summit.core.conf.ModelConfig;
+import com.summit.core.conf.TextModelConfig;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.execution.RuntimeConfigurationTestSupport;
 import com.summit.dp.mcp.application.service.McpService;
@@ -361,7 +361,7 @@ class CollaborationToolExposureTest {
                 mode);
         RuntimeContext context = RuntimeContextTestSupport.beforeAdmission(executionContext, agentId, teamId,
                 SessionVO.builder().id(500L).build(), List.of(), null,
-                ModelConfig.builder().baseUrl("https://example.invalid").apiKey("k").modelName(modelName).build(),
+                TextModelConfig.builder().baseUrl("https://example.invalid").apiKey("k").modelName(modelName).build(),
                 mode, SubmitMode.AUTO, null, vision);
 
         return preparer.buildRequest("prompt", context, configuredTools);

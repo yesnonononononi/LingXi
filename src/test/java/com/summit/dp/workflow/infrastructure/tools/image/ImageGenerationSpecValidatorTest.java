@@ -2,7 +2,8 @@ package com.summit.dp.workflow.infrastructure.tools.image;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.summit.core.conf.ModelConfig;
+import com.summit.core.conf.ImageOptions;
+import com.summit.core.conf.VisionModelConfig;
 import com.summit.core.model.image.ImageGenerationOptions;
 import com.summit.dp.shared.exception.ClientException;
 import org.junit.jupiter.api.Test;
@@ -16,10 +17,10 @@ class ImageGenerationSpecValidatorTest {
     private final ObjectMapper mapper = new ObjectMapper();
 
     @Test void omittedSpecificationsUseModelDefaultsAndOtherwiseSquareSize() throws Exception {
-        ModelConfig config = ModelConfig.builder().modelName("gpt-image-1").build();
+        VisionModelConfig config = VisionModelConfig.builder().modelName("gpt-image-1").build();
         JsonNode omitted = mapper.readTree("{}");
         assertEquals(new ImageGenerationOptions("1024x1024", null, 1), validator.resolve(omitted, config));
-        ModelConfig.ImageOptions defaults = ModelConfig.ImageOptions.builder().size("1024x1536").quality("low").count(2).build();
+        ImageOptions defaults = ImageOptions.builder().size("1024x1536").quality("low").count(2).build();
         config.setImageOptions(defaults);
         assertEquals(new ImageGenerationOptions("1024x1536", "low", 1), validator.resolve(omitted, config));
         assertEquals(new ImageGenerationOptions("1536x1024", "low", 1),
@@ -47,18 +48,18 @@ class ImageGenerationSpecValidatorTest {
     @ValueSource(strings = {"{\"size\":1024}", "{\"size\":[]}", "{\"quality\":true}", "{\"quality\":\"\"}",
             "{\"count\":0}", "{\"count\":2}", "{\"count\":\"1\"}", "{\"count\":1.0}", "{\"count\":4294967297}"})
     void refusesWrongTypesAndMultipleImages(String json) {
-        assertThrows(ClientException.class, () -> validator.resolve(mapper.readTree(json), ModelConfig.builder().modelName("gpt-image-1").build()));
+        assertThrows(ClientException.class, () -> validator.resolve(mapper.readTree(json), VisionModelConfig.builder().modelName("gpt-image-1").build()));
     }
 
     @Test void forwardsAnyNonBlankQualityWithoutAModelWhitelist() throws Exception {
         for (String quality : new String[]{"xhigh", "high", "custom-quality"}) {
             JsonNode args = mapper.createObjectNode().put("quality", quality);
-            assertEquals(quality, validator.resolve(args, ModelConfig.builder().modelName("dall-e-3").build()).quality());
+            assertEquals(quality, validator.resolve(args, VisionModelConfig.builder().modelName("dall-e-3").build()).quality());
         }
     }
 
     @Test void transparentBackgroundRequestsPngAndExplicitFormatsMatchTheSavedFile() throws Exception {
-        ModelConfig config = ModelConfig.builder().build();
+        VisionModelConfig config = VisionModelConfig.builder().build();
         assertEquals(new ImageGenerationOptions("1024x1024", null, 1, "transparent", "png"),
                 validator.resolve(mapper.readTree("{\"path\":\"out.png\",\"background\":\"transparent\"}"), config));
         assertEquals("jpeg", validator.resolve(mapper.readTree("{\"path\":\"out.jpeg\",\"output_format\":\"jpeg\"}"), config).outputFormat());
@@ -71,6 +72,6 @@ class ImageGenerationSpecValidatorTest {
     }
 
     private ImageGenerationOptions resolve(String model, String size) throws Exception {
-        return validator.resolve(mapper.createObjectNode().put("size", size), ModelConfig.builder().modelName(model).build());
+        return validator.resolve(mapper.createObjectNode().put("size", size), VisionModelConfig.builder().modelName(model).build());
     }
 }

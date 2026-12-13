@@ -6,17 +6,17 @@ import com.summit.core.agent.AgentRequest;
 import com.summit.core.agent.ContextSpec;
 import com.summit.core.agent.Execution;
 import com.summit.core.compact.ContextAttachmentProvider;
-import com.summit.core.conf.ModelConfig;
 import com.summit.core.conf.ModelRetryConfig;
+import com.summit.core.conf.TextModelConfig;
+import com.summit.core.conversation.event.AgentEventPublisher;
 import com.summit.core.conversation.event.ContextEventPublisher;
 import com.summit.core.conversation.event.Event;
 import com.summit.core.conversation.event.InvokeRetryEvent;
 import com.summit.core.conversation.event.RuntimeEventPublisher;
 import com.summit.core.conversation.message.UserMessageEntity;
+import com.summit.core.model.ModelGateway;
 import com.summit.core.model.ModelProtocol;
-import com.summit.core.model.ModelProviderRegistry;
-import com.summit.core.model.chat.ChatModel;
-import com.summit.core.model.streaming.StreamingChatModel;
+import com.summit.core.model.command.ModelChatCommand;
 import com.summit.core.runtime.RuntimeListener;
 import com.summit.core.runtime.loop.ContextUsageReporter;
 import com.summit.core.tool.ToolExecuteCommand;
@@ -28,14 +28,14 @@ import com.summit.dp.session.application.service.SessionTokenAuditCollector;
 import com.summit.dp.workflow.infrastructure.config.JsonConfig;
 import com.summit.dp.workflow.infrastructure.listener.agent.AgentEventListener;
 import com.summit.dp.workflow.infrastructure.stream.SseEventPublisher;
-import com.summit.harness.springbootautoconfigure.config.ModelProviderConfig;
 import com.summit.runtime.agent.AgentConfig;
 import com.summit.runtime.context.RuntimeContext;
 import com.summit.runtime.conversation.DefaultConversationManager;
 import com.summit.runtime.conversation.DefaultTokenizer;
 import com.summit.runtime.loop.*;
 import com.summit.runtime.loop.control.InMemoryActiveExecutionRegistry;
-import com.summit.runtime.model.DefaultRequestModelInvokerFactory;
+import com.summit.runtime.model.DefaultModelGateway;
+import anthropic.AnthropicChatModelProvider;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import com.sun.net.httpserver.HttpsConfigurator;
@@ -46,7 +46,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import openAi.ModelChatResolver;
+import openAi.MessageSerializer;
+import openAi.OpenAiChatModelProvider;
+import openAi.RequestBodyFactory;
+import openAi.ResponseSerializer;
 
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
@@ -56,6 +60,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -126,8 +131,14 @@ class HttpClientNetworkComparisonTest {
                 assertEquals(1, harness.capture.frames.stream()
                         .filter(frame -> frame.path("type").asText().equals("AI_MESSAGE")).count());
             }
-            if (scenario == Scenario.AUTH_401 || scenario == Scenario.QUOTA || scenario == Scenario.TLS_CERTIFICATE) {
+            if (scenario == Scenario.AUTH_401 || scenario == Scenario.QUOTA) {
                 assertEquals(1, result.modelAttempts(), result.toString());
+            }
+            if (scenario == Scenario.TLS_CERTIFICATE) {
+                // 1.1.9 把传输层 IOException（含证书不受信导致的 SSLHandshakeException）一律归为可重试，
+                // 所以这里不再是「失败一次就放弃」：但握手从未完成，任何一次尝试都不得真的送达请求。
+                assertEquals(0, result.wireRequests(), result.toString());
+                assertEquals(0, result.connections(), result.toString());
             }
             if (scenario == Scenario.EXHAUSTED || scenario == Scenario.REFUSED) {
                 assertEquals(3, result.modelAttempts(), result.toString());
@@ -185,31 +196,33 @@ class HttpClientNetworkComparisonTest {
         return new HttpEndpoint(scenario, anthropic);
     }
 
+    private static ModelChatResolver chatResolver(ObjectMapper mapper) {
+        return new ModelChatResolver(new RequestBodyFactory(new MessageSerializer(mapper), mapper), mapper, new ResponseSerializer());
+    }
+
     private record Measurement(String client, String protocol, String scenario, String state,
                                long modelAttempts, long retryEvents, int wireRequests, int connections,
                                double elapsedMillis, double cancellationMillis, long totalTokens, String error) { }
 
     private static final class Harness implements AutoCloseable {
-        private final AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext();
         private final ExecutorService worker = Executors.newVirtualThreadPerTaskExecutor();
         private final Capture capture = new Capture();
         private final InMemoryActiveExecutionRegistry repository = new InMemoryActiveExecutionRegistry();
         private final RuntimeProcessorTemplate runtime;
-        private final ModelConfig config;
+        private final TextModelConfig config;
 
-        @SuppressWarnings("unchecked")
         private Harness(Endpoint endpoint, boolean anthropic) throws Exception {
             // 连接器不再可切换：模型调用固定走框架自带的 java.net.http 实现，
             // OkHttp 工厂（ModelHttpClientConfiguration）已随 LangChain4j 适配器一起退役。
             assertEquals("JDK", CLIENT, "唯一可用的连接器是 JDK，其他取值不再支持");
-            context.register(ModelProviderConfig.class);
-            context.refresh();
             ModelProtocol protocol = anthropic ? ModelProtocol.ANTHROPIC : ModelProtocol.OPENAI;
-            config = ModelConfig.builder().baseUrl(endpoint.baseUrl()).apiKey("test-key").modelName("probe")
-                    .protocol(protocol).maxTokens(1024).timeout(Duration.ofMillis(350)).maxRetries(0).build();
-            ModelProviderRegistry<ChatModel> chats = context.getBean("chatModelProviderRegistry", ModelProviderRegistry.class);
-            ModelProviderRegistry<StreamingChatModel> streams = context.getBean("streamingModelProviderRegistry", ModelProviderRegistry.class);
-            DefaultRequestModelInvokerFactory invokers = new DefaultRequestModelInvokerFactory(chats, streams);
+            config = TextModelConfig.builder().baseUrl(endpoint.baseUrl()).apiKey("test-key").modelName("probe")
+                    .protocol(protocol).maxTokens(1024).stream(true).timeout(Duration.ofMillis(350)).maxRetries(0).build();
+            // 真网关 + 两个协议的聊天 provider：路由与 invoker 都走生产同一套装配。
+            HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(350)).build();
+            ModelGateway gateway = DefaultModelGateway.withBuiltInBindings(List.of(
+                    new OpenAiChatModelProvider(chatResolver(new ObjectMapper()), client),
+                    new AnthropicChatModelProvider(client, new ObjectMapper())));
             ExecutionLocator locator = mock(ExecutionLocator.class);
             when(locator.sessionId(anyString())).thenReturn(7L);
             when(locator.resolveRootSessionId(7L)).thenReturn(7L);
@@ -237,10 +250,12 @@ class HttpClientNetworkComparisonTest {
                     .executionRepository(repository).conversationManager(conversations)
                     .executionControl(new DefaultExecutionController(() -> null, repository, events, lifecycle))
                     .runtimeLifeStyleManager(lifecycle).runtimeEventPublisher(events).toolExecutionManager(tools)
+                    // 流式增量与终局 AI 消息走独立通道：只接 runtimeEventPublisher 时 AI_MESSAGE 一片不落地。
+                    .agentEventPublisher(new AgentEventPublisher(List.of(bridge)))
                     .loopInterceptorProcessor(new DefaultLoopInterceptorProcessor(List.of(new DefaultLoopInterceptor())))
                     .runtimeBoundaryChecker(new BoundaryChecker(AgentConfig.builder().maxIterations(5).build(), tokenizer,
                             conversations, null, null, usage, tools.toolRegistry())).usage(usage)
-                    .invoker(invokers.select(config).invoker()).build());
+                    .invoker(gateway.invoker(config, ModelChatCommand.class)).build());
         }
 
         private Measurement run(Endpoint endpoint, Scenario scenario, boolean anthropic) throws Exception {
@@ -289,7 +304,6 @@ class HttpClientNetworkComparisonTest {
         public void close() {
             worker.shutdownNow();
             capture.close();
-            context.close();
         }
     }
 

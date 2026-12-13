@@ -2,7 +2,7 @@ package com.summit.dp.instruction;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.summit.core.conf.ModelConfig;
+import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.api.ToolCallRequest;
 import com.summit.core.conversation.message.AiMessageEntity;
@@ -14,7 +14,7 @@ import com.summit.dp.instruction.application.support.InstructionTextReader;
 import com.summit.dp.instruction.application.support.PredictionContextAssembler;
 import com.summit.dp.instruction.domain.model.Instruction;
 import com.summit.dp.instruction.domain.repository.InstructionRepository;
-import com.summit.dp.model.application.service.ModelChatGateway;
+import com.summit.dp.model.application.service.SingleTurnChat;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.model.SessionMessage;
@@ -65,13 +65,13 @@ class InstructionPredictTest {
     private final UserConfigService userConfigService = mock(UserConfigService.class);
     private final ModelService modelService = mock(ModelService.class);
     private final SettingsProvider settingsProvider = mock(SettingsProvider.class);
-    private final ModelChatGateway chatGateway = mock(ModelChatGateway.class);
+    private final SingleTurnChat chat = mock(SingleTurnChat.class);
     /** 假仓储里已落库的预测，按「会话:轮次」索引；saveCount 用于「只写一次」的计数断言。 */
     private final Map<String, Instruction> store = new ConcurrentHashMap<>();
     private final AtomicInteger saveCount = new AtomicInteger();
     private final InstructionServiceImpl service = new InstructionServiceImpl(instructionRepository, sessionRepository,
             messageRepository, chatTurnRepository, pendingChats, userConfigService, modelService, settingsProvider,
-            chatGateway, new InstructionTextReader(JSON));
+            chat, new InstructionTextReader(JSON));
 
     @BeforeEach
     void setUp() {
@@ -82,10 +82,10 @@ class InstructionPredictTest {
         when(pendingChats.hasPending(SESSION_ID)).thenReturn(false);
         when(chatTurnRepository.findById(TURN_ID)).thenReturn(Optional.of(turn(ChatTurnStatus.COMPLETED)));
         when(settingsProvider.current()).thenReturn(Optional.empty());
-        when(modelService.runtimeConfig(eq(PREDICATE_MODEL_ID), any())).thenReturn(ModelConfig.builder()
+        when(modelService.runtimeConfig(eq(PREDICATE_MODEL_ID), any())).thenReturn(TextModelConfig.builder()
                 .baseUrl("https://example.invalid/v1").apiKey("key").modelName("predict-model")
                 .maxTokens(32768).returnThinking(true).sendThinking(true).build());
-        when(chatGateway.chat(any(), any(), any())).thenReturn(response("帮我补一个单元测试"));
+        when(chat.call(any(), any(), any())).thenReturn(response("帮我补一个单元测试"));
     }
 
     @Test
@@ -98,7 +98,7 @@ class InstructionPredictTest {
                         .createAt(Instant.now()).build()));
 
         assertThrows(ClientException.class, () -> service.next(SESSION_ID, TURN_ID));
-        verifyNoInteractions(chatGateway, messageRepository);
+        verifyNoInteractions(chat, messageRepository);
         verify(instructionRepository, never()).save(any());
     }
 
@@ -108,7 +108,7 @@ class InstructionPredictTest {
         when(sessionRepository.findById(SESSION_ID)).thenReturn(Optional.empty());
 
         assertThrows(ClientException.class, () -> service.next(SESSION_ID, TURN_ID));
-        verifyNoInteractions(chatGateway);
+        verifyNoInteractions(chat);
     }
 
     @Test
@@ -119,7 +119,7 @@ class InstructionPredictTest {
                         .createAt(Instant.now()).build()));
 
         assertEquals("已有的预测", service.next(SESSION_ID, TURN_ID).getData().getNextInstruction());
-        verifyNoInteractions(chatGateway, messageRepository, chatTurnRepository);
+        verifyNoInteractions(chat, messageRepository, chatTurnRepository);
     }
 
     @Test
@@ -132,7 +132,7 @@ class InstructionPredictTest {
         }
 
         assertEquals(1, saveCount.get(), "同一轮只允许写一次库");
-        verify(chatGateway, times(1)).chat(any(), any(), any());
+        verify(chat, times(1)).call(any(), any(), any());
         verify(messageRepository, times(1)).findByTurnIds(SESSION_ID, List.of(TURN_ID));
     }
 
@@ -141,7 +141,7 @@ class InstructionPredictTest {
     void concurrentRequestsShareOneGeneration() throws Exception {
         usePersistentStore();
         CountDownLatch modelEntered = new CountDownLatch(1);
-        when(chatGateway.chat(any(), any(), any())).thenAnswer(invocation -> {
+        when(chat.call(any(), any(), any())).thenAnswer(invocation -> {
             modelEntered.countDown();
             // 卡住模型响应，保证其它线程都在「生成中」这个窗口里撞进来。
             assertTrue(modelEntered.await(5, TimeUnit.SECONDS));
@@ -175,7 +175,7 @@ class InstructionPredictTest {
         }
 
         assertTrue(answered > 0, "并发里至少要有一个请求拿到预测");
-        verify(chatGateway, times(1)).chat(any(), any(), any());
+        verify(chat, times(1)).call(any(), any(), any());
         assertEquals(1, saveCount.get(), "并发请求只允许落一条预测");
     }
 
@@ -188,7 +188,7 @@ class InstructionPredictTest {
                 .thenReturn(Optional.empty(), Optional.of(stored("锁内读到的旧预测")));
 
         assertEquals("锁内读到的旧预测", service.next(SESSION_ID, TURN_ID).getData().getNextInstruction());
-        verifyNoInteractions(chatGateway);
+        verifyNoInteractions(chat);
         verify(instructionRepository, never()).save(any());
     }
 
@@ -201,7 +201,7 @@ class InstructionPredictTest {
         when(pendingChats.hasPending(SESSION_ID)).thenReturn(false, true);
 
         assertNull(service.next(SESSION_ID, TURN_ID).getData());
-        verifyNoInteractions(chatGateway);
+        verifyNoInteractions(chat);
         verify(instructionRepository, never()).save(any());
     }
 
@@ -215,7 +215,7 @@ class InstructionPredictTest {
                 ChatTurn.builder().id(TURN_ID + 1).sessionId(SESSION_ID).status(ChatTurnStatus.RUNNING).build()));
 
         assertNull(service.next(SESSION_ID, TURN_ID).getData());
-        verifyNoInteractions(chatGateway);
+        verifyNoInteractions(chat);
         verify(instructionRepository, never()).save(any());
     }
 
@@ -225,7 +225,7 @@ class InstructionPredictTest {
         usePersistentStore();
         CountDownLatch modelEntered = new CountDownLatch(1);
         CountDownLatch releaseModel = new CountDownLatch(1);
-        when(chatGateway.chat(any(), any(), any())).thenAnswer(invocation -> {
+        when(chat.call(any(), any(), any())).thenAnswer(invocation -> {
             modelEntered.countDown();
             assertTrue(releaseModel.await(5, TimeUnit.SECONDS));
             return response("生成中的那一条");
@@ -244,7 +244,7 @@ class InstructionPredictTest {
             pool.shutdownNow();
         }
 
-        verify(chatGateway, times(1)).chat(any(), any(), any());
+        verify(chat, times(1)).call(any(), any(), any());
         assertEquals(1, saveCount.get());
     }
 
@@ -252,13 +252,13 @@ class InstructionPredictTest {
     @DisplayName("生成失败也要释放生成权：下一次仍能重新生成")
     void failedGenerationReleasesSlot() {
         usePersistentStore();
-        when(chatGateway.chat(any(), any(), any()))
+        when(chat.call(any(), any(), any()))
                 .thenThrow(new IllegalStateException("网络断了"))
                 .thenReturn(response("重试后成功"));
 
         assertThrows(ClientException.class, () -> service.next(SESSION_ID, TURN_ID));
         assertEquals("重试后成功", service.next(SESSION_ID, TURN_ID).getData().getNextInstruction());
-        verify(chatGateway, times(2)).chat(any(), any(), any());
+        verify(chat, times(2)).call(any(), any(), any());
         assertEquals(1, saveCount.get());
     }
 
@@ -282,7 +282,7 @@ class InstructionPredictTest {
         when(userConfigService.current()).thenReturn(Result.success(UserConfigVO.builder().build()));
 
         assertNull(service.next(SESSION_ID, TURN_ID).getData());
-        verifyNoInteractions(chatGateway, messageRepository, chatTurnRepository);
+        verifyNoInteractions(chat, messageRepository, chatTurnRepository);
     }
 
     @Test
@@ -291,7 +291,7 @@ class InstructionPredictTest {
         when(pendingChats.hasPending(SESSION_ID)).thenReturn(true);
 
         assertNull(service.next(SESSION_ID, TURN_ID).getData());
-        verifyNoInteractions(chatGateway, messageRepository);
+        verifyNoInteractions(chat, messageRepository);
     }
 
     @Test
@@ -300,7 +300,7 @@ class InstructionPredictTest {
         when(chatTurnRepository.findById(TURN_ID)).thenReturn(Optional.of(turn(ChatTurnStatus.RUNNING)));
 
         assertNull(service.next(SESSION_ID, TURN_ID).getData());
-        verifyNoInteractions(chatGateway, messageRepository);
+        verifyNoInteractions(chat, messageRepository);
     }
 
     @Test
@@ -316,7 +316,7 @@ class InstructionPredictTest {
             when(chatTurnRepository.findById(TURN_ID)).thenReturn(Optional.of(turn(status)));
 
             assertNull(service.next(SESSION_ID, TURN_ID).getData(), status + " 不该生成预测");
-            verifyNoInteractions(chatGateway);
+            verifyNoInteractions(chat);
             verify(instructionRepository, never()).save(any());
         }
     }
@@ -335,10 +335,10 @@ class InstructionPredictTest {
 
         InstructionVO vo = service.next(SESSION_ID, TURN_ID).getData();
 
-        ArgumentCaptor<ModelConfig> config = ArgumentCaptor.forClass(ModelConfig.class);
+        ArgumentCaptor<TextModelConfig> config = ArgumentCaptor.forClass(TextModelConfig.class);
         ArgumentCaptor<String> systemPrompt = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
-        verify(chatGateway).chat(config.capture(), systemPrompt.capture(), content.capture());
+        verify(chat).call(config.capture(), systemPrompt.capture(), content.capture());
         assertEquals(512, config.getValue().getMaxTokens());
         assertEquals(Duration.ofSeconds(30), config.getValue().getTimeout());
         assertFalse(config.getValue().isReturnThinking());
@@ -361,7 +361,7 @@ class InstructionPredictTest {
         service.next(SESSION_ID, TURN_ID);
 
         ArgumentCaptor<String> systemPrompt = ArgumentCaptor.forClass(String.class);
-        verify(chatGateway).chat(any(), systemPrompt.capture(), any());
+        verify(chat).call(any(), systemPrompt.capture(), any());
         String prompt = systemPrompt.getValue();
         assertTrue(prompt.contains("预测"), "提示词必须说清自己在做预测");
         assertTrue(prompt.contains("提需求") || prompt.contains("直接下要求"),
@@ -377,7 +377,7 @@ class InstructionPredictTest {
                 message(SessionMessageType.USER, userJson("只有提问"))));
 
         assertNull(service.next(SESSION_ID, TURN_ID).getData());
-        verifyNoInteractions(chatGateway);
+        verifyNoInteractions(chat);
         verify(instructionRepository, never()).save(any());
     }
 
@@ -388,7 +388,7 @@ class InstructionPredictTest {
                 ChatTurn.builder().id(TURN_ID).sessionId(99L).status(ChatTurnStatus.COMPLETED).build()));
 
         assertThrows(ClientException.class, () -> service.next(SESSION_ID, TURN_ID));
-        verifyNoInteractions(chatGateway);
+        verifyNoInteractions(chat);
     }
 
     @Test
@@ -398,12 +398,12 @@ class InstructionPredictTest {
                 message(SessionMessageType.USER, userJson("提问")),
                 message(SessionMessageType.AI, aiJson(AiMessageEntity.builder().text("回答").build()))));
 
-        when(chatGateway.chat(any(), any(), any())).thenReturn(response("  "));
+        when(chat.call(any(), any(), any())).thenReturn(response("  "));
         assertThrows(ClientException.class, () -> service.next(SESSION_ID, TURN_ID));
 
         ChatResponseEntity toolCall = response("不要用这段");
         toolCall.getAiMessageEntity().setToolCalls(List.of(new ToolCallRequest("call-1", "unexpected", 0, "{}")));
-        when(chatGateway.chat(any(), any(), any())).thenReturn(toolCall);
+        when(chat.call(any(), any(), any())).thenReturn(toolCall);
         assertThrows(ClientException.class, () -> service.next(SESSION_ID, TURN_ID));
 
         verify(instructionRepository, never()).save(any());
@@ -424,7 +424,7 @@ class InstructionPredictTest {
         service.next(SESSION_ID, TURN_ID);
 
         ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
-        verify(chatGateway).chat(any(), any(), content.capture());
+        verify(chat).call(any(), any(), content.capture());
         assertTrue(content.getValue().contains("上一轮的问题"), "上一轮的提问必须进上下文，否则模型看不出对话走向");
         assertTrue(content.getValue().contains("【历史对话】"));
         verify(messageRepository, never()).findByTurnIds(SESSION_ID, List.of(9L));

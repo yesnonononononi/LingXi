@@ -6,18 +6,20 @@ import com.summit.core.agent.Execution;
 import com.summit.core.compact.ContextAttachmentProvider;
 import com.summit.core.compact.ContextCompactRequest;
 import com.summit.core.compact.Tokenizer;
+import com.summit.core.conf.CompactModelConfig;
 import com.summit.core.conf.ModelBehavior;
 import com.summit.core.conf.ModelConfig;
 import com.summit.core.conf.SensitiveDataProvider;
 import com.summit.core.conf.SensitiveDataSpec;
+import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conversation.ConversationManager;
 import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.event.ContextEventPublisher;
 import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.core.conversation.message.UserMessageEntity;
+import com.summit.core.model.ModelGateway;
 import com.summit.core.model.ModelProtocol;
 import com.summit.core.model.ModelProvider;
-import com.summit.core.model.ModelProviderRegistry;
 import com.summit.core.model.chat.ChatModel;
 import com.summit.core.runtime.loop.ContextUsageReporter;
 import com.summit.core.runtime.loop.ExecutionRepository;
@@ -32,6 +34,7 @@ import com.summit.runtime.compact.RequestCompactModelResolver;
 import com.summit.runtime.conversation.DefaultConversationManager;
 import com.summit.runtime.conversation.DefaultTokenizer;
 import com.summit.runtime.loop.control.InMemoryActiveExecutionRegistry;
+import com.summit.runtime.model.DefaultModelGateway;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -50,30 +53,33 @@ import static org.mockito.Mockito.mock;
 
 /** 压缩的调用语义与设置页展示必须同源：数字由框架常量给出，业务 yaml 不再另设一份压缩档。 */
 class CompactionOutputLimitTest {
-    private final List<ModelConfig> selected = new ArrayList<>();
+    private final List<TextModelConfig> selected = new ArrayList<>();
     private final List<Integer> versions = new ArrayList<>();
-    private final ModelConfig original = ModelConfig.builder().baseUrl("https://chat.invalid/v1")
+    private final TextModelConfig original = TextModelConfig.builder().baseUrl("https://chat.invalid/v1")
             .apiKey("chat-key").modelName("chat").protocol(ModelProtocol.OPENAI)
             .timeout(Duration.ofSeconds(120)).maxTokens(102400).reuseModelForCompaction(true)
             // 对话侧的思考语义：摘要绝不能继承这两个值，否则会用思考烧掉自己的输出预算
             .reasoningEffort("max").returnThinking(true).build();
-    private final ModelConfig dedicated = original.toBuilder().reuseModelForCompaction(false)
-            .compactModel(new ModelConfig.CompactModelConfig("https://compact.invalid/v1", "compact-key", "summary"))
+    private final TextModelConfig dedicated = original.toBuilder().reuseModelForCompaction(false)
+            .compactModel(new CompactModelConfig("https://compact.invalid/v1", "compact-key", "summary"))
             .build();
 
     private ApplicationContextRunner contextRunner() {
-        ModelProviderRegistry<ChatModel> providers = new ModelProviderRegistry<>(List.of(new ModelProvider<ChatModel>() {
+        ModelProvider<TextModelConfig, ChatModel> provider = new ModelProvider<>() {
             public ModelProtocol protocol() { return ModelProtocol.OPENAI; }
-            public ChatModel create(ModelConfig config) {
+            public Class<TextModelConfig> configType() { return TextModelConfig.class; }
+            public Class<ChatModel> modelType() { return ChatModel.class; }
+            public ChatModel create(TextModelConfig config) {
                 selected.add(config);
                 return request -> ChatResponseEntity.builder().aiMessageEntity(AiMessageEntity.builder()
                         .text("{\"summary\":\"有效摘要\"}").build()).build();
             }
-        }));
+        };
+        ModelGateway gateway = DefaultModelGateway.withBuiltInBindings(List.of(provider));
         return new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(ConversationConfig.class))
                 .withUserConfiguration(CompactionProperties.class, RevisionConfiguration.class)
-                .withBean(ModelProviderRegistry.class, () -> providers)
+                .withBean(ModelGateway.class, () -> gateway)
                 .withBean("contextPruner", DefaultContextPruner.class, () -> mock(DefaultContextPruner.class))
                 .withBean(ConversationManager.class, () -> DefaultConversationManager.builder().contextAttachmentProvider(ContextAttachmentProvider.NONE).build())
                 .withBean(Tokenizer.class, DefaultTokenizer::new)
@@ -105,7 +111,7 @@ class CompactionOutputLimitTest {
                     context.getBean(CompactionProperties.class)).compaction().getData().compactMaxTokens();
             assertTrue(displayedLimit > 0);
             assertEquals(2, selected.size());
-            for (ModelConfig compact : selected) {
+            for (TextModelConfig compact : selected) {
                 // 压缩档不继承对话思考强度，也不能向兼容接口强塞 none。
                 assertNull(compact.getReasoningEffort());
                 assertFalse(compact.isReturnThinking());
@@ -126,9 +132,9 @@ class CompactionOutputLimitTest {
     @Test
     void reusedChatConnectionKeepsItsEndpointAndTakesTheCompactionBehavior() {
         contextRunner().run(context -> {
-            context.getBean(RequestCompactModelResolver.class).resolve(request(1));
-            assertEquals(1, selected.size());
-            ModelConfig compact = selected.get(0);
+            // 解析只给出配置，不替调用方建模型：网关建连那一步在这里没有发生。
+            TextModelConfig compact = context.getBean(RequestCompactModelResolver.class).resolve(request(1)).config();
+            assertTrue(selected.isEmpty(), "解压阶段不得自行建连");
             assertEquals(ModelBehavior.COMPACT.maxTokens(), compact.getMaxTokens());
             assertEquals("chat-key", compact.getApiKey());
             // 压缩沿用对话请求的线路协议：选实现只靠协议，不再有独立的压缩档 provider 名。

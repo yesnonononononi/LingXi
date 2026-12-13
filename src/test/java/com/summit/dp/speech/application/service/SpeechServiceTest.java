@@ -2,18 +2,18 @@ package com.summit.dp.speech.application.service;
 
 import com.summit.core.agent.Audio;
 import com.summit.core.agent.GeneratedAttachments;
-import com.summit.core.conf.ModelConfig;
+import com.summit.core.conf.AudioModelConfig;
 import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.exception.NonRetriableModelException;
+import com.summit.core.model.ModelGateway;
 import com.summit.core.model.ModelProtocol;
-import com.summit.core.model.ModelProviderRegistry;
-import com.summit.core.model.audio.AudioGenerationOptions;
-import com.summit.core.model.audio.AudioModel;
 import com.summit.core.model.audio.Transcription;
-import com.summit.core.model.audio.TranscriptionOptions;
+import com.summit.core.model.command.SpeechCommand;
+import com.summit.core.model.command.TranscriptionCommand;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.ModelConfigVO;
+import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.speech.application.vo.SpeechAudioVO;
@@ -21,23 +21,21 @@ import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -48,46 +46,48 @@ class SpeechServiceTest {
 
     private final ModelService models = mock(ModelService.class);
     private final SettingsProvider settings = mock(SettingsProvider.class);
-    @SuppressWarnings("unchecked")
-    private final ModelProviderRegistry<AudioModel> providers = mock(ModelProviderRegistry.class);
-    private final AudioModel audioModel = mock(AudioModel.class);
-    private final SpeechService service = new SpeechService(models, settings, providers);
+    private final ModelGateway gateway = mock(ModelGateway.class);
+    private final SpeechService service = new SpeechService(models, settings, gateway);
+
+    /** 网关收到的命令：断言的是业务交出去的话，不是厂商实现怎么发请求。 */
+    private final List<SpeechCommand> spoken = new ArrayList<>();
+    private final List<TranscriptionCommand> transcribed = new ArrayList<>();
 
     private final SettingsView current = SettingsView.builder()
             .speechModelId(SPEECH_MODEL_ID).transcriptionModelId(TRANSCRIPTION_MODEL_ID).build();
 
     @BeforeEach
-    void configure() {
+    void configure() throws Exception {
         when(settings.current()).thenReturn(Optional.of(current));
         when(models.findById(SPEECH_MODEL_ID)).thenReturn(Result.success(modelOf(SPEECH_MODEL_ID, ModelCapability.AUDIO_SPEECH)));
         when(models.findById(TRANSCRIPTION_MODEL_ID))
                 .thenReturn(Result.success(modelOf(TRANSCRIPTION_MODEL_ID, ModelCapability.AUDIO_TRANSCRIPTION)));
-        when(models.runtimeConfig(eq(SPEECH_MODEL_ID), any()))
-                .thenReturn(ModelConfig.builder().protocol(ModelProtocol.OPENAI).build());
-        when(models.runtimeConfig(eq(TRANSCRIPTION_MODEL_ID), any()))
-                .thenReturn(ModelConfig.builder().protocol(ModelProtocol.OPENAI).build());
-        when(providers.create(any())).thenReturn(audioModel);
-    }
-
-    private static ModelConfigVO modelOf(Long id, ModelCapability capability) {
-        return ModelConfigVO.builder().id(id).capability(capability).build();
+        when(models.resolveRuntimeConfig(eq(SPEECH_MODEL_ID), any()))
+                .thenReturn(new RuntimeModel(audioConfig(), false, ModelCapability.AUDIO_SPEECH));
+        when(models.resolveRuntimeConfig(eq(TRANSCRIPTION_MODEL_ID), any()))
+                .thenReturn(new RuntimeModel(audioConfig(), false, ModelCapability.AUDIO_TRANSCRIPTION));
+        when(gateway.invoke(any(), eq(SpeechCommand.class), any())).thenAnswer(call -> {
+            spoken.add(SpeechServiceTest.<SpeechCommand>command(call.getArgument(2)));
+            return responseWith(Audio.from("YXVkaW8=", "audio/mpeg"));
+        });
+        when(gateway.invoke(any(), eq(TranscriptionCommand.class), any())).thenAnswer(call -> {
+            transcribed.add(SpeechServiceTest.<TranscriptionCommand>command(call.getArgument(2)));
+            return new Transcription("你好世界", 1.5, null);
+        });
     }
 
     @Test
     void synthesizeReturnsTheProvidersAudioAndCapsTheText() {
-        when(audioModel.speech(anyString(), any())).thenReturn(responseWith(Audio.from("YXVkaW8=", "audio/mpeg")));
-
         SpeechAudioVO audio = service.synthesize("  你好  ");
 
         assertEquals("YXVkaW8=", audio.base64Data());
         assertEquals("audio/mpeg", audio.mimeType());
-        ArgumentCaptor<String> text = ArgumentCaptor.forClass(String.class);
-        verify(audioModel).speech(text.capture(), eq(AudioGenerationOptions.EMPTY));
-        assertEquals("你好", text.getValue());
+        assertEquals("你好", spoken.getLast().text());
 
         service.synthesize("字".repeat(SpeechService.MAX_SPEECH_CHARS + 50));
-        verify(audioModel, times(2)).speech(text.capture(), any());
-        assertEquals(SpeechService.MAX_SPEECH_CHARS, text.getValue().length());
+        assertEquals(SpeechService.MAX_SPEECH_CHARS, spoken.getLast().text().length());
+        // 两次朗读只打两次网关：截断发生在业务侧，不额外重发。
+        assertEquals(2, spoken.size());
     }
 
     @Test
@@ -99,53 +99,66 @@ class SpeechServiceTest {
         when(settings.current()).thenReturn(Optional.of(current));
         when(models.findById(SPEECH_MODEL_ID)).thenReturn(Result.success(modelOf(SPEECH_MODEL_ID, ModelCapability.CHAT)));
         assertThrows(ClientException.class, () -> service.synthesize("hi"));
-        MockMultipartFile file = new MockMultipartFile("file", "a.webm", "audio/webm", new byte[]{1});
+        MultipartFile file = new MockMultipartFile("file", "a.webm", "audio/webm", new byte[]{1});
         when(models.findById(TRANSCRIPTION_MODEL_ID))
                 .thenReturn(Result.success(modelOf(TRANSCRIPTION_MODEL_ID, ModelCapability.AUDIO_SPEECH)));
         assertThrows(ClientException.class, () -> service.transcribe(file));
-        verifyNoInteractions(providers);
+        verifyNoInteractions(gateway);
     }
 
     @Test
     void transcribeNormalizesTheContainerAndReturnsTheText() {
-        when(audioModel.transcribe(any(), any())).thenReturn(new Transcription("你好世界", 1.5, null));
         MultipartFile file = new MockMultipartFile("file", "recording.webm",
                 "audio/webm;codecs=opus", new byte[]{1, 2, 3});
 
         assertEquals("你好世界", service.transcribe(file));
 
-        ArgumentCaptor<Audio> audio = ArgumentCaptor.forClass(Audio.class);
-        verify(audioModel).transcribe(audio.capture(), eq(TranscriptionOptions.EMPTY));
-        assertEquals("audio/webm", audio.getValue().mimeType());
-        assertArrayEquals(new byte[]{1, 2, 3}, Base64.getDecoder().decode(audio.getValue().getBase64Data()));
+        Audio audio = transcribed.getLast().audio();
+        assertEquals("audio/webm", audio.mimeType());
+        assertArrayEquals(new byte[]{1, 2, 3}, Base64.getDecoder().decode(audio.getBase64Data()));
     }
 
     @Test
-    void emptyRecordingAndEmptyTranscriptAreRejected() {
+    void emptyRecordingAndEmptyTranscriptAreRejected() throws Exception {
         assertThrows(ClientException.class, () -> service.transcribe(
                 new MockMultipartFile("file", "empty.webm", "audio/webm", new byte[0])));
 
-        when(audioModel.transcribe(any(), any())).thenReturn(new Transcription("   ", null, null));
+        when(gateway.invoke(any(), eq(TranscriptionCommand.class), any()))
+                .thenReturn(new Transcription("   ", null, null));
         assertThrows(ClientException.class, () -> service.transcribe(
                 new MockMultipartFile("file", "silence.webm", "audio/webm", new byte[]{1})));
     }
 
     @Test
-    void speechWithoutAudioIsATerminalFailure() {
-        when(audioModel.speech(anyString(), any())).thenReturn(ChatResponseEntity.builder().build());
+    void speechWithoutAudioIsATerminalFailure() throws Exception {
+        when(gateway.invoke(any(), eq(SpeechCommand.class), any())).thenReturn(ChatResponseEntity.builder().build());
         assertThrows(ClientException.class, () -> service.synthesize("hi"));
     }
 
     /** 厂商异常必须原样冒泡：改用通用文案会把「模型未配置」这类可处置的原因对用户藏起来。 */
     @Test
-    void providerFailurePropagatesWithItsOriginalMessage() {
+    void providerFailurePropagatesWithItsOriginalMessage() throws Exception {
         String providerMessage = "Audio speech failed with HTTP 404: 当前请求可用的分组中未配置模型 gemini-2.5-flash";
-        when(audioModel.speech(anyString(), any()))
+        when(gateway.invoke(any(), eq(SpeechCommand.class), any()))
                 .thenThrow(new NonRetriableModelException(providerMessage, null));
 
         NonRetriableModelException thrown = assertThrows(NonRetriableModelException.class,
                 () -> service.synthesize("你好"));
         assertEquals(providerMessage, thrown.getMessage());
+    }
+
+    private static ModelConfigVO modelOf(Long id, ModelCapability capability) {
+        return ModelConfigVO.builder().id(id).capability(capability).build();
+    }
+
+    /** 语音行只声明线路协议：端点与凭据由设置里的连接给出。 */
+    private static AudioModelConfig audioConfig() {
+        return AudioModelConfig.builder().protocol(ModelProtocol.OPENAI).build();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <C> C command(Object supplier) {
+        return ((Supplier<C>) supplier).get();
     }
 
     private static ChatResponseEntity responseWith(Audio audio) {

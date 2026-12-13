@@ -6,7 +6,7 @@ import com.summit.core.agent.AgentRuntimeParameters;
 import com.summit.core.agent.Execution;
 import com.summit.core.agent.ExecutionState;
 import com.summit.core.compact.ContextAttachmentProvider;
-import com.summit.core.conf.ModelConfig;
+import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.api.ToolCallRequest;
 import com.summit.core.conversation.event.ContextEventPublisher;
@@ -69,7 +69,7 @@ import com.summit.runtime.conversation.DefaultConversationManager;
 import com.summit.runtime.conversation.DefaultTokenizer;
 import com.summit.runtime.loop.*;
 import com.summit.runtime.loop.control.InMemoryActiveExecutionRegistry;
-import com.summit.runtime.model.DefaultChatModelInvoker;
+import com.summit.runtime.model.invoker.DefaultChatModelInvoker;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -335,7 +335,7 @@ class QaPendingMailRedelegationTest {
             ModelService models = mock(ModelService.class);
             SettingsProvider settings = mock(SettingsProvider.class);
             when(settings.current()).thenReturn(Optional.empty());
-            when(models.resolveRuntimeConfig(anyLong(), any())).thenReturn(new RuntimeModel(ModelConfig.builder()
+            when(models.resolveRuntimeConfig(anyLong(), any())).thenReturn(new RuntimeModel(TextModelConfig.builder()
                     .baseUrl("https://example.invalid").apiKey("test-only").modelName("deterministic-probe").build(), false));
             CallSubAgentToolArgument argument = new CallSubAgentToolArgument();
             argument.setAgentId(6L); argument.setTask(CURRENT_TASK);

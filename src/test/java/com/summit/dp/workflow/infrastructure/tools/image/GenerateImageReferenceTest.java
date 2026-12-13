@@ -4,11 +4,14 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.agent.GeneratedAttachments;
 import com.summit.core.agent.Image;
-import com.summit.core.conf.ModelConfig;
+import com.summit.core.conf.ImageOptions;
+import com.summit.core.conf.VisionModelConfig;
 import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.core.conversation.message.TokenUsageEntity;
-import com.summit.core.model.ModelProviderRegistry;
+import com.summit.core.model.ModelGateway;
+import com.summit.core.model.ModelProtocol;
+import com.summit.core.model.ModelProvider;
 import com.summit.core.model.image.ImageGenerationOptions;
 import com.summit.core.model.image.ImageModel;
 import com.summit.core.runtime.workspace.Workspace;
@@ -18,8 +21,11 @@ import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.model.application.service.ModelService;
+import com.summit.dp.model.application.vo.RuntimeModel;
+import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.runtime.model.DefaultModelGateway;
 import com.summit.runtime.workspace.LocalWorkspace;
 import com.sun.net.httpserver.HttpServer;
 import openAi.image.DefaultImageModel;
@@ -42,8 +48,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.*;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import java.util.zip.CRC32;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -55,8 +63,34 @@ class GenerateImageReferenceTest {
     @TempDir Path root;
     private final ObjectMapper mapper = new ObjectMapper();
     private final ModelService models = mock(ModelService.class);
-    @SuppressWarnings("unchecked")
-    private final ModelProviderRegistry<ImageModel> providers = mock(ModelProviderRegistry.class);
+    /** 网关建模型时实际收到的配置：用来确认走的是图片族且已关掉重试。 */
+    private final List<VisionModelConfig> created = new CopyOnWriteArrayList<>();
+    /** 每个用例自己决定建出哪个生图实现：真 HTTP 或 mock。 */
+    private Function<VisionModelConfig, ImageModel> modelFactory = config -> {
+        throw new IllegalStateException("本用例不应创建模型");
+    };
+    /** 真网关 + 单一图片 provider：命令分派与用量结算走生产同一条链路。 */
+    private final ModelGateway gateway = DefaultModelGateway.withBuiltInBindings(List.of(new ModelProvider<VisionModelConfig, ImageModel>() {
+        @Override
+        public ModelProtocol protocol() { return ModelProtocol.OPENAI; }
+
+        @Override
+        public Class<VisionModelConfig> configType() { return VisionModelConfig.class; }
+
+        @Override
+        public Class<ImageModel> modelType() { return ImageModel.class; }
+
+        @Override
+        public ImageModel create(VisionModelConfig config) {
+            created.add(config);
+            return modelFactory.apply(config);
+        }
+    }));
+
+    private void runtimeImageModel(VisionModelConfig config) {
+        when(models.resolveRuntimeConfig(eq(9L), isNull()))
+                .thenReturn(new RuntimeModel(config, false, ModelCapability.IMAGE));
+    }
 
     @ParameterizedTest
     @CsvSource({"png,false", "png,true", "jpg,false", "jpg,true"})
@@ -86,11 +120,11 @@ class GenerateImageReferenceTest {
         });
         server.start();
         try {
-            ModelConfig config = ModelConfig.builder().modelName("image-test")
-                    .apiKey("local-test-key").baseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/v1")
-                    .maxRetries(5).imageOptions(new ModelConfig.ImageOptions("low", "1024x1024", Map.of("X-Route", "edits"), 2)).build();
-            when(models.runtimeConfig(eq(9L), isNull())).thenReturn(config);
-            when(providers.create(any())).thenAnswer(invocation -> imageModelOf(invocation.getArgument(0)));
+            VisionModelConfig config = VisionModelConfig.builder().modelName("image-test").protocol(ModelProtocol.OPENAI)
+                    .apiKey("local-test-key").baseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/v1/images/edits")
+                    .maxRetries(5).imageOptions(new ImageOptions("low", "1024x1024", Map.of("X-Route", "edits"), 2)).build();
+            runtimeImageModel(config);
+            modelFactory = this::imageModelOf;
             ToolExecuteResult result = executor().execute(call(absolute ? input.toString() : "original.dat"));
             assertTrue(result.isSuccess(), result.getToolOutput());
             assertEquals(1, calls.get());
@@ -111,8 +145,9 @@ class GenerateImageReferenceTest {
             assertEquals(95, mapper.valueToTree(result.getToolMetaData().get(GenerateImageInterceptor.USAGE)).path("totalTokens").asInt());
             assertFalse(result.getToolOutput().contains(Base64.getEncoder().encodeToString(original)));
             assertEquals("low", config.getImageOptions().quality());
-            verify(providers).create(argThat(selected -> selected.getMaxRetries() == 0
-                    && "1024x1024".equals(selected.getImageOptions().size())));
+            assertEquals(1, created.size());
+            assertEquals(0, created.getLast().getMaxRetries());
+            assertEquals("1024x1024", created.getLast().getImageOptions().size());
         } finally {
             server.stop(0);
         }
@@ -125,8 +160,8 @@ class GenerateImageReferenceTest {
         Files.write(root.resolve("broken.png"), Arrays.copyOf(image("png", 3), 24));
         Files.createDirectory(root.resolve("directory.png"));
         Files.write(outside.resolve("outside.png"), image("png", 3));
-        when(models.runtimeConfig(eq(9L), isNull())).thenReturn(ModelConfig.builder()
-                .modelName("image-test").build());
+        runtimeImageModel(VisionModelConfig.builder()
+                .modelName("image-test").protocol(ModelProtocol.OPENAI).build());
         for (Object reference : List.of("", " ", 7, List.of("valid.png"), "missing.png", "directory.png", "fake.png", "broken.png",
                 "../outside.png", outside.resolve("outside.png").toString(), "https://example.com/ref.png", "data:image/png;base64,abc")) {
             ToolExecuteResult result = executor().execute(call(reference));
@@ -135,14 +170,14 @@ class GenerateImageReferenceTest {
         }
         ToolExecuteResult nullResult = executor().execute(call(null));
         assertFalse(nullResult.isSuccess(), nullResult.getToolOutput());
-        verifyNoInteractions(providers);
+        assertTrue(created.isEmpty(), "不该创建模型");
     }
 
     @Test
     void rejectsInvalidReferenceArraysBeforeCreatingTheModel() throws Exception {
         Files.write(root.resolve("valid.png"), image("png", 3));
-        when(models.runtimeConfig(eq(9L), isNull())).thenReturn(ModelConfig.builder()
-                .modelName("image-test").build());
+        runtimeImageModel(VisionModelConfig.builder()
+                .modelName("image-test").protocol(ModelProtocol.OPENAI).build());
         for (Map<String, Object> args : List.<Map<String, Object>>of(
                 Collections.singletonMap("reference_image_paths", null),
                 Map.of("reference_image_paths", "valid.png"),
@@ -154,7 +189,7 @@ class GenerateImageReferenceTest {
             ToolExecuteResult result = executor().execute(callWithReferences(args));
             assertFalse(result.isSuccess(), args.toString());
         }
-        verifyNoInteractions(providers);
+        assertTrue(created.isEmpty(), "不该创建模型");
         assertFalse(Files.exists(root.resolve("polished.png")));
     }
 
@@ -168,15 +203,15 @@ class GenerateImageReferenceTest {
         checksum.update(pixelBomb, 12, 17);
         ByteBuffer.wrap(pixelBomb).putInt(29, (int) checksum.getValue());
         Files.write(root.resolve("pixels.png"), pixelBomb);
-        when(models.runtimeConfig(eq(9L), isNull())).thenReturn(ModelConfig.builder()
-                .modelName("image-test").build());
+        runtimeImageModel(VisionModelConfig.builder()
+                .modelName("image-test").protocol(ModelProtocol.OPENAI).build());
         ToolExecuteResult large = executor().execute(call("large.png"));
         assertFalse(large.isSuccess());
         assertTrue(large.getToolOutput().contains("16MB"), large.getToolOutput());
         ToolExecuteResult pixels = executor().execute(call("pixels.png"));
         assertFalse(pixels.isSuccess());
         assertTrue(pixels.getToolOutput().contains("4000 万像素"), pixels.getToolOutput());
-        verifyNoInteractions(providers);
+        assertTrue(created.isEmpty(), "不该创建模型");
     }
 
     @Test
@@ -187,12 +222,12 @@ class GenerateImageReferenceTest {
         // 链接建出来不等于它真的解析到工作区外（部分 Windows 环境会把目录链接当普通文件），先确认前提成立。
         Assumptions.assumeTrue(!root.resolve("linked").toRealPath().startsWith(root.toRealPath()),
                 "宿主把目录链接解析成了工作区内路径，本用例的前提不成立");
-        when(models.runtimeConfig(eq(9L), isNull())).thenReturn(ModelConfig.builder()
-                .modelName("image-test").build());
+        runtimeImageModel(VisionModelConfig.builder()
+                .modelName("image-test").protocol(ModelProtocol.OPENAI).build());
         ToolExecuteResult result = executor().execute(call("linked/ref.png"));
         assertFalse(result.isSuccess());
         assertTrue(result.getToolOutput().contains("参考图只能读取工作区内的图片"), result.getToolOutput());
-        verifyNoInteractions(providers);
+        assertTrue(created.isEmpty(), "不该创建模型");
     }
 
     @Test
@@ -212,10 +247,10 @@ class GenerateImageReferenceTest {
         });
         server.start();
         try {
-            when(models.runtimeConfig(eq(9L), isNull())).thenReturn(ModelConfig.builder()
-                    .modelName("image-test").apiKey("local-test-key").maxRetries(5)
-                    .baseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/v1").build());
-            when(providers.create(any())).thenAnswer(invocation -> imageModelOf(invocation.getArgument(0)));
+            runtimeImageModel(VisionModelConfig.builder()
+                    .modelName("image-test").protocol(ModelProtocol.OPENAI).apiKey("local-test-key").maxRetries(5)
+                    .baseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/v1/images/edits").build());
+            modelFactory = this::imageModelOf;
             ToolExecuteResult result = executor().execute(call("ref.png"));
             assertFalse(result.isSuccess());
             // 真实服务错误原样上抛：HTTP 状态与服务端 error.message 都必须进入文案，且不重试、不退回文字生成。
@@ -234,15 +269,15 @@ class GenerateImageReferenceTest {
     void failedSavingStillReturnsBilledEditingUsage() throws Exception {
         Files.write(root.resolve("ref.png"), image("png", 3));
         ImageModel model = mock(ImageModel.class);
-        when(models.runtimeConfig(eq(9L), isNull())).thenReturn(ModelConfig.builder()
-                .modelName("image-test").build());
-        when(providers.create(any())).thenReturn(model);
+        runtimeImageModel(VisionModelConfig.builder()
+                .modelName("image-test").protocol(ModelProtocol.OPENAI).build());
+        modelFactory = config -> model;
         when(model.edit(any(Image.class), anyString(), any())).thenReturn(ChatResponseEntity.builder()
                 .aiMessageEntity(AiMessageEntity.builder().attachments(GeneratedAttachments.ofImages(List.of(Image.from(Base64.getEncoder().encodeToString(image("png", 3)))))).build())
                 .tokenUsage(TokenUsageEntity.of(95, 15, 80)).build());
         GeneratedImageFileWriter writer = spy(new GeneratedImageFileWriter());
         doThrow(new IOException("模拟保存失败")).when(writer).write(any(), any(), any());
-        GenerateImageToolExecutor executor = new GenerateImageToolExecutor(mapper, models, providers, writer,
+        GenerateImageToolExecutor executor = new GenerateImageToolExecutor(mapper, models, gateway, writer,
                 new ImageCacheDirectory(root.resolve("cache").toString()), new ImageGenerationSpecValidator(), new ReferenceImageLoader());
         ToolExecuteResult result = executor.execute(call("ref.png"));
         assertFalse(result.isSuccess());
@@ -289,12 +324,12 @@ class GenerateImageReferenceTest {
     }
 
     /** 框架自带的生图实现：对本地 HTTP 端点发真实请求，保证请求体与响应解析都走生产同一份代码。 */
-    private ImageModel imageModelOf(ModelConfig selected) {
+    private ImageModel imageModelOf(VisionModelConfig selected) {
         return new DefaultImageModel(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(), mapper, selected);
     }
 
     private GenerateImageToolExecutor executor() {
-        return new GenerateImageToolExecutor(mapper, models, providers, new GeneratedImageFileWriter(),
+        return new GenerateImageToolExecutor(mapper, models, gateway, new GeneratedImageFileWriter(),
                 new ImageCacheDirectory(root.resolve("cache").toString()), new ImageGenerationSpecValidator(), new ReferenceImageLoader());
     }
 

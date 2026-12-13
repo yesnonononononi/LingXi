@@ -6,6 +6,8 @@ import com.summit.core.agent.AgentRuntimeParameters;
 import com.summit.core.agent.Execution;
 import com.summit.core.compact.ContextAttachmentProvider;
 import com.summit.core.compact.ContextCompactRequest;
+import com.summit.core.conf.ModelRetryConfig;
+import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conversation.CheckpointSaver;
 import com.summit.core.conversation.api.ChatRequestEntity;
 import com.summit.core.conversation.api.ChatResponseEntity;
@@ -13,8 +15,12 @@ import com.summit.core.conversation.event.ContextEventPublisher;
 import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.core.conversation.message.SystemMessageEntity;
 import com.summit.core.conversation.message.UserMessageEntity;
+import com.summit.core.model.ModelProtocol;
+import com.summit.core.model.ModelProvider;
 import com.summit.core.model.chat.ChatModel;
 import com.summit.core.runtime.loop.*;
+import com.summit.runtime.compact.RequestCompactModelResolver;
+import com.summit.runtime.model.DefaultModelGateway;
 import com.summit.dp.checklist.application.*;
 import com.summit.dp.checklist.support.ChecklistTestDatabase;
 import com.summit.dp.execution.ExecutionAttributes;
@@ -244,8 +250,17 @@ class ChecklistContextAttachmentsTest {
             compactRequest.set(request);
             return ChatResponseEntity.builder().aiMessageEntity(AiMessageEntity.builder().text("工作摘要").build()).build();
         };
+        TextModelConfig summaryConfig = TextModelConfig.builder().protocol(ModelProtocol.OPENAI)
+                .modelName("summary").build();
         DefaultModelCompacter compacter = DefaultModelCompacter.builder()
-                .models(request -> summaryModel)
+                .compactionModels(request -> new RequestCompactModelResolver.CompactionModel(summaryConfig,
+                        ModelRetryConfig.builder().enabled(false).build()))
+                .modelGateway(DefaultModelGateway.withBuiltInBindings(List.of(new ModelProvider<TextModelConfig, ChatModel>() {
+                    public ModelProtocol protocol() { return ModelProtocol.OPENAI; }
+                    public Class<TextModelConfig> configType() { return TextModelConfig.class; }
+                    public Class<ChatModel> modelType() { return ChatModel.class; }
+                    public ChatModel create(TextModelConfig config) { return summaryModel; }
+                })))
                 .conversationManager(conversations)
                 .contextAttachmentProvider(attachments)
                 .usage(usage)

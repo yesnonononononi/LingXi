@@ -1,7 +1,7 @@
 package com.summit.dp.workflow.application.chat;
 
 import com.summit.core.agent.AgentRequest;
-import com.summit.core.conf.ModelConfig;
+import com.summit.core.conf.TextModelConfig;
 import com.summit.core.workspace.WorkspaceSpec;
 import com.summit.dp.mcp.application.service.McpService;
 import com.summit.dp.session.domain.repo.SessionRepository;
@@ -87,7 +87,7 @@ class RequestPreparerResendTest {
                 AgentPermissionMode.FULL_ACCESS);
         return RuntimeContextTestSupport.beforeAdmission(executionContext, null, null, SessionVO.builder().id(SESSION_ID).build(),
                 List.of(), workspace,
-                ModelConfig.builder().baseUrl("https://example.invalid").apiKey("k").modelName("m").build(),
+                TextModelConfig.builder().baseUrl("https://example.invalid").apiKey("k").modelName("m").build(),
                 AgentPermissionMode.FULL_ACCESS, SubmitMode.AUTO, null, false);
     }
 }

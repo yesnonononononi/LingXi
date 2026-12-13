@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.summit.core.conf.McpConfig;
 import com.summit.core.conf.ModelConfig;
 import com.summit.core.conf.SensitiveDataSpec;
+import com.summit.core.conf.TextModelConfig;
 import com.summit.dp.execution.domain.model.RuntimeConfigRevision;
 import com.summit.dp.execution.domain.repository.RuntimeConfigRevisionRepository;
 import com.summit.dp.shared.exception.ClientException;
@@ -50,7 +51,7 @@ public class RuntimeConfigurationService {
         this.transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
-    public SensitiveDataSpec freezeModel(Long modelId, ModelConfig config) {
+    public SensitiveDataSpec freezeModel(Long modelId, TextModelConfig config) {
         throwIf(modelId == null || modelId <= 0 || config == null, "冻结模型配置必须提供有效模型标识和连接参数");
         return freeze(MODEL, modelId, config);
     }
@@ -59,8 +60,8 @@ public class RuntimeConfigurationService {
         return config == null ? null : freeze(MCP, MCP_CONFIG_ID, config);
     }
 
-    public ModelConfig resolveModel(Number id, int version) {
-        return resolve(MODEL, id, version, ModelConfig.class);
+    public TextModelConfig resolveModel(Number id, int version) {
+        return resolve(MODEL, id, version, TextModelConfig.class);
     }
 
     public McpConfig resolveMcp(Number id, int version) {

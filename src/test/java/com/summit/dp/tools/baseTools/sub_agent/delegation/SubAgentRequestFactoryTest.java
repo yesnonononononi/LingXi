@@ -7,14 +7,16 @@ import com.summit.core.agent.ExecutionState;
 import com.summit.core.agent.ToolSpec;
 import com.summit.core.compact.ContextAttachmentProvider;
 import com.summit.core.compact.ContextCompactRequest;
-import com.summit.core.conf.ModelConfig;
+import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conversation.CheckpointSaver;
 import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.api.ToolCallRequest;
 import com.summit.core.conversation.event.ContextEventPublisher;
 import com.summit.core.conversation.event.RuntimeEventPublisher;
 import com.summit.core.conversation.message.*;
+import com.summit.core.conf.ModelRetryConfig;
 import com.summit.core.model.ModelProtocol;
+import com.summit.core.model.ModelProvider;
 import com.summit.core.model.chat.ChatModel;
 import com.summit.core.runtime.RuntimeEnvironment;
 import com.summit.core.runtime.loop.ContextUsageReporter;
@@ -49,12 +51,14 @@ import com.summit.runtime.agent.AgentConfig;
 import com.summit.runtime.compact.DefaultCompactSummaryApplier;
 import com.summit.runtime.compact.DefaultContextPruner;
 import com.summit.runtime.compact.DefaultModelCompacter;
+import com.summit.runtime.compact.RequestCompactModelResolver;
 import com.summit.runtime.context.RuntimeContext;
 import com.summit.runtime.conversation.DefaultConversationManager;
 import com.summit.runtime.conversation.DefaultTokenizer;
 import com.summit.runtime.loop.*;
 import com.summit.runtime.loop.control.InMemoryActiveExecutionRegistry;
-import com.summit.runtime.model.DefaultChatModelInvoker;
+import com.summit.runtime.model.DefaultModelGateway;
+import com.summit.runtime.model.invoker.DefaultChatModelInvoker;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -232,8 +236,12 @@ class SubAgentRequestFactoryTest {
             return ChatResponseEntity.builder().aiMessageEntity(AiMessageEntity.builder()
                     .text("{\"summary\":\"历史端口纠错已处理\"}").build()).build();
         };
+        TextModelConfig summaryConfig = TextModelConfig.builder().protocol(ModelProtocol.OPENAI)
+                .modelName("summary").build();
         DefaultModelCompacter compacter = DefaultModelCompacter.builder()
-                .models(req -> summaryModel)
+                .compactionModels(req -> new RequestCompactModelResolver.CompactionModel(summaryConfig,
+                        ModelRetryConfig.builder().enabled(false).build()))
+                .modelGateway(DefaultModelGateway.withBuiltInBindings(List.of(fixedChatModel(summaryModel))))
                 .conversationManager(conversations)
                 .contextAttachmentProvider(ContextAttachmentProvider.NONE)
                 .usage(usage)
@@ -287,7 +295,7 @@ class SubAgentRequestFactoryTest {
         member.setToolList(List.of(ToolCatalog.READ_FILE));
         ToolExecution parent = ToolExecution.builder().executionId("900")
                 .attributes(Map.of(ExecutionAttributes.MODEL_VISION, false)).build();
-        when(modelService.resolveRuntimeConfig(anyLong(), any())).thenReturn(new RuntimeModel(ModelConfig.builder().modelName("arbitrary-model").build(), true));
+        when(modelService.resolveRuntimeConfig(anyLong(), any())).thenReturn(new RuntimeModel(TextModelConfig.builder().modelName("arbitrary-model").build(), true));
         AgentRequest supported = build(target, member, buildTeam(member), parent, List.of());
         assertNotNull(supported.getModelConfigSpec());
         assertEquals(member.getModelId().longValue(), supported.getModelConfigSpec().getId().longValue());
@@ -295,7 +303,7 @@ class SubAgentRequestFactoryTest {
         assertTrue(supported.getToolSpec().getToolList().contains(ToolCatalog.READ_IMAGE));
         assertEquals(true, supported.runtimeParametersOrDefault().getAttributes().get(ExecutionAttributes.MODEL_VISION));
 
-        when(modelService.resolveRuntimeConfig(anyLong(), any())).thenReturn(new RuntimeModel(ModelConfig.builder().modelName("claude-opus").build(), false));
+        when(modelService.resolveRuntimeConfig(anyLong(), any())).thenReturn(new RuntimeModel(TextModelConfig.builder().modelName("claude-opus").build(), false));
         AgentRequest unsupported = build(target, member, buildTeam(member), ToolExecution.builder().executionId("900")
                 .attributes(Map.of(ExecutionAttributes.MODEL_VISION, true)).build(), List.of());
         assertFalse(unsupported.getToolSpec().getToolList().contains(ToolCatalog.READ_IMAGE));
@@ -522,7 +530,7 @@ class SubAgentRequestFactoryTest {
         for (ModelCapability capability : List.of(ModelCapability.IMAGE, ModelCapability.AUDIO_SPEECH)) {
             when(modelService.resolveRuntimeConfig(anyLong(), any()))
                     .thenReturn(new RuntimeModel(
-                            ModelConfig.builder().modelName("media").protocol(ModelProtocol.OPENAI).build(),
+                            TextModelConfig.builder().modelName("media").protocol(ModelProtocol.OPENAI).build(),
                             false, capability));
             com.summit.dp.shared.exception.ClientException error =
                     org.junit.jupiter.api.Assertions.assertThrows(com.summit.dp.shared.exception.ClientException.class,
@@ -613,9 +621,19 @@ class SubAgentRequestFactoryTest {
                 .build();
     }
 
+    /** 固定回一个摘要的聊天 provider：压缩只验行为，不连网络。 */
+    private static ModelProvider<TextModelConfig, ChatModel> fixedChatModel(ChatModel model) {
+        return new ModelProvider<>() {
+            public ModelProtocol protocol() { return ModelProtocol.OPENAI; }
+            public Class<TextModelConfig> configType() { return TextModelConfig.class; }
+            public Class<ChatModel> modelType() { return ChatModel.class; }
+            public ChatModel create(TextModelConfig config) { return model; }
+        };
+    }
+
     private void stubModel() {
         when(settingsProvider.current()).thenReturn(Optional.empty());
-        when(modelService.resolveRuntimeConfig(anyLong(), any())).thenReturn(new RuntimeModel(ModelConfig.builder()
+        when(modelService.resolveRuntimeConfig(anyLong(), any())).thenReturn(new RuntimeModel(TextModelConfig.builder()
                 .baseUrl("https://example.invalid").apiKey("k").modelName("m").build(), false));
         when(workspaceService.findByDir(anyString())).thenReturn(Result.success(null));
     }

@@ -9,12 +9,17 @@ import com.summit.core.agent.ExecutionState;
 import com.summit.core.conf.*;
 import com.summit.core.mcp.McpToolScope;
 import com.summit.core.mcp.ScopeMcpProvider;
+import com.summit.core.model.ModelGateway;
+import com.summit.core.model.ModelInvoker;
 import com.summit.core.model.ModelProtocol;
 import com.summit.core.model.ModelProvider;
-import com.summit.core.model.ModelProviderRegistry;
-import com.summit.core.model.RequestModelInvokerFactory;
 import com.summit.core.model.chat.ChatModel;
+import com.summit.core.model.command.ModelChatCommand;
+import com.summit.core.model.command.ModelCommand;
 import com.summit.core.runtime.RuntimeFactory;
+import com.summit.core.conversation.api.ChatRequestEntity;
+import com.summit.core.conversation.api.ChatResponseEntity;
+import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.core.runtime.loop.ExecutionControl;
 import com.summit.core.runtime.loop.ExecutionRepository;
 import com.summit.core.tool.ToolExecution;
@@ -49,6 +54,7 @@ import com.summit.dp.workflow.infrastructure.harness.agent.SubAgent;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.DelegationRecorder;
 import com.summit.runtime.agent.ChatAgent;
 import com.summit.runtime.compact.RequestCompactModelResolver;
+import com.summit.runtime.model.DefaultModelGateway;
 import com.summit.runtime.workspace.DefaultWorkspaceResolver;
 import com.summit.runtime.workspace.LocalWorkspaceProvider;
 import org.junit.jupiter.api.AfterEach;
@@ -62,6 +68,7 @@ import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -134,28 +141,38 @@ class RuntimeConfigurationIntegrationTest {
 
     @Test
     void compactionSelectionUsesTheFrozenRevisionAndKeepsItsCredentialsOutOfExecutionSnapshots() throws Exception {
-        ModelConfig reused = model("main-model-secret").toBuilder().protocol(ModelProtocol.OPENAI)
+        TextModelConfig reused = model("main-model-secret").toBuilder().protocol(ModelProtocol.OPENAI)
                 .reuseModelForCompaction(true).build();
         SensitiveDataSpec first = configurations.freezeModel(31L, reused);
-        ModelConfig independent = reused.toBuilder().reuseModelForCompaction(false)
-                .compactModel(new ModelConfig.CompactModelConfig("https://compact.example/v1", "compact-secret-canary", "summary"))
+        TextModelConfig independent = reused.toBuilder().reuseModelForCompaction(false)
+                .compactModel(new CompactModelConfig("https://compact.example/v1", "compact-secret-canary", "summary"))
                 .build();
         SensitiveDataSpec second = configurations.freezeModel(31L, independent);
         assertEquals(first.getVersion() + 1, second.getVersion());
         assertEquals(reused, configurations.resolveModel(first.getId(), first.getVersion()));
         assertEquals(independent, configurations.resolveModel(second.getId(), second.getVersion()));
 
-        List<ModelConfig> selected = new ArrayList<>();
-        ModelProviderRegistry<ChatModel> providers = new ModelProviderRegistry<>(List.of(new ModelProvider<>() {
+        List<TextModelConfig> selected = new ArrayList<>();
+        ModelGateway gateway = DefaultModelGateway.withBuiltInBindings(List.of(new ModelProvider<TextModelConfig, ChatModel>() {
             public ModelProtocol protocol() { return ModelProtocol.OPENAI; }
-            public ChatModel create(ModelConfig config) {
+            public Class<TextModelConfig> configType() { return TextModelConfig.class; }
+            public Class<ChatModel> modelType() { return ChatModel.class; }
+            public ChatModel create(TextModelConfig config) {
                 selected.add(config);
-                return request -> null;
+                // 网关会把返回值拿去结算用量：这里给一个真实形状的空响应，代替旧的「只捕获配置」假 provider。
+                return request -> ChatResponseEntity.builder()
+                        .aiMessageEntity(AiMessageEntity.builder().text("summary").build()).build();
             }
         }));
-        RequestCompactModelResolver resolver = new RequestCompactModelResolver(configurations::resolveModel, providers);
-        resolver.resolve(AgentRequest.builder().modelConfigSpec(first).build());
-        resolver.resolve(AgentRequest.builder().modelConfigSpec(second).build());
+        RequestCompactModelResolver resolver = new RequestCompactModelResolver(configurations::resolveModel);
+        // 网关取模型时会记下这一行实际选中的连接：选哪一套连接、压缩档参数对不对，都看这里。
+        for (SensitiveDataSpec spec : List.of(first, second)) {
+            RequestCompactModelResolver.CompactionModel compact = resolver.resolve(
+                    AgentRequest.builder().modelConfigSpec(spec).build());
+            assertNotNull(compact);
+            gateway.invoke(compact.config(), ModelChatCommand.class, () -> ModelChatCommand.builder()
+                    .chatRequest(ChatRequestEntity.builder().messages(List.of()).tools(List.of()).build()).build());
+        }
         assertEquals("main-model-secret", selected.getFirst().getApiKey());
         assertEquals("https://compact.example/v1", selected.getLast().getBaseUrl());
         assertEquals("compact-secret-canary", selected.getLast().getApiKey());
@@ -171,10 +188,10 @@ class RuntimeConfigurationIntegrationTest {
 
     @Test
     void changedCredentialsAndSettingsCreateImmutableRevisionsThatSurviveServiceRestart() {
-        ModelConfig original = model("original-model-secret");
+        TextModelConfig original = model("original-model-secret");
         SensitiveDataSpec first = configurations.freezeModel(31L, original);
         assertEquals(first, configurations.freezeModel(31L, original.toBuilder().build()));
-        ModelConfig changed = original.toBuilder().apiKey("updated-model-secret").maxTokens(2048).build();
+        TextModelConfig changed = original.toBuilder().apiKey("updated-model-secret").maxTokens(2048).build();
         SensitiveDataSpec second = configurations.freezeModel(31L, changed);
         assertEquals(1, first.getVersion());
         assertEquals(2, second.getVersion());
@@ -209,7 +226,7 @@ class RuntimeConfigurationIntegrationTest {
 
     @Test
     void rootRequestAndBothAgentsUsePersistedReferencesAfterSnapshotRestore() throws Exception {
-        ModelConfig model = model("model-secret-canary");
+        TextModelConfig model = model("model-secret-canary");
         McpConfig mcp = mcp(Map.of("Authorization", "mcp-secret-canary"));
         assertTrue(json.writeValueAsString(model).contains("model-secret-canary"));
         assertTrue(json.writeValueAsString(mcp).contains("mcp-secret-canary"));
@@ -250,11 +267,19 @@ class RuntimeConfigurationIntegrationTest {
         configurations.freezeModel(31L, model.toBuilder().apiKey("changed").build());
         configurations.freezeMcp(mcp(Map.of("Authorization", "changed")));
         AtomicInteger selected = new AtomicInteger();
-        RequestModelInvokerFactory invokers = new RequestModelInvokerFactory() {
-            public Selection select(ModelConfig config) {
+        ModelGateway gateway = new ModelGateway() {
+            @Override
+            public <CF extends ModelConfig, R, C extends ModelCommand<CF, R>> ModelInvoker<C, R> invoker(CF config,
+                                                                                                      Class<C> commandType) {
                 assertEquals(model.toBuilder().maxRetries(0).build(), config);
                 selected.incrementAndGet();
-                return new Selection(command -> null, false);
+                return command -> null;
+            }
+
+            @Override
+            public <CF extends ModelConfig, R, C extends ModelCommand<CF, R>> R invoke(CF config, Class<C> commandType,
+                                                                                     Supplier<C> command) {
+                throw new UnsupportedOperationException("本用例只校验运行时装配时选中的连接");
             }
         };
         RuntimeFactory runtimes = (invoker, workspace, scope) -> execution -> execution;
@@ -263,7 +288,7 @@ class RuntimeConfigurationIntegrationTest {
         try (AnnotationConfigApplicationContext application = new AnnotationConfigApplicationContext()) {
             application.registerBean(RuntimeConfigurationService.class, () -> configurations);
             application.registerBean(RuntimeFactory.class, () -> runtimes);
-            application.registerBean(RequestModelInvokerFactory.class, () -> invokers);
+            application.registerBean(ModelGateway.class, () -> gateway);
             application.registerBean(WorkspaceResolver.class, () -> workspaces);
             application.registerBean(ScopeMcpProvider.class, () -> scopes);
             application.registerBean(ExecutionRepository.class, () -> mock(ExecutionRepository.class));
@@ -353,8 +378,8 @@ class RuntimeConfigurationIntegrationTest {
         }
     }
 
-    private static ModelConfig model(String apiKey) {
-        return ModelConfig.builder().protocol(ModelProtocol.OPENAI).apiKey(apiKey).baseUrl("https://example.invalid")
+    private static TextModelConfig model(String apiKey) {
+        return TextModelConfig.builder().protocol(ModelProtocol.OPENAI).apiKey(apiKey).baseUrl("https://example.invalid")
                 .modelName("model").timeout(Duration.ofMillis(1250)).maxTokens(1024).build();
     }
 

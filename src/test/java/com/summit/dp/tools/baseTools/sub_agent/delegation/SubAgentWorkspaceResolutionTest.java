@@ -1,7 +1,7 @@
 package com.summit.dp.tools.baseTools.sub_agent.delegation;
 
 import com.summit.core.agent.AgentRequest;
-import com.summit.core.conf.ModelConfig;
+import com.summit.core.conf.TextModelConfig;
 import com.summit.core.runtime.RuntimeEnvironment;
 import com.summit.core.runtime.workspace.Workspace;
 import com.summit.core.tool.ToolExecution;
@@ -57,7 +57,7 @@ class SubAgentWorkspaceResolutionTest {
     @BeforeEach
     void stubModel() {
         when(settingsProvider.current()).thenReturn(Optional.empty());
-        when(modelService.resolveRuntimeConfig(anyLong(), any())).thenReturn(new RuntimeModel(ModelConfig.builder()
+        when(modelService.resolveRuntimeConfig(anyLong(), any())).thenReturn(new RuntimeModel(TextModelConfig.builder()
                 .baseUrl("https://example.invalid").apiKey("k").modelName("m").build(), false));
     }
 
