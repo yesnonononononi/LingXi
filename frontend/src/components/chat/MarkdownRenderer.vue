@@ -32,6 +32,13 @@ const props = withDefaults(
     smoothStreaming?: boolean;
     /** 首帧携带首个未完结流式分片挂载时显式开启首包渐显；未传时按挂载是否为空判定。 */
     revealInitial?: boolean;
+    /**
+     * 空正文时的「正在等待模型响应」占位是否展示。
+     *
+     * <p>未传 = 沿用 isThinking（正文还在流式就是它）；调用方另有状态提示在场时显式关掉，
+     * 保证同一时刻只有一条提示在说话（目前唯一场景：模型重试中的 ModelRetryNotice）。</p>
+     */
+    statusPlaceholder?: boolean;
   }>(),
   {
     content: '',
@@ -41,7 +48,8 @@ const props = withDefaults(
     processText: false,
     thinkingText: false,
     smoothStreaming: false,
-    revealInitial: undefined
+    revealInitial: undefined,
+    statusPlaceholder: undefined
   }
 );
 const emit = defineEmits<{ 'content-rendered': [] }>();
@@ -64,6 +72,13 @@ const markdownDocument = computed(() => {
   return renderMarkdownDocument(displayedContent.value, streaming.value, isDark.value);
 });
 const renderedHtml = computed(() => markdownDocument.value.html);
+/**
+ * 空正文占位是否说话：前提仍是「正在生成」，最终由调用方裁决是否让位（见 statusPlaceholder）。
+ *
+ * <p>抽成 computed 而不写在模板里，是因为这句话有两个输入，写成一长串表达式后
+ * 回归用例只能靠通配符凑，说不清「到底哪一条守卫丢了」。</p>
+ */
+const statusPlaceholderVisible = computed(() => props.isThinking && (props.statusPlaceholder ?? true));
 
 /**
  * 围栏语法包是异步加载的：首次遇到某种语言时先出纯文本，加载完再重渲染一次把颜色补上——
@@ -222,13 +237,13 @@ const handleContainerClick = async (event: MouseEvent) => {
       <MarkdownContent :document="markdownDocument" :is-dark="isDark" :streaming="streaming" :reveal-initial="revealInitial" />
     </div>
     
-    <!-- 空正文时用文字提示工作状态，避免光条难以辨认。 -->
+    <!-- 空正文时用文字提示工作状态，避免光条难以辨认；字号与过程区同类占位一致（不抢正文的视觉权重）。 -->
     <div
-      v-if="props.isThinking && !renderedHtml"
+      v-if="statusPlaceholderVisible && !renderedHtml"
       class="flex items-center select-none"
       role="status"
     >
-      <span class="text-lx-fs-xl font-medium tracking-wide lx-sweep-text">{{ t('chat.message.awaitModelResponse') }}</span>
+      <span class="text-lx-fs-md font-medium tracking-wide lx-sweep-text">{{ t('chat.message.awaitModelResponse') }}</span>
     </div>
   </div>
 </template>

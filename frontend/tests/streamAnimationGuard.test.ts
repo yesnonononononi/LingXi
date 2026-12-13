@@ -59,16 +59,22 @@ test('2. MarkdownRenderer.vue 仅在尚未产出正文时显示思考占位提�
     '金丝雀：根容器应带 markdown-stream-flow（与用例 1 的流式样式对应）'
   );
 
-  // ── 真实意图 1：思考占位的门控必须是 props.isThinking && !renderedHtml ─────────
+  // ── 真实意图 1：思考占位的门控必须是「正在生成 + 尚未产出正文」 ─────────────
   // 去掉 !renderedHtml ⇒ 正文已产出时仍会渲染占位，与末尾文本重叠并制造孤立空行。
   const conditions = extractVIfConditions(vueContent);
   assert.ok(
-    conditions.includes('props.isThinking && !renderedHtml'),
-    '思考占位必须由 `props.isThinking && !renderedHtml` 门控：缺少 !renderedHtml 会在正文产出后残留占位元素'
+    conditions.includes('statusPlaceholderVisible && !renderedHtml'),
+    '思考占位必须由 `statusPlaceholderVisible && !renderedHtml` 门控：缺少 !renderedHtml 会在正文产出后残留占位元素'
+  );
+  // 让位只能是「调用方显式关掉」：默认仍以 isThinking 为前提，不能凭 statusPlaceholder 单独点亮占位。
+  assert.match(
+    vueContent,
+    /const statusPlaceholderVisible = computed\(\(\) => props\.isThinking && \(props\.statusPlaceholder \?\? true\)\)/,
+    '占位是否说话必须以 isThinking 为前提，statusPlaceholder 只能否决不能凭空点亮'
   );
 
   // ── 真实意图 2：占位内容是 GradientText + i18n 文案，而非已废弃的 typing-cursor ─
-  const placeholderBlock = /<div\s+v-if="props\.isThinking\s*&&\s*!renderedHtml"[^>]*>([\s\S]*?)<\/div>/g
+  const placeholderBlock = /<div\s+v-if="statusPlaceholderVisible\s*&&\s*!renderedHtml"[^>]*>([\s\S]*?)<\/div>/g
     .exec(vueContent);
   assert.notEqual(placeholderBlock, null, '未解析到受 !renderedHtml 门控的占位容器（选择器变了？）');
   assert.match(placeholderBlock![1], /lx-sweep-text/, '占位提示必须是 lx-sweep-text 扫光');

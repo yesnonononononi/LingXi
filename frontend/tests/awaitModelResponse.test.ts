@@ -50,6 +50,7 @@ interface MemoryNode {
 
 const MESSAGE_ITEM = 'src/components/chat/ChatMessageItem.vue';
 const SEGMENT_COMPONENT = 'src/components/chat/ChatProcessSegment.vue';
+const MESSAGE_BODY = 'src/components/chat/MessageBodyDefault.vue';
 const PREDICATE = 'src/utils/awaitModelResponse.ts';
 const MESSAGES_I18N = 'src/i18n/messages.ts';
 
@@ -94,6 +95,12 @@ const MUTATIONS: MutationTable = {
     assert.ok(start > 0, '补丁锚点失效：空窗占位里找不到等待文案');
     return `${source.slice(0, start)}{{ t('chat.message.thinking') }}${source.slice(start + textAnchor.length)}`;
   },
+  // 注回原始缺陷：正文占位不认重试提示 → 重试期间两条状态提示并列
+  'body-placeholder-no-yield': source => {
+    const anchor = 'computed(() => !props.message.modelRetry)';
+    assert.ok(source.includes(anchor), '补丁锚点失效：找不到正文占位的让位判据');
+    return source.replace(anchor, 'computed(() => true)');
+  },
 };
 
 /** 只作用于判据模块的变异。 */
@@ -106,6 +113,10 @@ const MESSAGE_ITEM_MUTATIONS: MutationTable = {
   'ignore-mode': MUTATIONS['ignore-mode']!,
   'ignore-idle': MUTATIONS['ignore-idle']!,
   'empty-window-thinking': MUTATIONS['empty-window-thinking']!,
+};
+/** 只作用于正文默认渲染器的变异（让位判据）。 */
+const MESSAGE_BODY_MUTATIONS: MutationTable = {
+  'body-placeholder-no-yield': MUTATIONS['body-placeholder-no-yield']!,
 };
 /** 只作用于段组件的变异。 */
 const SEGMENT_MUTATIONS: MutationTable = {
@@ -224,6 +235,7 @@ interface LocatedNode {
 function templateMutationsFor(relativePath: string): MutationTable {
   if (relativePath === SEGMENT_COMPONENT) return SEGMENT_MUTATIONS;
   if (relativePath === MESSAGE_ITEM) return MESSAGE_ITEM_MUTATIONS;
+  if (relativePath === MESSAGE_BODY) return MESSAGE_BODY_MUTATIONS;
   return {};
 }
 
@@ -582,6 +594,26 @@ function captureFailure(run: () => unknown): string {
   }
   return '';
 }
+
+/**
+ * 正文空占位与过程区占位描述的是同一条状态：重试提示在场时它必须让位，不许两条提示并列。
+ *
+ * <p>为何钉在绑定级别而不做挂载断言：共享挂载 harness 把 {@code MarkdownRenderer} 桩成
+ * 不透 {@code isThinking} / {@code statusPlaceholder} 的浅层组件，正文占位在内存树里根本不存在，
+ * 在挂载层断言「看得见/看不见」只会得到一句永远为真的废话。</p>
+ */
+test('重试提示在场时正文占位让位，不与重试提示并列', () => {
+  const source = readMutantSource(MESSAGE_BODY, mutation, MESSAGE_BODY_MUTATIONS);
+  assert.ok(source.includes('const statusPlaceholder = computed(() => !props.message.modelRetry)'),
+    '正文占位必须由 message.modelRetry 否决：重试期间唯一的状态提示是 ModelRetryNotice');
+  const renderers = (parse(source, {filename: MESSAGE_BODY}).descriptor.template!.ast as unknown as {
+    children: TemplateNode[];
+  }).children.filter(child => child.tag === 'MarkdownRenderer');
+  assert.equal(renderers.length, 1, 'MessageBodyDefault 必须渲染且只渲染一处 MarkdownRenderer');
+  const bound = (renderers[0]!.props ?? [])
+    .find(prop => prop.type === 7 && prop.name === 'bind' && prop.arg?.content === 'status-placeholder');
+  assert.equal(bound?.exp?.content, 'statusPlaceholder', '让位判据必须真的传给渲染器，否则是个死变量');
+});
 
 test('语法护栏：非法变异产物会被当场判为「自检无效」，不会冒充断言失败', () => {
   // 补丁多一个收尾大括号（历史假红的真实形态）：必须被解析护栏拦下
