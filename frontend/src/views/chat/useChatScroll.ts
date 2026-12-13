@@ -73,6 +73,10 @@ export function useChatScroll(options: ChatScrollOptions) {
     const el = (event.target as HTMLElement) || getScrollElement();
     if (!el || isElementCollapsed(el)) return;
 
+    // 代码触发的滚动期间不碰尺寸也不碰用户意图：performScrollToBottom 已经写过
+    // isNearBottom 与快照，这里再读一遍 scrollHeight 只是把刚写下的 scrollTop 兑成一次强制重排。
+    if (isProgrammaticScrolling) return;
+
     const prevScrollTop = lastScrollTop;
     const prevScrollHeight = lastScrollHeight;
     const prevClientHeight = lastClientHeight;
@@ -82,9 +86,6 @@ export function useChatScroll(options: ChatScrollOptions) {
     const distanceToBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     isNearBottom.value = distanceToBottom <= AUTO_SCROLL_THRESHOLD;
     snapshotMetrics(el);
-
-    // 如果处于代码触发的平滑滚动期间，不修改用户意图标记
-    if (isProgrammaticScrolling) return;
 
     // 用户主动向上滑动，超过阈值则暂停自动吸底
     if (distanceToBottom > AUTO_SCROLL_THRESHOLD) {
@@ -242,6 +243,15 @@ export function useChatScroll(options: ChatScrollOptions) {
     if (!isElementCollapsed(el)) snapshotMetrics(el);
     resizeObserver = new ResizeObserver(() => {
       if (isElementCollapsed(el)) return;
+      // 宽度变化不是内容增长：收起/展开侧栏、拖宽右侧面板都会在过渡动画里逐帧改列宽。
+      // 这种帧里吸底会写 scrollTop 再派发 scroll 事件，把 scroll 处理里的读尺寸带进来，
+      // 整棵消息树都跟着重排一次（长会话实测把动画帧耗时放大 2~3 倍）。只记住新宽度、不跟随：
+      // 变宽时浏览器会把 scrollTop 钳到新的最大值，本来就还在底部；变窄后差的那几行
+      // 由下一次内容增长或用户滚动收敛，不值得逐帧付重排代价。
+      if (el.clientWidth !== lastClientWidth) {
+        lastClientWidth = el.clientWidth;
+        return;
+      }
       if (shouldAutoScroll.value && !isSmoothScrolling) {
         performScrollToBottom('auto');
       } else {
