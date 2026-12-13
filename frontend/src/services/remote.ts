@@ -24,6 +24,8 @@ export interface RemoteDevice {
   name: string;
   /** DESKTOP / MOBILE。 */
   kind: string;
+  /** 设备公钥指纹（`SHA256:...`）；旧台账行为空。 */
+  fingerprint?: string | null;
   createdAt: string;
 }
 
@@ -38,7 +40,7 @@ export const RemoteAccessAPI = {
     return http.get<unknown, Result<RemoteDevice[]>>('/remote/pairing/devices');
   },
 
-  /** 撤销设备：删掉台账行，该设备已签发的 token 立刻失效。 */
+  /** 撤销设备：删掉台账行，该设备已签发的令牌立刻失效。不能撤销当前设备。 */
   revoke(deviceId: string): Promise<Result<void>> {
     return http.delete<unknown, Result<void>>(
       `/remote/pairing/devices/${encodeURIComponent(deviceId)}`);

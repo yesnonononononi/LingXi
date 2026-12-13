@@ -5,148 +5,81 @@ import com.summit.dp.remote.domain.model.RemoteDeviceKind;
 import com.summit.dp.remote.domain.repo.RemoteDeviceRepository;
 import com.summit.dp.shared.exception.ClientException;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Optional;
 
 /**
- * 远程接入的设备台账与配对流程。
+ * 设备台账。
  *
- * <p>配对是一次性凭证交换：桌面端生成 6 位码（5 分钟有效、单次消费），手机端提交码与设备名换 token。
- * 兑换接口是全链路唯一的匿名入口，因此必须自带失败限流 —— 否则 6 位数字可以在有效期内被穷举。</p>
+ * <p>这张表只回答一个问题：<b>这个设备标识还有没有访问资格</b>。撤销就是删行，
+ * 该设备手上已经签出的 token 立刻失效，不需要换签署密钥，也不需要黑名单。</p>
  *
- * <p><b>状态归属</b>：配对码与失败窗口都在内存里，进程重启即清空（配对是一次性动作，不需要跨重启存活）；
- * 设备台账在库里，撤销后永久生效。</p>
+ * <p>设备标识由这里生成，不接受客户端自报：客户端自选标识就能撞掉别人的行，
+ * 也能在撤销后顶着同一个标识回来。</p>
  */
 @Slf4j
 @Service
 public class RemoteDeviceService {
 
-    /** 本机桌面端的固定设备标识；启动期 ensure，不允许撤销。 */
-    public static final String LOCAL_DESKTOP_ID = "local-desktop";
-
-    private static final int PAIRING_CODE_BOUND = 1_000_000;
     private static final int MAX_DEVICE_NAME_LENGTH = 32;
 
     private final SecureRandom random = new SecureRandom();
-
     private final RemoteDeviceRepository repository;
-    private final RemoteTokenService tokenService;
-    private final RemoteAccessProperties properties;
 
-    /** 未兑现已发出的配对码：码 → 过期时刻。 */
-    private final Map<String, Instant> pairingCodes = new ConcurrentHashMap<>();
-    /** 匿名兑换接口的失败窗口：来源地址 → 失败计数与锁定截止。 */
-    private final Map<String, Attempt> attempts = new ConcurrentHashMap<>();
-
-    public RemoteDeviceService(RemoteDeviceRepository repository, RemoteTokenService tokenService,
-                               RemoteAccessProperties properties) {
+    public RemoteDeviceService(RemoteDeviceRepository repository) {
         this.repository = repository;
-        this.tokenService = tokenService;
-        this.properties = properties;
     }
 
     /**
-     * 保证本机桌面端占一行。
+     * 登记一台新设备。
      *
-     * <p>为什么本机也要登记：鉴权不按来源地址豁免，桌面端只是「另一个已登记设备」。
-     * 行是幂等补齐的 —— 若被外部手段删掉，下次启动自动重建，不会把桌面端锁在门外。</p>
-     *
-     * <p><b>不能在 {@code @PostConstruct} 里调</b>：建库是优先级最高的 ApplicationRunner，
-     * 控制器的依赖初始化早于它，那时表还不存在（实测报 {@code Table "REMOTE_DEVICE" not found}）。</p>
+     * @throws ClientException 同一把公钥已经登记过
      */
-    public RemoteDevice ensureLocalDesktop() {
-        return repository.findById(LOCAL_DESKTOP_ID)
-                .orElseGet(() -> {
-                    RemoteDevice desktop = new RemoteDevice(LOCAL_DESKTOP_ID, "本机桌面端",
-                            RemoteDeviceKind.DESKTOP, Instant.now());
-                    repository.save(desktop);
-                    log.info("远程接入：已登记本机桌面端设备台账");
-                    return desktop;
-                });
+    public RemoteDevice register(String name, RemoteDeviceKind kind, String publicKey, String fingerprint) {
+        RemoteDevice device = new RemoteDevice(nextDeviceId(kind), name, kind, publicKey, fingerprint, Instant.now());
+        try {
+            repository.save(device);
+        } catch (DuplicateKeyException e) {
+            throw new ClientException("这把设备密钥已经登记过，请直接连接");
+        }
+        log.info("远程接入：设备已登记 deviceId={} name={} kind={} fingerprint={}",
+                device.deviceId(), name, kind, fingerprint);
+        return device;
     }
 
-    /** 为本机桌面端签发访问凭证；调用方负责把它交付给渲染层。 */
-    public String issueLocalDesktopToken() {
-        return tokenService.issue(ensureLocalDesktop());
+    public Optional<RemoteDevice> find(String deviceId) {
+        return deviceId == null || deviceId.isBlank() ? Optional.empty() : repository.findById(deviceId);
     }
 
-    /** 生成一次性配对码。 */
-    public PairingCode issuePairingCode() {
-        purgeExpiredCodes();
-        while (true) {
-            String code = String.format("%06d", random.nextInt(PAIRING_CODE_BOUND));
-            Instant expiresAt = Instant.now().plusSeconds(properties.pairingCodeTtlSeconds());
-            if (pairingCodes.putIfAbsent(code, expiresAt) == null) {
-                return new PairingCode(code, expiresAt);
-            }
-        }
-    }
-
-    /**
-     * 用配对码兑换 token。
-     *
-     * @param clientAddress 来源地址，仅用于失败限流
-     * @param code          6 位配对码
-     * @param deviceName    设备展示名
-     * @throws ClientException 码无效、已过期、被锁定或设备名不合法
-     */
-    public PairResult exchange(String clientAddress, String code, String deviceName) {
-        purgeExpiredCodes();
-        Instant now = Instant.now();
-        Attempt current = attempts.get(clientAddress);
-        if (current != null && current.lockedUntil() != null && current.lockedUntil().isAfter(now)) {
-            throw new ClientException("配对失败次数过多，请 "
-                    + Math.max(1, (current.lockedUntil().getEpochSecond() - now.getEpochSecond()) / 60 + 1)
-                    + " 分钟后再试");
-        }
-
-        String name = normalizeDeviceName(deviceName);
-        if (name == null) {
-            throw new ClientException("设备名不能为空，且不超过 " + MAX_DEVICE_NAME_LENGTH + " 个字符");
-        }
-
-        // 单次消费：无论后面是否成功，码都作废，避免一次配对码被复用。
-        Instant expiresAt = code == null ? null : pairingCodes.remove(code);
-        if (expiresAt == null || expiresAt.isBefore(now)) {
-            recordFailure(clientAddress, now);
-            throw new ClientException("配对码无效或已过期，请在电脑端重新生成");
-        }
-
-        attempts.remove(clientAddress);
-        RemoteDevice device = new RemoteDevice(nextDeviceId(), name, RemoteDeviceKind.MOBILE, now);
-        repository.save(device);
-        log.info("远程接入：设备已配对 deviceId={} name={} from={}", device.deviceId(), name, clientAddress);
-        return new PairResult(device.deviceId(), device.name(), device.kind().name(), tokenService.issue(device));
-    }
-
-    /** 台账里的全部设备，桌面端在前。 */
+    /** 台账里的全部设备：先按类型（桌面端在前），同类型按登记时刻。 */
     public List<RemoteDevice> devices() {
         List<RemoteDevice> result = new ArrayList<>(repository.findAll());
-        result.sort((left, right) -> {
-            boolean leftLocal = LOCAL_DESKTOP_ID.equals(left.deviceId());
-            boolean rightLocal = LOCAL_DESKTOP_ID.equals(right.deviceId());
-            if (leftLocal != rightLocal) {
-                return leftLocal ? -1 : 1;
-            }
-            return left.createdAt().compareTo(right.createdAt());
-        });
+        result.sort(Comparator.comparing((RemoteDevice device) -> device.kind() != RemoteDeviceKind.DESKTOP)
+                .thenComparing(RemoteDevice::createdAt));
         return result;
+    }
+
+    /** 台账里是否已有桌面端；决定启动期要不要重新下发接入码。 */
+    public boolean hasDesktop() {
+        return repository.findAll().stream().anyMatch(device -> device.kind() == RemoteDeviceKind.DESKTOP);
     }
 
     /**
      * 撤销设备：删掉台账行，该设备已签发的 token 立刻作废。
      *
-     * @throws ClientException 撤销本机桌面端时拒绝（否则桌面端下次请求即 401，且没有界面可以自救）
+     * @param callerDeviceId 当前请求所属设备，用于拒绝「撤销自己」
+     * @throws ClientException 撤销的是当前设备，或设备不存在
      */
-    public void revoke(String deviceId) {
-        if (LOCAL_DESKTOP_ID.equals(deviceId)) {
-            throw new ClientException("本机桌面端不可撤销：撤销后桌面端会立即失去访问资格");
+    public void revoke(String deviceId, String callerDeviceId) {
+        if (deviceId != null && deviceId.equals(callerDeviceId)) {
+            throw new ClientException("不能撤销当前正在使用的设备：撤销后本客户端会立即失去访问资格");
         }
         if (repository.findById(deviceId).isEmpty()) {
             throw new ClientException("设备不存在或已被撤销");
@@ -155,27 +88,8 @@ public class RemoteDeviceService {
         log.info("远程接入：设备已撤销 deviceId={}", deviceId);
     }
 
-    private void purgeExpiredCodes() {
-        Instant now = Instant.now();
-        pairingCodes.entrySet().removeIf(entry -> entry.getValue().isBefore(now));
-    }
-
-    private void recordFailure(String clientAddress, Instant now) {
-        attempts.compute(clientAddress, (key, previous) -> {
-            int failures = (previous == null ? 0 : previous.failures()) + 1;
-            if (failures >= properties.pairingMaxFailures()) {
-                return new Attempt(0, now.plus(properties.pairingLockDuration()));
-            }
-            return new Attempt(failures, previous == null ? null : previous.lockedUntil());
-        });
-    }
-
-    private String nextDeviceId() {
-        return "mobile-" + Long.toHexString(random.nextLong() & Long.MAX_VALUE);
-    }
-
     /** 去掉首尾空白与控制字符；空或超长返回 null。 */
-    private String normalizeDeviceName(String raw) {
+    static String normalizeName(String raw) {
         if (raw == null) {
             return null;
         }
@@ -186,27 +100,8 @@ public class RemoteDeviceService {
         return cleaned;
     }
 
-    /**
-     * 一次配对码。
-     *
-     * @param code      6 位数字
-     * @param expiresAt 过期时刻
-     */
-    public record PairingCode(String code, Instant expiresAt) {
-    }
-
-    /**
-     * 配对成功的结果。
-     *
-     * @param deviceId 设备标识
-     * @param name     设备展示名
-     * @param kind     设备类型
-     * @param token    后续请求要带在 {@code Authorization: Bearer} 里的凭证
-     */
-    public record PairResult(String deviceId, String name, String kind, String token) {
-    }
-
-    /** 来源地址的失败窗口；{@code lockedUntil} 为 null 表示尚未锁定。 */
-    private record Attempt(int failures, Instant lockedUntil) {
+    private String nextDeviceId(RemoteDeviceKind kind) {
+        String prefix = kind == RemoteDeviceKind.DESKTOP ? "desktop-" : "mobile-";
+        return prefix + Long.toHexString(random.nextLong() & Long.MAX_VALUE);
     }
 }

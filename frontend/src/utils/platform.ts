@@ -164,16 +164,54 @@ export interface ElectronShortcutsAPI {
   onTriggered: (callback: (actionId: string) => void) => () => void;
 }
 
+/**
+ * 主进程记着的一台后端（相当于 ssh config 里的一段 Host）。
+ *
+ * <p>按 instanceId 索引而不是按地址：地址会变，一变按地址存的凭证就全失联。
+ * fingerprint 是后端签署密钥指纹，相当于 known_hosts 里的那一行。</p>
+ */
+export interface RemoteBackendEntry {
+  baseUrl: string;
+  alias: string;
+  instanceId: string;
+  fingerprint: string;
+  deviceId: string;
+  deviceName: string;
+  /** DESKTOP / MOBILE */
+  kind: string;
+  deviceFingerprint?: string;
+  addedAt?: string;
+  /** 此刻手上是否有可用凭证。 */
+  hasToken?: boolean;
+}
+
+/** 用一次性接入码接入一台后端的请求。 */
+export interface RemoteBootstrapRequest {
+  baseUrl: string;
+  code: string;
+  deviceName?: string;
+  /** DESKTOP / MOBILE，缺省 DESKTOP */
+  kind?: string;
+}
+
 export interface ElectronAPI {
 
   /** 选中的本地文件 → 磁盘绝对路径（Electron 32+ 已无 `File.path`）。 */
   pathForFile?: (file: File) => string;
   /**
-   * 本机远程接入凭证（Bearer token）。
+   * 远程接入凭证（Bearer token），按后端地址取。
    *
-   * <p>null 表示凭证尚未就绪（后端未起或状态目录不一致），不是「没有权限」。</p>
+   * <p>null 表示这台后端尚未接入或凭证已过期，不是「没有权限」。</p>
    */
-  authToken?: () => Promise<string | null>;
+  authToken?: (baseUrl: string) => Promise<string | null>;
+  /** 强制重新握手换一张凭证；未接入时抛错（code 为 NOT_PAIRED / IDENTITY_CHANGED 等）。 */
+  renewRemoteToken?: (baseUrl: string) => Promise<string | null>;
+  /** 已知后端清单。 */
+  listRemoteBackends?: () => Promise<RemoteBackendEntry[]>;
+  /** 用一次性接入码接入一台后端。 */
+  bootstrapRemote?: (request: RemoteBootstrapRequest) => Promise<RemoteBackendEntry>;
+  /** 删掉一台后端的记录与凭证。 */
+  removeRemoteBackend?: (instanceId: string) => Promise<number>;
   previewFile?: (request: FilePreviewIpcRequest) => Promise<NativeFileResult<FilePreviewPayload>>;
   openFile?: (request: FilePreviewIpcRequest) => Promise<NativeFileResult<void>>;
   revealFile?: (request: RevealFileRequest) => Promise<NativeFileResult<void>>;

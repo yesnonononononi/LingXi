@@ -7,6 +7,8 @@
  * <p>只缓存**成功读到**的结果：读失败不写缓存，否则后端晚于前端就绪时会被永久钉在「没有凭证」状态，
  * 只能重启应用才能恢复。</p>
  *
+ * <p>凭证按当前后端地址取：桌面端可能同时记着多台后端（本机与云端沙箱），每台的凭证互不通用。</p>
+ *
  * <p>缓存放在响应式容器里而不是普通变量：媒体地址（{@code <img src>}）只能把凭证写进查询串，
  * 凭证一旦换掉，已经渲染的图必须跟着换地址重取 —— 否则换密钥后整屏图裂，要刷新页面才恢复。</p>
  */
@@ -16,6 +18,8 @@ import {getApiBaseUrl, resolveApiUrl} from './apiConfig';
 
 const token = shallowRef<string | null>(null);
 let pending: Promise<string | null> | null = null;
+/** 首次启动只尝试自举一次：失败后交给 401 分支，不在每个请求上反复发握手。 */
+let bootstrapAttempted = false;
 
 /** 已经拿到手的凭证（同步取值，供构造请求头时使用）；未就绪返回空串。 */
 export function peekApiToken(): string {
@@ -34,10 +38,21 @@ export function loadApiToken(): Promise<string | null> {
   if (!api?.authToken) {
     return Promise.resolve(null);
   }
-  pending = Promise.resolve(api.authToken())
-    .then((value) => {
-      token.value = value ?? null;
-      return token.value;
+  pending = Promise.resolve(api.authToken(getApiBaseUrl()))
+    .then(async (value) => {
+      if (value) {
+        token.value = value;
+        return token.value;
+      }
+      // 首次启动没有凭证：本机后端可直接用状态目录里的接入码自举，
+      // 远端后端会在此抛错（尚未接入），等待用户填写接入码。
+      if (!bootstrapAttempted && api.renewRemoteToken) {
+        bootstrapAttempted = true;
+        token.value = (await api.renewRemoteToken(getApiBaseUrl()).catch(() => null)) ?? null;
+        return token.value;
+      }
+      token.value = null;
+      return null;
     })
     .catch(() => null)
     .finally(() => {
@@ -81,8 +96,9 @@ export function resetApiToken(): void {
 /**
  * 401 之后的凭证换新。
  *
- * <p>后端重建了密钥时旧凭证全线失效，重取一次就能自愈；凭证没变说明这台设备本来就没有有效凭证
- * （尚未配对、设备已被撤销），此时重放只会再收一张 401。</p>
+ * <p>凭证有短期有效期，过期后必须重新握手：主进程核对后端指纹、领一次性挑战串、用设备私钥签名，
+ * 换回一张新凭证。凭证没变说明这台后端本来就没接入过（或者设备已在后端被撤销），
+ * 此时重放只会再收一张 401。</p>
  *
  * <p>本函数是 axios 与原生 fetch 两条通道共用的唯一判据：<b>要不要重放由它说了算</b>，
  * 通道各自只负责「拿新头重发一次」，不另立条件。</p>
@@ -92,6 +108,11 @@ export function resetApiToken(): void {
 export async function refreshApiToken(): Promise<boolean> {
   const previous = token.value;
   resetApiToken();
+  const api = typeof window === 'undefined' ? undefined : window.electronAPI;
+  if (api?.renewRemoteToken) {
+    // 握手失败（未接入、后端身份变化、后端不可达）不改变结果：调用方按既有的 401 分支处理。
+    await api.renewRemoteToken(getApiBaseUrl()).catch(() => null);
+  }
   const fresh = await loadApiToken();
   return Boolean(fresh) && fresh !== previous;
 }

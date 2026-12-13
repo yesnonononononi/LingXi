@@ -29,6 +29,9 @@ public class RemoteCredentialResolver {
     /** 媒体地址无法带请求头，查询参数是浏览器语义下唯一的传递方式。 */
     public static final String ACCESS_TOKEN_PARAM = "access_token";
 
+    /** 鉴权通过后写入请求属性的设备标识；供控制器判断「这次请求是谁发的」。 */
+    public static final String DEVICE_ID_ATTRIBUTE = "lingxi.remote.deviceId";
+
     private final RemoteTokenService tokenService;
     private final RemoteDeviceRepository deviceRepository;
 

@@ -26,6 +26,8 @@ public class RemoteDeviceRepositoryImpl extends AbstractRepository<RemoteDevice,
                 .deviceId(entity.deviceId())
                 .name(entity.name())
                 .kind(entity.kind().name())
+                .publicKey(entity.publicKey())
+                .fingerprint(entity.fingerprint())
                 .createdAt(entity.createdAt())
                 .build();
     }
@@ -33,7 +35,7 @@ public class RemoteDeviceRepositoryImpl extends AbstractRepository<RemoteDevice,
     @Override
     protected RemoteDevice toModel(RemoteDevicePO po) {
         return new RemoteDevice(po.getDeviceId(), po.getName(),
-                RemoteDeviceKind.valueOf(po.getKind()), po.getCreatedAt());
+                RemoteDeviceKind.valueOf(po.getKind()), po.getPublicKey(), po.getFingerprint(), po.getCreatedAt());
     }
 
     @Override

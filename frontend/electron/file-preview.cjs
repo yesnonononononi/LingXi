@@ -96,8 +96,11 @@ function sanitizeAttachmentFileName(rawName, fallbackExtension = '') {
 
 /**
  * 拉取会话附件字节落到本机临时目录，并交给系统默认程序打开（高危脚本扩展名降级到目录定位）。
+ *
+ * <p>凭证由调用方按 base 现取（{@code getAuthToken(base)}）：同一台桌面端可能同时连着多台后端，
+ * 每台的凭证互不通用。</p>
  */
-async function openSessionAttachment(request, getAuthToken = readDesktopAuthToken, deps = {}) {
+async function openSessionAttachment(request, getAuthToken = null, deps = {}) {
   const base = resolveLocalBase(request?.baseUrl);
   const sessionId = resolveId(request?.sessionId);
   const attachmentId = String(request?.attachmentId ?? '').trim().toLowerCase();
@@ -111,7 +114,7 @@ async function openSessionAttachment(request, getAuthToken = readDesktopAuthToke
     throw new Error('系统打开能力不可用');
   }
 
-  const token = typeof getAuthToken === 'function' ? await getAuthToken() : null;
+  const token = typeof getAuthToken === 'function' ? await getAuthToken(base) : null;
   const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
   const response = await fetchImpl(`${base}/session/${sessionId}/attachments/${attachmentId}`, {
     signal: AbortSignal.timeout(15000),
@@ -172,22 +175,8 @@ function resolveLocalBase(value) {
   return url.origin;
 }
 
-/**
- * 读取本机桌面端的 Bearer 凭证。
- *
- * <p>不在内存长期缓存：后端重建密钥或重启时会重写该文件，每次请求现读即可即时自愈。</p>
- */
-function readDesktopAuthToken(homeDir = os.homedir()) {
-  const tokenFile = path.join(homeDir, '.lingxi', 'remote', 'desktop-token');
-  try {
-    return fs.readFileSync(tokenFile, 'utf8').trim() || null;
-  } catch {
-    return null;
-  }
-}
-
-async function fetchData(base, endpoint, getAuthToken = readDesktopAuthToken) {
-  const token = typeof getAuthToken === 'function' ? await getAuthToken() : null;
+async function fetchData(base, endpoint, getAuthToken = null) {
+  const token = typeof getAuthToken === 'function' ? await getAuthToken(base) : null;
   const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
   const response = await fetch(base + endpoint, {
     signal: AbortSignal.timeout(5000),
@@ -744,4 +733,4 @@ function registerFilePreview({ ipcMain, shell, getWindow, getAuthToken }) {
   return () => [...watches.keys()].forEach(closeWatch);
 }
 
-module.exports = { registerFilePreview, readDesktopAuthToken, writeDesignDocument, DESIGN_PATH_PATTERN, resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, readImagePreview, imageMimeForPreview, readWorkspaceAttachment, readWorkspaceImage, openSessionAttachment, sanitizeAttachmentFileName, resolveLocalBase, listWorkspaceDirectory, searchWorkspaceFiles, paginateDirectory, walkWorkspace, clearWorkspaceRootCache, IGNORED_NAMES, MAX_BYTES, MENTION_ATTACHMENT_MAX_BYTES, MENTION_IMAGE_MAX_BYTES, PREVIEW_IMAGE_MIME_BY_EXT, PREVIEW_IMAGE_MAX_BYTES, OPEN_SAFE_EXTENSIONS, ATTACHMENT_OPEN_SAFE_EXTENSIONS };
+module.exports = { registerFilePreview, writeDesignDocument, DESIGN_PATH_PATTERN, resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, readImagePreview, imageMimeForPreview, readWorkspaceAttachment, readWorkspaceImage, openSessionAttachment, sanitizeAttachmentFileName, resolveLocalBase, listWorkspaceDirectory, searchWorkspaceFiles, paginateDirectory, walkWorkspace, clearWorkspaceRootCache, IGNORED_NAMES, MAX_BYTES, MENTION_ATTACHMENT_MAX_BYTES, MENTION_IMAGE_MAX_BYTES, PREVIEW_IMAGE_MIME_BY_EXT, PREVIEW_IMAGE_MAX_BYTES, OPEN_SAFE_EXTENSIONS, ATTACHMENT_OPEN_SAFE_EXTENSIONS };

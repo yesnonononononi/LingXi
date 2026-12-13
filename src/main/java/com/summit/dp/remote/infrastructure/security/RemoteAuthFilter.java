@@ -1,6 +1,7 @@
 package com.summit.dp.remote.infrastructure.security;
 
 import com.summit.dp.remote.application.RemoteCredentialResolver;
+import com.summit.dp.remote.application.RemoteToken;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -18,7 +19,11 @@ import java.util.Set;
  *
  * <p><b>为什么按来源地址开豁免是错的</b>：本机 CORS 全开，任何网页里的 JS 都能向 127.0.0.1
  * 发请求并读到响应。只要给回环地址免鉴权，网页就等于拿到了 agent 的完整控制权。
- * 因此回环与局域网走同一套校验，桌面端作为「已登记设备」拿自己的 token。</p>
+ * 因此回环与局域网、本机与远端走同一套校验，没有例外身份。</p>
+ *
+ * <p><b>匿名端点只有「还没有凭证的人才需要的那几个」</b>：取后端身份、用接入码接入、
+ * 领挑战串、用签名换 token。它们本身构成不了访问，接入码是一次性的、挑战串也是。
+ * 把它们挡在鉴权之外不是豁免，而是先有鸡还是先有蛋的唯一解法。</p>
  *
  * <p><b>判据本身不在这里</b>：提取凭证、验签、回查设备台账都由 {@link RemoteCredentialResolver}
  * 完成（WS 握手走同一份实现）。本过滤器只负责「哪些路径可以匿名」和「拒绝时怎么响应」。</p>
@@ -26,7 +31,7 @@ import java.util.Set;
  * <p>异步请求（SSE）只在此处校验一次：{@code OncePerRequestFilter} 的 async/error 派发默认不再过滤，
  * 而事件流的前提正是首个请求已通过鉴权。</p>
  *
- * <p><b>插拔</b>：{@code lingxi.remote.enabled=false} 时本过滤器整个不装配（连同凭证发布），
+ * <p><b>插拔</b>：{@code lingxi.remote.enabled=false} 时本过滤器整个不装配（连同接入码发布），
  * 等价于移除接入层，而不是「装了但放行」。</p>
  */
 @Slf4j
@@ -37,16 +42,20 @@ public class RemoteAuthFilter extends OncePerRequestFilter {
      *
      * <p>必须晚于 CORS：拒绝时本过滤器直接写 401 并结束链路，CORS 若排在后面，
      * 那个 401 就不带跨域头，浏览器不会把状态码暴露给页面，客户端只能看到"连不上"，
-     * 401 自愈与重新配对提示全部失效。顺序写在这里而不是依赖默认值，是为了让这条约束在代码里可见。</p>
+     * 401 自愈与重新接入提示全部失效。顺序写在这里而不是依赖默认值，是为了让这条约束在代码里可见。</p>
      */
     public static final int FILTER_ORDER = Ordered.HIGHEST_PRECEDENCE + 10;
 
     private static final String AUTHORIZATION = "Authorization";
 
-    /** 全链路唯一的匿名端点：手机还没有 token，只能靠一次性配对码换。 */
-    private static final Set<String> ANONYMOUS_PATHS = Set.of("/remote/pairing/exchange");
+    /** 全链路唯一的匿名端点集合：它们是建立凭证的入口，本身不构成访问。 */
+    private static final Set<String> ANONYMOUS_PATHS = Set.of(
+            "/remote/identity",
+            "/remote/bootstrap",
+            "/remote/auth/challenge",
+            "/remote/auth/token");
 
-    private static final String UNAUTHORIZED_BODY = "{\"code\":401,\"errMsg\":\"设备未授权，请重新配对\"}";
+    private static final String UNAUTHORIZED_BODY = "{\"code\":401,\"errMsg\":\"设备未授权，请重新接入\"}";
 
     private final RemoteCredentialResolver credentials;
 
@@ -63,10 +72,13 @@ public class RemoteAuthFilter extends OncePerRequestFilter {
             return;
         }
 
-        if (credentials.resolve(request.getHeader(AUTHORIZATION), queryToken(request)) == null) {
+        RemoteToken token = credentials.resolve(request.getHeader(AUTHORIZATION), queryToken(request));
+        if (token == null) {
             reject(response);
             return;
         }
+        // 控制器据此判断「这次请求是谁发的」，用于拒绝撤销当前设备这类自伤操作。
+        request.setAttribute(RemoteCredentialResolver.DEVICE_ID_ATTRIBUTE, token.deviceId());
         chain.doFilter(request, response);
     }
 

@@ -18,6 +18,7 @@ const { registerImageActions } = require('./image-actions.cjs');
 const { registerPluginShortcuts } = require('./plugin-shortcuts.cjs');
 const { registerNotificationWindow, normalizePayload } = require('./notification-window.cjs');
 const { resolveUserDataDir } = require('./user-data-dir.cjs');
+const { createRemoteIdentity } = require('./remote-identity.cjs');
 
 const { createUpdater } = require('./updater.cjs');
 
@@ -44,6 +45,16 @@ app.setPath('userData', resolveUserDataDir({
   isPackaged: app.isPackaged,
 }));
 
+/**
+ * 远程接入身份：设备私钥、已知后端清单与每后端凭证，统一落在 userData 下。
+ *
+ * <p>主进程独占这份状态，渲染层只能通过 IPC 间接拿到某台后端的凭证 ——
+ * 私钥永远不出主进程，也就不会被页面里渲染的任何内容读到。</p>
+ */
+const remoteIdentity = createRemoteIdentity({
+  dir: path.join(app.getPath('userData'), 'remote-identity'),
+});
+
 // 同一版本只保留一个窗口；开发与安装版各有自己的 userData 和锁。
 // 必须在 whenReady 之前调用，否则拿不到锁的进程窗口已经建出来了。
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
@@ -67,7 +78,7 @@ const closeFilePreviews = registerFilePreview({
   ipcMain,
   shell,
   getWindow: () => mainWindow,
-  getAuthToken: readDesktopAuthToken,
+  getAuthToken: (baseUrl) => remoteIdentity.tokenFor(baseUrl),
 });
 /** 插件系统级快捷键：应用失焦时也要能触发插件动作。 */
 registerPluginShortcuts({ ipcMain, app, globalShortcut, getWindow: () => mainWindow });
@@ -761,27 +772,40 @@ ipcMain.handle('dialog:select-directory', async (event) => {
 });
 
 /**
- * 远程接入：本机桌面端的 Bearer 凭证。
+ * 远程接入：设备接入与凭证取用。
  *
- * <p>后端不接受「来源是回环就免鉴权」，桌面端与手机走同一套校验，因此桌面端也必须带 token。
- * 凭证由后端启动时签好并落到 `~/.lingxi/remote/desktop-token`（后端 `lingxi.remote.state-directory`
- * 的缺省位置），主进程只读不写。</p>
+ * <p>凭证按后端地址取：每台后端一份，互不混用。桌面端与手机走同一套判据——
+ * 都是「用接入码登记一把公钥，之后用私钥换短期凭证」，没有哪台设备因为跑在本机就免于鉴权。</p>
  *
- * <p>读不到返回 null：渲染层据此给出「本地凭证未就绪」的明确提示，
- * 而不是拿空 token 去反复撞 401，把「后端没起好」误报成「没有权限」。</p>
+ * <p>取不到时返回 null，而不是拿空 token 去反复撞 401：渲染层据此提示「尚未接入」或「后端未起」。</p>
  */
-function readDesktopAuthToken() {
-  const tokenFile = path.join(app.getPath('home'), '.lingxi', 'remote', 'desktop-token');
+ipcMain.handle('remote:auth-token', (event, baseUrl) => {
+  if (!assertTrustedSender(event)) return null;
   try {
-    return fs.readFileSync(tokenFile, 'utf8').trim() || null;
+    return remoteIdentity.tokenFor(baseUrl);
   } catch {
     return null;
   }
-}
+});
 
-ipcMain.handle('remote:auth-token', (event) => {
+ipcMain.handle('remote:auth-renew', async (event, baseUrl) => {
   if (!assertTrustedSender(event)) return null;
-  return readDesktopAuthToken();
+  return remoteIdentity.ensureToken(baseUrl);
+});
+
+ipcMain.handle('remote:backends', (event) => {
+  if (!assertTrustedSender(event)) return [];
+  return remoteIdentity.list();
+});
+
+ipcMain.handle('remote:bootstrap', async (event, request) => {
+  if (!assertTrustedSender(event)) throw new Error('调用方不可信');
+  return remoteIdentity.bootstrap(request || {});
+});
+
+ipcMain.handle('remote:backends-remove', (event, instanceId) => {
+  if (!assertTrustedSender(event)) return 0;
+  return remoteIdentity.remove(instanceId);
 });
 
 // IPC 处理器：推送一条任务通知（自绘云母卡片，失败时退回系统原生横幅）

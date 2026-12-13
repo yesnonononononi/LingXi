@@ -2,6 +2,7 @@ package com.summit.dp.remote.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.dp.remote.domain.model.RemoteDevice;
+import com.summit.dp.remote.domain.model.RemoteDeviceKind;
 import com.summit.dp.remote.domain.repo.RemoteDeviceRepository;
 import com.summit.dp.shared.exception.ClientException;
 import org.junit.jupiter.api.BeforeEach;
@@ -9,8 +10,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.Signature;
 import java.time.Duration;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,14 +26,17 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * 远程接入的鉴权契约。
+ * 远程接入的信任契约。
  *
- * <p>这些行为以往只有注释承诺，没有任何自动化证据。本测试守四条最容易在重构里被悄悄破坏的承诺：
- * ① 配对码单次消费；② 同来源连续失败会被锁定；③ 撤销设备后已签发的 token 立刻失效；
- * ④ 密钥重建后旧 token 全部失效。</p>
+ * <p>模型参照 SSH：设备自持私钥，服务器只存公钥；首次接入靠一次性接入码；
+ * 之后每次换令牌都对一次性挑战串签名；后端身份由签署密钥指纹固定。</p>
  *
- * <p>用真实的 {@link RemoteSecretStore}（落盘到临时目录）而不是打桩：密钥的加载、重建与
- * 失效传播本身就是被测行为的一部分，桩掉它等于把最需要验证的那段逻辑排除在外。</p>
+ * <p>这些行为只靠注释承诺的话，任何一次重构都能悄悄丢掉其中一条且不报错。因此这里守的是
+ * 六条<b>一旦破了就等于鉴权失效</b>的承诺：接入码单次消费、失败锁定、撤销立即生效、
+ * 签署密钥重建后旧令牌全失效、挑战串不可重放、跨后端令牌不互认。</p>
+ *
+ * <p>用真实的 {@link RemoteSigningKeyStore}（落盘到临时目录）而不是打桩：密钥的加载、
+ * 重建与失效传播本身就是被测行为。</p>
  */
 class RemoteAccessContractTest {
 
@@ -37,32 +47,40 @@ class RemoteAccessContractTest {
 
     private InMemoryDeviceRepository repository;
     private RemoteAccessProperties properties;
-    private RemoteSecretStore secretStore;
+    private RemoteSigningKeyStore signingKeys;
     private RemoteTokenService tokenService;
-    private RemoteDeviceService deviceService;
+    private RemoteBootstrapCodes codes;
+    private RemoteBootstrapService bootstrap;
     private RemoteCredentialResolver credentials;
 
     @BeforeEach
     void setUp() {
         repository = new InMemoryDeviceRepository();
-        properties = new RemoteAccessProperties(true, stateDirectory, 365, 300, 3, Duration.ofMinutes(5));
-        secretStore = new RemoteSecretStore(properties, new ObjectMapper());
-        tokenService = new RemoteTokenService(secretStore, properties);
-        deviceService = new RemoteDeviceService(repository, tokenService, properties);
+        properties = new RemoteAccessProperties(true, stateDirectory, Duration.ofDays(1), 300, 60, 3,
+                Duration.ofMinutes(5));
+        signingKeys = new RemoteSigningKeyStore(properties, new ObjectMapper());
+        RemoteInstance instance = new RemoteInstance(properties, new ObjectMapper());
+        tokenService = new RemoteTokenService(signingKeys, instance, properties);
+        RemoteDeviceService deviceService = new RemoteDeviceService(repository);
+        codes = new RemoteBootstrapCodes(properties);
+        bootstrap = new RemoteBootstrapService(deviceService, codes, new RemoteChallengeService(properties),
+                tokenService, instance, signingKeys, new RemoteAttemptLimiter(properties));
         credentials = new RemoteCredentialResolver(tokenService, repository);
     }
 
     @Test
-    @DisplayName("RA-1 配对码单次消费：同一个码第二次兑换必然失败，且不会因此产生第二台设备")
-    void pairingCodeIsConsumedOnce() {
-        String code = deviceService.issuePairingCode().code();
+    @DisplayName("RA-1 接入码单次消费：同一个码第二次接入必然失败，且不会因此多出一台设备")
+    void bootstrapCodeIsConsumedOnce() {
+        KeyPair first = ed25519();
+        String code = codes.issue().value();
 
-        RemoteDeviceService.PairResult first = deviceService.exchange(CLIENT, code, "我的手机");
-        assertNotNull(first.token(), "首次兑换必须拿到凭证");
+        RemoteBootstrapService.BootstrapResult result = bootstrap.bootstrap(CLIENT, code, "我的电脑", "DESKTOP",
+                publicKey(first));
+        assertNotNull(result.token(), "首次接入必须拿到凭证");
 
         ClientException replay = assertThrows(ClientException.class,
-                () -> deviceService.exchange(CLIENT, code, "另一台手机"));
-        assertTrue(replay.getMessage().contains("配对码"), "重放应报配对码无效，实际: " + replay.getMessage());
+                () -> bootstrap.bootstrap(CLIENT, code, "另一台电脑", "DESKTOP", publicKey(ed25519())));
+        assertTrue(replay.getMessage().contains("接入码"), "重放应报接入码无效，实际: " + replay.getMessage());
 
         assertEquals(1, repository.findAll().size(), "重放不得凭空多出一台设备");
     }
@@ -70,15 +88,14 @@ class RemoteAccessContractTest {
     @Test
     @DisplayName("RA-2 同来源连续失败达到上限即锁定，锁定期内连正确的码也拒绝")
     void repeatedFailuresLockTheSource() {
-        // 上限配成 3 次：前两次只累计，第三次触发锁定。
-        for (int i = 0; i < 2; i++) {
-            assertThrows(ClientException.class, () -> deviceService.exchange(CLIENT, "000000", "手机"));
+        for (int i = 0; i < 3; i++) {
+            assertThrows(ClientException.class,
+                    () -> bootstrap.bootstrap(CLIENT, "000000", "电脑", "DESKTOP", publicKey(ed25519())));
         }
-        assertThrows(ClientException.class, () -> deviceService.exchange(CLIENT, "000000", "手机"));
 
-        String validCode = deviceService.issuePairingCode().code();
+        String validCode = codes.issue().value();
         ClientException locked = assertThrows(ClientException.class,
-                () -> deviceService.exchange(CLIENT, validCode, "手机"));
+                () -> bootstrap.bootstrap(CLIENT, validCode, "电脑", "DESKTOP", publicKey(ed25519())));
         assertTrue(locked.getMessage().contains("分钟后再试"),
                 "锁定期间即使码有效也必须拒绝，实际: " + locked.getMessage());
     }
@@ -86,61 +103,119 @@ class RemoteAccessContractTest {
     @Test
     @DisplayName("RA-3 撤销设备后已签发的 token 立刻失效：无需换密钥，也不需要黑名单")
     void revokingDeviceInvalidatesIssuedToken() {
-        String code = deviceService.issuePairingCode().code();
-        RemoteDeviceService.PairResult pair = deviceService.exchange(CLIENT, code, "手机");
+        KeyPair pair = ed25519();
+        RemoteBootstrapService.BootstrapResult result = bootstrap(pair, "手机", "MOBILE");
 
-        assertNotNull(credentials.resolve("Bearer " + pair.token(), null), "撤销前应通过");
-        assertNotNull(credentials.resolve(null, pair.token()), "查询参数是媒体的合法来源，撤销前也应通过");
+        assertNotNull(credentials.resolve("Bearer " + result.token(), null), "撤销前应通过");
+        assertNotNull(credentials.resolve(null, result.token()), "查询参数是媒体的合法来源，撤销前也应通过");
 
-        deviceService.revoke(pair.deviceId());
+        new RemoteDeviceService(repository).revoke(result.deviceId(), "someone-else");
 
-        assertNull(credentials.resolve("Bearer " + pair.token(), null), "撤销后请求头必须失效");
-        assertNull(credentials.resolve(null, pair.token()), "撤销后查询参数同样失效");
+        assertNull(credentials.resolve("Bearer " + result.token(), null), "撤销后请求头必须失效");
+        assertNull(credentials.resolve(null, result.token()), "撤销后查询参数同样失效");
     }
 
     @Test
-    @DisplayName("RA-4 密钥重建后旧 token 全部失效，新签发的可用")
-    void rebuildingSecretInvalidatesEveryToken() {
-        String code = deviceService.issuePairingCode().code();
-        RemoteDeviceService.PairResult pair = deviceService.exchange(CLIENT, code, "手机");
-        assertNotNull(credentials.resolve("Bearer " + pair.token(), null));
+    @DisplayName("RA-4 签署密钥重建后旧 token 全部失效，且后端指纹随之变化")
+    void rebuildingSigningKeyInvalidatesEveryTokenAndChangesFingerprint() {
+        RemoteBootstrapService.BootstrapResult result = bootstrap(ed25519(), "手机", "MOBILE");
+        assertNotNull(credentials.resolve("Bearer " + result.token(), null));
+        String before = signingKeys.fingerprint();
 
-        // 模拟密钥文件被外部删除（损坏等价于同一个出口）：下一次访问重新生成。
-        Path secretFile = stateDirectory.resolve("secret.json");
-        assertTrue(secretFile.toFile().delete(), "测试准备：密钥文件应存在");
-        RemoteSecretStore rebuilt = new RemoteSecretStore(properties, new ObjectMapper());
-        RemoteTokenService rebuiltTokens = new RemoteTokenService(rebuilt, properties);
+        Path keyFile = stateDirectory.resolve("signing-key.json");
+        assertTrue(keyFile.toFile().delete(), "测试准备：签署密钥文件应存在");
+        RemoteSigningKeyStore rebuilt = new RemoteSigningKeyStore(properties, new ObjectMapper());
+        RemoteTokenService rebuiltTokens = new RemoteTokenService(rebuilt,
+                new RemoteInstance(properties, new ObjectMapper()), properties);
         RemoteCredentialResolver afterRebuild = new RemoteCredentialResolver(rebuiltTokens, repository);
 
-        assertNull(afterRebuild.resolve("Bearer " + pair.token(), null),
-                "换了密钥后，旧 token 的签名不再可信");
-
-        String fresh = rebuiltTokens.issue(repository.findById(pair.deviceId()).orElseThrow());
-        assertNotNull(afterRebuild.resolve("Bearer " + fresh, null), "新密钥签发的 token 应可用");
+        assertNull(afterRebuild.resolve("Bearer " + result.token(), null), "换了签署密钥后，旧 token 不再可信");
+        assertNotEquals(before, rebuilt.fingerprint(), "指纹必须变化，客户端据此拒绝连接");
     }
 
     @Test
-    @DisplayName("RA-5 只读端点不接受查询凭证以外的形态：非 GET 不得从查询串取凭证")
+    @DisplayName("RA-5 只认 Bearer 前缀；其他认证方案与空凭证一律不算凭证")
     void bearerParsingRejectsMalformedHeaders() {
-        String code = deviceService.issuePairingCode().code();
-        RemoteDeviceService.PairResult pair = deviceService.exchange(CLIENT, code, "手机");
+        RemoteBootstrapService.BootstrapResult result = bootstrap(ed25519(), "手机", "MOBILE");
 
-        assertNull(credentials.resolve(pair.token(), null), "缺少 Bearer 前缀的头部不算凭证");
-        assertNull(credentials.resolve("Basic " + pair.token(), null), "其他认证方案不算凭证");
+        assertNull(credentials.resolve(result.token(), null), "缺少 Bearer 前缀的头部不算凭证");
+        assertNull(credentials.resolve("Basic " + result.token(), null), "其他认证方案不算凭证");
         assertNull(credentials.resolve("Bearer ", null), "空凭证不算凭证");
         assertNull(credentials.resolve(null, "  "), "空白查询凭证不算凭证");
     }
 
     @Test
-    @DisplayName("RA-6 匿名端点之外一律需要凭证：本机桌面端也不是豁免对象")
-    void localDesktopIsNotExemptFromAuthentication() {
-        RemoteDevice desktop = deviceService.ensureLocalDesktop();
-        assertNull(credentials.resolve(null, null), "没有凭证时必须拒绝，来源地址不参与判定");
+    @DisplayName("RA-6 挑战串一次性：同一份签名重放换不到第二张令牌")
+    void challengeCannotBeReplayed() {
+        KeyPair pair = ed25519();
+        String deviceId = bootstrap(pair, "手机", "MOBILE").deviceId();
 
-        String token = deviceService.issueLocalDesktopToken();
-        assertEquals(desktop.deviceId(), credentials.resolve("Bearer " + token, null).deviceId());
-        assertThrows(ClientException.class, () -> deviceService.revoke(RemoteDeviceService.LOCAL_DESKTOP_ID),
-                "本机桌面端不可撤销，否则桌面端会立刻失去访问资格且无处自救");
+        String challenge = bootstrap.challenge(deviceId).value();
+        String signature = sign(pair, challenge);
+
+        RemoteBootstrapService.TokenResult first = bootstrap.handshake(CLIENT, deviceId, challenge, signature);
+        assertNotNull(first.token(), "首次握手应拿到令牌");
+        assertNotNull(credentials.resolve("Bearer " + first.token(), null), "新令牌应可用");
+
+        ClientException replay = assertThrows(ClientException.class,
+                () -> bootstrap.handshake(CLIENT, deviceId, challenge, signature));
+        assertTrue(replay.getMessage().contains("挑战"), "重放应报挑战失效，实际: " + replay.getMessage());
+    }
+
+    @Test
+    @DisplayName("RA-7 跨后端 token 不互认：A 签出的令牌在 B 上验不过，也无从猜出签名")
+    void tokenFromAnotherBackendIsRejected() {
+        RemoteBootstrapService.BootstrapResult result = bootstrap(ed25519(), "手机", "MOBILE");
+
+        Path otherState = stateDirectory.resolve("another-backend");
+        RemoteAccessProperties otherProperties = new RemoteAccessProperties(true, otherState,
+                Duration.ofDays(1), 300, 60, 3, Duration.ofMinutes(5));
+        RemoteTokenService otherTokens = new RemoteTokenService(
+                new RemoteSigningKeyStore(otherProperties, new ObjectMapper()),
+                new RemoteInstance(otherProperties, new ObjectMapper()), otherProperties);
+        RemoteCredentialResolver other = new RemoteCredentialResolver(otherTokens, repository);
+
+        assertNull(other.resolve("Bearer " + result.token(), null),
+                "另一台后端没有这把签署密钥，令牌必须验不过");
+    }
+
+    @Test
+    @DisplayName("RA-8 没有登记公钥的旧台账行换不到令牌：验签阶段就断了")
+    void legacyRowWithoutPublicKeyCannotHandshake() {
+        repository.save(new RemoteDevice("mobile-legacy", "旧手机", RemoteDeviceKind.MOBILE,
+                null, null, java.time.Instant.now()));
+
+        String challenge = bootstrap.challenge("mobile-legacy").value();
+        ClientException rejected = assertThrows(ClientException.class,
+                () -> bootstrap.handshake(CLIENT, "mobile-legacy", challenge, sign(ed25519(), challenge)));
+        assertTrue(rejected.getMessage().contains("重新接入"), "应提示重新接入，实际: " + rejected.getMessage());
+    }
+
+    private RemoteBootstrapService.BootstrapResult bootstrap(KeyPair pair, String name, String kind) {
+        return bootstrap.bootstrap(CLIENT, codes.issue().value(), name, kind, publicKey(pair));
+    }
+
+    private static KeyPair ed25519() {
+        try {
+            return KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        } catch (Exception e) {
+            throw new IllegalStateException("测试无法生成 Ed25519 密钥对", e);
+        }
+    }
+
+    private static String publicKey(KeyPair pair) {
+        return Base64.getEncoder().encodeToString(pair.getPublic().getEncoded());
+    }
+
+    private static String sign(KeyPair pair, String challenge) {
+        try {
+            Signature signer = Signature.getInstance("Ed25519");
+            signer.initSign(pair.getPrivate());
+            signer.update(challenge.getBytes(StandardCharsets.UTF_8));
+            return Base64.getEncoder().encodeToString(signer.sign());
+        } catch (Exception e) {
+            throw new IllegalStateException("测试无法签名", e);
+        }
     }
 
     /** 台账的内存实现：只承载本模块的判定语义，不引入数据库。 */

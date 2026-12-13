@@ -9,12 +9,20 @@ contextBridge.exposeInMainWorld('electronAPI', {
    */
   pathForFile: (file) => webUtils.getPathForFile(file),
   /**
-   * 本机远程接入凭证（Bearer token）。
+   * 远程接入凭证（Bearer token），按后端地址取。
    *
-   * <p>后端对包括回环在内的所有请求统一鉴权，凭证由后端启动时落盘，主进程只读。
-   * 返回 null 表示凭证还没就绪（后端未起或状态目录不一致），调用方必须区分这两种成因。</p>
+   * <p>同一台桌面端可以同时记着多台后端，每台一份凭证，互不混用。
+   * 返回 null 表示这台后端尚未接入或凭证已过期，调用方需区分“没接入”与“后端未起”。</p>
    */
-  authToken: () => ipcRenderer.invoke('remote:auth-token'),
+  authToken: (baseUrl) => ipcRenderer.invoke('remote:auth-token', baseUrl),
+  /** 强制重新握手换一张凭证（核对后端指纹 -> 领挑战串 -> 用私钥签名）。*/
+  renewRemoteToken: (baseUrl) => ipcRenderer.invoke('remote:auth-renew', baseUrl),
+  /** 已知后端清单（含每台是否有可用凭证）。*/
+  listRemoteBackends: () => ipcRenderer.invoke('remote:backends'),
+  /** 用一次性接入码接入一台后端。*/
+  bootstrapRemote: (request) => ipcRenderer.invoke('remote:bootstrap', request),
+  /** 删掉一台后端的记录与凭证（后端身份变化后靠它重来）。*/
+  removeRemoteBackend: (instanceId) => ipcRenderer.invoke('remote:backends-remove', instanceId),
   previewFile: (request) => ipcRenderer.invoke('file-preview:read', request),
   openFile: (request) => ipcRenderer.invoke('file-preview:open', request),
   revealFile: (request) => ipcRenderer.invoke('file-preview:reveal', request),
