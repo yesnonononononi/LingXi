@@ -542,4 +542,25 @@ class McpManagerTest {
         manager.remove(1L);
         assertEquals(McpConnectionStateVO.DISCONNECTED, manager.resolveState(1L).state());
     }
+
+    /**
+     * 连接被判死后工具定义还挂在池里，状态必须报未连接。
+     *
+     * <p>否则界面一直显示已连接、调用却统一报不可用，用户只能靠撞墙发现故障。</p>
+     */
+    @Test
+    void aGivenUpConnectionIsReportedAsDisconnected() {
+        Mcp model = model(1L, "first");
+        McpSession session = session(model, "inspect");
+        manager.register(1L);
+        assertEquals(McpConnectionStateVO.CONNECTED, manager.resolveState(1L).state());
+
+        when(session.isAvailable()).thenReturn(false);
+        assertEquals(McpConnectionStateVO.DISCONNECTED, manager.resolveState(1L).state());
+
+        // 后台探测把它拉回来之后，状态跟着回到已连接
+        when(session.isAvailable()).thenReturn(true);
+        assertEquals(McpConnectionStateVO.CONNECTED, manager.resolveState(1L).state());
+        manager.close();
+    }
 }

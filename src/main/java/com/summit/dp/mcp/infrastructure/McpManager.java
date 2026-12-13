@@ -252,6 +252,10 @@ public class McpManager implements McpConnectionRegistry, McpSessionRegistry {
     public McpConnectionStateVO resolveState(Long id) {
         PooledSession session = sessions.get(id);
         if (session != null) {
+            // 池里有对象不等于能执行：连接被判死后工具定义仍留着，此时报「已连接」会让界面与调用对不上。
+            if (!session.isAvailable()) {
+                return new McpConnectionStateVO(id, McpConnectionStateVO.DISCONNECTED, null, null, null);
+            }
             return new McpConnectionStateVO(id, McpConnectionStateVO.CONNECTED, session.tools().size(), null);
         }
         if (authorizationRequired.contains(id)) {
@@ -357,6 +361,11 @@ public class McpManager implements McpConnectionRegistry, McpSessionRegistry {
         @Override
         public void checkHealth() {
             delegate.checkHealth();
+        }
+
+        @Override
+        public boolean isAvailable() {
+            return delegate.isAvailable();
         }
 
         @Override

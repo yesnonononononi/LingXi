@@ -47,6 +47,7 @@ final class McpSessionFactoryFixture {
         when(session.type()).thenReturn(McpSessionType.REUSE);
         when(session.tools()).thenReturn(prefixedTools(serverName, remoteTools));
         when(session.serverToolNames()).thenReturn(List.of(remoteTools));
+        when(session.isAvailable()).thenReturn(true);
         return session;
     }
 
