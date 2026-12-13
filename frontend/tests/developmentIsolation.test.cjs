@@ -26,7 +26,7 @@ function loadViteConfig() {
   return module.exports.default;
 }
 
-test('开发页面忽略旧桌面地址，安装版保留默认地址和用户配置', () => {
+test('显式配置在开发页面同样生效，未配置时开发走代理、安装版回默认地址', () => {
   const source = fs.readFileSync(path.join(__dirname, '../src/utils/apiConfig.ts'), 'utf8');
   for (const development of [true, false]) {
     const code = transformSync(source, { loader: 'ts', format: 'cjs', define: {
@@ -37,13 +37,15 @@ test('开发页面忽略旧桌面地址，安装版保留默认地址和用户�
     const module = { exports: {} };
     vm.runInNewContext(code, { module, exports: module.exports, window: { electronAPI: {} },
       localStorage: { getItem: () => configured } });
-    assert.equal(module.exports.getApiBaseUrl(), development ? '' : configured);
+    // 显式保存的地址就是用户意图（开发调试常要连隧道/局域网后端），两种构建都尊重它。
+    assert.equal(module.exports.getApiBaseUrl(), configured);
     configured = '';
+    // 未配置时的默认口径：开发页面交给 Vite 代理（空相对路径），安装版直连本机 8088。
     assert.equal(module.exports.getApiBaseUrl(), development ? '' : 'http://localhost:8088');
   }
 });
 
-test('绝对路径预览在开发版走页面代理，安装版使用后端地址', () => {
+test('绝对路径预览使用生效的后端地址，未配置时开发版走页面代理', () => {
   const vue = { ...require('vue'), onBeforeUnmount: () => {} };
   const origin = 'http://127.0.0.1:59174';
   const configured = 'http://127.0.0.1:9000';
@@ -78,7 +80,8 @@ test('绝对路径预览在开发版走页面代理，安装版使用后端地�
     openFilePreview({ sessionId: '101', path: path.join(__dirname, 'first.java') });
     storedUrl = '';
     openFilePreview({ sessionId: '101', path: path.join(__dirname, 'second.java') });
-    assert.deepEqual(baseUrls, development ? [origin, origin] : [configured, 'http://localhost:8088']);
+    // 首轮：两构建都按用户配置寻址；清掉配置后回落到各自的默认口径。
+    assert.deepEqual(baseUrls, development ? [configured, origin] : [configured, 'http://localhost:8088']);
   }
 });
 

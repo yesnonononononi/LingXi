@@ -3,8 +3,8 @@
  *
  * 解决桌面客户端 (Electron) 与 Web 端在生产环境下的接口寻址问题：
  * - 桌面客户端或生产构建中没有 Vite 开发代理，需直连后端服务 (默认 http://localhost:8088)。
- * - 支持用户在通用设置中自定义后端地址 (例如连接局域网/远程服务器)。
- * - Web 开发环境未配置时仍走 Vite 代理 (空相对路径)。
+ * - 支持用户在通用设置中自定义后端地址 (例如连接局域网/远程服务器)，开发页面同样生效。
+ * - Web 开发环境未配置时才走 Vite 代理 (空相对路径)。
  */
 
 const STORAGE_KEY_API_BASE_URL = 'lingxi_api_base_url';
@@ -19,10 +19,11 @@ export function isDesktopApp(): boolean {
 export function getApiBaseUrl(): string {
   if (typeof window === 'undefined') return '';
 
-  // 开发页面走 Vite 代理，避免桌面桥接与旧 localStorage 把请求送回安装版。
-  if (typeof import.meta !== 'undefined' && import.meta.env?.DEV) return '';
-
-  // 1. 用户自定义配置优先
+  // 1. 用户自定义配置优先（开发页面同样尊重）
+  //
+  // 显式保存的地址就是用户的意图：开发调试经常要连局域网或隧道后端，此时再把请求压回
+  // Vite 代理会让设置项形同虚设。开发页面与安装版不同源，两者的 localStorage 不共享，
+  // 不存在「旧桌面地址把开发页面的请求送回安装版」这条路径。
   //
   // 只判断 `typeof window` 不够：测试 harness 与某些嵌入环境会提供 window 却没有 localStorage，
   // 那样守卫形同虚设，模块一加载就 ReferenceError（import 链经过 services/interceptor 时尤其致命）。
@@ -39,12 +40,14 @@ export function getApiBaseUrl(): string {
     return envUrl.replace(/\/+$/, '');
   }
 
-  // 3. 桌面端模式或生产静态构建：默认直连本地后端 8088
+  // 3. Web 开发环境未配置：走 Vite 代理（请求保持相对路径）
+  if (typeof import.meta !== 'undefined' && import.meta.env?.DEV) return '';
+
+  // 4. 桌面端模式或生产静态构建：默认直连本地后端 8088
   if (isDesktopApp() || (typeof import.meta !== 'undefined' && import.meta.env?.PROD)) {
     return 'http://localhost:8088';
   }
 
-  // 4. Web 开发环境：默认走 Vite 代理
   return '';
 }
 
