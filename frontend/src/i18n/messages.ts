@@ -1612,6 +1612,9 @@ export const messages: MessageSchema = {
         connectSubmit: '接入',
         connectFailed: '接入失败',
         fingerprint: '后端指纹',
+        tabBackends: '后端',
+        tabCode: '接入码',
+        tabDevices: '设备',
       },
       profile: {
         title: '用户资料',
@@ -3855,6 +3858,9 @@ export const messages: MessageSchema = {
         connectSubmit: 'Connect',
         connectFailed: 'Could not connect',
         fingerprint: 'Backend fingerprint',
+        tabBackends: 'Backends',
+        tabCode: 'Access code',
+        tabDevices: 'Devices',
       },
       profile: {
         title: 'Profile',

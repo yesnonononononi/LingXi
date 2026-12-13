@@ -2,8 +2,8 @@
 /**
  * 设置 → 远程接入。
  *
- * <p>三件事：管理本客户端记着的后端（本机与远端），把一次性接入码交给别的设备，
- * 以及管理已经登记进来的设备台账。</p>
+ * <p>三件事，按页内分栏拆开：管理本客户端记着的后端（本机与远端），把一次性接入码交给别的设备，
+ * 以及管理已经登记进来的设备台账。一屏只放一件事，标签本身就是这一块的标题。</p>
  *
  * <p>信任模型参照 SSH：每台后端有唯一实例标识与签署密钥指纹，客户端首次接入时记下来，
  * 之后指纹不符就停下来让用户确认 —— 客户端分不清「后端被重建」和「有人在链路上冒充」，
@@ -13,6 +13,7 @@
  * 界面上不需要「等待生效」这类中间态。当前设备不允许撤销，否则本客户端会立刻失去资格。</p>
  */
 import {computed, onMounted, ref} from 'vue';
+import LxInput from '../../../components/common/LxInput.vue';
 import {useI18n} from '../../../i18n';
 import {RemoteAccessAPI, type RemoteDevice, type RemotePairingCode} from '../../../services/remote';
 import {resolveUserFacingMessage} from '../../../services/interceptor';
@@ -21,6 +22,10 @@ import {resetApiToken} from '../../../utils/apiToken';
 import {isOk} from '../../../utils/api';
 import type {RemoteBackendEntry} from '../../../utils/platform';
 import type {Result} from '../../../services/types';
+
+const props = defineProps<{
+  isDark?: boolean;
+}>();
 
 const { t } = useI18n();
 
@@ -34,6 +39,30 @@ const connectError = ref('');
 const form = ref({baseUrl: '', alias: '', code: ''});
 const desktop = isDesktopApp();
 const currentBaseUrl = computed(() => getApiBaseUrl());
+
+/** 页内分栏：与「数据管理」同一套骨架，进来先看后端，需要时再切另一栏。 */
+type RemoteSection = 'backends' | 'code' | 'devices';
+const activeSection = ref<RemoteSection>('backends');
+const sections = computed<{ key: RemoteSection; label: string }[]>(() => [
+  { key: 'backends', label: t('settings.remote.tabBackends') },
+  { key: 'code', label: t('settings.remote.tabCode') },
+  { key: 'devices', label: t('settings.remote.tabDevices') },
+]);
+
+const isDark = computed(() => props.isDark === true);
+
+/** 面板样式常量：同一语义只定义一次，避免各处各写一套后漂移。 */
+const tabBtn = 'rounded-lg px-2.5 py-1 text-xs transition cursor-pointer';
+const sectionDesc = 'text-lx-fs-sm leading-relaxed text-lx-muted';
+const rowTitle = 'text-lx-fs-md font-medium text-lx-secondary';
+const rowDesc = 'mt-1 text-lx-fs-sm text-lx-muted';
+const secondaryBtn = computed(() => [
+  'shrink-0 rounded-full border px-3 py-1 text-xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
+  isDark.value
+    ? 'border-lx-border-strong text-lx-secondary hover:bg-lx-surface-hover'
+    : 'border-lx-border-strong text-lx-secondary hover:bg-lx-canvas-subtle',
+].join(' '));
+const primaryBtn = 'shrink-0 rounded-full bg-lx-accent px-3 py-1 text-xs font-medium text-lx-on-accent transition hover:bg-lx-accent-hover disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed';
 
 /**
  * 请求结论：{@code ok} 表示业务是否成功，{@code data} 是成功时的载荷。
@@ -183,159 +212,172 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="space-y-6">
-    <header>
-      <h2 class="text-sm font-semibold text-lx-primary">{{ t('settings.remote.title') }}</h2>
-      <p class="mt-1 text-xs leading-relaxed text-lx-muted">{{ t('settings.remote.description') }}</p>
-    </header>
+  <div class="text-lx-fs-md text-lx-secondary">
+    <!-- 分栏：标签即标题，一屏只放一件事 -->
+    <div role="tablist" class="flex items-center gap-1 border-b border-lx-border-faint pb-2">
+      <button
+        v-for="section in sections"
+        :key="section.key"
+        type="button"
+        role="tab"
+        :aria-selected="activeSection === section.key"
+        :data-testid="`remote-section-${section.key}`"
+        :class="[tabBtn, activeSection === section.key
+          ? 'bg-lx-surface-selected font-medium text-lx-primary'
+          : 'text-lx-muted hover:bg-lx-surface-hover hover:text-lx-secondary']"
+        @click="activeSection = section.key"
+      >
+        {{ section.label }}
+      </button>
+    </div>
+
+    <p :class="['mt-3', sectionDesc]">{{ t('settings.remote.description') }}</p>
 
     <p
       v-if="error"
-      class="rounded-lg border border-lx-border bg-lx-surface-hover px-3 py-2 text-xs text-lx-secondary"
+      class="mt-3 rounded-lg border border-lx-border-faint bg-lx-surface-hover px-3 py-2 text-lx-fs-sm text-lx-secondary"
     >{{ error }}</p>
 
-    <!-- 已知后端 -->
-    <section class="rounded-xl border border-lx-border-faint bg-lx-panel-surface p-4">
-      <h3 class="text-xs font-semibold text-lx-secondary">{{ t('settings.remote.backends') }}</h3>
-      <p class="mt-1 text-xs text-lx-muted">{{ t('settings.remote.backendsHint') }}</p>
+    <!-- 已知后端：客户端记着哪些后端，以及再接入一台 -->
+    <section v-show="activeSection === 'backends'" role="tabpanel" class="pt-4" data-testid="remote-backends">
+      <p :class="sectionDesc">{{ t('settings.remote.backendsHint') }}</p>
 
-      <p v-if="!desktop" class="mt-2 text-xs text-lx-warning">{{ t('settings.remote.backendUnavailable') }}</p>
+      <p v-if="!desktop" class="mt-2 text-lx-fs-sm text-lx-warning">{{ t('settings.remote.backendUnavailable') }}</p>
 
       <template v-else>
-        <p v-if="!backends.length" class="mt-3 text-xs text-lx-muted">{{ t('settings.remote.backendsEmpty') }}</p>
-        <ul v-else class="mt-3 divide-y divide-lx-border-faint">
+        <p v-if="!backends.length" class="mt-3 text-lx-fs-sm text-lx-muted">{{ t('settings.remote.backendsEmpty') }}</p>
+        <ul v-else class="mt-2 divide-y divide-lx-border-faint">
           <li
             v-for="entry in backends"
             :key="entry.instanceId"
-            class="flex items-center justify-between gap-3 py-2"
+            class="flex items-start justify-between gap-4 py-3"
           >
             <div class="min-w-0">
-              <p class="truncate text-xs text-lx-secondary">
+              <p :class="rowTitle">
                 {{ entry.alias }}
-                <span v-if="entry.baseUrl === currentBaseUrl" class="ml-1 text-lx-accent">
-                  {{ t('settings.remote.backendCurrent') }}
-                </span>
+                <span
+                  v-if="entry.baseUrl === currentBaseUrl"
+                  class="ml-1 text-xs font-normal text-lx-accent"
+                >{{ t('settings.remote.backendCurrent') }}</span>
               </p>
-              <p class="truncate font-mono text-[11px] text-lx-faint">{{ entry.baseUrl }}</p>
+              <p class="mt-1 truncate font-mono text-lx-fs-sm text-lx-tertiary">{{ entry.baseUrl }}</p>
               <p
-                class="truncate font-mono text-[11px] text-lx-faint"
+                class="mt-0.5 truncate font-mono text-lx-fs-sm text-lx-muted"
                 :title="`${t('settings.remote.fingerprint')} ${entry.fingerprint}`"
               >{{ shortFingerprint(entry.fingerprint) }}</p>
             </div>
-            <div class="flex shrink-0 items-center gap-2">
+            <div class="flex shrink-0 gap-1.5">
               <button
                 v-if="entry.baseUrl !== currentBaseUrl"
                 type="button"
-                class="rounded-lg border border-lx-border px-2.5 py-1 text-xs text-lx-secondary transition hover:bg-lx-surface-hover disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
                 :disabled="busy"
+                :class="secondaryBtn"
                 @click="switchBackend(entry)"
               >{{ t('settings.remote.backendSwitch') }}</button>
               <button
                 type="button"
-                class="rounded-lg border border-lx-border px-2.5 py-1 text-xs text-lx-secondary transition hover:bg-lx-surface-hover disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
                 :disabled="busy"
+                :class="secondaryBtn"
                 @click="removeBackend(entry)"
               >{{ t('settings.remote.backendRemove') }}</button>
             </div>
           </li>
         </ul>
 
-        <form class="mt-4 space-y-2" @submit.prevent="connectBackend">
-          <h4 class="text-xs font-semibold text-lx-secondary">{{ t('settings.remote.connectTitle') }}</h4>
-          <p class="text-xs text-lx-muted">{{ t('settings.remote.connectHint') }}</p>
-          <div class="flex flex-wrap gap-2">
-            <input
+        <form class="mt-4 border-t border-lx-border-faint pt-4" @submit.prevent="connectBackend">
+          <p :class="rowTitle">{{ t('settings.remote.connectTitle') }}</p>
+          <p :class="rowDesc">{{ t('settings.remote.connectHint') }}</p>
+          <div class="mt-2 flex flex-wrap items-center gap-2">
+            <LxInput
               v-model="form.baseUrl"
               type="url"
               required
+              size="sm"
+              class="min-w-0 flex-1 font-mono"
+              :label="t('settings.remote.connectBaseUrl')"
               :placeholder="t('settings.remote.connectBaseUrl')"
-              class="min-w-0 flex-1 rounded-lg border border-lx-border-faint bg-transparent px-2 py-1 font-mono text-xs text-lx-primary outline-none placeholder:text-lx-faint focus:border-lx-accent"
             />
-            <input
+            <LxInput
               v-model="form.alias"
-              type="text"
+              size="sm"
+              class="w-32"
+              :label="t('settings.remote.connectAlias')"
               :placeholder="t('settings.remote.connectAlias')"
-              class="w-32 rounded-lg border border-lx-border-faint bg-transparent px-2 py-1 text-xs text-lx-primary outline-none placeholder:text-lx-faint focus:border-lx-accent"
             />
-            <input
+            <LxInput
               v-model="form.code"
-              type="text"
               required
               inputmode="numeric"
+              size="sm"
+              class="w-28 font-mono tracking-widest"
+              :label="t('settings.remote.connectCode')"
               :placeholder="t('settings.remote.connectCode')"
-              class="w-24 rounded-lg border border-lx-border-faint bg-transparent px-2 py-1 font-mono text-xs tracking-widest text-lx-primary outline-none placeholder:text-lx-faint focus:border-lx-accent"
             />
-            <button
-              type="submit"
-              class="rounded-lg bg-lx-accent px-3 py-1.5 text-xs font-medium text-lx-on-accent transition hover:bg-lx-accent-hover disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
-              :disabled="busy"
-            >{{ t('settings.remote.connectSubmit') }}</button>
+            <button type="submit" :disabled="busy" :class="primaryBtn">
+              {{ t('settings.remote.connectSubmit') }}
+            </button>
           </div>
-          <p v-if="connectError" class="text-xs text-lx-warning">{{ connectError }}</p>
+          <p v-if="connectError" class="mt-2 text-lx-fs-sm text-lx-warning">{{ connectError }}</p>
         </form>
       </template>
     </section>
 
-    <!-- 接入码 -->
-    <section class="rounded-xl border border-lx-border-faint bg-lx-panel-surface p-4">
+    <!-- 接入码：交给另一台设备的一次性入场券 -->
+    <section v-show="activeSection === 'code'" role="tabpanel" class="pt-4" data-testid="remote-code">
       <div class="flex items-start justify-between gap-4">
         <div class="min-w-0">
-          <h3 class="text-xs font-semibold text-lx-secondary">{{ t('settings.remote.pairing') }}</h3>
-          <p class="mt-1 text-xs text-lx-muted">{{ t('settings.remote.pairingHint') }}</p>
+          <p :class="rowTitle">{{ t('settings.remote.pairing') }}</p>
+          <p :class="rowDesc">{{ t('settings.remote.pairingHint') }}</p>
         </div>
-        <button
-          type="button"
-          class="shrink-0 rounded-lg bg-lx-accent px-3 py-1.5 text-xs font-medium text-lx-on-accent transition hover:bg-lx-accent-hover disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
-          :disabled="busy"
-          @click="generateCode"
-        >{{ t('settings.remote.generate') }}</button>
+        <button type="button" :disabled="busy" :class="primaryBtn" @click="generateCode">
+          {{ t('settings.remote.generate') }}
+        </button>
       </div>
 
-      <div v-if="pairingCode" class="mt-4 space-y-3">
+      <div v-if="pairingCode" class="mt-4 space-y-3 border-t border-lx-border-faint pt-4">
         <div class="flex items-baseline gap-3">
           <span class="font-mono text-2xl tracking-[0.3em] text-lx-primary">{{ pairingCode.code }}</span>
-          <span class="text-xs text-lx-muted">{{ t('settings.remote.expiresAt', { time: formatExpiry(pairingCode.expiresAt) }) }}</span>
+          <span class="text-lx-fs-sm text-lx-muted">{{ t('settings.remote.expiresAt', { time: formatExpiry(pairingCode.expiresAt) }) }}</span>
         </div>
         <div>
-          <p class="text-xs text-lx-muted">{{ t('settings.remote.addressHint', { port: pairingCode.port }) }}</p>
+          <p class="text-lx-fs-sm text-lx-muted">{{ t('settings.remote.addressHint', { port: pairingCode.port }) }}</p>
           <ul v-if="pairingCode.addresses.length" class="mt-2 flex flex-wrap gap-2">
             <li v-for="address in pairingCode.addresses" :key="address">
               <button
                 type="button"
-                class="rounded-md border border-lx-border-faint px-2 py-1 font-mono text-xs text-lx-secondary transition hover:bg-lx-surface-hover cursor-pointer"
+                class="rounded-full border border-lx-border-strong px-2.5 py-1 font-mono text-xs text-lx-secondary transition hover:bg-lx-surface-hover cursor-pointer"
                 :title="t('settings.remote.copy')"
                 @click="copyText(`${address}:${pairingCode.port}`)"
               >{{ address }}:{{ pairingCode.port }}</button>
             </li>
           </ul>
-          <p v-else class="mt-2 text-xs text-lx-warning">{{ t('settings.remote.addressesEmpty') }}</p>
+          <p v-else class="mt-2 text-lx-fs-sm text-lx-warning">{{ t('settings.remote.addressesEmpty') }}</p>
         </div>
       </div>
     </section>
 
-    <!-- 设备台账 -->
-    <section class="rounded-xl border border-lx-border-faint bg-lx-panel-surface p-4">
-      <h3 class="text-xs font-semibold text-lx-secondary">{{ t('settings.remote.devices') }}</h3>
-      <p v-if="!devices.length" class="mt-2 text-xs text-lx-muted">{{ t('settings.remote.devicesEmpty') }}</p>
-      <ul v-else class="mt-3 divide-y divide-lx-border-faint">
+    <!-- 设备台账：谁还能进来，以及把人请出去 -->
+    <section v-show="activeSection === 'devices'" role="tabpanel" class="pt-4" data-testid="remote-devices">
+      <p v-if="!devices.length" class="text-lx-fs-sm text-lx-muted">{{ t('settings.remote.devicesEmpty') }}</p>
+      <ul v-else class="divide-y divide-lx-border-faint">
         <li
           v-for="device in devices"
           :key="device.deviceId"
-          class="flex items-center justify-between gap-3 py-2"
+          class="flex items-start justify-between gap-4 py-3"
         >
           <div class="min-w-0">
-            <p class="truncate text-xs text-lx-secondary">
+            <p :class="rowTitle">
               {{ device.name }}
-              <span class="ml-1 text-lx-muted">
+              <span class="ml-1 text-xs font-normal text-lx-muted">
                 {{ device.kind === 'DESKTOP' ? t('settings.remote.kindDesktop') : t('settings.remote.kindMobile') }}
               </span>
             </p>
-            <p class="truncate font-mono text-[11px] text-lx-faint">{{ device.deviceId }}</p>
+            <p class="mt-1 truncate font-mono text-lx-fs-sm text-lx-tertiary">{{ device.deviceId }}</p>
           </div>
           <button
             type="button"
-            class="shrink-0 rounded-lg border border-lx-border px-2.5 py-1 text-xs text-lx-secondary transition hover:bg-lx-surface-hover disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
             :disabled="busy"
+            :class="secondaryBtn"
             @click="revoke(device.deviceId)"
           >{{ t('settings.remote.revoke') }}</button>
         </li>

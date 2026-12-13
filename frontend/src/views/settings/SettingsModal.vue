@@ -455,7 +455,7 @@ const panelClass = computed(() =>
           <SecurityTab @model-updated="emit('modelUpdated')" />
         </SlotOutlet>
         <SlotOutlet v-else-if="activeTab === 'remote'" name="settings.tab.remote" kind="single" :owner="{ isDark }">
-          <RemoteAccessTab />
+          <RemoteAccessTab :is-dark="isDark" />
         </SlotOutlet>
         <SlotOutlet v-else-if="activeTab === 'about'" name="settings.tab.about" kind="single" :owner="{ isDark }">
           <AboutTab :is-dark="isDark" />
