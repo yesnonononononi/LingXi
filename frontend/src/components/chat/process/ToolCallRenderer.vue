@@ -7,14 +7,16 @@
  *
  * <p>纯逻辑（meta / diff / 状态灯 / 可展开判定 / diff 文本块）全部来自 `utils/toolRowUi.ts`，
  * 这里只做「绑定 + 本地折叠状态」。</p>
+ *
+ * <p>详情卡片的头部把「复制」收成一枚 ⋯ 菜单：命令与输出是两样东西，只留一个「复制」
+ * 时用户永远不知道剪贴板里拿到的是哪一个。</p>
  */
 import {computed, inject, ref} from 'vue';
 import type {ImageProcessItem} from '../../../utils/readImageTools';
 import type {ChatMessage} from '../../../types/chat';
 import {
   isFileMutationTool,
-  isReadFileTool,
-  unwrapToolResultEnvelope
+  isReadFileTool
 } from '../../../utils/toolMeta';
 import {resolveToolRenderName} from '../../../utils/toolDisplayNames';
 import {
@@ -26,10 +28,15 @@ import {
   toolStatusDotClass,
 } from '../../../utils/toolRowUi';
 import {useCopyFeedback} from '../../../composables/useCopyFeedback';
+import {toast} from '../../../composables/useToast';
+import {resolveDisplayTool, stripExitCodeSuffix} from '../../../utils/toolResultPayload';
 import {FILE_PREVIEW_KEY} from '../../../types/filePreview';
 import {PROCESS_SEGMENT_SCROLL_KEY} from '../../../types/processScroll';
 import {t} from '../../../i18n';
+import ActionMenu from '../../common/ActionMenu.vue';
+import type {ActionMenuItem} from '../../common/actionMenu';
 import CollapseTransition from '../../common/CollapseTransition.vue';
+import LxMarqueeText from '../../common/LxMarqueeText.vue';
 import McpServerHint from './McpServerHint.vue';
 import ToolDiffLabel from './ToolDiffLabel.vue';
 import ToolRowIcon from './ToolRowIcon.vue';
@@ -78,12 +85,38 @@ const previewTarget = (): void => {
   });
 };
 
-// 复制反馈：每个工具行一个实例，键仍是 `tool.id`（语义与原来单一实例 + copiedKey 等价）。
-const { copiedKey, copy } = useCopyFeedback();
-const copyResult = (): void => {
-  if (!tool.value) return;
-  copy(unwrapToolResultEnvelope(tool.value.result), tool.value.id);
+/** 命令工具才有命令行可复制；其余工具的参数不是命令行。 */
+const commandText = computed(() => meta.value?.command ?? '');
+
+/**
+ * 输出文本：与结果区共用同一条「运行中先看 liveOutput」口径，
+ * 否则执行中的命令会出现「界面上有输出、复制出来是空的」。
+ * 尾部 `Exiting code :N` 剥掉 —— 退出码在卡片里有独立徽标，剪贴板里不用再来一遍。
+ */
+const outputText = computed(() => (tool.value ? stripExitCodeSuffix(resolveDisplayTool(tool.value).result ?? '') : ''));
+
+const { copy } = useCopyFeedback();
+
+/** 复制并给一条轻提示：菜单选完即关闭，把「已复制」写在菜单项里用户看不到。 */
+const copyText = async (text: string): Promise<void> => {
+  if (await copy(text)) toast(t('common.copied'));
 };
+
+const menuItems = computed<ActionMenuItem[]>(() => {
+  const items: ActionMenuItem[] = [];
+  if (commandText.value) {
+    items.push({key: 'command', label: t('chat.message.copyCommand'), onSelect: () => copyText(commandText.value)});
+  }
+  const empty = !outputText.value.trim();
+  items.push({
+    key: 'output',
+    label: t('chat.message.copyOutput'),
+    disabled: empty,
+    hint: empty ? t('chat.message.noOutput') : undefined,
+    onSelect: () => copyText(outputText.value),
+  });
+  return items;
+});
 </script>
 
 <template>
@@ -173,19 +206,23 @@ const copyResult = (): void => {
                 <span class="text-lx-faint font-mono text-lx-fs-md flex-shrink-0 select-none">
                   {{ tool.workDir }}
                 </span>
-                <span class="font-mono text-lx-fs-md text-lx-primary-soft dark:text-lx-secondary truncate select-text">
-                  {{ cleanDisplayPath(meta?.detail) }}
-                </span>
+                <!-- 命令行常常长到一行放不下：hover 时跑马灯滚完，静止态仍是「…」截断 -->
+                <LxMarqueeText
+                  :text="cleanDisplayPath(meta?.detail)"
+                  class="font-mono text-lx-fs-md text-lx-primary-soft dark:text-lx-secondary select-text"
+                />
                 <!-- 卡片栏中的 diff 状态指示 -->
                 <ToolDiffLabel :stat="diff" />
               </div>
-              <button
-                type="button"
-                @click.stop="copyResult()"
-                class="text-xs text-lx-muted hover:text-lx-secondary transition px-1 py-0.5 select-none flex-shrink-0 cursor-pointer"
-              >
-                {{ copiedKey === tool.id ? t('common.copied') : t('common.copy') }}
-              </button>
+              <!-- 垂直三点：这一行只有「复制命令 / 复制输出」两件事，摆两个文字按钮太吵 -->
+              <ActionMenu :items="menuItems" :label="t('chat.message.toolActions')" triggerSize="sm" align="end">
+                <template #trigger>
+                  <!-- 尺寸写死在 svg 上：scoped 的 `.action-menu__trigger--sm svg` 管不到插槽内容 -->
+                  <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z" />
+                  </svg>
+                </template>
+              </ActionMenu>
             </div>
 
             <!-- 结果区：载荷解析、形态判别、正文留白全在桥接层，卡片这层只给上下文 -->

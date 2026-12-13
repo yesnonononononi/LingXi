@@ -263,6 +263,10 @@ function element(tag, text = '') {
     getRootNode() {
       return { activeElement: null };
     },
+    /** 内存树没有祖先选择器：跑马灯组件靠它寻找 hover 触发面，未命中时回退自身。 */
+    closest() {
+      return null;
+    },
     focus() {},
     blur() {},
     setSelectionRange() {},

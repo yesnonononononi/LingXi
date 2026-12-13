@@ -13,7 +13,7 @@ import type {ToolCallTrace} from '../../../../types/chat';
 import type {ToolRowMeta} from '../../../../utils/toolRowUi';
 import {isToolInProgress} from '../../../../utils/toolRowUi';
 import {shouldShowToolArguments} from '../../../../utils/toolMeta';
-import {resolveToolResultPayload} from '../../../../utils/toolResultPayload';
+import {resolveToolResultPayload, resolveDisplayTool} from '../../../../utils/toolResultPayload';
 import {t} from '../../../../i18n';
 import {
   canRenderWithoutResult,
@@ -30,16 +30,8 @@ const props = defineProps<{
   sessionId?: string | number;
 }>();
 
-/**
- * 运行中的前台命令输出视为结果文本：直通命令终态前 result 为空，审批命令 T1 会写入空 stdout 占位信封
- * （result 非空），因此进行中阶段需优先展示 liveOutput。
- * 终态到达后 status 退出进行中且 liveOutput 被清空，渲染自动切回权威全文。
- */
-const effectiveTool = computed<ToolCallTrace>(() => (
-  props.tool.liveOutput && (isToolInProgress(props.tool.status) || !props.tool.result)
-    ? {...props.tool, result: props.tool.liveOutput}
-    : props.tool
-));
+/** 展示用轨迹：运行中的命令输出算结果文本（口径集中在 `resolveDisplayTool`）。 */
+const effectiveTool = computed<ToolCallTrace>(() => resolveDisplayTool(props.tool));
 const payload = computed(() => resolveToolResultPayload(effectiveTool.value));
 const kind = computed(() => resolveToolResultKind(props.tool.toolName));
 const renderer = computed(() => TOOL_RESULT_COMPONENTS[kind.value]);

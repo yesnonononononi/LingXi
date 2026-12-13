@@ -16,6 +16,7 @@
 import type {ToolCallTrace} from '../types/chat';
 import {parseJsonSafe} from './json';
 import {unwrapToolResultEnvelope} from './toolMeta';
+import {isToolInProgress} from './toolRowUi';
 
 /** 框架截断标记：`...[OUTPUT_TRUNCATED]...` 或命令输出里的 `[OUTPUT_TRUNCATED] 命令输出超过…`。 */
 const TRUNCATION_MARK = /\[OUTPUT_TRUNCATED\]/;
@@ -39,6 +40,24 @@ export function resolveToolResultPayload(tool: Pick<ToolCallTrace, 'result'>): T
   const text = unwrapToolResultEnvelope(tool.result);
   const truncated = TRUNCATION_MARK.test(text);
   return {text, json: parseResultObject(text, truncated), truncated};
+}
+
+/**
+ * 展示用的工具轨迹：运行中的前台命令把 `liveOutput` 当结果文本。
+ *
+ * <p>直通命令终态前 `result` 为空，审批命令 T1 会写入空 stdout 占位信封（`result` 非空），
+ * 所以进行中阶段必须优先看 `liveOutput`；终态到达后 `liveOutput` 被清空，自动切回权威全文。</p>
+ *
+ * <p>结果区与详情头部（复制输出）共用这一条口径：两边各判一次就会出现
+ * 「界面上有输出、复制出来是空的」。</p>
+ *
+ * @param tool 工具调用轨迹
+ * @returns 未命中活输出时原对象；命中时给一份 `result` 被替换的副本
+ */
+export function resolveDisplayTool(tool: ToolCallTrace): ToolCallTrace {
+  return tool.liveOutput && (isToolInProgress(tool.status) || !tool.result)
+    ? {...tool, result: tool.liveOutput}
+    : tool;
 }
 
 /** 解析结果对象：只有以 `{` 开头的文本才值得尝试，截断场景失败即静默降级。 */
