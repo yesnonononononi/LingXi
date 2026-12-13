@@ -1,7 +1,14 @@
 <script setup lang="ts">
-import {useToast} from '../../composables/useToast'
+import {type ToastType, useToast} from '../../composables/useToast'
 
 const {toasts, dismiss} = useToast()
+
+/** 语气只换强调色：底色与边框形状保持统一，提示不该因为类型不同而跳一档视觉重量。 */
+const TONE_CLASS: Readonly<Record<ToastType, string>> = Object.freeze({
+  info: 'border-lx-border-faint text-lx-primary dark:border-lx-border-subtle',
+  success: 'border-lx-success/40 text-lx-success',
+  danger: 'border-lx-danger/40 text-lx-danger',
+})
 </script>
 
 <template>
@@ -17,10 +24,8 @@ const {toasts, dismiss} = useToast()
         v-for="item in toasts"
         :key="item.id"
         type="button"
-        class="pointer-events-auto max-w-[min(560px,90vw)] cursor-pointer rounded-xl border px-3.5 py-2 text-left text-xs shadow-lx-2 backdrop-blur-sm transition-colors sm:text-sm"
-        :class="item.type === 'danger'
-          ? 'border-lx-danger/40 bg-lx-surface/95 text-lx-danger'
-          : 'border-lx-border-faint bg-lx-surface/95 text-lx-primary dark:border-lx-border-subtle'"
+        class="pointer-events-auto max-w-[min(560px,90vw)] cursor-pointer rounded-xl border bg-lx-surface/95 px-3.5 py-2 text-left text-xs shadow-lx-2 backdrop-blur-sm transition-colors sm:text-sm"
+        :class="TONE_CLASS[item.type]"
         @click="dismiss(item.id)"
       >
         {{ item.message }}

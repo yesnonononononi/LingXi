@@ -43,7 +43,6 @@ const {
   mode,
   isSubmitting,
   showApiKey,
-  modelToast,
   providerForm,
   providerFormError,
   batchProvider,
@@ -116,14 +115,6 @@ const addRowClass =
 
 <template>
   <div class="space-y-4">
-    <!-- Toast 提示 -->
-    <div
-      v-if="modelToast"
-      class="px-3.5 py-2.5 rounded-xl text-xs bg-lx-success-soft border border-lx-success text-lx-success transition-all flex items-center justify-between"
-    >
-      <span>{{ modelToast }}</span>
-    </div>
-
     <!-- ============================== 列表 ============================== -->
     <div v-if="mode === 'list'" class="space-y-4">
       <div class="flex items-start justify-between gap-3">

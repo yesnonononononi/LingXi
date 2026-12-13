@@ -4,6 +4,7 @@ import {effectScope} from 'vue';
 import {McpAPI} from '../src/services/mcp';
 import http, {ApiError} from '../src/services/interceptor';
 import {useMcpTab} from '../src/views/settings/tabs/useMcpTab';
+import {useToast} from '../src/composables/useToast';
 import {t as translate} from '../src/i18n';
 import type {Result} from '../src/services/types';
 import type {McpConnectionStateVO, McpConnectionVO, McpRequest, McpVO} from '../src/types/chat';
@@ -11,6 +12,19 @@ import type {McpConnectionStateVO, McpConnectionVO, McpRequest, McpVO} from '../
 const connected: Result<McpConnectionVO> = {
   code: 1, data: { toolCount: 1, toolNames: ['echo'], elapsedMillis: 25 },
 };
+
+/**
+ * 取走全局提示队列里最新一条文案（取完即清空）。
+ *
+ * <p>设置页不再自己维护提示横幅，成功与失败都落到 App 根部的全局 toast；
+ * 取完清空才能保证「下一次操作没弹提示」不会被上一条文案遮成假绿。</p>
+ */
+function takeToast(): string | undefined {
+  const {toasts, dismiss} = useToast();
+  const message = toasts.value[toasts.value.length - 1]?.message;
+  for (const item of [...toasts.value]) dismiss(item.id);
+  return message;
+}
 
 function state() {
   const scope = effectScope();
@@ -228,7 +242,7 @@ test('批量查询共享连接状态并支持重新连接已启用服务', async
     assert.equal(reconnect.mock.callCount(), 1);
     assert.equal(value.mcpStates.value['7']?.state, 'CONNECTED');
     assert.equal(value.mcpStates.value['7']?.toolCount, 4);
-    assert.equal(value.mcpToast.value, '已重新连接');
+    assert.equal(takeToast(), '已重新连接');
 
     // 未授权的 oauth 服务后端不会真的握手：这时报「已重新连接」是假话，提示必须指向「去授权」。
     reconnect.mock.mockImplementation(async () => ({
@@ -236,7 +250,7 @@ test('批量查询共享连接状态并支持重新连接已启用服务', async
       data: { id: '7', state: 'AUTHORIZATION_REQUIRED' as const, toolCount: null, error: '该服务需要登录授权' },
     }));
     await value.handleReconnectMcp(item);
-    assert.equal(value.mcpToast.value, translate('settings.mcp.stateAuthorizationRequired'),
+    assert.equal(takeToast(), translate('settings.mcp.stateAuthorizationRequired'),
       '跳过连接时 toast 必须指向「去授权」，不能报已重新连接');
   } finally { scope.stop(); }
 });
@@ -256,20 +270,20 @@ test('列表内启停：停用下 1 提示已启用，启用下 0 提示已停�
   try {
     await value.handleToggleMcp({ id: '81', name: 'github', status: 0 });
     assert.equal(update.mock.calls[0]!.arguments[0].status, 1, '停用的服务必须下发 1');
-    assert.equal(value.mcpToast.value, translate('settings.mcp.toastEnabled'),
+    assert.equal(takeToast(), translate('settings.mcp.toastEnabled'),
       'toast 必须与下发的 status 一致：下发 1 就说「已启用」');
     const firstKeys = Object.keys(update.mock.calls[0]!.arguments[0]).sort();
     assert.deepEqual(firstKeys, ['id', 'status'], `启停只能提交 id 与 status，实际 ${JSON.stringify(firstKeys)}`);
 
     await value.handleToggleMcp({ id: '82', name: 'context7', status: 1 });
     assert.equal(update.mock.calls[1]!.arguments[0].status, 0, '启用的服务必须下发 0');
-    assert.equal(value.mcpToast.value, translate('settings.mcp.toastDisabled'),
+    assert.equal(takeToast(), translate('settings.mcp.toastDisabled'),
       'toast 必须与下发的 status 一致：下发 0 就说「已停用」');
 
     await value.handleToggleMcp({ id: '83', name: 'legacy' });
     assert.equal(update.mock.calls[2]!.arguments[0].status, 0,
       'status 缺省按已启用处理，下发 0，不得回写 1');
-    assert.equal(value.mcpToast.value, translate('settings.mcp.toastDisabled'));
+    assert.equal(takeToast(), translate('settings.mcp.toastDisabled'));
   } finally {
     scope.stop();
   }

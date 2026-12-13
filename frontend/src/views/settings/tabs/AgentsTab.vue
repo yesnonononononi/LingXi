@@ -32,7 +32,6 @@ const {
   agentForm,
   agentFormError,
   isSubmittingAgent,
-  agentToast,
   agentSearchQuery,
   filteredAgents,
   selectedAgentIds,
@@ -58,14 +57,6 @@ const {
 
 <template>
   <div class="space-y-4">
-    <!-- Toast 提示 -->
-    <div
-      v-if="agentToast"
-      class="p-2.5 rounded-xl text-xs bg-lx-success/10 border border-lx-success/20 text-lx-success dark:text-lx-success transition-all flex items-center justify-between"
-    >
-      <span>{{ agentToast }}</span>
-    </div>
-
     <!-- 列表视图 -->
     <div v-if="!isEditingOrAddingAgent" class="space-y-4">
       <div class="flex items-center justify-between">

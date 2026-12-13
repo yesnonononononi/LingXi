@@ -4,6 +4,7 @@ import type {ModelConfigVO, OpenAIModelItem, ProviderConfigVO, ProviderModelGrou
 import {isOk} from '../../../utils/api';
 import {useModelImportCopy} from './useModelImportCopy';
 import {useConfirm} from '../../../composables/useConfirm';
+import {toast} from '../../../composables/useToast';
 import {useI18n} from '../../../i18n';
 import {modelCapabilityOf, modelIdentity, modelProtocolOf, type ModelCapability, type ModelProtocol}
   from '../../../utils/modelCapabilities';
@@ -47,8 +48,6 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
   const mode = ref<ModelsTabMode>('list');
   const isSubmitting = ref(false);
   const showApiKey = ref(false);
-  const modelToast = ref('');
-  let modelToastTimer: number | undefined;
 
   const providerForm = ref<ProviderForm>(emptyProviderForm());
   const providerFormError = ref('');
@@ -84,14 +83,6 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
       followProviderEndpoint: true,
     };
   }
-
-  const showModelToast = (msg: string) => {
-    modelToast.value = msg;
-    if (modelToastTimer) window.clearTimeout(modelToastTimer);
-    modelToastTimer = window.setTimeout(() => {
-      modelToast.value = '';
-    }, 2500);
-  };
 
   const loadAll = async () => {
     isModelLoading.value = true;
@@ -173,9 +164,9 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
         ? await ProviderAPI.add(payload)
         : await ProviderAPI.update({ id: form.id, ...payload });
       if (isOk(res.code)) {
-        showModelToast(form.id === null
+        toast(form.id === null
           ? t('settings.models.toastProviderAdded')
-          : t('settings.models.toastProviderUpdated'));
+          : t('settings.models.toastProviderUpdated'), 'success');
         if (form.id === null && typeof res.data !== 'string') {
           providerFormError.value = t('settings.models.errSave');
           return;
@@ -205,7 +196,7 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
     try {
       const res = await ProviderAPI.deleteById(provider.id);
       if (isOk(res.code)) {
-        showModelToast(t('settings.models.toastProviderDeleted'));
+        toast(t('settings.models.toastProviderDeleted'), 'success');
         await refreshAfterChange();
       } else {
         void notice(res.errMsg || t('settings.models.errDelete'));
@@ -342,9 +333,9 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
         ? await ModelAPI.add(payload)
         : await ModelAPI.update({ id: form.id, ...payload });
       if (isOk(res.code)) {
-        showModelToast(form.id === null
+        toast(form.id === null
           ? t('settings.models.toastAdded')
-          : t('settings.models.toastUpdated'));
+          : t('settings.models.toastUpdated'), 'success');
         mode.value = 'list';
         await refreshAfterChange();
       } else {
@@ -371,7 +362,7 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
     try {
       const res = await ModelAPI.deleteById(item.id);
       if (isOk(res.code)) {
-        showModelToast(t('settings.models.toastDeleted'));
+        toast(t('settings.models.toastDeleted'), 'success');
         await refreshAfterChange();
       } else {
         void notice(res.errMsg || t('settings.models.errDelete'));
@@ -450,7 +441,6 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
 
   onBeforeUnmount(() => {
     window.removeEventListener('click', handleDocumentClick);
-    if (modelToastTimer) window.clearTimeout(modelToastTimer);
   });
 
   return {
@@ -461,7 +451,6 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
     mode,
     isSubmitting,
     showApiKey,
-    modelToast,
     providerForm,
     providerFormError,
     batchProvider,

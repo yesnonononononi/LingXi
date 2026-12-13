@@ -46,7 +46,6 @@ const {
   mcpAuthorizing,
   handleReconnectMcp,
   handleAuthorizeMcp,
-  mcpToast,
   mcpForm,
   mcpAutoHealthCheckMode,
   mcpAllowImagesMode,
@@ -118,14 +117,6 @@ watch(isEditingOrAddingMcp, (editing) => {
 
 <template>
   <div class="space-y-4">
-    <!-- Toast 提示 -->
-    <div
-      v-if="mcpToast"
-      class="p-2.5 rounded-xl text-xs bg-lx-success-soft border border-lx-success-soft text-lx-success transition-all flex items-center justify-between"
-    >
-      <span>{{ mcpToast }}</span>
-    </div>
-
     <!-- 列表视图 -->
     <div v-if="!isEditingOrAddingMcp" class="space-y-4">
       <div class="flex items-center justify-between">

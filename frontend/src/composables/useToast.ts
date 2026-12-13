@@ -8,7 +8,8 @@ import {readonly, ref} from 'vue';
  * 任何组件调用 {@link toast} 都不必自己创建容器。</p>
  */
 
-export type ToastType = 'info' | 'danger';
+/** 语气：`info` 普通结果、`success` 操作成功、`danger` 操作失败。 */
+export type ToastType = 'info' | 'success' | 'danger';
 
 export interface ToastItem {
   id: number;

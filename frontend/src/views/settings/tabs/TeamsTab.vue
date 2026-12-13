@@ -32,7 +32,6 @@ const {
   teamForm,
   teamFormError,
   isSubmittingTeam,
-  teamToast,
   agentsList,
   maxMemberSize,
   getAgentName,
@@ -94,14 +93,6 @@ const {
 
 <template>
   <div class="space-y-4">
-    <!-- Toast 提示 -->
-    <div
-      v-if="teamToast"
-      class="p-2.5 rounded-xl text-xs bg-lx-success/10 border border-lx-success/20 text-lx-success dark:text-lx-success transition-all flex items-center justify-between"
-    >
-      <span>{{ teamToast }}</span>
-    </div>
-
     <!-- 列表视图 -->
     <div v-if="!isEditingOrAddingTeam" class="space-y-4">
       <div class="flex items-center justify-between">

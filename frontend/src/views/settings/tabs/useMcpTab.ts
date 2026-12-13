@@ -7,6 +7,7 @@ import {isOk} from '../../../utils/api';
 import {isMcpAuthorizationRequired, nextMcpStatus} from '../../../utils/mcpStatus';
 import {BROWSER_MCP_SERVER_NAME, syncBrowserMcpRecord} from '../../../composables/useBrowserMcp';
 import {useConfirm} from '../../../composables/useConfirm';
+import {toast} from '../../../composables/useToast';
 import {useI18n} from '../../../i18n';
 
 const MCP_DEFAULT_INIT_TIMEOUT = 30_000;
@@ -81,8 +82,6 @@ export function useMcpTab() {
   const mcpAuthorizing = ref<Record<string, boolean>>({});
   /** 卸载后不再轮询：组件已经销毁，回调结果无处可展示 */
   let disposed = false;
-  const mcpToast = ref('');
-  let mcpToastTimer: ReturnType<typeof setTimeout> | undefined;
 
   /**
    * 表单模型。
@@ -165,14 +164,6 @@ export function useMcpTab() {
     mcpConnectionError.value = '';
   }, { deep: true, flush: 'sync' });
 
-  const showMcpToast = (msg: string) => {
-    mcpToast.value = msg;
-    if (mcpToastTimer) clearTimeout(mcpToastTimer);
-    mcpToastTimer = setTimeout(() => {
-      mcpToast.value = '';
-    }, 2500);
-  };
-
   const loadMcp = async () => {
     isMcpLoading.value = true;
     mcpErrorMsg.value = '';
@@ -233,16 +224,17 @@ export function useMcpTab() {
       if (isOk(res.code) && res.data) {
         mcpStates.value[key] = res.data;
         // 未授权的 oauth 服务不会真的去握手：这时报「已重新连接」是假话，指向「去授权」才对。
-        showMcpToast(isMcpAuthorizationRequired(res.data.state)
+        const needsAuthorization = isMcpAuthorizationRequired(res.data.state);
+        toast(needsAuthorization
           ? t('settings.mcp.stateAuthorizationRequired')
-          : t('settings.mcp.toastReconnected'));
+          : t('settings.mcp.toastReconnected'), needsAuthorization ? 'info' : 'success');
       } else {
-        showMcpToast(res.errMsg || t('settings.mcp.errReconnect'));
+        toast(res.errMsg || t('settings.mcp.errReconnect'), 'danger');
       }
     } catch (error: unknown) {
-      showMcpToast(error instanceof ApiError && error.kind === 'network'
+      toast(error instanceof ApiError && error.kind === 'network'
         ? t('settings.mcp.errConnectNetwork')
-        : error instanceof Error ? error.message : t('settings.mcp.errReconnect'));
+        : error instanceof Error ? error.message : t('settings.mcp.errReconnect'), 'danger');
     } finally {
       mcpReconnecting.value[key] = false;
       // 失败原因由后端记入状态，重新拉取才能显示。
@@ -288,21 +280,21 @@ export function useMcpTab() {
       const res = await McpAPI.authorizeById(item.id);
       const url = isOk(res.code) ? res.data ?? '' : '';
       if (!url) {
-        showMcpToast(res.errMsg || t('settings.mcp.errAuthorize'));
+        toast(res.errMsg || t('settings.mcp.errAuthorize'), 'danger');
         return;
       }
       window.open(url, '_blank', 'noopener,noreferrer');
       const outcome = await waitForAuthorization(item.id);
       if (outcome === 'AUTHORIZED') {
-        showMcpToast(t('settings.mcp.toastAuthorized'));
+        toast(t('settings.mcp.toastAuthorized'), 'success');
         await handleReconnectMcp(item);
         return;
       }
-      showMcpToast(t('settings.mcp.errAuthorize'));
+      toast(t('settings.mcp.errAuthorize'), 'danger');
     } catch (error: unknown) {
-      showMcpToast(error instanceof ApiError && error.kind === 'network'
+      toast(error instanceof ApiError && error.kind === 'network'
         ? t('settings.mcp.errConnectNetwork')
-        : error instanceof Error ? error.message : t('settings.mcp.errAuthorize'));
+        : error instanceof Error ? error.message : t('settings.mcp.errAuthorize'), 'danger');
     } finally {
       mcpAuthorizing.value[key] = false;
       await loadMcpStates();
@@ -659,7 +651,7 @@ export function useMcpTab() {
       if (editingMcpId.value) {
         const res = await McpAPI.update({ id: editingMcpId.value, ...payload });
         if (isOk(res.code)) {
-          showMcpToast(t('settings.mcp.toastUpdated'));
+          toast(t('settings.mcp.toastUpdated'), 'success');
           isEditingOrAddingMcp.value = false;
           await loadMcp();
         } else {
@@ -668,7 +660,7 @@ export function useMcpTab() {
       } else {
         const res = await McpAPI.add(payload);
         if (isOk(res.code)) {
-          showMcpToast(t('settings.mcp.toastCreated'));
+          toast(t('settings.mcp.toastCreated'), 'success');
           isEditingOrAddingMcp.value = false;
           await loadMcp();
         } else {
@@ -697,13 +689,13 @@ export function useMcpTab() {
     try {
       const res = await McpAPI.delById(item.id);
       if (isOk(res.code)) {
-        showMcpToast(t('settings.mcp.toastDeleted'));
+        toast(t('settings.mcp.toastDeleted'), 'success');
         await loadMcp();
       } else {
-        showMcpToast(res.errMsg || t('settings.mcp.errDelete'));
+        toast(res.errMsg || t('settings.mcp.errDelete'), 'danger');
       }
     } catch {
-      showMcpToast(t('settings.mcp.errDeleteException'));
+      toast(t('settings.mcp.errDeleteException'), 'danger');
     }
   };
 
@@ -722,13 +714,13 @@ export function useMcpTab() {
         status: nextStatus,
       });
       if (isOk(res.code)) {
-        showMcpToast(nextStatus === 1 ? t('settings.mcp.toastEnabled') : t('settings.mcp.toastDisabled'));
+        toast(nextStatus === 1 ? t('settings.mcp.toastEnabled') : t('settings.mcp.toastDisabled'), 'success');
         await loadMcp();
       } else {
-        showMcpToast(res.errMsg || t('settings.mcp.toastStatusFailed'));
+        toast(res.errMsg || t('settings.mcp.toastStatusFailed'), 'danger');
       }
     } catch {
-      showMcpToast(t('settings.mcp.toastStatusException'));
+      toast(t('settings.mcp.toastStatusException'), 'danger');
     }
   };
 
@@ -752,7 +744,6 @@ export function useMcpTab() {
     disposed = true;
     connectionRequest++;
     mcpRowConnections.value = {};
-    if (mcpToastTimer) clearTimeout(mcpToastTimer);
   });
 
   return {
@@ -774,7 +765,6 @@ export function useMcpTab() {
     loadMcpStates,
     handleReconnectMcp,
     handleAuthorizeMcp,
-    mcpToast,
     mcpForm,
     mcpAutoHealthCheckMode,
     mcpAllowImagesMode,

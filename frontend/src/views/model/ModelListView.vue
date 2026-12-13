@@ -4,6 +4,7 @@ import {useRouter} from 'vue-router';
 import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import {ModelAPI} from '../../services/api';
 import {useTheme} from '../../composables/useTheme';
+import {toast} from '../../composables/useToast';
 import type {ModelConfigVO} from '../../types/chat';
 import {isOk, toPositiveInt} from '../../utils/api';
 import {t} from '../../i18n';
@@ -21,17 +22,6 @@ const loading = ref(false);
 const errorMsg = ref('');
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize.value)));
 
-const toast = ref('');
-const toastType = ref<'success' | 'error'>('success');
-let toastTimer: number | undefined;
-const showToast = (text: string, type: 'success' | 'error' = 'success') => {
-  toast.value = text;
-  toastType.value = type;
-  if (toastTimer) window.clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => {
-    toast.value = '';
-  }, 2500);
-};
 const load = async () => {
   loading.value = true;
   errorMsg.value = '';
@@ -91,10 +81,6 @@ const modalClass = computed(() => [
   isDark.value ? 'bg-lx-panel-surface border-lx-panel-border text-lx-secondary' : 'bg-lx-surface border-lx-border text-lx-primary-soft',
 ]);
 const delCardClass = computed(() => [...modalClass.value, 'max-w-sm']);
-const toastClass = computed(() => [
-  'fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl text-xs shadow-lg',
-  toastType.value === 'success' ? 'bg-lx-success text-lx-on-accent' : 'bg-lx-danger text-lx-on-accent',
-]);
 
 // 新增 / 更新分别跳转到独立路由页面
 const goAdd = () => router.push('/models/new');
@@ -114,15 +100,15 @@ const confirmDelete = async () => {
     const res = await ModelAPI.deleteById(id);
     if (isOk(res.code)) {
       deletingId.value = null;
-            showToast(t('model.deleteSuccess'));
+            toast(t('model.deleteSuccess'), 'success');
       if (records.value.length === 1 && current.value > 1) current.value -= 1;
       await load();
     } else {
-      showToast(t('model.deleteFailed'), 'error');
+      toast(t('model.deleteFailed'), 'danger');
       deletingId.value = null;
     }
   } catch {
-    showToast(t('model.deleteFailed'), 'error');
+    toast(t('model.deleteFailed'), 'danger');
     deletingId.value = null;
   }
 };
@@ -214,8 +200,6 @@ onMounted(load);
         </div>
       </div>
     </div>
-
-    <div v-if='toast' :class='toastClass'>{{ toast }}</div>
   </div>
   </SlotOutlet>
 </template>

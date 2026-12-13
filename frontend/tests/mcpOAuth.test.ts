@@ -4,6 +4,7 @@ import {effectScope} from 'vue';
 import {createRequire} from 'node:module';
 import {McpAPI} from '../src/services/mcp';
 import {useMcpTab} from '../src/views/settings/tabs/useMcpTab';
+import {useToast} from '../src/composables/useToast';
 import {isMcpAuthorizationRequired} from '../src/utils/mcpStatus';
 import {t as translate} from '../src/i18n';
 import type {Result} from '../src/services/types';
@@ -18,6 +19,14 @@ import type {McpConnectionStateVO, McpRequest} from '../src/types/chat';
  */
 
 const requireCjs = createRequire(import.meta.url);
+
+/** 取走全局提示队列里最新一条文案（取完即清空），授权失败的提示就落在那里。 */
+function takeToast(): string | undefined {
+  const {toasts, dismiss} = useToast();
+  const message = toasts.value[toasts.value.length - 1]?.message;
+  for (const item of [...toasts.value]) dismiss(item.id);
+  return message;
+}
 
 const harness = requireCjs('./support/chatProcessHarness.cjs') as {
   readSource: (relativeFromTests: string) => string;
@@ -186,7 +195,7 @@ test('授权失败：不重建连接，给出可重试的提示', async (t) => {
   try {
     await value.handleAuthorizeMcp({id: '9', name: 'linear', status: 1});
     assert.equal(reconnect.mock.callCount(), 0, '没拿到令牌就重连只会再吃一次 401');
-    assert.equal(value.mcpToast.value, translate('settings.mcp.errAuthorize'));
+    assert.equal(takeToast(), translate('settings.mcp.errAuthorize'));
   } finally { scope.stop(); }
 });
 

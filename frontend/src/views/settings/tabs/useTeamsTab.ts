@@ -1,8 +1,9 @@
-import {computed, onBeforeUnmount, onMounted, ref} from 'vue';
+import {computed, onMounted, ref} from 'vue';
 import {AgentAPI, TeamAPI} from '../../../services/api';
 import type {AgentVO, TeamVO} from '../../../types/chat';
 import {isOk} from '../../../utils/api';
 import {useConfirm} from '../../../composables/useConfirm';
+import {toast} from '../../../composables/useToast';
 import {useI18n} from '../../../i18n';
 import {useUserConfigStore} from '../../../stores/userConfigStore';
 
@@ -44,22 +45,12 @@ export function useTeamsTab(emit: (e: 'modelUpdated') => void) {
   });
   const teamFormError = ref('');
   const isSubmittingTeam = ref(false);
-  const teamToast = ref('');
-  let teamToastTimer: number | undefined;
 
   const agentsList = ref<AgentVO[]>([]);
 
   /** 规模上限的唯一来源：store（后端权威值）。界面与本地拦截都用它，不再各写一个 10。 */
   const maxMemberSize = computed(() => userConfig.teamSize ?? TEAM_MEMBER_SIZE_FALLBACK);
 
-
-  const showTeamToast = (msg: string) => {
-    teamToast.value = msg;
-    if (teamToastTimer) window.clearTimeout(teamToastTimer);
-    teamToastTimer = window.setTimeout(() => {
-      teamToast.value = '';
-    }, 2500);
-  };
 
   const loadTeams = async () => {
     isTeamsLoading.value = true;
@@ -199,7 +190,7 @@ export function useTeamsTab(emit: (e: 'modelUpdated') => void) {
           agentIds: [...teamForm.value.agentIds],
         });
                 if (isOk(res.code)) {
-          showTeamToast(t('settings.teams.toastUpdated'));
+          toast(t('settings.teams.toastUpdated'), 'success');
           isEditingOrAddingTeam.value = false;
           await loadTeams();
           emit('modelUpdated');
@@ -215,7 +206,7 @@ export function useTeamsTab(emit: (e: 'modelUpdated') => void) {
           agentIds: [...teamForm.value.agentIds],
         });
                 if (isOk(res.code)) {
-          showTeamToast(t('settings.teams.toastCreated'));
+          toast(t('settings.teams.toastCreated'), 'success');
           isEditingOrAddingTeam.value = false;
           await loadTeams();
           emit('modelUpdated');
@@ -245,14 +236,14 @@ export function useTeamsTab(emit: (e: 'modelUpdated') => void) {
     try {
       const res = await TeamAPI.delById(team.id);
       if (isOk(res.code)) {
-        showTeamToast(t('settings.teams.toastDeleted'));
+        toast(t('settings.teams.toastDeleted'), 'success');
         await loadTeams();
         emit('modelUpdated');
       } else {
-        showTeamToast(res.errMsg || t('settings.teams.errDelete'));
+        toast(res.errMsg || t('settings.teams.errDelete'), 'danger');
       }
     } catch {
-      showTeamToast(t('settings.teams.errDeleteException'));
+      toast(t('settings.teams.errDeleteException'), 'danger');
     }
   };
 
@@ -264,10 +255,6 @@ export function useTeamsTab(emit: (e: 'modelUpdated') => void) {
     loadAgents();
   });
 
-  onBeforeUnmount(() => {
-    if (teamToastTimer) window.clearTimeout(teamToastTimer);
-  });
-
   return {
     teamsList,
     isTeamsLoading,
@@ -277,7 +264,6 @@ export function useTeamsTab(emit: (e: 'modelUpdated') => void) {
     teamForm,
     teamFormError,
     isSubmittingTeam,
-    teamToast,
     agentsList,
     maxMemberSize,
     getAgentName,

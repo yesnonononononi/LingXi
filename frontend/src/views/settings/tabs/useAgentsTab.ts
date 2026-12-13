@@ -1,10 +1,11 @@
-import {computed, onBeforeUnmount, onMounted, ref} from 'vue';
+import {computed, onMounted, ref} from 'vue';
 import {AgentAPI, ModelAPI, ToolAPI} from '../../../services/api';
 import type {AgentVO, ModelConfigVO, ToolVO} from '../../../types/chat';
 import type {SelectOption} from '../../../types/ui';
 import {isOk} from '../../../utils/api';
 import {isImageModel} from '../../../utils/modelCapabilities';
 import {useConfirm} from '../../../composables/useConfirm';
+import {toast} from '../../../composables/useToast';
 import {useI18n} from '../../../i18n';
 
 /** 头像长度上限，与后端 `Agent.AVATAR_MAX_LENGTH` 一致 */
@@ -34,8 +35,6 @@ export function useAgentsTab() {
   });
   const agentFormError = ref('');
   const isSubmittingAgent = ref(false);
-  const agentToast = ref('');
-  let agentToastTimer: number | undefined;
 
   /** 列表区搜索词：只过滤展示，不影响已勾选项。 */
   const agentSearchQuery = ref('');
@@ -94,14 +93,6 @@ export function useAgentsTab() {
   const clearBatchSelection = () => {
     selectedAgentIds.value = [];
     batchModelId.value = '';
-  };
-
-  const showAgentToast = (msg: string) => {
-    agentToast.value = msg;
-    if (agentToastTimer) window.clearTimeout(agentToastTimer);
-    agentToastTimer = window.setTimeout(() => {
-      agentToast.value = '';
-    }, 2500);
   };
 
   const loadAgents = async () => {
@@ -269,7 +260,7 @@ export function useAgentsTab() {
           delegatable: agentForm.value.delegatable,
         });
                 if (isOk(res.code)) {
-          showAgentToast(t('settings.agents.toastUpdated'));
+          toast(t('settings.agents.toastUpdated'), 'success');
           isEditingOrAddingAgent.value = false;
           await loadAgents();
         } else {
@@ -287,7 +278,7 @@ export function useAgentsTab() {
           delegatable: agentForm.value.delegatable,
         });
                 if (isOk(res.code)) {
-          showAgentToast(t('settings.agents.toastCreated'));
+          toast(t('settings.agents.toastCreated'), 'success');
           isEditingOrAddingAgent.value = false;
           await loadAgents();
         } else {
@@ -316,24 +307,24 @@ export function useAgentsTab() {
     try {
       const res = await AgentAPI.delById(agent.id);
       if (isOk(res.code)) {
-        showAgentToast(t('settings.agents.toastDeleted'));
+        toast(t('settings.agents.toastDeleted'), 'success');
         await loadAgents();
       } else {
-        showAgentToast(res.errMsg || t('settings.agents.errDelete'));
+        toast(res.errMsg || t('settings.agents.errDelete'), 'danger');
       }
     } catch {
-      showAgentToast(t('settings.agents.errDeleteException'));
+      toast(t('settings.agents.errDeleteException'), 'danger');
     }
   };
 
   /** 把勾选的智能体统一绑定到批量栏选中的模型。 */
   const handleApplyBatchModel = async () => {
     if (selectedAgentIds.value.length === 0) {
-      showAgentToast(t('settings.agents.errBatchNoSelection'));
+      toast(t('settings.agents.errBatchNoSelection'), 'danger');
       return;
     }
     if (!batchModelId.value) {
-      showAgentToast(t('settings.agents.errBatchNoModel'));
+      toast(t('settings.agents.errBatchNoModel'), 'danger');
       return;
     }
 
@@ -344,17 +335,18 @@ export function useAgentsTab() {
         modelId: batchModelId.value,
       });
       if (isOk(res.code)) {
-        showAgentToast(
-          t('settings.agents.toastBatchModelApplied', { count: res.data ?? selectedAgentIds.value.length })
+        toast(
+          t('settings.agents.toastBatchModelApplied', { count: res.data ?? selectedAgentIds.value.length }),
+          'success'
         );
         clearBatchSelection();
         await loadAgents();
       } else {
         // 业务错误是 HTTP 200 + code 非成功：必须把后端文案上屏，否则用户只知道「失败了」。
-        showAgentToast(res.errMsg || t('settings.agents.errBatchModel'));
+        toast(res.errMsg || t('settings.agents.errBatchModel'), 'danger');
       }
     } catch {
-      showAgentToast(t('settings.agents.errBatchModelException'));
+      toast(t('settings.agents.errBatchModelException'), 'danger');
     } finally {
       isApplyingBatchModel.value = false;
     }
@@ -362,10 +354,6 @@ export function useAgentsTab() {
 
   onMounted(async () => {
     await Promise.all([loadAgents(), loadTools(), loadModels()]);
-  });
-
-  onBeforeUnmount(() => {
-    if (agentToastTimer) window.clearTimeout(agentToastTimer);
   });
 
   return {
@@ -383,7 +371,6 @@ export function useAgentsTab() {
     agentForm,
     agentFormError,
     isSubmittingAgent,
-    agentToast,
     agentSearchQuery,
     filteredAgents,
     selectedAgentIds,

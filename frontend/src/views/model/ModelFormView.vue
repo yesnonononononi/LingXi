@@ -5,6 +5,7 @@ import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import {ModelAPI, ProviderAPI} from '../../services/api';
 import {useTheme} from '../../composables/useTheme';
 import {useConfirm} from '../../composables/useConfirm';
+import {toast} from '../../composables/useToast';
 import type {ModelConfigPayload, OpenAIModelItem, ProviderConfigVO} from '../../types/chat';
 import {modelCapabilityOf, modelProtocolOf, type ModelCapability, type ModelProtocol} from '../../utils/modelCapabilities';
 import ModelAdvancedOptions from '../../components/model/ModelAdvancedOptions.vue';
@@ -66,17 +67,6 @@ const submitting = ref(false);
 /** 编辑模式下后端反馈的密钥配置状态（三态展示：已配置 / 未配置） */
 const credentialConfigured = ref(false);
 const clearing = ref(false);
-const toast = ref('');
-const toastType = ref<'success' | 'error'>('success');
-let toastTimer: number | undefined;
-const showToast = (text: string, type: 'success' | 'error' = 'success') => {
-  toast.value = text;
-  toastType.value = type;
-  if (toastTimer) window.clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => {
-    toast.value = '';
-  }, 2500);
-};
 
 let detailRevision = 0;
 
@@ -173,8 +163,8 @@ const submit = async () => {
       ? await ModelAPI.update({ id: modelId.value, ...payload })
       : await ModelAPI.add(payload);
     if (isOk(res.code)) {
-            showToast(isEdit.value ? t('model.saveSuccess') : t('model.addSuccess'));
-      window.setTimeout(() => router.push('/models'), 600);
+      toast(isEdit.value ? t('model.saveSuccess') : t('model.addSuccess'), 'success');
+      await router.push('/models');
     } else {
       formError.value = res.errMsg || (isEdit.value ? t('model.saveFailed') : t('model.addFailed'));
     }
@@ -201,12 +191,12 @@ const clearKey = async () => {
       credentialConfigured.value = false;
       form.value.useProvider = false;
       form.value.apiKey = '';
-            showToast(t('model.keyCleared'));
+      toast(t('model.keyCleared'), 'success');
     } else {
-      showToast(t('model.clearFailed'), 'error');
+      toast(t('model.clearFailed'), 'danger');
     }
   } catch {
-    showToast(t('model.clearFailed'), 'error');
+    toast(t('model.clearFailed'), 'danger');
   } finally {
     clearing.value = false;
   }
@@ -234,10 +224,6 @@ const btnClass = computed(() => [
 const cardClass = computed(() => ['rounded-2xl border overflow-hidden', isDark.value ? 'border-lx-panel-border bg-lx-panel-surface-strong' : 'border-lx-border bg-lx-surface']);
 const dividerClass = computed(() => (isDark.value ? 'border-lx-panel-border' : 'border-lx-border'));
 const labelClass = computed(() => (isDark.value ? 'text-xs text-lx-muted' : 'text-xs text-lx-tertiary'));
-const toastClass = computed(() => [
-  'fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl text-xs shadow-lg',
-  toastType.value === 'success' ? 'bg-lx-success text-lx-on-accent' : 'bg-lx-danger text-lx-on-accent',
-]);
 
 const isFetchingRemoteModels = ref(false);
 const remoteModelList = ref<OpenAIModelItem[]>([]);
@@ -310,7 +296,6 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('click', handleDocumentClick);
-  if (toastTimer) window.clearTimeout(toastTimer);
 });
 </script>
 
@@ -491,8 +476,6 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </main>
-
-    <div v-if='toast' :class='toastClass'>{{ toast }}</div>
   </div>
   </SlotOutlet>
 </template>
