@@ -147,6 +147,31 @@ class RequestPreparerModelFallbackTest {
         assertEquals(true, request.runtimeParametersOrDefault().getAttributes().get(ExecutionAttributes.MODEL_VISION));
     }
 
+    /** Data URL 只要是合法 base64 即可：这些用例验证的是准入判定，不验证像素本身。 */
+    private static final String PNG_DATA_URL = "data:image/png;base64,"
+            + "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8AAAwAB/AH+7EAAAAASUVORK5CYII=";
+
+    private static ChatCommand commandWithImage() {
+        return new ChatCommand("这张图里是什么", SESSION_ID, null, null, null, null, SubmitMode.AUTO,
+                List.of(), List.of(PNG_DATA_URL));
+    }
+
+    @Test
+    @DisplayName("模型未开启识图：带图请求在受理阶段直接失败，不留下模型看不见的附件")
+    void imageRequestFailsWhenModelCannotSee() {
+        ClientException error = assertThrows(ClientException.class, () -> preparer.prepare(commandWithImage()));
+        assertEquals("当前模型未开启识图，无法接收图片；请在模型设置中为它开启识图，或改用支持图片输入的模型",
+                error.getMessage());
+    }
+
+    @Test
+    @DisplayName("模型开启识图：同一带图请求正常受理")
+    void imageRequestPassesWhenModelSees() {
+        when(modelService.resolveRuntimeConfig(eq(SETTINGS_MODEL_ID), any()))
+                .thenReturn(new RuntimeModel(modelConfig(SETTINGS_MODEL_ID), true));
+        assertTrue(preparer.prepare(commandWithImage()).vision());
+    }
+
     @Test
     void mediaModelsCannotBecomeTheConversationModel() {
         for (ModelCapability capability : List.of(ModelCapability.IMAGE, ModelCapability.AUDIO_SPEECH)) {

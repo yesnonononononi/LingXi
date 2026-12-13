@@ -8,6 +8,7 @@ import com.summit.core.conf.ModelConfig;
 import com.summit.core.conf.SkillConfig;
 import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.UserMessageEntity;
+import com.summit.core.conversation.message.content.ImageContent;
 import com.summit.core.workspace.WorkspaceOptions;
 import com.summit.core.workspace.WorkspaceSpec;
 import com.summit.ddd.application.vo.Result;
@@ -276,6 +277,9 @@ public class RequestPreparer {
         // 用户消息在会话确定之后才构造：草稿图片按 sessionId 组织，会话还不存在时无从解析。
         BuiltUserMessage built = buildUserMessageWithAttachments(effective, images, preparedSessionId);
         UserMessageEntity modelUserMessage = built.modelEntity();
+        // 模型连接与识图声明只解析一次：带图请求的准入判定与下面的 RunProfile 共用这一份快照。
+        RuntimeModel runtimeModel = rootModel(effective.modelId(), settings);
+        requireVisionForImages(runtimeModel.vision(), modelUserMessage);
         // 重发：基线来自目标轮次的历史快照；常规请求：基线来自当前模型上下文。
         List<Message> messageList = baseline != null
                 ? new ArrayList<>(baseline)
@@ -292,7 +296,6 @@ public class RequestPreparer {
         ExecutionContext executionContext = ExecutionContext.root(
                 preparedSessionId, resolvedExecutionId, workspaceId, effective.modelId(), permissionMode);
 
-        RuntimeModel runtimeModel = rootModel(effective.modelId(), settings);
         return new RuntimeContext(
                 executionContext,
                 // （子代理委派赖以解析的 lingxi.team_id 因此在新执行快照中不缺）；
@@ -813,6 +816,26 @@ public class RequestPreparer {
             attributes.put(ExecutionAttributes.SCHEDULED_TASK_ID, context.scheduledTaskId().toString());
         }
         return Map.copyOf(attributes);
+    }
+
+    /**
+     * 带图请求必须落在声明了识图的模型上。
+     *
+     * <p><b>为什么必须在受理阶段拦</b>：像素只随用户消息下发，模型没有识图能力时图片既进不了它的
+     * 输入，也不会报错 —— 历史里只留一条模型看不见的附件，模型还会自行到磁盘上找图。
+     * 这属于「说了也不通」的请求，明确失败比静默丢图更有用，且草稿图仍在，改完设置可直接重发。</p>
+     *
+     * <p><b>判据取自本轮装配出的模型消息</b>：草稿图、会话附件里的图片、地址图与重发快照最终
+     * 都会成为 {@link ImageContent}，一处判定即覆盖全部来源；识图声明复用本次请求已解析的模型快照，
+     * 不为校验再查一次配置。</p>
+     *
+     * @param vision       本轮模型的识图声明
+     * @param modelMessage 本轮用户消息（模型通道）
+     */
+    private void requireVisionForImages(boolean vision, UserMessageEntity modelMessage) {
+        if (vision) return;
+        boolean carriesImage = modelMessage.getContent().stream().anyMatch(ImageContent.class::isInstance);
+        throwIf(carriesImage, "当前模型未开启识图，无法接收图片；请在模型设置中为它开启识图，或改用支持图片输入的模型");
     }
 
     private void throwIf(boolean condition, String err) {
