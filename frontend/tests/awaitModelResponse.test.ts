@@ -33,9 +33,10 @@ interface MemoryNode {
 }
 
 /**
- * 缺陷 1 回归用例：「执行命令 → 模型下一轮响应」空窗占位的判据与呈现形态。
+ * 缺陷 1 回归用例：「模型还没吐出任何可见内容」空窗占位的判据与呈现形态。
  *
- * <p>两件事都必须钉死：<b>判据</b>（工具执行中 / 有正文 / 重试中 / 历史消息一律不出占位）
+ * <p>两个窗口（首轮请求已发出、首个 token 未到；工具跑完、下一轮首个 token 未到）共用一条判据。
+ * 两件事都必须钉死：<b>判据</b>（工具执行中 / 有正文 / 重试中 / 历史消息一律不出占位）
  * 与<b>形态</b>（空窗期把过程段标题行原地变成扫光占位，是「替代」而非「追加」，
  * 且整组只有最后一段进入占位态）。只断言「存在」会放过形态回归。</p>
  *
@@ -43,7 +44,8 @@ interface MemoryNode {
  * `--mutation=standalone-row`（改回独立插入一行）、
  * `--mutation=append-not-replace`（占位与标题同时渲染）、
  * `--mutation=ignore-mode`（定位规则去掉「该段仍在增长」）、
- * `--mutation=ignore-idle`（定位规则去掉「段内无在跑步骤」）。</p>
+ * `--mutation=ignore-idle`（定位规则去掉「段内无在跑步骤」）、
+ * `--mutation=empty-window-thinking`（首个 token 未到的空窗退回「思考中」文案）。</p>
  */
 
 const MESSAGE_ITEM = 'src/components/chat/ChatMessageItem.vue';
@@ -83,6 +85,15 @@ const MUTATIONS: MutationTable = {
     assert.ok(source.includes(anchor), '补丁锚点失效：找不到定位规则的返回语句');
     return source.replace(anchor, 'return isGrowing ? index : -1;');
   },
+  // 注回原始缺陷：请求发出到首字之间（过程区为空）写回「思考中」—— 那时模型一个字都没吐
+  'empty-window-thinking': source => {
+    const anchor = '!processParts.length && awaitModelResponse';
+    assert.ok(source.includes(anchor), '补丁锚点失效：找不到过程区空窗占位');
+    const textAnchor = "{{ t('chat.message.awaitModelResponse') }}";
+    const start = source.indexOf(textAnchor, source.indexOf(anchor));
+    assert.ok(start > 0, '补丁锚点失效：空窗占位里找不到等待文案');
+    return `${source.slice(0, start)}{{ t('chat.message.thinking') }}${source.slice(start + textAnchor.length)}`;
+  },
 };
 
 /** 只作用于判据模块的变异。 */
@@ -94,6 +105,7 @@ const MESSAGE_ITEM_MUTATIONS: MutationTable = {
   'standalone-row': MUTATIONS['standalone-row']!,
   'ignore-mode': MUTATIONS['ignore-mode']!,
   'ignore-idle': MUTATIONS['ignore-idle']!,
+  'empty-window-thinking': MUTATIONS['empty-window-thinking']!,
 };
 /** 只作用于段组件的变异。 */
 const SEGMENT_MUTATIONS: MutationTable = {
@@ -120,7 +132,6 @@ function runningWindow(overrides: Partial<AwaitModelResponseState> = {}): AwaitM
   return {
     isThinking: true,
     content: '',
-    processPartCount: 2,
     isTurnRunning: true,
     processIsOngoing: true,
     hasPendingTool: false,
@@ -133,11 +144,10 @@ function runningWindow(overrides: Partial<AwaitModelResponseState> = {}): AwaitM
   };
 }
 
-test('空窗窗口内显示占位：实时思考态 + 过程区非空 + 正文为空', async () => {
+test('空窗窗口内显示占位：实时思考态 + 轮次运行中 + 正文为空', async () => {
   const {resolveAwaitModelResponse} = await loadPredicate();
-  assert.equal(resolveAwaitModelResponse(runningWindow()), true, '工具跑完、下一轮 token 未到应显示占位');
-  // 首轮探索期（过程区为空）走既有 chat.message.thinking，占位不得抢跑
-  assert.equal(resolveAwaitModelResponse(runningWindow({processPartCount: 0})), false, '过程区为空时只能有思考占位');
+  assert.equal(resolveAwaitModelResponse(runningWindow()), true,
+    '工具跑完、下一轮 token 未到应显示占位；首轮一个 token 都没到时是同一个事实，同一判据');
 });
 
 test('工具仍在执行 / 待收尾时不显示「等待模型响应」', async () => {
@@ -177,7 +187,6 @@ test('历史消息（isThinking 从未置位）不显示占位', async () => {
   const historical: AwaitModelResponseState = {
     isThinking: undefined,
     content: '',
-    processPartCount: 3,
     isTurnRunning: false,
     processIsOngoing: false,
     hasPendingTool: false,
@@ -496,6 +505,28 @@ test('段内仍有在跑步骤时不替换：此刻是「在动」不是「在�
   assert.equal(nodeText(title!), '思考', '纯思考段的标题必须保留「思考」，不得被等待文案盖掉');
 });
 
+/**
+ * 首轮空窗的真实回答：请求已发出（EXECUTION_STARTED），模型首个 token 还没到。
+ *
+ * @returns 过程区与正文都为空、轮次仍运行的消息
+ */
+function firstTokenWindowMessage(): ChatMessage {
+  return {
+    id: 'first-token-window', role: 'assistant', turnId: '705', timestamp: 0, content: '',
+    isComplete: false, isThinking: true, isExploring: true, thoughtSteps: [], toolCalls: [],
+  };
+}
+
+test('请求已发出到首字之间：过程区空窗写「正在等待模型响应」，不写「思考中」', async t => {
+  const root = mountMessageItem(t, firstTokenWindowMessage());
+  await nextTick();
+  const content = harness.find(root, node => node.props['data-testid'] === 'whole-process-content');
+  assert.ok(content, '探索期必须渲染过程区（提示就落在它里面）');
+  const text = nodeText(content!);
+  assert.match(text, /正在等待模型响应/, '首字之前唯一成立的状态是「在等」，不能什么都不写');
+  assert.doesNotMatch(text, /思考中/, '一个 token 都没到的时候说「思考中」是无中生有');
+});
+
 test('模板契约：等待只创建静态节点，摘要与等待由同一槽位交接', () => {
   const itemBranch = parseTemplate(MESSAGE_ITEM);
   assert.equal(locate(itemBranch, node => attrValue(node, 'data-testid') === 'await-model-response').length, 0,
@@ -527,13 +558,19 @@ test('模板契约：等待只创建静态节点，摘要与等待由同一槽�
     '摘要和占位必须叠放在同一网格槽位');
 });
 
-test('过程区为空时的「思考中」占位仍留在折叠内容里，两条提示不并列', () => {
+test('过程区为空的空窗占位用「正在等待模型响应」，不再写「思考中」', () => {
   const branch = parseTemplate(MESSAGE_ITEM);
-  const thinking = locate(branch, node => interpolationExpression(node).includes('chat.message.thinking'));
-  assert.equal(thinking.length, 1, '既有「思考中」占位必须唯一存在');
-  const insideProcess = thinking[0]!.ancestors.some(ancestor =>
+  // 请求已发出、首个 token 未到时模型一个字都没吐，此时说「思考中」是无中生有。
+  assert.equal(locate(branch, node => interpolationExpression(node).includes('chat.message.thinking')).length, 0,
+    '模板里不得再出现「思考中」文案');
+  const placeholders = locate(branch, node => interpolationExpression(node).includes('chat.message.awaitModelResponse'));
+  assert.equal(placeholders.length, 1, '空窗占位必须唯一存在');
+  const holder = placeholders[0]!.ancestors[placeholders[0]!.ancestors.length - 1]!;
+  assert.equal(directiveValue(holder, 'if'), '!processParts.length && awaitModelResponse',
+    '空窗占位必须由与段标题占位同一条判据驱动，且仅在过程区为空时出现');
+  const insideProcess = placeholders[0]!.ancestors.some(ancestor =>
     attrValue(ancestor, 'data-testid') === 'whole-process-content');
-  assert.ok(insideProcess, '「思考中」占位必须留在过程折叠内容里');
+  assert.ok(insideProcess, '空窗占位必须留在过程折叠内容里');
 });
 
 /** 执行一次必然失败的调用，返回失败消息文本（用于证明护栏确实拦得住）。 */
@@ -569,7 +606,7 @@ test('占位判据把「轮次运行中」交给既有判据，不另起一套',
   const call = source.indexOf('resolveAwaitModelResponse({');
   assert.ok(call >= 0, 'ChatMessageItem 必须调用 resolveAwaitModelResponse');
   const callBlock = source.slice(call, source.indexOf('}));', call));
-  for (const field of ['isThinking', 'content', 'processPartCount', 'isTurnRunning', 'processIsOngoing',
+  for (const field of ['isThinking', 'content', 'isTurnRunning', 'processIsOngoing',
     'hasPendingTool', 'isComplete', 'hasModelRetry']) {
     assert.ok(callBlock.includes(`${field}:`), `判据入参必须包含 ${field}`);
   }
@@ -578,10 +615,12 @@ test('占位判据把「轮次运行中」交给既有判据，不另起一套',
   assert.ok(source.includes('hasPendingTool: hasPendingTool(props.message.toolCalls)'), '必须复用既有 hasPendingTool');
 });
 
-test('占位文案中英双语齐全，且「执行中」死键已删除', async () => {
+test('占位文案中英双语齐全，且「执行中」「思考中」死键已删除', async () => {
   const messagesSource = readMutantSource(MESSAGES_I18N, mutation, {});
   assert.ok(!messagesSource.includes('awaitModelResponseLabel'),
     'awaitModelResponseLabel（执行中）已不再使用，必须连同中英两份一起删除，不留死键');
+  assert.ok(!messagesSource.includes("thinking: '思考中...'") && !messagesSource.includes("thinking: 'Thinking...'"),
+    'chat.message.thinking（思考中）已无人引用，必须删除：首字之前模型没在思考，它就是在等');
   assert.equal(readMutantSource(MESSAGES_I18N, mutation, {}).split("awaitModelResponse:").length - 1, 2,
     'awaitModelResponse 必须中英各一份');
   setPreference('zh-CN');

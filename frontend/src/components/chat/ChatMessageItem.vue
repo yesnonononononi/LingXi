@@ -212,8 +212,9 @@
                   :session-id="props.sessionId" :is-dark="isDark" />
               </SlotOutlet>
             </template>
-            <div v-if="!processParts.length && props.message.isExploring" class="text-lx-fs-md text-lx-muted" role="status">
-              {{ t('chat.message.thinking') }}
+            <!-- 过程区为空 = 请求已发出但模型一个字都没吐，此时唯一成立的状态是「在等」。 -->
+            <div v-if="!processParts.length && awaitModelResponse" class="text-lx-fs-md text-lx-muted" role="status">
+              {{ t('chat.message.awaitModelResponse') }}
             </div>
 
           </div>
@@ -657,8 +658,9 @@ const isMessageCompleted = computed(() => {
 /**
  * 「正在等待模型响应」占位是否出现（具名 computed，供后续复用与回归用例覆盖）。
  *
- * <p><b>窗口语义</b>：工具已经跑完、下一轮模型的首个 token 还没到。这一段里过程区只剩一条
- * 折叠标题、正文为空、`bodyVisible` 为假，界面上原本没有任何状态提示，用户会以为卡死。</p>
+ * <p><b>窗口语义</b>：模型还没吐出任何可见内容。两种形态共用这一条判据 ——
+ * ① 请求已发出、首个 token 还没到（过程区为空，占位落在过程折叠内容里）；
+ * ② 工具已经跑完、下一轮首个 token 还没到（过程区只剩一条折叠标题，占位顶在段标题上）。</p>
  *
  * <p>判据本身收敛在 {@link resolveAwaitModelResponse} 里（纯函数，可逐条单测），
  * 这里只负责把组件既有的派生值喂进去：`isTurnRunning` / `processIsOngoing` / `hasPendingTool`
@@ -667,7 +669,6 @@ const isMessageCompleted = computed(() => {
 const awaitModelResponse = computed(() => resolveAwaitModelResponse({
   isThinking: props.message.isThinking,
   content: props.message.content,
-  processPartCount: processParts.value.length,
   isTurnRunning: isTurnRunning.value,
   processIsOngoing: processIsOngoing.value,
   hasPendingTool: hasPendingTool(props.message.toolCalls),
