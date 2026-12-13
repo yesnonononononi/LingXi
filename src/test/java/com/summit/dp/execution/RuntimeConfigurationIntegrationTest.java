@@ -153,10 +153,7 @@ class RuntimeConfigurationIntegrationTest {
                 return request -> null;
             }
         }));
-        RequestCompactModelResolver resolver = new RequestCompactModelResolver(null,
-                ModelBehavior.of(ModelConfig.builder().maxTokens(32768).reasoningEffort("off").build()),
-                configurations::resolveModel, providers,
-                request -> { throw new AssertionError("不能使用应用级压缩模型"); });
+        RequestCompactModelResolver resolver = new RequestCompactModelResolver(configurations::resolveModel, providers);
         resolver.resolve(AgentRequest.builder().modelConfigSpec(first).build());
         resolver.resolve(AgentRequest.builder().modelConfigSpec(second).build());
         assertEquals("main-model-secret", selected.getFirst().getApiKey());
@@ -268,7 +265,6 @@ class RuntimeConfigurationIntegrationTest {
             application.registerBean(RuntimeFactory.class, () -> runtimes);
             application.registerBean(RequestModelInvokerFactory.class, () -> invokers);
             application.registerBean(WorkspaceResolver.class, () -> workspaces);
-            application.registerBean("chatModelConfig", ModelConfig.class, () -> model("fallback"));
             application.registerBean(ScopeMcpProvider.class, () -> scopes);
             application.registerBean(ExecutionRepository.class, () -> mock(ExecutionRepository.class));
             application.registerBean(ExecutionControl.class, () -> mock(ExecutionControl.class));
@@ -329,7 +325,8 @@ class RuntimeConfigurationIntegrationTest {
         AgentRequest request = AgentRequest.builder().executionId("101").modelConfigSpec(pinned).build();
         new DelegationRecorder(turns, transcript, configurations).record(201L,
                 ToolExecution.builder().eventMetaData(Map.of()).build(), request, 202L, "202", null, "任务");
-        verify(turns).acceptTurn(202L, 201L, null, 101L, TurnAcceptSnapshot.plain(TurnModelSnapshot.of("model", "test", null)));
+        // 业务侧不记录提供方名：请求里只有协议与端点，元数据留空。
+        verify(turns).acceptTurn(202L, 201L, null, 101L, TurnAcceptSnapshot.plain(TurnModelSnapshot.of("model", null, null)));
     }
 
     @Test

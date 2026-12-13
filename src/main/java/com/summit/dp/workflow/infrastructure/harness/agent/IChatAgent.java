@@ -10,7 +10,6 @@ import com.summit.core.runtime.loop.ExecutionControl;
 import com.summit.core.runtime.loop.ExecutionRepository;
 import com.summit.core.workspace.WorkspaceResolver;
 import com.summit.runtime.agent.ChatAgent;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
@@ -22,14 +21,13 @@ public class IChatAgent extends ChatAgent {
     public IChatAgent(RuntimeFactory defaultRuntimeFactory,
                       RequestModelInvokerFactory modelInvokerFactory,
                       WorkspaceResolver workspaceResolver,
-                      @Qualifier("chatModelConfig") ModelConfig modelConfig,
                       ScopeMcpProvider scopeMcpProvider,
                       ExecutionRepository executionRepository,
                       ExecutionControl executionControl,
                       SensitiveDataProvider<McpConfig> mcpConfigSensitiveDataProvider,
                       SensitiveDataProvider<ModelConfig> modelConfigSensitiveDataProvider) {
-        super(defaultRuntimeFactory, modelInvokerFactory, workspaceResolver, scopeMcpProvider, modelConfig,
-                executionRepository, executionControl, mcpConfigSensitiveDataProvider, modelConfigSensitiveDataProvider);
+        super(defaultRuntimeFactory, modelInvokerFactory, workspaceResolver, scopeMcpProvider, executionRepository,
+                executionControl, mcpConfigSensitiveDataProvider, modelConfigSensitiveDataProvider);
     }
 
     @Override

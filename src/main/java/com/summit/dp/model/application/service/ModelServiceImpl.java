@@ -5,9 +5,9 @@ import com.summit.core.conf.ReasoningEffortPlan;
 import com.summit.core.model.ModelProtocol;
 import com.summit.ddd.application.vo.PageResult;
 import com.summit.ddd.application.vo.Result;
+import com.summit.dp.model.Infrastructure.config.ChatModelProperties;
 import com.summit.dp.model.application.command.ModelConfigCommand;
 import com.summit.dp.model.application.vo.ModelConfigVO;
-import com.summit.dp.model.application.vo.PromptCacheOptions;
 import com.summit.dp.model.application.vo.ProviderModelGroupVO;
 import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.model.domain.ModelNoFoundException;
@@ -19,7 +19,6 @@ import com.summit.dp.provider.application.vo.ProviderConfigVO;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.summit.dp.user_configs.domain.model.BypassFeature;
-import com.summit.harness.springbootautoconfigure.properties.agent.AgentChatProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -35,7 +34,7 @@ import java.util.stream.Collectors;
 public class ModelServiceImpl implements ModelService {
     private final ModelConfigRepository modelConfigRepository;
     private final ProviderConfigService providerConfigService;
-    private final AgentChatProperties chatProperties;
+    private final ChatModelProperties chatModelProperties;
 
     @Override
     public Result<Void> add(ModelConfigCommand command) {
@@ -188,17 +187,8 @@ public class ModelServiceImpl implements ModelService {
         throwIf(apiKey == null || apiKey.isBlank() || model.getModelName() == null || model.getModelName().isBlank(),
                 "模型连接配置不完整: " + id);
         return RuntimeModel.create(baseUrl, apiKey, model.getModelName(), model.getProtocol(),
-                model.getCapability(), model.isVision(), settings, chatProperties.getTimeout(),
-                resolveCompactModel(settings), promptCacheOptions());
-    }
-
-    /**
-     * 缓存开关与 yaml 同源：真实对话用请求级配置，框架不会回填应用级 anthropicOptions，
-     * 不在这里显式下发，Anthropic 侧永远拿不到 cache_control。
-     */
-    private PromptCacheOptions promptCacheOptions() {
-        return new PromptCacheOptions(chatProperties.isPromptCache(), chatProperties.getPromptCacheTtl(),
-                chatProperties.isPromptCacheConversation());
+                model.getCapability(), model.isVision(), settings, chatModelProperties.getTimeout(),
+                resolveCompactModel(settings), chatModelProperties.promptCacheOptions());
     }
 
     /** 未配置旁路模型、或压缩开关关闭时沿用对话模型；框架的 compactModel 只承担压缩用途。 */

@@ -11,7 +11,6 @@ import com.summit.dp.provider.application.vo.ProviderConfigVO;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.user_configs.application.vo.BypassSettings;
 import com.summit.dp.user_configs.application.vo.SettingsView;
-import com.summit.harness.springbootautoconfigure.properties.agent.AgentChatProperties;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.MediaType;
@@ -31,7 +30,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ModelProviderCredentialTest {
     private final ModelConfigRepository repository = mock(ModelConfigRepository.class);
     private final ProviderConfigService providers = mock(ProviderConfigService.class);
-    private final ModelServiceImpl service = new ModelServiceImpl(repository, providers, new AgentChatProperties());
+    private final ModelServiceImpl service = new ModelServiceImpl(repository, providers, ChatModelPropertiesTestSupport.defaults());
 
     @Test
     void defaultCreationReferencesProviderWithoutCopyingEitherSubmittedOrProviderKey() {

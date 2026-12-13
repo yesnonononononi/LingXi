@@ -1,6 +1,7 @@
 package com.summit.dp.model;
 
 import com.summit.core.conf.ModelConfig.CompactModelConfig;
+import com.summit.dp.model.Infrastructure.config.ChatModelProperties;
 import com.summit.dp.model.application.service.ModelServiceImpl;
 import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.model.domain.model.ModelConfig;
@@ -8,13 +9,10 @@ import com.summit.dp.model.domain.repo.ModelConfigRepository;
 import com.summit.dp.provider.application.service.ProviderConfigService;
 import com.summit.dp.user_configs.application.vo.BypassSettings;
 import com.summit.dp.user_configs.application.vo.SettingsView;
-import com.summit.harness.springbootautoconfigure.properties.agent.AgentChatProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
-import org.springframework.context.annotation.Configuration;
 
 import java.util.Optional;
 
@@ -36,7 +34,7 @@ class CompactionModelRoutingTest {
 
     private final ModelConfigRepository repository = mock(ModelConfigRepository.class);
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withUserConfiguration(ChatPropertiesConfiguration.class)
+            .withBean(ChatModelProperties.class, ChatModelPropertiesTestSupport::defaults)
             .withBean(ModelConfigRepository.class, () -> repository)
             .withBean(ProviderConfigService.class, () -> mock(ProviderConfigService.class))
             .withBean(ModelServiceImpl.class);
@@ -107,10 +105,5 @@ class CompactionModelRoutingTest {
                 .teamSize(10)
                 .bypass(new BypassSettings(bypassModelId, true, false, false, false))
                 .build();
-    }
-
-    @Configuration(proxyBeanMethods = false)
-    @EnableConfigurationProperties(AgentChatProperties.class)
-    static class ChatPropertiesConfiguration {
     }
 }

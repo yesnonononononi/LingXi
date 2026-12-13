@@ -64,6 +64,16 @@ lingxi:
         outline-max-entries: 20
         # 单次 PDF 解析/渲染超时。
         timeout: 20s
+
+  # 请求级对话模型连接的默认参数：连接本身（协议、端点、模型名、密钥）来自模型配置，
+  # 随每次请求下发；这里只放每次建连都要继承的行为参数。
+  model:
+    chat:
+      timeout: 120s
+      # Anthropic 提示前缀缓存：开启后 system prompt 与工具定义会带上 cache_control，
+      # 重复请求可直接从服务端缓存读取（写 1.25x、读 0.1x，第二次共享同一前缀就回本）。
+      # 关掉则 cache_read_input_tokens 恒为 0；对 OpenAI 协议无影响。
+      prompt-cache: true
   # 单条消息与草稿正文的长度真源：界面 maxlength 与后端校验都读这里，不再各处写死。
   chat:
     # 单条消息与草稿正文的最大字符数（按 codePoint 计）。
@@ -232,31 +242,15 @@ lingxi:
           model-threshold: 0.85
           max-summary-attempts: 2
 
-    model:
-      conf:
-        chat:
-          timeout: 120s
-          max-iterations: 1024
-          max-tokens: 258000
-          reasoning-effort: medium
-          # Anthropic 提示前缀缓存：开启后 system prompt 与工具定义会带上 cache_control，
-          # 重复请求可直接从服务端缓存读取（写 1.25x、读 0.1x，第二次共享同一前缀就回本）。
-          # 关掉则 cache_read_input_tokens 恒为 0；对 OpenAI 协议无影响。
-          prompt-cache: true
-          # 连续压缩轮次上限：连续这么多轮都在压缩（compact_context）就直接结束本次执行，
-          # 避免把预算烧在「压缩—又被填满—再压缩」的循环里。
-          max-consecutive-compactions: 3
-          # 每多少轮上报一次上下文用量（进度显示用）。上报要数一遍全量 token，不必每轮都做。
-          usage-report-interval: 5
-        compact:
-          base-url:
-          api-key:
-          model-name:
-          timeout: 120s
-          max-tokens: 32768
-          # 压缩档不继承对话思考强度；默认省略 effort，避免兼容接口拒绝 none/off 等不同枚举。
-          # 原生 Anthropic 显式关闭思考；OpenAI 兼容接口按服务端默认值执行，可按端点另配 effort。
-          thinking-type: disabled
+    # 循环与预算策略：模型连接不在这里，它随每次请求下发（modelConfigSpec）。
+    loop:
+      max-iterations: 1024
+      # 单轮输入预算：上下文用量与压缩阈值都按它换算。
+      max-tokens: 258000
+      # 连续压缩轮次上限：连续这么多轮都在压缩就直接结束本次执行，避免烧光预算。
+      max-consecutive-compactions: 3
+      # 每多少轮上报一次上下文用量（进度显示用）。上报要数一遍全量 token，不必每轮都做。
+      usage-report-interval: 5
 
 
 

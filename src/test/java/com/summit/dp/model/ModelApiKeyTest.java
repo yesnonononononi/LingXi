@@ -10,7 +10,6 @@ import com.summit.dp.model.domain.model.ModelConfig;
 import com.summit.dp.model.domain.repo.ModelConfigRepository;
 import com.summit.dp.provider.application.service.ProviderConfigService;
 import com.summit.dp.shared.exception.ClientException;
-import com.summit.harness.springbootautoconfigure.properties.agent.AgentChatProperties;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -38,7 +37,7 @@ class ModelApiKeyTest {
     }
     private final ModelConfigRepository repository = mock(ModelConfigRepository.class);
     private final ModelServiceImpl service = new ModelServiceImpl(repository, mock(ProviderConfigService.class),
-            new AgentChatProperties());
+            ChatModelPropertiesTestSupport.defaults());
 
     @Test void runtimeSelectionKeepsTheConnectionAndVisionInOneSnapshot() {
         ModelConfig existing = model("key");

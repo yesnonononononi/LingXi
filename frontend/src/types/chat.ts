@@ -963,9 +963,9 @@ export interface InstructionVO {
 /**
  * 上下文压缩的只读参数（对应后端 CompactionParamsVO）。
  *
- * <p>三个值都由后端从 yaml 读出：阈值与摘要尝试次数归
- * {@code lingxi.agent.runtime.tool.context-compact.*}，输出上限归
- * {@code lingxi.agent.model.conf.compact.max-tokens}。页面只展示，不提交。</p>
+ * <p>三个值都由后端给出：阈值与摘要尝试次数来自 yaml 的
+ * {@code lingxi.agent.runtime.tool.context-compact.*}，输出上限来自框架的压缩语义常量。
+ * 页面只展示，不提交。</p>
  */
 export interface CompactionParamsVO {
   /** 摘要触发阈值：上下文用量占比达到该值即开始压缩 */

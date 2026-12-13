@@ -6,6 +6,7 @@ import com.summit.core.agent.Execution;
 import com.summit.core.compact.ContextAttachmentProvider;
 import com.summit.core.compact.ContextCompactRequest;
 import com.summit.core.compact.Tokenizer;
+import com.summit.core.conf.ModelBehavior;
 import com.summit.core.conf.ModelConfig;
 import com.summit.core.conf.SensitiveDataProvider;
 import com.summit.core.conf.SensitiveDataSpec;
@@ -25,9 +26,6 @@ import com.summit.dp.model.Infrastructure.config.CompactionProperties;
 import com.summit.dp.model.api.controller.SettingsController;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.harness.springbootautoconfigure.config.ConversationConfig;
-import com.summit.harness.springbootautoconfigure.config.ModelConfiguration;
-import com.summit.harness.springbootautoconfigure.properties.CompactContextModelProperties;
-import com.summit.harness.springbootautoconfigure.properties.agent.AgentChatProperties;
 import com.summit.runtime.compact.DefaultContextPruner;
 import com.summit.runtime.compact.DefaultModelCompacter;
 import com.summit.runtime.compact.RequestCompactModelResolver;
@@ -35,13 +33,12 @@ import com.summit.runtime.conversation.DefaultConversationManager;
 import com.summit.runtime.conversation.DefaultTokenizer;
 import com.summit.runtime.loop.control.InMemoryActiveExecutionRegistry;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -51,6 +48,7 @@ import java.util.Properties;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 
+/** 压缩的调用语义与设置页展示必须同源：数字由框架常量给出，业务 yaml 不再另设一份压缩档。 */
 class CompactionOutputLimitTest {
     private final List<ModelConfig> selected = new ArrayList<>();
     private final List<Integer> versions = new ArrayList<>();
@@ -74,13 +72,8 @@ class CompactionOutputLimitTest {
         }));
         return new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(ConversationConfig.class))
-                .withUserConfiguration(CompactAssemblyConfiguration.class, CompactionProperties.class,
-                        RevisionConfiguration.class)
-                .withPropertyValues("lingxi.agent.model.conf.compact.max-tokens=4096")
-                .withBean("chatModelConfig", ModelConfig.class, () -> original)
+                .withUserConfiguration(CompactionProperties.class, RevisionConfiguration.class)
                 .withBean(ModelProviderRegistry.class, () -> providers)
-                .withBean("defaultContextCompactModel", ChatModel.class,
-                        () -> request -> { throw new AssertionError("不能使用应用级压缩连接"); })
                 .withBean("contextPruner", DefaultContextPruner.class, () -> mock(DefaultContextPruner.class))
                 .withBean(ConversationManager.class, () -> DefaultConversationManager.builder().contextAttachmentProvider(ContextAttachmentProvider.NONE).build())
                 .withBean(Tokenizer.class, DefaultTokenizer::new)
@@ -110,17 +103,19 @@ class CompactionOutputLimitTest {
 
             int displayedLimit = new SettingsController(mock(ModelService.class),
                     context.getBean(CompactionProperties.class)).compaction().getData().compactMaxTokens();
-            assertEquals(4096, displayedLimit);
+            assertTrue(displayedLimit > 0);
             assertEquals(2, selected.size());
             for (ModelConfig compact : selected) {
                 // 压缩档不继承对话思考强度，也不能向兼容接口强塞 none。
                 assertNull(compact.getReasoningEffort());
                 assertFalse(compact.isReturnThinking());
+                assertFalse(compact.isSendThinking());
                 assertEquals(displayedLimit, compact.getMaxTokens());
                 assertEquals("https://compact.invalid/v1", compact.getBaseUrl());
                 assertEquals("compact-key", compact.getApiKey());
                 assertEquals("summary", compact.getModelName());
             }
+            // 对话侧的配置快照不被压缩改写。
             assertEquals(102400, dedicated.getMaxTokens());
             assertEquals(102400, original.getMaxTokens());
             assertEquals("max", original.getReasoningEffort());
@@ -129,22 +124,19 @@ class CompactionOutputLimitTest {
     }
 
     @Test
-    void reusedChatConnectionAndLegacyRequestsAlsoUseTheCompactionLimit() {
+    void reusedChatConnectionKeepsItsEndpointAndTakesTheCompactionBehavior() {
         contextRunner().run(context -> {
-            RequestCompactModelResolver resolver = context.getBean(RequestCompactModelResolver.class);
-            resolver.resolve(request(1));
-            resolver.resolve(AgentRequest.builder().build());
-            assertEquals(2, selected.size());
-            for (ModelConfig compact : selected) {
-                assertEquals(4096, compact.getMaxTokens());
-                assertEquals("chat-key", compact.getApiKey());
-                // 压缩沿用对话请求的线路协议：选实现只靠协议，不再有独立的压缩档 provider 名。
-                assertEquals(ModelProtocol.OPENAI, compact.getProtocol());
-                // 复用连接时仍省略 effort，避免带入对话强度或不兼容的关闭枚举。
-                assertNull(compact.getReasoningEffort());
-                assertFalse(compact.isReturnThinking());
-                assertFalse(compact.isSendThinking());
-            }
+            context.getBean(RequestCompactModelResolver.class).resolve(request(1));
+            assertEquals(1, selected.size());
+            ModelConfig compact = selected.get(0);
+            assertEquals(ModelBehavior.COMPACT.maxTokens(), compact.getMaxTokens());
+            assertEquals("chat-key", compact.getApiKey());
+            // 压缩沿用对话请求的线路协议：选实现只靠协议，不再有独立的压缩档 provider 名。
+            assertEquals(ModelProtocol.OPENAI, compact.getProtocol());
+            // 复用连接时仍省略 effort，并显式关闭思考回传。
+            assertNull(compact.getReasoningEffort());
+            assertFalse(compact.isReturnThinking());
+            assertFalse(compact.isSendThinking());
             assertEquals(102400, original.getMaxTokens());
             assertTrue(original.isReuseModelForCompaction());
             assertEquals(List.of(1), versions);
@@ -152,29 +144,26 @@ class CompactionOutputLimitTest {
     }
 
     @Test
-    void applicationYamlDoesNotOverridePortableCompactionDefaults() {
+    void requestWithoutModelConfigurationReferenceFailsInsteadOfBorrowingAnApplicationDefault() {
+        contextRunner().run(context -> {
+            assertThrows(IllegalStateException.class,
+                    () -> context.getBean(RequestCompactModelResolver.class).resolve(AgentRequest.builder().build()));
+            assertTrue(selected.isEmpty(), "没有请求级配置时不得凭空建连");
+        });
+    }
+
+    @Test
+    void applicationYamlDeclaresNoApplicationLevelModelConfiguration() {
         YamlPropertiesFactoryBean yaml = new YamlPropertiesFactoryBean();
         yaml.setResources(new ClassPathResource("application.yaml"));
         Properties properties = yaml.getObject();
         assertNotNull(properties);
-        String[] compactProperties = properties.stringPropertyNames().stream()
-                .filter(name -> name.startsWith("lingxi.agent.model.conf.compact."))
-                .map(name -> name + "=" + properties.getProperty(name))
+        // 框架已删除应用级模型配置契约，残留键不会再被任何一方读取：这类「配置看着在、其实没生效」
+        // 的漂移没有运行期报错，只能靠本类拦截。
+        String[] leftovers = properties.stringPropertyNames().stream()
+                .filter(name -> name.startsWith("lingxi.agent.model.conf."))
                 .toArray(String[]::new);
-
-        contextRunner().withPropertyValues(compactProperties).run(context -> {
-            assertNull(context.getStartupFailure());
-            RequestCompactModelResolver resolver = context.getBean(RequestCompactModelResolver.class);
-            resolver.resolve(request(1));
-            resolver.resolve(request(2));
-            assertEquals(2, selected.size());
-            for (ModelConfig compact : selected) {
-                assertNull(compact.getReasoningEffort());
-                assertEquals("disabled", compact.getAnthropicOptions().thinkingType());
-                assertFalse(compact.isReturnThinking());
-                assertFalse(compact.isSendThinking());
-            }
-        });
+        assertTrue(leftovers.length == 0, "application.yaml 仍声明了应用级模型配置：" + String.join(", ", leftovers));
     }
 
     @Test
@@ -190,16 +179,6 @@ class CompactionOutputLimitTest {
     private AgentRequest request(int version) {
         return AgentRequest.builder().contextSpec(ContextSpec.builder().context(List.of(UserMessageEntity.from("历史内容"))).build())
                 .modelConfigSpec(new SensitiveDataSpec(7L, version)).build();
-    }
-
-    /** 压缩所用配置由框架装配：业务侧不再提供压缩解析器 bean，只验证结果。 */
-    @Configuration(proxyBeanMethods = false)
-    @EnableConfigurationProperties({CompactContextModelProperties.class, AgentChatProperties.class})
-    static class CompactAssemblyConfiguration {
-        @Bean("compactContextModelConfig")
-        ModelConfig compactContextModelConfig(CompactContextModelProperties compact, AgentChatProperties chat) {
-            return new ModelConfiguration().compactContextModelConfig(compact, chat);
-        }
     }
 
     /** 保留泛型信息，确保测试与实际配置提供器按同一类型注入。 */

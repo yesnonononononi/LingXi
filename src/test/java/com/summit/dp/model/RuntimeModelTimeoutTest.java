@@ -1,6 +1,7 @@
 package com.summit.dp.model;
 
 import com.summit.core.model.ModelProtocol;
+import com.summit.dp.model.Infrastructure.config.ChatModelProperties;
 import com.summit.dp.model.application.service.ModelServiceImpl;
 import com.summit.dp.model.application.vo.PromptCacheOptions;
 import com.summit.dp.model.application.vo.RuntimeModel;
@@ -10,13 +11,11 @@ import com.summit.dp.model.domain.repo.ModelConfigRepository;
 import com.summit.dp.provider.application.service.ProviderConfigService;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.summit.dp.user_configs.domain.model.UserConfig;
-import com.summit.harness.springbootautoconfigure.properties.agent.AgentChatProperties;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.convert.ApplicationConversionService;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
-import org.springframework.context.annotation.Configuration;
 
 import java.time.Duration;
 import java.util.Optional;
@@ -29,7 +28,10 @@ import static org.mockito.Mockito.when;
 class RuntimeModelTimeoutTest {
     private final ModelConfigRepository repository = mock(ModelConfigRepository.class);
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withUserConfiguration(ChatPropertiesConfiguration.class)
+            // 裸上下文没有 Boot 的转换服务，@Value 里的 120s 无法转成 Duration。
+            .withInitializer(context -> context.getBeanFactory()
+                    .setConversionService(ApplicationConversionService.getSharedInstance()))
+            .withUserConfiguration(ChatModelProperties.class)
             .withBean(ModelConfigRepository.class, () -> repository)
             .withBean(ProviderConfigService.class, () -> mock(ProviderConfigService.class))
             .withBean(ModelServiceImpl.class);
@@ -39,7 +41,7 @@ class RuntimeModelTimeoutTest {
     void configuredTimeoutReachesRequestsWithAndWithoutUserSettings(String timeout, long expectedMillis) {
         when(repository.findById(7L)).thenReturn(Optional.of(
                 new ModelConfig(7L, "https://example.invalid/v1", "test-key", "test-model", null, true)));
-        contextRunner.withPropertyValues("lingxi.agent.model.conf.chat.timeout=" + timeout).run(context -> {
+        contextRunner.withPropertyValues("lingxi.model.chat.timeout=" + timeout).run(context -> {
             ModelServiceImpl service = context.getBean(ModelServiceImpl.class);
             SettingsView settings = SettingsView.builder()
                     .modelId(7L).maxTokens(1234).reasoningEffort("high").teamSize(10)
@@ -65,7 +67,7 @@ class RuntimeModelTimeoutTest {
     }
 
     @Test
-    void missingTimeoutUsesTheFrameworkDefault() {
+    void missingTimeoutUsesTheBusinessDefault() {
         when(repository.findById(7L)).thenReturn(Optional.of(
                 new ModelConfig(7L, "https://example.invalid/v1", "test-key", "test-model", null, false)));
         contextRunner.run(context -> assertEquals(Duration.ofSeconds(60),
@@ -109,8 +111,8 @@ class RuntimeModelTimeoutTest {
     void chatYamlPromptCacheSwitchReachesRuntimeRequests() {
         when(repository.findById(7L)).thenReturn(Optional.of(
                 new ModelConfig(7L, "https://example.invalid/v1", "test-key", "claude-sonnet-4-6", null, false)));
-        contextRunner.withPropertyValues("lingxi.agent.model.conf.chat.prompt-cache=false",
-                "lingxi.agent.model.conf.chat.prompt-cache-ttl=5m").run(context -> {
+        contextRunner.withPropertyValues("lingxi.model.chat.prompt-cache=false",
+                "lingxi.model.chat.prompt-cache-ttl=5m").run(context -> {
             assertNotNull(context.getBean(ModelServiceImpl.class).runtimeConfig(7L, null).getAnthropicOptions(),
                     "yaml 开关必须落到请求级配置，否则整组缓存配置等于没配");
             assertFalse(context.getBean(ModelServiceImpl.class).runtimeConfig(7L, null)
@@ -137,10 +139,5 @@ class RuntimeModelTimeoutTest {
             SettingsView streamOn = SettingsView.builder().modelId(7L).teamSize(10).streamChat(true).build();
             assertTrue(service.resolveRuntimeConfig(7L, streamOn).config().isStream());
         });
-    }
-
-    @Configuration(proxyBeanMethods = false)
-    @EnableConfigurationProperties(AgentChatProperties.class)
-    static class ChatPropertiesConfiguration {
     }
 }

@@ -126,8 +126,8 @@ public class RequestPreparer {
     /**
      * 解析本轮生效的模型：显式 modelId → 单例设置 {@code user_configs.model_id} → 无则报错。
      *
-     * <p>{@code lingxi.agent.model.conf.*} 已归框架侧（生产 {@code chatModelConfig} 等 bean），
-     * 业务侧不再读取，因此取消 YAML 兜底分支。</p>
+     * <p>应用级模型配置已从框架下线（不再有 {@code chatModelConfig} 这类 bean），
+     * 业务侧也就没有可回落的 YAML 分支。</p>
      */
     private RuntimeModel rootModel(Long modelId, SettingsView settings) {
         Long selected = modelId != null ? modelId : settings == null ? null : settings.modelId();
