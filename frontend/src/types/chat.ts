@@ -449,10 +449,6 @@ export interface ModelConfigVO {
   /** 聚合自 provider_config 的展示名/图标，分组与徽章都用它 */
   providerName?: string | null;
   providerIcon?: string | null;
-  /** 请求超时时间；后端为 Duration，序列化形态由后端决定 */
-  timeout?: string | number;
-  returnThinking?: boolean;
-  sendThinking?: boolean;
 }
 
 /** 提供商配置预设（后端 ProviderConfigVO） */

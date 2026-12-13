@@ -13,6 +13,7 @@ import BatchModelsForm from './BatchModelsForm.vue';
 import {useModelImportCopy} from './useModelImportCopy';
 import {useUserConfigStore} from '../../../stores/userConfigStore';
 import LxInput from '../../../components/common/LxInput.vue';
+import {capabilityLabel, modelCapabilityOf} from '../../../utils/modelCapabilities';
 
 const props = defineProps<{
   isDark?: boolean;
@@ -111,6 +112,8 @@ const dangerBtnClass =
   'h-8 px-2.5 rounded-xl text-xs font-medium text-lx-danger hover:bg-lx-danger-soft transition cursor-pointer';
 const addRowClass =
   'w-full py-2.5 text-lx-fs-sm flex items-center justify-center gap-1.5 border-t border-lx-border-faint text-lx-muted hover:text-lx-primary hover:bg-lx-surface-hover transition cursor-pointer';
+const capabilityBadgeClass =
+  'shrink-0 text-lx-fs-xs px-1.5 py-0.5 rounded-full border border-lx-border-subtle text-lx-faint tracking-tight';
 </script>
 
 <template>
@@ -204,9 +207,14 @@ const addRowClass =
                 itemIndex > 0 ? 'border-t border-lx-border-faint' : ''
               ]"
             >
-              <span class="text-xs truncate text-lx-secondary">
-                {{ item.modelName || t('settings.models.unnamed') }}
-              </span>
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="text-xs truncate text-lx-secondary">
+                  {{ item.modelName || t('settings.models.unnamed') }}
+                </span>
+                <!-- 能力徽章：用途说明这一行为哪种请求服务，识图说明能否直接读图。 -->
+                <span :class="capabilityBadgeClass">{{ capabilityLabel(modelCapabilityOf(item)) }}</span>
+                <span v-if="item.vision" :class="capabilityBadgeClass">{{ t('settings.models.capabilityVision') }}</span>
+              </div>
               <div class="flex items-center gap-1 shrink-0">
                 <button type="button" :data-testid="`model-edit-${item.id}`" class="text-lx-fs-sm px-2.5 py-1 rounded-lg transition cursor-pointer text-lx-muted hover:text-lx-primary hover:bg-lx-surface-selected" @click="startEditModel(item)">
                   {{ t('common.edit') }}

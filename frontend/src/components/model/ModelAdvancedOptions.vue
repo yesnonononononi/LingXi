@@ -4,7 +4,7 @@ import {t} from '../../i18n';
 import ModelInvocationField from './ModelInvocationField.vue';
 import ModelProtocolField from './ModelProtocolField.vue';
 import ModelVisionField from './ModelVisionField.vue';
-import type {ModelCapability, ModelProtocol} from '../../utils/modelCapabilities';
+import {capabilityLabel, type ModelCapability, type ModelProtocol} from '../../utils/modelCapabilities';
 
 const props = defineProps<{
   capability: ModelCapability; protocol: ModelProtocol; vision: boolean; isDark: boolean;
@@ -16,14 +16,7 @@ const emit = defineEmits<{
 
 const expanded = ref(false);
 /** 收起态也要看得出这一行是哪种用途，否则用户只能展开才知道干了什么。 */
-const useLabel = computed(() => {
-  switch (props.capability) {
-    case 'IMAGE': return t('settings.models.invocationImage');
-    case 'AUDIO_SPEECH': return t('settings.models.invocationSpeech');
-    case 'AUDIO_TRANSCRIPTION': return t('settings.models.invocationTranscription');
-    default: return t('settings.models.invocationChat');
-  }
-});
+const useLabel = computed(() => capabilityLabel(props.capability));
 </script>
 
 <template>

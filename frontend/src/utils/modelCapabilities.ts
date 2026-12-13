@@ -1,3 +1,5 @@
+import {t} from '../i18n';
+
 /**
  * 接口用途：模型行的身份是「提供商 + 模型名 + 用途」，同一个模型名的对话、生图、朗读、转写是四条独立记录，
  * 因为它们的请求地址不同。与后端 ModelCapability 枚举同名。
@@ -29,6 +31,20 @@ export function modelCapabilityOf(model: {
   if (model.provider === 'default-image-model') return 'IMAGE';
   if (model.provider === 'default-audio-model') return 'AUDIO_SPEECH';
   return 'CHAT';
+}
+
+/** 用途的展示名：模型列表徽章与表单收起态都读这里，不在各组件里各写一份 switch。 */
+export function capabilityLabel(capability: ModelCapability): string {
+  switch (capability) {
+    case 'IMAGE':
+      return t('settings.models.invocationImage');
+    case 'AUDIO_SPEECH':
+      return t('settings.models.invocationSpeech');
+    case 'AUDIO_TRANSCRIPTION':
+      return t('settings.models.invocationTranscription');
+    default:
+      return t('settings.models.invocationChat');
+  }
 }
 
 /** 能承担对话、工具调用与旁路用途的文本模型。 */

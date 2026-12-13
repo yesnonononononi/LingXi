@@ -5,7 +5,6 @@ import lombok.Data;
 
 import com.summit.dp.model.domain.model.ModelCapability;
 
-import java.time.Duration;
 import java.util.List;
 
 @Builder
@@ -30,9 +29,6 @@ public class ModelConfigVO {
     private boolean useProvider;
     /** 接口用途：文本 / 生图 / 语音合成 / 语音转写。 */
     private ModelCapability capability;
-    private Duration timeout;
-    private boolean returnThinking;
-    private boolean sendThinking;
     /** 当前选定的密钥来源是否已配置。 */
     private boolean credentialConfigured;
     /**
