@@ -24,6 +24,25 @@ const props = withDefaults(defineProps<{
 const visible = ref(false);
 const pos = ref<{left: number; top: number; above: boolean} | null>(null);
 let timer: ReturnType<typeof setTimeout> | null = null;
+/** 当前展示/待展示气泡对应的触发元素，`show` 时置位，`hide` 时清零。 */
+let anchor: HTMLElement | null = null;
+
+/**
+ * 捕获阶段监听滚动，仅在滚动源包含当前触发元素（或整页滚动）时收起气泡。
+ *
+ * <p>窗口内存在其他独立滚动区（如右侧聊天区流式自动滚底、后台任务输出）时，
+ * 不核对 `event.target` 会导致旁路滚动把侧栏正在 hover 的气泡关掉。</p>
+ */
+function onScroll(event: Event): void {
+  const target = event.target;
+  if (
+    target === window ||
+    target === document ||
+    (anchor !== null && target instanceof Node && target.contains(anchor))
+  ) {
+    hide();
+  }
+}
 
 /**
  * 收起气泡并摘掉窗口级监听。
@@ -35,10 +54,11 @@ function hide(): void {
     clearTimeout(timer);
     timer = null;
   }
+  anchor = null;
   if (!visible.value) return;
   visible.value = false;
   pos.value = null;
-  window.removeEventListener('scroll', hide, true);
+  window.removeEventListener('scroll', onScroll, true);
   window.removeEventListener('resize', hide);
 }
 
@@ -47,6 +67,7 @@ function show(event: MouseEvent): void {
   const el = event.currentTarget as HTMLElement | null;
   hide();
   if (!el) return;
+  anchor = el;
   timer = setTimeout(() => {
     timer = null;
     const rect = el.getBoundingClientRect();
@@ -54,7 +75,7 @@ function show(event: MouseEvent): void {
     const above = rect.bottom > window.innerHeight * 0.55;
     pos.value = {left: rect.left, top: above ? rect.top - 6 : rect.bottom + 6, above};
     visible.value = true;
-    window.addEventListener('scroll', hide, true);
+    window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', hide);
   }, props.delay);
 }

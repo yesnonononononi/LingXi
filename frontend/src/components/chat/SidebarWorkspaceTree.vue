@@ -489,7 +489,7 @@ const emit = emitShim as TreeEmitShim;
                 :title="isRowBatchDisabled(item) ? t('chat.sidebar.batchSelectActiveBlocked') : t('chat.sidebar.batchSelectHint')"
                 @toggle="toggleBatchSelect(item.value)"
               />
-              <div class="flex-1 min-w-0 pr-1">
+              <div class="flex-1 min-w-0 pr-1 h-full flex items-center">
                 <LxInput
                   v-if="!item.ownerSessionId && editingSessionId === item.value"
                   v-model="editingTitle"
@@ -505,7 +505,7 @@ const emit = emitShim as TreeEmitShim;
                   与亮色路径同一个悬浮提示：完整标题 + 创建时间。
                   子会话的 raw 不带创建时间时提示只留标题，不用额外分支。
                 -->
-                <LxTooltip v-else :title="item.label" :meta="sessionTooltipMeta(item.raw)">
+                <LxTooltip v-else :title="item.label" :meta="sessionTooltipMeta(item.raw)" class="h-full items-center">
                   <LxMarqueeText :text="item.label" />
                 </LxTooltip>
               </div>

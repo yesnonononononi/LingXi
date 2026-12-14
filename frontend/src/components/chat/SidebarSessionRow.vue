@@ -150,7 +150,7 @@ const onRowClick = (): void => {
         悬浮提示升替原来的原生 title：同一口气给出完整标题与创建时间。
         行尾只有状态点 / age 标签，创建时间静止态无处可放。
       -->
-      <LxTooltip v-else :title="sessionTitle" :meta="sessionTooltipMeta(session)">
+      <LxTooltip v-else :title="sessionTitle" :meta="sessionTooltipMeta(session)" class="-my-1.5 py-1.5">
         <LxMarqueeText :text="sessionTitle" />
       </LxTooltip>
     </div>
