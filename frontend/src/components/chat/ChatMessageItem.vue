@@ -212,9 +212,11 @@
                   :session-id="props.sessionId" :is-dark="isDark" />
               </SlotOutlet>
             </template>
-            <!-- 过程区为空 = 请求已发出但模型一个字都没吐，此时唯一成立的状态是「在等」。 -->
+            <!-- 过程区为空 = 请求已发出但模型一个字都没吐，此时唯一成立的状态是「在等」。
+                 扫光挂在内层文字上（与正文占位、段标题占位同一份 `.lx-sweep-text`）：
+                 它靠 background-clip 裁切自身文字，挂到外层容器会把容器的边框/背景一起裁掉。 -->
             <div v-if="!processParts.length && awaitModelResponse" class="text-lx-fs-md text-lx-muted" role="status">
-              {{ t('chat.message.awaitModelResponse') }}
+              <span class="lx-sweep-text">{{ t('chat.message.awaitModelResponse') }}</span>
             </div>
 
           </div>

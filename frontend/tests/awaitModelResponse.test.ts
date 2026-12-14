@@ -537,6 +537,9 @@ test('请求已发出到首字之间：过程区空窗写「正在等待模型�
   const text = nodeText(content!);
   assert.match(text, /正在等待模型响应/, '首字之前唯一成立的状态是「在等」，不能什么都不写');
   assert.doesNotMatch(text, /思考中/, '一个 token 都没到的时候说「思考中」是无中生有');
+  // 这整段时间里界面没有其他东西在动，占位本身必须是扫光，否则看着像卡死了。
+  assert.ok(harness.find(content!, node => hasClass(node, 'lx-sweep-text')),
+    '首字之前的空窗占位必须使用扫光');
 });
 
 test('模板契约：等待只创建静态节点，摘要与等待由同一槽位交接', () => {
@@ -577,7 +580,10 @@ test('过程区为空的空窗占位用「正在等待模型响应」，不再�
     '模板里不得再出现「思考中」文案');
   const placeholders = locate(branch, node => interpolationExpression(node).includes('chat.message.awaitModelResponse'));
   assert.equal(placeholders.length, 1, '空窗占位必须唯一存在');
-  const holder = placeholders[0]!.ancestors[placeholders[0]!.ancestors.length - 1]!;
+  const textHolder = placeholders[0]!.ancestors[placeholders[0]!.ancestors.length - 1]!;
+  assert.match(attrValue(textHolder, 'class'), /\blx-sweep-text\b/,
+    '空窗占位的文字必须扫光：它与正文占位、段标题占位是同一条「在等」信号，三处不能长得不一样');
+  const holder = placeholders[0]!.ancestors[placeholders[0]!.ancestors.length - 2]!;
   assert.equal(directiveValue(holder, 'if'), '!processParts.length && awaitModelResponse',
     '空窗占位必须由与段标题占位同一条判据驱动，且仅在过程区为空时出现');
   const insideProcess = placeholders[0]!.ancestors.some(ancestor =>
