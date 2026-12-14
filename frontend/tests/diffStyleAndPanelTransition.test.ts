@@ -154,6 +154,34 @@ test('diff 预览框文字按照代码风格与语法高亮渲染契约', async 
   );
 });
 
+test('差异视图两侧着色都以 mergedLines 为数据源，换记录要重取差异', () => {
+  const panelSrc = fs.readFileSync(path.resolve(__dirname, '../src/components/chat/FilePreviewPanel.vue'), 'utf8');
+  const start = panelSrc.indexOf('const refreshDiffHighlight = ');
+  assert.ok(start >= 0, '缺少差异着色实现');
+  const body = panelSrc.slice(start, panelSrc.indexOf('};', start));
+
+  // 新增侧必须从「非删除行」自己拼：hunk 与磁盘内容不符时，非删除行并不等于磁盘原文，
+  // 直接喂 activeText.content 再按游标回填，会把别的行硬塞给 + 行。
+  assert.doesNotMatch(body, /highlightCodeLines\(activeText/, '新增侧不得直接喂磁盘原文');
+  assert.match(body, /line\.kind !== 'del'/, '新增侧必须由 mergedLines 的非删除行拼成');
+  assert.match(body, /line\.kind !== 'add'/, '删除侧必须由 mergedLines 的非新增行拼成');
+
+  // 同一文件切到另一条编辑记录时标签是复用的（只改 request.edit），必须跟着重取差异，
+  // 否则左侧还是上一条记录的 patch，右侧已经是最新源码。
+  assert.match(panelSrc, /const editIdentity = computed<string>/, '换记录的重取判据缺失');
+  assert.match(panelSrc, /watch\(\[activeFileIdResolved, editIdentity\]/, '换记录必须重取差异，不能只盯标签 id');
+
+  // 刷新时也要重取当前档位差异，不能只让宿主重读磁盘源码。
+  assert.match(panelSrc, /const refreshActive = \(\): void =>/, '缺少同步刷新差异的 refreshActive');
+  assert.match(panelSrc, /@click="refreshActive"/, '刷新按钮必须走 refreshActive 重取差异');
+
+  // 行号列使用等宽数字，避免滚动时行号宽度抖动。
+  const diffNoAt = panelSrc.indexOf('.diff-no {');
+  assert.ok(diffNoAt >= 0, '缺少 .diff-no 样式规则');
+  const diffNoRule = panelSrc.slice(diffNoAt, panelSrc.indexOf('}', diffNoAt));
+  assert.match(diffNoRule, /font-variant-numeric:\s*tabular-nums;/, '.diff-no 必须使用 tabular-nums 等宽数字');
+});
+
 test('控制栏关闭防漂移与侧边栏防挤压布局契约', () => {
   const chatViewSrc = fs.readFileSync(path.resolve(__dirname, '../src/views/chat/ChatView.vue'), 'utf8');
   const sidebarSrc = fs.readFileSync(path.resolve(__dirname, '../src/components/chat/Sidebar.vue'), 'utf8');

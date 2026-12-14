@@ -63,8 +63,8 @@ export function buildMutationDiff(input: MutationDiffInput): MutationDiff | null
   const args = toObject(input.query, {});
   const wholeFile = normalizeToolName(input.toolName) === AgentToolName.WriteFile;
   if (wholeFile) {
-    const type = typeof args.type === 'string' ? args.type : '';
-    return wholeFileDiff(args, type, input);
+    // write_file 的 Schema 字段就叫 type；后端解析不区分大小写。
+    return wholeFileDiff(args, asText(args.type).trim().toUpperCase(), input);
   }
 
   const hunks = collectEditHunks(args, input);
@@ -141,31 +141,54 @@ function collectEditHunks(args: Record<string, any>, input: MutationDiffInput): 
     const hunks: EditHunk[] = [];
     for (const [index, rawItem] of args.edits.entries()) {
       if (!rawItem || typeof rawItem !== 'object') continue;
-      const item = rawItem as Record<string, any>;
-      const type = typeof item.type === 'string' ? item.type : '';
-      const sides = editSides(item, type);
-      if (!sides) continue;
       const range = input.editRanges?.[index];
       const fallbackSingle = args.edits.length === 1 && !range;
-      hunks.push({
-        oldText: sides.oldText,
-        newText: sides.newText,
-        oldStartLine: range ? range.oldStartLine : (fallbackSingle ? input.oldStartLine : undefined),
-        newStartLine: range ? range.newStartLine : (fallbackSingle ? input.newStartLine : undefined),
-      });
+      const hunk = toHunk(rawItem as Record<string, any>,
+        range ? range.oldStartLine : (fallbackSingle ? input.oldStartLine : undefined),
+        range ? range.newStartLine : (fallbackSingle ? input.newStartLine : undefined));
+      if (hunk) hunks.push(hunk);
     }
     return hunks;
   }
 
-  const type = typeof args.type === 'string' ? args.type : '';
-  const sides = editSides(args, type);
-  if (!sides) return [];
-  return [{
-    oldText: sides.oldText,
-    newText: sides.newText,
-    oldStartLine: input.oldStartLine,
-    newStartLine: input.newStartLine,
-  }];
+  const hunk = toHunk(args, input.oldStartLine, input.newStartLine);
+  return hunk ? [hunk] : [];
+}
+
+/** 入参里的一项 → 待比较的编辑块；两侧都没有内容时不成立。 */
+function toHunk(item: Record<string, any>, oldStartLine?: number, newStartLine?: number): EditHunk | null {
+  const type = editTypeOf(item);
+  const sides = editSides(item, type);
+  if (!sides) return null;
+  /*
+   * 锚点不以换行结尾时，插入文本的第一段接在锚点行尾、属于锚点那一行，不是新的一行。
+   * 模型按工具说明把整行写进 newText（anchor: "a"、newText: "\n新行"）是常见写法，
+   * 开头那一段为空就表示「锚点行到此结束」：照原样渲染会在锚点行号上画一条空的绿色新增行，
+   * 且比后端算出的 +N 多一行。
+   */
+  const mergesAnchorLine = type === 'INSERT_AFTER'
+    && /^\r?\n/.test(sides.newText) && !endsWithLineBreak(item.anchor);
+  const newText = mergesAnchorLine ? sides.newText.replace(/^\r?\n/, '') : sides.newText;
+  const start = mergesAnchorLine && typeof newStartLine === 'number' && newStartLine > 0
+    ? newStartLine + 1 : newStartLine;
+  return {oldText: sides.oldText, newText, oldStartLine, newStartLine: start};
+}
+
+/**
+ * 一处编辑的类型。
+ *
+ * <p>Schema 的主字段是 `op`，`type` 只是历史别名；后端 {@code EditType.fromString} 同样不区分大小写。
+ * 只认 `type` 的后果是模型按 Schema 传 `op` 时这里读不到类型：`DELETE` 会多画一条新增行、
+ * `INSERT_*` 会多画一条删除行，流式阶段连增删行数都不显示。</p>
+ */
+function editTypeOf(source: Record<string, any>): string {
+  const raw = typeof source.op === 'string' ? source.op : asText(source.type);
+  return raw.trim().toUpperCase();
+}
+
+/** 锚点是否以换行结尾：是的话插入点落在行首，插入文本的第一段就是完整的独立一行。 */
+function endsWithLineBreak(value: unknown): boolean {
+  return typeof value === 'string' && /[\r\n]$/.test(value);
 }
 
 function buildHunkLines(
@@ -211,7 +234,7 @@ function buildHunkLines(
 }
 
 /**
- * `edit_file` 的两侧文本，按 `type` 裁掉「这个类型根本不该出现」的一侧。
+ * `edit_file` 的两侧文本，按类型裁掉「这个类型根本不该出现」的一侧。
  *
  * <p>与后端执行语义同口径（`DELETE` 忽略 `newText`、`INSERT_*` 不需要 `oldText`）。
  * 不裁的后果是模型多传一个 `newText`，界面上就凭空长出一段绿色新增行。</p>
@@ -219,15 +242,19 @@ function buildHunkLines(
  * @return `null` 表示两侧都没有内容，不该渲染 diff 区
  */
 function editSides(args: Record<string, any>, type: string): {oldText: string; newText: string} | null {
-  const text = (value: unknown): string => (typeof value === 'string' ? value : '');
-  const oldText = text(args.oldText ?? args.old_text);
-  const newText = text(args.newText ?? args.new_text);
+  const oldText = asText(args.oldText ?? args.old_text);
+  const newText = asText(args.newText ?? args.new_text);
   const sides = type === 'DELETE'
     ? {oldText, newText: ''}
     : type === 'INSERT_BEFORE' || type === 'INSERT_AFTER'
       ? {oldText: '', newText}
       : {oldText, newText};
   return sides.oldText || sides.newText ? sides : null;
+}
+
+/** 字符串入参统一取法：`null` / 数字一律当空串，避免拼出 "undefined" 这种正文。 */
+function asText(value: unknown): string {
+  return typeof value === 'string' ? value : '';
 }
 
 /**
@@ -270,8 +297,8 @@ function wholeFileDiff(args: Record<string, any>, type: string, input: MutationD
  */
 export function needsPatchFetch(toolName?: string, query?: unknown): boolean {
   if (normalizeToolName(toolName) !== AgentToolName.WriteFile) return false;
-  const type = toObject(query, {}).type;
-  return typeof type === 'string' && type !== '' && type !== 'CREATE';
+  const type = asText(toObject(query, {}).type).trim().toUpperCase();
+  return type !== '' && type !== 'CREATE';
 }
 
 /** 取完整的记录定位；只给一半时拼不出请求地址，当作没给。 */

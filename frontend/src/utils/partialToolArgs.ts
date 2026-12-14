@@ -33,7 +33,7 @@ export interface EditItemScan {
   /** 该侧字符串字面量是否已闭合；未闭合时末行随时会被续写 */
   oldTextClosed: boolean;
   newTextClosed: boolean;
-  /** 本项 `type`；未到达或不完整时为 null（此时按 REPLACE 两侧都需要的严格口径处理） */
+  /** 本项类型（`op`，老消息里可能是 `type`）；未到达或不完整时为 null（此时按 REPLACE 两侧都需要的严格口径处理） */
   editType: string | null;
 }
 
@@ -50,8 +50,8 @@ const SIMPLE_ESCAPES: Record<string, string> = {
   n: '\n', t: '\t', r: '\r', b: '\b', f: '\f', '"': '"', '\\': '\\', '/': '/'
 };
 
-/** 每一项里感兴趣的字面量键：两个文本块 + 决定「哪一侧本来就该有内容」的编辑类型。 */
-const SCANNED_KEYS = ['oldText', 'newText', 'type'];
+/** 每一项里感兴趣的字面量键：两个文本块 + 决定「哪一侧本来就该有内容」的编辑类型 + 插入锚点。 */
+const SCANNED_KEYS = ['oldText', 'newText', 'op', 'type', 'anchor'];
 
 /** 编辑列表所在的顶层键。 */
 const EDITS_KEY = 'edits';
@@ -81,8 +81,8 @@ export function applyArgChunk(previous: string, offset: number | undefined, chun
  * 所以不能交给严格 JSON 解析，这里按字符扫描：只认顶层 `edits` 数组里每个对象的直接键，
  * 未闭合的字符串按「当前已到达的部分」算。</p>
  *
- * <p>另一侧「本来就该有」由本项 `type` 决定，与后端执行语义一致：`DELETE` 忽略 `newText`，
- * `INSERT_*` 不需要 `oldText`。</p>
+ * <p>另一侧「本来就该有」由本项类型（Schema 主字段 `op`，历史别名 `type`）决定，与后端执行语义一致：
+ * `DELETE` 忽略 `newText`，`INSERT_*` 不需要 `oldText`。</p>
  */
 export function scanEditArgs(rawArgs: string): EditArgScan {
   const source = rawArgs ?? '';
@@ -142,15 +142,24 @@ export function scanEditArgs(rawArgs: string): EditArgScan {
 
 function toItemScan(found: Record<string, {value: string; closed: boolean}>): EditItemScan {
   // 类型本身没闭合时不敢断言运行语义（"DEL" 可能是 DELETE，也可能是别的前缀），退回严格口径。
-  const editType = found.type?.closed ? found.type.value : null;
+  // 主字段是 `op`，`type` 只是历史别名；后端解析不区分大小写，这里也统一成大写再比对。
+  const rawType = found.op?.closed ? found.op.value : found.type?.closed ? found.type.value : null;
+  const editType = rawType === null ? null : rawType.trim().toUpperCase();
   const oldTextExpected = !INSERT_TYPES.includes(editType ?? '');
   const newTextExpected = editType !== 'DELETE';
   const oldLiteral = found.oldText;
   const newLiteral = found.newText;
+  const rawNewText = newTextExpected ? newLiteral?.value ?? '' : '';
+  // 与 fileMutationDiff 同口径：INSERT_AFTER 的锚点不以换行结尾时，newText 开头的换行是替锚点收尾，不算独立新增行。
+  const mergesAnchorLine = editType === 'INSERT_AFTER'
+    && Boolean(found.anchor?.closed)
+    && !/[\r\n]$/.test(found.anchor!.value)
+    && /^\r?\n/.test(rawNewText);
+  const newText = mergesAnchorLine ? rawNewText.replace(/^\r?\n/, '') : rawNewText;
 
   return {
     oldText: oldTextExpected ? oldLiteral?.value ?? '' : '',
-    newText: newTextExpected ? newLiteral?.value ?? '' : '',
+    newText,
     oldTextSeen: !oldTextExpected || oldLiteral !== undefined,
     newTextSeen: !newTextExpected || newLiteral !== undefined,
     oldTextClosed: !oldTextExpected || Boolean(oldLiteral?.closed),

@@ -140,6 +140,39 @@ test('mergeFullFileDiff：失配的 hunk 不让后续 hunk 重复铺一遍全文
   ]);
 });
 
+test('mergeFullFileDiff：失配 hunk 里的上下文行也要推进旧行号', () => {
+  // 全文与差异说的内容对不上（记录之后文件又被改过）：上下文行照样占旧文件的一行，
+  // 漏推进会让删除行的旧行号从 12 退回 10 —— 用户看到的是「删掉的是上面那一行」。
+  const full = 'x\ny\nz\n';
+  const diff = ['@@ -10,4 +10,4 @@', ' c1', ' c2', '-old', '+new', ' '].join('\n');
+
+  assert.deepEqual(mergeFullFileDiff(full, diff).map(line => [line.kind, line.lineNumber]), [
+    ['context', 1],
+    ['context', 2],
+    ['context', 3],
+    ['context', null],
+    ['context', null],
+    ['del', 12],
+    ['add', null],
+  ]);
+});
+
+test('mergeFullFileDiff：旧口径差异末尾的哨兵行不参与比对，也不渲染', () => {
+  // 修复前的差异生成把文件末换行也算一行，hunk 末尾多一条空上下文行。
+  // 全文按真实行切分没有这一行：既不能因此判定失配，也不能把它画成一个编号越界的空行。
+  const full = 'a\nb\nc\nd\nnew\n';
+  const diff = ['@@ -2,5 +2,5 @@', ' b', ' c', ' d', '-old', '+new', ' '].join('\n');
+
+  assert.deepEqual(mergeFullFileDiff(full, diff).map(line => [line.kind, line.lineNumber, line.text]), [
+    ['context', 1, 'a'],
+    ['context', 2, 'b'],
+    ['context', 3, 'c'],
+    ['context', 4, 'd'],
+    ['del', 5, 'old'],
+    ['add', 5, 'new'],
+  ]);
+});
+
 test('mergeFullFileDiff：空差异等于原样返回全文', () => {
   assert.deepEqual(mergeFullFileDiff('a\nb\n', ''), [
     { kind: 'context', lineNumber: 1, text: 'a' },
@@ -154,5 +187,24 @@ test('mergeFullFileDiff：CRLF 全文与 LF 差异仍能对齐', () => {
 
   assert.deepEqual(merged.map(line => [line.kind, line.text]), [
     ['del', 'alpha'], ['add', 'alphaX'], ['context', 'BETA'],
+  ]);
+});
+
+test('mergeFullFileDiff：前 hunk 越过下一 hunk 起点时，后者不再按错位下标对齐全文', () => {
+  const full = 'X\nY\nZ\n';
+  const diff = [
+    '@@ -1,3 +1,3 @@',
+    ' x', ' y', ' z',
+    '@@ -2,2 +2,2 @@',
+    '-old', '+Y', ' Z',
+  ].join('\n');
+
+  assert.deepEqual(mergeFullFileDiff(full, diff).map(line => [line.kind, line.lineNumber, line.text]), [
+    ['context', null, 'x'],
+    ['context', null, 'y'],
+    ['context', null, 'z'],
+    ['del', 2, 'old'],
+    ['add', null, 'Y'],
+    ['context', null, 'Z'],
   ]);
 });

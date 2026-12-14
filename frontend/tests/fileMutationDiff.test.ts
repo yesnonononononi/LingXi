@@ -236,3 +236,73 @@ test('多锚点累计行数超限时整体降级为 oversize', () => {
   assert.equal(result?.note, 'oversize');
   assert.deepEqual(result?.lines, []);
 });
+
+test('编辑类型认 Schema 主字段 op，且不区分大小写', () => {
+  // 后端下发的 Schema 主字段就是 op（type 只是 @JsonAlias），枚举解析也不区分大小写。
+  // 只认 type 时这里会把模型多传的 newText 当真，凭空长出一条绿色新增行。
+  assert.deepEqual(changes(edit({op: 'DELETE', oldText: 'a\nb', newText: 'a\nb\nc'}, 5, 0)), ['del:a', 'del:b']);
+  assert.deepEqual(changes(edit({op: 'delete', oldText: 'a\nb', newText: 'a\nb\nc'}, 5, 0)), ['del:a', 'del:b']);
+  assert.deepEqual(changes(edit({op: 'INSERT_BEFORE', anchor: 'x', oldText: 'a\nb', newText: 'x\ny'}, 0, 5)),
+    ['add:x', 'add:y']);
+});
+
+test('INSERT_AFTER 贴着锚点行尾插入时，开头的空行不占一行', () => {
+  // 模型按工具说明写 anchor: "anchor"、newText: "\nnew\nlines"：开头那个换行只给锚点行收了尾，
+  // 不是新的一行。照原样渲染会在锚点行号上画一条空的绿色新增行，且比头部 +N 多一行。
+  const result = buildMutationDiff({
+    toolName: 'edit_file',
+    query: JSON.stringify({
+      path: 'demo.txt',
+      edits: [{op: 'INSERT_AFTER', anchor: 'anchor', newText: '\nnew\nlines'}],
+    }),
+    editRanges: [{oldStartLine: 0, oldEndLine: 0, newStartLine: 2, newEndLine: 4}],
+  });
+  assert.deepEqual(result?.lines, [
+    {kind: 'add', lineNumber: 3, text: 'new'},
+    {kind: 'add', lineNumber: 4, text: 'lines'},
+  ]);
+});
+
+test('锚点自己以换行结尾时，插入文本的首行就是完整的新行', () => {
+  // 插入点落在行首，开头那个空行是真实存在的空行，必须原样保留。
+  const result = buildMutationDiff({
+    toolName: 'edit_file',
+    query: JSON.stringify({
+      path: 'demo.txt',
+      edits: [{op: 'INSERT_AFTER', anchor: 'anchor\n', newText: '\nnew'}],
+    }),
+    editRanges: [{oldStartLine: 0, oldEndLine: 0, newStartLine: 3, newEndLine: 4}],
+  });
+  assert.deepEqual(result?.lines, [
+    {kind: 'add', lineNumber: 3, text: ''},
+    {kind: 'add', lineNumber: 4, text: 'new'},
+  ]);
+});
+
+test('INSERT_AFTER 带 CRLF 开头时同样剥离锚点收尾换行，缺行号时不编造 1', () => {
+  const crlf = buildMutationDiff({
+    toolName: 'edit_file',
+    query: JSON.stringify({
+      path: 'demo.txt',
+      edits: [{op: 'INSERT_AFTER', anchor: 'anchor', newText: '\r\nnew\r\nlines'}],
+    }),
+    editRanges: [{oldStartLine: 0, oldEndLine: 0, newStartLine: 2, newEndLine: 4}],
+  });
+  assert.deepEqual(crlf?.lines, [
+    {kind: 'add', lineNumber: 3, text: 'new'},
+    {kind: 'add', lineNumber: 4, text: 'lines'},
+  ]);
+
+  const missingLine = buildMutationDiff({
+    toolName: 'edit_file',
+    query: JSON.stringify({
+      path: 'demo.txt',
+      edits: [{op: 'INSERT_AFTER', anchor: 'anchor', newText: '\nnew\nlines'}],
+    }),
+    editRanges: [{oldStartLine: 0, oldEndLine: 0, newStartLine: 0, newEndLine: 0}],
+  });
+  assert.deepEqual(missingLine?.lines, [
+    {kind: 'add', lineNumber: null, text: 'new'},
+    {kind: 'add', lineNumber: null, text: 'lines'},
+  ]);
+});

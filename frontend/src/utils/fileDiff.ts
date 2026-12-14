@@ -73,21 +73,24 @@ export function mergeFullFileDiff(fullText: string, unifiedDiff: string): Merged
       merged.push({ kind: 'context', lineNumber: cursor + 1, text: fullLines[cursor]! });
       cursor++;
     }
-    const aligned = matchesNewSide(fullLines, hunkStart, hunk);
+    const hunkLines = dropEofSentinel(hunk.lines, hunkStart, fullLines.length);
+    const aligned = cursor === hunkStart && matchesNewSide(fullLines, hunkStart, hunkLines);
     let oldLineNumber = hunk.oldStart;
     let position = cursor;
-    for (const line of hunk.lines) {
+    for (const line of hunkLines) {
       if (line.type === '-') {
         merged.push({ kind: 'del', lineNumber: oldLineNumber, text: line.text });
         oldLineNumber++;
         continue;
       }
       const kind = line.type === '+' ? 'add' : 'context';
+      // 旧行号只由上下文行推进：新增行在旧文件里没有对应行，跟着推进会把后续删除行推远。
+      // 这一步必须在失配分支之外：失配的 hunk 里上下文行照样占旧文件的一行，
+      // 漏推进会让本 hunk 之后所有删除行的旧行号整体前移。
+      if (kind === 'context') oldLineNumber++;
       if (aligned) {
         // 新增与上下文行都真实存在于全文里，文本以全文为准，避免行尾差异造成重复标注。
         merged.push({ kind, lineNumber: position + 1, text: fullLines[position] ?? line.text });
-        // 旧行号只由上下文行推进：新增行在旧文件里没有对应行，跟着推进会把后续删除行推远。
-        if (kind === 'context') oldLineNumber++;
       } else {
         merged.push({ kind, lineNumber: null, text: line.text });
       }
@@ -104,14 +107,28 @@ export function mergeFullFileDiff(fullText: string, unifiedDiff: string): Merged
 }
 
 /** 该 hunk 的新侧（上下文行 + 新增行）是否与全文同位置逐行相同。 */
-function matchesNewSide(fullLines: string[], hunkStart: number, hunk: DiffHunk): boolean {
+function matchesNewSide(fullLines: string[], hunkStart: number, hunkLines: DiffHunkLine[]): boolean {
   let position = hunkStart;
-  for (const line of hunk.lines) {
+  for (const line of hunkLines) {
     if (line.type === '-') continue;
     if (fullLines[position] !== line.text) return false;
     position++;
   }
   return true;
+}
+
+/**
+ * 去掉 hunk 末尾的「文件末换行哨兵行」。
+ *
+ * <p>旧口径的差异生成把文件末换行也算成一行，hunk 末尾会多一条内容为空的上下文行；
+ * 全文按真实行切分，没有这一行。留着它逐行比对必然失配，整个 hunk 的行号会退化成空。
+ * 只有它确实越过全文末行时才算哨兵 —— 全文里真有这一行时它就是普通空行，不能删。</p>
+ */
+function dropEofSentinel(hunkLines: DiffHunkLine[], hunkStart: number, fullLineCount: number): DiffHunkLine[] {
+  const last = hunkLines[hunkLines.length - 1];
+  if (!last || last.type !== ' ' || last.text !== '') return hunkLines;
+  const newSideCount = hunkLines.filter(line => line.type !== '-').length;
+  return hunkStart + newSideCount > fullLineCount ? hunkLines.slice(0, -1) : hunkLines;
 }
 
 /** 全文按行切分；末尾换行只表示文件结束，不多出一条空行。 */

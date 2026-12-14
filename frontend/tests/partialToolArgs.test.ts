@@ -86,6 +86,37 @@ test('scanEditArgs：编辑类型决定哪一侧本来就该有内容', () => {
   assert.equal(partial.newTextSeen, false);
 });
 
+test('scanEditArgs：编辑类型认主字段 op，且统一成大写', () => {
+  // Schema 主字段是 op（type 是别名），后端 EditType.fromString 也不区分大小写。
+  const byOp = first('{"edits":[{"op":"DELETE","oldText":"x","newText":"y"}]}');
+  assert.equal(byOp.editType, 'DELETE');
+  assert.equal(byOp.newText, '');
+
+  const lower = first('{"edits":[{"op":"insert_after","anchor":"a","newText":"b"}]}');
+  assert.equal(lower.editType, 'INSERT_AFTER');
+  assert.equal(lower.oldTextSeen, true, '插入不需要 oldText，不能因为等它出现而一直不出数字');
+  assert.deepEqual(streamEditLineStat(scanEditArgs('{"edits":[{"op":"INSERT_AFTER","anchor":"a","newText":"b\\nc"}]}')),
+    {plus: 2, minus: 0, degraded: false});
+});
+
+test('scanEditArgs：INSERT_AFTER 贴锚点行尾插入时，流式行数不把锚点收尾换行算成新增行', () => {
+  const lf = scanEditArgs('{"edits":[{"op":"INSERT_AFTER","anchor":"anchor","newText":"\\nnew\\nlines"}]}');
+  assert.deepEqual(streamEditLineStat(lf), {plus: 2, minus: 0, degraded: false});
+  assert.deepEqual(editsDiffStat(lf.items), {plus: 2, minus: 0, degraded: false});
+
+  const crlf = scanEditArgs('{"edits":[{"op":"INSERT_AFTER","anchor":"anchor","newText":"\\r\\nnew\\r\\nlines"}]}');
+  assert.deepEqual(streamEditLineStat(crlf), {plus: 2, minus: 0, degraded: false});
+  assert.deepEqual(editsDiffStat(crlf.items), {plus: 2, minus: 0, degraded: false});
+
+  // 刚吐出开头换行符时还没出现新行内容，不能先闪一个 +1。
+  assert.equal(streamEditLineStat(scanEditArgs('{"edits":[{"op":"INSERT_AFTER","anchor":"anchor","newText":"\\n')), null);
+
+  // 锚点自己以换行结尾时，插入文本的首行是真实空行，保留。
+  const withEol = scanEditArgs('{"edits":[{"op":"INSERT_AFTER","anchor":"anchor\\n","newText":"\\nnew"}]}');
+  assert.deepEqual(streamEditLineStat(withEol), {plus: 2, minus: 0, degraded: false});
+  assert.deepEqual(editsDiffStat(withEol.items), {plus: 2, minus: 0, degraded: false});
+});
+
 test('streamEditLineStat：参数没写完时不出数字', () => {
   // 新内容还没开始吐：算出来就是「整段删除」，随后又一路回退
   assert.equal(streamEditLineStat(scanEditArgs('{"edits":[{"type":"REPLACE","oldText":"a\\nb\\nc","newText":"')), null);

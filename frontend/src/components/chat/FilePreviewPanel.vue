@@ -32,7 +32,7 @@ import {
   resolveDiffEndpoint
 } from '../../utils/filePreviewDiffView';
 import {isMarkdownFile} from '../../utils/filePreviewMarkdown';
-import {escapeCodeHtml, highlightCodeLines, plainLines, resolveCodeLang} from '../../utils/codeHighlight';
+import {escapeCodeHtml, highlightCodeLines, resolveCodeLang} from '../../utils/codeHighlight';
 import {t} from '../../i18n';
 import ProjectPagePreview from './ProjectPagePreview.vue';
 import PreviewTabContextMenu from './PreviewTabContextMenu.vue';
@@ -558,6 +558,10 @@ let diffHighlightSeq = 0;
  *
  * <p>新旧两侧各切一次：删除行在新文件里已经不存在，只能从差异还原出旧文件再着色；
  * 上下文行两侧都有，各取各那份，行号才不会串。</p>
+ *
+ * <p><b>两侧都从 `mergedLines` 自己拼</b>：hunk 与磁盘内容对不上时（历史轮次、文件随后又被改过），
+ * 非删除行并不等于磁盘那份文本。直接喂磁盘原文再按游标回填，会把别的行硬塞给 `+` 行，
+ * 新增内容消失、后续上下文行错位甚至重复。</p>
  */
 const refreshDiffHighlight = async (): Promise<void> => {
   const seq = ++diffHighlightSeq;
@@ -568,16 +572,12 @@ const refreshDiffHighlight = async (): Promise<void> => {
   }
   const language = codeLanguage.value;
   const isDark = props.isDark;
-  // 先铺纯文本：切档时宁可短暂无色，也不要把上一份文件的着色留在屏幕上。
-  diffLineHtml.value = plainLines(lines.map(line => line.text).join('\n'));
+  // 先铺纯文本：切档时宁可短暂无色，也不要把上一份文件的着色留在屏幕上。逐行转义同样与 `mergedLines` 同下标。
+  diffLineHtml.value = lines.map(line => escapeCodeHtml(line.text));
   try {
     const [newLines, oldLines] = await Promise.all([
-      highlightCodeLines(activeText.value?.content ?? '', language, isDark),
-      highlightCodeLines(
-        lines.filter(line => line.kind !== 'add').map(line => line.text).join('\n'),
-        language,
-        isDark,
-      ),
+      highlightCodeLines(lines.filter(line => line.kind !== 'del').map(line => line.text).join('\n'), language, isDark),
+      highlightCodeLines(lines.filter(line => line.kind !== 'add').map(line => line.text).join('\n'), language, isDark),
     ]);
     if (seq !== diffHighlightSeq) return;
     const html: string[] = [];
@@ -629,7 +629,7 @@ const loadDiff = async (view: FileDiffView): Promise<void> => {
     state.text = body.data.unifiedDiff ?? '';
     state.truncated = !!body.data.truncated;
     state.loaded = true;
-    if (view === 'latest') {
+    if (view === 'latest' && latestDiff.value === state) {
       latestIsCurrent.value = isLatestChangeOfCurrentRecord(context.edit, body.data);
     }
   } catch {
@@ -657,15 +657,46 @@ const selectMarkdownView = (mode: MarkdownViewMode): void => {
   }
 };
 
-/** 切换文件标签时把三档状态清干净再按新标签取数；默认回到「本次改动」（带行定位时直接看源码）。 */
-watch(activeFileIdResolved, () => {
+/**
+ * 当前标签对应的编辑记录标识。
+ *
+ * <p>同一个文件在多次编辑里点开时标签是复用的（{@code useFilePreview} 原地改 {@code request.edit}），
+ * 只盯标签 id 会把上一条记录的 patch 留在屏幕上，右侧却已经刷新成最新源码 —— 两边直接错位。</p>
+ */
+const editIdentity = computed<string>(() => {
+  const edit = editRef.value;
+  return edit ? `${edit.executionId}/${edit.recordId}` : '';
+});
+
+/** 清空三档差异状态：换文件、换记录都必须先清，「已加载」标记留着就不会重取。 */
+const resetDiffState = (): void => {
   turnDiff.value = emptyDiffState();
   latestDiff.value = emptyDiffState();
   latestIsCurrent.value = false;
   diffView.value = 'turn';
   markdownView.value = active.value?.lineAnchor ? 'source' : 'preview';
+};
+
+/** 换文件或换编辑记录时重取差异；默认回到「本次改动」（带行定位时直接看源码）。 */
+watch([activeFileIdResolved, editIdentity], () => {
+  resetDiffState();
   void loadDiff('turn');
 }, {immediate: true});
+
+/** 刷新当前文件：磁盘源码交给宿主重读，处于差异视图时同步重取当前档位，避免新源码叠旧差异。 */
+const refreshActive = (): void => {
+  const tab = active.value;
+  if (!tab) return;
+  emit('refresh', tab);
+  if (!hasEdit.value || !isDiffMode.value) return;
+  if (diffView.value === 'latest') {
+    latestDiff.value = emptyDiffState();
+    latestIsCurrent.value = false;
+  } else {
+    turnDiff.value = emptyDiffState();
+  }
+  void loadDiff(diffView.value);
+};
 
 watch(() => active.value?.lineAnchor?.seq, (seq) => {
   if (!seq) return;
@@ -1146,7 +1177,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
             <button type="button" data-testid="file-preview-zoom-in" :title="t('filePreview.zoomIn')" @click="zoomImageBy(1.25)">+</button>
           </div>
           <button v-if="activeText" type="button" :disabled="!activeText" @click="copy(activeText.content)">{{ isCopied ? t('common.copied') : t('common.copy') }}</button>
-          <button type="button" :disabled="active.loading" @click="emit('refresh', active)">{{ t('common.refresh') }}</button>
+          <button type="button" :disabled="active.loading" @click="refreshActive">{{ t('common.refresh') }}</button>
           <button type="button" :title="t('filePreview.openWithSystem')" @click="emit('open')">{{ t('common.open') }}</button>
           <button type="button" :title="t('filePreview.revealInFolder')" @click="emit('reveal')">{{ t('filePreview.reveal') }}</button>
           <SlotOutlet name="preview.panel.fileActions" kind="list" :owner="fileActionsSlotProps" />
@@ -1154,7 +1185,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
       </div>
       <div v-if="active?.error" class="preview-error" role="alert">
         <span>{{ active.error }}</span>
-        <button type="button" :disabled="active.loading" @click="emit('refresh', active)">{{ t('common.retry') }}</button>
+        <button type="button" :disabled="active.loading" @click="refreshActive">{{ t('common.retry') }}</button>
       </div>
       <div class="code-preview" :role="active ? 'tabpanel' : undefined" :aria-label="t('filePreview.codeAria')">
         <template v-if="active">
@@ -1611,7 +1642,11 @@ button:disabled { opacity: .4; cursor: default; }
   color: var(--file-muted);
 }
 .diff-lines { min-width: max-content; }
-.diff-line { display: flex; align-items: flex-start; white-space: pre; }
+/*
+ * 行高必须有下限：行号为空的失配行、正文为空的行都撑不出行高，整行会塌成 0 高直接消失，
+ * 行号列的分隔竖线也跟着断缺口。`lh` 就是一行行高，与 .diff-preview 的 line-height 一致。
+ */
+.diff-line { display: flex; align-items: stretch; min-height: 1lh; white-space: pre; }
 .diff-line:hover { background-color: rgba(128, 128, 128, 0.05); }
 .diff-line.is-add { background: var(--lx-diff-add-bg, rgba(34, 197, 94, 0.12)); }
 .diff-line.is-del { background: var(--lx-diff-del-bg, rgba(239, 68, 68, 0.12)); }
@@ -1620,6 +1655,7 @@ button:disabled { opacity: .4; cursor: default; }
   width: 50px;
   padding-right: 10px;
   text-align: right;
+  font-variant-numeric: tabular-nums;
   opacity: .45;
   user-select: none;
   border-right: 1px solid var(--file-line);

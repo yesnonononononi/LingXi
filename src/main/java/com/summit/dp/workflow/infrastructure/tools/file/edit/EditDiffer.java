@@ -3,15 +3,14 @@ package com.summit.dp.workflow.infrastructure.tools.file.edit;
 import com.github.difflib.DiffUtils;
 import com.github.difflib.UnifiedDiffUtils;
 import com.github.difflib.patch.Patch;
+import com.summit.dp.workflow.infrastructure.tools.file.record.ContentLines;
 import com.summit.dp.workflow.infrastructure.tools.file.record.DiffResult;
 import com.summit.dp.workflow.infrastructure.tools.file.record.Differ;
 import lombok.extern.slf4j.Slf4j;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.List;
-import java.util.stream.Collectors;
 
 @Slf4j
 public class EditDiffer implements Differ {
@@ -28,9 +27,8 @@ public class EditDiffer implements Differ {
 
     public DiffResult diff(String fileName,String oldContent, String newContent) {
         try {
-            List<String> oldList = Arrays.stream(oldContent.split("\\R",-1)).collect(Collectors.toList());
-
-            List<String> newList = Arrays.stream(newContent.split("\\R",-1)).collect(Collectors.toList());
+            List<String> oldList = ContentLines.split(oldContent);
+            List<String> newList = ContentLines.split(newContent);
 
             Patch<String> patch = DiffUtils.diff(oldList, newList);
 
