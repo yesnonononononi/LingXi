@@ -481,6 +481,15 @@ const latestIsCurrent = ref(false);
 const currentDiff = computed<DiffState>(() =>
   diffView.value === 'latest' ? latestDiff.value : turnDiff.value);
 const isDiffMode = computed<boolean>(() => diffView.value !== 'source');
+/**
+ * 档位说明条是否显示。
+ *
+ * <p>说明条是面板的标题栏，不是文件内容：它必须渲染在滚动容器之外，宽度才等于面板宽度。
+ * 放进 `.diff-preview` 里时，块级宽度按包含块（可视宽度）算，宽行一横向滚动就把它整条推到左边，
+ * 下边框只在首屏宽度上留一截，用户滑到长行右边看内容时既看不到「这是哪一轮的差异」，也看不到分隔线。</p>
+ */
+const diffNoteVisible = computed<boolean>(() => diffView.value === 'latest'
+  && Boolean(active.value?.data) && !currentDiff.value.loading && !currentDiff.value.error);
 const isMarkdown = computed<boolean>(() => isMarkdownFile(active.value?.name));
 const showMarkdownPreview = computed<boolean>(
   () => isMarkdown.value && (!hasEdit.value || !isDiffMode.value) && markdownView.value === 'preview'
@@ -1192,23 +1201,24 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
           <!-- 差异视图：完整文件逐行渲染，本次改动行红绿标注 -->
           <!-- 差异视图：左侧完整文件逐行渲染（本次改动行红绿标注），右侧同轮改动文件列表 -->
           <div v-if="hasEdit && isDiffMode" class="diff-workbench">
-            <div class="diff-preview">
-              <LxSkeleton v-if="currentDiff.loading" variant="code" :rows="10" :label="t('filePreview.diffLoading')" class="px-4 py-3" />
-              <div v-else-if="currentDiff.error" class="preview-placeholder">{{ currentDiff.error }}</div>
-              <div v-else-if="!active.data" class="preview-placeholder">{{ t('filePreview.noContent') }}</div>
-              <template v-else>
-                <!-- 「最新改动」可能属于别的轮次：不说明就会出现「数字是哪一轮」的误会 -->
-                <div v-if="diffView === 'latest'" class="diff-note" role="status">
-                  {{ latestIsCurrent ? t('filePreview.latestIsCurrent') : t('filePreview.latestFromOtherTurn') }}
-                </div>
-                <div class="diff-lines">
+            <!-- 左列：说明条是面板的标题栏，留在滚动区之外；只有正文参与横向/纵向滚动 -->
+            <div class="diff-main">
+              <!-- 「最新改动」可能属于别的轮次：不说明就会出现「数字是哪一轮」的误会 -->
+              <div v-if="diffNoteVisible" class="diff-note" role="status">
+                {{ latestIsCurrent ? t('filePreview.latestIsCurrent') : t('filePreview.latestFromOtherTurn') }}
+              </div>
+              <div class="diff-preview">
+                <LxSkeleton v-if="currentDiff.loading" variant="code" :rows="10" :label="t('filePreview.diffLoading')" class="px-4 py-3" />
+                <div v-else-if="currentDiff.error" class="preview-placeholder">{{ currentDiff.error }}</div>
+                <div v-else-if="!active.data" class="preview-placeholder">{{ t('filePreview.noContent') }}</div>
+                <div v-else class="diff-lines">
                   <div v-for="(line, index) in mergedLines" :key="index" class="diff-line" :class="`is-${line.kind}`">
                     <span class="diff-no">{{ line.lineNumber ?? '' }}</span>
                     <span class="diff-sigil">{{ line.kind === 'add' ? '+' : line.kind === 'del' ? '-' : '' }}</span>
                     <span class="diff-text" v-html="diffLineHtml[index]"></span>
                   </div>
                 </div>
-              </template>
+              </div>
             </div>
             <!-- 同轮改动列表：一份清单里点进来的，就在同一份清单里横向切换，不必回对话再点一次 -->
             <aside v-if="reviewVisible" class="diff-review" data-testid="file-preview-review">
@@ -1575,7 +1585,6 @@ button:disabled { opacity: .4; cursor: default; }
 .diff-note { padding: 6px 14px; font-size: var(--lx-font-size-sm); color: var(--file-muted); border-bottom: 1px solid var(--file-line); }
 /* 差异视图：行号列定宽右对齐并带分隔线，增删行区分淡色背景与指示符，正文走规范代码字体与语法高亮。 */
 .diff-preview {
-  height: 100%;
   overflow: auto;
   font-family: var(--font-lx-code, 'JetBrains Mono', 'Cascadia Mono', 'Fira Code', 'SF Mono', Consolas, Menlo, Monaco, 'Courier New', monospace);
   font-size: 13px;
@@ -1587,7 +1596,14 @@ button:disabled { opacity: .4; cursor: default; }
  * 两列各自滚动 —— 差异区可横向滚，列表只纵向滚，谁都别拖着对方动。
  */
 .diff-workbench { display: flex; height: 100%; min-height: 0; }
-.diff-workbench > .diff-preview { flex: 1 1 auto; min-width: 0; }
+/*
+ * 左列纵向分两段：说明条按内容高度，正文吃掉剩余高度。
+ * 说明条必须在这一层而不是滚动区里：块级元素宽度按包含块（面板宽度）算，
+ * 放进 `.diff-preview` 后宽行一横向滚动就把它整条推到左边，下边框只在首屏宽度上留一截。
+ */
+.diff-main { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.diff-main > .diff-note { flex: none; }
+.diff-main > .diff-preview { flex: 1 1 auto; min-height: 0; }
 /* 右列按比例给宽：面板拉到最宽时不浪费，缩到最小还留得住文件名 */
 .diff-review {
   flex: none;

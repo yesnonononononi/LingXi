@@ -182,6 +182,26 @@ test('差异视图两侧着色都以 mergedLines 为数据源，换记录要重�
   assert.match(diffNoRule, /font-variant-numeric:\s*tabular-nums;/, '.diff-no 必须使用 tabular-nums 等宽数字');
 });
 
+test('档位说明条常驻：渲染在滚动容器之外，宽行横向滚动不会把它推走', () => {
+  const panelSrc = fs.readFileSync(path.resolve(__dirname, '../src/components/chat/FilePreviewPanel.vue'), 'utf8');
+
+  // 说明条是面板的标题栏，不是文件内容：块级元素宽度按包含块（面板宽度）算，
+  // 放进 .diff-preview 后宽行一横向滚动就把它整条推到左边，下边框只在首屏宽度上留一截。
+  const noteAt = panelSrc.indexOf('class="diff-note"');
+  const previewAt = panelSrc.indexOf('<div class="diff-preview">');
+  assert.ok(noteAt > 0 && previewAt > 0, '缺少档位说明条或差异滚动区');
+  assert.ok(noteAt < previewAt, '说明条必须渲染在滚动容器之外，否则宽行横向滚动会把它一起推走');
+
+  // 左列纵向分两段：说明条按内容高度，正文吃掉剩余高度。
+  assert.match(panelSrc, /\.diff-main \{[^}]*flex-direction: column/, '左列必须是纵向 flex 容器');
+  assert.match(panelSrc, /\.diff-main > \.diff-note \{ flex: none; \}/, '说明条不参与伸缩，滚动区才吃得到剩余高度');
+  assert.match(panelSrc, /\.diff-main > \.diff-preview \{[^}]*min-height: 0/, '差异滚动区必须能收缩，否则会顶破面板');
+  assert.doesNotMatch(panelSrc, /\.diff-workbench > \.diff-preview/, '差异正文已下沉一层，右列定位选择器要跟着改');
+
+  // 显示条件只能有一处真值来源：模板里不再重复判档位与加载态。
+  assert.match(panelSrc, /const diffNoteVisible = computed<boolean>/, '说明条显示条件必须收敛成一个 computed');
+});
+
 test('控制栏关闭防漂移与侧边栏防挤压布局契约', () => {
   const chatViewSrc = fs.readFileSync(path.resolve(__dirname, '../src/views/chat/ChatView.vue'), 'utf8');
   const sidebarSrc = fs.readFileSync(path.resolve(__dirname, '../src/components/chat/Sidebar.vue'), 'utf8');
