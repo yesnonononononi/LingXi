@@ -111,8 +111,8 @@ class ImageGenerationFlowTest {
         server.start();
         try {
             String base="http://127.0.0.1:"+server.getAddress().getPort()+"/v1";
-            long image=addModel(base,"image-test","IMAGE");
-            long chat=addModel(base,"chat-test","CHAT");
+            long image=addModel(base+"/images/generations","image-test","IMAGE");
+            long chat=addModel(base+"/chat/completions","chat-test","CHAT");
             Path work=Files.createDirectories(ROOT.resolve("workspace"));
             JsonNode configured=postJson("/config/current/update",Map.of("type","LOCAL","permissionMode","FULL_ACCESS",
                     "imageModelId",Long.toString(image),"imageGenerationMaxCalls",1));
