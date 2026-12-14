@@ -45,7 +45,8 @@ interface MemoryNode {
  * `--mutation=append-not-replace`（占位与标题同时渲染）、
  * `--mutation=ignore-mode`（定位规则去掉「该段仍在增长」）、
  * `--mutation=ignore-idle`（定位规则去掉「段内无在跑步骤」）、
- * `--mutation=empty-window-thinking`（首个 token 未到的空窗退回「思考中」文案）。</p>
+ * `--mutation=empty-window-thinking`（首个 token 未到的空窗退回「思考中」文案）、
+ * `--mutation=empty-window-no-sweep`（空窗占位退回普通文字，扫光消失）。</p>
  */
 
 const MESSAGE_ITEM = 'src/components/chat/ChatMessageItem.vue';
@@ -95,6 +96,14 @@ const MUTATIONS: MutationTable = {
     assert.ok(start > 0, '补丁锚点失效：空窗占位里找不到等待文案');
     return `${source.slice(0, start)}{{ t('chat.message.thinking') }}${source.slice(start + textAnchor.length)}`;
   },
+  // 注回原始缺陷：空窗占位写成普通文字（只剩「在等」，整段窗口一道动效都没有）
+  'empty-window-no-sweep': source => {
+    const anchor = '!processParts.length && awaitModelResponse';
+    assert.ok(source.includes(anchor), '补丁锚点失效：找不到过程区空窗占位');
+    const sweepAnchor = '<span class="lx-sweep-text">{{ t(\'chat.message.awaitModelResponse\') }}</span>';
+    assert.ok(source.includes(sweepAnchor), '补丁锚点失效：找不到空窗占位的扫光文字');
+    return source.replace(sweepAnchor, "{{ t('chat.message.awaitModelResponse') }}");
+  },
   // 注回原始缺陷：正文占位不认重试提示 → 重试期间两条状态提示并列
   'body-placeholder-no-yield': source => {
     const anchor = 'computed(() => !props.message.modelRetry)';
@@ -113,6 +122,7 @@ const MESSAGE_ITEM_MUTATIONS: MutationTable = {
   'ignore-mode': MUTATIONS['ignore-mode']!,
   'ignore-idle': MUTATIONS['ignore-idle']!,
   'empty-window-thinking': MUTATIONS['empty-window-thinking']!,
+  'empty-window-no-sweep': MUTATIONS['empty-window-no-sweep']!,
 };
 /** 只作用于正文默认渲染器的变异（让位判据）。 */
 const MESSAGE_BODY_MUTATIONS: MutationTable = {
