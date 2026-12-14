@@ -3,6 +3,7 @@ package com.summit.dp.tools.baseTools.terminal;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.compact.TokenEstimator;
 import com.summit.core.conversation.message.Message;
+import com.summit.core.runtime.OutputBudget;
 import com.summit.core.runtime.RuntimeEnvironment;
 import com.summit.core.runtime.workspace.*;
 import com.summit.core.tool.OutputTruncation;
@@ -63,7 +64,9 @@ class CommandToolDefinitionExecutorTest {
                 .workDir(".")
                 .charset(StandardCharsets.UTF_8)
                 .timeout(Duration.ofSeconds(1))
-                .maxOutputChars(TerminalOutputFormatter.captureCharLimit(100))
+                .outputBudget(OutputBudget.tokens(
+                        CommandToolDefinitionExecutor.foregroundCaptureTokens(100, executor.getTokenizer()),
+                        executor.getTokenizer()))
                 .outputRetention(TerminalOutputFormatter.TERMINAL_RETENTION)
                 .build());
     }
@@ -283,7 +286,9 @@ class CommandToolDefinitionExecutorTest {
                 .workDir(".")
                 .charset(StandardCharsets.UTF_8)
                 .timeout(Duration.ofSeconds(1))
-                .maxOutputChars(TerminalOutputFormatter.captureCharLimit(100))
+                .outputBudget(OutputBudget.tokens(
+                        CommandToolDefinitionExecutor.foregroundCaptureTokens(100, executor.getTokenizer()),
+                        executor.getTokenizer()))
                 .outputRetention(TerminalOutputFormatter.TERMINAL_RETENTION)
                 .build());
     }
@@ -326,7 +331,9 @@ class CommandToolDefinitionExecutorTest {
                 .workDir(".")
                 .charset(StandardCharsets.UTF_8)
                 .timeout(Duration.ofSeconds(ExecuteCommandRequest.FOREGROUND_TIMEOUT_SECONDS))
-                .maxOutputChars(TerminalOutputFormatter.captureCharLimit(100))
+                .outputBudget(OutputBudget.tokens(
+                        CommandToolDefinitionExecutor.foregroundCaptureTokens(100, executor.getTokenizer()),
+                        executor.getTokenizer()))
                 .outputRetention(TerminalOutputFormatter.TERMINAL_RETENTION)
                 .build());
     }

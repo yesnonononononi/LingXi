@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.anno.Tool;
 import com.summit.core.anno.type.*;
 import com.summit.core.compact.Tokenizer;
+import com.summit.core.runtime.OutputBudget;
 import com.summit.core.runtime.OutputRetention;
 import com.summit.core.runtime.workspace.CommandRequest;
 import com.summit.core.runtime.workspace.ShellType;
@@ -174,7 +175,7 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
                 throwIf(executionId == null || executionId <= 0, "后台任务缺少有效执行标识");
                 throwIf(sessionId == null, "后台任务缺少会话身份");
                 CommandRequest command = commandRequest(request, shellType, workspace,
-                        properties.getBackgroundTimeout(), Task.MAX_OUTPUT,
+                        properties.getBackgroundTimeout(), OutputBudget.chars(Task.MAX_OUTPUT),
                         TerminalOutputFormatter.TERMINAL_RETENTION);
                 Long taskId = background.submit(new BackendProcesser.Submission(sessionId, turnId, executionId,
                         request.getDescription(), workspace, command));
@@ -188,9 +189,10 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
                 return ToolExecuteResult.success(objectMapper.writeValueAsString(Map.of("taskId", taskId.toString(),
                         "message", message)), ToolResultType.NORMAL, buildMetadata(request));
             }
+            int captureTokens = foregroundCaptureTokens(toolExecution.getToolDefinition().maxOutput(), tokenizer);
             return process(commandRequest(request, shellType, workspace,
                     effectiveTimeout(request, toolExecution.getToolDefinition().timeout()),
-                    TerminalOutputFormatter.captureCharLimit(toolExecution.getToolDefinition().maxOutput()),
+                    OutputBudget.tokens(captureTokens, tokenizer),
                     TerminalOutputFormatter.TERMINAL_RETENTION), request, workspace, toolExecution);
 
         } catch (InterruptedException e) {
@@ -208,26 +210,33 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
         }
     }
 
+    /** 计算扣除尾部退出码回执开销后的前台进程采集 token 预算。 */
+    public static int foregroundCaptureTokens(int maxOutputTokens, Tokenizer tokenizer) {
+        int maxTokens = Math.max(1, maxOutputTokens);
+        int exitReserve = tokenizer.countText("\nExiting code :-999") + 2;
+        return Math.max(1, maxTokens - exitReserve);
+    }
+
     /**
      * 把一次调用收敛成框架认的命令请求：命令文本只解析一次 shell，工作目录与字符集取自工作空间，
-     * 时限与输出预算由工具定义（前台）或后台配置（后台）给出。
+     * 时限与输出预算由工具定义（前台 token 口径）或后台配置（后台字符口径）给出。
      *
      * @param request   模型下发的参数
      * @param shell     本次调用解析出的解释器
      * @param workspace 目标工作空间
      * @param timeout   本次执行的时限
-     * @param maxOutput 本次保留的输出字符预算
+     * @param budget    本次保留的输出预算（token 或字符口径）
      * @param retention 超限时在进程层的保留策略
      * @return 交给 {@link WorkspaceCommands#execute} 的命令请求
      */
     private CommandRequest commandRequest(ExecuteCommandRequest request, ShellType shell, Workspace workspace,
-                                          Duration timeout, long maxOutput, OutputRetention retention) {
+                                          Duration timeout, OutputBudget budget, OutputRetention retention) {
         return CommandRequest.builder(request.getCommand())
                 .shell(shell)
                 .workDir(workspace.workDir())
                 .charset(workspace.runtimeEnvironment().charset())
                 .timeout(timeout)
-                .maxOutputChars(maxOutput)
+                .outputBudget(budget)
                 .outputRetention(retention)
                 .build();
     }
@@ -367,10 +376,13 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
         if (outputBroadcaster == null || toolCall.getId() == null || toolCall.getId().isBlank()) {
             return null;
         }
+        long uiCharBudget = command.outputBudget() instanceof OutputBudget.Chars chars
+                ? Math.min(chars.maxChars(), Task.MAX_OUTPUT)
+                : Task.MAX_OUTPUT;
         return new MergedOutputSink(
                 (offset, chunk) -> outputBroadcaster.publishOutput(toolCall.getAttributes(),
                         toolCall.getId(), offset, chunk),
-                command.maxOutputChars(), MergedOutputSink.DEFAULT_FLUSH_MILLIS);
+                uiCharBudget, MergedOutputSink.DEFAULT_FLUSH_MILLIS);
     }
 
     /**

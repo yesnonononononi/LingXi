@@ -2,6 +2,7 @@ package com.summit.dp.workflow.infrastructure.tools.terminal.backend;
 
 import cn.hutool.core.util.IdUtil;
 import com.summit.core.runtime.CommandHandler;
+import com.summit.core.runtime.OutputBudget;
 import com.summit.core.runtime.workspace.CommandRequest;
 import com.summit.core.runtime.workspace.Workspace;
 import com.summit.dp.shared.exception.ClientException;
@@ -73,11 +74,14 @@ public class BackendProcesser {
         CommandHandler handle = null;
         BackgroundTaskOutputSink output = manager.openOutputStream(task);
         try {
-            // 后台任务保留输出的上限由任务域定义，超限时采用首 20% + 尾 80% 保留策略；
+            // 后台任务保留输出的上限由任务域字符上限定义，超限时采用首 20% + 尾 80% 保留策略；
             // 同时以增量形式推给界面，快照仍留给 manage_command。
+            long charLimit = command.outputBudget() instanceof OutputBudget.Chars chars
+                    ? Math.min(chars.maxChars(), Task.MAX_OUTPUT)
+                    : Task.MAX_OUTPUT;
             handle = submission.workspace().bridge().commands()
                     .startCommand(command
-                            .withMaxOutputChars(Math.min(command.maxOutputChars(), Task.MAX_OUTPUT))
+                            .withOutputBudget(OutputBudget.chars(charLimit))
                             .withOutputRetention(TerminalOutputFormatter.TERMINAL_RETENTION)
                             .withOutputListener(output));
             manager.registerBackendProcess(new BackendProcess(task, handle));

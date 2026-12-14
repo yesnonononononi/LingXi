@@ -1,6 +1,7 @@
 package com.summit.dp.tools.baseTools.terminal;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.summit.core.runtime.OutputBudget;
 import com.summit.core.runtime.RuntimeEnvironment;
 import com.summit.core.runtime.workspace.CommandRequest;
 import com.summit.core.runtime.workspace.Workspace;
@@ -110,7 +111,7 @@ class CommandBackgroundTimeoutTest {
                 && submission.executionId() == 100L
                 && "验证时限".equals(submission.intention())
                 && Duration.ofSeconds(expectedSeconds).equals(submission.command().timeout())
-                && submission.command().maxOutputChars() == Task.MAX_OUTPUT
+                && OutputBudget.chars(Task.MAX_OUTPUT).equals(submission.command().outputBudget())
                 && TerminalOutputFormatter.TERMINAL_RETENTION.equals(submission.command().outputRetention())));
         verifyNoInteractions(commands);
 
@@ -118,7 +119,9 @@ class CommandBackgroundTimeoutTest {
         assertTrue(definition.executor().execute(call).isSuccess());
         verify(commands).execute(argThat(request -> "echo test".equals(request.command())
                 && Duration.ofSeconds(ExecuteCommandRequest.FOREGROUND_TIMEOUT_SECONDS).equals(request.timeout())
-                && request.maxOutputChars() == TerminalOutputFormatter.captureCharLimit(10_000)
+                && request.outputBudget() instanceof OutputBudget.Tokens tokens
+                && tokens.maxTokens() <= 10_000
+                && tokens.maxTokens() > 9_900
                 && TerminalOutputFormatter.TERMINAL_RETENTION.equals(request.outputRetention())));
         verifyNoMoreInteractions(background);
     }

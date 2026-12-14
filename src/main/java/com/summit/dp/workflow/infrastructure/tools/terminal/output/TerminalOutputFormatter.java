@@ -6,20 +6,13 @@ import com.summit.core.runtime.OutputRetention;
 import com.summit.core.tool.OutputTruncation;
 
 /**
- * 终端命令输出的字符采集上限与 token 预算裁剪器。
+ * 终端命令输出的 token 预算裁剪器。
  *
- * <p>框架工具定义上的 {@code maxOutput} 口径是 token，而进程管道采集层的 {@code maxOutputChars}
- * 口径是字符。按单 token 最多约 8 个字符放宽采集上限并启用首尾保留（20% 首部 + 80% 尾部），
- * 既避免英文/构建日志在字符阶段被提前砍死，也防止无限输出把内存撑爆；最终再由本类按精确
- * token 预算收口，保证返回值不触发外层拦截器的纯头部二次截断。</p>
+ * <p>进程管道采集层已直接支持 token 预算（{@code OutputBudget.tokens}）与字符预算（{@code OutputBudget.chars}）；
+ * 本类只负责在拼装超时提示、退出码或序列化 JSON 信封前，按精确 token 预算收口正文并保留上游截断事实，
+ * 确保最终输出不触发外层拦截器的纯头部二次截断。</p>
  */
 public final class TerminalOutputFormatter {
-
-    /** 字符采集预算相对 token 预算的放大倍数，覆盖英文与空白符密集场景。 */
-    public static final long CAPTURE_CHARS_PER_TOKEN = 8L;
-
-    /** 单条前景命令进程采集的字符硬上限，避免极端大预算放大内存占用。 */
-    public static final long MAX_CAPTURE_CHARS = 200_000L;
 
     /** 终端命令统一的进程级保留策略：保留首 20% + 尾 80%。 */
     public static final OutputRetention TERMINAL_RETENTION =
@@ -34,16 +27,6 @@ public final class TerminalOutputFormatter {
 
     /** 截断后的正文及其真实截断状态。 */
     public record FormattedTerminalOutput(String text, boolean truncated) {
-    }
-
-    /**
-     * 计算交给进程层的字符采集上限。
-     *
-     * @param maxOutputTokens 工具声明的 token 预算
-     * @return 有界采集字符上限
-     */
-    public static long captureCharLimit(int maxOutputTokens) {
-        return Math.min(MAX_CAPTURE_CHARS, Math.max(1L, maxOutputTokens) * CAPTURE_CHARS_PER_TOKEN);
     }
 
     /**
