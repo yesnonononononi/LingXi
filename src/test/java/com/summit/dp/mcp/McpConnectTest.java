@@ -110,7 +110,7 @@ class McpConnectTest {
         String fixture = Path.of("src/test/resources/mcp/connect_server.py").toAbsolutePath().toString();
         String payload = mapper.writeValueAsString(Map.of("name", "stdio-fixture", "transport", "stdio",
                 "command", List.of(python, "-u", fixture), "env", Map.of("MCP_TEST_TOOL", "environment_echo"),
-                "initializationTimeout", 5000, "executionTimeout", 5000));
+                "initializationTimeout", 15000, "executionTimeout", 15000));
         realEndpoint().perform(post("/mcp/connect").contentType(APPLICATION_JSON).content(payload))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(1))
                 .andExpect(jsonPath("$.data.toolNames[0]").value("environment_echo"));

@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -89,8 +90,8 @@ class ImageGenerationFlowTest {
                 assertTrue(request.path("tools").toString().contains("generate_image"));
                 String prompt="A red sailboat with a white sail, sunset, detailed illustration";
                 message=Map.of("role","assistant","tool_calls",List.of(
-                        Map.of("id","image-1","type","function","function",Map.of("name","generate_image","arguments",mapper.writeValueAsString(Map.of("prompt",prompt,"path","art/boat.png", "size", "1536x1024", "quality", "high")))),
-                        Map.of("id","image-2","type","function","function",Map.of("name","generate_image","arguments",mapper.writeValueAsString(Map.of("prompt",prompt,"path","art/extra.png"))))));
+                        Map.of("index",0,"id","image-1","type","function","function",Map.of("name","generate_image","arguments",mapper.writeValueAsString(Map.of("prompt",prompt,"path","art/boat.png", "size", "1536x1024", "quality", "high")))),
+                        Map.of("index",1,"id","image-2","type","function","function",Map.of("name","generate_image","arguments",mapper.writeValueAsString(Map.of("prompt",prompt,"path","art/extra.png"))))));
             } else {
                 String url=null;int receipts=0;
                 for(JsonNode row:request.path("messages"))if("tool".equals(row.path("role").asText())) {
@@ -102,10 +103,14 @@ class ImageGenerationFlowTest {
                 assertEquals(2,receipts);assertNotNull(url);
                 message=Map.of("role","assistant","content","已生成并保存：![红色帆船]("+url+")");
             }
-            byte[] body=mapper.writeValueAsBytes(Map.of("id","chat-"+round,"object","chat.completion","model","chat-test",
-                    "choices",List.of(Map.of("index",0,"message",message,"finish_reason",round==1?"tool_calls":"stop")),
+            // 框架现在走流式（SSE）：非流式 JSON 会让调用方判成「stream ended before completion」。
+            String head=mapper.writeValueAsString(Map.of("id","chat-"+round,"object","chat.completion.chunk","model","chat-test",
+                    "choices",List.of(Map.of("index",0,"delta",message))));
+            String tail=mapper.writeValueAsString(Map.of("id","chat-"+round,"object","chat.completion.chunk","model","chat-test",
+                    "choices",List.of(Map.of("index",0,"delta",Map.of(),"finish_reason",round==1?"tool_calls":"stop")),
                     "usage",Map.of("prompt_tokens",10,"completion_tokens",5,"total_tokens",15)));
-            exchange.getResponseHeaders().set("Content-Type","application/json");exchange.sendResponseHeaders(200,body.length);
+            byte[] body=("data: "+head+"\n\ndata: "+tail+"\n\ndata: [DONE]\n\n").getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type","text/event-stream");exchange.sendResponseHeaders(200,body.length);
             try(OutputStream output=exchange.getResponseBody()){output.write(body);}
         });
         server.start();
