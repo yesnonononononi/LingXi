@@ -1,5 +1,6 @@
 package com.summit.dp.remote.infrastructure.persistence.repository;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.summit.ddd.infrastructure.repository.AbstractRepository;
 import com.summit.dp.remote.domain.model.RemoteDevice;
@@ -44,8 +45,18 @@ public class RemoteDeviceRepositoryImpl extends AbstractRepository<RemoteDevice,
     }
 
     @Override
+    public void update(RemoteDevice device) {
+        updateById(device);
+    }
+
+    @Override
     public Optional<RemoteDevice> findById(String deviceId) {
         return super.findById(deviceId);
+    }
+
+    @Override
+    public Optional<RemoteDevice> findByFingerprint(String fingerprint) {
+        return findBy(new LambdaQueryWrapper<RemoteDevicePO>().eq(RemoteDevicePO::getFingerprint, fingerprint));
     }
 
     @Override

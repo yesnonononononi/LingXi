@@ -68,9 +68,7 @@ public class RemoteInstance {
         }
         String generated = generate();
         try {
-            Files.createDirectories(file.getParent());
-            Files.writeString(file, objectMapper.writeValueAsString(new InstanceFile(generated)),
-                    StandardCharsets.UTF_8);
+            RemoteStateFiles.write(file, objectMapper.writeValueAsString(new InstanceFile(generated)));
         } catch (IOException e) {
             throw new UncheckedIOException("实例标识落盘失败: " + file, e);
         }

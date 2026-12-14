@@ -68,24 +68,28 @@ public class RemoteSigningKeyStore {
     }
 
     private KeyPair loadOrCreate() {
-        if (Files.isRegularFile(file)) {
-            try {
-                KeyFile loaded = objectMapper.readValue(Files.readString(file, StandardCharsets.UTF_8), KeyFile.class);
-                return new KeyPair(parsePublic(loaded.publicKey()), parsePrivate(loaded.privateKey()));
-            } catch (Exception e) {
-                log.warn("签署密钥文件不可用，将重新生成: {} ({})", file, e.toString());
-            }
+        if (!Files.isRegularFile(file)) {
+            KeyPair created = generate();
+            write(created);
+            log.info("远程接入：已生成后端签署密钥 path={}", file);
+            return created;
         }
-        KeyPair generated = generate();
-        write(generated);
+        try {
+            KeyFile loaded = objectMapper.readValue(Files.readString(file, StandardCharsets.UTF_8), KeyFile.class);
+            return new KeyPair(parsePublic(loaded.publicKey()), parsePrivate(loaded.privateKey()));
+        } catch (Exception e) {
+            log.warn("签署密钥文件不可用，将重新生成: {} ({})", file, e.toString());
+        }
+        KeyPair rebuilt = generate();
+        write(rebuilt);
         /*
          * 重建密钥会改变后端指纹：已签发的 token 全部失效，且所有客户端都会因指纹不符拒绝连接，
          * 需要逐个「删除旧记录并重新接入」。这条日志是排查「客户端突然连不上」的唯一线索，
-         * 因此固定 WARN 并写明影响。
+         * 因此固定 WARN 并写明影响；首次安装生成密钥不会走到这里。
          */
         log.warn("远程接入签署密钥已重新生成，后端指纹随之变化：已签发 token 全部失效，"
                 + "各客户端需删除旧记录后重新接入 path={}", file);
-        return generated;
+        return rebuilt;
     }
 
     private static KeyPair generate() {
@@ -113,8 +117,7 @@ public class RemoteSigningKeyStore {
                 Base64.getEncoder().encodeToString(pair.getPublic().getEncoded()),
                 Base64.getEncoder().encodeToString(pair.getPrivate().getEncoded()));
         try {
-            Files.createDirectories(file.getParent());
-            Files.writeString(file, objectMapper.writeValueAsString(content), StandardCharsets.UTF_8);
+            RemoteStateFiles.write(file, objectMapper.writeValueAsString(content));
         } catch (IOException e) {
             throw new UncheckedIOException("远程接入签署密钥落盘失败: " + file, e);
         }

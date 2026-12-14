@@ -260,8 +260,12 @@ function createRemoteIdentity({ dir, homeDir = os.homedir(), fetchImpl } = {}) {
       method: 'POST',
       body: {deviceId: entry.deviceId},
     });
+    // 签名原文由本端组装，不接受服务端给的任意文本：域前缀 + 后端身份 + 设备标识 + 挑战串。
+    // 后端身份取自刚核对过的记录，因此恶意后端既无法拿到一份能中继给别家的签名，
+    // 也无法把本机当成「对任意文本签名」的预言机。格式与后端 RemoteKeys.handshakePayload 严格一致。
+    const payload = `lingxi-auth-v1\n${entry.instanceId}\n${entry.fingerprint}\n${entry.deviceId}\n${challenge.challenge}`;
     const signature = crypto
-      .sign(null, Buffer.from(challenge.challenge, 'utf8'), privateKeyObject())
+      .sign(null, Buffer.from(payload, 'utf8'), privateKeyObject())
       .toString('base64');
     const token = await callJson(`${base}/remote/auth/token`, {
       method: 'POST',

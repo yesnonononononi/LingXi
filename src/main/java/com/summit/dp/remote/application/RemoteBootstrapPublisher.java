@@ -62,7 +62,7 @@ public class RemoteBootstrapPublisher implements ApplicationRunner {
 
     private void prepareStateDirectory() {
         try {
-            Files.createDirectories(properties.stateDirectory());
+            RemoteStateFiles.prepareDirectory(properties.stateDirectory());
         } catch (IOException e) {
             throw new IllegalStateException("远程接入状态目录不可用: " + properties.stateDirectory(), e);
         }

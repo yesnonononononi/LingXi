@@ -1,6 +1,7 @@
 package com.summit.dp.workflow.infrastructure.stream;
 
 import com.summit.core.conversation.event.Event;
+import com.summit.dp.remote.application.RemoteCredentialResolver;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.ContextClosedEvent;
@@ -158,6 +159,17 @@ public class SseEventPublisher extends AbstractEventTransport<SseEmitter> {
     @Override
     protected void write(SseEmitter emitter, String eventName, Object data) throws Exception {
         emitter.send(SseEmitter.event().name(eventName).data(data));
+    }
+
+    /**
+     * 订阅所属设备：SSE 只在创建它的请求线程上有凭证，因此取当时请求属性里的设备标识。
+     *
+     * @param emitter 新建的连接
+     * @return 设备标识；内部触发的建连返回 {@code null}
+     */
+    @Override
+    protected String deviceIdOf(SseEmitter emitter) {
+        return RemoteCredentialResolver.currentDeviceId();
     }
 
     /** 写失败：先摘流（基类已做），这里把连接以错误方式收尾。 */

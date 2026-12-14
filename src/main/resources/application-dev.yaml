@@ -20,6 +20,10 @@ lingxi:
     dir: ${lingxi.development.directory}/logs
   sandbox:
     state-directory: ${lingxi.development.directory}/sandbox
+  # 接入层状态必须与安装档分开：instanceId 与签署密钥一旦共用，两个库会拥有相同的后端身份，
+  # 客户端按 instanceId 存凭证 → 两边互相覆盖；dev 重建密钥还会把正式环境的客户端全部踢下线。
+  remote:
+    state-directory: ${lingxi.development.directory}/remote
   config:
     settings:
       path: ${lingxi.development.directory}/config/settings.json

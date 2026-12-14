@@ -17,6 +17,7 @@ import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.Signature;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -49,9 +50,11 @@ class RemoteAccessContractTest {
     private RemoteAccessProperties properties;
     private RemoteSigningKeyStore signingKeys;
     private RemoteTokenService tokenService;
+    private RemoteInstance instance;
     private RemoteBootstrapCodes codes;
     private RemoteBootstrapService bootstrap;
     private RemoteCredentialResolver credentials;
+    private final List<Object> publishedEvents = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -59,9 +62,9 @@ class RemoteAccessContractTest {
         properties = new RemoteAccessProperties(true, stateDirectory, Duration.ofDays(1), 300, 60, 3,
                 Duration.ofMinutes(5));
         signingKeys = new RemoteSigningKeyStore(properties, new ObjectMapper());
-        RemoteInstance instance = new RemoteInstance(properties, new ObjectMapper());
+        instance = new RemoteInstance(properties, new ObjectMapper());
         tokenService = new RemoteTokenService(signingKeys, instance, properties);
-        RemoteDeviceService deviceService = new RemoteDeviceService(repository);
+        RemoteDeviceService deviceService = new RemoteDeviceService(repository, publishedEvents::add);
         codes = new RemoteBootstrapCodes(properties);
         bootstrap = new RemoteBootstrapService(deviceService, codes, new RemoteChallengeService(properties),
                 tokenService, instance, signingKeys, new RemoteAttemptLimiter(properties));
@@ -109,10 +112,91 @@ class RemoteAccessContractTest {
         assertNotNull(credentials.resolve("Bearer " + result.token(), null), "撤销前应通过");
         assertNotNull(credentials.resolve(null, result.token()), "查询参数是媒体的合法来源，撤销前也应通过");
 
-        new RemoteDeviceService(repository).revoke(result.deviceId(), "someone-else");
+        new RemoteDeviceService(repository, publishedEvents::add).revoke(result.deviceId(), "someone-else");
 
         assertNull(credentials.resolve("Bearer " + result.token(), null), "撤销后请求头必须失效");
         assertNull(credentials.resolve(null, result.token()), "撤销后查询参数同样失效");
+    }
+
+    @Test
+    @DisplayName("RA-9 同一把设备密钥重新接入沿用原 deviceId，并刷新台账展示名")
+    void reRegisteringSameKeyReusesRegisteredDevice() {
+        KeyPair pair = ed25519();
+        RemoteBootstrapService.BootstrapResult first = bootstrap(pair, "旧名字", "DESKTOP");
+
+        RemoteBootstrapService.BootstrapResult second = bootstrap(pair, "本机桌面端", "DESKTOP");
+
+        assertEquals(first.deviceId(), second.deviceId(), "同一把公钥必须复用台账行，否则客户端拿不到可用身份");
+        assertEquals(1, repository.findAll().size(), "重新接入不得多出一行");
+        assertEquals("本机桌面端", repository.findById(second.deviceId()).orElseThrow().name(),
+                "重新接入必须把展示名写回台账");
+        assertNotNull(credentials.resolve("Bearer " + second.token(), null), "重新接入后必须能直接连");
+    }
+
+    @Test
+    @DisplayName("RA-12 握手同样受限流保护：连续失败达上限后锁定，而不是无限次试签名")
+    void handshakeAttemptsAreLimited() {
+        KeyPair pair = ed25519();
+        String deviceId = bootstrap(pair, "手机", "MOBILE").deviceId();
+
+        for (int i = 0; i < 3; i++) {
+            String challenge = bootstrap.challenge(deviceId).value();
+            assertThrows(ClientException.class,
+                    () -> bootstrap.handshake(CLIENT, deviceId, challenge, signRaw(pair, challenge)));
+        }
+
+        String challenge = bootstrap.challenge(deviceId).value();
+        ClientException locked = assertThrows(ClientException.class,
+                () -> bootstrap.handshake(CLIENT, deviceId, challenge, sign(pair, deviceId, challenge)));
+        assertTrue(locked.getMessage().contains("分钟后再试"),
+                "锁定期内即使签名正确也必须拒绝，实际: " + locked.getMessage());
+    }
+
+    @Test
+    @DisplayName("RA-13 一次成功即清零计数：正常客户端不会被历史失败攒到锁定")
+    void successClearsAttemptBudget() {
+        KeyPair pair = ed25519();
+        String deviceId = bootstrap(pair, "手机", "MOBILE").deviceId();
+
+        for (int i = 0; i < 2; i++) {
+            String challenge = bootstrap.challenge(deviceId).value();
+            assertThrows(ClientException.class,
+                    () -> bootstrap.handshake(CLIENT, deviceId, challenge, signRaw(pair, challenge)));
+        }
+        String challenge = bootstrap.challenge(deviceId).value();
+        assertNotNull(bootstrap.handshake(CLIENT, deviceId, challenge, sign(pair, deviceId, challenge)).token(),
+                "前两次失败不应防碍正常握手");
+
+        for (int i = 0; i < 2; i++) {
+            String next = bootstrap.challenge(deviceId).value();
+            ClientException failure = assertThrows(ClientException.class,
+                    () -> bootstrap.handshake(CLIENT, deviceId, next, signRaw(pair, next)));
+            assertFalse(failure.getMessage().contains("分钟后再试"),
+                    "成功一次必须清零计数，实际: " + failure.getMessage());
+        }
+    }
+
+    @Test
+    @DisplayName("RA-10 只对裸挑战串签名换不到令牌：签名原文必须绑定后端身份与设备标识")
+    void signatureOverRawChallengeIsRejected() {
+        KeyPair pair = ed25519();
+        String deviceId = bootstrap(pair, "手机", "MOBILE").deviceId();
+        String challenge = bootstrap.challenge(deviceId).value();
+
+        ClientException rejected = assertThrows(ClientException.class,
+                () -> bootstrap.handshake(CLIENT, deviceId, challenge, signRaw(pair, challenge)));
+        assertTrue(rejected.getMessage().contains("握手失败"), "实际: " + rejected.getMessage());
+    }
+
+    @Test
+    @DisplayName("RA-11 撤销设备会发出通知：推送通道据此掐断该设备已建立的长连接")
+    void revokeNotifiesConnectionOwners() {
+        String deviceId = bootstrap(ed25519(), "手机", "MOBILE").deviceId();
+        publishedEvents.clear();
+
+        new RemoteDeviceService(repository, publishedEvents::add).revoke(deviceId, "someone-else");
+
+        assertEquals(List.of(new RemoteDeviceRevoked(deviceId)), publishedEvents, "撤销必须通知到连接层");
     }
 
     @Test
@@ -151,7 +235,10 @@ class RemoteAccessContractTest {
         String deviceId = bootstrap(pair, "手机", "MOBILE").deviceId();
 
         String challenge = bootstrap.challenge(deviceId).value();
-        String signature = sign(pair, challenge);
+        String signature = sign(pair, deviceId, challenge);
+
+        // 挑战串必须是真随机：同一次测试里两次申请的挑战串相同意味着它可被预测，防重放就失效了。
+        assertNotEquals(challenge, bootstrap.challenge(deviceId).value(), "挑战串不得重复");
 
         RemoteBootstrapService.TokenResult first = bootstrap.handshake(CLIENT, deviceId, challenge, signature);
         assertNotNull(first.token(), "首次握手应拿到令牌");
@@ -187,7 +274,7 @@ class RemoteAccessContractTest {
 
         String challenge = bootstrap.challenge("mobile-legacy").value();
         ClientException rejected = assertThrows(ClientException.class,
-                () -> bootstrap.handshake(CLIENT, "mobile-legacy", challenge, sign(ed25519(), challenge)));
+                () -> bootstrap.handshake(CLIENT, "mobile-legacy", challenge, sign(ed25519(), "mobile-legacy", challenge)));
         assertTrue(rejected.getMessage().contains("重新接入"), "应提示重新接入，实际: " + rejected.getMessage());
     }
 
@@ -207,11 +294,17 @@ class RemoteAccessContractTest {
         return Base64.getEncoder().encodeToString(pair.getPublic().getEncoded());
     }
 
-    private static String sign(KeyPair pair, String challenge) {
+    /** 按服务端口径签名：域前缀 + 后端身份 + 设备标识 + 挑战串。 */
+    private String sign(KeyPair pair, String deviceId, String challenge) {
+        return signRaw(pair, "lingxi-auth-v1\n" + instance.id() + "\n" + signingKeys.fingerprint() + "\n"
+                + deviceId + "\n" + challenge);
+    }
+
+    private static String signRaw(KeyPair pair, String payload) {
         try {
             Signature signer = Signature.getInstance("Ed25519");
             signer.initSign(pair.getPrivate());
-            signer.update(challenge.getBytes(StandardCharsets.UTF_8));
+            signer.update(payload.getBytes(StandardCharsets.UTF_8));
             return Base64.getEncoder().encodeToString(signer.sign());
         } catch (Exception e) {
             throw new IllegalStateException("测试无法签名", e);
@@ -226,6 +319,16 @@ class RemoteAccessContractTest {
         @Override
         public void save(RemoteDevice device) {
             rows.put(device.deviceId(), device);
+        }
+
+        @Override
+        public void update(RemoteDevice device) {
+            rows.put(device.deviceId(), device);
+        }
+
+        @Override
+        public Optional<RemoteDevice> findByFingerprint(String fingerprint) {
+            return rows.values().stream().filter(device -> fingerprint.equals(device.fingerprint())).findFirst();
         }
 
         @Override

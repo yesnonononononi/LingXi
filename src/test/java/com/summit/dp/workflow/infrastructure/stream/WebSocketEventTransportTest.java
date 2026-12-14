@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.summit.core.conversation.event.ContextUpdateEvent;
 import com.summit.core.conversation.event.Event;
+import com.summit.dp.remote.application.RemoteCredentialResolver;
+import com.summit.dp.remote.application.RemoteDeviceRevoked;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -17,6 +19,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -160,6 +163,25 @@ class WebSocketEventTransportTest {
         WebSocketSession late = newSession("late");
         assertFalse(transport.attach(7L, late), "停机窗口内不得登记新连接");
         assertEquals(0, transport.connectedCount());
+    }
+
+    @Test
+    @DisplayName("撤销设备时它的连接被就地断开，其它设备的连接不受影响")
+    void revokedDeviceConnectionIsClosed() throws IOException {
+        WebSocketSession phone = newSession("phone");
+        when(phone.getAttributes())
+                .thenReturn(new HashMap<>(Map.of(RemoteCredentialResolver.DEVICE_ID_ATTRIBUTE, "mobile-1")));
+        WebSocketSession desktop = newSession("desktop");
+        when(desktop.getAttributes())
+                .thenReturn(new HashMap<>(Map.of(RemoteCredentialResolver.DEVICE_ID_ATTRIBUTE, "desktop-1")));
+        transport.attach(7L, phone);
+        transport.attach(7L, desktop);
+
+        transport.onDeviceRevoked(new RemoteDeviceRevoked("mobile-1"));
+
+        verify(phone).close();
+        assertTrue(desktop.isOpen(), "没被撤销的设备连接必须保留");
+        assertEquals(1, transport.connectedCount(), "只摘掉被撤销设备的连接");
     }
 
     @Test

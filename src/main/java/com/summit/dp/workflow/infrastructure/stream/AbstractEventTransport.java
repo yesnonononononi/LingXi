@@ -2,6 +2,10 @@ package com.summit.dp.workflow.infrastructure.stream;
 
 import lombok.extern.slf4j.Slf4j;
 
+import com.summit.dp.remote.application.RemoteDeviceRevoked;
+
+import org.springframework.context.event.EventListener;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +28,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * <p><b>为什么写失败要摘流</b>：客户端断开后容器未必立刻回调错误，继续对它写入只会每轮重复失败；
  * 摘掉这一条，其余连接不受影响。会话状态另有历史接口兜底，丢一帧不影响正确性。</p>
  *
+ * <p><b>为什么还要按设备登记</b>：握手校验只发生在建连那一刻，此后的推送只看会话分桶。
+ * 撤销设备只删台账行，这些已建立的长连接不会自己断开 —— 被撤销的设备可以继续无限期窃听。
+ * 因此每条连接在登记时记下所属设备，收到 {@link RemoteDeviceRevoked} 时就地掐断。</p>
+ *
  * @param <T> 具体连接类型（SSE 为 {@code SseEmitter}，WebSocket 为 {@code WebSocketSession}）
  */
 @Slf4j
@@ -31,6 +39,12 @@ public abstract class AbstractEventTransport<T> implements AgentEventTransport {
 
     /** 订阅注册表：rootSessionId → 该根会话（含其全部子会话）的所有活跃连接。 */
     private final Map<Long, Set<T>> connectionsByRootSession = new ConcurrentHashMap<>();
+
+    /** 连接 → 所属设备；撤销设备时按设备反查。建连时取不到设备标识的连接不进这里。 */
+    private final Map<T, String> deviceByConnection = new ConcurrentHashMap<>();
+
+    /** 设备 → 它的全部活跃连接。 */
+    private final Map<String, Set<T>> connectionsByDevice = new ConcurrentHashMap<>();
 
     /**
      * 停机标记：由子类在容器关闭时机置位，进程退出期间不再清除。
@@ -67,6 +81,16 @@ public abstract class AbstractEventTransport<T> implements AgentEventTransport {
     protected abstract void closeQuietly(T connection);
 
     /**
+     * 该连接所属设备标识。
+     *
+     * <p>建连时取一次：SSE 只在创建它的请求线程上才有设备身份，WebSocket 则把它存在握手属性里。</p>
+     *
+     * @param connection 连接
+     * @return 设备标识；取不到时为 {@code null}（不参与撤销时的摘除）
+     */
+    protected abstract String deviceIdOf(T connection);
+
+    /**
      * 该连接的日志描述，用于排障。
      *
      * @param connection 目标连接
@@ -93,6 +117,7 @@ public abstract class AbstractEventTransport<T> implements AgentEventTransport {
         }
         connectionsByRootSession.computeIfAbsent(rootSessionId, key -> new CopyOnWriteArraySet<>())
                 .add(connection);
+        trackDevice(connection);
         if (shuttingDown.get()) {
             // 登记与停机并发：停机可能刚擦过这条连接，回滚以免遗留。
             remove(rootSessionId, connection);
@@ -118,6 +143,53 @@ public abstract class AbstractEventTransport<T> implements AgentEventTransport {
             existing.remove(connection);
             return existing.isEmpty() ? null : existing;
         });
+        untrackDevice(connection);
+    }
+
+    /**
+     * 撤销设备时掐断它的全部长连接。
+     *
+     * @param event 撤销通知
+     */
+    @EventListener
+    public void onDeviceRevoked(RemoteDeviceRevoked event) {
+        Set<T> doomed = connectionsByDevice.remove(event.deviceId());
+        if (doomed == null || doomed.isEmpty()) {
+            return;
+        }
+        for (T connection : doomed) {
+            deviceByConnection.remove(connection);
+            removeFromBuckets(connection);
+            closeQuietly(connection);
+        }
+        log.info("设备已撤销，掐断其 {} 条推送连接: deviceId={}", doomed.size(), event.deviceId());
+    }
+
+    private void trackDevice(T connection) {
+        String deviceId = deviceIdOf(connection);
+        if (deviceId == null || deviceId.isBlank()) {
+            return;
+        }
+        deviceByConnection.put(connection, deviceId);
+        connectionsByDevice.computeIfAbsent(deviceId, key -> new CopyOnWriteArraySet<>()).add(connection);
+    }
+
+    private void untrackDevice(T connection) {
+        String deviceId = deviceByConnection.remove(connection);
+        if (deviceId == null) {
+            return;
+        }
+        connectionsByDevice.computeIfPresent(deviceId, (key, existing) -> {
+            existing.remove(connection);
+            return existing.isEmpty() ? null : existing;
+        });
+    }
+
+    /** 把一条连接从所有会话桶里摘掉：撤销时只知道连接、不知道它订了哪些会话。 */
+    private void removeFromBuckets(T connection) {
+        for (Long rootSessionId : List.copyOf(connectionsByRootSession.keySet())) {
+            remove(rootSessionId, connection);
+        }
     }
 
     /**
@@ -186,6 +258,8 @@ public abstract class AbstractEventTransport<T> implements AgentEventTransport {
         for (T connection : active) {
             closeQuietly(connection);
         }
+        deviceByConnection.clear();
+        connectionsByDevice.clear();
     }
 
     /**

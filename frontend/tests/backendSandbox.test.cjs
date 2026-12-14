@@ -15,7 +15,9 @@ async function launch({ platform = 'win32', packaged = true, env = {}, root: cus
   const frontendRoot = paths.join(root, 'source', 'frontend');
   let invocation;
   const checkedPorts = [];
+  const readyProbes = [];
   let checks = 0;
+  let probes = 0;
   const child = new EventEmitter();
   child.stdout = child.stderr = { pipe() {} };
   child.exitCode = null;
@@ -24,6 +26,12 @@ async function launch({ platform = 'win32', packaged = true, env = {}, root: cus
     fs: { existsSync: () => true, readFileSync() { throw new Error('启动器不应读取组件部署说明'); },
       mkdirSync() {}, accessSync() {}, constants: { W_OK: 2 }, createWriteStream: () => ({ write() {} }) },
     path: paths,
+    // 就绪探针：第一次报未就绪、第二次报就绪，模拟「端口已监听但启动期还没走完」。
+    fetch: async (url) => {
+      readyProbes.push(url);
+      return { ok: probes++ > 0 };
+    },
+    AbortSignal: { timeout: () => undefined },
     net: { connect(options) {
       checkedPorts.push(options.port);
       const socket = new EventEmitter();
@@ -35,22 +43,28 @@ async function launch({ platform = 'win32', packaged = true, env = {}, root: cus
   const module = { exports: {} };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../electron/backend.cjs'), 'utf8'), {
     module, require: name => dependencies[name], process: { platform, env }, console: { log() {} }, setTimeout,
+    // 就绪探针用的是全局 fetch / AbortSignal（Electron 主进程自带），不是 require 得来的模块。
+    fetch: dependencies.fetch, AbortSignal: dependencies.AbortSignal,
   });
   const result = await module.exports.start({ frontendRoot, isPackaged: packaged,
     executablePath: paths.join(root, 'LX.exe'), resourcesPath: paths.join(root, 'resources'),
     userDataDir, logPath: paths.join(userDataDir, 'backend.log'), isDev: !packaged });
-  return { invocation, result, checkedPorts, root, userDataDir, frontendRoot, paths };
+  return { invocation, result, checkedPorts, readyProbes, root, userDataDir, frontendRoot, paths };
 }
 
 for (const platform of ['win32', 'linux']) {
   test(`${platform} 启动器只传安装根目录和独立状态目录，组件路径留给后端解析`, async () => {
-    const { invocation, root, userDataDir, paths } = await launch({ platform });
+    const { invocation, readyProbes, root, userDataDir, paths } = await launch({ platform });
     assert.ok(invocation.args.includes(`--lingxi.sandbox.application-directory=${root}`));
     assert.ok(invocation.args.includes(`--lingxi.sandbox.state-directory=${paths.join(userDataDir, 'sandbox')}`));
     assert.equal(invocation.options.cwd, userDataDir);
     const isComponentArgument = argument => /--lingxi\.sandbox\.(node-executable|sdk-directory|git-executable|bash-executable)=/.test(argument);
     assert.equal(isComponentArgument('--lingxi.sandbox.node-executable=canary'), true);
     assert.equal(invocation.args.some(isComponentArgument), false);
+    // 就绪信号必须是后端自报的 /startup/ready，而不是「端口能连」：
+    // 建库与接入码下发都晚于端口监听，端口一开就发请求会拿到与真实原因无关的错误。
+    assert.ok(readyProbes.length > 0, "必须轮询 /startup/ready");
+    assert.ok(readyProbes.every(url => url.endsWith('/startup/ready')), readyProbes.join(','));
   });
 }
 

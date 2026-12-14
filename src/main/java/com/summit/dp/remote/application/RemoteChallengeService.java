@@ -22,13 +22,25 @@ import java.util.concurrent.ConcurrentHashMap;
  * 任何人都能把别人的有效挑战挤掉（拒绝服务）。这里选择<b>拒绝新挑战</b>而不是挤掉旧的：
  * 被挡住的是发起洪水的人，而受害设备手上那份仍然能用。代价是攻击者可以持续占用这三个槽位
  * 让正常设备 60 秒内换不到令牌 —— 令牌每天才需要换，这个代价可以接受。</p>
+ *
+ * <p><b>为什么整个表也要有上限</b>：这个接口对任意 deviceId 都照发挑战（防枚举），
+ * 因此表键由请求方决定。只按设备限三个还不够 —— 换着 deviceId 发就能让表无界增长，
+ * 最终把堆打爆。设备标识按台账列宽截断，表同时受容量与过期回收约束。</p>
+ *
+ * <p><b>为什么增删都必须走 {@code compute}</b>：{@code computeIfAbsent} 之后再到桶上同步，
+ * 会在「拿到桶」与「进入桶锁」之间留一个窗口：此时并发的 {@code consume} 可能把桶从表里摘掉，
+ * 随后 {@code issue} 往这个已成孤儿的桶里写挑战，握手方按 deviceId 回查必然找不到它。</p>
  */
 @Slf4j
 @Service
 public class RemoteChallengeService {
 
     private static final int CHALLENGE_BYTES = 32;
-    private static final int MAX_OUTSTANDING = 3;
+    private static final int MAX_OUTSTANDING_PER_DEVICE = 3;
+    /** 台账 device_id 列宽；更长的标识截断成同一把键，避免请求方用超长键撑大内存。 */
+    private static final int MAX_DEVICE_ID_LENGTH = 64;
+    /** 同时在册的设备键上限：远端设备数是个位数，几百个已经远超真实用量。 */
+    private static final int MAX_TRACKED_DEVICES = 512;
 
     private final SecureRandom random = new SecureRandom();
     private final Map<String, Deque<Issued>> outstanding = new ConcurrentHashMap<>();
@@ -41,21 +53,29 @@ public class RemoteChallengeService {
     /**
      * 为指定设备签发一个挑战串。
      *
-     * @throws ClientException 该设备未过期的挑战已达上限
+     * @throws ClientException 该设备未过期的挑战已达上限，或在册设备键已达上限
      */
     public Issued issue(String deviceId) {
         Instant now = Instant.now();
-        Instant expiresAt = now.plusSeconds(properties.challengeTtlSeconds());
-        Deque<Issued> issued = outstanding.computeIfAbsent(deviceId, key -> new ArrayDeque<>());
-        synchronized (issued) {
-            issued.removeIf(item -> item.expiresAt().isBefore(now));
-            if (issued.size() >= MAX_OUTSTANDING) {
+        String key = trackingKey(deviceId);
+        // 新键才需要判容量：已在册的键走的还是它自己那个桶。
+        if (!outstanding.containsKey(key) && outstanding.size() >= MAX_TRACKED_DEVICES) {
+            purgeExpired();
+            if (outstanding.size() >= MAX_TRACKED_DEVICES) {
                 throw new ClientException("挑战申请过于频繁，请稍后再试");
             }
-            Issued created = new Issued(randomChallenge(), expiresAt);
-            issued.addLast(created);
-            return created;
         }
+        Issued created = new Issued(randomChallenge(), now.plusSeconds(properties.challengeTtlSeconds()));
+        outstanding.compute(key, (ignored, existing) -> {
+            Deque<Issued> issued = existing == null ? new ArrayDeque<>() : existing;
+            issued.removeIf(item -> item.expiresAt().isBefore(now));
+            if (issued.size() >= MAX_OUTSTANDING_PER_DEVICE) {
+                throw new ClientException("挑战申请过于频繁，请稍后再试");
+            }
+            issued.addLast(created);
+            return issued;
+        });
+        return created;
     }
 
     /**
@@ -67,17 +87,32 @@ public class RemoteChallengeService {
         if (challenge == null || challenge.isBlank()) {
             return false;
         }
-        Deque<Issued> issued = outstanding.get(deviceId);
-        if (issued == null) {
-            return false;
-        }
         Instant now = Instant.now();
-        synchronized (issued) {
-            boolean matched = issued.removeIf(item -> item.value().equals(challenge) && !item.expiresAt().isBefore(now));
-            if (issued.isEmpty()) {
-                outstanding.remove(deviceId, issued);
+        boolean[] matched = {false};
+        outstanding.compute(trackingKey(deviceId), (ignored, existing) -> {
+            if (existing == null) {
+                return null;
             }
-            return matched;
+            matched[0] = existing.removeIf(item -> item.value().equals(challenge) && !item.expiresAt().isBefore(now));
+            return existing.isEmpty() ? null : existing;
+        });
+        return matched[0];
+    }
+
+    /** 设备键：截断到台账列宽，空白与 null 归到同一个空键。 */
+    private static String trackingKey(String deviceId) {
+        String key = deviceId == null ? "" : deviceId.trim();
+        return key.length() > MAX_DEVICE_ID_LENGTH ? key.substring(0, MAX_DEVICE_ID_LENGTH) : key;
+    }
+
+    /** 回收全部已过期的挑战与空桶；键数量超限时才会走到这里。 */
+    private void purgeExpired() {
+        Instant now = Instant.now();
+        for (String key : outstanding.keySet()) {
+            outstanding.computeIfPresent(key, (ignored, issued) -> {
+                issued.removeIf(item -> item.expiresAt().isBefore(now));
+                return issued.isEmpty() ? null : issued;
+            });
         }
     }
 

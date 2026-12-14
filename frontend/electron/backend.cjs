@@ -6,8 +6,9 @@
  * 三条硬约束（都是 Windows 桌面端踩过的坑）：
  * 1. 必须用 javaw.exe 启动 —— 它是 GUI 子系统程序，不挂控制台，天然没有黑窗口；
  *    用 java.exe 就得靠 windowsHide 兜，一旦哪天 stdio 改成 inherit 黑窗口立刻回来。
- * 2. 「进程活着」不等于「服务可用」：JVM 起来到 Tomcat 监听端口之间有好几秒，
- *    就绪只能靠探测端口，不能靠 sleep 拍脑袋。
+ * 2. 「进程活着」不等于「服务可用」：JVM 起来到 Tomcat 监听端口之间有好几秒，端口能连也不等于可用 ——
+ *    建库迁移、状态目录与接入码都在 ApplicationRunner 里，晚于端口监听。就绪只能靠轮询后端自己报的
+ *    /startup/ready（503 = 启动期还没走完），不能靠 sleep 拍脑袋。
  * 3. Windows 上父进程退出不会带走子进程，必须显式杀，否则每次退出都残留一个孤儿 JVM 占着 8088。
  */
 
@@ -65,6 +66,28 @@ function isPortOpen(port, timeoutMs = 800) {
     socket.once('timeout', () => finish(false));
     socket.once('error', () => finish(false));
   });
+}
+
+/**
+ * 后端是否已完成启动期准备。
+ *
+ * <p>端口能连只证明 Tomcat 在监听。建库迁移、签署密钥与接入码都在 ApplicationRunner 里，
+ * 而它晚于端口监听执行 —— 这段窗口里客户端发起的接入会拿到「接入码无效」或建表异常，
+ * 与真实原因无关。因此以 /startup/ready 返回 200 为准（503 = 还在启动）。</p>
+ *
+ * @param {number} port 后端端口
+ * @param {number} [timeoutMs] 单次探测超时
+ * @returns {Promise<boolean>} 已就绪为 true
+ */
+async function isBackendReady(port, timeoutMs = 1500) {
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/startup/ready`, {
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
 }
 
 function sleep(ms) {
@@ -214,7 +237,7 @@ async function start({ frontendRoot, isPackaged, executablePath, resourcesPath, 
   let lastLoggedSecond = -1;
   let ready = false;
   while (Date.now() < deadline) {
-    if (await isPortOpen(backendPort)) {
+    if (await isBackendReady(backendPort)) {
       ready = true;
       break;
     }
@@ -230,7 +253,7 @@ async function start({ frontendRoot, isPackaged, executablePath, resourcesPath, 
 
   if (!ready) {
     throw new Error(
-      `后端在 ${READY_TIMEOUT_MS / 1000}s 内未就绪（端口 ${backendPort} 无响应）。\n后端日志: ${logPath}`
+      `后端在 ${READY_TIMEOUT_MS / 1000}s 内未就绪（端口 ${backendPort} 未报告就绪）。\n后端日志: ${logPath}`
     );
   }
 

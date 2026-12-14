@@ -6,7 +6,6 @@ import com.summit.dp.shared.exception.ClientException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-import java.nio.charset.StandardCharsets;
 import java.security.PublicKey;
 
 /**
@@ -23,6 +22,17 @@ import java.security.PublicKey;
 @Slf4j
 @Service
 public class RemoteBootstrapService {
+
+    /** 接入码不可用只有一种对外口径：区分「不存在」与「已用过」等于告诉对方码是否曾经有效。 */
+    private static final String CODE_REJECTED = "接入码无效或已被使用，请在服务端重新生成";
+
+    /**
+     * 握手失败只有一种对外口径。
+     *
+     * <p>「设备未登记」与「挑战已失效」如果返回不同文案，这个匿名端点就成了「哪些 deviceId 在册」
+     * 的探测工具 —— 而挑战端点刻意对任意 deviceId 都照发挑战，正是为了不留这个缺口。</p>
+     */
+    private static final String HANDSHAKE_REJECTED = "握手失败：设备未登记或挑战已失效，请重新发起握手；仍然失败请重新接入";
 
     private final RemoteDeviceService devices;
     private final RemoteBootstrapCodes codes;
@@ -48,7 +58,11 @@ public class RemoteBootstrapService {
     /**
      * 用一次性接入码登记本设备，并立刻给一张 token（省掉接入后马上又握一次手）。
      *
-     * @param clientAddress 来源地址，仅用于失败限流
+     * <p><b>顺序是「校验码 → 登记 → 消费码」</b>：登记可能要面对唯一索引冲突或库不可用，
+     * 一旦失败，用户手里那个接入码不能跟着作废 —— 它是这台设备回到系统里的唯一入场券。
+     * 真正的一次性由最后的 {@link RemoteBootstrapCodes#consume} 原子保证。</p>
+     *
+     * @param clientAddress 来源地址，仅用于尝试限流
      * @param code          接入码
      * @param deviceName    设备展示名
      * @param kind          设备类型；解析不出按 MOBILE 处理（只影响展示与排序）
@@ -57,7 +71,7 @@ public class RemoteBootstrapService {
      */
     public BootstrapResult bootstrap(String clientAddress, String code, String deviceName,
                                      String kind, String publicKeyDer) {
-        limiter.ensureNotLocked(clientAddress);
+        limiter.beginAttempt(clientAddress);
 
         String name = RemoteDeviceService.normalizeName(deviceName);
         if (name == null) {
@@ -72,13 +86,16 @@ public class RemoteBootstrapService {
         }
         String fingerprint = RemoteKeys.fingerprint(publicKey);
 
+        if (!codes.isUsable(code)) {
+            throw new ClientException(CODE_REJECTED);
+        }
+        RemoteDevice device = devices.register(name, parseKind(kind), publicKeyDer.trim(), fingerprint);
         if (!codes.consume(code)) {
-            limiter.recordFailure(clientAddress);
-            throw new ClientException("接入码无效或已被使用，请在服务端重新生成");
+            // 与并发的另一个接入请求抢同一个码失败：码已被对方消费，本次不再兑现。
+            throw new ClientException(CODE_REJECTED);
         }
         limiter.reset(clientAddress);
 
-        RemoteDevice device = devices.register(name, parseKind(kind), publicKeyDer.trim(), fingerprint);
         return new BootstrapResult(instance.id(), signingKeys.fingerprint(),
                 device.deviceId(), device.name(), device.kind().name(), device.fingerprint(),
                 tokens.issue(device), tokens.ttlSeconds());
@@ -87,25 +104,23 @@ public class RemoteBootstrapService {
     /**
      * 用设备私钥对挑战串签名，换一张 token。
      *
-     * @throws ClientException 设备未登记、未登记公钥、挑战失效或签名不符
+     * @throws ClientException 设备未登记、未登记公钥、挑战失效或签名不符（四者同一个对外文案）
      */
     public TokenResult handshake(String clientAddress, String deviceId, String challenge, String signature) {
-        limiter.ensureNotLocked(clientAddress);
+        limiter.beginAttempt(clientAddress);
 
         RemoteDevice device = devices.find(deviceId).orElse(null);
         if (device == null || !device.hasIdentity()) {
-            limiter.recordFailure(clientAddress);
-            throw new ClientException("设备未登记或已被撤销，请重新接入");
+            throw rejected(deviceId, "设备未登记或无公钥");
         }
         if (!challenges.consume(device.deviceId(), challenge)) {
-            limiter.recordFailure(clientAddress);
-            throw new ClientException("挑战已失效，请重新发起");
+            throw rejected(deviceId, "挑战未签发、已过期或已被消费");
         }
         boolean valid = RemoteKeys.verifyEd25519(RemoteKeys.parseEd25519(device.publicKey()),
-                challenge.getBytes(StandardCharsets.UTF_8), signature);
+                RemoteKeys.handshakePayload(instance.id(), signingKeys.fingerprint(), device.deviceId(), challenge),
+                signature);
         if (!valid) {
-            limiter.recordFailure(clientAddress);
-            throw new ClientException("签名校验失败");
+            throw rejected(deviceId, "签名与握手原文不符");
         }
         limiter.reset(clientAddress);
         return new TokenResult(tokens.issue(device), tokens.ttlSeconds());
@@ -114,6 +129,12 @@ public class RemoteBootstrapService {
     /** 新签一个挑战串；设备标识不存在也照常返回，避免这个端点变成「探测哪些设备在册」的工具。 */
     public RemoteChallengeService.Issued challenge(String deviceId) {
         return challenges.issue(deviceId == null ? "" : deviceId.trim());
+    }
+
+    /** 真实原因只进日志，不进响应。 */
+    private static ClientException rejected(String deviceId, String reason) {
+        log.debug("远程接入：握手失败 deviceId={} 原因={}", deviceId, reason);
+        return new ClientException(HANDSHAKE_REJECTED);
     }
 
     private static RemoteDeviceKind parseKind(String kind) {

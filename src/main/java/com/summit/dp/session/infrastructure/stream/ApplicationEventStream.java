@@ -1,5 +1,7 @@
 package com.summit.dp.session.infrastructure.stream;
 
+import com.summit.dp.remote.application.RemoteCredentialResolver;
+import com.summit.dp.remote.application.RemoteDeviceRevoked;
 import com.summit.dp.session.application.service.SessionStateChanged;
 import com.summit.dp.shared.event.ScheduledTaskChangedEvent;
 import com.summit.dp.shared.event.ScheduledTaskNotificationEvent;
@@ -25,6 +27,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Component
 public class ApplicationEventStream {
     private final Set<SseEmitter> connections = ConcurrentHashMap.newKeySet();
+    /** 连接 → 所属设备：撤销设备时要把它手上的应用事件流一并掐断。 */
+    private final Map<SseEmitter, String> deviceByConnection = new ConcurrentHashMap<>();
+    /** 设备 → 它的全部活跃应用事件流。 */
+    private final Map<String, Set<SseEmitter>> connectionsByDevice = new ConcurrentHashMap<>();
     /**
      * 停机标记：由 {@link #onContextClosed()} 或 {@link #shutdown()} 置位，进程退出期间不再清除；
      * 置位后拒绝登记新连接并立即收尾，防止停机窗口内新建的 SSE 连接再次卡住 Tomcat 优雅停机。
@@ -37,12 +43,16 @@ public class ApplicationEventStream {
             completeQuietly(emitter);
             return emitter;
         }
-        emitter.onCompletion(() -> connections.remove(emitter));
+        emitter.onCompletion(() -> {
+            connections.remove(emitter);
+            untrackDevice(emitter);
+        });
         emitter.onTimeout(() -> close(emitter));
         emitter.onError(error -> close(emitter));
 
         // 先注册再发就绪信号，客户端同步快照期间的迁移才不会漏掉。
         connections.add(emitter);
+        trackDevice(emitter);
         if (shuttingDown.get()) {
             connections.remove(emitter);
             completeQuietly(emitter);
@@ -102,7 +112,49 @@ public class ApplicationEventStream {
 
     private void close(SseEmitter emitter) {
         connections.remove(emitter);
+        untrackDevice(emitter);
         completeQuietly(emitter);
+    }
+
+    /**
+     * 撤销设备时掐断它的应用事件流。
+     *
+     * <p>握手只发生在建连那一刻，此后推送不再看凭证 —— 不主动断开，被撤销的设备能继续无限期收下去。</p>
+     *
+     * @param event 撤销通知
+     */
+    @EventListener
+    public void onDeviceRevoked(RemoteDeviceRevoked event) {
+        Set<SseEmitter> doomed = connectionsByDevice.remove(event.deviceId());
+        if (doomed == null || doomed.isEmpty()) {
+            return;
+        }
+        for (SseEmitter emitter : doomed) {
+            deviceByConnection.remove(emitter);
+            close(emitter);
+        }
+        log.info("设备已撤销，掐断其 {} 条应用事件流: deviceId={}", doomed.size(), event.deviceId());
+    }
+
+    /** 记下这条流属于哪台设备；不在请求线程上的建连无从归属，不参与撤销时的摘除。 */
+    private void trackDevice(SseEmitter emitter) {
+        String deviceId = RemoteCredentialResolver.currentDeviceId();
+        if (deviceId == null) {
+            return;
+        }
+        deviceByConnection.put(emitter, deviceId);
+        connectionsByDevice.computeIfAbsent(deviceId, key -> ConcurrentHashMap.newKeySet()).add(emitter);
+    }
+
+    private void untrackDevice(SseEmitter emitter) {
+        String deviceId = deviceByConnection.remove(emitter);
+        if (deviceId == null) {
+            return;
+        }
+        connectionsByDevice.computeIfPresent(deviceId, (key, existing) -> {
+            existing.remove(emitter);
+            return existing.isEmpty() ? null : existing;
+        });
     }
 
     /** 容器关闭初期（早于 WebServer 优雅停机）主动收尾所有活跃应用事件流，防止长连接拖死停机。 */
@@ -120,6 +172,8 @@ public class ApplicationEventStream {
         shuttingDown.set(true);
         List<SseEmitter> active = List.copyOf(connections);
         connections.clear();
+        deviceByConnection.clear();
+        connectionsByDevice.clear();
         active.forEach(this::completeQuietly);
     }
 

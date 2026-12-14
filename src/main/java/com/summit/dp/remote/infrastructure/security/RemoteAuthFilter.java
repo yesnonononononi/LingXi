@@ -23,7 +23,7 @@ import java.util.Set;
  *
  * <p><b>匿名端点只有「还没有凭证的人才需要的那几个」</b>：取后端身份、用接入码接入、
  * 领挑战串、用签名换 token。它们本身构成不了访问，接入码是一次性的、挑战串也是。
- * 把它们挡在鉴权之外不是豁免，而是先有鸡还是先有蛋的唯一解法。</p>
+ * 另加 {@code /startup/ready}：启动器在拿到凭证之前就要轮询它，它只返回一个状态码。</p>
  *
  * <p><b>判据本身不在这里</b>：提取凭证、验签、回查设备台账都由 {@link RemoteCredentialResolver}
  * 完成（WS 握手走同一份实现）。本过滤器只负责「哪些路径可以匿名」和「拒绝时怎么响应」。</p>
@@ -48,8 +48,9 @@ public class RemoteAuthFilter extends OncePerRequestFilter {
 
     private static final String AUTHORIZATION = "Authorization";
 
-    /** 全链路唯一的匿名端点集合：它们是建立凭证的入口，本身不构成访问。 */
+    /** 全链路唯一的匿名路径集合：建立凭证的入口，加上一个不返回任何数据的就绪探针。 */
     private static final Set<String> ANONYMOUS_PATHS = Set.of(
+            "/startup/ready",
             "/remote/identity",
             "/remote/bootstrap",
             "/remote/auth/challenge",

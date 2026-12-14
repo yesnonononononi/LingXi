@@ -7,7 +7,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Map;
@@ -36,7 +35,6 @@ public class RemoteBootstrapCodes {
     private static final String CONSUMED_MARKER = "bootstrap-consumed";
 
     private static final int CODE_BOUND = 1_000_000;
-    private static final String OWNER_ONLY = "rw-------";
 
     private final SecureRandom random = new SecureRandom();
     private final Map<String, Issued> pending = new ConcurrentHashMap<>();
@@ -64,18 +62,38 @@ public class RemoteBootstrapCodes {
         }
         Issued code = generate(null, true);
         try {
-            Files.createDirectories(directory);
-            Files.writeString(file, code.value(), StandardCharsets.UTF_8);
-            restrictToOwner(file);
+            RemoteStateFiles.write(file, code.value());
         } catch (IOException e) {
             throw new IllegalStateException("设备接入码落盘失败: " + file, e);
         }
         log.info("远程接入：已下发设备接入码（一次性，用后即焚）path={}", file);
     }
 
-    /** 界面申请的一次性接入码：有效期内可用，与启动期接入码同一套消费逻辑。 */
+    /**
+     * 界面申请的一次性接入码：有效期内可用，与启动期接入码同一套消费逻辑。
+     *
+     * <p><b>以最新一个为准</b>：旧码在生成新码时一并作废。留着它们只是线性放大
+     * 6 位数字的碰撞面，用户连点几下就等于把猜中概率乘上次数。</p>
+     */
     public synchronized Issued issue() {
+        pending.entrySet().removeIf(entry -> !entry.getValue().persistent());
         return generate(Instant.now().plusSeconds(properties.pairingCodeTtlSeconds()), false);
+    }
+
+    /**
+     * 码是否仍可用（<b>不消费</b>）。
+     *
+     * <p>接入动作是「先落库、再消费码」：登记失败（例如公钥已被登记过、库不可用）时
+     * 不能把用户手里唯一的入场券烧掉。真正的一次性由 {@link #consume} 保证。</p>
+     *
+     * @return 码存在且未过期时为 true
+     */
+    public synchronized boolean isUsable(String code) {
+        if (code == null || code.isBlank()) {
+            return false;
+        }
+        Issued issued = pending.get(code.trim());
+        return issued != null && (issued.expiresAt() == null || !issued.expiresAt().isBefore(Instant.now()));
     }
 
     /**
@@ -124,8 +142,7 @@ public class RemoteBootstrapCodes {
         Path file = codeFile();
         try {
             Files.deleteIfExists(file);
-            Files.writeString(directory.resolve(CONSUMED_MARKER), Instant.now().toString(),
-                    StandardCharsets.UTF_8);
+            RemoteStateFiles.write(directory.resolve(CONSUMED_MARKER), Instant.now().toString());
         } catch (IOException e) {
             throw new IllegalStateException("接入码作废失败，删除 " + file + " 后重启即可重新下发", e);
         }
@@ -148,14 +165,6 @@ public class RemoteBootstrapCodes {
             Instant expiresAt = entry.getValue().expiresAt();
             return expiresAt != null && expiresAt.isBefore(now);
         });
-    }
-
-    private void restrictToOwner(Path file) throws IOException {
-        try {
-            Files.setPosixFilePermissions(file, PosixFilePermissions.fromString(OWNER_ONLY));
-        } catch (UnsupportedOperationException e) {
-            // Windows 没有 POSIX 权限位：状态目录位于用户 profile 下，继承的 ACL 已经排除了其他用户。
-        }
     }
 
     /**

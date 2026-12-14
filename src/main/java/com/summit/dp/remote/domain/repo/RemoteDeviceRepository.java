@@ -14,7 +14,13 @@ public interface RemoteDeviceRepository {
 
     void save(RemoteDevice device);
 
+    /** 按设备标识刷新台账行；行不存在时不做任何事。 */
+    void update(RemoteDevice device);
+
     Optional<RemoteDevice> findById(String deviceId);
+
+    /** 按公钥指纹查行：同一把密钥重新接入时要复用原行，而不是撞唯一索引失败。 */
+    Optional<RemoteDevice> findByFingerprint(String fingerprint);
 
     List<RemoteDevice> findAll();
 

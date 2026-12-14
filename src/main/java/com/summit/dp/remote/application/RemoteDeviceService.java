@@ -5,6 +5,7 @@ import com.summit.dp.remote.domain.model.RemoteDeviceKind;
 import com.summit.dp.remote.domain.repo.RemoteDeviceRepository;
 import com.summit.dp.shared.exception.ClientException;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
@@ -32,22 +33,39 @@ public class RemoteDeviceService {
 
     private final SecureRandom random = new SecureRandom();
     private final RemoteDeviceRepository repository;
+    private final ApplicationEventPublisher events;
 
-    public RemoteDeviceService(RemoteDeviceRepository repository) {
+    public RemoteDeviceService(RemoteDeviceRepository repository, ApplicationEventPublisher events) {
         this.repository = repository;
+        this.events = events;
     }
 
     /**
-     * 登记一台新设备。
+     * 登记一台设备。
      *
-     * @throws ClientException 同一把公钥已经登记过
+     * <p><b>同一把公钥重新接入按幂等处理</b>：后端签署密钥或实例标识丢失后，官方恢复路径是
+     * 客户端删掉本机记录再用新接入码接入，而客户端私钥是跨后端共用的，公钥指纹与台账里那行完全相同。
+     * 此时如果按「新设备」插入，就会撞上 {@code uk_remote_device_fingerprint}，
+     * 客户端既拿不到 deviceId（无法直连）、也拿不到新 token（无法自救），只能改库。
+     * 因此这里沿用原 deviceId 刷新展示名与类型：变更的只是展示信息，身份没有变。</p>
+     *
+     * @throws ClientException 登记撞上随机 deviceId 冲突
      */
     public RemoteDevice register(String name, RemoteDeviceKind kind, String publicKey, String fingerprint) {
+        RemoteDevice existing = repository.findByFingerprint(fingerprint).orElse(null);
+        if (existing != null) {
+            RemoteDevice refreshed = new RemoteDevice(existing.deviceId(), name, kind, publicKey, fingerprint,
+                    existing.createdAt());
+            repository.update(refreshed);
+            log.info("远程接入：同一把设备密钥重新登记，沿用原设备标识 deviceId={} name={}",
+                    refreshed.deviceId(), name);
+            return refreshed;
+        }
         RemoteDevice device = new RemoteDevice(nextDeviceId(kind), name, kind, publicKey, fingerprint, Instant.now());
         try {
             repository.save(device);
         } catch (DuplicateKeyException e) {
-            throw new ClientException("这把设备密钥已经登记过，请直接连接");
+            throw new ClientException("设备登记冲突，请重新申请接入码后再试");
         }
         log.info("远程接入：设备已登记 deviceId={} name={} kind={} fingerprint={}",
                 device.deviceId(), name, kind, fingerprint);
@@ -66,13 +84,20 @@ public class RemoteDeviceService {
         return result;
     }
 
-    /** 台账里是否已有桌面端；决定启动期要不要重新下发接入码。 */
+    /**
+     * 台账里是否已有<b>可握手</b>的桌面端；决定启动期要不要重新下发接入码。
+     *
+     * <p>必须带上 {@link RemoteDevice#hasIdentity()}：旧凭证体系遗留行没有公钥，
+     * 它永远换不到 token，把它算作「已有桌面端」会让设备被撤销后不再重开接入窗口。
+     */
     public boolean hasDesktop() {
-        return repository.findAll().stream().anyMatch(device -> device.kind() == RemoteDeviceKind.DESKTOP);
+        return repository.findAll().stream()
+                .anyMatch(device -> device.kind() == RemoteDeviceKind.DESKTOP && device.hasIdentity());
     }
 
     /**
-     * 撤销设备：删掉台账行，该设备已签发的 token 立刻作废。
+     * 撤销设备：删掉台账行，该设备已签发的 token 立刻作废，
+     * 并通知推送通道掐断它已经建立的长连接。
      *
      * @param callerDeviceId 当前请求所属设备，用于拒绝「撤销自己」
      * @throws ClientException 撤销的是当前设备，或设备不存在
@@ -85,6 +110,7 @@ public class RemoteDeviceService {
             throw new ClientException("设备不存在或已被撤销");
         }
         repository.deleteById(deviceId);
+        events.publishEvent(new RemoteDeviceRevoked(deviceId));
         log.info("远程接入：设备已撤销 deviceId={}", deviceId);
     }
 

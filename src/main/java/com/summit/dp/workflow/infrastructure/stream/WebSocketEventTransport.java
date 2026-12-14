@@ -1,6 +1,7 @@
 package com.summit.dp.workflow.infrastructure.stream;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.summit.dp.remote.application.RemoteCredentialResolver;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.ContextClosedEvent;
@@ -139,8 +140,7 @@ public class WebSocketEventTransport extends AbstractEventTransport<WebSocketSes
         dispatch(rootSessionId, eventName, payload);
     }
 
-    /** 写出一个 JSON 信封；失败直接抛出，摘流由基类统一处理。 */
-    @Override
+    /** 写出一个 JSON 信封；失败直接抛出，摘流由基类统一处理。 */    @Override
     protected void write(WebSocketSession session, String eventName, Object data) throws Exception {
         WebSocketSession target = decorated.getOrDefault(session, session);
         if (!target.isOpen()) {
@@ -153,6 +153,18 @@ public class WebSocketEventTransport extends AbstractEventTransport<WebSocketSes
     protected void onWriteFailure(WebSocketSession session, Exception cause) {
         decorated.remove(session);
         closeQuietly(session);
+    }
+
+    /**
+     * 连接所属设备：WS 只在校验通过后的那次握手里有身份，当时就把它写进了会话属性。
+     *
+     * @param session 已握手的连接
+     * @return 设备标识；未写入（例如关闭接入层）时为 {@code null}
+     */
+    @Override
+    protected String deviceIdOf(WebSocketSession session) {
+        Object value = session.getAttributes().get(RemoteCredentialResolver.DEVICE_ID_ATTRIBUTE);
+        return value instanceof String deviceId && !deviceId.isBlank() ? deviceId : null;
     }
 
     @Override

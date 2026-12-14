@@ -3,6 +3,9 @@ package com.summit.dp.remote.application;
 import com.summit.dp.remote.domain.repo.RemoteDeviceRepository;
 
 import org.springframework.stereotype.Component;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
  * 远程接入凭证的唯一提取与判定入口。
@@ -66,8 +69,25 @@ public class RemoteCredentialResolver {
         return token == null || deviceRepository.findById(token.deviceId()).isEmpty() ? null : token;
     }
 
-    /** 从 {@code key=value&...} 形式的查询串里取指定参数；取不到或值为空返回 null。 */
-    public static String queryParam(String query, String name) {
+    /**
+     * 当前请求所属设备标识。
+     *
+     * <p>SSE 连接在请求线程里创建，而它之后只存在于此连接自己的回调中 —— 推送通道要在这种
+     * 没有凭证的长连接上记下「是谁订的」，只能在这里把过滤器写进请求属性的设备标识取出来。
+     * 不在请求线程（内部触发的建连）时返回 {@code null}，那类连接无从归属，不参与撤销时的摘除。</p>
+     *
+     * @return 设备标识；取不到时为 {@code null}
+     */
+    public static String currentDeviceId() {
+        RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
+        if (!(attributes instanceof ServletRequestAttributes servlet)) {
+            return null;
+        }
+        Object value = servlet.getRequest().getAttribute(DEVICE_ID_ATTRIBUTE);
+        return value instanceof String deviceId && !deviceId.isBlank() ? deviceId : null;
+    }
+
+    /** 从 {@code key=value&...} 形式的查询串里取指定参数；取不到或值为空返回 null。 */    public static String queryParam(String query, String name) {
         if (query == null || query.isBlank()) {
             return null;
         }
