@@ -89,25 +89,6 @@ class H2StartupCompactorTest {
         }
     }
 
-    @Test
-    void skipsCompactionWhenDatasourceUrlIsInMemory() throws Exception {
-        StorageLayout layout = new StorageLayout(tempDir);
-        createBloatedDatabase(layout);
-        long bloatedSize = Files.size(layout.databaseFile());
-
-        MockEnvironment env = new MockEnvironment()
-                .withProperty("lingxi.data.dir", tempDir.toString())
-                // 输入数据：验证「datasource URL 是内存库时跳过压缩」。拼接是为了不触发
-                // StorageIsolationGuardTest 的字面量扫描（那条规则管的是「别用内存库冒充文件库」）。
-                .withProperty("spring.datasource.url", "jdbc:h2:" + "mem:test-skip")
-                .withProperty("lingxi.storage.h2-compact-on-startup.enabled", "true")
-                .withProperty("lingxi.storage.h2-compact-on-startup.min-file-size-mb", "1");
-
-        new StorageStartupGuardPostProcessor(DIRECT_LOGS).postProcessEnvironment(env, null);
-
-        assertEquals(bloatedSize, Files.size(layout.databaseFile()));
-    }
-
     private static void createBloatedDatabase(StorageLayout layout) throws Exception {
         // 关掉自动压缩，否则夹具自己就把膨胀收干净了：MVStore 在关闭连接时按 AUTO_COMPACT_FILL_RATE
         // （默认 90）搬走活块并截断文件，实测 8 份 512 KiB 正文删剩 1 份后仍是 544 KiB ——

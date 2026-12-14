@@ -28,20 +28,31 @@ class StorageStartupGuardPostProcessorTest {
     @TempDir Path directory;
 
     @Test
-    void releaseProfileYamlMatchesTestConnections() throws Exception {
+    void basicProfileResolvesReleaseDataSourceFromDataDirectory() throws Exception {
         MockEnvironment environment = new MockEnvironment();
         loadYaml(environment, "application");
-        loadYaml(environment, "application-prod");
         environment.setProperty("lingxi.data.dir", directory.toString().replace('\\', '/'));
         assertEquals(H2Storage.DRIVER_CLASS_NAME, environment.getProperty("spring.datasource.driver-class-name"));
-        // 基础配置不写 url（否则两处口径各说一套），连接串只在档位文件里；发版档必须与测试连接参数逐字一致。
+        // 基础档不写 url（yaml 与 java 各写一份必然漂移）：由处理器按数据目录组装，结果与测试连接参数逐字一致。
+        assertNull(environment.getProperty("spring.datasource.url"));
+        new StorageStartupGuardPostProcessor(DIRECT_LOGS).postProcessEnvironment(environment, null);
         assertEquals(StorageDataSourceKeys.h2Url(new StorageLayout(directory)),
                 environment.getProperty("spring.datasource.url"));
         assertNull(environment.getProperty("lingxi.storage.engine"));
-        new StorageStartupGuardPostProcessor(DIRECT_LOGS).postProcessEnvironment(environment, null);
         assertEquals(StorageDataSourceKeys.SET_TIME_ZONE_UTC,
                 environment.getProperty("spring.datasource.druid.connection-init-sqls"));
         assertEquals("8", environment.getProperty("spring.datasource.druid.max-active"));
+    }
+
+    @Test
+    void inMemoryDataSourceIsRejectedBeforeDataSourceIsBuilt() {
+        // 拼接是为了不触发 StorageIsolationGuardTest 的字面量扫描：这里正是「内存库必须被拒绝」的证据。
+        MockEnvironment environment = new MockEnvironment()
+                .withProperty("lingxi.data.dir", directory.toString())
+                .withProperty("spring.datasource.url", "jdbc:h2:" + "mem:rejected");
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> new StorageStartupGuardPostProcessor(DIRECT_LOGS).postProcessEnvironment(environment, null));
+        assertTrue(failure.getMessage().contains("重启后会话全部丢失"), failure.getMessage());
     }
 
     private static void loadYaml(MockEnvironment environment, String name) throws Exception {

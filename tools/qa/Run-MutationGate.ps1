@@ -29,6 +29,7 @@ $Initializer = 'src/main/java/com/summit/dp/shared/config/H2SchemaInitializer.ja
 $Guard = 'src/main/java/com/summit/dp/shared/storage/StorageEngineGuard.java'
 $MybatisConfig = 'src/main/java/com/summit/dp/shared/config/MybatisPlusConfig.java'
 $DataSourceKeys = 'src/main/java/com/summit/dp/shared/storage/StorageDataSourceKeys.java'
+$StartupGuard = 'src/main/java/com/summit/dp/shared/storage/StorageStartupGuardPostProcessor.java'
 $LargeText = 'src/main/java/com/summit/dp/shared/persistence/handler/LargeTextTypeHandler.java'
 
 $mutations = @(
@@ -55,11 +56,11 @@ $mutations = @(
             @{ p = 'return isMigrationVerified\(layout\) \? StorageVerdict\.READY : StorageVerdict\.REJECT_AMBIGUOUS_DATA;'; r = 'return StorageVerdict.READY;' }) }
     @{ id = 'M18'; file = 'pom.xml'; note = 'SQLite 驱动重新进入运行作用域'; tests = 'StorageDriverPolicyTest'; steps = @(
             @{ p = '(?s)(<artifactId>sqlite-jdbc</artifactId>\s*<version>[^<]+</version>\s*<scope>)test'; r = '${1}runtime' }) }
-    # M19 原锚点是 application.yaml 里的 `url: jdbc:h2:file:...`，基础配置现在不写 url（由
-    # StorageDataSourceKeys.h2Url 组装，两处口径只剩一处），因此把变异点改到真正的组装处：
-    # 默认数据源退回 SQLite 应当被驱动策略用例抓住。
+    # M19 原锚点是 application.yaml 里的 `url: jdbc:h2:file:...`，基础配置不再写 url（由
+    # StorageDataSourceKeys.h2Url 组装，两处口径只剩一处），锚点随后又跟随 h2Url 内部改写
+    # （前缀提取为 FILE_URL_PREFIX）；变异点始终在组装处：默认数据源退回 SQLite 应当被驱动策略用例抓住。
     @{ id = 'M19'; file = $DataSourceKeys; note = '默认数据源退回 SQLite'; tests = 'StorageDriverPolicyTest'; steps = @(
-            @{ p = 'return "jdbc:h2:file:"'; r = 'return "jdbc:sqlite:"' }) }
+            @{ p = 'return FILE_URL_PREFIX \+ base'; r = 'return "jdbc:sqlite:" + base' }) }
     @{ id = 'M20'; file = 'src/main/java/com/summit/dp/shared/persistence/TransactionRetryTemplate.java'; note = '关闭真实 H2 锁超时重试'; tests = 'ConcurrentCheckpointSaveTransactionTest#sameRowLockTimeoutRetriesWholeSaveAndKeepsCheckpointConsistent'; steps = @(
             @{ p = 'DEFAULT_MAX_ATTEMPTS = 4'; r = 'DEFAULT_MAX_ATTEMPTS = 1' }) }
     # M19（默认数据源退回 SQLite）与 M21（整数提醒列退回布尔字面量）已随实现演进失效，不再保留：
@@ -72,6 +73,12 @@ $mutations = @(
             @{ p = '(context_ratio\s+)DOUBLE PRECISION'; r = '${1}NUMERIC(6,4)' }) }
     @{ id = 'M16'; file = $Guard; note = 'src/main 里新增 DriverManager.getConnection'; tests = 'StorageDriverPolicyTest'; steps = @(
             @{ p = '(?s)(public class StorageEngineGuard \{)'; r = "`$1`r`n`r`n    static void driverManagerProbe() throws java.sql.SQLException {`r`n        java.sql.DriverManager.getConnection(`"h2:probe`");`r`n    }`r`n" }) }
+    # 裸启动（java -jar，不选档位）曾静默回落 Spring Boot 内嵌内存库：建表正常、界面正常，进程一退会话全没。
+    # 缺省组装连接串与「非文件库直接拒绝」两半各留一条变异，任一失效都应当变红。
+    @{ id = 'M22'; file = $StartupGuard; note = '缺省数据源不再按数据目录组装 url（静默回落内存库）'; tests = 'StorageStartupGuardPostProcessorTest'; steps = @(
+            @{ p = 'if \(configured\.isBlank\(\)\) \{'; r = 'if (configured.isBlank() && false) {' }) }
+    @{ id = 'M23'; file = $StartupGuard; note = '放过非文件库（内存库当文件库用）'; tests = 'StorageStartupGuardPostProcessorTest'; steps = @(
+            @{ p = 'if \(!configured\.startsWith\(StorageDataSourceKeys\.FILE_URL_PREFIX\)\) \{'; r = 'if (!configured.startsWith(StorageDataSourceKeys.FILE_URL_PREFIX) && false) {' }) }
 )
 
 $selected = $mutations | Where-Object { $Only.Count -eq 0 -or $Only -contains $_.id }

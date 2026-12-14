@@ -12,8 +12,10 @@ spring:
       max-file-size: 25MB
       max-request-size: 30MB
   datasource:
-    # 连接串按档位分开放置：开发档见 application-dev.yaml（H2 混合模式），发版档见 application-prod.yaml（单实例独占）。
-    # 基础配置不写 url，避免两处口径各说一套；用户名密码都为空。
+    # 连接串不在 yaml 里写：缺省（= 发版口径，单进程以文件锁独占库文件）由 StorageDataSourceKeys#h2Url
+    # 按 lingxi.data.dir 组装，并由 StorageStartupGuardPostProcessor 在数据源装配前注入。
+    # 只有开发档需要真实差异（H2 混合模式，允许外部工具并发查库），见 application-dev.yaml。
+    # 用户名密码都为空。
     driver-class-name: org.h2.Driver
     druid:
       # 写入竞争由约束和事务重试裁决，避免通过扩大连接池堆积等待。

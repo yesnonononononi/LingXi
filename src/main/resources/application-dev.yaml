@@ -1,4 +1,5 @@
-# 源码 / IDE 运行档：由 LocalDevelopmentLauncher 激活，安装包不启用（安装包走 application-prod.yaml）。
+# 源码 / IDE 运行档：由 LocalDevelopmentLauncher 激活，安装包不启用（安装包与裸启动都走基础档，
+# 连接串由 StorageDataSourceKeys 按数据目录组装）。
 # 项目根目录下的 .lingxi/development 承接开发期数据、日志、Skill 与用户配置，与真实安装环境完全隔离。
 server:
   port: 8089

@@ -104,6 +104,26 @@ class LocalDevelopmentLauncherTest {
         }
     }
 
+    @Test
+    void bareStartupWithoutProfileStillUsesFileDatabase() throws Exception {
+        // 裸启动（java -jar，不选档位）曾静默回落到 Spring Boot 的内嵌内存库：
+        // 建表正常、界面正常，进程一退会话就全没。这里钉住缺省口径必须是文件库。
+        SpringApplication application = new SpringApplication(EmptyConfiguration.class);
+        application.setListeners(application.getListeners().stream()
+                .filter(listener -> !(listener instanceof LoggingApplicationListener)).toList());
+
+        try (ConfigurableApplicationContext context = application.run(
+                "--user.home=" + temporary.resolve("bare-home"),
+                "--spring.main.web-application-type=none", "--spring.main.banner-mode=off")) {
+            String url = context.getEnvironment().getProperty("spring.datasource.url");
+            String dataDir = (temporary.resolve("bare-home") + "/.lingxi/data").replace('\\', '/');
+            assertTrue(url != null && url.startsWith("jdbc:h2:file:" + dataDir + "/lingxi-h2;"),
+                    "裸启动必须连文件库，实际=" + url);
+            assertTrue(url.contains("FILE_LOCK=FS") && url.contains("AUTO_SERVER=FALSE"),
+                    "裸启动必须按单进程独占口径打开库文件，实际=" + url);
+        }
+    }
+
     @Configuration(proxyBeanMethods = false)
     static class EmptyConfiguration {
     }
