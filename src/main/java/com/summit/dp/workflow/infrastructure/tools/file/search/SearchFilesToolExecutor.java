@@ -69,7 +69,7 @@ import java.util.regex.PatternSyntaxException;
         },
         required = {"pattern"}),
     concurrentPolicy = ConcurrentPolicy.READ_ONLY,
-    maxOutput = 4_000,
+    maxOutput = 6_000,
     timeout = 60_000L)
 public class SearchFilesToolExecutor implements PathFileToolExecutor {
     /** 命中上限的硬顶：再多也只能挤掉后面的上下文，不如让模型收窄范围。 */

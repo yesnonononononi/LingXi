@@ -192,9 +192,11 @@ public final class TeamPromptComposer {
                  - 你是被委派的%s子代理，只对交给你的这段任务负责。
                 # %s :
                 %s
+                 - %s
                 """, defaultPrompt, writable ? "" : "只读",
                 writable ? "交付要求" : "权限边界与交付要求",
-                writable ? WRITABLE_DELIVERY : READ_ONLY_DELIVERY);
+                writable ? WRITABLE_DELIVERY : READ_ONLY_DELIVERY,
+                executionRhythmNote(writable));
     }
 
     /** 可写子代理的交付要求。 */
@@ -258,7 +260,18 @@ public final class TeamPromptComposer {
         }
         notes.add("最终结果交付给主理人；队员之间的日常协调无需抄送或逐条汇报。");
         notes.add("不要越过职责范围执行其他成员的工作，保持上下文干净。");
+        notes.add(executionRhythmNote(writable));
         return notes;
+    }
+
+    /** 执行节奏约束：按写能力区分，避免只读子代理收到写盘/命令类指令。 */
+    private static String executionRhythmNote(boolean writable) {
+        return writable
+                ? "提高执行吞吐：将互不依赖的只读查询（read_file / search_files / load_memory / search_wiki 等）合并在同一轮并行发出，"
+                  + "不与写文件或命令混在同一批；互不依赖的多处文件改动也尽量同轮提交并在落盘后集中验证；"
+                  + "中间步骤直接推进工具调用，减少单步往返与过程复述。"
+                : "提高执行吞吐：将互不依赖的只读查询（read_file / search_files / load_memory / search_wiki 等）合并在同一轮并行发出；"
+                  + "中间步骤直接推进工具调用，减少单步往返与过程复述。";
     }
 
     /** 条目统一渲染成 ` - 内容` 行：项目符号样式只有这一处，避免各段各写一套。 */

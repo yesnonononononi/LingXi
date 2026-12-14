@@ -87,7 +87,7 @@ import java.util.Map;
         },
         required = {"command", "description"}),
     concurrentPolicy = ConcurrentPolicy.SERIAL_MUTATION,
-    maxOutput = 5_000,
+    maxOutput = 10_000,
     timeout = ExecuteCommandRequest.FOREGROUND_TOOL_TIMEOUT_MILLIS)
 public class CommandToolDefinitionExecutor implements ToolExecutor {
     private final ObjectMapper objectMapper;

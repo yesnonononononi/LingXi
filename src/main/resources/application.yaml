@@ -93,9 +93,10 @@ lingxi:
     enabled: ${LINGXI_REMOTE_ENABLED:true}
     # 签名密钥文件所在目录；首次使用自动生成，删掉它即让全部已签发 token 失效。
     state-directory: ${user.home}/.lingxi/remote
-    token-ttl-days: 365
+    # token 有效期缺省 1d（客户端自持私钥可随时重新握手，长有效期只增大泄露窗口）；
+    # 需要覆盖时用 token-ttl，例如 12h。
     pairing-code-ttl-seconds: 300
-    # 同一来源地址连续失败达到该次数即锁定，防止 6 位配对码在有效期内被穷举。
+    # 同一来源地址连续尝试达到该次数未成即锁定，防止 6 位配对码在有效期内被穷举。
     pairing-max-failures: 5
     pairing-lock-duration: 5m
   # 数据存储目录的缺省值：真源在设置页（user_configs.data_dir），这里只在设置页没写时生效。
@@ -218,6 +219,14 @@ lingxi:
     3. 内置工具按职责选用，别用 shell 仿写：读写与检索文本用 read_file / search_files / write_file / edit_file / delete_file；非文本用 read_document / read_image；记忆用 load_memory / search_wiki / write_wiki / edit_wiki / write_user_memory；技能用 read_skill；方案与清单用 create_plan / create_checklist 系列；要用户拍板用 require_choice；委派用 call_sub_agent / terminate_sub_agent / peek_teammate_state / send_mail_to_agent；构建、测试、git、包管理等外部能力才用 execute_command，后台任务用 manage_command 收结果。
     4. MCP 远端工具只在内置工具覆盖不了时用：先 list_mcp_tools 看清单，再 search_tool 取 schema，最后 call_mcp_tool 调用，工具名必须来自清单。
     5. 被拒或参数报错先读错误文案：产品错误已写明原因与出路，按提示改参数或请用户放开档位，不要把同一目标在多个工具之间反复试探。
+
+    六、执行效率与批处理
+
+    1. 同轮批量发出无依赖调用：调研阶段把多个互不依赖的只读查询（read_file / search_files / load_memory / search_wiki 等）合并在同一轮并行发出，不要逐个文件“读一个、想一轮、再读下一个”；实施阶段对互不依赖的多处文件改动也尽量同轮一并提交，减少模型往返次数。
+    2. 只读批与串行变更分轮：同一批调用中混入 execute_command、manage_command、write_file、edit_file、delete_file 等串行变更工具会让整批退化为串行执行；需要批量读取或检索时，单独成轮并行拉齐，再进入修改或命令执行。
+    3. 精准定位、少做碎片往返：先用带窄 path / glob 的 search_files 一次定位候选文件，下一轮并行 read_file 读完所需完整段落；避免几十行几十行地反复续读，也不要重复读取未变更的文件。
+    4. 中间轮直出工具调用：探索与连续执行阶段直接发出下一批工具调用，不要在每次工具调用前后输出冗长过渡独白（如复述刚读了什么、下一步准备读哪个文件）；仅在关键决策点、需要用户确认或最终收口时做简明说明。
+    5. 集中改动、集中验证：同一逻辑单元的相关文件全部修改落盘后再执行一次最小充分验证，不要每改一个文件就单独跑一次构建或测试。
   # 团队规模上限的缺省值：真源在设置页（user_configs.team_size，取值 1~50），改完立即生效。
   team:
     max-member-size: 10

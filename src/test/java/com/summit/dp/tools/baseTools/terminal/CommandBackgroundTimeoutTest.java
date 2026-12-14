@@ -108,14 +108,14 @@ class CommandBackgroundTimeoutTest {
                 && submission.executionId() == 100L
                 && "验证时限".equals(submission.intention())
                 && Duration.ofSeconds(expectedSeconds).equals(submission.command().timeout())
-                && submission.command().maxOutputChars() == 5000L));
+                && submission.command().maxOutputChars() == 10000L));
         verifyNoInteractions(commands);
 
         call.setArgs("{\"command\":\"echo test\",\"intention\":\"验证时限\",\"background\":false}");
         assertTrue(definition.executor().execute(call).isSuccess());
         verify(commands).execute(argThat(request -> "echo test".equals(request.command())
                 && Duration.ofSeconds(ExecuteCommandRequest.FOREGROUND_TIMEOUT_SECONDS).equals(request.timeout())
-                && request.maxOutputChars() == 5000L));
+                && request.maxOutputChars() == 10000L));
         verifyNoMoreInteractions(background);
     }
 
