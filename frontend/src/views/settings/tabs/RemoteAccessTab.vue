@@ -20,7 +20,7 @@ import {resolveUserFacingMessage} from '../../../services/interceptor';
 import {getApiBaseUrl, isDesktopApp, setApiBaseUrl} from '../../../utils/apiConfig';
 import {resetApiToken} from '../../../utils/apiToken';
 import {isOk} from '../../../utils/api';
-import type {RemoteBackendEntry} from '../../../utils/platform';
+import {reloadPage, type RemoteBackendEntry} from '../../../utils/platform';
 import type {Result} from '../../../services/types';
 
 const props = defineProps<{
@@ -176,11 +176,17 @@ async function removeBackend(entry: RemoteBackendEntry): Promise<void> {
   }
 }
 
-/** 切换后端：地址换了整棵请求树都要重来，重载页面是最省事也最不容易漏的做法。 */
+/**
+ * 切换后端：地址换了整棵请求树都要重来，重载页面是最省事也最不容易漏的做法。
+ *
+ * <p>重载必须走 {@code platform.reloadPage()}，与「视图 → 重载页面」同一条链路：
+ * 渲染层直接 {@code location.reload()} 会被主窗口的 {@code will-navigate} 防拖放门禁拦掉，
+ * 页面不会真的重载，切了后端等于没切。注意 Ctrl+R 默认快捷键是禁用的，不靠它。</p>
+ */
 function switchBackend(entry: RemoteBackendEntry): void {
   setApiBaseUrl(entry.baseUrl);
   resetApiToken();
-  location.reload();
+  void reloadPage();
 }
 
 async function copyText(value: string): Promise<void> {
