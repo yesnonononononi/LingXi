@@ -172,6 +172,7 @@ public class WebSocketEventTransport extends AbstractEventTransport<WebSocketSes
         if (session == null) {
             return;
         }
+        decorated.remove(session);
         try {
             session.close();
         } catch (Exception failure) {

@@ -115,8 +115,11 @@ public abstract class AbstractEventTransport<T> implements AgentEventTransport {
         if (shuttingDown.get()) {
             return false;
         }
-        connectionsByRootSession.computeIfAbsent(rootSessionId, key -> new CopyOnWriteArraySet<>())
-                .add(connection);
+        connectionsByRootSession.compute(rootSessionId, (key, existing) -> {
+            Set<T> set = existing == null ? new CopyOnWriteArraySet<>() : existing;
+            set.add(connection);
+            return set;
+        });
         trackDevice(connection);
         if (shuttingDown.get()) {
             // 登记与停机并发：停机可能刚擦过这条连接，回滚以免遗留。
@@ -171,7 +174,11 @@ public abstract class AbstractEventTransport<T> implements AgentEventTransport {
             return;
         }
         deviceByConnection.put(connection, deviceId);
-        connectionsByDevice.computeIfAbsent(deviceId, key -> new CopyOnWriteArraySet<>()).add(connection);
+        connectionsByDevice.compute(deviceId, (key, existing) -> {
+            Set<T> set = existing == null ? new CopyOnWriteArraySet<>() : existing;
+            set.add(connection);
+            return set;
+        });
     }
 
     private void untrackDevice(T connection) {

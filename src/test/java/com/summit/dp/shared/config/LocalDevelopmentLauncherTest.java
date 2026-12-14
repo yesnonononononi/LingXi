@@ -53,6 +53,7 @@ class LocalDevelopmentLauncherTest {
             assertEquals(root + "/data", environment.getProperty("lingxi.data.dir"));
             assertEquals(root + "/skill", environment.getProperty("lingxi.skill.dir"));
             assertEquals(root + "/sandbox", environment.getProperty("lingxi.sandbox.state-directory"));
+            assertEquals(root + "/remote", environment.getProperty("lingxi.remote.state-directory"));
             assertEquals(root + "/logs", environment.getProperty("lingxi.log.dir"));
             assertEquals("8089", environment.getProperty("server.port"));
             for (String key : new String[]{"settings", "mcp", "model", "provider", "personalization"}) {

@@ -90,6 +90,24 @@ async function isBackendReady(port, timeoutMs = 1500) {
   }
 }
 
+/** 复用端口时等待正在初始化的 LingXi 后端走完启动期（只对 503 等待，避免阻塞非本应用或旧版接口）。 */
+async function waitUntilReusedReady(port) {
+  const deadline = Date.now() + READY_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/startup/ready`, {
+        signal: AbortSignal.timeout(1500),
+      });
+      if (response.status !== 503) {
+        return;
+      }
+    } catch {
+      return;
+    }
+    await sleep(READY_POLL_MS);
+  }
+}
+
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -144,6 +162,7 @@ async function start({ frontendRoot, isPackaged, executablePath, resourcesPath, 
   // 端口已占用：可能是用户在 IDE 里跑着后端，也可能是上次崩溃残留的孤儿 JVM。
   // 两种都直接复用 —— 既不会「端口占用」启动失败，也不会去杀不属于自己的进程。
   if (await isPortOpen(backendPort)) {
+    await waitUntilReusedReady(backendPort);
     logFn(`端口 ${backendPort} 已有服务，直接复用（退出时不会结束它）`);
     return { port: backendPort, reused: true };
   }

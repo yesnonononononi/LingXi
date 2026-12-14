@@ -16,13 +16,23 @@ import java.nio.file.Path;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.Signature;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -52,6 +62,7 @@ class RemoteAccessContractTest {
     private RemoteTokenService tokenService;
     private RemoteInstance instance;
     private RemoteBootstrapCodes codes;
+    private MutableClock clock;
     private RemoteBootstrapService bootstrap;
     private RemoteCredentialResolver credentials;
     private final List<Object> publishedEvents = new ArrayList<>();
@@ -66,8 +77,9 @@ class RemoteAccessContractTest {
         tokenService = new RemoteTokenService(signingKeys, instance, properties);
         RemoteDeviceService deviceService = new RemoteDeviceService(repository, publishedEvents::add);
         codes = new RemoteBootstrapCodes(properties);
-        bootstrap = new RemoteBootstrapService(deviceService, codes, new RemoteChallengeService(properties),
-                tokenService, instance, signingKeys, new RemoteAttemptLimiter(properties));
+        clock = new MutableClock(Instant.parse("2026-01-01T00:00:00Z"));
+        bootstrap = new RemoteBootstrapService(deviceService, codes, new RemoteChallengeService(properties, clock),
+                tokenService, instance, signingKeys, new RemoteAttemptLimiter(properties, clock));
         credentials = new RemoteCredentialResolver(tokenService, repository);
     }
 
@@ -140,14 +152,18 @@ class RemoteAccessContractTest {
         String deviceId = bootstrap(pair, "手机", "MOBILE").deviceId();
 
         for (int i = 0; i < 3; i++) {
-            String challenge = bootstrap.challenge(deviceId).value();
+            String challenge = bootstrap.challenge(CLIENT, deviceId).value();
             assertThrows(ClientException.class,
                     () -> bootstrap.handshake(CLIENT, deviceId, challenge, signRaw(pair, challenge)));
         }
 
-        String challenge = bootstrap.challenge(deviceId).value();
+        ClientException challengeLocked = assertThrows(ClientException.class,
+                () -> bootstrap.challenge(CLIENT, deviceId));
+        assertTrue(challengeLocked.getMessage().contains("分钟后再试"),
+                "锁定期内挑战申请也必须拒绝，实际: " + challengeLocked.getMessage());
+
         ClientException locked = assertThrows(ClientException.class,
-                () -> bootstrap.handshake(CLIENT, deviceId, challenge, sign(pair, deviceId, challenge)));
+                () -> bootstrap.handshake(CLIENT, deviceId, "any-challenge", sign(pair, deviceId, "any-challenge")));
         assertTrue(locked.getMessage().contains("分钟后再试"),
                 "锁定期内即使签名正确也必须拒绝，实际: " + locked.getMessage());
     }
@@ -159,16 +175,16 @@ class RemoteAccessContractTest {
         String deviceId = bootstrap(pair, "手机", "MOBILE").deviceId();
 
         for (int i = 0; i < 2; i++) {
-            String challenge = bootstrap.challenge(deviceId).value();
+            String challenge = bootstrap.challenge(CLIENT, deviceId).value();
             assertThrows(ClientException.class,
                     () -> bootstrap.handshake(CLIENT, deviceId, challenge, signRaw(pair, challenge)));
         }
-        String challenge = bootstrap.challenge(deviceId).value();
+        String challenge = bootstrap.challenge(CLIENT, deviceId).value();
         assertNotNull(bootstrap.handshake(CLIENT, deviceId, challenge, sign(pair, deviceId, challenge)).token(),
                 "前两次失败不应防碍正常握手");
 
         for (int i = 0; i < 2; i++) {
-            String next = bootstrap.challenge(deviceId).value();
+            String next = bootstrap.challenge(CLIENT, deviceId).value();
             ClientException failure = assertThrows(ClientException.class,
                     () -> bootstrap.handshake(CLIENT, deviceId, next, signRaw(pair, next)));
             assertFalse(failure.getMessage().contains("分钟后再试"),
@@ -181,7 +197,7 @@ class RemoteAccessContractTest {
     void signatureOverRawChallengeIsRejected() {
         KeyPair pair = ed25519();
         String deviceId = bootstrap(pair, "手机", "MOBILE").deviceId();
-        String challenge = bootstrap.challenge(deviceId).value();
+        String challenge = bootstrap.challenge(CLIENT, deviceId).value();
 
         ClientException rejected = assertThrows(ClientException.class,
                 () -> bootstrap.handshake(CLIENT, deviceId, challenge, signRaw(pair, challenge)));
@@ -234,11 +250,11 @@ class RemoteAccessContractTest {
         KeyPair pair = ed25519();
         String deviceId = bootstrap(pair, "手机", "MOBILE").deviceId();
 
-        String challenge = bootstrap.challenge(deviceId).value();
+        String challenge = bootstrap.challenge(CLIENT, deviceId).value();
         String signature = sign(pair, deviceId, challenge);
 
         // 挑战串必须是真随机：同一次测试里两次申请的挑战串相同意味着它可被预测，防重放就失效了。
-        assertNotEquals(challenge, bootstrap.challenge(deviceId).value(), "挑战串不得重复");
+        assertNotEquals(challenge, bootstrap.challenge(CLIENT, deviceId).value(), "挑战串不得重复");
 
         RemoteBootstrapService.TokenResult first = bootstrap.handshake(CLIENT, deviceId, challenge, signature);
         assertNotNull(first.token(), "首次握手应拿到令牌");
@@ -272,10 +288,90 @@ class RemoteAccessContractTest {
         repository.save(new RemoteDevice("mobile-legacy", "旧手机", RemoteDeviceKind.MOBILE,
                 null, null, java.time.Instant.now()));
 
-        String challenge = bootstrap.challenge("mobile-legacy").value();
+        String challenge = bootstrap.challenge(CLIENT, "mobile-legacy").value();
         ClientException rejected = assertThrows(ClientException.class,
                 () -> bootstrap.handshake(CLIENT, "mobile-legacy", challenge, sign(ed25519(), "mobile-legacy", challenge)));
         assertTrue(rejected.getMessage().contains("重新接入"), "应提示重新接入，实际: " + rejected.getMessage());
+    }
+
+    @Test
+    @DisplayName("RA-14 锁定期满后自动恢复：计数重新从零算起，不得永久锁死")
+    void lockExpiresAndResetsFailureBudget() {
+        for (int i = 0; i < 3; i++) {
+            assertThrows(ClientException.class,
+                    () -> bootstrap.bootstrap(CLIENT, "000000", "电脑", "DESKTOP", publicKey(ed25519())));
+        }
+        String validCode = codes.issue().value();
+        assertThrows(ClientException.class,
+                () -> bootstrap.bootstrap(CLIENT, validCode, "电脑", "DESKTOP", publicKey(ed25519())));
+
+        clock.advance(Duration.ofMinutes(5).plusSeconds(1));
+
+        // 锁期过后第一次错误不会立刻重新锁定，紧接着带正确码必须能恢复接入。
+        assertThrows(ClientException.class,
+                () -> bootstrap.bootstrap(CLIENT, "000000", "电脑", "DESKTOP", publicKey(ed25519())));
+        RemoteBootstrapService.BootstrapResult recovered =
+                bootstrap.bootstrap(CLIENT, validCode, "电脑", "DESKTOP", publicKey(ed25519()));
+        assertNotNull(recovered.token(), "锁期满后必须可恢复接入");
+    }
+
+    @Test
+    @DisplayName("RA-15 落库异常时接入码必须归还；并发用同一接入码时至多写入一条设备记录")
+    void bootstrapCodeReleasesOnFailureAndAllowsOnlyOneWinnerConcurrently() throws Exception {
+        String code = codes.issue().value();
+        repository.failNextSave();
+        assertThrows(RuntimeException.class,
+                () -> bootstrap.bootstrap(CLIENT, code, "电脑", "DESKTOP", publicKey(ed25519())));
+        assertEquals(0, repository.findAll().size(), "落库失败不得留下设备行");
+
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<Boolean>> futures = new ArrayList<>();
+            for (int i = 0; i < 2; i++) {
+                String ip = "192.168.1." + (30 + i);
+                KeyPair pair = ed25519();
+                futures.add(pool.submit(() -> {
+                    ready.countDown();
+                    assertTrue(start.await(5, TimeUnit.SECONDS));
+                    try {
+                        bootstrap.bootstrap(ip, code, "设备", "MOBILE", publicKey(pair));
+                        return true;
+                    } catch (ClientException e) {
+                        assertTrue(e.getMessage().contains("接入码"), "落败方应报接入码无效，实际: " + e.getMessage());
+                        return false;
+                    }
+                }));
+            }
+            assertTrue(ready.await(5, TimeUnit.SECONDS));
+            start.countDown();
+
+            int successes = 0;
+            for (Future<Boolean> future : futures) {
+                if (future.get(5, TimeUnit.SECONDS)) {
+                    successes++;
+                }
+            }
+            assertEquals(1, successes, "同一个接入码并发请求只能有一个成功");
+            assertEquals(1, repository.findAll().size(), "被拒方不得在台账留下孤儿行");
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    @DisplayName("RA-16 挑战端点按来源限额：单源打满自身配额后被拒，但不影响其他来源")
+    void challengePerSourceQuotaProtectsGlobalTable() {
+        for (int i = 0; i < 12; i++) {
+            assertNotNull(bootstrap.challenge(CLIENT, "probe-" + i).value());
+        }
+        ClientException throttled = assertThrows(ClientException.class,
+                () -> bootstrap.challenge(CLIENT, "probe-overflow"));
+        assertTrue(throttled.getMessage().contains("过于频繁"), "实际: " + throttled.getMessage());
+
+        assertNotNull(bootstrap.challenge("192.168.1.21", "legit-device").value(),
+                "其他来源设备不得被单源刷挑战连累拒绝");
     }
 
     private RemoteBootstrapService.BootstrapResult bootstrap(KeyPair pair, String name, String kind) {
@@ -311,38 +407,75 @@ class RemoteAccessContractTest {
         }
     }
 
+    /** 可推进测试时钟：验证锁定期满后的恢复，不靠 Thread.sleep。 */
+    private static final class MutableClock extends Clock {
+
+        private Instant current;
+
+        private MutableClock(Instant initial) {
+            this.current = initial;
+        }
+
+        void advance(Duration delta) {
+            current = current.plus(delta);
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return current;
+        }
+    }
+
     /** 台账的内存实现：只承载本模块的判定语义，不引入数据库。 */
     private static final class InMemoryDeviceRepository implements RemoteDeviceRepository {
 
         private final Map<String, RemoteDevice> rows = new LinkedHashMap<>();
+        private final AtomicInteger failSaves = new AtomicInteger();
+
+        void failNextSave() {
+            failSaves.incrementAndGet();
+        }
 
         @Override
-        public void save(RemoteDevice device) {
+        public synchronized void save(RemoteDevice device) {
+            if (failSaves.get() > 0 && failSaves.decrementAndGet() >= 0) {
+                throw new IllegalStateException("模拟落库失败");
+            }
             rows.put(device.deviceId(), device);
         }
 
         @Override
-        public void update(RemoteDevice device) {
+        public synchronized void update(RemoteDevice device) {
             rows.put(device.deviceId(), device);
         }
 
         @Override
-        public Optional<RemoteDevice> findByFingerprint(String fingerprint) {
+        public synchronized Optional<RemoteDevice> findByFingerprint(String fingerprint) {
             return rows.values().stream().filter(device -> fingerprint.equals(device.fingerprint())).findFirst();
         }
 
         @Override
-        public Optional<RemoteDevice> findById(String deviceId) {
+        public synchronized Optional<RemoteDevice> findById(String deviceId) {
             return Optional.ofNullable(rows.get(deviceId));
         }
 
         @Override
-        public List<RemoteDevice> findAll() {
+        public synchronized List<RemoteDevice> findAll() {
             return List.copyOf(rows.values());
         }
 
         @Override
-        public void deleteById(String deviceId) {
+        public synchronized void deleteById(String deviceId) {
             rows.remove(deviceId);
         }
     }

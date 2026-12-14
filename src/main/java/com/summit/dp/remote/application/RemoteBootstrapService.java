@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.security.PublicKey;
+import java.util.Base64;
 
 /**
  * 匿名入口的两步：接入与握手。
@@ -58,9 +59,9 @@ public class RemoteBootstrapService {
     /**
      * 用一次性接入码登记本设备，并立刻给一张 token（省掉接入后马上又握一次手）。
      *
-     * <p><b>顺序是「校验码 → 登记 → 消费码」</b>：登记可能要面对唯一索引冲突或库不可用，
-     * 一旦失败，用户手里那个接入码不能跟着作废 —— 它是这台设备回到系统里的唯一入场券。
-     * 真正的一次性由最后的 {@link RemoteBootstrapCodes#consume} 原子保证。</p>
+     * <p><b>顺序是「校验参数 → 扣额度并原子预占码 → 落库 → 提交消费 / 失败归还」</b>：
+     * 预占把并发抢码挡在登记之前，避免同一码写进两条台账；落库异常则归还码，
+     * 不让用户手里唯一的入场券白白作废。</p>
      *
      * @param clientAddress 来源地址，仅用于尝试限流
      * @param code          接入码
@@ -71,7 +72,7 @@ public class RemoteBootstrapService {
      */
     public BootstrapResult bootstrap(String clientAddress, String code, String deviceName,
                                      String kind, String publicKeyDer) {
-        limiter.beginAttempt(clientAddress);
+        limiter.ensureNotLocked(clientAddress);
 
         String name = RemoteDeviceService.normalizeName(deviceName);
         if (name == null) {
@@ -85,15 +86,21 @@ public class RemoteBootstrapService {
             throw new ClientException("设备公钥无法解析，请重试");
         }
         String fingerprint = RemoteKeys.fingerprint(publicKey);
+        String canonicalPublicKey = Base64.getEncoder().encodeToString(publicKey.getEncoded());
 
-        if (!codes.isUsable(code)) {
+        limiter.beginAttempt(clientAddress);
+        RemoteBootstrapCodes.Issued reserved = codes.reserve(code);
+        if (reserved == null) {
             throw new ClientException(CODE_REJECTED);
         }
-        RemoteDevice device = devices.register(name, parseKind(kind), publicKeyDer.trim(), fingerprint);
-        if (!codes.consume(code)) {
-            // 与并发的另一个接入请求抢同一个码失败：码已被对方消费，本次不再兑现。
-            throw new ClientException(CODE_REJECTED);
+        RemoteDevice device;
+        try {
+            device = devices.register(name, parseKind(kind), canonicalPublicKey, fingerprint);
+        } catch (RuntimeException e) {
+            codes.release(reserved);
+            throw e;
         }
+        codes.commit(reserved);
         limiter.reset(clientAddress);
 
         return new BootstrapResult(instance.id(), signingKeys.fingerprint(),
@@ -126,9 +133,10 @@ public class RemoteBootstrapService {
         return new TokenResult(tokens.issue(device), tokens.ttlSeconds());
     }
 
-    /** 新签一个挑战串；设备标识不存在也照常返回，避免这个端点变成「探测哪些设备在册」的工具。 */
-    public RemoteChallengeService.Issued challenge(String deviceId) {
-        return challenges.issue(deviceId == null ? "" : deviceId.trim());
+    /** 新签一个挑战串；受来源锁定与单源配额约束，但设备标识不存在也照常返回，防枚举。 */
+    public RemoteChallengeService.Issued challenge(String clientAddress, String deviceId) {
+        limiter.ensureNotLocked(clientAddress);
+        return challenges.issue(clientAddress, deviceId == null ? "" : deviceId.trim());
     }
 
     /** 真实原因只进日志，不进响应。 */

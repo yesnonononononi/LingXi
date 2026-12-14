@@ -35,24 +35,33 @@ final class RemoteStateFiles {
     }
 
     /**
-     * 原子写入一个状态文件：先写同目录临时文件并收紧权限，再替换目标文件。
+     * 原子写入一个状态文件：先以仅属主权限创建同目录临时文件并写入，再替换目标文件。
      *
      * @param file    目标文件
      * @param content 完整内容（UTF-8）
      * @throws IOException 目录不可建、写不进或替换失败
      */
     static void write(Path file, String content) throws IOException {
-        Files.createDirectories(file.getParent());
-        Path temp = file.resolveSibling(file.getFileName() + TEMP_SUFFIX);
-        Files.writeString(temp, content, StandardCharsets.UTF_8,
-                StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
-        restrictToOwner(temp, OWNER_ONLY_FILE);
+        Path directory = file.getParent();
+        prepareDirectory(directory);
+        Path temp = createOwnerOnlyTempFile(directory, file.getFileName().toString());
         try {
-            Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (AtomicMoveNotSupportedException e) {
-            // 文件系统不支持原子替换（跨设备目录、部分网络盘）：退化为普通替换，
-            // 仍然保留了「临时文件已写完」这一半收益。
-            Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
+            Files.writeString(temp, content, StandardCharsets.UTF_8,
+                    StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+            try {
+                Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                // 文件系统不支持原子替换（跨设备目录、部分网络盘）：退化为普通替换，
+                // 仍然保留了「临时文件已写完」这一半收益。
+                Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException | RuntimeException e) {
+            try {
+                Files.deleteIfExists(temp);
+            } catch (IOException suppressed) {
+                e.addSuppressed(suppressed);
+            }
+            throw e;
         }
     }
 
@@ -65,6 +74,16 @@ final class RemoteStateFiles {
     static void prepareDirectory(Path directory) throws IOException {
         Files.createDirectories(directory);
         restrictToOwner(directory, OWNER_ONLY_DIRECTORY);
+    }
+
+    private static Path createOwnerOnlyTempFile(Path directory, String prefix) throws IOException {
+        try {
+            return Files.createTempFile(directory, prefix + ".", TEMP_SUFFIX,
+                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString(OWNER_ONLY_FILE)));
+        } catch (UnsupportedOperationException e) {
+            // Windows 无 POSIX 权限位，见类注释。
+            return Files.createTempFile(directory, prefix + ".", TEMP_SUFFIX);
+        }
     }
 
     private static void restrictToOwner(Path path, String permissions) throws IOException {

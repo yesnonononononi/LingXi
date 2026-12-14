@@ -65,7 +65,7 @@ public class RemoteDeviceService {
         try {
             repository.save(device);
         } catch (DuplicateKeyException e) {
-            throw new ClientException("设备登记冲突，请重新申请接入码后再试");
+            throw new ClientException("设备登记冲突，请重试");
         }
         log.info("远程接入：设备已登记 deviceId={} name={} kind={} fingerprint={}",
                 device.deviceId(), name, kind, fingerprint);

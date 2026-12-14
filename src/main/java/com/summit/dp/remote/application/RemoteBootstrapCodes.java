@@ -81,41 +81,49 @@ public class RemoteBootstrapCodes {
     }
 
     /**
-     * 码是否仍可用（<b>不消费</b>）。
+     * 原子预占一个接入码：取出后即不可被其他并发请求使用，防止双花落库。
      *
-     * <p>接入动作是「先落库、再消费码」：登记失败（例如公钥已被登记过、库不可用）时
-     * 不能把用户手里唯一的入场券烧掉。真正的一次性由 {@link #consume} 保证。</p>
+     * <p>调用方在落库成功后必须调用 {@link #commit} 收尾，落库异常时调用 {@link #release} 归还。</p>
      *
-     * @return 码存在且未过期时为 true
+     * @return 码存在且未过期时返回对应记录，否则返回 {@code null}
      */
-    public synchronized boolean isUsable(String code) {
+    public synchronized Issued reserve(String code) {
         if (code == null || code.isBlank()) {
-            return false;
-        }
-        Issued issued = pending.get(code.trim());
-        return issued != null && (issued.expiresAt() == null || !issued.expiresAt().isBefore(Instant.now()));
-    }
-
-    /**
-     * 消费一个接入码。
-     *
-     * @return 码确实存在、未过期且此前未被消费时为 true
-     */
-    public synchronized boolean consume(String code) {
-        if (code == null || code.isBlank()) {
-            return false;
+            return null;
         }
         Issued removed = pending.remove(code.trim());
         if (removed == null) {
-            return false;
+            return null;
         }
         if (removed.expiresAt() != null && removed.expiresAt().isBefore(Instant.now())) {
-            return false;
+            return null;
         }
-        if (removed.persistent()) {
+        return removed;
+    }
+
+    /**
+     * 确认接入码已消费：若为启动期持久化码，删除磁盘文件并写入消费标记。
+     *
+     * @param reserved 由 {@link #reserve} 返回的接入码记录
+     */
+    public synchronized void commit(Issued reserved) {
+        if (reserved != null && reserved.persistent()) {
             retire();
         }
-        return true;
+    }
+
+    /**
+     * 登记失败时归还尚未过期的接入码，避免用户手里的入场券因库冲突被白白消耗。
+     *
+     * @param reserved 由 {@link #reserve} 返回的接入码记录
+     */
+    public synchronized void release(Issued reserved) {
+        if (reserved == null) {
+            return;
+        }
+        if (reserved.expiresAt() == null || !reserved.expiresAt().isBefore(Instant.now())) {
+            pending.putIfAbsent(reserved.value(), reserved);
+        }
     }
 
     /** 启动期接入码所在路径；不存在时返回仍然可写的目标路径，供日志提示。 */

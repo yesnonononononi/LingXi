@@ -55,6 +55,7 @@ public class ApplicationEventStream {
         trackDevice(emitter);
         if (shuttingDown.get()) {
             connections.remove(emitter);
+            untrackDevice(emitter);
             completeQuietly(emitter);
             return emitter;
         }
@@ -143,7 +144,11 @@ public class ApplicationEventStream {
             return;
         }
         deviceByConnection.put(emitter, deviceId);
-        connectionsByDevice.computeIfAbsent(deviceId, key -> ConcurrentHashMap.newKeySet()).add(emitter);
+        connectionsByDevice.compute(deviceId, (key, existing) -> {
+            Set<SseEmitter> set = existing == null ? ConcurrentHashMap.newKeySet() : existing;
+            set.add(emitter);
+            return set;
+        });
     }
 
     private void untrackDevice(SseEmitter emitter) {

@@ -54,6 +54,9 @@ app.setPath('userData', resolveUserDataDir({
  */
 const remoteIdentity = createRemoteIdentity({
   dir: path.join(app.getPath('userData'), 'remote-identity'),
+  localBootstrapCodePath: app.isPackaged
+    ? undefined
+    : path.resolve(__dirname, '..', '..', '.lingxi', 'development', 'remote', 'bootstrap-code'),
 });
 
 // 同一版本只保留一个窗口；开发与安装版各有自己的 userData 和锁。

@@ -64,8 +64,9 @@ public class RemoteBootstrapController {
     /** 领一个一次性挑战串，交给本地私钥签名。 */
     @Operation(summary = "领取挑战串")
     @PostMapping("/auth/challenge")
-    public Result<ChallengeVO> challenge(@RequestBody ChallengeRequest request) {
-        RemoteChallengeService.Issued issued = bootstrapService.challenge(request.deviceId());
+    public Result<ChallengeVO> challenge(@RequestBody ChallengeRequest request, HttpServletRequest httpRequest) {
+        RemoteChallengeService.Issued issued =
+                bootstrapService.challenge(httpRequest.getRemoteAddr(), request.deviceId());
         return Result.success(new ChallengeVO(issued.value(), issued.expiresAt()));
     }
 

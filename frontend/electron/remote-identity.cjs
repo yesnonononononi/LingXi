@@ -58,13 +58,15 @@ function normalizeBase(raw) {
  *
  * @param {object} options
  * @param {string} options.dir 本模块的全部状态文件所在目录（`userData/remote-identity`）
+ * @param {string} [options.localBootstrapCodePath] 本机启动接入码路径；开发态与安装版状态目录隔离，由宿主显式传入
  * @param {typeof fetch} [options.fetchImpl] 便于测试注入
  */
-function createRemoteIdentity({ dir, homeDir = os.homedir(), fetchImpl } = {}) {
+function createRemoteIdentity({ dir, homeDir = os.homedir(), localBootstrapCodePath, fetchImpl } = {}) {
   if (!dir) {
     throw new Error('远程接入身份模块需要状态目录');
   }
   const doFetch = fetchImpl || fetch;
+  const bootstrapCodePath = localBootstrapCodePath || path.join(homeDir, LOCAL_BOOTSTRAP_CODE);
 
   const identityPath = () => path.join(dir, IDENTITY_FILE);
   const backendsPath = () => path.join(dir, BACKENDS_FILE);
@@ -213,7 +215,7 @@ function createRemoteIdentity({ dir, homeDir = os.homedir(), fetchImpl } = {}) {
    */
   function readLocalBootstrapCode() {
     try {
-      return fs.readFileSync(path.join(homeDir, LOCAL_BOOTSTRAP_CODE), 'utf8').trim() || null;
+      return fs.readFileSync(bootstrapCodePath, 'utf8').trim() || null;
     } catch {
       return null;
     }
