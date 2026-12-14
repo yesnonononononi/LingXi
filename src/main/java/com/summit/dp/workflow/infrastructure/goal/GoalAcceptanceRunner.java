@@ -1,6 +1,7 @@
 package com.summit.dp.workflow.infrastructure.goal;
 
 import com.summit.core.agent.Execution;
+import com.summit.core.runtime.OutputRetention;
 import com.summit.core.runtime.workspace.CommandRequest;
 import com.summit.core.runtime.workspace.Workspace;
 import com.summit.core.runtime.workspace.WorkspaceCommands;
@@ -50,6 +51,7 @@ public class GoalAcceptanceRunner {
                             .charset(workspace.runtimeEnvironment().charset())
                             .timeout(Duration.ofSeconds(TIMEOUT_SECONDS))
                             .maxOutputChars(MAX_OUTPUT_CHARS)
+                            .outputRetention(OutputRetention.tail())
                             .build());
             if (result.timedOut()) {
                 return new Acceptance(false, "验收命令超过 " + TIMEOUT_SECONDS + " 秒仍未结束，已终止");

@@ -10,6 +10,7 @@ import com.summit.dp.task.domain.model.Task.TaskStatus;
 import com.summit.dp.task.domain.repository.TaskRepository;
 import com.summit.dp.turn.domain.model.ChatTurn;
 import com.summit.dp.turn.domain.repo.ChatTurnRepository;
+import com.summit.dp.workflow.infrastructure.tools.terminal.output.TerminalOutputFormatter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -72,11 +73,12 @@ public class BackendProcesser {
         CommandHandler handle = null;
         BackgroundTaskOutputSink output = manager.openOutputStream(task);
         try {
-            // 后台任务保留输出的上限由任务域定义，命令侧预算只能比它更小；这条命令的输出同时
-            // 以增量形式推给界面，快照仍留给 manage_command。
+            // 后台任务保留输出的上限由任务域定义，超限时采用首 20% + 尾 80% 保留策略；
+            // 同时以增量形式推给界面，快照仍留给 manage_command。
             handle = submission.workspace().bridge().commands()
                     .startCommand(command
                             .withMaxOutputChars(Math.min(command.maxOutputChars(), Task.MAX_OUTPUT))
+                            .withOutputRetention(TerminalOutputFormatter.TERMINAL_RETENTION)
                             .withOutputListener(output));
             manager.registerBackendProcess(new BackendProcess(task, handle));
             return task.getId();

@@ -3,6 +3,8 @@ package com.summit.dp.workflow.infrastructure.tools.terminal;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.anno.Tool;
 import com.summit.core.anno.type.*;
+import com.summit.core.compact.Tokenizer;
+import com.summit.core.runtime.OutputRetention;
 import com.summit.core.runtime.workspace.CommandRequest;
 import com.summit.core.runtime.workspace.ShellType;
 import com.summit.core.runtime.workspace.Workspace;
@@ -14,6 +16,7 @@ import com.summit.dp.sandbox_security.application.TerminalSecurityPolicy;
 import com.summit.dp.sandbox_security.domain.model.SecurityAction;
 import com.summit.dp.sandbox_security.domain.model.SecurityDecision;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.task.domain.model.Task;
 import com.summit.dp.toolcall.domain.model.ToolCallKeys;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
@@ -25,8 +28,9 @@ import com.summit.dp.workflow.infrastructure.tools.config.properties.CommandTool
 import com.summit.dp.workflow.infrastructure.tools.terminal.backend.BackendProcesser;
 import com.summit.dp.workflow.infrastructure.tools.terminal.output.MergedOutputSink;
 import com.summit.dp.workflow.infrastructure.tools.terminal.output.TerminalOutputBroadcaster;
+import com.summit.dp.workflow.infrastructure.tools.terminal.output.TerminalOutputFormatter;
+import com.summit.runtime.conversation.DefaultTokenizer;
 import lombok.Getter;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,7 +43,6 @@ import java.util.Map;
 
 @Slf4j
 @Getter
-@RequiredArgsConstructor(onConstructor_ = @Autowired)
 @Component
 @Tool(
     id = ToolCatalog.EXECUTE_COMMAND,
@@ -88,6 +91,7 @@ import java.util.Map;
         required = {"command", "description"}),
     concurrentPolicy = ConcurrentPolicy.SERIAL_MUTATION,
     maxOutput = 10_000,
+    truncationMode = OutputTruncationMode.HEAD_TAIL,
     timeout = ExecuteCommandRequest.FOREGROUND_TOOL_TIMEOUT_MILLIS)
 public class CommandToolDefinitionExecutor implements ToolExecutor {
     private final ObjectMapper objectMapper;
@@ -95,13 +99,43 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
     private final BackendProcesser background;
     private final CommandToolProperties properties;
     private final TerminalOutputBroadcaster outputBroadcaster;
+    private final Tokenizer tokenizer;
+
+    /**
+     * 生产装配：注入终端安全策略、后台任务服务、流式输出广播器与 token 估算器。
+     */
+    @Autowired
+    public CommandToolDefinitionExecutor(ObjectMapper objectMapper,
+                                         TerminalSecurityPolicy security,
+                                         BackendProcesser background,
+                                         CommandToolProperties properties,
+                                         TerminalOutputBroadcaster outputBroadcaster,
+                                         Tokenizer tokenizer) {
+        this.objectMapper = objectMapper;
+        this.security = security;
+        this.background = background;
+        this.properties = properties;
+        this.outputBroadcaster = outputBroadcaster;
+        this.tokenizer = tokenizer == null ? new DefaultTokenizer() : tokenizer;
+    }
+
+    /**
+     * 兼容历史构造签名：未传 {@link Tokenizer} 时使用默认估算器。
+     */
+    public CommandToolDefinitionExecutor(ObjectMapper objectMapper,
+                                         TerminalSecurityPolicy security,
+                                         BackendProcesser background,
+                                         CommandToolProperties properties,
+                                         TerminalOutputBroadcaster outputBroadcaster) {
+        this(objectMapper, security, background, properties, outputBroadcaster, new DefaultTokenizer());
+    }
 
     /**
      * 只装配 JSON 映射：没有安全检查、没有后台服务，用于本地覆盖与 schema 契约测试。
-     * 生产装配走 {@link #CommandToolDefinitionExecutor(ObjectMapper, TerminalSecurityPolicy, BackendProcesser, CommandToolProperties, TerminalOutputBroadcaster)}。
+     * 生产装配走 {@link #CommandToolDefinitionExecutor(ObjectMapper, TerminalSecurityPolicy, BackendProcesser, CommandToolProperties, TerminalOutputBroadcaster, Tokenizer)}。
      */
     public CommandToolDefinitionExecutor(ObjectMapper mapper) {
-        this(mapper, null, null, new CommandToolProperties(), null);
+        this(mapper, null, null, new CommandToolProperties(), null, new DefaultTokenizer());
     }
 
     @Override
@@ -140,7 +174,8 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
                 throwIf(executionId == null || executionId <= 0, "后台任务缺少有效执行标识");
                 throwIf(sessionId == null, "后台任务缺少会话身份");
                 CommandRequest command = commandRequest(request, shellType, workspace,
-                        properties.getBackgroundTimeout(), toolExecution.getToolDefinition().maxOutput());
+                        properties.getBackgroundTimeout(), Task.MAX_OUTPUT,
+                        TerminalOutputFormatter.TERMINAL_RETENTION);
                 Long taskId = background.submit(new BackendProcesser.Submission(sessionId, turnId, executionId,
                         request.getDescription(), workspace, command));
                 // 模型显式声明了 timeout 但走了后台：后台时限是进程寿命口径，与工具调用时限无关，
@@ -155,7 +190,8 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
             }
             return process(commandRequest(request, shellType, workspace,
                     effectiveTimeout(request, toolExecution.getToolDefinition().timeout()),
-                    toolExecution.getToolDefinition().maxOutput()), request, workspace, toolExecution);
+                    TerminalOutputFormatter.captureCharLimit(toolExecution.getToolDefinition().maxOutput()),
+                    TerminalOutputFormatter.TERMINAL_RETENTION), request, workspace, toolExecution);
 
         } catch (InterruptedException e) {
             // 打断来自框架的停止执行（或工具超时后的 future.cancel）：进程已由 ProcessCoordinator
@@ -181,16 +217,18 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
      * @param workspace 目标工作空间
      * @param timeout   本次执行的时限
      * @param maxOutput 本次保留的输出字符预算
+     * @param retention 超限时在进程层的保留策略
      * @return 交给 {@link WorkspaceCommands#execute} 的命令请求
      */
     private CommandRequest commandRequest(ExecuteCommandRequest request, ShellType shell, Workspace workspace,
-                                          Duration timeout, long maxOutput) {
+                                          Duration timeout, long maxOutput, OutputRetention retention) {
         return CommandRequest.builder(request.getCommand())
                 .shell(shell)
                 .workDir(workspace.workDir())
                 .charset(workspace.runtimeEnvironment().charset())
                 .timeout(timeout)
                 .maxOutputChars(maxOutput)
+                .outputRetention(retention)
                 .build();
     }
 
@@ -261,39 +299,48 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
             if (sink != null) sink.close();
         }
 
+        ToolDefinition<?> definition = toolExecution.getToolDefinition();
+        int maxOutputTokens = Math.max(1, definition.maxOutput());
+        OutputTruncation truncation = definition.outputTruncation();
+
         if (result.timedOut()) {
             // 超时不是「跑完了」：不给 commandOutput，前端不会把缺失的退出码误读成 0。
-            // 已捕获的输出必须带回：超时现场就那几行，丢了模型就只能盲猜。
-            StringBuilder receipt = new StringBuilder("process timeout after ")
-                    .append(command.timeout().toSeconds()).append('s')
-                    .append(timeoutOrigin(request, command.timeout()));
-            if (!result.output().isBlank()) {
-                receipt.append('\n').append(result.output());
-                if (result.truncated()) receipt.append("\n[OUTPUT_TRUNCATED] 输出已按预算截断");
+            // 已捕获的输出必须带回：超时现场多在结尾，按首尾保留能兼顾启动上下文与卡死现场。
+            String header = "process timeout after "
+                    + command.timeout().toSeconds() + 's'
+                    + timeoutOrigin(request, command.timeout());
+            String footer = "\n未达上限可传更小的 timeout；超过上限请改用 background=true 并用 manage_command 取结果";
+            StringBuilder receipt = new StringBuilder(header);
+            if (result.output() != null && !result.output().isBlank()) {
+                int overheadTokens = tokenizer.countText(header + "\n" + footer) + 4;
+                TerminalOutputFormatter.FormattedTerminalOutput formatted = TerminalOutputFormatter.truncateBody(
+                        tokenizer, result.output(), result.truncated(), maxOutputTokens - overheadTokens, truncation);
+                receipt.append('\n').append(formatted.text());
             }
-            receipt.append("\n未达上限可传更小的 timeout；超过上限请改用 background=true 并用 manage_command 取结果");
+            receipt.append(footer);
             return ToolExecuteResult.err(receipt.toString(), ToolResultType.NORMAL, buildMetadata(request));
         }
 
-        String processResult = result.truncated()
-                ? result.output()
-                : result.output() + "Exiting code :" + result.exitCode();
-        if (result.truncated()) {
-            processResult += String.format("""
-                    [OUTPUT_TRUNCATED] 命令输出超过 %s token 的系统预算，已自动截断。
-                    请改用更精确的命令；
-                    """, command.maxOutputChars()
-            );
-        }
+        String rawOutput = result.output() == null ? "" : result.output();
+        String exitCodeLine = "Exiting code :" + result.exitCode();
+        int exitOverheadTokens = tokenizer.countText("\n" + exitCodeLine) + 2;
+        TerminalOutputFormatter.FormattedTerminalOutput formatted = TerminalOutputFormatter.truncateBody(
+                tokenizer, rawOutput, result.truncated(), maxOutputTokens - exitOverheadTokens, truncation);
+        String body = formatted.text();
+        String processResult = body.isEmpty()
+                ? exitCodeLine
+                : (body.endsWith("\n") ? body + exitCodeLine : body + "\n" + exitCodeLine);
+
         // 退出码与截断标记只走工具元数据通道：输出文本是给模型读的，改成 JSON 会让换行变成转义序
         // 列，反而更难读；而退出码到不了前端（ToolExecuteResult.exitCode 只停在框架层）。
-        Map<String, Object> metadata = buildMetadata(request, result.exitCode(), result.truncated());
+        Map<String, Object> metadata = buildMetadata(request, result.exitCode(), formatted.truncated());
         return result.exitCode() == 0
                 ? ToolExecuteResult.builder()
                         .code(1)
                         .exitCode(result.exitCode())
                         .toolResultType(ToolResultType.NORMAL)
                         .toolOutput(processResult)
+                        .outputTruncated(formatted.truncated())
                         .toolMetaData(metadata)
                         .build()
                 : ToolExecuteResult.builder()
@@ -301,6 +348,7 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
                         .exitCode(result.exitCode())
                         .toolResultType(ToolResultType.NORMAL)
                         .toolOutput(processResult)
+                        .outputTruncated(formatted.truncated())
                         .toolMetaData(metadata)
                         .build();
     }

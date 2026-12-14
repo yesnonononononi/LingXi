@@ -4,19 +4,19 @@ import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.anno.Tool;
 import com.summit.core.anno.type.*;
-import com.summit.core.tool.ConcurrentPolicy;
-import com.summit.core.tool.ToolExecuteResult;
-import com.summit.core.tool.ToolExecution;
-import com.summit.core.tool.ToolExecutor;
+import com.summit.core.compact.Tokenizer;
+import com.summit.core.tool.*;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.task.application.vo.TaskVO;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
-import lombok.RequiredArgsConstructor;
+import com.summit.dp.workflow.infrastructure.tools.terminal.output.TerminalOutputFormatter;
+import com.summit.runtime.conversation.DefaultTokenizer;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /** 查询与停止始终使用发起工具调用的会话身份。 */
-@RequiredArgsConstructor
 @Component
 @Tool(
     id = ToolCatalog.MANAGE_COMMAND,
@@ -35,10 +35,28 @@ import org.springframework.stereotype.Component;
         required = {"action"}),
     concurrentPolicy = ConcurrentPolicy.SERIAL_MUTATION,
     maxOutput = 55_000,
+    truncationMode = OutputTruncationMode.HEAD_TAIL,
     timeout = 300_000L)
 public class ManageCommandToolExecutor implements ToolExecutor {
+
+    /** 给模型读取后台任务正文时的默认 token 预算，与前台命令输出预算保持一致。 */
+    private static final int BACKGROUND_OUTPUT_TOKEN_BUDGET = 10_000;
+
     private final ObjectMapper mapper;
     private final BackendProcessManager manager;
+    private final Tokenizer tokenizer;
+
+    @Autowired
+    public ManageCommandToolExecutor(ObjectMapper mapper, BackendProcessManager manager, Tokenizer tokenizer) {
+        this.mapper = mapper;
+        this.manager = manager;
+        this.tokenizer = tokenizer == null ? new DefaultTokenizer() : tokenizer;
+    }
+
+    /** 兼容未注入 {@link Tokenizer} 的测试构造方式。 */
+    public ManageCommandToolExecutor(ObjectMapper mapper, BackendProcessManager manager) {
+        this(mapper, manager, new DefaultTokenizer());
+    }
 
     @Override public boolean requiresWorkspace() { return false; }
 
@@ -59,9 +77,57 @@ public class ManageCommandToolExecutor implements ToolExecutor {
                     default -> throw new ClientException("后台任务操作只支持 list、read、snapshot 或 stop");
                 };
             }
+            if (result instanceof TaskVO view) {
+                return serializeTaskView(view, execution);
+            }
             return ToolExecuteResult.success(mapper.writeValueAsString(result));
         } catch (Exception failure) { return ToolExecuteResult.err("后台任务操作失败：" + failure.getMessage()); }
     }
+
+    private ToolExecuteResult serializeTaskView(TaskVO view, ToolExecution execution) throws Exception {
+        ToolDefinition<?> definition = execution.getToolDefinition();
+        int toolLimit = definition == null ? 55_000 : Math.max(1, definition.maxOutput());
+        OutputTruncation truncation = definition == null ? OutputTruncation.HEAD_TAIL : definition.outputTruncation();
+        int bodyBudget = Math.min(BACKGROUND_OUTPUT_TOKEN_BUDGET, toolLimit);
+
+        boolean hasOutput = view.getOutput() != null && !view.getOutput().isEmpty();
+        boolean clippedOutput = false;
+        if (hasOutput || view.isTruncated()) {
+            TerminalOutputFormatter.FormattedTerminalOutput formatted = TerminalOutputFormatter.truncateBody(
+                    tokenizer, view.getOutput(), view.isTruncated(), bodyBudget, truncation);
+            view.setOutput(formatted.text());
+            view.setTruncated(formatted.truncated());
+            clippedOutput = formatted.truncated();
+        }
+
+        String json = mapper.writeValueAsString(view);
+        // 若工具本身设置了极小 maxOutput（如测试场景），或转义字符膨胀导致 JSON 整体超限，
+        // 在此处继续收紧 output 字段而非放任外层拦截器把 JSON 截成半个对象。
+        int pass = 0;
+        while (tokenizer.countText(json) > toolLimit && hasOutput && pass < 4) {
+            int excess = tokenizer.countText(json) - toolLimit + 16;
+            int currentOutputTokens = tokenizer.countText(view.getOutput());
+            int nextBudget = Math.max(1, currentOutputTokens - excess);
+            if (nextBudget >= currentOutputTokens) {
+                nextBudget = Math.max(1, currentOutputTokens / 2);
+            }
+            TerminalOutputFormatter.FormattedTerminalOutput shrunk = TerminalOutputFormatter.truncateBody(
+                    tokenizer, view.getOutput(), true, nextBudget, truncation);
+            view.setOutput(shrunk.text());
+            view.setTruncated(true);
+            clippedOutput = true;
+            json = mapper.writeValueAsString(view);
+            pass++;
+        }
+
+        return ToolExecuteResult.builder()
+                .code(1)
+                .toolResultType(ToolResultType.NORMAL)
+                .toolOutput(json)
+                .outputTruncated(clippedOutput)
+                .build();
+    }
+
     public record Request(String action, @JsonAlias("task_id") Long taskId) { }
     private void throwIf(boolean condition, String err) { if (condition) throw new ClientException(err); }
 }

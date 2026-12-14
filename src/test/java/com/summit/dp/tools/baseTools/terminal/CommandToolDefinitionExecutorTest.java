@@ -1,19 +1,27 @@
 package com.summit.dp.tools.baseTools.terminal;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.summit.core.compact.TokenEstimator;
+import com.summit.core.conversation.message.Message;
 import com.summit.core.runtime.RuntimeEnvironment;
 import com.summit.core.runtime.workspace.*;
+import com.summit.core.tool.OutputTruncation;
+import com.summit.core.tool.OutputTruncationMode;
 import com.summit.core.tool.ToolDefinition;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
 import com.summit.dp.toolcall.domain.model.ToolCallKeys;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ExecuteCommandRequest;
+import com.summit.dp.workflow.infrastructure.tools.config.properties.CommandToolProperties;
 import com.summit.dp.workflow.infrastructure.tools.terminal.CommandToolDefinitionExecutor;
+import com.summit.dp.workflow.infrastructure.tools.terminal.output.TerminalOutputFormatter;
+import com.summit.runtime.conversation.DefaultTokenizer;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -55,7 +63,8 @@ class CommandToolDefinitionExecutorTest {
                 .workDir(".")
                 .charset(StandardCharsets.UTF_8)
                 .timeout(Duration.ofSeconds(1))
-                .maxOutputChars(100)
+                .maxOutputChars(TerminalOutputFormatter.captureCharLimit(100))
+                .outputRetention(TerminalOutputFormatter.TERMINAL_RETENTION)
                 .build());
     }
 
@@ -118,8 +127,9 @@ class CommandToolDefinitionExecutorTest {
         ToolExecuteResult result = runForeground(mockedWorkspaceReturning(0, "partial", true, false));
 
         assertEquals(true, commandOutputOf(result).get("truncated"));
-        // 输出文本形态不变：截断只追加中文提示，不改成 JSON（模型靠它读输出）。
-        assertFalse(result.getToolOutput().contains("Exiting code"), result.getToolOutput());
+        assertTrue(result.isOutputTruncated());
+        // 截断场景保留退出码与 [OUTPUT_TRUNCATED] 提示，不改成 JSON（模型靠它读输出）。
+        assertTrue(result.getToolOutput().contains("Exiting code :0"), result.getToolOutput());
         assertTrue(result.getToolOutput().contains("[OUTPUT_TRUNCATED]"), result.getToolOutput());
     }
 
@@ -273,7 +283,8 @@ class CommandToolDefinitionExecutorTest {
                 .workDir(".")
                 .charset(StandardCharsets.UTF_8)
                 .timeout(Duration.ofSeconds(1))
-                .maxOutputChars(100)
+                .maxOutputChars(TerminalOutputFormatter.captureCharLimit(100))
+                .outputRetention(TerminalOutputFormatter.TERMINAL_RETENTION)
                 .build());
     }
 
@@ -315,7 +326,8 @@ class CommandToolDefinitionExecutorTest {
                 .workDir(".")
                 .charset(StandardCharsets.UTF_8)
                 .timeout(Duration.ofSeconds(ExecuteCommandRequest.FOREGROUND_TIMEOUT_SECONDS))
-                .maxOutputChars(100)
+                .maxOutputChars(TerminalOutputFormatter.captureCharLimit(100))
+                .outputRetention(TerminalOutputFormatter.TERMINAL_RETENTION)
                 .build());
     }
 
@@ -346,6 +358,98 @@ class CommandToolDefinitionExecutorTest {
         assertTrue(Thread.currentThread().isInterrupted(), "打断标记必须保留，否则上层看不到取消");
         Thread.interrupted();
         assertEquals("command interrupted before it completed", result.getToolOutput());
+    }
+
+    @Test
+    void oversizedOutputRetainsTwentyPercentHeadAndEightyPercentTailWithinTokenBudget() throws Exception {
+        DefaultTokenizer charTokenizer = new DefaultTokenizer(charCountEstimator());
+        CommandToolDefinitionExecutor custom = new CommandToolDefinitionExecutor(
+                new ObjectMapper(), null, null, new CommandToolProperties(), null, charTokenizer);
+
+        StringBuilder logLines = new StringBuilder();
+        for (int i = 1; i <= 40; i++) {
+            logLines.append(String.format("line-%02d: ", i)).append("x".repeat(40)).append('\n');
+        }
+        Workspace workspace = mockedWorkspaceReturning(0, logLines.toString(), false, false);
+        ToolDefinition<?> definition = ToolDefinition.builder().id("execute_command").name("execute_command")
+                .timeout(6_000L).maxOutput(500).outputTruncation(OutputTruncation.HEAD_TAIL).executor(custom).build();
+
+        ToolExecuteResult result = custom.execute(ToolExecution.builder().id("call").executionId("1")
+                .toolDefinition(definition).workspace(workspace).attributes(Map.of()).eventMetaData(Map.of())
+                .args("{\"command\":\"mvn test\",\"description\":\"跑测试\"}").build());
+
+        assertTrue(result.isSuccess());
+        assertTrue(result.isOutputTruncated());
+        assertEquals(true, commandOutputOf(result).get("truncated"));
+        String out = result.getToolOutput();
+        assertTrue(charTokenizer.countText(out) <= 500, "总输出必须严控在 maxOutput token 内: " + charTokenizer.countText(out));
+        assertTrue(out.startsWith("line-01:"), out);
+        assertTrue(out.contains("[OUTPUT_TRUNCATED:"), out);
+        assertTrue(out.contains("line-40:"), out);
+        assertTrue(out.endsWith("Exiting code :0"), out);
+
+        int markerStart = out.indexOf("\n...[OUTPUT_TRUNCATED:");
+        int markerEnd = out.indexOf("]...\n", markerStart) + 5;
+        String keptHead = out.substring(0, markerStart);
+        String keptTail = out.substring(markerEnd);
+        assertTrue(keptTail.length() > keptHead.length() * 2,
+                "尾部 80% 应显著长于首部 20%: head=" + keptHead.length() + ", tail=" + keptTail.length());
+    }
+
+    @Test
+    void timeoutReceiptTruncatesCapturedOutputByHeadTailWithinTokenBudget() throws Exception {
+        DefaultTokenizer charTokenizer = new DefaultTokenizer(charCountEstimator());
+        CommandToolDefinitionExecutor custom = new CommandToolDefinitionExecutor(
+                new ObjectMapper(), null, null, new CommandToolProperties(), null, charTokenizer);
+
+        String captured = "BOOT_LINE\n" + "M".repeat(2000) + "\nSTUCK_HERE";
+        Workspace workspace = mockedWorkspaceReturning(-1, captured, false, true);
+        ToolDefinition<?> definition = ToolDefinition.builder().id("execute_command").name("execute_command")
+                .timeout(ExecuteCommandRequest.FOREGROUND_TOOL_TIMEOUT_MILLIS)
+                .maxOutput(450).outputTruncation(OutputTruncation.HEAD_TAIL).executor(custom).build();
+
+        ToolExecuteResult result = custom.execute(ToolExecution.builder().id("call").executionId("1")
+                .toolDefinition(definition).workspace(workspace).attributes(Map.of()).eventMetaData(Map.of())
+                .args("{\"command\":\"long job\",\"description\":\"超时\"}").build());
+
+        assertFalse(result.isSuccess());
+        String out = result.getToolOutput();
+        assertTrue(charTokenizer.countText(out) <= 450, "超时回执也必须遵守 maxOutput 预算: " + charTokenizer.countText(out));
+        assertTrue(out.contains("BOOT_LINE"), out);
+        assertTrue(out.contains("STUCK_HERE"), out);
+        assertTrue(out.contains("[OUTPUT_TRUNCATED:"), out);
+        assertTrue(out.contains("manage_command"), out);
+    }
+
+    @Test
+    void outputOverTenThousandCharsButUnderTenThousandTokensIsNotTruncated() throws Exception {
+        String twelveThousandChars = "a".repeat(12_000);
+        Workspace workspace = mockedWorkspaceReturning(0, twelveThousandChars, false, false);
+        ToolDefinition<?> definition = ToolDefinition.builder().id("execute_command").name("execute_command")
+                .timeout(6_000L).maxOutput(10_000).outputTruncation(OutputTruncation.HEAD_TAIL).executor(executor).build();
+
+        ToolExecuteResult result = executor.execute(ToolExecution.builder().id("call").executionId("1")
+                .toolDefinition(definition).workspace(workspace).attributes(Map.of()).eventMetaData(Map.of())
+                .args("{\"command\":\"echo big\",\"description\":\"验证 token 口径\"}").build());
+
+        assertTrue(result.isSuccess());
+        assertFalse(result.isOutputTruncated());
+        assertEquals(false, commandOutputOf(result).get("truncated"));
+        assertTrue(result.getToolOutput().startsWith(twelveThousandChars));
+    }
+
+    private static TokenEstimator charCountEstimator() {
+        return new TokenEstimator() {
+            @Override
+            public int estimateText(String text) {
+                return text == null ? 0 : text.length();
+            }
+
+            @Override
+            public int estimateMessages(List<Message> messages) {
+                return 0;
+            }
+        };
     }
 
     private ToolExecution execution(String command, String description, Workspace workspace) {

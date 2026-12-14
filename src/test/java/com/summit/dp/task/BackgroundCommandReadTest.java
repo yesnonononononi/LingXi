@@ -2,10 +2,15 @@ package com.summit.dp.task;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.summit.core.compact.TokenEstimator;
+import com.summit.core.conversation.message.Message;
 import com.summit.core.runtime.CommandHandler;
 import com.summit.core.runtime.workspace.WorkspaceCommands.CommandResult;
+import com.summit.core.tool.OutputTruncation;
+import com.summit.core.tool.ToolDefinition;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
+import com.summit.runtime.conversation.DefaultTokenizer;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.task.api.controller.BackgroundTaskController;
@@ -19,6 +24,7 @@ import com.summit.dp.workflow.infrastructure.tools.terminal.backend.*;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -150,6 +156,54 @@ class BackgroundCommandReadTest {
         JsonNode schema = json.readTree(AnnotatedToolTestDefinitions.create(ManageCommandToolExecutor.class, new ManageCommandToolExecutor(json, controlled)).parametersJsonSchema());
         assertTrue(schema.path("properties").path("action").path("enum").toString().contains("snapshot"));
         assertTrue(schema.path("properties").path("taskId").path("description").asText().contains("snapshot"));
+    }
+
+    @Test void manageCommandReadTruncatesLargeOutputByHeadTailAndPreservesValidJson() throws Exception {
+        DefaultTokenizer charTokenizer = new DefaultTokenizer(new TokenEstimator() {
+            @Override public int estimateText(String text) { return text == null ? 0 : text.length(); }
+            @Override public int estimateMessages(List<Message> messages) { return 0; }
+        });
+        BackendProcessManager controlled = mock(BackendProcessManager.class);
+        String largeOutput = "BG_HEAD\n" + "x".repeat(25_000) + "\nBG_TAIL";
+        when(controlled.read(10L, 301L, true)).thenReturn(TaskVO.builder()
+                .id(301L).sessionId(10L).turnId(20L).status("SUCCESS")
+                .output(largeOutput).exitCode(0).truncated(false).build());
+        when(controlled.read(10L, 302L, false)).thenReturn(TaskVO.builder()
+                .id(302L).sessionId(10L).turnId(20L).status("RUNNING")
+                .output("SMALL_HEAD\n" + "y".repeat(600) + "\nSMALL_TAIL").truncated(false).build());
+
+        ManageCommandToolExecutor tool = new ManageCommandToolExecutor(json, controlled, charTokenizer);
+        ToolDefinition<?> defaultDef = AnnotatedToolTestDefinitions.create(ManageCommandToolExecutor.class, tool);
+        ToolExecuteResult largeResult = tool.execute(ToolExecution.builder()
+                .toolDefinition(defaultDef)
+                .attributes(Map.of(ExecutionAttributes.SESSION_ID, 10L))
+                .args("{\"action\":\"read\",\"taskId\":\"301\"}").build());
+
+        assertTrue(largeResult.isSuccess(), largeResult.getToolOutput());
+        assertTrue(largeResult.isOutputTruncated());
+        assertTrue(charTokenizer.countText(largeResult.getToolOutput()) <= 55_000);
+        JsonNode largeNode = json.readTree(largeResult.getToolOutput());
+        assertTrue(largeNode.path("truncated").asBoolean());
+        String clippedText = largeNode.path("output").asText();
+        assertTrue(clippedText.startsWith("BG_HEAD\n"), clippedText);
+        assertTrue(clippedText.endsWith("\nBG_TAIL"), clippedText);
+        assertTrue(clippedText.contains("[OUTPUT_TRUNCATED:"), clippedText);
+
+        // 极小工具预算下也必须通过收紧 output 字段保证返回合法可解析 JSON。
+        ToolDefinition<?> tinyDef = ToolDefinition.builder()
+                .id("manage_command").name("manage_command").executor(tool)
+                .timeout(300_000L).maxOutput(420).outputTruncation(OutputTruncation.HEAD_TAIL).build();
+        ToolExecuteResult tinyResult = tool.execute(ToolExecution.builder()
+                .toolDefinition(tinyDef)
+                .attributes(Map.of(ExecutionAttributes.SESSION_ID, 10L))
+                .args("{\"action\":\"snapshot\",\"taskId\":\"302\"}").build());
+
+        assertTrue(tinyResult.isSuccess(), tinyResult.getToolOutput());
+        assertTrue(charTokenizer.countText(tinyResult.getToolOutput()) <= 420);
+        JsonNode tinyNode = json.readTree(tinyResult.getToolOutput());
+        assertTrue(tinyNode.path("truncated").asBoolean());
+        assertTrue(tinyNode.path("output").asText().startsWith("SMALL_HEAD"));
+        assertTrue(tinyNode.path("output").asText().endsWith("SMALL_TAIL"));
     }
 
     @Test void httpPollingAlwaysUsesANonblockingSnapshot() {

@@ -422,6 +422,33 @@ class BackgroundCommandTest {
         assertTrue(String.join("", streamedOutput).contains("done"), "streamed=" + streamedOutput);
     }
 
+    @Test void oversizedBackgroundOutputRetainsHeadAndTailWithinCharacterLimit() throws Exception {
+        Files.writeString(temporary.resolve("BigChild.java"), """
+                public class BigChild {
+                    public static void main(String[] args) {
+                        System.out.println("BG_HEAD_START");
+                        for (int i = 0; i < 120; i++) {
+                            System.out.println("middle-line-" + i + "-" + "x".repeat(20));
+                        }
+                        System.out.print("BG_TAIL_END");
+                    }
+                }
+                """, StandardCharsets.UTF_8);
+        String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        String bigCmd = "\"" + java + "\" \"" + temporary.resolve("BigChild.java") + "\"";
+
+        Long taskId = submitter.submit(submission(bigCmd, 10L, 20L, 100L, workspace, 30, 300));
+        await(() -> repository.findById(taskId).orElseThrow().getStatus().isTerminal());
+
+        Task completed = repository.findById(taskId).orElseThrow();
+        assertEquals(TaskStatus.SUCCESS, completed.getStatus());
+        assertTrue(completed.isTruncated());
+        assertTrue(completed.getOutput().length() <= 300, "后台落库输出不得超过预算: " + completed.getOutput().length());
+        assertTrue(completed.getOutput().startsWith("BG_HEAD_START"), completed.getOutput());
+        assertTrue(completed.getOutput().endsWith("BG_TAIL_END"), completed.getOutput());
+        assertTrue(completed.getOutput().contains("[OUTPUT_TRUNCATED:"), completed.getOutput());
+    }
+
     /** 后台登记入口：命令文本 + 任务归属身份 + 执行策略。 */
     private BackendProcesser.Submission submission(String command, long sessionId, long turnId, long executionId,
                                                    Workspace workspace, long timeoutSeconds, long maxOutputChars) {

@@ -12,12 +12,14 @@ import com.summit.core.tool.ToolExecution;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.execution.ExecutionEventMetadata;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.task.domain.model.Task;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ExecuteCommandRequest;
 import com.summit.dp.workflow.infrastructure.tools.config.AnnotatedToolTestDefinitions;
 import com.summit.dp.workflow.infrastructure.tools.config.properties.CommandToolProperties;
 import com.summit.dp.workflow.infrastructure.tools.terminal.CommandToolDefinitionExecutor;
 import com.summit.dp.workflow.infrastructure.tools.terminal.backend.BackendProcesser;
 import com.summit.dp.workflow.infrastructure.tools.terminal.backend.ManageCommandToolExecutor;
+import com.summit.dp.workflow.infrastructure.tools.terminal.output.TerminalOutputFormatter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -108,14 +110,16 @@ class CommandBackgroundTimeoutTest {
                 && submission.executionId() == 100L
                 && "验证时限".equals(submission.intention())
                 && Duration.ofSeconds(expectedSeconds).equals(submission.command().timeout())
-                && submission.command().maxOutputChars() == 10000L));
+                && submission.command().maxOutputChars() == Task.MAX_OUTPUT
+                && TerminalOutputFormatter.TERMINAL_RETENTION.equals(submission.command().outputRetention())));
         verifyNoInteractions(commands);
 
         call.setArgs("{\"command\":\"echo test\",\"intention\":\"验证时限\",\"background\":false}");
         assertTrue(definition.executor().execute(call).isSuccess());
         verify(commands).execute(argThat(request -> "echo test".equals(request.command())
                 && Duration.ofSeconds(ExecuteCommandRequest.FOREGROUND_TIMEOUT_SECONDS).equals(request.timeout())
-                && request.maxOutputChars() == 10000L));
+                && request.maxOutputChars() == TerminalOutputFormatter.captureCharLimit(10_000)
+                && TerminalOutputFormatter.TERMINAL_RETENTION.equals(request.outputRetention())));
         verifyNoMoreInteractions(background);
     }
 
