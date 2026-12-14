@@ -2,29 +2,31 @@
 /**
  * Markdown 表格容器：提供右上角悬停收展按钮与可键盘聚焦的横向滚动区。
  *
- * <p>展开状态收敛在组件内部，由 {@link MarkdownContent} 以稳定的顶层块 key 挂载，
- * 从而在流式追加行、主题切换或 {@code staticBlockCache} 复用时保留用户已切换的展开态。
+ * <p>展开态是外部输入，由 {@link MarkdownContent} 按「正文里第几个表格」持有 —— 流式收尾时
+ * 正文重排会换掉表格所在顶层块的 key，组件实例被重建，状态留在组件里就会跟着丢。
  * 按钮可见性与突破列宽后的对称尺寸由外层 {@code .lx-chat-canvas} 容器查询驱动。</p>
  */
-import {computed, ref} from 'vue';
+import {computed} from 'vue';
 import {t} from '../../i18n';
 
-const expanded = ref(false);
-const toggleLabel = computed(() => expanded.value ? t('markdown.collapseTable') : t('markdown.expandTable'));
+const props = defineProps<{ expanded: boolean }>();
+const emit = defineEmits<{ toggle: [value: boolean] }>();
+
+const toggleLabel = computed(() => props.expanded ? t('markdown.collapseTable') : t('markdown.expandTable'));
 </script>
 
 <template>
-  <div class="lx-md-table" :class="{ 'is-expanded': expanded }">
+  <div class="lx-md-table" :class="{ 'is-expanded': props.expanded }">
     <button
       type="button"
       class="lx-md-table__toggle"
       data-testid="markdown-table-expand-toggle"
-      :aria-expanded="expanded"
+      :aria-expanded="props.expanded"
       :aria-label="toggleLabel"
       :title="toggleLabel"
-      @click.stop="expanded = !expanded"
+      @click.stop="emit('toggle', !props.expanded)"
     >
-      <svg v-if="!expanded" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <svg v-if="!props.expanded" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M18 8l4 4-4 4M6 8l-4 4 4 4M2 12h20" />
       </svg>
       <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

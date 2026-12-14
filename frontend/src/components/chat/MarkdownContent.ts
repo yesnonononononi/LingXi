@@ -14,6 +14,7 @@ interface TopBlockMeta {
   start: number;
   end: number;
   hasMermaid: boolean;
+  hasTable: boolean;
 }
 
 interface CachedBlockVNodes {
@@ -42,13 +43,24 @@ export default defineComponent({
     let lastSyncedStreaming: boolean | undefined;
     let lastSyncedReducedMotion: boolean | undefined;
 
+    /**
+     * 表格展开态：按「正文里第几个表格」记住用户的收展选择。
+     *
+     * <p>顶层块 key 是块索引，收尾时正文一重排（段落合并、换行补齐）表格所在块就换 key，
+     * 组件实例连同它的本地状态一起被重建 —— 状态只能留在这一层，扫描文档时顺带分配序号。</p>
+     */
+    const expandedTables = new Map<number, boolean>();
+
     const parsed = computed(() => {
       const template = document.createElement('template');
       template.innerHTML = props.document.html;
       const offsets = new Map<Node, number>();
       const blockMeta = new Map<Node, TopBlockMeta>();
+      const tableOrdinals = new Map<Node, number>();
       let text = '';
       let currentHasMermaid = false;
+      let currentHasTable = false;
+      let tableCount = 0;
       const collect = (node: Node, inTextBlock = false): void => {
         if (node instanceof Element) {
           if (node.hasAttribute('data-mermaid-index')) {
@@ -56,6 +68,10 @@ export default defineComponent({
             return;
           }
           if (node.classList.contains('block-toolbar')) return;
+          if (node.localName === 'table') {
+            tableOrdinals.set(node, tableCount++);
+            currentHasTable = true;
+          }
           const nextInTextBlock = inTextBlock || INLINE_TEXT_BLOCK_TAGS.has(node.localName);
           for (let child = node.firstChild; child; child = child.nextSibling) {
             collect(child, nextInTextBlock);
@@ -77,10 +93,11 @@ export default defineComponent({
       for (let top = template.content.firstChild; top; top = top.nextSibling) {
         const start = text.length;
         currentHasMermaid = false;
+        currentHasTable = false;
         collect(top, false);
-        blockMeta.set(top, { start, end: text.length, hasMermaid: currentHasMermaid });
+        blockMeta.set(top, { start, end: text.length, hasMermaid: currentHasMermaid, hasTable: currentHasTable });
       }
-      return { template, offsets, blockMeta, text };
+      return { template, offsets, blockMeta, tableOrdinals, text };
     });
 
     const scheduleCleanup = (): void => {
@@ -119,7 +136,7 @@ export default defineComponent({
         scheduleCleanup();
       }
       // 只把净化后的 HTML 转成节点，Vue 才能在流式追加时保留已有图表实例和 SVG。
-      const { template, offsets, blockMeta } = currentParsed;
+      const { template, offsets, blockMeta, tableOrdinals } = currentParsed;
       const toNodes = (node: Node, key: string): VNodeChild[] => {
         if (node.nodeType === Node.TEXT_NODE) {
           const text = node.textContent || '';
@@ -162,7 +179,16 @@ export default defineComponent({
         const attributes = Object.fromEntries([...node.attributes].map(attr => [attr.name, attr.value]));
         const children = [...node.childNodes].flatMap((child, i) => toNodes(child, `${key}-${i}`));
         if (node.localName === 'table') {
-          return [h(MarkdownTable, { key }, { default: () => [h('table', attributes, children)] })];
+          const ordinal = tableOrdinals.get(node) ?? 0;
+          return [h(MarkdownTable, {
+            key,
+            expanded: expandedTables.get(ordinal) ?? false,
+            // 用户切一次收展就重渲染一遍：展开态是 MarkdownTable 的外部输入，不走组件内 ref。
+            onToggle: (value: boolean) => {
+              expandedTables.set(ordinal, value);
+              revision.value++;
+            },
+          }, { default: () => [h('table', attributes, children)] })];
         }
         return [h(node.localName, { ...attributes, key }, children)];
       };
@@ -180,8 +206,9 @@ export default defineComponent({
           meta.end > meta.start &&
           reveal.ranges.some(range => range.start < meta.end && range.end > meta.start)
         );
-        // 已定型且不含动态图表的顶层块直接复用 VNode，让 Vue patch 在顶层短路。
-        if (!hasReveal && !meta?.hasMermaid) {
+        // 已定型、且不含图表或表格的顶层块直接复用 VNode，让 Vue patch 在顶层短路。
+        // 表格块必须重新走进 toNodes：展开态在 vnode props 上，复用旧 vnode 会让它永远停在旧值。
+        if (!hasReveal && !meta?.hasMermaid && !meta?.hasTable) {
           const html = node.outerHTML;
           const cached = staticBlockCache[index];
           if (cached && cached.html === html && cached.isDark === dark) {
