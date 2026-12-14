@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
 import {execFile, spawn} from 'node:child_process';
+import {generateKeyPairSync} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 
@@ -55,21 +56,43 @@ child.once('exit', (code, signal) => {
   failure = new Error(`后端验证进程已退出: code=${code}, signal=${signal}`);
 });
 
+/**
+ * 用自持 Ed25519 密钥 + 一次性接入码登记本设备，换一张访问令牌。
+ *
+ * <p>鉴权改造后不再下发 desktop-token：服务器只存公钥，客户端每次自己生成身份。
+ * 接入码还没落盘时返回空串，由外层重试。</p>
+ */
+async function pairDevice(port, state) {
+  const codeFile = path.join(state, '.lingxi', 'remote', 'bootstrap-code');
+  if (!fs.existsSync(codeFile)) return '';
+  const code = fs.readFileSync(codeFile, 'utf8').trim();
+  if (!code) return '';
+  const publicKey = generateKeyPairSync('ed25519').publicKey
+      .export({type: 'spki', format: 'der'}).toString('base64');
+  const response = await fetch(`http://127.0.0.1:${port}/remote/bootstrap`, {
+    method: 'POST',
+    headers: {'content-type': 'application/json'},
+    body: JSON.stringify({code, deviceName: 'startup-check', kind: 'DESKTOP', publicKey}),
+    signal: AbortSignal.timeout(2000),
+  });
+  const body = await response.json();
+  return response.ok && body.code === 1 ? (body.data?.token ?? '') : '';
+}
+
 try {
   const deadline = Date.now() + timeout;
   let ready = false;
+  let token = '';
   while (Date.now() < deadline) {
     if (failure) throw failure;
     // 端口与 Started 日志可能先于启动任务完成，必须等 Spring 就绪并验证真实业务接口。
     if (/ReadinessState.*ACCEPTING_TRAFFIC/.test(tail)) {
       try {
-        // 接入层默认开启，业务接口一律要凭证；本机桌面端启动时已把 token 落到 state 目录，
-        // 带上它请求顺带验证「凭证发布 + 鉴权解析」在打包产物里同样成立。
-        const tokenFile = path.join(state, '.lingxi', 'remote', 'desktop-token');
-        const token = fs.existsSync(tokenFile) ? fs.readFileSync(tokenFile, 'utf8').trim() : '';
-        const headers = token ? {authorization: `Bearer ${token}`} : {};
+        // 业务接口一律要凭证；本机回环也不再豁免。带上真令牌请求，顺带验证
+        // 「接入码发布 + 设备登记 + 令牌签发 + 鉴权解析」在打包产物里同样成立。
+        if (!token) token = await pairDevice(port, state);
         const response = await fetch(`http://127.0.0.1:${port}/config/current`,
-            {headers, signal: AbortSignal.timeout(2000)});
+            {headers: token ? {authorization: `Bearer ${token}`} : {}, signal: AbortSignal.timeout(2000)});
         const body = await response.json();
         if (response.ok && body.code === 1 && Object.hasOwn(body, 'data')) { ready = true; break; }
       } catch { /* 等待业务接口就绪。 */ }
