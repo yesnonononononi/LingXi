@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import {computed, ref, watch} from 'vue';
 import LxModal from '../common/LxModal.vue';
-import type {WorkspaceRequest} from '../../types/chat';
+import type {WorkspaceBrowseVO, WorkspaceRequest} from '../../types/chat';
 import {extractLastSegment} from '../../utils/path';
 import {isElectron, openDirectoryPicker} from '../../utils/platform';
+import {isLocalBackend} from '../../utils/apiConfig';
+import {isOk} from '../../utils/api';
+import {resolveUserFacingMessage} from '../../services/interceptor';
+import {WorkspaceAPI} from '../../services/workspace';
 import {useTheme} from '../../composables/useTheme';
 import {t} from '../../i18n';
 import LxInput from '../common/LxInput.vue';
@@ -35,6 +39,28 @@ const panelClass = computed(() =>
 const pathInput = ref('');
 const errorMsg = ref('');
 const showManualInput = ref(false);
+/**
+ * 云端模式：后端不在本机，本机选择的目录它看不到，目录改由后端接口提供。
+ *
+ * <p>判据是两端机器标识相等（`isLocalBackend`），不是地址回环。</p>
+ */
+const remoteMode = ref(false);
+const browse = ref<WorkspaceBrowseVO | null>(null);
+const browseLoading = ref(false);
+const browseError = ref('');
+
+/** 浏览列表：起点列后端主目录与文件系统根，进入目录后列子目录。 */
+const remoteItems = computed(() => {
+  const view = browse.value;
+  if (!view) return [];
+  if (!view.path) {
+    return [
+      ...(view.home ? [{name: t('chat.workspace.backendHome'), path: view.home, hint: view.home}] : []),
+      ...(view.roots ?? []).map(root => ({name: root, path: root, hint: ''})),
+    ];
+  }
+  return (view.entries ?? []).map(entry => ({name: entry.name, path: entry.path, hint: ''}));
+});
 
 const detectedProjectName = computed(() => {
   const trimmed = pathInput.value.trim();
@@ -91,9 +117,60 @@ watch(
     pathInput.value = '';
     errorMsg.value = '';
     showManualInput.value = false;
+    browse.value = null;
+    browseError.value = '';
+    void initMode();
   },
   { immediate: true }
 );
+
+/** 打开时判定一次本机/云端：本机走原生目录框，云端走后端目录浏览。 */
+async function initMode(): Promise<void> {
+  remoteMode.value = !(await isLocalBackend());
+  if (remoteMode.value) {
+    await browseTo(null);
+  }
+}
+
+/**
+ * 浏览后端目录。
+ *
+ * @param path 目标目录；null 表示回到起点
+ */
+async function browseTo(path?: string | null): Promise<void> {
+  browseLoading.value = true;
+  browseError.value = '';
+  try {
+    const result = await WorkspaceAPI.browse(path ?? null);
+    if (!isOk(result.code) || !result.data) {
+      browseError.value = result.errMsg || t('chat.workspace.browseFailed');
+      return;
+    }
+    browse.value = result.data;
+    pathInput.value = result.data.path || '';
+  } catch (err) {
+    browseError.value = resolveUserFacingMessage(err, t('chat.workspace.browseFailed'));
+  } finally {
+    browseLoading.value = false;
+  }
+}
+
+/** 下一页：本目录可能超过单页条数，翻页后与本页合并。 */
+async function loadMore(): Promise<void> {
+  const view = browse.value;
+  if (!view?.path || browseLoading.value) return;
+  browseLoading.value = true;
+  try {
+    const result = await WorkspaceAPI.browse(view.path, view.entries.length);
+    if (isOk(result.code) && result.data) {
+      browse.value = {...result.data, entries: [...view.entries, ...result.data.entries]};
+    }
+  } catch (err) {
+    browseError.value = resolveUserFacingMessage(err, t('chat.workspace.browseFailed'));
+  } finally {
+    browseLoading.value = false;
+  }
+}
 
 const handleSave = () => {
   errorMsg.value = '';
@@ -152,8 +229,71 @@ const handleSave = () => {
         {{ errorMsg }}
       </div>
 
+      <!-- 云端模式：本机目录框在这里没用，目录必须从后端那台机器上取 -->
+      <div v-if="remoteMode" class="space-y-2">
+        <p class="text-xs leading-relaxed" :class="isDark ? 'text-lx-muted' : 'text-lx-tertiary'">
+          {{ t('chat.workspace.remoteHint') }}
+        </p>
+        <div
+          class="rounded-2xl border overflow-hidden"
+          :class="isDark ? 'bg-lx-canvas/60 border-lx-border-subtle' : 'bg-lx-canvas-subtle border-lx-border'"
+        >
+          <div
+            class="flex items-center gap-2 px-3 py-2 border-b text-xs"
+            :class="isDark ? 'border-lx-border-subtle' : 'border-lx-border'"
+          >
+            <button
+              type="button"
+              class="px-2 py-1 rounded-lg border transition cursor-pointer disabled:opacity-30 disabled:pointer-events-none"
+              :class="isDark
+                ? 'border-lx-border-subtle text-lx-tertiary hover:text-lx-primary'
+                : 'border-lx-border-strong text-lx-secondary hover:text-lx-primary'"
+              :disabled="!browse?.path"
+              @click="browseTo(browse?.parent)"
+            >
+              {{ t('chat.workspace.upOneLevel') }}
+            </button>
+            <span class="truncate font-mono" :title="browse?.path || ''">
+              {{ browse?.path || t('chat.workspace.backendRoots') }}
+            </span>
+          </div>
+          <div class="max-h-56 overflow-auto">
+            <div v-if="browseLoading" class="px-3 py-4 text-xs text-lx-muted">
+              {{ t('chat.workspace.browseLoading') }}
+            </div>
+            <div v-else-if="browseError" class="px-3 py-4 text-xs text-lx-danger">{{ browseError }}</div>
+            <template v-else>
+              <button
+                v-for="item in remoteItems"
+                :key="item.path"
+                type="button"
+                class="w-full flex items-center gap-2 px-3 py-1.5 text-left text-xs transition cursor-pointer hover:bg-lx-surface-hover"
+                @click="browseTo(item.path)"
+              >
+                <svg class="w-3.5 h-3.5 shrink-0 text-lx-faint" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+                </svg>
+                <span class="truncate" :class="isDark ? 'text-lx-primary-soft' : 'text-lx-secondary'">{{ item.name }}</span>
+                <span v-if="item.hint" class="ml-auto truncate font-mono text-lx-faint">{{ item.hint }}</span>
+              </button>
+              <button
+                v-if="browse?.hasMore"
+                type="button"
+                class="w-full px-3 py-1.5 text-xs text-lx-tertiary hover:text-lx-primary transition cursor-pointer"
+                @click="loadMore"
+              >
+                {{ t('chat.workspace.loadMore') }}
+              </button>
+            </template>
+          </div>
+        </div>
+        <p v-if="pathInput" class="text-xs font-mono truncate text-lx-tertiary" :title="pathInput">
+          {{ t('chat.workspace.currentSelection') }}: {{ pathInput }}
+        </p>
+      </div>
+
       <!-- 交互主区：未选择目录时的大选择卡片 -->
-      <div v-if="!pathInput">
+      <div v-else-if="!pathInput">
         <button
           type="button"
           @click="pickFolder"

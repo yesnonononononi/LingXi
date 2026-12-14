@@ -2,9 +2,11 @@ package com.summit.dp.workspace.api.controller;
 
 import com.summit.ddd.application.vo.PageResult;
 import com.summit.ddd.application.vo.Result;
+import com.summit.dp.shared.vo.WorkspaceBrowseVO;
 import com.summit.dp.shared.vo.WorkspaceVO;
 import com.summit.dp.workspace.api.dto.WorkspaceRequest;
 import com.summit.dp.workspace.application.command.WorkspaceCommand;
+import com.summit.dp.workspace.application.service.WorkspaceDirectoryBrowser;
 import com.summit.dp.workspace.application.service.WorkspaceService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -18,6 +20,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class WorkspaceController {
     private final WorkspaceService workspaceService;
+    private final WorkspaceDirectoryBrowser directoryBrowser;
 
     @Operation(summary = "分页列表")
     @GetMapping("/list")
@@ -35,6 +38,13 @@ public class WorkspaceController {
     @GetMapping("/findByDir")
     public Result<WorkspaceVO> findByDir(@RequestParam("dir") String dir) {
         return workspaceService.findByDir(dir);
+    }
+
+    @Operation(summary = "浏览后端目录（选择器）")
+    @GetMapping("/browse")
+    public Result<WorkspaceBrowseVO> browse(@RequestParam(value = "path", required = false) String path,
+                                            @RequestParam(value = "offset", required = false) Integer offset) {
+        return directoryBrowser.browse(path, offset);
     }
 
     @Operation(summary = "新增工作空间")

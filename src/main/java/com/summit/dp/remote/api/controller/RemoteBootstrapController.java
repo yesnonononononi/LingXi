@@ -3,8 +3,8 @@ package com.summit.dp.remote.api.controller;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.remote.application.RemoteBootstrapService;
 import com.summit.dp.remote.application.RemoteChallengeService;
-import com.summit.dp.remote.application.RemoteInstance;
-import com.summit.dp.remote.application.RemoteSigningKeyStore;
+import com.summit.dp.remote.application.RemoteIdentity;
+import com.summit.dp.remote.application.RemoteIdentityService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -29,14 +29,11 @@ import java.time.Instant;
 public class RemoteBootstrapController {
 
     private final RemoteBootstrapService bootstrapService;
-    private final RemoteInstance instance;
-    private final RemoteSigningKeyStore signingKeys;
+    private final RemoteIdentityService identityService;
 
-    public RemoteBootstrapController(RemoteBootstrapService bootstrapService, RemoteInstance instance,
-                                     RemoteSigningKeyStore signingKeys) {
+    public RemoteBootstrapController(RemoteBootstrapService bootstrapService, RemoteIdentityService identityService) {
         this.bootstrapService = bootstrapService;
-        this.instance = instance;
-        this.signingKeys = signingKeys;
+        this.identityService = identityService;
     }
 
     /**
@@ -44,11 +41,15 @@ public class RemoteBootstrapController {
      *
      * <p>指纹变了就说明后端换了签署密钥或被冒充，客户端必须停下来让用户确认，
      * 而不是继续把凭证交出去。</p>
+     *
+     * <p>{@code hostId} 是另一个用途：客户端与自己的机器标识比较，相等即说明后端跑在同一台机器上，
+     * 目录选择可以直接用本地文件框。</p>
      */
     @Operation(summary = "后端身份与指纹")
     @GetMapping("/identity")
     public Result<IdentityVO> identity() {
-        return Result.success(new IdentityVO(instance.id(), signingKeys.fingerprint()));
+        RemoteIdentity current = identityService.current();
+        return Result.success(new IdentityVO(current.instanceId(), current.fingerprint(), current.hostId()));
     }
 
     /** 用一次性接入码登记本设备，并直接拿到第一张令牌。 */
@@ -82,8 +83,9 @@ public class RemoteBootstrapController {
      *
      * @param instanceId  实例标识；客户端按它归档凭证
      * @param fingerprint 签署密钥指纹；客户端记入类似 known_hosts 的记录
+     * @param hostId      后端所在机器的标识（{@code null} 表示取不到）；与客户端自己的机器标识相等即同机
      */
-    public record IdentityVO(String instanceId, String fingerprint) {
+    public record IdentityVO(String instanceId, String fingerprint, String hostId) {
     }
 
     /**

@@ -3,6 +3,7 @@ package com.summit.dp.workspace.infrastructure.repository;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.summit.ddd.infrastructure.repository.json.AbstractJsonRepository;
+import com.summit.dp.workspace.application.policy.WorkspaceDirResolver;
 import com.summit.dp.workspace.domain.model.Workspace;
 import com.summit.dp.workspace.domain.repository.WorkspaceRepository;
 import com.summit.dp.workspace.infrastructure.persistence.po.WorkspacePO;
@@ -68,9 +69,14 @@ public class WorkspaceRepositoryImpl extends AbstractJsonRepository<Workspace, W
 
     @Override
     public Workspace findByHostDir(String hostDir) {
-        if (hostDir == null) return null;
+        if (hostDir == null) {
+            return null;
+        }
+        // 按归一化后的路径比较：大小写（Windows 忽略）、`..`、尾部分隔符不应把同一目录拆成两条。
+        // 历史记录存的是用户原始输入，未必是 realPath，所以这里只做纯字符串层面的归一化。
+        Path requested = WorkspaceDirResolver.normalize(hostDir);
         return store.access(false, records -> records.stream()
-                        .filter(po -> hostDir.equals(po.getHostDir()))
+                        .filter(po -> WorkspaceDirResolver.samePath(requested, po.getHostDir()))
                         .max(Comparator.comparing(WorkspacePO::getId))
                         .map(this::toModel)
                         .orElse(null));

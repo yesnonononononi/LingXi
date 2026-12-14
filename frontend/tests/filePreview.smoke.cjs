@@ -4,6 +4,7 @@ const path = require('node:path');
 const http = require('node:http');
 const { app, BrowserWindow, ipcMain, nativeImage, shell } = require('electron');
 const { registerFilePreview } = require('../electron/file-preview.cjs');
+const { localHostId } = require('../electron/host-identity.cjs');
 
 const output = path.resolve(__dirname, '../node_modules/.tmp/file-preview-smoke');
 app.setPath('userData', path.join(output, 'profile'));
@@ -60,10 +61,13 @@ app.whenReady().then(async () => {
   await fs.writeFile(shotFile, shotSeed.resize({width: 1600, height: 1000}).toPNG());
   const shotHref = '/' + shotFile.replace(/\\/g, '/');
   const imageContent = `截图如下 ![首页截图](${shotHref}) 仅此一张。`;
+  // 假后端要能证明自己就在本机：文件预览靠两端机器标识相等判定同机，不看地址回环。
+  const identity = {instanceId: 'smoke-instance', fingerprint: 'smoke-fingerprint', hostId: await localHostId()};
   server = http.createServer((request, response) => {
-    const data = request.url === '/config/current' ? { type: 'LOCAL' }
-      : request.url.startsWith('/session/') ? { workspaceId: '100' }
-        : { hostDir: workspace };
+    const data = request.url === '/remote/identity' ? identity
+      : request.url === '/config/current' ? { type: 'LOCAL' }
+        : request.url.startsWith('/session/') ? { workspaceId: '100' }
+          : { hostDir: workspace };
     response.writeHead(200, { 'Content-Type': 'application/json' });
     response.end(JSON.stringify({ code: 1, data }));
   });

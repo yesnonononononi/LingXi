@@ -978,6 +978,33 @@ export interface WorkspaceRequest {
   hostDir: string;
 }
 
+/**
+ * 后端目录浏览结果 (对应后端 WorkspaceBrowseVO)。
+ *
+ * <p>只在「后端不在本机」时用：目录属于后端那台机器，客户端无法代为选择。</p>
+ */
+export interface WorkspaceBrowseVO {
+  /** 当前目录；未指定目录时为空 */
+  path?: string | null;
+  /** 上级目录；已在根或未指定目录时为空 */
+  parent?: string | null;
+  /** 文件系统根，仅未指定目录时返回 */
+  roots?: string[];
+  /** 后端用户主目录，仅未指定目录时返回 */
+  home?: string | null;
+  entries: WorkspaceBrowseEntry[];
+  total: number;
+  hasMore: boolean;
+  /** 子目录数超过单目录上限，剩余不再列出 */
+  capped: boolean;
+}
+
+/** 浏览结果里的一个子目录 */
+export interface WorkspaceBrowseEntry {
+  name: string;
+  path: string;
+}
+
 /** 后端通用分页结构 (com.summit.ddd.application.vo.PageResult) */
 export interface PageResult<T> {
   current: number;

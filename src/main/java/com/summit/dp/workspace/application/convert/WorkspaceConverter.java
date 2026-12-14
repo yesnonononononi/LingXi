@@ -58,6 +58,8 @@ public class WorkspaceConverter {
 
     private WorkspaceSpec buildSpec(String hostDir, WorkspaceType type, AgentPermissionMode mode) {
         if (hostDir == null || hostDir.isBlank()) throw new ClientException("工作空间缺少宿主目录，请重新配置工作空间");
+        // 新建的工作间由 WorkspaceDirResolver 落绝对路径；保留 toAbsolutePath 只为了兜住历史记录里
+        // 用户手输的相对路径（当年按后端进程目录解析的语义），不要让旧数据突然变成一个不存在的相对目录。
         String workDir = Path.of(hostDir).toAbsolutePath().normalize().toString();
         WorkspaceType effective = type == null ? DEFAULT_TYPE : type;
         if (effective == WorkspaceType.SAND_BOX) {

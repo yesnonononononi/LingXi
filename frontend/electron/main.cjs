@@ -4,6 +4,7 @@ const fs = require('fs');
 const {randomUUID} = require('node:crypto');
 const backend = require('./backend.cjs');
 const { registerFilePreview } = require('./file-preview.cjs');
+const { isLocalBackend } = require('./host-identity.cjs');
 const { registerProjectPagePreview } = require('./project-page/index.cjs');
 const { registerDesignMcpBridge } = require('./design-mcp-bridge.cjs');
 const { createBrowserMcpServer } = require('./browser-mcp-server.cjs');
@@ -80,6 +81,13 @@ const closeFilePreviews = registerFilePreview({
   getWindow: () => mainWindow,
   getAuthToken: (baseUrl) => remoteIdentity.tokenFor(baseUrl),
 });
+/**
+ * 同机判据：后端与客户端是否同一台机器。
+ *
+ * <p>判据单点放在主进程，渲染层与文件预览都问它 —— 两份实现必然漂移，而这里判错的代价是
+ * 拿客户端路径去糊另一台机器的后端。</p>
+ */
+ipcMain.handle('host-identity:is-local-backend', (_event, baseUrl) => isLocalBackend(baseUrl));
 /** 插件系统级快捷键：应用失焦时也要能触发插件动作。 */
 registerPluginShortcuts({ ipcMain, app, globalShortcut, getWindow: () => mainWindow });
 

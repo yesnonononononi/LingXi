@@ -212,6 +212,13 @@ export interface ElectronAPI {
   bootstrapRemote?: (request: RemoteBootstrapRequest) => Promise<RemoteBackendEntry>;
   /** 删掉一台后端的记录与凭证。 */
   removeRemoteBackend?: (instanceId: string) => Promise<number>;
+  /**
+   * 当前后端是否运行在本机。
+   *
+   * <p>判据是两端机器标识相等，不是地址回环 —— 隧道把远端后端映射到 localhost 时，
+   * 回环判据会把客户端路径当后端路径用。</p>
+   */
+  isLocalBackend?: (baseUrl: string) => Promise<boolean>;
   previewFile?: (request: FilePreviewIpcRequest) => Promise<NativeFileResult<FilePreviewPayload>>;
   openFile?: (request: FilePreviewIpcRequest) => Promise<NativeFileResult<void>>;
   revealFile?: (request: RevealFileRequest) => Promise<NativeFileResult<void>>;

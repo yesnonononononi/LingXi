@@ -3,6 +3,7 @@ const fsp = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
+const { isLocalBackend } = require('./host-identity.cjs');
 
 const MAX_BYTES = 256 * 1024;
 const MAX_LINES = 3000;
@@ -101,7 +102,7 @@ function sanitizeAttachmentFileName(rawName, fallbackExtension = '') {
  * 每台的凭证互不通用。</p>
  */
 async function openSessionAttachment(request, getAuthToken = null, deps = {}) {
-  const base = resolveLocalBase(request?.baseUrl);
+  const base = await resolveLocalBase(request?.baseUrl);
   const sessionId = resolveId(request?.sessionId);
   const attachmentId = String(request?.attachmentId ?? '').trim().toLowerCase();
   if (!ATTACHMENT_ID_PATTERN.test(attachmentId)) {
@@ -165,12 +166,21 @@ function clearWorkspaceRootCache() {
   workspaceRoots.clear();
 }
 
-function resolveLocalBase(value) {
+/**
+ * 校验这个后端确实运行在本机。
+ *
+ * <p>预览、目录树、@ 引用都直接读宿主磁盘：后端在另一台机器时，读到的就不是它看到的那些文件。
+ * 判据是两端机器标识相等（{@link isLocalBackend}），不是地址回环 —— 隧道把远端后端映射到
+ * localhost 时，回环判据会把预览指向客户端磁盘。</p>
+ */
+async function resolveLocalBase(value) {
   const url = new URL(value || 'http://localhost:8088');
   if (!['http:', 'https:'].includes(url.protocol)
-      || !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
       || url.username || url.password || url.search || url.hash || url.pathname !== '/') {
-    throw new Error('远程服务的文件暂不支持本地预览');
+    throw new Error('无法识别的后端地址');
+  }
+  if (!(await isLocalBackend(url.origin))) {
+    throw new Error('后端不在这台机器上，暂不支持本地文件预览');
   }
   return url.origin;
 }
@@ -221,7 +231,7 @@ async function resolveWorkspaceFile(request, getAuthToken) {
 }
 
 async function resolveWorkspaceRoot(request, getAuthToken) {
-  const base = resolveLocalBase(request?.baseUrl);
+  const base = await resolveLocalBase(request?.baseUrl);
   const rawSessionId = request?.sessionId != null ? String(request.sessionId).trim() : '';
   const rawWorkspaceId = request?.workspaceId != null ? String(request.workspaceId).trim() : '';
   if (!rawSessionId && rawWorkspaceId !== '') {

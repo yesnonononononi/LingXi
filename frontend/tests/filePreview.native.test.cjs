@@ -3,7 +3,18 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
-const { resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, readImagePreview, imageMimeForPreview, readWorkspaceAttachment, readWorkspaceImage, openSessionAttachment, sanitizeAttachmentFileName, resolveLocalBase, registerFilePreview, readDesktopAuthToken, clearWorkspaceRootCache, MAX_BYTES, MENTION_ATTACHMENT_MAX_BYTES, MENTION_IMAGE_MAX_BYTES } = require('../electron/file-preview.cjs');
+const { resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, readImagePreview, imageMimeForPreview, readWorkspaceAttachment, readWorkspaceImage, openSessionAttachment, sanitizeAttachmentFileName, resolveLocalBase, registerFilePreview, clearWorkspaceRootCache, MAX_BYTES, MENTION_ATTACHMENT_MAX_BYTES, MENTION_IMAGE_MAX_BYTES } = require('../electron/file-preview.cjs');
+const { localHostId, clearBackendCache } = require('../electron/host-identity.cjs');
+
+/**
+ * 假后端的身份响应。
+ *
+ * <p>`hostId` 取本机真实值，模拟「后端就跑在这台机器上」：文件预览靠两端机器标识相等判定同机，
+ * 不是靠地址回环，所以假后端也必须答上来。</p>
+ */
+async function localIdentity() {
+  return {instanceId: 'test-instance', fingerprint: 'test-fingerprint', hostId: await localHostId()};
+}
 
 /** 工作目录有 30s 缓存，用例之间必须清掉，否则前一个用例的宿主目录会漏到下一个。 */
 function freshCache() {
@@ -165,11 +176,29 @@ test('整机放行后仍拒绝用默认程序打开可执行类文件（纵深�
   assert.equal(opened.length, 1);
 });
 
-test('远程服务、URL 凭证和额外路径不会触发本地文件读取', () => {
-  assert.equal(resolveLocalBase('http://127.0.0.1:8088'), 'http://127.0.0.1:8088');
-  for (const url of ['https://example.com', 'http://localhost:8088/proxy', 'http://user:pass@localhost:8088', 'file:///C:/']) {
-    assert.throws(() => resolveLocalBase(url));
+test('同机判据：只有后端跑在本机才允许读客户端磁盘', async t => {
+  // 地址形状不合法的输入在访问网络前就被拒
+  for (const url of ['http://localhost:8088/proxy', 'http://user:pass@localhost:8088', 'file:///C:/']) {
+    await assert.rejects(() => resolveLocalBase(url), /无法识别的后端地址/);
   }
+
+  const identity = await localIdentity();
+  let remoteHostId = identity.hostId;
+  t.mock.method(global, 'fetch', async () => ({
+    ok: true,
+    json: async () => ({ code: 1, data: { ...identity, hostId: remoteHostId } }),
+  }));
+
+  clearBackendCache();
+  if (identity.hostId) {
+    assert.equal(await resolveLocalBase('http://127.0.0.1:8088'), 'http://127.0.0.1:8088',
+      '两端机器标识相等即同机');
+  }
+
+  // 同一个地址改口说自己在另一台机器：即使是回环也必须拒，这正是旧判据漏掉的情况
+  remoteHostId = 'ffffffffffffffff';
+  clearBackendCache();
+  await assert.rejects(() => resolveLocalBase('http://127.0.0.1:8088'), /不在这台机器/);
 });
 
 test('原生接口校验会话环境，文件替换后通知刷新，关闭标签释放监听', async t => {
@@ -179,10 +208,11 @@ test('原生接口校验会话环境，文件替换后通知刷新，关闭标�
   sender.send = (channel, data) => sender.emit(channel, data);
   const handlers = new Map();
   let hostDir = root;
+  const identity = await localIdentity();
   t.mock.method(global, 'fetch', async url => ({
     ok: true,
-    json: async () => ({ code: 1, data: String(url).includes('/session/')
-      ? { workspaceId: '1234567890123456789' } : { hostDir } }),
+    json: async () => ({ code: 1, data: String(url).endsWith('/remote/identity') ? identity
+      : String(url).includes('/session/') ? { workspaceId: '1234567890123456789' } : { hostDir } }),
   }));
   const opened = [];
   const revealed = [];
@@ -539,18 +569,8 @@ test('readWorkspaceImage 校验图片白名单、空文件、10MB 上限与工�
 });
 
 test('工作区解析携带桌面 Bearer 凭证，401 时明确提示凭证失效而非服务不可用', async t => {
-  const { directory, root } = await fixture(t);
-  const fakeHome = path.join(directory, 'home');
-  assert.equal(readDesktopAuthToken(fakeHome), null, '凭证文件不存在时返回 null');
-
-  const remoteDir = path.join(fakeHome, '.lingxi', 'remote');
-  await fs.mkdir(remoteDir, { recursive: true });
-  const tokenPath = path.join(remoteDir, 'desktop-token');
-  await fs.writeFile(tokenPath, '   \n', 'utf8');
-  assert.equal(readDesktopAuthToken(fakeHome), null, '空白凭证视同未就绪');
-
-  await fs.writeFile(tokenPath, 'desktop-secret-123\n', 'utf8');
-  assert.equal(readDesktopAuthToken(fakeHome), 'desktop-secret-123');
+  const { root } = await fixture(t);
+  const identity = await localIdentity();
 
   const authHeaders = [];
   t.mock.method(global, 'fetch', async (url, options) => {
@@ -564,9 +584,10 @@ test('工作区解析携带桌面 Bearer 凭证，401 时明确提示凭证失�
       status: 200,
       json: async () => ({
         code: 1,
-        data: String(url).includes('/session/')
-          ? { workspaceId: '7' }
-          : { hostDir: root },
+        data: String(url).endsWith('/remote/identity') ? identity
+          : String(url).includes('/session/')
+            ? { workspaceId: '7' }
+            : { hostDir: root },
       }),
     };
   });

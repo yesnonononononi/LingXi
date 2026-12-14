@@ -7,6 +7,7 @@ import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.vo.WorkspaceVO;
 import com.summit.dp.workspace.application.command.WorkspaceCommand;
 import com.summit.dp.workspace.application.convert.WorkspaceConverter;
+import com.summit.dp.workspace.application.policy.WorkspaceDirResolver;
 import com.summit.dp.workspace.application.port.WorkspaceSessionPurgePort;
 import com.summit.dp.workspace.application.service.WorkspaceService;
 import com.summit.dp.workspace.domain.exception.WorkspaceNoFoundException;
@@ -38,10 +39,9 @@ public class WorkspaceServiceImpl implements WorkspaceService {
         if (command == null) {
             throw new ClientException("请求参数不能为空");
         }
-        String hostDir = trimToNull(command.hostDir());
-        if (hostDir == null) {
-            throw new ClientException("项目路径不能为空");
-        }
+        // 目录属于后端那台机器：解析、存在性校验、归一化全在服务端完成，相对路径直接拒。
+        // 少了这一道，客户端选中的本机目录会被静默登记，直到执行或预览时才炸。
+        String hostDir = WorkspaceDirResolver.resolveExisting(command.hostDir());
 
         // 工作空间只登记「目录」，运行类型不落库：它由单例设置决定，
         // 在这里写死一份只会在切换模式后变成过期快照（见 Workspace 类注释）。
@@ -153,12 +153,5 @@ public class WorkspaceServiceImpl implements WorkspaceService {
 
     private static boolean notBlank(String value) {
         return value != null && !value.isBlank();
-    }
-
-    private static String trimToNull(String value) {
-        if (value == null || value.isBlank()) {
-            return value == null ? null : value.trim();
-        }
-        return value.trim();
     }
 }

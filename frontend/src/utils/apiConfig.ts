@@ -66,6 +66,25 @@ export function resetApiBaseUrl(): void {
   localStorage.removeItem(STORAGE_KEY_API_BASE_URL);
 }
 
+/**
+ * 当前后端是否运行在本机。
+ *
+ * <p>判据在主进程：后端与客户端各自算出的机器标识相等。这里只转发，不自己拿地址猜 ——
+ * 回环地址会被隧道骗，hostname 会被改名骗，都不算证据。</p>
+ *
+ * <p>浏览器没有本机身份，一律返回 false（云端模式：目录由后端接口提供）。</p>
+ */
+export async function isLocalBackend(): Promise<boolean> {
+  if (!isDesktopApp() || typeof window.electronAPI?.isLocalBackend !== 'function') {
+    return false;
+  }
+  try {
+    return Boolean(await window.electronAPI.isLocalBackend(getApiBaseUrl()));
+  } catch {
+    return false;
+  }
+}
+
 /** 将相对路径拼接为完整 API 请求地址 */
 export function resolveApiUrl(path: string): string {
   if (!path) return '';

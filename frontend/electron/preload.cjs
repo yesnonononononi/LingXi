@@ -23,6 +23,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   bootstrapRemote: (request) => ipcRenderer.invoke('remote:bootstrap', request),
   /** 删掉一台后端的记录与凭证（后端身份变化后靠它重来）。*/
   removeRemoteBackend: (instanceId) => ipcRenderer.invoke('remote:backends-remove', instanceId),
+  /**
+   * 当前后端是否运行在本机（两端机器标识相等即同机）。
+   *
+   * <p>文件选择器、本地文件预览、工作区目录树都靠它分流：同机才读客户端磁盘。</p>
+   */
+  isLocalBackend: (baseUrl) => ipcRenderer.invoke('host-identity:is-local-backend', baseUrl),
   previewFile: (request) => ipcRenderer.invoke('file-preview:read', request),
   openFile: (request) => ipcRenderer.invoke('file-preview:open', request),
   revealFile: (request) => ipcRenderer.invoke('file-preview:reveal', request),
