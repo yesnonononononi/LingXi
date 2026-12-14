@@ -87,7 +87,10 @@ const closeFilePreviews = registerFilePreview({
  * <p>判据单点放在主进程，渲染层与文件预览都问它 —— 两份实现必然漂移，而这里判错的代价是
  * 拿客户端路径去糊另一台机器的后端。</p>
  */
-ipcMain.handle('host-identity:is-local-backend', (_event, baseUrl) => isLocalBackend(baseUrl));
+ipcMain.handle('host-identity:is-local-backend', (event, baseUrl) => {
+  if (!assertTrustedSender(event)) throw new Error('调用方不可信');
+  return isLocalBackend(baseUrl);
+});
 /** 插件系统级快捷键：应用失焦时也要能触发插件动作。 */
 registerPluginShortcuts({ ipcMain, app, globalShortcut, getWindow: () => mainWindow });
 

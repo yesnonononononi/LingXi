@@ -180,7 +180,8 @@ async function resolveLocalBase(value) {
     throw new Error('无法识别的后端地址');
   }
   if (!(await isLocalBackend(url.origin))) {
-    throw new Error('后端不在这台机器上，暂不支持本地文件预览');
+    // 两种可能都置在这里：真不在这台机器上，或者后端版本过旧没报 hostId（此时也无从证明同机）。
+    throw new Error('后端不在这台机器上（或版本过旧未提供机器标识），无法直接预览本地文件');
   }
   return url.origin;
 }

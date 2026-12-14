@@ -79,7 +79,10 @@ export async function isLocalBackend(): Promise<boolean> {
     return false;
   }
   try {
-    return Boolean(await window.electronAPI.isLocalBackend(getApiBaseUrl()));
+    // 开发态没配自定义地址时 getApiBaseUrl() 返回空串（请求走 Vite 代理）：主进程要的是真正的
+    // 后端 origin，按同一条代理规则回落到当前页面 origin。不回退的话 `new URL('')` 直接抛错，
+    // 表现就是「文件预览认为同机、新建工作区却认为云端」这种自相矛盾。
+    return Boolean(await window.electronAPI.isLocalBackend(getApiBaseUrl() || window.location.origin));
   } catch {
     return false;
   }

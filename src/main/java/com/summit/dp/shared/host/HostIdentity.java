@@ -10,7 +10,11 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * 本机身份：操作系统实例的稳定标识。
@@ -34,11 +38,28 @@ public class HostIdentity {
     /** 暴露长度：16 位十六进制足以区分机器，又不至于成为可跨站追踪的原始标识。 */
     private static final int EXPOSED_HEX_LENGTH = 16;
     /** 读取机器标识的子进程超时：系统命令偶尔会卡在注册表锁或 IO 上，不能拖住首个请求。 */
-    private static final long COMMAND_TIMEOUT_SECONDS = 5;
+    private static final long COMMAND_TIMEOUT_MILLIS = 5000;
+    /** ioreg 的取值规则，与客户端 {@code host-identity.cjs} 的正则逐字一致。 */
+    private static final Pattern MAC_PLATFORM_UUID = Pattern.compile("\"IOPlatformUUID\"\\s*=\\s*\"([^\"]+)\"");
+    /** reg query 的取值规则：键名后跟类型 `REG_SZ`，再跟真正的 GUID。 */
+    private static final Pattern MACHINE_GUID = Pattern.compile("MachineGuid\\s+REG_SZ\\s+(\\S+)");
+
+    /** 命令执行器与平台名：生产取系统真值，测试注入固定输出（其它平台的命令本机无法执行）。 */
+    private final Function<String[], String> commandRunner;
+    private final String osName;
 
     /** 三态缓存：null = 还没算过；{@link #UNKNOWN} = 算过但没有；其余为真实值。 */
     private volatile String cached;
     private static final String UNKNOWN = "";
+
+    public HostIdentity() {
+        this(HostIdentity::execute, System.getProperty("os.name", ""));
+    }
+
+    HostIdentity(Function<String[], String> commandRunner, String osName) {
+        this.commandRunner = commandRunner;
+        this.osName = osName.toLowerCase(Locale.ROOT);
+    }
 
     /**
      * 本机标识。
@@ -69,63 +90,66 @@ public class HostIdentity {
 
     /** 按平台读取原始机器标识；读不到返回 {@code null}。 */
     private String rawMachineId() {
-        String os = System.getProperty("os.name", "").toLowerCase();
-        if (os.contains("win")) {
-            return windowsMachineGuid();
+        if (osName.contains("win")) {
+            return extractWindowsGuid(commandRunner.apply(
+                    new String[]{"reg", "query", "HKLM\\SOFTWARE\\Microsoft\\Cryptography", "/v", "MachineGuid"}));
         }
-        if (os.contains("mac")) {
-            return macPlatformUuid();
+        if (osName.contains("mac")) {
+            return extractPlatformUuid(commandRunner.apply(
+                    new String[]{"ioreg", "-rd1", "-c", "IOPlatformExpertDevice"}));
         }
         return linuxMachineId();
     }
 
-    private String windowsMachineGuid() {
-        String output = run("reg", "query", "HKLM\\SOFTWARE\\Microsoft\\Cryptography", "/v", "MachineGuid");
+    /**
+     * 从 {@code reg query} 输出里取出 {@code MachineGuid}。
+     *
+     * @param output 命令输出；为 {@code null} 时返回 {@code null}
+     * @return GUID 原文；没有该键时返回 {@code null}
+     */
+    static String extractWindowsGuid(String output) {
         if (output == null) {
             return null;
         }
-        // 形如：    MachineGuid    REG_SZ    3f2504e0-4f89-11d3-9a0c-0305e82c3301
-        for (String line : output.split("\\R")) {
-            String trimmed = line.trim();
-            if (!trimmed.startsWith("MachineGuid")) {
-                continue;
-            }
-            int index = trimmed.lastIndexOf("REG_SZ");
-            if (index < 0) {
-                continue;
-            }
-            String value = trimmed.substring(index + "REG_SZ".length()).trim();
-            if (!value.isEmpty()) {
-                return value;
-            }
-        }
-        return null;
+        Matcher matcher = MACHINE_GUID.matcher(output);
+        return matcher.find() ? matcher.group(1) : null;
     }
 
-    private String macPlatformUuid() {
-        String output = run("ioreg", "-rd1", "-c", "IOPlatformExpertDevice");
+    /**
+     * 从 {@code ioreg} 输出里取出 {@code IOPlatformUUID}。
+     *
+     * <p>输出形如 {@code "IOPlatformUUID" = "9F4C8B2B-…"}：键名与取值各用一对引号。
+     * 若按键名下标取「第一个引号到第二个引号」，拿到的是键名与取值之间的 {@code " = "}，
+     * macOS 侧于是算出一个固定的假标识，与客户端永远不等 —— 不止选目录，连本地文件预览
+     * 也会被一并判成云端。故按「键 = 值」整段匹配，只取第二对引号里的内容。</p>
+     *
+     * @param output 命令输出；为 {@code null} 时返回 {@code null}
+     * @return UUID 原文；没有该键时返回 {@code null}
+     */
+    static String extractPlatformUuid(String output) {
         if (output == null) {
             return null;
         }
-        for (String line : output.split("\\R")) {
-            if (!line.contains("IOPlatformUUID")) {
-                continue;
-            }
-            int start = line.indexOf('"', line.indexOf("IOPlatformUUID"));
-            int end = start < 0 ? -1 : line.indexOf('"', start + 1);
-            if (start < 0 || end < 0) {
-                continue;
-            }
-            String value = line.substring(start + 1, end).trim();
-            if (!value.isEmpty()) {
-                return value;
-            }
+        Matcher matcher = MAC_PLATFORM_UUID.matcher(output);
+        if (!matcher.find()) {
+            return null;
         }
-        return null;
+        String value = matcher.group(1).trim();
+        return value.isEmpty() ? null : value;
     }
 
     private String linuxMachineId() {
-        for (String candidate : new String[]{"/etc/machine-id", "/var/lib/dbus/machine-id"}) {
+        return firstMachineIdFile(new String[]{"/etc/machine-id", "/var/lib/dbus/machine-id"});
+    }
+
+    /**
+     * 按候选顺序读第一个非空的机器标识文件（不同发行版二者取其一）。
+     *
+     * @param candidates 候选路径，按优先级排列
+     * @return 文件内容 {@code trim()} 后的值；全都不可读时返回 {@code null}
+     */
+    static String firstMachineIdFile(String[] candidates) {
+        for (String candidate : candidates) {
             Path path = Path.of(candidate);
             if (!Files.isRegularFile(path)) {
                 continue;
@@ -142,27 +166,60 @@ public class HostIdentity {
         return null;
     }
 
-    /** 执行一条只读系统命令并取回 stdout；失败、超时或非零退出都返回 {@code null}。 */
-    private String run(String... command) {
+    /**
+     * 执行一条只读系统命令并取回 stdout；失败、超时或非零退出都返回 {@code null}。
+     *
+     * <p>输出重定向到临时文件而不是管道：管道要有读端才能排空，超时后若还在这里
+     * {@code readAllBytes}，子进程卡住就一起卡住，超时分支永远轮不到执行。落盘后就能
+     * 专心等退出，超时才是真的超时。</p>
+     */
+    private static String execute(String[] command) {
+        return execute(command, COMMAND_TIMEOUT_MILLIS);
+    }
+
+    /**
+     * 带超时的命令执行（超时独立传入，好让超时行为本身可以被验证）。
+     *
+     * @param command       命令与参数
+     * @param timeoutMillis 等退出的时长
+     * @return stdout 全文；超时、中断、启动失败或非零退出返回 {@code null}
+     */
+    static String execute(String[] command, long timeoutMillis) {
+        Path output;
+        try {
+            output = Files.createTempFile("lingxi-host-identity", ".out");
+        } catch (IOException error) {
+            log.debug("无法创建临时文件，放弃读取机器标识: {}", error.getMessage());
+            return null;
+        }
         Process process = null;
         try {
-            process = new ProcessBuilder(command).redirectErrorStream(true).start();
-            String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-            if (!process.waitFor(COMMAND_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                process.destroyForcibly();
+            process = new ProcessBuilder(command)
+                    .redirectErrorStream(true)
+                    .redirectOutput(output.toFile())
+                    .start();
+            if (!process.waitFor(timeoutMillis, TimeUnit.MILLISECONDS)) {
                 log.debug("读取机器标识超时: {}", String.join(" ", command));
                 return null;
             }
-            return process.exitValue() == 0 ? output : null;
+            return process.exitValue() == 0 ? Files.readString(output, StandardCharsets.UTF_8) : null;
         } catch (IOException error) {
             log.debug("读取机器标识的命令不可用: {}, {}", String.join(" ", command), error.getMessage());
             return null;
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
+            log.debug("读取机器标识被中断: {}", String.join(" ", command));
             return null;
         } finally {
-            if (process != null && process.isAlive()) {
+            // 收尾两件事：超时/中断时子进程可能还活着（destroyForcibly 对已退出的进程是空操作），
+            // 输出文件也必须删。两者失败都不影响结果。
+            if (process != null) {
                 process.destroyForcibly();
+            }
+            try {
+                Files.deleteIfExists(output);
+            } catch (IOException ignored) {
+                // 临时目录不可写时删不掉：操作系统会收，这里不再纠缠
             }
         }
     }

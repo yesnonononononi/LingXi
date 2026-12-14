@@ -8,6 +8,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -56,10 +57,31 @@ public class HostDirectoryLister implements HostDirectoryPort {
         return Arrays.stream(File.listRoots()).map(File::toPath).toList();
     }
 
-    /** 后端用户主目录；取不到返回 {@code null}。 */
+    /** 后端用户主目录；缺失或不可用时返回 {@code null}。 */
     @Override
     public Path home() {
-        String home = System.getProperty("user.home", "");
-        return home.isBlank() ? null : Path.of(home);
+        return resolveHome(System.getProperty("user.home", ""));
+    }
+
+    /**
+     * 用户主目录的有效性判定：必须是绝对路径且真实存在。
+     *
+     * <p>部分容器镜像把 {@code user.home} 写成 {@code "?"} 这类不可用的值，
+     * 直接当作没有主目录 —— 起点页只列文件系统根，别让一个坏起点把「后端主目录」整块按住。</p>
+     *
+     * @param userHome {@code user.home} 原文
+     * @return 可用主目录；不可用时 {@code null}
+     */
+    static Path resolveHome(String userHome) {
+        if (userHome == null || userHome.isBlank()) {
+            return null;
+        }
+        Path path;
+        try {
+            path = Path.of(userHome);
+        } catch (InvalidPathException error) {
+            return null;
+        }
+        return path.isAbsolute() && Files.isDirectory(path) ? path : null;
     }
 }

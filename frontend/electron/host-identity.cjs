@@ -14,8 +14,15 @@ const crypto = require('crypto');
 const fs = require('fs');
 const {execFile} = require('child_process');
 
-/** 后端身份的缓存时长：机器标识不会中途变化，但换后端地址要能及时生效。 */
-const BACKEND_HOST_ID_TTL_MS = 5 * 60 * 1000;
+/**
+ * 后端身份的缓存窗口。
+ *
+ * <p>一次目录浏览会连着打十几次预览/目录树请求，同一 origin 反复问后端是浪费；
+ * 但也不能缓存太久：把本机后端停掉、再用隧道把远端映射到同一个 localhost:端口后，
+ * 缓存里那条「同机」结论就是错的，而它会让预览去读客户端磁盘。30 秒既盖住一次浏览的连击，
+ * 又把误判窗口压到很短一段。</p>
+ */
+const BACKEND_HOST_ID_TTL_MS = 30 * 1000;
 /** 与后端一致：只暴露哈希前缀，不把原始机器 GUID 送到网线上。 */
 const EXPOSED_HEX_LENGTH = 16;
 const COMMAND_TIMEOUT_MS = 5000;
@@ -146,8 +153,11 @@ async function linuxMachineId() {
 
 async function macPlatformUuid() {
   const output = await run('ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice']);
+  // 与后端 extractPlatformUuid 同一条规则：输出是 "IOPlatformUUID" = "..."，
+  // 按键名下标取引号会把中间的 = 当成取值，两侧于是永远算不到一起。
   const matched = output && output.match(/"IOPlatformUUID"\s*=\s*"([^"]+)"/);
-  return matched ? matched[1].trim() : null;
+  const value = matched ? matched[1].trim() : '';
+  return value || null;
 }
 
 function run(file, args) {

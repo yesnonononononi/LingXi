@@ -1,16 +1,15 @@
 <script setup lang="ts">
 import {computed, ref, watch} from 'vue';
 import LxModal from '../common/LxModal.vue';
-import type {WorkspaceBrowseVO, WorkspaceRequest} from '../../types/chat';
+import type {WorkspaceRequest} from '../../types/chat';
 import {extractLastSegment} from '../../utils/path';
-import {isElectron, openDirectoryPicker} from '../../utils/platform';
-import {isLocalBackend} from '../../utils/apiConfig';
 import {isOk} from '../../utils/api';
 import {resolveUserFacingMessage} from '../../services/interceptor';
 import {WorkspaceAPI} from '../../services/workspace';
 import {useTheme} from '../../composables/useTheme';
 import {t} from '../../i18n';
 import LxInput from '../common/LxInput.vue';
+import RemoteDirectoryTreeNode, {type DirectoryTreeNode} from './RemoteDirectoryTreeNode.vue';
 
 const props = defineProps<{
   isOpen: boolean;
@@ -28,147 +27,147 @@ const emit = defineEmits<{
 /** 面板样式；关闭策略交给 LxModal：本弹窗没有 Esc 关闭（沿用既有行为） */
 const panelClass = computed(() =>
   [
-    'w-full max-w-md rounded-2xl border p-6 transition-all shadow-2xl',
+    'w-full max-w-2xl rounded-2xl border p-6 transition-all shadow-2xl',
     isDark.value
       ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-primary-soft shadow-lx-3 backdrop-blur-2xl'
       : 'bg-lx-surface border-lx-border text-lx-primary-soft',
   ].join(' ')
 );
 
-
 const pathInput = ref('');
 const errorMsg = ref('');
 const showManualInput = ref(false);
-/**
- * 云端模式：后端不在本机，本机选择的目录它看不到，目录改由后端接口提供。
- *
- * <p>判据是两端机器标识相等（`isLocalBackend`），不是地址回环。</p>
- */
-const remoteMode = ref(false);
-const browse = ref<WorkspaceBrowseVO | null>(null);
-const browseLoading = ref(false);
-const browseError = ref('');
 
-/** 浏览列表：起点列后端主目录与文件系统根，进入目录后列子目录。 */
-const remoteItems = computed(() => {
-  const view = browse.value;
-  if (!view) return [];
-  if (!view.path) {
-    return [
-      ...(view.home ? [{name: t('chat.workspace.backendHome'), path: view.home, hint: view.home}] : []),
-      ...(view.roots ?? []).map(root => ({name: root, path: root, hint: ''})),
-    ];
-  }
-  return (view.entries ?? []).map(entry => ({name: entry.name, path: entry.path, hint: ''}));
-});
+/** 服务端目录树状态：本机桌面端在 useChatWorkspace 中直接拉起系统目录选择器，本弹窗专用于服务端目录浏览与手输路径。 */
+const rootNodes = ref<DirectoryTreeNode[]>([]);
+const rootLoading = ref(false);
+const rootError = ref('');
+/** 弹窗开关序号：关掉再打开时，上一轮迟到的请求不得回写当前树。 */
+let openSeq = 0;
 
-const detectedProjectName = computed(() => {
-  const trimmed = pathInput.value.trim();
-  return extractLastSegment(trimmed) || (trimmed ? t('chat.workspace.unnamedProject') : '');
-});
-
-const pickFolder = async () => {
-  errorMsg.value = '';
-  if (isElectron()) {
-    const selected = await openDirectoryPicker();
-    if (selected) {
-      pathInput.value = selected;
-    }
-    return;
-  }
-
-  try {
-    const dirHandle = await window.showDirectoryPicker?.();
-    if (dirHandle?.name) {
-      pathInput.value = dirHandle.name;
-    }
-  } catch {
-    // 用户取消或无权限
-  }
-};
-
-const handleDrop = (e: DragEvent) => {
-  e.preventDefault();
-  errorMsg.value = '';
-  const items = e.dataTransfer?.items;
-  if (items && items.length > 0) {
-    const item = items[0] as DataTransferItemWithEntry;
-    const entry = item.webkitGetAsEntry?.();
-    if (entry && entry.isDirectory) {
-      pathInput.value = entry.name;
-      return;
-    }
-  }
-  const files = e.dataTransfer?.files;
-  if (files && files.length > 0) {
-    const filePath = (files[0] as FileWithPath).path;
-    if (filePath) {
-      pathInput.value = filePath;
-      return;
-    }
-    pathInput.value = files[0].name;
-  }
-};
+function makeTreeNode(path: string, name: string, hint = ''): DirectoryTreeNode {
+  return {
+    path,
+    name,
+    hint,
+    expanded: false,
+    loaded: false,
+    loading: false,
+    loadingMore: false,
+    error: '',
+    children: [],
+    hasMore: false,
+    capped: false,
+  };
+}
 
 watch(
   () => props.isOpen,
   (open) => {
     if (!open) return;
+    openSeq += 1;
     pathInput.value = '';
     errorMsg.value = '';
     showManualInput.value = false;
-    browse.value = null;
-    browseError.value = '';
-    void initMode();
+    rootNodes.value = [];
+    rootError.value = '';
+    void loadRoots();
   },
   { immediate: true }
 );
 
-/** 打开时判定一次本机/云端：本机走原生目录框，云端走后端目录浏览。 */
-async function initMode(): Promise<void> {
-  remoteMode.value = !(await isLocalBackend());
-  if (remoteMode.value) {
-    await browseTo(null);
-  }
-}
-
-/**
- * 浏览后端目录。
- *
- * @param path 目标目录；null 表示回到起点
- */
-async function browseTo(path?: string | null): Promise<void> {
-  browseLoading.value = true;
-  browseError.value = '';
+/** 载入起点目录（后端主目录 + 文件系统根），若存在主目录则自动展开第一层。 */
+async function loadRoots(): Promise<void> {
+  const seq = openSeq;
+  rootLoading.value = true;
+  rootError.value = '';
   try {
-    const result = await WorkspaceAPI.browse(path ?? null);
+    const result = await WorkspaceAPI.browse(null);
+    if (seq !== openSeq) return;
     if (!isOk(result.code) || !result.data) {
-      browseError.value = result.errMsg || t('chat.workspace.browseFailed');
+      rootError.value = result.errMsg || t('chat.workspace.browseFailed');
       return;
     }
-    browse.value = result.data;
-    pathInput.value = result.data.path || '';
+    const view = result.data;
+    const nodes: DirectoryTreeNode[] = [];
+    if (view.home) {
+      nodes.push(makeTreeNode(view.home, t('chat.workspace.backendHome'), view.home));
+    }
+    for (const root of view.roots ?? []) {
+      if (root && root !== view.home) {
+        nodes.push(makeTreeNode(root, root));
+      }
+    }
+    rootNodes.value = nodes;
+    if (view.home && nodes.length > 0) {
+      pathInput.value = nodes[0].path;
+      nodes[0].expanded = true;
+      void loadChildren(nodes[0]);
+    }
   } catch (err) {
-    browseError.value = resolveUserFacingMessage(err, t('chat.workspace.browseFailed'));
+    if (seq !== openSeq) return;
+    rootError.value = resolveUserFacingMessage(err, t('chat.workspace.browseFailed'));
   } finally {
-    browseLoading.value = false;
+    if (seq === openSeq) rootLoading.value = false;
   }
 }
 
-/** 下一页：本目录可能超过单页条数，翻页后与本页合并。 */
-async function loadMore(): Promise<void> {
-  const view = browse.value;
-  if (!view?.path || browseLoading.value) return;
-  browseLoading.value = true;
+function toggleNode(node: DirectoryTreeNode): void {
+  pathInput.value = node.path;
+  node.expanded = !node.expanded;
+  if (node.expanded && !node.loaded && !node.loading) {
+    void loadChildren(node);
+  }
+}
+
+async function loadChildren(node: DirectoryTreeNode): Promise<void> {
+  const seq = openSeq;
+  node.loading = true;
+  node.error = '';
   try {
-    const result = await WorkspaceAPI.browse(view.path, view.entries.length);
+    const result = await WorkspaceAPI.browse(node.path, 0);
+    if (seq !== openSeq) return;
+    if (!isOk(result.code) || !result.data) {
+      node.error = result.errMsg || t('chat.workspace.browseFailed');
+      return;
+    }
+    node.children = (result.data.entries ?? []).map(entry => makeTreeNode(entry.path, entry.name));
+    node.hasMore = Boolean(result.data.hasMore);
+    node.capped = Boolean(result.data.capped);
+    node.loaded = true;
+  } catch (err) {
+    if (seq !== openSeq) return;
+    node.error = resolveUserFacingMessage(err, t('chat.workspace.browseFailed'));
+  } finally {
+    if (seq === openSeq) node.loading = false;
+  }
+}
+
+function retryNode(node: DirectoryTreeNode): void {
+  node.expanded = true;
+  void loadChildren(node);
+}
+
+async function loadMoreNode(node: DirectoryTreeNode): Promise<void> {
+  if (node.loadingMore || node.loading) return;
+  const seq = openSeq;
+  node.loadingMore = true;
+  try {
+    const result = await WorkspaceAPI.browse(node.path, node.children.length);
+    if (seq !== openSeq) return;
     if (isOk(result.code) && result.data) {
-      browse.value = {...result.data, entries: [...view.entries, ...result.data.entries]};
+      const next = (result.data.entries ?? []).map(entry => makeTreeNode(entry.path, entry.name));
+      node.children = [...node.children, ...next];
+      node.hasMore = Boolean(result.data.hasMore);
+      node.capped = Boolean(result.data.capped);
+    } else {
+      node.error = result.errMsg || t('chat.workspace.browseFailed');
     }
   } catch (err) {
-    browseError.value = resolveUserFacingMessage(err, t('chat.workspace.browseFailed'));
+    if (seq !== openSeq) return;
+    node.error = resolveUserFacingMessage(err, t('chat.workspace.browseFailed'));
   } finally {
-    browseLoading.value = false;
+    if (seq === openSeq) node.loadingMore = false;
   }
 }
 
@@ -229,142 +228,49 @@ const handleSave = () => {
         {{ errorMsg }}
       </div>
 
-      <!-- 云端模式：本机目录框在这里没用，目录必须从后端那台机器上取 -->
-      <div v-if="remoteMode" class="space-y-2">
+      <!-- 后端目录树选择器（本机桌面端直接使用系统原生目录框，不进本弹窗） -->
+      <div class="space-y-2.5">
         <p class="text-xs leading-relaxed" :class="isDark ? 'text-lx-muted' : 'text-lx-tertiary'">
           {{ t('chat.workspace.remoteHint') }}
         </p>
+
         <div
-          class="rounded-2xl border overflow-hidden"
-          :class="isDark ? 'bg-lx-canvas/60 border-lx-border-subtle' : 'bg-lx-canvas-subtle border-lx-border'"
+          class="ws-tree-card"
+          :class="isDark ? 'bg-lx-canvas-subtle border-lx-border-subtle' : 'bg-lx-surface border-lx-border shadow-lx-1'"
         >
-          <div
-            class="flex items-center gap-2 px-3 py-2 border-b text-xs"
-            :class="isDark ? 'border-lx-border-subtle' : 'border-lx-border'"
-          >
+          <div v-if="rootLoading" class="px-2 py-2 text-xs text-lx-muted">
+            {{ t('chat.workspace.browseLoading') }}
+          </div>
+          <div v-else-if="rootError" class="flex items-center gap-2 px-2 py-2 text-xs text-lx-danger">
+            <span class="flex-1 truncate" :title="rootError">{{ rootError }}</span>
             <button
               type="button"
-              class="px-2 py-1 rounded-lg border transition cursor-pointer disabled:opacity-30 disabled:pointer-events-none"
-              :class="isDark
-                ? 'border-lx-border-subtle text-lx-tertiary hover:text-lx-primary'
-                : 'border-lx-border-strong text-lx-secondary hover:text-lx-primary'"
-              :disabled="!browse?.path"
-              @click="browseTo(browse?.parent)"
+              class="px-2 py-0.5 rounded border border-lx-danger-border transition cursor-pointer hover:bg-lx-danger-soft"
+              @click="loadRoots"
             >
-              {{ t('chat.workspace.upOneLevel') }}
+              {{ t('chat.workspace.retry') }}
             </button>
-            <span class="truncate font-mono" :title="browse?.path || ''">
-              {{ browse?.path || t('chat.workspace.backendRoots') }}
-            </span>
           </div>
-          <div class="max-h-56 overflow-auto">
-            <div v-if="browseLoading" class="px-3 py-4 text-xs text-lx-muted">
-              {{ t('chat.workspace.browseLoading') }}
-            </div>
-            <div v-else-if="browseError" class="px-3 py-4 text-xs text-lx-danger">{{ browseError }}</div>
-            <template v-else>
-              <button
-                v-for="item in remoteItems"
-                :key="item.path"
-                type="button"
-                class="w-full flex items-center gap-2 px-3 py-1.5 text-left text-xs transition cursor-pointer hover:bg-lx-surface-hover"
-                @click="browseTo(item.path)"
-              >
-                <svg class="w-3.5 h-3.5 shrink-0 text-lx-faint" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
-                </svg>
-                <span class="truncate" :class="isDark ? 'text-lx-primary-soft' : 'text-lx-secondary'">{{ item.name }}</span>
-                <span v-if="item.hint" class="ml-auto truncate font-mono text-lx-faint">{{ item.hint }}</span>
-              </button>
-              <button
-                v-if="browse?.hasMore"
-                type="button"
-                class="w-full px-3 py-1.5 text-xs text-lx-tertiary hover:text-lx-primary transition cursor-pointer"
-                @click="loadMore"
-              >
-                {{ t('chat.workspace.loadMore') }}
-              </button>
-            </template>
-          </div>
+          <ul v-else class="ws-tree-root-list">
+            <RemoteDirectoryTreeNode
+              v-for="node in rootNodes"
+              :key="node.path"
+              :node="node"
+              :selected-path="pathInput"
+              :is-root="true"
+              @toggle="toggleNode"
+              @retry="retryNode"
+              @load-more="loadMoreNode"
+            />
+          </ul>
         </div>
+
         <p v-if="pathInput" class="text-xs font-mono truncate text-lx-tertiary" :title="pathInput">
           {{ t('chat.workspace.currentSelection') }}: {{ pathInput }}
         </p>
       </div>
 
-      <!-- 交互主区：未选择目录时的大选择卡片 -->
-      <div v-else-if="!pathInput">
-        <button
-          type="button"
-          @click="pickFolder"
-          @dragover.prevent
-          @drop="handleDrop"
-          class="w-full flex flex-col items-center justify-center p-7 rounded-2xl border border-dashed transition-all duration-200 group cursor-pointer"
-          :class="isDark
-            ? 'bg-lx-canvas/60 border-lx-border-subtle hover:border-lx-border-subtle hover:bg-lx-surface-hover hover:shadow-[0_0_24px_color-mix(in_srgb,var(--lx-text-primary)_8%,transparent)]'
-            : 'bg-lx-canvas-subtle border-lx-border-strong hover:border-lx-border hover:bg-lx-surface-sunken'"
-        >
-          <div
-            class="w-13 h-13 rounded-2xl flex items-center justify-center mb-3 transition-transform group-hover:scale-105"
-            :class="isDark
-              ? 'bg-lx-surface-hover text-lx-primary border border-lx-border-subtle shadow-[0_0_16px_color-mix(in_srgb,var(--lx-text-primary)_20%,transparent)]'
-              : 'bg-lx-surface-active text-lx-primary-soft border border-lx-border-strong'"
-          >
-            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
-            </svg>
-          </div>
-          <span
-            class="text-sm font-medium transition"
-            :class="isDark ? 'text-lx-primary' : 'text-lx-primary'"
-          >
-            {{ t('chat.workspace.clickSelect') }}
-          </span>
-          <span class="mt-1 text-xs text-lx-muted">
-            {{ t('chat.workspace.autoDetect') }}
-          </span>
-        </button>
-      </div>
-
-      <!-- 交互主区：已选择目录时的信息卡片 -->
-      <div v-else>
-        <div
-          class="p-4 rounded-2xl border transition-all"
-          :class="isDark ? 'bg-lx-canvas/80 border-lx-border-subtle shadow-[0_0_20px_color-mix(in_srgb,var(--lx-text-primary)_5%,transparent)]' : 'bg-lx-canvas-subtle border-lx-border'"
-        >
-          <div class="flex items-center justify-between gap-3">
-            <div class="flex items-center gap-3 overflow-hidden min-w-0">
-              <div
-                class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border"
-                :class="isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-primary shadow-[0_0_12px_color-mix(in_srgb,var(--lx-text-primary)_20%,transparent)]' : 'bg-lx-surface-active border-lx-border-strong text-lx-primary-soft'"
-              >
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
-                </svg>
-              </div>
-              <div class="truncate min-w-0">
-                <div class="text-lx-fs-sm text-lx-muted">{{ t('chat.workspace.detectedName') }}</div>
-                <div class="font-semibold text-sm truncate mt-0.5" :class="isDark ? 'text-lx-primary' : 'text-lx-primary'">
-                  {{ detectedProjectName }}
-                </div>
-                <div class="text-lx-fs-sm truncate font-mono text-lx-muted mt-0.5" :title="pathInput">
-                  {{ pathInput }}
-                </div>
-              </div>
-            </div>
-            <button
-              type="button"
-              @click="pickFolder"
-              class="px-2.5 py-1.5 text-xs rounded-xl border shrink-0 transition cursor-pointer"
-              :class="isDark ? 'border-lx-border-subtle text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover' : 'border-lx-border-strong text-lx-secondary hover:bg-lx-surface-sunken'"
-            >
-              {{ t('chat.workspace.change') }}
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <!-- 高级折叠项：手动微调或输入路径 -->
+      <!-- 高级折叠项：手动微调或输入路径（CSS Grid 渐入展开） -->
       <div class="pt-1">
         <button
           type="button"
@@ -381,13 +287,15 @@ const handleSave = () => {
             <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
           </svg>
         </button>
-        <div v-if="showManualInput" class="mt-2 space-y-1">
-          <LxInput
-            v-model="pathInput"
-            @keyup.enter="handleSave"
-            :placeholder="t('chat.workspace.pathPlaceholder')"
-            class="w-full font-mono"
-          />
+        <div class="ws-manual-collapse" :class="{ 'is-open': showManualInput }">
+          <div class="ws-manual-inner">
+            <LxInput
+              v-model="pathInput"
+              @keyup.enter="handleSave"
+              :placeholder="t('chat.workspace.pathPlaceholder')"
+              class="w-full font-mono"
+            />
+          </div>
         </div>
       </div>
     </div>
@@ -422,3 +330,38 @@ const handleSave = () => {
     </div>
   </LxModal>
 </template>
+
+<style scoped>
+.ws-tree-card {
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 8px;
+  padding: 16px 20px;
+  height: 420px;
+  overflow: auto;
+}
+
+.ws-tree-root-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.ws-manual-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  margin-top: 0;
+  transition: grid-template-rows 0.22s ease, opacity 0.2s ease, margin-top 0.22s ease;
+}
+
+.ws-manual-collapse.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  margin-top: 0.5rem;
+}
+
+.ws-manual-inner {
+  overflow: hidden;
+}
+</style>
