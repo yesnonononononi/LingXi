@@ -6,12 +6,12 @@ import {useCopyFeedback} from '../../composables/useCopyFeedback';
 import {APPROVE_ACTION, normalizeOutcome, resolveApprovalState} from '../../utils/approvalOutcome';
 import {canDecideCard} from '../../utils/toolCallCard';
 import {
-  CARD_ERROR_TEXT_CLASS,
   CARD_SURFACE_SHELL_CLASS,
   type CardTone,
   cardToneClass
 } from '../../utils/cardUi';
 import {useI18n} from '../../i18n';
+import {toast} from '../../composables/useToast';
 
 const props = defineProps<{
   /** 统一卡片数据（COMMAND 命令审批 / FILE_WRITE 文件改动审批） */
@@ -31,7 +31,6 @@ const decideToolCall = inject(DECIDE_TOOL_CALL_KEY, null);
 
 const isSubmitting = ref(false);
 const submittingAction = ref<'approve' | 'reject' | null>(null);
-const errorMsg = ref('');
 // 复制反馈（布尔键控；见 composables/useCopyFeedback.ts）
 const { isCopied: copied, copy: copyRaw } = useCopyFeedback();
 
@@ -94,12 +93,11 @@ const submit = async (approved: boolean) => {
     ?? (props.sessionId != null && props.sessionId !== '' ? String(props.sessionId) : '');
   const toolCallId = props.promptCard.toolCallId;
   if (!conversationId || !toolCallId || !decideToolCall) {
-    errorMsg.value = t('chat.approval.infoIncomplete');
+    toast(t('chat.approval.infoIncomplete'), 'danger');
     return;
   }
   isSubmitting.value = true;
   submittingAction.value = approved ? 'approve' : 'reject';
-  errorMsg.value = '';
 
   try {
     await decideToolCall({
@@ -110,7 +108,7 @@ const submit = async (approved: boolean) => {
     });
     // 卡片状态一律以回执携带的工具实体与后续 v3 事件为准，不在此自行改写。
   } catch (err: any) {
-    errorMsg.value = err?.message || t('chat.approval.submitFailed');
+    toast(err?.message || t('chat.approval.submitFailed'), 'danger');
   } finally {
     isSubmitting.value = false;
     submittingAction.value = null;
@@ -168,11 +166,6 @@ const handleReject = () => submit(false);
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
         </svg>
         <span>{{ isUnavailable ? t('chat.approval.resolvedUnavailable') : resolvedStatus === 'approved' ? approvedLabel : resolvedStatus === 'rejected' ? rejectedLabel : promptCard.status === 'preparing' ? t('chat.approval.preparing') : promptCard.unavailableReason || t('chat.approval.statusUnknown') }}</span>
-      </div>
-
-      <!-- 错误提示 -->
-      <div v-if="errorMsg" role="alert" :class="['mt-2 text-xs font-medium', CARD_ERROR_TEXT_CLASS]">
-        {{ errorMsg }}
       </div>
 
       <!-- 3. 操作行：右对齐 拒绝 / 批准 -->

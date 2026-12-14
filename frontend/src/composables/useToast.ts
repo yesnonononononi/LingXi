@@ -4,7 +4,7 @@ import {readonly, ref} from 'vue';
  * 全局轻提示（toast）。
  *
  * <p>定位：只陈述「刚刚那次操作的结果」，不需要用户拍板；需要用户确认的场景走
- * {@link ./useConfirm}。队列是模块级单例，由挂在 App 根部的 `ToastHost` 统一渲染，
+ * {@link ./useConfirm}。队列是模块级单例，由挂在 App 根部的 `LxToast` 统一渲染，
  * 任何组件调用 {@link toast} 都不必自己创建容器。</p>
  */
 
@@ -60,5 +60,5 @@ export const toast = (message: string, type: ToastType = 'info', durationMs = DE
 /** 立即关闭指定提示（点击关闭时用）。 */
 export const dismiss = (id: number): void => remove(id);
 
-/** 组件侧只读视图：渲染队列归 ToastHost 独占，外部不直接改。 */
+/** 组件侧只读视图：渲染队列归 LxToast 独占，外部不直接改。 */
 export const useToast = () => ({toasts: readonly(items), toast, dismiss});

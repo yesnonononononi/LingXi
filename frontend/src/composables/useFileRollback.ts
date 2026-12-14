@@ -11,6 +11,7 @@ import {computed, type ComputedRef, ref, type Ref} from 'vue';
 import {t} from '../i18n';
 import {isOk} from '../utils/api';
 import {FileRollbackAPI, type FileRollbackResult} from '../services/fileRollback';
+import {toast} from './useToast';
 import {
     defaultRollbackSelection,
     resolveRollbackRows,
@@ -26,7 +27,6 @@ export interface FileRollback {
   rows: Ref<RollbackRowState[]>;
   selected: Ref<string[]>;
   result: Ref<FileRollbackResult | null>;
-  error: Ref<string | null>;
   selecting: ComputedRef<boolean>;
   canConfirm: ComputedRef<boolean>;
   begin: (executionId: string, filePaths: string[]) => Promise<void>;
@@ -49,7 +49,6 @@ export function useFileRollback(): FileRollback {
   const rows = ref<RollbackRowState[]>([]);
   const selected = ref<string[]>([]);
   const result = ref<FileRollbackResult | null>(null);
-  const error = ref<string | null>(null);
 
   const selecting = computed(() => phase.value === 'selecting' || phase.value === 'running');
   const canConfirm = computed(() => phase.value === 'selecting' && selected.value.length > 0);
@@ -65,18 +64,16 @@ export function useFileRollback(): FileRollback {
     rows.value = [];
     selected.value = [];
     result.value = null;
-    error.value = null;
   };
 
   const begin = async (executionId: string, filePaths: string[]): Promise<void> => {
     phase.value = 'loading';
-    error.value = null;
     result.value = null;
     selected.value = [];
     try {
       const response = await FileRollbackAPI.preview(executionId);
       if (!isOk(response?.code) || !response.data) {
-        error.value = response?.errMsg || t('turnFileChanges.rollbackPreviewFailed');
+        toast(response?.errMsg || t('turnFileChanges.rollbackPreviewFailed'), 'danger');
         phase.value = 'idle';
         return;
       }
@@ -84,7 +81,7 @@ export function useFileRollback(): FileRollback {
       selected.value = defaultRollbackSelection(rows.value);
       phase.value = 'selecting';
     } catch (failure) {
-      error.value = describeFailure(failure);
+      toast(describeFailure(failure), 'danger');
       phase.value = 'idle';
     }
   };
@@ -100,22 +97,21 @@ export function useFileRollback(): FileRollback {
     const paths = submittedRollbackPaths(rows.value, selected.value);
     if (phase.value !== 'selecting' || paths.length === 0) return;
     phase.value = 'running';
-    error.value = null;
     try {
       const response = await FileRollbackAPI.rollback(executionId, paths);
       if (!isOk(response?.code) || !response.data) {
-        error.value = response?.errMsg || t('turnFileChanges.rollbackRequestFailed');
+        toast(response?.errMsg || t('turnFileChanges.rollbackRequestFailed'), 'danger');
         phase.value = 'selecting';
         return;
       }
       result.value = response.data;
       phase.value = 'done';
     } catch (failure) {
-      error.value = describeFailure(failure);
+      toast(describeFailure(failure), 'danger');
       phase.value = 'selecting';
     }
   };
 
-  return {phase, rows, selected, result, error, selecting, canConfirm,
+  return {phase, rows, selected, result, selecting, canConfirm,
     begin, toggle, confirm, reset, gate, isSelected};
 }

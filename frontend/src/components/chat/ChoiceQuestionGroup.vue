@@ -6,7 +6,6 @@ import {buildCardSummary, canDecideCard, resolveCardStatusLabel} from '../../uti
 import {createLocalId} from '../../utils/ids';
 import {nextUnansweredIndex, resolveActiveChoiceId} from '../../utils/choiceNavigation';
 import {
-  CARD_ERROR_TEXT_CLASS,
   CARD_SHELL_CLASS,
   cardDotClass,
   cardKindIconPath,
@@ -15,6 +14,7 @@ import {
 import {useI18n} from '../../i18n';
 import CardActionButton from './CardActionButton.vue';
 import MarkdownRenderer from './MarkdownRenderer.vue';
+import {toast} from '../../composables/useToast';
 
 const props = defineProps<{ entries: PromptCardEntry[]; responseId: string; expectedCount: number; isDark?: boolean; docked?: boolean }>();
 const { t } = useI18n();
@@ -25,7 +25,6 @@ const activeId = ref('');
 const userNavigated = ref(false);
 let lastSignature = '';
 const submitting = ref(false);
-const error = ref('');
 const retry = ref<{ signature: string; payload: ChoiceAnswersPayload } | null>(null);
 /** 收起后只留一行摘要；答题中也可主动收起，摘要行即作答入口。 */
 const folded = ref(false);
@@ -140,9 +139,9 @@ function activateCustom() {
 
 async function submit() {
   if (!canSubmit.value) return;
-  if (!answerChoices) { error.value = t('chat.choice.noDecisionChannel'); return; }
+  if (!answerChoices) { toast(t('chat.choice.noDecisionChannel'), 'danger'); return; }
   const conversationId = props.entries[0]?.card.conversationId;
-  if (!conversationId) { error.value = t('chat.choice.missingConversation'); return; }
+  if (!conversationId) { toast(t('chat.choice.missingConversation'), 'danger'); return; }
   const content = {
     conversationId, responseId: props.responseId,
     answers: pending.value.map(entry => ({ toolCallId: entry.card.toolCallId,
@@ -153,9 +152,8 @@ async function submit() {
     retry.value = { signature, payload: { ...content, commandId: createLocalId('choice') } };
   }
   submitting.value = true;
-  error.value = '';
   try { await answerChoices(retry.value!.payload); }
-  catch (failure) { error.value = failure instanceof Error ? failure.message : t('chat.choice.submitFailed'); }
+  catch (failure) { toast(failure instanceof Error ? failure.message : t('chat.choice.submitFailed'), 'danger'); }
   finally { submitting.value = false; }
 }
 </script>
@@ -250,8 +248,7 @@ async function submit() {
         </div>
       </template>
     </div>
-    <footer v-if="pending.length || error" class="space-y-2 border-t px-4 py-2.5" :class="isDark ? 'border-lx-border-subtle' : 'border-lx-border-faint'">
-      <p v-if="error" :class="['text-xs', CARD_ERROR_TEXT_CLASS]" role="alert">{{ error }}</p>
+    <footer v-if="pending.length" class="space-y-2 border-t px-4 py-2.5" :class="isDark ? 'border-lx-border-subtle' : 'border-lx-border-faint'">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <span v-if="!ready || canSubmit" class="text-xs" :class="isDark ? 'text-lx-muted' : 'text-lx-faint'">{{ !ready ? t('chat.choice.groupPreparing') : t('chat.choice.groupProgress', { answered, total }) }}</span>
         <CardActionButton class="ml-auto" tone="neutral" :loading="submitting" :disabled="!canSubmit" :is-dark="isDark" data-testid="choice-submit-all" @click="submit">{{ t('chat.choice.submitAll') }}</CardActionButton>

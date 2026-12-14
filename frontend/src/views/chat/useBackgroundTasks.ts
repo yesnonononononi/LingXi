@@ -9,6 +9,7 @@ import {
 } from '../../types/backgroundTask';
 import {isOk} from '../../utils/api';
 import {t} from '../../i18n';
+import {toast} from '../../composables/useToast';
 
 type TaskAPI = typeof BackgroundTaskAPI;
 
@@ -53,10 +54,8 @@ export function useBackgroundTasks(sessionId: Readonly<Ref<string | null>>, api:
   const outputBuckets = reactive(new Map<string, OutputBucket>());
   const reading = ref(false);
   const stoppingId = ref<string | null>(null);
-  const stopError = ref('');
   const deletingId = ref<string | null>(null);
   const deletingFinished = ref(false);
-  const deleteError = ref('');
   let epoch = 0;
   let disposed = false;
   let flight: Promise<void> | null = null;
@@ -232,7 +231,6 @@ export function useBackgroundTasks(sessionId: Readonly<Ref<string | null>>, api:
     stopController = new AbortController();
     const signal = stopController.signal;
     stoppingId.value = taskId;
-    stopError.value = '';
     try {
       const response = await api.stop(owner, taskId, signal);
       if (disposed || currentEpoch !== epoch) return;
@@ -245,7 +243,7 @@ export function useBackgroundTasks(sessionId: Readonly<Ref<string | null>>, api:
       if (selectedId.value === taskId) detail.value = response.data;
       await refresh();
     } catch (cause) {
-      if (!disposed && currentEpoch === epoch && !signal.aborted) stopError.value = message(cause);
+      if (!disposed && currentEpoch === epoch && !signal.aborted) toast(message(cause), 'danger');
     } finally { if (currentEpoch === epoch) stoppingId.value = null; }
   }
 
@@ -257,7 +255,6 @@ export function useBackgroundTasks(sessionId: Readonly<Ref<string | null>>, api:
     deleteController = new AbortController();
     const signal = deleteController.signal;
     deletingFinished.value = batch;
-    deleteError.value = '';
     const failures: string[] = [];
     try {
       for (const taskId of taskIds) {
@@ -274,10 +271,10 @@ export function useBackgroundTasks(sessionId: Readonly<Ref<string | null>>, api:
         } catch (cause) {
           if (disposed || currentEpoch !== epoch || signal.aborted) return;
           failures.push(cause instanceof Error ? cause.message : t('chat.backgroundTasks.deleteFailed'));
-          deleteError.value = batch
-            ? t('chat.backgroundTasks.batchDeleteFailed', { count: failures.length, message: failures[0]! })
-            : failures[0]!;
         }
+      }
+      if (failures.length > 0 && !disposed && currentEpoch === epoch && !signal.aborted) {
+        toast(batch ? t('chat.backgroundTasks.batchDeleteFailed', { count: failures.length, message: failures[0]! }) : failures[0]!, 'danger');
       }
     } finally {
       if (currentEpoch === epoch) { deletingId.value = null; deletingFinished.value = false; }
@@ -315,8 +312,8 @@ export function useBackgroundTasks(sessionId: Readonly<Ref<string | null>>, api:
     epoch += 1;
     listController?.abort(); stopController?.abort(); deleteController?.abort(); closeAllOutputs();
     flight = null; dirty = false; tasks.value = [];
-    error.value = ''; stopError.value = ''; stoppingId.value = null; loading.value = false;
-    deleteError.value = ''; deletingId.value = null; deletingFinished.value = false;
+    error.value = ''; stoppingId.value = null; loading.value = false;
+    deletingId.value = null; deletingFinished.value = false;
     void refresh();
   }, { immediate: true, flush: 'sync' });
 
@@ -339,8 +336,8 @@ export function useBackgroundTasks(sessionId: Readonly<Ref<string | null>>, api:
     closeAllOutputs();
   });
 
-  return { sessionId, tasks, error, loading, now, selectedId, detail, detailError, reading, stoppingId, stopError,
-    deletingId, deletingFinished, deleteError, taskOutput,
+  return { sessionId, tasks, error, loading, now, selectedId, detail, detailError, reading, stoppingId,
+    deletingId, deletingFinished, taskOutput,
     finishedCount: computed(() => tasks.value.filter(task => !isTaskActive(task)).length),
     runningCount: computed(() => tasks.value.filter(task => task.status === 'RUNNING').length),
     pendingCount: computed(() => tasks.value.filter(task => task.status === 'PENDING').length),

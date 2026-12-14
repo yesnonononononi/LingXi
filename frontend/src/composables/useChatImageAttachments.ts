@@ -3,6 +3,7 @@ import {AgentAPI} from '../services/agent';
 import {isOk} from '../utils/api';
 import {t} from '../i18n';
 import type {DraftImageRef} from '../services/draft';
+import {toast} from './useToast';
 
 /**
  * 输入区附件：**只持有服务端草稿图片的引用**。
@@ -46,7 +47,6 @@ export function useChatImageAttachments(options: ChatImageAttachmentOptions) {
   const maxInputChars = ref<number>(DEFAULT_INPUT_MAX_CHARS);
   const limitsLoading = ref(false);
   const limitsError = ref('');
-  const attachmentError = ref('');
   const uploading = ref(0);
   const canAttach = computed(() => maxImages.value !== null && !limitsLoading.value);
 
@@ -96,19 +96,18 @@ export function useChatImageAttachments(options: ChatImageAttachmentOptions) {
    *          对齐很关键 —— 调用方（队列编辑回填）要按位置建立「队列附件 ↔ 草稿图片」对应表。
    */
   const addImages = async (files: File[]): Promise<(DraftImageRef | null)[]> => {
-    attachmentError.value = '';
     if (!canAttach.value) {
-      attachmentError.value = t('attachment.uploadUnavailable');
+      toast(t('attachment.uploadUnavailable'), 'danger');
       return files.map(() => null);
     }
     const images = files.filter(file => file.type.startsWith('image/'));
     if (images.length !== files.length) {
-      attachmentError.value = t('attachment.imagesOnly');
+      toast(t('attachment.imagesOnly'), 'danger');
       return files.map(() => null);
     }
     const limit = maxImages.value ?? 0;
     if (attachments.value.length + images.length > limit) {
-      attachmentError.value = t('attachment.tooMany', {max: limit});
+      toast(t('attachment.tooMany', {max: limit}), 'danger');
       return files.map(() => null);
     }
     const uploaded: (DraftImageRef | null)[] = [];
@@ -119,7 +118,7 @@ export function useChatImageAttachments(options: ChatImageAttachmentOptions) {
         const result = await options.uploadImage(file);
         if (!result) {
           releasePreview(preview);
-          attachmentError.value = t('attachment.uploadFailed');
+          toast(t('attachment.uploadFailed'), 'danger');
           uploaded.push(null);
           continue;
         }
@@ -146,20 +145,18 @@ export function useChatImageAttachments(options: ChatImageAttachmentOptions) {
       try {
         await options.deleteImage(target.id);
       } catch (error) {
-        attachmentError.value = t('attachment.removeFailed');
+        toast(t('attachment.removeFailed'), 'danger');
         console.warn('删除草稿图片失败:', error);
         return;
       }
     }
     const [removed] = attachments.value.splice(index, 1);
     if (removed) releasePreview(removed.preview);
-    attachmentError.value = '';
   };
 
   const clearImages = () => {
     attachments.value.forEach(image => releasePreview(image.preview));
     attachments.value = [];
-    attachmentError.value = '';
   };
 
   /**
@@ -176,7 +173,7 @@ export function useChatImageAttachments(options: ChatImageAttachmentOptions) {
   const toRefs = (): DraftImageRef[] => attachments.value.map(({id, name}) => ({id, name}));
 
   return {
-    attachments, maxImages, maxInputChars, limitsLoading, limitsError, attachmentError, uploading, canAttach,
+    attachments, maxImages, maxInputChars, limitsLoading, limitsError, uploading, canAttach,
     loadLimits, addImages, removeImage, clearImages, applyDraftImages, toRefs,
   };
 }

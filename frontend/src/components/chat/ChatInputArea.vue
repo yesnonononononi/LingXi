@@ -141,7 +141,6 @@ const props = defineProps<{
   envType?: WorkspaceEnvType | string;
   reasoningEffort?: ReasoningEffort;
   reasoningEffortPending?: boolean;
-  reasoningEffortError?: string;
   teams?: TeamVO[];
   selectedTeamId?: string | number | null;
   /**
@@ -304,7 +303,7 @@ const promptOptimization = usePromptOptimization(inputText, focusInput, (text: s
 const { state: confirmationState, notice } = useConfirm();
 
 // 附件管理：列表里只有草稿图片引用，上传由宿主（草稿 composable）完成
-const { attachments, maxImages, maxInputChars, limitsLoading, limitsError, attachmentError, canAttach,
+const { attachments, maxImages, maxInputChars, limitsLoading, limitsError, canAttach,
   loadLimits, addImages, removeImage, clearImages, applyDraftImages, toRefs } = useChatImageAttachments({
   uploadImage: file => props.uploadDraftImage
     ? props.uploadDraftImage(file)
@@ -2239,9 +2238,6 @@ defineExpose({
         />
       </SlotOutlet>
 
-      <p v-if="reasoningEffortError" role="alert" class="text-xs text-lx-danger">
-        {{ reasoningEffortError }}
-      </p>
       <p v-if="promptOptimization.isOptimizing.value" role="status" class="text-xs text-lx-muted">
         {{ t('chat.optimizePrompt.loading') }}
       </p>
@@ -2255,14 +2251,8 @@ defineExpose({
         <span class="h-1.5 w-1.5 shrink-0 lx-live-dot rounded-full bg-current" aria-hidden="true" />
         {{ t('chat.compact.loading') }}
       </p>
-      <p v-if="promptOptimization.error.value" role="alert" class="text-xs text-lx-danger">
-        {{ promptOptimization.error.value }}
-      </p>
       <p v-if="fileMention.resolving.value" role="status" class="text-xs text-lx-muted">
         {{ t('chat.input.fileMentionResolving') }}
-      </p>
-      <p v-if="fileMention.resolveError.value" role="alert" class="text-xs text-lx-danger">
-        {{ fileMention.resolveError.value }}
       </p>
 
       <!-- 图片与附件 Chips 栏 -->
@@ -2323,7 +2313,6 @@ defineExpose({
           <button type="button" class="ml-2 underline" @click="loadLimits">{{ t('common.retry') }}</button>
         </span>
         <span v-else-if="attachments.length">{{ t('chat.input.selectedImages', { count: attachments.length, max: maxImages ?? 0 }) }}</span>
-        <p v-if="attachmentError" class="text-lx-danger" role="alert">{{ attachmentError }}</p>
       </div>
 
       <!-- 粘贴文档小卡片栏 -->

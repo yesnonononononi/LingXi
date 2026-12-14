@@ -12,6 +12,7 @@ app.whenReady().then(async () => {
   await fs.mkdir(output, { recursive: true });
   await fs.writeFile(path.join(output, 'App.vue'), `<script setup>
 import SettingsModal from '../../../src/views/settings/SettingsModal.vue';
+import LxToast from '../../../src/components/common/LxToast.vue';
 import { SecurityRulesAPI } from '../../../src/services/securityRules';
 import { UserConfigAPI } from '../../../src/services/userConfig';
 import { useTheme } from '../../../src/composables/useTheme';
@@ -36,7 +37,7 @@ UserConfigAPI.current = async () => ({code:1,data:{type:'sandbox',permissionMode
 UserConfigAPI.updateCurrent = async payload => { window.fixture.patches.push(structuredClone(payload)); return {code:1,data:null}; };
 const {setTheme} = useTheme(); window.setDark = value => setTheme(value ? 'dark' : 'light');
 setTheme('light');
-</script><template><SettingsModal initial-tab="security" /></template>`);
+</script><template><SettingsModal initial-tab="security" /><LxToast /></template>`);
   await fs.writeFile(path.join(output, 'entry.js'), `import {createApp} from 'vue';import {createPinia} from 'pinia';import App from './App.vue';createApp(App).use(createPinia()).mount('#app');window.ready=true;`);
   await fs.writeFile(path.join(output, 'index.html'), '<!doctype html><html><head><meta charset="utf-8"></head><body><div id="app"></div><script type="module" src="./entry.js"></script></body></html>');
   const {build} = await import('vite'); const {default:vue} = await import('@vitejs/plugin-vue');
@@ -104,7 +105,7 @@ setTheme('light');
   assert.equal(await textOf('[data-testid=security-access]'),'允许');
   assert.equal(await evaluate('document.querySelector("[data-testid=security-save]").disabled'),false);
   await evaluate('window.fixture.fail=true'); await click('[data-testid=security-save]');
-  assert.ok(await evaluate('!!document.querySelector("[data-testid=security-error]")'));
+  assert.ok(await evaluate('!!document.querySelector("[role=alert][data-toast-type=danger]")'));
   assert.equal(await ruleCount(),2);
   assert.equal(await evaluate('window.fixture.saves[0].revision'),'4');
   assert.equal(await evaluate('JSON.stringify([window.fixture.saves[0].rules[0].read,window.fixture.saves[0].rules[0].write,window.fixture.saves[0].rules[0].delete])'),'["ALLOW","ALLOW","ALLOW"]','原生访问动作必须统一保存读写删除');

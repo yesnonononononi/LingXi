@@ -3,7 +3,7 @@ import {t} from '../../i18n';
 import LxInput from '../common/LxInput.vue';
 
 withDefaults(defineProps<{ status?: string; canResume: boolean; resuming: boolean;
-  hasUnresolved: boolean; error: string; supplementDraft?: string; supplementOpen?: boolean }>(),
+  hasUnresolved: boolean; supplementDraft?: string; supplementOpen?: boolean }>(),
   { supplementDraft: '', supplementOpen: false });
 const emit = defineEmits<{ (event: 'resume'): void;
   (event: 'update:supplementDraft', value: string): void;
@@ -11,8 +11,8 @@ const emit = defineEmits<{ (event: 'resume'): void;
 </script>
 
 <template>
-  <!-- 运行中不占位：状态由消息区的流式输出自行体现，这里只保留需要用户处置的暂停与错误。 -->
-  <div v-if="status === 'SUSPENDED' || error || supplementDraft" class="w-full max-w-lx-chat px-4 mb-2 text-xs">
+  <!-- 运行中不占位：状态由消息区的流式输出自行体现，这里只保留需要用户处置的暂停。 -->
+  <div v-if="status === 'SUSPENDED' || supplementDraft" class="w-full max-w-lx-chat px-4 mb-2 text-xs">
     <!-- 有待审批/待回答卡片时不出现：此类暂停下 resume 必被 canResume 挡掉（要等卡片答完），
          「请先处理卡片」的提示也由卡片本身承担，留着只是一行禁用按钮占位置。 -->
     <div v-if="status === 'SUSPENDED' && !hasUnresolved" class="flex items-center justify-between gap-3 py-1">
@@ -41,6 +41,5 @@ const emit = defineEmits<{ (event: 'resume'): void;
         @input="emit('update:supplementDraft', ($event.target as HTMLTextAreaElement).value)" />
       <p class="text-lx-muted" role="status">{{ status === 'SUSPENDED' ? t('chat.controls.supplementHint') : t('chat.controls.supplementStale') }}</p>
     </div>
-    <p v-if="error" role="alert" class="mt-1 text-lx-danger">{{ error }}</p>
   </div>
 </template>

@@ -1,6 +1,7 @@
 import {computed, ref, watch} from 'vue';
 import {useUserConfigStore} from '../../../stores/userConfigStore';
 import {t} from '../../../i18n';
+import {toast} from '../../../composables/useToast';
 
 /** 重试次数上限：与后端 {@code UserConfig.MAX_MODEL_RETRIES} 对齐，越界在这里就拦住。 */
 export const MAX_RETRY_COUNT = 10;
@@ -50,8 +51,6 @@ export function useModelAdvancedSettings() {
   // type="number" 的 v-model 会写回 number（清空时是空串），草稿因此按 string | number 收。
   const retriesDraft = ref<string | number>(String(store.modelMaxRetries));
   const delayDraft = ref<string | number>(String(toDelaySeconds(store.modelMaxRetryDelayMs)));
-  const error = ref('');
-  const saved = ref('');
 
   const saving = computed(() => store.savingKeys.has('modelMaxRetries')
     || store.savingKeys.has('modelMaxRetryDelayMs'));
@@ -75,17 +74,14 @@ export function useModelAdvancedSettings() {
     const count = parseRetryCount(retriesDraft.value);
     const delayMs = parseRetryDelayMs(delayDraft.value);
     if (count === null || delayMs === null) {
-      saved.value = '';
-      error.value = t('settings.models.retryInvalid');
+      toast(t('settings.models.retryInvalid'), 'danger');
       return false;
     }
-    error.value = '';
     const ok = await store.saveModelRetry(count, delayMs);
     if (ok) {
-      saved.value = t('settings.models.retrySaved');
+      toast(t('settings.models.retrySaved'), 'success');
     } else {
-      saved.value = '';
-      error.value = t('settings.models.retrySaveFailed');
+      toast(t('settings.models.retrySaveFailed'), 'danger');
     }
     syncDrafts();
     return ok;
@@ -95,8 +91,6 @@ export function useModelAdvancedSettings() {
     store,
     retriesDraft,
     delayDraft,
-    error,
-    saved,
     saving,
     streamChatDisabled,
     toggleStreamChat,

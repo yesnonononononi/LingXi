@@ -2,6 +2,7 @@ import {computed, ref, watch} from 'vue';
 import {useUserConfigStore} from '../../../stores/userConfigStore';
 import {t} from '../../../i18n';
 import {TEAM_MEMBER_SIZE_FALLBACK, TEAM_SIZE_MAX, TEAM_SIZE_MIN} from './useTeamsTab';
+import {toast} from '../../../composables/useToast';
 
 /**
  * 团队页「高级设置」区的交互状态：团队规模上限 + 通用子代理委派模式。
@@ -14,8 +15,6 @@ export function useTeamsAdvancedSettings() {
 
   /** 规模上限草稿；`<input type="number">` 清空时是空串，所以按 string | number 收。 */
   const teamSizeDraft = ref<string | number>(TEAM_MEMBER_SIZE_FALLBACK);
-  const error = ref('');
-  const saved = ref('');
 
   const savingTeamSize = computed(() => store.savingKeys.has('teamSize'));
   const subAgentModeDisabled = computed(
@@ -35,19 +34,16 @@ export function useTeamsAdvancedSettings() {
   const saveTeamSize = async (): Promise<boolean> => {
     const next = Math.floor(Number(teamSizeDraft.value));
     if (!Number.isFinite(next) || next < TEAM_SIZE_MIN || next > TEAM_SIZE_MAX) {
-      saved.value = '';
-      error.value = t('settings.teams.errMaxMemberSizeRange', {min: TEAM_SIZE_MIN, max: TEAM_SIZE_MAX});
+      toast(t('settings.teams.errMaxMemberSizeRange', {min: TEAM_SIZE_MIN, max: TEAM_SIZE_MAX}), 'danger');
       syncDrafts();
       return false;
     }
     if (next === (store.teamSize ?? TEAM_MEMBER_SIZE_FALLBACK)) return true;
-    error.value = '';
     const ok = await store.patch('teamSize', next, {teamSize: next});
     if (ok) {
-      saved.value = t('settings.teams.maxMemberSizeSaved');
+      toast(t('settings.teams.maxMemberSizeSaved'), 'success');
     } else {
-      saved.value = '';
-      error.value = t('settings.teams.errMaxMemberSizeSave');
+      toast(t('settings.teams.errMaxMemberSizeSave'), 'danger');
     }
     syncDrafts();
     return ok;
@@ -55,17 +51,13 @@ export function useTeamsAdvancedSettings() {
 
   /** 切换委派开关：patch 内部已做乐观更新与失败回滚，这里只补一条失败提示。 */
   const toggleSubAgentMode = async (next: boolean): Promise<void> => {
-    saved.value = '';
-    error.value = '';
     const ok = await store.patch('subAgentMode', next, {subAgentMode: next});
-    if (!ok) error.value = t('settings.teams.errSubAgentModeSave');
+    if (!ok) toast(t('settings.teams.errSubAgentModeSave'), 'danger');
   };
 
   return {
     store,
     teamSizeDraft,
-    error,
-    saved,
     savingTeamSize,
     subAgentModeDisabled,
     saveTeamSize,

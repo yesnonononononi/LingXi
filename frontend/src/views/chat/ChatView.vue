@@ -364,7 +364,7 @@
           <ChatExecutionControls
             :status="currentActiveSession?.runStatus"
             :canResume="executionControls.canResume.value" :resuming="executionControls.isResuming.value"
-            :hasUnresolved="executionControls.hasUnresolved.value" :error="executionControls.error.value"
+            :hasUnresolved="executionControls.hasUnresolved.value"
             v-model:supplementDraft="executionControls.supplementDraft.value"
             v-model:supplementOpen="executionControls.supplementOpen.value"
             @resume="executionControls.resume"
@@ -455,7 +455,6 @@
               :envType="envType"
               :reasoningEffort="reasoningEffort"
               :reasoningEffortPending="reasoningEffortPending"
-              :reasoningEffortError="reasoningEffortError"
               :hasActiveSession="!!localActiveId"
               :sessionId="localActiveId"
               :canChangeWorkspace="canChangeWorkspace"
@@ -578,7 +577,7 @@
     <!-- 设置悬浮框（Teleport 到 body，避免被 overflow/层叠上下文裁剪） -->
     <ChatResendDialog
       :open="!!executionControls.editTarget.value" v-model="executionControls.draft.value"
-      :busy="executionControls.resending.value" :error="executionControls.error.value"
+      :busy="executionControls.resending.value"
       :imageCount="countMessageImages(executionControls.editTarget.value)"
       :attachmentCount="countMessageFiles(executionControls.editTarget.value)"
       @cancel="executionControls.cancelEdit" @submit="executionControls.resend"
@@ -1185,7 +1184,6 @@ const {
   contextFacts,
   reasoningEffort,
   reasoningEffortPending,
-  reasoningEffortError,
   displayIsDark,
   currentActiveSession,
   displayedMessages,

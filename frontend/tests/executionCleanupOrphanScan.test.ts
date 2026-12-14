@@ -11,6 +11,16 @@ import assert from 'node:assert/strict';
 import {createRenderer, defineComponent, nextTick} from 'vue';
 import http from '../src/services/interceptor';
 import {useExecutionCleanup} from '../src/views/settings/tabs/useExecutionCleanup';
+import {useToast} from '../src/composables/useToast';
+
+function takeToast(): string | undefined {
+  const {toasts, dismiss} = useToast();
+  const message = toasts.value[toasts.value.length - 1]?.message;
+  for (const item of [...toasts.value]) dismiss(item.id);
+  return message;
+}
+
+test.beforeEach(() => takeToast());
 
 interface Element {
   tag: string;
@@ -82,7 +92,7 @@ test('只剩孤儿文件时，清理请求真的从 UI 发得出去（POST 走�
   await state.cleanup();
   assert.equal(post.mock.callCount(), 1, '点击必须真的发出 POST /execution/cleanup');
   assert.deepEqual(post.mock.calls[0]?.arguments, ['/execution/cleanup']);
-  assert.equal(state.deletedCount.value, '0');
+  assert.match(takeToast() ?? '', /0/);
 });
 
 test('清理后 remainingCount=0 但文件侧仍需扫描时，能发起第二轮扫描', async t => {

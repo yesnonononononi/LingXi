@@ -5,6 +5,7 @@ import type {ChatCommand} from '../../services/dto/chat_command';
 import {isOk} from '../../utils/api';
 import {t} from '../../i18n';
 import {applyResendAcceptance} from './chatExecutionState';
+import {toast} from '../../composables/useToast';
 
 interface Options {
   session: ComputedRef<ChatSession | null | undefined>;
@@ -16,7 +17,6 @@ interface Options {
 }
 
 export function useChatExecutionControls(options: Options) {
-  const error = ref('');
   const resumingSessions = reactive(new Set<string>());
   const resending = ref(false);
   const editTarget = ref<ChatMessage | null>(null);
@@ -57,11 +57,10 @@ export function useChatExecutionControls(options: Options) {
   watch(() => options.session.value?.id, () => {
     editTarget.value = null;
     editSessionId.value = null;
-    error.value = '';
   });
   const report = (sessionId: string, problem: unknown) => {
     if (!disposed && options.session.value?.id === sessionId) {
-      error.value = problem instanceof Error ? problem.message : t('chat.controls.failed');
+      toast(problem instanceof Error ? problem.message : t('chat.controls.failed'), 'danger');
     }
   };
 
@@ -69,7 +68,6 @@ export function useChatExecutionControls(options: Options) {
     const session = options.session.value;
     if (!session || !canResume.value) return;
     resumingSessions.add(session.id);
-    error.value = '';
     const state = supplementState.value!;
     const input = state.text.trim();
     try {
@@ -101,7 +99,6 @@ export function useChatExecutionControls(options: Options) {
     editTarget.value = message;
     editSessionId.value = options.session.value!.id;
     draft.value = message.content;
-    error.value = '';
   };
   const cancelEdit = () => { if (!resending.value) editTarget.value = null; };
 
@@ -110,14 +107,13 @@ export function useChatExecutionControls(options: Options) {
     const target = editTarget.value;
     if (!session || !target?.serverMessageId || editSessionId.value !== session.id || !canResend.value) return;
     const hasOriginalMedia = Boolean(target.imageUrls?.length || target.imageUrl || target.attachments?.length);
-    if (!draft.value.trim() && !hasOriginalMedia) { error.value = t('chat.controls.empty'); return; }
+    if (!draft.value.trim() && !hasOriginalMedia) { toast(t('chat.controls.empty'), 'danger'); return; }
     const command = options.buildCommand(draft.value);
     command.sessionId = session.id;
     command.messageId = target.serverMessageId;
     // 不带图片：重发沿用原提问随消息保存的原图，后端按 messageId 自己取，
     // 客户端不再回传几 MB 的 Data URL（历史缺陷：单张图会被表单绑定按逗号切碎）。
     resending.value = true;
-    error.value = '';
     controller = new AbortController();
     try {
       if (!await options.ensureSubscribed(session.id)) throw new Error(t('chat.view.channelNotReady'));
@@ -134,6 +130,6 @@ export function useChatExecutionControls(options: Options) {
   };
 
   onScopeDispose(() => { disposed = true; controller?.abort(); });
-  return { error, isResuming, resending, canResume, canResend, hasUnresolved,
+  return { isResuming, resending, canResume, canResend, hasUnresolved,
     editTarget, draft, supplementDraft, supplementOpen, resume, edit, cancelEdit, resend };
 }

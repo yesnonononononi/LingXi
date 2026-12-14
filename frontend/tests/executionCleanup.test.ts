@@ -14,6 +14,16 @@ import http from '../src/services/interceptor';
 import {useExecutionCleanup} from '../src/views/settings/tabs/useExecutionCleanup';
 import {setPreference, t as translate} from '../src/i18n';
 import {useUserConfigStore} from '../src/stores/userConfigStore';
+import {useToast} from '../src/composables/useToast';
+
+function takeToast(): string | undefined {
+  const {toasts, dismiss} = useToast();
+  const message = toasts.value[toasts.value.length - 1]?.message;
+  for (const item of [...toasts.value]) dismiss(item.id);
+  return message;
+}
+
+test.beforeEach(() => takeToast());
 
 interface Element {
   tag: string;
@@ -113,7 +123,7 @@ test('实际删除数量与剩余数量均以清理接口为准，不把预览�
   const { state, app } = mount(); t.after(() => app.unmount()); await settle();
   assert.equal(state.count.value, '8'); assert.equal(state.canClean.value, true);
   await state.cleanup();
-  assert.equal(state.deletedCount.value, '3');
+  assert.match(takeToast() ?? '', /3/);
   // 清理后的数量来自重新拉取的预览（权威），不是前端自己减出来的。
   assert.equal(state.count.value, '2');
   assert.equal(state.canClean.value, true);
@@ -123,18 +133,18 @@ test('预览失败与响应缺失时禁用清理，重新检查后恢复', async
   const preview = t.mock.method(ExecutionCleanupAPI, 'preview', async () => ({ code: 0, errMsg: '检查失败' }));
   const cleanup = t.mock.method(ExecutionCleanupAPI, 'cleanup', async () => ({ code: 1, data: { deletedCount: '1', remainingCount: '0' } }));
   const { state, app } = mount(); t.after(() => app.unmount()); await settle();
-  assert.equal(state.count.value, null); assert.equal(state.error.value, '检查失败');
+  assert.equal(state.count.value, null); assert.equal(takeToast(), '检查失败');
   await state.cleanup(); assert.equal(cleanup.mock.callCount(), 0);
   preview.mock.mockImplementation(async () => ({ code: 1, data: {} }));
-  await state.load(); assert.equal(state.count.value, null); assert.ok(state.error.value);
+  await state.load(); assert.equal(state.count.value, null); assert.ok(takeToast());
   // 契约校验：缺 filesNeedScan 也算返回不完整 —— 否则界面会把「文件侧还要扫」当成没事干。
   preview.mock.mockImplementation(async () => ({ code: 1, data: { executionCount: '0' } }));
-  await state.load(); assert.equal(state.count.value, null); assert.ok(state.error.value);
+  await state.load(); assert.equal(state.count.value, null); assert.ok(takeToast());
   // 缺过期记录条数同样算不完整：清理会删它们，预览漏报就是「说没啥可清、点一下却删了东西」。
   preview.mock.mockImplementation(async () => ({ code: 1, data: { executionCount: '0', filesNeedScan: false } }));
-  await state.load(); assert.equal(state.count.value, null); assert.ok(state.error.value);
+  await state.load(); assert.equal(state.count.value, null); assert.ok(takeToast());
   preview.mock.mockImplementation(async () => ({ code: 1, data: { executionCount: '0', filesNeedScan: false, expiredFileRecordCount: '0' } }));
-  await state.load(); assert.equal(state.count.value, '0'); assert.equal(state.error.value, '');
+  await state.load(); assert.equal(state.count.value, '0'); assert.equal(takeToast(), undefined);
   assert.equal(state.canClean.value, false);
 });
 
@@ -170,7 +180,7 @@ test('只剩孤儿文件时禁用被解除，清理真的发得出去', async t 
   assert.equal(state.canClean.value, true, '文件侧还有东西时不能按行数为 0 禁用');
   await state.cleanup();
   assert.equal(cleanup.mock.callCount(), 1, '只剩孤儿文件时清理请求必须发出去');
-  assert.equal(state.deletedCount.value, '0');
+  assert.match(takeToast() ?? '', /0/);
   assert.equal(preview.mock.callCount(), 2, '清理后必须重新拉预览，让按钮跟着最新事实走');
   assert.equal(state.canClean.value, true, '预览仍报告有文件要扫描时按钮保持可用');
   // 反面对照：两侧都空才禁用。
@@ -183,12 +193,12 @@ test('清理失败或返回缺失时不显示成功，要求重新检查', async
   previewSequence(t, { executionCount: '8', filesNeedScan: false, expiredFileRecordCount: '0' });
   const cleanup = t.mock.method(ExecutionCleanupAPI, 'cleanup', async () => ({ code: 0, errMsg: '删除失败' }));
   const { state, app } = mount(); t.after(() => app.unmount()); await settle();
-  await state.cleanup(); assert.equal(state.error.value, '删除失败');
-  assert.equal(state.deletedCount.value, null); assert.equal(state.canClean.value, false);
+  await state.cleanup(); assert.equal(takeToast(), '删除失败');
+  assert.equal(state.canClean.value, false);
   await state.load();
   cleanup.mock.mockImplementation(async () => ({ code: 1, data: { deletedCount: '8' } }));
-  await state.cleanup(); assert.equal(state.deletedCount.value, null); assert.equal(state.canClean.value, false);
-  assert.ok(state.error.value);
+  await state.cleanup(); assert.equal(state.canClean.value, false);
+  assert.ok(takeToast());
 });
 
 test('检查与清理互斥，重复点击只发送一次请求', async t => {
@@ -219,7 +229,7 @@ test('卸载后忽略迟到响应，并保留大整数计数原值', async t => 
   assert.equal(state.count.value, '9007199254740993');
   const pending = state.cleanup(); app.unmount();
   finish({ code: 1, data: { deletedCount: '8', remainingCount: '0' } }); await pending;
-  assert.equal(state.deletedCount.value, null); assert.equal(state.count.value, '9007199254740993');
+  assert.equal(takeToast(), undefined); assert.equal(state.count.value, '9007199254740993');
 });
 
 test('真实数据设置组件渲染数量，清理期间禁用按钮，成功和失败可见', async t => {
@@ -242,13 +252,12 @@ test('真实数据设置组件渲染数量，清理期间禁用按钮，成功�
   assert.equal(button.props.disabled, true); assert.equal(refresh.props.disabled, true);
   assert.equal(find(root, node => node.tag === 'button' && text(node).trim() === translate('settings.data.change'))?.props.disabled, true);
   finish({ code: 1, data: { deletedCount: '3', remainingCount: '2' } }); await pending; await nextTick();
-  assert.match(text(root), /已清理 3 条执行记录/); assert.match(text(root), /预计可清理 2 条/);
+  assert.match(takeToast() ?? '', /已清理 3 条执行记录/); assert.match(text(root), /预计可清理 2 条/);
   t.mock.restoreAll();
   previewSequence(t, { executionCount: '2', filesNeedScan: false, expiredFileRecordCount: '0' });
   t.mock.method(ExecutionCleanupAPI, 'cleanup', async () => ({ code: 0, errMsg: '清理失败' }));
   await button.props.onClick(); await nextTick();
-  assert.equal(text(find(root, node => node.props.role === 'alert')!), '清理失败');
-  assert.equal(find(root, node => node.props.role === 'status'), undefined);
+  assert.equal(takeToast(), '清理失败');
   assert.equal(button.props.disabled, true);
 });
 

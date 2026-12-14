@@ -47,6 +47,7 @@ import type {SelectOption} from '../../types/ui';
 import CodeLineMenu from './CodeLineMenu.vue';
 import type {LineCommentDraft, LineCommentRange, LineReviewSessionOption} from '../../types/lineReview';
 import {submitLineReview} from '../../services/lineReview';
+import {toast} from '../../composables/useToast';
 
 /**
  * 预览面板外壳：统一胶囊 Tab 栏（文件 / 页面 / 设计原型 / 实现计划 / 新标签页）、拖拽调宽、最大化。
@@ -764,8 +765,6 @@ const editingRange = ref<LineCommentRange | null>(null);
 /** 送审目标会话：默认跟随当前会话。 */
 const reviewSessionId = ref<string | number | null>(null);
 const reviewSending = ref(false);
-const reviewNotice = ref('');
-const reviewFailed = ref(false);
 
 const activeFilePath = computed<string>(() => active.value?.request.path ?? '');
 const activeLineComments = computed<LineCommentDraft[]>(() => lineComments.value[activeFilePath.value] ?? []);
@@ -890,7 +889,6 @@ const saveLineComment = (payload: { range: LineCommentRange; comment: string }):
       .sort((left, right) => left.start - right.start || left.end - right.end),
   };
   editingRange.value = null;
-  reviewNotice.value = '';
 };
 
 const removeLineComment = (): void => {
@@ -903,7 +901,6 @@ const removeLineComment = (): void => {
     [path]: (lineComments.value[path] ?? []).filter(item => rangeKey(item) !== key),
   };
   editingRange.value = null;
-  reviewNotice.value = '';
 };
 
 /** 复制位置写成 `相对路径:行号`：贴进对话就是可解析的行定位，比绝对路径短得多。 */
@@ -937,20 +934,17 @@ const sendLineComments = async (): Promise<void> => {
   const sessionId = reviewSessionId.value;
   if (!path || !comments.length || sessionId == null || reviewSending.value) return;
   reviewSending.value = true;
-  reviewFailed.value = false;
-  reviewNotice.value = '';
   const result = await submitLineReview({sessionId, path, comments});
   reviewSending.value = false;
-  reviewFailed.value = !result.ok;
   if (!result.ok) {
-    reviewNotice.value = result.message;
+    toast(result.message, 'danger');
     return;
   }
   // 已受理的评论从草稿里撤掉：留在面板上会让人重复发送同一批。
   const rest = {...lineComments.value};
   delete rest[path];
   lineComments.value = rest;
-  reviewNotice.value = t('filePreview.lineCommentSent', {name: reviewTargetName.value});
+  toast(t('filePreview.lineCommentSent', {name: reviewTargetName.value}), 'success');
   // 投递没走输入区那条链路，会话的转正/改名/列表位置都得由宿主持有者对齐 ——
   // 面板只管「发给谁」，不碰会话列表。
   emit('lineReviewAccepted', sessionId);
@@ -1291,9 +1285,6 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
           @click="sendLineComments"
         >{{ reviewSending ? t('filePreview.lineCommentSending') : t('filePreview.lineCommentSend') }}</button>
       </div>
-      <div v-if="reviewNotice" class="preview-truncated" :class="{ 'is-failed': reviewFailed }" data-testid="line-review-notice">
-        {{ reviewNotice }}
-      </div>
       <footer v-if="active" class="preview-status">
         <span>{{ active.loading ? t('filePreview.refreshing') : active.error && active.data ? t('filePreview.showLastContent') : active.data?.watchId ? t('filePreview.autoRefresh') : t('filePreview.readOnly') }}</span>
         <!-- 图片没有字符编码，报 mime 才有意义 -->
@@ -1452,7 +1443,6 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
 .line-review-target-slot :deep(.line-review-trigger > span) { min-width: 0; }
 .line-review-send { flex: none; padding: 5px 12px; border-radius: 8px; background: var(--file-ink); color: var(--file-ink-contrast); font-size: var(--lx-font-size-sm, 12.5px); }
 .line-review-send:disabled { opacity: .5; cursor: default; }
-.preview-truncated.is-failed { color: var(--lx-danger, #e5484d); }
 /* 内容列 + 右侧目录树：树只改自己的列宽，不动面板宽度，也不参与收起动画 */
 .panel-body { display: flex; flex: 1 1 0%; min-height: 0; min-width: 0; }
 .panel-main { display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0; min-width: 0; position: relative; }

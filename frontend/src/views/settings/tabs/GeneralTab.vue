@@ -23,7 +23,6 @@ const {
   fontScaleDisabled,
   handleSelectFontScale,
   apiBaseUrl,
-  isApiUrlSaved,
   handleSaveApiUrl,
   handleResetApiUrl,
   closeGeneralDropdowns,
@@ -300,15 +299,9 @@ const {
         <button
           type="button"
           @click="handleSaveApiUrl"
-          class="inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded-xl text-xs font-medium text-lx-on-accent transition cursor-pointer shrink-0 active:scale-[0.98]"
-          :class="isApiUrlSaved
-            ? 'bg-lx-success'
-            : 'bg-lx-accent hover:bg-lx-accent-hover'"
+          class="inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded-xl text-xs font-medium text-lx-on-accent bg-lx-accent hover:bg-lx-accent-hover transition cursor-pointer shrink-0 active:scale-[0.98]"
         >
-          <svg v-if="isApiUrlSaved" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-          </svg>
-          <span>{{ isApiUrlSaved ? t('settings.general.apiUrlSaved') : t('settings.general.apiUrlSave') }}</span>
+          <span>{{ t('settings.general.apiUrlSave') }}</span>
         </button>
       </div>
     </section>

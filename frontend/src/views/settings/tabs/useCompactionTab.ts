@@ -8,6 +8,7 @@ import type {CompactionParamsVO, ModelConfigVO, ProviderModelGroupVO} from '../.
 import type {SelectOption} from '../../../types/ui';
 import {isChatModel, isImageModel, isSpeechModel, isTranscriptionModel} from '../../../utils/modelCapabilities';
 import {providerGroupedOptions} from '../../../utils/modelOptions';
+import {toast} from '../../../composables/useToast';
 
 /** 旁路开关字段名：与后端 UserConfig 字段一一对应，做 patch 的键。 */
 export type BypassSwitchKey = 'bypassCompaction' | 'bypassPrediction' | 'bypassSessionNaming' | 'autoMemoryDistill';
@@ -41,7 +42,6 @@ export function useCompactionTab() {
   const loadError = ref('');
   /** 只影响「高级设置」一块：参数读取失败不该把模型选择一起藏起来。 */
   const paramsError = ref('');
-  const saveError = ref('');
 
   /**
    * 目录模型 + 所属组的提供商名。
@@ -72,13 +72,11 @@ export function useCompactionTab() {
     const entry = models.value.find(model => String(model.id) === bypassSelectedId.value);
     return entry != null && !entry.credentialConfigured;
   });
-  const bypassSaveError = ref('');
   async function chooseBypass(value: string) {
     if (bypassDisabled.value) return;
-    bypassSaveError.value = '';
     const id = value || null;
     if (!await store.patch('bypassModelId', id, {bypassModelId: id})) {
-      bypassSaveError.value = t('settings.compaction.saveFailed');
+      toast(t('settings.compaction.saveFailed'), 'danger');
     }
   }
 
@@ -89,13 +87,11 @@ export function useCompactionTab() {
   const switchDisabled = (key: BypassSwitchKey): boolean => (
     !store.loaded || loading.value || store.savingKeys.has(key)
   );
-  const switchError = ref('');
 
   async function toggleBypass(key: BypassSwitchKey, next: boolean) {
     if (switchDisabled(key)) return;
-    switchError.value = '';
     if (!await store.patch(key, next, {[key]: next})) {
-      switchError.value = t('settings.compaction.saveFailed');
+      toast(t('settings.compaction.saveFailed'), 'danger');
     }
   }
 
@@ -158,28 +154,25 @@ export function useCompactionTab() {
     && !imageOptions.value.some(option => option.value === imageSelectedId.value));
   const imageDisabled = computed(() => !store.loaded || loading.value
     || store.savingKeys.has('imageModelId') || store.savingKeys.has('imageGenerationMaxCalls'));
-  const imageSaveError = ref('');
   const imageLimitDraft = ref('');
   watch(() => store.imageGenerationMaxCalls, value => { imageLimitDraft.value = value == null ? '' : String(value); }, {immediate: true});
 
   async function chooseImage(value: string) {
     if (imageDisabled.value) return;
-    imageSaveError.value = '';
     const id = value || null;
-    if (!await store.patch('imageModelId', id, {imageModelId: id})) imageSaveError.value = t('settings.compaction.saveFailed');
+    if (!await store.patch('imageModelId', id, {imageModelId: id})) toast(t('settings.compaction.saveFailed'), 'danger');
   }
 
   async function saveImageLimit() {
     if (imageDisabled.value) return;
-    imageSaveError.value = '';
     const raw = String(imageLimitDraft.value ?? '');
     const value = Number(raw);
     if (raw.trim() === '' || !Number.isInteger(value) || value < 0 || value > 20) {
-      imageSaveError.value = t('settings.compaction.imageLimitError');
+      toast(t('settings.compaction.imageLimitError'), 'danger');
       return;
     }
     if (!await store.patch('imageGenerationMaxCalls', value, {imageGenerationMaxCalls: value})) {
-      imageSaveError.value = t('settings.compaction.saveFailed');
+      toast(t('settings.compaction.saveFailed'), 'danger');
     }
     imageLimitDraft.value = store.imageGenerationMaxCalls == null ? '' : String(store.imageGenerationMaxCalls);
   }
@@ -198,14 +191,12 @@ export function useCompactionTab() {
   const speechDisabled = computed(() => !store.loaded || loading.value || store.savingKeys.has('speechModelId'));
   const speechUnavailable = computed(() => speechSelectedId.value !== ''
     && !speechOptions.value.some(option => option.value === speechSelectedId.value));
-  const speechSaveError = ref('');
 
   async function chooseSpeech(value: string) {
     if (speechDisabled.value) return;
-    speechSaveError.value = '';
     const id = value || null;
     if (!await store.patch('speechModelId', id, {speechModelId: id})) {
-      speechSaveError.value = t('settings.compaction.saveFailed');
+      toast(t('settings.compaction.saveFailed'), 'danger');
     }
   }
 
@@ -218,14 +209,12 @@ export function useCompactionTab() {
     || store.savingKeys.has('transcriptionModelId'));
   const transcriptionUnavailable = computed(() => transcriptionSelectedId.value !== ''
     && !transcriptionOptions.value.some(option => option.value === transcriptionSelectedId.value));
-  const transcriptionSaveError = ref('');
 
   async function chooseTranscription(value: string) {
     if (transcriptionDisabled.value) return;
-    transcriptionSaveError.value = '';
     const id = value || null;
     if (!await store.patch('transcriptionModelId', id, {transcriptionModelId: id})) {
-      transcriptionSaveError.value = t('settings.compaction.saveFailed');
+      toast(t('settings.compaction.saveFailed'), 'danger');
     }
   }
 
@@ -259,19 +248,18 @@ export function useCompactionTab() {
     }
   }
 
-  watch(() => store.bypassModelId, () => { bypassSaveError.value = ''; });
   onMounted(load);
 
   return {
     store,
     bypassSelectedId, bypassOptions, bypassDisabled, bypassUnavailable, bypassMissingKey,
-    bypassSaveError, chooseBypass,
-    bypassSwitches, bypassNotConfigured, switchError, readyModelsEmpty,
-    imageSelectedId, imageOptions, imageUnavailable, imageDisabled, imageSaveError,
+    chooseBypass,
+    bypassSwitches, bypassNotConfigured, readyModelsEmpty,
+    imageSelectedId, imageOptions, imageUnavailable, imageDisabled,
     imageLimitDraft, chooseImage, saveImageLimit,
-    speechSelectedId, speechOptions, speechDisabled, speechUnavailable, speechSaveError, chooseSpeech,
+    speechSelectedId, speechOptions, speechDisabled, speechUnavailable, chooseSpeech,
     transcriptionSelectedId, transcriptionOptions, transcriptionDisabled, transcriptionUnavailable,
-    transcriptionSaveError, chooseTranscription, audioModelsMissing,
-    params, loading, loadError, paramsError, saveError, load,
+    chooseTranscription, audioModelsMissing,
+    params, loading, loadError, paramsError, load,
   };
 }

@@ -3,6 +3,7 @@ import {PromptOptimizationAPI} from '../services/promptOptimization';
 import {useConfirm} from './useConfirm';
 import {isOk} from '../utils/api';
 import {t} from '../i18n';
+import {toast} from './useToast';
 
 export const OPTIMIZE_PROMPT_COMMAND = '/optimize-prompt';
 
@@ -13,13 +14,12 @@ export function isPromptOptimizationCommand(text: string): boolean {
 export function usePromptOptimization(input: Ref<string>, focusInput: () => void,
   replaceInput: (text: string) => void = text => { input.value = text; }) {
   const isOptimizing = ref(false);
-  const error = ref('');
   const { confirm, state, handleCancel } = useConfirm();
   let revision = 0;
   let disposed = false;
   let controller: AbortController | undefined;
   let ownedConfirmation: typeof state.value.resolve = null;
-  watch(input, () => { revision += 1; error.value = ''; }, { flush: 'sync' });
+  watch(input, () => { revision += 1; }, { flush: 'sync' });
 
   const optimize = async () => {
     if (isOptimizing.value || disposed) return;
@@ -30,32 +30,31 @@ export function usePromptOptimization(input: Ref<string>, focusInput: () => void
     }
     const original = input.value;
     if (!original.trim()) {
-      error.value = t('chat.optimizePrompt.empty');
+      toast(t('chat.optimizePrompt.empty'), 'danger');
       focusInput();
       return;
     }
     if (original.length > 20_000) {
-      error.value = t('chat.optimizePrompt.tooLong');
+      toast(t('chat.optimizePrompt.tooLong'), 'danger');
       return;
     }
     const originalRevision = revision;
     isOptimizing.value = true;
-    error.value = '';
     controller = new AbortController();
     try {
       const result = await PromptOptimizationAPI.optimize(original, controller.signal);
       if (disposed) return;
       if (revision !== originalRevision) {
-        error.value = t('chat.optimizePrompt.changed');
+        toast(t('chat.optimizePrompt.changed'), 'danger');
         return;
       }
       if (!isOk(result.code) || typeof result.data !== 'string' || !result.data.trim()) {
-        error.value = t('chat.optimizePrompt.failed');
+        toast(t('chat.optimizePrompt.failed'), 'danger');
         return;
       }
       // 其他确认框仍在等待时不抢占，避免它的调用方永久悬挂。
       if (state.value.isOpen) {
-        error.value = t('chat.optimizePrompt.confirmBusy');
+        toast(t('chat.optimizePrompt.confirmBusy'), 'danger');
         return;
       }
       const confirmation = confirm({
@@ -69,12 +68,12 @@ export function usePromptOptimization(input: Ref<string>, focusInput: () => void
       const accepted = await confirmation;
       if (disposed) return;
       if (revision !== originalRevision) {
-        error.value = t('chat.optimizePrompt.changed');
+        toast(t('chat.optimizePrompt.changed'), 'danger');
         return;
       }
       if (accepted) replaceInput(result.data);
     } catch {
-      if (!disposed) error.value = t('chat.optimizePrompt.failed');
+      if (!disposed) toast(t('chat.optimizePrompt.failed'), 'danger');
     } finally {
       isOptimizing.value = false;
       ownedConfirmation = null;
@@ -91,5 +90,5 @@ export function usePromptOptimization(input: Ref<string>, focusInput: () => void
       else ownedConfirmation(false);
     }
   });
-  return { optimize, isOptimizing, error };
+  return { optimize, isOptimizing };
 }

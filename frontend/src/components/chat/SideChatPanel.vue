@@ -107,7 +107,6 @@ const userConfig = useUserConfigStore();
 const {
   reasoningEffort,
   reasoningEffortPending,
-  reasoningEffortError,
   handleUpdateReasoningEffort,
 } = useReasoningEffort();
 
@@ -412,7 +411,6 @@ const handleInputSend = (
           :envType="userConfig.envType"
           :reasoningEffort="reasoningEffort"
           :reasoningEffortPending="reasoningEffortPending"
-          :reasoningEffortError="reasoningEffortError"
           :hasActiveSession="!!current?.id"
           :sessionId="current?.id"
           :canChangeWorkspace="false"

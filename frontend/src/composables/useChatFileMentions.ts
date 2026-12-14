@@ -3,6 +3,7 @@ import type {WorkspaceDirEntry} from '../types/filePreview';
 import type {DraftImageRef, SessionAttachmentRef} from '../services/draft';
 import {getApiBaseUrl} from '../utils/apiConfig';
 import {t} from '../i18n';
+import {toast} from './useToast';
 import {composeMessageWithDocuments, type PastedDocument} from '../utils/pastedDocument';
 import {
   classifyLocalFile,
@@ -58,7 +59,6 @@ export function useChatFileMentions(options: UseChatFileMentionsOptions) {
 
   const mentionedFiles = ref<MentionedWorkspaceFile[]>([]);
   const resolving = ref(false);
-  const resolveError = ref('');
 
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
   let searchGeneration = 0;
@@ -139,7 +139,6 @@ export function useChatFileMentions(options: UseChatFileMentionsOptions) {
     anchor.value = atAnchor;
     query.value = initialQuery;
     isOpen.value = true;
-    resolveError.value = '';
     clearSearchResults();
     if (!checkSearchEnvironment()) return;
     if (initialQuery.trim()) {
@@ -185,7 +184,6 @@ export function useChatFileMentions(options: UseChatFileMentionsOptions) {
   };
 
   const addFile = (entry: {path: string; name: string; file?: File}): void => {
-    resolveError.value = '';
     if (mentionedFiles.value.some(item => item.path === entry.path)) return;
     mentionedFiles.value.push({
       path: entry.path,
@@ -199,7 +197,6 @@ export function useChatFileMentions(options: UseChatFileMentionsOptions) {
    * 系统文件选择器/拖拽拿到的本机文件：图片回给草稿上传，文档与文本保留 File 随发送上传后端。
    */
   const addLocalFiles = (files: File[]): File[] => {
-    resolveError.value = '';
     const images: File[] = [];
     const pathForFile = typeof window !== 'undefined' ? window.electronAPI?.pathForFile : undefined;
     for (const file of files) {
@@ -221,17 +218,14 @@ export function useChatFileMentions(options: UseChatFileMentionsOptions) {
 
   const removeFile = (index: number): void => {
     mentionedFiles.value.splice(index, 1);
-    resolveError.value = '';
   };
 
   const clearFiles = (): void => {
     mentionedFiles.value = [];
-    resolveError.value = '';
   };
 
   /** 撤销待发送消息时无损回填已上传的会话文件附件引用。 */
   const restoreUploadedAttachments = (refs: SessionAttachmentRef[]): void => {
-    resolveError.value = '';
     for (const ref of refs) {
       if (!ref?.id) continue;
       if (mentionedFiles.value.some(item => item.uploadedRef?.id === ref.id || item.path === `attachment:${ref.id}`)) {
@@ -271,31 +265,30 @@ export function useChatFileMentions(options: UseChatFileMentionsOptions) {
     const needsWorkspaceAttachmentRead = attachmentEntries.some(item => !item.file && !item.uploadedRef);
     if (needsWorkspaceAttachmentRead && !client?.readWorkspaceAttachment) {
       const err = t('chat.input.fileMentionDesktopRequired');
-      resolveError.value = err;
+      toast(err, 'danger');
       return { ok: false, error: err };
     }
     if (imageEntries.length > 0 && !client?.readWorkspaceImage) {
       const err = t('chat.input.fileMentionDesktopRequired');
-      resolveError.value = err;
+      toast(err, 'danger');
       return { ok: false, error: err };
     }
 
     if (imageEntries.length > 0) {
       if (!options.canAttachImages.value) {
         const err = t('attachment.uploadUnavailable');
-        resolveError.value = err;
+        toast(err, 'danger');
         return { ok: false, error: err };
       }
       const limit = options.maxImages.value ?? 0;
       if (options.currentImageCount() + imageEntries.length > limit) {
         const err = t('chat.input.fileMentionImageTooMany', { max: limit });
-        resolveError.value = err;
+        toast(err, 'danger');
         return { ok: false, error: err };
       }
     }
 
     resolving.value = true;
-    resolveError.value = '';
     try {
       const uploadedAttachments: SessionAttachmentRef[] = [];
       const attachmentFiles: File[] = [];
@@ -316,7 +309,7 @@ export function useChatFileMentions(options: UseChatFileMentionsOptions) {
         });
         if (!res.ok) {
           const err = `${entry.name}: ${res.error}`;
-          resolveError.value = err;
+          toast(err, 'danger');
           return { ok: false, error: err };
         }
         const rawBytes = res.data.bytes instanceof Uint8Array
@@ -329,7 +322,7 @@ export function useChatFileMentions(options: UseChatFileMentionsOptions) {
         const ref = await options.uploadAttachment(file);
         if (!ref) {
           const err = t('chat.input.fileMentionAttachmentUploadFailed', { name: file.name });
-          resolveError.value = err;
+          toast(err, 'danger');
           return { ok: false, error: err };
         }
         uploadedAttachments.push(ref);
@@ -345,7 +338,7 @@ export function useChatFileMentions(options: UseChatFileMentionsOptions) {
         });
         if (!res.ok) {
           const err = `${entry.name}: ${res.error}`;
-          resolveError.value = err;
+          toast(err, 'danger');
           return { ok: false, error: err };
         }
         const rawBytes = res.data.bytes instanceof Uint8Array
@@ -359,7 +352,7 @@ export function useChatFileMentions(options: UseChatFileMentionsOptions) {
         const ref = await options.uploadDraftImage(file);
         if (!ref) {
           const err = t('chat.input.fileMentionImageUploadFailed', { name: file.name });
-          resolveError.value = err;
+          toast(err, 'danger');
           return { ok: false, error: err };
         }
         uploadedImages.push(ref);
@@ -409,7 +402,6 @@ export function useChatFileMentions(options: UseChatFileMentionsOptions) {
     activeEntry,
     mentionedFiles,
     resolving,
-    resolveError,
     open,
     close,
     syncWithInput,

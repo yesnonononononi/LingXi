@@ -13,8 +13,6 @@ const {
   store,
   retriesDraft,
   delayDraft,
-  error,
-  saved,
   saving,
   streamChatDisabled,
   toggleStreamChat,
@@ -121,10 +119,7 @@ const saveBtnClass =
             <p class="mt-1 text-lx-fs-sm text-lx-faint">{{ t('settings.models.retryDelayHelp') }}</p>
           </div>
         </div>
-        <div class="flex items-center justify-between gap-3">
-          <p v-if="error" class="text-xs text-lx-danger">{{ error }}</p>
-          <p v-else-if="saved" class="text-xs text-lx-success">{{ saved }}</p>
-          <span v-else />
+        <div class="flex items-center justify-end gap-3">
           <button
             type="button"
             data-testid="model-retry-save"

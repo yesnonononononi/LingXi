@@ -191,11 +191,11 @@ onBeforeUnmount(() => {
       </div>
     </div>
     <p
-      v-if="failure || pendingQueue.error.value"
+      v-if="failure"
       class="mt-1.5 rounded-lg bg-lx-danger/10 px-2.5 py-1.5 text-xs text-lx-danger dark:text-lx-danger"
       role="alert"
     >
-      {{ pendingQueue.error.value || failure }}
+      {{ failure }}
     </p>
     <CollapseTransition>
       <div v-if="!collapsed">

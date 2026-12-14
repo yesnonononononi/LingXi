@@ -16,6 +16,16 @@ import {chatApi} from '../src/services/chat';
 import type {ChatAcceptance, ChatMessage, ChatSession, ToolCallVO} from '../src/types/chat';
 import type {AgentEvent} from '../src/types/Event';
 import type {TurnViewVO} from '../src/types/block';
+import {useToast} from '../src/composables/useToast';
+
+function takeToast(): string | undefined {
+  const {toasts, dismiss} = useToast();
+  const message = toasts.value[toasts.value.length - 1]?.message;
+  for (const item of [...toasts.value]) dismiss(item.id);
+  return message;
+}
+
+test.beforeEach(() => takeToast());
 
 /** tsx 以 ESM 运行本文件：__dirname 不存在，锚定测试文件所在目录。 */
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -159,7 +169,7 @@ test('自动恢复发生在订阅等待期间时保留补充，不向已运行�
   release(); await pending;
   assert.equal(resume.mock.calls.length, 0);
   assert.equal(f.controls.supplementDraft.value, '验收时检查边界');
-  assert.ok(f.controls.error.value);
+  assert.ok(takeToast());
 });
 
 test('补充草稿按会话保存，订阅等待时切换会话不发送旧稿', async t => {
@@ -309,7 +319,7 @@ test('重发失败保留原对话和编辑稿，不乐观删除历史', async t 
   assert.equal(f.current.value.messages.length, 3);
   assert.equal(f.controls.draft.value, '仍需保留的编辑稿');
   assert.ok(f.controls.editTarget.value);
-  assert.equal(f.controls.error.value, '执行登记失败');
+  assert.equal(takeToast(), '执行登记失败');
 });
 
 test('在途重发禁止重复提交，等待订阅期间切换会话不提交旧编辑', async t => {

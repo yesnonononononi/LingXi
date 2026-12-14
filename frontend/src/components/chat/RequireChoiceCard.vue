@@ -4,7 +4,6 @@ import type {PromptCardData} from '../../types/chat';
 import {DECIDE_TOOL_CALL_KEY} from '../../types/toolDecision';
 import {
   CARD_BODY_CLASS,
-  CARD_ERROR_TEXT_CLASS,
   CARD_SHELL_CLASS,
   type CardTone,
   cardToneClass
@@ -15,6 +14,7 @@ import CardActionButton from './CardActionButton.vue';
 import CollapseTransition from '../common/CollapseTransition.vue';
 import {useI18n} from '../../i18n';
 import LxInput from '../common/LxInput.vue';
+import {toast} from '../../composables/useToast';
 
 const props = defineProps<{
   /** 统一卡片数据（CHOICE 澄清提问） */
@@ -42,7 +42,6 @@ const selectedIndex = ref<number | null>(null);
 const customInput = ref('');
 const isCustomSelected = ref(false);
 const isSubmitting = ref(false);
-const errorMsg = ref('');
 const inputRef = ref<{ focus: () => void } | null>(null);
 
 const questionText = computed(() => props.promptCard.content || props.promptCard.title || t('chat.choice.defaultQuestion'));
@@ -75,7 +74,6 @@ const selectChoice = (idx: number) => {
   if (isResolved.value) return;
   selectedIndex.value = idx;
   isCustomSelected.value = false;
-  errorMsg.value = '';
 };
 
 // 点击「自定义答案」整行 → 选中并聚焦输入框（避免用户需二次点击）
@@ -83,7 +81,6 @@ const selectCustom = () => {
   if (isResolved.value) return;
   isCustomSelected.value = true;
   selectedIndex.value = null;
-  errorMsg.value = '';
   void nextTick(() => inputRef.value?.focus());
 };
 
@@ -92,7 +89,6 @@ const onCustomFocus = () => {
   if (isResolved.value) return;
   isCustomSelected.value = true;
   selectedIndex.value = null;
-  errorMsg.value = '';
 };
 
 // 当前是否有有效选中
@@ -118,21 +114,20 @@ const submit = async (answer: string) => {
   const conversationId = props.promptCard.conversationId
     ?? (props.sessionId != null && props.sessionId !== '' ? String(props.sessionId) : '');
     if (!conversationId) {
-    errorMsg.value = t('chat.choice.missingConversation');
+    toast(t('chat.choice.missingConversation'), 'danger');
     return;
   }
   const toolCallId = props.promptCard.toolCallId;
   if (!toolCallId) {
-    errorMsg.value = t('chat.choice.missingToolCallId');
+    toast(t('chat.choice.missingToolCallId'), 'danger');
     return;
   }
   if (!decideToolCall) {
-    errorMsg.value = t('chat.choice.noDecisionChannel');
+    toast(t('chat.choice.noDecisionChannel'), 'danger');
     return;
   }
 
   isSubmitting.value = true;
-  errorMsg.value = '';
   try {
     await decideToolCall({
       conversationId: String(conversationId),
@@ -142,7 +137,7 @@ const submit = async (answer: string) => {
       expectedVersion: props.promptCard.version ?? null
     });
   } catch (err: any) {
-    errorMsg.value = err?.message || t('chat.choice.submitFailed');
+    toast(err?.message || t('chat.choice.submitFailed'), 'danger');
   } finally {
     isSubmitting.value = false;
   }
@@ -294,10 +289,6 @@ const handleSubmit = () => {
                   class="w-full text-lx-primary-soft"
                 />
               </div>
-            </div>
-
-            <div v-if="errorMsg" :class="['text-xs py-1', CARD_ERROR_TEXT_CLASS]">
-              {{ errorMsg }}
             </div>
 
             <!-- 3. 底部操作工具栏 -->

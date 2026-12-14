@@ -1,6 +1,7 @@
 import {computed, onMounted, ref, watch} from 'vue';
 import {useUserConfigStore} from '../../../stores/userConfigStore';
 import {usePersonalizationCopy} from './personalizationCopy';
+import {toast} from '../../../composables/useToast';
 
 /**
  * 项目 wiki 的两项容量（目录篇数上限 / 单篇 token 上限）。
@@ -13,8 +14,6 @@ export function useMemoryCapacity() {
   const copy = usePersonalizationCopy();
   const entriesDraft = ref('');
   const tokensDraft = ref('');
-  const entriesError = ref('');
-  const tokensError = ref('');
 
   // 生效值来自后端（已含缺省），这里只做单向同步；保存成功后由 store 回推草稿。
   watch(() => store.wikiMaxEntries, value => {
@@ -30,15 +29,14 @@ export function useMemoryCapacity() {
   /** 保存「目录最多列出篇数」：范围 1~200。 */
   async function saveEntries() {
     if (entriesDisabled.value) return;
-    entriesError.value = '';
     const raw = String(entriesDraft.value ?? '');
     const value = Number(raw);
     if (raw.trim() === '' || !Number.isInteger(value) || value < 1 || value > 200) {
-      entriesError.value = copy.value.memoryEntriesError;
+      toast(copy.value.memoryEntriesError, 'danger');
       return;
     }
     if (!await store.patch('wikiMaxEntries', value, {wikiMaxEntries: value})) {
-      entriesError.value = copy.value.memorySaveFailed;
+      toast(copy.value.memorySaveFailed, 'danger');
     }
     entriesDraft.value = store.wikiMaxEntries == null ? '' : String(store.wikiMaxEntries);
   }
@@ -46,15 +44,14 @@ export function useMemoryCapacity() {
   /** 保存「单篇 token 上限」：范围 200~100000。 */
   async function saveTokens() {
     if (tokensDisabled.value) return;
-    tokensError.value = '';
     const raw = String(tokensDraft.value ?? '');
     const value = Number(raw);
     if (raw.trim() === '' || !Number.isInteger(value) || value < 200 || value > 100000) {
-      tokensError.value = copy.value.memoryTokensError;
+      toast(copy.value.memoryTokensError, 'danger');
       return;
     }
     if (!await store.patch('wikiMaxTokens', value, {wikiMaxTokens: value})) {
-      tokensError.value = copy.value.memorySaveFailed;
+      toast(copy.value.memorySaveFailed, 'danger');
     }
     tokensDraft.value = store.wikiMaxTokens == null ? '' : String(store.wikiMaxTokens);
   }
@@ -64,7 +61,7 @@ export function useMemoryCapacity() {
   });
 
   return {
-    copy, entriesDraft, tokensDraft, entriesError, tokensError,
+    copy, entriesDraft, tokensDraft,
     entriesDisabled, tokensDisabled, saveEntries, saveTokens,
   };
 }

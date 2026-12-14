@@ -6,6 +6,16 @@ import {upsertTurnViewIntoMessages} from '../src/views/chat/blockProjection';
 import {TurnStreamReducer} from '../src/views/chat/turnStreamReducer';
 import type {ChatMessage} from '../src/types/chat';
 import type {TurnViewVO} from '../src/types/block';
+import {useToast} from '../src/composables/useToast';
+
+function takeToast(): string | undefined {
+  const {toasts, dismiss} = useToast();
+  const message = toasts.value[toasts.value.length - 1]?.message;
+  for (const item of [...toasts.value]) dismiss(item.id);
+  return message;
+}
+
+test.beforeEach(() => takeToast());
 
 const image = (name: string) => new File([name], name, { type: 'image/png' });
 
@@ -29,7 +39,7 @@ test('数量来自接口：累加选择、超限整批拒绝，删除和清空�
   assert.equal(state.attachments.value.length, 3);
   assert.deepEqual(uploaded, ['a.png', 'b.png', 'c.png'], '每张图选中即上传，顺序与选择一致');
   await state.addImages([image('d.png')]);
-  assert.match(state.attachmentError.value, /最多上传 3 张/);
+  assert.match(takeToast() ?? '', /最多上传 3 张/);
   assert.equal(state.attachments.value.length, 3);
   assert.equal(create.mock.callCount(), 3);
   state.removeImage(1);
@@ -50,7 +60,7 @@ test('上传失败的图不进列表：只提示，不留下没有 id 的幽灵�
   assert.deepEqual(results.map(item => (item ? item.id : null)), [null, 'img-ok.png'],
     '结果必须与入参位置对齐（队列编辑要按位置配对）');
   assert.deepEqual(state.attachments.value.map(item => item.id), ['img-ok.png']);
-  assert.match(state.attachmentError.value, /上传/);
+  assert.match(takeToast() ?? '', /上传/);
   assert.equal(revoke.mock.callCount(), 1, '失败图的本地预览必须立即释放');
 });
 

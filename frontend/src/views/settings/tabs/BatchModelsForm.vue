@@ -10,6 +10,7 @@ import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 import {useModelImportCopy} from './useModelImportCopy';
 import LxInput from '../../../components/common/LxInput.vue';
 import {modelIdentity, type ModelCapability} from '../../../utils/modelCapabilities';
+import {toast} from '../../../composables/useToast';
 
 const props = defineProps<{ provider: ProviderConfigVO; existingKeys: string[]; isDark: boolean }>();
 const emit = defineEmits<{ back: []; edit: []; updated: [] }>();
@@ -23,7 +24,6 @@ const loading = ref(false);
 const attempted = ref(false);
 const failed = ref(false);
 const saving = ref(false);
-const error = ref('');
 const vision = ref(false);
 /** 本批新建行的接口用途；已存在判定与提交都按它算。 */
 const capability = ref<ModelCapability>('CHAT');
@@ -62,7 +62,6 @@ function selectVisible() {
 async function save() {
   if (saving.value || !ready.value || invalid.value || !newNames.value.length) return;
   saving.value = true;
-  error.value = '';
   try {
     const response = await ModelAPI.batchAdd({ providerConfigId: props.provider.id, modelNames: names.value, vision: vision.value, capability: capability.value });
     if (!isOk(response.code) || !response.data) throw new Error('模型添加失败');
@@ -71,7 +70,7 @@ async function save() {
     manual.value = '';
     emit('updated');
   } catch {
-    error.value = copy.value.error;
+    toast(copy.value.error, 'danger');
   } finally {
     saving.value = false;
   }
@@ -133,7 +132,7 @@ async function save() {
       <p class="import-help">{{ copy.limit }}</p>
       <ModelInvocationField v-model="capability" :is-dark="isDark" />
       <ModelVisionField v-model="vision" :is-dark="isDark" />
-      <p v-if="error || invalid" class="import-error" role="alert">{{ error || invalid }}</p>
+      <p v-if="invalid" class="import-error" role="alert">{{ invalid }}</p>
       <footer class="import-actions">
         <button type="button" :disabled="saving" @click="emit('back')">{{ copy.back }}</button>
         <button type="button" class="primary" :disabled="saving || !ready || !newNames.length || !!invalid" @click="save">{{ saving ? copy.adding : `${copy.add} ${newNames.length} ${copy.unit}` }}</button>

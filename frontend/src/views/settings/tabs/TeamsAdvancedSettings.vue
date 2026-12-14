@@ -13,8 +13,6 @@ import LxInput from '../../../components/common/LxInput.vue';
 const {
   store,
   teamSizeDraft,
-  error,
-  saved,
   savingTeamSize,
   subAgentModeDisabled,
   saveTeamSize,
@@ -101,12 +99,6 @@ const {
             ]"
           />
         </button>
-      </div>
-
-      <div class="flex min-h-4 items-center justify-between gap-3">
-        <p v-if="error" class="text-xs text-lx-danger">{{ error }}</p>
-        <p v-else-if="saved" class="text-xs text-lx-success">{{ saved }}</p>
-        <span v-else />
       </div>
     </div>
   </details>

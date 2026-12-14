@@ -5,6 +5,16 @@ import type {PersonalizationVO} from '../src/services/personalization';
 import {PersonalizationAPI} from '../src/services/personalization';
 import {usePersonalizationTab} from '../src/views/settings/tabs/usePersonalizationTab';
 import {normalizeSettingsTab} from '../src/utils/enum';
+import {useToast} from '../src/composables/useToast';
+
+function takeToast(): string | undefined {
+  const {toasts, dismiss} = useToast();
+  const message = toasts.value[toasts.value.length - 1]?.message;
+  for (const item of [...toasts.value]) dismiss(item.id);
+  return message;
+}
+
+test.beforeEach(() => takeToast());
 
 const initial: PersonalizationVO = { id: '9007199254740993', title: '', commonAgentName: '', replyStyle: '', customInstruction: '' };
 const styles = [
@@ -36,7 +46,7 @@ test('加载权威配置，保存原始大整数 ID，清空字段后重载', as
   state.draft.title = '小林'; state.draft.commonAgentName = '灵犀'; state.draft.replyStyle = '用东北话，先结论后理由'; state.draft.customInstruction = '结论\n解释';
   await state.save();
   assert.equal(update.mock.calls[0]?.arguments[0].id, initial.id);
-  assert.equal(state.saved.value, true);
+  assert.ok(takeToast());
   assert.equal(state.dirty.value, false);
   state.draft.title = ''; state.draft.commonAgentName = ''; state.draft.customInstruction = '';
   await state.save();
@@ -53,8 +63,8 @@ test('保存中禁止重复提交，失败保留草稿且不宣称已保存', as
   state.draft.title = '保留草稿'; const pending = state.save();
   assert.equal(state.saving.value, true); await state.save(); assert.equal(update.mock.callCount(), 1);
   finish({code: 0, errMsg: '写入失败'}); await pending;
-  assert.equal(state.error.value, '写入失败'); assert.equal(state.draft.title, '保留草稿');
-  assert.equal(state.config.value?.title, ''); assert.equal(state.saved.value, false); assert.equal(state.saving.value, false);
+  assert.equal(takeToast(), '写入失败'); assert.equal(state.draft.title, '保留草稿');
+  assert.equal(state.config.value?.title, ''); assert.equal(state.saving.value, false);
 });
 
 test('缺失真实 ID 时显示错误，不创建前端临时配置', async t => {

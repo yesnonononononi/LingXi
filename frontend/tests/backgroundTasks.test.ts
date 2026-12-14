@@ -8,6 +8,16 @@ import {SessionEventStream} from '../src/views/chat/sessionEventStream';
 import {BACKGROUND_TASK_CHANGED, type BackgroundTask, type BackgroundTaskChanged} from '../src/types/backgroundTask';
 import http from '../src/services/interceptor';
 import type {Result} from '../src/services/types';
+import {useToast} from '../src/composables/useToast';
+
+function takeToast(): string | undefined {
+  const {toasts, dismiss} = useToast();
+  const message = toasts.value[toasts.value.length - 1]?.message;
+  for (const item of [...toasts.value]) dismiss(item.id);
+  return message;
+}
+
+test.beforeEach(() => takeToast());
 
 // ---- 环境桩 ----
 // 输出增量按动画帧合并写入：Node 环境没有这两支，用「下一轮事件循环触发一次」的替身，
@@ -73,7 +83,7 @@ test('批量删除部分失败时保留失败行，继续删除其他行且不�
   gate.resolve(ok(undefined)); await batch;
   assert.deepEqual(f.feed.tasks.value.map(task => task.id), ['2']);
   assert.equal(remove.mock.callCount(), 3);
-  assert.match(f.feed.deleteError.value, /所属执行仍在等待结果/);
+  assert.match(takeToast() ?? '', /所属执行仍在等待结果/);
   assert.equal(f.feed.finishedCount.value, 1);
 });
 
@@ -124,7 +134,7 @@ test('删除成功后只移除该行并关掉它的输出，失败则保留原�
   await f.feed.read(ID); assert.equal(f.feed.selectedId.value, ID);
   await f.feed.removeTask(ID);
   assert.deepEqual(f.feed.tasks.value, []); assert.equal(f.feed.selectedId.value, null);
-  assert.equal(f.feed.deletingId.value, null); assert.equal(f.feed.deleteError.value, '');
+  assert.equal(f.feed.deletingId.value, null); assert.equal(takeToast(), undefined);
 });
 
 test('删除被拒绝时保留原行并给出服务端原因', async context => {
@@ -132,7 +142,7 @@ test('删除被拒绝时保留原行并给出服务端原因', async context => 
   backend.remove = async () => ({ code: 0, errMsg: '任务仍在运行，请先停止再删除' });
   const f = fixture(backend); context.after(() => f.scope.stop()); await tick();
   await f.feed.removeTask(ID);
-  assert.equal(f.feed.tasks.value.length, 1); assert.match(f.feed.deleteError.value, /任务仍在运行/);
+  assert.equal(f.feed.tasks.value.length, 1); assert.match(takeToast() ?? '', /任务仍在运行/);
   assert.equal(f.feed.deletingId.value, null);
 });
 
@@ -176,7 +186,7 @@ test('取消请求失败保持运行事实，重复点击不产生两次停止�
   const stopping = f.feed.stop(ID); await f.feed.stop(ID);
   assert.equal(calls, 1); assert.equal(f.feed.tasks.value[0]!.status, 'RUNNING');
   response.resolve({ code: 0, errMsg: '停止未获确认' }); await stopping;
-  assert.equal(f.feed.tasks.value[0]!.status, 'RUNNING'); assert.match(f.feed.stopError.value, /停止未获确认/);
+  assert.equal(f.feed.tasks.value[0]!.status, 'RUNNING'); assert.match(takeToast() ?? '', /停止未获确认/);
   assert.equal(f.feed.stoppingId.value, null);
 });
 

@@ -14,7 +14,7 @@ import LxInput from '../../../components/common/LxInput.vue';
 import {useMemoryCapacity} from './useMemoryCapacity';
 
 const {
-  copy, config, styles, draft, loading, saving, error, saved, dirty,
+  copy, config, styles, draft, loading, saving, error, dirty,
   shortcutConflicts, shortcutsBlocked, shortcutGroups, shortcutLabel, shortcutDefaultKeys,
   systemShortcutFailures, load, save,
 } = usePersonalizationTab();
@@ -24,7 +24,6 @@ const {
  */
 const {
   entriesDraft: memoryEntriesDraft, tokensDraft: memoryTokensDraft,
-  entriesError: memoryEntriesError, tokensError: memoryTokensError,
   entriesDisabled: memoryEntriesDisabled, tokensDisabled: memoryTokensDisabled,
   saveEntries: saveMemoryEntries, saveTokens: saveMemoryTokens,
 } = useMemoryCapacity();
@@ -174,8 +173,7 @@ function resetAllShortcuts() {
 }
 
 async function submit() {
-  await save();
-  if (saved.value) {
+  if (await save()) {
     editing.value = null;
     editingInstruction.value = false;
     nextTick(syncInstructionHeight);
@@ -209,7 +207,6 @@ async function submit() {
       </div>
       <!-- 保存只服务身份、风格、指令与快捷键；记忆容量是单字段即时保存 -->
       <div v-if="activeSection !== 'memory'" class="flex shrink-0 items-center gap-3">
-        <span v-if="saved && !dirty" role="status" class="text-xs text-lx-muted">{{ copy.saved }}</span>
         <button
           type="submit"
           form="personalization-form"
@@ -338,7 +335,6 @@ async function submit() {
           @change="saveMemoryEntries"
         />
       </div>
-      <p v-if="memoryEntriesError" role="alert" class="text-xs text-lx-danger dark:text-lx-danger">{{ memoryEntriesError }}</p>
       <div class="identity-row items-start">
         <div class="min-w-0">
           <span class="text-xs text-lx-primary-soft">{{ copy.memoryTokens }}</span>
@@ -359,7 +355,6 @@ async function submit() {
           @change="saveMemoryTokens"
         />
       </div>
-      <p v-if="memoryTokensError" role="alert" class="text-xs text-lx-danger dark:text-lx-danger">{{ memoryTokensError }}</p>
     </section>
   </div>
 </template>

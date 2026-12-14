@@ -7,6 +7,7 @@ import {applyShortcutBindings, systemShortcutFailures} from '../../../composable
 import {findShortcutConflicts, normalizeShortcutMap, type ShortcutConflict, type ShortcutDescriptor} from '../../../utils/shortcuts';
 import {findShortcutDescriptor, listShortcuts} from '../../../shortcuts/actionRegistry';
 import {usePersonalizationCopy} from './personalizationCopy';
+import {toast} from '../../../composables/useToast';
 
 /** 设置页的快捷键分组：内置一组，每个插件一组。 */
 export interface ShortcutGroup {
@@ -25,7 +26,6 @@ export function usePersonalizationTab() {
   const loading = ref(true);
   const saving = ref(false);
   const error = ref('');
-  const saved = ref(false);
   let generation = 0;
 
   /**
@@ -112,27 +112,30 @@ export function usePersonalizationTab() {
     }
   }
 
-  async function save() {
-    if (!config.value || !dirty.value || saving.value || loading.value) return;
+  async function save(): Promise<boolean> {
+    if (!config.value || !dirty.value || saving.value || loading.value) return false;
     if (shortcutsBlocked.value) {
-      error.value = `${copy.value.shortcutConflict}：${shortcutConflicts.value.map(item => item.text).join(' / ')}`;
-      return;
+      toast(`${copy.value.shortcutConflict}：${shortcutConflicts.value.map(item => item.text).join(' / ')}`, 'danger');
+      return false;
     }
     const request = generation;
     saving.value = true;
-    saved.value = false;
-    error.value = '';
     try {
       const result = await PersonalizationAPI.update({ id: config.value.id, ...draft });
-      if (request !== generation) return;
+      if (request !== generation) return false;
       if (result.code !== 1) throw new Error(result.errMsg || copy.value.loadError);
       // 称呼与快捷键都即时生效：模块级缓存的欢迎语、窗口级监听的绑定都不等下一次刷新。
       setGreetingUserName(draft.title);
       applyShortcutBindings(draft.shortcuts);
       await load();
-      if (!error.value && request + 1 === generation) saved.value = true;
+      if (!error.value && request + 1 === generation) {
+        toast(copy.value.saved, 'success');
+        return true;
+      }
+      return false;
     } catch (cause) {
-      if (request === generation) error.value = extractErrorMessage(cause);
+      if (request === generation) toast(extractErrorMessage(cause), 'danger');
+      return false;
     } finally {
       saving.value = false;
     }
@@ -141,7 +144,7 @@ export function usePersonalizationTab() {
   onMounted(load);
   onBeforeUnmount(() => { generation++; });
   return {
-    copy, config, styles, draft, loading, saving, error, saved, dirty,
+    copy, config, styles, draft, loading, saving, error, dirty,
     shortcutConflicts, shortcutsBlocked, shortcutGroups, shortcutLabel, shortcutDefaultKeys,
     systemShortcutFailures, load, save,
   };

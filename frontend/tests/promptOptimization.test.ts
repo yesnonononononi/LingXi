@@ -7,6 +7,16 @@ import {useConfirm} from '../src/composables/useConfirm';
 import http from '../src/services/interceptor';
 import {t as translate} from '../src/i18n';
 import type {Result} from '../src/services/types';
+import {useToast} from '../src/composables/useToast';
+
+function takeToast(): string | undefined {
+  const {toasts, dismiss} = useToast();
+  const message = toasts.value[toasts.value.length - 1]?.message;
+  for (const item of [...toasts.value]) dismiss(item.id);
+  return message;
+}
+
+test.beforeEach(() => takeToast());
 
 function fixture(initial = '保留原文\n不增加任务') {
   const input = ref(initial);
@@ -79,10 +89,10 @@ test('空输入和超长输入不调用接口', async t => {
   const f = fixture('/optimize-prompt');
   t.after(() => f.scope.stop());
   await f.optimizer.optimize();
-  assert.equal(f.optimizer.error.value, translate('chat.optimizePrompt.empty'));
+  assert.equal(takeToast(), translate('chat.optimizePrompt.empty'));
   f.input.value = 'x'.repeat(20001);
   await f.optimizer.optimize();
-  assert.equal(f.optimizer.error.value, translate('chat.optimizePrompt.tooLong'));
+  assert.equal(takeToast(), translate('chat.optimizePrompt.tooLong'));
   assert.equal(call.mock.calls.length, 0);
 });
 
@@ -94,12 +104,12 @@ test('失败码、空输出和网络失败都保留原文且不弹替换框', as
     call.mock.mockImplementation(async () => result);
     await f.optimizer.optimize();
     assert.equal(f.input.value, '保留原文\n不增加任务');
-    assert.equal(f.optimizer.error.value, translate('chat.optimizePrompt.failed'));
+    assert.equal(takeToast(), translate('chat.optimizePrompt.failed'));
     assert.equal(useConfirm().state.value.isOpen, false);
   }
   call.mock.mockImplementation(async () => { throw new Error('secret-provider-message'); });
   await f.optimizer.optimize();
-  assert.equal(f.optimizer.error.value, translate('chat.optimizePrompt.failed'));
+  assert.equal(takeToast(), translate('chat.optimizePrompt.failed'));
 });
 
 test('等待期间修改后又改回原文，旧结果仍不能生效，重复触发不重复请求', async t => {
@@ -118,7 +128,7 @@ test('等待期间修改后又改回原文，旧结果仍不能生效，重复�
   assert.equal(useConfirm().state.value.isOpen, false);
   await pending;
   assert.equal(f.input.value, '原文');
-  assert.equal(f.optimizer.error.value, translate('chat.optimizePrompt.changed'));
+  assert.equal(takeToast(), translate('chat.optimizePrompt.changed'));
   assert.equal(useConfirm().state.value.isOpen, false);
 });
 
@@ -132,7 +142,7 @@ test('确认期间输入已变化时，即使确认也不能覆盖新草稿', as
   useConfirm().handleConfirm();
   await pending;
   assert.equal(f.input.value, '新的用户输入');
-  assert.equal(f.optimizer.error.value, translate('chat.optimizePrompt.changed'));
+  assert.equal(takeToast(), translate('chat.optimizePrompt.changed'));
 });
 
 test('卸载时取消请求，迟到的结果不弹框', async t => {
@@ -169,7 +179,7 @@ test('其他确认框未处理时不抢占', async t => {
   const other = confirmation.confirm('其他操作');
   await f.optimizer.optimize();
   assert.equal(confirmation.state.value.options.content, '其他操作');
-  assert.equal(f.optimizer.error.value, translate('chat.optimizePrompt.confirmBusy'));
+  assert.equal(takeToast(), translate('chat.optimizePrompt.confirmBusy'));
   confirmation.handleCancel();
   assert.equal(await other, false);
 });

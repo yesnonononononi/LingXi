@@ -21,6 +21,16 @@ import {useChatSending} from '../src/views/chat/useChatSending';
 import {moveInOrder} from '../src/utils/pendingOrder';
 import type {ChatSession} from '../src/types/chat';
 import type {ChatCommand} from '../src/services/dto/chat_command';
+import {useToast} from '../src/composables/useToast';
+
+function takeToast(): string | undefined {
+  const {toasts, dismiss} = useToast();
+  const message = toasts.value[toasts.value.length - 1]?.message;
+  for (const item of [...toasts.value]) dismiss(item.id);
+  return message;
+}
+
+test.beforeEach(() => takeToast());
 
 const ls = new Map<string, string>();
 (globalThis as any).window ??= {
@@ -62,7 +72,7 @@ test('usePendingChatQueue.cancel 成功返回 true，失败返回 false', async 
     assert.equal(await queue.cancel('p1'), true);
     shouldFail = true;
     assert.equal(await queue.cancel('p1'), false);
-    assert.equal(queue.error.value, '撤回失败');
+    assert.equal(takeToast(), '撤回失败');
   } finally {
     scope.stop();
   }
@@ -337,7 +347,7 @@ test('usePendingChatQueue.reorder 提交全量顺序并回查真实快照', asyn
 
     shouldFail = true;
     assert.equal(await queue.reorder(['p1', 'p2']), false);
-    assert.match(queue.error.value, /队列已变化/);
+    assert.match(takeToast() ?? '', /队列已变化/);
   } finally {
     scope.stop();
   }

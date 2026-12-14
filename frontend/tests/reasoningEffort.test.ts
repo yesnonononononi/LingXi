@@ -7,8 +7,19 @@ import {useUserConfigStore} from '../src/stores/userConfigStore';
 import {t as translate} from '../src/i18n';
 import type {ReasoningEffort} from '../src/types/chat';
 import type {Result} from '../src/services/types';
+import {useToast} from '../src/composables/useToast';
 
-test.beforeEach(() => setActivePinia(createPinia()));
+function takeToast(): string | undefined {
+  const {toasts, dismiss} = useToast();
+  const message = toasts.value[toasts.value.length - 1]?.message;
+  for (const item of [...toasts.value]) dismiss(item.id);
+  return message;
+}
+
+test.beforeEach(() => {
+  setActivePinia(createPinia());
+  takeToast();
+});
 
 function restoreEffort(value?: ReasoningEffort): void {
   const store = useUserConfigStore();
@@ -70,11 +81,11 @@ test('业务错误回退至最后保存成功的档位，允许重新选择', as
   restoreEffort('medium');
   await state.handleUpdateReasoningEffort('max');
   assert.equal(state.reasoningEffort.value, 'medium');
-  assert.equal(state.reasoningEffortError.value, translate('reasoning.saveFailed'));
+  assert.equal(takeToast(), translate('reasoning.saveFailed'));
   assert.equal(state.reasoningEffortPending.value, false);
   await state.handleUpdateReasoningEffort('max');
   assert.equal(state.reasoningEffort.value, 'max');
-  assert.equal(state.reasoningEffortError.value, '');
+  assert.equal(takeToast(), undefined);
 });
 
 test('网络异常恢复已保存的档位并解除发送禁用', async (t) => {
@@ -85,5 +96,5 @@ test('网络异常恢复已保存的档位并解除发送禁用', async (t) => {
   await state.handleUpdateReasoningEffort('high');
   assert.equal(state.reasoningEffort.value, 'off');
   assert.equal(state.reasoningEffortPending.value, false);
-  assert.equal(state.reasoningEffortError.value, translate('reasoning.saveFailed'));
+  assert.equal(takeToast(), translate('reasoning.saveFailed'));
 });

@@ -28,6 +28,14 @@ import {declareShortcut, listShortcuts, pluginShortcutId, resetShortcutRegistry}
 import {toElectronAccelerator} from '../src/shortcuts/systemShortcuts';
 import type {PersonalizationVO} from '../src/services/personalization';
 import {PersonalizationAPI} from '../src/services/personalization';
+import {useToast} from '../src/composables/useToast';
+
+function takeToast(): string | undefined {
+  const {toasts, dismiss} = useToast();
+  const message = toasts.value[toasts.value.length - 1]?.message;
+  for (const item of [...toasts.value]) dismiss(item.id);
+  return message;
+}
 import {usePersonalizationTab} from '../src/views/settings/tabs/usePersonalizationTab';
 
 /** 造一个按键事件：只给出关心的字段，其余按「没按」处理。 */
@@ -236,7 +244,7 @@ test('设置页：快捷键冲突拦住保存，保存成功后运行时绑定�
   assert.equal(state.shortcutConflicts.value.length, 1);
   await state.save();
   assert.equal(update.mock.callCount(), 0);
-  assert.ok(state.error.value.includes('快捷键冲突'));
+  assert.ok(takeToast()?.includes('快捷键冲突'));
 
   // 改成不冲突的键就放行，并把新绑定写进运行时真源
   state.draft.shortcuts.newSession = 'Mod+Shift+O';
@@ -244,7 +252,7 @@ test('设置页：快捷键冲突拦住保存，保存成功后运行时绑定�
   await state.save();
   assert.equal(update.mock.callCount(), 1);
   assert.equal(update.mock.calls[0]?.arguments[0].shortcuts.newSession, 'Mod+Shift+O');
-  assert.equal(state.saved.value, true);
+  assert.ok(takeToast());
   assert.equal(useShortcuts().bindings.value.newSession, 'Mod+Shift+O');
   applyShortcutBindings(null);
 });

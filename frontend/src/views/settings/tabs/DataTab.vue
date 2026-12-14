@@ -8,6 +8,7 @@ import {useExecutionCleanup} from './useExecutionCleanup';
 import {ProfileAPI, type ProfileImportReport} from '../../../services/profile';
 import {resolveUserFacingMessage} from '../../../services/interceptor';
 import {isOk} from '../../../utils/api';
+import {toast} from '../../../composables/useToast';
 
 const props = defineProps<{
   isDark?: boolean;
@@ -49,7 +50,6 @@ const dangerBtn = 'shrink-0 rounded-full border border-lx-danger/40 px-3 py-1 te
 
 /** 正在搬迁的字段：搬迁要搬几十上百 MB，必须有反馈并挡住重复点击。 */
 const busyField = ref<'' | 'dataDir' | 'skillDir'>('');
-const errorMsg = ref('');
 const isRestarting = ref(false);
 
 /**
@@ -60,27 +60,26 @@ const isRestarting = ref(false);
  */
 const changeDirectory = async (field: 'dataDir' | 'skillDir'): Promise<void> => {
   if (busyField.value || cleanup.busy.value) return;
-  errorMsg.value = '';
   const picked = await openDirectoryPicker();
   // 取消选择，或运行在浏览器里（没有原生选择器）：什么都不做，也不伪造路径。
   if (!picked) return;
   busyField.value = field;
   const ok = await userConfig.patch(field, picked, { [field]: picked });
   if (!ok) {
-    errorMsg.value = field === 'dataDir'
-      ? t('settings.data.errDataDirSave')
-      : t('settings.data.errSkillDirSave');
+    toast(
+      field === 'dataDir' ? t('settings.data.errDataDirSave') : t('settings.data.errSkillDirSave'),
+      'danger',
+    );
   }
   busyField.value = '';
 };
 
 const restartNow = async (): Promise<void> => {
   if (isRestarting.value) return;
-  errorMsg.value = '';
   isRestarting.value = true;
   const ok = await relaunchApp();
   if (!ok) {
-    errorMsg.value = t('settings.data.restartUnsupported');
+    toast(t('settings.data.restartUnsupported'), 'danger');
     isRestarting.value = false;
   }
 };
@@ -91,14 +90,10 @@ const profilePassword = ref('');
 const profileFile = ref<File | null>(null);
 const profileExportBusy = ref(false);
 const profileImportBusy = ref(false);
-const profileError = ref('');
-const profileMessage = ref('');
 /** 导入报告：备份路径与被清空字段必须让用户看见，否则他不知道能回退到哪。 */
 const profileReport = ref<ProfileImportReport | null>(null);
 
 const resetProfileFeedback = (): void => {
-  profileError.value = '';
-  profileMessage.value = '';
   profileReport.value = null;
 };
 
@@ -133,15 +128,15 @@ const generatePassword = async (): Promise<void> => {
   profilePasswordVisible.value = true;
   try {
     await navigator.clipboard.writeText(generated);
-    profileMessage.value = t('settings.data.profilePasswordCopied');
+    toast(t('settings.data.profilePasswordCopied'), 'success');
   } catch {
-    profileMessage.value = t('settings.data.profilePasswordGenerated');
+    toast(t('settings.data.profilePasswordGenerated'), 'success');
   }
 };
 
 const requirePassword = (): boolean => {
   if (profilePassword.value.length >= 12) return true;
-  profileError.value = t('settings.data.profilePasswordRequired');
+  toast(t('settings.data.profilePasswordRequired'), 'danger');
   return false;
 };
 
@@ -189,14 +184,14 @@ const exportPackage = async (): Promise<void> => {
     const blob = await ProfileAPI.export(profilePassword.value);
     const errorMessage = await readJsonErrorMessage(blob);
     if (errorMessage) {
-      profileError.value = errorMessage;
+      toast(errorMessage, 'danger');
       return;
     }
     const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
     saveBlob(blob, `lingxi-profile-${stamp}.lxprofile`);
-    profileMessage.value = t('settings.data.profileExportDone');
+    toast(t('settings.data.profileExportDone'), 'success');
   } catch (error) {
-    profileError.value = resolveUserFacingMessage(error, t('settings.data.profileExportErr'));
+    toast(resolveUserFacingMessage(error, t('settings.data.profileExportErr')), 'danger');
   } finally {
     profileExportBusy.value = false;
   }
@@ -218,7 +213,7 @@ const importPackage = async (): Promise<void> => {
   resetProfileFeedback();
   const file = profileFile.value;
   if (!file) {
-    profileError.value = t('settings.data.profileFileRequired');
+    toast(t('settings.data.profileFileRequired'), 'danger');
     return;
   }
   if (!requirePassword()) return;
@@ -236,14 +231,14 @@ const importPackage = async (): Promise<void> => {
     const res = await ProfileAPI.import(file, profilePassword.value);
     if (!isOk(res.code) || !res.data) {
       // 后端业务文案是中文业务提示，直接回显比分类文案准确
-      profileError.value = res.errMsg || t('settings.data.profileImportErr');
+      toast(res.errMsg || t('settings.data.profileImportErr'), 'danger');
       return;
     }
     profileReport.value = res.data;
     profileFile.value = null;
     profilePassword.value = '';
   } catch (error) {
-    profileError.value = resolveUserFacingMessage(error, t('settings.data.profileImportErr'));
+    toast(resolveUserFacingMessage(error, t('settings.data.profileImportErr')), 'danger');
   } finally {
     profileImportBusy.value = false;
   }
@@ -346,10 +341,6 @@ const handleClearSessions = async () => {
           {{ isRestarting ? t('settings.data.restarting') : t('settings.data.restartNow') }}
         </button>
       </div>
-
-      <p v-if="errorMsg" class="mt-2 rounded-lg border border-lx-danger/30 bg-lx-danger/10 p-2.5 text-xs text-lx-danger">
-        {{ errorMsg }}
-      </p>
     </section>
 
     <!-- 数据清理：可清理条数是这一块的结论，提为行标题 -->
@@ -373,10 +364,6 @@ const handleClearSessions = async () => {
               <div class="lx-skeleton h-4 w-44" aria-hidden="true" />
               <span class="sr-only">{{ cleanup.copy.value.loading }}</span>
             </div>
-            <p v-if="cleanup.deletedCount.value !== null" class="text-lx-fs-sm text-lx-secondary" role="status">
-              {{ cleanup.copy.value.success(cleanup.deletedCount.value) }}
-            </p>
-            <p v-if="cleanup.error.value" class="text-lx-fs-sm text-lx-danger" role="alert">{{ cleanup.error.value }}</p>
           </div>
           <div class="flex shrink-0 gap-1.5">
             <button type="button" :disabled="cleanup.busy.value || busyField !== ''"
@@ -515,13 +502,6 @@ const handleClearSessions = async () => {
           </button>
         </div>
       </div>
-
-      <p v-if="profileError" class="mt-2 rounded-lg border border-lx-danger/30 bg-lx-danger/10 p-2.5 text-xs text-lx-danger" role="alert">
-        {{ profileError }}
-      </p>
-      <p v-else-if="profileMessage" class="mt-2 text-lx-fs-sm text-lx-secondary" aria-live="polite">
-        {{ profileMessage }}
-      </p>
     </section>
   </div>
 </template>

@@ -12,6 +12,7 @@ import {
 import type {McpRequest, McpVO} from '../types/chat';
 import {isOk} from '../utils/api';
 import {type BrowserMcpServerStatus, isElectron} from '../utils/platform';
+import {toast} from './useToast';
 
 export const BROWSER_MCP_SERVER_NAME = 'lingxi-browser';
 /** 后端 Mcp.DESCRIPTION_MAX_LENGTH 上限为 200 字符，描述必须严格低于该阈值。 */
@@ -95,7 +96,6 @@ export async function syncBrowserMcpOnStartup(
 export function useBrowserMcp(options?: { onChanged?: () => Promise<void> | void }) {
   const supported = Boolean(browserMcpApi());
   const isBusy = ref(false);
-  const errorMsg = ref('');
   const serverStatus = ref<BrowserMcpServerStatus | null>(null);
 
   const refreshStatus = async (): Promise<void> => {
@@ -119,18 +119,17 @@ export function useBrowserMcp(options?: { onChanged?: () => Promise<void> | void
     const api = browserMcpApi();
     if (!api) return false;
     isBusy.value = true;
-    errorMsg.value = '';
     try {
       const startRes = await api.start();
       if (!startRes.ok || !startRes.data?.url || !startRes.data?.token) {
-        errorMsg.value = startRes.ok ? '本地浏览器 MCP 启动返回空地址' : startRes.error;
+        toast(startRes.ok ? '本地浏览器 MCP 启动返回空地址' : startRes.error, 'danger');
         return false;
       }
       serverStatus.value = startRes.data;
       try {
         await upsertHostMcpRecord(endpointOf(startRes.data), existing);
       } catch (error) {
-        errorMsg.value = error instanceof Error ? error.message : String(error);
+        toast(error instanceof Error ? error.message : String(error), 'danger');
         await api.stop().catch(() => undefined);
         serverStatus.value = null;
         return false;
@@ -138,7 +137,7 @@ export function useBrowserMcp(options?: { onChanged?: () => Promise<void> | void
       await options?.onChanged?.();
       return true;
     } catch (error) {
-      errorMsg.value = error instanceof Error ? error.message : String(error);
+      toast(error instanceof Error ? error.message : String(error), 'danger');
       return false;
     } finally {
       isBusy.value = false;
@@ -152,11 +151,10 @@ export function useBrowserMcp(options?: { onChanged?: () => Promise<void> | void
     const api = browserMcpApi();
     if (!api) return false;
     isBusy.value = true;
-    errorMsg.value = '';
     try {
       const stopRes = await api.stop();
       if (!stopRes.ok) {
-        errorMsg.value = stopRes.error;
+        toast(stopRes.error, 'danger');
         return false;
       }
       serverStatus.value = stopRes.data;
@@ -164,7 +162,7 @@ export function useBrowserMcp(options?: { onChanged?: () => Promise<void> | void
         try {
           await removeHostMcpRecord(existing);
         } catch (error) {
-          errorMsg.value = error instanceof Error ? error.message : String(error);
+          toast(error instanceof Error ? error.message : String(error), 'danger');
           await api.start().catch(() => undefined);
           return false;
         }
@@ -172,7 +170,7 @@ export function useBrowserMcp(options?: { onChanged?: () => Promise<void> | void
       await options?.onChanged?.();
       return true;
     } catch (error) {
-      errorMsg.value = error instanceof Error ? error.message : String(error);
+      toast(error instanceof Error ? error.message : String(error), 'danger');
       return false;
     } finally {
       isBusy.value = false;
@@ -182,7 +180,6 @@ export function useBrowserMcp(options?: { onChanged?: () => Promise<void> | void
   return {
     supported,
     isBusy,
-    errorMsg,
     serverStatus,
     refreshStatus,
     enableBrowserMcp,

@@ -17,6 +17,7 @@ app.whenReady().then(async () => {
 import { ref } from 'vue';
 import ChatInputArea from '../../../src/components/chat/ChatInputArea.vue';
 import ChatMessageItem from '../../../src/components/chat/ChatMessageItem.vue';
+import LxToast from '../../../src/components/common/LxToast.vue';
 import { draftImageUrl } from '../../../src/services/draft';
 import { AgentAPI } from '../../../src/services/agent';
 import { upsertTurnViewIntoMessages } from '../../../src/views/chat/blockProjection';
@@ -40,7 +41,7 @@ async function send(text, plan, team, agent, images) {
 </script><template><main style="max-width:720px;margin:auto;padding:24px">
 <ChatMessageItem v-for="message in messages.filter(m => m.role === 'user')" :key="message.id" :message="message" :is-dark="false" />
 <ChatInputArea ref="input" :is-dark="false" :upload-draft-image="uploadDraftImage" @send-message="send" />
-</main></template>`);
+</main><LxToast /></template>`);
   await fs.writeFile(path.join(output, 'entry.js'), `import { createApp, nextTick } from 'vue';
 import http from '../../../src/services/interceptor';
 window.limitsFail = true; window.limit = 3; window.revoked = []; window.runtimeErrors=[];

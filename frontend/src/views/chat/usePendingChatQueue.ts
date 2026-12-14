@@ -7,6 +7,7 @@ import type {Result} from '../../services/types';
 import {isOk} from '../../utils/api';
 import {authFetch} from '../../utils/apiToken';
 import {isImageAttachment} from '../../utils/messageAttachment';
+import {toast} from '../../composables/useToast';
 
 /**
  * 兜底轮询间隔：主路径是 SSE 的 {@code PENDING_QUEUE_CHANGED}，这里只防「事件丢了 / 流没连上」。
@@ -25,7 +26,6 @@ export interface PendingAttachmentFile {
 
 export function usePendingChatQueue(sessionId: Readonly<Ref<string | null>>) {
   const snapshot = shallowRef<PendingTaskSnapshot | null>(null);
-  const error = ref('');
   const changing = ref(false);
   /**
    * 入队占位：点击发出的那一瞬间后端还没有快照，先渲染一条本地幽灵行。
@@ -109,7 +109,6 @@ export function usePendingChatQueue(sessionId: Readonly<Ref<string | null>>) {
     snapshot.value = null;
     placeholder.value = null;
     handoffRevision = null;
-    error.value = '';
     if (!owner) {
       stopPolling();
       return;
@@ -126,7 +125,6 @@ export function usePendingChatQueue(sessionId: Readonly<Ref<string | null>>) {
     const owner = sessionId.value;
     if (!owner || changing.value) return false;
     changing.value = true;
-    error.value = '';
     let ok = false;
     try {
       const result = await action(owner);
@@ -134,7 +132,7 @@ export function usePendingChatQueue(sessionId: Readonly<Ref<string | null>>) {
       ok = true;
     } catch (cause) {
       if (owner === sessionId.value) {
-        error.value = cause instanceof Error ? cause.message : t('chat.pending.operationFailed');
+        toast(cause instanceof Error ? cause.message : t('chat.pending.operationFailed'), 'danger');
       }
     } finally {
       await refresh(owner);
@@ -182,7 +180,7 @@ export function usePendingChatQueue(sessionId: Readonly<Ref<string | null>>) {
   }
 
   return {
-    snapshot, placeholder, error, changing, refresh, attachmentUrl, attachmentFiles, onQueueChanged,
+    snapshot, placeholder, changing, refresh, attachmentUrl, attachmentFiles, onQueueChanged,
     /** 入队占位：点击即显示，见 {@link placeholder} 的撤销判据。 */
     beginLocalEnqueue: (input: string) => {
       placeholder.value = input;

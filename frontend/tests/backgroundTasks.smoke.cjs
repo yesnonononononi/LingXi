@@ -13,6 +13,7 @@ app.whenReady().then(async () => {
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import BackgroundTaskPanel from '../../../src/components/chat/BackgroundTaskPanel.vue';
 import ChatInputArea from '../../../src/components/chat/ChatInputArea.vue';
+import LxToast from '../../../src/components/common/LxToast.vue';
 import { useBackgroundTasks } from '../../../src/views/chat/useBackgroundTasks';
 import { SessionEventStream } from '../../../src/views/chat/sessionEventStream';
 import '../../../src/style.css';
@@ -26,11 +27,11 @@ onScopeDispose(() => stream.close());
 window.switchSession = id => { root.value = id; };
 window.changeTheme = value => { dark.value = value; };
 window.state = () => ({ count: feed.runningCount.value, tasks: feed.tasks.value, error: feed.error.value,
-  stopError: feed.stopError.value, selectedId: feed.selectedId.value });
+  selectedId: feed.selectedId.value });
 </script><template><main :style="{ minHeight: '620px', padding: '160px 12px 35px', background: dark ? '#080d09' : '#f5f8f4' }">
 <BackgroundTaskPanel :feed="feed" :is-dark="dark" />
 <ChatInputArea :is-dark="dark" :has-active-session="true" />
-</main></template>`);
+</main><LxToast /></template>`);
   await fs.writeFile(path.join(output, 'entry.js'), `import { createApp, nextTick } from 'vue';
 import http from '../../../src/services/interceptor';
 import { useI18n } from '../../../src/i18n';
@@ -110,7 +111,7 @@ await window.flush(); window.ready = true;`);
   assert.equal(await evaluate('window.state().count'),2);
   assert.equal(await evaluate('document.querySelector("[data-testid=background-task-stop]").disabled'),true);
   await evaluate('document.querySelector("[data-testid=background-task-stop]").click();window.releaseStop();window.flush()');
-  await until('window.state().stopError.length>0');
+  await until('document.querySelector("[role=alert][data-toast-type=danger]")?.textContent?.includes("未能确认任务已停止")');
   assert.equal(await evaluate('window.stopRequests.length'),1); assert.equal(await evaluate('window.state().count'),2);
   await evaluate('window.holdStop=false;window.failStop=false;document.querySelector("[data-testid=background-task-stop]").click();window.flush()');
   await until('window.state().count===1');

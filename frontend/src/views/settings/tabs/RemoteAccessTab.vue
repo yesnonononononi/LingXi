@@ -22,6 +22,7 @@ import {resetApiToken} from '../../../utils/apiToken';
 import {isOk} from '../../../utils/api';
 import {reloadPage, type RemoteBackendEntry} from '../../../utils/platform';
 import type {Result} from '../../../services/types';
+import {toast} from '../../../composables/useToast';
 
 const props = defineProps<{
   isDark?: boolean;
@@ -32,10 +33,8 @@ const { t } = useI18n();
 const pairingCode = ref<RemotePairingCode | null>(null);
 const devices = ref<RemoteDevice[]>([]);
 const busy = ref(false);
-const error = ref('');
 
 const backends = ref<RemoteBackendEntry[]>([]);
-const connectError = ref('');
 const form = ref({baseUrl: '', alias: '', code: ''});
 const desktop = isDesktopApp();
 const currentBaseUrl = computed(() => getApiBaseUrl());
@@ -75,19 +74,18 @@ interface Outcome<T> {
   data: T | null;
 }
 
-/** 统一收口：业务失败（HTTP 200 + code 非成功）与传输失败都落到同一条提示上。 */
+/** 统一收口：业务失败（HTTP 200 + code 非成功）与传输失败都走全局 toast。 */
 async function run<T>(action: () => Promise<Result<T>>, fallback: string): Promise<Outcome<T>> {
   try {
     const result = await action();
     if (!isOk(result.code)) {
       const message = (result.errMsg ?? '').trim();
-      error.value = message || fallback;
+      toast(message || fallback, 'danger');
       return { ok: false, data: null };
     }
-    error.value = '';
     return { ok: true, data: (result.data ?? null) as T | null };
   } catch (e) {
-    error.value = resolveUserFacingMessage(e, fallback);
+    toast(resolveUserFacingMessage(e, fallback), 'danger');
     return { ok: false, data: null };
   }
 }
@@ -145,7 +143,6 @@ async function connectBackend(): Promise<void> {
     return;
   }
   busy.value = true;
-  connectError.value = '';
   try {
     await api.bootstrapRemote({
       baseUrl: form.value.baseUrl.trim(),
@@ -156,7 +153,7 @@ async function connectBackend(): Promise<void> {
     form.value = { baseUrl: '', alias: '', code: '' };
     await refreshBackends();
   } catch (e) {
-    connectError.value = e instanceof Error ? e.message : t('settings.remote.connectFailed');
+    toast(e instanceof Error ? e.message : t('settings.remote.connectFailed'), 'danger');
   } finally {
     busy.value = false;
   }
@@ -190,8 +187,10 @@ function switchBackend(entry: RemoteBackendEntry): void {
 }
 
 async function copyText(value: string): Promise<void> {
+  if (!navigator.clipboard?.writeText) return;
   try {
-    await navigator.clipboard?.writeText(value);
+    await navigator.clipboard.writeText(value);
+    toast(t('common.copied'), 'success');
   } catch {
     // 复制失败不改变任何状态：地址仍然可见，用户可手抄。
   }
@@ -238,11 +237,6 @@ onMounted(() => {
     </div>
 
     <p :class="['mt-3', sectionDesc]">{{ t('settings.remote.description') }}</p>
-
-    <p
-      v-if="error"
-      class="mt-3 rounded-lg border border-lx-border-faint bg-lx-surface-hover px-3 py-2 text-lx-fs-sm text-lx-secondary"
-    >{{ error }}</p>
 
     <!-- 已知后端：客户端记着哪些后端，以及再接入一台 -->
     <section v-show="activeSection === 'backends'" role="tabpanel" class="pt-4" data-testid="remote-backends">
@@ -323,7 +317,6 @@ onMounted(() => {
               {{ t('settings.remote.connectSubmit') }}
             </button>
           </div>
-          <p v-if="connectError" class="mt-2 text-lx-fs-sm text-lx-warning">{{ connectError }}</p>
         </form>
       </template>
     </section>

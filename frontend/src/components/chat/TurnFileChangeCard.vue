@@ -50,8 +50,6 @@
        :class="['text-lx-fs-xs leading-relaxed', isDark ? 'text-lx-muted' : 'text-lx-faint']">
       {{ t('turnFileChanges.rollbackScopeHint') }}
     </p>
-    <p v-if="rollbackError" data-testid="turn-file-changes-rollback-error"
-       class="mt-1 text-lx-fs-xs text-lx-diff-del-ink">{{ rollbackError }}</p>
 
     <div class="mt-2 flex flex-col gap-0.5 max-h-[16rem] overflow-y-auto">
       <component
@@ -184,7 +182,6 @@ const {
   phase: rollbackPhase,
   selected: rollbackSelection,
   result: rollbackResult,
-  error: rollbackError,
   selecting: rollbackSelecting,
   canConfirm: rollbackCanConfirm
 } = rollback;

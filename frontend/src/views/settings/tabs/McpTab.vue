@@ -81,7 +81,6 @@ const browserMcpRecord = computed(() => findBrowserMcpRecord(mcpList.value));
 const {
   supported: browserMcpSupported,
   isBusy: isBrowserMcpBusy,
-  errorMsg: browserMcpError,
   serverStatus: browserMcpStatus,
   refreshStatus: refreshBrowserMcpStatus,
   enableBrowserMcp,
@@ -181,7 +180,6 @@ watch(isEditingOrAddingMcp, (editing) => {
             {{ isBrowserMcpBusy ? t('settings.mcp.browserMcpDisabling') : t('settings.mcp.browserMcpDisable') }}
           </button>
         </div>
-        <p v-if="browserMcpError" class="text-xs text-lx-danger">{{ browserMcpError }}</p>
       </div>
 
       <!-- 加载中 -->

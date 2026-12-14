@@ -28,17 +28,14 @@ const {
   bypassDisabled,
   bypassUnavailable,
   bypassMissingKey,
-  bypassSaveError,
   chooseBypass,
   bypassSwitches,
   bypassNotConfigured,
-  switchError,
   readyModelsEmpty,
   imageSelectedId,
   imageOptions,
   imageUnavailable,
   imageDisabled,
-  imageSaveError,
   imageLimitDraft,
   chooseImage,
   saveImageLimit,
@@ -46,13 +43,11 @@ const {
   speechOptions,
   speechDisabled,
   speechUnavailable,
-  speechSaveError,
   chooseSpeech,
   transcriptionSelectedId,
   transcriptionOptions,
   transcriptionDisabled,
   transcriptionUnavailable,
-  transcriptionSaveError,
   chooseTranscription,
   audioModelsMissing,
   params,
@@ -156,9 +151,6 @@ const maxTokensFill = computed(() => {
           </p>
           <p v-if="bypassUnavailable" class="text-lx-fs-sm text-lx-warning">{{ t('settings.compaction.bypassUnavailable') }}</p>
           <p v-if="bypassMissingKey" class="text-lx-fs-sm text-lx-warning">{{ t('settings.compaction.bypassMissingKey') }}</p>
-          <p v-if="bypassSaveError || switchError" class="text-lx-fs-sm text-lx-danger" role="alert">
-            {{ bypassSaveError || switchError }}
-          </p>
           <div v-if="readyModelsEmpty">
             <div class="text-xs text-lx-secondary">{{ t('settings.compaction.empty') }}</div>
             <p :class="[hintClass, 'mt-1']">{{ t('settings.compaction.emptyHelp') }}</p>
@@ -245,7 +237,6 @@ const maxTokensFill = computed(() => {
           </div>
 
           <p v-if="imageUnavailable" class="text-lx-fs-sm text-lx-warning">{{ t('settings.compaction.imageUnavailable') }}</p>
-          <p v-if="imageSaveError" class="text-lx-fs-sm text-lx-danger" role="alert">{{ imageSaveError }}</p>
           <div v-if="imageOptions.length === 1">
             <button type="button" :class="ghostBtnClass" @click="emit('openModels')">{{ t('settings.compaction.addModel') }}</button>
           </div>
@@ -300,9 +291,6 @@ const maxTokensFill = computed(() => {
 
           <p v-if="speechUnavailable || transcriptionUnavailable" class="text-lx-fs-sm text-lx-warning">
             {{ t('settings.compaction.speechUnavailable') }}
-          </p>
-          <p v-if="speechSaveError || transcriptionSaveError" class="text-lx-fs-sm text-lx-danger" role="alert">
-            {{ speechSaveError || transcriptionSaveError }}
           </p>
           <div v-if="audioModelsMissing">
             <div class="text-xs text-lx-secondary">{{ t('settings.compaction.speechEmpty') }}</div>

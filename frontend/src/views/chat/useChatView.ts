@@ -96,7 +96,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
   const {
     reasoningEffort,
     reasoningEffortPending,
-    reasoningEffortError,
     handleUpdateReasoningEffort,
   } = useReasoningEffort();
   const chatSessionStore = useChatSessionStore();
@@ -1421,7 +1420,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     handleUpdateAccessMode,
     reasoningEffort,
     reasoningEffortPending,
-    reasoningEffortError,
     displayIsDark,
     currentActiveSession,
     displayedMessages,

@@ -27,7 +27,7 @@ const emit = defineEmits<{
 }>();
 const panelId = useId();
 const { tasks, error, loading, now, runningCount, pendingCount, sessionId, selectedId,
-  stoppingId, stopError, deletingId, deletingFinished, finishedCount, deleteError,
+  stoppingId, deletingId, deletingFinished, finishedCount,
   refresh, read, stop, removeTask, removeFinished, closeOutput } = props.feed;
 const localExpanded = ref(false);
 const expanded = computed({ get: () => props.expanded ?? localExpanded.value,
@@ -82,8 +82,6 @@ function openOutput(task: BackgroundTask): void {
           :aria-label="t('common.collapse')" @click="expanded = false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M6 14l8-8"/></svg></button>
       </header>
       <p v-if="error" role="alert" class="task-error">{{ error }}</p>
-      <p v-if="stopError" role="alert" class="task-error" data-testid="background-stop-error">{{ stopError }}</p>
-      <p v-if="deleteError" role="alert" class="task-error" data-testid="background-delete-error">{{ deleteError }}</p>
       <ul class="task-list" data-slot="background-tasks-list">
         <li v-for="task in ordered" :key="task.id" class="task-row" data-slot="background-tasks-row" :data-status="task.status" :data-task-id="task.id">
           <button type="button" class="task-open" :title="task.command" @click="openOutput(task)">

@@ -4,13 +4,13 @@ import type {PromptCardData} from '../../types/chat';
 import {PLAN_PREVIEW_KEY} from '../../types/previewPanel';
 import {DECIDE_TOOL_CALL_KEY} from '../../types/toolDecision';
 import {
-  CARD_ERROR_TEXT_CLASS,
   CARD_SHELL_CLASS,
   type CardTone,
   cardToneClass
 } from '../../utils/cardUi';
 import {canDecideCard} from '../../utils/toolCallCard';
 import {useI18n} from '../../i18n';
+import {toast} from '../../composables/useToast';
 
 const props = defineProps<{
   /** 统一卡片数据（PLAN 计划审批） */
@@ -26,7 +26,6 @@ const decideToolCall = inject(DECIDE_TOOL_CALL_KEY, null);
 const openPlanPreview = inject(PLAN_PREVIEW_KEY, null);
 
 const isSubmitting = ref(false);
-const errorMsg = ref('');
 
 const isPending = computed(() => canDecideCard(props.promptCard, 'APPROVE'));
 const planTitle = computed(() => props.promptCard.title || t('chat.plan.defaultTitle'));
@@ -84,22 +83,21 @@ const decide = async (approved: boolean) => {
   const conversationId = props.promptCard.conversationId
     ?? (props.sessionId != null && props.sessionId !== '' ? String(props.sessionId) : '');
   if (!conversationId) {
-    errorMsg.value = t('chat.plan.missingConversation');
+    toast(t('chat.plan.missingConversation'), 'danger');
     return;
   }
 
   const toolCallId = props.promptCard.toolCallId;
   if (!toolCallId) {
-    errorMsg.value = t('chat.plan.missingToolCallId');
+    toast(t('chat.plan.missingToolCallId'), 'danger');
     return;
   }
   if (!decideToolCall) {
-    errorMsg.value = t('chat.plan.noEventStream');
+    toast(t('chat.plan.noEventStream'), 'danger');
     return;
   }
 
   isSubmitting.value = true;
-  errorMsg.value = '';
   try {
     await decideToolCall({
       conversationId: String(conversationId),
@@ -109,7 +107,7 @@ const decide = async (approved: boolean) => {
       expectedVersion: props.promptCard.version ?? null
     });
   } catch (err: unknown) {
-    errorMsg.value = (err instanceof Error ? err.message : '') || (approved ? t('chat.plan.approveFailed') : t('chat.plan.rejectFailed'));
+    toast((err instanceof Error ? err.message : '') || (approved ? t('chat.plan.approveFailed') : t('chat.plan.rejectFailed')), 'danger');
   } finally {
     isSubmitting.value = false;
   }
@@ -138,10 +136,6 @@ const decide = async (approved: boolean) => {
         >
           {{ planExcerpt }}
         </p>
-      </div>
-
-      <div v-if="errorMsg" :class="['text-xs', CARD_ERROR_TEXT_CLASS]">
-        {{ errorMsg }}
       </div>
 
       <button

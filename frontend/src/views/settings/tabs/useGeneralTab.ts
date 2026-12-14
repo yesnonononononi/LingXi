@@ -21,6 +21,7 @@ import {
     MIN_BACKGROUND_SCRIM,
     useBackgroundPreference,
 } from '../../../composables/useBackgroundPreference';
+import {toast} from '../../../composables/useToast';
 
 /** 主页背景填充方式选项；顺序即设置页里的展示顺序。 */
 const BACKGROUND_FIT_OPTIONS: { value: BackgroundFit; labelKey: string }[] = [
@@ -175,15 +176,11 @@ export function useGeneralTab() {
 
   // 后端服务地址配置 (桌面客户端 / 局域网 / 远程直连)
   const apiBaseUrl = ref(getApiBaseUrl() || 'http://localhost:8088');
-  const isApiUrlSaved = ref(false);
 
   const handleSaveApiUrl = () => {
     setApiBaseUrl(apiBaseUrl.value);
     apiBaseUrl.value = getApiBaseUrl() || 'http://localhost:8088';
-    isApiUrlSaved.value = true;
-    setTimeout(() => {
-      isApiUrlSaved.value = false;
-    }, 2000);
+    toast(t('settings.general.apiUrlSaved'), 'success');
   };
 
   const handleResetApiUrl = () => {
@@ -297,7 +294,6 @@ export function useGeneralTab() {
     toggleFontScaleDropdown,
     handleSelectFontScale,
     apiBaseUrl,
-    isApiUrlSaved,
     handleSaveApiUrl,
     handleResetApiUrl,
     toggleLanguageDropdown,

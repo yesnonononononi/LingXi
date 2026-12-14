@@ -15,6 +15,7 @@ app.whenReady().then(async () => {
 import { ref } from 'vue';
 import ChatInputArea from '../../../src/components/chat/ChatInputArea.vue';
 import ConfirmModal from '../../../src/components/common/ConfirmModal.vue';
+import LxToast from '../../../src/components/common/LxToast.vue';
 import '../../../src/style.css';
 const input = ref(null);
 const mounted = ref(true);
@@ -28,7 +29,7 @@ const onMode = mode => window.events.push(mode);
 <ChatInputArea v-if="mounted" ref="input" :is-dark="false" selected-model-id="9007199254740993"
   @send-message="onSend" @update-mode="onMode" />
 <ConfirmModal />
-</main></template>`);
+</main><LxToast /></template>`);
   await fs.writeFile(path.join(output, 'entry.js'), `import { createApp, nextTick } from 'vue';
 import http from '../../../src/services/interceptor';
 import { useI18n } from '../../../src/i18n';
@@ -104,7 +105,7 @@ await window.flush(); window.ready=true;`);
 
   await evaluate('window.fail=true; window.setText("失败时保留这段话"); window.flush(); window.chooseOptimize()');
   assert.equal(await evaluate('document.querySelector("textarea").value'), '失败时保留这段话');
-  assert.match(await evaluate('document.querySelector("[role=alert]")?.textContent'), /优化失败/);
+  assert.match(await evaluate('[...document.querySelectorAll("[role=alert][data-toast-type=danger]")].at(-1)?.textContent'), /优化失败/);
   const dialogAfterFail = await evaluate('document.querySelector("[role=dialog]")?.textContent?.trim() ?? null');
   assert.equal(dialogAfterFail, null, '失败后不应残留弹窗: ' + dialogAfterFail);
 
@@ -112,7 +113,7 @@ await window.flush(); window.ready=true;`);
   await evaluate('window.setText("等待期间的新草稿"); window.flush(); window.release(); window.flush()');
   assert.equal(await evaluate('document.querySelector("textarea").value'), '等待期间的新草稿');
   assert.equal(await evaluate('document.querySelector("[role=dialog]")'), null);
-  assert.match(await evaluate('document.querySelector("[role=alert]")?.textContent'), /草稿已发生变化/);
+  assert.match(await evaluate('[...document.querySelectorAll("[role=alert][data-toast-type=danger]")].at(-1)?.textContent'), /草稿已发生变化/);
 
   // /plan 只在 submit 时解析：写入文本本身不产生任何副作用，回车才切模式并照常发送
   await evaluate('window.hold=false; window.setText("/plan 计划模式回归"); window.flush(); window.enter(); window.flush()');
@@ -128,7 +129,7 @@ await window.flush(); window.ready=true;`);
 
   await evaluate('window.setText("/optimize-prompt"); window.flush()');
   await evaluate('window.enter(); window.flush()');
-  assert.match(await evaluate('document.querySelector("[role=alert]")?.textContent'), /请先输入/);
+  assert.match(await evaluate('[...document.querySelectorAll("[role=alert][data-toast-type=danger]")].at(-1)?.textContent'), /请先输入/);
   assert.equal(await evaluate('window.sent.length'), 2);
   const requestsBeforePartialCommand = await evaluate('window.requests.length');
   const sentBeforePartialCommand = await evaluate('window.sent.length');

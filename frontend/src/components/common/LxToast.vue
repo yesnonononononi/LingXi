@@ -14,9 +14,8 @@ const TONE_CLASS: Readonly<Record<ToastType, string>> = Object.freeze({
 <template>
   <!-- 全局唯一一份提示层：挂在 App 根部，任何组件 toast() 都渲染到这里 -->
   <div
-    class="pointer-events-none fixed inset-x-0 z-[9999] flex flex-col items-center gap-2 px-4"
+    class="pointer-events-none fixed inset-x-0 z-[100000] flex flex-col items-center gap-2 px-4"
     style="top: calc(var(--lx-titlebar-height, 0px) + 12px)"
-    role="status"
     aria-live="polite"
   >
     <TransitionGroup name="lx-toast">
@@ -24,6 +23,8 @@ const TONE_CLASS: Readonly<Record<ToastType, string>> = Object.freeze({
         v-for="item in toasts"
         :key="item.id"
         type="button"
+        :role="item.type === 'danger' ? 'alert' : 'status'"
+        :data-toast-type="item.type"
         class="pointer-events-auto max-w-[min(560px,90vw)] cursor-pointer rounded-xl border bg-lx-surface/95 px-3.5 py-2 text-left text-xs shadow-lx-2 backdrop-blur-sm transition-colors sm:text-sm"
         :class="TONE_CLASS[item.type]"
         @click="dismiss(item.id)"

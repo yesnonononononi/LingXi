@@ -10,6 +10,16 @@ import {
   stripFileMentionTrigger,
 } from '../src/utils/fileMention';
 import {useChatFileMentions} from '../src/composables/useChatFileMentions';
+import {useToast} from '../src/composables/useToast';
+
+function takeToast(): string | undefined {
+  const {toasts, dismiss} = useToast();
+  const message = toasts.value[toasts.value.length - 1]?.message;
+  for (const item of [...toasts.value]) dismiss(item.id);
+  return message;
+}
+
+test.beforeEach(() => takeToast());
 
 test('isFileMentionTrigger：支持行首、空格与中文后敲 @，排除邮箱与粘贴/组合态', () => {
   assert.equal(isFileMentionTrigger({ data: '@' }, '@', 0), true);
@@ -206,7 +216,7 @@ test('useChatFileMentions：工作区 @ 引用非图片统一经 readWorkspaceAt
   maxImages.value = 0;
   const imgRejected = await mention.resolveForSend('请看', []);
   assert.equal(imgRejected.ok, false);
-  assert.match(mention.resolveError.value, /最多 0 张/);
+  assert.match(takeToast() ?? '', /最多 0 张/);
 
   // 切换到不同会话时清空已选文件。
   sessionId.value = '102';

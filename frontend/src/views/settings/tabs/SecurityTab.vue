@@ -9,6 +9,7 @@ import SettingsSelect from '../../../components/common/SettingsSelect.vue';
 import {useSecurityCopy} from './securityCopy';
 import {useSandboxSettings} from './useSandboxSettings';
 import LxInput from '../../../components/common/LxInput.vue';
+import {toast} from '../../../composables/useToast';
 
 const emit = defineEmits<{ (e: 'modelUpdated'): void }>();
 const copy = useSecurityCopy();
@@ -31,7 +32,6 @@ const dirty = reactive<Partial<Record<SecurityCategory, boolean>>>({});
 /* 初值就是 true：首帧直接铺骨架，否则 onMounted 之前会先闪一帧空卡片再切到骨架 */
 const busy = ref(true);
 const error = ref('');
-const notice = ref('');
 const pattern = ref('');
 const matchType = ref<'PROGRAM' | 'PREFIX'>('PREFIX');
 const showScope = ref(false);
@@ -70,7 +70,7 @@ function validate(table: SecurityRuleView | undefined, selected: SecurityCategor
     || table.rules.some(rule => typeof rule.pattern !== 'string' || typeof rule.enabled !== 'boolean')) throw new Error(copy.value.contractError);
 }
 async function load(selected = category.value) {
-  busy.value = true; error.value = ''; notice.value = '';
+  busy.value = true; error.value = '';
   try {
     const response = await SecurityRulesAPI.current(selected);
     if (!isOk(response.code)) throw new Error(copy.value.loadError);
@@ -81,14 +81,14 @@ async function load(selected = category.value) {
 async function open(selected: SecurityCategory) {
   if (busy.value) return;
   category.value = selected; view.value = selected;
-  pattern.value = ''; error.value = ''; notice.value = ''; freshRule.value = null;
+  pattern.value = ''; error.value = ''; freshRule.value = null;
   if (!tables[selected]) await load(selected);
 }
 function back() {
   if (busy.value) return;
-  view.value = 'list'; error.value = ''; notice.value = '';
+  view.value = 'list'; error.value = '';
 }
-function change() { dirty[category.value] = true; notice.value = ''; error.value = ''; }
+function change() { dirty[category.value] = true; }
 function changeFile(rule: SecurityRule) { rule.write = rule.read; rule.delete = rule.read; change(); }
 function setAccess(rule: SecurityRule, value: string) { rule.read = value as SecurityAction; changeFile(rule); }
 function setAction(rule: SecurityRule, value: string) { rule.action = value as SecurityAction; change(); }
@@ -96,14 +96,14 @@ function setAction(rule: SecurityRule, value: string) { rule.action = value as S
 function selectMatchType(value: string) { matchType.value = value === 'PROGRAM' ? 'PROGRAM' : 'PREFIX'; }
 function selectPermissionMode(value: string) { void handleSelectPermissionMode(value as AgentPermissionMode); }
 function add() {
-  if (!pattern.value.trim()) { error.value = copy.value.invalidPattern; return; }
+  if (!pattern.value.trim()) { toast(copy.value.invalidPattern, 'danger'); return; }
   if (!current.value || category.value === 'net') return;
   const file = category.value === 'files';
   const rule: SecurityRule = { pattern: pattern.value.trim(), matchType: file ? 'PATH' : matchType.value,
     read: file ? 'DENY' : null, write: file ? 'DENY' : null, delete: file ? 'DENY' : null,
     action: file ? null : 'ASK', enabled: true, preset: null };
   current.value.rules.unshift(rule); freshRule.value = rule;
-  pattern.value = ''; change(); notice.value = copy.value.added;
+  pattern.value = ''; change(); toast(copy.value.added, 'success');
 }
 function move(index: number, direction: number) {
   const rules = current.value?.rules;
@@ -113,24 +113,24 @@ function move(index: number, direction: number) {
 function remove(index: number) { current.value?.rules.splice(index, 1); change(); }
 async function reset() {
   if (!current.value || category.value === 'net') return;
-  busy.value = true; error.value = '';
+  busy.value = true;
   try {
     const response = await SecurityRulesAPI.defaults(category.value);
     if (!isOk(response.code) || !Array.isArray(response.data)) throw new Error(copy.value.resetError);
     current.value.rules = response.data; freshRule.value = null; change();
-  } catch { error.value = copy.value.resetError; }
+  } catch { toast(copy.value.resetError, 'danger'); }
   finally { busy.value = false; }
 }
 async function save() {
   const table = current.value; const selected = category.value;
   if (!table || !dirty[selected]) return;
-  busy.value = true; error.value = ''; notice.value = '';
+  busy.value = true;
   try {
     const response = await SecurityRulesAPI.save(selected, table.revision, table.rules);
     if (!isOk(response.code)) throw new Error(copy.value.saveError);
     validate(response.data, selected); tables[selected] = response.data; freshRule.value = null;
-    dirty[selected] = false; notice.value = copy.value.saved;
-  } catch { error.value = copy.value.saveError; }
+    dirty[selected] = false; toast(copy.value.saved, 'success');
+  } catch { toast(copy.value.saveError, 'danger'); }
   finally { busy.value = false; }
 }
 void load();
@@ -327,9 +327,8 @@ void load();
         <!-- 保存底栏：浮起的玻璃条，滚动时压住下方规则（sticky 不能被带 transform 的祖先包住） -->
         <div v-if="category !== 'net'" class="sec-rise sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-lx-border/80 bg-lx-surface-hover px-3 py-2 shadow-lg backdrop-blur dark:border-lx-border-subtle dark:bg-lx-canvas/90" :style="{ '--sec-delay': '140ms' }">
           <span role="status" class="flex items-center gap-1.5 text-lx-fs-sm text-lx-muted">
-            <span v-if="notice" class="h-1.5 w-1.5 rounded-full bg-lx-success" aria-hidden="true" />
-            <span v-else-if="dirty[category]" class="sec-ping h-1.5 w-1.5 rounded-full bg-lx-warning" aria-hidden="true" />
-            {{ notice || (dirty[category] ? copy.dirty : '') }}
+            <span v-if="dirty[category]" class="sec-ping h-1.5 w-1.5 rounded-full bg-lx-warning" aria-hidden="true" />
+            {{ dirty[category] ? copy.dirty : '' }}
           </span>
           <button type="button" :disabled="!dirty[category] || busy" :class="[primary, 'flex shrink-0 items-center gap-1.5']" @click="save" data-testid="security-save">
             <span v-if="busy" class="h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-lx-border-subtle border-t-lx-primary" aria-hidden="true" />

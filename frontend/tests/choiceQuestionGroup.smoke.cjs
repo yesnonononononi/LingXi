@@ -15,6 +15,7 @@ app.whenReady().then(async () => {
   await fs.writeFile(path.join(output, 'App.vue'), `<script setup>
 import {ref,provide} from 'vue';
 import ChatMessageItem from '../../../src/components/chat/ChatMessageItem.vue';
+import LxToast from '../../../src/components/common/LxToast.vue';
 import {ANSWER_CHOICES_KEY,DECIDE_TOOL_CALL_KEY} from '../../../src/types/toolDecision';
 import {AgentToolName} from '../../../src/utils/toolNames';
 import {useTheme} from '../../../src/composables/useTheme';
@@ -46,7 +47,7 @@ promptCards:[{...card(0),allowedActions:[]}]};mount.value++;};
 window.allowAnswer=()=>{message.value.promptCards[0].allowedActions=['ANSWER'];};
 window.addFailedChoice=()=>message.value.toolCalls.push({id:'failed-choice',toolName:AgentToolName.RequireChoice,status:'failed',order:3,responseId:'201',result:'提问登记失败'});
 window.setDark=async value=>{dark.value=value;useTheme().setTheme(value?'dark':'light');await window.flush();};
-</script><template><main style="max-width:720px;margin:24px auto;padding:0 12px" :class="dark?'text-gray-100':'text-gray-900'"><ChatMessageItem :key="mount" :message="message" session-id="42" :is-dark="dark" /></main></template>`);
+</script><template><main style="max-width:720px;margin:24px auto;padding:0 12px" :class="dark?'text-gray-100':'text-gray-900'"><ChatMessageItem :key="mount" :message="message" session-id="42" :is-dark="dark" /></main><LxToast /></template>`);
   await fs.writeFile(path.join(output, 'entry.js'), `import {createApp,nextTick} from 'vue';
 localStorage.setItem('lingxi-locale','zh-CN');window.runtimeErrors=[];
 window.addEventListener('error',event=>window.runtimeErrors.push(event.message));

@@ -2,7 +2,7 @@
 import {t} from '../../i18n';
 import {nextTick, ref, watch} from 'vue';
 
-const props = defineProps<{ open: boolean; modelValue: string; busy: boolean; error: string; imageCount: number; attachmentCount?: number }>();
+const props = defineProps<{ open: boolean; modelValue: string; busy: boolean; imageCount: number; attachmentCount?: number }>();
 const textarea = ref<HTMLTextAreaElement | null>(null);
 watch(() => props.open, async open => { if (open) { await nextTick(); textarea.value?.focus(); } });
 const emit = defineEmits<{ (event: 'update:modelValue', text: string): void; (event: 'cancel'): void; (event: 'submit'): void }>();
@@ -21,7 +21,6 @@ const emit = defineEmits<{ (event: 'update:modelValue', text: string): void; (ev
         <textarea ref="textarea" :value="modelValue" :disabled="busy" :aria-label="t('chat.controls.editedPrompt')" rows="7"
           class="mt-4 w-full resize-y rounded-xl border border-lx-border-strong dark:border-lx-border-subtle bg-transparent p-3 text-sm text-lx-primary select-text outline-none"
           @input="emit('update:modelValue', ($event.target as HTMLTextAreaElement).value)" />
-        <p v-if="error" role="alert" class="mt-2 text-sm text-lx-danger">{{ error }}</p>
         <div class="mt-4 flex justify-end gap-2">
           <button type="button" :disabled="busy" class="rounded-lg border border-lx-border-strong dark:border-lx-border-subtle px-4 py-2 text-sm text-lx-secondary cursor-pointer disabled:opacity-50"
             @click="emit('cancel')">{{ t('common.cancel') }}</button>

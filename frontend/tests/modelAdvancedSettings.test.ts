@@ -17,8 +17,19 @@ import {
     useModelAdvancedSettings,
 } from '../src/views/settings/tabs/useModelAdvancedSettings';
 import {t as translate} from '../src/i18n';
+import {useToast} from '../src/composables/useToast';
 
-test.beforeEach(() => setActivePinia(createPinia()));
+function takeToast(): string | undefined {
+  const {toasts, dismiss} = useToast();
+  const message = toasts.value[toasts.value.length - 1]?.message;
+  for (const item of [...toasts.value]) dismiss(item.id);
+  return message;
+}
+
+test.beforeEach(() => {
+  setActivePinia(createPinia());
+  takeToast();
+});
 
 test('重试输入只接受区间内的整数，越界返回 null 而不是夹紧', () => {
   assert.equal(parseRetryCount('0'), 0);
@@ -74,8 +85,7 @@ test('保存重试配置只发一次请求，两个字段同批落库', async (t
   const store = useUserConfigStore();
   assert.equal(store.modelMaxRetries, 5);
   assert.equal(store.modelMaxRetryDelayMs, 2000);
-  assert.equal(state.error.value, '');
-  assert.equal(state.saved.value, translate('settings.models.retrySaved'));
+  assert.equal(takeToast(), translate('settings.models.retrySaved'));
 });
 
 test('保存失败时两项一起回滚，不留下半套配置', async (t) => {
@@ -89,7 +99,7 @@ test('保存失败时两项一起回滚，不留下半套配置', async (t) => {
   const store = useUserConfigStore();
   assert.equal(store.modelMaxRetries, 3);
   assert.equal(store.modelMaxRetryDelayMs, 10000);
-  assert.equal(state.error.value, translate('settings.models.retrySaveFailed'));
+  assert.equal(takeToast(), translate('settings.models.retrySaveFailed'));
   // 草稿必须回到后端真值，否则输入框里还留着没生效的数字。
   assert.equal(state.retriesDraft.value, '3');
   assert.equal(state.delayDraft.value, '10');
@@ -107,7 +117,7 @@ test('非法输入不发请求，只给可见文案', async (t) => {
   assert.equal(await state.saveRetries(), false);
 
   assert.deepEqual(writes, []);
-  assert.equal(state.error.value, translate('settings.models.retryInvalid'));
+  assert.equal(takeToast(), translate('settings.models.retryInvalid'));
 });
 
 test('高级设置默认折叠，流式开关不再占列表主位', () => {

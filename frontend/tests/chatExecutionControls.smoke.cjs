@@ -16,6 +16,7 @@ import ChatInputArea from '../../../src/components/chat/ChatInputArea.vue';
 import ChatMessageList from '../../../src/components/chat/ChatMessageList.vue';
 import ChatExecutionControls from '../../../src/components/chat/ChatExecutionControls.vue';
 import ChatResendDialog from '../../../src/components/chat/ChatResendDialog.vue';
+import LxToast from '../../../src/components/common/LxToast.vue';
 import { useChatExecutionControls } from '../../../src/views/chat/useChatExecutionControls';
 import { SessionAPI } from '../../../src/services/session';
 import { upsertTurnViewIntoMessages } from '../../../src/views/chat/blockProjection';
@@ -44,15 +45,15 @@ window.syncUserMessage=()=>router.dispatch({type:'TURN_SNAPSHOT',timestamp:'',ex
 <ChatExecutionControls :status="session.runStatus" :can-resume="controls.canResume.value"
   :resuming="controls.isResuming.value" :has-unresolved="controls.hasUnresolved.value"
   v-model:supplement-draft="controls.supplementDraft.value" v-model:supplement-open="controls.supplementOpen.value"
-  :error="controls.error.value" @resume="controls.resume" />
+  @resume="controls.resume" />
 <ChatInputArea :is-dark="false" :is-sending="session.runStatus!=='IDLE'" />
 <!-- 隔离副本：只用来断言「有待答卡片时暂停条整块让位」，不参与会话状态流转 -->
 <div data-testid="isolated-controls">
-<ChatExecutionControls status="SUSPENDED" :can-resume="false" :resuming="false" :has-unresolved="true" error="" />
+<ChatExecutionControls status="SUSPENDED" :can-resume="false" :resuming="false" :has-unresolved="true" />
 </div>
 <ChatResendDialog :open="!!controls.editTarget.value" v-model="controls.draft.value" :busy="controls.resending.value"
-  :error="controls.error.value" :image-count="0" @cancel="controls.cancelEdit" @submit="controls.resend" />
-</main></template>`);
+  :image-count="0" @cancel="controls.cancelEdit" @submit="controls.resend" />
+</main><LxToast /></template>`);
   await fs.writeFile(path.join(output, 'entry.js'), `import { createApp, nextTick } from 'vue';
 import http from '../../../src/services/interceptor';
 import { useI18n } from '../../../src/i18n';
@@ -114,7 +115,7 @@ await window.flush();window.ready=true;`);
   await fs.writeFile(path.join(output,'suspended.png'),(await window.webContents.capturePage()).toPNG());
   await evaluate('window.supplementFail=true;document.querySelector("[data-testid=resume-generation]").click();window.flush()');
   assert.equal(await evaluate('document.querySelector("[data-testid=resume-supplement-input]").value'),'先别提交，补查边界情况');
-  assert.match(await evaluate('document.querySelector("[role=alert]").textContent'),/输入已保留/);
+  assert.match(await evaluate('[...document.querySelectorAll("[role=alert][data-toast-type=danger]")].at(-1)?.textContent'),/输入已保留/);
   await evaluate('window.backendStatus="RUNNING";window.refreshSession();window.flush()');
   assert.equal(await evaluate('document.querySelector("[data-testid=resume-generation]")'),null);
   assert.equal(await evaluate('document.querySelector("[data-testid=resume-supplement-input]").value'),'先别提交，补查边界情况');
@@ -161,7 +162,7 @@ await window.flush();window.ready=true;`);
   await evaluate('window.hold=false;window.fail=true;document.querySelector("[data-testid=edit-resend]").click();window.flush()');
   await evaluate('document.querySelector("[data-testid=confirm-resend]").click();window.flush()');
   assert.equal(await evaluate('document.querySelector("[role=dialog]")!==null'),true);
-  assert.match(await evaluate('document.querySelector("[role=dialog] [role=alert]").textContent'),/模拟重发失败/);
+  assert.match(await evaluate('[...document.querySelectorAll("[role=alert][data-toast-type=danger]")].at(-1)?.textContent'),/模拟重发失败/);
   assert.deepEqual(await evaluate('window.runtimeErrors'),[]);
   console.log('实际组件验证通过：补充并恢复、自动恢复竞争保留输入、幂等重试、运行/暂停/恢复、历史编辑和作废清理。');
   clearTimeout(deadline);window.destroy();app.exit(0);

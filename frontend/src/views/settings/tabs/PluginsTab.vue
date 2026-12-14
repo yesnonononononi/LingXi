@@ -20,6 +20,7 @@ import {
 } from '../../../plugins/installedPlugins';
 import type {RegisteredPluginInfo, RegisteredSettingsTab} from '../../../plugins/types';
 import LxInput from '../../../components/common/LxInput.vue';
+import {toast} from '../../../composables/useToast';
 
 /** 插件管理入口：只认插件本身，不关心插件内部改了哪些界面。 */
 const emit = defineEmits<{ (e: 'openTab', tabKey: string): void }>();
@@ -43,7 +44,6 @@ const PERMISSION_LABELS: Readonly<Record<string, string>> = {
   mcp: '可向 Agent 注册工具（模型会调用它执行动作）',
 };
 
-const actionError = ref<string | null>(null);
 const busyId = ref<string | null>(null);
 const installing = ref(false);
 const showAssembly = ref(false);
@@ -209,11 +209,10 @@ function refreshBlockReason(plugin: RegisteredPluginInfo): string {
 }
 
 async function runAction(action: () => Promise<unknown>): Promise<void> {
-  actionError.value = null;
   try {
     await action();
   } catch (err) {
-    actionError.value = err instanceof Error ? err.message : String(err);
+    toast(err instanceof Error ? err.message : String(err), 'danger');
   }
 }
 
@@ -236,7 +235,6 @@ async function handleInstall(): Promise<void> {
  */
 async function handleInstallPackage(): Promise<void> {
   installing.value = true;
-  actionError.value = null;
   try {
     const preview = await pickPluginPackage();
     if (!preview) return;
@@ -253,7 +251,7 @@ async function handleInstallPackage(): Promise<void> {
     if (!confirmed) return;
     await installPluginPackage(preview);
   } catch (err) {
-    actionError.value = err instanceof Error ? err.message : String(err);
+    toast(err instanceof Error ? err.message : String(err), 'danger');
   } finally {
     installing.value = false;
   }
@@ -330,7 +328,7 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
       </div>
     </div>
 
-    <p v-if="actionError || loadError" class="plugins-error">{{ actionError || loadError }}</p>
+    <p v-if="loadError" class="plugins-error">{{ loadError }}</p>
 
     <section>
       <p v-if="!supported" class="plugins-empty">安装第三方插件仅在桌面端可用。</p>

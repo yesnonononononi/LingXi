@@ -7,8 +7,19 @@ import {CompactionSettingsAPI} from '../src/services/compaction';
 import {useCompactionTab} from '../src/views/settings/tabs/useCompactionTab';
 import {t as translate} from '../src/i18n';
 import {messages} from '../src/i18n/messages';
+import {useToast} from '../src/composables/useToast';
 
-test.beforeEach(() => setActivePinia(createPinia()));
+function takeToast(): string | undefined {
+  const {toasts, dismiss} = useToast();
+  const message = toasts.value[toasts.value.length - 1]?.message;
+  for (const item of [...toasts.value]) dismiss(item.id);
+  return message;
+}
+
+test.beforeEach(() => {
+  setActivePinia(createPinia());
+  takeToast();
+});
 
 /** 一份「文本模型 + 无密钥模型 + 图片模型 + 朗读模型 + 转写模型」的目录：旁路下拉只该收下第一个。 */
 const catalog = {
@@ -127,7 +138,7 @@ test('生图模型与旁路模型互不串台，调用上限按 0~20 校验', as
   state.imageLimitDraft.value = '21';
   await state.saveImageLimit();
   assert.equal(writes.length, 2);
-  assert.ok(state.imageSaveError.value);
+  assert.equal(takeToast(), translate('settings.compaction.imageLimitError'));
 });
 
 test('语音模型两路各自落库，下拉只收本用途的模型', async (t) => {
