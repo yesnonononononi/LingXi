@@ -111,8 +111,8 @@ class ImageGenerationFlowTest {
         server.start();
         try {
             String base="http://127.0.0.1:"+server.getAddress().getPort()+"/v1";
-            long image=addModel(base,"image-test","default-image-model");
-            long chat=addModel(base,"chat-test","default");
+            long image=addModel(base,"image-test","IMAGE");
+            long chat=addModel(base,"chat-test","CHAT");
             Path work=Files.createDirectories(ROOT.resolve("workspace"));
             JsonNode configured=postJson("/config/current/update",Map.of("type","LOCAL","permissionMode","FULL_ACCESS",
                     "imageModelId",Long.toString(image),"imageGenerationMaxCalls",1));
@@ -148,8 +148,8 @@ class ImageGenerationFlowTest {
         } finally {server.stop(0);}
     }
 
-    private long addModel(String base,String name,String provider) throws Exception {
-        JsonNode saved=postJson("/model/add",Map.of("baseUrl",base,"apiKey","local-test-key","modelName",name,"provider",provider,"useProvider",false,"vision",false));
+    private long addModel(String base,String name,String capability) throws Exception {
+        JsonNode saved=postJson("/model/add",Map.of("baseUrl",base,"apiKey","local-test-key","modelName",name,"capability",capability,"useProvider",false,"vision",false));
         assertEquals(1,saved.path("code").asInt(),saved.toString());
         return models.catalog().getData().stream().flatMap(group->group.getModels().stream()).filter(model->name.equals(model.getModelName())).findFirst().orElseThrow().getId();
     }

@@ -10,6 +10,7 @@ import com.summit.dp.session.application.service.SessionAggregateService;
 import com.summit.dp.session.application.service.SessionMessageQueryService;
 import com.summit.dp.session.application.service.TurnViewService;
 import com.summit.dp.session.application.service.impl.SessionServiceImpl;
+import com.summit.dp.session.domain.model.SessionNameRules;
 import com.summit.dp.session.infrastructure.persistence.mapper.SessionMapper;
 import com.summit.dp.session.infrastructure.persistence.po.SessionPO;
 import com.summit.dp.session.infrastructure.persistence.repository.SessionRepositoryImpl;
@@ -58,10 +59,11 @@ class SessionDraftPromotionTest {
     private static final String EXECUTION_ID = "900001";
     private static final long TURN_ID = 777L;
     private static final String DEFAULT_NAME = "新会话";
-    /** 24 个 code point 的提问：用来验证「前 20 个 code point」的截断。 */
-    private static final String LONG_INPUT = "帮我把这个模块的草稿标记彻底清掉并且补上回归用例";
-    /** 上面这句的前 20 个 code point。 */
-    private static final String LONG_INPUT_FIRST_20 = "帮我把这个模块的草稿标记彻底清掉并且补上";
+    /** 长于命名上限的提问：用来验证「按上限的 code point 截断」。 */
+    private static final String LONG_INPUT =
+            "帮我把这个模块的草稿标记彻底清掉并且补上回归用例同时确认改名之后草稿键是否被清空以及标题截断的边界是否严格按码点计算而不是按字符计算";
+    /** 上面这句的前 {@link SessionNameRules#NAME_MAX_CODE_POINTS} 个 code point。 */
+    private static final String LONG_INPUT_HEAD = firstCodePoints(LONG_INPUT, SessionNameRules.NAME_MAX_CODE_POINTS);
 
     private H2TestDatabase database;
     private SessionMapper sessionMapper;
@@ -101,17 +103,18 @@ class SessionDraftPromotionTest {
     }
 
     @Test
-    @DisplayName("带文字的首条消息：按提问前 20 个 code point 改名，draft_key 清空")
+    @DisplayName("带文字的首条消息：按提问前 50 个 code point 改名，draft_key 清空")
     void firstMessageWithTextRenamesDraftAndClearsKey() {
         long sessionId = newDraft();
 
         preparer.commitUserMessage(context(sessionId, LONG_INPUT));
 
         SessionPO row = sessionMapper.selectById(sessionId);
-        assertEquals(LONG_INPUT_FIRST_20.length(), LONG_INPUT_FIRST_20.codePointCount(0, LONG_INPUT_FIRST_20.length()),
-                "夹具本身要是 20 个 code point");
-        assertTrue(LONG_INPUT.codePointCount(0, LONG_INPUT.length()) > 20, "夹具提问必须长于截断长度");
-        assertEquals(LONG_INPUT_FIRST_20, row.getName());
+        assertEquals(SessionNameRules.NAME_MAX_CODE_POINTS,
+                LONG_INPUT_HEAD.codePointCount(0, LONG_INPUT_HEAD.length()), "夹具头部应正好取满命名上限");
+        assertTrue(LONG_INPUT.codePointCount(0, LONG_INPUT.length()) > SessionNameRules.NAME_MAX_CODE_POINTS,
+                "夹具提问必须长于截断长度");
+        assertEquals(LONG_INPUT_HEAD, row.getName());
         assertNull(row.getDraftKey(), "首条消息落库后草稿键必须清空");
         assertTrue(row.getNameAuto(), "自动改名不改 name_auto");
     }
@@ -169,6 +172,14 @@ class SessionDraftPromotionTest {
 
         assertEquals(firstName, sessionMapper.selectById(sessionId).getName(), "非首轮不得改名");
         assertNull(sessionMapper.selectById(sessionId).getDraftKey());
+    }
+
+    /** 取前 count 个 code point：与 {@link SessionNameRules} 同口径，避免在夹具里再写一份截断逻辑。 */
+    private static String firstCodePoints(String text, int count) {
+        if (text.codePointCount(0, text.length()) <= count) {
+            return text;
+        }
+        return text.substring(0, text.offsetByCodePoints(0, count));
     }
 
     /** 预建一个草稿会话，并断言它确实带着草稿键（夹具自检，避免用例在错的前提下变绿）。 */

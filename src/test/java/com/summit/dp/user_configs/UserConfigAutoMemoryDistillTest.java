@@ -3,6 +3,7 @@ package com.summit.dp.user_configs;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.ModelConfigVO;
+import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.user_configs.application.command.UserConfigCommand;
 import com.summit.dp.user_configs.application.service.DefaultSettingsProvider;
 import com.summit.dp.user_configs.application.service.impl.UserConfigServiceImpl;
@@ -63,7 +64,10 @@ class UserConfigAutoMemoryDistillTest {
     @DisplayName("同一次请求里带上可用的旁路模型并开启开关：立即 active")
     void enablingWithBypassModelInSameRequestIsActive() {
         when(modelService.findById(BYPASS_MODEL_ID))
-                .thenReturn(Result.success(ModelConfigVO.builder().credentialConfigured(true).build()));
+                .thenReturn(Result.success(ModelConfigVO.builder()
+                        .credentialConfigured(true)
+                        .capability(ModelCapability.CHAT)
+                        .build()));
 
         service.update(command(true, BYPASS_MODEL_ID, true));
 
