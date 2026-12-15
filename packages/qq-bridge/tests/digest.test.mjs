@@ -23,10 +23,12 @@ test('一轮完成：聚合成一条摘要，中间事件不外吐', () => {
   assert.match(out.text, /测试全绿/);
 });
 
-test('暂停/失败/停止立刻外吐', () => {
+test('暂停不归 digest 管（归审批回流），失败/停止立刻外吐', () => {
   const collector = collectorAt({ value: 0 });
-  assert.equal(collector.handle('EXECUTION_SUSPENDED', {}).kind, 'notice');
-  assert.match(collector.handle('EXECUTION_FAILED', { errMsg: 'boom' }).text, /boom/);
+  assert.equal(collector.handle('EXECUTION_SUSPENDED', {}), null);
+  const failed = collector.handle('EXECUTION_FAILED', { errMsg: 'boom' });
+  assert.equal(failed.kind, 'notice');
+  assert.match(failed.text, /boom/);
   assert.equal(collector.handle('EXECUTION_CANCELLED', {}).kind, 'notice');
 });
 

@@ -31,9 +31,6 @@ export class DigestCollector {
         this.#toolCalls += 1;
         return null;
 
-      case 'EXECUTION_SUSPENDED':
-        return { kind: 'notice', text: '⏸ 执行已暂停（等待审批 / 选择），请到桌面端处理。' };
-
       case 'EXECUTION_FAILED':
         return { kind: 'notice', text: `❌ 执行失败：${data?.errMsg ?? '未知错误'}` };
 

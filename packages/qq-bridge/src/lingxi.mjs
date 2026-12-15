@@ -50,6 +50,18 @@ export class LingxiClient {
     return this.#request('GET', '/config/current');
   }
 
+  /** 重连/暂停后的显式同步信封：一次拿齐未决卡片（toolCalls）与进行中的轮次。 */
+  async bootstrap(rootSessionId) {
+    return this.#request('GET', `/session/${rootSessionId}/bootstrap`);
+  }
+
+  /** 提交工具审批决策（v2：JSON 回执 + 版本化；不是返回 SSE 的 v1）。 */
+  async decide({ conversationId, toolCallId, commandId, expectedVersion, action, text }) {
+    return this.#request('POST', '/tool-call/decisions', {
+      json: { conversationId, toolCallId, commandId, expectedVersion, action, text },
+    });
+  }
+
   /**
    * 订阅会话事件流（GET /a/completion/{sessionId}/events）。
    *
@@ -118,7 +130,9 @@ export class LingxiClient {
     const payload = await res.json().catch(() => null);
     if (!payload) throw new Error(`${method} ${path} 响应不是 JSON（HTTP ${res.status}）`);
     if (payload.code !== SUCCESS_CODE) {
-      throw new Error(`${method} ${path} 被拒绝：${payload.errMsg ?? payload.code}`);
+      const error = new Error(`${method} ${path} 被拒绝：${payload.errMsg ?? payload.code}`);
+      error.code = payload.code;
+      throw error;
     }
     return payload.data;
   }

@@ -1,11 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import { isAllowed, parseCommand } from './access.mjs';
 import { DigestCollector } from './digest.mjs';
+import { PendingCards, renderCard, describeDecisionError } from './approval.mjs';
 
 /** 去重表只保留最近这么多条 QQ 消息（断线重投基本都发生在近处）。 */
 const DEDUP_LIMIT = 500;
 const STRANGER_REPLY = '这个机器人只接受主人的消息。';
-const HELP = '可用命令：\n/where 看当前会话与档位\n/stop 停止当前执行\n/new 开新会话\n/compact 压缩当前上下文';
+const HELP = [
+  '可用命令：',
+  '/where 看当前会话与档位',
+  '/stop 停止当前执行',
+  '/new 开新会话',
+  '/compact 压缩当前上下文',
+  '/ok A1 批准 · /no A1 拒绝 · /ans A1 <选项> 答题',
+].join('\n');
 
 /**
  * 入站路由：QQ 消息 → LingXi 调用 → 回话。
@@ -22,6 +30,7 @@ export class Router {
 
     this.db = state.loadBindings();
     this.subscriptions = new Map();
+    this.desks = new Map();
     this.maxSummaryChars = config.delivery.maxChunkChars * 2;
   }
 
@@ -72,6 +81,10 @@ export class Router {
         return this.#newSession(event);
       case 'compact':
         return this.#compact(event);
+      case 'ok':
+      case 'no':
+      case 'ans':
+        return this.#decide(command, event);
       default:
         return this.onebot.sendPrivate(event.userId, HELP);
     }
@@ -118,6 +131,7 @@ export class Router {
       const previous = String(current.sessionId);
       this.subscriptions.get(previous)?.close();
       this.subscriptions.delete(previous);
+      this.desks.delete(previous);
     }
     const binding = { sessionId: String(session.id), userId: event.userId };
     this.db.bindings[key] = binding;
@@ -133,6 +147,88 @@ export class Router {
     }
     await this.lingxi.compact(binding.sessionId);
     await this.onebot.sendPrivate(event.userId, '已压缩当前会话上下文。');
+  }
+
+  /**
+   * /ok、/no、/ans：把 QQ 里的短编号换成一次带 expectedVersion 的决策提交。
+   *
+   * <p>不带编号只在「恰好一张卡挂着」时才接受 —— 多张卡时默认批最早的那张是最危险的误批。</p>
+   */
+  async #decide(command, event) {
+    const binding = this.db.bindings[bindingKey(event.userId)];
+    if (!binding) {
+      return this.onebot.sendPrivate(event.userId, '当前没有绑定会话。');
+    }
+
+    const action = command.name === 'ok' ? 'APPROVE' : command.name === 'no' ? 'REJECT' : 'ANSWER';
+    const [rawId, ...restParts] = command.rest.split(/\s+/).filter(Boolean);
+    const desk = this.#deskFor(binding.sessionId);
+
+    let entry = rawId ? desk.resolve(rawId) : null;
+    if (rawId && !entry) {
+      return this.onebot.sendPrivate(event.userId, `没有编号 ${rawId.toUpperCase()} 的待审批卡片。`);
+    }
+    if (!entry) {
+      if (desk.size() === 0) {
+        return this.onebot.sendPrivate(event.userId, '现在没有待审批的卡片。');
+      }
+      if (desk.size() > 1) {
+        return this.onebot.sendPrivate(
+          event.userId,
+          `现在有 ${desk.size()} 张待审批卡片，请指明编号：${desk.shortIds().join(' / ')}`,
+        );
+      }
+      entry = desk.single();
+    }
+
+    if (!entry.allowedActions.includes(action)) {
+      return this.onebot.sendPrivate(event.userId, mismatchHint(entry));
+    }
+
+    let text;
+    if (action === 'ANSWER') {
+      const raw = restParts.join(' ');
+      if (!raw) {
+        return this.onebot.sendPrivate(event.userId, `用法：/ans ${entry.shortId} <选项或编号>`);
+      }
+      text = resolveAnswer(entry.options, raw);
+    }
+
+    try {
+      await this.lingxi.decide({
+        conversationId: entry.conversationId,
+        toolCallId: entry.toolCallId,
+        commandId: randomUUID(),
+        expectedVersion: entry.version,
+        action,
+        text,
+      });
+    } catch (err) {
+      const friendly = describeDecisionError(err.code);
+      await this.onebot.sendPrivate(event.userId, friendly ?? `提交失败：${err.message}`);
+      // 版本冲突：重新同步一次，把卡片版本对齐后再让人重发。
+      if (err.code === 4090) await this.#syncPending(binding);
+      return;
+    }
+
+    const done = action === 'APPROVE' ? '已批准' : action === 'REJECT' ? '已拒绝' : '已选择';
+    await this.onebot.sendPrivate(event.userId, `${done} ${entry.shortId}。`);
+  }
+
+  /** 把会话里全部未决卡片拉下来，新卡片公告到 QQ，已公告过的只刷新版本。 */
+  async #syncPending(binding) {
+    const bootstrap = await this.lingxi.bootstrap(binding.sessionId);
+    const desk = this.#deskFor(binding.sessionId);
+    let announced = 0;
+
+    for (const card of bootstrap?.toolCalls ?? []) {
+      if (card.pending !== true) continue;
+      const entry = desk.register(card);
+      if (!entry) continue;
+      await this.onebot.sendPrivate(binding.userId, renderCard(card, entry.shortId));
+      announced += 1;
+    }
+    return announced;
   }
 
   async #bind(key, userId) {
@@ -152,12 +248,29 @@ export class Router {
     const collector = new DigestCollector({ maxChars: this.maxSummaryChars });
     const subscription = this.lingxi.subscribe(sessionId, {
       onEvent: async (event, data) => {
+        // READY = 刚（重新）挂上事件流：此刻拉一次未决卡片，补齐断线期间错过的东西。
+        if (event === 'READY') return this.#syncPending(binding);
+
+        if (event === 'EXECUTION_SUSPENDED') {
+          const announced = await this.#syncPending(binding);
+          if (announced === 0 && this.#deskFor(sessionId).size() === 0) {
+            await this.onebot.sendPrivate(binding.userId, '⏸ 执行已暂停，但没拿到待审批卡片；请到桌面端查看。');
+          }
+          return;
+        }
+
         const output = collector.handle(event, data);
         if (output) await this.onebot.sendPrivate(binding.userId, output.text);
       },
-      onClose: (err) => this.log(`会话 ${sessionId} 事件流断开：${err.message}`),
+      onClose: (err) => this.log(`会话 ${sessionId} 事件流异常：${err.message}`),
     });
     this.subscriptions.set(sessionId, subscription);
+  }
+
+  #deskFor(sessionId) {
+    const key = String(sessionId);
+    if (!this.desks.has(key)) this.desks.set(key, new PendingCards());
+    return this.desks.get(key);
   }
 
   /** 同一条 QQ 消息重投时必须复用同一个 commandId，否则后端会当成两条指令跑两遍。 */
@@ -182,4 +295,18 @@ export class Router {
 
 function bindingKey(userId) {
   return `qq:${userId}`;
+}
+
+function mismatchHint(entry) {
+  if (entry.allowedActions.includes('ANSWER')) {
+    return `这张是选择题，请用 /ans ${entry.shortId} <选项>`;
+  }
+  return `这张卡不支持这个动作，可用：${entry.allowedActions.join(' / ')}`;
+}
+
+/** 选项编号（1 起）换成选项原文；不是编号就按原文提交。 */
+function resolveAnswer(options, raw) {
+  const index = Number(raw);
+  if (Number.isInteger(index) && index >= 1 && index <= options.length) return options[index - 1];
+  return raw;
 }

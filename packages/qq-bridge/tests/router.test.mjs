@@ -5,7 +5,9 @@ import { Router } from '../src/router.mjs';
 function makeHarness() {
   const calls = [];
   const sent = [];
+  const handlers = new Map();
   let bindings = { bindings: {}, dedup: {} };
+  let pending = [];
 
   const state = {
     loadBindings: () => bindings,
@@ -29,8 +31,17 @@ function makeHarness() {
       return { id, name: '测试会话', runStatus: 'IDLE' };
     },
     async currentConfig() { return { permissionMode: 'APPROVAL_REQUIRED' }; },
-    subscribe(id, handlers) {
+    async bootstrap(id) {
+      calls.push({ type: 'bootstrap', id });
+      return { rootSessionId: id, toolCalls: pending };
+    },
+    async decide(args) {
+      calls.push({ type: 'decide', args });
+      return { decisionApplied: true };
+    },
+    subscribe(id, subscribeHandlers) {
       calls.push({ type: 'subscribe', id });
+      handlers.set(id, subscribeHandlers);
       return { close: () => calls.push({ type: 'close', id }) };
     },
   };
@@ -46,7 +57,11 @@ function makeHarness() {
   };
 
   const router = new Router({ lingxi, onebot, config, state });
-  return { router, calls, sent, state, lingxi };
+  return {
+    router, calls, sent, state, lingxi,
+    setPending: (cards) => { pending = cards; },
+    emit: (sessionId, event, data) => handlers.get(sessionId)?.onEvent(event, data),
+  };
 }
 
 const message = (overrides = {}) => ({
@@ -60,6 +75,28 @@ const message = (overrides = {}) => ({
 });
 
 const types = (calls) => calls.map((call) => call.type);
+
+const commandCard = (overrides = {}) => ({
+  id: 'tc-1',
+  conversationId: '1001',
+  toolName: 'execute_command',
+  pending: true,
+  version: 1,
+  allowedActions: ['APPROVE', 'REJECT'],
+  content: { kind: 'COMMAND', command: 'rm -rf ./tmp', intention: '清缓存' },
+  ...overrides,
+});
+
+const choiceCard = (overrides = {}) => ({
+  id: 'tc-2',
+  conversationId: '1001',
+  toolName: 'require_choice',
+  pending: true,
+  version: 3,
+  allowedActions: ['ANSWER'],
+  content: { kind: 'CHOICE', question: '要哪个？', options: ['甲方案', '乙方案'] },
+  ...overrides,
+});
 
 test('非白名单 QQ：只回一句，不碰后端', async () => {
   const h = makeHarness();
@@ -180,4 +217,144 @@ test('未知命令回帮助，不下发', async () => {
 
   assert.deepEqual(h.calls, []);
   assert.match(h.sent[0].text, /可用命令/);
+});
+
+// ── P2：审批回流 ────────────────────────────────────────────────
+
+test('执行暂停 → 拉未决卡片 → 公告 A1；/ok A1 带上版本去决策', async () => {
+  const h = makeHarness();
+  await h.router.handle(message({ messageId: 1 }));
+
+  h.setPending([commandCard({ version: 7 })]);
+  await h.emit('1001', 'EXECUTION_SUSPENDED', {});
+
+  const cardText = h.sent.at(-1).text;
+  assert.match(cardText, /待审批 A1 · 执行命令/);
+  assert.match(cardText, /rm -rf \.\/tmp/);
+
+  await h.router.handle(message({ messageId: 2, text: '/ok A1' }));
+
+  const decide = h.calls.find((call) => call.type === 'decide');
+  assert.equal(decide.args.action, 'APPROVE');
+  assert.equal(decide.args.toolCallId, 'tc-1');
+  assert.equal(decide.args.conversationId, '1001');
+  assert.equal(decide.args.expectedVersion, 7, '版本必须照卡片原值传');
+  assert.ok(decide.args.commandId);
+  assert.match(h.sent.at(-1).text, /已批准 A1/);
+});
+
+test('/no A1 走 REJECT', async () => {
+  const h = makeHarness();
+  await h.router.handle(message({ messageId: 1 }));
+  h.setPending([commandCard()]);
+  await h.emit('1001', 'EXECUTION_SUSPENDED', {});
+
+  await h.router.handle(message({ messageId: 2, text: '/no a1' }));
+
+  assert.equal(h.calls.find((call) => call.type === 'decide').args.action, 'REJECT');
+});
+
+test('两张卡挂着时裸 /ok 必须被拒，要求指明编号', async () => {
+  const h = makeHarness();
+  await h.router.handle(message({ messageId: 1 }));
+  h.setPending([commandCard(), choiceCard()]);
+  await h.emit('1001', 'EXECUTION_SUSPENDED', {});
+
+  await h.router.handle(message({ messageId: 2, text: '/ok' }));
+
+  assert.equal(h.calls.filter((call) => call.type === 'decide').length, 0, '绝不默认批一张');
+  assert.match(h.sent.at(-1).text, /请指明编号：A1 \/ A2/);
+});
+
+test('只有一张卡时裸 /ok 可以直接批', async () => {
+  const h = makeHarness();
+  await h.router.handle(message({ messageId: 1 }));
+  h.setPending([commandCard()]);
+  await h.emit('1001', 'EXECUTION_SUSPENDED', {});
+
+  await h.router.handle(message({ messageId: 2, text: '/ok' }));
+
+  assert.equal(h.calls.find((call) => call.type === 'decide').args.toolCallId, 'tc-1');
+});
+
+test('选择题：/ans A1 2 把编号换成选项原文，action=ANSWER', async () => {
+  const h = makeHarness();
+  await h.router.handle(message({ messageId: 1 }));
+  h.setPending([choiceCard()]);
+  await h.emit('1001', 'EXECUTION_SUSPENDED', {});
+
+  await h.router.handle(message({ messageId: 2, text: '/ans A1 2' }));
+
+  const decide = h.calls.find((call) => call.type === 'decide');
+  assert.equal(decide.args.action, 'ANSWER');
+  assert.equal(decide.args.text, '乙方案');
+  assert.equal(decide.args.expectedVersion, 3);
+});
+
+test('选择题上发 /ok 会被拦下并提示用 /ans', async () => {
+  const h = makeHarness();
+  await h.router.handle(message({ messageId: 1 }));
+  h.setPending([choiceCard()]);
+  await h.emit('1001', 'EXECUTION_SUSPENDED', {});
+
+  await h.router.handle(message({ messageId: 2, text: '/ok A1' }));
+
+  assert.equal(h.calls.filter((call) => call.type === 'decide').length, 0);
+  assert.match(h.sent.at(-1).text, /这张是选择题/);
+});
+
+test('编号不认识、或压根没卡时，如实说', async () => {
+  const h = makeHarness();
+  await h.router.handle(message({ messageId: 1 }));
+  await h.router.handle(message({ messageId: 2, text: '/ok A9' }));
+  assert.match(h.sent.at(-1).text, /没有编号 A9/);
+
+  await h.router.handle(message({ messageId: 3, text: '/ok' }));
+  assert.match(h.sent.at(-1).text, /现在没有待审批的卡片/);
+});
+
+test('决策被 4090 拒：回人话并重新同步卡片版本', async () => {
+  const h = makeHarness();
+  await h.router.handle(message({ messageId: 1 }));
+  h.setPending([commandCard({ version: 1 })]);
+  await h.emit('1001', 'EXECUTION_SUSPENDED', {});
+  const bootstrapBefore = h.calls.filter((call) => call.type === 'bootstrap').length;
+
+  h.lingxi.decide = async () => {
+    const error = new Error('STATE_CONFLICT');
+    error.code = 4090;
+    throw error;
+  };
+  h.setPending([commandCard({ version: 2 })]);
+  await h.router.handle(message({ messageId: 2, text: '/ok A1' }));
+
+  assert.match(h.sent.at(-1).text, /已被别处更新/);
+  assert.equal(h.calls.filter((call) => call.type === 'bootstrap').length, bootstrapBefore + 1);
+
+  // 版本对齐后，同一个编号能直接重试成功
+  h.lingxi.decide = async (args) => { h.calls.push({ type: 'decide', args }); return { decisionApplied: true }; };
+  await h.router.handle(message({ messageId: 3, text: '/ok A1' }));
+  assert.equal(h.calls.at(-1).args.expectedVersion, 2);
+});
+
+test('READY（重连/重启）时把已有未决卡片补齐公告，且不重复公告', async () => {
+  const h = makeHarness();
+  await h.router.handle(message({ messageId: 1 }));
+  h.setPending([commandCard()]);
+
+  await h.emit('1001', 'READY', { rootSessionId: '1001' });
+  const announced = h.sent.length;
+  assert.match(h.sent.at(-1).text, /A1/);
+
+  await h.emit('1001', 'READY', { rootSessionId: '1001' });
+  assert.equal(h.sent.length, announced, '同一张卡不该公告两遍');
+});
+
+test('已不再 pending 的卡片不公告', async () => {
+  const h = makeHarness();
+  await h.router.handle(message({ messageId: 1 }));
+  h.setPending([commandCard({ pending: false })]);
+  await h.emit('1001', 'READY', { rootSessionId: '1001' });
+
+  assert.deepEqual(h.sent, []);
 });
