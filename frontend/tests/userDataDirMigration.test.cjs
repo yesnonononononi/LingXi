@@ -9,9 +9,8 @@ const path = require('node:path');
 const { resolveUserDataDir } = require('../electron/user-data-dir.cjs');
 
 /**
- * 迁移逻辑是真文件系统操作，不用 mock：mock 能验证「我按我以为的方式调了 API」，
- * 验证不了「复制出来的目录里真有文件、中断后不会留下半个档案」。
- * 每个用例一个临时 appData 根，互不干扰。
+ * 接管逻辑是真文件系统操作，不用 mock 掉文件系统：mock 能验证「我按我以为的方式调了 API」，
+ * 验证不了「接管完文件还在、旧名字真的消失」。每个用例一个临时 appData 根，互不干扰。
  */
 function createAppData(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lingxi-userdata-'));
@@ -19,8 +18,8 @@ function createAppData(t) {
   return root;
 }
 
-/** 造一份「老用户」的目录：多层目录 + 文件，用来证明是整体复制而不是只搬顶层。 */
-function seedLegacy(root, name, files) {
+/** 造一份「老用户」的目录：多层目录 + 文件，用来证明是整棵树接管而不是只搬顶层。 */
+function seedDir(root, name, files) {
   for (const [relative, content] of Object.entries(files)) {
     const target = path.join(root, name, relative);
     fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -28,9 +27,17 @@ function seedLegacy(root, name, files) {
   }
 }
 
-test('旧目录存在时复制成新目录，旧目录原样保留作回滚点', t => {
+/** 废弃旧目录是异步删除的，等到它真的从盘上消失（带上限，避免删不掉时挂死用例）。 */
+async function waitUntilGone(target, timeoutMs = 5000) {
+  const deadline = Date.now() + timeoutMs;
+  while (fs.existsSync(target) && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+}
+
+test('旧目录存在时整棵改名成现行目录，旧名字不再存在于盘上', t => {
   const appData = createAppData(t);
-  seedLegacy(appData, 'aether-agent-chat', {
+  seedDir(appData, 'aether-agent-chat', {
     'data/lingxi.mv.db': 'db-content',
     'Local Storage/leveldb/000001.log': 'local-storage',
     '.lingxi/memory/wiki/模块.md': 'wiki',
@@ -39,25 +46,25 @@ test('旧目录存在时复制成新目录，旧目录原样保留作回滚点',
   const resolved = resolveUserDataDir({ appDataDir: appData, isPackaged: true });
 
   assert.equal(resolved, path.join(appData, 'LingXi'));
-  // 深层文件必须都在：只复制顶层会让应用起来却没会话
+  // 深层文件必须都在：只搬顶层会让应用起来却没会话
   assert.equal(fs.readFileSync(path.join(appData, 'LingXi', 'data', 'lingxi.mv.db'), 'utf8'), 'db-content');
   assert.equal(fs.readFileSync(path.join(appData, 'LingXi', '.lingxi', 'memory', 'wiki', '模块.md'), 'utf8'), 'wiki');
-  // 旧目录是回滚点，一个字节都不许删
-  assert.equal(fs.readFileSync(path.join(appData, 'aether-agent-chat', 'data', 'lingxi.mv.db'), 'utf8'), 'db-content');
-  // 中转目录不能残留，否则下次启动会被当成「现行目录已存在」
-  assert.equal(fs.existsSync(path.join(appData, 'LingXi.migrating')), false);
+  // 改名接管：旧目录名一并消失，不会留下两份档案
+  assert.equal(fs.existsSync(path.join(appData, 'aether-agent-chat')), false);
 });
 
-test('新目录已存在时不再迁移，也不会被旧目录覆盖', t => {
+test('现行目录已存在时不再接管，并存的废弃旧目录被清掉', async t => {
   const appData = createAppData(t);
-  seedLegacy(appData, 'aether-agent-chat', { 'data/lingxi.mv.db': 'old' });
-  seedLegacy(appData, 'LingXi', { 'data/lingxi.mv.db': 'new' });
+  seedDir(appData, 'aether-agent-chat', { 'data/lingxi.mv.db': 'old' });
+  seedDir(appData, 'LingXi', { 'data/lingxi.mv.db': 'new' });
 
   const resolved = resolveUserDataDir({ appDataDir: appData, isPackaged: true });
 
   assert.equal(resolved, path.join(appData, 'LingXi'));
-  // 迁移只能发生一次：再次启动绝不能拿旧数据覆盖用户已经写了一天的新数据
+  // 接管只能发生一次：再次启动绝不能拿旧数据覆盖用户已经写了一天的新数据
   assert.equal(fs.readFileSync(path.join(appData, 'LingXi', 'data', 'lingxi.mv.db'), 'utf8'), 'new');
+  await waitUntilGone(path.join(appData, 'aether-agent-chat'));
+  assert.equal(fs.existsSync(path.join(appData, 'aether-agent-chat')), false);
 });
 
 test('全新用户两个目录都没有时直接用新目录', t => {
@@ -70,10 +77,10 @@ test('全新用户两个目录都没有时直接用新目录', t => {
   assert.equal(fs.existsSync(path.join(appData, 'LingXi')), false);
 });
 
-test('开发态与安装版各用一份目录，互不迁移', t => {
+test('开发态与安装版各用一份目录，互不接管', t => {
   const appData = createAppData(t);
-  seedLegacy(appData, 'aether-agent-chat', { 'data/packed.txt': 'packed' });
-  seedLegacy(appData, 'aether-agent-chat-development', { 'data/dev.txt': 'dev' });
+  seedDir(appData, 'aether-agent-chat', { 'data/packed.txt': 'packed' });
+  seedDir(appData, 'aether-agent-chat-development', { 'data/dev.txt': 'dev' });
 
   const dev = resolveUserDataDir({ appDataDir: appData, isPackaged: false });
   const packed = resolveUserDataDir({ appDataDir: appData, isPackaged: true });
@@ -85,40 +92,24 @@ test('开发态与安装版各用一份目录，互不迁移', t => {
   assert.equal(fs.existsSync(path.join(appData, 'LingXi-development', 'data', 'packed.txt')), false);
 });
 
-test('上一轮中断留下的中转目录会被清掉，不会混进这次迁移结果', t => {
+test('改名失败时回落到旧目录，不让用户打不开应用', t => {
   const appData = createAppData(t);
-  seedLegacy(appData, 'aether-agent-chat', { 'data/lingxi.mv.db': 'good' });
-  // 模拟上次复制到一半被杀：中转目录里是半成品
-  seedLegacy(appData, 'LingXi.migrating', { 'data/lingxi.mv.db': 'truncated', 'data/stale.tmp': 'leftover' });
+  seedDir(appData, 'aether-agent-chat', { 'data/lingxi.mv.db': 'db' });
 
-  const resolved = resolveUserDataDir({ appDataDir: appData, isPackaged: true });
-
-  assert.equal(resolved, path.join(appData, 'LingXi'));
-  assert.equal(fs.readFileSync(path.join(appData, 'LingXi', 'data', 'lingxi.mv.db'), 'utf8'), 'good');
-  // 半成品里的残留文件一旦被当成真实数据，用户会看到不存在于任何会话的内容
-  assert.equal(fs.existsSync(path.join(appData, 'LingXi', 'data', 'stale.tmp')), false);
-});
-
-test('迁移失败时回落到旧目录，不让用户打不开应用', t => {
-  const appData = createAppData(t);
-  seedLegacy(appData, 'aether-agent-chat', { 'data/lingxi.mv.db': 'db' });
-
-  // 复制失败的真实成因是磁盘满、杀软锁文件、权限不足 —— 本地没法稳定复现，
-  // 这里直接让 cpSync 抛 ENOSPC 穿过真实的 catch 分支。
-  const realCpSync = fs.cpSync;
-  fs.cpSync = () => {
-    const error = new Error('ENOSPC: no space left on device');
-    error.code = 'ENOSPC';
+  // 真实成因是旧目录里有文件被占用（Windows 对含打开句柄的目录拒改），POSIX 上复现不了，
+  // 这里直接让 renameSync 抛 EPERM 穿过真实的 catch 分支。
+  const realRenameSync = fs.renameSync;
+  fs.renameSync = () => {
+    const error = new Error('EPERM: operation not permitted, rename');
+    error.code = 'EPERM';
     throw error;
   };
-  t.after(() => { fs.cpSync = realCpSync; });
+  t.after(() => { fs.renameSync = realRenameSync; });
 
   const resolved = resolveUserDataDir({ appDataDir: appData, isPackaged: true });
 
-  // 复制失败时本次沿用旧目录：数据能用远比目录名叫什么重要
+  // 改名失败时本次沿用旧目录：数据能用远比目录名叫什么重要
   assert.equal(resolved, path.join(appData, 'aether-agent-chat'));
   assert.equal(fs.readFileSync(path.join(appData, 'aether-agent-chat', 'data', 'lingxi.mv.db'), 'utf8'), 'db');
-  // 失败也必须清掉中转目录，否则下次启动会被当成「现行目录已存在」而永远不再迁移
-  assert.equal(fs.existsSync(path.join(appData, 'LingXi.migrating')), false);
   assert.equal(fs.existsSync(path.join(appData, 'LingXi')), false);
 });
