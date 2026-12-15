@@ -1313,24 +1313,43 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     activeGoal.value = snapshot && snapshot.status === 'ACTIVE' ? snapshot.goalText : null;
   };
 
+  /**
+   * 目标读写的单调序号：换会话、设定、撤销都会推进它。
+   *
+   * <p>缺会话时设定目标会先取/建草稿会话并切过去，那次切换会引发一次目标读，它与紧随其后的写
+   * 天然竞争：迟到的读回执（那一刻库里还没有目标）一旦落地，徽标就被抹成「没有目标」。</p>
+   */
+  let goalEpoch = 0;
+
   const loadGoal = async (sessionId: string | number): Promise<void> => {
+    const epoch = ++goalEpoch;
     try {
       const result = await GoalAPI.current(sessionId);
-      // 期间用户可能已经切走：迟到的回执不能盖到别的会话头上。
-      if (String(currentActiveSession.value?.id ?? '') !== String(sessionId)) return;
+      // 期间用户可能已经切走、或刚设/撤过目标：比这次读更新的回执已经落地，丢弃本次。
+      if (epoch !== goalEpoch) return;
       applyGoalSnapshot(isOk(result?.code) ? (result.data ?? null) : null);
     } catch {
       // 读不到目标等同于「没有目标」：徽标不出现即可，没必要为一次展示查询弹失败提示。
-      if (String(currentActiveSession.value?.id ?? '') === String(sessionId)) activeGoal.value = null;
+      if (epoch === goalEpoch) activeGoal.value = null;
     }
   };
 
+  /**
+   * 设定当前会话的目标。
+   *
+   * <p>目标是会话级事实，但「界面上没选中会话」不等于「没有会话」：草稿会话不进侧栏列表，
+   * 首屏一行都不是选中态时后端仍有这条暂存位。缺会话就走唯一的建法 {@link ensureBoundSession}
+   * （后端按 {@code draft_key} 幂等）取/建出来并切过去，再落目标。</p>
+   */
   const handleSetGoal = async (goalText: string, acceptReview = false): Promise<void> => {
-    const session = currentActiveSession.value;
-    if (!session?.id) {
-      // 目标是会话级事实：没有会话就没有地方挂它。文案必须说清是「没有会话」而不是压缩。
-      void notice(t('chat.command.goalNeedsSession'));
-      return;
+    let session = currentActiveSession.value;
+    if (!session?.id || !isPersistedSessionId(session.id)) {
+      try {
+        session = await ensureBoundSession();
+      } catch (err) {
+        void notice(resolveUserFacingMessage(err, t('chat.command.goalFailed')));
+        return;
+      }
     }
     try {
       const result = await GoalAPI.set(session.id, goalText, acceptReview);
@@ -1338,6 +1357,8 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       if (!result) throw new Error(t('chat.command.goalFailed'));
       const refusal = classifyResult(result);
       if (refusal) throw refusal;
+      // 设定比在途的目标读更新：作废它们，回执直接落地。
+      goalEpoch += 1;
       applyGoalSnapshot(result.data ?? null);
     } catch (err) {
       void notice(resolveUserFacingMessage(err, t('chat.command.goalFailed')));
@@ -1349,6 +1370,8 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     if (!session?.id) return;
     try {
       await GoalAPI.abandon(session.id);
+      // 与设定同理：在途的目标读不能把刚撤掉的目标读回来。
+      goalEpoch += 1;
       activeGoal.value = null;
       void notice(t('chat.command.goalCleared'));
     } catch (err) {
@@ -1359,6 +1382,8 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
   // 换会话就重读目标：它是会话级事实，跨会话沿用会让徽标显示别人的目标。
   watch(currentActiveSession, (session) => {
     activeGoal.value = null;
+    // 会话已切走：在途的目标读一律作废（下面这次读自己会再推进序号）。
+    goalEpoch += 1;
     if (session?.id != null) void loadGoal(session.id);
   }, {immediate: true});
 

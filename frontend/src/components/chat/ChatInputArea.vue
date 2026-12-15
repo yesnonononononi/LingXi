@@ -1012,10 +1012,6 @@ const allCommands = computed<CommandItem[]>(() => {
     desc: t('chat.command.goal'),
     icon: CHAT_COMMAND_ICONS.goal,
     action: () => {
-      if (props.hasActiveSession === false) {
-        void notice(t('chat.command.goalNeedsSession'));
-        return;
-      }
       // 正文已经是目标本体：直接落目标。否则进入填写态，命令 token 不进输入框。
       const draft = resolveChatCommandDraft(inputText.value);
       const body = draft && draft.name.toLowerCase() === 'goal' ? draft.body.trim() : '';
@@ -1182,19 +1178,16 @@ const parseGoalBody = (raw: string): {goalText: string; acceptReview: boolean} =
 };
 
 /**
- * 派发设定目标，并在前面把「没有会话」「没有正文」挡住。
+ * 派发设定目标，并在前面把「没有正文」挡住。
  *
- * <p>目标是会话级事实：没有会话就没有能挂它的地方。让用户写完一整段再弹错误是把人当练手，
- * 所以三条入口（菜单项 / 命令提交 / 填写态回车）共用这一个闸门。</p>
+ * <p><b>这里不判有没有会话</b>：「界面上没选中会话」不等于「没有会话」——草稿会话不进侧栏列表，
+ * 首屏一行都不是选中态时后端仍有这条暂存位。缺会话由宿主用唯一的建法（草稿会话幂等取/建）补上，
+ * 三条入口（菜单项 / 命令提交 / 填写态回车）共用本入口。</p>
  *
  * @param rawGoalText 目标正文，可带 `--review` 前缀
  * @returns true = 已派发；false = 被拦截（已给出提示）
  */
 const requestSetGoal = (rawGoalText: string): boolean => {
-  if (props.hasActiveSession === false) {
-    void notice(t('chat.command.goalNeedsSession'));
-    return false;
-  }
   const {goalText, acceptReview} = parseGoalBody(rawGoalText);
   if (!goalText) {
     void notice(t('chat.command.goalNeedsBody'));
@@ -1891,9 +1884,8 @@ const handleSend = () => {
       focusInput();
       return;
     }
-    const accepted = requestSetGoal(goalText);
-    // 被拦下（没有会话）时保留填写态与正文，用户建完会话还能接着用。
-    if (accepted) {
+    // 被拦下时保留填写态与正文，用户补上目标还能接着用。
+    if (requestSetGoal(goalText)) {
       writeInputText('');
       goalDraftMode.value = false;
     }
@@ -1918,11 +1910,6 @@ const handleSend = () => {
     closeCommandLayer();
     const goalText = draft.text.trim();
     if (goalText === '') {
-      if (props.hasActiveSession === false) {
-        void notice(t('chat.command.goalNeedsSession'));
-        focusInput();
-        return;
-      }
       // 裸 `/goal`：进填写态，把命令 token 从输入框里清掉（统一判据），不留黑字。
       writeInputText(resolveTextAfterCommandSelect(inputText.value));
       goalDraftMode.value = true;
