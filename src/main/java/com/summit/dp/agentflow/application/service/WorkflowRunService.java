@@ -31,6 +31,9 @@ public interface WorkflowRunService {
     /** 记录节点的一次执行结论。 */
     WorkflowNodeRunVO updateNodeRun(long nodeRunId, WorkflowNodeRunCommand command);
 
+    /** 为节点运行实例绑定本轮执行所属的子会话标识，不改动状态与执行次数。 */
+    WorkflowNodeRunVO bindNodeSubSession(long nodeRunId, long subSessionId);
+
     /** 推进运行态：状态、当前节点指针与累计用量。 */
     WorkflowRunVO progress(long runId, WorkflowRunProgressCommand command);
 

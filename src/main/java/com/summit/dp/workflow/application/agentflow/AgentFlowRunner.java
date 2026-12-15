@@ -189,11 +189,16 @@ public class AgentFlowRunner {
                         WorkflowNodeRunStatus.RUNNING.name(), null, null, 0L, 0L, null));
                 events.nodeStarted(sessionId, running);
 
+                long nodeRunId = running.id();
                 AgentFlowNodeResult result = nodeExecutor.execute(run, running,
-                        nodeInput(running, upstreamNote, steps), id -> {
-                            if (!driver.nodeExecution(id)) {
-                                cancelNodeExecution(id);
+                        nodeInput(running, upstreamNote, steps), handle -> {
+                            if (!driver.nodeExecution(handle.executionId())) {
+                                cancelNodeExecution(handle.executionId());
                                 return false;
+                            }
+                            if (handle.subSessionId() != null) {
+                                WorkflowNodeRunVO bound = runs.bindNodeSubSession(nodeRunId, handle.subSessionId());
+                                events.nodeStarted(sessionId, bound);
                             }
                             return true;
                         });

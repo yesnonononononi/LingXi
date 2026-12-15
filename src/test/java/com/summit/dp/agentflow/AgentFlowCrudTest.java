@@ -181,6 +181,12 @@ class AgentFlowCrudTest {
                     new WorkflowNodeRunCommand("RUNNING", null, null, 0L, 0L, null));
             assertEquals(1, running.execCount());
             assertNotNull(running.startAt());
+            WorkflowNodeRunVO bound = runService.bindNodeSubSession(entry.id(), 88001L);
+            assertEquals(88001L, bound.subSessionId());
+            assertEquals("RUNNING", bound.status(), "绑定子会话不能改变节点状态");
+            assertEquals(1, bound.execCount(), "绑定子会话不能递增执行次数");
+            assertEquals(88001L, runService.listNodeRuns(run.id()).getFirst().subSessionId(),
+                    "绑定的 subSessionId 必须持久落库");
             WorkflowNodeRunVO succeeded = runService.updateNodeRun(entry.id(),
                     new WorkflowNodeRunCommand("SUCCEEDED", "拆解完成", null, 120L, 80L, 1500L));
             assertEquals(1500L, succeeded.durationMs(), "执行方给的实测耗时优先");

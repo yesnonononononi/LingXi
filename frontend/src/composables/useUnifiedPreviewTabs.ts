@@ -361,8 +361,14 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
    */
   const openWorkflowPreview = (workflowTab: WorkflowPreviewTab): void => {
     const existing = workflowTabs.value.find(item => item.id === workflowTab.id);
-    if (existing) existing.title = workflowTab.title;
-    else workflowTabs.value.push({ ...workflowTab });
+    if (existing) {
+      existing.title = workflowTab.title;
+      if (workflowTab.initialMode !== undefined) existing.initialMode = workflowTab.initialMode;
+      if (workflowTab.initialRunId !== undefined) existing.initialRunId = workflowTab.initialRunId;
+      existing.focusSeq = (existing.focusSeq ?? 0) + 1;
+    } else {
+      workflowTabs.value.push({ ...workflowTab, focusSeq: workflowTab.focusSeq ?? 1 });
+    }
     const key = `workflow:${workflowTab.id}`;
     ensureInOrder(key);
     activeTabKey.value = key;

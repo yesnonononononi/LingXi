@@ -42,11 +42,15 @@ import {
   workflowRunSettled,
 } from '../../types/workflow';
 import {
+  FAIL_PORT_RATIO,
+  INPUT_PORT_RATIO,
+  SUCCESS_PORT_RATIO,
   WORKFLOW_NODE_HEIGHT,
   WORKFLOW_NODE_WIDTH,
   buildWorkflowEdges,
   measureWorkflowGraph,
   placeWorkflowNode,
+  type WorkflowEdgeBranch,
 } from './workflow/workflowGraphLayout';
 import {formatWorkflowDuration, formatWorkflowTokens} from './workflow/workflowFormat';
 
@@ -64,10 +68,19 @@ const props = withDefaults(defineProps<{
   ensureSession?: () => Promise<string | null | undefined>;
   /** 运行态对账信号（工作流事件 / 断线重连）：自增即重拉快照 */
   revision?: number;
+  /** 外部打开时的初始模式 */
+  initialMode?: 'edit' | 'run';
+  /** 切入运行态时优先选中的运行实例 id */
+  initialRunId?: WorkflowId;
+  /** 外部重新聚焦递增信号：即使模板标签已打开，也能跳转到指定运行 */
+  focusSeq?: number;
 }>(), {
   sessionId: null,
   ensureSession: undefined,
   revision: 0,
+  initialMode: 'edit',
+  initialRunId: undefined,
+  focusSeq: 0,
 });
 
 const emit = defineEmits<{
@@ -77,6 +90,8 @@ const emit = defineEmits<{
   (e: 'created', payload: {id: WorkflowId; title: string}): void;
   /** 模板已删除：宿主关掉这张标签 */
   (e: 'deleted'): void;
+  /** 打开运行态/终态节点的子会话执行过程 */
+  (e: 'openNodeProcess', subSessionId: WorkflowId): void;
 }>();
 
 const isNew = computed<boolean>(() => props.workflowId === NEW_WORKFLOW_TAB_ID);
@@ -103,8 +118,10 @@ const deciding = ref(false);
 const runError = ref('');
 const runs = ref<WorkflowRunVO[]>([]);
 const activeRunId = ref<WorkflowId>('');
+const preferredRunId = ref<WorkflowId>(props.initialRunId ?? '');
 const nodeRuns = ref<WorkflowNodeRunVO[]>([]);
 const selectedNodeRunId = ref<WorkflowId>('');
+const canvasEl = ref<HTMLElement | null>(null);
 
 const {confirm} = useConfirm();
 
@@ -188,7 +205,30 @@ const runGraphNodes = computed<WorkflowGraphNode[]>(() =>
 
 const graphNodes = computed<WorkflowGraphNode[]>(() => (mode.value === 'edit' ? editGraphNodes.value : runGraphNodes.value));
 const graphEdges = computed(() => buildWorkflowEdges(graphNodes.value));
-const graphSize = computed(() => measureWorkflowGraph(graphNodes.value));
+const graphSize = computed(() => measureWorkflowGraph(graphNodes.value, graphEdges.value));
+
+const isRunActive = computed<boolean>(() =>
+  activeRun.value !== null && !workflowRunSettled(activeRun.value.status)
+);
+
+/** 按画布顺序为每个模板节点分配 01/02... 等宽序号，供卡片与路由摘要展示。 */
+const nodeCodeMap = computed<Map<WorkflowId, string>>(() => {
+  const map = new Map<WorkflowId, string>();
+  graphNodes.value.forEach((node, index) => {
+    map.set(node.templateNodeId, String(index + 1).padStart(2, '0'));
+  });
+  return map;
+});
+
+const nodeCode = (templateNodeId: WorkflowId): string =>
+  nodeCodeMap.value.get(templateNodeId) ?? '--';
+
+const targetCodeLabel = (targetId: WorkflowId | null, branch: WorkflowEdgeBranch): string => {
+  if (!targetId) {
+    return t(branch === 'success' ? 'filePreview.workflowTargetEnd' : 'filePreview.workflowTargetHalt');
+  }
+  return nodeCodeMap.value.get(targetId) ?? '--';
+};
 
 const canvasStyle = computed<CSSProperties>(() => ({
   width: `${graphSize.value.width}px`,
@@ -204,13 +244,12 @@ const cardStyle = (node: WorkflowGraphNode): CSSProperties => ({
 
 const cardClass = (node: WorkflowGraphNode): (string | Record<string, boolean>)[] => [
   node.status ? `is-${node.status.toLowerCase()}` : 'is-edit',
-  {'is-selected': isSelected(node.key), 'is-entry': node.isEntry},
+  {
+    'is-selected': isSelected(node.key),
+    'is-entry': node.isEntry,
+    'is-drop-target': connectState.value?.hoverTargetId === node.templateNodeId,
+  },
 ];
-
-const nodeMeta = (node: WorkflowGraphNode): string =>
-  node.status
-    ? `${statusLabel(node.status)} · ${node.execCount}`
-    : node.agentName || t('filePreview.workflowAgentUnset');
 
 const isSelected = (key: string): boolean =>
   mode.value === 'edit' ? key === selectedNodeId.value : key === selectedNodeRunId.value;
@@ -264,6 +303,98 @@ const endDrag = (event: PointerEvent): void => {
   if (target.hasPointerCapture(event.pointerId)) target.releasePointerCapture(event.pointerId);
   dragState.value = null;
 };
+
+/* ---------------- 端口拖拽连线（仅编辑态） ---------------- */
+
+interface ConnectState {
+  sourceNodeId: WorkflowId;
+  branch: WorkflowEdgeBranch;
+  startX: number;
+  startY: number;
+  currentX: number;
+  currentY: number;
+  hoverTargetId: WorkflowId | null;
+}
+
+const connectState = ref<ConnectState | null>(null);
+
+const clientToCanvas = (clientX: number, clientY: number): {x: number; y: number} => {
+  const rect = canvasEl.value?.getBoundingClientRect();
+  if (!rect) return {x: clientX, y: clientY};
+  return {x: clientX - rect.left, y: clientY - rect.top};
+};
+
+const hitTestDraftNode = (x: number, y: number, excludeId: WorkflowId): WorkflowId | null => {
+  for (const node of draftNodes.value) {
+    if (node.id === excludeId) continue;
+    if (x >= node.posX - 12 && x <= node.posX + WORKFLOW_NODE_WIDTH + 12
+      && y >= node.posY - 12 && y <= node.posY + WORKFLOW_NODE_HEIGHT + 12) {
+      return node.id;
+    }
+  }
+  return null;
+};
+
+const startConnect = (event: PointerEvent, sourceNodeId: WorkflowId, branch: WorkflowEdgeBranch): void => {
+  if (mode.value !== 'edit' || event.button !== 0) return;
+  const source = draftNodes.value.find(node => node.id === sourceNodeId);
+  if (!source) return;
+  const startX = source.posX + WORKFLOW_NODE_WIDTH;
+  const startY = source.posY + WORKFLOW_NODE_HEIGHT * (branch === 'success' ? SUCCESS_PORT_RATIO : FAIL_PORT_RATIO);
+  const pointer = clientToCanvas(event.clientX, event.clientY);
+  (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  connectState.value = {
+    sourceNodeId,
+    branch,
+    startX,
+    startY,
+    currentX: pointer.x,
+    currentY: pointer.y,
+    hoverTargetId: null,
+  };
+  event.preventDefault();
+};
+
+const moveConnect = (event: PointerEvent): void => {
+  const state = connectState.value;
+  if (!state) return;
+  const pointer = clientToCanvas(event.clientX, event.clientY);
+  state.currentX = pointer.x;
+  state.currentY = pointer.y;
+  state.hoverTargetId = hitTestDraftNode(pointer.x, pointer.y, state.sourceNodeId);
+};
+
+const endConnect = (event: PointerEvent): void => {
+  const state = connectState.value;
+  if (!state) return;
+  const target = event.currentTarget as HTMLElement;
+  if (target.hasPointerCapture(event.pointerId)) target.releasePointerCapture(event.pointerId);
+  if (state.hoverTargetId) {
+    const source = draftNodes.value.find(node => node.id === state.sourceNodeId);
+    if (source) {
+      if (state.branch === 'success') source.nextIdIfSuccess = state.hoverTargetId;
+      else source.nextIdIfFail = state.hoverTargetId;
+      selectedNodeId.value = source.id;
+    }
+  }
+  connectState.value = null;
+};
+
+const draftEdgePath = computed<string | null>(() => {
+  const state = connectState.value;
+  if (!state) return null;
+  let endX = state.currentX;
+  let endY = state.currentY;
+  if (state.hoverTargetId) {
+    const hover = draftNodes.value.find(node => node.id === state.hoverTargetId);
+    if (hover) {
+      endX = hover.posX;
+      endY = hover.posY + WORKFLOW_NODE_HEIGHT * INPUT_PORT_RATIO;
+    }
+  }
+  const bend = Math.max(36, Math.abs(endX - state.startX) * 0.45);
+  return `M ${state.startX} ${state.startY} C ${state.startX + bend} ${state.startY}, ${endX - bend} ${endY}, ${endX} ${endY}`;
+});
 
 /* ---------------- 编辑操作 ---------------- */
 
@@ -431,27 +562,38 @@ let refreshing = false;
 let refreshQueued = false;
 
 /** 后端列表顺序未承诺：按 createAt → startAt → id 挑最近一条，不假定首条就是最新。 */
-const pickNewestRun = (list: readonly WorkflowRunVO[]): WorkflowRunVO | null => {
-  let newest: WorkflowRunVO | null = null;
-  for (const run of list) {
-    if (!newest) {
-      newest = run;
-      continue;
-    }
-    const current = newest.createAt ?? newest.startAt ?? '';
-    const candidate = run.createAt ?? run.startAt ?? '';
-    if (candidate !== current) {
-      if (candidate > current) newest = run;
-      continue;
-    }
-    if (run.id.length !== newest.id.length) {
-      if (run.id.length > newest.id.length) newest = run;
-      continue;
-    }
-    if (run.id > newest.id) newest = run;
-  }
-  return newest;
+const compareRunsDesc = (a: WorkflowRunVO, b: WorkflowRunVO): number => {
+  const atA = a.createAt ?? a.startAt ?? '';
+  const atB = b.createAt ?? b.startAt ?? '';
+  if (atA !== atB) return atA > atB ? -1 : 1;
+  if (a.id.length !== b.id.length) return b.id.length - a.id.length;
+  if (a.id === b.id) return 0;
+  return a.id > b.id ? -1 : 1;
 };
+
+const ownRuns = computed<WorkflowRunVO[]>(() =>
+  runs.value
+    .filter(run => run.workflowId === props.workflowId)
+    .sort(compareRunsDesc)
+);
+
+const runSelectOptions = computed<SelectOption<string>[]>(() =>
+  ownRuns.value.map((run, index) => ({
+    label: `#${ownRuns.value.length - index} · ${statusLabel(run.status)} · ${formatWorkflowDuration(run.durationMs)}`,
+    value: run.id,
+  }))
+);
+
+const selectedRunValue = computed<string>({
+  get: () => activeRunId.value,
+  set: (value) => {
+    if (!value || value === activeRunId.value) return;
+    preferredRunId.value = value;
+    activeRunId.value = value;
+    selectedNodeRunId.value = '';
+    void loadNodeRuns(value);
+  },
+});
 
 const loadNodeRuns = async (runId: WorkflowId): Promise<void> => {
   if (runId === '') {
@@ -494,8 +636,16 @@ const reloadRuns = async (): Promise<void> => {
   }
   runError.value = '';
   runs.value = res.data ?? [];
-  const own = runs.value.filter(run => run.workflowId === targetWorkflowId);
-  activeRunId.value = pickNewestRun(own)?.id ?? '';
+  const matching = runs.value
+    .filter(run => run.workflowId === targetWorkflowId)
+    .sort(compareRunsDesc);
+  const preferred = preferredRunId.value
+    ? matching.find(run => run.id === preferredRunId.value)
+    : undefined;
+  const retained = !preferred && activeRunId.value
+    ? matching.find(run => run.id === activeRunId.value)
+    : undefined;
+  activeRunId.value = preferred?.id ?? retained?.id ?? matching[0]?.id ?? '';
   await loadNodeRuns(activeRunId.value);
 };
 
@@ -568,7 +718,10 @@ const triggerRun = async (): Promise<void> => {
       toast(workflowFailureMessage(res, t('filePreview.workflowRunFailed')), 'danger');
       return;
     }
-    if (res.data) activeRunId.value = res.data.id;
+    if (res.data) {
+      preferredRunId.value = res.data.id;
+      activeRunId.value = res.data.id;
+    }
     toast(t('filePreview.workflowRunStarted'), 'success');
     await refreshRuns();
   } catch (err) {
@@ -632,9 +785,20 @@ const decideJudgeFault = async (decision: WorkflowJudgeDecision): Promise<void> 
 
 /* ---------------- 生命周期与订阅 ---------------- */
 
+const applyExternalNavigation = (): void => {
+  if (props.initialMode !== 'run' || isNew.value) return;
+  if (props.initialRunId) {
+    preferredRunId.value = props.initialRunId;
+    activeRunId.value = props.initialRunId;
+  }
+  mode.value = 'run';
+  void refreshRuns();
+};
+
 onMounted(() => {
   void loadTemplate();
   void loadAgents();
+  applyExternalNavigation();
 });
 
 onBeforeUnmount(() => {
@@ -642,10 +806,17 @@ onBeforeUnmount(() => {
 });
 
 watch(() => props.workflowId, () => {
-  mode.value = 'edit';
+  preferredRunId.value = props.initialRunId ?? '';
+  activeRunId.value = props.initialRunId ?? '';
+  mode.value = props.initialMode === 'run' && !isNew.value ? 'run' : 'edit';
   selectedNodeRunId.value = '';
   runError.value = '';
   void loadTemplate();
+  if (mode.value === 'run') void refreshRuns();
+});
+
+watch([() => props.focusSeq, () => props.initialRunId, () => props.initialMode], () => {
+  applyExternalNavigation();
 });
 
 // 事件 / 断线重连 / 会话切换：只重拉权威快照，画布不因为后台变化自行改变面板开合
@@ -685,6 +856,16 @@ watch(() => props.sessionId, () => {
             {{ t('filePreview.workflowNodeOutputTokens') }} {{ formatWorkflowTokens(activeRun.outputTokens) }}
           </span>
         </template>
+        <div v-if="runSelectOptions.length > 1" class="workflow-run-picker">
+          <LxSelect
+            v-model="selectedRunValue"
+            variant="popup"
+            size="sm"
+            :options="runSelectOptions"
+            :label="t('filePreview.workflowRunSelectPlaceholder')"
+            :placeholder="t('filePreview.workflowRunSelectPlaceholder')"
+          />
+        </div>
       </div>
       <div class="workflow-actions">
         <template v-if="mode === 'edit'">
@@ -743,37 +924,136 @@ watch(() => props.sessionId, () => {
           {{ t('filePreview.workflowNoRuns') }}
         </p>
         <p v-else-if="graphNodes.length === 0" class="workflow-placeholder">{{ t('filePreview.workflowEmptyHint') }}</p>
-        <div v-else class="workflow-canvas" :style="canvasStyle" role="group" :aria-label="t('filePreview.workflowCanvasAria')">
+        <div v-else ref="canvasEl" class="workflow-canvas" :style="canvasStyle" role="group" :aria-label="t('filePreview.workflowCanvasAria')">
           <svg class="workflow-edges" :width="graphSize.width" :height="graphSize.height" aria-hidden="true">
-            <path
+            <defs>
+              <marker id="wf-arrow-success" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+                <polygon points="0 0, 8 3, 0 6" class="workflow-arrow-success" />
+              </marker>
+              <marker id="wf-arrow-fail" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+                <polygon points="0 0, 8 3, 0 6" class="workflow-arrow-fail" />
+              </marker>
+            </defs>
+            <g
               v-for="edge in graphEdges"
               :key="edge.key"
-              class="workflow-edge"
-              :class="[`is-${edge.branch}`, { 'is-active': edge.active }]"
-              :d="edge.d"
+              class="workflow-edge-group"
+              :class="{'is-active': edge.active, 'is-dimmed': mode === 'run' && isRunActive && !edge.active}"
+            >
+              <path
+                class="workflow-edge"
+                :class="[`is-${edge.branch}`, {'is-active': edge.active}]"
+                :d="edge.d"
+                :marker-end="edge.branch === 'success' ? 'url(#wf-arrow-success)' : 'url(#wf-arrow-fail)'"
+              />
+              <rect
+                class="workflow-edge-badge-bg"
+                :class="`is-${edge.branch}`"
+                :x="edge.labelX - 18"
+                :y="edge.labelY - 9"
+                width="36"
+                height="18"
+                rx="4"
+              />
+              <text
+                class="workflow-edge-badge-text"
+                :class="`is-${edge.branch}`"
+                :x="edge.labelX"
+                :y="edge.labelY"
+              >{{ edge.branch === 'success' ? t('filePreview.workflowBranchSuccessShort') : t('filePreview.workflowBranchFailShort') }}</text>
+              <circle
+                v-if="edge.active"
+                class="workflow-edge-packet"
+                :class="`is-${edge.branch}`"
+                r="4"
+              >
+                <animateMotion dur="0.8s" repeatCount="indefinite" :path="edge.d" />
+              </circle>
+            </g>
+            <path
+              v-if="draftEdgePath"
+              class="workflow-edge-draft"
+              :class="`is-${connectState?.branch === 'fail' ? 'fail' : 'success'}`"
+              :d="draftEdgePath"
             />
           </svg>
-          <button
+          <div
             v-for="node in graphNodes"
             :key="node.key"
-            type="button"
+            role="button"
+            tabindex="0"
             class="workflow-node"
             :class="cardClass(node)"
             :style="cardStyle(node)"
             :aria-pressed="isSelected(node.key)"
             @click="selectNode(node.key)"
+            @keydown.enter.self="selectNode(node.key)"
             @pointerdown="startDrag($event, node.key)"
             @pointermove="moveDrag"
             @pointerup="endDrag"
             @pointercancel="endDrag"
           >
+            <div v-if="node.status === 'RUNNING'" class="workflow-node-sweep" aria-hidden="true" />
+            <span
+              class="workflow-port workflow-port-in"
+              :title="t('filePreview.workflowPortInTitle')"
+              aria-hidden="true"
+            />
+            <span
+              class="workflow-port workflow-port-out workflow-port-success"
+              :class="{'is-connectable': mode === 'edit'}"
+              :title="t('filePreview.workflowPortSuccessTitle')"
+              aria-hidden="true"
+              @pointerdown.stop="startConnect($event, node.templateNodeId, 'success')"
+              @pointermove="moveConnect"
+              @pointerup="endConnect"
+              @pointercancel="endConnect"
+            />
+            <span
+              class="workflow-port workflow-port-out workflow-port-failure"
+              :class="{'is-connectable': mode === 'edit'}"
+              :title="t('filePreview.workflowPortFailTitle')"
+              aria-hidden="true"
+              @pointerdown.stop="startConnect($event, node.templateNodeId, 'fail')"
+              @pointermove="moveConnect"
+              @pointerup="endConnect"
+              @pointercancel="endConnect"
+            />
             <span class="workflow-node-head">
-              <span class="workflow-node-title">{{ node.title }}</span>
-              <span v-if="node.status" class="workflow-node-dot" aria-hidden="true"></span>
+              <span class="workflow-node-head-left">
+                <span class="workflow-node-code">{{ nodeCode(node.templateNodeId) }}</span>
+                <span v-if="node.isEntry" class="workflow-node-entry">{{ t('filePreview.workflowEntryBadge') }}</span>
+                <span v-if="node.status" class="workflow-node-dot" aria-hidden="true" />
+              </span>
+              <span class="workflow-node-agent">{{ node.agentName || t('filePreview.workflowAgentUnset') }}</span>
             </span>
-            <span class="workflow-node-meta">{{ nodeMeta(node) }}</span>
-            <span v-if="node.isEntry" class="workflow-node-entry">{{ t('filePreview.workflowEntryBadge') }}</span>
-          </button>
+            <span class="workflow-node-body">
+              <span class="workflow-node-title">{{ node.title }}</span>
+              <span class="workflow-node-task">{{ node.task || t('filePreview.workflowNodeTaskPlaceholder') }}</span>
+            </span>
+            <span class="workflow-node-foot">
+              <template v-if="!node.status">
+                <span class="workflow-route-tag is-success">
+                  {{ t('filePreview.workflowBranchSuccessShort') }} → {{ targetCodeLabel(node.nextIdIfSuccess, 'success') }}
+                </span>
+                <span class="workflow-route-tag is-fail">
+                  {{ t('filePreview.workflowBranchFailShort') }} → {{ targetCodeLabel(node.nextIdIfFail, 'fail') }}
+                </span>
+              </template>
+              <template v-else>
+                <span class="workflow-node-state" :class="`is-${node.status.toLowerCase()}`">
+                  {{ statusLabel(node.status) }} · {{ node.execCount }}
+                </span>
+                <button
+                  v-if="node.subSessionId"
+                  type="button"
+                  class="workflow-node-process-btn"
+                  @pointerdown.stop
+                  @click.stop="emit('openNodeProcess', node.subSessionId)"
+                >{{ t('filePreview.workflowNodeProcessShort') }} →</button>
+              </template>
+            </span>
+          </div>
         </div>
       </div>
 
@@ -846,6 +1126,17 @@ watch(() => props.sessionId, () => {
         <template v-else>
           <template v-if="selectedNodeRun">
             <p class="workflow-detail-heading">{{ selectedNodeRun.title }}</p>
+            <button
+              v-if="selectedNodeRun.subSessionId"
+              type="button"
+              class="workflow-process-cta"
+              :class="{'is-live': selectedNodeRun.status === 'RUNNING' || selectedNodeRun.status === 'SUSPENDED'}"
+              @click="emit('openNodeProcess', selectedNodeRun.subSessionId)"
+            >
+              <span class="workflow-process-dot" aria-hidden="true" />
+              <span>{{ t(selectedNodeRun.status === 'RUNNING' || selectedNodeRun.status === 'SUSPENDED' ? 'filePreview.workflowNodeOpenLiveProcess' : 'filePreview.workflowNodeOpenProcess') }}</span>
+              <span class="workflow-process-arrow" aria-hidden="true">→</span>
+            </button>
             <dl class="workflow-facts">
               <dt>{{ t('filePreview.workflowNodeStatus') }}</dt>
               <dd :class="`is-${selectedNodeRun.status.toLowerCase()}`">{{ statusLabel(selectedNodeRun.status) }}</dd>
@@ -917,10 +1208,14 @@ watch(() => props.sessionId, () => {
   color: var(--file-ink, var(--lx-text-primary));
 }
 
-.workflow-run-status,
 .workflow-run-metric {
   font-size: var(--lx-font-size-xs, 11px);
   color: var(--file-muted, var(--lx-text-muted));
+}
+
+.workflow-run-picker {
+  min-width: 152px;
+  max-width: 220px;
 }
 
 .workflow-actions {
@@ -985,7 +1280,14 @@ watch(() => props.sessionId, () => {
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  padding: 12px;
+  padding: 16px;
+  background-color: var(--file-bg, var(--lx-surface));
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--file-line, var(--lx-border-subtle)) 75%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--file-line, var(--lx-border-subtle)) 75%, transparent) 1px, transparent 1px),
+    linear-gradient(to right, color-mix(in srgb, var(--file-line, var(--lx-border-subtle)) 36%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--file-line, var(--lx-border-subtle)) 36%, transparent) 1px, transparent 1px);
+  background-size: 100px 100px, 100px 100px, 20px 20px, 20px 20px;
 }
 
 .workflow-canvas {
@@ -1000,37 +1302,142 @@ watch(() => props.sessionId, () => {
   pointer-events: none;
 }
 
+.workflow-arrow-success {
+  fill: var(--lx-success);
+}
+
+.workflow-arrow-fail {
+  fill: var(--lx-danger);
+}
+
+.workflow-edge-group.is-dimmed {
+  opacity: 0.42;
+}
+
 .workflow-edge {
   fill: none;
-  stroke: var(--file-muted, var(--lx-text-muted));
-  stroke-width: 1.4;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  transition: opacity 160ms ease, stroke-width 160ms ease;
+}
+
+.workflow-edge.is-success {
+  stroke: color-mix(in srgb, var(--lx-success) 78%, transparent);
 }
 
 .workflow-edge.is-fail {
-  stroke: color-mix(in srgb, var(--lx-danger) 55%, transparent);
+  stroke: color-mix(in srgb, var(--lx-danger) 76%, transparent);
   stroke-dasharray: 5 4;
 }
 
 .workflow-edge.is-active {
-  stroke: var(--lx-accent);
-  stroke-width: 1.8;
+  stroke-width: 2.2;
+}
+
+.workflow-edge.is-success.is-active {
+  stroke: var(--lx-success);
+  stroke-dasharray: 7 5;
+  animation: workflow-edge-march 0.65s linear infinite;
+}
+
+.workflow-edge.is-fail.is-active {
+  stroke: var(--lx-danger);
+  stroke-dasharray: 7 5;
+  animation: workflow-edge-march 0.65s linear infinite;
+}
+
+@keyframes workflow-edge-march {
+  from { stroke-dashoffset: 24; }
+  to { stroke-dashoffset: 0; }
+}
+
+.workflow-edge-badge-bg {
+  fill: var(--file-bg, var(--lx-surface));
+  stroke: var(--file-line, var(--lx-border-subtle));
+  stroke-width: 1;
+}
+
+.workflow-edge-badge-bg.is-success {
+  stroke: color-mix(in srgb, var(--lx-success) 48%, var(--file-line, var(--lx-border-subtle)));
+}
+
+.workflow-edge-badge-bg.is-fail {
+  stroke: color-mix(in srgb, var(--lx-danger) 50%, var(--file-line, var(--lx-border-subtle)));
+}
+
+.workflow-edge-badge-text {
+  font-family: var(--font-lx-code, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 9.5px;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.workflow-edge-badge-text.is-success {
+  fill: var(--lx-success);
+}
+
+.workflow-edge-badge-text.is-fail {
+  fill: var(--lx-danger);
+}
+
+.workflow-edge-packet.is-success {
+  fill: var(--lx-success);
+}
+
+.workflow-edge-packet.is-fail {
+  fill: var(--lx-danger);
+}
+
+.workflow-edge-draft {
+  fill: none;
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+}
+
+.workflow-edge-draft.is-success {
+  stroke: var(--lx-success);
+}
+
+.workflow-edge-draft.is-fail {
+  stroke: var(--lx-danger);
 }
 
 .workflow-node {
   position: absolute;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  align-items: flex-start;
   box-sizing: border-box;
-  padding: 10px 12px;
-  overflow: hidden;
-  text-align: left;
-  border: 1px solid var(--file-line, var(--lx-border-subtle));
-  border-radius: var(--lx-radius-md, 12px);
-  background: var(--file-tab, var(--lx-surface-sunken));
+  border: 1px solid color-mix(in srgb, var(--lx-accent) 26%, var(--file-line, var(--lx-border-subtle)));
+  border-radius: 4px;
+  background: var(--file-bg, var(--lx-surface));
   color: inherit;
   cursor: pointer;
+  user-select: none;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--file-ink, #000) 5%, transparent);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.workflow-node::before,
+.workflow-node::after {
+  content: '+';
+  position: absolute;
+  font-family: var(--font-lx-code, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 10px;
+  line-height: 1;
+  color: color-mix(in srgb, var(--lx-accent) 68%, var(--file-muted, var(--lx-text-muted)));
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.workflow-node::before {
+  top: -5px;
+  left: -4px;
+}
+
+.workflow-node::after {
+  bottom: -5px;
+  right: -4px;
 }
 
 .workflow-node.is-edit {
@@ -1038,18 +1445,103 @@ watch(() => props.sessionId, () => {
   touch-action: none;
 }
 
-/* 待启动：还没跑过，按中性墨阶区分于「在跑」。 */
+.workflow-node:hover {
+  border-color: color-mix(in srgb, var(--lx-accent) 52%, var(--file-line, var(--lx-border-subtle)));
+}
+
+/* 待启动：还没跑过，按中性虚线框区分于「在跑」。 */
 .workflow-node.is-prepared {
   border-style: dashed;
 }
 
 .workflow-node.is-selected {
   border-color: var(--file-ink, var(--lx-accent));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--file-ink, var(--lx-accent)) 18%, transparent);
+  z-index: 6;
+}
+
+.workflow-node.is-drop-target {
+  border-color: var(--lx-success);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lx-success) 24%, transparent);
+  z-index: 7;
 }
 
 .workflow-node.is-running {
   border-color: var(--lx-accent);
   animation: workflow-node-pulse 1.4s ease-in-out infinite;
+  z-index: 6;
+}
+
+.workflow-node-sweep {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.workflow-node-sweep::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 32%, color-mix(in srgb, var(--lx-accent) 16%, transparent) 50%, transparent 68%);
+  transform: translateX(-100%);
+  animation: workflow-card-sweep 1.25s linear infinite;
+}
+
+@keyframes workflow-card-sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+
+/* 端口：左入 + 右上成功 / 右下失败 */
+.workflow-port {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background: var(--file-bg, var(--lx-surface));
+  border: 2px solid var(--file-muted, var(--lx-text-muted));
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transition: transform 120ms ease, background-color 120ms ease;
+  z-index: 4;
+}
+
+.workflow-port-in {
+  left: 0;
+  top: 50%;
+}
+
+.workflow-port-out {
+  left: 100%;
+}
+
+.workflow-port-success {
+  top: 36%;
+  border-color: var(--lx-success);
+}
+
+.workflow-port-failure {
+  top: 72%;
+  border-color: var(--lx-danger);
+}
+
+.workflow-port.is-connectable {
+  pointer-events: auto;
+  cursor: crosshair;
+}
+
+.workflow-port.is-connectable:hover {
+  transform: translate(-50%, -50%) scale(1.3);
+}
+
+.workflow-port-success.is-connectable:hover {
+  background: var(--lx-success);
+}
+
+.workflow-port-failure.is-connectable:hover {
+  background: var(--lx-danger);
 }
 
 /* 裁判故障抉择条：裁判自己没判成时节点停在这里等人拍板。 */
@@ -1117,18 +1609,138 @@ watch(() => props.sessionId, () => {
 .workflow-node-head {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 6px;
-  width: 100%;
+  padding: 6px 10px 5px;
+  border-bottom: 1px solid var(--file-line, var(--lx-border-subtle));
   min-width: 0;
 }
 
-.workflow-node-title {
+.workflow-node-head-left {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+
+.workflow-node-code {
+  font-family: var(--font-lx-code, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--file-muted, var(--lx-text-muted));
+}
+
+.workflow-node-entry {
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--file-ink, var(--lx-text-primary));
+  background: var(--file-tab, var(--lx-surface-sunken));
+  border: 1px solid var(--file-line, var(--lx-border-subtle));
+}
+
+.workflow-node-agent {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-align: right;
+  font-size: var(--lx-font-size-xs, 11px);
   font-weight: 500;
+  color: var(--file-ink, var(--lx-text-primary));
+}
+
+.workflow-node-body {
+  flex: 1 1 0%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 10px 6px;
+  overflow: hidden;
+}
+
+.workflow-node-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--file-ink, var(--lx-text-primary));
+}
+
+.workflow-node-task {
+  font-size: var(--lx-font-size-xs, 11px);
+  line-height: 1.38;
+  color: var(--file-muted, var(--lx-text-muted));
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.workflow-node-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 10px 6px;
+  border-top: 1px solid var(--file-line, var(--lx-border-subtle));
+  font-family: var(--font-lx-code, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 10px;
+}
+
+.workflow-route-tag.is-success {
+  color: var(--lx-success);
+}
+
+.workflow-route-tag.is-fail {
+  color: var(--lx-danger);
+}
+
+.workflow-node-state {
+  color: var(--file-muted, var(--lx-text-muted));
+}
+
+.workflow-node-state.is-succeeded {
+  color: var(--lx-success);
+}
+
+.workflow-node-state.is-failed,
+.workflow-node-state.is-interrupted {
+  color: var(--lx-danger);
+}
+
+.workflow-node-state.is-running {
+  color: var(--lx-accent);
+  font-weight: 600;
+}
+
+.workflow-node-state.is-suspended,
+.workflow-node-state.is-awaiting_judge_decision {
+  color: var(--lx-warning);
+  font-weight: 600;
+}
+
+.workflow-node-process-btn {
+  padding: 1px 6px;
+  border: 1px solid var(--file-line, var(--lx-border-subtle));
+  border-radius: 4px;
+  background: var(--file-tab, var(--lx-surface-sunken));
+  color: var(--file-ink, var(--lx-text-primary));
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.workflow-node-process-btn:hover {
+  border-color: var(--file-ink, var(--lx-accent));
+  background: var(--file-ink, var(--lx-accent));
+  color: var(--file-ink-contrast, var(--lx-text-on-accent));
 }
 
 .workflow-node-dot {
@@ -1182,23 +1794,6 @@ watch(() => props.sessionId, () => {
   }
 }
 
-.workflow-node-meta {
-  width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--lx-font-size-xs, 11px);
-  color: var(--file-muted, var(--lx-text-muted));
-}
-
-.workflow-node-entry {
-  position: absolute;
-  right: 10px;
-  bottom: 8px;
-  font-size: var(--lx-font-size-xs, 11px);
-  color: var(--file-muted, var(--lx-text-muted));
-}
-
 .workflow-placeholder {
   margin: 0;
   padding: 16px 4px;
@@ -1211,12 +1806,51 @@ watch(() => props.sessionId, () => {
   flex: none;
   flex-direction: column;
   gap: 10px;
-  width: 208px;
+  width: 248px;
   max-width: 45%;
   min-width: 0;
   padding: 10px 12px;
   overflow: auto;
   border-left: 1px solid var(--file-line, var(--lx-border-subtle));
+}
+
+.workflow-process-cta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--file-line, var(--lx-border-subtle));
+  border-radius: 8px;
+  background: var(--file-tab, var(--lx-surface-sunken));
+  color: var(--file-ink, var(--lx-text-primary));
+  font-size: var(--lx-font-size-sm, 12px);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.workflow-process-cta:hover {
+  border-color: var(--file-ink, var(--lx-accent));
+  background: var(--file-ink, var(--lx-accent));
+  color: var(--file-ink-contrast, var(--lx-text-on-accent));
+}
+
+.workflow-process-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: var(--lx-success);
+  flex: none;
+}
+
+.workflow-process-cta.is-live .workflow-process-dot {
+  background: var(--lx-accent);
+  animation: workflow-dot-pulse 1s ease-in-out infinite;
+}
+
+.workflow-process-arrow {
+  margin-left: auto;
+  font-family: var(--font-lx-code, ui-monospace, SFMono-Regular, Menlo, monospace);
 }
 
 .workflow-detail-heading {
@@ -1305,5 +1939,15 @@ watch(() => props.sessionId, () => {
 
 .workflow-output.is-error {
   color: var(--lx-danger);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workflow-edge.is-active,
+  .workflow-node.is-running,
+  .workflow-node-sweep::after,
+  .workflow-node-dot,
+  .workflow-process-dot {
+    animation: none;
+  }
 }
 </style>

@@ -125,6 +125,8 @@ const emit = defineEmits<{
   (e: 'workflowCreated', payload: {id: string; title: string}): void;
   /** 工作流模板已删除：宿主关掉这张标签。 */
   (e: 'workflowDeleted', id: string): void;
+  /** 从工作流运行态节点直达对应子会话执行过程。 */
+  (e: 'workflowOpenSubSession', subSessionId: string): void;
 }>();
 
 const effectiveTabs = computed<UnifiedPreviewTab[]>(() => {
@@ -1396,10 +1398,14 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
       :sessionId="props.sessionId ?? null"
       :revision="props.workflowRevision ?? 0"
       :ensureSession="props.ensureWorkflowSession"
+      :initialMode="activeWorkflowTab.initialMode"
+      :initialRunId="activeWorkflowTab.initialRunId"
+      :focusSeq="activeWorkflowTab.focusSeq"
       class="workflow-canvas-frame"
       @titleChange="emit('workflowTitleChange', {id: activeWorkflowTab.id, title: $event})"
       @created="emit('workflowCreated', $event)"
       @deleted="emit('workflowDeleted', activeWorkflowTab.id)"
+      @openNodeProcess="emit('workflowOpenSubSession', $event)"
     />
     <NewPreviewTabView
       v-if="isNewMode"

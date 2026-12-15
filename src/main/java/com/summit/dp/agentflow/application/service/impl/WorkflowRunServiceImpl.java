@@ -112,6 +112,16 @@ public class WorkflowRunServiceImpl implements WorkflowRunService {
 
     @Override
     @Transactional
+    public WorkflowNodeRunVO bindNodeSubSession(long nodeRunId, long subSessionId) {
+        WorkflowNodeRun nodeRun = nodeRunRepository.findById(nodeRunId)
+                .orElseThrow(() -> new ClientException("节点运行实例不存在: " + nodeRunId));
+        nodeRun.bindSubSession(subSessionId, Instant.now());
+        nodeRunRepository.updateById(nodeRun);
+        return WorkflowNodeRunVO.from(nodeRun);
+    }
+
+    @Override
+    @Transactional
     public WorkflowRunVO progress(long runId, WorkflowRunProgressCommand command) {
         throwIf(command == null, "工作流运行推进参数不能为空");
         WorkflowRun run = requireRun(runId);

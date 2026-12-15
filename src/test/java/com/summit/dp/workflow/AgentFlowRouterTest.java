@@ -109,6 +109,6 @@ class AgentFlowRouterTest {
         return new WorkflowNodeRunVO(nodeRunId, RUN_ID, 700L, null, templateNodeId, 11L, "执行者",
                 title, "任务正文", nextIfSuccess, nextIfFail, 0, 0, 0,
                 "PREPARED", execCount, null, null, 0L, 0L, null, 1,
-                null, null, null, null);
+                null, null, null, null, null);
     }
 }

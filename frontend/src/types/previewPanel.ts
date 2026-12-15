@@ -56,5 +56,11 @@ export interface WorkflowPreviewTab {
   /** 模板 id，同时是标签键 `workflow:<id>` 的后半段；`new` 表示尚未落库的新模板 */
   id: string;
   title: string;
+  /** 首次打开或外部点进运行卡片时默认落到编辑态还是运行态 */
+  initialMode?: 'edit' | 'run';
+  /** 切入运行态时优先选中的运行实例 id */
+  initialRunId?: string;
+  /** 外部重新聚焦递增信号：即便是同一模板标签，也能把运行视图同步到指定 runId */
+  focusSeq?: number;
 }
 

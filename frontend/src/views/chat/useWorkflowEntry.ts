@@ -4,7 +4,7 @@ import {WorkflowAPI, workflowFailureMessage} from '../../services/workflow';
 import {resolveUserFacingMessage} from '../../services/interceptor';
 import {isOk} from '../../utils/api';
 import type {WorkflowPreviewTab} from '../../types/previewPanel';
-import {NEW_WORKFLOW_TAB_ID, type WorkflowRunVO, type WorkflowVO} from '../../types/workflow';
+import {NEW_WORKFLOW_TAB_ID, workflowRunSettled, type WorkflowRunVO, type WorkflowVO} from '../../types/workflow';
 
 /** 入口依赖：开标签的落点与会话来源都由宿主给。 */
 export interface UseWorkflowEntryOptions {
@@ -79,7 +79,9 @@ export function useWorkflowEntry(options: UseWorkflowEntryOptions) {
       if (!isOk(res.code)) return null;
       const run = newestRun(res.data ?? []);
       if (!run) return null;
-      return {id: run.workflowId, title: run.workflowTitle};
+      return workflowRunSettled(run.status)
+        ? {id: run.workflowId, title: run.workflowTitle}
+        : {id: run.workflowId, title: run.workflowTitle, initialMode: 'run', initialRunId: run.id};
     } catch (err) {
       // 运行列表读不到不影响「打开工作流视图」：下面还有模板列表兜底
       console.warn('[useWorkflowEntry] 读取工作流运行列表失败:', err);

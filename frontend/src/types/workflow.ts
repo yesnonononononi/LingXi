@@ -159,6 +159,8 @@ export interface WorkflowRunVO {
   endAt: string | null;
   createAt: string | null;
   updateAt: string | null;
+  /** 本次节点执行绑定的独立子会话 id（执行建立即写入），用于直接查看执行过程 */
+  subSessionId: WorkflowId | null;
 }
 
 /** 节点运行读模型（后端 `WorkflowNodeRunVO`）：冻结配置与运行结果一并给出。 */
@@ -191,6 +193,8 @@ export interface WorkflowNodeRunVO {
   endAt: string | null;
   createAt: string | null;
   updateAt: string | null;
+  /** 本次节点执行绑定的独立子会话 id（执行建立即写入），用于直接查看执行过程 */
+  subSessionId: WorkflowId | null;
 }
 
 /** 画布节点状态：空串表示编辑态（没有运行状态）。 */
@@ -228,6 +232,8 @@ export interface WorkflowGraphNode {
   status: WorkflowGraphStatus;
   execCount: number;
   isEntry: boolean;
+  /** 运行态绑定子会话 id；编辑态或尚未启动时为 null */
+  subSessionId: WorkflowId | null;
 }
 
 /**
@@ -265,6 +271,7 @@ export function toTemplateGraphNode(node: WorkflowNodeSpec, entryNodeId: Workflo
     status: '',
     execCount: 0,
     isEntry: entryNodeId !== null && node.id === entryNodeId,
+    subSessionId: null,
   };
 }
 
@@ -288,5 +295,6 @@ export function toRunGraphNode(nodeRun: WorkflowNodeRunVO, entryNodeRunId: Workf
     status: nodeRun.status,
     execCount: nodeRun.execCount,
     isEntry: entryNodeRunId !== null && nodeRun.id === entryNodeRunId,
+    subSessionId: nodeRun.subSessionId ?? null,
   };
 }

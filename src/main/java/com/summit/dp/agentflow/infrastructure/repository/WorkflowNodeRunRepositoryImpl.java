@@ -91,6 +91,7 @@ public class WorkflowNodeRunRepositoryImpl extends AbstractRepository<WorkflowNo
                 .sessionId(po.getSessionId())
                 .turnId(po.getTurnId())
                 .templateNodeId(po.getTemplateNodeId())
+                .subSessionId(po.getSubSessionId())
                 .content(new WorkflowNodeContent(po.getAgentId(), po.getAgentName(), po.getTitle(), po.getTask(),
                         po.getNextIdIfSuccess(), po.getNextIdIfFail(),
                         valueOf(po.getSortOrder()), valueOf(po.getPosX()), valueOf(po.getPosY())))
@@ -118,6 +119,7 @@ public class WorkflowNodeRunRepositoryImpl extends AbstractRepository<WorkflowNo
                 .sessionId(model.getSessionId())
                 .turnId(model.getTurnId())
                 .templateNodeId(model.getTemplateNodeId())
+                .subSessionId(model.getSubSessionId())
                 .agentId(content.agentId())
                 .agentName(content.agentName())
                 .title(content.title())

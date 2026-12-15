@@ -22,6 +22,7 @@ public class WorkflowNodeRun {
     private final Long sessionId;
     private final Long turnId;
     private final Long templateNodeId;
+    private Long subSessionId;
     private final WorkflowNodeContent content;
     private WorkflowNodeRunStatus status;
     private int execCount;
@@ -38,7 +39,7 @@ public class WorkflowNodeRun {
 
     @Builder
     private WorkflowNodeRun(Long id, Long workflowRuntimeId, Long sessionId, Long turnId, Long templateNodeId,
-                            WorkflowNodeContent content, WorkflowNodeRunStatus status, int execCount,
+                            Long subSessionId, WorkflowNodeContent content, WorkflowNodeRunStatus status, int execCount,
                             String output, String errMsg, long inputTokens, long outputTokens, Long durationMs,
                             int version, Instant startAt, Instant endAt, Instant createAt, Instant updateAt) {
         this.id = Objects.requireNonNull(id, "节点运行实例标识不能为空");
@@ -46,6 +47,7 @@ public class WorkflowNodeRun {
         this.sessionId = Objects.requireNonNull(sessionId, "节点运行实例必须归属一个会话");
         this.turnId = turnId;
         this.templateNodeId = Objects.requireNonNull(templateNodeId, "节点运行实例必须记下模板来源");
+        this.subSessionId = subSessionId;
         this.content = Objects.requireNonNull(content, "节点运行实例必须带一份冻结配置");
         this.status = Objects.requireNonNullElse(status, WorkflowNodeRunStatus.PREPARED);
         this.execCount = execCount;
@@ -64,8 +66,20 @@ public class WorkflowNodeRun {
     /** 启动时冻结模板节点：配置原样拷贝，状态回到 PREPARED。 */
     public static WorkflowNodeRun freeze(long id, WorkflowNodeRunOrigin origin, WorkflowNode node, Instant now) {
         return new WorkflowNodeRun(id, origin.workflowRuntimeId(), origin.sessionId(), origin.turnId(),
-                node.getId(), node.getContent(), WorkflowNodeRunStatus.PREPARED, 0,
+                node.getId(), null, node.getContent(), WorkflowNodeRunStatus.PREPARED, 0,
                 null, null, 0, 0, null, 1, null, null, now, now);
+    }
+
+    /**
+     * 绑定节点当前执行使用的独立子会话标识（执行建立瞬间写入，不改变状态与执行次数）。
+     */
+    public void bindSubSession(Long subSessionId, Instant now) {
+        if (subSessionId == null) {
+            return;
+        }
+        this.subSessionId = subSessionId;
+        this.version++;
+        this.updateAt = now;
     }
 
     /**

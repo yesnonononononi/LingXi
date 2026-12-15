@@ -38,6 +38,10 @@ public class WorkflowNodeRunPO {
     private Long turnId;
 
     private Long templateNodeId;
+
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private Long subSessionId;
+
     private Long agentId;
 
     @TableField(updateStrategy = FieldStrategy.ALWAYS)

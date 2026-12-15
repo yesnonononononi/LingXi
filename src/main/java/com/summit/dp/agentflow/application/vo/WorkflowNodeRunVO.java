@@ -11,7 +11,8 @@ public record WorkflowNodeRunVO(Long id, Long workflowRuntimeId, Long sessionId,
                                 Long nextIdIfSuccess, Long nextIdIfFail, int sortOrder, int posX, int posY,
                                 String status, int execCount, String output, String errMsg,
                                 long inputTokens, long outputTokens, Long durationMs, int version,
-                                Instant startAt, Instant endAt, Instant createAt, Instant updateAt) {
+                                Instant startAt, Instant endAt, Instant createAt, Instant updateAt,
+                                Long subSessionId) {
 
     public static WorkflowNodeRunVO from(WorkflowNodeRun nodeRun) {
         WorkflowNodeContent content = nodeRun.getContent();
@@ -21,6 +22,7 @@ public record WorkflowNodeRunVO(Long id, Long workflowRuntimeId, Long sessionId,
                 content.sortOrder(), content.posX(), content.posY(), nodeRun.getStatus().name(),
                 nodeRun.getExecCount(), nodeRun.getOutput(), nodeRun.getErrMsg(), nodeRun.getInputTokens(),
                 nodeRun.getOutputTokens(), nodeRun.getDurationMs(), nodeRun.getVersion(),
-                nodeRun.getStartAt(), nodeRun.getEndAt(), nodeRun.getCreateAt(), nodeRun.getUpdateAt());
+                nodeRun.getStartAt(), nodeRun.getEndAt(), nodeRun.getCreateAt(), nodeRun.getUpdateAt(),
+                nodeRun.getSubSessionId());
     }
 }
