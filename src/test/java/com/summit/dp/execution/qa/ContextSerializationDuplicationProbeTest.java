@@ -15,6 +15,7 @@ import com.summit.dp.execution.ExecutionStatusCodes;
 import com.summit.dp.execution.infrastructure.checkpoint.LocalFileCheckpointStore;
 import com.summit.dp.execution.infrastructure.persistence.mapper.ExecutionMapper;
 import com.summit.dp.execution.infrastructure.persistence.po.ExecutionPO;
+import com.summit.dp.session.application.port.SessionContextInflightStore;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.infrastructure.context.LocalSessionContextFileStore;
 import com.summit.dp.session.infrastructure.persistence.mapper.SessionContextMapper;
@@ -38,6 +39,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
 
 /**
  * §4.5「检查点与 session_context 重复序列化」的度量探针：<b>先量，再决定动不动</b>。
@@ -79,7 +81,8 @@ class ContextSerializationDuplicationProbeTest {
             LocalExecutionRepository repository = ExecutionRepositoryTestFactory.create(executions, mapper, store);
             ModelContextService modelContextService = new ModelContextService(
                     new SessionContextRepositoryImpl(contexts),
-                    new LocalSessionContextFileStore(dataDir.toString(), mapper), ExecutionRepositoryTestFactory.noTransactions());
+                    new LocalSessionContextFileStore(dataDir.toString(), mapper),
+                    ExecutionRepositoryTestFactory.noTransactions(), mock(SessionContextInflightStore.class));
 
             ExecutionPO row = new ExecutionPO();
             row.setId(EXECUTION_ID);

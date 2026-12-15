@@ -21,6 +21,7 @@ import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.execution.ExecutionRepositoryTestFactory;
 import com.summit.dp.execution.application.port.ExecutionActivity;
 import com.summit.dp.execution.application.service.ResumeDisposition;
+import com.summit.dp.session.application.port.SessionContextInflightStore;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.session.infrastructure.context.LocalSessionContextFileStore;
@@ -163,7 +164,8 @@ class CommandTwoPhaseGuardTest {
         contexts = new ModelContextService(
                 new SessionContextRepositoryImpl(session.getMapper(SessionContextMapper.class)),
                 new LocalSessionContextFileStore(
-                        ExecutionRepositoryTestFactory.tempDataDir().toString(), mapper), ExecutionRepositoryTestFactory.noTransactions());
+                        ExecutionRepositoryTestFactory.tempDataDir().toString(), mapper),
+                ExecutionRepositoryTestFactory.noTransactions(), mock(SessionContextInflightStore.class));
         converter = new ToolCallConverter(mapper);
         command = new CountingCommandExecutor(mapper, database, cardId -> slotText(cardId));
         registry = mock(ToolRegistry.class);

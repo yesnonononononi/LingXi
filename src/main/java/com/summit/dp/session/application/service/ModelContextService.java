@@ -8,7 +8,6 @@ import com.summit.dp.session.domain.repo.SessionContextRepository;
 import com.summit.dp.shared.persistence.TransactionRetryTemplate;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,7 +32,7 @@ public class ModelContextService {
 
     private final SessionContextRepository repository;
     private final SessionContextStore store;
-    /** 运行中 WAL 存储端口；直接 {@code new} 的老用例缺省为 {@code null}。 */
+    /** 运行中 WAL 存储端口：权威上下文提交后由它把该会话的 WAL 一并清掉。 */
     private final SessionContextInflightStore inflightStore;
 
     /** 预建重试器：构造期建一次、之后是 final 读；每次重试都是一个全新事务。 */
@@ -51,23 +50,17 @@ public class ModelContextService {
     }
 
     /**
-     * @param repository   上下文仓储
-     * @param store        正文存储端口
-     * @param transactions 事务管理器；可为 {@code null}（直接 new 的用例没有事务基础设施，只跑一次）
+     * @param repository    上下文仓储
+     * @param store         正文存储端口
+     * @param transactions  事务管理器；可为 {@code null}（直接 new 的用例没有事务基础设施，只跑一次）
+     * @param inflightStore 运行中上下文 WAL 存储端口，权威提交后用它清理对应会话 WAL
      */
     public ModelContextService(SessionContextRepository repository, SessionContextStore store,
-                               ObjectProvider<PlatformTransactionManager> transactions) {
-        this(repository, store, transactions, null);
-    }
-
-    /** 生产构造器：注入可选的运行中上下文 WAL 存储端口，权威提交后自动清理对应会话 WAL。 */
-    @Autowired
-    public ModelContextService(SessionContextRepository repository, SessionContextStore store,
                                ObjectProvider<PlatformTransactionManager> transactions,
-                               ObjectProvider<SessionContextInflightStore> inflightStore) {
+                               SessionContextInflightStore inflightStore) {
         this.repository = repository;
         this.store = store;
-        this.inflightStore = inflightStore == null ? null : inflightStore.getIfAvailable();
+        this.inflightStore = inflightStore;
         this.replaceRetry = new TransactionRetryTemplate(transactions == null ? null : transactions.getIfAvailable(),
                 RETRY_OPERATION);
     }
@@ -238,9 +231,6 @@ public class ModelContextService {
 
     /** 权威正文已提交后清理运行中 WAL；清理失败只记告警，绝不反噬已提交事务。 */
     private void clearInflight(long sessionId) {
-        if (inflightStore == null) {
-            return;
-        }
         try {
             inflightStore.deleteAllForSession(sessionId);
         } catch (RuntimeException failure) {

@@ -3,6 +3,7 @@ package com.summit.dp.session;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.UserMessageEntity;
+import com.summit.dp.session.application.port.SessionContextInflightStore;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.infrastructure.context.LocalSessionContextFileStore;
 import com.summit.dp.session.infrastructure.persistence.mapper.SessionContextMapper;
@@ -31,6 +32,7 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
 
 /**
  * 库体积守卫：上下文正文必须落在文件里，反复替换**不许**把库撑大。
@@ -151,7 +153,8 @@ class SessionContextStorageFootprintTest {
         ModelContextService modelContextService(SessionContextRepositoryImpl repository,
                                                 LocalSessionContextFileStore store,
                                                 ObjectProvider<PlatformTransactionManager> transactionManager) {
-            return new ModelContextService(repository, store, transactionManager);
+            return new ModelContextService(repository, store, transactionManager,
+                    mock(SessionContextInflightStore.class));
         }
 
         @Bean

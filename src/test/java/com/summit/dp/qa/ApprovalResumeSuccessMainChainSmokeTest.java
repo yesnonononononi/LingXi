@@ -21,6 +21,7 @@ import com.summit.dp.execution.infrastructure.persistence.mapper.ExecutionMapper
 import com.summit.dp.execution.infrastructure.persistence.mapper.ExecutionResumeTaskMapper;
 import com.summit.dp.execution.infrastructure.repository.ExecutionRepositoryImpl;
 import com.summit.dp.execution.infrastructure.repository.ExecutionResumeTaskRepositoryImpl;
+import com.summit.dp.session.application.port.SessionContextInflightStore;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.session.infrastructure.context.LocalSessionContextFileStore;
@@ -122,7 +123,8 @@ class ApprovalResumeSuccessMainChainSmokeTest {
         contexts = new ModelContextService(
                 new SessionContextRepositoryImpl(session.getMapper(SessionContextMapper.class)),
                 new LocalSessionContextFileStore(
-                        ExecutionRepositoryTestFactory.tempDataDir().toString(), mapper), ExecutionRepositoryTestFactory.noTransactions());
+                        ExecutionRepositoryTestFactory.tempDataDir().toString(), mapper),
+                ExecutionRepositoryTestFactory.noTransactions(), mock(SessionContextInflightStore.class));
 
         ExecutionControl executionControl = executionControl();
         SuspendedExecutionResumer resumer = new SuspendedExecutionResumer(

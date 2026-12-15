@@ -14,11 +14,9 @@ import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -37,18 +35,17 @@ import java.util.stream.Stream;
 @Component
 public class LocalSessionContextInflightStore implements SessionContextInflightStore {
 
-    private static final String DIRECTORY = "session-context";
     private static final String PREFIX = "inflight-";
     private static final String SUFFIX = ".jsonl";
     private static final String TEMP_SUFFIX = ".part";
-    private static final Pattern SESSION_ID = Pattern.compile("^[0-9]{1,19}$");
     private static final Pattern EXECUTION_ID = Pattern.compile("^[0-9]{1,19}$");
 
-    private final Path root;
+    /** 与正文共用同一棵目录树，布局与原子发布的口径统一在 {@link SessionContextFiles}。 */
+    private final SessionContextFiles files;
     private final ObjectMapper mapper;
 
     public LocalSessionContextInflightStore(@Value("${lingxi.data.dir}") String dataDir, ObjectMapper mapper) {
-        this.root = Path.of(dataDir).toAbsolutePath().normalize().resolve(DIRECTORY);
+        this.files = new SessionContextFiles(dataDir);
         this.mapper = mapper;
     }
 
@@ -57,7 +54,7 @@ public class LocalSessionContextInflightStore implements SessionContextInflightS
         if (messages == null) {
             throw new IllegalArgumentException("模型上下文不能为空: sessionId=" + sessionId);
         }
-        Path directory = sessionDirectory(sessionId);
+        Path directory = files.sessionDirectory(sessionId);
         Path target = inflightFile(directory, executionId);
         Path temp = null;
         try {
@@ -67,9 +64,9 @@ public class LocalSessionContextInflightStore implements SessionContextInflightS
             try (BufferedWriter writer = openWriter(temp, false)) {
                 writeMessages(writer, messages);
             }
-            publish(temp, target);
+            files.publish(temp, target);
         } catch (IOException failure) {
-            deleteQuietly(temp);
+            SessionContextFiles.deleteQuietly(temp);
             throw new UncheckedIOException("重写运行中上下文 WAL 失败: sessionId=" + sessionId
                     + ", executionId=" + executionId, failure);
         }
@@ -77,7 +74,7 @@ public class LocalSessionContextInflightStore implements SessionContextInflightS
 
     @Override
     public boolean append(long sessionId, String executionId, List<Message> deltaMessages) {
-        Path directory = sessionDirectory(sessionId);
+        Path directory = files.sessionDirectory(sessionId);
         Path target = inflightFile(directory, executionId);
         if (!Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
             return false;
@@ -99,7 +96,7 @@ public class LocalSessionContextInflightStore implements SessionContextInflightS
         Path directory;
         Path target;
         try {
-            directory = sessionDirectory(sessionId);
+            directory = files.sessionDirectory(sessionId);
             target = inflightFile(directory, executionId);
         } catch (RuntimeException illegal) {
             log.warn("非法运行中上下文 WAL 路径，跳过恢复: sessionId={}, executionId={}, error={}",
@@ -144,7 +141,7 @@ public class LocalSessionContextInflightStore implements SessionContextInflightS
     public void deleteAllForSession(long sessionId) {
         Path directory;
         try {
-            directory = sessionDirectory(sessionId);
+            directory = files.sessionDirectory(sessionId);
         } catch (RuntimeException illegal) {
             return;
         }
@@ -160,7 +157,7 @@ public class LocalSessionContextInflightStore implements SessionContextInflightS
                     }
                 }
             }
-            deleteDirectoryIfEmpty(directory);
+            files.deleteDirectoryIfEmpty(directory);
         } catch (IOException | RuntimeException failure) {
             log.warn("清理会话运行中上下文 WAL 失败，留待后续清理: sessionId={}, error={}",
                     sessionId, failure.toString());
@@ -197,58 +194,11 @@ public class LocalSessionContextInflightStore implements SessionContextInflightS
         return null;
     }
 
-    /** 重写会覆盖同名基线文件，所以原子改名要显式带上 {@code REPLACE_EXISTING}。 */
-    private void publish(Path temp, Path target) throws IOException {
-        try {
-            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (AtomicMoveNotSupportedException unsupported) {
-            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
-        }
-    }
-
-    private void deleteDirectoryIfEmpty(Path directory) throws IOException {
-        if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
-            return;
-        }
-        try (Stream<Path> entries = Files.list(directory)) {
-            if (entries.findAny().isPresent()) {
-                return;
-            }
-        }
-        Files.deleteIfExists(directory);
-    }
-
+    /** 运行中文件路径：只接受数字执行标识，绝不会拼出目录外的路径。 */
     private Path inflightFile(Path directory, String executionId) {
         if (executionId == null || !EXECUTION_ID.matcher(executionId).matches()) {
             throw new IllegalArgumentException("非法的执行标识: executionId=" + executionId);
         }
-        Path candidate = directory.resolve(PREFIX + executionId + SUFFIX).normalize();
-        if (!candidate.startsWith(directory)) {
-            throw new IllegalArgumentException("非法的执行标识: executionId=" + executionId);
-        }
-        return candidate;
-    }
-
-    private Path sessionDirectory(long sessionId) {
-        String raw = Long.toString(sessionId);
-        if (!SESSION_ID.matcher(raw).matches()) {
-            throw new IllegalArgumentException("非法的会话标识: sessionId=" + sessionId);
-        }
-        Path directory = root.resolve(raw).normalize();
-        if (!directory.startsWith(root)) {
-            throw new IllegalArgumentException("非法的会话标识: sessionId=" + sessionId);
-        }
-        return directory;
-    }
-
-    private static void deleteQuietly(Path file) {
-        if (file == null) {
-            return;
-        }
-        try {
-            Files.deleteIfExists(file);
-        } catch (IOException ignored) {
-            // 临时文件清理失败不影响主异常语义。
-        }
+        return directory.resolve(PREFIX + executionId + SUFFIX);
     }
 }

@@ -10,6 +10,7 @@ import com.summit.core.conversation.message.ToolMessageEntity;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.execution.ExecutionRepositoryTestFactory;
 import com.summit.dp.execution.infrastructure.persistence.mapper.ExecutionMapper;
+import com.summit.dp.session.application.port.SessionContextInflightStore;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.infrastructure.context.LocalSessionContextFileStore;
 import com.summit.dp.session.infrastructure.persistence.mapper.SessionContextMapper;
@@ -95,7 +96,8 @@ class DecisionConflictHttpContractTest {
         contexts = new ModelContextService(
                 new SessionContextRepositoryImpl(session.getMapper(SessionContextMapper.class)),
                 new LocalSessionContextFileStore(
-                        ExecutionRepositoryTestFactory.tempDataDir().toString(), mapper), ExecutionRepositoryTestFactory.noTransactions());
+                        ExecutionRepositoryTestFactory.tempDataDir().toString(), mapper),
+                ExecutionRepositoryTestFactory.noTransactions(), mock(SessionContextInflightStore.class));
     }
 
     @AfterEach

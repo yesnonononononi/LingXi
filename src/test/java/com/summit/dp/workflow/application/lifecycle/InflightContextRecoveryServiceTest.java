@@ -22,7 +22,6 @@ import com.summit.dp.workflow.infrastructure.lifecycle.startup.ExecutionStartupR
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.InOrder;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 
 import java.nio.file.Files;
@@ -48,12 +47,9 @@ class InflightContextRecoveryServiceTest {
 
     private ModelContextService modelContextService(SessionContextRepository contextRepository,
                                                     LocalSessionContextInflightStore inflightStore) {
-        ObjectProvider<com.summit.dp.session.application.port.SessionContextInflightStore> provider = mock(ObjectProvider.class);
-        when(provider.getIfAvailable()).thenReturn(inflightStore);
         return new ModelContextService(contextRepository,
                 new LocalSessionContextFileStore(dataDir.toString(), mapper),
-                ExecutionRepositoryTestFactory.noTransactions(),
-                provider);
+                ExecutionRepositoryTestFactory.noTransactions(), inflightStore);
     }
 
     @Test
