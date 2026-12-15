@@ -22,11 +22,6 @@ declare module '../slots/contract' {
       readonly kind: 'single';
       readonly owner: {readonly activeTab: string; readonly isDark: boolean};
     };
-    /** 「用户资料」设置页。 */
-    'settings.tab.profile': {
-      readonly kind: 'single';
-      readonly owner: {readonly isDark: boolean};
-    };
     /** 「常规」设置页。 */
     'settings.tab.general': {
       readonly kind: 'single';
@@ -104,7 +99,6 @@ export const SETTINGS_AND_MODEL_SLOT_NAMES = [
   'settings.modal.shell',
   'settings.modal.header',
   'settings.modal.nav',
-  'settings.tab.profile',
   'settings.tab.general',
   'settings.tab.personalization',
   'settings.tab.plugins',

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import {computed, nextTick, ref, watch} from 'vue';
-import SlotOutlet from '../../../extensions/slots/SlotOutlet.vue';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
 import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 import ProfileTab from './ProfileTab.vue';
@@ -30,16 +29,7 @@ const {
   saveEntries: saveMemoryEntries, saveTokens: saveMemoryTokens,
 } = useMemoryCapacity();
 type PersonalizationSection = 'identity' | 'shortcuts' | 'memory' | 'profile';
-
-const props = defineProps<{
-  isDark?: boolean;
-  initialSection?: PersonalizationSection;
-}>();
-
-const activeSection = ref<PersonalizationSection>(props.initialSection ?? 'identity');
-watch(() => props.initialSection, (section) => {
-  if (section) activeSection.value = section;
-});
+const activeSection = ref<PersonalizationSection>('identity');
 /** 分栏：标签就是这一屏的标题，字号不靠页内副标题堆。 */
 const tabs = computed<{ key: PersonalizationSection; label: string }[]>(() => [
   { key: 'identity', label: copy.value.tabIdentity },
@@ -195,14 +185,14 @@ async function submit() {
 
 <template>
   <div class="personalization space-y-4">
-    <div v-if="error && activeSection !== 'profile'" role="alert" class="rounded-xl border border-lx-danger-soft/40 bg-lx-danger-soft p-3 text-xs text-lx-danger dark:bg-lx-danger/30 dark:text-lx-danger">
+    <div v-if="error" role="alert" class="rounded-xl border border-lx-danger-soft/40 bg-lx-danger-soft p-3 text-xs text-lx-danger dark:bg-lx-danger/30 dark:text-lx-danger">
       <p>{{ error }}</p>
       <button v-if="!config" type="button" class="mt-2 underline cursor-pointer" :disabled="loading" @click="load">{{ copy.retry }}</button>
     </div>
-    <LxSkeleton v-if="loading && !config && activeSection !== 'profile'" variant="settings" :label="copy.loading" />
+    <LxSkeleton v-if="loading && !config" variant="settings" :label="copy.loading" />
 
     <!-- 分栏：标签即标题，一屏只承载一类设置 -->
-    <div v-if="config || activeSection === 'profile'" role="tablist" class="flex items-center justify-between gap-3 border-b border-lx-border-faint pb-2">
+    <div v-if="config" role="tablist" class="flex items-center justify-between gap-3 border-b border-lx-border-faint pb-2">
       <div class="flex items-center gap-1">
         <button
           v-for="tab in tabs"
@@ -218,7 +208,7 @@ async function submit() {
         >{{ tab.label }}</button>
       </div>
       <!-- 保存只服务身份、风格、指令与快捷键；记忆容量与用户资料不走本表单提交 -->
-      <div v-if="config && (activeSection === 'identity' || activeSection === 'shortcuts')" class="flex shrink-0 items-center gap-3">
+      <div v-if="activeSection === 'identity' || activeSection === 'shortcuts'" class="flex shrink-0 items-center gap-3">
         <button
           type="submit"
           form="personalization-form"
@@ -375,9 +365,7 @@ async function submit() {
       role="tabpanel"
       data-testid="personalization-panel-profile"
     >
-      <SlotOutlet name="settings.tab.profile" kind="single" :owner="{ isDark: props.isDark === true }">
-        <ProfileTab />
-      </SlotOutlet>
+      <ProfileTab />
     </section>
   </div>
 </template>

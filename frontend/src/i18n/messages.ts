@@ -1581,7 +1581,6 @@ export const messages: MessageSchema = {
     settings: {
       title: '设置',
       nav: {
-        profile: '用户资料',
         general: '通用设置',
         plugins: '插件管理',
         models: '模型配置',
@@ -1630,7 +1629,6 @@ export const messages: MessageSchema = {
         tabDevices: '设备',
       },
       profile: {
-        title: '用户资料',
         usageTitle: '累计用量',
         totalTokens: '累计 Token 数',
         peakTokens: 'Token 使用峰值',
@@ -3840,7 +3838,6 @@ export const messages: MessageSchema = {
     settings: {
       title: 'Settings',
       nav: {
-        profile: 'Profile',
         general: 'General',
         plugins: 'Plugins',
         models: 'Models',
@@ -3889,7 +3886,6 @@ export const messages: MessageSchema = {
         tabDevices: 'Devices',
       },
       profile: {
-        title: 'Profile',
         usageTitle: 'Cumulative usage',
         totalTokens: 'Total tokens',
         peakTokens: 'Peak tokens',

@@ -53,18 +53,13 @@ const DEFAULT_PLUGIN_TAB_ICON =
 
 const { settingsTabs: pluginSettingsTabs } = usePluginHost();
 
-const resolvePersonalizationSection = (raw?: string): 'identity' | 'profile' =>
-  normalizeSettingsTab(raw, 'general') === 'profile' ? 'profile' : 'identity';
-
 function resolveSettingsTab(raw?: string): string {
   if (typeof raw === 'string' && pluginSettingsTabs.some(tab => tab.key === raw)) {
     return raw;
   }
-  const normalized = normalizeSettingsTab(raw, 'general');
-  return normalized === 'profile' ? 'personalization' : normalized;
+  return normalizeSettingsTab(raw, 'general');
 }
 
-const personalizationSection = ref<'identity' | 'profile'>(resolvePersonalizationSection(props.initialTab));
 const activeTab = ref<string>(resolveSettingsTab(props.initialTab));
 const activePluginTab = computed(() => pluginSettingsTabs.find(tab => tab.key === activeTab.value));
 const navigation = ref<HTMLElement>();
@@ -107,7 +102,6 @@ onBeforeUnmount(() => navigationObserver?.disconnect());
 
 watch(() => props.initialTab, (newTab) => {
   if (newTab) {
-    personalizationSection.value = resolvePersonalizationSection(newTab);
     activeTab.value = resolveSettingsTab(newTab);
   }
 });
@@ -197,7 +191,7 @@ const panelClass = computed(() =>
 
         <button
           data-settings-tab="personalization"
-          @click="personalizationSection = 'identity'; activeTab = 'personalization'"
+          @click="activeTab = 'personalization'"
           :class="[
             'shrink-0 w-auto sm:w-full whitespace-nowrap flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer text-left',
             activeTab === 'personalization'
@@ -412,7 +406,7 @@ const panelClass = computed(() =>
           <GeneralTab :is-dark="isDark" />
         </SlotOutlet>
         <SlotOutlet v-else-if="activeTab === 'personalization'" name="settings.tab.personalization" kind="single" :owner="{ isDark }">
-          <PersonalizationTab :is-dark="isDark" :initial-section="personalizationSection" />
+          <PersonalizationTab />
         </SlotOutlet>
         <SlotOutlet v-else-if="activeTab === 'plugins'" name="settings.tab.plugins" kind="single" :owner="{ isDark }">
           <PluginsTab @open-tab="activeTab = $event" />

@@ -21,27 +21,28 @@ const stripComments = (source: string): string =>
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/<!--[\s\S]*?-->/g, '');
 
-test('PT-1 设置 tab 白名单包含 profile，且规范化后不会被回落成 general', () => {
-  assert.ok(SETTINGS_TABS.includes('profile'), 'profile 必须在白名单里，否则 activeTab 会被 normalize 掉');
-  assert.equal(normalizeSettingsTab('profile'), 'profile');
-  assert.equal(normalizeSettingsTab('Profile'), 'profile', '深链传大写也要认');
+test('PT-1 原顶级 profile 设置页已从 SETTINGS_TABS 清理，不再保留独立入口', () => {
+  assert.ok(!SETTINGS_TABS.includes('profile' as never), '顶级 SETTINGS_TABS 不应再包含已收敛的 profile');
+  assert.equal(normalizeSettingsTab('profile'), 'general', '旧 profile 键回落到默认 general');
   assert.equal(normalizeSettingsTab('nope'), 'general', '非法值仍回落 general');
 });
 
-test('PT-2 用户资料已收敛至个性设置子页签，SettingsModal 深链 profile 自动路由至 personalization', () => {
+test('PT-2 用户资料收敛到个性设置子页签，原顶级导航、跳转垫片与独立槽位已清理', () => {
   const modal = stripComments(read('src/views/settings/SettingsModal.vue'));
-  assert.doesNotMatch(modal, /data-settings-tab="profile"/, 'profile 不再作为顶级导航项独立存在');
-  assert.doesNotMatch(modal, /<ProfileTab\b/, 'ProfileTab 不再由 SettingsModal 顶级分支直接渲染');
-  assert.match(modal, /normalized === 'profile' \? 'personalization' : normalized/, '深链 profile 必须自动路由至 personalization');
-  assert.match(modal, /resolvePersonalizationSection/, '深链 profile 必须把初始子页签切到 profile');
+  assert.doesNotMatch(modal, /data-settings-tab="profile"/, 'profile 不再作为顶级导航项存在');
+  assert.doesNotMatch(modal, /<ProfileTab\b/, 'ProfileTab 不再由 SettingsModal 直接渲染');
+  assert.doesNotMatch(modal, /'profile'/, 'SettingsModal 不再保留旧 profile 跳转兼容');
+
+  const slots = stripComments(read('src/extensions/points/settingsAndModelSlots.ts'));
+  assert.doesNotMatch(slots, /'settings\.tab\.profile'/, '已移除废弃的 settings.tab.profile 槽位声明');
 
   const personalization = stripComments(read('src/views/settings/tabs/PersonalizationTab.vue'));
   assert.match(personalization, /\{\s*key:\s*'profile',\s*label:\s*copy\.value\.tabProfile\s*\}/, '个性设置子分栏列表必须包含 profile');
   assert.match(personalization, /:data-testid="`personalization-section-\$\{tab\.key\}`"/, '个性设置必须为子分栏按钮渲染稳定的 testid');
   assert.match(
     personalization,
-    /activeSection === 'profile'[^]*?<SlotOutlet\b[^>]*?name="settings\.tab\.profile"[^>]*?>[^]*?<ProfileTab\b/,
-    'ProfileTab 必须被 activeSection === profile 的 SlotOutlet 包住',
+    /activeSection === 'profile'[^]*?<ProfileTab\b/,
+    'ProfileTab 必须挂载在 activeSection === profile 分支下',
   );
   assert.equal((personalization.match(/<ProfileTab\b/g) ?? []).length, 1, 'ProfileTab 只允许一处渲染，避免同一页签双份');
 });
