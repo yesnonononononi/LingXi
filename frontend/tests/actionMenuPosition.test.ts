@@ -9,7 +9,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {correctMenuPosition, resolveMenuPosition} from '../src/components/common/actionMenuPosition';
+import {correctMenuPosition, resolveMenuPosition, resolveSubmenuPosition} from '../src/components/common/actionMenuPosition';
 
 const viewport = {width: 1600, height: 1000};
 
@@ -108,4 +108,22 @@ test('AM-8 两个浮层组件都必须走校正：ActionMenu 与 ContextMenu 谁
       `${name} 打开时没有等落位校正完成（少这一次 await 会先画在错误位置再跳一下）`
     );
   }
+});
+
+test('AM-9 子菜单默认落在触发项右侧并对齐顶端；右侧放不下时翻到左侧，底部夹进视口', () => {
+  const rightSide = resolveSubmenuPosition({
+    anchor: {left: 40, right: 208, top: 84, bottom: 112},
+    box: {width: 220, height: 140},
+    viewport,
+  });
+  assert.equal(rightSide.left, 208 + 4);
+  assert.equal(rightSide.top, 80);
+
+  const flippedLeft = resolveSubmenuPosition({
+    anchor: {left: 1380, right: 1560, top: 920, bottom: 948},
+    box: {width: 220, height: 140},
+    viewport,
+  });
+  assert.equal(flippedLeft.left, 1380 - 220 - 4);
+  assert.equal(flippedLeft.top, viewport.height - 140 - 8);
 });

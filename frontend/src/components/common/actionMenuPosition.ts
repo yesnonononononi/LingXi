@@ -15,6 +15,14 @@ export interface MenuAnchorRect {
   readonly bottom: number;
 }
 
+/** 子菜单触发项在视口里的矩形（需要上下左右四边，便于左右翻转和与行顶端对齐）。 */
+export interface SubmenuAnchorRect {
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
+  readonly bottom: number;
+}
+
 /** 面板实测尺寸：宽高由文案决定，只能渲染后量，不能估。 */
 export interface MenuBox {
   readonly width: number;
@@ -35,6 +43,8 @@ export interface MenuPosition {
 
 /** 面板与触发器下沿的间距。 */
 export const MENU_GAP = 6;
+/** 子菜单面板与父菜单项左右边缘的间距。 */
+export const SUBMENU_GAP = 4;
 /** 面板与视口边缘的最小留白。 */
 export const MENU_EDGE_MARGIN = 8;
 
@@ -43,6 +53,12 @@ export interface ResolveMenuPositionInput {
   readonly box: MenuBox;
   readonly viewport: MenuViewport;
   readonly align: 'start' | 'end';
+}
+
+export interface ResolveSubmenuPositionInput {
+  readonly anchor: SubmenuAnchorRect;
+  readonly box: MenuBox;
+  readonly viewport: MenuViewport;
 }
 
 /**
@@ -62,6 +78,24 @@ export function resolveMenuPosition(input: ResolveMenuPositionInput): MenuPositi
     anchor.bottom + MENU_GAP,
     Math.max(MENU_EDGE_MARGIN, viewport.height - box.height - MENU_EDGE_MARGIN),
   );
+  return {top, left};
+}
+
+/**
+ * 算出二级子菜单该落在视口的哪个坐标。
+ *
+ * <p>默认铺在父级触发项右侧，右侧放不下时自动翻到左侧，两侧都夹进视口留 8px；
+ * 纵向与触发项顶端对齐（扣掉 4px 面板内边距使首项文字齐平），下方放不下时往上抬。</p>
+ */
+export function resolveSubmenuPosition(input: ResolveSubmenuPositionInput): MenuPosition {
+  const {anchor, box, viewport} = input;
+  const rightSide = anchor.right + SUBMENU_GAP;
+  const leftSide = anchor.left - box.width - SUBMENU_GAP;
+  const preferredLeft = rightSide + box.width + MENU_EDGE_MARGIN <= viewport.width ? rightSide : leftSide;
+  const maxLeft = Math.max(MENU_EDGE_MARGIN, viewport.width - box.width - MENU_EDGE_MARGIN);
+  const left = Math.min(Math.max(MENU_EDGE_MARGIN, preferredLeft), maxLeft);
+  const maxTop = Math.max(MENU_EDGE_MARGIN, viewport.height - box.height - MENU_EDGE_MARGIN);
+  const top = Math.min(Math.max(MENU_EDGE_MARGIN, anchor.top - 4), maxTop);
   return {top, left};
 }
 

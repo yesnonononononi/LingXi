@@ -14,11 +14,13 @@
  * <p>整条是窗口拖动区（与桌面端标题栏同一层语义），控件自己退出拖动区；右侧留出系统
  * 窗口按钮的宽度 —— `titleBarOverlay` 画在窗口最上层，DOM 压不上去。</p>
  */
-import {computed} from 'vue';
+import {computed, onMounted, ref} from 'vue';
 import {t} from '../../i18n';
 import AppMenuBar from '../common/AppMenuBar.vue';
 import {buildMenuBarGroups} from '../common/appMenuBar';
-import {quitApp, relaunchApp, reloadPage} from '../../utils/platform';
+import {getApiBaseUrl} from '../../utils/apiConfig';
+import {quitApp, relaunchApp, reloadPage, type RemoteBackendEntry} from '../../utils/platform';
+import {listRemoteBackends, switchRemoteBackend} from '../../utils/remoteBackend';
 import {useTheme} from '../../composables/useTheme';
 
 const props = defineProps<{ isCollapsed: boolean }>();
@@ -32,6 +34,16 @@ const emit = defineEmits<{
 }>();
 
 const {isDark} = useTheme();
+const backends = ref<RemoteBackendEntry[]>([]);
+const currentBackendUrl = computed(() => getApiBaseUrl());
+
+async function refreshBackends(): Promise<void> {
+  backends.value = await listRemoteBackends();
+}
+
+onMounted(() => {
+  void refreshBackends();
+});
 
 /**
  * 菜单条的动作来源：应用级动作与会话列表无关，回调照样往上交给宿主（ChatView）。
@@ -42,8 +54,13 @@ const {isDark} = useTheme();
 const menuBarGroups = computed(() => buildMenuBarGroups({
   sidebarCollapsed: props.isCollapsed,
   isDark: isDark.value,
+  backends: backends.value,
+  currentBackendUrl: currentBackendUrl.value,
   openSettings: () => emit('openSettings'),
   openAbout: () => emit('openSettingsTab', 'about'),
+  switchBackend: entry => switchRemoteBackend(entry.baseUrl),
+  openRemoteAccess: () => emit('openSettingsTab', 'remote'),
+  refreshBackends: () => void refreshBackends(),
   toggleSidebar: () => emit('toggleCollapse'),
   toggleTheme: () => emit('toggleTheme'),
   reloadPage: () => void reloadPage(),
