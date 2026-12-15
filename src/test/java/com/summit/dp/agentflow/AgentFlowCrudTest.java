@@ -1,0 +1,190 @@
+package com.summit.dp.agentflow;
+
+import com.summit.dp.agentflow.application.command.WorkflowCommand;
+import com.summit.dp.agentflow.application.command.WorkflowNodeCommand;
+import com.summit.dp.agentflow.application.command.WorkflowNodeRunCommand;
+import com.summit.dp.agentflow.application.command.WorkflowRunCreateCommand;
+import com.summit.dp.agentflow.application.command.WorkflowRunProgressCommand;
+import com.summit.dp.agentflow.application.service.impl.WorkflowRunServiceImpl;
+import com.summit.dp.agentflow.application.service.impl.WorkflowServiceImpl;
+import com.summit.dp.agentflow.application.vo.WorkflowNodeRunVO;
+import com.summit.dp.agentflow.application.vo.WorkflowRunVO;
+import com.summit.dp.agentflow.application.vo.WorkflowVO;
+import com.summit.dp.agentflow.infrastructure.persistence.mapper.WorkflowNodeRunMapper;
+import com.summit.dp.agentflow.infrastructure.persistence.mapper.WorkflowRunMapper;
+import com.summit.dp.agentflow.infrastructure.repository.WorkflowNodeRunRepositoryImpl;
+import com.summit.dp.agentflow.infrastructure.repository.WorkflowRepositoryImpl;
+import com.summit.dp.agentflow.infrastructure.repository.WorkflowRunRepositoryImpl;
+import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.support.H2TestDatabase;
+import org.apache.ibatis.session.SqlSession;
+import org.apache.ibatis.session.SqlSessionFactory;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * 工作流四张表的落地验证：模板走 JSON 聚合、运行实例走 H2，两端都用真实仓储。
+ *
+ * <p>只压三件容易做错的事实：模板整份原子读写与版本递增、启动时节点被冻结且模板再改也不影响运行、
+ * 删除运行实例连坐清节点。其余按项目公约不铺测试。</p>
+ */
+class AgentFlowCrudTest {
+
+    @TempDir
+    Path directory;
+
+    private H2TestDatabase database;
+
+    @AfterEach
+    void cleanUp() {
+        if (database != null) {
+            database.shutdown();
+            database = null;
+        }
+    }
+
+    @Test
+    @DisplayName("模板 JSON：重开文件后节点与指针齐全，更新只递增真正变动的节点版本")
+    void templateAggregateRoundTripAndVersioning() {
+        String path = directory.resolve("workflows.json").toString();
+        WorkflowServiceImpl service = new WorkflowServiceImpl(new WorkflowRepositoryImpl(path));
+
+        WorkflowVO created = service.create(new WorkflowCommand("发布流水线", "说明", null, List.of(
+                node(null, 11L, "拆解需求", 0, "先拆解再实现"),
+                node(null, 12L, "实现与自检", 1, "按拆解结果动手"))));
+        Long firstId = created.nodes().get(0).id();
+        Long secondId = created.nodes().get(1).id();
+        assertEquals(1, created.templateVersion());
+        assertEquals(0, created.runCount());
+
+        // 入口指向第一节点，第二节点挂在它的成功分支上
+        WorkflowVO linked = service.update(created.id(), new WorkflowCommand("发布流水线", "说明", firstId,
+                List.of(node(firstId, 11L, "拆解需求", 0, "先拆解再实现"),
+                        new WorkflowNodeCommand(secondId, 12L, "执行者", "实现与自检", "按拆解结果动手",
+                                null, null, 1, 0, 0))));
+        assertEquals(2, linked.templateVersion());
+
+        WorkflowServiceImpl reopened = new WorkflowServiceImpl(new WorkflowRepositoryImpl(path));
+        WorkflowVO loaded = reopened.findById(created.id());
+        assertEquals(firstId, loaded.entryNodeId());
+        assertEquals(List.of("拆解需求", "实现与自检"),
+                loaded.nodes().stream().map(node -> node.title()).toList());
+
+        // 只改第二个节点的任务：模板版本递增，没动的第一节点版本原地不动
+        WorkflowVO revised = reopened.update(created.id(), new WorkflowCommand("发布流水线", "说明", firstId,
+                List.of(node(firstId, 11L, "拆解需求", 0, "先拆解再实现"),
+                        node(secondId, 12L, "实现与自检", 1, "按拆解结果动手并自检"))));
+        assertEquals(3, revised.templateVersion());
+        assertEquals(1, revised.nodes().get(0).version());
+        assertEquals(2, revised.nodes().get(1).version());
+
+        ClientException dangling = assertThrows(ClientException.class, () -> reopened.update(created.id(),
+                new WorkflowCommand("发布流水线", "说明", firstId, List.of(
+                        new WorkflowNodeCommand(firstId, 11L, "执行者", "拆解需求", "后继指向不存在的节点",
+                                999L, null, 0, 0, 0)))));
+        assertTrue(dangling.getMessage().contains("后继不在节点集合里"), dangling.getMessage());
+
+        ClientException cycle = assertThrows(ClientException.class, () -> reopened.create(
+                new WorkflowCommand("环", null, null, List.of(
+                        new WorkflowNodeCommand(1L, 11L, null, "甲", "任务", 2L, null, 0, 0, 0),
+                        new WorkflowNodeCommand(2L, 11L, null, "乙", "任务", 1L, null, 1, 0, 0)))));
+        assertTrue(cycle.getMessage().contains("成环"), cycle.getMessage());
+
+        reopened.delete(created.id());
+        assertThrows(ClientException.class, () -> reopened.findById(created.id()));
+    }
+
+    @Test
+    @DisplayName("运行实例 H2：启动即冻结节点，推进受状态约束，删除连坐清节点")
+    void runSnapshotFreezesNodesAndCascadesDelete() {
+        database = H2TestDatabase.create("agentflow");
+        WorkflowRepositoryImpl templates = new WorkflowRepositoryImpl(directory.resolve("workflows.json").toString());
+        SqlSessionFactory factory = database.sessionFactory(WorkflowRunMapper.class, WorkflowNodeRunMapper.class);
+
+        try (SqlSession session = factory.openSession(true)) {
+            WorkflowRunRepositoryImpl runRepository =
+                    new WorkflowRunRepositoryImpl(session.getMapper(WorkflowRunMapper.class));
+            WorkflowNodeRunRepositoryImpl nodeRunRepository =
+                    new WorkflowNodeRunRepositoryImpl(session.getMapper(WorkflowNodeRunMapper.class));
+            WorkflowServiceImpl templateService = new WorkflowServiceImpl(templates);
+            WorkflowRunServiceImpl runService =
+                    new WorkflowRunServiceImpl(templates, runRepository, nodeRunRepository);
+
+            WorkflowVO template = templateService.create(new WorkflowCommand("发布流水线", null, null, List.of(
+                    node(null, 11L, "拆解需求", 0, "先拆解再实现"),
+                    node(null, 12L, "实现与自检", 1, "按拆解结果动手"))));
+            Long entryTemplateNodeId = template.nodes().get(0).id();
+            Long secondTemplateNodeId = template.nodes().get(1).id();
+            templateService.update(template.id(), new WorkflowCommand("发布流水线", null, entryTemplateNodeId,
+                    List.of(node(entryTemplateNodeId, 11L, "拆解需求", 0, "先拆解再实现"),
+                            node(secondTemplateNodeId, 12L, "实现与自检", 1, "按拆解结果动手"))));
+
+            WorkflowRunVO run = runService.create(new WorkflowRunCreateCommand(template.id(), 700L, 900L));
+            assertEquals("PREPARED", run.status());
+            assertEquals("发布流水线", run.workflowTitle());
+            assertEquals(2, run.workflowVersion(), "模板改过一次，运行实例记的是当时那一版");
+            assertEquals(700L, run.sessionId());
+            assertEquals(run.entryNodeId(), run.currentNodeId(), "启动后指针就落在入口节点上");
+            assertEquals(1, templateService.findById(template.id()).runCount(), "启动一次就记一次运行次数");
+
+            List<WorkflowNodeRunVO> nodeRuns = runService.listNodeRuns(run.id());
+            assertEquals(List.of("拆解需求", "实现与自检"),
+                    nodeRuns.stream().map(WorkflowNodeRunVO::title).toList());
+            WorkflowNodeRunVO entry = nodeRuns.getFirst();
+            assertEquals(run.entryNodeId(), entry.id());
+            assertEquals(entryTemplateNodeId, entry.templateNodeId());
+
+            // 运行期改模板：已冻结的节点副本一个字都不动
+            templateService.update(template.id(), new WorkflowCommand("改名后的流水线", null, entryTemplateNodeId,
+                    List.of(node(entryTemplateNodeId, 11L, "拆解需求", 0, "改过的任务"),
+                            node(secondTemplateNodeId, 12L, "实现与自检", 1, "按拆解结果动手"))));
+            assertEquals("先拆解再实现", entry.task());
+
+            WorkflowNodeRunVO running = runService.updateNodeRun(entry.id(),
+                    new WorkflowNodeRunCommand("RUNNING", null, null, 0L, 0L, null));
+            assertEquals(1, running.execCount());
+            assertNotNull(running.startAt());
+            WorkflowNodeRunVO succeeded = runService.updateNodeRun(entry.id(),
+                    new WorkflowNodeRunCommand("SUCCEEDED", "拆解完成", null, 120L, 80L, 1500L));
+            assertEquals(1500L, succeeded.durationMs(), "执行方给的实测耗时优先");
+            assertEquals("拆解完成", succeeded.output());
+            assertThrows(ClientException.class, () -> runService.updateNodeRun(entry.id(),
+                    new WorkflowNodeRunCommand("FAILED", null, "收不回来了", 0L, 0L, null)));
+
+            WorkflowRunVO progressing = runService.progress(run.id(),
+                    new WorkflowRunProgressCommand("RUNNING", secondNodeRunId(nodeRuns), 120L, 80L));
+            assertEquals("RUNNING", progressing.status());
+            assertNotNull(progressing.startAt());
+            WorkflowRunVO finished = runService.progress(run.id(),
+                    new WorkflowRunProgressCommand("SUCCEEDED", null, 300L, 200L));
+            assertEquals("SUCCEEDED", finished.status());
+            assertNotNull(finished.durationMs());
+            assertEquals(300L, finished.inputTokens());
+            assertThrows(ClientException.class, () -> runService.progress(run.id(),
+                    new WorkflowRunProgressCommand("RUNNING", null, 0L, 0L)), "终态之后不能再推进");
+
+            assertEquals(1, runService.listRuns(700L, null).size());
+            assertEquals(1, runService.listRuns(null, template.id()).size());
+            assertThrows(ClientException.class, () -> runService.listRuns(null, null));
+
+            runService.deleteRun(run.id());
+            assertThrows(ClientException.class, () -> runService.findRun(run.id()));
+            assertTrue(nodeRunRepository.findByRunId(run.id()).isEmpty(), "删运行实例必须连坐清掉节点实例");
+        }
+    }
+
+    private Long secondNodeRunId(List<WorkflowNodeRunVO> nodeRuns) {
+        return nodeRuns.get(1).id();
+    }
+
+    private WorkflowNodeCommand node(Long id, long agentId, String title, int sortOrder, String task) {
+        return new WorkflowNodeCommand(id, agentId, "执行者", title, task, null, null, sortOrder, 0, 0);
+    }
+}

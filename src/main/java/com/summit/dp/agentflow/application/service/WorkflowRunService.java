@@ -1,0 +1,38 @@
+package com.summit.dp.agentflow.application.service;
+
+import com.summit.dp.agentflow.application.command.WorkflowNodeRunCommand;
+import com.summit.dp.agentflow.application.command.WorkflowRunCreateCommand;
+import com.summit.dp.agentflow.application.command.WorkflowRunProgressCommand;
+import com.summit.dp.agentflow.application.vo.WorkflowNodeRunVO;
+import com.summit.dp.agentflow.application.vo.WorkflowRunVO;
+
+import java.util.List;
+
+/**
+ * 工作流运行实例应用服务：启动快照、读取、推进与删除。
+ *
+ * <p>启动时把模板节点整批拷成冻结副本，之后运行期只认副本，不再回读模板。</p>
+ */
+public interface WorkflowRunService {
+
+    /** 按模板当前版本启动一份运行实例，同时冻结全部节点并累加模板运行次数。 */
+    WorkflowRunVO create(WorkflowRunCreateCommand command);
+
+    /** 读一次运行实例。 */
+    WorkflowRunVO findRun(long runId);
+
+    /** 按会话或按模板列出运行实例；两者至少给一个。 */
+    List<WorkflowRunVO> listRuns(Long sessionId, Long workflowId);
+
+    /** 列出一次运行的全部节点实例。 */
+    List<WorkflowNodeRunVO> listNodeRuns(long runId);
+
+    /** 记录节点的一次执行结论。 */
+    WorkflowNodeRunVO updateNodeRun(long nodeRunId, WorkflowNodeRunCommand command);
+
+    /** 推进运行态：状态、当前节点指针与累计用量。 */
+    WorkflowRunVO progress(long runId, WorkflowRunProgressCommand command);
+
+    /** 删除运行实例并连坐清掉它的节点实例。 */
+    void deleteRun(long runId);
+}
