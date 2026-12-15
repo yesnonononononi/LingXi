@@ -60,7 +60,7 @@ class ContextInflightWalInterceptorTest {
 
         // 第 4 轮：REWRITTEN → 重写基线
         List<Message> compacted = new ArrayList<>(List.of(UserMessageEntity.from("summary")));
-        execution.replaceMessages(compacted);
+        execution.setMessages(compacted);
         deltaRef.set(RoundContextDelta.rewritten(2L, 1));
         assertSame(InterceptorResult.NONE, interceptor.onLoopEnd(loopContext));
         verify(store).rewrite(11L, "3001", compacted);
