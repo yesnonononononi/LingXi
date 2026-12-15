@@ -6,6 +6,7 @@ import type {ChatMessage, ChatTurn, SubItemStatus, SubSessionVO, ToolCallTrace} 
 import {useCopyFeedback} from '../../composables/useCopyFeedback';
 import {t} from '../../i18n';
 import ChatMessageList from './ChatMessageList.vue';
+import AgentAvatar from '../common/AgentAvatar.vue';
 import CopyStateIcon from '../common/CopyStateIcon.vue';
 import SessionContextUsage from './SessionContextUsage.vue';
 import TaskProgressDock from './TaskProgressDock.vue';
@@ -248,9 +249,10 @@ defineExpose({
     </div>
     <!-- 2.1 当选中子会话时：展示该子代理的专属任务卡片与消息流 (图二/图三右侧排版) -->
     <div v-if="activeItem" class="flex flex-col h-full overflow-hidden">
-      <!-- 顶部：标题与收束按钮 (去掉头像，名字为纯agentName无后缀，仅保留右侧向右按钮) -->
+      <!-- 顶部：头像、标题与收束按钮（名字为纯agentName无后缀，仅保留右侧向右按钮） -->
       <div :class="['px-4 py-3 border-b flex items-center justify-between shrink-0', isDark ? 'border-lx-border-subtle bg-lx-panel-surface-strong/80' : 'border-lx-border/80 bg-lx-surface-hover']">
         <div class="flex flex-1 items-center gap-2.5 min-w-0">
+          <AgentAvatar :name="activeItem.agentName" :size="30" />
           <div class="min-w-0 flex-1">
             <div class="flex min-w-0 items-center gap-1.5" data-testid="sub-session-heading">
               <h3 class="min-w-0 text-xs font-semibold truncate">{{ activeItem.agentName }}</h3>
@@ -376,7 +378,7 @@ defineExpose({
       <div class="flex-1 overflow-y-auto scrollbar-thin p-3 space-y-3 [scrollbar-gutter:stable]">
         <!-- 子 Agent Options 选项卡列表 -->
         <div
-          v-for="(it, idx) in items"
+          v-for="it in items"
           :key="it.id"
           @click="handleSelectCard(it.id)"
           :class="[
@@ -386,13 +388,10 @@ defineExpose({
               : (isDark ? 'border-lx-border-subtle bg-lx-surface/60 hover:border-lx-border-subtle hover:bg-lx-surface-elevated/80' : 'border-lx-border bg-lx-surface hover:border-lx-accent-soft hover:bg-lx-accent-soft/30')
           ]"
         >
-          <!-- 头部标签行：编号、名称、状态、Token -->
+          <!-- 头部标签行：头像、名称、状态、Token -->
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2 min-w-0">
-              <!-- 编号徽章 -->
-              <div class="w-6 h-6 rounded-lg bg-gradient-to-tr from-lx-accent to-lx-info flex items-center justify-center text-lx-primary text-lx-fs-sm font-bold shrink-0 shadow-2xs">
-                #{{ idx + 1 }}
-              </div>
+              <AgentAvatar :name="it.agentName" :size="28" />
               <span class="font-semibold text-xs truncate" :class="String(activeSubId) === String(it.id) ? (isDark ? 'text-lx-accent' : 'text-lx-accent') : ''">
                 {{ it.agentName }}
               </span>

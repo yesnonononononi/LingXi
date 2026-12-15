@@ -4,6 +4,7 @@ import type {SubSessionItem} from './SubAgentSidePanel.vue';
 import type {SubItemStatus} from '../../types/chat';
 import {subItemStatusDotClass} from '../../utils/asyncDelegation';
 import {t} from '../../i18n';
+import AgentAvatar from '../common/AgentAvatar.vue';
 import './taskProgress.css';
 
 /**
@@ -125,6 +126,7 @@ function openMember(id: string | number): void {
               @click="openMember(member.id)"
             >
               <span class="team-dot" :class="subItemStatusDotClass(member.status)" aria-hidden="true" />
+              <AgentAvatar :name="member.agentName" :size="18" />
               <span class="task-name">{{ member.agentName }}</span>
               <span class="team-index">#{{ idx + 1 }}</span>
               <span class="task-state">{{ statusLabel(member.status) }}</span>
