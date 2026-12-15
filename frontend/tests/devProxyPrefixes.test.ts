@@ -104,13 +104,15 @@ test('后端每个 Controller 前缀都被 dev server 代理覆盖', () => {
 });
 
 test('代理按路径段锚定：接口路径命中，前端路由不被吞', () => {
-  // 前缀本身与子路径都要转发。
+  // 前缀本身、带查询串的根路径与子路径都要转发。
   assert.ok(matchesApiPrefix('/stats'));
   assert.ok(matchesApiPrefix('/stats/daily-tokens'));
   assert.ok(matchesApiPrefix('/session/latest'));
+  assert.ok(matchesApiPrefix('/workflow-runs?sessionId=123'));
 
   // 前端路由绝不能被代理：`/a` 曾经会把 `/activity` 整页代理到后端，页面白屏且无报错。
   assert.equal(matchesApiPrefix('/activity'), false);
+  assert.equal(matchesApiPrefix('/activity?tab=1'), false);
   assert.equal(matchesApiPrefix('/models/new'), false);
   assert.equal(matchesApiPrefix('/'), false);
   // 只是长得像前缀的路径也不算（`/apix` 不该被 `/api` 吞）。
@@ -123,7 +125,7 @@ test('代理表键是锚定正则串，vite 才会按 RegExp 处理', () => {
   assert.deepEqual(Object.keys(map).sort(), API_PREFIXES.map(toProxyPattern).sort());
   for (const key of Object.keys(map)) {
     assert.ok(key.startsWith('^'), `代理键必须以 ^ 开头才会被 vite 当正则: ${key}`);
-    assert.ok(key.endsWith('(/|$)'), `代理键必须锚到路径段结尾: ${key}`);
+    assert.ok(key.endsWith('(/|\\?|$)'), `代理键必须锚到路径段结尾或查询串前: ${key}`);
   }
   assert.equal(map[toProxyPattern('/stats')]?.target, 'http://localhost:8089');
 });

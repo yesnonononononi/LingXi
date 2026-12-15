@@ -935,6 +935,10 @@ watch(() => props.sessionId, () => {
   color: var(--file-ink-contrast, var(--lx-text-on-accent));
 }
 
+.workflow-action.is-primary:hover:not(:disabled) {
+  background: var(--file-ink-hover, var(--lx-accent-hover));
+}
+
 .workflow-action.is-danger {
   color: var(--lx-danger);
   border-color: color-mix(in srgb, var(--lx-danger) 40%, transparent);

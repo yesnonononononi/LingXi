@@ -31,11 +31,14 @@ export const API_PREFIXES = [
   '/settings',
   '/skill',
   '/speech',
+  '/startup',
   '/stats',
   '/task',
   '/team',
   '/tool-call',
   '/tools',
+  '/workflow-runs',
+  '/workflows',
   '/workspace',
 ] as const;
 
@@ -48,13 +51,13 @@ const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\
  * <p><b>为什么必须锚到路径段而不是裸前缀</b>：vite 的字符串键是前缀匹配，`/a` 会连
  * `/activity` 一起吞掉——打开前端路由 `/activity` 会直接被代理到后端，拿回一份 404 JSON，
  * 界面白屏但控制台什么都不报。同类事故还有 `/api` 吞 `/api-docs` 之类。
- * 加上 `(/|$)` 之后，`/stats` 只认 `/stats` 与 `/stats/...`，前端路由不会再被吃掉。</p>
+ * 加上 `(/|\\?|$)` 之后，`/stats` 只认 `/stats`、`/stats?...` 与 `/stats/...`，前端路由不会再被吃掉。</p>
  *
  * @param prefix 后端前缀，如 `/stats`
  * @returns 以 `^` 开头的正则串，vite 会按 RegExp 处理
  */
 export function toProxyPattern(prefix: string): string {
-  return `^${escapeRegExp(prefix)}(/|$)`;
+  return `^${escapeRegExp(prefix)}(/|\\?|$)`;
 }
 
 /** 编译后的代理表：键是锚定正则串，值是同一份转发配置。 */
@@ -69,10 +72,9 @@ export function buildProxyMap(target: string): Record<string, {target: string; c
  *
  * <p>用例与排错都用它：前端路由路径必须是 false，接口路径必须是 true。</p>
  *
- * @param pathname 请求路径（含查询串也不影响，这里只看路径段）
+ * @param pathname 请求路径（直接按 Vite `req.url` 原样含查询串匹配）
  * @returns true = 属于后端接口
  */
 export function matchesApiPrefix(pathname: string): boolean {
-  const path = pathname.split('?')[0] ?? '';
-  return API_PREFIXES.some((prefix) => new RegExp(toProxyPattern(prefix)).test(path));
+  return API_PREFIXES.some((prefix) => new RegExp(toProxyPattern(prefix)).test(pathname));
 }
