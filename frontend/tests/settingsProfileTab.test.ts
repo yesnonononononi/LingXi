@@ -28,18 +28,22 @@ test('PT-1 设置 tab 白名单包含 profile，且规范化后不会被回落�
   assert.equal(normalizeSettingsTab('nope'), 'general', '非法值仍回落 general');
 });
 
-test('PT-2 设置弹窗为 profile 渲染 ProfileTab，并提供了导航按钮', () => {
+test('PT-2 用户资料已收敛至个性设置子页签，SettingsModal 深链 profile 自动路由至 personalization', () => {
   const modal = stripComments(read('src/views/settings/SettingsModal.vue'));
-  assert.match(modal, /data-settings-tab="profile"/, 'profile 必须有导航按钮，否则 tab 进不去');
-  assert.match(modal, /activeTab === 'profile'/, '内容区必须有 profile 分支');
-  // 断言必须钉在「分支 + 槽位名 + 组件」三者连成的链上：只比文字先后会被导航按钮里
-  // 的 `:class="{... activeTab === 'profile' ...}"` 蒙过去（那条也在模板里），等于空守卫。
+  assert.doesNotMatch(modal, /data-settings-tab="profile"/, 'profile 不再作为顶级导航项独立存在');
+  assert.doesNotMatch(modal, /<ProfileTab\b/, 'ProfileTab 不再由 SettingsModal 顶级分支直接渲染');
+  assert.match(modal, /normalized === 'profile' \? 'personalization' : normalized/, '深链 profile 必须自动路由至 personalization');
+  assert.match(modal, /resolvePersonalizationSection/, '深链 profile 必须把初始子页签切到 profile');
+
+  const personalization = stripComments(read('src/views/settings/tabs/PersonalizationTab.vue'));
+  assert.match(personalization, /\{\s*key:\s*'profile',\s*label:\s*copy\.value\.tabProfile\s*\}/, '个性设置子分栏列表必须包含 profile');
+  assert.match(personalization, /:data-testid="`personalization-section-\$\{tab\.key\}`"/, '个性设置必须为子分栏按钮渲染稳定的 testid');
   assert.match(
-    modal,
-    /<SlotOutlet\b[^>]*?activeTab === 'profile'[^>]*?name="settings\.tab\.profile"[^>]*?>[^]*?<ProfileTab\b/,
-    'ProfileTab 必须被 activeTab === profile 的 SlotOutlet 包住',
+    personalization,
+    /activeSection === 'profile'[^]*?<SlotOutlet\b[^>]*?name="settings\.tab\.profile"[^>]*?>[^]*?<ProfileTab\b/,
+    'ProfileTab 必须被 activeSection === profile 的 SlotOutlet 包住',
   );
-  assert.equal((modal.match(/<ProfileTab\b/g) ?? []).length, 1, 'ProfileTab 只允许一处渲染，避免同一页签双份');
+  assert.equal((personalization.match(/<ProfileTab\b/g) ?? []).length, 1, 'ProfileTab 只允许一处渲染，避免同一页签双份');
 });
 
 test('PT-3 ProfileTab 经 useDailyTokenUsage 取数（ActivityView 已移除），不得各自复制取数/派生逻辑', () => {

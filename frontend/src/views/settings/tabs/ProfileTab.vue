@@ -27,10 +27,6 @@ const {summary, loading: usageLoading, errorMsg: usageError} = useTokenUsageSumm
 
 <template>
   <div class="flex flex-col gap-4" data-role="settings-profile-tab">
-    <div>
-      <h4 class="text-sm font-semibold text-lx-primary">{{ t('settings.profile.title') }}</h4>
-    </div>
-
     <section>
       <TokenUsageBar
         :summary="summary"
