@@ -241,7 +241,7 @@ test('压缩被拒不吞后端文案：业务拒绝转 ApiError，而不是普�
   assert.ok(body.includes('if (refusal) throw refusal;'), '拒绝必须原样抛出，不能吞掉');
   assert.ok(!body.includes('new Error(result?.errMsg'), '把 errMsg 包成普通 Error 会被兜底文案吃掉');
   // 同一缺陷模式在「设置目标」上也要钉住：只修一处等于漏修。
-  const goal = extractFunctionBody(source, 'const handleSetGoal = async (goalText: string): Promise<void> => {');
+  const goal = extractFunctionBody(source, 'const handleSetGoal = async (goalText: string, acceptReview = false): Promise<void> => {');
   assert.ok(goal.includes('classifyResult(result)'), '设置目标的拒绝同样要透出后端文案');
   assert.ok(!goal.includes('new Error(result?.errMsg'), '设置目标不得把 errMsg 包成普通 Error');
 });

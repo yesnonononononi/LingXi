@@ -490,6 +490,7 @@
               @updateAccessMode="handleUpdateAccessMode"
               @openSideChat="handleToggleSideChatFromInput"
               @openScheduledTasks="isScheduledTasksModalOpen = true"
+              @openWorkflow="handleOpenWorkflow"
             />
           </div>
         </div>
@@ -515,6 +516,8 @@
         :activeTabKey="activeTabKey"
         :planTabs="planTabs"
         :taskTabs="taskTabs"
+        :workflowTabs="workflowTabs"
+        :workflowRevision="workflowEventRevision"
         :taskFeed="backgroundTasks"
         :sessionId="localActiveId"
         :sessionOptions="lineReviewSessions"
@@ -536,6 +539,9 @@
         @sendToChat="handleDesignSendToChat"
         @lineReviewAccepted="handleLineReviewAccepted"
         @coverChange="handlePreviewCoverChange"
+        @workflowTitleChange="handleWorkflowTitleChange"
+        @workflowCreated="handleWorkflowCreated"
+        @workflowDeleted="handleWorkflowDeleted"
       />
 
       <!-- 右侧：侧栏聊天（独立根的旁路对话，自带事件流与输入区；与主会话并行不互相打断） -->
@@ -680,6 +686,9 @@ import {FILE_PREVIEW_KEY} from '../../types/filePreview';
 import type {ShowWithAgentPayload} from '../../types/projectPagePreview';
 import {PROJECT_PAGE_PREVIEW_KEY} from '../../types/projectPagePreview';
 import {PLAN_PREVIEW_KEY} from '../../types/previewPanel';
+import type {UnifiedPreviewTab} from '../../types/previewPanel';
+import {NEW_WORKFLOW_TAB_ID} from '../../types/workflow';
+import {useWorkflowEntry} from './useWorkflowEntry';
 import ShowWithAgentModal, {type ShowWithAgentSubmitData} from '../../components/chat/ShowWithAgentModal.vue';
 import {composeMessageWithDocuments} from '../../utils/pastedDocument';
 import {ANSWER_CHOICES_KEY, DECIDE_TOOL_CALL_KEY} from '../../types/toolDecision';
@@ -905,7 +914,11 @@ const {
   activeTabKey,
   planTabs,
   taskTabs,
+  workflowTabs,
   openTaskPreview,
+  openWorkflowPreview,
+  replaceWorkflowTab,
+  updateWorkflowTabTitle,
   togglePreviewPanel,
   closePreviewPanel,
   createNewTab,
@@ -928,6 +941,21 @@ const {
 });
 
 const previewPanelVisible = computed<boolean>(() => previewPanelOpen.value);
+/** 跟踪工作流模板标题变化：保存后刷新标签条，不必等重开。 */
+const handleWorkflowTitleChange = (payload: {id: string; title: string}): void => {
+  updateWorkflowTabTitle(payload.id, payload.title);
+};
+/** 新模板已落库：把「新建」标签换成真实模板 id，否则再点同一模板会开出第二张。 */
+const handleWorkflowCreated = (payload: {id: string; title: string}): void => {
+  replaceWorkflowTab(NEW_WORKFLOW_TAB_ID, payload.id, payload.title);
+};
+/** 模板已删除：关掉它对应的那张标签。 */
+const handleWorkflowDeleted = (id: string): void => {
+  const tab = workflowTabs.value.find(item => item.id === id);
+  if (!tab) return;
+  const unified: UnifiedPreviewTab = {key: `workflow:${tab.id}`, kind: 'workflow', targetId: tab.id, title: tab.title};
+  closeUnifiedTab(unified);
+};
 const chatColumnRef = ref<HTMLElement | null>(null);
 /**
  * 预览面板最大化遮盖（含进出过渡）期间锁定的对话画布宽度（px，0 表示随列自适应）。
@@ -1006,6 +1034,12 @@ const handleOpenScheduledSession = (sessionId: string): void => {
 const handleOpenTaskPreview = (task: BackgroundTask): void => {
   openTaskPreview({ id: task.id, title: task.intention?.trim() || task.command });
 };
+
+/** `/workflow [模板标题]`：指令的解析与定位在 {@link useWorkflowEntry} 里，这里只给标签落点。 */
+const {handleOpenWorkflow} = useWorkflowEntry({
+  openWorkflowTab: openWorkflowPreview,
+  sessionId: () => localActiveId.value,
+});
 
 /** 从底部团队协作胶囊切到右侧子代理轨迹面板时，先收起会遮挡它的文件预览面板。 */const handleSelectSubSessionFromDock = (id: string | number): void => {
   closePreviewPanel();
@@ -1192,6 +1226,7 @@ const {
   sendFailureNotice,
   dismissSendFailure,
   streamHealthState,
+  workflowEventRevision,
   handleReconnectStream,
   lastAssistantIndex,
   isNearBottom,

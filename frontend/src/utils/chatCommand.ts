@@ -24,6 +24,7 @@ export const CHAT_COMMAND_NAMES: readonly string[] = [
   'optimize-prompt',
   'side-chat',
   'scheduled-tasks',
+  'workflow',
 ];
 
 /**

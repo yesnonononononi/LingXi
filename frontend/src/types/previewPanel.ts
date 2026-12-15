@@ -1,7 +1,7 @@
 import type {InjectionKey} from 'vue';
 import type {PromptCardData} from './chat';
 
-export type PreviewTabKind = 'file' | 'page' | 'plan' | 'task' | 'new' | 'plugin';
+export type PreviewTabKind = 'file' | 'page' | 'plan' | 'task' | 'workflow' | 'new' | 'plugin';
 
 export interface UnifiedPreviewTab {
   /** 全局唯一 Tab 键：`<kind>:<targetId>`（plugin 为 `plugin:<pluginId>:<id>`） */
@@ -46,4 +46,15 @@ export interface TaskPreviewTab {
 }
 
 export const PLAN_PREVIEW_KEY: InjectionKey<(tab: PlanPreviewTab) => void> = Symbol('planPreview');
+
+/**
+ * 工作流标签：右侧面板里画一张工作流模板（编辑态）并看它在本会话的运行态。
+ *
+ * <p>标签身份就是一个模板，因此同一模板永远只有一张标签：再次打开只是把它激活。</p>
+ */
+export interface WorkflowPreviewTab {
+  /** 模板 id，同时是标签键 `workflow:<id>` 的后半段；`new` 表示尚未落库的新模板 */
+  id: string;
+  title: string;
+}
 

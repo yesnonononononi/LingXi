@@ -214,7 +214,7 @@ const emit = defineEmits<{
   /** 手工压缩当前会话上下文（/compact）：宿主负责调接口并回填用量与审计 */
   (e: 'compactContext'): void;
   /** 设定会话目标（/goal 正文）：宿主负责落库并回读权威快照 */
-  (e: 'setGoal', goalText: string): void;
+  (e: 'setGoal', goalText: string, acceptReview: boolean): void;
   /** 清除会话目标：宿主负责调撤销接口 */
   (e: 'clearGoal'): void;
   /** 输入框失焦：宿主据此把当前内容写回会话草稿（草稿不做定时保存）。 */
@@ -223,6 +223,8 @@ const emit = defineEmits<{
   (e: 'openSideChat'): void;
   /** 打开定时任务面板（/scheduled-tasks）：宿主负责弹窗开合 */
   (e: 'openScheduledTasks'): void;
+  /** 打开工作流视图（/workflow [模板标题]）：宿主负责开对应模板的标签与面板 */
+  (e: 'openWorkflow', title: string): void;
 }>();
 
 defineSlots<{
@@ -1085,6 +1087,25 @@ const allCommands = computed<CommandItem[]>(() => {
       // 定时任务是全局管理面（不依赖当前会话），所以这里不做会话闸门。
       emit('openScheduledTasks');
     }
+  },
+  {
+    id: 'workflow',
+    name: 'workflow',
+    desc: t('chat.command.workflow'),
+    icon: CHAT_COMMAND_ICONS.workflow,
+    action: () => {
+      // 命令之后的文本是模板标题（可缺省）：不落库、不发消息，只交给宿主开对应的工作流标签；
+      // 已经写成完整的 `/workflow 标题` 时连标题一起清掉，输入框不留命令残文。
+      const draft = resolveChatCommandDraft(inputText.value);
+      if (draft !== null && draft.name.toLowerCase() === 'workflow') {
+        writeInputText('');
+        emit('openWorkflow', draft.body.trim());
+      } else {
+        writeInputText(resolveTextAfterCommandSelect(inputText.value));
+        emit('openWorkflow', '');
+      }
+      focusInput();
+    }
   }
 ];
   const mappedPluginCommands: CommandItem[] = [];
@@ -1140,21 +1161,46 @@ const cancelGoalDraft = () => {
   focusInput();
 };
 
+/** `/goal --review 正文`：显式开启只读审查自动验收；没有这个前缀就是人工验收。 */
+const GOAL_REVIEW_FLAG = '--review';
+
 /**
- * 派发设定目标，并在前面把「没有会话」挡住。
+ * 拆出目标正文与验收开关。
+ *
+ * <p>开关写在命令层而不是正文里：`--review` 留在目标正文里会被模型当成目标的一部分，
+ * 也会跟着注入上下文每轮重复一遍。</p>
+ *
+ * @param raw 用户在 `/goal` 后写的整段文本
+ */
+const parseGoalBody = (raw: string): {goalText: string; acceptReview: boolean} => {
+  const text = raw.trim();
+  if (text === GOAL_REVIEW_FLAG) return {goalText: '', acceptReview: true};
+  if (text.startsWith(`${GOAL_REVIEW_FLAG} `)) {
+    return {goalText: text.slice(GOAL_REVIEW_FLAG.length).trim(), acceptReview: true};
+  }
+  return {goalText: text, acceptReview: false};
+};
+
+/**
+ * 派发设定目标，并在前面把「没有会话」「没有正文」挡住。
  *
  * <p>目标是会话级事实：没有会话就没有能挂它的地方。让用户写完一整段再弹错误是把人当练手，
  * 所以三条入口（菜单项 / 命令提交 / 填写态回车）共用这一个闸门。</p>
  *
- * @param goalText 目标正文
+ * @param rawGoalText 目标正文，可带 `--review` 前缀
  * @returns true = 已派发；false = 被拦截（已给出提示）
  */
-const requestSetGoal = (goalText: string): boolean => {
+const requestSetGoal = (rawGoalText: string): boolean => {
   if (props.hasActiveSession === false) {
     void notice(t('chat.command.goalNeedsSession'));
     return false;
   }
-  emit('setGoal', goalText);
+  const {goalText, acceptReview} = parseGoalBody(rawGoalText);
+  if (!goalText) {
+    void notice(t('chat.command.goalNeedsBody'));
+    return false;
+  }
+  emit('setGoal', goalText, acceptReview);
   return true;
 };
 
@@ -1884,6 +1930,15 @@ const handleSend = () => {
       return;
     }
     if (requestSetGoal(goalText)) writeInputText('');
+    focusInput();
+    return;
+  }
+
+  // `/workflow [模板标题]` 是打开工作流视图的一次性动作：正文即模板标题，执行后不留残余文本。
+  if (draft.command === 'workflow') {
+    closeCommandLayer();
+    emit('openWorkflow', draft.text.trim());
+    writeInputText('');
     focusInput();
     return;
   }

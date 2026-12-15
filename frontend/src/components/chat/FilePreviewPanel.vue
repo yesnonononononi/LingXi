@@ -17,6 +17,7 @@ import type {
   PreviewTabKind,
   TaskPreviewTab,
   UnifiedPreviewTab,
+  WorkflowPreviewTab,
 } from '../../types/previewPanel';
 import {useCopyFeedback} from '../../composables/useCopyFeedback';
 import {askAi} from '../../composables/useAskAi';
@@ -39,6 +40,7 @@ import PreviewTabContextMenu from './PreviewTabContextMenu.vue';
 import PlanPreviewView from './PlanPreviewView.vue';
 import NewPreviewTabView from './NewPreviewTabView.vue';
 import BackgroundTaskOutputView from './BackgroundTaskOutputView.vue';
+import WorkflowCanvasView from './WorkflowCanvasView.vue';
 import WorkspaceFileTree from './WorkspaceFileTree.vue';
 import MarkdownRenderer from './MarkdownRenderer.vue';
 import LxSkeleton from '../common/LxSkeleton.vue';
@@ -64,6 +66,10 @@ const props = withDefaults(defineProps<{
   planTabs?: PlanPreviewTab[];
   /** 已打开的后台任务输出标签列表（同一任务永远只有一张）。 */
   taskTabs?: TaskPreviewTab[];
+  /** 已打开的工作流标签列表（同一模板永远只有一张）。 */
+  workflowTabs?: WorkflowPreviewTab[];
+  /** 运行态对账信号：工作流事件 / 断线重连时自增，画布据此重拉快照。 */
+  workflowRevision?: number;
   /** 后台任务数据源：任务输出标签直接读它（快照 + 增量），面板不再自己发请求。 */
   taskFeed?: BackgroundTasksState;
   /** 当前会话 ID，供设计画布落盘与监听工作区原型文件。 */
@@ -82,6 +88,8 @@ const props = withDefaults(defineProps<{
   activeTabKey: undefined,
   planTabs: () => [],
   taskTabs: () => [],
+  workflowTabs: () => [],
+  workflowRevision: 0,
   taskFeed: undefined,
   sessionId: undefined,
   ensureSession: undefined,
@@ -108,6 +116,12 @@ const emit = defineEmits<{
   (e: 'lineReviewAccepted', sessionId: string | number): void;
   /** 最大化遮盖（含进出过渡）状态变化：供宿主在左侧对话列被压到 0px 前锁定其画布宽度。 */
   (e: 'coverChange', covering: boolean): void;
+  /** 工作流模板保存后标题变了：宿主据此刷新标签条与临时 id。 */
+  (e: 'workflowTitleChange', payload: {id: string; title: string}): void;
+  /** 新建的工作流模板已落库：宿主把「新建」标签换成真实模板 id。 */
+  (e: 'workflowCreated', payload: {id: string; title: string}): void;
+  /** 工作流模板已删除：宿主关掉这张标签。 */
+  (e: 'workflowDeleted', id: string): void;
 }>();
 
 const effectiveTabs = computed<UnifiedPreviewTab[]>(() => {
@@ -137,6 +151,7 @@ const isFileMode = computed<boolean>(() => activeKind.value === 'file');
 const isPageMode = computed<boolean>(() => activeKind.value === 'page');
 const isPlanMode = computed<boolean>(() => activeKind.value === 'plan');
 const isTaskMode = computed<boolean>(() => activeKind.value === 'task');
+const isWorkflowMode = computed<boolean>(() => activeKind.value === 'workflow');
 const isNewMode = computed<boolean>(() => activeKind.value === 'new' || effectiveTabs.value.length === 0);
 const isPluginMode = computed<boolean>(() => activeKind.value === 'plugin');
 
@@ -244,10 +259,14 @@ const activePlanTab = computed<PlanPreviewTab | undefined>(() =>
 const activeTaskTab = computed<TaskPreviewTab | undefined>(() =>
   isTaskMode.value ? props.taskTabs.find(tab => tab.id === activeTargetId.value) : undefined
 );
+const activeWorkflowTab = computed<WorkflowPreviewTab | undefined>(() =>
+  isWorkflowMode.value ? props.workflowTabs.find(tab => tab.id === activeTargetId.value) : undefined
+);
 
 const panelTitle = computed(() => {
   if (isPlanMode.value) return t('chat.plan.implementPlanTab');
   if (isTaskMode.value) return activeTaskTab.value?.title ?? t('chat.backgroundTasks.output');
+  if (isWorkflowMode.value) return activeWorkflowTab.value?.title ?? t('filePreview.workflowTabTitle');
   if (isPageMode.value) return t('projectPagePreview.title');
   if (isPluginMode.value) return activeUnifiedTab.value?.title ?? t('filePreview.title');
   return t('filePreview.title');
@@ -1052,6 +1071,11 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
               <rect x="3" y="4" width="18" height="16" rx="4" />
               <path stroke-linecap="round" stroke-linejoin="round" d="m7 9 3 3-3 3m5 0h4" />
             </svg>
+            <svg v-else-if="tab.kind === 'workflow'" class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+              <rect x="3" y="4" width="7" height="6" rx="2" />
+              <rect x="14" y="14" width="7" height="6" rx="2" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10 7h2.4a2.6 2.6 0 0 1 2.6 2.6V14" />
+            </svg>
             <!-- 插件标签自带图标（24x24 描边 path），没给就用下面的通用地球图标 -->
             <svg v-else-if="tab.iconPath" class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" :d="tab.iconPath" />
@@ -1362,6 +1386,17 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
       :taskId="activeTaskTab.id"
       class="task-output-frame"
     />
+    <WorkflowCanvasView
+      v-if="isWorkflowMode && activeWorkflowTab"
+      :key="activeWorkflowTab.id"
+      :workflowId="activeWorkflowTab.id"
+      :sessionId="props.sessionId ?? null"
+      :revision="props.workflowRevision ?? 0"
+      class="workflow-canvas-frame"
+      @titleChange="emit('workflowTitleChange', {id: activeWorkflowTab.id, title: $event})"
+      @created="emit('workflowCreated', $event)"
+      @deleted="emit('workflowDeleted', activeWorkflowTab.id)"
+    />
     <NewPreviewTabView
       v-if="isNewMode"
       :fileTabs="tabs"
@@ -1511,7 +1546,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
 .topbar-icon-btn { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 8px; color: var(--file-muted); }
 .topbar-icon-btn:hover { background: var(--file-tab); color: inherit; }
 /* 页面/设计/计划/新标签页正文根元素：占满面板剩余高度 */
-.page-preview-frame, .plan-preview-frame, .task-output-frame, .new-tab-frame, .file-browser-frame { flex: 1 1 0%; min-height: 0; min-width: 0; }
+.page-preview-frame, .plan-preview-frame, .task-output-frame, .workflow-canvas-frame, .new-tab-frame, .file-browser-frame { flex: 1 1 0%; min-height: 0; min-width: 0; }
 .topbar-actions, .toolbar-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
 button { cursor: pointer; color: inherit; background: transparent; border: 0; border-radius: 6px; padding: 5px 7px; font-size: var(--lx-font-size-md); }
 button:hover { background: var(--file-tab); }
