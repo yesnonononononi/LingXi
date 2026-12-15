@@ -10,6 +10,7 @@ import com.summit.dp.execution.ExecutionRepositoryTestFactory;
 import com.summit.dp.execution.domain.model.Execution;
 import com.summit.dp.execution.domain.repository.ExecutionRepository;
 import com.summit.dp.execution.domain.repository.ExecutionResumeTaskRepository;
+import com.summit.dp.session.application.service.InterruptionNotice;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.domain.model.SessionContext;
 import com.summit.dp.session.domain.repo.SessionContextRepository;
@@ -17,7 +18,6 @@ import com.summit.dp.session.infrastructure.context.LocalSessionContextFileStore
 import com.summit.dp.session.infrastructure.context.LocalSessionContextInflightStore;
 import com.summit.dp.shared.concurrent.ManagedAsyncExecutor;
 import com.summit.dp.workflow.infrastructure.config.JsonConfig;
-import com.summit.dp.workflow.infrastructure.lifecycle.ContextRecoveringFailureObserver;
 import com.summit.dp.workflow.infrastructure.lifecycle.startup.ExecutionStartupReaper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -94,7 +94,7 @@ class InflightContextRecoveryServiceTest {
         assertEquals("q1", restored.get(0).text());
         assertEquals("ok", restored.get(2).text());
         UserMessageEntity notice = assertInstanceOf(UserMessageEntity.class, restored.get(3));
-        assertEquals(ContextRecoveringFailureObserver.INTERRUPTION_NOTE, notice.text());
+        assertEquals(InterruptionNotice.TEXT, notice.text());
         assertTrue(notice.hasCompactionMarker());
         assertFalse(notice.authoredByUser());
 

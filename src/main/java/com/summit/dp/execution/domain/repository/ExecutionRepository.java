@@ -73,9 +73,7 @@ public interface ExecutionRepository extends RepositoryTemplate<Execution, Long>
     int markOrphanRunsFailed();
 
     /** 查询仍处于 CREATED / RUNNING 的孤儿执行摘要（仅含 id 与 sessionId，按 id 升序）。 */
-    default List<Execution> findOrphanRuns() {
-        return List.of();
-    }
+    List<Execution> findOrphanRuns();
 
     /**
      * 「仍活跃」执行所属的会话 id 集合（去重）：状态为 CREATED / RUNNING / SUSPENDED。

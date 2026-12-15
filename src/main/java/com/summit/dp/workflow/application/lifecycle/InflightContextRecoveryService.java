@@ -3,9 +3,9 @@ package com.summit.dp.workflow.application.lifecycle;
 import com.summit.core.conversation.message.Message;
 import com.summit.dp.execution.domain.model.Execution;
 import com.summit.dp.session.application.port.SessionContextInflightStore;
+import com.summit.dp.session.application.service.InterruptionNotice;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.application.service.ToolCallPairing;
-import com.summit.dp.workflow.infrastructure.lifecycle.ContextRecoveringFailureObserver;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -14,7 +14,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 /**
  * 进程崩溃重启后的运行中上下文合入服务：把本次被收尸的孤儿执行遗留的
@@ -22,7 +21,11 @@ import java.util.Optional;
  *
  * <p><b>为什么只合入本次孤儿执行</b>：磁盘上可能遗留未清理的旧文件，
  * 若不以数据库内仍处于 {@code CREATED/RUNNING} 的孤儿为权威，可能把更早之前的旧上下文
- * 倒灌覆盖掉已提交的新上下文。</p>
+ * 倒灌覆盖掉已提交的新上下文。同一会话多个孤儿时取 id 最大的那条（执行 id 单调递增，最大即最后一次）。</p>
+ *
+ * <p><b>WAL 的清理责任只有两处</b>：合入成功交给 {@link ModelContextService}（权威上下文提交后
+ * 清掉该会话全部运行中 WAL）；没有可用内容则在启动期就地弃掉 —— 此刻该会话没有活着的执行，
+ * 盘上所有 WAL 都已是死数据。</p>
  */
 @Slf4j
 @Service
@@ -66,24 +69,19 @@ public class InflightContextRecoveryService {
     }
 
     private boolean recoverOne(long sessionId, String executionId) {
-        Optional<List<Message>> raw = inflightStore.readTolerant(sessionId, executionId);
-        if (raw.isEmpty()) {
-            inflightStore.delete(sessionId, executionId);
-            return false;
-        }
-        List<Message> usable = ToolCallPairing.trimmedToPairing(raw.get());
+        List<Message> usable = inflightStore.readTolerant(sessionId, executionId)
+                .map(ToolCallPairing::trimmedToPairing)
+                .orElse(List.of());
         if (usable.isEmpty()) {
-            inflightStore.delete(sessionId, executionId);
+            inflightStore.deleteAllForSession(sessionId);
             return false;
         }
         List<Message> recovered = new ArrayList<>(usable);
         Message tail = recovered.get(recovered.size() - 1);
-        if (!ContextRecoveringFailureObserver.INTERRUPTION_NOTE.equals(tail.text())) {
-            recovered.add(ContextRecoveringFailureObserver.interruptionNotice());
+        if (!InterruptionNotice.TEXT.equals(tail.text())) {
+            recovered.add(InterruptionNotice.notice());
         }
         modelContextService.replace(sessionId, recovered);
-        // 即使单测里传入的 ModelContextService 未装配 inflightStore，也确保本条 WAL 不留残余。
-        inflightStore.delete(sessionId, executionId);
         log.info("崩溃运行上下文已合入模型上下文: sessionId={}, executionId={}, messageCount={}",
                 sessionId, executionId, recovered.size());
         return true;

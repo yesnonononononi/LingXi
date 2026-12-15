@@ -65,9 +65,8 @@ class ContextInflightWalInterceptorTest {
         assertSame(InterceptorResult.NONE, interceptor.onLoopEnd(loopContext));
         verify(store).rewrite(11L, "3001", compacted);
 
-        // 终态 onRunEnd：只清内存游标，不删除磁盘 WAL
+        // 终态 onRunEnd：只清内存游标，不碰磁盘 WAL（清理归权威上下文提交后的 ModelContextService）。
         interceptor.onRunEnd(execution);
-        verify(store, never()).delete(anyLong(), anyString());
         verify(store, never()).deleteAllForSession(anyLong());
     }
 

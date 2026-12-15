@@ -89,9 +89,7 @@ public class ContextInflightWalInterceptor implements LoopInterceptor {
 
     @Override
     public InterceptorResult onRunEnd(Execution execution) {
-        if (execution != null && execution.getId() != null) {
-            cursors.remove(execution.getId());
-        }
+        cursors.remove(execution.getId());
         return InterceptorResult.NONE;
     }
 

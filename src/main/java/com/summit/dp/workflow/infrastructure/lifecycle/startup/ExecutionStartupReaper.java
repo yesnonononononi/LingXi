@@ -11,9 +11,9 @@ import com.summit.dp.shared.concurrent.ManagedAsyncExecutor;
 import com.summit.dp.workflow.application.lifecycle.ExecutionLifecycleProjection;
 import com.summit.dp.workflow.application.lifecycle.InflightContextRecoveryService;
 import com.summit.dp.workflow.application.lifecycle.ResumeDispatchPort;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationListener;
 import org.springframework.core.annotation.Order;
@@ -52,6 +52,7 @@ import java.util.concurrent.TimeUnit;
 @Slf4j
 @Component
 @Order(100)
+@RequiredArgsConstructor
 public class ExecutionStartupReaper implements ApplicationListener<ApplicationReadyEvent> {
 
     /** 遗留请求启动收口的批次上限；启动只处理有界的一批，避免拉全表。 */
@@ -89,37 +90,8 @@ public class ExecutionStartupReaper implements ApplicationListener<ApplicationRe
     private final ExecutionLifecycleProjection lifecycleProjection;
     /** 受管异步执行器：待收口项的消费必须跑在受管线程上，启动线程只负责提交。 */
     private final ManagedAsyncExecutor asyncExecutor;
-    /** 崩溃运行上下文合入服务；老单测构造入口可传 {@code null}。 */
+    /** 崩溃运行上下文合入服务：收尸后把本次孤儿的运行中 WAL 合入权威上下文。 */
     private final InflightContextRecoveryService inflightContextRecovery;
-
-    /** 兼容既有单测的 6 参构造器：不启用运行时 WAL 合入。 */
-    public ExecutionStartupReaper(ExecutionRepository executionRepository,
-                                  ExecutionResumeTaskRepository resumeTaskRepository,
-                                  ResumeDispatchPort resumeDispatch,
-                                  com.summit.core.runtime.loop.ExecutionRepository checkpointRepository,
-                                  ExecutionLifecycleProjection lifecycleProjection,
-                                  ManagedAsyncExecutor asyncExecutor) {
-        this(executionRepository, resumeTaskRepository, resumeDispatch, checkpointRepository,
-                lifecycleProjection, asyncExecutor, null);
-    }
-
-    /** 生产构造器：注入崩溃运行上下文合入服务。 */
-    @Autowired
-    public ExecutionStartupReaper(ExecutionRepository executionRepository,
-                                  ExecutionResumeTaskRepository resumeTaskRepository,
-                                  ResumeDispatchPort resumeDispatch,
-                                  com.summit.core.runtime.loop.ExecutionRepository checkpointRepository,
-                                  ExecutionLifecycleProjection lifecycleProjection,
-                                  ManagedAsyncExecutor asyncExecutor,
-                                  InflightContextRecoveryService inflightContextRecovery) {
-        this.executionRepository = executionRepository;
-        this.resumeTaskRepository = resumeTaskRepository;
-        this.resumeDispatch = resumeDispatch;
-        this.checkpointRepository = checkpointRepository;
-        this.lifecycleProjection = lifecycleProjection;
-        this.asyncExecutor = asyncExecutor;
-        this.inflightContextRecovery = inflightContextRecovery;
-    }
 
     @Override
     public void onApplicationEvent(@NonNull ApplicationReadyEvent event) {
@@ -128,12 +100,12 @@ public class ExecutionStartupReaper implements ApplicationListener<ApplicationRe
         List<ExecutionResumeTask> leftover = resumeTaskRepository.listUnfinished(UNFINISHED_BATCH);
         Map<Long, Execution> snapshots = readExecutionSummaries(leftover);
         // 孤儿运行必须在 markOrphanRunsFailed 之前采集：收口后这些行会变成 FAILED，分不清是哪次崩溃留下的。
-        List<Execution> orphans = inflightContextRecovery == null ? List.of() : executionRepository.findOrphanRuns();
+        List<Execution> orphans = executionRepository.findOrphanRuns();
 
         int reaped = executionRepository.markOrphanRunsFailed();
         log.info("execution 表遗留 CREATED/RUNNING 已收口为 FAILED，共 {} 行", reaped);
 
-        if (inflightContextRecovery != null && !orphans.isEmpty()) {
+        if (!orphans.isEmpty()) {
             int recovered = inflightContextRecovery.recover(orphans);
             if (recovered > 0) {
                 log.info("启动合入崩溃运行上下文，共 {} 个会话", recovered);

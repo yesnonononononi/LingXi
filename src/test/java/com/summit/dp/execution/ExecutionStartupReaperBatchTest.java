@@ -233,7 +233,8 @@ class ExecutionStartupReaperBatchTest {
         when(checkpoints.findById(any())).thenAnswer(invocation -> Optional.of(
                 terminalExecution(invocation.getArgument(0))));
         return new ExecutionStartupReaper(executions, resumeTasks,
-                mock(ResumeDispatchPort.class), checkpoints, projection, executor);
+                mock(ResumeDispatchPort.class), checkpoints, projection, executor,
+                mock(com.summit.dp.workflow.application.lifecycle.InflightContextRecoveryService.class));
     }
 
     private static Execution terminalExecution(String executionId) {

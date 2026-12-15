@@ -82,7 +82,7 @@ public class LocalSessionContextInflightStore implements SessionContextInflightS
         if (!Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
             return false;
         }
-        if (deltaMessages == null || deltaMessages.isEmpty()) {
+        if (deltaMessages.isEmpty()) {
             return true;
         }
         try (BufferedWriter writer = openWriter(target, true)) {
@@ -138,37 +138,6 @@ public class LocalSessionContextInflightStore implements SessionContextInflightS
             return Optional.empty();
         }
         return messages.isEmpty() ? Optional.empty() : Optional.of(messages);
-    }
-
-    @Override
-    public void delete(long sessionId, String executionId) {
-        Path directory;
-        Path target;
-        try {
-            directory = sessionDirectory(sessionId);
-            target = inflightFile(directory, executionId);
-        } catch (RuntimeException illegal) {
-            return;
-        }
-        try {
-            Files.deleteIfExists(target);
-            if (Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
-                String tempPrefix = PREFIX + executionId + "-";
-                try (Stream<Path> entries = Files.list(directory)) {
-                    for (Path entry : entries.toList()) {
-                        String name = entry.getFileName().toString();
-                        if (Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)
-                                && name.startsWith(tempPrefix) && name.endsWith(TEMP_SUFFIX)) {
-                            Files.deleteIfExists(entry);
-                        }
-                    }
-                }
-                deleteDirectoryIfEmpty(directory);
-            }
-        } catch (IOException | RuntimeException failure) {
-            log.warn("删除运行中上下文 WAL 失败，留待后续清理: sessionId={}, executionId={}, error={}",
-                    sessionId, executionId, failure.toString());
-        }
     }
 
     @Override
@@ -228,9 +197,10 @@ public class LocalSessionContextInflightStore implements SessionContextInflightS
         return null;
     }
 
+    /** 重写会覆盖同名基线文件，所以原子改名要显式带上 {@code REPLACE_EXISTING}。 */
     private void publish(Path temp, Path target) throws IOException {
         try {
-            Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE);
+            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (AtomicMoveNotSupportedException unsupported) {
             Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
         }

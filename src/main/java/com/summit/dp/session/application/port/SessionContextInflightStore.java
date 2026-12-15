@@ -46,15 +46,10 @@ public interface SessionContextInflightStore {
     Optional<List<Message>> readTolerant(long sessionId, String executionId);
 
     /**
-     * 删除指定执行的运行中 WAL 及其残留临时文件。
-     *
-     * @param sessionId   会话标识
-     * @param executionId 执行标识
-     */
-    void delete(long sessionId, String executionId);
-
-    /**
      * 删除指定会话下所有运行中 WAL 及残留临时文件（不影响已提交的正式上下文正文）。
+     *
+     * <p>粒度只能是会话：权威上下文一旦替换、或启动期确认该会话已无孤儿可恢复，
+     * 该会话下的全部运行中 WAL 就都是过期数据。</p>
      *
      * @param sessionId 会话标识
      */

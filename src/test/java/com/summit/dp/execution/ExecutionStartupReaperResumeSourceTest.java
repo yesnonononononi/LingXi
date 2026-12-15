@@ -208,7 +208,8 @@ class ExecutionStartupReaperResumeSourceTest {
                         // 待收口补偿与本类无关：只接住任务，不执行。
                         return true;
                     }
-                });
+                },
+                mock(com.summit.dp.workflow.application.lifecycle.InflightContextRecoveryService.class));
     }
 
     private long insertExecution(long status, long generation) {
