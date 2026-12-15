@@ -11,7 +11,7 @@ import {TurnStreamReducer} from '../src/views/chat/turnStreamReducer';
 import {useChatHistory} from '../src/views/chat/useChatHistory';
 import {useChatSessionList} from '../src/views/chat/useChatSessionList';
 import {useChatSubSession} from '../src/views/chat/useChatSubSession';
-import type {ChatMessage, ChatSession, SessionMessageVO, ToolCallVO} from '../src/types/chat';
+import type {ChatMessage, ChatSession, ToolCallVO} from '../src/types/chat';
 import type {BlockStatus, TurnViewVO} from '../src/types/block';
 import type {AgentEvent} from '../src/types/Event';
 import {draftSessionStubs} from './helpers/draftSessionStubs';
@@ -32,11 +32,8 @@ const view = (sessionId = SESSION_ID, status: BlockStatus = 'PROMISED'): TurnVie
     arguments: JSON.stringify({ title: '参数中的标题', text: '参数不能替代权威计划' }),
   }],
 });
-const records = (card = plan()): SessionMessageVO[] => [{
-  id: '2108854746151567361', turnId: TURN_ID, type: 'TOOL', toolCallId: CALL_ID, toolCall: card,
-}];
 const page = (sessionId = SESSION_ID, card = plan()) => ({
-  records: records(card), messages: [], turns: {}, turnViews: { [TURN_ID]: view(sessionId) },
+  promptCards: [card], messages: [], turns: {}, turnViews: { [TURN_ID]: view(sessionId) },
   hasMore: false, nextCursor: null,
 });
 const session = (messages: ChatMessage[] = []): ChatSession => ({

@@ -73,7 +73,7 @@ axios.defaults.adapter = (async (config: any) => {
     return ok({ text: '', images: [] });
   }
   if (url.includes('/tree')) return ok({ rootSessionId: SID, sessions: [{ id: SID, name: '新对话', runStatus: 'IDLE', lastOutcome: null, createTime: null, updateTime: null, workspaceId: null }] });
-  if (url.includes('/messages')) return ok({ records: [], turns: {}, nextCursor: null, hasMore: false });
+  if (url.includes('/messages')) return ok({ promptCards: [], turns: {}, nextCursor: null, hasMore: false });
   return ok({ records: [], total: 0 });
 }) as any;
 

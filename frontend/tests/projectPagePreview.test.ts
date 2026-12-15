@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {EventEmitter} from 'node:events';
+import {nextTick, ref} from 'vue';
 import {useProjectPagePreview, validateProjectPageUrl} from '../src/composables/useProjectPagePreview';
+import {useUnifiedPreviewTabs} from '../src/composables/useUnifiedPreviewTabs';
+import {openPluginTab, resetPluginTabs} from '../src/plugins/pluginPreviewTabs';
 import {t as translate} from '../src/i18n';
 import type {ProjectPageState, ProjectPageTab} from '../src/types/projectPagePreview';
 
@@ -250,9 +253,8 @@ test('标签切换保留实例，导航与刷新复用历史，关闭仅释放�
   assert.equal(h.invoke('navigate', {tabId: second, url: ADDRESS}).ok, false);
   h.invoke('close-tab', {tabId: first});
   assert.equal(firstView.webContents.destroyed, true);
-  assert.equal(h.getState().tabs.length, 1);
-  assert.notEqual(h.getState().activeTabId, first);
-  assert.equal(h.getState().tabs[0]!.url, '');
+  assert.equal(h.getState().tabs.length, 0);
+  assert.equal(h.getState().activeTabId, '');
 });
 
 test('新窗口链接创建前台或后台标签，保留来源、表单数据与原标签', t => {
@@ -1634,4 +1636,81 @@ test('browser_query 默认精简输出并包含滚动位置，includeDetails 开
   assert.equal(waitRes.ok, true);
   assert.equal(observeCalls, 2);
   assert.equal(waitRes.url, 'https://example.com/done');
+});
+
+test('端到端协同：主进程与统一标签页组合删除空白页、复建及关闭最后标签同步清空', async t => {
+  const h = createHarness(); t.after(() => h.registration.close());
+  installBridge(t, h.bridge);
+  resetPluginTabs();
+  const preview = useProjectPagePreview();
+  t.after(() => {
+    resetPluginTabs();
+    preview.close();
+  });
+
+  const host = useUnifiedPreviewTabs({
+    fileTabs: ref([]),
+    activeFileId: ref(''),
+    filePreviewOpen: ref(false),
+    openFilePreview: () => undefined,
+    closeFileTab: () => undefined,
+    pagePreview: preview,
+    t: key => key,
+  });
+
+  openPluginTab('lingxi-terminal', {id: 'shell', title: '终端'});
+  await nextTick();
+  host.createNewTab();
+  await delay(0);
+  await nextTick();
+
+  const firstPageId = preview.activeTabId.value;
+  assert.ok(firstPageId);
+  assert.deepEqual(
+    host.unifiedTabs.value.map(tab => tab.key),
+    ['plugin:lingxi-terminal:shell', `page:${firstPageId}`],
+  );
+  assert.equal(host.activeTabKey.value, `page:${firstPageId}`);
+
+  const blankTab = host.unifiedTabs.value.find(tab => tab.key === `page:${firstPageId}`);
+  assert.ok(blankTab);
+  host.closeUnifiedTab(blankTab);
+  await delay(0);
+  await nextTick();
+
+  assert.equal(h.getState().tabs.length, 0);
+  assert.equal(preview.tabs.value.length, 0);
+  assert.deepEqual(host.unifiedTabs.value.map(tab => tab.key), ['plugin:lingxi-terminal:shell']);
+  assert.equal(host.activeTabKey.value, 'plugin:lingxi-terminal:shell');
+
+  host.createNewTab();
+  await delay(0);
+  await nextTick();
+
+  const secondPageId = preview.activeTabId.value;
+  assert.ok(secondPageId);
+  assert.notEqual(secondPageId, firstPageId);
+  assert.equal(h.getState().tabs.length, 1);
+  assert.deepEqual(
+    host.unifiedTabs.value.map(tab => tab.key),
+    ['plugin:lingxi-terminal:shell', `page:${secondPageId}`],
+  );
+  assert.equal(host.activeTabKey.value, `page:${secondPageId}`);
+
+  const terminalTab = host.unifiedTabs.value.find(tab => tab.key === 'plugin:lingxi-terminal:shell');
+  assert.ok(terminalTab);
+  host.closeUnifiedTab(terminalTab);
+  await nextTick();
+
+  const lastBlankTab = host.unifiedTabs.value.find(tab => tab.key === `page:${secondPageId}`);
+  assert.ok(lastBlankTab);
+  host.closeUnifiedTab(lastBlankTab);
+  await delay(0);
+  await nextTick();
+
+  assert.equal(host.previewPanelOpen.value, false);
+  assert.equal(preview.open.value, false);
+  assert.deepEqual(preview.tabs.value, []);
+  assert.equal(preview.activeTabId.value, '');
+  assert.equal(host.activeTabKey.value, '');
 });

@@ -1,0 +1,51 @@
+/**
+ * 桌面端已知后端读取与切换的共用辅助。
+ *
+ * <p>「设置 → 远程接入」与左上角「应用 → 切换后端」菜单走同一条切换链路：
+ * 写目标地址、清掉内存里的旧凭证缓存、通过主进程重载主窗口，避免两处各写一套后漂移。</p>
+ */
+import {getApiBaseUrl, isDesktopApp, setApiBaseUrl} from './apiConfig';
+import {resetApiToken} from './apiToken';
+import {reloadPage, type RemoteBackendEntry} from './platform';
+
+function normalizeBaseUrl(url: string): string {
+  return url.trim().replace(/\/+$/, '');
+}
+
+/** 读取主进程记录的已知后端列表；非桌面端或读取失败时返回空数组。 */
+export async function listRemoteBackends(): Promise<RemoteBackendEntry[]> {
+  if (!isDesktopApp()) {
+    return [];
+  }
+  const api = window.electronAPI;
+  if (!api?.listRemoteBackends) {
+    return [];
+  }
+  try {
+    return await api.listRemoteBackends();
+  } catch {
+    // 读不到就当作「一台都没记」：接入入口仍然可用，用户不会被卡在空列表上。
+    return [];
+  }
+}
+
+/** 判断某条后端记录是否为当前正在使用的后端。 */
+export function isCurrentBackend(
+  entry: Pick<RemoteBackendEntry, 'baseUrl'>,
+  currentBaseUrl = getApiBaseUrl(),
+): boolean {
+  return normalizeBaseUrl(entry.baseUrl) === normalizeBaseUrl(currentBaseUrl);
+}
+
+/**
+ * 切换当前连接的后端地址并重载页面。
+ *
+ * <p>重载必须走 {@code platform.reloadPage()}，与「视图 → 重载页面」同一条链路：
+ * 渲染层直接 {@code location.reload()} 会被主窗口的 {@code will-navigate} 防拖放门禁拦掉，
+ * 页面不会真的重载，切了后端等于没切。</p>
+ */
+export function switchRemoteBackend(baseUrl: string): void {
+  setApiBaseUrl(baseUrl);
+  resetApiToken();
+  void reloadPage();
+}

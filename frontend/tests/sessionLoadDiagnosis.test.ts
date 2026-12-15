@@ -94,9 +94,8 @@ async function reconcilePages(messages: ChatMessage[]): Promise<ChatMessage[]> {
   const originalMessages = chatApi.fetchSessionMessages;
   chatApi.fetchSessionTree = async () => ({ ok: true, data: { rootSessionId: SESSION_ID, root: { id: SESSION_ID, runStatus: 'RUNNING' }, subSessions: [] } });
   chatApi.fetchSessionMessages = async (_id, cursor) => {
-    const pageRecords = cursor ? records.slice(0, -100) : records.slice(-100);
     // 同一轮横跨两页：两页都下发该轮的视图（版本不同 → 按版本取新）
-    return { ok: true, data: { records: pageRecords, messages: [], turns: {}, turnViews: views, hasMore: !cursor, nextCursor: cursor ? null : String(records.at(-100)!.id) } };
+    return { ok: true, data: { promptCards: [], messages: [], turns: {}, turnViews: views, hasMore: !cursor, nextCursor: cursor ? null : String(records.at(-100)!.id) } };
   };
   try {
     const history = useChatHistory({ currentActiveSession: computed(() => sessions.value[0]), localSessions: sessions, messagesContainerRef: ref(null), scheduleTimeout: () => 0 });
@@ -280,7 +279,7 @@ test('诊断：往前翻页时同一轮仍只有一个助手气泡，且补齐�
   chatApi.fetchSessionMessages = async () => ({
     ok: true,
     data: {
-      records: [],
+      promptCards: [],
       messages: [],
       turns: {},
       turnViews: { [TURN_ID]: createTurnView(TURN_ID, 5) },

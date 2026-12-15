@@ -61,7 +61,8 @@ import java.util.Map;
                 description = "Image path: a relative path resolves against the workspace root. A path outside the workspace is rejected unless the session runs with full access"))
         },
         required = {"path"}),
-    concurrentPolicy = ConcurrentPolicy.READ_ONLY,
+    concurrentPolicy = ConcurrentPolicy.CONCURRENT,
+    hasSideEffects = false,
     maxOutput = 400,
     timeout = 20_000L)
 public class ReadImageToolExecutor implements PathFileToolExecutor {

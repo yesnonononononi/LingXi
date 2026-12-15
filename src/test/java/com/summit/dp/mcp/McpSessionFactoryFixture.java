@@ -59,7 +59,9 @@ final class McpSessionFactoryFixture {
             ToolDefinition<ToolExecutor> definition = ToolDefinition.<ToolExecutor>builder()
                     .maxOutput(1000).timeout(6L).executor(mock(ToolExecutor.class))
                     .id(prefix + remote).name(prefix + remote).description(prefix + remote)
-                    .parametersJsonSchema("{\"type\":\"object\"}").concurrentPolicy(ConcurrentPolicy.READ_ONLY)
+                    .parametersJsonSchema("{\"type\":\"object\"}")
+                    .concurrentPolicy(ConcurrentPolicy.CONCURRENT)
+                    .hasSideEffects(false)
                     .build();
             tools.add(definition);
         }

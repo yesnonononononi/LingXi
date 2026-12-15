@@ -368,7 +368,7 @@ test('重发期间历史翻页已返回但还在等待动画，旧页不能补�
   current.value.hasMoreMessages = true;
   current.value.nextMessageCursor = '100';
   t.mock.method(chatApi, 'fetchSessionMessages', async () => ({ ok: true as const, data: {
-    records: [], turns: {}, turnViews: { '101': { sessionId: '500', turnId: '101', status: 'COMPLETED',
+    promptCards: [], turns: {}, turnViews: { '101': { sessionId: '500', turnId: '101', status: 'COMPLETED',
       viewVersion: '3', userMessage: '已经作废的旧问题', blocks: [] } }, hasMore: false, nextCursor: null,
   } }));
   let release!: () => void;

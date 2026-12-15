@@ -143,7 +143,7 @@ export function useChatHistory(options: ChatHistoryOptions) {
         }
         collectedTurns = mergeTurns(collectedTurns, msgRes.data.turns);
         collectedTurnViews = mergeTurnViews(collectedTurnViews, msgRes.data.turnViews);
-        collectedCards.push(...msgRes.data.records.flatMap(record => record.toolCall ? [record.toolCall] : []));
+        collectedCards.push(...(msgRes.data.promptCards ?? []));
 
         hasMore = msgRes.data.hasMore;
         if (!msgRes.data.hasMore || !msgRes.data.nextCursor) break;
@@ -207,7 +207,7 @@ export function useChatHistory(options: ChatHistoryOptions) {
       for (const view of Object.values(pageResultRes.data.turnViews ?? {})) {
         if (view) upsertTurnViewIntoMessages(session.messages, view);
       }
-      attachPromptCards(session.messages, pageResultRes.data.records.flatMap(record => record.toolCall ? [record.toolCall] : []));
+      attachPromptCards(session.messages, pageResultRes.data.promptCards ?? []);
       // 失败轮：后端在 session_message 里没有 assistant 行，但 turns 里有 FAILED 状态 —— 补合成气泡。
       session.messages = synthesizeFailedTurnBubbles(session.messages, session.turns);
       await nextTick();

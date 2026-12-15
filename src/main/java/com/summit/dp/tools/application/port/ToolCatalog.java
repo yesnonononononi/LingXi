@@ -213,7 +213,7 @@ public interface ToolCatalog {
      *
      * <p>只读档位只需「剔除写工具」，而不是把工具集替换成一份手写清单——后者会连同
      * {@link #CREATE_PLAN}、{@code require_choice} 这类无写副作用的工具一起丢掉。
-     * 判定依据是工具自身的 {@code ConcurrentPolicy.READ_ONLY}，与注册表保持同源。</p>
+     * 判定依据是工具自身的 {@code ToolDefinition#readOnly()}（{@code hasSideEffects = false}），与注册表保持同源。</p>
      */
     Set<String> readOnlyNames();
 

@@ -45,7 +45,8 @@ import org.springframework.stereotype.Component;
         },
         required = {"checklistId"},
         additionalProperties = OptionalBoolean.FALSE),
-    concurrentPolicy = ConcurrentPolicy.READ_ONLY,
+    concurrentPolicy = ConcurrentPolicy.CONCURRENT,
+    hasSideEffects = false,
     maxOutput = 64_000,
     timeout = 5_000L)
 public class GetChecklistTool implements ToolExecutor {

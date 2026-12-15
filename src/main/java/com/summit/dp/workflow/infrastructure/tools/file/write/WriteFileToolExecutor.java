@@ -54,7 +54,8 @@ import java.nio.file.Path;
                                 description = "The full text to write, or the fragment to prepend/append. An explicit empty string is allowed for CREATE (empty file) and OVERRIDE (truncate); PREPEND and APPEND require non-empty content."))
                 },
                 required = {"type", "path", "content"}),
-        concurrentPolicy = ConcurrentPolicy.SERIAL_MUTATION,
+        concurrentPolicy = ConcurrentPolicy.SERIAL,
+        hasSideEffects = true,
         maxOutput = 200,
         timeout = 30_000L)
 public class WriteFileToolExecutor implements PathFileToolExecutor {

@@ -89,7 +89,8 @@ import java.util.List;
           "additionalProperties": false
         }
         """,
-    concurrentPolicy = ConcurrentPolicy.ISOLATED_MUTATION,
+    concurrentPolicy = ConcurrentPolicy.CONCURRENT,
+    hasSideEffects = true,
     maxOutput = 4_000,
     timeout = 5_000L)
 public class ModifyChecklistTool implements ToolExecutor {

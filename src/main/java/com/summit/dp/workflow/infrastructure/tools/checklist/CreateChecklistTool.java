@@ -51,7 +51,8 @@ import org.springframework.stereotype.Component;
         },
         required = {"title", "steps"},
         additionalProperties = OptionalBoolean.FALSE),
-    concurrentPolicy = ConcurrentPolicy.ISOLATED_MUTATION,
+    concurrentPolicy = ConcurrentPolicy.CONCURRENT,
+    hasSideEffects = true,
     maxOutput = 4_000,
     timeout = 5_000L)
 public class CreateChecklistTool implements ToolExecutor {

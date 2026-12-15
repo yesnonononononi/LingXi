@@ -37,7 +37,8 @@ import org.springframework.stereotype.Component;
                 arrayValue = @ArrayValue(itemType = ScalarType.STRING)))
         },
         required = {"question"}),
-    concurrentPolicy = ConcurrentPolicy.READ_ONLY,
+    concurrentPolicy = ConcurrentPolicy.SERIAL,
+    hasSideEffects = false,
     maxOutput = 1_000,
     timeout = 30_000L)
 public class RequireChoiceToolExecutor implements ToolExecutor {

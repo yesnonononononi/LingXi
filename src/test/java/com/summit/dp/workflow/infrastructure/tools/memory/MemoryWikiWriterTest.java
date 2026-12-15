@@ -175,7 +175,8 @@ class MemoryWikiWriterTest {
         MemoryWikiWriter writer = writer(provider);
         ToolDefinition<MemoryWikiWriter> definition = AnnotatedToolTestDefinitions.create(MemoryWikiWriter.class, writer);
         assertEquals(ToolCatalog.WRITE_WIKI, definition.name());
-        assertEquals(ConcurrentPolicy.SERIAL_MUTATION, definition.concurrentPolicy());
+        assertEquals(ConcurrentPolicy.SERIAL, definition.concurrentPolicy());
+        assertTrue(definition.hasSideEffects());
         JsonNode schema = mapper.readTree(definition.parametersJsonSchema());
         assertEquals("string", schema.path("properties").path("wikiName").path("type").asText());
         assertEquals("string", schema.path("properties").path("content").path("type").asText());

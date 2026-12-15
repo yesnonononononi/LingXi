@@ -49,7 +49,8 @@ import java.util.Map;
                 description = "File path: a relative path resolves against the workspace root. A path outside the workspace is rejected unless the session runs with full access"))
         },
         required = {"path"}),
-    concurrentPolicy = ConcurrentPolicy.SERIAL_MUTATION,
+    concurrentPolicy = ConcurrentPolicy.SERIAL,
+    hasSideEffects = true,
     maxOutput = 200,
     timeout = 30_000L)
 public class DeleteFileToolExecutor implements PathFileToolExecutor {

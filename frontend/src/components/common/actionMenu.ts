@@ -10,6 +10,8 @@ export interface ActionMenuItem {
   /** 悬停/读屏补充说明，写清这一步会改动什么。 */
   readonly hint?: string;
   readonly disabled?: boolean;
+  /** 单选/勾选态：用于「切换后端」等需要标出当前生效项的菜单条目。 */
+  readonly checked?: boolean;
   /**
    * 在该项之前画一条分隔线。
    *
@@ -17,5 +19,7 @@ export interface ActionMenuItem {
    * 否则上下键会停在一个按不动的元素上。</p>
    */
   readonly separatorBefore?: boolean;
-  readonly onSelect: () => void | Promise<void>;
+  /** 一级子菜单条目；存在时该项作为子菜单触发器，不再直接触发 onSelect。 */
+  readonly children?: readonly ActionMenuItem[];
+  readonly onSelect?: () => void | Promise<void>;
 }

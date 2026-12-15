@@ -56,7 +56,9 @@ class ChecklistToolSchemaTest {
         assertTrue(schema.path("properties").isMissingNode() || schema.path("properties").isEmpty());
         assertFalse(schema.path("additionalProperties").asBoolean(true));
         assertTrue(resolveRequiredFields(schema).isEmpty());
-        assertEquals(ConcurrentPolicy.READ_ONLY, definition(GetCurrentChecklistTool.class).concurrentPolicy());
+        assertEquals(ConcurrentPolicy.CONCURRENT, definition(GetCurrentChecklistTool.class).concurrentPolicy());
+        assertFalse(definition(GetCurrentChecklistTool.class).hasSideEffects());
+        assertTrue(definition(GetCurrentChecklistTool.class).readOnly());
     }
 
     @Test
@@ -155,7 +157,9 @@ class ChecklistToolSchemaTest {
         assertTrue(schema.path("properties").path("sessionId").isMissingNode(),
                 "会话归属只能来自执行上下文，模型不能指定");
         assertFalse(schema.path("additionalProperties").asBoolean(true));
-        assertEquals(ConcurrentPolicy.READ_ONLY, definition(GetChecklistTool.class).concurrentPolicy());
+        assertEquals(ConcurrentPolicy.CONCURRENT, definition(GetChecklistTool.class).concurrentPolicy());
+        assertFalse(definition(GetChecklistTool.class).hasSideEffects());
+        assertTrue(definition(GetChecklistTool.class).readOnly());
     }
 
     private JsonNode buildSchema(Class<? extends ToolExecutor> type) throws Exception {

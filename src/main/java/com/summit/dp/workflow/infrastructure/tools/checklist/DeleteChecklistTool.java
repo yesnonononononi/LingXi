@@ -50,7 +50,8 @@ import org.springframework.stereotype.Component;
         },
         required = {"checklistId"},
         additionalProperties = OptionalBoolean.FALSE),
-    concurrentPolicy = ConcurrentPolicy.ISOLATED_MUTATION,
+    concurrentPolicy = ConcurrentPolicy.CONCURRENT,
+    hasSideEffects = true,
     maxOutput = 2_000,
     timeout = 5_000L)
 public class DeleteChecklistTool implements ToolExecutor {

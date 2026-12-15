@@ -107,7 +107,7 @@ export function useProjectPagePreview(): ProjectPagePreviewApi {
   });
 
   const applyState = (state: ProjectPageState): void => {
-    if (!open.value || state.generation !== generation.value || state.revision <= revision) return;
+    if (!sessionAlive || state.generation !== generation.value || state.revision <= revision) return;
     for (const tab of state.tabs) {
       const previous = tabs.value.find(item => item.id === tab.id);
       // 导航只更新未编辑的输入，后台标签也各自保留草稿。

@@ -50,17 +50,14 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
   const previewPanelOpen = ref(false);
   const panelMounted = ref(false);
 
+  const showPreviewPanel = (): void => {
+    panelMounted.value = true;
+    previewPanelOpen.value = true;
+  };
+
   let newTabSeq = 0;
   let pendingReplaceNewKey = '';
   let pendingPageUrl = '';
-  /**
-   * 被插件标签顶掉的空白浏览页。
-   *
-   * <p>这类页面**不能关**：主进程关掉最后一个标签会立刻补建一个空白页，新页把激活抢回去，
-   * 表现就是「点了卡片没跳过去、还在闪」。所以只把它的键从标签序里换掉，标签条上不可见，
-   * 等下一次「新建标签页」再把它接回来复用（否则每开一张画布就漏一个隐藏 webContents）。</p>
-   */
-  const displacedBlankPages = new Set<string>();
 
   const ensureInOrder = (key: string, replaceKey?: string): void => {
     if (replaceKey) {
@@ -142,15 +139,10 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
         }
       }
 
-      for (const id of ids) {
-        // 被插件标签顶掉的空白页不回到标签条（它还在主进程里活着，等着被「新建标签页」复用）
-        if (displacedBlankPages.has(id)) continue;
-        ensureInOrder(`page:${id}`);
-      }
-      for (const id of [...displacedBlankPages]) {
-        if (!idSet.has(id)) displacedBlankPages.delete(id);
-      }
       tabOrder.value = tabOrder.value.filter(key => !key.startsWith('page:') || idSet.has(key.slice(5)));
+      if (activeTabKey.value.startsWith('page:') && !idSet.has(activeTabKey.value.slice(5))) {
+        activeTabKey.value = tabOrder.value[0] ?? '';
+      }
 
       if (isInitialSync && ids.length > 0) {
         const activeId = pagePreview.activeTabId.value;
@@ -268,21 +260,7 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
     return result;
   });
 
-  const showPreviewPanel = (): void => {
-    panelMounted.value = true;
-    previewPanelOpen.value = true;
-  };
-
   const createNewTab = (): void => {
-    // 之前被插件标签顶掉的空白页还在主进程里活着：接回来复用，别再建一个（否则每开一张画布漏一个隐藏页）
-    for (const displacedId of displacedBlankPages) {
-      if (!pagePreview.tabs.value.some(tab => tab.id === displacedId)) continue;
-      displacedBlankPages.delete(displacedId);
-      const key = `page:${displacedId}`;
-      ensureInOrder(key);
-      activateTab(key);
-      return;
-    }
     if (typeof window !== 'undefined' && typeof window.electronAPI?.projectPage?.command === 'function') {
       openPageFromNewTab('');
       return;
@@ -329,8 +307,7 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
       const replacedId = target.slice(4);
       newTabs.value = newTabs.value.filter(tab => tab.id !== replacedId);
     } else if (target.startsWith('page:')) {
-      // 浏览页实体留在主进程：关掉最后一个标签它会立刻补建一个，反过来把激活抢回去（表现为「没跳过去 + 闪」）
-      displacedBlankPages.add(target.slice(5));
+      pagePreview.closeTab(target.slice(5));
     }
     ensureInOrder(key, target || undefined);
     activateTab(key);
@@ -386,11 +363,16 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
   const openPageFromNewTab = (replaceNewTabId: string, url?: string): void => {
     pendingReplaceNewKey = replaceNewTabId ? `new:${replaceNewTabId}` : '';
     pendingPageUrl = url ?? '';
-    if (!pagePreview.open.value || pagePreview.tabs.value.length === 0) {
+    if (!pagePreview.open.value) {
+      const hadTabs = pagePreview.tabs.value.length > 0;
       pagePreview.open.value = true;
-      if (url && pagePreview.tabs.value.length > 0) {
-        pendingPageUrl = '';
-        pagePreview.openAddress(url);
+      if (hadTabs) {
+        if (url) {
+          pendingPageUrl = '';
+          pagePreview.openAddress(url);
+        } else {
+          pagePreview.createTab();
+        }
       }
     } else {
       pagePreview.createTab();
@@ -430,6 +412,7 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
       activateTab(nextKey);
       return;
     }
+    activeTabKey.value = '';
     // 关掉最后一张标签就是「没东西可看了」：收起面板，不再补建空白新标签页
     if (tabOrder.value.length === 0) closePreviewPanel();
   };

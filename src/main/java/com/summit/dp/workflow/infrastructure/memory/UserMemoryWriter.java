@@ -40,7 +40,8 @@ import java.util.Locale;
                                 stringValue = @StringValue(enums = {"APPEND", "OVERRIDE"})))
                 },
                 required = {"content"}),
-        concurrentPolicy = ConcurrentPolicy.SERIAL_MUTATION,
+        concurrentPolicy = ConcurrentPolicy.SERIAL,
+        hasSideEffects = true,
         maxOutput = 2_000,
         // 含落盘后最多 1 次旁路精简（压缩模型单次超时 60s），30s 会在慢模型下把「已写成功」判成超时。
         timeout = 120_000L)

@@ -252,7 +252,7 @@ class ApprovalResumeSuccessMainChainSmokeTest {
                 .id(PLAN_TOOL).name(PLAN_TOOL).executor(planner).maxOutput(2048).timeout(10L)
                 .description("给出计划并等待用户确认")
                 .parametersJsonSchema("{\"type\":\"object\",\"properties\":{}}")
-                .concurrentPolicy(ConcurrentPolicy.SERIAL_MUTATION).build();
+                .concurrentPolicy(ConcurrentPolicy.SERIAL).hasSideEffects(false).build();
         ToolRegistry registry = new ToolRegistry(List.of(plan));
         return new ToolExecutionManager() {
             @Override

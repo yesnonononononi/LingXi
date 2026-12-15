@@ -84,7 +84,8 @@ import java.util.Map;
                 description = "PDF only: `text` (default) extracts paginated plain text; `images` renders pages as images that travel with this tool round (requires vision model)",
                 stringValue = @StringValue(enums = {"text", "images"})))
         }),
-    concurrentPolicy = ConcurrentPolicy.READ_ONLY,
+    concurrentPolicy = ConcurrentPolicy.CONCURRENT,
+    hasSideEffects = false,
     maxOutput = 3_000,
     timeout = 30_000L)
 public class ReadDocumentToolExecutor implements PathFileToolExecutor {

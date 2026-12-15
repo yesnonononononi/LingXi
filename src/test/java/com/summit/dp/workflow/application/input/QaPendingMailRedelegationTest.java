@@ -365,7 +365,7 @@ class QaPendingMailRedelegationTest {
             ToolDefinition<ToolExecutor> artifactDefinition = ToolDefinition.<ToolExecutor>builder()
                     .id(ARTIFACT_TOOL).name(ARTIFACT_TOOL).executor(artifactWriter).maxOutput(1024).timeout(10L)
                     .description("仅用于验证委派确实产生文件").parametersJsonSchema("{\"type\":\"object\",\"properties\":{}}")
-                    .concurrentPolicy(ConcurrentPolicy.SERIAL_MUTATION).build();
+                    .concurrentPolicy(ConcurrentPolicy.SERIAL).build();
             SendMailToAgentTool sender = new SendMailToAgentTool(json, emails,
                     mock(CommanderMailWakeService.class), mock(MailWakeMisuseDetector.class));
             ToolDefinition<SendMailToAgentTool> mailDefinition = AnnotatedToolTestDefinitions.create(SendMailToAgentTool.class, sender);

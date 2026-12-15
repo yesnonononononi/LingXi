@@ -2,6 +2,7 @@
 import {computed, nextTick, ref, watch} from 'vue';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
 import LxSkeleton from '../../../components/common/LxSkeleton.vue';
+import ProfileTab from './ProfileTab.vue';
 import {usePersonalizationTab} from './usePersonalizationTab';
 import {
   formatShortcutLabel,
@@ -27,13 +28,14 @@ const {
   entriesDisabled: memoryEntriesDisabled, tokensDisabled: memoryTokensDisabled,
   saveEntries: saveMemoryEntries, saveTokens: saveMemoryTokens,
 } = useMemoryCapacity();
-type PersonalizationSection = 'identity' | 'shortcuts' | 'memory';
+type PersonalizationSection = 'identity' | 'shortcuts' | 'memory' | 'profile';
 const activeSection = ref<PersonalizationSection>('identity');
 /** 分栏：标签就是这一屏的标题，字号不靠页内副标题堆。 */
 const tabs = computed<{ key: PersonalizationSection; label: string }[]>(() => [
   { key: 'identity', label: copy.value.tabIdentity },
   { key: 'shortcuts', label: copy.value.tabShortcuts },
   { key: 'memory', label: copy.value.tabMemory },
+  { key: 'profile', label: copy.value.tabProfile },
 ]);
 const tabBtn = 'rounded-lg px-2.5 py-1 text-xs transition cursor-pointer';
 
@@ -205,8 +207,8 @@ async function submit() {
           @click="activeSection = tab.key"
         >{{ tab.label }}</button>
       </div>
-      <!-- 保存只服务身份、风格、指令与快捷键；记忆容量是单字段即时保存 -->
-      <div v-if="activeSection !== 'memory'" class="flex shrink-0 items-center gap-3">
+      <!-- 保存只服务身份、风格、指令与快捷键；记忆容量与用户资料不走本表单提交 -->
+      <div v-if="activeSection === 'identity' || activeSection === 'shortcuts'" class="flex shrink-0 items-center gap-3">
         <button
           type="submit"
           form="personalization-form"
@@ -355,6 +357,15 @@ async function submit() {
           @change="saveMemoryTokens"
         />
       </div>
+    </section>
+
+    <!-- 用户资料：收敛到个性设置子分栏下，沿用 v-if 避免打开身份/快捷键时额外发统计请求 -->
+    <section
+      v-if="activeSection === 'profile'"
+      role="tabpanel"
+      data-testid="personalization-panel-profile"
+    >
+      <ProfileTab />
     </section>
   </div>
 </template>

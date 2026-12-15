@@ -94,7 +94,8 @@ test('浮层材质单一入口：已知浮层出口全部挂上 utility', () => 
     'components/chat/ProjectDropdown.vue': 1,
     'components/chat/SidebarWorkspaceTree.vue': 2,
     'components/chat/TokenUsagePopover.vue': 1,
-    'components/common/ActionMenu.vue': 1,
+    // 主面板 + 一级子菜单面板各自挂一次浮层材质
+    'components/common/ActionMenu.vue': 2,
     'components/common/ContextMenu.vue': 1,
     'components/common/LxSelect.vue': 2,
     'components/common/LxTooltip.vue': 1,

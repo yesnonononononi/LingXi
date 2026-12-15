@@ -32,7 +32,8 @@ import org.springframework.stereotype.Component;
         无需参数，会话归属取执行上下文；只读，不修改步骤，也不创建 create_plan 审批卡片。
         """,
     parameters = @ObjectValue(additionalProperties = OptionalBoolean.FALSE),
-    concurrentPolicy = ConcurrentPolicy.READ_ONLY,
+    concurrentPolicy = ConcurrentPolicy.CONCURRENT,
+    hasSideEffects = false,
     maxOutput = 64_000,
     timeout = 5_000L)
 public class GetCurrentChecklistTool implements ToolExecutor {

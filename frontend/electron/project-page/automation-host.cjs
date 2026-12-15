@@ -556,7 +556,6 @@ function createHost(ctx) {
       const index = ids.indexOf(tab.id);
       destroyTab(ctx, state, tab);
       if (state.activeTabId === tab.id) state.activeTabId = ids[index + 1] ?? ids[index - 1] ?? '';
-      if (!state.tabs.size) createTab(ctx, state);
       applyLayout(ctx, state);
       return publish(state);
     },

@@ -125,7 +125,8 @@ import java.util.Map;
           "additionalProperties": false
         }
         """,
-    concurrentPolicy = ConcurrentPolicy.ISOLATED_MUTATION,
+    concurrentPolicy = ConcurrentPolicy.CONCURRENT,
+    hasSideEffects = true,
     maxOutput = 3_000,
     timeout = 8_000L)
 public class CreateScheduledTaskTool implements ToolExecutor {

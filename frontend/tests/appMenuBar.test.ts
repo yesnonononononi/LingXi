@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
-import type {MenuBarHost} from '../src/components/common/appMenuBar';
+import type {MenuBarBackendEntry, MenuBarHost} from '../src/components/common/appMenuBar';
 import {buildMenuBarGroups} from '../src/components/common/appMenuBar';
 import {setPreference} from '../src/i18n';
 import {messages} from '../src/i18n/messages';
@@ -29,17 +29,31 @@ function readSource(relativeUrl: string, canary: string): string {
   return source;
 }
 
+const DEFAULT_BACKENDS: readonly MenuBarBackendEntry[] = [
+  {instanceId: 'local-1', alias: '本机桌面端', baseUrl: 'http://localhost:8088'},
+  {instanceId: 'remote-1', alias: 'remote', baseUrl: 'https://alt.wriai.cn'},
+];
+
 /** 造一份「每个动作各记一笔」的宿主替身。 */
-function createHost(overrides: Partial<MenuBarHost> = {}): { host: MenuBarHost; calls: string[] } {
+function createHost(overrides: Partial<MenuBarHost> = {}): { host: MenuBarHost; calls: string[]; switched: MenuBarBackendEntry[] } {
   const calls: string[] = [];
+  const switched: MenuBarBackendEntry[] = [];
   const record = (name: string) => () => {
     calls.push(name);
   };
   const host: MenuBarHost = {
     sidebarCollapsed: false,
     isDark: false,
+    backends: DEFAULT_BACKENDS,
+    currentBackendUrl: 'http://localhost:8088',
     openSettings: record('openSettings'),
     openAbout: record('openAbout'),
+    switchBackend: (entry) => {
+      calls.push('switchBackend');
+      switched.push(entry);
+    },
+    openRemoteAccess: record('openRemoteAccess'),
+    refreshBackends: record('refreshBackends'),
     toggleSidebar: record('toggleSidebar'),
     toggleTheme: record('toggleTheme'),
     reloadPage: record('reloadPage'),
@@ -47,7 +61,7 @@ function createHost(overrides: Partial<MenuBarHost> = {}): { host: MenuBarHost; 
     quit: record('quit'),
     ...overrides,
   };
-  return {host, calls};
+  return {host, calls, switched};
 }
 
 test('菜单条只有「应用」「视图」两组，页签名走 i18n', () => {
@@ -60,22 +74,23 @@ test('菜单条只有「应用」「视图」两组，页签名走 i18n', () => 
   assert.equal(groups[1].label, dict.chat.menuBar.view);
 });
 
-test('应用组：设置 / 关于与更新 / 重启 / 退出，仅重启前有分隔线', () => {
+test('应用组：设置 / 关于与更新 / 切换后端 / 重启 / 退出，仅重启前有分隔线', () => {
   const {host} = createHost();
   const [appGroup] = buildMenuBarGroups(host);
 
-  assert.deepEqual(appGroup.items.map(item => item.key), ['settings', 'about', 'relaunch', 'quit']);
-  assert.deepEqual(appGroup.items.map(item => item.separatorBefore === true), [false, false, true, false]);
-  assert.ok(appGroup.items.every(item => item.disabled !== true), '四项都必须可点，禁止摆一个灰的摆设');
+  assert.deepEqual(appGroup.items.map(item => item.key), ['settings', 'about', 'switchBackend', 'relaunch', 'quit']);
+  assert.deepEqual(appGroup.items.map(item => item.separatorBefore === true), [false, false, false, true, false]);
+  assert.ok(appGroup.items.every(item => item.disabled !== true), '五项都必须可用，禁止摆一个灰的摆设');
 });
 
 test('每一项只触发自己的回调，不串台', () => {
   const {host, calls} = createHost();
   const items = buildMenuBarGroups(host).flatMap(group => group.items);
   // itemKey → 应该被调到的宿主回调（两者不同名：菜单项说的是「做什么」，回调说的是「谁去做」）
-  const expected: Record<string, string> = {
+  const expected: Record<string, string | null> = {
     settings: 'openSettings',
     about: 'openAbout',
+    switchBackend: null,
     relaunch: 'relaunch',
     quit: 'quit',
     toggleSidebar: 'toggleSidebar',
@@ -86,9 +101,42 @@ test('每一项只触发自己的回调，不串台', () => {
   assert.deepEqual(items.map(item => item.key).sort(), Object.keys(expected).sort(), '菜单项集合变了，同步更新本用例的期望表');
   for (const item of items) {
     calls.length = 0;
-    item.onSelect();
+    if (expected[item.key] === null) {
+      assert.equal(item.onSelect, undefined, `${item.key} 是子菜单触发器，不应该直接触发命令`);
+      assert.ok((item.children?.length ?? 0) > 0, `${item.key} 必须带子菜单条目`);
+      continue;
+    }
+    item.onSelect?.();
     assert.deepEqual(calls, [expected[item.key]], `菜单项 ${item.key} 触发错了动作`);
   }
+});
+
+test('切换后端子菜单：标注当前后端、点其它后端触发切换、底部提供管理后端入口', () => {
+  const {host, calls, switched} = createHost();
+  const [appGroup] = buildMenuBarGroups(host);
+  const submenu = appGroup.items.find(item => item.key === 'switchBackend')?.children ?? [];
+
+  assert.deepEqual(submenu.map(item => item.key), ['backend-local-1', 'backend-remote-1', 'manageBackends']);
+  assert.equal(submenu[0].checked, true);
+  assert.equal(submenu[1].checked, false);
+  assert.equal(submenu[2].separatorBefore, true);
+
+  submenu[0].onSelect?.();
+  assert.deepEqual(calls, [], '点当前正在使用的后端不应触发切换');
+
+  submenu[1].onSelect?.();
+  assert.deepEqual(calls, ['switchBackend']);
+  assert.deepEqual(switched, [DEFAULT_BACKENDS[1]]);
+
+  calls.length = 0;
+  submenu[2].onSelect?.();
+  assert.deepEqual(calls, ['openRemoteAccess']);
+
+  const emptySubmenu = buildMenuBarGroups(createHost({backends: []}).host)[0]
+    .items.find(item => item.key === 'switchBackend')?.children ?? [];
+  assert.deepEqual(emptySubmenu.map(item => item.key), ['backend-empty', 'manageBackends']);
+  assert.equal(emptySubmenu[0].disabled, true);
+  assert.equal(emptySubmenu[1].disabled, undefined);
 });
 
 test('视图组文案写「点了会变成什么」：按收起态与明暗翻转', () => {
@@ -108,11 +156,14 @@ test('视图组文案写「点了会变成什么」：按收起态与明暗翻�
   assert.equal(expanded.items[2].separatorBefore, true);
 });
 
-test('菜单条挂在横跨全屏的顶栏，侧栏开合不再把它挤没，且重载走 platform.reloadPage', () => {
+test('菜单条挂在横跨全屏的顶栏，侧栏开合不再把它挤没，且重载与切后端走同一套底层链路', () => {
   const topBar = readSource('../src/components/chat/ChatTopBar.vue', 'data-slot="chat-top-bar"');
+  const remoteTab = readSource('../src/views/settings/tabs/RemoteAccessTab.vue', 'settings.remote.backendSwitch');
 
   assert.match(topBar, /<AppMenuBar\s+:groups="menuBarGroups"\s*\/>/);
   assert.match(topBar, /reloadPage:\s*\(\)\s*=>\s*void reloadPage\(\)/);
+  assert.match(topBar, /switchRemoteBackend/);
+  assert.match(remoteTab, /switchRemoteBackend/);
   assert.doesNotMatch(topBar, /window\.location\.reload/);
 });
 

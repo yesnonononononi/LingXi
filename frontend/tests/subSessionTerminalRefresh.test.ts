@@ -21,7 +21,7 @@ function completedPage(turnStatus: 'RUNNING' | 'COMPLETED'): PageResult {
   return {
     ok: true,
     data: {
-      records: [],
+      promptCards: [],
       messages: [],
       turns: {'900': {turnId: '900', status: turnStatus} as any},
       turnViews: {'900': {

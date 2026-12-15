@@ -6,7 +6,6 @@ import {normalizeSettingsTab} from '../../utils/enum';
 import {usePluginHost} from '../../plugins/pluginHost';
 import PluginErrorBoundary from '../../plugins/PluginErrorBoundary.vue';
 import GeneralTab from './tabs/GeneralTab.vue';
-import ProfileTab from './tabs/ProfileTab.vue';
 import PersonalizationTab from './tabs/PersonalizationTab.vue';
 import {usePersonalizationCopy} from './tabs/personalizationCopy';
 import PluginsTab from './tabs/PluginsTab.vue';
@@ -172,24 +171,6 @@ const panelClass = computed(() =>
       <SlotOutlet name="settings.modal.nav" kind="single" :owner="{ activeTab, isDark }">
         <div ref="navigation" data-slot="settings-nav" class="settings-navigation flex sm:block w-full sm:w-36 shrink-0 gap-1 sm:space-y-1 overflow-x-auto sm:overflow-y-auto">
         <span class="settings-navigation-indicator" :style="indicatorStyle" data-testid="settings-nav-indicator" aria-hidden="true" />
-        <!-- 0. 用户资料：热力图是「常规入口」，放在第一位比藏在数据管理里更容易被找到 -->
-        <button
-          data-settings-tab="profile"
-          @click="activeTab = 'profile'"
-          type="button"
-          :class="[
-            'shrink-0 w-auto sm:w-full whitespace-nowrap flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer text-left',
-            activeTab === 'profile'
-              ? (isDark ? 'text-lx-primary font-medium' : 'text-lx-primary font-semibold')
-              : (isDark ? 'text-lx-muted hover:text-lx-secondary hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover')
-          ]"
-        >
-          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 11a4 4 0 100-8 4 4 0 000 8zm-8 9a8 8 0 1116 0" />
-          </svg>
-          <span>{{ t('settings.nav.profile') }}</span>
-        </button>
-
         <!-- 1. 通用设置 -->
         <button
           data-settings-tab="general"
@@ -421,10 +402,7 @@ const panelClass = computed(() =>
         <!-- 每个页签一个独立锚点：`settings-tab-<key>`。插件按页签做样式时用它，
              别去猜 `.text-sm.font-semibold` 这类宿主字面 class 组合（宿主一调就静默失效）。 -->
         <div :key="activeTab" class="settings-tab-content" :data-slot="`settings-tab-${activeTab}`" :data-settings-content="activeTab">
-        <SlotOutlet v-if="activeTab === 'profile'" name="settings.tab.profile" kind="single" :owner="{ isDark }">
-          <ProfileTab />
-        </SlotOutlet>
-        <SlotOutlet v-else-if="activeTab === 'general'" name="settings.tab.general" kind="single" :owner="{ isDark }">
+        <SlotOutlet v-if="activeTab === 'general'" name="settings.tab.general" kind="single" :owner="{ isDark }">
           <GeneralTab :is-dark="isDark" />
         </SlotOutlet>
         <SlotOutlet v-else-if="activeTab === 'personalization'" name="settings.tab.personalization" kind="single" :owner="{ isDark }">

@@ -11,7 +11,7 @@
  */
 import {computed, nextTick, onBeforeUnmount, ref, watch} from 'vue';
 import type {ActionMenuItem} from './actionMenu';
-import {correctMenuPosition, resolveMenuPosition} from './actionMenuPosition';
+import {correctMenuPosition, resolveMenuPosition, resolveSubmenuPosition} from './actionMenuPosition';
 import {resolveViewportSize} from '../../utils/viewport';
 
 const props = defineProps<{
@@ -35,15 +35,55 @@ const props = defineProps<{
   readonly align?: 'start' | 'end';
 }>();
 
+const emit = defineEmits<{
+  (e: 'open'): void;
+}>();
+
 const triggerRef = ref<HTMLButtonElement | null>(null);
 const panelRef = ref<HTMLElement | null>(null);
+const submenuPanelRef = ref<HTMLElement | null>(null);
 const open = ref(false);
 const activeIndex = ref(-1);
+const openSubmenuKey = ref<string | null>(null);
+const submenuActiveIndex = ref(-1);
 const position = ref({top: 0, left: 0});
+const submenuPosition = ref({top: 0, left: 0});
 const mountTarget = ref<HTMLElement | string>('body');
+let submenuCloseTimer: ReturnType<typeof setTimeout> | null = null;
 
-function enabledIndexes(): number[] {
-  return props.items.map((item, index) => (item.disabled ? -1 : index)).filter(index => index >= 0);
+function hasSubmenu(item: ActionMenuItem): boolean {
+  return Boolean(item.children && item.children.length > 0);
+}
+
+const activeSubmenuItem = computed(() =>
+  props.items.find(item => item.key === openSubmenuKey.value && hasSubmenu(item)) ?? null,
+);
+
+function enabledIndexes(items: readonly ActionMenuItem[] = props.items): number[] {
+  return items.map((item, index) => (item.disabled ? -1 : index)).filter(index => index >= 0);
+}
+
+function nextEnabledIndex(items: readonly ActionMenuItem[], currentIndex: number, step: number): number {
+  const enabled = enabledIndexes(items);
+  if (enabled.length === 0) return -1;
+  const current = enabled.indexOf(currentIndex);
+  const next = current < 0 ? (step > 0 ? 0 : enabled.length - 1) : (current + step + enabled.length) % enabled.length;
+  return enabled[next];
+}
+
+function clearSubmenuCloseTimer(): void {
+  if (submenuCloseTimer !== null) {
+    clearTimeout(submenuCloseTimer);
+    submenuCloseTimer = null;
+  }
+}
+
+function scheduleSubmenuClose(): void {
+  clearSubmenuCloseTimer();
+  submenuCloseTimer = setTimeout(() => {
+    submenuCloseTimer = null;
+    closeSubmenu(false);
+  }, 120);
 }
 
 /** 面板宽高取决于文案，必须渲染后实测再夹取，不能估。 */
@@ -58,6 +98,26 @@ function syncPosition(): void {
     box: {width: rect.width, height: rect.height},
     viewport: resolveViewportSize(),
     align: props.align === 'start' ? 'start' : 'end',
+  });
+}
+
+function findSubmenuTrigger(key: string): HTMLElement | undefined {
+  return Array.from(panelRef.value?.querySelectorAll<HTMLElement>('[data-item-key]') ?? [])
+    .find(el => el.dataset.itemKey === key);
+}
+
+function syncSubmenuPosition(): void {
+  const key = openSubmenuKey.value;
+  const submenu = submenuPanelRef.value;
+  if (!key || !submenu) return;
+  const trigger = findSubmenuTrigger(key);
+  if (!trigger) return;
+  const anchor = trigger.getBoundingClientRect();
+  const rect = submenu.getBoundingClientRect();
+  submenuPosition.value = resolveSubmenuPosition({
+    anchor: {left: anchor.left, right: anchor.right, top: anchor.top, bottom: anchor.bottom},
+    box: {width: rect.width, height: rect.height},
+    viewport: resolveViewportSize(),
   });
 }
 
@@ -78,10 +138,21 @@ async function settlePosition(): Promise<void> {
   if (corrected !== position.value) position.value = corrected;
 }
 
+async function settleSubmenuPosition(): Promise<void> {
+  syncSubmenuPosition();
+  await nextTick();
+  const submenu = submenuPanelRef.value;
+  if (!submenu) return;
+  const painted = submenu.getBoundingClientRect();
+  const corrected = correctMenuPosition(submenuPosition.value, {left: painted.left, top: painted.top});
+  if (corrected !== submenuPosition.value) submenuPosition.value = corrected;
+}
+
 async function openMenu(): Promise<void> {
   if (open.value) return;
   // 模态框在顶层/独立层叠上下文里：菜单必须挂进同一个容器才盖得住、点得到
   mountTarget.value = triggerRef.value?.closest('dialog, [role="dialog"]') ?? 'body';
+  emit('open');
   const enabled = enabledIndexes();
   activeIndex.value = enabled.length > 0 ? enabled[0] : -1;
   open.value = true;
@@ -91,26 +162,88 @@ async function openMenu(): Promise<void> {
   target?.focus();
 }
 
+function closeSubmenu(restoreParentFocus = false): void {
+  clearSubmenuCloseTimer();
+  if (!openSubmenuKey.value) return;
+  const parentKey = openSubmenuKey.value;
+  openSubmenuKey.value = null;
+  submenuActiveIndex.value = -1;
+  if (restoreParentFocus) {
+    findSubmenuTrigger(parentKey)?.focus();
+  }
+}
+
+async function openSubmenu(item: ActionMenuItem, index: number, focusChild: boolean): Promise<void> {
+  if (item.disabled || !hasSubmenu(item)) return;
+  clearSubmenuCloseTimer();
+  activeIndex.value = index;
+  const children = item.children ?? [];
+  const enabled = enabledIndexes(children);
+  const alreadyOpen = openSubmenuKey.value === item.key;
+  openSubmenuKey.value = item.key;
+  submenuActiveIndex.value = focusChild && enabled.length > 0 ? enabled[0] : -1;
+  if (!alreadyOpen) {
+    await nextTick();
+    await settleSubmenuPosition();
+  }
+  if (focusChild) {
+    await nextTick();
+    const target = submenuPanelRef.value?.querySelector<HTMLElement>('[data-submenu-active="true"]') ?? submenuPanelRef.value;
+    target?.focus();
+  }
+}
+
 function closeMenu(restoreFocus = true): void {
   if (!open.value) return;
+  closeSubmenu(false);
   open.value = false;
   activeIndex.value = -1;
   if (restoreFocus) triggerRef.value?.focus();
 }
 
 async function runItem(item: ActionMenuItem): Promise<void> {
-  if (item.disabled) return;
+  if (item.disabled || hasSubmenu(item)) return;
   closeMenu();
-  await item.onSelect();
+  await item.onSelect?.();
 }
 
 function moveActive(step: number): void {
-  const enabled = enabledIndexes();
-  if (enabled.length === 0) return;
-  const current = enabled.indexOf(activeIndex.value);
-  const next = current < 0 ? (step > 0 ? 0 : enabled.length - 1) : (current + step + enabled.length) % enabled.length;
-  activeIndex.value = enabled[next];
+  const next = nextEnabledIndex(props.items, activeIndex.value, step);
+  if (next < 0) return;
+  activeIndex.value = next;
   void nextTick(() => panelRef.value?.querySelector<HTMLElement>('[data-active="true"]')?.focus());
+}
+
+function moveSubmenuActive(step: number): void {
+  const children = activeSubmenuItem.value?.children ?? [];
+  const next = nextEnabledIndex(children, submenuActiveIndex.value, step);
+  if (next < 0) return;
+  submenuActiveIndex.value = next;
+  void nextTick(() => submenuPanelRef.value?.querySelector<HTMLElement>('[data-submenu-active="true"]')?.focus());
+}
+
+function onRootItemMouseEnter(item: ActionMenuItem, index: number): void {
+  activeIndex.value = index;
+  if (hasSubmenu(item) && !item.disabled) {
+    void openSubmenu(item, index, false);
+    return;
+  }
+  if (openSubmenuKey.value) {
+    scheduleSubmenuClose();
+  }
+}
+
+function onRootItemClick(item: ActionMenuItem, index: number, event: MouseEvent): void {
+  if (hasSubmenu(item)) {
+    void openSubmenu(item, index, event.detail === 0);
+    return;
+  }
+  void runItem(item);
+}
+
+function onSubmenuItemMouseEnter(subIndex: number): void {
+  clearSubmenuCloseTimer();
+  submenuActiveIndex.value = subIndex;
 }
 
 function onPanelKeydown(event: KeyboardEvent): void {
@@ -119,9 +252,39 @@ function onPanelKeydown(event: KeyboardEvent): void {
     closeMenu();
     return;
   }
+  if (event.key === 'ArrowRight') {
+    const current = props.items[activeIndex.value];
+    if (current && hasSubmenu(current) && !current.disabled) {
+      event.preventDefault();
+      void openSubmenu(current, activeIndex.value, true);
+    }
+    return;
+  }
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     event.preventDefault();
     moveActive(event.key === 'ArrowDown' ? 1 : -1);
+    const nextItem = props.items[activeIndex.value];
+    if (openSubmenuKey.value && nextItem?.key !== openSubmenuKey.value) {
+      closeSubmenu(false);
+    }
+    return;
+  }
+  if (event.key === 'Tab') {
+    closeMenu(false);
+  }
+}
+
+function onSubmenuKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape' || event.key === 'ArrowLeft') {
+    event.preventDefault();
+    event.stopPropagation();
+    closeSubmenu(true);
+    return;
+  }
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    event.stopPropagation();
+    moveSubmenuActive(event.key === 'ArrowDown' ? 1 : -1);
     return;
   }
   if (event.key === 'Tab') {
@@ -132,14 +295,27 @@ function onPanelKeydown(event: KeyboardEvent): void {
 function onDocumentPointerDown(event: PointerEvent): void {
   const target = event.target as Node | null;
   if (!target) return;
-  if (panelRef.value?.contains(target) || triggerRef.value?.contains(target)) return;
+  if (panelRef.value?.contains(target) || submenuPanelRef.value?.contains(target) || triggerRef.value?.contains(target)) return;
   closeMenu(false);
 }
 
 /** 视口尺寸变了要重新落位；同样要走校正，否则窗口一 resize 又漂回祖先坐标系。 */
 function onViewportResize(): void {
   void settlePosition();
+  if (openSubmenuKey.value) {
+    void settleSubmenuPosition();
+  }
 }
+
+watch(
+  () => activeSubmenuItem.value?.children?.length ?? 0,
+  async (length) => {
+    if (openSubmenuKey.value && length > 0) {
+      await nextTick();
+      await settleSubmenuPosition();
+    }
+  },
+);
 
 watch(open, value => {
   if (value) {
@@ -152,6 +328,7 @@ watch(open, value => {
 });
 
 onBeforeUnmount(() => {
+  clearSubmenuCloseTimer();
   document.removeEventListener('pointerdown', onDocumentPointerDown, true);
   window.removeEventListener('resize', onViewportResize);
 });
@@ -199,16 +376,56 @@ const triggerSizes = computed(() => (props.triggerSize === 'sm' ? 'action-menu__
           v-for="(item, index) in items"
           :key="item.key"
           type="button"
-          role="menuitem"
+          :role="item.checked !== undefined ? 'menuitemradio' : 'menuitem'"
+          :aria-checked="item.checked !== undefined ? item.checked : undefined"
+          :aria-haspopup="hasSubmenu(item) ? 'menu' : undefined"
+          :aria-expanded="hasSubmenu(item) ? openSubmenuKey === item.key : undefined"
           :class="['action-menu__item', {'is-disabled': item.disabled, 'has-separator': item.separatorBefore}]"
           :disabled="item.disabled"
+          :data-item-key="item.key"
           :data-active="index === activeIndex"
           :data-testid="`action-menu-${item.key}`"
-          @click="runItem(item)"
-          @mouseenter="activeIndex = index"
+          @click="onRootItemClick(item, index, $event)"
+          @mouseenter="onRootItemMouseEnter(item, index)"
         >
-          <span>{{ item.label }}</span>
-          <span v-if="item.hint" class="action-menu__hint">{{ item.hint }}</span>
+          <span class="action-menu__body">
+            <span class="action-menu__label">{{ item.label }}</span>
+            <span v-if="item.hint" class="action-menu__hint">{{ item.hint }}</span>
+          </span>
+          <span v-if="hasSubmenu(item)" class="action-menu__trail" aria-hidden="true">›</span>
+          <span v-else-if="item.checked" class="action-menu__check" aria-hidden="true">✓</span>
+        </button>
+      </div>
+
+      <div
+        v-if="open && activeSubmenuItem"
+        ref="submenuPanelRef"
+        class="action-menu__panel action-menu__submenu lx-material-popover"
+        role="menu"
+        :aria-label="activeSubmenuItem.label"
+        tabindex="-1"
+        :style="{top: `${submenuPosition.top}px`, left: `${submenuPosition.left}px`}"
+        @mouseenter="clearSubmenuCloseTimer()"
+        @keydown="onSubmenuKeydown"
+      >
+        <button
+          v-for="(subItem, subIndex) in activeSubmenuItem.children ?? []"
+          :key="subItem.key"
+          type="button"
+          :role="subItem.checked !== undefined ? 'menuitemradio' : 'menuitem'"
+          :aria-checked="subItem.checked !== undefined ? subItem.checked : undefined"
+          :class="['action-menu__item', {'is-disabled': subItem.disabled, 'has-separator': subItem.separatorBefore}]"
+          :disabled="subItem.disabled"
+          :data-submenu-active="subIndex === submenuActiveIndex"
+          :data-testid="`action-menu-${subItem.key}`"
+          @click="runItem(subItem)"
+          @mouseenter="onSubmenuItemMouseEnter(subIndex)"
+        >
+          <span class="action-menu__body">
+            <span class="action-menu__label">{{ subItem.label }}</span>
+            <span v-if="subItem.hint" class="action-menu__hint">{{ subItem.hint }}</span>
+          </span>
+          <span v-if="subItem.checked" class="action-menu__check" aria-hidden="true">✓</span>
         </button>
       </div>
     </Teleport>
@@ -268,10 +485,15 @@ const triggerSizes = computed(() => (props.triggerSize === 'sm' ? 'action-menu__
   box-shadow: 0 10px 24px rgb(0 0 0 / 0.16);
   outline: none;
 }
+.action-menu__submenu {
+  min-width: 13rem;
+  max-width: 18rem;
+}
 .action-menu__item {
   display: flex;
-  flex-direction: column;
-  gap: 1px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
   padding: 0.375rem 0.625rem;
   border: 0;
   border-radius: var(--lx-radius-sm, 6px);
@@ -282,7 +504,9 @@ const triggerSizes = computed(() => (props.triggerSize === 'sm' ? 'action-menu__
   cursor: pointer;
 }
 .action-menu__item:hover,
-.action-menu__item[data-active='true'] {
+.action-menu__item[data-active='true'],
+.action-menu__item[aria-expanded='true'],
+.action-menu__item[data-submenu-active='true'] {
   background: var(--lx-surface-hover);
   outline: none;
 }
@@ -296,8 +520,33 @@ const triggerSizes = computed(() => (props.triggerSize === 'sm' ? 'action-menu__
   padding-top: 0.5rem;
   border-top: 1px solid var(--lx-border-subtle);
 }
+.action-menu__body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+.action-menu__label,
+.action-menu__hint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .action-menu__hint {
   font-size: 11px;
   color: var(--lx-text-tertiary);
+}
+.action-menu__trail,
+.action-menu__check {
+  flex: none;
+  font-size: 12px;
+  line-height: 1;
+}
+.action-menu__trail {
+  color: var(--lx-text-tertiary);
+}
+.action-menu__check {
+  color: var(--lx-accent);
 }
 </style>

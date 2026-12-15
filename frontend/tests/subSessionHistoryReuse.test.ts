@@ -157,7 +157,7 @@ test('3. useChatHistory.reconcileSessionAfterStream：树对账不丢子会话�
   });
   (chatApi as any).fetchSessionMessages = async () => ({
     ok: true,
-    data: { records: [], messages: [], turns: {}, nextCursor: null, hasMore: false }
+    data: { promptCards: [], messages: [], turns: {}, nextCursor: null, hasMore: false }
   });
 
   const messagesBefore = localSessions.value[0].messages;
@@ -187,7 +187,7 @@ test('第二版：子会话首次历史请求在途时收到的文本和工具�
   reducer.consume({ type: 'TOOL_CALL', executionId: 'e', timestamp: '', metaData: metadata,
     responseId: '101', requestId: 'c1', toolName: AgentToolName.ReadFile, order: 2, args: '{"path":"a.md"}' });
   const live = originalMessages[0];
-  resolvePage({ ok: true, data: { records: [], messages: [], turns: {}, hasMore: false, nextCursor: null,
+  resolvePage({ ok: true, data: { promptCards: [], messages: [], turns: {}, hasMore: false, nextCursor: null,
     turnViews: { '900': { sessionId: 'sub-1', turnId: '900', status: 'RUNNING', viewVersion: '1', blocks: [
       { blockId: 'text:100', responseId: '100', type: 'TEXT', order: 1, status: 'COMPLETE', isBody: true, text: '历史正文' },
     ] } } } });
@@ -207,7 +207,7 @@ test('第二版：子会话首次历史请求在途时收到的文本和工具�
 type PageResult = Awaited<ReturnType<typeof chatApi.fetchSessionMessages>>;
 
 function createPage(sessionId = 'sub-1', text = '历史正文', turnId = '900'): PageResult {
-  return { ok: true, data: { records: [], messages: [], turns: {}, hasMore: false, nextCursor: null,
+  return { ok: true, data: { promptCards: [], messages: [], turns: {}, hasMore: false, nextCursor: null,
     turnViews: { [turnId]: { sessionId, turnId, status: 'RUNNING', viewVersion: '4', userMessage: '委派任务', blocks: [
       { blockId: `text:${turnId}`, responseId: turnId, type: 'TEXT', order: 1, status: 'COMPLETE', isBody: true, text },
     ] } } } };
@@ -348,7 +348,7 @@ test('终态或重连回查同时补齐当前子会话历史，并保留已加�
   let latest = false;
   t.mock.method(chatApi, 'fetchSessionMessages', async id => {
     calls.push(String(id));
-    return String(id) === 'root-1' ? { ok: true, data: { records: [], messages: [], turns: {}, turnViews: {}, hasMore: false, nextCursor: null } }
+    return String(id) === 'root-1' ? { ok: true, data: { promptCards: [], messages: [], turns: {}, turnViews: {}, hasMore: false, nextCursor: null } }
       : latest ? createPage('sub-1', '断线期间的历史', '901') : createPage();
   });
   t.mock.method(chatApi, 'fetchSessionTree', async () => ({ ok: true, data: { rootSessionId: 'root-1',

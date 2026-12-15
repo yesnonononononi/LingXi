@@ -1228,6 +1228,8 @@ export const messages: MessageSchema = {
         view: '视图',
         settings: '设置…',
         about: '关于与更新…',
+        switchBackend: '切换后端',
+        manageBackends: '管理后端…',
         relaunch: '重启应用',
         quit: '退出',
         collapseSidebar: '收起侧栏',
@@ -1579,7 +1581,6 @@ export const messages: MessageSchema = {
     settings: {
       title: '设置',
       nav: {
-        profile: '用户资料',
         general: '通用设置',
         plugins: '插件管理',
         models: '模型配置',
@@ -1628,7 +1629,6 @@ export const messages: MessageSchema = {
         tabDevices: '设备',
       },
       profile: {
-        title: '用户资料',
         usageTitle: '累计用量',
         totalTokens: '累计 Token 数',
         peakTokens: 'Token 使用峰值',
@@ -3485,6 +3485,8 @@ export const messages: MessageSchema = {
         view: 'View',
         settings: 'Settings…',
         about: 'About & updates…',
+        switchBackend: 'Switch backend',
+        manageBackends: 'Manage backends…',
         relaunch: 'Restart app',
         quit: 'Quit',
         collapseSidebar: 'Collapse sidebar',
@@ -3836,7 +3838,6 @@ export const messages: MessageSchema = {
     settings: {
       title: 'Settings',
       nav: {
-        profile: 'Profile',
         general: 'General',
         plugins: 'Plugins',
         models: 'Models',
@@ -3885,7 +3886,6 @@ export const messages: MessageSchema = {
         tabDevices: 'Devices',
       },
       profile: {
-        title: 'Profile',
         usageTitle: 'Cumulative usage',
         totalTokens: 'Total tokens',
         peakTokens: 'Peak tokens',

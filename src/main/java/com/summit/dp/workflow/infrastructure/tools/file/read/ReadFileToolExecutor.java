@@ -54,7 +54,8 @@ import java.util.Objects;
                 integerValue = @IntegerValue(minimum = 1)))
         },
         required = {"path"}),
-    concurrentPolicy = ConcurrentPolicy.READ_ONLY,
+    concurrentPolicy = ConcurrentPolicy.CONCURRENT,
+    hasSideEffects = false,
     maxOutput = 10_000,
     timeout = 30_000L)
 public class ReadFileToolExecutor implements PathFileToolExecutor {

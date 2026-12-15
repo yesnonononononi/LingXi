@@ -17,10 +17,10 @@ import LxInput from '../../../components/common/LxInput.vue';
 import {useI18n} from '../../../i18n';
 import {RemoteAccessAPI, type RemoteDevice, type RemotePairingCode} from '../../../services/remote';
 import {resolveUserFacingMessage} from '../../../services/interceptor';
-import {getApiBaseUrl, isDesktopApp, setApiBaseUrl} from '../../../utils/apiConfig';
-import {resetApiToken} from '../../../utils/apiToken';
+import {getApiBaseUrl, isDesktopApp} from '../../../utils/apiConfig';
 import {isOk} from '../../../utils/api';
-import {reloadPage, type RemoteBackendEntry} from '../../../utils/platform';
+import {type RemoteBackendEntry} from '../../../utils/platform';
+import {isCurrentBackend, listRemoteBackends, switchRemoteBackend} from '../../../utils/remoteBackend';
 import type {Result} from '../../../services/types';
 import {toast} from '../../../composables/useToast';
 
@@ -124,16 +124,7 @@ async function revoke(deviceId: string): Promise<void> {
 
 /** 已记着的后端清单；主进程是唯一真源，这里只读。 */
 async function refreshBackends(): Promise<void> {
-  const api = window.electronAPI;
-  if (!api?.listRemoteBackends) {
-    return;
-  }
-  try {
-    backends.value = await api.listRemoteBackends();
-  } catch {
-    // 读不到就当作「一台都没记」：接入入口仍然可用，用户不会被卡在空列表上。
-    backends.value = [];
-  }
+  backends.value = await listRemoteBackends();
 }
 
 /** 用接入码接入一台后端；后端身份不符时主进程会明确报错，这里原样展示。 */
@@ -181,9 +172,7 @@ async function removeBackend(entry: RemoteBackendEntry): Promise<void> {
  * 页面不会真的重载，切了后端等于没切。注意 Ctrl+R 默认快捷键是禁用的，不靠它。</p>
  */
 function switchBackend(entry: RemoteBackendEntry): void {
-  setApiBaseUrl(entry.baseUrl);
-  resetApiToken();
-  void reloadPage();
+  switchRemoteBackend(entry.baseUrl);
 }
 
 async function copyText(value: string): Promise<void> {
@@ -256,7 +245,7 @@ onMounted(() => {
               <p :class="rowTitle">
                 {{ entry.alias }}
                 <span
-                  v-if="entry.baseUrl === currentBaseUrl"
+                  v-if="isCurrentBackend(entry, currentBaseUrl)"
                   class="ml-1 text-xs font-normal text-lx-accent"
                 >{{ t('settings.remote.backendCurrent') }}</span>
               </p>
@@ -268,7 +257,7 @@ onMounted(() => {
             </div>
             <div class="flex shrink-0 gap-1.5">
               <button
-                v-if="entry.baseUrl !== currentBaseUrl"
+                v-if="!isCurrentBackend(entry, currentBaseUrl)"
                 type="button"
                 :disabled="busy"
                 :class="secondaryBtn"

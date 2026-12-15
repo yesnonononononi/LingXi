@@ -43,7 +43,8 @@
     },
     "timeout": 245000,
     "maxOutput": 10000,
-    "concurrentPolicy": "SERIAL_MUTATION"
+    "concurrentPolicy": "SERIAL",
+    "hasSideEffects": true
   },
   {
     "id": "manage_command",
@@ -72,7 +73,8 @@
     },
     "timeout": 300000,
     "maxOutput": 55000,
-    "concurrentPolicy": "SERIAL_MUTATION"
+    "concurrentPolicy": "SERIAL",
+    "hasSideEffects": true
   },
   {
     "id": "edit_file",
@@ -125,7 +127,8 @@
     },
     "timeout": 30000,
     "maxOutput": 200,
-    "concurrentPolicy": "SERIAL_MUTATION"
+    "concurrentPolicy": "SERIAL",
+    "hasSideEffects": true
   },
   {
     "id": "write_file",
@@ -161,7 +164,8 @@
     },
     "timeout": 30000,
     "maxOutput": 200,
-    "concurrentPolicy": "SERIAL_MUTATION"
+    "concurrentPolicy": "SERIAL",
+    "hasSideEffects": true
   },
   {
     "id": "read_file",
@@ -191,7 +195,8 @@
     },
     "timeout": 30000,
     "maxOutput": 10000,
-    "concurrentPolicy": "READ_ONLY"
+    "concurrentPolicy": "CONCURRENT",
+    "hasSideEffects": false
   },
   {
     "id": "read_document",
@@ -230,7 +235,8 @@
     },
     "timeout": 30000,
     "maxOutput": 3000,
-    "concurrentPolicy": "READ_ONLY"
+    "concurrentPolicy": "CONCURRENT",
+    "hasSideEffects": false
   },
   {
     "id": "read_image",
@@ -250,7 +256,8 @@
     },
     "timeout": 20000,
     "maxOutput": 400,
-    "concurrentPolicy": "READ_ONLY"
+    "concurrentPolicy": "CONCURRENT",
+    "hasSideEffects": false
   },
   {
     "id": "require_choice",
@@ -275,7 +282,8 @@
     },
     "timeout": 30000,
     "maxOutput": 1000,
-    "concurrentPolicy": "READ_ONLY"
+    "concurrentPolicy": "SERIAL",
+    "hasSideEffects": false
   },
   {
     "id": "call_sub_agent",
@@ -313,7 +321,8 @@
     },
     "timeout": 36000,
     "maxOutput": 20000,
-    "concurrentPolicy": "ISOLATED_MUTATION"
+    "concurrentPolicy": "CONCURRENT",
+    "hasSideEffects": true
   },
   {
     "id": "peek_teammate_state",
@@ -338,7 +347,8 @@
     },
     "timeout": 10000,
     "maxOutput": 2000,
-    "concurrentPolicy": "READ_ONLY"
+    "concurrentPolicy": "CONCURRENT",
+    "hasSideEffects": false
   },
   {
     "id": "send_mail_to_agent",
@@ -364,7 +374,8 @@
     },
     "timeout": 60000,
     "maxOutput": 20000,
-    "concurrentPolicy": "ISOLATED_MUTATION"
+    "concurrentPolicy": "CONCURRENT",
+    "hasSideEffects": true
   },
   {
     "id": "create_plan",
@@ -389,7 +400,8 @@
     },
     "timeout": 6000,
     "maxOutput": 5000,
-    "concurrentPolicy": "READ_ONLY"
+    "concurrentPolicy": "SERIAL",
+    "hasSideEffects": false
   },
   {
     "id": "search_files",
@@ -426,7 +438,8 @@
     },
     "timeout": 60000,
     "maxOutput": 6000,
-    "concurrentPolicy": "READ_ONLY"
+    "concurrentPolicy": "CONCURRENT",
+    "hasSideEffects": false
   },
   {
     "id": "delete_file",
@@ -446,6 +459,7 @@
     },
     "timeout": 30000,
     "maxOutput": 200,
-    "concurrentPolicy": "SERIAL_MUTATION"
+    "concurrentPolicy": "SERIAL",
+    "hasSideEffects": true
   }
 ]

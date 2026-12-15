@@ -17,6 +17,7 @@ import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.model.CursorResult;
 import com.summit.dp.shared.vo.SessionMessagePageVO;
 import com.summit.dp.shared.vo.SessionMessageVO;
+import com.summit.dp.shared.vo.ToolCallVO;
 import com.summit.dp.team.application.service.TeamService;
 import com.summit.dp.turn.application.convert.ChatTurnConverter;
 import com.summit.dp.turn.application.service.ChatTurnService;
@@ -135,12 +136,14 @@ class SessionMessagePageTurnsTest {
     @DisplayName("归属直接取自消息行：不再做「执行 ID → 轮次」映射")
     void ownershipComesStraightFromTheMessageRow() {
         stubSliceWith(TURN_ID);
-        when(chatTurnService.findByIds(any())).thenReturn(Map.of());
+        when(chatTurnService.findByIds(any()))
+                .thenReturn(Map.of(TURN_ID, turn(TURN_ID, SESSION_ID, ChatTurnStatus.COMPLETED,
+                        150L, Instant.parse("2026-10-03T10:00:00Z"), Instant.parse("2026-10-03T10:00:30Z"))));
 
         Result<SessionMessagePageVO> result = sessionService.messages(SESSION_ID, null, null);
 
-        assertEquals(TURN_ID, result.getData().getRecords().getFirst().getTurnId(),
-                "消息的 turnId 由存储态行直接带出，不需要任何映射");
+        assertNotNull(result.getData().getTurns().get(String.valueOf(TURN_ID)),
+                "这一轮只可能来自消息行自带的 turnId（历史接口不下发消息行，归属不再有第二处来源）");
         // 这条断言是本次改造的核心收益：历史分页不再为了归属多查一次 chat_turn。
         verify(chatTurnService, never()).findByExecutionIds(any());
     }
@@ -160,7 +163,7 @@ class SessionMessagePageTurnsTest {
     }
 
     @Test
-    @DisplayName("旧消息没有轮次归属：不查轮次表、字典为空，消息照常下发")
+    @DisplayName("旧消息没有轮次归属：不查轮次表、字典为空，不伪造归属")
     void legacyMessagesWithoutTurnProduceEmptyDict() {
         stubSliceWith(null);
         when(chatTurnService.findByIds(any())).thenReturn(Map.of());
@@ -168,7 +171,32 @@ class SessionMessagePageTurnsTest {
         Result<SessionMessagePageVO> result = sessionService.messages(SESSION_ID, null, null);
 
         assertTrue(result.getData().getTurns().isEmpty());
-        assertNull(result.getData().getRecords().getFirst().getTurnId(), "归属未知保持 null，不伪造");
+        assertTrue(result.getData().getTurnViews().isEmpty(), "没有轮次就不该造出轮次视图");
+    }
+
+    @Test
+    @DisplayName("promptCards 只下发 PROMISE 卡片：EXECUTE 与不带卡片的行一律不下发")
+    void promptCardsCarryPromiseCardsOnly() {
+        SessionMessage stored = SessionMessage.builder()
+                .id(9001L).sessionId(SESSION_ID).turnId(TURN_ID)
+                .type(SessionMessageType.TOOL).build();
+        when(aggregateService.messageSlice(SESSION_ID, null, null))
+                .thenReturn(new CursorResult<>(List.of(stored), null, false));
+        SessionMessageVO promise = SessionMessageVO.builder().id(9001L).turnId(TURN_ID).type("TOOL")
+                .toolCall(ToolCallVO.builder().id("call_promise").type("PROMISE").build()).build();
+        SessionMessageVO execute = SessionMessageVO.builder().id(9002L).turnId(TURN_ID).type("TOOL")
+                .toolCall(ToolCallVO.builder().id("call_execute").type("EXECUTE").build()).build();
+        SessionMessageVO plain = SessionMessageVO.builder().id(9003L).turnId(TURN_ID).type("AI")
+                .text("回复").build();
+        when(messageQueryService.query(any(), any()))
+                .thenReturn(new SessionMessageQueryService.SessionMessageQueryResult(
+                        List.of(promise, execute, plain), 2));
+        when(chatTurnService.findByIds(any())).thenReturn(Map.of());
+
+        Result<SessionMessagePageVO> result = sessionService.messages(SESSION_ID, null, null);
+
+        assertEquals(1, result.getData().getPromptCards().size(), "只有 PROMISE 是前端消费的那张卡片");
+        assertEquals("call_promise", result.getData().getPromptCards().getFirst().getId());
     }
 
     @Test

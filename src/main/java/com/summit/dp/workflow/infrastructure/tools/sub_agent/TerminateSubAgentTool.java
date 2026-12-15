@@ -56,7 +56,8 @@ import java.util.Optional;
         },
         required = {"agentId"},
         additionalProperties = OptionalBoolean.FALSE),
-    concurrentPolicy = ConcurrentPolicy.ISOLATED_MUTATION,
+    concurrentPolicy = ConcurrentPolicy.CONCURRENT,
+    hasSideEffects = true,
     maxOutput = 2_000,
     timeout = 10_000L)
 public class TerminateSubAgentTool implements ToolExecutor {
