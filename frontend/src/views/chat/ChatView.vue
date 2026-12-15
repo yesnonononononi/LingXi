@@ -522,6 +522,7 @@
         :sessionId="localActiveId"
         :sessionOptions="lineReviewSessions"
         :ensureSession="ensureDesignSession"
+        :ensureWorkflowSession="ensureChatSession"
         :isDark="displayIsDark"
         :treeVisible="fileTreeOpen"
         @activate="activeFileId = $event"
@@ -1244,6 +1245,7 @@ const {
   handleLoadMoreSubSessionHistory,
   canChangeWorkspace,
   ensureDesignSession,
+  ensureChatSession,
   uploadDraftImage,
   deleteDraftImage,
   uploadDraftAttachment,

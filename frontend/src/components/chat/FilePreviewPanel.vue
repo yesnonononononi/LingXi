@@ -76,6 +76,8 @@ const props = withDefaults(defineProps<{
   sessionId?: string | number | null;
   /** 按需为设计画布创建持久化会话。 */
   ensureSession?: (titleSeed?: string) => Promise<string | null | undefined>;
+  /** 按需为工作流运行取/建会话（不要求绑定工作空间，与设计画布的口径不同）。 */
+  ensureWorkflowSession?: () => Promise<string | null | undefined>;
   visible?: boolean;
   /** 首次打开时是否默认完全展开（最大化）。 */
   defaultMaximized?: boolean;
@@ -93,6 +95,7 @@ const props = withDefaults(defineProps<{
   taskFeed: undefined,
   sessionId: undefined,
   ensureSession: undefined,
+  ensureWorkflowSession: undefined,
   visible: true,
   defaultMaximized: false,
   treeVisible: false,
@@ -1392,6 +1395,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
       :workflowId="activeWorkflowTab.id"
       :sessionId="props.sessionId ?? null"
       :revision="props.workflowRevision ?? 0"
+      :ensureSession="props.ensureWorkflowSession"
       class="workflow-canvas-frame"
       @titleChange="emit('workflowTitleChange', {id: activeWorkflowTab.id, title: $event})"
       @created="emit('workflowCreated', $event)"

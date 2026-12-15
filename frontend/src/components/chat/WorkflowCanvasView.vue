@@ -55,10 +55,18 @@ const props = withDefaults(defineProps<{
   workflowId: string;
   /** 面板当前会话：触发运行与运行列表都挂它 */
   sessionId?: string | number | null;
+  /**
+   * 缺会话时向宿主要一个（幂等取/建草稿会话）。
+   *
+   * <p>运行实例必须归属一个会话，而草稿会话不进侧栏列表：
+   * 「界面上没选中」不等于「没有会话」，这里不拿选中态当闸门。</p>
+   */
+  ensureSession?: () => Promise<string | null | undefined>;
   /** 运行态对账信号（工作流事件 / 断线重连）：自增即重拉快照 */
   revision?: number;
 }>(), {
   sessionId: null,
+  ensureSession: undefined,
   revision: 0,
 });
 
@@ -72,9 +80,6 @@ const emit = defineEmits<{
 }>();
 
 const isNew = computed<boolean>(() => props.workflowId === NEW_WORKFLOW_TAB_ID);
-/** 当前是否有可用会话：运行列表与触发运行都挂它。 */
-const hasSession = computed<boolean>(() =>
-  props.sessionId !== null && props.sessionId !== undefined && props.sessionId !== '');
 
 /* ---------------- 模板（编辑态） ---------------- */
 
@@ -529,17 +534,33 @@ const backToEdit = (): void => {
   selectedNodeRunId.value = '';
 };
 
+/**
+ * 本次运行归属的会话：已有就用它，缺了向宿主要一个（草稿会话幂等取/建）。
+ *
+ * <p>返回 null 表示拿不到会话，原因已提示给用户。</p>
+ */
+const resolveRunSessionId = async (): Promise<string | null> => {
+  const current = props.sessionId;
+  if (current !== null && current !== undefined && current !== '') return String(current);
+  try {
+    const ensured = await props.ensureSession?.();
+    if (ensured !== null && ensured !== undefined && ensured !== '') return String(ensured);
+  } catch (err) {
+    toast(resolveUserFacingMessage(err, t('filePreview.workflowRunFailed')), 'danger');
+    return null;
+  }
+  toast(t('filePreview.workflowNeedsSession'), 'info');
+  return null;
+};
+
 const triggerRun = async (): Promise<void> => {
   if (running.value) return;
   if (isNew.value) {
     toast(t('filePreview.workflowSaveFirst'), 'info');
     return;
   }
-  const sessionId = props.sessionId;
-  if (sessionId === null || sessionId === undefined || sessionId === '') {
-    toast(t('filePreview.workflowNeedsSession'), 'info');
-    return;
-  }
+  const sessionId = await resolveRunSessionId();
+  if (sessionId === null) return;
   running.value = true;
   try {
     const res = await WorkflowAPI.startRun(props.workflowId, sessionId, null);
@@ -719,7 +740,7 @@ watch(() => props.sessionId, () => {
       <div class="workflow-canvas-wrap">
         <p v-if="loading" class="workflow-placeholder">{{ t('filePreview.workflowLoading') }}</p>
         <p v-else-if="mode === 'run' && !activeRun" class="workflow-placeholder">
-          {{ t(hasSession ? 'filePreview.workflowNoRuns' : 'filePreview.workflowNeedsSession') }}
+          {{ t('filePreview.workflowNoRuns') }}
         </p>
         <p v-else-if="graphNodes.length === 0" class="workflow-placeholder">{{ t('filePreview.workflowEmptyHint') }}</p>
         <div v-else class="workflow-canvas" :style="canvasStyle" role="group" :aria-label="t('filePreview.workflowCanvasAria')">
