@@ -21,6 +21,7 @@ import SessionContextUsage from './SessionContextUsage.vue';
 import {useTheme} from '../../composables/useTheme';
 import LxSkeleton from '../common/LxSkeleton.vue';
 import {useChatScroll} from '../../views/chat/useChatScroll';
+import {useStreamStickyScroll} from '../../composables/useStreamStickyScroll';
 import {useI18n} from '../../i18n';
 
 const props = defineProps<{
@@ -80,6 +81,18 @@ const toggleToolCall = (tcId: string) => {
 const hasToolDetail = (tc: ToolCallTrace): boolean => {
   return (shouldShowToolArguments(tc.toolName) && !!tc.query) || !!tc.result || !!tc.liveOutput;
 };
+
+/** 正在流式输出的子会话命令工具列表，用于实时终端输出框贴底跟随。 */
+const liveToolOutputs = computed(() =>
+  messages.value.flatMap(msg =>
+    (msg.toolCalls ?? []).filter(tc => !!tc.liveOutput && (isToolInProgress(tc.status) || !tc.result))
+  )
+);
+const liveOutputScroll = useStreamStickyScroll({
+  streamSignature: () => liveToolOutputs.value.map(tc => `${tc.id}:${tc.liveOutput?.length ?? 0}`).join('|'),
+  boxIds: () => liveToolOutputs.value.map(tc => tc.id),
+  shouldStickOnMount: () => true,
+});
 
 let messagesRequestVersion = 0;
 const loadMessages = async () => {
@@ -402,7 +415,7 @@ const getToolDiffStat = (tc: ToolCallTrace): { plusLines?: number; minusLines?: 
 
                   <div v-if="hasToolDetail(tc) && expandedToolCallIds[tc.id]" class="px-3 pb-3 pt-0 space-y-2 border-t border-lx-border-strong/30">
                     <pre v-if="shouldShowToolArguments(tc.toolName) && tc.query" class="text-lx-fs-sm text-lx-tertiary overflow-x-auto whitespace-pre scrollbar-thin max-h-32 mt-2 p-2 rounded-lg bg-lx-surface-hover border border-lx-border-subtle">{{ tc.query }}</pre>
-                    <pre v-if="tc.liveOutput && (isToolInProgress(tc.status) || !tc.result)" class="text-lx-fs-sm text-lx-secondary overflow-x-auto whitespace-pre scrollbar-thin max-h-48 p-2 rounded-lg bg-lx-surface-hover border border-lx-border-subtle">{{ tc.liveOutput }}</pre>
+                    <pre v-if="tc.liveOutput && (isToolInProgress(tc.status) || !tc.result)" :ref="(el) => liveOutputScroll.setBoxRef(tc.id, el)" class="text-lx-fs-sm text-lx-secondary overflow-auto whitespace-pre scrollbar-thin max-h-48 p-2 rounded-lg bg-lx-surface-hover border border-lx-border-subtle" @scroll="liveOutputScroll.handleScroll(tc.id, $event)">{{ tc.liveOutput }}</pre>
                     <pre v-else-if="tc.result" class="text-lx-fs-sm text-lx-secondary overflow-x-auto whitespace-pre scrollbar-thin max-h-48 p-2 rounded-lg bg-lx-surface-hover border border-lx-border-subtle">{{ unwrapToolResultEnvelope(tc.result) }}</pre>
                   </div>
                 </div>
