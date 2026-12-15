@@ -39,4 +39,13 @@ public interface WorkflowRunService {
 
     /** 会话删除的级联清理：删掉归属这批会话的运行实例与节点实例；空集合直接返回。 */
     void purgeBySessionIds(Collection<Long> sessionIds);
+
+    /**
+     * 启动清扫：把进程崩溃时遗留的未终态运行与节点实例统一收口为 INTERRUPTED。
+     *
+     * <p>没人推进的运行实例会永远停在页面上转圈；进程重启后驱动线程已不存在，只能靠启动这一下条件更新收口。</p>
+     *
+     * @return 被收口的运行实例数
+     */
+    int interruptUnfinished();
 }

@@ -18,8 +18,12 @@ public class AgentFlowEventPublisher {
 
     public static final String RUN_STARTED = "workflow.run.started";
     public static final String NODE_STARTED = "workflow.node.started";
+    public static final String NODE_SUSPENDED = "workflow.node.suspended";
+    public static final String NODE_RESUMED = "workflow.node.resumed";
     public static final String NODE_FINISHED = "workflow.node.finished";
     public static final String EDGE_ROUTED = "workflow.edge.routed";
+    public static final String RUN_SUSPENDED = "workflow.run.suspended";
+    public static final String RUN_RESUMED = "workflow.run.resumed";
     public static final String RUN_FINISHED = "workflow.run.finished";
 
     private final EventTransportHub hub;
@@ -31,6 +35,16 @@ public class AgentFlowEventPublisher {
 
     public void nodeStarted(long sessionId, WorkflowNodeRunVO node) {
         hub.publishBusiness(sessionId, NODE_STARTED, nodePayload(node));
+    }
+
+    /** 节点等人工审批而挂起：同一次执行暂停，批准后沿原节点续跑。 */
+    public void nodeSuspended(long sessionId, WorkflowNodeRunVO node) {
+        hub.publishBusiness(sessionId, NODE_SUSPENDED, nodePayload(node));
+    }
+
+    /** 审批通过，同一次执行沿原节点接着跑。 */
+    public void nodeResumed(long sessionId, WorkflowNodeRunVO node) {
+        hub.publishBusiness(sessionId, NODE_RESUMED, nodePayload(node));
     }
 
     public void nodeFinished(long sessionId, WorkflowNodeRunVO node) {
@@ -46,6 +60,16 @@ public class AgentFlowEventPublisher {
     public void runFinished(long sessionId, WorkflowRunVO run, String reason) {
         hub.publishBusiness(sessionId, RUN_FINISHED,
                 new RunPayload(run.id(), run.workflowId(), run.workflowTitle(), run.status(), reason));
+    }
+
+    public void runSuspended(long sessionId, WorkflowRunVO run) {
+        hub.publishBusiness(sessionId, RUN_SUSPENDED,
+                new RunPayload(run.id(), run.workflowId(), run.workflowTitle(), run.status(), null));
+    }
+
+    public void runResumed(long sessionId, WorkflowRunVO run) {
+        hub.publishBusiness(sessionId, RUN_RESUMED,
+                new RunPayload(run.id(), run.workflowId(), run.workflowTitle(), run.status(), null));
     }
 
     private static NodePayload nodePayload(WorkflowNodeRunVO node) {

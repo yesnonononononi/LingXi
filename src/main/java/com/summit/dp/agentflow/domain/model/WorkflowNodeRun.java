@@ -71,18 +71,18 @@ public class WorkflowNodeRun {
     /**
      * 记录一次执行结论。
      *
-     * <p>每次进入 RUNNING 记一次执行次数（失败回环重跑也计），并从这一刻重新起算耗时；
-     * 终态只能紧跟在 RUNNING 之后写 —— 已结束的节点想再出结论，必须先重新进入执行。
-     * 这条约束正是失败回环的入口：回跳时先重新进入，再写新一轮结论，旧结论整份覆盖。</p>
+     * <p>每次从「未执行」或终态重新进入 RUNNING 记一次执行次数（失败回环重跑也计），并从这一刻重新
+     * 起算耗时；终态只能紧跟在 RUNNING 或 SUSPENDED 之后写 —— 已结束的节点想再出结论，必须先重新
+     * 进入执行。这条约束正是失败回环的入口：回跳时先重新进入，再写新一轮结论，旧结论整份覆盖。</p>
+     *
+     * <p><b>挂起不是新一次执行</b>：等审批或等用户拍板而停下的节点回到 RUNNING 时不累加次数、
+     * 也不重起计时，否则一个节点审批两次就把回环预算吃完了；挂起也不记结束时间，因为这次执行还没收尾。</p>
      */
     public void applyOutcome(WorkflowNodeOutcome outcome, Instant now) {
-        if (outcome.status() == WorkflowNodeRunStatus.RUNNING) {
-            enterRun(now);
-        } else {
-            if (status != WorkflowNodeRunStatus.RUNNING) {
-                throw new ClientException("节点不在执行中，不能写入结论: " + status);
-            }
-            endRun(outcome, now);
+        switch (outcome.status()) {
+            case RUNNING -> enterRun(now);
+            case SUSPENDED, AWAITING_JUDGE_DECISION -> suspend(outcome.status());
+            default -> endRun(outcome, now);
         }
         this.output = outcome.output();
         this.errMsg = outcome.errMsg();
@@ -92,8 +92,12 @@ public class WorkflowNodeRun {
         this.updateAt = now;
     }
 
-    /** 进入执行：次数累加，上一轮的结束时间与耗时作废。 */
+    /** 进入执行：新一次执行次数累加、上一轮结束时间与耗时作废；从挂起续跑只是接着跑。 */
     private void enterRun(Instant now) {
+        if (status == WorkflowNodeRunStatus.SUSPENDED || status == WorkflowNodeRunStatus.AWAITING_JUDGE_DECISION) {
+            status = WorkflowNodeRunStatus.RUNNING;
+            return;
+        }
         this.status = WorkflowNodeRunStatus.RUNNING;
         this.execCount++;
         this.startAt = now;
@@ -101,8 +105,20 @@ public class WorkflowNodeRun {
         this.durationMs = null;
     }
 
+    /** 挂起：只能是正在跑的执行停下来等人工输入（等审批、等裁判故障抉择）。 */
+    private void suspend(WorkflowNodeRunStatus target) {
+        if (status != WorkflowNodeRunStatus.RUNNING) {
+            throw new ClientException("节点不在执行中，不能挂起: " + status);
+        }
+        this.status = target;
+    }
+
     /** 落终态：实测耗时为执行方给的准，否则按起止时间推算。 */
     private void endRun(WorkflowNodeOutcome outcome, Instant now) {
+        if (status != WorkflowNodeRunStatus.RUNNING && status != WorkflowNodeRunStatus.SUSPENDED
+                && status != WorkflowNodeRunStatus.AWAITING_JUDGE_DECISION) {
+            throw new ClientException("节点不在执行中，不能写入结论: " + status);
+        }
         this.status = outcome.status();
         this.endAt = now;
         this.durationMs = outcome.durationMs() != null ? outcome.durationMs()

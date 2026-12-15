@@ -25,8 +25,9 @@ import java.time.Duration;
  * —— 分流是主流程的控制面，不能像记忆沉淀那样静默跳过，否则失败分支等于没接。回落会真花节点模型的钱，
  * 因此只在已配置失败分支的节点上才会发生。</p>
  *
- * <p><b>失败一律不放行</b>：调用失败、超时、正文解析不出 JSON，统统按「不通过」处理。
- * 把解析失败当成通过，等于在模型抽风时把所有失败悄悄标成成功。</p>
+ * <p><b>裁判故障不放行、也不当业务失败</b>：调用失败、超时、正文解析不出 JSON 一律标成
+ * {@link ReviewVerdict#fault}。把解析失败当成通过，等于在模型抽风时把所有失败悄悄标成成功；
+ * 当成业务不通过，则会把已经做好的节点退回重写 —— 两种误判都比停机更贵。</p>
  */
 @Slf4j
 @Component
@@ -56,15 +57,15 @@ public class ReadOnlyReviewJudge {
     private final SingleTurnChat singleTurnChat;
     private final ObjectMapper objectMapper;
 
-    /** 判定一次节点产出是否达标；任何环节失败都按不通过处理。 */
+    /** 判定一次节点产出是否达标；任一环节没走成都是裁判故障，不是业务不通过。 */
     public ReviewVerdict judge(ReviewRequest request) {
         if (request == null) {
-            return ReviewVerdict.failed("只读审查缺少输入");
+            return ReviewVerdict.fault("只读审查缺少输入");
         }
         SettingsView settings = settingsProvider.current().orElse(null);
         Long modelId = resolveModelId(settings, request);
         if (modelId == null) {
-            return ReviewVerdict.failed("没有可用于只读审查的模型：既未配置旁路模型，节点也未绑定模型");
+            return ReviewVerdict.fault("没有可用于只读审查的模型：既未配置旁路模型，节点也未绑定模型");
         }
         try {
             TextModelConfig config = modelService.runtimeConfig(modelId, settings).toBuilder()
@@ -78,12 +79,12 @@ public class ReadOnlyReviewJudge {
             String text = message == null ? null : message.text();
             if (text == null || text.isBlank()) {
                 log.warn("只读审查未返回正文: modelId={}", modelId);
-                return ReviewVerdict.failed("只读审查未返回结论");
+                return ReviewVerdict.fault("只读审查未返回结论");
             }
             return parse(text, modelId);
         } catch (RuntimeException error) {
-            log.warn("只读审查调用失败，按不通过处理: modelId={}, reason={}", modelId, error.getMessage());
-            return ReviewVerdict.failed("只读审查调用失败: " + error.getMessage());
+            log.warn("只读审查调用失败: modelId={}, reason={}", modelId, error.getMessage());
+            return ReviewVerdict.fault("只读审查调用失败: " + error.getMessage());
         }
     }
 
@@ -110,26 +111,26 @@ public class ReadOnlyReviewJudge {
         return content.toString();
     }
 
-    /** 从正文里抠出第一个 JSON 对象解析；缺字段或不是对象都按不通过处理。 */
+    /** 从正文里抠出第一个 JSON 对象解析；缺字段或不是对象都算裁判故障 —— 它没给出可用的结论。 */
     private ReviewVerdict parse(String text, Long modelId) {
         int start = text.indexOf('{');
         int end = text.lastIndexOf('}');
         if (start < 0 || end <= start) {
             log.warn("只读审查正文里没有 JSON: modelId={}, text={}", modelId, cap(text));
-            return ReviewVerdict.failed("只读审查结论无法解析");
+            return ReviewVerdict.fault("只读审查结论无法解析");
         }
         try {
             JsonNode node = objectMapper.readTree(text.substring(start, end + 1));
             JsonNode passed = node.get("passed");
             if (passed == null || !passed.isBoolean()) {
-                return ReviewVerdict.failed("只读审查结论缺少 passed 字段");
+                return ReviewVerdict.fault("只读审查结论缺少 passed 字段");
             }
             JsonNode reason = node.get("reason");
             String reasonText = reason == null || reason.isNull() ? null : reason.asText();
-            return new ReviewVerdict(passed.asBoolean(), reasonText);
+            return new ReviewVerdict(passed.asBoolean(), reasonText, false);
         } catch (Exception parseFailure) {
             log.warn("只读审查结论解析失败: modelId={}, reason={}", modelId, parseFailure.getMessage());
-            return ReviewVerdict.failed("只读审查结论无法解析");
+            return ReviewVerdict.fault("只读审查结论无法解析");
         }
     }
 

@@ -1,10 +1,14 @@
 package com.summit.dp.agentflow;
 
+import com.summit.ddd.application.vo.Result;
+import com.summit.dp.agent.application.service.AgentService;
+import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.agentflow.application.command.WorkflowCommand;
 import com.summit.dp.agentflow.application.command.WorkflowNodeCommand;
 import com.summit.dp.agentflow.application.command.WorkflowNodeRunCommand;
 import com.summit.dp.agentflow.application.command.WorkflowRunCreateCommand;
 import com.summit.dp.agentflow.application.command.WorkflowRunProgressCommand;
+import com.summit.dp.agentflow.application.service.WorkflowAgentGate;
 import com.summit.dp.agentflow.application.service.impl.WorkflowRunServiceImpl;
 import com.summit.dp.agentflow.application.service.impl.WorkflowServiceImpl;
 import com.summit.dp.agentflow.application.vo.WorkflowNodeRunVO;
@@ -25,9 +29,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * 工作流四张表的落地验证：模板走 JSON 聚合、运行实例走 H2，两端都用真实仓储。
@@ -54,7 +62,7 @@ class AgentFlowCrudTest {
     @DisplayName("模板 JSON：重开文件后节点与指针齐全，更新只递增真正变动的节点版本")
     void templateAggregateRoundTripAndVersioning() {
         String path = directory.resolve("workflows.json").toString();
-        WorkflowServiceImpl service = new WorkflowServiceImpl(new WorkflowRepositoryImpl(path));
+        WorkflowServiceImpl service = new WorkflowServiceImpl(new WorkflowRepositoryImpl(path), agentGate(11L, 12L));
 
         WorkflowVO created = service.create(new WorkflowCommand("发布流水线", "说明", null, List.of(
                 node(null, 11L, "拆解需求", 0, "先拆解再实现"),
@@ -71,7 +79,7 @@ class AgentFlowCrudTest {
                                 null, null, 1, 0, 0))));
         assertEquals(2, linked.templateVersion());
 
-        WorkflowServiceImpl reopened = new WorkflowServiceImpl(new WorkflowRepositoryImpl(path));
+        WorkflowServiceImpl reopened = new WorkflowServiceImpl(new WorkflowRepositoryImpl(path), agentGate(11L, 12L));
         WorkflowVO loaded = reopened.findById(created.id());
         assertEquals(firstId, loaded.entryNodeId());
         assertEquals(List.of("拆解需求", "实现与自检"),
@@ -103,6 +111,11 @@ class AgentFlowCrudTest {
                 new WorkflowNodeCommand(2L, 11L, null, "修复", "任务", 1L, null, 1, 0, 0))));
         assertEquals(2, looping.nodes().size());
 
+        ClientException missingAgent = assertThrows(ClientException.class, () -> reopened.create(
+                new WorkflowCommand("没有执行者", null, null, List.of(
+                        new WorkflowNodeCommand(null, 99L, null, "实现", "任务", null, null, 0, 0, 0)))));
+        assertTrue(missingAgent.getMessage().contains("绑定的 Agent 不存在"), missingAgent.getMessage());
+
         reopened.delete(created.id());
         assertThrows(ClientException.class, () -> reopened.findById(created.id()));
     }
@@ -119,9 +132,9 @@ class AgentFlowCrudTest {
                     new WorkflowRunRepositoryImpl(session.getMapper(WorkflowRunMapper.class));
             WorkflowNodeRunRepositoryImpl nodeRunRepository =
                     new WorkflowNodeRunRepositoryImpl(session.getMapper(WorkflowNodeRunMapper.class));
-            WorkflowServiceImpl templateService = new WorkflowServiceImpl(templates);
+            WorkflowServiceImpl templateService = new WorkflowServiceImpl(templates, agentGate(11L, 12L));
             WorkflowRunServiceImpl runService =
-                    new WorkflowRunServiceImpl(templates, runRepository, nodeRunRepository);
+                    new WorkflowRunServiceImpl(templates, runRepository, nodeRunRepository, agentGate(11L, 12L));
 
             WorkflowVO template = templateService.create(new WorkflowCommand("发布流水线", null, null, List.of(
                     node(null, 11L, "拆解需求", 0, "先拆解再实现"),
@@ -134,6 +147,12 @@ class AgentFlowCrudTest {
 
             WorkflowRunVO run = runService.create(new WorkflowRunCreateCommand(template.id(), 700L, 900L));
             assertEquals("PREPARED", run.status());
+            // 存盘后节点 Agent 被删：启动门禁拦住，不冻结一条注定跑不起来的运行
+            WorkflowRunServiceImpl gateWithoutAgents =
+                    new WorkflowRunServiceImpl(templates, runRepository, nodeRunRepository, agentGate());
+            ClientException goneAgent = assertThrows(ClientException.class, () -> gateWithoutAgents.create(
+                    new WorkflowRunCreateCommand(template.id(), 700L, 900L)));
+            assertTrue(goneAgent.getMessage().contains("绑定的 Agent 不存在"), goneAgent.getMessage());
             assertEquals("发布流水线", run.workflowTitle());
             assertEquals(2, run.workflowVersion(), "模板改过一次，运行实例记的是当时那一版");
             assertEquals(700L, run.sessionId());
@@ -194,10 +213,59 @@ class AgentFlowCrudTest {
         }
     }
 
+    @Test
+    @DisplayName("启动清扫：遗留未终态的运行与节点统一收口为 INTERRUPTED，重复清扫幂等")
+    void startupSweepInterruptsUnfinishedRuns() {
+        database = H2TestDatabase.create("agentflow");
+        WorkflowRepositoryImpl templates = new WorkflowRepositoryImpl(directory.resolve("workflows.json").toString());
+        SqlSessionFactory factory = database.sessionFactory(WorkflowRunMapper.class, WorkflowNodeRunMapper.class);
+
+        try (SqlSession session = factory.openSession(true)) {
+            WorkflowRunRepositoryImpl runRepository =
+                    new WorkflowRunRepositoryImpl(session.getMapper(WorkflowRunMapper.class));
+            WorkflowNodeRunRepositoryImpl nodeRunRepository =
+                    new WorkflowNodeRunRepositoryImpl(session.getMapper(WorkflowNodeRunMapper.class));
+            WorkflowServiceImpl templateService = new WorkflowServiceImpl(templates, agentGate(11L));
+            WorkflowRunServiceImpl runService =
+                    new WorkflowRunServiceImpl(templates, runRepository, nodeRunRepository, agentGate(11L));
+
+            WorkflowVO template = templateService.create(new WorkflowCommand("发布流水线", null, null, List.of(
+                    node(null, 11L, "实现与自检", 0, "按拆解结果动手"))));
+            Long entryTemplateNodeId = template.nodes().getFirst().id();
+            templateService.update(template.id(), new WorkflowCommand("发布流水线", null, entryTemplateNodeId,
+                    List.of(node(entryTemplateNodeId, 11L, "实现与自检", 0, "按拆解结果动手"))));
+
+            WorkflowRunVO run = runService.create(new WorkflowRunCreateCommand(template.id(), 700L, null));
+            WorkflowNodeRunVO entry = runService.listNodeRuns(run.id()).getFirst();
+            runService.updateNodeRun(entry.id(), new WorkflowNodeRunCommand("RUNNING", null, null, 0L, 0L, null));
+            runService.progress(run.id(), new WorkflowRunProgressCommand("RUNNING", entry.id(), 0L, 0L));
+
+            assertEquals(1, runService.interruptUnfinished(), "遗留一条在跑的实例，清扫必须命中它");
+            assertEquals("INTERRUPTED", runService.findRun(run.id()).status());
+            WorkflowNodeRunVO interrupted = runService.listNodeRuns(run.id()).getFirst();
+            assertEquals("INTERRUPTED", interrupted.status());
+            assertNotNull(interrupted.endAt(), "收口要记结束时间，否则页面上还是一段没有尽头的耗时");
+            assertEquals(0, runService.interruptUnfinished(), "已收口过再扫一遍不该有命中");
+            assertThrows(ClientException.class, () -> runService.progress(run.id(),
+                    new WorkflowRunProgressCommand("RUNNING", null, 0L, 0L)), "扫成终态后不能再被推进");
+        }
+    }
+
     private Long secondNodeRunId(List<WorkflowNodeRunVO> nodeRuns) {
         return nodeRuns.get(1).id();
     }
 
+    /** 只认这几个 Agent 存在的门禁：没列出来的 id 就是已被删。 */
+    private static WorkflowAgentGate agentGate(Long... existingIds) {
+        AgentService agentService = mock(AgentService.class);
+        List<AgentVO> agents = Arrays.stream(existingIds).map(id -> {
+            AgentVO agent = new AgentVO();
+            agent.setId(id);
+            return agent;
+        }).toList();
+        when(agentService.queryIn(anyCollection())).thenReturn(Result.success(agents));
+        return new WorkflowAgentGate(agentService);
+    }
     private WorkflowNodeCommand node(Long id, long agentId, String title, int sortOrder, String task) {
         return new WorkflowNodeCommand(id, agentId, "执行者", title, task, null, null, sortOrder, 0, 0);
     }

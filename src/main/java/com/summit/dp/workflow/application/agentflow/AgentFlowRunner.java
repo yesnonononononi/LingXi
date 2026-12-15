@@ -1,6 +1,7 @@
 package com.summit.dp.workflow.application.agentflow;
 
 import cn.hutool.core.util.IdUtil;
+import com.summit.core.runtime.loop.ExecutionControl;
 import com.summit.dp.agentflow.application.command.WorkflowNodeRunCommand;
 import com.summit.dp.agentflow.application.command.WorkflowRunCreateCommand;
 import com.summit.dp.agentflow.application.command.WorkflowRunProgressCommand;
@@ -23,6 +24,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -38,6 +42,9 @@ import java.util.concurrent.Executors;
  *
  * <p><b>模板与运行彻底解耦</b>：跑的每一步都是启动那一刻冻进 {@code workflow_node_runtime} 的副本，
  * 全程不回读模板 —— 用户边跑边改模板、删模板，都不影响已开始的运行。</p>
+ *
+ * <p><b>挂起只是同一次运行停一下</b>：节点触发命令审批时运行落 SUSPENDED，调度线程就地等那条执行
+ * 被批准后跑完，再按同一节点的新结论继续 —— 不重启运行、不重建节点执行、也不重算执行次数。</p>
  */
 @Slf4j
 @Service
@@ -52,9 +59,13 @@ public class AgentFlowRunner {
     private final ReadOnlyReviewJudge judge;
     private final AgentFlowEventPublisher events;
     private final SessionExecutionRegistry registry;
+    private final ExecutionControl control;
     private final SessionRepository sessions;
 
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
+
+    /** 本进程里正在推进的运行：停止入口靠它找到取消目标与调度线程。 */
+    private final Map<Long, AgentFlowRunDriver> drivers = new ConcurrentHashMap<>();
 
     /**
      * 触发一次运行：先冻结模板建实例，再异步推进。
@@ -83,8 +94,65 @@ public class AgentFlowRunner {
             registry.finishRoot(sessionId, executionId);
             throw error;
         }
-        executor.execute(() -> drive(run, executionId));
+        AgentFlowRunDriver driver = new AgentFlowRunDriver(run.id());
+        drivers.put(run.id(), driver);
+        executor.execute(() -> drive(run, executionId, driver));
         return run;
+    }
+
+    /**
+     * 停止一条运行：运行态与未完成节点收成 CANCELLED。
+     *
+     * <p>有驱动线程时只发停止意图并取消当前节点执行，收口由调度线程自己落库 —— 两个线程各写一次
+     * 同一行会把版本与终态写乱。没有驱动线程（进程重启后遗留的实例）只能在这里直接收口。</p>
+     *
+     * @param runId 运行实例标识
+     */
+    public void stop(long runId) {
+        WorkflowRunVO run = runs.findRun(runId);
+        if (WorkflowRunStatus.parse(run.status()).isTerminal()) {
+            return;
+        }
+        AgentFlowRunDriver driver = drivers.get(runId);
+        if (driver == null) {
+            close(run, WorkflowRunStatus.CANCELLED, "用户停止运行", null, null);
+            return;
+        }
+        String nodeExecutionId = driver.requestStop();
+        if (nodeExecutionId != null) {
+            cancelNodeExecution(nodeExecutionId);
+        }
+    }
+
+    /**
+     * 用户对裁判故障拍板：把选择递给正等在这一步的调度线程。
+     *
+     * <p>没有等着的运行（已结束、或按钮点慢了）明确拒绝 —— 静默吞掉会让用户以为选择生效了。</p>
+     *
+     * @param runId    运行实例标识
+     * @param decision 用户的选择
+     */
+    public void decideJudgeFault(long runId, AgentFlowJudgeDecision decision) {
+        AgentFlowRunDriver driver = drivers.get(runId);
+        if (driver == null) {
+            throw new ClientException("该运行当前没有等待抉择的只读审查故障: " + runId);
+        }
+        driver.decide(decision);
+    }
+
+    /**
+     * 取消当前节点执行。
+     *
+     * <p>节点刚好自己跑完的那一瞬，执行已进终态、调度线程还没清除取消目标；
+     * 这时取消也只会被拒，结果已由调度线程自己收走，因此拒绝就是正常情况。</p>
+     */
+    private void cancelNodeExecution(String nodeExecutionId) {
+        try {
+            control.cancel(nodeExecutionId);
+        } catch (IllegalStateException alreadySettled) {
+            log.info("节点执行已自行收尾，无需再取消: executionId={}, reason={}",
+                    nodeExecutionId, alreadySettled.getMessage());
+        }
     }
 
     /**
@@ -92,41 +160,105 @@ public class AgentFlowRunner {
      *
      * <p>整个方法不抛异常：任何一个环节失败都要把运行推到终态，否则界面上会留下一条永远转圈的实例。</p>
      */
-    private void drive(WorkflowRunVO run, String executionId) {
+    private void drive(WorkflowRunVO run, String executionId, AgentFlowRunDriver driver) {
         long sessionId = run.sessionId();
         try {
             AgentFlowGraph graph = AgentFlowGraph.of(runs.listNodeRuns(run.id()));
             WorkflowNodeRunVO current = graph.requireEntry(run.entryNodeId());
-            events.runStarted(sessionId, run);
+            WorkflowRunVO started = runs.progress(run.id(), new WorkflowRunProgressCommand(
+                    WorkflowRunStatus.RUNNING.name(), current.id(), null, null));
+            events.runStarted(sessionId, started);
             long inputTokens = 0;
             long outputTokens = 0;
             int steps = 0;
             String upstreamNote = null;
             while (true) {
+                if (driver.stopRequested()) {
+                    close(run, WorkflowRunStatus.CANCELLED, "用户停止运行", inputTokens, outputTokens);
+                    return;
+                }
                 WorkflowNodeRunVO running = runs.updateNodeRun(current.id(), new WorkflowNodeRunCommand(
                         WorkflowNodeRunStatus.RUNNING.name(), null, null, 0L, 0L, null));
                 events.nodeStarted(sessionId, running);
 
                 AgentFlowNodeResult result = nodeExecutor.execute(run, running,
-                        nodeInput(running, upstreamNote, steps));
+                        nodeInput(running, upstreamNote, steps), driver::nodeExecution);
+                boolean resumed = false;
+                while (result.suspended()) {
+                    running = runs.updateNodeRun(running.id(), new WorkflowNodeRunCommand(
+                            WorkflowNodeRunStatus.SUSPENDED.name(), null, null, 0L, 0L, null));
+                    events.nodeSuspended(sessionId, running);
+                    events.runSuspended(sessionId, runs.progress(run.id(), new WorkflowRunProgressCommand(
+                            WorkflowRunStatus.SUSPENDED.name(), running.id(), inputTokens, outputTokens)));
+                    result = nodeExecutor.awaitTerminal(result);
+                    resumed = true;
+                }
+                if (resumed && !result.cancelled()) {
+                    // 审批通过后同一次执行接着跑：节点与运行写回执行中，界面才不会一直停在挂起。
+                    running = resumeNode(run, running, inputTokens, outputTokens);
+                }
+                driver.clearNodeExecution();
+
+                if (result.cancelled()) {
+                    WorkflowNodeRunVO cancelled = writeOutcome(running, WorkflowNodeRunStatus.CANCELLED,
+                            result, result.errMsg());
+                    events.nodeFinished(sessionId, cancelled);
+                    close(run, WorkflowRunStatus.CANCELLED, "节点执行被取消", inputTokens, outputTokens);
+                    return;
+                }
+
                 boolean passed = result.completed();
                 String errMsg = result.errMsg();
                 if (passed && running.nextIdIfFail() != null) {
                     // 配了失败分支才判「真的做成了没有」：没配失败分支的节点，跑完即通过。
                     ReviewVerdict verdict = judge.judge(reviewRequest(graph, running, result));
+                    while (verdict.judgeFault()) {
+                        // 裁判故障 ≠ 节点业务失败：不往失败分支送（已做好的节点退回重写只会越修越坏），
+                        // 也不放行成通过，而是停在当前节点把去向交给用户拍板。
+                        CompletableFuture<AgentFlowJudgeDecision> waiting = driver.expectDecision();
+                        running = runs.updateNodeRun(running.id(), new WorkflowNodeRunCommand(
+                                WorkflowNodeRunStatus.AWAITING_JUDGE_DECISION.name(), result.output(),
+                                judgeFaultText(verdict), result.inputTokens(), result.outputTokens(),
+                                result.durationMs()));
+                        events.nodeSuspended(sessionId, running);
+                        events.runSuspended(sessionId, runs.progress(run.id(), new WorkflowRunProgressCommand(
+                                WorkflowRunStatus.SUSPENDED.name(), running.id(), inputTokens, outputTokens)));
+                        AgentFlowJudgeDecision decision = waiting.join();
+                        if (decision == null || decision == AgentFlowJudgeDecision.TERMINATE) {
+                            // 空抉择=等抉择时用户点了停止；终止则是用户拍下的「别再跑了」。
+                            boolean stopped = decision == null;
+                            String reason = stopped ? "用户停止运行" : "用户终止运行：" + judgeFaultText(verdict);
+                            events.nodeFinished(sessionId, writeOutcome(running, stopped
+                                    ? WorkflowNodeRunStatus.CANCELLED : WorkflowNodeRunStatus.FAILED,
+                                    result, reason));
+                            close(run, stopped ? WorkflowRunStatus.CANCELLED : WorkflowRunStatus.FAILED, reason,
+                                    inputTokens + result.inputTokens(), outputTokens + result.outputTokens());
+                            return;
+                        }
+                        if (decision == AgentFlowJudgeDecision.RETRY_JUDGE) {
+                            running = resumeNode(run, running, inputTokens, outputTokens);
+                            verdict = judge.judge(reviewRequest(graph, running, result));
+                            continue;
+                        }
+                        verdict = decision == AgentFlowJudgeDecision.CONTINUE_SUCCESS
+                                ? ReviewVerdict.ok() : ReviewVerdict.failed(verdict.reason());
+                    }
                     passed = verdict.passed();
                     errMsg = passed ? null : verdict.reason();
                 }
 
-                WorkflowNodeRunVO finished = runs.updateNodeRun(running.id(), new WorkflowNodeRunCommand(
-                        passed ? WorkflowNodeRunStatus.SUCCEEDED.name() : WorkflowNodeRunStatus.FAILED.name(),
-                        result.output(), errMsg, result.inputTokens(), result.outputTokens(), result.durationMs()));
+                WorkflowNodeRunVO finished = writeOutcome(running,
+                        passed ? WorkflowNodeRunStatus.SUCCEEDED : WorkflowNodeRunStatus.FAILED, result, errMsg);
                 events.nodeFinished(sessionId, finished);
                 graph = graph.refresh(finished);
-
                 inputTokens += result.inputTokens();
                 outputTokens += result.outputTokens();
                 steps++;
+
+                if (driver.stopRequested()) {
+                    close(run, WorkflowRunStatus.CANCELLED, "用户停止运行", inputTokens, outputTokens);
+                    return;
+                }
                 AgentFlowRoute route = AgentFlowRouter.next(graph, finished, passed, steps);
                 if (route.finished()) {
                     close(run, route.terminal(), route.reason(), inputTokens, outputTokens);
@@ -142,8 +274,32 @@ public class AgentFlowRunner {
             log.error("工作流运行异常收口: runId={}, workflowId={}", run.id(), run.workflowId(), error);
             closeQuietly(run, error);
         } finally {
+            drivers.remove(run.id(), driver);
             registry.finishRoot(sessionId, executionId);
         }
+    }
+
+    /** 把一次执行的实测结论写进节点实例。 */
+    private WorkflowNodeRunVO writeOutcome(WorkflowNodeRunVO node, WorkflowNodeRunStatus status,
+                                           AgentFlowNodeResult result, String errMsg) {
+        return runs.updateNodeRun(node.id(), new WorkflowNodeRunCommand(status.name(), result.output(), errMsg,
+                result.inputTokens(), result.outputTokens(), result.durationMs()));
+    }
+
+    /** 挂起后接着走：节点与运行写回执行中并发出续跑事件，界面才不会一直停在挂起。 */
+    private WorkflowNodeRunVO resumeNode(WorkflowRunVO run, WorkflowNodeRunVO node,
+                                         long inputTokens, long outputTokens) {
+        WorkflowNodeRunVO resumed = runs.updateNodeRun(node.id(), new WorkflowNodeRunCommand(
+                WorkflowNodeRunStatus.RUNNING.name(), null, null, 0L, 0L, null));
+        events.nodeResumed(node.sessionId(), resumed);
+        events.runResumed(node.sessionId(), runs.progress(run.id(), new WorkflowRunProgressCommand(
+                WorkflowRunStatus.RUNNING.name(), resumed.id(), inputTokens, outputTokens)));
+        return resumed;
+    }
+
+    /** 裁判故障在界面与节点上统一口径，用户拍板时看到的也是这一句。 */
+    private static String judgeFaultText(ReviewVerdict verdict) {
+        return "只读审查故障: " + verdict.reason();
     }
 
     /** 异常路径的收口：收口本身再失败只能记日志，不能再抛出去掩盖原始异常。 */

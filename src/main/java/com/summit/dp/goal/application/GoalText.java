@@ -24,6 +24,9 @@ public final class GoalText {
         if (goal.isCommandDriven()) {
             text.append("验收方式：由系统执行命令 `").append(goal.acceptCommand())
                     .append("`，退出码 0 才算达成。先让它真正通过，再谈收尾。\n");
+        } else if (goal.isReviewDriven()) {
+            text.append("验收方式：由只读审查裁判依据本轮的真实工具事实判定是否达成，")
+                    .append("自述不算证据。先让它真正做成，再谈收尾。\n");
         } else {
             text.append("验收方式：人工验收，由用户自己确认达成。\n");
         }
@@ -38,11 +41,15 @@ public final class GoalText {
     public static String renderGap(GoalVerdict verdict) {
         GoalVO goal = verdict.goal();
         String gap = verdict.gapText() == null || verdict.gapText().isBlank()
-                ? "验收命令未通过" : verdict.gapText();
+                ? "上一轮判定未通过" : verdict.gapText();
         return "目标尚未达成，本轮不能收尾。\n"
                 + "失败原因：" + GoalRules.cap(gap, GoalRules.MAX_GAP) + "\n"
-                + (goal == null ? "" : "已判定轮次：" + goal.goalRounds() + "/" + GoalRules.MAX_ROUNDS + "\n")
+                + (goal == null ? "" : "已判定轮次：" + goal.goalRounds() + "/" + roundsOf(goal) + "\n")
                 + "请针对这条原因动手修复；同一个原因连续出现会被判定为原地打转并挂起。\n"
                 + "不要重复已完成的步骤，也不要把没通过的工作说成已完成。";
+    }
+
+    private static int roundsOf(GoalVO goal) {
+        return goal.isReviewDriven() ? GoalRules.MAX_REVIEW_ROUNDS : GoalRules.MAX_ROUNDS;
     }
 }

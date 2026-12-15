@@ -1,6 +1,7 @@
 package com.summit.dp.agentflow.infrastructure.repository;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.summit.ddd.infrastructure.repository.AbstractRepository;
 import com.summit.dp.agentflow.domain.model.WorkflowRun;
@@ -10,6 +11,7 @@ import com.summit.dp.agentflow.infrastructure.persistence.mapper.WorkflowRunMapp
 import com.summit.dp.agentflow.infrastructure.persistence.po.WorkflowRunPO;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 
@@ -56,6 +58,17 @@ public class WorkflowRunRepositoryImpl extends AbstractRepository<WorkflowRun, W
             return;
         }
         mapper.delete(new LambdaQueryWrapper<WorkflowRunPO>().in(WorkflowRunPO::getSessionId, sessionIds));
+    }
+
+    @Override
+    public int interruptUnfinished(Instant now) {
+        return mapper.update(null, new LambdaUpdateWrapper<WorkflowRunPO>()
+                .in(WorkflowRunPO::getStatus, WorkflowRunStatus.PREPARED.name(),
+                        WorkflowRunStatus.RUNNING.name(), WorkflowRunStatus.SUSPENDED.name())
+                .set(WorkflowRunPO::getStatus, WorkflowRunStatus.INTERRUPTED.name())
+                .set(WorkflowRunPO::getEndAt, now)
+                .set(WorkflowRunPO::getUpdateAt, now)
+                .setSql("version = version + 1"));
     }
 
     @Override

@@ -69,6 +69,16 @@ public class Workflow {
         this.updateAt = now;
     }
 
+    /** 节点绑定的 Agent 必须仍然存在：模板存盘与运行启动共用这一道口径。 */
+    public void requireAgents(Set<Long> existingAgentIds) {
+        for (WorkflowNode node : nodes) {
+            Long agentId = node.getContent().agentId();
+            if (!existingAgentIds.contains(agentId)) {
+                throw new ClientException("节点「" + node.getContent().title() + "」绑定的 Agent 不存在: " + agentId);
+            }
+        }
+    }
+
     private List<WorkflowNode> mergeNodes(List<WorkflowNode> incoming, Instant now) {
         Map<Long, WorkflowNode> existing = new HashMap<>();
         for (WorkflowNode node : nodes) {

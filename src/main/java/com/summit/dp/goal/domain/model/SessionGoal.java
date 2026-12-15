@@ -108,7 +108,7 @@ public class SessionGoal {
         lastGap = capped;
         lastGapFingerprint = fingerprint;
         updateAt = Instant.now();
-        if (goalRounds >= GoalRules.MAX_ROUNDS) {
+        if (goalRounds >= GoalRules.roundLimit(acceptKind)) {
             status = GoalStatus.BLOCKED;
             return GoalRoundResult.EXHAUSTED;
         }

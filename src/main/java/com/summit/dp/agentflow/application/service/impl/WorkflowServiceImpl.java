@@ -2,6 +2,7 @@ package com.summit.dp.agentflow.application.service.impl;
 
 import cn.hutool.core.util.IdUtil;
 import com.summit.dp.agentflow.application.command.WorkflowCommand;
+import com.summit.dp.agentflow.application.service.WorkflowAgentGate;
 import com.summit.dp.agentflow.application.service.WorkflowService;
 import com.summit.dp.agentflow.application.vo.WorkflowVO;
 import com.summit.dp.agentflow.domain.model.Workflow;
@@ -23,6 +24,7 @@ import java.util.List;
 public class WorkflowServiceImpl implements WorkflowService {
 
     private final WorkflowRepository repository;
+    private final WorkflowAgentGate agentGate;
 
     @Override
     public List<WorkflowVO> list() {
@@ -41,6 +43,7 @@ public class WorkflowServiceImpl implements WorkflowService {
         Instant now = Instant.now();
         Workflow template = Workflow.create(IdUtil.getSnowflakeNextId(), command.toContent(),
                 nodes(command, now), now);
+        agentGate.requireExisting(template);
         repository.save(template);
         log.info("新建工作流模板: id={}, nodes={}", template.getId(), template.getNodes().size());
         return WorkflowVO.from(template);
@@ -53,6 +56,7 @@ public class WorkflowServiceImpl implements WorkflowService {
         Workflow template = require(id);
         Instant now = Instant.now();
         template.revise(command.toContent(), nodes(command, now), now);
+        agentGate.requireExisting(template);
         repository.updateById(template);
         log.info("更新工作流模板: id={}, version={}, nodes={}",
                 template.getId(), template.getTemplateVersion(), template.getNodes().size());

@@ -29,7 +29,7 @@ public class GoalServiceImpl implements GoalService {
         throwIf(command == null, "目标参数不能为空");
         long sessionId = requireSessionId(command.getSessionId());
         Optional<SessionGoal> existing = repository.findBySessionId(sessionId);
-        GoalAcceptKind kind = resolveKind(command.getAcceptCommand());
+        GoalAcceptKind kind = resolveKind(command);
         // 重设即覆盖同一行：新目标必须从零轮次开始，不能继承上一份目标的预算与失败痕迹。
         Long goalId = existing.map(SessionGoal::getId).orElseGet(IdUtil::getSnowflakeNextId);
         SessionGoal goal = SessionGoal.create(goalId, sessionId, command.getGoalText(), kind,
@@ -89,10 +89,14 @@ public class GoalServiceImpl implements GoalService {
         return GoalVerdict.from(result, GoalVO.from(goal), command.gap());
     }
 
-    /** 有验收命令即命令型，没有就按人工验收处理。 */
-    private GoalAcceptKind resolveKind(String acceptCommand) {
-        return acceptCommand == null || acceptCommand.isBlank()
-                ? GoalAcceptKind.MANUAL : GoalAcceptKind.COMMAND;
+    /** 有验收命令即命令型；没有则看是否显式开启审查，否则按人工验收处理。 */
+    private GoalAcceptKind resolveKind(GoalCommand command) {
+        String acceptCommand = command.getAcceptCommand();
+        if (acceptCommand != null && !acceptCommand.isBlank()) {
+            return GoalAcceptKind.COMMAND;
+        }
+        return Boolean.TRUE.equals(command.getAcceptReview())
+                ? GoalAcceptKind.REVIEW : GoalAcceptKind.MANUAL;
     }
 
     private long requireSessionId(Long sessionId) {

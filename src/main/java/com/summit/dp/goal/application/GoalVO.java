@@ -22,8 +22,18 @@ public record GoalVO(Long goalId, Long sessionId, String goalText, String accept
         return GoalStatus.ACTIVE.name().equals(status);
     }
 
-    /** 命令型才自动判定；手工型由人自己宣布达成。 */
+    /** 命令型才按退出码判定。 */
     public boolean isCommandDriven() {
         return GoalAcceptKind.COMMAND.name().equals(acceptKind);
+    }
+
+    /** 审查型由只读审查裁判判定。 */
+    public boolean isReviewDriven() {
+        return GoalAcceptKind.REVIEW.name().equals(acceptKind);
+    }
+
+    /** 由系统自动判定的两档（命令型与审查型）；手工型不自动宣布达成。 */
+    public boolean autoVerified() {
+        return isCommandDriven() || isReviewDriven();
     }
 }

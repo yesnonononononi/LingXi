@@ -4,6 +4,7 @@ import cn.hutool.core.util.IdUtil;
 import com.summit.dp.agentflow.application.command.WorkflowNodeRunCommand;
 import com.summit.dp.agentflow.application.command.WorkflowRunCreateCommand;
 import com.summit.dp.agentflow.application.command.WorkflowRunProgressCommand;
+import com.summit.dp.agentflow.application.service.WorkflowAgentGate;
 import com.summit.dp.agentflow.application.service.WorkflowRunService;
 import com.summit.dp.agentflow.application.vo.WorkflowNodeRunVO;
 import com.summit.dp.agentflow.application.vo.WorkflowRunVO;
@@ -36,6 +37,7 @@ public class WorkflowRunServiceImpl implements WorkflowRunService {
     private final WorkflowRepository workflowRepository;
     private final WorkflowRunRepository runRepository;
     private final WorkflowNodeRunRepository nodeRunRepository;
+    private final WorkflowAgentGate agentGate;
 
     @Override
     @Transactional
@@ -46,6 +48,8 @@ public class WorkflowRunServiceImpl implements WorkflowRunService {
         long workflowId = command.workflowId();
         Workflow template = workflowRepository.findById(workflowId)
                 .orElseThrow(() -> new ClientException("工作流模板不存在: " + workflowId));
+        // 存盘后 Agent 可能已被删：启动前再查一次，不把一条注定跑不起来的运行冻结下去。
+        agentGate.requireExisting(template);
 
         Instant now = Instant.now();
         long runId = IdUtil.getSnowflakeNextId();
@@ -128,6 +132,14 @@ public class WorkflowRunServiceImpl implements WorkflowRunService {
         }
         nodeRunRepository.deleteBySessionIds(sessionIds);
         runRepository.deleteBySessionIds(sessionIds);
+    }
+
+    @Override
+    @Transactional
+    public int interruptUnfinished() {
+        Instant now = Instant.now();
+        nodeRunRepository.interruptUnfinished(now);
+        return runRepository.interruptUnfinished(now);
     }
 
     private WorkflowRun requireRun(long runId) {
