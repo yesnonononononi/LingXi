@@ -2,7 +2,7 @@ package com.summit.dp.workflow.infrastructure.lifecycle;
 
 import com.summit.core.agent.Execution;
 import com.summit.core.conversation.message.Message;
-import com.summit.core.conversation.message.SystemMessageEntity;
+import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.core.runtime.loop.ExecutionFailureObserver;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.workflow.infrastructure.harness.ExecutionIdentity;
@@ -19,9 +19,18 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ContextRecoveringFailureObserver implements ExecutionFailureObserver {
 
-    private static final String INTERRUPTION_NOTE = """
-            The previous execution was interrupted before completion by a transient failure; \
-            all progress and tool work above are preserved.""";
+    /** 统一的中断恢复提示文案：既用于运行异常兜底，也用于进程崩溃重启合入。 */
+    public static final String INTERRUPTION_NOTE =
+            "[System Notice] The previous execution was interrupted before completion; "
+                    + "all progress and tool work above are preserved.";
+
+    /**
+     * 构造带 {@code pendingCompaction} 标记的中断提示用户消息，避免中途插入 {@code system}
+     * 角色导致 Anthropic 重排/缓存失效、或 OpenAI 兼容网关拒收。
+     */
+    public static UserMessageEntity interruptionNotice() {
+        return UserMessageEntity.from(INTERRUPTION_NOTE).markPendingCompaction();
+    }
 
     private final ModelContextService modelContextService;
 
@@ -37,7 +46,7 @@ public class ContextRecoveringFailureObserver implements ExecutionFailureObserve
                 return;
             }
             List<Message> recovered = new ArrayList<>(messages);
-            recovered.add(SystemMessageEntity.builder().text(INTERRUPTION_NOTE).build());
+            recovered.add(interruptionNotice());
             modelContextService.replace(sessionId, recovered);
 
             log.warn("【chat】execution failed, recovered {} message(s) into model context, "

@@ -220,7 +220,9 @@ class ModelContextServiceTest {
         AiMessageEntity restoredAssistant = assertInstanceOf(AiMessageEntity.class, restored.get(0));
         assertEquals(brokenArguments, restoredAssistant.getToolCalls().get(1).arguments());
         assertTrue(assertInstanceOf(ToolMessageEntity.class, restored.get(2)).isError());
-        assertInstanceOf(SystemMessageEntity.class, restored.get(3));
+        UserMessageEntity notice = assertInstanceOf(UserMessageEntity.class, restored.get(3));
+        assertTrue(notice.hasCompactionMarker());
+        assertFalse(notice.authoredByUser());
         System.out.printf("QA 原始错误回放: errorColumn=%d, argumentCharacters=%d, originalTokens=%d, recoveredTokens=%d%n",
                 parseFailure.getLocation().getColumnNr(), brokenArguments.length(), originalCount, recoveredCount);
     }
