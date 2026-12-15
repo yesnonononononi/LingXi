@@ -415,3 +415,36 @@ test('已不再 pending 的卡片不公告', async () => {
 
   assert.deepEqual(h.sent, []);
 });
+
+test('批掉一张后杀掉死卡：剩下的单卡可以直接裸 /ok', async () => {
+  const h = makeHarness();
+  await h.router.handle(message({ messageId: 1 }));
+  h.setPending([commandCard(), commandCard({ id: 'tc-2', content: { kind: 'COMMAND', command: 'rm -rf ./tmp2' } })]);
+  await h.emit('1001', 'EXECUTION_SUSPENDED', {});
+
+  await h.router.handle(message({ messageId: 2, text: '/no A1' }));
+  // 死卡不摘牌的话这里会回「现在有 2 张…请指明编号」，裸 /ok 永远用不了
+  await h.router.handle(message({ messageId: 3, text: '/ok' }));
+
+  const decides = h.calls.filter((call) => call.type === 'decide');
+  assert.equal(decides.length, 2, '第二次裸 /ok 必须真的发出决策');
+  assert.equal(decides.at(-1).args.toolCallId, 'tc-2');
+});
+
+test('后端说已有结论（4091）时把那张卡摘牌', async () => {
+  const h = makeHarness();
+  await h.router.handle(message({ messageId: 1 }));
+  h.setPending([commandCard()]);
+  await h.emit('1001', 'EXECUTION_SUSPENDED', {});
+
+  h.lingxi.decide = async () => {
+    const error = new Error('ALREADY_DECIDED');
+    error.code = 4091;
+    throw error;
+  };
+  await h.router.handle(message({ messageId: 2, text: '/ok A1' }));
+  assert.match(h.sent.at(-1).text, /已经有结论了/);
+
+  await h.router.handle(message({ messageId: 3, text: '/ok' }));
+  assert.match(h.sent.at(-1).text, /现在没有待审批的卡片/, '已决的卡不能继续占着编号台');
+});

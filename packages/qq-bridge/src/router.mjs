@@ -5,6 +5,8 @@ import { PendingCards, renderCard, describeDecisionError } from './approval.mjs'
 
 /** 去重表只保留最近这么多条 QQ 消息（断线重投基本都发生在近处）。 */
 const DEDUP_LIMIT = 500;
+/** 决策已作数的业务码：卡片从此不会再生效，编号要摘掉。 */
+const SETTLED_CODES = new Set([4091, 4093, 4094]);
 const STRANGER_REPLY = '这个机器人只接受主人的消息。';
 const GROUP_READ_ONLY = '群聊只读';
 const HELP = [
@@ -213,9 +215,12 @@ export class Router {
       await this.#reply(event, friendly ?? `提交失败：${err.message}`);
       // 版本冲突：重新同步一次，把卡片版本对齐后再让人重发。
       if (err.code === 4090) await this.#syncPending(binding);
+      // 已有结论 / 执行已结束 / 决策已保存但恢复失败：这张卡都不会再被采纳，摘牌。
+      else if (SETTLED_CODES.has(err.code)) desk.retire(entry.toolCallId);
       return;
     }
 
+    desk.retire(entry.toolCallId);
     const done = action === 'APPROVE' ? '已批准' : action === 'REJECT' ? '已拒绝' : '已选择';
     await this.#reply(event, `${done} ${entry.shortId}。`);
   }
@@ -224,10 +229,13 @@ export class Router {
   async #syncPending(binding) {
     const bootstrap = await this.lingxi.bootstrap(binding.sessionId);
     const desk = this.#deskFor(binding.sessionId);
-    let announced = 0;
+    const pending = (bootstrap?.toolCalls ?? []).filter((card) => card.pending === true);
 
-    for (const card of bootstrap?.toolCalls ?? []) {
-      if (card.pending !== true) continue;
+    // 先对账：桌面端批过的、轮次已结束的卡都不在未决清单里，得立刻摘牌。
+    desk.reconcile(pending.map((card) => card.id));
+
+    let announced = 0;
+    for (const card of pending) {
       const entry = desk.register(card);
       if (!entry) continue;
       await this.#send(binding, renderCard(card, entry.shortId));

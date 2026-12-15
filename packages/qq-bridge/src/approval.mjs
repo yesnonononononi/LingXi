@@ -44,6 +44,32 @@ export class PendingCards {
     return this.#byShortId.get(String(shortId).toUpperCase()) ?? null;
   }
 
+  /**
+   * 摘牌：这张卡已经不可能再被采纳（本端提交成功、或后端说它已决/已结束）。
+   *
+   * <p>不摘牌的后果不是「显示难看」——死卡会一直占着编号台，让 {@code size()} 虚高，
+   * 「只剩一张待批时裸 /ok 可以直接批」那条路就永远走不通了。</p>
+   */
+  retire(toolCallId) {
+    const entry = this.#byToolCall.get(toolCallId);
+    if (!entry) return;
+    this.#byToolCall.delete(toolCallId);
+    this.#byShortId.delete(entry.shortId);
+  }
+
+  /**
+   * 用最新一次同步到的未决清单对账：不在清单里的卡一律摘牌。
+   *
+   * <p>桌面端把卡点掉、或者那条执行已经跑完时，本端收不到任何回调，
+   * 只能靠对账把死卡清出去 —— 后端 bootstrap 的 {@code toolCalls} 只含未决卡。</p>
+   */
+  reconcile(pendingToolCallIds) {
+    const alive = new Set(pendingToolCallIds);
+    for (const toolCallId of [...this.#byToolCall.keys()]) {
+      if (!alive.has(toolCallId)) this.retire(toolCallId);
+    }
+  }
+
   size() {
     return this.#byShortId.size;
   }

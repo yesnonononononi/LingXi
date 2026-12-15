@@ -40,6 +40,31 @@ test('编号台：版本冲突后重新登记只刷新 version，不换编号', 
   assert.equal(desk.resolve('A1').version, 2);
 });
 
+test('编号台：已决卡片摘牌后不再占号，size() 回到真实待批数', () => {
+  const desk = new PendingCards();
+  desk.register(commandCard());
+  desk.register(choiceCard());
+  desk.retire('tc-1');
+
+  assert.equal(desk.size(), 1);
+  assert.deepEqual(desk.shortIds(), ['A2']);
+  assert.equal(desk.resolve('A1'), null, '摘牌后旧编号必须失效');
+  assert.equal(desk.single().shortId, 'A2', '只剩一张时 single() 才可用');
+  desk.retire('tc-1');
+  assert.equal(desk.size(), 1, '重复摘牌不能误删别人');
+});
+
+test('编号台：对账只摘掉不在未决清单里的卡片', () => {
+  const desk = new PendingCards();
+  desk.register(commandCard());
+  desk.register(choiceCard());
+
+  desk.reconcile(['tc-2']);
+
+  assert.equal(desk.resolve('A1'), null, '不在清单里的卡被桌面端批了或轮次结束了');
+  assert.equal(desk.resolve('A2').toolCallId, 'tc-2');
+});
+
 test('编号台：小写编号也能查到；单卡时 single() 可用', () => {
   const desk = new PendingCards();
   desk.register(commandCard());
