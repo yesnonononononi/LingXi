@@ -116,14 +116,17 @@ onScopeDispose(() => { document.removeEventListener('pointerdown', onPointer); d
             :expanded="activePanel === 'team'" :is-dark="isDark"
             @update:expanded="setExpanded('team', $event)" @select-member="emit('selectSubSession', $event)" />
         </SlotOutlet>
-        <WorkflowRunPanel
+        <SlotOutlet
           v-else
-          :runs="workflowRuns ?? []"
-          :expanded="activePanel === 'workflow'"
-          :is-dark="isDark"
-          @update:expanded="setExpanded('workflow', $event)"
-          @open-run="emit('openWorkflowRun', $event)"
-        />
+          name="taskProgress.workflowRunPanel"
+          kind="single"
+          :owner="{runs: workflowRuns ?? [], expanded: activePanel === 'workflow', isDark}"
+        >
+          <WorkflowRunPanel
+            :runs="workflowRuns ?? []"
+            :expanded="activePanel === 'workflow'" :is-dark="isDark"
+            @update:expanded="setExpanded('workflow', $event)" @open-run="emit('openWorkflowRun', $event)" />
+        </SlotOutlet>
       </div>
     </TransitionGroup>
     </SlotOutlet>

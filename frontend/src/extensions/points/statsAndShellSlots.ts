@@ -30,6 +30,7 @@ declare module '../slots/contract' {
         readonly backgroundVisible: boolean;
         readonly checklistVisible: boolean;
         readonly teamVisible?: boolean;
+        readonly workflowVisible?: boolean;
       };
     };
   }

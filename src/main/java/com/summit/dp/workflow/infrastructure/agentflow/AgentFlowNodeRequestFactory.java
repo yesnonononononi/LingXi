@@ -70,12 +70,15 @@ public class AgentFlowNodeRequestFactory {
     private final List<MemoryLoader> memoryLoaders;
 
     /**
+     * 组装一个节点的执行请求，并为这次执行现开一条独占子会话。
+     *
      * @param run      所属运行实例（提供会话、工作区归属）
      * @param node     本次要执行的冻结节点
      * @param agent    节点绑定的 Agent
      * @param taskText 组装好的节点输入正文
+     * @return 可直接交给框架的请求与本次执行所属的子会话标识
      */
-    public AgentRequest build(WorkflowRunVO run, WorkflowNodeRunVO node, AgentVO agent, String taskText) {
+    public AgentFlowNodeRequest build(WorkflowRunVO run, WorkflowNodeRunVO node, AgentVO agent, String taskText) {
         SettingsView settings = settingsProvider.current().orElse(null);
         Long workspaceId = sessionRepository.findById(run.sessionId())
                 .map(Session::getWorkspaceId)
@@ -121,7 +124,7 @@ public class AgentFlowNodeRequestFactory {
                             .accessMode(permissionMode.toWorkspaceAccessMode())
                             .build());
         }
-        return builder
+        return new AgentFlowNodeRequest(builder
                 .contextSpec(ContextSpec.builder()
                         .context(List.of(UserMessageEntity.from(taskText)))
                         .systemPrompt(systemPromptBuilder.buildMemberPrompt(agent, null, workspaceSpec, toolSpec))
@@ -133,7 +136,7 @@ public class AgentFlowNodeRequestFactory {
                 .runtimeParameters(AgentRuntimeParameters.builder().attributes(Map.copyOf(attributes)).build())
                 .toolSpec(toolSpec)
                 .skillConfig(skillRoot == null ? null : new SkillConfig(skillRoot))
-                .build();
+                .build(), subSessionId);
     }
 
     /** 节点模型必须由 Agent 自己绑定：静默回落到会话模型会用一个别人没配过的模型跑用户的任务。 */

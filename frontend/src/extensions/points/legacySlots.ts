@@ -26,6 +26,7 @@ import type {
     PendingQueuePanelSlotProps,
     TaskProgressSlotOverrides,
     TeamCollabPanelSlotProps,
+    WorkflowRunPanelSlotProps,
 } from '../../types/taskProgressSlots';
 import type {ImageProcessItem} from '../../utils/readImageTools';
 import type {RendererContext} from '../../components/chat/process/processRenderers';
@@ -33,7 +34,7 @@ import type {BeforeSendContext, SessionChangeEvent, SlashCommandContext, TurnFin
 import type {SlotName} from '../slots/contract';
 
 /**
- * 现有 19 个业务组件槽位 + 设置页 + 过程渲染器 + 5 个事件通道的声明合并。
+ * 业务组件槽位、设置页、过程渲染器与 5 个事件通道的声明合并。
  * 各业务域组件的 props 契约原样复用自 `types/*Slots.ts`。
  */
 declare module '../slots/contract' {
@@ -63,6 +64,7 @@ declare module '../slots/contract' {
     'taskProgress.checklistPanel': {readonly kind: 'single'; readonly owner: ChecklistPanelSlotProps};
     'taskProgress.teamCollabPanel': {readonly kind: 'single'; readonly owner: TeamCollabPanelSlotProps};
     'taskProgress.pendingQueuePanel': {readonly kind: 'single'; readonly owner: PendingQueuePanelSlotProps};
+    'taskProgress.workflowRunPanel': {readonly kind: 'single'; readonly owner: WorkflowRunPanelSlotProps};
 
     'conversation.chat.node': {
       readonly kind: 'chain';
@@ -127,6 +129,7 @@ export const LEGACY_SLOT_MAPPINGS: readonly LegacySlotMapping[] = [
   {domain: 'taskProgress', field: 'checklistPanel' satisfies keyof TaskProgressSlotOverrides, slot: 'taskProgress.checklistPanel'},
   {domain: 'taskProgress', field: 'teamCollabPanel' satisfies keyof TaskProgressSlotOverrides, slot: 'taskProgress.teamCollabPanel'},
   {domain: 'taskProgress', field: 'pendingQueuePanel' satisfies keyof TaskProgressSlotOverrides, slot: 'taskProgress.pendingQueuePanel'},
+  {domain: 'taskProgress', field: 'workflowRunPanel' satisfies keyof TaskProgressSlotOverrides, slot: 'taskProgress.workflowRunPanel'},
 ];
 
 export function resolveLegacySlotName(domain: string, field: string): SlotName | undefined {

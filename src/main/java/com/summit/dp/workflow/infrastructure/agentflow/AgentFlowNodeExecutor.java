@@ -8,8 +8,6 @@ import com.summit.dp.agent.application.service.AgentService;
 import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.agentflow.application.vo.WorkflowNodeRunVO;
 import com.summit.dp.agentflow.application.vo.WorkflowRunVO;
-import com.summit.dp.execution.ExecutionAttributes;
-import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.turn.domain.model.ChatTurnStatus;
 import com.summit.dp.workflow.application.chat.SessionContextEntity;
 import com.summit.dp.workflow.infrastructure.harness.agent.SubAgent;
@@ -45,7 +43,6 @@ public class AgentFlowNodeExecutor {
     private final ReviewEvidenceCollector evidence;
     private final AgentFlowExecutionWatcher watcher;
     private final AgentFlowSubSessionRecorder subSessionRecorder;
-    private final ModelContextService modelContextService;
 
     /**
      * 执行一个节点。
@@ -62,23 +59,22 @@ public class AgentFlowNodeExecutor {
             return AgentFlowNodeResult.failed("节点绑定的 Agent 不存在: " + node.agentId(), null, 0L);
         }
         long startedAt = System.currentTimeMillis();
-        AgentRequest request;
+        AgentFlowNodeRequest plan;
         try {
-            request = requestFactory.build(run, node, agent, taskText);
+            plan = requestFactory.build(run, node, agent, taskText);
         } catch (RuntimeException error) {
             log.warn("节点执行请求组装失败: runId={}, node={}, reason={}", run.id(), node.title(), error.toString());
             return AgentFlowNodeResult.failed("节点执行请求组装失败: " + error.getMessage(),
                     agent.getModelId(), 0L);
         }
-        Long subSessionId = parseSubSessionId(request);
-        if (subSessionId != null) {
-            try {
-                subSessionRecorder.record(run, request, subSessionId, agent, taskText);
-            } catch (RuntimeException error) {
-                log.warn("节点子会话落账失败: runId={}, node={}, reason={}", run.id(), node.title(), error.toString());
-                return AgentFlowNodeResult.failed("节点子会话建行失败: " + error.getMessage(),
-                        agent.getModelId(), 0L);
-            }
+        AgentRequest request = plan.request();
+        long subSessionId = plan.subSessionId();
+        try {
+            subSessionRecorder.record(run, request, subSessionId, agent, taskText);
+        } catch (RuntimeException error) {
+            log.warn("节点子会话落账失败: runId={}, node={}, reason={}", run.id(), node.title(), error.toString());
+            return AgentFlowNodeResult.failed("节点子会话建行失败: " + error.getMessage(),
+                    agent.getModelId(), 0L);
         }
         Execution created;
         try {
@@ -99,9 +95,7 @@ public class AgentFlowNodeExecutor {
         try {
             finished = SessionContextEntity.runWithSubSession(run.sessionId(), agent.getId(),
                     () -> subAgent.execute(created));
-            if (subSessionId != null && finished != null && finished.getMessages() != null) {
-                modelContextService.replace(subSessionId, finished.getMessages());
-            }
+            subSessionRecorder.persistContext(subSessionId, finished);
         } catch (RuntimeException error) {
             registry.forceRelease(created.getId());
             log.warn("节点执行失败: runId={}, node={}", run.id(), node.title(), error);
@@ -175,21 +169,5 @@ public class AgentFlowNodeExecutor {
 
     private static long toLong(Integer value) {
         return value == null ? 0L : value.longValue();
-    }
-
-    private static Long parseSubSessionId(AgentRequest request) {
-        if (request == null || request.getRuntimeParameters() == null
-                || request.getRuntimeParameters().getAttributes() == null) {
-            return null;
-        }
-        Object raw = request.getRuntimeParameters().getAttributes().get(ExecutionAttributes.SESSION_ID);
-        if (raw == null) {
-            return null;
-        }
-        try {
-            return Long.parseLong(String.valueOf(raw));
-        } catch (NumberFormatException ignored) {
-            return null;
-        }
     }
 }

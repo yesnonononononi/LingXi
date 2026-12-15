@@ -35,6 +35,7 @@ import type {
 import {
   NEW_WORKFLOW_TAB_ID,
   WORKFLOW_NODE_STATUS_KEYS,
+  compareWorkflowRunsDesc,
   toRunGraphNode,
   toTemplateGraphNode,
   toWorkflowDraftNode,
@@ -561,20 +562,11 @@ let disposed = false;
 let refreshing = false;
 let refreshQueued = false;
 
-/** 后端列表顺序未承诺：按 createAt → startAt → id 挑最近一条，不假定首条就是最新。 */
-const compareRunsDesc = (a: WorkflowRunVO, b: WorkflowRunVO): number => {
-  const atA = a.createAt ?? a.startAt ?? '';
-  const atB = b.createAt ?? b.startAt ?? '';
-  if (atA !== atB) return atA > atB ? -1 : 1;
-  if (a.id.length !== b.id.length) return b.id.length - a.id.length;
-  if (a.id === b.id) return 0;
-  return a.id > b.id ? -1 : 1;
-};
-
+/** 本模板自己的运行实例，按「新 → 旧」排列。 */
 const ownRuns = computed<WorkflowRunVO[]>(() =>
   runs.value
     .filter(run => run.workflowId === props.workflowId)
-    .sort(compareRunsDesc)
+    .sort(compareWorkflowRunsDesc)
 );
 
 const runSelectOptions = computed<SelectOption<string>[]>(() =>
@@ -638,7 +630,7 @@ const reloadRuns = async (): Promise<void> => {
   runs.value = res.data ?? [];
   const matching = runs.value
     .filter(run => run.workflowId === targetWorkflowId)
-    .sort(compareRunsDesc);
+    .sort(compareWorkflowRunsDesc);
   const preferred = preferredRunId.value
     ? matching.find(run => run.id === preferredRunId.value)
     : undefined;

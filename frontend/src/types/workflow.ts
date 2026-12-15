@@ -74,6 +74,21 @@ export function workflowRunSettled(status: string): boolean {
   return SETTLED_STATUSES.includes(status);
 }
 
+/**
+ * 运行列表「新 → 旧」的排序判据。
+ *
+ * <p>后端不承诺列表顺序：按 `createAt` → `startAt` → id 长短 → id 字典序依次比，
+ * 同一份快照无论怎么下发都能定出唯一顺序。</p>
+ */
+export function compareWorkflowRunsDesc(a: WorkflowRunVO, b: WorkflowRunVO): number {
+  const atA = a.createAt ?? a.startAt ?? '';
+  const atB = b.createAt ?? b.startAt ?? '';
+  if (atA !== atB) return atA > atB ? -1 : 1;
+  if (a.id.length !== b.id.length) return b.id.length - a.id.length;
+  if (a.id === b.id) return 0;
+  return a.id > b.id ? -1 : 1;
+}
+
 /** 模板节点读模型（后端 `WorkflowNodeVO`）。 */
 export interface WorkflowNodeVO {
   id: WorkflowId;
@@ -159,8 +174,6 @@ export interface WorkflowRunVO {
   endAt: string | null;
   createAt: string | null;
   updateAt: string | null;
-  /** 本次节点执行绑定的独立子会话 id（执行建立即写入），用于直接查看执行过程 */
-  subSessionId: WorkflowId | null;
 }
 
 /** 节点运行读模型（后端 `WorkflowNodeRunVO`）：冻结配置与运行结果一并给出。 */

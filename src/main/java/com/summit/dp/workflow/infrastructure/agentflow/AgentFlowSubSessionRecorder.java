@@ -1,45 +1,34 @@
 package com.summit.dp.workflow.infrastructure.agentflow;
 
 import com.summit.core.agent.AgentRequest;
-import com.summit.core.conf.SensitiveDataSpec;
-import com.summit.core.conf.TextModelConfig;
-import com.summit.core.conversation.message.UserMessageEntity;
+import com.summit.core.agent.Execution;
 import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.agentflow.application.vo.WorkflowRunVO;
-import com.summit.dp.execution.ExecutionEventMetadata;
-import com.summit.dp.execution.application.service.RuntimeConfigurationService;
-import com.summit.dp.session.application.service.ConversationTranscriptService;
+import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
-import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.turn.domain.model.ChatTurnStatus;
-import com.summit.dp.turn.domain.model.TurnAcceptSnapshot;
-import com.summit.dp.turn.domain.model.TurnModelSnapshot;
-import com.summit.dp.workflow.infrastructure.harness.ExecutionIdentity;
+import com.summit.dp.workflow.application.chat.SubSessionTurnRecorder;
+import com.summit.dp.workflow.application.chat.SubSessionTurnRecorder.ChildTurn;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-import java.time.Instant;
-
 /**
- * 工作流节点子会话落账：建子轮次、写入执行事件归属元数据并追加节点任务输入消息。
+ * 工作流节点子会话的生命周期：落账（轮次、事件归属、任务消息）、失败收口与模型上下文回写。
  *
- * <p>与 {@code DelegationRecorder} 同口径：帧事件投影与消息库查询依赖 {@code chat_turn}
- * 与带 {@code turnId} 的事件元数据，缺这一步时前端子会话面板能看到会话头与用量却显示「暂无消息」。</p>
+ * <p>节点执行与委派是同一类子执行，记录口径统一在 {@link SubSessionTurnRecorder}；
+ * 本类只说清节点这边的归属 —— 父轮次是所属运行发起的那一轮，历史代际取根会话当前的代际。</p>
  */
-@Slf4j
 @Component
 @RequiredArgsConstructor
 public class AgentFlowSubSessionRecorder {
 
-    private final ChatTurnService chatTurnService;
-    private final ConversationTranscriptService transcriptService;
-    private final RuntimeConfigurationService runtimeConfigurations;
+    private final SubSessionTurnRecorder turns;
     private final SessionRepository sessionRepository;
+    private final ModelContextService modelContextService;
 
     /**
-     * 在创建框架 {@code Execution} 前完成轮次与用户输入建行，并将事件元数据挂到请求上。
+     * 在建立框架 {@code Execution} 前完成节点子会话的轮次与用户输入落账。
      *
      * @param run          所属工作流运行实例
      * @param request      即将建立执行的节点请求
@@ -49,55 +38,35 @@ public class AgentFlowSubSessionRecorder {
      */
     public void record(WorkflowRunVO run, AgentRequest request, long subSessionId, AgentVO agent, String taskText) {
         long rootSessionId = run.sessionId();
-        Long parentTurnId = run.turnId();
-        long historyRevision = resolveHistoryRevision(rootSessionId);
-
-        SensitiveDataSpec modelSpec = request.getModelConfigSpec();
-        TextModelConfig model = modelSpec == null
-                ? null
-                : runtimeConfigurations.resolveModel(modelSpec.getId(), modelSpec.getVersion());
-        long childTurnId = chatTurnService.acceptTurn(
-                subSessionId,
-                rootSessionId,
-                parentTurnId,
-                ExecutionIdentity.numericOrNull(request.getExecutionId()),
-                TurnAcceptSnapshot.plain(model == null
-                        ? TurnModelSnapshot.of(null, null, null)
-                        : TurnModelSnapshot.of(model.getModelName(), null, model.getReasoningEffort())));
-
-        request.runtimeParametersOrDefault().setEventMetaData(ExecutionEventMetadata.ofSubAgent(
-                rootSessionId,
-                subSessionId,
-                childTurnId,
-                parentTurnId,
-                historyRevision,
-                agent == null ? null : agent.getId(),
-                agent == null ? null : agent.getName()));
-
-        try {
-            transcriptService.appendUser(subSessionId, rootSessionId, childTurnId, UserMessageEntity.from(taskText));
-        } catch (RuntimeException error) {
-            markTerminalQuietly(rootSessionId, request.getExecutionId(), ChatTurnStatus.FAILED);
-            throw error;
-        }
+        turns.record(new ChildTurn(rootSessionId, subSessionId, run.turnId(),
+                historyRevision(rootSessionId), request, agent, taskText));
     }
 
     /**
-     * 安全收口尚未交由框架执行或启动前取消的子轮次，避免在库里留下孤立 ACCEPTED 轮次。
+     * 收口尚未交由框架执行、或启动前就被取消的子轮次，避免库里留下孤立 ACCEPTED 轮次。
+     *
+     * @param rootSessionId 根会话标识
+     * @param executionId   节点执行的框架执行标识
+     * @param status        要落的终态
      */
-    public void markTerminalQuietly(Long rootSessionId, String executionId, ChatTurnStatus status) {
-        if (ExecutionIdentity.numericOrNull(executionId) == null || status == null) {
-            return;
-        }
-        try {
-            chatTurnService.markTerminal(executionId, status, null, null, null, Instant.now(), rootSessionId);
-        } catch (RuntimeException markFailure) {
-            log.warn("收口工作流节点子轮次失败: executionId={}, status={}, reason={}",
-                    executionId, status, markFailure.toString());
-        }
+    public void markTerminalQuietly(long rootSessionId, String executionId, ChatTurnStatus status) {
+        turns.markTerminalQuietly(rootSessionId, executionId, status);
     }
 
-    private long resolveHistoryRevision(long rootSessionId) {
+    /**
+     * 节点跑完后把子会话的模型上下文落成终态那一份，与委派子执行同口径。
+     *
+     * <p>挂起续跑的那一段不由这里管：续跑路径（命令审批、裁判决策）自己会回写上下文。</p>
+     *
+     * @param subSessionId 节点本次独立子会话标识
+     * @param execution    已进入终态或挂起点的节点执行
+     */
+    public void persistContext(long subSessionId, Execution execution) {
+        modelContextService.replace(subSessionId, execution.getMessages());
+    }
+
+    /** 根会话当前的历史代际；取不到或非正数时回落 1，与根会话默认值一致。 */
+    private long historyRevision(long rootSessionId) {
         Long revision = sessionRepository.findById(rootSessionId)
                 .map(Session::getHistoryRevision)
                 .orElse(1L);

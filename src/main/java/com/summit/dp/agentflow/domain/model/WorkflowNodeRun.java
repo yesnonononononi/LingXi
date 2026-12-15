@@ -73,10 +73,7 @@ public class WorkflowNodeRun {
     /**
      * 绑定节点当前执行使用的独立子会话标识（执行建立瞬间写入，不改变状态与执行次数）。
      */
-    public void bindSubSession(Long subSessionId, Instant now) {
-        if (subSessionId == null) {
-            return;
-        }
+    public void bindSubSession(long subSessionId, Instant now) {
         this.subSessionId = subSessionId;
         this.version++;
         this.updateAt = now;

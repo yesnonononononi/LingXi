@@ -196,10 +196,8 @@ public class AgentFlowRunner {
                                 cancelNodeExecution(handle.executionId());
                                 return false;
                             }
-                            if (handle.subSessionId() != null) {
-                                WorkflowNodeRunVO bound = runs.bindNodeSubSession(nodeRunId, handle.subSessionId());
-                                events.nodeStarted(sessionId, bound);
-                            }
+                            WorkflowNodeRunVO bound = runs.bindNodeSubSession(nodeRunId, handle.subSessionId());
+                            events.nodeStarted(sessionId, bound);
                             return true;
                         });
                 if (result.suspended()) {

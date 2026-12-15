@@ -10,10 +10,12 @@ import com.summit.dp.agentflow.application.vo.WorkflowRunVO;
 import com.summit.dp.execution.ExecutionEventMetadata;
 import com.summit.dp.execution.application.service.RuntimeConfigurationService;
 import com.summit.dp.session.application.service.ConversationTranscriptService;
+import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.turn.domain.model.ChatTurnStatus;
+import com.summit.dp.workflow.application.chat.SubSessionTurnRecorder;
 import com.summit.dp.workflow.infrastructure.agentflow.AgentFlowSubSessionRecorder;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -55,7 +57,8 @@ class AgentFlowSubSessionRecorderTest {
         when(chatTurnService.acceptTurn(eq(9001L), eq(700L), eq(800L), eq(6001L), any())).thenReturn(7001L);
 
         AgentFlowSubSessionRecorder recorder = new AgentFlowSubSessionRecorder(
-                chatTurnService, transcriptService, runtimeConfigurations, sessionRepository);
+                new SubSessionTurnRecorder(chatTurnService, transcriptService, runtimeConfigurations),
+                sessionRepository, mock(ModelContextService.class));
 
         AgentRequest request = AgentRequest.builder()
                 .executionId("6001")
@@ -96,7 +99,8 @@ class AgentFlowSubSessionRecorderTest {
                 .appendUser(eq(9002L), eq(700L), eq(7002L), any());
 
         AgentFlowSubSessionRecorder recorder = new AgentFlowSubSessionRecorder(
-                chatTurnService, transcriptService, runtimeConfigurations, sessionRepository);
+                new SubSessionTurnRecorder(chatTurnService, transcriptService, runtimeConfigurations),
+                sessionRepository, mock(ModelContextService.class));
 
         AgentRequest request = AgentRequest.builder()
                 .executionId("6002")

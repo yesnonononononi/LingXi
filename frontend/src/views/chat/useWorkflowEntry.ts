@@ -4,7 +4,7 @@ import {WorkflowAPI, workflowFailureMessage} from '../../services/workflow';
 import {resolveUserFacingMessage} from '../../services/interceptor';
 import {isOk} from '../../utils/api';
 import type {WorkflowPreviewTab} from '../../types/previewPanel';
-import {NEW_WORKFLOW_TAB_ID, workflowRunSettled, type WorkflowRunVO, type WorkflowVO} from '../../types/workflow';
+import {NEW_WORKFLOW_TAB_ID, compareWorkflowRunsDesc, workflowRunSettled, type WorkflowRunVO, type WorkflowVO} from '../../types/workflow';
 
 /** 入口依赖：开标签的落点与会话来源都由宿主给。 */
 export interface UseWorkflowEntryOptions {
@@ -32,21 +32,9 @@ const newestTemplate = (list: readonly WorkflowVO[]): WorkflowVO | null => {
   return newest;
 };
 
-/** 最近一条运行：后端不承诺列表顺序，按 createAt → startAt → id 挑。 */
-const newestRun = (list: readonly WorkflowRunVO[]): WorkflowRunVO | null => {
-  let newest: WorkflowRunVO | null = null;
-  let newestAt = '';
-  for (const run of list) {
-    const at = run.createAt ?? run.startAt ?? '';
-    if (newest === null || at > newestAt) {
-      newest = run;
-      newestAt = at;
-    } else if (at === newestAt && run.id.length >= newest.id.length) {
-      newest = run;
-    }
-  }
-  return newest;
-};
+/** 最近一条运行：后端不承诺列表顺序，按全仓同一套「新 → 旧」判据取首条。 */
+const newestRun = (list: readonly WorkflowRunVO[]): WorkflowRunVO | null =>
+  [...list].sort(compareWorkflowRunsDesc)[0] ?? null;
 
 /**
  * `/workflow` 指令的落点：把指令正文解析成要打开的工作流标签。

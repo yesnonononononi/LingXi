@@ -357,14 +357,16 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
    * <p>只有用户主动触发（`/workflow` 指令、点击摘要卡片）才能走这里：后台事件与断线对账只刷内容，
    * 不得把用户收起的面板重新弹开。同一模板永远只有一张标签。</p>
    *
-   * @param workflowTab 模板标识与标签标题
+   * @param workflowTab 模板标识、标签标题，以及这次打开要落的视图与运行实例（缺省即不跳转）
    */
   const openWorkflowPreview = (workflowTab: WorkflowPreviewTab): void => {
     const existing = workflowTabs.value.find(item => item.id === workflowTab.id);
     if (existing) {
       existing.title = workflowTab.title;
-      if (workflowTab.initialMode !== undefined) existing.initialMode = workflowTab.initialMode;
-      if (workflowTab.initialRunId !== undefined) existing.initialRunId = workflowTab.initialRunId;
+      // 落点字段按本次打开整体覆盖：不传就是「不跳转」，不能让上次的 runId 留在标签上
+      // 把后续打开（如 /workflow 模板标题）又拉回旧运行。
+      existing.initialMode = workflowTab.initialMode;
+      existing.initialRunId = workflowTab.initialRunId;
       existing.focusSeq = (existing.focusSeq ?? 0) + 1;
     } else {
       workflowTabs.value.push({ ...workflowTab, focusSeq: workflowTab.focusSeq ?? 1 });
