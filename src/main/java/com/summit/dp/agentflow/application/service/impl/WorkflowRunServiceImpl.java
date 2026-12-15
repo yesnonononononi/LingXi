@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 
 /** 工作流运行实例应用服务实现：启动时冻结模板节点，之后只读写副本。 */
@@ -117,6 +118,16 @@ public class WorkflowRunServiceImpl implements WorkflowRunService {
     public void deleteRun(long runId) {
         nodeRunRepository.deleteByRunId(runId);
         runRepository.deleteById(runId);
+    }
+
+    @Override
+    @Transactional
+    public void purgeBySessionIds(Collection<Long> sessionIds) {
+        if (sessionIds == null || sessionIds.isEmpty()) {
+            return;
+        }
+        nodeRunRepository.deleteBySessionIds(sessionIds);
+        runRepository.deleteBySessionIds(sessionIds);
     }
 
     private WorkflowRun requireRun(long runId) {

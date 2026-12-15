@@ -1,5 +1,6 @@
 package com.summit.dp.session;
 
+import com.summit.dp.agentflow.application.service.WorkflowRunService;
 import com.summit.dp.checklist.domain.repository.ChecklistRepository;
 import com.summit.dp.execution.application.service.ExecutionSessionCleanupService;
 import com.summit.dp.session.application.port.*;
@@ -47,9 +48,10 @@ class SessionDeleteCascadeTest {
     private final SessionDraftStore drafts = mock(SessionDraftStore.class);
     private final SessionDraftImageStore draftImages = mock(SessionDraftImageStore.class);
     private final SessionAttachmentStore sessionAttachments = mock(SessionAttachmentStore.class);
+    private final WorkflowRunService workflowRuns = mock(WorkflowRunService.class);
 
     private final SessionDataPurger purger = new SessionDataPurger(messages, turns, tasks, checklists, tokenAudits,
-            toolCalls, executions, contexts, images, drafts, draftImages, sessionAttachments);
+            toolCalls, executions, contexts, images, drafts, draftImages, sessionAttachments, workflowRuns);
 
     @Test
     void purgesEveryStoreOwnedByTheSessionTree() {
@@ -71,6 +73,7 @@ class SessionDeleteCascadeTest {
         verify(contexts).deleteBySessionIds(TREE);
         verify(images).deleteSessions(TREE);
         verify(drafts).delete(TREE);
+        verify(workflowRuns).purgeBySessionIds(TREE);
     }
 
     @Test
@@ -78,7 +81,7 @@ class SessionDeleteCascadeTest {
         purger.purge(List.of());
 
         verifyNoInteractions(messages, turns, tasks, checklists, tokenAudits, toolCalls, executions, contexts,
-                images);
+                images, workflowRuns);
     }
 
     /** 顺序是契约：先解析树、再问执行、然后逐会话删行、再清附属数据。 */

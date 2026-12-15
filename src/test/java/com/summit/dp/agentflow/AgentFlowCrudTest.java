@@ -97,6 +97,12 @@ class AgentFlowCrudTest {
                         new WorkflowNodeCommand(2L, 11L, null, "乙", "任务", 1L, null, 1, 0, 0)))));
         assertTrue(cycle.getMessage().contains("成环"), cycle.getMessage());
 
+        // 失败分支允许跨节点回环（修复回跳），它不会被当成死循环拦下
+        WorkflowVO looping = reopened.create(new WorkflowCommand("回环", null, null, List.of(
+                new WorkflowNodeCommand(1L, 11L, null, "实现", "任务", null, 2L, 0, 0, 0),
+                new WorkflowNodeCommand(2L, 11L, null, "修复", "任务", 1L, null, 1, 0, 0))));
+        assertEquals(2, looping.nodes().size());
+
         reopened.delete(created.id());
         assertThrows(ClientException.class, () -> reopened.findById(created.id()));
     }
@@ -157,6 +163,14 @@ class AgentFlowCrudTest {
             assertEquals("拆解完成", succeeded.output());
             assertThrows(ClientException.class, () -> runService.updateNodeRun(entry.id(),
                     new WorkflowNodeRunCommand("FAILED", null, "收不回来了", 0L, 0L, null)));
+
+            // 失败回环靠重新进入执行：次数累加，上一轮结论被新一轮覆盖
+            WorkflowNodeRunVO reentered = runService.updateNodeRun(entry.id(),
+                    new WorkflowNodeRunCommand("RUNNING", null, null, 0L, 0L, null));
+            assertEquals(2, reentered.execCount());
+            WorkflowNodeRunVO failedAgain = runService.updateNodeRun(entry.id(),
+                    new WorkflowNodeRunCommand("FAILED", null, "自检未过", 0L, 0L, null));
+            assertEquals("自检未过", failedAgain.errMsg());
 
             WorkflowRunVO progressing = runService.progress(run.id(),
                     new WorkflowRunProgressCommand("RUNNING", secondNodeRunId(nodeRuns), 120L, 80L));

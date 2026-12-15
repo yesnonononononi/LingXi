@@ -11,6 +11,7 @@ import com.summit.dp.agentflow.infrastructure.persistence.mapper.WorkflowNodeRun
 import com.summit.dp.agentflow.infrastructure.persistence.po.WorkflowNodeRunPO;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 
 /** 节点运行实例仓储：H2 行表，按所属运行实例成组读写。 */
@@ -41,6 +42,14 @@ public class WorkflowNodeRunRepositoryImpl extends AbstractRepository<WorkflowNo
     public void deleteByRunId(long workflowRuntimeId) {
         mapper.delete(new LambdaQueryWrapper<WorkflowNodeRunPO>()
                 .eq(WorkflowNodeRunPO::getWorkflowRuntimeId, workflowRuntimeId));
+    }
+
+    @Override
+    public void deleteBySessionIds(Collection<Long> sessionIds) {
+        if (sessionIds == null || sessionIds.isEmpty()) {
+            return;
+        }
+        mapper.delete(new LambdaQueryWrapper<WorkflowNodeRunPO>().in(WorkflowNodeRunPO::getSessionId, sessionIds));
     }
 
     @Override

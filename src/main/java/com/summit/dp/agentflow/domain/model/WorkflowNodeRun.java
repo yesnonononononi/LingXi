@@ -71,26 +71,18 @@ public class WorkflowNodeRun {
     /**
      * 记录一次执行结论。
      *
-     * <p>每次进入 RUNNING 记一次执行次数（重试也计）；进入终态记结束时间，
-     * 输出、失败原因与用量整份覆盖上一轮的结果。终态之后不再接受结论。</p>
+     * <p>每次进入 RUNNING 记一次执行次数（失败回环重跑也计），并从这一刻重新起算耗时；
+     * 终态只能紧跟在 RUNNING 之后写 —— 已结束的节点想再出结论，必须先重新进入执行。
+     * 这条约束正是失败回环的入口：回跳时先重新进入，再写新一轮结论，旧结论整份覆盖。</p>
      */
     public void applyOutcome(WorkflowNodeOutcome outcome, Instant now) {
-        if (status.isTerminal()) {
-            throw new ClientException("节点运行已结束，不能再变更: " + status);
-        }
-        this.status = outcome.status();
-        if (status == WorkflowNodeRunStatus.RUNNING) {
-            this.execCount++;
-            if (startAt == null) {
-                this.startAt = now;
+        if (outcome.status() == WorkflowNodeRunStatus.RUNNING) {
+            enterRun(now);
+        } else {
+            if (status != WorkflowNodeRunStatus.RUNNING) {
+                throw new ClientException("节点不在执行中，不能写入结论: " + status);
             }
-        }
-        if (status.isTerminal()) {
-            this.endAt = now;
-            this.durationMs = startAt == null ? null : Duration.between(startAt, endAt).toMillis();
-        }
-        if (outcome.durationMs() != null) {
-            this.durationMs = outcome.durationMs();
+            endRun(outcome, now);
         }
         this.output = outcome.output();
         this.errMsg = outcome.errMsg();
@@ -98,5 +90,22 @@ public class WorkflowNodeRun {
         this.outputTokens = outcome.outputTokens();
         this.version++;
         this.updateAt = now;
+    }
+
+    /** 进入执行：次数累加，上一轮的结束时间与耗时作废。 */
+    private void enterRun(Instant now) {
+        this.status = WorkflowNodeRunStatus.RUNNING;
+        this.execCount++;
+        this.startAt = now;
+        this.endAt = null;
+        this.durationMs = null;
+    }
+
+    /** 落终态：实测耗时为执行方给的准，否则按起止时间推算。 */
+    private void endRun(WorkflowNodeOutcome outcome, Instant now) {
+        this.status = outcome.status();
+        this.endAt = now;
+        this.durationMs = outcome.durationMs() != null ? outcome.durationMs()
+                : (startAt == null ? null : Duration.between(startAt, endAt).toMillis());
     }
 }

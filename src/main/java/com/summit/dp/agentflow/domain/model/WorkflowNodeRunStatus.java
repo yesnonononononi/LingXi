@@ -2,7 +2,7 @@ package com.summit.dp.agentflow.domain.model;
 
 import com.summit.dp.shared.exception.ClientException;
 
-/** 节点运行实例状态。终态是 SUCCEEDED / FAILED，终态之后不再接受结论覆盖。 */
+/** 节点运行实例状态。终态是 SUCCEEDED / FAILED；想再换结论必须重新进入 RUNNING。 */
 public enum WorkflowNodeRunStatus {
 
     PREPARED,

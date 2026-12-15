@@ -88,7 +88,7 @@ public class Workflow {
         return List.copyOf(merged);
     }
 
-    /** 节点图不变量：标识唯一、入口与后继都指向集合内的节点、跳转不成环。 */
+    /** 节点图不变量：标识唯一、入口与后继都指向集合内的节点、跳转不成无条件死循环。 */
     private void requireValidGraph() {
         Set<Long> ids = new HashSet<>();
         for (WorkflowNode node : nodes) {
@@ -104,7 +104,7 @@ public class Workflow {
             requireEdge(node, node.getContent().nextIdIfSuccess(), ids, "成功");
             requireEdge(node, node.getContent().nextIdIfFail(), ids, "失败");
         }
-        requireAcyclic();
+        requireSuccessChainAcyclic();
     }
 
     private void requireEdge(WorkflowNode node, Long target, Set<Long> ids, String branch) {
@@ -120,36 +120,38 @@ public class Workflow {
         }
     }
 
-    /** 成环的模板一启动就是死循环，在写入侧拦住，不留到运行期。 */
-    private void requireAcyclic() {
-        Map<Long, List<Long>> successors = new HashMap<>();
+    /**
+     * 只对成功链路判环：成功分支是无条件跳转，成环就是一条永远走不到尽头的路，运行期没有
+     * 「失败」可以打断它，只能在写入侧拦住。
+     *
+     * <p>失败分支允许跨节点回环（修复回跳的常见形态），它每次经过都带着一个失败事实，
+     * 由运行期的单节点执行次数与总步数预算收住。</p>
+     */
+    private void requireSuccessChainAcyclic() {
+        Map<Long, Long> successEdges = new HashMap<>();
         for (WorkflowNode node : nodes) {
-            WorkflowNodeContent current = node.getContent();
-            List<Long> targets = new ArrayList<>(2);
-            if (current.nextIdIfSuccess() != null) {
-                targets.add(current.nextIdIfSuccess());
+            Long target = node.getContent().nextIdIfSuccess();
+            if (target != null) {
+                successEdges.put(node.getId(), target);
             }
-            if (current.nextIdIfFail() != null) {
-                targets.add(current.nextIdIfFail());
-            }
-            successors.put(node.getId(), targets);
         }
         Set<Long> visiting = new LinkedHashSet<>();
         Set<Long> settled = new HashSet<>();
-        for (Long id : successors.keySet()) {
-            walk(id, successors, visiting, settled);
+        for (Long id : successEdges.keySet()) {
+            walkSuccess(id, successEdges, visiting, settled);
         }
     }
 
-    private void walk(Long id, Map<Long, List<Long>> successors, Set<Long> visiting, Set<Long> settled) {
+    private void walkSuccess(Long id, Map<Long, Long> successEdges, Set<Long> visiting, Set<Long> settled) {
         if (settled.contains(id)) {
             return;
         }
         if (!visiting.add(id)) {
-            throw new ClientException("工作流节点跳转成环: " + id);
+            throw new ClientException("工作流成功链路成环: " + id);
         }
-        for (Long target : successors.getOrDefault(id, List.of())) {
-            walk(target, successors, visiting, settled);
+        Long target = successEdges.get(id);
+        if (target != null) {
+            walkSuccess(target, successEdges, visiting, settled);
         }
         visiting.remove(id);
         settled.add(id);

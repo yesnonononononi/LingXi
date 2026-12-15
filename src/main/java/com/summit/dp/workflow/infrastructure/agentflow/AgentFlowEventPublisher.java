@@ -1,0 +1,65 @@
+package com.summit.dp.workflow.infrastructure.agentflow;
+
+import com.summit.dp.agentflow.application.vo.WorkflowNodeRunVO;
+import com.summit.dp.agentflow.application.vo.WorkflowRunVO;
+import com.summit.dp.workflow.infrastructure.stream.EventTransportHub;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+/**
+ * 工作流实时事件出口：把运行态变化推给会话的既有事件通道。
+ *
+ * <p>载荷只带状态与指针，不带节点正文：事件是「该刷新了」的通知，权威快照永远走
+ * {@code GET /workflow-runs?sessionId=} 对账。正文进事件会把一次状态变化变成几 MB 的推送。</p>
+ */
+@Component
+@RequiredArgsConstructor
+public class AgentFlowEventPublisher {
+
+    public static final String RUN_STARTED = "workflow.run.started";
+    public static final String NODE_STARTED = "workflow.node.started";
+    public static final String NODE_FINISHED = "workflow.node.finished";
+    public static final String EDGE_ROUTED = "workflow.edge.routed";
+    public static final String RUN_FINISHED = "workflow.run.finished";
+
+    private final EventTransportHub hub;
+
+    public void runStarted(long sessionId, WorkflowRunVO run) {
+        hub.publishBusiness(sessionId, RUN_STARTED,
+                new RunPayload(run.id(), run.workflowId(), run.workflowTitle(), run.status(), null));
+    }
+
+    public void nodeStarted(long sessionId, WorkflowNodeRunVO node) {
+        hub.publishBusiness(sessionId, NODE_STARTED, nodePayload(node));
+    }
+
+    public void nodeFinished(long sessionId, WorkflowNodeRunVO node) {
+        hub.publishBusiness(sessionId, NODE_FINISHED, nodePayload(node));
+    }
+
+    public void edgeRouted(long sessionId, long runId, WorkflowNodeRunVO from, WorkflowNodeRunVO to, boolean passed) {
+        hub.publishBusiness(sessionId, EDGE_ROUTED,
+                new EdgePayload(runId, from.id(), to.id(), passed ? "success" : "fail"));
+    }
+
+    /** @param reason 收口原因（预算用尽等）；正常收手为空 */
+    public void runFinished(long sessionId, WorkflowRunVO run, String reason) {
+        hub.publishBusiness(sessionId, RUN_FINISHED,
+                new RunPayload(run.id(), run.workflowId(), run.workflowTitle(), run.status(), reason));
+    }
+
+    private static NodePayload nodePayload(WorkflowNodeRunVO node) {
+        return new NodePayload(node.workflowRuntimeId(), node.id(), node.templateNodeId(), node.title(),
+                node.status(), node.execCount());
+    }
+
+    public record RunPayload(long runId, Long workflowId, String workflowTitle, String status, String reason) {
+    }
+
+    public record NodePayload(long runId, long nodeRunId, Long templateNodeId, String title,
+                              String status, int execCount) {
+    }
+
+    public record EdgePayload(long runId, long fromNodeRunId, long toNodeRunId, String branch) {
+    }
+}

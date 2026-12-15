@@ -6,6 +6,7 @@ import com.summit.dp.agentflow.application.command.WorkflowRunProgressCommand;
 import com.summit.dp.agentflow.application.vo.WorkflowNodeRunVO;
 import com.summit.dp.agentflow.application.vo.WorkflowRunVO;
 
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -35,4 +36,7 @@ public interface WorkflowRunService {
 
     /** 删除运行实例并连坐清掉它的节点实例。 */
     void deleteRun(long runId);
+
+    /** 会话删除的级联清理：删掉归属这批会话的运行实例与节点实例；空集合直接返回。 */
+    void purgeBySessionIds(Collection<Long> sessionIds);
 }

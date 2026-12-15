@@ -10,6 +10,7 @@ import com.summit.dp.agentflow.infrastructure.persistence.mapper.WorkflowRunMapp
 import com.summit.dp.agentflow.infrastructure.persistence.po.WorkflowRunPO;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 
 /** 工作流运行实例仓储：H2 行表，按会话与按模板各一条查询入口。 */
@@ -47,6 +48,14 @@ public class WorkflowRunRepositoryImpl extends AbstractRepository<WorkflowRun, W
     @Override
     public void deleteById(long id) {
         mapper.deleteById(id);
+    }
+
+    @Override
+    public void deleteBySessionIds(Collection<Long> sessionIds) {
+        if (sessionIds == null || sessionIds.isEmpty()) {
+            return;
+        }
+        mapper.delete(new LambdaQueryWrapper<WorkflowRunPO>().in(WorkflowRunPO::getSessionId, sessionIds));
     }
 
     @Override
