@@ -56,7 +56,8 @@ import java.util.Optional;
         },
         required = {"agentId"},
         additionalProperties = OptionalBoolean.FALSE),
-    concurrentPolicy = ConcurrentPolicy.READ_ONLY,
+    concurrentPolicy = ConcurrentPolicy.CONCURRENT,
+    hasSideEffects = false,
     maxOutput = 2_000,
     timeout = 10_000L)
 public class PeekTeammateStateTool implements ToolExecutor {

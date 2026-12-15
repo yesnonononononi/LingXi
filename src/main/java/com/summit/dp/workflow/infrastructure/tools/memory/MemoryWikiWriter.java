@@ -47,7 +47,8 @@ import java.io.IOException;
                                 stringValue = @StringValue(enums = {"CREATE", "OVERRIDE", "APPEND"})))
                 },
                 required = {"wikiName", "content"}),
-        concurrentPolicy = ConcurrentPolicy.SERIAL_MUTATION,
+        concurrentPolicy = ConcurrentPolicy.SERIAL,
+        hasSideEffects = true,
         maxOutput = 2_000,
         timeout = 30_000L)
 public class MemoryWikiWriter implements ToolExecutor {

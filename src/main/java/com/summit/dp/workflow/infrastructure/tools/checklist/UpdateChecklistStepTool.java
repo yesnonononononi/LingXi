@@ -89,7 +89,8 @@ import org.springframework.stereotype.Component;
           "additionalProperties": false
         }
         """,
-    concurrentPolicy = ConcurrentPolicy.ISOLATED_MUTATION,
+    concurrentPolicy = ConcurrentPolicy.CONCURRENT,
+    hasSideEffects = true,
     maxOutput = 4_000,
     timeout = 5_000L)
 public class UpdateChecklistStepTool implements ToolExecutor {

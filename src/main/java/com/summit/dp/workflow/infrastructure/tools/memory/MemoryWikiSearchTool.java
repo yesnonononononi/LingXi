@@ -42,7 +42,8 @@ import java.util.Locale;
         parameters = @ObjectValue(properties = {
                 @ToolProperty(key = "keyword", value = @Value(type = ValueType.STRING,
                         description = "匹配模块名或正文的关键词，不区分大小写；可省略；超过 256 个字符时截断后检索。"))
-        }), concurrentPolicy = ConcurrentPolicy.READ_ONLY,
+        }), concurrentPolicy = ConcurrentPolicy.CONCURRENT,
+        hasSideEffects = false,
         maxOutput = MemoryWikiLimits.MAX_SEARCH_CHARS, timeout = 30_000L)
 public class MemoryWikiSearchTool implements ToolExecutor {
     private final ObjectMapper objectMapper;

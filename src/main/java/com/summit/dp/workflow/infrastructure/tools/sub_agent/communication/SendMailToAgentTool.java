@@ -63,7 +63,8 @@ import java.util.Map;
         },
         required = {"toAgentId", "mailContent"},
         additionalProperties = OptionalBoolean.FALSE),
-    concurrentPolicy = ConcurrentPolicy.ISOLATED_MUTATION,
+    concurrentPolicy = ConcurrentPolicy.CONCURRENT,
+    hasSideEffects = true,
     maxOutput = 20_000,
     timeout = 60_000L)
 public class SendMailToAgentTool implements ToolExecutor {

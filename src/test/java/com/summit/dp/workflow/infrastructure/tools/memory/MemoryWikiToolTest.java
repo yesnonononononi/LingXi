@@ -298,7 +298,9 @@ class MemoryWikiToolTest {
         ToolDefinition<MemoryWikiLoader> definition = AnnotatedToolTestDefinitions.create(MemoryWikiLoader.class, loader);
         assertEquals(ToolCatalog.LOAD_MEMORY, definition.name());
         assertSame(loader, definition.executor());
-        assertEquals(ConcurrentPolicy.READ_ONLY, definition.concurrentPolicy());
+        assertEquals(ConcurrentPolicy.CONCURRENT, definition.concurrentPolicy());
+        assertFalse(definition.hasSideEffects());
+        assertTrue(definition.readOnly());
         JsonNode schema = mapper.readTree(definition.parametersJsonSchema());
         assertEquals("string", schema.path("properties").path("wikiName").path("type").asText());
         assertTrue(schema.path("required").isMissingNode() || schema.path("required").isEmpty());

@@ -33,7 +33,8 @@ import org.springframework.stereotype.Component;
                 description = "Exact taskId returned by execute_command; required for read, snapshot and stop."))
         },
         required = {"action"}),
-    concurrentPolicy = ConcurrentPolicy.SERIAL_MUTATION,
+    concurrentPolicy = ConcurrentPolicy.SERIAL,
+    hasSideEffects = true,
     maxOutput = 55_000,
     truncationMode = OutputTruncationMode.HEAD_TAIL,
     timeout = 300_000L)

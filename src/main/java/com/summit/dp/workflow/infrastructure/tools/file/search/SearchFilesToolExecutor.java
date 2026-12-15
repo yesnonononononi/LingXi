@@ -68,7 +68,8 @@ import java.util.regex.PatternSyntaxException;
                 integerValue = @IntegerValue(minimum = 1)))
         },
         required = {"pattern"}),
-    concurrentPolicy = ConcurrentPolicy.READ_ONLY,
+    concurrentPolicy = ConcurrentPolicy.CONCURRENT,
+    hasSideEffects = false,
     maxOutput = 6_000,
     timeout = 60_000L)
 public class SearchFilesToolExecutor implements PathFileToolExecutor {

@@ -63,7 +63,8 @@ import java.util.Set;
           "additionalProperties": false
         }
         """,
-    concurrentPolicy = ConcurrentPolicy.READ_ONLY,
+    concurrentPolicy = ConcurrentPolicy.CONCURRENT,
+    hasSideEffects = false,
     maxOutput = 4_000,
     timeout = 5_000L)
 public class ListScheduledTasksTool implements ToolExecutor {

@@ -75,7 +75,8 @@ class UserMemoryWriterTest {
         UserMemoryWriter writer = writer(tempDir.resolve("user/memory.md"), 3000, mock(CompactModelClient.class));
         ToolDefinition<UserMemoryWriter> def = AnnotatedToolTestDefinitions.create(UserMemoryWriter.class, writer);
         assertEquals(ToolCatalog.WRITE_USER_MEMORY, def.name());
-        assertEquals(ConcurrentPolicy.SERIAL_MUTATION, def.concurrentPolicy());
+        assertEquals(ConcurrentPolicy.SERIAL, def.concurrentPolicy());
+        assertTrue(def.hasSideEffects());
     }
 
     private UserMemoryWriter writer(Path memoryFile, int maxTokens, CompactModelClient compactClient) {

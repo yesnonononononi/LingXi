@@ -75,7 +75,8 @@ import java.io.IOException;
                   "required": ["wikiName", "edits"]
                 }
                 """,
-        concurrentPolicy = ConcurrentPolicy.SERIAL_MUTATION,
+        concurrentPolicy = ConcurrentPolicy.SERIAL,
+        hasSideEffects = true,
         maxOutput = 2_000,
         timeout = 30_000L)
 public class EditWikiToolExecutor implements ToolExecutor {

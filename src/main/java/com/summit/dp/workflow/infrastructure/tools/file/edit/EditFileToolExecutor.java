@@ -80,7 +80,8 @@ import java.nio.file.Path;
                   "required": ["path", "edits"]
                 }
                 """,
-        concurrentPolicy = ConcurrentPolicy.SERIAL_MUTATION,
+        concurrentPolicy = ConcurrentPolicy.SERIAL,
+        hasSideEffects = true,
         maxOutput = 200,
         timeout = 30_000L)
 public class EditFileToolExecutor implements PathFileToolExecutor {

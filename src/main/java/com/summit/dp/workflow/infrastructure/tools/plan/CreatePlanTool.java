@@ -46,7 +46,8 @@ import org.springframework.stereotype.Component;
         },
         required = {"title"},
         additionalProperties = OptionalBoolean.FALSE),
-    concurrentPolicy = ConcurrentPolicy.READ_ONLY,
+    concurrentPolicy = ConcurrentPolicy.SERIAL,
+    hasSideEffects = false,
     maxOutput = 5_000,
     timeout = 6_000L)
 public class CreatePlanTool implements ToolExecutor {

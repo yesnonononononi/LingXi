@@ -61,6 +61,7 @@ class StaticToolDeclarationContractTest {
             row.put("timeout", definition.timeout());
             row.put("maxOutput", definition.maxOutput());
             row.put("concurrentPolicy", definition.concurrentPolicy().name());
+            row.put("hasSideEffects", definition.hasSideEffects());
         }
         try (InputStream baseline = getClass().getResourceAsStream("/tools/static-tool-contracts.json")) {
             assertNotNull(baseline);

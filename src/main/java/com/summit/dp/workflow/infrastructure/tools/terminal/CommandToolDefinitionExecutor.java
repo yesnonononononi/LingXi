@@ -90,7 +90,8 @@ import java.util.Map;
                 integerValue = @IntegerValue(minimum = 1)))
         },
         required = {"command", "description"}),
-    concurrentPolicy = ConcurrentPolicy.SERIAL_MUTATION,
+    concurrentPolicy = ConcurrentPolicy.SERIAL,
+    hasSideEffects = true,
     maxOutput = 10_000,
     truncationMode = OutputTruncationMode.HEAD_TAIL,
     timeout = ExecuteCommandRequest.FOREGROUND_TOOL_TIMEOUT_MILLIS)

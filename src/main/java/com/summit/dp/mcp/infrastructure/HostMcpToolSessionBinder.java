@@ -51,6 +51,8 @@ final class HostMcpToolSessionBinder {
                 .description(def.description())
                 .parametersJsonSchema(def.parametersJsonSchema())
                 .concurrentPolicy(def.concurrentPolicy())
+                .hasSideEffects(def.hasSideEffects())
+                .outputTruncation(def.outputTruncation())
                 .build();
     }
 

@@ -82,7 +82,8 @@ import org.springframework.stereotype.Component;
         },
         required = {"agentId", "task"},
         additionalProperties = OptionalBoolean.FALSE),
-    concurrentPolicy = ConcurrentPolicy.ISOLATED_MUTATION,
+    concurrentPolicy = ConcurrentPolicy.CONCURRENT,
+    hasSideEffects = true,
     maxOutput = 20_000,
     timeout = 36_000L)
 public class CallSubAgentTool implements ToolExecutor {

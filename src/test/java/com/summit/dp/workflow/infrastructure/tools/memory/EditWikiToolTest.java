@@ -122,7 +122,8 @@ class EditWikiToolTest {
         EditWikiToolExecutor editor = editor(provider());
         ToolDefinition<EditWikiToolExecutor> definition = AnnotatedToolTestDefinitions.create(EditWikiToolExecutor.class, editor);
         assertEquals(ToolCatalog.EDIT_WIKI, definition.name());
-        assertEquals(ConcurrentPolicy.SERIAL_MUTATION, definition.concurrentPolicy());
+        assertEquals(ConcurrentPolicy.SERIAL, definition.concurrentPolicy());
+        assertTrue(definition.hasSideEffects());
         JsonNode schema = mapper.readTree(definition.parametersJsonSchema());
         assertEquals("string", schema.path("properties").path("wikiName").path("type").asText());
         assertEquals("array", schema.path("properties").path("edits").path("type").asText());

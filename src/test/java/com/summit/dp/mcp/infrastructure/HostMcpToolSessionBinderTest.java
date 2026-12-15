@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HostMcpToolSessionBinderTest {
@@ -19,7 +20,8 @@ class HostMcpToolSessionBinderTest {
     void injectsSessionIdOnlyForHostOwnedRecords() {
         ToolDefinition<ToolExecutor> def = ToolDefinition.<ToolExecutor>builder()
                 .maxOutput(4096).timeout(30L).executor(CAPTURE).id("id-1").name("mcp_demo_echo")
-                .description("desc").parametersJsonSchema("{}").concurrentPolicy(ConcurrentPolicy.READ_ONLY)
+                .description("desc").parametersJsonSchema("{}")
+                .concurrentPolicy(ConcurrentPolicy.SERIAL).hasSideEffects(false)
                 .build();
 
         // 用户手配的服务：一个参数都不该多收
@@ -30,7 +32,8 @@ class HostMcpToolSessionBinderTest {
         };
         ToolDefinition<ToolExecutor> userTool = ToolDefinition.<ToolExecutor>builder()
                 .maxOutput(4096).timeout(30L).executor(userCapture).id("id-1").name("mcp_github_get_me")
-                .description("desc").parametersJsonSchema("{}").concurrentPolicy(ConcurrentPolicy.READ_ONLY)
+                .description("desc").parametersJsonSchema("{}")
+                .concurrentPolicy(ConcurrentPolicy.CONCURRENT).hasSideEffects(false)
                 .build();
         List<ToolDefinition<? extends ToolExecutor>> untouched =
                 HostMcpToolSessionBinder.wrap(owner("USER"), List.of(userTool));
@@ -50,11 +53,16 @@ class HostMcpToolSessionBinderTest {
         };
         ToolDefinition<ToolExecutor> hostTool = ToolDefinition.<ToolExecutor>builder()
                 .maxOutput(4096).timeout(30L).executor(hostCapture).id("id-1").name("mcp_lx_plugin_pet_animate")
-                .description("desc").parametersJsonSchema("{}").concurrentPolicy(ConcurrentPolicy.READ_ONLY)
+                .description("desc").parametersJsonSchema("{}")
+                .concurrentPolicy(ConcurrentPolicy.CONCURRENT).hasSideEffects(true)
                 .build();
         List<ToolDefinition<? extends ToolExecutor>> wrapped =
                 HostMcpToolSessionBinder.wrap(owner("HOST"), List.of(hostTool, def));
         assertEquals(2, wrapped.size());
+        assertEquals(ConcurrentPolicy.CONCURRENT, wrapped.get(0).concurrentPolicy());
+        assertTrue(wrapped.get(0).hasSideEffects());
+        assertEquals(ConcurrentPolicy.SERIAL, wrapped.get(1).concurrentPolicy());
+        assertFalse(wrapped.get(1).hasSideEffects());
         wrapped.get(0).executor().execute(execution(100L, 42L, "{\"tabId\":\"t\",\"sessionId\":\"spoofed\"}"));
         assertTrue(hostArgs.get().contains("\"sessionId\":\"42\""));
         assertTrue(hostArgs.get().contains("\"tabId\":\"t\""));

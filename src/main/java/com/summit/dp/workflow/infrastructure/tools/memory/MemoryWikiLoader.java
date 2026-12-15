@@ -53,7 +53,8 @@ import java.util.Objects;
                         description = "1 基结束行号（含），默认到末行，不得小于 startLine；仅在指定 wikiName 时生效。",
                         integerValue = @IntegerValue(minimum = 1)))
         }),
-        concurrentPolicy = ConcurrentPolicy.READ_ONLY,
+        concurrentPolicy = ConcurrentPolicy.CONCURRENT,
+        hasSideEffects = false,
         maxOutput = 5_000,
         timeout = 30_000L)
 public class MemoryWikiLoader implements ToolExecutor {
