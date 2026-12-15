@@ -20,6 +20,9 @@ QQ ⇄ 腾讯 ⇄ NapCat/Lagrange（协议端·持个人号） ⇄ WS(OneBot v11
 1. 起一个 OneBot v11 协议端（NapCat / Lagrange），开启 WebSocket 服务端（正向 WS），记下端口。
 2. 桌面端 →「远程接入」→ 生成 6 位配对码（5 分钟内有效）。
 3. `cp config.example.json config.json`，填 `onebot`、`access.allowUsers`、`lingxi.pairingCode`。
+   `sessions.defaultWorkspaceId` 是工作空间 id，**必须写成字符串**（形如 `"2132659987412021249"`）：
+   它是雪花 Long，超过 JS 安全整数，写 JSON 数字会在解析时被静默改成另一个 id；
+   不知道填什么就去桌面端看工作空间 id，或把首条消息的 `workspaceId` 从请求里拷下来。
 4. `node src/main.mjs [config.json]`（不带参数时读 `~/.lingxi/qq-bridge/config.json`）。
 
 首次启动会 `/remote/bootstrap` 并写 `pinned.json`（记住后端 instanceId + 指纹，known_hosts 语义）。

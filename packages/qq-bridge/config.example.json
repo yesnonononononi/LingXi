@@ -18,7 +18,7 @@
     "rateLimitPerMinute": 20
   },
   "sessions": {
-    "defaultWorkspaceId": 1
+    "defaultWorkspaceId": "2132659987412021249"
   },
   "stateDir": "~/.lingxi/qq-bridge"
 }

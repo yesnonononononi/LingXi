@@ -32,7 +32,7 @@ export function loadConfig(filePath) {
       rateLimitPerMinute: raw.delivery?.rateLimitPerMinute ?? 20,
     },
     sessions: {
-      defaultWorkspaceId: raw.sessions?.defaultWorkspaceId ?? null,
+      defaultWorkspaceId: workspaceId(raw.sessions?.defaultWorkspaceId),
     },
     stateDir: resolve(expandHome(raw.stateDir ?? '~/.lingxi/qq-bridge')),
   };
@@ -47,6 +47,19 @@ function assertRequired(raw) {
   if (!Array.isArray(raw.access.allowUsers) || raw.access.allowUsers.length === 0) {
     throw new Error('access.allowUsers 不能为空：空白名单等于拒绝所有人，请显式填写你自己的 QQ 号');
   }
+}
+
+/**
+ * 工作空间 id 是雪花 Long，超过了 JS 的安全整数（2^53-1）。
+ *
+ * <p>写成 JSON 数字会在 JSON.parse 那一步就被四舍五入成另一个 id，请求会落到一个不存在的
+ * 工作空间上，报错根本看不出是精度丢的 —— 所以只接字符串，或恰好还在安全范围内的数字。</p>
+ */
+function workspaceId(value) {
+  if (value == null) return null;
+  if (typeof value === 'string') return value;
+  if (Number.isSafeInteger(value)) return String(value);
+  throw new Error('sessions.defaultWorkspaceId 必须写成字符串（雪花 id 超过 JS 安全整数，写数字会被静默改成另一个 id）');
 }
 
 function expandHome(path) {
