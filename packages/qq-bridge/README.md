@@ -55,6 +55,16 @@ QQ ⇄ 腾讯 ⇄ NapCat/Lagrange（协议端·持个人号） ⇄ WS(OneBot v11
 档位是**进程级全局设置**，桥不改它，只在 `/where` 里回显。想从 QQ 侧真干活，请到桌面端把档位调成
 `DELEGATED_APPROVAL`；`APPROVAL_REQUIRED` 会让每条命令都弹卡。
 
+## 群聊（只读）
+
+群聊要同时满足三个条件才回应：**群在 `access.allowGroups` 里** + **@ 了机器人** + **发件人在 `allowUsers` 里**。
+任一不满足就**静默丢弃**（群里回一句「你没权限」等于告诉陌生人这号在跑什么）。
+
+- 群聊固定按只读意图下发：`mode=ASK` → 后端强制收口成 `READ_ONLY_REVIEW`
+- 一个群一条绑定（`group:<gid>`）一条会话；群里信息共享，会话也共享
+- 回复、摘要、卡片全部发回群里；私聊绑定不受影响
+- 要真干活请走私聊 —— 群里的输出全员可见
+
 ## 本地状态（`stateDir`，默认 `~/.lingxi/qq-bridge`）
 
 | 文件 | 内容 | 丢了会怎样 |
@@ -77,4 +87,5 @@ node --test
 
 P1：私聊 + 下发 + 摘要 + `/stop` + `/new` + `/where` + `/compact`。
 P2：审批回流（`/ok` `/no` `/ans`，带版本校验）。
-群聊、图片是后续阶段；`/ans` 仅走单条 `action=ANSWER`（分组答题需要 `responseId`，`ToolCallVO` 里没有）。
+P3：群聊（白名单群 + @ + 固定只读意图）。
+图片是后续阶段；`/ans` 仅走单条 `action=ANSWER`（分组答题需要 `responseId`，`ToolCallVO` 里没有）。

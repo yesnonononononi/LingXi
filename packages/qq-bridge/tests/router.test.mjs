@@ -48,10 +48,11 @@ function makeHarness() {
 
   const onebot = {
     async sendPrivate(userId, text) { sent.push({ userId, text }); },
+    async sendGroup(groupId, text) { sent.push({ groupId, text }); },
   };
 
   const config = {
-    access: { allowUsers: [1001], allowGroups: [] },
+    access: { allowUsers: [1001], allowGroups: [9001] },
     delivery: { maxChunkChars: 800, rateLimitPerMinute: 20 },
     sessions: { defaultWorkspaceId: 1 },
   };
@@ -107,12 +108,68 @@ test('非白名单 QQ：只回一句，不碰后端', async () => {
   assert.deepEqual(h.calls, []);
 });
 
-test('群消息在 P1 直接忽略：不回话也不调后端', async () => {
+const groupMessage = (overrides = {}) => ({
+  messageType: 'group',
+  userId: 1001,
+  groupId: 9001,
+  messageId: 100,
+  text: '帮我看看',
+  atSelf: true,
+  ...overrides,
+});
+
+test('群聊：白名单群 + @ 才处理，且固定按只读意图（mode=ASK）下发', async () => {
   const h = makeHarness();
-  await h.router.handle(message({ messageType: 'group', groupId: 9001, atSelf: true }));
+  await h.router.handle(groupMessage({ messageId: 20 }));
+
+  const accept = h.calls.find((call) => call.type === 'acceptCommand');
+  assert.equal(accept.args.mode, 'ASK', '群聊必须只读，群里输出全员可见');
+  assert.equal(h.state.snapshot().bindings['group:9001'].groupId, 9001);
+  assert.equal(h.state.snapshot().bindings['qq:1001'], undefined, '群绑定不能占掉私聊绑定');
+});
+
+test('群聊不通过判定时一律静默：不回话也不调后端', async () => {
+  const h = makeHarness();
+  await h.router.handle(groupMessage({ atSelf: false, messageId: 21 }));
+  await h.router.handle(groupMessage({ groupId: 9999, messageId: 22 }));
+  await h.router.handle(groupMessage({ userId: 2002, messageId: 23 }));
 
   assert.deepEqual(h.calls, []);
   assert.deepEqual(h.sent, []);
+});
+
+test('群会话与私聊会话各自绑定，回复各回各家', async () => {
+  const h = makeHarness();
+  await h.router.handle(message({ messageId: 30 }));
+  h.lingxi.createSession = async () => ({ id: '2001', name: '群会话', runStatus: 'IDLE' });
+  await h.router.handle(groupMessage({ messageId: 31 }));
+
+  assert.equal(h.state.snapshot().bindings['qq:1001'].sessionId, '1001');
+  assert.equal(h.state.snapshot().bindings['group:9001'].sessionId, '2001');
+
+  await h.router.handle(groupMessage({ messageId: 32, text: '/where' }));
+  assert.equal(h.sent.at(-1).groupId, 9001);
+  assert.match(h.sent.at(-1).text, /群聊只读/);
+});
+
+test('群会话的摘要与卡片发到群里', async () => {
+  const h = makeHarness();
+  h.lingxi.createSession = async () => ({ id: '2001' });
+  await h.router.handle(groupMessage({ messageId: 40 }));
+
+  await h.emit('2001', 'EXECUTION_STARTED', {});
+  await h.emit('2001', 'AI_MESSAGE', { text: '群里的回答' });
+  await h.emit('2001', 'EXECUTION_COMPLETED', {});
+
+  assert.equal(h.sent.at(-1).groupId, 9001);
+  assert.match(h.sent.at(-1).text, /群里的回答/);
+});
+
+test('私聊仍按 AUTO 下发（群聊的只读不能溢到私聊）', async () => {
+  const h = makeHarness();
+  await h.router.handle(message({ messageId: 50 }));
+
+  assert.equal(h.calls.find((call) => call.type === 'acceptCommand').args.mode, 'AUTO');
 });
 
 test('首次发言：先建会话挂事件流，再下发（顺序不能反）', async () => {
