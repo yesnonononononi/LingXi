@@ -31,6 +31,7 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -138,15 +139,26 @@ class AgentFlowSuspendLifecycleTest {
         assertSame(done, watcher.awaitTerminal("e-done"), "终态已经在库里就不该继续等");
 
         Execution suspended = execution(ExecutionState.SUSPENDED);
-        when(snapshots.findById("e-wait")).thenReturn(Optional.of(suspended), Optional.of(done));
-        CompletableFuture<Execution> awaited = CompletableFuture.supplyAsync(() -> watcher.awaitTerminal("e-wait"));
+        Execution running = execution(ExecutionState.RUNNING);
+        when(snapshots.findById("e-wait")).thenReturn(
+                Optional.of(suspended),
+                Optional.of(running),
+                Optional.of(suspended),
+                Optional.of(done));
+        AtomicInteger resumedCount = new AtomicInteger();
+        AtomicInteger reSuspendedCount = new AtomicInteger();
+        CompletableFuture<Execution> awaited = CompletableFuture.supplyAsync(() ->
+                watcher.awaitTerminal("e-wait", resumedCount::incrementAndGet, reSuspendedCount::incrementAndGet));
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         while (!awaited.isDone() && System.nanoTime() < deadline) {
             // 等待者登记之前的通知会落空，所以按真实事件顺序反复推，直到被接住
             watcher.onExecutionResumed(new ExecutionResumedEvent("e-wait"));
+            watcher.onExecutionSuspended(new com.summit.core.conversation.event.ExecutionSuspendedEvent("e-wait"));
             watcher.onExecutionCompleted(new ExecutionCompleteEvent("e-wait", null));
         }
         assertSame(done, awaited.get(1, TimeUnit.SECONDS));
+        assertEquals(1, resumedCount.get(), "审批通过离开挂起时应即时通知续跑");
+        assertEquals(1, reSuspendedCount.get(), "同一节点再次触发审批应即时通知二次挂起");
     }
 
     @Test
@@ -161,6 +173,7 @@ class AgentFlowSuspendLifecycleTest {
         when(runs.findRun(1L)).thenReturn(runView(1L, "RUNNING"));
         when(runs.progress(eq(1L), any())).thenReturn(runView(1L, "CANCELLED"));
         runner.stop(1L);
+        verify(runs).cancelUnfinishedNodes(1L);
         verify(runs).progress(eq(1L), argThat(command -> "CANCELLED".equals(command.status())));
 
         when(runs.findRun(2L)).thenReturn(runView(2L, "SUCCEEDED"));

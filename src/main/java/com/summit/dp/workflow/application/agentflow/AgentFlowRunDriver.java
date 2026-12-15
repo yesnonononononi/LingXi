@@ -35,13 +35,18 @@ final class AgentFlowRunDriver {
         return runId;
     }
 
-    /** 节点执行建立后登记取消目标。 */
-    void nodeExecution(String executionId) {
+    /**
+     * 节点执行建立后登记取消目标。
+     *
+     * @return {@code true} 表示可以继续执行；{@code false} 表示登记前已收到停止意图，调用方应直接收口取消
+     */
+    synchronized boolean nodeExecution(String executionId) {
         this.nodeExecutionId = executionId;
+        return !stopRequested.get();
     }
 
     /** 节点执行已进终态，取消目标作废。 */
-    void clearNodeExecution() {
+    synchronized void clearNodeExecution() {
         this.nodeExecutionId = null;
     }
 
@@ -50,11 +55,14 @@ final class AgentFlowRunDriver {
     }
 
     /**
-     * 开一个待决槽：先开槽再让界面亮出选项，用户手快也不会点空。
+     * 开一个待决槽：先开槽再让界面亮出选项，用户手快也不会点空；若此前已请求停止则直接返回空抉择避免挂死。
      *
      * @return 这一步的等待句柄；用户拍板（或等的时候点停止）时被完成，停止时值为 {@code null}
      */
     synchronized CompletableFuture<AgentFlowJudgeDecision> expectDecision() {
+        if (stopRequested.get()) {
+            return CompletableFuture.completedFuture(null);
+        }
         CompletableFuture<AgentFlowJudgeDecision> waiting = new CompletableFuture<>();
         pendingDecision = waiting;
         return waiting;
@@ -82,12 +90,10 @@ final class AgentFlowRunDriver {
      *
      * @return 此刻的节点执行标识；尚未建立或已在收尾时为空
      */
-    String requestStop() {
+    synchronized String requestStop() {
         stopRequested.set(true);
-        CompletableFuture<AgentFlowJudgeDecision> waiting;
-        synchronized (this) {
-            waiting = pendingDecision;
-        }
+        CompletableFuture<AgentFlowJudgeDecision> waiting = pendingDecision;
+        pendingDecision = null;
         if (waiting != null) {
             // 正在等用户拍板时点停止：空抉择唤醒调度线程，收口仍由调度线程自己落库。
             waiting.complete(null);

@@ -8,8 +8,10 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 裁判故障的抉择投递：选票由另一条线程送进来，抢在调度线程等之前的、送错的、被停止抢先生的都容易出错。
@@ -62,5 +64,18 @@ class AgentFlowRunDriverTest {
         driver.expectDecision();
         driver.decide(AgentFlowJudgeDecision.CONTINUE_SUCCESS);
         assertThrows(ClientException.class, () -> driver.decide(AgentFlowJudgeDecision.ROUTE_FAIL));
+    }
+
+    @Test
+    @DisplayName("停止发生在开槽与执行登记之前：开槽直接返回空抉择且登记返回 false 拦住启动")
+    void stopBeforeExpectOrRegistrationPreventsBlocking() {
+        AgentFlowRunDriver driver = new AgentFlowRunDriver(5L);
+        driver.requestStop();
+
+        CompletableFuture<AgentFlowJudgeDecision> waiting = driver.expectDecision();
+        assertTrue(waiting.isDone(), "已收到停止意图时再开槽不能阻塞调度线程");
+        assertNull(waiting.join());
+
+        assertFalse(driver.nodeExecution("exec-late"), "停止之后才刚建好的节点执行不该继续起跑");
     }
 }

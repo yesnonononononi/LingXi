@@ -1,6 +1,7 @@
 package com.summit.dp.workflow.infrastructure.agentflow;
 
 import com.summit.core.agent.Execution;
+import com.summit.core.agent.ExecutionState;
 import com.summit.core.conversation.event.ExecutionCancelledEvent;
 import com.summit.core.conversation.event.ExecutionCompleteEvent;
 import com.summit.core.conversation.event.ExecutionErrorEvent;
@@ -70,20 +71,44 @@ public class AgentFlowExecutionWatcher implements RuntimeListener {
     /**
      * 阻塞等到该执行进入终态，返回终态快照。
      *
-     * <p>中间每一次挂起与恢复都会把等待者叫醒一次，叫醒后重读落库状态：还是挂起就接着等，
-     * 进终态才返回 —— 一个节点里连续触发两次审批也是同一次等待里走完。</p>
-     *
      * @param executionId 承载节点执行的执行标识
      * @return 该执行的终态快照
      */
     public Execution awaitTerminal(String executionId) {
+        return awaitTerminal(executionId, () -> { }, () -> { });
+    }
+
+    /**
+     * 阻塞等到该执行进入终态，并在挂起↔恢复跃迁时即时通知调度方更新状态与事件。
+     *
+     * <p>中间每一次挂起与恢复都会把等待者叫醒一次，叫醒后重读落库状态：从 SUSPENDED 切回运行中
+     * 时回调 {@code onResumed}，若再次触发审批又落回 SUSPENDED 则回调 {@code onSuspendedAgain}，
+     * 直到进终态才返回 —— 界面不会在审批通过后一直停在挂起态。</p>
+     *
+     * @param executionId      承载节点执行的执行标识
+     * @param onResumed        审批通过、执行离开 SUSPENDED 进入续跑时的即时回调
+     * @param onSuspendedAgain 同一节点内再次触发挂起时的即时回调
+     * @return 该执行的终态快照
+     */
+    public Execution awaitTerminal(String executionId, Runnable onResumed, Runnable onSuspendedAgain) {
+        boolean currentlySuspended = true;
         while (true) {
             CountDownLatch signal = new CountDownLatch(1);
             waiters.put(executionId, signal);
             try {
                 Execution snapshot = executionSnapshots.findById(executionId).orElse(null);
-                if (snapshot != null && snapshot.getExecutionState().isTerminal()) {
-                    return snapshot;
+                if (snapshot != null) {
+                    ExecutionState state = snapshot.getExecutionState();
+                    if (state.isTerminal()) {
+                        return snapshot;
+                    }
+                    if (currentlySuspended && state != ExecutionState.SUSPENDED) {
+                        currentlySuspended = false;
+                        onResumed.run();
+                    } else if (!currentlySuspended && state == ExecutionState.SUSPENDED) {
+                        currentlySuspended = true;
+                        onSuspendedAgain.run();
+                    }
                 }
                 await(signal);
             } finally {

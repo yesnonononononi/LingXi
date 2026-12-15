@@ -22,6 +22,9 @@ public interface WorkflowRunRepository extends RepositoryTemplate<WorkflowRun, L
     /** 会话删除的级联清理：把归属这些会话的运行实例一并删掉。 */
     void deleteBySessionIds(Collection<Long> sessionIds);
 
+    /** 查找进程重启时遗留的未终态运行实例标识（PREPARED / RUNNING / SUSPENDED）。 */
+    List<Long> findUnfinishedIds();
+
     /**
      * 启动清扫：把进程崩溃时遗留的未终态运行实例（PREPARED / RUNNING / SUSPENDED）条件更新为 INTERRUPTED。
      *

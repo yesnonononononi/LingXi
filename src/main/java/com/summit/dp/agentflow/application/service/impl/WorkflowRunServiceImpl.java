@@ -50,6 +50,8 @@ public class WorkflowRunServiceImpl implements WorkflowRunService {
                 .orElseThrow(() -> new ClientException("工作流模板不存在: " + workflowId));
         // 存盘后 Agent 可能已被删：启动前再查一次，不把一条注定跑不起来的运行冻结下去。
         agentGate.requireExisting(template);
+        throwIf(template.getNodes().isEmpty(), "工作流模板没有节点，不能启动运行");
+        throwIf(template.getContent().entryNodeId() == null, "工作流模板尚未指定入口节点，不能启动运行");
 
         Instant now = Instant.now();
         long runId = IdUtil.getSnowflakeNextId();
@@ -63,6 +65,7 @@ public class WorkflowRunServiceImpl implements WorkflowRunService {
                 entryNodeRunId = nodeRunId;
             }
         }
+        throwIf(entryNodeRunId == null, "工作流模板入口节点不在节点集合里，不能启动运行");
         nodeRuns.forEach(nodeRunRepository::save);
         WorkflowRun run = WorkflowRun.prepare(runId,
                 new WorkflowRunOrigin(template, command.sessionId(), command.turnId(), entryNodeRunId), now);
@@ -136,9 +139,19 @@ public class WorkflowRunServiceImpl implements WorkflowRunService {
 
     @Override
     @Transactional
+    public void cancelUnfinishedNodes(long runId) {
+        nodeRunRepository.cancelUnfinishedByRunId(runId, Instant.now());
+    }
+
+    @Override
+    @Transactional
     public int interruptUnfinished() {
+        List<Long> unfinishedRunIds = runRepository.findUnfinishedIds();
+        if (unfinishedRunIds.isEmpty()) {
+            return 0;
+        }
         Instant now = Instant.now();
-        nodeRunRepository.interruptUnfinished(now);
+        nodeRunRepository.interruptUnfinishedByRunIds(unfinishedRunIds, now);
         return runRepository.interruptUnfinished(now);
     }
 

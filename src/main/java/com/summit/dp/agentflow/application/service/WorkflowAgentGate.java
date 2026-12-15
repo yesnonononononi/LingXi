@@ -35,7 +35,11 @@ public class WorkflowAgentGate {
     }
 
     private Set<Long> existingAgentIds(Collection<Long> agentIds) {
-        return agentService.queryIn(agentIds).getData().stream()
+        List<AgentVO> found = agentService.queryIn(agentIds).getData();
+        if (found == null) {
+            return Set.of();
+        }
+        return found.stream()
                 .map(AgentVO::getId)
                 .collect(Collectors.toSet());
     }

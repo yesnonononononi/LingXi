@@ -33,14 +33,14 @@ public final class AgentFlowRouter {
      * @param stepsTaken  这一步走完之后的累计步数
      */
     public static AgentFlowRoute next(AgentFlowGraph graph, WorkflowNodeRunVO current, boolean passed, int stepsTaken) {
+        Long targetTemplateId = passed ? current.nextIdIfSuccess() : current.nextIdIfFail();
+        if (targetTemplateId == null) {
+            // 没配这条分支：通过就是走到尾节点收工，失败就是无人可修（即使刚好落在最后一步也不算超限）。
+            return AgentFlowRoute.finish(passed ? WorkflowRunStatus.SUCCEEDED : WorkflowRunStatus.FAILED, null);
+        }
         if (stepsTaken >= MAX_TOTAL_STEPS) {
             return AgentFlowRoute.finish(WorkflowRunStatus.FAILED,
                     "超出单次运行最大步数: " + MAX_TOTAL_STEPS);
-        }
-        Long targetTemplateId = passed ? current.nextIdIfSuccess() : current.nextIdIfFail();
-        if (targetTemplateId == null) {
-            // 没配这条分支：通过就是走到尾节点收工，失败就是无人可修。
-            return AgentFlowRoute.finish(passed ? WorkflowRunStatus.SUCCEEDED : WorkflowRunStatus.FAILED, null);
         }
         WorkflowNodeRunVO target = graph.requireByTemplateId(targetTemplateId);
         if (target.execCount() >= MAX_NODE_EXEC_COUNT) {

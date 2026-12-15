@@ -14,7 +14,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * 执行一个冻结节点：把节点正文交给它绑定的 Agent 跑一轮独立子执行，再把结论原样带回给调度方。
@@ -47,10 +47,10 @@ public class AgentFlowNodeExecutor {
      * @param run              所属运行实例
      * @param node             本次执行的冻结节点
      * @param taskText         组装好的节点输入正文
-     * @param onExecutionReady 执行建立后的回调：调度方据此拿到取消目标
+     * @param onExecutionReady 执行建立后的登记回调：返回 {@code false} 表示登记前已收到停止意图，不再启动执行
      */
     public AgentFlowNodeResult execute(WorkflowRunVO run, WorkflowNodeRunVO node, String taskText,
-                                       Consumer<String> onExecutionReady) {
+                                       Predicate<String> onExecutionReady) {
         AgentVO agent = agentService.findById(node.agentId()).getData();
         if (agent == null) {
             return AgentFlowNodeResult.failed("节点绑定的 Agent 不存在: " + node.agentId(), null, 0L);
@@ -72,7 +72,10 @@ public class AgentFlowNodeExecutor {
             return AgentFlowNodeResult.failed("节点执行未能建立: " + error.getMessage(),
                     agent.getModelId(), 0L);
         }
-        onExecutionReady.accept(created.getId());
+        if (!onExecutionReady.test(created.getId())) {
+            return new AgentFlowNodeResult(AgentFlowNodeOutcome.CANCELLED, created.getId(), null,
+                    "节点执行被取消", 0L, 0L, System.currentTimeMillis() - startedAt, agent.getModelId(), "");
+        }
         Execution finished;
         try {
             finished = subAgent.execute(created);
@@ -90,17 +93,21 @@ public class AgentFlowNodeExecutor {
     }
 
     /**
-     * 等到挂起的节点执行真正进入终态，并把它读成一份结论。
+     * 等到挂起的节点执行真正进入终态，并把它读成一份结论；期间挂起↔续跑跃迁即时通知调度方。
      *
      * <p>耗时累加两段：挂起前跑过的那段加上续跑等待这段 —— 等人工审批的时间不算节点在执行，
      * 但也不能把它从账上抹掉。</p>
      *
-     * @param suspended 上次拿到的挂起结论
+     * @param suspended        上次拿到的挂起结论
+     * @param onResumed        审批通过、进入续跑时的回调
+     * @param onSuspendedAgain 同一节点内再次挂起时的回调
      * @return 终态结论
      */
-    public AgentFlowNodeResult awaitTerminal(AgentFlowNodeResult suspended) {
+    public AgentFlowNodeResult awaitTerminal(AgentFlowNodeResult suspended,
+                                             Runnable onResumed,
+                                             Runnable onSuspendedAgain) {
         long waitStartedAt = System.currentTimeMillis();
-        Execution finished = watcher.awaitTerminal(suspended.executionId());
+        Execution finished = watcher.awaitTerminal(suspended.executionId(), onResumed, onSuspendedAgain);
         return toResult(finished, suspended.modelId(),
                 suspended.durationMs() + (System.currentTimeMillis() - waitStartedAt));
     }

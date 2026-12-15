@@ -61,6 +61,17 @@ public class WorkflowRunRepositoryImpl extends AbstractRepository<WorkflowRun, W
     }
 
     @Override
+    public List<Long> findUnfinishedIds() {
+        return mapper.selectList(new LambdaQueryWrapper<WorkflowRunPO>()
+                        .select(WorkflowRunPO::getId)
+                        .in(WorkflowRunPO::getStatus, WorkflowRunStatus.PREPARED.name(),
+                                WorkflowRunStatus.RUNNING.name(), WorkflowRunStatus.SUSPENDED.name()))
+                .stream()
+                .map(WorkflowRunPO::getId)
+                .toList();
+    }
+
+    @Override
     public int interruptUnfinished(Instant now) {
         return mapper.update(null, new LambdaUpdateWrapper<WorkflowRunPO>()
                 .in(WorkflowRunPO::getStatus, WorkflowRunStatus.PREPARED.name(),

@@ -55,12 +55,29 @@ public class WorkflowNodeRunRepositoryImpl extends AbstractRepository<WorkflowNo
     }
 
     @Override
-    public int interruptUnfinished(Instant now) {
+    public int interruptUnfinishedByRunIds(Collection<Long> runIds, Instant now) {
+        if (runIds == null || runIds.isEmpty()) {
+            return 0;
+        }
         return mapper.update(null, new LambdaUpdateWrapper<WorkflowNodeRunPO>()
+                .in(WorkflowNodeRunPO::getWorkflowRuntimeId, runIds)
                 .in(WorkflowNodeRunPO::getStatus, WorkflowNodeRunStatus.PREPARED.name(),
                         WorkflowNodeRunStatus.RUNNING.name(), WorkflowNodeRunStatus.SUSPENDED.name(),
                         WorkflowNodeRunStatus.AWAITING_JUDGE_DECISION.name())
                 .set(WorkflowNodeRunPO::getStatus, WorkflowNodeRunStatus.INTERRUPTED.name())
+                .set(WorkflowNodeRunPO::getEndAt, now)
+                .set(WorkflowNodeRunPO::getUpdateAt, now)
+                .setSql("version = version + 1"));
+    }
+
+    @Override
+    public int cancelUnfinishedByRunId(long workflowRuntimeId, Instant now) {
+        return mapper.update(null, new LambdaUpdateWrapper<WorkflowNodeRunPO>()
+                .eq(WorkflowNodeRunPO::getWorkflowRuntimeId, workflowRuntimeId)
+                .in(WorkflowNodeRunPO::getStatus, WorkflowNodeRunStatus.PREPARED.name(),
+                        WorkflowNodeRunStatus.RUNNING.name(), WorkflowNodeRunStatus.SUSPENDED.name(),
+                        WorkflowNodeRunStatus.AWAITING_JUDGE_DECISION.name())
+                .set(WorkflowNodeRunPO::getStatus, WorkflowNodeRunStatus.CANCELLED.name())
                 .set(WorkflowNodeRunPO::getEndAt, now)
                 .set(WorkflowNodeRunPO::getUpdateAt, now)
                 .setSql("version = version + 1"));

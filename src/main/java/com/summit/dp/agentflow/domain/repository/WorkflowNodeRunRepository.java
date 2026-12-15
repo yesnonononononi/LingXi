@@ -20,10 +20,20 @@ public interface WorkflowNodeRunRepository extends RepositoryTemplate<WorkflowNo
     void deleteBySessionIds(Collection<Long> sessionIds);
 
     /**
-     * 启动清扫：把遗留未终态的节点实例（PREPARED / RUNNING / SUSPENDED）条件更新为 INTERRUPTED。
+     * 启动清扫：只把归属未终态运行的未终态节点实例条件更新为 INTERRUPTED，避免误伤已完结历史运行里未触达的 PREPARED 分支节点。
      *
-     * @param now 收口时间（写入 end_at / update_at）
+     * @param runIds 未终态运行实例标识集合
+     * @param now    收口时间（写入 end_at / update_at）
      * @return 被收口的行数
      */
-    int interruptUnfinished(Instant now);
+    int interruptUnfinishedByRunIds(Collection<Long> runIds, Instant now);
+
+    /**
+     * 无驱动线程直接停止运行时，把该运行下仍未终态的节点实例一并收口为 CANCELLED。
+     *
+     * @param workflowRuntimeId 运行实例标识
+     * @param now               收口时间（写入 end_at / update_at）
+     * @return 被收口的行数
+     */
+    int cancelUnfinishedByRunId(long workflowRuntimeId, Instant now);
 }

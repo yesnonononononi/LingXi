@@ -138,19 +138,23 @@ const loadTemplate = async (): Promise<void> => {
     resetDraft();
     return;
   }
+  const targetId = props.workflowId;
   loading.value = true;
   loadError.value = '';
   try {
-    const res = await WorkflowAPI.detail(props.workflowId);
+    const res = await WorkflowAPI.detail(targetId);
+    // 等待期间切换了工作流标签：旧响应不得覆盖新画布
+    if (disposed || props.workflowId !== targetId) return;
     if (!isOk(res.code) || !res.data) {
       loadError.value = workflowFailureMessage(res, t('filePreview.workflowLoadFailed'));
       return;
     }
     applyTemplate(res.data);
   } catch (err) {
+    if (disposed || props.workflowId !== targetId) return;
     loadError.value = resolveUserFacingMessage(err, t('filePreview.workflowLoadFailed'));
   } finally {
-    loading.value = false;
+    if (!disposed && props.workflowId === targetId) loading.value = false;
   }
 };
 
@@ -459,7 +463,11 @@ const loadNodeRuns = async (runId: WorkflowId): Promise<void> => {
   runError.value = '';
   nodeRuns.value = res.data ?? [];
   if (!nodeRuns.value.some(node => node.id === selectedNodeRunId.value)) {
-    selectedNodeRunId.value = nodeRuns.value.find(node => node.status === 'RUNNING')?.id ?? '';
+    selectedNodeRunId.value =
+      nodeRuns.value.find(node => node.status === 'AWAITING_JUDGE_DECISION')?.id
+      ?? nodeRuns.value.find(node => node.status === 'SUSPENDED')?.id
+      ?? nodeRuns.value.find(node => node.status === 'RUNNING')?.id
+      ?? '';
   }
 };
 
@@ -471,13 +479,17 @@ const reloadRuns = async (): Promise<void> => {
     nodeRuns.value = [];
     return;
   }
-  const res = await WorkflowAPI.listRuns(sessionId);  if (!isOk(res.code)) {
+  const targetWorkflowId = props.workflowId;
+  const res = await WorkflowAPI.listRuns(sessionId);
+  // 等待期间切换了会话或模板：旧响应不得覆写当前运行列表
+  if (disposed || props.sessionId !== sessionId || props.workflowId !== targetWorkflowId) return;
+  if (!isOk(res.code)) {
     runError.value = workflowFailureMessage(res, t('filePreview.workflowRunListFailed'));
     return;
   }
   runError.value = '';
   runs.value = res.data ?? [];
-  const own = runs.value.filter(run => run.workflowId === props.workflowId);
+  const own = runs.value.filter(run => run.workflowId === targetWorkflowId);
   activeRunId.value = pickNewestRun(own)?.id ?? '';
   await loadNodeRuns(activeRunId.value);
 };
@@ -1260,7 +1272,7 @@ watch(() => props.sessionId, () => {
   overflow: auto;
   border-radius: var(--lx-radius-sm, 8px);
   background: var(--file-tab, var(--lx-surface-sunken));
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-lx-code, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: var(--lx-font-size-xs, 11px);
   white-space: pre-wrap;
   word-break: break-word;

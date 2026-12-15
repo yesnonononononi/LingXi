@@ -139,6 +139,11 @@ class AgentFlowCrudTest {
             WorkflowVO template = templateService.create(new WorkflowCommand("发布流水线", null, null, List.of(
                     node(null, 11L, "拆解需求", 0, "先拆解再实现"),
                     node(null, 12L, "实现与自检", 1, "按拆解结果动手"))));
+            ClientException missingEntry = assertThrows(ClientException.class, () -> runService.create(
+                    new WorkflowRunCreateCommand(template.id(), 700L, 900L)));
+            assertTrue(missingEntry.getMessage().contains("入口节点"), missingEntry.getMessage());
+            assertEquals(0, templateService.findById(template.id()).runCount(), "启动被拒不能累加运行次数");
+
             Long entryTemplateNodeId = template.nodes().get(0).id();
             Long secondTemplateNodeId = template.nodes().get(1).id();
             templateService.update(template.id(), new WorkflowCommand("发布流水线", null, entryTemplateNodeId,
@@ -230,10 +235,21 @@ class AgentFlowCrudTest {
                     new WorkflowRunServiceImpl(templates, runRepository, nodeRunRepository, agentGate(11L));
 
             WorkflowVO template = templateService.create(new WorkflowCommand("发布流水线", null, null, List.of(
-                    node(null, 11L, "实现与自检", 0, "按拆解结果动手"))));
+                    node(null, 11L, "实现与自检", 0, "按拆解结果动手"),
+                    node(null, 11L, "失败补偿", 1, "未触发的分支"))));
             Long entryTemplateNodeId = template.nodes().getFirst().id();
+            Long fallbackTemplateNodeId = template.nodes().get(1).id();
             templateService.update(template.id(), new WorkflowCommand("发布流水线", null, entryTemplateNodeId,
-                    List.of(node(entryTemplateNodeId, 11L, "实现与自检", 0, "按拆解结果动手"))));
+                    List.of(new WorkflowNodeCommand(entryTemplateNodeId, 11L, "执行者", "实现与自检",
+                                    "按拆解结果动手", null, fallbackTemplateNodeId, 0, 0, 0),
+                            node(fallbackTemplateNodeId, 11L, "失败补偿", 1, "未触发的分支"))));
+
+            // 一条已成功收口的历史运行（第二个分支节点未走到，天然保留 PREPARED）
+            WorkflowRunVO completedRun = runService.create(new WorkflowRunCreateCommand(template.id(), 700L, null));
+            WorkflowNodeRunVO completedEntry = runService.listNodeRuns(completedRun.id()).getFirst();
+            runService.updateNodeRun(completedEntry.id(), new WorkflowNodeRunCommand("RUNNING", null, null, 0L, 0L, null));
+            runService.updateNodeRun(completedEntry.id(), new WorkflowNodeRunCommand("SUCCEEDED", "ok", null, 10L, 5L, 100L));
+            runService.progress(completedRun.id(), new WorkflowRunProgressCommand("SUCCEEDED", null, 10L, 5L));
 
             WorkflowRunVO run = runService.create(new WorkflowRunCreateCommand(template.id(), 700L, null));
             WorkflowNodeRunVO entry = runService.listNodeRuns(run.id()).getFirst();
@@ -245,6 +261,11 @@ class AgentFlowCrudTest {
             WorkflowNodeRunVO interrupted = runService.listNodeRuns(run.id()).getFirst();
             assertEquals("INTERRUPTED", interrupted.status());
             assertNotNull(interrupted.endAt(), "收口要记结束时间，否则页面上还是一段没有尽头的耗时");
+
+            WorkflowNodeRunVO untouchedFallback = runService.listNodeRuns(completedRun.id()).get(1);
+            assertEquals("PREPARED", untouchedFallback.status(), "已结束历史运行里未触达的分支节点不能被误伤");
+            assertNull(untouchedFallback.endAt());
+
             assertEquals(0, runService.interruptUnfinished(), "已收口过再扫一遍不该有命中");
             assertThrows(ClientException.class, () -> runService.progress(run.id(),
                     new WorkflowRunProgressCommand("RUNNING", null, 0L, 0L)), "扫成终态后不能再被推进");

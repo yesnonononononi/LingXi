@@ -40,6 +40,9 @@ public interface WorkflowRunService {
     /** 会话删除的级联清理：删掉归属这批会话的运行实例与节点实例；空集合直接返回。 */
     void purgeBySessionIds(Collection<Long> sessionIds);
 
+    /** 无驱动线程直接停止运行时，把该运行下仍未终态的节点一并收口为 CANCELLED。 */
+    void cancelUnfinishedNodes(long runId);
+
     /**
      * 启动清扫：把进程崩溃时遗留的未终态运行与节点实例统一收口为 INTERRUPTED。
      *

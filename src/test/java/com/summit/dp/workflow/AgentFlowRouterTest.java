@@ -82,6 +82,14 @@ class AgentFlowRouterTest {
         assertTrue(route.finished());
         assertEquals(WorkflowRunStatus.FAILED, route.terminal());
         assertTrue(route.reason().contains("最大步数"), route.reason());
+
+        // 刚好在第 MAX_TOTAL_STEPS 步走完尾节点：没有下一跳要走，应正常收口为成功而不是误报超步数
+        AgentFlowGraph terminalAtCap = AgentFlowGraph.of(List.of(
+                node(200L, 2L, "收尾", null, null, 1)));
+        AgentFlowRoute completedAtCap = AgentFlowRouter.next(terminalAtCap, terminalAtCap.requireEntry(200L),
+                true, AgentFlowRouter.MAX_TOTAL_STEPS);
+        assertTrue(completedAtCap.finished());
+        assertEquals(WorkflowRunStatus.SUCCEEDED, completedAtCap.terminal());
     }
 
     @Test
