@@ -49,7 +49,7 @@ let treeRunStatus = 'SUSPENDED';
 axios.defaults.adapter = (async (config: any) => {
   const url = String(config.url || '');
   if (url.includes('/tree')) return okEnvelope({ rootSessionId: SID, sessions: [{ id: SID, name: '会话', runStatus: treeRunStatus, lastOutcome: null, createTime: null, updateTime: null, workspaceId: null }] });
-  if (url.includes('/messages')) return okEnvelope({ records: [], turns: {}, nextCursor: null, hasMore: false });
+  if (url.includes('/messages')) return okEnvelope({ promptCards: [], turns: {}, nextCursor: null, hasMore: false });
   return okEnvelope({ records: [], total: 0 });
 }) as any;
 

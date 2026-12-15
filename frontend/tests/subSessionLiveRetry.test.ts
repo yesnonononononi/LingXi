@@ -95,7 +95,7 @@ function turnView(overrides: Partial<TurnViewVO> = {}): TurnViewVO {
 
 function page(views: TurnViewVO[], turns: SubSessionHistoryPage['turns'] = {}): SubSessionHistoryPage {
   return {
-    records: [],
+    promptCards: [],
     messages: [],
     turns,
     turnViews: Object.fromEntries(views.map(view => [view.turnId, view])),

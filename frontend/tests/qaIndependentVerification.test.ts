@@ -121,7 +121,7 @@ axios.defaults.adapter = (async (config: any) => {
     return ok({ text: '', images: [] }, config);
   }
   if (url.includes('/tree')) return ok({ rootSessionId: SID, sessions: [{ id: SID, name: '新对话', runStatus: 'IDLE', lastOutcome: null, createTime: null, updateTime: null, workspaceId: null }] }, config);
-  if (url.includes('/messages')) return ok({ records: [], turns: {}, nextCursor: null, hasMore: false }, config);
+  if (url.includes('/messages')) return ok({ promptCards: [], turns: {}, nextCursor: null, hasMore: false }, config);
   // 现状契约：loadInitialData 会额外依赖用户配置与模型目录，二者失败都会置 initLoadError。
   if (url.includes('/config/current')) {
     configCalls += 1;

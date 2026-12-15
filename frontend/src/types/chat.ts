@@ -672,12 +672,16 @@ export interface SessionMessageVO {
 
 /** 游标分页响应 VO（对应 SessionMessagePageVO） */
 export interface SessionMessagePageVO {
-  records?: SessionMessageVO[];
+  /**
+   * 本页的「人工在环」卡片（后端 ToolCallVO，只含 `type === 'PROMISE'`）：
+   * 历史渲染走 {@link turnViews} 的块视图，这里只补块视图给不出的审批卡。
+   */
+  promptCards?: ToolCallVO[];
   /** 本页命中的 tool_call 行数 */
   toolCallCount?: number;
   /**
    * 本页消息涉及的轮次摘要字典：键 = turnId 字符串；无轮次时是 `{}` 或缺失。
-   * 与 records 同页返回，供前端把持久化的 token / 模型 / 耗时 / 状态绑定到回答组。
+   * 与 turnViews 同页返回，供前端把持久化的 token / 模型 / 耗时 / 状态绑定到回答组。
    */
   turns?: Record<string, ChatTurn> | null;
   /**

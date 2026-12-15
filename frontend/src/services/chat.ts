@@ -20,7 +20,6 @@ import type {
     ChatSession,
     ChatTurn,
     ModelConfig,
-    SessionMessageVO,
     SessionVO,
     SubSessionVO,
     TeamVO,
@@ -377,13 +376,16 @@ export const chatApi = {
    * <p>同时透出本页的 {@code turnViews} 块视图字典（键 = turnId）：多页入口必须
    * **逐页累计**再一并传入 {@link aggregateRecordsByIdentity}，否则跨页的同一轮
    * 会被拆成两条气泡。</p>
+   *
+   * <p>{@code promptCards} 是后端唯一下发的消息级数据：只有 PROMISE 审批卡，
+   * 其余内容全部在 turnViews 的块视图里，历史响应不再带消息行。</p>
    */
   async fetchSessionMessages(
     id: string | number,
     cursor?: string | null,
     size = 50
   ): Promise<FetchResult<{
-    records: SessionMessageVO[];
+    promptCards: ToolCallVO[];
     messages: ChatMessage[];
     turns: Record<string, ChatTurn>;
     turnViews: Record<string, TurnViewVO>;
@@ -394,15 +396,15 @@ export const chatApi = {
       const res = await SessionAPI.messages(id, cursor, size);
       if (isOk(res.code) && res.data) {
         const page = res.data;
-        const pageRecords = page.records ?? [];
         // 单页入口（首屏详情、子会话抽屉）直接可用 messages；多页入口用累积的 turnViews 自聚合。
         const pageTurnViews = page.turnViews ?? {};
+        const promptCards = page.promptCards ?? [];
         const parsedMsgs = aggregateRecordsByIdentity(String(id), pageTurnViews);
-        attachPromptCards(parsedMsgs, pageRecords.flatMap(record => record.toolCall ? [record.toolCall] : []));
+        attachPromptCards(parsedMsgs, promptCards);
         return {
           ok: true,
           data: {
-            records: pageRecords,
+            promptCards,
             messages: parsedMsgs,
             // 无轮次时后端返回 {} 或缺失 —— 统一归一为 {}，调用方按「无摘要」处理（≠ 用量为 0）
             turns: page.turns ?? {},
@@ -414,7 +416,7 @@ export const chatApi = {
       }
       if (isOk(res.code)) {
         // code 成功但无 data：按空页处理（不是失败）
-        return { ok: true, data: { records: [], messages: [], turns: {}, turnViews: {}, nextCursor: null, hasMore: false } };
+        return { ok: true, data: { promptCards: [], messages: [], turns: {}, turnViews: {}, nextCursor: null, hasMore: false } };
       }
       return { ok: false, error: describeFetchFailure(classifyResult(res)) };
     } catch (err) {

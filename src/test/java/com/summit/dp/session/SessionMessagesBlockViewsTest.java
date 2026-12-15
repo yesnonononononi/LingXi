@@ -28,7 +28,6 @@ import com.summit.dp.shared.model.CursorResult;
 import com.summit.dp.shared.support.H2TestDatabase;
 import com.summit.dp.shared.support.SqlCaptureInterceptor;
 import com.summit.dp.shared.vo.SessionMessagePageVO;
-import com.summit.dp.shared.vo.SessionMessageVO;
 import com.summit.dp.shared.vo.block.Block;
 import com.summit.dp.shared.vo.block.BlockStatus;
 import com.summit.dp.shared.vo.block.ToolBlock;
@@ -160,13 +159,8 @@ class SessionMessagesBlockViewsTest {
 
         SessionMessagePageVO page = result.getData();
         assertEquals(3, page.getToolCallCount(), "三个 TOOL 行（含孤儿行）都必须挂上权威调用");
-        assertEquals(List.of("call-a1", "call-b1", "call-o1"), page.getRecords().stream()
-                .filter(record -> record.getToolCall() != null)
-                .map(SessionMessageVO::getToolCallId).toList());
-        assertTrue(page.getRecords().stream()
-                        .filter(record -> "call-o1".equals(record.getToolCallId()))
-                        .allMatch(record -> record.getToolCall().getRawOutput() != null),
-                "孤儿 TOOL 行（turn_id 为 null）也要挂上卡片");
+        assertTrue(page.getPromptCards().isEmpty(),
+                "本页的权威调用全是 EXECUTE，不得下发卡片（PROMISE 过滤由 SessionMessagePageTurnsTest 守）");
     }
 
     @Test

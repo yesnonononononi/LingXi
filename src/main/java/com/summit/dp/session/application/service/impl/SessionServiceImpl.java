@@ -25,6 +25,7 @@ import com.summit.dp.shared.vo.block.TurnViewVO;
 import com.summit.dp.team.application.service.TeamService;
 import com.summit.dp.team.application.vo.TeamVO;
 import com.summit.dp.toolcall.domain.model.ToolCall;
+import com.summit.dp.toolcall.domain.model.ToolCallType;
 import com.summit.dp.turn.application.convert.ChatTurnConverter;
 import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.turn.application.vo.ChatTurnVO;
@@ -330,7 +331,7 @@ public class SessionServiceImpl implements SessionService {
                 "历史正在变更，请重新加载本页");
 
         return Result.success(SessionMessagePageVO.builder()
-                .records(loaded.records())
+                .promptCards(promiseCards(loaded.records()))
                 .toolCallCount(loaded.toolCallCount())
                 .turns(buildTurnViews(ownedTurns, now))
                 .turnViews(buildBlockViews(ownedSession, ownedTurns, pageMessages, toolCalls))
@@ -358,6 +359,24 @@ public class SessionServiceImpl implements SessionService {
                                                     List<SessionMessage> pageMessages,
                                                     Map<String, ToolCall> toolCalls) {
         return turnViewService.assembleTurnViews(session, ownedTurns.values(), pageMessages, toolCalls);
+    }
+
+    /**
+     * 本页要下发的「人工在环」卡片：只取 {@link ToolCallType#PROMISE}。
+     *
+     * <p>前端唯一的消费方是 {@code attachPromptCards}，它只把 PROMISE 卡片挂到气泡上；
+     * EXECUTE 一类的工具结果走 {@code turnViews} 的块视图，消息行本身不再下发。
+     * 这里不过滤的话，一页就会把全页的工具入参出参再传一遍。</p>
+     */
+    private static List<ToolCallVO> promiseCards(List<SessionMessageVO> records) {
+        List<ToolCallVO> cards = new ArrayList<>();
+        for (SessionMessageVO record : records) {
+            ToolCallVO card = record == null ? null : record.getToolCall();
+            if (card != null && ToolCallType.PROMISE.name().equals(card.getType())) {
+                cards.add(card);
+            }
+        }
+        return cards;
     }
 
     /** 收集本页去重后的轮次 ID，用于一次 IN 批量装配轮次字典。 */

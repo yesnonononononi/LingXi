@@ -63,7 +63,7 @@ axios.defaults.adapter = (async (config: any) => {
   if (url.includes('/tree')) {
     return okEnvelope({ rootSessionId: ROOT, sessions: [{ id: ROOT, name: '会话', runStatus: 'IDLE', lastOutcome: null, createTime: null, updateTime: null, workspaceId: null }] });
   }
-  if (url.includes('/messages')) return okEnvelope({ records: [], turns: {}, nextCursor: null, hasMore: false });
+  if (url.includes('/messages')) return okEnvelope({ promptCards: [], turns: {}, nextCursor: null, hasMore: false });
   return okEnvelope({ records: [], total: 0 });
 }) as any;
 
@@ -947,7 +947,7 @@ test('7. 生命周期事件与权威回查共同保持正确的运行状态', as
   });
   (chatApi as any).fetchSessionMessages = async () => ({
     ok: true,
-    data: { records: [], messages: [], turns: {}, nextCursor: null, hasMore: false },
+    data: { promptCards: [], messages: [], turns: {}, nextCursor: null, hasMore: false },
   });
 
   const scope = effectScope();

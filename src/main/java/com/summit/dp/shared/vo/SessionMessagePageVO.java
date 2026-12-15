@@ -12,7 +12,15 @@ import java.util.Map;
 @Data
 @Builder
 public class SessionMessagePageVO {
-    private List<SessionMessageVO> records;
+    /**
+     * 本页的「人工在环」卡片（{@code type == PROMISE}：计划 / 提问 / 命令审批）。
+     *
+     * <p><b>为什么不是消息行</b>：历史渲染早已改用 {@link #turnViews} 的块视图，
+     * 消息行里真正还有消费方的只剩这一张卡片 —— 前端把它挂到对应气泡上。
+     * 曾经随页下发的 {@code records} 里的正文 / 思维链 / 工具入参出参，
+     * 与块视图是同一份内容的第二份，前端一个字段都不读，纯属白传。</p>
+     */
+    private List<ToolCallVO> promptCards;
     private int toolCallCount;
     /** 下一页游标，为空表示已到末页 */
     private String nextCursor;

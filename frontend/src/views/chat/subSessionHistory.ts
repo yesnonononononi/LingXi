@@ -39,7 +39,7 @@ export function absorbSubSessionHistory(
   for (const view of Object.values(page.turnViews ?? {})) {
     if (view) upsertTurnViewIntoMessages(messages, view);
   }
-  attachPromptCards(messages, page.records.flatMap(record => record.toolCall ? [record.toolCall] : []));
+  attachPromptCards(messages, page.promptCards ?? []);
   sub.messages = synthesizeFailedTurnBubbles(messages, sub.turns);
   return sub.messages;
 }

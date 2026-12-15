@@ -32,7 +32,7 @@ import java.util.List;
  * </ul>
  *
  * <p><b>明确排除</b>：不分页历史全量、不加载 snapshot、不下发 {@code ExecutionSummary} 的统计、
- * 不下发已终结卡片（{@code history.records[].toolCall} 已覆盖）。</p>
+ * 不下发已终结卡片（{@code history.promptCards} 已覆盖）。</p>
  */
 @Data
 @Builder
@@ -48,7 +48,7 @@ public class SessionBootstrapVO {
     /** 会话树平铺（根 + 全部子会话）。 */
     private List<SessionVO> sessions;
 
-    /** 当前历史页（首屏），含 records/turns/nextCursor/hasMore。 */
+    /** 当前历史页（首屏），含 promptCards/turns/turnViews/nextCursor/hasMore。 */
     private SessionMessagePageVO history;
 
     /** 全部未决卡片（不受历史分页窗口限制）。 */

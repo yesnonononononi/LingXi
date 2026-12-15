@@ -18,7 +18,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import type {Block, TurnViewVO} from '../src/types/block';
 import {projectTurnView, upsertBlockIntoBubble, upsertTurnViewIntoMessages} from '../src/views/chat/blockProjection';
-import type {ChatMessage, SessionMessageVO} from '../src/types/chat';
+import type {ChatMessage} from '../src/types/chat';
 import {aggregateRecordsByIdentity, mergeTurnViews} from '../src/utils/session';
 import {chatApi} from '../src/services/chat';
 import {SessionAPI} from '../src/services/session';
@@ -168,41 +168,6 @@ test('空块增量是空操作（不发空帧语义）', () => {
 
 const HISTORY_SESSION = '100';
 const HISTORY_TURN = '800';
-
-/**
- * 一轮历史记录：USER + 「带工具请求的 AI 行」+ 工具结果行。
- *
- * <p>故意让 AI 行的**文本是中途叙述**（该行带 toolCalls，按契约不是结论）—— 于是旧口径下
- * 气泡正文为空、过程项 order = 行下标 × 100。新口径（视图）给的是后端 order 与 BODY 正文，
- * 两者必须可区分，否则「投影没生效」这条回退根本测不出来。</p>
- */
-function historyRecords(): SessionMessageVO[] {
-  return [
-    { id: '1', turnId: HISTORY_TURN, type: 'USER', text: '帮我看下 a.ts', createTime: '2026-10-08T10:00:00Z' },
-    {
-      id: '2',
-      turnId: HISTORY_TURN,
-      type: 'AI',
-      text: '先读文件',
-      thinking: '想一下',
-      toolCalls: [{ id: 'call-1', name: 'read_file', arguments: '{"path":"a.ts"}' }],
-      createTime: '2026-10-08T10:00:01Z'
-    },
-    {
-      id: '3',
-      turnId: HISTORY_TURN,
-      type: 'TOOL',
-      toolCallId: 'call-1',
-      toolCall: {
-        id: 'call-1',
-        toolName: 'read_file',
-        type: 'EXECUTE',
-        rawOutput: { outcome: 'SUCCEEDED', output: 'file body' }
-      },
-      createTime: '2026-10-08T10:00:02Z'
-    }
-  ];
-}
 
 /** 后端装配器给出的同一轮块视图：顺序与落点全由后端决定。 */
 function historyView(): TurnViewVO {
@@ -429,7 +394,7 @@ async function withStubbedPage<T>(
 test('★ 分页响应必须透出后端 turnViews，并据此投影单页 messages', async () => {
   await withStubbedPage(
     {
-      records: historyRecords(),
+      promptCards: [],
       turns: {},
       turnViews: { [HISTORY_TURN]: historyView() },
       nextCursor: null,
@@ -449,7 +414,7 @@ test('★ 分页响应必须透出后端 turnViews，并据此投影单页 messa
 
 test('分页响应缺 turnViews 字段时归一为 {}，且不再凭空造出气泡', async () => {
   await withStubbedPage(
-    { records: historyRecords(), turns: {}, nextCursor: null, hasMore: false },
+    { promptCards: [], turns: {}, nextCursor: null, hasMore: false },
     res => {
       assert.equal(res.ok, true);
       if (!res.ok) return;
