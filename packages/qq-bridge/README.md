@@ -1,0 +1,66 @@
+# qq-bridge
+
+把 QQ 消息翻译成 LingXi 会话指令的独立桥进程（OneBot v11 → LingXi HTTP/SSE）。
+
+> ⚠️ **占用 QQ 号 = 能把你这台电脑遥控起来。** 白名单只填你自己，风险最高的操作别指望在 QQ 侧拍板。
+> 不把 LingXi 的 8088 暴露公网：监听所有网卡 + CORS 全开 + 明文 HTTP，跨机请走隧道。
+
+## 它是什么
+
+桥就是**一台已登记的外部设备**：自己生成 Ed25519 密钥，用桌面端「远程接入」的 6 位配对码
+换一张 Bearer 令牌（`kind=MOBILE`），之后所有请求都带它。LingXi 后端零改动 ——
+权限档位、工具审批、检查点、用量审计原样复用。
+
+```
+QQ ⇄ 腾讯 ⇄ NapCat/Lagrange（协议端·持个人号） ⇄ WS(OneBot v11) ⇄ qq-bridge ⇄ HTTP/SSE ⇄ LingXi 8088
+```
+
+## 怎么跑
+
+1. 起一个 OneBot v11 协议端（NapCat / Lagrange），开启 WebSocket 服务端（正向 WS），记下端口。
+2. 桌面端 →「远程接入」→ 生成 6 位配对码（5 分钟内有效）。
+3. `cp config.example.json config.json`，填 `onebot`、`access.allowUsers`、`lingxi.pairingCode`。
+4. `node src/main.mjs [config.json]`（不带参数时读 `~/.lingxi/qq-bridge/config.json`）。
+
+首次启动会 `/remote/bootstrap` 并写 `pinned.json`（记住后端 instanceId + 指纹，known_hosts 语义）。
+**接入失败一次就停手**，不自动重试 —— 匿名端点按来源地址限流，桌面端和桥共用额度，死磕会把桌面端一起锁 5 分钟。
+
+## 命令
+
+| 发什么 | 作用 |
+| --- | --- |
+| 任意文本 | 下发一轮，执行完回一条摘要 |
+| `/where` | 看当前会话、状态、权限档位 |
+| `/stop` | 停止当前执行（子会话与待发送队列一起停） |
+| `/new` | 开新会话（草稿期未过时会拿回同一条，会如实告知） |
+| `/compact` | 压缩当前上下文 |
+
+出站只有两类：**必须立刻发的**（暂停 / 失败 / 停止）与**终态摘要**。中间事件只累计，不刷屏。
+
+## 权限档位
+
+档位是**进程级全局设置**，桥不改它，只在 `/where` 里回显。想从 QQ 侧真干活，请到桌面端把档位调成
+`DELEGATED_APPROVAL`；`APPROVAL_REQUIRED` 会让每条命令都弹卡。
+
+## 本地状态（`stateDir`，默认 `~/.lingxi/qq-bridge`）
+
+| 文件 | 内容 | 丢了会怎样 |
+| --- | --- | --- |
+| `identity.json` | Ed25519 私钥（0600） | 重新配对 |
+| `pinned.json` | 后端 instanceId / 指纹 / deviceId | 重新配对 |
+| `bindings.json` | QQ ↔ 会话绑定 + 消息去重表 | 重新 `/new`，旧会话还在桌面端 |
+
+令牌不落盘：私钥在手，随时能换新的。
+
+## 测试
+
+```bash
+node --test
+```
+
+全部离线（不连真 NapCat、不连真后端）。
+
+## 当前范围（P1）
+
+私聊 + 下发 + 摘要 + `/stop` + `/new` + `/where` + `/compact`。
+审批回流、选择题、群聊、图片是后续阶段。
