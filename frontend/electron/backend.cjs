@@ -16,11 +16,7 @@ const { spawn, execFile } = require('child_process');
 const fs = require('fs');
 const net = require('net');
 const path = require('path');
-
-/** 安装版端口。 */
-const BACKEND_PORT = 8088;
-/** 开发版端口：Vite 代理目标与凭证 origin 都指向它，与安装版隔离。 */
-const DEV_BACKEND_PORT = 8089;
+const { BACKEND_PORT, DEV_BACKEND_PORT } = require('./backend-ports.cjs');
 
 /**
  * 后端 origin —— 凭证与「当前后端」判定的真实身份。
