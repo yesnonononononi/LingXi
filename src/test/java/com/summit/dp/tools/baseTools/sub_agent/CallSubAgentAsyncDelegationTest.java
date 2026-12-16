@@ -28,6 +28,7 @@ import com.summit.dp.workflow.infrastructure.tools.sub_agent.CallSubAgentTool;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.SubAgentToolScope;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.AsyncDelegationSubmitter;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.AsyncDelegationTask;
+import com.summit.dp.workflow.application.chat.ChildSessionCreator;
 import com.summit.dp.workflow.application.chat.SubSessionTurnRecorder;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.DelegationRecorder;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.SubAgentRequestFactory;
@@ -89,7 +90,8 @@ class CallSubAgentAsyncDelegationTest {
 
         SubAgentRequestFactory requestFactory = new SubAgentRequestFactory(workspaceService, modelService,
                 settingsProvider, mock(WorkspaceConverter.class), new SkillRootResolver(""), new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of());
-        SubSessionResolver subSessionResolver = new SubSessionResolver(sessionRepository, modelContextService);
+        SubSessionResolver subSessionResolver = new SubSessionResolver(
+                sessionRepository, modelContextService, new ChildSessionCreator(sessionRepository));
         DelegationRecorder recorder = new DelegationRecorder(
                 new SubSessionTurnRecorder(chatTurnService, transcriptService, RuntimeConfigurationTestSupport.create()));
 

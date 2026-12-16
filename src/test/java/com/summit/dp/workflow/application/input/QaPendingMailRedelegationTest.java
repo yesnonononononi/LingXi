@@ -47,6 +47,7 @@ import com.summit.dp.tools.ToolListProcessorTestSupport;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.workflow.application.chat.BusinessSystemPromptBuilder;
+import com.summit.dp.workflow.application.chat.ChildSessionCreator;
 import com.summit.dp.workflow.application.lifecycle.*;
 import com.summit.dp.workflow.infrastructure.config.JsonConfig;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
@@ -329,7 +330,8 @@ class QaPendingMailRedelegationTest {
             ModelContextService contexts = mock(ModelContextService.class);
             when(sessions.findByRootAndAgent(10L, 6L)).thenReturn(Optional.of(Session.builder().id(20L).build()));
             when(contexts.find(20L)).thenReturn(Optional.of(history));
-            SubSessionTarget target = new SubSessionResolver(sessions, contexts).resolve(10L, member);
+            SubSessionTarget target = new SubSessionResolver(
+                    sessions, contexts, new ChildSessionCreator(sessions)).resolve(10L, member);
             assertTrue(target.reused());
             assertEquals("20", target.subSessionId());
             ModelService models = mock(ModelService.class);

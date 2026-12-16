@@ -161,6 +161,29 @@ public final class SessionNameRules {
     }
 
     /**
+     * 从一组候选中取首个非空文本作为会话名；全为空时再取兜底名，最后统一空白归一并按码点截断。
+     *
+     * <p>委派子会话（Agent 名 → 任务）与工作流节点子会话（节点标题 → Agent 名）共用本规则，
+     * 不在各业务分支重复实现空白归一与码点截断。</p>
+     *
+     * @param fallback   候选全部为空白时的默认文本；本身也为空时回落 {@link #DEFAULT_NAME}
+     * @param candidates 按优先级排列的候选名称，可含 {@code null} 或空白串
+     * @return 归一并截断后的非空会话名
+     */
+    public static String firstNonBlankName(String fallback, String... candidates) {
+        if (candidates != null) {
+            for (String candidate : candidates) {
+                String normalized = normalize(candidate);
+                if (!normalized.isEmpty()) {
+                    return truncate(normalized);
+                }
+            }
+        }
+        String normalizedFallback = normalize(fallback);
+        return normalizedFallback.isEmpty() ? DEFAULT_NAME : truncate(normalizedFallback);
+    }
+
+    /**
      * 把用户改的名字截到会话名上限，按 code point 截断，不切断代理对。
      *
      * @param name 用户输入的名字

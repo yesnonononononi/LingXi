@@ -71,7 +71,7 @@ public final class ExecutionEventMetadata {
         return Map.copyOf(metadata);
     }
 
-    /** 为既有事件元数据追加会话来源标识（例如 {@code WORKFLOW_NODE}），便于前端在会话树到达前即做分类收敛。 */
+    /** 为既有事件元数据追加会话来源标识（例如 {@code WORKFLOW}），便于前端在会话树到达前即做分类收敛。 */
     public static Map<String, Object> withSessionSource(Map<String, Object> metadata, String sessionSource) {
         if (sessionSource == null || sessionSource.isBlank()) {
             return metadata == null ? Map.of() : metadata;

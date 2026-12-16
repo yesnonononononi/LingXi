@@ -5,8 +5,11 @@ import com.summit.core.conversation.message.Message;
 import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.domain.model.Session;
+import com.summit.dp.session.domain.model.SessionNameRules;
 import com.summit.dp.session.domain.model.SessionSource;
 import com.summit.dp.session.domain.repo.SessionRepository;
+import com.summit.dp.workflow.application.chat.ChildSessionCreator;
+import com.summit.dp.workflow.application.chat.ChildSessionCreator.ChildSessionSpec;
 import com.summit.dp.workflow.application.chat.SessionContextEntity;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -28,6 +31,7 @@ public class SubSessionResolver {
 
     private final SessionRepository sessionRepository;
     private final ModelContextService modelContextService;
+    private final ChildSessionCreator childSessionCreator;
 
     /**
      * 解析本次委派应落到哪个子会话：命中已有则复用，否则派生新会话。
@@ -72,58 +76,16 @@ public class SubSessionResolver {
      * 上下文与工具参数共同确定，不从会话名反推。</p>
      */
     public void createSubSession(Long subSessionId, Long rootSessionId, Long workspaceId, AgentVO agent, String task) {
-        Session subSession = Session.builder()
-                .id(subSessionId)
-                .rootSessionId(rootSessionId == null ? Session.ROOT_SESSION_ID : rootSessionId)
-                .agentId(agent == null ? null : agent.getId())
-                .workspaceId(workspaceId)
-                .name(subSessionName(agent, task))
-                .build();
-        sessionRepository.saveAndReturnId(subSession);
-    }
-
-    /**
-     * 为工作流节点新建独立子会话：与所属会话同树以便复用单根事件通道与级联删除，
-     * 同时写入 {@link SessionSource#WORKFLOW}（配 {@code root_session_id != 0}）供复用键与界面收敛识别。
-     */
-    public void createWorkflowNodeSubSession(Long subSessionId, Long rootSessionId, Long workspaceId,
-                                             AgentVO agent, String nodeTitle) {
-        Session subSession = Session.builder()
-                .id(subSessionId)
-                .rootSessionId(rootSessionId == null ? Session.ROOT_SESSION_ID : rootSessionId)
-                .agentId(agent == null ? null : agent.getId())
-                .workspaceId(workspaceId)
-                .source(SessionSource.WORKFLOW)
-                .name(workflowNodeSessionName(nodeTitle, agent))
-                .build();
-        sessionRepository.saveAndReturnId(subSession);
-    }
-
-    /** 工作流节点子会话名：优先取节点标题，缺省回落 Agent 名与通用兜底，按码点上限截断。 */
-    private static String workflowNodeSessionName(String nodeTitle, AgentVO agent) {
-        String base = nodeTitle != null && !nodeTitle.isBlank()
-                ? nodeTitle
-                : (agent != null && agent.getName() != null && !agent.getName().isBlank()
-                ? agent.getName()
-                : "工作流节点");
-        return truncateSessionName(base);
-    }
-
-    /** 子会话名：优先取子代理名，其次退化为任务摘要；与根会话一致地截断到上限长度。 */
-    private static String subSessionName(AgentVO agent, String task) {
-        String base = agent != null && agent.getName() != null && !agent.getName().isBlank()
-                ? agent.getName()
-                : task;
-        if (base == null || base.isBlank()) {
-            return "子代理会话";
-        }
-        return truncateSessionName(base);
-    }
-
-    private static String truncateSessionName(String base) {
-        String normalized = base.strip().replaceAll("\\s+", " ");
-        int end = normalized.offsetByCodePoints(0,
-                Math.min(normalized.codePointCount(0, normalized.length()), Session.MAX_SESSION_NAME_LENGTH));
-        return normalized.substring(0, end);
+        String name = SessionNameRules.firstNonBlankName(
+                "子代理会话",
+                agent == null ? null : agent.getName(),
+                task);
+        childSessionCreator.create(new ChildSessionSpec(
+                subSessionId,
+                rootSessionId,
+                workspaceId,
+                agent == null ? null : agent.getId(),
+                SessionSource.USER,
+                name));
     }
 }

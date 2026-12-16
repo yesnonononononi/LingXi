@@ -18,6 +18,8 @@ import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.ModelRetrySettings;
 import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.session.domain.model.Session;
+import com.summit.dp.session.domain.model.SessionNameRules;
+import com.summit.dp.session.domain.model.SessionSource;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.vo.WorkspaceVO;
@@ -28,9 +30,10 @@ import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.summit.dp.workflow.application.chat.BusinessSystemPromptBuilder;
+import com.summit.dp.workflow.application.chat.ChildSessionCreator;
+import com.summit.dp.workflow.application.chat.ChildSessionCreator.ChildSessionSpec;
 import com.summit.dp.workflow.application.chat.MemoryLoader;
 import com.summit.dp.workflow.infrastructure.policy.SkillRootResolver;
-import com.summit.dp.workflow.infrastructure.tools.sub_agent.session.SubSessionResolver;
 import com.summit.dp.workspace.application.convert.WorkspaceConverter;
 import com.summit.dp.workspace.application.service.WorkspaceService;
 import lombok.RequiredArgsConstructor;
@@ -65,7 +68,7 @@ public class AgentFlowNodeRequestFactory {
     private final SkillRootResolver skillRootResolver;
     private final BusinessSystemPromptBuilder systemPromptBuilder;
     private final RuntimeConfigurationService runtimeConfigurations;
-    private final SubSessionResolver subSessionResolver;
+    private final ChildSessionCreator childSessionCreator;
     /** 记忆正文来源，与根会话、子 Agent 共用同一组实现。 */
     private final List<MemoryLoader> memoryLoaders;
 
@@ -106,7 +109,9 @@ public class AgentFlowNodeRequestFactory {
                 .build());
 
         long subSessionId = IdUtil.getSnowflakeNextId();
-        subSessionResolver.createWorkflowNodeSubSession(subSessionId, run.sessionId(), workspaceId, agent, node.title());
+        String subSessionName = SessionNameRules.firstNonBlankName("工作流节点", node.title(), agent.getName());
+        childSessionCreator.create(new ChildSessionSpec(
+                subSessionId, run.sessionId(), workspaceId, agent.getId(), SessionSource.WORKFLOW, subSessionName));
 
         Map<String, Object> attributes = new HashMap<>(AgentPermissionMode.toAttributes(permissionMode));
         attributes.put(ExecutionAttributes.SESSION_ID, String.valueOf(subSessionId));

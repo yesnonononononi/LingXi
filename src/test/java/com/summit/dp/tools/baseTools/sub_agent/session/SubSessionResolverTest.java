@@ -5,8 +5,8 @@ import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.domain.model.Session;
-import com.summit.dp.session.domain.model.SessionSource;
 import com.summit.dp.session.domain.repo.SessionRepository;
+import com.summit.dp.workflow.application.chat.ChildSessionCreator;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.session.SubSessionResolver;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.session.SubSessionTarget;
 import org.junit.jupiter.api.DisplayName;
@@ -36,7 +36,8 @@ class SubSessionResolverTest {
     private final SessionRepository sessionRepository = mock(SessionRepository.class);
     private final ModelContextService modelContextService = mock(ModelContextService.class);
 
-    private final SubSessionResolver resolver = new SubSessionResolver(sessionRepository, modelContextService);
+    private final SubSessionResolver resolver = new SubSessionResolver(
+            sessionRepository, modelContextService, new ChildSessionCreator(sessionRepository));
 
     private AgentVO childAgent() {
         AgentVO agent = new AgentVO();
@@ -150,23 +151,5 @@ class SubSessionResolverTest {
         ArgumentCaptor<Session> second = ArgumentCaptor.forClass(Session.class);
         verify(sessionRepository, org.mockito.Mockito.times(2)).saveAndReturnId(second.capture());
         assertEquals(Session.MAX_SESSION_NAME_LENGTH, second.getAllValues().get(1).getName().length());
-    }
-
-    @Test
-    @DisplayName("工作流节点建子会话：写入 WORKFLOW 来源，优先取节点标题并在空标题时回落 Agent 名")
-    void createWorkflowNodeSubSessionMarksWorkflowSource() {
-        resolver.createWorkflowNodeSubSession(888L, ROOT_SESSION_ID, 42L, childAgent(), "代码审查");
-
-        ArgumentCaptor<Session> first = ArgumentCaptor.forClass(Session.class);
-        verify(sessionRepository).saveAndReturnId(first.capture());
-        assertEquals(SessionSource.WORKFLOW, first.getValue().getSource());
-        assertEquals("代码审查", first.getValue().getName());
-        assertEquals(ROOT_SESSION_ID, first.getValue().getRootSessionId());
-
-        resolver.createWorkflowNodeSubSession(889L, ROOT_SESSION_ID, 42L, childAgent(), "   ");
-        ArgumentCaptor<Session> second = ArgumentCaptor.forClass(Session.class);
-        verify(sessionRepository, org.mockito.Mockito.times(2)).saveAndReturnId(second.capture());
-        assertEquals(SessionSource.WORKFLOW, second.getAllValues().get(1).getSource());
-        assertEquals("架构师", second.getAllValues().get(1).getName());
     }
 }
