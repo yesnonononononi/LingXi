@@ -16,6 +16,7 @@ import {
   FitToScreenIcon,
   LayoutGridIcon,
   PanelRightCloseIcon,
+  PanelRightOpenIcon,
   PlayIcon,
   WorkflowIcon,
   ZoomInAreaIcon,
@@ -202,6 +203,10 @@ const toggleDetailOpen = (): void => {
   detailOpen.value = !detailOpen.value;
   if (!detailOpen.value) inspectorFocused.value = false;
 };
+
+const detailLabel = computed<string>(() => (
+  detailOpen.value ? t('filePreview.workflowDetailCollapse') : t('filePreview.workflowDetailExpand')
+));
 
 /** 新节点的本地 id：后端主键是 `Long`（十进制字符串），保存时原样提交、服务端沿用 */
 let localNodeSeq = 0;
@@ -1187,21 +1192,26 @@ watch(
           <button v-if="canStopRun" type="button" class="workflow-action is-danger" :disabled="stopping" @click="stopRun">{{ t('filePreview.workflowStopRun') }}</button>
           <button v-if="templateLoaded || isNew" type="button" class="workflow-action" @click="backToEdit">{{ t('filePreview.workflowBackToEdit') }}</button>
         </template>
-        <button type="button" class="workflow-action" :aria-pressed="detailOpen" @click="toggleDetailOpen">{{ t('filePreview.workflowDetailToggle') }}</button>
         <template v-if="mode === 'edit'">
           <span class="workflow-toolbar-divider" aria-hidden="true" />
           <button type="button" class="workflow-action is-primary" :disabled="saving" @click="save">{{ t('filePreview.workflowSave') }}</button>
           <button v-if="!isNew" type="button" class="workflow-action is-danger" :disabled="saving" @click="removeTemplate">{{ t('filePreview.workflowDelete') }}</button>
-          <button
-            type="button"
-            class="workflow-action is-icon"
-            :title="t('filePreview.workflowDetailCollapse')"
-            :aria-label="t('filePreview.workflowDetailCollapse')"
-            @click="toggleDetailOpen"
-          >
-            <HugeiconsIcon :icon="(PanelRightCloseIcon as IconArray)" :size="18" :stroke-width="1.8" aria-hidden="true" />
-          </button>
         </template>
+        <button
+          type="button"
+          class="workflow-action is-icon"
+          :aria-pressed="detailOpen"
+          :title="detailLabel"
+          :aria-label="detailLabel"
+          @click="toggleDetailOpen"
+        >
+          <HugeiconsIcon
+            :icon="((detailOpen ? PanelRightCloseIcon : PanelRightOpenIcon) as IconArray)"
+            :size="18"
+            :stroke-width="1.8"
+            aria-hidden="true"
+          />
+        </button>
       </div>
     </header>
 
