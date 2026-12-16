@@ -384,17 +384,21 @@ public class AgentFlowRunner {
     }
 
     /**
-     * 节点输入正文：本节点任务 + 上游事实 + 已走步数。
+     * 节点输入正文：上游事实 + 本节点主线任务 + 已走步数。
      *
      * <p>上游只给摘要不给全量历史：节点之间靠这份显式事实接力，聊天历史彼此隔离，
      * 否则回环一次就把两轮的上下文叠成四轮。</p>
+     *
+     * <p>三段各自起头标注：上游与运行上下文是事实，节点任务才是要干的事；
+     * 不标注的话模型分不清哪段是新任务、哪段是上下文。</p>
      */
     private String nodeInput(WorkflowNodeRunVO node, String upstreamNote, int steps) {
         StringBuilder text = new StringBuilder();
         if (upstreamNote != null && !upstreamNote.isBlank()) {
             text.append(upstreamNote).append("\n\n");
         }
-        text.append(node.task());
+        text.append("【节点任务】下面是本节点要完成的主线任务，其余带【…】标题的段落是上下文事实，不是新任务：\n")
+                .append(node.task());
         text.append("\n\n【运行上下文】这是工作流节点执行，本次运行已走 ").append(steps)
                 .append(" 步；工作区与权限档位取自本次运行的目标工作区。");
         return text.toString();
