@@ -36,8 +36,8 @@ export const isWorkspaceSubFolderKey = (key: string): boolean =>
   key.startsWith(WORKFLOW_FOLDER_PREFIX) || key.startsWith(SESSION_LIST_FOLDER_PREFIX);
 
 /** 是否为触发过工作流的主会话。 */
-export const isWorkflowSession = (session: Pick<ChatSession, 'hasWorkflowRuns'>): boolean =>
-  session.hasWorkflowRuns === true;
+export const isWorkflowSession = (session: Pick<ChatSession, 'source'>): boolean =>
+  session.source === 'WORKFLOW';
 
 /** 工作区内部会话的分桶视图：存在工作流会话时拆成「工作流 / 会话列表」两桶。 */
 export interface WorkspaceSessionBuckets {

@@ -27,7 +27,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.Set;
 
 /** 工作流运行实例应用服务实现：启动时冻结模板节点，之后只读写副本。 */
 @Slf4j
@@ -92,11 +91,6 @@ public class WorkflowRunServiceImpl implements WorkflowRunService {
             return runRepository.findByWorkflowId(workflowId).stream().map(WorkflowRunVO::from).toList();
         }
         throw new ClientException("查询工作流运行实例必须给出 sessionId 或 workflowId");
-    }
-
-    @Override
-    public Set<Long> findSessionIdsWithRuns(Collection<Long> sessionIds) {
-        return runRepository.findSessionIdsWithRuns(sessionIds);
     }
 
     @Override

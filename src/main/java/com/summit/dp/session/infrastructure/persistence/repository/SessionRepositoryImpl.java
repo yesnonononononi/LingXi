@@ -253,6 +253,15 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
                 .map(this::toModel);
     }
 
+    @Override
+    public void markWorkflowSource(long sessionId) {
+        sessionMapper.update(null, new LambdaUpdateWrapper<SessionPO>()
+                .eq(SessionPO::getId, sessionId)
+                .eq(SessionPO::getRootSessionId, Session.ROOT_SESSION_ID)
+                .eq(SessionPO::getSource, SessionSource.USER.name())
+                .set(SessionPO::getSource, SessionSource.WORKFLOW.name()));
+    }
+
     /**
      * 解析要删的整棵树。{@code id} 是「根会话或子会话」的 id。
      *

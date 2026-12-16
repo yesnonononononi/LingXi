@@ -84,7 +84,7 @@ public class SubSessionResolver {
 
     /**
      * 为工作流节点新建独立子会话：与所属会话同树以便复用单根事件通道与级联删除，
-     * 同时写入 {@link SessionSource#WORKFLOW_NODE} 供复用键与界面收敛识别。
+     * 同时写入 {@link SessionSource#WORKFLOW}（配 {@code root_session_id != 0}）供复用键与界面收敛识别。
      */
     public void createWorkflowNodeSubSession(Long subSessionId, Long rootSessionId, Long workspaceId,
                                              AgentVO agent, String nodeTitle) {
@@ -93,7 +93,7 @@ public class SubSessionResolver {
                 .rootSessionId(rootSessionId == null ? Session.ROOT_SESSION_ID : rootSessionId)
                 .agentId(agent == null ? null : agent.getId())
                 .workspaceId(workspaceId)
-                .source(SessionSource.WORKFLOW_NODE)
+                .source(SessionSource.WORKFLOW)
                 .name(workflowNodeSessionName(nodeTitle, agent))
                 .build();
         sessionRepository.saveAndReturnId(subSession);

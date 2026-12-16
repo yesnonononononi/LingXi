@@ -81,7 +81,7 @@ class AgentFlowSubSessionRecorderTest {
         assertEquals("3", metadata.get(ExecutionEventMetadata.HISTORY_REVISION));
         assertEquals("76", metadata.get(ExecutionEventMetadata.AGENT_ID));
         assertEquals("CodebaseExplorer", metadata.get(ExecutionEventMetadata.AGENT_NAME));
-        assertEquals(SessionSource.WORKFLOW_NODE.name(), metadata.get(ExecutionEventMetadata.SESSION_SOURCE));
+        assertEquals(SessionSource.WORKFLOW.name(), metadata.get(ExecutionEventMetadata.SESSION_SOURCE));
 
         verify(transcriptService).appendUser(eq(9001L), eq(700L), eq(7001L),
                 argThat(msg -> "完成第一步".equals(msg.text())));

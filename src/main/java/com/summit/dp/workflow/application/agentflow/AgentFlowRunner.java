@@ -95,6 +95,7 @@ public class AgentFlowRunner {
             registry.finishRoot(sessionId, executionId);
             throw error;
         }
+        sessions.markWorkflowSource(sessionId);
         AgentFlowRunDriver driver = new AgentFlowRunDriver(run.id());
         drivers.put(run.id(), driver);
         try {

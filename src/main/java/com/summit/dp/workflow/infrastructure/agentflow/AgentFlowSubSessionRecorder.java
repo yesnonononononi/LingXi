@@ -46,7 +46,7 @@ public class AgentFlowSubSessionRecorder {
                 historyRevision(rootSessionId), request, agent, taskText));
         Map<String, Object> enriched = ExecutionEventMetadata.withSessionSource(
                 request.runtimeParametersOrDefault().getEventMetaData(),
-                SessionSource.WORKFLOW_NODE.name());
+                SessionSource.WORKFLOW.name());
         request.runtimeParametersOrDefault().setEventMetaData(enriched);
     }
 

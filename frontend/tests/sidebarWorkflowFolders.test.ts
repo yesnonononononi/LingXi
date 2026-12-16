@@ -25,7 +25,11 @@ interface ModuleStub {
 
 const harness = requireCjs('./support/chatProcessHarness.cjs') as Harness;
 
-const makeSession = (id: string, title: string, hasWorkflowRuns = false): ChatSession =>
+const makeSession = (
+  id: string,
+  title: string,
+  source: ChatSession['source'] = 'USER',
+): ChatSession =>
   ({
     id,
     title,
@@ -34,7 +38,7 @@ const makeSession = (id: string, title: string, hasWorkflowRuns = false): ChatSe
     modelId: '',
     activeTools: [],
     messages: [],
-    hasWorkflowRuns,
+    source,
   }) as ChatSession;
 
 describe('sidebar workspace workflow/session folders', () => {
@@ -43,9 +47,9 @@ describe('sidebar workspace workflow/session folders', () => {
     assert.equal(partitionWorkspaceSessions(plain).hasWorkflowFolder, false);
 
     const mixed = [
-      makeSession('1', '工作流A', true),
-      makeSession('2', '普通B', false),
-      makeSession('3', '工作流C', true),
+      makeSession('1', '工作流A', 'WORKFLOW'),
+      makeSession('2', '普通B', 'USER'),
+      makeSession('3', '工作流C', 'WORKFLOW'),
     ];
     const buckets = partitionWorkspaceSessions(mixed);
     assert.equal(buckets.hasWorkflowFolder, true);
@@ -89,7 +93,7 @@ describe('sidebar workspace workflow/session folders', () => {
       {
         workspace: wsWithWf,
         sessions: [
-          makeSession('101', '流水线会话', true),
+          makeSession('101', '流水线会话', 'WORKFLOW'),
           makeSession('102', '常规对话1'),
           makeSession('103', '常规对话2'),
           makeSession('104', '常规对话3'),
@@ -105,7 +109,7 @@ describe('sidebar workspace workflow/session folders', () => {
     ]);
 
     const unassignedSessions = computed<ChatSession[]>(() => [
-      makeSession('301', '历史工作流', true),
+      makeSession('301', '历史工作流', 'WORKFLOW'),
     ]);
 
     const {branchedMenuItems} = useSessionVisibility({

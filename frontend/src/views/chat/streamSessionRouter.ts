@@ -239,7 +239,7 @@ export class StreamSessionRouter {
     }
 
     let subVO = root.subSessions.find(s => String(s.id) === subSessionId);
-    const workflowNodeSource = meta?.sessionSource === 'WORKFLOW_NODE' ? 'WORKFLOW_NODE' as const : undefined;
+    const workflowSource = meta?.sessionSource === 'WORKFLOW' ? 'WORKFLOW' as const : undefined;
     if (!subVO) {
       // 名称与 agent 身份来自子执行事件元数据（后端 ExecutionEventMetadata 随事件下发）；
       // 会话树尚未到达时它是唯一权威来源，拿不到才退化成占位名。
@@ -250,7 +250,7 @@ export class StreamSessionRouter {
         name: agentName || t('chat.message.subAgentIndex', { index: root.subSessions.length + 1 }),
         agentId: meta?.agentId,
         agentName,
-        source: workflowNodeSource,
+        source: workflowSource,
         // 子会话自身不可置顶，展示上继承所属根会话（与后端树查询回传的口径一致）。
         isPinned: root.isPinned ?? false,
         runStatus: 'RUNNING',
@@ -258,8 +258,8 @@ export class StreamSessionRouter {
       };
       root.subSessions.push(subVO);
       this.options.onSubSessionDiscovered?.(subVO);
-    } else if (workflowNodeSource && !subVO.source) {
-      subVO.source = workflowNodeSource;
+    } else if (workflowSource && !subVO.source) {
+      subVO.source = workflowSource;
     }
 
     if (!subVO.messages) {

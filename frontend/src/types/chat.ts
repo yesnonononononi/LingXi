@@ -346,16 +346,14 @@ export interface ChatSession {
   teamId?: string | null;            // 绑定的协作团队 ID（未绑定为 null；后端 JSON 序列化为字符串）
   agentId?: number | string;         // 关联的 Agent ID
   rootSessionId?: number | string;   // 关联的根会话 ID
-  /** 会话来源：USER（普通交互会话）/ SCHEDULED（定时任务审计会话）/ SIDE（侧栏聊天会话）/ WORKFLOW_NODE（工作流节点子会话）。 */
-  source?: 'USER' | 'SCHEDULED' | 'SIDE' | 'WORKFLOW_NODE';
+  /** 会话来源：USER（普通交互会话）/ SCHEDULED（定时任务审计会话）/ SIDE（侧栏聊天会话）/ WORKFLOW（工作流主会话及节点子会话）。 */
+  source?: 'USER' | 'SCHEDULED' | 'SIDE' | 'WORKFLOW';
   /** 所属定时任务 ID（仅 SCHEDULED 会话非空）。 */
   scheduledTaskId?: string | null;
   /** 分叉来源会话 id；缺省表示不是分叉会话（侧栏分叉标识的唯一判据）。 */
   branchSourceSessionId?: number | string | null;
   /** 侧栏聊天依附的来源会话 id；缺省表示不是侧栏会话（侧栏只能从来源会话的入口找回）。 */
   sideSourceSessionId?: number | string | null;
-  /** 该会话是否触发过工作流运行（侧栏据此收敛出「工作流 / 会话列表」二级文件夹）。 */
-  hasWorkflowRuns?: boolean;
   runStatus?: SessionVO['runStatus'];
   lastOutcome?: SessionVO['lastOutcome'];
   hasMoreMessages?: boolean;         // 游标分页：是否还有更多消息
@@ -795,9 +793,7 @@ export interface SessionVO {
   /** 仅树查询返回消息条数；缺失表示未查询。 */
   messageCount?: number;
   teamId?: string | null;
-  source?: 'USER' | 'SCHEDULED' | 'SIDE' | 'WORKFLOW_NODE';
-  /** 该会话是否触发过工作流运行（后端 `workflow_runtime` 批量反查）。 */
-  hasWorkflowRuns?: boolean;
+  source?: 'USER' | 'SCHEDULED' | 'SIDE' | 'WORKFLOW';
   scheduledTaskId?: string | null;
   workspaceId?: number | string;
   workDir?: string;

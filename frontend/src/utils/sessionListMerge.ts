@@ -32,7 +32,6 @@ export function mergeSessionListSnapshot(
       turns: current.turns,
       turnViews: current.turnViews,
       subSessions: current.subSessions,
-      hasWorkflowRuns: remote.hasWorkflowRuns ?? current.hasWorkflowRuns,
       hasMoreMessages: current.hasMoreMessages,
       nextMessageCursor: current.nextMessageCursor,
     };

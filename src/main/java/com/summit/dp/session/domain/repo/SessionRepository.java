@@ -127,6 +127,9 @@ public interface SessionRepository extends RepositoryTemplate<Session, Long> {
      */
     Optional<Session> findByRootAndAgent(Long rootSessionId, Long agentId);
 
+    /** 将发起工作流的普通根会话单向升级为 WORKFLOW 来源（幂等，不影响 SCHEDULED / SIDE 或子会话）。 */
+    void markWorkflowSource(long sessionId);
+
     /** 按主键删掉这批会话行。 */
     int deleteByIds(Collection<Long> ids);
 

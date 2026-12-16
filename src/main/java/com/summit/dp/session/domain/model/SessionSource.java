@@ -17,10 +17,10 @@ public enum SessionSource {
      */
     SIDE,
     /**
-     * 工作流节点子会话：依附所属会话的会话树（{@code root_session_id = 所属会话}），
-     * 复用单根事件通道与级联删除，但在团队委派复用键与常规子代理列表中按此标识收敛隔离。
+     * 工作流会话：触发过工作流的主会话（{@code root_session_id = 0}，保留在主会话列表并归入工作流分组）
+     * 与工作流节点子会话（{@code root_session_id != 0}，与团队委派复用键隔离并在常规子代理列表中收敛）。
      */
-    WORKFLOW_NODE;
+    WORKFLOW;
 
     /** 宽松解析：空值或未知值回落为 {@link #USER}，兼容历史数据。 */
     public static SessionSource from(String raw) {

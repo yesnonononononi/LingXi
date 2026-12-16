@@ -8,7 +8,6 @@ import com.summit.dp.agentflow.application.vo.WorkflowRunVO;
 
 import java.util.Collection;
 import java.util.List;
-import java.util.Set;
 
 /**
  * 工作流运行实例应用服务：启动快照、读取、推进与删除。
@@ -25,9 +24,6 @@ public interface WorkflowRunService {
 
     /** 按会话或按模板列出运行实例；两者至少给一个。 */
     List<WorkflowRunVO> listRuns(Long sessionId, Long workflowId);
-
-    /** 批量判断哪些会话触发过工作流运行（仅返回有运行记录的会话 id，空入参返空集）。 */
-    Set<Long> findSessionIdsWithRuns(Collection<Long> sessionIds);
 
     /** 列出一次运行的全部节点实例。 */
     List<WorkflowNodeRunVO> listNodeRuns(long runId);
