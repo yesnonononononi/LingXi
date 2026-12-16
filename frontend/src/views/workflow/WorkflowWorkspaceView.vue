@@ -1,5 +1,10 @@
 <script setup lang="ts">
 import {computed, onMounted, ref, watch} from 'vue';
+import {
+  PanelLeftCloseIcon,
+  PanelLeftOpenIcon,
+} from '@hugeicons/core-free-icons';
+import {HugeiconsIcon, type IconArray} from '@hugeicons/vue';
 import WorkflowCanvasView from '../../components/chat/WorkflowCanvasView.vue';
 import LxSelect from '../../components/common/LxSelect.vue';
 import {formatWorkflowDuration} from '../../components/chat/workflow/workflowFormat';
@@ -51,6 +56,14 @@ const {confirm, notice} = useConfirm();
 
 /** 目录页签：模板目录（含各自最近运行）与全部运行记录。 */
 const catalogTab = ref<'templates' | 'runs'>('templates');
+/** 目录栏收展：收起后只留一个展开按钮，把宽度让给画布。 */
+const catalogCollapsed = ref(false);
+/** 目录收展按钮文案：展开中与收起后分别指向下一步动作。 */
+const catalogToggleLabel = computed<string>(() => (
+  catalogCollapsed.value
+    ? t('filePreview.workflowCatalogExpand')
+    : t('filePreview.workflowCatalogCollapse')
+));
 /** 目录筛选的工作区：空串表示全部工作区。 */
 const workspaceFilter = ref<string>('');
 
@@ -254,33 +267,52 @@ onMounted(() => {
   <div class="workflow-workspace">
     <aside
       class="workflow-catalog"
+      :class="{'is-collapsed': catalogCollapsed}"
       data-slot="workflow-catalog"
       :aria-label="t('filePreview.workflowDirectoryAria')"
     >
       <div class="workflow-catalog-head">
-        <div class="workflow-catalog-tabs" role="tablist">
+        <div class="workflow-catalog-head-top">
+          <div v-if="!catalogCollapsed" class="workflow-catalog-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              data-slot="workflow-catalog-templates"
+              :aria-selected="catalogTab === 'templates'"
+              :class="['workflow-catalog-tab', {'is-active': catalogTab === 'templates'}]"
+              @click="catalogTab = 'templates'"
+            >
+              {{ t('filePreview.workflowCatalogTemplates') }}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              data-slot="workflow-catalog-runs"
+              :aria-selected="catalogTab === 'runs'"
+              :class="['workflow-catalog-tab', {'is-active': catalogTab === 'runs'}]"
+              @click="catalogTab = 'runs'"
+            >
+              {{ t('filePreview.workflowCatalogRuns') }}
+            </button>
+          </div>
           <button
             type="button"
-            role="tab"
-            data-slot="workflow-catalog-templates"
-            :aria-selected="catalogTab === 'templates'"
-            :class="['workflow-catalog-tab', {'is-active': catalogTab === 'templates'}]"
-            @click="catalogTab = 'templates'"
+            class="workflow-catalog-toggle"
+            data-slot="workflow-catalog-toggle"
+            :aria-expanded="!catalogCollapsed"
+            :title="catalogToggleLabel"
+            :aria-label="catalogToggleLabel"
+            @click="catalogCollapsed = !catalogCollapsed"
           >
-            {{ t('filePreview.workflowCatalogTemplates') }}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            data-slot="workflow-catalog-runs"
-            :aria-selected="catalogTab === 'runs'"
-            :class="['workflow-catalog-tab', {'is-active': catalogTab === 'runs'}]"
-            @click="catalogTab = 'runs'"
-          >
-            {{ t('filePreview.workflowCatalogRuns') }}
+            <HugeiconsIcon
+              :icon="((catalogCollapsed ? PanelLeftOpenIcon : PanelLeftCloseIcon) as IconArray)"
+              :size="16"
+              :stroke-width="1.8"
+              aria-hidden="true"
+            />
           </button>
         </div>
-        <div class="workflow-catalog-filter">
+        <div v-if="!catalogCollapsed" class="workflow-catalog-filter">
           <LxSelect
             v-model="workspaceFilter"
             variant="popup"
@@ -292,7 +324,7 @@ onMounted(() => {
         </div>
       </div>
 
-      <div class="workflow-catalog-body">
+      <div v-if="!catalogCollapsed" class="workflow-catalog-body">
         <template v-if="catalogTab === 'templates'">
           <p v-if="templates.length === 0" class="workflow-catalog-empty">
             {{ t('filePreview.workflowNoTemplates') }}
@@ -360,6 +392,7 @@ onMounted(() => {
       </div>
 
       <button
+        v-if="!catalogCollapsed"
         type="button"
         data-slot="workflow-catalog-new"
         :class="['workflow-catalog-new', {'is-active': activeWorkflowId === NEW_WORKFLOW_TAB_ID}]"
@@ -403,6 +436,15 @@ onMounted(() => {
   background: var(--file-bg, var(--lx-surface));
   color: var(--file-ink, var(--lx-text-primary));
   font-size: var(--lx-font-size-md, 12px);
+  /* 工作台容器重设字阶：比全局字阶低两档，目录、画布与检查器共用令牌即整页生效。 */
+  --lx-font-size-2xs: calc(9px * var(--lx-font-scale, 1));
+  --lx-font-size-xs: calc(9px * var(--lx-font-scale, 1));
+  --lx-font-size-sm: calc(9px * var(--lx-font-scale, 1));
+  --lx-font-size-md: calc(10px * var(--lx-font-scale, 1));
+  --lx-font-size-lg: calc(11px * var(--lx-font-scale, 1));
+  --lx-font-size-xl: calc(12px * var(--lx-font-scale, 1));
+  --lx-font-size-2xl: calc(13px * var(--lx-font-scale, 1));
+  --lx-font-size-3xl: calc(14px * var(--lx-font-scale, 1));
 }
 
 .workflow-catalog {
@@ -424,9 +466,51 @@ onMounted(() => {
   border-bottom: 1px solid var(--file-line, var(--lx-border-subtle));
 }
 
+.workflow-catalog-head-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
 .workflow-catalog-tabs {
+  flex: 1 1 auto;
   display: flex;
   gap: 4px;
+  min-width: 0;
+}
+
+.workflow-catalog-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--file-muted, var(--lx-text-muted));
+  cursor: pointer;
+  transition: background-color 100ms ease-out, color 100ms ease-out;
+}
+
+.workflow-catalog-toggle:hover {
+  background: var(--file-tab, var(--lx-surface-sunken));
+  color: var(--file-ink, var(--lx-text-primary));
+}
+
+.workflow-catalog.is-collapsed {
+  width: 44px;
+}
+
+.workflow-catalog.is-collapsed .workflow-catalog-head {
+  padding: 8px 0;
+  border-bottom: 0;
+}
+
+.workflow-catalog.is-collapsed .workflow-catalog-head-top {
+  justify-content: center;
 }
 
 .workflow-catalog-tab {
@@ -635,6 +719,7 @@ onMounted(() => {
 
 @media (prefers-reduced-motion: reduce) {
   .workflow-catalog-tab,
+  .workflow-catalog-toggle,
   .workflow-template-row,
   .workflow-run-row,
   .workflow-run-delete,

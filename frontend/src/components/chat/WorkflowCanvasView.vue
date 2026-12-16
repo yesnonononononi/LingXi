@@ -1192,6 +1192,15 @@ watch(
           <span class="workflow-toolbar-divider" aria-hidden="true" />
           <button type="button" class="workflow-action is-primary" :disabled="saving" @click="save">{{ t('filePreview.workflowSave') }}</button>
           <button v-if="!isNew" type="button" class="workflow-action is-danger" :disabled="saving" @click="removeTemplate">{{ t('filePreview.workflowDelete') }}</button>
+          <button
+            type="button"
+            class="workflow-action is-icon"
+            :title="t('filePreview.workflowDetailCollapse')"
+            :aria-label="t('filePreview.workflowDetailCollapse')"
+            @click="toggleDetailOpen"
+          >
+            <HugeiconsIcon :icon="(PanelRightCloseIcon as IconArray)" :size="18" :stroke-width="1.8" aria-hidden="true" />
+          </button>
         </template>
       </div>
     </header>
@@ -1433,15 +1442,6 @@ watch(
         <template v-if="mode === 'edit'">
           <header class="workflow-detail-head">
             <h2 class="workflow-detail-heading">{{ t('filePreview.workflowNodeDetail') }}</h2>
-            <button
-              type="button"
-              class="workflow-action is-icon"
-              :aria-label="t('filePreview.workflowDetailCollapse')"
-              :title="t('filePreview.workflowDetailCollapse')"
-              @click="toggleDetailOpen"
-            >
-              <HugeiconsIcon :icon="(PanelRightCloseIcon as IconArray)" :size="18" :stroke-width="1.8" aria-hidden="true" />
-            </button>
           </header>
 
           <div class="workflow-detail-body">
