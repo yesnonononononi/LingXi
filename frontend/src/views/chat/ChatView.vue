@@ -523,6 +523,8 @@
         :workflowJudgeRecords="workflowJudgeRecords"
         :taskFeed="backgroundTasks"
         :sessionId="localActiveId"
+        :currentSession="currentActiveSession"
+        :streamHealthState="streamHealthState"
         :sessionOptions="lineReviewSessions"
         :ensureSession="ensureDesignSession"
         :ensureWorkflowSession="ensureChatSession"
@@ -546,7 +548,7 @@
         @workflowTitleChange="handleWorkflowTitleChange"
         @workflowCreated="handleWorkflowCreated"
         @workflowDeleted="handleWorkflowDeleted"
-        @workflowOpenSubSession="handleOpenWorkflowSubSession"
+        @reconnectStream="handleReconnectStream"
       />
 
       <!-- 右侧：侧栏聊天（独立根的旁路对话，自带事件流与输入区；与主会话并行不互相打断） -->
@@ -561,8 +563,8 @@
 
       <!-- 右侧：子 Agent 会话轨迹和标签面板 -->
       <SubAgentSidePanel
-        v-if="(availableSubSessionItems.length > 0 || activeViewingSubSession !== null) && !previewPanelVisible"
-        :items="sidePanelSubSessionItems"
+        v-if="availableSubSessionItems.length > 0 && !previewPanelVisible"
+        :items="availableSubSessionItems"
         :activeSubId="activeViewingSubSessionId"
         :activeSubSession="activeViewingSubSessionVO"
         :taskProgress="subTaskProgress"
@@ -576,7 +578,6 @@
         @reconnect="handleReconnectStream"
         :isDark="displayIsDark"
         :isOpen="isSubPanelOpen"
-        :canReturnToList="availableSubSessionItems.length > 0"
         @selectOption="handleSelectSubSessionOption"
         @toggleOpen="isSubPanelOpen = !isSubPanelOpen"
         @retryMessages="handleRetrySubSessionMessages"
@@ -696,8 +697,6 @@ import type {UnifiedPreviewTab} from '../../types/previewPanel';
 import {NEW_WORKFLOW_TAB_ID, type WorkflowRunVO} from '../../types/workflow';
 import {useWorkflowEntry} from './useWorkflowEntry';
 import {useSessionWorkflowRuns} from './useSessionWorkflowRuns';
-import {chatApi} from '../../services/chat';
-import {mergeSubSessionTree, resolveRootSessionId} from '../../utils/session';
 import ShowWithAgentModal, {type ShowWithAgentSubmitData} from '../../components/chat/ShowWithAgentModal.vue';
 import {composeMessageWithDocuments} from '../../utils/pastedDocument';
 import {ANSWER_CHOICES_KEY, DECIDE_TOOL_CALL_KEY} from '../../types/toolDecision';
@@ -722,7 +721,7 @@ import ContextEventCard from '../../components/chat/ContextEventCard.vue';
 import ScheduledTaskNoticeCard from '../../components/chat/ScheduledTaskNoticeCard.vue';
 import ScheduledTasksModal from '../../components/chat/ScheduledTasksModal.vue';
 import {useScheduledTaskNotifications} from '../../composables/useScheduledTaskNotifications';
-import {isMainListSession, filterTeamSubSessions} from '../../utils/sessionVisibility';
+import {isMainListSession, partitionSubSessions} from '../../utils/sessionVisibility';
 import type {LineReviewSessionOption} from '../../types/lineReview';
 import {sessionBelongsToWorkspace} from '../../composables/sidebar/useSessionGrouping';
 import {useChatView} from './useChatView';
@@ -1206,8 +1205,6 @@ const {
   isSubPanelOpen,
   isSubSessionDetailOpen,
   availableSubSessionItems,
-  sidePanelSubSessionItems,
-  activeViewingSubSession,
   isLoadingSubMessages,
   subMessagesError,
   localSessions,
@@ -1341,29 +1338,8 @@ const handleOpenWorkflowRunFromDock = (run: WorkflowRunVO): void => {
   });
 };
 
-/** 对外收敛掉工作流节点子会话，只将团队委派子代理交给消息列表与概览抽屉。 */
-const teamSubSessions = computed(() => filterTeamSubSessions(currentActiveSession.value?.subSessions));
-
-/** 从工作流运行态节点直达对应子会话过程轨迹；先补齐会话树再切到右侧子会话面板。 */
-const handleOpenWorkflowSubSession = async (subSessionId: string): Promise<void> => {
-  const owner = currentActiveSession.value;
-  const ownerId = owner ? resolveRootSessionId(owner) : null;
-  const alreadyKnown = owner?.subSessions?.some(sub => sub?.id != null && String(sub.id) === String(subSessionId));
-  if (ownerId && !alreadyKnown) {
-    try {
-      const treeRes = await chatApi.fetchSessionTree(ownerId);
-      const currentSession = localSessions.value.find(item => String(item.id) === String(ownerId));
-      if (treeRes.ok && currentSession) {
-        currentSession.subSessions = mergeSubSessionTree(currentSession.subSessions, treeRes.data.subSessions ?? []);
-      }
-    } catch (err) {
-      console.warn('[ChatView] 补齐工作流节点子会话树失败:', err);
-    }
-  }
-  if (ownerId && String(localActiveId.value ?? '') !== String(ownerId)) return;
-  closePreviewPanel();
-  void handleSelectSubSessionOption(subSessionId, true);
-};
+/** 对外只将团队委派子代理交给消息列表与概览抽屉（工作流节点由画布内联检查器独立消费）。 */
+const teamSubSessions = computed(() => partitionSubSessions(currentActiveSession.value?.subSessions).teamSubSessions);
 
 /** 被编辑的那条从队列消失（被派发 / 被别处撤销）时退出编辑态，别让输入框悬在一个不存在的目标上。 */
 watch(() => pendingQueue.snapshot.value, snapshot => {

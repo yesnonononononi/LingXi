@@ -1072,10 +1072,8 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     buildMessageTurnMap(displayedMessages.value, currentActiveSession.value?.turns),
   );
 
-  /** 子会话消息 → 所属回答组的映射（右侧子会话面板渲染用）。 */
-  const activeSubSessionTurnMap = computed(() =>
-    buildMessageTurnMap(subSession.activeSubSessionMessages.value, subSession.activeViewingSubSessionVO.value?.turns),
-  );
+  /** 对外只透传团队委派子会话面板（工作流节点由画布内联检查器独立消费）。 */
+  const activeSubSessionTurnMap = subSession.activeSubSessionTurnMap;
 
   const hasMessages = computed(() => !!displayedMessages.value?.length || sessionList.isLoadingCurrentSession.value);
 
@@ -1463,7 +1461,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     // 子会话
     activeViewingSubSession: subSession.activeViewingSubSession,
     availableSubSessionItems: subSession.availableSubSessionItems,
-    sidePanelSubSessionItems: subSession.sidePanelSubSessionItems,
     isLoadingSubMessages: subSession.isLoadingSubMessages,
     subMessagesError: subSession.subMessagesError,
     hasMoreSubMessages: subSession.hasMoreSubMessages,

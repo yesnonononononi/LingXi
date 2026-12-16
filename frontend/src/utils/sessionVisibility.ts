@@ -36,8 +36,48 @@ export const isWorkflowNodeSubSession = (
 ): boolean => session?.source === 'WORKFLOW';
 
 /**
+ * 子会话按业务来源分组：团队委派 vs 工作流节点。
+ *
+ * <p>各界面入口一律按此白名单分流消费，不再在多处散落写反向过滤条件。</p>
+ */
+export interface SubSessionPartition<T extends { source?: string | null }> {
+  teamSubSessions: T[];
+  workflowNodeSessions: T[];
+}
+
+/**
+ * 将子会话列表按来源拆分为「团队委派」与「工作流节点」两路。
+ */
+export const partitionSubSessions = <T extends { source?: string | null }>(
+  sessions: readonly T[] | null | undefined,
+): SubSessionPartition<T> => {
+  const teamSubSessions: T[] = [];
+  const workflowNodeSessions: T[] = [];
+  for (const session of sessions ?? []) {
+    if (isWorkflowNodeSubSession(session)) {
+      workflowNodeSessions.push(session);
+    } else {
+      teamSubSessions.push(session);
+    }
+  }
+  return { teamSubSessions, workflowNodeSessions };
+};
+
+/**
+ * 从子会话集合中按 id 精确查找对应 VO（字符串口径比较，兼容雪花 id）。
+ */
+export const findChildSessionById = <T extends { id?: string | number | null }>(
+  sessions: readonly T[] | null | undefined,
+  subSessionId: string | number | null | undefined,
+): T | null => {
+  if (subSessionId == null || !sessions?.length) return null;
+  const target = String(subSessionId);
+  return sessions.find(sub => sub?.id != null && String(sub.id) === target) ?? null;
+};
+
+/**
  * 从子会话集合中收敛掉工作流节点子会话，只保留团队委派产生的子代理成员。
  */
 export const filterTeamSubSessions = <T extends { source?: string | null }>(
   sessions: readonly T[] | null | undefined,
-): T[] => (sessions ?? []).filter(session => !isWorkflowNodeSubSession(session));
+): T[] => partitionSubSessions(sessions).teamSubSessions;

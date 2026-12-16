@@ -2,6 +2,7 @@ import type {AgentEvent, EventMetaData} from '../../types/Event';
 import type {ChatMessage, ChatSession, ContextUsageData, MessageAttachment, SubSessionVO, ToolCallVO} from '../../types/chat';
 import {TurnStreamReducer} from './turnStreamReducer';
 import {AgentToolName} from '../../utils/toolNames';
+import {isWorkflowNodeSubSession} from '../../utils/sessionVisibility';
 import {t} from '../../i18n';
 import {acceptsChatEvent} from './chatExecutionState';
 
@@ -288,23 +289,24 @@ export class StreamSessionRouter {
     if (!root) return;
 
     const subVO = (root.subSessions || []).find(s => String(s.id) === subSessionId);
+    const syncDelegationTool = !isWorkflowNodeSubSession(subVO);
 
     if (event.type === 'EXECUTION_STARTED') {
       if (subVO) subVO.runStatus = 'RUNNING';
-      this.updateRootSubAgentToolStatus(subSessionId, 'calling');
+      if (syncDelegationTool) this.updateRootSubAgentToolStatus(subSessionId, 'calling');
     } else if (event.type === 'EXECUTION_COMPLETED') {
       if (subVO) {
         subVO.runStatus = 'IDLE';
         subVO.lastOutcome = 'COMPLETED';
       }
-      this.updateRootSubAgentToolStatus(subSessionId, 'success');
+      if (syncDelegationTool) this.updateRootSubAgentToolStatus(subSessionId, 'success');
       this.options.onSubSessionTerminated?.(subSessionId);
     } else if (event.type === 'EXECUTION_FAILED') {
       if (subVO) {
         subVO.runStatus = 'IDLE';
         subVO.lastOutcome = 'FAILED';
       }
-      this.updateRootSubAgentToolStatus(subSessionId, 'failed');
+      if (syncDelegationTool) this.updateRootSubAgentToolStatus(subSessionId, 'failed');
       this.options.onSubSessionTerminated?.(subSessionId);
     } else if (event.type === 'EXECUTION_CANCELLED') {
       // 取消同样是终态：不更新就永远停在「执行中」，协作者的卡片也会一直转。
@@ -312,14 +314,14 @@ export class StreamSessionRouter {
         subVO.runStatus = 'IDLE';
         subVO.lastOutcome = 'CANCELLED';
       }
-      this.updateRootSubAgentToolStatus(subSessionId, 'unknown');
+      if (syncDelegationTool) this.updateRootSubAgentToolStatus(subSessionId, 'unknown');
       this.options.onSubSessionTerminated?.(subSessionId);
     } else if (event.type === 'EXECUTION_SUSPENDED') {
       if (subVO) subVO.runStatus = 'SUSPENDED';
-      this.updateRootSubAgentToolStatus(subSessionId, 'pending');
+      if (syncDelegationTool) this.updateRootSubAgentToolStatus(subSessionId, 'pending');
     } else if (event.type === 'EXECUTION_RESUME') {
       if (subVO) subVO.runStatus = 'RUNNING';
-      this.updateRootSubAgentToolStatus(subSessionId, 'calling');
+      if (syncDelegationTool) this.updateRootSubAgentToolStatus(subSessionId, 'calling');
     }
   }
 

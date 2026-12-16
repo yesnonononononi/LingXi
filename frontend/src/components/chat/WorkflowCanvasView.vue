@@ -25,6 +25,7 @@ import {HugeiconsIcon, type IconArray} from '@hugeicons/vue';
 import LxInput from '../common/LxInput.vue';
 import LxSelect from '../common/LxSelect.vue';
 import WorkflowAgentAvatar from './workflow/WorkflowAgentAvatar.vue';
+import WorkflowNodeInspector from './workflow/WorkflowNodeInspector.vue';
 import {AgentAPI} from '../../services/agent';
 import {WorkflowAPI, workflowFailureMessage} from '../../services/workflow';
 import {resolveUserFacingMessage} from '../../services/interceptor';
@@ -32,7 +33,9 @@ import {isOk} from '../../utils/api';
 import {t} from '../../i18n';
 import {toast} from '../../composables/useToast';
 import {useConfirm} from '../../composables/useConfirm';
-import type {AgentVO} from '../../types/chat';
+import {useWorkflowNodeProcess} from '../../composables/workflow/useWorkflowNodeProcess';
+import type {StreamHealthState} from '../../views/chat/sessionEventStream';
+import type {AgentVO, ChatSession} from '../../types/chat';
 import type {SelectOption} from '../../types/ui';
 import type {
   WorkflowCommand,
@@ -90,6 +93,12 @@ const props = withDefaults(defineProps<{
   focusSeq?: number;
   /** 按 `runId -> nodeRunId` 归档的工作流只读裁判实时轨迹 */
   judgeRecords?: WorkflowJudgeRecordsByRun;
+  /** 当前活跃根会话（供运行态内联节点检查器同步子会话轨迹） */
+  currentSession?: ChatSession | null;
+  /** 全局事件流健康态 */
+  streamHealthState?: StreamHealthState;
+  /** 当前主题 */
+  isDark?: boolean;
 }>(), {
   sessionId: null,
   ensureSession: undefined,
@@ -98,6 +107,9 @@ const props = withDefaults(defineProps<{
   initialRunId: undefined,
   focusSeq: 0,
   judgeRecords: undefined,
+  currentSession: null,
+  streamHealthState: undefined,
+  isDark: false,
 });
 
 const emit = defineEmits<{
@@ -107,8 +119,8 @@ const emit = defineEmits<{
   (e: 'created', payload: {id: WorkflowId; title: string}): void;
   /** 模板已删除：宿主关掉这张标签 */
   (e: 'deleted'): void;
-  /** 打开运行态/终态节点的子会话执行过程 */
-  (e: 'openNodeProcess', subSessionId: WorkflowId): void;
+  /** 断线后请求宿主重连事件流 */
+  (e: 'reconnect'): void;
 }>();
 
 const isNew = computed<boolean>(() => props.workflowId === NEW_WORKFLOW_TAB_ID);
@@ -139,15 +151,68 @@ const preferredRunId = ref<WorkflowId>(props.initialRunId ?? '');
 const nodeRuns = ref<WorkflowNodeRunVO[]>([]);
 const selectedNodeRunId = ref<WorkflowId>('');
 const canvasEl = ref<HTMLElement | null>(null);
+const workflowViewEl = ref<HTMLElement | null>(null);
 
 const {confirm} = useConfirm();
 
-/** 详情侧栏开合：540px 面板里它和画布抢宽度，必须能收起来。 */
+/** 详情侧栏开合：窄面板里它和画布抢宽度，必须能收起来。 */
 const detailOpen = ref(true);
+/** 运行态检查器画布内全宽专注态（只在运行态生效，切模板/切回编辑态/收起时重置）。 */
+const inspectorFocused = ref(false);
+const DEFAULT_INSPECTOR_WIDTH = 380;
+const MIN_INSPECTOR_WIDTH = 320;
+const inspectorWidth = ref(DEFAULT_INSPECTOR_WIDTH);
+const inspectorResizing = ref(false);
+let resizeStartX = 0;
+let resizeStartWidth = DEFAULT_INSPECTOR_WIDTH;
 
-const statusLabel = (status: string): string => {
-  const key = WORKFLOW_NODE_STATUS_KEYS[status];
-  return key ? t(key) : t('filePreview.workflowStatusUnknown');
+const clampInspectorWidth = (raw: number): number => {
+  const containerWidth = workflowViewEl.value?.clientWidth ?? 0;
+  const maxAllowed = containerWidth > 0
+    ? Math.max(MIN_INSPECTOR_WIDTH, Math.floor(containerWidth * 0.62))
+    : 720;
+  return Math.min(maxAllowed, Math.max(MIN_INSPECTOR_WIDTH, Math.round(raw)));
+};
+
+const onInspectorResizeMove = (event: MouseEvent): void => {
+  if (!inspectorResizing.value) return;
+  inspectorWidth.value = clampInspectorWidth(resizeStartWidth + (resizeStartX - event.clientX));
+};
+
+const stopInspectorResize = (): void => {
+  if (!inspectorResizing.value) return;
+  inspectorResizing.value = false;
+  document.body.style.cursor = '';
+  document.body.style.userSelect = '';
+  window.removeEventListener('mousemove', onInspectorResizeMove);
+  window.removeEventListener('mouseup', stopInspectorResize);
+};
+
+const startInspectorResize = (event: MouseEvent): void => {
+  if (inspectorFocused.value) return;
+  event.preventDefault();
+  inspectorResizing.value = true;
+  resizeStartX = event.clientX;
+  resizeStartWidth = inspectorWidth.value;
+  document.body.style.cursor = 'col-resize';
+  document.body.style.userSelect = 'none';
+  window.addEventListener('mousemove', onInspectorResizeMove);
+  window.addEventListener('mouseup', stopInspectorResize);
+};
+
+const resetInspectorWidth = (): void => {
+  inspectorWidth.value = DEFAULT_INSPECTOR_WIDTH;
+};
+
+const inspectorStyle = computed<CSSProperties>(() => (
+  mode.value === 'run' && !inspectorFocused.value
+    ? { '--wf-inspector-width': `${inspectorWidth.value}px` }
+    : {}
+));
+
+const toggleDetailOpen = (): void => {
+  detailOpen.value = !detailOpen.value;
+  if (!detailOpen.value) inspectorFocused.value = false;
 };
 
 /** 新节点的本地 id：后端主键是 `Long`（十进制字符串），保存时原样提交、服务端沿用 */
@@ -834,6 +899,11 @@ const refreshRuns = async (): Promise<void> => {
   }
 };
 
+const statusLabel = (status: string): string => {
+  const key = WORKFLOW_NODE_STATUS_KEYS[status];
+  return key ? t(key) : t('filePreview.workflowStatusUnknown');
+};
+
 const enterRunMode = (): void => {
   mode.value = 'run';
   void refreshRuns();
@@ -841,6 +911,7 @@ const enterRunMode = (): void => {
 
 const backToEdit = (): void => {
   mode.value = 'edit';
+  inspectorFocused.value = false;
   selectedNodeRunId.value = '';
 };
 
@@ -915,15 +986,11 @@ const selectedNodeJudgeRecords = computed<WorkflowNodeJudgeRecord[]>(() =>
   selectedNodeRun.value ? activeRunJudgeMap.value[selectedNodeRun.value.id] ?? [] : []
 );
 
-const judgeOutcomeLabel = (item: WorkflowNodeJudgeRecord): string => {
-  if (item.state === 'JUDGING') return t('filePreview.workflowJudgeOutcomeRunning');
-  if (item.outcome === 'PASSED') return t('filePreview.workflowJudgeOutcomePassed');
-  if (item.outcome === 'FAILED') return t('filePreview.workflowJudgeOutcomeFailed');
-  return t('filePreview.workflowJudgeOutcomeFault');
-};
-
-const judgeOutcomeClass = (item: WorkflowNodeJudgeRecord): string =>
-  item.state === 'JUDGING' ? 'is-judging' : `is-${(item.outcome ?? 'FAULT').toLowerCase()}`;
+const nodeProcess = useWorkflowNodeProcess({
+  currentActiveSession: computed(() => props.currentSession),
+  selectedNodeRun,
+  revision: computed(() => props.revision),
+});
 
 /** 停止入口只对未落定的运行有意义：已终态的运行点停止是空动作。 */
 const canStopRun = computed<boolean>(() =>
@@ -993,12 +1060,14 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   disposed = true;
+  stopInspectorResize();
 });
 
 watch(() => props.workflowId, () => {
   preferredRunId.value = props.initialRunId ?? '';
   activeRunId.value = props.initialRunId ?? '';
   mode.value = props.initialMode === 'run' && !isNew.value ? 'run' : 'edit';
+  inspectorFocused.value = false;
   selectedNodeRunId.value = '';
   runError.value = '';
   void loadTemplate();
@@ -1035,7 +1104,11 @@ watch(
 </script>
 
 <template>
-  <section class="workflow-view">
+  <section
+    ref="workflowViewEl"
+    class="workflow-view"
+    :class="{ 'is-inspector-focused': mode === 'run' && detailOpen && inspectorFocused }"
+  >
     <header class="workflow-toolbar">
       <div class="workflow-toolbar-left">
         <div v-if="mode === 'edit'" class="workflow-tab-pill">
@@ -1099,7 +1172,7 @@ watch(
           <button v-if="canStopRun" type="button" class="workflow-action is-danger" :disabled="stopping" @click="stopRun">{{ t('filePreview.workflowStopRun') }}</button>
           <button type="button" class="workflow-action" @click="backToEdit">{{ t('filePreview.workflowBackToEdit') }}</button>
         </template>
-        <button type="button" class="workflow-action" :aria-pressed="detailOpen" @click="detailOpen = !detailOpen">{{ t('filePreview.workflowDetailToggle') }}</button>
+        <button type="button" class="workflow-action" :aria-pressed="detailOpen" @click="toggleDetailOpen">{{ t('filePreview.workflowDetailToggle') }}</button>
         <template v-if="mode === 'edit'">
           <span class="workflow-toolbar-divider" aria-hidden="true" />
           <button type="button" class="workflow-action is-primary" :disabled="saving" @click="save">{{ t('filePreview.workflowSave') }}</button>
@@ -1110,7 +1183,11 @@ watch(
 
     <p v-if="loadError || runError" class="workflow-error">{{ loadError || runError }}</p>
 
-    <div v-if="mode === 'run' && awaitingDecision" class="workflow-judge" role="status">
+    <div
+      v-if="mode === 'run' && awaitingDecision && (!detailOpen || selectedNodeRun?.id !== awaitingDecision.id)"
+      class="workflow-judge"
+      role="status"
+    >
       <p class="workflow-judge-hint">
         {{ t('filePreview.workflowJudgeHint', {title: awaitingDecision.title}) }}
       </p>
@@ -1318,22 +1395,41 @@ watch(
         </template>
       </section>
 
-      <aside v-if="detailOpen" class="workflow-detail" :aria-label="t('filePreview.workflowNodeDetail')">
-        <header class="workflow-detail-head">
-          <h2 class="workflow-detail-heading">{{ t('filePreview.workflowNodeDetail') }}</h2>
-          <button
-            type="button"
-            class="workflow-action is-icon"
-            :aria-label="t('filePreview.workflowDetailCollapse')"
-            :title="t('filePreview.workflowDetailCollapse')"
-            @click="detailOpen = false"
-          >
-            <HugeiconsIcon :icon="(PanelRightCloseIcon as IconArray)" :size="18" :stroke-width="1.8" aria-hidden="true" />
-          </button>
-        </header>
+      <aside
+        v-if="detailOpen"
+        class="workflow-detail"
+        :class="{
+          'is-run-inspector': mode === 'run',
+          'is-focused': mode === 'run' && inspectorFocused,
+          'is-resizing': inspectorResizing,
+        }"
+        :style="inspectorStyle"
+        :aria-label="t('filePreview.workflowNodeDetail')"
+      >
+        <div
+          v-if="mode === 'run' && !inspectorFocused"
+          class="workflow-inspector-resizer"
+          role="separator"
+          aria-orientation="vertical"
+          :aria-label="t('filePreview.workflowInspectorResizeAria')"
+          @mousedown="startInspectorResize"
+          @dblclick="resetInspectorWidth"
+        />
+        <template v-if="mode === 'edit'">
+          <header class="workflow-detail-head">
+            <h2 class="workflow-detail-heading">{{ t('filePreview.workflowNodeDetail') }}</h2>
+            <button
+              type="button"
+              class="workflow-action is-icon"
+              :aria-label="t('filePreview.workflowDetailCollapse')"
+              :title="t('filePreview.workflowDetailCollapse')"
+              @click="toggleDetailOpen"
+            >
+              <HugeiconsIcon :icon="(PanelRightCloseIcon as IconArray)" :size="18" :stroke-width="1.8" aria-hidden="true" />
+            </button>
+          </header>
 
-        <div class="workflow-detail-body">
-          <template v-if="mode === 'edit'">
+          <div class="workflow-detail-body">
             <template v-if="selectedDraftNode">
               <div class="workflow-field">
                 <span>{{ t('filePreview.workflowNodeName') }}</span>
@@ -1391,85 +1487,38 @@ watch(
               </div>
             </template>
             <p v-else class="workflow-placeholder">{{ t('filePreview.workflowDetailEmpty') }}</p>
-          </template>
+          </div>
 
-        <template v-else>
-          <template v-if="selectedNodeRun">
-            <p class="workflow-detail-node">{{ selectedNodeRun.title }}</p>
+          <footer v-if="selectedDraftNode" class="workflow-detail-foot">
             <button
-              v-if="selectedNodeRun.subSessionId"
               type="button"
-              class="workflow-process-cta"
-              :class="{'is-live': selectedNodeRun.status === 'RUNNING' || selectedNodeRun.status === 'SUSPENDED'}"
-              @click="emit('openNodeProcess', selectedNodeRun.subSessionId)"
-            >
-              <span class="workflow-process-dot" aria-hidden="true" />
-              <span>{{ t(selectedNodeRun.status === 'RUNNING' || selectedNodeRun.status === 'SUSPENDED' ? 'filePreview.workflowNodeOpenLiveProcess' : 'filePreview.workflowNodeOpenProcess') }}</span>
-              <span class="workflow-process-arrow" aria-hidden="true">→</span>
+              class="workflow-action"
+              :disabled="entryNodeId === selectedDraftNode.id"
+              @click="setEntry(selectedDraftNode.id)"
+            >{{ t('filePreview.workflowSetEntry') }}</button>
+            <button type="button" class="workflow-action is-danger" @click="removeNode(selectedDraftNode.id)">
+              {{ t('filePreview.workflowDeleteNode') }}
             </button>
-            <dl class="workflow-facts">
-              <dt>{{ t('filePreview.workflowNodeStatus') }}</dt>
-              <dd :class="[`is-${selectedNodeRun.status.toLowerCase()}`, {'is-judging': isNodeJudging(selectedNodeRun.id, selectedNodeRun.status)}]">
-                {{ isNodeJudging(selectedNodeRun.id, selectedNodeRun.status) ? t('filePreview.workflowStatusJudging') : statusLabel(selectedNodeRun.status) }}
-              </dd>
-              <dt>{{ t('filePreview.workflowNodeExecCount') }}</dt>
-              <dd>{{ selectedNodeRun.execCount }}</dd>
-              <dt>{{ t('filePreview.workflowNodeDuration') }}</dt>
-              <dd>{{ formatWorkflowDuration(selectedNodeRun.durationMs) }}</dd>
-              <dt>{{ t('filePreview.workflowNodeInputTokens') }}</dt>
-              <dd>{{ formatWorkflowTokens(selectedNodeRun.inputTokens) }}</dd>
-              <dt>{{ t('filePreview.workflowNodeOutputTokens') }}</dt>
-              <dd>{{ formatWorkflowTokens(selectedNodeRun.outputTokens) }}</dd>
-            </dl>
-            <div v-if="selectedNodeJudgeRecords.length > 0" class="workflow-field">
-              <span>{{ t('filePreview.workflowJudgeTrace') }}</span>
-              <ul class="workflow-judge-trace">
-                <li
-                  v-for="item in selectedNodeJudgeRecords"
-                  :key="`${item.execCount}-${item.attempt}`"
-                  class="workflow-judge-trace-item"
-                >
-                  <div class="workflow-judge-trace-head">
-                    <span class="workflow-judge-trace-attempt">
-                      {{ t('filePreview.workflowJudgeAttemptLabel', {exec: item.execCount, attempt: item.attempt}) }}
-                    </span>
-                    <span class="workflow-judge-trace-outcome" :class="judgeOutcomeClass(item)">
-                      {{ judgeOutcomeLabel(item) }}
-                    </span>
-                  </div>
-                  <div v-if="item.durationMs !== null || item.reason" class="workflow-judge-trace-body">
-                    <span v-if="item.durationMs !== null" class="workflow-judge-trace-duration">
-                      {{ formatWorkflowDuration(item.durationMs) }}
-                    </span>
-                    <p v-if="item.reason" class="workflow-judge-trace-reason">{{ item.reason }}</p>
-                  </div>
-                </li>
-              </ul>
-            </div>
-            <div v-if="selectedNodeRun.errMsg" class="workflow-field">
-              <span>{{ t('filePreview.workflowNodeError') }}</span>
-              <pre class="workflow-output is-error">{{ selectedNodeRun.errMsg }}</pre>
-            </div>
-            <div v-if="selectedNodeRun.output" class="workflow-field">
-              <span>{{ t('filePreview.workflowNodeOutput') }}</span>
-              <pre class="workflow-output">{{ selectedNodeRun.output }}</pre>
-            </div>
-          </template>
-          <p v-else class="workflow-placeholder">{{ t('filePreview.workflowDetailEmpty') }}</p>
-          </template>
-        </div>
+          </footer>
+        </template>
 
-        <footer v-if="mode === 'edit' && selectedDraftNode" class="workflow-detail-foot">
-          <button
-            type="button"
-            class="workflow-action"
-            :disabled="entryNodeId === selectedDraftNode.id"
-            @click="setEntry(selectedDraftNode.id)"
-          >{{ t('filePreview.workflowSetEntry') }}</button>
-          <button type="button" class="workflow-action is-danger" @click="removeNode(selectedDraftNode.id)">
-            {{ t('filePreview.workflowDeleteNode') }}
-          </button>
-        </footer>
+        <WorkflowNodeInspector
+          v-else
+          :nodeRun="selectedNodeRun"
+          :nodeCode="selectedNodeRun ? nodeCode(selectedNodeRun.templateNodeId) : ''"
+          :judgeRecords="selectedNodeJudgeRecords"
+          :isJudging="selectedNodeRun ? isNodeJudging(selectedNodeRun.id, selectedNodeRun.status) : false"
+          :awaitingDecision="Boolean(selectedNodeRun && awaitingDecision && selectedNodeRun.id === awaitingDecision.id)"
+          :deciding="deciding"
+          :transcript="nodeProcess"
+          :streamHealthState="streamHealthState"
+          :isDark="isDark"
+          :focused="inspectorFocused"
+          @collapse="toggleDetailOpen"
+          @toggleFocus="inspectorFocused = !inspectorFocused"
+          @decide="decideJudgeFault"
+          @reconnect="emit('reconnect')"
+        />
       </aside>
     </div>
   </section>
@@ -2265,6 +2314,7 @@ watch(
 }
 
 .workflow-detail {
+  position: relative;
   display: flex;
   flex: none;
   flex-direction: column;
@@ -2274,6 +2324,52 @@ watch(
   min-height: 0;
   border-left: 1px solid var(--file-line, var(--lx-border-subtle));
   background: var(--file-bg, var(--lx-surface));
+  transition: width 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.workflow-detail.is-run-inspector {
+  width: var(--wf-inspector-width, 380px);
+  max-width: 62%;
+}
+
+.workflow-detail.is-resizing {
+  transition: none;
+}
+
+.workflow-detail.is-focused {
+  width: 100%;
+  max-width: none;
+  border-left: 0;
+}
+
+.workflow-view.is-inspector-focused .workflow-canvas-wrap {
+  display: none;
+}
+
+.workflow-inspector-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  z-index: 6;
+  width: 8px;
+  cursor: col-resize;
+}
+
+.workflow-inspector-resizer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+  background: transparent;
+  transition: background-color 140ms ease;
+}
+
+.workflow-inspector-resizer:hover::after,
+.workflow-detail.is-resizing .workflow-inspector-resizer::after {
+  background: var(--file-focus, var(--lx-border-focus));
 }
 
 .workflow-detail-head {
@@ -2310,52 +2406,7 @@ watch(
   padding: 8px 12px;
 }
 
-/* 运行态：当前节点标题 */
-.workflow-detail-node {
-  margin: 0;
-  font-size: var(--lx-font-size-lg, 13px);
-  font-weight: 600;
-  color: var(--file-ink, var(--lx-text-primary));
-}
-
-.workflow-process-cta {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  width: 100%;
-  padding: 6px 10px;
-  border: 1px solid var(--file-line, var(--lx-border-subtle));
-  border-radius: 8px;
-  background: var(--file-tab, var(--lx-surface-sunken));
-  color: var(--file-ink, var(--lx-text-primary));
-  font-size: var(--lx-font-size-sm, 12px);
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.workflow-process-cta:hover {
-  border-color: var(--file-ink, var(--lx-accent));
-  background: var(--file-ink, var(--lx-accent));
-  color: var(--file-ink-contrast, var(--lx-text-on-accent));
-}
-
-.workflow-process-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 9999px;
-  background: var(--lx-success);
-  flex: none;
-}
-
-.workflow-process-cta.is-live .workflow-process-dot {
-  background: var(--lx-accent);
-  animation: workflow-dot-pulse 1s ease-in-out infinite;
-}
-
-.workflow-process-arrow {
-  margin-left: auto;
-  font-family: var(--font-lx-code, ui-monospace, SFMono-Regular, Menlo, monospace);
-}
+/* 编辑态侧栏表单 */
 
 .workflow-detail-heading {
   margin: 0;
@@ -2431,138 +2482,24 @@ watch(
   color: var(--file-muted, var(--lx-text-muted));
 }
 
-.workflow-facts {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 4px 10px;
-  margin: 0;
-  font-size: var(--lx-font-size-sm, 12px);
-}
-
-.workflow-facts dt {
-  color: var(--file-muted, var(--lx-text-muted));
-}
-
-.workflow-facts dd {
-  margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.workflow-facts dd.is-succeeded,
 .workflow-run-status.is-succeeded {
   color: var(--lx-success);
 }
 
-.workflow-facts dd.is-failed,
 .workflow-run-status.is-failed {
   color: var(--lx-danger);
 }
 
-.workflow-facts dd.is-suspended,
 .workflow-run-status.is-suspended {
   color: var(--lx-warning);
 }
 
-.workflow-facts dd.is-interrupted,
 .workflow-run-status.is-interrupted {
   color: var(--lx-danger);
 }
 
-.workflow-facts dd.is-running,
 .workflow-run-status.is-running {
   color: var(--file-ink, var(--lx-text-primary));
-}
-
-.workflow-facts dd.is-judging {
-  color: var(--lx-warning);
-  font-weight: 600;
-}
-
-.workflow-judge-trace {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.workflow-judge-trace-item {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 7px 8px;
-  border: 1px solid var(--file-line, var(--lx-border-subtle));
-  border-radius: var(--lx-radius-sm, 8px);
-  background: var(--file-tab, var(--lx-surface-sunken));
-  font-size: var(--lx-font-size-xs, 11px);
-}
-
-.workflow-judge-trace-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.workflow-judge-trace-attempt {
-  color: var(--file-muted, var(--lx-text-muted));
-  font-family: var(--font-lx-code, ui-monospace, SFMono-Regular, Menlo, monospace);
-}
-
-.workflow-judge-trace-outcome {
-  font-weight: 600;
-}
-
-.workflow-judge-trace-outcome.is-judging,
-.workflow-judge-trace-outcome.is-fault {
-  color: var(--lx-warning);
-}
-
-.workflow-judge-trace-outcome.is-passed {
-  color: var(--lx-success);
-}
-
-.workflow-judge-trace-outcome.is-failed {
-  color: var(--lx-danger);
-}
-
-.workflow-judge-trace-body {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.workflow-judge-trace-duration {
-  color: var(--file-muted, var(--lx-text-muted));
-  font-family: var(--font-lx-code, ui-monospace, SFMono-Regular, Menlo, monospace);
-}
-
-.workflow-judge-trace-reason {
-  margin: 0;
-  color: var(--file-ink, var(--lx-text-primary));
-  line-height: 1.4;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.workflow-output {
-  margin: 0;
-  max-height: 220px;
-  padding: 8px;
-  overflow: auto;
-  border-radius: var(--lx-radius-sm, 8px);
-  background: var(--file-tab, var(--lx-surface-sunken));
-  font-family: var(--font-lx-code, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: var(--lx-font-size-xs, 11px);
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.workflow-output.is-error {
-  color: var(--lx-danger);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2570,17 +2507,28 @@ watch(
   .workflow-node.is-running,
   .workflow-node-sweep::after,
   .workflow-node-dot,
-  .workflow-dot-matrix > span,
-  .workflow-process-dot {
+  .workflow-dot-matrix > span {
     animation: none;
+  }
+
+  .workflow-detail {
+    transition: none;
   }
 }
 
 /*
- * 面板只有 540px 上下：320px 侧栏会把 256px 的卡片挤没。
- * 窄于 720px 时侧栏改下置（原型 lg:flex-row → lg:w-[340px] 的同一套降级）。
+ * 基于容器自身宽度的三档自适应：
+ * - >= 860px：左右分栏（运行态可拖宽至 62%）
+ * - 560px–859px：340px 侧栏 + 可切全宽专注
+ * - < 560px：上下分栏（专注态检查器占满 100%）
  */
-@container workflow-view (max-width: 720px) {
+@container workflow-view (max-width: 859px) and (min-width: 560px) {
+  .workflow-detail.is-run-inspector:not(.is-focused) {
+    width: 340px;
+  }
+}
+
+@container workflow-view (max-width: 559px) {
   .workflow-body {
     flex-direction: column;
   }
@@ -2591,6 +2539,23 @@ watch(
     max-height: 46%;
     border-left: 0;
     border-top: 1px solid var(--file-line, var(--lx-border-subtle));
+  }
+
+  .workflow-detail.is-run-inspector {
+    width: 100%;
+    max-width: none;
+    height: 58%;
+    max-height: 58%;
+  }
+
+  .workflow-detail.is-run-inspector.is-focused {
+    height: 100%;
+    max-height: none;
+    border-top: 0;
+  }
+
+  .workflow-inspector-resizer {
+    display: none;
   }
 }
 </style>

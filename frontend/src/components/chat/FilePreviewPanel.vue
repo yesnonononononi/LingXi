@@ -11,6 +11,8 @@ import type {
   PreviewPanelTopbarOwner,
 } from '../../extensions';
 import type {FilePreviewOpenRequest, FilePreviewReviewFile, FilePreviewTab} from '../../types/filePreview';
+import type {ChatSession} from '../../types/chat';
+import type {StreamHealthState} from '../../views/chat/sessionEventStream';
 import type {BackgroundTasksState} from '../../views/chat/useBackgroundTasks';
 import type {
   PlanPreviewTab,
@@ -88,6 +90,10 @@ const props = withDefaults(defineProps<{
   treeVisible?: boolean;
   /** 行评论送审可选的会话（侧栏列表投影）：默认当前会话，用户可改投别的会话。 */
   sessionOptions?: LineReviewSessionOption[];
+  /** 当前活跃根会话（供工作流内联节点检查器同步子会话轨迹） */
+  currentSession?: ChatSession | null;
+  /** 全局事件流健康态 */
+  streamHealthState?: StreamHealthState;
 }>(), {
   unifiedTabs: undefined,
   activeTabKey: undefined,
@@ -104,6 +110,8 @@ const props = withDefaults(defineProps<{
   defaultMaximized: false,
   treeVisible: false,
   sessionOptions: () => [],
+  currentSession: null,
+  streamHealthState: undefined,
 });
 const emit = defineEmits<{
   (e: 'activate', id: string): void;
@@ -129,8 +137,8 @@ const emit = defineEmits<{
   (e: 'workflowCreated', payload: {id: string; title: string}): void;
   /** 工作流模板已删除：宿主关掉这张标签。 */
   (e: 'workflowDeleted', id: string): void;
-  /** 从工作流运行态节点直达对应子会话执行过程。 */
-  (e: 'workflowOpenSubSession', subSessionId: string): void;
+  /** 断线后请求宿主重连事件流。 */
+  (e: 'reconnectStream'): void;
 }>();
 
 const effectiveTabs = computed<UnifiedPreviewTab[]>(() => {
@@ -1406,11 +1414,14 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
       :initialMode="activeWorkflowTab.initialMode"
       :initialRunId="activeWorkflowTab.initialRunId"
       :focusSeq="activeWorkflowTab.focusSeq"
+      :currentSession="props.currentSession"
+      :streamHealthState="props.streamHealthState"
+      :isDark="isDark"
       class="workflow-canvas-frame"
       @titleChange="emit('workflowTitleChange', {id: activeWorkflowTab.id, title: $event})"
       @created="emit('workflowCreated', $event)"
       @deleted="emit('workflowDeleted', activeWorkflowTab.id)"
-      @openNodeProcess="emit('workflowOpenSubSession', $event)"
+      @reconnect="emit('reconnectStream')"
     />
     <NewPreviewTabView
       v-if="isNewMode"
