@@ -9,7 +9,7 @@
  * 节点按运行状态呈现，详情侧栏看状态、执行次数、耗时与 token、输出或错误。
  * 事件只充当「该回查了」的信号（父级把 {@link props.revision} 加一），数据真源永远是 HTTP 快照。</p>
  */
-import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue';
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 import type {CSSProperties} from 'vue';
 import {
   ArrowDown01Icon,
@@ -229,6 +229,8 @@ const graphSize = computed(() => measureWorkflowGraph(graphNodes.value, graphEdg
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 2;
 const ZOOM_STEP = 0.1;
+/** Ctrl + 滚轮的缩放灵敏度：按像素转换，一次最多走一格 |ZOOM_STEP|。 */
+const ZOOM_WHEEL_RATE = 0.002;
 
 const zoom = ref(1);
 /** 点阵滚动容器：适配画布按它的可视宽高算比例 */
@@ -243,6 +245,31 @@ const applyZoom = (value: number): void => {
 
 const zoomIn = (): void => applyZoom(zoom.value + ZOOM_STEP);
 const zoomOut = (): void => applyZoom(zoom.value - ZOOM_STEP);
+
+/**
+ * Ctrl + 滚轮缩放画布。
+ *
+ * <p>挡掉浏览器自己的页面缩放（同一手势），并按指针位置补回滚动量：
+ * 缩放前指针下的那个画布点，缩放后仍在指针下。</p>
+ */
+const onCanvasWheel = (event: WheelEvent): void => {
+  if (!event.ctrlKey) return;
+  event.preventDefault();
+  const scroller = scrollEl.value;
+  if (!scroller) return;
+  const previous = zoom.value;
+  const delta = Math.max(-ZOOM_STEP, Math.min(ZOOM_STEP, -event.deltaY * ZOOM_WHEEL_RATE));
+  applyZoom(previous + delta);
+  if (zoom.value === previous) return;
+  const rect = scroller.getBoundingClientRect();
+  const offsetX = event.clientX - rect.left;
+  const offsetY = event.clientY - rect.top;
+  const ratio = zoom.value / previous;
+  void nextTick(() => {
+    scroller.scrollLeft = (scroller.scrollLeft + offsetX) * ratio - offsetX;
+    scroller.scrollTop = (scroller.scrollTop + offsetY) * ratio - offsetY;
+  });
+};
 
 const fitCanvas = (): void => {
   const scroller = scrollEl.value;
@@ -1037,7 +1064,7 @@ watch(() => props.sessionId, () => {
         </p>
         <p v-else-if="graphNodes.length === 0" class="workflow-placeholder">{{ t('filePreview.workflowEmptyHint') }}</p>
         <template v-else>
-          <div ref="scrollEl" class="workflow-canvas-scroll">
+          <div ref="scrollEl" class="workflow-canvas-scroll" @wheel="onCanvasWheel">
             <div class="workflow-canvas-sizer" :style="sizerStyle">
               <div ref="canvasEl" class="workflow-canvas" :style="canvasStyle">
                 <svg class="workflow-edges" :width="graphSize.width" :height="graphSize.height" aria-hidden="true">
