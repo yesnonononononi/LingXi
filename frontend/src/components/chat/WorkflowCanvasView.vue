@@ -32,6 +32,7 @@ import type {
   WorkflowRunVO,
   WorkflowVO,
 } from '../../types/workflow';
+import type {WorkflowJudgeRecordsByRun, WorkflowNodeJudgeRecord} from '../../types/workflowEvent';
 import {
   NEW_WORKFLOW_TAB_ID,
   WORKFLOW_NODE_STATUS_KEYS,
@@ -75,6 +76,8 @@ const props = withDefaults(defineProps<{
   initialRunId?: WorkflowId;
   /** 外部重新聚焦递增信号：即使模板标签已打开，也能跳转到指定运行 */
   focusSeq?: number;
+  /** 按 `runId -> nodeRunId` 归档的工作流只读裁判实时轨迹 */
+  judgeRecords?: WorkflowJudgeRecordsByRun;
 }>(), {
   sessionId: null,
   ensureSession: undefined,
@@ -82,6 +85,7 @@ const props = withDefaults(defineProps<{
   initialMode: 'edit',
   initialRunId: undefined,
   focusSeq: 0,
+  judgeRecords: undefined,
 });
 
 const emit = defineEmits<{
@@ -248,6 +252,7 @@ const cardClass = (node: WorkflowGraphNode): (string | Record<string, boolean>)[
   {
     'is-selected': isSelected(node.key),
     'is-entry': node.isEntry,
+    'is-judging': mode.value === 'run' && isNodeJudging(node.key, node.status),
     'is-drop-target': connectState.value?.hoverTargetId === node.templateNodeId,
   },
 ];
@@ -727,6 +732,29 @@ const selectedNodeRun = computed<WorkflowNodeRunVO | null>(() =>
   nodeRuns.value.find(node => node.id === selectedNodeRunId.value) ?? null
 );
 
+/** 当前运行实例收到的实时裁判轨迹，按 `nodeRunId` 索引。 */
+const activeRunJudgeMap = computed<Record<string, WorkflowNodeJudgeRecord[]>>(() =>
+  (activeRunId.value && props.judgeRecords?.[activeRunId.value]) || {}
+);
+
+/** 双重门禁：仅当节点仍在 RUNNING 且有未闭合 `JUDGING` 帧时才渲染「审查中」，避免断线漏帧卡死。 */
+const isNodeJudging = (nodeRunId: WorkflowId, status: string): boolean =>
+  status === 'RUNNING' && (activeRunJudgeMap.value[nodeRunId]?.some(item => item.state === 'JUDGING') ?? false);
+
+const selectedNodeJudgeRecords = computed<WorkflowNodeJudgeRecord[]>(() =>
+  selectedNodeRun.value ? activeRunJudgeMap.value[selectedNodeRun.value.id] ?? [] : []
+);
+
+const judgeOutcomeLabel = (item: WorkflowNodeJudgeRecord): string => {
+  if (item.state === 'JUDGING') return t('filePreview.workflowJudgeOutcomeRunning');
+  if (item.outcome === 'PASSED') return t('filePreview.workflowJudgeOutcomePassed');
+  if (item.outcome === 'FAILED') return t('filePreview.workflowJudgeOutcomeFailed');
+  return t('filePreview.workflowJudgeOutcomeFault');
+};
+
+const judgeOutcomeClass = (item: WorkflowNodeJudgeRecord): string =>
+  item.state === 'JUDGING' ? 'is-judging' : `is-${(item.outcome ?? 'FAULT').toLowerCase()}`;
+
 /** 停止入口只对未落定的运行有意义：已终态的运行点停止是空动作。 */
 const canStopRun = computed<boolean>(() =>
   activeRun.value !== null && !workflowRunSettled(activeRun.value.status)
@@ -1033,8 +1061,11 @@ watch(() => props.sessionId, () => {
                 </span>
               </template>
               <template v-else>
-                <span class="workflow-node-state" :class="`is-${node.status.toLowerCase()}`">
-                  {{ statusLabel(node.status) }} · {{ node.execCount }}
+                <span
+                  class="workflow-node-state"
+                  :class="[`is-${node.status.toLowerCase()}`, {'is-judging': isNodeJudging(node.key, node.status)}]"
+                >
+                  {{ isNodeJudging(node.key, node.status) ? t('filePreview.workflowStatusJudging') : statusLabel(node.status) }} · {{ node.execCount }}
                 </span>
                 <button
                   v-if="node.subSessionId"
@@ -1131,7 +1162,9 @@ watch(() => props.sessionId, () => {
             </button>
             <dl class="workflow-facts">
               <dt>{{ t('filePreview.workflowNodeStatus') }}</dt>
-              <dd :class="`is-${selectedNodeRun.status.toLowerCase()}`">{{ statusLabel(selectedNodeRun.status) }}</dd>
+              <dd :class="[`is-${selectedNodeRun.status.toLowerCase()}`, {'is-judging': isNodeJudging(selectedNodeRun.id, selectedNodeRun.status)}]">
+                {{ isNodeJudging(selectedNodeRun.id, selectedNodeRun.status) ? t('filePreview.workflowStatusJudging') : statusLabel(selectedNodeRun.status) }}
+              </dd>
               <dt>{{ t('filePreview.workflowNodeExecCount') }}</dt>
               <dd>{{ selectedNodeRun.execCount }}</dd>
               <dt>{{ t('filePreview.workflowNodeDuration') }}</dt>
@@ -1141,6 +1174,31 @@ watch(() => props.sessionId, () => {
               <dt>{{ t('filePreview.workflowNodeOutputTokens') }}</dt>
               <dd>{{ formatWorkflowTokens(selectedNodeRun.outputTokens) }}</dd>
             </dl>
+            <div v-if="selectedNodeJudgeRecords.length > 0" class="workflow-field">
+              <span>{{ t('filePreview.workflowJudgeTrace') }}</span>
+              <ul class="workflow-judge-trace">
+                <li
+                  v-for="item in selectedNodeJudgeRecords"
+                  :key="`${item.execCount}-${item.attempt}`"
+                  class="workflow-judge-trace-item"
+                >
+                  <div class="workflow-judge-trace-head">
+                    <span class="workflow-judge-trace-attempt">
+                      {{ t('filePreview.workflowJudgeAttemptLabel', {exec: item.execCount, attempt: item.attempt}) }}
+                    </span>
+                    <span class="workflow-judge-trace-outcome" :class="judgeOutcomeClass(item)">
+                      {{ judgeOutcomeLabel(item) }}
+                    </span>
+                  </div>
+                  <div v-if="item.durationMs !== null || item.reason" class="workflow-judge-trace-body">
+                    <span v-if="item.durationMs !== null" class="workflow-judge-trace-duration">
+                      {{ formatWorkflowDuration(item.durationMs) }}
+                    </span>
+                    <p v-if="item.reason" class="workflow-judge-trace-reason">{{ item.reason }}</p>
+                  </div>
+                </li>
+              </ul>
+            </div>
             <div v-if="selectedNodeRun.errMsg" class="workflow-field">
               <span>{{ t('filePreview.workflowNodeError') }}</span>
               <pre class="workflow-output is-error">{{ selectedNodeRun.errMsg }}</pre>
@@ -1464,6 +1522,10 @@ watch(() => props.sessionId, () => {
   z-index: 6;
 }
 
+.workflow-node.is-judging {
+  border-color: var(--lx-warning);
+}
+
 .workflow-node-sweep {
   position: absolute;
   inset: 0;
@@ -1712,7 +1774,8 @@ watch(() => props.sessionId, () => {
 }
 
 .workflow-node-state.is-suspended,
-.workflow-node-state.is-awaiting_judge_decision {
+.workflow-node-state.is-awaiting_judge_decision,
+.workflow-node-state.is-judging {
   color: var(--lx-warning);
   font-weight: 600;
 }
@@ -1746,6 +1809,10 @@ watch(() => props.sessionId, () => {
 .workflow-node.is-running .workflow-node-dot {
   background: var(--lx-accent);
   animation: workflow-dot-pulse 1s ease-in-out infinite;
+}
+
+.workflow-node.is-judging .workflow-node-dot {
+  background: var(--lx-warning);
 }
 
 .workflow-node.is-succeeded .workflow-node-dot {
@@ -1914,6 +1981,79 @@ watch(() => props.sessionId, () => {
 .workflow-facts dd.is-running,
 .workflow-run-status.is-running {
   color: var(--file-ink, var(--lx-text-primary));
+}
+
+.workflow-facts dd.is-judging {
+  color: var(--lx-warning);
+  font-weight: 600;
+}
+
+.workflow-judge-trace {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workflow-judge-trace-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 8px;
+  border: 1px solid var(--file-line, var(--lx-border-subtle));
+  border-radius: var(--lx-radius-sm, 8px);
+  background: var(--file-tab, var(--lx-surface-sunken));
+  font-size: var(--lx-font-size-xs, 11px);
+}
+
+.workflow-judge-trace-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.workflow-judge-trace-attempt {
+  color: var(--file-muted, var(--lx-text-muted));
+  font-family: var(--font-lx-code, ui-monospace, SFMono-Regular, Menlo, monospace);
+}
+
+.workflow-judge-trace-outcome {
+  font-weight: 600;
+}
+
+.workflow-judge-trace-outcome.is-judging,
+.workflow-judge-trace-outcome.is-fault {
+  color: var(--lx-warning);
+}
+
+.workflow-judge-trace-outcome.is-passed {
+  color: var(--lx-success);
+}
+
+.workflow-judge-trace-outcome.is-failed {
+  color: var(--lx-danger);
+}
+
+.workflow-judge-trace-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.workflow-judge-trace-duration {
+  color: var(--file-muted, var(--lx-text-muted));
+  font-family: var(--font-lx-code, ui-monospace, SFMono-Regular, Menlo, monospace);
+}
+
+.workflow-judge-trace-reason {
+  margin: 0;
+  color: var(--file-ink, var(--lx-text-primary));
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .workflow-output {

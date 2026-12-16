@@ -21,6 +21,8 @@ public class AgentFlowEventPublisher {
     public static final String NODE_SUSPENDED = "workflow.node.suspended";
     public static final String NODE_RESUMED = "workflow.node.resumed";
     public static final String NODE_FINISHED = "workflow.node.finished";
+    public static final String JUDGE_STARTED = "workflow.judge.started";
+    public static final String JUDGE_FINISHED = "workflow.judge.finished";
     public static final String EDGE_ROUTED = "workflow.edge.routed";
     public static final String RUN_SUSPENDED = "workflow.run.suspended";
     public static final String RUN_RESUMED = "workflow.run.resumed";
@@ -51,6 +53,23 @@ public class AgentFlowEventPublisher {
         hub.publishBusiness(sessionId, NODE_FINISHED, nodePayload(node));
     }
 
+    /** 节点进入旁路只读审查：标记当前节点处于第 {@code attempt} 次裁判判定中。 */
+    public void judgeStarted(long sessionId, WorkflowNodeRunVO node, int attempt) {
+        hub.publishBusiness(sessionId, JUDGE_STARTED, new JudgePayload(
+                node.workflowRuntimeId(), node.id(), node.templateNodeId(), node.title(),
+                node.execCount(), attempt, null, null, null));
+    }
+
+    /** 旁路只读审查得出结论（含通过 / 不通过 / 裁判自身故障）与耗时。 */
+    public void judgeFinished(long sessionId, WorkflowNodeRunVO node, int attempt,
+                              ReviewVerdict verdict, long durationMs) {
+        String outcome = resolveJudgeOutcome(verdict);
+        String reason = verdict == null ? null : verdict.reason();
+        hub.publishBusiness(sessionId, JUDGE_FINISHED, new JudgePayload(
+                node.workflowRuntimeId(), node.id(), node.templateNodeId(), node.title(),
+                node.execCount(), attempt, outcome, reason, Math.max(0L, durationMs)));
+    }
+
     public void edgeRouted(long sessionId, long runId, WorkflowNodeRunVO from, WorkflowNodeRunVO to, boolean passed) {
         hub.publishBusiness(sessionId, EDGE_ROUTED,
                 new EdgePayload(runId, from.id(), to.id(), passed ? "success" : "fail"));
@@ -72,6 +91,13 @@ public class AgentFlowEventPublisher {
                 new RunPayload(run.id(), run.workflowId(), run.workflowTitle(), run.status(), null));
     }
 
+    private static String resolveJudgeOutcome(ReviewVerdict verdict) {
+        if (verdict == null || verdict.judgeFault()) {
+            return "FAULT";
+        }
+        return verdict.passed() ? "PASSED" : "FAILED";
+    }
+
     private static NodePayload nodePayload(WorkflowNodeRunVO node) {
         return new NodePayload(node.workflowRuntimeId(), node.id(), node.templateNodeId(), node.title(),
                 node.status(), node.execCount());
@@ -82,6 +108,10 @@ public class AgentFlowEventPublisher {
 
     public record NodePayload(long runId, long nodeRunId, Long templateNodeId, String title,
                               String status, int execCount) {
+    }
+
+    public record JudgePayload(long runId, long nodeRunId, Long templateNodeId, String title,
+                               int execCount, int attempt, String outcome, String reason, Long durationMs) {
     }
 
     public record EdgePayload(long runId, long fromNodeRunId, long toNodeRunId, String branch) {

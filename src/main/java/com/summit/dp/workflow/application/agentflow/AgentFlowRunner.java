@@ -229,7 +229,8 @@ public class AgentFlowRunner {
                         return;
                     }
                     // 配了失败分支才判「真的做成了没有」：没配失败分支的节点，跑完即通过。
-                    ReviewVerdict verdict = judge.judge(reviewRequest(graph, running, result));
+                    int judgeAttempt = 1;
+                    ReviewVerdict verdict = runJudge(sessionId, graph, running, result, judgeAttempt);
                     while (verdict.judgeFault()) {
                         // 裁判故障 ≠ 节点业务失败：不往失败分支送（已做好的节点退回重写只会越修越坏），
                         // 也不放行成通过，而是停在当前节点把去向交给用户拍板。
@@ -268,7 +269,8 @@ public class AgentFlowRunner {
                                 return;
                             }
                             running = resumeNode(run, running, inputTokens, outputTokens);
-                            verdict = judge.judge(reviewRequest(graph, running, result));
+                            judgeAttempt++;
+                            verdict = runJudge(sessionId, graph, running, result, judgeAttempt);
                             continue;
                         }
                         verdict = decision == AgentFlowJudgeDecision.CONTINUE_SUCCESS
@@ -308,6 +310,17 @@ public class AgentFlowRunner {
             drivers.remove(run.id(), driver);
             registry.finishRoot(sessionId, executionId);
         }
+    }
+
+    /** 执行一次只读审查并推送开始/结束实时事件，便于界面呈现裁判过程与耗时。 */
+    private ReviewVerdict runJudge(long sessionId, AgentFlowGraph graph, WorkflowNodeRunVO node,
+                                   AgentFlowNodeResult result, int attempt) {
+        events.judgeStarted(sessionId, node, attempt);
+        long startedAt = System.currentTimeMillis();
+        ReviewVerdict verdict = judge.judge(reviewRequest(graph, node, result));
+        long durationMs = Math.max(0L, System.currentTimeMillis() - startedAt);
+        events.judgeFinished(sessionId, node, attempt, verdict, durationMs);
+        return verdict;
     }
 
     /** 把当前节点收口并直接关闭整条运行（用于取消与裁判故障终止，保留已产生用量）。 */

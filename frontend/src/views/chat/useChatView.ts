@@ -35,6 +35,7 @@ import {useChatSubSession} from './useChatSubSession';
 import {useSidebarSessionSelection} from './useSidebarSessionSelection';
 import {StreamSessionRouter} from './streamSessionRouter';
 import {SessionEventStream, type StreamHealthState} from './sessionEventStream';
+import {applyWorkflowJudgeNotice, type WorkflowJudgeRecordsByRun} from '../../types/workflowEvent';
 import type {ChatCommand} from '../../services/dto/chat_command';
 import type {DraftImageRef, SessionAttachmentRef} from '../../services/draft';
 import {draftImageUrl, fetchDraftImageFile} from '../../services/draft';
@@ -315,6 +316,8 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
    * <p>面板里的工作流画布监听它重拉快照。它**只刷数据不开面板** —— 预览面板的开合归用户所有。</p>
    */
   const workflowEventRevision = ref<number>(0);
+  /** 裁判实时执行轨迹：按 `runId -> nodeRunId` 归档 `workflow.judge.*`，仅在当前会话内存中保留。 */
+  const workflowJudgeRecords = ref<WorkflowJudgeRecordsByRun>({});
 
   /** 终态事件：执行结束，此后该轮不再有增量。 */
   const isTerminalEvent = (type: string): boolean =>
@@ -424,7 +427,10 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     onTerminalOutput: (event) => { streamRouter.consumeTerminalOutput(event); },
     onPendingQueueChanged: (event) => { pendingQueue.onQueueChanged(event); },
     onSessionRenamed: (event) => { applyAutoSessionName?.(event.sessionId, event.name); },
-    onWorkflowEvent: () => { workflowEventRevision.value += 1; },
+    onWorkflowEvent: (notice) => {
+      workflowEventRevision.value += 1;
+      workflowJudgeRecords.value = applyWorkflowJudgeNotice(workflowJudgeRecords.value, notice);
+    },
     onEvent: (event) => {
       // 用量审计快照只喂面板存储，不参与聊天状态机：命中即 return，见 takeTokenAuditSnapshot 的说明。
       if (takeTokenAuditSnapshot(event)) return;
@@ -1431,6 +1437,8 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     streamHealthState,
     /** 工作流运行态对账信号（事件 / 断线 / 重连）：画布据此重拉快照，不自行弹面板。 */
     workflowEventRevision,
+    /** 工作流只读裁判实时轨迹，供节点卡片「审查中」与详情侧栏展示过程。 */
+    workflowJudgeRecords,
     /** 重试耗尽后的显式重挂入口（界面必须呈现「连接失败」并提供它）。 */
     handleReconnectStream,
     // 本地真源

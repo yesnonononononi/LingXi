@@ -520,6 +520,7 @@
         :taskTabs="taskTabs"
         :workflowTabs="workflowTabs"
         :workflowRevision="workflowEventRevision"
+        :workflowJudgeRecords="workflowJudgeRecords"
         :taskFeed="backgroundTasks"
         :sessionId="localActiveId"
         :sessionOptions="lineReviewSessions"
@@ -1234,6 +1235,7 @@ const {
   dismissSendFailure,
   streamHealthState,
   workflowEventRevision,
+  workflowJudgeRecords,
   handleReconnectStream,
   lastAssistantIndex,
   isNearBottom,

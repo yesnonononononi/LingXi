@@ -19,10 +19,11 @@ import type {
   UnifiedPreviewTab,
   WorkflowPreviewTab,
 } from '../../types/previewPanel';
+import type {WorkflowJudgeRecordsByRun} from '../../types/workflowEvent';
 import {useCopyFeedback} from '../../composables/useCopyFeedback';
 import {askAi} from '../../composables/useAskAi';
 import {useSidePanelWidthGuard} from '../../composables/useSidePanelWidthGuard';
-import {getApiBaseUrl} from '../../utils/apiConfig';
+import {resolveBackendOrigin} from '../../utils/apiConfig';
 import {authFetch} from '../../utils/apiToken';
 import {mergeFullFileDiff, type MergedDiffLine} from '../../utils/fileDiff';
 import {buildNearbyContext} from '../../utils/codeContext';
@@ -70,6 +71,8 @@ const props = withDefaults(defineProps<{
   workflowTabs?: WorkflowPreviewTab[];
   /** 运行态对账信号：工作流事件 / 断线重连时自增，画布据此重拉快照。 */
   workflowRevision?: number;
+  /** 工作流只读裁判实时轨迹。 */
+  workflowJudgeRecords?: WorkflowJudgeRecordsByRun;
   /** 后台任务数据源：任务输出标签直接读它（快照 + 增量），面板不再自己发请求。 */
   taskFeed?: BackgroundTasksState;
   /** 当前会话 ID，供设计画布落盘与监听工作区原型文件。 */
@@ -92,6 +95,7 @@ const props = withDefaults(defineProps<{
   taskTabs: () => [],
   workflowTabs: () => [],
   workflowRevision: 0,
+  workflowJudgeRecords: undefined,
   taskFeed: undefined,
   sessionId: undefined,
   ensureSession: undefined,
@@ -638,7 +642,7 @@ const refreshDiffHighlight = async (): Promise<void> => {
 
 watch([mergedLines, codeLanguage, () => props.isDark], () => void refreshDiffHighlight(), {immediate: true});
 
-const apiBase = (): string => getApiBaseUrl() || window.location.origin;
+const apiBase = (): string => resolveBackendOrigin();
 
 /**
  * 按档位拉取差异：只在需要时请求，每档一次。
@@ -1397,6 +1401,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
       :workflowId="activeWorkflowTab.id"
       :sessionId="props.sessionId ?? null"
       :revision="props.workflowRevision ?? 0"
+      :judgeRecords="props.workflowJudgeRecords"
       :ensureSession="props.ensureWorkflowSession"
       :initialMode="activeWorkflowTab.initialMode"
       :initialRunId="activeWorkflowTab.initialRunId"
