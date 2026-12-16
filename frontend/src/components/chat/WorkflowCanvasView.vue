@@ -18,6 +18,7 @@ import {
   PanelRightCloseIcon,
   PanelRightOpenIcon,
   PlayIcon,
+  StopIcon,
   WorkflowIcon,
   ZoomInAreaIcon,
   ZoomOutAreaIcon,
@@ -1025,6 +1026,22 @@ const stopRun = async (): Promise<void> => {
   }
 };
 
+/** 运行控制按钮：触发运行与停止运行在同一位互斥呈现，一次只露出一个动作。 */
+const runControlLabel = computed<string>(() =>
+  canStopRun.value ? t('filePreview.workflowStopRun') : t('filePreview.workflowTriggerRun')
+);
+
+const runControlDisabled = computed<boolean>(() =>
+  canStopRun.value
+    ? stopping.value
+    : running.value || (!isNew.value && !templateLoaded.value && loadError.value !== '')
+);
+
+const onRunControlClick = (): void => {
+  if (canStopRun.value) void stopRun();
+  else void triggerRunFromToolbar();
+};
+
 /** 等用户对裁判故障拍板的节点：没有它就没有可拍的板。 */
 const awaitingDecision = computed<WorkflowNodeRunVO | null>(() =>
   mode.value === 'run' ? workflowAwaitingDecision(nodeRuns.value) : null
@@ -1177,19 +1194,19 @@ watch(
         <button
           type="button"
           class="workflow-action is-icon is-tile"
-          :title="t('filePreview.workflowTriggerRun')"
-          :aria-label="t('filePreview.workflowTriggerRun')"
-          :disabled="running || (!isNew && !templateLoaded && loadError !== '')"
-          @click="triggerRunFromToolbar"
+          :class="{'is-danger': canStopRun}"
+          :title="runControlLabel"
+          :aria-label="runControlLabel"
+          :disabled="runControlDisabled"
+          @click="onRunControlClick"
         >
-          <HugeiconsIcon :icon="(PlayIcon as IconArray)" :size="14" :stroke-width="2" fill="currentColor" aria-hidden="true" />
+          <HugeiconsIcon :icon="((canStopRun ? StopIcon : PlayIcon) as IconArray)" :size="14" :stroke-width="2" fill="currentColor" aria-hidden="true" />
         </button>
         <template v-if="mode === 'edit'">
           <button type="button" class="workflow-action" @click="addNode">{{ t('filePreview.workflowAddNode') }}</button>
           <button type="button" class="workflow-action" @click="enterRunMode">{{ t('filePreview.workflowEnterRun') }}</button>
         </template>
         <template v-else>
-          <button v-if="canStopRun" type="button" class="workflow-action is-danger" :disabled="stopping" @click="stopRun">{{ t('filePreview.workflowStopRun') }}</button>
           <button v-if="templateLoaded || isNew" type="button" class="workflow-action" @click="backToEdit">{{ t('filePreview.workflowBackToEdit') }}</button>
         </template>
         <template v-if="mode === 'edit'">
