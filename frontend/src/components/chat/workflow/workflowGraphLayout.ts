@@ -36,7 +36,7 @@ export interface WorkflowGraphEdge {
   /** SVG `path d` */
   d: string;
   branch: WorkflowEdgeBranch;
-  /** 运行态里当前推进落在这条边上（目标节点正在执行） */
+  /** 运行态里当前推进落在这条边上（来源按该分支出边，且目标正在执行） */
   active: boolean;
   /** 路由中点横坐标（画布世界尺寸包住回环槽道用） */
   labelX: number;
@@ -138,12 +138,24 @@ export function buildWorkflowEdges(nodes: readonly WorkflowGraphNode[]): Workflo
       edges.push({
         key: `${source.key}:${branch}`,
         branch,
-        active: target.status === 'RUNNING',
+        active: isEdgeActive(source, target, branch),
         ...geometry,
       });
     }
   }
   return edges;
+}
+
+/**
+ * 运行态里这条边是否正在推进。
+ *
+ * <p>两个条件同时成立才亮：来源节点确实按这条分支出边（后端 `AgentFlowRouter` 只看来源成败，
+ * 在 `nextIdIfSuccess` / `nextIdIfFail` 里二选一），且目标节点正处于执行态。以前只看目标 `RUNNING`，
+ * 于是任一节点跑起来时，所有指向它的入边——包括从未被选中的失败分支——都会跟着闪。</p>
+ */
+function isEdgeActive(source: WorkflowGraphNode, target: WorkflowGraphNode, branch: WorkflowEdgeBranch): boolean {
+  if (target.status !== 'RUNNING') return false;
+  return branch === 'success' ? source.status === 'SUCCEEDED' : source.status === 'FAILED';
 }
 
 function routeEdge(
