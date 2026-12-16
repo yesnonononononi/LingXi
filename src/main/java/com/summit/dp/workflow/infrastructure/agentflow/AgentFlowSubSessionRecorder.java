@@ -4,14 +4,18 @@ import com.summit.core.agent.AgentRequest;
 import com.summit.core.agent.Execution;
 import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.agentflow.application.vo.WorkflowRunVO;
+import com.summit.dp.execution.ExecutionEventMetadata;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.domain.model.Session;
+import com.summit.dp.session.domain.model.SessionSource;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.turn.domain.model.ChatTurnStatus;
 import com.summit.dp.workflow.application.chat.SubSessionTurnRecorder;
 import com.summit.dp.workflow.application.chat.SubSessionTurnRecorder.ChildTurn;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+
+import java.util.Map;
 
 /**
  * 工作流节点子会话的生命周期：落账（轮次、事件归属、任务消息）、失败收口与模型上下文回写。
@@ -40,6 +44,10 @@ public class AgentFlowSubSessionRecorder {
         long rootSessionId = run.sessionId();
         turns.record(new ChildTurn(rootSessionId, subSessionId, run.turnId(),
                 historyRevision(rootSessionId), request, agent, taskText));
+        Map<String, Object> enriched = ExecutionEventMetadata.withSessionSource(
+                request.runtimeParametersOrDefault().getEventMetaData(),
+                SessionSource.WORKFLOW_NODE.name());
+        request.runtimeParametersOrDefault().setEventMetaData(enriched);
     }
 
     /**

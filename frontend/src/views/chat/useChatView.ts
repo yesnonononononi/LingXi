@@ -1463,6 +1463,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     // 子会话
     activeViewingSubSession: subSession.activeViewingSubSession,
     availableSubSessionItems: subSession.availableSubSessionItems,
+    sidePanelSubSessionItems: subSession.sidePanelSubSessionItems,
     isLoadingSubMessages: subSession.isLoadingSubMessages,
     subMessagesError: subSession.subMessagesError,
     hasMoreSubMessages: subSession.hasMoreSubMessages,

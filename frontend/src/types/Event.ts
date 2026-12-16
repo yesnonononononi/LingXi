@@ -46,6 +46,8 @@ export interface EventMetaData {
    */
   agentId?: string;
   agentName?: string;
+  /** 子执行所属会话来源（例如 `WORKFLOW_NODE`），用于在会话树到达前即做分类收敛 */
+  sessionSource?: string;
   /** 构建时根会话的历史代际快照 */
   historyRevision?: string;
   [key: string]: unknown;

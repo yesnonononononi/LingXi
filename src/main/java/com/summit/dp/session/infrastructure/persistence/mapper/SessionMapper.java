@@ -14,13 +14,14 @@ import java.util.List;
 public interface SessionMapper extends BaseMapper<SessionPO> {
 
     /**
-     * 不进主会话列表的会话来源：定时任务审计会话（{@code SCHEDULED}）与侧栏聊天会话（{@code SIDE}）。
+     * 不进主会话列表的会话来源：定时任务审计会话（{@code SCHEDULED}）、侧栏聊天会话（{@code SIDE}）
+     * 与工作流节点子会话（{@code WORKFLOW_NODE}）。
      *
      * <p>注解里只能放编译期常量，无法引用 {@code SessionSource#name()}，故此处与
      * {@link com.summit.dp.session.domain.model.SessionSource} 必须同步维护。
      * 新增「默认不进列表」的来源时改这一处即可，分页与计数同源。</p>
      */
-    String HIDDEN_SOURCES = "'SCHEDULED', 'SIDE'";
+    String HIDDEN_SOURCES = "'SCHEDULED', 'SIDE', 'WORKFLOW_NODE'";
 
     /**
      * 排序必须先于分页；最新进行态与展示口径一致，避免历史运行记录把挂起会话置顶。
@@ -70,12 +71,16 @@ public interface SessionMapper extends BaseMapper<SessionPO> {
     List<SessionPO> selectSessionTree(@Param("root") Long rootSessionId);
 
     /**
-     * 按 (root_session_id, agent_id) 取最新一条子会话，走 idx_root_agent 联合索引。
+     * 按 (root_session_id, agent_id) 取最新一条委派子会话，走 idx_root_agent 联合索引。
+     *
+     * <p>{@code source <> 'WORKFLOW_NODE'} 隔离工作流节点子会话：工作流节点与团队委派同挂在所属会话下，
+     * 防止委派错把工作流节点留下的子会话当成历史同事会话复用。</p>
      *
      * <p>{@code LIMIT 1} 与 {@code ORDER BY id DESC} 兜住「历史数据存在重复子会话」的情形：
      * 复用语义下只可能也应该复用最近在用的那个。参数由绑定传入，无拼接。</p>
      */
-    @Select("SELECT * FROM session WHERE root_session_id = #{root} AND agent_id = #{agentId} ORDER BY id DESC LIMIT 1")
+    @Select("SELECT * FROM session WHERE root_session_id = #{root} AND agent_id = #{agentId}"
+            + " AND source <> 'WORKFLOW_NODE' ORDER BY id DESC LIMIT 1")
     SessionPO selectLatestByRootAndAgent(@Param("root") Long rootSessionId, @Param("agentId") Long agentId);
 
     /**

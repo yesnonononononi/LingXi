@@ -241,7 +241,7 @@
             :messages="displayedMessages"
             :turnMap="messageTurnMap"
             :sessionId="currentActiveSession?.id"
-            :subSessions="currentActiveSession?.subSessions"
+            :subSessions="teamSubSessions"
             :isDark="displayIsDark"
             :isSending="isSending"
             :allowResend="executionControls.canResend.value"
@@ -561,8 +561,8 @@
 
       <!-- 右侧：子 Agent 会话轨迹和标签面板 -->
       <SubAgentSidePanel
-        v-if="availableSubSessionItems.length > 0 && !previewPanelVisible"
-        :items="availableSubSessionItems"
+        v-if="(availableSubSessionItems.length > 0 || activeViewingSubSession !== null) && !previewPanelVisible"
+        :items="sidePanelSubSessionItems"
         :activeSubId="activeViewingSubSessionId"
         :activeSubSession="activeViewingSubSessionVO"
         :taskProgress="subTaskProgress"
@@ -576,6 +576,7 @@
         @reconnect="handleReconnectStream"
         :isDark="displayIsDark"
         :isOpen="isSubPanelOpen"
+        :canReturnToList="availableSubSessionItems.length > 0"
         @selectOption="handleSelectSubSessionOption"
         @toggleOpen="isSubPanelOpen = !isSubPanelOpen"
         @retryMessages="handleRetrySubSessionMessages"
@@ -630,7 +631,7 @@
       <!-- 主会话全部子代理会话概览抽屉 -->
       <SubSessionsOverviewDrawer
         :isOpen="isSubSessionsOverviewOpen"
-        :subSessions="currentActiveSession?.subSessions || []"
+        :subSessions="teamSubSessions"
         :isDark="displayIsDark"
         @close="isSubSessionsOverviewOpen = false"
         @selectSubSession="handleOpenSubSessionDetailFromOverview"
@@ -721,7 +722,7 @@ import ContextEventCard from '../../components/chat/ContextEventCard.vue';
 import ScheduledTaskNoticeCard from '../../components/chat/ScheduledTaskNoticeCard.vue';
 import ScheduledTasksModal from '../../components/chat/ScheduledTasksModal.vue';
 import {useScheduledTaskNotifications} from '../../composables/useScheduledTaskNotifications';
-import {isMainListSession} from '../../utils/sessionVisibility';
+import {isMainListSession, filterTeamSubSessions} from '../../utils/sessionVisibility';
 import type {LineReviewSessionOption} from '../../types/lineReview';
 import {sessionBelongsToWorkspace} from '../../composables/sidebar/useSessionGrouping';
 import {useChatView} from './useChatView';
@@ -1205,6 +1206,8 @@ const {
   isSubPanelOpen,
   isSubSessionDetailOpen,
   availableSubSessionItems,
+  sidePanelSubSessionItems,
+  activeViewingSubSession,
   isLoadingSubMessages,
   subMessagesError,
   localSessions,
@@ -1325,6 +1328,9 @@ const handleOpenWorkflowRunFromDock = (run: WorkflowRunVO): void => {
     initialRunId: run.id,
   });
 };
+
+/** 对外收敛掉工作流节点子会话，只将团队委派子代理交给消息列表与概览抽屉。 */
+const teamSubSessions = computed(() => filterTeamSubSessions(currentActiveSession.value?.subSessions));
 
 /** 从工作流运行态节点直达对应子会话过程轨迹；先补齐会话树再切到右侧子会话面板。 */
 const handleOpenWorkflowSubSession = async (subSessionId: string): Promise<void> => {

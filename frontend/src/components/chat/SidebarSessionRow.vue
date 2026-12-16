@@ -13,6 +13,7 @@ import type {ChatSession} from '../../types/chat';
 import {computed} from 'vue';
 import {t} from '../../i18n';
 import {isSessionActive} from '../../utils/session';
+import {filterTeamSubSessions} from '../../utils/sessionVisibility';
 import {sessionTooltipMeta} from '../../utils/sessionTooltip';
 import {PIN_PATH} from '../../utils/sessionPinIcons';
 import {BRANCH_PATH} from '../../utils/branchIcon';
@@ -61,6 +62,9 @@ const batchDisabled = computed(() =>
   props.batch !== undefined && isSessionActive(props.session, {activeSessionId: props.activeId})
 );
 
+/** 侧栏二级分支仅展示团队委派子代理，收敛掉工作流节点子会话。 */
+const visibleSubSessions = computed(() => filterTeamSubSessions(props.session.subSessions));
+
 /**
  * 行点击语义分流：批量模式下点整行 = 勾选，不再切会话。
  *
@@ -106,7 +110,7 @@ const onRowClick = (): void => {
     />
 
     <button
-      v-else-if="session.subSessions?.length"
+      v-else-if="visibleSubSessions.length"
       type="button"
       data-testid="toggle-sub-sessions"
       :aria-label="session.title"
@@ -229,7 +233,7 @@ const onRowClick = (): void => {
     <!-- 批量模式下不展开子会话：它不参与勾选（删子会话会连整棵根会话树一起走）。 -->
     <SidebarSubSessions
       v-if="isBranchExpanded(session.id) && !batch"
-      :sessions="session.subSessions"
+      :sessions="visibleSubSessions"
       :activeId="activeSubSessionId"
       @select="onSelect"
     />

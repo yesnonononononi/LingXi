@@ -2,6 +2,7 @@ import {computed, type ComputedRef, ref} from 'vue';
 import {chatApi} from '../../services/chat';
 import type {ChatMessage, ChatSession, SubSessionVO} from '../../types/chat';
 import {resolveRootSessionId} from '../../utils/session';
+import {isWorkflowNodeSubSession} from '../../utils/sessionVisibility';
 import {absorbSubSessionHistory} from './subSessionHistory';
 import {toSubItemStatus} from '../../utils/subSessionStatus';
 import type {SubSessionItem} from '../../components/chat/SubAgentSidePanel.vue';
@@ -53,8 +54,8 @@ export function useChatSubSession(options: ChatSubSessionOptions) {
   let messagesRequestVersion = 0;
   let moreRequestVersion = 0;
 
-  /** 聚合提取当前会话中的所有子代理项（右侧子代理轨迹与标签面板）。 */
-  const availableSubSessionItems = computed<SubSessionItem[]>(() => {
+  /** 完整子会话视图集合（含工作流节点，供画布「过程 →」直达打开后加载历史与流式轨迹）。 */
+  const allSubSessionItems = computed<SubSessionItem[]>(() => {
     const session = currentActiveSession.value;
     const rootId = resolveRootSessionId(session);
     if (!rootId) return [];
@@ -77,10 +78,24 @@ export function useChatSubSession(options: ChatSubSessionOptions) {
     return Array.from(map.values());
   });
 
-  /** 当前正在查看的子代理详情 */
+  /** 团队委派子代理列表（排除工作流节点子会话，用于底部团队胶囊与成员列表收敛展示）。 */
+  const availableSubSessionItems = computed<SubSessionItem[]>(() =>
+    allSubSessionItems.value.filter(item => !isWorkflowNodeSubSession(item.subSession))
+  );
+
+  /** 当前正在查看的子会话详情（支持从团队列表或工作流画布直达节点）。 */
   const activeViewingSubSession = computed(() => {
     if (activeViewingSubSessionId.value === null) return null;
-    return availableSubSessionItems.value.find(it => String(it.id) === String(activeViewingSubSessionId.value)) || null;
+    return allSubSessionItems.value.find(it => String(it.id) === String(activeViewingSubSessionId.value)) || null;
+  });
+
+  /** 传给侧边轨迹面板的项目集：默认仅显示委派子代理，打开工作流节点轨迹时临时拼入该当前节点。 */
+  const sidePanelSubSessionItems = computed<SubSessionItem[]>(() => {
+    const active = activeViewingSubSession.value;
+    if (!active || !isWorkflowNodeSubSession(active.subSession)) {
+      return availableSubSessionItems.value;
+    }
+    return [...availableSubSessionItems.value, active];
   });
 
   const hasMoreSubMessages = computed(() => {
@@ -91,7 +106,7 @@ export function useChatSubSession(options: ChatSubSessionOptions) {
   /** 子会话消息列表（右侧子会话面板）。 */
   const activeSubSessionMessages = computed<ChatMessage[]>(() => {
     if (activeViewingSubSessionId.value === null) return [];
-    const sub = availableSubSessionItems.value.find(it => String(it.id) === String(activeViewingSubSessionId.value));
+    const sub = allSubSessionItems.value.find(it => String(it.id) === String(activeViewingSubSessionId.value));
     return sub?.subSession?.messages ?? [];
   });
 
@@ -99,7 +114,7 @@ export function useChatSubSession(options: ChatSubSessionOptions) {
   const activeViewingSubSessionVO = computed<SubSessionVO | null>(() => {
     if (activeViewingSubSessionId.value === null) return null;
     const key = String(activeViewingSubSessionId.value);
-    const found = availableSubSessionItems.value.find(it => String(it.id) === key);
+    const found = allSubSessionItems.value.find(it => String(it.id) === key);
     if (found?.subSession) return found.subSession;
     if (currentActiveSession.value?.subSessions) {
       const fromTree = currentActiveSession.value.subSessions.find(s => String(s.id) === key);
@@ -134,7 +149,7 @@ export function useChatSubSession(options: ChatSubSessionOptions) {
     const ownerId = currentActiveSession.value?.id;
     const historyRevision = currentActiveSession.value?.historyRevision;
     const loaded = subSessionPaginationMap.value[key];
-    const current = availableSubSessionItems.value.find(it => String(it.id) === key);
+    const current = allSubSessionItems.value.find(it => String(it.id) === key);
     const hasMessages = (current?.subSession?.messages?.length ?? 0) > 0;
     // 缓存必须属于当前消息数组与历史版本，几条新到的实时消息不能复活旧加载标记。
     if (!refresh && loaded && hasMessages && loaded.messages === current?.subSession?.messages
@@ -154,7 +169,7 @@ export function useChatSubSession(options: ChatSubSessionOptions) {
         subMessagesError.value = res.error;
         return;
       }
-      const sub = availableSubSessionItems.value.find(it => String(it.id) === key);
+      const sub = allSubSessionItems.value.find(it => String(it.id) === key);
       // 与详情抽屉共用同一吸入逻辑：写进 VO 上的实时数组，实时事件与历史不会各存一份。
       const messages = absorbSubSessionHistory(sub?.subSession, res.data);
       if (messages) {
@@ -179,7 +194,11 @@ export function useChatSubSession(options: ChatSubSessionOptions) {
    * 展开是用户意图，所以只长在这里 —— 内部刷新走 {@link loadSubSessionMessages}。</p>
    */
   const handleSelectSubSessionOption = async (subId: string | number | null, refresh = false) => {
-    if (subId !== null) isSubPanelOpen.value = true;
+    if (subId !== null) {
+      isSubPanelOpen.value = true;
+    } else if (availableSubSessionItems.value.length === 0) {
+      isSubPanelOpen.value = false;
+    }
     await loadSubSessionMessages(subId, refresh);
   };
 
@@ -209,7 +228,7 @@ export function useChatSubSession(options: ChatSubSessionOptions) {
         subHistoryLoadError.value = res.error;
         return;
       }
-      const sub = availableSubSessionItems.value.find(it => String(it.id) === key);
+      const sub = allSubSessionItems.value.find(it => String(it.id) === key);
       // 同一吸入逻辑：更早页的摘要可能正好包含某个失败轮，顺序由该函数内部保证。
       const messages = absorbSubSessionHistory(sub?.subSession, res.data);
       if (messages) {
@@ -287,6 +306,7 @@ export function useChatSubSession(options: ChatSubSessionOptions) {
     subHistoryLoadError,
     hasMoreSubMessages,
     availableSubSessionItems,
+    sidePanelSubSessionItems,
     activeViewingSubSession,
     activeSubSessionMessages,
     activeViewingSubSessionVO,

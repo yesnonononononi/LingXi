@@ -12,6 +12,7 @@ import com.summit.dp.execution.application.service.RuntimeConfigurationService;
 import com.summit.dp.session.application.service.ConversationTranscriptService;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.domain.model.Session;
+import com.summit.dp.session.domain.model.SessionSource;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.turn.domain.model.ChatTurnStatus;
@@ -80,6 +81,7 @@ class AgentFlowSubSessionRecorderTest {
         assertEquals("3", metadata.get(ExecutionEventMetadata.HISTORY_REVISION));
         assertEquals("76", metadata.get(ExecutionEventMetadata.AGENT_ID));
         assertEquals("CodebaseExplorer", metadata.get(ExecutionEventMetadata.AGENT_NAME));
+        assertEquals(SessionSource.WORKFLOW_NODE.name(), metadata.get(ExecutionEventMetadata.SESSION_SOURCE));
 
         verify(transcriptService).appendUser(eq(9001L), eq(700L), eq(7001L),
                 argThat(msg -> "完成第一步".equals(msg.text())));

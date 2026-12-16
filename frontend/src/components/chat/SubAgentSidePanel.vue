@@ -112,7 +112,7 @@ const statusLabel = (status: SubItemStatus, long = false): string => {
   return long ? t('chat.subAgent.statusUnknownLong') : t('chat.subAgent.statusUnknownShort');
 };
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   items: SubSessionItem[];
   activeSubId: string | number | null;
   activeSubSession?: SubSessionVO | null;
@@ -130,7 +130,11 @@ const props = defineProps<{
   isDark?: boolean;
   streamHealthState?: StreamHealthState;
   isOpen: boolean;
-}>();
+  /** 是否允许返回成员概览列表（从工作流画布直达单个节点且无委派成员时隐藏返回键） */
+  canReturnToList?: boolean;
+}>(), {
+  canReturnToList: true,
+});
 
 const emit = defineEmits<{
   (e: 'reconnect'): void;
@@ -274,6 +278,7 @@ defineExpose({
           </button>
           <!-- 返回成员列表：清空选中子会话，面板回到成员概览（此前只能收起整个面板，回不去列表） -->
           <button
+            v-if="props.canReturnToList"
             @click="emit('selectOption', null)"
             :class="['p-1.5 rounded-lg border transition cursor-pointer text-lx-faint hover:text-lx-accent-hover', isDark ? 'border-lx-border-subtle hover:bg-lx-surface-hover' : 'border-lx-border hover:bg-lx-accent-soft']"
             :title="t('chat.subAgent.backToList')"

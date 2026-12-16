@@ -106,7 +106,7 @@ public class AgentFlowNodeRequestFactory {
                 .build());
 
         long subSessionId = IdUtil.getSnowflakeNextId();
-        subSessionResolver.createSubSession(subSessionId, run.sessionId(), workspaceId, agent, node.title());
+        subSessionResolver.createWorkflowNodeSubSession(subSessionId, run.sessionId(), workspaceId, agent, node.title());
 
         Map<String, Object> attributes = new HashMap<>(AgentPermissionMode.toAttributes(permissionMode));
         attributes.put(ExecutionAttributes.SESSION_ID, String.valueOf(subSessionId));
