@@ -4,12 +4,10 @@ import type {BackgroundTasksState} from '../../views/chat/useBackgroundTasks';
 import type {BackgroundTask} from '../../types/backgroundTask';
 import type {ChecklistState} from '../../views/chat/useChecklist';
 import type {SubSessionItem} from './SubAgentSidePanel.vue';
-import type {WorkflowRunVO} from '../../types/workflow';
 import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import BackgroundTaskPanel from './BackgroundTaskPanel.vue';
 import ChecklistPanel from './ChecklistPanel.vue';
 import TeamCollabPanel from './TeamCollabPanel.vue';
-import WorkflowRunPanel from './WorkflowRunPanel.vue';
 import './taskProgress.css';
 
 const props = withDefaults(defineProps<{
@@ -17,37 +15,33 @@ const props = withDefaults(defineProps<{
   checklist: ChecklistState;
   subAgents?: SubSessionItem[];
   activeSubSessionId?: string | number | null;
-  workflowRuns?: WorkflowRunVO[];
   isDark?: boolean;
   executing: boolean;
   /** 后台任务输出落点：交宿主的右侧预览面板，或留在列表下方。 */
   backgroundOutput?: 'preview' | 'inline';
-}>(), { backgroundOutput: 'inline', subAgents: undefined, activeSubSessionId: null, workflowRuns: undefined });
+}>(), { backgroundOutput: 'inline', subAgents: undefined, activeSubSessionId: null });
 const emit = defineEmits<{
   openTask: [task: BackgroundTask];
   selectSubSession: [id: string | number];
-  openWorkflowRun: [run: WorkflowRunVO];
 }>();
-type Panel = 'background' | 'checklist' | 'team' | 'workflow';
+type Panel = 'background' | 'checklist' | 'team';
 const activePanel = ref<Panel | null>(null);
 const dock = ref<HTMLElement>();
 const order = ref<Panel[]>([]);
 const backgroundVisible = computed(() => props.background.tasks.value.length > 0 || !!props.background.error.value);
 const checklistVisible = computed(() => !!props.checklist.snapshot.value || !!props.checklist.error.value);
 const teamVisible = computed(() => (props.subAgents?.length ?? 0) > 0);
-const workflowVisible = computed(() => (props.workflowRuns?.length ?? 0) > 0);
 function close() { activePanel.value = null; }
 function setExpanded(panel: Panel, expanded: boolean) { activePanel.value = expanded ? panel : null; }
-watch([backgroundVisible, checklistVisible, teamVisible, workflowVisible], ([background, checklist, team, workflow]) => {
+watch([backgroundVisible, checklistVisible, teamVisible], ([background, checklist, team]) => {
   const visible = (panel: Panel) => {
     if (panel === 'background') return background;
     if (panel === 'checklist') return checklist;
-    if (panel === 'team') return team;
-    return workflow;
+    return team;
   };
   // 新出现的胶囊追加在右侧，已有入口不因异步回查而跳位。
   order.value = order.value.filter(visible);
-  for (const panel of ['background', 'checklist', 'team', 'workflow'] as const) {
+  for (const panel of ['background', 'checklist', 'team'] as const) {
     if (visible(panel) && !order.value.includes(panel)) order.value.push(panel);
   }
   if (activePanel.value && !visible(activePanel.value)) close();
@@ -62,7 +56,6 @@ const toggleIds: Record<Panel, string> = {
   background: 'background-task-toggle',
   checklist: 'checklist-toggle',
   team: 'team-collab-toggle',
-  workflow: 'workflow-runs-toggle',
 };
 function onKey(event: KeyboardEvent) {
   if (event.key !== 'Escape' || !activePanel.value) return;
@@ -75,12 +68,12 @@ onScopeDispose(() => { document.removeEventListener('pointerdown', onPointer); d
 
 <template>
   <Transition name="task-dock" appear>
-  <div v-if="backgroundVisible || checklistVisible || teamVisible || workflowVisible" ref="dock" data-slot="task-progress-dock" class="task-progress-dock task-progress-surface w-full max-w-lx-chat mx-auto px-4"
+  <div v-if="backgroundVisible || checklistVisible || teamVisible" ref="dock" data-slot="task-progress-dock" class="task-progress-dock task-progress-surface w-full max-w-lx-chat mx-auto px-4"
     :data-theme="isDark ? 'dark' : 'light'" data-testid="task-progress-dock">
     <SlotOutlet
       name="taskProgress.dock"
       kind="single"
-      :owner="{ isDark, backgroundVisible, checklistVisible, teamVisible, workflowVisible }"
+      :owner="{ isDark, backgroundVisible, checklistVisible, teamVisible }"
     >
     <!-- TransitionGroup 的子节点必须是「带 key 的单个元素」：`template v-for` + v-if 会让它只看到
          Fragment，SlotOutlet 的默认插槽内容同样是数组 —— 两种情况都拿不到元素，单个胶囊移除就没有
@@ -107,7 +100,7 @@ onScopeDispose(() => { document.removeEventListener('pointerdown', onPointer); d
             @update:expanded="setExpanded('checklist', $event)" />
         </SlotOutlet>
         <SlotOutlet
-          v-else-if="panel === 'team'"
+          v-else
           name="taskProgress.teamCollabPanel"
           kind="single"
           :owner="{ members: subAgents ?? [], activeSubId: activeSubSessionId, expanded: activePanel === 'team', isDark }"
@@ -115,17 +108,6 @@ onScopeDispose(() => { document.removeEventListener('pointerdown', onPointer); d
           <TeamCollabPanel :members="subAgents ?? []" :active-sub-id="activeSubSessionId"
             :expanded="activePanel === 'team'" :is-dark="isDark"
             @update:expanded="setExpanded('team', $event)" @select-member="emit('selectSubSession', $event)" />
-        </SlotOutlet>
-        <SlotOutlet
-          v-else
-          name="taskProgress.workflowRunPanel"
-          kind="single"
-          :owner="{runs: workflowRuns ?? [], expanded: activePanel === 'workflow', isDark}"
-        >
-          <WorkflowRunPanel
-            :runs="workflowRuns ?? []"
-            :expanded="activePanel === 'workflow'" :is-dark="isDark"
-            @update:expanded="setExpanded('workflow', $event)" @open-run="emit('openWorkflowRun', $event)" />
         </SlotOutlet>
       </div>
     </TransitionGroup>

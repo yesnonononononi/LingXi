@@ -26,7 +26,6 @@ import type {
     PendingQueuePanelSlotProps,
     TaskProgressSlotOverrides,
     TeamCollabPanelSlotProps,
-    WorkflowRunPanelSlotProps,
 } from '../../types/taskProgressSlots';
 import type {ImageProcessItem} from '../../utils/readImageTools';
 import type {RendererContext} from '../../components/chat/process/processRenderers';
@@ -64,7 +63,6 @@ declare module '../slots/contract' {
     'taskProgress.checklistPanel': {readonly kind: 'single'; readonly owner: ChecklistPanelSlotProps};
     'taskProgress.teamCollabPanel': {readonly kind: 'single'; readonly owner: TeamCollabPanelSlotProps};
     'taskProgress.pendingQueuePanel': {readonly kind: 'single'; readonly owner: PendingQueuePanelSlotProps};
-    'taskProgress.workflowRunPanel': {readonly kind: 'single'; readonly owner: WorkflowRunPanelSlotProps};
 
     'conversation.chat.node': {
       readonly kind: 'chain';
@@ -129,7 +127,6 @@ export const LEGACY_SLOT_MAPPINGS: readonly LegacySlotMapping[] = [
   {domain: 'taskProgress', field: 'checklistPanel' satisfies keyof TaskProgressSlotOverrides, slot: 'taskProgress.checklistPanel'},
   {domain: 'taskProgress', field: 'teamCollabPanel' satisfies keyof TaskProgressSlotOverrides, slot: 'taskProgress.teamCollabPanel'},
   {domain: 'taskProgress', field: 'pendingQueuePanel' satisfies keyof TaskProgressSlotOverrides, slot: 'taskProgress.pendingQueuePanel'},
-  {domain: 'taskProgress', field: 'workflowRunPanel' satisfies keyof TaskProgressSlotOverrides, slot: 'taskProgress.workflowRunPanel'},
 ];
 
 export function resolveLegacySlotName(domain: string, field: string): SlotName | undefined {

@@ -35,7 +35,6 @@ import {useChatSubSession} from './useChatSubSession';
 import {useSidebarSessionSelection} from './useSidebarSessionSelection';
 import {StreamSessionRouter} from './streamSessionRouter';
 import {SessionEventStream, type StreamHealthState} from './sessionEventStream';
-import {applyWorkflowJudgeNotice, type WorkflowJudgeRecordsByRun} from '../../types/workflowEvent';
 import type {ChatCommand} from '../../services/dto/chat_command';
 import type {DraftImageRef, SessionAttachmentRef} from '../../services/draft';
 import {draftImageUrl, fetchDraftImageFile} from '../../services/draft';
@@ -310,14 +309,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
   // ---------- 会话级实时事件流（唯一的实时通道） ----------
   /** 会话级流健康状态（供界面呈现「连接失败」并提供重挂入口）。 */
   const streamHealthState = ref<StreamHealthState>('IDLE');
-  /**
-   * 工作流运行态对账信号：收到 `workflow.*` 事件、断线或重连成功时自增。
-   *
-   * <p>面板里的工作流画布监听它重拉快照。它**只刷数据不开面板** —— 预览面板的开合归用户所有。</p>
-   */
-  const workflowEventRevision = ref<number>(0);
-  /** 裁判实时执行轨迹：按 `runId -> nodeRunId` 归档 `workflow.judge.*`，仅在当前会话内存中保留。 */
-  const workflowJudgeRecords = ref<WorkflowJudgeRecordsByRun>({});
 
   /** 终态事件：执行结束，此后该轮不再有增量。 */
   const isTerminalEvent = (type: string): boolean =>
@@ -427,10 +418,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     onTerminalOutput: (event) => { streamRouter.consumeTerminalOutput(event); },
     onPendingQueueChanged: (event) => { pendingQueue.onQueueChanged(event); },
     onSessionRenamed: (event) => { applyAutoSessionName?.(event.sessionId, event.name); },
-    onWorkflowEvent: (notice) => {
-      workflowEventRevision.value += 1;
-      workflowJudgeRecords.value = applyWorkflowJudgeNotice(workflowJudgeRecords.value, notice);
-    },
     onEvent: (event) => {
       // 用量审计快照只喂面板存储，不参与聊天状态机：命中即 return，见 takeTokenAuditSnapshot 的说明。
       if (takeTokenAuditSnapshot(event)) return;
@@ -461,8 +448,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     onConnectionClosed: (sessionId) => {
       void checklist.refresh();
       subTaskProgress.refresh();
-      // 掉线期间的 workflow.* 事件会丢，运行态必须回查一次快照。
-      workflowEventRevision.value += 1;
       // 掉线也可能意味着「终态事件没收到」：回读权威状态并对齐历史。
       void reconcileSessionAfterStream(sessionId);
     },
@@ -470,8 +455,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       void backgroundTasks.refresh();
       void checklist.refresh();
       subTaskProgress.refresh();
-      // 断线期间的工作流事件不补发：重连成功后回查一次运行态快照。
-      workflowEventRevision.value += 1;
       // 断线期间后端发过的事件不会补发：队列必须在这里补一次，否则被消费掉的排队消息
       // 会一直挂在面板上，直到下一次兜底轮询。
       void pendingQueue.refresh();
@@ -1433,10 +1416,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     contextFacts,
     // 会话级流健康
     streamHealthState,
-    /** 工作流运行态对账信号（事件 / 断线 / 重连）：画布据此重拉快照，不自行弹面板。 */
-    workflowEventRevision,
-    /** 工作流只读裁判实时轨迹，供节点卡片「审查中」与详情侧栏展示过程。 */
-    workflowJudgeRecords,
     /** 重试耗尽后的显式重挂入口（界面必须呈现「连接失败」并提供它）。 */
     handleReconnectStream,
     // 本地真源

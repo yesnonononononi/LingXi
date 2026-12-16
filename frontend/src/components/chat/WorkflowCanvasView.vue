@@ -34,8 +34,9 @@ import {t} from '../../i18n';
 import {toast} from '../../composables/useToast';
 import {useConfirm} from '../../composables/useConfirm';
 import {useWorkflowNodeProcess} from '../../composables/workflow/useWorkflowNodeProcess';
-import type {StreamHealthState} from '../../views/chat/sessionEventStream';
-import type {AgentVO, ChatSession} from '../../types/chat';
+import type {ChildSessionTranscriptSource} from '../../views/chat/useChildSessionTranscript';
+import type {WorkflowRunStreamState} from '../../views/workflow/useWorkflowRunStream';
+import type {AgentVO, WorkspaceVO} from '../../types/chat';
 import type {SelectOption} from '../../types/ui';
 import type {
   WorkflowCommand,
@@ -47,7 +48,7 @@ import type {
   WorkflowRunVO,
   WorkflowVO,
 } from '../../types/workflow';
-import type {WorkflowJudgeRecordsByRun, WorkflowNodeJudgeRecord} from '../../types/workflowEvent';
+import type {WorkflowNodeJudgeRecord} from '../../types/workflowEvent';
 import {
   NEW_WORKFLOW_TAB_ID,
   WORKFLOW_NODE_STATUS_KEYS,
@@ -74,53 +75,39 @@ import {formatWorkflowDuration, formatWorkflowTokens} from './workflow/workflowF
 const props = withDefaults(defineProps<{
   /** 模板 id；`new` 表示还没落库的新模板 */
   workflowId: string;
-  /** 面板当前会话：触发运行与运行列表都挂它 */
-  sessionId?: string | number | null;
-  /**
-   * 缺会话时向宿主要一个（幂等取/建草稿会话）。
-   *
-   * <p>运行实例必须归属一个会话，而草稿会话不进侧栏列表：
-   * 「界面上没选中」不等于「没有会话」，这里不拿选中态当闸门。</p>
-   */
-  ensureSession?: () => Promise<string | null | undefined>;
-  /** 运行态对账信号（工作流事件 / 断线重连）：自增即重拉快照 */
-  revision?: number;
+  /** 目标工作区（节点执行的工作目录）；null 表示无工作区运行 */
+  workspaceId?: string | number | null;
+  /** 目标工作区候选（工具栏选择器）；切模板不重置用户的选中 */
+  workspaces?: WorkspaceVO[];
+  /** 当前运行的独立事件流：提供对账信号、裁判轨迹与节点轨迹容器 */
+  stream?: WorkflowRunStreamState;
   /** 外部打开时的初始模式 */
   initialMode?: 'edit' | 'run';
   /** 切入运行态时优先选中的运行实例 id */
   initialRunId?: WorkflowId;
   /** 外部重新聚焦递增信号：即使模板标签已打开，也能跳转到指定运行 */
   focusSeq?: number;
-  /** 按 `runId -> nodeRunId` 归档的工作流只读裁判实时轨迹 */
-  judgeRecords?: WorkflowJudgeRecordsByRun;
-  /** 当前活跃根会话（供运行态内联节点检查器同步子会话轨迹） */
-  currentSession?: ChatSession | null;
-  /** 全局事件流健康态 */
-  streamHealthState?: StreamHealthState;
   /** 当前主题 */
   isDark?: boolean;
 }>(), {
-  sessionId: null,
-  ensureSession: undefined,
-  revision: 0,
+  workspaceId: null,
+  workspaces: () => [],
+  stream: undefined,
   initialMode: 'edit',
   initialRunId: undefined,
   focusSeq: 0,
-  judgeRecords: undefined,
-  currentSession: null,
-  streamHealthState: undefined,
   isDark: false,
 });
 
 const emit = defineEmits<{
-  /** 模板标题变了（保存后刷新标签条） */
+  /** 模板标题变了（保存后刷新目录） */
   (e: 'titleChange', title: string): void;
-  /** 新模板已落库：宿主把「新模板」标签换成真实 id */
+  /** 新模板已落库：目录把「新模板」换成真实 id */
   (e: 'created', payload: {id: WorkflowId; title: string}): void;
-  /** 模板已删除：宿主关掉这张标签 */
+  /** 模板已删除：目录关掉这张选中项 */
   (e: 'deleted'): void;
-  /** 断线后请求宿主重连事件流 */
-  (e: 'reconnect'): void;
+  /** 当前选中的运行实例变了（宿主据此切换运行事件流） */
+  (e: 'activeRunChange', runId: WorkflowId): void;
 }>();
 
 const isNew = computed<boolean>(() => props.workflowId === NEW_WORKFLOW_TAB_ID);
@@ -809,6 +796,25 @@ const runSelectOptions = computed<SelectOption<string>[]>(() =>
   }))
 );
 
+/** 目标工作区候选：首项「无工作区」对应不指定任何工作区运行。 */
+const workspaceSelectOptions = computed<SelectOption<string>[]>(() => [
+  {label: t('filePreview.workflowNoWorkspace'), value: ''},
+  ...(props.workspaces ?? []).map(ws => ({
+    label: ws.name || ws.workDir || t('chat.sidebar.workspace'),
+    value: String(ws.id),
+  })),
+]);
+
+/** 目标工作区选中值：空串 = 无工作区。 */
+const selectedWorkspaceValue = ref<string>(props.workspaceId == null ? '' : String(props.workspaceId));
+
+watch(() => props.workspaceId, next => {
+  selectedWorkspaceValue.value = next == null ? '' : String(next);
+});
+
+/** 提交触发时用的目标工作区：空串归一为 null（无工作区运行）。 */
+const targetWorkspaceId = (): string | null => selectedWorkspaceValue.value || null;
+
 const selectedRunValue = computed<string>({
   get: () => activeRunId.value,
   set: (value) => {
@@ -844,17 +850,16 @@ const loadNodeRuns = async (runId: WorkflowId): Promise<void> => {
 };
 
 const reloadRuns = async (): Promise<void> => {
-  const sessionId = props.sessionId;
-  if (sessionId === null || sessionId === undefined || sessionId === '') {
+  const targetWorkflowId = props.workflowId;
+  if (isNew.value) {
     runs.value = [];
     activeRunId.value = '';
     nodeRuns.value = [];
     return;
   }
-  const targetWorkflowId = props.workflowId;
-  const res = await WorkflowAPI.listRuns(sessionId);
-  // 等待期间切换了会话或模板：旧响应不得覆写当前运行列表
-  if (disposed || props.sessionId !== sessionId || props.workflowId !== targetWorkflowId) return;
+  const res = await WorkflowAPI.listRuns({workflowId: targetWorkflowId});
+  // 等待期间切换了模板：旧响应不得覆写当前运行列表
+  if (disposed || props.workflowId !== targetWorkflowId) return;
   if (!isOk(res.code)) {
     runError.value = workflowFailureMessage(res, t('filePreview.workflowRunListFailed'));
     return;
@@ -916,35 +921,19 @@ const backToEdit = (): void => {
 };
 
 /**
- * 本次运行归属的会话：已有就用它，缺了向宿主要一个（草稿会话幂等取/建）。
+ * 触发一次运行：目标工作区由工具栏选定，可为空（无工作区运行）。
  *
- * <p>返回 null 表示拿不到会话，原因已提示给用户。</p>
+ * @returns 是否已受理；失败原因已提示给用户
  */
-const resolveRunSessionId = async (): Promise<string | null> => {
-  const current = props.sessionId;
-  if (current !== null && current !== undefined && current !== '') return String(current);
-  try {
-    const ensured = await props.ensureSession?.();
-    if (ensured !== null && ensured !== undefined && ensured !== '') return String(ensured);
-  } catch (err) {
-    toast(resolveUserFacingMessage(err, t('filePreview.workflowRunFailed')), 'danger');
-    return null;
-  }
-  toast(t('filePreview.workflowNeedsSession'), 'info');
-  return null;
-};
-
 const triggerRun = async (): Promise<boolean> => {
   if (running.value) return false;
   if (isNew.value) {
     toast(t('filePreview.workflowSaveFirst'), 'info');
     return false;
   }
-  const sessionId = await resolveRunSessionId();
-  if (sessionId === null) return false;
   running.value = true;
   try {
-    const res = await WorkflowAPI.startRun(props.workflowId, sessionId, null);
+    const res = await WorkflowAPI.startRun(props.workflowId, targetWorkspaceId());
     if (!isOk(res.code)) {
       toast(workflowFailureMessage(res, t('filePreview.workflowRunFailed')), 'danger');
       return false;
@@ -973,9 +962,9 @@ const selectedNodeRun = computed<WorkflowNodeRunVO | null>(() =>
   nodeRuns.value.find(node => node.id === selectedNodeRunId.value) ?? null
 );
 
-/** 当前运行实例收到的实时裁判轨迹，按 `nodeRunId` 索引。 */
+/** 当前运行实例收到的实时裁判轨迹，按 `nodeRunId` 索引（来自运行独立事件流）。 */
 const activeRunJudgeMap = computed<Record<string, WorkflowNodeJudgeRecord[]>>(() =>
-  (activeRunId.value && props.judgeRecords?.[activeRunId.value]) || {}
+  props.stream ? props.stream.judgeRecords.value : {}
 );
 
 /** 双重门禁：仅当节点仍在 RUNNING 且有未闭合 `JUDGING` 帧时才渲染「审查中」，避免断线漏帧卡死。 */
@@ -986,10 +975,21 @@ const selectedNodeJudgeRecords = computed<WorkflowNodeJudgeRecord[]>(() =>
   selectedNodeRun.value ? activeRunJudgeMap.value[selectedNodeRun.value.id] ?? [] : []
 );
 
+/** 运行事件流对账信号（无流时为 0）。 */
+const streamRevision = computed<number>(() => props.stream?.revision.value ?? 0);
+
+/** 节点轨迹数据源：直接委派给运行事件流，不经过任何聊天会话。 */
+const traceSource: ChildSessionTranscriptSource = {
+  ownerId: computed(() => props.stream?.runId.value ?? null),
+  revisionKey: computed(() => '1'),
+  findSubSession: subId => props.stream?.findSubSession(subId) ?? null,
+  ensureSubSession: subId => (props.stream ? props.stream.ensureSubSession(subId) : Promise.resolve(null)),
+};
+
 const nodeProcess = useWorkflowNodeProcess({
-  currentActiveSession: computed(() => props.currentSession),
+  source: traceSource,
   selectedNodeRun,
-  revision: computed(() => props.revision),
+  revision: streamRevision,
 });
 
 /** 停止入口只对未落定的运行有意义：已终态的运行点停止是空动作。 */
@@ -1079,12 +1079,13 @@ watch([() => props.focusSeq, () => props.initialRunId, () => props.initialMode],
 });
 
 // 事件 / 断线重连 / 会话切换：只重拉权威快照，画布不因为后台变化自行改变面板开合
-watch(() => props.revision, () => {
+watch(streamRevision, () => {
   if (mode.value === 'run') void refreshRuns();
 });
 
-watch(() => props.sessionId, () => {
-  if (mode.value === 'run') void refreshRuns();
+// 运行实例换选：通知宿主切换事件流（同一 id 重复上报由宿主忽略）
+watch(activeRunId, id => {
+  emit('activeRunChange', id);
 });
 
 // 换模板 / 切模式：视口归位，随新图重新回中
@@ -1154,6 +1155,16 @@ watch(
       </div>
 
       <div class="workflow-actions">
+        <div class="workflow-workspace-picker">
+          <LxSelect
+            v-model="selectedWorkspaceValue"
+            variant="popup"
+            size="sm"
+            :options="workspaceSelectOptions"
+            :label="t('filePreview.workflowTargetWorkspace')"
+            :placeholder="t('filePreview.workflowTargetWorkspace')"
+          />
+        </div>
         <button
           type="button"
           class="workflow-action is-icon is-tile"
@@ -1511,13 +1522,13 @@ watch(
           :awaitingDecision="Boolean(selectedNodeRun && awaitingDecision && selectedNodeRun.id === awaitingDecision.id)"
           :deciding="deciding"
           :transcript="nodeProcess"
-          :streamHealthState="streamHealthState"
+          :streamHealthState="props.stream?.healthState.value"
           :isDark="isDark"
           :focused="inspectorFocused"
           @collapse="toggleDetailOpen"
           @toggleFocus="inspectorFocused = !inspectorFocused"
           @decide="decideJudgeFault"
-          @reconnect="emit('reconnect')"
+          @reconnect="props.stream?.reconnect()"
         />
       </aside>
     </div>

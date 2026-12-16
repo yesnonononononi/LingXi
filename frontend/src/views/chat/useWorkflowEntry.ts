@@ -3,15 +3,28 @@ import {useConfirm} from '../../composables/useConfirm';
 import {WorkflowAPI, workflowFailureMessage} from '../../services/workflow';
 import {resolveUserFacingMessage} from '../../services/interceptor';
 import {isOk} from '../../utils/api';
-import type {WorkflowPreviewTab} from '../../types/previewPanel';
-import {NEW_WORKFLOW_TAB_ID, compareWorkflowRunsDesc, workflowRunSettled, type WorkflowRunVO, type WorkflowVO} from '../../types/workflow';
+import {
+  NEW_WORKFLOW_TAB_ID,
+  compareWorkflowRunsDesc,
+  type WorkflowId,
+  type WorkflowRunVO,
+  type WorkflowVO,
+} from '../../types/workflow';
 
-/** 入口依赖：开标签的落点与会话来源都由宿主给。 */
+/** 工作流工作台的落点：定位到一个模板，或再往下定位到某条运行。 */
+export interface WorkflowEntryTarget {
+  /** 模板标识；null 表示未指定（由工作台落到最近更新的模板），`new` 表示还没落库的新模板 */
+  workflowId: string | null;
+  /** 落点视图：运行态直接展开那条运行的拓扑与实时过程 */
+  initialMode: 'edit' | 'run';
+  /** 运行态要定位的运行实例 */
+  initialRunId?: WorkflowId;
+}
+
+/** 指令落点由宿主给：`/workflow` 只负责算出该定位到哪里，怎么切视图归宿主。 */
 export interface UseWorkflowEntryOptions {
-  /** 打开（或激活）工作流标签：这是用户主动触发的开合，后台事件不走这里。 */
-  openWorkflowTab: (tab: WorkflowPreviewTab) => void;
-  /** 当前会话 id：`/workflow` 不带标题时按它的最近一条运行定位模板。 */
-  sessionId: () => string | number | null;
+  /** 切到工作流工作台并定位到给定落点（用户主动触发，后台事件不走这里） */
+  openWorkflowView: (target: WorkflowEntryTarget) => void;
 }
 
 /** 模板标题匹配：只认完全一致，模糊匹配会把用户带到另一条流程上。 */
@@ -37,10 +50,10 @@ const newestRun = (list: readonly WorkflowRunVO[]): WorkflowRunVO | null =>
   [...list].sort(compareWorkflowRunsDesc)[0] ?? null;
 
 /**
- * `/workflow` 指令的落点：把指令正文解析成要打开的工作流标签。
+ * `/workflow` 指令的落点：把指令正文解析成要打开的工作流视图。
  *
- * <p>带标题时定位该模板（找不到就提示，不擅自打开别的）；不带标题时打开当前会话的工作流视图 ——
- * 优先该会话最近一次运行所属的模板，其次最近更新的模板，一个模板都没有就开「新建模板」标签。</p>
+ * <p>带标题时定位该模板（找不到就提示，不擅自打开别的）；不带标题时打开最近一次运行所属的模板，
+ * 没有运行就取最近更新的模板，一个模板都没有就落到「新建工作流」。</p>
  */
 export function useWorkflowEntry(options: UseWorkflowEntryOptions) {
   const {notice} = useConfirm();
@@ -60,16 +73,19 @@ export function useWorkflowEntry(options: UseWorkflowEntryOptions) {
     }
   };
 
-  /** 无标题路径的第一选择：该会话最近一条运行所属的模板。 */
-  const latestRunTemplate = async (sessionId: string | number): Promise<WorkflowPreviewTab | null> => {
+  /**
+   * 最近一次运行的落点：模板还在就定位到它，模板已被删则回落到其它模板。
+   *
+   * @param templates 当前模板列表（运行所属模板可能已被删除）
+   */
+  const latestRunTarget = async (templates: readonly WorkflowVO[]): Promise<WorkflowEntryTarget | null> => {
     try {
-      const res = await WorkflowAPI.listRuns(sessionId);
+      const res = await WorkflowAPI.listRuns();
       if (!isOk(res.code)) return null;
       const run = newestRun(res.data ?? []);
       if (!run) return null;
-      return workflowRunSettled(run.status)
-        ? {id: run.workflowId, title: run.workflowTitle}
-        : {id: run.workflowId, title: run.workflowTitle, initialMode: 'run', initialRunId: run.id};
+      if (!templates.some(item => item.id === run.workflowId)) return null;
+      return {workflowId: run.workflowId, initialMode: 'run', initialRunId: run.id};
     } catch (err) {
       // 运行列表读不到不影响「打开工作流视图」：下面还有模板列表兜底
       console.warn('[useWorkflowEntry] 读取工作流运行列表失败:', err);
@@ -80,7 +96,7 @@ export function useWorkflowEntry(options: UseWorkflowEntryOptions) {
   /**
    * `/workflow [模板标题]`。
    *
-   * @param title 指令正文（模板标题）；空串表示打开当前会话的工作流视图
+   * @param title 指令正文（模板标题）；空串表示打开最近一次运行所属的工作流
    */
   const handleOpenWorkflow = async (title: string): Promise<void> => {
     const wanted = title.trim();
@@ -92,27 +108,21 @@ export function useWorkflowEntry(options: UseWorkflowEntryOptions) {
         void notice(t('chat.command.workflowNotFound', {title: wanted}));
         return;
       }
-      options.openWorkflowTab({id: found.id, title: found.title});
+      options.openWorkflowView({workflowId: found.id, initialMode: 'edit'});
       return;
-    }
-
-    const sessionId = options.sessionId();
-    if (sessionId !== null && sessionId !== undefined && sessionId !== '') {
-      const fromRun = await latestRunTemplate(sessionId);
-      if (fromRun) {
-        options.openWorkflowTab(fromRun);
-        return;
-      }
     }
 
     const templates = await readTemplates();
     if (templates === null) return;
-    const newest = newestTemplate(templates);
-    if (newest) {
-      options.openWorkflowTab({id: newest.id, title: newest.title});
+    const fromRun = await latestRunTarget(templates);
+    if (fromRun) {
+      options.openWorkflowView(fromRun);
       return;
     }
-    options.openWorkflowTab({id: NEW_WORKFLOW_TAB_ID, title: t('chat.command.workflowNewTab')});
+    options.openWorkflowView({
+      workflowId: newestTemplate(templates)?.id ?? NEW_WORKFLOW_TAB_ID,
+      initialMode: 'edit',
+    });
   };
 
   return {handleOpenWorkflow};

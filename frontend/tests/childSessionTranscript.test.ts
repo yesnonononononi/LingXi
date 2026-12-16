@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {computed, ref} from 'vue';
 import {chatApi} from '../src/services/chat';
 import type {ChatSession, SubSessionVO} from '../src/types/chat';
-import {useChildSessionTranscript} from '../src/views/chat/useChildSessionTranscript';
+import {findChildSessionById} from '../src/utils/sessionVisibility';
+import {useChildSessionTranscript, type ChildSessionTranscriptSource} from '../src/views/chat/useChildSessionTranscript';
 
 function makeSession(overrides: Partial<ChatSession> = {}): ChatSession {
   return {
@@ -24,7 +25,17 @@ function makeSub(id: string, source: 'USER' | 'WORKFLOW'): SubSessionVO {
     name: source === 'WORKFLOW' ? `节点-${id}` : `成员-${id}`,
     source,
     runStatus: 'IDLE',
+    isPinned: false,
     messages: [],
+  };
+}
+
+/** 把根会话当作数据源：团队委派线就是这么接进来的（`useChatSubSession` 同构）。 */
+function chatSource(sessionRef: {value: ChatSession}): ChildSessionTranscriptSource {
+  return {
+    ownerId: computed(() => sessionRef.value.id),
+    revisionKey: computed(() => sessionRef.value.historyRevision),
+    findSubSession: subId => findChildSessionById(sessionRef.value.subSessions, subId),
   };
 }
 
@@ -72,7 +83,7 @@ describe('useChildSessionTranscript shared engine', () => {
       }));
       const activeId = ref<string | number | null>(null);
       const engine = useChildSessionTranscript({
-        currentActiveSession: computed(() => sessionRef.value),
+        source: chatSource(sessionRef),
         viewingSubSessionId: activeId,
       });
 
@@ -98,7 +109,7 @@ describe('useChildSessionTranscript shared engine', () => {
     }
   });
 
-  it('auto-fetches session tree when ensureTreeOnMissing is true and keeps workflow vs team instances isolated', async () => {
+  it('keeps team and workflow transcripts isolated when they bind different sources', async () => {
     const origFetchMessages = chatApi.fetchSessionMessages;
     const origFetchTree = chatApi.fetchSessionTree;
     let treeCalls = 0;
@@ -121,25 +132,40 @@ describe('useChildSessionTranscript shared engine', () => {
       const sessionRef = ref<ChatSession>(makeSession({
         subSessions: [makeSub('team-1', 'USER')],
       }));
-      const currentSession = computed(() => sessionRef.value);
 
       const teamViewingId = ref<string | number | null>('team-1');
       const workflowViewingId = ref<string | number | null>(null);
 
       const teamEngine = useChildSessionTranscript({
-        currentActiveSession: currentSession,
+        source: chatSource(sessionRef),
         viewingSubSessionId: teamViewingId,
       });
+
+      // 工作流线：数据源是运行流自己的容器，缺元数据时按需补齐（不碰聊天会话树来源）
+      const runContainers = new Map<string, SubSessionVO>();
+      let ensureCalls = 0;
       const workflowEngine = useChildSessionTranscript({
-        currentActiveSession: currentSession,
+        source: {
+          ownerId: computed(() => 'run-1'),
+          revisionKey: computed(() => '1'),
+          findSubSession: subId => runContainers.get(String(subId)) ?? null,
+          ensureSubSession: async subId => {
+            ensureCalls += 1;
+            const tree = await chatApi.fetchSessionTree(subId);
+            if (!tree.ok) return null;
+            for (const sub of tree.data.subSessions ?? []) {
+              runContainers.set(String(sub.id), sub);
+            }
+            return runContainers.get(String(subId)) ?? null;
+          },
+        },
         viewingSubSessionId: workflowViewingId,
-        ensureTreeOnMissing: true,
       });
 
       await teamEngine.load('team-1');
       await workflowEngine.load('wf-node-1');
 
-      assert.equal(treeCalls, 1);
+      assert.equal(ensureCalls, 1);
       assert.equal(teamViewingId.value, 'team-1');
       assert.equal(workflowViewingId.value, 'wf-node-1');
       assert.equal(teamEngine.messages.value.some(m => m.content === '轨迹-team-1'), true);
@@ -150,6 +176,7 @@ describe('useChildSessionTranscript shared engine', () => {
       assert.equal(workflowViewingId.value, null);
       assert.equal(teamViewingId.value, 'team-1');
       assert.equal(teamEngine.messages.value.some(m => m.content === '轨迹-team-1'), true);
+      assert.equal(treeCalls, 1);
     } finally {
       chatApi.fetchSessionMessages = origFetchMessages;
       chatApi.fetchSessionTree = origFetchTree;

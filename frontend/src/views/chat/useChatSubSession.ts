@@ -34,7 +34,12 @@ export function useChatSubSession(options: ChatSubSessionOptions) {
   const activeViewingSubSessionId = ref<string | number | null>(null);
 
   const transcript = useChildSessionTranscript({
-    currentActiveSession,
+    source: {
+      // 团队委派线：子会话树与前文历史都在当前根会话上，找不到元数据时不自动补树。
+      ownerId: computed(() => currentActiveSession.value?.id != null ? String(currentActiveSession.value.id) : null),
+      revisionKey: computed(() => currentActiveSession.value?.historyRevision),
+      findSubSession: subId => findChildSessionById(currentActiveSession.value?.subSessions, subId),
+    },
     viewingSubSessionId: activeViewingSubSessionId,
   });
 

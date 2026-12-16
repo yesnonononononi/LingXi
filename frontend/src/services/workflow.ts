@@ -1,11 +1,14 @@
 import http from './interceptor';
 import {classifyResult, resolveUserFacingMessage} from './interceptor';
+import {getApiBaseUrl} from '../utils/apiConfig';
+import {authFetch} from '../utils/apiToken';
 import type {Result} from './types';
 import type {
   WorkflowCommand,
   WorkflowId,
   WorkflowJudgeDecision,
   WorkflowNodeRunVO,
+  WorkflowRunFilter,
   WorkflowRunVO,
   WorkflowVO,
 } from '../types/workflow';
@@ -43,26 +46,66 @@ export class WorkflowAPI {
   /**
    * 触发一次运行：立刻返回新建的运行实例（PREPARED），推进在后台异步进行。
    *
-   * <p>会话此刻已在执行时后端直接拒绝，原因走 `errMsg`。</p>
+   * <p>运行按自己的标识占槽位，与聊天会话零锁冲突；目标工作区不存在时后端直接拒绝，原因走 `errMsg`。</p>
    *
    * @param workflowId 要运行的模板
-   * @param sessionId 运行归属的会话（节点执行继承它的工作区与权限档位）
-   * @param turnId 归属轮次；面板直接触发时不对应某一轮，传 null
+   * @param workspaceId 目标工作区（节点执行的工作目录）；null 表示无工作区运行
    */
   static startRun(
     workflowId: WorkflowId,
-    sessionId: string | number,
-    turnId: WorkflowId | null = null,
+    workspaceId: string | number | null = null,
   ): Promise<Result<WorkflowRunVO>> {
     return http.post<any, Result<WorkflowRunVO>>(
       `/workflows/${encodeURIComponent(workflowId)}/runs`,
-      {sessionId, turnId},
+      {workspaceId},
     );
   }
 
-  /** 某会话下的运行实例列表：运行态的权威快照入口。 */
-  static listRuns(sessionId: string | number): Promise<Result<WorkflowRunVO[]>> {
-    return http.get<any, Result<WorkflowRunVO[]>>('/workflow-runs', {params: {sessionId}});
+  /**
+   * 运行实例列表：运行态的权威快照入口。
+   *
+   * @param filter 过滤条件，全部缺省时返回最近运行
+   */
+  static listRuns(filter: WorkflowRunFilter = {}): Promise<Result<WorkflowRunVO[]>> {
+    const params: Record<string, string | number> = {};
+    if (filter.workspaceId !== null && filter.workspaceId !== undefined && filter.workspaceId !== '') {
+      params.workspaceId = filter.workspaceId;
+    }
+    if (filter.workflowId !== null && filter.workflowId !== undefined && filter.workflowId !== '') {
+      params.workflowId = filter.workflowId;
+    }
+    if (filter.status !== null && filter.status !== undefined && filter.status !== '') {
+      params.status = filter.status;
+    }
+    return http.get<any, Result<WorkflowRunVO[]>>('/workflow-runs', {params});
+  }
+
+  /**
+   * 订阅一条运行的独立事件流：`GET /workflow-runs/{runId}/events`。
+   *
+   * <p>与聊天会话的会话级流同构：建立后服务端立即发 READY 帧，此后每 30s 一帧 HEARTBEAT。
+   * 走原生 `fetch` 拿 `response.body` 交给 `readSseStream`，不用 `EventSource`。</p>
+   *
+   * @param runId 运行实例标识
+   * @param signal 中止句柄
+   */
+  static async subscribeRunEvents(runId: WorkflowId, signal?: AbortSignal): Promise<Response> {
+    return authFetch(`${getApiBaseUrl()}/workflow-runs/${encodeURIComponent(runId)}/events`, {
+      method: 'GET',
+      headers: {Accept: 'text/event-stream'},
+      signal,
+    });
+  }
+
+  /**
+   * 删除一条终态运行及其全部节点轨迹。
+   *
+   * <p>未终态的运行后端直接拒绝，原因走 `errMsg`。</p>
+   *
+   * @param runId 要删除的运行实例
+   */
+  static deleteRun(runId: WorkflowId): Promise<Result<void>> {
+    return http.delete<any, Result<void>>(`/workflow-runs/${encodeURIComponent(runId)}`);
   }
 
   /** 某条运行的节点快照：运行态画布与详情侧栏的唯一数据源。 */

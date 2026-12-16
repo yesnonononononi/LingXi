@@ -37,6 +37,8 @@ const props = defineProps<{
   activeWorkspaceId?: string | number | null;
   isCollapsed: boolean;
   isDark?: boolean;
+  /** 当前顶层视图：工作台入口据此高亮 */
+  viewMode?: 'chat' | 'workflow';
 }>();
 
 const emit = defineEmits<{
@@ -56,6 +58,8 @@ const emit = defineEmits<{
   (e: 'toggleTheme'): void;
   /** 打开定时任务管理面板（全局管理面，不依赖当前会话）。 */
   (e: 'openScheduledTasks'): void;
+  /** 切换到独立工作流工作台（全局管理面，不依赖当前会话）。 */
+  (e: 'openWorkflows'): void;
 }>();
 
 /**
@@ -87,6 +91,13 @@ const entryButtonTone = computed(() =>
   isDark.value
     ? 'border-lx-border-subtle text-lx-secondary hover:text-lx-primary-soft hover:bg-lx-surface-hover'
     : 'border-lx-border text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-active/60'
+);
+
+/** 「工作流」入口的当前态配色：几何与其它入口一致，靠主文案色与加亮边框标出「正在这里」。 */
+const activeEntryTone = computed(() =>
+  isDark.value
+    ? 'border-lx-accent/50 text-lx-primary-soft bg-lx-surface-hover'
+    : 'border-lx-accent/40 text-lx-primary bg-lx-surface-active/60'
 );
 
 // 搜索过滤状态
@@ -467,6 +478,23 @@ onBeforeUnmount(() => {
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 7.5V12l3 1.8"/>
         </svg>
         <span class="truncate">{{ t('chat.sidebar.scheduledTasks') }}</span>
+      </button>
+
+      <button
+        type="button"
+        data-slot="sidebar-workflows"
+        data-entry="workflows"
+        :title="t('chat.sidebar.workflow')"
+        :aria-pressed="viewMode === 'workflow'"
+        :class="[ENTRY_BUTTON_CLASS, viewMode === 'workflow' ? activeEntryTone : entryButtonTone]"
+        @click="emit('openWorkflows')"
+      >
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <rect x="3.5" y="4.5" width="6" height="5" rx="1.5" stroke-width="1.8"/>
+          <rect x="14.5" y="14.5" width="6" height="5" rx="1.5" stroke-width="1.8"/>
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9.5 7h4a2 2 0 0 1 2 2v5.5"/>
+        </svg>
+        <span class="truncate">{{ t('chat.sidebar.workflow') }}</span>
       </button>
     </div>
 

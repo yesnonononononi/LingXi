@@ -1,9 +1,9 @@
 /**
- * 工作流运行态的实时事件（后端 `AgentFlowEventPublisher`，走会话既有业务事件通道）。
+ * 工作流运行态的实时事件（后端 `AgentFlowEventPublisher`，走运行独立事件通道）。
  *
  * <p>载荷只带运行指针（`runId` 等），不带节点正文 —— 它们是「该回查权威快照了」的通知。
- * 界面收到后一律重新拉 `GET /workflow-runs?sessionId=` 与 `GET /workflow-runs/{runId}/nodes`
- * 对账，**不把事件当状态真源**。</p>
+ * 界面收到后一律重新拉运行与节点快照（`GET /workflow-runs/{runId}/nodes` 等）对账，
+ * **不把事件当状态真源**。</p>
  *
  * <p>后端现有事件名：`workflow.run.started` / `workflow.node.started` / `workflow.node.suspended` /
  * `workflow.node.resumed` / `workflow.node.finished` / `workflow.judge.started` /

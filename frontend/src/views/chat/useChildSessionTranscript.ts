@@ -1,21 +1,35 @@
 import {computed, type ComputedRef, ref, type Ref} from 'vue';
 import {chatApi} from '../../services/chat';
-import type {ChatMessage, ChatSession, ChatTurn, SubSessionVO} from '../../types/chat';
-import {buildMessageTurnMap, mergeSubSessionTree, resolveRootSessionId} from '../../utils/session';
-import {findChildSessionById} from '../../utils/sessionVisibility';
+import type {ChatMessage, ChatTurn, SubSessionVO} from '../../types/chat';
+import {buildMessageTurnMap} from '../../utils/session';
 import {absorbSubSessionHistory} from './subSessionHistory';
 import {t} from '../../i18n';
 
+/**
+ * 子会话轨迹的数据源抽象。
+ *
+ * <p>团队委派绑定聊天根会话（`ChatSession`），工作流线绑定运行流（`useWorkflowRunStream`）：
+ * 两条线在前端从状态源到事件流互不共享，本引擎只认这份最小契约。</p>
+ */
+export interface ChildSessionTranscriptSource {
+  /** 所属上下文标识（聊天根会话 id 或工作流运行 id）：切换即作废在途请求 */
+  ownerId: ComputedRef<string | null>;
+  /** 缓存代数键（聊天取 historyRevision；工作流取运行版本号）：变了就作废分页缓存 */
+  revisionKey: ComputedRef<string | undefined>;
+  /** 按 id 解析目标子会话 VO：历史分页与实时 reducer 必须写进同一份 VO 的 messages */
+  findSubSession: (subSessionId: string | number) => SubSessionVO | null;
+  /**
+   * 本地缺子会话元数据时的补齐入口（团队线补会话树，工作流线按运行轨迹补齐）。
+   *
+   * @returns 补齐后的子会话 VO；拿不到返回 null
+   */
+  ensureSubSession?: (subSessionId: string | number) => Promise<SubSessionVO | null>;
+}
+
 export interface UseChildSessionTranscriptOptions {
-  /** 当前根会话（提供 ownerId、historyRevision 与子会话树真源） */
-  currentActiveSession: ComputedRef<ChatSession | null | undefined>;
+  source: ChildSessionTranscriptSource;
   /** 当前正在查看的子会话标识；变化不触发展开/收起外层面板，仅负责拉取与对齐数据 */
   viewingSubSessionId: Ref<string | number | null>;
-  /**
-   * 当目标 subId 尚未出现在当前会话的 subSessions 中时，是否自动拉一次会话树并合并回根会话
-   *（工作流节点刚建立时可能先有运行快照后到树同步，需要开启为 true）。
-   */
-  ensureTreeOnMissing?: boolean;
 }
 
 export interface ChildSessionTranscriptState {
@@ -27,10 +41,10 @@ export interface ChildSessionTranscriptState {
   hasMore: ComputedRef<boolean>;
   isLoadingMore: Ref<boolean>;
   loadMoreError: Ref<string>;
-  load: (subId: string | number | null, refresh?: boolean) => Promise<void>;
+ load: (subId: string | number | null, refresh?: boolean) => Promise<void>;
   loadMore: () => Promise<void>;
   retry: () => void;
-  refreshIfActive: (ownerSessionId: string) => Promise<void>;
+  refreshIfActive: (ownerId: string) => Promise<void>;
   handleTerminated: (subId: string) => Promise<void>;
   reset: () => void;
 }
@@ -40,13 +54,13 @@ export interface ChildSessionTranscriptState {
  * 团队委派侧栏与工作流节点检查器平级共用同一套拉取、分页、缓存与终态对账逻辑。
  *
  * <p><b>只搬数据，不动任何面板开合</b>：两条业务线的展示形态各自独立，
- * 这里把历史并入 {@code root.subSessions} 中对应 VO 的 {@code messages} 数组，
+ * 这里把历史并入数据源当前 VO 的 {@code messages} 数组，
  * 让 SSE 实时帧与分页历史永远写在同一份数组上。</p>
  */
 export function useChildSessionTranscript(
   options: UseChildSessionTranscriptOptions,
 ): ChildSessionTranscriptState {
-  const { currentActiveSession, viewingSubSessionId, ensureTreeOnMissing = false } = options;
+  const { source, viewingSubSessionId } = options;
 
   const isLoading = ref(false);
   const loadError = ref('');
@@ -62,9 +76,10 @@ export function useChildSessionTranscript(
   let messagesRequestVersion = 0;
   let moreRequestVersion = 0;
 
-  const viewingSubSession = computed<SubSessionVO | null>(() =>
-    findChildSessionById(currentActiveSession.value?.subSessions, viewingSubSessionId.value),
-  );
+  const viewingSubSession = computed<SubSessionVO | null>(() => {
+    if (viewingSubSessionId.value === null) return null;
+    return source.findSubSession(viewingSubSessionId.value);
+  });
 
   const messages = computed<ChatMessage[]>(() => viewingSubSession.value?.messages ?? []);
 
@@ -88,15 +103,13 @@ export function useChildSessionTranscript(
     if (subId === null) return;
     const key = String(subId);
 
-    const ownerSession = currentActiveSession.value;
-    const ownerId = ownerSession?.id;
-    const rootId = ownerSession ? resolveRootSessionId(ownerSession) : null;
-    const historyRevision = ownerSession?.historyRevision;
+    const ownerId = source.ownerId.value;
+    const historyRevision = source.revisionKey.value;
     const isCurrentRequest = () => requestVersion === messagesRequestVersion
-      && currentActiveSession.value?.id === ownerId
-      && currentActiveSession.value?.historyRevision === historyRevision;
+      && source.ownerId.value === ownerId
+      && source.revisionKey.value === historyRevision;
 
-    let current = findChildSessionById(ownerSession?.subSessions, key);
+    let current = source.findSubSession(key);
     const loaded = paginationMap.value[key];
     const hasMessages = (current?.messages?.length ?? 0) > 0;
     if (
@@ -111,19 +124,12 @@ export function useChildSessionTranscript(
 
     isLoading.value = !refresh || !hasMessages;
     try {
-      if (ensureTreeOnMissing && !current && rootId) {
+      if (!current && source.ensureSubSession) {
         try {
-          const treeRes = await chatApi.fetchSessionTree(rootId);
+          current = await source.ensureSubSession(key);
           if (!isCurrentRequest()) return;
-          if (treeRes.ok && currentActiveSession.value) {
-            currentActiveSession.value.subSessions = mergeSubSessionTree(
-              currentActiveSession.value.subSessions,
-              treeRes.data.subSessions ?? [],
-            );
-            current = findChildSessionById(currentActiveSession.value.subSessions, key);
-          }
-        } catch (treeErr) {
-          console.warn('[useChildSessionTranscript] 补齐子会话树失败:', treeErr);
+        } catch (ensureErr) {
+          console.warn('[useChildSessionTranscript] 补齐子会话元数据失败:', ensureErr);
         }
       }
 
@@ -134,7 +140,7 @@ export function useChildSessionTranscript(
         loadError.value = res.error;
         return;
       }
-      const targetSub = findChildSessionById(currentActiveSession.value?.subSessions, key);
+      const targetSub = source.findSubSession(key);
       const absorbed = absorbSubSessionHistory(targetSub, res.data);
       if (absorbed) {
         paginationMap.value[key] = {
@@ -162,16 +168,16 @@ export function useChildSessionTranscript(
     const key = String(subId);
     const page = paginationMap.value[key];
     if (!page?.hasMore || !page.nextCursor) return;
-    const ownerId = currentActiveSession.value?.id;
-    const historyRevision = currentActiveSession.value?.historyRevision;
-    if (page.messages !== viewingSubSession.value?.messages || page.historyRevision !== historyRevision) {
+    const ownerId = source.ownerId.value;
+    const historyRevision = source.revisionKey.value;
+    if (page.messages !== source.findSubSession(key)?.messages || page.historyRevision !== historyRevision) {
       await load(subId, true);
       return;
     }
     const requestVersion = ++moreRequestVersion;
     const isCurrentRequest = () => requestVersion === moreRequestVersion
-      && currentActiveSession.value?.id === ownerId
-      && currentActiveSession.value?.historyRevision === historyRevision;
+      && source.ownerId.value === ownerId
+      && source.revisionKey.value === historyRevision;
 
     isLoadingMore.value = true;
     loadMoreError.value = '';
@@ -182,7 +188,7 @@ export function useChildSessionTranscript(
         loadMoreError.value = res.error;
         return;
       }
-      const targetSub = findChildSessionById(currentActiveSession.value?.subSessions, key);
+      const targetSub = source.findSubSession(key);
       const absorbed = absorbSubSessionHistory(targetSub, res.data);
       if (absorbed) {
         paginationMap.value[key] = {
@@ -210,8 +216,8 @@ export function useChildSessionTranscript(
     void load(subId, true);
   };
 
-  const refreshIfActive = async (ownerSessionId: string): Promise<void> => {
-    if (String(currentActiveSession.value?.id) !== ownerSessionId) return;
+  const refreshIfActive = async (ownerId: string): Promise<void> => {
+    if (String(source.ownerId.value) !== ownerId) return;
     const subId = viewingSubSessionId.value;
     if (subId !== null) await load(subId, true);
   };

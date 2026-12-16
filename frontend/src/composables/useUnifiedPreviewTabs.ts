@@ -7,7 +7,6 @@ import type {
   PlanPreviewTab,
   TaskPreviewTab,
   UnifiedPreviewTab,
-  WorkflowPreviewTab,
 } from '../types/previewPanel';
 import {resolveLivePlanTab} from '../utils/toolCallCard';
 import {globalEventBus} from '../extensions/events/defineEvent';
@@ -40,7 +39,6 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
   const activeTabKey = ref<string>('');
   const planTabs = ref<PlanPreviewTab[]>([]);
   const taskTabs = ref<TaskPreviewTab[]>([]);
-  const workflowTabs = ref<WorkflowPreviewTab[]>([]);
   const newTabs = ref<NewPreviewTab[]>([]);
   /** 右侧工作区目录树的展开态：面板级状态，不占标签位。 */
   const fileTreeOpen = ref(false);
@@ -214,7 +212,6 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
     const pageMap = new Map(pagePreview.tabs.value.map(tab => [`page:${tab.id}`, tab]));
     const planMap = new Map(livePlanTabs.value.map(tab => [`plan:${tab.id}`, tab]));
     const taskMap = new Map(taskTabs.value.map(tab => [`task:${tab.id}`, tab]));
-    const workflowMap = new Map(workflowTabs.value.map(tab => [`workflow:${tab.id}`, tab]));
     const newMap = new Map(newTabs.value.map(tab => [`new:${tab.id}`, tab]));
     const pluginMap = new Map(pluginPanelTabs.map(tab => [tab.key, tab]));
 
@@ -242,9 +239,6 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
       } else if (key.startsWith('task:')) {
         const tab = taskMap.get(key);
         if (tab) result.push({ key, kind: 'task', targetId: tab.id, title: tab.title });
-      } else if (key.startsWith('workflow:')) {
-        const tab = workflowMap.get(key);
-        if (tab) result.push({ key, kind: 'workflow', targetId: tab.id, title: tab.title });
       } else if (key.startsWith('new:')) {
         const tab = newMap.get(key);
         if (tab) result.push({ key, kind: 'new', targetId: tab.id, title: tab.title });
@@ -351,56 +345,6 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
     showPreviewPanel();
   };
 
-  /**
-   * 在右侧面板打开（或复用）一张工作流标签。
-   *
-   * <p>只有用户主动触发（`/workflow` 指令、点击摘要卡片）才能走这里：后台事件与断线对账只刷内容，
-   * 不得把用户收起的面板重新弹开。同一模板永远只有一张标签。</p>
-   *
-   * @param workflowTab 模板标识、标签标题，以及这次打开要落的视图与运行实例（缺省即不跳转）
-   */
-  const openWorkflowPreview = (workflowTab: WorkflowPreviewTab): void => {
-    const existing = workflowTabs.value.find(item => item.id === workflowTab.id);
-    if (existing) {
-      existing.title = workflowTab.title;
-      // 落点字段按本次打开整体覆盖：不传就是「不跳转」，不能让上次的 runId 留在标签上
-      // 把后续打开（如 /workflow 模板标题）又拉回旧运行。
-      existing.initialMode = workflowTab.initialMode;
-      existing.initialRunId = workflowTab.initialRunId;
-      existing.focusSeq = (existing.focusSeq ?? 0) + 1;
-    } else {
-      workflowTabs.value.push({ ...workflowTab, focusSeq: workflowTab.focusSeq ?? 1 });
-    }
-    const key = `workflow:${workflowTab.id}`;
-    ensureInOrder(key);
-    activeTabKey.value = key;
-    showPreviewPanel();
-  };
-
-  /**
-   * 新建模板落库后把「新模板」标签换成它的真实 id。
-   *
-   * <p>不搬键就会留一张指向不存在模板的标签，且再点同一模板会开出第二张。</p>
-   */
-  const replaceWorkflowTab = (fromId: string, toId: string, title: string): void => {
-    const target = workflowTabs.value.find(item => item.id === fromId);
-    if (!target) return;
-    target.id = toId;
-    target.title = title;
-    const fromKey = `workflow:${fromId}`;
-    const toKey = `workflow:${toId}`;
-    const index = tabOrder.value.indexOf(fromKey);
-    if (index === -1) ensureInOrder(toKey);
-    else tabOrder.value.splice(index, 1, toKey);
-    if (activeTabKey.value === fromKey) activeTabKey.value = toKey;
-  };
-
-  /** 标签标题跟随模板标题（保存后刷新标签条，不必等重开）。 */
-  const updateWorkflowTabTitle = (id: string, title: string): void => {
-    const target = workflowTabs.value.find(item => item.id === id);
-    if (target) target.title = title;
-  };
-
   /** 展开右侧目录树并确保面板可见（新标签页的「文件」卡片走的也是这里）。 */
   const openFileTree = (): void => {
     fileTreeOpen.value = true;
@@ -458,8 +402,6 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
       planTabs.value = planTabs.value.filter(item => item.id !== tab.targetId);
     } else if (tab.kind === 'task') {
       taskTabs.value = taskTabs.value.filter(item => item.id !== tab.targetId);
-    } else if (tab.kind === 'workflow') {
-      workflowTabs.value = workflowTabs.value.filter(item => item.id !== tab.targetId);
     } else if (tab.kind === 'new') {
       newTabs.value = newTabs.value.filter(item => item.id !== tab.targetId);
     } else if (tab.kind === 'plugin') {
@@ -517,11 +459,7 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
     activeTabKey,
     planTabs: livePlanTabs,
     taskTabs,
-    workflowTabs,
     openTaskPreview,
-    openWorkflowPreview,
-    replaceWorkflowTab,
-    updateWorkflowTabTitle,
     showPreviewPanel,
     togglePreviewPanel,
     closePreviewPanel,

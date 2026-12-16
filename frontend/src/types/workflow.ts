@@ -151,12 +151,15 @@ export interface WorkflowDraftNode extends Omit<WorkflowNodeCommand, 'id'> {
   id: WorkflowId;
 }
 
-/** 运行实例读模型（后端 `WorkflowRunVO`）。 */
+/** 运行实例读模型（后端 `WorkflowRunVO`）：一条运行独立于任何聊天会话。 */
 export interface WorkflowRunVO {
   id: WorkflowId;
   workflowId: WorkflowId;
   workflowTitle: string;
   workflowVersion: number;
+  /** 运行归属的目标工作区；无工作区运行为 null */
+  workspaceId: WorkflowId | null;
+  /** 旧运行兼容字段：新建运行不再写入，归一后不归属任何聊天会话 */
   sessionId: WorkflowId | null;
   turnId: WorkflowId | null;
   /** 入口节点，指向 `workflow_node_runtime.id` */
@@ -174,6 +177,17 @@ export interface WorkflowRunVO {
   endAt: string | null;
   createAt: string | null;
   updateAt: string | null;
+}
+
+/**
+ * 运行列表过滤条件（后端 `GET /workflow-runs`）：全部可缺省。
+ *
+ * <p>各条件为 AND 关系；全部缺省时按 `create_at DESC` 返回最近运行。</p>
+ */
+export interface WorkflowRunFilter {
+  workspaceId?: string | number | null;
+  workflowId?: WorkflowId | null;
+  status?: string | null;
 }
 
 /** 节点运行读模型（后端 `WorkflowNodeRunVO`）：冻结配置与运行结果一并给出。 */
